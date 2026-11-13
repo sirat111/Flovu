@@ -30,13 +30,8 @@ import {
 } from '@fluvo/schemas';
 import type { CreateOrderOutcome, CreateRejectionCode, NewOrderApi } from '../api/new-order';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
-import { ClockIcon, NoteIcon, OfflineIcon, TickIcon } from '../icons';
-import {
-  INVISIBLE_CHAR_TEXT,
-  ORDER_TYPE_LABEL,
-  formatBusinessDay,
-  formatCents,
-} from '../orders/format';
+import { NoteIcon } from '../icons';
+import { INVISIBLE_CHAR_TEXT, formatCents } from '../orders/format';
 import { toLoadFailure } from '../today/load-failure';
 import {
   ItemRow,
@@ -44,19 +39,10 @@ import {
   MenuPanel,
   UNAVAILABLE_TEXT,
   itemLabel,
-  menuAnnouncement,
   unavailableHint,
   type MenuState,
 } from './MenuPanel';
-import {
-  ItemSearchField,
-  ItemSearchResults,
-  NO_SELECTABLE_TEXT,
-  SEARCH_INVALID_TEXT,
-  SEARCH_LIMITED_TEXT,
-  hitsAnnouncement,
-  searchFailedText,
-} from './ItemSearch';
+import { ItemSearchField, ItemSearchResults, NO_SELECTABLE_TEXT } from './ItemSearch';
 import { EXTRAS_LIMIT_TEXT, PositionSheet } from './PositionSheet';
 import { removalLabels, REMOVALS_LIMIT_TEXT } from './WithoutSection';
 import { usePositionSheet } from './use-position-sheet';
@@ -72,10 +58,7 @@ import {
 import {
   ADDRESS_FIELD_LABEL,
   DeliveryAddressSection,
-  PLACES_FAILED_TEXT,
-  PLACES_OFFLINE_TEXT,
   previewRejectsPlace,
-  deliveryStatusText,
   type AddressFieldErrors,
   type PlacesState,
 } from './DeliveryFields';
@@ -89,10 +72,9 @@ import {
   placeSentence,
   shortfallText,
 } from './delivery-format';
-import { articleCount, draftLabel } from './draft-label';
+import { articleCount } from './draft-label';
 import { opensKeyboard } from './keyboard-open';
 import {
-  CLOSED_TITLE,
   closedBlockText,
   closedDetailText,
   nextOpeningKnown,
@@ -126,7 +108,6 @@ import {
   chooseWhen,
   hasContent,
   isLocked,
-  isUnclearLock,
   openPieces,
   withKnownChoices,
   setAddressField,
@@ -168,14 +149,7 @@ import { useCreateOrder } from './use-create-order';
 import { ManualTotalSheet } from './ManualTotalSheet';
 import { useManualTotal, type ManualTotalFacts } from './use-manual-total';
 import { useSheetHistory } from './use-sheet-history';
-import {
-  NOTHING_SAID,
-  OrderTicket,
-  matchingServerLines,
-  nextSumAnnouncement,
-  type SumSaid,
-  type TicketLine,
-} from './OrderTicket';
+import { OrderTicket, matchingServerLines, type TicketLine } from './OrderTicket';
 import {
   createPreviewMemo,
   previewRejectionOf,
@@ -183,6 +157,22 @@ import {
   type OrderPreviewState,
   type PreviewMemo,
 } from './use-order-preview';
+import { SEARCH_OFFLINE_TEXT } from './announcements';
+import { AnnouncementRegions } from './AnnouncementRegions';
+import { DiscardSheet } from './DiscardSheet';
+import { DraftNotes } from './DraftNotes';
+import { EntryTop, stepLabel } from './EntryTop';
+import { LockNote, RejectionNote, TicketActions } from './TicketActions';
+import {
+  useAnnouncer,
+  useClosedAnnouncement,
+  useDeliveryStatusAnnouncement,
+  useMenuAnnouncement,
+  usePlaceCheckAnnouncement,
+  usePlacesFailedAnnouncement,
+  useSearchAnnouncement,
+  useSumAnnouncement,
+} from './use-draft-announcements';
 
 // Seite „Neue Bestellung“, Schritt „Artikel“ (Prototyp annahme-bestellung): links Bestellart und Karte,
 // rechts der Bestellzettel. Der Entwurf gehört dem Aufrufer (`draft`/`onDraftChange`), damit er einen
@@ -201,8 +191,6 @@ import {
 // „Bestellung anlegen“ ist mit Grund gesperrt (ADR 0040, Nachtrag 2026-11-03); auf dem leeren Zettel ist
 // das noch nicht bekannt, weil keine Vorschau hinausgeht. Kein Inhalt, auch kein Suchbegriff, geht in
 // Adresse, Konsole oder Browser-Speicher (Regel 8).
-
-const ORDER_TYPES: readonly OrderType[] = ['delivery', 'pickup', 'takeaway'];
 
 export const LIMIT_TEXT: Readonly<Record<DraftEditFailure, string>> = {
   position_limit: `Höchstens ${MAX_ORDER_POSITIONS} Positionen je Bestellung.`,
@@ -422,63 +410,6 @@ function fieldErrorsOf(rejection: DraftRejection | null): CustomerFieldErrors {
   return errors;
 }
 
-// Hinweis zu einem gesperrten Entwurf: Titel und Satz je Sperrgrund.
-const LOCK_TEXT: Readonly<Record<LockReason, { readonly title: string; readonly detail: string }>> =
-  {
-    unclear: {
-      title: 'Unklar, ob die Bestellung angelegt ist',
-      detail:
-        'Keine sichere Antwort vom Server. „Erneut versuchen“ schickt genau diese Bestellung noch einmal — sie entsteht nur einmal. Bis dahin ist der Zettel gesperrt.',
-    },
-    replay_rejected: {
-      title: 'Unklar, ob die Bestellung angelegt ist',
-      detail:
-        'Der Server lehnt die Wiederholung ab. In der Übersicht prüfen, ob die Bestellung schon da ist. Sonst die Eingabe verwerfen und auf Papier aufnehmen.',
-    },
-    session_expired: {
-      title: 'Nicht angelegt, bitte erneut senden',
-      detail:
-        'Die Anmeldung war abgelaufen; die Bestellung ist nicht beim Server angekommen. „Erneut versuchen“ schickt sie mit denselben Angaben.',
-    },
-    rejected: {
-      title: 'Nicht angelegt',
-      detail:
-        'Der Server hat die Bestellung abgelehnt; sie ist nicht angelegt. Eine Bestellung vom Vortag wird nicht mehr gesendet — bei Bedarf neu aufnehmen.',
-    },
-  };
-
-// Rückfrage vor dem Verwerfen einer änderbaren Eingabe (Prototyp `confirmSheet`): nichts ist abgeschickt,
-// nur der Zettel geht verloren.
-function editingDiscardText(count: number): string {
-  const lost =
-    count === 0
-      ? 'Die Angaben gehen verloren.'
-      : `${count} Artikel auf dem Zettel ${count === 1 ? 'geht' : 'gehen'} verloren.`;
-  return `${lost} Es wird nichts angelegt und nichts gedruckt.`;
-}
-
-// Rückfrage vor dem Verwerfen einer gesperrten Eingabe. Nach 401 beim ersten Senden ist sicher nichts
-// angelegt; sonst ist offen, ob die Bestellung entstand.
-const DISCARD_TEXT: Readonly<Record<LockReason, string>> = {
-  unclear:
-    'Erst in der Übersicht nachsehen, ob die Bestellung schon da ist. Sonst auf Papier aufnehmen.',
-  replay_rejected:
-    'Erst in der Übersicht nachsehen, ob die Bestellung schon da ist. Sonst auf Papier aufnehmen.',
-  session_expired:
-    'Sicher nicht angelegt. Die Angaben gehen verloren; bei Bedarf auf Papier aufnehmen.',
-  rejected: 'Sicher nicht angelegt. Die Angaben gehen verloren; bei Bedarf auf Papier aufnehmen.',
-};
-
-// Gesperrt und vom Vortag: nicht mehr senden — eine Bestellung von gestern gehört nicht in den neuen Tag.
-// Die Übersicht zeigt offene Bestellungen jedes Tages, ältere mit „Vortag“; erledigte vom Vortag zeigt
-// keine Ansicht der Annahme — der Text sagt deshalb, was dann zu tun ist.
-const CARRIED_DETAIL =
-  'Nicht mehr senden. Offene Bestellungen vom Vortag stehen in der Übersicht mit „Vortag“ — steht sie dort, ist sie angelegt. Steht sie nicht da, kann sie schon erledigt oder nie angelegt sein: erst beim Inhaber nachfragen, nur wenn sie fehlt, neu aufnehmen.';
-
-// Vom Vortag und sicher nicht angelegt (abgelehnt oder nach abgelaufener Anmeldung): nicht mehr senden.
-const CARRIED_NOT_CREATED_DETAIL =
-  'Sie ist nicht angelegt. Eine Bestellung vom Vortag wird nicht mehr gesendet — bei Bedarf neu aufnehmen.';
-
 // Ohne gesicherte Verbindung kein Anlegen (ADR 0013: auf Papier, keine Warteschlange); der Grund steht
 // am Knopf und geht jedem anderen vor. Bei gestörtem Server (5xx) ebenso, mit eigenem Grund. Während der
 // Prüfung nur kurz warten.
@@ -499,12 +430,6 @@ function connectionReasonOf(connection: ConnectionStatus): string | null {
   }
 }
 
-// Hinweis offline oder gestört (Prototyp annahme-bestellung): dauerhaft; den Wechsel sagt die Hülle an.
-const OFFLINE_TITLE = 'Keine Verbindung.';
-const DEGRADED_TITLE = 'Server gestört.';
-const OFFLINE_DETAIL =
-  'Diese Bestellung auf Papier aufnehmen; die Eingabe bleibt zum Abschreiben stehen.';
-
 // Nach der Rückkehr, für Eingaben, die während der Störung offen waren: eine gesperrte wird nie von selbst
 // gesendet (ADR 0043); eine änderbare mit Inhalt kann schon auf Papier stehen.
 const BACK_ONLINE_LOCKED_TEXT =
@@ -512,8 +437,7 @@ const BACK_ONLINE_LOCKED_TEXT =
 const OPEN_DURING_OUTAGE_TEXT =
   'Während der Störung offen — schon auf Papier aufgenommen? Dann verwerfen, nicht zusätzlich anlegen.';
 
-export const SEARCH_OFFLINE_TEXT =
-  'Artikelsuche ohne Verbindung nicht verfügbar. Suche leeren und über die Kategorien wählen.';
+export { SEARCH_OFFLINE_TEXT };
 
 // Das Senden durfte nicht beginnen, weil sich der Entwurf inzwischen geändert hat.
 const STALE_TEXT = 'Die Eingabe hat sich gerade geändert. Bitte noch einmal „Bestellung anlegen“.';
@@ -702,16 +626,8 @@ export function usePlaces(api: NewOrderApi, onSessionExpired: () => void) {
   return useMemo(() => ({ state, retry }), [state, retry]);
 }
 
-const STEPS: readonly DraftStep[] = ['items', 'customer'];
-
 // Leerer Zettel im Schritt „Artikel“ (Prototyp).
 const EMPTY_ITEMS_TEXT = 'Noch leer. Artikel per Nummer oder Name suchen und die Größe antippen.';
-
-// Beschriftung der Schritte wie im Prototyp; bei Lieferung umfasst Schritt 2 auch die Adresse.
-function stepLabel(step: DraftStep, orderType: OrderType): string {
-  if (step === 'items') return 'Artikel';
-  return orderType === 'delivery' ? 'Kunde und Adresse' : 'Kunde';
-}
 
 // Bis 760 px rückt die Rufnummer unter Bestellart und Schritte, über die Karte (Prototyp `placePhone`).
 const NARROW_QUERY = '(max-width: 760px)';
@@ -873,23 +789,15 @@ function DraftPage({
   const createWhyId = useId();
   const nextWhyId = useId();
   const outageId = useId();
-  // Jede Ansage ist ein neuer Textknoten, damit auch eine Wiederholung angesagt wird.
-  const [said, setSaid] = useState<{ readonly text: string; readonly key: number } | null>(null);
-  // Nach einer Ortswahl: „wird geprüft“ erst ansagen, wenn die Anfrage nach der Tipp-Pause
-  // hinausgeht — Pfeiltasten auf der Auswahl lösen bei jedem Schritt eine Wahl aus.
-  const placeCheckRef = useRef(false);
+  const { said, setSaid, say } = useAnnouncer();
+  const { placeCheckRef, onRequest: announcePlaceCheck } = usePlaceCheckAnnouncement(setSaid);
   const preview = useOrderPreview(
     api,
     draft,
     onSessionExpired,
     previewDelayMs,
     previewMemo,
-    (body) => {
-      if (body.order_type !== 'delivery') placeCheckRef.current = false;
-      if (!placeCheckRef.current) return;
-      placeCheckRef.current = false;
-      setSaid((last) => ({ text: 'Liefergebiet wird geprüft …', key: (last?.key ?? 0) + 1 }));
-    },
+    announcePlaceCheck,
     offline,
   );
   // Geschlossen laut Server. Nachgeführt während des Zeichnens (abgeleiteter Zustand), wie die Ansagen unten.
@@ -904,16 +812,7 @@ function DraftPage({
       ? null
       : closedBlockText(nextOpening.reopensAt, timezone, now());
   const today = todayIn(now(), timezone);
-  // Wechsel nach geschlossen: einmal mit der Uhrzeit ansagen, gleich bei welcher Bestellart. Was beim
-  // Einhängen schon galt, ist bekannt. Die Rückkehr sagen die Summe bzw. der Satz zur Lieferung an.
-  const [closedSaid, setClosedSaid] = useState(closedNow);
-  if (closedSaid !== closedNow && connection !== 'checking') {
-    setClosedSaid(closedNow);
-    if (nextOpening !== null) {
-      const text = closedBlockText(nextOpening.reopensAt, timezone, now());
-      setSaid((last) => ({ text, key: (last?.key ?? 0) + 1 }));
-    }
-  }
+  useClosedAnnouncement(nextOpening, connection, timezone, now, setSaid);
   // Solange geschlossen ist, fragt die Seite wieder: zur genannten Öffnung, sonst gilt der stehende
   // Zettel erst, wenn jemand ihn ändert. Der Knopf bliebe gesperrt, obwohl längst geöffnet ist.
   const { retry: retryPreview } = preview;
@@ -1007,9 +906,9 @@ function DraftPage({
       document.removeEventListener('focusin', onFocusIn);
       document.removeEventListener('focusout', onFocusOut);
     };
-    // `rootRef` stammt aus `useDraftFocusRefs` und bleibt für die Lebensdauer der Seite derselbe.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    // `rootRef` stammt aus `useDraftFocusRefs` und bleibt für die Lebensdauer der Seite derselbe: der
+    // Effekt läuft einmal.
+  }, [rootRef]);
   useLayoutEffect(() => {
     const last = lastFocusRef.current;
     if (last === null || last.isConnected) return;
@@ -1033,9 +932,8 @@ function DraftPage({
         return;
     }
     // Die Überschriften und der Ort sind Refs aus `useDraftFocusRefs`, beständig für die Lebensdauer
-    // der Seite; das Suchfeld kann die Hülle hereinreichen.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [offline, searchInputRef]);
+    // der Seite; das Suchfeld kann die Hülle hereinreichen. Auslöser ist der Wechsel der Verbindung.
+  }, [offline, searchInputRef, ticketHeadingRef, placeRef, placeReadOnlyRef, menuHeadingRef]);
   // Nach jedem Zeichnen: steht die zuletzt hinzugefügte Position schon im Zettel, rollt nur der
   // Positionsbereich zu ihr (bei voller Liste stünde sie sonst unsichtbar unten). Ohne eigenen
   // Scrollbereich (hochkant, schmal) bewegt sich nichts. Ebenso der Hinweis unter einem angetippten
@@ -1066,54 +964,16 @@ function DraftPage({
   // Zuletzt angetippter Artikel „momentan aus“: unter seiner Zeile steht der Grund.
   const [blockedItemId, setBlockedItemId] = useState<string | null>(null);
   const sheetOpen = sheet !== null;
-  const say = (text: string) => setSaid((last) => ({ text, key: (last?.key ?? 0) + 1 }));
   // Grenze sichtbar am Zettel, bis zur nächsten gelungenen Änderung.
   const [notice, setNotice] = useState<string | null>(null);
-  // Zuletzt angesagter Stand der Summe; nachgeführt während des Zeichnens (abgeleiteter Zustand),
-  // damit eine Ansage nur bei einem neuen Stand erscheint. Beim Einhängen (anderer Entwurf,
-  // gemerkte Vorschau) wird nichts angesagt: der Stand beim ersten Zeichnen gilt als schon gesagt.
-  // Bei Lieferung schweigt sie; dort sagt der eine Satz zum Stand an (unten). Während Lieferung
-  // hält sie `NOTHING_SAID`: nach einem Wechsel zu Abholung oder Mitnehmen kommt kein veralteter
-  // Satz der Lieferung und kein „Summe steht wieder da“.
-  const sumForDelivery = draft.orderType === 'delivery';
-  const [sumSaidAtMount] = useState(() =>
-    sumForDelivery ? NOTHING_SAID : nextSumAnnouncement(NOTHING_SAID, preview.state),
+  const sumText = useSumAnnouncement(draft.orderType === 'delivery', connection, preview.state);
+  const forgetStatus = useDeliveryStatusAnnouncement(
+    draft.orderType,
+    nextOpening,
+    preview,
+    connection,
+    setSaid,
   );
-  const [sumSaid, setSumSaid] = useState<SumSaid>(sumSaidAtMount);
-  // Während die Verbindung geprüft wird, schweigt die Summe: ein Fehlschlag kann noch zur Störung
-  // gehören, die die Hülle ansagt (ADR 0045). Endet die Prüfung mit online, gilt er und wird gesagt.
-  const nextSumSaid = sumForDelivery
-    ? NOTHING_SAID
-    : connection === 'checking'
-      ? sumSaid
-      : nextSumAnnouncement(sumSaid, preview.state);
-  if (nextSumSaid !== sumSaid) setSumSaid(nextSumSaid);
-
-  // Der eine Satz zum Stand einer Lieferung (`deliveryStatusText`), nachgeführt während des
-  // Zeichnens: ändert er sich, während die Seite eingehängt ist, wird er einmal angesagt. Beim
-  // Einhängen gilt der aktuelle Satz als gesagt; ist noch keine Antwort da, wird die erste zur
-  // selben Fassung still übernommen. Ohne Lieferung (und nach einer Ortswahl) ist er vergessen.
-  const statusForgotten = draft.orderType !== 'delivery' || nextOpening !== null;
-  const statusText = statusForgotten ? null : deliveryStatusText(preview.state);
-  const [statusSaid, setStatusSaid] = useState<StatusSaid>(() => ({
-    text: statusText,
-    adoptVersion: statusText === null && !statusForgotten ? preview.versionKey : null,
-  }));
-  const statusStep = nextStatus(
-    statusSaid,
-    statusText,
-    statusForgotten,
-    preview.versionKey,
-    preview.state.kind === 'ready',
-  );
-  // Während der Prüfung der Verbindung hält der Satz wie die Summe still (ADR 0045, siehe oben).
-  if (statusStep.next !== statusSaid && connection !== 'checking') {
-    setStatusSaid(statusStep.next);
-    const said = statusStep.next.text;
-    if (statusStep.announce && said !== null) {
-      setSaid((last) => ({ text: said, key: (last?.key ?? 0) + 1 }));
-    }
-  }
 
   const outcomeKey = outcomeKeyOf(draft);
   // Eine Sperre, die beim Einhängen schon bestand, ist bekannt: ihr Hinweis steht sichtbar, aber nicht in
@@ -1182,63 +1042,8 @@ function DraftPage({
     if (next !== draft) onDraftChange(draft, next);
   }, [entries, draft, onDraftChange]);
 
-  // Stand der Suche einmal ansagen, nie mit dem Begriff: die Zahl der Treffer je Begriff (wieder bei
-  // jedem Wechsel des Begriffs, auch zurück zu einem schon beantworteten), gebremst, gescheitert,
-  // unzulässig. Ein leeres Feld vergisst die letzte Ansage.
   const searchState = search.state;
-  const searchTerm = query.trim();
-  // Den Wechsel der Verbindung sagt die Hülle an, nicht die Suche: beim Wechsel nach offline wird der
-  // stehende Begriff nur gemerkt (erst Tippen während der Störung sagt einmal, warum es nichts gibt), und
-  // die Antwort der nach der Rückkehr wiederholten Suche zum selben Begriff wird nicht angesagt.
-  const searchSaidRef = useRef<{ readonly term: string; readonly kind: string } | null>(null);
-  const searchOfflineRef = useRef(offline);
-  useEffect(() => {
-    const switched = searchOfflineRef.current !== offline;
-    searchOfflineRef.current = offline;
-    if (searchTerm === '') {
-      searchSaidRef.current = null;
-      return;
-    }
-    if (offline) {
-      const last = searchSaidRef.current;
-      if (switched) {
-        searchSaidRef.current = { term: searchTerm, kind: 'offline_unsaid' };
-        return;
-      }
-      if (last?.kind === 'offline') return;
-      if (last?.kind === 'offline_unsaid' && last.term === searchTerm) return;
-      // Offline einmal sagen, warum es keine Treffer gibt — nie still „kein Treffer“.
-      searchSaidRef.current = { term: searchTerm, kind: 'offline' };
-      setSaid((previous) => ({ text: SEARCH_OFFLINE_TEXT, key: (previous?.key ?? 0) + 1 }));
-      return;
-    }
-    if (switched) {
-      searchSaidRef.current = { term: searchTerm, kind: 'resumed' };
-      return;
-    }
-    if (
-      searchState.kind === 'idle' ||
-      searchState.kind === 'pending' ||
-      searchState.kind === 'expired'
-    ) {
-      return;
-    }
-    const last = searchSaidRef.current;
-    if (last !== null && last.term === searchTerm && last.kind === searchState.kind) return;
-    searchSaidRef.current = { term: searchTerm, kind: searchState.kind };
-    // Die wiederholte Suche nach der Rückkehr: Treffer wie vorher, nicht noch einmal ansagen.
-    if (last?.kind === 'resumed' && last.term === searchTerm && searchState.kind === 'ready')
-      return;
-    const text =
-      searchState.kind === 'ready'
-        ? hitsAnnouncement(searchState.suggestions.length)
-        : searchState.kind === 'rate_limited'
-          ? SEARCH_LIMITED_TEXT
-          : searchState.kind === 'invalid'
-            ? SEARCH_INVALID_TEXT
-            : searchFailedText(searchState);
-    setSaid((previous) => ({ text, key: (previous?.key ?? 0) + 1 }));
-  }, [searchState, searchTerm, offline]);
+  const forgetSearchSaid = useSearchAnnouncement(searchState, query.trim(), offline, setSaid);
 
   // Letzte Antwort zu ihrem eigenen Begriff: bleibt stehen, solange eine neue Suche läuft (abgeleiteter
   // Zustand, nachgeführt beim Zeichnen).
@@ -1353,7 +1158,7 @@ function DraftPage({
 
   const retrySearch = () => {
     // Ein erneuter Fehler ist eine neue Nachricht: wieder ansagen.
-    searchSaidRef.current = null;
+    forgetSearchSaid();
     search.retry();
     // Der Knopf verschwindet; weiter geht es im Feld.
     searchInputRef.current?.focus();
@@ -1443,8 +1248,7 @@ function DraftPage({
   useEffect(() => {
     if (sheetLost > 0) ticketHeadingRef.current?.focus();
     // `ticketHeadingRef` stammt aus `useDraftFocusRefs` und bleibt für die Lebensdauer der Seite derselbe.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sheetLost]);
+  }, [sheetLost, ticketHeadingRef]);
 
   const positionSheet = usePositionSheet({
     draft,
@@ -1681,23 +1485,7 @@ function DraftPage({
   const emptyHintOf = (wanted: MissingField['field']): string | null =>
     warned && !locked ? (missing.find(({ field }) => field === wanted)?.text ?? null) : null;
 
-  // Scheitert das Laden der Orte, während Schritt 2 einer Lieferung offen ist: einmal ansagen.
-  const placesKind = places.state.kind;
-  const placesKindRef = useRef(placesKind);
-  useEffect(() => {
-    const before = placesKindRef.current;
-    placesKindRef.current = placesKind;
-    if (placesKind !== 'failed' || before === 'failed' || step !== 'customer' || !delivery) return;
-    setSaid((last) => ({
-      // Offline hilft „Erneut laden“ nicht; nach der Rückkehr lädt die Seite selbst neu.
-      text: offline
-        ? PLACES_OFFLINE_TEXT
-        : `${PLACES_FAILED_TEXT} Erneut laden oder auf Papier aufnehmen.`,
-      key: (last?.key ?? 0) + 1,
-    }));
-    // Nur beim Scheitern ansagen; einen späteren Wechsel der Verbindung sagt die Hülle an.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [placesKind, step, delivery]);
+  usePlacesFailedAnnouncement(places.state.kind, step, delivery, offline, setSaid);
 
   const changeCustomer = (field: CustomerField, value: string) => {
     if (locked) {
@@ -1746,7 +1534,7 @@ function DraftPage({
   // kommt mit der Anfrage. Ohne Position gibt es keine Vorschau, also nichts anzukündigen; den Wert
   // nennt der Vorleser selbst (Pfeiltasten in der Auswahl lösen so keinen Schwall von Ansagen aus).
   const placeChanged = () => {
-    setStatusSaid(NOTHING_SAID_STATUS);
+    forgetStatus();
     setSaid(null);
     // Ist geschlossen, prüft der Server kein Liefergebiet; bei einer Vorbestellung gilt die Wunschzeit.
     placeCheckRef.current = draft.lines.length > 0 && (nextOpening === null || when === 'preorder');
@@ -1762,7 +1550,7 @@ function DraftPage({
       placeChanged();
       return;
     }
-    setStatusSaid(NOTHING_SAID_STATUS);
+    forgetStatus();
     placeCheckRef.current = false;
     say('Keine Zone gewählt.');
   };
@@ -1907,15 +1695,7 @@ function DraftPage({
     menuHeadingRef.current?.focus();
   };
 
-  // Ansage zum Stand der Karte nur bei ihrem eigenen Wechsel (Laden, Scheitern — offline mit dem Satz
-  // zum Papier), nie beim Wechsel der Verbindung: den sagt die Hülle an, und nach der Rückkehr lädt die
-  // Karte selbst still neu — ohne die alte Fehleransage und ohne „Karte wird geladen“.
-  const menuSaidText = () =>
-    menu.state.kind === 'loading' && menu.quietLoading ? '' : menuAnnouncement(menu.state, offline);
-  const [menuSaid, setMenuSaid] = useState(() => ({ state: menu.state, text: menuSaidText() }));
-  if (menuSaid.state !== menu.state) {
-    setMenuSaid({ state: menu.state, text: menuSaidText() });
-  }
+  const menuText = useMenuAnnouncement(menu.state, menu.quietLoading, offline);
 
   // Stand der Karte über den Treffern, solange sie nicht bereit ist: die Treffer brauchen ihre Größen.
   // Offline hilft „Karte neu laden“ nicht; nach der Rückkehr lädt die Seite selbst neu.
@@ -1972,63 +1752,23 @@ function DraftPage({
   const rejection = submission.kind === 'editing' ? submission.rejection : null;
   const alert =
     submission.kind === 'locked' ? (
-      <div className="note note--error">
-        <NoteIcon />
-        <div>
-          <b tabIndex={-1}>
-            {draft.carriedFrom === null
-              ? LOCK_TEXT[submission.reason].title
-              : `Bestellung vom ${formatBusinessDay(draft.carriedFrom)} ${
-                  isUnclearLock(submission.reason) ? 'ungeklärt' : 'nicht angelegt'
-                }`}
-          </b>
-          <span>
-            {draft.carriedFrom === null
-              ? LOCK_TEXT[submission.reason].detail
-              : isUnclearLock(submission.reason)
-                ? CARRIED_DETAIL
-                : CARRIED_NOT_CREATED_DETAIL}
-          </span>
-        </div>
-        <div className="note__acts">
-          {draft.carriedFrom === null ? (
-            <button
-              ref={retryRef}
-              type="button"
-              className="btn btn--primary"
-              aria-disabled={connectionReason !== null || undefined}
-              aria-describedby={describedBy(
-                connectionReason === null ? null : createWhyId,
-                outageText === null ? null : outageId,
-              )}
-              onClick={retry}
-            >
-              Erneut versuchen
-            </button>
-          ) : null}
-          <button
-            ref={draft.carriedFrom === null ? undefined : retryRef}
-            type="button"
-            className="btn"
-            onClick={onShowOverview}
-          >
-            Übersicht öffnen
-          </button>
-          <button type="button" className="btn" onClick={() => setSheet('discard')}>
-            Eingabe verwerfen
-          </button>
-        </div>
-      </div>
+      <LockNote
+        reason={submission.reason}
+        carriedFrom={draft.carriedFrom}
+        connectionReason={connectionReason}
+        createWhyId={createWhyId}
+        outageText={outageText}
+        outageId={outageId}
+        retryRef={retryRef}
+        onRetry={retry}
+        onShowOverview={onShowOverview}
+        onDiscard={() => setSheet('discard')}
+      />
     ) : null;
   // Sichere Ablehnung: höflich (Status), damit sie beim Korrigieren nicht erneut dringend vorgelesen wird.
   const rejectionNote =
     rejection === null ? null : (
-      <div className="note note--error">
-        <NoteIcon />
-        <div>
-          <b tabIndex={-1}>Nicht angelegt: {rejectionReason(rejection, when === 'preorder')}</b>
-        </div>
-      </div>
+      <RejectionNote reason={rejectionReason(rejection, when === 'preorder')} />
     );
 
   const phoneField =
@@ -2045,182 +1785,82 @@ function DraftPage({
 
   const unavailable = blockReason !== null || sending;
   const lockKnownAtMount = lockKeyAtMount !== null && outcomeKey === lockKeyAtMount;
+  const next = () => {
+    if (choiceBlock !== null) {
+      say(choiceBlock);
+      return;
+    }
+    goToStep('customer', 'step');
+  };
   const actions = (
-    <>
-      <div role="alert" className="ticket__alert">
-        {lockKnownAtMount ? null : alert}
-      </div>
-      {lockKnownAtMount ? <div className="ticket__alert">{alert}</div> : null}
-      <div role="status" className="ticket__notice">
-        {rejectionNote}
-      </div>
-      {step === 'items' ? (
-        <>
-          {choiceBlock === null ? null : (
-            <p className="blocked" id={nextWhyId}>
-              {choiceBlock}
-            </p>
-          )}
-          <button
-            type="button"
-            className="btn btn--primary btn--big ticket__next"
-            aria-disabled={choiceBlock === null ? undefined : true}
-            aria-describedby={choiceBlock === null ? undefined : nextWhyId}
-            onClick={() => {
-              if (choiceBlock !== null) {
-                say(choiceBlock);
-                return;
-              }
-              goToStep('customer', 'step');
-            }}
-          >
-            <span>
-              Weiter<span className="next__more">: {stepLabel('customer', draft.orderType)}</span>
-            </span>
-          </button>
-        </>
-      ) : submission.kind === 'locked' ? (
-        // Grund, warum „Erneut versuchen“ gerade nicht geht — außerhalb der Alarm-Region.
-        connectionReason === null || draft.carriedFrom !== null ? null : (
-          <p className="blocked" id={createWhyId}>
-            {connectionReason}
-          </p>
-        )
-      ) : (
-        <>
-          {blockReason !== null ? (
-            <p className="blocked" id={createWhyId}>
-              {blockReason}
-            </p>
-          ) : minimumHint !== null ? (
-            <p className="warn-note" id={createWhyId}>
-              {minimumHint}
-            </p>
-          ) : null}
-          <button
-            ref={createRef}
-            type="button"
-            className="btn btn--primary btn--big ticket__create"
-            aria-disabled={unavailable || undefined}
-            aria-busy={sending || undefined}
-            aria-describedby={describedBy(
-              createHint === null ? null : createWhyId,
-              outageText === null ? null : outageId,
-            )}
-            onClick={onCreate}
-          >
-            Bestellung anlegen
-          </button>
-          {sending ? <p className="sum__hint">Wird angelegt …</p> : null}
-        </>
+    <TicketActions
+      alert={alert}
+      lockKnownAtMount={lockKnownAtMount}
+      rejectionNote={rejectionNote}
+      step={step}
+      submissionKind={submission.kind}
+      carriedFrom={draft.carriedFrom}
+      choiceBlock={choiceBlock}
+      nextWhyId={nextWhyId}
+      nextLabel={stepLabel('customer', draft.orderType)}
+      onNext={next}
+      connectionReason={connectionReason}
+      createWhyId={createWhyId}
+      blockReason={blockReason}
+      minimumHint={minimumHint}
+      createRef={createRef}
+      unavailable={unavailable}
+      sending={sending}
+      createDescribedBy={describedBy(
+        createHint === null ? null : createWhyId,
+        outageText === null ? null : outageId,
       )}
-      {submission.kind === 'editing' ? (
-        <button ref={discardRef} type="button" className="btn btn--big" onClick={askDiscard}>
-          Eingabe verwerfen
-        </button>
-      ) : null}
-    </>
+      onCreate={onCreate}
+      discardRef={discardRef}
+      onAskDiscard={askDiscard}
+    />
   );
 
-  const pageNotes =
-    !offline && outageText === null && nextOpening === null ? null : (
-      <div className="notes" inert={sheetOpen}>
-        {nextOpening === null ? null : (
-          <div className="note note--error">
-            <ClockIcon />
-            <div>
-              <b>{CLOSED_TITLE}</b>
-              <span>{closedDetailText(nextOpening.reopensAt, timezone, now())}</span>
-            </div>
-          </div>
-        )}
-        {offline ? (
-          <div className="note note--error">
-            <OfflineIcon />
-            <div>
-              <b>{connection === 'degraded' ? DEGRADED_TITLE : OFFLINE_TITLE}</b>
-              <span>{OFFLINE_DETAIL}</span>
-            </div>
-          </div>
-        ) : null}
-        {outageText === null ? null : (
-          <div className="note note--warning">
-            <NoteIcon />
-            <div>
-              <span id={outageId}>{outageText}</span>
-            </div>
-          </div>
-        )}
-      </div>
-    );
+  // Bestellart wechseln. Der Schritt bleibt (Prototyp); bei Lieferung zeigt Schritt 2 auch die Adresse.
+  const chooseOrderType = (type: OrderType) => {
+    if (draft.orderType === type) return;
+    if (locked) {
+      say(LIMIT_TEXT.locked);
+      return;
+    }
+    if (!onDraftChange(draft, setOrderType(draft, type))) return;
+    placeCheckRef.current = false;
+    // Weg von Lieferung: die Meldung am Ort gilt nicht mehr.
+    if (delivery) setAddressTried(false);
+  };
 
   return (
     <div ref={rootRef} className="new-order__page">
-      {pageNotes}
+      <DraftNotes
+        nextOpening={nextOpening}
+        timezone={timezone}
+        now={now}
+        offline={offline}
+        connection={connection}
+        outageText={outageText}
+        outageId={outageId}
+        inert={sheetOpen}
+      />
       <div className="order" inert={sheetOpen}>
         <div className="entry">
-          <div className="entry__top">
-            <div className="seg seg--type" role="group" aria-label="Bestellart">
-              {ORDER_TYPES.map((type) => {
-                const chosen = draft.orderType === type;
-                return (
-                  <button
-                    key={type}
-                    type="button"
-                    className="btn"
-                    aria-pressed={chosen}
-                    onClick={() => {
-                      if (chosen) return;
-                      if (locked) {
-                        say(LIMIT_TEXT.locked);
-                        return;
-                      }
-                      // Der Schritt bleibt (Prototyp); bei Lieferung zeigt Schritt 2 auch die
-                      // Adresse.
-                      if (!onDraftChange(draft, setOrderType(draft, type))) return;
-                      placeCheckRef.current = false;
-                      // Weg von Lieferung: die Meldung am Ort gilt nicht mehr.
-                      if (delivery) setAddressTried(false);
-                    }}
-                  >
-                    {chosen ? <TickIcon /> : null}
-                    {ORDER_TYPE_LABEL[type]}
-                  </button>
-                );
-              })}
-            </div>
-            <div className="seg seg--steps" role="tablist" aria-label="Schritte">
-              {STEPS.map((candidate, index) => {
-                const selected = step === candidate;
-                const unavailableTab = tabBlocked(candidate);
-                return (
-                  <button
-                    key={candidate}
-                    ref={(el) => {
-                      tabRefs.current[candidate] = el;
-                    }}
-                    type="button"
-                    className="btn"
-                    role="tab"
-                    id={tabIds[candidate]}
-                    aria-controls={selected ? panelId : undefined}
-                    aria-selected={selected}
-                    aria-disabled={unavailableTab || undefined}
-                    aria-describedby={unavailableTab ? tabWhyId : undefined}
-                    tabIndex={selected ? 0 : -1}
-                    onClick={() => goToStep(candidate, { tab: candidate })}
-                    onKeyDown={onTabKey}
-                  >
-                    <span className="step__no">{index + 1}</span>{' '}
-                    {stepLabel(candidate, draft.orderType)}
-                  </button>
-                );
-              })}
-            </div>
-            <span id={tabWhyId} className="visually-hidden">
-              {locked ? LIMIT_TEXT.locked : (choiceBlock ?? '')}
-            </span>
-          </div>
+          <EntryTop
+            orderType={draft.orderType}
+            onChooseType={chooseOrderType}
+            step={step}
+            tabBlocked={tabBlocked}
+            tabRefs={tabRefs}
+            tabIds={tabIds}
+            panelId={panelId}
+            tabWhyId={tabWhyId}
+            tabWhyText={locked ? LIMIT_TEXT.locked : (choiceBlock ?? '')}
+            onTab={(candidate) => goToStep(candidate, { tab: candidate })}
+            onTabKey={onTabKey}
+          />
           {narrow && phoneField !== null ? <div className="entry__phone">{phoneField}</div> : null}
           <div
             id={panelId}
@@ -2432,13 +2072,9 @@ function DraftPage({
           onDismiss={manualTotal.dismiss}
         />
       ) : sheet === 'discard' ? (
-        <ConfirmSheet
+        <DiscardSheet
           key="discard"
-          title={`${draftLabel(draft)} verwerfen?`}
-          // Änderbar wie im Prototyp: weiter aufnehmen ist die Haupthandlung, verwerfen die kleine.
-          confirmLabel={submission.kind === 'editing' ? 'Verwerfen' : 'Eingabe verwerfen'}
-          backLabel={submission.kind === 'editing' ? 'Weiter aufnehmen' : 'Zurück'}
-          primary={submission.kind === 'editing' ? 'back' : 'confirm'}
+          draft={draft}
           onConfirm={() => {
             setSheet(null);
             onDiscard();
@@ -2447,25 +2083,9 @@ function DraftPage({
             setSheet(null);
             requestFocus(submission.kind === 'editing' ? 'discard' : 'retry');
           }}
-        >
-          <p className="sheet__hint">
-            {submission.kind === 'locked'
-              ? DISCARD_TEXT[submission.reason]
-              : submission.kind === 'editing'
-                ? editingDiscardText(articleCount(draft))
-                : DISCARD_TEXT.unclear}
-          </p>
-        </ConfirmSheet>
+        />
       ) : null}
-      <span role="status" className="visually-hidden">
-        {said === null ? null : <span key={said.key}>{said.text}</span>}
-      </span>
-      <span role="status" className="visually-hidden">
-        {menuSaid.text}
-      </span>
-      <span role="status" className="visually-hidden">
-        {delivery || nextSumSaid === sumSaidAtMount ? null : nextSumSaid.text}
-      </span>
+      <AnnouncementRegions said={said} menuText={menuText} sumText={sumText} />
     </div>
   );
 }
@@ -2479,38 +2099,6 @@ function outcomeKeyOf(draft: OrderDraft): string | null {
     return `locked:${submission.attempt}:${submission.sends}:${submission.reason}`;
   }
   return openRejectionKey(draft);
-}
-
-// Zuletzt gesagter Satz zum Stand einer Lieferung. `adoptVersion`: beim Einhängen noch ohne Antwort
-// — die erste Antwort zu dieser Fassung wird still übernommen.
-interface StatusSaid {
-  readonly text: string | null;
-  readonly adoptVersion: string | null;
-}
-
-const NOTHING_SAID_STATUS: StatusSaid = { text: null, adoptVersion: null };
-
-function nextStatus(
-  last: StatusSaid,
-  text: string | null,
-  forgotten: boolean,
-  versionKey: string,
-  // Still übernommen wird nur eine Summe (`ready`); ein Fehler als erste Antwort wird angesagt.
-  answered: boolean,
-): { readonly next: StatusSaid; readonly announce: boolean } {
-  if (forgotten) {
-    return {
-      next: last.text === null && last.adoptVersion === null ? last : NOTHING_SAID_STATUS,
-      announce: false,
-    };
-  }
-  // Ändert sich die Fassung vor der ersten Antwort (Zettel geändert), wird sie angesagt.
-  const sameVersion = last.adoptVersion !== null && last.adoptVersion === versionKey;
-  if (text === null || text === last.text) {
-    const next = sameVersion || last.adoptVersion === null ? last : { ...last, adoptVersion: null };
-    return { next, announce: false };
-  }
-  return { next: { text, adoptVersion: null }, announce: !(sameVersion && answered) };
 }
 
 // Die eine Rückfrage vor dem Anlegen; liest nur den beim Öffnen festgehaltenen Inhalt.

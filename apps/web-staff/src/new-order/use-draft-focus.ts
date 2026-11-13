@@ -205,7 +205,6 @@ function keyedElementOf(target: Exclude<FocusTarget, string>, focus: DraftFocus)
 // neue Zeilenliste.
 export function useFocusDispatcher(focus: DraftFocus): void {
   const { pendingFocusRef } = focus;
-  // Fokus nach dem Entfernen erst, wenn die neue Zeilenliste gezeichnet ist.
   useEffect(() => {
     const target = pendingFocusRef.current;
     if (target === null) return;
@@ -239,8 +238,7 @@ export function useLineFocusAfterPreview(
           );
     group?.focus();
     // Die Refs bleiben für die Lebensdauer der Seite dieselben; Auslöser sind Vorschau und Zeilen.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, lines]);
+  }, [state, lines, awaitLineFocusRef, rootRef]);
 }
 
 // Über „… öffnen“ der Hülle geöffnet (`focusNotice`): Fokus auf den Hinweis im Zettel statt auf die
@@ -267,6 +265,5 @@ export function useNoticeFocus(
     target?.focus();
     onNoticeFocusedRef.current?.();
     // Die Refs bleiben für die Lebensdauer der Seite dieselben; Auslöser ist allein `focusNotice`.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusNotice]);
+  }, [focusNotice, rootRef, createRef]);
 }
