@@ -230,12 +230,6 @@ Die Kern-Befehle liefern typisierte Ergebnis-Unionen, aber **uneinheitlich**: `c
 **Beide Wege offen halten:** Entscheidung zentral; nicht einzeln umbauen, bevor die Konvention feststeht.
 **Wer:** Entwicklung / `architect` / `type-design-analyzer`, bei der nächsten Arbeit an den Kern-Befehlen.
 
-### Q50 · Verhalten von `createOrder` für einen bereits geschlossenen Geschäftstag
-Ein Geschäftstag kann per `closeBusinessDay` geschlossen werden (`business_day_closings`, `unique (tenant_id, business_date)`). Offen: was passiert, wenn danach noch eine Bestellung für **genau diesen** `business_date` entsteht (spät nachgetragener Tresen-Fall, Vorbestellung). AP-024 löst das nicht: `createOrder` prüft `business_day_closings` nicht. Varianten: Ablehnung (`day_closed`), Zuordnung zum nächsten offenen Tag, oder Wieder-Öffnen mit Protokoll.
-**Beide Wege offen halten:** `orders.business_date` fest aus der Fälligkeit gesetzt; spätere Prüfung gegen `business_day_closings` additiv möglich.
-**Entschieden (Sirat 2026-11-13):** Ablehnung. Eine Bestellung für einen abgeschlossenen Geschäftstag wird abgelehnt; gebaut wird das in AP-137, danach wandert die Frage ins Archiv.
-**Wer:** Entwicklung, AP-137.
-
 ### Q51 · Kontoinhaberschaft Meta/Twilio und Auftreten als Dienstleister vor Gründung
 WhatsApp (Meta) und Telefonie (Twilio) brauchen Konten mit rechtlichem Inhaber. Sirat meldet ein **eigenes Gewerbe (Einzelunternehmen)** an; die Konten laufen auf **fluvo**, nicht auf den Piloten. fluvo tritt dem Piloten schon vor einer Kapitalgesellschaft als Dienstleister gegenüber. **Nummern-Hinweis:** ADR 0024 §6 schlägt Q51–Q67 als WhatsApp-Kandidaten vor (nicht eingetragen); da Q51–Q55 hier vergeben sind, müssen diese Kandidaten bei Eintragung **ab Q56** umnummeriert werden.
 **Offen (Anwalt):** AVV-Vorlage für den Piloten (fluvo als Auftragsverarbeiter) — Wortlaut und Zulässigkeit für das Einzelunternehmen; ob ein **späterer Wechsel zur UG** eine **neue Meta-Verifizierung** erzwingt (Rechtsform auf dem kritischen Pfad, Vault Q18).
