@@ -6,8 +6,42 @@ import react from '@vitejs/plugin-react';
 //   db        — Tests gegen echtes PostgreSQL (*.db.test.ts), nur ueber `pnpm test:db`
 //   web-staff — Komponententests der Oberflaeche (*.test.tsx) in jsdom mit React-Plugin
 // `pnpm test` laeuft unit und web-staff (beide ohne DB), `pnpm test:db` nur db.
+
+// Mehr Zeit als die 5 Sekunden, die Vitest je Test vorgibt: unter Last (volle Prüfkette,
+// Abdeckungsmessung über alle Projekte) kippten wechselnde Tests in diese Grenze, ohne dass etwas
+// hing — in db und web-staff ebenso wie in unit, wo einzelne Tests ein Werkzeug über das Repo laufen
+// lassen (dependency-cruiser, ESLint). Die höhere Grenze meldet einen echten Hänger weiterhin.
+const LOAD_TOLERANT_TIMEOUTS = { testTimeout: 20_000, hookTimeout: 30_000 };
+
 export default defineConfig({
   test: {
+    // Abdeckung über alle drei Projekte (`pnpm test:coverage`, braucht die laufende Datenbank).
+    // Gemessen wird der Laufzeitcode von Backend und Tablet-App; nicht Teil von `pnpm check`.
+    coverage: {
+      provider: 'v8',
+      include: [
+        'packages/*/src/**',
+        'packages/modules/*/src/**',
+        'apps/api/src/**',
+        'apps/web-staff/src/**',
+      ],
+      exclude: [
+        '**/*.test.{ts,tsx}',
+        '**/*.test-support.*',
+        '**/*.d.ts',
+        '**/__fixtures__/**',
+        // Einstiegspunkte: starten Server bzw. Oberfläche und laufen in keinem Test.
+        'apps/api/src/server.ts',
+        'apps/web-staff/src/main.tsx',
+        // Stillgelegte Routen (ADR 0033): nicht registriert, also von keinem Test erreichbar.
+        'apps/api/src/routes/settlements.ts',
+        'apps/api/src/routes/shifts.ts',
+      ],
+      reporter: ['text-summary', 'text'],
+      // Knapp unter dem gemessenen Stand (2026-11-12: Zeilen 95,46 %, Zweige 88,74 %, Funktionen
+      // 96,28 %, Anweisungen 93,46 %): die Schwelle soll ein Abrutschen melden, kein Ziel setzen.
+      thresholds: { lines: 94, branches: 87, functions: 95, statements: 92 },
+    },
     projects: [
       {
         test: {
@@ -22,6 +56,8 @@ export default defineConfig({
             'tools/e2e/**/*.test.ts',
             'tools/process-traces/**/*.test.mjs',
             'tools/doc-budget/**/*.test.mjs',
+            // Gegenprobe der Größenbremse: lässt ESLint mit der echten Konfiguration laufen.
+            'tools/lint-limits/**/*.test.mjs',
             // Lösch-Schutz und Sicherung der Pilot-Datenbank; ohne Docker und ohne Netz.
             'tools/db-guard/**/*.test.mjs',
             'tools/pilot-db/**/*.test.mjs',
@@ -36,6 +72,7 @@ export default defineConfig({
             '**/__fixtures__/**',
             'e2e/**',
           ],
+          ...LOAD_TOLERANT_TIMEOUTS,
         },
       },
       {
@@ -48,6 +85,7 @@ export default defineConfig({
           // Vor dem ersten DB-Test die DB frisch aufbauen und die Migrationen als fluvo_migrator
           // anwenden.
           globalSetup: ['packages/db/test/global-setup.db.ts'],
+          ...LOAD_TOLERANT_TIMEOUTS,
         },
       },
       {
@@ -60,6 +98,7 @@ export default defineConfig({
           exclude: ['**/node_modules/**', '**/dist/**', '**/__fixtures__/**'],
           // Nach jedem Test den jsdom-Baum leeren (kein @testing-library/jest-dom, Sirat 2026-10-19).
           setupFiles: ['apps/web-staff/test/setup.ts'],
+          ...LOAD_TOLERANT_TIMEOUTS,
         },
       },
     ],

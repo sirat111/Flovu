@@ -8,7 +8,7 @@
   },
   "scripts": {
     "test": "vitest run --project unit --project web-staff",
-    "test:coverage": "vitest run --project unit --coverage",
+    "test:coverage": "vitest run --coverage",
     "test:db": "vitest run --project db",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p apps/web-staff/tsconfig.json --noEmit && tsc -p e2e/tsconfig.json --noEmit",
     "lint": "eslint .",
