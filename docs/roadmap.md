@@ -2,7 +2,7 @@
 
 Stand: 2026-11-13 · Quelle: [briefing.md](briefing.md) §7
 
-Ziel ist ein dünner Durchstich für den Piloten: **Anruf → Bestellung → gedruckter Bon.**
+Ziel ist ein dünner Durchstich für den Piloten: **Anruf → Bestellung → gedruckter Bon.** Der Pilot startet in zwei Schritten (Sirat 2026-11-13): zuerst Annahme am Tablet plus Bon, danach das KI-Telefon.
 
 **Regel: Hier stehen nur Stufen und ihr Status, je Zelle höchstens ein Satz.** Kein Verlauf, keine Scheiben, keine PR-Nummern. Stand je Paket: [AP-Übersicht](arbeitspakete/README.md). Stand der Konzept-Artefakte: [konzept/README.md](konzept/README.md). Verlauf: Git. `pnpm check` prüft die Größe dieser Datei.
 
@@ -49,5 +49,6 @@ K2, K8, K9, K10 und K11 bleiben „dünn“ und wachsen mit dem Code. Zurückges
 
 ## Vor dem Pilot
 
-- **Technisch:** neue App-Fassungen übernehmen ([AP-093](arbeitspakete/AP-093-app-update-tablet.md)), Gerätedurchgang am Tablet (aus AP-070 E-e), Fehler-Sichtbarkeit ([AP-089](arbeitspakete/AP-089-fehler-sichtbarkeit.md)), Löschweg ([AP-088](arbeitspakete/AP-088-loeschweg-betroffenenrechte.md)), Datenbank-Verbindungen ([AP-076](arbeitspakete/AP-076-db-verbindung-verwerfen.md)), Liste in [ADR 0035](decisions/0035-betriebsschale-auslieferung-https-csp-logger.md).
+- **Technisch, erster Schritt (Tablet plus Bon):** Abhol-Route des Druckers ([AP-129](arbeitspakete/AP-129-cloudprnt-route.md)), Restaurant einrichten ([AP-120](arbeitspakete/AP-120-onboard-befehl.md)), gescheiterte Zustellungen auffindbar ([AP-150](arbeitspakete/AP-150-ereignis-weg-fehler-auffindbar.md)), Server, Domain, Auslieferung und Sicherung ([AP-149](arbeitspakete/AP-149-pilot-betrieb-server.md), Q87), Fehler-Sichtbarkeit ([AP-089](arbeitspakete/AP-089-fehler-sichtbarkeit.md)), Löschweg ([AP-088](arbeitspakete/AP-088-loeschweg-betroffenenrechte.md)), Gerätedurchgang am Tablet mit Drucker, Liste in [ADR 0035](decisions/0035-betriebsschale-auslieferung-https-csp-logger.md).
+- **Technisch, zweiter Schritt (KI-Telefon):** R1, Stufe 2 und 4, Live-Meldung ([AP-067](arbeitspakete/AP-067-live-meldung.md)).
 - **Nicht technisch:** AVV, Verarbeitungsverzeichnis und DSFA; Prüfung durch Anwalt und Steuerberaterin.
