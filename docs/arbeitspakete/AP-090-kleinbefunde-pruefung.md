@@ -1,14 +1,14 @@
 # AP-090 · Kleinbefunde aus der Prüfung von AP-078
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-11-05 · **Zuletzt geändert:** 2026-11-08
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-05 · **Zuletzt geändert:** 2026-11-11
 - **Herkunft:** Vorschlag Jarvis (Prüfung AP-078, 2026-11-04; alle schon vorher vorhanden)
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** ja — Sirat 2026-11-05: Kette ohne weitere Freigabe (AP-060, Bau-Kette)
-- **Phase:** Verifizieren
+- **Phase:** —
 - **Rang:** 3.53 — Risiko: einzeln klein, zwei davon treffen den Betrieb (Punkte 1 und 2)
 - **Epic:** —
-- **In Arbeit seit:** 2026-11-08 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-08 · **Fertig am:** 2026-11-11
 
 ## Ziel
 
@@ -92,11 +92,11 @@ Schritt 3 (Randfälle der Schreibwege, Zweig `feat/ap-090-schreibwege`):
 - [x] 3 · Bauen — Ablehnung `idempotency_key_reused` (409) für amend, Notiz, Adresse, Zeit, Quittieren, Weiterschalten, Storno, Nachdruck (Prüfung `keyUseOf` vor dem Schreiben); UUID klein; Drossel 60/min je Gerät, je Route eigenes Budget; 404 bei ungültiger ID; zweite Schwärzung `redact`; Bindung im amend-Erfolgsweg; `logInvalidResponse`; Tablet-Meldung „Diese Änderung passt nicht zur Bestellung. Seite neu laden und erneut versuchen.“ mit neuem Schlüssel; Nachdruck mit `replay_mismatch`; `OrderIdSchema` in den Befehls-Schemas
 - [x] 4 · Prüfen — Runde 1: `code-reviewer`, `tenant-isolation-guard`, `security-reviewer`, `compliance-guard`, `react-reviewer`, `silent-failure-hunter`; ein Muss (Weiterschalten/Storno sendeten nach Ablehnung denselben Schlüssel) → zurück nach 2. Runde 2: frische `react-reviewer` + `code-reviewer`, Blocker/Muss: keine
 - [x] 5 · Verifizieren — statische Stufen grün; alle DB-Tests 2268/2268 grün; web-staff und Unit der betroffenen Bereiche grün; maßgeblich GitHub-CI
-- [ ] 6 · Vorführen — am Tablet sichtbar nur im Fehlerfall (Meldung bei fremd vergebenem Schlüssel), Nachweis über die Tests
+- [x] 6 · Vorführen — am Tablet sichtbar nur im Fehlerfall (Meldung bei fremd vergebenem Schlüssel); Nachweis über die Tests, von Sirat am 2026-11-11 als Abnahme akzeptiert
 
 **Bleibt offen aus Schritt 3:** Gleichzeitige Anfragen mit demselben Schlüssel für verschiedene Bestellungen werfen weiter (500, sauber zurückgerollt). Ein doppelter gleichzeitiger Tipp auf „weiterschalten“/„stornieren“ mit demselben Schlüssel kann 500 statt „schon erledigt“ ergeben. Die übrigen Aufrufer von `appendOrderEvent` (Benutzer, Geräte, Karte) werten den Status nicht aus — heute harmlos (keine Schlüssel), ohne Typ-Zwang. Eine Ablehnung `idempotency_key_reused` wird serverseitig nicht geloggt. Die Lade-Abfrage in `acknowledge-order.ts` ist nicht zusätzlich an `tenant_id` gebunden. Die zweite Schwärzung reicht eine Ebene tief.
 
-- [ ] Abschluss — `/handoff`, Doku und Skills nachgezogen
+- [x] Abschluss — 2026-11-11, alle vier Zweige gemergt (PR #94–#97)
 
 ## Braucht von Sirat
 
@@ -110,4 +110,7 @@ Offen: Q63 schließen (durch AP-093 erledigt) — mit dem Abschluss vorlegen.
 
 ## Ergebnis
 
-Wird beim Abschluss ausgefüllt.
+Fertig (geprüft) am 2026-11-11. Freitexte gehärtet, Lesewege an den Tenant gebunden, Schreibwege mit klarer Ablehnung bei fremd vergebenem Schlüssel, Drossel 60/min je Gerät; PR #94–#97 gemergt. Vorführung: Teil 1 am Tablet, Teile 2 und 3 über Tests (Sirat 2026-11-11).
+
+- **Offen geblieben:** offene Liste erkennt eine offene Bestellung mit Endereignis nicht; SQL-Form-Prüfung prüft das Prädikat nicht; gleichzeitige Anfragen mit demselben Schlüssel für verschiedene Bestellungen enden in 500 (sauber zurückgerollt). Q63 schließen (durch AP-093 erledigt) steht noch zur Vorlage.
+- **Folgen:** AP-095 (Zeichenregel übrige Freitexte), AP-096/AP-097 (Zurück-Verhalten, doppelte Helfer).
