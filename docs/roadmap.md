@@ -1,6 +1,6 @@
 # Roadmap
 
-Stand: 2026-11-05 · Quelle: [briefing.md](briefing.md) §7
+Stand: 2026-11-13 · Quelle: [briefing.md](briefing.md) §7
 
 Ziel ist ein dünner Durchstich für den Piloten: **Anruf → Bestellung → gedruckter Bon.**
 
@@ -17,7 +17,7 @@ Beide können die Architektur kippen und laufen parallel zur Spur.
 | # | Test | Status | Kurzstand |
 |---|---|---|---|
 | R1 | Rufumleitung am Pilot-Anschluss ([AP-001](arbeitspakete/AP-001-rufumleitung-test.md)) | freigegeben | Anrufernummer kommt an; offen: Klingeldauer, „besetzt“, Anschlussart (Q1) |
-| R2 | Bon-Druck am Star TSP143IV über CloudPRNT ([AP-002](arbeitspakete/AP-002-drucker-test.md), [ADR 0039](decisions/0039-druckweg-star-tsp143iv-cloudprnt.md)) | freigegeben | Gerät bestellt, Test nach Lieferung; Q8 am Gerät klären |
+| R2 | Bon-Druck am Star TSP143IV über CloudPRNT ([AP-002](arbeitspakete/AP-002-drucker-test.md), [ADR 0039](decisions/0039-druckweg-star-tsp143iv-cloudprnt.md)) | freigegeben | Gerät geprüft: CloudPRNT, Bon (Umlaute, €, QR, 80 mm) und Fehlerfälle in Ordnung; offen: 58 mm und Q8 (lokaler Druck ohne Internet) |
 
 ## Durchstich-Spur (ADR 0014)
 
@@ -26,7 +26,7 @@ Beide können die Architektur kippen und laufen parallel zur Spur.
 | 0 | Fundament (Konzept): Architekturbild, K5-Ausschnitt, K3 | fertig (geprüft) |
 | 1 | Kern als Code mit Tests (Zustandsmaschine, Preise, `createOrder`, Mandantentrennung, Event-Log) | in Arbeit — Epic [AP-015](arbeitspakete/AP-015-kern-durchstich.md) |
 | 2 | Voice-Adapter gegen die Sandbox; K4 entsteht im Bau | offen — hängt an R1 |
-| 3 | Annahme minimal + Bon-Druck | in Arbeit — Epic [AP-060](arbeitspakete/AP-060-annahme-app.md); Bau-Kette fertig und vorgeführt (2026-11-06); offen: Adresse merken (AP-080), Nachdruck (AP-086), Live-Meldung (AP-067) und Druck kommen mit dem KI-Modul (Sirat 2026-11-05) |
+| 3 | Annahme minimal + Bon-Druck | in Arbeit — Annahme-Epic [AP-060](arbeitspakete/AP-060-annahme-app.md) gebaut; Druck-Epic AP-087 im Bau: Bon-Layout, StarPRNT und Druckauftrag beim Anlegen von Hand liegen samt Ereignis-Weg auf main, die Abhol-Route des Druckers (CloudPRNT) noch nicht; offen bleiben Adresse merken (AP-080), Nachdruck (AP-086) und Live-Meldung (AP-067) |
 | 4 | Zehn Testanrufe, danach Konzept nachziehen | offen |
 
 K2, K8, K9, K10 und K11 bleiben „dünn“ und wachsen mit dem Code. Zurückgestellt: Fahrer-Teil (ADR 0008), FA-24, Großbestellung, weitere Sprachen, Onboarding, Betreiber-Monitoring. fluvo kassiert im Piloten nicht ([ADR 0033](decisions/0033-fluvo-kassiert-vorerst-nicht.md)).

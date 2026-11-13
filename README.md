@@ -8,12 +8,13 @@ Dieses Repo enthält den Code (`apps/`, `packages/`) und das **Agentic Operating
 
 ```bash
 pnpm install
+cp .env.example .env   # .env anlegen und Werte eintragen — siehe docs/entwicklung.md Abschnitt 2 (db:up braucht die Datei)
 pnpm db:up        # lokale PostgreSQL per docker compose
-pnpm check        # ganze Prüfkette: typecheck, lint, check:traces, depcruise, format:check, test, test:db
+pnpm check        # ganze Prüfkette: typecheck, lint, check:traces, check:docs, depcruise, format:check, test, test:db
 pnpm demo         # Vorführung des Gesamtablaufs (setzt die lokale Test-DB zurück, DB muss laufen)
 ```
 
-`pnpm check` bündelt die Einzelbefehle (`pnpm typecheck`, `pnpm lint`, `pnpm depcruise`, `pnpm format:check`, `pnpm test`, `pnpm test:db` gegen echtes PostgreSQL als `fluvo_app` mit RLS). Genau dieses `pnpm check` läuft auch in der GitHub-CI (`.github/workflows/ci.yml`) bei Push auf `main` und bei Pull Requests.
+`pnpm check` bündelt die Einzelbefehle (`pnpm typecheck`, `pnpm lint`, `pnpm check:traces`, `pnpm check:docs`, `pnpm depcruise`, `pnpm format:check`, `pnpm test`, `pnpm test:db` gegen echtes PostgreSQL als `fluvo_app` mit RLS). Genau dieses `pnpm check` läuft auch in der GitHub-CI (`.github/workflows/ci.yml`) — bei Pull Requests, die kein Entwurf sind, und von Hand (Actions → CI → Run workflow); nach dem Merge auf `main` läuft kein eigener Durchlauf mehr.
 
 Lokale Übersicht (Board, Live, Team, Betrieb): `node tools/cockpit/server.mjs` → http://localhost:4777. Entwicklungsdetails in [docs/entwicklung.md](docs/entwicklung.md).
 
