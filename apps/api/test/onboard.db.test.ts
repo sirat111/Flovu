@@ -565,6 +565,22 @@ describe('pnpm onboard against the database', () => {
     expect(await query(tenantA, `select id from users where tenant_id = $1`)).toHaveLength(1);
     expect(await snapshot(tenantB)).toEqual(beforeB);
 
+    // Die ausgegebene Nutzer-ID ist die des Inhabers genau dieses Restaurants, und seine Einladung hängt an ihr.
+    const printedUserId = /Nutzer-ID\s+([0-9a-f-]{36})/.exec(later.out)?.[1];
+    if (printedUserId === undefined) throw new Error('no user id on stdout');
+    expect(
+      await query(tenantA, `select id from users where tenant_id = $1 and role = 'owner'`),
+    ).toEqual([{ id: printedUserId }]);
+    expect(await query(tenantA, `select user_id from invitations where tenant_id = $1`)).toEqual([
+      { user_id: printedUserId },
+    ]);
+    // Aus Sicht des Nachbarn gibt es diese Person nicht.
+    const seenFromB = await withTenant(tenantB, async (tx) => {
+      const res = await tx.execute(sql`select id from users where id = ${printedUserId}`);
+      return res.rows;
+    });
+    expect(seenFromB).toEqual([]);
+
     // Ein zweiter Aufruf stellt keine zweite Einladung aus.
     const again = await onboard(['--dir', DIR, '--tenant', tenantA, '--invite']);
     expect(again.code).toBe(1);
