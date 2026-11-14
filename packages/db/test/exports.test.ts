@@ -15,6 +15,8 @@ const ALLOWED_EXPORTS = [
   'canonicalOrderId',
   'findSessionByToken',
   'hashAuthToken',
+  // Reine Fehlererkennung wie `pgError`, ohne Zugriff auf Tabellen.
+  'isDatabaseError',
   'listTenantsWithPendingDispatch',
   'pgError',
   'pingDatabase',

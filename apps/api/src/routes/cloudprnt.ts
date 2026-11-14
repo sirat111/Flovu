@@ -1,0 +1,375 @@
+import { resolvePrinterByCredentials, withTenant, type ResolvedPrinter } from '@fluvo/db';
+import {
+  confirmPrintJob,
+  fetchNextPrintJob,
+  hasOpenPrintJob,
+  type PrintProvider,
+} from '@fluvo/module-printing';
+import {
+  CloudPrntConfirmQuerySchema,
+  CloudPrntDeviceIdSchema,
+  CloudPrntFetchQuerySchema,
+} from '@fluvo/schemas';
+import type {
+  FastifyBaseLogger,
+  FastifyPluginAsync,
+  FastifyReply,
+  FastifyRequest,
+  preHandlerAsyncHookHandler,
+} from 'fastify';
+import type { ApiDeps } from '../deps.js';
+import { parseBody } from '../http-result.js';
+import {
+  createIpThrottle,
+  createKeyedThrottle,
+  createRejectionCounter,
+  createWindowGate,
+  ipThrottleKey,
+  throttlePreHandler,
+  type IpThrottle,
+  type IpThrottleConfig,
+  type KeyedThrottleConfig,
+  type WindowGate,
+} from '../throttle.js';
+
+// CloudPRNT (ADR 0056 Punkt 6, ADR 0058): Ein Drucker fragt ab (POST), holt seinen naechsten Auftrag (GET) und
+// bestaetigt ihn (DELETE), alles auf demselben Pfad. Er hat keine Sitzung und weist sich bei JEDER Anfrage per HTTP
+// Basic aus (Geraete-ID : Schluessel), nie in der URL. Der Schluessel gilt bis zum Widerruf; deshalb bremsen mehrere
+// Stufen das Raten, und jede Ablehnung sieht gleich aus (kein Existenz-Orakel).
+//
+// Nur ueber TLS (ADR 0058): `server-env.ts` laesst den Server ohne TLS nur auf Loopback lauschen.
+//
+// Aus Query und Body wird nichts geloggt oder zurueckgespiegelt; Logzeilen tragen nur Ereignis und IDs (Regel 8).
+
+export interface CloudPrntRoutesOptions {
+  readonly deps: ApiDeps;
+  readonly provider: PrintProvider;
+  // Je Quell-IP fuer Abfrage und Abholen, vor Hash und Datenbank.
+  readonly ipThrottle: IpThrottleConfig;
+  // Je Quell-IP fuer die Bestaetigung, eigenes Budget.
+  readonly confirmIpThrottle: IpThrottleConfig;
+  // Sperre je Paar aus Quelle und angegebener Geraete-ID auf abgelehnte Ausweise.
+  readonly rejectedPairThrottle: IpThrottleConfig;
+  // Deckel je Quelle ueber alle abgelehnten Ausweise.
+  readonly rejectedThrottle: IpThrottleConfig;
+  // Je ausgewiesenem Drucker und je Restaurant, fuer Abfrage und Abholen.
+  readonly deviceThrottle: KeyedThrottleConfig;
+  // Je ausgewiesenem Drucker und je Restaurant, fuer die Bestaetigung.
+  readonly confirmDeviceThrottle: KeyedThrottleConfig;
+}
+
+// Ein Star-Drucker schickt bei der Abfrage wenige hundert Byte Status, beim Abholen und Bestaetigen keinen Body.
+const BODY_LIMIT_BYTES = 4_096;
+
+interface BasicCredentials {
+  readonly deviceId: string;
+  readonly token: string;
+}
+
+const BASIC = /^Basic ([A-Za-z0-9+/]+={0,2})$/i;
+
+// Kaputt, leer oder ohne Doppelpunkt ist wie kein Ausweis.
+function basicCredentials(header: string | undefined): BasicCredentials | undefined {
+  const encoded = header === undefined ? undefined : BASIC.exec(header)?.[1];
+  if (encoded === undefined) return undefined;
+  const decoded = Buffer.from(encoded, 'base64').toString('utf8');
+  const colon = decoded.indexOf(':');
+  if (colon < 0) return undefined;
+  return { deviceId: decoded.slice(0, colon), token: decoded.slice(colon + 1) };
+}
+
+// Die angegebene Geraete-ID, wenn sie eine UUID ist (nur dann kann sie ein Drucker sein), in Kleinbuchstaben: So hat
+// eine ID nicht ueber zwei Schreibweisen zwei Budgets. Als validierte UUID darf sie in eine Logzeile.
+function deviceKeyOf(credentials: BasicCredentials | undefined): string | undefined {
+  if (credentials === undefined) return undefined;
+  const id = CloudPrntDeviceIdSchema.safeParse(credentials.deviceId);
+  return id.success ? id.data.toLowerCase() : undefined;
+}
+
+// Jede Ablehnung byte-gleich: ob Header fehlt, kaputt ist, ID oder Schluessel nicht passen oder der Drucker
+// widerrufen ist.
+async function unauthorized(reply: FastifyReply): Promise<FastifyReply> {
+  await reply
+    .code(401)
+    .header('WWW-Authenticate', 'Basic realm="fluvo"')
+    .send({ error: 'unauthorized' });
+  return reply;
+}
+
+async function tooManyRequests(
+  reply: FastifyReply,
+  retryAfterSeconds: number,
+): Promise<FastifyReply> {
+  await reply
+    .code(429)
+    .header('Retry-After', String(retryAfterSeconds))
+    .send({ error: 'too_many_requests' });
+  return reply;
+}
+
+function printerIds(printer: ResolvedPrinter): Record<string, string> {
+  return { device_id: printer.device_id, tenant_id: printer.tenant_id };
+}
+
+// Ein Ausweisversuch, wie ihn die Sperren sehen: die normalisierte Quelle und, wenn die ID eine UUID ist, das Paar.
+interface Attempt {
+  readonly source: string;
+  readonly deviceKey: string | undefined;
+  readonly pair: string | undefined;
+}
+
+// Ein vorgemerkter Versuch mit den Fenstern, in denen er zaehlt.
+interface Reservation {
+  readonly pair: string;
+  readonly pairWindow: number;
+  readonly sourceWindow: number;
+}
+
+function attemptOf(ip: string, deviceKey: string | undefined): Attempt {
+  const source = ipThrottleKey(ip);
+  return {
+    source,
+    deviceKey,
+    pair: deviceKey === undefined ? undefined : `${source}|${deviceKey}`,
+  };
+}
+
+// Sperren auf Ablehnungen, gefragt VOR dem Nachschlagen. Je Paar aus Quelle und Geraete-ID: Ein falsch eingestellter
+// Drucker sperrt nur sich selbst, und wer von anderswo eine fremde ID beschiesst, sperrt nur sein eigenes Paar — eine
+// Sperre je ID ueber alle Quellen gibt es bewusst nicht, sie waere der Hebel, einen Drucker lahmzulegen. Dazu ein
+// Deckel je Quelle ueber alle Ablehnungen gegen Raten mit vielen IDs; was schon am Paar scheitert, zaehlt dort nicht.
+function createRejectionLocks(opts: CloudPrntRoutesOptions) {
+  const byPair = createRejectionCounter(opts.rejectedPairThrottle);
+  const bySource = createRejectionCounter(opts.rejectedThrottle);
+  // Je eine Zeile je Fenster insgesamt: viele erfundene IDs fluten das Log nicht.
+  const pairWarning = createWindowGate(opts.rejectedPairThrottle.windowMs);
+  const sourceWarning = createWindowGate(opts.rejectedThrottle.windowMs);
+  return {
+    // Sekunden bis zum Fensterende, wenn gesperrt; sonst `undefined`.
+    lockedFor(attempt: Attempt, now: Date, log: FastifyBaseLogger): number | undefined {
+      const pair = attempt.pair === undefined ? undefined : byPair.blockedFor(attempt.pair, now);
+      if (pair !== undefined) {
+        if (pairWarning.firstInWindow(now)) {
+          log.warn(
+            { event: 'cloudprnt.rejected_pair_locked', device_id: attempt.deviceKey },
+            'cloudprnt: device id locked at this source',
+          );
+        }
+        return pair;
+      }
+      const source = bySource.blockedFor(attempt.source, now);
+      // Ohne Adresse (Regel 8).
+      if (source !== undefined && sourceWarning.firstInWindow(now)) {
+        log.warn({ event: 'cloudprnt.rejected_source_locked' }, 'cloudprnt: source locked');
+      }
+      return source;
+    },
+    // Vor dem Nachschlagen vormerken: gleichzeitige Versuche ueberholen die Sperre so nicht.
+    reserve(attempt: Attempt, pair: string, now: Date): Reservation {
+      return {
+        pair,
+        pairWindow: byPair.record(pair, now),
+        sourceWindow: bySource.record(attempt.source, now),
+      };
+    },
+    // Ein gueltiger Ausweis verbraucht im Ergebnis nichts.
+    release(attempt: Attempt, reservation: Reservation, now: Date): void {
+      byPair.release(reservation.pair, reservation.pairWindow, now);
+      bySource.release(attempt.source, reservation.sourceWindow, now);
+    },
+  };
+}
+
+interface Context {
+  readonly deps: ApiDeps;
+  readonly provider: PrintProvider;
+  readonly mediaTypeWarning: WindowGate;
+  printerOf(request: FastifyRequest): ResolvedPrinter;
+}
+
+// Abfrage. Der Body (Status des Druckers) wird nicht ausgewertet: Nichts darin darf den Drucker in eine
+// 400-Schleife schicken. Kein `jobToken`: Der Drucker setzte ihn in die URL des Abholens.
+async function poll(ctx: Context, request: FastifyRequest, reply: FastifyReply) {
+  const printer = ctx.printerOf(request);
+  const jobReady = await withTenant(printer.tenant_id, (tx) => hasOpenPrintJob(tx, printer));
+  return reply.code(200).send({ jobReady, mediaTypes: [ctx.provider.mediaType] });
+}
+
+// Abholen: Der Bon entsteht jetzt aus dem heutigen Stand; gedruckt zaehlt erst die Bestaetigung.
+async function fetchJob(ctx: Context, request: FastifyRequest, reply: FastifyReply) {
+  const query = await parseBody(CloudPrntFetchQuerySchema, request.query, reply);
+  if (query === undefined) return reply;
+  const printer = ctx.printerOf(request);
+  // Vor dem Abholen: ein fremder Medientyp laesst den Auftrag unveraendert.
+  if (query.type !== undefined && query.type !== ctx.provider.mediaType) {
+    if (ctx.mediaTypeWarning.firstInWindow(ctx.deps.now())) {
+      request.log.warn(
+        { event: 'cloudprnt.media_type_rejected', ...printerIds(printer) },
+        'cloudprnt: printer asked for another media type',
+      );
+    }
+    return reply.code(415).send({ error: 'unsupported_media_type' });
+  }
+  const now = ctx.deps.now();
+  const result = await withTenant(printer.tenant_id, (tx) =>
+    fetchNextPrintJob(tx, printer, ctx.provider, now),
+  );
+  if (result.kind === 'job') {
+    if (result.refetched) {
+      request.log.warn(
+        { event: 'cloudprnt.job_refetched', job_id: result.jobId, ...printerIds(printer) },
+        'cloudprnt: unconfirmed print job handed out again',
+      );
+    }
+    return reply
+      .code(200)
+      .header('Content-Type', ctx.provider.mediaType)
+      .send(Buffer.from(result.bytes));
+  }
+  if (result.kind === 'unprintable') {
+    request.log.error(
+      {
+        event: 'cloudprnt.job_unprintable',
+        reason: result.reason,
+        job_id: result.jobId,
+        ...printerIds(printer),
+        ...(result.error === undefined ? {} : { err: result.error }),
+      },
+      'cloudprnt: print job cannot be printed, marked failed',
+    );
+  }
+  return reply.code(404).send({ error: 'not_found' });
+}
+
+// Bestaetigen: immer 200, damit der Drucker nicht wiederholt; den Ausgang liest der Adapter.
+async function confirm(ctx: Context, request: FastifyRequest, reply: FastifyReply) {
+  const query = CloudPrntConfirmQuerySchema.safeParse(request.query);
+  // Eine unlesbare Query ist wie ein fehlender Code: nicht gedruckt.
+  const confirmation = ctx.provider.readConfirmation(query.success ? query.data.code : undefined);
+  const printer = ctx.printerOf(request);
+  const now = ctx.deps.now();
+  const result = await withTenant(printer.tenant_id, (tx) =>
+    confirmPrintJob(tx, printer, confirmation, now),
+  );
+  const ids = printerIds(printer);
+  if (result.kind === 'none') {
+    // Moeglicher Doppeldruck oder eine Bestaetigung ohne Abholen.
+    request.log.warn(
+      { event: 'cloudprnt.confirm_without_job', ...ids },
+      'cloudprnt: confirmation without fetched job',
+    );
+  } else if (result.confirmation === 'failed') {
+    request.log.error(
+      { event: 'cloudprnt.job_failed', job_id: result.jobId, ...ids },
+      'cloudprnt: printer reported a failed print job',
+    );
+  } else if (result.confirmation === 'retry') {
+    request.log.warn(
+      { event: 'cloudprnt.job_retry', job_id: result.jobId, ...ids },
+      'cloudprnt: printer not ready, print job queued again',
+    );
+  }
+  return reply.code(200).send();
+}
+
+export const cloudPrntRoutes: FastifyPluginAsync<CloudPrntRoutesOptions> = async (app, opts) => {
+  const { deps } = opts;
+  // Abfrage und Abholen teilen ein Budget je Quelle; die Bestaetigung hat ein eigenes. Ein echter Drucker bestaetigt
+  // nie oefter, als er abholt — ein verbrauchtes Abfrage-Budget weist so nie eine Bestaetigung ab (sonst
+  // Doppeldruck), und falsche Ausweise per DELETE bleiben trotzdem je Quelle begrenzt.
+  const pollByIp = createIpThrottle(opts.ipThrottle);
+  const confirmByIp = createIpThrottle(opts.confirmIpThrottle);
+  const locks = createRejectionLocks(opts);
+  // Der ausgewiesene Drucker je Anfrage; nur diese Route liest ihn.
+  const printers = new WeakMap<FastifyRequest, ResolvedPrinter>();
+
+  const ctx: Context = {
+    deps,
+    provider: opts.provider,
+    mediaTypeWarning: createWindowGate(opts.deviceThrottle.windowMs),
+    printerOf(request) {
+      const printer = printers.get(request);
+      // Der Ausweis laeuft als preHandler vor jedem Handler; fehlt der Drucker, ist das ein Programmierfehler.
+      if (printer === undefined) throw new Error('cloudprnt: request without printer');
+      return printer;
+    },
+  };
+
+  function ipStageOf(request: FastifyRequest): IpThrottle {
+    return request.method === 'DELETE' ? confirmByIp : pollByIp;
+  }
+
+  // Reihenfolge fuer alle Methoden: Stufe je Quelle (vor Hash und Datenbank), Ausweis lesen, Sperre des Paars,
+  // Deckel der Quelle, Versuch vormerken, nachschlagen. Ein gueltiger Ausweis gibt den Vormerk zurueck.
+  const authenticate: preHandlerAsyncHookHandler = async (request, reply) => {
+    const now = deps.now();
+    const ip = ipStageOf(request).hit(request.ip, now);
+    if (!ip.allowed) {
+      if (ip.logCap) {
+        request.log.warn(
+          { event: 'throttle.cloudprnt_ip_cap' },
+          'throttle: per-source limit reached',
+        );
+      }
+      return tooManyRequests(reply, ip.retryAfterSeconds);
+    }
+    const credentials = basicCredentials(request.headers.authorization);
+    const attempt = attemptOf(request.ip, deviceKeyOf(credentials));
+    const lockedFor = locks.lockedFor(attempt, now, request.log);
+    if (lockedFor !== undefined) return tooManyRequests(reply, lockedFor);
+    // Ohne Ausweis oder mit einer ID, die keine UUID ist, wird nichts nachgeschlagen und nichts geraten: Das zaehlt
+    // nicht als Ablehnung, sonst sperrte ein Drucker im Werkszustand die gueltigen Drucker seiner Adresse aus.
+    if (credentials === undefined || attempt.pair === undefined) return unauthorized(reply);
+    const reservation = locks.reserve(attempt, attempt.pair, now);
+    let printer: ResolvedPrinter | null;
+    try {
+      printer = await resolvePrinterByCredentials(credentials.deviceId, credentials.token);
+    } catch (error) {
+      // Ein Fehler der Datenbank ist keine Ablehnung: Ein Ausfall darf gueltige Drucker nicht sperren.
+      locks.release(attempt, reservation, deps.now());
+      throw error;
+    }
+    if (printer === null) return unauthorized(reply);
+    locks.release(attempt, reservation, deps.now());
+    printers.set(request, printer);
+    return undefined;
+  };
+
+  // Je Drucker und Restaurant; die Bestaetigung zaehlt in einer eigenen, groesseren Instanz.
+  const keyOf = (request: FastifyRequest) => {
+    const printer = printers.get(request);
+    return printer === undefined
+      ? undefined
+      : { tenantId: printer.tenant_id, deviceId: printer.device_id };
+  };
+  const pollByPrinter = throttlePreHandler(
+    createKeyedThrottle(opts.deviceThrottle),
+    keyOf,
+    deps.now,
+    'throttle.cloudprnt',
+  );
+  const confirmByPrinter = throttlePreHandler(
+    createKeyedThrottle(opts.confirmDeviceThrottle),
+    keyOf,
+    deps.now,
+    'throttle.cloudprnt_confirm',
+  );
+
+  const common = { bodyLimit: BODY_LIMIT_BYTES };
+  app.post(
+    '/cloudprnt',
+    { ...common, preHandler: [authenticate, pollByPrinter] },
+    async (request, reply) => poll(ctx, request, reply),
+  );
+  // Kein HEAD: Er holte einen Auftrag ab, ohne ihn auszuliefern.
+  app.get(
+    '/cloudprnt',
+    { ...common, exposeHeadRoute: false, preHandler: [authenticate, pollByPrinter] },
+    async (request, reply) => fetchJob(ctx, request, reply),
+  );
+  app.delete(
+    '/cloudprnt',
+    { ...common, preHandler: [authenticate, confirmByPrinter] },
+    async (request, reply) => confirm(ctx, request, reply),
+  );
+};

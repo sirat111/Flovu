@@ -1,5 +1,13 @@
-import { createOrder, type EventRegistry } from '@fluvo/core';
+import {
+  createOrder,
+  readOrderDetail,
+  readTenantProfile,
+  runDispatchPass,
+  setTenantContact,
+  type EventRegistry,
+} from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
+import { encodeStarPrnt, renderReceipt, type ReceiptCopy } from '@fluvo/module-printing';
 import {
   freshToken,
   runAsTenant,
@@ -13,7 +21,14 @@ import {
   sha256Hex,
   type DbClient,
 } from '@fluvo/db/testing';
-import type { CreateOrderInput, CreateOrderResult, DispatchedEvent } from '@fluvo/schemas';
+import type {
+  CreateOrderInput,
+  CreateOrderResult,
+  DispatchedEvent,
+  PrintBonType,
+  PrintCopyLabel,
+  PrintJobStatus,
+} from '@fluvo/schemas';
 import { randomUUID } from 'node:crypto';
 import { createModuleRegistry } from '../../src/modules.js';
 
@@ -56,13 +71,69 @@ export async function seedPrinter(
   tenantId: string,
   opts: { readonly createdAt: Date; readonly revokedAt?: Date; readonly id?: string },
 ): Promise<string> {
-  return seedDevice(migrator, tenantId, {
+  return (await seedPrinterWithKey(migrator, tenantId, opts)).deviceId;
+}
+
+// Ausweis eines Druckers fuer die CloudPRNT-Route: Geraete-ID und Klartext-Schluessel. Gespeichert ist nur der Hash
+// (ADR 0058); den Klartext kennt allein der Test, wie sonst nur der eingerichtete Drucker.
+export interface PrinterCredentials {
+  readonly deviceId: string;
+  readonly token: string;
+}
+
+export async function seedPrinterWithKey(
+  migrator: DbClient,
+  tenantId: string,
+  opts: { readonly createdAt: Date; readonly revokedAt?: Date },
+): Promise<PrinterCredentials> {
+  const token = freshToken();
+  const deviceId = await seedDevice(migrator, tenantId, {
     kind: 'printer',
-    tokenHash: sha256Hex(freshToken()),
+    tokenHash: sha256Hex(token),
     label: 'Drucker Tresen (erfunden)',
     createdAt: opts.createdAt,
     ...(opts.revokedAt === undefined ? {} : { revokedAt: opts.revokedAt }),
   });
+  return { deviceId, token };
+}
+
+// Ein Druckauftrag, der sich ueber den echten Weg nicht herstellen laesst (z. B. ein Nachdruck oder ein schon
+// abgeholter Auftrag), als Eigentuemer unter dem Tenant (RLS bleibt aktiv).
+export async function seedPrintJob(
+  migrator: DbClient,
+  tenantId: string,
+  job: {
+    readonly orderId: string;
+    readonly deviceId: string;
+    readonly copyLabel: PrintCopyLabel;
+    readonly bonType: PrintBonType;
+    readonly status: Extract<PrintJobStatus, 'queued' | 'fetched'>;
+    readonly createdAt: Date;
+    readonly fetchedAt?: Date;
+  },
+): Promise<string> {
+  const id = randomUUID();
+  await runAsTenant(migrator, tenantId, async () => {
+    await migrator.query(
+      `insert into print_jobs
+         (id, tenant_id, order_id, device_id, copy_label, bon_type, revision, idempotency_key, status,
+          triggered_by, created_at, fetched_at)
+       values ($1, $2, $3, $4, $5, $6, 1, $7, $8, 'manual', $9, $10)`,
+      [
+        id,
+        tenantId,
+        job.orderId,
+        job.deviceId,
+        job.copyLabel,
+        job.bonType,
+        `seed:${id}`,
+        job.status,
+        job.createdAt,
+        job.fetchedAt ?? null,
+      ],
+    );
+  });
+  return id;
 }
 
 export type OrderKind = 'delivery' | 'pickup' | 'takeaway';
@@ -141,6 +212,39 @@ export async function printJobsOf(
   });
 }
 
+export interface PrintJobState {
+  readonly id: string;
+  readonly order_id: string;
+  readonly device_id: string;
+  readonly copy_label: string;
+  readonly bon_type: string;
+  readonly status: string;
+  readonly fetched_at: string | null;
+  readonly confirmed_at: string | null;
+}
+
+// Zustand der Auftraege mit Abhol- und Bestaetigungszeit, gelesen als `fluvo_app` unter dem Tenant (RLS greift),
+// aelteste zuerst. Zeiten als ISO-Text in UTC, damit der Vergleich nicht an der Darstellung des Treibers haengt.
+export async function printJobStates(
+  reader: DbClient,
+  tenantId: string,
+): Promise<readonly PrintJobState[]> {
+  return runAsTenant(reader, tenantId, async () => {
+    const res = await reader.query<PrintJobState>(
+      `select id, order_id, device_id, copy_label, bon_type, status,
+              to_json(fetched_at) #>> '{}' as fetched_at,
+              to_json(confirmed_at) #>> '{}' as confirmed_at
+         from print_jobs
+        order by created_at, order_id, copy_label`,
+    );
+    return res.rows.map((row) => ({
+      ...row,
+      fetched_at: row.fetched_at === null ? null : new Date(row.fetched_at).toISOString(),
+      confirmed_at: row.confirmed_at === null ? null : new Date(row.confirmed_at).toISOString(),
+    }));
+  });
+}
+
 // Die Registry des Servers mit einem Pruef-Modul dahinter, das jedes zugestellte `order.created`
 // festhaelt — so laesst sich genau dieses Ereignis spaeter ein zweites Mal zustellen.
 export function serverRegistryWithProbe(captured: DispatchedEvent[]): EventRegistry {
@@ -167,4 +271,61 @@ export async function redeliverToPrinting(event: DispatchedEvent): Promise<numbe
     for (const registered of handlers) await registered.handler(tx, event);
   });
   return handlers.length;
+}
+
+// Stellt die offenen Ereignisse genau dieses Tenants an die Module des Servers zu — so entstehen Druckauftraege
+// ueber den echten Weg (`order.created` → Druck-Modul).
+export async function deliverPendingEvents(tenantId: string, now: Date): Promise<void> {
+  const summary = await runDispatchPass(createModuleRegistry(), {
+    now: () => now,
+    listTenants: () => Promise.resolve([tenantId]),
+  });
+  if (summary.errored !== 0) throw new Error('dispatch pass reported errors');
+}
+
+// Bestellung anlegen und sofort an das Druck-Modul zustellen: danach liegen ihre Auftraege `queued`.
+export async function placePrintedOrder(
+  restaurant: PrintingRestaurant,
+  kind: OrderKind,
+  now: Date,
+): Promise<string> {
+  const orderId = await placeOrder(
+    restaurant,
+    orderInput(restaurant, kind, { acknowledged: true }),
+    now,
+  );
+  await deliverPendingEvents(restaurant.tenantId, now);
+  return orderId;
+}
+
+// Adresse und Telefon des Restaurants (Bon-Fuss) ueber den Kern-Befehl des Inhabers. Erfundene Werte.
+export async function setRestaurantContact(tenantId: string, phone: string): Promise<void> {
+  const result = await withTenant(tenantId, (tx) =>
+    setTenantContact(tx, {
+      role: 'owner',
+      actor: STAFF,
+      street_line: 'Probeweg 9 (erfunden)',
+      postal_code: '99999',
+      city: 'Probestadt (erfunden)',
+      phone,
+    }),
+  );
+  if (!result.ok) throw new Error(`setTenantContact failed: ${result.error}`);
+}
+
+// Der Bon, wie er aus dem HEUTIGEN Stand von Bestellung und Restaurant entsteht, als StarPRNT-Bytes. Vergleichswert
+// fuer das Abholen: gerendert wird beim Abholen, nicht beim Anlegen des Auftrags.
+export async function currentReceiptBytes(
+  tenantId: string,
+  orderId: string,
+  copy: ReceiptCopy,
+): Promise<Uint8Array> {
+  return withTenant(tenantId, async (tx) => {
+    const detail = await readOrderDetail(tx, orderId);
+    if (!detail.ok) throw new Error('order not readable');
+    const restaurant = await readTenantProfile(tx);
+    return encodeStarPrnt(
+      renderReceipt({ order: detail.detail, restaurant, bon_type: 'initial', copy }),
+    );
+  });
 }

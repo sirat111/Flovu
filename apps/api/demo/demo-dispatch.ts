@@ -10,6 +10,9 @@ import {
 } from '@fluvo/core';
 import { sql, withTenant } from '@fluvo/db';
 import { randomBytes, randomUUID } from 'node:crypto';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { buildApp } from '../src/app.js';
 import { createModuleRegistry } from '../src/modules.js';
 import { manualTicker, type ManualTicker } from '../test/helpers/manual-ticker.js';
@@ -333,5 +336,54 @@ export async function demoPrintJobs(migrator: Migrator, ui: DemoUi): Promise<voi
         afterSecond.every((job, index) => job.id === afterFirst[index]?.id),
       'Weiter genau zwei Aufträge, kein zweiter Erstdruck',
     );
+
+    // Ein simulierter Star-Drucker ueber die echte Route: Ausweis per HTTP Basic, nie in der URL (ADR 0058).
+    ui.print('\n   (4) Der Drucker fragt ab, holt jeden Bon und bestätigt ihn (CloudPRNT):');
+    const credentials = Buffer.from(`${printer.device_id}:${printer.token}`).toString('base64');
+    const headers = { authorization: `Basic ${credentials}` };
+    // Eigenes Verzeichnis, am Ende geloescht; die Bons tragen nur die erfundenen Daten der Vorfuehrung.
+    const dir = await mkdtemp(join(tmpdir(), 'fluvo-demo-bon-'));
+    try {
+      await fetchAndConfirm(app, headers, dir, ui);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+    const printed = await printJobsOf(r.id, orderId);
+    ui.print(printJobLines(printed));
+    ui.check(
+      printed.length === 2 && printed.every((job) => job.status === 'printed'),
+      'Beide Aufträge sind gedruckt — erst nach der Bestätigung des Druckers',
+    );
   });
+}
+
+// Zwei Takte eines simulierten Druckers: Abfrage, Abholen (Bytes in eine Datei), Bestaetigen mit `200 OK`.
+async function fetchAndConfirm(
+  app: ReturnType<typeof buildApp>,
+  headers: Readonly<Record<string, string>>,
+  dir: string,
+  ui: DemoUi,
+): Promise<void> {
+  for (let copy = 1; copy <= 2; copy += 1) {
+    const poll = await ui.expectStatus('POST /api/cloudprnt', 200, () =>
+      app.inject({
+        method: 'POST',
+        url: '/api/cloudprnt',
+        headers,
+        payload: { statusCode: '200%20OK' },
+      }),
+    );
+    ui.print(`       Abfrage: ${poll.body}`);
+    const fetched = await ui.expectStatus('GET /api/cloudprnt', 200, () =>
+      app.inject({ method: 'GET', url: '/api/cloudprnt', headers }),
+    );
+    const file = join(dir, `bon-${copy}.stp`);
+    await writeFile(file, fetched.rawPayload);
+    ui.print(
+      `       Bon ${copy}: ${fetched.rawPayload.length} Bytes StarPRNT in eine Datei geschrieben (am Ende wieder gelöscht)`,
+    );
+    await ui.expectStatus('DELETE /api/cloudprnt', 200, () =>
+      app.inject({ method: 'DELETE', url: '/api/cloudprnt?code=200%20OK', headers }),
+    );
+  }
 }

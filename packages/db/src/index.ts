@@ -29,6 +29,8 @@ export { listTenantsWithPendingDispatch } from './dispatch-scan.js';
 // Erreichbarkeitsprüfung ohne Mandantendaten (keine Tabelle), vor und neben `withTenant`.
 export { pingDatabase } from './ping.js';
 export { assertDatabaseEnv, setDatabaseErrorLog, type PoolErrorLogEntry } from './pool.js';
+// Unterscheidet einen Fehler der Datenbank von einem Fehler des eigenen Codes.
+export { isDatabaseError } from './database-error.js';
 export type { Tx } from './pool.js';
 // Weitergereicht, damit der Kern Abfragen bauen kann, ohne `drizzle-orm` direkt zu importieren
 // (Schichtung core → db, ADR 0020).

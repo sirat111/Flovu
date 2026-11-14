@@ -744,6 +744,12 @@ export {
   PrintJobTriggerSchema,
   type PrintJobTrigger,
 } from './print-job.js';
+// Eingaben eines CloudPRNT-Druckers (ADR 0058)
+export {
+  CloudPrntFetchQuerySchema,
+  CloudPrntConfirmQuerySchema,
+  CloudPrntDeviceIdSchema,
+} from './cloudprnt.js';
 export {
   RegisterDeviceInputSchema,
   type RegisterDeviceInput,

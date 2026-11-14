@@ -1,6 +1,7 @@
 import fastifyStatic from '@fastify/static';
 import { ORDER_LIST_LIMIT, runDispatchPass, type EventRegistry } from '@fluvo/core';
 import { setDatabaseErrorLog } from '@fluvo/db';
+import { starCloudPrnt, type PrintProvider } from '@fluvo/module-printing';
 import { fastify, type FastifyInstance, type FastifyServerOptions } from 'fastify';
 import { createServer as createHttpsServer } from 'node:https';
 import { defaultDeps, type ApiDeps } from './deps.js';
@@ -12,6 +13,7 @@ import { corsOriginsFromEnv, securityHeadersPlugin } from './plugins/security-he
 import { nullMailProvider } from './mail/null-mail-provider.js';
 import { authRoutes } from './routes/auth.js';
 import { businessDayRoutes } from './routes/business-days.js';
+import { cloudPrntRoutes } from './routes/cloudprnt.js';
 import { invitationRoutes } from './routes/invitations.js';
 import { deliveryRoutes } from './routes/delivery.js';
 import { healthRoutes } from './routes/health.js';
@@ -91,6 +93,17 @@ export interface BuildAppOptions {
   // Drossel der oeffentlichen Erreichbarkeitspruefung je IP, eigene Instanz, ohne globalen Deckel. Ohne
   // Angabe gilt der Standard unten.
   readonly healthThrottle?: HealthThrottleConfig;
+  // Drosseln der CloudPRNT-Route (ADR 0058): je Quell-IP fuer Abfrage/Abholen und eigens fuer die Bestaetigung,
+  // Sperre je Paar aus Quelle und Geraete-ID und Deckel je Quelle auf abgelehnte Ausweise, je Drucker und Restaurant
+  // fuer Abfrage/Abholen und eigens fuer die Bestaetigung. Ohne Angabe gelten die Standards unten.
+  readonly cloudPrntIpThrottle?: IpThrottleConfig;
+  readonly cloudPrntConfirmIpThrottle?: IpThrottleConfig;
+  readonly cloudPrntRejectedPairThrottle?: IpThrottleConfig;
+  readonly cloudPrntRejectedThrottle?: IpThrottleConfig;
+  readonly cloudPrntDeviceThrottle?: KeyedThrottleConfig;
+  readonly cloudPrntConfirmDeviceThrottle?: KeyedThrottleConfig;
+  // Adapter des Druckers (Regel 10). Ohne Angabe Star CloudPRNT.
+  readonly printProvider?: PrintProvider;
   // Pflege-Hinweise je Tenant und Leseweg (Karte, Orte), je einmal geloggt. Ohne Angabe 200.
   readonly maintenanceNotesPerTenant?: number;
   // Obergrenze der Bestelllisten. Ohne Angabe gilt die des Kerns.
@@ -232,6 +245,75 @@ const DEFAULT_HEALTH_THROTTLE: HealthThrottleConfig = {
   maxKeys: 10_000,
 };
 
+// Standards der CloudPRNT-Route (ADR 0058). Massstab: Ein Drucker fragt alle 5 s ab (12 je Minute) und holt und
+// bestaetigt je Bon einmal; selbst zur Spitze bleibt er unter 30 Anfragen je Minute. Mehrere Drucker eines Restaurants
+// teilen sich oft eine Adresse. Alle Stufen haengen an der Quell-IP des Sockets: Hinter einem Proxy ohne echte
+// Quell-IP fielen alle Quellen zusammen (ADR 0035). Was jede Bremse je Quelle nicht verhindert: Wer hinter derselben
+// Adresse wie ein Drucker sitzt, kann dessen Paar sperren oder das Budget der Adresse verbrauchen — das liegt in der
+// Natur einer Bremse je Quelle. Trifft eine solche Sperre eine Bestaetigung, bleibt der Auftrag abgeholt und druckt
+// beim naechsten Abholen noch einmal.
+
+// Stufe je Quell-IP fuer Abfrage und Abholen: 300 je Minute lassen zehn Drucker hinter einer Adresse voll arbeiten.
+// Sie begrenzt die Last je Quelle vor Hash und Datenbank, nicht das Raten. Kein Deckel ueber alle Adressen, den
+// Speicher begrenzt die Schluessel-Obergrenze (wie bei der Anmeldung).
+const DEFAULT_CLOUDPRNT_IP_THROTTLE: IpThrottleConfig = {
+  limit: 300,
+  windowMs: 60_000,
+  maxKeys: 10_000,
+};
+
+// Stufe je Quell-IP fuer die Bestaetigung, eigenes Budget so gross wie das obere: Ein Drucker bestaetigt nie oefter,
+// als er abholt, er schoepft es also nie aus — und ein verbrauchtes Abfrage-Budget weist nie eine Bestaetigung ab
+// (sonst Doppeldruck). Falsche Ausweise per DELETE bleiben trotzdem je Quelle begrenzt.
+const DEFAULT_CLOUDPRNT_CONFIRM_IP_THROTTLE: IpThrottleConfig = {
+  limit: 300,
+  windowMs: 60_000,
+  maxKeys: 10_000,
+};
+
+// Sperre je Paar aus Quelle und angegebener Geraete-ID: nach 10 Ablehnungen in einer Minute wird dieses Paar bis zum
+// Fensterende ohne Nachschlagen abgewiesen, auch mit dem richtigen Schluessel. Das bremst das Raten gegen einen
+// Drucker von einer Quelle aus. Ein falsch eingestellter Drucker (12 Versuche je Minute) sperrt nur sich selbst; wer
+// von anderswo eine fremde ID beschiesst, sperrt nur sein eigenes Paar, nie den echten Drucker an dessen Adresse.
+const DEFAULT_CLOUDPRNT_REJECTED_PAIR_THROTTLE: IpThrottleConfig = {
+  limit: 10,
+  windowMs: 60_000,
+  maxKeys: 10_000,
+};
+
+// Deckel je Quelle ueber alle Ablehnungen: nach 60 in einer Minute schlaegt die Route von dieser Quelle bis zum
+// Fensterende nichts mehr nach. Das bremst das Raten mit vielen verschiedenen IDs. Was schon an der Paar-Sperre
+// scheitert, zaehlt nicht mit: Ein falsch eingestellter Drucker traegt hoechstens die 10 seines Paars bei, erst
+// sechs zugleich hinter einer Adresse erreichten den Deckel.
+const DEFAULT_CLOUDPRNT_REJECTED_THROTTLE: IpThrottleConfig = {
+  limit: 60,
+  windowMs: 60_000,
+  maxKeys: 10_000,
+};
+
+// Je Drucker und Restaurant fuer Abfrage und Abholen: 60 je Minute und Drucker sind das Doppelte der Spitze; 300 je
+// Restaurant lassen fuenf Drucker voll arbeiten. Die Stufe begrenzt einen Drucker in einer Schleife, nicht das
+// Raten. Der globale Deckel liegt hoeher als bei den Lesewegen der Tablets, weil jeder Drucker dauernd abfragt:
+// 30.000 je Minute tragen rund 2.000 Drucker in einem Prozess (ADR 0035).
+const DEFAULT_CLOUDPRNT_DEVICE_THROTTLE: KeyedThrottleConfig = {
+  limit: 60,
+  tenantLimit: 300,
+  windowMs: 60_000,
+  maxKeys: 10_000,
+  globalLimit: 30_000,
+};
+
+// Je Drucker und Restaurant fuer die Bestaetigung, eigene Instanz mit doppeltem Budget: Ein echter Drucker bestaetigt
+// hoechstens so oft, wie er abholt, und erreicht sie nie; ein gueltiger Drucker in einer Schleife hat trotzdem keinen
+// ungebremsten Lastweg.
+const DEFAULT_CLOUDPRNT_CONFIRM_DEVICE_THROTTLE: KeyedThrottleConfig = {
+  limit: 120,
+  tenantLimit: 600,
+  windowMs: 60_000,
+  maxKeys: 10_000,
+  globalLimit: 60_000,
+};
+
 // Pflege-Hinweise der Karte je Tenant: genug fuer jede gepflegte Karte, gedeckelt gegen eine Flut.
 const DEFAULT_MAINTENANCE_NOTES_PER_TENANT = 200;
 
@@ -329,6 +411,12 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     app.register(fastifyStatic, { root: staticDir, wildcard: false });
   }
 
+  // Ein Star-Drucker fragt beim Start an der Wurzel nach Einstellungen vom Server. fluvo liefert keine; ohne diese
+  // Route bekaeme er mit ausgelieferter App den SPA-Rueckfall (index.html) und laese HTML als Einstellungen.
+  app.get('/cloudprnt-setting.json', async (_request, reply) =>
+    reply.code(404).send({ error: 'not_found' }),
+  );
+
   app.register(
     async (api) => {
       api.register(healthRoutes, { deps, throttle: healthThrottle });
@@ -377,6 +465,19 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       api.register(ownerLogRoutes, { deps, throttle: ownerMenuThrottle });
       api.register(businessDayRoutes, { deps });
       api.register(staffAdminRoutes, { deps, throttle: ownerMenuThrottle });
+      api.register(cloudPrntRoutes, {
+        deps,
+        provider: options.printProvider ?? starCloudPrnt,
+        ipThrottle: options.cloudPrntIpThrottle ?? DEFAULT_CLOUDPRNT_IP_THROTTLE,
+        confirmIpThrottle:
+          options.cloudPrntConfirmIpThrottle ?? DEFAULT_CLOUDPRNT_CONFIRM_IP_THROTTLE,
+        rejectedPairThrottle:
+          options.cloudPrntRejectedPairThrottle ?? DEFAULT_CLOUDPRNT_REJECTED_PAIR_THROTTLE,
+        rejectedThrottle: options.cloudPrntRejectedThrottle ?? DEFAULT_CLOUDPRNT_REJECTED_THROTTLE,
+        deviceThrottle: options.cloudPrntDeviceThrottle ?? DEFAULT_CLOUDPRNT_DEVICE_THROTTLE,
+        confirmDeviceThrottle:
+          options.cloudPrntConfirmDeviceThrottle ?? DEFAULT_CLOUDPRNT_CONFIRM_DEVICE_THROTTLE,
+      });
     },
     { prefix: API_PREFIX },
   );
