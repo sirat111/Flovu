@@ -45,6 +45,8 @@ const ContactShape = {
 
 export const SetTenantContactBodySchema = z.object(ContactShape).strict();
 export type SetTenantContactBody = z.input<typeof SetTenantContactBodySchema>;
+// Die vier Felder nach der Prüfung: getrimmt, nicht gesetzt als `null`.
+export type TenantContactValues = z.output<typeof SetTenantContactBodySchema>;
 
 export const SetTenantContactInputSchema = z
   .object({ role: UserRoleSchema, actor: ActorSchema, ...ContactShape })

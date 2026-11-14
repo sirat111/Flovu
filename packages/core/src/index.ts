@@ -19,6 +19,7 @@ export { planMenuImport, type MenuImportPlanResult } from './plan-menu-import.js
 export { planTenantImport, type TenantImportPlanResult } from './plan-tenant-import.js';
 export {
   importMenu,
+  menuIsEmpty,
   type ImportMenuOptions,
   type ImportMenuResult,
   type ImportStepError,

@@ -6,6 +6,7 @@ import {
   CsvReadErrorSchema,
   TENANT_SHEET,
   TENANT_SHEET_ISSUE_TEXT,
+  TenantSheetColumnNameSchema,
   TenantSheetIssueSchema,
 } from '@fluvo/schemas';
 
@@ -266,6 +267,12 @@ describe('planTenantImport', () => {
     }
   });
 
+  it('has no contact when there are no contact columns', () => {
+    const result = planTenantImport(sheet(HEADER, `${NAME};Europe/Berlin;04:00`));
+    if (!result.ok) throw new Error('expected a plan');
+    expect(result.contact).toBeUndefined();
+  });
+
   it('refuses a reason or a sheet outside the format', () => {
     expect(
       TenantSheetIssueSchema.safeParse({
@@ -291,5 +298,207 @@ describe('planTenantImport', () => {
         reason: 'header_mismatch',
       }).success,
     ).toBe(false);
+  });
+});
+
+// Adresse und Telefon des Restaurants (Bon-Fuss, ADR 0019): vier freiwillige Spalten, geprüft mit der Regel, mit der
+// der Inhaber sie selbst setzt. Erfundene Werte; Rufnummer aus dem Testbereich.
+describe('planTenantImport — address and phone', () => {
+  const CONTACT_HEADER = `${HEADER};Straße und Hausnummer;PLZ;Ort;Telefon`;
+  const STREET = 'Teststraße 1';
+  const POSTAL = '99999';
+  const CITY = 'Testhausen';
+  const PHONE = '+49 30 23125 000';
+  const CONTACT = { street_line: STREET, postal_code: POSTAL, city: CITY, phone: PHONE };
+  const NO_CONTACT = { street_line: null, postal_code: null, city: null, phone: null };
+
+  it('knows the four contact columns by name', () => {
+    expect(TenantSheetColumnNameSchema.options).toEqual([
+      'Name',
+      'Zeitzone',
+      'Tagesgrenze',
+      'Straße und Hausnummer',
+      'PLZ',
+      'Ort',
+      'Telefon',
+    ]);
+    for (const column of ['Straße und Hausnummer', 'PLZ', 'Ort', 'Telefon']) {
+      expect(
+        TenantSheetIssueSchema.safeParse({
+          sheet: 'restaurant.csv',
+          row: 2,
+          column,
+          reason: 'value_invalid',
+        }).success,
+        column,
+      ).toBe(true);
+    }
+  });
+
+  it('reads address and phone next to the identity of the restaurant', () => {
+    expect(
+      planTenantImport(
+        sheet(CONTACT_HEADER, `${NAME};Europe/Berlin;04:00;${STREET};${POSTAL};${CITY};${PHONE}`),
+      ),
+    ).toStrictEqual({ ok: true, input: VALID_INPUT, contact: CONTACT });
+  });
+
+  it('finds the contact columns by name in any order and case, also with a note column', () => {
+    const variants = [
+      sheet(
+        'telefon;ORT;plz;Tagesgrenze;straße und hausnummer;Name;Zeitzone',
+        `${PHONE};${CITY};${POSTAL};04:00;${STREET};${NAME};Europe/Berlin`,
+      ),
+      sheet(
+        `Hinweis;${CONTACT_HEADER}`,
+        `erfundener Hinweis;${NAME};Europe/Berlin;04:00;${STREET};${POSTAL};${CITY};${PHONE}`,
+      ),
+      sheet(
+        CONTACT_HEADER.replaceAll(';', ','),
+        `${NAME},Europe/Berlin,04:00,${STREET},${POSTAL},${CITY},${PHONE}`,
+      ),
+    ];
+    for (const file of variants) {
+      expect(planTenantImport(file)).toStrictEqual({
+        ok: true,
+        input: VALID_INPUT,
+        contact: CONTACT,
+      });
+    }
+  });
+
+  it('takes a missing contact column as not set', () => {
+    expect(
+      planTenantImport(sheet(`${HEADER};Telefon`, `${NAME};Europe/Berlin;04:00;${PHONE}`)),
+    ).toStrictEqual({
+      ok: true,
+      input: VALID_INPUT,
+      contact: { ...NO_CONTACT, phone: PHONE },
+    });
+    expect(
+      planTenantImport(
+        sheet(
+          `${HEADER};Ort;Straße und Hausnummer`,
+          `${NAME};Europe/Berlin;04:00;${CITY};${STREET}`,
+        ),
+      ),
+    ).toStrictEqual({
+      ok: true,
+      input: VALID_INPUT,
+      contact: { ...NO_CONTACT, street_line: STREET, city: CITY },
+    });
+  });
+
+  it('takes an empty contact cell as not set, and no value at all as no contact', () => {
+    expect(
+      planTenantImport(sheet(CONTACT_HEADER, `${NAME};Europe/Berlin;04:00;${STREET};;  ;${PHONE}`)),
+    ).toStrictEqual({
+      ok: true,
+      input: VALID_INPUT,
+      contact: { ...NO_CONTACT, street_line: STREET, phone: PHONE },
+    });
+
+    for (const file of [
+      sheet(CONTACT_HEADER, `${NAME};Europe/Berlin;04:00;;;;`),
+      sheet(CONTACT_HEADER, `${NAME};Europe/Berlin;04:00;  ; ;  ; `),
+      sheet(`${HEADER};PLZ`, `${NAME};Europe/Berlin;04:00;`),
+    ]) {
+      const result = planTenantImport(file);
+      if (!result.ok) throw new Error('expected a plan');
+      expect(result.input).toEqual(VALID_INPUT);
+      expect(result.contact).toBeUndefined();
+    }
+  });
+
+  it('trims blanks around address and phone', () => {
+    expect(
+      planTenantImport(
+        sheet(
+          CONTACT_HEADER,
+          `${NAME};Europe/Berlin;04:00;  ${STREET} ; ${POSTAL}  ;  ${CITY};${PHONE}   `,
+        ),
+      ),
+    ).toStrictEqual({ ok: true, input: VALID_INPUT, contact: CONTACT });
+  });
+
+  it('reports an invalid contact value by its column name', () => {
+    const cases: readonly (readonly [string, string])[] = [
+      ['Telefon', `${STREET};${POSTAL};${CITY};+49 30 23125 ABC`],
+      ['Telefon', `${STREET};${POSTAL};${CITY};nur Text`],
+      ['Straße und Hausnummer', `Teststraße\u00071;${POSTAL};${CITY};${PHONE}`],
+      ['Straße und Hausnummer', `Test${ZERO_WIDTH_SPACE}straße 1;${POSTAL};${CITY};${PHONE}`],
+      ['PLZ', `${STREET};${'9'.repeat(21)};${CITY};${PHONE}`],
+      ['Ort', `${STREET};${POSTAL};Test\u0007hausen;${PHONE}`],
+    ];
+    for (const [column, cells] of cases) {
+      expect(
+        planTenantImport(sheet(CONTACT_HEADER, `${NAME};Europe/Berlin;04:00;${cells}`)),
+        column,
+      ).toEqual({ ok: false, errors: [issue(2, column, 'value_invalid')] });
+    }
+  });
+
+  it('reports every invalid value at once, identity first, then address and phone', () => {
+    expect(
+      planTenantImport(
+        sheet(
+          'Telefon;PLZ;Ort;Straße und Hausnummer;Tagesgrenze;Zeitzone;Name',
+          `+49 30 23125 ABC;${'9'.repeat(21)};Test\u0007hausen;Teststraße\u00071;25:00;Mars/Olympus;`,
+        ),
+      ),
+    ).toEqual({
+      ok: false,
+      errors: [
+        issue(2, 'Name', 'value_invalid'),
+        issue(2, 'Zeitzone', 'value_invalid'),
+        issue(2, 'Tagesgrenze', 'value_invalid'),
+        issue(2, 'Straße und Hausnummer', 'value_invalid'),
+        issue(2, 'PLZ', 'value_invalid'),
+        issue(2, 'Ort', 'value_invalid'),
+        issue(2, 'Telefon', 'value_invalid'),
+      ],
+    });
+  });
+
+  it('reports an invalid phone also when the identity is valid', () => {
+    expect(
+      planTenantImport(sheet(`${HEADER};Telefon`, `${NAME};Europe/Berlin;04:00;Geheimnummer`)),
+    ).toEqual({ ok: false, errors: [issue(2, 'Telefon', 'value_invalid')] });
+  });
+
+  it('reports a doubled contact column by its letter', () => {
+    expect(
+      planTenantImport(
+        sheet(`${HEADER};PLZ;plz`, `${NAME};Europe/Berlin;04:00;${POSTAL};${POSTAL}`),
+      ),
+    ).toEqual({ ok: false, errors: [issue(1, 'E', 'header_mismatch')] });
+  });
+
+  it('never carries an address or phone value in a finding', () => {
+    const results = [
+      planTenantImport(
+        sheet(
+          CONTACT_HEADER,
+          `${NAME};Europe/Berlin;04:00;Geheimgasse\u00077;${'8'.repeat(21)};Geheimort\u0007;+49 30 23125 GEHEIM`,
+        ),
+      ),
+      planTenantImport(
+        sheet(
+          CONTACT_HEADER,
+          `;Europe/Berlin;04:00;Geheimgasse 7;88888;Geheimort;+49 30 23125 001`,
+        ),
+      ),
+    ];
+    for (const result of results) {
+      expect(result.ok).toBe(false);
+      const text = JSON.stringify(result);
+      for (const secret of ['Geheimgasse', '8888', 'Geheimort', 'GEHEIM', '23125']) {
+        expect(text).not.toContain(secret);
+      }
+      if (result.ok) continue;
+      for (const finding of result.errors) {
+        expect(TenantSheetIssueSchema.safeParse(finding).success).toBe(true);
+      }
+    }
   });
 });

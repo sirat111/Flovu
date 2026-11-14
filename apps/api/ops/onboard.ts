@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { createInvitation, findTenantIdentity, importMenu } from '@fluvo/core';
+import { createInvitation, findTenantIdentity, menuIsEmpty } from '@fluvo/core';
 import { pingDatabase, withTenant } from '@fluvo/db';
 import {
   createTenant,
@@ -7,6 +7,7 @@ import {
   openMaintenanceConnection,
   safeFailureSummary,
 } from '@fluvo/db/maintenance';
+import { importWithContact } from './onboard-write.js';
 import { assertRuntimeEnv, flush, write } from './ops-process.js';
 import { readCustomerFolder } from './read-customer-folder.js';
 import { runOnboard } from './run-onboard.js';
@@ -31,8 +32,8 @@ try {
       isDatabaseRejection,
       // Die Laufzeitrolle sieht unter `withTenant` nur dieses eine Restaurant.
       readTenant: (tenantId) => withTenant(tenantId, (tx) => findTenantIdentity(tx)),
-      importMenu: (tenantId, plan, deps, options) =>
-        withTenant(tenantId, (tx) => importMenu(tx, plan, deps, options)),
+      importMenu: importWithContact,
+      menuIsEmpty: (tenantId) => withTenant(tenantId, (tx) => menuIsEmpty(tx)),
     },
     {
       now: () => new Date(),

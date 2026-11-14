@@ -279,28 +279,36 @@ Richtet ein echtes Restaurant in einem Ablauf ein: Dateien prüfen, Restaurant a
 
 | Datei | Inhalt |
 |---|---|
-| `restaurant.csv` | Kopfzeile `Name;Zeitzone;Tagesgrenze`, darunter genau eine Zeile; Zeitzone und Tagesgrenze wie bei `tenant:create`. Eine Spalte `Hinweis` ist erlaubt und wird nicht gelesen |
+| `restaurant.csv` | Kopfzeile `Name;Zeitzone;Tagesgrenze;Straße und Hausnummer;PLZ;Ort;Telefon`, darunter genau eine Zeile; Zeitzone und Tagesgrenze wie bei `tenant:create`. Eine Spalte `Hinweis` ist erlaubt und wird nicht gelesen |
 | `kategorien.csv`, `gerichte.csv` | Kategorien mit Größen; Gerichte mit Preisen, Allergenen, Zutaten |
 | `extras.csv`, `pflichtauswahl.csv` | Extras und Pflicht-Auswahl; dürfen fehlen, solange kein Gericht darauf verweist |
 
+**Adresse und Telefon** des Restaurants stehen im Fuß des Bons. In der App kann der Inhaber sie noch nicht selbst eintragen; der Weg dafür ist `restaurant.csv`. Die vier Spalten `Straße und Hausnummer`, `PLZ`, `Ort`, `Telefon` dürfen einzeln fehlen oder leer bleiben. Gesetzt wird nur, was in der Datei steht; eine leere oder fehlende Angabe lässt stehen, was das Restaurant schon hat, und leert nichts. Gespeichert werden sie mit `--apply` zusammen mit der Karte: entweder beides oder nichts.
+
 **Selbst ausführen, in deinem eigenen Terminal** — nicht über Jarvis oder eine andere Claude-Sitzung: Der Ordner enthält Kundendaten, die Ausgabe den Einladungs-Link. Immer `pnpm --silent onboard` schreiben. Ohne `--silent` zeigt pnpm die ganze Befehlszeile samt Ordnerpfad an, und der Pfad trägt oft den Namen des Kunden.
 
-1. **Probelauf.** Schreibt nichts und verbindet sich mit keiner Datenbank. Er listet Fehler und Hinweise mit Datei, Zeile, Spalte und Grund, nie mit dem Inhalt einer Zelle, und am Ende Zeitzone, Tagesgrenze und die Anzahlen der Karte. So oft wiederholen, bis kein Fehler mehr kommt. Manches lehnt erst das Schreiben ab; das zeigt sich mit `--apply`, die Karte bleibt dann leer.
+1. **Probelauf.** Schreibt nichts und verbindet sich mit keiner Datenbank. Er listet Fehler und Hinweise mit Datei, Zeile, Spalte und Grund, nie mit dem Inhalt einer Zelle, und am Ende Zeitzone, Tagesgrenze, ob Adresse und Telefon „angegeben“ sind (nie die Werte) und die Anzahlen der Karte. So oft wiederholen, bis kein Fehler mehr kommt. Manches lehnt erst das Schreiben ab; das zeigt sich mit `--apply`, die Karte bleibt dann leer.
 
    ```bash
    pnpm --silent onboard --dir "<Kunden-Ordner>"
    ```
 
-2. **Einrichten.** Legt das Restaurant an, zeigt sofort die **Tenant-ID** und importiert die Karte. Die Tenant-ID notieren, außerhalb des Repos; sie erscheint nur dieses eine Mal. Zum Ansehen im Inhaber-Bereich und in der Annahme braucht es einen Zugang; den gibt erst die Einladung (Schritt 3).
+2. **Einrichten.** Legt das Restaurant an, zeigt sofort die **Tenant-ID** und importiert die Karte samt Adresse und Telefon. Die Tenant-ID notieren, außerhalb des Repos; sie erscheint nur dieses eine Mal. Zum Ansehen im Inhaber-Bereich und in der Annahme braucht es einen Zugang; den gibt erst die Einladung (Schritt 3).
 
    ```bash
    pnpm --silent onboard --dir "<Kunden-Ordner>" --apply
    ```
 
-3. **Inhaber einladen.** Entweder gleich im selben Lauf: Mit `--apply --invite` kommt der Link nach erfolgreichem Import. Oder erst abnehmen, dann übergeben: `--invite` weglassen und die Einladung später über `POST /invitations` mit Betreiber-Schlüssel ausstellen (siehe `tenant:create`). Ein zweiter Lauf mit `--invite` hilft dann nicht, weil der Befehl nie in eine gefüllte Karte importiert. Der Link ist einmalig, gilt 7 Tage, wird an die Adresse des Servers angehängt und von Hand weitergegeben.
+3. **Inhaber einladen.** Entweder gleich im selben Lauf: Mit `--apply --invite` kommt der Link nach erfolgreichem Import. Der Link ist einmalig, gilt 7 Tage, wird an die Adresse des Servers angehängt und von Hand weitergegeben.
 
    ```bash
    pnpm --silent onboard --dir "<Kunden-Ordner>" --apply --invite
+   ```
+
+   Oder erst einrichten und abnehmen, dann einladen: Schritt 2 ohne `--invite`, später nur die Einladung mit `--tenant` und `--invite`, ohne `--apply`. Dabei muss `restaurant.csv` zum Restaurant unter der ID passen (Name, Zeitzone), und die Karte darf nicht mehr leer sein; die Kartendateien prüft der Befehl dabei nicht. Gibt es schon einen Inhaber, auch einen nur eingeladenen, stellt er keine zweite aus. Den Link deshalb gleich sichern: Ein neuer Link für denselben Inhaber geht nur über `POST /invitations` mit Betreiber-Schlüssel und der Nutzer-ID des Inhabers.
+
+   ```bash
+   pnpm --silent onboard --dir "<Kunden-Ordner>" --tenant <Tenant-ID> --invite
    ```
 
 **Wenn etwas schiefgeht:** Steht eine Tenant-ID auf dem Bildschirm, den Befehl **nie einfach mit `--apply` wiederholen**, sonst entsteht ein zweites Restaurant. Stattdessen die ID mitgeben; dann importiert der Befehl in das schon angelegte, leere Restaurant (`--invite` nach Bedarf):
@@ -316,11 +324,15 @@ Dabei vergleicht er zuerst Name und Zeitzone aus `restaurant.csv` mit dem Restau
 | `Fehler  <Datei> · Zeile … · Spalte … · <Grund>`, dann „Nichts angelegt“ (mit `--tenant`: „Nichts geändert“) | Datei berichtigen, Probelauf wiederholen |
 | „Ausgang unklar … Tenant-ID … prüfen“ | Den genannten Befehl mit `--tenant` ausführen. Nur wenn der meldet „gibt es kein Restaurant“, wurde nichts angelegt; erst dann ohne `--tenant` neu starten. Meldet er wieder „Ausgang unklar“: denselben Befehl mit `--tenant` wiederholen |
 | „Karte nicht importiert: <Datei> Zeile …, Grund …“ | Datei berichtigen, dann weiter mit `--tenant`, wie in der Meldung |
-| „Import-Ausgang unklar“ | Mit `--tenant` erneut ausführen; `menu_not_empty` heißt bei einem eben angelegten Restaurant: Die Karte ist vollständig da |
-| „Karte importiert, Einladung fehlgeschlagen“ | Einladung über `POST /invitations` nachholen, den Befehl nicht wiederholen |
+| „Import-Ausgang unklar“ | Mit `--tenant` erneut ausführen; `menu_not_empty` heißt bei einem eben angelegten Restaurant: Die Karte ist vollständig da, die Einladung dann mit dem genannten Befehl |
+| „Karte nicht importiert (menu_not_empty)“ | Die Karte ist nicht mehr leer, nichts geändert. Fehlt nur die Einladung: den genannten Befehl mit `--tenant … --invite` ausführen |
+| „Karte importiert, Einladung fehlgeschlagen“ | Den genannten Befehl mit `--tenant … --invite` ausführen, **nicht** mit `--apply` wiederholen |
+| „Keine zweite Einladung ausgestellt (owner_exists)“ | Es gibt schon einen Inhaber, auch wenn er nur eingeladen ist. Liegt sein Link vor, gilt der weiter. Fehlt er: neuer Link nur über `POST /invitations` mit Betreiber-Schlüssel und der Nutzer-ID des Inhabers |
+| „Einladung: Ausgang unklar“ | Denselben Befehl noch einmal ausführen. Kommt dann `owner_exists`, gibt es schon einen Inhaber, womöglich aus dem Lauf davor; dann ist sein Link verloren: weiter wie in der Zeile darüber |
+| „Die Karte dieses Restaurants ist leer, keine Einladung ausgestellt“ | Erst die Karte importieren, mit dem genannten Befehl (`--tenant … --apply`) |
 | „restaurant.csv passt nicht zum Restaurant unter dieser Tenant-ID“ | Tenant-ID und Datei prüfen; geändert wurde nichts |
 
-**Grenzen:** Läuft nur gegen eine Datenbank auf diesem Rechner (`PGHOST` lokal), auch beim Probelauf; `--apply` nie unter einer Testkennung (`VITEST`, `NODE_ENV=test`). Lieferzonen, Öffnungszeiten und Straßen gehören noch nicht in den Ordner, die pflegt vorerst der Inhaber-Bereich; Adresse und Telefon des Restaurants kommen später. Nach dem Import gilt die Datenbank, nicht mehr der Ordner: Änderungen an der Karte laufen über den Inhaber-Bereich.
+**Grenzen:** Läuft nur gegen eine Datenbank auf diesem Rechner (`PGHOST` lokal), auch beim Probelauf; `--apply` und `--invite` nie unter einer Testkennung (`VITEST`, `NODE_ENV=test`). Lieferzonen, Öffnungszeiten und Straßen gehören noch nicht in den Ordner, die pflegt vorerst der Inhaber-Bereich. Nach dem Import gilt die Datenbank, nicht mehr der Ordner: Änderungen an der Karte laufen über den Inhaber-Bereich. Adresse und Telefon lassen sich über den Ordner nur zusammen mit dem Import setzen, also nicht mehr bei gefüllter Karte.
 
 ### Gescheiterte Zustellung wieder anstoßen: `pnpm dispatch:requeue`
 

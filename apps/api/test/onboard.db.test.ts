@@ -1,16 +1,25 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createInvitation, createMenuCategory, findTenantIdentity, importMenu } from '@fluvo/core';
+import {
+  createInvitation,
+  createMenuCategory,
+  findTenantIdentity,
+  menuIsEmpty,
+  setTenantContact,
+} from '@fluvo/core';
 import { assertDatabaseEnv, pingDatabase, sql, withTenant } from '@fluvo/db';
 import { createTenant, isDatabaseRejection } from '@fluvo/db/maintenance';
 import { closeQuietly, connectMigrator, runAsTenant, type DbClient } from '@fluvo/db/testing';
 import { menuImportSourceSha256 } from '@fluvo/schemas';
+import { importWithContact } from '../ops/onboard-write.js';
 import { runOnboard, type OnboardPorts } from '../ops/run-onboard.js';
 import {
   menuFiles,
   RESTAURANT_NAME,
   restaurantCsv,
+  restaurantCsvWithContact,
   TEMPLATE_COUNTS,
+  TEST_CONTACT,
 } from './helpers/onboard-folder.js';
 
 // `pnpm onboard` gegen echtes PostgreSQL: Restaurant anlegen (Migrator-Verbindung), Karte importieren und
@@ -128,10 +137,11 @@ describe('pnpm onboard against the database', () => {
         return createInvitation(input, deps);
       },
       isDatabaseRejection,
-      importMenu: (tenantId, plan, deps, options) => {
+      importMenu: (tenantId, plan, deps, options, contact) => {
         writes.push('importMenu');
-        return withTenant(tenantId, (tx) => importMenu(tx, plan, deps, options));
+        return importWithContact(tenantId, plan, deps, options, contact);
       },
+      menuIsEmpty: (tenantId) => withTenant(tenantId, (tx) => menuIsEmpty(tx)),
     };
     const code = await runOnboard(
       argv,
@@ -187,7 +197,9 @@ describe('pnpm onboard against the database', () => {
     return {
       tenant: await query(
         tenantId,
-        `select name, timezone, business_day_cutoff::text as cutoff from tenants where id = $1`,
+        `select name, timezone, business_day_cutoff::text as cutoff,
+                street_line, postal_code, city, phone
+           from tenants where id = $1`,
       ),
       categories: await query(
         tenantId,
@@ -346,5 +358,166 @@ describe('pnpm onboard against the database', () => {
     expect(intoB.code).toBe(0);
     expect(intoB.writes).toEqual([]);
     expect(await snapshot(tenantB)).toEqual(beforeB);
+  });
+
+  async function contactOf(tenantId: string) {
+    return query(
+      tenantId,
+      `select street_line, postal_code, city, phone from tenants where id = $1`,
+    );
+  }
+
+  async function contactEvents(tenantId: string) {
+    return query<{ actor: string; payload: Record<string, unknown> }>(
+      tenantId,
+      `select actor, payload from order_events
+        where tenant_id = $1 and type = 'tenant.contact_changed'`,
+    );
+  }
+
+  async function openInvitations(tenantId: string) {
+    return query<{ purpose: string; used_at: Date | null }>(
+      tenantId,
+      `select purpose, used_at from invitations where tenant_id = $1`,
+    );
+  }
+
+  it('writes address and phone of the new restaurant together with its menu, and leaves the other alone', async () => {
+    const beforeB = await snapshot(tenantB);
+
+    const r = await onboard(['--dir', DIR, '--apply'], templateFolder(restaurantCsvWithContact()));
+    expect(r.code).toBe(0);
+    const tenantA = tenantIdIn(r.out);
+    for (const value of Object.values(TEST_CONTACT)) {
+      expect(r.out + r.err).not.toContain(value);
+    }
+
+    expect(await contactOf(tenantA)).toEqual([TEST_CONTACT]);
+    // Das Ereignis nennt nur die Felder, nie die Werte; geschrieben hat das Betreiber-Werkzeug.
+    expect(await contactEvents(tenantA)).toEqual([
+      { actor: 'system', payload: { fields: ['street_line', 'postal_code', 'city', 'phone'] } },
+    ]);
+    expect((await menuCounts(tenantA)).menu_items).toBe(TEMPLATE_COUNTS.items);
+    expect(await snapshot(tenantB)).toEqual(beforeB);
+  });
+
+  it('leaves address and phone unset when restaurant.csv has none', async () => {
+    const r = await onboard(['--dir', DIR, '--apply']);
+    expect(r.code).toBe(0);
+    const tenantA = tenantIdIn(r.out);
+    expect(await contactOf(tenantA)).toEqual([
+      { street_line: null, postal_code: null, city: null, phone: null },
+    ]);
+    expect(await contactEvents(tenantA)).toEqual([]);
+  });
+
+  it('changes no address or phone when the import is refused', async () => {
+    const beforeB = await snapshot(tenantB);
+
+    const r = await onboard(
+      ['--dir', DIR, '--tenant', tenantB, '--apply'],
+      templateFolder(
+        restaurantCsvWithContact(TEST_CONTACT, NEIGHBOUR_NAME, 'Europe/Vienna', '05:00'),
+      ),
+    );
+    expect(r.code).toBe(1);
+    expect(r.err).toContain('menu_not_empty');
+    expect(r.writes).toEqual(['importMenu']);
+    expect(await snapshot(tenantB)).toEqual(beforeB);
+    expect(await contactEvents(tenantB)).toEqual([]);
+  });
+
+  it('adds address and phone to an existing restaurant, keeps what the file leaves empty, and touches only that one', async () => {
+    const beforeB = await snapshot(tenantB);
+    const created = await createTenant(
+      migrator,
+      randomUUID(),
+      { name: RESTAURANT_NAME, timezone: 'Europe/Berlin', business_day_cutoff: '04:00' },
+      { now: () => NOW, newId: () => randomUUID() },
+    );
+    if (!created.ok) throw new Error(`createTenant: ${created.error}`);
+    const existing = created.tenantId;
+    const keptPhone = '+49 30 23125 111';
+    const before = await withTenant(existing, (tx) =>
+      setTenantContact(tx, {
+        role: 'owner',
+        actor: OWNER_ACTOR,
+        street_line: null,
+        postal_code: null,
+        city: null,
+        phone: keptPhone,
+      }),
+    );
+    if (!before.ok) throw new Error(`setTenantContact: ${before.error}`);
+
+    const r = await onboard(
+      ['--dir', DIR, '--tenant', existing, '--apply'],
+      templateFolder(restaurantCsvWithContact({ ...TEST_CONTACT, phone: '' })),
+    );
+    expect(r.code).toBe(0);
+    expect(r.writes).toEqual(['importMenu']);
+    expect(r.out + r.err).not.toContain(keptPhone);
+
+    expect(await contactOf(existing)).toEqual([{ ...TEST_CONTACT, phone: keptPhone }]);
+    expect((await menuCounts(existing)).menu_items).toBe(TEMPLATE_COUNTS.items);
+    expect(await snapshot(tenantB)).toEqual(beforeB);
+    expect(await contactEvents(tenantB)).toEqual([]);
+  });
+
+  it('issues the owner invitation later for a restaurant whose menu is in, without importing again', async () => {
+    const beforeB = await snapshot(tenantB);
+    const first = await onboard(['--dir', DIR, '--apply']);
+    expect(first.code).toBe(0);
+    const tenantA = tenantIdIn(first.out);
+    const menuBefore = await menuCounts(tenantA);
+    expect(await openInvitations(tenantA)).toEqual([]);
+
+    const later = await onboard(['--dir', DIR, '--tenant', tenantA, '--invite']);
+    expect(later.code).toBe(0);
+    expect(later.out).toMatch(/\/einladung#t=/);
+    expect(later.writes).toEqual(['createInvitation']);
+    expect(await openInvitations(tenantA)).toEqual([{ purpose: 'owner_setup', used_at: null }]);
+    expect(await menuCounts(tenantA)).toEqual(menuBefore);
+    // Der neue Inhaber gehört nur zu diesem Restaurant; der Nachbar bleibt, wie er war.
+    expect(await query(tenantA, `select id from users where tenant_id = $1`)).toHaveLength(1);
+    expect(await snapshot(tenantB)).toEqual(beforeB);
+
+    // Ein zweiter Aufruf stellt keine zweite Einladung aus.
+    const again = await onboard(['--dir', DIR, '--tenant', tenantA, '--invite']);
+    expect(again.code).toBe(1);
+    expect(again.err).toContain('owner_exists');
+    expect(again.out).not.toMatch(/\/einladung#t=/);
+    expect(await openInvitations(tenantA)).toEqual([{ purpose: 'owner_setup', used_at: null }]);
+    expect(await menuCounts(tenantA)).toEqual(menuBefore);
+  });
+
+  it('invites nobody into another restaurant than restaurant.csv describes', async () => {
+    const beforeB = await snapshot(tenantB);
+
+    const r = await onboard(['--dir', DIR, '--tenant', tenantB, '--invite']);
+    expect(r.code).toBe(1);
+    expect(r.err).toMatch(/passt nicht/);
+    expect(r.writes).toEqual([]);
+    expect(r.out + r.err).not.toContain(NEIGHBOUR_NAME);
+    expect(await snapshot(tenantB)).toEqual(beforeB);
+    expect(beforeB.invitations).toEqual([]);
+  });
+
+  it('invites nobody into a restaurant whose menu is still empty', async () => {
+    const created = await createTenant(
+      migrator,
+      randomUUID(),
+      { name: RESTAURANT_NAME, timezone: 'Europe/Berlin', business_day_cutoff: '04:00' },
+      { now: () => NOW, newId: () => randomUUID() },
+    );
+    if (!created.ok) throw new Error(`createTenant: ${created.error}`);
+    const empty = created.tenantId;
+
+    const r = await onboard(['--dir', DIR, '--tenant', empty, '--invite']);
+    expect(r.code).toBe(1);
+    expect(r.err).toContain('--apply');
+    expect(r.writes).toEqual([]);
+    expect(await openInvitations(empty)).toEqual([]);
+    expect(await query(empty, `select id from users where tenant_id = $1`)).toEqual([]);
   });
 });

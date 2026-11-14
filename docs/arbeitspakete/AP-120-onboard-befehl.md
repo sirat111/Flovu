@@ -32,6 +32,8 @@
 - [x] Unbekannte oder doppelte Schalter, entfernter Host, Testumgebung werden abgelehnt. — geprüft
 - [x] Anleitung in `docs/entwicklung.md`; selbst im eigenen Terminal ausführen, nicht über eine Agenten-Sitzung. — geschrieben; von Sirat noch nicht ausprobiert (Vorführung)
 - [x] `pnpm check` grün. — geprüft 2026-11-14
+- [x] Nachtrag: Adresse und Telefon aus `restaurant.csv` werden mit der Karte gesetzt und stehen in keiner Ausgabe. — geprüft (Tests, Datenbank-Test mit zwei Restaurants)
+- [x] Nachtrag: `--tenant <id> --invite` stellt die Einladung nachträglich aus, nur für das passende Restaurant mit gefüllter Karte und nicht doppelt. — geprüft
 
 ## Team
 
@@ -54,7 +56,13 @@ Plan von `planner` (2026-11-13), ein Pull Request in Etappen:
 6. Echte Ports, Skript `pnpm onboard`, Datenbank-Test mit zwei Restaurants.
 7. Beispiel-`restaurant.csv` in der Vorlage, Anleitung in `docs/entwicklung.md`.
 
-Nicht gebaut: Adresse und Telefon in `restaurant.csv`, Probelauf mit Rückrollen gegen ein bestehendes Restaurant, Import in eine gefüllte Karte.
+Nachtrag (Sirat 2026-11-14), eigener Pull Request:
+
+8. `restaurant.csv` um die Spalten `Straße und Hausnummer`, `PLZ`, `Ort`, `Telefon` erweitern; Karte und Stammdaten in einer Transaktion schreiben.
+9. `--tenant <id> --invite` ohne `--apply`: nur die Einladung, nach Abgleich und bei gefüllter Karte.
+10. Nachtrag in ADR 0057, Vorlage und Anleitung nachziehen.
+
+Nicht gebaut: Probelauf mit Rückrollen gegen ein bestehendes Restaurant, Import in eine gefüllte Karte.
 
 ## Arbeitszyklus
 
@@ -67,18 +75,23 @@ Nicht gebaut: Adresse und Telefon in `restaurant.csv`, Probelauf mit Rückrollen
 
 ## Braucht von Sirat
 
-- Vorführung in der Pilot-Kopie und Antworten auf die Fragen im Ergebnis.
+- Vorführung in der Pilot-Kopie.
+- Antwort auf die offene Frage im Ergebnis (neuer Link für einen schon eingeladenen Inhaber).
+
+## Entscheidungen
+
+Sirat 2026-11-14: Der Probelauf prüft beim Einrichten nur die Dateien, ohne Datenbank (Nachtrag in [ADR 0057](../decisions/0057-speisekarte-import.md)). `pnpm onboard --tenant <id> --invite` stellt die Einladung auch nachträglich aus. Adresse und Telefon des Restaurants kommen als Spalten in `restaurant.csv` und werden über den Stammdaten-Weg aus AP-124 geschrieben.
 
 ## Ergebnis
 
-Gebaut, Vorführung offen. `pnpm --silent onboard --dir <Ordner>` prüft `restaurant.csv` und die vier Kartendateien ohne Datenbank; `--apply` legt an und importiert, `--invite` lädt danach ein. Anleitung: `docs/entwicklung.md` Abschnitt 5.
+Gebaut, Vorführung offen. `pnpm --silent onboard --dir <Ordner>` prüft `restaurant.csv` und die vier Kartendateien ohne Datenbank; `--apply` legt an, importiert die Karte und setzt Adresse und Telefon; `--invite` lädt ein, im selben Lauf oder später mit `--tenant <id> --invite`. Anleitung: `docs/entwicklung.md` Abschnitt 5.
 
 - **Dazugekommen:** `--tenant <id>` holt die Karte in ein schon angelegtes, leeres Restaurant nach (Weg nach gescheitertem Import). Dabei muss `restaurant.csv` zum Restaurant passen (Name, Zeitzone), damit eine vertippte ID nichts in ein fremdes Restaurant lenkt.
-- **Funde der Prüfer, behoben:** Lesefehler sah aus wie „Restaurant gibt es nicht“; Vorlage ohne BOM; Ordner-Leser folgte Verknüpfungen; pnpm zeigte den Ordnerpfad (darum `--silent`).
+- **Adresse und Telefon:** Gesetzt wird nur, was die Datei nennt; leere Angaben leeren nichts. In der App kann der Inhaber sie noch nicht selbst eintragen, es gibt nur den Weg im Server (`/tenant-profile`).
+- **Funde der Prüfer, behoben:** Lesefehler sah aus wie „Restaurant gibt es nicht“; Vorlage ohne BOM; Ordner-Leser folgte Verknüpfungen; pnpm zeigte den Ordnerpfad (darum `--silent`); teilweise gefüllte Adress-Spalten hätten vorhandene Angaben geleert; der Wächtertest deckte den neuen Schreibweg nicht ab.
 - **Nicht geprüft:** Lauf in der Pilot-Kopie; Verknüpfungs-Test läuft nur unter Linux (CI).
+- **Restrisiko:** Zwei Restaurants mit gleichem Namen und gleicher Zeitzone bestehen den Abgleich gegenseitig; dann schützen nur noch „Karte leer“ beim Import und „noch kein Inhaber“ bei der Einladung.
 
-**Fragen an Sirat**
+**Frage an Sirat**
 
-1. Probelauf ohne Datenbank: ADR 0057 Punkt 3 sieht einen Probelauf mit Rückrollen vor; für ein neues Restaurant geht das nicht. Reicht die Dateiprüfung, mit Nachtrag im ADR?
-2. Einladung nach der Abnahme geht heute nur über `POST /invitations`. Soll `pnpm onboard --tenant <id> --invite` das können?
-3. Adresse und Telefon des Restaurants als Spalten in `restaurant.csv`?
+1. Geht der Link einer ausgestellten Einladung verloren, braucht ein neuer `POST /invitations` mit der Nutzer-ID des Inhabers; die zeigt heute kein Befehl. Soll `pnpm onboard` dafür einen Weg bekommen (neuer Link für den schon eingeladenen Inhaber)?

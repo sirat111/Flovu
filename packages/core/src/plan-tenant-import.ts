@@ -3,10 +3,14 @@ import {
   importColumnLetter,
   importLookupKey,
   readImportCsv,
+  SetTenantContactBodySchema,
   TENANT_SHEET,
   TENANT_SHEET_IGNORED_COLUMNS,
+  TENANT_SHEET_REQUIRED_COLUMNS,
   TenantSheetColumnNameSchema,
   type CreateTenantInput,
+  type TenantContactField,
+  type TenantContactValues,
   type TenantSheetColumn,
   type TenantSheetColumnName,
   type TenantSheetIssue,
@@ -14,19 +18,32 @@ import {
 } from '@fluvo/schemas';
 
 // Stammdaten eines neuen Restaurants aus `restaurant.csv` (Format in @fluvo/schemas, tenant-import.ts), rein und ohne
-// Datenbank: entweder die geprüfte Eingabe für das Anlegen, oder alle Fehler der Datei auf einmal. Die Werte prüft
-// dasselbe Schema, mit dem das Restaurant angelegt wird. Meldungen nennen nie einen Zelleninhalt.
+// Datenbank: entweder die geprüfte Eingabe für das Anlegen samt Adresse und Telefon, oder alle Fehler der Datei auf
+// einmal. Die Werte prüfen dieselben Schemas, mit denen das Restaurant angelegt und seine Adresse gesetzt wird.
+// Meldungen nennen nie einen Zelleninhalt.
 
 export type TenantImportPlanResult =
-  | { readonly ok: true; readonly input: CreateTenantInput }
+  | {
+      readonly ok: true;
+      readonly input: CreateTenantInput;
+      // Adresse und Telefon, alle vier Felder, `null` für jedes, zu dem die Datei nichts sagt; `undefined`, wenn sie
+      // zu keinem etwas sagt.
+      readonly contact: TenantContactValues | undefined;
+    }
   | { readonly ok: false; readonly errors: readonly TenantSheetIssue[] };
 
 const COLUMNS = TenantSheetColumnNameSchema.options;
 
-const FIELD_OF_COLUMN: Readonly<Record<TenantSheetColumnName, keyof CreateTenantInput>> = {
+const FIELD_OF_COLUMN: Readonly<
+  Record<TenantSheetColumnName, keyof CreateTenantInput | TenantContactField>
+> = {
   Name: 'name',
   Zeitzone: 'timezone',
   Tagesgrenze: 'business_day_cutoff',
+  'Straße und Hausnummer': 'street_line',
+  PLZ: 'postal_code',
+  Ort: 'city',
+  Telefon: 'phone',
 };
 
 const issue = (
@@ -65,7 +82,7 @@ export function planTenantImport(bytes: Uint8Array | undefined): TenantImportPla
     }
     positions.set(column, index);
   });
-  for (const column of COLUMNS) {
+  for (const column of TENANT_SHEET_REQUIRED_COLUMNS) {
     if (!positions.has(column)) errors.push(issue(header.row, column, 'header_mismatch'));
   }
   if (errors.length > 0) return { ok: false, errors };
@@ -89,17 +106,28 @@ export function planTenantImport(bytes: Uint8Array | undefined): TenantImportPla
     timezone: cell('Zeitzone'),
     business_day_cutoff: cell('Tagesgrenze'),
   });
-  if (!parsed.success) {
-    const invalid = new Set(parsed.error.issues.map((i) => i.path[0]));
+  // Eine fehlende Spalte zählt wie eine leere Zelle.
+  const contact = SetTenantContactBodySchema.safeParse({
+    street_line: cell('Straße und Hausnummer'),
+    postal_code: cell('PLZ'),
+    city: cell('Ort'),
+    phone: cell('Telefon'),
+  });
+  if (!parsed.success || !contact.success) {
+    const invalid = new Set(
+      [...(parsed.error?.issues ?? []), ...(contact.error?.issues ?? [])].map((i) => i.path[0]),
+    );
+    const before = errors.length;
     for (const column of COLUMNS) {
       if (invalid.has(FIELD_OF_COLUMN[column])) {
         errors.push(issue(record.row, column, 'value_invalid'));
       }
     }
     // Ein Fehler ohne zuordenbare Spalte darf nie als gültig durchgehen.
-    if (errors.length === 0) errors.push(issue(record.row, null, 'value_invalid'));
+    if (errors.length === before) errors.push(issue(record.row, null, 'value_invalid'));
     return { ok: false, errors };
   }
   if (errors.length > 0) return { ok: false, errors };
-  return { ok: true, input: parsed.data };
+  const given = Object.values(contact.data).some((value) => value !== null);
+  return { ok: true, input: parsed.data, contact: given ? contact.data : undefined };
 }

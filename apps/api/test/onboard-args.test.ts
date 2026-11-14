@@ -47,11 +47,34 @@ describe('parseOnboardArgs', () => {
     ).toEqual(USAGE);
   });
 
-  it('allows --invite only together with --apply', () => {
+  // Ohne --apply gibt es die Einladung nur für ein schon angelegtes Restaurant: Sie holt nach, was nach einem Import
+  // fehlt. Ohne --tenant hätte sie kein Restaurant.
+  it('allows --invite without --apply only together with --tenant', () => {
     expect(parseOnboardArgs(['--dir', DIR, '--invite'], LOCAL)).toEqual(USAGE);
-    expect(parseOnboardArgs(['--dir', DIR, '--tenant', TENANT_ID, '--invite'], LOCAL)).toEqual(
-      USAGE,
-    );
+    expect(parseOnboardArgs(['--invite', '--dir', DIR], LOCAL)).toEqual(USAGE);
+    expect(parseOnboardArgs(['--dir', DIR, '--tenant', TENANT_ID, '--invite'], LOCAL)).toEqual({
+      ok: true,
+      dir: DIR,
+      apply: false,
+      invite: true,
+      tenantId: TENANT_ID,
+    });
+  });
+
+  it('still names --tenant as invalid when only inviting, without its value', () => {
+    expect(parseOnboardArgs(['--dir', DIR, '--tenant', 'keine-uuid', '--invite'], LOCAL)).toEqual({
+      ok: false,
+      error: 'invalid_input',
+      fields: ['tenant'],
+    });
+  });
+
+  it('refuses a remote host also when only inviting', () => {
+    expect(
+      parseOnboardArgs(['--dir', DIR, '--tenant', TENANT_ID, '--invite'], {
+        PGHOST: 'db.example.invalid',
+      }),
+    ).toEqual({ ok: false, error: 'remote_host' });
   });
 
   it('names --tenant as invalid when it is not a UUID, without its value', () => {
