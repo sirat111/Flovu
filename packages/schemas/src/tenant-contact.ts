@@ -64,6 +64,10 @@ export const TenantProfileSchema = z
   .strict();
 export type TenantProfile = z.infer<typeof TenantProfileSchema>;
 
+// Woran ein Betreiber-Werkzeug ein Restaurant wiedererkennt: Name und Zeitzone, ohne Kontaktfelder.
+export const TenantIdentitySchema = TenantProfileSchema.pick({ name: true, timezone: true });
+export type TenantIdentity = z.infer<typeof TenantIdentitySchema>;
+
 // Payload von `tenant.contact_changed`: nur die Namen der geaenderten Felder, nie die Werte — Payloads im Event-Log
 // tragen keine Adresse, auch nicht die des Restaurants.
 export const TenantContactChangedPayloadSchema = z

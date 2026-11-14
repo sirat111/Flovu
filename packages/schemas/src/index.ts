@@ -8,6 +8,20 @@ export {
   TenantSchema,
   type Tenant,
 } from './tenant.js';
+// Stammdaten eines neuen Restaurants aus restaurant.csv
+export {
+  TENANT_SHEET,
+  TENANT_SHEET_IGNORED_COLUMNS,
+  TENANT_SHEET_ISSUE_TEXT,
+  TenantSheetColumnNameSchema,
+  type TenantSheetColumnName,
+  TenantSheetColumnSchema,
+  type TenantSheetColumn,
+  TenantSheetIssueReasonSchema,
+  type TenantSheetIssueReason,
+  TenantSheetIssueSchema,
+  type TenantSheetIssue,
+} from './tenant-import.js';
 // Adresse und Telefon des Restaurants (Bon-Fuss)
 export {
   TENANT_CONTACT_FIELDS,
@@ -19,6 +33,8 @@ export {
   type SetTenantContactInput,
   TenantProfileSchema,
   type TenantProfile,
+  TenantIdentitySchema,
+  type TenantIdentity,
   TenantContactChangedPayloadSchema,
   type TenantContactChangedPayload,
 } from './tenant-contact.js';
@@ -483,6 +499,7 @@ export {
   MAX_IMPORT_CSV_ROWS,
   MAX_IMPORT_CSV_COLUMNS,
   CsvReadErrorSchema,
+  importColumnLetter,
   readImportCsv,
   type CsvRecord,
   type CsvReadError,

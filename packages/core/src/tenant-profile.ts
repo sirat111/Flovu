@@ -3,9 +3,11 @@ import {
   SetTenantContactInputSchema,
   TENANT_CONTACT_FIELDS,
   TenantContactChangedPayloadSchema,
+  TenantIdentitySchema,
   TenantProfileSchema,
   type SetTenantContactInput,
   type TenantContactField,
+  type TenantIdentity,
   type TenantProfile,
 } from '@fluvo/schemas';
 import { assertAffected, TENANT } from './sql-helpers.js';
@@ -34,6 +36,17 @@ async function selectProfile(tx: Tx, lock: boolean): Promise<TenantProfile> {
 
 export async function readTenantProfile(tx: Tx): Promise<TenantProfile> {
   return selectProfile(tx, false);
+}
+
+// Name und Zeitzone des Restaurants der Sitzung, oder `undefined`, wenn es unter dieser ID keines gibt. Für
+// Betreiber-Werkzeuge, die eine von Hand eingegebene Tenant-ID prüfen, bevor sie schreiben: Anders als im Betrieb
+// ist ein fehlendes Restaurant dort ein erwartbarer Fall. Liest keine Kontaktfelder.
+export async function findTenantIdentity(tx: Tx): Promise<TenantIdentity | undefined> {
+  const res = await tx.execute<Record<string, unknown>>(sql`
+    select name, timezone from tenants where id = ${TENANT}
+  `);
+  const row = res.rows[0];
+  return row === undefined ? undefined : TenantIdentitySchema.parse(row);
 }
 
 export async function setTenantContact(

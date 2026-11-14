@@ -271,6 +271,57 @@ So gehst du vor:
 
 Der Befehl zerstört nichts und darf deshalb auch auf der Pilot-Datenbank laufen. Er arbeitet aber nur gegen eine Datenbank **auf diesem Rechner** (`PGHOST` lokal, notfalls über einen SSH-Tunnel). Diese Prüfung schützt nur vor Versehen, sie ist keine Sicherheitsgrenze: Eine lokale und eine getunnelte Datenbank unterscheiden sich nur im Port. Welche Datenbank gemeint ist, bestimmt allein die `.env` — vor dem Aufruf prüfen. Scheitert nach dem Anlegen die Einladung, steht die Tenant-ID trotzdem auf dem Bildschirm; die Einladung dann über `POST /invitations` mit Betreiber-Schlüssel nachholen, **nicht** den Befehl wiederholen (sonst entsteht ein zweites Restaurant). Meldet der Befehl „Ausgang unklar“ (die Verbindung riss beim Speichern ab), nennt er die Tenant-ID, unter der das Restaurant entstanden sein könnte: erst nachsehen, ob es sie gibt, dann entscheiden — auch hier nicht einfach wiederholen. Unbekannte oder doppelte Angaben lehnt er ab, statt zu raten. Der Name des Restaurants und der Link landen in keiner Fehlermeldung.
 
+### Ein Restaurant aus einem Kunden-Ordner einrichten: `pnpm onboard`
+
+Richtet ein echtes Restaurant in einem Ablauf ein: Dateien prüfen, Restaurant anlegen, Speisekarte importieren, auf Wunsch den Inhaber einladen. Anlegen und Einladung funktionieren wie bei `pnpm tenant:create` oben.
+
+**Der Kunden-Ordner** liegt außerhalb des Repos (z. B. `C:\Users\<du>\Kunden\<kunde>\`) und enthält fünf Dateien, in Excel jeweils als „CSV UTF-8“ gespeichert. Eine Vorlage mit erfundenen Zeilen zum Kopieren liegt in `docs/vorlagen/speisekarte-import/`; dort stehen auch die genauen Spalten.
+
+| Datei | Inhalt |
+|---|---|
+| `restaurant.csv` | Kopfzeile `Name;Zeitzone;Tagesgrenze`, darunter genau eine Zeile; Zeitzone und Tagesgrenze wie bei `tenant:create`. Eine Spalte `Hinweis` ist erlaubt und wird nicht gelesen |
+| `kategorien.csv`, `gerichte.csv` | Kategorien mit Größen; Gerichte mit Preisen, Allergenen, Zutaten |
+| `extras.csv`, `pflichtauswahl.csv` | Extras und Pflicht-Auswahl; dürfen fehlen, solange kein Gericht darauf verweist |
+
+**Selbst ausführen, in deinem eigenen Terminal** — nicht über Jarvis oder eine andere Claude-Sitzung: Der Ordner enthält Kundendaten, die Ausgabe den Einladungs-Link. Immer `pnpm --silent onboard` schreiben. Ohne `--silent` zeigt pnpm die ganze Befehlszeile samt Ordnerpfad an, und der Pfad trägt oft den Namen des Kunden.
+
+1. **Probelauf.** Schreibt nichts und verbindet sich mit keiner Datenbank. Er listet Fehler und Hinweise mit Datei, Zeile, Spalte und Grund, nie mit dem Inhalt einer Zelle, und am Ende Zeitzone, Tagesgrenze und die Anzahlen der Karte. So oft wiederholen, bis kein Fehler mehr kommt. Manches lehnt erst das Schreiben ab; das zeigt sich mit `--apply`, die Karte bleibt dann leer.
+
+   ```bash
+   pnpm --silent onboard --dir "<Kunden-Ordner>"
+   ```
+
+2. **Einrichten.** Legt das Restaurant an, zeigt sofort die **Tenant-ID** und importiert die Karte. Die Tenant-ID notieren, außerhalb des Repos; sie erscheint nur dieses eine Mal. Zum Ansehen im Inhaber-Bereich und in der Annahme braucht es einen Zugang; den gibt erst die Einladung (Schritt 3).
+
+   ```bash
+   pnpm --silent onboard --dir "<Kunden-Ordner>" --apply
+   ```
+
+3. **Inhaber einladen.** Entweder gleich im selben Lauf: Mit `--apply --invite` kommt der Link nach erfolgreichem Import. Oder erst abnehmen, dann übergeben: `--invite` weglassen und die Einladung später über `POST /invitations` mit Betreiber-Schlüssel ausstellen (siehe `tenant:create`). Ein zweiter Lauf mit `--invite` hilft dann nicht, weil der Befehl nie in eine gefüllte Karte importiert. Der Link ist einmalig, gilt 7 Tage, wird an die Adresse des Servers angehängt und von Hand weitergegeben.
+
+   ```bash
+   pnpm --silent onboard --dir "<Kunden-Ordner>" --apply --invite
+   ```
+
+**Wenn etwas schiefgeht:** Steht eine Tenant-ID auf dem Bildschirm, den Befehl **nie einfach mit `--apply` wiederholen**, sonst entsteht ein zweites Restaurant. Stattdessen die ID mitgeben; dann importiert der Befehl in das schon angelegte, leere Restaurant (`--invite` nach Bedarf):
+
+```bash
+pnpm --silent onboard --dir "<Kunden-Ordner>" --tenant <Tenant-ID> --apply --invite
+```
+
+Dabei vergleicht er zuerst Name und Zeitzone aus `restaurant.csv` mit dem Restaurant unter dieser ID und bricht bei Abweichung ab. So landet eine Karte nie über eine vertippte ID in einem fremden Restaurant. Meldet er `menu_not_empty`, ist die Karte nicht mehr leer: bei einem eben angelegten Restaurant heißt das, sie ist schon vollständig importiert.
+
+| Meldung | Was tun |
+|---|---|
+| `Fehler  <Datei> · Zeile … · Spalte … · <Grund>`, dann „Nichts angelegt“ (mit `--tenant`: „Nichts geändert“) | Datei berichtigen, Probelauf wiederholen |
+| „Ausgang unklar … Tenant-ID … prüfen“ | Den genannten Befehl mit `--tenant` ausführen. Nur wenn der meldet „gibt es kein Restaurant“, wurde nichts angelegt; erst dann ohne `--tenant` neu starten. Meldet er wieder „Ausgang unklar“: denselben Befehl mit `--tenant` wiederholen |
+| „Karte nicht importiert: <Datei> Zeile …, Grund …“ | Datei berichtigen, dann weiter mit `--tenant`, wie in der Meldung |
+| „Import-Ausgang unklar“ | Mit `--tenant` erneut ausführen; `menu_not_empty` heißt bei einem eben angelegten Restaurant: Die Karte ist vollständig da |
+| „Karte importiert, Einladung fehlgeschlagen“ | Einladung über `POST /invitations` nachholen, den Befehl nicht wiederholen |
+| „restaurant.csv passt nicht zum Restaurant unter dieser Tenant-ID“ | Tenant-ID und Datei prüfen; geändert wurde nichts |
+
+**Grenzen:** Läuft nur gegen eine Datenbank auf diesem Rechner (`PGHOST` lokal), auch beim Probelauf; `--apply` nie unter einer Testkennung (`VITEST`, `NODE_ENV=test`). Lieferzonen, Öffnungszeiten und Straßen gehören noch nicht in den Ordner, die pflegt vorerst der Inhaber-Bereich; Adresse und Telefon des Restaurants kommen später. Nach dem Import gilt die Datenbank, nicht mehr der Ordner: Änderungen an der Karte laufen über den Inhaber-Bereich.
+
 ### Gescheiterte Zustellung wieder anstoßen: `pnpm dispatch:requeue`
 
 Scheitert ein Modul (z. B. der Druck) an einem Ereignis, versucht der Server es noch viermal, mit wachsendem Abstand (10, 20, 40, 80 s). Danach gibt er auf. Jeder Fehlschlag steht als Logzeile `dispatch_delivery_failed` im Server-Log, mit Tenant-ID, Bestell-ID, Modul und Fehlerart, nie mit Kundendaten. Ist die Ursache behoben, stößt dieser Befehl alle gescheiterten Zustellungen der Bestellung wieder an; der nächste Takt stellt sie der Reihe nach zu:
@@ -302,7 +353,7 @@ Der Datenbank-Pool wird in `packages/db/src/pool.ts` erst beim ersten Zugriff ge
 
 | Ordner | Inhalt |
 |---|---|
-| `apps/api` | die Server-Anwendung (Fastify): Routen für Anmeldung, Einladungen, Personal, Bestellungen, Schichten, Abschlüsse in `src/routes/`; die Vorführung in `demo/`; Betreiber-Skripte wie `pnpm tenant:create` in `ops/` |
+| `apps/api` | die Server-Anwendung (Fastify): Routen für Anmeldung, Einladungen, Personal, Bestellungen, Schichten, Abschlüsse in `src/routes/`; die Vorführung in `demo/`; Betreiber-Skripte wie `pnpm tenant:create` und `pnpm onboard` in `ops/` |
 | `packages/core` | der Kern — die Fachlogik (Zustandsmaschine, Regeln) |
 | `packages/schemas` | die Datenformen, einmal zentral definiert (mit Zod, dem Werkzeug zum Prüfen von Eingaben) |
 | `packages/db` | der Datenbank-Zugang |
@@ -387,6 +438,8 @@ In der `.env`: `FLUVO_BACKUP_DIR` = der vollständige Pfad dieses Ordners.
 **Zurückspielen prüfen:** `pnpm db:restore-check` nimmt die neueste Sicherung aus dem Sicherungsordner, oder eine dort liegende Datei, deren Namen man dazuschreibt (`pnpm db:restore-check fluvo_pilot-20261111T143005Z.dump`; Pfade oder fremde Dateien lehnt es ab). Es spielt die Sicherung in eine **neue** Datenbank `fluvo_pilot_restore_<Zeit>` und prüft dort: Zeilen-Sicherheit an allen Tabellen, ohne Restaurant nichts lesbar, die Laufzeitrolle besitzt nichts und darf auf `order_events` nur lesen und anfügen (auch keine Rechte auf einzelne Spalten). Dazu vergleicht es Besitzer, Rechte und Policies aller Tabellen mit dem Original. Fehlt das Original oder hat es einen anderen Migrationsstand als die Sicherung, wird nur dieser Vergleich übersprungen und angesagt, die übrigen Prüfungen laufen trotzdem. Danach **verwirft es die neue Datenbank wieder**, auch wenn etwas schiefging oder der Lauf mit Strg+C oder durch Schließen des Fensters abgebrochen wird. Sie ist eine vollständige Kopie echter Daten und darf nicht liegen bleiben. Zu Beginn und am Ende sucht es nach Kopien `fluvo_pilot_restore_…`, die frühere Läufe hinterlassen haben (etwa nach einem Absturz). Die meldet es laut mit dem Befehl zum Löschen, löscht sie aber nicht selbst. Die laufende Pilot-Datenbank fasst es nie an.
 
 **Vor jedem `git pull` mit anschließendem `pnpm db:migrate`:** erst `pnpm db:backup`, dann `pnpm db:restore-check`. Erst wenn beides grün ist, ziehen und migrieren. Das reicht nur, solange die Pilot-Datenbank allein die Karte trägt. Sobald dort Bestellungen anfallen, braucht es einen festen Sicherungsrhythmus und einen zweiten Ort (offen, Q87).
+
+**Das Pilot-Restaurant einrichten:** in der Pilot-Kopie mit `pnpm onboard` (Abschnitt 5), davor `pnpm db:backup`.
 
 ### Ernstfall: eine Sicherung in Betrieb nehmen
 

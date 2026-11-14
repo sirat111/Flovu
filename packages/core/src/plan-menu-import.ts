@@ -3,6 +3,7 @@ import {
   countMenuImportElements,
   ImportGroupLabelSchema,
   ImportColumnNameSchema,
+  importColumnLetter,
   ImportHintSchema,
   ImportIssueSchema,
   importLookupKey,
@@ -75,18 +76,7 @@ const PRICE_COLUMNS = sizeColumns('Preis Größe ');
 const SIZE_COLUMNS = sizeColumns('Größe ');
 const SURCHARGE_COLUMNS = sizeColumns('Aufpreis Größe ');
 
-function columnLetter(index: number): string {
-  let n = index + 1;
-  let letters = '';
-  while (n > 0) {
-    const rest = (n - 1) % 26;
-    letters = String.fromCharCode(65 + rest) + letters;
-    n = Math.floor((n - 1) / 26);
-  }
-  return letters;
-}
-
-// Umkehrung von columnLetter: Platz ab 0.
+// Umkehrung von importColumnLetter: Platz ab 0.
 function letterIndex(letters: string): number {
   let n = 0;
   for (const ch of letters) n = n * 26 + (ch.charCodeAt(0) - 64);
@@ -205,7 +195,7 @@ function readSheet(
     if (ignored.has(key)) return;
     const column = known.get(key);
     if (column === undefined || positions.has(column)) {
-      findings.error(sheet, header.row, columnLetter(index), 'header_mismatch');
+      findings.error(sheet, header.row, importColumnLetter(index), 'header_mismatch');
       headerOk = false;
       return;
     }
@@ -224,7 +214,7 @@ function readSheet(
     if (findings.isStopped(sheet)) break;
     record.cells.forEach((value, index) => {
       if ((unnamed.has(index) || index >= header.cells.length) && value.trim() !== '') {
-        findings.error(sheet, record.row, columnLetter(index), 'header_mismatch');
+        findings.error(sheet, record.row, importColumnLetter(index), 'header_mismatch');
       }
     });
     const cells = new Map<ImportColumnName, string>();
