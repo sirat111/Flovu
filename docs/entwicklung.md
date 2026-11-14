@@ -283,7 +283,7 @@ Richtet ein echtes Restaurant in einem Ablauf ein: Dateien prüfen, Restaurant a
 | `kategorien.csv`, `gerichte.csv` | Kategorien mit Größen; Gerichte mit Preisen, Allergenen, Zutaten |
 | `extras.csv`, `pflichtauswahl.csv` | Extras und Pflicht-Auswahl; dürfen fehlen, solange kein Gericht darauf verweist |
 
-**Adresse und Telefon** des Restaurants stehen im Fuß des Bons. In der App kann der Inhaber sie noch nicht selbst eintragen; der Weg dafür ist `restaurant.csv`. Die vier Spalten `Straße und Hausnummer`, `PLZ`, `Ort`, `Telefon` dürfen einzeln fehlen oder leer bleiben. Gesetzt wird nur, was in der Datei steht; eine leere oder fehlende Angabe lässt stehen, was das Restaurant schon hat, und leert nichts. Gespeichert werden sie mit `--apply` zusammen mit der Karte: entweder beides oder nichts.
+**Adresse und Telefon** des Restaurants stehen im Fuß des Bons. Eine Seite dafür hat der Inhaber-Bereich noch nicht; der Weg ist `restaurant.csv`. Die vier Spalten `Straße und Hausnummer`, `PLZ`, `Ort`, `Telefon` dürfen einzeln fehlen oder leer bleiben. Gesetzt wird nur, was in der Datei steht; eine leere oder fehlende Angabe lässt stehen, was das Restaurant schon hat, und leert nichts. Gespeichert werden sie mit `--apply` zusammen mit der Karte: entweder beides oder nichts.
 
 **Selbst ausführen, in deinem eigenen Terminal** — nicht über Jarvis oder eine andere Claude-Sitzung: Der Ordner enthält Kundendaten, die Ausgabe den Einladungs-Link. Immer `pnpm --silent onboard` schreiben. Ohne `--silent` zeigt pnpm die ganze Befehlszeile samt Ordnerpfad an, und der Pfad trägt oft den Namen des Kunden.
 
@@ -299,7 +299,7 @@ Richtet ein echtes Restaurant in einem Ablauf ein: Dateien prüfen, Restaurant a
    pnpm --silent onboard --dir "<Kunden-Ordner>" --apply
    ```
 
-3. **Inhaber einladen.** Entweder gleich im selben Lauf: Mit `--apply --invite` kommt der Link nach erfolgreichem Import. Der Link ist einmalig, gilt 7 Tage, wird an die Adresse des Servers angehängt und von Hand weitergegeben.
+3. **Inhaber einladen.** Entweder gleich im selben Lauf: Mit `--apply --invite` kommt der Link nach erfolgreichem Import. Der Link ist einmalig, gilt 7 Tage, wird an die Adresse des Servers angehängt und von Hand weitergegeben. Darunter steht die Nutzer-ID des Inhabers: mit notieren, nur mit ihr gibt es später einen neuen Link.
 
    ```bash
    pnpm --silent onboard --dir "<Kunden-Ordner>" --apply --invite
@@ -327,8 +327,8 @@ Dabei vergleicht er zuerst Name und Zeitzone aus `restaurant.csv` mit dem Restau
 | „Import-Ausgang unklar“ | Mit `--tenant` erneut ausführen; `menu_not_empty` heißt bei einem eben angelegten Restaurant: Die Karte ist vollständig da, die Einladung dann mit dem genannten Befehl |
 | „Karte nicht importiert (menu_not_empty)“ | Die Karte ist nicht mehr leer, nichts geändert. Fehlt nur die Einladung: den genannten Befehl mit `--tenant … --invite` ausführen |
 | „Karte importiert, Einladung fehlgeschlagen“ | Den genannten Befehl mit `--tenant … --invite` ausführen, **nicht** mit `--apply` wiederholen |
-| „Keine zweite Einladung ausgestellt (owner_exists)“ | Es gibt schon einen Inhaber, auch wenn er nur eingeladen ist. Liegt sein Link vor, gilt der weiter. Fehlt er: neuer Link nur über `POST /invitations` mit Betreiber-Schlüssel und der Nutzer-ID des Inhabers |
-| „Einladung: Ausgang unklar“ | Denselben Befehl noch einmal ausführen. Kommt dann `owner_exists`, gibt es schon einen Inhaber, womöglich aus dem Lauf davor; dann ist sein Link verloren: weiter wie in der Zeile darüber |
+| „Keine zweite Einladung ausgestellt (owner_exists)“ | Es gibt schon einen Inhaber, auch wenn er nur eingeladen ist. Liegt sein Link vor, gilt der weiter. Fehlt er: neuer Link nur über `POST /invitations` mit Betreiber-Schlüssel und der Nutzer-ID des Inhabers (sie stand unter dem Link). Kam der Link nie an, fehlt auch sie; dafür gibt es noch keinen Befehl, dann bei Jarvis melden |
+| „Einladung: Ausgang unklar“ | Den genannten Befehl mit `--tenant … --invite` ausführen, **nicht** mit `--apply` wiederholen. Kommt dann `owner_exists`, gibt es einen Inhaber. Stammt seine Einladung aus dem Lauf davor, ist ihr Link verloren: weiter wie in der Zeile darüber |
 | „Die Karte dieses Restaurants ist leer, keine Einladung ausgestellt“ | Erst die Karte importieren, mit dem genannten Befehl (`--tenant … --apply`) |
 | „restaurant.csv passt nicht zum Restaurant unter dieser Tenant-ID“ | Tenant-ID und Datei prüfen; geändert wurde nichts |
 

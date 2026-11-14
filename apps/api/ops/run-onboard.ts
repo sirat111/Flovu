@@ -366,7 +366,7 @@ async function invite(
       `${afterImport ? 'Karte importiert. ' : ''}Einladung: Ausgang unklar (${safeFailureSummary(error)}).${afterImport ? ' Den Befehl mit --apply nicht wiederholen.' : ''} Erneut versuchen mit: ${inviteCommand(tenantId)}`,
     );
     io.err(
-      'Meldet dieser Lauf owner_exists, gibt es schon einen Inhaber, womöglich aus dem Lauf eben; dann ist sein Link verloren.',
+      'Meldet der erneute Lauf owner_exists, gibt es einen Inhaber. Stammt seine Einladung aus dem Lauf eben, ist ihr Link verloren; sonst gilt der Link, der schon vorliegt.',
     );
     return 1;
   }
@@ -375,11 +375,14 @@ async function invite(
     io.out(
       '  einmalig, gilt 7 Tage; an die Adresse des Servers anhaengen und von Hand weitergeben',
     );
+    // Kein Personendatum; nur mit ihr lässt sich später ein neuer Link für denselben Inhaber ausstellen.
+    io.out(`Nutzer-ID        ${invitation.user_id}`);
+    io.out('  die des Inhabers; aufbewahren, nur mit ihr gibt es später einen neuen Link');
     return 0;
   }
   if (invitation.error === 'owner_exists') {
     io.err(
-      `${afterImport ? 'Karte importiert, aber keine' : 'Keine'} zweite Einladung ausgestellt (owner_exists): Für dieses Restaurant gibt es schon einen Inhaber, auch wenn seine offene Einladung noch nicht eingelöst ist. Liegt ihr Link nicht vor, stellt POST /invitations mit Betreiber-Schlüssel und der Nutzer-ID des Inhabers einen neuen aus.`,
+      `${afterImport ? 'Karte importiert, aber keine' : 'Keine'} zweite Einladung ausgestellt (owner_exists): Für dieses Restaurant gibt es schon einen Inhaber, auch wenn seine offene Einladung noch nicht eingelöst ist. Ein neuer Link für ihn braucht POST /invitations mit Betreiber-Schlüssel und seiner Nutzer-ID. Sie steht unter dem Link, wenn der Befehl ihn ausgegeben hat; kam der Link nie an, gibt es dafür noch keinen Befehl.`,
     );
     return 1;
   }
@@ -406,6 +409,11 @@ async function inviteAlone(
   if (checked === undefined) {
     io.out(`Nichts geändert. ${TENANT_SHEET} berichtigen und erneut versuchen.`);
     return 1;
+  }
+  if (checked.contact !== undefined) {
+    io.out(
+      'Hinweis: Adresse und Telefon aus restaurant.csv setzt dieser Lauf nicht; der Befehl setzt sie nur zusammen mit dem Import in eine leere Karte.',
+    );
   }
   if (!(await runtimeReady(env, ports, io))) return 1;
   if (!(await matchesExistingTenant(ports, tenantId, checked.tenant, io))) return 1;
@@ -485,7 +493,7 @@ export async function runOnboard(
       io.err(secondRun(tenantId));
     } else {
       io.err(
-        `Den Befehl erneut ausführen. Meldet er menu_not_empty, ist die Karte nicht leer; ob sie vollständig ist, zeigt der Inhaber-Bereich. Den Zugang dafür gibt die Einladung: ${inviteCommand(tenantId)}`,
+        `Den Befehl erneut ausführen. Meldet er menu_not_empty, ist die Karte nicht leer; ob sie vollständig ist, zeigt der Inhaber-Bereich. Gibt es noch keinen Inhaber, gibt die Einladung den Zugang: ${inviteCommand(tenantId)}`,
       );
     }
     return 1;

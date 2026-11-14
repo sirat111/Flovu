@@ -30,6 +30,7 @@ export async function importWithContact(
     const imported = await importMenu(tx, plan, deps, options);
     if (!imported.ok || !imported.applied || contact === undefined) return imported;
     // Mit Zeilensperre: Was hier gelesen wird, gilt noch, wenn die genannten Felder gleich gesetzt werden.
+    // Sperr-Reihenfolge: erst die Karte (im Import), dann das Restaurant; kein Befehl sperrt umgekehrt.
     const current = await readTenantProfile(tx, { lock: true });
     const set = await setTenantContact(tx, {
       role: 'owner',

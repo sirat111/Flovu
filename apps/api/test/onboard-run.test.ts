@@ -654,8 +654,8 @@ describe('runOnboard — the import fails after creating', () => {
     expect(r.code).toBe(1);
     expect(r.out).toContain(TENANT_ID);
     expect(r.err).toMatch(/unklar/i);
-    // Ein frisch angelegtes Restaurant hat noch keinen Zugang zum Ansehen; der zweite Lauf klärt es selbst. Die
-    // Einladung holt dann der Befehl selbst nach, deshalb wird kein API-Weg mehr verlangt.
+    // Ein frisch angelegtes Restaurant hat noch keinen Zugang zum Ansehen; der zweite Lauf klärt es selbst, und die
+    // Einladung stellt der Befehl mit --invite aus.
     expect(r.err).toContain('menu_not_empty');
     expect(r.err).toContain(`--tenant ${TENANT_ID}`);
     expect(r.err).toContain('57014');
@@ -1143,7 +1143,40 @@ describe('runOnboard — a lost invitation link', () => {
     expect(r.err).toMatch(/unklar/i);
     expect(r.err).toMatch(/Link/);
     expect(r.err).toMatch(/verloren/);
+    // Der Inhaber kann schon vor diesem Lauf eingeladen worden sein; dann gilt sein Link weiter.
+    expect(r.err).toMatch(/Stammt seine Einladung aus dem Lauf eben/);
+    expect(r.err).toMatch(/sonst gilt der Link/);
     expect(r.out).not.toContain('/einladung');
+  });
+
+  it('prints the user id of the owner under the link, for a later new link', async () => {
+    const r = await run(['--dir', DIR, '--tenant', EXISTING_ID, '--invite']);
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(new RegExp(`Nutzer-ID\\s+${USER_ID}`));
+  });
+
+  it('says that inviting alone does not set address and phone from the file', async () => {
+    const r = await run(['--dir', DIR, '--tenant', EXISTING_ID, '--invite'], {
+      readFolder: async () => folder({ 'restaurant.csv': ok(restaurantCsvWithContact()) }),
+    });
+    expect(r.code).toBe(0);
+    expect(lineWith(r.out, 'Hinweis', 'Adresse', 'leere Karte')).toBeDefined();
+    expect(r.imports).toEqual([]);
+    expectNoLeak(r, { link: true });
+
+    const without = await run(['--dir', DIR, '--tenant', EXISTING_ID, '--invite']);
+    expect(lineWith(without.out, 'Hinweis', 'Adresse')).toBeUndefined();
+  });
+
+  // Die Nutzer-ID kennt nur, wer den Link bekommen hat; die Meldung darf nicht so tun, als läge sie immer vor.
+  it('does not claim the user id is at hand when a second invitation is refused', async () => {
+    const r = await run(['--dir', DIR, '--tenant', EXISTING_ID, '--invite'], {
+      createInvitation: async () => ({ ok: false, error: 'owner_exists' }),
+    });
+    expect(r.code).toBe(1);
+    expect(r.err).toMatch(/wenn der Befehl ihn ausgegeben hat/);
+    expect(r.err).toMatch(/noch keinen Befehl/);
+    expect(r.err).not.toContain(USER_ID);
   });
 
   // Lehnt der Kern ab, ist sicher nichts entstanden; das ist kein unklarer Ausgang.

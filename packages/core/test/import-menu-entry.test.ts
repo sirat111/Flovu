@@ -16,6 +16,9 @@ function sourceFiles(dir: string): string[] {
   });
 }
 
+// Ein Aufruf des Schreibwegs der Betreiber-Skripte oder ein Import aus ihrem Ordner, in jeder Schreibweise.
+const OPERATOR_SCRIPT_USE = /\bimportWithContact\b|(?:from|import)\s*\(?\s*['"`][^'"`]*\bops\//;
+
 describe('menu import entry', () => {
   it('is not reachable from the API', () => {
     const files = sourceFiles(API_SRC);
@@ -27,10 +30,29 @@ describe('menu import entry', () => {
   // Die Betreiber-Skripte schreiben mit fester Rolle (Karte, Adresse und Telefon); keine Route darf sie einbinden.
   it('keeps the operator scripts out of the API', () => {
     const using = sourceFiles(API_SRC).filter((file) =>
-      /\bimportWithContact\b|(?:from|import)\s*\(?\s*['"][./]*\/ops\//.test(
-        readFileSync(file, 'utf8'),
-      ),
+      OPERATOR_SCRIPT_USE.test(readFileSync(file, 'utf8')),
     );
     expect(using).toEqual([]);
+  });
+
+  it('recognises every way of importing an operator script', () => {
+    const tick = String.fromCharCode(96);
+    for (const line of [
+      "import { importWithContact } from '../ops/onboard-write.js';",
+      "export * from '../../ops/run-onboard.js';",
+      "import '../ops/onboard.js';",
+      "const m = await import('../ops/onboard-write.js');",
+      `const m = await import(${tick}../ops/${tick});`,
+      'await importWithContact(tenantId, plan, deps, options, undefined);',
+    ]) {
+      expect(OPERATOR_SCRIPT_USE.test(line), line).toBe(true);
+    }
+    for (const line of [
+      "import { withTenant } from '@fluvo/db';",
+      "import { registerRoutes } from './routes/index.js';",
+      "const topic = 'ops/ready';",
+    ]) {
+      expect(OPERATOR_SCRIPT_USE.test(line), line).toBe(false);
+    }
   });
 });
