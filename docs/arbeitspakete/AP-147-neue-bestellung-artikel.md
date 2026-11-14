@@ -1,6 +1,6 @@
 # AP-147 · Neue Bestellung: Schritt „Artikel“ herauslösen
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-11-13 · **Zuletzt geändert:** 2026-11-13
 - **Herkunft:** Auftrag Sirat (Epic AP-138, Scheibe S7)
 - **Roadmap-Schritt:** 3
@@ -8,7 +8,7 @@
 - **Phase:** Sichern
 - **Rang:** 3.79 — Notwendigkeit: dritter Schnitt in der größten Datei der Oberfläche
 - **Epic:** AP-138
-- **In Arbeit seit:** 2026-11-13 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-13 · **Fertig am:** 2026-11-13
 
 ## Ziel
 
@@ -52,7 +52,7 @@ Reine Umstrukturierung: Die App verhält sich danach genau wie vorher.
 - [x] 3 · Bauen — herausgelöst nach `ItemsStep.tsx`, `use-items-step.ts` (vier kleine Hooks) und `menu-entries.ts`; bestehende Tests unverändert grün
 - [x] 4 · Prüfen — unabhängige Prüfung ohne Vorwissen: keine Verhaltensänderung, kein Befund; 143 Ende-zu-Ende-Tests der Seite grün
 - [x] 5 · Verifizieren — `pnpm check` in der CI des Pull Requests grün
-- [ ] 6 · Vorführen und Sichern — gemergt, Vorführung mit Sirat steht aus
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung am Tablet bestätigt am 2026-11-13
 
 ## Braucht von Sirat
 
@@ -60,7 +60,7 @@ Reine Umstrukturierung: Die App verhält sich danach genau wie vorher.
 
 ## Ergebnis
 
-Stand 2026-11-13, gemergt, Vorführung steht aus.
+Stand 2026-11-13, von Sirat bei der Vorführung bestätigt.
 
 - **Entstanden:** unter `apps/web-staff/src/new-order/` die zustandslose Komponente `ItemsStep.tsx`, der Zustand des Schritts in `use-items-step.ts` (vier kleine Hooks), die Nachschlage-Funktionen der Karte in `menu-entries.ts`; `SearchSaid.kind` ist eine feste Liste statt freien Texts; 18 neue Tests.
 - **Größe:** längste Funktion von `NewOrderPage.tsx` 1155 → 955 Zeilen, Komplexität 124 → 116.

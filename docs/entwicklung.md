@@ -322,6 +322,16 @@ Dabei vergleicht er zuerst Name und Zeitzone aus `restaurant.csv` mit dem Restau
 
 **Grenzen:** Läuft nur gegen eine Datenbank auf diesem Rechner (`PGHOST` lokal), auch beim Probelauf; `--apply` nie unter einer Testkennung (`VITEST`, `NODE_ENV=test`). Lieferzonen, Öffnungszeiten und Straßen gehören noch nicht in den Ordner, die pflegt vorerst der Inhaber-Bereich; Adresse und Telefon des Restaurants kommen später. Nach dem Import gilt die Datenbank, nicht mehr der Ordner: Änderungen an der Karte laufen über den Inhaber-Bereich.
 
+### Gescheiterte Zustellung wieder anstoßen: `pnpm dispatch:requeue`
+
+Scheitert ein Modul (z. B. der Druck) an einem Ereignis, versucht der Server es noch viermal, mit wachsendem Abstand (10, 20, 40, 80 s). Danach gibt er auf. Jeder Fehlschlag steht als Logzeile `dispatch_delivery_failed` im Server-Log, mit Tenant-ID, Bestell-ID, Modul und Fehlerart, nie mit Kundendaten. Ist die Ursache behoben, stößt dieser Befehl alle gescheiterten Zustellungen der Bestellung wieder an; der nächste Takt stellt sie der Reihe nach zu:
+
+```bash
+pnpm dispatch:requeue --tenant <Tenant-ID> --order <Bestell-ID>
+```
+
+Beide IDs stehen in der Logzeile. Der Befehl ändert nur den Zustellstand, nie das Ereignis-Log, und arbeitet wie `tenant:create` nur gegen eine Datenbank auf diesem Rechner; mit gesetzter Testumgebung (`VITEST`, `NODE_ENV=test`) lehnt er ab. Läuft der Server im selben Moment, kann eine jüngere Zustellung der Bestellung noch einmal als „blockiert“ enden — dann den Befehl einfach wiederholen. Ereignisse ohne Bestellung deckt er nicht ab. Ein spät wieder angestoßener Erstdruck druckt einen Bon mit Kundendaten, auch für eine längst beendete Bestellung; vorher also prüfen, ob er noch gebraucht wird. Steht im Log `dispatch_tenant_failed`, konnte der Durchlauf für dieses Restaurant gar nicht arbeiten; die Tenant-ID steht dabei.
+
 ## 6. Die Datenbank-Tests im Detail
 
 - **Frischer Aufbau vor jedem Lauf:** Vor dem db-Testprojekt wendet ein globaler Setup-Schritt (`packages/db/test/global-setup.db.ts`) die Migrationen als `fluvo_migrator` an. Er verwirft zuvor die fluvo-Tabellen und baut sie frisch aus den Migrationen auf — so sind die Läufe deterministisch und wiederholbar und hängen nicht an angesammelten Seed-Zeilen. Test-Seeds laufen als `fluvo_migrator`; die eigentlichen Tests verbinden als `fluvo_app` (sonst griffe RLS nicht).

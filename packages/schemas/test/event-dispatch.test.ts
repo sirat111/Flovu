@@ -8,6 +8,7 @@ import {
   DispatchedEventSchema,
   EventDispatchSchema,
   EventDispatchStatusSchema,
+  SqlStateSchema,
 } from '@fluvo/schemas';
 
 // Erfundene, erkennbar unechte IDs.
@@ -141,6 +142,59 @@ describe('DispatchErrorCodeSchema', () => {
     ]) {
       expect(DispatchErrorCodeSchema.safeParse(text).success).toBe(false);
     }
+  });
+});
+
+// SQLSTATE, wie Postgres ihn schreibt: zwei Zeichen Klasse aus der Liste der Postgres-Klassen, drei
+// Zeichen Unterklasse. Eine Definition fuer Bericht, Log und Betreiber-Ausgabe; ein Node-Fehlercode oder
+// ein erfundenes Wort aus fuenf Grossbuchstaben darf nicht als SQLSTATE durchgehen (Regel 8).
+describe('SqlStateSchema', () => {
+  it('accepts SQLSTATEs of the numeric classes and of the Postgres letter classes', () => {
+    for (const code of [
+      '00000',
+      '23505',
+      '40001',
+      '42P01',
+      '55P03',
+      '57P01',
+      'F0000',
+      'HV000',
+      'P0001',
+      'XX000',
+    ]) {
+      expect(SqlStateSchema.safeParse(code).success).toBe(true);
+    }
+  });
+
+  it('accepts SQLSTATEs of the classes with a letter in the second place and of class 72', () => {
+    for (const code of ['0A000', '3D000', '2BP01', '72000']) {
+      expect(SqlStateSchema.safeParse(code).success).toBe(true);
+    }
+  });
+
+  it('still rejects Node codes and invented words of five capitals', () => {
+    for (const code of ['EPIPE', 'EPERM', 'MEIER', 'ECONNREFUSED']) {
+      expect(SqlStateSchema.safeParse(code).success).toBe(false);
+    }
+  });
+
+  it('rejects Node codes, invented words and malformed values', () => {
+    for (const code of [
+      'EPIPE',
+      'EPERM',
+      'MEIER',
+      'ECONNREFUSED',
+      '6A000',
+      'P1000',
+      '2350',
+      '235050',
+      '23505\n',
+      'abcde',
+      '',
+    ]) {
+      expect(SqlStateSchema.safeParse(code).success).toBe(false);
+    }
+    expect(SqlStateSchema.safeParse(23505).success).toBe(false);
   });
 });
 

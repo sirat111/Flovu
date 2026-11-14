@@ -1,6 +1,6 @@
 # AP-148 · Neue Bestellung: Anlegen, Senden und Sperrgründe herauslösen
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-11-13 · **Zuletzt geändert:** 2026-11-13
 - **Herkunft:** Auftrag Sirat (Epic AP-138, Scheibe S8)
 - **Roadmap-Schritt:** 3
@@ -8,7 +8,7 @@
 - **Phase:** Sichern
 - **Rang:** 3.80 — Notwendigkeit: bringt die längste Funktion der Seite „Neue Bestellung“ unter 600 Zeilen
 - **Epic:** AP-138
-- **In Arbeit seit:** 2026-11-13 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-13 · **Fertig am:** 2026-11-13
 
 ## Ziel
 
@@ -53,7 +53,7 @@ Reine Umstrukturierung: Die App verhält sich danach genau wie vorher.
 - [x] 3 · Bauen — herausgelöst nach `create-block.ts`, `create-actions.ts`, `CreateSheet.tsx`, `DraftSheets.tsx`, `DraftActions.tsx`, `CustomerPanel.tsx`, `customer-edits.ts`, `ticket-lines.ts`; bestehende Tests unverändert grün
 - [x] 4 · Prüfen — zwei unabhängige Prüfungen ohne Vorwissen (Sendeweg; Darstellung, Hooks, Fokus): keine Verhaltensänderung, keine Blocker
 - [x] 5 · Verifizieren — `pnpm check` in der CI des Pull Requests grün; ein einmaliger Ende-zu-Ende-Ausfall (Positionsblatt bei offener Bildschirmtastatur) war nicht reproduzierbar und gilt als Wackler
-- [ ] 6 · Vorführen und Sichern — gemergt, Vorführung mit Sirat steht aus
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung am Tablet bestätigt am 2026-11-13
 
 ## Braucht von Sirat
 
@@ -62,7 +62,7 @@ Reine Umstrukturierung: Die App verhält sich danach genau wie vorher.
 
 ## Ergebnis
 
-Stand 2026-11-13, gemergt, Vorführung steht aus.
+Stand 2026-11-13, von Sirat bei der Vorführung bestätigt.
 
 - **Entstanden:** unter `apps/web-staff/src/new-order/` die reinen Funktionen für Sperrgründe, Mindestwert und Sende-Optionen in `create-block.ts`, Senden, Anlegen, Erneut-Versuchen und die Knöpfe der Rückfrage in `create-actions.ts`, dazu `CreateSheet.tsx` (Rückfrage-Blatt), `DraftSheets.tsx` (Blatt-Kette), `DraftActions.tsx` (Knöpfe am Zettel), `CustomerPanel.tsx` und `customer-edits.ts` (Schritt „Kunde“), `ticket-lines.ts` (Zettelzeilen); 63 neue Tests.
 - **Größe:** längste Funktion von `NewOrderPage.tsx` 955 → 595 Zeilen, Komplexität 116 → 51.

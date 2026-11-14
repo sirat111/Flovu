@@ -27,7 +27,7 @@ import {
   parseOnboardArgs,
   type ParsedOnboardArgs,
 } from './onboard-args.js';
-import { isTestEnvironment } from './ops-guards.js';
+import { isTestEnvironment } from './local-database.js';
 import {
   CUSTOMER_FILES,
   type CustomerFileName,

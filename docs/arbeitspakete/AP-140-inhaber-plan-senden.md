@@ -1,6 +1,6 @@
 # AP-140 · Inhaber-Bereich: Speichern eines Artikelplans herauslösen
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-11-13 · **Zuletzt geändert:** 2026-11-13
 - **Herkunft:** Auftrag Sirat (Epic AP-138, Scheibe S2)
 - **Roadmap-Schritt:** 3
@@ -8,7 +8,7 @@
 - **Phase:** Sichern
 - **Rang:** 3.72 — Notwendigkeit: größter Einzelhebel in der längsten Datei des Inhaber-Bereichs
 - **Epic:** AP-138
-- **In Arbeit seit:** 2026-11-13 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-13 · **Fertig am:** 2026-11-13
 
 ## Ziel
 
@@ -52,7 +52,7 @@ Reine Umstrukturierung: Die App verhält sich danach genau wie vorher.
 - [x] 3 · Bauen — herausgelöst nach `use-item-plan.ts`, `item-plan.ts`, `menu-page.ts`; bestehende Tests unverändert grün
 - [x] 4 · Prüfen — unabhängige Prüfung ohne Vorwissen: keine Verhaltensänderung, keine Blocker
 - [x] 5 · Verifizieren — `pnpm check` in der CI des Pull Requests grün
-- [ ] 6 · Vorführen und Sichern — gemergt, Vorführung mit Sirat steht aus
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung am Tablet bestätigt am 2026-11-13
 
 ## Braucht von Sirat
 
@@ -60,7 +60,7 @@ Reine Umstrukturierung: Die App verhält sich danach genau wie vorher.
 
 ## Ergebnis
 
-Stand 2026-11-13, gemergt, Vorführung steht aus.
+Stand 2026-11-13, von Sirat bei der Vorführung bestätigt.
 
 - **Entstanden:** `apps/web-staff/src/owner/use-item-plan.ts` (Speichern und Bestätigen eines Artikelplans), `item-plan.ts`, `menu-page.ts`.
 - **Größe:** längste Funktion von `OwnerShell.tsx` 1395 → 1193 Zeilen (Ausgangswert der Folgescheibe S3); die Komplexität blieb bei 94, das geschätzte Ziel „etwa 75“ wurde nicht erreicht.

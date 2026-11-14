@@ -8,7 +8,7 @@ import {
   type OpsDeps,
   type OpsIo,
 } from './create-tenant-step.js';
-import { isTestEnvironment } from './ops-guards.js';
+import { isTestEnvironment } from './local-database.js';
 
 // Ablauf von `pnpm tenant:create` (ADR 0026 Teilentscheidung 6-A), ohne Prozess-Seiteneffekte: Datenbank,
 // Kern-Befehle und Ausgabe kommen als Ports herein. Das Anlegen selbst steht in `create-tenant-step.ts`. Der Name
@@ -54,7 +54,8 @@ export async function runCreateTenant(
     return 2;
   }
 
-  // Alles, was die Einladung verhindern koennte, vor dem Anlegen pruefen.
+  // Alles, was die Einladung verhindern koennte, vor dem Anlegen pruefen. Unter einer Testkennung
+  // landete die Einladung womoeglich in einer anderen Datenbank als das Restaurant.
   if (args.invite) {
     if (isTestEnvironment(env)) {
       io.err(

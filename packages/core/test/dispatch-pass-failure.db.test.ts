@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { createEventRegistry, runDispatchPass } from '@fluvo/core';
+import { createEventRegistry, dispatchRetryDelayMs, runDispatchPass } from '@fluvo/core';
 import { appendOrderEvent } from '@fluvo/db';
 import {
   closeQuietly,
@@ -16,13 +16,16 @@ import {
   outboxState,
   passDeps,
   recordUnboundEvent,
+  retrySchedule,
   secondsAfter,
 } from './helpers/dispatch.js';
 
 // Fehlerbuchfuehrung des Verteilers (ADR 0056 Punkt 2 und 8): Wirft ein Handler, rollt die
 // Tenant-Transaktion zurueck — seine Wirkungen verschwinden, die Zeile bleibt `pending`. In einer
 // eigenen, kurzen Transaktion danach steigen `attempts`, `last_error_code` (`<modul>:handler_failed`
-// fuer das erste gescheiterte Modul in Anmeldereihenfolge, nie Meldung oder Fehlername) und `next_attempt_at` = jetzt + 10 s. Vorher wird nicht erneut versucht. Nach dem fuenften
+// fuer das erste gescheiterte Modul in Anmeldereihenfolge, nie Meldung oder Fehlername) und
+// `next_attempt_at` = jetzt + ansteigende Wartezeit (10 s nach dem ersten Fehlschlag, dann doppelt so
+// lang). Vorher wird nicht erneut versucht. Nach dem fuenften
 // Fehlschlag ist die Zeile `failed`, wird nicht mehr versucht und bleibt sichtbar. `dispatched` erst,
 // wenn alle Handler eines Ereignisses erfolgreich waren. Die Uhr wird hereingereicht, keine Wartezeit.
 
@@ -147,16 +150,20 @@ describe('runDispatchPass books handler failures without losing them', () => {
       });
     });
 
+    // Jeder Versuch genau dann, wenn die ansteigende Wartezeit um ist: 0, 10, 30, 70, 150 s.
+    const schedule = [0, 10, 30, 70, 150].map((s) => secondsAfter(T0, s));
+    expect(retrySchedule(T0)).toEqual(schedule);
     for (let attempt = 1; attempt <= 4; attempt += 1) {
-      const at = secondsAfter(T0, (attempt - 1) * 10);
+      const at = schedule[attempt - 1] ?? T0;
       await runDispatchPass(registry, passDeps(at, [tenant.id]));
       const state = await outboxState(app, tenant.id, eventId);
       expect(state?.status).toBe('pending');
       expect(state?.attempts).toBe(attempt);
-      expect(state?.next_attempt_at?.getTime()).toBe(secondsAfter(at, 10).getTime());
+      expect(state?.next_attempt_at?.getTime()).toBe(at.getTime() + dispatchRetryDelayMs(attempt));
     }
 
-    await runDispatchPass(registry, passDeps(secondsAfter(T0, 40), [tenant.id]));
+    const fifth = schedule[4] ?? T0;
+    await runDispatchPass(registry, passDeps(fifth, [tenant.id]));
     expect(calls).toBe(5);
     const failed = await outboxState(app, tenant.id, eventId);
     expect(failed?.status).toBe('failed');
@@ -164,7 +171,11 @@ describe('runDispatchPass books handler failures without losing them', () => {
     expect(failed?.last_error_code).toBe('printing:handler_failed');
     expect(failed?.dispatched_at).toBeNull();
 
-    const later = await runDispatchPass(registry, passDeps(secondsAfter(T0, 50), [tenant.id]));
+    // Auch wenn ein sechster Versuch faellig waere: keiner mehr.
+    const later = await runDispatchPass(
+      registry,
+      passDeps(new Date(fifth.getTime() + dispatchRetryDelayMs(5)), [tenant.id]),
+    );
     await runDispatchPass(registry, passDeps(secondsAfter(T0, 3600), [tenant.id]));
     expect(calls).toBe(5);
     expect(later).toMatchObject({ dispatched: 0, errored: 0 });

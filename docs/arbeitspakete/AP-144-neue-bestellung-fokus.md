@@ -1,6 +1,6 @@
 # AP-144 · Neue Bestellung: Fokus-Steuerung herauslösen
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-11-13 · **Zuletzt geändert:** 2026-11-13
 - **Herkunft:** Auftrag Sirat (Epic AP-138, Scheibe S5)
 - **Roadmap-Schritt:** 3
@@ -8,7 +8,7 @@
 - **Phase:** Sichern
 - **Rang:** 3.76 — Notwendigkeit: erster Schnitt in der größten Datei der Oberfläche
 - **Epic:** AP-138
-- **In Arbeit seit:** 2026-11-13 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-13 · **Fertig am:** 2026-11-13
 
 ## Ziel
 
@@ -52,7 +52,7 @@ Reine Umstrukturierung: Die App verhält sich danach genau wie vorher.
 - [x] 3 · Bauen — herausgelöst nach `use-draft-focus.ts` (fünf kleine Hooks) und `rejection-paths.ts`; bestehende Tests unverändert grün
 - [x] 4 · Prüfen — unabhängige Prüfung ohne Vorwissen: keine Verhaltensänderung; 143 Ende-zu-Ende-Tests der Seite grün
 - [x] 5 · Verifizieren — `pnpm check` in der CI des Pull Requests grün
-- [ ] 6 · Vorführen und Sichern — gemergt, Vorführung mit Sirat steht aus
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung am Tablet bestätigt am 2026-11-13
 
 ## Braucht von Sirat
 
@@ -60,7 +60,7 @@ Reine Umstrukturierung: Die App verhält sich danach genau wie vorher.
 
 ## Ergebnis
 
-Stand 2026-11-13, gemergt, Vorführung steht aus.
+Stand 2026-11-13, von Sirat bei der Vorführung bestätigt.
 
 - **Entstanden:** `apps/web-staff/src/new-order/use-draft-focus.ts` (fünf kleine Hooks), `rejection-paths.ts`, 9 neue Tests.
 - **Größe:** längste Funktion von `NewOrderPage.tsx` 1545 → 1412 Zeilen, Komplexität 177 → 176; das geschätzte Ziel „etwa 155“ wurde nicht erreicht, weil die Verzweigungen im Rumpf der Seite liegen.

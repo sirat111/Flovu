@@ -1,6 +1,6 @@
 # AP-139 · App: Anmelde-Übergänge als eigene Funktion
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-11-13 · **Zuletzt geändert:** 2026-11-13
 - **Herkunft:** Auftrag Sirat (Epic AP-138, Scheibe S1)
 - **Roadmap-Schritt:** 3
@@ -8,7 +8,7 @@
 - **Phase:** Sichern
 - **Rang:** 3.71 — Notwendigkeit: erste und risikoärmste Scheibe des Epics, reine Zustandslogik
 - **Epic:** AP-138
-- **In Arbeit seit:** 2026-11-13 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-13 · **Fertig am:** 2026-11-13
 
 ## Ziel
 
@@ -52,7 +52,7 @@ Reine Umstrukturierung: Die App verhält sich danach genau wie vorher.
 - [x] 3 · Bauen — herausgelöst nach `signin-reducer.ts`, Typen nach `app-state.ts`; alle bestehenden Tests unverändert grün
 - [x] 4 · Prüfen — `code-reviewer` ohne Vorwissen hat den alten und den neuen Ablauf Aktion für Aktion verglichen: keine Verhaltensänderung, Blocker: keine; zwei Hinweise bereinigt
 - [x] 5 · Verifizieren — siehe Abnahmekriterien; keine neue Abhängigkeit
-- [ ] 6 · Vorführen und Sichern — Vorführung mit Sirat steht aus
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung am Tablet bestätigt am 2026-11-13
 
 ## Braucht von Sirat
 
@@ -60,7 +60,7 @@ Reine Umstrukturierung: Die App verhält sich danach genau wie vorher.
 
 ## Ergebnis
 
-Stand 2026-11-13, Vorführung steht aus.
+Stand 2026-11-13, von Sirat bei der Vorführung bestätigt.
 
 - **Entstanden:** `apps/web-staff/src/signin-reducer.ts` (Übergänge der Anmeldung), `app-state.ts` (Zustands- und Aktions-Typen, wörtlich verschoben), `signin-reducer.test.ts`.
 - **Größe:** Die herausgelöste Funktion sank von Komplexität 97 auf 57. Der Wert der ganzen Datei `App.tsx` sinkt nur auf 80, weil die Bildschirme (`AppScreens`, `renderScreen`) selbst bei 80 liegen; das ist Scheibe S10.

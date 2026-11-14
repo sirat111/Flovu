@@ -1,6 +1,6 @@
 # AP-145 · Inhaber-Bereich: Laden und Liste der Karte herauslösen
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-11-13 · **Zuletzt geändert:** 2026-11-13
 - **Herkunft:** Auftrag Sirat (Epic AP-138, Scheibe S4)
 - **Roadmap-Schritt:** 3
@@ -8,7 +8,7 @@
 - **Phase:** Sichern
 - **Rang:** 3.77 — Notwendigkeit: bringt die längste Funktion des Inhaber-Bereichs unter 800 Zeilen
 - **Epic:** AP-138
-- **In Arbeit seit:** 2026-11-13 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-13 · **Fertig am:** 2026-11-13
 
 ## Ziel
 
@@ -52,7 +52,7 @@ Reine Umstrukturierung: Die App verhält sich danach genau wie vorher.
 - [x] 3 · Bauen — herausgelöst nach `use-owner-load.ts` (zwei Hooks), `MenuHead.tsx`, `MenuSearchPanel.tsx`, `MenuLanes.tsx`, `ItemSheets.tsx`; bestehende Tests unverändert grün
 - [x] 4 · Prüfen — unabhängige Prüfung ohne Vorwissen: keine Verhaltensänderung; ein Cast im Test behoben; 31 Ende-zu-Ende-Tests des Inhaber-Bereichs grün
 - [x] 5 · Verifizieren — `pnpm check` in der CI des Pull Requests grün
-- [ ] 6 · Vorführen und Sichern — gemergt, Vorführung mit Sirat steht aus
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung am Tablet bestätigt am 2026-11-13
 
 ## Braucht von Sirat
 
@@ -60,7 +60,7 @@ Reine Umstrukturierung: Die App verhält sich danach genau wie vorher.
 
 ## Ergebnis
 
-Stand 2026-11-13, gemergt, Vorführung steht aus.
+Stand 2026-11-13, von Sirat bei der Vorführung bestätigt.
 
 - **Entstanden:** unter `apps/web-staff/src/owner/` der Lade-Teil `use-owner-load.ts` (zwei Hooks) und die zustandslosen Komponenten `MenuHead.tsx` (Titel, Kopfknöpfe), `MenuSearchPanel.tsx` (Suche, Filter), `MenuLanes.tsx` (Artikelzeilen), `ItemSheets.tsx` (Blatt-Kette); 18 neue Tests.
 - **Größe:** längste Funktion von `OwnerShell.tsx` 1025 → 796 Zeilen, Komplexität 87 → 64.

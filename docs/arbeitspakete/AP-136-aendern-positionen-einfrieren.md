@@ -1,6 +1,6 @@
 # AP-136 · Bestellung ändern: unveränderte Positionen bleiben eingefroren
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-11-13 · **Zuletzt geändert:** 2026-11-13
 - **Herkunft:** Auftrag Sirat (Entscheidung 2026-11-13 zum Qualitätsaudit AP-130, Workstream WS-03, Befund E1-01)
 - **Roadmap-Schritt:** 1
@@ -8,7 +8,7 @@
 - **Phase:** Sichern
 - **Rang:** 3.66 — Risiko: ein „aus“ geschaltetes Gericht blockiert heute jede Änderung, und unveränderte Positionen bekommen neue Preise
 - **Epic:** —
-- **In Arbeit seit:** 2026-11-13 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-13 · **Fertig am:** 2026-11-13
 
 ## Ziel
 
@@ -51,7 +51,7 @@
 - [x] 3 · Bauen — alle neuen Tests grün; fünf Tablet-Tests an die geänderte Anforderung angepasst (Verweis statt voller Position); `pnpm demo` zeigt den Fall im neuen Abschnitt 30
 - [x] 4 · Prüfen — `code-reviewer`, `type-design-analyzer`, `react-reviewer`, `tenant-isolation-guard` ohne Vorwissen, Blocker: keine; drei Hinweise nachgezogen (Doppel-Verweis in der Vorschau, zwei Testnamen, erschöpfende Fallunterscheidung)
 - [x] 5 · Verifizieren — `pnpm check` (siehe Abnahmekriterien); Ende-zu-Ende-Test „Bestellung ändern“ 23 von 23 grün; keine neue Abhängigkeit, keine Migration
-- [ ] 6 · Vorführen und Sichern — Vorführung mit Sirat steht aus; `docs/code-uebersicht.md` noch nicht nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung am Tablet bestätigt am 2026-11-13
 
 ## Braucht von Sirat
 
@@ -60,7 +60,7 @@
 
 ## Ergebnis
 
-Stand 2026-11-13, Vorführung steht aus.
+Stand 2026-11-13, von Sirat bei der Vorführung bestätigt.
 
 - **Entstanden:** Verweis-Form im Vertrag (`packages/schemas/src/amend-order.ts`, Vorschau-Kontext in `http/order-preview.ts`), Kern `amend-lines.ts`, `preview-amendment.ts`, `carried-quantity-rule.ts`, Route `apps/api/src/routes/order-preview.ts`, Tablet `amend-carry.ts` und `use-amend-preview.ts`, Demo-Abschnitt 30, Nachtrag in ADR 0022.
 - **Geprüft:** Tests zuerst rot, dann grün; vier Prüfer ohne Blocker; Zwei-Tenant-Tests für Speichern und Vorschau.

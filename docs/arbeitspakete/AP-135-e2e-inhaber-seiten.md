@@ -1,6 +1,6 @@
 # AP-135 · Ende-zu-Ende-Tests für fünf Inhaber-Seiten
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-11-13 · **Zuletzt geändert:** 2026-11-13
 - **Herkunft:** Vorschlag Jarvis (Qualitätsaudit AP-130, Workstream WS-16, Befund E2-04)
 - **Roadmap-Schritt:** 3
@@ -8,7 +8,7 @@
 - **Phase:** Sichern
 - **Rang:** 3.65 — Risiko: fünf Inhaber-Seiten sind im echten Browser und am Handy-Format nie auf Barrierefreiheit und Überlauf geprüft
 - **Epic:** —
-- **In Arbeit seit:** 2026-11-13 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-13 · **Fertig am:** 2026-11-13
 
 ## Ziel
 
@@ -53,7 +53,7 @@ Nur neue Testdateien unter `e2e/`. Findet ein Test einen echten Mangel der Oberf
 - [x] 3 · Bauen — entfällt (nur Tests)
 - [x] 4 · Prüfen — `code-reviewer` ohne Vorwissen, Blocker: keine; festes Datum im Öffnungszeiten-Test durch ein mitlaufendes ersetzt
 - [x] 5 · Verifizieren — Typprüfung, Lint, Prozess-Spuren, Format grün; die ganze Prüfkette läuft in der CI des Pull Requests (die Specs sind nicht Teil von `pnpm check`)
-- [ ] 6 · Vorführen und Sichern — wartet auf Sirat
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung am Tablet bestätigt am 2026-11-13
 
 ## Braucht von Sirat
 

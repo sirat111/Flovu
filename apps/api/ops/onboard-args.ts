@@ -1,6 +1,6 @@
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
-import { isLocalHost } from './ops-guards.js';
+import { LOCAL_HOSTS } from './local-database.js';
 
 // Argumente von `pnpm onboard`. Rein, ohne Datenbank und ohne Dateisystem: erst wenn diese Pruefung durch ist,
 // liest das Skript den Kunden-Ordner. Unbekannte Schalter, doppelte Angaben und Reste werden abgelehnt statt
@@ -74,7 +74,7 @@ export function parseOnboardArgs(
   if (invite === true && apply !== true) return { ok: false, error: 'usage' };
 
   // Auch der Probelauf, der keine Datenbank beruehrt: So gilt fuer den Befehl eine einzige Regel.
-  if (!isLocalHost(env.PGHOST)) return { ok: false, error: 'remote_host' };
+  if (!LOCAL_HOSTS.includes(env.PGHOST ?? '')) return { ok: false, error: 'remote_host' };
 
   if (tenant === undefined)
     return { ok: true, dir, apply: apply === true, invite: invite === true };
