@@ -153,8 +153,55 @@ function createStage(windowMs: number, maxKeys: number) {
       }
       return window;
     },
+    // Lesen ohne Anlegen und ohne Umsortieren: eine Frage legt keinen Schluessel an.
+    peek(key: string, t: number): StageWindow | undefined {
+      const existing = windows.get(key);
+      return existing === undefined || t >= existing.resetAt ? undefined : existing;
+    },
     size(): number {
       return windows.size;
+    },
+  };
+}
+
+// Zaehler abgelehnter Versuche je Schluessel, dessen Sperre VOR der Pruefung gefragt wird: Ist das Budget im Fenster
+// verbraucht, bleibt der Schluessel bis zum Fensterende gesperrt, ohne dass noch nachgeschlagen wird — sonst bremste
+// er das Raten nicht. Ein Versuch wird vor dem Nachschlagen vorgemerkt (`record`) und bei Erfolg wieder abgezogen
+// (`release`): So ueberholen gleichzeitige Versuche die Sperre nicht, und ein gueltiger Ausweis verbraucht im
+// Ergebnis nichts. Eine Frage legt keinen Schluessel an.
+export interface RejectionCounter {
+  // Sekunden bis zum Fensterende (`Retry-After`), solange das Budget verbraucht ist; sonst `undefined`.
+  blockedFor(key: string, now: Date): number | undefined;
+  // Merkt einen Versuch vor und nennt das Fenster, in dem er zaehlt.
+  record(key: string, now: Date): number;
+  // Zieht einen vorgemerkten Versuch wieder ab — nur im Fenster, in dem er vorgemerkt wurde; ein inzwischen neues
+  // Fenster bleibt unberuehrt.
+  release(key: string, window: number, now: Date): void;
+  // Zahl gespeicherter Schluessel (fuer den Verdraengungs-Nachweis im Test).
+  size(): number;
+}
+
+export function createRejectionCounter(config: IpThrottleConfig): RejectionCounter {
+  const stage = createStage(config.windowMs, config.maxKeys);
+  return {
+    blockedFor(key: string, now: Date): number | undefined {
+      const t = now.getTime();
+      const window = stage.peek(key, t);
+      if (window === undefined || window.count < config.limit) return undefined;
+      return Math.max(1, Math.ceil((window.resetAt - t) / 1000));
+    },
+    record(key: string, now: Date): number {
+      const window = stage.get(key, now.getTime());
+      window.count += 1;
+      return window.resetAt;
+    },
+    release(key: string, recordedIn: number, now: Date): void {
+      const window = stage.peek(key, now.getTime());
+      if (window !== undefined && window.resetAt === recordedIn && window.count > 0)
+        window.count -= 1;
+    },
+    size(): number {
+      return stage.size();
     },
   };
 }

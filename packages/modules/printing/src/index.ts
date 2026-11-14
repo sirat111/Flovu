@@ -21,3 +21,5 @@ export {
 } from './receipt-layout.js';
 export { toCp1252, toPrintableText } from './cp1252.js';
 export { encodeStarPrnt } from './starprnt.js';
+export { starCloudPrnt, type PrintConfirmation, type PrintProvider } from './print-provider.js';
+export { confirmPrintJob, fetchNextPrintJob, hasOpenPrintJob } from './print-queue.js';
