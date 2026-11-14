@@ -1,6 +1,6 @@
 # AP-132 · Sitzungen bei PIN-Wechsel und Inhaber-Reset beenden
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-11-13 · **Zuletzt geändert:** 2026-11-13
 - **Herkunft:** Vorschlag Jarvis (Qualitätsaudit AP-130, Workstream WS-04, Befund E4-03)
 - **Roadmap-Schritt:** 1
@@ -8,7 +8,7 @@
 - **Phase:** Sichern
 - **Rang:** 3.62 — Risiko: eine gekaperte Sitzung überlebt heute den Reset um bis zu 24 Stunden
 - **Epic:** —
-- **In Arbeit seit:** 2026-11-13 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-13 · **Fertig am:** 2026-11-13
 
 ## Ziel
 
@@ -52,7 +52,7 @@
 - [x] 3 · Bauen — alle neuen Tests grün, kein bestehender Test geändert, `pnpm demo` grün
 - [x] 4 · Prüfen — `code-reviewer`, `security-reviewer`, `tenant-isolation-guard` ohne Vorwissen; Befund Wettlauf → zurück nach 2 und 3; Nachprüfung `security-reviewer`: Blocker keine
 - [x] 5 · Verifizieren — `pnpm check` grün nach der Nacharbeit; keine neue Abhängigkeit
-- [ ] 6 · Vorführen und Sichern — Vorführung mit Sirat steht aus; `docs/code-uebersicht.md` noch nicht nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung am Tablet bestätigt am 2026-11-13
 
 ## Braucht von Sirat
 
@@ -61,7 +61,7 @@
 
 ## Ergebnis
 
-Stand 2026-11-13, Vorführung steht aus.
+Stand 2026-11-13, von Sirat bei der Vorführung bestätigt.
 
 - **Entstanden:** Helfer `packages/core/src/end-user-sessions.ts`, Aufrufe in `set-staff-pin.ts` und `redeem-invitation.ts`, Zeilensperre `FOR SHARE` in `sign-in.ts`, Migration 0038 (vierter Beendigungsgrund `pin_reset`), vier neue Testdateien, Nachtrag in ADR 0025.
 - **Geprüft:** Tests zuerst rot, dann grün; drei Prüfer ohne Blocker; `pnpm check` grün.

@@ -1,6 +1,6 @@
 # AP-141 · App-Hülle: Bildschirme als eigene Komponenten
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-11-13 · **Zuletzt geändert:** 2026-11-13
 - **Herkunft:** Auftrag Sirat (Epic AP-138, Scheibe S10)
 - **Roadmap-Schritt:** 3
@@ -8,7 +8,7 @@
 - **Phase:** Sichern
 - **Rang:** 3.73 — Notwendigkeit: bringt die längste Funktion der App-Hülle unter 800 Zeilen
 - **Epic:** AP-138
-- **In Arbeit seit:** 2026-11-13 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-13 · **Fertig am:** 2026-11-13
 
 ## Ziel
 
@@ -52,7 +52,7 @@ Reine Umstrukturierung: Die App verhält sich danach genau wie vorher.
 - [x] 3 · Bauen — Bildschirme nach `apps/web-staff/src/screens/`; bestehende Tests unverändert grün
 - [x] 4 · Prüfen — zwei unabhängige Prüfungen (React, Barrierefreiheit): keine bleibende Verhaltensänderung, keine Blocker
 - [x] 5 · Verifizieren — `pnpm check` in der CI des Pull Requests grün
-- [ ] 6 · Vorführen und Sichern — gemergt, Vorführung mit Sirat steht aus
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung am Tablet bestätigt am 2026-11-13
 
 ## Braucht von Sirat
 
@@ -60,7 +60,7 @@ Reine Umstrukturierung: Die App verhält sich danach genau wie vorher.
 
 ## Ergebnis
 
-Stand 2026-11-13, gemergt, Vorführung steht aus.
+Stand 2026-11-13, von Sirat bei der Vorführung bestätigt.
 
 - **Entstanden:** Bildschirm-Komponenten unter `apps/web-staff/src/screens/`.
 - **Größe:** längste Funktion von `App.tsx` 1198 → 791 Zeilen; die Komplexität bleibt bei 80, das geschätzte Ziel „etwa 45“ wurde nicht erreicht.

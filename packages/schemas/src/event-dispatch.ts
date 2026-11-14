@@ -3,7 +3,9 @@ import { ActorSchema } from './actor.js';
 import { OrderEventTypeSchema } from './order-event.js';
 
 // Outbox-/Verteil-Zustand je Ereignis. Getrennt von order_events, weil hier ein UPDATE erlaubt ist und
-// dort verboten. `failed` ist der sichtbare Endzustand nach dem letzten Versuch (ADR 0056 Punkt 8).
+// dort verboten. `failed` ist fuer den Verteiler Endzustand: Der Takt holt die Zeile nie von selbst
+// zurueck; einziger Rueckweg nach `pending` ist das Wiederanstossen je Bestellung (ADR 0056 Nachtrag
+// 2026-11-13).
 export const EventDispatchStatusSchema = z.enum(['pending', 'dispatched', 'failed']);
 export type EventDispatchStatus = z.infer<typeof EventDispatchStatusSchema>;
 
@@ -64,3 +66,53 @@ export const DispatchedEventSchema = z
   })
   .strict();
 export type DispatchedEvent = z.infer<typeof DispatchedEventSchema>;
+
+// SQLSTATE, wie Postgres ihn schreibt: zwei Zeichen Klasse, drei Zeichen Unterklasse. Die Klasse beginnt
+// mit einer Ziffer 0 bis 5 (auch mit Buchstaben an zweiter Stelle, etwa 0A, 2B, 3D) oder ist eine der
+// Klassen 72, HV, XX und die Klassen aus F oder P mit 0. Ein Node-Fehlercode oder ein anderes Wort aus
+// fuenf Grossbuchstaben passt nicht, weil es mit einem Buchstaben ausserhalb dieser Klassen beginnt;
+// beliebiger `code` kann Text tragen und bleibt so aus Bericht und Log (Regel 8).
+export const SqlStateSchema = z.string().regex(/^(?:[0-5][0-9A-Z]|72|[FP]0|HV|XX)[0-9A-Z]{3}$/);
+export type SqlState = z.infer<typeof SqlStateSchema>;
+
+// Fehlerklasse eines gescheiterten Handlers, nur fuers Log (ADR 0056 Punkt 8). Feste Menge, bestimmt am
+// Typ des Fehlers, nie an Name oder Meldung: die koennten Personendaten tragen (Regel 8).
+export const DispatchFailureClassSchema = z.enum(['database', 'validation', 'other']);
+export type DispatchFailureClass = z.infer<typeof DispatchFailureClassSchema>;
+
+// Warum eine Zustellung scheiterte: ein Handler warf, die Log-Zeile verletzt die Ereignisform, oder ein
+// aelteres Ereignis derselben Bestellung ist endgueltig gescheitert.
+export const DispatchFailureReasonSchema = z.enum([
+  'handler_failed',
+  'event_invalid',
+  'blocked_by_failed',
+]);
+export type DispatchFailureReason = z.infer<typeof DispatchFailureReasonSchema>;
+
+// Ist der Fehler eine verletzte Schema-Pruefung? Am Typ erkannt, damit ein Objekt, das nur so heisst,
+// nicht als solche durchgeht.
+export function isSchemaViolation(error: unknown): boolean {
+  return error instanceof z.ZodError;
+}
+
+// Rueckweg aus `failed` je Bestellung (ADR 0056 Punkt 8). Streng: Der Tenant kommt nur aus dem
+// Transaktions-Kontext, nie aus der Eingabe.
+export const RequeueFailedDispatchInputSchema = z.object({ order_id: z.uuid() }).strict();
+export type RequeueFailedDispatchInput = z.infer<typeof RequeueFailedDispatchInputSchema>;
+
+const RequeueFailedDispatchOkSchema = z
+  .object({
+    ok: z.literal(true),
+    requeued: z.number().int().nonnegative(),
+    // Anzahl je bisherigem Fehlercode, damit der Betreiber sieht, was er wieder anstoesst.
+    byCode: z.record(DispatchErrorCodeSchema, z.number().int().positive()),
+  })
+  .strict();
+const RequeueFailedDispatchErrSchema = z
+  .object({ ok: z.literal(false), error: z.enum(['invalid_input', 'order_not_found']) })
+  .strict();
+export const RequeueFailedDispatchResultSchema = z.union([
+  RequeueFailedDispatchOkSchema,
+  RequeueFailedDispatchErrSchema,
+]);
+export type RequeueFailedDispatchResult = z.infer<typeof RequeueFailedDispatchResultSchema>;

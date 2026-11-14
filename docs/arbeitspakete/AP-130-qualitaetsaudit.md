@@ -1,14 +1,14 @@
 # AP-130 · Qualitätsaudit der gesamten Software
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-11-12 · **Zuletzt geändert:** 2026-11-12
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-12 · **Zuletzt geändert:** 2026-11-13
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** nein
 - **Phase:** —
 - **Rang:** 3.6 — Risiko: vor dem Piloten einmal den Gesamtstand messen statt nur einzelne Änderungen
 - **Epic:** —
-- **In Arbeit seit:** 2026-11-12 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-12 · **Fertig am:** 2026-11-13
 
 ## Ziel
 
@@ -28,7 +28,7 @@ Geprüft wird mit Sirats Quality-Audit-System (Skill `quality-audit`, Agenten `q
 - [x] Bericht mit Noten für alle neun Dimensionen und belegten Befunden liegt unter `docs/quality/AUDIT-2026-11-12.md`
 - [x] Befunde der Schwere Kritisch und Hoch sind gegengeprüft (sechs geprüft: zwei bestätigt, vier auf Mittel abgeschwächt)
 - [x] Verbesserungsplan liegt unter `docs/quality/PLAN-2026-11-12.md`
-- [ ] Sirat hat entschieden, welche Befunde Arbeitspakete werden
+- [x] Sirat hat entschieden, welche Befunde Arbeitspakete werden — Wellen des Verbesserungsplans angesagt am 2026-11-12
 
 ## Team
 

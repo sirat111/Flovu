@@ -1,6 +1,6 @@
 # AP-134 · Doku nach dem Audit nachziehen: Roadmap, Code-Übersicht, README
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-11-13 · **Zuletzt geändert:** 2026-11-13
 - **Herkunft:** Vorschlag Jarvis (Qualitätsaudit AP-130, Workstream WS-15, erster Teil)
 - **Roadmap-Schritt:** —
@@ -8,7 +8,7 @@
 - **Phase:** —
 - **Rang:** 3.64 — Notwendigkeit: Roadmap und Code-Übersicht beschreiben einen Stand vor Ereignis-Weg, Druck-Modul, Kartenimport und Pilot-Datenbank
 - **Epic:** —
-- **In Arbeit seit:** 2026-11-13 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-13 · **Fertig am:** 2026-11-13
 
 ## Ziel
 

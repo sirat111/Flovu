@@ -1,5 +1,6 @@
 import { parseArgs } from 'node:util';
 import { CreateTenantInputSchema, type CreateTenantInput } from '@fluvo/schemas';
+import { LOCAL_HOSTS } from './local-database.js';
 
 // Argumente von `pnpm tenant:create` (ADR 0026 Teilentscheidung 6-A). Rein und ohne Datenbank: erst wenn
 // diese Pruefung durch ist, verbindet sich das Skript. Unbekannte Schalter, doppelte Angaben und Reste
@@ -16,10 +17,6 @@ export type ParsedCreateTenantArgs =
     };
 
 type CreateTenantSwitch = 'name' | 'timezone' | 'cutoff';
-
-// Das Skript arbeitet nur gegen eine Datenbank auf diesem Rechner (lokal oder per SSH-Tunnel), nie
-// unmittelbar gegen einen entfernten Server.
-const LOCAL_HOSTS: readonly string[] = ['localhost', '127.0.0.1', '::1'];
 
 const SWITCH_OF_FIELD: Readonly<Record<keyof CreateTenantInput, CreateTenantSwitch>> = {
   name: 'name',

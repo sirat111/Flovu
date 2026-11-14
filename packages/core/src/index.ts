@@ -16,8 +16,10 @@ export {
 } from './menu-edit-role.js';
 export { resolveItemVariants, type VariantDraft, type ResolveVariantsInput } from './variants.js';
 export { planMenuImport, type MenuImportPlanResult } from './plan-menu-import.js';
+export { planTenantImport, type TenantImportPlanResult } from './plan-tenant-import.js';
 export {
   importMenu,
+  menuIsEmpty,
   type ImportMenuOptions,
   type ImportMenuResult,
   type ImportStepError,
@@ -114,12 +116,21 @@ export {
 } from './event-registry.js';
 export { hasEntitlement } from './entitlement.js';
 export {
+  DispatchPassError,
   runDispatchPass,
-  DISPATCH_MAX_ATTEMPTS,
-  DISPATCH_RETRY_DELAY_MS,
   type DispatchPassDeps,
   type DispatchPassSummary,
+  type TenantPassFailure,
 } from './dispatch-pass.js';
+export {
+  DISPATCH_MAX_ATTEMPTS,
+  DISPATCH_RETRY_BASE_DELAY_MS,
+  DISPATCH_RETRY_MAX_DELAY_MS,
+  dispatchRetryDelayMs,
+  type DispatchDeliveryFailure,
+} from './dispatch-bookkeeping.js';
+export { classifyHandlerError, type HandlerErrorClass } from './dispatch-failure-class.js';
+export { requeueFailedDispatch } from './requeue-failed-dispatch.js';
 export type { DispatchedEvent } from '@fluvo/schemas';
 
 // Bestellung: reine Logik
@@ -197,6 +208,7 @@ export {
 export { readDeliveryZones, type ReadDeliveryZonesOptions } from './delivery-zone-reads.js';
 // Profil des Restaurants: Name, Zeitzone, Adresse und Telefon (Bon-Fuss)
 export {
+  findTenantIdentity,
   readTenantProfile,
   setTenantContact,
   type SetTenantContactResult,

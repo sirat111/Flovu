@@ -1,0 +1,153 @@
+import { describe, expect, it } from 'vitest';
+import { parseOnboardArgs } from '../ops/onboard-args.js';
+
+// Argumente von `pnpm onboard`. Rein, ohne Datenbank und ohne Dateisystem: Erst wenn diese Pruefung durch ist,
+// liest das Skript den Kunden-Ordner. Unbekannte Schalter, doppelte Angaben und Reste werden abgelehnt statt
+// ignoriert; ein Tippfehler soll nie still ein Restaurant anlegen. Erfundene Pfade und IDs.
+
+const LOCAL = { PGHOST: 'localhost' };
+const DIR = 'kunden/testlokal-probe';
+const TENANT_ID = '7e57e57e-0000-4000-8000-0000000000a1';
+const USAGE = { ok: false, error: 'usage' };
+
+describe('parseOnboardArgs', () => {
+  it('asks for the usage when the folder is missing or empty', () => {
+    expect(parseOnboardArgs([], LOCAL)).toEqual(USAGE);
+    expect(parseOnboardArgs(['--apply'], LOCAL)).toEqual(USAGE);
+    expect(parseOnboardArgs(['--dir'], LOCAL)).toEqual(USAGE);
+    expect(parseOnboardArgs(['--dir', ''], LOCAL)).toEqual(USAGE);
+    expect(parseOnboardArgs(['--dir='], LOCAL)).toEqual(USAGE);
+  });
+
+  it('rejects an unknown switch, also one that looks like tenant:create', () => {
+    expect(parseOnboardArgs(['--dir', DIR, '--force'], LOCAL)).toEqual(USAGE);
+    expect(parseOnboardArgs(['--dir', DIR, '--name', 'Testlokal (erfunden)'], LOCAL)).toEqual(
+      USAGE,
+    );
+    expect(parseOnboardArgs(['--dir', DIR, '--timezone', 'Europe/Berlin'], LOCAL)).toEqual(USAGE);
+  });
+
+  it('rejects a stray positional argument and a value on a flag', () => {
+    expect(parseOnboardArgs(['--dir', DIR, 'extra'], LOCAL)).toEqual(USAGE);
+    expect(parseOnboardArgs([DIR], LOCAL)).toEqual(USAGE);
+    expect(parseOnboardArgs(['--dir', DIR, '--apply=yes'], LOCAL)).toEqual(USAGE);
+  });
+
+  it('rejects every switch given twice', () => {
+    expect(parseOnboardArgs(['--dir', DIR, '--dir', DIR], LOCAL)).toEqual(USAGE);
+    expect(parseOnboardArgs(['--dir', DIR, '--apply', '--apply'], LOCAL)).toEqual(USAGE);
+    expect(parseOnboardArgs(['--dir', DIR, '--apply', '--invite', '--invite'], LOCAL)).toEqual(
+      USAGE,
+    );
+    expect(
+      parseOnboardArgs(
+        ['--dir', DIR, '--tenant', TENANT_ID, '--tenant', TENANT_ID, '--apply'],
+        LOCAL,
+      ),
+    ).toEqual(USAGE);
+  });
+
+  // Ohne --apply gibt es die Einladung nur für ein schon angelegtes Restaurant: Sie holt nach, was nach einem Import
+  // fehlt. Ohne --tenant hätte sie kein Restaurant.
+  it('allows --invite without --apply only together with --tenant', () => {
+    expect(parseOnboardArgs(['--dir', DIR, '--invite'], LOCAL)).toEqual(USAGE);
+    expect(parseOnboardArgs(['--invite', '--dir', DIR], LOCAL)).toEqual(USAGE);
+    expect(parseOnboardArgs(['--dir', DIR, '--tenant', TENANT_ID, '--invite'], LOCAL)).toEqual({
+      ok: true,
+      dir: DIR,
+      apply: false,
+      invite: true,
+      tenantId: TENANT_ID,
+    });
+  });
+
+  it('still names --tenant as invalid when only inviting, without its value', () => {
+    expect(parseOnboardArgs(['--dir', DIR, '--tenant', 'keine-uuid', '--invite'], LOCAL)).toEqual({
+      ok: false,
+      error: 'invalid_input',
+      fields: ['tenant'],
+    });
+  });
+
+  it('refuses a remote host also when only inviting', () => {
+    expect(
+      parseOnboardArgs(['--dir', DIR, '--tenant', TENANT_ID, '--invite'], {
+        PGHOST: 'db.example.invalid',
+      }),
+    ).toEqual({ ok: false, error: 'remote_host' });
+  });
+
+  it('names --tenant as invalid when it is not a UUID, without its value', () => {
+    for (const value of ['keine-uuid', '', '7e57e57e-0000-4000-8000']) {
+      expect(parseOnboardArgs(['--dir', DIR, '--tenant', value, '--apply'], LOCAL)).toEqual({
+        ok: false,
+        error: 'invalid_input',
+        fields: ['tenant'],
+      });
+    }
+  });
+
+  it('refuses a database host that is not local', () => {
+    for (const host of ['db.example.invalid', '10.0.0.5', '', undefined]) {
+      expect(parseOnboardArgs(['--dir', DIR, '--apply'], { PGHOST: host })).toEqual({
+        ok: false,
+        error: 'remote_host',
+      });
+    }
+  });
+
+  it('accepts every local host name', () => {
+    for (const host of ['localhost', '127.0.0.1', '::1']) {
+      expect(parseOnboardArgs(['--dir', DIR], { PGHOST: host }).ok).toBe(true);
+    }
+  });
+
+  it('reads a dry run by default', () => {
+    expect(parseOnboardArgs(['--dir', DIR], LOCAL)).toEqual({
+      ok: true,
+      dir: DIR,
+      apply: false,
+      invite: false,
+    });
+    expect(parseOnboardArgs([`--dir=${DIR}`], LOCAL)).toEqual({
+      ok: true,
+      dir: DIR,
+      apply: false,
+      invite: false,
+    });
+  });
+
+  it('reads --apply and --apply --invite', () => {
+    expect(parseOnboardArgs(['--dir', DIR, '--apply'], LOCAL)).toEqual({
+      ok: true,
+      dir: DIR,
+      apply: true,
+      invite: false,
+    });
+    expect(parseOnboardArgs(['--apply', '--invite', '--dir', DIR], LOCAL)).toEqual({
+      ok: true,
+      dir: DIR,
+      apply: true,
+      invite: true,
+    });
+  });
+
+  it('reads an existing tenant to import into, with and without --apply', () => {
+    expect(
+      parseOnboardArgs(['--dir', DIR, '--tenant', TENANT_ID, '--apply', '--invite'], LOCAL),
+    ).toEqual({ ok: true, dir: DIR, apply: true, invite: true, tenantId: TENANT_ID });
+    expect(parseOnboardArgs(['--dir', DIR, '--tenant', TENANT_ID], LOCAL)).toEqual({
+      ok: true,
+      dir: DIR,
+      apply: false,
+      invite: false,
+      tenantId: TENANT_ID,
+    });
+  });
+
+  it('leaves the tenant out of a run that creates a new restaurant', () => {
+    const parsed = parseOnboardArgs(['--dir', DIR, '--apply'], LOCAL);
+    if (!parsed.ok) throw new Error('expected valid arguments');
+    expect('tenantId' in parsed).toBe(false);
+  });
+});

@@ -45,6 +45,8 @@ const ContactShape = {
 
 export const SetTenantContactBodySchema = z.object(ContactShape).strict();
 export type SetTenantContactBody = z.input<typeof SetTenantContactBodySchema>;
+// Die vier Felder nach der Prüfung: getrimmt, nicht gesetzt als `null`.
+export type TenantContactValues = z.output<typeof SetTenantContactBodySchema>;
 
 export const SetTenantContactInputSchema = z
   .object({ role: UserRoleSchema, actor: ActorSchema, ...ContactShape })
@@ -63,6 +65,10 @@ export const TenantProfileSchema = z
   })
   .strict();
 export type TenantProfile = z.infer<typeof TenantProfileSchema>;
+
+// Woran ein Betreiber-Werkzeug ein Restaurant wiedererkennt: Name und Zeitzone, ohne Kontaktfelder.
+export const TenantIdentitySchema = TenantProfileSchema.pick({ name: true, timezone: true });
+export type TenantIdentity = z.infer<typeof TenantIdentitySchema>;
 
 // Payload von `tenant.contact_changed`: nur die Namen der geaenderten Felder, nie die Werte — Payloads im Event-Log
 // tragen keine Adresse, auch nicht die des Restaurants.

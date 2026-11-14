@@ -8,6 +8,21 @@ export {
   TenantSchema,
   type Tenant,
 } from './tenant.js';
+// Stammdaten eines neuen Restaurants aus restaurant.csv
+export {
+  TENANT_SHEET,
+  TENANT_SHEET_IGNORED_COLUMNS,
+  TENANT_SHEET_ISSUE_TEXT,
+  TENANT_SHEET_REQUIRED_COLUMNS,
+  TenantSheetColumnNameSchema,
+  type TenantSheetColumnName,
+  TenantSheetColumnSchema,
+  type TenantSheetColumn,
+  TenantSheetIssueReasonSchema,
+  type TenantSheetIssueReason,
+  TenantSheetIssueSchema,
+  type TenantSheetIssue,
+} from './tenant-import.js';
 // Adresse und Telefon des Restaurants (Bon-Fuss)
 export {
   TENANT_CONTACT_FIELDS,
@@ -15,10 +30,13 @@ export {
   type TenantContactField,
   SetTenantContactBodySchema,
   type SetTenantContactBody,
+  type TenantContactValues,
   SetTenantContactInputSchema,
   type SetTenantContactInput,
   TenantProfileSchema,
   type TenantProfile,
+  TenantIdentitySchema,
+  type TenantIdentity,
   TenantContactChangedPayloadSchema,
   type TenantContactChangedPayload,
 } from './tenant-contact.js';
@@ -54,6 +72,17 @@ export {
   type ModuleKey,
   DispatchedEventSchema,
   type DispatchedEvent,
+  SqlStateSchema,
+  type SqlState,
+  DispatchFailureClassSchema,
+  type DispatchFailureClass,
+  DispatchFailureReasonSchema,
+  type DispatchFailureReason,
+  isSchemaViolation,
+  RequeueFailedDispatchInputSchema,
+  type RequeueFailedDispatchInput,
+  RequeueFailedDispatchResultSchema,
+  type RequeueFailedDispatchResult,
 } from './event-dispatch.js';
 
 // Speisekarte und Preisrechnung
@@ -472,6 +501,7 @@ export {
   MAX_IMPORT_CSV_ROWS,
   MAX_IMPORT_CSV_COLUMNS,
   CsvReadErrorSchema,
+  importColumnLetter,
   readImportCsv,
   type CsvRecord,
   type CsvReadError,

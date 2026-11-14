@@ -73,7 +73,8 @@ function required<T>(value: T | undefined): T {
   return value;
 }
 
-async function menuIsEmpty(tx: Tx): Promise<boolean> {
+// Leer heißt: keine Kategorie und kein Gericht, auch kein entferntes. Den Tenant setzt der Aufrufer mit `withTenant`.
+export async function menuIsEmpty(tx: Tx): Promise<boolean> {
   const res = await tx.execute<{ used: boolean }>(sql`
     select exists (select 1 from menu_categories where tenant_id = ${TENANT})
         or exists (select 1 from menu_items where tenant_id = ${TENANT}) as used

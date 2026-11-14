@@ -1,6 +1,6 @@
 # AP-131 · Prüfkette härten: Zeitlimits, Abdeckung, Größenbremse
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-11-12 · **Zuletzt geändert:** 2026-11-13
 - **Herkunft:** Vorschlag Jarvis (Qualitätsaudit AP-130, Workstream WS-02)
 - **Roadmap-Schritt:** —
@@ -8,7 +8,7 @@
 - **Phase:** Sichern
 - **Rang:** 3.61 — Notwendigkeit: Sicherheitsnetz vor allen weiteren Workstreams des Verbesserungsplans
 - **Epic:** —
-- **In Arbeit seit:** 2026-11-12 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-12 · **Fertig am:** 2026-11-13
 
 ## Ziel
 
@@ -55,7 +55,7 @@ Nur Konfiguration der Werkzeuge, kein Produktcode.
 - [x] 3 · Bauen — 14 von 14 grün, Lint mit eingefrorener Liste ohne Meldung
 - [x] 4 · Prüfen — `code-reviewer` ohne Vorwissen, Blocker: keine
 - [x] 5 · Verifizieren — `pnpm check` grün; keine neue Abhängigkeit, kein Produktcode berührt
-- [ ] 6 · Vorführen und Sichern — Vorführung mit Sirat steht aus
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung am Tablet bestätigt am 2026-11-13
 
 ## Braucht von Sirat
 
@@ -63,7 +63,7 @@ Nur Konfiguration der Werkzeuge, kein Produktcode.
 
 ## Ergebnis
 
-Stand 2026-11-13, Vorführung steht aus.
+Stand 2026-11-13, von Sirat bei der Vorführung bestätigt.
 
 - **Entstanden:** `tools/lint-limits/` (Grenzen, eingefrorene Liste, Mess-Skript, Gegenprobe-Test), Anpassungen in `eslint.config.mjs`, `vitest.config.ts`, `package.json` (`test:coverage`), `docs/entwicklung.md`; Q34 erledigt.
 - **Größenbremse:** Komplexität 20, Funktionslänge 150 Zeilen; 62 Dateien eingefroren, Werte dürfen nur sinken.

@@ -3,16 +3,19 @@ import {
   SetTenantContactInputSchema,
   TENANT_CONTACT_FIELDS,
   TenantContactChangedPayloadSchema,
+  TenantIdentitySchema,
   TenantProfileSchema,
   type SetTenantContactInput,
   type TenantContactField,
+  type TenantIdentity,
   type TenantProfile,
 } from '@fluvo/schemas';
 import { assertAffected, TENANT } from './sql-helpers.js';
 
 // Profil des eigenen Restaurants: Name, Zeitzone, Adresse und Telefon (Bon-Fuss). Den Leseweg nutzt spaeter das
-// Bon-Layout. Adresse und Telefon setzt nur der Inhaber (ADR 0019). Ein Ereignis entsteht nur bei echter Aenderung und
-// nennt die geaenderten Felder, nie ihre Werte.
+// Bon-Layout. Adresse und Telefon setzt der Inhaber (ADR 0019), beim Einrichten auch das Betreiber-Werkzeug mit
+// fester Rolle (ADR 0057). Ein Ereignis entsteht nur bei echter Aenderung und nennt die geaenderten Felder, nie ihre
+// Werte.
 
 export type SetTenantContactResult =
   | { readonly ok: true; readonly changed: boolean }
@@ -32,8 +35,23 @@ async function selectProfile(tx: Tx, lock: boolean): Promise<TenantProfile> {
   return TenantProfileSchema.parse(row);
 }
 
-export async function readTenantProfile(tx: Tx): Promise<TenantProfile> {
-  return selectProfile(tx, false);
+// `lock`: sperrt die Zeile bis zum Ende der Transaktion, für Aufrufer, die das Gelesene gleich zurückschreiben.
+export async function readTenantProfile(
+  tx: Tx,
+  options: { readonly lock?: boolean } = {},
+): Promise<TenantProfile> {
+  return selectProfile(tx, options.lock === true);
+}
+
+// Name und Zeitzone des Restaurants der Sitzung, oder `undefined`, wenn es unter dieser ID keines gibt. Für
+// Betreiber-Werkzeuge, die eine von Hand eingegebene Tenant-ID prüfen, bevor sie schreiben: Anders als im Betrieb
+// ist ein fehlendes Restaurant dort ein erwartbarer Fall. Liest keine Kontaktfelder.
+export async function findTenantIdentity(tx: Tx): Promise<TenantIdentity | undefined> {
+  const res = await tx.execute<Record<string, unknown>>(sql`
+    select name, timezone from tenants where id = ${TENANT}
+  `);
+  const row = res.rows[0];
+  return row === undefined ? undefined : TenantIdentitySchema.parse(row);
 }
 
 export async function setTenantContact(

@@ -1,54 +1,32 @@
-import type { Clock, IdSource, RandomBytes } from '@fluvo/core';
-import {
-  safeFailureSummary,
-  type CreateTenantResult,
-  type MaintenanceClient,
-  type MaintenanceConnection,
-} from '@fluvo/db/maintenance';
-import type {
-  CreateInvitationInput,
-  CreateInvitationResult,
-  CreateTenantInput,
-} from '@fluvo/schemas';
+import { safeFailureSummary } from '@fluvo/db/maintenance';
+import type { CreateInvitationInput, CreateInvitationResult } from '@fluvo/schemas';
 import { invitationLink } from '../src/invitation-link.js';
 import { CREATE_TENANT_USAGE, parseCreateTenantArgs } from './create-tenant-args.js';
+import {
+  createTenantOnce,
+  type CreateTenantStepPorts,
+  type OpsDeps,
+  type OpsIo,
+} from './create-tenant-step.js';
+import { isTestEnvironment } from './local-database.js';
 
 // Ablauf von `pnpm tenant:create` (ADR 0026 Teilentscheidung 6-A), ohne Prozess-Seiteneffekte: Datenbank,
-// Kern-Befehle und Ausgabe kommen als Ports herein. Wichtigste Regel: Ist das Restaurant angelegt, steht
-// seine Tenant-ID auf stdout, bevor irgendetwas anderes scheitern kann — sonst legte ein zweiter Lauf
-// unerkennbar ein Doppel an. Der Name des Restaurants und der Link gehen nie in eine Meldung.
+// Kern-Befehle und Ausgabe kommen als Ports herein. Das Anlegen selbst steht in `create-tenant-step.ts`. Der Name
+// des Restaurants und der Link gehen nie in eine Meldung.
 
 type Env = Readonly<Record<string, string | undefined>>;
-type Deps = Clock & IdSource & RandomBytes;
+type Deps = OpsDeps;
 
-export interface CreateTenantPorts {
+export interface CreateTenantPorts extends CreateTenantStepPorts {
   // Prueft die Umgebung der Laufzeitrolle, ueber die die Einladung entsteht. Nur der Text eines
   // `MaintenanceSetupError` wird gezeigt.
   assertRuntimeEnv(env: Env): void;
   // Meldet sich einmal als Laufzeitrolle an: falsche Zugangsdaten fallen so auf, bevor es das Restaurant gibt.
   pingRuntime(): Promise<void>;
-  openConnection(env: Env): Promise<MaintenanceConnection>;
-  createTenant(
-    client: MaintenanceClient,
-    tenantId: string,
-    input: CreateTenantInput,
-    deps: Deps,
-  ): Promise<CreateTenantResult>;
   createInvitation(input: CreateInvitationInput, deps: Deps): Promise<CreateInvitationResult>;
-  // Hat der Datenbank-Server abgelehnt (dann ist sicher nichts angelegt)?
-  isDatabaseRejection(error: unknown): boolean;
 }
 
-export interface CreateTenantIo {
-  out(text: string): void;
-  err(text: string): void;
-}
-
-// Unter einer Testkennung nimmt der Laufzeit-Pool Test-Defaults und schriebe die Einladung womoeglich in
-// eine andere Datenbank als die, in der der Migrator das Restaurant angelegt hat.
-function isTestEnvironment(env: Env): boolean {
-  return (env['VITEST'] ?? '') !== '' || env['NODE_ENV'] === 'test';
-}
+export type CreateTenantIo = OpsIo;
 
 function catchUp(reason: string): string {
   return `Restaurant angelegt, Einladung fehlgeschlagen (${reason}) – über POST /invitations mit Betreiber-Schlüssel nachholen; die Tenant-ID steht oben.`;
@@ -76,7 +54,8 @@ export async function runCreateTenant(
     return 2;
   }
 
-  // Alles, was die Einladung verhindern koennte, vor dem Anlegen pruefen.
+  // Alles, was die Einladung verhindern koennte, vor dem Anlegen pruefen. Unter einer Testkennung
+  // landete die Einladung womoeglich in einer anderen Datenbank als das Restaurant.
   if (args.invite) {
     if (isTestEnvironment(env)) {
       io.err(
@@ -100,48 +79,8 @@ export async function runCreateTenant(
     }
   }
 
-  // Vor der Transaktion vergeben, damit sie bei unklarem Ausgang genannt werden kann.
-  const tenantId = deps.newId();
-
-  let connection: MaintenanceConnection;
-  try {
-    connection = await ports.openConnection(env);
-  } catch (error) {
-    io.err(`Abbruch: ${safeFailureSummary(error)}`);
-    return 1;
-  }
-
-  let created: CreateTenantResult | undefined;
-  let createFailure: unknown;
-  try {
-    created = await ports.createTenant(connection.client, tenantId, args.input, deps);
-  } catch (error) {
-    createFailure = error;
-  }
-  // Die id steht auf stdout, bevor irgendetwas anderes (auch das Schliessen) scheitern kann.
-  if (created?.ok === true) io.out(`Tenant-ID        ${created.tenantId}`);
-
-  // Ein Fehler beim Schliessen verdeckt nie das Ergebnis; er wird danach eigens gemeldet.
-  try {
-    await connection.close();
-  } catch (error) {
-    io.err(`Hinweis: Verbindung nicht sauber geschlossen (${safeFailureSummary(error)}).`);
-  }
-
-  if (created === undefined) {
-    if (ports.isDatabaseRejection(createFailure)) {
-      io.err(`Restaurant nicht angelegt (${safeFailureSummary(createFailure)}).`);
-    } else {
-      io.err(
-        `Ausgang unklar (${safeFailureSummary(createFailure)}) – Tenant-ID ${tenantId} prüfen, Befehl nicht wiederholen.`,
-      );
-    }
-    return 1;
-  }
-  if (!created.ok) {
-    io.err(`Restaurant nicht angelegt (${created.error}).`);
-    return 1;
-  }
+  const created = await createTenantOnce(ports, env, args.input, deps, io);
+  if (!created.ok) return 1;
   if (!args.invite) return 0;
 
   let invitation: CreateInvitationResult;

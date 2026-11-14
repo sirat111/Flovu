@@ -57,3 +57,14 @@ Jedes neue Restaurant braucht eine vollständige Karte: Kategorien, Größen, Ge
 - Wenn Bauschritt 7 Karten aus Foto oder PDF liest: Dann füllt er denselben Plan.
 - Wenn ein Restaurant eine bestehende Karte per Tabelle ergänzen will: Dann braucht es einen eigenen Abgleich mit ADR.
 - Wenn Q17 beantwortet ist: Dann den Akteur und die Bestätigung durch den Inhaber prüfen.
+
+## Nachtrag 2026-11-14 · Einrichten mit `pnpm onboard`: Probelauf, Adresse und Telefon, Einladung (AP-120)
+
+- **Status des Nachtrags:** angenommen — Sirat 2026-11-14
+- **Stufe:** [STACK] — präzisiert Punkt 3 und weitet Punkt 4 auf Adresse und Telefon aus. Respektiert [FEST] Regel 6, 7 und 9. Kein neues bewegliches Teil, keine Migration.
+
+1. **Probelauf in zwei Stufen, beim Einrichten nur die erste.** Punkt 3 beschreibt zwei Stufen: Prüfung ohne Datenbank, danach derselbe Schreibweg mit Rückrollen. `pnpm onboard` ohne `--apply` macht nur die erste. Beim Einrichten gibt es das Restaurant noch nicht, und Anlegen (Wartungsverbindung) und Import (Laufzeitrolle) teilen keine Transaktion, die sich gemeinsam zurückrollen ließe. Ohne `--apply` und ohne `--invite` verbindet sich der Befehl deshalb mit keiner Datenbank.
+2. **Was erst der Kern ablehnt, zeigt sich mit `--apply`.** Der Import rollt dann vollständig zurück, das Restaurant bleibt mit leerer Karte bestehen. Weiter geht es über `--tenant <id>`: Der Befehl importiert in genau dieses Restaurant, nachdem `restaurant.csv` zu ihm passt, und legt kein zweites an.
+3. **Die zweite Stufe bleibt im Kern.** `importMenu` mit `apply: false` gibt es weiter; ein Werkzeug, das in ein bestehendes Restaurant importiert, kann sie nutzen.
+4. **Adresse und Telefon im selben Schreibweg.** `restaurant.csv` darf Adresse und Telefon des Restaurants nennen. Der Befehl setzt sie in derselben Transaktion wie die Karte über den Kern-Befehl `setTenantContact`, mit Akteur `system` und fester Rolle `owner` wie beim Import (Punkt 4 der Entscheidung). Er setzt nur genannte Felder und leert keines. Sonst setzt nur der Inhaber diese Angaben.
+5. **Einladung für sich.** `pnpm onboard --tenant <id> --invite` ohne `--apply` stellt nur die Inhaber-Einladung aus, wenn `restaurant.csv` zum Restaurant passt und seine Karte gefüllt ist. So kann erst abgenommen und dann übergeben werden.
