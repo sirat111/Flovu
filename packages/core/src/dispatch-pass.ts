@@ -1,13 +1,19 @@
 import { listTenantsWithPendingDispatch, sql, withTenant, type Tx } from '@fluvo/db';
-import {
-  DispatchedEventSchema,
-  type DispatchErrorCode,
-  type DispatchedEvent,
-} from '@fluvo/schemas';
+import { DispatchedEventSchema, type DispatchedEvent } from '@fluvo/schemas';
 import type { Clock } from './deps.js';
+import {
+  bookFailures,
+  endBlockedRow,
+  endInvalidRow,
+  unbookedReport,
+  type ClaimedRow,
+  type DispatchDeliveryFailure,
+  type HandlerFailure,
+} from './dispatch-bookkeeping.js';
+import { classifyHandlerError, type HandlerErrorClass } from './dispatch-failure-class.js';
 import { hasEntitlement } from './entitlement.js';
 import type { EventRegistry, RegisteredModule } from './event-registry.js';
-import { toIso, type Numeric } from './order-list-rows.js';
+import { toIso } from './order-list-rows.js';
 import { assertAffected, TENANT } from './sql-helpers.js';
 
 // Ein Durchlauf des Outbox-Verteilers (ADR 0056 Punkt 2, 3, 7, 8). Je Tenant mit offener Arbeit eine
@@ -15,22 +21,10 @@ import { assertAffected, TENANT } from './sql-helpers.js';
 // (`FOR UPDATE OF d SKIP LOCKED` — `fluvo_app` darf `order_events` nicht sperren und muss es nicht), je
 // Bestellung nach `seq` aufsteigend den Handlern der freigeschalteten Module uebergeben, danach
 // `dispatched`. Jedes Ereignis laeuft in einem eigenen Savepoint: wirft ein Handler, verschwinden nur
-// dessen Wirkungen. Die Fehlerbuchfuehrung folgt in einer zweiten, kurzen Transaktion. Die Uhr wird
-// hereingereicht; gelesen wird sie einmal je Durchlauf.
+// dessen Wirkungen. Die Fehlerbuchfuehrung folgt in einer zweiten, kurzen Transaktion
+// (`dispatch-bookkeeping.ts`). Die Uhr wird hereingereicht; gelesen wird sie einmal je Durchlauf.
 
-// Teil der Kern-Schnittstelle: Server, Vorfuehrung und Tests rechnen mit denselben Werten.
-export const DISPATCH_MAX_ATTEMPTS = 5;
-export const DISPATCH_RETRY_DELAY_MS = 10_000;
 const DEFAULT_BATCH_SIZE = 100;
-// Feste Codes, nie aus Meldung oder Name des Fehlers abgeleitet: die koennten Personendaten tragen und
-// waeren im Scan ueber alle Tenants lesbar (Regel 8). Ein Handler-Fehler nennt nur den Modulschluessel,
-// der bei der Anmeldung gegen ein Muster geprueft ist.
-const handlerFailedCode = (moduleKey: string): DispatchErrorCode => `${moduleKey}:handler_failed`;
-// Eine Log-Zeile, die die Ereignisform verletzt, kann kein Handler je verarbeiten: sofort `failed`.
-const EVENT_INVALID: DispatchErrorCode = 'event_invalid';
-// Juengere Ereignisse hinter einem endgueltig gescheiterten aelteren derselben Bestellung kaemen nie mehr
-// an die Reihe; sie enden sichtbar, statt unbegrenzt offen zu bleiben.
-const BLOCKED_BY_FAILED: DispatchErrorCode = 'blocked_by_failed';
 
 export interface DispatchPassDeps extends Clock {
   // Vorgabe: der Rundblick ueber alle Tenants mit offener Outbox-Arbeit.
@@ -45,52 +39,57 @@ export interface DispatchPassDeps extends Clock {
 export interface DispatchPassSummary {
   // Zeilen, die in diesem Durchlauf auf `dispatched` gingen.
   readonly dispatched: number;
-  // Zeilen, deren Zustellung scheiterte: gebuchte Fehlversuche und in `failed` beendete Zeilen.
+  // Zeilen, deren Zustellung scheiterte: gebuchte Fehlversuche, in `failed` beendete Zeilen und — nur im
+  // geworfenen `DispatchPassError` — Handler-Fehler, deren Buchung scheiterte.
   readonly errored: number;
+  // Je solcher Zeile ein Eintrag, damit der Takt sie einzeln ins Log schreiben kann.
+  readonly failures: readonly DispatchDeliveryFailure[];
 }
 
-type ClaimedRow = {
-  id: string;
-  tenant_id: string;
-  type: string;
-  order_id: string | null;
-  seq: Numeric | null;
-  payload: unknown;
-  actor: string;
-  occurred_at: Date | string;
-  attempts: number;
-  // Aeltere, noch nicht zugestellte Ereignisse derselben Bestellung (`pending` oder `failed`), auch
-  // gesperrte oder noch nicht faellige; davon endgueltig `failed`.
-  older_open: number;
-  older_failed: number;
-};
+// Ein Tenant, fuer den der Durchlauf gar nicht arbeiten konnte: nur ID, Klasse und hoechstens SQLSTATE.
+export type TenantPassFailure = { readonly tenantId: string } & HandlerErrorClass;
 
-interface Failure {
-  readonly eventId: string;
-  readonly attempts: number;
-  readonly code: DispatchErrorCode;
+// Wurf eines Durchlaufs, in dem mindestens ein Tenant unerwartet scheiterte. Weiterhin ein
+// `AggregateError` mit den rohen Fehlern (nur fuer den Aufrufer, nie ins Log); dazu alles, was in diesem
+// Durchlauf zugestellt und gebucht wurde, damit es nicht mit dem Wurf verloren geht, und je gescheitertem
+// Tenant ein personenfreier Eintrag. Ohne Parameter-Properties (siehe `HandlerFailed`).
+export class DispatchPassError extends AggregateError {
+  readonly summary: DispatchPassSummary;
+  readonly tenantFailures: readonly TenantPassFailure[];
+  constructor(
+    errors: readonly unknown[],
+    summary: DispatchPassSummary,
+    tenantFailures: readonly TenantPassFailure[],
+  ) {
+    super(errors, 'runDispatchPass: tenant pass failed');
+    this.name = 'DispatchPassError';
+    this.summary = summary;
+    this.tenantFailures = tenantFailures;
+  }
 }
 
 interface TenantOutcome {
   readonly dispatched: number;
   // In der Tenant-Transaktion sofort in `failed` beendet (ungueltig oder blockiert).
-  readonly ended: number;
-  readonly failures: readonly Failure[];
+  readonly ended: readonly DispatchDeliveryFailure[];
+  readonly failures: readonly HandlerFailure[];
 }
 
 type EventOutcome =
   | { readonly kind: 'dispatched' }
-  | { readonly kind: 'ended' }
-  | { readonly kind: 'failed'; readonly code: DispatchErrorCode };
+  | { readonly kind: 'ended'; readonly report: DispatchDeliveryFailure }
+  | { readonly kind: 'failed'; readonly moduleKey: string; readonly error: HandlerErrorClass };
 
 // Grenzt den Wurf eines Handlers von Fehlern des Verteilers selbst ab. Traegt bewusst weder Meldung noch
-// Ursache des Handler-Fehlers weiter, nur das Modul.
+// Ursache des Handler-Fehlers weiter, nur das Modul und die Klasse.
 // Ohne Parameter-Property: Node fuehrt den Kern auch per Typ-Entfernung aus (Vorfuehrung).
 class HandlerFailed extends Error {
   readonly moduleKey: string;
-  constructor(moduleKey: string) {
+  readonly classified: HandlerErrorClass;
+  constructor(moduleKey: string, classified: HandlerErrorClass) {
     super('handler failed');
     this.moduleKey = moduleKey;
+    this.classified = classified;
   }
 }
 
@@ -107,29 +106,41 @@ export async function runDispatchPass(
   const modules = registry.modules();
 
   let dispatched = 0;
-  let errored = 0;
+  const failures: DispatchDeliveryFailure[] = [];
   // Handler-Fehler sind gebucht und gezaehlt. Was darueber hinaus scheitert (Datenbank weg, Sperr-Limit,
   // Entitlement-Abfrage), ist unerwartet: Es haelt die anderen Tenants nicht auf, wird aber nach dem
-  // Durchlauf geworfen, damit der Aufrufer es sieht. Die Zeilen des Tenants bleiben dann unveraendert offen.
+  // Durchlauf als `DispatchPassError` geworfen, damit der Aufrufer es sieht. Scheitert die erste
+  // Transaktion, bleiben die Zeilen des Tenants unveraendert offen; scheitert erst das Buchen, ist die erste
+  // schon committet und ihr Ergebnis zaehlt mit, und die Handler-Fehler erscheinen ungebucht im Bericht —
+  // sonst stuende von ihnen nirgends Ereignis und Bestellung.
   const tenantErrors: unknown[] = [];
+  const tenantFailures: TenantPassFailure[] = [];
   for (const tenantId of await listTenants()) {
     try {
       const outcome = await withTenant(tenantId, (tx) =>
         deliverTenant(tx, tenantId, modules, entitled, at, batchSize),
       );
-      if (outcome.failures.length > 0) {
-        await withTenant(tenantId, (tx) => bookFailures(tx, outcome.failures, at));
-      }
       dispatched += outcome.dispatched;
-      errored += outcome.ended + outcome.failures.length;
+      failures.push(...outcome.ended);
+      if (outcome.failures.length > 0) {
+        try {
+          failures.push(
+            ...(await withTenant(tenantId, (tx) => bookFailures(tx, outcome.failures, at))),
+          );
+        } catch (error) {
+          // Die Buchungs-Transaktion ist ganz zurueckgerollt; keiner der Fehler steht in der Zeile.
+          failures.push(...outcome.failures.map(unbookedReport));
+          throw error;
+        }
+      }
     } catch (error) {
       tenantErrors.push(error);
+      tenantFailures.push({ tenantId, ...classifyHandlerError(error) });
     }
   }
-  if (tenantErrors.length > 0) {
-    throw new AggregateError(tenantErrors, 'runDispatchPass: tenant pass failed');
-  }
-  return { dispatched, errored };
+  const summary = { dispatched, errored: failures.length, failures };
+  if (tenantErrors.length > 0) throw new DispatchPassError(tenantErrors, summary, tenantFailures);
+  return summary;
 }
 
 async function deliverTenant(
@@ -165,7 +176,7 @@ async function deliverTenant(
      limit ${batchSize}
        for update of d skip locked
   `);
-  if (res.rows.length === 0) return { dispatched: 0, ended: 0, failures: [] };
+  if (res.rows.length === 0) return { dispatched: 0, ended: [], failures: [] };
 
   const active: RegisteredModule[] = [];
   for (const module of modules) {
@@ -176,15 +187,22 @@ async function deliverTenant(
   // Durchlauf zugestellt wurden. Sonst bleibt es — und alle juengeren — unberuehrt offen.
   const deliveredOfOrder = new Map<string, number>();
   const heldOrders = new Set<string>();
-  const failures: Failure[] = [];
+  const failures: HandlerFailure[] = [];
+  const ended: DispatchDeliveryFailure[] = [];
   let dispatched = 0;
-  let ended = 0;
   for (const row of res.rows) {
     const orderId = row.order_id;
     let outcome: EventOutcome;
     if (orderId !== null && row.older_failed > 0) {
-      await endRow(tx, row.id, BLOCKED_BY_FAILED, false);
-      outcome = { kind: 'ended' };
+      // Hinter einem endgueltig gescheiterten aelteren Ereignis kaeme es nie an die Reihe; es endet
+      // sichtbar, statt unbegrenzt offen zu bleiben. Ist das aeltere inzwischen wieder angestossen,
+      // bleibt die Zeile offen und die Bestellung fuer diesen Durchlauf gehalten.
+      const report = await endBlockedRow(tx, row);
+      if (report === null) {
+        heldOrders.add(orderId);
+        continue;
+      }
+      outcome = { kind: 'ended', report };
     } else if (
       orderId !== null &&
       (heldOrders.has(orderId) || row.older_open !== (deliveredOfOrder.get(orderId) ?? 0))
@@ -200,8 +218,8 @@ async function deliverTenant(
       if (orderId !== null) deliveredOfOrder.set(orderId, (deliveredOfOrder.get(orderId) ?? 0) + 1);
       continue;
     }
-    if (outcome.kind === 'ended') ended += 1;
-    else failures.push({ eventId: row.id, attempts: row.attempts, code: outcome.code });
+    if (outcome.kind === 'ended') ended.push(outcome.report);
+    else failures.push({ row, moduleKey: outcome.moduleKey, error: outcome.error });
     if (orderId !== null) heldOrders.add(orderId);
   }
   return { dispatched, ended, failures };
@@ -224,8 +242,8 @@ async function deliverEvent(
     occurred_at: toIso(row.occurred_at),
   });
   if (!parsed.success) {
-    await endRow(tx, row.id, EVENT_INVALID, true);
-    return { kind: 'ended' };
+    // Eine Log-Zeile, die die Ereignisform verletzt, kann kein Handler je verarbeiten: sofort `failed`.
+    return { kind: 'ended', report: await endInvalidRow(tx, row) };
   }
   const event = parsed.data;
 
@@ -243,7 +261,7 @@ async function deliverEvent(
     return { kind: 'dispatched' };
   } catch (error) {
     if (error instanceof HandlerFailed) {
-      return { kind: 'failed', code: handlerFailedCode(error.moduleKey) };
+      return { kind: 'failed', moduleKey: error.moduleKey, error: error.classified };
     }
     throw error;
   }
@@ -259,51 +277,11 @@ async function runHandlers(
       if (type !== '*' && type !== event.type) continue;
       try {
         await handler(tx, event);
-      } catch {
-        // Der Savepoint rollt die Wirkungen zurueck; gebucht wird nur der Code des Moduls.
-        throw new HandlerFailed(module.key);
+      } catch (error) {
+        // Der Savepoint rollt die Wirkungen zurueck; gebucht wird nur der Code des Moduls, gemeldet
+        // zusaetzlich die Klasse des Fehlers.
+        throw new HandlerFailed(module.key, classifyHandlerError(error));
       }
     }
-  }
-}
-
-// Sofort und ohne Wiederholung beenden, in der Tenant-Transaktion: Hier lief kein Handler, also gibt es
-// keinen Rollback, der die Buchung mitnaehme. `countAttempt`: ein ungueltiges Ereignis wurde versucht,
-// ein blockiertes nie.
-async function endRow(
-  tx: Tx,
-  eventId: string,
-  code: DispatchErrorCode,
-  countAttempt: boolean,
-): Promise<void> {
-  const updated = await tx.execute(sql`
-    update event_dispatch
-       set status = 'failed',
-           last_error_code = ${code},
-           next_attempt_at = null,
-           attempts = attempts + ${countAttempt ? 1 : 0}
-     where tenant_id = ${TENANT} and event_id = ${eventId} and status = 'pending'
-  `);
-  assertAffected(updated, 'runDispatchPass: claimed outbox row is no longer pending');
-}
-
-// Zweite Transaktion nach dem Rollback, damit er die Zaehlung nicht mitnimmt. Nur Zeilen, die noch so
-// aussehen wie beim Beanspruchen: Hat ein zweiter Verteiler sie inzwischen erledigt oder gebucht, bleibt
-// das UPDATE ohne Wirkung — kein Doppelzaehlen.
-async function bookFailures(tx: Tx, failures: readonly Failure[], at: Date): Promise<void> {
-  const retryAt = new Date(at.getTime() + DISPATCH_RETRY_DELAY_MS);
-  for (const failure of failures) {
-    await tx.execute(sql`
-      update event_dispatch
-         set attempts = attempts + 1,
-             last_error_code = ${failure.code},
-             status = case when attempts + 1 >= ${DISPATCH_MAX_ATTEMPTS} then 'failed' else 'pending' end,
-             next_attempt_at = case when attempts + 1 >= ${DISPATCH_MAX_ATTEMPTS} then null
-                                    else ${retryAt}::timestamptz end
-       where tenant_id = ${TENANT}
-         and event_id = ${failure.eventId}
-         and status = 'pending'
-         and attempts = ${failure.attempts}
-    `);
   }
 }

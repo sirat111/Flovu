@@ -1,8 +1,11 @@
 import {
   createEventRegistry,
   DISPATCH_MAX_ATTEMPTS,
-  DISPATCH_RETRY_DELAY_MS,
+  DISPATCH_RETRY_BASE_DELAY_MS,
+  DISPATCH_RETRY_MAX_DELAY_MS,
+  dispatchRetryDelayMs,
   registerPrinter,
+  requeueFailedDispatch,
   type EventRegistry,
 } from '@fluvo/core';
 import { sql, withTenant } from '@fluvo/db';
@@ -21,7 +24,8 @@ import {
 
 // Abschnitt „Ereignis-Weg zu den Modulen" der Vorfuehrung (ADR 0056): Eine ueber die Route angelegte
 // Bestellung erreicht ein angemeldetes Modul ueber den Verteiler-Takt des Servers, genau einmal; ein
-// dauerhaft scheiternder Handler endet nach der Grenze sichtbar als `failed`. Der Takt wird von Hand
+// dauerhaft scheiternder Handler endet nach der Grenze sichtbar als `failed` und laesst sich nach dem
+// Heilen per `requeueFailedDispatch` wieder anstossen. Der Takt wird von Hand
 // ausgeloest, die Uhr von Hand vorgestellt: keine Wartezeit. Das Pruef-Modul `demo` gehoert nur zur
 // Vorfuehrung, nicht zu den Modulen des Servers. Die Ausgabe nennt nur gekuerzte IDs.
 
@@ -133,7 +137,7 @@ export async function demoDispatch(migrator: Migrator, ui: DemoUi): Promise<void
   ui.heading(
     28,
     'Ereignis-Weg zu den Modulen: der Verteiler-Takt im Server',
-    `Jedes Ereignis bekommt beim Schreiben eine Outbox-Zeile. Ein Takt im Server stellt offene Zeilen den angemeldeten Modulen zu, je Restaurant unter dessen Mandanten, und markiert sie danach als zugestellt — genau einmal. Scheitert ein Modul, wird im Abstand von ${DISPATCH_RETRY_DELAY_MS / 1000} s erneut versucht; nach ${DISPATCH_MAX_ATTEMPTS} Versuchen endet die Zeile sichtbar als „fehlgeschlagen", mit dem Code des Moduls, nie mit einer Meldung.`,
+    `Jedes Ereignis bekommt beim Schreiben eine Outbox-Zeile. Ein Takt im Server stellt offene Zeilen den angemeldeten Modulen zu, je Restaurant unter dessen Mandanten, und markiert sie danach als zugestellt — genau einmal. Scheitert ein Modul, wird erneut versucht, zuerst nach ${DISPATCH_RETRY_BASE_DELAY_MS / 1000} s, danach jeweils doppelt so lange; nach ${DISPATCH_MAX_ATTEMPTS} Versuchen endet die Zeile sichtbar als „fehlgeschlagen", mit dem Code des Moduls, nie mit einer Meldung. Der Betreiber stößt sie danach je Bestellung wieder an (pnpm dispatch:requeue).`,
   );
   const r = await seedDayRestaurant(migrator, 'Pizzeria Verteiler Demo (erfunden)');
   const cookie = await seedAnnahmeCookie(migrator, r.id, START);
@@ -164,11 +168,16 @@ export async function demoDispatch(migrator: Migrator, ui: DemoUi): Promise<void
     ui.check(delivered.length === 1, 'Keine zweite Zustellung desselben Ereignisses');
   });
 
-  ui.print('\n   (3) Ein Modul, das absichtlich scheitert; die Uhr läuft je Versuch 10 s vor:');
+  ui.print(
+    '\n   (3) Ein Modul, das absichtlich scheitert; die Uhr springt je Versuch genau auf den nächsten (10, 20, 40, 80 s):',
+  );
+  let healed = false;
+  let deliveredAfterRequeue = 0;
   const failing = createEventRegistry();
   failing.module(DEMO_MODULE_KEY, (ctx) => {
     ctx.events.on('order.created', async () => {
-      throw new Error('demo handler fails on purpose');
+      if (!healed) throw new Error('demo handler fails on purpose');
+      deliveredAfterRequeue += 1;
     });
   });
   const clock = movableDeps(START);
@@ -176,7 +185,7 @@ export async function demoDispatch(migrator: Migrator, ui: DemoUi): Promise<void
     const orderId = await createOrderOverRoute(app, r, cookie, ui);
     let state: OutboxRow | undefined;
     for (let attempt = 1; attempt <= DISPATCH_MAX_ATTEMPTS; attempt += 1) {
-      if (attempt > 1) clock.advance(DISPATCH_RETRY_DELAY_MS);
+      if (attempt > 1) clock.advance(dispatchRetryDelayMs(attempt - 1));
       await ticks.fire();
       state = await createdOutbox(r.id, orderId);
       ui.print(`       Takt ${attempt}: ${describeOutbox(state)}`);
@@ -190,12 +199,31 @@ export async function demoDispatch(migrator: Migrator, ui: DemoUi): Promise<void
       'Der Code nennt nur das Modul, nicht die Fehlermeldung',
     );
 
-    clock.advance(DISPATCH_RETRY_DELAY_MS);
+    clock.advance(DISPATCH_RETRY_MAX_DELAY_MS);
     await ticks.fire();
     const settled = await createdOutbox(r.id, orderId);
     ui.check(
       settled?.status === 'failed' && settled.attempts === DISPATCH_MAX_ATTEMPTS,
       'Ein weiterer Takt versucht es nicht mehr; die Zeile bleibt sichtbar',
+    );
+
+    ui.print('\n   (4) Das Modul ist repariert; der Betreiber stößt die Bestellung wieder an:');
+    healed = true;
+    const requeued = await withTenant(r.id, (tx) =>
+      requeueFailedDispatch(tx, { order_id: orderId }),
+    );
+    ui.print(`       Wieder angestoßen: ${requeued.ok ? requeued.requeued : requeued.error}`);
+    ui.print(`       Outbox danach: ${describeOutbox(await createdOutbox(r.id, orderId))}`);
+    await ticks.fire();
+    const recovered = await createdOutbox(r.id, orderId);
+    ui.print(`       Nach dem nächsten Takt: ${describeOutbox(recovered)}`);
+    ui.check(
+      requeued.ok && requeued.requeued === 1,
+      'Genau die gescheiterte Zustellung ist wieder wartend',
+    );
+    ui.check(
+      recovered?.status === 'dispatched' && deliveredAfterRequeue === 1,
+      'Der nächste Takt stellt sie zu, genau einmal',
     );
   });
 }

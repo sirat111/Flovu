@@ -8,6 +8,7 @@ import {
   type OutboxState,
   passDeps,
   recordUnboundEvent,
+  retrySchedule,
   secondsAfter,
   seedOrderWithEvents,
   UNTOUCHED,
@@ -185,21 +186,24 @@ describe('runDispatchPass keeps the order of each order’s events', () => {
       });
     });
 
-    // Vier Fehlschlaege: das aeltere ist noch offen, die juengeren warten unveraendert.
+    // Vier Fehlschlaege, jeder Versuch genau bei Faelligkeit: das aeltere ist noch offen, die juengeren
+    // warten unveraendert.
+    const schedule = retrySchedule(T0);
     for (let attempt = 1; attempt <= 4; attempt += 1) {
-      await runDispatchPass(registry, passDeps(secondsAfter(T0, (attempt - 1) * 10), [tenant.id]));
+      await runDispatchPass(registry, passDeps(schedule[attempt - 1] ?? T0, [tenant.id]));
       for (const eventId of younger) {
         expect(await outboxState(app, tenant.id, eventId)).toEqual(UNTOUCHED);
       }
     }
-    await runDispatchPass(registry, passDeps(secondsAfter(T0, 40), [tenant.id]));
+    const fifth = schedule[4] ?? T0;
+    await runDispatchPass(registry, passDeps(fifth, [tenant.id]));
     const failed = await outboxState(app, tenant.id, failingId);
     expect(failed?.status).toBe('failed');
     expect(failed?.last_error_code).toBe('printing:handler_failed');
 
     // Im naechsten Durchlauf enden die juengeren sichtbar; die andere Bestellung laeuft weiter.
     const later = await seedOrderWithEvents(migrator, tenant.id, ['order.created']);
-    await runDispatchPass(registry, passDeps(secondsAfter(T0, 50), [tenant.id]));
+    await runDispatchPass(registry, passDeps(secondsAfter(fifth, 10), [tenant.id]));
 
     for (const eventId of younger) {
       const state = await outboxState(app, tenant.id, eventId);

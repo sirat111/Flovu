@@ -12,6 +12,7 @@ import type {
 } from '@fluvo/schemas';
 import { invitationLink } from '../src/invitation-link.js';
 import { CREATE_TENANT_USAGE, parseCreateTenantArgs } from './create-tenant-args.js';
+import { isTestEnvironment } from './local-database.js';
 
 // Ablauf von `pnpm tenant:create` (ADR 0026 Teilentscheidung 6-A), ohne Prozess-Seiteneffekte: Datenbank,
 // Kern-Befehle und Ausgabe kommen als Ports herein. Wichtigste Regel: Ist das Restaurant angelegt, steht
@@ -44,12 +45,6 @@ export interface CreateTenantIo {
   err(text: string): void;
 }
 
-// Unter einer Testkennung nimmt der Laufzeit-Pool Test-Defaults und schriebe die Einladung womoeglich in
-// eine andere Datenbank als die, in der der Migrator das Restaurant angelegt hat.
-function isTestEnvironment(env: Env): boolean {
-  return (env['VITEST'] ?? '') !== '' || env['NODE_ENV'] === 'test';
-}
-
 function catchUp(reason: string): string {
   return `Restaurant angelegt, Einladung fehlgeschlagen (${reason}) – über POST /invitations mit Betreiber-Schlüssel nachholen; die Tenant-ID steht oben.`;
 }
@@ -76,7 +71,8 @@ export async function runCreateTenant(
     return 2;
   }
 
-  // Alles, was die Einladung verhindern koennte, vor dem Anlegen pruefen.
+  // Alles, was die Einladung verhindern koennte, vor dem Anlegen pruefen. Unter einer Testkennung
+  // landete die Einladung womoeglich in einer anderen Datenbank als das Restaurant.
   if (args.invite) {
     if (isTestEnvironment(env)) {
       io.err(

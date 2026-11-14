@@ -54,6 +54,17 @@ export {
   type ModuleKey,
   DispatchedEventSchema,
   type DispatchedEvent,
+  SqlStateSchema,
+  type SqlState,
+  DispatchFailureClassSchema,
+  type DispatchFailureClass,
+  DispatchFailureReasonSchema,
+  type DispatchFailureReason,
+  isSchemaViolation,
+  RequeueFailedDispatchInputSchema,
+  type RequeueFailedDispatchInput,
+  RequeueFailedDispatchResultSchema,
+  type RequeueFailedDispatchResult,
 } from './event-dispatch.js';
 
 // Speisekarte und Preisrechnung

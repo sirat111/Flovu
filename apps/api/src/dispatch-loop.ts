@@ -1,11 +1,19 @@
-import type { DispatchPassSummary } from '@fluvo/core';
+import {
+  DispatchPassError,
+  type DispatchDeliveryFailure,
+  type DispatchPassSummary,
+  type TenantPassFailure,
+} from '@fluvo/core';
 import { pgError } from '@fluvo/db';
+import { SqlStateSchema } from '@fluvo/schemas';
 import type { FastifyBaseLogger } from 'fastify';
 
 // Takt des Outbox-Verteilers im Serverprozess (ADR 0056 Punkt 2): kein eigener Dienst, eine Schleife
 // neben den Routen. Der naechste Durchlauf wird erst geplant, wenn der vorige fertig ist; so ueberholen
-// sich zwei Durchlaeufe nie, auch wenn einer laenger dauert als der Takt. Geloggt werden nur Anzahlen
-// und Fehlercodes, nie eine Meldung (Regel 8): ein fehlerfreier Durchlauf schreibt nichts.
+// sich zwei Durchlaeufe nie, auch wenn einer laenger dauert als der Takt. Geloggt werden nur IDs,
+// Anzahlen, feste Werte und SQLSTATEs, nie eine Meldung (Regel 8): ein fehlerfreier Durchlauf schreibt
+// nichts. Je gescheiterter Zustellung eine eigene Zeile, damit sie sich ueber Tenant und Bestellung
+// finden und mit `pnpm dispatch:requeue` wieder anstossen laesst (ADR 0056 Punkt 8).
 
 // Plant einen Rueckruf nach `delayMs` und gibt zurueck, wie er sich wieder abbestellen laesst. Tests
 // reichen einen Takt herein, den sie von Hand ausloesen.
@@ -37,12 +45,87 @@ const timerTicker: Ticker = {
   },
 };
 
-// Nur Fehlercodes (SQLSTATE o. ae.), nie Meldungen: pg nennt darin Schluessel und Werte.
+// Nur SQLSTATEs und eine feste Liste von Netzwerkcodes, nie Meldungen: pg nennt darin Schluessel und
+// Werte. Ein anderer `code` (frei gesetzt von einer Bibliothek oder einem Handler) kann selbst Text tragen
+// und bleibt deshalb draussen.
+const NETWORK_CODES: ReadonlySet<string> = new Set([
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ETIMEDOUT',
+  'ENOTFOUND',
+  'EHOSTUNREACH',
+]);
+
 function codesOf(errors: readonly unknown[]): string[] {
   return errors.flatMap((error) => {
     const { code } = pgError(error);
-    return code === undefined ? [] : [code];
+    if (code === undefined) return [];
+    return SqlStateSchema.safeParse(code).success || NETWORK_CODES.has(code) ? [code] : [];
   });
+}
+
+// Schreibt eine Logzeile so, dass ihr Scheitern weder die uebrigen Zeilen noch den naechsten Takt
+// aufhaelt. Gemeldet wird der Ausfall selbst nur mit festem Text.
+function safely(log: FastifyBaseLogger, write: () => void): void {
+  try {
+    write();
+  } catch {
+    try {
+      log.error({ event: 'dispatch_log_failed' }, 'dispatch log line could not be written');
+    } catch {
+      // Auch die Meldung ueber den Ausfall liess sich nicht schreiben. Ein anderes Ziel als das Log
+      // gibt es hier nicht; der Takt muss trotzdem weiterlaufen, also bleibt es dabei.
+    }
+  }
+}
+
+// Endgueltig gescheitert braucht einen Menschen (error), ein naechster Versuch steht noch aus (warn).
+function logDeliveryFailure(log: FastifyBaseLogger, failure: DispatchDeliveryFailure): void {
+  const fields = {
+    event: 'dispatch_delivery_failed',
+    tenant_id: failure.tenantId,
+    event_id: failure.eventId,
+    order_id: failure.orderId,
+    type: failure.eventType,
+    module: failure.moduleKey,
+    reason: failure.reason,
+    error_class: failure.errorClass,
+    ...('sqlstate' in failure ? { sqlstate: failure.sqlstate } : {}),
+    attempts: failure.attempts,
+    final: failure.final,
+    retry_at: failure.retryAt === null ? null : failure.retryAt.toISOString(),
+    booked: failure.booked,
+  };
+  if (failure.final) log.error(fields, 'dispatch delivery failed for good');
+  else log.warn(fields, 'dispatch delivery failed, will retry');
+}
+
+function logTenantFailure(log: FastifyBaseLogger, failure: TenantPassFailure): void {
+  log.error(
+    {
+      event: 'dispatch_tenant_failed',
+      tenant_id: failure.tenantId,
+      error_class: failure.errorClass,
+      ...('sqlstate' in failure ? { sqlstate: failure.sqlstate } : {}),
+    },
+    'dispatch pass failed for a tenant',
+  );
+}
+
+function logSummary(log: FastifyBaseLogger, summary: DispatchPassSummary): void {
+  if (summary.errored > 0) {
+    safely(log, () =>
+      log.warn(
+        {
+          event: 'dispatch_pass_errored',
+          dispatched: summary.dispatched,
+          errored: summary.errored,
+        },
+        'dispatch pass had failed deliveries',
+      ),
+    );
+  }
+  for (const failure of summary.failures) safely(log, () => logDeliveryFailure(log, failure));
 }
 
 function failureFields(error: unknown): Record<string, unknown> {
@@ -65,30 +148,33 @@ export function createDispatchLoop(options: DispatchLoopOptions): DispatchLoop {
 
   // Ein werfender Durchlauf beendet die Schleife nicht: einmal laut loggen, im naechsten Takt weiter.
   async function runOnce(): Promise<void> {
+    let summary: DispatchPassSummary;
     try {
-      const summary = await runPass();
-      if (summary.errored > 0) {
-        log.warn(
-          {
-            event: 'dispatch_pass_errored',
-            dispatched: summary.dispatched,
-            errored: summary.errored,
-          },
-          'dispatch pass had failed deliveries',
-        );
-      }
+      summary = await runPass();
     } catch (error) {
-      log.error(failureFields(error), 'dispatch pass failed');
+      // Auch ein werfender Durchlauf hat womoeglich fuer andere Tenants zugestellt und gebucht.
+      if (error instanceof DispatchPassError) {
+        logSummary(log, error.summary);
+        for (const failure of error.tenantFailures) {
+          safely(log, () => logTenantFailure(log, failure));
+        }
+      }
+      safely(log, () => log.error(failureFields(error), 'dispatch pass failed'));
+      return;
     }
+    logSummary(log, summary);
   }
 
   async function tick(): Promise<void> {
     cancelPlanned = undefined;
     if (stopped) return;
-    running = runOnce();
-    await running;
-    running = undefined;
-    plan();
+    try {
+      running = runOnce();
+      await running;
+    } finally {
+      running = undefined;
+      plan();
+    }
   }
 
   function plan(): void {
