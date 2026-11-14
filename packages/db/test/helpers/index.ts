@@ -5,6 +5,7 @@ export * from './assert-local-db.js';
 export * from './db-clients.js';
 export * from './grants.js';
 export * from './migrate.js';
+export * from './query-error.js';
 export * from './reset-database.js';
 export * from './seed-auth.js';
 export * from './seed-delivery.js';
