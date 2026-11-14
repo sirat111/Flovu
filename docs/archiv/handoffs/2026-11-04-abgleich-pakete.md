@@ -8,12 +8,12 @@ Zweig: `feat/ap-084-oeffnungszeit` (Spitze des Stapels). Sirat hat am 2026-11-03
 
 | Paket | Inhalt | PR | Basis |
 |---|---|---|---|
-| AP-070 E-f | Straße springt zur Hausnummer, Hinweis statt Knopf zu Abholung | [#61](https://github.com/siratjan/Fluvo/pull/61) | `main` |
-| AP-083 | Knöpfe der Übersicht bei Ausfall gesperrt mit Grund | [#62](https://github.com/siratjan/Fluvo/pull/62) | #61 |
-| AP-082 | Heute und Übersicht: Symbole, weniger Text, Beschriftung nicht mehr abgeschnitten | [#63](https://github.com/siratjan/Fluvo/pull/63) | #62 |
-| AP-081 | Zettel zeigt immer die Beträge des Servers, Warenwert schon ohne Ort | [#64](https://github.com/siratjan/Fluvo/pull/64) | #63 |
-| AP-075 | Positionsblatt: Größe, Preis, Stücke | [#65](https://github.com/siratjan/Fluvo/pull/65), [#66](https://github.com/siratjan/Fluvo/pull/66) | #64, #65 |
-| AP-084 | Öffnungszeit für alle Bestellarten, Hinweis mit nächster Öffnung | [#67](https://github.com/siratjan/Fluvo/pull/67) | #66 |
+| AP-070 E-f | Straße springt zur Hausnummer, Hinweis statt Knopf zu Abholung | [#61](https://github.com/sirat111/Fluvo/pull/61) | `main` |
+| AP-083 | Knöpfe der Übersicht bei Ausfall gesperrt mit Grund | [#62](https://github.com/sirat111/Fluvo/pull/62) | #61 |
+| AP-082 | Heute und Übersicht: Symbole, weniger Text, Beschriftung nicht mehr abgeschnitten | [#63](https://github.com/sirat111/Fluvo/pull/63) | #62 |
+| AP-081 | Zettel zeigt immer die Beträge des Servers, Warenwert schon ohne Ort | [#64](https://github.com/sirat111/Fluvo/pull/64) | #63 |
+| AP-075 | Positionsblatt: Größe, Preis, Stücke | [#65](https://github.com/sirat111/Fluvo/pull/65), [#66](https://github.com/sirat111/Fluvo/pull/66) | #64, #65 |
+| AP-084 | Öffnungszeit für alle Bestellarten, Hinweis mit nächster Öffnung | [#67](https://github.com/sirat111/Fluvo/pull/67) | #66 |
 
 Ganzer Bildschirm von Übersicht, Heute und Positionsblatt per Foto gegen den Prototyp verglichen (1280 × 800).
 

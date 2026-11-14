@@ -1,6 +1,6 @@
 # Übergabe 2026-10-15 · Codebase-Audit, AP-027 und AP-029 fertig, auf `main` gemergt
 
-Sitzung: Jarvis mit Sirat (13.–15.10.) · Zweig `main`, Stand `5e895c5` (Merge von PR https://github.com/siratjan/Fluvo/pull/1) · Vorgänger: [2026-10-13-ap028-design-framework.md](../../archiv/handoffs/2026-10-13-ap028-design-framework.md)
+Sitzung: Jarvis mit Sirat (13.–15.10.) · Zweig `main`, Stand `5e895c5` (Merge von PR https://github.com/sirat111/Fluvo/pull/1) · Vorgänger: [2026-10-13-ap028-design-framework.md](../../archiv/handoffs/2026-10-13-ap028-design-framework.md)
 
 ## Erledigt
 

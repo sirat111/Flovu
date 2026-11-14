@@ -5,12 +5,12 @@
 **Geprüft** (Arbeitszyklus je Teil-Scheibe, Prüfer ohne Vorwissen, `pnpm check` grün im eigenen Lauf, Vorführung von Sirat bestätigt, gemergt):
 
 - **AP-069 komplett**, vier Teil-Scheiben nacheinander:
-  - **C** gemeinsame Rechnung `quoteOrder` + `createOrderVerdict` in `packages/core`, `createOrder` darauf umgestellt — [PR #25](https://github.com/siratjan/Fluvo/pull/25)
-  - **D** Vorschau `POST /api/orders/preview` (Nur-Lese-Transaktion, eigene Drossel, eine Definition aller Formen als Zod-Schema) — [PR #26](https://github.com/siratjan/Fluvo/pull/26)
-  - **A** Speisekarte `GET /api/menu` + Artikelsuche `POST /api/menu/search`; Fehlpflege fällt einzeln mit Pflege-Hinweis heraus — [PR #27](https://github.com/siratjan/Fluvo/pull/27)
-  - **B** Orte `GET /api/delivery-places` + Straßenvorschläge `POST /api/streets/search` (abgeleitete, eindeutige Ortsnamen; Zonen ohne Gebühr als Pflege-Hinweis) — [PR #28](https://github.com/siratjan/Fluvo/pull/28)
+  - **C** gemeinsame Rechnung `quoteOrder` + `createOrderVerdict` in `packages/core`, `createOrder` darauf umgestellt — [PR #25](https://github.com/sirat111/Fluvo/pull/25)
+  - **D** Vorschau `POST /api/orders/preview` (Nur-Lese-Transaktion, eigene Drossel, eine Definition aller Formen als Zod-Schema) — [PR #26](https://github.com/sirat111/Fluvo/pull/26)
+  - **A** Speisekarte `GET /api/menu` + Artikelsuche `POST /api/menu/search`; Fehlpflege fällt einzeln mit Pflege-Hinweis heraus — [PR #27](https://github.com/sirat111/Fluvo/pull/27)
+  - **B** Orte `GET /api/delivery-places` + Straßenvorschläge `POST /api/streets/search` (abgeleitete, eindeutige Ortsnamen; Zonen ohne Gebühr als Pflege-Hinweis) — [PR #28](https://github.com/sirat111/Fluvo/pull/28)
   - `pnpm demo` zeigt alles in den Abschnitten 24–26. Letzter Stand: 2014 Unit-Tests, 1212 DB-Tests grün, 11 übersprungen (stillgelegte Kassier-Routen).
-- **Doku/Entscheidungen** — [PR #24](https://github.com/siratjan/Fluvo/pull/24): ADR 0039 Druckweg, ADR 0038 angenommen, AP-002 auf Gerätetest reduziert, AP-069 angelegt.
+- **Doku/Entscheidungen** — [PR #24](https://github.com/sirat111/Fluvo/pull/24): ADR 0039 Druckweg, ADR 0038 angenommen, AP-002 auf Gerätetest reduziert, AP-069 angelegt.
 - **AP-048** angelegt (Sicherheits-Updates `zod`, `fast-uri`, `fastify`).
 - **Pilot-Vorführung** durchgeführt (Angabe Sirat, Stand Anmeldung/Übersicht/Quittieren/Heute) — in AP-060 vermerkt.
 

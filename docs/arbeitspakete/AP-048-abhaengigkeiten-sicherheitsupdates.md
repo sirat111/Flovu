@@ -52,7 +52,7 @@
 
 ## Ergebnis
 
-**Stand 2026-11-01:** in `main` über [PR #47](https://github.com/siratjan/Fluvo/pull/47) (CI grün, gemergt von Sirat 2026-11-01). Vorführung = Audit-Lauf ohne Funde; Sirat hat Commit und PR angesagt.
+**Stand 2026-11-01:** in `main` über [PR #47](https://github.com/sirat111/Fluvo/pull/47) (CI grün, gemergt von Sirat 2026-11-01). Vorführung = Audit-Lauf ohne Funde; Sirat hat Commit und PR angesagt.
 
 Befund vor dem Update (`pnpm audit --prod`, 2026-11-01): 12 Funde — 1 hoch (`zod`), 6 mittel (`fast-uri` 3×, `minimatch`, `glob` — die beiden letzten neu gegenüber dem 26.10., über `@fastify/static`), 5 niedrig (`fast-uri` 4×, `fastify`).
 

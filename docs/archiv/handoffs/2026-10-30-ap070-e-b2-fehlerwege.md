@@ -1,22 +1,22 @@
 # Übergabe 2026-10-30 · AP-070 Teil E-b2 Fehlerwege und Ansagen
 
-> **Nachtrag 2026-11-01 (Jarvis):** Diese Notiz ist überholt. #43 ist gemergt. #44 wurde versehentlich in den Zweig von #43 gemergt und erreichte `main` nie; Paket 3 wurde am 2026-10-31 neu gebaut und als [PR #45](https://github.com/siratjan/Fluvo/pull/45) gemergt (Vorführung Sirat 2026-11-01). Der Doku-Zweig `docs/ap-070-e-b2-doku` ist damit hinfällig; seine Inhalte stehen in neuerer Form in `main`. Gültig bleiben die Abschnitte „Entscheidungen“ und „Retrospektive“.
+> **Nachtrag 2026-11-01 (Jarvis):** Diese Notiz ist überholt. #43 ist gemergt. #44 wurde versehentlich in den Zweig von #43 gemergt und erreichte `main` nie; Paket 3 wurde am 2026-10-31 neu gebaut und als [PR #45](https://github.com/sirat111/Fluvo/pull/45) gemergt (Vorführung Sirat 2026-11-01). Der Doku-Zweig `docs/ap-070-e-b2-doku` ist damit hinfällig; seine Inhalte stehen in neuerer Form in `main`. Gültig bleiben die Abschnitte „Entscheidungen“ und „Retrospektive“.
 
 ## Erledigt
 
 **Geprüft.** Jedes Paket lief so: Tests zuerst rot, dann grün. Prüfer ohne Vorwissen haben geprüft, bis kein Blocker und kein Muss mehr offen war. `pnpm check` lief in Jarvis' eigenem Lauf grün, die Browser-Tests 160/160 (`FLUVO_E2E_PORT=4179`), Audit unverändert (1 hoch → AP-048).
 
-- **E-b1 Kein Netz → Papier:** Sirat hat den Gerätetest bestätigt, gemergt mit [PR #41](https://github.com/siratjan/Fluvo/pull/41). ADR 0045 Punkte 5–8 hat Sirat bestätigt.
-- **E-b2 Paket 1 (S1–S4), Anmeldung bei Störung:** gemergt mit [PR #42](https://github.com/siratjan/Fluvo/pull/42).
+- **E-b1 Kein Netz → Papier:** Sirat hat den Gerätetest bestätigt, gemergt mit [PR #41](https://github.com/sirat111/Fluvo/pull/41). ADR 0045 Punkte 5–8 hat Sirat bestätigt.
+- **E-b2 Paket 1 (S1–S4), Anmeldung bei Störung:** gemergt mit [PR #42](https://github.com/sirat111/Fluvo/pull/42).
   - Anmeldeseite, Start, „Anmeldung läuft“ und Einrichten zeigen den Störungshinweis.
   - Anmelden ist im Ausfall gesperrt und nennt den Grund.
   - Die App lädt selbst neu, aber nur beim Übergang offline/gestört → online.
-- **E-b2 Paket 2 (S5), Ansagen auf `/neu` nur bei Änderung:** [PR #43](https://github.com/siratjan/Fluvo/pull/43) offen, CI grün.
+- **E-b2 Paket 2 (S5), Ansagen auf `/neu` nur bei Änderung:** [PR #43](https://github.com/sirat111/Fluvo/pull/43) offen, CI grün.
   - Während `checking` schweigen Summe und Liefer-Statussatz.
   - Eine Sperre, die beim Öffnen schon bestand, wird nicht vorgelesen.
   - „… öffnen“ setzt den Fokus auf den Titel der Sperre.
   - Wackel-Tests unter Volllast behoben (`asyncUtilTimeout` 3 s).
-- **E-b2 Paket 3 (S6–S7), Übersicht und Heute:** [PR #44](https://github.com/siratjan/Fluvo/pull/44) offen, CI grün, aufgesetzt auf #43.
+- **E-b2 Paket 3 (S6–S7), Übersicht und Heute:** [PR #44](https://github.com/sirat111/Fluvo/pull/44) offen, CI grün, aufgesetzt auf #43.
   - Die Übersicht behält ihre Liste, wenn Neuladen scheitert. Dafür gibt es den gemeinsamen Baustein `StaleListNote` („<Fehlerart> — Stand von HH:MM“).
   - „Heute“ zeigt im Ausfall einen Papier-Hinweis.
   - Im Ausfall steht je Seite genau eine Meldung.
