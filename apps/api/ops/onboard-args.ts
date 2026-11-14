@@ -26,7 +26,7 @@ export const ONBOARD_COMMAND = 'pnpm --silent onboard';
 
 export const ONBOARD_USAGE = [
   `Aufruf: ${ONBOARD_COMMAND} --dir <Kunden-Ordner> [--apply] [--invite] [--tenant <Tenant-ID>]`,
-  '  ohne --apply und --invite  Probelauf: prüft nur die Dateien, schreibt nichts',
+  '  (ohne --apply und ohne --invite: Probelauf, prüft nur die Dateien, schreibt nichts)',
   '  --apply        legt das Restaurant an und importiert die Karte; setzt Adresse und Telefon,',
   '                 soweit restaurant.csv sie nennt (leere Angaben leeren nichts)',
   '  --invite       stellt die Einladung für den Inhaber aus: mit --apply nach dem Import,',

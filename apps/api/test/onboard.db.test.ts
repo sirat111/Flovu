@@ -71,6 +71,20 @@ function templateFolder(restaurant: Uint8Array | null = restaurantCsv()): Folder
 const neighbourFolder = (): Folder =>
   templateFolder(restaurantCsv(NEIGHBOUR_NAME, 'Europe/Vienna', '05:00'));
 
+// Ein Versprechen, das der Test von außen einlöst.
+function deferred<T>(): { readonly promise: Promise<T>; resolve(value: T): void } {
+  const handle: { resolve?: (value: T) => void } = {};
+  const promise = new Promise<T>((resolve) => {
+    handle.resolve = resolve;
+  });
+  return {
+    promise,
+    resolve: (value) => {
+      handle.resolve?.(value);
+    },
+  };
+}
+
 interface Run {
   readonly code: number;
   readonly out: string;
@@ -459,9 +473,78 @@ describe('pnpm onboard against the database', () => {
     expect(r.out + r.err).not.toContain(keptPhone);
 
     expect(await contactOf(existing)).toEqual([{ ...TEST_CONTACT, phone: keptPhone }]);
+    // Das Ereignis des Befehls nennt nur, was er gesetzt hat.
+    expect((await contactEvents(existing)).filter((e) => e.actor === 'system')).toEqual([
+      { actor: 'system', payload: { fields: ['street_line', 'postal_code', 'city'] } },
+    ]);
     expect((await menuCounts(existing)).menu_items).toBe(TEMPLATE_COUNTS.items);
     expect(await snapshot(tenantB)).toEqual(beforeB);
     expect(await contactEvents(tenantB)).toEqual([]);
+  });
+
+  it('keeps a phone number the owner saves while the import is running', async () => {
+    const created = await createTenant(
+      migrator,
+      randomUUID(),
+      { name: RESTAURANT_NAME, timezone: 'Europe/Berlin', business_day_cutoff: '04:00' },
+      { now: () => NOW, newId: () => randomUUID() },
+    );
+    if (!created.ok) throw new Error(`createTenant: ${created.error}`);
+    const existing = created.tenantId;
+    const ownerPhone = '+49 30 23125 222';
+
+    // Der Inhaber hat sein Telefon geschrieben, aber noch nicht gespeichert: Seine Transaktion hält die Zeile.
+    const written = deferred<number>();
+    const mayCommit = deferred<void>();
+    const owner = withTenant(existing, async (tx) => {
+      const set = await setTenantContact(tx, {
+        role: 'owner',
+        actor: OWNER_ACTOR,
+        street_line: null,
+        postal_code: null,
+        city: null,
+        phone: ownerPhone,
+      });
+      const backend = await tx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`);
+      written.resolve(backend.rows[0]?.pid ?? 0);
+      await mayCommit.promise;
+      return set;
+    });
+    // Scheitert der Inhaber vor dem Schreiben, endet der Test hier, statt zu warten.
+    const ownerPid = await Promise.race([
+      written.promise,
+      owner.then(() =>
+        Promise.reject(new Error('owner transaction ended before the import started')),
+      ),
+    ]);
+
+    let importEnded = false;
+    const importing = onboard(
+      ['--dir', DIR, '--tenant', existing, '--apply'],
+      templateFolder(restaurantCsvWithContact({ ...TEST_CONTACT, phone: '' })),
+    ).finally(() => {
+      importEnded = true;
+    });
+    try {
+      // Erst wenn der Import an der Zeile wartet, die der Inhaber hält, speichert der Inhaber.
+      for (;;) {
+        const blocked = await migrator.query<{ n: number }>(
+          `select count(*)::int as n from pg_stat_activity where $1 = any(pg_blocking_pids(pid))`,
+          [ownerPid],
+        );
+        if ((blocked.rows[0]?.n ?? 0) > 0) break;
+        if (importEnded) throw new Error('import ended without waiting for the owner');
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+    } finally {
+      mayCommit.resolve();
+    }
+    const saved = await owner;
+    if (!saved.ok) throw new Error(`setTenantContact: ${saved.error}`);
+
+    const r = await importing;
+    expect(r.code).toBe(0);
+    expect(await contactOf(existing)).toEqual([{ ...TEST_CONTACT, phone: ownerPhone }]);
   });
 
   it('issues the owner invitation later for a restaurant whose menu is in, without importing again', async () => {
