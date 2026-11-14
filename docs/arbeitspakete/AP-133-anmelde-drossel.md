@@ -1,6 +1,6 @@
 # AP-133 · Anmelde-Drossel gegen Flut mit unbekannten Geräte-Codes
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-11-13 · **Zuletzt geändert:** 2026-11-13
 - **Herkunft:** Vorschlag Jarvis (Qualitätsaudit AP-130, Workstream WS-05, Befunde E4-01 und E4-06)
 - **Roadmap-Schritt:** 1
@@ -8,7 +8,7 @@
 - **Phase:** Sichern
 - **Rang:** 3.63 — Risiko: eine anonyme Flut sperrt heute die Anmeldung aller Restaurants
 - **Epic:** —
-- **In Arbeit seit:** 2026-11-13 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-13 · **Fertig am:** 2026-11-13
 
 ## Ziel
 
@@ -51,7 +51,7 @@
 - [x] 3 · Bauen — alle neuen Tests grün, kein bestehender Test geändert
 - [x] 4 · Prüfen — `code-reviewer` und `security-reviewer` ohne Vorwissen, Blocker: keine; Hinweis IPv6 → zurück nach 2 und 3
 - [x] 5 · Verifizieren — `pnpm check` grün nach der Nacharbeit; vier Ende-zu-Ende-Specs rund um die Anmeldung (124 Fälle) grün, kein Treffer an der neuen Grenze
-- [ ] 6 · Vorführen und Sichern — Vorführung mit Sirat steht aus; `docs/code-uebersicht.md` noch nicht nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung am Tablet bestätigt am 2026-11-13
 
 ## Braucht von Sirat
 
@@ -60,7 +60,7 @@
 
 ## Ergebnis
 
-Stand 2026-11-13, Vorführung steht aus.
+Stand 2026-11-13, von Sirat bei der Vorführung bestätigt.
 
 - **Entstanden:** Zähler je Quell-Adresse in `apps/api/src/throttle.ts` (auch von `/health` genutzt), Stufe vor `/auth/login`, `/auth/people`, `/invitations/redeem`, Drossel und Warnzeile für abgelehnte Betreiber-Schlüssel, vier neue Testdateien, Nachtrag in ADR 0036.
 - **Geprüft:** Tests zuerst rot, dann grün; zwei Prüfer ohne Blocker; `pnpm check` grün; vier Ende-zu-Ende-Specs grün.

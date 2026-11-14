@@ -1,6 +1,6 @@
 # AP-143 · Inhaber-Bereich: Pflege-Befehle für Kategorien und Größen herauslösen
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-11-13 · **Zuletzt geändert:** 2026-11-13
 - **Herkunft:** Auftrag Sirat (Epic AP-138, Scheibe S3)
 - **Roadmap-Schritt:** 3
@@ -8,7 +8,7 @@
 - **Phase:** Sichern
 - **Rang:** 3.75 — Notwendigkeit: zweiter Schnitt in der längsten Datei des Inhaber-Bereichs
 - **Epic:** AP-138
-- **In Arbeit seit:** 2026-11-13 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-13 · **Fertig am:** 2026-11-13
 
 ## Ziel
 
@@ -53,7 +53,7 @@ Reine Umstrukturierung: Die App verhält sich danach genau wie vorher.
 - [x] 3 · Bauen — herausgelöst nach `use-maintenance-commands.ts` und `MenuStateNotes.tsx`; bestehende Tests unverändert grün
 - [x] 4 · Prüfen — unabhängige Prüfung ohne Vorwissen: kein Befund zum Verhalten
 - [x] 5 · Verifizieren — `pnpm check` in der CI des Pull Requests grün
-- [ ] 6 · Vorführen und Sichern — gemergt, Vorführung mit Sirat steht aus
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung am Tablet bestätigt am 2026-11-13
 
 ## Braucht von Sirat
 
@@ -61,7 +61,7 @@ Reine Umstrukturierung: Die App verhält sich danach genau wie vorher.
 
 ## Ergebnis
 
-Stand 2026-11-13, gemergt, Vorführung steht aus.
+Stand 2026-11-13, von Sirat bei der Vorführung bestätigt.
 
 - **Entstanden:** `apps/web-staff/src/owner/use-maintenance-commands.ts` (acht Pflege-Befehle für Kategorien und Größen), `MenuStateNotes.tsx` (Hinweise zum Ladezustand der Karte), 23 neue Tests.
 - **Größe:** längste Funktion von `OwnerShell.tsx` 1193 → 1025 Zeilen, Komplexität 94 → 87.

@@ -1,6 +1,6 @@
 # AP-137 · Tagesabschluss dicht: keine Bestellung in einen abgeschlossenen Tag, kein Abschluss künftiger Tage
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-11-13 · **Zuletzt geändert:** 2026-11-13
 - **Herkunft:** Auftrag Sirat (Entscheidung 2026-11-13 zum Qualitätsaudit AP-130, Workstream WS-06, Befund E1-02, beantwortet Q50)
 - **Roadmap-Schritt:** 1
@@ -8,7 +8,7 @@
 - **Phase:** Sichern
 - **Rang:** 3.67 — Risiko: die Zahlen eines abgeschlossenen Tages ändern sich heute nachträglich
 - **Epic:** —
-- **In Arbeit seit:** 2026-11-13 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-13 · **Fertig am:** 2026-11-13
 
 ## Ziel
 
@@ -48,7 +48,7 @@
 - [x] 3 · Bauen — alle neuen Tests grün; drei Stellen in bestehenden Tests angepasst, weil sie künftige Tage abschlossen; `pnpm demo` zeigt die Ablehnung
 - [x] 4 · Prüfen — `code-reviewer` und `database-reviewer` (mit Blick auf die Mandantentrennung) ohne Vorwissen, Blocker: keine; Hinweise nachgezogen (Sperr-Schlüssel unabhängig von der Schreibweise der Kennung, Prüfung früher im Ablauf, Text für Vorbestellungen, zusätzlicher Sperr-Test über zwei Restaurants)
 - [x] 5 · Verifizieren — `pnpm check` am 2026-11-13 grün (8042 Unit- und Oberflächen-Tests, 3346 Datenbank-Tests); keine Migration, keine neue Abhängigkeit
-- [ ] 6 · Vorführen und Sichern — Vorführung mit Sirat steht aus; `docs/code-uebersicht.md` und FA-16 noch nicht nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung am Tablet bestätigt am 2026-11-13
 
 ## Braucht von Sirat
 
@@ -56,7 +56,7 @@
 
 ## Ergebnis
 
-Stand 2026-11-13, Vorführung steht aus.
+Stand 2026-11-13, von Sirat bei der Vorführung bestätigt.
 
 - **Entstanden:** Tor `packages/core/src/business-day-gate.ts` in `createOrder` (Ablehnung `day_closed`, HTTP 409), Ablehnung künftiger Tage in `closeBusinessDay` (`future_day`, HTTP 409), zwei Texte in der Annahme, Demo-Schritt, neue Tests in Kern, Schemas, Route und Tablet.
 - **Texte in der Annahme:** „Nicht angelegt: der Tag ist schon abgeschlossen. Auf Papier aufnehmen und beim Inhaber melden.“ Bei einer Vorbestellung: „Nicht angelegt: der Tag der Wunschzeit ist schon abgeschlossen. Datum oder Uhrzeit ändern, dann erneut anlegen.“
