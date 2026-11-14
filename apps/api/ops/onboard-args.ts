@@ -10,7 +10,7 @@ export type ParsedOnboardArgs =
   | {
       readonly ok: true;
       readonly dir: string;
-      // false: Probelauf, nur die Dateien werden geprueft.
+      // false: Es wird nichts angelegt und nichts importiert. Ohne `invite` ist das der Probelauf.
       readonly apply: boolean;
       readonly invite: boolean;
       // Gesetzt: kein neues Restaurant, die Karte geht in dieses schon angelegte.
@@ -25,11 +25,14 @@ export type ParsedOnboardArgs =
 export const ONBOARD_COMMAND = 'pnpm --silent onboard';
 
 export const ONBOARD_USAGE = [
-  `Aufruf: ${ONBOARD_COMMAND} --dir <Kunden-Ordner> [--apply [--invite]] [--tenant <Tenant-ID>]`,
-  '  ohne --apply   Probelauf: prüft nur die Dateien, schreibt nichts',
-  '  --apply        legt das Restaurant an und importiert die Karte',
-  '  --invite       stellt nach dem Import die Einladung für den Inhaber aus (nur mit --apply)',
-  '  --tenant <id>  legt kein Restaurant an, sondern importiert in dieses schon angelegte, leere;',
+  `Aufruf: ${ONBOARD_COMMAND} --dir <Kunden-Ordner> [--apply] [--invite] [--tenant <Tenant-ID>]`,
+  '  ohne --apply und --invite  Probelauf: prüft nur die Dateien, schreibt nichts',
+  '  --apply        legt das Restaurant an und importiert die Karte; setzt Adresse und Telefon,',
+  '                 soweit restaurant.csv sie nennt (leere Angaben leeren nichts)',
+  '  --invite       stellt die Einladung für den Inhaber aus: mit --apply nach dem Import,',
+  '                 ohne --apply nur zusammen mit --tenant für ein schon eingerichtetes Restaurant',
+  '                 (seine Karte muss gefüllt sein)',
+  '  --tenant <id>  legt kein Restaurant an, sondern arbeitet mit diesem schon angelegten;',
   '                 restaurant.csv muss zu ihm passen (Name, Zeitzone)',
 ].join('\n');
 
@@ -70,8 +73,10 @@ export function parseOnboardArgs(
 
   const { dir, tenant, apply, invite } = read.values;
   if (dir === undefined || dir === '') return { ok: false, error: 'usage' };
-  // Eine Einladung gibt es erst nach einem echten Import.
-  if (invite === true && apply !== true) return { ok: false, error: 'usage' };
+  // Eine Einladung gibt es im selben Lauf wie der Import, oder nachträglich für ein schon angelegtes Restaurant.
+  if (invite === true && apply !== true && tenant === undefined) {
+    return { ok: false, error: 'usage' };
+  }
 
   // Auch der Probelauf, der keine Datenbank beruehrt: So gilt fuer den Befehl eine einzige Regel.
   if (!LOCAL_HOSTS.includes(env.PGHOST ?? '')) return { ok: false, error: 'remote_host' };

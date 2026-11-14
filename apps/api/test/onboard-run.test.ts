@@ -15,6 +15,8 @@ import {
   menuFiles,
   RESTAURANT_NAME,
   restaurantCsv,
+  restaurantCsvWithContact,
+  TEST_CONTACT,
   TEMPLATE_COUNTS,
 } from './helpers/onboard-folder.js';
 
@@ -42,6 +44,7 @@ const CELL_SECRETS = [
   'Pizza-Extras',
   'Nudelsorte',
   'geheimordner',
+  ...Object.values(TEST_CONTACT),
 ];
 
 type Folder = Awaited<ReturnType<OnboardPorts['readFolder']>>;
@@ -86,10 +89,13 @@ class FakeServerRejection extends Error {
   readonly code = '23505';
 }
 
+type ImportContact = Parameters<OnboardPorts['importMenu']>[4];
+
 interface ImportCall {
   readonly tenantId: string;
   readonly plan: MenuImportPlan;
   readonly options: ImportMenuOptions;
+  readonly contact: ImportContact;
 }
 
 interface Run {
@@ -104,6 +110,8 @@ interface Run {
   readonly created: readonly unknown[];
   readonly imports: readonly ImportCall[];
   readonly invitations: readonly unknown[];
+  // Wie oft eine frische ID vergeben wurde.
+  readonly newIds: number;
 }
 
 const DB_PORTS = [
@@ -114,6 +122,7 @@ const DB_PORTS = [
   'createTenant',
   'close',
   'importMenu',
+  'menuIsEmpty',
   'createInvitation',
 ];
 
@@ -152,6 +161,7 @@ async function run(
       applied: true,
       counts: countMenuImport(plan),
     }),
+    menuIsEmpty: async () => false,
     ...overrides,
   };
 
@@ -196,14 +206,27 @@ async function run(
       return fake.createInvitation(input, deps);
     },
     isDatabaseRejection: (error) => fake.isDatabaseRejection(error),
-    importMenu: (tenantId, plan, deps, options) => {
+    importMenu: (tenantId, plan, deps, options, contact) => {
       log.push(`importMenu:${tenantId}`);
-      imports.push({ tenantId, plan, options });
-      return fake.importMenu(tenantId, plan, deps, options);
+      imports.push({ tenantId, plan, options, contact });
+      return fake.importMenu(tenantId, plan, deps, options, contact);
+    },
+    menuIsEmpty: (tenantId) => {
+      log.push(`menuIsEmpty:${tenantId}`);
+      return fake.menuIsEmpty(tenantId);
     },
   };
 
-  const code = await runOnboard(argv, env, ports, freshDeps(), {
+  const deps = freshDeps();
+  let newIds = 0;
+  const countedDeps = {
+    ...deps,
+    newId: () => {
+      newIds += 1;
+      return deps.newId();
+    },
+  };
+  const code = await runOnboard(argv, env, ports, countedDeps, {
     out: (text) => {
       log.push(`out:${text}`);
       out.push(text);
@@ -223,6 +246,7 @@ async function run(
     created,
     imports,
     invitations,
+    newIds,
   };
 }
 
@@ -630,9 +654,9 @@ describe('runOnboard — the import fails after creating', () => {
     expect(r.code).toBe(1);
     expect(r.out).toContain(TENANT_ID);
     expect(r.err).toMatch(/unklar/i);
-    // Ein frisch angelegtes Restaurant hat noch keinen Zugang zum Ansehen; der zweite Lauf klärt es selbst.
+    // Ein frisch angelegtes Restaurant hat noch keinen Zugang zum Ansehen; der zweite Lauf klärt es selbst. Die
+    // Einladung holt dann der Befehl selbst nach, deshalb wird kein API-Weg mehr verlangt.
     expect(r.err).toContain('menu_not_empty');
-    expect(r.err).toContain('POST /invitations');
     expect(r.err).toContain(`--tenant ${TENANT_ID}`);
     expect(r.err).toContain('57014');
     expect(r.invitations).toEqual([]);
@@ -652,8 +676,15 @@ describe('runOnboard — the invitation fails after the import', () => {
     expect(r.code).toBe(1);
     expect(r.out).toContain(TENANT_ID);
     expect(r.out).toMatch(/Gerichte\D{0,20}6\b/);
-    expect(r.err).toMatch(/Einladung fehlgeschlagen/);
-    expect(r.err).toContain('POST /invitations');
+    // Ein Wurf lässt offen, ob die Einladung entstanden ist; die Meldung nennt deshalb keinen sicheren Fehlschlag.
+    expect(r.err).toMatch(/unklar/i);
+    expect(r.err).not.toMatch(/fehlgeschlagen/);
+    expect(r.err).toMatch(/Link/);
+    // Die Einladung allein holt der Befehl mit --invite nach; ein zweiter Lauf mit --apply legte ein zweites
+    // Restaurant an.
+    expect(r.err).toContain(`--tenant ${TENANT_ID} --invite`);
+    expect(r.err).toMatch(/--apply/);
+    expect(r.err).toMatch(/nicht wiederholen/);
     expect(r.err).toContain('ECONNREFUSED');
     expect(r.out).not.toContain('/einladung');
     expectNoLeak(r);
@@ -667,7 +698,22 @@ describe('runOnboard — the invitation fails after the import', () => {
     expect(r.out).toContain(TENANT_ID);
     expect(r.out).toMatch(/Gerichte\D{0,20}6\b/);
     expect(r.err).toContain('owner_exists');
-    expect(r.err).toContain('POST /invitations');
+    expect(r.out).not.toContain('/einladung');
+    expectNoLeak(r);
+  });
+});
+
+describe('runOnboard — the invitation is refused after the import', () => {
+  it('points to inviting alone with --tenant and --invite when the refusal is not owner_exists', async () => {
+    const r = await run(INVITE, {
+      createInvitation: async () => ({ ok: false, error: 'not_found' }),
+    });
+    expect(r.code).toBe(1);
+    expect(r.out).toContain(TENANT_ID);
+    expect(r.err).toMatch(/Einladung fehlgeschlagen/);
+    expect(r.err).toContain('not_found');
+    expect(r.err).toContain(`--tenant ${TENANT_ID} --invite`);
+    expect(r.err).toMatch(/nicht wiederholen/);
     expect(r.out).not.toContain('/einladung');
     expectNoLeak(r);
   });
@@ -775,16 +821,341 @@ describe('runOnboard — into an existing tenant', () => {
     expect(r.invitations).toEqual([{ tenantId: EXISTING_ID, purpose: 'owner_setup' }]);
   });
 
-  it('says nothing was changed when the menu is not empty, without asking to repeat', async () => {
+  // Ist die Karte schon vollständig, fehlt oft nur die Einladung; die stellt der Befehl mit --invite allein aus.
+  it('says nothing was changed when the menu is not empty and points to inviting alone', async () => {
     const r = await run([...INTO, '--invite'], {
       importMenu: async () => ({ ok: false, error: 'menu_not_empty' }),
     });
     expect(r.code).toBe(1);
     expect(r.err).toMatch(/nichts geändert/i);
-    expect(r.err).not.toContain('--tenant');
+    expect(r.err).toContain(`--tenant ${EXISTING_ID} --invite`);
     expect(r.err).not.toMatch(/zweites Restaurant/);
     expect(r.invitations).toEqual([]);
     expectNoLeak(r);
+  });
+});
+
+describe('runOnboard — address and phone of the restaurant', () => {
+  const withContact = (): Folder => folder({ 'restaurant.csv': ok(restaurantCsvWithContact()) });
+
+  it('says in the dry run only whether address and phone are given, never their values', async () => {
+    const given = await run(DRY, { readFolder: async () => withContact() });
+    expect(given.code).toBe(0);
+    expect(given.steps).toEqual(['readFolder']);
+    const line = lineWith(given.out, 'Adresse', 'angegeben');
+    expect(line).toBeDefined();
+    expect(line).not.toMatch(/nicht angegeben/);
+    expectNoLeak(given);
+
+    const none = await run(DRY);
+    expect(none.code).toBe(0);
+    expect(lineWith(none.out, 'Adresse', 'nicht angegeben')).toBeDefined();
+  });
+
+  it('hands address and phone to the import of a new restaurant', async () => {
+    const r = await run(APPLY, { readFolder: async () => withContact() });
+    expect(r.code).toBe(0);
+    expect(r.imports.map((i) => [i.tenantId, i.contact])).toEqual([[TENANT_ID, TEST_CONTACT]]);
+    expectNoLeak(r);
+  });
+
+  it('hands an empty contact cell to the import as not set', async () => {
+    const r = await run(APPLY, {
+      readFolder: async () =>
+        folder({
+          'restaurant.csv': ok(
+            restaurantCsvWithContact({ ...TEST_CONTACT, postal_code: '', city: '  ' }),
+          ),
+        }),
+    });
+    expect(r.code).toBe(0);
+    expect(r.imports.map((i) => i.contact)).toEqual([
+      { ...TEST_CONTACT, postal_code: null, city: null },
+    ]);
+  });
+
+  it('hands no contact to the import when restaurant.csv has none', async () => {
+    const r = await run(APPLY);
+    expect(r.code).toBe(0);
+    expect(r.imports).toHaveLength(1);
+    expect(r.imports[0]?.contact).toBeUndefined();
+  });
+
+  it('hands address and phone also to an import into an existing tenant, compared by name and zone only', async () => {
+    const r = await run(['--dir', DIR, '--tenant', EXISTING_ID, '--apply'], {
+      readFolder: async () => withContact(),
+    });
+    expect(r.code).toBe(0);
+    expect(r.imports.map((i) => [i.tenantId, i.contact])).toEqual([[EXISTING_ID, TEST_CONTACT]]);
+    expectNoLeak(r);
+  });
+
+  it('lists an invalid phone in the grid without its value and creates nothing', async () => {
+    const r = await run(APPLY, {
+      readFolder: async () =>
+        folder({
+          'restaurant.csv': ok(
+            restaurantCsvWithContact({ ...TEST_CONTACT, phone: '+49 30 23125 GEHEIM' }),
+          ),
+        }),
+    });
+    expect(r.code).toBe(1);
+    expect(touchedDatabase(r)).toEqual([]);
+    expect(
+      lineWith(r.out, 'restaurant.csv', '2', 'Telefon', TENANT_SHEET_ISSUE_TEXT.value_invalid),
+    ).toBeDefined();
+    expect(r.out).toMatch(/Nichts angelegt/);
+    expect(r.out + r.err).not.toContain('GEHEIM');
+    expect(r.out + r.err).not.toContain('23125');
+    expectNoLeak(r);
+  });
+});
+
+describe('runOnboard — inviting into an existing tenant', () => {
+  const INVITE_ONLY = ['--dir', DIR, '--tenant', EXISTING_ID, '--invite'];
+
+  it('checks restaurant.csv, compares the tenant, makes sure its menu is filled, then invites its owner', async () => {
+    const r = await run(INVITE_ONLY);
+    expect(r.code).toBe(0);
+    expect(r.steps).toEqual([
+      'readFolder',
+      'assertRuntimeEnv',
+      'pingRuntime',
+      `readTenant:${EXISTING_ID}`,
+      `menuIsEmpty:${EXISTING_ID}`,
+      'createInvitation',
+    ]);
+    expect(r.invitations).toEqual([{ tenantId: EXISTING_ID, purpose: 'owner_setup' }]);
+    expect(r.imports).toEqual([]);
+    expect(r.created).toEqual([]);
+    expect(r.newIds).toBe(0);
+    expect(lineWith(r.out, `/einladung#t=${LINK_TOKEN}`)).toBeDefined();
+    expect(r.out.split(LINK_TOKEN)).toHaveLength(2);
+    expectNoLeak(r, { link: true });
+  });
+
+  it('ignores the menu files, also broken, missing, too large or unreadable ones', async () => {
+    const variants: readonly Partial<FolderFiles>[] = [
+      { 'gerichte.csv': ok(BROKEN_ITEMS) },
+      { 'kategorien.csv': { kind: 'missing' } },
+      { 'gerichte.csv': { kind: 'too_large' } },
+      { 'extras.csv': { kind: 'unreadable' } },
+    ];
+    for (const files of variants) {
+      const r = await run(INVITE_ONLY, { readFolder: async () => folder(files) });
+      const label = Object.keys(files).join();
+      expect(r.code, label).toBe(0);
+      expect(r.invitations, label).toEqual([{ tenantId: EXISTING_ID, purpose: 'owner_setup' }]);
+      expect(r.out + r.err, label).not.toMatch(/gerichte\.csv|kategorien\.csv|extras\.csv/);
+      expectNoLeak(r, { link: true });
+    }
+  });
+
+  it('writes no address or phone, even when restaurant.csv carries them', async () => {
+    const r = await run(INVITE_ONLY, {
+      readFolder: async () => folder({ 'restaurant.csv': ok(restaurantCsvWithContact()) }),
+    });
+    expect(r.code).toBe(0);
+    expect(r.imports).toEqual([]);
+    expect(r.steps.some((s) => s === 'open' || s.startsWith('createTenant'))).toBe(false);
+    expectNoLeak(r, { link: true });
+  });
+
+  it('needs a valid restaurant.csv and touches no database without one', async () => {
+    const files: readonly FileEntry[] = [
+      { kind: 'missing' },
+      { kind: 'too_large' },
+      { kind: 'unreadable' },
+      ok(BROKEN_RESTAURANT),
+      ok(restaurantCsvWithContact({ ...TEST_CONTACT, phone: 'keine Nummer' })),
+    ];
+    for (const file of files) {
+      const r = await run(INVITE_ONLY, {
+        readFolder: async () => folder({ 'restaurant.csv': file }),
+      });
+      expect(r.code, file.kind).toBe(1);
+      expect(r.steps, file.kind).toEqual(['readFolder']);
+      expect(lineWith(r.out, 'restaurant.csv'), file.kind).toBeDefined();
+      expect(r.out).toMatch(/Nichts geändert/);
+      expect(r.invitations).toEqual([]);
+      expectNoLeak(r);
+    }
+  });
+
+  it('refuses a test environment and an unusable runtime role as --apply does', async () => {
+    const testEnv = await run(INVITE_ONLY, {}, { ...ENV, VITEST: 'true' });
+    expect(testEnv.code).toBe(1);
+    expect(testEnv.steps).toEqual(['readFolder']);
+    expect(testEnv.err).toMatch(/Testumgebung/);
+
+    const badEnv = await run(INVITE_ONLY, {
+      assertRuntimeEnv: () => {
+        throw new MaintenanceSetupError('Laufzeit-Umgebung ungueltig (pruefe: FLUVO_APP_PASSWORD)');
+      },
+    });
+    expect(badEnv.code).toBe(1);
+    expect(badEnv.err).toContain('FLUVO_APP_PASSWORD');
+    expect(badEnv.steps).toEqual(['readFolder', 'assertRuntimeEnv']);
+
+    const noPing = await run(INVITE_ONLY, {
+      pingRuntime: async () => {
+        throw Object.assign(new Error('auth failed for fluvo_app'), { code: '28P01' });
+      },
+    });
+    expect(noPing.code).toBe(1);
+    expect(noPing.err).toContain('28P01');
+    expect(noPing.steps).toEqual(['readFolder', 'assertRuntimeEnv', 'pingRuntime']);
+  });
+
+  // Eine vertippte Tenant-ID soll nie eine Einladung in ein fremdes Restaurant lenken.
+  it('invites nobody when restaurant.csv does not match the given tenant', async () => {
+    const otherName = 'Testlokal Fremd (erfunden)';
+    for (const [actual, differing] of [
+      [{ name: otherName, timezone: 'Europe/Berlin' }, 'Name'],
+      [{ name: RESTAURANT_NAME, timezone: 'Europe/Vienna' }, 'Zeitzone'],
+    ] as const) {
+      const r = await run(INVITE_ONLY, { readTenant: async () => actual });
+      expect(r.code, differing).toBe(1);
+      expect(r.err).toContain(differing);
+      expect(r.err).toMatch(/nichts geändert/i);
+      expect(r.err).not.toContain(otherName);
+      expect(r.steps.some((s) => s.startsWith('menuIsEmpty'))).toBe(false);
+      expect(r.invitations).toEqual([]);
+      expectNoLeak(r);
+    }
+  });
+
+  it('invites nobody when there is no restaurant under the tenant id', async () => {
+    const r = await run(INVITE_ONLY, { readTenant: async () => undefined });
+    expect(r.code).toBe(1);
+    expect(r.err).toMatch(/gibt es kein Restaurant/);
+    expect(r.steps.some((s) => s.startsWith('menuIsEmpty'))).toBe(false);
+    expect(r.invitations).toEqual([]);
+  });
+
+  it('never takes a failing read for a missing restaurant when inviting', async () => {
+    const r = await run(INVITE_ONLY, {
+      readTenant: async () => {
+        throw new Error(`Connection terminated ${RESTAURANT_NAME}`);
+      },
+    });
+    expect(r.code).toBe(1);
+    expect(r.err).toMatch(/unklar/i);
+    expect(r.err).not.toMatch(/gibt es kein Restaurant/);
+    expect(r.invitations).toEqual([]);
+    expectNoLeak(r);
+  });
+
+  // Eine Einladung in ein Restaurant ohne Karte führte den Inhaber in einen leeren Betrieb; erst kommt die Karte.
+  it('invites nobody into a restaurant whose menu is empty and says to import it with --apply first', async () => {
+    const r = await run(INVITE_ONLY, { menuIsEmpty: async () => true });
+    expect(r.code).toBe(1);
+    expect(r.err).toMatch(/Karte/);
+    expect(r.err).toMatch(/leer/);
+    expect(r.err).toContain('--apply');
+    expect(r.invitations).toEqual([]);
+    expect(r.imports).toEqual([]);
+    expect(r.out).not.toContain('/einladung');
+    expectNoLeak(r);
+  });
+
+  it('calls it unclear and invites nobody when the menu cannot be checked', async () => {
+    const r = await run(INVITE_ONLY, {
+      menuIsEmpty: async () => {
+        throw Object.assign(new Error(`timeout ${RESTAURANT_NAME}`), { code: '57014' });
+      },
+    });
+    expect(r.code).toBe(1);
+    expect(r.err).toMatch(/unklar/i);
+    expect(r.err).toContain('57014');
+    expect(r.invitations).toEqual([]);
+    expectNoLeak(r);
+  });
+
+  // Je Restaurant gibt es genau einen Inhaber; eine zweite Erst-Einladung stellt der Kern nicht aus.
+  it('says plainly that there already is an owner or an open invitation, and prints no link', async () => {
+    const r = await run(INVITE_ONLY, {
+      createInvitation: async () => ({ ok: false, error: 'owner_exists' }),
+    });
+    expect(r.code).toBe(1);
+    expect(r.err).toContain('owner_exists');
+    expect(r.err).toMatch(/Inhaber/);
+    expect(r.err).toMatch(/offene Einladung/);
+    expect(r.err).toMatch(/keine zweite/i);
+    expect(r.out).not.toContain('/einladung');
+    expectNoLeak(r);
+  });
+
+  it('prints no link when the invitation fails', async () => {
+    const thrown = await run(INVITE_ONLY, {
+      createInvitation: async () => {
+        throw Object.assign(new Error(`connect failed ${RESTAURANT_NAME}`), {
+          code: 'ECONNREFUSED',
+        });
+      },
+    });
+    expect(thrown.code).toBe(1);
+    expect(thrown.steps.at(-1)).toBe('createInvitation');
+    expect(thrown.err).toContain('ECONNREFUSED');
+    expect(thrown.out).not.toContain('/einladung');
+    expectNoLeak(thrown);
+
+    const refused = await run(INVITE_ONLY, {
+      createInvitation: async () => ({ ok: false, error: 'not_found' }),
+    });
+    expect(refused.code).toBe(1);
+    expect(refused.steps.at(-1)).toBe('createInvitation');
+    expect(refused.err).toContain('not_found');
+    expect(refused.out).not.toContain('/einladung');
+  });
+
+  it('checks whether the menu is empty only when inviting alone', async () => {
+    const inviting = await run(INVITE_ONLY);
+    expect(inviting.steps).toContain(`menuIsEmpty:${EXISTING_ID}`);
+    for (const argv of [
+      DRY,
+      APPLY,
+      INVITE,
+      ['--dir', DIR, '--tenant', EXISTING_ID],
+      ['--dir', DIR, '--tenant', EXISTING_ID, '--apply'],
+      ['--dir', DIR, '--tenant', EXISTING_ID, '--apply', '--invite'],
+    ]) {
+      const r = await run(argv);
+      expect(r.code, argv.join(' ')).toBe(0);
+      expect(
+        r.steps.some((s) => s.startsWith('menuIsEmpty')),
+        argv.join(' '),
+      ).toBe(false);
+    }
+  });
+});
+
+describe('runOnboard — a lost invitation link', () => {
+  // Wirft das Ausstellen, kann die Einladung trotzdem entstanden sein; ihr Link ist dann verloren. Die Meldung darf
+  // das nicht als erledigt darstellen.
+  it('does not call an unclear invitation done', async () => {
+    const r = await run(['--dir', DIR, '--tenant', EXISTING_ID, '--invite'], {
+      createInvitation: async () => {
+        throw Object.assign(new Error('connection lost'), { code: 'ECONNRESET' });
+      },
+    });
+    expect(r.code).toBe(1);
+    expect(r.err).toMatch(/unklar/i);
+    expect(r.err).toMatch(/Link/);
+    expect(r.err).toMatch(/verloren/);
+    expect(r.out).not.toContain('/einladung');
+  });
+
+  // Lehnt der Kern ab, ist sicher nichts entstanden; das ist kein unklarer Ausgang.
+  it('calls a refusal of the invitation plain, not unclear', async () => {
+    const r = await run(['--dir', DIR, '--tenant', EXISTING_ID, '--invite'], {
+      createInvitation: async () => ({ ok: false, error: 'not_found' }),
+    });
+    expect(r.code).toBe(1);
+    expect(r.err).toContain('not_found');
+    expect(r.err).toMatch(/nichts geändert/i);
+    expect(r.err).not.toMatch(/unklar/i);
+    expect(r.err).not.toMatch(/verloren/);
   });
 });
 
@@ -803,6 +1174,40 @@ describe('runOnboard — output', () => {
     ]);
     for (const r of outcomes) expectNoLeak(r, { link: true });
     expect(outcomes[1]?.out.split('\n').filter((l) => l.includes(LINK_TOKEN))).toHaveLength(1);
+  });
+
+  it('never prints address or phone in any outcome', async () => {
+    const withContact = async (): Promise<Folder> =>
+      folder({ 'restaurant.csv': ok(restaurantCsvWithContact()) });
+    const outcomes = await Promise.all([
+      run(DRY, { readFolder: withContact }),
+      run(INVITE, { readFolder: withContact }),
+      run(['--dir', DIR, '--tenant', EXISTING_ID, '--apply'], { readFolder: withContact }),
+      run(['--dir', DIR, '--tenant', EXISTING_ID, '--invite'], { readFolder: withContact }),
+      run(INVITE, {
+        readFolder: withContact,
+        importMenu: async () => ({ ok: false, error: 'menu_not_empty' }),
+      }),
+      run(INVITE, {
+        readFolder: withContact,
+        importMenu: async () => {
+          throw Object.assign(new Error(`timeout ${TEST_CONTACT.street_line}`), { code: '57014' });
+        },
+      }),
+      run(DRY, {
+        readFolder: async () =>
+          folder({
+            'restaurant.csv': ok(
+              restaurantCsvWithContact({
+                ...TEST_CONTACT,
+                street_line: `${TEST_CONTACT.street_line}\u0007`,
+              }),
+            ),
+          }),
+      }),
+    ]);
+    for (const r of outcomes) expectNoLeak(r, { link: true });
+    expect(outcomes.map((r) => r.code)).toEqual([0, 0, 0, 0, 1, 1, 1]);
   });
 
   it('plans a small comma separated menu without BOM and without the optional files', async () => {

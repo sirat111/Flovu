@@ -5,11 +5,14 @@ import { IMPORT_ISSUE_TEXT } from './menu-import.js';
 // Stammdaten eines neuen Restaurants aus `restaurant.csv`, der fünften Datei im Kunden-Ordner neben den vier
 // Kartendateien (menu-import.ts). Gelesen wie sie (import-csv.ts): Kopfzeile, dann genau eine Datenzeile.
 //
-// restaurant.csv   Name;Zeitzone;Tagesgrenze
+// restaurant.csv   Name;Zeitzone;Tagesgrenze;Straße und Hausnummer;PLZ;Ort;Telefon
 //                  Zeitzone wie in der Zeitzonen-Datenbank (Europe/Berlin), Tagesgrenze als HH:MM in dieser Zone.
+//                  Die vier Spalten für Adresse und Telefon des Restaurants (Fuß des Bons) dürfen einzeln fehlen oder
+//                  leer sein. Gesetzt wird nur, wozu die Datei etwas sagt; eine leere Angabe leert nichts.
 //
 // Spalten werden am Namen erkannt (Groß/klein egal), die Reihenfolge ist frei. Zusätzlich erlaubt: `Hinweis`. Jede
-// andere Spalte ist `header_mismatch`. Geprüft werden die Werte mit dem Schema, mit dem das Restaurant angelegt wird.
+// andere Spalte ist `header_mismatch`. Geprüft werden die Werte mit den Schemas, mit denen das Restaurant angelegt und
+// seine Adresse gesetzt wird.
 //
 // Die Datei gehört bewusst nicht zu den Blättern der Speisekarte: Deren Liste bestimmt den Quell-Hash eines Imports.
 //
@@ -17,8 +20,23 @@ import { IMPORT_ISSUE_TEXT } from './menu-import.js';
 
 export const TENANT_SHEET = 'restaurant.csv';
 
-export const TenantSheetColumnNameSchema = z.enum(['Name', 'Zeitzone', 'Tagesgrenze']);
+export const TenantSheetColumnNameSchema = z.enum([
+  'Name',
+  'Zeitzone',
+  'Tagesgrenze',
+  'Straße und Hausnummer',
+  'PLZ',
+  'Ort',
+  'Telefon',
+]);
 export type TenantSheetColumnName = z.infer<typeof TenantSheetColumnNameSchema>;
+
+// Ohne diese Spalten lässt sich kein Restaurant anlegen; die übrigen dürfen fehlen.
+export const TENANT_SHEET_REQUIRED_COLUMNS = TenantSheetColumnNameSchema.extract([
+  'Name',
+  'Zeitzone',
+  'Tagesgrenze',
+]).options;
 
 // Erlaubt, aber nicht gelesen.
 export const TENANT_SHEET_IGNORED_COLUMNS: readonly string[] = ['Hinweis'];
@@ -65,5 +83,5 @@ export const TENANT_SHEET_ISSUE_TEXT: Readonly<Record<TenantSheetIssueReason, st
   row_missing: 'Unter der Kopfzeile fehlt die Zeile mit den Angaben zum Restaurant.',
   row_extra: 'Die Datei beschreibt genau ein Restaurant; hier steht eine weitere Zeile.',
   value_invalid:
-    'Der Wert fehlt oder ist ungültig. Name: eine Zeile ohne Steuerzeichen. Zeitzone: wie Europe/Berlin. Tagesgrenze: HH:MM, nicht zwischen 02:00 und 02:59.',
+    'Der Wert fehlt oder ist ungültig. Name: eine Zeile ohne Steuerzeichen. Zeitzone: wie Europe/Berlin. Tagesgrenze: HH:MM, nicht zwischen 02:00 und 02:59. Adresse: je eine kurze Zeile ohne Steuerzeichen. Telefon: nur Ziffern und die Zeichen + / ( ) - und Leerzeichen.',
 };

@@ -23,4 +23,14 @@ describe('menu import entry', () => {
     const using = files.filter((file) => /\bimportMenu\b/.test(readFileSync(file, 'utf8')));
     expect(using).toEqual([]);
   });
+
+  // Die Betreiber-Skripte schreiben mit fester Rolle (Karte, Adresse und Telefon); keine Route darf sie einbinden.
+  it('keeps the operator scripts out of the API', () => {
+    const using = sourceFiles(API_SRC).filter((file) =>
+      /\bimportWithContact\b|(?:from|import)\s*\(?\s*['"][./]*\/ops\//.test(
+        readFileSync(file, 'utf8'),
+      ),
+    );
+    expect(using).toEqual([]);
+  });
 });

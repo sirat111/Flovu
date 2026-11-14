@@ -17,6 +17,7 @@ import {
   type MenuImportCounts,
   type MenuImportFiles,
   type MenuImportPlan,
+  type TenantContactValues,
   type TenantIdentity,
 } from '@fluvo/schemas';
 import { invitationLink } from '../src/invitation-link.js';
@@ -36,16 +37,18 @@ import {
 import type { CreateTenantPorts } from './run-create-tenant.js';
 
 // Ablauf von `pnpm onboard`, ohne Prozess-Seiteneffekte: Ordner, Datenbank, Kern-Befehle und Ausgabe kommen als
-// Ports herein. Erst werden die Dateien geprüft, ganz ohne Datenbank; ohne `--apply` endet der Lauf dort. Mit
+// Ports herein. Erst werden die Dateien geprüft, ganz ohne Datenbank; der Probelauf endet dort. Mit
 // `--apply` entsteht das Restaurant (Wartungsverbindung), dann die Karte (Laufzeitrolle, genau dieses Restaurant),
 // zuletzt auf Wunsch die Einladung. Ist das Restaurant angelegt, steht seine Tenant-ID auf stdout, bevor etwas
 // anderes scheitern kann, und jede spätere Fehlermeldung sagt, wie es ohne zweites Restaurant weitergeht.
 //
 // Mit `--tenant` geht die Karte in ein schon angelegtes Restaurant. Davor wird `restaurant.csv` mit dem Restaurant
 // unter dieser ID verglichen: Eine vertippte ID soll nie Karte und Einladung in ein fremdes Restaurant lenken.
+// `--tenant` mit `--invite` ohne `--apply` stellt nur die Einladung aus, nach demselben Abgleich und nur, wenn die
+// Karte schon gefüllt ist.
 //
-// Name des Restaurants, Ordnerpfad und Zelleninhalte gehen nie in eine Meldung (Zeitzone und Tagesgrenze der
-// Zusammenfassung sind geprüfte, personenfreie Werte); der Link nur in die Erfolgszeile.
+// Name des Restaurants, Adresse, Telefon, Ordnerpfad und Zelleninhalte gehen nie in eine Meldung (Zeitzone und
+// Tagesgrenze der Zusammenfassung sind geprüfte, personenfreie Werte); der Link nur in die Erfolgszeile.
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -54,26 +57,33 @@ export interface OnboardPorts extends CreateTenantPorts {
   // Liest als Laufzeitrolle das Restaurant unter dieser ID; `undefined`, wenn es dort keines gibt. Ein Lesefehler
   // wird geworfen und nie als „gibt es nicht" gedeutet.
   readTenant(tenantId: string): Promise<TenantIdentity | undefined>;
-  // Importiert unter der Laufzeitrolle in genau dieses Restaurant.
+  // Importiert unter der Laufzeitrolle in genau dieses Restaurant und setzt in derselben Transaktion Adresse und
+  // Telefon, wenn `contact` sie nennt. Lehnt der Import ab, bleibt auch daran alles, wie es war.
   importMenu(
     tenantId: string,
     plan: MenuImportPlan,
     deps: OpsDeps,
     options: ImportMenuOptions,
+    contact: TenantContactValues | undefined,
   ): Promise<ImportMenuResult>;
+  // Hat das Restaurant unter dieser ID noch keine Kategorie und kein Gericht?
+  menuIsEmpty(tenantId: string): Promise<boolean>;
 }
 
 type Files = Extract<CustomerFolder, { kind: 'ok' }>['files'];
 
-interface Checked {
+interface CheckedTenant {
   readonly tenant: CreateTenantInput;
+  readonly contact: TenantContactValues | undefined;
+}
+
+interface Checked extends CheckedTenant {
   readonly plan: MenuImportPlan;
   readonly sourceSha256: string;
 }
 
 const UNREADABLE =
   'Die Datei lässt sich nicht lesen (kein Zugriff, eine symbolische Verknüpfung, oder es ist keine Datei).';
-const INVITE_LATER = 'über POST /invitations mit Betreiber-Schlüssel';
 
 // Eine Meldung im Raster Datei · Zeile · Spalte · Grund.
 function gridLine(
@@ -97,8 +107,8 @@ function bytesOf(files: Files, name: CustomerFileName): Uint8Array | undefined {
 }
 
 // Eine zu große oder unlesbare Datei gilt nicht als fehlend; ohne sie wären alle weiteren Meldungen Folgefehler.
-function blockedFiles(files: Files): string[] {
-  return CUSTOMER_FILES.flatMap((name) => {
+function blockedFiles(files: Files, names: readonly CustomerFileName[]): string[] {
+  return names.flatMap((name) => {
     const kind = files[name].kind;
     if (kind === 'too_large') {
       const text =
@@ -111,9 +121,27 @@ function blockedFiles(files: Files): string[] {
   });
 }
 
+// Prüft nur `restaurant.csv`, ohne Datenbank; für die Einladung allein spielen die Kartendateien keine Rolle.
+// `undefined`: Es gab Fehler, sie stehen auf stdout.
+function checkTenantSheet(files: Files, io: OpsIo): CheckedTenant | undefined {
+  const blocked = blockedFiles(files, [TENANT_SHEET]);
+  if (blocked.length > 0) {
+    blocked.forEach((line) => {
+      io.out(line);
+    });
+    return undefined;
+  }
+  const tenant = planTenantImport(bytesOf(files, TENANT_SHEET));
+  if (tenant.ok) return { tenant: tenant.input, contact: tenant.contact };
+  for (const e of tenant.errors) {
+    io.out(gridLine('Fehler', e.sheet, e.row, e.column, TENANT_SHEET_ISSUE_TEXT[e.reason]));
+  }
+  return undefined;
+}
+
 // Prüft die Dateien ohne Datenbank und schreibt Fehler und Hinweise auf stdout. `undefined`: Es gab Fehler.
 async function checkFiles(files: Files, io: OpsIo): Promise<Checked | undefined> {
-  const blocked = blockedFiles(files);
+  const blocked = blockedFiles(files, CUSTOMER_FILES);
   if (blocked.length > 0) {
     blocked.forEach((line) => {
       io.out(line);
@@ -147,6 +175,7 @@ async function checkFiles(files: Files, io: OpsIo): Promise<Checked | undefined>
 
   return {
     tenant: tenant.input,
+    contact: tenant.contact,
     plan: menu.plan,
     sourceSha256: await menuImportSourceSha256(menuFiles),
   };
@@ -163,9 +192,16 @@ function resume(tenantId: string): string {
   return `Befehl nicht ohne --tenant wiederholen, sonst entsteht ein zweites Restaurant. Nachholen mit: ${resumeCommand(tenantId)}`;
 }
 
+// Der Aufruf, der für ein eingerichtetes Restaurant nur die Einladung ausstellt.
+function inviteCommand(tenantId: string): string {
+  return `${ONBOARD_COMMAND} --dir <Kunden-Ordner> --tenant ${tenantId} --invite`;
+}
+
 // Ein Import ist eine einzige Transaktion: Ein zweiter Lauf importiert entweder, oder er meldet eine gefüllte Karte.
 // Bei einem eben angelegten Restaurant hat noch niemand sonst Zugang; dann ging der erste Import durch.
-const SECOND_RUN = `Meldet der zweite Lauf menu_not_empty, ist die Karte schon vollständig importiert; die Einladung dann ${INVITE_LATER} nachholen.`;
+function secondRun(tenantId: string): string {
+  return `Meldet der zweite Lauf menu_not_empty, ist die Karte schon vollständig importiert; die Einladung dann mit: ${inviteCommand(tenantId)}`;
+}
 
 function reportRefusedImport(
   result: Extract<ImportMenuResult, { ok: false }>,
@@ -195,7 +231,7 @@ function reportRefusedImport(
   }
   io.err(
     result.error === 'menu_not_empty'
-      ? `Karte nicht importiert (menu_not_empty): Die Karte dieses Restaurants ist nicht leer. Nichts geändert. Ist sie schon vollständig und fehlt nur die Einladung: ${INVITE_LATER} nachholen.`
+      ? `Karte nicht importiert (menu_not_empty): Die Karte dieses Restaurants ist nicht leer. Nichts geändert. Ist sie schon vollständig und fehlt nur die Einladung: ${inviteCommand(tenantId)}`
       : 'Karte nicht importiert (menu_not_found): Dieses Restaurant hat keine Karte. Nichts geändert.',
   );
 }
@@ -253,6 +289,8 @@ function reportDryRun(checked: Checked, createdNow: boolean, io: OpsIo): void {
   io.out(
     `Restaurant       Zeitzone ${checked.tenant.timezone}, Tagesgrenze ${checked.tenant.business_day_cutoff}`,
   );
+  // Nur ob, nie was: Adresse und Telefon stehen in keiner Ausgabe.
+  io.out(`Adresse, Telefon ${checked.contact === undefined ? 'nicht angegeben' : 'angegeben'}`);
   io.out(`Karte            ${countsLine(countMenuImport(checked.plan))}`);
   io.out(
     createdNow
@@ -265,7 +303,7 @@ function reportDryRun(checked: Checked, createdNow: boolean, io: OpsIo): void {
 async function runtimeReady(env: Env, ports: OnboardPorts, io: OpsIo): Promise<boolean> {
   if (isTestEnvironment(env)) {
     io.err(
-      'Abbruch: Testumgebung gesetzt (VITEST oder NODE_ENV=test) — der Import liefe gegen die Test-Datenbank. Ohne diese Variablen erneut starten.',
+      'Abbruch: Testumgebung gesetzt (VITEST oder NODE_ENV=test) — der Lauf ginge gegen die Test-Datenbank. Ohne diese Variablen erneut starten.',
     );
     return false;
   }
@@ -311,28 +349,83 @@ async function resolveTenant(
   return undefined;
 }
 
+// `afterImport`: Die Einladung folgt im selben Lauf auf den Import; sonst steht sie für sich.
 async function invite(
   tenantId: string,
+  afterImport: boolean,
   ports: OnboardPorts,
   deps: OpsDeps,
   io: OpsIo,
 ): Promise<number> {
-  const catchUp = (reason: string): string =>
-    `Karte importiert, Einladung fehlgeschlagen (${reason}) – ${INVITE_LATER} für Tenant-ID ${tenantId} nachholen; den Befehl nicht wiederholen.`;
   let invitation: CreateInvitationResult;
   try {
     invitation = await ports.createInvitation({ tenantId, purpose: 'owner_setup' }, deps);
   } catch (error) {
-    io.err(catchUp(safeFailureSummary(error)));
+    // Ein Wurf sagt nicht, ob die Einladung entstanden ist: Sie kann gelten, ohne dass ihr Link je ankam.
+    io.err(
+      `${afterImport ? 'Karte importiert. ' : ''}Einladung: Ausgang unklar (${safeFailureSummary(error)}).${afterImport ? ' Den Befehl mit --apply nicht wiederholen.' : ''} Erneut versuchen mit: ${inviteCommand(tenantId)}`,
+    );
+    io.err(
+      'Meldet dieser Lauf owner_exists, gibt es schon einen Inhaber, womöglich aus dem Lauf eben; dann ist sein Link verloren.',
+    );
     return 1;
   }
-  if (!invitation.ok) {
-    io.err(catchUp(invitation.error));
+  if (invitation.ok) {
+    io.out(`Einladungs-Link  ${invitationLink(invitation.token)}`);
+    io.out(
+      '  einmalig, gilt 7 Tage; an die Adresse des Servers anhaengen und von Hand weitergeben',
+    );
+    return 0;
+  }
+  if (invitation.error === 'owner_exists') {
+    io.err(
+      `${afterImport ? 'Karte importiert, aber keine' : 'Keine'} zweite Einladung ausgestellt (owner_exists): Für dieses Restaurant gibt es schon einen Inhaber, auch wenn seine offene Einladung noch nicht eingelöst ist. Liegt ihr Link nicht vor, stellt POST /invitations mit Betreiber-Schlüssel und der Nutzer-ID des Inhabers einen neuen aus.`,
+    );
     return 1;
   }
-  io.out(`Einladungs-Link  ${invitationLink(invitation.token)}`);
-  io.out('  einmalig, gilt 7 Tage; an die Adresse des Servers anhaengen und von Hand weitergeben');
-  return 0;
+  // Eine Ablehnung des Kerns: Es ist sicher nichts entstanden.
+  io.err(
+    afterImport
+      ? `Karte importiert, Einladung fehlgeschlagen (${invitation.error}); keine ausgestellt. Den Befehl mit --apply nicht wiederholen; die Einladung nachholen mit: ${inviteCommand(tenantId)}`
+      : `Einladung fehlgeschlagen (${invitation.error}); keine ausgestellt, nichts geändert.`,
+  );
+  return 1;
+}
+
+// Nur die Einladung, für ein schon eingerichtetes Restaurant: `restaurant.csv` muss zu ihm passen, und seine Karte
+// darf nicht mehr leer sein. Angelegt, importiert und an den Stammdaten geändert wird nichts.
+async function inviteAlone(
+  tenantId: string,
+  files: Files,
+  env: Env,
+  ports: OnboardPorts,
+  deps: OpsDeps,
+  io: OpsIo,
+): Promise<number> {
+  const checked = checkTenantSheet(files, io);
+  if (checked === undefined) {
+    io.out(`Nichts geändert. ${TENANT_SHEET} berichtigen und erneut versuchen.`);
+    return 1;
+  }
+  if (!(await runtimeReady(env, ports, io))) return 1;
+  if (!(await matchesExistingTenant(ports, tenantId, checked.tenant, io))) return 1;
+
+  let empty: boolean;
+  try {
+    empty = await ports.menuIsEmpty(tenantId);
+  } catch (error) {
+    io.err(
+      `Ausgang unklar (${safeFailureSummary(error)}): Die Karte ließ sich nicht lesen. Keine Einladung ausgestellt; denselben Befehl erneut ausführen.`,
+    );
+    return 1;
+  }
+  if (empty) {
+    io.err(
+      `Abbruch: Die Karte dieses Restaurants ist leer, keine Einladung ausgestellt. Erst importieren: ${resumeCommand(tenantId)}`,
+    );
+    return 1;
+  }
+  return invite(tenantId, false, ports, deps, io);
 }
 
 export async function runOnboard(
@@ -352,6 +445,10 @@ export async function runOnboard(
       'Abbruch: Der Kunden-Ordner aus --dir wurde nicht gefunden oder ist kein gewöhnlicher Ordner.',
     );
     return 1;
+  }
+
+  if (args.tenantId !== undefined && args.invite && !args.apply) {
+    return inviteAlone(args.tenantId, folder.files, env, ports, deps, io);
   }
 
   const checked = await checkFiles(folder.files, io);
@@ -374,17 +471,23 @@ export async function runOnboard(
 
   let imported: ImportMenuResult;
   try {
-    imported = await ports.importMenu(tenantId, checked.plan, deps, {
-      apply: true,
-      sourceSha256: checked.sourceSha256,
-    });
+    imported = await ports.importMenu(
+      tenantId,
+      checked.plan,
+      deps,
+      { apply: true, sourceSha256: checked.sourceSha256 },
+      checked.contact,
+    );
   } catch (error) {
     io.err(`Import-Ausgang unklar (${safeFailureSummary(error)}); Restaurant ${tenantId}.`);
-    io.err(
-      createdNow
-        ? `${resume(tenantId)} ${SECOND_RUN}`
-        : `Den Befehl erneut ausführen. Meldet er menu_not_empty, ist die Karte nicht mehr leer; dann im Inhaber-Bereich prüfen, ob sie vollständig ist.`,
-    );
+    if (createdNow) {
+      io.err(resume(tenantId));
+      io.err(secondRun(tenantId));
+    } else {
+      io.err(
+        `Den Befehl erneut ausführen. Meldet er menu_not_empty, ist die Karte nicht leer; ob sie vollständig ist, zeigt der Inhaber-Bereich. Den Zugang dafür gibt die Einladung: ${inviteCommand(tenantId)}`,
+      );
+    }
     return 1;
   }
   if (!imported.ok) {
@@ -392,5 +495,5 @@ export async function runOnboard(
     return 1;
   }
   io.out(`Karte importiert ${countsLine(imported.counts)}`);
-  return args.invite ? invite(tenantId, ports, deps, io) : 0;
+  return args.invite ? invite(tenantId, true, ports, deps, io) : 0;
 }

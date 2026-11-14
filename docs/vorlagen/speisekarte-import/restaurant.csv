@@ -1,2 +1,2 @@
-﻿Name;Zeitzone;Tagesgrenze;Hinweis
-Testpizzeria Beispiel (erfunden);Europe/Berlin;04:00;Tagesgrenze = Uhrzeit, ab der eine Bestellung zum neuen Geschäftstag zählt
+﻿Name;Zeitzone;Tagesgrenze;Straße und Hausnummer;PLZ;Ort;Telefon;Hinweis
+Testpizzeria Beispiel (erfunden);Europe/Berlin;04:00;Teststraße 1;00000;Testhausen;+49 30 23125 000;Tagesgrenze = Uhrzeit, ab der eine Bestellung zum neuen Geschäftstag zählt. Adresse und Telefon stehen im Fuß des Bons und dürfen leer bleiben
