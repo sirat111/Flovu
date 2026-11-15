@@ -91,7 +91,7 @@ Aus Briefing §4 übernommen. Diese Wahl ist **Arbeitsgrundlage [STACK]**, kein 
 | Bon-Druck | **offen, AP-002** — Star CloudPRNT war die [STACK]-Annahme; der Pilot hat jedoch ein Android-Handgerät mit eingebautem 58-mm-Drucker, nicht den angenommenen Netzwerk-Drucker (AP-002) | Ziel bleibt „keine zu wartende Software im Laden"; welches Gerät und welcher Weg trägt, entscheidet der Test AP-002 (Q8). |
 | TSE (Kassen-Sicherung) | **fiskaly** per API, hinter `FiscalProvider`-Adapter | Cloud-TSE statt eigener Hardware; austauschbar. |
 | SaaS-Abrechnung | **Stripe Billing** mit Metern (nutzungsbasiert) | Rechnet die verbrauchten KI-Minuten automatisch ab. |
-| Hosting | **Hetzner (Deutschland)**, Docker, Deploy mit Coolify oder Kamal | EU-Hosting; Docker hält die Wahl „selbst betreiben oder Managed-Dienst" offen. |
+| Hosting | **netcup (Deutschland)**, Docker, Deploy mit Docker Compose und eigenem Befehl ([ADR 0059](../../decisions/0059-pilot-betrieb-server-auslieferung-sicherung.md)) | EU-Hosting; Docker hält die Wahl „selbst betreiben oder Managed-Dienst" offen. |
 | Überwachung | **Sentry** (EU-Region), strukturierte Logs **ohne** Personendaten | Fehler früh sehen — ohne dass Kundendaten in Logs geraten. |
 | Login | Inhaber per E-Mail-Link; Personal per PIN bzw. QR-Token | Kein Passwort-Aufwand für wechselndes Personal (Q11). |
 
@@ -138,7 +138,7 @@ Dass **jede Tabelle `tenant_id` trägt und die Datenbank fremde Mandanten per RL
 
 *Die folgenden Zahlen sind eine **begründete Schätzung**, ausdrücklich **keine Messung.** Sie dienen nur der Größenordnung und müssen mit der echten Karte und einem Lasttest belegt werden.*
 
-**Annahmen:** Ein Restaurant wie der Pilot macht ~120 Bestellungen/Tag, verteilt über mehrere Stunden mit Spitzen um die Essenszeiten. Selbst in der Spitze sind das grob **eine Bestellung pro Minute** — je Bestellung ein `createOrder` und wenige Ereignisse, also sehr wenige Schreibvorgänge. Eine mittelgroße Hetzner-Maschine (wenige Rechenkerne, ~16–32 GB Speicher) mit einer PostgreSQL bewältigt einfache Transaktionen dieser Art mit großem Abstand.
+**Annahmen:** Ein Restaurant wie der Pilot macht ~120 Bestellungen/Tag, verteilt über mehrere Stunden mit Spitzen um die Essenszeiten. Selbst in der Spitze sind das grob **eine Bestellung pro Minute** — je Bestellung ein `createOrder` und wenige Ereignisse, also sehr wenige Schreibvorgänge. Eine mittelgroße Maschine (wenige Rechenkerne, ~16–32 GB Speicher) mit einer PostgreSQL bewältigt einfache Transaktionen dieser Art mit großem Abstand.
 
 **Schätzung (so markiert):** Die begrenzende Größe ist **nicht** die Rechenlast pro Bestellung, sondern die Zahl der **gleichzeitig offenen Verbindungen** (Live-Verbindungen der Tablets, Drucker-Abfragen, Datenbank-Verbindungen). Unter diesen Annahmen erscheint eine Größenordnung von **grob mehreren Dutzend bis wenige hundert Restaurants** dieser Größe auf **einem** Server plus **einer** Postgres plausibel — bevor der erste Ausbauschritt nötig wird. Diese Spanne ist bewusst weit und **muss** durch Messung ersetzt werden.
 
@@ -166,12 +166,12 @@ Erst weit jenseits des Pilotbereichs käme eine Aufteilung der Datenbank je Mand
 
 Aus Briefing §4 und §6.
 
-- **Hosting:** Hetzner in Deutschland (EU), alles in **Docker** (Container = abgeschlossene, überall gleich startende Programmpakete). Deploy mit Coolify oder Kamal.
+- **Hosting:** netcup in Deutschland (EU), alles in **Docker** (Container = abgeschlossene, überall gleich startende Programmpakete). Deploy mit Docker Compose und eigenem Befehl ([ADR 0059](../../decisions/0059-pilot-betrieb-server-auslieferung-sicherung.md)).
 - **Datenbank:** eine PostgreSQL; wahlweise selbst betrieben oder als Managed-Dienst eines EU-Anbieters (Docker hält beides offen, Q — „selbst vs. managed" im Briefing §8).
 - **Backups:** **täglich und getestet** — ein Backup, das nie zurückgespielt wurde, zählt nicht.
 - **Monitoring:** Sentry (EU-Region) für Fehler, strukturierte Logs **ohne** personenbezogene Daten (Regel 8, security.md).
 
-**Minimal für den Piloten reicht:** **ein** Hetzner-Server mit Docker, **eine** PostgreSQL mit getäglichem, getestetem Backup, Sentry (EU) und eine einfache Erreichbarkeitsprüfung. Read-Replica, Pooler und ein zweiter Prozess (Abschnitt 4.4) sind erst bei Wachstum nötig — nicht im Piloten.
+**Minimal für den Piloten reicht:** **ein** Server mit Docker, **eine** PostgreSQL mit getäglichem, getestetem Backup, Sentry (EU) und eine einfache Erreichbarkeitsprüfung. Read-Replica, Pooler und ein zweiter Prozess (Abschnitt 4.4) sind erst bei Wachstum nötig — nicht im Piloten.
 
 ---
 

@@ -25,6 +25,8 @@
 - [ ] Auskunft und Löschung per Rufnummer, auch über gemerkte Orte und Kundeneinträge
 - [ ] Löschen entfernt die Personendaten (Klasse a), der Beleg (Klasse b) bleibt
 - [ ] Löschfristen laufen als Job, Frist ist Einstellung
+- [ ] Löschregister liegt unabhängig von der Datenbank-Sicherung (nur anfügen, nur interne IDs) und wird nach einem Rückspielen vor dem Start angewendet (ADR 0059)
+- [ ] Das Löschkonzept nennt die Fehlerprotokolle auf dem Server: keine Löschung je Person, Verfall nach Frist (ADR 0060 Abschnitt 7, Q45)
 
 ## Team
 

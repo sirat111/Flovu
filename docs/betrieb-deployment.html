@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fluvo ins Internet bringen</title>
+<style>
+  :root{
+    --bg:#f4f6f8; --card:#ffffff; --ink:#16202b; --muted:#566373; --line:#d6dde5;
+    --teal:#2dd4bf; --teal-soft:#d8f5f0; --teal-ink:#0b5d55;
+    --blue:#1d4ed8; --blue-soft:#e0e9fe;
+    --violet:#6d28d9; --violet-soft:#ece4fc;
+    --amber:#a85a06; --amber-soft:#fdefd6;
+    --red:#b42323; --red-soft:#fde3e3;
+    --green:#15763a; --green-soft:#dcf5e4;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#0f141a; --card:#18212b; --ink:#e7edf3; --muted:#9aa8b8; --line:#2b3948;
+      --teal:#2dd4bf; --teal-soft:#113a36; --teal-ink:#7fe9db;
+      --blue:#93b4ff; --blue-soft:#1a2a52;
+      --violet:#c3a8ff; --violet-soft:#2c2050;
+      --amber:#f4b65a; --amber-soft:#3c2c10;
+      --red:#ff9494; --red-soft:#451a1a;
+      --green:#72dc92; --green-soft:#143823;
+    }
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  main{max-width:1080px;margin:0 auto;padding:0 16px 96px}
+  header.hero{background:var(--teal);color:#0b2a27;padding:40px 16px 34px}
+  header.hero .in{max-width:1080px;margin:0 auto}
+  header.hero h1{font-size:clamp(1.7rem,4vw,2.5rem);line-height:1.15;margin:0 0 10px;letter-spacing:-.01em}
+  header.hero p{margin:0;max-width:64ch;font-size:1.05rem}
+  header.hero .meta{margin-top:14px;font-size:.85rem;opacity:.85}
+  nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);margin:0 -16px;padding:10px 16px;display:flex;gap:8px;overflow-x:auto}
+  nav a{flex:none;font-size:.86rem;text-decoration:none;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:999px;padding:5px 12px}
+  nav a:hover{border-color:var(--teal-ink)}
+  h2{font-size:1.45rem;line-height:1.25;margin:52px 0 4px;display:flex;align-items:center;gap:10px}
+  h2 .n{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--teal);color:#0b2a27;font-size:.95rem;font-weight:800}
+  h3{font-size:1.02rem;margin:0 0 4px}
+  p{margin:8px 0}
+  .lead{color:var(--muted);max-width:72ch;margin:4px 0 16px}
+  code{font:.86em ui-monospace,Consolas,monospace;background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:1px 5px;white-space:nowrap}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin:14px 0}
+  .small{font-size:.86rem;color:var(--muted)}
+  .note{border-left:4px solid var(--amber);background:var(--amber-soft);border-radius:10px;padding:10px 14px;margin:14px 0}
+  .note.info{border-color:var(--blue);background:var(--blue-soft)}
+  .note.ok{border-color:var(--green);background:var(--green-soft)}
+
+  /* Der Weg */
+  .road{display:grid;grid-template-columns:1fr auto 1fr auto 1fr auto 1fr;gap:8px;align-items:stretch}
+  .stop{border:2px solid var(--line);border-radius:14px;padding:12px;background:var(--card)}
+  .stop .ico{font-size:1.6rem;line-height:1}
+  .stop b{display:block;margin:4px 0 2px}
+  .stop span{font-size:.88rem;color:var(--muted)}
+  .go{display:grid;place-items:center;font-size:1.4rem;color:var(--muted)}
+
+  /* Architektur */
+  .arch{display:grid;grid-template-columns:1fr auto 1.6fr auto 1fr;gap:10px;align-items:stretch}
+  .box{border:2px solid var(--line);border-radius:14px;padding:12px;background:var(--card)}
+  .box.blue{border-color:var(--blue);background:var(--blue-soft)}
+  .box.teal{border-color:var(--teal-ink);background:var(--teal-soft)}
+  .box.violet{border-color:var(--violet);background:var(--violet-soft)}
+  .box.amber{border-color:var(--amber);background:var(--amber-soft)}
+  .box.green{border-color:var(--green);background:var(--green-soft)}
+  .box ul{margin:6px 0 0;padding-left:18px}
+  .box li{font-size:.9rem;margin:2px 0}
+  .stack{display:grid;gap:10px}
+  .part{background:var(--card);border:1px dashed var(--muted);border-radius:10px;padding:8px 10px;margin-top:8px;font-size:.9rem}
+  .part b{display:block}
+  .link{display:grid;place-items:center;text-align:center;font-size:.78rem;color:var(--muted);min-width:66px}
+  .link i{font-style:normal;font-size:1.5rem;color:var(--ink);line-height:1}
+  .server{border:3px solid var(--ink);border-radius:18px;padding:18px 14px 14px;position:relative;margin:6px 0}
+  .server>.tag{position:absolute;top:-13px;left:16px;background:var(--ink);color:var(--bg);font-size:.8rem;font-weight:700;border-radius:6px;padding:2px 10px}
+  .g3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .g2{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+  .down{text-align:center;color:var(--muted);font-size:.8rem;margin:6px 0}
+  .down i{display:block;font-style:normal;font-size:1.3rem;color:var(--ink);line-height:1}
+
+  table{width:100%;border-collapse:collapse;font-size:.92rem}
+  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:.76rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+  tr:last-child td{border-bottom:0}
+  .wrap{overflow-x:auto}
+
+  /* Arbeitspakete */
+  .phase{display:flex;align-items:center;gap:10px;margin:28px 0 4px;font-weight:800;font-size:1.05rem}
+  .phase::after{content:"";flex:1;height:2px;background:var(--line)}
+  .ap{display:grid;grid-template-columns:86px 1fr;gap:14px;background:var(--card);border:1px solid var(--line);border-left:6px solid var(--teal);border-radius:14px;padding:14px;margin:10px 0}
+  .ap.wait{border-left-color:var(--amber)}
+  .ap.law{border-left-color:var(--violet)}
+  .ap.done{border-left-color:var(--green)}
+  .ap .id{font-weight:800;font-size:1.05rem;line-height:1.2}
+  .ap .id small{display:block;font-weight:600;font-size:.74rem;color:var(--muted);margin-top:4px}
+  .ap h3{margin-bottom:2px}
+  .ap p{margin:4px 0;font-size:.94rem}
+  .who{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+  .who div{background:var(--bg);border-radius:9px;padding:7px 10px;font-size:.88rem}
+  .who b{display:block;font-size:.74rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+  .pill{display:inline-block;font-size:.74rem;font-weight:700;border-radius:999px;padding:2px 9px;white-space:nowrap;vertical-align:middle;margin-left:4px}
+  .p-ok{background:var(--green-soft);color:var(--green)}
+  .p-part{background:var(--amber-soft);color:var(--amber)}
+  .p-no{background:var(--red-soft);color:var(--red)}
+  .p-you{background:var(--blue-soft);color:var(--blue)}
+  .p-law{background:var(--violet-soft);color:var(--violet)}
+
+  /* Schritte */
+  .steps{counter-reset:s;display:grid;gap:8px}
+  .step{counter-increment:s;display:grid;grid-template-columns:42px 1fr;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:11px 12px}
+  .step::before{content:counter(s);display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:var(--teal-soft);border:2px solid var(--teal-ink);color:var(--teal-ink);font-weight:800}
+  .step .where{font-size:.74rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+  .step p{margin:2px 0 0;font-size:.93rem}
+
+  /* Wochenplan */
+  .week{display:grid;grid-template-columns:120px repeat(7,1fr);gap:4px;font-size:.8rem;align-items:center}
+  .week .h{font-weight:700;color:var(--muted);text-align:center}
+  .week .l{font-weight:600}
+  .bar{height:26px;border-radius:7px;background:var(--teal);color:#0b2a27;font-weight:700;display:grid;place-items:center}
+  .bar.a{background:var(--amber-soft);color:var(--amber);border:1px solid var(--amber)}
+  .bar.v{background:var(--violet-soft);color:var(--violet);border:1px solid var(--violet)}
+
+  .dec{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+  .dec .box h3{display:flex;gap:8px;align-items:center}
+  dl{display:grid;grid-template-columns:minmax(120px,200px) 1fr;gap:6px 14px;margin:0}
+  dt{font-weight:700}
+  dd{margin:0;color:var(--muted)}
+
+  @media (max-width:780px){
+    .road,.arch{grid-template-columns:1fr}
+    .go,.link i{transform:rotate(90deg)}
+    .link{min-width:0}
+    .g3,.g2,.dec,.who{grid-template-columns:1fr}
+    .ap{grid-template-columns:1fr}
+    .week{grid-template-columns:90px repeat(7,1fr);font-size:.7rem}
+    dl{grid-template-columns:1fr}
+    dd{margin-bottom:6px}
+  }
+</style>
+</head>
+<body>
+<header class="hero"><div class="in">
+  <h1>fluvo ins Internet bringen</h1>
+  <p>Wie die Software aufgebaut ist, was davon auf den Server kommt, welche Arbeitspakete dafür nötig sind und was jedes einzelne tut. Geschrieben für dich, ohne Vorwissen.</p>
+  <div class="meta">Stand 14.11.2026 · gelesen aus dem Code-Repo · D1–D8 stehen als AP-152 bis AP-159 in der Übersicht (Epic AP-151), Status „vorgeschlagen“</div>
+</div></header>
+<main>
+<nav>
+  <a href="#weg">1 · Der Weg</a><a href="#aufbau">2 · Aufbau der Software</a><a href="#server">3 · Auf dem Server</a><a href="#pakete">4 · Arbeitspakete</a><a href="#ablauf">5 · Ein Deployment</a><a href="#plan">6 · Zeitplan</a><a href="#entscheiden">7 · Deine Entscheidungen</a><a href="#begriffe">Begriffe</a>
+</nav>
+
+<!-- 1 -->
+<h2 id="weg"><span class="n">1</span>Der Weg in einem Bild</h2>
+<p class="lead">Deployment heißt: Die Software zieht von deinem Rechner auf einen gemieteten Server um, damit Tablet und Drucker im Restaurant sie über das Internet erreichen.</p>
+<div class="card">
+  <div class="road">
+    <div class="stop"><div class="ico">💻</div><b>Dein Rechner</b><span>Hier entsteht der Code. Heute läuft fluvo nur hier.</span></div>
+    <div class="go">→</div>
+    <div class="stop"><div class="ico">📦</div><b>GitHub</b><span>Lagert den Code, prüft ihn automatisch und baut das fertige Paket.</span></div>
+    <div class="go">→</div>
+    <div class="stop"><div class="ico">🖥️</div><b>Server</b><span>Ein gemieteter Rechner in Deutschland, der rund um die Uhr läuft.</span></div>
+    <div class="go">→</div>
+    <div class="stop"><div class="ico">🍕</div><b>Restaurant</b><span>Tablet und Bon-Drucker rufen die Adresse des Servers auf.</span></div>
+  </div>
+</div>
+<div class="note info"><b>Das Wichtigste vorweg:</b> Den Code kannst du jederzeit neu aufspielen, er liegt in GitHub. Die Bestellungen in der Datenbank gibt es nur einmal. Darum geht ein großer Teil der Arbeit in die Sicherung der Datenbank.</div>
+
+<!-- 2 -->
+<h2 id="aufbau"><span class="n">2</span>Wie die Software aufgebaut ist</h2>
+<p class="lead">fluvo ist <b>ein Programm</b> und <b>eine Datenbank</b>. Das Programm besteht innen aus mehreren Teilen, läuft aber als ein Stück. Das macht das Deployment einfach: Es gibt nur eine Sache zu starten.</p>
+<div class="card">
+  <div class="arch">
+    <div class="stack">
+      <div class="box blue"><h3>📱 Tablet</h3><ul><li>Annahme-App und Inhaber-Bereich</li><li>läuft im Browser, nichts wird installiert</li></ul></div>
+      <div class="box blue"><h3>🖨️ Bon-Drucker</h3><ul><li>fragt alle paar Sekunden: „Gibt es einen Bon?“</li></ul></div>
+    </div>
+    <div class="link"><i>⇄</i>Internet,<br>verschlüsselt</div>
+    <div class="box teal">
+      <h3>⚙️ Das fluvo-Programm</h3>
+      <div class="part"><b>Auslieferung</b>schickt die Tablet-App an den Browser</div>
+      <div class="part"><b>Schnittstelle</b>nimmt Anfragen an: Anmelden, Bestellungen, Speisekarte</div>
+      <div class="part"><b>Kern</b>alle Regeln: Bestellung anlegen, Preise rechnen, Status, Tagesabschluss</div>
+      <div class="part"><b>Verteiler</b>meldet jede Sekunde neue Ereignisse an die Module</div>
+      <div class="part"><b>Modul Druck</b>macht aus einer Bestellung einen Bon für den Drucker</div>
+    </div>
+    <div class="link"><i>⇄</i>liest und<br>schreibt</div>
+    <div class="box violet"><h3>🗄️ Datenbank</h3><ul><li>PostgreSQL</li><li>alle Restaurants in einer Datenbank, streng getrennt</li><li>jede Bestellung mit lückenlosem Protokoll</li></ul></div>
+  </div>
+</div>
+
+<div class="card wrap">
+  <h3>Die Teile im Repo und was beim Deployment mit ihnen passiert</h3>
+  <table>
+    <thead><tr><th>Teil</th><th>Ordner</th><th>Was es ist</th><th>Was beim Deployment passiert</th></tr></thead>
+    <tbody>
+      <tr><td><b>Tablet-App</b></td><td><code>apps/web-staff</code></td><td>Die Oberfläche für Annahme und Inhaber</td><td>Wird einmal fertig gebaut und ins Paket gelegt. Der Server schickt sie an jedes Tablet. Tablets holen neue Fassungen selbst.</td></tr>
+      <tr><td><b>Server-Programm</b></td><td><code>apps/api</code></td><td>Auslieferung, Schnittstelle, Verteiler</td><td>Das ist der Teil, der auf dem Server gestartet wird. Er prüft beim Start alle Einstellungen und bricht bei Fehlern sofort ab.</td></tr>
+      <tr><td><b>Kern</b></td><td><code>packages/core</code></td><td>Die Geschäftsregeln</td><td>Steckt im Server-Programm, wird nicht eigens gestartet.</td></tr>
+      <tr><td><b>Datenformen</b></td><td><code>packages/schemas</code></td><td>Legt fest, wie eine Bestellung, ein Artikel usw. aussieht</td><td>Steckt im Server-Programm und in der Tablet-App.</td></tr>
+      <tr><td><b>Datenbank-Zugang</b></td><td><code>packages/db</code></td><td>Tabellen, Umbauten, Trennung der Restaurants</td><td>Vor dem Start werden neue Umbauten (Migrationen) in die Datenbank eingespielt.</td></tr>
+      <tr><td><b>Modul Druck</b></td><td><code>packages/modules/printing</code></td><td>Bon-Layout und Druckaufträge</td><td>Steckt im Server-Programm. Der Drucker im Restaurant bekommt die Server-Adresse eingestellt.</td></tr>
+      <tr><td><b>Werkzeuge</b></td><td><code>tools/</code></td><td>Sicherung, Restaurant anlegen, Karten-Import</td><td>Laufen auf dem Server von Hand oder nach Zeitplan.</td></tr>
+    </tbody>
+  </table>
+</div>
+<div class="note"><b>Noch nicht dabei:</b> Die Telefon-KI ist noch nicht gebaut. Der erste Start im Internet wäre deshalb Annahme von Hand plus Bon. Die KI kommt später als weiteres Modul in dasselbe Programm, am Aufbau auf dem Server ändert das nichts.</div>
+
+<!-- 3 -->
+<h2 id="server"><span class="n">3</span>Was auf dem Server laufen wird</h2>
+<p class="lead">Drei Bausteine, jeder in einem eigenen Container. Ein Container ist ein abgeschlossenes Paket, das auf jedem Rechner gleich startet.</p>
+<div class="card">
+  <div class="g3">
+    <div class="box blue"><h3>🌐 Domain</h3><span class="small">Die Adresse, die Tablet und Drucker aufrufen</span></div>
+    <div class="box blue"><h3>📱🖨️ Restaurant</h3><span class="small">Tablet und Drucker</span></div>
+    <div class="box amber"><h3>👀 Wächter von außen</h3><span class="small">prüft jede Minute, ob fluvo antwortet, und meldet sich bei dir</span></div>
+  </div>
+  <div class="down"><i>↓</i>nur verschlüsselt</div>
+  <div class="server">
+    <span class="tag">Gemieteter Server · Linux · Docker</span>
+    <div class="g3">
+      <div class="box amber"><h3>🚪 Türsteher</h3><ul><li>einziger Baustein, den das Internet sieht</li><li>besorgt das Sicherheitszertifikat selbst</li><li>reicht Anfragen an fluvo weiter</li></ul></div>
+      <div class="box teal"><h3>⚙️ fluvo-Programm</h3><ul><li>alles aus Bild 2</li><li>Passwörter kommen aus einer Datei auf dem Server, nie aus dem Code</li></ul></div>
+      <div class="box violet"><h3>🗄️ Datenbank</h3><ul><li>von außen nicht erreichbar</li><li>ein Zugang für den Betrieb, ein zweiter nur für Umbauten</li></ul></div>
+    </div>
+    <div class="g2" style="margin-top:10px">
+      <div class="box"><h3>⏰ Zeitplan</h3><span class="small">stößt Sicherungen und die nächtliche Rückspiel-Probe an</span></div>
+      <div class="box"><h3>🔒 Schutz des Servers</h3><span class="small">Firewall, Anmeldung nur mit Schlüssel, automatische Sicherheits-Updates</span></div>
+    </div>
+  </div>
+  <div class="down"><i>↓</i>verschlüsselte Sicherungen</div>
+  <div class="g2">
+    <div class="box green"><h3>☁️ Zweiter Sicherungsort</h3><span class="small">Speicher bei einem anderen Anbieter in der EU. Brennt der Server ab, sind die Daten noch da.</span></div>
+    <div class="box"><h3>🧪 Testserver</h3><span class="small">Ein zweiter, kleiner Server mit demselben Aufbau. Jede neue Fassung läuft zuerst dort.</span></div>
+  </div>
+</div>
+
+<!-- 4 -->
+<h2 id="pakete"><span class="n">4</span>Die Arbeitspakete und was jedes tut</h2>
+<p class="lead">In dieser Reihenfolge. <b>AP-Nummern</b> gibt es schon in der Übersicht. <b>D1–D8</b> sind die Scheiben des Deployments selbst; in der Übersicht heißen sie AP-152 bis AP-159 (Epic AP-151) und warten auf die Entscheidungen aus AP-149. Die Dauer ist geschätzt.</p>
+
+<div class="phase">A · Vorher fertig werden: sonst steht ein Server ohne Bon da</div>
+
+<div class="ap wait">
+  <div class="id">AP-129<small>freigegeben</small></div>
+  <div><h3>Der Drucker holt seine Bons ab</h3>
+    <p>Baut die Adresse, an der der Drucker nachfragt. Heute entsteht der Druckauftrag schon, aber kein Drucker kann ihn abholen.</p>
+    <p class="small"><b>Für das Deployment:</b> Ohne dieses Paket kommt im Restaurant kein Bon heraus, egal wie gut der Server läuft.</p></div>
+</div>
+<div class="ap wait">
+  <div class="id">AP-119<br>AP-120<small>in Arbeit · vorgeschlagen</small></div>
+  <div><h3>Speisekarte importieren und Restaurant einrichten</h3>
+    <p>AP-119 liest die Karte aus einer Tabelle ein, mit Prüfregeln. AP-120 macht daraus einen Befehl, der ein Restaurant anlegt, die Karte importiert und den Inhaber einlädt.</p>
+    <p class="small"><b>Für das Deployment:</b> Mit diesem Befehl richtest du in Schritt D8 das Pilot-Restaurant auf dem Server ein.</p></div>
+</div>
+<div class="ap done">
+  <div class="id">AP-093<br>AP-076<br>AP-117<small>fertig</small></div>
+  <div><h3>Schon erledigt und für den Betrieb wichtig</h3>
+    <p><b>AP-093:</b> Tablets übernehmen neue Fassungen von selbst. <b>AP-076:</b> Kaputte Datenbank-Verbindungen werden verworfen, statt den Server lahmzulegen. <b>AP-117:</b> Sicherung und Rückspiel-Probe gibt es als Befehle, bisher von Hand.</p></div>
+</div>
+
+<div class="phase">B · Das Deployment bauen</div>
+
+<div class="ap">
+  <div class="id">D1<small>½ Tag</small></div>
+  <div><h3>Server und Adresse bereitstellen</h3>
+    <p>Testserver mieten, Linux absichern (Firewall, Anmeldung nur mit Schlüssel, automatische Updates), Docker installieren. Domain kaufen und auf den Server zeigen lassen.</p>
+    <div class="who"><div><b>Du</b>Server und Domain bestellen, Vertrag zur Auftragsverarbeitung (AVV) mit dem Hoster abschließen</div><div><b>Jarvis</b>Einrichtungs-Schritte als Anleitung und Skript, Prüfung der Absicherung</div></div></div>
+</div>
+<div class="ap">
+  <div class="id">D2<small>½–1 Tag</small></div>
+  <div><h3>Bauplan für das Paket</h3>
+    <p>Schreibt das Rezept (Dockerfile), das aus dem Code ein startfertiges Paket macht: Server-Programm samt fertig gebauter Tablet-App. GitHub baut das Paket nach jeder geprüften Änderung und legt es mit einer Nummer ins Lager.</p>
+    <p class="small"><b>Warum:</b> Auf dem Server läuft dann genau das, was GitHub geprüft hat, und jede alte Fassung bleibt abrufbar.</p></div>
+</div>
+<div class="ap">
+  <div class="id">D3<small>1 Tag · Code im Server</small></div>
+  <div><h3>fluvo hinter dem Türsteher</h3>
+    <p>Heute verschlüsselt fluvo selbst und weigert sich, ohne eigenes Zertifikat von außen erreichbar zu sein. Im Internet übernimmt der Türsteher die Verschlüsselung. Dieses Paket baut den Schalter dafür und sorgt dafür, dass die Bremsen gegen Missbrauch die echte Absender-Adresse sehen und nicht die des Türstehers.</p>
+    <p class="small"><b>Warum:</b> Ohne das würden alle Tablets als ein Absender zählen. Eine Flut von Anfragen würde alle Restaurants gleichzeitig aussperren. Offene Frage Q52, geprüft vom Sicherheits-Wächter.</p></div>
+</div>
+<div class="ap">
+  <div class="id">D4<small>½ Tag</small></div>
+  <div><h3>Aufstellung für den Server und Datenbank im Betrieb</h3>
+    <p>Beschreibt die drei Container aus Bild 3 und wie sie verbunden sind. Die Datenbank bekommt ihre zwei Zugänge und ist nur intern erreichbar. Geklärt wird hier auch, ob die Verbindung zur Datenbank zusätzlich verschlüsselt werden muss (Q32) und wie Umbauten laufen, ohne den Betrieb zu sperren (Q66).</p></div>
+</div>
+<div class="ap">
+  <div class="id">D5<small>½–1 Tag</small></div>
+  <div><h3>Deploy-Befehl und erstes Deployment auf dem Testserver</h3>
+    <p>Ein Befehl, der die Schritte aus Abschnitt 5 der Reihe nach ausführt: sichern, Datenbank umbauen, neue Fassung starten, Lebenszeichen prüfen. Dazu der Weg zurück zur alten Fassung.</p>
+    <div class="who"><div><b>Du</b>siehst zu und probierst die App auf dem Testserver am Tablet</div><div><b>Jarvis</b>baut den Befehl, fährt das erste Deployment, übt das Zurückrollen</div></div></div>
+</div>
+
+<div class="phase">C · Betrieb absichern</div>
+
+<div class="ap">
+  <div class="id">D6<small>1–1½ Tage</small></div>
+  <div><h3>Sicherung automatisch</h3>
+    <p>Macht aus den Hand-Befehlen von AP-117 einen Zeitplan: Abzug der Datenbank, verschlüsseln, an den zweiten Ort hochladen. Jede Nacht wird die letzte Sicherung probeweise zurückgespielt. Schlägt etwas fehl, bekommst du eine Nachricht. Am Ende üben wir einmal den Ernstfall: neuer Server, Sicherung einspielen, Zeit messen.</p>
+    <div class="who"><div><b>Du</b>zweiten Sicherungsort wählen; Rhythmus mit der Steuerberaterin klären (Q87); Schlüssel der Sicherung sicher aufbewahren</div><div><b>Jarvis</b>Zeitplan, Verschlüsselung, Alarm, Ernstfall-Übung</div></div></div>
+</div>
+<div class="ap">
+  <div class="id">D7<br>AP-089<small>1 Tag</small></div>
+  <div><h3>Ausfälle und Fehler bemerken</h3>
+    <p><b>D7:</b> Ein Wächter von außen prüft jede Minute, ob fluvo antwortet. <b>AP-089:</b> Fehler im Server und in der Tablet-App werden gemeldet, ohne Namen, Rufnummern oder Adressen.</p>
+    <p class="small"><b>Warum:</b> Heute landet ein Fehler nur in einem Protokoll, das niemand liest. Im Abendgeschäft musst du es vor dem Restaurant wissen.</p></div>
+</div>
+
+<div class="phase">D · Recht: läuft parallel, bestimmt den Termin</div>
+
+<div class="ap law">
+  <div class="id">AP-088<small>vorgeschlagen</small></div>
+  <div><h3>Kundendaten löschen können</h3>
+    <p>Baut den Weg, Kundendaten nach Frist und auf Wunsch zu löschen. Pflicht, bevor echte Kundendaten erfasst werden. Wartet auf die Löschfristen vom Anwalt (Q10).</p></div>
+</div>
+<div class="ap law">
+  <div class="id">Papiere<small>du, Anwalt, Steuerberaterin</small></div>
+  <div><h3>Verträge und Prüfungen</h3>
+    <p>AVV mit dem Hoster und mit dem Piloten, Verarbeitungsverzeichnis, Datenschutz-Folgenabschätzung, Prüfung durch Anwalt und Steuerberaterin, Markenprüfung der Domain (Q60).</p></div>
+</div>
+
+<div class="phase">E · Start</div>
+
+<div class="ap">
+  <div class="id">D8<small>½–1 Tag</small></div>
+  <div><h3>Produktions-Server und Pilot-Restaurant</h3>
+    <p>Der echte Server wird wie der Testserver aufgesetzt. Passwörter werden neu erzeugt und nur dort abgelegt. Dann: Restaurant anlegen und Karte importieren (Befehl aus AP-120), Tablet koppeln, Drucker auf die Server-Adresse einstellen, eine Probebestellung bis zum gedruckten Bon.</p>
+    <div class="who"><div><b>Du</b>bist im Restaurant, koppelst Tablet und Drucker, machst die Probebestellung</div><div><b>Jarvis</b>Deployment, Einrichtung, Prüfliste für den ersten Abend</div></div></div>
+</div>
+
+<!-- 5 -->
+<h2 id="ablauf"><span class="n">5</span>Was bei einem Deployment passiert</h2>
+<p class="lead">So läuft es jedes Mal, wenn eine neue Fassung auf den Server kommt. Nach der Einrichtung ist das ein einziger Befehl, außerhalb der Öffnungszeit, mit etwa einer halben Minute Unterbrechung.</p>
+<div class="steps">
+  <div class="step"><div><div class="where">Dein Rechner → GitHub</div><h3>Änderung hochladen und prüfen</h3><p>GitHub lässt alle Tests laufen. Schlägt einer fehl, endet es hier. Der Server bleibt unberührt.</p></div></div>
+  <div class="step"><div><div class="where">GitHub</div><h3>Paket bauen</h3><p>Aus dem Code entsteht das Paket mit einer eindeutigen Nummer.</p></div></div>
+  <div class="step"><div><div class="where">Testserver</div><h3>Erst dort ausprobieren</h3><p>Die neue Fassung läuft zuerst auf dem Testserver, nur mit Testdaten und nie mit echten Kundendaten.</p></div></div>
+  <div class="step"><div><div class="where">Server</div><h3>Datenbank sichern</h3><p>Ein frischer Abzug, damit es einen Stand zum Zurückkehren gibt.</p></div></div>
+  <div class="step"><div><div class="where">Server</div><h3>Datenbank umbauen</h3><p>Neue Tabellen oder Spalten werden angelegt. Das darf nur der Umbau-Zugang.</p></div></div>
+  <div class="step"><div><div class="where">Server</div><h3>Neue Fassung starten</h3><p>Altes Programm stoppen, neues Paket starten. Es prüft seine Einstellungen und meldet ein Lebenszeichen.</p></div></div>
+  <div class="step"><div><div class="where">Restaurant</div><h3>Tablets ziehen nach</h3><p>Die Tablet-App fragt regelmäßig nach einer neuen Fassung und übernimmt sie, sobald niemand tippt und nichts offen ist.</p></div></div>
+  <div class="step"><div><div class="where">Bei Problemen</div><h3>Zurück</h3><p>Die alte Fassung liegt noch im Lager und wird wieder gestartet. Wurde die Datenbank umgebaut, hilft notfalls die Sicherung aus Schritt 4.</p></div></div>
+</div>
+
+<!-- 6 -->
+<h2 id="plan"><span class="n">6</span>Zeitplan</h2>
+<p class="lead">Rund eine Woche Arbeit für die Technik. Die Rechtsseite läuft daneben und kann länger dauern.</p>
+<div class="card wrap">
+  <div class="week" style="min-width:560px">
+    <div></div><div class="h">Tag 1</div><div class="h">Tag 2</div><div class="h">Tag 3</div><div class="h">Tag 4</div><div class="h">Tag 5</div><div class="h">Tag 6</div><div class="h">Tag 7</div>
+    <div class="l">Server, Adresse</div><div class="bar">D1</div><div></div><div></div><div></div><div></div><div></div><div></div>
+    <div class="l">Paket</div><div class="bar">D2</div><div></div><div></div><div></div><div></div><div></div><div></div>
+    <div class="l">Türsteher</div><div></div><div class="bar">D3</div><div></div><div></div><div></div><div></div><div></div>
+    <div class="l">Aufstellung</div><div></div><div></div><div class="bar">D4</div><div></div><div></div><div></div><div></div>
+    <div class="l">Deploy-Befehl</div><div></div><div></div><div class="bar">D5</div><div></div><div></div><div></div><div></div>
+    <div class="l">Sicherung</div><div></div><div></div><div></div><div class="bar" style="grid-column:span 2">D6</div><div></div><div></div>
+    <div class="l">Überwachung</div><div></div><div></div><div></div><div></div><div></div><div class="bar">D7</div><div></div>
+    <div class="l">Start</div><div></div><div></div><div></div><div></div><div></div><div></div><div class="bar">D8</div>
+    <div class="l">Drucker, Karte</div><div class="bar a" style="grid-column:span 4">AP-129 · AP-119 · AP-120</div><div></div><div></div><div></div>
+    <div class="l">Recht</div><div class="bar v" style="grid-column:span 7">AVV · Anwalt · Steuerberaterin · AP-088</div>
+  </div>
+  <p class="small" style="margin-top:12px">Auf dem Testserver liegen keine echten Kundendaten. Deshalb können D1 bis D7 fertig werden, bevor Anwalt und Steuerberaterin zugestimmt haben. D8 erst danach.</p>
+</div>
+
+<!-- 7 -->
+<h2 id="entscheiden"><span class="n">7</span>Entschieden und noch offen</h2>
+<p class="lead">Am 14.11.2026 hast du die Grundfragen entschieden (ADR 0059). Zwei Punkte brauchen noch deine Wahl.</p>
+<div class="dec">
+  <div class="box green"><h3>1 · Hoster <span class="pill p-ok">entschieden</span></h3><p class="small">netcup, Standort Deutschland. Dazu ein kleiner Testserver beim selben Anbieter, nur mit Testdaten.</p></div>
+  <div class="box green"><h3>2 · Deploy-Weg <span class="pill p-ok">entschieden</span></h3><p class="small">Docker Compose mit einem eigenen Befehl. Die fertigen Pakete liegen privat bei GitHub.</p></div>
+  <div class="box"><h3>3 · Fehlermeldungen <span class="pill p-you">vor D7</span></h3><p class="small">Sentry (EU) oder ein eigener, einfacher Meldeweg. Sentry wäre ein weiterer Dienstleister, der im Datenschutz-Vertrag stehen muss.</p></div>
+  <div class="box"><h3>4 · Zweiter Sicherungsort <span class="pill p-you">vor D6</span></h3><p class="small">Speicher bei einem zweiten Anbieter in der EU, mit AVV. Der Umfang des Starts steht schon in der Roadmap: erst Tablet plus Bon, die Telefon-KI als zweiter Schritt.</p></div>
+</div>
+<div class="note"><b>Nicht deine Entscheidung allein:</b> Wie oft gesichert wird, klärt die Steuerberaterin (Q87). Wie lange Kundendaten bleiben dürfen, klärt der Anwalt (Q10).</div>
+
+<!-- Begriffe -->
+<h2 id="begriffe">Begriffe in einem Satz</h2>
+<div class="card">
+  <dl>
+    <dt>Deployment</dt><dd>Eine neue Fassung der Software auf den Server bringen und starten.</dd>
+    <dt>Container</dt><dd>Ein abgeschlossenes Paket mit Programm und Zubehör, das überall gleich läuft.</dd>
+    <dt>Image</dt><dd>Die Vorlage, aus der ein Container gestartet wird. Im Text „Paket“.</dd>
+    <dt>Dockerfile</dt><dd>Das Rezept, nach dem das Image gebaut wird.</dd>
+    <dt>Docker Compose</dt><dd>Eine Datei, die beschreibt, welche Container zusammen laufen.</dd>
+    <dt>Reverse-Proxy</dt><dd>Der Türsteher: nimmt Anfragen aus dem Internet an und reicht sie weiter.</dd>
+    <dt>Zertifikat</dt><dd>Beweist dem Tablet, dass die Adresse wirklich dein Server ist, und ermöglicht die Verschlüsselung.</dd>
+    <dt>DNS</dt><dd>Das Telefonbuch des Internets: übersetzt die Domain in die Adresse des Servers.</dd>
+    <dt>Migration</dt><dd>Ein Umbau der Datenbank, zum Beispiel eine neue Tabelle.</dd>
+    <dt>AVV</dt><dd>Vertrag zur Auftragsverarbeitung: regelt, dass ein Dienstleister Kundendaten nur in deinem Auftrag verarbeitet.</dd>
+    <dt>ADR</dt><dd>Kurzer Eintrag im Repo, der eine Entscheidung und ihre Gründe festhält.</dd>
+  </dl>
+</div>
+<p class="small">Quellen: Code-Repo (<code>apps/api</code>, <code>packages/</code>, <code>docker-compose.yml</code>), Arbeitspakete-Übersicht, ADR 0035 und 0056, offene Fragen Q10, Q32, Q52, Q60, Q66, Q76, Q87.</p>
+</main>
+</body>
+</html>

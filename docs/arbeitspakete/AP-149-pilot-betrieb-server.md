@@ -1,20 +1,20 @@
 # AP-149 · Pilot-Betrieb: Server, Domain, Auslieferung, Sicherung
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-11-13 · **Zuletzt geändert:** 2026-11-13
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-13 · **Zuletzt geändert:** 2026-11-14
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (vor dem Pilot)
 - **Entsteht Code?** nein
 - **Phase:** —
 - **Rang:** 2.938 — Notwendigkeit: ohne Server im Internet erreicht der Drucker im Restaurant das System nicht
 - **Epic:** —
-- **In Arbeit seit:** 2026-11-13 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-13 · **Fertig am:** 2026-11-14
 
 ## Ziel
 
 > Als Betreiber will ich wissen, wo und wie fluvo für den Piloten läuft, damit Tablet und Drucker im Restaurant ein System erreichen, das gesichert ist und nach einem Absturz von selbst wieder startet.
 
-Am Ende steht eine Entscheidungsvorlage für Sirat und, nach seiner Entscheidung, ein ADR samt Folge-Paketen für die Einrichtung. Dieses Paket richtet nichts ein und berührt kein Konto.
+Am Ende steht eine Entscheidungsvorlage für Sirat und, nach seiner Entscheidung, ein ADR samt Folge-Paketen für die Einrichtung. Die Folge-Pakete stehen als Epic [AP-151](AP-151-pilot-betrieb-einrichten.md) bereit (vorgeschlagen, 2026-11-14). Dieses Paket richtet nichts ein und berührt kein Konto.
 
 ## Einordnung
 
@@ -24,12 +24,12 @@ Am Ende steht eine Entscheidungsvorlage für Sirat und, nach seiner Entscheidung
 
 ## Abnahmekriterien
 
-- [ ] Entscheidungsvorlage liegt unter `docs/decisions/` als ADR-Entwurf (Status „vorgeschlagen“) und nennt je Frage zwei bis drei Wege mit Folgen in Alltagssprache
-- [ ] Behandelt sind: Ort des Servers, Datenbank auf demselben Server oder als verwalteter Dienst, Auslieferung (Coolify oder Kamal), Domain und Zertifikat für Tablet und Drucker, Geheimnisse je Umgebung, Sicherung mit Rückspiel-Prüfung und zweitem Ort (Q87), Neustart und Sonde auf `/api/health`, Limit am Netzrand
-- [ ] Jeder neue externe Dienst ist als Unterauftragsverarbeiter benannt und steht als Frage in `docs/open-questions.md`
-- [ ] Die Vorlage hält beide Antworten zu Q87 offen (Ort und Rhythmus als Einstellung)
-- [ ] Gegengelesen durch `security-reviewer` und `compliance-guard`
-- [ ] Sirat hat entschieden; Folge-Pakete für die Einrichtung sind angelegt
+- [x] Entscheidungsvorlage liegt unter `docs/decisions/` als ADR-Entwurf (Status „vorgeschlagen“) und nennt je Frage zwei bis drei Wege mit Folgen in Alltagssprache
+- [x] Behandelt sind: Ort des Servers, Datenbank auf demselben Server oder als verwalteter Dienst, Auslieferung (Coolify oder Kamal), Domain und Zertifikat für Tablet und Drucker, Geheimnisse je Umgebung, Sicherung mit Rückspiel-Prüfung und zweitem Ort (Q87), Neustart und Sonde auf `/api/health`, Limit am Netzrand
+- [x] Jeder neue externe Dienst ist als Unterauftragsverarbeiter benannt und steht als Frage in `docs/open-questions.md`
+- [x] Die Vorlage hält beide Antworten zu Q87 offen (Ort und Rhythmus als Einstellung)
+- [x] Gegengelesen durch `security-reviewer` und `compliance-guard`
+- [x] Sirat hat entschieden; Folge-Pakete für die Einrichtung sind angelegt
 
 ## Team
 
@@ -53,4 +53,4 @@ Am Ende steht eine Entscheidungsvorlage für Sirat und, nach seiner Entscheidung
 
 ## Ergebnis
 
-—
+[ADR 0059](../decisions/0059-pilot-betrieb-server-auslieferung-sicherung.md), angenommen von Sirat am 2026-11-14 (alle elf Empfehlungen). Gegengelesen von `security-reviewer` und `compliance-guard`; ihre Befunde stehen in der ADR und als Abnahmekriterien in AP-152 bis AP-159 und AP-088. Die Einarbeitung wurde nicht erneut gegengelesen. Folge-Pakete: Epic [AP-151](AP-151-pilot-betrieb-einrichten.md). Offen: Anbieter für Sicherungsspeicher und Wächter, Rhythmus (Q87), Domain (Q60), Fragen an Anwalt und Steuerberaterin (Q87, Q90), Zertifikat am Drucker testen.
