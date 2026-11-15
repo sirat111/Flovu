@@ -133,10 +133,23 @@ describe('pnpm printer:register against the database', () => {
   });
 
   it('a second call registers a second printer with its own key', async () => {
-    const first = credentialsFrom((await printerRegister(['--tenant', tenantB])).out);
-    const second = credentialsFrom((await printerRegister(['--tenant', tenantB])).out);
+    const firstRun = await printerRegister(['--tenant', tenantB]);
+    const secondRun = await printerRegister(['--tenant', tenantB]);
+    expect(firstRun.code).toBe(0);
+    expect(secondRun.code).toBe(0);
+    const first = credentialsFrom(firstRun.out);
+    const second = credentialsFrom(secondRun.out);
     expect(second.deviceId).not.toBe(first.deviceId);
     expect(second.key).not.toBe(first.key);
+    // Ein weiterer Drucker ersetzt keinen: der erste druckt weiter, bis er widerrufen wird.
+    expect(await resolvePrinterByCredentials(first.deviceId, first.key)).toEqual({
+      tenant_id: tenantB,
+      device_id: first.deviceId,
+    });
+    expect(await resolvePrinterByCredentials(second.deviceId, second.key)).toEqual({
+      tenant_id: tenantB,
+      device_id: second.deviceId,
+    });
     const ofB = await devices(tenantB);
     expect(ofB.map((d) => d.id)).toEqual(expect.arrayContaining([first.deviceId, second.deviceId]));
     expect(ofB.find((d) => d.id === first.deviceId)?.label).toBeNull();

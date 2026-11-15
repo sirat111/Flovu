@@ -360,9 +360,9 @@ In der Weboberfläche des Druckers (seine IP-Adresse im Browser) unter CloudPRNT
 - **Benutzer:** die Geräte-ID.
 - **Passwort:** der Schlüssel.
 
-**Selbst ausführen, in deinem eigenen Terminal** — nicht über Jarvis oder eine andere Claude-Sitzung, und den Schlüssel nie in eine Agenten-Sitzung, ein Ticket oder eine Datei im Repo kopieren. Der Schlüssel erscheint **nur dieses eine Mal**, gespeichert wird nur sein Hash. Er gilt, bis der Drucker widerrufen wird. Ist er verloren, einfach einen neuen Drucker anmelden.
+**Selbst ausführen, in deinem eigenen Terminal** — nicht über Jarvis oder eine andere Claude-Sitzung, und den Schlüssel nie in eine Agenten-Sitzung, ein Ticket oder eine Datei im Repo kopieren. Der Schlüssel erscheint **nur dieses eine Mal**, gespeichert wird nur sein Hash. Er gilt, bis der Drucker widerrufen wird. Die **Geräte-ID** ist kein Geheimnis, aber nur hier zu sehen: außerhalb des Repos notieren, nur mit ihr lässt sich der Drucker später widerrufen. Ist der Schlüssel verloren oder in falsche Hände geraten, zuerst die alte Geräte-ID widerrufen, dann einen neuen Drucker anmelden — ein neuer Drucker macht den alten Schlüssel nicht ungültig.
 
-**Widerrufen:** Einen eigenen Befehl gibt es noch nicht, und der Inhaber-Bereich zeigt nur Tablets und Inhaber-Handys, keine Drucker. Der Weg ist `POST /api/devices/<Geräte-ID>/revoke` aus einer angemeldeten Inhaber-Sitzung; danach weist der Schlüssel sofort ab.
+**Widerrufen:** Einen eigenen Befehl gibt es noch nicht, und der Inhaber-Bereich zeigt nur Tablets und Inhaber-Handys, keine Drucker. Der Weg ist `POST /api/devices/<Geräte-ID>/revoke` mit dem leeren JSON-Body `{}` aus einer angemeldeten Inhaber-Sitzung; danach weist der Schlüssel sofort ab. Ein bedienbarer Widerruf (Befehl oder Druckerliste im Inhaber-Bereich) folgt als eigenes Paket.
 
 Der Befehl arbeitet wie `dispatch:requeue` als Laufzeitrolle nur gegen eine Datenbank auf diesem Rechner und lehnt unter einer Testkennung (`VITEST`, `NODE_ENV=test`) ab. Gibt es unter der Tenant-ID kein Restaurant, legt er nichts an. Fehlermeldungen nennen nie den Schlüssel; scheitert das Anlegen, wurde kein Schlüssel ausgegeben, und der Befehl kann wiederholt werden.
 
