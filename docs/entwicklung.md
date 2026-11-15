@@ -344,6 +344,28 @@ pnpm dispatch:requeue --tenant <Tenant-ID> --order <Bestell-ID>
 
 Beide IDs stehen in der Logzeile. Der Befehl ändert nur den Zustellstand, nie das Ereignis-Log, und arbeitet wie `tenant:create` nur gegen eine Datenbank auf diesem Rechner; mit gesetzter Testumgebung (`VITEST`, `NODE_ENV=test`) lehnt er ab. Läuft der Server im selben Moment, kann eine jüngere Zustellung der Bestellung noch einmal als „blockiert“ enden — dann den Befehl einfach wiederholen. Ereignisse ohne Bestellung deckt er nicht ab. Ein spät wieder angestoßener Erstdruck druckt einen Bon mit Kundendaten, auch für eine längst beendete Bestellung; vorher also prüfen, ob er noch gebraucht wird. Steht im Log `dispatch_tenant_failed`, konnte der Durchlauf für dieses Restaurant gar nicht arbeiten; die Tenant-ID steht dabei.
 
+### Einen Bondrucker anmelden: `pnpm printer:register`
+
+Meldet einen Drucker (Star TSP143IV, CloudPRNT) für ein Restaurant an und gibt **Geräte-ID** und **Schlüssel** aus:
+
+```bash
+pnpm printer:register --tenant <Tenant-ID> --label "Drucker Tresen"
+```
+
+`--label` ist freiwillig: ein Etikett zur Wiedererkennung, ohne Namen von Personen. Jeder Aufruf legt einen weiteren Drucker an.
+
+In der Weboberfläche des Druckers (seine IP-Adresse im Browser) unter CloudPRNT eintragen:
+
+- **Server-URL:** `https://<Rechner-IP>:<Port>/api/cloudprnt` — Rechner und Port des laufenden fluvo-Servers. Aus dem Netz ist der Server nur mit TLS erreichbar; ohne Zertifikat hört er nur auf diesem Rechner (siehe [betrieb-tablet-vorfuehrung.md](betrieb-tablet-vorfuehrung.md)).
+- **Benutzer:** die Geräte-ID.
+- **Passwort:** der Schlüssel.
+
+**Selbst ausführen, in deinem eigenen Terminal** — nicht über Jarvis oder eine andere Claude-Sitzung, und den Schlüssel nie in eine Agenten-Sitzung, ein Ticket oder eine Datei im Repo kopieren. Der Schlüssel erscheint **nur dieses eine Mal**, gespeichert wird nur sein Hash. Er gilt, bis der Drucker widerrufen wird. Ist er verloren, einfach einen neuen Drucker anmelden.
+
+**Widerrufen:** Einen eigenen Befehl gibt es noch nicht, und der Inhaber-Bereich zeigt nur Tablets und Inhaber-Handys, keine Drucker. Der Weg ist `POST /api/devices/<Geräte-ID>/revoke` aus einer angemeldeten Inhaber-Sitzung; danach weist der Schlüssel sofort ab.
+
+Der Befehl arbeitet wie `dispatch:requeue` als Laufzeitrolle nur gegen eine Datenbank auf diesem Rechner und lehnt unter einer Testkennung (`VITEST`, `NODE_ENV=test`) ab. Gibt es unter der Tenant-ID kein Restaurant, legt er nichts an. Fehlermeldungen nennen nie den Schlüssel; scheitert das Anlegen, wurde kein Schlüssel ausgegeben, und der Befehl kann wiederholt werden.
+
 ### Paket bauen und lokal starten
 
 Für den Server im Internet wird fluvo als **Image** ausgeliefert (ein fertig gepacktes Paket, aus dem Docker einen Container startet; ADR 0059). Das `Dockerfile` im Wurzelordner kennt zwei Ziele: `app` (nur der Server samt gebauter Tablet-App) und `ops` (dazu Migrationen und Betreiber-Skripte, für kurzlebige Umbau-Container). Was überhaupt in den Bau darf, legt `.dockerignore` als Positivliste fest — `.env*`, Tests, Abzüge und Schlüssel bleiben draußen.
