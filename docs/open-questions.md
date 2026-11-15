@@ -164,7 +164,8 @@ Die fahrerbezogenen Endübergänge und das Wieder-Lösen des Scans sind mit dem 
 **Wer:** Sirat, ausarbeiten in K9.
 
 ### Q32 · TLS zur Datenbank vor dem ersten Betrieb Pflicht
-Im Piloten-Gerüst läuft die lokale PostgreSQL ohne TLS (nur `127.0.0.1`), in AP-017 **akzeptiert** (Sirat, 2026-10-06), gilt nur lokal. Sobald fluvo gegen eine nicht-lokale DB läuft, ist **TLS Pflicht** (sonst Zugangsdaten und Tenant-Daten unverschlüsselt). Pool-Konfiguration `packages/db/src/pool.ts`.
+Lokal läuft PostgreSQL ohne TLS (nur `127.0.0.1`, akzeptiert in AP-017). Gegen eine nicht-lokale DB ist **TLS Pflicht**. Pool: `packages/db/src/pool.ts`.
+**Entschieden ([ADR 0059](decisions/0059-pilot-betrieb-server-auslieferung-sicherung.md), Sirat 2026-11-14), umzusetzen in AP-155:** DB im internen Docker-Netz desselben Servers ohne offenen Port → begründeter Verzicht; verwaltete DB → TLS mit Zertifikatsprüfung.
 **Beide Wege offen halten:** TLS-Parameter als Umgebungsvariablen, nicht fest verdrahtet.
 **Wer:** Sirat / `security-reviewer`, **vor dem ersten nicht-lokalen Betrieb**.
 
@@ -237,6 +238,7 @@ WhatsApp (Meta) und Telefonie (Twilio) brauchen Konten mit rechtlichem Inhaber. 
 **Wer:** Anwalt (AVV, Verifizierung); Sirat (Gewerbeanmeldung, Nummernwahl für Tests).
 
 ### Q52 · Fehler-Sichtbarkeit und Härtung der HTTP-Grenze vor Internet-Deployment
+**Entschieden (Sirat 2026-11-15, [ADR 0060](decisions/0060-fehler-meldeweg-ohne-sentry.md)):** kein Sentry im Piloten, eigener Meldeweg; gebaut in AP-089. Offen bleiben Rate-Limit und Härtung (AP-154).
 Zwei Punkte bleiben bewusst draußen, fällig **vor dem ersten nicht-lokalen Betrieb**:
 - **Fehler-Sichtbarkeit (Sentry):** Der 500er-Pfad ist ungetestet, keine Fehlerüberwachung. **Sentry (EU-Region)** wäre ein **neuer Unterauftragsverarbeiter** — **ja/nein/wann?** Falls ja: nur personenfreie Ereignisse/IDs, keine Payloads, kein PIN/Token, EU-Standort, AVV. Falls nein: welche Alternative? Betrifft auch die Tablet-App (Q76) — zusammen entscheiden.
 - **Rate-Limit:** `/api/auth/login`, `/api/auth/people`, die Rufnummernsuche (`/api/orders/search`) und die Handannahme-Lesewege (`/api/orders/preview`, `/api/menu/search`, `/api/streets/search`) haben eine **prozesslokale In-Memory-Drossel** je Gerät/Mandant/global (ohne neue Abhängigkeit, kein Redis; 429/`Retry-After`; [ADR 0036](decisions/0036-anmeldung-ohne-schicht-und-prozesslokale-drossel.md) D2 + Nachträge). Richtwerte z. B. Suche 30/300/6.000 je Min; Handannahme-Lesewege 60/600/6.000. `GET /api/orders?view=…`, `/api/orders/:id`, `/api/orders/:id/history`, `GET /api/menu`, `GET /api/delivery-places` bleiben **ohne Drossel**. `GET /api/health` ist ohne Anmeldung erreichbar und berührt die DB (`select 1`), geschützt prozesslokal (Single-Flight, 1-s-Merker, 120/min je IP ohne globalen Deckel).
@@ -327,6 +329,7 @@ Serverseitig ist alles vorhanden (Personen `POST /api/users`, PIN `POST /api/use
 
 ### Q66 · Index-Migrationen auf `order_events` ohne `CONCURRENTLY` auf echtem Datenbestand
 AP-065 legt den Teilindex `order_events_tenant_end_occurred_idx` per Migration 0015 an. drizzle-kit fährt Migrationen in einer Transaktion, der Index entsteht also **ohne `CONCURRENTLY`** — sperrt kurz die Schreibzugriffe auf das append-only `order_events`. Auf leerer DB unkritisch; auf echtem Datenbestand kann es den Betrieb spürbar blockieren. Der Weg ist noch nicht festgelegt.
+**Entschieden (ADR 0059, Sirat 2026-11-14), umzusetzen in AP-155/AP-156:** im Piloten Umbauten nur im Deploy-Befehl außerhalb der Öffnungszeit, mit `lock_timeout`; `CONCURRENTLY` erst, wenn ein Umbau auf dem Testserver spürbar sperrt.
 **Beide Wege offen halten:** Künftige Index-Migrationen auf großen append-only Tabellen so vorbereiten, dass `CREATE INDEX CONCURRENTLY` (außerhalb der Transaktion) oder ein Wartungsfenster möglich ist — ohne die eingecheckten Migrationen zu ändern (git.md).
 **Wer:** Sirat / `architect`, **vor dem ersten Wachsen des echten Datenbestands** (vor Produktivbetrieb).
 
@@ -385,6 +388,7 @@ Die offenen Eingaben („Entwürfe") der Seite „Neue Bestellung" liegen **nur 
 **Wer:** Sirat, mit `compliance-guard` — spätestens vor der Pilot-Vorführung der Bestellung von Hand (nur noch die Ablage).
 
 ### Q76 · Die Tablet-App meldet Fehler an keine Fehlerüberwachung
+**Entschieden (ADR 0060):** die App meldet personenfrei an einen eigenen fluvo-Endpunkt; gebaut in AP-089.
 `apps/web-staff` schickt Fehler an keine Fehlerüberwachung. Passt eine mit Zod geprüfte Server-Antwort nicht (Schema-Bruch nach einseitigem Update — vgl. Q63), sieht das Personal einen allgemeinen Fehler, **niemand bei fluvo erfährt davon**. Q52 behandelt Sentry bisher nur für den **Server**. **Sentry (EU-Region)** wäre auch hier ein **neuer Unterauftragsverarbeiter** → Rückfrage. **Zu klären:** melden über Sentry im Browser oder personenfrei an einen eigenen fluvo-Endpunkt (kein neuer Dienst)? Mit darf: nur Fehlerart, Route, App-Fassung, IDs — nie Payloads, Namen, Rufnummern, Adressen, Suchbegriffe, Geräte-Token (Regel 8, [ADR 0037](decisions/0037-anmelde-oberflaeche-geraetetoken-cookie-dauer-csrf.md)).
 **Weitere lokal-sichtbare Fehler für den Melde-Adapter:** ein werfender Zuhörer des Transport-Signals (`connectivity/transport-signal.ts`, heute nur `transport-listener-error` in der Konsole — kann die Verbindungserkennung lahmlegen); Fehler ruhender DB-Verbindungen auf stderr statt im API-Log (AP-076); der Tipp-Schutz verwirft Klicks still (`use-sheet-tap-guard.ts`/`use-box-tap.ts`) — verworfene Tipps je Grund (`second_click`, `untouched`, `foreign_row`) personenfrei mitzählen, sonst fällt ein Aussperren niemandem auf.
 **Beide Wege offen halten:** Schema-Brüche weiter als typisiertes Ergebnis (`timedRequest`/`readParsed` in `apps/web-staff/src/api/http.ts`), Melde-Adapter an **einer** Stelle einhängbar; kein externer Dienst ohne Sirats Ja.
@@ -401,11 +405,6 @@ Teil E von AP-070 baut die Tablet-Bedienung (Tipp-Schutz, Fokus ins Suchfeld, fe
 **Offen:** (1) echte Tastatur und (3) Großschreibung; der Safari-Teil ist durch Q53 (Android/Chrome) nachrangig.
 **Beide Wege offen halten:** Bedienung zuerst für die Bildschirmtastatur, ohne Tastatur-Wege zu verbauen; Höhen über Tokens und Modus `kb-open`, nicht an eine Browserleiste koppeln.
 **Wer:** Sirat (am Gerät, mit dem Piloten) — vor E-d1 bzw. dem Gerätedurchgang E-e.
-
-### Q79 · Echtes CSS-Pixelmaß des Pilot-Tablets (Breite, Höhe, Pixeldichte; mit und ohne Tastatur) — **beantwortet 2026-11-02**
-Die feste Tablet-Höhe auf „Neue Bestellung" greift nur ab > 1100 × > 520 CSS-Pixel ([ADR 0047](decisions/0047-feste-tablet-hoehe-neue-bestellung.md)); am 2026-11-02 griff sie nicht. Vom echten Maß hängen die Schwellen von E-d1, die Schwelle des Modus „Tastatur offen" (600 px) und das Testmaß `PILOT` ab.
-**Antwort (Messung Sirat am Tablet, 2026-11-02, Inkognito-Tab):** **1280 × 800 CSS-Pixel**, `devicePixelRatio` **1,5**, `screen.avail` 1280 × 755, Systemschrift normal (`1rem` = 16 px). Chrome mit Adressleiste: `innerHeight` **659**; **installierte App ≈ 755**; mit offener Tastatur **≈ 400** (geschätzt, `interactive-widget=resizes-content`). Folgen: Die Schwelle > 1100 × > 520 greift ohne Tastatur — die Annahme aus Vorführung 1 war falsch, Ursache war Q63. Testmaß `PILOT` auf 1280 × 755 bei Dichte 1,5 gesetzt (`e2e/hoehe-tablet-pilot.spec.ts`), Schwellen unverändert. Für PR 2 passt die Schwelle 600 px. Die Playwright-Vorlage „Galaxy Tab S4" (1138 × 712, Dichte 2,25) ist nicht das Gerät; Q53 (Modell) bleibt offen. (Messseite nur in der Build-Ausgabe; Service Worker beantwortet jede Navigation außer `/api/*` mit der App → Inkognito-Tab nötig, CSP blockiert Inline-Skripte.)
-**Wer:** Sirat (Messung) — erledigt.
 
 ### Q80 · Tastatur-Erkennung bei Zoom, vergrößerter Anzeige und kleinem Fenster
 Der Modus „Tastatur offen" (`apps/web-staff/src/new-order/keyboard-open.ts`) schaltet ein, wenn ein Feld fokussiert ist und die sichtbare Höhe (`visualViewport.height × scale`, Rückfall `innerHeight`) unter 600 CSS-Pixel liegt. Eine offene Tastatur ist davon nicht unterscheidbar von **Seitenzoom ab ~126 %**, **vergrößerter Android-Anzeige** oder **niedrigem Fenster** (Laptop, DeX, geteilter Bildschirm) — dann sind Kopf, Bestellart, Schritte, Kategorien und Leiste ausgeblendet, obwohl keine Tastatur Platz braucht; Shift+Tab aus dem Suchfeld verlässt das Dokument. Beide a11y-Prüfer werten das als Muss. Für den Piloten (Tablet, normale Anzeige, Bildschirmtastatur) vermutlich nicht relevant; alles kommt zurück, sobald das Feld den Fokus verliert.
@@ -451,6 +450,8 @@ Die Oberflächen-Tests (Playwright) laufen nur lokal, Fehler fallen erst vor der
 Gesichert wird heute von Hand vor jedem Update (`pnpm db:backup`, `docs/entwicklung.md` §9), nur auf dem Systemlaufwerk.
 **Fragen an die Steuerberaterin:** Welcher Rhythmus, sobald Bestellungen erfasst werden? Was gilt für nach einem Rückspielen fehlende Bestellungen und eine defekte Datenbank mit Belegen? Später: TSE-Signaturen ohne Bestellung, doppelte Bestellnummern (Q69).
 **Frage an Sirat:** Zweiter Ort — verschlüsselter Datenträger oder EU-Cloud mit AVV?
+**Entschieden als Startwert (ADR 0059, Sirat 2026-11-14):** Abzüge täglich und vor jedem Deploy, verschlüsselt zu einem zweiten EU-Anbieter (AVV, Server darf dort nicht löschen); nächtliche Rückspiel-Probe, Alarm auch bei ausbleibendem Lauf.
+**Zusätzlich an die Steuerberaterin (ADR 0059):** Reicht für zehn Jahre die laufende Datenbank plus kurzlebige Sicherungen, oder braucht es eine Langzeitablage? Wie werden Bestellungen aus einer Rückspiel-Lücke nacherfasst?
 **Beide Wege offen halten:** Ort und Rhythmus als Einstellung; Löschregister personenfrei.
 **Wer:** Steuerberaterin (GoBD), Sirat (Ort); Löschfragen beim Anwalt (Q10).
 
@@ -462,3 +463,9 @@ Allergene stehen nur am Gericht, Zusatzstoffe gar nicht; der Import meldet sie n
 ### Q89 · „Bestellung anlegen“ bei gescheiterter Preisvorschau sperren?
 Soll „Bestellung anlegen“ am Tablet gesperrt sein, solange die Preisvorschau gescheitert ist — oder weiter senden und den Server entscheiden lassen (heutiges Verhalten, aufgefallen in [AP-148](arbeitspakete/AP-148-neue-bestellung-anlegen.md))?
 **Wer:** Sirat.
+
+### Q90 · Dienstleister für den Internet-Betrieb (Unterauftragsverarbeiter)
+[ADR 0059](decisions/0059-pilot-betrieb-server-auslieferung-sicherung.md) bringt neue Dienste: **Hoster** für Produktion und Test (netcup, AVV abgeschlossen 2026-11-14, Unterauftragnehmer Anexia; alle Personendaten), **Wächter von außen** (nur Adresse und Antwortstatus; AVV prüfen), **GitHub Container Registry** (Images ohne Personendaten — kein Auftragsverarbeiter, solange das so bleibt). Zweiter Sicherungsort → Q87, Fehlermeldungen → Q52/Q76.
+GitHub und die Zertifikatsstelle sitzen in den USA und sehen keine Kundendaten. **An den Anwalt:** AVV für einen Wächter, der nur Status und Zeit erhält, und für einen Speicher, der die Daten nicht öffnen kann? Was gilt als „EU-Anbieter“? Ist ein Passwort-Manager mit Produktionsschlüsseln Unterauftragsverarbeiter? Aufbewahrung von IP-Adressen in Server-Protokollen (zu Q10)?
+**ADR 0060 (Sirat 2026-11-15):** Der Wächter erhält zusätzlich Fehlernachrichten mit technischen Kennungen ohne Restaurant- oder Personenbezug; der Zustellweg zu Sirat (Mail, Push) trägt dieselben Inhalte. Weitere Fragen an den Anwalt zu den Server-Protokollen mit IDs stehen in ADR 0060.
+**Wer:** Sirat (Wahl, AVV), Anwalt (Liste der Unterauftragsverarbeiter), `compliance-guard`.

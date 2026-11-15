@@ -125,3 +125,8 @@ Zu klären als **eine** Frage mit Unterpunkten:
 ### Q50 · Verhalten von `createOrder` für einen bereits geschlossenen Geschäftstag — ✅ erledigt (2026-11-13, AP-137)
 **Entschieden (Sirat 2026-11-13):** Ablehnung. Eine Bestellung für einen abgeschlossenen Geschäftstag wird mit `day_closed` abgelehnt, auch wenn Anlage und Abschluss gleichzeitig laufen. Künftige Tage lassen sich nicht abschließen (`future_day`).
 
+
+### Q79 · Echtes CSS-Pixelmaß des Pilot-Tablets (Breite, Höhe, Pixeldichte; mit und ohne Tastatur) — **beantwortet 2026-11-02**
+Die feste Tablet-Höhe auf „Neue Bestellung" greift nur ab > 1100 × > 520 CSS-Pixel ([ADR 0047](decisions/0047-feste-tablet-hoehe-neue-bestellung.md)); am 2026-11-02 griff sie nicht. Vom echten Maß hängen die Schwellen von E-d1, die Schwelle des Modus „Tastatur offen" (600 px) und das Testmaß `PILOT` ab.
+**Antwort (Messung Sirat am Tablet, 2026-11-02, Inkognito-Tab):** **1280 × 800 CSS-Pixel**, `devicePixelRatio` **1,5**, `screen.avail` 1280 × 755, Systemschrift normal (`1rem` = 16 px). Chrome mit Adressleiste: `innerHeight` **659**; **installierte App ≈ 755**; mit offener Tastatur **≈ 400** (geschätzt, `interactive-widget=resizes-content`). Folgen: Die Schwelle > 1100 × > 520 greift ohne Tastatur — die Annahme aus Vorführung 1 war falsch, Ursache war Q63. Testmaß `PILOT` auf 1280 × 755 bei Dichte 1,5 gesetzt (`e2e/hoehe-tablet-pilot.spec.ts`), Schwellen unverändert. Für PR 2 passt die Schwelle 600 px. Die Playwright-Vorlage „Galaxy Tab S4" (1138 × 712, Dichte 2,25) ist nicht das Gerät; Q53 (Modell) bleibt offen. (Messseite nur in der Build-Ausgabe; Service Worker beantwortet jede Navigation außer `/api/*` mit der App → Inkognito-Tab nötig, CSP blockiert Inline-Skripte.)
+**Wer:** Sirat (Messung) — erledigt.

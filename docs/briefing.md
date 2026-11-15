@@ -107,7 +107,7 @@ familiengeführte Liefer-Restaurants im DACH-Raum. Claim: *„Reibungslos — vo
 | Bon-Druck | **Star CloudPRNT** (Drucker fragt den Server ab) | Keine Software im Laden. Lokaler Fallback siehe §6. |
 | TSE | **fiskaly SIGN DE** per API (Alternative: Deutsche Fiskal) | Hinter einem `FiscalProvider`-Adapter. |
 | SaaS-Abrechnung | **Stripe Billing** mit Meters (nutzungsbasiert) | Minuten aus dem Call-Ended-Webhook. |
-| Hosting | **Hetzner (Deutschland)**, Docker, Deploy mit Coolify oder Kamal | EU-Hosting. DB alternativ als Managed-Dienst eines EU-Anbieters. Tägliche, getestete Backups. |
+| Hosting | **netcup (Deutschland)**, Docker, Deploy mit Docker Compose und eigenem Befehl ([ADR 0059](decisions/0059-pilot-betrieb-server-auslieferung-sicherung.md), 2026-11-14; vorher Hetzner mit Coolify oder Kamal) | EU-Hosting. DB auf demselben Server, alternativ als Managed-Dienst eines EU-Anbieters. Tägliche, getestete Backups an einen zweiten Ort. |
 | Monitoring | Sentry (EU-Region), strukturierte Logs **ohne** personenbezogene Daten | |
 | Login | Inhaber: E-Mail-Link. Küche/Fahrer: PIN bzw. QR-Token | Kein Passwort-Aufwand für fluktuierendes Personal. |
 
