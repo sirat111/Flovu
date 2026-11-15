@@ -61,6 +61,8 @@ export default defineConfig({
             // Lösch-Schutz und Sicherung der Pilot-Datenbank; ohne Docker und ohne Netz.
             'tools/db-guard/**/*.test.mjs',
             'tools/pilot-db/**/*.test.mjs',
+            // Prüfung eines gebauten Images: Dateiliste und Laufzeit-Einstellungen, ohne Docker.
+            'tools/image-check/**/*.test.mjs',
             '.claude/hooks/test/**/*.test.mjs',
             'docs/konzept/oberflaechen/design-system/pruefung/**/*.test.mjs',
           ],
