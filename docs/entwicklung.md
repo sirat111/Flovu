@@ -122,6 +122,12 @@ pnpm check
 
 > Genau dieses `pnpm check` läuft auch in der **GitHub-CI** (`.github/workflows/ci.yml`) — bei jedem Pull Request, der kein Entwurf ist (auf `main` nur von Hand), gegen ein echtes PostgreSQL mit denselben Rollen wie lokal. So fällt dasselbe rot auf wie auf deinem Rechner.
 
+**Die ganze Kette in einem Arbeitsordner ohne `.env`** — `pnpm check:throwaway` startet eine eigene Wegwerf-Datenbank (PostGIS-Image aus `docker-compose.yml`, ohne Volume, Daten nur im Arbeitsspeicher, freier Port nur auf `127.0.0.1`, Zugangsdaten frisch je Lauf), lässt `pnpm check` samt DB-Tests dagegen laufen und entfernt den Container danach immer. Gedacht für Worktrees der Agenten; zwei Läufe stören sich nicht. Braucht nur Docker. Der Container hängt am Standard-Netz von Docker und ist vom Rechner aus nur über `127.0.0.1` erreichbar. Die Zugangsdaten eines Laufs sind währenddessen für jeden mit Docker-Zugriff auf diesem Rechner in der Container-Konfiguration sichtbar und verschwinden mit dem Container. Nicht abgedeckt: Ende-zu-Ende-Tests, Testdaten (`pnpm seed`) und Vorführung — sie brauchen weiter die `.env` und die gemeinsame Datenbank.
+
+```bash
+pnpm check:throwaway
+```
+
 **Ende-zu-Ende-Tests** — Playwright (ein Werkzeug, das einen echten Browser fernsteuert) klickt die Annahme-App gegen den echten Server durch, mit axe-Prüfung der Barrierefreiheit in hell und dunkel. Stand 2026-11-04: **504 Fälle** über die Spec-Dateien unter `e2e/` (darunter `e2e/heute.spec.ts` für die Seite „Heute“ und `e2e/geschlossen.spec.ts` für die Öffnungszeit außerhalb der Betriebszeiten). Läuft nicht in `pnpm check`, sondern getrennt; die Testdaten legt der Lauf selbst per `pnpm seed` an:
 
 ```bash
@@ -429,6 +435,12 @@ Starte Docker Desktop und dann die Datenbank:
 ```bash
 pnpm db:up
 ```
+
+**`pnpm check:throwaway` meldet „Docker-Dienst antwortet nicht" oder „Docker ist nicht installiert":**
+Docker Desktop starten und den Befehl wiederholen; vorher entsteht kein Container.
+
+**Nach einem harten Abbruch (Fenster abgeschossen, Rechner aus) ist ein Container `fluvo-throwaway-db-…` übrig:**
+Der nächste `pnpm check:throwaway` räumt ihn selbst ab, weil sein Besitzer-Prozess nicht mehr lebt. Von Hand geht es mit `docker rm --force <name>` — er hat kein Volume, es geht nichts verloren.
 
 **Meldung „Virtualization support not detected":**
 Dann fehlt WSL 2. Öffne PowerShell als Administrator und installiere es, danach den Rechner neu starten:
