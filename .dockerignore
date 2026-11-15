@@ -1,0 +1,113 @@
+# Positivliste (ADR 0059 Frage 3): Erst alles ausschließen, dann nur die Dateiarten an ihrem konkreten Ort
+# freigeben — nie ganze Ordner, damit eine Kundendatei, ein Abzug oder ein Schlüssel nicht mitrutscht, nur
+# weil er im richtigen Ordner liegt. Dieselben Orte und Muster prüft tools/image-check am fertigen Image.
+*
+
+# Paketverwaltung: Manifeste, Lock-Datei, Workspace-Liste.
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!apps/*/package.json
+!packages/*/package.json
+!packages/modules/*/package.json
+!tools/osm-streets/package.json
+
+# Server: TypeScript-Quellen, Lader, Betreiber-Skripte (nur für ops, flach im Ordner).
+!apps/api/src/**/*.ts
+!apps/api/demo/enable-ts.mjs
+!apps/api/demo/ts-extension-resolver.mjs
+!apps/api/ops/*.ts
+
+# Kern, Datenbank, Schemas und Module: TypeScript-Quellen; Migrationen und drizzle-Konfiguration für ops.
+!packages/*/src/**/*.ts
+!packages/modules/*/src/**/*.ts
+!packages/db/migrations/[0-9][0-9][0-9][0-9]_*.sql
+!packages/db/migrations/meta/_journal.json
+!packages/db/migrations/meta/[0-9][0-9][0-9][0-9]_snapshot.json
+!packages/db/drizzle.config.ts
+
+# Tablet-App: Quellen und Bau-Einstellungen; das Design-System liegt bewusst nur unter docs/ (ADR 0032).
+# Aus public/ nur die App-Symbole: der Ordner wird öffentlich ausgeliefert.
+!tsconfig.base.json
+!apps/web-staff/index.html
+!apps/web-staff/vite.config.ts
+!apps/web-staff/tsconfig.json
+!apps/web-staff/src/**/*.ts
+!apps/web-staff/src/**/*.tsx
+!apps/web-staff/src/**/*.css
+!apps/web-staff/src/**/*.woff2
+!apps/web-staff/public/icons/*.png
+!docs/konzept/oberflaechen/design-system/tokens.css
+!docs/konzept/oberflaechen/design-system/bausteine.css
+
+# Innerhalb der Freigaben erneut ausschließen. Ein Ordner-Muster allein wirkt nicht auf Dateien, die eine
+# Freigabe wie `**/*.ts` darin erfasst; deshalb steht jeder Ordner auch als `<name>/**` da. Docker
+# vergleicht mit Groß-/Kleinschreibung, darum nennen die Muster jede Schreibweise.
+**/[Tt][Ee][Ss][Tt]
+**/[Tt][Ee][Ss][Tt]/**
+**/[Tt][Ee][Ss][Tt][Ss]
+**/[Tt][Ee][Ss][Tt][Ss]/**
+**/__[Tt][Ee][Ss][Tt][Ss]__
+**/__[Tt][Ee][Ss][Tt][Ss]__/**
+**/__[Ff][Ii][Xx][Tt][Uu][Rr][Ee][Ss]__
+**/__[Ff][Ii][Xx][Tt][Uu][Rr][Ee][Ss]__/**
+**/[Ff][Ii][Xx][Tt][Uu][Rr][Ee][Ss]
+**/[Ff][Ii][Xx][Tt][Uu][Rr][Ee][Ss]/**
+**/__[Mm][Oo][Cc][Kk][Ss]__
+**/__[Mm][Oo][Cc][Kk][Ss]__/**
+**/[Tt][Ee][Ss][Tt][Dd][Aa][Tt][Aa]
+**/[Tt][Ee][Ss][Tt][Dd][Aa][Tt][Aa]/**
+**/[Ss][Ee][Ee][Dd]
+**/[Ss][Ee][Ee][Dd]/**
+**/[Ss][Ee][Ee][Dd][Ss]
+**/[Ss][Ee][Ee][Dd][Ss]/**
+**/[Ee]2[Ee]
+**/[Ee]2[Ee]/**
+**/[Tt][Ee][Ss][Tt][Ii][Nn][Gg]
+**/[Tt][Ee][Ss][Tt][Ii][Nn][Gg]/**
+**/__[Ss][Nn][Aa][Pp][Ss][Hh][Oo][Tt][Ss]__
+**/__[Ss][Nn][Aa][Pp][Ss][Hh][Oo][Tt][Ss]__/**
+**/[Nn][Oo][Dd][Ee]_[Mm][Oo][Dd][Uu][Ll][Ee][Ss]
+**/[Nn][Oo][Dd][Ee]_[Mm][Oo][Dd][Uu][Ll][Ee][Ss]/**
+**/[Dd][Ii][Ss][Tt]
+**/[Dd][Ii][Ss][Tt]/**
+**/.[Gg][Ii][Tt]
+**/.[Gg][Ii][Tt]/**
+# Versteckte Dateien und Ordner braucht kein Bereich.
+**/.*
+**/.*/**
+# Daten, Archive, Abzüge, Schlüssel und Umgebungsdateien.
+**/*.[Tt][Ee][Ss][Tt].*
+**/*.[Ss][Pp][Ee][Cc].*
+**/*.[Tt][Ee][Ss][Tt]-[Ss][Uu][Pp][Pp][Oo][Rr][Tt].*
+**/*.[Ff][Ii][Xx][Tt][Uu][Rr][Ee].*
+**/*.[Mm][Oo][Cc][Kk].*
+**/*.[Ee]2[Ee].*
+**/.[Ee][Nn][Vv]*
+**/*.[Ee][Nn][Vv]
+**/.[Nn][Pp][Mm][Rr][Cc]
+**/[Ii][Dd]_[Rr][Ss][Aa]*
+**/[Ii][Dd]_[Dd][Ss][Aa]*
+**/[Ii][Dd]_[Ee][Cc][Dd][Ss][Aa]*
+**/[Ii][Dd]_[Ee][Dd]25519*
+**/*.[Pp][Ee][Mm]
+**/*.[Kk][Ee][Yy]
+**/*.[Cc][Rr][Tt]
+**/*.[Pp]12
+**/*.[Pp][Ff][Xx]
+**/*.[Dd][Uu][Mm][Pp]
+**/*.[Dd][Uu][Mm][Pp].*
+**/*.[Pp][Gg][Dd][Uu][Mm][Pp]
+**/*.[Bb][Aa][Kk]
+**/*.[Bb][Aa][Cc][Kk][Uu][Pp]
+**/*.[Ss][Qq][Ll].[Gg][Zz]
+**/*.[Ss][Qq][Ll].[Xx][Zz]
+**/*.[Ss][Qq][Ll].[Bb][Zz]2
+**/*.[Ss][Qq][Ll].[Zz][Ss][Tt]
+**/*.[Cc][Ss][Vv]
+**/*.[Tt][Aa][Rr]
+**/*.[Tt][Aa][Rr].*
+**/*.[Tt][Gg][Zz]
+**/*.[Zz][Ii][Pp]
+**/*.[Gg][Zz]
+**/*.7[Zz]

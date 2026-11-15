@@ -344,6 +344,30 @@ pnpm dispatch:requeue --tenant <Tenant-ID> --order <Bestell-ID>
 
 Beide IDs stehen in der Logzeile. Der Befehl ändert nur den Zustellstand, nie das Ereignis-Log, und arbeitet wie `tenant:create` nur gegen eine Datenbank auf diesem Rechner; mit gesetzter Testumgebung (`VITEST`, `NODE_ENV=test`) lehnt er ab. Läuft der Server im selben Moment, kann eine jüngere Zustellung der Bestellung noch einmal als „blockiert“ enden — dann den Befehl einfach wiederholen. Ereignisse ohne Bestellung deckt er nicht ab. Ein spät wieder angestoßener Erstdruck druckt einen Bon mit Kundendaten, auch für eine längst beendete Bestellung; vorher also prüfen, ob er noch gebraucht wird. Steht im Log `dispatch_tenant_failed`, konnte der Durchlauf für dieses Restaurant gar nicht arbeiten; die Tenant-ID steht dabei.
 
+### Paket bauen und lokal starten
+
+Für den Server im Internet wird fluvo als **Image** ausgeliefert (ein fertig gepacktes Paket, aus dem Docker einen Container startet; ADR 0059). Das `Dockerfile` im Wurzelordner kennt zwei Ziele: `app` (nur der Server samt gebauter Tablet-App) und `ops` (dazu Migrationen und Betreiber-Skripte, für kurzlebige Umbau-Container). Was überhaupt in den Bau darf, legt `.dockerignore` als Positivliste fest — `.env*`, Tests, Abzüge und Schlüssel bleiben draußen.
+
+```bash
+docker build --target app -t fluvo-app:local .
+docker build --target ops -t fluvo-ops:local .
+```
+
+**Prüfen:** `pnpm check:image <image> <app|ops> [--network <netz>]` prüft Einstellungen, Bau-Verlauf, Dateiliste, Schreibrechte, die Suche nach Schlüsseln im Inhalt und Änderungen außerhalb von `/app`, beim Ziel `app` außerdem, dass kein Paketmanager drin ist, den Fehlstart ohne Umgebung, die Antwort von `/api/health` und das saubere Ende auf SIGTERM, beim Ziel `ops` das Migrations-Journal und die Migrationen. Erst `ops` prüfen, dann `app`: So laufen die Migrationen, bevor der Server startet. Scheitert eine Suche, bricht die Prüfung ab statt „ok“ zu melden, und sie entfernt ihre Container auch bei Abbruch. Die CI macht das bei jedem Pull Request, der das Image berührt (`.github/workflows/image.yml`). Es gehört nicht zu `pnpm check`, weil es Docker braucht.
+
+Lokal nur gegen eine **Wegwerf-Datenbank**: ein eigener Container aus demselben PostGIS-Image wie in `docker-compose.yml`, in einem eigenen Docker-Netz, mit frisch erzeugten Zugangsdaten und den Rollen aus `docker/postgres/init/20-fluvo-roles.sh` — nie die Entwicklungs-Datenbank, nie die Pilot-Kopie. Der Zugang kommt aus der Umgebung des Aufrufs, nicht aus der `.env`: `PGHOST` ist der Name des Datenbank-Containers, `PGPORT` 5432, dazu die Rollen-Zugänge, und `--network` nennt das Netz. Der Datenbankname muss auf `_image_check` enden (z. B. `fluvo_image_check`), sonst bricht die Prüfung ab, bevor sie einen Container startet. Den Datenbank-Container mit `--rm` und `--tmpfs /var/lib/postgresql/data` starten: Das PostGIS-Image legt für diesen Ordner sonst ein anonymes Volume an, das liegen bliebe; so liegen die Daten nur im Speicher, und `docker stop` entfernt alles (in Git Bash dazu `MSYS_NO_PATHCONV=1`, sonst wird der Pfad umgeschrieben). Danach noch das Netz entfernen.
+
+**Vorführen:** Mit laufender Datenbank (`pnpm db:up`) und dem mkcert-Zertifikat aus [betrieb-tablet-vorfuehrung.md](betrieb-tablet-vorfuehrung.md) startet `pnpm image:serve` das Image `fluvo-app:local`. Erreichbar ist es nur auf diesem Rechner unter `https://localhost:8443`. `FLUVO_TLS_CERT_FILE` und `FLUVO_TLS_KEY_FILE` müssen gesetzt sein — in der `.env` oder beim Start im Terminal; im Terminal gesetzte Werte haben Vorrang vor der `.env`:
+
+```
+$env:FLUVO_TLS_CERT_FILE='C:\Users\<du>\.fluvo-certs\fluvo.pem'; $env:FLUVO_TLS_KEY_FILE='C:\Users\<du>\.fluvo-certs\fluvo-key.pem'; pnpm image:serve
+FLUVO_TLS_CERT_FILE='C:\Users\<du>\.fluvo-certs\fluvo.pem' FLUVO_TLS_KEY_FILE='C:\Users\<du>\.fluvo-certs\fluvo-key.pem' pnpm image:serve
+```
+
+Die erste Zeile gilt für PowerShell, die zweite für Git Bash. Für die Anmeldung am Gerät braucht man einen Geräte-Code aus der Ausgabe von `pnpm seed` — vorher anlegen, nicht während der Server läuft. Endet der Container mit einem Fehler, nennt das Werkzeug den Exit-Code; die Ursache steht in den Zeilen darüber (mit `FLUVO_LOG_LEVEL=silent` schweigt der Server). Der Container bekommt aus der `.env` nur den Zugang der Laufzeitrolle, den Datenbanknamen und die Zertifikat-Pfade (Zertifikat nur lesbar eingehängt), nie den Umbau-Zugang. Beenden mit Strg+C. Auf einem Linux-Rechner muss die eingehängte Schlüsseldatei für den Nutzer mit der uid 1000 lesbar sein (unter Docker Desktop für Windows ist sie das immer).
+
+---
+
 ## 6. Die Datenbank-Tests im Detail
 
 - **Frischer Aufbau vor jedem Lauf:** Vor dem db-Testprojekt wendet ein globaler Setup-Schritt (`packages/db/test/global-setup.db.ts`) die Migrationen als `fluvo_migrator` an. Er verwirft zuvor die fluvo-Tabellen und baut sie frisch aus den Migrationen auf — so sind die Läufe deterministisch und wiederholbar und hängen nicht an angesammelten Seed-Zeilen. Test-Seeds laufen als `fluvo_migrator`; die eigentlichen Tests verbinden als `fluvo_app` (sonst griffe RLS nicht).
