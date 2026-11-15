@@ -1,11 +1,11 @@
 # AP-124 · Restaurant-Adresse und -Telefon als Stammdaten (Druck-Modul E10)
 
 - **Status:** in Arbeit
-- **Angelegt:** 2026-11-12 · **Zuletzt geändert:** 2026-11-12
+- **Angelegt:** 2026-11-12 · **Zuletzt geändert:** 2026-11-15
 - **Herkunft:** Plan `planner` 2026-11-12 für das Druck-Modul, Scheiben aus AP-087
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-12: Code für die Druck-Kette freigegeben, ohne Ansage je Paket
-- **Phase:** Testen zuerst
+- **Phase:** Vorführen und Sichern
 - **Rang:** 2.931 — Notwendigkeit: Fuß des Bons (R4, E10); klein, vor dem Bon-Layout
 - **Epic:** AP-087
 - **In Arbeit seit:** 2026-11-12 · **Fertig am:** —
@@ -37,10 +37,10 @@
 ## Arbeitszyklus
 
 - [x] 1 · Planen — Plan `planner` 2026-11-12, Code freigegeben von Sirat ohne Ansage je Paket
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
+- [x] 2 · Testen zuerst — Tests mit PR #133 geschrieben; „rot zuerst“ ist im PR nicht belegt
+- [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen; gemergt mit PR #133
+- [x] 4 · Prüfen — `database-reviewer`, `tenant-isolation-guard` (ohne Vorwissen), Blocker: keine
+- [x] 5 · Verifizieren — `pnpm check` grün lokal und in der CI (PR #133)
 - [ ] 6 · Vorführen und Sichern — Vorführung gesammelt mit dem ersten echten Bon (AP-129)
 
 ## Braucht von Sirat

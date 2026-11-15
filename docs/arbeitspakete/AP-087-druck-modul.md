@@ -1,14 +1,14 @@
 # AP-087 · Druck-Modul: Bon über Star CloudPRNT (packages/modules/printing)
 
-- **Status:** vorgeschlagen
-- **Angelegt:** 2026-11-04 · **Zuletzt geändert:** 2026-11-11
+- **Status:** in Arbeit
+- **Angelegt:** 2026-11-04 · **Zuletzt geändert:** 2026-11-15
 - **Herkunft:** Vorschlag Jarvis, Plan `planner` (Anlass: Auftrag Sirat zu [AP-086](AP-086-nachdruck-heute.md))
 - **Roadmap-Schritt:** 3
-- **Entsteht Code?** ja — Ansage steht aus
+- **Entsteht Code?** ja — Sirat 2026-11-11 (S1, AP-116) und 2026-11-12 (Kette S2–S6, ohne Ansage je Paket)
 - **Phase:** —
 - **Rang:** 2.94 — Notwendigkeit: ohne Modul kein Durchstich bis zum Bon, und AP-086 (2.95) hängt daran
 - **Epic:** eigenes Epic, belegt keinen WIP-Platz; die Scheiben werden bei Freigabe eigene APs. Nicht Teil von AP-060, das den Druck ausschließt.
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-11 · **Fertig am:** —
 
 ## Ziel
 
@@ -18,7 +18,7 @@ Danach druckt fluvo: Bestellungen werden zu Druckaufträgen in einer Warteschlan
 
 **Vorführung:** Eine Lieferung von Hand anlegen, zwei Bons „Station“ und „Fahrer/Kunde“ kommen aus dem echten Drucker. Papier herausnehmen, die Annahme sieht „Bon nicht gedruckt: Papier leer“.
 
-**Nichts wird ohne Ansage gebaut.** Der Star TSP143IV ist da und am 2026-11-05 geprüft (AP-002).
+Der Star TSP143IV ist da und am 2026-11-05 geprüft (AP-002).
 
 ## Einordnung
 
