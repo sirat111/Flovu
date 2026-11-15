@@ -116,6 +116,7 @@ const ownerDayApi: OwnerDayApi = {
       incomplete: { orders: [], truncated: false, unchecked: [] },
     },
   }),
+  reviewIncompleteOrders: async () => ({ status: 'unclear' }),
 };
 const ownerStaffApi: OwnerStaffApi = {
   listPeople: async () => ({

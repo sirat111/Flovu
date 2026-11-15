@@ -45,13 +45,14 @@ describe('owner log areas', () => {
     );
   });
 
-  it('reads of an order only cancellation, change, not collected and the price set by hand', () => {
+  it('reads of an order only cancellation, change, not collected, the price set by hand and an incomplete one seen', () => {
     const orderTypes = ownerLogTypesOf().filter((type) => type.startsWith('order.'));
     expect([...orderTypes].sort()).toEqual([
       'order.amended',
       'order.cancelled',
       'order.created',
       'order.ended_unpaid',
+      'order.incomplete_reviewed',
     ]);
     expect(ownerLogTypesOf('orders')).toEqual(orderTypes);
     for (const type of [

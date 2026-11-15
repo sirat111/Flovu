@@ -274,6 +274,13 @@
       "when": 1794525440433,
       "tag": "0038_session_end_reason_pin_reset",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1794740321008,
+      "tag": "0039_owner_log_incomplete_reviewed",
+      "breakpoints": true
     }
   ]
 }

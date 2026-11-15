@@ -32,9 +32,11 @@ export const OrderHistoryEventTypeSchema = OrderEventTypeSchema.extract([
 ]);
 export type OrderHistoryEventType = z.infer<typeof OrderHistoryEventTypeSchema>;
 
-// Nicht im Verlauf: die Nachdruck-Entscheidung ist eine Druckfrage, kein Schritt der Bestellung.
+// Nicht im Verlauf: die Nachdruck-Entscheidung ist eine Druckfrage, das „Gesehen“ des Inhabers an einer
+// unvollstaendig gespeicherten Bestellung eine Handlung am Hinweis; beides kein Schritt der Bestellung.
 export const HISTORY_EXCLUDED_EVENT_TYPES = OrderEventTypeSchema.extract([
   'order.reprint_decision',
+  'order.incomplete_reviewed',
 ]).options;
 
 const base = {

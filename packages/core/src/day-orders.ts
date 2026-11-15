@@ -28,6 +28,7 @@ import {
   type InvalidRowHook,
   type ListRow,
 } from './order-list-rows.js';
+import { readReviewedIncompleteIds } from './reviewed-incomplete.js';
 import { TENANT } from './sql-helpers.js';
 
 // Leseweg der Seite „Heute" (K3/K5, ADR 0033): alle Bestellungen des heutigen Geschaeftstags in einer
@@ -262,8 +263,19 @@ export async function readDayPageInOrder(
   const truncated = res.rows.length > limit;
   const page = truncated ? res.rows.slice(0, limit) : res.rows;
   const { orders, incomplete } = classifyPage(page, classify, options, 'readDayPage');
+  // Was der Inhaber als gesehen markiert hat, steht weder unter `incomplete` noch unter den IDs der Seite: Sonst
+  // meldete die Suche einen Treffer ohne Zeile (ADR 0041).
+  const reviewed = await readReviewedIncompleteIds(
+    tx,
+    incomplete.map((item) => item.id),
+  );
   return {
-    page: { orders, incomplete, truncated, business_date: day.businessDate },
-    ids: page.map((row) => row.id),
+    page: {
+      orders,
+      incomplete: incomplete.filter((item) => !reviewed.has(item.id)),
+      truncated,
+      business_date: day.businessDate,
+    },
+    ids: page.map((row) => row.id).filter((id) => !reviewed.has(id)),
   };
 }

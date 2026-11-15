@@ -5,10 +5,11 @@ import { ActorSchema, UserRoleSchema, actorKindOf, type OwnerLogActor } from '@f
 // Lese-Ansicht einer Bestellung. Gespeichert ist nur die ID im Event-Log; der Name kommt beim Lesen live aus `users`
 // und wird nie geloggt. Das Gate auf den Inhaber macht die Route.
 
-// Die Bestell-Ereignisse des Protokolls (Storno, Aenderung, Ende ohne Uebergabe, Anlage mit Gesamtpreis von Hand),
-// Wort fuer Wort wie die Bedingung des Teilindexes (Migration 0029), damit der Planer ihn nimmt. Nur bei ihnen nennt
-// auch der Verlauf einer Bestellung den Namen. Der Alias der Ereignistabelle ist `e`.
-export const LOGGED_ORDER_EVENTS = sql`(e.type in ('order.cancelled', 'order.amended', 'order.ended_unpaid')
+// Die Bestell-Ereignisse des Protokolls (Storno, Aenderung, Ende ohne Uebergabe, „Gesehen“ an einer unvollstaendig
+// gespeicherten Bestellung, Anlage mit Gesamtpreis von Hand), Wort fuer Wort wie die Bedingung des Teilindexes
+// (Migration 0039), damit der Planer ihn nimmt. Nur bei ihnen nennt auch der Verlauf einer Bestellung den Namen; das
+// „Gesehen“ steht dort gar nicht. Der Alias der Ereignistabelle ist `e`.
+export const LOGGED_ORDER_EVENTS = sql`(e.type in ('order.cancelled', 'order.amended', 'order.ended_unpaid', 'order.incomplete_reviewed')
        or (e.type = 'order.created' and e.payload @> '{"manual_total": true}'::jsonb))`;
 
 // Die User-ID eines Akteurs `user:<uuid>`, sonst `null`. Nur eine echte UUID wird umgewandelt: Ein kaputter

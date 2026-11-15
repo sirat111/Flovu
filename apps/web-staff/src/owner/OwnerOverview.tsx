@@ -31,6 +31,7 @@ import {
   ownerLogWho,
 } from './owner-log-text';
 import { UnclosedEarlierNote } from './UnclosedEarlierNote';
+import { focusAfterReview, useIncompleteReview } from './use-incomplete-review';
 
 // Übersicht des Inhaberbereichs (Prototyp inhaber-uebersicht), Handy zuerst: Läuft der Betrieb, wie läuft der Tag,
 // wo stelle ich etwas ein. Die eine große Sache ist der Stand des Betriebs, heute nur aus den Öffnungszeiten (KI und
@@ -142,6 +143,41 @@ function changeWhen(entry: OwnerLogEntry, timezone: string, today: string): stri
   return day === today ? clock : `${formatBusinessDay(day)} · ${clock}`;
 }
 
+// Der angezeigte Stand ist nicht frisch: ohne Verbindung oder weil das letzte Neuladen gescheitert ist.
+function StaleStandNote({
+  connection,
+  loadedAt,
+  reloadFailed,
+  timezone,
+}: {
+  readonly connection: ConnectionStatus;
+  readonly loadedAt: Date;
+  readonly reloadFailed: boolean;
+  readonly timezone: string;
+}) {
+  const stand = `Angezeigt ist der Stand von ${formatClock(loadedAt.toISOString(), timezone)}.`;
+  if (isOffline(connection)) {
+    return (
+      <div className="note note--error" role="status">
+        <OfflineIcon />
+        <div>
+          <b>{connection === 'offline' ? 'Keine Verbindung' : 'Server gestört'}</b>
+          <span>{stand}</span>
+        </div>
+      </div>
+    );
+  }
+  return reloadFailed ? (
+    <div className="note note--warning" role="status">
+      <NoteIcon />
+      <div>
+        <b>Neu laden hat nicht geklappt</b>
+        <span>{stand}</span>
+      </div>
+    </div>
+  ) : null;
+}
+
 function menuSummary(menu: OrderingMenu): string {
   const items = menu.categories.flatMap((category) => category.items);
   const off = items.filter((item) => !item.available).length;
@@ -225,6 +261,13 @@ export function OwnerOverview({
     if (result.status === 'session_expired') onSessionExpiredRef.current();
     setMenu((current) => (result.status === 'ok' ? result.menu : current));
   }, [menuApi]);
+
+  const review = useIncompleteReview({
+    dayApi,
+    reload: loadDay,
+    onSessionExpired: () => onSessionExpiredRef.current(),
+    onSettled: (key) => focusAfterReview(rootRef.current, headingRef.current, key),
+  });
 
   // Nur für die Zeile unter „Mitarbeiter und Geräte“; scheitert es, steht dort ein allgemeiner Text.
   const [staff, setStaff] = useState<StaffCounts | null>(null);
@@ -326,27 +369,13 @@ export function OwnerOverview({
             </div>
           </section>
         )}
-        {!offline && day.kind === 'ready' && day.reloadFailed ? (
-          <div className="note note--warning" role="status">
-            <NoteIcon />
-            <div>
-              <b>Neu laden hat nicht geklappt</b>
-              <span>
-                Angezeigt ist der Stand von {formatClock(day.loadedAt.toISOString(), timezone)}.
-              </span>
-            </div>
-          </div>
-        ) : null}
-        {offline && day.kind === 'ready' ? (
-          <div className="note note--error" role="status">
-            <OfflineIcon />
-            <div>
-              <b>{connection === 'offline' ? 'Keine Verbindung' : 'Server gestört'}</b>
-              <span>
-                Angezeigt ist der Stand von {formatClock(day.loadedAt.toISOString(), timezone)}.
-              </span>
-            </div>
-          </div>
+        {day.kind === 'ready' ? (
+          <StaleStandNote
+            connection={connection}
+            loadedAt={day.loadedAt}
+            reloadFailed={day.reloadFailed}
+            timezone={timezone}
+          />
         ) : null}
         {unclosed === null ? null : (
           <UnclosedEarlierNote unclosed={unclosed} onShowDay={onShowClosing} />
@@ -355,6 +384,7 @@ export function OwnerOverview({
           <IncompleteOrdersNotes
             incomplete={day.summary.incomplete}
             today={day.summary.business_date}
+            review={review}
             onShowDay={onShowClosing}
           />
         ) : null}

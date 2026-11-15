@@ -35,6 +35,7 @@ import {
   MenuChoiceUpdatedPayloadSchema,
   OpeningHoursChangedPayloadSchema,
   OrderAmendedPayloadSchema,
+  OrderIncompleteReviewedPayloadSchema,
   OrderCancelledPayloadSchema,
   OrderEndedUnpaidPayloadSchema,
   OWNER_LOG_AREA,
@@ -60,8 +61,8 @@ import { LOGGED_ORDER_EVENTS, namedActorOf, USER_ID_OF_ACTOR } from './staff-nam
 // Protokoll des Inhabers (FA-12, FA-13, FA-17, FA-18, FA-23): die Pflege-Ereignisse und die protokollwuerdigen
 // Bestell-Ereignisse aus dem unveraenderlichen Event-Log, nur gelesen (Regel 7). Welche Arten dazugehoeren, sagt
 // allein `OWNER_LOG_AREA` im Schema. Pflege-Ereignisse haben keinen Bestellbezug; von den Bestell-Ereignissen zaehlen
-// Storno, Aenderung, Ende ohne Uebergabe und eine Anlage mit Gesamtpreis von Hand. Der Teilindex
-// `order_events_tenant_owner_log_idx` (Migration 0029) traegt genau diese Ereignisse nach Zeit rueckwaerts, ohne die
+// Storno, Aenderung, Ende ohne Uebergabe, das „Gesehen“ an einer unvollstaendig gespeicherten Bestellung und eine
+// Anlage mit Gesamtpreis von Hand. Der Teilindex `order_events_tenant_owner_log_idx` (Migration 0039) traegt genau diese Ereignisse nach Zeit rueckwaerts, ohne die
 // uebrigen Bestell-Ereignisse zu lesen; fuer einen Pflege-Bereich allein reicht `..._unbound_occurred_idx` (0026).
 //
 // Namen (Kategorie, Gericht, Groesse, Zutat, Extra, Wahlgruppe, Option, Zone, Person, Geraet) kommen beim Lesen aus den Stammdaten; gespeichert ist nur
@@ -157,17 +158,21 @@ function read<T>(
 const name = (map: ReadonlyMap<string, string | null>, id: string): string | null =>
   map.get(id) ?? null;
 
-function pendingOf(
-  type: OwnerLogEventType,
+const calm = (build: (names: Names) => OwnerLogChange): Pending => ({ warning: false, build });
+
+// Die Bestell-Arten des Protokolls; nur sie tragen eine Bestellung.
+type OrderLogEventType = Extract<OwnerLogEventType, `order.${string}`>;
+
+function isOrderLogType(type: OwnerLogEventType): type is OrderLogEventType {
+  return type.startsWith('order.');
+}
+
+function orderPendingOf(
+  type: OrderLogEventType,
   payload: unknown,
   orderId: string | null,
   want: Wanted,
 ): Pending | undefined {
-  const calm = (build: (names: Names) => OwnerLogChange): Pending => ({ warning: false, build });
-  const item = (id: string) => {
-    want.items.add(id);
-    return (n: Names) => name(n.items, id);
-  };
   // Ein Bestell-Ereignis ohne Bestellung waere kaputt und faellt heraus.
   const ofOrder = <T>(
     schema: Parser<T>,
@@ -202,6 +207,26 @@ function pendingOf(
       return ofOrder(ManualTotalSchema, (p, order) =>
         p.manual_total ? calm((n) => ({ type, order: order(n) })) : undefined,
       );
+    case 'order.incomplete_reviewed':
+      // Die Payload ist leer; was die Bestellung unvollständig machte, steht bewusst nicht in der Zeile.
+      return ofOrder(OrderIncompleteReviewedPayloadSchema, (_p, order) =>
+        calm((n) => ({ type, order: order(n) })),
+      );
+  }
+}
+
+function pendingOf(
+  type: OwnerLogEventType,
+  payload: unknown,
+  orderId: string | null,
+  want: Wanted,
+): Pending | undefined {
+  if (isOrderLogType(type)) return orderPendingOf(type, payload, orderId, want);
+  const item = (id: string) => {
+    want.items.add(id);
+    return (n: Names) => name(n.items, id);
+  };
+  switch (type) {
     case 'menu_item.created':
     case 'menu_item.archived':
     case 'menu_item.restored':

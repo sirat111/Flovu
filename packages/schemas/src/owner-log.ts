@@ -17,7 +17,8 @@ import { MenuImportCountsSchema } from './menu-import.js';
 
 // Protokoll des Inhabers (FA-12, FA-13, FA-17, FA-18, FA-23): wer wann was an Karte, Zeiten, Zonen und Personen
 // geaendert hat, und was an Bestellungen geschah, das der Inhaber nachsehen will: Storno, Aenderung, „nicht
-// abgeholt“ (ohne Uebergabe beendet) und ein Gesamtpreis von Hand (ADR 0048). Nie quittiert, geliefert, uebergeben
+// abgeholt“ (ohne Uebergabe beendet), ein Gesamtpreis von Hand (ADR 0048) und das „Gesehen“ des Inhabers an einer
+// unvollstaendig gespeicherten Bestellung (ADR 0041). Nie quittiert, geliefert, uebergeben
 // oder schlicht angelegt; nie Anmeldungen, Einladungen oder Kassen-Ereignisse. Hier steht die eine Zuordnung
 // Ereignisart → Bereich.
 
@@ -30,6 +31,8 @@ export const OwnerLogEventTypeSchema = OrderEventTypeSchema.extract([
   'order.ended_unpaid',
   // Nur mit Gesamtpreis von Hand (`manual_total: true` in der Payload); eine gewoehnliche Anlage steht nicht darin.
   'order.created',
+  // Der Inhaber hat den Hinweis auf eine unvollstaendig gespeicherte Bestellung als gesehen markiert (ADR 0041).
+  'order.incomplete_reviewed',
   'menu_item.created',
   'menu_item.archived',
   'menu_item.restored',
@@ -85,6 +88,7 @@ export const OWNER_LOG_AREA: Readonly<Record<OwnerLogEventType, OwnerLogArea>> =
   'order.amended': 'orders',
   'order.ended_unpaid': 'orders',
   'order.created': 'orders',
+  'order.incomplete_reviewed': 'orders',
   'menu_item.created': 'menu',
   'menu_item.archived': 'menu',
   'menu_item.restored': 'menu',
@@ -241,6 +245,9 @@ export const OrderAmendedPayloadSchema = ManualTotalClearedSchema.extend({
   to_revision: z.number().int().positive(),
 });
 
+// `order.incomplete_reviewed` traegt nichts als ein leeres Objekt; ein Nicht-Objekt faellt einzeln heraus.
+export const OrderIncompleteReviewedPayloadSchema = z.object({});
+
 // --- Antwort ------------------------------------------------------------------------------------------------------
 // Namen von Kategorie, Gericht, Groesse, Zutat, Extra, Zone, Person und Geraet stehen so da, wie sie beim Lesen heissen (ADR 0052:
 // gespeichert ist nur die ID). `null`: Es gibt die Zeile nicht mehr. Eine Bestellung nur mit ID und Nummer; keine
@@ -280,6 +287,8 @@ export const OwnerLogChangeSchema = z.discriminatedUnion('type', [
     .strict(),
   // Angelegt mit Gesamtpreis von Hand; der Betrag steht nur in der Lese-Ansicht der Bestellung.
   z.object({ type: z.literal('order.created'), ...OrderEntryShape }).strict(),
+  // Als gesehen markiert: nur die Bestellung, nie die Problemart oder Kundendaten.
+  z.object({ type: z.literal('order.incomplete_reviewed'), ...OrderEntryShape }).strict(),
   z
     .object({
       type: z.enum(['menu_item.created', 'menu_item.archived', 'menu_item.restored']),
