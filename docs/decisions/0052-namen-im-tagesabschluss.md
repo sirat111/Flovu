@@ -35,6 +35,10 @@ Sirat hat am 2026-11-09 („Ja, mit Namen") entschieden, dass auch das Inhaber-P
 
 Sirat hat am 2026-11-10 entschieden: Im Inhaber-Protokoll und in der Lese-Ansicht einer Bestellung (`GET /api/owner-log/orders/:id`) steht der Name der Person nur bei Storno, Bestellung geändert, ohne Übergabe beendet und Anlage mit Gesamtpreis von Hand. Alle anderen Schritte des Verlaufs (quittiert, Zeit, Notiz, geliefert, übergeben …) zeigen nur Rolle oder Art („Annahme“, „Inhaber“, „KI“). Der Name kommt live aus `users`, wird nie gespeichert und nie geloggt; nur der Inhaber bekommt ihn. Rechtlich derselbe Punkt wie oben (Q10).
 
+## Nachtrag 2026-11-15 · „Gesehen" bei unvollständigen Bestellungen
+
+Sirat hat am 2026-11-15 entschieden: Der Inhaber kann einen Hinweis auf unvollständig gespeicherte, schon beendete Bestellungen mit „Gesehen" erledigen. Das schreibt je Bestellung ein neues Ereignis `order.incomplete_reviewed` in `order_events` (Payload leer, Akteur nur als User-ID). Im Inhaber-Protokoll erscheint dafür die Zeile „Unvollständige Bestellung N als gesehen markiert" mit dem Namen der Person — es gelten dieselben Grenzen wie bei den Arten mit Namen (Nachtrag 2026-11-10): Name live aus `users` gelesen, nur an `owner` ausgeliefert, gespeichert bleibt nur die ID, nie geloggt. Nur der Inhaber darf „Gesehen" tippen; die Annahme-Verlaufsanzeige zeigt das Ereignis nicht. Rechtlich derselbe Punkt wie oben (Q10).
+
 ## Wann neu bewerten
 
 - Wenn der Anwalt die namentliche Zählung oder den Umfang beanstandet (Q10).

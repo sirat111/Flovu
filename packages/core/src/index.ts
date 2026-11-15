@@ -304,6 +304,9 @@ export {
   readBusinessDayClosing,
   type ReadBusinessDayClosingResult,
 } from './business-day-closing.js';
+// „Gesehen“ an unvollständig gespeicherten, beendeten Bestellungen (ADR 0041)
+export { reviewIncompleteOrders } from './review-incomplete-orders.js';
+export { readReviewedIncompleteIds } from './reviewed-incomplete.js';
 // Lesewege der Bestelluebersicht: offene/erledigte Listen des Geschaeftstags und das Detail
 export {
   ORDER_LIST_LIMIT,

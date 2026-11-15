@@ -56,6 +56,7 @@ function dayApi(...answers: GetDaySummaryResult[]): OwnerDayApi & { calls: numbe
       api.calls += 1;
       return Promise.resolve(answer ?? { status: 'failed' as const });
     },
+    reviewIncompleteOrders: () => Promise.resolve({ status: 'unclear' as const }),
   };
   return api;
 }

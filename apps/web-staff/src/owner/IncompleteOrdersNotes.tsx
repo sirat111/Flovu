@@ -1,9 +1,10 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import type { OwnerIncompleteOrder, OwnerIncompleteOrders } from '@fluvo/schemas';
 import { NoteIcon } from '../icons';
 import { withoutReload } from '../link-click';
 import { formatBusinessDay } from '../orders/format';
 import { pathForOwnerClosing } from '../view-url';
+import { reviewFocusKey, type IncompleteReview } from './use-incomplete-review';
 import {
   INCOMPLETE_TRUNCATED,
   INCOMPLETE_UNCHECKED,
@@ -20,12 +21,17 @@ import {
 
 export function IncompleteNote({
   title,
+  titleId,
   detail,
+  detailId,
   tone = 'warning',
   action,
 }: {
   readonly title: string;
-  readonly detail?: string;
+  // Damit ein Knopf im Hinweis sagen kann, worauf er sich bezieht (`aria-describedby`).
+  readonly titleId?: string;
+  readonly detail?: string | undefined;
+  readonly detailId?: string;
   readonly tone?: 'warning' | 'info';
   readonly action?: ReactNode;
 }) {
@@ -33,8 +39,8 @@ export function IncompleteNote({
     <div className={tone === 'warning' ? 'note note--warning' : 'note note--info'}>
       <NoteIcon />
       <div>
-        <b>{title}</b>
-        {detail === undefined ? null : <span>{detail}</span>}
+        <b id={titleId}>{title}</b>
+        {detail === undefined ? null : <span id={detailId}>{detail}</span>}
       </div>
       {action === undefined ? null : <div className="note__acts">{action}</div>}
     </div>
@@ -103,16 +109,70 @@ function byDay(orders: readonly OwnerIncompleteOrder[]): Map<string, OwnerIncomp
   return days;
 }
 
+// Schon beendete eines Geschäftstags: Mit „Gesehen“ erledigt der Inhaber den Hinweis für genau diese Bestellungen,
+// bei sich und in der Annahme. Der Knopf nennt Vorlesern dazu den Hinweis, auf den er sich bezieht, und einen Fehler
+// dieses Hinweises. Läuft seine Anfrage, bleibt er antippbar und sagt es (`aria-busy`); die Übersicht nimmt den
+// zweiten Tipp nicht an. Schlüssel des Hinweises ist sein Geschäftstag.
+function EndedNote({
+  orders,
+  day,
+  today,
+  review,
+  onShowDay,
+}: {
+  readonly orders: readonly OwnerIncompleteOrder[];
+  readonly day: string;
+  readonly today: string;
+  readonly review: IncompleteReview;
+  readonly onShowDay: (day: string | null) => void;
+}) {
+  const titleId = useId();
+  const failedId = useId();
+  const failed = review.failed?.key === day ? review.failed.text : undefined;
+  return (
+    <IncompleteNote
+      tone="info"
+      title={endedTitle(orders.length, day, today)}
+      titleId={titleId}
+      detail={failed}
+      detailId={failedId}
+      action={
+        <>
+          <button
+            type="button"
+            className="btn"
+            data-focus-key={reviewFocusKey(day)}
+            aria-describedby={failed === undefined ? titleId : `${titleId} ${failedId}`}
+            aria-busy={review.busyKey === day ? true : undefined}
+            onClick={() =>
+              review.review(
+                day,
+                orders.map((order) => order.id),
+              )
+            }
+          >
+            Gesehen
+          </button>
+          <ClosingLink day={day === today ? null : day} onShowDay={onShowDay} />
+        </>
+      }
+    />
+  );
+}
+
 // Übersicht: je Geschäftstag ein Hinweis mit den offenen Bestellungen dieses Tages und dem Weg zu seinem
 // Tagesabschluss; einen künftigen Tag (Vorbestellung) gibt es dort noch nicht, deshalb ohne Weg. Schon beendete stehen
-// ruhig je Tag als Anzahl darunter, damit „Inhaber verständigen“ aus der Annahme nicht ins Leere läuft.
+// ruhig je Tag als Anzahl darunter, damit „Inhaber verständigen“ aus der Annahme nicht ins Leere läuft; nur sie lassen
+// sich als gesehen erledigen, offene werden im Tagesabschluss beendet.
 export function IncompleteOrdersNotes({
   incomplete,
   today,
+  review,
   onShowDay,
 }: {
   readonly incomplete: OwnerIncompleteOrders;
   readonly today: string;
+  readonly review: IncompleteReview;
   readonly onShowDay: (day: string | null) => void;
 }) {
   const target = (day: string) => (day === today ? null : day);
@@ -126,19 +186,28 @@ export function IncompleteOrdersNotes({
       />
     ),
   );
-  const endedNotes = [...byDay(incomplete.orders.filter((order) => !order.open))].map(
-    ([day, orders]) => (
-      <IncompleteNote
-        key={`ended-${day}`}
-        tone="info"
-        title={endedTitle(orders.length, day, today)}
-        action={<ClosingLink day={target(day)} onShowDay={onShowDay} />}
-      />
-    ),
-  );
+  const endedDays = byDay(incomplete.orders.filter((order) => !order.open));
+  // Ist der Hinweis, an dem es scheiterte, nach dem Neuladen verschwunden, steht der Fehler allgemein über allen.
+  const strayFailure =
+    review.failed !== null && !endedDays.has(review.failed.key) ? review.failed.text : null;
+  const endedNotes = [...endedDays].map(([day, orders]) => (
+    <EndedNote
+      key={`ended-${day}`}
+      orders={orders}
+      day={day}
+      today={today}
+      review={review}
+      onShowDay={onShowDay}
+    />
+  ));
   return (
     <IncompleteNotesRegion>
-      {[...incompleteStatusNotes(incomplete, onShowDay), ...openNotes, ...endedNotes]}
+      {[
+        strayFailure === null ? null : <IncompleteNote key="review-failed" title={strayFailure} />,
+        ...incompleteStatusNotes(incomplete, onShowDay),
+        ...openNotes,
+        ...endedNotes,
+      ]}
     </IncompleteNotesRegion>
   );
 }

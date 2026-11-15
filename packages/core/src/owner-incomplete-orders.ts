@@ -38,9 +38,20 @@ export type IncompleteUnreadableHook = (source: IncompleteSourceName, error: unk
 // Er steht zuletzt: Seine Einträge prüft er nicht selbst gegen die Form, deshalb gilt bei derselben Bestellung die
 // geprüfte Problemart der Listen davor (die erste gewinnt).
 export function incompleteSourcesOf(now: Date, day: DayContext): readonly IncompleteSource[] {
+  return incompleteSourcesOfDays(now, [day]);
+}
+
+// Dieselben Quellen zu mehreren Geschäftstagen: je Tag seine Tagesliste, die offene Liste und der Stand nur einmal.
+export function incompleteSourcesOfDays(
+  now: Date,
+  days: readonly DayContext[],
+): readonly IncompleteSource[] {
   return [
     { name: 'open_list', read: (tx) => readTodayOrders(tx, 'open', now) },
-    { name: 'day_list', read: (tx) => readDayPage(tx, day, { limit: ORDER_LIST_LIMIT }) },
+    ...days.map((day): IncompleteSource => ({
+      name: 'day_list',
+      read: (tx) => readDayPage(tx, day, { limit: ORDER_LIST_LIMIT }),
+    })),
     {
       name: 'outage_stand',
       read: (tx) => readOutageOrders(tx, now, { limit: ORDER_LIST_LIMIT }),

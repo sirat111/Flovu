@@ -140,7 +140,10 @@ function importedCounts(counts: MenuImportCounts): string {
     .join(', ');
 }
 
-export function ownerLogText(change: OwnerLogChange): string {
+// Die Zeilen zu einer Bestellung: nur ihre Nummer, nie Kundendaten.
+function orderLogText(
+  change: Extract<OwnerLogChange, { readonly order: OwnerLogOrderRef }>,
+): string {
   switch (change.type) {
     case 'order.cancelled':
       return `${orderName(change.order)} storniert: ${REASON_LABEL[change.reason]}`;
@@ -157,6 +160,16 @@ export function ownerLogText(change: OwnerLogChange): string {
       return `Gesamtpreis ${
         change.order.number === null ? GONE.orderOf : `von Bestellung ${change.order.number}`
       } von Hand gesetzt`;
+    case 'order.incomplete_reviewed':
+      return change.order.number === null
+        ? 'Eine unvollständige Bestellung als gesehen markiert'
+        : `Unvollständige Bestellung ${change.order.number} als gesehen markiert`;
+  }
+}
+
+export function ownerLogText(change: OwnerLogChange): string {
+  if ('order' in change) return orderLogText(change);
+  switch (change.type) {
     case 'menu_item.created':
       return `${change.item ?? GONE.item} neu auf der Karte`;
     case 'menu_item.archived':
@@ -380,8 +393,10 @@ export function ownerLogText(change: OwnerLogChange): string {
   }
 }
 
-// Die Bestellung, die eine Zeile öffnet; `null` für eine Zeile ohne Bestellung.
+// Die Bestellung, die eine Zeile öffnet; `null` für eine Zeile ohne Bestellung. Eine unvollständig gespeicherte
+// Bestellung lässt sich nicht anzeigen (Q84), deshalb öffnet ihr „Gesehen“ nichts.
 export function ownerLogOrderId(change: OwnerLogChange): string | null {
+  if (change.type === 'order.incomplete_reviewed') return null;
   return 'order' in change ? change.order.id : null;
 }
 

@@ -12,7 +12,8 @@ export type PhoneSuffixSearchResult = Readonly<PhoneSuffixSearchResponse>;
 
 // Durchsucht genau die Tagesseite, die `readDayOrders` mit derselben Obergrenze zeigt — die Liste UND
 // die als `incomplete` ausgesonderten Belege: fragt ein Kunde nach einer Bestellung, die als „Bitte
-// ansehen" markiert ist, muss die Suche sie finden. `truncated` uebernimmt die Kuerzung der Seite.
+// ansehen" markiert ist, muss die Suche sie finden — solange der Inhaber sie nicht als gesehen markiert hat; danach
+// fehlt sie auf der Seite und damit auch hier (ADR 0041). `truncated` uebernimmt die Kuerzung der Seite.
 // Der Vergleich laeuft in SQL; das LIKE-Muster ist ein Parameter
 // und kann kein `%`/`_` enthalten, weil der Suffix vorher auf reine Ziffern geprueft ist.
 export async function searchOrderIdsByPhoneSuffix(

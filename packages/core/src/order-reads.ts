@@ -48,6 +48,7 @@ import {
 } from './order-list-rows.js';
 import { computedTotalOf } from './order-pricing.js';
 import { dueAtOf } from './order-time.js';
+import { unreviewedIncomplete } from './reviewed-incomplete.js';
 import { TENANT } from './sql-helpers.js';
 
 // Lesewege der Bestelluebersicht (ADR 0016/0033, K3/K5). Reine Server-Entscheidung: Zustaende, Betraege
@@ -258,7 +259,12 @@ export async function readTodayOrders(
   for (const row of noEventPage) {
     incomplete.push(checkedIncompleteOf(row, 'end_state_without_event', 'readTodayOrders'));
   }
-  return { orders, incomplete, truncated: endedTruncated || noEventTruncated };
+  // Was der Inhaber als gesehen markiert hat, nennt die Annahme nicht mehr (ADR 0041).
+  return {
+    orders,
+    incomplete: await unreviewedIncomplete(tx, incomplete),
+    truncated: endedTruncated || noEventTruncated,
+  };
 }
 
 export type OrderDetailResult =

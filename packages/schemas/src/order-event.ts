@@ -21,6 +21,9 @@ export const OrderEventTypeSchema = z.enum([
   'order.delivery_address_completed',
   'order.note_changed',
   'order.time_changed',
+  // Der Inhaber hat den Hinweis auf diese unvollständig gespeicherte, beendete Bestellung gesehen (ADR 0041);
+  // Payload leer, die Person nur als Akteur.
+  'order.incomplete_reviewed',
   'counter.settlement_confirmed',
   'business_day.closed',
   'staff.signed_in',
