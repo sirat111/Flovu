@@ -4,15 +4,15 @@
 
 **Geprüft** (Arbeitszyklus je Teil: Tests zuerst rot → grün, Prüfer ohne Vorwissen bis keine Blocker offen, `pnpm check` im eigenen Lauf grün, Vorführung im Browser):
 
-- **Kern-Änderung „Name nur Hinweis“ (Q62) + Teil 0 Testdaten** — gemergt ([PR #29](https://github.com/siratjan/Fluvo/pull/29)); Doku dazu gemergt ([PR #30](https://github.com/siratjan/Fluvo/pull/30)).
+- **Kern-Änderung „Name nur Hinweis“ (Q62) + Teil 0 Testdaten** — gemergt ([PR #29](https://github.com/sirat111/Fluvo/pull/29)); Doku dazu gemergt ([PR #30](https://github.com/sirat111/Fluvo/pull/30)).
   - `createOrder` lehnt fehlenden Namen nie ab; Vorschau liefert `contact_name_expected` (`expectsContactName`).
   - `pnpm seed`: 3 Zonen, Ort mit Ortsteil, doppelter Ortsname, „Lin…“-Straßen, Artikel 23 mit Extras, Artikel 24 „aus“.
-- **Teil A + B** — [PR #32](https://github.com/siratjan/Fluvo/pull/32), CI grün, **wartet auf Sirats Merge**.
+- **Teil A + B** — [PR #32](https://github.com/sirat111/Fluvo/pull/32), CI grün, **wartet auf Sirats Merge**.
   - Seite `/neu`: Karte, Zettel, Summe nur vom Server.
   - Zwei Schritte wie Prototyp (Artikel mit Rufnummer im Zettel / Kunde mit Name, Zahlung, Notiz).
   - Anlegen genau einmal (Sperre + identischer Body), Bestätigung mit Server-Summe.
   - Entwürfe im Arbeitsspeicher (Personenwechsel ja, Geschäftstag-Ende nein, Neu-Einrichten nein).
-- **Teil R** — [PR #33](https://github.com/siratjan/Fluvo/pull/33), gestapelt auf #32 (Basis `feat/ap-070-a-new-order-page`), **wartet auf Merge nach #32**.
+- **Teil R** — [PR #33](https://github.com/sirat111/Fluvo/pull/33), gestapelt auf #32 (Basis `feat/ap-070-a-new-order-page`), **wartet auf Merge nach #32**.
   - Bis zu 3 parallele Eingaben mit Kopfleiste („Abholung · 1 Artikel · …711“).
   - Ungeklärte Eingabe hervorgehoben und blockiert nicht; volles Tablet bleibt in der Übersicht.
 - **Teil C** — fertig, geprüft, vorgeführt (Suche „23“ → groß → extra Käse → Summe 13,00 € vom Server). **Nicht committet**, Zweig `feat/ap-070-c-search-extras` (auf R aufbauend).

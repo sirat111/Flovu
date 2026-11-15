@@ -1,6 +1,6 @@
 # fluvo
 
-KI-gestützte Bestell- und Betriebsplattform (Cloud-SaaS) für kleine Liefer-Restaurants im DACH-Raum. Die KI nimmt Telefonbestellungen an, ein deterministischer Kern führt jede Bestellung durch Anruf → Küche → Fahrer → Abrechnung. *Reibungslos — vom Anruf bis zum Kunden.* GitHub: https://github.com/siratjan/Fluvo
+KI-gestützte Bestell- und Betriebsplattform (Cloud-SaaS) für kleine Liefer-Restaurants im DACH-Raum. Die KI nimmt Telefonbestellungen an, ein deterministischer Kern führt jede Bestellung durch Anruf → Küche → Fahrer → Abrechnung. *Reibungslos — vom Anruf bis zum Kunden.* GitHub: https://github.com/sirat111/Fluvo
 
 Dieses Repo enthält den Code (`apps/`, `packages/`) und das **Agentic Operating System**, mit dem KI-Agenten fluvo bauen. Du redest immer mit **Jarvis**, dem Generalagenten: Claude Code in diesem Ordner öffnen (die Sitzung startet als Jarvis), sagen, was ansteht — er legt ein Arbeitspaket an, wählt Agenten, lässt prüfen und berichtet. Code entsteht nur, wenn du es für ein Paket ausdrücklich ansagst.
 

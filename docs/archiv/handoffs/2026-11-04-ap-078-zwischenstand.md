@@ -9,8 +9,8 @@ Zweig im Hauptordner: `feat/ap-078-s3-nachtragen`. Sirat hat AP-078 angesagt; fe
 | Stück | Inhalt | Stand |
 |---|---|---|
 | #61 bis #67 | Abgleich-Pakete | in `main`; AP-081, 082, 083 `fertig (geprüft)` |
-| S1 | Lesewege vertragen die Adresslücke, Merkmal `delivery_address_pending` | [#68](https://github.com/siratjan/Fluvo/pull/68) gegen `main`, CI grün, wartet auf Merge |
-| S2 | `createOrder` nimmt die Lücke von Personen an; Adressfelder trimmen und lehnen unsichtbare Zeichen ab | [#69](https://github.com/siratjan/Fluvo/pull/69) Entwurf auf #68; `pnpm check` und 504 e2e lokal grün; CI rot durch den Wackel-Test `App.anmelden-outage`, Neulauf angestoßen, Ergebnis offen |
+| S1 | Lesewege vertragen die Adresslücke, Merkmal `delivery_address_pending` | [#68](https://github.com/sirat111/Fluvo/pull/68) gegen `main`, CI grün, wartet auf Merge |
+| S2 | `createOrder` nimmt die Lücke von Personen an; Adressfelder trimmen und lehnen unsichtbare Zeichen ab | [#69](https://github.com/sirat111/Fluvo/pull/69) Entwurf auf #68; `pnpm check` und 504 e2e lokal grün; CI rot durch den Wackel-Test `App.anmelden-outage`, Neulauf angestoßen, Ergebnis offen |
 | P | Prototyp nachgezogen | von Sirat bestätigt samt fünf Empfehlungen, siehe AP-078 |
 
 **Ungeprüft**

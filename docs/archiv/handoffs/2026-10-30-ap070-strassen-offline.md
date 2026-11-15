@@ -4,10 +4,10 @@
 
 **Geprüft** (Arbeitszyklus je Teil: Tests zuerst rot → grün, Prüfer ohne Vorwissen bis keine Blocker/Muss offen, `pnpm check` im eigenen Lauf grün, Browser-Tests grün):
 
-- **D1b Mindestwert-Ausnahme** — gemergt ([PR #37](https://github.com/siratjan/Fluvo/pull/37)). Sirat hat ausprobiert und angenommen.
-- **D2 Server: Ortsnamen-Schutz** — gemergt ([PR #38](https://github.com/siratjan/Fluvo/pull/38)). Kaputter Ortsname aus der Straßenliste → Rückfall „PLZ …“, erweiterte Zeichensperre.
-- **D2 Oberfläche: Straßenvorschläge** — gemergt ([PR #39](https://github.com/siratjan/Fluvo/pull/39)). Combobox ab 2 Zeichen, Ort wird übernommen wenn eindeutig, Hinweise „bitte Ort wählen“ / „Ort prüfen“ / „Ort geändert auf …“, OSM-Hinweis als Fußzeile, Tipp-Schutz am Tablet. Drei Prüfrunden. Sirat am Gerät: „passt“.
-- **E-a Test-Infrastruktur** — [PR #40](https://github.com/siratjan/Fluvo/pull/40) offen, CI grün, **wartet auf Sirats Merge**. `FLUVO_E2E_PORT`, Wackel-Test Anmeldung (Ursache belegt, `useLayoutEffect`), Seed rund um die Uhr offen, erfundene PLZ 99910.
+- **D1b Mindestwert-Ausnahme** — gemergt ([PR #37](https://github.com/sirat111/Fluvo/pull/37)). Sirat hat ausprobiert und angenommen.
+- **D2 Server: Ortsnamen-Schutz** — gemergt ([PR #38](https://github.com/sirat111/Fluvo/pull/38)). Kaputter Ortsname aus der Straßenliste → Rückfall „PLZ …“, erweiterte Zeichensperre.
+- **D2 Oberfläche: Straßenvorschläge** — gemergt ([PR #39](https://github.com/sirat111/Fluvo/pull/39)). Combobox ab 2 Zeichen, Ort wird übernommen wenn eindeutig, Hinweise „bitte Ort wählen“ / „Ort prüfen“ / „Ort geändert auf …“, OSM-Hinweis als Fußzeile, Tipp-Schutz am Tablet. Drei Prüfrunden. Sirat am Gerät: „passt“.
+- **E-a Test-Infrastruktur** — [PR #40](https://github.com/sirat111/Fluvo/pull/40) offen, CI grün, **wartet auf Sirats Merge**. `FLUVO_E2E_PORT`, Wackel-Test Anmeldung (Ursache belegt, `useLayoutEffect`), Seed rund um die Uhr offen, erfundene PLZ 99910.
 - **E-b1 Kein Netz → auf Papier** — fertig, geprüft, verifiziert, **nicht committet**, Zweig `feat/ap-070-e-b1-offline` (auf E-a). Letzter Lauf: `pnpm check` grün (3343 Unit/Web, 1295 DB, 11 übersprungen), e2e 153/153 (`FLUVO_E2E_PORT=4179`), Audit unverändert (AP-048), keine Geheimnis-Dateien. Fünf Prüfrunden (Code, React, Barrierefreiheit, stille Fehler, Sicherheit, Mandantentrennung), letzte ohne Blocker/Muss.
 
 **Ungeprüft:**

@@ -1,6 +1,6 @@
 # Git
 
-- **Zentrales Repo:** https://github.com/siratjan/Fluvo.git (`origin`), Hauptzweig `main`. Aller Code, die Doku und das Operating System liegen dort.
+- **Zentrales Repo:** https://github.com/sirat111/Fluvo.git (`origin`), Hauptzweig `main`. Aller Code, die Doku und das Operating System liegen dort.
 - Vor jedem Push prüfen, dass nichts Vertrauliches mitgeht — keine Geheimnisse, keine Kundendaten, nichts aus dem Business Brain (keine Geschäftszahlen, kein Name des Piloten; auch nicht in Commit-Nachrichten, PR-Texten, Issues). Ist das Repo öffentlich oder unklar, ob es privat ist: Sirat vor dem ersten Push fragen.
 - Commit und Push nur, wenn Sirat es ansagt. Nie direkt auf `main` arbeiten, sobald Code existiert — Zweig je Aufgabe (`feat/ap-030-kurztitel`, `chore/…`, `fix/…`, `docs/…`). Commit frühestens nach Phase 5 des Arbeitszyklus.
 - **Ablauf bis `main`:** Zweig pushen → Pull Request per `gh` → die CI führt `pnpm check` gegen eine echte Datenbank aus → erst bei grüner CI Sirat ums Mergen bitten. **Gemergt wird von Sirat**, kein Auto-Merge ohne seine Ansage. Danach lokales `main` nachziehen und den Zweig löschen, vorher prüfen, dass er vollständig in `main` ist.
