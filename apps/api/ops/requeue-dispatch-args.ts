@@ -1,7 +1,7 @@
 import { parseArgs } from 'node:util';
 import { RequeueFailedDispatchInputSchema } from '@fluvo/schemas';
 import { z } from 'zod';
-import { LOCAL_HOSTS } from './local-database.js';
+import { checkDatabaseHost } from './local-database.js';
 
 // Argumente von `pnpm dispatch:requeue` (ADR 0056 Punkt 8, Muster ADR 0026). Rein und ohne Datenbank:
 // erst wenn diese Pruefung durch ist, verbindet sich das Skript. Unbekannte Schalter, doppelte Angaben und
@@ -12,7 +12,7 @@ type RequeueDispatchSwitch = 'tenant' | 'order';
 
 export type ParsedRequeueDispatchArgs =
   | { readonly ok: true; readonly tenantId: string; readonly orderId: string }
-  | { readonly ok: false; readonly error: 'usage' | 'remote_host' }
+  | { readonly ok: false; readonly error: 'usage' | 'remote_host' | 'invalid_ops_context' }
   | {
       readonly ok: false;
       readonly error: 'invalid_input';
@@ -43,7 +43,7 @@ function readSwitches(argv: readonly string[]) {
 
 export function parseRequeueDispatchArgs(
   argv: readonly string[],
-  env: { readonly PGHOST?: string | undefined },
+  env: { readonly PGHOST?: string | undefined; readonly FLUVO_OPS_CONTEXT?: string | undefined },
 ): ParsedRequeueDispatchArgs {
   const read = readSwitches(argv);
   if (read === undefined) return { ok: false, error: 'usage' };
@@ -55,7 +55,8 @@ export function parseRequeueDispatchArgs(
   const { tenant, order } = read.values;
   if (tenant === undefined || order === undefined) return { ok: false, error: 'usage' };
 
-  if (!LOCAL_HOSTS.includes(env.PGHOST ?? '')) return { ok: false, error: 'remote_host' };
+  const host = checkDatabaseHost(env);
+  if (!host.ok) return { ok: false, error: host.error };
 
   const tenantId = TenantIdSchema.safeParse(tenant);
   const input = RequeueFailedDispatchInputSchema.safeParse({ order_id: order });

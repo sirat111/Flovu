@@ -13,6 +13,9 @@ const ALLOWED_EXPORTS = [
   'appendOrderEvent',
   'assertDatabaseEnv',
   'canonicalOrderId',
+  // Startprüfung: Datenbank erreichbar und alle Migrationen angewandt; liest nur das Ledger, keine
+  // Mandantendaten.
+  'checkDatabaseReady',
   'findSessionByToken',
   'hashAuthToken',
   // Reine Fehlererkennung wie `pgError`, ohne Zugriff auf Tabellen.

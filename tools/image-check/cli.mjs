@@ -4,8 +4,10 @@
 //                Labels ohne Zuweisung von Geheimnissen, Dateiliste unter /app, Schlüssel-Suche im Inhalt,
 //                nichts unter /app für `node` beschreibbar, keine Änderung außerhalb von /app gegenüber
 //                dem Basis-Image
-//   app          kein Paketmanager; Fehlstart ohne Umgebung nennt nur Feldnamen; Start mit Datenbank
-//                antwortet auf /api/health mit 200; SIGTERM beendet den Container mit Exit-Code 0
+//   app          kein Paketmanager; Fehlstart ohne Umgebung nennt nur Feldnamen; Start mit migrierter
+//                Datenbank antwortet auf /api/health mit 200 (der Server startet nur, wenn alle Migrationen
+//                angewandt sind — deshalb vorher das Ziel ops prüfen); SIGTERM beendet den Container mit
+//                Exit-Code 0
 //   ops          Migrationen nur laut Journal; läuft nicht als root; `drizzle-kit migrate` fehlerfrei
 //
 // Jede Suche hat einen Anker, der in ihrem Ergebnis stehen muss, und ihr Exit-Code wird ausgewertet: Eine

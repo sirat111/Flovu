@@ -1,7 +1,8 @@
 // Der rohe Pool wird bewusst nicht exportiert: der einzige Weg zu Tabellen ist `withTenant`. Benannte
 // Ausnahmen ohne Tenant-Kontext: die Auth-Resolver (Token → Tenant), `pingDatabase` (ohne Tabelle),
 // der Rundblick des Verteilers (nur Tenant-Kennungen mit offener Outbox-Arbeit, ADR 0056) und der Ausweis
-// eines Druckers (`resolvePrinterByCredentials`, Geraete-ID und Token → Tenant).
+// eines Druckers (`resolvePrinterByCredentials`, Geraete-ID und Token → Tenant) und die Startpruefung
+// (`checkDatabaseReady`, liest nur das Migrations-Ledger).
 
 export { withTenant } from './with-tenant.js';
 export {
@@ -28,6 +29,8 @@ export {
 export { listTenantsWithPendingDispatch } from './dispatch-scan.js';
 // Erreichbarkeitsprüfung ohne Mandantendaten (keine Tabelle), vor und neben `withTenant`.
 export { pingDatabase } from './ping.js';
+// Startprüfung: Datenbank erreichbar und alle Migrationen angewandt; liest nur das Ledger.
+export { checkDatabaseReady, type DatabaseReadiness } from './migration-state.js';
 export { assertDatabaseEnv, setDatabaseErrorLog, type PoolErrorLogEntry } from './pool.js';
 // Unterscheidet einen Fehler der Datenbank von einem Fehler des eigenen Codes.
 export { isDatabaseError } from './database-error.js';

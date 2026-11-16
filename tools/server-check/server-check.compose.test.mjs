@@ -1,0 +1,909 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { TRAEFIK_IMAGE } from '../proxy-check/proxy-check.mjs';
+import {
+  PROXY_EDGE_ADDRESS,
+  SERVER_NETWORKS,
+  composeFindings,
+  postgisImageFromDockerfile,
+  subnetsFromCompose,
+} from './server-check.mjs';
+import { expectOnly, naming } from './findings.test-support.mjs';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const read = (...parts) => readFileSync(join(ROOT, ...parts), 'utf8');
+
+// Dienstnamen so, dass `app` nicht in `fluvo_app` und `backup` nicht in `backup-probe` gefunden wird.
+const NAME = {
+  proxy: '\\bproxy\\b',
+  app: '\\bapp\\b',
+  db: '\\bdb\\b',
+  backup: '\\bbackup\\b(?!-)',
+  'backup-probe': '\\bbackup-probe\\b',
+  ops: '\\bops\\b',
+  public: '\\bpublic\\b',
+  edge: '\\bedge\\b',
+  database: '\\bdatabase\\b',
+  probe: '(?<!backup-)\\bprobe\\b',
+  'backup-egress': '\\bbackup-egress\\b',
+  migrate: '\\bmigrate\\b',
+};
+
+const POSTGIS =
+  'postgis/postgis:17-3.5@sha256:01a6a70e41e6c4467c8f55f6063555ed72db2d6662cd0d571040d42eadaeb6f6';
+const PINS = { postgis: POSTGIS, traefik: TRAEFIK_IMAGE };
+const built = (name) => `registry.fluvo.test/${name}:0.0.0-check@sha256:${'a'.repeat(64)}`;
+const SERVICES = ['proxy', 'app', 'db', 'backup', 'backup-probe', 'ops'];
+const NETWORKS = ['public', 'edge', 'database', 'backup', 'probe', 'backup-egress', 'migrate'];
+
+// Eingebundene Konfigurationsdatei aus dem Repo, nur lesend (Pfad erkennbar erfunden).
+const configFile = (path, target) => ({
+  type: 'bind',
+  source: `/opt/fluvo-check/${path}`,
+  target,
+  read_only: true,
+  bind: {},
+});
+const named = (source, target) => ({ type: 'volume', source, target, volume: {} });
+
+function hardened(user, extra) {
+  return {
+    command: null,
+    entrypoint: null,
+    user,
+    cap_drop: ['ALL'],
+    security_opt: ['no-new-privileges:true'],
+    read_only: true,
+    tmpfs: ['/tmp'],
+    mem_limit: '536870912',
+    restart: 'unless-stopped',
+    ...extra,
+  };
+}
+
+const network = (subnets, extra = {}) => ({
+  ipam: { config: subnets.map((subnet) => ({ subnet })) },
+  ...extra,
+});
+
+// Form wie `docker compose --profile ops config --format json` (Geheimnisse aus env_file landen dort in
+// `environment`, mit leeren Platzhaltern).
+function goodCompose() {
+  return {
+    name: 'fluvo',
+    networks: {
+      public: network(['10.157.0.0/24', 'fd57:157::/64'], {
+        name: 'fluvo_public',
+        enable_ipv6: true,
+      }),
+      edge: network(['10.157.1.0/24'], { name: 'fluvo_edge' }),
+      database: network(['10.157.2.0/24'], { name: 'fluvo_database', internal: true }),
+      backup: network(['10.157.3.0/24'], { name: 'fluvo_backup', internal: true }),
+      probe: network(['10.157.4.0/24'], { name: 'fluvo_probe', internal: true }),
+      'backup-egress': network(['10.157.5.0/24'], { name: 'fluvo_backup-egress' }),
+      migrate: network(['10.157.6.0/24'], { name: 'fluvo_migrate', internal: true }),
+    },
+    services: {
+      proxy: hardened('65532:65532', {
+        image: TRAEFIK_IMAGE,
+        ports: [
+          { mode: 'ingress', target: 8080, published: '80', protocol: 'tcp' },
+          { mode: 'ingress', target: 8443, published: '443', protocol: 'tcp' },
+        ],
+        volumes: [
+          configFile('deploy/server/proxy/traefik.yml', '/etc/traefik/traefik.yml'),
+          configFile('deploy/proxy/dynamic', '/etc/traefik/dynamic'),
+          named('acme', '/acme'),
+        ],
+        networks: { public: { gw_priority: 1 }, edge: { ipv4_address: '10.157.1.2' } },
+      }),
+      app: hardened('1000:1000', {
+        image: built('fluvo-app'),
+        environment: {
+          FLUVO_TRANSPORT: 'proxy',
+          FLUVO_TRUSTED_PROXY: '10.157.1.2',
+          FLUVO_HOST: '0.0.0.0',
+          FLUVO_PORT: '3000',
+          PGHOST: 'db',
+          PGPORT: '5432',
+          PGDATABASE: 'fluvo',
+          FLUVO_APP_USER: 'fluvo_app',
+          FLUVO_APP_PASSWORD: '',
+        },
+        healthcheck: {
+          test: [
+            'CMD',
+            'node',
+            '-e',
+            "fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+          ],
+          interval: '10s',
+          timeout: '3s',
+          retries: 3,
+        },
+        depends_on: { db: { condition: 'service_healthy', required: true } },
+        networks: { edge: null, database: null },
+      }),
+      db: hardened('999:999', {
+        image: POSTGIS,
+        command: [
+          'postgres',
+          '-c',
+          'hba_file=/etc/postgresql/pg_hba.conf',
+          '-c',
+          'password_encryption=scram-sha-256',
+          '-c',
+          'listen_addresses=*',
+          '-c',
+          'ssl=off',
+        ],
+        environment: {
+          FLUVO_DB_NAME: 'fluvo',
+          FLUVO_APP_USER: 'fluvo_app',
+          FLUVO_MIGRATOR_USER: 'fluvo_migrator',
+          FLUVO_BACKUP_USER: 'fluvo_backup',
+          POSTGRES_PASSWORD: '',
+          FLUVO_APP_PASSWORD: '',
+          FLUVO_MIGRATOR_PASSWORD: '',
+          FLUVO_BACKUP_PASSWORD: '',
+        },
+        tmpfs: ['/tmp', '/var/run/postgresql'],
+        volumes: [
+          named('pgdata', '/var/lib/postgresql/data'),
+          configFile('deploy/server/postgres/pg_hba.conf', '/etc/postgresql/pg_hba.conf'),
+          configFile(
+            'docker/postgres/init/20-fluvo-roles.sh',
+            '/docker-entrypoint-initdb.d/20-fluvo-roles.sh',
+          ),
+          configFile(
+            'docker/postgres/init/30-fluvo-backup-role.sh',
+            '/docker-entrypoint-initdb.d/30-fluvo-backup-role.sh',
+          ),
+        ],
+        healthcheck: {
+          test: ['CMD-SHELL', 'pg_isready -U postgres -d fluvo'],
+          interval: '5s',
+          timeout: '3s',
+          retries: 20,
+        },
+        networks: { database: null, backup: null, migrate: null },
+      }),
+      backup: hardened('1000:1000', {
+        image: built('fluvo-backup'),
+        command: ['serve'],
+        environment: {
+          FLUVO_BACKUP_DB_HOST: 'db',
+          FLUVO_BACKUP_DB_NAME: 'fluvo',
+          FLUVO_BACKUP_DB_USER: 'fluvo_backup',
+          FLUVO_BACKUP_DB_PASSWORD: '',
+          FLUVO_BACKUP_PROBE_HOST: 'backup-probe',
+          FLUVO_BACKUP_PROBE_PASSWORD: '',
+          FLUVO_BACKUP_AGE_RECIPIENT: '',
+          FLUVO_BACKUP_STORAGE: 's3',
+        },
+        volumes: [named('backup-spool', '/var/lib/fluvo-backup')],
+        networks: { backup: null, probe: null, 'backup-egress': null },
+      }),
+      'backup-probe': hardened('999:999', {
+        image: POSTGIS,
+        environment: { POSTGRES_PASSWORD: '', FLUVO_APP_PASSWORD: '', FLUVO_MIGRATOR_PASSWORD: '' },
+        tmpfs: ['/tmp', '/var/run/postgresql', '/var/lib/postgresql/data:size=1g'],
+        healthcheck: {
+          test: ['CMD-SHELL', 'pg_isready -U postgres'],
+          interval: '5s',
+          timeout: '3s',
+          retries: 20,
+        },
+        networks: { probe: null },
+      }),
+      ops: hardened('1000:1000', {
+        image: built('fluvo-ops'),
+        profiles: ['ops'],
+        environment: {
+          FLUVO_OPS_CONTEXT: 'server-container',
+          PGHOST: 'db',
+          PGPORT: '5432',
+          PGDATABASE: 'fluvo',
+          FLUVO_MIGRATOR_USER: 'fluvo_migrator',
+          FLUVO_MIGRATOR_PASSWORD: '',
+        },
+        networks: { migrate: null },
+      }),
+    },
+    volumes: {
+      acme: { name: 'fluvo_acme' },
+      pgdata: { name: 'fluvo_pgdata' },
+      'backup-spool': { name: 'fluvo_backup-spool' },
+    },
+  };
+}
+
+// Der Betreiber-Container läuft nur per `run --rm` und hat deshalb keine Neustart-Regel.
+function fixture() {
+  const config = goodCompose();
+  delete config.services.ops.restart;
+  return config;
+}
+
+function changed(mutate) {
+  const config = fixture();
+  mutate(config);
+  return composeFindings(config, PINS);
+}
+
+describe('Netzplan der Server-Aufstellung', () => {
+  it('hält feste Subnetze, interne Netze, IPv6 nur außen und die Mitglieder je Netz fest', () => {
+    expect(SERVER_NETWORKS).toEqual({
+      public: { subnet: '10.157.0.0/24', ipv6: true, internal: false, members: ['proxy'] },
+      edge: { subnet: '10.157.1.0/24', ipv6: false, internal: false, members: ['proxy', 'app'] },
+      database: {
+        subnet: '10.157.2.0/24',
+        ipv6: false,
+        internal: true,
+        members: ['app', 'db'],
+      },
+      backup: { subnet: '10.157.3.0/24', ipv6: false, internal: true, members: ['db', 'backup'] },
+      probe: {
+        subnet: '10.157.4.0/24',
+        ipv6: false,
+        internal: true,
+        members: ['backup', 'backup-probe'],
+      },
+      'backup-egress': {
+        subnet: '10.157.5.0/24',
+        ipv6: false,
+        internal: false,
+        members: ['backup'],
+      },
+      migrate: {
+        subnet: '10.157.6.0/24',
+        ipv6: false,
+        internal: true,
+        members: ['db', 'ops'],
+      },
+    });
+    expect(PROXY_EDGE_ADDRESS).toBe('10.157.1.2');
+  });
+
+  it('liest die IPv4-Subnetze je Netz aus der Compose-Ausgabe', () => {
+    expect(subnetsFromCompose(fixture())).toEqual({
+      public: '10.157.0.0/24',
+      edge: '10.157.1.0/24',
+      database: '10.157.2.0/24',
+      backup: '10.157.3.0/24',
+      probe: '10.157.4.0/24',
+      'backup-egress': '10.157.5.0/24',
+      migrate: '10.157.6.0/24',
+    });
+  });
+});
+
+describe('Image-Pins', () => {
+  it('liest das PostGIS-Image mit Tag und Digest aus dem Dockerfile, gleich wie die lokale Datenbank', () => {
+    const image = postgisImageFromDockerfile(read('Dockerfile'));
+    expect(image).toMatch(/^postgis\/postgis:[\w.-]+@sha256:[0-9a-f]{64}$/);
+    expect(read('docker-compose.yml')).toContain(`image: ${image}`);
+  });
+
+  it('nimmt kein PostGIS-Image ohne Digest an', () => {
+    expect(
+      postgisImageFromDockerfile('ARG POSTGIS_IMAGE=postgis/postgis:17-3.5\n'),
+    ).toBeUndefined();
+    expect(postgisImageFromDockerfile('FROM scratch\n')).toBeUndefined();
+  });
+
+  it('meldet einen Türsteher, der nicht das festgeschriebene Traefik-Image nutzt', () => {
+    expectOnly(
+      changed((c) => (c.services.proxy.image = 'traefik:v3.7.19')),
+      NAME.proxy,
+      'image',
+    );
+    expectOnly(
+      changed((c) => (c.services.proxy.image = `traefik:v3.7.19@sha256:${'b'.repeat(64)}`)),
+      NAME.proxy,
+      'image',
+    );
+  });
+
+  it.each(['db', 'backup-probe'])('meldet %s mit anderem Image als dem PostGIS-Pin', (service) => {
+    expectOnly(
+      changed(
+        (c) => (c.services[service].image = `postgis/postgis:17-3.5@sha256:${'c'.repeat(64)}`),
+      ),
+      NAME[service],
+      'image',
+    );
+    expectOnly(
+      changed((c) => (c.services[service].image = 'postgis/postgis:17-3.5')),
+      NAME[service],
+      'image',
+    );
+  });
+
+  it.each(['app', 'backup', 'ops'])('meldet %s mit Image ohne Digest', (service) => {
+    expectOnly(
+      changed((c) => (c.services[service].image = `registry.fluvo.test/fluvo-${service}:latest`)),
+      NAME[service],
+      'image',
+    );
+  });
+});
+
+describe('composeFindings: Dienste', () => {
+  it('gute Aufstellung ergibt keinen Befund', () => {
+    expect(composeFindings(fixture(), PINS)).toEqual([]);
+  });
+
+  it.each(SERVICES)('meldet den fehlenden Dienst %s', (service) => {
+    const findings = changed((c) => delete c.services[service]);
+    expect(findings).toEqual(expect.arrayContaining([naming(NAME[service])]));
+  });
+
+  it('meldet einen unbekannten Dienst', () => {
+    const findings = changed((c) => {
+      c.services.debug = { ...structuredClone(c.services.app), networks: { database: null } };
+      delete c.services.debug.healthcheck;
+      delete c.services.debug.depends_on;
+    });
+    expectOnly(findings, '\\bdebug\\b');
+  });
+
+  it('meldet ops ohne Profil (liefe sonst bei jedem `up` mit)', () => {
+    expectOnly(
+      changed((c) => delete c.services.ops.profiles),
+      NAME.ops,
+      'profil',
+    );
+  });
+});
+
+describe('composeFindings: Ports', () => {
+  it.each(SERVICES.filter((service) => service !== 'proxy'))(
+    'meldet veröffentlichte Ports an %s',
+    (service) => {
+      expectOnly(
+        changed(
+          (c) =>
+            (c.services[service].ports = [
+              { mode: 'ingress', target: 5432, published: '5432', protocol: 'tcp' },
+            ]),
+        ),
+        NAME[service],
+        'port',
+      );
+    },
+  );
+
+  it('meldet einen zusätzlichen Port am Türsteher', () => {
+    expectOnly(
+      changed((c) =>
+        c.services.proxy.ports.push({
+          mode: 'ingress',
+          target: 8082,
+          published: '8082',
+          protocol: 'tcp',
+        }),
+      ),
+      NAME.proxy,
+      'port',
+    );
+  });
+});
+
+describe('composeFindings: Netze', () => {
+  it('meldet den Türsteher im Netz database', () => {
+    expectOnly(
+      changed((c) => (c.services.proxy.networks.database = null)),
+      NAME.proxy,
+      NAME.database,
+    );
+  });
+
+  it.each([
+    ['app', 'backup'],
+    ['app', 'backup-egress'],
+    ['db', 'edge'],
+    ['backup', 'database'],
+    ['ops', 'edge'],
+    // Der Migrator meldet sich nur aus seinem eigenen Netz an, nie aus dem des Programms.
+    ['ops', 'database'],
+    ['app', 'migrate'],
+    ['backup', 'migrate'],
+    ['backup-probe', 'backup'],
+    ['backup-probe', 'backup-egress'],
+  ])('meldet %s im fremden Netz %s', (service, net) => {
+    expectOnly(
+      changed((c) => (c.services[service].networks[net] = null)),
+      NAME[service],
+      NAME[net],
+    );
+  });
+
+  it.each([
+    ['proxy', 'public'],
+    ['app', 'edge'],
+    ['app', 'database'],
+    ['db', 'database'],
+    ['db', 'backup'],
+    ['backup', 'probe'],
+    ['backup', 'backup-egress'],
+    ['backup-probe', 'probe'],
+    ['ops', 'migrate'],
+    ['db', 'migrate'],
+  ])('meldet %s ohne das Netz %s', (service, net) => {
+    const findings = changed((c) => delete c.services[service].networks[net]);
+    expect(findings).toEqual(expect.arrayContaining([naming(NAME[service], NAME[net])]));
+  });
+
+  it('meldet ein Netz, das nicht im Netzplan steht', () => {
+    const findings = changed((c) => {
+      c.networks.default = { name: 'fluvo_default' };
+      c.services.app.networks.default = null;
+    });
+    expectOnly(findings, '\\bdefault\\b');
+  });
+
+  it.each(NETWORKS.filter((net) => net !== 'edge'))(
+    'meldet das Netz %s ohne festes Subnetz',
+    (net) => {
+      expectOnly(
+        changed((c) => delete c.networks[net].ipam),
+        NAME[net],
+        'subnet',
+      );
+    },
+  );
+
+  // Ohne Subnetz lässt sich auch die feste Adresse des Türstehers nicht mehr einordnen.
+  it('meldet das Netz edge ohne festes Subnetz', () => {
+    const findings = changed((c) => delete c.networks.edge.ipam);
+    expect(findings).toEqual(expect.arrayContaining([naming(NAME.edge, 'subnet')]));
+  });
+
+  it.each([
+    ['public', '10.158.0.0/24'],
+    ['database', '10.158.2.0/24'],
+    ['backup', '10.158.3.0/24'],
+    ['probe', '10.158.4.0/24'],
+    ['backup-egress', '10.158.5.0/24'],
+    ['migrate', '10.158.6.0/24'],
+  ])('meldet das Netz %s mit abweichendem Subnetz', (net, subnet) => {
+    expectOnly(
+      changed((c) => (c.networks[net].ipam.config[0].subnet = subnet)),
+      NAME[net],
+      'subnet',
+    );
+  });
+
+  it('meldet das Netz edge mit abweichendem Subnetz', () => {
+    const findings = changed((c) => (c.networks.edge.ipam.config[0].subnet = '10.158.1.0/24'));
+    expect(findings).toEqual(expect.arrayContaining([naming(NAME.edge, 'subnet')]));
+  });
+
+  it.each(['edge', 'database', 'backup', 'probe', 'backup-egress', 'migrate'])(
+    'meldet IPv6 im Netz %s',
+    (net) => {
+      expectOnly(
+        changed((c) => (c.networks[net].enable_ipv6 = true)),
+        NAME[net],
+        'ipv6',
+      );
+      expectOnly(
+        changed((c) => {
+          c.networks[net].enable_ipv6 = true;
+          c.networks[net].ipam.config.push({ subnet: 'fd57:999::/64' });
+        }),
+        NAME[net],
+        'ipv6',
+      );
+    },
+  );
+
+  it('meldet das Netz public ohne IPv6 oder ohne lokales IPv6-Subnetz', () => {
+    expectOnly(
+      changed((c) => delete c.networks.public.enable_ipv6),
+      NAME.public,
+      'ipv6',
+    );
+    expectOnly(
+      changed((c) => c.networks.public.ipam.config.pop()),
+      NAME.public,
+      'ipv6|subnet',
+    );
+    expectOnly(
+      changed((c) => (c.networks.public.ipam.config[1].subnet = '2001:db8:157::/64')),
+      NAME.public,
+      'ipv6|subnet',
+    );
+  });
+
+  it.each(['database', 'backup', 'probe', 'migrate'])(
+    'meldet das Netz %s, wenn es nicht intern ist',
+    (net) => {
+      expectOnly(
+        changed((c) => (c.networks[net].internal = false)),
+        NAME[net],
+        'intern',
+      );
+      expectOnly(
+        changed((c) => delete c.networks[net].internal),
+        NAME[net],
+        'intern',
+      );
+    },
+  );
+
+  it.each(['public', 'edge', 'backup-egress'])(
+    'meldet das Netz %s, wenn es intern ist (Ausgang nötig)',
+    (net) => {
+      expectOnly(
+        changed((c) => (c.networks[net].internal = true)),
+        NAME[net],
+        'intern',
+      );
+    },
+  );
+
+  it('meldet den Türsteher ohne feste Adresse im Netz edge', () => {
+    const findings = changed((c) => (c.services.proxy.networks.edge = null));
+    expect(findings).toEqual(expect.arrayContaining([naming(NAME.proxy, NAME.edge)]));
+  });
+
+  it('meldet den Türsteher ohne Gateway-Vorrang im Netz public', () => {
+    expectOnly(
+      changed((c) => (c.services.proxy.networks.public = null)),
+      NAME.proxy,
+      'gw_priority|gateway',
+    );
+  });
+});
+
+describe('composeFindings: Programm hinter dem Türsteher', () => {
+  it('meldet das Programm ohne Betriebsart proxy', () => {
+    expectOnly(
+      changed((c) => delete c.services.app.environment.FLUVO_TRANSPORT),
+      NAME.app,
+      'FLUVO_TRANSPORT',
+    );
+    expectOnly(
+      changed((c) => (c.services.app.environment.FLUVO_TRANSPORT = 'direct')),
+      NAME.app,
+      'FLUVO_TRANSPORT',
+    );
+  });
+
+  it('meldet einen vertrauten Absender, der nicht die Adresse des Türstehers ist', () => {
+    expectOnly(
+      changed((c) => (c.services.app.environment.FLUVO_TRUSTED_PROXY = '10.157.1.3')),
+      'FLUVO_TRUSTED_PROXY',
+    );
+    expectOnly(
+      changed((c) => delete c.services.app.environment.FLUVO_TRUSTED_PROXY),
+      'FLUVO_TRUSTED_PROXY',
+    );
+  });
+
+  it('vergleicht den vertrauten Absender mit der tatsächlichen Adresse des Türstehers', () => {
+    const moved = changed((c) => (c.services.proxy.networks.edge.ipv4_address = '10.157.1.5'));
+    expect(moved).toEqual(expect.arrayContaining([naming('FLUVO_TRUSTED_PROXY')]));
+
+    const both = changed((c) => {
+      c.services.proxy.networks.edge.ipv4_address = '10.157.1.5';
+      c.services.app.environment.FLUVO_TRUSTED_PROXY = '10.157.1.5';
+    });
+    expect(both.length).toBeGreaterThan(0);
+    expect(both.filter((finding) => finding.includes('FLUVO_TRUSTED_PROXY'))).toEqual([]);
+  });
+
+  it('meldet das Programm, das nicht auf allen Adressen im Container lauscht', () => {
+    expectOnly(
+      changed((c) => delete c.services.app.environment.FLUVO_HOST),
+      NAME.app,
+      'FLUVO_HOST',
+    );
+  });
+
+  it('meldet das Programm mit anderem Datenbank-Rechner als db', () => {
+    expectOnly(
+      changed((c) => (c.services.app.environment.PGHOST = 'localhost')),
+      NAME.app,
+      'PGHOST',
+    );
+  });
+
+  it.each([
+    'FLUVO_MIGRATOR_USER',
+    'FLUVO_MIGRATOR_PASSWORD',
+    'POSTGRES_PASSWORD',
+    'FLUVO_BACKUP_PASSWORD',
+    'FLUVO_BACKUP_DB_PASSWORD',
+    'FLUVO_BACKUP_S3_SECRET_ACCESS_KEY',
+    'FLUVO_OPERATOR_KEY',
+  ])('meldet %s in der Umgebung des Programms', (name) => {
+    expectOnly(
+      changed((c) => (c.services.app.environment[name] = '')),
+      NAME.app,
+      name,
+    );
+  });
+
+  it.each(['postgres', 'fluvo_migrator', 'fluvo_backup'])(
+    'meldet das Programm mit der Rolle %s statt fluvo_app',
+    (role) => {
+      expectOnly(
+        changed((c) => (c.services.app.environment.FLUVO_APP_USER = role)),
+        NAME.app,
+        'FLUVO_APP_USER',
+      );
+    },
+  );
+
+  it('nennt im Befund nie den Wert einer Umgebungsvariablen', () => {
+    const findings = changed(
+      (c) => (c.services.app.environment.FLUVO_OPERATOR_KEY = 'erfunden-betreiber-123'),
+    );
+    expect(findings.length).toBeGreaterThan(0);
+    expect(findings.join('\n')).not.toContain('erfunden-betreiber-123');
+  });
+
+  it('meldet einen Healthcheck des Programms, der nicht /api/health über Node abfragt', () => {
+    expectOnly(
+      changed((c) => delete c.services.app.healthcheck),
+      NAME.app,
+      'healthcheck',
+    );
+    expectOnly(
+      changed(
+        (c) =>
+          (c.services.app.healthcheck.test = [
+            'CMD',
+            'node',
+            '-e',
+            "fetch('http://127.0.0.1:3000/health')",
+          ]),
+      ),
+      NAME.app,
+      'healthcheck',
+    );
+    expectOnly(
+      changed(
+        (c) =>
+          (c.services.app.healthcheck.test = [
+            'CMD',
+            'curl',
+            '-f',
+            'http://127.0.0.1:3000/api/health',
+          ]),
+      ),
+      NAME.app,
+      'healthcheck',
+    );
+  });
+
+  it('meldet das Programm, das nicht auf die gesunde Datenbank wartet', () => {
+    expectOnly(
+      changed((c) => delete c.services.app.depends_on),
+      NAME.app,
+      'depends_on',
+    );
+    expectOnly(
+      changed((c) => (c.services.app.depends_on.db.condition = 'service_started')),
+      NAME.app,
+      'depends_on',
+    );
+  });
+});
+
+describe('composeFindings: Datenbank, Betreiber, Probe', () => {
+  it('meldet die Datenbank ohne eigene pg_hba-Datei', () => {
+    expectOnly(
+      changed(
+        (c) =>
+          (c.services.db.command = c.services.db.command.filter(
+            (arg, i, all) => !arg.startsWith('hba_file=') && !all[i + 1]?.startsWith('hba_file='),
+          )),
+      ),
+      NAME.db,
+      'hba_file',
+    );
+  });
+
+  it('meldet eine pg_hba-Datei, die nicht eingebunden ist', () => {
+    expectOnly(
+      changed(
+        (c) =>
+          (c.services.db.volumes = c.services.db.volumes.filter(
+            (volume) => volume.target !== '/etc/postgresql/pg_hba.conf',
+          )),
+      ),
+      NAME.db,
+      'hba',
+    );
+  });
+
+  it('meldet die Datenbank ohne scram-sha-256 als Passwort-Verfahren', () => {
+    expectOnly(
+      changed(
+        (c) =>
+          (c.services.db.command = c.services.db.command.map((arg) =>
+            arg === 'password_encryption=scram-sha-256' ? 'password_encryption=md5' : arg,
+          )),
+      ),
+      NAME.db,
+      'password_encryption',
+    );
+  });
+
+  it('meldet die Datenbank, die nicht im Datenbank-Netz lauscht', () => {
+    expectOnly(
+      changed(
+        (c) =>
+          (c.services.db.command = c.services.db.command.map((arg) =>
+            arg === 'listen_addresses=*' ? "listen_addresses=''" : arg,
+          )),
+      ),
+      NAME.db,
+      'listen_addresses',
+    );
+  });
+
+  it.each(['20-fluvo-roles.sh', '30-fluvo-backup-role.sh'])(
+    'meldet die Datenbank ohne das Rollen-Skript %s',
+    (script) => {
+      expectOnly(
+        changed(
+          (c) =>
+            (c.services.db.volumes = c.services.db.volumes.filter(
+              (volume) => !volume.target.endsWith(script),
+            )),
+        ),
+        NAME.db,
+        script.replace('.', '\\.'),
+      );
+    },
+  );
+
+  it('meldet einen Healthcheck der Datenbank, der nicht über den Socket fragt', () => {
+    expectOnly(
+      changed((c) => delete c.services.db.healthcheck),
+      NAME.db,
+      'healthcheck',
+    );
+    expectOnly(
+      changed(
+        (c) =>
+          (c.services.db.healthcheck.test = ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U postgres']),
+      ),
+      NAME.db,
+      'healthcheck',
+    );
+  });
+
+  it('meldet den Betreiber-Container ohne Server-Kontext', () => {
+    expectOnly(
+      changed((c) => delete c.services.ops.environment.FLUVO_OPS_CONTEXT),
+      NAME.ops,
+      'FLUVO_OPS_CONTEXT',
+    );
+    expectOnly(
+      changed((c) => (c.services.ops.environment.FLUVO_OPS_CONTEXT = 'local')),
+      NAME.ops,
+      'FLUVO_OPS_CONTEXT',
+    );
+  });
+
+  it('meldet den Betreiber-Container mit anderem Datenbank-Rechner als db', () => {
+    expectOnly(
+      changed((c) => (c.services.ops.environment.PGHOST = '10.157.2.10')),
+      NAME.ops,
+      'PGHOST',
+    );
+  });
+
+  it('meldet eine Proben-Instanz, deren Daten nicht nur im Arbeitsspeicher liegen', () => {
+    expectOnly(
+      changed(
+        (c) =>
+          (c.services['backup-probe'].volumes = [named('probe-data', '/var/lib/postgresql/data')]),
+      ),
+      NAME['backup-probe'],
+      'volume|arbeitsspeicher|tmpfs',
+    );
+  });
+});
+
+describe('composeFindings: Härtung jedes Dienstes', () => {
+  const each = (cases) => SERVICES.flatMap((service) => cases.map((rest) => [service, ...rest]));
+
+  it.each(
+    each([
+      ['ohne user', (s) => delete s.user, 'user'],
+      ['als root', (s) => (s.user = 'root'), 'user|root'],
+      ['als 0', (s) => (s.user = '0'), 'user|root'],
+      ['als 0:0', (s) => (s.user = '0:0'), 'user|root'],
+      ['als root:root', (s) => (s.user = 'root:root'), 'user|root'],
+      ['ohne cap_drop', (s) => delete s.cap_drop, 'cap_drop'],
+      ['mit cap_drop ohne ALL', (s) => (s.cap_drop = ['NET_RAW']), 'cap_drop'],
+      ['mit cap_add', (s) => (s.cap_add = ['NET_BIND_SERVICE']), 'cap_add'],
+      ['ohne security_opt', (s) => delete s.security_opt, 'no-new-privileges'],
+      [
+        'mit no-new-privileges:false',
+        (s) => (s.security_opt = ['no-new-privileges:false']),
+        'no-new-privileges',
+      ],
+      ['ohne read_only', (s) => delete s.read_only, 'read_only'],
+      ['mit read_only: false', (s) => (s.read_only = false), 'read_only'],
+      ['ohne mem_limit', (s) => delete s.mem_limit, 'mem_limit'],
+      ['privileged', (s) => (s.privileged = true), 'privileged'],
+      ['mit network_mode', (s) => (s.network_mode = 'host'), 'network_mode'],
+      ['mit pid: host', (s) => (s.pid = 'host'), 'pid'],
+      ['mit ipc: host', (s) => (s.ipc = 'host'), 'ipc'],
+      [
+        'mit Docker-Socket',
+        (s) =>
+          (s.volumes = [
+            ...(s.volumes ?? []),
+            {
+              type: 'bind',
+              source: '/var/run/docker.sock',
+              target: '/var/run/docker.sock',
+              read_only: true,
+              bind: {},
+            },
+          ]),
+        'docker[.-]sock',
+      ],
+      [
+        'mit beschreibbarem Bind-Mount',
+        (s) =>
+          (s.volumes = [
+            ...(s.volumes ?? []),
+            { type: 'bind', source: '/opt/fluvo-check/data', target: '/data', bind: {} },
+          ]),
+        'bind|mount|volume',
+      ],
+      [
+        'mit Bind-Mount außerhalb der Konfiguration',
+        (s) =>
+          (s.volumes = [
+            ...(s.volumes ?? []),
+            { type: 'bind', source: '/etc', target: '/host-etc', read_only: true, bind: {} },
+          ]),
+        'bind|mount|volume',
+      ],
+      ['mit logging-Eintrag', (s) => (s.logging = { driver: 'json-file' }), 'logging'],
+    ]),
+  )('meldet %s %s', (service, _label, mutate, term) => {
+    expectOnly(
+      changed((c) => mutate(c.services[service])),
+      NAME[service],
+      term,
+    );
+  });
+
+  it.each(SERVICES.filter((service) => service !== 'ops'))(
+    'meldet %s ohne restart: unless-stopped',
+    (service) => {
+      expectOnly(
+        changed((c) => delete c.services[service].restart),
+        NAME[service],
+        'restart',
+      );
+      expectOnly(
+        changed((c) => (c.services[service].restart = 'always')),
+        NAME[service],
+        'restart',
+      );
+    },
+  );
+
+  it('meldet den Betreiber-Container mit Neustart-Regel', () => {
+    expectOnly(
+      changed((c) => (c.services.ops.restart = 'unless-stopped')),
+      NAME.ops,
+      'restart',
+    );
+  });
+});

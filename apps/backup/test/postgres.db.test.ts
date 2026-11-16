@@ -20,6 +20,7 @@ function sourceConfig(): BackupConfig['source'] {
     database: process.env.PGDATABASE || 'fluvo_test',
     user,
     password,
+    tls: { mode: 'off' },
   };
 }
 

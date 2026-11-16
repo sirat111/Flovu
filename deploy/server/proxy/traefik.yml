@@ -1,0 +1,41 @@
+# Statische Einstellungen des Türstehers auf dem Server (ADR 0061). Genau deploy/proxy/traefik.yml plus die
+# Zertifikatsstelle — Traefik liest nur eine statische Datei, deshalb diese Kopie. tools/server-check prüft,
+# dass sie bis auf `certificatesResolvers` mit der geteilten Datei übereinstimmt; Änderungen dort gehören
+# hierher nachgezogen. Im Container: diese Datei als /etc/traefik/traefik.yml.
+#
+# Die Bindung an die Domain (Host-Regeln, `certResolver` an den Wegen, strenge SNI, TLS-Mindestfassung)
+# kommt mit der Domain in die dynamischen Einstellungen; bis dahin zeigt der Türsteher sein eigenes
+# Zertifikat.
+
+global:
+  checkNewVersion: false
+  sendAnonymousUsage: false
+
+# Nur Fehler; kein Zugriffsprotokoll (der Abschnitt `accessLog` fehlt bewusst). Keine Absender-Adresse,
+# Adresszeile oder Kopfzeile in einem Protokoll (Regel 8, ADR 0059 Frage 11).
+log:
+  level: ERROR
+
+entryPoints:
+  # Klartext: nur Umleitung von Seitenaufrufen auf HTTPS und Zertifikatsprüfung; /api wird abgelehnt.
+  web:
+    address: ':8080'
+  # HTTPS. Ohne `forwardedHeaders.trustedIPs` glaubt der Türsteher keiner mitgeschickten Absender-Angabe
+  # und setzt `X-Forwarded-For` selbst neu — fluvo nimmt nur diesen Eintrag (ADR 0061 Punkt 2).
+  websecure:
+    address: ':8443'
+
+providers:
+  file:
+    directory: /etc/traefik/dynamic
+    watch: false
+
+# Let's Encrypt mit Prüfung über Port 80 (Eingang web): kein Zugang zum DNS-Anbieter nötig. Ohne Mail-Adresse —
+# es gibt keine Ablauf-Mails; die Erneuerung macht der Türsteher selbst. /acme ist ein Ordner des Servers,
+# der dem Nutzer des Türstehers gehört (Einrichtung siehe deploy/server/compose.yml).
+certificatesResolvers:
+  letsencrypt:
+    acme:
+      storage: /acme/acme.json
+      httpChallenge:
+        entryPoint: web

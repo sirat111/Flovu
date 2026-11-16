@@ -277,6 +277,7 @@ describe('command builders', () => {
     database: 'fluvo_pilot',
     user: 'fluvo_backup',
     password: 'Quelle-Geheim-4711',
+    tls: { mode: 'off' as const },
   };
   const PROBE = {
     host: 'probe.invalid',

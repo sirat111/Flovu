@@ -403,6 +403,50 @@ Die erste Zeile gilt für PowerShell, die zweite für Git Bash. Für die Anmeldu
 
 **Hinter dem Türsteher** ([ADR 0061](decisions/0061-betrieb-hinter-dem-tuersteher.md)): Die Einstellungen des Türstehers (Traefik) liegen in `deploy/proxy/`. `pnpm check:proxy` prüft sie in Docker mit einem Stellvertreter statt fluvo: echte Absender-Adresse für IPv4 und IPv6 trotz gefälschter Angabe, Rechnername unverändert, HSTS und Sicherheits-Header, Port 80 (`/api` → 403, Seiten → HTTPS), getrennte Bremsen je Absender und je IPv6-/64, getrennte Töpfe für Drucker und übrigen Verkehr, Protokoll ohne Adressen. Dauer rund eine halbe Minute, nicht Teil von `pnpm check`; die CI macht es bei Pull Requests, die den Türsteher berühren (`.github/workflows/proxy.yml`). `pnpm proxy:serve [image]` zeigt das gebaute Image `fluvo-app:local` in der Betriebsart `proxy` hinter dem Türsteher unter `https://127.0.0.1:8443` (Port 8080 für Klartext) — Voraussetzungen wie bei `pnpm image:serve`, das mkcert-Zertifikat ist optional. Bewusst die IP-Adresse statt `localhost`: Für eine IP-Adresse merkt sich der Browser HSTS nicht.
 
+### Server-Aufstellung
+
+Im Internet läuft fluvo nicht als einzelner Container, sondern als **Aufstellung** aus sechs Containern (Türsteher, Programm, Datenbank, Sicherung, Wegwerf-Probe und ein kurzlebiger Betreiber-Container), beschrieben in einer einzigen Compose-Datei. Alles dafür liegt unter **`deploy/server/`**: `compose.yml` (die Aufstellung), `postgres/pg_hba.conf` (wer sich an der Datenbank aus welchem Netz anmelden darf), `proxy/traefik.yml` (der Türsteher), `host/` (zwei Dateien, die einmalig auf den Server gehören) und `secrets.example/` (eine Vorlage je Dienst für die Geheimnis-Dateien — nur Namen, keine Werte). Die Entscheidungen dahinter stehen in [ADR 0064](decisions/0064-server-aufstellung-und-deploy-befehl.md).
+
+**Statisch prüfen** (braucht nur Docker) — liest Compose-Datei, `pg_hba`, Türsteher-Datei, Host-Dateien, Beispiel-Geheimnisse und die Image-Pins und meldet, was nicht zusammenpasst:
+
+```bash
+pnpm check:server
+```
+
+**Die ganze Aufstellung aufstellen und prüfen** — stellt alle Container mit **Wegwerf-Geheimnissen** (frisch erzeugt, nur für den Lauf) auf und prüft Gesundheit, Rollen und Netzgrenzen; beim ersten Mal rund zwei Minuten (die Images werden gebaut), danach schneller:
+
+```bash
+pnpm check:server-stack
+```
+
+**Vorführen** — stellt dieselbe Aufstellung auf und lässt sie laufen, zum Ansehen; **Strg+C** hält an und räumt alle Container und das Netz wieder ab:
+
+```bash
+pnpm server:serve
+```
+
+#### Einmalig auf einem neuen Server (von Hand)
+
+1. **Host-Dateien einspielen:** `deploy/server/host/daemon.json` nach `/etc/docker/daemon.json`, danach Docker neu starten; `deploy/server/host/journald-fluvo.conf` nach `/etc/systemd/journald.conf.d/fluvo.conf`, danach journald neu starten. (daemon.json stellt journald als Protokolltreiber ein; die journald-Datei löscht Protokolle mit IDs zusätzlich nach Zeit.)
+2. **Auslagerungsdatei (swap) ausschalten oder verschlüsseln.** Grund: Die Wegwerf-Probe der Sicherung hält entschlüsselte Daten im Arbeitsspeicher; eine unverschlüsselte Auslagerungsdatei könnte sie auf die Platte schreiben. Ausschalten mit `swapoff -a` und den swap-Eintrag aus `/etc/fstab` entfernen (sonst kommt er beim Neustart zurück); `swapon --show` muss danach leer sein.
+3. **Firewall auf dem Server:** eingehend nur **22** (SSH), **80** und **443** zulassen. Wichtig: Docker umgeht die Regeln von `ufw`/`iptables` für veröffentlichte Ports — deshalb veröffentlicht in der Aufstellung nur der Türsteher Ports, und nur diese drei brauchen eine Freigabe (ADR 0064).
+4. **Ordner für die Zertifikatsablage des Türstehers einmal anlegen**, mit dem Befehl aus dem Kopf von `deploy/server/compose.yml` (`install -d -o 65532 -g 65532 -m 700 <FLUVO_ACME_DIR>`). Ein Ordner statt eines benannten Volumes, damit der Türsteher dort schreiben darf und die Zertifikate ein Entfernen der Volumes überstehen.
+5. **Geheimnis-Dateien je Dienst anlegen:** aus `deploy/server/secrets.example/` kopieren und mit **frisch erzeugten** Werten füllen, je Server eigene, nie wiederverwendete Passwörter, Dateirechte **600** (nur der Eigentümer liest). Welche Werte über mehrere Dateien **übereinstimmen** müssen, steht als Kommentar in den Beispieldateien. Hinweis: Die Werte sind später in `docker inspect` sichtbar — der Schutz ist allein der Zugang zum Server, nicht die Datei.
+
+#### Umbau und Betreiber-Befehle auf dem Server
+
+Datenbank-Umbauten (Migrationen) und die Betreiber-Skripte laufen in einem **kurzlebigen Betreiber-Container** (`ops`), nie dauerhaft. Der Umbau:
+
+```bash
+docker compose run --rm ops node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/migrate.ts
+```
+
+Die übrigen Betreiber-Befehle (`create-tenant`, `onboard`, `register-printer`, `requeue-dispatch`) laufen ebenso über `docker compose run --rm ops …`, und die Kennung `FLUVO_OPS_CONTEXT=server-container` muss gesetzt sein (steht in `compose.yml`), sonst lehnt die Schranke den Datenbank-Rechner `db` ab.
+
+> **Der Server startet nur, wenn alle Migrationen gelaufen sind.** Fehlt eine, bricht das Programm ab und Docker versucht es erneut. Nach einem Update deshalb erst den Umbau fahren; lokal heißt das wie bisher: nach einem `git pull` `pnpm db:migrate`.
+
+Der **Deploy-Befehl** selbst (neue Fassung aufspielen, „zurück") folgt als eigenes Paket.
+
 ---
 
 ## 6. Die Datenbank-Tests im Detail

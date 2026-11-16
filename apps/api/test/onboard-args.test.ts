@@ -151,3 +151,31 @@ describe('parseOnboardArgs', () => {
     expect('tenantId' in parsed).toBe(false);
   });
 });
+
+// Im Betreiber-Container der Server-Aufstellung ist zusätzlich genau der Rechner `db` erlaubt.
+describe('parseOnboardArgs inside the server container', () => {
+  it('accepts the host db only together with the server-container context', () => {
+    expect(
+      parseOnboardArgs(['--dir', DIR, '--apply'], {
+        PGHOST: 'db',
+        FLUVO_OPS_CONTEXT: 'server-container',
+      }),
+    ).toMatchObject({ ok: true });
+    expect(parseOnboardArgs(['--dir', DIR, '--apply'], { PGHOST: 'db' })).toEqual({
+      ok: false,
+      error: 'remote_host',
+    });
+  });
+
+  it('refuses an unknown context, even for a local host', () => {
+    expect(
+      parseOnboardArgs(['--dir', DIR, '--apply'], {
+        PGHOST: 'localhost',
+        FLUVO_OPS_CONTEXT: 'server',
+      }),
+    ).toEqual({
+      ok: false,
+      error: 'invalid_ops_context',
+    });
+  });
+});

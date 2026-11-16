@@ -67,11 +67,15 @@ COPY packages packages
 COPY apps/api/src apps/api/src
 COPY apps/api/demo/enable-ts.mjs apps/api/demo/ts-extension-resolver.mjs apps/api/demo/
 COPY --from=web-build /app/apps/web-staff/dist apps/web-staff/dist
-# Migrationen gehören nur ins Umbau-Image; Werkzeug-Manifeste braucht der Server nicht.
+# Migrationen gehören nur ins Umbau-Image; Werkzeug-Manifeste braucht der Server nicht. Nur das Journal
+# der Migrationen bleibt: Der Server vergleicht damit beim Start den Stand der Datenbank (ADR 0064).
 # Alles gehört root und ist für andere nur lesbar: Der Prozess kann sein eigenes Programm nicht ändern.
 # Testordner fremder Pakete lädt der Server nie; sie bringen Archive und Testdaten mit.
 # Der Sicherungs-Container hat sein eigenes Ziel; sein Manifest braucht der Server nicht.
-RUN --network=none rm -rf packages/db/migrations packages/db/drizzle.config.ts tools apps/backup \
+RUN --network=none mv packages/db/migrations/meta/_journal.json /tmp/_journal.json \
+    && rm -rf packages/db/migrations packages/db/drizzle.config.ts tools apps/backup \
+    && mkdir -p packages/db/migrations/meta \
+    && mv /tmp/_journal.json packages/db/migrations/meta/_journal.json \
     && find /app/node_modules/.pnpm -type d \
         \( -name test -o -name tests -o -name __tests__ -o -name __fixtures__ -o -name fixtures \) \
         -prune -exec rm -rf {} + \

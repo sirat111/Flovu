@@ -28,7 +28,7 @@ import {
   parseOnboardArgs,
   type ParsedOnboardArgs,
 } from './onboard-args.js';
-import { isTestEnvironment } from './local-database.js';
+import { DATABASE_HOST_MESSAGES, isTestEnvironment } from './local-database.js';
 import {
   CUSTOMER_FILES,
   type CustomerFileName,
@@ -272,10 +272,8 @@ async function matchesExistingTenant(
 }
 
 function reportWrongCall(args: Extract<ParsedOnboardArgs, { ok: false }>, io: OpsIo): number {
-  if (args.error === 'remote_host') {
-    io.err(
-      'Abbruch: Das Skript arbeitet nur gegen eine Datenbank auf diesem Rechner (PGHOST lokal).',
-    );
+  if (args.error === 'remote_host' || args.error === 'invalid_ops_context') {
+    io.err(DATABASE_HOST_MESSAGES[args.error]);
     return 1;
   }
   if (args.error === 'invalid_input') {
@@ -443,7 +441,10 @@ export async function runOnboard(
   deps: OpsDeps,
   io: OpsIo,
 ): Promise<number> {
-  const args = parseOnboardArgs(argv, { PGHOST: env['PGHOST'] });
+  const args = parseOnboardArgs(argv, {
+    PGHOST: env['PGHOST'],
+    FLUVO_OPS_CONTEXT: env['FLUVO_OPS_CONTEXT'],
+  });
   if (!args.ok) return reportWrongCall(args, io);
   const createdNow = args.tenantId === undefined;
 

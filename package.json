@@ -20,6 +20,8 @@
     "check:image": "node tools/image-check/cli.mjs",
     "check:throwaway": "node tools/throwaway-db/cli.mjs",
     "check:proxy": "node tools/proxy-check/cli.mjs",
+    "check:server": "node tools/server-check/cli.mjs",
+    "check:server-stack": "node tools/server-check/stack.mjs",
     "check": "pnpm typecheck && pnpm lint && pnpm check:traces && pnpm check:docs && pnpm depcruise && pnpm format:check && pnpm test && pnpm test:db",
     "db:up": "node --env-file=.env tools/db-guard/cli.mjs up && docker compose up -d --wait",
     "db:down": "docker compose down",
@@ -42,6 +44,7 @@
     "serve": "pnpm --filter @fluvo/web-staff build && node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/src/server.ts",
     "image:serve": "node --env-file=.env tools/image-check/serve.mjs",
     "proxy:serve": "node --env-file=.env tools/proxy-check/serve.mjs",
+    "server:serve": "node tools/server-check/stack.mjs --serve",
     "serve:e2e": "pnpm seed && pnpm serve",
     "test:e2e": "playwright test"
   },

@@ -281,6 +281,10 @@ Fehlermeldungen aus Programm und Tablet-App laufen ebenfalls über den Wächter 
 
 **Frage 5 (Sirat, 2026-11-16, [ADR 0063](0063-produktname-flovu.md)):** Der Produktname heißt jetzt „flovu“, der Anwalt hat ihn freigegeben; Q60 ist beantwortet. Damit gilt **Weg A** mit einer flovu-Domain (AP-152).
 
+## Nachtrag 2026-11-16 (zweiter)
+
+Fragen 2, 7, 9, 10, 11 für den Bau umgesetzt in [ADR 0064](0064-server-aufstellung-und-deploy-befehl.md) (Netz `migrate` für die Umbau-Rolle zusätzlich).
+
 ## Wann neu bewerten
 
 - Ein Server reicht nicht mehr, oder es braucht eine zweite Programm-Instanz → Hoster-Ausbauweg, geteilte Drossel, Lastverteiler neu prüfen.

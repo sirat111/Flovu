@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { assertDatabaseEnv } from '@fluvo/db';
+import { assertDatabaseEnv, checkDatabaseReady } from '@fluvo/db';
 import { buildApp } from './app.js';
 import { parseErrorReportEnv } from './error-report/env.js';
 import { installProcessErrorHandlers } from './error-report/process-handlers.js';
@@ -15,6 +15,38 @@ const config = parseServerEnv(process.env);
 const errorReportConfig = parseErrorReportEnv(process.env);
 assertDatabaseEnv(process.env);
 assertBuiltApp(config.staticDir);
+
+// Ohne erreichbare Datenbank oder mit fehlenden Migrationen startet der Server nicht (ADR 0059 Fragen 9
+// und 10): eine feste Logzeile nur mit der Art des Problems (und der Zahl fehlender Migrationen), nie mit
+// Werten, dann Exit-Code 1 — Docker startet ihn neu, bis die Datenbank bereit ist.
+type StartRefusal = Readonly<Record<string, string | number>>;
+
+async function startRefusal(): Promise<StartRefusal | undefined> {
+  try {
+    const readiness = await checkDatabaseReady();
+    if (readiness.ok) return undefined;
+    return readiness.reason === 'migrations_missing'
+      ? { reason: readiness.reason, missing: readiness.missing }
+      : { reason: readiness.reason };
+  } catch {
+    // Das Journal der Migrationen fehlt oder ist unlesbar: ein Fehler im Image, nicht in der Datenbank.
+    return { reason: 'journal_unreadable' };
+  }
+}
+
+const refusal = await startRefusal();
+if (refusal !== undefined) {
+  // An Pipes schreibt Node unter Windows asynchron; die Zeile soll vor dem Ende ankommen.
+  await new Promise<void>((resolve) => {
+    process.stderr.write(
+      `${JSON.stringify({ event: 'server_start_refused', ...refusal })}\n`,
+      () => {
+        resolve();
+      },
+    );
+  });
+  process.exit(1);
+}
 
 const tls =
   config.tls === undefined

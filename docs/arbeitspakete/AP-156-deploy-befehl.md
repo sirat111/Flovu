@@ -1,11 +1,11 @@
 # AP-156 · Deploy-Befehl und erstes Deployment auf dem Testserver
 
-- **Status:** vorgeschlagen
-- **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-11-14
+- **Status:** freigegeben
+- **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-11-16
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (vor dem Pilot)
-- **Entsteht Code?** ja — Ansage steht aus
-- **Phase:** —
+- **Entsteht Code?** ja — Sirat 2026-11-16
+- **Phase:** 1 · Planen
 - **Rang:** 2.9395 — Notwendigkeit: ohne festen Ablauf ist jedes Update Handarbeit mit Fehlergefahr
 - **Epic:** AP-151
 - **In Arbeit seit:** — · **Fertig am:** —
@@ -46,7 +46,7 @@ Der Befehl führt der Reihe nach aus: sichern, Datenbank umbauen, neue Fassung s
 
 ## Arbeitszyklus
 
-- [ ] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am …
+- [x] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am 2026-11-16 (Q32 Weg A mit sieben Auflagen, Q66 Weg A mit 5 s Sperrfrist, Protokoll-Frist 14 Tage als Startwert, Startprüfung der Migrationen in AP-155, Deploy als Bash-Skript)
 - [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
 - [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
@@ -55,7 +55,7 @@ Der Befehl führt der Reihe nach aus: sichern, Datenbank umbauen, neue Fassung s
 
 ## Braucht von Sirat
 
-- Code-Ansage; Ansage für das erste Deployment (externer Server wird berührt).
+- Code-Ansage liegt vor (2026-11-16). Wartet auf AP-170 (Umbenennung der Umgebungsvariablen), dann Start; Ansage für das erste Deployment (externer Server wird berührt) und Domain stehen aus.
 
 ## Ergebnis
 

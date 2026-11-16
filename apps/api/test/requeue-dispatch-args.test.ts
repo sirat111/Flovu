@@ -96,3 +96,25 @@ describe('parseRequeueDispatchArgs', () => {
     expect(REQUEUE_DISPATCH_USAGE).toContain('--order');
   });
 });
+
+// Im Betreiber-Container der Server-Aufstellung ist zusätzlich genau der Rechner `db` erlaubt.
+describe('parseRequeueDispatchArgs inside the server container', () => {
+  it('accepts the host db only together with the server-container context', () => {
+    expect(
+      parseRequeueDispatchArgs(BASE, { PGHOST: 'db', FLUVO_OPS_CONTEXT: 'server-container' }),
+    ).toMatchObject({ ok: true });
+    expect(parseRequeueDispatchArgs(BASE, { PGHOST: 'db' })).toEqual({
+      ok: false,
+      error: 'remote_host',
+    });
+  });
+
+  it('refuses an unknown context, even for a local host', () => {
+    expect(
+      parseRequeueDispatchArgs(BASE, { PGHOST: 'localhost', FLUVO_OPS_CONTEXT: 'server' }),
+    ).toEqual({
+      ok: false,
+      error: 'invalid_ops_context',
+    });
+  });
+});

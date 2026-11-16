@@ -125,7 +125,7 @@ Ein `POST` unter `/api` (Name im Plan). Schutz:
 ### 7 · Aufbewahrung
 
 - Es gibt **keine neue Tabelle.** Die Meldungen sind Logzeilen im Protokoll des Servers. Eine Tabelle bräuchte `tenant_id` und RLS (Regel 6), Fehler wie `server.db_idle_connection` haben aber keinen Tenant.
-- **Server-Protokoll:** Docker begrenzt die Protokolle nur nach Größe und Anzahl (ADR 0059 Frage 11). Protokolle mit IDs werden zusätzlich **nach Zeit** gelöscht; die Frist ist eine Einstellung und folgt Q10 (Anwalt), dieselbe Frage steht schon für die Logzeilen aus AP-150. Umsetzung in AP-155.
+- **Server-Protokoll:** Docker begrenzt die Protokolle nur nach Größe und Anzahl (ADR 0059 Frage 11). Protokolle mit IDs werden zusätzlich **nach Zeit** gelöscht; die Frist ist eine Einstellung und folgt Q10 (Anwalt), dieselbe Frage steht schon für die Logzeilen aus AP-150. Umsetzung in AP-155. Umgesetzt in [ADR 0064](0064-server-aufstellung-und-deploy-befehl.md): journald als Docker-Protokolltreiber, Startwert 14 Tage (`MaxRetentionSec=14day`).
 - **Beim Wächter, auf dem Zustellweg und auf Sirats Geräten** liegen nur Nachrichten ohne IDs (Abschnitt 8); die Frist für Protokolle mit IDs betrifft sie nicht.
 - **Löschung je Person:** Logzeilen werden nicht je Person gelöscht. Die Löschung der Kundendaten trennt die Bestell-ID von der Person. Ob das für Auskunft und Löschung genügt, klärt der Anwalt (Q10/Q45). Schnappschüsse des Hosters und Sicherungen enthalten die Protokolle mit.
 - **Ablageorte fürs Verarbeitungsverzeichnis:** Server-Protokoll mit IDs (samt Schnappschüssen und Sicherungen); Wächter, Zustellweg, Postfach/Handy nur mit technischen Kennungen.

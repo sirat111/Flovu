@@ -3,10 +3,18 @@
 // dessen einziger DB-Weg `withTenant` ist — Laufzeitcode importiert von hier nichts.
 export {
   maintenanceConnectionConfig,
+  migrationConnectionConfig,
   openMaintenanceConnection,
   type MaintenanceConnection,
   type MaintenanceConnectionConfig,
+  type MigrationConnectionConfig,
 } from './connection.js';
+// Umbau-Laeufer: Migrationen auf dem Server, ohne drizzle-kit.
+export {
+  migrateDatabase,
+  type MigrateDatabaseOptions,
+  type MigrateDatabaseResult,
+} from './migrate.js';
 export { createTenant, type CreateTenantDeps, type CreateTenantResult } from './create-tenant.js';
 export { isDatabaseRejection, MaintenanceSetupError, safeFailureSummary } from './errors.js';
 export { importStreets, type ImportStreetsResult } from './import-streets.js';

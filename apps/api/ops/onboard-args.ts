@@ -1,6 +1,6 @@
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
-import { LOCAL_HOSTS } from './local-database.js';
+import { checkDatabaseHost } from './local-database.js';
 
 // Argumente von `pnpm onboard`. Rein, ohne Datenbank und ohne Dateisystem: erst wenn diese Pruefung durch ist,
 // liest das Skript den Kunden-Ordner. Unbekannte Schalter, doppelte Angaben und Reste werden abgelehnt statt
@@ -16,7 +16,7 @@ export type ParsedOnboardArgs =
       // Gesetzt: kein neues Restaurant, die Karte geht in dieses schon angelegte.
       readonly tenantId?: string;
     }
-  | { readonly ok: false; readonly error: 'usage' | 'remote_host' }
+  | { readonly ok: false; readonly error: 'usage' | 'remote_host' | 'invalid_ops_context' }
   // Welcher Schalter ungueltig ist, nie sein Wert.
   | { readonly ok: false; readonly error: 'invalid_input'; readonly fields: readonly ['tenant'] };
 
@@ -62,7 +62,7 @@ function readSwitches(argv: readonly string[]) {
 
 export function parseOnboardArgs(
   argv: readonly string[],
-  env: { readonly PGHOST?: string | undefined },
+  env: { readonly PGHOST?: string | undefined; readonly FLUVO_OPS_CONTEXT?: string | undefined },
 ): ParsedOnboardArgs {
   const read = readSwitches(argv);
   if (read === undefined) return { ok: false, error: 'usage' };
@@ -79,7 +79,8 @@ export function parseOnboardArgs(
   }
 
   // Auch der Probelauf, der keine Datenbank beruehrt: So gilt fuer den Befehl eine einzige Regel.
-  if (!LOCAL_HOSTS.includes(env.PGHOST ?? '')) return { ok: false, error: 'remote_host' };
+  const host = checkDatabaseHost(env);
+  if (!host.ok) return { ok: false, error: host.error };
 
   if (tenant === undefined)
     return { ok: true, dir, apply: apply === true, invite: invite === true };

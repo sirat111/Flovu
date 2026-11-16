@@ -1279,3 +1279,14 @@ export {
   type WatcherMessage,
   type ErrorReporter,
 } from './error-report.js';
+// TLS zur Datenbank (Q32): eine Einstellung für alle Wege zur Datenbank
+export {
+  DatabaseTlsModeSchema,
+  type DatabaseTlsMode,
+  DatabaseTlsSchema,
+  type DatabaseTls,
+  DatabaseTlsFieldSchema,
+  type DatabaseTlsField,
+  type DatabaseTlsEnvResult,
+  parseDatabaseTlsEnv,
+} from './database-tls.js';
