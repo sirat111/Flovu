@@ -1,0 +1,20 @@
+import { describe, expect, it } from 'vitest';
+import { scriptFromArgs } from './throwaway-db.mjs';
+
+// Gegen die Wegwerf-Datenbank läuft nur, was in der festen Liste steht: ohne Argument die Prüfkette, sonst die
+// Vorführung des Meldewegs. Ein anderes Skript — etwa eines, das die Umgebungsdatei liest — wird abgewiesen.
+describe('scriptFromArgs', () => {
+  it('runs the check chain without an argument', () => {
+    expect(scriptFromArgs([])).toBe('check');
+  });
+
+  it('runs the demo of the error report path when named', () => {
+    expect(scriptFromArgs(['demo:meldeweg'])).toBe('demo:meldeweg');
+  });
+
+  it('refuses any other script and more than one argument', () => {
+    expect(scriptFromArgs(['demo'])).toBeNull();
+    expect(scriptFromArgs(['seed'])).toBeNull();
+    expect(scriptFromArgs(['check', 'demo:meldeweg'])).toBeNull();
+  });
+});
