@@ -1,11 +1,11 @@
 # AP-153 · Bauplan für das Paket (Image) und Bau in der CI
 
 - **Status:** in Arbeit
-- **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-11-14
+- **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-11-16
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (vor dem Pilot)
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-14
-- **Phase:** Verifizieren
+- **Phase:** Sichern
 - **Rang:** 2.9392 — Notwendigkeit: auf dem Server soll genau das laufen, was die CI geprüft hat
 - **Epic:** AP-151
 - **In Arbeit seit:** 2026-11-14 · **Fertig am:** —
@@ -29,9 +29,9 @@ Ein Dockerfile baut Server-Programm samt fertig gebauter Tablet-App zu einem Ima
 - [ ] Das Image startet ohne Entwicklungswerkzeuge und läuft nicht als Root
 - [ ] Im Image liegen keine Geheimnisse und keine Umgebungsdatei
 - [ ] Die Start-Prüfung der Umgebung bricht im Container bei fehlenden Werten ab
-- [ ] Die CI baut das Image nur nach grünem `pnpm check` und versieht es mit der Commit-Kennung
+- [ ] Die CI baut das Image nur nach grünem `pnpm check` und versieht es mit der Commit-Kennung — gebaut (Lauf auf `main` ruft `ci.yml` vorher auf, Tag = Commit-Kennung); nicht geprüft, erster Lauf nach dem Merge
 - [ ] Abhängigkeiten im Image sind an die Lock-Datei gebunden; Basis-Image mit Digest gepinnt
-- [ ] Eigenes Image-Ziel für Umbau und Betreiber-Befehle; in die Registry schiebt nur der Lauf auf `main`; ausgegeben wird der Digest; `pnpm audit` ohne kritische Befunde ist Bedingung (ADR 0059)
+- [ ] Eigenes Image-Ziel für Umbau und Betreiber-Befehle; in die Registry schiebt nur der Lauf auf `main`; ausgegeben wird der Digest; `pnpm audit` ohne kritische Befunde ist Bedingung (ADR 0059) — gebaut, beide Ziele werden hochgeladen (der Server braucht `ops` für Umbau und Betreiber-Befehle); Pull Requests laden nichts hoch (geprüft im PR-Lauf); Hochladen und Digest nicht geprüft, erster Lauf nach dem Merge
 
 ## Team
 
@@ -52,17 +52,23 @@ Von Sirat mit freigegeben: Programm läuft im Image wie heute aus TypeScript-Que
 
 ## Arbeitszyklus
 
-- [x] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am 2026-11-14 (samt der vier Vorschläge)
-- [x] 2 · Testen zuerst — 49 Tests für das Prüfwerkzeug, rot weil das Modul fehlt; übrige Unit-Tests grün
-- [x] 3 · Bauen — 50 Tests grün, beide Images gebaut, Image-Prüfung lokal gegen eine Wegwerf-Datenbank bestanden; DB-Tests und der CI-Lauf noch nicht gelaufen
-- [x] 4 · Prüfen — drei Runden `code-reviewer` und `security-reviewer` (je frisch, ohne Vorwissen) mit Nachbesserung, dazu eine Abschlussprüfung durch `code-reviewer`; Blocker: keine. Funde: Kundendateien konnten ins Image gelangen, Ordner-Sperren wirkten nicht, eine Prüfung war falsch grün
-- [x] 5 · Verifizieren — CI in PR #172 grün (Prüfkette samt DB-Tests, Image-Lauf), gemergt 2026-11-15; lokal grün: Typen, Lint, Prozess-Spuren, Doku, Modulgrenzen, Format, Unit-Tests (8899), `pnpm audit --prod` ohne Befund, Image-Prüfung beider Ziele gegen eine Wegwerf-Datenbank, `security-reviewer` auf dem letzten Stand ohne Befund vor dem Einchecken; DB-Tests lokal nicht gelaufen (keine Umgebungsdatei im Arbeitsordner) — offen bis zur grünen CI in PR #172; Abdeckung des Werkzeugs nicht messbar (liegt unter `tools`)
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-11-15 (Image lokal gestartet, angemeldet); zwei Befunde daraus in Arbeit (Startbefehl nennt den Grund eines Fehlstarts nicht, Anleitung nennt die Zertifikats-Pfade nicht); `/handoff` steht aus
+**PR 1 — Bauen und Prüfen ohne Hochladen** (#172, gemergt 2026-11-15): Phasen 1–5 erledigt (Plan freigegeben 2026-11-14; 49 Tests zuerst rot; drei Prüfrunden `code-reviewer` + `security-reviewer`, Funde: Kundendateien konnten ins Image, Ordner-Sperren wirkten nicht, eine Prüfung war falsch grün; CI grün). Vorführung von Sirat bestätigt 2026-11-15; zwei Befunde daraus in Arbeit (Startbefehl nennt den Grund eines Fehlstarts nicht, Anleitung nennt die Zertifikats-Pfade nicht); `/handoff` steht aus.
+
+**PR 2 — Hochladen aus `main`** (Code-Ansage 2026-11-14, parallel gebaut nach Ansage 2026-11-16):
+
+- [x] 1 · Planen — Schritt 2 des freigegebenen Plans
+- [x] 2 · Testen zuerst — kein Unit-Test möglich (nur Workflow-Logik); Prüfstein ist der Image-Lauf im Pull Request, der jetzt über denselben Ablauf läuft wie `main`
+- [x] 3 · Bauen — `image-build.yml` (Bau, Prüfung, Hochladen in einem Ablauf), `image.yml` ruft ihn für Pull Requests ohne und für `main` mit Hochladen auf, `ci.yml` aufrufbar; Bau-Befehl lokal mit den neuen Schaltern gelaufen
+- [x] 4 · Prüfen — `code-reviewer` und `security-reviewer` ohne Vorwissen, Blocker: keine; ergänzt: Hinweis, dass der Abgleich nur für Images einer Plattform gilt
+- [x] 5 · Verifizieren — `pnpm check:throwaway` grün (9048 Unit-, 3548 DB-Tests), `pnpm audit --prod` ohne Befund; `actionlint` nicht vorhanden, Workflows von Hand und von beiden Prüfern gelesen; Hochladen selbst erst nach dem Merge prüfbar
+- [ ] 6 · Vorführen und Sichern — nach dem Merge: Sirat sieht im Lauf „Image“ auf `main` die Zusammenfassung mit beiden Digests und auf der Packages-Seite `fluvo-app` und `fluvo-ops` (privat)
 
 ## Braucht von Sirat
 
 - Code-Ansage liegt vor (2026-11-14); Registry entschieden (ADR 0059: GitHub, privat). Offen: Freigabe des Plans.
+- Nach dem Merge von PR 2 (2026-11-16): auf github.com unter Packages prüfen, dass `fluvo-app` und `fluvo-ops` **privat** sind (der Workflow kann das nicht erzwingen). Entscheiden, ob ein erneuter Lauf desselben Commits den Tag überschreiben darf (heute ja; ausgeliefert wird nach Digest).
+- Offen aus dem Plan: Nachtrag in ADR 0028 (CI läuft jetzt nach jedem Merge mit Code über den Image-Lauf) — in diesem Pull Request bewusst nicht, Doku nur in der AP-Datei.
 
 ## Ergebnis
 
-—
+PR 2: `image-build.yml` baut beide Ziele einmal, prüft genau diese Image-Kennungen und lädt sie nur beim Lauf auf `main` als `ghcr.io/sirat111/fluvo-app` und `fluvo-ops` mit der Commit-Kennung hoch; danach Abgleich Registry gegen geprüftes Image, Digest in Protokoll und Zusammenfassung. Vorher läuft `ci.yml` (`pnpm check`, `pnpm audit`). Ohne Bau-Herkunft, ohne neue Actions; Schreibrecht nur im Hochlade-Job. Doku-Merges lösen nichts aus.

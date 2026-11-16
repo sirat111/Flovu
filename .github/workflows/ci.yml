@@ -9,17 +9,21 @@ name: CI
 # Die Minuten im Gratis-Tarif sind knapp. Deshalb kein eigener Lauf mehr nach dem Merge auf main: Jeder
 # Zweig holt vor dem Merge den neuesten Stand von main herein und wird damit im Pull Request geprüft.
 # Entwürfe laufen erst, wenn sie als fertig markiert werden. Einen Lauf auf main gibt es von Hand
-# (Actions → CI → Run workflow).
+# (Actions → CI → Run workflow). Nach jedem Merge mit Code ruft image.yml diese Prüfung auf, bevor es das
+# Image in die Registry lädt.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
+# Außerhalb von Pull Requests eine Gruppe je Commit: Ein neuer Merge bricht die Prüfung eines früheren
+# nicht ab, sonst bekäme dieser kein Image.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: true
 
 jobs:
