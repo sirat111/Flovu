@@ -1,11 +1,11 @@
 # AP-157 · Sicherung automatisch, verschlüsselt, zweiter Ort, Alarm
 
-- **Status:** vorgeschlagen
+- **Status:** freigegeben
 - **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-11-14
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (vor dem Pilot)
-- **Entsteht Code?** ja — Ansage steht aus
-- **Phase:** —
+- **Entsteht Code?** ja — von Sirat angesagt am 2026-11-15
+- **Phase:** Planen
 - **Rang:** 2.9396 — Risiko: die Bestellungen gibt es nur einmal; heute wird nur von Hand und auf dasselbe Laufwerk gesichert
 - **Epic:** AP-151
 - **In Arbeit seit:** — · **Fertig am:** —
@@ -45,9 +45,26 @@ Baut auf `pnpm db:backup` und `pnpm db:restore-check` (AP-117) auf: Zeitplan, Ve
 | 3 | Umsetzung | Zeitplan, Verschlüsselung, Alarm |
 | 4 | `silent-failure-hunter`, `compliance-guard`, `security-reviewer`, `database-reviewer` | Prüfen |
 
+## Schritte
+
+Plan des `planner` vom 2026-11-15, von Sirat freigegeben am 2026-11-15 samt `age`, S3-Bibliothek, Hook-Erweiterung und Startwerten der Fristen; der `architect` klärt in ADR 0062 Zugang des Abzugs, Ort des Codes und Zeitplan.
+
+- **S0** Wächter-Hook kennt die neuen Dateinamen verschlüsselter Sicherungen (`.claude/hooks/lib.mjs`).
+- **S1** Gerüst `apps/backup` mit reinen Teilen: Einstellungen, Namen, Zeitplan-Rechnung, Fristen-Regel.
+- **S2** Verschlüsselter Abzug in einen Ordner: nur lesende Rolle `fluvo_backup`, Verschließen im Datenstrom, nie Klartext auf der Platte; `pnpm check:backup` mit Wegwerf-Containern.
+- **S3** Rückspiel-Probe in eine zweite Wegwerf-Instanz im Arbeitsspeicher, prüft Inhalt und Rechte (Vorführung 1, lokal).
+- **S4** Lebenszeichen und Fehlschlag-Meldung als Anschlussstelle.
+- **S5** Ablage am zweiten Ort (S3-artiger Speicher): nur neu anlegen, Prüfung der Speicher-Einstellungen.
+- **S6** Zeitplan im Container, versäumte Läufe nachholen (Vorführung 2).
+- **S7** Einbindung in die Server-Aufstellung (wartet auf AP-155).
+- **S8** Rückspielen im Ernstfall und Ernstfall-Übung (Vorführung 3; wartet auf AP-152, AP-155, Anbieter).
+- **S9** Schritte nach einem Rückspielen (gesperrt bis `architect`, Q69, Q87) — Vorschlag: eigenes Paket.
+
+Jetzt baubar: S0 bis S6. Neue Abhängigkeiten zur Entscheidung: Programm `age` zum Verschließen, S3-Bibliothek zum Hochladen. Das Löschregister gehört ganz zu AP-088.
+
 ## Arbeitszyklus
 
-- [ ] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am …
+- [x] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am 2026-11-15; offen: ADR 0062
 - [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
 - [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
