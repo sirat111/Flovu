@@ -105,10 +105,12 @@ const ALLOWED = {
     /^apps\/web-staff\/dist\/(?:index\.html|manifest\.webmanifest|sw\.js|workbox-[0-9a-f]+\.js)$/,
     /^apps\/web-staff\/dist\/assets\/[^/]+\.(?:js|css|woff2)$/,
     /^apps\/web-staff\/dist\/icons\/[^/]+\.png$/,
+    // Das Journal der Migrationen: Der Server vergleicht damit beim Start den Stand der Datenbank.
+    /^packages\/db\/migrations\/meta\/_journal\.json$/,
   ],
   ops: [
     new RegExp(`^packages/db/migrations/${MIGRATION_FILE}$`),
-    /^packages\/db\/migrations\/meta\/(?:_journal|[0-9]{4}_snapshot)\.json$/,
+    /^packages\/db\/migrations\/meta\/[0-9]{4}_snapshot\.json$/,
     /^packages\/db\/drizzle\.config\.ts$/,
     /^apps\/api\/ops\/[^/]+\.ts$/,
   ],

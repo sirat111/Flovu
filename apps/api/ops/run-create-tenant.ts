@@ -8,7 +8,7 @@ import {
   type OpsDeps,
   type OpsIo,
 } from './create-tenant-step.js';
-import { isTestEnvironment } from './local-database.js';
+import { DATABASE_HOST_MESSAGES, isTestEnvironment } from './local-database.js';
 
 // Ablauf von `pnpm tenant:create` (ADR 0026 Teilentscheidung 6-A), ohne Prozess-Seiteneffekte: Datenbank,
 // Kern-Befehle und Ausgabe kommen als Ports herein. Das Anlegen selbst steht in `create-tenant-step.ts`. Der Name
@@ -39,12 +39,13 @@ export async function runCreateTenant(
   deps: Deps,
   io: CreateTenantIo,
 ): Promise<number> {
-  const args = parseCreateTenantArgs(argv, { PGHOST: env['PGHOST'] });
+  const args = parseCreateTenantArgs(argv, {
+    PGHOST: env['PGHOST'],
+    FLUVO_OPS_CONTEXT: env['FLUVO_OPS_CONTEXT'],
+  });
   if (!args.ok) {
-    if (args.error === 'remote_host') {
-      io.err(
-        'Abbruch: Das Skript arbeitet nur gegen eine Datenbank auf diesem Rechner (PGHOST lokal).',
-      );
+    if (args.error === 'remote_host' || args.error === 'invalid_ops_context') {
+      io.err(DATABASE_HOST_MESSAGES[args.error]);
       return 1;
     }
     if (args.error === 'invalid_input') {

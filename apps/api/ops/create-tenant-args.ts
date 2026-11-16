@@ -1,6 +1,6 @@
 import { parseArgs } from 'node:util';
 import { CreateTenantInputSchema, type CreateTenantInput } from '@fluvo/schemas';
-import { LOCAL_HOSTS } from './local-database.js';
+import { checkDatabaseHost } from './local-database.js';
 
 // Argumente von `pnpm tenant:create` (ADR 0026 Teilentscheidung 6-A). Rein und ohne Datenbank: erst wenn
 // diese Pruefung durch ist, verbindet sich das Skript. Unbekannte Schalter, doppelte Angaben und Reste
@@ -8,7 +8,7 @@ import { LOCAL_HOSTS } from './local-database.js';
 
 export type ParsedCreateTenantArgs =
   | { readonly ok: true; readonly input: CreateTenantInput; readonly invite: boolean }
-  | { readonly ok: false; readonly error: 'usage' | 'remote_host' }
+  | { readonly ok: false; readonly error: 'usage' | 'remote_host' | 'invalid_ops_context' }
   | {
       readonly ok: false;
       readonly error: 'invalid_input';
@@ -51,7 +51,7 @@ function readSwitches(argv: readonly string[]) {
 
 export function parseCreateTenantArgs(
   argv: readonly string[],
-  env: { readonly PGHOST?: string | undefined },
+  env: { readonly PGHOST?: string | undefined; readonly FLUVO_OPS_CONTEXT?: string | undefined },
 ): ParsedCreateTenantArgs {
   const read = readSwitches(argv);
   if (read === undefined) return { ok: false, error: 'usage' };
@@ -65,7 +65,8 @@ export function parseCreateTenantArgs(
     return { ok: false, error: 'usage' };
   }
 
-  if (!LOCAL_HOSTS.includes(env.PGHOST ?? '')) return { ok: false, error: 'remote_host' };
+  const host = checkDatabaseHost(env);
+  if (!host.ok) return { ok: false, error: host.error };
 
   const parsed = CreateTenantInputSchema.safeParse({
     name,

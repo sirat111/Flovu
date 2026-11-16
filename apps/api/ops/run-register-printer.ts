@@ -1,6 +1,6 @@
 import { safeFailureSummary } from '@fluvo/db/maintenance';
 import type { RegisterPrinterResult } from '@fluvo/schemas';
-import { isTestEnvironment } from './local-database.js';
+import { DATABASE_HOST_MESSAGES, isTestEnvironment } from './local-database.js';
 import { parseRegisterPrinterArgs, REGISTER_PRINTER_USAGE } from './register-printer-args.js';
 
 // Ablauf von `pnpm printer:register` (Muster ADR 0026 Nachtrag 2026-11-11), ohne Prozess-Seiteneffekte: Umgebung,
@@ -34,10 +34,8 @@ function rejectArgs(
   args: Exclude<ReturnType<typeof parseRegisterPrinterArgs>, { ok: true }>,
   io: RegisterPrinterIo,
 ): number {
-  if (args.error === 'remote_host') {
-    io.err(
-      'Abbruch: Das Skript arbeitet nur gegen eine Datenbank auf diesem Rechner (PGHOST lokal).',
-    );
+  if (args.error === 'remote_host' || args.error === 'invalid_ops_context') {
+    io.err(DATABASE_HOST_MESSAGES[args.error]);
     return 1;
   }
   if (args.error === 'invalid_input') {
@@ -53,7 +51,10 @@ export async function runRegisterPrinter(
   ports: RegisterPrinterPorts,
   io: RegisterPrinterIo,
 ): Promise<number> {
-  const args = parseRegisterPrinterArgs(argv, { PGHOST: env['PGHOST'] });
+  const args = parseRegisterPrinterArgs(argv, {
+    PGHOST: env['PGHOST'],
+    FLUVO_OPS_CONTEXT: env['FLUVO_OPS_CONTEXT'],
+  });
   if (!args.ok) return rejectArgs(args, io);
 
   // Unter einer Testkennung nimmt der Laufzeit-Pool Test-Defaults und traefe womoeglich eine andere

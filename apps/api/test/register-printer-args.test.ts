@@ -95,3 +95,31 @@ describe('parseRegisterPrinterArgs', () => {
     expect(REGISTER_PRINTER_USAGE).toContain('--label');
   });
 });
+
+// Im Betreiber-Container der Server-Aufstellung ist zusätzlich genau der Rechner `db` erlaubt.
+describe('parseRegisterPrinterArgs inside the server container', () => {
+  it('accepts the host db only together with the server-container context', () => {
+    expect(
+      parseRegisterPrinterArgs(['--tenant', TENANT_ID], {
+        PGHOST: 'db',
+        FLUVO_OPS_CONTEXT: 'server-container',
+      }),
+    ).toMatchObject({ ok: true });
+    expect(parseRegisterPrinterArgs(['--tenant', TENANT_ID], { PGHOST: 'db' })).toEqual({
+      ok: false,
+      error: 'remote_host',
+    });
+  });
+
+  it('refuses an unknown context, even for a local host', () => {
+    expect(
+      parseRegisterPrinterArgs(['--tenant', TENANT_ID], {
+        PGHOST: 'localhost',
+        FLUVO_OPS_CONTEXT: 'server',
+      }),
+    ).toEqual({
+      ok: false,
+      error: 'invalid_ops_context',
+    });
+  });
+});

@@ -1265,3 +1265,20 @@ describe('runOnboard — output', () => {
     expect(r.out).not.toContain('Testgericht');
   });
 });
+
+// Im Betreiber-Container der Server-Aufstellung arbeitet das Skript gegen den Rechner `db`.
+describe('runOnboard inside the server container', () => {
+  it('runs against the host db when the server-container context is set', async () => {
+    const r = await run(DRY, {}, { PGHOST: 'db', FLUVO_OPS_CONTEXT: 'server-container' });
+    expect(r.code).toBe(0);
+    expect(r.steps).not.toEqual([]);
+  });
+
+  it('refuses an unknown context before touching anything and names only the variable', async () => {
+    const r = await run(DRY, {}, { PGHOST: 'localhost', FLUVO_OPS_CONTEXT: 'server-erfunden' });
+    expect(r.code).toBe(1);
+    expect(r.steps).toEqual([]);
+    expect(r.err).toContain('FLUVO_OPS_CONTEXT');
+    expect(r.err).not.toContain('server-erfunden');
+  });
+});

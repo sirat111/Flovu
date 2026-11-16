@@ -51,11 +51,12 @@ const DEV_TOOL_FILES = [
   '/app/node_modules/.pnpm/typescript@5.6.0/node_modules/typescript/lib/tsc.js',
 ];
 
-// Migrationen, drizzle-Konfiguration und Betreiber-Skripte gehören nur ins Umbau-Image.
+// Migrationen, drizzle-Konfiguration und Betreiber-Skripte gehören nur ins Umbau-Image. Das Journal
+// der Migrationen liegt in beiden: Das Programm vergleicht damit beim Start den Stand der Datenbank.
+const JOURNAL = '/app/packages/db/migrations/meta/_journal.json';
 const OPS_ONLY = [
   '/app/packages/db/migrations/0001_initial.sql',
   '/app/packages/db/migrations/0038_session_end_reason_pin_reset.sql',
-  '/app/packages/db/migrations/meta/_journal.json',
   '/app/packages/db/migrations/meta/0001_snapshot.json',
   '/app/packages/db/drizzle.config.ts',
   '/app/apps/api/ops/onboard.ts',
@@ -315,6 +316,21 @@ describe('findForbiddenPaths', () => {
 
   it('rejects migrations, drizzle config and operator scripts in target app', () => {
     expect(findForbiddenPaths([...HARMLESS, ...OPS_ONLY], 'app')).toEqual(OPS_ONLY);
+  });
+
+  it('allows the migration journal in both targets for the start check', () => {
+    expect(findForbiddenPaths([...HARMLESS, JOURNAL], 'app')).toEqual([]);
+    expect(findForbiddenPaths([...HARMLESS, JOURNAL], 'ops')).toEqual([]);
+  });
+
+  it('allows no other file from the meta folder of the migrations in target app', () => {
+    const others = [
+      '/app/packages/db/migrations/meta/0001_snapshot.json',
+      '/app/packages/db/migrations/meta/_journal.json.bak',
+      '/app/packages/db/migrations/meta/journal.json',
+      '/app/packages/db/migrations/_journal.json',
+    ];
+    expect(findForbiddenPaths([JOURNAL, ...others], 'app')).toEqual(others);
   });
 
   it('allows operator scripts only directly in apps/api/ops', () => {
