@@ -29,7 +29,7 @@ Sirat hat am 2026-11-16 entschieden, das Produkt umzubenennen. Anlass und Regist
 1. **Anwaltsprüfung positiv, ADR 0063 angenommen** (Sirat, 2026-11-16): Option 2 einschließlich C, Wortmarke klein „flovu“.
 2. **Je Scheibe nur, wenn keine andere Arbeit parallel denselben Bereich ändert.** Vor der Freigabe prüft Jarvis die offenen Zweige und Pull Requests (`gh pr list`, `git branch -r`).
 3. **AP-169 (Paketnamen) ist ein mechanischer Großumbau** über rund 1050 Dateien. Er läuft allein, in einem ruhigen Fenster, ohne andere offene Zweige; alles danach zweigt vom umbenannten `main` ab.
-4. **AP-170 zuerst, vor dem Bau von AP-155/AP-156** (Sirat, 2026-11-16), damit die Server-Vorlagen gleich `FLOVU_*` tragen. AP-172 vor dem Dienst des Testservers und vor AP-159.
+4. **AP-170 zwischen AP-155 und AP-156:** AP-155 wird fertig gebaut, dann AP-170, dann AP-156 (Sirat, 2026-11-16: „AP-155 fertig, dann 170“). Vor AP-156 läuft kein Server, also nie einer mit alten Namen. AP-170 stellt die Vorlagen aus AP-155 mit um. AP-172 kommt vor dem Dienst des Testservers und vor AP-159.
 5. **Wächter für echte Daten werden nie mechanisch umbenannt.** Hooks und `tools/db-guard` erkennen Pilot-Kopie und Sicherungen am Namen; benennt man Muster und Tests zusammen um, bleiben die Tests grün und der Schutz ist weg.
 
 ## Inventar (origin/main, 2026-11-16)
@@ -61,14 +61,14 @@ Ausgleich: AP-168 setzt je einen Hinweissatz in `docs/archiv/README.md` und `CLA
 
 | Rang | AP | Scheibe | Code? |
 |---|---|---|---|
-| 2.93935 | [AP-170](AP-170-betriebsnamen-flovu.md) | D1 · Umgebungsvariablen mit Startsperre; Liste „bleibt“ | ja — Ansage steht aus |
+| 2.93945 | [AP-170](AP-170-betriebsnamen-flovu.md) | D1 · Umgebungsvariablen mit Startsperre; Liste „bleibt“ | ja — Ansage steht aus |
 | 2.939671 | [AP-167](AP-167-sichtbare-marke-flovu.md) | A1 · Sichtbare Marke: App, Prototyp, Design-System | ja — Ansage steht aus |
 | 2.9396715 | [AP-171](AP-171-bon-logo-flovu.md) | A2 · Bon-Logo mit Schriftzug „flovu“ (Abnahme am Drucker) | ja — Ansage steht aus |
 | 2.939672 | [AP-168](AP-168-doku-betriebssystem-flovu.md) | B · Doku und Betriebssystem: CLAUDE.md, Agenten, Skills, Hooks, Cockpit | ja — Ansage steht aus (Hooks, Cockpit) |
 | 2.9396735 | [AP-172](AP-172-images-tuersteher-flovu.md) | D2 · Images, Türsteher, Repo-Name | ja — Ansage steht aus |
 | 2.939674 | [AP-169](AP-169-paketnamen-flovu.md) | C · Paketnamen und Code-Bezeichner `@fluvo/*` → `@flovu/*` | ja — Ansage steht aus |
 
-Reihenfolge (Sirat, 2026-11-16): D1 zuerst, weil AP-155/AP-156 sonst Vorlagen mit alten Namen bauen. Danach A, weil nur sie Restaurant und Gäste sehen, und B, damit Agenten den neuen Namen kennen. Dann D2 vor dem Dienst des Testservers. C zuletzt und allein.
+Reihenfolge (Sirat, 2026-11-16): D1 zuerst, zwischen AP-155 und AP-156, damit kein Server je mit alten Namen läuft. Danach A, weil nur sie Restaurant und Gäste sehen, und B, damit Agenten den neuen Namen kennen. Dann D2 vor dem Dienst des Testservers. C zuletzt und allein.
 
 ## Abnahmekriterien (Epic)
 

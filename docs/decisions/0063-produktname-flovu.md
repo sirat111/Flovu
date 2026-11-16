@@ -25,7 +25,7 @@ Domains „flovu“: .de, .eu, .ch, .io, .app frei; .com geparkt; .net seit 01/2
 1. **Das Produkt heißt „flovu“**, Wortmarke klein geschrieben (Sirat, 2026-11-16). Der Anwalt hat den Namen am 2026-11-16 freigegeben (Q60 beantwortet).
 2. **Historie bleibt „fluvo“** (Teil E, unten).
 3. **Interne Namen: Option 2 einschließlich C** (Sirat, 2026-11-16) mit dem Grundsatz *„Was nur Konfiguration ist und bei jedem Start neu gelesen wird, wird umbenannt. Was gespeichert ist, in eingecheckten Migrationen steht oder woran ein Wächter echte Daten erkennt, behält `fluvo`.“*
-4. **Umgebungsvariablen zuerst:** AP-170 wird vor dem Bau von AP-155/AP-156 umgesetzt, damit die Server-Vorlagen gleich `FLOVU_*` tragen. Die Startsperre gegen alte Namen bleibt dauerhaft.
+4. **Reihenfolge:** AP-155 wird fertig gebaut, dann AP-170, dann AP-156. Vor AP-156 läuft kein Server, also nie einer mit alten Namen. Die Startsperre gegen alte Namen bleibt dauerhaft.
 5. **Briefing:** Produktname nach der Liste unten umgestellt (von Sirat freigegeben, 2026-11-16). Das Repo auf GitHub benennt Sirat selbst um.
 
 Umgesetzt wird in sechs Scheiben nach [AP-166](../arbeitspakete/AP-166-umbenennung-flovu.md): D1 Umgebungsvariablen zuerst, dann A sichtbar (App, Bon-Logo) und B Doku/Betriebssystem, dann D2 Images, Türsteher, Repo, zuletzt C Paketnamen (allein, ruhiges Fenster).
@@ -107,7 +107,7 @@ Keine der zehn Regeln berührt, kein neuer Dienst, kein neuer Unterauftragsverar
 
 1. Anwaltsprüfung von „flovu“: positiv.
 2. Umfang der internen Namen: Option 2 einschließlich C.
-3. AP-170 vor AP-155/AP-156; Startsperre dauerhaft.
+3. AP-155 fertig, dann AP-170, dann AP-156; Startsperre dauerhaft.
 4. Wortmarke klein „flovu“.
 5. Briefing durch Jarvis umstellen; Repo auf GitHub benennt Sirat um.
 

@@ -6,7 +6,7 @@
 - **Roadmap-Schritt:** Stufe 3 (vor dem Pilot-Start)
 - **Entsteht Code?** ja — Ansage steht aus
 - **Phase:** —
-- **Rang:** 2.93935 — Notwendigkeit: vor AP-155/AP-156, sonst bauen die Server-Vorlagen mit alten Namen (Sirat, 2026-11-16)
+- **Rang:** 2.93945 — Notwendigkeit: nach AP-155, vor AP-156; vor AP-156 läuft kein Server, also nie einer mit alten Namen (Sirat, 2026-11-16)
 - **Epic:** AP-166
 - **In Arbeit seit:** — · **Fertig am:** —
 
@@ -27,8 +27,8 @@ Teil D, erste Scheibe. Grundsatz nach ADR 0063 (Empfehlung): **Was nur Konfigura
 ## Vorbedingungen
 
 - ADR 0063 angenommen, Anwaltsprüfung positiv (2026-11-16).
-- **Kein offener Zweig ändert Umgebungsvariablen**, Compose, CI, `deploy/` oder `tools/throwaway-db` — heute betrifft das AP-154, AP-155, AP-156, AP-157, AP-160 und AP-165.
-- **Zeitpunkt (Sirat, 2026-11-16):** vor dem Bau von AP-155/AP-156, damit die Server-Vorlagen gleich `FLOVU_*` tragen und kein Deploy über die Umbenennung nötig ist.
+- **Kein offener Zweig ändert Umgebungsvariablen**, Compose, CI, `deploy/` oder `tools/throwaway-db` — heute betrifft das AP-154, AP-155, AP-157, AP-160 und AP-165. AP-156 beginnt erst nach dieser Scheibe.
+- **Zeitpunkt:** AP-155 wird fertig gebaut, dann AP-170, dann AP-156 (Sirat, 2026-11-16: „AP-155 fertig, dann 170“). Vor AP-156 läuft kein Server, also nie einer mit alten Namen. Die Vorlagen aus AP-155 werden hier mit umgestellt; es gibt keinen Deploy über die Umbenennung.
 
 ## Übergang und Risiken
 
