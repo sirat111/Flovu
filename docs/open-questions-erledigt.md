@@ -130,3 +130,9 @@ Zu klären als **eine** Frage mit Unterpunkten:
 Die feste Tablet-Höhe auf „Neue Bestellung" greift nur ab > 1100 × > 520 CSS-Pixel ([ADR 0047](decisions/0047-feste-tablet-hoehe-neue-bestellung.md)); am 2026-11-02 griff sie nicht. Vom echten Maß hängen die Schwellen von E-d1, die Schwelle des Modus „Tastatur offen" (600 px) und das Testmaß `PILOT` ab.
 **Antwort (Messung Sirat am Tablet, 2026-11-02, Inkognito-Tab):** **1280 × 800 CSS-Pixel**, `devicePixelRatio` **1,5**, `screen.avail` 1280 × 755, Systemschrift normal (`1rem` = 16 px). Chrome mit Adressleiste: `innerHeight` **659**; **installierte App ≈ 755**; mit offener Tastatur **≈ 400** (geschätzt, `interactive-widget=resizes-content`). Folgen: Die Schwelle > 1100 × > 520 greift ohne Tastatur — die Annahme aus Vorführung 1 war falsch, Ursache war Q63. Testmaß `PILOT` auf 1280 × 755 bei Dichte 1,5 gesetzt (`e2e/hoehe-tablet-pilot.spec.ts`), Schwellen unverändert. Für PR 2 passt die Schwelle 600 px. Die Playwright-Vorlage „Galaxy Tab S4" (1138 × 712, Dichte 2,25) ist nicht das Gerät; Q53 (Modell) bleibt offen. (Messseite nur in der Build-Ausgabe; Service Worker beantwortet jede Navigation außer `/api/*` mit der App → Inkognito-Tab nötig, CSP blockiert Inline-Skripte.)
 **Wer:** Sirat (Messung) — erledigt.
+
+---
+
+### Q60 · Markenprüfung — ✅ beantwortet (Sirat, 2026-11-16, ADR 0063)
+„fluvo“ kollidiert mit einer eingetragenen Marke. Das Produkt heißt jetzt **„flovu“**, die Wortmarke wird klein geschrieben. Der Anwalt hat den Namen am 2026-11-16 freigegeben. Die Domain folgt Weg A aus ADR 0059 Frage 5 (AP-152), umbenannt wird nach Epic [AP-166](arbeitspakete/AP-166-umbenennung-flovu.md) ([ADR 0063](decisions/0063-produktname-flovu.md)).
+**Wer:** Sirat — erledigt.

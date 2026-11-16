@@ -1,7 +1,7 @@
-# fluvo — Umsetzungs-Briefing für Agenten
+# flovu — Umsetzungs-Briefing für Agenten
 
 **Stand:** 2026-09-18 · **Zweck:** Eine Datei, die ein (KI-)Agent oder Entwickler liest und danach
-genau weiß, *was* fluvo ist und *wie* es technisch umgesetzt wird.
+genau weiß, *was* flovu ist und *wie* es technisch umgesetzt wird.
 **Grundlage:** Business-Brain-Vault (`wiki/`), v. a. [[@Technische Architektur]],
 [[@KI-Agent Architektur & Kosten]], [[Modularer Monolith]], [[Gehirn vs. Hände]],
 [[Preismodell fluvo]], [[DSGVO & Regulierung Deutschland — Tiefenrecherche]].
@@ -20,7 +20,7 @@ genau weiß, *was* fluvo ist und *wie* es technisch umgesetzt wird.
 
 ## 1. Die Idee in Kürze
 
-**fluvo** ist eine KI-gestützte Bestell- und Betriebsplattform (Cloud-SaaS) für kleine,
+**flovu** ist eine KI-gestützte Bestell- und Betriebsplattform (Cloud-SaaS) für kleine,
 familiengeführte Liefer-Restaurants im DACH-Raum. Claim: *„Reibungslos — vom Anruf bis zum Kunden."*
 
 - **Problem:** Der Ablauf hängt an handschriftlichen Zetteln (Schreib-/Rechenfehler), das Telefon ist in
@@ -64,12 +64,12 @@ familiengeführte Liefer-Restaurants im DACH-Raum. Claim: *„Reibungslos — vo
 15. **Stammkunden-Erkennung nur per Rufnummer.** Keine Stimm-Biometrie.
 16. **TSE wird eingebaut** (Cloud-TSE per API); DSFinV-K-Export ist Teil des Datenmodells.
     Die Fahrer-Bargeldabrechnung gehört buchhalterisch in den Kern, nicht ins Fahrer-Modul.
-17. **BYOD:** Fahrer nutzen eine PWA auf dem Privathandy (kein App-Store). fluvo verkauft keine Hardware.
+17. **BYOD:** Fahrer nutzen eine PWA auf dem Privathandy (kein App-Store). flovu verkauft keine Hardware.
 18. **Offline-First für Küche und Bon:** Beides muss einen Internetausfall überleben. Die KI-Telefonie
     braucht Internet; Fallback: das Telefon klingelt normal durch.
 19. **Website:** ein Template, gefüllt aus Tenant-Konfiguration + Speisekarte. Bestehende Websites werden
     ersetzt, nicht angebunden. Barrierefrei nach WCAG 2.1 AA.
-20. **Lieferando wird nicht ersetzt**, fluvo läuft daneben.
+20. **Lieferando wird nicht ersetzt**, flovu läuft daneben.
 21. **Preismodell modular + nutzungsbasiert** (Minutenkontingent + Overage, KI wird nie abgeschaltet).
     → **Minuten-Metering sekundengenau**; Abrechnung ist ein eigenes Teilsystem.
 
@@ -121,7 +121,7 @@ Python/FastAPI (nur sinnvoll für einen späteren eigenen Voice-Stack, der ohneh
 
 ### 5.1 Repo-Struktur
 ```
-fluvo/
+flovu/
 ├── apps/
 │   ├── api/            ← Fastify-Server (der Monolith)
 │   ├── web-staff/      ← PWA: Annahme, Küche, Fahrer, Admin (Rollen-Ansichten)
@@ -191,7 +191,7 @@ nie ein anderes Modul. Module sprechen miteinander ausschließlich über Events 
 Entwurfsstand, keine Rechtsberatung — Anwalt und Steuerberaterin prüfen noch. Trotzdem so bauen:
 
 - Kein Audio speichern (§ 201 StGB). KI-Offenlegung technisch erzwungen (AI Act Art. 50).
-- fluvo ist **Auftragsverarbeiter** der Restaurants; AVV, Verarbeitungsverzeichnis und DSFA müssen vor dem Pilot stehen.
+- flovu ist **Auftragsverarbeiter** der Restaurants; AVV, Verarbeitungsverzeichnis und DSFA müssen vor dem Pilot stehen.
 - Auskunft, Export und Löschung **per Rufnummer** als Funktion im Admin-Bereich.
 - Löschkonzept mit den zwei Datenklassen aus §5.2; automatische Löschfristen als Job.
 - **Provider-agnostische KI-Kette:** LLM, STT, TTS und Voice hinter Adaptern. EU-Region bevorzugen.
@@ -210,10 +210,10 @@ Ziel ist ein dünner Durchstich für den Piloten: **Anruf → Bestellung → ged
 1. **Kern:** Tenant/Entitlements, Speisekarte, Bestellung, Zustandsmaschine, Event-Log, RLS, TSE-Grundgerüst im Datenmodell.
 2. **Basis:** manuelle Annahme + Bon-Druck (CloudPRNT) inkl. Offline-Test.
 3. **Anrufmanager KI:** Retell an denselben Endpunkt, Function Calls, Metering, Eskalation.
-4. **Fahrer-PWA:** QR-Scan, Geliefert/Zahlart, Kassensturz — der Teil, der fluvo vom Wettbewerb abhebt.
+4. **Fahrer-PWA:** QR-Scan, Geliefert/Zahlart, Kassensturz — der Teil, der flovu vom Wettbewerb abhebt.
 5. **Küchendisplay.**
 6. **Website** mit Online-Zahlung und Kundendomains.
-7. **Abrechnung der fluvo-Kunden** (Stripe Meters) und Speisekarten-Digitalisierung als Onboarding-Werkzeug.
+7. **Abrechnung der flovu-Kunden** (Stripe Meters) und Speisekarten-Digitalisierung als Onboarding-Werkzeug.
 
 > **Inzwischen entschieden:** Die gültige Reihenfolge und ihr Stand stehen in [roadmap.md](roadmap.md) — Durchstich-Spur nach [ADR 0014](decisions/0014-vorgehen-durchstich-spur.md), Fahrer-Teil nach dem ersten Piloten ([ADR 0008](decisions/0008-fahrer-teil-spaeter-zwei-bons.md)), Bon-Druck bleibt Star CloudPRNT — Referenzgerät Star TSP143IV, Druck am Android-Handgerät verworfen ([ADR 0039](decisions/0039-druckweg-star-tsp143iv-cloudprnt.md), 2026-10-26; Gerätetest und Q8 in AP-002).
 
@@ -238,7 +238,7 @@ Ziel ist ein dünner Durchstich für den Piloten: **Anruf → Bestellung → ged
 
 ---
 
-## 9. Regeln für jeden Agenten, der an fluvo arbeitet
+## 9. Regeln für jeden Agenten, der an flovu arbeitet
 
 1. Erst dieses Briefing lesen. [FEST] nicht in Frage stellen, [STACK] einhalten, bei [OFFEN] fragen.
 2. Keine neue Infrastruktur (Redis, Kafka, zweite Datenbank, zweite Sprache, Microservice) ohne Rückfrage.
