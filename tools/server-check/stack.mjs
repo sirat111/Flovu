@@ -651,6 +651,22 @@ async function checkBackup() {
   return findings;
 }
 
+async function outsideStatus(httpsPort) {
+  const connection = outsideConnect(OUTSIDE.hostV4, httpsPort);
+  const status = await connection.status;
+  connection.close();
+  return status;
+}
+
+// Nur Name, Zustand und Neustart-Zähler: genug zur Fehlersuche, ohne Umgebung oder Protokoll-Inhalte.
+async function stackStates() {
+  const out = await run(['ps', '-a', '--filter', `label=com.docker.compose.project=${project}`, '--format', '{{.Names}} {{.Status}}'], { allowFail: true });
+  return out.stdout.trim().split('\n').filter(Boolean);
+}
+
+// Nach dem Neustart zählt, ob der Weg von außen wieder trägt. In der CI wird er über den Absender außerhalb von
+// Docker geprüft; Loopback geht ohne userland-proxy über eine Sonderregel und wird dann nur berichtet. Ohne
+// diesen Absender (lokal) bleibt Loopback der Prüfweg.
 async function checkDockerRestart(httpsPort) {
   const result = spawnSync('sudo', ['-n', 'systemctl', 'restart', 'docker'], { encoding: 'utf8' });
   if (result.status !== 0) return ['Docker-Dienst ließ sich nicht neu starten'];
@@ -658,15 +674,37 @@ async function checkDockerRestart(httpsPort) {
   await until('Programm nach Neustart des Docker-Dienstes', 300_000, async () =>
     (await inspectState(app)).Health?.Status === 'healthy' ? true : undefined,
   );
-  // Der Türsteher kommt unabhängig vom Programm wieder hoch: mit Frist auf die Antwort durch ihn warten.
-  const deadline = Date.now() + 120_000;
-  let findings = await checkHealth(httpsPort);
-  while (findings.length > 0 && Date.now() < deadline) {
-    await delay(POLL_MS);
-    findings = await checkHealth(httpsPort);
+  const findings = [];
+  if (HOST_ADDRESSES) {
+    const problem = setUpOutside();
+    if (problem !== undefined) findings.push(problem);
+    else {
+      try {
+        const deadline = Date.now() + 120_000;
+        let status = await outsideStatus(httpsPort);
+        while (status !== 200 && Date.now() < deadline) {
+          await delay(POLL_MS);
+          status = await outsideStatus(httpsPort);
+        }
+        if (status !== 200) findings.push(`/api/health von außen durch den Türsteher: Status ${status}`);
+      } finally {
+        removeOutside();
+      }
+    }
+    const loopback = await httpsGet('127.0.0.1', httpsPort);
+    console.log(`info   127.0.0.1 nach Neustart: Status ${loopback}`);
+  } else {
+    const deadline = Date.now() + 120_000;
+    let health = await checkHealth(httpsPort);
+    while (health.length > 0 && Date.now() < deadline) {
+      await delay(POLL_MS);
+      health = await checkHealth(httpsPort);
+    }
+    findings.push(...health);
   }
   const backup = await inspectState(await containerId('backup'));
   if (!backup.Running) findings.push('Sicherung läuft nach Neustart des Docker-Dienstes nicht');
+  if (findings.length > 0) for (const line of await stackStates()) console.error(`  Zustand: ${line}`);
   return findings;
 }
 
