@@ -30,6 +30,14 @@ const CONNECT_TIMEOUT_SECONDS = '30';
 
 const baseEnv = (): Record<string, string> => ({ PATH: process.env.PATH ?? SYSTEM_PATH });
 
+// TLS für libpq-Werkzeuge (Q32), immer ausdrücklich: Ohne PGSSLMODE nähme libpq `prefer` und
+// verschlüsselte womöglich, ohne zu prüfen. `verify-full` prüft Zertifikat und Rechnernamen.
+function sourceTlsEnv(tls: BackupConfig['source']['tls']): Record<string, string> {
+  return tls.mode === 'verify-full'
+    ? { PGSSLMODE: 'verify-full', PGSSLROOTCERT: tls.caFile }
+    : { PGSSLMODE: 'disable' };
+}
+
 export function pgDumpCommand(source: BackupConfig['source']): Command {
   return {
     command: 'pg_dump',
@@ -50,6 +58,7 @@ export function pgDumpCommand(source: BackupConfig['source']): Command {
       PGPASSWORD: source.password,
       PGAPPNAME: 'fluvo-backup',
       PGCONNECT_TIMEOUT: CONNECT_TIMEOUT_SECONDS,
+      ...sourceTlsEnv(source.tls),
     },
   };
 }
@@ -80,6 +89,8 @@ export function pgRestoreCommand(probe: BackupConfig['probe']): Command {
       PGPASSWORD: probe.password,
       PGAPPNAME: 'fluvo-backup-probe',
       PGCONNECT_TIMEOUT: CONNECT_TIMEOUT_SECONDS,
+      // Die Probe liegt im eigenen Proben-Netz und spricht nie TLS, gleich was für die Quelle gilt.
+      PGSSLMODE: 'disable',
     },
   };
 }

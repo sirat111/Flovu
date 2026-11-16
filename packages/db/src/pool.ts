@@ -1,6 +1,7 @@
 import { type NodePgDatabase, drizzle } from 'drizzle-orm/node-postgres';
 import { Pool, type PoolConfig as PgPoolConfig } from 'pg';
 import { z } from 'zod';
+import { resolveDatabaseSsl, type DatabaseSsl } from './database-tls.js';
 import * as schema from './schema/index.js';
 
 // Pool und drizzle-Handle bleiben modulintern: der einzige Weg zu Tabellen ist `withTenant`. Benannte
@@ -51,6 +52,8 @@ export interface PoolConfig {
   readonly lockTimeoutMs: number;
   readonly statementTimeoutMs: number;
   readonly queryTimeoutBufferMs: number;
+  // TLS zur Datenbank (Q32); die Zertifikatsdatei ist hier schon gelesen.
+  readonly ssl: DatabaseSsl;
 }
 
 // Echter Wahrheitswert statt „gesetzt": ein leeres VITEST im Betrieb darf die Default-DB nicht
@@ -62,10 +65,14 @@ function isTestEnvironment(env: NodeJS.ProcessEnv): boolean {
 export function resolvePoolConfig(env: NodeJS.ProcessEnv): PoolConfig {
   const schemaForEnv = isTestEnvironment(env) ? TestEnvSchema : ProdEnvSchema;
   const parsed = schemaForEnv.safeParse(env);
-  if (!parsed.success) {
-    const fields = [...new Set(parsed.error.issues.map((i) => i.path.join('.') || '(root)'))].join(
-      ', ',
-    );
+  const tls = resolveDatabaseSsl(env);
+  if (!parsed.success || !tls.ok) {
+    const fields = [
+      ...new Set([
+        ...(parsed.success ? [] : parsed.error.issues.map((i) => i.path.join('.') || '(root)')),
+        ...(tls.ok ? [] : tls.fields),
+      ]),
+    ].join(', ');
     throw new Error(
       `Datenbank-Umgebung fehlt oder ist ungueltig (pruefe: ${fields}; Vorlage .env.example). ` +
         'Im Betrieb gibt es keine Default-Datenbank.',
@@ -81,6 +88,7 @@ export function resolvePoolConfig(env: NodeJS.ProcessEnv): PoolConfig {
     lockTimeoutMs: e.FLUVO_LOCK_TIMEOUT_MS,
     statementTimeoutMs: e.FLUVO_STATEMENT_TIMEOUT_MS,
     queryTimeoutBufferMs: e.FLUVO_QUERY_TIMEOUT_BUFFER_MS,
+    ssl: tls.ssl,
     ...(e.FLUVO_PG_POOL_MAX !== undefined ? { max: e.FLUVO_PG_POOL_MAX } : {}),
   };
 }
@@ -115,6 +123,8 @@ export function poolOptions(config: PoolConfig): PgPoolConfig {
     keepAlive: true,
     keepAliveInitialDelayMillis: KEEP_ALIVE_INITIAL_DELAY_MS,
     options: `-c lock_timeout=${config.lockTimeoutMs} -c statement_timeout=${config.statementTimeoutMs}`,
+    // Immer gesetzt, auch als `false`: Sonst entschiede node-pg selbst nach PGSSLMODE.
+    ssl: config.ssl,
   };
 }
 

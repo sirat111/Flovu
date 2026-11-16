@@ -70,6 +70,7 @@ describe('loadConfig: defaults', () => {
         database: 'fluvo',
         user: 'fluvo_backup',
         password: 'example-db-pw',
+        tls: { mode: 'off' },
       },
       probe: {
         host: 'backup-probe-db',

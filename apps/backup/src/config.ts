@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { z } from 'zod';
 
 // Umgebung des Sicherungs-Containers, einmal beim Start geprüft (ADR 0062). Rhythmus, Fristen,
@@ -5,8 +6,19 @@ import { z } from 'zod';
 // Variablennamen und die Regel, nie den Wert: darunter sind Passwörter, Schlüssel und die
 // Melde-Adresse, und die Meldung landet im Protokoll.
 
+// TLS zur Datenbank der Anwendung (Q32), nur für die Quelle; die Wegwerf-Probe liegt im eigenen
+// Proben-Netz und spricht nie TLS.
+export type SourceTls = { mode: 'off' } | { mode: 'verify-full'; caFile: string };
+
 export type BackupConfig = {
-  source: { host: string; port: number; database: string; user: string; password: string };
+  source: {
+    host: string;
+    port: number;
+    database: string;
+    user: string;
+    password: string;
+    tls: SourceTls;
+  };
   probe: { host: string; port: number; user: string; password: string };
   recipient: string;
   dir: string;
@@ -91,6 +103,9 @@ const RULES = {
   FLUVO_BACKUP_HEARTBEAT_FAIL_URL:
     'Adresse mit https, Pflicht genau dann, wenn FLUVO_BACKUP_HEARTBEAT_URL gesetzt ist',
   FLUVO_BACKUP_LOCK_WAIT_SECONDS: 'Ganzzahl 1–86400',
+  FLUVO_PG_TLS: 'off oder verify-full',
+  FLUVO_PG_TLS_CA_FILE:
+    'Pflicht genau dann, wenn FLUVO_PG_TLS verify-full ist; lesbare Zertifikatsdatei der Stelle',
 } as const;
 
 type Name = keyof typeof RULES;
@@ -134,6 +149,10 @@ const EnvSchema = z.object({
   FLUVO_BACKUP_HEARTBEAT_URL: opt(httpsUrl),
   FLUVO_BACKUP_HEARTBEAT_FAIL_URL: opt(httpsUrl),
   FLUVO_BACKUP_LOCK_WAIT_SECONDS: opt(integer(1, 86_400)),
+  // Gleiche Regeln wie `parseDatabaseTlsEnv` in @fluvo/schemas (ADR 0064); eigene Prüfung, weil der
+  // Sicherungs-Container kein Repo-Paket lädt (ADR 0062). Kein Modus, der verschlüsselt, ohne zu prüfen.
+  FLUVO_PG_TLS: opt(z.enum(['off', 'verify-full'])),
+  FLUVO_PG_TLS_CA_FILE: opt(text),
 });
 
 type Env = z.infer<typeof EnvSchema>;
@@ -192,7 +211,37 @@ function crossProblems(raw: Readonly<Record<string, string | undefined>>): strin
   ) {
     problems.push(problem('FLUVO_BACKUP_HEARTBEAT_FAIL_URL'));
   }
+  if (tlsProblem(raw)) problems.push(problem('FLUVO_PG_TLS_CA_FILE'));
   return problems;
+}
+
+function isReadableFile(path: string): boolean {
+  try {
+    readFileSync(path);
+    return true;
+  } catch {
+    // Fehlt, ist ein Ordner oder nicht lesbar; der Text des Systemfehlers nennt den Pfad und bleibt außen vor.
+    return false;
+  }
+}
+
+// Zertifikatsdatei genau bei `verify-full`, und dann lesbar — geprüft beim Start, nicht erst beim ersten
+// Abzug. Ein unbekannter Modus meldet die Feldprüfung; die Datei ist dann nicht beurteilbar.
+function tlsProblem(raw: Readonly<Record<string, string | undefined>>): boolean {
+  const rawMode = blankAsMissing(raw.FLUVO_PG_TLS);
+  const mode = fieldValue(raw, 'FLUVO_PG_TLS');
+  if (rawMode !== undefined && mode === undefined) return false;
+  const caFile = fieldValue(raw, 'FLUVO_PG_TLS_CA_FILE');
+  // Eine Zertifikatsdatei ohne `verify-full` deutet auf einen Tippfehler im Modus: lieber laut.
+  if (mode !== 'verify-full') return caFile !== undefined;
+  return caFile === undefined || !isReadableFile(caFile);
+}
+
+function sourceTlsOf(env: Env): SourceTls {
+  // Ohne Zertifikatsdatei bei `verify-full` meldet crossProblems; hier ist sie gesetzt.
+  return env.FLUVO_PG_TLS === 'verify-full' && env.FLUVO_PG_TLS_CA_FILE !== undefined
+    ? { mode: 'verify-full', caFile: env.FLUVO_PG_TLS_CA_FILE }
+    : { mode: 'off' };
 }
 
 function secondsOfDay(time: string): number {
@@ -232,6 +281,7 @@ function configOf(env: Env): BackupConfig {
       database: env.FLUVO_BACKUP_DB_NAME,
       user: env.FLUVO_BACKUP_DB_USER ?? 'fluvo_backup',
       password: env.FLUVO_BACKUP_DB_PASSWORD,
+      tls: sourceTlsOf(env),
     },
     probe: {
       host: env.FLUVO_BACKUP_PROBE_HOST,

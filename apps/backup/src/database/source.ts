@@ -1,6 +1,7 @@
 // Zugang zur Datenbank der Anwendung mit der nur lesenden Sicherungsrolle (ADR 0062 D3). Einziger
 // direkter Datenbank-Zugriff außerhalb packages/db (Prüfregel no-direct-pg, Ausnahme für diesen
 // Ordner). Hier wird nur gelesen: die eigene Rolle, die Sperre, Migrationsstand und Rechte-Katalog.
+import { readFileSync } from 'node:fs';
 import pg from 'pg';
 import { z } from 'zod';
 import type { BackupConfig } from '../config.ts';
@@ -100,8 +101,13 @@ export async function appRoleCheck(client: RowSource, appRole: string): Promise<
     : { ok: false, problems: ['app_role_privileged'] };
 }
 
-export async function connectSource(cfg: BackupConfig['source']): Promise<SourceDatabase> {
-  const client = new pg.Client({
+/**
+ * Verbindungsangaben zur Quelle. TLS immer ausdrücklich (Q32): `ssl: false` bei `off` — sonst entschiede
+ * node-pg nach PGSSLMODE —, bei `verify-full` Prüfung von Zertifikat und Rechnernamen gegen die genannte
+ * Stelle. Die Datei wird je Verbindung gelesen; ob sie lesbar ist, prüft schon der Start.
+ */
+export function sourceClientConfig(cfg: BackupConfig['source']): pg.ClientConfig {
+  return {
     host: cfg.host,
     port: cfg.port,
     database: cfg.database,
@@ -110,7 +116,15 @@ export async function connectSource(cfg: BackupConfig['source']): Promise<Source
     application_name: 'fluvo-backup',
     connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
     statement_timeout: STATEMENT_TIMEOUT_MS,
-  });
+    ssl:
+      cfg.tls.mode === 'verify-full'
+        ? { ca: readFileSync(cfg.tls.caFile, 'utf8'), rejectUnauthorized: true }
+        : false,
+  };
+}
+
+export async function connectSource(cfg: BackupConfig['source']): Promise<SourceDatabase> {
+  const client = new pg.Client(sourceClientConfig(cfg));
   // Ohne Zuhörer beendet ein Verbindungsfehler im Leerlauf den Prozess; der nächste Aufruf scheitert
   // dann ohnehin und wird als Fehlschlag gemeldet.
   client.on('error', () => {});

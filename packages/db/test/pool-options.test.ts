@@ -35,6 +35,7 @@ describe('poolOptions', () => {
       keepAlive: true,
       keepAliveInitialDelayMillis: 10_000,
       options: '-c lock_timeout=4000 -c statement_timeout=12000',
+      ssl: false,
     });
   });
 

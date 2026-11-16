@@ -89,8 +89,12 @@ function findingsOf(row: CatalogueRow): ProbeFinding[] {
   return checks.filter(([failed]) => failed).map(([, finding]) => finding);
 }
 
-function newClient(cfg: BackupConfig['probe'], database: string): pg.Client {
-  const client = new pg.Client({
+/**
+ * Verbindungsangaben zur Probe. Sie liegt im eigenen Proben-Netz und spricht nie TLS — ausdrücklich
+ * `ssl: false`, gleich was für die Quelle gilt und was PGSSLMODE sagt.
+ */
+export function probeClientConfig(cfg: BackupConfig['probe'], database: string): pg.ClientConfig {
+  return {
     host: cfg.host,
     port: cfg.port,
     database,
@@ -98,7 +102,12 @@ function newClient(cfg: BackupConfig['probe'], database: string): pg.Client {
     password: cfg.password,
     application_name: 'fluvo-backup-probe',
     connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
-  });
+    ssl: false,
+  };
+}
+
+function newClient(cfg: BackupConfig['probe'], database: string): pg.Client {
+  const client = new pg.Client(probeClientConfig(cfg, database));
   client.on('error', () => {});
   return client;
 }

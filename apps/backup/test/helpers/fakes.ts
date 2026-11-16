@@ -35,6 +35,7 @@ export function testConfig(overrides: Partial<BackupConfig> = {}): BackupConfig 
       database: DATABASE,
       user: 'fluvo_backup',
       password: SECRETS.sourcePassword,
+      tls: { mode: 'off' },
     },
     probe: {
       host: 'probe.invalid',

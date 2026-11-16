@@ -1,14 +1,15 @@
 import { Client, type ClientConfig } from 'pg';
 import { z } from 'zod';
+import { resolveDatabaseSsl, type DatabaseSsl } from '../database-tls.js';
 import { safeErrorParts, TIMEOUT_FIELDS } from '../pool.js';
 import { MaintenanceSetupError } from './errors.js';
 import type { MaintenanceClient } from './transaction.js';
 
-// Eine einzelne Verbindung als Migrator-Rolle fuer die Betreiber-Skripte (z. B. `pnpm tenant:create`).
-// `pg` bleibt so in `packages/db` (Regel no-direct-pg). Welche Datenbank gemeint ist, sagt allein die
-// Umgebung; ob das Skript dort laufen darf, prueft der Aufrufer vorher.
+// Eine einzelne Verbindung als Migrator-Rolle fuer die Betreiber-Skripte (z. B. `pnpm tenant:create`)
+// und den Umbau-Laeufer. `pg` bleibt so in `packages/db` (Regel no-direct-pg). Welche Datenbank gemeint
+// ist, sagt allein die Umgebung; ob das Skript dort laufen darf, prueft der Aufrufer vorher.
 
-const MaintenanceEnvSchema = z.object({
+const MIGRATOR_ACCESS_FIELDS = {
   PGHOST: z.string().min(1),
   // Kein Standard-Port (wie im Betrieb): Ein vergessenes PGPORT traefe sonst still eine andere Datenbank.
   PGPORT: z.coerce.number().int().positive(),
@@ -16,8 +17,21 @@ const MaintenanceEnvSchema = z.object({
   FLUVO_MIGRATOR_USER: z.string().min(1),
   // Leer liesse pg still auf PGPASSWORD oder ~/.pgpass ausweichen.
   FLUVO_MIGRATOR_PASSWORD: z.string().min(1),
+};
+
+const MaintenanceEnvSchema = z.object({
+  ...MIGRATOR_ACCESS_FIELDS,
   // Dieselben Grenzen wie der Laufzeit-Pool: eine Sperre oder Abfrage scheitert nach Sekunden laut.
   ...TIMEOUT_FIELDS,
+});
+
+// Der Umbau hat eigene Fristen (Q66): Eine Sperre gibt er nach Sekunden auf, statt den laufenden Betrieb
+// hinter sich warten zu lassen; ein einzelner Schritt darf dagegen lange dauern. Die Fristen des
+// Laufzeit-Pools gelten hier bewusst nicht. positive(): 0 hiesse in PostgreSQL "kein Limit".
+const MigrationEnvSchema = z.object({
+  ...MIGRATOR_ACCESS_FIELDS,
+  FLUVO_MIGRATE_LOCK_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
+  FLUVO_MIGRATE_STATEMENT_TIMEOUT_MS: z.coerce.number().int().positive().default(900_000),
 });
 
 export type MaintenanceConnectionConfig = ClientConfig & {
@@ -28,40 +42,96 @@ export type MaintenanceConnectionConfig = ClientConfig & {
   readonly password: string;
   readonly options: string;
   readonly query_timeout: number;
+  readonly ssl: DatabaseSsl;
 };
+// Dieselbe Form; der Name sagt, fuer welchen Weg die Fristen gelten.
+export type MigrationConnectionConfig = MaintenanceConnectionConfig;
 
 const CONNECT_TIMEOUT_MS = 5000;
 // Ohne Angabe wartet das Betriebssystem bis zur ersten Keepalive-Probe oft zwei Stunden.
 const KEEP_ALIVE_INITIAL_DELAY_MS = 10_000;
+// Abstand des Client-Limits zum Server-Limit beim Umbau, wie der Standard des Laufzeit-Pools.
+const MIGRATION_QUERY_TIMEOUT_BUFFER_MS = 5000;
 
-export function maintenanceConnectionConfig(
-  env: Readonly<Record<string, string | undefined>>,
-): MaintenanceConnectionConfig {
-  const parsed = MaintenanceEnvSchema.safeParse(env);
-  if (!parsed.success) {
-    // Nur die Namen der Variablen, nie ihre Werte.
-    const fields = [...new Set(parsed.error.issues.map((i) => i.path.join('.') || '(root)'))].join(
-      ', ',
-    );
+type Env = Readonly<Record<string, string | undefined>>;
+
+interface MigratorAccess {
+  readonly PGHOST: string;
+  readonly PGPORT: number;
+  readonly PGDATABASE: string;
+  readonly FLUVO_MIGRATOR_USER: string;
+  readonly FLUVO_MIGRATOR_PASSWORD: string;
+}
+
+// Prueft Zugang und TLS-Einstellung in einem Durchgang, damit der Start alle Probleme auf einmal nennt.
+// Nur die Namen der Variablen, nie ihre Werte oder einen Pfad.
+function parseMigratorEnv<T extends MigratorAccess>(
+  schema: z.ZodType<T>,
+  env: Env,
+  purpose: string,
+): { readonly env: T; readonly ssl: DatabaseSsl } {
+  const parsed = schema.safeParse(env);
+  const tls = resolveDatabaseSsl(env);
+  if (!parsed.success || !tls.ok) {
+    const fields = [
+      ...new Set([
+        ...(parsed.success ? [] : parsed.error.issues.map((i) => i.path.join('.') || '(root)')),
+        ...(tls.ok ? [] : tls.fields),
+      ]),
+    ].join(', ');
     throw new MaintenanceSetupError(
-      `Datenbank-Umgebung fuer die Wartung fehlt oder ist ungueltig (pruefe: ${fields}; Vorlage .env.example).`,
+      `Datenbank-Umgebung fuer ${purpose} fehlt oder ist ungueltig (pruefe: ${fields}; Vorlage .env.example).`,
     );
   }
-  const e = parsed.data;
+  return { env: parsed.data, ssl: tls.ssl };
+}
+
+function migratorConnectionConfig(
+  access: MigratorAccess,
+  ssl: DatabaseSsl,
+  limits: { readonly lockTimeoutMs: number; readonly statementTimeoutMs: number },
+  queryTimeoutBufferMs: number,
+): MaintenanceConnectionConfig {
   return {
-    host: e.PGHOST,
-    port: e.PGPORT,
-    database: e.PGDATABASE,
-    user: e.FLUVO_MIGRATOR_USER,
-    password: e.FLUVO_MIGRATOR_PASSWORD,
+    host: access.PGHOST,
+    port: access.PGPORT,
+    database: access.PGDATABASE,
+    user: access.FLUVO_MIGRATOR_USER,
+    password: access.FLUVO_MIGRATOR_PASSWORD,
     connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
     // Eine tote Verbindung (Tunnel weg, NAT-Eintrag verworfen) faellt so auf, statt still zu haengen.
     keepAlive: true,
     keepAliveInitialDelayMillis: KEEP_ALIVE_INITIAL_DELAY_MS,
-    options: `-c lock_timeout=${e.FLUVO_LOCK_TIMEOUT_MS} -c statement_timeout=${e.FLUVO_STATEMENT_TIMEOUT_MS}`,
+    options: `-c lock_timeout=${limits.lockTimeoutMs} -c statement_timeout=${limits.statementTimeoutMs}`,
     // Antwortet eine halb offene Verbindung nie, bricht erst dieses Limit im Client ab.
-    query_timeout: e.FLUVO_STATEMENT_TIMEOUT_MS + e.FLUVO_QUERY_TIMEOUT_BUFFER_MS,
+    query_timeout: limits.statementTimeoutMs + queryTimeoutBufferMs,
+    // Immer gesetzt, auch als `false`: Sonst entschiede node-pg selbst nach PGSSLMODE (Q32).
+    ssl,
   };
+}
+
+export function maintenanceConnectionConfig(env: Env): MaintenanceConnectionConfig {
+  const { env: e, ssl } = parseMigratorEnv(MaintenanceEnvSchema, env, 'die Wartung');
+  return migratorConnectionConfig(
+    e,
+    ssl,
+    { lockTimeoutMs: e.FLUVO_LOCK_TIMEOUT_MS, statementTimeoutMs: e.FLUVO_STATEMENT_TIMEOUT_MS },
+    e.FLUVO_QUERY_TIMEOUT_BUFFER_MS,
+  );
+}
+
+// Verbindung des Umbau-Laeufers (`apps/api/ops/migrate.ts`, Migrationen auf dem Server).
+export function migrationConnectionConfig(env: Env): MigrationConnectionConfig {
+  const { env: e, ssl } = parseMigratorEnv(MigrationEnvSchema, env, 'den Umbau');
+  return migratorConnectionConfig(
+    e,
+    ssl,
+    {
+      lockTimeoutMs: e.FLUVO_MIGRATE_LOCK_TIMEOUT_MS,
+      statementTimeoutMs: e.FLUVO_MIGRATE_STATEMENT_TIMEOUT_MS,
+    },
+    MIGRATION_QUERY_TIMEOUT_BUFFER_MS,
+  );
 }
 
 export interface MaintenanceConnection {
