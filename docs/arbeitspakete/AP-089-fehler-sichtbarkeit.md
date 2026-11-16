@@ -5,7 +5,7 @@
 - **Herkunft:** Vorschlag Jarvis (Audit 2026-11-02, Q52)
 - **Roadmap-Schritt:** 3 (vor dem Pilot, erster Schritt)
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-15
-- **Phase:** Verifizieren
+- **Phase:** Sichern
 - **Rang:** 3.51 — Risiko: Fehler in Server und Tablet-App bleiben im Betrieb unbemerkt; Voraussetzung für den Start beim Piloten (AP-159)
 - **Epic:** —
 - **In Arbeit seit:** 2026-11-16 · **Fertig am:** —
@@ -62,7 +62,7 @@ Die echte Nachricht auf Sirats Handy kommt erst mit AP-158. Alle Zahlen sind Sta
 - [x] 2 · Testen zuerst — Tests geschrieben, waren rot: Server 160 (Gerüst, fehlende Option/Route), Tablet 37 (Gerüst, dann fehlende Anbindung)
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — `/review` durch `code-reviewer`, `react-reviewer`, `security-reviewer`, `compliance-guard`, `tenant-isolation-guard`, `silent-failure-hunter` (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
+- [x] 5 · Verifizieren — `/verify`: `pnpm check:throwaway` grün (9.219 Unit-/App-Tests, 3.579 DB-Tests), keine neue Abhängigkeit, `pnpm audit --prod` ohne Befund, keine Geheimnisse im Diff
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
