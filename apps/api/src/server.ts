@@ -22,6 +22,7 @@ const app = buildApp({
   // Outbox-Verteiler im Sekundentakt (ADR 0056 Punkt 2).
   dispatch: { intervalMs: 1_000 },
   ...(tls === undefined ? {} : { tls }),
+  ...(config.trustedProxy === undefined ? {} : { trustedProxy: config.trustedProxy }),
 });
 
 // Laufende Anfragen duerfen zu Ende laufen; danach endet der Prozess, auch wenn der DB-Pool noch
