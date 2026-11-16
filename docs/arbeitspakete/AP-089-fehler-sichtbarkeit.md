@@ -1,11 +1,11 @@
 # AP-089 · Fehler im Betrieb sichtbar machen
 
-- **Status:** vorgeschlagen
+- **Status:** freigegeben
 - **Angelegt:** 2026-11-05 · **Zuletzt geändert:** 2026-11-15
 - **Herkunft:** Vorschlag Jarvis (Audit 2026-11-02, Q52)
 - **Roadmap-Schritt:** 3 (vor dem Pilot, erster Schritt)
-- **Entsteht Code?** ja — Ansage steht aus
-- **Phase:** —
+- **Entsteht Code?** ja — von Sirat angesagt am 2026-11-15
+- **Phase:** Planen
 - **Rang:** 3.51 — Risiko: Fehler in Server und Tablet-App bleiben im Betrieb unbemerkt; Voraussetzung für den Start beim Piloten (AP-159)
 - **Epic:** —
 - **In Arbeit seit:** — · **Fertig am:** —
@@ -45,9 +45,20 @@ Server und Tablet-App melden Fehler über einen eigenen, einfachen Weg statt üb
 | 3 | Umsetzung | Meldepunkt, Endpunkt, Anbindung der Tablet-App |
 | 4 | `code-reviewer`, `react-reviewer`, `security-reviewer`, `silent-failure-hunter`, `compliance-guard`, `tenant-isolation-guard` | Prüfung |
 
+## Schritte
+
+Plan des `planner` vom 2026-11-15 nach ADR 0060, von Sirat freigegeben am 2026-11-15 samt Startwerten. Vier Pull Requests, jeder für sich mergebar.
+
+1. **Schemas, Meldepunkt „nur Protokoll“, Serverfehler:** `packages/schemas/src/error-report.ts` (Anschlussstelle und zwei Schemas), neu `apps/api/src/error-report/`; eingehängt an einer Stelle in `app.ts`, im Verteiler und in `server.ts` (Handler für unbehandelte Fehler, Prozess endet weiter); zwei Zeilen im `Dockerfile`, damit der Server seine Fassung kennt.
+2. **Bündelung, Deckel, ausgehende Nachricht:** Betriebsarten `log` und `watcher`; Nachricht mit technischen Kennungen, Rückfall „nur Status und Zeit“ als Schalter; Versand ohne Umleitungen, Adresse nie im Log; getestet gegen einen nachgestellten Empfänger.
+3. **Endpunkt `POST /api/client-errors`:** angemeldetes Gerät, eigene Drossel (zählt Meldungen), Größengrenze, feste Listen, Antwort ohne Inhalt, Zwei-Tenant-Test; Deckel für Logzeilen je Gerät.
+4. **Tablet-App meldet:** eine Stelle `apps/web-staff/src/error-report/`, am Transport-Signal vorbei, selbst begrenzt, ohne Netz verworfen.
+
+Die echte Nachricht auf Sirats Handy kommt erst mit AP-158. Alle Zahlen sind Startwerte und Einstellungen. Berührung mit AP-154: wenige Einzelzeilen in `app.ts` und `server.ts`, ein Kommentar in `auth.ts`; `throttle.ts` und `server-env.ts` bleiben unberührt.
+
 ## Arbeitszyklus
 
-- [ ] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am …
+- [x] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am 2026-11-15
 - [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
 - [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine

@@ -33,6 +33,7 @@ Der Befehl führt der Reihe nach aus: sichern, Datenbank umbauen, neue Fassung s
 - [ ] Zurückrollen auf die vorige Fassung ist geübt und beschrieben, samt der Grenze bei umgebauter Datenbank
 - [ ] Der Ablauf steht in `docs/entwicklung.md`; keine Geheimnisse in Ausgabe oder Protokoll
 - [ ] Ausgeliefert wird nach Digest; „zurück“ startet nur die vorige Fassung, die Datenbank wird nie automatisch zurückgespielt; der Umbau-Zugang lebt nur im Umbau-Schritt (ADR 0059)
+- [ ] Prüfung von außen durch den echten Türsteher (aus AP-154, ADR 0061): echte Absender-Adresse für IPv4 und IPv6, echtes Zertifikat, Umleitung und Ablehnung auf Port 80, keine Absender-Adresse in den Protokollen auf dem Server
 
 ## Team
 

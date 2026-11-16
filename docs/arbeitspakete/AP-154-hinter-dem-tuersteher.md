@@ -1,11 +1,11 @@
 # AP-154 · fluvo hinter dem Türsteher (Reverse-Proxy)
 
-- **Status:** vorgeschlagen
+- **Status:** freigegeben
 - **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-11-14
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (vor dem Pilot)
-- **Entsteht Code?** ja — Ansage steht aus
-- **Phase:** —
+- **Entsteht Code?** ja — von Sirat angesagt am 2026-11-15
+- **Phase:** Planen
 - **Rang:** 2.9393 — Risiko: hinter einem Proxy zählen sonst alle Tablets als ein Absender, eine Flut sperrt alle Restaurants
 - **Epic:** AP-151
 - **In Arbeit seit:** — · **Fertig am:** —
@@ -44,9 +44,19 @@ Heute verweigert der Server ohne eigenes Zertifikat jede Adresse außer dem eige
 | 3 | Umsetzung | Server-Einstellung, Proxy-Konfiguration |
 | 4 | `code-reviewer`, `security-reviewer`, `silent-failure-hunter` | Prüfen |
 
+## Schritte
+
+Plan des `planner` vom 2026-11-15, von Sirat freigegeben am 2026-11-15 samt Traefik als Türsteher, Prüfung von außen als Kriterium von AP-156, HSTS-Dauer. Drei Pull Requests.
+
+1. **Betriebsart und echte Absender-Adresse im Server:** Einstellungen `FLUVO_TRANSPORT` (`direct` wie heute, `proxy`) und `FLUVO_TRUSTED_PROXY` (genau eine Adresse); Start verweigert bei unklarer Kombination; `trustProxy` nur für den Socket-Sprung vom Türsteher; im Proxy-Betrieb nimmt fluvo nur Anfragen vom Türsteher und von der eigenen Sonde an. Dateien: `apps/api/src/server-env.ts`, `server.ts`, neu `proxy.ts`, drei Stellen in `app.ts`. Vorher Nachträge zu ADR 0035 und 0036 durch den `architect`.
+2. **Türsteher-Konfiguration und lokale Prüfung:** `deploy/proxy/` und `tools/proxy-check/` mit `pnpm check:proxy` (Port 80, HSTS, Rechnername, getrennte Bremsen je Absender und /64, getrennte Töpfe für Drucker und übrigen Verkehr, Protokolle ohne Adressen) und `pnpm proxy:serve` für die Vorführung; Schritt in `.github/workflows/image.yml`.
+3. **Drossel der Lesewege der Übersicht (Q52):** zwei Töpfe (Bestellungen lesen, Stammdaten) je Gerät, Tenant und global, in `apps/api/src/routes/orders.ts`, `menu.ts`, `delivery.ts`.
+
+Offene Entscheidungen: Werkzeug (Vorschlag Traefik statt Caddy, neue Abhängigkeit, Nachtrag zu ADR 0059 Frage 6), Prüfung von außen als Kriterium nach AP-156, HSTS-Dauer. Alle Werte der Bremsen sind Startwerte. Nicht Teil: Server-Aufstellung (AP-155), Meldeweg (AP-089).
+
 ## Arbeitszyklus
 
-- [ ] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am …
+- [x] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am 2026-11-15; ADR 0061 hält die Entscheidungen fest
 - [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
 - [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
