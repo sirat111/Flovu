@@ -29,6 +29,7 @@
     "db:restore-check": "node --env-file=.env tools/pilot-db/cli.mjs restore-check",
     "db:backup-role": "node --env-file=.env tools/db-guard/cli.mjs up && node --env-file=.env tools/db-guard/backup-role.mjs",
     "demo": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/demo/demo.ts",
+    "demo:backup": "node tools/backup-demo/cli.mjs",
     "seed": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/seed/seed.ts",
     "seed:closed": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/seed/seed.ts --closed",
     "tenant:create": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/ops/create-tenant.ts",
