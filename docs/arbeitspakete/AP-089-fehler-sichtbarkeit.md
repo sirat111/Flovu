@@ -16,7 +16,7 @@
 
 Server und Tablet-App melden Fehler über einen eigenen, einfachen Weg statt über Sentry (Sirat 2026-11-15, [ADR 0060](../decisions/0060-fehler-meldeweg-ohne-sentry.md)). Hinaus geht nur eine feste Liste personenfreier Felder; die Nachricht an Sirat läuft über den Wächter aus ADR 0059. Der Meldepunkt ist eine austauschbare Anschlussstelle, an die später ein Dienst wie Sentry angesteckt werden kann.
 
-**Vorführung:** Sirat löst auf dem Testserver absichtlich einen Serverfehler und einen Fehler in der Tablet-App aus und bekommt je eine Nachricht ohne Personendaten.
+**Vorführung:** Sirat löst auf dem Testserver absichtlich einen Serverfehler und einen Fehler in der Tablet-App aus und bekommt je eine Nachricht ohne Personendaten. Vorab auf dem eigenen Rechner: `pnpm demo:meldeweg:throwaway` (Wegwerf-Datenbank, Wächter als lokaler Empfänger).
 
 ## Einordnung
 

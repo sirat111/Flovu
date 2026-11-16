@@ -11,10 +11,16 @@ import { realpathSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { docker } from '../image-check/docker.mjs';
-import { exitCodeFor } from './throwaway-db.mjs';
+import { exitCodeFor, scriptFromArgs, THROWAWAY_SCRIPTS } from './throwaway-db.mjs';
 import { runThrowawayCheck } from './workflow.mjs';
 
 const READY_TIMEOUT_MS = 120_000;
+
+const script = scriptFromArgs(process.argv.slice(2));
+if (script === null) {
+  process.stderr.write(`Erlaubt ist nur eines von: ${THROWAWAY_SCRIPTS.join(', ')}.\n`);
+  process.exit(2);
+}
 
 const interruptHandlers = new Set();
 let stopping = false;
@@ -88,8 +94,8 @@ function pnpmCommand(env) {
   if (typeof execPath !== 'string' || execPath === '') {
     throw new Error('npm_execpath fehlt — über `pnpm check:throwaway` starten.');
   }
-  if (/\.[cm]?js$/i.test(execPath)) return { command: process.execPath, args: [execPath, 'check'] };
-  return { command: execPath, args: ['check'] };
+  if (/\.[cm]?js$/i.test(execPath)) return { command: process.execPath, args: [execPath, script] };
+  return { command: execPath, args: [script] };
 }
 
 function runCheck({ env, cwd }) {
@@ -111,6 +117,7 @@ const ctx = {
   repoRoot: realpathSync.native(fileURLToPath(new URL('../..', import.meta.url))),
   docker: (args, options) => docker(args, options),
   runCheck,
+  script,
   isAlive,
   now: () => Date.now(),
   sleep: (ms) => delay(ms),

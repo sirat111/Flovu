@@ -278,7 +278,7 @@ export async function runThrowawayCheck(ctx) {
     ctx.print(`Wegwerf-Datenbank ${container} startet auf 127.0.0.1:${port} …`);
     if (!(await waitUntilReady())) return await interruptedExit();
     ctx.print(
-      `Wegwerf-Datenbank bereit nach ${seconds(ctx.now() - startedAt)} s — starte pnpm check.`,
+      `Wegwerf-Datenbank bereit nach ${seconds(ctx.now() - startedAt)} s — starte pnpm ${ctx.script ?? 'check'}.`,
     );
 
     const check = await ctx.runCheck({
@@ -291,7 +291,9 @@ export async function runThrowawayCheck(ctx) {
     const removed = await removeOwn();
     if (interrupted) return await interruptedExit();
     if (!removed) return code === 0 ? 1 : code;
-    ctx.print(`Wegwerf-Datenbank ${container} entfernt. pnpm check endete mit Exit-Code ${code}.`);
+    ctx.print(
+      `Wegwerf-Datenbank ${container} entfernt. pnpm ${ctx.script ?? 'check'} endete mit Exit-Code ${code}.`,
+    );
     return code;
   } catch (error) {
     ctx.printError(`Abbruch: ${redact(describeError(error))}`);
