@@ -2,10 +2,19 @@ import fastifyStatic from '@fastify/static';
 import { ORDER_LIST_LIMIT, runDispatchPass, type EventRegistry } from '@fluvo/core';
 import { setDatabaseErrorLog } from '@fluvo/db';
 import { starCloudPrnt, type PrintProvider } from '@fluvo/module-printing';
-import { fastify, type FastifyInstance, type FastifyServerOptions } from 'fastify';
+import { NO_ROUTE, UNMATCHED_ROUTE, type ErrorReporter } from '@fluvo/schemas';
+import {
+  fastify,
+  type FastifyBaseLogger,
+  type FastifyInstance,
+  type FastifyRequest,
+  type FastifyServerOptions,
+} from 'fastify';
 import { createServer as createHttpsServer } from 'node:https';
 import { defaultDeps, type ApiDeps } from './deps.js';
 import { createDispatchLoop, type Ticker } from './dispatch-loop.js';
+import { createLogReporter } from './error-report/log-reporter.js';
+import { createErrorReportPoint, type ErrorReportPoint } from './error-report/point.js';
 import { loggerOptions, type LogTarget } from './logger.js';
 import { createModuleRegistry } from './modules.js';
 import { createProxyGate, frameworkErrors, proxyTrust, type ProxyGate } from './proxy.js';
@@ -14,6 +23,7 @@ import { corsOriginsFromEnv, securityHeadersPlugin } from './plugins/security-he
 import { nullMailProvider } from './mail/null-mail-provider.js';
 import { authRoutes } from './routes/auth.js';
 import { businessDayRoutes } from './routes/business-days.js';
+import { clientErrorRoutes } from './routes/client-errors.js';
 import { cloudPrntRoutes } from './routes/cloudprnt.js';
 import { invitationRoutes } from './routes/invitations.js';
 import { deliveryRoutes } from './routes/delivery.js';
@@ -119,6 +129,26 @@ export interface BuildAppOptions {
   readonly orderListLimit?: number;
   // Ohne Angabe laeuft kein Verteiler-Takt: inject()-Tests ziehen keine Hintergrund-Schleife mit.
   readonly dispatch?: DispatchOptions;
+  // Anschlussstelle des Meldewegs (ADR 0060), gebaut am Logger der App. Ohne Angabe „nur Protokoll“.
+  readonly errorReporter?: (log: FastifyBaseLogger) => ReportingOutlet;
+  // Build-Kennung des Servers und die vorige; nur diese Fassungen nimmt der Meldeweg von Geraeten an.
+  readonly appVersion?: { readonly current: string; readonly previous?: string };
+  // Drossel der Fehlermeldungen der Tablet-App, zaehlt Meldungen. Ohne Angabe gilt der Standard unten.
+  readonly clientErrorThrottle?: KeyedThrottleConfig;
+}
+
+// Eine Anschlussstelle mit Buendelung braucht einen Takt fuer faellige Sammelnachrichten und wartet beim
+// Herunterfahren auf laufende Sendungen.
+export type ReportingOutlet = ErrorReporter & {
+  readonly flush?: () => void;
+  readonly idle?: () => Promise<void>;
+};
+
+declare module 'fastify' {
+  interface FastifyInstance {
+    // Meldepunkt fuer Fehler ausserhalb einer Route (Prozess, Pool, Ereignis-Weg).
+    errorReport: ErrorReportPoint;
+  }
 }
 
 export const API_PREFIX = '/api';
@@ -356,6 +386,34 @@ const DEFAULT_CLOUDPRNT_CONFIRM_DEVICE_THROTTLE: KeyedThrottleConfig = {
   globalLimit: 60_000,
 };
 
+// Standard-Drossel der Fehlermeldungen der Tablet-App (ADR 0060 Abschnitt 4), gezaehlt in Meldungen: Eine App
+// schickt gleiche Fehler gesammelt und begrenzt sich selbst auf 20 je zehn Minuten; 30 je Minute und Geraet
+// liegen darueber, 120 je Tenant lassen vier fehlerhafte Geraete eines Restaurants melden. Mehr ist eine Flut,
+// keine neue Auskunft. Schluessel- und globaler Deckel wie oben (Speicher eines Prozesses, ADR 0035).
+const DEFAULT_CLIENT_ERROR_THROTTLE: KeyedThrottleConfig = {
+  limit: 30,
+  tenantLimit: 120,
+  windowMs: 60_000,
+  maxKeys: 10_000,
+  globalLimit: 1_200,
+};
+
+// Takt, in dem faellige Sammelnachrichten und Zeilen „weitere vom Geraet“ geschrieben werden.
+const ERROR_REPORT_FLUSH_MS = 60_000;
+
+// Bestell-ID eines 500ers nur aus Bestell-Routen und erst nach UUID-Pruefung (ADR 0060 Abschnitt 3).
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function orderIdOf(request: FastifyRequest): string | undefined {
+  const route = request.routeOptions.url ?? '';
+  const orderRoute =
+    route.startsWith(`${API_PREFIX}/orders/:id`) || route === `${API_PREFIX}/owner-log/orders/:id`;
+  if (!orderRoute) return undefined;
+  const params: unknown = request.params;
+  if (typeof params !== 'object' || params === null) return undefined;
+  const id: unknown = Reflect.get(params, 'id');
+  return typeof id === 'string' && UUID.test(id) ? id : undefined;
+}
+
 // Pflege-Hinweise der Karte je Tenant: genug fuer jede gepflegte Karte, gedeckelt gegen eine Flut.
 const DEFAULT_MAINTENANCE_NOTES_PER_TENANT = 200;
 
@@ -438,12 +496,10 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   // Vor allem anderen: im Betrieb hinter dem Tuersteher redet nur er (und die Sonde ueber Loopback) mit fluvo.
   if (gate !== undefined) app.addHook('onRequest', gate.onRequest);
 
-  // Ohne Logziel bleibt die Zeile auf stderr, damit der Wegfall einer Verbindung nie unsichtbar ist.
-  if (options.log !== undefined) {
-    setDatabaseErrorLog((entry) => {
-      app.log.error(entry, 'database connection error');
-    });
-  }
+  const clientErrorThrottle = createKeyedThrottle(
+    options.clientErrorThrottle ?? DEFAULT_CLIENT_ERROR_THROTTLE,
+  );
+  const errorReport = registerErrorReporting(app, options, deps);
 
   // Fastify-eigene Client-Fehler behalten ihren Status und Code, aber nie Meldung oder Eingabe.
   app.setErrorHandler(async (error: unknown, request, reply) => {
@@ -453,6 +509,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     }
     // Ohne diese Zeile bliebe ein Serverfehler im Betrieb unsichtbar; der Serializer kuerzt auf Typ/Code.
     request.log.error({ err: error }, 'request failed');
+    reportUnexpected(errorReport, request, error);
     return reply.code(500).send({ error: 'internal_error' });
   });
   // Der Standard-404 wuerde Methode und Pfad zurueckspiegeln. Mit ausgelieferter App bekommen
@@ -486,6 +543,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       api.register(healthRoutes, { deps, throttle: healthThrottle });
       api.register(authRoutes, { deps, throttle, throttleByIp: throttleSignInByIp });
       api.register(sessionRoutes, { deps });
+      api.register(clientErrorRoutes, { deps, throttle: clientErrorThrottle, point: errorReport });
       api.register(invitationRoutes, {
         deps,
         mail: deps.mail ?? nullMailProvider,
@@ -550,7 +608,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     { prefix: API_PREFIX },
   );
 
-  if (options.dispatch !== undefined) registerDispatchLoop(app, deps, options.dispatch);
+  if (options.dispatch !== undefined) {
+    registerDispatchLoop(app, deps, options.dispatch, errorReport);
+  }
 
   return app;
 }
@@ -560,6 +620,7 @@ function registerDispatchLoop(
   app: FastifyInstance,
   deps: ApiDeps,
   dispatch: DispatchOptions,
+  errorReport: ErrorReportPoint,
 ): void {
   const registry = dispatch.registry ?? createModuleRegistry();
   const listTenants = dispatch.listTenants;
@@ -573,11 +634,100 @@ function registerDispatchLoop(
       }),
     ...(dispatch.ticker === undefined ? {} : { ticker: dispatch.ticker }),
     ...(dispatch.closeTimeoutMs === undefined ? {} : { closeTimeoutMs: dispatch.closeTimeoutMs }),
+    onFinalFailure: (failure) => {
+      errorReport.server('server.dispatch_failed', null, {
+        route: NO_ROUTE,
+        tenantId: failure.tenantId,
+        eventId: failure.eventId,
+        ...(failure.orderId === null ? {} : { orderId: failure.orderId }),
+        ...(failure.moduleKey === null ? {} : { module: failure.moduleKey }),
+        errorType: failure.errorClass ?? failure.reason,
+        ...('sqlstate' in failure ? { errorCode: failure.sqlstate } : {}),
+      });
+    },
+    onPassFailure: (failure) => {
+      errorReport.server('server.dispatch_failed', null, {
+        route: NO_ROUTE,
+        errorType: failure.reason,
+        ...(failure.reason === 'tenant_failed' ? { tenantId: failure.tenantId } : {}),
+        ...(failure.sqlstate === undefined ? {} : { errorCode: failure.sqlstate }),
+      });
+    },
   });
   app.addHook('onReady', async () => {
     loop.start();
   });
   app.addHook('onClose', async () => {
     await loop.stop();
+  });
+}
+
+// Meldeweg (ADR 0060): Anschlussstelle am Logger der App, Meldepunkt als Dekoration, Takt fuer Sammelnachrichten.
+// Faellt eine ruhende Datenbank-Verbindung weg, meldet der Pool das zusaetzlich zur Logzeile. Ohne Logziel bleibt
+// diese Zeile auf stderr, damit der Wegfall einer Verbindung nie unsichtbar ist.
+function registerErrorReporting(
+  app: FastifyInstance,
+  options: BuildAppOptions,
+  deps: ApiDeps,
+): ErrorReportPoint {
+  const reporter =
+    options.errorReporter?.(app.log) ?? createLogReporter({ log: app.log, now: deps.now });
+  const previous = options.appVersion?.previous;
+  const errorReport = createErrorReportPoint({
+    reporter,
+    log: app.log,
+    now: () => deps.now(),
+    newId: () => deps.newId(),
+    version: options.appVersion?.current ?? 'dev',
+    ...(previous === undefined ? {} : { previousVersion: previous }),
+  });
+  app.decorate('errorReport', errorReport);
+  registerErrorReportFlush(app, reporter);
+  if (options.log !== undefined) {
+    setDatabaseErrorLog((entry) => {
+      app.log.error(entry, 'database connection error');
+      if (entry.event !== 'db_pool_idle_error') return;
+      errorReport.server('server.db_idle_connection', null, {
+        errorType: entry.name,
+        ...(entry.code === undefined ? {} : { errorCode: entry.code }),
+      });
+    });
+  }
+  return errorReport;
+}
+
+// Nur feste Felder an den Meldeweg; ein Scheitern dort aendert die Antwort nie (ADR 0060 Abschnitt 6). Die
+// Geraete-ID bleibt bei Serverfehlern draussen: sie steht nur in den Zeilen der Geraete-Meldungen (ADR 0036
+// bleibt sonst unberuehrt).
+function reportUnexpected(
+  errorReport: ErrorReportPoint,
+  request: FastifyRequest,
+  error: unknown,
+): void {
+  const orderId = orderIdOf(request);
+  errorReport.server('server.unexpected', error, {
+    route: request.routeOptions.url ?? UNMATCHED_ROUTE,
+    ...(request.auth === null ? {} : { tenantId: request.auth.tenantId }),
+    ...(orderId === undefined ? {} : { orderId }),
+  });
+}
+
+// Faellige Sammelnachrichten im Minutentakt; beim Herunterfahren noch laufende Sendungen abwarten. Der Takt haelt
+// den Prozess nicht am Leben.
+function registerErrorReportFlush(app: FastifyInstance, reporter: ReportingOutlet): void {
+  const flush = reporter.flush;
+  const idle = reporter.idle;
+  let timer: ReturnType<typeof setInterval> | undefined;
+  if (flush !== undefined) {
+    app.addHook('onReady', async () => {
+      timer = setInterval(() => flush(), ERROR_REPORT_FLUSH_MS);
+      timer.unref();
+    });
+  }
+  // Beim Herunterfahren gehen faellige Sammelnachrichten und Zurueckgehalten-Zahlen noch hinaus.
+  app.addHook('onClose', async () => {
+    clearInterval(timer);
+    flush?.();
+    if (idle !== undefined) await idle();
   });
 }

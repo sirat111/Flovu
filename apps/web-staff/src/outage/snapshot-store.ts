@@ -1,4 +1,5 @@
 import { OutageSnapshotSchema, type OutageSnapshot } from '@fluvo/schemas';
+import { reportClientError } from '../error-report/client-error-report';
 
 // Der eine Datensatz auf dem Gerät (ADR 0013, Q10, Q75), hinter einer Schnittstelle: `SnapshotStorage` ist die
 // dünne Ablage, dieser Baustein entscheidet, ob ein Satz noch gezeigt werden darf. `load` gibt ihn nur heraus,
@@ -65,6 +66,7 @@ function reportStorageError(operation: string, error: unknown): void {
     operation,
     error instanceof Error ? error.name : 'unknown',
   );
+  reportClientError('client.outage_snapshot', { error });
 }
 
 async function currentBinding(binding: DeviceBinding): Promise<string | null> {
@@ -116,6 +118,7 @@ export function createSnapshotStore({
 
   function note(operation: string): void {
     console.error('outage-snapshot-storage-error', operation, 'unknown');
+    reportClientError('client.outage_snapshot');
   }
 
   // Erst der Merker, dann das Löschen: scheitert es, holt der nächste Zugriff es nach, auch nach einem Neustart,
@@ -141,6 +144,7 @@ export function createSnapshotStore({
         const checked = OutageSnapshotSchema.safeParse(snapshot);
         if (!checked.success) {
           console.error('outage-snapshot-invalid');
+          reportClientError('client.outage_snapshot');
           return 'failed';
         }
         try {

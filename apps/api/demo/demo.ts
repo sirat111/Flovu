@@ -25,6 +25,7 @@ import { demoAmendFrozen } from './demo-amend-frozen.js';
 import { demoDayList } from './demo-day.js';
 import { demoDelivery } from './demo-delivery.js';
 import { demoDispatch, demoPrintJobs } from './demo-dispatch.js';
+import { demoErrorReport } from './demo-error-report.js';
 import { demoHistory } from './demo-history.js';
 import { demoManualTotal } from './demo-manual-total.js';
 import { demoOrdering } from './demo-ordering.js';
@@ -1550,6 +1551,7 @@ async function main(): Promise<void> {
     await demoDispatch(migrator, { print, heading, check, expectStatus });
     await demoPrintJobs(migrator, { print, heading, check, expectStatus });
     await demoAmendFrozen(migrator, { print, heading, check, expectStatus });
+    await demoErrorReport(migrator, { print, heading, check, expectStatus });
 
     print(`\n${'='.repeat(78)}\nAlle Schritte wie erwartet.`);
   } finally {

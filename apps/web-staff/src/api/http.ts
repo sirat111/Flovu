@@ -9,6 +9,7 @@
 // zusaetzlich `unreachable`.
 
 import type { TransportSignal } from '../connectivity/transport-signal';
+import { clientRouteOf, reportClientError } from '../error-report/client-error-report';
 
 export type TransportFailure =
   { readonly status: 'timeout' } | { readonly status: 'network' } | { readonly status: 'error' };
@@ -75,9 +76,12 @@ export async function timedRequest<T>(
     let result: T;
     try {
       result = await handle(res);
-    } catch {
-      // Wirft der Leser ohne unseren Abbruch, ist das ein Fehler auf unserer Seite, keine Verbindung.
-      return controller.signal.aborted ? bodyTimedOut() : { status: 'error' };
+    } catch (error) {
+      if (controller.signal.aborted) return bodyTimedOut();
+      // Wirft der Leser ohne unseren Abbruch, ist das ein Fehler auf unserer Seite, keine Verbindung: melden
+      // (ADR 0060), nur Fehlertyp und Routen-Muster.
+      reportClientError('client.unexpected', { error, route: clientRouteOf(url) });
+      return { status: 'error' };
     }
     // Bricht unser Abbruch das Lesen ab, sieht `handle` nur einen kaputten Koerper; massgeblich ist
     // dann das Zeitlimit, nicht `error` — und ein zu spaet gekommener Koerper ist nie ein Erfolg.
@@ -89,17 +93,25 @@ export async function timedRequest<T>(
 }
 
 // 200-Koerper lesen und gegen das Schema pruefen; ungueltiges JSON oder eine unerwartete Form ergibt
-// `undefined` (→ `error` beim Aufrufer), nie einen Wurf.
+// `undefined` (→ `error` beim Aufrufer), nie einen Wurf. Bei Status 200 ist das ein Schema-Bruch und wird
+// gemeldet (ADR 0060, Q76); andere Antworten lesen Aufrufer auch probeweise mit mehreren Schemas.
 export async function readParsed<T>(res: Response, schema: Parser<T>): Promise<T | undefined> {
   let raw: unknown;
   try {
     raw = await res.json();
-  } catch {
+  } catch (error) {
+    reportMismatch(res, error);
     return undefined;
   }
   try {
     return schema.parse(raw);
-  } catch {
+  } catch (error) {
+    reportMismatch(res, error);
     return undefined;
   }
+}
+
+function reportMismatch(res: Response, error: unknown): void {
+  if (res.status !== 200) return;
+  reportClientError('client.schema_mismatch', { error, route: clientRouteOf(res.url) });
 }

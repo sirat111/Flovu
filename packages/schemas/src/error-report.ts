@@ -1,0 +1,247 @@
+import { z } from 'zod';
+import { SqlStateSchema } from './event-dispatch.js';
+
+// Fehler-Meldeweg (ADR 0060): Server und Tablet-App melden Fehler an einen Meldepunkt im Server. Hinaus geht
+// nur eine feste Liste von Feldern. Zwei Datenformen: die Eingangsform des Geraets (nur Werte aus festen
+// Listen oder UUIDs, nie freie Zeichenketten) und die interne Meldung, die allein der Server baut.
+
+// Fehlerarten (ADR 0060 Abschnitt 2). Eine Fehlerart ist eine Kennung, nie ein Text aus dem Fehler.
+export const SERVER_ERROR_KINDS = [
+  'server.unexpected',
+  'server.db_idle_connection',
+  'server.dispatch_failed',
+  'server.process_unhandled',
+] as const;
+export const CLIENT_ERROR_KINDS = [
+  'client.schema_mismatch',
+  'client.unexpected',
+  'client.transport_listener',
+  'client.outage_snapshot',
+] as const;
+
+export const ServerErrorKindSchema = z.enum(SERVER_ERROR_KINDS);
+export type ServerErrorKind = z.infer<typeof ServerErrorKindSchema>;
+export const ClientErrorKindSchema = z.enum(CLIENT_ERROR_KINDS);
+export type ClientErrorKind = z.infer<typeof ClientErrorKindSchema>;
+export const ErrorKindSchema = z.enum([...SERVER_ERROR_KINDS, ...CLIENT_ERROR_KINDS]);
+export type ErrorKind = z.infer<typeof ErrorKindSchema>;
+
+export const ErrorSourceSchema = z.enum(['server', 'client']);
+export type ErrorSource = z.infer<typeof ErrorSourceSchema>;
+
+// Fehlertypen, die das Geraet nennen darf: Namen eingebauter Fehlerklassen des Browsers und der App.
+// Alles andere meldet die App als `other`; der Name eines fremden Fehlers geht nie hinaus.
+export const CLIENT_ERROR_TYPES = [
+  'Error',
+  'TypeError',
+  'RangeError',
+  'SyntaxError',
+  'ReferenceError',
+  'URIError',
+  'EvalError',
+  'AggregateError',
+  'ZodError',
+  'AbortError',
+  'TimeoutError',
+  'NetworkError',
+  'QuotaExceededError',
+  'InvalidStateError',
+  'NotFoundError',
+  'NotAllowedError',
+  'SecurityError',
+  'DataError',
+  'DataCloneError',
+  'ConstraintError',
+  'TransactionInactiveError',
+  'ReadOnlyError',
+  'VersionError',
+  'UnknownError',
+  'other',
+] as const;
+export const ClientErrorTypeSchema = z.enum(CLIENT_ERROR_TYPES);
+export type ClientErrorType = z.infer<typeof ClientErrorTypeSchema>;
+
+// Ohne passendes Muster steht dieser feste Wert statt der echten Adresse (die Kennungen tragen koennte).
+export const UNMATCHED_ROUTE = 'unmatched';
+// Fehler ausserhalb einer Anfrage (Ereignis-Weg, Datenbank-Pool, Prozess) haben keine Route.
+export const NO_ROUTE = 'none';
+// Fehler der Tablet-App ausserhalb eines API-Aufrufs (Ansicht, Service Worker, Speicher).
+export const APP_ROUTE = 'app';
+
+// Routen-Muster, die die Tablet-App melden darf: die API-Wege, die sie aufruft. Ein Test haelt die Liste
+// gegen die registrierten Routen des Servers.
+export const CLIENT_API_ROUTES = [
+  '/api/auth/login',
+  '/api/auth/logout',
+  '/api/auth/people',
+  '/api/business-days/close',
+  '/api/business-days/closing',
+  '/api/business-days/today',
+  '/api/closures',
+  '/api/closures/:id/remove',
+  '/api/delivery-places',
+  '/api/delivery-zones',
+  '/api/delivery-zones/:id',
+  '/api/delivery-zones/:id/archive',
+  '/api/devices',
+  '/api/devices/:id/revoke',
+  '/api/health',
+  '/api/incomplete-orders/review',
+  '/api/invitations/redeem',
+  '/api/menu',
+  '/api/menu/categories',
+  '/api/menu/categories/:id/archive',
+  '/api/menu/categories/:id/name',
+  '/api/menu/categories/:id/position',
+  '/api/menu/categories/:id/sizes',
+  '/api/menu/choice-groups/:id/archive',
+  '/api/menu/choice-groups/:id/choices',
+  '/api/menu/choice-groups/:id/name',
+  '/api/menu/choices/:id',
+  '/api/menu/choices/:id/archive',
+  '/api/menu/ingredients/:id',
+  '/api/menu/ingredients/:id/archive',
+  '/api/menu/items',
+  '/api/menu/items/:id/archive',
+  '/api/menu/items/:id/availability',
+  '/api/menu/items/:id/choice-groups',
+  '/api/menu/items/:id/choice-groups/copy',
+  '/api/menu/items/:id/details',
+  '/api/menu/items/:id/ingredients',
+  '/api/menu/items/:id/legal',
+  '/api/menu/items/:id/options',
+  '/api/menu/items/:id/prices',
+  '/api/menu/items/:id/restore',
+  '/api/menu/items/:id/single-price',
+  '/api/menu/items/:id/single-price/size',
+  '/api/menu/items/:id/size-price',
+  '/api/menu/items/:id/size-price/remove',
+  '/api/menu/maintenance',
+  '/api/menu/options/:id/prices',
+  '/api/menu/search',
+  '/api/menu/sizes/:id/archive',
+  '/api/menu/sizes/:id/name',
+  '/api/menu/sizes/:id/position',
+  '/api/opening-hours',
+  '/api/opening-hours/:weekday',
+  '/api/orders',
+  '/api/orders/:id',
+  '/api/orders/:id/acknowledge',
+  '/api/orders/:id/advance',
+  '/api/orders/:id/amend',
+  '/api/orders/:id/cancel',
+  '/api/orders/:id/delivery-address',
+  '/api/orders/:id/history',
+  '/api/orders/:id/note',
+  '/api/orders/:id/time',
+  '/api/orders/outage-snapshot',
+  '/api/orders/preview',
+  '/api/orders/search',
+  '/api/owner-log',
+  '/api/owner-log/orders/:id',
+  '/api/pickup-time',
+  '/api/session',
+  '/api/streets/search',
+  '/api/tenant-profile',
+  '/api/users',
+  '/api/users/:id/deactivate',
+  '/api/users/:id/pin',
+] as const;
+export const ClientErrorRouteSchema = z.enum([APP_ROUTE, UNMATCHED_ROUTE, ...CLIENT_API_ROUTES]);
+export type ClientErrorRoute = z.infer<typeof ClientErrorRouteSchema>;
+
+// Build-Kennung der App bzw. des Servers (dieselbe Form wie `FLUVO_APP_VERSION` beim Bau).
+export const AppVersionSchema = z.string().regex(/^[0-9A-Za-z][0-9A-Za-z._-]{0,39}$/);
+export const UNKNOWN_VERSION = 'unknown';
+
+// Obergrenzen der Eingangsform: Meldungen je Anfrage und die vom Geraet genannte Anzahl.
+export const MAX_CLIENT_REPORTS_PER_REQUEST = 5;
+export const MAX_CLIENT_REPORT_COUNT = 1_000;
+
+// Eingangsform einer Meldung des Geraets (ADR 0060 Abschnitt 3). Tenant, Geraet, Quelle und Zeit kann das
+// Geraet nicht schicken; der Server setzt sie aus der Anmeldung und seiner Uhr. Die Fassung wird nur
+// angenommen, wenn sie dem Server bekannt ist, sonst gilt `unknown`.
+export const ClientErrorReportSchema = z.strictObject({
+  kind: ClientErrorKindSchema,
+  error_type: ClientErrorTypeSchema,
+  route: ClientErrorRouteSchema,
+  version: AppVersionSchema,
+  order_id: z.uuid().optional(),
+  // Nur ein Hinweis: zaehlt nie fuer Drossel, Deckel oder die Haeufigkeit eines Buendels.
+  count: z.number().int().min(1).max(MAX_CLIENT_REPORT_COUNT),
+});
+export type ClientErrorReport = z.infer<typeof ClientErrorReportSchema>;
+
+export const ClientErrorReportBatchSchema = z.strictObject({
+  reports: z.array(ClientErrorReportSchema).min(1).max(MAX_CLIENT_REPORTS_PER_REQUEST),
+});
+export type ClientErrorReportBatch = z.infer<typeof ClientErrorReportBatchSchema>;
+
+// Fehlertyp einer Meldung: bei Quelle `client` ein Wert aus der Liste oben, bei Quelle `server` der Name der
+// Fehlerklasse aus dem Code — Buchstabe am Anfang, kurz, ohne lange Ziffernfolgen (die koennten eine
+// Rufnummer oder Kennung tragen).
+export const ErrorTypeSchema = z
+  .string()
+  .regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/)
+  .refine((value) => !/\d{4}/.test(value));
+export const UNKNOWN_ERROR_TYPE = 'unknown';
+
+// Routen-Muster aus dem Code (`/api/orders/:id`), nie eine echte Adresse; sonst ein fester Wert.
+export const ErrorRouteSchema = z.union([
+  z.literal(UNMATCHED_ROUTE),
+  z.literal(NO_ROUTE),
+  z.literal(APP_ROUTE),
+  z.string().regex(/^\/[A-Za-z0-9:_.*/-]{0,199}$/),
+]);
+
+// Kennung eines Moduls im Ereignis-Weg (wie bei der Anmeldung eines Moduls geprueft).
+export const ErrorModuleSchema = z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/);
+
+// Die interne Meldung (ADR 0060 Abschnitt 3), gebaut allein vom Meldepunkt im Server. Die Logzeile traegt
+// alle Felder; die Nachricht an den Waechter nur die technischen (`WatcherMessageSchema`).
+export const ErrorReportSchema = z.strictObject({
+  report_id: z.uuid(),
+  source: ErrorSourceSchema,
+  kind: ErrorKindSchema,
+  error_type: ErrorTypeSchema,
+  error_code: SqlStateSchema.optional(),
+  route: ErrorRouteSchema,
+  version: z.union([AppVersionSchema, z.literal(UNKNOWN_VERSION)]),
+  at: z.iso.datetime(),
+  tenant_id: z.uuid().optional(),
+  order_id: z.uuid().optional(),
+  // Vom Geraet genannt, nur auf Form geprueft, nie nachgeschlagen.
+  reported_order_id: z.uuid().optional(),
+  event_id: z.uuid().optional(),
+  module: ErrorModuleSchema.optional(),
+  device_id: z.uuid().optional(),
+  // Vom Geraet genannte Anzahl („laut Geraet“), nie vom Server gezaehlt.
+  device_count: z.number().int().min(1).max(MAX_CLIENT_REPORT_COUNT).optional(),
+});
+export type ErrorReport = z.infer<typeof ErrorReportSchema>;
+
+// Was die Nachricht an den Waechter tragen darf (ADR 0060 Abschnitt 8, Weg b): nur technische Kennungen,
+// nie Tenant-, Bestell-, Ereignis- oder Geraete-ID.
+export const WatcherMessageSchema = z.strictObject({
+  report_id: z.uuid(),
+  message: z.enum(['error', 'repeated', 'withheld']),
+  source: ErrorSourceSchema.optional(),
+  kind: ErrorKindSchema.optional(),
+  error_type: ErrorTypeSchema.optional(),
+  error_code: SqlStateSchema.optional(),
+  route: ErrorRouteSchema.optional(),
+  version: z.union([AppVersionSchema, z.literal(UNKNOWN_VERSION)]).optional(),
+  first_at: z.iso.datetime(),
+  last_at: z.iso.datetime(),
+  count: z.number().int().min(0),
+  // Nur bei `withheld`: zurueckgehaltene Meldungen je Quelle.
+  withheld_server: z.number().int().min(0).optional(),
+  withheld_client: z.number().int().min(0).optional(),
+});
+export type WatcherMessage = z.infer<typeof WatcherMessageSchema>;
+
+// Anschlussstelle des Meldewegs (Regel 10): nimmt eine fertige Meldung an, gibt nichts zurueck, wirft nie und
+// wird nie abgewartet. Umsetzungen: nur Protokoll, Protokoll plus Waechter; spaeter ein anderer Dienst.
+export interface ErrorReporter {
+  report(report: ErrorReport): void;
+}

@@ -1,3 +1,4 @@
+import { reportClientError } from './error-report/client-error-report';
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import type { SessionInfo } from '@fluvo/schemas';
 import { Shell } from './Shell';
@@ -1389,4 +1390,5 @@ function AppScreens({
 // Der Baustein des Stands wirft vertragsgemäß nicht; tut er es doch, nur der Fehlername, nie ein Inhalt.
 function reportSnapshotError(error: unknown): void {
   console.error('outage-snapshot-error', error instanceof Error ? error.name : 'unknown');
+  reportClientError('client.outage_snapshot', { error });
 }
