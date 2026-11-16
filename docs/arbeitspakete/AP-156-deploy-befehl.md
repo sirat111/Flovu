@@ -22,7 +22,10 @@ Der Befehl führt der Reihe nach aus: sichern, Datenbank umbauen, neue Fassung s
 
 - **Berührt:** [STACK] Auslieferung (Coolify, Kamal oder eigener Befehl — Entscheidung aus AP-149) · Regel 7 (Umbauten ändern nie bestehende Ereignisse) · [ADR 0056](../decisions/0056-ereignis-weg-zu-modulen.md) (kurze Überlappung zweier Prozesse ist abgesichert) · AP-093 (Tablets übernehmen neue Fassungen)
 - **Business Brain:** nichts
-- **Mitzunehmen aus AP-153:** Betreiber-Image schlanker machen (nur Laufzeit-Pakete plus Umbau-Werkzeug), bevor es den Umbau-Zugang bekommt; Prüfsumme im Feld `packageManager`
+- **Mitzunehmen aus AP-153:** Betreiber-Image schlanker machen (nur Laufzeit-Pakete plus Umbau-Werkzeug), bevor es den Umbau-Zugang bekommt; Prüfsumme im Feld `packageManager`; entscheiden, ob ein erneuter Lauf desselben Commits den Tag überschreiben darf
+- **Mitzunehmen aus AP-154:** ACME-Zertifikat, `Host()`-Regeln und `sniStrict` mit der Domain, Ports ohne Docker-`userland-proxy`; Startwerte der Bremsen am Testserver beobachten (429 zeigt die Tablet-App nur als allgemeinen Fehler)
+- **Mitzunehmen aus AP-089:** Startwerte des Meldewegs (Bündel-Fenster, Deckel, Drossel) am Testserver nachstellen
+- **Mitzunehmen aus AP-155:** Prüfung von außen, Neustart des Servers, Geheimnis-Dateien auf dem Server, Host-Dateien (Protokoll-Verfall) einspielen
 - **Nicht Teil dieses Pakets:** unterbrechungsfreier Wechsel; automatisches Ausliefern bei jedem Merge
 
 ## Abnahmekriterien

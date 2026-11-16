@@ -1,7 +1,7 @@
 # AP-158 · Wächter von außen und Notfallplan
 
 - **Status:** vorgeschlagen
-- **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-11-14
+- **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-11-16
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (vor dem Pilot)
 - **Entsteht Code?** nein
@@ -21,6 +21,8 @@ Ein Dienst außerhalb des Servers ruft regelmäßig `/api/health` auf und benach
 - **Berührt:** [ADR 0013](../decisions/0013-internetausfall-papier-statt-offline-warteschlange-im-piloten.md) · [OFFEN] Q52 · Überwachungsdienst ist ein neuer Unterauftragsverarbeiter (nur Erreichbarkeit, keine Personendaten)
 - **Business Brain:** nichts
 - **Nicht Teil dieses Pakets:** Bau des Meldewegs für Fehler ([AP-089](AP-089-fehler-sichtbarkeit.md)); der Wächter stellt dessen Nachrichten zu (ADR 0060)
+- **Mitzunehmen aus AP-089 und AP-154:** Zustellung echter Meldungen und Vorführung auf dem Testserver; fester Rechnername des Wächters in der Prüfung der Adresse; Warnzeile, wenn im Internet-Betrieb nur „Protokoll“ eingestellt ist; Warnzeilen `proxy.rejected_socket` und `proxy.unreadable_sender` auf die Meldeliste
+- **Mitzunehmen aus AP-157:** Lebenszeichen „lebt“/„gescheitert“ der Sicherung an den Wächter anschließen (gebaut, am Ersatz geprüft)
 
 ## Abnahmekriterien
 

@@ -1,11 +1,11 @@
 # AP-157 · Sicherung automatisch, verschlüsselt, zweiter Ort, Alarm
 
-- **Status:** in Arbeit
+- **Status:** blockiert
 - **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-11-16
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (vor dem Pilot)
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-15
-- **Phase:** Sichern
+- **Phase:** Vorführen und Sichern (S0–S6 bestätigt; wartet auf Anbieter, Wächter, Server)
 - **Rang:** 2.9396 — Risiko: die Bestellungen gibt es nur einmal; heute wird nur von Hand und auf dasselbe Laufwerk gesichert
 - **Epic:** AP-151
 - **In Arbeit seit:** 2026-11-16 · **Fertig am:** —
@@ -33,7 +33,7 @@ Baut auf `pnpm db:backup` und `pnpm db:restore-check` (AP-117) auf: Zeitplan, Ve
 - [x] Alte Stände werden nach einer einstellbaren Frist entfernt — geprüft: lokal nach Aufbewahrung, jüngste nur bis zur Höchstdauer; am zweiten Ort per Ablaufregel des Anbieters (Sirat)
 - [ ] Ernstfall geübt: neuer Server, letzte Sicherung, App läuft; Dauer und möglicher Datenverlust stehen im Ergebnis — offen (S8, braucht Server und Anbieter)
 - [ ] Speicher mit Versionen und Sperre gegen Überschreiben; der Server darf nur neu anlegen; Sperrdauer unter der Frist aus Q10 (ADR 0059) — Adapter geprüft am Ersatz (`IfNoneMatch`, Sperre COMPLIANCE, Prüfsumme, Start-Prüfung der Sperre); Anbieter fehlt (Q87)
-- [ ] Abzug aus eigenem Container ohne Zugriff auf Docker; Klartext nur flüchtig; Rückspiel-Probe nie auf dem Testserver; Öffnungsschlüssel an zwei Orten, geöffnet wird nur auf dem Ziel-Server — Container und „Klartext nur flüchtig“ geprüft; Netze und `pg_hba` folgen mit AP-155
+- [ ] Abzug aus eigenem Container ohne Zugriff auf Docker; Klartext nur flüchtig; Rückspiel-Probe nie auf dem Testserver; Öffnungsschlüssel an zwei Orten, geöffnet wird nur auf dem Ziel-Server — Container und „Klartext nur flüchtig“ geprüft; Netze, `pg_hba` und Probe-Container gebaut und lokal geprüft mit AP-155 (#183, `check:server-stack`); Öffnungsschlüssel an zwei Orten offen (Server)
 - [ ] Löschregister am zweiten Ort; nach einem Rückspielen: System-Ereignis mit der Lücke, Nummernsprung, Vorfall-Protokoll (Q87) — nicht hier: Register AP-088, Schritte nach Rückspielen AP-165
 
 ## Team
@@ -69,11 +69,12 @@ Jetzt baubar: S0 bis S6. Neue Abhängigkeiten zur Entscheidung: Programm `age` z
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen; echter Docker-Durchlauf (`once`, öffnen mit Test-Schlüssel, `serve`) grün
 - [x] 4 · Prüfen — `/review` durch code-reviewer, database-reviewer, security-reviewer, tenant-isolation-guard, silent-failure-hunter, compliance-guard (ohne Vorwissen); Blocker: einer (nicht abgelegter Abzug zählte als Sicherung) — behoben
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün (Unit und DB), `pnpm audit --prod` ohne Lücken, keine Geheimnisse im Diff
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [ ] 6 · Vorführen und Sichern — Vorführung S0–S6 von Sirat bestätigt am 2026-11-16 („passt alles“; `pnpm demo:backup`), gemergt als #180; Vorführung 3 (zweiter Ort, Alarm, Ernstfall mit Stoppuhr) offen
 
 ## Braucht von Sirat
 
-- Code-Ansage; zweiter Sicherungsort samt AVV; Antwort der Steuerberaterin zum Rhythmus (Q87); Weg für die Alarm-Nachricht.
+- Erledigt: Code-Ansage und Plan (2026-11-15), Vorführung S0–S6 (2026-11-16).
+- Offen und blockierend: zweiter Sicherungsort samt AVV und Antwort der Steuerberaterin zum Rhythmus (Q87); Wächter-Dienst für die Alarm-Nachricht (AP-158, Q90); Testserver mit Domain (AP-156).
 
 ## Ergebnis
 
@@ -86,4 +87,11 @@ Abweichungen und Funde:
 - `age` kommt als Debian-Paket `1.0.0~rc1` (Basis-Image ist Debian 11); die Paketquelle von PostgreSQL für Debian 11 gibt es nicht mehr.
 - `pnpm check:backup` als festes Werkzeug fehlt noch; der Docker-Durchlauf lief von Hand.
 
-Offen: Anbieter zweiter Ort samt AVV (Q87), Wächter-Dienst (AP-158), Netze und `pg_hba` (AP-155), Ernstfall-Übung (S8), Schritte nach Rückspielen (AP-165).
+**Stand 2026-11-16: blockiert.** S0–S6 sind gemergt (#180) und von Sirat bestätigt; S7 (Einbindung in die Aufstellung) ist mit AP-155 (#183) erledigt. Nicht `fertig`, weil vier Kriterien und die vereinbarte Vorführung genau das sind, was fehlt: Ablage am echten zweiten Ort, Alarm an Sirat, Schlüssel bei Sirat, Ernstfall-Übung (S8). Bisher hat keine Sicherung einen Server verlassen; „fertig“ würde das größte Pilot-Risiko (Bestellungen gibt es nur einmal) als gelöst zeigen. Belegt keinen WIP-Platz.
+
+**Weiter geht es, sobald:**
+- Anbieter für den zweiten Ort samt AVV gewählt ist (Q87) → Kriterien „Speicher mit Versionen und Sperre“ und „Schlüssel bei Sirat“;
+- der Wächter läuft ([AP-158](AP-158-waechter-von-aussen.md)) → Kriterium „Fehlschlag erzeugt Nachricht“;
+- der Testserver mit dem ersten Deployment steht ([AP-156](AP-156-deploy-befehl.md)) → S8 Ernstfall-Übung mit Stoppuhr.
+
+**Rest im Paket (S8 und Kleinteile):** Rückspielen im Ernstfall und Übung; `pnpm check:backup` als festes Werkzeug; Plausibilität des Abzugs (eine leere Datenbank gälte heute als Erfolg) und leere Fehler-Zuhörer an `stdin` in `apps/backup/src/pipeline.ts` (Funde aus dem Review von AP-155). Sicherungs-Image in der CI → Nachzug zu AP-155 (Schritt 8). Schritte nach Rückspielen → [AP-165](AP-165-nach-dem-rueckspielen.md); Löschregister → [AP-088](AP-088-loeschweg-betroffenenrechte.md).

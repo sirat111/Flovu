@@ -68,3 +68,7 @@ Aus dem Qualitätsaudit (Befunde E4-01, E4-06), gebaut auf Sirats Ansage vom 202
 - Abgelehnte Betreiber-Schlüssel auf `POST /invitations` werden je Quell-Adresse gezählt (10 je Minute, darüber 429 statt 401) und erzeugen höchstens eine Warnzeile `operator_key.rejected` je Fenster. Ein korrekter Schlüssel wird nie gedrosselt.
 - Die Adresse ist reiner Speicherschlüssel und steht in keiner Logzeile (Regel 8).
 
+## Nachtrag 2026-11-16 ([ADR 0061](0061-betrieb-hinter-dem-tuersteher.md))
+
+Im Proxy-Betrieb (`FLUVO_TRANSPORT=proxy`) kommt der echte Absender aus der Kopfzeile des Türstehers, dem `trustProxy` nur für die eine eingestellte Adresse (`FLUVO_TRUSTED_PROXY`) glaubt; alle Stufen je Quelle schlüsseln darauf, IPv6 je /64 — die Voraussetzung aus dem Nachtrag 2026-11-13 ist damit erfüllt. Die Bremse am Netzrand **ergänzt** D2, sie ersetzt sie nicht: Die Drossel bleibt prozesslokal, „ersetzt“ unter „Wann neu bewerten“ gilt nur noch für den Mehr-Instanz-Betrieb.
+
