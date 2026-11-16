@@ -1,0 +1,153 @@
+# Baut beide Ziele des Images (app, ops) je einmal und prüft genau diese Images mit
+# tools/image-check/cli.mjs (`pnpm check:image`) gegen eine Wegwerf-Datenbank wie in ci.yml (ADR 0059
+# Frage 3). Mit `publish: true` lädt der Lauf anschließend dieselben Images in die private GitHub
+# Container Registry und gibt ihren Digest aus — kein zweiter Bau. Aufgerufen nur aus image.yml.
+#
+# Bewusst kein `permissions`-Block: Die Rechte kommen vom aufrufenden Job (image.yml). Der Prüf-Lauf für
+# Pull Requests bekommt nur Leserechte; Schreibrecht auf die Registry hat allein der Hochlade-Job.
+#
+# Alle Zugangsdaten hier sind Wegwerf-Werte nur für den kurzlebigen CI-Container, keine Geheimnisse.
+# Actions sind auf Commit-SHA gepinnt (Kommentar = Release-Tag), dieselben wie in ci.yml.
+name: Image build
+
+on:
+  workflow_call:
+    inputs:
+      publish:
+        description: Geprüfte Images in die Registry laden (nur beim Lauf auf main)
+        type: boolean
+        required: true
+
+jobs:
+  build-and-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    env:
+      PGHOST: localhost
+      PGPORT: '5432'
+      # Die Prüfung läuft nur gegen eine Datenbank, deren Name auf _image_check endet.
+      PGDATABASE: fluvo_image_check
+      FLUVO_APP_USER: fluvo_app
+      FLUVO_APP_PASSWORD: ci-only-not-secret-app
+      FLUVO_MIGRATOR_USER: fluvo_migrator
+      FLUVO_MIGRATOR_PASSWORD: ci-only-not-secret-migrator
+
+    services:
+      postgres:
+        # Gleiches Image samt Digest wie docker-compose.yml.
+        image: postgis/postgis:17-3.5@sha256:01a6a70e41e6c4467c8f55f6063555ed72db2d6662cd0d571040d42eadaeb6f6
+        env:
+          POSTGRES_PASSWORD: ci-only-not-secret-superuser
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+          --health-start-period 10s
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      # Dasselbe Rollen-Skript wie lokal und in ci.yml.
+      - name: Create fluvo roles and database
+        run: |
+          docker exec -i \
+            -e POSTGRES_USER=postgres \
+            -e FLUVO_DB_NAME="$PGDATABASE" \
+            -e FLUVO_APP_USER \
+            -e FLUVO_APP_PASSWORD \
+            -e FLUVO_MIGRATOR_USER \
+            -e FLUVO_MIGRATOR_PASSWORD \
+            "${{ job.services.postgres.id }}" \
+            bash -s < docker/postgres/init/20-fluvo-roles.sh
+
+      # Die Image-Kennung (`--iidfile`) bindet Prüfung und Hochladen an genau dieses Bau-Ergebnis. Keine
+      # Bau-Herkunft als Anhang (`--provenance=false`): Das Image bleibt ein einzelnes Manifest. Die Labels
+      # nennen nur Repo und Commit; über das Repo-Label verknüpft GitHub das Paket mit diesem Repo.
+      - name: Build images
+        id: build
+        env:
+          COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          for target in ops app; do
+            docker build --target "$target" \
+              --build-arg FLUVO_APP_VERSION="${COMMIT_SHA:0:12}" \
+              --label org.opencontainers.image.source="$SOURCE_URL" \
+              --label org.opencontainers.image.revision="$COMMIT_SHA" \
+              --provenance=false \
+              --iidfile "$RUNNER_TEMP/$target.iid" \
+              -t "fluvo-$target:ci" .
+            echo "${target}_id=$(cat "$RUNNER_TEMP/$target.iid")" >> "$GITHUB_OUTPUT"
+          done
+          docker image ls fluvo-ops:ci
+          docker image ls fluvo-app:ci
+
+      # Direkt mit node statt `pnpm check:image`: pnpm installierte vor dem Lauf erst alle Pakete, die
+      # Prüfung braucht keine. Geprüft wird die Image-Kennung aus dem Bau, nicht ein Name, der zwischendurch
+      # umgehängt werden könnte. Die Container erreichen die Service-Datenbank über das Netz des Runners
+      # (localhost:5432). Zuerst ops: Die Migrationen laufen, dann startet der Server gegen die fertige
+      # Datenbank.
+      - name: Check image ops
+        env:
+          IMAGE_ID: ${{ steps.build.outputs.ops_id }}
+        run: node tools/image-check/cli.mjs "$IMAGE_ID" ops --network host
+
+      - name: Check image app
+        env:
+          IMAGE_ID: ${{ steps.build.outputs.app_id }}
+        run: node tools/image-check/cli.mjs "$IMAGE_ID" app --network host
+
+      # Ab hier nur beim Lauf auf main: dieselben Image-Kennungen unter der Commit-Kennung hochladen. Die
+      # Anmeldung erst jetzt, nach bestandener Prüfung; der Schlüssel ist das kurzlebige GITHUB_TOKEN.
+      - name: Log in to GitHub Container Registry
+        if: ${{ inputs.publish && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        env:
+          REGISTRY_TOKEN: ${{ github.token }}
+        run: printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+
+      # Ausgeliefert wird nach Digest (ADR 0059 Frage 3). Der Abgleich danach belegt, dass in der Registry
+      # das geprüfte Image liegt: Je nach Bild-Speicher von Docker ist die lokale Kennung die Konfiguration
+      # oder das Manifest des hochgeladenen Images. Das gilt für ein Image für eine Plattform; ein Bau für
+      # mehrere Plattformen ergäbe einen Index ohne `.config` und bräuchte einen anderen Abgleich.
+      - name: Push checked images
+        if: ${{ inputs.publish && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        env:
+          COMMIT_SHA: ${{ github.sha }}
+          OPS_ID: ${{ steps.build.outputs.ops_id }}
+          APP_ID: ${{ steps.build.outputs.app_id }}
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          {
+            echo "### Images in der Registry"
+            echo
+            echo "Commit \`$COMMIT_SHA\`"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          for target in ops app; do
+            if [ "$target" = ops ]; then id="$OPS_ID"; else id="$APP_ID"; fi
+            repo="ghcr.io/$owner/fluvo-$target"
+            docker tag "$id" "$repo:$COMMIT_SHA"
+            docker push "$repo:$COMMIT_SHA"
+            digest="$(docker buildx imagetools inspect "$repo:$COMMIT_SHA" --format '{{.Manifest.Digest}}')"
+            config="$(docker buildx imagetools inspect "$repo@$digest" --raw | jq -r '.config.digest')"
+            if [ "$id" != "$config" ] && [ "$id" != "$digest" ]; then
+              echo "::error::fluvo-$target: Registry-Image $digest ist nicht das geprüfte Image $id."
+              exit 1
+            fi
+            echo "fluvo-$target: $repo@$digest"
+            echo "- \`$repo@$digest\`" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      - name: Log out of GitHub Container Registry
+        if: ${{ always() && inputs.publish && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        run: docker logout ghcr.io

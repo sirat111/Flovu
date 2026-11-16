@@ -1,9 +1,12 @@
-# Baut bei Pull Requests, die das Image berühren, beide Ziele (app, ops) und prüft sie mit
-# tools/image-check/cli.mjs (`pnpm check:image`) gegen eine Wegwerf-Datenbank wie in ci.yml
-# (ADR 0059 Frage 3). Kein Hochladen, keine Anmeldung an einer Registry.
+# Baut und prüft das Image (ADR 0059 Frage 3); den Ablauf selbst enthält image-build.yml.
 #
-# Alle Zugangsdaten hier sind Wegwerf-Werte nur für den kurzlebigen CI-Container, keine Geheimnisse.
-# Actions sind auf Commit-SHA gepinnt (Kommentar = Release-Tag), dieselben wie in ci.yml.
+#   Pull Request  nur wenn er das Image berührt: bauen und prüfen, nichts hochladen, keine Anmeldung.
+#   main          nach jedem Merge mit Code: erst `pnpm check` und `pnpm audit` (ci.yml), dann bauen,
+#                 prüfen und genau die geprüften Images unter der Commit-Kennung in die private GitHub
+#                 Container Registry laden; der Digest steht im Protokoll und in der Zusammenfassung.
+#                 Merges nur mit Doku laufen nicht (die Stil-Dateien des Design-Systems gehören ins Image).
+#
+# Nur der Hochlade-Job darf in die Registry schreiben; alle anderen haben nur Leserechte.
 name: Image
 
 on:
@@ -16,86 +19,47 @@ on:
       - pnpm-workspace.yaml
       - '**/package.json'
       - .github/workflows/image.yml
+      - .github/workflows/image-build.yml
       - apps/api/demo/enable-ts.mjs
       - apps/api/demo/ts-extension-resolver.mjs
       - 'docker/postgres/init/**'
       - 'tools/image-check/**'
+  push:
+    branches: [main]
+    paths:
+      - '**'
+      - '!docs/**'
+      - '!**/*.md'
+      - '!.claude/**'
+      - 'docs/konzept/oberflaechen/design-system/*.css'
 
 permissions:
   contents: read
 
+# Auf main eine Gruppe je Commit: Kein Merge bricht den Lauf eines früheren ab, jeder geprüfte Stand
+# bekommt sein Image. Bei Pull Requests ersetzt ein neuer Stand den laufenden.
 concurrency:
-  group: image-${{ github.ref }}
-  cancel-in-progress: true
+  group: image-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build-and-check:
-    if: ${{ !github.event.pull_request.draft }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft }}
+    uses: ./.github/workflows/image-build.yml
+    with:
+      publish: false
 
-    env:
-      PGHOST: localhost
-      PGPORT: '5432'
-      # Die Prüfung läuft nur gegen eine Datenbank, deren Name auf _image_check endet.
-      PGDATABASE: fluvo_image_check
-      FLUVO_APP_USER: fluvo_app
-      FLUVO_APP_PASSWORD: ci-only-not-secret-app
-      FLUVO_MIGRATOR_USER: fluvo_migrator
-      FLUVO_MIGRATOR_PASSWORD: ci-only-not-secret-migrator
+  # Der Lauf auf main prüft selbst: ci.yml läuft nach dem Merge nicht von allein.
+  check:
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    uses: ./.github/workflows/ci.yml
 
-    services:
-      postgres:
-        # Gleiches Image samt Digest wie docker-compose.yml.
-        image: postgis/postgis:17-3.5@sha256:01a6a70e41e6c4467c8f55f6063555ed72db2d6662cd0d571040d42eadaeb6f6
-        env:
-          POSTGRES_PASSWORD: ci-only-not-secret-superuser
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 20
-          --health-start-period 10s
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-
-      # Dasselbe Rollen-Skript wie lokal und in ci.yml.
-      - name: Create fluvo roles and database
-        run: |
-          docker exec -i \
-            -e POSTGRES_USER=postgres \
-            -e FLUVO_DB_NAME="$PGDATABASE" \
-            -e FLUVO_APP_USER \
-            -e FLUVO_APP_PASSWORD \
-            -e FLUVO_MIGRATOR_USER \
-            -e FLUVO_MIGRATOR_PASSWORD \
-            "${{ job.services.postgres.id }}" \
-            bash -s < docker/postgres/init/20-fluvo-roles.sh
-
-      - name: Build images
-        env:
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          docker build --target ops --build-arg FLUVO_APP_VERSION="${HEAD_SHA:0:12}" -t fluvo-ops:ci .
-          docker build --target app --build-arg FLUVO_APP_VERSION="${HEAD_SHA:0:12}" -t fluvo-app:ci .
-          docker image ls fluvo-ops:ci
-          docker image ls fluvo-app:ci
-
-      # Direkt mit node statt `pnpm check:image`: pnpm installierte vor dem Lauf erst alle Pakete, die
-      # Prüfung braucht keine. Die Container erreichen die Service-Datenbank über das Netz des Runners
-      # (localhost:5432). Zuerst ops: Die Migrationen laufen, dann startet der Server gegen die fertige
-      # Datenbank.
-      - name: Check image ops
-        run: node tools/image-check/cli.mjs fluvo-ops:ci ops --network host
-
-      - name: Check image app
-        run: node tools/image-check/cli.mjs fluvo-app:ci app --network host
+  publish:
+    needs: check
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    uses: ./.github/workflows/image-build.yml
+    with:
+      publish: true
+    permissions:
+      contents: read
+      packages: write
