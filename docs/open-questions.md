@@ -291,11 +291,6 @@ Von einem externen CDN (z. B. Google Fonts) geladen, überträgt der Browser die
 **Beide Wege offen halten:** Font-Einbindung von Anfang an self-hosted.
 **Wer:** Entwicklung, im ersten Oberflächen-Code-AP.
 
-### Q60 · Markenprüfung „flovu“ (teilweise beantwortet)
-„fluvo“ kollidiert mit einer eingetragenen Marke; Sirat hat am 2026-11-16 „flovu“ gewählt ([ADR 0063](decisions/0063-produktname-flovu.md), Epic [AP-166](arbeitspakete/AP-166-umbenennung-flovu.md)). **Offen:** Anwaltsprüfung (nahe: FLOVUE, FLOV), dann Domain (ADR 0059 Frage 5) und welche internen Namen wechseln.
-**Beide Wege offen halten:** bis dahin nichts umbenennen, keine Domain kaufen.
-**Wer:** Sirat (Anwalt), danach Jarvis.
-
 ### Q61 · Test des Annahme-Screens mit einer echten Aushilfe beim Piloten
 Referenz-Screen und Design-System „Fokus" sind gegen Prüfwerkzeuge und WCAG AA abgenommen, aber noch **nicht mit einer echten Aushilfe** unter Stoßzeit getestet (Lesbarkeit, Klickwege, Jetzt-Leiste, Tippziele 52/44/64 px). Erst am realen Gerät (Q53) und mit einer Aushilfe belastbar; Ergebnisse fließen in Tippziele, Zeilenhöhen, Spalten zurück.
 **Beide Wege offen halten:** Maße und Farben über die Tokens justierbar.

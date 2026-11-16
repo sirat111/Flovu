@@ -14,7 +14,7 @@
 
 > Als Entwickler (Agent) will ich, dass Pakete und Bezeichner wie das Produkt heißen, damit niemand zwei Namen für dasselbe übersetzen muss.
 
-Ein **mechanischer Großumbau**: Paketnamen, Importe und Kommentare wechseln auf „flovu“. Das Verhalten ändert sich nicht; die vorhandenen Tests beweisen das. Ob diese Scheibe überhaupt gebaut wird, entscheidet Sirat in ADR 0063 (Empfehlung: ja, aber zuletzt).
+Ein **mechanischer Großumbau**: Paketnamen, Importe und Kommentare wechseln auf „flovu“. Das Verhalten ändert sich nicht; die vorhandenen Tests beweisen das. Sirat hat sie am 2026-11-16 beschlossen (ADR 0063, Option 2 mit C); gebaut wird sie zuletzt.
 
 **Vorführung:** `pnpm check` und `pnpm demo` laufen unverändert durch; `git grep -i fluvo -- apps packages tools` zeigt nur noch die Namen, die nach ADR 0063 bleiben.
 
@@ -71,7 +71,7 @@ Kein neues Verhalten: Phase 2 heißt hier „Probe, dass Modulgrenze und Prüfke
 
 ## Braucht von Sirat
 
-- Entscheidung in ADR 0063, ob Teil C umbenannt wird.
+- Code-Ansage.
 - Ein Fenster ohne parallele Arbeit; Ansage für `pnpm install`.
 
 ## Ergebnis

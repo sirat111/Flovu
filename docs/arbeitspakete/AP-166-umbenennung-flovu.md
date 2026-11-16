@@ -20,16 +20,16 @@ Sirat hat am 2026-11-16 entschieden, das Produkt umzubenennen. Anlass und Regist
 
 ## Einordnung
 
-- **Berührt:** [OFFEN] Q60 (Markenprüfung) · [STACK] ADR 0032 (Marke im Design-System) · ADR 0059 Frage 5 (Domain) · Regel 7 und „Migrationen nie ändern“ (Teil D, Teil E) · keine [FEST]-Entscheidung
+- **Berührt:** Q60 beantwortet (Anwalt hat „flovu“ freigegeben, 2026-11-16) · [STACK] ADR 0032 (Marke im Design-System) · ADR 0059 Frage 5 (Domain) · Regel 7 und „Migrationen nie ändern“ (Teil D, Teil E) · keine [FEST]-Entscheidung
 - **Business Brain:** offene Frage Q7 „Marke & Domain absichern“ in `meta/open-questions.md` nennt noch „fluvo“; Seitennamen wie „Preismodell fluvo“. Nachziehen ist Sache des Vault-Agenten (Auftrag unten).
-- **Nicht Teil dieses Pakets:** die Anwaltsprüfung selbst; Kauf der Domain (AP-152); Logo-Neugestaltung über den Schriftzug hinaus; Änderung der Historie (Teil E).
+- **Nicht Teil dieses Pakets:** Kauf der Domain (AP-152); Logo-Neugestaltung über den Schriftzug hinaus; Änderung der Historie (Teil E).
 
 ## Bedingungen für den Bau
 
-1. **Erst nach der Anwaltsprüfung von „flovu“.** Vorher wird keine Scheibe freigegeben. Fällt die Prüfung negativ aus, gilt das Epic mit einem neuen Namen neu.
+1. **Anwaltsprüfung positiv, ADR 0063 angenommen** (Sirat, 2026-11-16): Option 2 einschließlich C, Wortmarke klein „flovu“.
 2. **Je Scheibe nur, wenn keine andere Arbeit parallel denselben Bereich ändert.** Vor der Freigabe prüft Jarvis die offenen Zweige und Pull Requests (`gh pr list`, `git branch -r`).
 3. **AP-169 (Paketnamen) ist ein mechanischer Großumbau** über rund 1050 Dateien. Er läuft allein, in einem ruhigen Fenster, ohne andere offene Zweige; alles danach zweigt vom umbenannten `main` ab.
-4. **Teil D (AP-170, AP-172) vor dem Dienst des Testservers und vor AP-159.** Kommt die Anwaltsprüfung vor dem Bau von AP-155/AP-156, wird AP-170 vorgezogen und die Server-Vorlagen entstehen gleich mit „flovu“. Sonst nach deren Merge, mit dem Testserver in der Umstell-Liste.
+4. **AP-170 zuerst, vor dem Bau von AP-155/AP-156** (Sirat, 2026-11-16), damit die Server-Vorlagen gleich `FLOVU_*` tragen. AP-172 vor dem Dienst des Testservers und vor AP-159.
 5. **Wächter für echte Daten werden nie mechanisch umbenannt.** Hooks und `tools/db-guard` erkennen Pilot-Kopie und Sicherungen am Namen; benennt man Muster und Tests zusammen um, bleiben die Tests grün und der Schutz ist weg.
 
 ## Inventar (origin/main, 2026-11-16)
@@ -55,24 +55,24 @@ Vorschlag: Archiv, Übergaben, angenommene ADRs, Migrationen, fertige APs und Te
 - **Das Archiv ist „nicht maßgeblich“** (`CLAUDE.md`). Agenten lesen es nicht als Vorgabe; 967 Änderungen ohne Nutzen erzeugen nur Konflikte.
 - **Links bleiben gültig**, z. B. auf `0033-fluvo-kassiert-vorerst-nicht.md` aus 10 Stellen.
 
-Ausgleich: AP-168 setzt je einen Hinweissatz in `docs/archiv/README.md` und `CLAUDE.md` (Zeile zu `docs/decisions/`) („bis 2026-11 hieß das Produkt fluvo“; bei den ADRs Pflicht, weil sie anders als das Archiv als Vorgabe gelten) und Nachträge in ADR 0032 und ADR 0059, sobald ADR 0063 angenommen ist.
+Ausgleich: AP-168 setzt je einen Hinweissatz in `docs/archiv/README.md` und `CLAUDE.md` (Zeile zu `docs/decisions/`) („bis 2026-11 hieß das Produkt fluvo“; bei den ADRs Pflicht, weil sie anders als das Archiv als Vorgabe gelten); die Nachträge in ADR 0032 und ADR 0059 stehen seit 2026-11-16.
 
 ## Scheiben
 
 | Rang | AP | Scheibe | Code? |
 |---|---|---|---|
+| 2.93935 | [AP-170](AP-170-betriebsnamen-flovu.md) | D1 · Umgebungsvariablen mit Startsperre; Liste „bleibt“ | ja — Ansage steht aus |
 | 2.939671 | [AP-167](AP-167-sichtbare-marke-flovu.md) | A1 · Sichtbare Marke: App, Prototyp, Design-System | ja — Ansage steht aus |
 | 2.9396715 | [AP-171](AP-171-bon-logo-flovu.md) | A2 · Bon-Logo mit Schriftzug „flovu“ (Abnahme am Drucker) | ja — Ansage steht aus |
 | 2.939672 | [AP-168](AP-168-doku-betriebssystem-flovu.md) | B · Doku und Betriebssystem: CLAUDE.md, Agenten, Skills, Hooks, Cockpit | ja — Ansage steht aus (Hooks, Cockpit) |
-| 2.939673 | [AP-170](AP-170-betriebsnamen-flovu.md) | D1 · Umgebungsvariablen mit Startsperre; Liste „bleibt“ | ja — Ansage steht aus |
 | 2.9396735 | [AP-172](AP-172-images-tuersteher-flovu.md) | D2 · Images, Türsteher, Repo-Name | ja — Ansage steht aus |
 | 2.939674 | [AP-169](AP-169-paketnamen-flovu.md) | C · Paketnamen und Code-Bezeichner `@fluvo/*` → `@flovu/*` | ja — Ansage steht aus |
 
-Reihenfolge: A zuerst, weil sie das Einzige ist, was Restaurant und Gäste sehen. B direkt danach, damit Agenten den neuen Namen kennen. D vor dem Dienst des Testservers. C zuletzt und allein; ohne C bricht nichts, Sirat kann es auch weglassen (ADR 0063).
+Reihenfolge (Sirat, 2026-11-16): D1 zuerst, weil AP-155/AP-156 sonst Vorlagen mit alten Namen bauen. Danach A, weil nur sie Restaurant und Gäste sehen, und B, damit Agenten den neuen Namen kennen. Dann D2 vor dem Dienst des Testservers. C zuletzt und allein.
 
 ## Abnahmekriterien (Epic)
 
-- [ ] Anwaltsprüfung von „flovu“ liegt vor und ist positiv; ADR 0063 ist angenommen.
+- [x] Anwaltsprüfung von „flovu“ liegt vor und ist positiv; ADR 0063 ist angenommen (2026-11-16).
 - [ ] Alle Scheiben sind `fertig (geprüft)` oder bewusst `verworfen`.
 - [ ] Ein Prüfskript vergleicht alle Treffer von `git grep -i fluvo` mit einer Liste erlaubter Muster (Teil E, „Bleibt `fluvo`“ aus AP-170, Startsperre, Umbenennungs-Skript); jeder Name auf „bleibt“ kommt genauso oft vor wie vorher. Die Liste steht in `docs/entwicklung.md`.
 - [ ] Kein laufendes Gerät hat durch die Umbenennung seine Anmeldung oder seine Offline-Daten verloren.
@@ -87,14 +87,13 @@ Reihenfolge: A zuerst, weil sie das Einzige ist, was Restaurant und Gäste sehen
 
 ## Braucht von Sirat
 
-- Anwaltsprüfung „flovu“ beauftragen (angefragt 2026-11-16).
-- Entscheidung zu den internen Bezeichnern laut ADR 0063 (Option 1, 2, 2 ohne C oder 3).
-- Ob D vorgezogen wird, falls die Anwaltsprüfung vor AP-155/AP-156 kommt; ob die Startsperre dauerhaft bleibt.
-- Repo auf GitHub umbenennen (AP-172).
-- Domain erst nach der Anwaltsprüfung kaufen (ADR 0059 Frage 5, AP-152).
+- Entschieden 2026-11-16: Anwaltsprüfung positiv; Option 2 mit C; AP-170 zuerst; Startsperre dauerhaft; Wortmarke klein; Briefing durch Jarvis umgestellt.
+- Code-Ansage je Scheibe (offen).
+- Repo auf GitHub umbenennen (AP-172, Sirat).
+- Domain „flovu“ kaufen (ADR 0059 Frage 5 Weg A, AP-152).
 
 ## Ergebnis
 
 Wird beim Abschluss ausgefüllt.
 
-**Auftrag an den Vault-Agenten (führt Sirat im Business Brain aus):** „Produktname ab 2026-11-16 ‚flovu‘ (vorbehaltlich Anwaltsprüfung). Offene Frage Q7 ‚Marke & Domain absichern‘ auf flovu umstellen: Kollision ‚fluvo‘ mit eingetragener Marke eines Schwimmbadtechnik-Herstellers (DPMA, EUIPO, Software-Klassen), flovu.de/.eu/.ch/.io/.app frei, .com geparkt, .net belegt; Nähe zu FLOVUE (Philips, Kl. 9) und FLOV (flov technologies) zur Anwaltsprüfung. Seiten mit ‚fluvo‘ im Namen erst nach positiver Prüfung umbenennen.“
+**Auftrag an den Vault-Agenten (führt Sirat im Business Brain aus):** „Produktname ab 2026-11-16 ‚flovu‘ (Anwalt hat ihn freigegeben). Offene Frage Q7 ‚Marke & Domain absichern‘ auf flovu umstellen: Kollision ‚fluvo‘ mit eingetragener Marke eines Schwimmbadtechnik-Herstellers (DPMA, EUIPO, Software-Klassen), flovu.de/.eu/.ch/.io/.app frei, .com geparkt, .net belegt; Nähe zu FLOVUE (Philips, Kl. 9) und FLOV (flov technologies) zur Anwaltsprüfung. Seiten mit ‚fluvo‘ im Namen umbenennen.“

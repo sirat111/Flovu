@@ -32,7 +32,7 @@ Der Produktname in Fließtext und in den Namen der Skills wird „flovu“. Tech
 - 9 Skill-Ordner `.claude/skills/fluvo-*` → `flovu-*` samt Feld `name:` im Kopf jeder `SKILL.md`, dazu alle Verweise in `CLAUDE.md`, `.claude/` und `docs/` ohne Teil E. Skill-Namen in Code-Kommentaren zieht AP-169 nach; in Migrationen bleiben sie.
 - `docs/` ohne Teil E: offene APs (fertige APs und Testprotokolle bleiben als Historie), `konzept` (ohne Oberflächen, die gehören zu AP-167), `entwicklung.md`, `open-questions.md`, `roadmap.md`, `code-uebersicht.md`, `betrieb-*.md`, `betrieb-deployment.html`, `berichte/`; dazu `README.md` an der Wurzel und der Titel in `tools/konzept-html/build.mjs`.
 - `FLUVO_BUSINESS_BRAIN` (Sitzungs-Hook, nur Sirats Rechner): mit Sirat entscheiden, ob er mit umbenannt wird.
-- Hinweissatz in `docs/archiv/README.md` und `CLAUDE.md` (Zeile zu `docs/decisions/`); Nachträge in ADR 0032 und ADR 0059 (Frage 5) mit Verweis auf ADR 0063.
+- Hinweissatz in `docs/archiv/README.md` und `CLAUDE.md` (Zeile zu `docs/decisions/`). Die Nachträge in ADR 0032 und ADR 0059 stehen schon (2026-11-16).
 - Neuer Abschnitt in `docs/entwicklung.md`: „Namen, die bewusst `fluvo` bleiben“ (aus ADR 0063).
 
 ## Abnahmekriterien
@@ -41,7 +41,7 @@ Der Produktname in Fließtext und in den Namen der Skills wird „flovu“. Tech
 - [ ] Die 9 Skills heißen `flovu-*` (Ordner und `name:`); jeder Verweis in `CLAUDE.md`, `.claude/` und `docs/` ohne Teil E zeigt auf einen existierenden Skill (Prüfskript, kein toter Name).
 - [ ] `.claude/hooks/test/pilot-guards.test.mjs` ist **unverändert** und grün; die übrigen Hook-Tests sind grün.
 - [ ] Cockpit startet und zeigt die APs wie vorher.
-- [ ] Hinweissätze und ADR-Nachträge stehen; der Abschnitt „Namen, die bleiben“ steht in `docs/entwicklung.md`.
+- [ ] Hinweissätze stehen; der Abschnitt „Namen, die bleiben“ steht in `docs/entwicklung.md`.
 - [ ] `pnpm check` grün, `pnpm check:docs` grün.
 
 ## Team
@@ -50,13 +50,12 @@ Der Produktname in Fließtext und in den Namen der Skills wird „flovu“. Tech
 |---|---|---|
 | 1 | `doc-updater` | Doku und Betriebssystem umstellen |
 | 2 | `code-reviewer` + `security-reviewer` | Hooks (Wächter) und Cockpit |
-| 3 | `architect` | Nachträge zu ADR 0032 und 0059 |
 
 ## Schritte
 
 1. Skill-Ordner umbenennen, Verweise nachziehen, Prüfskript auf tote Skill-Namen.
 2. Fließtext in Betriebssystem und Doku; technische Namen stehen lassen.
-3. Hinweissätze, Nachträge, Abschnitt „Namen, die bleiben“.
+3. Hinweissätze, Abschnitt „Namen, die bleiben“.
 
 ## Arbeitszyklus
 
@@ -69,8 +68,7 @@ Der Produktname in Fließtext und in den Namen der Skills wird „flovu“. Tech
 
 ## Braucht von Sirat
 
-- Positive Anwaltsprüfung (Epic AP-166).
-- Briefing selbst ändern (Liste in ADR 0063).
+- Code-Ansage. Briefing ist schon umgestellt (2026-11-16).
 - Sein Agenten-Gedächtnis außerhalb des Repos verweist auf Skill-Namen; Jarvis passt die Einträge an, wenn Sirat zustimmt.
 
 ## Ergebnis

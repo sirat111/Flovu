@@ -20,7 +20,7 @@ Alles, was Restaurant und Personal in der App sehen, heißt danach „flovu“. 
 
 ## Einordnung
 
-- **Berührt:** [STACK] ADR 0032 (Marke über Design-System) · [OFFEN] Q60 · ADR 0063
+- **Berührt:** [STACK] ADR 0032 (Marke über Design-System) · ADR 0063 (angenommen; Q60 beantwortet)
 - **Business Brain:** Q7 „Marke & Domain absichern“ (`meta/open-questions.md`)
 - **Nicht Teil dieses Pakets:** Bon-Logo (AP-171); Paketnamen und Kommentare (AP-169); Browser-Speicher, Cookie, Umgebungsvariablen (AP-170); neue Farben oder ein neues Bildzeichen — die Welle bleibt, die App-Icons zeigen nur sie.
 
@@ -67,8 +67,7 @@ Alles, was Restaurant und Personal in der App sehen, heißt danach „flovu“. 
 
 ## Braucht von Sirat
 
-- Positive Anwaltsprüfung und angenommener ADR 0063 (Epic AP-166).
-- Schreibweise der Wortmarke: klein „flovu“ wie bisher „fluvo“? (angefragt 2026-11-16)
+- Code-Ansage. Wortmarke klein „flovu“ (Sirat, 2026-11-16).
 
 ## Ergebnis
 

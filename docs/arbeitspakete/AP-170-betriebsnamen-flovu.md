@@ -6,7 +6,7 @@
 - **Roadmap-Schritt:** Stufe 3 (vor dem Pilot-Start)
 - **Entsteht Code?** ja — Ansage steht aus
 - **Phase:** —
-- **Rang:** 2.939673 — Risiko: jede Umgebung mit alten Namen muss später im Betrieb umgestellt werden; vor dem ersten Server-Betrieb am billigsten
+- **Rang:** 2.93935 — Notwendigkeit: vor AP-155/AP-156, sonst bauen die Server-Vorlagen mit alten Namen (Sirat, 2026-11-16)
 - **Epic:** AP-166
 - **In Arbeit seit:** — · **Fertig am:** —
 
@@ -26,16 +26,16 @@ Teil D, erste Scheibe. Grundsatz nach ADR 0063 (Empfehlung): **Was nur Konfigura
 
 ## Vorbedingungen
 
-- ADR 0063 angenommen, Anwaltsprüfung positiv.
+- ADR 0063 angenommen, Anwaltsprüfung positiv (2026-11-16).
 - **Kein offener Zweig ändert Umgebungsvariablen**, Compose, CI, `deploy/` oder `tools/throwaway-db` — heute betrifft das AP-154, AP-155, AP-156, AP-157, AP-160 und AP-165.
-- **Zeitpunkt:** Kommt die Anwaltsprüfung vor dem Bau von AP-155/AP-156, wird diese Scheibe vorgezogen und die Server-Vorlagen entstehen gleich mit `FLOVU_*`. Sonst danach und **vor dem ersten Dienst des Testservers** — beim ersten Deploy über die Umbenennung startet ein automatisches Zurück das alte Image mit der neuen Umgebungsdatei und scheitert (ADR 0059: bei Fehler vorige Fassung starten). Der Deploy-Befehl muss dafür je Image-Fassung eine eigene Umgebungsdatei führen, oder dieser Deploy läuft, bevor der Server Dienst tut.
+- **Zeitpunkt (Sirat, 2026-11-16):** vor dem Bau von AP-155/AP-156, damit die Server-Vorlagen gleich `FLOVU_*` tragen und kein Deploy über die Umbenennung nötig ist.
 
 ## Übergang und Risiken
 
 | Was | Übergangsweg | Risiko, wenn man es falsch macht |
 |---|---|---|
 | 66 Variablen `FLUVO_*` (Programm, `packages/db`, `apps/backup`, `apps/api/ops`, Demo und Seed, `drizzle.config.ts`, `tools/*.mjs`, Vite `FLUVO_APP_VERSION` als Build-Argument, `ENV` und Konstante, e2e `FLUVO_E2E_PORT`; `docker-compose.yml`, `.github/workflows/*.yml`, Init-Skripte `20-fluvo-roles.sh` und `30-fluvo-backup-role.sh`, `throwaway-db.mjs`) | Harter Wechsel in einem Commit. Die Init-Skripte behalten ihren Dateinamen, lesen aber die neuen Variablen; bestehende Volumes brauchen dafür nichts (sie laufen nur beim ersten Anlegen). | **Alte `.env` brechen laut** bei Pflicht-Variablen und in Compose (`:?`), **still** bei allen mit Vorgabewert: `FLUVO_TRANSPORT` fällt auf `direct` (ADR 0061), Zeitlimits in `packages/db/src/pool.ts`, Fristen, Lock-Modus und Zeitplan der Sicherung (`apps/backup/src/config.ts`), Meldeweg auf `log` (`apps/api/src/error-report/env.ts`), `FLUVO_APP_VERSION` auf „dev“. |
-| **Startsperre** | Jeder Einstieg prüft eine **feste Liste** der alten Namen (kein Präfix — `FLUVO_BUSINESS_BRAIN` aus Sirats Umgebung für den Sitzungs-Hook darf keinen Server stoppen) und bricht mit Liste der Namen ab, ohne Werte. Einstiege einzeln im Plan. Für den Türsteher (liest `FLUVO_HSTS_SECONDS`, `FLUVO_PUBLIC_HTTPS_PORT` ohne eigenen Code; HSTS fiele still auf 1 Tag) prüft der Deploy-Befehl die Umgebungsdatei. Die Sperre wird nach einer Frist entfernt (Datum im Plan) oder steht auf der Liste „bleibt“. | Ohne Sperre läuft alles mit Vorgaben weiter und niemand merkt es. |
+| **Startsperre** | Jeder Einstieg prüft eine **feste Liste** der alten Namen (kein Präfix — `FLUVO_BUSINESS_BRAIN` aus Sirats Umgebung für den Sitzungs-Hook darf keinen Server stoppen) und bricht mit Liste der Namen ab, ohne Werte. Einstiege einzeln im Plan. Für den Türsteher (liest `FLUVO_HSTS_SECONDS`, `FLUVO_PUBLIC_HTTPS_PORT` ohne eigenen Code; HSTS fiele still auf 1 Tag) prüft der Deploy-Befehl die Umgebungsdatei. Die Sperre bleibt dauerhaft (Sirat, 2026-11-16) und steht deshalb auf der Liste „bleibt“. | Ohne Sperre läuft alles mit Vorgaben weiter und niemand merkt es. |
 | Hook-Sperre `FLUVO_BACKUP_DIR` (`.claude/hooks/pre-bash-guard.mjs`) | In der Übergangszeit **beide** Namen sperren. | Agenten dürften Sicherungen lesen; was ein Agent liest, geht an den KI-Anbieter. |
 | Filter in `tools/throwaway-db/throwaway-db.mjs` (wirft `FLUVO_*` hinaus) | Beide Präfixe filtern. | Eine Wegwerf-Datenbank zielte auf die echte. |
 | `.env`-Dateien in Entwicklung, Pilot-Kopie, Worktrees, Testserver; Geheimnisse in GitHub; `.env.example` | Sirat stellt selbst um (Agenten dürfen `.env*` nicht lesen, auch nicht `.env.example`). Ein kleines Skript benennt Schlüssel um, ohne Werte anzuzeigen. Umstell-Liste je Umgebung im Plan. | Halb umgestellte Datei → stille Vorgaben, siehe oben. |
@@ -68,7 +68,7 @@ Teil D, erste Scheibe. Grundsatz nach ADR 0063 (Empfehlung): **Was nur Konfigura
 
 | Reihenfolge | Agent / Skill | Wofür |
 |---|---|---|
-| 1 | `architect` + `planner` | Einstiege, Umstell-Liste, Frist der Sperre |
+| 1 | `architect` + `planner` | Einstiege, Umstell-Liste |
 | 2 | `tdd-guide` | Startsperre zuerst |
 | 3 | `security-reviewer` + `silent-failure-hunter` | stille Vorgaben, Hook-Wächter |
 | 4 | `database-reviewer` | keine Rolle, Datenbank, kein Volume berührt |
@@ -84,8 +84,7 @@ Teil D, erste Scheibe. Grundsatz nach ADR 0063 (Empfehlung): **Was nur Konfigura
 
 ## Braucht von Sirat
 
-- Positive Anwaltsprüfung; Entscheidung in ADR 0063, welche Namen bleiben.
-- Ob die Startsperre dauerhaft bleibt oder nach einer Frist entfällt.
+- Code-Ansage (Entscheidungen liegen vor, ADR 0063).
 - Umstellen der eigenen `.env`-Dateien, von `.env.example` und der Geheimnisse in GitHub und auf dem Server.
 
 ## Ergebnis

@@ -1,8 +1,8 @@
 # 0063 · Produktname „flovu“ statt „fluvo“
 
-- **Status:** vorgeschlagen — Produktname von Sirat am 2026-11-16 entschieden, **vorbehaltlich Anwaltsprüfung**; Umfang der internen Namen offen (unten).
+- **Status:** angenommen — Sirat 2026-11-16: Anwaltsprüfung positiv, Option 2 mit C, Wortmarke klein „flovu“.
 - **Datum:** 2026-11-16
-- **Stufe:** [STACK] — der Produktname ist im Briefing keine [FEST]-Entscheidung (§2 nennt ihn nicht; „fluvo“ steht dort nur im Wortlaut von Punkt 17 und 20). Berührt [OFFEN] Q60, ADR 0032, ADR 0059 Frage 5.
+- **Stufe:** [STACK] — der Produktname ist im Briefing keine [FEST]-Entscheidung (§2 nennt ihn nicht; „fluvo“ steht dort nur im Wortlaut von Punkt 17 und 20). Beantwortet Q60; berührt ADR 0032, ADR 0059 Frage 5.
 - **Entschieden von:** Sirat
 
 ## Anlass
@@ -22,11 +22,13 @@ Domains „flovu“: .de, .eu, .ch, .io, .app frei; .com geparkt; .net seit 01/2
 
 ## Entscheidung
 
-1. **Das Produkt heißt „flovu“** (Sirat, 2026-11-16) — **vorbehaltlich einer positiven Anwaltsprüfung**. Vorher wird nichts umbenannt und keine Domain gekauft (Q60). Fällt die Prüfung negativ aus, wird dieser ADR durch einen neuen mit anderem Namen ersetzt.
+1. **Das Produkt heißt „flovu“**, Wortmarke klein geschrieben (Sirat, 2026-11-16). Der Anwalt hat den Namen am 2026-11-16 freigegeben (Q60 beantwortet).
 2. **Historie bleibt „fluvo“** (Teil E, unten).
-3. **Interne Namen:** Vorschlag Option 2 mit dem Grundsatz *„Was nur Konfiguration ist und bei jedem Start neu gelesen wird, wird umbenannt. Was gespeichert ist, in eingecheckten Migrationen steht oder woran ein Wächter echte Daten erkennt, behält `fluvo`.“* — **Sirat entscheidet.**
+3. **Interne Namen: Option 2 einschließlich C** (Sirat, 2026-11-16) mit dem Grundsatz *„Was nur Konfiguration ist und bei jedem Start neu gelesen wird, wird umbenannt. Was gespeichert ist, in eingecheckten Migrationen steht oder woran ein Wächter echte Daten erkennt, behält `fluvo`.“*
+4. **Umgebungsvariablen zuerst:** AP-170 wird vor dem Bau von AP-155/AP-156 umgesetzt, damit die Server-Vorlagen gleich `FLOVU_*` tragen. Die Startsperre gegen alte Namen bleibt dauerhaft.
+5. **Briefing:** Produktname nach der Liste unten umgestellt (von Sirat freigegeben, 2026-11-16). Das Repo auf GitHub benennt Sirat selbst um.
 
-Umgesetzt wird in sechs Scheiben nach [AP-166](../arbeitspakete/AP-166-umbenennung-flovu.md): A sichtbar (App, Bon-Logo) → B Doku/Betriebssystem → D Betrieb (Umgebungsvariablen; Images, Türsteher, Repo) → C Paketnamen (zuletzt, allein, ruhiges Fenster).
+Umgesetzt wird in sechs Scheiben nach [AP-166](../arbeitspakete/AP-166-umbenennung-flovu.md): D1 Umgebungsvariablen zuerst, dann A sichtbar (App, Bon-Logo) und B Doku/Betriebssystem, dann D2 Images, Türsteher, Repo, zuletzt C Paketnamen (allein, ruhiges Fenster).
 
 ## Umfang
 
@@ -64,21 +66,21 @@ Archiv, Übergaben, angenommene ADRs, eingecheckte Migrationen und `open-questio
 
 Ausgleich: je ein Hinweissatz in `docs/archiv/README.md` und `CLAUDE.md` (Zeile zu `docs/decisions/`) („bis 2026-11 hieß das Produkt fluvo“), AP-168.
 
-## Folgen für andere ADRs (Nachträge erst bei Annahme, AP-168)
+## Folgen für andere ADRs (Nachträge eingetragen 2026-11-16)
 
 | ADR | Was heute steht | Was sich ändert |
 |---|---|---|
 | [0032](0032-design-system-fokus.md) Design-System „Fokus“ | „Ändert sich die Marke, ändern sich nur die `--brand-*`-Tokens.“ | Stimmt nicht mehr ganz: Die Farben können bleiben, aber es ändern sich **Wortmarke** (`icons.tsx`, Prototyp), **Bon-Logo** als Bild (`packages/modules/printing/src/logo.ts`, neu rastern, am Drucker prüfen), das Claude-Design-System „fluvo Fokus“ (Name, Markenbuch, Logos) und der Skill-Name `fluvo-design-system` → `flovu-design-system`. |
-| [0059](0059-pilot-betrieb-server-auslieferung-sicherung.md) Frage 5 Domain | Empfehlung A (eigene Domain), wenn Q60 vor dem Kauf geklärt ist, sonst B (markenneutral); Drucker tragen die Domain fest ein. | Q60 heißt jetzt „Anwaltsprüfung flovu“. Positiv vor dem Einrichten der Drucker → A mit einer flovu-Domain (AP-152). Dauert die Prüfung länger, als die Server-Einrichtung warten kann → B, damit kein Drucker zweimal umgestellt wird. Text „nicht ‚fluvo‘“ in Weg B wird „nicht ‚flovu‘“. |
+| [0059](0059-pilot-betrieb-server-auslieferung-sicherung.md) Frage 5 Domain | Empfehlung A (eigene Domain), wenn Q60 vor dem Kauf geklärt ist, sonst B (markenneutral); Drucker tragen die Domain fest ein. | Q60 ist beantwortet, bevor eine Domain gekauft und ein Drucker eingerichtet ist → **Weg A** mit einer flovu-Domain (AP-152). |
 
-## Folgen für das Briefing — nur Liste, Sirat ändert selbst
+## Folgen für das Briefing — umgestellt 2026-11-16 (Sirats Freigabe)
 
-| Zeile | Stelle | Art | Vorschlag |
+| Zeile | Stelle | Art | Änderung |
 |---|---|---|---|
 | 1, 4, 23, 194, 213, 241 | Titel, Zweck, „Die Idee“, Auftragsverarbeiter, Fahrer-PWA, Regeln für Agenten | Produktname im Text | → „flovu“ |
 | 67, 72 | [FEST] 17 und 20 | Produktname im Wortlaut | → „flovu“; die Entscheidungen selbst ändern sich nicht |
 | 216 | „Abrechnung der fluvo-Kunden“ | Produktname im Text | → „flovu-Kunden“ |
-| 124 | Ordnerbaum `fluvo/` (§5.1) | Wurzel des Repos | → `flovu/`, sobald das Repo umbenannt ist; der lokale Ordner bleibt `fluvo` |
+| 124 | Ordnerbaum `fluvo/` (§5.1) | Wurzel des Repos | → `flovu/` (Repo wird umbenannt); der lokale Ordner bleibt `fluvo` |
 | 7 | `[[Preismodell fluvo]]` | Verweis auf Vault-Seite | bleibt, bis der Vault-Agent die Seite umbenennt |
 | 254 | `outputs/fluvo/pitch/build_deck.js` | Pfad im Vault | bleibt, bis der Vault-Agent den Ordner umbenennt |
 
@@ -86,7 +88,7 @@ Ausgleich: je ein Hinweissatz in `docs/archiv/README.md` und `CLAUDE.md` (Zeile 
 
 | Ort | Was | Wer |
 |---|---|---|
-| Business Brain | Q7 „Marke & Domain absichern“, Seiten mit „fluvo“ im Namen | Vault-Agent, Auftrag in AP-166; Seiten erst nach positiver Prüfung umbenennen |
+| Business Brain | Q7 „Marke & Domain absichern“, Seiten mit „fluvo“ im Namen | Vault-Agent, Auftrag in AP-166 |
 | Claude-Design-System „fluvo Fokus“ | Name, Wortmarke, Logos, Markenbuch | Sirat bzw. Jarvis mit AP-167 |
 | GitHub-Repo `sirat111/Fluvo` | Name, `origin` in allen Klonen | Sirat, zuletzt in AP-172 |
 | Container-Registry | `ghcr.io/sirat111/fluvo-app`, `fluvo-ops`, `fluvo-backup` | neue Pakete `flovu-*`; alte bleiben für das Zurückrollen liegen (AP-172) |
@@ -101,14 +103,14 @@ Keine der zehn Regeln berührt, kein neuer Dienst, kein neuer Unterauftragsverar
 - **Einfacher:** Markt, Domain und Bon tragen einen Namen ohne bekannten Konflikt; je früher, desto weniger Drucker, Server und Tablets tragen den alten.
 - **Schwerer:** Bei Option 1 und 2 bleibt eine dauerhafte Mischung; die Liste „Namen, die bleiben“ in `docs/entwicklung.md` muss gepflegt werden. Sechs Scheiben binden Zeit vor dem Pilot-Start.
 
-## Was Sirat entscheidet
+## Was Sirat entschieden hat (2026-11-16)
 
-1. Anwaltsprüfung von „flovu“ beauftragen, einschließlich FLOVUE und FLOV.
-2. Umfang der internen Namen: Option 1, 2, 2 ohne C oder 3.
-3. Briefing nach der Liste oben selbst ändern.
+1. Anwaltsprüfung von „flovu“: positiv.
+2. Umfang der internen Namen: Option 2 einschließlich C.
+3. AP-170 vor AP-155/AP-156; Startsperre dauerhaft.
+4. Wortmarke klein „flovu“.
+5. Briefing durch Jarvis umstellen; Repo auf GitHub benennt Sirat um.
 
 ## Wann neu bewerten
 
-- Die Anwaltsprüfung ist negativ oder nennt Auflagen → neuer ADR mit neuem Namen.
 - Ein Inhaber von FLOVUE, FLOV oder FLUVO widerspricht oder mahnt ab.
-- Bevor die Domain gekauft oder in den ersten Drucker eingetragen wird.

@@ -48,7 +48,7 @@ Das Logo auf dem Bon ist ein festes 1-Bit-Bild (Welle + Schriftzug, 320 × 55 Pu
 
 ## Braucht von Sirat
 
-- Positive Anwaltsprüfung (Epic AP-166); Zeit am Drucker für die Abnahme.
+- Code-Ansage; Zeit am Drucker für die Abnahme.
 
 ## Ergebnis
 
