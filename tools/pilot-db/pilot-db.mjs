@@ -26,15 +26,18 @@ function assertIdentifier(value, label) {
 }
 
 const sqlFile = (name) => readFileSync(new URL(`./sql/${name}`, import.meta.url), 'utf8');
+// Die Prüfungen nach dem Zurückspielen teilt sich das Werkzeug mit dem Sicherungs-Container (ADR 0062).
+const checkFile = (name) =>
+  readFileSync(new URL(`../../apps/backup/src/database/sql/${name}`, import.meta.url), 'utf8');
 
 export const CREATE_RESTORE_DATABASE_SQL = sqlFile('create-restore-database.sql');
 export const GRANT_RESTORE_DATABASE_SQL = sqlFile('grant-restore-database.sql');
 export const DROP_RESTORE_DATABASE_SQL = sqlFile('drop-restore-database.sql');
 export const LIST_DATABASES_SQL = sqlFile('list-databases.sql');
-export const SECURITY_CATALOGUE_SQL = sqlFile('security-catalogue.sql');
-export const TENANT_CONTEXT_PROBE_SQL = sqlFile('tenant-context-probe.sql');
-export const OWNERSHIP_SQL = sqlFile('ownership.sql');
-export const MIGRATION_STATE_SQL = sqlFile('migration-state.sql');
+export const SECURITY_CATALOGUE_SQL = checkFile('security-catalogue.sql');
+export const TENANT_CONTEXT_PROBE_SQL = checkFile('tenant-context-probe.sql');
+export const OWNERSHIP_SQL = checkFile('ownership.sql');
+export const MIGRATION_STATE_SQL = checkFile('migration-state.sql');
 
 // Sichern und Zurückspielen nur in einer Pilot-Kopie: echte Pilot-Daten gehören nie in die
 // Entwicklungs-DB, und eine Pilot-DB ohne eigenes Docker-Projekt teilte sich das Volume mit der

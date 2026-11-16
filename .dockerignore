@@ -18,6 +18,10 @@
 !apps/api/demo/ts-extension-resolver.mjs
 !apps/api/ops/*.ts
 
+# Sicherungs-Container (ADR 0062): TypeScript-Quellen und seine festen SQL-Abfragen.
+!apps/backup/src/**/*.ts
+!apps/backup/src/database/sql/*.sql
+
 # Kern, Datenbank, Schemas und Module: TypeScript-Quellen; Migrationen und drizzle-Konfiguration für ops.
 !packages/*/src/**/*.ts
 !packages/modules/*/src/**/*.ts

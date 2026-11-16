@@ -53,6 +53,8 @@ Diese Namen stehen darin:
 | `FLUVO_APP_PASSWORD` | Passwort der Laufzeitrolle |
 | `FLUVO_MIGRATOR_USER` | Name der Eigentümer-Rolle (siehe Abschnitt 4) |
 | `FLUVO_MIGRATOR_PASSWORD` | Passwort der Eigentümer-Rolle |
+| `FLUVO_BACKUP_USER` | Name der Sicherungsrolle (`fluvo_backup`, siehe Abschnitt 4) |
+| `FLUVO_BACKUP_PASSWORD` | Passwort der Sicherungsrolle |
 
 > **Wichtig:** `.env`-Dateien fasst nur du an. Agenten dürfen sie nie lesen oder schreiben.
 
@@ -193,12 +195,13 @@ Vorher prüft ein Wächter (`tools/db-guard/cli.mjs`), ob überhaupt zurückgese
 
 Zurücksetzen brauchst du, wenn sich das Einrichtungs-Skript `docker/postgres/init/20-fluvo-roles.sh` geändert hat. Dieses Skript läuft nämlich **nur bei einer leeren Datenbank**. Solange alte Daten da sind, greift eine Änderung darin nicht — deshalb der Neuaufbau.
 
-### Zwei Rollen (getrennt, mit Absicht)
+### Drei Rollen (getrennt, mit Absicht)
 
 Eine „Rolle" ist ein Datenbank-Benutzer mit bestimmten Rechten.
 
 - **`fluvo_migrator`** — die **Eigentümer-Rolle**. Ihr gehört die Datenbank, sie legt Tabellen an und führt Migrationen aus (Migration = ein Schritt, der die Struktur der Datenbank verändert).
 - **`fluvo_app`** — die **Laufzeitrolle**, mit der die Anwendung im Betrieb arbeitet. Sie hat bewusst keine Sonderrechte und darf die Zeilen-Sicherheit (Row-Level-Security, die jede Zeile einem Tenant zuordnet) **nicht** umgehen. So ist sichergestellt, dass die Mandantentrennung wirklich greift.
+- **`fluvo_backup`** — die **Sicherungsrolle** ([ADR 0062](decisions/0062-sicherung-zugang-ort-zeitplan.md)). Sie darf alles lesen, auch über alle Restaurants hinweg, aber nichts schreiben; nur der Sicherungs-Container meldet sich mit ihr an. Eine Datenbank, die vor ihrer Einführung angelegt wurde, bekommt sie einmal mit `pnpm db:backup-role` (vorher `FLUVO_BACKUP_USER` und `FLUVO_BACKUP_PASSWORD` in `.env` eintragen); ohne sie scheitern die DB-Tests der Sicherung mit einem Hinweis.
 
 PostGIS ist aktiv. Die Datenbank ist nur von deinem eigenen Rechner erreichbar (Adresse `127.0.0.1`), nie aus dem Netz.
 

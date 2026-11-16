@@ -19,6 +19,8 @@ const complete = (): Record<string, string> => ({
   FLUVO_APP_PASSWORD: SECRET_APP,
   FLUVO_MIGRATOR_USER: 'fluvo_migrator',
   FLUVO_MIGRATOR_PASSWORD: 'erfunden-migrator-geheimnis-8b1f',
+  FLUVO_BACKUP_USER: 'fluvo_backup',
+  FLUVO_BACKUP_PASSWORD: 'erfunden-backup-geheimnis-5e0d',
 });
 
 const flagged = (env: Record<string, string | undefined>): Record<string, string | undefined> => ({

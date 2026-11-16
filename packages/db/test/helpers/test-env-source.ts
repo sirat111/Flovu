@@ -10,6 +10,9 @@ export const REQUIRED_TEST_ENV = [
   'FLUVO_APP_PASSWORD',
   'FLUVO_MIGRATOR_USER',
   'FLUVO_MIGRATOR_PASSWORD',
+  // Nur lesende Sicherungsrolle (ADR 0062); ihre Tests melden sich mit ihr an.
+  'FLUVO_BACKUP_USER',
+  'FLUVO_BACKUP_PASSWORD',
 ] as const;
 
 // Setzt nur ein Werkzeug mit eigener Datenbank (`pnpm check:throwaway`). Dann ist die Umgebung die
@@ -77,7 +80,7 @@ export function resolveTestEnvSource(env: Env, envFileExists: boolean): TestEnvS
   };
 }
 
-/** Nach dem Laden der Umgebungsdatei: Sie muss alle sieben Werte setzen, sonst griffen Standardwerte. */
+/** Nach dem Laden der Umgebungsdatei: Sie muss alle neun Werte setzen, sonst griffen Standardwerte. */
 export function checkLoadedTestEnv(env: Env): LoadedTestEnvCheck {
   const missing = missingNames(env);
   if (missing.length === 0) return { ok: true };

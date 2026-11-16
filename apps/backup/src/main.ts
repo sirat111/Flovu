@@ -1,0 +1,103 @@
+// Einstieg des Sicherungs-Containers (ADR 0062): `serve` ist der Zeitplan, `once` die Sicherung vor
+// einem Deploy. Prüft die Umgebung einmal beim Start und verdrahtet die echten Umsetzungen; das
+// Verhalten selbst steckt in service.ts und run-backup.ts und ist dort getestet.
+import { link, readdir, rm } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
+import { loadConfig, type BackupConfig } from './config.ts';
+import { httpHeartbeat, offHeartbeat, type Heartbeat } from './heartbeat.ts';
+import { jsonLog, type Log } from './log.ts';
+import { ageCommand, pgDumpCommand, pgRestoreCommand, runPipeline } from './pipeline.ts';
+import { connectProbe } from './database/probe.ts';
+import { connectSource } from './database/source.ts';
+import { runOnce, serve, type ServiceDeps } from './service.ts';
+import { createS3Client, s3Storage } from './storage/s3.ts';
+import { localOnlyStorage, type BackupStorage } from './storage/storage.ts';
+import { createReadStream } from 'node:fs';
+
+const HEARTBEAT_TIMEOUT_MS = 10_000;
+const EXIT_BAD_CONFIG = 2;
+
+function storageFor(config: BackupConfig): BackupStorage {
+  if (config.storage.kind === 'local-only') return localOnlyStorage();
+  return s3Storage(config.storage, createS3Client(config.storage), (path) =>
+    createReadStream(path),
+  );
+}
+
+function heartbeatFor(config: BackupConfig, log: Log): Heartbeat {
+  if (config.heartbeat.kind === 'off') return offHeartbeat();
+  return httpHeartbeat({
+    okUrl: config.heartbeat.okUrl,
+    failUrl: config.heartbeat.failUrl,
+    fetch,
+    timeoutMs: HEARTBEAT_TIMEOUT_MS,
+    log,
+  });
+}
+
+async function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  try {
+    await delay(ms, undefined, { signal });
+  } catch (error) {
+    // Ein Abbruch beendet nur das Warten; der Aufrufer sieht am Signal, dass er aufhören soll.
+    if (!signal.aborted) throw error;
+  }
+}
+
+// Obergrenze für einen Abzug samt Probe: Hängt ein Werkzeug, endet der Lauf als Fehlschlag statt still.
+const RUN_TIMEOUT_MS = 6 * 3_600_000;
+
+function deps(config: BackupConfig, log: Log, stop: AbortSignal): ServiceDeps {
+  const commands = {
+    dump: pgDumpCommand(config.source),
+    encrypt: ageCommand(config.recipient),
+    restore: pgRestoreCommand(config.probe),
+  };
+  return {
+    config,
+    now: () => new Date(),
+    sleep,
+    openSource: () => connectSource(config.source),
+    openProbe: () => connectProbe(config.probe),
+    pipeline: (partialPath) =>
+      runPipeline({
+        commands,
+        partialPath,
+        signal: AbortSignal.any([stop, AbortSignal.timeout(RUN_TIMEOUT_MS)]),
+      }),
+    storage: storageFor(config),
+    heartbeat: heartbeatFor(config, log),
+    fs: {
+      list: (dir) => readdir(dir),
+      link: (from, to) => link(from, to),
+      remove: (path) => rm(path, { force: true }),
+    },
+    log,
+  };
+}
+
+async function main(): Promise<number> {
+  const log = jsonLog(
+    (line) => process.stdout.write(`${line}\n`),
+    () => new Date(),
+  );
+  const mode = process.argv[2];
+  if (mode !== 'serve' && mode !== 'once') {
+    log('usage', { expected: 'serve|once' });
+    return EXIT_BAD_CONFIG;
+  }
+  const loaded = loadConfig(process.env);
+  if (!loaded.ok) {
+    // Nur Namen und Regeln, nie Werte (config.ts).
+    for (const problem of loaded.problems) log('config_invalid', { problem });
+    return EXIT_BAD_CONFIG;
+  }
+  const controller = new AbortController();
+  for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+    process.once(signal, () => controller.abort());
+  }
+  const service = deps(loaded.config, log, controller.signal);
+  return mode === 'serve' ? serve(service, controller.signal) : runOnce(service, controller.signal);
+}
+
+process.exitCode = await main();

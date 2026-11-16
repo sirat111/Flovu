@@ -20,8 +20,10 @@ export const ENV_SOURCE_FLAG_VALUE = 'environment';
 export const CONTAINER_NAME_PREFIX = 'fluvo-throwaway-db-';
 const APP_USER = 'fluvo_app';
 const MIGRATOR_USER = 'fluvo_migrator';
+const BACKUP_USER = 'fluvo_backup';
 const DATA_DIR = '/var/lib/postgresql/data';
-const INIT_TARGET = '/docker-entrypoint-initdb.d/20-fluvo-roles.sh';
+// Das Image führt die Skripte in diesem Ordner beim ersten Start in Namensreihenfolge aus.
+const INIT_DIR = '/docker-entrypoint-initdb.d';
 const PASSWORD_BYTES = 16;
 
 // Die Werte liest das Image (Superuser) bzw. das Rollen-Skript; Docker bekommt nur die Namen.
@@ -32,6 +34,8 @@ export const CONTAINER_ENV_NAMES = [
   'FLUVO_APP_PASSWORD',
   'FLUVO_MIGRATOR_USER',
   'FLUVO_MIGRATOR_PASSWORD',
+  'FLUVO_BACKUP_USER',
+  'FLUVO_BACKUP_PASSWORD',
 ];
 
 // Eine Wegwerf-Datenbank braucht keine Absturzsicherheit; ohne fsync laufen die DB-Tests schneller.
@@ -44,13 +48,14 @@ const SERVER_OPTIONS = [
   'full_page_writes=off',
 ];
 
-/** Drei verschiedene Passwörter mit je 128 Bit Zufall, nur für diesen Lauf. */
+/** Vier verschiedene Passwörter mit je 128 Bit Zufall, nur für diesen Lauf. */
 export function createCredentials(randomBytes = cryptoRandomBytes) {
   const password = () => randomBytes(PASSWORD_BYTES).toString('hex');
   return {
     superuserPassword: password(),
     appPassword: password(),
     migratorPassword: password(),
+    backupPassword: password(),
   };
 }
 
@@ -74,10 +79,16 @@ export function pinnedPostgisImage(composeText) {
   return { ok: true, image };
 }
 
-export function dockerRunArgs({ name, image, ownerPid, initScript, platform = process.platform }) {
+function initMount(script) {
   // Ein Komma oder Anführungszeichen im Pfad würde die --mount-Angabe zerlegen.
-  if (/[,"]/.test(initScript))
-    throw new Error('Pfad des Rollen-Skripts enthält ein Komma oder Anführungszeichen.');
+  if (/[,"]/.test(script))
+    throw new Error('Pfad eines Einrichtungs-Skripts enthält ein Komma oder Anführungszeichen.');
+  const fileName = script.split(/[\\/]/).pop();
+  return ['--mount', `type=bind,source=${script},target=${INIT_DIR}/${fileName},readonly`];
+}
+
+export function dockerRunArgs({ name, image, ownerPid, initScripts, platform = process.platform }) {
+  const mounts = initScripts.flatMap(initMount);
   return [
     // Ohne --rm: Scheitert die Einrichtung, bleibt das Protokoll für die Meldung lesbar. Entfernt
     // wird der Container in jedem Fall vom Ablauf selbst.
@@ -95,8 +106,7 @@ export function dockerRunArgs({ name, image, ownerPid, initScript, platform = pr
     // Freier Port, nur von diesem Rechner erreichbar.
     '--publish',
     '127.0.0.1::5432',
-    '--mount',
-    `type=bind,source=${initScript},target=${INIT_TARGET},readonly`,
+    ...mounts,
     // `-e NAME` ohne Wert: Docker nimmt den Wert aus der eigenen Umgebung, er steht nie in der Befehlszeile.
     ...CONTAINER_ENV_NAMES.flatMap((envName) => ['-e', envName]),
     image,
@@ -114,6 +124,8 @@ export function dockerProcessEnv(parent, { credentials, database }) {
     FLUVO_APP_PASSWORD: credentials.appPassword,
     FLUVO_MIGRATOR_USER: MIGRATOR_USER,
     FLUVO_MIGRATOR_PASSWORD: credentials.migratorPassword,
+    FLUVO_BACKUP_USER: BACKUP_USER,
+    FLUVO_BACKUP_PASSWORD: credentials.backupPassword,
   };
 }
 
@@ -167,6 +179,8 @@ export function checkChainEnv(parent, { port, credentials, database }) {
     FLUVO_APP_PASSWORD: credentials.appPassword,
     FLUVO_MIGRATOR_USER: MIGRATOR_USER,
     FLUVO_MIGRATOR_PASSWORD: credentials.migratorPassword,
+    FLUVO_BACKUP_USER: BACKUP_USER,
+    FLUVO_BACKUP_PASSWORD: credentials.backupPassword,
     [ENV_SOURCE_FLAG]: ENV_SOURCE_FLAG_VALUE,
   };
 }

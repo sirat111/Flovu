@@ -21,6 +21,8 @@ const complete = (): Record<string, string> => ({
   FLUVO_APP_PASSWORD: SECRET_APP,
   FLUVO_MIGRATOR_USER: 'fluvo_migrator',
   FLUVO_MIGRATOR_PASSWORD: SECRET_MIGRATOR,
+  FLUVO_BACKUP_USER: 'fluvo_backup',
+  FLUVO_BACKUP_PASSWORD: 'erfunden-backup-geheimnis-5e0d',
 });
 
 const flagged = (env: Record<string, string | undefined>): Record<string, string | undefined> => ({
@@ -29,7 +31,7 @@ const flagged = (env: Record<string, string | undefined>): Record<string, string
 });
 
 describe('resolveTestEnvSource', () => {
-  it('names exactly the seven connection values the database tests need', () => {
+  it('names exactly the nine connection values the database tests need', () => {
     expect([...REQUIRED_TEST_ENV].sort()).toEqual(
       [
         'PGHOST',
@@ -39,6 +41,8 @@ describe('resolveTestEnvSource', () => {
         'FLUVO_APP_PASSWORD',
         'FLUVO_MIGRATOR_USER',
         'FLUVO_MIGRATOR_PASSWORD',
+        'FLUVO_BACKUP_USER',
+        'FLUVO_BACKUP_PASSWORD',
       ].sort(),
     );
   });
@@ -109,7 +113,7 @@ describe('resolveTestEnvSource', () => {
 });
 
 describe('checkLoadedTestEnv', () => {
-  it('accepts an environment file that sets all seven values', () => {
+  it('accepts an environment file that sets all nine values', () => {
     expect(checkLoadedTestEnv(complete())).toEqual({ ok: true });
   });
 
