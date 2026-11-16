@@ -1,14 +1,14 @@
 # AP-155 · Aufstellung für den Server und Datenbank im Betrieb
 
-- **Status:** vorgeschlagen
-- **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-11-14
+- **Status:** in Arbeit
+- **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-11-16
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (vor dem Pilot)
-- **Entsteht Code?** ja — Ansage steht aus
-- **Phase:** —
+- **Entsteht Code?** ja — Sirat 2026-11-16
+- **Phase:** 6 · Vorführen und Sichern
 - **Rang:** 2.9394 — Notwendigkeit: beschreibt, was auf dem Server läuft und wie es verbunden ist
 - **Epic:** AP-151
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-16 · **Fertig am:** —
 
 ## Ziel
 
@@ -26,16 +26,16 @@ Drei Container: Proxy, fluvo-Programm, Datenbank. Nur der Proxy ist von außen e
 
 ## Abnahmekriterien
 
-- [ ] Datenbank und fluvo-Programm sind von außen nicht erreichbar (von außen geprüft)
-- [ ] Das Programm läuft mit der Laufzeitrolle, nie mit Eigentümer- oder Migrator-Rolle
-- [ ] Geheimnisse liegen nur in Dateien auf dem Server, mit engen Rechten, nicht im Repo
-- [ ] Q32 ist entschieden und umgesetzt: TLS zur Datenbank oder begründeter Verzicht bei rein internem Netz, gegengelesen vom `security-reviewer`
-- [ ] Q66 hat einen festgelegten Weg (Wartungsfenster oder Index ohne Sperre)
-- [ ] Alle Container starten nach Absturz und Neustart des Servers von selbst
-- [ ] Zwei Netze, der Türsteher hängt nie im Datenbank-Netz; Geheimnisse je Container, das Programm kennt weder Superuser- noch Umbau-Zugang; Superuser nur im Datenbank-Container selbst (ADR 0059)
-- [ ] Container ohne Root, mit geringsten Rechten und Speichergrenzen, ohne Zugriff auf Docker; die CI prüft, dass nur der Türsteher Ports öffnet; Docker-Protokolle begrenzt
-- [ ] Betreiber-Befehle laufen im kurzlebigen Container auf dem Server (Code-Änderung an der Schranke der Betreiber-Skripte, mit Tests); Betreiber-Schlüssel in Produktion ungesetzt
-- [ ] Protokolle des Programm-Containers verfallen zusätzlich nach Zeit (Frist nach Q10, Einstellung); Docker begrenzt sie sonst nur nach Größe (ADR 0060 Abschnitt 7)
+- [ ] Datenbank und fluvo-Programm sind von außen nicht erreichbar (von außen geprüft) — lokal geprüft (nur der Türsteher veröffentlicht Ports, `check:server` + `check:server-stack`); von außen auf dem Testserver offen (AP-156)
+- [x] Das Programm läuft mit der Laufzeitrolle, nie mit Eigentümer- oder Migrator-Rolle — geprüft (Verbindungen im Integrationslauf; Umbau-Rolle nur aus Netz `migrate`)
+- [ ] Geheimnisse liegen nur in Dateien auf dem Server, mit engen Rechten, nicht im Repo — im Repo geprüft (nur Namen in `secrets.example`); Dateien auf dem Server erst beim ersten Deployment
+- [x] Q32 ist entschieden und umgesetzt: TLS zur Datenbank oder begründeter Verzicht bei rein internem Netz, gegengelesen vom `security-reviewer` — geprüft (ADR 0064, sieben Auflagen umgesetzt)
+- [x] Q66 hat einen festgelegten Weg (Wartungsfenster oder Index ohne Sperre) — geprüft (Wartungsfenster, Umbau-Läufer mit 5 s Sperrfrist, DB-Test)
+- [ ] Alle Container starten nach Absturz und Neustart des Servers von selbst — Absturz lokal geprüft; Neustart des Docker-Dienstes nur in der CI, Neustart des Servers offen (AP-156)
+- [x] Zwei Netze, der Türsteher hängt nie im Datenbank-Netz; Geheimnisse je Container, das Programm kennt weder Superuser- noch Umbau-Zugang; Superuser nur im Datenbank-Container selbst (ADR 0059) — geprüft (sieben Netze, Anmeldungen aus falschem Netz abgewiesen)
+- [x] Container ohne Root, mit geringsten Rechten und Speichergrenzen, ohne Zugriff auf Docker; die CI prüft, dass nur der Türsteher Ports öffnet; Docker-Protokolle begrenzt — geprüft (`check:server`, Workflow `server.yml`)
+- [x] Betreiber-Befehle laufen im kurzlebigen Container auf dem Server (Code-Änderung an der Schranke der Betreiber-Skripte, mit Tests); Betreiber-Schlüssel in Produktion ungesetzt — geprüft (Umbau im ops-Container im Integrationslauf; Programm ohne Betreiber-Schlüssel)
+- [ ] Protokolle des Programm-Containers verfallen zusätzlich nach Zeit (Frist nach Q10, Einstellung); Docker begrenzt sie sonst nur nach Größe (ADR 0060 Abschnitt 7) — Host-Dateien (journald, 14 Tage) gebaut und statisch geprüft; auf dem Server noch nicht eingespielt
 
 ## Team
 
@@ -47,11 +47,11 @@ Drei Container: Proxy, fluvo-Programm, Datenbank. Nur der Proxy ist von außen e
 
 ## Arbeitszyklus
 
-- [ ] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am …
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
+- [x] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am 2026-11-16 (Q32 Weg A mit sieben Auflagen, Q66 Weg A mit 5 s Sperrfrist, Protokoll-Frist 14 Tage als Startwert, Startprüfung der Migrationen in AP-155, Deploy als Bash-Skript)
+- [x] 2 · Testen zuerst — Tests geschrieben, waren rot: Prüfer der Aufstellung (289 rot, Prüfer fehlt), TLS, Betreiber-Schranke, Umbau-Läufer, Startprüfung (78 Unit + 8 DB rot, Funktionen fehlen)
+- [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
+- [x] 4 · Prüfen — `/review` durch code-reviewer (zweimal), database-reviewer, tenant-isolation-guard, security-reviewer, silent-failure-hunter, compliance-guard (ohne Vorwissen), Blocker: keine; daraus eigenes Netz `migrate` für die Umbau-Rolle, Swap und Firewall in der Anleitung
+- [x] 5 · Verifizieren — `/verify`: `check:throwaway` grün (10.091 Unit, 3.628 DB), `check:server`, `check:server-stack` (11 Punkte), `check:proxy` grün, `pnpm audit --prod` ohne Befund
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
@@ -60,4 +60,7 @@ Drei Container: Proxy, fluvo-Programm, Datenbank. Nur der Proxy ist von außen e
 
 ## Ergebnis
 
-—
+- Aufstellung `deploy/server/` (sieben Netze, Härtung, `pg_hba`, Host-Dateien) mit Prüfer `pnpm check:server` und Integrationslauf `pnpm check:server-stack` / `pnpm server:serve`; Einrichtung in `docs/entwicklung.md`, Entscheidungen in [ADR 0064](../decisions/0064-server-aufstellung-und-deploy-befehl.md).
+- Code: TLS-Einstellung an allen DB-Zugängen (Standard aus), Startprüfung der Migrationen (Migration 0040), Umbau-Läufer `apps/api/ops/migrate.ts`, Betreiber-Schranke `FLUVO_OPS_CONTEXT` (Nachtrag ADR 0026).
+- Offen: Prüfung von außen, Neustart des Servers und Geheimnisse auf dem Server mit dem ersten Deployment (AP-156); Neustart des Docker-Dienstes läuft erst in der CI.
+- Folgepunkte aus der Prüfung (Sicherung, nicht dieses Paket): Plausibilität des Abzugs (leere Datenbank gälte als Erfolg), leere Fehler-Zuhörer an `stdin` in `apps/backup/src/pipeline.ts`.

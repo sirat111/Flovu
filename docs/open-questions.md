@@ -163,12 +163,6 @@ Die fahrerbezogenen Endübergänge und das Wieder-Lösen des Scans sind mit dem 
 **Beide Wege offen halten:** Status als erweiterbare Literal-Union je Objekt; nicht mit dem Bestellstatus vermengen.
 **Wer:** Sirat, ausarbeiten in K9.
 
-### Q32 · TLS zur Datenbank vor dem ersten Betrieb Pflicht
-Lokal läuft PostgreSQL ohne TLS (nur `127.0.0.1`, akzeptiert in AP-017). Gegen eine nicht-lokale DB ist **TLS Pflicht**. Pool: `packages/db/src/pool.ts`.
-**Entschieden ([ADR 0059](decisions/0059-pilot-betrieb-server-auslieferung-sicherung.md), Sirat 2026-11-14), umzusetzen in AP-155:** DB im internen Docker-Netz desselben Servers ohne offenen Port → begründeter Verzicht; verwaltete DB → TLS mit Zertifikatsprüfung.
-**Beide Wege offen halten:** TLS-Parameter als Umgebungsvariablen, nicht fest verdrahtet.
-**Wer:** Sirat / `security-reviewer`, **vor dem ersten nicht-lokalen Betrieb**.
-
 ### Q33 · Eigene Test-DB `fluvo_test` statt lokaler `fluvo` für den Lösch-Schutz
 Der Lösch-Schutz der DB-Tests (`assertLocalTestDatabase`) erlaubt destruktive Operationen auf einer lokalen DB namens `fluvo` **oder** einer, die auf `_test` endet — solange die Entwicklungs-DB `fluvo` heißt, baut das Test-Setup sie mit auf. Sauberer: eigene `fluvo_test`. Braucht eine Änderung in Sirats lokaler `.env` (`PGDATABASE=fluvo_test`) — Agenten fassen `.env` nicht an.
 **Wer:** Sirat (lokale `.env`).
@@ -326,12 +320,6 @@ Die Annahme-App (`apps/web-staff`) ist eine PWA mit Service Worker (AP-061, [ADR
 Serverseitig ist alles vorhanden (Personen `POST /api/users`, PIN `POST /api/users/:id/pin`, Tablet `POST /api/devices`, Inhaber per Einladung `POST /api/invitations`, ADR 0026). Es fehlt die **Inhaber-Oberfläche** (Verwaltung nur über die Schnittstelle) und der **E-Mail-Versand des Einladungslinks** (heute von Hand). Ein Mail-Provider wäre ein **neuer Unterauftragsverarbeiter** → Sirats Entscheidung. Ohne beides keine erste echte Einrichtung ohne Entwicklerhand.
 **Beide Wege offen halten:** Verwaltung baut auf den bestehenden Routen; Mail-Versand als eigener, austauschbarer Adapter (Regel 10), erst nach Provider-Entscheidung.
 **Wer:** Sirat (Mail-Provider; Umfang der Inhaber-Seite), **vor der ersten echten Einrichtung beim Piloten**.
-
-### Q66 · Index-Migrationen auf `order_events` ohne `CONCURRENTLY` auf echtem Datenbestand
-AP-065 legt den Teilindex `order_events_tenant_end_occurred_idx` per Migration 0015 an. drizzle-kit fährt Migrationen in einer Transaktion, der Index entsteht also **ohne `CONCURRENTLY`** — sperrt kurz die Schreibzugriffe auf das append-only `order_events`. Auf leerer DB unkritisch; auf echtem Datenbestand kann es den Betrieb spürbar blockieren. Der Weg ist noch nicht festgelegt.
-**Entschieden (ADR 0059, Sirat 2026-11-14), umzusetzen in AP-155/AP-156:** im Piloten Umbauten nur im Deploy-Befehl außerhalb der Öffnungszeit, mit `lock_timeout`; `CONCURRENTLY` erst, wenn ein Umbau auf dem Testserver spürbar sperrt.
-**Beide Wege offen halten:** Künftige Index-Migrationen auf großen append-only Tabellen so vorbereiten, dass `CREATE INDEX CONCURRENTLY` (außerhalb der Transaktion) oder ein Wartungsfenster möglich ist — ohne die eingecheckten Migrationen zu ändern (git.md).
-**Wer:** Sirat / `architect`, **vor dem ersten Wachsen des echten Datenbestands** (vor Produktivbetrieb).
 
 ### Q67 · Kein Weg in der App, einen neuen Geräte-Code einzugeben
 Ein Tablet mit gesperrtem/unbekanntem Geräte-Code zeigt nur die Hinweisfläche „nicht als Annahme-Gerät eingerichtet" (L25) — es gibt **keinen Weg, einen neuen Code einzugeben**. Ein neuer Code kommt heute nur über den `#token`-Link oder durch Löschen des App-Speichers; für eine Aushilfe nicht bedienbar. **Zu klären:** Knopf „Neuen Code eingeben" auf der Hinweisfläche, oder bleibt die Geräte-Einrichtung beim Inhaber über den Link?

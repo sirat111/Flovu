@@ -212,3 +212,7 @@ Das „Betreiber-Skript“ aus Teilentscheidung 6-A gibt es jetzt: `pnpm tenant:
 **6-B (`POST /tenants`) bleibt verschoben** bis zur Betreiber-Zentrale/FA-20-Onboarding.
 
 **Ereignis `tenant.created` (Sirat, 2026-11-11):** In derselben Transaktion schreibt `createTenant` das unveränderliche Ereignis `tenant.created` in `order_events` (Akteur `system`, `order_id`/`seq` null), zwischen Restaurant und Karte: Scheitert ein Schritt, gibt es weder Restaurant noch Ereignis. Die Payload ist personenfrei und streng (`TenantCreatedPayloadSchema`): nur `timezone` und `business_day_cutoff`, kein Name. Keine Migration nötig — `order_events` kennt keine Liste der Ereignisarten in der Datenbank, der Migrator darf anfügen, und die Policy greift über `app.tenant_id`. Das Ereignis steht weder im Inhaber-Protokoll noch im Bestellverlauf.
+
+## Nachtrag 2026-11-16 — Betreiber-Skripte im ops-Container auf dem Server
+
+Die Betreiber-Skripte dürfen zusätzlich **im kurzlebigen ops-Container auf dem Server** gegen den Rechner `db` laufen — **nur** mit der ausdrücklichen Kennung `FLUVO_OPS_CONTEXT=server-container`. Jede andere Kennung wird abgelehnt. Auf Sirats Rechner bleibt alles wie bisher (nur lokale Rechner `localhost`/`127.0.0.1`/`::1`), und Produktions-Zugangsdaten liegen nie dort. Einzelheiten in [ADR 0064](0064-server-aufstellung-und-deploy-befehl.md) Abschnitt 7.
