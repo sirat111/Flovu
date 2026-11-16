@@ -1,7 +1,8 @@
-# Baut beide Ziele des Images (app, ops) je einmal und prüft genau diese Images mit
-# tools/image-check/cli.mjs (`pnpm check:image`) gegen eine Wegwerf-Datenbank wie in ci.yml (ADR 0059
-# Frage 3). Mit `publish: true` lädt der Lauf anschließend dieselben Images in die private GitHub
-# Container Registry und gibt ihren Digest aus — kein zweiter Bau. Aufgerufen nur aus image.yml.
+# Baut alle drei Ziele des Dockerfiles (ops, app, backup) je einmal und prüft genau diese Images mit
+# tools/image-check/cli.mjs (`pnpm check:image`); ops und app gegen eine Wegwerf-Datenbank wie in ci.yml,
+# backup ohne Datenbank und ohne Netz (ADR 0059 Frage 3, ADR 0062). Mit `publish: true` lädt der Lauf
+# anschließend dieselben Images in die private GitHub Container Registry und gibt ihren Digest aus —
+# kein zweiter Bau. Aufgerufen nur aus image.yml.
 #
 # Bewusst kein `permissions`-Block: Die Rechte kommen vom aufrufenden Job (image.yml). Der Prüf-Lauf für
 # Pull Requests bekommt nur Leserechte; Schreibrecht auf die Registry hat allein der Hochlade-Job.
@@ -79,7 +80,7 @@ jobs:
           COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}
         run: |
-          for target in ops app; do
+          for target in ops app backup; do
             docker build --target "$target" \
               --build-arg FLUVO_APP_VERSION="${COMMIT_SHA:0:12}" \
               --label org.opencontainers.image.source="$SOURCE_URL" \
@@ -91,6 +92,7 @@ jobs:
           done
           docker image ls fluvo-ops:ci
           docker image ls fluvo-app:ci
+          docker image ls fluvo-backup:ci
 
       # Direkt mit node statt `pnpm check:image`: pnpm installierte vor dem Lauf erst alle Pakete, die
       # Prüfung braucht keine. Geprüft wird die Image-Kennung aus dem Bau, nicht ein Name, der zwischendurch
@@ -107,6 +109,13 @@ jobs:
           IMAGE_ID: ${{ steps.build.outputs.app_id }}
         run: node tools/image-check/cli.mjs "$IMAGE_ID" app --network host
 
+      # Ohne `--network host`: Die Prüfung des Sicherungs-Images braucht keine Datenbank, ihre Container
+      # laufen ohne Netz.
+      - name: Check image backup
+        env:
+          IMAGE_ID: ${{ steps.build.outputs.backup_id }}
+        run: node tools/image-check/cli.mjs "$IMAGE_ID" backup
+
       # Ab hier nur beim Lauf auf main: dieselben Image-Kennungen unter der Commit-Kennung hochladen. Die
       # Anmeldung erst jetzt, nach bestandener Prüfung; der Schlüssel ist das kurzlebige GITHUB_TOKEN.
       - name: Log in to GitHub Container Registry
@@ -118,13 +127,16 @@ jobs:
       # Ausgeliefert wird nach Digest (ADR 0059 Frage 3). Der Abgleich danach belegt, dass in der Registry
       # das geprüfte Image liegt: Je nach Bild-Speicher von Docker ist die lokale Kennung die Konfiguration
       # oder das Manifest des hochgeladenen Images. Das gilt für ein Image für eine Plattform; ein Bau für
-      # mehrere Plattformen ergäbe einen Index ohne `.config` und bräuchte einen anderen Abgleich.
+      # mehrere Plattformen ergäbe einen Index ohne `.config` und bräuchte einen anderen Abgleich. Jedes
+      # Ziel bekommt genau seine Kennung; ein unbekanntes Ziel bricht ab, statt die Kennung eines anderen
+      # zu erben — sonst bestünde der Abgleich mit dem falschen Image.
       - name: Push checked images
         if: ${{ inputs.publish && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         env:
           COMMIT_SHA: ${{ github.sha }}
           OPS_ID: ${{ steps.build.outputs.ops_id }}
           APP_ID: ${{ steps.build.outputs.app_id }}
+          BACKUP_ID: ${{ steps.build.outputs.backup_id }}
         run: |
           owner="${GITHUB_REPOSITORY_OWNER,,}"
           {
@@ -133,8 +145,20 @@ jobs:
             echo "Commit \`$COMMIT_SHA\`"
             echo
           } >> "$GITHUB_STEP_SUMMARY"
-          for target in ops app; do
-            if [ "$target" = ops ]; then id="$OPS_ID"; else id="$APP_ID"; fi
+          for target in ops app backup; do
+            case "$target" in
+              ops) id="$OPS_ID" ;;
+              app) id="$APP_ID" ;;
+              backup) id="$BACKUP_ID" ;;
+              *)
+                echo "::error::Unbekanntes Ziel $target."
+                exit 1
+                ;;
+            esac
+            if [ -z "$id" ]; then
+              echo "::error::fluvo-$target: keine Image-Kennung aus dem Bau."
+              exit 1
+            fi
             repo="ghcr.io/$owner/fluvo-$target"
             docker tag "$id" "$repo:$COMMIT_SHA"
             docker push "$repo:$COMMIT_SHA"
