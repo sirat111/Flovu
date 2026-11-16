@@ -9,8 +9,8 @@
 // des Programm-Prozesses; echte Absender-Adresse am Türsteher und keine Adresse in den Protokollen; Ports nur
 // am Türsteher; ein gelungener Sicherungslauf.
 //
-// Nur für den Linux-Lauf in der CI: `--host-addresses` prüft zusätzlich Anfragen vom Rechner selbst
-// (eigene Adresse, 127.0.0.1, ::1); `--restart-docker` startet den Docker-Dienst neu (sudo) und erwartet
+// Nur für den Linux-Lauf in der CI: `--host-addresses` prüft zusätzlich einen Absender von außerhalb von
+// Docker über die veröffentlichten Ports (IPv4 und IPv6, sudo) und berichtet 127.0.0.1/::1; `--restart-docker` startet den Docker-Dienst neu (sudo) und erwartet
 // danach alles wieder gesund — dafür liegt das Datenverzeichnis in einem Ordner statt im Arbeitsspeicher.
 //
 // Geheimnisse liegen nur im Temp-Ordner und in den Containern, nie im Repo, nie in der Ausgabe. Benannte
@@ -21,7 +21,7 @@ import { randomBytes } from 'node:crypto';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import https from 'node:https';
 import { createServer } from 'node:net';
-import { networkInterfaces, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -487,44 +487,99 @@ async function checkClientAddresses() {
   return findings;
 }
 
-function hostAddress() {
-  for (const [name, entries] of Object.entries(networkInterfaces())) {
-    if (/^(?:docker|br-|veth|lo)/.test(name)) continue;
-    const v4 = entries?.find(
-      (e) => e.family === 'IPv4' && !e.internal && !e.address.startsWith('10.157.'),
-    );
-    if (v4 !== undefined) return v4.address;
+// Ein Absender von außerhalb von Docker, wie Verkehr aus dem Internet: eigener Netz-Namensraum, über ein
+// veth-Paar mit dem Rechner verbunden, Adressen aus dem Testbereich (198.18.0.0/15, ULA). Er trifft die
+// veröffentlichten Ports über eine Schnittstelle, die nicht zu Docker gehört — derselbe Weg wie eth0. Anfragen
+// vom Rechner selbst taugen dafür nicht: Docker schreibt deren Absender immer auf den Gateway des Netzes um.
+const OUTSIDE = {
+  namespace: 'fluvo-outside',
+  hostLink: 'fluvo-out-h',
+  nsLink: 'fluvo-out-n',
+  hostV4: '198.18.0.1',
+  clientV4: '198.18.0.2',
+  hostV6: 'fd18:157::1',
+  clientV6: 'fd18:157::2',
+};
+
+function sudo(args) {
+  return spawnSync('sudo', ['-n', ...args], { encoding: 'utf8', timeout: 30_000 });
+}
+
+function removeOutside() {
+  sudo(['ip', 'netns', 'del', OUTSIDE.namespace]);
+  sudo(['ip', 'link', 'del', OUTSIDE.hostLink]);
+}
+
+function setUpOutside() {
+  removeOutside();
+  const ns = (...args) => ['ip', 'netns', 'exec', OUTSIDE.namespace, ...args];
+  const steps = [
+    ['ip', 'netns', 'add', OUTSIDE.namespace],
+    ['ip', 'link', 'add', OUTSIDE.hostLink, 'type', 'veth', 'peer', 'name', OUTSIDE.nsLink],
+    ['ip', 'link', 'set', OUTSIDE.nsLink, 'netns', OUTSIDE.namespace],
+    ['ip', 'addr', 'add', `${OUTSIDE.hostV4}/24`, 'dev', OUTSIDE.hostLink],
+    ['ip', '-6', 'addr', 'add', `${OUTSIDE.hostV6}/64`, 'dev', OUTSIDE.hostLink, 'nodad'],
+    ['ip', 'link', 'set', OUTSIDE.hostLink, 'up'],
+    ns('ip', 'link', 'set', 'lo', 'up'),
+    ns('ip', 'addr', 'add', `${OUTSIDE.clientV4}/24`, 'dev', OUTSIDE.nsLink),
+    ns('ip', '-6', 'addr', 'add', `${OUTSIDE.clientV6}/64`, 'dev', OUTSIDE.nsLink, 'nodad'),
+    ns('ip', 'link', 'set', OUTSIDE.nsLink, 'up'),
+    ns('ip', 'route', 'add', 'default', 'via', OUTSIDE.hostV4),
+    ns('ip', '-6', 'route', 'add', 'default', 'via', OUTSIDE.hostV6),
+    ['sysctl', '-q', '-w', 'net.ipv6.conf.all.forwarding=1'],
+  ];
+  for (const step of steps) {
+    const result = sudo(step);
+    if (result.status !== 0) return `Absender von außen nicht einrichtbar (${step.slice(0, 3).join(' ')})`;
   }
   return undefined;
 }
 
-// Anfragen vom Rechner selbst über die veröffentlichten Ports. Geprüft wird die eigene Adresse des Rechners;
-// was bei 127.0.0.1 und ::1 ankommt, wird nur berichtet (Docker leitet Loopback ohne userland-proxy
-// über den Gateway des Netzes bzw. für IPv6 gar nicht weiter).
+function outsideGet(target, httpsPort) {
+  const url = target.includes(':') ? `https://[${target}]:${httpsPort}/api/health` : `https://${target}:${httpsPort}/api/health`;
+  const result = sudo([
+    'ip', 'netns', 'exec', OUTSIDE.namespace,
+    'curl', '-sk', '--max-time', '10', '-o', '/dev/null', '-w', '%{http_code}',
+    '-H', `Host: ${HOST}`, '-H', `X-Forwarded-For: ${SPOOFED}`, url,
+  ]);
+  return Number(result.stdout.trim()) || 0;
+}
+
+// Was bei 127.0.0.1 und ::1 ankommt, wird nur berichtet (Docker leitet Loopback ohne userland-proxy über den
+// Gateway des Netzes bzw. für IPv6 gar nicht weiter).
 async function checkHostAddresses(httpsPort) {
   const findings = [];
-  const own = hostAddress();
-  const attempt = async (host, family) => {
-    const agent = new https.Agent({ keepAlive: true });
-    const status = await httpsGet(host, httpsPort, { agent, family });
-    const remotes = status === 200 ? await proxyRemotes() : [];
-    agent.destroy();
-    return { status, remotes };
-  };
-  if (own === undefined) {
-    console.log('info   eigene Adresse des Rechners: nicht geprüft (keine gefunden)');
-  } else {
-    const { status, remotes } = await attempt(own, 4);
-    if (status !== 200) findings.push(`Anfrage über die eigene Adresse: Status ${status}`);
-    else if (!remotes.includes(own))
-      findings.push('Türsteher sieht die eigene Adresse des Rechners nicht');
-    else console.log('ok     Türsteher sieht die eigene Adresse des Rechners als Absender');
+  const problem = setUpOutside();
+  if (problem !== undefined) {
+    removeOutside();
+    return [problem];
+  }
+  try {
+    for (const [label, target, client] of [
+      ['IPv4', OUTSIDE.hostV4, OUTSIDE.clientV4],
+      ['IPv6', OUTSIDE.hostV6, OUTSIDE.clientV6],
+    ]) {
+      const status = outsideGet(target, httpsPort);
+      if (status !== 200) {
+        findings.push(`Absender von außen (${label}): Status ${status}`);
+        continue;
+      }
+      const remotes = await proxyRemotes();
+      if (!remotes.includes(client))
+        findings.push(`Türsteher sieht den Absender von außen (${label}) nicht`);
+      else console.log(`ok     ${label} von außen: Türsteher sieht die echte Absender-Adresse`);
+    }
+  } finally {
+    removeOutside();
   }
   for (const [host, family] of [
     ['127.0.0.1', 4],
     ['::1', 6],
   ]) {
-    const { status, remotes } = await attempt(host, family);
+    const agent = new https.Agent({ keepAlive: true });
+    const status = await httpsGet(host, httpsPort, { agent, family });
+    const remotes = status === 200 ? await proxyRemotes() : [];
+    agent.destroy();
     const seen = remotes.filter((r) => r !== CLIENT_V4 && r !== CLIENT_V6);
     console.log(
       status === 200
@@ -538,8 +593,10 @@ async function checkHostAddresses(httpsPort) {
 async function checkLogs(secrets) {
   const logs = (await compose(['logs', '--no-color', 'app', 'proxy'])).stdout;
   const addresses = { CLIENT_V4, CLIENT_V6, SPOOFED };
-  const own = HOST_ADDRESSES ? hostAddress() : undefined;
-  if (own !== undefined) addresses.HOST_ADDRESS = own;
+  if (HOST_ADDRESSES) {
+    addresses.OUTSIDE_V4 = OUTSIDE.clientV4;
+    addresses.OUTSIDE_V6 = OUTSIDE.clientV6;
+  }
   return [
     ...leakFindings('Protokoll app/proxy', logs, secrets),
     ...leakFindings('Protokoll app/proxy', logs, addresses),
@@ -666,7 +723,7 @@ try {
     checkClientAddresses(),
   );
   if (HOST_ADDRESSES)
-    await step('Anfragen vom Rechner selbst', () => checkHostAddresses(httpsPort));
+    await step('Absender von außerhalb von Docker (IPv4 und IPv6)', () => checkHostAddresses(httpsPort));
   await step('Neustart nach Ende des Programm-Prozesses', () => checkRestartAfterExit(httpsPort));
   await step('Protokolle von app und proxy ohne Adressen und Geheimnisse', () =>
     checkLogs(secrets),
