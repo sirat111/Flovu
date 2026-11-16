@@ -1,14 +1,14 @@
 # AP-154 · fluvo hinter dem Türsteher (Reverse-Proxy)
 
-- **Status:** freigegeben
-- **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-11-14
+- **Status:** in Arbeit
+- **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-11-16
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (vor dem Pilot)
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-15
-- **Phase:** Planen
+- **Phase:** Vorführen und Sichern
 - **Rang:** 2.9393 — Risiko: hinter einem Proxy zählen sonst alle Tablets als ein Absender, eine Flut sperrt alle Restaurants
 - **Epic:** AP-151
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-16 · **Fertig am:** —
 
 ## Ziel
 
@@ -26,14 +26,14 @@ Heute verweigert der Server ohne eigenes Zertifikat jede Adresse außer dem eige
 
 ## Abnahmekriterien
 
-- [ ] Die Betriebsart „hinter Proxy“ ist eine ausdrückliche Einstellung; ohne sie gilt die heutige Regel unverändert
-- [ ] Der Server vertraut der Absender-Angabe nur von der eingestellten Proxy-Adresse; eine gefälschte Angabe von anderswo wird ignoriert (Test)
-- [ ] Die Drossel schlüsselt auf den echten Absender, bei IPv6 auf /64 (Test)
-- [ ] HSTS und die bestehenden Sicherheits-Header kommen beim Browser an
-- [ ] Eine Bremse am Netzrand (Proxy) begrenzt Anfragen, bevor sie fluvo erreichen
-- [ ] Keine Adresse eines Absenders im Log
-- [ ] Von außen durch den echten Türsteher geprüft: echte Absender-Adresse kommt für IPv4 und IPv6 an, der Rechnername wird durchgereicht, `/api/*` ohne HTTPS wird abgelehnt; Start im Proxy-Betrieb nur mit eingestellter Türsteher-Adresse; Protokolle des Türstehers ohne Adresse, Adresszeile und Kopfzeilen (ADR 0059)
-- [ ] Die Lesewege der Übersicht sind gedrosselt (aus AP-089 übernommen, Q52)
+- [x] Die Betriebsart „hinter Proxy“ ist eine ausdrückliche Einstellung; ohne sie gilt die heutige Regel unverändert — geprüft (`server-env-transport.test.ts`)
+- [x] Der Server vertraut der Absender-Angabe nur von der eingestellten Proxy-Adresse; eine gefälschte Angabe von anderswo wird ignoriert (Test) — geprüft (`behind-proxy.test.ts`, `behind-proxy-hardening.test.ts`)
+- [x] Die Drossel schlüsselt auf den echten Absender, bei IPv6 auf /64 (Test) — geprüft in fluvo (`behind-proxy-throttle.db.test.ts`) und am Türsteher (`pnpm check:proxy`)
+- [x] HSTS und die bestehenden Sicherheits-Header kommen beim Browser an — geprüft lokal (`pnpm check:proxy`, `pnpm proxy:serve` mit echtem fluvo-Image); im Browser mit echter Domain nicht geprüft, folgt in AP-156
+- [x] Eine Bremse am Netzrand (Proxy) begrenzt Anfragen, bevor sie fluvo erreichen — geprüft lokal (`pnpm check:proxy`: je Absender, je /64, Drucker getrennt)
+- [x] Keine Adresse eines Absenders im Log — geprüft für fluvo (Tests) und Türsteher (`pnpm check:proxy`, auch nach provozierten Fehlern)
+- [ ] Von außen durch den echten Türsteher geprüft: echte Absender-Adresse kommt für IPv4 und IPv6 an, der Rechnername wird durchgereicht, `/api/*` ohne HTTPS wird abgelehnt; Start im Proxy-Betrieb nur mit eingestellter Türsteher-Adresse; Protokolle des Türstehers ohne Adresse, Adresszeile und Kopfzeilen (ADR 0059) — nicht geprüft, folgt in AP-156 (braucht Domain und Server); lokal belegt durch `pnpm check:proxy`
+- [x] Die Lesewege der Übersicht sind gedrosselt (aus AP-089 übernommen, Q52) — geprüft (`orders-read-throttle.db.test.ts`, `master-data-throttle.db.test.ts`, je mit Zwei-Tenant-Test)
 
 ## Team
 
@@ -57,10 +57,10 @@ Offene Entscheidungen: Werkzeug (Vorschlag Traefik statt Caddy, neue Abhängigke
 ## Arbeitszyklus
 
 - [x] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am 2026-11-15; ADR 0061 hält die Entscheidungen fest
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
+- [x] 2 · Testen zuerst — Tests geschrieben, waren rot: Start-Prüfung, Proxy-Betrieb und Sperre (23 Unit, 2 DB rot, fehlende Einstellung), Lesewege-Drosseln (18 DB rot, 200 statt 429); Türsteher-Prüfung schlägt bei /128 statt /64 an
+- [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen; `pnpm check:proxy` bestanden
+- [x] 4 · Prüfen — `/review` durch `code-reviewer`, `security-reviewer`, `tenant-isolation-guard`, `silent-failure-hunter` (ohne Vorwissen), drei Nachrunden; Blocker: keine offen
+- [x] 5 · Verifizieren — `/verify`: `pnpm check:throwaway` grün, `pnpm check:proxy` bestanden, keine neue npm-Abhängigkeit
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
@@ -69,4 +69,9 @@ Offene Entscheidungen: Werkzeug (Vorschlag Traefik statt Caddy, neue Abhängigke
 
 ## Ergebnis
 
-—
+Ein Pull Request mit drei Commits statt drei Pull Requests (ein Prüflauf, eine Vorführung). Prüf-Workflow als eigene Datei `.github/workflows/proxy.yml` statt Schritt in `image.yml` (die Prüfung braucht das Programm-Image nicht).
+
+- **fluvo:** `FLUVO_TRANSPORT=proxy` mit genau einer `FLUVO_TRUSTED_PROXY`; Start verweigert Verwechslungen, Loopback-Host, Sonder-Adressen. Nur Türsteher und Loopback werden angenommen, sonst 403 mit Warnzeile `proxy.rejected_socket` (nur Adressfamilien, je Minute einmal). Fastifys Antworten auf kaputte URLs laufen durch dieselbe Sperre, ohne Pfad-Echo.
+- **Türsteher:** Traefik 3.7.19 per Digest, nur Datei-Einstellungen in `deploy/proxy/`. Vorbehalt aus ADR 0061 erledigt: die Bremse kürzt IPv6 auf /64 (Gegenprobe mit /128 schlägt an). Ruhende Verbindungen zu fluvo nach 60 s zu (fluvo: 72 s).
+- **Lesewege:** zwei Töpfe nach ADR 0061 Punkt 8, Startwerte.
+- **Offen:** Prüfung von außen, ACME, `Host()`-Regeln und `sniStrict` mit der Domain (AP-155/156); Portfreigabe ohne Docker-`userland-proxy`, sonst teilen sich alle eine Adresse (AP-155); Restaurants hinter einer gemeinsamen öffentlichen Adresse teilen sich jede Bremse je Quelle (Frage an Sirat); Stammdaten-Topf (60/min) liegt so hoch wie die Pflege-Bremse, die nach jedem Speichern die Karte neu lädt — beim Nachstellen beachten; Tablet-App zeigt 429 nur als allgemeinen Fehler; `proxy.rejected_socket` gehört auf die Liste des Meldewegs (AP-089); Verweis-Sätze in ADR 0035/0036/0059 und Q52 in Phase 6.
