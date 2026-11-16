@@ -227,9 +227,8 @@ export function createWindowGate(windowMs: number): WindowGate {
 // Quelle alle anderen aussperren. Den Speicher begrenzt allein die Schluessel-Obergrenze (Verdraengung).
 // Die Adresse ist nur Schluessel im Speicher des Prozesses und wird nie geloggt (Regel 8).
 //
-// Voraussetzung: jeder Client hat eine eigene Quell-IP (im LAN-Betrieb ohne Proxy der Fall). Hinter einem
-// Proxy ohne `trustProxy` saehe der Server fuer alle dieselbe Adresse; dann gehoert das Limit an den
-// Netzrand (ADR 0035, ADR 0036).
+// Die Quell-IP ist im LAN-Betrieb die des Sockets, hinter dem Tuersteher die echte Absender-Adresse aus
+// dessen Angabe (ADR 0061); die Bremse am Netzrand ergaenzt diese Stufe, sie ersetzt sie nicht.
 export type IpThrottleConfig = Omit<ThrottleConfig, 'globalLimit'>;
 
 export interface IpThrottleDecision {
@@ -257,7 +256,8 @@ const IPV4_IN_IPV6_PREFIX = '::ffff:';
 // Was sich nicht als Adresse lesen laesst, bleibt unveraendert der Schluessel. Ein gemeinsamer Schluessel
 // fuer alles Unlesbare liesse eine solche Quelle alle anderen mitbremsen, und ein Fehler wuerde die
 // oeffentliche Route mit 500 beantworten. Umgehen laesst sich die Stufe so nicht: der Wert kommt vom
-// Socket, nicht aus einem Header des Clients (kein `trustProxy`).
+// Socket oder, hinter dem Tuersteher, nur aus dessen eigenem Eintrag; einen unlesbaren weist schon die
+// Sperre am Eingang ab (ADR 0061).
 export function ipThrottleKey(ip: string): string {
   if (isIP(ip) !== 6) return ip;
   let canonical: string;

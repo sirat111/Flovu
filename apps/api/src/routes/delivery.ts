@@ -25,6 +25,8 @@ export interface DeliveryRoutesOptions {
   readonly deps: ApiDeps;
   // Drossel der Strassensuche, eigene Instanz neben Rufnummern- und Artikelsuche (ADR 0036 D2).
   readonly searchThrottle: KeyedThrottle;
+  // Drossel der Stammdaten, eine Instanz mit der Karte geteilt (ADR 0061 Punkt 8, Q52).
+  readonly masterDataThrottle: KeyedThrottle;
   // Wie viele Pflege-Hinweise sich die Route je Tenant merkt (einmal loggen).
   readonly notesPerTenant: number;
 }
@@ -32,11 +34,18 @@ export interface DeliveryRoutesOptions {
 export const deliveryRoutes: FastifyPluginAsync<DeliveryRoutesOptions> = async (app, opts) => {
   app.addHook('preHandler', app.requireSession);
   const noteFor = createTenantNotes(opts.notesPerTenant);
+  // Nach der Sitzungspruefung (der Schluessel kommt aus der Sitzung) und vor dem Lesen der Orte.
+  const throttleMasterData = throttlePreHandler(
+    opts.masterDataThrottle,
+    deviceThrottleKey,
+    opts.deps.now,
+    'throttle.master_data',
+  );
 
   // Eine mehrdeutige oder kaputt gepflegte Zone faellt einzeln heraus (`incomplete`, nur ID und Grund) und
   // steht einmal je Tenant und Grund als Warnung im Log — mit Feldpfaden, nie mit Werten. Die Feldpfade
   // gehoeren zum Grund: ein neuer Fehler an derselben Zone wird wieder gemeldet.
-  app.get('/delivery-places', async (request, reply) => {
+  app.get('/delivery-places', { preHandler: throttleMasterData }, async (request, reply) => {
     const auth = authOf(request);
     const notes: { readonly entry: PlaceNote; readonly issues: readonly PlaceIssue[] }[] = [];
     const result = await withTenant(auth.tenantId, (tx) =>

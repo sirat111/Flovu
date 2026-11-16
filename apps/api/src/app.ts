@@ -17,6 +17,7 @@ import { createLogReporter } from './error-report/log-reporter.js';
 import { createErrorReportPoint, type ErrorReportPoint } from './error-report/point.js';
 import { loggerOptions, type LogTarget } from './logger.js';
 import { createModuleRegistry } from './modules.js';
+import { createProxyGate, frameworkErrors, proxyTrust, type ProxyGate } from './proxy.js';
 import { authPlugin } from './plugins/auth.js';
 import { corsOriginsFromEnv, securityHeadersPlugin } from './plugins/security-headers.js';
 import { nullMailProvider } from './mail/null-mail-provider.js';
@@ -79,6 +80,9 @@ export interface BuildAppOptions {
   readonly staticDir?: string;
   readonly log?: LogTarget;
   readonly tls?: { readonly key: Buffer; readonly cert: Buffer };
+  // Betriebsart hinter dem Tuersteher (ADR 0061): seine eine Adresse. Gesetzt glaubt die App die
+  // Absender-Angabe nur von ihm und nimmt sonst nur Loopback an; ohne Angabe wie bisher.
+  readonly trustedProxy?: string;
   // Drossel fuer die oeffentlichen Anmelde-Lesewege (ADR 0036 D2). Ohne Angabe gilt der Standard unten.
   readonly throttle?: ThrottleConfig;
   // Stufe je Quell-IP vor dieser Drossel, ohne globalen Deckel. Ohne Angabe gilt der Standard unten.
@@ -99,6 +103,10 @@ export interface BuildAppOptions {
   readonly menuSearchThrottle?: KeyedThrottleConfig;
   // Drossel der Strassensuche, eigene Instanz. Ohne Angabe gilt der Standard unten.
   readonly streetSearchThrottle?: KeyedThrottleConfig;
+  // Drossel der Lesewege der Uebersicht (Liste, Detail, Verlauf) und der Stammdaten (Karte, Orte), je ein Topf
+  // fuer seine Wege (ADR 0061 Punkt 8). Ohne Angabe gelten die Standards unten.
+  readonly orderReadThrottle?: KeyedThrottleConfig;
+  readonly masterDataThrottle?: KeyedThrottleConfig;
   // Drossel der Zutatenpflege des Inhabers, eigene Instanz. Ohne Angabe gilt der Standard unten.
   readonly ownerMenuThrottle?: KeyedThrottleConfig;
   // Drossel der oeffentlichen Erreichbarkeitspruefung je IP, eigene Instanz, ohne globalen Deckel. Ohne
@@ -161,10 +169,8 @@ const DEFAULT_THROTTLE: ThrottleConfig = {
 // des geteilten Deckels oben. Kein Deckel ueber alle Adressen — den Speicher begrenzt die
 // Schluessel-Obergrenze.
 //
-// Voraussetzung: jeder Client hat eine eigene Quell-IP. Im LAN-Betrieb ohne Proxy trifft das zu. Hinter
-// einem Proxy ohne `trustProxy` saehe der Server fuer alle dieselbe Adresse und braechte bei einer Flut
-// alle Geraete mit; das Limit am Netzrand und `trustProxy` gehoeren zum Internet-Betrieb (ADR 0035,
-// ADR 0036).
+// Die Quell-IP ist im LAN-Betrieb die des Sockets, hinter dem Tuersteher die echte Absender-Adresse aus
+// dessen Angabe (ADR 0061); die Bremse am Netzrand ergaenzt diese Stufe, sie ersetzt sie nicht.
 const DEFAULT_SIGN_IN_IP_THROTTLE: IpThrottleConfig = {
   limit: 120,
   windowMs: 60_000,
@@ -250,6 +256,41 @@ const DEFAULT_STREET_SEARCH_THROTTLE: KeyedThrottleConfig = {
   globalLimit: 6_000,
 };
 
+// Startwerte der Lesewege (ADR 0061 Punkt 8, Q52), am Testserver nachzustellen. Liste, Detail und Verlauf teilen
+// sich einen Topf: Die Uebersicht laedt laufend neu und oeffnet Bestellungen, also doppelt so viel wie die Suche —
+// 120 je Minute und Geraet, 1.200 je Tenant, 12.000 global. Die Bremse trifft ein Geraet, das in einer Schleife
+// liest, nicht die Arbeit am Tresen.
+const DEFAULT_ORDER_READ_THROTTLE: KeyedThrottleConfig = {
+  limit: 120,
+  tenantLimit: 1_200,
+  windowMs: 60_000,
+  maxKeys: 10_000,
+  globalLimit: 12_000,
+};
+
+// Karte und Orte des Liefergebiets teilen sich einen Topf: Die App laedt sie beim Start und nach Pflege neu,
+// selten im Vergleich zur Uebersicht — 60 je Minute und Geraet, 600 je Tenant, 6.000 global. Startwerte wie
+// oben (ADR 0061 Punkt 8).
+const DEFAULT_MASTER_DATA_THROTTLE: KeyedThrottleConfig = {
+  limit: 60,
+  tenantLimit: 600,
+  windowMs: 60_000,
+  maxKeys: 10_000,
+  globalLimit: 6_000,
+};
+
+// Je Topf eine Instanz, die sich seine Wege teilen.
+function createReadThrottles(options: BuildAppOptions) {
+  return {
+    orderReadThrottle: createKeyedThrottle(
+      options.orderReadThrottle ?? DEFAULT_ORDER_READ_THROTTLE,
+    ),
+    masterDataThrottle: createKeyedThrottle(
+      options.masterDataThrottle ?? DEFAULT_MASTER_DATA_THROTTLE,
+    ),
+  };
+}
+
 // Standard-Drossel der Zutatenpflege: Der Inhaber speichert von Hand, jede Aenderung einzeln. 60 je Minute und
 // Geraet reichen auch fuer eine ganze Karte am Stueck; die Bremse trifft ein Geraet, das in einer Schleife
 // schreibt und das Protokoll fuellt. Schluessel- und globaler Deckel wie oben (Speicher eines Prozesses, ADR 0035).
@@ -278,8 +319,8 @@ const DEFAULT_HEALTH_THROTTLE: HealthThrottleConfig = {
 
 // Standards der CloudPRNT-Route (ADR 0058). Massstab: Ein Drucker fragt alle 5 s ab (12 je Minute) und holt und
 // bestaetigt je Bon einmal; selbst zur Spitze bleibt er unter 30 Anfragen je Minute. Mehrere Drucker eines Restaurants
-// teilen sich oft eine Adresse. Alle Stufen haengen an der Quell-IP des Sockets: Hinter einem Proxy ohne echte
-// Quell-IP fielen alle Quellen zusammen (ADR 0035). Was jede Bremse je Quelle nicht verhindert: Wer hinter derselben
+// teilen sich oft eine Adresse. Alle Stufen haengen an der Quell-IP (hinter dem Tuersteher die echte Absender-
+// Adresse aus dessen Angabe, ADR 0061). Was jede Bremse je Quelle nicht verhindert: Wer hinter derselben
 // Adresse wie ein Drucker sitzt, kann dessen Paar sperren oder das Budget der Adresse verbrauchen — das liegt in der
 // Natur einer Bremse je Quelle. Trifft eine solche Sperre eine Bestaetigung, bleibt der Auftrag abgeholt und druckt
 // beim naechsten Abholen noch einmal.
@@ -382,11 +423,22 @@ function isApiPath(url: string): boolean {
   return path === API_PREFIX || path.startsWith(`${API_PREFIX}/`);
 }
 
-function serverOptions(options: BuildAppOptions): FastifyServerOptions {
+function serverOptions(
+  options: BuildAppOptions,
+  gate: ProxyGate | undefined,
+): FastifyServerOptions {
   const logger = options.log === undefined ? false : loggerOptions(options.log);
   // Ausdruecklich, nicht nur Fastify-5-Standard: ein Client-Header darf nie die reqId jeder Logzeile
   // bestimmen (Regel 8).
-  const base = { logger, requestIdHeader: false } as const;
+  // Hinter dem Tuersteher glaubt `request.ip` nur dessen Eintrag (ADR 0061 Punkt 2); sonst die Socket-Adresse.
+  const trustProxy = options.trustedProxy === undefined ? false : proxyTrust(options.trustedProxy);
+  // Fastifys eigene Antworten auf kaputte URLs: durch die Sperre und ohne Echo des Pfads.
+  const base = {
+    logger,
+    requestIdHeader: false,
+    trustProxy,
+    frameworkErrors: frameworkErrors(gate),
+  } as const;
   const tls = options.tls;
   if (tls === undefined) return base;
   // https.Server erfuellt den Typ von http.Server, Fastify bleibt dadurch beim Standard-Servertyp.
@@ -394,6 +446,12 @@ function serverOptions(options: BuildAppOptions): FastifyServerOptions {
     ...base,
     serverFactory: (handler) => createHttpsServer({ key: tls.key, cert: tls.cert }, handler),
   };
+}
+
+function proxyGateFor(options: BuildAppOptions, now: () => Date): ProxyGate | undefined {
+  return options.trustedProxy === undefined
+    ? undefined
+    : createProxyGate(options.trustedProxy, now);
 }
 
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
@@ -418,6 +476,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const ownerMenuThrottle = createKeyedThrottle(
     options.ownerMenuThrottle ?? DEFAULT_OWNER_MENU_THROTTLE,
   );
+  const { orderReadThrottle, masterDataThrottle } = createReadThrottles(options);
   const healthThrottle = createIpThrottle(options.healthThrottle ?? DEFAULT_HEALTH_THROTTLE);
   // Eine Instanz fuer Anmeldung, Personenliste und Einloesen: ein Budget je Quell-IP ueber alle drei Wege.
   const throttleSignInByIp = ipThrottlePreHandler(
@@ -431,7 +490,12 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   // Durchprobieren unter der Grenze oder eines ueber viele Adressen verteilt.
   const rejectedOperatorKeys = createIpThrottle(operatorKeyThrottle);
   const rejectedOperatorKeyWarning = createWindowGate(operatorKeyThrottle.windowMs);
-  const app = fastify(serverOptions(options));
+  const gate = proxyGateFor(options, deps.now);
+  const app = fastify(serverOptions(options, gate));
+
+  // Vor allem anderen: im Betrieb hinter dem Tuersteher redet nur er (und die Sonde ueber Loopback) mit fluvo.
+  if (gate !== undefined) app.addHook('onRequest', gate.onRequest);
+
   const clientErrorThrottle = createKeyedThrottle(
     options.clientErrorThrottle ?? DEFAULT_CLIENT_ERROR_THROTTLE,
   );
@@ -496,6 +560,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         outageSnapshotThrottle,
         amendThrottle,
         noteThrottle,
+        readThrottle: orderReadThrottle,
       });
       // Schicht- und Abschluss-Routen (routes/shifts.ts, routes/settlements.ts) sind stillgelegt
       // (ADR 0033, fluvo kassiert nicht) und bewusst nicht registriert; Rueckkehr = hier wieder
@@ -503,11 +568,13 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       api.register(deliveryRoutes, {
         deps,
         searchThrottle: streetSearchThrottle,
+        masterDataThrottle,
         notesPerTenant: options.maintenanceNotesPerTenant ?? DEFAULT_MAINTENANCE_NOTES_PER_TENANT,
       });
       api.register(menuRoutes, {
         deps,
         searchThrottle: menuSearchThrottle,
+        masterDataThrottle,
         notesPerTenant: options.maintenanceNotesPerTenant ?? DEFAULT_MAINTENANCE_NOTES_PER_TENANT,
       });
       api.register(ownerMenuRoutes, { deps, throttle: ownerMenuThrottle });

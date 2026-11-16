@@ -45,6 +45,7 @@ const app = buildApp({
       }
     : {}),
   ...(tls === undefined ? {} : { tls }),
+  ...(config.trustedProxy === undefined ? {} : { trustedProxy: config.trustedProxy }),
 });
 
 // Unbehandelte Fehler: Logzeile, Meldung, danach endet der Prozess wie bisher mit Exit-Code ungleich 0.
