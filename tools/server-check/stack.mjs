@@ -1,0 +1,705 @@
+// `pnpm check:server-stack` — stellt die Server-Aufstellung aus deploy/server mit lokal gebauten Images und
+// frisch erzeugten Wegwerf-Geheimnissen unter eigenem Projektnamen auf und prüft sie im Betrieb. Nicht Teil
+// von `pnpm check`: braucht Docker und baut drei Images. `pnpm server:serve` (`--serve`) lässt die Aufstellung
+// danach laufen, bis Strg+C, für eine Vorführung.
+//
+// Ablauf wie auf dem Server: Datenbank hoch → Programm startet ohne Umbau nicht → Umbau per `run --rm ops` →
+// alles hoch. Geprüft: /api/health durch den Türsteher; in der Datenbank nur fluvo_app aus dem Netz database;
+// Anmeldungen aus falschem Netz und postgres über TCP abgelehnt; Name fluvo im Netz edge; Neustart nach Ende
+// des Programm-Prozesses; echte Absender-Adresse am Türsteher und keine Adresse in den Protokollen; Ports nur
+// am Türsteher; ein gelungener Sicherungslauf.
+//
+// Nur für den Linux-Lauf in der CI: `--host-addresses` prüft zusätzlich Anfragen vom Rechner selbst
+// (eigene Adresse, 127.0.0.1, ::1); `--restart-docker` startet den Docker-Dienst neu (sudo) und erwartet
+// danach alles wieder gesund — dafür liegt das Datenverzeichnis in einem Ordner statt im Arbeitsspeicher.
+//
+// Geheimnisse liegen nur im Temp-Ordner und in den Containern, nie im Repo, nie in der Ausgabe. Benannte
+// Volumes entstehen keine (Override-Datei); abgeräumt werden Container, Netze und der Temp-Ordner — immer,
+// auch bei Abbruch.
+import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import https from 'node:https';
+import { createServer } from 'node:net';
+import { networkInterfaces, tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { docker, withoutDockerOverrides } from '../image-check/docker.mjs';
+import { postgisImageFromDockerfile, SERVER_NETWORKS } from './server-check.mjs';
+import {
+  ageRecipientFrom,
+  backupLogFindings,
+  composeEnvironment,
+  connectionFindings,
+  ephemeralOverride,
+  inSubnet,
+  leakFindings,
+  overrideYaml,
+  publishedPortFindings,
+  remoteAddresses,
+  secretFiles,
+  throwawaySecrets,
+} from './stack-plan.mjs';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const COMPOSE_FILE = join(ROOT, 'deploy', 'server', 'compose.yml');
+const IMAGES = {
+  app: 'fluvo-app:server-check',
+  ops: 'fluvo-ops:server-check',
+  backup: 'fluvo-backup:server-check',
+};
+const MIGRATE = ['node', '--import', './apps/api/demo/enable-ts.mjs', 'apps/api/ops/migrate.ts'];
+
+// Erkennbar erfundene Adressen im Netz public für den Absender-Container; die Absender-Angabe ist gefälscht.
+const CLIENT_V4 = '10.157.0.50';
+const CLIENT_V6 = 'fd57:157::50';
+const SPOOFED = '203.0.113.66';
+const HOST = 'app.fluvo-check.test';
+const HTTPS_TARGET_PORT = 8443;
+
+const BUILD_TIMEOUT_MS = 1_800_000;
+const UP_TIMEOUT_S = 300;
+const POLL_MS = 1_000;
+
+const args = new Set(process.argv.slice(2));
+const SERVE = args.has('--serve');
+const RESTART_DOCKER = args.has('--restart-docker');
+const HOST_ADDRESSES = args.has('--host-addresses');
+
+const suffix = randomBytes(4).toString('hex');
+const project = `fluvo-server-check-${suffix}`;
+const network = (name) => `${project}_${name}`;
+const helpers = [];
+const state = { tmp: undefined, persistDir: undefined, composeEnv: undefined, override: undefined };
+let secretValues = {};
+
+// Kein Geheimnis in der Ausgabe, auch nicht in einer weitergereichten Fehlermeldung von Docker.
+function redact(text) {
+  let out = String(text);
+  for (const value of Object.values(secretValues))
+    if (value !== '') out = out.replaceAll(value, '•••');
+  return out;
+}
+
+function fail(message) {
+  throw new Error(redact(message));
+}
+
+const tail = (text) => text.trim().split('\n').slice(-3).join('\n');
+
+async function run(dockerArgs, { env, timeoutMs, allowFail = false } = {}) {
+  const result = await docker(dockerArgs, {
+    env: env ?? withoutDockerOverrides(process.env),
+    ...(timeoutMs === undefined ? {} : { timeoutMs }),
+  });
+  if (result.code !== 0 && !allowFail) {
+    fail(`docker ${dockerArgs.slice(0, 3).join(' ')} fehlgeschlagen:\n${tail(result.stderr)}`);
+  }
+  return result;
+}
+
+function compose(composeArgs, options = {}) {
+  const files = [
+    '-f',
+    COMPOSE_FILE,
+    ...(state.override === undefined ? [] : ['-f', state.override]),
+  ];
+  return run(['compose', '-p', project, ...files, ...composeArgs], {
+    env: state.composeEnv,
+    ...options,
+  });
+}
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address();
+      server.close(() => resolve(port));
+    });
+  });
+}
+
+async function until(label, timeoutMs, check) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const result = await check();
+    if (result !== undefined) return result;
+    if (Date.now() > deadline) fail(`${label}: Frist abgelaufen`);
+    await delay(POLL_MS);
+  }
+}
+
+// --- Aufbau ----------------------------------------------------------------------------------------
+
+async function buildImages() {
+  for (const [target, tag] of Object.entries(IMAGES)) {
+    console.log(`…      Image ${target} bauen`);
+    await run(['build', '--target', target, '-t', tag, ROOT], { timeoutMs: BUILD_TIMEOUT_MS });
+  }
+}
+
+async function ageRecipient() {
+  // Der private Schlüssel landet nur in dieser Ausgabe und wird verworfen; die Sicherungen sind Wegwerf.
+  const result = await run([
+    'run',
+    '--rm',
+    '--network',
+    'none',
+    '--entrypoint',
+    'age-keygen',
+    IMAGES.backup,
+  ]);
+  const recipient = ageRecipientFrom(`${result.stdout}\n${result.stderr}`);
+  if (recipient === undefined) fail('age-keygen lieferte keinen öffentlichen Schlüssel');
+  return recipient;
+}
+
+// Ordner, die einem Nutzer im Container gehören müssen, legt ein kurzer Hilfs-Container an und räumt ihn ab
+// (auf dem Rechner fehlt dafür sonst root).
+async function asRootInTmp(postgis, command) {
+  await run([
+    'run',
+    '--rm',
+    '--network',
+    'none',
+    '--user',
+    '0:0',
+    '--mount',
+    `type=bind,source=${state.tmp},target=/work`,
+    '--entrypoint',
+    command[0],
+    postgis,
+    ...command.slice(1),
+  ]);
+}
+
+async function setUp(postgis) {
+  state.tmp = mkdtempSync(join(tmpdir(), 'fluvo-server-check-'));
+  const secretsDir = join(state.tmp, 'secrets');
+  const acmeDir = join(state.tmp, 'acme');
+  mkdirSync(secretsDir, { mode: 0o700 });
+  mkdirSync(acmeDir);
+  // Der Türsteher läuft als 65532; der Wegwerf-Ordner gehört dem Aufrufer.
+  chmodSync(acmeDir, 0o777);
+
+  const secrets = throwawaySecrets(randomBytes);
+  secretValues = secrets;
+  for (const [file, text] of Object.entries(secretFiles(secrets, await ageRecipient()))) {
+    writeFileSync(join(secretsDir, file), text, { mode: 0o600 });
+  }
+
+  const [httpPort, httpsPort] = [await freePort(), await freePort()];
+  state.composeEnv = composeEnvironment(withoutDockerOverrides(process.env), {
+    FLUVO_APP_IMAGE: IMAGES.app,
+    FLUVO_BACKUP_IMAGE: IMAGES.backup,
+    FLUVO_OPS_IMAGE: IMAGES.ops,
+    FLUVO_SECRETS_DIR: secretsDir,
+    FLUVO_ACME_DIR: acmeDir,
+    FLUVO_PUBLIC_HTTP_PORT: String(httpPort),
+    FLUVO_PUBLIC_HTTPS_PORT: String(httpsPort),
+  });
+
+  const base = JSON.parse((await compose(['config', '--format', 'json'])).stdout);
+  const persist = {};
+  if (RESTART_DOCKER) {
+    // Vorgemerkt vor dem Anlegen: auch ein halb angelegter Ordner wird wieder entfernt.
+    state.persistDir = 'pgdata';
+    await asRootInTmp(postgis, [
+      'install',
+      '-d',
+      '-o',
+      '999',
+      '-g',
+      '999',
+      '-m',
+      '700',
+      '/work/pgdata',
+    ]);
+    persist.pgdata = join(state.tmp, 'pgdata');
+  }
+  state.override = join(state.tmp, 'override.yml');
+  writeFileSync(state.override, overrideYaml(ephemeralOverride(base, { persist })));
+  return { httpsPort, secrets };
+}
+
+// --- Abfragen --------------------------------------------------------------------------------------
+
+async function containerId(service) {
+  const id = (await compose(['ps', '-a', '-q', service])).stdout.trim().split('\n')[0];
+  if (id === undefined || id === '') fail(`Container ${service} nicht gefunden`);
+  return id;
+}
+
+async function inspectState(id) {
+  const out = await run(['inspect', '-f', '{{json .State}}|{{.RestartCount}}', id]);
+  const [json, restarts] = out.stdout.trim().split('|');
+  return { ...JSON.parse(json), restarts: Number(restarts) };
+}
+
+function httpsGet(host, port, { agent, family } = {}) {
+  return new Promise((resolve) => {
+    const request = https.request(
+      {
+        host,
+        port,
+        path: '/api/health',
+        // Der Türsteher zeigt ohne Domain sein eigenes Zertifikat; geprüft wird hier der Weg, nicht TLS.
+        rejectUnauthorized: false,
+        headers: { host: HOST, 'x-forwarded-for': SPOOFED },
+        timeout: 10_000,
+        ...(agent === undefined ? {} : { agent }),
+        ...(family === undefined ? {} : { family }),
+      },
+      (response) => {
+        response.resume();
+        response.on('end', () => resolve(response.statusCode ?? 0));
+      },
+    );
+    request.on('timeout', () => request.destroy());
+    request.on('error', () => resolve(0));
+    request.end();
+  });
+}
+
+async function proxyRemotes() {
+  const id = await containerId('proxy');
+  const out = await run(['exec', id, 'cat', '/proc/net/tcp', '/proc/net/tcp6']);
+  return remoteAddresses(out.stdout, HTTPS_TARGET_PORT);
+}
+
+async function psql(postgis, net, role, password, database) {
+  return run(
+    [
+      'run',
+      '--rm',
+      '--network',
+      network(net),
+      '-e',
+      'PGPASSWORD',
+      '-e',
+      'PGCONNECT_TIMEOUT=5',
+      '--entrypoint',
+      'psql',
+      postgis,
+      '-h',
+      'db',
+      '-U',
+      role,
+      '-d',
+      database,
+      '-XtA',
+      '-c',
+      'select 1',
+    ],
+    { env: { ...withoutDockerOverrides(process.env), PGPASSWORD: password }, allowFail: true },
+  );
+}
+
+// --- Prüfungen -------------------------------------------------------------------------------------
+
+async function checkAppWaitsForMigrations(secrets) {
+  await compose(['up', '-d', 'app']);
+  const id = await containerId('app');
+  const result = await until('Programm ohne Umbau', 120_000, async () => {
+    const s = await inspectState(id);
+    if (s.Health?.Status === 'healthy') return { started: true };
+    if ((s.restarts >= 1 || s.Status === 'exited') && s.ExitCode !== 0) return { started: false };
+    return undefined;
+  });
+  const logs = (await compose(['logs', '--no-color', 'app'])).stdout;
+  await compose(['rm', '-s', '-f', 'app']);
+  const findings = leakFindings('Protokoll app', logs, secrets);
+  if (result.started) findings.push('Programm wurde ohne Umbau gesund');
+  // Der Grund muss der fehlende Umbau sein — ein Absturz aus anderem Grund bewiese hier nichts.
+  if (!/"event":"server_start_refused","reason":"migrations_missing"/.test(logs)) {
+    findings.push('Programm endete nicht mit der Meldung „Migrationen fehlen“');
+  }
+  return findings;
+}
+
+async function checkHealth(httpsPort) {
+  const status = await httpsGet('127.0.0.1', httpsPort);
+  return status === 200 ? [] : [`/api/health durch den Türsteher: Status ${status}`];
+}
+
+async function checkConnections(httpsPort) {
+  const subnets = Object.fromEntries(
+    Object.entries(SERVER_NETWORKS).map(([n, p]) => [n, p.subnet]),
+  );
+  const db = await containerId('db');
+  let findings = [];
+  // Der Pool schließt ruhende Verbindungen; deshalb gleich nach einer Anfrage nachsehen, notfalls erneut.
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    await httpsGet('127.0.0.1', httpsPort);
+    const out = await run([
+      'exec',
+      db,
+      'psql',
+      '-XtA',
+      '-U',
+      'postgres',
+      '-d',
+      'postgres',
+      '-F',
+      '|',
+      '-c',
+      "select usename, host(client_addr) from pg_stat_activity where client_addr is not null and backend_type = 'client backend'",
+    ]);
+    const rows = out.stdout
+      .trim()
+      .split('\n')
+      .filter((line) => line.includes('|'))
+      .map((line) => {
+        const [user, address] = line.split('|');
+        return { user, address };
+      });
+    findings = connectionFindings(rows, subnets);
+    if (findings.length === 0) return [];
+  }
+  return findings;
+}
+
+async function checkRejectedLogins(postgis, secrets) {
+  const findings = [];
+  // Gegenproben: dieselbe Art Anmeldung aus dem richtigen Netz gelingt, sonst bewiese die Ablehnung nichts.
+  const controls = [
+    ['database', 'fluvo_app', secrets.appPassword],
+    ['migrate', 'fluvo_migrator', secrets.migratorPassword],
+    ['migrate', 'fluvo_app', secrets.appPassword],
+  ];
+  for (const [net, role, password] of controls) {
+    const control = await psql(postgis, net, role, password, 'fluvo');
+    if (control.code !== 0 || control.stdout.trim() !== '1') {
+      findings.push(`${role} aus dem Netz ${net} kann sich nicht anmelden`);
+    }
+  }
+  const cases = [
+    // Der Migrator nie aus dem Netz des Programms (Q32).
+    ['database', 'fluvo_migrator', secrets.migratorPassword, 'fluvo'],
+    ['backup', 'fluvo_migrator', secrets.migratorPassword, 'fluvo'],
+    ['database', 'fluvo_backup', secrets.backupPassword, 'fluvo'],
+    ['backup', 'fluvo_app', secrets.appPassword, 'fluvo'],
+    ['database', 'postgres', secrets.postgresPassword, 'postgres'],
+    ['backup', 'postgres', secrets.postgresPassword, 'postgres'],
+  ];
+  for (const [net, role, password, database] of cases) {
+    const result = await psql(postgis, net, role, password, database);
+    if (result.code === 0 || !result.stderr.includes('pg_hba.conf rejects connection')) {
+      findings.push(`${role} aus dem Netz ${net}: nicht von pg_hba abgelehnt`);
+    }
+  }
+  return findings;
+}
+
+async function checkServiceName(postgis) {
+  const out = await run(
+    [
+      'run',
+      '--rm',
+      '--network',
+      network('edge'),
+      '--entrypoint',
+      'getent',
+      postgis,
+      'hosts',
+      'fluvo',
+    ],
+    { allowFail: true },
+  );
+  const address = out.stdout.trim().split(/\s+/)[0] ?? '';
+  return inSubnet(address, SERVER_NETWORKS.edge.subnet)
+    ? []
+    : ['Name fluvo im Netz edge nicht auflösbar'];
+}
+
+async function checkRestartAfterExit(httpsPort) {
+  const id = await containerId('app');
+  const before = (await inspectState(id)).restarts;
+  // Von innen, wie ein Ende des Prozesses: Docker sieht kein Anhalten von außen und startet neu.
+  await run(['exec', id, 'node', '-e', "process.kill(1, 'SIGTERM')"], { allowFail: true });
+  await until('Neustart des Programms', 180_000, async () => {
+    const s = await inspectState(id);
+    return s.restarts > before && s.Health?.Status === 'healthy' ? true : undefined;
+  });
+  return checkHealth(httpsPort);
+}
+
+// Ein Absender-Container im Netz public mit fester Adresse fragt über IPv4 und IPv6 an und hält die
+// Verbindungen offen; der Türsteher muss genau diese Adressen als Gegenstelle sehen.
+async function checkClientAddresses() {
+  const proxy = await containerId('proxy');
+  const out = await run([
+    'inspect',
+    '-f',
+    `{{json (index .NetworkSettings.Networks "${network('public')}")}}`,
+    proxy,
+  ]);
+  const settings = JSON.parse(out.stdout);
+  const targets = [settings.IPAddress, settings.GlobalIPv6Address].filter(Boolean);
+  const name = `${project}-client`;
+  helpers.push(name);
+  const script = [
+    "const https = require('node:https');",
+    'const agent = new https.Agent({ keepAlive: true });',
+    `const get = (host) => new Promise((done) => { const r = https.request({ host, port: ${HTTPS_TARGET_PORT}, path: '/api/health', agent, rejectUnauthorized: false, headers: { host: '${HOST}', 'x-forwarded-for': '${SPOOFED}' } }, (s) => { s.resume(); s.on('end', () => done(s.statusCode)); }); r.on('error', () => done(0)); r.end(); });`,
+    `Promise.all(${JSON.stringify(targets)}.map(get)).then((s) => { console.log('statuses ' + JSON.stringify(s)); setTimeout(() => process.exit(0), 60000); });`,
+  ].join('\n');
+  await run([
+    'run',
+    '-d',
+    '--name',
+    name,
+    '--network',
+    network('public'),
+    '--ip',
+    CLIENT_V4,
+    '--ip6',
+    CLIENT_V6,
+    '--user',
+    '1000:1000',
+    '--read-only',
+    '--cap-drop',
+    'ALL',
+    '--entrypoint',
+    'node',
+    IMAGES.app,
+    '-e',
+    script,
+  ]);
+  const statuses = await until('Absender-Container', 60_000, async () => {
+    const logs = (await run(['logs', name], { allowFail: true })).stdout;
+    const line = /statuses (\[.*\])/.exec(logs)?.[1];
+    return line === undefined ? undefined : JSON.parse(line);
+  });
+  const findings = [];
+  if (targets.length !== 2) findings.push('Türsteher ohne IPv4- und IPv6-Adresse im Netz public');
+  if (!statuses.every((status) => status === 200))
+    findings.push('Absender-Container: Antwort nicht 200');
+  const remotes = await proxyRemotes();
+  if (!remotes.includes(CLIENT_V4))
+    findings.push('Türsteher sieht die IPv4-Absender-Adresse nicht');
+  if (!remotes.includes(CLIENT_V6))
+    findings.push('Türsteher sieht die IPv6-Absender-Adresse nicht');
+  await run(['rm', '-f', name], { allowFail: true });
+  return findings;
+}
+
+function hostAddress() {
+  for (const [name, entries] of Object.entries(networkInterfaces())) {
+    if (/^(?:docker|br-|veth|lo)/.test(name)) continue;
+    const v4 = entries?.find(
+      (e) => e.family === 'IPv4' && !e.internal && !e.address.startsWith('10.157.'),
+    );
+    if (v4 !== undefined) return v4.address;
+  }
+  return undefined;
+}
+
+// Anfragen vom Rechner selbst über die veröffentlichten Ports. Geprüft wird die eigene Adresse des Rechners;
+// was bei 127.0.0.1 und ::1 ankommt, wird nur berichtet (Docker leitet Loopback ohne userland-proxy
+// über den Gateway des Netzes bzw. für IPv6 gar nicht weiter).
+async function checkHostAddresses(httpsPort) {
+  const findings = [];
+  const own = hostAddress();
+  const attempt = async (host, family) => {
+    const agent = new https.Agent({ keepAlive: true });
+    const status = await httpsGet(host, httpsPort, { agent, family });
+    const remotes = status === 200 ? await proxyRemotes() : [];
+    agent.destroy();
+    return { status, remotes };
+  };
+  if (own === undefined) {
+    console.log('info   eigene Adresse des Rechners: nicht geprüft (keine gefunden)');
+  } else {
+    const { status, remotes } = await attempt(own, 4);
+    if (status !== 200) findings.push(`Anfrage über die eigene Adresse: Status ${status}`);
+    else if (!remotes.includes(own))
+      findings.push('Türsteher sieht die eigene Adresse des Rechners nicht');
+    else console.log('ok     Türsteher sieht die eigene Adresse des Rechners als Absender');
+  }
+  for (const [host, family] of [
+    ['127.0.0.1', 4],
+    ['::1', 6],
+  ]) {
+    const { status, remotes } = await attempt(host, family);
+    const seen = remotes.filter((r) => r !== CLIENT_V4 && r !== CLIENT_V6);
+    console.log(
+      status === 200
+        ? `info   ${host}: Türsteher sieht ${seen.join(', ') || 'keine Gegenstelle'}`
+        : `info   ${host}: nicht erreichbar (Status ${status}) — nicht geprüft`,
+    );
+  }
+  return findings;
+}
+
+async function checkLogs(secrets) {
+  const logs = (await compose(['logs', '--no-color', 'app', 'proxy'])).stdout;
+  const addresses = { CLIENT_V4, CLIENT_V6, SPOOFED };
+  const own = HOST_ADDRESSES ? hostAddress() : undefined;
+  if (own !== undefined) addresses.HOST_ADDRESS = own;
+  return [
+    ...leakFindings('Protokoll app/proxy', logs, secrets),
+    ...leakFindings('Protokoll app/proxy', logs, addresses),
+  ];
+}
+
+async function checkPorts() {
+  const out = (await compose(['ps', '--format', 'json'])).stdout.trim();
+  const entries = out.startsWith('[')
+    ? JSON.parse(out)
+    : out
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => JSON.parse(line));
+  return publishedPortFindings(entries);
+}
+
+async function checkBackup() {
+  let findings = [];
+  await until('Sicherungslauf', 300_000, async () => {
+    findings = backupLogFindings((await compose(['logs', '--no-color', 'backup'])).stdout);
+    const waiting = findings.length === 1 && findings[0].includes('noch kein');
+    return waiting ? undefined : true;
+  });
+  return findings;
+}
+
+async function checkDockerRestart(httpsPort) {
+  const result = spawnSync('sudo', ['-n', 'systemctl', 'restart', 'docker'], { encoding: 'utf8' });
+  if (result.status !== 0) return ['Docker-Dienst ließ sich nicht neu starten'];
+  const app = await containerId('app');
+  await until('Programm nach Neustart des Docker-Dienstes', 300_000, async () =>
+    (await inspectState(app)).Health?.Status === 'healthy' ? true : undefined,
+  );
+  const findings = await checkHealth(httpsPort);
+  const backup = await inspectState(await containerId('backup'));
+  if (!backup.Running) findings.push('Sicherung läuft nach Neustart des Docker-Dienstes nicht');
+  return findings;
+}
+
+// --- Ablauf ----------------------------------------------------------------------------------------
+
+async function cleanUp() {
+  for (const name of helpers)
+    await run(['rm', '-f', name], { allowFail: true }).catch(() => undefined);
+  if (state.composeEnv !== undefined) {
+    await compose(['--profile', 'ops', 'down', '--remove-orphans', '--timeout', '10'], {
+      allowFail: true,
+    }).catch(() => undefined);
+  }
+  if (state.persistDir !== undefined) {
+    const postgis = postgisImageFromDockerfile(readFileSync(join(ROOT, 'Dockerfile'), 'utf8'));
+    await asRootInTmp(postgis, ['rm', '-rf', `/work/${state.persistDir}`]).catch(() => undefined);
+  }
+  if (state.tmp !== undefined) {
+    // Schlug das Entfernen der Datenbank-Dateien fehl, gehören Reste noch dem Datenbank-Nutzer: melden,
+    // statt den eigentlichen Fehler des Laufs zu verdecken.
+    try {
+      rmSync(state.tmp, { recursive: true, force: true });
+    } catch (error) {
+      console.error(`Hinweis: Temp-Ordner ließ sich nicht ganz entfernen (${error.code ?? 'unbekannt'}).`);
+    }
+  }
+}
+
+const results = [];
+async function step(label, check) {
+  const findings = await check();
+  results.push(...findings);
+  if (findings.length === 0) console.log(`ok     ${label}`);
+  else console.error(`FEHLER ${label}:\n  ${findings.map(redact).join('\n  ')}`);
+}
+
+let exitCode = 1;
+let stopping = false;
+const onSignal = async () => {
+  if (stopping) return;
+  stopping = true;
+  console.error('\nAbbruch — entferne Container, Netze und Temp-Ordner …');
+  await cleanUp();
+  process.exit(SERVE ? 0 : 130);
+};
+process.once('SIGINT', onSignal);
+process.once('SIGTERM', onSignal);
+
+try {
+  const postgis = postgisImageFromDockerfile(readFileSync(join(ROOT, 'Dockerfile'), 'utf8'));
+  if (postgis === undefined) fail('Dockerfile: POSTGIS_IMAGE nicht mit Tag und Digest gepinnt');
+  await buildImages();
+  const { httpsPort, secrets } = await setUp(postgis);
+
+  console.log('…      Datenbank hoch');
+  await compose(['up', '-d', '--wait', '--wait-timeout', String(UP_TIMEOUT_S), 'db'], {
+    timeoutMs: (UP_TIMEOUT_S + 30) * 1000,
+  });
+  await step('Programm startet nicht ohne Umbau, Protokoll ohne Werte', () =>
+    checkAppWaitsForMigrations(secrets),
+  );
+
+  console.log('…      Umbau per run --rm ops');
+  const migrate = await compose(['run', '--rm', '-T', 'ops', ...MIGRATE], {
+    allowFail: true,
+    timeoutMs: 600_000,
+  });
+  const migrateFindings = leakFindings(
+    'Ausgabe des Umbaus',
+    `${migrate.stdout}${migrate.stderr}`,
+    secrets,
+  );
+  if (migrate.code !== 0) migrateFindings.push(`Umbau endete mit ${migrate.code}`);
+  await step('Umbau als fluvo_migrator im Betreiber-Container', () => migrateFindings);
+
+  console.log('…      Aufstellung hoch');
+  await compose(['up', '-d', '--wait', '--wait-timeout', String(UP_TIMEOUT_S)], {
+    timeoutMs: (UP_TIMEOUT_S + 30) * 1000,
+  });
+  await step('/api/health 200 durch den Türsteher (HTTPS)', () => checkHealth(httpsPort));
+  await step('Datenbank: aus dem Netz database nur fluvo_app', () => checkConnections(httpsPort));
+  await step('Anmeldung aus falschem Netz und postgres über TCP abgelehnt', () =>
+    checkRejectedLogins(postgis, secrets),
+  );
+  await step('Name fluvo im Netz edge auflösbar', () => checkServiceName(postgis));
+  await step('Türsteher sieht die echte Absender-Adresse (IPv4 und IPv6)', () =>
+    checkClientAddresses(),
+  );
+  if (HOST_ADDRESSES)
+    await step('Anfragen vom Rechner selbst', () => checkHostAddresses(httpsPort));
+  await step('Neustart nach Ende des Programm-Prozesses', () => checkRestartAfterExit(httpsPort));
+  await step('Protokolle von app und proxy ohne Adressen und Geheimnisse', () =>
+    checkLogs(secrets),
+  );
+  await step('Ports nur am Türsteher', () => checkPorts());
+  await step('Sicherungslauf gelungen (Abzug, Probe)', () => checkBackup());
+  if (RESTART_DOCKER) {
+    await step('Nach Neustart des Docker-Dienstes alles wieder da', () =>
+      checkDockerRestart(httpsPort),
+    );
+  }
+
+  if (results.length === 0) {
+    console.log('\ncheck:server-stack bestanden.');
+    exitCode = 0;
+  } else {
+    console.error(`\ncheck:server-stack: ${results.length} Befund(e).`);
+  }
+  if (SERVE) {
+    console.log(
+      `\nfluvo läuft unter https://localhost:${httpsPort} (eigenes Zertifikat des Türstehers).`,
+    );
+    console.log('Strg+C beendet die Vorführung und räumt alles ab.');
+    // Ein offener Zeitgeber hält den Prozess am Leben; ein leeres Versprechen allein beendete Node (Code 13)
+    // ohne Abräumen. Beendet wird nur über Strg+C (onSignal).
+    setInterval(() => {}, 3_600_000);
+    await new Promise(() => {});
+  }
+} catch (error) {
+  console.error(
+    `\ncheck:server-stack abgebrochen: ${redact(error instanceof Error ? error.message : 'unbekannt')}`,
+  );
+} finally {
+  if (!stopping) await cleanUp();
+}
+process.exit(exitCode);

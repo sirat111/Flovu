@@ -1,0 +1,288 @@
+// Reine Bausteine von stack.mjs (`pnpm check:server-stack`, `pnpm server:serve`): Wegwerf-Geheimnisse,
+// Override-Datei ohne benannte Volumes, Auswertung dessen, was die laufende Aufstellung zurückmeldet. Kein
+// Docker, kein Dateisystem. Befunde nennen Rollen, Netze, Dienste und Variablennamen — nie Werte oder
+// Adressen der Gegenstelle.
+
+// 24 Byte = 192 Bit Zufall je Passwort; hex, damit es in jeder Umgebungsdatei ohne Anführungszeichen steht.
+const SECRET_BYTES = 24;
+const SECRET_NAMES = [
+  'postgresPassword',
+  'appPassword',
+  'migratorPassword',
+  'backupPassword',
+  'probePostgresPassword',
+  'probeAppPassword',
+  'probeMigratorPassword',
+];
+
+/** Je Zugang ein frisches Passwort; `randomBytes` wird hereingereicht (testbar). */
+export function throwawaySecrets(randomBytes) {
+  return Object.fromEntries(
+    SECRET_NAMES.map((name) => [name, randomBytes(SECRET_BYTES).toString('hex')]),
+  );
+}
+
+const AGE_RECIPIENT = /^age1[02-9ac-hj-np-z]{58}$/;
+
+/** Nur der öffentliche Schlüssel aus der Ausgabe von age-keygen; der private bleibt außen vor. */
+export function ageRecipientFrom(output) {
+  return /(?:^|\s)(age1[02-9ac-hj-np-z]{58})(?:\s|$)/m.exec(output)?.[1];
+}
+
+const envText = (entries) =>
+  `${Object.entries(entries)
+    .map(([name, value]) => `${name}=${value}`)
+    .join('\n')}\n`;
+
+/**
+ * Inhalt der Geheimnisdateien wie deploy/server/secrets.example, mit Werten. Zusammengehörige Felder
+ * bekommen denselben Wert; die Probe eigene. Gesichert wird nur lokal, ohne Wächter und Lebenszeichen.
+ */
+export function secretFiles(secrets, ageRecipient) {
+  if (!AGE_RECIPIENT.test(ageRecipient)) throw new Error('kein öffentlicher age-Schlüssel');
+  return {
+    'app.env': envText({
+      FLUVO_APP_PASSWORD: secrets.appPassword,
+      FLUVO_ERROR_REPORT_MODE: '',
+      FLUVO_ERROR_REPORT_URL: '',
+      FLUVO_ERROR_REPORT_CONTENT: '',
+    }),
+    'db.env': envText({
+      POSTGRES_PASSWORD: secrets.postgresPassword,
+      FLUVO_APP_PASSWORD: secrets.appPassword,
+      FLUVO_MIGRATOR_PASSWORD: secrets.migratorPassword,
+      FLUVO_BACKUP_PASSWORD: secrets.backupPassword,
+    }),
+    'ops.env': envText({
+      FLUVO_MIGRATOR_PASSWORD: secrets.migratorPassword,
+      FLUVO_APP_PASSWORD: secrets.appPassword,
+    }),
+    'backup.env': envText({
+      FLUVO_BACKUP_DB_PASSWORD: secrets.backupPassword,
+      FLUVO_BACKUP_PROBE_PASSWORD: secrets.probePostgresPassword,
+      FLUVO_BACKUP_AGE_RECIPIENT: ageRecipient,
+      FLUVO_BACKUP_STORAGE: 'local-only',
+      FLUVO_BACKUP_S3_ENDPOINT: '',
+      FLUVO_BACKUP_S3_REGION: '',
+      FLUVO_BACKUP_S3_BUCKET: '',
+      FLUVO_BACKUP_S3_PREFIX: '',
+      FLUVO_BACKUP_S3_ACCESS_KEY_ID: '',
+      FLUVO_BACKUP_S3_SECRET_ACCESS_KEY: '',
+      FLUVO_BACKUP_HEARTBEAT_URL: '',
+      FLUVO_BACKUP_HEARTBEAT_FAIL_URL: '',
+    }),
+    'backup-probe.env': envText({
+      POSTGRES_PASSWORD: secrets.probePostgresPassword,
+      FLUVO_APP_PASSWORD: secrets.probeAppPassword,
+      FLUVO_MIGRATOR_PASSWORD: secrets.probeMigratorPassword,
+    }),
+  };
+}
+
+/** Umgebung für Compose: eigene FLUVO_*, PG*, COMPOSE_* und DOCKER_* bleiben außen vor. */
+export function composeEnvironment(env, values) {
+  const own = Object.entries(env).filter(
+    ([name]) => !/^(?:FLUVO_|PG|COMPOSE_|DOCKER_)/i.test(name),
+  );
+  return { ...Object.fromEntries(own), ...values };
+}
+
+// Ein neues tmpfs gehört root; uid/gid/mode geben es dem Nutzer des Dienstes, wie sonst das Volume aus
+// dem Image Besitz und Rechte übernähme.
+const TMPFS_SIZE = '1g';
+
+/**
+ * Override für die Wegwerf-Aufstellung: jedes benannte Volume wird zu einem tmpfs (oder, für einen
+ * Neustart des Docker-Dienstes, zu einem Ordner), damit am Ende nichts außer Containern und Netzen
+ * abzuräumen ist.
+ */
+export function ephemeralOverride(config, { persist = {} }) {
+  const services = {};
+  const resetVolumes = new Set();
+  for (const [name, service] of Object.entries(config.services ?? {})) {
+    const volumes = service.volumes ?? [];
+    const named = volumes.filter((volume) => volume.type === 'volume');
+    if (named.length === 0) continue;
+    const [uid, gid] = String(service.user ?? '').split(':');
+    if (!/^\d+$/.test(uid ?? '') || !/^\d+$/.test(gid ?? '')) {
+      throw new Error(`Dienst ${name}: kein fester Nutzer für das Ersatz-Volume`);
+    }
+    const kept = volumes.filter((volume) => volume.type !== 'volume');
+    const tmpfs = [...(service.tmpfs ?? [])];
+    for (const volume of named) {
+      resetVolumes.add(volume.source);
+      const dir = persist[volume.source];
+      if (dir === undefined) {
+        tmpfs.push(`${volume.target}:size=${TMPFS_SIZE},uid=${uid},gid=${gid},mode=0700`);
+      } else {
+        kept.push({
+          type: 'bind',
+          source: dir,
+          target: volume.target,
+          bind: { create_host_path: false },
+        });
+      }
+    }
+    services[name] = { volumes: kept, tmpfs };
+  }
+  return { services, resetVolumes: [...resetVolumes] };
+}
+
+// JSON ist gültiges YAML; die Markierungen `!override` und `!reset` ersetzen Listen bzw. entfernen
+// Einträge, statt sie mit der Compose-Datei zu mischen.
+const list = (items) =>
+  items.length === 0
+    ? ' []\n'
+    : `\n${items.map((item) => `      - ${JSON.stringify(item)}\n`).join('')}`;
+
+/** Das Override aus `ephemeralOverride` als Compose-Datei. */
+export function overrideYaml(override) {
+  const services = Object.entries(override.services)
+    .map(
+      ([name, { volumes, tmpfs }]) =>
+        `  ${name}:\n    volumes: !override${list(volumes)}    tmpfs: !override${list(tmpfs)}`,
+    )
+    .join('');
+  const volumes = override.resetVolumes.map((name) => `  ${name}: !reset null\n`).join('');
+  return `services:\n${services}${volumes === '' ? '' : `volumes:\n${volumes}`}`;
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Auswertung
+
+// /proc/net/tcp schreibt jede 32-Bit-Gruppe in Byte-Reihenfolge des Rechners (x86/arm64: little-endian).
+function wordBytes(hex) {
+  const bytes = [];
+  for (let at = 0; at < hex.length; at += 8) {
+    const word = hex.slice(at, at + 8);
+    for (let i = 6; i >= 0; i -= 2) bytes.push(Number.parseInt(word.slice(i, i + 2), 16));
+  }
+  return bytes;
+}
+
+function ipv6Text(bytes) {
+  const mapped = bytes.slice(0, 10).every((b) => b === 0) && bytes[10] === 255 && bytes[11] === 255;
+  if (mapped) return bytes.slice(12).join('.');
+  const groups = [];
+  for (let i = 0; i < 16; i += 2) groups.push(((bytes[i] << 8) | bytes[i + 1]).toString(16));
+  // Längste Folge von Nullgruppen (mindestens zwei) wird zu `::`.
+  let best = { at: -1, length: 0 };
+  for (let i = 0; i < 8; i += 1) {
+    let length = 0;
+    while (i + length < 8 && groups[i + length] === '0') length += 1;
+    if (length > best.length) best = { at: i, length };
+  }
+  if (best.length < 2) return groups.join(':');
+  return `${groups.slice(0, best.at).join(':')}::${groups.slice(best.at + best.length).join(':')}`;
+}
+
+function addressText(hex) {
+  const bytes = wordBytes(hex);
+  return bytes.length === 4 ? bytes.join('.') : ipv6Text(bytes);
+}
+
+/** Gegenstellen der bestehenden Verbindungen auf `port`, aus /proc/net/tcp und /proc/net/tcp6. */
+export function remoteAddresses(procText, port) {
+  const remotes = [];
+  for (const line of procText.split(/\r?\n/)) {
+    const fields = line.trim().split(/\s+/);
+    const [, local, remote, state] = fields;
+    if (local === undefined || remote === undefined || state !== '01') continue;
+    const [, localPort] = local.split(':');
+    if (Number.parseInt(localPort ?? '', 16) !== port) continue;
+    remotes.push(addressText(remote.split(':')[0] ?? ''));
+  }
+  return remotes;
+}
+
+/** Liegt eine IPv4-Adresse im Subnetz (a.b.c.d/n)? IPv6 nie. */
+export function inSubnet(address, cidr) {
+  const toNumber = (ip) => ip.split('.').reduce((sum, part) => sum * 256 + Number(part), 0);
+  if (!/^\d+\.\d+\.\d+\.\d+$/.test(address)) return false;
+  const [base, bits] = cidr.split('/');
+  const size = 2 ** (32 - Number(bits));
+  return Math.floor(toNumber(address) / size) === Math.floor(toNumber(base) / size);
+}
+
+// Rollen je Netz: aus `database` nur das Programm, aus `backup` nur die Sicherung, aus `migrate` Umbau und
+// Betreiber-Skripte (die auch als Laufzeitrolle lesen).
+const ROLES_OF_NETWORK = {
+  database: ['fluvo_app'],
+  backup: ['fluvo_backup'],
+  migrate: ['fluvo_migrator', 'fluvo_app'],
+};
+
+/** Zeilen aus pg_stat_activity ({ user, address }) mit Netzwerk-Adresse. */
+export function connectionFindings(rows, subnets) {
+  const findings = [];
+  for (const { user, address } of rows) {
+    const network = Object.keys(ROLES_OF_NETWORK).find((net) => inSubnet(address, subnets[net]));
+    if (network === undefined) findings.push(`Verbindung als ${user} aus keinem erlaubten Netz`);
+    else if (!ROLES_OF_NETWORK[network].includes(user)) {
+      findings.push(`Verbindung als ${user} aus dem Netz ${network}`);
+    }
+  }
+  const app = rows.some(
+    (row) => row.user === 'fluvo_app' && inSubnet(row.address, subnets.database),
+  );
+  if (!app) findings.push('keine Verbindung als fluvo_app aus dem Netz database');
+  return findings;
+}
+
+/** `docker compose ps --format json`: Ports nur am Türsteher, genau 8080 und 8443. */
+export function publishedPortFindings(entries) {
+  const findings = [];
+  for (const entry of entries) {
+    const published = (entry.Publishers ?? []).filter((p) => Number(p.PublishedPort) > 0);
+    if (entry.Service === 'proxy') {
+      const targets = [...new Set(published.map((p) => Number(p.TargetPort)))].sort(
+        (a, b) => a - b,
+      );
+      if (targets.join(',') !== '8080,8443')
+        findings.push('proxy: nicht genau 8080 und 8443 veröffentlicht');
+    } else if (published.length > 0) {
+      findings.push(`${entry.Service}: veröffentlichte Ports`);
+    }
+  }
+  if (!entries.some((entry) => entry.Service === 'proxy')) findings.push('proxy läuft nicht');
+  return findings;
+}
+
+/** Welche der Werte im Text stehen — nur ihre Namen. */
+export function leakFindings(label, text, values) {
+  return Object.entries(values)
+    .filter(([, value]) => value !== '' && text.includes(value))
+    .map(([name]) => `${label} enthält ${name}`);
+}
+
+const BACKUP_FAILURES = new Set([
+  'config_invalid',
+  'self_check_failed',
+  'source_unreachable',
+  'pipeline_failed',
+  'probe_findings',
+  'run_failed',
+  'run_crashed',
+  'lock_timeout',
+  'ownership_differs',
+  'storage_check_failed',
+  'upload_failed',
+  'usage',
+]);
+
+/** Protokoll des Sicherungs-Containers: ein Lauf gelungen, keiner gescheitert. */
+export function backupLogFindings(text) {
+  const events = text.split(/\r?\n/).flatMap((line) => {
+    const json = line.slice(line.indexOf('{'));
+    try {
+      const event = JSON.parse(json)?.event;
+      return typeof event === 'string' ? [event] : [];
+    } catch {
+      // Keine JSON-Zeile (z. B. Präfix von Compose ohne Inhalt): zählt nicht.
+      return [];
+    }
+  });
+  const failures = [...new Set(events.filter((event) => BACKUP_FAILURES.has(event)))];
+  if (failures.length > 0) return failures.map((event) => `Sicherung: ${event}`);
+  return events.includes('run_succeeded') ? [] : ['Sicherung: noch kein run_succeeded'];
+}

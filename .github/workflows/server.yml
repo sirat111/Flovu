@@ -1,0 +1,81 @@
+# Prüft bei Pull Requests, die die Server-Aufstellung berühren, deploy/server mit tools/server-check/cli.mjs
+# (`pnpm check:server`): Netzplan und Härtung der Compose-Datei, pg_hba gegen die Subnetze, Türsteher des
+# Servers gegen die geteilten Einstellungen, Host-Dateien, Beispiel-Geheimnisdateien und Image-Pins (nur
+# `docker compose config`), dazu die ganze Aufstellung im Betrieb (tools/server-check/stack.mjs). Keine
+# Registry-Anmeldung, kein Hochladen: die Images werden im Lauf gebaut und nur lokal benutzt.
+#
+# Actions sind auf Commit-SHA gepinnt (Kommentar = Release-Tag), dieselben wie in ci.yml.
+name: Server
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'deploy/**'
+      - 'tools/server-check/**'
+      - 'tools/proxy-check/proxy-check.mjs'
+      - 'tools/image-check/docker.mjs'
+      - Dockerfile
+      - docker-compose.yml
+      - 'docker/postgres/init/**'
+      - .github/workflows/server.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check-server:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      # Direkt mit node statt `pnpm check:server`: Die Prüfung braucht keine installierten Pakete.
+      - name: Check server
+        run: node tools/server-check/cli.mjs
+
+  # Die ganze Aufstellung im Betrieb (`pnpm check:server-stack`): baut die drei Images, stellt sie mit
+  # Wegwerf-Geheimnissen auf und prüft Gesundheit, Anmeldungen je Netz, Neustarts, Absender-Adressen und
+  # Protokolle. Nur hier zusätzlich: Docker wie auf dem Server eingestellt (deploy/server/host/daemon.json),
+  # Anfragen vom Rechner selbst und ein Neustart des Docker-Dienstes.
+  check-server-stack:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      # Bestehende Einstellungen des Runners bleiben, die des Servers kommen darüber.
+      - name: Configure Docker like the server
+        run: |
+          sudo mkdir -p /etc/docker
+          if [ -s /etc/docker/daemon.json ]; then
+            sudo jq -s '.[0] * .[1]' /etc/docker/daemon.json deploy/server/host/daemon.json | sudo tee /etc/docker/daemon.json.new > /dev/null
+          else
+            sudo cp deploy/server/host/daemon.json /etc/docker/daemon.json.new
+          fi
+          sudo mv /etc/docker/daemon.json.new /etc/docker/daemon.json
+          sudo systemctl restart docker
+          docker info --format '{{.LoggingDriver}}'
+
+      - name: Check server stack
+        run: node tools/server-check/stack.mjs --host-addresses --restart-docker

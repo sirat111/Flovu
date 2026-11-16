@@ -1,0 +1,130 @@
+// `pnpm check:server` — prüft die Server-Aufstellung aus deploy/server ohne sie zu starten: Docker Compose
+// löst die Datei auf (`config`, braucht keinen laufenden Docker-Dienst), dann laufen die reinen Prüfungen
+// aus server-check.mjs über das Ergebnis, pg_hba, den Türsteher, die Host-Dateien und die Beispiel-
+// Geheimnisdateien. Nicht Teil von `pnpm check`: braucht die Docker-Kommandozeile.
+//
+// Die Umgebung für Compose ist erfunden und erkennbar unecht: eigene Images als Platzhalter mit Digest,
+// Geheimnisse aus deploy/server/secrets.example (nur Namen, keine Werte). Werte aus der eigenen Umgebung
+// (FLUVO_*, PG*, COMPOSE_*, DOCKER_*) bleiben außen vor, damit das Ergebnis auf jedem Rechner gleich ist.
+import { readFileSync, readdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { docker, withoutDockerOverrides } from '../image-check/docker.mjs';
+import { TRAEFIK_IMAGE } from '../proxy-check/proxy-check.mjs';
+import {
+  composeFindings,
+  daemonJsonFindings,
+  journaldFindings,
+  pgHbaFindings,
+  postgisImageFromDockerfile,
+  secretsExampleFindings,
+  serverTraefikFindings,
+  subnetsFromCompose,
+} from './server-check.mjs';
+import { composeEnvironment } from './stack-plan.mjs';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const SERVER_DIR = join(ROOT, 'deploy', 'server');
+const SECRETS_DIR = join(SERVER_DIR, 'secrets.example');
+const read = (...parts) => readFileSync(join(ROOT, ...parts), 'utf8');
+
+const placeholder = (name) => `registry.fluvo.test/${name}:0.0.0-check@sha256:${'a'.repeat(64)}`;
+
+function composeEnv() {
+  return composeEnvironment(withoutDockerOverrides(process.env), {
+    FLUVO_APP_IMAGE: placeholder('fluvo-app'),
+    FLUVO_BACKUP_IMAGE: placeholder('fluvo-backup'),
+    FLUVO_OPS_IMAGE: placeholder('fluvo-ops'),
+    FLUVO_SECRETS_DIR: SECRETS_DIR,
+    FLUVO_ACME_DIR: '/opt/fluvo-check/acme',
+  });
+}
+
+async function resolvedCompose() {
+  const result = await docker(
+    [
+      'compose',
+      '-f',
+      join(SERVER_DIR, 'compose.yml'),
+      '--profile',
+      'ops',
+      'config',
+      '--format',
+      'json',
+    ],
+    { env: composeEnv() },
+  );
+  if (result.code !== 0) {
+    const detail = result.stderr.trim().split('\n').slice(-3).join('\n');
+    throw new Error(`docker compose config fehlgeschlagen:\n${detail}`);
+  }
+  return JSON.parse(result.stdout);
+}
+
+function pins() {
+  const findings = [];
+  const postgis = postgisImageFromDockerfile(read('Dockerfile'));
+  if (postgis === undefined)
+    findings.push('Dockerfile: POSTGIS_IMAGE nicht mit Tag und Digest gepinnt');
+  else if (!read('docker-compose.yml').includes(`image: ${postgis}`)) {
+    findings.push('docker-compose.yml: anderes PostGIS-Image als im Dockerfile');
+  }
+  return { pins: { postgis, traefik: TRAEFIK_IMAGE }, findings };
+}
+
+function secretExamples() {
+  return Object.fromEntries(
+    readdirSync(SECRETS_DIR)
+      .filter((file) => file.endsWith('.env'))
+      .map((file) => [file, readFileSync(join(SECRETS_DIR, file), 'utf8')]),
+  );
+}
+
+function report(label, findings) {
+  if (findings.length === 0) console.log(`ok     ${label}`);
+  else console.error(`FEHLER ${label}:\n  ${findings.join('\n  ')}`);
+  return findings.length;
+}
+
+let exitCode = 1;
+try {
+  const config = await resolvedCompose();
+  const pinned = pins();
+  let count = 0;
+  count += report('Image-Pins wie Dockerfile, docker-compose.yml und Türsteher', pinned.findings);
+  count += report(
+    'Compose: Netzplan, Härtung, Programm hinter dem Türsteher, Datenbank, Probe',
+    composeFindings(config, pinned.pins),
+  );
+  count += report(
+    'pg_hba: Rollen nur aus ihrem Netz, am Ende reject',
+    pgHbaFindings(read('deploy', 'server', 'postgres', 'pg_hba.conf'), subnetsFromCompose(config)),
+  );
+  count += report(
+    'Türsteher: geteilte Einstellungen plus Zertifikatsstelle',
+    serverTraefikFindings(
+      read('deploy', 'server', 'proxy', 'traefik.yml'),
+      read('deploy', 'proxy', 'traefik.yml'),
+    ),
+  );
+  count += report(
+    'Host: daemon.json',
+    daemonJsonFindings(read('deploy', 'server', 'host', 'daemon.json')),
+  );
+  count += report(
+    'Host: Aufbewahrung der Protokolle',
+    journaldFindings(read('deploy', 'server', 'host', 'journald-fluvo.conf')),
+  );
+  count += report('Beispiel-Geheimnisdateien: nur Namen', secretsExampleFindings(secretExamples()));
+  if (count === 0) {
+    console.log('\ncheck:server bestanden.');
+    exitCode = 0;
+  } else {
+    console.error(`\ncheck:server: ${count} Befund(e).`);
+  }
+} catch (error) {
+  console.error(
+    `\ncheck:server abgebrochen: ${error instanceof Error ? error.message : 'unbekannt'}`,
+  );
+}
+process.exit(exitCode);

@@ -1,0 +1,7 @@
+{
+  "userland-proxy": false,
+  "ip6tables": true,
+  "log-driver": "journald",
+  "live-restore": false,
+  "no-new-privileges": true
+}

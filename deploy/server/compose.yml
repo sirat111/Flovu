@@ -1,0 +1,329 @@
+# Aufstellung von fluvo auf dem Server (ADR 0059 Fragen 2, 7, 8, 10; ADR 0061; ADR 0062): Türsteher,
+# Programm, Datenbank, Sicherung mit Wegwerf-Probe und der Betreiber-Container für Umbau und Skripte.
+# tools/server-check (`pnpm check:server`) prüft diese Datei samt pg_hba, Türsteher und Host-Dateien.
+#
+# Feste Subnetze, weil pg_hba je Netz entscheidet, wer sich anmelden darf. Jeder Dienst hängt nur in den
+# Netzen, die er braucht, und jede Datenbank-Rolle meldet sich nur aus ihrem eigenen Netz an (Q32): das
+# Programm aus database, der Migrator aus migrate, die Sicherung aus backup. Datenbank, Sicherung, Probe
+# und Umbau hängen in internen Netzen ohne Ausgang. Nur der
+# Türsteher veröffentlicht Ports, nur das äußere Netz spricht IPv6 (echte Absender-Adressen).
+#
+# Kein Dienst läuft als root, jeder ohne Linux-Fähigkeiten, ohne neue Rechte, mit nur lesbarem Dateisystem
+# und Speichergrenze. Protokolle: keine eigene Einstellung — es gilt der Docker-Dienst (journald,
+# deploy/server/host). Images nur mit Digest: PostGIS und Traefik wie im Repo festgeschrieben, die drei
+# eigenen Images aus der Registry.
+#
+# Umgebung beim Aufruf (nichts davon ist geheim):
+#   FLUVO_APP_IMAGE, FLUVO_BACKUP_IMAGE, FLUVO_OPS_IMAGE   eigene Images mit @sha256-Digest
+#   FLUVO_SECRETS_DIR   Ordner mit app.env, db.env, ops.env, backup.env, backup-probe.env
+#                       (Vorlage deploy/server/secrets.example; nur root lesbar, nie im Repo)
+#   FLUVO_ACME_DIR      Ordner für die Zertifikate des Türstehers
+#   FLUVO_PUBLIC_HTTP_PORT, FLUVO_PUBLIC_HTTPS_PORT, FLUVO_HSTS_SECONDS   optional, Vorgaben 80, 443, 1 Tag
+#
+# Einmalig auf einem neuen Server, von Hand:
+#   1. host/daemon.json nach /etc/docker/daemon.json, Docker neu starten; host/journald-fluvo.conf nach
+#      /etc/systemd/journald.conf.d/fluvo.conf, journald neu starten.
+#   2. FLUVO_ACME_DIR anlegen, so dass er dem Nutzer des Türstehers gehört:
+#        install -d -o 65532 -g 65532 -m 700 <FLUVO_ACME_DIR>
+#      Ein Ordner statt eines benannten Volumes: ein neues Volume gehört root, und das Traefik-Image hat
+#      keinen Pfad, der seinem Nutzer gehört — der Türsteher könnte dort nichts ablegen. Der Ordner übersteht
+#      auch ein Entfernen der Volumes, die Zertifikate müssen dann nicht neu ausgestellt werden.
+#   3. Geheimnisdateien in FLUVO_SECRETS_DIR anlegen (Wegwerf-Passwörter je Server, nie wiederverwendet).
+#   4. Auslagerungsdatei aus (`swapoff -a`, Eintrag in /etc/fstab entfernen; `swapon --show` bleibt leer):
+#      die Sicherungs-Probe hält entschlüsselte Daten nur im Arbeitsspeicher, sie dürfen nie auf die Platte.
+#   5. Firewall des Servers: eingehend nur 22, 80 und 443. Für veröffentlichte Ports umgeht Docker die
+#      Firewall-Regeln — deshalb veröffentlicht nur der Türsteher Ports.
+#
+# Betreiber-Container nur einzeln, nie mit `up`: `docker compose run --rm ops <Befehl>`.
+
+name: fluvo
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ['no-new-privileges:true']
+
+services:
+  # Türsteher (ADR 0061). Lauscht im Container auf hohen Ports und braucht so keine Fähigkeit für 80/443.
+  # Vorrang als Gateway im Netz public: Ausgang (Zertifikatsstelle) und Antworten laufen über IPv4 und IPv6
+  # des äußeren Netzes. Im Netz edge eine feste Adresse — nur ihr glaubt das Programm die Absender-Angabe.
+  proxy:
+    <<: *hardening
+    image: traefik:v3.7.19@sha256:b7b1b31e6440de0b1f7c4e0f6cf0a0f3f004866761d30c025fe00c80daaf7d9c
+    user: '65532:65532'
+    mem_limit: 256m
+    restart: unless-stopped
+    tmpfs: [/tmp]
+    environment:
+      FLUVO_HSTS_SECONDS: ${FLUVO_HSTS_SECONDS:-86400}
+      FLUVO_PUBLIC_HTTPS_PORT: ${FLUVO_PUBLIC_HTTPS_PORT:-443}
+    ports:
+      - '${FLUVO_PUBLIC_HTTP_PORT:-80}:8080'
+      - '${FLUVO_PUBLIC_HTTPS_PORT:-443}:8443'
+    volumes:
+      - type: bind
+        source: ./proxy/traefik.yml
+        target: /etc/traefik/traefik.yml
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: ../proxy/dynamic
+        target: /etc/traefik/dynamic
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: ${FLUVO_ACME_DIR:?FLUVO_ACME_DIR fehlt}
+        target: /acme
+        bind: { create_host_path: false }
+    networks:
+      public:
+        gw_priority: 1
+      edge:
+        ipv4_address: 10.157.1.2
+
+  # Programm. Klartext nur im Netz edge, angenommen nur vom Türsteher (Betriebsart proxy). Unter dem Namen
+  # fluvo erreichbar, wie deploy/proxy/dynamic/fluvo.yml es erwartet. Zugang nur als fluvo_app — kein
+  # Superuser, Migrator, Sicherungs- oder Betreiber-Schlüssel (tools/server-check prüft das).
+  app:
+    <<: *hardening
+    image: ${FLUVO_APP_IMAGE:?FLUVO_APP_IMAGE fehlt}
+    user: '1000:1000'
+    mem_limit: 512m
+    restart: unless-stopped
+    tmpfs: [/tmp]
+    env_file: ${FLUVO_SECRETS_DIR:?FLUVO_SECRETS_DIR fehlt}/app.env
+    environment:
+      FLUVO_TRANSPORT: proxy
+      FLUVO_TRUSTED_PROXY: 10.157.1.2
+      FLUVO_HOST: 0.0.0.0
+      FLUVO_PORT: '3000'
+      PGHOST: db
+      PGPORT: '5432'
+      PGDATABASE: fluvo
+      FLUVO_APP_USER: fluvo_app
+      # Datenbank auf demselben Rechner im internen Netz; TLS dorthin bleibt möglich (Q32).
+      FLUVO_PG_TLS: 'off'
+    # Im Image gibt es kein curl; Node fragt selbst.
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      edge:
+        aliases: [fluvo]
+      database: {}
+
+  # Datenbank. Eigene pg_hba (nur lesend eingebunden) statt der im Datenverzeichnis; Passwörter nur als
+  # scram-sha-256. Läuft als Nutzer postgres des Images: das Volume übernimmt beim ersten Start Besitz und
+  # Rechte des Datenverzeichnisses aus dem Image, die Ersteinrichtung braucht so kein root. Die beiden
+  # Rollen-Skripte laufen nur bei leerem Datenverzeichnis; db.env wird danach nicht mehr gelesen.
+  db:
+    <<: *hardening
+    image: postgis/postgis:17-3.5@sha256:01a6a70e41e6c4467c8f55f6063555ed72db2d6662cd0d571040d42eadaeb6f6
+    user: '999:999'
+    mem_limit: 1g
+    restart: unless-stopped
+    command:
+      - postgres
+      - -c
+      - hba_file=/etc/postgresql/pg_hba.conf
+      - -c
+      - password_encryption=scram-sha-256
+      - -c
+      - listen_addresses=*
+      - -c
+      - ssl=off
+    tmpfs: [/tmp, /var/run/postgresql]
+    env_file: ${FLUVO_SECRETS_DIR:?FLUVO_SECRETS_DIR fehlt}/db.env
+    environment:
+      FLUVO_DB_NAME: fluvo
+      FLUVO_APP_USER: fluvo_app
+      FLUVO_MIGRATOR_USER: fluvo_migrator
+      FLUVO_BACKUP_USER: fluvo_backup
+    volumes:
+      - type: volume
+        source: pgdata
+        target: /var/lib/postgresql/data
+      - type: bind
+        source: ./postgres/pg_hba.conf
+        target: /etc/postgresql/pg_hba.conf
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: ../../docker/postgres/init/20-fluvo-roles.sh
+        target: /docker-entrypoint-initdb.d/20-fluvo-roles.sh
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: ../../docker/postgres/init/30-fluvo-backup-role.sh
+        target: /docker-entrypoint-initdb.d/30-fluvo-backup-role.sh
+        read_only: true
+        bind: { create_host_path: false }
+    # Über den Socket, nie über das Netz. Gesund erst nach der Ersteinrichtung: deren Zwischen-Server lauscht
+    # auf keiner Adresse (listen_addresses leer), erst der endgültige auf allen.
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -q -U postgres -d fluvo && test "$$(psql -XtA -U postgres -d fluvo -c 'show listen_addresses')" = '*'
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 60s
+    networks:
+      database: {}
+      backup: {}
+      migrate: {}
+
+  # Sicherung (ADR 0062): zieht als fluvo_backup ab, verschließt mit age, probt in backup-probe und legt am
+  # zweiten Ort ab. /backups gehört im Image dem Nutzer postgres; ein neues Volume übernimmt das.
+  backup:
+    <<: *hardening
+    image: ${FLUVO_BACKUP_IMAGE:?FLUVO_BACKUP_IMAGE fehlt}
+    user: '999:999'
+    mem_limit: 512m
+    restart: unless-stopped
+    command: [serve]
+    # Das Basis-Image (PostGIS) erklärt das Datenverzeichnis zum Volume; der kleine tmpfs dort verhindert ein
+    # namenloses Volume, das niemand braucht und das nach jedem Neuanlegen liegen bliebe.
+    tmpfs: [/tmp, '/var/lib/postgresql/data:size=1m']
+    env_file: ${FLUVO_SECRETS_DIR:?FLUVO_SECRETS_DIR fehlt}/backup.env
+    environment:
+      FLUVO_BACKUP_DB_HOST: db
+      FLUVO_BACKUP_DB_PORT: '5432'
+      FLUVO_BACKUP_DB_NAME: fluvo
+      FLUVO_BACKUP_DB_USER: fluvo_backup
+      FLUVO_BACKUP_PROBE_HOST: backup-probe
+      FLUVO_BACKUP_DIR: /backups
+      FLUVO_PG_TLS: 'off'
+    volumes:
+      - type: volume
+        source: backup-spool
+        target: /backups
+    depends_on:
+      db:
+        condition: service_healthy
+      backup-probe:
+        condition: service_healthy
+    networks:
+      backup: {}
+      probe: {}
+      backup-egress: {}
+
+  # Wegwerf-Probe (ADR 0062 D3): Datenverzeichnis nur im Arbeitsspeicher, ein Neustart leert sie ganz.
+  # PGDATA liegt eine Ebene tiefer, weil der tmpfs root gehört: so legt der Nutzer postgres den Ordner selbst
+  # an und darf ihm die Rechte geben, die Postgres verlangt. Die Speichergrenze deckt Daten und Server.
+  backup-probe:
+    <<: *hardening
+    image: postgis/postgis:17-3.5@sha256:01a6a70e41e6c4467c8f55f6063555ed72db2d6662cd0d571040d42eadaeb6f6
+    user: '999:999'
+    mem_limit: 1536m
+    restart: unless-stopped
+    tmpfs:
+      - /tmp
+      - /var/run/postgresql
+      - /var/lib/postgresql/data:size=1g
+    env_file: ${FLUVO_SECRETS_DIR:?FLUVO_SECRETS_DIR fehlt}/backup-probe.env
+    environment:
+      PGDATA: /var/lib/postgresql/data/pgdata
+      FLUVO_DB_NAME: fluvo
+      FLUVO_APP_USER: fluvo_app
+      FLUVO_MIGRATOR_USER: fluvo_migrator
+    volumes:
+      - type: bind
+        source: ../../docker/postgres/init/20-fluvo-roles.sh
+        target: /docker-entrypoint-initdb.d/20-fluvo-roles.sh
+        read_only: true
+        bind: { create_host_path: false }
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -q -U postgres -d fluvo && test "$$(psql -XtA -U postgres -d fluvo -c 'show listen_addresses')" = '*'
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 60s
+    networks:
+      probe: {}
+
+  # Betreiber-Container: Umbau (Migrationen) und Betreiber-Skripte als fluvo_migrator, nur per `run --rm`.
+  # Eigenes Netz migrate statt database: der Migrator-Zugang gilt nie aus dem Netz des Programms. Der
+  # Server-Kontext erlaubt den Skripten genau den Rechner db (sonst nur localhost).
+  ops:
+    <<: *hardening
+    image: ${FLUVO_OPS_IMAGE:?FLUVO_OPS_IMAGE fehlt}
+    user: '1000:1000'
+    mem_limit: 512m
+    profiles: [ops]
+    tmpfs: [/tmp]
+    env_file: ${FLUVO_SECRETS_DIR:?FLUVO_SECRETS_DIR fehlt}/ops.env
+    environment:
+      FLUVO_OPS_CONTEXT: server-container
+      PGHOST: db
+      PGPORT: '5432'
+      PGDATABASE: fluvo
+      FLUVO_MIGRATOR_USER: fluvo_migrator
+      FLUVO_APP_USER: fluvo_app
+      FLUVO_PG_TLS: 'off'
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      migrate: {}
+
+networks:
+  public:
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: 10.157.0.0/24
+        - subnet: fd57:157::/64
+  # Nicht intern: das Programm braucht Ausgang (Wächter, Mail).
+  edge:
+    enable_ipv6: false
+    ipam:
+      config:
+        - subnet: 10.157.1.0/24
+  database:
+    internal: true
+    enable_ipv6: false
+    ipam:
+      config:
+        - subnet: 10.157.2.0/24
+  backup:
+    internal: true
+    enable_ipv6: false
+    ipam:
+      config:
+        - subnet: 10.157.3.0/24
+  probe:
+    internal: true
+    enable_ipv6: false
+    ipam:
+      config:
+        - subnet: 10.157.4.0/24
+  # Nur Datenbank und Betreiber-Container.
+  migrate:
+    internal: true
+    enable_ipv6: false
+    ipam:
+      config:
+        - subnet: 10.157.6.0/24
+  # Ausgang nur für den Sicherungs-Container: Ablage am zweiten Ort und Lebenszeichen.
+  backup-egress:
+    enable_ipv6: false
+    ipam:
+      config:
+        - subnet: 10.157.5.0/24
+
+volumes:
+  pgdata:
+  backup-spool:
