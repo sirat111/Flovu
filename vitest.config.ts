@@ -63,6 +63,8 @@ export default defineConfig({
             'tools/pilot-db/**/*.test.mjs',
             // Prüfung eines gebauten Images: Dateiliste und Laufzeit-Einstellungen, ohne Docker.
             'tools/image-check/**/*.test.mjs',
+            // Wegwerf-Datenbank je Arbeitsordner: Docker und Prüfkette am Ersatz, ohne Prozesse.
+            'tools/throwaway-db/**/*.test.mjs',
             '.claude/hooks/test/**/*.test.mjs',
             'docs/konzept/oberflaechen/design-system/pruefung/**/*.test.mjs',
           ],

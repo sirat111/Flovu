@@ -10,3 +10,4 @@
 - Testdaten sind erfunden und erkennbar unecht (Rufnummern aus dem Bereich `+49 30 23125 xxx` o. Ä., keine echten Adressen von Kunden).
 - Ein roter Test wird nicht gelöscht, übersprungen oder angepasst, um grün zu werden — außer die Anforderung hat sich geändert, dann mit Begründung im Commit.
 - Vor „fertig": `pnpm check` grün (ADR 0028). Ergebnis ehrlich berichten, auch wenn etwas rot ist.
+- In einem Arbeitsordner (Worktree) ohne Umgebungsdatei gilt `pnpm check:throwaway` grün als `pnpm check` grün; Agenten legen dafür eine Wegwerf-Datenbank mit frisch erzeugten Zugangsdaten an und entfernen sie wieder, legen aber weiterhin keine Umgebungsdatei an und lesen oder ändern Sirats `.env` nicht.
