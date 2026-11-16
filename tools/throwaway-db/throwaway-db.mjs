@@ -3,6 +3,16 @@
 import { randomBytes as cryptoRandomBytes } from 'node:crypto';
 import { withoutDockerOverrides } from '../image-check/docker.mjs';
 
+// Was gegen die Wegwerf-Datenbank laufen darf: die Prüfkette (Standard) oder die Vorführung des Meldewegs.
+export const THROWAWAY_SCRIPTS = ['check', 'demo:meldeweg'];
+
+/** Das pnpm-Skript aus den Aufruf-Argumenten; nur Werte aus der Liste, sonst `null`. */
+export function scriptFromArgs(args) {
+  if (args.length === 0) return 'check';
+  if (args.length > 1) return null;
+  return THROWAWAY_SCRIPTS.includes(args[0]) ? args[0] : null;
+}
+
 // Dieselbe Namensregel wie der Lösch-Schutz der DB-Tests: endet auf `_test`, nie mit `pilot`.
 export const THROWAWAY_DATABASE = 'fluvo_throwaway_test';
 

@@ -1,3 +1,5 @@
+import { reportClientError } from '../error-report/client-error-report';
+
 // Registrierung des Service Workers in einer eigenen Datei (kein Inline-Skript, damit eine
 // strenge CSP nach ADR 0035 moeglich ist). Bewusst die native Browser-API statt `virtual:pwa-register`, damit kein
 // weiteres Paket (workbox-window) in das Client-Bundle gezogen wird (keine weiteren
@@ -10,6 +12,8 @@ export function registerServiceWorker(): Promise<ServiceWorkerRegistration | nul
   const register = (): Promise<ServiceWorkerRegistration | null> =>
     navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch((error: unknown) => {
       console.error('Service-Worker-Registrierung fehlgeschlagen', error);
+      // An den Meldeweg nur der Fehlertyp aus fester Liste, nie das Fehlerobjekt (ADR 0060).
+      reportClientError('client.unexpected', { error, route: 'app' });
       return null;
     });
 

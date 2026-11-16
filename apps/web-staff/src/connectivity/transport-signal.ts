@@ -5,6 +5,8 @@
 // aus der Anfrage (keine Adresse, kein Inhalt). Ein werfender Zuhörer hält weder die übrigen noch die
 // meldende Anfrage auf.
 
+import { reportClientError } from '../error-report/client-error-report';
+
 export type TransportEvent = 'answered' | 'unreachable' | 'server_error';
 
 export interface TransportSignal {
@@ -22,11 +24,13 @@ export function createTransportSignal(): TransportSignal {
           entry.listener(event);
         } catch (error) {
           // Ein Fehler im Zuhörer ist ein Programmfehler, aber kein Grund, die Anfrage scheitern zu
-          // lassen: sichtbar in der Konsole, nur die Fehlerart (wie die Fehlergrenze).
+          // lassen: sichtbar in der Konsole, nur die Fehlerart (wie die Fehlergrenze), und gemeldet. Das
+          // Melden läuft am Transport-Signal vorbei, ein werfender Zuhörer erzeugt also keine Schleife.
           console.error(
             'transport-listener-error',
             error instanceof Error ? error.name : 'unknown',
           );
+          reportClientError('client.transport_listener', { error });
         }
       }
     },

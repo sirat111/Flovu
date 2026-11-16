@@ -43,7 +43,8 @@ export function authOf(request: FastifyRequest): RequestAuth {
 }
 
 // Drosselschluessel der Routen hinter der Sitzung: das Geraet, nicht die Sitzung, damit eine Neuanmeldung kein
-// frisches Budget gibt. Die Geraete-ID lebt nur im Speicher der Drossel und wird nie geloggt.
+// frisches Budget gibt. Die Geraete-ID lebt nur im Speicher der Drossel und wird in deren Zeilen nie geloggt
+// (ADR 0036); Ausnahme sind die Zeilen des Fehler-Meldewegs im Server-Protokoll (ADR 0060 Abschnitt 3).
 export function deviceThrottleKey(request: FastifyRequest): KeyedThrottleKey {
   const auth = authOf(request);
   return { tenantId: auth.tenantId, deviceId: auth.deviceId };

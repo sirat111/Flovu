@@ -5,7 +5,12 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { ErrorBoundary } from './ErrorBoundary';
+import {
+  createClientErrorReporter,
+  installClientErrorReporter,
+} from './error-report/client-error-report';
 import { createIndexedDbSnapshotStorage } from './outage/indexeddb-storage';
+import { APP_VERSION } from './pwa/app-version';
 import { startBrowserAppUpdate } from './pwa/browser-app-update';
 import { createWorkHolds } from './pwa/work-holds';
 import { applyThemeChoice, readThemeChoice } from './theme';
@@ -19,6 +24,20 @@ if (!rootEl) {
 }
 // Referenz, damit der jitless-Import nicht wegtree-shaked wird und garantiert zuerst laeuft.
 if (!JITLESS_CONFIGURED) throw new Error('zod jitless not configured');
+
+// Fehler der App gehen an den eigenen Meldeweg des Servers (ADR 0060), nur Werte aus festen Listen. Vor der
+// Anmeldung weist der Server sie ab; ohne Netz wird verworfen.
+installClientErrorReporter(
+  createClientErrorReporter({
+    fetchImpl: (input, init) => window.fetch(input, init),
+    version: APP_VERSION,
+    now: () => Date.now(),
+    schedule: (callback, delayMs) => {
+      window.setTimeout(callback, delayMs);
+    },
+    isOnline: () => navigator.onLine,
+  }),
+);
 
 // Das gewählte Thema dieses Geräts vor dem ersten Zeichnen, damit nichts im falschen Thema aufblitzt.
 applyThemeChoice(readThemeChoice());

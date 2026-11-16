@@ -155,6 +155,9 @@ RUN --network=none rm -rf \
         /usr/local/bin/yarnpkg
 WORKDIR /app
 COPY --from=app-files /app /app
+# Der Server kennt seine Fassung (Meldeweg, ADR 0060); dieselbe Kennung wie die gebaute Tablet-App.
+ARG FLUVO_APP_VERSION=
+ENV FLUVO_APP_VERSION=${FLUVO_APP_VERSION}
 USER node
 # Node selbst ist PID 1 und beendet sich auf SIGTERM über den eigenen Handler in server.ts (Exit-Code 0).
 CMD ["node", "--import", "./apps/api/demo/enable-ts.mjs", "apps/api/src/server.ts"]
