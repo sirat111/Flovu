@@ -1,14 +1,14 @@
 # AP-089 · Fehler im Betrieb sichtbar machen
 
-- **Status:** freigegeben
-- **Angelegt:** 2026-11-05 · **Zuletzt geändert:** 2026-11-15
+- **Status:** in Arbeit
+- **Angelegt:** 2026-11-05 · **Zuletzt geändert:** 2026-11-16
 - **Herkunft:** Vorschlag Jarvis (Audit 2026-11-02, Q52)
 - **Roadmap-Schritt:** 3 (vor dem Pilot, erster Schritt)
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-15
-- **Phase:** Planen
+- **Phase:** Verifizieren
 - **Rang:** 3.51 — Risiko: Fehler in Server und Tablet-App bleiben im Betrieb unbemerkt; Voraussetzung für den Start beim Piloten (AP-159)
 - **Epic:** —
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-16 · **Fertig am:** —
 
 ## Ziel
 
@@ -27,14 +27,14 @@ Server und Tablet-App melden Fehler über einen eigenen, einfachen Weg statt üb
 ## Abnahmekriterien
 
 - [x] Sirats Entscheidung steht und ist als ADR festgehalten (eigener Weg, ADR 0060)
-- [ ] Ein unerwarteter Serverfehler erreicht den Meldeweg nur mit den Feldern der festen Liste, ohne Personendaten; ein Test belegt das mit einem Kontrollwert
-- [ ] Der 500er-Weg des Fehler-Handlers ist getestet
-- [ ] Die Tablet-App meldet Schema-Brüche und unerwartete Fehler personenfrei an den Endpunkt des Servers; der Endpunkt verlangt ein angemeldetes Gerät, prüft die Eingabe streng, ist gedrosselt und nimmt keinen Freitext an (Q76)
-- [ ] Gleiche Fehler werden gebündelt: eine Fehlerserie erzeugt keine Nachrichtenflut
-- [ ] Fällt der Meldeweg selbst aus, läuft der eigentliche Vorgang weiter, und der Fehler steht im Protokoll
-- [ ] Eine Nachricht enthält nur technische Kennungen ohne Restaurant- oder Personenbezug und eine Meldungs-Kennung; Tenant-, Bestell-, Ereignis- und Geräte-ID stehen nur im Protokoll auf dem Server und sind über die Meldungs-Kennung zu finden (Sirat 2026-11-15, ADR 0060 Abschnitt 8, Weg b)
-- [ ] Vom Gerät gehen nur Werte aus festen Listen hinaus (Fehlertyp, Fassung), nie freie Zeichenketten; die Obergrenzen für Meldungen von Server und Geräten sind getrennt; nach einem unbehandelten Fehler endet der Prozess weiterhin (ADR 0060 Abschnitte 2 bis 5)
-- [ ] Zwei-Tenant-Test für den neuen Endpunkt
+- [x] Ein unerwarteter Serverfehler erreicht den Meldeweg nur mit den Feldern der festen Liste, ohne Personendaten; ein Test belegt das mit einem Kontrollwert — geprüft (Kontrollwert in Meldung, Stack, Feldern, Query und Body)
+- [x] Der 500er-Weg des Fehler-Handlers ist getestet — geprüft; 4xx wird nie gemeldet
+- [x] Die Tablet-App meldet Schema-Brüche und unerwartete Fehler personenfrei an den Endpunkt des Servers; der Endpunkt verlangt ein angemeldetes Gerät, prüft die Eingabe streng, ist gedrosselt und nimmt keinen Freitext an (Q76) — geprüft in Tests; am echten Tablet nicht geprüft
+- [x] Gleiche Fehler werden gebündelt: eine Fehlerserie erzeugt keine Nachrichtenflut — geprüft mit Fake-Empfänger; Startwerte am Testserver nicht geprüft
+- [x] Fällt der Meldeweg selbst aus, läuft der eigentliche Vorgang weiter, und der Fehler steht im Protokoll — geprüft
+- [x] Eine Nachricht enthält nur technische Kennungen ohne Restaurant- oder Personenbezug und eine Meldungs-Kennung; Tenant-, Bestell-, Ereignis- und Geräte-ID stehen nur im Protokoll auf dem Server und sind über die Meldungs-Kennung zu finden (Sirat 2026-11-15, ADR 0060 Abschnitt 8, Weg b) — geprüft mit Kontroll-IDs; Zustellung an einen echten Wächter nicht geprüft (Dienst noch nicht gewählt, AP-158)
+- [x] Vom Gerät gehen nur Werte aus festen Listen hinaus (Fehlertyp, Fassung), nie freie Zeichenketten; die Obergrenzen für Meldungen von Server und Geräten sind getrennt; nach einem unbehandelten Fehler endet der Prozess weiterhin (ADR 0060 Abschnitte 2 bis 5) — geprüft
+- [x] Zwei-Tenant-Test für den neuen Endpunkt — geprüft
 
 ## Team
 
@@ -59,9 +59,9 @@ Die echte Nachricht auf Sirats Handy kommt erst mit AP-158. Alle Zahlen sind Sta
 ## Arbeitszyklus
 
 - [x] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am 2026-11-15
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
+- [x] 2 · Testen zuerst — Tests geschrieben, waren rot: Server 160 (Gerüst, fehlende Option/Route), Tablet 37 (Gerüst, dann fehlende Anbindung)
+- [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
+- [x] 4 · Prüfen — `/review` durch `code-reviewer`, `react-reviewer`, `security-reviewer`, `compliance-guard`, `tenant-isolation-guard`, `silent-failure-hunter` (ohne Vorwissen), Blocker: keine
 - [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
@@ -72,4 +72,11 @@ Die echte Nachricht auf Sirats Handy kommt erst mit AP-158. Alle Zahlen sind Sta
 
 ## Ergebnis
 
-—
+Gebaut nach dem freigegebenen Plan, alle vier Schritte in einem Pull Request statt vier (Ansage der startenden Sitzung).
+
+- **Schemas:** `packages/schemas/src/error-report.ts` — Anschlussstelle `ErrorReporter`, Eingangsform des Geräts, interne Meldung, Nachricht an den Wächter, feste Listen (Fehlerarten, Fehlertypen, Routen-Muster der App).
+- **Server:** `apps/api/src/error-report/` — Meldepunkt, Logzeilen (Gerät gedeckelt), Umsetzung „nur Protokoll“ und „Wächter“ (Bündelung, Deckel je Quelle und Tenant, Bündel-Speicher je Quelle, Warteschlange, Versand ohne Umleitung), Umgebung, Prozess-Handler. Angebunden: 500er-Weg, ruhende DB-Verbindung, endgültig gescheiterte Zustellung, gescheiterter Durchlauf des Ereignis-Wegs, unbehandelte Prozessfehler. Endpunkt `POST /api/client-errors`. Dockerfile gibt dem Server seine Fassung.
+- **Tablet-App:** `apps/web-staff/src/error-report/` — eine Meldestelle, angebunden an Schema-Bruch, Leserfehler, Fehlergrenze, Transport-Signal, Ausfall-Speicher, Inhaber-Bereich, Service Worker.
+- **Einstellungen:** `FLUVO_ERROR_REPORT_MODE`, `_URL`, `_CONTENT`, `FLUVO_APP_VERSION`, `FLUVO_PREVIOUS_APP_VERSION` (in `docs/betrieb-tablet-vorfuehrung.md`). Ohne Einstellung „nur Protokoll“.
+- **Prüffunde übernommen:** Bündel-Speicher je Quelle, strenge Prüfung der Nachricht vor dem Versand, SQLSTATE im Fingerabdruck, Sammelnachrichten beim Herunterfahren, gescheiterte Durchläufe melden. Ein Test verglich mit der geschwärzten Logzeile und wurde auf den echten Wert umgestellt. Serverfehler tragen keine Geräte-ID (nur Gerätemeldungen), damit die Zusicherung aus ADR 0036 sonst bestehen bleibt; der Test dazu wurde entsprechend enger gefasst.
+- **Offen:** Vorführung und Zustellung an einen echten Wächter (AP-158); fester Rechnername des Wächters in der Prüfung der Adresse (AP-158); Startwerte am Testserver nachjustieren; Sammelnachrichten von Geräten zählen nur gegen den Deckel der Quelle, nicht je Tenant (ein Restaurant im Piloten); Warnzeile, wenn im Internet-Betrieb nur „Protokoll“ eingestellt ist (mit AP-158). Nachzuziehen laut ADR 0060: Verarbeitungsverzeichnis, Löschkonzept (AP-088), Verfall der Protokolle (AP-155), Nachtrag ADR 0059 Frage 9, ADR 0060 Abschnitt 5 (Fingerabdruck enthält auch den SQLSTATE), Fragen an den Anwalt (Q90, Q10, Q45).

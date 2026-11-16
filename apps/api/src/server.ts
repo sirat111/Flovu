@@ -1,6 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { assertDatabaseEnv } from '@fluvo/db';
 import { buildApp } from './app.js';
+import { parseErrorReportEnv } from './error-report/env.js';
+import { installProcessErrorHandlers } from './error-report/process-handlers.js';
+import { createWatcherSend } from './error-report/send.js';
+import { createWatcherReporter } from './error-report/watcher-reporter.js';
 import { parseServerEnv } from './server-env.js';
 import { assertBuiltApp } from './static-dir.js';
 
@@ -8,6 +12,7 @@ import { assertBuiltApp } from './static-dir.js';
 // damit ein Fehlstart sofort und laut endet statt erst beim ersten Seitenaufruf.
 
 const config = parseServerEnv(process.env);
+const errorReportConfig = parseErrorReportEnv(process.env);
 assertDatabaseEnv(process.env);
 assertBuiltApp(config.staticDir);
 
@@ -21,7 +26,33 @@ const app = buildApp({
   log: { level: config.logLevel, stream: process.stdout },
   // Outbox-Verteiler im Sekundentakt (ADR 0056 Punkt 2).
   dispatch: { intervalMs: 1_000 },
+  // Fehler-Meldeweg (ADR 0060): „nur Protokoll“ ohne Einstellung, sonst Protokoll plus Nachricht an den Waechter.
+  appVersion: {
+    current: errorReportConfig.version,
+    ...(errorReportConfig.previousVersion === undefined
+      ? {}
+      : { previous: errorReportConfig.previousVersion }),
+  },
+  ...(errorReportConfig.mode === 'watcher'
+    ? {
+        errorReporter: (log) =>
+          createWatcherReporter({
+            log,
+            now: () => new Date(),
+            send: createWatcherSend({ url: errorReportConfig.url }),
+            content: errorReportConfig.content,
+          }),
+      }
+    : {}),
   ...(tls === undefined ? {} : { tls }),
+});
+
+// Unbehandelte Fehler: Logzeile, Meldung, danach endet der Prozess wie bisher mit Exit-Code ungleich 0.
+installProcessErrorHandlers({
+  process,
+  log: app.log,
+  report: (error) => app.errorReport.server('server.process_unhandled', error),
+  exit: (code) => process.exit(code),
 });
 
 // Laufende Anfragen duerfen zu Ende laufen; danach endet der Prozess, auch wenn der DB-Pool noch

@@ -1,9 +1,11 @@
 import { Component, Fragment, useEffect, useRef, type ReactNode } from 'react';
+import { reportClientError } from './error-report/client-error-report';
 import { submissionSignal } from './new-order/submission-signal';
 
 // Letztes Sicherheitsnetz (ADR 0037, Review): ein Renderfehler oder eine unbehandelte Promise-Ablehnung
 // darf nicht zu einer weißen Seite führen. Beides zeigt „Etwas ist schiefgelaufen" mit Neu-Laden.
-// Geloggt wird höchstens `console.error` OHNE Token/PIN/Name und ohne externen Dienst (Q52 offen).
+// Geloggt wird höchstens `console.error` OHNE Token/PIN/Name; gemeldet wird an den eigenen Meldeweg nur der
+// Fehlertyp aus fester Liste (ADR 0060), an keinen externen Dienst.
 //
 // Zwei Grenzen: eine innere in der App unter dem Entwurfsspeicher (fängt Ansichten und unbehandelte
 // Ablehnungen; Speicher und Neulade-Warnung bleiben, „Zurück zur Annahme“ hängt die Ansichten neu ein)
@@ -80,11 +82,14 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   override componentDidCatch(error: unknown): void {
     // Nur der Fehlertyp, nie die Meldung/der Stack — darin könnten Eingaben stehen (Regel 8).
     console.error('ui-render-error', error instanceof Error ? error.name : 'unknown');
+    reportClientError('client.unexpected', { error, route: 'app' });
   }
 
-  private readonly onUnhandledRejection = (): void => {
-    // Reason bewusst NICHT geloggt (könnte Eingaben tragen); nur das Ereignis.
+  private readonly onUnhandledRejection = (event: PromiseRejectionEvent): void => {
+    // Reason bewusst NICHT geloggt (könnte Eingaben tragen); nur das Ereignis. Gemeldet wird nur der
+    // Fehlertyp aus fester Liste.
     console.error('ui-unhandled-rejection');
+    reportClientError('client.unexpected', { error: event.reason, route: 'app' });
     this.setState({ crashed: true });
   };
 

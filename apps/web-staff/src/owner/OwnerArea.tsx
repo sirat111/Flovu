@@ -1,3 +1,4 @@
+import { reportClientError } from '../error-report/client-error-report';
 import {
   Component,
   lazy,
@@ -96,6 +97,7 @@ class ChunkBoundary extends Component<
   override componentDidCatch(error: unknown): void {
     // Nur der Fehlertyp, nie die Meldung (Regel 8).
     console.error('owner-area-load-error', error instanceof Error ? error.name : 'unknown');
+    reportClientError('client.unexpected', { error, route: 'app' });
   }
 
   override render(): ReactNode {

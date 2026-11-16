@@ -28,7 +28,18 @@ export interface DispatchLoopOptions {
   readonly ticker?: Ticker;
   // So lange wartet `stop` hoechstens auf einen laufenden Durchlauf. Vorgabe 5000.
   readonly closeTimeoutMs?: number;
+  // Endgueltig gescheiterte Zustellungen gehen zusaetzlich an den Meldeweg (ADR 0060); Zwischenversuche bleiben
+  // nur Logzeile.
+  readonly onFinalFailure?: (failure: DispatchDeliveryFailure) => void;
+  // Ein ganzer Durchlauf oder der Durchlauf eines Tenants ist gescheitert: dann stellt der Takt nichts mehr zu,
+  // auch das geht an den Meldeweg (ADR 0060).
+  readonly onPassFailure?: (failure: DispatchPassFailure) => void;
 }
+
+// Nur Grund, Tenant und SQLSTATE, nie eine Meldung.
+export type DispatchPassFailure =
+  | { readonly reason: 'pass_failed'; readonly sqlstate?: string }
+  | { readonly reason: 'tenant_failed'; readonly tenantId: string; readonly sqlstate?: string };
 
 export interface DispatchLoop {
   start(): void;
@@ -112,7 +123,11 @@ function logTenantFailure(log: FastifyBaseLogger, failure: TenantPassFailure): v
   );
 }
 
-function logSummary(log: FastifyBaseLogger, summary: DispatchPassSummary): void {
+function logSummary(
+  log: FastifyBaseLogger,
+  summary: DispatchPassSummary,
+  onFinalFailure: ((failure: DispatchDeliveryFailure) => void) | undefined,
+): void {
   if (summary.errored > 0) {
     safely(log, () =>
       log.warn(
@@ -125,7 +140,13 @@ function logSummary(log: FastifyBaseLogger, summary: DispatchPassSummary): void 
       ),
     );
   }
-  for (const failure of summary.failures) safely(log, () => logDeliveryFailure(log, failure));
+  for (const failure of summary.failures) {
+    safely(log, () => logDeliveryFailure(log, failure));
+    if (failure.final && onFinalFailure !== undefined) {
+      const report = onFinalFailure;
+      safely(log, () => report(failure));
+    }
+  }
 }
 
 function failureFields(error: unknown): Record<string, unknown> {
@@ -136,8 +157,27 @@ function failureFields(error: unknown): Record<string, unknown> {
   return { event: 'dispatch_pass_failed', codes: codesOf([error]) };
 }
 
+function firstSqlState(error: unknown): string | undefined {
+  const { code } = pgError(error);
+  return code !== undefined && SqlStateSchema.safeParse(code).success ? code : undefined;
+}
+
+// Was ein werfender Durchlauf an den Meldeweg gibt: je gescheitertem Tenant eine Meldung, sonst eine fuer den
+// ganzen Durchlauf.
+function passFailuresOf(error: unknown): DispatchPassFailure[] {
+  if (error instanceof DispatchPassError) {
+    return error.tenantFailures.map((failure) => ({
+      reason: 'tenant_failed',
+      tenantId: failure.tenantId,
+      ...('sqlstate' in failure ? { sqlstate: failure.sqlstate } : {}),
+    }));
+  }
+  const sqlstate = firstSqlState(error);
+  return [{ reason: 'pass_failed', ...(sqlstate === undefined ? {} : { sqlstate }) }];
+}
+
 export function createDispatchLoop(options: DispatchLoopOptions): DispatchLoop {
-  const { intervalMs, runPass, log } = options;
+  const { intervalMs, runPass, log, onFinalFailure, onPassFailure } = options;
   const ticker = options.ticker ?? timerTicker;
   const closeTimeoutMs = options.closeTimeoutMs ?? DEFAULT_CLOSE_TIMEOUT_MS;
 
@@ -154,15 +194,19 @@ export function createDispatchLoop(options: DispatchLoopOptions): DispatchLoop {
     } catch (error) {
       // Auch ein werfender Durchlauf hat womoeglich fuer andere Tenants zugestellt und gebucht.
       if (error instanceof DispatchPassError) {
-        logSummary(log, error.summary);
+        logSummary(log, error.summary, onFinalFailure);
         for (const failure of error.tenantFailures) {
           safely(log, () => logTenantFailure(log, failure));
         }
       }
       safely(log, () => log.error(failureFields(error), 'dispatch pass failed'));
+      if (onPassFailure !== undefined) {
+        const report = onPassFailure;
+        for (const failure of passFailuresOf(error)) safely(log, () => report(failure));
+      }
       return;
     }
-    logSummary(log, summary);
+    logSummary(log, summary, onFinalFailure);
   }
 
   async function tick(): Promise<void> {
