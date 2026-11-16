@@ -14,6 +14,7 @@ import {
   type CapturedReportLog,
   type ManualClock,
 } from './helpers/error-report.js';
+import { searchableFor } from './helpers/control-values.js';
 
 // Umsetzung „Protokoll plus Bündelung plus Nachricht an den Wächter“ (ADR 0060 Abschnitte 5, 6 und 8): die
 // erste Meldung eines Fingerabdrucks geht sofort hinaus, Wiederholungen als eine Sammelnachricht nach dem
@@ -358,7 +359,7 @@ describe('watcher reporter: content of the message', () => {
     ]);
     for (const id of CONTROL_IDS) expect(sent).not.toContain(id);
     expect(sent).not.toContain(CONTROL_MODULE);
-    expect(sent).not.toContain('777');
+    expect(searchableFor(sent, '777')).not.toContain('777');
     for (const key of [
       'tenant_id',
       'order_id',
