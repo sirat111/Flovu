@@ -1,0 +1,32 @@
+# Statische Einstellungen des Türstehers (Traefik, ADR 0061). Nur diese Datei und dynamic/ stellen ihn
+# ein: kein Docker-Anbieter, kein eingebundener Docker-Socket, kein Dashboard, keine API, keine
+# Versionsprüfung nach außen, keine Nutzungsmeldung. tools/proxy-check prüft das bei jedem Lauf.
+# Im Container: diese Datei als /etc/traefik/traefik.yml, der Ordner dynamic/ als /etc/traefik/dynamic.
+#
+# Der Türsteher lauscht im Container auf hohen Ports und läuft dadurch ohne Root; die Ports 80/443 des
+# Servers und das Zertifikat der Zertifikatsstelle kommen mit der Server-Aufstellung dazu.
+
+global:
+  checkNewVersion: false
+  sendAnonymousUsage: false
+
+# Nur Fehler; kein Zugriffsprotokoll (der Abschnitt `accessLog` fehlt bewusst). Keine Absender-Adresse,
+# Adresszeile oder Kopfzeile in einem Protokoll (Regel 8, ADR 0059 Frage 11).
+log:
+  level: ERROR
+
+entryPoints:
+  # Klartext: nur Umleitung von Seitenaufrufen auf HTTPS und Zertifikatsprüfung; /api wird abgelehnt.
+  web:
+    address: ':8080'
+  # HTTPS. Ohne `forwardedHeaders.trustedIPs` glaubt der Türsteher keiner mitgeschickten Absender-Angabe
+  # und setzt `X-Forwarded-For` selbst neu — fluvo nimmt nur diesen Eintrag (ADR 0061 Punkt 2).
+  websecure:
+    address: ':8443'
+
+# Alle Dateien in dynamic/: fluvo.yml (Wege, Bremsen, HSTS); die Server-Aufstellung bzw. die lokale
+# Vorführung legen dort ihre Zertifikats-Einstellung daneben.
+providers:
+  file:
+    directory: /etc/traefik/dynamic
+    watch: false

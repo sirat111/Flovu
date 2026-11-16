@@ -51,6 +51,8 @@ FLUVO_TLS_KEY_FILE=C:\Users\<du>\.fluvo-certs\fluvo-key.pem
 | `FLUVO_TLS_CERT_FILE`, `FLUVO_TLS_KEY_FILE` | Zertifikat und Schlüssel aus Schritt 2 — beide oder keiner | — (ohne: Klartext nur auf diesem Rechner) |
 | `FLUVO_LOG_LEVEL` | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent` | `info` |
 | `FLUVO_STATIC_DIR` | Ordner der gebauten App | `apps/web-staff/dist` |
+| `FLUVO_TRANSPORT` | `direct` (wie oben) oder `proxy`: fluvo hinter dem Türsteher, Klartext nur im internen Netz ([ADR 0061](decisions/0061-betrieb-hinter-dem-tuersteher.md)). Für die Vorführung am Tablet nicht setzen. | `direct` |
+| `FLUVO_TRUSTED_PROXY` | Nur mit `proxy`: genau eine IP-Adresse des Türstehers. Nur ihm glaubt fluvo die Absender-Adresse; außer ihm und Loopback wird jede Anfrage mit 403 abgewiesen. | — |
 
 Die Datenbank-Variablen (`PGHOST`, `PGDATABASE` …) stehen schon in der `.env` (siehe [entwicklung.md](entwicklung.md) §2). Lieber die eigene WLAN-Adresse als `0.0.0.0` eintragen: `0.0.0.0` lauscht auf allen Netzen, auch in einem fremden WLAN.
 

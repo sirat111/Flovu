@@ -1,0 +1,44 @@
+# Prüft bei Pull Requests, die den Türsteher berühren, seine Einstellungen aus deploy/proxy mit
+# tools/proxy-check/cli.mjs (`pnpm check:proxy`, ADR 0061): echte Absender-Adresse für IPv4 und IPv6,
+# HSTS, Port 80, Bremsen je Absender und /64, Protokolle ohne Adressen. Braucht nur Docker, keine
+# Datenbank, keine Registry-Anmeldung, kein Hochladen. Eigene Datei neben image.yml: die Prüfung hängt
+# nicht am Image des Programms (ein Stellvertreter antwortet an seiner Stelle).
+#
+# Actions sind auf Commit-SHA gepinnt (Kommentar = Release-Tag), dieselben wie in ci.yml.
+name: Proxy
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'deploy/proxy/**'
+      - 'tools/proxy-check/**'
+      - 'tools/image-check/docker.mjs'
+      - Dockerfile
+      - .github/workflows/proxy.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: proxy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check-proxy:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      # Direkt mit node statt `pnpm check:proxy`: Die Prüfung braucht keine installierten Pakete.
+      - name: Check proxy
+        run: node tools/proxy-check/cli.mjs
