@@ -5,7 +5,7 @@
 - **Kein Audio**, keine Aufzeichnung, kein dauerhaftes Volltranskript.
 - Jede Eingabe wird an der Grenze mit Zod geprüft — auch Webhooks und Function-Call-Argumente der KI.
 - Webhooks: erst Signatur über den rohen Body prüfen, dann verarbeiten; idempotent über die Ereignis-ID.
-- DB-Zugriff nur über `withTenant`. Keine zusammengesetzten SQL-Strings.
+- DB-Zugriff nur über `withTenant`. Keine zusammengesetzten SQL-Strings. Ausnahme: der Sicherungs-Container `apps/backup` greift nur in seinem Adapter-Ordner direkt auf Postgres zu — mit der nur lesenden Rolle `fluvo_backup` über alle Restaurants auf die Datenbank der Anwendung (Abzug, Selbstprüfung der Rolle, Sperre) und mit eigenen Rollen auf die getrennte Wegwerf-Probe (Prüf-Abfragen); in die Datenbank der Anwendung schreibt er nie; keine zusammengesetzten SQL-Strings auch dort ([ADR 0062](../../docs/decisions/0062-sicherung-zugang-ort-zeitplan.md)).
 - `order_events` und Kassendaten: nur anfügen.
 - Beträge, Preise und Berechtigungen kommen vom Server, nie vom Client.
 - Tokens (QR, E-Mail-Link, Geräte): zufällig (mind. 128 Bit), gebunden an Tenant und Zweck, ablaufend, nur als Hash gespeichert, nie geloggt. Ausnahme: Drucker-Schlüssel gelten bis zum Widerruf ([ADR 0058](../../docs/decisions/0058-drucker-schluessel-bis-widerruf.md)).

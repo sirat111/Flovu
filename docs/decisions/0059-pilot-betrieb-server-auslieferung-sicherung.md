@@ -275,6 +275,10 @@ Sirat hat einen Server bei netcup bestellt und den AVV abgeschlossen; Unterauftr
 
 Fehlermeldungen aus Programm und Tablet-App laufen ebenfalls über den Wächter ([ADR 0060](0060-fehler-meldeweg-ohne-sentry.md)). Frage 9 sagte: „nur Status und Zeit“ und „Fehlermeldungen … sind nicht Teil davon“ — beides ist damit überholt. Die Fehlernachricht trägt nur Status, Zeit und feste technische Kennungen ohne Bezug zu Restaurant oder Person (Fehlerart, Stelle im Programm, Fassung, Anzahl, Meldungs-Kennung); Tenant-, Bestell-, Ereignis- und Geräte-ID bleiben im Protokoll auf dem Server (Sirat 2026-11-15). Die Einstufung des Wächters „sieht keine Kundendaten“ bleibt; der Zustellweg zu Sirat (Mail, Push) trägt dieselben Inhalte.
 
+## Nachtrag 2026-11-16
+
+[ADR 0062](0062-sicherung-zugang-ort-zeitplan.md) setzt Frage 8 für den Bau um (Sirat, 2026-11-16). **Frage 2 Bedingung 2:** zu den zwei Netzen kommen ein **Sicherungs-Netz** (nur Datenbank und Sicherungs-Container) und ein **Proben-Netz** (nur Sicherungs-Container und Wegwerf-Probe). **Bedingung 3:** Die Sicherungsrolle `fluvo_backup` (nur lesend, `BYPASSRLS`) meldet sich nur aus dem Sicherungs-Netz an; die Superuser-Regel „nur im eigenen Container" gilt für die Datenbank der Anwendung — die Wegwerf-Probe hat ihren eigenen Superuser übers Proben-Netz. **Frage 8:** „nie auf dem Testserver" heißt, nie eine Produktions-Sicherung auf dem Testserver zu öffnen; der Testserver probt seine eigenen Testdaten mit eigenem Schlüssel. Das Löschregister und die Schritte nach einem Rückspielen gehören zu AP-088 bzw. zum Folge-Paket AP-165.
+
 ## Wann neu bewerten
 
 - Ein Server reicht nicht mehr, oder es braucht eine zweite Programm-Instanz → Hoster-Ausbauweg, geteilte Drossel, Lastverteiler neu prüfen.
