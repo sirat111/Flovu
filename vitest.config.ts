@@ -65,6 +65,8 @@ export default defineConfig({
             'tools/image-check/**/*.test.mjs',
             // Wegwerf-Datenbank je Arbeitsordner: Docker und Prüfkette am Ersatz, ohne Prozesse.
             'tools/throwaway-db/**/*.test.mjs',
+            // Attrappe von Speicher und Wächter für die Vorführung der Sicherung.
+            'tools/backup-demo/**/*.test.mjs',
             // Einstellungen des Türstehers und Bewertung seiner Antworten, ohne Docker.
             'tools/proxy-check/**/*.test.mjs',
             '.claude/hooks/test/**/*.test.mjs',

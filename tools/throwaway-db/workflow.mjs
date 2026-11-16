@@ -57,11 +57,16 @@ function readPinnedImage(repoRoot) {
   return pinned.image;
 }
 
-function roleScript(repoRoot) {
-  const script = join(repoRoot, 'docker', 'postgres', 'init', '20-fluvo-roles.sh');
-  if (!existsSync(script))
-    throw new Abort('Rollen-Skript docker/postgres/init/20-fluvo-roles.sh fehlt.');
-  return script;
+// Rollen der Anwendung, danach die nur lesende Sicherungsrolle (ADR 0062).
+const SETUP_SCRIPTS = ['20-fluvo-roles.sh', '30-fluvo-backup-role.sh'];
+
+function setupScripts(repoRoot) {
+  return SETUP_SCRIPTS.map((fileName) => {
+    const script = join(repoRoot, 'docker', 'postgres', 'init', fileName);
+    if (!existsSync(script))
+      throw new Abort(`Einrichtungs-Skript docker/postgres/init/${fileName} fehlt.`);
+    return script;
+  });
 }
 
 export async function runThrowawayCheck(ctx) {
@@ -164,12 +169,12 @@ export async function runThrowawayCheck(ctx) {
     }
   }
 
-  async function startContainer(image, initScript, credentials) {
+  async function startContainer(image, initScripts, credentials) {
     container = newContainerName();
     let run;
     try {
       run = await docker(
-        dockerRunArgs({ name: container, image, ownerPid: ctx.pid, initScript, platform }),
+        dockerRunArgs({ name: container, image, ownerPid: ctx.pid, initScripts, platform }),
         RUN_TIMEOUT_MS,
         dockerProcessEnv(ctx.env, { credentials, database: THROWAWAY_DATABASE }),
       );
@@ -260,7 +265,7 @@ export async function runThrowawayCheck(ctx) {
 
   try {
     const image = readPinnedImage(ctx.repoRoot);
-    const initScript = roleScript(ctx.repoRoot);
+    const initScripts = setupScripts(ctx.repoRoot);
     await probe();
     await clearOrphans();
     if (interrupted) return await interruptedExit();
@@ -270,9 +275,10 @@ export async function runThrowawayCheck(ctx) {
       credentials.superuserPassword,
       credentials.appPassword,
       credentials.migratorPassword,
+      credentials.backupPassword,
     );
     const startedAt = ctx.now();
-    await startContainer(image, initScript, credentials);
+    await startContainer(image, initScripts, credentials);
     if (interrupted) return await interruptedExit();
     const port = await readPort();
     ctx.print(`Wegwerf-Datenbank ${container} startet auf 127.0.0.1:${port} …`);

@@ -12,7 +12,7 @@ import { seedTenant } from './helpers/seed.js';
 
 const sql = (name: string): string =>
   readFileSync(
-    fileURLToPath(new URL(`../../../tools/pilot-db/sql/${name}`, import.meta.url)),
+    fileURLToPath(new URL(`../../../apps/backup/src/database/sql/${name}`, import.meta.url)),
     'utf8',
   );
 

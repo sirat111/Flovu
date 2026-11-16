@@ -29,10 +29,14 @@ const composeFile = fileURLToPath(new URL('../../docker-compose.yml', import.met
 const HEX = /^[0-9a-f]+$/;
 const INIT_SCRIPT = 'C:\\erfunden\\repo\\docker\\postgres\\init\\20-fluvo-roles.sh';
 const INIT_TARGET = '/docker-entrypoint-initdb.d/20-fluvo-roles.sh';
+const BACKUP_INIT_SCRIPT = 'C:\\erfunden\\repo\\docker\\postgres\\init\\30-fluvo-backup-role.sh';
+const BACKUP_INIT_TARGET = '/docker-entrypoint-initdb.d/30-fluvo-backup-role.sh';
+const INIT_SCRIPTS = [INIT_SCRIPT, BACKUP_INIT_SCRIPT];
 const CREDENTIALS = {
   superuserPassword: 'aa11aa11aa11aa11aa11aa11aa11aa11',
   appPassword: 'bb22bb22bb22bb22bb22bb22bb22bb22',
   migratorPassword: 'cc33cc33cc33cc33cc33cc33cc33cc33',
+  backupPassword: 'dd44dd44dd44dd44dd44dd44dd44dd44',
 };
 
 // Wert nach einer Option, gleich ob als `--opt wert` oder `--opt=wert`.
@@ -48,18 +52,19 @@ function optionValues(args, ...names) {
 }
 
 describe('createCredentials', () => {
-  it('creates three different hex passwords of at least 128 bit', () => {
+  it('creates four different hex passwords of at least 128 bit', () => {
     const credentials = createCredentials();
     const values = [
       credentials.superuserPassword,
       credentials.appPassword,
       credentials.migratorPassword,
+      credentials.backupPassword,
     ];
     for (const value of values) {
       expect(value).toMatch(HEX);
       expect(value.length).toBeGreaterThanOrEqual(32);
     }
-    expect(new Set(values).size).toBe(3);
+    expect(new Set(values).size).toBe(4);
   });
 
   it('creates new passwords on every call', () => {
@@ -68,6 +73,7 @@ describe('createCredentials', () => {
     expect(second.superuserPassword).not.toBe(first.superuserPassword);
     expect(second.appPassword).not.toBe(first.appPassword);
     expect(second.migratorPassword).not.toBe(first.migratorPassword);
+    expect(second.backupPassword).not.toBe(first.backupPassword);
   });
 
   it('draws at least 16 random bytes for each password from the given source', () => {
@@ -79,7 +85,7 @@ describe('createCredentials', () => {
       return Buffer.alloc(size, fill);
     };
     const credentials = createCredentials(randomBytes);
-    expect(sizes.length).toBeGreaterThanOrEqual(3);
+    expect(sizes.length).toBeGreaterThanOrEqual(4);
     for (const size of sizes) expect(size).toBeGreaterThanOrEqual(16);
     for (const value of Object.values(credentials)) {
       expect(value).toMatch(HEX);
@@ -131,7 +137,7 @@ describe('dockerRunArgs', () => {
     name: 'fluvo-throwaway-db-erfunden',
     image,
     ownerPid: 4242,
-    initScript: INIT_SCRIPT,
+    initScripts: INIT_SCRIPTS,
   });
 
   // Ohne --rm: Scheitert die Einrichtung, bleibt das Protokoll lesbar; entfernt wird ohnehin selbst.
@@ -156,13 +162,16 @@ describe('dockerRunArgs', () => {
     expect(optionValues(args, '--label', '-l')).toContain(`${OWNER_LABEL}=4242`);
   });
 
-  it('mounts the role script read-only', () => {
+  it.each([
+    [INIT_SCRIPT, INIT_TARGET],
+    [BACKUP_INIT_SCRIPT, BACKUP_INIT_TARGET],
+  ])('mounts the setup script %s read-only under its own name', (source, target) => {
     const mounts = optionValues(args, '--mount');
-    const script = mounts.find((value) => value.includes(`target=${INIT_TARGET}`));
+    const script = mounts.find((value) => value.includes(`target=${target}`));
     expect(script).toBeDefined();
     const parts = script.split(',');
     expect(parts).toContain('type=bind');
-    expect(parts).toContain(`source=${INIT_SCRIPT}`);
+    expect(parts).toContain(`source=${source}`);
     expect(
       parts.some((part) => part === 'readonly' || part === 'ro' || part === 'readonly=true'),
     ).toBe(true);
@@ -173,7 +182,7 @@ describe('dockerRunArgs', () => {
       expect(arg === '-v' || arg === '--volume' || arg.startsWith('--volume=')).toBe(false);
       expect(arg === '--network' || arg.startsWith('--network=') || arg === '--net').toBe(false);
     }
-    expect(optionValues(args, '--mount')).toHaveLength(1);
+    expect(optionValues(args, '--mount')).toHaveLength(2);
   });
 
   it('passes the container settings by name only, never with a value', () => {
@@ -200,6 +209,8 @@ describe('dockerProcessEnv', () => {
       FLUVO_APP_PASSWORD: CREDENTIALS.appPassword,
       FLUVO_MIGRATOR_USER: 'fluvo_migrator',
       FLUVO_MIGRATOR_PASSWORD: CREDENTIALS.migratorPassword,
+      FLUVO_BACKUP_USER: 'fluvo_backup',
+      FLUVO_BACKUP_PASSWORD: CREDENTIALS.backupPassword,
     });
     for (const name of CONTAINER_ENV_NAMES) expect(env[name]).toBeTruthy();
   });
@@ -237,6 +248,7 @@ describe('checkChainEnv', () => {
     FLUVO_MIGRATOR_USER: 'alter_migrator',
     FLUVO_MIGRATOR_PASSWORD: 'erfunden-alt-migrator',
     POSTGRES_PASSWORD: 'erfunden-alt-superuser',
+    FLUVO_BACKUP_PASSWORD: 'erfunden-alt-backup',
   };
   const env = checkChainEnv(parent, {
     port: 55001,
@@ -244,7 +256,7 @@ describe('checkChainEnv', () => {
     database: THROWAWAY_DATABASE,
   });
 
-  it('sets the seven connection values to the throwaway database', () => {
+  it('sets the nine connection values to the throwaway database', () => {
     expect(env).toMatchObject({
       PGHOST: '127.0.0.1',
       PGPORT: '55001',
@@ -253,6 +265,8 @@ describe('checkChainEnv', () => {
       FLUVO_APP_PASSWORD: CREDENTIALS.appPassword,
       FLUVO_MIGRATOR_USER: 'fluvo_migrator',
       FLUVO_MIGRATOR_PASSWORD: CREDENTIALS.migratorPassword,
+      FLUVO_BACKUP_USER: 'fluvo_backup',
+      FLUVO_BACKUP_PASSWORD: CREDENTIALS.backupPassword,
     });
   });
 
@@ -276,6 +290,7 @@ describe('checkChainEnv', () => {
       'erfunden-alt-app',
       'alter_migrator',
       'erfunden-alt-migrator',
+      'erfunden-alt-backup',
     ]) {
       expect(Object.values(env)).not.toContain(old);
     }
@@ -386,7 +401,7 @@ describe('dockerRunArgs platform label', () => {
       name: 'fluvo-throwaway-db-erfunden',
       image: `postgis/postgis:17-3.5@sha256:${'0'.repeat(64)}`,
       ownerPid: 4242,
-      initScript: INIT_SCRIPT,
+      initScripts: INIT_SCRIPTS,
       platform: 'erfunden-os',
     });
     expect(optionValues(args, '--label', '-l')).toContain(`${PLATFORM_LABEL}=erfunden-os`);

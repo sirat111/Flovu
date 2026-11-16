@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
+import { DUMP_FILE } from '../lib.mjs';
 
 // Die echten Restaurantdaten liegen in einer eigenen Pilot-Kopie (Ordner und Docker-Projekt
 // `fluvo-pilot`, Datenbank `fluvo_pilot`) mit Sicherungen in einem eigenen Ordner (`fluvo-sicherung`,
@@ -91,6 +92,10 @@ describe.each(['Bash', 'PowerShell'])('pre-bash-guard (%s): Pilot-Kopie und Sich
     'ls *.dump',
     'Get-ChildItem -Filter *.DUMP',
     'Remove-Item backup.dump.partial',
+    'ls /backups/fluvo-x-20261116T010000Z.dump.age',
+    'Remove-Item fluvo-x-20261116T010000Z.dump.age.partial',
+    'age -d -i schluessel.txt fluvo-x-20261116T010000Z.DUMP.AGE',
+    'ls *.dump.age',
     'ls "$FLUVO_BACKUP_DIR"',
     'ls ${FLUVO_BACKUP_DIR}/',
     'Get-ChildItem $env:FLUVO_BACKUP_DIR',
@@ -125,6 +130,8 @@ describe.each(['Bash', 'PowerShell'])('pre-bash-guard (%s): Entwicklung bleibt f
     'grep -rn FLUVO_BACKUP_DIR tools/pilot-db docs/entwicklung.md',
     'python -c "import json; json.dump({}, open(\'x.json\', \'w\'))"',
     'ls C:/Users/sirat/Projekte/fluvo/docs',
+    'cat apps/backup/src/age.ts',
+    'git diff -- apps/backup/test/x.dump.ts',
   ])('lässt „%s" durch', (command) => {
     expectAllowed(shell(tool, command));
   });
@@ -145,6 +152,10 @@ describe('pre-read-guard: Pilot-Kopie und Sicherungen', () => {
     ['Glob', { pattern: '*', path: 'C:\\Users\\beispiel\\fluvo-sicherung' }],
     ['Glob', { pattern: '**/*.dump' }],
     ['Glob', { pattern: '**/*.dump.partial', path: 'D:\\ablage' }],
+    ['Read', { file_path: 'D:\\ablage\\fluvo-x-20261116T010000Z.dump.age' }],
+    ['Read', { file_path: 'D:/ablage/fluvo-x-20261116T010000Z.dump.age.partial' }],
+    ['Glob', { pattern: '**/*.dump.age' }],
+    ['Grep', { pattern: 'tenant', glob: '*.dump.age.partial' }],
     ['Grep', { pattern: 'tenant', path: 'C:\\Users\\beispiel\\Projekte\\fluvo-pilot' }],
     ['Grep', { pattern: 'tenant', path: 'C:\\Users\\beispiel\\Projekte\\fluvo_pilot\\apps' }],
     ['Grep', { pattern: 'tenant', glob: '*.dump' }],
@@ -171,6 +182,9 @@ describe('pre-read-guard: Pilot-Kopie und Sicherungen', () => {
     ['Grep', { pattern: 'FLUVO_BACKUP_DIR' }],
     ['Glob', { pattern: '**/*.test.mjs' }],
     ['Glob', { pattern: 'tools/pilot-db/**' }],
+    ['Read', { file_path: 'apps/backup/src/age.ts' }],
+    ['Read', { file_path: 'apps/backup/test/x.dump.ts' }],
+    ['Glob', { pattern: 'apps/backup/**/*.ts' }],
   ])('lässt %s %j durch', (tool, toolInput) => {
     expectAllowed(readTool(tool, toolInput));
   });
@@ -183,6 +197,8 @@ describe('pre-write-guard: Pilot-Kopie und Sicherungen', () => {
     ['Edit', { file_path: 'C:\\Users\\beispiel\\fluvo-sicherung\\liste.txt', old_string: 'a', new_string: 'b' }],
     ['Write', { file_path: 'D:\\ablage\\backup-20261111.dump', content: 'x' }],
     ['Write', { file_path: 'D:\\ablage\\backup-20261111.dump.partial', content: 'x' }],
+    ['Write', { file_path: 'D:\\ablage\\fluvo-x-20261116T010000Z.dump.age', content: 'x' }],
+    ['Write', { file_path: 'D:\\ablage\\fluvo-x-20261116T010000Z.dump.age.partial', content: 'x' }],
     ['MultiEdit', { file_path: 'C:/Users/beispiel/Projekte/fluvo_pilot/apps/api/src/x.ts', edits: [{ old_string: 'a', new_string: 'b' }] }],
   ])('blockiert %s %j', (tool, toolInput) => {
     expectBlocked(writeTool(tool, toolInput));
@@ -196,7 +212,32 @@ describe('pre-write-guard: Pilot-Kopie und Sicherungen', () => {
   it.each([
     ['Write', { file_path: 'docs/notiz.md', content: 'Sicherungen liegen in fluvo-sicherung als *.dump.\n' }],
     ['Edit', { file_path: 'C:\\Users\\sirat\\Projekte\\fluvo\\tools\\pilot-db\\pilot-db.mjs', old_string: 'a', new_string: 'b' }],
+    ['Write', { file_path: 'apps/backup/src/age.ts', content: 'export {};\n' }],
+    ['Write', { file_path: 'apps/backup/test/x.dump.ts', content: 'export {};\n' }],
   ])('lässt %s %j durch', (tool, toolInput) => {
     expectAllowed(writeTool(tool, toolInput));
   });
+});
+
+// Verschlüsselte Sicherungen heißen `….dump.age`, ihre Zwischendateien `….dump.age.partial`
+// (ADR 0062): beides sind echte Daten, auch wenn `.dump` nicht mehr die letzte Endung ist.
+describe('DUMP_FILE: Dateinamen von Sicherungen', () => {
+  it.each([
+    'fluvo-x-20261116T010000Z.dump',
+    'fluvo-x-20261116T010000Z.dump.partial',
+    'fluvo-x-20261116T010000Z.dump.age',
+    'fluvo-x-20261116T010000Z.dump.age.partial',
+    '/backups/fluvo-x-20261116T010000Z.dump.age',
+    'D:\\ablage\\fluvo-x-20261116T010000Z.DUMP.AGE',
+    'ls *.dump.age; echo fertig',
+  ])('erkennt „%s"', (name) => {
+    expect(DUMP_FILE.test(name)).toBe(true);
+  });
+
+  it.each(['x.dump.ts', 'apps/backup/test/x.dump.ts', 'json.dump(', 'age.ts', 'apps/backup/src/age.ts', 'x.dump.agent'])(
+    'lässt „%s" durch',
+    (name) => {
+      expect(DUMP_FILE.test(name)).toBe(false);
+    },
+  );
 });

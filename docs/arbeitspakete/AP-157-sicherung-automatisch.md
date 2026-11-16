@@ -1,14 +1,14 @@
 # AP-157 · Sicherung automatisch, verschlüsselt, zweiter Ort, Alarm
 
-- **Status:** freigegeben
-- **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-11-14
+- **Status:** in Arbeit
+- **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-11-16
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (vor dem Pilot)
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-15
-- **Phase:** Planen
+- **Phase:** Sichern
 - **Rang:** 2.9396 — Risiko: die Bestellungen gibt es nur einmal; heute wird nur von Hand und auf dasselbe Laufwerk gesichert
 - **Epic:** AP-151
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-16 · **Fertig am:** —
 
 ## Ziel
 
@@ -26,15 +26,15 @@ Baut auf `pnpm db:backup` und `pnpm db:restore-check` (AP-117) auf: Zeitplan, Ve
 
 ## Abnahmekriterien
 
-- [ ] Rhythmus und Ort sind Einstellungen, nicht fest verdrahtet (Q87 bleibt offen haltbar)
-- [ ] Jede Sicherung verlässt den Server nur verschlüsselt; der Schlüssel liegt zusätzlich außerhalb des Servers bei Sirat
-- [ ] Die nächtliche Rückspiel-Probe läuft gegen eine leere Datenbank und prüft den Inhalt, nicht nur die Datei
-- [ ] Fehlschlag von Sicherung oder Probe erzeugt eine Nachricht an Sirat; ausbleibende Läufe fallen ebenfalls auf
-- [ ] Alte Stände werden nach einer einstellbaren Frist entfernt
-- [ ] Ernstfall geübt: neuer Server, letzte Sicherung, App läuft; Dauer und möglicher Datenverlust stehen im Ergebnis
-- [ ] Speicher mit Versionen und Sperre gegen Überschreiben; der Server darf nur neu anlegen; Sperrdauer unter der Frist aus Q10 (ADR 0059)
-- [ ] Abzug aus eigenem Container ohne Zugriff auf Docker; Klartext nur flüchtig; Rückspiel-Probe nie auf dem Testserver; Öffnungsschlüssel an zwei Orten, geöffnet wird nur auf dem Ziel-Server
-- [ ] Löschregister am zweiten Ort; nach einem Rückspielen: System-Ereignis mit der Lücke, Nummernsprung, Vorfall-Protokoll (Q87)
+- [x] Rhythmus und Ort sind Einstellungen, nicht fest verdrahtet (Q87 bleibt offen haltbar) — geprüft: Umgebung `FLUVO_BACKUP_*`, Tests `config.test.ts`
+- [ ] Jede Sicherung verlässt den Server nur verschlüsselt; der Schlüssel liegt zusätzlich außerhalb des Servers bei Sirat — Verschlüsseln geprüft (Docker-Durchlauf, Datei beginnt mit `age-encryption.org/v1`); Schlüsselpaar und zwei Orte bei Sirat: nicht geprüft (Server)
+- [x] Die nächtliche Rückspiel-Probe läuft gegen eine leere Datenbank und prüft den Inhalt, nicht nur die Datei — geprüft lokal: Wegwerf-Instanz, 35 Tabellen, Rechte, Restaurant-Kontext, Vergleich mit der Quelle
+- [ ] Fehlschlag von Sicherung oder Probe erzeugt eine Nachricht an Sirat; ausbleibende Läufe fallen ebenfalls auf — Lebenszeichen „lebt“/„gescheitert“ gebaut und am Ersatz geprüft; Wächter-Dienst fehlt (AP-158)
+- [x] Alte Stände werden nach einer einstellbaren Frist entfernt — geprüft: lokal nach Aufbewahrung, jüngste nur bis zur Höchstdauer; am zweiten Ort per Ablaufregel des Anbieters (Sirat)
+- [ ] Ernstfall geübt: neuer Server, letzte Sicherung, App läuft; Dauer und möglicher Datenverlust stehen im Ergebnis — offen (S8, braucht Server und Anbieter)
+- [ ] Speicher mit Versionen und Sperre gegen Überschreiben; der Server darf nur neu anlegen; Sperrdauer unter der Frist aus Q10 (ADR 0059) — Adapter geprüft am Ersatz (`IfNoneMatch`, Sperre COMPLIANCE, Prüfsumme, Start-Prüfung der Sperre); Anbieter fehlt (Q87)
+- [ ] Abzug aus eigenem Container ohne Zugriff auf Docker; Klartext nur flüchtig; Rückspiel-Probe nie auf dem Testserver; Öffnungsschlüssel an zwei Orten, geöffnet wird nur auf dem Ziel-Server — Container und „Klartext nur flüchtig“ geprüft; Netze und `pg_hba` folgen mit AP-155
+- [ ] Löschregister am zweiten Ort; nach einem Rückspielen: System-Ereignis mit der Lücke, Nummernsprung, Vorfall-Protokoll (Q87) — nicht hier: Register AP-088, Schritte nach Rückspielen AP-165
 
 ## Team
 
@@ -64,11 +64,11 @@ Jetzt baubar: S0 bis S6. Neue Abhängigkeiten zur Entscheidung: Programm `age` z
 
 ## Arbeitszyklus
 
-- [x] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am 2026-11-15; offen: ADR 0062
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
+- [x] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am 2026-11-15; ADR 0062 angenommen 2026-11-16
+- [x] 2 · Testen zuerst — Tests geschrieben (`tdd-guide`), waren rot: fehlende Module, fehlende Prüfregeln, Hook-Fälle, Image-Ziel
+- [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen; echter Docker-Durchlauf (`once`, öffnen mit Test-Schlüssel, `serve`) grün
+- [x] 4 · Prüfen — `/review` durch code-reviewer, database-reviewer, security-reviewer, tenant-isolation-guard, silent-failure-hunter, compliance-guard (ohne Vorwissen); Blocker: einer (nicht abgelegter Abzug zählte als Sicherung) — behoben
+- [x] 5 · Verifizieren — `pnpm check:throwaway` grün (Unit und DB), `pnpm audit --prod` ohne Lücken, keine Geheimnisse im Diff
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
@@ -77,4 +77,13 @@ Jetzt baubar: S0 bis S6. Neue Abhängigkeiten zur Entscheidung: Programm `age` z
 
 ## Ergebnis
 
-—
+Gebaut (Scheiben S0–S6): Sicherungs-Container `apps/backup` mit Zeitplan `serve`/`once`, Advisory-Sperre, Abzug mit Rolle `fluvo_backup`, Verschließen mit `age` und Probe im selben Datenstrom, S3-Adapter (nur neu anlegen, Sperre, Prüfsumme), Lebenszeichen, Aufräumen; Rolle per `docker/postgres/init/30-fluvo-backup-role.sh` (lokal einmal `pnpm db:backup-role`); Image-Ziel `backup`; Prüfregeln für `apps/backup`; Wegwerf-Datenbank und CI legen die Rolle an. Prüf-SQL aus `tools/pilot-db` zog nach `apps/backup/src/database/sql`.
+
+Abweichungen und Funde:
+- Scheitert das Ablegen, wird die Zwischendatei verworfen (statt verschlüsselt liegen zu lassen): nur ein abgelegter Abzug zählt, der nächste Versuch kommt nach einer Stunde.
+- Sperre am zweiten Ort standardmäßig COMPLIANCE (nicht aufhebbar, auch nicht mit dem Server-Schlüssel); einstellbar.
+- Fehler-Adresse des Lebenszeichens ist Pflicht, sobald es eingeschaltet ist.
+- `age` kommt als Debian-Paket `1.0.0~rc1` (Basis-Image ist Debian 11); die Paketquelle von PostgreSQL für Debian 11 gibt es nicht mehr.
+- `pnpm check:backup` als festes Werkzeug fehlt noch; der Docker-Durchlauf lief von Hand.
+
+Offen: Anbieter zweiter Ort samt AVV (Q87), Wächter-Dienst (AP-158), Netze und `pg_hba` (AP-155), Ernstfall-Übung (S8), Schritte nach Rückspielen (AP-165).

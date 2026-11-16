@@ -10,19 +10,27 @@
 const MODULE = '^packages/modules/(?:__fixtures__/)?([^/]+)/';
 const SAME_MODULE = '^packages/modules/(?:__fixtures__/)?$1/';
 
-// Oberflaechen-Apps (apps/*, ausser apps/api): nur @fluvo/schemas, npm-Pakete und Node-Builtins.
-// Die Backend-App apps/api ist ausgenommen (negatives Lookahead). Wie bei MODULE laesst das Muster
+// Oberflaechen-Apps (apps/*, ausser apps/api und apps/backup): nur @fluvo/schemas, npm-Pakete und
+// Node-Builtins. Die Backend-App apps/api und der Sicherungs-Container apps/backup sind ausgenommen
+// (negatives Lookahead); fuer apps/backup gilt die eigene Regel backup-allowed-deps (ADR 0062 D4).
+// Wie bei MODULE laesst das Muster
 // den Zwischenschritt `__fixtures__/` zu, damit `apps/web-staff/test/module-boundary.test.ts` die
 // Regel an absichtlich verbotenen Importen nachweist; `pnpm depcruise` schliesst `__fixtures__` aus.
-const SURFACE_APP = '^apps/(?!api(?:/|$))([^/]+)/(?:__fixtures__/)?';
+const NOT_SURFACE = '(?!(?:api|backup)(?:/|$))';
+const SURFACE_APP = `^apps/${NOT_SURFACE}([^/]+)/(?:__fixtures__/)?`;
 const SAME_SURFACE_APP = '^apps/$1/';
 // Browser-Code einer Oberflaechen-App (alles unter src/, auch in einem Fixture-Unterordner). Zwei
 // einfache Muster statt einer optionalen Gruppe mit Wiederholung, die dependency-cruiser als
 // unsicheren regulaeren Ausdruck ablehnt.
 const SURFACE_APP_SRC = [
-  '^apps/(?!api(?:/|$))[^/]+/src/',
-  '^apps/(?!api(?:/|$))[^/]+/__fixtures__/[^/]+/src/',
+  `^apps/${NOT_SURFACE}[^/]+/src/`,
+  `^apps/${NOT_SURFACE}[^/]+/__fixtures__/[^/]+/src/`,
 ];
+// Sicherungs-Container (ADR 0062 D4): der pg-Treiber nur im Adapter-Ordner, die S3-Bibliothek nur im
+// Speicher-Adapter. Gegenprobe-Fixtures liegen unter apps/backup/__fixtures__/ und fallen nicht darunter.
+const BACKUP_APP = '^apps/backup/';
+const BACKUP_PG_ADAPTER = '^apps/backup/src/database/';
+const BACKUP_S3_ADAPTER = '^apps/backup/src/storage/s3\\.ts$';
 
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
@@ -65,6 +73,25 @@ module.exports = {
       severity: 'error',
       from: { path: SURFACE_APP_SRC, pathNot: '\\.test\\.tsx?$' },
       to: { dependencyTypes: ['core'] },
+    },
+    {
+      name: 'backup-allowed-deps',
+      comment:
+        'Der Sicherungs-Container apps/backup importiert nur eigene Dateien, npm-Pakete und Node-Builtins — nie ein Repo-Paket (core, db, schemas, Module) und nie apps/api. Er ist Betrieb, kein zweiter fluvo-Dienst (ADR 0062 D4).',
+      severity: 'error',
+      from: { path: BACKUP_APP },
+      to: {
+        dependencyTypesNot: ['core'],
+        pathNot: [BACKUP_APP, '(?:^|/)node_modules/'],
+      },
+    },
+    {
+      name: 's3-only-in-storage-adapter',
+      comment:
+        'Die S3-Bibliothek (@aws-sdk/*) darf nur im Speicher-Adapter apps/backup/src/storage/s3.ts auftauchen (Regel 10: Anbieter hinter Adaptern, ADR 0062).',
+      severity: 'error',
+      from: { pathNot: [BACKUP_S3_ADAPTER, '(?:^|/)node_modules/'] },
+      to: { path: '(?:^|/)@aws-sdk/' },
     },
     {
       name: 'core-allowed-deps',
@@ -115,9 +142,9 @@ module.exports = {
     {
       name: 'no-direct-pg',
       comment:
-        'Der pg-Treiber (node-postgres) und verwandte Pakete (pg-pool, pg-native, pg-cursor, postgres) dürfen nur innerhalb packages/db auftauchen (Regel 10: Anbieter hinter Adaptern; einziger DB-Zugang ist withTenant). Direkte Importe außerhalb packages/db sind verboten.',
+        'Der pg-Treiber (node-postgres) und verwandte Pakete (pg-pool, pg-native, pg-cursor, postgres) dürfen nur innerhalb packages/db auftauchen (Regel 10: Anbieter hinter Adaptern; einziger DB-Zugang ist withTenant). Direkte Importe außerhalb packages/db sind verboten. Einzige Ausnahme: apps/backup/src/database/, der Adapter des Sicherungs-Containers mit der nur lesenden Rolle fluvo_backup (ADR 0062).',
       severity: 'error',
-      from: { pathNot: ['^packages/db/', '(?:^|/)node_modules/'] },
+      from: { pathNot: ['^packages/db/', BACKUP_PG_ADAPTER, '(?:^|/)node_modules/'] },
       to: { path: '(?:^|/)(?:pg|pg-pool|pg-native|pg-cursor|postgres)(?:/|$)' },
     },
     {

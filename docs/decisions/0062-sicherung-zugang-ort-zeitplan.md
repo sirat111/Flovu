@@ -1,11 +1,9 @@
 # 0062 · Automatische Sicherung: Zugang, Ort des Codes, Zeitplan
 
-- **Status:** zweigeteilt
-  - **angenommen** — die Punkte in Abschnitt A, von Sirat am 2026-11-15 mit der Freigabe des Plans für [AP-157](../arbeitspakete/AP-157-sicherung-automatisch.md) entschieden.
-  - **vorgeschlagen** — D3 bis D5 und Basis-Image (Abschnitte D3–D6): Vorschlag des Architekten, Sirat zur Kenntnis bzw. Entscheidung. **Ausdrückliches Ja nötig** für die Punkte unter „Was Sirat entscheidet“ 1–4, vor allem die neue Rolle `fluvo_backup` mit `BYPASSRLS`.
-- **Datum:** 2026-11-15
+- **Status:** angenommen — Abschnitt A am 2026-11-15 mit der Freigabe des Plans für [AP-157](../arbeitspakete/AP-157-sicherung-automatisch.md), D3 bis D6 und die vier ausdrücklich zu bestätigenden Punkte am 2026-11-16.
+- **Datum:** 2026-11-16 (Abschnitt A: 2026-11-15)
 - **Stufe:** [STACK] — setzt [ADR 0059](0059-pilot-betrieb-server-auslieferung-sicherung.md) Frage 8 für den Bau um. Berührt die Auslegung der [FEST]-Regeln 1 und 6 (Proben-Instanz, Rolle ohne Zeilen-Sicherheit); keine wird geändert.
-- **Entschieden von:** Sirat (Abschnitt A); D3–D6 offen bis zu seinem Ja.
+- **Entschieden von:** Sirat
 
 ## Anlass
 
@@ -37,7 +35,7 @@ Ein eigener **Sicherungs-Container** aus `apps/backup` zieht die Datenbank mit e
 | Fristen | **Startwerte**, bis Anwalt und Steuerberaterin antworten: 14 Tage Sperre gegen Löschen, 30 Tage Aufbewahrung. Beides Einstellungen. Regel beim Start: Sperrdauer < Aufbewahrung ≤ Höchstdauer (Q10). | Ohne Antwort aus Q10/Q87 keine festen Werte; die Regel verhindert, dass die Sperre länger hält, als Daten liegen dürfen. |
 | Löschregister | gehört ganz zu [AP-088](../arbeitspakete/AP-088-loeschweg-betroffenenrechte.md) — es muss beim Löschen sofort weggeschrieben werden. AP-157 sieht nur den Schritt in der Notfall-Anleitung vor. **Ohne Register keine echten Kundendaten.** | Ein Register, das erst mit der nächtlichen Sicherung wandert, verlöre die Löschungen des Tages. |
 | Schritte nach einem Rückspielen | System-Ereignis mit der Lücke, Nummernsprung (Q69), Vorfall-Protokoll werden ein **eigenes Paket, Pflicht vor dem Start beim Piloten**; bis dahin Handgriffe in der Anleitung. | Berührt Regel 7 und GoBD; gehört nicht in den Sicherungslauf. |
-| „Probe nie auf dem Testserver“ | heißt: Auf dem Testserver wird **nie eine Produktions-Sicherung geöffnet**. Der Testserver sichert und probt seine eigenen Testdaten mit eigenem Schlüssel. **Bitte bestätigen** (Sirat hat den Plan mit dieser Annahme freigegeben). | ADR 0059 Frage 4: auf dem Testserver nie echte Daten. Probt der Testserver nicht, zeigt sich ein Fehler im Sicherungslauf zuerst in Produktion. |
+| „Probe nie auf dem Testserver“ | heißt: Auf dem Testserver wird **nie eine Produktions-Sicherung geöffnet**. Der Testserver sichert und probt seine eigenen Testdaten mit eigenem Schlüssel. **Bestätigt 2026-11-16.** | ADR 0059 Frage 4: auf dem Testserver nie echte Daten. Probt der Testserver nicht, zeigt sich ein Fehler im Sicherungslauf zuerst in Produktion. |
 
 ---
 
@@ -169,10 +167,10 @@ Regel 7 verlangt: nichts ändern, nur anfügen. `order_events` erlaubt schon heu
 
 ## Nachzuziehen (nur genannt)
 
-- **ADR 0059:** Nachtrag — Frage 2 Bedingung 2: zusätzlich Sicherungs-Netz (Datenbank, Sicherung) und Proben-Netz (Sicherung, Probe); Bedingung 3: Sicherungsrolle nur aus dem Sicherungs-Netz, Superuser-Regel gilt für die Datenbank der Anwendung. Frage 8: Wortlaut „nie auf dem Testserver“ nach A klarstellen; Löschregister bei AP-088.
-- **AP-157:** Abnahmekriterien nach A (Register zu AP-088, Schritte nach Rückspielen in eigenes Paket); neues Paket dafür anlegen. **AP-155:** Netze, `pg_hba`, Einrichtungs-Skript, Proben-Instanz; Kriterium „zwei Netze“ anpassen. **AP-156:** `once` als Schritt „sichern“. **AP-088:** Register sofort beim Löschen wegschreiben.
-- **`.dependency-cruiser.cjs`:** Regeln für `apps/backup` (D4). **`.claude/rules/security.md`:** Ausnahme von „nur über `withTenant`“ für den Sicherungs-Container. **Dockerfile:** Ziel `backup`.
-- **Briefing §5.1:** `apps/backup` in die Repo-Struktur. **open-questions:** Q87 (Startwerte der Fristen, Probe am Testserver), Q10 (Höchstdauer), Q69/Q87 (Folge-Paket).
+- **ADR 0059:** Nachtrag — Frage 2 Bedingung 2: zusätzlich Sicherungs-Netz (Datenbank, Sicherung) und Proben-Netz (Sicherung, Probe); Bedingung 3: Sicherungsrolle nur aus dem Sicherungs-Netz, Superuser-Regel gilt für die Datenbank der Anwendung. Frage 8: Wortlaut „nie auf dem Testserver“ nach A klarstellen; Löschregister bei AP-088. **Erledigt 2026-11-16** (Nachtrag 2026-11-16).
+- **AP-157:** Abnahmekriterien nach A (Register zu AP-088, Schritte nach Rückspielen in eigenes Paket **AP-165**); neues Paket dafür anlegen. **AP-155:** Netze, `pg_hba`, Einrichtungs-Skript, Proben-Instanz; Kriterium „zwei Netze“ anpassen. **AP-156:** `once` als Schritt „sichern“. **AP-088:** Register sofort beim Löschen wegschreiben.
+- **`.dependency-cruiser.cjs`:** Regeln für `apps/backup` (D4). **`.claude/rules/security.md`:** Ausnahme von „nur über `withTenant`“ für den Sicherungs-Container — **erledigt 2026-11-16**. **Dockerfile:** Ziel `backup`.
+- **Briefing §5.1:** `apps/backup` in die Repo-Struktur. **open-questions:** Q87 (Startwerte der Fristen, Probe am Testserver), Q10 (Höchstdauer), Q69/Q87 (Folge-Paket) — **open-questions erledigt 2026-11-16**.
 - Verhältnis zu `tools/pilot-db` (lokal weiter nutzen oder auf `apps/backup` umstellen): Plan S2.
 
 ## Wann neu bewerten
@@ -185,26 +183,25 @@ Regel 7 verlangt: nichts ändern, nur anfügen. `order_events` erlaubt schon heu
 
 ## Was nicht geklärt ist
 
-- **Höchstdauer (Q10):** Für sie gibt es keinen Startwert. Vorschlag: bis zur Antwort des Anwalts gleich der Aufbewahrung (30 Tage) — Sirat bestätigen.
 - Ob der gewählte Speicher-Anbieter Sperre gegen Löschen, Versionen und einen Zugang „nur neu anlegen“ so anbietet, und ob die Prüfung der Ankunft ohne Leserecht auskommt (Plan S5, Wahl des Anbieters).
 - Ob der Server eine Auslagerungsdatei hat: Arbeitsspeicher der Proben-Instanz könnte sonst unverschlüsselt auf die Platte gelangen (AP-152/AP-155 prüfen).
 - Wie genau der Öffnungsschlüssel im Ernstfall hereingereicht und danach entfernt wird (Plan S8).
 - Ob `pnpm check:backup` in der CI laufen kann (braucht Docker).
 - Die Fragen an Steuerberaterin und Anwalt aus Q87 und Q10 bleiben offen.
 
-## Was Sirat entscheidet
+## Was Sirat entschieden hat (2026-11-16)
 
-**Ausdrückliches Ja nötig:**
+**Ausdrücklich bejaht:**
 
-1. **Rolle `fluvo_backup` mit `BYPASSRLS`** (nur lesend, nur aus dem Sicherungs-Netz, Passwort nur im Sicherungs-Container) und die Ausnahme in `security.md` dafür — berührt [FEST] Regel 6 in ihrem Sinn (D3).
-2. **Zweite Postgres-Instanz als Wegwerf-Probe** im Arbeitsspeicher mit eigenem Superuser übers Netz — Auslegung von [FEST] Regel 1 und Klarstellung zu ADR 0059 Frage 2 Bedingung 3 (D3, D4).
-3. **Ausnahme von der Prüfregel `no-direct-pg`** für einen Adapter-Ordner in `apps/backup` (D4).
-4. **Bestätigung**, dass „Probe nie auf dem Testserver“ so gemeint ist wie in A.
+1. **Rolle `fluvo_backup` mit `BYPASSRLS`** (nur lesend, nur aus dem Sicherungs-Netz, Passwort nur im Sicherungs-Container) und die Ausnahme in `security.md` dafür — **Ja** (D3).
+2. **Zweite Postgres-Instanz als Wegwerf-Probe** im Arbeitsspeicher mit eigenem Superuser übers Netz (Auslegung Regel 1, Klarstellung ADR 0059 Frage 2 Bedingung 3) — **Ja** (D3, D4).
+3. **Ausnahme von der Prüfregel `no-direct-pg`** für einen Adapter-Ordner in `apps/backup` — **Ja** (D4).
+4. **Probe nie auf dem Testserver:** auf dem Testserver wird nie eine Produktions-Sicherung geöffnet; der Testserver sichert und probt seine eigenen Testdaten mit eigenem Schlüssel — **bestätigt** (A).
 
-**Zur Kenntnis** (Vorschlag gilt, wenn Sirat nicht widerspricht):
+**Zur Kenntnis genommen** (ohne Widerspruch):
 
 5. Code in `apps/backup`, eigenes Image-Ziel (D4).
 6. Zeitplan im Container, `once` vor dem Deploy, Sperre per Advisory Lock (D5).
 7. Basis-Image = Datenbank-Image mit hineinkopiertem Node (D6).
 8. Rolle per Einrichtungs-Skript im Datenbank-Container, für bestehende Instanzen einmal als Betreiber-Befehl (D3).
-9. Startwert der Höchstdauer (offen, siehe oben).
+9. **Höchstdauer:** Startwert 30 Tage (gleich der Aufbewahrung) bis zur Antwort des Anwalts zu Q10 — **Ja**.

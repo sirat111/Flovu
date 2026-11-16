@@ -87,7 +87,7 @@ Das Löschkonzept braucht konkrete Fristen für Kundenstamm, Lieferadresse an de
 - Ist die unbegrenzte **Haltedauer gesperrter Entwürfe** mit Kundenangaben auf dem Tablet ([ADR 0042](decisions/0042-entwuerfe-handannahme-nur-arbeitsspeicher.md)) mit der Speicherbegrenzung (Art. 5 Abs. 1 lit. e DSGVO) vereinbar, oder braucht es eine Höchstdauer?
 - Der Nachtrag einer Adresse schreibt nur ein Ereignis ohne Werte; die alte halbe Angabe ist danach weg — reicht das als Nachweis? Darf die volle Mitarbeiter-ID in einem 10-Jahre-Protokoll stehen?
 - **Lese-Stand für den Ausfall (ADR 0051):** Er legt auf dem geteilten Tablet Adresse ohne PLZ, Gerichte mit „ohne" und Bestell-/Positionsnotizen als Freitext (ohne Name/Rufnummer) bis Geschäftstagsende bzw. 16 h ab. (1) Rechtsgrundlage, Art. 9 bei „ohne Nüsse"/Allergie-Notizen, Verarbeitungsverzeichnis, Hinweis an die Annahme für Notizen? (2) Reicht Löschen erst bei Zugriff ohne Netz? (3) Verzicht auf App-Verschlüsselung, wenn Geräteverschlüsselung und Bildschirmsperre Pflicht fürs Restaurant sind? (4) Anzeige nach Neustart ohne Sitzungsprüfung zulässig? (5) Betroffenenlöschung per Rufnummer findet diese Notizen auf dem Gerät nicht — sie verfallen nur über die Fristen.
-- **Sicherungen der Pilot-Datenbank (Q87):** Höchstdauer (Art. 5 Abs. 1 lit. e)? Darf Gelöschtes bis zum Ablauf in Sicherungen bleiben, wenn es nach einem Rückspielen erneut gelöscht wird (Art. 17), und wie lange ein personenfreies Löschregister? Gilt Art. 15 auch für Sicherungen? Frist für eine defekte Datenbank?
+- **Sicherungen der Pilot-Datenbank (Q87):** Höchstdauer (Art. 5 Abs. 1 lit. e)? Darf Gelöschtes bis zum Ablauf in Sicherungen bleiben, wenn es nach einem Rückspielen erneut gelöscht wird (Art. 17), und wie lange ein personenfreies Löschregister? Gilt Art. 15 auch für Sicherungen? Frist für eine defekte Datenbank? **Startwert (ADR 0062):** 30 Tage; Sperre < Aufbewahrung ≤ Höchstdauer.
 **Beide Wege offen halten:** Umfang der vorgelesenen Adresse, Modus (Frage/Hinweis) und Löschfrist als Einstellung je Restaurant. Der Löschweg (Q45) darf nicht nur an der Rufnummer ansetzen (AP-023 schreibt eine Lieferadresse ohne Rufnummer).
 **Wer:** Anwalt (alle genannten Fristen/Rechtsfragen). Sirat leitet weiter.
 
@@ -449,9 +449,9 @@ Die Oberflächen-Tests (Playwright) laufen nur lokal, Fehler fallen erst vor der
 ### Q87 · Datensicherung der Pilot-Datenbank: Rhythmus, zweiter Ort, Ernstfall und GoBD
 Gesichert wird heute von Hand vor jedem Update (`pnpm db:backup`, `docs/entwicklung.md` §9), nur auf dem Systemlaufwerk.
 **Fragen an die Steuerberaterin:** Welcher Rhythmus, sobald Bestellungen erfasst werden? Was gilt für nach einem Rückspielen fehlende Bestellungen und eine defekte Datenbank mit Belegen? Später: TSE-Signaturen ohne Bestellung, doppelte Bestellnummern (Q69).
-**Frage an Sirat:** Zweiter Ort — verschlüsselter Datenträger oder EU-Cloud mit AVV?
-**Entschieden als Startwert (ADR 0059, Sirat 2026-11-14):** Abzüge täglich und vor jedem Deploy, verschlüsselt zu einem zweiten EU-Anbieter (AVV, Server darf dort nicht löschen); nächtliche Rückspiel-Probe, Alarm auch bei ausbleibendem Lauf.
-**Zusätzlich an die Steuerberaterin (ADR 0059):** Reicht für zehn Jahre die laufende Datenbank plus kurzlebige Sicherungen, oder braucht es eine Langzeitablage? Wie werden Bestellungen aus einer Rückspiel-Lücke nacherfasst?
+**Startwerte (ADR 0059/0062, Sirat 2026-11-14/16):** Abzüge täglich und vor jedem Deploy, verschlüsselt zu einem zweiten EU-Anbieter (AVV, Server darf dort nicht löschen); Sperre 14 Tage, Aufbewahrung 30 Tage — alles Einstellungen. Rückspiel-Probe nachts, Alarm auch bei ausbleibendem Lauf; der Testserver probt nur seine eigenen Testdaten. Schritte nach einem Rückspielen (System-Ereignis mit der Lücke, Nummernsprung Q69, Vorfall-Protokoll): Folge-Paket **AP-165**, Pflicht vor dem Pilot-Start.
+**Zusätzlich an die Steuerberaterin:** Reicht für zehn Jahre die laufende Datenbank plus kurzlebige Sicherungen, oder braucht es eine Langzeitablage? Wie werden Bestellungen aus einer Rückspiel-Lücke nacherfasst?
+**Offen bleiben:** Rhythmus laut Steuerberaterin, Anbieter für den zweiten Speicherort samt AVV.
 **Beide Wege offen halten:** Ort und Rhythmus als Einstellung; Löschregister personenfrei.
 **Wer:** Steuerberaterin (GoBD), Sirat (Ort); Löschfragen beim Anwalt (Q10).
 

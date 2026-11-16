@@ -53,6 +53,8 @@ Diese Namen stehen darin:
 | `FLUVO_APP_PASSWORD` | Passwort der Laufzeitrolle |
 | `FLUVO_MIGRATOR_USER` | Name der Eigentümer-Rolle (siehe Abschnitt 4) |
 | `FLUVO_MIGRATOR_PASSWORD` | Passwort der Eigentümer-Rolle |
+| `FLUVO_BACKUP_USER` | Name der Sicherungsrolle (`fluvo_backup`, siehe Abschnitt 4) |
+| `FLUVO_BACKUP_PASSWORD` | Passwort der Sicherungsrolle |
 
 > **Wichtig:** `.env`-Dateien fasst nur du an. Agenten dürfen sie nie lesen oder schreiben.
 
@@ -193,12 +195,13 @@ Vorher prüft ein Wächter (`tools/db-guard/cli.mjs`), ob überhaupt zurückgese
 
 Zurücksetzen brauchst du, wenn sich das Einrichtungs-Skript `docker/postgres/init/20-fluvo-roles.sh` geändert hat. Dieses Skript läuft nämlich **nur bei einer leeren Datenbank**. Solange alte Daten da sind, greift eine Änderung darin nicht — deshalb der Neuaufbau.
 
-### Zwei Rollen (getrennt, mit Absicht)
+### Drei Rollen (getrennt, mit Absicht)
 
 Eine „Rolle" ist ein Datenbank-Benutzer mit bestimmten Rechten.
 
 - **`fluvo_migrator`** — die **Eigentümer-Rolle**. Ihr gehört die Datenbank, sie legt Tabellen an und führt Migrationen aus (Migration = ein Schritt, der die Struktur der Datenbank verändert).
 - **`fluvo_app`** — die **Laufzeitrolle**, mit der die Anwendung im Betrieb arbeitet. Sie hat bewusst keine Sonderrechte und darf die Zeilen-Sicherheit (Row-Level-Security, die jede Zeile einem Tenant zuordnet) **nicht** umgehen. So ist sichergestellt, dass die Mandantentrennung wirklich greift.
+- **`fluvo_backup`** — die **Sicherungsrolle** ([ADR 0062](decisions/0062-sicherung-zugang-ort-zeitplan.md)). Sie darf alles lesen, auch über alle Restaurants hinweg, aber nichts schreiben; nur der Sicherungs-Container meldet sich mit ihr an. Eine Datenbank, die vor ihrer Einführung angelegt wurde, bekommt sie einmal mit `pnpm db:backup-role` (vorher `FLUVO_BACKUP_USER` und `FLUVO_BACKUP_PASSWORD` in `.env` eintragen); ohne sie scheitern die DB-Tests der Sicherung mit einem Hinweis.
 
 PostGIS ist aktiv. Die Datenbank ist nur von deinem eigenen Rechner erreichbar (Adresse `127.0.0.1`), nie aus dem Netz.
 
@@ -245,6 +248,8 @@ pnpm demo
 Das Skript (`apps/api/demo/demo.ts`) führt in 27 Abschnitten durch den ganzen Weg (Stand 2026-11-02; die Abschnitte 19–21 zeigen Artikelnummer und Positionsnotiz, die Lesewege der Übersicht und das Quittieren; Abschnitt 22 die Tagesliste der Seite „Heute“ in jedem Zustand und die Suche nach dem Rufnummern-Ende — ein fremdes Restaurant mit gleicher Endung erscheint nie; Abschnitt 23 den Verlauf einer stornierten Bestellung mit Akteur nur als Art und die Bremse der Suche nach 30 Anfragen je Gerät und Minute; Abschnitte 24–26 die Vorschau, die Karte zum Bestellen mit Artikelsuche und die Orte des Liefergebiets mit Straßenvorschlägen; Abschnitt 27 den Gesamtpreis von Hand — Lieferung mit gesetztem Preis inklusive Gebühr (Bestellung zahlbar, Ereignis mit berechneter Summe und Akteur nur als ID), ein Preis gleich der berechneten Summe ist keine Ausnahme, die KI wird ohne Schreiben abgelehnt, 0 € ist erlaubt, über 10.000 € gibt es `manual_total_exceeds_limit`, und beim Ändern entfällt der gesetzte Preis mit Vermerk im Ereignis, während Fassung 1 ihn behält; dazu die Lesewege: die Vorschau zeigt neben der berechneten Summe den gesetzten Preis (gleich berechnet → keiner, über 10.000 € → `manual_total_exceeds_limit`), das Detail zahlbaren und berechneten Betrag, offene Liste und Heute-Liste nur das Merkmal „Preis von Hand“, der Verlauf nur, dass der Preis gesetzt bzw. beim Ändern verworfen wurde — ohne jedes Betragsfeld; die Abschnitte ab 22 stehen in eigenen Dateien `demo-day.ts`, `demo-history.ts`, `demo-ordering.ts`, `demo-menu.ts`, `demo-delivery.ts`, `demo-manual-total.ts` mit gemeinsamen Helfern in `demo-fixtures.ts`): Der Betreiber stellt die Inhaber-Einladung aus; der Inhaber löst den Link ein (Handy wird registriert, Code gesetzt) und ein zweites Einlösen wird abgelehnt; der Inhaber meldet sich an, legt einen Mitarbeiter mit PIN an, registriert ein Annahme-Tablet; ein falscher PIN sperrt die Person nach fünf Fehlversuchen; der Mitarbeiter meldet sich am Tablet an, eröffnet eine Schicht, legt eine Bestellung an und kassiert; Storno aus dem Endzustand darf nur der Inhaber; ein Zugriff auf das fremde Restaurant endet mit 404; der Inhaber widerruft das Tablet; am Ende das Abmelden. Es prüft jeden Schritt selbst (Abweichung → Abbruch mit Exit-Code 1), die Uhr wird hereingereicht (keine echte Wartezeit), und in der Ausgabe stehen nur gekürzte IDs, nie ein PIN, ein Link oder ein vollständiges Token — alle Daten sind erfunden.
 
 > **Wichtig:** `pnpm demo` **setzt die lokale Test-Datenbank zu Beginn zurück** (`resetDatabase`, wie die DB-Tests). Lass es deshalb **nicht parallel** zu `pnpm test:db` laufen — beide würden sich gegenseitig die Daten unter den Füßen wegziehen. Dank des Rücksetzens lässt sich die Vorführung beliebig oft hintereinander starten. Es greift derselbe Lösch-Schutz wie bei den Tests (nur lokale Datenbank, siehe Abschnitt 6).
+
+**Vorführung der Sicherung:** `pnpm demo:backup` braucht nur Docker, keine `.env` und keine laufende Datenbank. Es baut das Sicherungs-Image und zeigt mit Wegwerf-Containern und einer Attrappe für Speicher und Wächter: Sicherung läuft durch, Datei ist verschlüsselt, mit Test-Schlüssel geöffnet ein gültiger Abzug, ein abgelehntes Hochladen zählt nicht und meldet „gescheitert“, die Rolle `fluvo_backup` schreibt nichts. Danach räumt es alles ab; die Entwicklungs-Datenbank fasst es nie an.
 
 **Nur der Fehler-Meldeweg, ohne `.env` und ohne die eigene Datenbank:** `pnpm demo:meldeweg:throwaway` startet eine Wegwerf-Datenbank (wie `pnpm check:throwaway`, braucht nur Docker), zeigt die Abschnitte 31–35 von `pnpm demo` (Serverfehler beim Wächter nur mit technischen Kennungen, Restaurant und Bestellung über die Meldungs-Kennung im Protokoll, Meldung der Tablet-App, Bündelung einer Fehlerserie, Abweisung ohne Anmeldung; [ADR 0060](decisions/0060-fehler-meldeweg-ohne-sentry.md)) und entfernt die Datenbank danach. Der Wächter ist dabei ein kleiner Empfänger auf diesem Rechner, kein echter Dienst.
 

@@ -78,7 +78,8 @@ export function reject(title, findings) {
 export const PILOT_NAME = /fluvo[-_]pilot/i;
 export const BACKUP_DIR_NAME = /fluvo-sicherung/i;
 // `.dump` als Dateiendung, nicht als Methode (`json.dump(`) oder Namensteil (`x.dump.ts`).
-export const DUMP_FILE = /\.dump(?:\.partial)?(?![\w(.-])/i;
+// Verschlüsselte Sicherungen tragen zusätzlich `.age` (ADR 0062).
+export const DUMP_FILE = /\.dump(?:\.age)?(?:\.partial)?(?![\w(.-])/i;
 export const PILOT_ONLY_SIRAT = 'Echte Pilot-Daten (Pilot-Kopie, Sicherungen): Zugriff nur durch Sirat selbst im Terminal. Agenten lesen, schreiben und löschen dort nichts — was ein Agent liest, geht an den KI-Anbieter.';
 
 // Pfade unter Windows ohne Rücksicht auf Groß/Klein und mit `/` wie `\`.

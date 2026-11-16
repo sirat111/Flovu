@@ -40,6 +40,8 @@ jobs:
       FLUVO_APP_PASSWORD: ci-only-not-secret-app
       FLUVO_MIGRATOR_USER: fluvo_migrator
       FLUVO_MIGRATOR_PASSWORD: ci-only-not-secret-migrator
+      FLUVO_BACKUP_USER: fluvo_backup
+      FLUVO_BACKUP_PASSWORD: ci-only-not-secret-backup
 
     services:
       postgres:
@@ -89,6 +91,17 @@ jobs:
             "${{ job.services.postgres.id }}" \
             bash -s < docker/postgres/init/20-fluvo-roles.sh
 
+      # Nur lesende Sicherungsrolle (ADR 0062), mit demselben Einrichtungs-Skript wie auf dem Server.
+      - name: Create backup role
+        run: |
+          docker exec -i \
+            -e POSTGRES_USER=postgres \
+            -e FLUVO_DB_NAME="$PGDATABASE" \
+            -e FLUVO_BACKUP_USER \
+            -e FLUVO_BACKUP_PASSWORD \
+            "${{ job.services.postgres.id }}" \
+            bash -s < docker/postgres/init/30-fluvo-backup-role.sh
+
       # Die DB-Tests laden die Umgebungsdatei im Repo-Wurzelordner (packages/db/test/load-env.ts)
       # und brechen ohne sie ab. Sie bekommt dieselben Wegwerf-Werte wie oben.
       - name: Write test environment file
@@ -101,6 +114,8 @@ jobs:
             echo "FLUVO_APP_PASSWORD=$FLUVO_APP_PASSWORD"
             echo "FLUVO_MIGRATOR_USER=$FLUVO_MIGRATOR_USER"
             echo "FLUVO_MIGRATOR_PASSWORD=$FLUVO_MIGRATOR_PASSWORD"
+            echo "FLUVO_BACKUP_USER=$FLUVO_BACKUP_USER"
+            echo "FLUVO_BACKUP_PASSWORD=$FLUVO_BACKUP_PASSWORD"
           } > .env
 
       # ESLint mit Typinformationen über das ganze Repo braucht mehr als die Standardgrenze von Node

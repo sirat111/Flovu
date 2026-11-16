@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": ["node"],
+    // Der Sicherungs-Container läuft ohne Lader direkt mit dem Typ-Entfernen von Node: Importe tragen
+    // deshalb die echte Endung `.ts` (ADR 0062 D4).
+    "allowImportingTsExtensions": true
+  },
+  "include": ["src", "test"],
+  "exclude": ["**/node_modules/**", "__fixtures__"]
+}
