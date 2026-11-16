@@ -67,6 +67,8 @@ export default defineConfig({
             'tools/throwaway-db/**/*.test.mjs',
             // Attrappe von Speicher und Wächter für die Vorführung der Sicherung.
             'tools/backup-demo/**/*.test.mjs',
+            // Einstellungen des Türstehers und Bewertung seiner Antworten, ohne Docker.
+            'tools/proxy-check/**/*.test.mjs',
             '.claude/hooks/test/**/*.test.mjs',
             'docs/konzept/oberflaechen/design-system/pruefung/**/*.test.mjs',
           ],

@@ -1,0 +1,90 @@
+# Wege, Bremsen und HSTS des Türstehers (ADR 0061 Punkte 5 und 6). Werte aus der Umgebung des
+# Türstehers, sonst die Vorgabe hinter `default`:
+#   FLUVO_HSTS_SECONDS        HSTS-Dauer; Testserver 1 Tag, Produktion 1 Jahr, sobald die Domain fest ist
+#   FLUVO_PUBLIC_HTTPS_PORT   Port in der Umleitung auf HTTPS (Vorgabe 443)
+
+http:
+  routers:
+    # Port 80: /api ohne HTTPS wird abgelehnt, nie umgeleitet (ADR 0058) — ein falsch eingestellter
+    # Drucker soll nie funktionieren, statt still weiterzulaufen. Beide Klartext-Wege enden im leeren
+    # Dienst des Türstehers: selbst wenn eine Middleware einmal weiterreicht, erreicht nichts fluvo.
+    plaintext-api:
+      entryPoints: [web]
+      rule: 'Path(`/api`) || PathPrefix(`/api/`)'
+      middlewares: [reject-plaintext]
+      service: noop@internal
+    plaintext-pages:
+      entryPoints: [web]
+      rule: 'PathPrefix(`/`)'
+      middlewares: [to-https]
+      service: noop@internal
+
+    # Zwei getrennte Töpfe je Absender: ein Tablet in einer Schleife bremst nie den Drucker hinter
+    # derselben Adresse und umgekehrt.
+    printer:
+      entryPoints: [websecure]
+      rule: 'Path(`/api/cloudprnt`) || PathPrefix(`/api/cloudprnt/`)'
+      middlewares: [hsts, limit-printer]
+      service: fluvo
+      tls: {}
+    app:
+      entryPoints: [websecure]
+      rule: 'PathPrefix(`/`)'
+      middlewares: [hsts, limit-general]
+      service: fluvo
+      tls: {}
+
+  middlewares:
+    # Traefik kennt keine feste Antwort; eine Erlaubnisliste, auf die kein Absender passt, antwortet 403.
+    reject-plaintext:
+      ipAllowList:
+        sourceRange: ['255.255.255.255/32']
+    to-https:
+      redirectScheme:
+        scheme: https
+        port: '{{ env "FLUVO_PUBLIC_HTTPS_PORT" | default "443" }}'
+        permanent: true
+    # Ohne Unter-Adressen, ohne Vorladeliste der Browser. Die Sicherheits-Header von fluvo gehen
+    # unverändert durch.
+    hsts:
+      headers:
+        stsSeconds: '{{ env "FLUVO_HSTS_SECONDS" | default "86400" }}'
+        stsIncludeSubdomains: false
+        stsPreload: false
+    # Startwerte, am Testserver nachzustellen (ADR 0061 Punkt 5). Grob: hält eine einzelne Quelle auf, keine
+    # verteilte Flut; die feinen Bremsen in fluvo bleiben. Schlüssel ist die Socket-Adresse, IPv6 je /64.
+    limit-printer:
+      rateLimit:
+        average: 2
+        period: 1s
+        burst: 20
+        sourceCriterion:
+          ipStrategy:
+            ipv6Subnet: 64
+    limit-general:
+      rateLimit:
+        average: 10
+        period: 1s
+        burst: 300
+        sourceCriterion:
+          ipStrategy:
+            ipv6Subnet: 64
+
+  services:
+    # Der Rechnername geht unverändert durch: die Herkunftsprüfung von fluvo vergleicht `Origin` mit der
+    # rohen `Host`-Kopfzeile (ADR 0037).
+    fluvo:
+      loadBalancer:
+        passHostHeader: true
+        serversTransport: fluvo
+        servers:
+          - url: 'http://fluvo:3000'
+
+  # Ruhende Verbindungen zu fluvo schließt der Türsteher vor fluvo selbst (Fastify: 72 s). Sonst könnte er eine
+  # Verbindung wiederverwenden, die fluvo gerade schließt, und ein POST bekäme 502, ohne fluvo je zu erreichen.
+  # Antwortet fluvo gar nicht, endet die Anfrage nach einer Minute statt nie.
+  serversTransports:
+    fluvo:
+      forwardingTimeouts:
+        idleConnTimeout: 60s
+        responseHeaderTimeout: 60s

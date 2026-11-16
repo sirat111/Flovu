@@ -37,7 +37,8 @@ import {
 // Basic aus (Geraete-ID : Schluessel), nie in der URL. Der Schluessel gilt bis zum Widerruf; deshalb bremsen mehrere
 // Stufen das Raten, und jede Ablehnung sieht gleich aus (kein Existenz-Orakel).
 //
-// Nur ueber TLS (ADR 0058): `server-env.ts` laesst den Server ohne TLS nur auf Loopback lauschen.
+// Nur ueber TLS (ADR 0058): `server-env.ts` laesst den Server ohne TLS nur auf Loopback lauschen; hinter dem
+// Tuersteher endet TLS dort, und Klartext auf `/api` lehnt der Tuersteher ab (ADR 0061).
 //
 // Aus Query und Body wird nichts geloggt oder zurueckgespiegelt; Logzeilen tragen nur Ereignis und IDs (Regel 8).
 

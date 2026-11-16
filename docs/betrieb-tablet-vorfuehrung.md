@@ -51,6 +51,8 @@ FLUVO_TLS_KEY_FILE=C:\Users\<du>\.fluvo-certs\fluvo-key.pem
 | `FLUVO_TLS_CERT_FILE`, `FLUVO_TLS_KEY_FILE` | Zertifikat und Schlüssel aus Schritt 2 — beide oder keiner | — (ohne: Klartext nur auf diesem Rechner) |
 | `FLUVO_LOG_LEVEL` | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent` | `info` |
 | `FLUVO_STATIC_DIR` | Ordner der gebauten App | `apps/web-staff/dist` |
+| `FLUVO_TRANSPORT` | `direct` (wie oben) oder `proxy`: fluvo hinter dem Türsteher, Klartext nur im internen Netz ([ADR 0061](decisions/0061-betrieb-hinter-dem-tuersteher.md)). Für die Vorführung am Tablet nicht setzen. | `direct` |
+| `FLUVO_TRUSTED_PROXY` | Nur mit `proxy`: genau eine IP-Adresse des Türstehers. Nur ihm glaubt fluvo die Absender-Adresse; außer ihm und Loopback wird jede Anfrage mit 403 abgewiesen. | — |
 | `FLUVO_ERROR_REPORT_MODE` | Fehler-Meldeweg ([ADR 0060](decisions/0060-fehler-meldeweg-ohne-sentry.md)): `log` (nur Protokoll) oder `watcher` (zusätzlich Nachricht an den Wächter) | `log` |
 | `FLUVO_ERROR_REPORT_URL` | Melde-Adresse beim Wächter, nur `https`, ein Geheimnis — Pflicht bei `watcher` | — |
 | `FLUVO_ERROR_REPORT_CONTENT` | `technical` (feste technische Kennungen) oder `status_only` (nur Status und Zeit) | `technical` |

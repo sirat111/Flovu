@@ -70,11 +70,28 @@ export interface OrderRoutesOptions {
   // andere nicht.
   readonly amendThrottle: KeyedThrottle;
   readonly noteThrottle: KeyedThrottle;
+  // Drossel der Lesewege der Uebersicht (Liste, Detail, Verlauf), eine Instanz fuer alle drei: ein Budget je
+  // Geraet ueber die Wege, die die Uebersicht laufend neu laedt (ADR 0061 Punkt 8, Q52).
+  readonly readThrottle: KeyedThrottle;
 }
 
 // Wie viele Log-Anlaesse (unvollstaendige Bestellung, gekuerzte Liste) sich die Route merkt, um jeden
 // nur einmal zu protokollieren.
 const LOG_ONCE_MEMORY = 5000;
+
+// Lesewege der Uebersicht (Liste, Detail, Verlauf): ein Budget, weil alle drei dieselbe Drossel-Instanz
+// zaehlen. Sie laeuft nach der Sitzungspruefung des Plugins (der Schluessel kommt aus der Sitzung) und vor
+// jeder Datenbankarbeit der Route; gezaehlt wird auch eine Anfrage mit ungueltiger `view`.
+function throttledRead(opts: OrderRoutesOptions) {
+  return {
+    preHandler: throttlePreHandler(
+      opts.readThrottle,
+      deviceThrottleKey,
+      opts.deps.now,
+      'throttle.order_read',
+    ),
+  };
+}
 
 interface OrderParams {
   readonly Params: { readonly id: string };
@@ -97,7 +114,7 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
   // protokolliert (ID, Problemart, bei `invalid_list_row` Feldpfad und Zod-Code), je Bestellung und
   // Problemart einmal und als Warnung — die Liste funktioniert ja weiter. Die Antwort wird vor dem
   // Senden gegen das Lese-Schema geprueft.
-  app.get<OrdersQuery>('/orders', async (request, reply) => {
+  app.get<OrdersQuery>('/orders', throttledRead(opts), async (request, reply) => {
     const auth = authOf(request);
     const view = OrderListViewSchema.safeParse(request.query.view);
     if (!view.success) {
@@ -203,7 +220,7 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
 
   // Detail einer Bestellung. Fremd/unbekannt/ungueltige ID → identisches 404 (kein Orakel; RLS macht
   // fremd == unbekannt, der Leser behandelt eine ungueltige UUID ebenso als `not_found`).
-  app.get<OrderParams>('/orders/:id', async (request, reply) => {
+  app.get<OrderParams>('/orders/:id', throttledRead(opts), async (request, reply) => {
     const auth = authOf(request);
     const result = await withTenant(auth.tenantId, (tx) => readOrderDetail(tx, request.params.id));
     if (!result.ok) return reply.code(404).send({ error: 'not_found' });
@@ -219,7 +236,7 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
   // Eintrag, der die Verlaufsform verletzt, fehlt in der Antwort (`omitted` zaehlt ihn) und steht
   // personenfrei im Log (Bestell-ID, Folgenummer, Art, Feldpfad und Code), je Eintrag einmal; ebenso
   // ein Eintrag, der nur seinen Kanal verlor.
-  app.get<OrderParams>('/orders/:id/history', async (request, reply) => {
+  app.get<OrderParams>('/orders/:id/history', throttledRead(opts), async (request, reply) => {
     const auth = authOf(request);
     const orderId = request.params.id;
     const result = await withTenant(auth.tenantId, (tx) => readOrderHistory(tx, orderId));

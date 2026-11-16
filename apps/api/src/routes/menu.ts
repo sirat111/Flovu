@@ -21,6 +21,8 @@ export interface MenuRoutesOptions {
   // Drossel der Artikelsuche, eigene Instanz: beim Tippen darf sie der Rufnummernsuche kein Budget
   // nehmen und umgekehrt (ADR 0036 D2).
   readonly searchThrottle: KeyedThrottle;
+  // Drossel der Stammdaten, eine Instanz mit den Orten des Liefergebiets geteilt (ADR 0061 Punkt 8, Q52).
+  readonly masterDataThrottle: KeyedThrottle;
   // Wie viele Pflege-Hinweise sich die Route je Tenant merkt (einmal loggen).
   readonly notesPerTenant: number;
 }
@@ -30,11 +32,18 @@ export const menuRoutes: FastifyPluginAsync<MenuRoutesOptions> = async (app, opt
   // Je App-Instanz: die Karte wird oft geladen; ein dauerhaft kaputt gepflegter Artikel soll nur einmal
   // im Log stehen. Schluessel tragen den Tenant, damit sich Restaurants nie gegenseitig beeinflussen.
   const noteFor = createTenantNotes(opts.notesPerTenant);
+  // Nach der Sitzungspruefung (der Schluessel kommt aus der Sitzung) und vor dem Lesen der Karte.
+  const throttleMasterData = throttlePreHandler(
+    opts.masterDataThrottle,
+    deviceThrottleKey,
+    opts.deps.now,
+    'throttle.master_data',
+  );
 
   // Ein kaputt gepflegter Artikel faellt einzeln von der Karte (`incomplete`, nur ID und Grund) und
   // steht personenfrei als Warnung im Log — die Karte funktioniert weiter. 500 nur bei einem
   // Programmfehler, wenn die Antwort trotz Einzelpruefung ihr Schema verletzt.
-  app.get('/menu', async (request, reply) => {
+  app.get('/menu', { preHandler: throttleMasterData }, async (request, reply) => {
     const auth = authOf(request);
     // Feldpfade und Zod-Codes je ausgelassenem Eintrag, nur fuers Log (nie Werte, nie in der Antwort).
     const issuesByEntry = new Map<string, readonly MenuIssue[]>();
