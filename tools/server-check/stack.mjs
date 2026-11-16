@@ -16,7 +16,7 @@
 // Geheimnisse liegen nur im Temp-Ordner und in den Containern, nie im Repo, nie in der Ausgabe. Benannte
 // Volumes entstehen keine (Override-Datei); abgeräumt werden Container, Netze und der Temp-Ordner — immer,
 // auch bei Abbruch.
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import https from 'node:https';
@@ -535,14 +535,39 @@ function setUpOutside() {
   return undefined;
 }
 
-function outsideGet(target, httpsPort) {
-  const url = target.includes(':') ? `https://[${target}]:${httpsPort}/api/health` : `https://${target}:${httpsPort}/api/health`;
-  const result = sudo([
-    'ip', 'netns', 'exec', OUTSIDE.namespace,
-    'curl', '-sk', '--max-time', '10', '-o', '/dev/null', '-w', '%{http_code}',
-    '-H', `Host: ${HOST}`, '-H', `X-Forwarded-For: ${SPOOFED}`, url,
-  ]);
-  return Number(result.stdout.trim()) || 0;
+// Der Absender hält seine Verbindung offen, bis der Türsteher befragt ist: eine geschlossene Verbindung steht
+// nicht mehr in dessen Verbindungstabelle. Node vom Rechner, im Namensraum gestartet; endet von selbst.
+function outsideConnect(target, httpsPort) {
+  const script = [
+    "const https = require('node:https');",
+    'const agent = new https.Agent({ keepAlive: true });',
+    `const r = https.request({ host: '${target}', port: ${httpsPort}, path: '/api/health', agent, rejectUnauthorized: false, headers: { host: '${HOST}', 'x-forwarded-for': '${SPOOFED}' } }, (s) => { s.resume(); s.on('end', () => console.log('status ' + s.statusCode)); });`,
+    "r.on('error', () => console.log('status 0'));",
+    'r.end();',
+    'setTimeout(() => process.exit(0), 30000);',
+  ].join('\n');
+  const child = spawn(
+    'sudo',
+    ['-n', 'ip', 'netns', 'exec', OUTSIDE.namespace, process.execPath, '-e', script],
+    { stdio: ['ignore', 'pipe', 'ignore'] },
+  );
+  const status = new Promise((done) => {
+    let out = '';
+    const timer = setTimeout(() => done(0), 15_000);
+    child.stdout.on('data', (chunk) => {
+      out += chunk;
+      const match = /status (\d+)/.exec(out);
+      if (match !== null) {
+        clearTimeout(timer);
+        done(Number(match[1]));
+      }
+    });
+    child.on('exit', () => {
+      clearTimeout(timer);
+      done(0);
+    });
+  });
+  return { status, close: () => child.kill('SIGTERM') };
 }
 
 // Was bei 127.0.0.1 und ::1 ankommt, wird nur berichtet (Docker leitet Loopback ohne userland-proxy über den
@@ -559,12 +584,14 @@ async function checkHostAddresses(httpsPort) {
       ['IPv4', OUTSIDE.hostV4, OUTSIDE.clientV4],
       ['IPv6', OUTSIDE.hostV6, OUTSIDE.clientV6],
     ]) {
-      const status = outsideGet(target, httpsPort);
+      const connection = outsideConnect(target, httpsPort);
+      const status = await connection.status;
+      const remotes = status === 200 ? await proxyRemotes() : [];
+      connection.close();
       if (status !== 200) {
         findings.push(`Absender von außen (${label}): Status ${status}`);
         continue;
       }
-      const remotes = await proxyRemotes();
       if (!remotes.includes(client))
         findings.push(`Türsteher sieht den Absender von außen (${label}) nicht`);
       else console.log(`ok     ${label} von außen: Türsteher sieht die echte Absender-Adresse`);
@@ -631,7 +658,13 @@ async function checkDockerRestart(httpsPort) {
   await until('Programm nach Neustart des Docker-Dienstes', 300_000, async () =>
     (await inspectState(app)).Health?.Status === 'healthy' ? true : undefined,
   );
-  const findings = await checkHealth(httpsPort);
+  // Der Türsteher kommt unabhängig vom Programm wieder hoch: mit Frist auf die Antwort durch ihn warten.
+  const deadline = Date.now() + 120_000;
+  let findings = await checkHealth(httpsPort);
+  while (findings.length > 0 && Date.now() < deadline) {
+    await delay(POLL_MS);
+    findings = await checkHealth(httpsPort);
+  }
   const backup = await inspectState(await containerId('backup'));
   if (!backup.Running) findings.push('Sicherung läuft nach Neustart des Docker-Dienstes nicht');
   return findings;
