@@ -44,3 +44,5 @@ Nach der Archivierung des bisherigen Designs (ADR 0031) sollten die Oberflächen
 - Wenn sich die Marke ändert.
 
 **Nachtrag 2026-10-18 (Sirat) — dunkles Thema „Graphit“:** Das dunkle Thema ist nicht mehr Teal-Schwarz, sondern **Graphit** (neutrales Dunkelgrau ohne Farbstich), gewählt aus drei Vorschlägen (Graphit, Nachtblau, Espresso) im Vergleich auf allen Prototyp-Seiten. Es ändern sich nur Flächen und Schrift des dunklen Themas (15 Rollen); Markenrollen (Teal, Orange, Rot, Sky) und das helle Thema bleiben. `tokens.css` und `tokens.json` des Artifacts geändert, `kontrast.mjs` grün (Schrift ≥ 10:1 auf allen dunklen Flächen). Siehe AP-038.
+
+**Nachtrag 2026-11-16 (Sirat, [ADR 0063](0063-produktname-flovu.md)) — Marke „flovu“:** Das Produkt heißt „flovu“, die Wortmarke wird klein geschrieben. Farben und Bildzeichen (Welle) bleiben. Anders als oben angenommen, ändern sich nicht nur die `--brand-*`-Tokens. Es ändern sich auch die Wortmarke (App, Prototyp), das Bon-Logo als Bild, Name und Logos des Claude-Design-Systems und der Skill-Name `flovu-design-system`. Umgesetzt wird das in AP-167, AP-171 und AP-168.

@@ -285,11 +285,6 @@ Von einem externen CDN (z. B. Google Fonts) geladen, überträgt der Browser die
 **Beide Wege offen halten:** Font-Einbindung von Anfang an self-hosted.
 **Wer:** Entwicklung, im ersten Oberflächen-Code-AP.
 
-### Q60 · Markenprüfung „fluvo“ (Domain, DPMA, EUIPO)
-Die Marke ist laut ADR 0032 noch **nicht geprüft**: Domain-Verfügbarkeit, Wort-/Bildmarke beim DPMA und EUIPO, Kollisionen. Ändert sich die Marke, ändern sich nur die `--brand-*`-Tokens. Vor einem öffentlichen Auftritt (Website, App-Store) zu klären.
-**Beide Wege offen halten:** Markenwerte nur über die `--brand-*`-Tokens.
-**Wer:** Sirat (Recherche/Beauftragung), ggf. Anwalt/Markenrecherche.
-
 ### Q61 · Test des Annahme-Screens mit einer echten Aushilfe beim Piloten
 Referenz-Screen und Design-System „Fokus" sind gegen Prüfwerkzeuge und WCAG AA abgenommen, aber noch **nicht mit einer echten Aushilfe** unter Stoßzeit getestet (Lesbarkeit, Klickwege, Jetzt-Leiste, Tippziele 52/44/64 px). Erst am realen Gerät (Q53) und mit einer Aushilfe belastbar; Ergebnisse fließen in Tippziele, Zeilenhöhen, Spalten zurück.
 **Beide Wege offen halten:** Maße und Farben über die Tokens justierbar.

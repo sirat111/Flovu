@@ -138,3 +138,9 @@ Die feste Tablet-Höhe auf „Neue Bestellung" greift nur ab > 1100 × > 520 CSS
 ### Q66 · Index-Migrationen auf `order_events` ohne `CONCURRENTLY` auf echtem Datenbestand ✅ erledigt (Sirat, 2026-11-16, ADR 0064)
 **Entschieden (ADR 0059, für den Bau umgesetzt in [ADR 0064](decisions/0064-server-aufstellung-und-deploy-befehl.md), AP-155):** Weg A — Umbauten laufen nur im Deploy-Befehl außerhalb der Öffnungszeit über den eigenen Umbau-Läufer `apps/api/ops/migrate.ts`, mit `lock_timeout` (5 s) und nur hinzufügend. Weg B (`CREATE INDEX CONCURRENTLY`) bleibt als spätere Option; ihr Auslöser „ein Umbau sperrt auf dem Testserver spürbar lange" steht in „Wann neu bewerten" von ADR 0059/0064.
 **Wer:** Sirat / `architect` — erledigt.
+
+---
+
+### Q60 · Markenprüfung — ✅ beantwortet (Sirat, 2026-11-16, ADR 0063)
+„fluvo“ kollidiert mit einer eingetragenen Marke. Das Produkt heißt jetzt **„flovu“**, die Wortmarke wird klein geschrieben. Der Anwalt hat den Namen am 2026-11-16 freigegeben. Die Domain folgt Weg A aus ADR 0059 Frage 5 (AP-152), umbenannt wird nach Epic [AP-166](arbeitspakete/AP-166-umbenennung-flovu.md) ([ADR 0063](decisions/0063-produktname-flovu.md)).
+**Wer:** Sirat — erledigt.
