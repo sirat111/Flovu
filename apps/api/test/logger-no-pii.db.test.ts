@@ -23,6 +23,7 @@ import {
   sha256Hex,
 } from '@fluvo/db/testing';
 import { seedSignedInSession } from './helpers/auth-fixture.js';
+import { searchableFor } from './helpers/control-values.js';
 
 // ADR 0035 D5 / Regel 8: Der Logger ist eingeschaltet, schreibt aber KEINE Personendaten,
 // keine Tokens, keine URLs mit Kennungen und keine IP. Geloggt werden nur Methode, Routen-MUSTER,
@@ -120,7 +121,7 @@ describe('apps/api request logger (no PII)', () => {
     expect(log).toContain('429');
     expect(log).toContain('throttle.global_cap');
     expect(log).not.toContain(invitationToken);
-    expect(log).not.toContain(invitationPin);
+    expect(searchableFor(log, invitationPin)).not.toContain(invitationPin);
   });
 
   it('loggt Methode, Routen-Muster und Status, aber nie Token, IP, Rufnummer oder Name', async () => {
@@ -172,7 +173,10 @@ describe('apps/api request logger (no PII)', () => {
       'remoteAddress',
       USER_AGENT,
     ]) {
-      expect(log, `Logzeile enthaelt Verbotenes: ${forbidden}`).not.toContain(forbidden);
+      expect(
+        searchableFor(log, forbidden),
+        `Logzeile enthaelt Verbotenes: ${forbidden}`,
+      ).not.toContain(forbidden);
     }
   });
 
@@ -279,7 +283,10 @@ describe('apps/api request logger (no PII)', () => {
       sessionDeviceId,
       userId,
     ]) {
-      expect(log, `Logzeile enthaelt Verbotenes: ${forbidden}`).not.toContain(forbidden);
+      expect(
+        searchableFor(log, forbidden),
+        `Logzeile enthaelt Verbotenes: ${forbidden}`,
+      ).not.toContain(forbidden);
     }
   });
 
@@ -400,7 +407,10 @@ describe('apps/api request logger (no PII)', () => {
       ORDER_NOTE,
       REASON_NOTE,
     ]) {
-      expect(log, `Logzeile enthaelt Verbotenes: ${forbidden}`).not.toContain(forbidden);
+      expect(
+        searchableFor(log, forbidden),
+        `Logzeile enthaelt Verbotenes: ${forbidden}`,
+      ).not.toContain(forbidden);
     }
   });
 
@@ -458,7 +468,10 @@ describe('apps/api request logger (no PII)', () => {
       NAME,
       PHONE,
     ]) {
-      expect(log, `Logzeile enthaelt Verbotenes: ${forbidden}`).not.toContain(forbidden);
+      expect(
+        searchableFor(log, forbidden),
+        `Logzeile enthaelt Verbotenes: ${forbidden}`,
+      ).not.toContain(forbidden);
     }
   });
 
@@ -537,7 +550,10 @@ describe('apps/api request logger (no PII)', () => {
     expect(log).toContain('delivery_without_address');
     // ... aber keine Personendaten des kaputten Belegs.
     for (const forbidden of [BROKEN_NAME, BROKEN_STREET]) {
-      expect(log, `Logzeile enthaelt Verbotenes: ${forbidden}`).not.toContain(forbidden);
+      expect(
+        searchableFor(log, forbidden),
+        `Logzeile enthaelt Verbotenes: ${forbidden}`,
+      ).not.toContain(forbidden);
     }
   });
 
@@ -605,7 +621,10 @@ describe('apps/api request logger (no PII)', () => {
       orderId,
       session.sessionToken,
     ]) {
-      expect(log, `Logzeile enthaelt Verbotenes: ${forbidden}`).not.toContain(forbidden);
+      expect(
+        searchableFor(log, forbidden),
+        `Logzeile enthaelt Verbotenes: ${forbidden}`,
+      ).not.toContain(forbidden);
     }
   });
 
@@ -632,7 +651,10 @@ describe('apps/api request logger (no PII)', () => {
     expect(log).toContain('/api/orders/search');
     expect(log).toContain('400');
     for (const forbidden of ['074', 'phone_suffix', session.sessionToken]) {
-      expect(log, `Logzeile enthaelt Verbotenes: ${forbidden}`).not.toContain(forbidden);
+      expect(
+        searchableFor(log, forbidden),
+        `Logzeile enthaelt Verbotenes: ${forbidden}`,
+      ).not.toContain(forbidden);
     }
   });
 
@@ -706,7 +728,10 @@ describe('apps/api request logger (no PII)', () => {
       .join('\n');
     // Der Feldpfad `contact_name` darf als Ursache im Log stehen, der Wert nie.
     for (const forbidden of [DAY_NAME, DAY_PHONE, '23125', session.sessionToken]) {
-      expect(log, `Logzeile enthaelt Verbotenes: ${forbidden}`).not.toContain(forbidden);
+      expect(
+        searchableFor(log, forbidden),
+        `Logzeile enthaelt Verbotenes: ${forbidden}`,
+      ).not.toContain(forbidden);
     }
   });
 
@@ -756,7 +781,10 @@ describe('apps/api request logger (no PII)', () => {
       .map((line) => line.replace(/"time":\d+,?/, '').replace(/"responseTime":[\d.e+-]+,?/, ''))
       .join('\n');
     for (const forbidden of [OPEN_PHONE, '23125', session.sessionToken]) {
-      expect(log, `Logzeile enthaelt Verbotenes: ${forbidden}`).not.toContain(forbidden);
+      expect(
+        searchableFor(log, forbidden),
+        `Logzeile enthaelt Verbotenes: ${forbidden}`,
+      ).not.toContain(forbidden);
     }
   });
 
@@ -825,7 +853,10 @@ describe('apps/api request logger (no PII)', () => {
       session.sessionToken,
       'reason_code',
     ]) {
-      expect(log, `Logzeile enthaelt Verbotenes: ${forbidden}`).not.toContain(forbidden);
+      expect(
+        searchableFor(log, forbidden),
+        `Logzeile enthaelt Verbotenes: ${forbidden}`,
+      ).not.toContain(forbidden);
     }
   });
 
@@ -870,7 +901,10 @@ describe('apps/api request logger (no PII)', () => {
       sha256Hex(session.sessionToken),
       session.userId,
     ]) {
-      expect(log, `Logzeile enthaelt Verbotenes: ${forbidden}`).not.toContain(forbidden);
+      expect(
+        searchableFor(log, forbidden),
+        `Logzeile enthaelt Verbotenes: ${forbidden}`,
+      ).not.toContain(forbidden);
     }
   });
 
@@ -928,7 +962,10 @@ describe('apps/api request logger (no PII)', () => {
       PREVIEW_STREET,
       'delivery_address',
     ]) {
-      expect(log, `Logzeile enthaelt Verbotenes: ${forbidden}`).not.toContain(forbidden);
+      expect(
+        searchableFor(log, forbidden),
+        `Logzeile enthaelt Verbotenes: ${forbidden}`,
+      ).not.toContain(forbidden);
     }
     for (const forbidden of [PREVIEW_POSTAL, PREVIEW_DISTRICT, PREVIEW_STREET]) {
       expect(rejectedBody, `400-Antwort enthaelt Verbotenes: ${forbidden}`).not.toContain(
@@ -959,7 +996,10 @@ describe('apps/api request logger (no PII)', () => {
     expect(log).toContain('/api/orders/preview');
     expect(log).toContain('"statusCode":200');
     for (const forbidden of ['delivery_address', 'awaiting_place', 'subtotal_cents', 'goods']) {
-      expect(log, `Logzeile enthaelt Verbotenes: ${forbidden}`).not.toContain(forbidden);
+      expect(
+        searchableFor(log, forbidden),
+        `Logzeile enthaelt Verbotenes: ${forbidden}`,
+      ).not.toContain(forbidden);
     }
   });
 
@@ -991,7 +1031,7 @@ describe('apps/api request logger (no PII)', () => {
       expect((await inject()).statusCode).toBe(200);
       const limited = await inject();
       expect(limited.statusCode).toBe(429);
-      expect(limited.body).not.toContain(PREVIEW_POSTAL);
+      expect(searchableFor(limited.body, PREVIEW_POSTAL)).not.toContain(PREVIEW_POSTAL);
     } finally {
       await app.close();
     }
@@ -1007,7 +1047,10 @@ describe('apps/api request logger (no PII)', () => {
       session.sessionToken,
       sha256Hex(session.sessionToken),
     ]) {
-      expect(log, `Logzeile enthaelt Verbotenes: ${forbidden}`).not.toContain(forbidden);
+      expect(
+        searchableFor(log, forbidden),
+        `Logzeile enthaelt Verbotenes: ${forbidden}`,
+      ).not.toContain(forbidden);
     }
   });
 
@@ -1048,7 +1091,10 @@ describe('apps/api request logger (no PII)', () => {
     expect(log).toContain('"statusCode":400');
     expect(log).toContain('"statusCode":429');
     for (const forbidden of [QUERY, 'query', NAME, session.sessionToken, session.deviceId]) {
-      expect(log, `Logzeile enthaelt Verbotenes: ${forbidden}`).not.toContain(forbidden);
+      expect(
+        searchableFor(log, forbidden),
+        `Logzeile enthaelt Verbotenes: ${forbidden}`,
+      ).not.toContain(forbidden);
     }
     for (const body of bodies) {
       expect(body).not.toContain(QUERY);
@@ -1092,7 +1138,10 @@ describe('apps/api request logger (no PII)', () => {
     expect(log).toContain('"statusCode":400');
     expect(log).toContain('"statusCode":429');
     for (const forbidden of [PREFIX, 'prefix', NAME, session.sessionToken, session.deviceId]) {
-      expect(log, `Logzeile enthaelt Verbotenes: ${forbidden}`).not.toContain(forbidden);
+      expect(
+        searchableFor(log, forbidden),
+        `Logzeile enthaelt Verbotenes: ${forbidden}`,
+      ).not.toContain(forbidden);
     }
     for (const body of bodies) {
       expect(body).not.toContain(PREFIX);

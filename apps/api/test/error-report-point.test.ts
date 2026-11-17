@@ -14,6 +14,7 @@ import {
   testUuid,
   type CapturedReportLog,
 } from './helpers/error-report.js';
+import { searchableFor } from './helpers/control-values.js';
 
 // Meldepunkt (ADR 0060 Abschnitte 1 und 3): baut aus einem Fehler des Servers oder einer geprüften Meldung
 // des Geräts die interne Meldung mit fester Feldliste. Text, Stack, eigene Felder des Fehlers und echte
@@ -282,7 +283,7 @@ describe('error report point: server errors', () => {
     const report = onlyReport(reports);
     expect(ErrorReportSchema.safeParse(report).success).toBe(true);
     expect(JSON.stringify(report)).not.toContain('Kontrollwert');
-    expect(JSON.stringify(report)).not.toContain('23125');
+    expect(searchableFor(JSON.stringify(report), '23125')).not.toContain('23125');
     expect(captured.text()).not.toContain('Kontrollwert');
   });
 
