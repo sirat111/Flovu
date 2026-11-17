@@ -800,6 +800,10 @@ html {
 .day .notes {
   padding: 0;
 }
+/* Inhaber-Seiten: Hinweise so breit wie der Inhalt darunter (Prototyp shared/inhaber.css, `.page .notes`). */
+.owner-page .notes {
+  padding: 0;
+}
 .day__head {
   display: flex;
   flex-wrap: wrap;

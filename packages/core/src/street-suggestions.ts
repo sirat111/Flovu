@@ -1,5 +1,10 @@
 import { sql, type Tx } from '@fluvo/db';
-import { MIN_STREET_PREFIX_LENGTH, normalizeStreetName, type StreetRow } from '@fluvo/schemas';
+import {
+  MIN_STREET_PREFIX_LENGTH,
+  normalizeStreetName,
+  uniquePostalCodes,
+  type StreetRow,
+} from '@fluvo/schemas';
 import { TENANT } from './sql-helpers.js';
 
 // Strassenvorschlaege fuer das Adressfeld: Strassen aus der gemeinsamen Liste (ADR 0029),
@@ -17,6 +22,24 @@ import { TENANT } from './sql-helpers.js';
 // versehentlich riesigen Limit.
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 50;
+
+// Ein SQL-Baustein; `drizzle-orm` importiert der Kern nicht direkt (ADR 0020).
+type SqlFragment = ReturnType<typeof sql>;
+
+// Die PLZ-Spalte einer Zone, verglichen mit `streets.postal_code_norm` (geschrieben mit `normalizePostalCode`: NFC,
+// jede Art Leerraum raus). Das SQL entfernt nur das einfache Leerzeichen. Das traegt, weil die Strassenliste nur
+// Ziffern und einfache Leerzeichen zulaesst (`StreetRowSchema`) und eine Zonen-PLZ beim Speichern keinen anderen
+// Leerraum haben darf (`ZonePostalCodeSchema`); fuer Ziffern aendert NFC nichts. Eine Stelle fuer Suche,
+// Zonen-Pruefung des Imports und das Merkmal `has_streets` der Pflege-Seite: Wichen sie ab, meldete die Pflege-Seite
+// Strassen, die die Annahme nicht vorschlaegt. Die Spalte kommt herein, damit kein Aufrufer an einem Alias haengt.
+export function zonePostalCodeNorm(postalCodeColumn: SqlFragment): SqlFragment {
+  return sql`replace(${postalCodeColumn}, ' ', '')`;
+}
+
+// Die PLZ, fuer die das Restaurant der Sitzung Strassen vorgeschlagen bekommt: die seiner aktiven Zonen.
+const ACTIVE_ZONE_POSTAL_CODES = sql`
+  select ${zonePostalCodeNorm(sql`z.postal_code`)} as postal_code_norm from delivery_zones z
+   where z.tenant_id = ${TENANT} and z.archived_at is null and z.postal_code is not null`;
 
 // `like` behandelt % und _ als Platzhalter; aus dem Getippten muessen sie woertlich gelten.
 function escapeLikePattern(value: string): string {
@@ -40,13 +63,26 @@ export async function findStreetSuggestions(
   const res = await tx.execute<StreetRow>(sql`
     select s.street, s.city, s.district, s.postal_code
       from streets s
-     where s.postal_code_norm in (
-             select replace(z.postal_code, ' ', '') from delivery_zones z
-              where z.tenant_id = ${TENANT} and z.archived_at is null and z.postal_code is not null
-           )
+     where s.postal_code_norm in (${ACTIVE_ZONE_POSTAL_CODES})
        and s.street_norm like ${`${escapeLikePattern(normalizedPrefix)}%`} escape '\\'
      order by s.street_norm, s.postal_code_norm, s.city_norm, s.district_norm
      limit ${boundedLimit}
   `);
   return res.rows;
+}
+
+// Die PLZ aus `postalCodes`, fuer die das Restaurant der Sitzung keine aktive Zone hat — fuer sie schlaegt
+// `findStreetSuggestions` nie eine Strasse vor. Fuer den Betreiber nach dem Einspielen einer Strassenliste. Laeuft
+// im `withTenant`-Kontext: Zonen eines anderen Restaurants zaehlen nie. Ergebnis in Normalform, ohne Doppel,
+// aufsteigend.
+export async function postalCodesWithoutZone(
+  tx: Tx,
+  postalCodes: readonly string[],
+): Promise<readonly string[]> {
+  const wanted = uniquePostalCodes(postalCodes);
+  if (wanted.length === 0) return [];
+  // Ein Restaurant hat wenige Zonen; sie zu lesen ist billiger und einfacher als die Liste als Parameter zu senden.
+  const res = await tx.execute<{ postal_code_norm: string }>(ACTIVE_ZONE_POSTAL_CODES);
+  const covered = new Set(res.rows.map((row) => row.postal_code_norm));
+  return wanted.filter((code) => !covered.has(code));
 }

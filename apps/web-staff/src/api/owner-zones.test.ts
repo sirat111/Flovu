@@ -16,6 +16,7 @@ const READ = {
       delivery_time_minutes: 30,
       delivery_fee_cents: 250,
       min_order_cents: 1500,
+      has_streets: true,
     },
   ],
   incomplete: [],

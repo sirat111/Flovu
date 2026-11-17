@@ -18,6 +18,7 @@
     ['doppelt', 'Doppelter Name'],
     ['geteilt', 'PLZ schon belegt'],
     ['neu', 'Neue Zone'],
+    ['ohnestrassen', 'Straßen fehlen'],
     ['leer', 'Leer'],
     ['offline', 'Offline'],
   ];
@@ -34,6 +35,9 @@
     zones.push({ id: 'z4', name: 'Fernhausen', postal_code: '99905', minutes: null, fee: null, min: 3000 });
   // Altbestand vor dem neuen Modell: Eine Zone mit mehreren Orten hat keine PLZ übernommen.
   if (s === 'ohneplz') zones.push({ id: 'z4', name: 'Probehausen', postal_code: null, minutes: 45, fee: 300, min: 2000 });
+  // PLZ, für die die gemeinsame Straßenliste schon Straßen hat (ADR 0029). Der Server meldet je Zone nur ja/nein,
+  // nie die Straßen. Eine neu angelegte Zone auf einer anderen PLZ bekommt den Hinweis sofort.
+  const streetPlz = new Set(s === 'ohnestrassen' ? ['99901'] : ['99901', '99902', '99905']);
 
   const ui = {
     sheet: null,
@@ -59,6 +63,7 @@
   const plzKey = (p) => (p ?? '').replace(/\s+/g, '');
   const missing = (z) => [z.minutes === null && 'minutes', z.fee === null && 'fee', z.min === null && 'min'].filter(Boolean);
   const neighbours = (z) => zones.filter((x) => x.id !== z.id && z.postal_code !== null && plzKey(x.postal_code) === plzKey(z.postal_code));
+  const noStreets = (z) => z.postal_code !== null && !streetPlz.has(plzKey(z.postal_code));
 
   const openZone = (id, back, extra = {}) => {
     const z = id ? zones.find((x) => x.id === id) : null;
@@ -110,6 +115,17 @@
           `<div class="note note--warning" role="status">${I('alert')}<div><b>${esc(z.name)}: PLZ fehlt</b><span>Die KI und die Annahme können dorthin nicht liefern. Bitte die PLZ eintragen.</span></div></div>`,
         );
     }
+    // Fehlende Straßen sperren nichts: Die Annahme tippt die Adresse frei. Der Inhaber kann es nicht beheben, deshalb
+    // neutral und ohne Knopf; ein Hinweis je PLZ, auch wenn sich mehrere Zonen die PLZ teilen.
+    const byPlz = new Map();
+    for (const z of zones.filter(noStreets)) {
+      const key = plzKey(z.postal_code);
+      byPlz.set(key, [...(byPlz.get(key) ?? []), z]);
+    }
+    for (const group of byPlz.values())
+      n.push(
+        `<div class="note note--info" role="status">${I('pin')}<div><b>${esc(group.map((z) => z.name).join(', '))}: noch keine Straßenvorschläge</b><span>Adressen lassen sich trotzdem eintippen. Die Straßen für PLZ&nbsp;${esc(group[0].postal_code)} ergänzt fluvo, du musst nichts tun.</span></div></div>`,
+      );
     return n.length ? `<div class="notes">${n.join('')}</div>` : '';
   };
 
@@ -120,7 +136,7 @@
   const where = (z) => {
     if (z.postal_code === null) return '<span class="is-error">PLZ fehlt</span>';
     const others = neighbours(z);
-    return `<span>PLZ ${esc(z.postal_code)} · ${others.length ? `geteilt mit ${esc(others.map((x) => x.name).join(', '))}` : 'ganze PLZ'}</span>`;
+    return `<span>PLZ ${esc(z.postal_code)} · ${others.length ? `geteilt mit ${esc(others.map((x) => x.name).join(', '))}` : 'ganze PLZ'}${noStreets(z) ? ' · noch ohne Straßenvorschläge' : ''}</span>`;
   };
 
   // Karte je Zone: die drei Werte groß. Fehlt ein Wert, steht das Wort da, nicht nur die Farbe.

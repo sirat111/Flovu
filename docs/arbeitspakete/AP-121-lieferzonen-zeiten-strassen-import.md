@@ -1,7 +1,7 @@
 # AP-121 · Lieferzonen, Öffnungszeiten und Straßenliste mit importieren
 
 - **Status:** vorgeschlagen
-- **Angelegt:** 2026-11-11 · **Zuletzt geändert:** 2026-11-11
+- **Angelegt:** 2026-11-11 · **Zuletzt geändert:** 2026-11-16
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (vor dem Pilot)
 - **Entsteht Code?** ja — Ansage steht aus
@@ -14,7 +14,7 @@
 
 > Als Betreiber will ich Lieferzonen, Öffnungszeiten und die Straßen der Lieferorte im selben Ablauf einrichten, damit ein neues Restaurant nach `pnpm onboard` sofort Bestellungen annehmen kann.
 
-Zwei weitere CSV-Dateien (`lieferzonen.csv`: Ortsteil, PLZ, Mindestbestellwert, Gebühr, Lieferzeit; `oeffnungszeiten.csv`: Tag, Von, Bis, Ausnahmen) laufen durch dieselben Regeln wie im Inhaber-Bereich. Für neue PLZ holt `tools/osm-streets` die Straßen, `importStreets` legt sie in die gemeinsame Straßenliste.
+Zwei weitere CSV-Dateien (`lieferzonen.csv`: Ortsteil, PLZ, Mindestbestellwert, Gebühr, Lieferzeit; `oeffnungszeiten.csv`: Tag, Von, Bis, Ausnahmen) laufen durch dieselben Regeln wie im Inhaber-Bereich. Die Straßenliste kommt aus [AP-173](AP-173-strassenliste-einspielen.md); hier wird nur noch darauf verwiesen.
 
 **Vorführung:** Ein erfundenes Restaurant mit drei Orten in einer neuen Stadt wird eingerichtet; in der Annahme erscheinen die Zonen beim Namen und die Straßen als Vorschläge.
 
@@ -27,7 +27,6 @@ Zwei weitere CSV-Dateien (`lieferzonen.csv`: Ortsteil, PLZ, Mindestbestellwert, 
 ## Abnahmekriterien
 
 - [ ] Lieferzonen und Öffnungszeiten werden über dieselben Kern-Befehle wie im Inhaber-Bereich angelegt, alles oder nichts, mit Fehlerliste im Probelauf.
-- [ ] Straßen neuer PLZ werden geholt und importiert, ohne Kundenadressen zu senden; vorhandene PLZ werden nicht doppelt geholt.
 - [ ] Zwei-Tenant-Test für Zonen und Öffnungszeiten.
 - [ ] `pnpm check` grün.
 
@@ -43,7 +42,7 @@ Zwei weitere CSV-Dateien (`lieferzonen.csv`: Ortsteil, PLZ, Mindestbestellwert, 
 
 1. Formate der zwei Dateien und Prüfregeln.
 2. Schreiben über die Kern-Befehle der Zonen- und Zeitenpflege.
-3. Straßen je neuer PLZ über `tools/osm-streets` und `importStreets`.
+3. Straßen: Verweis auf den Befehl aus AP-173 in der Anleitung.
 
 ## Arbeitszyklus
 

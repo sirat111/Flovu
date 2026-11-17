@@ -195,6 +195,7 @@ describe('DeliveryZonesResponseSchema', () => {
     delivery_time_minutes: null,
     delivery_fee_cents: null,
     min_order_cents: 1500,
+    has_streets: true,
   };
   const response = {
     zones: [zone],

@@ -23,3 +23,13 @@ export function safeFailureSummary(error: unknown): string {
 export function isDatabaseRejection(error: unknown): boolean {
   return error instanceof DatabaseError;
 }
+
+// Die Datenbank hat auf ein INSERT keine Zeilenzahl genannt. Geworfen wird vor dem COMMIT, die Transaktion ist
+// zurueckgerollt: Es ist sicher nichts geschrieben. Eigene Klasse, damit der Betreiber-Befehl das von einem Abriss mit
+// offenem Ausgang unterscheiden kann.
+export class MissingRowCountError extends Error {
+  override readonly name = 'MissingRowCountError';
+  constructor() {
+    super('Antwort der Datenbank ohne Zeilenzahl');
+  }
+}

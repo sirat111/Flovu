@@ -36,6 +36,13 @@ export function normalizePostalCode(raw: string): string {
   return raw.normalize('NFC').replace(/\s+/g, '');
 }
 
+// PLZ in Normalform, ohne Doppel, aufsteigend nach Zeichen (nicht nach Sprache, damit jede Laufzeit gleich ordnet).
+export function uniquePostalCodes(postalCodes: Iterable<string>): string[] {
+  const unique = new Set<string>();
+  for (const code of postalCodes) unique.add(normalizePostalCode(code));
+  return [...unique].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
 // Ort/Ortsteil werden nicht gesucht, nur fuer den Dubletten-Anker verglichen. Dieselben Regeln wie
 // bei der Strasse, nur ohne die str-Abkuerzung (ein Ortsname ist keine Strasse). NULL (unbekannt)
 // wird '', damit der Unique-Index ohne NULL-Sonderfall greift.
@@ -101,6 +108,24 @@ export const StreetRowSchema = z
   })
   .strict();
 export type StreetRow = z.infer<typeof StreetRowSchema>;
+
+// Die eine Dubletten-Regel der Strassenliste: die vier Normalformen, genau die Spalten des eindeutigen Index von
+// `streets`. Der Import schreibt sie, der Probelauf des Betreiber-Befehls zaehlt darueber die Dubletten vorher.
+export function normalizeStreetRow(row: StreetRow) {
+  return {
+    postalCodeNorm: normalizePostalCode(row.postal_code),
+    streetNorm: normalizeStreetName(row.street),
+    cityNorm: normalizeLocality(row.city),
+    districtNorm: normalizeLocality(row.district),
+  };
+}
+
+// Gleicher Schluessel = der Import ueberspringt die Zeile. JSON statt eines Trennzeichens, damit ein Komma im Ort
+// nie zwei verschiedene Zeilen gleich macht.
+export function streetDedupeKey(row: StreetRow): string {
+  const norm = normalizeStreetRow(row);
+  return JSON.stringify([norm.postalCodeNorm, norm.streetNorm, norm.cityNorm, norm.districtNorm]);
+}
 
 // Pflichthinweis der Strassenliste (ODbL, ADR 0029): jede Oberflaeche, die Vorschlaege aus der Liste
 // zeigt, nennt ihn mit Link. Eine Definition fuer alle Oberflaechen.
