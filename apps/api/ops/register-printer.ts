@@ -4,6 +4,10 @@ import { safeFailureSummary } from '@fluvo/db/maintenance';
 import { assertRuntimeEnv, flush, write } from './ops-process.js';
 import { registerPrinterForTenant } from './register-printer-write.js';
 import { runRegisterPrinter } from './run-register-printer.js';
+import { assertNoLegacyEnv } from '@fluvo/schemas/legacy-env';
+
+// Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
+assertNoLegacyEnv(process.env);
 
 // `pnpm printer:register --tenant <id> [--label <text>]`: meldet einen Drucker fuer ein Restaurant an und gibt
 // Geraete-ID und Schluessel einmal aus, fuer den CloudPRNT-Zugang am Drucker (ADR 0058). Laeuft als Laufzeitrolle

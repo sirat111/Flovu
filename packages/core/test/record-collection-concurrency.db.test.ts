@@ -1,7 +1,7 @@
 // Pool-Groesse >= 2 ERZWINGEN, BEVOR das erste withTenant den (lazy) Pool erzeugt (Muster
 // advance-order-concurrency.db.test.ts) — sonst liefen die beiden withTenant-Transaktionen seriell und
 // das Rennen zwischen Kassierung und Abschluss waere nie belastet.
-process.env['FLUVO_PG_POOL_MAX'] = '2';
+process.env['FLOVU_PG_POOL_MAX'] = '2';
 
 import { beginShift, createOrder, recordCollection, settleShift } from '@fluvo/core';
 import type { BeginShiftResult, CreateOrderResult } from '@fluvo/schemas';

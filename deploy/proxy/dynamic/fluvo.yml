@@ -1,7 +1,7 @@
 # Wege, Bremsen und HSTS des Türstehers (ADR 0061 Punkte 5 und 6). Werte aus der Umgebung des
 # Türstehers, sonst die Vorgabe hinter `default`:
-#   FLUVO_HSTS_SECONDS        HSTS-Dauer; Testserver 1 Tag, Produktion 1 Jahr, sobald die Domain fest ist
-#   FLUVO_PUBLIC_HTTPS_PORT   Port in der Umleitung auf HTTPS (Vorgabe 443)
+#   FLOVU_HSTS_SECONDS        HSTS-Dauer; Testserver 1 Tag, Produktion 1 Jahr, sobald die Domain fest ist
+#   FLOVU_PUBLIC_HTTPS_PORT   Port in der Umleitung auf HTTPS (Vorgabe 443)
 
 http:
   routers:
@@ -42,13 +42,13 @@ http:
     to-https:
       redirectScheme:
         scheme: https
-        port: '{{ env "FLUVO_PUBLIC_HTTPS_PORT" | default "443" }}'
+        port: '{{ env "FLOVU_PUBLIC_HTTPS_PORT" | default "443" }}'
         permanent: true
     # Ohne Unter-Adressen, ohne Vorladeliste der Browser. Die Sicherheits-Header von fluvo gehen
     # unverändert durch.
     hsts:
       headers:
-        stsSeconds: '{{ env "FLUVO_HSTS_SECONDS" | default "86400" }}'
+        stsSeconds: '{{ env "FLOVU_HSTS_SECONDS" | default "86400" }}'
         stsIncludeSubdomains: false
         stsPreload: false
     # Startwerte, am Testserver nachzustellen (ADR 0061 Punkt 5). Grob: hält eine einzelne Quelle auf, keine

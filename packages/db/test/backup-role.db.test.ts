@@ -9,17 +9,17 @@ import { closeQuietly, connectApp, type DbClient } from './helpers/db-clients.js
 // Katalog ist für jede Rolle lesbar, die Prüfung braucht also keine Sonderrechte.
 
 function backupUser(): string {
-  const name = process.env.FLUVO_BACKUP_USER;
+  const name = process.env.FLOVU_BACKUP_USER;
   if (name === undefined || name === '') {
     throw new Error(
-      'FLUVO_BACKUP_USER fehlt in der Test-Umgebung — ohne den Namen lässt sich die Sicherungsrolle nicht prüfen.',
+      'FLOVU_BACKUP_USER fehlt in der Test-Umgebung — ohne den Namen lässt sich die Sicherungsrolle nicht prüfen.',
     );
   }
   return name;
 }
 
-const appUser = (): string => process.env.FLUVO_APP_USER ?? 'fluvo_app';
-const migratorUser = (): string => process.env.FLUVO_MIGRATOR_USER ?? 'fluvo_migrator';
+const appUser = (): string => process.env.FLOVU_APP_USER ?? 'fluvo_app';
+const migratorUser = (): string => process.env.FLOVU_MIGRATOR_USER ?? 'fluvo_migrator';
 
 // Die Selbstprüfung des Sicherungs-Containers nutzt dieselbe Datei; sie wird gelesen, nicht
 // importiert, weil packages/db nichts aus apps/backup importieren darf.

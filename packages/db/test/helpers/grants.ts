@@ -3,7 +3,7 @@ import type { Client } from 'pg';
 // Rechte-Abfragen fuer die Grant-Tests: Was darf die Laufzeitrolle `fluvo_app` an einer Tabelle
 // bzw. Spalte? Die Grants sind die zweite Sperre neben der RLS (Regel 6/7: append-only).
 
-export const APP_ROLE = process.env['FLUVO_APP_USER'] ?? 'fluvo_app';
+export const APP_ROLE = process.env['FLOVU_APP_USER'] ?? 'fluvo_app';
 
 export async function hasTablePrivilege(
   client: Client,

@@ -26,7 +26,7 @@ export function resolveDatabaseSsl(
   } catch {
     // Fehlt, ist ein Ordner oder nicht lesbar: Gemeldet wird nur der Variablenname, nie der Pfad und nie
     // der Text des Systemfehlers (er nennt den Pfad).
-    return { ok: false, fields: ['FLUVO_PG_TLS_CA_FILE'] };
+    return { ok: false, fields: ['FLOVU_PG_TLS_CA_FILE'] };
   }
   return { ok: true, ssl: { ca, rejectUnauthorized: true } };
 }

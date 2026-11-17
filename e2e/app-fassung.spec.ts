@@ -160,7 +160,7 @@ test.describe('Neue App-Fassung auf dem laufenden Tablet', () => {
   test('die Leiste nennt die gebaute Fassung', async ({ page }) => {
     await signIn(page);
     const sha = execSync('git rev-parse --short HEAD', { cwd: repoRoot, encoding: 'utf8' }).trim();
-    await expect(versionNote(page)).toHaveText(`Fassung ${process.env.FLUVO_APP_VERSION ?? sha}`);
+    await expect(versionNote(page)).toHaveText(`Fassung ${process.env.FLOVU_APP_VERSION ?? sha}`);
   });
 
   for (const colorScheme of ['light', 'dark'] as const) {

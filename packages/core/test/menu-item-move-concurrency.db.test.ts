@@ -1,6 +1,6 @@
 // Pool > 1 erzwingen, BEVOR das erste withTenant den (lazy) Pool erzeugt — so laufen zwei
 // Transaktionen wirklich nebenlaeufig auf getrennten Verbindungen.
-process.env['FLUVO_PG_POOL_MAX'] = '4';
+process.env['FLOVU_PG_POOL_MAX'] = '4';
 
 import {
   changeMenuItemDetails,

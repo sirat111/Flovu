@@ -7,6 +7,10 @@ import {
   resetDatabase,
 } from '@fluvo/db/testing';
 import { runSeed } from './run-seed.js';
+import { assertNoLegacyEnv } from '@fluvo/schemas/legacy-env';
+
+// Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
+assertNoLegacyEnv(process.env);
 
 // `pnpm seed`: setzt die lokale Entwicklungs-DB zurueck und legt die Vorfuehr-Testdaten an
 // (ADR 0035 Punkt 7). Destruktiv — darum nur auf lokaler Entwicklungs-/Test-DB. Die Ausgabe geht auf

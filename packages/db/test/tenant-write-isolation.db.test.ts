@@ -1,7 +1,7 @@
 // Pool-Groesse 1 erzwingen, BEVOR das erste withTenant den (lazy) Pool erzeugt — so laufen A und B
 // nacheinander ueber DIESELBE Verbindung (Skill fluvo-multi-tenant, Schritt 5: kein Ueberlaufen des
 // Tenant-Kontexts). Interne, nicht exportierte Stellschraube.
-process.env['FLUVO_PG_POOL_MAX'] = '1';
+process.env['FLOVU_PG_POOL_MAX'] = '1';
 
 import { randomUUID } from 'node:crypto';
 import { withTenant } from '@fluvo/db';

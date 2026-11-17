@@ -5,7 +5,7 @@
 // Aufbau wie auf dem Server: ein eigenes Netz für Türsteher und Programm, das Programm zusätzlich im Netz
 // der Datenbank. Das Programm glaubt nur der festen Adresse des Türstehers und weist alle anderen ab. Der
 // Container bekommt aus der Umgebung nur Zugang der Laufzeitrolle und Datenbanknamen (wie
-// `pnpm image:serve`). Sind FLUVO_TLS_CERT_FILE und FLUVO_TLS_KEY_FILE gesetzt (mkcert,
+// `pnpm image:serve`). Sind FLOVU_TLS_CERT_FILE und FLOVU_TLS_KEY_FILE gesetzt (mkcert,
 // docs/betrieb-tablet-vorfuehrung.md), zeigt der Türsteher dieses Zertifikat, sonst sein eigenes
 // Standard-Zertifikat (Warnung im Browser). Erreichbar nur auf diesem Rechner: https://127.0.0.1:8443 —
 // eine IP-Adresse, damit der Browser sich HSTS nicht für `localhost` merkt. Strg+C räumt alles ab.
@@ -24,6 +24,10 @@ import {
   tlsMountSource,
 } from '../image-check/serve-env.mjs';
 import { TRAEFIK_IMAGE } from './proxy-check.mjs';
+import { assertNoLegacyEnv } from '../legacy-env/legacy-env.mjs';
+
+// Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
+assertNoLegacyEnv(process.env);
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PROXY_DIR = join(ROOT, 'deploy', 'proxy');
@@ -35,7 +39,7 @@ const APP = 'fluvo-proxy-serve-app';
 const PROXY = 'fluvo-proxy-serve-traefik';
 const HTTPS_PORT = '8443';
 const HTTP_PORT = '8080';
-const TLS_FIELDS = ['FLUVO_TLS_CERT_FILE', 'FLUVO_TLS_KEY_FILE'];
+const TLS_FIELDS = ['FLOVU_TLS_CERT_FILE', 'FLOVU_TLS_KEY_FILE'];
 
 function fail(message) {
   console.error(`Abbruch: ${message}`);
@@ -149,9 +153,9 @@ function writeDynamic() {
   chmodSync(file, 0o644);
   return [
     '--mount',
-    `type=bind,source=${tlsSources.FLUVO_TLS_CERT_FILE},target=/run/fluvo-tls/cert.pem,readonly`,
+    `type=bind,source=${tlsSources.FLOVU_TLS_CERT_FILE},target=/run/fluvo-tls/cert.pem,readonly`,
     '--mount',
-    `type=bind,source=${tlsSources.FLUVO_TLS_KEY_FILE},target=/run/fluvo-tls/key.pem,readonly`,
+    `type=bind,source=${tlsSources.FLOVU_TLS_KEY_FILE},target=/run/fluvo-tls/key.pem,readonly`,
   ];
 }
 
@@ -164,13 +168,13 @@ async function startApp() {
     '--network',
     composeNetwork,
     '-e',
-    'FLUVO_TRANSPORT=proxy',
+    'FLOVU_TRANSPORT=proxy',
     '-e',
-    `FLUVO_TRUSTED_PROXY=${PROXY_ADDRESS}`,
+    `FLOVU_TRUSTED_PROXY=${PROXY_ADDRESS}`,
     '-e',
-    'FLUVO_HOST=0.0.0.0',
+    'FLOVU_HOST=0.0.0.0',
     '-e',
-    'FLUVO_PORT=3000',
+    'FLOVU_PORT=3000',
     '-e',
     'PGHOST=db',
     '-e',
@@ -212,7 +216,7 @@ async function startProxy(certMounts) {
     '--publish',
     `127.0.0.1:${HTTP_PORT}:8080`,
     '-e',
-    `FLUVO_PUBLIC_HTTPS_PORT=${HTTPS_PORT}`,
+    `FLOVU_PUBLIC_HTTPS_PORT=${HTTPS_PORT}`,
     '--mount',
     `type=bind,source=${join(PROXY_DIR, 'traefik.yml')},target=/etc/traefik/traefik.yml,readonly`,
     '--mount',

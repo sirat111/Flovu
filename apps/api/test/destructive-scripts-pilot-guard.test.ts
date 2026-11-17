@@ -26,8 +26,8 @@ function minimalEnv(port: number, database: string, project: string): NodeJS.Pro
     PGPORT: String(port),
     PGDATABASE: database,
     COMPOSE_PROJECT_NAME: project,
-    FLUVO_MIGRATOR_USER: 'fluvo_migrator',
-    FLUVO_MIGRATOR_PASSWORD: 'not-a-real-password',
+    FLOVU_MIGRATOR_USER: 'fluvo_migrator',
+    FLOVU_MIGRATOR_PASSWORD: 'not-a-real-password',
   };
   for (const name of ['PATH', 'Path', 'SystemRoot', 'TEMP', 'TMP']) {
     const value = process.env[name];

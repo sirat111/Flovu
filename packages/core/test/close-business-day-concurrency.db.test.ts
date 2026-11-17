@@ -1,7 +1,7 @@
 // Pool-Groesse >= 2 ERZWINGEN, BEVOR das erste withTenant den (lazy) Pool erzeugt — sonst liefen die
 // beiden withTenant-Transaktionen seriell und der Advisory-Lock (Tenant, Geschaeftstag) wuerde nie
 // belastet (Muster advance-order-concurrency.db.test.ts).
-process.env['FLUVO_PG_POOL_MAX'] = '2';
+process.env['FLOVU_PG_POOL_MAX'] = '2';
 
 import { cancelOrder, closeBusinessDay } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';

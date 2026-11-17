@@ -5,7 +5,9 @@ import { describe, expect, it } from 'vitest';
 import {
   SERVER_NETWORKS,
   daemonJsonFindings,
+  deployFiles,
   journaldFindings,
+  legacyNameFindings,
   pgHbaFindings,
   secretsExampleFindings,
   serverTraefikFindings,
@@ -368,13 +370,13 @@ describe('journaldFindings', () => {
 
 describe('secretsExampleFindings', () => {
   const GOOD = {
-    'app.env': '# Programm (nur Namen)\nFLUVO_APP_PASSWORD=\nFLUVO_ERROR_REPORT_URL=\n',
+    'app.env': '# Programm (nur Namen)\nFLOVU_APP_PASSWORD=\nFLOVU_ERROR_REPORT_URL=\n',
     'db.env':
-      'POSTGRES_PASSWORD=\nFLUVO_APP_PASSWORD=\nFLUVO_MIGRATOR_PASSWORD=\nFLUVO_BACKUP_PASSWORD=\n',
-    'ops.env': 'FLUVO_MIGRATOR_PASSWORD=\nFLUVO_APP_PASSWORD=\n',
+      'POSTGRES_PASSWORD=\nFLOVU_APP_PASSWORD=\nFLOVU_MIGRATOR_PASSWORD=\nFLOVU_BACKUP_PASSWORD=\n',
+    'ops.env': 'FLOVU_MIGRATOR_PASSWORD=\nFLOVU_APP_PASSWORD=\n',
     'backup.env':
-      'FLUVO_BACKUP_DB_PASSWORD=\nFLUVO_BACKUP_PROBE_PASSWORD=\nFLUVO_BACKUP_AGE_RECIPIENT=\nFLUVO_BACKUP_S3_SECRET_ACCESS_KEY=\n',
-    'backup-probe.env': 'POSTGRES_PASSWORD=\nFLUVO_APP_PASSWORD=\nFLUVO_MIGRATOR_PASSWORD=\n',
+      'FLOVU_BACKUP_DB_PASSWORD=\nFLOVU_BACKUP_PROBE_PASSWORD=\nFLOVU_BACKUP_AGE_RECIPIENT=\nFLOVU_BACKUP_S3_SECRET_ACCESS_KEY=\n',
+    'backup-probe.env': 'POSTGRES_PASSWORD=\nFLOVU_APP_PASSWORD=\nFLOVU_MIGRATOR_PASSWORD=\n',
   };
 
   it('gute Beispiel-Dateien ergeben keinen Befund', () => {
@@ -399,13 +401,13 @@ describe('secretsExampleFindings', () => {
   });
 
   it.each([
-    'FLUVO_MIGRATOR_USER',
-    'FLUVO_MIGRATOR_PASSWORD',
+    'FLOVU_MIGRATOR_USER',
+    'FLOVU_MIGRATOR_PASSWORD',
     'POSTGRES_PASSWORD',
-    'FLUVO_BACKUP_PASSWORD',
-    'FLUVO_BACKUP_DB_PASSWORD',
-    'FLUVO_BACKUP_S3_SECRET_ACCESS_KEY',
-    'FLUVO_OPERATOR_KEY',
+    'FLOVU_BACKUP_PASSWORD',
+    'FLOVU_BACKUP_DB_PASSWORD',
+    'FLOVU_BACKUP_S3_SECRET_ACCESS_KEY',
+    'FLOVU_OPERATOR_KEY',
   ])('meldet %s in der Datei des Programms', (name) => {
     expectOnly(
       secretsExampleFindings({ ...GOOD, 'app.env': `${GOOD['app.env']}${name}=\n` }),
@@ -455,5 +457,39 @@ describe('Dateien der Server-Aufstellung im Repo', () => {
       .join('\n');
     expect(plain).not.toMatch(/^\s*logging\s*:/m);
     expect(plain).not.toMatch(/docker\.sock/);
+  });
+
+  it('kein alter Einstellungsname in deploy/', () => {
+    expect(legacyNameFindings(deployFiles(ROOT))).toEqual([]);
+  });
+});
+
+describe('legacyNameFindings', () => {
+  // Compose liest Einstellungen aus der Umgebung des Rechners, der Türsteher aus seinem Template — dort
+  // sieht keine Startsperre hin. Ein alter Name in deploy/ fiele still auf die Vorgabe zurück (ADR 0063).
+  it('meldet einen alten Namen im Türsteher-Template und in Compose, mit dem neuen Namen', () => {
+    const findings = legacyNameFindings({
+      'deploy/proxy/dynamic/fluvo.yml': `stsSeconds: '{{ env "FLUVO_HSTS_SECONDS" | default "86400" }}'`,
+      'deploy/server/compose.yml': 'image: ${FLUVO_APP_IMAGE:?fehlt}\nname: fluvo\n',
+    });
+    expect(findings).toEqual([
+      naming('deploy/proxy/dynamic/fluvo\\.yml', 'FLUVO_HSTS_SECONDS', 'FLOVU_HSTS_SECONDS'),
+      naming('deploy/server/compose\\.yml', 'FLUVO_APP_IMAGE', 'FLOVU_APP_IMAGE'),
+    ]);
+  });
+
+  it('lässt neue Namen, gespeicherte Namen wie fluvo_app und Namen außerhalb der Liste stehen', () => {
+    expect(
+      legacyNameFindings({
+        'deploy/server/compose.yml': 'FLOVU_HOST: 0.0.0.0\nuser: fluvo_app\nFLUVO_UNRELATED: x\n',
+      }),
+    ).toEqual([]);
+  });
+
+  it('liest jede Datei unter deploy/ mit ihrem Pfad', () => {
+    const files = deployFiles(ROOT);
+    expect(Object.keys(files)).toEqual(
+      expect.arrayContaining(['deploy/proxy/dynamic/fluvo.yml', 'deploy/server/compose.yml']),
+    );
   });
 });

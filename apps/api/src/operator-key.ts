@@ -5,7 +5,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 // geschlossen (401 wie bei falschem Schluessel).
 
 export const OPERATOR_KEY_HEADER = 'x-operator-key';
-export const OPERATOR_KEY_ENV = 'FLUVO_OPERATOR_KEY';
+export const OPERATOR_KEY_ENV = 'FLOVU_OPERATOR_KEY';
 // Ein zu kurzer Wert in der Umgebung zaehlt als „kein Schluessel", damit ein versehentlich schwacher
 // Schluessel den Pfad nie oeffnet.
 export const OPERATOR_KEY_MIN_LENGTH = 32;

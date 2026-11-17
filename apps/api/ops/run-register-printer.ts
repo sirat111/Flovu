@@ -53,7 +53,7 @@ export async function runRegisterPrinter(
 ): Promise<number> {
   const args = parseRegisterPrinterArgs(argv, {
     PGHOST: env['PGHOST'],
-    FLUVO_OPS_CONTEXT: env['FLUVO_OPS_CONTEXT'],
+    FLOVU_OPS_CONTEXT: env['FLOVU_OPS_CONTEXT'],
   });
   if (!args.ok) return rejectArgs(args, io);
 

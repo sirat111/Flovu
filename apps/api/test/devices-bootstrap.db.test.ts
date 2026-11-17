@@ -9,7 +9,7 @@ import {
 } from '@fluvo/db/testing';
 
 // `POST /devices` mit dem Betreiber-Schluessel (ADR 0026 Teilentscheidung 6, loest ADR 0025 Punkt 9
-// ab): Der Schluessel (`FLUVO_OPERATOR_KEY`) oeffnet `POST /devices` NICHT; Geraete entstehen nur ueber
+// ab): Der Schluessel (`FLOVU_OPERATOR_KEY`) oeffnet `POST /devices` NICHT; Geraete entstehen nur ueber
 // die owner-Sitzung (`devices-owner.db.test.ts`) oder das Einloesen einer Einladung. Der Schluessel
 // sichert allein die ERSTE Einladung (`POST /invitations`, `invitations-create.db.test.ts`).
 //
@@ -31,15 +31,15 @@ describe('POST /devices — operator key does not open the route', () => {
   let savedOperatorKey: string | undefined;
 
   beforeAll(async () => {
-    savedOperatorKey = process.env.FLUVO_OPERATOR_KEY;
-    process.env.FLUVO_OPERATOR_KEY = OPERATOR_KEY;
+    savedOperatorKey = process.env.FLOVU_OPERATOR_KEY;
+    process.env.FLOVU_OPERATOR_KEY = OPERATOR_KEY;
     migrator = await connectMigrator();
     tenant = await seedTenant(migrator, { name: 'Pizzeria Bootstrap (erfunden)' });
   });
 
   afterAll(async () => {
-    if (savedOperatorKey === undefined) delete process.env.FLUVO_OPERATOR_KEY;
-    else process.env.FLUVO_OPERATOR_KEY = savedOperatorKey;
+    if (savedOperatorKey === undefined) delete process.env.FLOVU_OPERATOR_KEY;
+    else process.env.FLOVU_OPERATOR_KEY = savedOperatorKey;
     await closeQuietly(migrator);
   });
 

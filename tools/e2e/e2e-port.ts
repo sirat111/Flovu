@@ -1,8 +1,8 @@
 export const DEFAULT_E2E_PORT = 4178;
 
-const PORT_VARIABLE = 'FLUVO_E2E_PORT';
+const PORT_VARIABLE = 'FLOVU_E2E_PORT';
 
-// Eigene Variable statt FLUVO_PORT: die gilt für den Vorführ-Server aus `.env` und würde den
+// Eigene Variable statt FLOVU_PORT: die gilt für den Vorführ-Server aus `.env` und würde den
 // Ende-zu-Ende-Lauf sonst auf denselben Port legen.
 export function e2ePortFrom(env: Readonly<Record<string, string | undefined>>): number {
   const raw = env[PORT_VARIABLE];

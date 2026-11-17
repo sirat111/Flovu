@@ -204,13 +204,13 @@ describe('dockerProcessEnv', () => {
   it('gives docker the values the container reads by name', () => {
     expect(env).toMatchObject({
       POSTGRES_PASSWORD: CREDENTIALS.superuserPassword,
-      FLUVO_DB_NAME: THROWAWAY_DATABASE,
-      FLUVO_APP_USER: 'fluvo_app',
-      FLUVO_APP_PASSWORD: CREDENTIALS.appPassword,
-      FLUVO_MIGRATOR_USER: 'fluvo_migrator',
-      FLUVO_MIGRATOR_PASSWORD: CREDENTIALS.migratorPassword,
-      FLUVO_BACKUP_USER: 'fluvo_backup',
-      FLUVO_BACKUP_PASSWORD: CREDENTIALS.backupPassword,
+      FLOVU_DB_NAME: THROWAWAY_DATABASE,
+      FLOVU_APP_USER: 'fluvo_app',
+      FLOVU_APP_PASSWORD: CREDENTIALS.appPassword,
+      FLOVU_MIGRATOR_USER: 'fluvo_migrator',
+      FLOVU_MIGRATOR_PASSWORD: CREDENTIALS.migratorPassword,
+      FLOVU_BACKUP_USER: 'fluvo_backup',
+      FLOVU_BACKUP_PASSWORD: CREDENTIALS.backupPassword,
     });
     for (const name of CONTAINER_ENV_NAMES) expect(env[name]).toBeTruthy();
   });
@@ -243,12 +243,12 @@ describe('checkChainEnv', () => {
     Pgsslmode: 'disable',
     COMPOSE_PROJECT_NAME: 'fluvo-pilot',
     DOCKER_HOST: 'tcp://erfunden.invalid:2375',
-    FLUVO_APP_USER: 'alter_app',
-    FLUVO_APP_PASSWORD: 'erfunden-alt-app',
-    FLUVO_MIGRATOR_USER: 'alter_migrator',
-    FLUVO_MIGRATOR_PASSWORD: 'erfunden-alt-migrator',
+    FLOVU_APP_USER: 'alter_app',
+    FLOVU_APP_PASSWORD: 'erfunden-alt-app',
+    FLOVU_MIGRATOR_USER: 'alter_migrator',
+    FLOVU_MIGRATOR_PASSWORD: 'erfunden-alt-migrator',
     POSTGRES_PASSWORD: 'erfunden-alt-superuser',
-    FLUVO_BACKUP_PASSWORD: 'erfunden-alt-backup',
+    FLOVU_BACKUP_PASSWORD: 'erfunden-alt-backup',
   };
   const env = checkChainEnv(parent, {
     port: 55001,
@@ -261,12 +261,12 @@ describe('checkChainEnv', () => {
       PGHOST: '127.0.0.1',
       PGPORT: '55001',
       PGDATABASE: THROWAWAY_DATABASE,
-      FLUVO_APP_USER: 'fluvo_app',
-      FLUVO_APP_PASSWORD: CREDENTIALS.appPassword,
-      FLUVO_MIGRATOR_USER: 'fluvo_migrator',
-      FLUVO_MIGRATOR_PASSWORD: CREDENTIALS.migratorPassword,
-      FLUVO_BACKUP_USER: 'fluvo_backup',
-      FLUVO_BACKUP_PASSWORD: CREDENTIALS.backupPassword,
+      FLOVU_APP_USER: 'fluvo_app',
+      FLOVU_APP_PASSWORD: CREDENTIALS.appPassword,
+      FLOVU_MIGRATOR_USER: 'fluvo_migrator',
+      FLOVU_MIGRATOR_PASSWORD: CREDENTIALS.migratorPassword,
+      FLOVU_BACKUP_USER: 'fluvo_backup',
+      FLOVU_BACKUP_PASSWORD: CREDENTIALS.backupPassword,
     });
   });
 
@@ -294,6 +294,14 @@ describe('checkChainEnv', () => {
     ]) {
       expect(Object.values(env)).not.toContain(old);
     }
+  });
+
+  it('removes values under the old setting names too, so they cannot point elsewhere (ADR 0063)', () => {
+    const withOld = checkChainEnv(
+      { ...parent, FLUVO_DB_NAME: 'fluvo_pilot', FLUVO_APP_PASSWORD: 'erfunden-ganz-alt' },
+      { port: 55001, credentials: CREDENTIALS, database: THROWAWAY_DATABASE },
+    );
+    expect(Object.keys(withOld).filter((name) => name.startsWith('FLUVO_'))).toEqual([]);
   });
 
   it('keeps unrelated variables', () => {

@@ -1,6 +1,6 @@
 // Kurzes Sperr-Limit nur fuer diese Datei, bevor das erste `withTenant` den (lazy) Pool erzeugt: Das
 // Buchen scheitert nach 400 ms statt nach dem Standard von 5 s (Muster menu-lock-timeout.db.test.ts).
-process.env['FLUVO_LOCK_TIMEOUT_MS'] = '400';
+process.env['FLOVU_LOCK_TIMEOUT_MS'] = '400';
 
 import { createEventRegistry, DispatchPassError, runDispatchPass } from '@fluvo/core';
 import {

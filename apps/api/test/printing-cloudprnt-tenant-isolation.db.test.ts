@@ -1,6 +1,6 @@
 // Eine einzige Pool-Verbindung: Anfragen der Drucker von A und B laufen nacheinander ueber DIESELBE Verbindung, ein
 // ueberlaufender Tenant-Kontext fiele auf. Gesetzt, BEVOR der erste Zugriff den (lazy) Pool erzeugt.
-process.env['FLUVO_PG_POOL_MAX'] = '1';
+process.env['FLOVU_PG_POOL_MAX'] = '1';
 
 import { closeQuietly, connectApp, connectMigrator, type DbClient } from '@fluvo/db/testing';
 import type { FastifyInstance } from 'fastify';

@@ -23,7 +23,7 @@ export const OWNER_LABEL = 'fluvo.throwaway-db.owner-pid';
 export const PLATFORM_LABEL = 'fluvo.throwaway-db.platform';
 
 // Muss zu ENV_SOURCE_FLAG in packages/db/test/helpers/test-env-source.ts passen (ein Test gleicht ab).
-export const ENV_SOURCE_FLAG = 'FLUVO_TEST_ENV_SOURCE';
+export const ENV_SOURCE_FLAG = 'FLOVU_TEST_ENV_SOURCE';
 export const ENV_SOURCE_FLAG_VALUE = 'environment';
 
 // Abgeräumt wird nur, was Label UND diesen Namensanfang trägt — nie ein fremder Container.
@@ -39,13 +39,13 @@ const PASSWORD_BYTES = 16;
 // Die Werte liest das Image (Superuser) bzw. das Rollen-Skript; Docker bekommt nur die Namen.
 export const CONTAINER_ENV_NAMES = [
   'POSTGRES_PASSWORD',
-  'FLUVO_DB_NAME',
-  'FLUVO_APP_USER',
-  'FLUVO_APP_PASSWORD',
-  'FLUVO_MIGRATOR_USER',
-  'FLUVO_MIGRATOR_PASSWORD',
-  'FLUVO_BACKUP_USER',
-  'FLUVO_BACKUP_PASSWORD',
+  'FLOVU_DB_NAME',
+  'FLOVU_APP_USER',
+  'FLOVU_APP_PASSWORD',
+  'FLOVU_MIGRATOR_USER',
+  'FLOVU_MIGRATOR_PASSWORD',
+  'FLOVU_BACKUP_USER',
+  'FLOVU_BACKUP_PASSWORD',
 ];
 
 // Eine Wegwerf-Datenbank braucht keine Absturzsicherheit; ohne fsync laufen die DB-Tests schneller.
@@ -129,13 +129,13 @@ export function dockerProcessEnv(parent, { credentials, database }) {
   return {
     ...withoutDockerOverrides(parent),
     POSTGRES_PASSWORD: credentials.superuserPassword,
-    FLUVO_DB_NAME: database,
-    FLUVO_APP_USER: APP_USER,
-    FLUVO_APP_PASSWORD: credentials.appPassword,
-    FLUVO_MIGRATOR_USER: MIGRATOR_USER,
-    FLUVO_MIGRATOR_PASSWORD: credentials.migratorPassword,
-    FLUVO_BACKUP_USER: BACKUP_USER,
-    FLUVO_BACKUP_PASSWORD: credentials.backupPassword,
+    FLOVU_DB_NAME: database,
+    FLOVU_APP_USER: APP_USER,
+    FLOVU_APP_PASSWORD: credentials.appPassword,
+    FLOVU_MIGRATOR_USER: MIGRATOR_USER,
+    FLOVU_MIGRATOR_PASSWORD: credentials.migratorPassword,
+    FLOVU_BACKUP_USER: BACKUP_USER,
+    FLOVU_BACKUP_PASSWORD: credentials.backupPassword,
   };
 }
 
@@ -145,6 +145,8 @@ function isDatabaseRelated(name) {
   const upper = name.toUpperCase();
   return (
     upper.startsWith('PG') ||
+    upper.startsWith('FLOVU_') ||
+    // Auch die alten Namen (ADR 0063): eine alte Umgebungsdatei darf die Wegwerf-Datenbank nicht umlenken.
     upper.startsWith('FLUVO_') ||
     upper.startsWith('POSTGRES') ||
     upper.startsWith('COMPOSE_') ||
@@ -185,12 +187,12 @@ export function checkChainEnv(parent, { port, credentials, database }) {
     PGHOST: '127.0.0.1',
     PGPORT: String(port),
     PGDATABASE: database,
-    FLUVO_APP_USER: APP_USER,
-    FLUVO_APP_PASSWORD: credentials.appPassword,
-    FLUVO_MIGRATOR_USER: MIGRATOR_USER,
-    FLUVO_MIGRATOR_PASSWORD: credentials.migratorPassword,
-    FLUVO_BACKUP_USER: BACKUP_USER,
-    FLUVO_BACKUP_PASSWORD: credentials.backupPassword,
+    FLOVU_APP_USER: APP_USER,
+    FLOVU_APP_PASSWORD: credentials.appPassword,
+    FLOVU_MIGRATOR_USER: MIGRATOR_USER,
+    FLOVU_MIGRATOR_PASSWORD: credentials.migratorPassword,
+    FLOVU_BACKUP_USER: BACKUP_USER,
+    FLOVU_BACKUP_PASSWORD: credentials.backupPassword,
     [ENV_SOURCE_FLAG]: ENV_SOURCE_FLAG_VALUE,
   };
 }

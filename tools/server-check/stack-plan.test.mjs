@@ -76,13 +76,13 @@ describe('secretFiles', () => {
   });
 
   it('gibt zusammengehörigen Feldern denselben Wert', () => {
-    expect(files['app.env'].FLUVO_APP_PASSWORD).toBe(files['db.env'].FLUVO_APP_PASSWORD);
-    expect(files['ops.env'].FLUVO_APP_PASSWORD).toBe(files['db.env'].FLUVO_APP_PASSWORD);
-    expect(files['ops.env'].FLUVO_MIGRATOR_PASSWORD).toBe(files['db.env'].FLUVO_MIGRATOR_PASSWORD);
-    expect(files['backup.env'].FLUVO_BACKUP_DB_PASSWORD).toBe(
-      files['db.env'].FLUVO_BACKUP_PASSWORD,
+    expect(files['app.env'].FLOVU_APP_PASSWORD).toBe(files['db.env'].FLOVU_APP_PASSWORD);
+    expect(files['ops.env'].FLOVU_APP_PASSWORD).toBe(files['db.env'].FLOVU_APP_PASSWORD);
+    expect(files['ops.env'].FLOVU_MIGRATOR_PASSWORD).toBe(files['db.env'].FLOVU_MIGRATOR_PASSWORD);
+    expect(files['backup.env'].FLOVU_BACKUP_DB_PASSWORD).toBe(
+      files['db.env'].FLOVU_BACKUP_PASSWORD,
     );
-    expect(files['backup.env'].FLUVO_BACKUP_PROBE_PASSWORD).toBe(
+    expect(files['backup.env'].FLOVU_BACKUP_PROBE_PASSWORD).toBe(
       files['backup-probe.env'].POSTGRES_PASSWORD,
     );
   });
@@ -93,16 +93,16 @@ describe('secretFiles', () => {
   });
 
   it('sichert nur lokal, ohne Lebenszeichen und ohne Wächter', () => {
-    expect(files['backup.env'].FLUVO_BACKUP_STORAGE).toBe('local-only');
-    expect(files['backup.env'].FLUVO_BACKUP_AGE_RECIPIENT).toBe(RECIPIENT);
-    expect(files['backup.env'].FLUVO_BACKUP_HEARTBEAT_URL).toBe('');
-    expect(files['backup.env'].FLUVO_BACKUP_S3_SECRET_ACCESS_KEY).toBe('');
-    expect(files['app.env'].FLUVO_ERROR_REPORT_URL).toBe('');
+    expect(files['backup.env'].FLOVU_BACKUP_STORAGE).toBe('local-only');
+    expect(files['backup.env'].FLOVU_BACKUP_AGE_RECIPIENT).toBe(RECIPIENT);
+    expect(files['backup.env'].FLOVU_BACKUP_HEARTBEAT_URL).toBe('');
+    expect(files['backup.env'].FLOVU_BACKUP_S3_SECRET_ACCESS_KEY).toBe('');
+    expect(files['app.env'].FLOVU_ERROR_REPORT_URL).toBe('');
   });
 
   it('nimmt keinen Empfänger an, der kein öffentlicher age-Schlüssel ist', () => {
     expect(() => secretFiles(secrets, 'AGE-SECRET-KEY-1ERFUNDEN')).toThrow();
-    expect(() => secretFiles(secrets, `${RECIPIENT}\nFLUVO_OPERATOR_KEY=x`)).toThrow();
+    expect(() => secretFiles(secrets, `${RECIPIENT}\nFLOVU_OPERATOR_KEY=x`)).toThrow();
   });
 });
 
@@ -209,14 +209,20 @@ describe('composeEnvironment', () => {
     const env = composeEnvironment(
       {
         PATH: '/bin',
-        FLUVO_APP_PASSWORD: 'x',
+        FLOVU_APP_PASSWORD: 'x',
         PGHOST: 'y',
         COMPOSE_PROFILES: 'ops',
         DOCKER_HOST: 'z',
       },
-      { FLUVO_SECRETS_DIR: '/tmp/s' },
+      { FLOVU_SECRETS_DIR: '/tmp/s' },
     );
-    expect(env).toEqual({ PATH: '/bin', FLUVO_SECRETS_DIR: '/tmp/s' });
+    expect(env).toEqual({ PATH: '/bin', FLOVU_SECRETS_DIR: '/tmp/s' });
+  });
+
+  it('lässt auch Werte unter den alten Namen außen vor (ADR 0063)', () => {
+    expect(composeEnvironment({ PATH: '/bin', FLUVO_HSTS_SECONDS: '1' }, {})).toEqual({
+      PATH: '/bin',
+    });
   });
 });
 
@@ -329,11 +335,11 @@ describe('publishedPortFindings', () => {
 describe('leakFindings', () => {
   it('nennt nur den Namen eines Werts, der im Text steht', () => {
     const findings = leakFindings('Protokoll app', 'start ... abc123 ...', {
-      FLUVO_APP_PASSWORD: 'abc123',
+      FLOVU_APP_PASSWORD: 'abc123',
       POSTGRES_PASSWORD: 'zzz999',
       EMPTY: '',
     });
-    expect(findings).toEqual(['Protokoll app enthält FLUVO_APP_PASSWORD']);
+    expect(findings).toEqual(['Protokoll app enthält FLOVU_APP_PASSWORD']);
   });
 });
 

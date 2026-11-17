@@ -46,7 +46,7 @@ export async function runRequeueDispatch(
 ): Promise<number> {
   const args = parseRequeueDispatchArgs(argv, {
     PGHOST: env['PGHOST'],
-    FLUVO_OPS_CONTEXT: env['FLUVO_OPS_CONTEXT'],
+    FLOVU_OPS_CONTEXT: env['FLOVU_OPS_CONTEXT'],
   });
   if (!args.ok) return rejectArgs(args, io);
 

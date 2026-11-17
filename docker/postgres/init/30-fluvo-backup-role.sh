@@ -2,7 +2,7 @@
 # Nur lesende Sicherungsrolle (ADR 0062 D3). Läuft beim ersten Start mit leerem Datenverzeichnis nach
 # 20-fluvo-roles.sh; für eine bestehende Instanz startet der Betreiber es einmal von Hand im
 # Datenbank-Container (dort als Superuser `postgres`):
-#   docker compose exec -T -e FLUVO_BACKUP_PASSWORD db bash -s < docker/postgres/init/30-fluvo-backup-role.sh
+#   docker compose exec -T -e FLOVU_BACKUP_PASSWORD db bash -s < docker/postgres/init/30-fluvo-backup-role.sh
 # Wiederholbar: legt die Rolle an, falls sie fehlt, und setzt sonst alle Eigenschaften genau so.
 #
 # Die Rolle `fluvo_backup`:
@@ -16,13 +16,13 @@
 # (:'…'), es werden keine SQL-Strings zusammengesetzt.
 set -euo pipefail
 
-: "${FLUVO_DB_NAME:?}" "${FLUVO_BACKUP_PASSWORD:?}"
-FLUVO_BACKUP_USER="${FLUVO_BACKUP_USER:-fluvo_backup}"
+: "${FLOVU_DB_NAME:?}" "${FLOVU_BACKUP_PASSWORD:?}"
+FLOVU_BACKUP_USER="${FLOVU_BACKUP_USER:-fluvo_backup}"
 
 psql --no-psqlrc -v ON_ERROR_STOP=1 --username "${POSTGRES_USER:-postgres}" --dbname postgres \
-  -v db_name="$FLUVO_DB_NAME" \
-  -v backup_user="$FLUVO_BACKUP_USER" \
-  -v backup_password="$FLUVO_BACKUP_PASSWORD" <<'SQL'
+  -v db_name="$FLOVU_DB_NAME" \
+  -v backup_user="$FLOVU_BACKUP_USER" \
+  -v backup_password="$FLOVU_BACKUP_PASSWORD" <<'SQL'
 SELECT NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'backup_user') AS create_role \gset
 \if :create_role
 CREATE ROLE :"backup_user";

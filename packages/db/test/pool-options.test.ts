@@ -16,11 +16,11 @@ describe('poolOptions', () => {
         PGHOST: 'db.internal',
         PGPORT: '5433',
         PGDATABASE: 'fluvo',
-        FLUVO_APP_USER: 'fluvo_app',
-        FLUVO_APP_PASSWORD: 'secret-value',
-        FLUVO_PG_POOL_MAX: '3',
-        FLUVO_LOCK_TIMEOUT_MS: '4000',
-        FLUVO_STATEMENT_TIMEOUT_MS: '12000',
+        FLOVU_APP_USER: 'fluvo_app',
+        FLOVU_APP_PASSWORD: 'secret-value',
+        FLOVU_PG_POOL_MAX: '3',
+        FLOVU_LOCK_TIMEOUT_MS: '4000',
+        FLOVU_STATEMENT_TIMEOUT_MS: '12000',
       }),
     );
     expect(options).toEqual({
@@ -53,8 +53,8 @@ describe('poolOptions', () => {
     const options = poolOptions(
       resolvePoolConfig({
         VITEST: 'true',
-        FLUVO_STATEMENT_TIMEOUT_MS: '500',
-        FLUVO_QUERY_TIMEOUT_BUFFER_MS: '100',
+        FLOVU_STATEMENT_TIMEOUT_MS: '500',
+        FLOVU_QUERY_TIMEOUT_BUFFER_MS: '100',
       }),
     );
     expect(options.query_timeout).toBe(600);
@@ -62,8 +62,8 @@ describe('poolOptions', () => {
 
   // Der Puffer ist die einzige Stellschraube: das Client-Limit kann so nie vor dem Server-Limit greifen.
   it('lehnt einen Puffer von null ab, damit der Server immer zuerst abbrechen darf', () => {
-    expect(() => resolvePoolConfig({ VITEST: 'true', FLUVO_QUERY_TIMEOUT_BUFFER_MS: '0' })).toThrow(
-      /FLUVO_QUERY_TIMEOUT_BUFFER_MS/,
+    expect(() => resolvePoolConfig({ VITEST: 'true', FLOVU_QUERY_TIMEOUT_BUFFER_MS: '0' })).toThrow(
+      /FLOVU_QUERY_TIMEOUT_BUFFER_MS/,
     );
   });
 

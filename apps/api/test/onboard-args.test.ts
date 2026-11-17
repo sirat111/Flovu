@@ -158,7 +158,7 @@ describe('parseOnboardArgs inside the server container', () => {
     expect(
       parseOnboardArgs(['--dir', DIR, '--apply'], {
         PGHOST: 'db',
-        FLUVO_OPS_CONTEXT: 'server-container',
+        FLOVU_OPS_CONTEXT: 'server-container',
       }),
     ).toMatchObject({ ok: true });
     expect(parseOnboardArgs(['--dir', DIR, '--apply'], { PGHOST: 'db' })).toEqual({
@@ -171,7 +171,7 @@ describe('parseOnboardArgs inside the server container', () => {
     expect(
       parseOnboardArgs(['--dir', DIR, '--apply'], {
         PGHOST: 'localhost',
-        FLUVO_OPS_CONTEXT: 'server',
+        FLOVU_OPS_CONTEXT: 'server',
       }),
     ).toEqual({
       ok: false,

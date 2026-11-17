@@ -456,7 +456,7 @@ function proxyGateFor(options: BuildAppOptions, now: () => Date): ProxyGate | un
 
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const deps = options.deps ?? defaultDeps();
-  const allowedOrigins = options.corsOrigins ?? corsOriginsFromEnv(process.env.FLUVO_CORS_ORIGINS);
+  const allowedOrigins = options.corsOrigins ?? corsOriginsFromEnv(process.env.FLOVU_CORS_ORIGINS);
   const staticDir = options.staticDir;
   // Eine Drossel-Instanz je App: ihr Zustand lebt im Prozess und wird von allen Requests geteilt.
   const throttle = createThrottle(options.throttle ?? DEFAULT_THROTTLE);

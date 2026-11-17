@@ -5,6 +5,10 @@ import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { resolveAppVersion } from './src/pwa/app-version-source';
 import { pwaOptions } from './src/pwa/pwa-config';
+import { assertNoLegacyEnv } from '@fluvo/schemas/legacy-env';
+
+// Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
+assertNoLegacyEnv(process.env);
 
 // Das Design-System liegt bewusst nur einmal unter docs/ (Quelle der Wahrheit, ADR 0032). Die App
 // bindet tokens.css/bausteine.css direkt von dort ein — ueber diesen Alias, nicht als Kopie.
@@ -29,8 +33,8 @@ function readGitSha(): string | null {
 export default defineConfig({
   plugins: [react(), VitePWA(pwaOptions)],
   define: {
-    __FLUVO_APP_VERSION__: JSON.stringify(
-      resolveAppVersion(process.env.FLUVO_APP_VERSION, readGitSha),
+    __FLOVU_APP_VERSION__: JSON.stringify(
+      resolveAppVersion(process.env.FLOVU_APP_VERSION, readGitSha),
     ),
   },
   resolve: {

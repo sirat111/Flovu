@@ -1,6 +1,6 @@
 // Pool-Groesse >= 2 ERZWINGEN, bevor das erste withTenant den (lazy) Pool erzeugt — sonst liefen die
 // beiden Einlöse-Versuche seriell und das Rennen um `used_at` waere nie belastet.
-process.env['FLUVO_PG_POOL_MAX'] = '2';
+process.env['FLOVU_PG_POOL_MAX'] = '2';
 
 import { redeemInvitation } from '@fluvo/core';
 import { createHash, randomUUID } from 'node:crypto';

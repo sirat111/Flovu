@@ -49,14 +49,28 @@ Diese Namen stehen darin:
 | `PGPORT` | Port, über den die Datenbank erreichbar ist |
 | `PGDATABASE` | Name der Datenbank |
 | `POSTGRES_PASSWORD` | Passwort des Superusers — nur für die Ersteinrichtung im Container, die Anwendung nutzt ihn nie |
-| `FLUVO_APP_USER` | Name der Laufzeitrolle (siehe Abschnitt 4) |
-| `FLUVO_APP_PASSWORD` | Passwort der Laufzeitrolle |
-| `FLUVO_MIGRATOR_USER` | Name der Eigentümer-Rolle (siehe Abschnitt 4) |
-| `FLUVO_MIGRATOR_PASSWORD` | Passwort der Eigentümer-Rolle |
-| `FLUVO_BACKUP_USER` | Name der Sicherungsrolle (`fluvo_backup`, siehe Abschnitt 4) |
-| `FLUVO_BACKUP_PASSWORD` | Passwort der Sicherungsrolle |
+| `FLOVU_APP_USER` | Name der Laufzeitrolle (siehe Abschnitt 4) |
+| `FLOVU_APP_PASSWORD` | Passwort der Laufzeitrolle |
+| `FLOVU_MIGRATOR_USER` | Name der Eigentümer-Rolle (siehe Abschnitt 4) |
+| `FLOVU_MIGRATOR_PASSWORD` | Passwort der Eigentümer-Rolle |
+| `FLOVU_BACKUP_USER` | Name der Sicherungsrolle (`fluvo_backup`, siehe Abschnitt 4) |
+| `FLOVU_BACKUP_PASSWORD` | Passwort der Sicherungsrolle |
 
 > **Wichtig:** `.env`-Dateien fasst nur du an. Agenten dürfen sie nie lesen oder schreiben.
+
+### Einstellungsnamen `FLOVU_*` und die Startsperre
+
+Seit der Umbenennung in „flovu“ ([ADR 0063](decisions/0063-produktname-flovu.md)) beginnt jede eigene Einstellung mit `FLOVU_`. Steht noch ein alter Name `FLUVO_…` in der Umgebung, bricht jeder Start ab: Server, Betreiber-Befehle, Sicherung, Demo, Bau und Werkzeuge. Die Meldung nennt nur die Namen, nie Werte. So läuft nichts still mit Vorgabewerten weiter. Die Sperre bleibt dauerhaft.
+
+Eine alte Datei stellst du so um:
+
+```bash
+pnpm env:rename .env
+```
+
+Der Befehl benennt nur die Schlüssel um, gibt nur Namen und Anzahl aus und legt vorher `.env.bak-flovu` an (von Git ausgeschlossen, enthält die alten Werte: nach dem Prüfen löschen). Ein zweiter Lauf ändert nichts. Stehen alter und neuer Name einer Einstellung zugleich in der Datei, bricht er ab, und du entscheidest von Hand.
+
+**Bleibt `fluvo`**, weil es gespeichert ist oder Wächter echte Daten daran erkennen: Rollen `fluvo_app`, `fluvo_migrator`, `fluvo_backup`, `fluvo_probe`; Datenbanknamen; Compose-Projekt, Volume und Netz; Ordner der Pilot-Kopie und der Sicherungen samt Hook-Mustern; Cookie `fluvo_session`; Browser-Speicher der Tablets; Namen der Sicherungsdateien; Sperr-Schlüssel der Sicherung; Namen der Wegwerf-Container; `realm="fluvo"` des Druckers; `FLUVO_BUSINESS_BRAIN` (nur der Sitzungs-Hook). Die Begründung je Name steht in [AP-170](arbeitspakete/AP-170-betriebsnamen-flovu.md).
 
 ---
 
@@ -136,7 +150,7 @@ pnpm check:throwaway
 pnpm test:e2e
 ```
 
-> Der Lauf startet seinen eigenen Server auf Port 4178. Läuft dort schon ein Vorführ-Server (z. B. `serve-lokal`), den Ende-zu-Ende-Lauf auf einen freien Port legen: `FLUVO_E2E_PORT=4179 pnpm test:e2e` (Git Bash) bzw. `$env:FLUVO_E2E_PORT='4179'; pnpm test:e2e` (PowerShell). Erlaubt sind 1–65535, sonst bricht der Lauf mit einer Meldung ab. Die Datenbank bleibt geteilt: der Lauf setzt per `pnpm seed` die Testdaten neu, die der Vorführ-Server dann ebenfalls sieht. Danach das Vorführ-Tablet neu einrichten (neuer Geräte-Code, neu anmelden) — alte Sitzungen und der alte Code gelten nicht mehr.
+> Der Lauf startet seinen eigenen Server auf Port 4178. Läuft dort schon ein Vorführ-Server (z. B. `serve-lokal`), den Ende-zu-Ende-Lauf auf einen freien Port legen: `FLOVU_E2E_PORT=4179 pnpm test:e2e` (Git Bash) bzw. `$env:FLOVU_E2E_PORT='4179'; pnpm test:e2e` (PowerShell). Erlaubt sind 1–65535, sonst bricht der Lauf mit einer Meldung ab. Die Datenbank bleibt geteilt: der Lauf setzt per `pnpm seed` die Testdaten neu, die der Vorführ-Server dann ebenfalls sieht. Danach das Vorführ-Tablet neu einrichten (neuer Geräte-Code, neu anmelden) — alte Sitzungen und der alte Code gelten nicht mehr.
 
 > E2E-Tests, `pnpm demo`, `pnpm seed` und `pnpm test:db` teilen sich **dieselbe** lokale Datenbank — nie gleichzeitig laufen lassen.
 
@@ -201,7 +215,7 @@ Eine „Rolle" ist ein Datenbank-Benutzer mit bestimmten Rechten.
 
 - **`fluvo_migrator`** — die **Eigentümer-Rolle**. Ihr gehört die Datenbank, sie legt Tabellen an und führt Migrationen aus (Migration = ein Schritt, der die Struktur der Datenbank verändert).
 - **`fluvo_app`** — die **Laufzeitrolle**, mit der die Anwendung im Betrieb arbeitet. Sie hat bewusst keine Sonderrechte und darf die Zeilen-Sicherheit (Row-Level-Security, die jede Zeile einem Tenant zuordnet) **nicht** umgehen. So ist sichergestellt, dass die Mandantentrennung wirklich greift.
-- **`fluvo_backup`** — die **Sicherungsrolle** ([ADR 0062](decisions/0062-sicherung-zugang-ort-zeitplan.md)). Sie darf alles lesen, auch über alle Restaurants hinweg, aber nichts schreiben; nur der Sicherungs-Container meldet sich mit ihr an. Eine Datenbank, die vor ihrer Einführung angelegt wurde, bekommt sie einmal mit `pnpm db:backup-role` (vorher `FLUVO_BACKUP_USER` und `FLUVO_BACKUP_PASSWORD` in `.env` eintragen); ohne sie scheitern die DB-Tests der Sicherung mit einem Hinweis.
+- **`fluvo_backup`** — die **Sicherungsrolle** ([ADR 0062](decisions/0062-sicherung-zugang-ort-zeitplan.md)). Sie darf alles lesen, auch über alle Restaurants hinweg, aber nichts schreiben; nur der Sicherungs-Container meldet sich mit ihr an. Eine Datenbank, die vor ihrer Einführung angelegt wurde, bekommt sie einmal mit `pnpm db:backup-role` (vorher `FLOVU_BACKUP_USER` und `FLOVU_BACKUP_PASSWORD` in `.env` eintragen); ohne sie scheitern die DB-Tests der Sicherung mit einem Hinweis.
 
 PostGIS ist aktiv. Die Datenbank ist nur von deinem eigenen Rechner erreichbar (Adresse `127.0.0.1`), nie aus dem Netz.
 
@@ -225,7 +239,7 @@ pnpm db:generate
 pnpm db:migrate
 ```
 
-drizzle-kit lädt die `.env` **nicht** selbst — es erwartet die Datenbank-Variablen in der Umgebung. Deshalb reichen die beiden Skripte sie über `node --env-file=../../.env` herein (so bekommt drizzle-kit `PGHOST`, `FLUVO_MIGRATOR_USER` usw.). Die Migrationen laufen als Eigentümer-Rolle `fluvo_migrator`.
+drizzle-kit lädt die `.env` **nicht** selbst — es erwartet die Datenbank-Variablen in der Umgebung. Deshalb reichen die beiden Skripte sie über `node --env-file=../../.env` herein (so bekommt drizzle-kit `PGHOST`, `FLOVU_MIGRATOR_USER` usw.). Die Migrationen laufen als Eigentümer-Rolle `fluvo_migrator`.
 
 **Ein einziger Runner, ein Ledger (seit AP-018).** Welche Migrationen schon gelaufen sind, merkt sich drizzles eigene Ledger-Tabelle `drizzle.__drizzle_migrations` — der Datenbank-Abgleich läuft **ausschließlich** über drizzles `migrate`. Es gibt **keinen** zweiten, selbstgebauten Mechanismus daneben. Auch das **Test-Setup** (`packages/db/test/global-setup.db.ts`) nutzt denselben `migrate`-Runner: es verwirft zuvor die fluvo-Tabellen **samt** dem Ledger und baut deterministisch aus den Migrationsdateien neu auf. So kann eine neue Migration nicht „halb" gelten und die Läufe hängen nicht an angesammelten Zeilen.
 
@@ -259,7 +273,7 @@ Das Skript (`apps/api/demo/demo.ts`) führt in 27 Abschnitten durch den ganzen W
 
 > **`pnpm serve:e2e`** ist `pnpm seed && pnpm serve` in einem: es setzt die Testdaten frisch und startet dann den Server. Weil beim Start `pnpm seed` läuft, wird ein **vorher notierter Geräte-Code ungültig** — nach einem `serve:e2e`-Start das Vorführ-Tablet neu einrichten (neuen Code aus der Seed-Ausgabe nehmen, neu anmelden). **Für die Vorführung:** Der Server merkt sich die ausgelieferten Dateinamen **beim Start**; ein bereits laufender Vorführ-Server (z. B. auf Port 8443) liefert nach einem neuen Build deshalb **weiter die alten Dateinamen** aus, bis er neu gestartet wird (Q63) — unabhängig vom Service-Worker-Cache.
 
-> **Neue App-Fassung aufs Tablet (Q63):** Nach einem neuen Build den Server neu starten; den Rest erledigt die App. Sie fragt alle 5 Minuten und bei jeder Rückkehr ans Tablet nach einer neuen Fassung und übernimmt sie von selbst, sobald nichts offen ist und 30 Sekunden niemand das Tablet berührt hat. Solange etwas offen ist, steht unten rechts „Neue Fassung wartet, bis nichts mehr offen ist.“; erzwungen wird nichts. Während der 30 Sekunden steht dort „Die App lädt gleich neu.“, ein Vorleser hört es einmal. Steht dort „Aktualisierung klemmt, bitte melden.“, kommt keine neue Fassung an: Die Registrierung ist gescheitert, drei Prüfungen nacheinander schlugen fehl (auch bei längerem Ausfall, die nächste gelungene Prüfung nimmt es zurück), oder eine gerufene Fassung wurde binnen 60 Sekunden nicht aktiv; den Grund nennt die Browser-Konsole. Welche Fassung läuft, steht daneben („Fassung 99f03f3“): beim Bauen `FLUVO_APP_VERSION`, sonst der kurze Git-Stand, sonst `dev`. Zwei Bauten desselben Commits unterscheidet nur ein gesetztes `FLUVO_APP_VERSION`. **Einmalig von Hand:** Ein Tablet, das noch eine Fassung ohne diese Übernahme zeigt (keine „Fassung“ in der Leiste), bekommt die erste neue Fassung nur, wenn die App einmal aus der Übersicht der letzten Apps weggewischt wird.
+> **Neue App-Fassung aufs Tablet (Q63):** Nach einem neuen Build den Server neu starten; den Rest erledigt die App. Sie fragt alle 5 Minuten und bei jeder Rückkehr ans Tablet nach einer neuen Fassung und übernimmt sie von selbst, sobald nichts offen ist und 30 Sekunden niemand das Tablet berührt hat. Solange etwas offen ist, steht unten rechts „Neue Fassung wartet, bis nichts mehr offen ist.“; erzwungen wird nichts. Während der 30 Sekunden steht dort „Die App lädt gleich neu.“, ein Vorleser hört es einmal. Steht dort „Aktualisierung klemmt, bitte melden.“, kommt keine neue Fassung an: Die Registrierung ist gescheitert, drei Prüfungen nacheinander schlugen fehl (auch bei längerem Ausfall, die nächste gelungene Prüfung nimmt es zurück), oder eine gerufene Fassung wurde binnen 60 Sekunden nicht aktiv; den Grund nennt die Browser-Konsole. Welche Fassung läuft, steht daneben („Fassung 99f03f3“): beim Bauen `FLOVU_APP_VERSION`, sonst der kurze Git-Stand, sonst `dev`. Zwei Bauten desselben Commits unterscheidet nur ein gesetztes `FLOVU_APP_VERSION`. **Einmalig von Hand:** Ein Tablet, das noch eine Fassung ohne diese Übernahme zeigt (keine „Fassung“ in der Leiste), bekommt die erste neue Fassung nur, wenn die App einmal aus der Übersicht der letzten Apps weggewischt wird.
 
 ### Ein echtes Restaurant anlegen: `pnpm tenant:create`
 
@@ -392,14 +406,14 @@ docker build --target ops -t fluvo-ops:local .
 
 Lokal nur gegen eine **Wegwerf-Datenbank**: ein eigener Container aus demselben PostGIS-Image wie in `docker-compose.yml`, in einem eigenen Docker-Netz, mit frisch erzeugten Zugangsdaten und den Rollen aus `docker/postgres/init/20-fluvo-roles.sh` — nie die Entwicklungs-Datenbank, nie die Pilot-Kopie. Der Zugang kommt aus der Umgebung des Aufrufs, nicht aus der `.env`: `PGHOST` ist der Name des Datenbank-Containers, `PGPORT` 5432, dazu die Rollen-Zugänge, und `--network` nennt das Netz. Der Datenbankname muss auf `_image_check` enden (z. B. `fluvo_image_check`), sonst bricht die Prüfung ab, bevor sie einen Container startet. Den Datenbank-Container mit `--rm` und `--tmpfs /var/lib/postgresql/data` starten: Das PostGIS-Image legt für diesen Ordner sonst ein anonymes Volume an, das liegen bliebe; so liegen die Daten nur im Speicher, und `docker stop` entfernt alles (in Git Bash dazu `MSYS_NO_PATHCONV=1`, sonst wird der Pfad umgeschrieben). Danach noch das Netz entfernen.
 
-**Vorführen:** Mit laufender Datenbank (`pnpm db:up`) und dem mkcert-Zertifikat aus [betrieb-tablet-vorfuehrung.md](betrieb-tablet-vorfuehrung.md) startet `pnpm image:serve` das Image `fluvo-app:local`. Erreichbar ist es nur auf diesem Rechner unter `https://localhost:8443`. `FLUVO_TLS_CERT_FILE` und `FLUVO_TLS_KEY_FILE` müssen gesetzt sein — in der `.env` oder beim Start im Terminal; im Terminal gesetzte Werte haben Vorrang vor der `.env`:
+**Vorführen:** Mit laufender Datenbank (`pnpm db:up`) und dem mkcert-Zertifikat aus [betrieb-tablet-vorfuehrung.md](betrieb-tablet-vorfuehrung.md) startet `pnpm image:serve` das Image `fluvo-app:local`. Erreichbar ist es nur auf diesem Rechner unter `https://localhost:8443`. `FLOVU_TLS_CERT_FILE` und `FLOVU_TLS_KEY_FILE` müssen gesetzt sein — in der `.env` oder beim Start im Terminal; im Terminal gesetzte Werte haben Vorrang vor der `.env`:
 
 ```
-$env:FLUVO_TLS_CERT_FILE='C:\Users\<du>\.fluvo-certs\fluvo.pem'; $env:FLUVO_TLS_KEY_FILE='C:\Users\<du>\.fluvo-certs\fluvo-key.pem'; pnpm image:serve
-FLUVO_TLS_CERT_FILE='C:\Users\<du>\.fluvo-certs\fluvo.pem' FLUVO_TLS_KEY_FILE='C:\Users\<du>\.fluvo-certs\fluvo-key.pem' pnpm image:serve
+$env:FLOVU_TLS_CERT_FILE='C:\Users\<du>\.fluvo-certs\fluvo.pem'; $env:FLOVU_TLS_KEY_FILE='C:\Users\<du>\.fluvo-certs\fluvo-key.pem'; pnpm image:serve
+FLOVU_TLS_CERT_FILE='C:\Users\<du>\.fluvo-certs\fluvo.pem' FLOVU_TLS_KEY_FILE='C:\Users\<du>\.fluvo-certs\fluvo-key.pem' pnpm image:serve
 ```
 
-Die erste Zeile gilt für PowerShell, die zweite für Git Bash. Für die Anmeldung am Gerät braucht man einen Geräte-Code aus der Ausgabe von `pnpm seed` — vorher anlegen, nicht während der Server läuft. Endet der Container mit einem Fehler, nennt das Werkzeug den Exit-Code; die Ursache steht in den Zeilen darüber (mit `FLUVO_LOG_LEVEL=silent` schweigt der Server). Der Container bekommt aus der `.env` nur den Zugang der Laufzeitrolle, den Datenbanknamen und die Zertifikat-Pfade (Zertifikat nur lesbar eingehängt), nie den Umbau-Zugang. Beenden mit Strg+C. Auf einem Linux-Rechner muss die eingehängte Schlüsseldatei für den Nutzer mit der uid 1000 lesbar sein (unter Docker Desktop für Windows ist sie das immer).
+Die erste Zeile gilt für PowerShell, die zweite für Git Bash. Für die Anmeldung am Gerät braucht man einen Geräte-Code aus der Ausgabe von `pnpm seed` — vorher anlegen, nicht während der Server läuft. Endet der Container mit einem Fehler, nennt das Werkzeug den Exit-Code; die Ursache steht in den Zeilen darüber (mit `FLOVU_LOG_LEVEL=silent` schweigt der Server). Der Container bekommt aus der `.env` nur den Zugang der Laufzeitrolle, den Datenbanknamen und die Zertifikat-Pfade (Zertifikat nur lesbar eingehängt), nie den Umbau-Zugang. Beenden mit Strg+C. Auf einem Linux-Rechner muss die eingehängte Schlüsseldatei für den Nutzer mit der uid 1000 lesbar sein (unter Docker Desktop für Windows ist sie das immer).
 
 **Hinter dem Türsteher** ([ADR 0061](decisions/0061-betrieb-hinter-dem-tuersteher.md)): Die Einstellungen des Türstehers (Traefik) liegen in `deploy/proxy/`. `pnpm check:proxy` prüft sie in Docker mit einem Stellvertreter statt fluvo: echte Absender-Adresse für IPv4 und IPv6 trotz gefälschter Angabe, Rechnername unverändert, HSTS und Sicherheits-Header, Port 80 (`/api` → 403, Seiten → HTTPS), getrennte Bremsen je Absender und je IPv6-/64, getrennte Töpfe für Drucker und übrigen Verkehr, Protokoll ohne Adressen. Dauer rund eine halbe Minute, nicht Teil von `pnpm check`; die CI macht es bei Pull Requests, die den Türsteher berühren (`.github/workflows/proxy.yml`). `pnpm proxy:serve [image]` zeigt das gebaute Image `fluvo-app:local` in der Betriebsart `proxy` hinter dem Türsteher unter `https://127.0.0.1:8443` (Port 8080 für Klartext) — Voraussetzungen wie bei `pnpm image:serve`, das mkcert-Zertifikat ist optional. Bewusst die IP-Adresse statt `localhost`: Für eine IP-Adresse merkt sich der Browser HSTS nicht.
 
@@ -430,7 +444,7 @@ pnpm server:serve
 1. **Host-Dateien einspielen:** `deploy/server/host/daemon.json` nach `/etc/docker/daemon.json`, danach Docker neu starten; `deploy/server/host/journald-fluvo.conf` nach `/etc/systemd/journald.conf.d/fluvo.conf`, danach journald neu starten. (daemon.json stellt journald als Protokolltreiber ein; die journald-Datei löscht Protokolle mit IDs zusätzlich nach Zeit.)
 2. **Auslagerungsdatei (swap) ausschalten oder verschlüsseln.** Grund: Die Wegwerf-Probe der Sicherung hält entschlüsselte Daten im Arbeitsspeicher; eine unverschlüsselte Auslagerungsdatei könnte sie auf die Platte schreiben. Ausschalten mit `swapoff -a` und den swap-Eintrag aus `/etc/fstab` entfernen (sonst kommt er beim Neustart zurück); `swapon --show` muss danach leer sein.
 3. **Firewall auf dem Server:** eingehend nur **22** (SSH), **80** und **443** zulassen. Wichtig: Docker umgeht die Regeln von `ufw`/`iptables` für veröffentlichte Ports — deshalb veröffentlicht in der Aufstellung nur der Türsteher Ports, und nur diese drei brauchen eine Freigabe (ADR 0064).
-4. **Ordner für die Zertifikatsablage des Türstehers einmal anlegen**, mit dem Befehl aus dem Kopf von `deploy/server/compose.yml` (`install -d -o 65532 -g 65532 -m 700 <FLUVO_ACME_DIR>`). Ein Ordner statt eines benannten Volumes, damit der Türsteher dort schreiben darf und die Zertifikate ein Entfernen der Volumes überstehen.
+4. **Ordner für die Zertifikatsablage des Türstehers einmal anlegen**, mit dem Befehl aus dem Kopf von `deploy/server/compose.yml` (`install -d -o 65532 -g 65532 -m 700 <FLOVU_ACME_DIR>`). Ein Ordner statt eines benannten Volumes, damit der Türsteher dort schreiben darf und die Zertifikate ein Entfernen der Volumes überstehen.
 5. **Geheimnis-Dateien je Dienst anlegen:** aus `deploy/server/secrets.example/` kopieren und mit **frisch erzeugten** Werten füllen, je Server eigene, nie wiederverwendete Passwörter, Dateirechte **600** (nur der Eigentümer liest). Welche Werte über mehrere Dateien **übereinstimmen** müssen, steht als Kommentar in den Beispieldateien. Hinweis: Die Werte sind später in `docker inspect` sichtbar — der Schutz ist allein der Zugang zum Server, nicht die Datei.
 
 #### Umbau und Betreiber-Befehle auf dem Server
@@ -441,7 +455,7 @@ Datenbank-Umbauten (Migrationen) und die Betreiber-Skripte laufen in einem **kur
 docker compose run --rm ops node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/migrate.ts
 ```
 
-Die übrigen Betreiber-Befehle (`create-tenant`, `onboard`, `register-printer`, `requeue-dispatch`) laufen ebenso über `docker compose run --rm ops …`, und die Kennung `FLUVO_OPS_CONTEXT=server-container` muss gesetzt sein (steht in `compose.yml`), sonst lehnt die Schranke den Datenbank-Rechner `db` ab.
+Die übrigen Betreiber-Befehle (`create-tenant`, `onboard`, `register-printer`, `requeue-dispatch`) laufen ebenso über `docker compose run --rm ops …`, und die Kennung `FLOVU_OPS_CONTEXT=server-container` muss gesetzt sein (steht in `compose.yml`), sonst lehnt die Schranke den Datenbank-Rechner `db` ab.
 
 > **Der Server startet nur, wenn alle Migrationen gelaufen sind.** Fehlt eine, bricht das Programm ab und Docker versucht es erneut. Nach einem Update deshalb erst den Umbau fahren; lokal heißt das wie bisher: nach einem `git pull` `pnpm db:migrate`.
 
@@ -459,10 +473,10 @@ Der **Deploy-Befehl** selbst (neue Fassung aufspielen, „zurück") folgt als ei
 
 Der Datenbank-Pool wird in `packages/db/src/pool.ts` erst beim ersten Zugriff gebaut; die Umgebung wird dabei einmal mit Zod geprüft (`resolvePoolConfig`):
 
-- **Im Betrieb** sind `PGHOST`, `PGPORT`, `PGDATABASE`, `FLUVO_APP_USER`, `FLUVO_APP_PASSWORD` **Pflicht — ohne Default**. Fehlt ein Wert, scheitert der Start **laut** und nennt die fehlenden Variablennamen (nie Werte/Geheimnisse). Es gibt **keinen** stillen Rückfall auf eine Default-Datenbank oder ein leeres Passwort (`.claude/rules/security.md`).
+- **Im Betrieb** sind `PGHOST`, `PGPORT`, `PGDATABASE`, `FLOVU_APP_USER`, `FLOVU_APP_PASSWORD` **Pflicht — ohne Default**. Fehlt ein Wert, scheitert der Start **laut** und nennt die fehlenden Variablennamen (nie Werte/Geheimnisse). Es gibt **keinen** stillen Rückfall auf eine Default-Datenbank oder ein leeres Passwort (`.claude/rules/security.md`).
 - **Sichere lokale Test-Defaults** (u. a. DB `fluvo_test`, Benutzer `fluvo_app`) gelten **nur**, wenn ein echtes Testkennzeichen gesetzt ist: `VITEST=true` **oder** `NODE_ENV=test`. Ein leer gesetztes `VITEST` zählt bewusst **nicht**.
-- `FLUVO_PG_POOL_MAX` ist eine **interne, nicht exportierte** Stellschraube für die Pool-Größe. Sie dient den Tests, die Pool-Größe auf 1 zu setzen (damit der Zwei-Tenant-Test über **dieselbe** Verbindung prüft, dass kein Tenant-Kontext überläuft), ohne den Pool selbst zu exportieren.
-- **Zeit-Schranken der Verbindung (seit AP-018):** `FLUVO_LOCK_TIMEOUT_MS` (Standard **5000** = 5 s) und `FLUVO_STATEMENT_TIMEOUT_MS` (Standard **15000** = 15 s) werden als Server-Startoptionen jeder Laufzeit-Verbindung gesetzt. Dadurch hängt eine Pflege-/Bestellaktion nie endlos an einer Zeilensperre, sondern scheitert nach wenigen Sekunden **laut** (SQLSTATE 55P03), und ein Ausreißer-Statement wird nach 15 s abgebrochen. Beide Werte sind positive Ganzzahlen (0 ist bewusst unzulässig, wäre „unbegrenzt"); die DB-Tests setzen ein kurzes `lock_timeout`, um die Sperr-Grenze nachzuweisen. `FLUVO_QUERY_TIMEOUT_BUFFER_MS` (Standard **5000**) ist der Aufschlag für das Limit im Client (`statement_timeout` + Aufschlag); antwortet eine Verbindung bis dahin nicht, wird sie verworfen. Auch diesen Wert verkürzen nur Tests.
+- `FLOVU_PG_POOL_MAX` ist eine **interne, nicht exportierte** Stellschraube für die Pool-Größe. Sie dient den Tests, die Pool-Größe auf 1 zu setzen (damit der Zwei-Tenant-Test über **dieselbe** Verbindung prüft, dass kein Tenant-Kontext überläuft), ohne den Pool selbst zu exportieren.
+- **Zeit-Schranken der Verbindung (seit AP-018):** `FLOVU_LOCK_TIMEOUT_MS` (Standard **5000** = 5 s) und `FLOVU_STATEMENT_TIMEOUT_MS` (Standard **15000** = 15 s) werden als Server-Startoptionen jeder Laufzeit-Verbindung gesetzt. Dadurch hängt eine Pflege-/Bestellaktion nie endlos an einer Zeilensperre, sondern scheitert nach wenigen Sekunden **laut** (SQLSTATE 55P03), und ein Ausreißer-Statement wird nach 15 s abgebrochen. Beide Werte sind positive Ganzzahlen (0 ist bewusst unzulässig, wäre „unbegrenzt"); die DB-Tests setzen ein kurzes `lock_timeout`, um die Sperr-Grenze nachzuweisen. `FLOVU_QUERY_TIMEOUT_BUFFER_MS` (Standard **5000**) ist der Aufschlag für das Limit im Client (`statement_timeout` + Aufschlag); antwortet eine Verbindung bis dahin nicht, wird sie verworfen. Auch diesen Wert verkürzen nur Tests.
 
 ---
 
@@ -520,14 +534,14 @@ Repo in den neuen Ordner klonen, `pnpm install`, `.env` aus `.env.example` anleg
 | `COMPOSE_PROJECT_NAME`                  | `fluvo-pilot` — **Pflicht.** Eigenes Docker-Projekt mit eigenem Speicher (Volume `fluvo-pilot_fluvo-pgdata`). Fehlt der Name, landet die Pilot-Datenbank im Speicher der Entwicklung. Sichern und Zurückspielen verweigern dann den Dienst |
 | `PGDATABASE`                            | `fluvo_pilot`                                                                                                                                                                                                                              |
 | `PGPORT`                                | `5433` (die Entwicklung bleibt auf ihrem Port)                                                                                                                                                                                             |
-| `FLUVO_PORT`                            | `4300` — Port der Pilot-App                                                                                                                                                                                                                |
-| `FLUVO_APP_USER`, `FLUVO_MIGRATOR_USER` | **unverändert** `fluvo_app` und `fluvo_migrator` — die Migrationen vergeben ihre Rechte fest an diese Namen                                                                                                                                |
-| `FLUVO_BACKUP_DIR`                      | Sicherungsordner, siehe unten                                                                                                                                                                                                              |
+| `FLOVU_PORT`                            | `4300` — Port der Pilot-App                                                                                                                                                                                                                |
+| `FLOVU_APP_USER`, `FLOVU_MIGRATOR_USER` | **unverändert** `fluvo_app` und `fluvo_migrator` — die Migrationen vergeben ihre Rechte fest an diese Namen                                                                                                                                |
+| `FLOVU_BACKUP_DIR`                      | Sicherungsordner, siehe unten                                                                                                                                                                                                              |
 | Passwörter                              | eigene, neue Zufallswerte — nicht die der Entwicklung                                                                                                                                                                                      |
 
 Dann `pnpm db:up` (legt beim ersten Start Rollen, Datenbank und Rechte an) und `pnpm db:migrate`.
 
-**Starten:** `pnpm serve` baut die App und startet den Server auf `FLUVO_PORT`. Aufrufen über **`http://pilot.localhost:4300`**. Chrome und Edge leiten jeden Namen `….localhost` auf den eigenen Rechner und behandeln ihn als sichere Verbindung, das Anmelde-Cookie funktioniert also. Der eigene Name ist nötig, weil Browser Cookies nach Rechnername trennen, **nicht nach Port**. Die Entwicklung läuft über `127.0.0.1` (z. B. Port 4178). Riefe man den Pilot ebenfalls über `127.0.0.1` auf, teilten sich beide dasselbe Cookie `fluvo_session` und würden sich gegenseitig abmelden. Mit `pilot.localhost` hat der Pilot sein eigenes.
+**Starten:** `pnpm serve` baut die App und startet den Server auf `FLOVU_PORT`. Aufrufen über **`http://pilot.localhost:4300`**. Chrome und Edge leiten jeden Namen `….localhost` auf den eigenen Rechner und behandeln ihn als sichere Verbindung, das Anmelde-Cookie funktioniert also. Der eigene Name ist nötig, weil Browser Cookies nach Rechnername trennen, **nicht nach Port**. Die Entwicklung läuft über `127.0.0.1` (z. B. Port 4178). Riefe man den Pilot ebenfalls über `127.0.0.1` auf, teilten sich beide dasselbe Cookie `fluvo_session` und würden sich gegenseitig abmelden. Mit `pilot.localhost` hat der Pilot sein eigenes.
 
 ### Was in der Pilot-Kopie verboten ist
 
@@ -550,7 +564,7 @@ New-Item -ItemType Directory "$env:USERPROFILE\fluvo-sicherung"
 icacls "$env:USERPROFILE\fluvo-sicherung" /inheritance:r /grant:r "${env:USERNAME}:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F"
 ```
 
-In der `.env`: `FLUVO_BACKUP_DIR` = der vollständige Pfad dieses Ordners.
+In der `.env`: `FLOVU_BACKUP_DIR` = der vollständige Pfad dieses Ordners.
 
 **Aufbewahrung:** vorläufig die letzten 5 Sicherungen behalten, ältere von Hand löschen. Dazu kommt eine Höchstdauer, nach der auch eine der letzten 5 weg muss — **Höchstdauer: offen, Q10** (Löschfristen, `docs/open-questions.md`).
 

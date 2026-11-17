@@ -13,7 +13,7 @@ export const MIGRATE_USAGE =
 
 export function parseMigrateArgs(
   argv: readonly string[],
-  env: { readonly PGHOST?: string | undefined; readonly FLUVO_OPS_CONTEXT?: string | undefined },
+  env: { readonly PGHOST?: string | undefined; readonly FLOVU_OPS_CONTEXT?: string | undefined },
 ): ParsedMigrateArgs {
   if (argv.length > 0) return { ok: false, error: 'usage' };
   const host = checkDatabaseHost(env);

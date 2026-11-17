@@ -18,7 +18,7 @@ describe('openMaintenanceConnection', () => {
     try {
       const connection = await openMaintenanceConnection({
         ...process.env,
-        FLUVO_MIGRATOR_PASSWORD: WRONG,
+        FLOVU_MIGRATOR_PASSWORD: WRONG,
       });
       await connection.close();
     } catch (error) {

@@ -10,7 +10,7 @@ describe('resolvePoolConfig', () => {
     try {
       // Ein Passwortwert ist gesetzt, Pflichtfelder fehlen: die Meldung nennt die fehlenden
       // Variablennamen, darf aber den Passwort-WERT nicht enthalten (Feldname darf vorkommen).
-      resolvePoolConfig({ FLUVO_APP_PASSWORD: 'super-secret-value' });
+      resolvePoolConfig({ FLOVU_APP_PASSWORD: 'super-secret-value' });
       throw new Error('should have thrown');
     } catch (error) {
       message = error instanceof Error ? error.message : String(error);
@@ -41,8 +41,8 @@ describe('resolvePoolConfig', () => {
       PGHOST: 'db.internal',
       PGPORT: '5432',
       PGDATABASE: 'fluvo',
-      FLUVO_APP_USER: 'fluvo_app',
-      FLUVO_APP_PASSWORD: 'secret-value',
+      FLOVU_APP_USER: 'fluvo_app',
+      FLOVU_APP_PASSWORD: 'secret-value',
     });
     expect(cfg.host).toBe('db.internal');
     expect(cfg.database).toBe('fluvo');

@@ -14,9 +14,9 @@ const ENV = {
   PGHOST: 'localhost',
   PGPORT: '5433',
   PGDATABASE: 'fluvo_beispiel',
-  FLUVO_MIGRATOR_USER: 'fluvo_migrator',
-  FLUVO_MIGRATOR_PASSWORD: 'nur-ein-beispiel',
-  FLUVO_APP_USER: 'fluvo_app',
+  FLOVU_MIGRATOR_USER: 'fluvo_migrator',
+  FLOVU_MIGRATOR_PASSWORD: 'nur-ein-beispiel',
+  FLOVU_APP_USER: 'fluvo_app',
 };
 
 function messageOf(fn: () => unknown): string {
@@ -46,8 +46,8 @@ describe('maintenanceConnectionConfig', () => {
     expect(config.query_timeout).toBe(20000);
     const tuned = maintenanceConnectionConfig({
       ...ENV,
-      FLUVO_LOCK_TIMEOUT_MS: '1000',
-      FLUVO_STATEMENT_TIMEOUT_MS: '3000',
+      FLOVU_LOCK_TIMEOUT_MS: '1000',
+      FLOVU_STATEMENT_TIMEOUT_MS: '3000',
     });
     expect(tuned.options).toBe('-c lock_timeout=1000 -c statement_timeout=3000');
   });
@@ -57,7 +57,7 @@ describe('maintenanceConnectionConfig', () => {
     try {
       maintenanceConnectionConfig({
         PGHOST: 'localhost',
-        FLUVO_MIGRATOR_PASSWORD: 'geheim-beispiel',
+        FLOVU_MIGRATOR_PASSWORD: 'geheim-beispiel',
       });
     } catch (error) {
       caught = error;
@@ -65,7 +65,7 @@ describe('maintenanceConnectionConfig', () => {
     expect(caught).toBeInstanceOf(MaintenanceSetupError);
     const message = caught instanceof Error ? caught.message : '';
     expect(message).toContain('PGDATABASE');
-    expect(message).toContain('FLUVO_MIGRATOR_USER');
+    expect(message).toContain('FLOVU_MIGRATOR_USER');
     expect(message).not.toContain('geheim-beispiel');
     expect(message).not.toContain('localhost');
   });
@@ -80,11 +80,11 @@ describe('maintenanceConnectionConfig', () => {
   // Ein leeres Passwort liesse pg still auf PGPASSWORD oder ~/.pgpass ausweichen.
   it('rejects an empty or missing migrator password', () => {
     expect(
-      messageOf(() => maintenanceConnectionConfig({ ...ENV, FLUVO_MIGRATOR_PASSWORD: '' })),
-    ).toContain('FLUVO_MIGRATOR_PASSWORD');
-    const { FLUVO_MIGRATOR_PASSWORD: _omitted, ...withoutPassword } = ENV;
+      messageOf(() => maintenanceConnectionConfig({ ...ENV, FLOVU_MIGRATOR_PASSWORD: '' })),
+    ).toContain('FLOVU_MIGRATOR_PASSWORD');
+    const { FLOVU_MIGRATOR_PASSWORD: _omitted, ...withoutPassword } = ENV;
     expect(messageOf(() => maintenanceConnectionConfig(withoutPassword))).toContain(
-      'FLUVO_MIGRATOR_PASSWORD',
+      'FLOVU_MIGRATOR_PASSWORD',
     );
   });
 });

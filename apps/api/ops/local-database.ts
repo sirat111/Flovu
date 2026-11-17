@@ -16,10 +16,10 @@ export type DatabaseHostCheck =
 
 export function checkDatabaseHost(env: {
   readonly PGHOST?: string | undefined;
-  readonly FLUVO_OPS_CONTEXT?: string | undefined;
+  readonly FLOVU_OPS_CONTEXT?: string | undefined;
 }): DatabaseHostCheck {
   // Wie bei den übrigen Kennungen der Umgebung zählt leer als nicht gesetzt.
-  const context = env.FLUVO_OPS_CONTEXT ?? '';
+  const context = env.FLOVU_OPS_CONTEXT ?? '';
   // Eine unbekannte Kennung wird abgelehnt statt still übergangen: Ein Tippfehler soll nie die Schranke
   // verschieben.
   if (context !== '' && context !== SERVER_CONTAINER_CONTEXT) {
@@ -38,7 +38,7 @@ export const DATABASE_HOST_MESSAGES: Readonly<
   remote_host:
     'Abbruch: Das Skript arbeitet nur gegen eine Datenbank auf diesem Rechner (PGHOST lokal) oder im Betreiber-Container des Servers gegen db.',
   invalid_ops_context:
-    'Abbruch: FLUVO_OPS_CONTEXT ist unbekannt (erlaubt: leer oder server-container).',
+    'Abbruch: FLOVU_OPS_CONTEXT ist unbekannt (erlaubt: leer oder server-container).',
 };
 
 // Unter einer Testkennung nimmt der Laufzeit-Pool Test-Defaults und arbeitete womoeglich gegen eine

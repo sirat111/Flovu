@@ -35,23 +35,23 @@ function isWatcherUrl(value: string): boolean {
 
 const ErrorReportEnvSchema = z
   .object({
-    FLUVO_ERROR_REPORT_MODE: z.preprocess(blankAsMissing, z.enum(['log', 'watcher']).optional()),
-    FLUVO_ERROR_REPORT_URL: z.preprocess(
+    FLOVU_ERROR_REPORT_MODE: z.preprocess(blankAsMissing, z.enum(['log', 'watcher']).optional()),
+    FLOVU_ERROR_REPORT_URL: z.preprocess(
       blankAsMissing,
       z.string().refine(isWatcherUrl).optional(),
     ),
-    FLUVO_ERROR_REPORT_CONTENT: z.preprocess(
+    FLOVU_ERROR_REPORT_CONTENT: z.preprocess(
       blankAsMissing,
       z.enum(['technical', 'status_only']).optional(),
     ),
-    FLUVO_APP_VERSION: z.preprocess(blankAsMissing, AppVersionSchema.optional()),
-    FLUVO_PREVIOUS_APP_VERSION: z.preprocess(blankAsMissing, AppVersionSchema.optional()),
+    FLOVU_APP_VERSION: z.preprocess(blankAsMissing, AppVersionSchema.optional()),
+    FLOVU_PREVIOUS_APP_VERSION: z.preprocess(blankAsMissing, AppVersionSchema.optional()),
   })
   .superRefine((env, ctx) => {
-    if (env.FLUVO_ERROR_REPORT_MODE === 'watcher' && env.FLUVO_ERROR_REPORT_URL === undefined) {
+    if (env.FLOVU_ERROR_REPORT_MODE === 'watcher' && env.FLOVU_ERROR_REPORT_URL === undefined) {
       ctx.addIssue({
         code: 'custom',
-        path: ['FLUVO_ERROR_REPORT_URL'],
+        path: ['FLOVU_ERROR_REPORT_URL'],
         message: 'fehlt',
       });
     }
@@ -66,18 +66,18 @@ export function parseErrorReportEnv(env: NodeJS.ProcessEnv): ErrorReportConfig {
   }
   const e = parsed.data;
   const versions = {
-    version: e.FLUVO_APP_VERSION ?? 'dev',
-    ...(e.FLUVO_PREVIOUS_APP_VERSION === undefined
+    version: e.FLOVU_APP_VERSION ?? 'dev',
+    ...(e.FLOVU_PREVIOUS_APP_VERSION === undefined
       ? {}
-      : { previousVersion: e.FLUVO_PREVIOUS_APP_VERSION }),
+      : { previousVersion: e.FLOVU_PREVIOUS_APP_VERSION }),
   };
-  if (e.FLUVO_ERROR_REPORT_MODE !== 'watcher' || e.FLUVO_ERROR_REPORT_URL === undefined) {
+  if (e.FLOVU_ERROR_REPORT_MODE !== 'watcher' || e.FLOVU_ERROR_REPORT_URL === undefined) {
     return { mode: 'log', ...versions };
   }
   return {
     mode: 'watcher',
-    url: e.FLUVO_ERROR_REPORT_URL,
-    content: e.FLUVO_ERROR_REPORT_CONTENT ?? 'technical',
+    url: e.FLOVU_ERROR_REPORT_URL,
+    content: e.FLOVU_ERROR_REPORT_CONTENT ?? 'technical',
     ...versions,
   };
 }

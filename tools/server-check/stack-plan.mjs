@@ -42,47 +42,47 @@ export function secretFiles(secrets, ageRecipient) {
   if (!AGE_RECIPIENT.test(ageRecipient)) throw new Error('kein öffentlicher age-Schlüssel');
   return {
     'app.env': envText({
-      FLUVO_APP_PASSWORD: secrets.appPassword,
-      FLUVO_ERROR_REPORT_MODE: '',
-      FLUVO_ERROR_REPORT_URL: '',
-      FLUVO_ERROR_REPORT_CONTENT: '',
+      FLOVU_APP_PASSWORD: secrets.appPassword,
+      FLOVU_ERROR_REPORT_MODE: '',
+      FLOVU_ERROR_REPORT_URL: '',
+      FLOVU_ERROR_REPORT_CONTENT: '',
     }),
     'db.env': envText({
       POSTGRES_PASSWORD: secrets.postgresPassword,
-      FLUVO_APP_PASSWORD: secrets.appPassword,
-      FLUVO_MIGRATOR_PASSWORD: secrets.migratorPassword,
-      FLUVO_BACKUP_PASSWORD: secrets.backupPassword,
+      FLOVU_APP_PASSWORD: secrets.appPassword,
+      FLOVU_MIGRATOR_PASSWORD: secrets.migratorPassword,
+      FLOVU_BACKUP_PASSWORD: secrets.backupPassword,
     }),
     'ops.env': envText({
-      FLUVO_MIGRATOR_PASSWORD: secrets.migratorPassword,
-      FLUVO_APP_PASSWORD: secrets.appPassword,
+      FLOVU_MIGRATOR_PASSWORD: secrets.migratorPassword,
+      FLOVU_APP_PASSWORD: secrets.appPassword,
     }),
     'backup.env': envText({
-      FLUVO_BACKUP_DB_PASSWORD: secrets.backupPassword,
-      FLUVO_BACKUP_PROBE_PASSWORD: secrets.probePostgresPassword,
-      FLUVO_BACKUP_AGE_RECIPIENT: ageRecipient,
-      FLUVO_BACKUP_STORAGE: 'local-only',
-      FLUVO_BACKUP_S3_ENDPOINT: '',
-      FLUVO_BACKUP_S3_REGION: '',
-      FLUVO_BACKUP_S3_BUCKET: '',
-      FLUVO_BACKUP_S3_PREFIX: '',
-      FLUVO_BACKUP_S3_ACCESS_KEY_ID: '',
-      FLUVO_BACKUP_S3_SECRET_ACCESS_KEY: '',
-      FLUVO_BACKUP_HEARTBEAT_URL: '',
-      FLUVO_BACKUP_HEARTBEAT_FAIL_URL: '',
+      FLOVU_BACKUP_DB_PASSWORD: secrets.backupPassword,
+      FLOVU_BACKUP_PROBE_PASSWORD: secrets.probePostgresPassword,
+      FLOVU_BACKUP_AGE_RECIPIENT: ageRecipient,
+      FLOVU_BACKUP_STORAGE: 'local-only',
+      FLOVU_BACKUP_S3_ENDPOINT: '',
+      FLOVU_BACKUP_S3_REGION: '',
+      FLOVU_BACKUP_S3_BUCKET: '',
+      FLOVU_BACKUP_S3_PREFIX: '',
+      FLOVU_BACKUP_S3_ACCESS_KEY_ID: '',
+      FLOVU_BACKUP_S3_SECRET_ACCESS_KEY: '',
+      FLOVU_BACKUP_HEARTBEAT_URL: '',
+      FLOVU_BACKUP_HEARTBEAT_FAIL_URL: '',
     }),
     'backup-probe.env': envText({
       POSTGRES_PASSWORD: secrets.probePostgresPassword,
-      FLUVO_APP_PASSWORD: secrets.probeAppPassword,
-      FLUVO_MIGRATOR_PASSWORD: secrets.probeMigratorPassword,
+      FLOVU_APP_PASSWORD: secrets.probeAppPassword,
+      FLOVU_MIGRATOR_PASSWORD: secrets.probeMigratorPassword,
     }),
   };
 }
 
-/** Umgebung für Compose: eigene FLUVO_*, PG*, COMPOSE_* und DOCKER_* bleiben außen vor. */
+/** Umgebung für Compose: eigene FLOVU_* (auch unter den alten Namen FLUVO_*, ADR 0063), PG*, COMPOSE_* und DOCKER_* bleiben außen vor. */
 export function composeEnvironment(env, values) {
   const own = Object.entries(env).filter(
-    ([name]) => !/^(?:FLUVO_|PG|COMPOSE_|DOCKER_)/i.test(name),
+    ([name]) => !/^(?:FLOVU_|FLUVO_|PG|COMPOSE_|DOCKER_)/i.test(name),
   );
   return { ...Object.fromEntries(own), ...values };
 }

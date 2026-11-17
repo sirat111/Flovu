@@ -39,7 +39,7 @@ describe('resolveAppVersion', () => {
       } catch (error) {
         message = error instanceof Error ? error.message : String(error);
       }
-      expect(message).toContain('FLUVO_APP_VERSION');
+      expect(message).toContain('FLOVU_APP_VERSION');
       expect(message).not.toContain(value);
     },
   );

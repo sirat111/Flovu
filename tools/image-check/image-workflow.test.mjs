@@ -5,8 +5,8 @@ import { TARGETS } from './image-check.mjs';
 
 // Die CI baut jedes Ziel des Dockerfiles einmal, prüft genau das gebaute Image mit
 // tools/image-check/cli.mjs und lädt beim Lauf auf main dieselben Images nach Digest in die Registry
-// (ADR 0059 Frage 3). Die Server-Aufstellung erwartet alle drei: FLUVO_APP_IMAGE, FLUVO_OPS_IMAGE,
-// FLUVO_BACKUP_IMAGE. Geprüft wird der Text der Workflows nach Schritten, nicht nach exakten Zeilen.
+// (ADR 0059 Frage 3). Die Server-Aufstellung erwartet alle drei: FLOVU_APP_IMAGE, FLOVU_OPS_IMAGE,
+// FLOVU_BACKUP_IMAGE. Geprüft wird der Text der Workflows nach Schritten, nicht nach exakten Zeilen.
 
 const read = (relative) => readFileSync(fileURLToPath(new URL(relative, import.meta.url)), 'utf8');
 const imageBuild = read('../../.github/workflows/image-build.yml');

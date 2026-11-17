@@ -14,15 +14,15 @@ describe('parseDatabaseTlsEnv', () => {
   });
 
   it('is off when set to off', () => {
-    expect(parseDatabaseTlsEnv({ FLUVO_PG_TLS: 'off' })).toEqual({
+    expect(parseDatabaseTlsEnv({ FLOVU_PG_TLS: 'off' })).toEqual({
       ok: true,
       tls: { mode: 'off' },
     });
   });
 
-  // Eine Umgebungsdatei mit leerer Zeile `FLUVO_PG_TLS=` soll nicht am Start scheitern.
+  // Eine Umgebungsdatei mit leerer Zeile `FLOVU_PG_TLS=` soll nicht am Start scheitern.
   it('takes empty values as not set', () => {
-    expect(parseDatabaseTlsEnv({ FLUVO_PG_TLS: '', FLUVO_PG_TLS_CA_FILE: '' })).toEqual({
+    expect(parseDatabaseTlsEnv({ FLOVU_PG_TLS: '', FLOVU_PG_TLS_CA_FILE: '' })).toEqual({
       ok: true,
       tls: { mode: 'off' },
     });
@@ -30,7 +30,7 @@ describe('parseDatabaseTlsEnv', () => {
 
   it('verifies against the named certificate authority with verify-full', () => {
     expect(
-      parseDatabaseTlsEnv({ FLUVO_PG_TLS: 'verify-full', FLUVO_PG_TLS_CA_FILE: CA_FILE }),
+      parseDatabaseTlsEnv({ FLOVU_PG_TLS: 'verify-full', FLOVU_PG_TLS_CA_FILE: CA_FILE }),
     ).toEqual({ ok: true, tls: { mode: 'verify-full', caFile: CA_FILE } });
   });
 
@@ -39,38 +39,38 @@ describe('parseDatabaseTlsEnv', () => {
   it.each(['require', 'prefer', 'allow', 'verify-ca', 'disable', 'on', 'VERIFY-FULL', 'Off'])(
     'refuses the mode %s and names only the variable',
     (mode) => {
-      const result = parseDatabaseTlsEnv({ FLUVO_PG_TLS: mode, FLUVO_PG_TLS_CA_FILE: CA_FILE });
-      expect(result).toEqual({ ok: false, fields: ['FLUVO_PG_TLS'] });
+      const result = parseDatabaseTlsEnv({ FLOVU_PG_TLS: mode, FLOVU_PG_TLS_CA_FILE: CA_FILE });
+      expect(result).toEqual({ ok: false, fields: ['FLOVU_PG_TLS'] });
     },
   );
 
   it('requires the certificate file with verify-full', () => {
-    expect(parseDatabaseTlsEnv({ FLUVO_PG_TLS: 'verify-full' })).toEqual({
+    expect(parseDatabaseTlsEnv({ FLOVU_PG_TLS: 'verify-full' })).toEqual({
       ok: false,
-      fields: ['FLUVO_PG_TLS_CA_FILE'],
+      fields: ['FLOVU_PG_TLS_CA_FILE'],
     });
-    expect(parseDatabaseTlsEnv({ FLUVO_PG_TLS: 'verify-full', FLUVO_PG_TLS_CA_FILE: '' })).toEqual({
+    expect(parseDatabaseTlsEnv({ FLOVU_PG_TLS: 'verify-full', FLOVU_PG_TLS_CA_FILE: '' })).toEqual({
       ok: false,
-      fields: ['FLUVO_PG_TLS_CA_FILE'],
+      fields: ['FLOVU_PG_TLS_CA_FILE'],
     });
   });
 
   // Eine Zertifikatsdatei ohne `verify-full` deutet auf einen Tippfehler im Modus: lieber laut.
   it('refuses a certificate file when TLS is off', () => {
-    expect(parseDatabaseTlsEnv({ FLUVO_PG_TLS_CA_FILE: CA_FILE })).toEqual({
+    expect(parseDatabaseTlsEnv({ FLOVU_PG_TLS_CA_FILE: CA_FILE })).toEqual({
       ok: false,
-      fields: ['FLUVO_PG_TLS_CA_FILE'],
+      fields: ['FLOVU_PG_TLS_CA_FILE'],
     });
-    expect(parseDatabaseTlsEnv({ FLUVO_PG_TLS: 'off', FLUVO_PG_TLS_CA_FILE: CA_FILE })).toEqual({
+    expect(parseDatabaseTlsEnv({ FLOVU_PG_TLS: 'off', FLOVU_PG_TLS_CA_FILE: CA_FILE })).toEqual({
       ok: false,
-      fields: ['FLUVO_PG_TLS_CA_FILE'],
+      fields: ['FLOVU_PG_TLS_CA_FILE'],
     });
   });
 
   it('never carries a value or path in a refusal', () => {
     const results = [
-      parseDatabaseTlsEnv({ FLUVO_PG_TLS: 'verify-ca-erfunden', FLUVO_PG_TLS_CA_FILE: CA_FILE }),
-      parseDatabaseTlsEnv({ FLUVO_PG_TLS: 'off', FLUVO_PG_TLS_CA_FILE: CA_FILE }),
+      parseDatabaseTlsEnv({ FLOVU_PG_TLS: 'verify-ca-erfunden', FLOVU_PG_TLS_CA_FILE: CA_FILE }),
+      parseDatabaseTlsEnv({ FLOVU_PG_TLS: 'off', FLOVU_PG_TLS_CA_FILE: CA_FILE }),
     ];
     for (const result of results) {
       expect(result.ok).toBe(false);

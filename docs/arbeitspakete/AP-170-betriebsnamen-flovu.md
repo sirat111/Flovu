@@ -1,14 +1,14 @@
 # AP-170 · Umgebungsvariablen `FLUVO_*` → `FLOVU_*` mit Startsperre; Gespeichertes bleibt
 
-- **Status:** freigegeben
-- **Angelegt:** 2026-11-16 · **Zuletzt geändert:** 2026-11-16
+- **Status:** in Arbeit
+- **Angelegt:** 2026-11-16 · **Zuletzt geändert:** 2026-11-17
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** Stufe 3 (vor dem Pilot-Start)
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-16
-- **Phase:** Planen
+- **Phase:** Vorführen und Sichern
 - **Rang:** 2.93945 — Notwendigkeit: nach AP-155, vor AP-156; vor AP-156 läuft kein Server, also nie einer mit alten Namen (Sirat, 2026-11-16)
 - **Epic:** AP-166
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-17 · **Fertig am:** —
 
 ## Ziel
 
@@ -57,7 +57,7 @@ Teil D, erste Scheibe. Grundsatz nach ADR 0063 (Empfehlung): **Was nur Konfigura
 
 ## Abnahmekriterien
 
-- [ ] Alle 69 Variablen (66 plus die drei Image-Variablen der Compose-Datei), die Vite-Konstante und sechs Test-Schalter heißen `FLOVU_*`. `FLUVO_BUSINESS_BRAIN` gehört Sirats Sitzungs-Hook und wird mit AP-168 entschieden.
+- [ ] Alle 68 Einstellungen (65 plus die drei Image-Variablen der Compose-Datei), der Schalter `TEST_ENV_SOURCE` und die Vite-Konstante heißen `FLOVU_*`; die Sperrliste hat 69 Namen. `FLUVO_BUSINESS_BRAIN` gehört Sirats Sitzungs-Hook und wird mit AP-168 entschieden. `FLUVO_PILOT`, `FLUVO_PILOT_TEST` und `FLUVO_IMAGE_CHECK` in Tests sind Datenbanknamen für die Wächter und bleiben.
 - [ ] Startsperre: je Einstieg ein Test, dass eine gesetzte alte Variable den Start mit Liste der Namen abbricht, ohne Werte, und dass `FLUVO_BUSINESS_BRAIN` allein nicht abbricht. `check:server` meldet jedes `FLUVO_` in `deploy/**`. Die Umgebungsdatei auf dem Server prüft der Deploy-Befehl (AP-156) mit derselben Liste.
 - [ ] Die Fassung im gebauten Image ist die echte, nicht „dev“ (Build-Argument).
 - [ ] `pnpm env:rename` gibt nie Werte aus und bricht ab, wenn alter und neuer Name zugleich stehen.
@@ -79,7 +79,7 @@ Teil D, erste Scheibe. Grundsatz nach ADR 0063 (Empfehlung): **Was nur Konfigura
 
 Plan von `planner`, gegengelesen von `architect` (tragfähig, keine Blocker), 2026-11-16. **Ein PR, harter Wechsel**: Ein halb umbenannter Zwischenstand erzeugt genau die stillen Vorgaben, die das AP verhindern soll. Neue Abhängigkeiten: keine.
 
-1. **Liste.** Umbenannt werden 69 Variablen: Server 8, Meldeweg 5, `OPERATOR_KEY`, `OPS_CONTEXT`, `CORS_ORIGINS`, Pool 6, Umbau 4, Datenbank-TLS 2, Init und Wegwerf 3 (`DB_NAME`, `BACKUP_USER`, `BACKUP_PASSWORD`), `E2E_PORT`, `KEEP_ALIVE_SECONDS`, Sicherung 28, Server-Compose 8 (`ACME_DIR`, `SECRETS_DIR`, `HSTS_SECONDS`, `PUBLIC_HTTP(S)_PORT`, `APP/OPS/BACKUP_IMAGE`; die Image-Werte bleiben bis AP-172). Dazu die Vite-Konstante `__FLUVO_APP_VERSION__` und die Test-Schalter `TEST_ENV_SOURCE`, `PILOT`, `PILOT_TEST`, `IMAGE_CHECK`, `PRIVATE_KEY_FILE`, `SESSION_SECRET`. Es bleiben `FLUVO_BUSINESS_BRAIN` (AP-168), die Historie (Teil E) und alles in „Bleibt `fluvo`“. Das ganze Inventar mit Fundstellen steht in den Sitzungsnotizen und wird im Bau als Zählskript festgehalten.
+1. **Liste.** Umbenannt werden 68 Einstellungen: Server 8, Meldeweg 5, `OPERATOR_KEY`, `OPS_CONTEXT`, `CORS_ORIGINS`, Pool 6, Umbau 4, Datenbank-TLS 2, Init und Wegwerf 3 (`DB_NAME`, `BACKUP_USER`, `BACKUP_PASSWORD`), `E2E_PORT`, Sicherung 28, Server-Compose 8 (`ACME_DIR`, `SECRETS_DIR`, `HSTS_SECONDS`, `PUBLIC_HTTP(S)_PORT`, `APP/OPS/BACKUP_IMAGE`; die Image-Werte bleiben bis AP-172). Dazu kommen die Vite-Konstante `__FLUVO_APP_VERSION__`, der Schalter `TEST_ENV_SOURCE` und die erfundenen Namen `SESSION_SECRET` und `PRIVATE_KEY_FILE` in Tests. Der Keep-Alive-Wert in `tools/proxy-check` ist keine Einstellung und heißt jetzt `KEEP_ALIVE_SECONDS`. Es bleiben `FLUVO_BUSINESS_BRAIN` (AP-168), die Historie (Teil E) und alles in „Bleibt `fluvo`“. Das ganze Inventar mit Fundstellen steht in den Sitzungsnotizen und wird im Bau als Zählskript festgehalten.
 2. **Startsperre.** `assertNoLegacyEnv(env)` mit fester Liste in einer eigenen Datei `packages/schemas/src/legacy-env.ts`, **nicht** im Index, damit sie nicht ins Browser-Paket gerät. `@fluvo/schemas` ist das einzige Paket, das Server, ops, `drizzle.config.ts`, `vite.config.ts` und `playwright.config.ts` alle importieren dürfen. Weil `apps/backup` kein Repo-Paket importieren darf und `tools/*.mjs` kein TypeScript laden, gibt es dazu zwei Kopien (`apps/backup/src/legacy-env.ts`, `tools/legacy-env/legacy-env.mjs`). Ein Abdrift-Test gleicht sie gegen die Liste in `packages/schemas` ab, ebenso die Liste des Umbenennungs-Skripts und die Ausnahmen des Zählskripts. Er prüft außerdem, dass jedes `FLOVU_X` im Code genau einen gesperrten Zwilling `FLUVO_X` hat. Ausgenommen: `docs/**`, Migrationen, die Listen selbst, der Hook, `FLUVO_BUSINESS_BRAIN`.
    Einstiege, jeweils am Prozessrand und nie in Bibliotheksfunktionen wie `assertDatabaseEnv`: `apps/api/src/server.ts`, `apps/api/ops/ops-process.ts` (einmal für alle Betreiber-Befehle), `drizzle.config.ts`, `apps/backup/src/main.ts`, `apps/web-staff/vite.config.ts`, `playwright.config.ts`, `apps/api/demo/demo.ts`, die CLIs in `tools/` (throwaway-db, server-check, image-check, proxy-check, pilot-db, backup-demo, db-guard).
 3. **Was die Sperre nicht sieht, prüft der Bau.** Das Build-Argument `FLUVO_APP_VERSION` wird an vier Stellen gleichzeitig umgestellt (`Dockerfile`, `vite.config.ts`, `app-version*.ts`, `--build-arg` in `image-build.yml`). `build-output.test.ts` belegt die echte Fassung. Der Türsteher bekommt im Template `deploy/proxy/dynamic/fluvo.yml` (Dateiname bis AP-172) und in `deploy/server/compose.yml` die neuen Namen, die Vorgaben 80/443/1 Tag bleiben. `check:server` meldet jedes `FLUVO_` in `deploy/**`.
@@ -91,11 +91,11 @@ Plan von `planner`, gegengelesen von `architect` (tragfähig, keine Blocker), 20
 
 ## Arbeitszyklus
 
-- [ ] 1 · Planen — Plan liegt vor (planner, gegengelesen von architect, 2026-11-16), **Sirat hat freigegeben** am …
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
+- [x] 1 · Planen — Plan liegt vor (planner, gegengelesen von architect, 2026-11-16), **Sirat hat freigegeben** am 2026-11-17, samt `pnpm env:rename` auf `.env.example`
+- [x] 2 · Testen zuerst — Tests geschrieben, waren rot: 43 Testdateien, 544 Tests (Sperre und Skript fehlten, Code las noch `FLUVO_`)
+- [x] 3 · Bauen — Tests grün (unit und web-staff 483 Dateien), Typen, Lint, Modulgrenzen, Format grün; keine Hook-Blockade offen
+- [x] 4 · Prüfen — code-reviewer, security-reviewer, silent-failure-hunter, database-reviewer ohne Vorwissen, Blocker: keine; Befunde behoben und nachgeprüft (Rechte der Sicherungskopie, CR-Zeilenenden, Scan der `*.env`-Beispiele, Konstante mit Einstellungs-Präfix)
+- [x] 5 · Verifizieren — `pnpm check:throwaway`, `check:server`, `check:proxy` grün; Images gebaut, `check:image backup` grün, Fassung im App-Image echt, Sperre im App- und Sicherungs-Image greift; `pnpm audit --prod` sauber; `check:image app/ops` läuft in der CI
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat

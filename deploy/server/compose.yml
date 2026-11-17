@@ -14,21 +14,21 @@
 # eigenen Images aus der Registry.
 #
 # Umgebung beim Aufruf (nichts davon ist geheim):
-#   FLUVO_APP_IMAGE, FLUVO_BACKUP_IMAGE, FLUVO_OPS_IMAGE   eigene Images mit @sha256-Digest
-#   FLUVO_SECRETS_DIR   Ordner mit app.env, db.env, ops.env, backup.env, backup-probe.env
+#   FLOVU_APP_IMAGE, FLOVU_BACKUP_IMAGE, FLOVU_OPS_IMAGE   eigene Images mit @sha256-Digest
+#   FLOVU_SECRETS_DIR   Ordner mit app.env, db.env, ops.env, backup.env, backup-probe.env
 #                       (Vorlage deploy/server/secrets.example; nur root lesbar, nie im Repo)
-#   FLUVO_ACME_DIR      Ordner für die Zertifikate des Türstehers
-#   FLUVO_PUBLIC_HTTP_PORT, FLUVO_PUBLIC_HTTPS_PORT, FLUVO_HSTS_SECONDS   optional, Vorgaben 80, 443, 1 Tag
+#   FLOVU_ACME_DIR      Ordner für die Zertifikate des Türstehers
+#   FLOVU_PUBLIC_HTTP_PORT, FLOVU_PUBLIC_HTTPS_PORT, FLOVU_HSTS_SECONDS   optional, Vorgaben 80, 443, 1 Tag
 #
 # Einmalig auf einem neuen Server, von Hand:
 #   1. host/daemon.json nach /etc/docker/daemon.json, Docker neu starten; host/journald-fluvo.conf nach
 #      /etc/systemd/journald.conf.d/fluvo.conf, journald neu starten.
-#   2. FLUVO_ACME_DIR anlegen, so dass er dem Nutzer des Türstehers gehört:
-#        install -d -o 65532 -g 65532 -m 700 <FLUVO_ACME_DIR>
+#   2. FLOVU_ACME_DIR anlegen, so dass er dem Nutzer des Türstehers gehört:
+#        install -d -o 65532 -g 65532 -m 700 <FLOVU_ACME_DIR>
 #      Ein Ordner statt eines benannten Volumes: ein neues Volume gehört root, und das Traefik-Image hat
 #      keinen Pfad, der seinem Nutzer gehört — der Türsteher könnte dort nichts ablegen. Der Ordner übersteht
 #      auch ein Entfernen der Volumes, die Zertifikate müssen dann nicht neu ausgestellt werden.
-#   3. Geheimnisdateien in FLUVO_SECRETS_DIR anlegen (Wegwerf-Passwörter je Server, nie wiederverwendet).
+#   3. Geheimnisdateien in FLOVU_SECRETS_DIR anlegen (Wegwerf-Passwörter je Server, nie wiederverwendet).
 #   4. Auslagerungsdatei aus (`swapoff -a`, Eintrag in /etc/fstab entfernen; `swapon --show` bleibt leer):
 #      die Sicherungs-Probe hält entschlüsselte Daten nur im Arbeitsspeicher, sie dürfen nie auf die Platte.
 #   5. Firewall des Servers: eingehend nur 22, 80 und 443. Für veröffentlichte Ports umgeht Docker die
@@ -55,11 +55,11 @@ services:
     restart: unless-stopped
     tmpfs: [/tmp]
     environment:
-      FLUVO_HSTS_SECONDS: ${FLUVO_HSTS_SECONDS:-86400}
-      FLUVO_PUBLIC_HTTPS_PORT: ${FLUVO_PUBLIC_HTTPS_PORT:-443}
+      FLOVU_HSTS_SECONDS: ${FLOVU_HSTS_SECONDS:-86400}
+      FLOVU_PUBLIC_HTTPS_PORT: ${FLOVU_PUBLIC_HTTPS_PORT:-443}
     ports:
-      - '${FLUVO_PUBLIC_HTTP_PORT:-80}:8080'
-      - '${FLUVO_PUBLIC_HTTPS_PORT:-443}:8443'
+      - '${FLOVU_PUBLIC_HTTP_PORT:-80}:8080'
+      - '${FLOVU_PUBLIC_HTTPS_PORT:-443}:8443'
     volumes:
       - type: bind
         source: ./proxy/traefik.yml
@@ -72,7 +72,7 @@ services:
         read_only: true
         bind: { create_host_path: false }
       - type: bind
-        source: ${FLUVO_ACME_DIR:?FLUVO_ACME_DIR fehlt}
+        source: ${FLOVU_ACME_DIR:?FLOVU_ACME_DIR fehlt}
         target: /acme
         bind: { create_host_path: false }
     networks:
@@ -86,23 +86,23 @@ services:
   # Superuser, Migrator, Sicherungs- oder Betreiber-Schlüssel (tools/server-check prüft das).
   app:
     <<: *hardening
-    image: ${FLUVO_APP_IMAGE:?FLUVO_APP_IMAGE fehlt}
+    image: ${FLOVU_APP_IMAGE:?FLOVU_APP_IMAGE fehlt}
     user: '1000:1000'
     mem_limit: 512m
     restart: unless-stopped
     tmpfs: [/tmp]
-    env_file: ${FLUVO_SECRETS_DIR:?FLUVO_SECRETS_DIR fehlt}/app.env
+    env_file: ${FLOVU_SECRETS_DIR:?FLOVU_SECRETS_DIR fehlt}/app.env
     environment:
-      FLUVO_TRANSPORT: proxy
-      FLUVO_TRUSTED_PROXY: 10.157.1.2
-      FLUVO_HOST: 0.0.0.0
-      FLUVO_PORT: '3000'
+      FLOVU_TRANSPORT: proxy
+      FLOVU_TRUSTED_PROXY: 10.157.1.2
+      FLOVU_HOST: 0.0.0.0
+      FLOVU_PORT: '3000'
       PGHOST: db
       PGPORT: '5432'
       PGDATABASE: fluvo
-      FLUVO_APP_USER: fluvo_app
+      FLOVU_APP_USER: fluvo_app
       # Datenbank auf demselben Rechner im internen Netz; TLS dorthin bleibt möglich (Q32).
-      FLUVO_PG_TLS: 'off'
+      FLOVU_PG_TLS: 'off'
     # Im Image gibt es kein curl; Node fragt selbst.
     healthcheck:
       test:
@@ -143,12 +143,12 @@ services:
       - -c
       - ssl=off
     tmpfs: [/tmp, /var/run/postgresql]
-    env_file: ${FLUVO_SECRETS_DIR:?FLUVO_SECRETS_DIR fehlt}/db.env
+    env_file: ${FLOVU_SECRETS_DIR:?FLOVU_SECRETS_DIR fehlt}/db.env
     environment:
-      FLUVO_DB_NAME: fluvo
-      FLUVO_APP_USER: fluvo_app
-      FLUVO_MIGRATOR_USER: fluvo_migrator
-      FLUVO_BACKUP_USER: fluvo_backup
+      FLOVU_DB_NAME: fluvo
+      FLOVU_APP_USER: fluvo_app
+      FLOVU_MIGRATOR_USER: fluvo_migrator
+      FLOVU_BACKUP_USER: fluvo_backup
     volumes:
       - type: volume
         source: pgdata
@@ -187,7 +187,7 @@ services:
   # zweiten Ort ab. /backups gehört im Image dem Nutzer postgres; ein neues Volume übernimmt das.
   backup:
     <<: *hardening
-    image: ${FLUVO_BACKUP_IMAGE:?FLUVO_BACKUP_IMAGE fehlt}
+    image: ${FLOVU_BACKUP_IMAGE:?FLOVU_BACKUP_IMAGE fehlt}
     user: '999:999'
     mem_limit: 512m
     restart: unless-stopped
@@ -195,15 +195,15 @@ services:
     # Das Basis-Image (PostGIS) erklärt das Datenverzeichnis zum Volume; der kleine tmpfs dort verhindert ein
     # namenloses Volume, das niemand braucht und das nach jedem Neuanlegen liegen bliebe.
     tmpfs: [/tmp, '/var/lib/postgresql/data:size=1m']
-    env_file: ${FLUVO_SECRETS_DIR:?FLUVO_SECRETS_DIR fehlt}/backup.env
+    env_file: ${FLOVU_SECRETS_DIR:?FLOVU_SECRETS_DIR fehlt}/backup.env
     environment:
-      FLUVO_BACKUP_DB_HOST: db
-      FLUVO_BACKUP_DB_PORT: '5432'
-      FLUVO_BACKUP_DB_NAME: fluvo
-      FLUVO_BACKUP_DB_USER: fluvo_backup
-      FLUVO_BACKUP_PROBE_HOST: backup-probe
-      FLUVO_BACKUP_DIR: /backups
-      FLUVO_PG_TLS: 'off'
+      FLOVU_BACKUP_DB_HOST: db
+      FLOVU_BACKUP_DB_PORT: '5432'
+      FLOVU_BACKUP_DB_NAME: fluvo
+      FLOVU_BACKUP_DB_USER: fluvo_backup
+      FLOVU_BACKUP_PROBE_HOST: backup-probe
+      FLOVU_BACKUP_DIR: /backups
+      FLOVU_PG_TLS: 'off'
     volumes:
       - type: volume
         source: backup-spool
@@ -231,12 +231,12 @@ services:
       - /tmp
       - /var/run/postgresql
       - /var/lib/postgresql/data:size=1g
-    env_file: ${FLUVO_SECRETS_DIR:?FLUVO_SECRETS_DIR fehlt}/backup-probe.env
+    env_file: ${FLOVU_SECRETS_DIR:?FLOVU_SECRETS_DIR fehlt}/backup-probe.env
     environment:
       PGDATA: /var/lib/postgresql/data/pgdata
-      FLUVO_DB_NAME: fluvo
-      FLUVO_APP_USER: fluvo_app
-      FLUVO_MIGRATOR_USER: fluvo_migrator
+      FLOVU_DB_NAME: fluvo
+      FLOVU_APP_USER: fluvo_app
+      FLOVU_MIGRATOR_USER: fluvo_migrator
     volumes:
       - type: bind
         source: ../../docker/postgres/init/20-fluvo-roles.sh
@@ -259,20 +259,20 @@ services:
   # Server-Kontext erlaubt den Skripten genau den Rechner db (sonst nur localhost).
   ops:
     <<: *hardening
-    image: ${FLUVO_OPS_IMAGE:?FLUVO_OPS_IMAGE fehlt}
+    image: ${FLOVU_OPS_IMAGE:?FLOVU_OPS_IMAGE fehlt}
     user: '1000:1000'
     mem_limit: 512m
     profiles: [ops]
     tmpfs: [/tmp]
-    env_file: ${FLUVO_SECRETS_DIR:?FLUVO_SECRETS_DIR fehlt}/ops.env
+    env_file: ${FLOVU_SECRETS_DIR:?FLOVU_SECRETS_DIR fehlt}/ops.env
     environment:
-      FLUVO_OPS_CONTEXT: server-container
+      FLOVU_OPS_CONTEXT: server-container
       PGHOST: db
       PGPORT: '5432'
       PGDATABASE: fluvo
-      FLUVO_MIGRATOR_USER: fluvo_migrator
-      FLUVO_APP_USER: fluvo_app
-      FLUVO_PG_TLS: 'off'
+      FLOVU_MIGRATOR_USER: fluvo_migrator
+      FLOVU_APP_USER: fluvo_app
+      FLOVU_PG_TLS: 'off'
     depends_on:
       db:
         condition: service_healthy

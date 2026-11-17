@@ -4,7 +4,7 @@
 // db.test-Datei laeuft in einem eigenen Worker-Prozess. Die `import`-Zeilen unten werden VOR dieser
 // Zuweisung ausgefuehrt (ESM-Hoisting); sie greift nur, weil @fluvo/db den Pool erst beim ersten
 // withTenant baut.
-process.env['FLUVO_PG_POOL_MAX'] = '2';
+process.env['FLOVU_PG_POOL_MAX'] = '2';
 
 import { acknowledgeOrder } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';

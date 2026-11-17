@@ -3,27 +3,27 @@
 # (leeres Volume) als Superuser `postgres` über docker-entrypoint-initdb.d.
 #
 # Legt an:
-#   - Eigentümer-Rolle (FLUVO_MIGRATOR_USER): besitzt Datenbank und Schema, führt DDL/Migrationen aus.
+#   - Eigentümer-Rolle (FLOVU_MIGRATOR_USER): besitzt Datenbank und Schema, führt DDL/Migrationen aus.
 #     Kein Superuser, darf RLS nicht umgehen, darf keine Rollen oder Datenbanken anlegen.
-#   - Laufzeitrolle (FLUVO_APP_USER): kein Superuser, darf RLS nicht umgehen, darf keine Rollen oder
+#   - Laufzeitrolle (FLOVU_APP_USER): kein Superuser, darf RLS nicht umgehen, darf keine Rollen oder
 #     Datenbanken anlegen, Eigentümer von nichts. Bekommt nur CONNECT auf die Datenbank und USAGE
 #     auf das Schema. Tabellenrechte vergibt jede Migration selbst (AP-015), damit RLS immer greift.
-#   - Datenbank (FLUVO_DB_NAME) mit Eigentümer FLUVO_MIGRATOR_USER.
-#   - Schema `public` im Besitz von FLUVO_MIGRATOR_USER, ohne Rechte für PUBLIC.
+#   - Datenbank (FLOVU_DB_NAME) mit Eigentümer FLOVU_MIGRATOR_USER.
+#   - Schema `public` im Besitz von FLOVU_MIGRATOR_USER, ohne Rechte für PUBLIC.
 #
 # Werte kommen ausschließlich aus Umgebungsvariablen. psql-Variablen (:"…" für Namen, :'…' für
 # Literale) quoten sauber, es werden keine SQL-Strings zusammengesetzt.
 set -euo pipefail
 
-: "${FLUVO_DB_NAME:?}" "${FLUVO_APP_USER:?}" "${FLUVO_APP_PASSWORD:?}"
-: "${FLUVO_MIGRATOR_USER:?}" "${FLUVO_MIGRATOR_PASSWORD:?}"
+: "${FLOVU_DB_NAME:?}" "${FLOVU_APP_USER:?}" "${FLOVU_APP_PASSWORD:?}"
+: "${FLOVU_MIGRATOR_USER:?}" "${FLOVU_MIGRATOR_PASSWORD:?}"
 
 psql --no-psqlrc -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname postgres \
-  -v db_name="$FLUVO_DB_NAME" \
-  -v app_user="$FLUVO_APP_USER" \
-  -v app_password="$FLUVO_APP_PASSWORD" \
-  -v migrator_user="$FLUVO_MIGRATOR_USER" \
-  -v migrator_password="$FLUVO_MIGRATOR_PASSWORD" <<'SQL'
+  -v db_name="$FLOVU_DB_NAME" \
+  -v app_user="$FLOVU_APP_USER" \
+  -v app_password="$FLOVU_APP_PASSWORD" \
+  -v migrator_user="$FLOVU_MIGRATOR_USER" \
+  -v migrator_password="$FLOVU_MIGRATOR_PASSWORD" <<'SQL'
 CREATE ROLE :"migrator_user" LOGIN PASSWORD :'migrator_password'
   NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 

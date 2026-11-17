@@ -1,6 +1,6 @@
 // Eine einzige Pool-Verbindung, damit die Lesung nach dem Scan nachweislich auf derselben Verbindung
 // laeuft wie der Scan. Gesetzt, BEVOR der erste Zugriff den (lazy) Pool erzeugt.
-process.env['FLUVO_PG_POOL_MAX'] = '1';
+process.env['FLOVU_PG_POOL_MAX'] = '1';
 
 import { randomUUID } from 'node:crypto';
 import { appendOrderEvent, listTenantsWithPendingDispatch, withTenant } from '@fluvo/db';

@@ -28,6 +28,10 @@ import {
   throttleFindings,
   transportFindings,
 } from './proxy-check.mjs';
+import { assertNoLegacyEnv } from '../legacy-env/legacy-env.mjs';
+
+// Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
+assertNoLegacyEnv(process.env);
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PROXY_DIR = join(ROOT, 'deploy', 'proxy');
@@ -135,9 +139,9 @@ async function setUp(nodeImage) {
       '--cap-drop',
       'ALL',
       '-e',
-      `FLUVO_PUBLIC_HTTPS_PORT=${HTTPS_PORT}`,
+      `FLOVU_PUBLIC_HTTPS_PORT=${HTTPS_PORT}`,
       '-e',
-      `FLUVO_HSTS_SECONDS=${HSTS_SECONDS}`,
+      `FLOVU_HSTS_SECONDS=${HSTS_SECONDS}`,
       ...mount(join(PROXY_DIR, 'traefik.yml'), '/etc/traefik/traefik.yml'),
       ...mount(join(PROXY_DIR, 'dynamic'), '/etc/traefik/dynamic'),
       TRAEFIK_IMAGE,
