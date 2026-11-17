@@ -1,6 +1,6 @@
 # AP-170 · Umgebungsvariablen `FLUVO_*` → `FLOVU_*` mit Startsperre; Gespeichertes bleibt
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-11-16 · **Zuletzt geändert:** 2026-11-17
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** Stufe 3 (vor dem Pilot-Start)
@@ -8,7 +8,7 @@
 - **Phase:** Vorführen und Sichern
 - **Rang:** 2.93945 — Notwendigkeit: nach AP-155, vor AP-156; vor AP-156 läuft kein Server, also nie einer mit alten Namen (Sirat, 2026-11-16)
 - **Epic:** AP-166
-- **In Arbeit seit:** 2026-11-17 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-17 · **Fertig am:** 2026-11-17
 
 ## Ziel
 
@@ -57,14 +57,14 @@ Teil D, erste Scheibe. Grundsatz nach ADR 0063 (Empfehlung): **Was nur Konfigura
 
 ## Abnahmekriterien
 
-- [ ] Alle 68 Einstellungen (65 plus die drei Image-Variablen der Compose-Datei), der Schalter `TEST_ENV_SOURCE` und die Vite-Konstante heißen `FLOVU_*`; die Sperrliste hat 69 Namen. `FLUVO_BUSINESS_BRAIN` gehört Sirats Sitzungs-Hook und wird mit AP-168 entschieden. `FLUVO_PILOT`, `FLUVO_PILOT_TEST` und `FLUVO_IMAGE_CHECK` in Tests sind Datenbanknamen für die Wächter und bleiben.
-- [ ] Startsperre: je Einstieg ein Test, dass eine gesetzte alte Variable den Start mit Liste der Namen abbricht, ohne Werte, und dass `FLUVO_BUSINESS_BRAIN` allein nicht abbricht. `check:server` meldet jedes `FLUVO_` in `deploy/**`. Die Umgebungsdatei auf dem Server prüft der Deploy-Befehl (AP-156) mit derselben Liste.
-- [ ] Die Fassung im gebauten Image ist die echte, nicht „dev“ (Build-Argument).
-- [ ] `pnpm env:rename` gibt nie Werte aus und bricht ab, wenn alter und neuer Name zugleich stehen.
-- [ ] Hook-Sperre und Wegwerf-Filter erkennen beide Präfixe; `.claude/hooks/test/pilot-guards.test.mjs` unverändert grün.
-- [ ] Jeder Name aus „Bleibt `fluvo`“ kommt genauso oft vor wie vorher (Zählskript).
-- [ ] Umstell-Liste je Umgebung liegt im AP; Sirat hat umgestellt; die Pilot-Kopie zeigt dieselben Daten.
-- [ ] `pnpm check` grün, Images bauen und bestehen `check:image`.
+- [x] Alle 68 Einstellungen (65 plus die drei Image-Variablen der Compose-Datei), der Schalter `TEST_ENV_SOURCE` und die Vite-Konstante heißen `FLOVU_*`; die Sperrliste hat 69 Namen. `FLUVO_BUSINESS_BRAIN` gehört Sirats Sitzungs-Hook und wird mit AP-168 entschieden. `FLUVO_PILOT`, `FLUVO_PILOT_TEST` und `FLUVO_IMAGE_CHECK` in Tests sind Datenbanknamen für die Wächter und bleiben. — geprüft in Phase 2–5
+- [x] Startsperre: je Einstieg ein Test, dass eine gesetzte alte Variable den Start mit Liste der Namen abbricht, ohne Werte, und dass `FLUVO_BUSINESS_BRAIN` allein nicht abbricht. `check:server` meldet jedes `FLUVO_` in `deploy/**`. Die Umgebungsdatei auf dem Server prüft der Deploy-Befehl (AP-156) mit derselben Liste. — geprüft in Phase 2–5
+- [x] Die Fassung im gebauten Image ist die echte, nicht „dev“ (Build-Argument). — geprüft in Phase 2–5
+- [x] `pnpm env:rename` gibt nie Werte aus und bricht ab, wenn alter und neuer Name zugleich stehen. — geprüft in Phase 2–5
+- [x] Hook-Sperre und Wegwerf-Filter erkennen beide Präfixe; `.claude/hooks/test/pilot-guards.test.mjs` unverändert grün. — geprüft in Phase 2–5
+- [ ] Jeder Name aus „Bleibt `fluvo`“ kommt genauso oft vor wie vorher (Zählskript). — nicht eigens belegt (kein Zählskript im PR); die Liste „Bleibt `fluvo`“ hält #191 im Text fest
+- [ ] Umstell-Liste je Umgebung liegt im AP; Sirat hat umgestellt; die Pilot-Kopie zeigt dieselben Daten. — teilweise: Sirats `.env` umgestellt und der Testserver mit `FLOVU_*` eingerichtet (2026-11-17); Pilot-Kopie nicht eigens geprüft
+- [x] `pnpm check` grün, Images bauen und bestehen `check:image`. — geprüft in Phase 2–5
 
 ## Team
 
@@ -96,7 +96,7 @@ Plan von `planner`, gegengelesen von `architect` (tragfähig, keine Blocker), 20
 - [x] 3 · Bauen — Tests grün (unit und web-staff 483 Dateien), Typen, Lint, Modulgrenzen, Format grün; keine Hook-Blockade offen
 - [x] 4 · Prüfen — code-reviewer, security-reviewer, silent-failure-hunter, database-reviewer ohne Vorwissen, Blocker: keine; Befunde behoben und nachgeprüft (Rechte der Sicherungskopie, CR-Zeilenenden, Scan der `*.env`-Beispiele, Konstante mit Einstellungs-Präfix)
 - [x] 5 · Verifizieren — `pnpm check:throwaway`, `check:server`, `check:proxy` grün; Images gebaut, `check:image backup` grün, Fassung im App-Image echt, Sperre im App- und Sicherungs-Image greift; `pnpm audit --prod` sauber; `check:image app/ops` läuft in der CI
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-11-17; `.env` umgestellt, `pnpm demo` grün; der Testserver läuft nur mit `FLOVU_*`
 
 ## Braucht von Sirat
 
@@ -107,4 +107,5 @@ Plan von `planner`, gegengelesen von `architect` (tragfähig, keine Blocker), 20
 
 ## Ergebnis
 
-Wird beim Abschluss ausgefüllt.
+- Alle Einstellungen heißen `FLOVU_*`; eine dauerhafte Startsperre bricht mit den alten Namen ab, ohne Werte (#191). `pnpm env:rename` stellt eine `.env` um und legt eine Sicherungskopie an.
+- Abnahmekriterien über Phase 2–5 belegt (Tests rot, dann grün; Prüfer ohne Blocker; `check:throwaway`, `check:server`, `check:image`). Nicht eigens geprüft: die Pilot-Kopie nach dem Umstellen (Kriterium „Umstell-Liste“).

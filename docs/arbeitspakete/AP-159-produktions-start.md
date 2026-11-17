@@ -31,6 +31,7 @@ Der Produktions-Server wird nach der Anleitung aus AP-152 aufgesetzt, mit eigene
 - [ ] Sicherung und Wächter laufen auf dem Produktions-Server und haben je einmal gemeldet
 - [ ] Gerätedurchgang am Tablet mit Drucker ist abgehakt; Prüfliste für den ersten Abend liegt vor
 - [ ] Pilot über den Betreiber-Container angelegt, nicht per Tunnel; Agenten ohne Zugang zur Produktion; Anlage „technische und organisatorische Maßnahmen“ zum AVV liegt vor; Löschregister aktiv (ADR 0059)
+- [ ] Server nach `docs/entwicklung.md` „Einmalig auf einem neuen Server“ aufgesetzt, mit neuem Schlüssel und neuen Passwörtern; Betriebs-Nutzer mit einer anderen uid als 1000 (sonst dieselbe wie der Nutzer in den Containern); SSH-Bremse `ufw limit 22/tcp`
 
 ## Team
 
