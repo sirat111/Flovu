@@ -140,6 +140,7 @@ const ENTRIES = [
   'apps/api/ops/onboard.ts',
   'apps/api/ops/register-printer.ts',
   'apps/api/ops/requeue-dispatch.ts',
+  'apps/api/ops/streets-import.ts',
   'apps/api/demo/demo.ts',
   'apps/api/demo/demo-meldeweg.ts',
   'apps/api/seed/seed.ts',

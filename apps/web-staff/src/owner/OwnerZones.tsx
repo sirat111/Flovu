@@ -31,6 +31,7 @@ import { formatCents, formatClock } from '../orders/format';
 import { Toast } from '../orders/Toast';
 import { useWorkHold } from '../pwa/work-holds';
 import { pathForOwnerView } from '../view-url';
+import { NO_STREETS_CARD, noStreetsDetail, noStreetsTitle } from './zones-text';
 import './owner.css';
 import './owner-zones.css';
 
@@ -156,6 +157,72 @@ function samePostalCode(a: string | null, b: string | null): boolean {
 
 function zoneName(zone: OwnerDeliveryZone): string {
   return zone.name === '' ? 'Zone ohne Namen' : zone.name;
+}
+
+type ZoneWithPostalCode = OwnerDeliveryZone & { readonly postal_code: string };
+
+// Ohne PLZ sagt schon der Hinweis „PLZ fehlt“, was zu tun ist.
+function lacksStreets(zone: OwnerDeliveryZone): zone is ZoneWithPostalCode {
+  return zone.postal_code !== null && !zone.has_streets;
+}
+
+// Zonen ohne Straßen je PLZ (in der Reihenfolge der Liste), damit eine geteilte PLZ nur einen Hinweis bekommt.
+function streetlessByPostalCode(
+  zones: readonly OwnerDeliveryZone[],
+): ReadonlyMap<string, readonly ZoneWithPostalCode[]> {
+  const groups = new Map<string, ZoneWithPostalCode[]>();
+  for (const zone of zones.filter(lacksStreets)) {
+    const key = normalizePostalCode(zone.postal_code);
+    groups.set(key, [...(groups.get(key) ?? []), zone]);
+  }
+  return groups;
+}
+
+// Pflege-Hinweise der Zonen: zuerst die Warnungen mit ihrer Folge, dann ein ruhiger Hinweis je PLZ ohne Straßen —
+// der sperrt nichts, und beheben kann es nur der Betreiber.
+function zoneNotes(
+  zones: readonly OwnerDeliveryZone[],
+  incomplete: readonly OwnerDeliveryZoneIssue[],
+): ReactNode[] {
+  const notes: ReactNode[] = [];
+  for (const zone of zones) {
+    const missing = missingText(zone);
+    if (missing === null) continue;
+    notes.push(
+      <div key={`missing-${zone.id}`} className="note note--warning" role="status">
+        <AlertIcon />
+        <div>
+          <b>{`${zoneName(zone)}: ${missing}`}</b>
+          <span>{NO_DELIVERY}</span>
+        </div>
+      </div>,
+    );
+  }
+  for (const [index, issue] of incomplete.entries()) {
+    const note = issueNote(issue, zones);
+    if (note === null) continue;
+    notes.push(
+      <div key={`issue-${index}`} className="note note--warning" role="status">
+        <AlertIcon />
+        <div>
+          <b>{note.title}</b>
+          <span>{note.detail}</span>
+        </div>
+      </div>,
+    );
+  }
+  for (const [key, group] of streetlessByPostalCode(zones)) {
+    notes.push(
+      <div key={`streets-${key}`} className="note note--info" role="status">
+        <PinIcon />
+        <div>
+          <b>{noStreetsTitle(group.map(zoneName))}</b>
+          <span>{noStreetsDetail(group[0]?.postal_code ?? key)}</span>
+        </div>
+      </div>,
+    );
+  }
+  return notes;
 }
 
 function failureText(outcome: ZoneRejection): string {
@@ -647,32 +714,7 @@ export function OwnerZones({
       </div>,
     );
   }
-  for (const zone of zones) {
-    const missing = missingText(zone);
-    if (missing === null) continue;
-    notes.push(
-      <div key={`missing-${zone.id}`} className="note note--warning" role="status">
-        <AlertIcon />
-        <div>
-          <b>{`${zoneName(zone)}: ${missing}`}</b>
-          <span>{NO_DELIVERY}</span>
-        </div>
-      </div>,
-    );
-  }
-  for (const [index, issue] of (data?.incomplete ?? []).entries()) {
-    const note = issueNote(issue, zones);
-    if (note === null) continue;
-    notes.push(
-      <div key={`issue-${index}`} className="note note--warning" role="status">
-        <AlertIcon />
-        <div>
-          <b>{note.title}</b>
-          <span>{note.detail}</span>
-        </div>
-      </div>,
-    );
-  }
+  notes.push(...zoneNotes(zones, data?.incomplete ?? []));
 
   const zonesId = `${ids}-zones`;
   const pickupId = `${ids}-pickup`;
@@ -1007,7 +1049,7 @@ function ZoneCard({
               neighbours.length === 0
                 ? 'ganze PLZ'
                 : `geteilt mit ${neighbours.map(zoneName).join(', ')}`
-            }`}
+            }${zone.has_streets ? '' : NO_STREETS_CARD}`}
           </span>
         )}
       </p>

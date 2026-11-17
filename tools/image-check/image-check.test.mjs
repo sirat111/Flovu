@@ -62,6 +62,11 @@ const OPS_ONLY = [
   '/app/packages/db/drizzle.config.ts',
   '/app/apps/api/ops/onboard.ts',
   '/app/apps/api/ops/run-onboard.ts',
+  '/app/apps/api/ops/streets-import.ts',
+  '/app/apps/api/ops/streets-import-args.ts',
+  '/app/apps/api/ops/run-streets-import.ts',
+  '/app/apps/api/ops/read-street-source.ts',
+  '/app/apps/api/ops/streets-import-zones.ts',
 ];
 
 describe('findForbiddenPaths', () => {
@@ -393,6 +398,7 @@ describe('findForbiddenPaths', () => {
   // Außerhalb von node_modules ist nur erlaubt, was je Bereich ausdrücklich zugelassen ist.
   it.each([
     ['ops', '/app/apps/api/ops/gerichte.csv'],
+    ['ops', '/app/apps/api/ops/strassen.csv'],
     ['app', '/app/apps/api/src/kunde-x/restaurant.csv'],
     ['ops', '/app/apps/api/src/kunde-x/restaurant.csv'],
     ['app', '/app/packages/db/src/dump.sql'],

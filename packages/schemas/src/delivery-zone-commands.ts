@@ -153,6 +153,9 @@ export const OwnerDeliveryZoneSchema = z
     delivery_time_minutes: z.number().int().nonnegative().nullable(),
     delivery_fee_cents: NonNegativeCentsSchema.nullable(),
     min_order_cents: NonNegativeCentsSchema.nullable(),
+    // Kennt die gemeinsame Strassenliste (ADR 0029) Strassen dieser PLZ? Sonst bekommt die Annahme dort keine
+    // Adressvorschlaege, und die Seite weist darauf hin. Nur das Merkmal, nie Strassen. Ohne PLZ immer false.
+    has_streets: z.boolean(),
   })
   .strict();
 export type OwnerDeliveryZone = z.infer<typeof OwnerDeliveryZoneSchema>;
