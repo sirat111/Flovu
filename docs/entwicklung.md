@@ -393,6 +393,33 @@ In der Weboberfläche des Druckers (seine IP-Adresse im Browser) unter CloudPRNT
 
 Der Befehl arbeitet wie `dispatch:requeue` als Laufzeitrolle nur gegen eine Datenbank auf diesem Rechner und lehnt unter einer Testkennung (`VITEST`, `NODE_ENV=test`) ab. Gibt es unter der Tenant-ID kein Restaurant, legt er nichts an. Fehlermeldungen nennen nie den Schlüssel; scheitert das Anlegen, wurde kein Schlüssel ausgegeben, und der Befehl kann wiederholt werden.
 
+### Straßenliste einspielen: `pnpm streets:import`
+
+Die Annahme schlägt beim Tippen einer Lieferadresse Straßen aus der gemeinsamen Straßenliste vor (ADR 0029), aber nur für PLZ, die eine aktive Lieferzone des Restaurants hat. `pnpm seed` lädt nur erfundene Test-Straßen; für ein echtes Restaurant kommen die Straßen so in die Datenbank:
+
+1. **Straßen holen** mit `tools/osm-streets` (gesendet wird nur die PLZ, siehe [README](../tools/osm-streets/README.md)), Datei **außerhalb des Repos** ablegen:
+   ```bash
+   node --import ./apps/api/demo/enable-ts.mjs tools/osm-streets/src/cli.ts --out <außerhalb>/strassen.csv 10115 10117
+   ```
+2. **Probelauf** — prüft nur die Datei, berührt die Datenbank nicht. Meldet Zeilen, PLZ, Dubletten und kaputte Zeilen mit Zeile und Grund (höchstens 20 gezeigt, dazu die Gesamtzahl); eine Datei nur mit Kopfzeile meldet „Datei enthält keine Straßen“:
+   ```bash
+   pnpm --silent streets:import --file <außerhalb>/strassen.csv
+   ```
+3. **Einspielen** mit `--apply`, alles oder nichts je Datei. Wiederholen ist harmlos: Nichts wird doppelt angelegt, ein zweiter Lauf meldet „0 neu, alle schon vorhanden“. Mit `--tenant <Tenant-ID>` nennt der Befehl die PLZ der Datei, für die dieses Restaurant noch keine Lieferzone hat (dort erscheinen keine Vorschläge); gibt es unter der ID kein Restaurant, schreibt er nichts:
+   ```bash
+   pnpm --silent streets:import --file <außerhalb>/strassen.csv --apply --tenant <Tenant-ID>
+   ```
+
+Eingespielt wird über die Import-Rolle (`FLOVU_MIGRATOR_USER`), denn nur sie darf in die Straßenliste schreiben; mit einer anderen Rolle lehnt die Datenbank ab (42501). Die Zonen-Prüfung läuft als Laufzeitrolle unter dem Restaurant. Wie alle Betreiber-Befehle nur gegen eine Datenbank auf diesem Rechner (Pilot-Kopie) oder im Betreiber-Container, und nie unter einer Testkennung (`VITEST`, `NODE_ENV=test`). Die Ausgabe nennt nur PLZ und Zahlen, nie Straßen oder den Dateipfad; `--silent` hält auch pnpm davon ab, den Pfad anzuzeigen. Datei höchstens 20 MB, UTF-8: Das reicht für einige hunderttausend Straßen; größere Mengen in mehrere Dateien teilen (je eine Gruppe PLZ), jede gilt für sich ganz oder gar nicht. Nie zwei Läufe gleichzeitig starten — einer kann abbrechen, kaputt geht nichts, dann einfach wiederholen. Dateinamen ohne Kundennamen wählen und immer `pnpm --silent` nutzen. `--file -` ohne Pipe bricht sofort ab, statt auf Eingabe zu warten.
+
+**Auf dem Server** kommt die Datei per stdin in den kurzlebigen Betreiber-Container und bleibt dort nicht liegen (`-T`: ohne Terminal, sonst kommt die Umleitung nicht an):
+
+```bash
+docker compose run --rm -T ops node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/streets-import.ts --file - --apply --tenant <Tenant-ID> < strassen.csv
+```
+
+**Selbst ausführen, in deinem eigenen Terminal.** Die CSV kommt **nie ins Repo** (Größe, Lizenz ODbL, Q57).
+
 ### Paket bauen und lokal starten
 
 Für den Server im Internet wird fluvo als **Image** ausgeliefert (ein fertig gepacktes Paket, aus dem Docker einen Container startet; ADR 0059). Das `Dockerfile` im Wurzelordner kennt zwei Ziele: `app` (nur der Server samt gebauter Tablet-App) und `ops` (dazu Migrationen und Betreiber-Skripte, für kurzlebige Umbau-Container). Was überhaupt in den Bau darf, legt `.dockerignore` als Positivliste fest — `.env*`, Tests, Abzüge und Schlüssel bleiben draußen.
@@ -468,7 +495,7 @@ Datenbank-Umbauten (Migrationen) und die Betreiber-Skripte laufen in einem **kur
 docker compose run --rm ops node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/migrate.ts
 ```
 
-Die übrigen Betreiber-Befehle (`create-tenant`, `onboard`, `register-printer`, `requeue-dispatch`) laufen ebenso über `docker compose run --rm ops …`, und die Kennung `FLOVU_OPS_CONTEXT=server-container` muss gesetzt sein (steht in `compose.yml`), sonst lehnt die Schranke den Datenbank-Rechner `db` ab.
+Die übrigen Betreiber-Befehle (`create-tenant`, `onboard`, `register-printer`, `requeue-dispatch`, `streets-import`) laufen ebenso über `docker compose run --rm ops …`, und die Kennung `FLOVU_OPS_CONTEXT=server-container` muss gesetzt sein (steht in `compose.yml`), sonst lehnt die Schranke den Datenbank-Rechner `db` ab.
 
 > **Der Server startet nur, wenn alle Migrationen gelaufen sind.** Fehlt eine, bricht das Programm ab und Docker versucht es erneut. Nach einem Update deshalb erst den Umbau fahren; lokal heißt das wie bisher: nach einem `git pull` `pnpm db:migrate`.
 

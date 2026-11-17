@@ -29,6 +29,7 @@ const READ: DeliveryZonesResponse = {
       delivery_time_minutes: 30,
       delivery_fee_cents: 250,
       min_order_cents: 1500,
+      has_streets: true,
     },
     {
       id: SOUTH,
@@ -37,6 +38,7 @@ const READ: DeliveryZonesResponse = {
       delivery_time_minutes: null,
       delivery_fee_cents: null,
       min_order_cents: 3000,
+      has_streets: true,
     },
     {
       id: ALONE,
@@ -45,6 +47,7 @@ const READ: DeliveryZonesResponse = {
       delivery_time_minutes: 45,
       delivery_fee_cents: 300,
       min_order_cents: 2000,
+      has_streets: true,
     },
   ],
   incomplete: [{ zone_id: SOUTH, problem: 'zone_incomplete' }],
@@ -161,6 +164,7 @@ describe('OwnerZones: Karten', () => {
       delivery_time_minutes: 45,
       delivery_fee_cents: 300,
       min_order_cents: 2000,
+      has_streets: false,
     };
     renderZones(
       fakeApi({
@@ -198,6 +202,141 @@ describe('OwnerZones: Karten', () => {
   it('führt bei abgelaufener Sitzung zur Anmeldung', async () => {
     const { onSessionExpired } = renderZones(fakeApi({ status: 'session_expired' }));
     await waitFor(() => expect(onSessionExpired).toHaveBeenCalledTimes(1));
+  });
+});
+
+// Kennt die gemeinsame Straßenliste die PLZ einer Zone nicht (ADR 0029), steht oben ein ruhiger Hinweis je PLZ und an
+// der Karte ein Zusatz. Nichts ist gesperrt: Adressen lassen sich weiter eintippen.
+describe('OwnerZones: noch keine Straßenvorschläge', () => {
+  const STREETS_NOTE = /noch keine Straßenvorschläge/;
+
+  function withStreets(hasStreets: Readonly<Record<string, boolean>>): GetZonesResult {
+    return {
+      status: 'ok',
+      zones: {
+        ...READ,
+        zones: READ.zones.map((zone) => ({ ...zone, has_streets: hasStreets[zone.id] ?? true })),
+      },
+    };
+  }
+
+  function streetNotes(): HTMLElement[] {
+    return screen
+      .queryAllByText(STREETS_NOTE, { selector: '.note b' })
+      .map((title) => title.closest<HTMLElement>('.note'))
+      .filter((note): note is HTMLElement => note !== null);
+  }
+
+  it('weist bei einer Zone ohne Straßen in Worten darauf hin, dass Adressen trotzdem gehen', async () => {
+    renderZones(fakeApi(withStreets({ [ALONE]: false })));
+    await card(ALONE_NAME);
+    const [note, ...more] = streetNotes();
+    expect(more).toHaveLength(0);
+    if (note === undefined) throw new Error('street note missing');
+    expect(note.getAttribute('role')).toBe('status');
+    expect(note.classList.contains('note--info')).toBe(true);
+    expect(note.querySelector('b')?.textContent).toBe(
+      `${ALONE_NAME}: noch keine Straßenvorschläge`,
+    );
+    expect(note.querySelector('span')?.textContent).toBe(
+      'Adressen lassen sich trotzdem eintippen. Die Straßen für PLZ 99902 ergänzt fluvo, du musst nichts tun.',
+    );
+    // Das Symbol schmückt nur; die Bedeutung trägt der Text.
+    expect(note.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    expect(within(note).queryByRole('button')).toBeNull();
+  });
+
+  it('nennt es zusätzlich an der Karte der Zone', async () => {
+    renderZones(fakeApi(withStreets({ [ALONE]: false })));
+    expect((await card(ALONE_NAME)).querySelector('.zcard__where')?.textContent).toBe(
+      'PLZ 99902 · ganze PLZ · noch ohne Straßenvorschläge',
+    );
+    expect((await card(NORTH_NAME)).querySelector('.zcard__where')?.textContent).toBe(
+      `PLZ 99901 · geteilt mit ${SOUTH_NAME}`,
+    );
+  });
+
+  it('zeigt nichts davon, wenn alle Zonen Straßen haben', async () => {
+    renderZones(fakeApi());
+    await card(ALONE_NAME);
+    expect(streetNotes()).toHaveLength(0);
+    expect(screen.queryByText(/Straßenvorschläge/)).toBeNull();
+  });
+
+  it('zeigt bei einer Zone ohne PLZ nur den Hinweis „PLZ fehlt“', async () => {
+    const legacy = {
+      id: ALONE,
+      name: ALONE_NAME,
+      postal_code: null,
+      delivery_time_minutes: 45,
+      delivery_fee_cents: 300,
+      min_order_cents: 2000,
+      has_streets: false,
+    };
+    renderZones(
+      fakeApi({
+        status: 'ok',
+        zones: {
+          ...READ,
+          zones: [legacy],
+          incomplete: [{ zone_id: ALONE, problem: 'postal_code_missing' }],
+        },
+      }),
+    );
+    expect((await card(ALONE_NAME)).querySelector('.zcard__where')?.textContent).toBe('PLZ fehlt');
+    expect(screen.getByText(`${ALONE_NAME}: PLZ fehlt`)).toBeTruthy();
+    expect(screen.queryByText(/Straßenvorschläge/)).toBeNull();
+  });
+
+  it('fasst Zonen auf derselben PLZ zu einem Hinweis zusammen und nennt alle Namen', async () => {
+    renderZones(fakeApi(withStreets({ [NORTH]: false, [SOUTH]: false })));
+    await card(NORTH_NAME);
+    const notes = streetNotes();
+    expect(notes).toHaveLength(1);
+    expect(notes[0]?.querySelector('b')?.textContent).toBe(
+      `${NORTH_NAME}, ${SOUTH_NAME}: noch keine Straßenvorschläge`,
+    );
+    expect(notes[0]?.querySelector('span')?.textContent).toContain('PLZ 99901');
+    for (const name of [NORTH_NAME, SOUTH_NAME]) {
+      expect((await card(name)).querySelector('.zcard__where')?.textContent).toBe(
+        `PLZ 99901 · geteilt mit ${name === NORTH_NAME ? SOUTH_NAME : NORTH_NAME} · noch ohne Straßenvorschläge`,
+      );
+    }
+  });
+
+  it('steht einmal je PLZ und nach den Warnungen', async () => {
+    renderZones(fakeApi(withStreets({ [SOUTH]: false, [ALONE]: false })));
+    await card(ALONE_NAME);
+    const notes = streetNotes();
+    expect(notes.map((note) => note.querySelector('b')?.textContent)).toEqual([
+      `${SOUTH_NAME}: noch keine Straßenvorschläge`,
+      `${ALONE_NAME}: noch keine Straßenvorschläge`,
+    ]);
+    const all = [...document.querySelectorAll('.notes > .note')];
+    const warning = screen.getByText(`${SOUTH_NAME}: Liefergebühr fehlt`).closest('.note');
+    const firstStreetNote = notes[0];
+    if (warning === null || firstStreetNote === undefined) {
+      throw new Error('Warnung oder Straßen-Hinweis fehlt');
+    }
+    const warningAt = all.indexOf(warning);
+    expect(warningAt).toBeGreaterThanOrEqual(0);
+    expect(warningAt).toBeLessThan(all.indexOf(firstStreetNote));
+    expect(all.at(-1)).toBe(notes[1]);
+  });
+
+  it('fasst zwei Schreibweisen derselben PLZ zu einem Hinweis zusammen', async () => {
+    const read = withStreets({ [NORTH]: false, [SOUTH]: false });
+    if (read.status !== 'ok') throw new Error('Testdaten ohne Zonen');
+    const zones = read.zones.zones.map((zone) =>
+      zone.id === SOUTH ? { ...zone, postal_code: '99 901' } : zone,
+    );
+    renderZones(fakeApi({ status: 'ok', zones: { ...read.zones, zones } }));
+    await card(NORTH_NAME);
+    const notes = streetNotes();
+    expect(notes).toHaveLength(1);
+    expect(notes[0]?.querySelector('b')?.textContent).toBe(
+      `${NORTH_NAME}, ${SOUTH_NAME}: noch keine Straßenvorschläge`,
+    );
   });
 });
 

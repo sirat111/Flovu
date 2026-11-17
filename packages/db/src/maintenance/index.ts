@@ -16,6 +16,11 @@ export {
   type MigrateDatabaseResult,
 } from './migrate.js';
 export { createTenant, type CreateTenantDeps, type CreateTenantResult } from './create-tenant.js';
-export { isDatabaseRejection, MaintenanceSetupError, safeFailureSummary } from './errors.js';
-export { importStreets, type ImportStreetsResult } from './import-streets.js';
+export {
+  isDatabaseRejection,
+  MaintenanceSetupError,
+  MissingRowCountError,
+  safeFailureSummary,
+} from './errors.js';
+export { importStreetRows, importStreets, type ImportStreetsResult } from './import-streets.js';
 export type { MaintenanceClient } from './transaction.js';

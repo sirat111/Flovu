@@ -1,10 +1,6 @@
-import {
-  normalizeLocality,
-  normalizePostalCode,
-  normalizeStreetName,
-  parseStreetCsv,
-} from '@fluvo/schemas';
-import { inMaintenanceTransaction } from './transaction.js';
+import { normalizeStreetRow, parseStreetCsv, type StreetRow } from '@fluvo/schemas';
+import { MissingRowCountError } from './errors.js';
+import { inMaintenanceTransaction, type MaintenanceClient } from './transaction.js';
 
 // Import der gemeinsamen Strassenliste (ADR 0029) aus dem neutralen CSV-Zwischenformat
 // (`parseStreetCsv` in @fluvo/schemas; Regel 10: die Datenquelle — heute das Werkzeug
@@ -21,10 +17,20 @@ import { inMaintenanceTransaction } from './transaction.js';
 // Parameter- und Speichergrenzen einer Abfrage.
 const BATCH_SIZE = 1000;
 
-// Nur das, was der Import von der Verbindung braucht — ein `pg.Client` erfuellt es; Tests koennen die
-// Verbindung am Rand ersetzen, ohne eine Datenbank.
-export interface StreetImportClient {
-  query(text: string, values?: unknown[]): Promise<{ readonly rowCount: number | null }>;
+// Die Zahl der eingefuegten Zeilen aus der Antwort der Verbindung. `client` ist die allgemeine Wartungsverbindung
+// (dieselbe, die `openMaintenanceConnection` liefert), deren Antwort ungetypt ist; ein `pg.Client` nennt bei
+// INSERT immer eine Zahl. Fehlt sie, waere jede Meldung „neu/schon vorhanden" geraten: laut abbrechen. Der Wurf
+// faellt in die Transaktion, die damit zurueckrollt.
+function insertedRowsOf(result: unknown): number {
+  if (
+    typeof result === 'object' &&
+    result !== null &&
+    'rowCount' in result &&
+    typeof result.rowCount === 'number'
+  ) {
+    return result.rowCount;
+  }
+  throw new MissingRowCountError();
 }
 
 export interface ImportStreetsResult {
@@ -33,17 +39,21 @@ export interface ImportStreetsResult {
   readonly skipped: number;
 }
 
+// Fuer Aufrufer, deren Datei aus eigener Hand stammt (Seed, Demo, Tests): wirft bei der ersten kaputten Zeile.
 export async function importStreets(
-  client: StreetImportClient,
+  client: MaintenanceClient,
   csv: string,
 ): Promise<ImportStreetsResult> {
-  const rows = parseStreetCsv(csv).map((row) => ({
-    row,
-    streetNorm: normalizeStreetName(row.street),
-    cityNorm: normalizeLocality(row.city),
-    districtNorm: normalizeLocality(row.district),
-    postalCodeNorm: normalizePostalCode(row.postal_code),
-  }));
+  return importStreetRows(client, parseStreetCsv(csv));
+}
+
+// Fuer Zeilen, die der Aufrufer schon mit `safeParseStreetCsv` geprueft hat: Der Betreiber-Befehl parst eine Datei
+// bis 20 MB so nur einmal.
+export async function importStreetRows(
+  client: MaintenanceClient,
+  streetRows: readonly StreetRow[],
+): Promise<ImportStreetsResult> {
+  const rows = streetRows.map((row) => ({ row, ...normalizeStreetRow(row) }));
   let inserted = 0;
   await inMaintenanceTransaction(client, async () => {
     for (let start = 0; start < rows.length; start += BATCH_SIZE) {
@@ -69,7 +79,7 @@ export async function importStreets(
           batch.map((r) => r.postalCodeNorm),
         ],
       );
-      inserted += res.rowCount ?? 0;
+      inserted += insertedRowsOf(res);
     }
   });
   return { inserted, skipped: rows.length - inserted };
