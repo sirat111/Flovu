@@ -772,9 +772,9 @@ describe('checkImageConfig', () => {
 
   it.each([
     'POSTGRES_PASSWORD',
-    'FLUVO_SESSION_SECRET',
+    'FLOVU_SESSION_SECRET',
     'RETELL_API_TOKEN',
-    'FLUVO_OPERATOR_KEY',
+    'FLOVU_OPERATOR_KEY',
     'STRIPE_SECRET_KEY',
     'PGHOST',
     'PGPASSWORD',
@@ -783,7 +783,7 @@ describe('checkImageConfig', () => {
     'SENTRY_DSN',
     'SMTP_AUTH',
     'MAIL_PRIVATE',
-    'FLUVO_PRIVATE_KEY_FILE',
+    'FLOVU_PRIVATE_KEY_FILE',
   ])('rejects the variable %s', (name) => {
     const violations = checkImageConfig({ ...GOOD_CONFIG, Env: [...GOOD_CONFIG.Env, `${name}=x`] });
     expect(violations).toEqual([expect.objectContaining({ rule: 'env', name })]);
@@ -814,12 +814,12 @@ describe('checkImageConfig', () => {
     const config = {
       User: 'root',
       WorkingDir: '/srv',
-      Env: [`FLUVO_SESSION_SECRET=${marker}`, `PGPASSWORD=${marker}`, `PGHOST=${marker}.invalid`],
+      Env: [`FLOVU_SESSION_SECRET=${marker}`, `PGPASSWORD=${marker}`, `PGHOST=${marker}.invalid`],
     };
     const violations = checkImageConfig(config);
     expect(violations.length).toBeGreaterThanOrEqual(5);
     const names = violations.filter((v) => v.rule === 'env').map((v) => v.name);
-    expect(names).toEqual(['FLUVO_SESSION_SECRET', 'PGPASSWORD', 'PGHOST']);
+    expect(names).toEqual(['FLOVU_SESSION_SECRET', 'PGPASSWORD', 'PGHOST']);
     expect(JSON.stringify(violations)).not.toContain(marker);
     for (const v of violations.filter((v) => v.rule === 'env')) {
       expect(v.message).toContain(v.name);
@@ -893,13 +893,13 @@ describe('findSecretAssignments', () => {
 
   it('names every assignment with a secret word once, in order of appearance', () => {
     const texts = [
-      'RUN FLUVO_SESSION_SECRET=abc pnpm build',
+      'RUN FLOVU_SESSION_SECRET=abc pnpm build',
       'ENV PGPASSWORD=x DATABASE_URL=postgres://x SENTRY_DSN=y',
       'ARG STRIPE_SECRET_KEY=z',
-      'RUN FLUVO_SESSION_SECRET=abc again',
+      'RUN FLOVU_SESSION_SECRET=abc again',
     ];
     expect(findSecretAssignments(texts)).toEqual([
-      'FLUVO_SESSION_SECRET',
+      'FLOVU_SESSION_SECRET',
       'PGPASSWORD',
       'DATABASE_URL',
       'SENTRY_DSN',

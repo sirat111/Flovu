@@ -446,11 +446,11 @@ describe('runOnboard — before creating', () => {
   it('stops before creating anything when the runtime environment is invalid', async () => {
     const own = await run(APPLY, {
       assertRuntimeEnv: () => {
-        throw new MaintenanceSetupError('Laufzeit-Umgebung ungueltig (pruefe: FLUVO_APP_PASSWORD)');
+        throw new MaintenanceSetupError('Laufzeit-Umgebung ungueltig (pruefe: FLOVU_APP_PASSWORD)');
       },
     });
     expect(own.code).toBe(1);
-    expect(own.err).toContain('FLUVO_APP_PASSWORD');
+    expect(own.err).toContain('FLOVU_APP_PASSWORD');
     expect(own.steps).toEqual(['readFolder', 'assertRuntimeEnv']);
 
     // Fremde Fehlertexte gehen nicht nach außen, nur Klasse und Code.
@@ -990,11 +990,11 @@ describe('runOnboard — inviting into an existing tenant', () => {
 
     const badEnv = await run(INVITE_ONLY, {
       assertRuntimeEnv: () => {
-        throw new MaintenanceSetupError('Laufzeit-Umgebung ungueltig (pruefe: FLUVO_APP_PASSWORD)');
+        throw new MaintenanceSetupError('Laufzeit-Umgebung ungueltig (pruefe: FLOVU_APP_PASSWORD)');
       },
     });
     expect(badEnv.code).toBe(1);
-    expect(badEnv.err).toContain('FLUVO_APP_PASSWORD');
+    expect(badEnv.err).toContain('FLOVU_APP_PASSWORD');
     expect(badEnv.steps).toEqual(['readFolder', 'assertRuntimeEnv']);
 
     const noPing = await run(INVITE_ONLY, {
@@ -1269,16 +1269,16 @@ describe('runOnboard — output', () => {
 // Im Betreiber-Container der Server-Aufstellung arbeitet das Skript gegen den Rechner `db`.
 describe('runOnboard inside the server container', () => {
   it('runs against the host db when the server-container context is set', async () => {
-    const r = await run(DRY, {}, { PGHOST: 'db', FLUVO_OPS_CONTEXT: 'server-container' });
+    const r = await run(DRY, {}, { PGHOST: 'db', FLOVU_OPS_CONTEXT: 'server-container' });
     expect(r.code).toBe(0);
     expect(r.steps).not.toEqual([]);
   });
 
   it('refuses an unknown context before touching anything and names only the variable', async () => {
-    const r = await run(DRY, {}, { PGHOST: 'localhost', FLUVO_OPS_CONTEXT: 'server-erfunden' });
+    const r = await run(DRY, {}, { PGHOST: 'localhost', FLOVU_OPS_CONTEXT: 'server-erfunden' });
     expect(r.code).toBe(1);
     expect(r.steps).toEqual([]);
-    expect(r.err).toContain('FLUVO_OPS_CONTEXT');
+    expect(r.err).toContain('FLOVU_OPS_CONTEXT');
     expect(r.err).not.toContain('server-erfunden');
   });
 });

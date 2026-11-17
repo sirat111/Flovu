@@ -36,12 +36,12 @@ jobs:
       PGHOST: localhost
       PGPORT: '5432'
       PGDATABASE: fluvo_test
-      FLUVO_APP_USER: fluvo_app
-      FLUVO_APP_PASSWORD: ci-only-not-secret-app
-      FLUVO_MIGRATOR_USER: fluvo_migrator
-      FLUVO_MIGRATOR_PASSWORD: ci-only-not-secret-migrator
-      FLUVO_BACKUP_USER: fluvo_backup
-      FLUVO_BACKUP_PASSWORD: ci-only-not-secret-backup
+      FLOVU_APP_USER: fluvo_app
+      FLOVU_APP_PASSWORD: ci-only-not-secret-app
+      FLOVU_MIGRATOR_USER: fluvo_migrator
+      FLOVU_MIGRATOR_PASSWORD: ci-only-not-secret-migrator
+      FLOVU_BACKUP_USER: fluvo_backup
+      FLOVU_BACKUP_PASSWORD: ci-only-not-secret-backup
 
     services:
       postgres:
@@ -83,11 +83,11 @@ jobs:
         run: |
           docker exec -i \
             -e POSTGRES_USER=postgres \
-            -e FLUVO_DB_NAME="$PGDATABASE" \
-            -e FLUVO_APP_USER \
-            -e FLUVO_APP_PASSWORD \
-            -e FLUVO_MIGRATOR_USER \
-            -e FLUVO_MIGRATOR_PASSWORD \
+            -e FLOVU_DB_NAME="$PGDATABASE" \
+            -e FLOVU_APP_USER \
+            -e FLOVU_APP_PASSWORD \
+            -e FLOVU_MIGRATOR_USER \
+            -e FLOVU_MIGRATOR_PASSWORD \
             "${{ job.services.postgres.id }}" \
             bash -s < docker/postgres/init/20-fluvo-roles.sh
 
@@ -96,9 +96,9 @@ jobs:
         run: |
           docker exec -i \
             -e POSTGRES_USER=postgres \
-            -e FLUVO_DB_NAME="$PGDATABASE" \
-            -e FLUVO_BACKUP_USER \
-            -e FLUVO_BACKUP_PASSWORD \
+            -e FLOVU_DB_NAME="$PGDATABASE" \
+            -e FLOVU_BACKUP_USER \
+            -e FLOVU_BACKUP_PASSWORD \
             "${{ job.services.postgres.id }}" \
             bash -s < docker/postgres/init/30-fluvo-backup-role.sh
 
@@ -110,12 +110,12 @@ jobs:
             echo "PGHOST=$PGHOST"
             echo "PGPORT=$PGPORT"
             echo "PGDATABASE=$PGDATABASE"
-            echo "FLUVO_APP_USER=$FLUVO_APP_USER"
-            echo "FLUVO_APP_PASSWORD=$FLUVO_APP_PASSWORD"
-            echo "FLUVO_MIGRATOR_USER=$FLUVO_MIGRATOR_USER"
-            echo "FLUVO_MIGRATOR_PASSWORD=$FLUVO_MIGRATOR_PASSWORD"
-            echo "FLUVO_BACKUP_USER=$FLUVO_BACKUP_USER"
-            echo "FLUVO_BACKUP_PASSWORD=$FLUVO_BACKUP_PASSWORD"
+            echo "FLOVU_APP_USER=$FLOVU_APP_USER"
+            echo "FLOVU_APP_PASSWORD=$FLOVU_APP_PASSWORD"
+            echo "FLOVU_MIGRATOR_USER=$FLOVU_MIGRATOR_USER"
+            echo "FLOVU_MIGRATOR_PASSWORD=$FLOVU_MIGRATOR_PASSWORD"
+            echo "FLOVU_BACKUP_USER=$FLOVU_BACKUP_USER"
+            echo "FLOVU_BACKUP_PASSWORD=$FLOVU_BACKUP_PASSWORD"
           } > .env
 
       # ESLint mit Typinformationen über das ganze Repo braucht mehr als die Standardgrenze von Node

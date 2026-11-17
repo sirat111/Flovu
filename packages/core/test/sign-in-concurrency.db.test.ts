@@ -1,6 +1,6 @@
 // Pool-Groesse >= 2 ERZWINGEN, bevor das erste withTenant den (lazy) Pool erzeugt — sonst liefen die
 // beiden Anmeldeversuche seriell und das Rennen um den Fehlversuchs-Zaehler waere nie belastet.
-process.env['FLUVO_PG_POOL_MAX'] = '2';
+process.env['FLOVU_PG_POOL_MAX'] = '2';
 
 import { hashPin, signIn } from '@fluvo/core';
 import { randomUUID } from 'node:crypto';

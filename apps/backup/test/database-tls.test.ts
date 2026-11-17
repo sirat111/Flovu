@@ -19,13 +19,13 @@ const RECIPIENT = `age1${(BECH32 + BECH32).slice(0, 58)}`;
 type Env = Record<string, string | undefined>;
 
 const LOCAL_ONLY: Env = {
-  FLUVO_BACKUP_DB_HOST: 'db',
-  FLUVO_BACKUP_DB_NAME: 'fluvo',
-  FLUVO_BACKUP_DB_PASSWORD: 'example-db-pw',
-  FLUVO_BACKUP_PROBE_HOST: 'backup-probe',
-  FLUVO_BACKUP_PROBE_PASSWORD: 'example-probe-pw',
-  FLUVO_BACKUP_AGE_RECIPIENT: RECIPIENT,
-  FLUVO_BACKUP_STORAGE: 'local-only',
+  FLOVU_BACKUP_DB_HOST: 'db',
+  FLOVU_BACKUP_DB_NAME: 'fluvo',
+  FLOVU_BACKUP_DB_PASSWORD: 'example-db-pw',
+  FLOVU_BACKUP_PROBE_HOST: 'backup-probe',
+  FLOVU_BACKUP_PROBE_PASSWORD: 'example-probe-pw',
+  FLOVU_BACKUP_AGE_RECIPIENT: RECIPIENT,
+  FLOVU_BACKUP_STORAGE: 'local-only',
 };
 const CA_CONTENT = 'erfundene-zertifizierungsstelle\n';
 
@@ -55,7 +55,7 @@ function problemsOf(env: Env): string[] {
   return result.problems;
 }
 
-/** Ein Problem nennt die Variable als ganzes Wort (FLUVO_PG_TLS ist nicht FLUVO_PG_TLS_CA_FILE). */
+/** Ein Problem nennt die Variable als ganzes Wort (FLOVU_PG_TLS ist nicht FLOVU_PG_TLS_CA_FILE). */
 function mentions(problems: readonly string[], name: string): boolean {
   const word = new RegExp(`(?<![A-Z0-9_])${name}(?![A-Z0-9_])`);
   return problems.some((p) => word.test(p));
@@ -63,33 +63,33 @@ function mentions(problems: readonly string[], name: string): boolean {
 
 const verifyFull = (): Env => ({
   ...LOCAL_ONLY,
-  FLUVO_PG_TLS: 'verify-full',
-  FLUVO_PG_TLS_CA_FILE: caFile,
+  FLOVU_PG_TLS: 'verify-full',
+  FLOVU_PG_TLS_CA_FILE: caFile,
 });
 
 describe('loadConfig: TLS to the source', () => {
   it('refuses an unknown mode and names only the variable', () => {
-    const problems = problemsOf({ ...LOCAL_ONLY, FLUVO_PG_TLS: 'verify-ca-erfunden' });
-    expect(mentions(problems, 'FLUVO_PG_TLS')).toBe(true);
+    const problems = problemsOf({ ...LOCAL_ONLY, FLOVU_PG_TLS: 'verify-ca-erfunden' });
+    expect(mentions(problems, 'FLOVU_PG_TLS')).toBe(true);
     expect(problems.join(' | ')).not.toContain('verify-ca-erfunden');
   });
 
   it('refuses verify-full without a certificate file', () => {
-    const problems = problemsOf({ ...LOCAL_ONLY, FLUVO_PG_TLS: 'verify-full' });
-    expect(mentions(problems, 'FLUVO_PG_TLS_CA_FILE')).toBe(true);
+    const problems = problemsOf({ ...LOCAL_ONLY, FLOVU_PG_TLS: 'verify-full' });
+    expect(mentions(problems, 'FLOVU_PG_TLS_CA_FILE')).toBe(true);
   });
 
   it('refuses a certificate file that cannot be read, without naming its path', () => {
     for (const file of [join(dir, 'fehlt.pem'), join(dir, 'ordner-statt-datei')]) {
-      const problems = problemsOf({ ...verifyFull(), FLUVO_PG_TLS_CA_FILE: file });
-      expect(mentions(problems, 'FLUVO_PG_TLS_CA_FILE')).toBe(true);
+      const problems = problemsOf({ ...verifyFull(), FLOVU_PG_TLS_CA_FILE: file });
+      expect(mentions(problems, 'FLOVU_PG_TLS_CA_FILE')).toBe(true);
       expect(problems.join(' | ')).not.toContain(file);
     }
   });
 
   it('refuses a certificate file when TLS is off', () => {
-    const problems = problemsOf({ ...LOCAL_ONLY, FLUVO_PG_TLS_CA_FILE: caFile });
-    expect(mentions(problems, 'FLUVO_PG_TLS_CA_FILE')).toBe(true);
+    const problems = problemsOf({ ...LOCAL_ONLY, FLOVU_PG_TLS_CA_FILE: caFile });
+    expect(mentions(problems, 'FLOVU_PG_TLS_CA_FILE')).toBe(true);
     expect(problems.join(' | ')).not.toContain(caFile);
   });
 });

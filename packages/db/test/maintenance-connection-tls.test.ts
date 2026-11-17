@@ -13,8 +13,8 @@ const ENV = {
   PGHOST: 'localhost',
   PGPORT: '5433',
   PGDATABASE: 'fluvo_beispiel',
-  FLUVO_MIGRATOR_USER: 'fluvo_migrator',
-  FLUVO_MIGRATOR_PASSWORD: 'nur-ein-beispiel',
+  FLOVU_MIGRATOR_USER: 'fluvo_migrator',
+  FLOVU_MIGRATOR_PASSWORD: 'nur-ein-beispiel',
 };
 const CA_CONTENT = 'erfundene-zertifizierungsstelle\n';
 
@@ -40,8 +40,8 @@ describe('maintenanceConnectionConfig: TLS', () => {
   it('verifies certificate and host name against the named authority with verify-full', () => {
     const config = maintenanceConnectionConfig({
       ...ENV,
-      FLUVO_PG_TLS: 'verify-full',
-      FLUVO_PG_TLS_CA_FILE: caFile,
+      FLOVU_PG_TLS: 'verify-full',
+      FLOVU_PG_TLS_CA_FILE: caFile,
     });
     expect(config.ssl).toEqual({ ca: CA_CONTENT, rejectUnauthorized: true });
   });
@@ -52,15 +52,15 @@ describe('maintenanceConnectionConfig: TLS', () => {
     try {
       maintenanceConnectionConfig({
         ...ENV,
-        FLUVO_PG_TLS: 'verify-full',
-        FLUVO_PG_TLS_CA_FILE: missing,
+        FLOVU_PG_TLS: 'verify-full',
+        FLOVU_PG_TLS_CA_FILE: missing,
       });
     } catch (error) {
       caught = error;
     }
     expect(caught).toBeInstanceOf(MaintenanceSetupError);
     const message = caught instanceof Error ? caught.message : '';
-    expect(message).toContain('FLUVO_PG_TLS_CA_FILE');
+    expect(message).toContain('FLOVU_PG_TLS_CA_FILE');
     expect(message).not.toContain(missing);
   });
 });

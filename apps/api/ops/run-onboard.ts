@@ -443,7 +443,7 @@ export async function runOnboard(
 ): Promise<number> {
   const args = parseOnboardArgs(argv, {
     PGHOST: env['PGHOST'],
-    FLUVO_OPS_CONTEXT: env['FLUVO_OPS_CONTEXT'],
+    FLOVU_OPS_CONTEXT: env['FLOVU_OPS_CONTEXT'],
   });
   if (!args.ok) return reportWrongCall(args, io);
   const createdNow = args.tenantId === undefined;

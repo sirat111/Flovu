@@ -98,7 +98,7 @@ describe('parseCreateTenantArgs', () => {
 describe('parseCreateTenantArgs inside the server container', () => {
   it('accepts the host db only together with the server-container context', () => {
     expect(
-      parseCreateTenantArgs(BASE, { PGHOST: 'db', FLUVO_OPS_CONTEXT: 'server-container' }),
+      parseCreateTenantArgs(BASE, { PGHOST: 'db', FLOVU_OPS_CONTEXT: 'server-container' }),
     ).toMatchObject({ ok: true });
     expect(parseCreateTenantArgs(BASE, { PGHOST: 'db' })).toEqual({
       ok: false,
@@ -108,7 +108,7 @@ describe('parseCreateTenantArgs inside the server container', () => {
 
   it('refuses an unknown context, even for a local host', () => {
     expect(
-      parseCreateTenantArgs(BASE, { PGHOST: 'localhost', FLUVO_OPS_CONTEXT: 'server' }),
+      parseCreateTenantArgs(BASE, { PGHOST: 'localhost', FLOVU_OPS_CONTEXT: 'server' }),
     ).toEqual({
       ok: false,
       error: 'invalid_ops_context',

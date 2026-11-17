@@ -147,7 +147,7 @@ Für jede neue Route und jede neue Abfrage:
    - **benutzte Verbindung**, auf der der Wert am Transaktionsende verfallen ist → leerer String → `::uuid`-Cast scheitert mit SQLSTATE **22P02** (`invalid_text_representation`).
 
    In **beiden** Fällen kommen **keine Zeilen** heraus — genau das soll RLS ohne Tenant leisten.
-5. Nacheinander A und B über **dieselbe** Pool-Verbindung (Pool-Größe 1 im Test, über die interne `FLUVO_PG_POOL_MAX`): kein Überlaufen des Tenant-Kontexts.
+5. Nacheinander A und B über **dieselbe** Pool-Verbindung (Pool-Größe 1 im Test, über die interne `FLOVU_PG_POOL_MAX`): kein Überlaufen des Tenant-Kontexts.
 
 Tests laufen gegen echtes PostgreSQL. RLS lässt sich nicht mocken.
 

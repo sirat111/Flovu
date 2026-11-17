@@ -439,7 +439,7 @@ const BACKUP_INHERITED_ENV = new Set(['PG_MAJOR', 'PG_VERSION', 'PGDATA']);
 const BACKUP_INHERITED_PORTS = new Set(['5432/tcp']);
 const BACKUP_INHERITED_VOLUMES = new Set(['/var/lib/postgresql/data']);
 // Einstellungen des Sicherungsprogramms und TLS zur Datenbank kommen aus der Umgebung des Servers.
-const BACKUP_SETTINGS = /^FLUVO_(?:BACKUP|PG_TLS)(?:_|$)/;
+const BACKUP_SETTINGS = /^FLOVU_(?:BACKUP|PG_TLS)(?:_|$)/;
 const BACKUP_ENTRYPOINT = ['node', 'apps/backup/src/main.ts'];
 // Ohne Befehl beim Start läuft der Zeitplan (ADR 0062 D5); der Befehl der Basis startete Postgres.
 const BACKUP_CMD = ['serve'];

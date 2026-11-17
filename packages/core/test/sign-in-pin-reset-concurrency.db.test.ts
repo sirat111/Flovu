@@ -1,6 +1,6 @@
 // Mehrere Verbindungen ERZWINGEN, bevor das erste withTenant den (lazy) Pool erzeugt: Anmeldung und
 // PIN-Wechsel muessen gleichzeitig je eine eigene Transaktion offen halten koennen.
-process.env['FLUVO_PG_POOL_MAX'] = '3';
+process.env['FLOVU_PG_POOL_MAX'] = '3';
 
 import { hashPin, redeemInvitation, setStaffPin, signIn } from '@fluvo/core';
 import { resolveSession, sql, withTenant } from '@fluvo/db';

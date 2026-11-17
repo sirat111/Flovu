@@ -340,18 +340,18 @@ describe('runStreetsImport: --apply', () => {
   it('stops before the zones when the runtime environment is invalid', async () => {
     const r = await run(['--file', FILE, '--apply', '--tenant', TENANT_ID], {
       assertRuntimeEnv: () => {
-        throw new MaintenanceSetupError('Laufzeit-Umgebung ungueltig (pruefe: FLUVO_APP_PASSWORD)');
+        throw new MaintenanceSetupError('Laufzeit-Umgebung ungueltig (pruefe: FLOVU_APP_PASSWORD)');
       },
     });
     expect(r.code).toBe(1);
-    expect(r.err).toContain('FLUVO_APP_PASSWORD');
+    expect(r.err).toContain('FLOVU_APP_PASSWORD');
     expect(dbSteps(r)).toEqual([]);
   });
 
   it('needs no runtime role without --tenant', async () => {
     const r = await run(['--file', FILE, '--apply'], {
       assertRuntimeEnv: () => {
-        throw new MaintenanceSetupError('Laufzeit-Umgebung ungueltig (pruefe: FLUVO_APP_PASSWORD)');
+        throw new MaintenanceSetupError('Laufzeit-Umgebung ungueltig (pruefe: FLOVU_APP_PASSWORD)');
       },
     });
     expect(r.code).toBe(0);
@@ -499,7 +499,7 @@ describe('runStreetsImport: wrong call and host', () => {
       {},
       {
         PGHOST: 'db',
-        FLUVO_OPS_CONTEXT: 'server-container',
+        FLOVU_OPS_CONTEXT: 'server-container',
       },
     );
     expect(r.code).toBe(0);
@@ -510,11 +510,11 @@ describe('runStreetsImport: wrong call and host', () => {
     const r = await run(
       ['--file', FILE],
       {},
-      { PGHOST: 'localhost', FLUVO_OPS_CONTEXT: 'server-erfunden' },
+      { PGHOST: 'localhost', FLOVU_OPS_CONTEXT: 'server-erfunden' },
     );
     expect(r.code).toBe(1);
     expect(r.steps).toEqual([]);
-    expect(r.err).toContain('FLUVO_OPS_CONTEXT');
+    expect(r.err).toContain('FLOVU_OPS_CONTEXT');
     expect(r.err).not.toContain('server-erfunden');
   });
 });

@@ -127,7 +127,7 @@ describe('migrateDatabase: lock timeout', () => {
     await holder.query('lock table migrator_fixture_lock.target in access share mode');
 
     const started = Date.now();
-    const result = await migrateDatabase(config({ FLUVO_MIGRATE_LOCK_TIMEOUT_MS: '300' }), {
+    const result = await migrateDatabase(config({ FLOVU_MIGRATE_LOCK_TIMEOUT_MS: '300' }), {
       migrationsFolder: LOCK.folder,
       migrationsSchema: LOCK.ledger,
     });
@@ -144,7 +144,7 @@ describe('migrateDatabase: lock timeout', () => {
 describe('migrateDatabase: statement timeout', () => {
   it('stops a step that runs longer than the statement limit and leaves nothing applied', async () => {
     await expect(
-      migrateDatabase(config({ FLUVO_MIGRATE_STATEMENT_TIMEOUT_MS: '300' }), {
+      migrateDatabase(config({ FLOVU_MIGRATE_STATEMENT_TIMEOUT_MS: '300' }), {
         migrationsFolder: SLOW.folder,
         migrationsSchema: SLOW.ledger,
       }),

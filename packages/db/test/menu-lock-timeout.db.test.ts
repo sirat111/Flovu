@@ -1,6 +1,6 @@
 // Kurzes Sperr-Limit NUR fuer diesen Test, BEVOR das erste withTenant den (lazy) Pool erzeugt — so
 // bekommt die Laufzeit-Verbindung ein lock_timeout von 400 ms statt des Standards (5 s).
-process.env['FLUVO_LOCK_TIMEOUT_MS'] = '400';
+process.env['FLOVU_LOCK_TIMEOUT_MS'] = '400';
 
 import { withTenant } from '@fluvo/db';
 import { sql } from 'drizzle-orm';

@@ -36,6 +36,7 @@ Der Befehl führt der Reihe nach aus: sichern, Datenbank umbauen, neue Fassung s
 - [ ] Zurückrollen auf die vorige Fassung ist geübt und beschrieben, samt der Grenze bei umgebauter Datenbank
 - [ ] Der Ablauf steht in `docs/entwicklung.md`; keine Geheimnisse in Ausgabe oder Protokoll
 - [ ] Ausgeliefert wird nach Digest; „zurück“ startet nur die vorige Fassung, die Datenbank wird nie automatisch zurückgespielt; der Umbau-Zugang lebt nur im Umbau-Schritt (ADR 0059)
+- [ ] Der Befehl prüft vor dem Start die Umgebung, aus der Compose liest (Umgebungsdatei und Shell), mit der Sperrliste aus `tools/legacy-env` auf alte Namen `FLUVO_…` und bricht mit den Namen ab (ADR 0063). Grund: Türsteher-Werte wie `FLOVU_HSTS_SECONDS` und die öffentlichen Ports liest nur Compose und Traefik. Dort greift keine Startsperre, ein alter Name fiele still auf die Vorgabe (HSTS 1 Tag) zurück (AP-170)
 - [ ] Prüfung von außen durch den echten Türsteher (aus AP-154, ADR 0061): echte Absender-Adresse für IPv4 und IPv6, echtes Zertifikat, Umleitung und Ablehnung auf Port 80, keine Absender-Adresse in den Protokollen auf dem Server
 
 ## Team

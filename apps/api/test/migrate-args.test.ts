@@ -6,7 +6,7 @@ import { MIGRATE_USAGE, parseMigrateArgs } from '../ops/migrate-args.js';
 // abgelehnt statt ignoriert. Dieselbe Schranke wie die übrigen Betreiber-Skripte. Erfundene Rechner.
 
 const LOCAL = { PGHOST: 'localhost' };
-const SERVER = { PGHOST: 'db', FLUVO_OPS_CONTEXT: 'server-container' };
+const SERVER = { PGHOST: 'db', FLOVU_OPS_CONTEXT: 'server-container' };
 
 describe('parseMigrateArgs', () => {
   it('runs without switches against a local host', () => {
@@ -28,12 +28,12 @@ describe('parseMigrateArgs', () => {
       expect(parseMigrateArgs([], { PGHOST: host })).toEqual({ ok: false, error: 'remote_host' });
     }
     expect(
-      parseMigrateArgs([], { PGHOST: 'db.example.invalid', FLUVO_OPS_CONTEXT: 'server-container' }),
+      parseMigrateArgs([], { PGHOST: 'db.example.invalid', FLOVU_OPS_CONTEXT: 'server-container' }),
     ).toEqual({ ok: false, error: 'remote_host' });
   });
 
   it('refuses an unknown context', () => {
-    expect(parseMigrateArgs([], { PGHOST: 'db', FLUVO_OPS_CONTEXT: 'server' })).toEqual({
+    expect(parseMigrateArgs([], { PGHOST: 'db', FLOVU_OPS_CONTEXT: 'server' })).toEqual({
       ok: false,
       error: 'invalid_ops_context',
     });

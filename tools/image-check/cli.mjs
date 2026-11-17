@@ -21,7 +21,7 @@
 // entfernt, auch bei Fehler, Frist, Strg+C oder SIGTERM.
 //
 // Den Datenbank-Zugang für app und ops liefert die Umgebung des Aufrufers (PGHOST, PGPORT, PGDATABASE,
-// dazu für app FLUVO_APP_USER/FLUVO_APP_PASSWORD, für ops FLUVO_MIGRATOR_USER/FLUVO_MIGRATOR_PASSWORD). Die Prüfung
+// dazu für app FLOVU_APP_USER/FLOVU_APP_PASSWORD, für ops FLOVU_MIGRATOR_USER/FLOVU_MIGRATOR_PASSWORD). Die Prüfung
 // migriert und startet den Server: Sie bricht vor dem ersten Container ab, wenn PGDATABASE nicht auf
 // `_image_check` endet. An die Container gehen nur diese Namen; ihre Werte erscheinen nie in der Ausgabe.
 // `--network` hängt die Container in das Netz der Datenbank (in der CI: host). Nicht Teil von
@@ -51,10 +51,14 @@ import {
   requireAnchor,
   writableFindings,
 } from './image-check.mjs';
+import { assertNoLegacyEnv } from '../legacy-env/legacy-env.mjs';
+
+// Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
+assertNoLegacyEnv(process.env);
 
 const DB_BASE = ['PGHOST', 'PGPORT', 'PGDATABASE'];
-const RUNTIME_ENV = [...DB_BASE, 'FLUVO_APP_USER', 'FLUVO_APP_PASSWORD'];
-const MIGRATOR_ENV = [...DB_BASE, 'FLUVO_MIGRATOR_USER', 'FLUVO_MIGRATOR_PASSWORD'];
+const RUNTIME_ENV = [...DB_BASE, 'FLOVU_APP_USER', 'FLOVU_APP_PASSWORD'];
+const MIGRATOR_ENV = [...DB_BASE, 'FLOVU_MIGRATOR_USER', 'FLOVU_MIGRATOR_PASSWORD'];
 
 const HEALTH_DEADLINE_MS = 60_000;
 const HEALTH_RETRY_MS = 250;
@@ -553,15 +557,15 @@ async function checkJournal(report, image, paths) {
 function failedStartCases(target, marker) {
   if (target === 'backup') return backupFailedStartCases(marker);
   return [
-    { label: 'leere Umgebung', env: [], expect: ['PGHOST', 'FLUVO_APP_PASSWORD'] },
+    { label: 'leere Umgebung', env: [], expect: ['PGHOST', 'FLOVU_APP_PASSWORD'] },
     {
       label: 'ungültige Server-Felder',
-      env: [`FLUVO_PORT=${marker}`, `FLUVO_LOG_LEVEL=${marker}`],
-      expect: ['FLUVO_PORT', 'FLUVO_LOG_LEVEL'],
+      env: [`FLOVU_PORT=${marker}`, `FLOVU_LOG_LEVEL=${marker}`],
+      expect: ['FLOVU_PORT', 'FLOVU_LOG_LEVEL'],
     },
     {
       label: 'ungültige Datenbank-Felder',
-      env: [`PGPORT=${marker}`, `FLUVO_APP_PASSWORD=${marker}`],
+      env: [`PGPORT=${marker}`, `FLOVU_APP_PASSWORD=${marker}`],
       expect: ['PGPORT', 'PGHOST'],
     },
   ];
@@ -575,35 +579,35 @@ function backupFailedStartCases(marker) {
       label: 'leere Umgebung, Zeitplan',
       env: [],
       expect: [
-        'FLUVO_BACKUP_DB_HOST',
-        'FLUVO_BACKUP_DB_PASSWORD',
-        'FLUVO_BACKUP_AGE_RECIPIENT',
-        'FLUVO_BACKUP_STORAGE',
+        'FLOVU_BACKUP_DB_HOST',
+        'FLOVU_BACKUP_DB_PASSWORD',
+        'FLOVU_BACKUP_AGE_RECIPIENT',
+        'FLOVU_BACKUP_STORAGE',
       ],
     },
     {
       label: 'leere Umgebung, Sicherung vor einem Deploy',
       env: [],
       command: ['once'],
-      expect: ['FLUVO_BACKUP_DB_HOST', 'FLUVO_BACKUP_PROBE_PASSWORD'],
+      expect: ['FLOVU_BACKUP_DB_HOST', 'FLOVU_BACKUP_PROBE_PASSWORD'],
     },
     {
       label: 'ungültige Felder',
       env: [
-        `FLUVO_BACKUP_DB_PORT=${marker}`,
-        `FLUVO_BACKUP_AGE_RECIPIENT=${marker}`,
-        `FLUVO_BACKUP_HEARTBEAT_URL=${marker}`,
+        `FLOVU_BACKUP_DB_PORT=${marker}`,
+        `FLOVU_BACKUP_AGE_RECIPIENT=${marker}`,
+        `FLOVU_BACKUP_HEARTBEAT_URL=${marker}`,
       ],
-      expect: ['FLUVO_BACKUP_DB_PORT', 'FLUVO_BACKUP_AGE_RECIPIENT', 'FLUVO_BACKUP_HEARTBEAT_URL'],
+      expect: ['FLOVU_BACKUP_DB_PORT', 'FLOVU_BACKUP_AGE_RECIPIENT', 'FLOVU_BACKUP_HEARTBEAT_URL'],
     },
     {
       label: 'gültige Geheimnisse, übrige Felder fehlen',
       env: [
-        `FLUVO_BACKUP_DB_PASSWORD=${marker}`,
-        `FLUVO_BACKUP_PROBE_PASSWORD=${marker}`,
-        `FLUVO_BACKUP_S3_SECRET_ACCESS_KEY=${marker}`,
+        `FLOVU_BACKUP_DB_PASSWORD=${marker}`,
+        `FLOVU_BACKUP_PROBE_PASSWORD=${marker}`,
+        `FLOVU_BACKUP_S3_SECRET_ACCESS_KEY=${marker}`,
       ],
-      expect: ['FLUVO_BACKUP_DB_HOST', 'FLUVO_BACKUP_PROBE_HOST'],
+      expect: ['FLOVU_BACKUP_DB_HOST', 'FLOVU_BACKUP_PROBE_HOST'],
     },
   ];
 }

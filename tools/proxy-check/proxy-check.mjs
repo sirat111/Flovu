@@ -100,14 +100,14 @@ function plaintextRouterFindings(plain) {
 
 // fluvo (Fastify) schließt ruhende Verbindungen nach 72 s. Der Türsteher muss sie vorher schließen, sonst kann er
 // eine gerade geschlossene wiederverwenden, und ein POST bekäme 502, ohne fluvo zu erreichen.
-const FLUVO_KEEP_ALIVE_SECONDS = 72;
+const KEEP_ALIVE_SECONDS = 72;
 
 export function transportFindings(text) {
   const plain = withoutComments(text);
   const findings = [];
   if (!/^\s*serversTransport:\s*fluvo\s*$/m.test(plain)) findings.push('Dienst fluvo ohne eigenen Transport');
   const idle = /^\s*idleConnTimeout:\s*(\d+)s\s*$/m.exec(plain);
-  if (idle === null || Number(idle[1]) >= FLUVO_KEEP_ALIVE_SECONDS) {
+  if (idle === null || Number(idle[1]) >= KEEP_ALIVE_SECONDS) {
     findings.push('ruhende Verbindungen zu fluvo nicht vor fluvo geschlossen');
   }
   return findings;

@@ -11,6 +11,10 @@ import { importWithContact } from './onboard-write.js';
 import { assertRuntimeEnv, flush, write } from './ops-process.js';
 import { readCustomerFolder } from './read-customer-folder.js';
 import { runOnboard } from './run-onboard.js';
+import { assertNoLegacyEnv } from '@fluvo/schemas/legacy-env';
+
+// Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
+assertNoLegacyEnv(process.env);
 
 // `pnpm onboard`: richtet ein Restaurant aus einem Kunden-Ordner ein — Stammdaten und Speisekarte prüfen, mit
 // `--apply` anlegen und importieren (ADR 0057), mit `--invite` die erste Inhaber-Einladung ausstellen. Läuft wie

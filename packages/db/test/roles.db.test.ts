@@ -10,10 +10,10 @@ const EnvSchema = z.object({
   PGHOST: z.string().min(1).default('localhost'),
   PGPORT: z.coerce.number().int().positive().default(5432),
   PGDATABASE: z.string().min(1).default('fluvo_test'),
-  FLUVO_APP_USER: z.string().min(1).default('fluvo_app'),
+  FLOVU_APP_USER: z.string().min(1).default('fluvo_app'),
   // Nur fuer die lokale Test-DB; ohne .env leer — der Verbindungsversuch scheitert
   // dann bereits an der Erreichbarkeit, nicht an der Anmeldung.
-  FLUVO_APP_PASSWORD: z.string().default(''),
+  FLOVU_APP_PASSWORD: z.string().default(''),
 });
 
 const env = EnvSchema.parse(process.env);
@@ -25,8 +25,8 @@ function newAppClient(): Client {
     host: env.PGHOST,
     port: env.PGPORT,
     database: env.PGDATABASE,
-    user: env.FLUVO_APP_USER,
-    password: env.FLUVO_APP_PASSWORD,
+    user: env.FLOVU_APP_USER,
+    password: env.FLOVU_APP_PASSWORD,
     connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
   });
 }

@@ -13,8 +13,8 @@ const PROD = {
   PGHOST: 'db.example.invalid',
   PGPORT: '5432',
   PGDATABASE: 'fluvo',
-  FLUVO_APP_USER: 'fluvo_app',
-  FLUVO_APP_PASSWORD: 'erfundenes-passwort',
+  FLOVU_APP_USER: 'fluvo_app',
+  FLOVU_APP_PASSWORD: 'erfundenes-passwort',
 };
 const CA_CONTENT = 'erfundene-zertifizierungsstelle\n';
 
@@ -56,12 +56,12 @@ describe('poolOptions: TLS', () => {
   });
 
   it('connects without TLS when set to off', () => {
-    expect(poolOptions(resolvePoolConfig({ ...PROD, FLUVO_PG_TLS: 'off' })).ssl).toBe(false);
+    expect(poolOptions(resolvePoolConfig({ ...PROD, FLOVU_PG_TLS: 'off' })).ssl).toBe(false);
   });
 
   it('verifies certificate and host name against the named authority with verify-full', () => {
     const options = poolOptions(
-      resolvePoolConfig({ ...PROD, FLUVO_PG_TLS: 'verify-full', FLUVO_PG_TLS_CA_FILE: caFile }),
+      resolvePoolConfig({ ...PROD, FLOVU_PG_TLS: 'verify-full', FLOVU_PG_TLS_CA_FILE: caFile }),
     );
     expect(options.ssl).toEqual({ ca: CA_CONTENT, rejectUnauthorized: true });
   });
@@ -70,31 +70,31 @@ describe('poolOptions: TLS', () => {
 describe('resolvePoolConfig: TLS refused at start', () => {
   it('refuses an unknown mode and names only the variable', () => {
     const message = messageOf(() =>
-      resolvePoolConfig({ ...PROD, FLUVO_PG_TLS: 'verify-ca-erfunden' }),
+      resolvePoolConfig({ ...PROD, FLOVU_PG_TLS: 'verify-ca-erfunden' }),
     );
-    expect(message).toContain('FLUVO_PG_TLS');
+    expect(message).toContain('FLOVU_PG_TLS');
     expect(message).not.toContain('verify-ca-erfunden');
   });
 
   it('refuses verify-full without a certificate file', () => {
-    const message = messageOf(() => resolvePoolConfig({ ...PROD, FLUVO_PG_TLS: 'verify-full' }));
-    expect(message).toContain('FLUVO_PG_TLS_CA_FILE');
+    const message = messageOf(() => resolvePoolConfig({ ...PROD, FLOVU_PG_TLS: 'verify-full' }));
+    expect(message).toContain('FLOVU_PG_TLS_CA_FILE');
   });
 
   it('refuses a certificate file that cannot be read, without naming its path', () => {
     for (const file of [missingFile, join(dir, 'ordner-statt-datei')]) {
       const message = messageOf(() =>
-        resolvePoolConfig({ ...PROD, FLUVO_PG_TLS: 'verify-full', FLUVO_PG_TLS_CA_FILE: file }),
+        resolvePoolConfig({ ...PROD, FLOVU_PG_TLS: 'verify-full', FLOVU_PG_TLS_CA_FILE: file }),
       );
-      expect(message).toContain('FLUVO_PG_TLS_CA_FILE');
+      expect(message).toContain('FLOVU_PG_TLS_CA_FILE');
       expect(message).not.toContain(file);
       expect(message).not.toContain('erfunden');
     }
   });
 
   it('refuses a certificate file when TLS is off', () => {
-    const message = messageOf(() => resolvePoolConfig({ ...PROD, FLUVO_PG_TLS_CA_FILE: caFile }));
-    expect(message).toContain('FLUVO_PG_TLS_CA_FILE');
+    const message = messageOf(() => resolvePoolConfig({ ...PROD, FLOVU_PG_TLS_CA_FILE: caFile }));
+    expect(message).toContain('FLOVU_PG_TLS_CA_FILE');
     expect(message).not.toContain(caFile);
   });
 });

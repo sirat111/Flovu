@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { z } from 'zod';
+import { findLegacyEnvNames, legacyEnvMessage } from './legacy-env.ts';
 
 // Umgebung des Sicherungs-Containers, einmal beim Start geprüft (ADR 0062). Rhythmus, Fristen,
 // Speicherort und Melde-Adresse sind Einstellungen (Q87, Q10). Ein Problem nennt nur den
@@ -74,95 +75,95 @@ const hasDotDotSegment = (path: string): boolean => path.split('/').some((part) 
 
 // Regel je Variable, wie sie im Problem erscheint.
 const RULES = {
-  FLUVO_BACKUP_DB_HOST: 'Pflicht, nicht leer',
-  FLUVO_BACKUP_DB_PORT: 'Ganzzahl 1–65535',
-  FLUVO_BACKUP_DB_NAME: 'Pflicht, einfacher Datenbank-Name (a–z, 0–9, _, höchstens 63 Zeichen)',
-  FLUVO_BACKUP_DB_USER: 'nicht leer',
-  FLUVO_BACKUP_DB_PASSWORD: 'Pflicht, nicht leer',
-  FLUVO_BACKUP_PROBE_HOST: 'Pflicht, nicht leer',
-  FLUVO_BACKUP_PROBE_PORT: 'Ganzzahl 1–65535',
-  FLUVO_BACKUP_PROBE_USER: 'nicht leer',
-  FLUVO_BACKUP_PROBE_PASSWORD: 'Pflicht, nicht leer',
-  FLUVO_BACKUP_AGE_RECIPIENT: 'Pflicht, öffentlicher age-Schlüssel (age1…)',
-  FLUVO_BACKUP_DIR: 'absoluter Pfad ohne ..',
-  FLUVO_BACKUP_INTERVAL_HOURS: 'Ganzzahl 1–168',
-  FLUVO_BACKUP_AT: 'Uhrzeit HH:MM in UTC',
-  FLUVO_BACKUP_LOCK_DAYS: 'Ganzzahl ab 1',
-  FLUVO_BACKUP_KEEP_DAYS: 'Ganzzahl ab 1',
-  FLUVO_BACKUP_MAX_DAYS: 'Ganzzahl ab 1',
-  FLUVO_BACKUP_STORAGE: 'Pflicht, s3 oder local-only',
-  FLUVO_BACKUP_S3_ENDPOINT: 'Pflicht bei s3, Adresse mit https',
-  FLUVO_BACKUP_S3_REGION: 'Pflicht bei s3, nicht leer',
-  FLUVO_BACKUP_S3_BUCKET: 'Pflicht bei s3, nicht leer',
-  FLUVO_BACKUP_S3_PREFIX: 'leer oder Pfad, der mit Buchstabe oder Ziffer beginnt und auf / endet',
-  FLUVO_BACKUP_S3_ACCESS_KEY_ID: 'Pflicht bei s3, nicht leer',
-  FLUVO_BACKUP_S3_SECRET_ACCESS_KEY: 'Pflicht bei s3, nicht leer',
-  FLUVO_BACKUP_S3_PATH_STYLE: 'true oder false',
-  FLUVO_BACKUP_S3_LOCK_MODE: 'GOVERNANCE oder COMPLIANCE',
-  FLUVO_BACKUP_HEARTBEAT_URL: 'Adresse mit https',
-  FLUVO_BACKUP_HEARTBEAT_FAIL_URL:
-    'Adresse mit https, Pflicht genau dann, wenn FLUVO_BACKUP_HEARTBEAT_URL gesetzt ist',
-  FLUVO_BACKUP_LOCK_WAIT_SECONDS: 'Ganzzahl 1–86400',
-  FLUVO_PG_TLS: 'off oder verify-full',
-  FLUVO_PG_TLS_CA_FILE:
-    'Pflicht genau dann, wenn FLUVO_PG_TLS verify-full ist; lesbare Zertifikatsdatei der Stelle',
+  FLOVU_BACKUP_DB_HOST: 'Pflicht, nicht leer',
+  FLOVU_BACKUP_DB_PORT: 'Ganzzahl 1–65535',
+  FLOVU_BACKUP_DB_NAME: 'Pflicht, einfacher Datenbank-Name (a–z, 0–9, _, höchstens 63 Zeichen)',
+  FLOVU_BACKUP_DB_USER: 'nicht leer',
+  FLOVU_BACKUP_DB_PASSWORD: 'Pflicht, nicht leer',
+  FLOVU_BACKUP_PROBE_HOST: 'Pflicht, nicht leer',
+  FLOVU_BACKUP_PROBE_PORT: 'Ganzzahl 1–65535',
+  FLOVU_BACKUP_PROBE_USER: 'nicht leer',
+  FLOVU_BACKUP_PROBE_PASSWORD: 'Pflicht, nicht leer',
+  FLOVU_BACKUP_AGE_RECIPIENT: 'Pflicht, öffentlicher age-Schlüssel (age1…)',
+  FLOVU_BACKUP_DIR: 'absoluter Pfad ohne ..',
+  FLOVU_BACKUP_INTERVAL_HOURS: 'Ganzzahl 1–168',
+  FLOVU_BACKUP_AT: 'Uhrzeit HH:MM in UTC',
+  FLOVU_BACKUP_LOCK_DAYS: 'Ganzzahl ab 1',
+  FLOVU_BACKUP_KEEP_DAYS: 'Ganzzahl ab 1',
+  FLOVU_BACKUP_MAX_DAYS: 'Ganzzahl ab 1',
+  FLOVU_BACKUP_STORAGE: 'Pflicht, s3 oder local-only',
+  FLOVU_BACKUP_S3_ENDPOINT: 'Pflicht bei s3, Adresse mit https',
+  FLOVU_BACKUP_S3_REGION: 'Pflicht bei s3, nicht leer',
+  FLOVU_BACKUP_S3_BUCKET: 'Pflicht bei s3, nicht leer',
+  FLOVU_BACKUP_S3_PREFIX: 'leer oder Pfad, der mit Buchstabe oder Ziffer beginnt und auf / endet',
+  FLOVU_BACKUP_S3_ACCESS_KEY_ID: 'Pflicht bei s3, nicht leer',
+  FLOVU_BACKUP_S3_SECRET_ACCESS_KEY: 'Pflicht bei s3, nicht leer',
+  FLOVU_BACKUP_S3_PATH_STYLE: 'true oder false',
+  FLOVU_BACKUP_S3_LOCK_MODE: 'GOVERNANCE oder COMPLIANCE',
+  FLOVU_BACKUP_HEARTBEAT_URL: 'Adresse mit https',
+  FLOVU_BACKUP_HEARTBEAT_FAIL_URL:
+    'Adresse mit https, Pflicht genau dann, wenn FLOVU_BACKUP_HEARTBEAT_URL gesetzt ist',
+  FLOVU_BACKUP_LOCK_WAIT_SECONDS: 'Ganzzahl 1–86400',
+  FLOVU_PG_TLS: 'off oder verify-full',
+  FLOVU_PG_TLS_CA_FILE:
+    'Pflicht genau dann, wenn FLOVU_PG_TLS verify-full ist; lesbare Zertifikatsdatei der Stelle',
 } as const;
 
 type Name = keyof typeof RULES;
 
 const EnvSchema = z.object({
-  FLUVO_BACKUP_DB_HOST: req(text),
-  FLUVO_BACKUP_DB_PORT: opt(integer(1, 65_535)),
-  FLUVO_BACKUP_DB_NAME: req(z.string().regex(DATABASE_NAME)),
-  FLUVO_BACKUP_DB_USER: opt(text),
-  FLUVO_BACKUP_DB_PASSWORD: req(text),
-  FLUVO_BACKUP_PROBE_HOST: req(text),
-  FLUVO_BACKUP_PROBE_PORT: opt(integer(1, 65_535)),
-  FLUVO_BACKUP_PROBE_USER: opt(text),
-  FLUVO_BACKUP_PROBE_PASSWORD: req(text),
-  FLUVO_BACKUP_AGE_RECIPIENT: req(z.string().regex(AGE_RECIPIENT)),
-  FLUVO_BACKUP_DIR: opt(
+  FLOVU_BACKUP_DB_HOST: req(text),
+  FLOVU_BACKUP_DB_PORT: opt(integer(1, 65_535)),
+  FLOVU_BACKUP_DB_NAME: req(z.string().regex(DATABASE_NAME)),
+  FLOVU_BACKUP_DB_USER: opt(text),
+  FLOVU_BACKUP_DB_PASSWORD: req(text),
+  FLOVU_BACKUP_PROBE_HOST: req(text),
+  FLOVU_BACKUP_PROBE_PORT: opt(integer(1, 65_535)),
+  FLOVU_BACKUP_PROBE_USER: opt(text),
+  FLOVU_BACKUP_PROBE_PASSWORD: req(text),
+  FLOVU_BACKUP_AGE_RECIPIENT: req(z.string().regex(AGE_RECIPIENT)),
+  FLOVU_BACKUP_DIR: opt(
     z
       .string()
       .startsWith('/')
       .refine((path) => !hasDotDotSegment(path)),
   ),
-  FLUVO_BACKUP_INTERVAL_HOURS: opt(integer(1, 168)),
-  FLUVO_BACKUP_AT: opt(z.string().regex(TIME_OF_DAY)),
-  FLUVO_BACKUP_LOCK_DAYS: opt(integer(1, 100_000)),
-  FLUVO_BACKUP_KEEP_DAYS: opt(integer(1, 100_000)),
-  FLUVO_BACKUP_MAX_DAYS: opt(integer(1, 100_000)),
-  FLUVO_BACKUP_STORAGE: req(z.enum(['s3', 'local-only'])),
-  FLUVO_BACKUP_S3_ENDPOINT: opt(httpsUrl),
-  FLUVO_BACKUP_S3_REGION: opt(text),
-  FLUVO_BACKUP_S3_BUCKET: opt(text),
-  FLUVO_BACKUP_S3_PREFIX: opt(
+  FLOVU_BACKUP_INTERVAL_HOURS: opt(integer(1, 168)),
+  FLOVU_BACKUP_AT: opt(z.string().regex(TIME_OF_DAY)),
+  FLOVU_BACKUP_LOCK_DAYS: opt(integer(1, 100_000)),
+  FLOVU_BACKUP_KEEP_DAYS: opt(integer(1, 100_000)),
+  FLOVU_BACKUP_MAX_DAYS: opt(integer(1, 100_000)),
+  FLOVU_BACKUP_STORAGE: req(z.enum(['s3', 'local-only'])),
+  FLOVU_BACKUP_S3_ENDPOINT: opt(httpsUrl),
+  FLOVU_BACKUP_S3_REGION: opt(text),
+  FLOVU_BACKUP_S3_BUCKET: opt(text),
+  FLOVU_BACKUP_S3_PREFIX: opt(
     z
       .string()
       .regex(S3_PREFIX)
       .refine((p) => !hasDotDotSegment(p)),
   ),
-  FLUVO_BACKUP_S3_ACCESS_KEY_ID: opt(text),
-  FLUVO_BACKUP_S3_SECRET_ACCESS_KEY: opt(text),
-  FLUVO_BACKUP_S3_PATH_STYLE: opt(z.enum(['true', 'false'])),
-  FLUVO_BACKUP_S3_LOCK_MODE: opt(z.enum(['GOVERNANCE', 'COMPLIANCE'])),
-  FLUVO_BACKUP_HEARTBEAT_URL: opt(httpsUrl),
-  FLUVO_BACKUP_HEARTBEAT_FAIL_URL: opt(httpsUrl),
-  FLUVO_BACKUP_LOCK_WAIT_SECONDS: opt(integer(1, 86_400)),
+  FLOVU_BACKUP_S3_ACCESS_KEY_ID: opt(text),
+  FLOVU_BACKUP_S3_SECRET_ACCESS_KEY: opt(text),
+  FLOVU_BACKUP_S3_PATH_STYLE: opt(z.enum(['true', 'false'])),
+  FLOVU_BACKUP_S3_LOCK_MODE: opt(z.enum(['GOVERNANCE', 'COMPLIANCE'])),
+  FLOVU_BACKUP_HEARTBEAT_URL: opt(httpsUrl),
+  FLOVU_BACKUP_HEARTBEAT_FAIL_URL: opt(httpsUrl),
+  FLOVU_BACKUP_LOCK_WAIT_SECONDS: opt(integer(1, 86_400)),
   // Gleiche Regeln wie `parseDatabaseTlsEnv` in @fluvo/schemas (ADR 0064); eigene Prüfung, weil der
   // Sicherungs-Container kein Repo-Paket lädt (ADR 0062). Kein Modus, der verschlüsselt, ohne zu prüfen.
-  FLUVO_PG_TLS: opt(z.enum(['off', 'verify-full'])),
-  FLUVO_PG_TLS_CA_FILE: opt(text),
+  FLOVU_PG_TLS: opt(z.enum(['off', 'verify-full'])),
+  FLOVU_PG_TLS_CA_FILE: opt(text),
 });
 
 type Env = z.infer<typeof EnvSchema>;
 
 const S3_REQUIRED = [
-  'FLUVO_BACKUP_S3_ENDPOINT',
-  'FLUVO_BACKUP_S3_REGION',
-  'FLUVO_BACKUP_S3_BUCKET',
-  'FLUVO_BACKUP_S3_ACCESS_KEY_ID',
-  'FLUVO_BACKUP_S3_SECRET_ACCESS_KEY',
+  'FLOVU_BACKUP_S3_ENDPOINT',
+  'FLOVU_BACKUP_S3_REGION',
+  'FLOVU_BACKUP_S3_BUCKET',
+  'FLOVU_BACKUP_S3_ACCESS_KEY_ID',
+  'FLOVU_BACKUP_S3_SECRET_ACCESS_KEY',
 ] as const satisfies readonly Name[];
 
 const problem = (name: Name): string => `${name}: ${RULES[name]}`;
@@ -181,37 +182,37 @@ function fieldValue<N extends Name>(
 // Start alle Probleme auf einmal nennt; ein für sich ungültiger Wert nimmt nicht teil.
 function crossProblems(raw: Readonly<Record<string, string | undefined>>): string[] {
   const env = {
-    FLUVO_BACKUP_LOCK_DAYS: fieldValue(raw, 'FLUVO_BACKUP_LOCK_DAYS'),
-    FLUVO_BACKUP_KEEP_DAYS: fieldValue(raw, 'FLUVO_BACKUP_KEEP_DAYS'),
-    FLUVO_BACKUP_MAX_DAYS: fieldValue(raw, 'FLUVO_BACKUP_MAX_DAYS'),
-    FLUVO_BACKUP_STORAGE: fieldValue(raw, 'FLUVO_BACKUP_STORAGE'),
-    FLUVO_BACKUP_HEARTBEAT_URL: blankAsMissing(raw.FLUVO_BACKUP_HEARTBEAT_URL),
-    FLUVO_BACKUP_HEARTBEAT_FAIL_URL: blankAsMissing(raw.FLUVO_BACKUP_HEARTBEAT_FAIL_URL),
+    FLOVU_BACKUP_LOCK_DAYS: fieldValue(raw, 'FLOVU_BACKUP_LOCK_DAYS'),
+    FLOVU_BACKUP_KEEP_DAYS: fieldValue(raw, 'FLOVU_BACKUP_KEEP_DAYS'),
+    FLOVU_BACKUP_MAX_DAYS: fieldValue(raw, 'FLOVU_BACKUP_MAX_DAYS'),
+    FLOVU_BACKUP_STORAGE: fieldValue(raw, 'FLOVU_BACKUP_STORAGE'),
+    FLOVU_BACKUP_HEARTBEAT_URL: blankAsMissing(raw.FLOVU_BACKUP_HEARTBEAT_URL),
+    FLOVU_BACKUP_HEARTBEAT_FAIL_URL: blankAsMissing(raw.FLOVU_BACKUP_HEARTBEAT_FAIL_URL),
   };
   const problems: string[] = [];
-  const lock = env.FLUVO_BACKUP_LOCK_DAYS ?? 14;
-  const keep = env.FLUVO_BACKUP_KEEP_DAYS ?? 30;
-  const max = env.FLUVO_BACKUP_MAX_DAYS ?? 30;
+  const lock = env.FLOVU_BACKUP_LOCK_DAYS ?? 14;
+  const keep = env.FLOVU_BACKUP_KEEP_DAYS ?? 30;
+  const max = env.FLOVU_BACKUP_MAX_DAYS ?? 30;
   // Die Sperre darf nie länger halten, als die Daten liegen dürfen (Q10, ADR 0062 A).
   if (lock >= keep) {
-    problems.push('FLUVO_BACKUP_LOCK_DAYS muss kleiner als FLUVO_BACKUP_KEEP_DAYS sein');
+    problems.push('FLOVU_BACKUP_LOCK_DAYS muss kleiner als FLOVU_BACKUP_KEEP_DAYS sein');
   }
   if (keep > max) {
-    problems.push('FLUVO_BACKUP_KEEP_DAYS darf FLUVO_BACKUP_MAX_DAYS nicht übersteigen');
+    problems.push('FLOVU_BACKUP_KEEP_DAYS darf FLOVU_BACKUP_MAX_DAYS nicht übersteigen');
   }
-  if (env.FLUVO_BACKUP_STORAGE === 's3') {
+  if (env.FLOVU_BACKUP_STORAGE === 's3') {
     for (const name of S3_REQUIRED) {
       if (blankAsMissing(raw[name]) === undefined) problems.push(problem(name));
     }
   }
   // Beide Adressen oder keine: Wie der Wächter-Dienst „gescheitert“ annimmt, wird nicht geraten.
   if (
-    (env.FLUVO_BACKUP_HEARTBEAT_FAIL_URL === undefined) !==
-    (env.FLUVO_BACKUP_HEARTBEAT_URL === undefined)
+    (env.FLOVU_BACKUP_HEARTBEAT_FAIL_URL === undefined) !==
+    (env.FLOVU_BACKUP_HEARTBEAT_URL === undefined)
   ) {
-    problems.push(problem('FLUVO_BACKUP_HEARTBEAT_FAIL_URL'));
+    problems.push(problem('FLOVU_BACKUP_HEARTBEAT_FAIL_URL'));
   }
-  if (tlsProblem(raw)) problems.push(problem('FLUVO_PG_TLS_CA_FILE'));
+  if (tlsProblem(raw)) problems.push(problem('FLOVU_PG_TLS_CA_FILE'));
   return problems;
 }
 
@@ -228,10 +229,10 @@ function isReadableFile(path: string): boolean {
 // Zertifikatsdatei genau bei `verify-full`, und dann lesbar — geprüft beim Start, nicht erst beim ersten
 // Abzug. Ein unbekannter Modus meldet die Feldprüfung; die Datei ist dann nicht beurteilbar.
 function tlsProblem(raw: Readonly<Record<string, string | undefined>>): boolean {
-  const rawMode = blankAsMissing(raw.FLUVO_PG_TLS);
-  const mode = fieldValue(raw, 'FLUVO_PG_TLS');
+  const rawMode = blankAsMissing(raw.FLOVU_PG_TLS);
+  const mode = fieldValue(raw, 'FLOVU_PG_TLS');
   if (rawMode !== undefined && mode === undefined) return false;
-  const caFile = fieldValue(raw, 'FLUVO_PG_TLS_CA_FILE');
+  const caFile = fieldValue(raw, 'FLOVU_PG_TLS_CA_FILE');
   // Eine Zertifikatsdatei ohne `verify-full` deutet auf einen Tippfehler im Modus: lieber laut.
   if (mode !== 'verify-full') return caFile !== undefined;
   return caFile === undefined || !isReadableFile(caFile);
@@ -239,8 +240,8 @@ function tlsProblem(raw: Readonly<Record<string, string | undefined>>): boolean 
 
 function sourceTlsOf(env: Env): SourceTls {
   // Ohne Zertifikatsdatei bei `verify-full` meldet crossProblems; hier ist sie gesetzt.
-  return env.FLUVO_PG_TLS === 'verify-full' && env.FLUVO_PG_TLS_CA_FILE !== undefined
-    ? { mode: 'verify-full', caFile: env.FLUVO_PG_TLS_CA_FILE }
+  return env.FLOVU_PG_TLS === 'verify-full' && env.FLOVU_PG_TLS_CA_FILE !== undefined
+    ? { mode: 'verify-full', caFile: env.FLOVU_PG_TLS_CA_FILE }
     : { mode: 'off' };
 }
 
@@ -250,24 +251,24 @@ function secondsOfDay(time: string): number {
 }
 
 function storageOf(env: Env): BackupConfig['storage'] {
-  if (env.FLUVO_BACKUP_STORAGE === 'local-only') return { kind: 'local-only' };
+  if (env.FLOVU_BACKUP_STORAGE === 'local-only') return { kind: 'local-only' };
   return {
     kind: 's3',
-    endpoint: env.FLUVO_BACKUP_S3_ENDPOINT ?? '',
-    region: env.FLUVO_BACKUP_S3_REGION ?? '',
-    bucket: env.FLUVO_BACKUP_S3_BUCKET ?? '',
-    prefix: env.FLUVO_BACKUP_S3_PREFIX ?? '',
-    accessKeyId: env.FLUVO_BACKUP_S3_ACCESS_KEY_ID ?? '',
-    secretAccessKey: env.FLUVO_BACKUP_S3_SECRET_ACCESS_KEY ?? '',
-    forcePathStyle: env.FLUVO_BACKUP_S3_PATH_STYLE === 'true',
+    endpoint: env.FLOVU_BACKUP_S3_ENDPOINT ?? '',
+    region: env.FLOVU_BACKUP_S3_REGION ?? '',
+    bucket: env.FLOVU_BACKUP_S3_BUCKET ?? '',
+    prefix: env.FLOVU_BACKUP_S3_PREFIX ?? '',
+    accessKeyId: env.FLOVU_BACKUP_S3_ACCESS_KEY_ID ?? '',
+    secretAccessKey: env.FLOVU_BACKUP_S3_SECRET_ACCESS_KEY ?? '',
+    forcePathStyle: env.FLOVU_BACKUP_S3_PATH_STYLE === 'true',
     // Die Sperre kann so niemand vorzeitig aufheben, auch nicht der Schlüssel des Servers.
-    lockMode: env.FLUVO_BACKUP_S3_LOCK_MODE ?? 'COMPLIANCE',
+    lockMode: env.FLOVU_BACKUP_S3_LOCK_MODE ?? 'COMPLIANCE',
   };
 }
 
 function heartbeatOf(env: Env): BackupConfig['heartbeat'] {
-  const okUrl = env.FLUVO_BACKUP_HEARTBEAT_URL;
-  const failUrl = env.FLUVO_BACKUP_HEARTBEAT_FAIL_URL;
+  const okUrl = env.FLOVU_BACKUP_HEARTBEAT_URL;
+  const failUrl = env.FLOVU_BACKUP_HEARTBEAT_FAIL_URL;
   // Nur eine von beiden gesetzt meldet crossProblems; ohne beide ist das Lebenszeichen aus.
   if (okUrl === undefined || failUrl === undefined) return { kind: 'off' };
   return { kind: 'http', okUrl, failUrl };
@@ -276,39 +277,42 @@ function heartbeatOf(env: Env): BackupConfig['heartbeat'] {
 function configOf(env: Env): BackupConfig {
   return {
     source: {
-      host: env.FLUVO_BACKUP_DB_HOST,
-      port: env.FLUVO_BACKUP_DB_PORT ?? 5432,
-      database: env.FLUVO_BACKUP_DB_NAME,
-      user: env.FLUVO_BACKUP_DB_USER ?? 'fluvo_backup',
-      password: env.FLUVO_BACKUP_DB_PASSWORD,
+      host: env.FLOVU_BACKUP_DB_HOST,
+      port: env.FLOVU_BACKUP_DB_PORT ?? 5432,
+      database: env.FLOVU_BACKUP_DB_NAME,
+      user: env.FLOVU_BACKUP_DB_USER ?? 'fluvo_backup',
+      password: env.FLOVU_BACKUP_DB_PASSWORD,
       tls: sourceTlsOf(env),
     },
     probe: {
-      host: env.FLUVO_BACKUP_PROBE_HOST,
-      port: env.FLUVO_BACKUP_PROBE_PORT ?? 5432,
-      user: env.FLUVO_BACKUP_PROBE_USER ?? 'postgres',
-      password: env.FLUVO_BACKUP_PROBE_PASSWORD,
+      host: env.FLOVU_BACKUP_PROBE_HOST,
+      port: env.FLOVU_BACKUP_PROBE_PORT ?? 5432,
+      user: env.FLOVU_BACKUP_PROBE_USER ?? 'postgres',
+      password: env.FLOVU_BACKUP_PROBE_PASSWORD,
     },
-    recipient: env.FLUVO_BACKUP_AGE_RECIPIENT,
-    dir: env.FLUVO_BACKUP_DIR ?? '/backups',
+    recipient: env.FLOVU_BACKUP_AGE_RECIPIENT,
+    dir: env.FLOVU_BACKUP_DIR ?? '/backups',
     schedule: {
-      intervalSeconds: (env.FLUVO_BACKUP_INTERVAL_HOURS ?? 24) * HOUR,
-      anchorSecondsOfDay: secondsOfDay(env.FLUVO_BACKUP_AT ?? '01:00'),
+      intervalSeconds: (env.FLOVU_BACKUP_INTERVAL_HOURS ?? 24) * HOUR,
+      anchorSecondsOfDay: secondsOfDay(env.FLOVU_BACKUP_AT ?? '01:00'),
     },
     retention: {
-      lockSeconds: (env.FLUVO_BACKUP_LOCK_DAYS ?? 14) * DAY,
-      keepSeconds: (env.FLUVO_BACKUP_KEEP_DAYS ?? 30) * DAY,
-      maxSeconds: (env.FLUVO_BACKUP_MAX_DAYS ?? 30) * DAY,
+      lockSeconds: (env.FLOVU_BACKUP_LOCK_DAYS ?? 14) * DAY,
+      keepSeconds: (env.FLOVU_BACKUP_KEEP_DAYS ?? 30) * DAY,
+      maxSeconds: (env.FLOVU_BACKUP_MAX_DAYS ?? 30) * DAY,
     },
     storage: storageOf(env),
     heartbeat: heartbeatOf(env),
-    lockWaitSeconds: env.FLUVO_BACKUP_LOCK_WAIT_SECONDS ?? 1800,
+    lockWaitSeconds: env.FLOVU_BACKUP_LOCK_WAIT_SECONDS ?? 1800,
   };
 }
 
 const isName = (value: unknown): value is Name => typeof value === 'string' && value in RULES;
 
 export function loadConfig(env: Readonly<Record<string, string | undefined>>): ConfigResult {
+  // Alte Einstellungsnamen zuerst (ADR 0063): sonst liefen Fristen, Sperre und Zeitplan still mit Vorgaben.
+  const legacy = findLegacyEnvNames(env);
+  if (legacy.length > 0) return { ok: false, problems: [legacyEnvMessage(legacy)] };
   const parsed = EnvSchema.safeParse(env);
   // Nur der Name aus dem Pfad und die feste Regel; die Meldung von Zod bleibt außen vor.
   const fieldProblems = parsed.success

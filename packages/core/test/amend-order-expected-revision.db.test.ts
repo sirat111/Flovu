@@ -1,6 +1,6 @@
 // Zwei Verbindungen ERZWINGEN, bevor das erste withTenant den (lazy) Pool erzeugt: Sonst liefen die parallelen
 // Aenderungen seriell und traefen nie auf dieselbe Zeilensperre.
-process.env['FLUVO_PG_POOL_MAX'] = '2';
+process.env['FLOVU_PG_POOL_MAX'] = '2';
 
 import { advanceOrder, amendOrder, createOrder } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';

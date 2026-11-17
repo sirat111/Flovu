@@ -9,6 +9,10 @@ import { assertRuntimeEnv, flush, write } from './ops-process.js';
 import { readStreetSource } from './read-street-source.js';
 import { runStreetsImport } from './run-streets-import.js';
 import { findPostalCodesWithoutZone } from './streets-import-zones.js';
+import { assertNoLegacyEnv } from '@fluvo/schemas/legacy-env';
+
+// Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
+assertNoLegacyEnv(process.env);
 
 // `pnpm streets:import --file <Datei|-> [--apply] [--tenant <id>]`: spielt eine Strassen-CSV aus tools/osm-streets
 // in die gemeinsame Strassenliste ein (ADR 0029), als Import-Rolle und nur ueber einen lokalen Host oder im

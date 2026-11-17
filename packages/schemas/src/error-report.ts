@@ -150,7 +150,7 @@ export const CLIENT_API_ROUTES = [
 export const ClientErrorRouteSchema = z.enum([APP_ROUTE, UNMATCHED_ROUTE, ...CLIENT_API_ROUTES]);
 export type ClientErrorRoute = z.infer<typeof ClientErrorRouteSchema>;
 
-// Build-Kennung der App bzw. des Servers (dieselbe Form wie `FLUVO_APP_VERSION` beim Bau).
+// Build-Kennung der App bzw. des Servers (dieselbe Form wie `FLOVU_APP_VERSION` beim Bau).
 export const AppVersionSchema = z.string().regex(/^[0-9A-Za-z][0-9A-Za-z._-]{0,39}$/);
 export const UNKNOWN_VERSION = 'unknown';
 

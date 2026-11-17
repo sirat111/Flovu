@@ -44,14 +44,14 @@ describe('POST /invitations — rejected operator keys are throttled per source 
   let savedOperatorKey: string | undefined;
 
   beforeAll(async () => {
-    savedOperatorKey = process.env.FLUVO_OPERATOR_KEY;
-    process.env.FLUVO_OPERATOR_KEY = OPERATOR_KEY;
+    savedOperatorKey = process.env.FLOVU_OPERATOR_KEY;
+    process.env.FLOVU_OPERATOR_KEY = OPERATOR_KEY;
     migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (savedOperatorKey === undefined) delete process.env.FLUVO_OPERATOR_KEY;
-    else process.env.FLUVO_OPERATOR_KEY = savedOperatorKey;
+    if (savedOperatorKey === undefined) delete process.env.FLOVU_OPERATOR_KEY;
+    else process.env.FLOVU_OPERATOR_KEY = savedOperatorKey;
     await closeQuietly(migrator);
   });
 

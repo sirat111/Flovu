@@ -101,7 +101,7 @@ describe('parseRequeueDispatchArgs', () => {
 describe('parseRequeueDispatchArgs inside the server container', () => {
   it('accepts the host db only together with the server-container context', () => {
     expect(
-      parseRequeueDispatchArgs(BASE, { PGHOST: 'db', FLUVO_OPS_CONTEXT: 'server-container' }),
+      parseRequeueDispatchArgs(BASE, { PGHOST: 'db', FLOVU_OPS_CONTEXT: 'server-container' }),
     ).toMatchObject({ ok: true });
     expect(parseRequeueDispatchArgs(BASE, { PGHOST: 'db' })).toEqual({
       ok: false,
@@ -111,7 +111,7 @@ describe('parseRequeueDispatchArgs inside the server container', () => {
 
   it('refuses an unknown context, even for a local host', () => {
     expect(
-      parseRequeueDispatchArgs(BASE, { PGHOST: 'localhost', FLUVO_OPS_CONTEXT: 'server' }),
+      parseRequeueDispatchArgs(BASE, { PGHOST: 'localhost', FLOVU_OPS_CONTEXT: 'server' }),
     ).toEqual({
       ok: false,
       error: 'invalid_ops_context',

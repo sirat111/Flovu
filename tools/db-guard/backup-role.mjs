@@ -8,18 +8,22 @@ import { createReadStream } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { run } from '../pilot-db/run.mjs';
 import { summarizeToolError } from '../pilot-db/pilot-db.mjs';
+import { assertNoLegacyEnv } from '../legacy-env/legacy-env.mjs';
+
+// Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
+assertNoLegacyEnv(process.env);
 
 const script = fileURLToPath(
   new URL('../../docker/postgres/init/30-fluvo-backup-role.sh', import.meta.url),
 );
-const required = ['PGDATABASE', 'FLUVO_BACKUP_USER', 'FLUVO_BACKUP_PASSWORD'];
+const required = ['PGDATABASE', 'FLOVU_BACKUP_USER', 'FLOVU_BACKUP_PASSWORD'];
 const missing = required.filter((name) => (process.env[name] ?? '') === '');
 
 if (missing.length > 0) {
   console.error(`Abbruch: in der Umgebungsdatei fehlt ${missing.join(', ')} (Vorlage .env.example).`);
   process.exitCode = 1;
 } else {
-  process.env.FLUVO_DB_NAME = process.env.PGDATABASE;
+  process.env.FLOVU_DB_NAME = process.env.PGDATABASE;
   const result = await run(
     {
       command: 'docker',
@@ -28,11 +32,11 @@ if (missing.length > 0) {
         'exec',
         '-T',
         '-e',
-        'FLUVO_DB_NAME',
+        'FLOVU_DB_NAME',
         '-e',
-        'FLUVO_BACKUP_USER',
+        'FLOVU_BACKUP_USER',
         '-e',
-        'FLUVO_BACKUP_PASSWORD',
+        'FLOVU_BACKUP_PASSWORD',
         'db',
         'bash',
         '-s',
@@ -42,7 +46,7 @@ if (missing.length > 0) {
   );
   if (result.code === 0) {
     process.stdout.write(
-      `Sicherungsrolle ${process.env.FLUVO_BACKUP_USER} in ${process.env.PGDATABASE} eingerichtet.\n`,
+      `Sicherungsrolle ${process.env.FLOVU_BACKUP_USER} in ${process.env.PGDATABASE} eingerichtet.\n`,
     );
   } else {
     const summary = summarizeToolError(result.stderr);

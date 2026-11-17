@@ -197,7 +197,7 @@ function reportImportFailure(error: unknown, ports: StreetsImportPorts, io: Stre
   if (pgError(error).code === INSUFFICIENT_PRIVILEGE) {
     // Der Text der Datenbank nennt Tabelle und Rolle; die feste Meldung sagt, was zu tun ist.
     io.err(
-      `Abbruch: Die Datenbank verweigert das Schreiben in die Straßenliste (${INSUFFICIENT_PRIVILEGE}). Einspielen darf nur die Import-Rolle (ADR 0029); FLUVO_MIGRATOR_USER prüfen. Nichts geschrieben.`,
+      `Abbruch: Die Datenbank verweigert das Schreiben in die Straßenliste (${INSUFFICIENT_PRIVILEGE}). Einspielen darf nur die Import-Rolle (ADR 0029); FLOVU_MIGRATOR_USER prüfen. Nichts geschrieben.`,
     );
     return;
   }
@@ -243,7 +243,7 @@ export async function runStreetsImport(
 ): Promise<number> {
   const args = parseStreetsImportArgs(argv, {
     PGHOST: env['PGHOST'],
-    FLUVO_OPS_CONTEXT: env['FLUVO_OPS_CONTEXT'],
+    FLOVU_OPS_CONTEXT: env['FLOVU_OPS_CONTEXT'],
   });
   if (!args.ok) return rejectArgs(args, io);
   if (args.file === '-' && ports.stdinIsInteractive()) {

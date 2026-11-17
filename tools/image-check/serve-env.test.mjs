@@ -12,12 +12,12 @@ const CALLER = {
   PGHOST: 'localhost',
   PGPORT: '5433',
   PGDATABASE: 'fluvo',
-  FLUVO_APP_USER: 'fluvo_app',
-  FLUVO_APP_PASSWORD: 'erfunden-app',
-  FLUVO_MIGRATOR_USER: 'fluvo_migrator',
-  FLUVO_MIGRATOR_PASSWORD: 'erfunden-migrator',
+  FLOVU_APP_USER: 'fluvo_app',
+  FLOVU_APP_PASSWORD: 'erfunden-app',
+  FLOVU_MIGRATOR_USER: 'fluvo_migrator',
+  FLOVU_MIGRATOR_PASSWORD: 'erfunden-migrator',
   POSTGRES_PASSWORD: 'erfunden-superuser',
-  FLUVO_OPERATOR_KEY: 'erfunden-operator',
+  FLOVU_OPERATOR_KEY: 'erfunden-operator',
   DOCKER_HOST: 'tcp://203.0.113.9:2375',
   DOCKER_CONTEXT: 'fremd',
   DOCKER_CONFIG: 'C:\\fremd',
@@ -34,18 +34,18 @@ describe('dockerEnvironment', () => {
       LOCALAPPDATA: 'C:\\Users\\erfunden\\AppData\\Local',
       TEMP: 'C:\\Temp',
       PGDATABASE: 'fluvo',
-      FLUVO_APP_USER: 'fluvo_app',
-      FLUVO_APP_PASSWORD: 'erfunden-app',
+      FLOVU_APP_USER: 'fluvo_app',
+      FLOVU_APP_PASSWORD: 'erfunden-app',
     });
   });
 
   it('never hands over migrator, superuser, operator or redirecting Docker values', () => {
     const env = dockerEnvironment(CALLER);
     for (const name of [
-      'FLUVO_MIGRATOR_USER',
-      'FLUVO_MIGRATOR_PASSWORD',
+      'FLOVU_MIGRATOR_USER',
+      'FLOVU_MIGRATOR_PASSWORD',
       'POSTGRES_PASSWORD',
-      'FLUVO_OPERATOR_KEY',
+      'FLOVU_OPERATOR_KEY',
       'DOCKER_HOST',
       'DOCKER_CONTEXT',
       'DOCKER_CONFIG',
@@ -57,11 +57,11 @@ describe('dockerEnvironment', () => {
   });
 
   it('passes the log level only when it is set', () => {
-    expect(dockerEnvironment({ ...CALLER, FLUVO_LOG_LEVEL: 'debug' })).toMatchObject({
-      FLUVO_LOG_LEVEL: 'debug',
+    expect(dockerEnvironment({ ...CALLER, FLOVU_LOG_LEVEL: 'debug' })).toMatchObject({
+      FLOVU_LOG_LEVEL: 'debug',
     });
-    expect(dockerEnvironment({ ...CALLER, FLUVO_LOG_LEVEL: '' })).not.toHaveProperty(
-      'FLUVO_LOG_LEVEL',
+    expect(dockerEnvironment({ ...CALLER, FLOVU_LOG_LEVEL: '' })).not.toHaveProperty(
+      'FLOVU_LOG_LEVEL',
     );
   });
 
@@ -108,17 +108,17 @@ describe('exitNotice', () => {
     const notice = exitNotice(code, { interrupted: false });
     expect(notice).toContain(`Exit-Code ${code}`);
     expect(notice).toContain('Vorrang');
-    expect(notice).toContain('FLUVO_LOG_LEVEL');
+    expect(notice).toContain('FLOVU_LOG_LEVEL');
     expect(notice).toContain('silent');
   });
 });
 
 describe('silentLogNotice', () => {
   it.each(['silent', 'SILENT'])('warns before the start when the log level is %s', (level) => {
-    expect(silentLogNotice({ FLUVO_LOG_LEVEL: level })).toContain('FLUVO_LOG_LEVEL');
+    expect(silentLogNotice({ FLOVU_LOG_LEVEL: level })).toContain('FLOVU_LOG_LEVEL');
   });
 
-  it.each([{}, { FLUVO_LOG_LEVEL: 'info' }, { FLUVO_LOG_LEVEL: '' }])(
+  it.each([{}, { FLOVU_LOG_LEVEL: 'info' }, { FLOVU_LOG_LEVEL: '' }])(
     'says nothing otherwise: %j',
     (env) => {
       expect(silentLogNotice(env)).toBeNull();
@@ -126,6 +126,6 @@ describe('silentLogNotice', () => {
   );
 
   it('never repeats a value', () => {
-    expect(silentLogNotice({ FLUVO_LOG_LEVEL: 'silent' })).not.toContain('=silent');
+    expect(silentLogNotice({ FLOVU_LOG_LEVEL: 'silent' })).not.toContain('=silent');
   });
 });

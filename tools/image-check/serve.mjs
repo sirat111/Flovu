@@ -17,11 +17,15 @@ import {
   silentLogNotice,
   tlsMountSource,
 } from './serve-env.mjs';
+import { assertNoLegacyEnv } from '../legacy-env/legacy-env.mjs';
+
+// Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
+assertNoLegacyEnv(process.env);
 
 const PORT = '8443';
 const CERT_IN_CONTAINER = '/run/fluvo-tls/cert.pem';
 const KEY_IN_CONTAINER = '/run/fluvo-tls/key.pem';
-const TLS_FIELDS = ['FLUVO_TLS_CERT_FILE', 'FLUVO_TLS_KEY_FILE'];
+const TLS_FIELDS = ['FLOVU_TLS_CERT_FILE', 'FLOVU_TLS_KEY_FILE'];
 // Fester Name: Ein liegengebliebener Container der letzten Vorführung lässt sich so finden und entfernen.
 const CONTAINER = 'fluvo-image-serve';
 
@@ -69,17 +73,17 @@ const dockerArgs = [
   '--publish',
   `127.0.0.1:${PORT}:${PORT}`,
   '--mount',
-  `type=bind,source=${sources.FLUVO_TLS_CERT_FILE},target=${CERT_IN_CONTAINER},readonly`,
+  `type=bind,source=${sources.FLOVU_TLS_CERT_FILE},target=${CERT_IN_CONTAINER},readonly`,
   '--mount',
-  `type=bind,source=${sources.FLUVO_TLS_KEY_FILE},target=${KEY_IN_CONTAINER},readonly`,
+  `type=bind,source=${sources.FLOVU_TLS_KEY_FILE},target=${KEY_IN_CONTAINER},readonly`,
   '-e',
-  'FLUVO_HOST=0.0.0.0',
+  'FLOVU_HOST=0.0.0.0',
   '-e',
-  `FLUVO_PORT=${PORT}`,
+  `FLOVU_PORT=${PORT}`,
   '-e',
-  `FLUVO_TLS_CERT_FILE=${CERT_IN_CONTAINER}`,
+  `FLOVU_TLS_CERT_FILE=${CERT_IN_CONTAINER}`,
   '-e',
-  `FLUVO_TLS_KEY_FILE=${KEY_IN_CONTAINER}`,
+  `FLOVU_TLS_KEY_FILE=${KEY_IN_CONTAINER}`,
   '-e',
   'PGHOST=db',
   '-e',

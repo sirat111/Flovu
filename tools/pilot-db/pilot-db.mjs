@@ -85,7 +85,7 @@ export function newestBackupName(names, database, now) {
     .at(-1);
 }
 
-// Zurückgespielt wird nur eine Sicherung aus FLUVO_BACKUP_DIR mit dem Namen, den `backup` vergibt —
+// Zurückgespielt wird nur eine Sicherung aus FLOVU_BACKUP_DIR mit dem Namen, den `backup` vergibt —
 // keine beliebige Datei von anderswo und keine Verknüpfung, denn pg_restore läuft als Superuser.
 // `entries`: Inhalt des Ordners als { name, kind } mit kind 'file', 'symlink' oder 'other' (ohne
 // Verknüpfungen aufzulösen).
@@ -95,7 +95,7 @@ export function resolveRestoreFile(argument, { database, entries, now }) {
   if (argument === undefined) {
     const newest = newestBackupName(files, database, now);
     return newest === undefined
-      ? { ok: false, reason: `Abbruch: In FLUVO_BACKUP_DIR liegt keine Sicherung von ${database}.` }
+      ? { ok: false, reason: `Abbruch: In FLOVU_BACKUP_DIR liegt keine Sicherung von ${database}.` }
       : { ok: true, name: newest };
   }
   if (
@@ -105,7 +105,7 @@ export function resolveRestoreFile(argument, { database, entries, now }) {
   ) {
     return {
       ok: false,
-      reason: `Abbruch: Nur der Dateiname einer Sicherung von ${database} aus FLUVO_BACKUP_DIR ist erlaubt (z. B. ${database}-20261111T143005Z.dump, keine Verknüpfung, kein Zeitstempel in der Zukunft).`,
+      reason: `Abbruch: Nur der Dateiname einer Sicherung von ${database} aus FLOVU_BACKUP_DIR ist erlaubt (z. B. ${database}-20261111T143005Z.dump, keine Verknüpfung, kein Zeitstempel in der Zukunft).`,
     };
   }
   return { ok: true, name: argument };
@@ -169,22 +169,22 @@ function parentsOf(dir, platform) {
 // Sicherungen echter Daten gehören deshalb dorthin.
 export function checkBackupDir(dir, { repoRoot, platform, kind, realpath, hasGitAt, cloudRoots, systemDrive }) {
   if (typeof dir !== 'string' || dir.trim() === '') {
-    return { ok: false, reason: 'Abbruch: FLUVO_BACKUP_DIR ist nicht gesetzt.' };
+    return { ok: false, reason: 'Abbruch: FLOVU_BACKUP_DIR ist nicht gesetzt.' };
   }
   if (isDeviceOrNetworkPath(dir)) {
-    return { ok: false, reason: 'Abbruch: FLUVO_BACKUP_DIR darf kein Geräte- oder Netzwerkpfad sein.' };
+    return { ok: false, reason: 'Abbruch: FLOVU_BACKUP_DIR darf kein Geräte- oder Netzwerkpfad sein.' };
   }
   if (!isFullyQualified(dir, platform)) {
     return {
       ok: false,
-      reason: 'Abbruch: FLUVO_BACKUP_DIR muss ein vollständiger Pfad mit Laufwerk sein (z. B. C:\\Users\\<name>\\fluvo-sicherung).',
+      reason: 'Abbruch: FLOVU_BACKUP_DIR muss ein vollständiger Pfad mit Laufwerk sein (z. B. C:\\Users\\<name>\\fluvo-sicherung).',
     };
   }
   const found = kind(dir);
   if (found !== 'directory') {
     return {
       ok: false,
-      reason: `Abbruch: FLUVO_BACKUP_DIR ${found === 'missing' ? 'existiert nicht' : 'ist kein Ordner'} — Ordner zuerst anlegen.`,
+      reason: `Abbruch: FLOVU_BACKUP_DIR ${found === 'missing' ? 'existiert nicht' : 'ist kein Ordner'} — Ordner zuerst anlegen.`,
     };
   }
   // Geschrieben und gelesen wird im echten Pfad, der hier geprüft wird. Lässt er sich nicht
@@ -193,10 +193,10 @@ export function checkBackupDir(dir, { repoRoot, platform, kind, realpath, hasGit
   try {
     real = realpath(dir);
   } catch {
-    return { ok: false, reason: 'Abbruch: Der echte Pfad von FLUVO_BACKUP_DIR lässt sich nicht bestimmen.' };
+    return { ok: false, reason: 'Abbruch: Der echte Pfad von FLOVU_BACKUP_DIR lässt sich nicht bestimmen.' };
   }
   if (isDeviceOrNetworkPath(real)) {
-    return { ok: false, reason: 'Abbruch: FLUVO_BACKUP_DIR zeigt auf einen Geräte- oder Netzwerkpfad.' };
+    return { ok: false, reason: 'Abbruch: FLOVU_BACKUP_DIR zeigt auf einen Geräte- oder Netzwerkpfad.' };
   }
   if (platform === 'win32') {
     const onSystemDrive =
@@ -206,19 +206,19 @@ export function checkBackupDir(dir, { repoRoot, platform, kind, realpath, hasGit
     if (!onSystemDrive) {
       return {
         ok: false,
-        reason: 'Abbruch: FLUVO_BACKUP_DIR liegt nicht auf dem Systemlaufwerk — nur das lässt sich unter Windows 11 Home verschlüsseln.',
+        reason: 'Abbruch: FLOVU_BACKUP_DIR liegt nicht auf dem Systemlaufwerk — nur das lässt sich unter Windows 11 Home verschlüsseln.',
       };
     }
   }
   // Vom echten Pfad aus alle Elternordner hoch: Sicherungen gehören in kein Git-Repo — weder in diese
   // Kopie noch in die Entwicklungs-Kopie daneben.
   if (isInside(real, repoRoot, platform) || parentsOf(real, platform).some((p) => hasGitAt(p))) {
-    return { ok: false, reason: 'Abbruch: FLUVO_BACKUP_DIR liegt in einem Git-Repo — Sicherungen gehören nie ins Repo.' };
+    return { ok: false, reason: 'Abbruch: FLOVU_BACKUP_DIR liegt in einem Git-Repo — Sicherungen gehören nie ins Repo.' };
   }
   if (cloudRoots.some((rootDir) => isInside(real, rootDir, platform))) {
     return {
       ok: false,
-      reason: 'Abbruch: FLUVO_BACKUP_DIR liegt in einem von OneDrive abgeglichenen Ordner — die Sicherung ginge an einen weiteren Dienst.',
+      reason: 'Abbruch: FLOVU_BACKUP_DIR liegt in einem von OneDrive abgeglichenen Ordner — die Sicherung ginge an einen weiteren Dienst.',
     };
   }
   return { ok: true, dir: real };

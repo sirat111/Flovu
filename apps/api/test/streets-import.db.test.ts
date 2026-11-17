@@ -191,8 +191,8 @@ describe('pnpm streets:import against the database', () => {
     const city = newPlace('Falsche Rolle');
     const asApp = {
       ...process.env,
-      FLUVO_MIGRATOR_USER: process.env['FLUVO_APP_USER'],
-      FLUVO_MIGRATOR_PASSWORD: process.env['FLUVO_APP_PASSWORD'],
+      FLOVU_MIGRATOR_USER: process.env['FLOVU_APP_USER'],
+      FLOVU_MIGRATOR_PASSWORD: process.env['FLOVU_APP_PASSWORD'],
     };
     const r = await streetsImport(['--file', await fileWith(placeCsv(city)), '--apply'], asApp);
     expect(r.code).toBe(1);

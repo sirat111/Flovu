@@ -14,9 +14,9 @@ const MIGRATOR_ACCESS_FIELDS = {
   // Kein Standard-Port (wie im Betrieb): Ein vergessenes PGPORT traefe sonst still eine andere Datenbank.
   PGPORT: z.coerce.number().int().positive(),
   PGDATABASE: z.string().min(1),
-  FLUVO_MIGRATOR_USER: z.string().min(1),
+  FLOVU_MIGRATOR_USER: z.string().min(1),
   // Leer liesse pg still auf PGPASSWORD oder ~/.pgpass ausweichen.
-  FLUVO_MIGRATOR_PASSWORD: z.string().min(1),
+  FLOVU_MIGRATOR_PASSWORD: z.string().min(1),
 };
 
 const MaintenanceEnvSchema = z.object({
@@ -30,8 +30,8 @@ const MaintenanceEnvSchema = z.object({
 // Laufzeit-Pools gelten hier bewusst nicht. positive(): 0 hiesse in PostgreSQL "kein Limit".
 const MigrationEnvSchema = z.object({
   ...MIGRATOR_ACCESS_FIELDS,
-  FLUVO_MIGRATE_LOCK_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
-  FLUVO_MIGRATE_STATEMENT_TIMEOUT_MS: z.coerce.number().int().positive().default(900_000),
+  FLOVU_MIGRATE_LOCK_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
+  FLOVU_MIGRATE_STATEMENT_TIMEOUT_MS: z.coerce.number().int().positive().default(900_000),
 });
 
 export type MaintenanceConnectionConfig = ClientConfig & {
@@ -59,8 +59,8 @@ interface MigratorAccess {
   readonly PGHOST: string;
   readonly PGPORT: number;
   readonly PGDATABASE: string;
-  readonly FLUVO_MIGRATOR_USER: string;
-  readonly FLUVO_MIGRATOR_PASSWORD: string;
+  readonly FLOVU_MIGRATOR_USER: string;
+  readonly FLOVU_MIGRATOR_PASSWORD: string;
 }
 
 // Prueft Zugang und TLS-Einstellung in einem Durchgang, damit der Start alle Probleme auf einmal nennt.
@@ -96,8 +96,8 @@ function migratorConnectionConfig(
     host: access.PGHOST,
     port: access.PGPORT,
     database: access.PGDATABASE,
-    user: access.FLUVO_MIGRATOR_USER,
-    password: access.FLUVO_MIGRATOR_PASSWORD,
+    user: access.FLOVU_MIGRATOR_USER,
+    password: access.FLOVU_MIGRATOR_PASSWORD,
     connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
     // Eine tote Verbindung (Tunnel weg, NAT-Eintrag verworfen) faellt so auf, statt still zu haengen.
     keepAlive: true,
@@ -115,8 +115,8 @@ export function maintenanceConnectionConfig(env: Env): MaintenanceConnectionConf
   return migratorConnectionConfig(
     e,
     ssl,
-    { lockTimeoutMs: e.FLUVO_LOCK_TIMEOUT_MS, statementTimeoutMs: e.FLUVO_STATEMENT_TIMEOUT_MS },
-    e.FLUVO_QUERY_TIMEOUT_BUFFER_MS,
+    { lockTimeoutMs: e.FLOVU_LOCK_TIMEOUT_MS, statementTimeoutMs: e.FLOVU_STATEMENT_TIMEOUT_MS },
+    e.FLOVU_QUERY_TIMEOUT_BUFFER_MS,
   );
 }
 
@@ -127,8 +127,8 @@ export function migrationConnectionConfig(env: Env): MigrationConnectionConfig {
     e,
     ssl,
     {
-      lockTimeoutMs: e.FLUVO_MIGRATE_LOCK_TIMEOUT_MS,
-      statementTimeoutMs: e.FLUVO_MIGRATE_STATEMENT_TIMEOUT_MS,
+      lockTimeoutMs: e.FLOVU_MIGRATE_LOCK_TIMEOUT_MS,
+      statementTimeoutMs: e.FLOVU_MIGRATE_STATEMENT_TIMEOUT_MS,
     },
     MIGRATION_QUERY_TIMEOUT_BUFFER_MS,
   );

@@ -14,8 +14,8 @@ const ENV = {
   PGHOST: 'db',
   PGPORT: '5432',
   PGDATABASE: 'fluvo',
-  FLUVO_MIGRATOR_USER: 'fluvo_migrator',
-  FLUVO_MIGRATOR_PASSWORD: 'nur-ein-beispiel',
+  FLOVU_MIGRATOR_USER: 'fluvo_migrator',
+  FLOVU_MIGRATOR_PASSWORD: 'nur-ein-beispiel',
 };
 const CA_CONTENT = 'erfundene-zertifizierungsstelle\n';
 
@@ -67,10 +67,10 @@ describe('migrationConnectionConfig', () => {
   it('takes its own limits, not those of the runtime pool', () => {
     const config = migrationConnectionConfig({
       ...ENV,
-      FLUVO_LOCK_TIMEOUT_MS: '111',
-      FLUVO_STATEMENT_TIMEOUT_MS: '222',
-      FLUVO_MIGRATE_LOCK_TIMEOUT_MS: '2500',
-      FLUVO_MIGRATE_STATEMENT_TIMEOUT_MS: '60000',
+      FLOVU_LOCK_TIMEOUT_MS: '111',
+      FLOVU_STATEMENT_TIMEOUT_MS: '222',
+      FLOVU_MIGRATE_LOCK_TIMEOUT_MS: '2500',
+      FLOVU_MIGRATE_STATEMENT_TIMEOUT_MS: '60000',
     });
     expect(config.options).toBe('-c lock_timeout=2500 -c statement_timeout=60000');
   });
@@ -79,7 +79,7 @@ describe('migrationConnectionConfig', () => {
   it.each(['0', '-1', '1.5', 'fuenf'])(
     'refuses the limit %s and names only the variable',
     (raw) => {
-      for (const name of ['FLUVO_MIGRATE_LOCK_TIMEOUT_MS', 'FLUVO_MIGRATE_STATEMENT_TIMEOUT_MS']) {
+      for (const name of ['FLOVU_MIGRATE_LOCK_TIMEOUT_MS', 'FLOVU_MIGRATE_STATEMENT_TIMEOUT_MS']) {
         const message = messageOf(() => migrationConnectionConfig({ ...ENV, [name]: raw }));
         expect(message).toContain(name);
       }
@@ -88,21 +88,21 @@ describe('migrationConnectionConfig', () => {
 
   it('fails as a setup error with the missing names but without any value', () => {
     const error = errorOf(() =>
-      migrationConnectionConfig({ PGHOST: 'db', FLUVO_MIGRATOR_PASSWORD: 'geheim-beispiel' }),
+      migrationConnectionConfig({ PGHOST: 'db', FLOVU_MIGRATOR_PASSWORD: 'geheim-beispiel' }),
     );
     expect(error).toBeInstanceOf(MaintenanceSetupError);
     const message = error instanceof Error ? error.message : '';
     expect(message).toContain('PGPORT');
     expect(message).toContain('PGDATABASE');
-    expect(message).toContain('FLUVO_MIGRATOR_USER');
+    expect(message).toContain('FLOVU_MIGRATOR_USER');
     expect(message).not.toContain('geheim-beispiel');
   });
 
   // Ein leeres Passwort ließe pg still auf PGPASSWORD oder ~/.pgpass ausweichen.
   it('rejects an empty migrator password', () => {
     expect(
-      messageOf(() => migrationConnectionConfig({ ...ENV, FLUVO_MIGRATOR_PASSWORD: '' })),
-    ).toContain('FLUVO_MIGRATOR_PASSWORD');
+      messageOf(() => migrationConnectionConfig({ ...ENV, FLOVU_MIGRATOR_PASSWORD: '' })),
+    ).toContain('FLOVU_MIGRATOR_PASSWORD');
   });
 });
 
@@ -115,8 +115,8 @@ describe('migrationConnectionConfig: TLS', () => {
   it('verifies certificate and host name against the named authority with verify-full', () => {
     const config = migrationConnectionConfig({
       ...ENV,
-      FLUVO_PG_TLS: 'verify-full',
-      FLUVO_PG_TLS_CA_FILE: caFile,
+      FLOVU_PG_TLS: 'verify-full',
+      FLOVU_PG_TLS_CA_FILE: caFile,
     });
     expect(config.ssl).toEqual({ ca: CA_CONTENT, rejectUnauthorized: true });
   });
@@ -124,11 +124,11 @@ describe('migrationConnectionConfig: TLS', () => {
   it('refuses an unknown mode, a missing or an unreadable certificate file by name only', () => {
     const missing = join(dir, 'fehlt.pem');
     const cases = [
-      { env: { ...ENV, FLUVO_PG_TLS: 'require' }, name: 'FLUVO_PG_TLS' },
-      { env: { ...ENV, FLUVO_PG_TLS: 'verify-full' }, name: 'FLUVO_PG_TLS_CA_FILE' },
+      { env: { ...ENV, FLOVU_PG_TLS: 'require' }, name: 'FLOVU_PG_TLS' },
+      { env: { ...ENV, FLOVU_PG_TLS: 'verify-full' }, name: 'FLOVU_PG_TLS_CA_FILE' },
       {
-        env: { ...ENV, FLUVO_PG_TLS: 'verify-full', FLUVO_PG_TLS_CA_FILE: missing },
-        name: 'FLUVO_PG_TLS_CA_FILE',
+        env: { ...ENV, FLOVU_PG_TLS: 'verify-full', FLOVU_PG_TLS_CA_FILE: missing },
+        name: 'FLOVU_PG_TLS_CA_FILE',
       },
     ];
     for (const { env, name } of cases) {

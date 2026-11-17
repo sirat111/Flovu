@@ -35,10 +35,10 @@ describe('parseServerEnv', () => {
 
   it('uebernimmt gesetzte Werte', () => {
     const config = parseServerEnv({
-      FLUVO_HOST: '127.0.0.1',
-      FLUVO_PORT: '8443',
-      FLUVO_LOG_LEVEL: 'debug',
-      FLUVO_STATIC_DIR: '/srv/fluvo/web (erfunden)',
+      FLOVU_HOST: '127.0.0.1',
+      FLOVU_PORT: '8443',
+      FLOVU_LOG_LEVEL: 'debug',
+      FLOVU_STATIC_DIR: '/srv/fluvo/web (erfunden)',
     });
     expect(config.host).toBe('127.0.0.1');
     expect(config.port).toBe(8443);
@@ -46,36 +46,36 @@ describe('parseServerEnv', () => {
     expect(config.staticDir).toBe('/srv/fluvo/web (erfunden)');
   });
 
-  it('weist einen ungueltigen Port ab; die Meldung nennt FLUVO_PORT, aber nie den Wert', () => {
+  it('weist einen ungueltigen Port ab; die Meldung nennt FLOVU_PORT, aber nie den Wert', () => {
     const badValue = 'kein-port-sondern-ein-geheimnis-999999999';
-    const message = messageOf({ FLUVO_PORT: badValue });
-    expect(message).toContain('FLUVO_PORT');
+    const message = messageOf({ FLOVU_PORT: badValue });
+    expect(message).toContain('FLOVU_PORT');
     expect(message).not.toContain(badValue);
   });
 
   it('weist einen Port ausserhalb 1..65535 ab', () => {
-    expect(() => parseServerEnv({ FLUVO_PORT: '0' })).toThrow();
-    expect(() => parseServerEnv({ FLUVO_PORT: '70000' })).toThrow();
+    expect(() => parseServerEnv({ FLOVU_PORT: '0' })).toThrow();
+    expect(() => parseServerEnv({ FLOVU_PORT: '70000' })).toThrow();
   });
 
   it('verlangt beide TLS-Dateien oder keine (nur Zertifikat gesetzt -> Fehler)', () => {
-    const message = messageOf({ FLUVO_TLS_CERT_FILE: '/pfad/cert.pem (erfunden)' });
+    const message = messageOf({ FLOVU_TLS_CERT_FILE: '/pfad/cert.pem (erfunden)' });
     // Die Meldung nennt mindestens einen der TLS-Feldnamen, aber nicht den Pfadwert.
-    expect(message).toMatch(/FLUVO_TLS_(CERT|KEY)_FILE/);
+    expect(message).toMatch(/FLOVU_TLS_(CERT|KEY)_FILE/);
     expect(message).not.toContain('/pfad/cert.pem (erfunden)');
   });
 
   it('weist einen LAN-Host OHNE TLS ab (nur Loopback im Klartext erlaubt)', () => {
-    const message = messageOf({ FLUVO_HOST: '192.168.1.50' });
-    expect(message).toContain('FLUVO_HOST');
+    const message = messageOf({ FLOVU_HOST: '192.168.1.50' });
+    expect(message).toContain('FLOVU_HOST');
     // Auch hier: der Host-Wert wird nicht in die Meldung gespiegelt.
     expect(message).not.toContain('192.168.1.50');
-    expect(() => parseServerEnv({ FLUVO_HOST: '0.0.0.0' })).toThrow();
+    expect(() => parseServerEnv({ FLOVU_HOST: '0.0.0.0' })).toThrow();
   });
 
   it('erlaubt die Loopback-Hosts ohne TLS', () => {
     for (const host of ['127.0.0.1', '::1', 'localhost']) {
-      const config = parseServerEnv({ FLUVO_HOST: host });
+      const config = parseServerEnv({ FLOVU_HOST: host });
       expect(config.host).toBe(host);
       expect(config.tls).toBeUndefined();
     }
@@ -83,9 +83,9 @@ describe('parseServerEnv', () => {
 
   it('erlaubt einen LAN-Host MIT vollstaendigem TLS-Paar', () => {
     const config = parseServerEnv({
-      FLUVO_HOST: '192.168.1.50',
-      FLUVO_TLS_CERT_FILE: '/pfad/cert.pem (erfunden)',
-      FLUVO_TLS_KEY_FILE: '/pfad/key.pem (erfunden)',
+      FLOVU_HOST: '192.168.1.50',
+      FLOVU_TLS_CERT_FILE: '/pfad/cert.pem (erfunden)',
+      FLOVU_TLS_KEY_FILE: '/pfad/key.pem (erfunden)',
     });
     expect(config.host).toBe('192.168.1.50');
     expect(config.tls).toEqual({
@@ -96,8 +96,8 @@ describe('parseServerEnv', () => {
 
   it('weist ein unbekanntes Log-Level ab, ohne den Wert zu spiegeln', () => {
     const badLevel = 'geheimes-level-xyz';
-    const message = messageOf({ FLUVO_LOG_LEVEL: badLevel });
-    expect(message).toContain('FLUVO_LOG_LEVEL');
+    const message = messageOf({ FLOVU_LOG_LEVEL: badLevel });
+    expect(message).toContain('FLOVU_LOG_LEVEL');
     expect(message).not.toContain(badLevel);
   });
 });

@@ -52,9 +52,9 @@ COPY apps/web-staff/src apps/web-staff/src
 COPY apps/web-staff/public apps/web-staff/public
 COPY docs/konzept/oberflaechen/design-system/tokens.css docs/konzept/oberflaechen/design-system/bausteine.css docs/konzept/oberflaechen/design-system/
 # Ohne Git im Bau zeigt die App sonst `dev` als Fassung.
-ARG FLUVO_APP_VERSION=
+ARG FLOVU_APP_VERSION=
 # Ab hier braucht kein Schritt mehr das Netz: Die Installation ist abgeschlossen.
-RUN --network=none FLUVO_APP_VERSION="${FLUVO_APP_VERSION}" pnpm --filter @fluvo/web-staff build
+RUN --network=none FLOVU_APP_VERSION="${FLOVU_APP_VERSION}" pnpm --filter @fluvo/web-staff build
 
 # --- nur Laufzeit-Abhängigkeiten des Servers -------------------------------------------------------
 FROM manifests AS prod-deps
@@ -160,8 +160,8 @@ RUN --network=none rm -rf \
 WORKDIR /app
 COPY --from=app-files /app /app
 # Der Server kennt seine Fassung (Meldeweg, ADR 0060); dieselbe Kennung wie die gebaute Tablet-App.
-ARG FLUVO_APP_VERSION=
-ENV FLUVO_APP_VERSION=${FLUVO_APP_VERSION}
+ARG FLOVU_APP_VERSION=
+ENV FLOVU_APP_VERSION=${FLOVU_APP_VERSION}
 USER node
 # Node selbst ist PID 1 und beendet sich auf SIGTERM über den eigenen Handler in server.ts (Exit-Code 0).
 CMD ["node", "--import", "./apps/api/demo/enable-ts.mjs", "apps/api/src/server.ts"]

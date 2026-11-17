@@ -137,10 +137,10 @@ const callerEnv = () => ({
   PGPASSWORD: 'erfunden-altes-passwort',
   COMPOSE_PROJECT_NAME: 'fluvo-pilot',
   DOCKER_HOST: 'tcp://erfunden.invalid:2375',
-  FLUVO_APP_USER: 'alter_app',
-  FLUVO_APP_PASSWORD: 'erfunden-alt-app',
-  FLUVO_MIGRATOR_USER: 'alter_migrator',
-  FLUVO_MIGRATOR_PASSWORD: 'erfunden-alt-migrator',
+  FLOVU_APP_USER: 'alter_app',
+  FLOVU_APP_PASSWORD: 'erfunden-alt-app',
+  FLOVU_MIGRATOR_USER: 'alter_migrator',
+  FLOVU_MIGRATOR_PASSWORD: 'erfunden-alt-migrator',
 });
 
 // Wie der Signal-Handler der CLI: alle angemeldeten Aufräumarbeiten ausführen.
@@ -314,7 +314,7 @@ describe('runThrowawayCheck', () => {
     const fake = fakeDocker();
     await runThrowawayCheck(context(fake));
     const { args, env } = fake.runCall();
-    for (const name of ['POSTGRES_PASSWORD', 'FLUVO_APP_PASSWORD', 'FLUVO_MIGRATOR_PASSWORD']) {
+    for (const name of ['POSTGRES_PASSWORD', 'FLOVU_APP_PASSWORD', 'FLOVU_MIGRATOR_PASSWORD']) {
       expect(env?.[name]).toMatch(/^[0-9a-f]{32,}$/);
       expect(args.join(' ')).not.toContain(env[name]);
     }
@@ -326,7 +326,7 @@ describe('runThrowawayCheck', () => {
       answers: {
         run: (_call, options) => ({
           code: 125,
-          stderr: `docker: Error: bad env POSTGRES_PASSWORD=${options.env?.POSTGRES_PASSWORD} FLUVO_APP_PASSWORD=${options.env?.FLUVO_APP_PASSWORD} FLUVO_MIGRATOR_PASSWORD=${options.env?.FLUVO_MIGRATOR_PASSWORD}\n`,
+          stderr: `docker: Error: bad env POSTGRES_PASSWORD=${options.env?.POSTGRES_PASSWORD} FLOVU_APP_PASSWORD=${options.env?.FLOVU_APP_PASSWORD} FLOVU_MIGRATOR_PASSWORD=${options.env?.FLOVU_MIGRATOR_PASSWORD}\n`,
         }),
       },
     });
@@ -335,7 +335,7 @@ describe('runThrowawayCheck', () => {
     const { env } = fake.runCall();
     const text = output();
     expect(text).not.toBe('');
-    for (const name of ['POSTGRES_PASSWORD', 'FLUVO_APP_PASSWORD', 'FLUVO_MIGRATOR_PASSWORD']) {
+    for (const name of ['POSTGRES_PASSWORD', 'FLOVU_APP_PASSWORD', 'FLOVU_MIGRATOR_PASSWORD']) {
       expect(env?.[name]).toBeTruthy();
       expect(text).not.toContain(env[name]);
     }
@@ -346,13 +346,13 @@ describe('runThrowawayCheck', () => {
       answers: {
         ready: () => {
           const { env } = leaking.runCall();
-          return { code: 2, stderr: `FATAL: password ${env.FLUVO_MIGRATOR_PASSWORD} rejected\n` };
+          return { code: 2, stderr: `FATAL: password ${env.FLOVU_MIGRATOR_PASSWORD} rejected\n` };
         },
       },
     });
     const code = await runThrowawayCheck(context(leaking, { readyTimeoutMs: 1_000 }));
     expect(code).not.toBe(0);
-    expect(output()).not.toContain(leaking.runCall().env.FLUVO_MIGRATOR_PASSWORD);
+    expect(output()).not.toContain(leaking.runCall().env.FLOVU_MIGRATOR_PASSWORD);
   });
 
   it('hands the check chain the throwaway database, never the caller environment', async () => {
@@ -367,17 +367,17 @@ describe('runThrowawayCheck', () => {
       PGHOST: '127.0.0.1',
       PGPORT: String(PORT),
       PGDATABASE: THROWAWAY_DATABASE,
-      FLUVO_APP_USER: 'fluvo_app',
-      FLUVO_APP_PASSWORD: runEnv.FLUVO_APP_PASSWORD,
-      FLUVO_MIGRATOR_USER: 'fluvo_migrator',
-      FLUVO_MIGRATOR_PASSWORD: runEnv.FLUVO_MIGRATOR_PASSWORD,
+      FLOVU_APP_USER: 'fluvo_app',
+      FLOVU_APP_PASSWORD: runEnv.FLOVU_APP_PASSWORD,
+      FLOVU_MIGRATOR_USER: 'fluvo_migrator',
+      FLOVU_MIGRATOR_PASSWORD: runEnv.FLOVU_MIGRATOR_PASSWORD,
       PATH: '/erfunden/bin',
     });
     expect(env).not.toHaveProperty('PGPASSWORD');
     expect(env).not.toHaveProperty('COMPOSE_PROJECT_NAME');
     expect(env).not.toHaveProperty('DOCKER_HOST');
     expect(Object.values(env)).not.toContain(runEnv.POSTGRES_PASSWORD);
-    expect(runEnv.FLUVO_DB_NAME).toBe(THROWAWAY_DATABASE);
+    expect(runEnv.FLOVU_DB_NAME).toBe(THROWAWAY_DATABASE);
   });
 });
 
@@ -537,7 +537,7 @@ describe('runThrowawayCheck — failed database setup', () => {
         logs: () => ({
           code: 0,
           stdout: '',
-          stderr: `psql: error: role erfunden ${leaking.runCall().env.FLUVO_APP_PASSWORD}\ninitdb: Einrichtung gescheitert\n`,
+          stderr: `psql: error: role erfunden ${leaking.runCall().env.FLOVU_APP_PASSWORD}\ninitdb: Einrichtung gescheitert\n`,
         }),
       },
     });
@@ -547,7 +547,7 @@ describe('runThrowawayCheck — failed database setup', () => {
     expect(leaking.log).toContain('logs');
     expect(clock - 1_000_000).toBeLessThan(5_000);
     expect(output()).toContain('Einrichtung gescheitert');
-    expect(output()).not.toContain(leaking.runCall().env.FLUVO_APP_PASSWORD);
+    expect(output()).not.toContain(leaking.runCall().env.FLOVU_APP_PASSWORD);
     expect(removedOwn(leaking)).toBe(true);
   });
 });

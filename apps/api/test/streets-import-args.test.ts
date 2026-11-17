@@ -104,7 +104,7 @@ describe('parseStreetsImportArgs inside the server container', () => {
     expect(
       parseStreetsImportArgs(['--file', '-', '--apply'], {
         PGHOST: 'db',
-        FLUVO_OPS_CONTEXT: 'server-container',
+        FLOVU_OPS_CONTEXT: 'server-container',
       }),
     ).toMatchObject({ ok: true });
     expect(parseStreetsImportArgs(['--file', '-'], { PGHOST: 'db' })).toEqual({
@@ -117,7 +117,7 @@ describe('parseStreetsImportArgs inside the server container', () => {
     expect(
       parseStreetsImportArgs(['--file', FILE], {
         PGHOST: 'localhost',
-        FLUVO_OPS_CONTEXT: 'server',
+        FLOVU_OPS_CONTEXT: 'server',
       }),
     ).toEqual({ ok: false, error: 'invalid_ops_context' });
   });

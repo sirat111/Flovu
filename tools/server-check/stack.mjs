@@ -41,6 +41,10 @@ import {
   secretFiles,
   throwawaySecrets,
 } from './stack-plan.mjs';
+import { assertNoLegacyEnv } from '../legacy-env/legacy-env.mjs';
+
+// Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
+assertNoLegacyEnv(process.env);
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const COMPOSE_FILE = join(ROOT, 'deploy', 'server', 'compose.yml');
@@ -193,13 +197,13 @@ async function setUp(postgis) {
 
   const [httpPort, httpsPort] = [await freePort(), await freePort()];
   state.composeEnv = composeEnvironment(withoutDockerOverrides(process.env), {
-    FLUVO_APP_IMAGE: IMAGES.app,
-    FLUVO_BACKUP_IMAGE: IMAGES.backup,
-    FLUVO_OPS_IMAGE: IMAGES.ops,
-    FLUVO_SECRETS_DIR: secretsDir,
-    FLUVO_ACME_DIR: acmeDir,
-    FLUVO_PUBLIC_HTTP_PORT: String(httpPort),
-    FLUVO_PUBLIC_HTTPS_PORT: String(httpsPort),
+    FLOVU_APP_IMAGE: IMAGES.app,
+    FLOVU_BACKUP_IMAGE: IMAGES.backup,
+    FLOVU_OPS_IMAGE: IMAGES.ops,
+    FLOVU_SECRETS_DIR: secretsDir,
+    FLOVU_ACME_DIR: acmeDir,
+    FLOVU_PUBLIC_HTTP_PORT: String(httpPort),
+    FLOVU_PUBLIC_HTTPS_PORT: String(httpsPort),
   });
 
   const base = JSON.parse((await compose(['config', '--format', 'json'])).stdout);

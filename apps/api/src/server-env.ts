@@ -24,62 +24,62 @@ const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'
 
 const ServerEnvSchema = z
   .object({
-    FLUVO_HOST: z.string().min(1).default('127.0.0.1'),
-    FLUVO_PORT: z.coerce.number().int().min(1).max(65535).default(3000),
-    FLUVO_TLS_CERT_FILE: optionalPath,
-    FLUVO_TLS_KEY_FILE: optionalPath,
-    FLUVO_LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
-    FLUVO_STATIC_DIR: z.string().min(1).default(DEFAULT_STATIC_DIR),
-    FLUVO_TRANSPORT: z.enum(TRANSPORTS).default('direct'),
-    FLUVO_TRUSTED_PROXY: optionalPath,
+    FLOVU_HOST: z.string().min(1).default('127.0.0.1'),
+    FLOVU_PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+    FLOVU_TLS_CERT_FILE: optionalPath,
+    FLOVU_TLS_KEY_FILE: optionalPath,
+    FLOVU_LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
+    FLOVU_STATIC_DIR: z.string().min(1).default(DEFAULT_STATIC_DIR),
+    FLOVU_TRANSPORT: z.enum(TRANSPORTS).default('direct'),
+    FLOVU_TRUSTED_PROXY: optionalPath,
   })
   .superRefine((env, ctx) => {
-    const hasCert = env.FLUVO_TLS_CERT_FILE !== undefined;
-    const hasKey = env.FLUVO_TLS_KEY_FILE !== undefined;
+    const hasCert = env.FLOVU_TLS_CERT_FILE !== undefined;
+    const hasKey = env.FLOVU_TLS_KEY_FILE !== undefined;
     if (hasCert !== hasKey) {
       ctx.addIssue({
         code: 'custom',
-        path: [hasCert ? 'FLUVO_TLS_KEY_FILE' : 'FLUVO_TLS_CERT_FILE'],
+        path: [hasCert ? 'FLOVU_TLS_KEY_FILE' : 'FLOVU_TLS_CERT_FILE'],
         message: 'beide TLS-Dateien oder keine',
       });
     }
     // Verwechslungen werden abgewiesen statt still korrigiert: Wer eine Tuersteher-Adresse setzt, aber
     // `proxy` vergisst, glaubte sich sonst geschuetzt.
-    const proxy = env.FLUVO_TRANSPORT === 'proxy';
-    const trustedProxy = env.FLUVO_TRUSTED_PROXY;
+    const proxy = env.FLOVU_TRANSPORT === 'proxy';
+    const trustedProxy = env.FLOVU_TRUSTED_PROXY;
     if (!proxy && trustedProxy !== undefined) {
       ctx.addIssue({
         code: 'custom',
-        path: ['FLUVO_TRUSTED_PROXY'],
-        message: 'nur mit FLUVO_TRANSPORT=proxy',
+        path: ['FLOVU_TRUSTED_PROXY'],
+        message: 'nur mit FLOVU_TRANSPORT=proxy',
       });
     }
     if (proxy && (trustedProxy === undefined || !isSingleProxyAddress(trustedProxy))) {
       ctx.addIssue({
         code: 'custom',
-        path: ['FLUVO_TRUSTED_PROXY'],
+        path: ['FLOVU_TRUSTED_PROXY'],
         message: 'genau eine IP-Adresse',
       });
     }
     // Im Container nur auf Loopback erreichte der Tuersteher fluvo nie, die Sonde bliebe trotzdem gruen.
-    if (proxy && isLoopbackHost(env.FLUVO_HOST)) {
+    if (proxy && isLoopbackHost(env.FLOVU_HOST)) {
       ctx.addIssue({
         code: 'custom',
-        path: ['FLUVO_HOST'],
+        path: ['FLOVU_HOST'],
         message: 'proxy nicht auf Loopback',
       });
     }
     if (proxy && hasCert) {
       ctx.addIssue({
         code: 'custom',
-        path: ['FLUVO_TRANSPORT'],
+        path: ['FLOVU_TRANSPORT'],
         message: 'proxy ohne eigene TLS-Dateien',
       });
     }
-    if (!proxy && !hasCert && !LOOPBACK_HOSTS.has(env.FLUVO_HOST)) {
+    if (!proxy && !hasCert && !LOOPBACK_HOSTS.has(env.FLOVU_HOST)) {
       ctx.addIssue({
         code: 'custom',
-        path: ['FLUVO_HOST'],
+        path: ['FLOVU_HOST'],
         message: 'ohne TLS nur Loopback',
       });
     }
@@ -105,17 +105,17 @@ export function parseServerEnv(env: NodeJS.ProcessEnv): ServerConfig {
     );
   }
   const e = parsed.data;
-  const base = { host: e.FLUVO_HOST, port: e.FLUVO_PORT, logLevel: e.FLUVO_LOG_LEVEL };
-  const staticDir = e.FLUVO_STATIC_DIR;
-  if (e.FLUVO_TRANSPORT === 'proxy' && e.FLUVO_TRUSTED_PROXY !== undefined) {
-    return { ...base, staticDir, trustedProxy: e.FLUVO_TRUSTED_PROXY };
+  const base = { host: e.FLOVU_HOST, port: e.FLOVU_PORT, logLevel: e.FLOVU_LOG_LEVEL };
+  const staticDir = e.FLOVU_STATIC_DIR;
+  if (e.FLOVU_TRANSPORT === 'proxy' && e.FLOVU_TRUSTED_PROXY !== undefined) {
+    return { ...base, staticDir, trustedProxy: e.FLOVU_TRUSTED_PROXY };
   }
-  if (e.FLUVO_TLS_CERT_FILE === undefined || e.FLUVO_TLS_KEY_FILE === undefined) {
+  if (e.FLOVU_TLS_CERT_FILE === undefined || e.FLOVU_TLS_KEY_FILE === undefined) {
     return { ...base, staticDir };
   }
   return {
     ...base,
     staticDir,
-    tls: { certFile: e.FLUVO_TLS_CERT_FILE, keyFile: e.FLUVO_TLS_KEY_FILE },
+    tls: { certFile: e.FLOVU_TLS_CERT_FILE, keyFile: e.FLOVU_TLS_KEY_FILE },
   };
 }

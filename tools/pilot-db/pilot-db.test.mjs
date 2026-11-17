@@ -382,15 +382,15 @@ describe('pilot-db cli', () => {
   const pilot = { PGDATABASE: 'fluvo_pilot', COMPOSE_PROJECT_NAME: 'fluvo-pilot' };
 
   it('refuses a backup folder inside the repo before calling docker', () => {
-    const result = run(['backup'], { ...pilot, FLUVO_BACKUP_DIR: join(root, 'docs') });
+    const result = run(['backup'], { ...pilot, FLOVU_BACKUP_DIR: join(root, 'docs') });
     expect(result.status).not.toBe(0);
     expect(result.status).not.toBeNull();
     expect(result.stderr).toContain('Abbruch');
-    expect(result.stderr).toContain('FLUVO_BACKUP_DIR');
+    expect(result.stderr).toContain('FLOVU_BACKUP_DIR');
   });
 
   it('refuses to back up a development database', () => {
-    const result = run(['backup'], { PGDATABASE: 'fluvo', FLUVO_BACKUP_DIR: tmpdir() });
+    const result = run(['backup'], { PGDATABASE: 'fluvo', FLOVU_BACKUP_DIR: tmpdir() });
     expect(result.status).not.toBe(0);
     expect(result.stderr).toContain('Abbruch');
   });

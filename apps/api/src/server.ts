@@ -7,6 +7,10 @@ import { createWatcherSend } from './error-report/send.js';
 import { createWatcherReporter } from './error-report/watcher-reporter.js';
 import { parseServerEnv } from './server-env.js';
 import { assertBuiltApp } from './static-dir.js';
+import { assertNoLegacyEnv } from '@fluvo/schemas/legacy-env';
+
+// Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
+assertNoLegacyEnv(process.env);
 
 // Server-Einstieg (`pnpm serve`, ADR 0035). Alles, was fehlen kann, wird VOR dem Lauschen geprueft,
 // damit ein Fehlstart sofort und laut endet statt erst beim ersten Seitenaufruf.

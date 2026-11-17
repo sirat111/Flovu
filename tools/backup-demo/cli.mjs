@@ -17,6 +17,10 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pinnedPostgisImage } from '../throwaway-db/throwaway-db.mjs';
 import { readFileSync } from 'node:fs';
+import { assertNoLegacyEnv } from '../legacy-env/legacy-env.mjs';
+
+// Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
+assertNoLegacyEnv(process.env);
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const image = 'fluvo-backup:demo';
@@ -38,14 +42,14 @@ const pw = { su: secret(), app: secret(), mig: secret(), bak: secret() };
 const env = {
   ...process.env,
   POSTGRES_PASSWORD: pw.su,
-  FLUVO_DB_NAME: database,
-  FLUVO_APP_USER: 'fluvo_app',
-  FLUVO_APP_PASSWORD: pw.app,
-  FLUVO_MIGRATOR_USER: 'fluvo_migrator',
-  FLUVO_MIGRATOR_PASSWORD: pw.mig,
-  FLUVO_BACKUP_PASSWORD: pw.bak,
-  FLUVO_BACKUP_DB_PASSWORD: pw.bak,
-  FLUVO_BACKUP_PROBE_PASSWORD: pw.su,
+  FLOVU_DB_NAME: database,
+  FLOVU_APP_USER: 'fluvo_app',
+  FLOVU_APP_PASSWORD: pw.app,
+  FLOVU_MIGRATOR_USER: 'fluvo_migrator',
+  FLOVU_MIGRATOR_PASSWORD: pw.mig,
+  FLOVU_BACKUP_PASSWORD: pw.bak,
+  FLOVU_BACKUP_DB_PASSWORD: pw.bak,
+  FLOVU_BACKUP_PROBE_PASSWORD: pw.su,
   // Für psql als fluvo_backup in Schritt 5; geht per `-e PGPASSWORD` in den Container.
   PGPASSWORD: pw.bak,
 };
@@ -102,12 +106,12 @@ function startDatabase(name, scripts, extra) {
   ]);
   const names = [
     'POSTGRES_PASSWORD',
-    'FLUVO_DB_NAME',
-    'FLUVO_APP_USER',
-    'FLUVO_APP_PASSWORD',
-    'FLUVO_MIGRATOR_USER',
-    'FLUVO_MIGRATOR_PASSWORD',
-    'FLUVO_BACKUP_PASSWORD',
+    'FLOVU_DB_NAME',
+    'FLOVU_APP_USER',
+    'FLOVU_APP_PASSWORD',
+    'FLOVU_MIGRATOR_USER',
+    'FLOVU_MIGRATOR_PASSWORD',
+    'FLOVU_BACKUP_PASSWORD',
   ].flatMap((n) => ['-e', n]);
   must(
     ['run', '-d', '--name', name, '--network', net, '--tmpfs', '/var/lib/postgresql/data:rw',
@@ -142,19 +146,19 @@ function startFake(rejectUploads) {
 
 function runOnce(recipient) {
   const settings = {
-    FLUVO_BACKUP_DB_HOST: source,
-    FLUVO_BACKUP_DB_NAME: database,
-    FLUVO_BACKUP_PROBE_HOST: probe,
-    FLUVO_BACKUP_AGE_RECIPIENT: recipient,
-    FLUVO_BACKUP_STORAGE: 's3',
-    FLUVO_BACKUP_S3_ENDPOINT: `https://${fake}:8443`,
-    FLUVO_BACKUP_S3_REGION: 'eu-demo-1',
-    FLUVO_BACKUP_S3_BUCKET: 'fluvo-demo',
-    FLUVO_BACKUP_S3_PATH_STYLE: 'true',
-    FLUVO_BACKUP_S3_ACCESS_KEY_ID: 'demo-only',
-    FLUVO_BACKUP_S3_SECRET_ACCESS_KEY: 'demo-only',
-    FLUVO_BACKUP_HEARTBEAT_URL: `https://${fake}:8443/hb/ok`,
-    FLUVO_BACKUP_HEARTBEAT_FAIL_URL: `https://${fake}:8443/hb/fail`,
+    FLOVU_BACKUP_DB_HOST: source,
+    FLOVU_BACKUP_DB_NAME: database,
+    FLOVU_BACKUP_PROBE_HOST: probe,
+    FLOVU_BACKUP_AGE_RECIPIENT: recipient,
+    FLOVU_BACKUP_STORAGE: 's3',
+    FLOVU_BACKUP_S3_ENDPOINT: `https://${fake}:8443`,
+    FLOVU_BACKUP_S3_REGION: 'eu-demo-1',
+    FLOVU_BACKUP_S3_BUCKET: 'fluvo-demo',
+    FLOVU_BACKUP_S3_PATH_STYLE: 'true',
+    FLOVU_BACKUP_S3_ACCESS_KEY_ID: 'demo-only',
+    FLOVU_BACKUP_S3_SECRET_ACCESS_KEY: 'demo-only',
+    FLOVU_BACKUP_HEARTBEAT_URL: `https://${fake}:8443/hb/ok`,
+    FLOVU_BACKUP_HEARTBEAT_FAIL_URL: `https://${fake}:8443/hb/fail`,
     // Die Attrappe hat ein eigenes Zertifikat; nur dieser Lauf vertraut ihm.
     NODE_EXTRA_CA_CERTS: '/certs/cert.pem',
   };
@@ -162,7 +166,7 @@ function runOnce(recipient) {
   return docker([
     'run', '--rm', '--name', runner, '--network', net,
     '-v', `${files}:/backups`, '-v', `${certs}:/certs:ro`,
-    '-e', 'FLUVO_BACKUP_DB_PASSWORD', '-e', 'FLUVO_BACKUP_PROBE_PASSWORD',
+    '-e', 'FLOVU_BACKUP_DB_PASSWORD', '-e', 'FLOVU_BACKUP_PROBE_PASSWORD',
     ...args, image, 'once',
   ]);
 }

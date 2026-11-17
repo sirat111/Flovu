@@ -17,12 +17,12 @@ const complete = (): Record<string, string> => ({
   PGHOST: '127.0.0.1',
   PGPORT: '55432',
   PGDATABASE: 'fluvo_throwaway_test',
-  FLUVO_APP_USER: 'fluvo_app',
-  FLUVO_APP_PASSWORD: SECRET_APP,
-  FLUVO_MIGRATOR_USER: 'fluvo_migrator',
-  FLUVO_MIGRATOR_PASSWORD: SECRET_MIGRATOR,
-  FLUVO_BACKUP_USER: 'fluvo_backup',
-  FLUVO_BACKUP_PASSWORD: 'erfunden-backup-geheimnis-5e0d',
+  FLOVU_APP_USER: 'fluvo_app',
+  FLOVU_APP_PASSWORD: SECRET_APP,
+  FLOVU_MIGRATOR_USER: 'fluvo_migrator',
+  FLOVU_MIGRATOR_PASSWORD: SECRET_MIGRATOR,
+  FLOVU_BACKUP_USER: 'fluvo_backup',
+  FLOVU_BACKUP_PASSWORD: 'erfunden-backup-geheimnis-5e0d',
 });
 
 const flagged = (env: Record<string, string | undefined>): Record<string, string | undefined> => ({
@@ -37,12 +37,12 @@ describe('resolveTestEnvSource', () => {
         'PGHOST',
         'PGPORT',
         'PGDATABASE',
-        'FLUVO_APP_USER',
-        'FLUVO_APP_PASSWORD',
-        'FLUVO_MIGRATOR_USER',
-        'FLUVO_MIGRATOR_PASSWORD',
-        'FLUVO_BACKUP_USER',
-        'FLUVO_BACKUP_PASSWORD',
+        'FLOVU_APP_USER',
+        'FLOVU_APP_PASSWORD',
+        'FLOVU_MIGRATOR_USER',
+        'FLOVU_MIGRATOR_PASSWORD',
+        'FLOVU_BACKUP_USER',
+        'FLOVU_BACKUP_PASSWORD',
       ].sort(),
     );
   });
@@ -78,8 +78,8 @@ describe('resolveTestEnvSource', () => {
   });
 
   it('treats an empty value like a missing one', () => {
-    const result = resolveTestEnvSource(flagged({ ...complete(), FLUVO_APP_PASSWORD: '' }), false);
-    expect(result).toMatchObject({ kind: 'missing', missing: ['FLUVO_APP_PASSWORD'] });
+    const result = resolveTestEnvSource(flagged({ ...complete(), FLOVU_APP_PASSWORD: '' }), false);
+    expect(result).toMatchObject({ kind: 'missing', missing: ['FLOVU_APP_PASSWORD'] });
   });
 
   it('treats a value of only spaces like a missing one', () => {
@@ -89,12 +89,12 @@ describe('resolveTestEnvSource', () => {
 
   it('lists every missing value at once', () => {
     const result = resolveTestEnvSource(
-      flagged({ ...complete(), PGPORT: undefined, FLUVO_MIGRATOR_USER: '' }),
+      flagged({ ...complete(), PGPORT: undefined, FLOVU_MIGRATOR_USER: '' }),
       false,
     );
     expect(result.kind).toBe('missing');
     if (result.kind !== 'missing') return;
-    expect([...result.missing].sort()).toEqual(['FLUVO_MIGRATOR_USER', 'PGPORT']);
+    expect([...result.missing].sort()).toEqual(['FLOVU_MIGRATOR_USER', 'PGPORT']);
   });
 
   it('never puts a set value into the message, only names', () => {
@@ -121,11 +121,11 @@ describe('checkLoadedTestEnv', () => {
     const result = checkLoadedTestEnv({
       ...complete(),
       PGPORT: undefined,
-      FLUVO_APP_PASSWORD: ' ',
+      FLOVU_APP_PASSWORD: ' ',
     });
     expect(result.ok).toBe(false);
     if (result.ok) return;
-    expect([...result.missing].sort()).toEqual(['FLUVO_APP_PASSWORD', 'PGPORT']);
+    expect([...result.missing].sort()).toEqual(['FLOVU_APP_PASSWORD', 'PGPORT']);
     expect(result.message).toContain('PGPORT');
     expect(result.message).not.toContain(SECRET_MIGRATOR);
   });

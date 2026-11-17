@@ -59,9 +59,9 @@ describe('vite build output', () => {
     // absolute Pfade) und der Test wuerde Build-Artefakte pruefen, die es im Versand nie gibt. Darum
     // NODE_ENV fuer den Bau auf 'production' setzen und danach den vorigen Wert wiederherstellen.
     const previousNodeEnv = process.env.NODE_ENV;
-    const previousVersion = process.env.FLUVO_APP_VERSION;
+    const previousVersion = process.env.FLOVU_APP_VERSION;
     process.env.NODE_ENV = 'production';
-    process.env.FLUVO_APP_VERSION = BUILT_VERSION;
+    process.env.FLOVU_APP_VERSION = BUILT_VERSION;
     try {
       await build({
         root: appRoot,
@@ -72,8 +72,8 @@ describe('vite build output', () => {
       });
     } finally {
       process.env.NODE_ENV = previousNodeEnv;
-      if (previousVersion === undefined) delete process.env.FLUVO_APP_VERSION;
-      else process.env.FLUVO_APP_VERSION = previousVersion;
+      if (previousVersion === undefined) delete process.env.FLOVU_APP_VERSION;
+      else process.env.FLOVU_APP_VERSION = previousVersion;
     }
     files = walk(outDir);
     relFiles = files.map((f) => f.slice(outDir.length + 1).replaceAll('\\', '/'));

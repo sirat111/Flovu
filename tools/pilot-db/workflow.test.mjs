@@ -103,9 +103,9 @@ let interrupts;
 const pilotEnv = () => ({
   PGDATABASE: 'fluvo_pilot',
   COMPOSE_PROJECT_NAME: 'fluvo-pilot',
-  FLUVO_APP_USER: 'fluvo_app',
-  FLUVO_MIGRATOR_USER: 'fluvo_migrator',
-  FLUVO_BACKUP_DIR: dir,
+  FLOVU_APP_USER: 'fluvo_app',
+  FLOVU_MIGRATOR_USER: 'fluvo_migrator',
+  FLOVU_BACKUP_DIR: dir,
   // Unter Windows muss der Sicherungsordner auf dem Systemlaufwerk liegen; der Temp-Ordner tut das.
   SystemDrive: process.env.SystemDrive,
 });

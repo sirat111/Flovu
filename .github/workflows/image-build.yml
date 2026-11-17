@@ -29,10 +29,10 @@ jobs:
       PGPORT: '5432'
       # Die Prüfung läuft nur gegen eine Datenbank, deren Name auf _image_check endet.
       PGDATABASE: fluvo_image_check
-      FLUVO_APP_USER: fluvo_app
-      FLUVO_APP_PASSWORD: ci-only-not-secret-app
-      FLUVO_MIGRATOR_USER: fluvo_migrator
-      FLUVO_MIGRATOR_PASSWORD: ci-only-not-secret-migrator
+      FLOVU_APP_USER: fluvo_app
+      FLOVU_APP_PASSWORD: ci-only-not-secret-app
+      FLOVU_MIGRATOR_USER: fluvo_migrator
+      FLOVU_MIGRATOR_PASSWORD: ci-only-not-secret-migrator
 
     services:
       postgres:
@@ -63,11 +63,11 @@ jobs:
         run: |
           docker exec -i \
             -e POSTGRES_USER=postgres \
-            -e FLUVO_DB_NAME="$PGDATABASE" \
-            -e FLUVO_APP_USER \
-            -e FLUVO_APP_PASSWORD \
-            -e FLUVO_MIGRATOR_USER \
-            -e FLUVO_MIGRATOR_PASSWORD \
+            -e FLOVU_DB_NAME="$PGDATABASE" \
+            -e FLOVU_APP_USER \
+            -e FLOVU_APP_PASSWORD \
+            -e FLOVU_MIGRATOR_USER \
+            -e FLOVU_MIGRATOR_PASSWORD \
             "${{ job.services.postgres.id }}" \
             bash -s < docker/postgres/init/20-fluvo-roles.sh
 
@@ -82,7 +82,7 @@ jobs:
         run: |
           for target in ops app backup; do
             docker build --target "$target" \
-              --build-arg FLUVO_APP_VERSION="${COMMIT_SHA:0:12}" \
+              --build-arg FLOVU_APP_VERSION="${COMMIT_SHA:0:12}" \
               --label org.opencontainers.image.source="$SOURCE_URL" \
               --label org.opencontainers.image.revision="$COMMIT_SHA" \
               --provenance=false \

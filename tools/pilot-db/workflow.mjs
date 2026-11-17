@@ -66,7 +66,7 @@ function backupDir(ctx) {
   const cloudRoots = CLOUD_ROOT_VARIABLES.map((name) => ctx.env[name])
     .filter((value) => typeof value === 'string' && value !== '')
     .map(realpathOrSelf);
-  const result = checkBackupDir(ctx.env.FLUVO_BACKUP_DIR, {
+  const result = checkBackupDir(ctx.env.FLOVU_BACKUP_DIR, {
     repoRoot: ctx.repoRoot,
     platform: process.platform,
     kind,
@@ -349,8 +349,8 @@ export async function restoreCheck(ctx, args) {
   if (rest.length > 1) throw new Abort('Abbruch: Höchstens ein Dateiname und --keep.');
   requirePilot(ctx.env);
   const source = requiredName(ctx.env, 'PGDATABASE');
-  const appUser = requiredName(ctx.env, 'FLUVO_APP_USER');
-  const migratorUser = requiredName(ctx.env, 'FLUVO_MIGRATOR_USER');
+  const appUser = requiredName(ctx.env, 'FLOVU_APP_USER');
+  const migratorUser = requiredName(ctx.env, 'FLOVU_MIGRATOR_USER');
   const dir = backupDir(ctx);
   const chosen = resolveRestoreFile(rest[0], { database: source, entries: backupEntries(dir), now: ctx.now() });
   if (!chosen.ok) throw new Abort(chosen.reason);

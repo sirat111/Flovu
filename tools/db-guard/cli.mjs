@@ -7,6 +7,10 @@
 // Exit-Code ≠ 0 hält die Kette an. Gibt außer Projekt- und Datenbanknamen keine Werte aus.
 import { run } from '../pilot-db/run.mjs';
 import { checkStartTarget, runGuard } from './db-guard.mjs';
+import { assertNoLegacyEnv } from '../legacy-env/legacy-env.mjs';
+
+// Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
+assertNoLegacyEnv(process.env);
 
 const mode = process.argv[2];
 let result;

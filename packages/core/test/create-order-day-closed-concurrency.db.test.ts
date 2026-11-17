@@ -1,6 +1,6 @@
 // Pool > 1 erzwingen, BEVOR das erste withTenant den (lazy) Pool erzeugt — so laufen Anlage und
 // Abschluss wirklich nebenlaeufig auf getrennten Verbindungen.
-process.env['FLUVO_PG_POOL_MAX'] = '2';
+process.env['FLOVU_PG_POOL_MAX'] = '2';
 
 import { closeBusinessDay, closingLockKey, createOrder } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';

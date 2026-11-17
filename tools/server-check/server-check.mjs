@@ -2,6 +2,9 @@
 // 0062). Kein Docker, kein Netz — das macht cli.mjs. Jede Funktion gibt eine Liste von Befunden zurück; leer
 // heißt bestanden. Befunde nennen Dienste, Netze, Schlüssel und Variablennamen, nie den Wert einer Variablen:
 // in der Compose-Ausgabe stehen auf dem Server die Geheimnisse.
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { findLegacyEnvNames, newNameOf } from '../legacy-env/legacy-env.mjs';
 import { staticConfigFindings } from '../proxy-check/proxy-check.mjs';
 
 // Feste Subnetze, damit pg_hba je Netz entscheiden kann. IPv6 nur außen (Absender-Adressen); die inneren
@@ -68,15 +71,15 @@ const ACME_DIR = '/acme';
 // PGPASSWORD ließen node-pg still auf eine andere Rolle ausweichen.
 const FOREIGN_TO_APP = [
   /^POSTGRES_/,
-  /^FLUVO_MIGRATOR_/,
-  /^FLUVO_BACKUP_/,
-  /^FLUVO_OPERATOR_KEY$/,
+  /^FLOVU_MIGRATOR_/,
+  /^FLOVU_BACKUP_/,
+  /^FLOVU_OPERATOR_KEY$/,
   /^PGUSER$/,
   /^PGPASSWORD$/,
 ];
 const FOREIGN_ENV = {
   app: FOREIGN_TO_APP,
-  backup: [/^POSTGRES_/, /^FLUVO_APP_/, /^FLUVO_MIGRATOR_/, /^FLUVO_OPERATOR_KEY$/, /^PGPASSWORD$/],
+  backup: [/^POSTGRES_/, /^FLOVU_APP_/, /^FLOVU_MIGRATOR_/, /^FLOVU_OPERATOR_KEY$/, /^PGPASSWORD$/],
   proxy: [/PASSWORD/, /SECRET/, /_KEY$/, /TOKEN/, /^POSTGRES_/, /^PG/],
 };
 
@@ -296,15 +299,15 @@ function healthcheckTest(service) {
 function appFindings(app, trustedProxy) {
   const findings = [];
   const env = app.environment ?? {};
-  if (env.FLUVO_TRANSPORT !== 'proxy') findings.push('app: FLUVO_TRANSPORT nicht proxy');
-  if (env.FLUVO_TRUSTED_PROXY !== trustedProxy) {
-    findings.push('app: FLUVO_TRUSTED_PROXY ist nicht die feste Adresse des Türstehers');
+  if (env.FLOVU_TRANSPORT !== 'proxy') findings.push('app: FLOVU_TRANSPORT nicht proxy');
+  if (env.FLOVU_TRUSTED_PROXY !== trustedProxy) {
+    findings.push('app: FLOVU_TRUSTED_PROXY ist nicht die feste Adresse des Türstehers');
   }
-  if (env.FLUVO_HOST !== '0.0.0.0') findings.push('app: FLUVO_HOST nicht 0.0.0.0');
+  if (env.FLOVU_HOST !== '0.0.0.0') findings.push('app: FLOVU_HOST nicht 0.0.0.0');
   if (env.PGHOST !== 'db') findings.push('app: PGHOST nicht db');
-  if (env.FLUVO_APP_USER !== 'fluvo_app') findings.push('app: FLUVO_APP_USER nicht fluvo_app');
+  if (env.FLOVU_APP_USER !== 'fluvo_app') findings.push('app: FLOVU_APP_USER nicht fluvo_app');
   const test = healthcheckTest(app);
-  const port = env.FLUVO_PORT ?? '3000';
+  const port = env.FLOVU_PORT ?? '3000';
   if (
     test?.[0] !== 'CMD' ||
     test[1] !== 'node' ||
@@ -377,8 +380,8 @@ function opsFindings(ops) {
   const findings = [];
   const env = ops.environment ?? {};
   if (!listOf(ops.profiles).includes('ops')) findings.push('ops: ohne Profil ops');
-  if (env.FLUVO_OPS_CONTEXT !== 'server-container') {
-    findings.push('ops: FLUVO_OPS_CONTEXT nicht server-container');
+  if (env.FLOVU_OPS_CONTEXT !== 'server-container') {
+    findings.push('ops: FLOVU_OPS_CONTEXT nicht server-container');
   }
   if (env.PGHOST !== 'db') findings.push('ops: PGHOST nicht db');
   return findings;
@@ -681,6 +684,35 @@ export function secretsExampleFindings(files) {
         findings.push(`${file}: ${name} gehört nicht zum Programm`);
       }
     });
+  }
+  return findings;
+}
+
+/** Einzige Ausnahme vom reinen Prüfen: liest alle Dateien unter deploy/ als { 'deploy/…': Text }, Pfade mit Schrägstrich. */
+export function deployFiles(root) {
+  const files = {};
+  const walk = (relative) => {
+    for (const entry of readdirSync(join(root, relative), { withFileTypes: true })) {
+      const path = `${relative}/${entry.name}`;
+      if (entry.isDirectory()) walk(path);
+      else files[path] = readFileSync(join(root, path), 'utf8');
+    }
+  };
+  walk('deploy');
+  return files;
+}
+
+/**
+ * Alte Einstellungsnamen in deploy/ (ADR 0063). Compose liest aus der Umgebung des Rechners, der Türsteher
+ * aus seinem Template — dort greift keine Startsperre, ein alter Name fiele still auf die Vorgabe zurück.
+ */
+export function legacyNameFindings(files) {
+  const findings = [];
+  for (const [path, text] of Object.entries(files)) {
+    const names = new Set(findLegacyEnvNames(Object.fromEntries(
+      [...text.matchAll(/FLUVO_[A-Z0-9_]+/g)].map(([name]) => [name, '']),
+    )));
+    for (const name of names) findings.push(`${path}: alter Name ${name}, heißt jetzt ${newNameOf(name)}`);
   }
   return findings;
 }
