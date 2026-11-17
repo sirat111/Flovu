@@ -5,7 +5,7 @@
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (vor dem Pilot)
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-15
-- **Phase:** Vorführen und Sichern (S0–S6 bestätigt; wartet auf Anbieter, Wächter, Server)
+- **Phase:** Vorführen und Sichern (S0–S6 bestätigt, Speicher eingerichtet; wartet auf Server und Wächter)
 - **Rang:** 2.9396 — Risiko: die Bestellungen gibt es nur einmal; heute wird nur von Hand und auf dasselbe Laufwerk gesichert
 - **Epic:** AP-151
 - **In Arbeit seit:** 2026-11-16 · **Fertig am:** —
@@ -32,7 +32,7 @@ Baut auf `pnpm db:backup` und `pnpm db:restore-check` (AP-117) auf: Zeitplan, Ve
 - [ ] Fehlschlag von Sicherung oder Probe erzeugt eine Nachricht an Sirat; ausbleibende Läufe fallen ebenfalls auf — Lebenszeichen „lebt“/„gescheitert“ gebaut und am Ersatz geprüft; Wächter-Dienst fehlt (AP-158)
 - [x] Alte Stände werden nach einer einstellbaren Frist entfernt — geprüft: lokal nach Aufbewahrung, jüngste nur bis zur Höchstdauer; am zweiten Ort per Ablaufregel des Anbieters (Sirat)
 - [ ] Ernstfall geübt: neuer Server, letzte Sicherung, App läuft; Dauer und möglicher Datenverlust stehen im Ergebnis — offen (S8, braucht Server und Anbieter)
-- [ ] Speicher mit Versionen und Sperre gegen Überschreiben; der Server darf nur neu anlegen; Sperrdauer unter der Frist aus Q10 (ADR 0059) — Adapter geprüft am Ersatz (`IfNoneMatch`, Sperre COMPLIANCE, Prüfsumme, Start-Prüfung der Sperre); Anbieter fehlt (Q87)
+- [ ] Speicher mit Versionen und Sperre gegen Überschreiben; der Server darf nur neu anlegen; Sperrdauer unter der Frist aus Q10 (ADR 0059) — Adapter geprüft am Ersatz; Speicher bei OVHcloud eingerichtet und im Probelauf geprüft (2026-11-17: Versionen, Sperre COMPLIANCE 14 Tage, `IfNoneMatch` → 412 beim zweiten Anlegen, Löschen/Lesen/Auflisten → 403); offen nur der Lauf aus dem Container auf dem Server
 - [ ] Abzug aus eigenem Container ohne Zugriff auf Docker; Klartext nur flüchtig; Rückspiel-Probe nie auf dem Testserver; Öffnungsschlüssel an zwei Orten, geöffnet wird nur auf dem Ziel-Server — Container und „Klartext nur flüchtig“ geprüft; Netze, `pg_hba` und Probe-Container gebaut und lokal geprüft mit AP-155 (#183, `check:server-stack`); Öffnungsschlüssel an zwei Orten offen (Server)
 - [ ] Löschregister am zweiten Ort; nach einem Rückspielen: System-Ereignis mit der Lücke, Nummernsprung, Vorfall-Protokoll (Q87) — nicht hier: Register AP-088, Schritte nach Rückspielen AP-165
 
@@ -75,7 +75,9 @@ Jetzt baubar: S0 bis S6. Neue Abhängigkeiten zur Entscheidung: Programm `age` z
 
 - Erledigt: Code-Ansage und Plan (2026-11-15), Vorführung S0–S6 (2026-11-16).
 - Erledigt 2026-11-17: zweiter Sicherungsort gewählt — OVHcloud Object Storage, Standort Deutschland (Q87, ADR 0062 Nachtrag).
-- Offen und blockierend: AVV mit OVHcloud (Q90) und Antwort der Steuerberaterin zum Rhythmus (Q87); Wächter für die Alarm-Nachricht eingerichtet (Healthchecks.io gewählt 2026-11-17; AP-158, Q90); Testserver mit Domain (AP-156).
+- Erledigt 2026-11-17: Speicher eingerichtet und mit eingeschränktem Zugang geprüft (siehe Ergebnis).
+- Offen und blockierend: Testserver mit erstem Deployment (AP-156); Wächter eingerichtet (Healthchecks.io, AP-158).
+- Offen, nicht blockierend: Antwort der Steuerberaterin zum Rhythmus (Q87); AVV mit OVHcloud bestätigen (Q90).
 
 ## Ergebnis
 
@@ -88,11 +90,13 @@ Abweichungen und Funde:
 - `age` kommt als Debian-Paket `1.0.0~rc1` (Basis-Image ist Debian 11); die Paketquelle von PostgreSQL für Debian 11 gibt es nicht mehr.
 - `pnpm check:backup` als festes Werkzeug fehlt noch; der Docker-Durchlauf lief von Hand.
 
-**Stand 2026-11-16: blockiert.** S0–S6 sind gemergt (#180) und von Sirat bestätigt; S7 (Einbindung in die Aufstellung) ist mit AP-155 (#183) erledigt. Nicht `fertig`, weil vier Kriterien und die vereinbarte Vorführung genau das sind, was fehlt: Ablage am echten zweiten Ort, Alarm an Sirat, Schlüssel bei Sirat, Ernstfall-Übung (S8). Bisher hat keine Sicherung einen Server verlassen; „fertig“ würde das größte Pilot-Risiko (Bestellungen gibt es nur einmal) als gelöst zeigen. Belegt keinen WIP-Platz.
+**Speicher am zweiten Ort (2026-11-17):** OVHcloud Object Storage, Speicher `flovu-backup-test`, Region `de` (Frankfurt), Endpunkt `https://s3.de.io.cloud.ovh.net`; Versionen an, Standard-Sperre COMPLIANCE 14 Tage, Verschlüsselung beim Anbieter an. Eigener Zugang nur zum Anlegen per Nutzer-Richtlinie [`deploy/server/backup/ovh-backup-user-policy.json`](../../deploy/server/backup/ovh-backup-user-policy.json): erlaubt Anlegen, Sperrfrist setzen, Sperr-Einstellung lesen; ausdrücklich verboten Löschen, Lesen, Auflisten und jede Änderung von Versionen, Sperre, Ablaufregeln und Speicher — bei OVHcloud greift für den Eigentümer kein stilles Verbot. Probelauf mit dem S3-SDK grün: Sperr-Einstellung lesbar (COMPLIANCE/14), Anlegen mit Prüfsumme SHA-256, `IfNoneMatch: *` und Sperre ok, zweites Anlegen → 412, Löschen (auch einer Version), Lesen, Auflisten → 403. Damit sind „`IfNoneMatch` beim Anbieter“ und „Schlüssel nur zum Anlegen“ aus ADR 0062 geklärt.
+
+**Stand 2026-11-17: blockiert** bis Testserver und Wächter laufen. S0–S6 gemergt (#180) und bestätigt, S7 mit AP-155 erledigt, Speicher steht. Es fehlen der echte Lauf vom Server, der Alarm an Sirat, der Schlüssel bei Sirat und die Ernstfall-Übung (S8). Belegt keinen WIP-Platz.
 
 **Weiter geht es, sobald:**
-- der AVV mit OVHcloud steht (Anbieter gewählt 2026-11-17, Q87/Q90) und der Probelauf gegen den echten Speicher grün ist (Prüfsumme SHA-256 mit `requestChecksumCalculation: "WHEN_REQUIRED"`, Sperre COMPLIANCE, Versionen, Löschen auch für den Eigentümer per ausdrücklichem Deny gesperrt) → Kriterien „Speicher mit Versionen und Sperre“ und „Schlüssel bei Sirat“;
+- der Testserver mit dem ersten Deployment steht ([AP-156](AP-156-deploy-befehl.md)) → erster Lauf zum Speicher, Kriterien „Speicher mit Versionen und Sperre“ und „Schlüssel bei Sirat“;
 - der Wächter läuft ([AP-158](AP-158-waechter-von-aussen.md)) → Kriterium „Fehlschlag erzeugt Nachricht“;
-- der Testserver mit dem ersten Deployment steht ([AP-156](AP-156-deploy-befehl.md)) → S8 Ernstfall-Übung mit Stoppuhr.
+- beides steht → S8 Ernstfall-Übung mit Stoppuhr.
 
 **Rest im Paket (S8 und Kleinteile):** Rückspielen im Ernstfall und Übung; `pnpm check:backup` als festes Werkzeug; Plausibilität des Abzugs (eine leere Datenbank gälte heute als Erfolg) und leere Fehler-Zuhörer an `stdin` in `apps/backup/src/pipeline.ts` (Funde aus dem Review von AP-155). Sicherungs-Image in der CI → Nachzug zu AP-155 (Schritt 8). Schritte nach Rückspielen → [AP-165](AP-165-nach-dem-rueckspielen.md); Löschregister → [AP-088](AP-088-loeschweg-betroffenenrechte.md).
