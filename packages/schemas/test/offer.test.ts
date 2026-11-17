@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 // Datenform eines Angebots und seiner Gerichte (ADR 0065 Punkt 2). `tenant_id` ist eine reine DB-Spalte und steht hier
 // nicht; `.strict()` lehnt unbekannte Felder ab. Dieselben Regeln erzwingt die Datenbank per CHECK.
-import { OfferItemSchema, OfferSchema } from '@fluvo/schemas';
+import {
+  isBelowListPrice,
+  OfferItemSchema,
+  OfferSchema,
+  OfferSnapshotSchema,
+} from '@fluvo/schemas';
 
 const OFFER = {
   id: '77777777-7777-4777-8777-777777777771',
@@ -60,6 +65,39 @@ describe('OfferSchema', () => {
     ['an unknown field', { tenant_id: OFFER.id }],
   ])('rejects %s', (_case, change) => {
     expect(OfferSchema.safeParse({ ...OFFER, ...change }).success).toBe(false);
+  });
+});
+
+// Ein Name zaehlt wie in der Datenbank (`btrim(name) <> ''`, Migrationen 0041 und 0042): Er besteht nicht nur aus
+// Leerzeichen U+0020. Andere Leerraum-Zeichen zaehlen als Inhalt, und zugeschnitten wird nicht, damit eine Kopie
+// wortgleich bleibt.
+describe('offer name agrees with the database', () => {
+  const SNAPSHOT = {
+    offer_id: OFFER.id,
+    name: 'Pizzatag (erfunden)',
+    list_price_cents: 900,
+  };
+
+  it.each(['	', ' Pizzatag (erfunden) ', ' '])('accepts %j unchanged', (name) => {
+    expect(OfferSchema.parse({ ...OFFER, name }).name).toBe(name);
+    expect(OfferSnapshotSchema.parse({ ...SNAPSHOT, name }).name).toBe(name);
+  });
+
+  it.each(['', ' ', '   '])('rejects %j', (name) => {
+    expect(OfferSchema.safeParse({ ...OFFER, name }).success).toBe(false);
+    expect(OfferSnapshotSchema.safeParse({ ...SNAPSHOT, name }).success).toBe(false);
+  });
+});
+
+// Ein Angebot wirkt nur unter dem Kartenpreis (ADR 0065 Punkt 3), wie `order_items_offer_price_ck`.
+describe('isBelowListPrice', () => {
+  it.each<[number, number, boolean]>([
+    [700, 900, true],
+    [899, 900, true],
+    [900, 900, false],
+    [950, 900, false],
+  ])('offer price %i at menu price %i: %s', (unit, list, expected) => {
+    expect(isBelowListPrice(unit, list)).toBe(expected);
   });
 });
 

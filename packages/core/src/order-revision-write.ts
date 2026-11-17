@@ -1,8 +1,8 @@
 import { sql, type Tx } from '@fluvo/db';
-import type { OrderType } from '@fluvo/schemas';
+import { isBelowListPrice, OfferSnapshotSchema, type OrderType } from '@fluvo/schemas';
 import type { IdSource } from './deps.js';
 import { type PositionNote, writePositionNotes } from './order-item-notes.js';
-import type { FrozenOrderLine } from './order-pricing.js';
+import type { FrozenOrderLine, OrderLineOffer } from './order-pricing.js';
 import { TENANT } from './sql-helpers.js';
 
 // Der eine Schreibweg einer Fassung: Positionen, Positionsnotizen und Kopfzeile. `createOrder` schreibt
@@ -23,6 +23,9 @@ export type RevisionLine = {
   readonly removals_snapshot: unknown;
   readonly credit_cents: number;
   readonly line_total_cents: number;
+  // Angebotsstand als ein Wert; `null` ohne Angebot. Nur das INSERT unten und das Lesen der Fassung kennen die drei
+  // Spalten.
+  readonly offer: OrderLineOffer | null;
 };
 
 export type OrderRevision = {
@@ -54,6 +57,7 @@ type PersistedLine = Pick<
   | 'removals_snapshot'
   | 'credit_cents'
   | 'line_total_cents'
+  | 'offer'
 >;
 
 // Die Positionsnummer folgt der Reihenfolge der Eingabe, wie bei den Positionsnotizen.
@@ -72,7 +76,33 @@ export function revisionLinesFrom(lines: readonly PersistedLine[]): readonly Rev
     removals_snapshot: line.removals_snapshot,
     credit_cents: line.credit_cents,
     line_total_cents: line.line_total_cents,
+    offer: line.offer ?? null,
   }));
+}
+
+// Die drei Spalten des Angebotsstands einer gespeicherten Zeile als ein Wert (ADR 0065 Punkt 4). Ein nur teilweise
+// gesetzter oder ungueltiger Stand verbietet die Datenbank; liest er sich trotzdem so, ist das eine verletzte
+// Invariante. Die Meldung nennt keine Inhalte der Zeile.
+export function frozenOfferOf(columns: {
+  readonly offer_id: string | null;
+  readonly offer_name_snapshot: string | null;
+  readonly list_price_cents: string | number | null;
+  readonly unit_price_cents: number;
+}): OrderLineOffer | null {
+  const { offer_id, offer_name_snapshot, list_price_cents } = columns;
+  if (offer_id === null && offer_name_snapshot === null && list_price_cents === null) return null;
+  const parsed = OfferSnapshotSchema.safeParse({
+    offer_id,
+    name: offer_name_snapshot,
+    list_price_cents: list_price_cents === null ? null : Number(list_price_cents),
+  });
+  if (
+    !parsed.success ||
+    !isBelowListPrice(columns.unit_price_cents, parsed.data.list_price_cents)
+  ) {
+    throw new Error('revision line: offer snapshot invalid (invariant)');
+  }
+  return parsed.data;
 }
 
 export async function writeOrderRevision(
@@ -86,7 +116,7 @@ export async function writeOrderRevision(
         (id, tenant_id, order_id, revision, position_no, item_name_snapshot,
          item_number_snapshot, variant_name_snapshot, quantity, unit_price_cents, tax_rate,
          tax_cents, choices_snapshot, options_snapshot, removals_snapshot, credit_cents,
-         line_total_cents)
+         line_total_cents, offer_id, offer_name_snapshot, list_price_cents)
       values
         (${deps.newId()}, ${TENANT}, ${rev.orderId}, ${rev.revision}, ${line.position_no},
          ${line.item_name_snapshot}, ${line.item_number_snapshot}, ${line.variant_name_snapshot},
@@ -94,7 +124,8 @@ export async function writeOrderRevision(
          ${JSON.stringify(line.choices_snapshot ?? [])}::jsonb,
          ${JSON.stringify(line.options_snapshot ?? [])}::jsonb,
          ${JSON.stringify(line.removals_snapshot ?? [])}::jsonb, ${line.credit_cents},
-         ${line.line_total_cents})
+         ${line.line_total_cents}, ${line.offer?.offer_id ?? null}, ${line.offer?.name ?? null},
+         ${line.offer?.list_price_cents ?? null})
     `);
   }
 

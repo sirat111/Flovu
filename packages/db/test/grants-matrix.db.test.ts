@@ -293,6 +293,10 @@ const COLUMN_UPDATE: Record<
       // Weglassungen und der abgezogene Ausgleich sind eingefroren wie die Extras (ADR 0049).
       'removals_snapshot',
       'credit_cents',
+      // Der Angebotsstand ist eingefroren wie Einzelpreis und Name (ADR 0065 Punkt 4).
+      'offer_id',
+      'offer_name_snapshot',
+      'list_price_cents',
     ],
   },
   // Fassungen sind nur anzufuegen; auch der gesetzte Gesamtpreis einer Fassung bleibt unveraenderlich.

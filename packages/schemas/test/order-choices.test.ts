@@ -62,6 +62,9 @@ describe('frozen choices', () => {
     // Ausgleich nur gegen Extras gekappt: 80, nicht 130.
     credit_cents: 80,
     line_total_cents: (990 + 50 + 80 - 80) * 2,
+    offer_id: null,
+    offer_name_snapshot: null,
+    list_price_cents: null,
   };
 
   it('adds the surcharge of the choice to the line total', () => {

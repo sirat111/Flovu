@@ -13,7 +13,7 @@ import {
   type FrozenOrder,
   type FrozenOrderLine,
 } from './order-pricing.js';
-import type { RevisionLine } from './order-revision-write.js';
+import { frozenOfferOf, type RevisionLine } from './order-revision-write.js';
 import { includedTax, priceLine } from './price.js';
 import { TENANT } from './sql-helpers.js';
 
@@ -37,6 +37,9 @@ type ItemRow = {
   removals_snapshot: unknown;
   credit_cents: string | number;
   line_total_cents: string | number;
+  offer_id: string | null;
+  offer_name_snapshot: string | null;
+  list_price_cents: string | number | null;
 };
 
 // Tenant, Bestellung und Fassung binden die Abfrage: Eine Zeile einer anderen Bestellung oder eines anderen
@@ -49,7 +52,7 @@ export async function readRevisionLines(
   const res = await tx.execute<ItemRow>(sql`
     select position_no, item_name_snapshot, item_number_snapshot, variant_name_snapshot, quantity,
            unit_price_cents, tax_rate, tax_cents, choices_snapshot, options_snapshot, removals_snapshot, credit_cents,
-           line_total_cents
+           line_total_cents, offer_id, offer_name_snapshot, list_price_cents
       from order_items
      where tenant_id = ${TENANT} and order_id = ${orderId} and revision = ${revision}
      order by position_no
@@ -68,6 +71,12 @@ export async function readRevisionLines(
     removals_snapshot: r.removals_snapshot,
     credit_cents: Number(r.credit_cents),
     line_total_cents: Number(r.line_total_cents),
+    offer: frozenOfferOf({
+      offer_id: r.offer_id,
+      offer_name_snapshot: r.offer_name_snapshot,
+      list_price_cents: r.list_price_cents,
+      unit_price_cents: Number(r.unit_price_cents),
+    }),
   }));
 }
 
@@ -109,6 +118,8 @@ function carriedLineOf(row: RevisionLine, quantity: number): FrozenOrderLine {
     options_snapshot: SNAPSHOT.options_snapshot.parse(row.options_snapshot),
     removals_snapshot: SNAPSHOT.removals_snapshot.parse(row.removals_snapshot),
     credit_cents: row.credit_cents,
+    // Der Angebotsstand bleibt wortgleich (ADR 0065 Punkt 5).
+    ...(row.offer === null ? {} : { offer: row.offer }),
   };
 }
 

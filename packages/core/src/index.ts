@@ -148,6 +148,7 @@ export {
   type OrderLineInput,
   type OrderLineOption,
   type OrderLineRemoval,
+  type OrderLineOffer,
   type FrozenOrderLine,
   type FrozenOrder,
 } from './order-pricing.js';

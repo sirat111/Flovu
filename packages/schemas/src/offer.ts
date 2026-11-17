@@ -14,6 +14,16 @@ export type OfferKind = z.infer<typeof OfferKindSchema>;
 export const OfferItemRoleSchema = z.enum(['include', 'exclude']);
 export type OfferItemRole = z.infer<typeof OfferItemRoleSchema>;
 
+// Ein Name ist nicht leer, wenn er nicht nur aus Leerzeichen (U+0020) besteht — genau wie `btrim(name) <> ''` in der
+// Datenbank (Migrationen 0041 und 0042). Schema und Datenbank muessen gleich urteilen: Ein Name, den die Datenbank
+// annimmt, darf beim Lesen nicht als ungueltig gelten. Zugeschnitten wird nicht, damit eine Kopie wortgleich bleibt.
+export const OfferNameSchema = z.string().regex(/[^ ]/, 'name is blank');
+
+// Ein Angebot wirkt nur unter dem Kartenpreis (ADR 0065 Punkt 3), wie `order_items_offer_price_ck`.
+export function isBelowListPrice(unitPriceCents: number, listPriceCents: number): boolean {
+  return unitPriceCents < listPriceCents;
+}
+
 const hasNoDuplicates = (values: readonly unknown[]): boolean =>
   new Set(values).size === values.length;
 
@@ -38,7 +48,7 @@ export const OfferSchema = z
   .object({
     id: z.uuid(),
     kind: OfferKindSchema,
-    name: z.string().trim().min(1),
+    name: OfferNameSchema,
     price_cents: PositiveCentsSchema,
     weekdays: OfferWeekdaysSchema,
     order_types: OfferOrderTypesSchema,

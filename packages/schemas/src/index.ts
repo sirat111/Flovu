@@ -97,6 +97,7 @@ export {
   type Offer,
   OfferItemSchema,
   type OfferItem,
+  isBelowListPrice,
 } from './offer.js';
 export { UserRoleSchema, type UserRole } from './user-role.js';
 export { PinSchema, type Pin } from './pin.js';
@@ -348,6 +349,8 @@ export {
   type OrderItem,
   ChoiceSnapshotSchema,
   type ChoiceSnapshot,
+  OfferSnapshotSchema,
+  type OfferSnapshot,
   OptionSnapshotSchema,
   RemovalSnapshotSchema,
   type RemovalSnapshot,

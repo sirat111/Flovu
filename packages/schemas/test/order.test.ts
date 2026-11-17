@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ChannelSchema,
   OrderCustomerDetailsSchema,
+  OfferSnapshotSchema,
   OrderItemSchema,
   OrderSchema,
   OrderTypeSchema,
@@ -86,6 +87,9 @@ describe('OrderItemSchema', () => {
     removals_snapshot: [],
     credit_cents: 0,
     line_total_cents: 1590,
+    offer_id: null,
+    offer_name_snapshot: null,
+    list_price_cents: null,
   };
 
   it('accepts a representative frozen position', () => {
@@ -119,11 +123,69 @@ describe('OrderItemSchema', () => {
       removals_snapshot: [],
       credit_cents: 0,
       line_total_cents: 1590,
+      offer_id: null,
+      offer_name_snapshot: null,
+      list_price_cents: null,
     };
     expect(OrderItemSchema.safeParse(withoutOptions).success).toBe(false);
     expect(OrderItemSchema.safeParse({ ...withoutOptions, options_snapshot: [] }).success).toBe(
       true,
     );
+  });
+
+  // Angebotsstand (ADR 0065 Punkt 4): Pflicht ohne Vorgabewert wie die uebrigen eingefrorenen Felder (Muster
+  // ADR 0049 Punkt 10); alle drei gemeinsam oder keines, der Einzelpreis unter dem Kartenpreis.
+  describe('offer snapshot', () => {
+    const withOffer = {
+      ...valid,
+      quantity: 2,
+      unit_price_cents: 700,
+      line_total_cents: 1400,
+      offer_id: '0ffe0000-0000-4000-8000-000000000001',
+      offer_name_snapshot: 'Pizzatag (erfunden)',
+      list_price_cents: 900,
+    };
+
+    it('accepts a position frozen at an offer price', () => {
+      expect(OrderItemSchema.safeParse(withOffer).success).toBe(true);
+    });
+
+    it.each(['offer_id', 'offer_name_snapshot', 'list_price_cents'])(
+      'rejects a position without %s (required, no default)',
+      (field) => {
+        const without = Object.fromEntries(Object.entries(valid).filter(([key]) => key !== field));
+        expect(OrderItemSchema.safeParse(without).success).toBe(false);
+      },
+    );
+
+    it.each<[string, Record<string, null>]>([
+      ['only the offer id', { offer_name_snapshot: null, list_price_cents: null }],
+      ['only the name', { offer_id: null, list_price_cents: null }],
+      ['only the menu price', { offer_id: null, offer_name_snapshot: null }],
+      ['no menu price', { list_price_cents: null }],
+      ['no name', { offer_name_snapshot: null }],
+      ['no offer id', { offer_id: null }],
+    ])('rejects a position with %s', (_case, missing) => {
+      expect(OrderItemSchema.safeParse({ ...withOffer, ...missing }).success).toBe(false);
+    });
+
+    it.each([700, 650])('rejects a menu price of %i at an offer price of 700', (listPrice) => {
+      expect(OrderItemSchema.safeParse({ ...withOffer, list_price_cents: listPrice }).success).toBe(
+        false,
+      );
+    });
+
+    it.each(['', '   '])('rejects a blank offer name %j', (name) => {
+      expect(OrderItemSchema.safeParse({ ...withOffer, offer_name_snapshot: name }).success).toBe(
+        false,
+      );
+    });
+
+    it('rejects a fractional menu price', () => {
+      expect(OrderItemSchema.safeParse({ ...withOffer, list_price_cents: 900.5 }).success).toBe(
+        false,
+      );
+    });
   });
 });
 
@@ -149,5 +211,32 @@ describe('OrderCustomerDetailsSchema', () => {
     expect(OrderCustomerDetailsSchema.safeParse({ order_id: ORDER_ID, surprise: 1 }).success).toBe(
       false,
     );
+  });
+});
+
+// Der eingefrorene Angebotsstand als ein Wert (ADR 0065 Punkt 4); dieselben Feldregeln gelten an der gespeicherten
+// Position.
+describe('OfferSnapshotSchema', () => {
+  const snapshot = {
+    offer_id: '0ffe0000-0000-4000-8000-000000000001',
+    name: 'Pizzatag (erfunden)',
+    list_price_cents: 900,
+  };
+
+  it('accepts a complete offer snapshot', () => {
+    expect(OfferSnapshotSchema.safeParse(snapshot).success).toBe(true);
+  });
+
+  it.each<[string, Record<string, unknown>]>([
+    ['a missing offer id', { offer_id: undefined }],
+    ['an offer id that is no uuid', { offer_id: 'pizzatag' }],
+    ['a missing name', { name: undefined }],
+    ['a blank name', { name: '   ' }],
+    ['a missing menu price', { list_price_cents: undefined }],
+    ['a menu price of 0', { list_price_cents: 0 }],
+    ['a fractional menu price', { list_price_cents: 900.5 }],
+    ['an unknown field', { surprise: 1 }],
+  ])('rejects %s', (_case, change) => {
+    expect(OfferSnapshotSchema.safeParse({ ...snapshot, ...change }).success).toBe(false);
   });
 });

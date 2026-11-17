@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { NonNegativeCentsSchema } from './money.js';
+import { NonNegativeCentsSchema, PositiveCentsSchema } from './money.js';
+import { isBelowListPrice, OfferNameSchema } from './offer.js';
 import { OrderStatusSchema } from './order-status.js';
 import { ChannelSchema, OrderTypeSchema } from './order-type.js';
 import { TaxRateSchema } from './tax-rate.js';
@@ -60,6 +61,20 @@ export const RemovalSnapshotSchema = z
   .strict();
 export type RemovalSnapshot = z.infer<typeof RemovalSnapshotSchema>;
 
+// Angebotsstand einer Position (ADR 0065 Punkt 4), als ein Wert eingefroren: Angebot, Kopie seines Namens und der
+// Kartenpreis der Variante. Der Einzelpreis der Position ist dann der Angebotspreis. Der Name folgt der Regel der
+// Angebote und wird nicht zugeschnitten: der Beleg zeigt ihn, wie er eingefroren wurde.
+export const OfferSnapshotSchema = z
+  .object({
+    offer_id: z.uuid(),
+    name: OfferNameSchema,
+    list_price_cents: PositiveCentsSchema,
+  })
+  .strict();
+export type OfferSnapshot = z.infer<typeof OfferSnapshotSchema>;
+
+const OFFER = OfferSnapshotSchema.shape;
+
 // Ein Ausgleich gleicht nur Extras aus, nie mehr als sie wert sind (Q62, ADR 0049). Geprueft wird die Tatsache,
 // nicht die Rechnung: Die Kappung selbst steht allein im Kern. Paketintern, nicht ueber index.ts exportiert.
 export function refineCreditWithinExtras(
@@ -98,6 +113,35 @@ export function refineFrozenLineTotal(
   }
 }
 
+// Wie die CHECKs der Zeile (Migration 0042): Angebot, Name und Kartenpreis gemeinsam oder keines, und ein Angebot
+// liegt unter dem Kartenpreis.
+function refineOfferSnapshot(
+  line: {
+    readonly unit_price_cents: number;
+    readonly offer_id: string | null;
+    readonly offer_name_snapshot: string | null;
+    readonly list_price_cents: number | null;
+  },
+  ctx: z.core.$RefinementCtx,
+): void {
+  const set = [line.offer_id, line.offer_name_snapshot, line.list_price_cents].filter(
+    (value) => value !== null,
+  ).length;
+  if (set !== 0 && set !== 3) {
+    ctx.addIssue({ code: 'custom', path: ['offer_id'], message: 'offer snapshot incomplete' });
+  }
+  if (
+    line.list_price_cents !== null &&
+    !isBelowListPrice(line.unit_price_cents, line.list_price_cents)
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['list_price_cents'],
+      message: 'offer price not below the menu price',
+    });
+  }
+}
+
 // Eingefrorene Position (Klasse b). Text, Variante, Einzelpreis, Steuersatz und USt haengen nie an
 // der aktuellen Karte. `revision`/`position_no` bilden die Fassung (append-only, FA-11).
 export const OrderItemSchema = z
@@ -124,11 +168,18 @@ export const OrderItemSchema = z
     removals_snapshot: z.array(RemovalSnapshotSchema),
     credit_cents: NonNegativeCentsSchema,
     line_total_cents: NonNegativeCentsSchema,
+    // Angebotsstand (ADR 0065 Punkt 4): Pflicht ohne Vorgabewert, ohne Angebot alle drei `null`. `unit_price_cents`
+    // ist dann der Angebotspreis, `list_price_cents` der Kartenpreis; `line_total` rechnet nur mit dem Einzelpreis.
+    // Dieselben Feldregeln wie `OfferSnapshotSchema`, flach wie die Spalten.
+    offer_id: OFFER.offer_id.nullable(),
+    offer_name_snapshot: OFFER.name.nullable(),
+    list_price_cents: OFFER.list_price_cents.nullable(),
   })
   .strict()
   .superRefine((line, ctx) => {
     refineCreditWithinExtras(line.options_snapshot, line.credit_cents, ctx);
     refineFrozenLineTotal(line, line.options_snapshot, line.choices_snapshot, ctx);
+    refineOfferSnapshot(line, ctx);
   });
 export type OrderItem = z.infer<typeof OrderItemSchema>;
 
