@@ -1,0 +1,109 @@
+# Wege, Bremsen und HSTS des Türstehers auf dem Server: genau deploy/proxy/dynamic/fluvo.yml plus die Bindung
+# an die Domain. Test- und Produktions-Adresse liegen unter derselben Domain und unterscheiden sich nur im
+# Rechnernamen; der Name steht nie in einer Datei, er kommt als FLOVU_PUBLIC_HOST aus der Server-Umgebung.
+# Jeder Weg verlangt diesen Namen (Host-Regel), die HTTPS-Wege holen ihr Zertifikat bei der Zertifikatsstelle
+# (deploy/server/proxy/traefik.yml) und laufen mit TLS ab 1.2 und strenger SNI: Eine Anfrage an einen anderen
+# Namen endet am Türsteher (404), ein Verbindungsaufbau ohne passenden Namen wird abgelehnt.
+# tools/server-check (`pnpm check:server`) prüft, dass diese Datei bis auf die Bindung der geteilten gleicht;
+# Änderungen dort gehören hierher nachgezogen.
+#
+# Werte aus der Umgebung des Türstehers, sonst die Vorgabe hinter `default`:
+#   FLOVU_PUBLIC_HOST         Rechnername des Servers (Pflicht, ohne Vorgabe)
+#   FLOVU_HSTS_SECONDS        HSTS-Dauer; Testserver 1 Tag, Produktion 1 Jahr, sobald die Domain fest ist
+#   FLOVU_PUBLIC_HTTPS_PORT   Port in der Umleitung auf HTTPS (Vorgabe 443)
+
+http:
+  routers:
+    # Port 80: /api ohne HTTPS wird abgelehnt, nie umgeleitet (ADR 0058) — ein falsch eingestellter
+    # Drucker soll nie funktionieren, statt still weiterzulaufen. Beide Klartext-Wege enden im leeren
+    # Dienst des Türstehers: selbst wenn eine Middleware einmal weiterreicht, erreicht nichts fluvo.
+    plaintext-api:
+      entryPoints: [web]
+      rule: 'Host(`{{ env "FLOVU_PUBLIC_HOST" }}`) && (Path(`/api`) || PathPrefix(`/api/`))'
+      middlewares: [reject-plaintext]
+      service: noop@internal
+    plaintext-pages:
+      entryPoints: [web]
+      rule: 'Host(`{{ env "FLOVU_PUBLIC_HOST" }}`) && PathPrefix(`/`)'
+      middlewares: [to-https]
+      service: noop@internal
+
+    # Zwei getrennte Töpfe je Absender: ein Tablet in einer Schleife bremst nie den Drucker hinter
+    # derselben Adresse und umgekehrt.
+    printer:
+      entryPoints: [websecure]
+      rule: 'Host(`{{ env "FLOVU_PUBLIC_HOST" }}`) && (Path(`/api/cloudprnt`) || PathPrefix(`/api/cloudprnt/`))'
+      middlewares: [hsts, limit-printer]
+      service: fluvo
+      tls:
+        certResolver: letsencrypt
+    app:
+      entryPoints: [websecure]
+      rule: 'Host(`{{ env "FLOVU_PUBLIC_HOST" }}`) && PathPrefix(`/`)'
+      middlewares: [hsts, limit-general]
+      service: fluvo
+      tls:
+        certResolver: letsencrypt
+
+  middlewares:
+    # Traefik kennt keine feste Antwort; eine Erlaubnisliste, auf die kein Absender passt, antwortet 403.
+    reject-plaintext:
+      ipAllowList:
+        sourceRange: ['255.255.255.255/32']
+    to-https:
+      redirectScheme:
+        scheme: https
+        port: '{{ env "FLOVU_PUBLIC_HTTPS_PORT" | default "443" }}'
+        permanent: true
+    # Ohne Unter-Adressen, ohne Vorladeliste der Browser. Die Sicherheits-Header von fluvo gehen
+    # unverändert durch.
+    hsts:
+      headers:
+        stsSeconds: '{{ env "FLOVU_HSTS_SECONDS" | default "86400" }}'
+        stsIncludeSubdomains: false
+        stsPreload: false
+    # Startwerte, am Testserver nachzustellen (ADR 0061 Punkt 5). Grob: hält eine einzelne Quelle auf, keine
+    # verteilte Flut; die feinen Bremsen in fluvo bleiben. Schlüssel ist die Socket-Adresse, IPv6 je /64.
+    limit-printer:
+      rateLimit:
+        average: 2
+        period: 1s
+        burst: 20
+        sourceCriterion:
+          ipStrategy:
+            ipv6Subnet: 64
+    limit-general:
+      rateLimit:
+        average: 10
+        period: 1s
+        burst: 300
+        sourceCriterion:
+          ipStrategy:
+            ipv6Subnet: 64
+
+  services:
+    # Der Rechnername geht unverändert durch: die Herkunftsprüfung von fluvo vergleicht `Origin` mit der
+    # rohen `Host`-Kopfzeile (ADR 0037).
+    fluvo:
+      loadBalancer:
+        passHostHeader: true
+        serversTransport: fluvo
+        servers:
+          - url: 'http://fluvo:3000'
+
+  # Ruhende Verbindungen zu fluvo schließt der Türsteher vor fluvo selbst (Fastify: 72 s). Sonst könnte er eine
+  # Verbindung wiederverwenden, die fluvo gerade schließt, und ein POST bekäme 502, ohne fluvo je zu erreichen.
+  # Antwortet fluvo gar nicht, endet die Anfrage nach einer Minute statt nie.
+  serversTransports:
+    fluvo:
+      forwardingTimeouts:
+        idleConnTimeout: 60s
+        responseHeaderTimeout: 60s
+
+# Gilt für jeden HTTPS-Weg ohne eigene Angabe. Ohne passenden Namen (SNI) kein Verbindungsaufbau: Der Türsteher
+# zeigt nie sein Standard-Zertifikat und verrät so nicht, dass hier ein Server steht.
+tls:
+  options:
+    default:
+      minVersion: VersionTLS12
+      sniStrict: true

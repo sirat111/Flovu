@@ -86,6 +86,15 @@ async function runWithLockedSource(deps: ServiceDeps, source: SourceDatabase): P
   }
 }
 
+// Vor dem ersten Umbau gibt es nichts zu sichern: Die Probe fände keine Tabellen, und der erste Deploy käme
+// nie über die Sicherung hinaus. Wie ein Lauf, der wegen der Sperre ausfällt, ohne Lebenszeichen — gesichert
+// ist ja nichts. Ist das Ledger unlesbar, wirft das hier und gilt als Fehlschlag, nie als „leer“.
+async function nothingToBackUp(deps: ServiceDeps, source: SourceDatabase): Promise<boolean> {
+  if ((await source.appliedMigrations()) > 0) return false;
+  deps.log('run_skipped_empty');
+  return true;
+}
+
 async function report(deps: ServiceDeps, result: RunResult): Promise<number> {
   if (result.ok) {
     await deps.heartbeat.ok();
@@ -110,7 +119,10 @@ async function waitForLock(
   return false;
 }
 
-/** Sicherung vor einem Deploy: immer ein frischer Lauf; Exit-Code ≠ 0 hält den Deploy an. */
+/**
+ * Sicherung vor einem Deploy: immer ein frischer Lauf; Exit-Code ≠ 0 hält den Deploy an. Vor dem ersten
+ * Umbau endet sie mit 0 und `run_skipped_empty` statt `run_succeeded`.
+ */
 export async function runOnce(deps: ServiceDeps, signal: AbortSignal): Promise<number> {
   if (!(await startupCheck(deps))) return 1;
   let source: SourceDatabase;
@@ -128,6 +140,7 @@ export async function runOnce(deps: ServiceDeps, signal: AbortSignal): Promise<n
       return 1;
     }
     try {
+      if (await nothingToBackUp(deps, source)) return 0;
       return await report(deps, await runWithLockedSource(deps, source));
     } finally {
       await source.unlock().catch(() => deps.log('unlock_failed'));
@@ -159,6 +172,7 @@ async function scheduledRun(deps: ServiceDeps): Promise<CycleOutcome> {
       return 'skipped';
     }
     try {
+      if (await nothingToBackUp(deps, source)) return 'skipped';
       const code = await report(deps, await runWithLockedSource(deps, source));
       return code === 0 ? 'succeeded' : 'failed';
     } finally {

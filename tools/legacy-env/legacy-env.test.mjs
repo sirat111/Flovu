@@ -147,6 +147,7 @@ const ENTRIES = [
   'apps/web-staff/vite.config.ts',
   'playwright.config.ts',
   'tools/backup-demo/cli.mjs',
+  'tools/deploy-check/stack.mjs',
   'tools/db-guard/cli.mjs',
   'tools/db-guard/backup-role.mjs',
   'tools/image-check/cli.mjs',

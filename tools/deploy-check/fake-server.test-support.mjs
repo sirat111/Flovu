@@ -1,0 +1,301 @@
+// Ein Wegwerf-„Server“ für die Tests von deploy/server/deploy.sh und rollback.sh: ein Temp-Ordner mit
+// Zustandsordner, Server-Umgebungsdatei, Geheimnisdateien, Release-Dateien und falschen Programmen
+// `docker`, `swapon` und `flock` vorn im Suchpfad. Die falschen Programme schreiben jeden Aufruf in eine
+// Protokolldatei und lassen sich über Steuerdateien im Ordner `ctl` lenken. Kein Docker, kein Netz.
+//
+// Das falsche `docker` erkennt den Schritt am Aufruf:
+//   pull      ein Wort `pull` (docker pull, docker image pull, docker compose pull)
+//   backup    `run` … `backup` … `once`
+//   migrate   `run` … `ops` … `migrate.ts`
+//   health    `exec` … `proxy` … `/api/health` (Lebenszeichen durch den Türsteher)
+//   up        ein Wort `up`
+//   stop      `stop`, `down`, `rm` oder `kill`
+//   other     alles andere: Exit 0, keine Ausgabe
+// Wie Compose liest es die Images aus allen `--env-file` (die spätere gewinnt) und lässt gesetzte
+// Umgebungsvariablen vorgehen. Ein gelungenes `up` merkt sich das laufende Programm-Image in
+// ctl/running-app, `stop` leert es; `health` gelingt nur, wenn ein Programm läuft und sein Image nicht in
+// ctl/unhealthy steht. `up` scheitert für Images in ctl/up-fails (die Container sind dann trotzdem neu).
+// Die Sicherung meldet wie der echte Sicherungs-Container ihr Ergebnis als JSON-Zeile; ohne Steuerdatei
+// `run_succeeded` (BACKUP_SUCCEEDED).
+// ctl/exit-<schritt> setzt den Exit-Code eines Schritts, ctl/out-<schritt> seine Ausgabe, ctl/leak wird
+// bei jedem Aufruf auf stdout und stderr geschrieben (Ausgabe von Docker und Containern mit Geheimnis).
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { findBash, posix } from './bash.mjs';
+
+export const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+export const DEPLOY = join(ROOT, 'deploy', 'server', 'deploy.sh');
+export const ROLLBACK = join(ROOT, 'deploy', 'server', 'rollback.sh');
+
+export { posix };
+export const BASH = findBash();
+
+// Erkennbar erfundene Images: Ablage `registry.flovu.test`, Digests aus einem einzigen Zeichen.
+export const digest = (char) => `sha256:${char.repeat(64)}`;
+export function release(tag) {
+  const chars = { A: ['a', 'b', 'c'], B: ['d', 'e', 'f'], C: ['1', '2', '3'] }[tag];
+  return {
+    FLOVU_APP_IMAGE: `registry.flovu.test/fluvo/app@${digest(chars[0])}`,
+    FLOVU_OPS_IMAGE: `registry.flovu.test/fluvo/ops@${digest(chars[1])}`,
+    FLOVU_BACKUP_IMAGE: `registry.flovu.test/fluvo/backup@${digest(chars[2])}`,
+  };
+}
+export const envText = (pairs) =>
+  Object.entries(pairs)
+    .map(([key, value]) => `${key}=${value}\n`)
+    .join('');
+
+// Abschluss-Zeilen des Sicherungs-Containers (apps/backup/src/log.ts).
+export const BACKUP_SUCCEEDED =
+  '{"time":"2026-11-17T01:00:00.000Z","event":"run_succeeded","name":"x"}\n';
+export const BACKUP_SKIPPED_EMPTY =
+  '{"time":"2026-11-17T01:00:00.000Z","event":"run_skipped_empty"}\n';
+
+// Werte, die nie in der Ausgabe, im Protokoll oder in den Zustandsdateien auftauchen dürfen.
+export const ENV_VALUE_MARKER = 'server-env-value-5d2c91';
+export const SECRET_MARKER = 'secret-value-8e41f0';
+export const LEAK_MARKER = 'container-output-3b7a66';
+
+const FAKE_DOCKER = String.raw`#!/usr/bin/env bash
+ctl="$FAKE_SERVER_CTL"
+args=("$@")
+files=()
+for ((i = 0; i < ${'$'}{#args[@]}; i++)); do
+  case "${'$'}{args[i]}" in
+    --env-file) files+=("${'$'}{args[i + 1]}") ;;
+    --env-file=*) files+=("${'$'}{args[i]#--env-file=}") ;;
+  esac
+done
+declare -A eff=()
+for f in "${'$'}{files[@]}"; do
+  [ -f "$f" ] || continue
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${'$'}{line%$'\r'}"
+    case "$line" in '' | '#'*) continue ;; esac
+    eff["${'$'}{line%%=*}"]="${'$'}{line#*=}"
+  done <"$f"
+done
+for k in FLOVU_APP_IMAGE FLOVU_OPS_IMAGE FLOVU_BACKUP_IMAGE FLOVU_SECRETS_DIR; do
+  if [ -n "${'$'}{!k+x}" ]; then eff[$k]="${'$'}{!k}"; fi
+done
+app="${'$'}{eff[FLOVU_APP_IMAGE]:-}"
+joined=" $* "
+step=other
+case "$joined" in
+  *" pull "*) step=pull ;;
+  *" exec "*) case "$joined" in *" proxy "*"/api/health"*) step=health ;; esac ;;
+  *" run "*)
+    case "$joined" in
+      *" ops "*"migrate.ts"*) step=migrate ;;
+      *" backup "*) case "$joined" in *" once "*) step=backup ;; esac ;;
+    esac
+    ;;
+  *" up "*) step=up ;;
+  *" stop "* | *" down "* | *" rm "* | *" kill "*) step=stop ;;
+esac
+printf '%s|app=%s|ops=%s|backup=%s|secrets=%s|%s\n' "$step" "$app" "${'$'}{eff[FLOVU_OPS_IMAGE]:-}" \
+  "${'$'}{eff[FLOVU_BACKUP_IMAGE]:-}" "${'$'}{eff[FLOVU_SECRETS_DIR]:-}" "$*" >>"$ctl/calls.log"
+if [ -f "$ctl/leak" ]; then
+  cat "$ctl/leak"
+  cat "$ctl/leak" >&2
+fi
+[ -f "$ctl/out-$step" ] && cat "$ctl/out-$step"
+code=0
+[ -f "$ctl/exit-$step" ] && code="$(cat "$ctl/exit-$step")"
+case "$step" in
+  up)
+    printf '%s' "$app" >"$ctl/running-app"
+    if [ -f "$ctl/up-fails" ] && grep -Fxq -- "$app" "$ctl/up-fails"; then code=1; fi
+    ;;
+  stop) : >"$ctl/running-app" ;;
+  health)
+    running="$(cat "$ctl/running-app" 2>/dev/null)"
+    if [ -z "$running" ]; then code=1; fi
+    if [ -f "$ctl/unhealthy" ] && grep -Fxq -- "$running" "$ctl/unhealthy"; then code=1; fi
+    [ "$code" = 0 ] && printf '{"status":"ok"}\n'
+    ;;
+esac
+exit "$code"
+`;
+
+const FAKE_SWAPON = String.raw`#!/usr/bin/env bash
+ctl="$FAKE_SERVER_CTL"
+printf 'swapon|%s\n' "$*" >>"$ctl/calls.log"
+case " $* " in *" --show"*) [ -f "$ctl/swap" ] && cat "$ctl/swap" ;; esac
+exit 0
+`;
+
+// Versteht `flock [-n] [-w s] <fd|datei> [befehl …]` und `flock … <datei> -c <befehl>`.
+const FAKE_FLOCK = String.raw`#!/usr/bin/env bash
+ctl="$FAKE_SERVER_CTL"
+printf 'flock|%s\n' "$*" >>"$ctl/calls.log"
+target=''
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -w | -E | --timeout | --conflict-exit-code) shift 2 ;;
+    -c | --command) break ;;
+    -*) shift ;;
+    *) target="$1"; shift; break ;;
+  esac
+done
+if [ -f "$ctl/lock-busy" ]; then exit 1; fi
+case "$target" in '' | *[!0-9]*) [ -n "$target" ] && : >>"$target" ;; esac
+if [ "${'$'}{1:-}" = -c ] || [ "${'$'}{1:-}" = --command ]; then exec bash -c "$2"; fi
+if [ $# -gt 0 ]; then exec "$@"; fi
+exit 0
+`;
+
+// Nur diese Namen gehen an die Skripte: kein alter Name und keine Einstellung aus der Umgebung des
+// Testlaufs, sonst hinge das Ergebnis vom Rechner ab.
+const PASSED = ['HOME', 'USERPROFILE', 'SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'LANG'];
+
+function pathKey() {
+  return Object.keys(process.env).find((key) => key.toUpperCase() === 'PATH') ?? 'PATH';
+}
+
+export function createServer() {
+  const dir = mkdtempSync(join(tmpdir(), 'fluvo-deploy-check-'));
+  const bin = join(dir, 'bin');
+  const ctl = join(dir, 'ctl');
+  const state = join(dir, 'state');
+  const secrets = join(dir, `secrets-${ENV_VALUE_MARKER}`);
+  for (const path of [bin, ctl, state, secrets]) mkdirSync(path);
+  writeFileSync(join(bin, 'docker'), FAKE_DOCKER, { mode: 0o755 });
+  writeFileSync(join(bin, 'swapon'), FAKE_SWAPON, { mode: 0o755 });
+  writeFileSync(join(bin, 'flock'), FAKE_FLOCK, { mode: 0o755 });
+  writeFileSync(join(ctl, 'calls.log'), '');
+  writeFileSync(join(ctl, 'out-backup'), BACKUP_SUCCEEDED);
+  for (const name of ['app', 'db', 'ops', 'backup', 'backup-probe']) {
+    writeFileSync(join(secrets, `${name}.env`), `PROBE_SECRET=${SECRET_MARKER}\n`);
+  }
+  const serverEnv = join(dir, 'server.env');
+  const serverEnvValues = {
+    FLOVU_SECRETS_DIR: posix(secrets),
+    FLOVU_ACME_DIR: posix(join(dir, `acme-${ENV_VALUE_MARKER}`)),
+    FLOVU_PUBLIC_HOST: `${ENV_VALUE_MARKER}.flovu.test`,
+  };
+  writeFileSync(serverEnv, envText(serverEnvValues));
+  for (const tag of ['A', 'B', 'C']) writeFileSync(join(dir, `release-${tag}.env`), envText(release(tag)));
+
+  const pathName = pathKey();
+  const baseEnv = {
+    ...Object.fromEntries(
+      PASSED.filter((name) => process.env[name] !== undefined).map((name) => [name, process.env[name]]),
+    ),
+    [pathName]: [bin, dirname(BASH), process.env[pathName] ?? ''].join(delimiter),
+    FAKE_SERVER_CTL: posix(ctl),
+    FLOVU_DEPLOY_STATE_DIR: posix(state),
+    FLOVU_DEPLOY_ENV_FILE: posix(serverEnv),
+    // Kurze Fristen, damit ein ausbleibendes Lebenszeichen den Test nicht aufhält.
+    FLOVU_DEPLOY_WAIT_SECONDS: '1',
+  };
+
+  const server = {
+    dir,
+    ctl,
+    state,
+    serverEnv,
+    serverEnvValues,
+    releaseFile: (tag) => posix(join(dir, `release-${tag}.env`)),
+    writeRelease(name, text) {
+      const path = join(dir, name);
+      writeFileSync(path, text);
+      return posix(path);
+    },
+    control(name, text = '') {
+      writeFileSync(join(ctl, name), text);
+    },
+    setServerEnv(text) {
+      writeFileSync(serverEnv, text);
+    },
+    exists(name) {
+      return existsSync(join(dir, name));
+    },
+    clearControl(name) {
+      rmSync(join(ctl, name), { force: true });
+    },
+    /** Startet ein Skript unter Bash; liefert { code, output } mit stdout und stderr zusammen. */
+    run(script, args = [], { env = {}, unset = [] } = {}) {
+      // Ohne Skript endete Bash mit 127 — eine Ablehnung wäre dann schon „bestanden“.
+      if (!existsSync(script)) throw new Error(`Skript fehlt: ${posix(script)}`);
+      const childEnv = { ...baseEnv, ...env };
+      for (const name of unset) delete childEnv[name];
+      // Asynchron, damit die Tests einer Datei nebeneinander laufen können: Unter Git-Bash kostet jeder
+      // Prozess spürbar Zeit.
+      return new Promise((resolvePromise, reject) => {
+        const child = spawn(BASH, [posix(script), ...args], { cwd: dir, env: childEnv });
+        let output = '';
+        child.stdout.setEncoding('utf8').on('data', (chunk) => (output += chunk));
+        child.stderr.setEncoding('utf8').on('data', (chunk) => (output += chunk));
+        const timer = setTimeout(() => child.kill(), 60_000);
+        child.on('error', reject);
+        child.on('close', (code) => {
+          clearTimeout(timer);
+          resolvePromise({ code, output });
+        });
+      });
+    },
+    deploy(args, options) {
+      return server.run(DEPLOY, args, options);
+    },
+    rollback(args = [], options = undefined) {
+      return server.run(ROLLBACK, args, options);
+    },
+    /** Alle Aufrufe der falschen Programme, je Zeile `<schritt>|app=…|ops=…|backup=…|secrets=…|<argumente>`. */
+    calls() {
+      return readFileSync(join(ctl, 'calls.log'), 'utf8')
+        .split('\n')
+        .filter((line) => line !== '');
+    },
+    resetCalls() {
+      writeFileSync(join(ctl, 'calls.log'), '');
+    },
+    /** Docker-Aufrufe als { step, app, ops, backup, secrets, args }. */
+    dockerCalls() {
+      return server
+        .calls()
+        .filter((line) => !line.startsWith('swapon|') && !line.startsWith('flock|'))
+        .map((line) => {
+          const [step, app, ops, backup, secretsDir, ...rest] = line.split('|');
+          const value = (field) => field.slice(field.indexOf('=') + 1);
+          return {
+            step,
+            app: value(app),
+            ops: value(ops),
+            backup: value(backup),
+            secrets: value(secretsDir),
+            args: rest.join('|'),
+          };
+        });
+    },
+    runningApp() {
+      const path = join(ctl, 'running-app');
+      return existsSync(path) ? readFileSync(path, 'utf8') : '';
+    },
+    stateFile(name) {
+      const path = join(state, name);
+      return existsSync(path) ? readFileSync(path, 'utf8') : undefined;
+    },
+    logLines() {
+      return (server.stateFile('deploy.log') ?? '').split('\n').filter((line) => line !== '');
+    },
+    cleanUp() {
+      rmSync(dir, { recursive: true, force: true });
+    },
+  };
+  return server;
+}
+
+/** KEY=VALUE-Zeilen einer Zustandsdatei als Objekt (Leer- und Kommentarzeilen zählen nicht). */
+export function parseEnv(text) {
+  if (text === undefined) return undefined;
+  return Object.fromEntries(
+    text
+      .split(/\r?\n/)
+      .filter((line) => line.trim() !== '' && !line.trimStart().startsWith('#'))
+      .map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]),
+  );
+}

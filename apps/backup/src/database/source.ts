@@ -28,6 +28,8 @@ export type SourceDatabase = {
   tryLock(): Promise<boolean>;
   unlock(): Promise<void>;
   migrationState(): Promise<string | undefined>;
+  /** Zahl der angewandten Migrationen; 0, solange es das Ledger noch nicht gibt. Wirft, wenn unlesbar. */
+  appliedMigrations(): Promise<number>;
   ownership(): Promise<string[]>;
   close(): Promise<void>;
 };
@@ -92,6 +94,14 @@ const APP_ROLE_SQL =
   'select rolsuper or rolbypassrls as privileged from pg_roles where rolname = $1::name';
 const APP_ROLE = 'fluvo_app';
 
+// Das Ledger des Umbau-Läufers. Fehlt es, lief noch kein Umbau; jeder andere Fehler beim Lesen wirft, damit
+// eine unlesbare Datenbank nie als leer gilt und eine Sicherung still ausfällt.
+const LEDGER_PRESENT_SQL =
+  "select to_regclass('drizzle.__drizzle_migrations') is not null as present";
+const LEDGER_COUNT_SQL = 'select count(*)::int as applied from drizzle.__drizzle_migrations';
+const LedgerPresentSchema = z.object({ present: z.boolean() });
+const LedgerCountSchema = z.object({ applied: z.number().int().nonnegative() });
+
 /** Prüft, dass die Laufzeitrolle in der Datenbank der Anwendung weder Superuser ist noch RLS umgeht. */
 export async function appRoleCheck(client: RowSource, appRole: string): Promise<SelfCheck> {
   const result = await client.query(APP_ROLE_SQL, [appRole]);
@@ -155,6 +165,11 @@ export async function connectSource(cfg: BackupConfig['source']): Promise<Source
         // Ohne lesbaren Migrationsstand wird nur der Vergleich mit der Kopie übersprungen.
         return undefined;
       }
+    },
+    async appliedMigrations() {
+      const present = LedgerPresentSchema.parse((await client.query(LEDGER_PRESENT_SQL)).rows[0]);
+      if (!present.present) return 0;
+      return LedgerCountSchema.parse((await client.query(LEDGER_COUNT_SQL)).rows[0]).applied;
     },
     async ownership() {
       const result = await client.query<{ line: string }>(OWNERSHIP_SQL);

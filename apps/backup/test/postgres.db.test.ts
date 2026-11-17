@@ -59,6 +59,18 @@ describe('connectSource as the backup role', () => {
     expect(await source.migrationState()).toMatch(/^[1-9]\d*\|\d+$/);
   });
 
+  it('counts the applied migrations of the migrated database', async () => {
+    const source = await open();
+    expect(await source.appliedMigrations()).toBeGreaterThan(0);
+  });
+
+  // Eine Datenbank ohne Umbau: die Wartungs-Datenbank desselben Servers, ohne Ledger.
+  it('counts no migration in a database where none has run', async () => {
+    const source = await connectSource({ ...sourceConfig(), database: 'postgres' });
+    opened.push(source);
+    expect(await source.appliedMigrations()).toBe(0);
+  });
+
   it('lists owner, privileges and policies of the objects in public', async () => {
     const source = await open();
     const lines = await source.ownership();
