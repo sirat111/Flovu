@@ -165,7 +165,9 @@ const exited = (child: PipelineChild): Promise<void> =>
  * - Kein gescheitertes Schreiben in seine Leitung (`errored`, etwa EPIPE: er las nicht mehr).
  * - age zusätzlich: Es liest bis zum Ende seiner Eingabe und sieht dieses Ende erst, wenn alle Bytes
  *   übergeben sind und die Leitung zu ist (`writableFinished`). Zerstört Node die Leitung beim Ende
- *   des Prozesses vorher, wird sie nie `finished`: dann hörte age zu früh auf. Das steht schon beim
+ *   des Prozesses vorher, wird sie nie `finished`: dann hörte age zu früh auf. `finished` heißt nur
+ *   „ans Betriebssystem übergeben“; Bytes, die dort noch ungelesen liegen, sieht die Prüfung nicht —
+ *   dafür steht, dass age erst nach dem Ende seiner Eingabe mit 0 endet. Das steht schon beim
  *   Ende von age fest, darum meldet es `stopEarly` sofort — sonst liefe der Abzug weiter, und enden
  *   beide Empfänger früh, wartete er ohne Leser für immer auf Platz.
  * `stdin === null` gibt es bei `startAll` nicht; ohne Leitung bekam der Empfänger nichts.

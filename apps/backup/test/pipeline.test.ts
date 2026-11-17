@@ -231,12 +231,16 @@ describe('runPipeline — failures', () => {
   });
 });
 
+// Fester Puffer der Eingangsleitung, wie der volle Puffer einer echten Leitung. Ohne ihn hinge der
+// Rückstau am Standardpuffer von Node, und der wechselt zwischen Versionen (16 KiB oder 64 KiB).
+const INPUT_BUFFER = 16 * 1024;
+
 // Eingangsleitung wie ein Socket von Node: Nach `destroy` kommt `close` erst nach einem Umlauf der
 // Ereignisschleife. In diesem Fenster hängt `pipe` noch dran, Schreiben geht still ins Leere, und ein
 // `end()` setzt `writableEnded` — die Leitung wird aber nie `finished`.
 class SocketLikeInput extends PassThrough {
   constructor() {
-    super({ emitClose: false });
+    super({ emitClose: false, highWaterMark: INPUT_BUFFER });
   }
 
   override _destroy(error: Error | null, callback: (error?: Error | null) => void): void {
@@ -352,7 +356,7 @@ function fakeSpawn(behaviour: Record<keyof FakeChildren, Behaviour>): {
     if (dump && encrypt && restore) {
       const all = { dump, encrypt, restore };
       setImmediate(() => {
-        // Ein Fehler im Ersatz selbst lässt `await done` scheitern, statt unterzugehen.
+        // Ein Fehler im Ersatz selbst lässt `done` scheitern, statt unterzugehen.
         Promise.all(
           (['dump', 'encrypt', 'restore'] as const).map((step) => behaviour[step](all[step], all)),
         ).then(
@@ -364,6 +368,16 @@ function fakeSpawn(behaviour: Record<keyof FakeChildren, Behaviour>): {
     return child;
   };
   return { spawn, done };
+}
+
+// Pipeline und Abläufe der Ersatz-Prozesse zusammen abwarten: Scheitert eine Vorbedingung in einem
+// Ablauf, endet der Test sofort mit dieser Meldung statt an der Zeitgrenze.
+async function runFake(spawn: Spawn, done: Promise<void>): Promise<PipelineResult> {
+  const [result] = await Promise.all([
+    runPipeline({ commands: FAKE_COMMANDS, partialPath, spawn }),
+    done,
+  ]);
+  return result;
 }
 
 const FAKE_DUMP = Buffer.from('fake-dump-bytes-'.repeat(8));
@@ -388,8 +402,7 @@ describe('runPipeline — order of process ends', () => {
       encrypt: encryptsToEnd,
       restore: consumesToEnd,
     });
-    const result = await runPipeline({ commands: FAKE_COMMANDS, partialPath, spawn });
-    await done;
+    const result = await runFake(spawn, done);
     expect(result).toEqual({
       ok: true,
       bytes: FAKE_DUMP.length,
@@ -409,8 +422,7 @@ describe('runPipeline — order of process ends', () => {
       encrypt: encryptsToEnd,
       restore: consumesToEnd,
     });
-    const result = failure(await runPipeline({ commands: FAKE_COMMANDS, partialPath, spawn }));
-    await done;
+    const result = failure(await runFake(spawn, done));
     expect(result.step).toBe('dump');
     expect(result.code).toBe(3);
     expect(existsSync(partialPath)).toBe(false);
@@ -431,8 +443,7 @@ describe('runPipeline — order of process ends', () => {
       },
       restore: consumesToEnd,
     });
-    const result = failure(await runPipeline({ commands: FAKE_COMMANDS, partialPath, spawn }));
-    await done;
+    const result = failure(await runFake(spawn, done));
     expect(result.step).toBe('encrypt');
     expect(result.code).toBe(0);
     expect(existsSync(partialPath)).toBe(false);
@@ -440,7 +451,7 @@ describe('runPipeline — order of process ends', () => {
 
   it('succeeds when the probe ends with 0 after the last byte while the end of the dump is held back by encrypt', async () => {
     // Größer als der Puffer der Eingangsleitung: Der Rückstau von age hält das Ende des Abzugs auf.
-    const big = Buffer.alloc(40 * 1024, 'fake-dump-bytes-');
+    const big = Buffer.alloc(INPUT_BUFFER * 3, 'fake-dump-bytes-');
     const { spawn, done } = fakeSpawn({
       dump: async (self, all) => {
         self.output(big, true);
@@ -452,13 +463,14 @@ describe('runPipeline — order of process ends', () => {
         await encryptsToEnd(self, all);
       },
       // pg_restore liest das Ende nicht: Das Archiv endet mit dem letzten Datenblock.
-      restore: async (self) => {
+      restore: async (self, all) => {
         await readUpTo(self, big.length);
+        // Vorbedingung: Das Ende des Abzugs hängt wirklich noch am Rückstau von age.
+        expect(all.dump.stdout?.readableEnded).toBe(false);
         self.end(0);
       },
     });
-    const result = await runPipeline({ commands: FAKE_COMMANDS, partialPath, spawn });
-    await done;
+    const result = await runFake(spawn, done);
     expect(result).toEqual({
       ok: true,
       bytes: big.length,
@@ -485,8 +497,7 @@ describe('runPipeline — order of process ends', () => {
         encrypt: broken === 'encrypt' ? stopsReading : encryptsToEnd,
         restore: broken === 'restore' ? stopsReading : consumesToEnd,
       });
-      const result = failure(await runPipeline({ commands: FAKE_COMMANDS, partialPath, spawn }));
-      await done;
+      const result = failure(await runFake(spawn, done));
       expect(result.step).toBe(broken);
       expect(existsSync(partialPath)).toBe(false);
     },
@@ -507,23 +518,25 @@ describe('runPipeline — order of process ends', () => {
         self.end(0);
       },
     });
-    const result = failure(await runPipeline({ commands: FAKE_COMMANDS, partialPath, spawn }));
-    await done;
+    const result = failure(await runFake(spawn, done));
     expect(result.step).toBe('restore');
     expect(result.code).toBe(0);
   });
 
-  it('fails as encrypt when it ends with 0 after all bytes arrived but before reading them', async () => {
-    const big = Buffer.alloc(40 * 1024, 'fake-dump-bytes-');
+  it('fails as encrypt when it ends with 0 while bytes of the dump are still queued for it', async () => {
+    // Größer als der Puffer der Eingangsleitung: Bytes warten noch in Node, wenn age endet.
+    const big = Buffer.alloc(INPUT_BUFFER * 3, 'fake-dump-bytes-');
     const { spawn, done } = fakeSpawn({
       dump: async (self, all) => {
         self.output(big, true);
         await Promise.all([ended(all.encrypt), ended(all.restore)]);
         self.end(0);
       },
-      // Erst wenn die Probe alles hat, ist jedes Byte des Abzugs auch bei age angekommen.
+      // Erst wenn die Probe alles hat, hat Node jedes Byte auch in die Leitung von age geschrieben.
       encrypt: async (self, all) => {
         await ended(all.restore);
+        // Vorbedingung: Bytes warten noch in Node auf age, die Leitung ist nicht `finished`.
+        expect(self.stdin?.writableLength).toBeGreaterThan(0);
         self.output(Buffer.alloc(0), true);
         self.end(0);
       },
@@ -532,8 +545,7 @@ describe('runPipeline — order of process ends', () => {
         self.end(0);
       },
     });
-    const result = failure(await runPipeline({ commands: FAKE_COMMANDS, partialPath, spawn }));
-    await done;
+    const result = failure(await runFake(spawn, done));
     expect(result.step).toBe('encrypt');
     expect(result.code).toBe(0);
   });
@@ -554,6 +566,8 @@ describe('runPipeline — order of process ends', () => {
       encrypt: async (self, all) => {
         await ended(all.restore);
         await readUpTo(self, chunk.length);
+        // Vorbedingung: Der Abzug schreibt noch, wenn auch der zweite Empfänger endet.
+        expect(all.dump.stdout?.writableEnded).toBe(false);
         self.output(Buffer.alloc(0), true);
         self.end(0);
       },
@@ -562,8 +576,7 @@ describe('runPipeline — order of process ends', () => {
         self.end(0);
       },
     });
-    const result = failure(await runPipeline({ commands: FAKE_COMMANDS, partialPath, spawn }));
-    await done;
+    const result = failure(await runFake(spawn, done));
     expect(result.step).toBe('encrypt');
     expect(existsSync(partialPath)).toBe(false);
   });
