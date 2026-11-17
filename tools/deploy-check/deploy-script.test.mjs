@@ -1,5 +1,5 @@
 // Deploy- und Rückroll-Befehl auf dem Server (ADR 0064 Abschnitt 6), geprüft ohne Docker: Die Skripte laufen
-// unter Bash mit falschen Programmen `docker`, `swapon` und `flock` vorn im Suchpfad
+// unter Bash mit falschen Programmen `docker`, `flock` und `cat` vorn im Suchpfad, ohne `sbin` darin
 // (fake-server.test-support.mjs). Läuft unter Linux und unter Windows mit Git-Bash; jeder Test hat seinen
 // eigenen Wegwerf-„Server“, deshalb laufen die Tests nebeneinander.
 //
@@ -34,6 +34,8 @@ import {
   parseEnv,
   release,
   SECRET_MARKER,
+  SWAPS_HEADER,
+  withoutSbin,
 } from './fake-server.test-support.mjs';
 
 const MIGRATED = (count) => `Umbau fertig: ${count} Migration(en) angewandt.\n`;
@@ -373,7 +375,7 @@ describe('deploy.sh trusts backup and migration only by their final lines', SUIT
 describe('deploy.sh refuses before any step', SUITE, () => {
   const good = release('B');
   const hex = 'c'.repeat(64);
-  const SWAP = 'NAME      TYPE SIZE USED PRIO\n/swapfile file   2G   0B   -2\n';
+  const SWAP = `${SWAPS_HEADER}/swapfile                               file\t\t2097148\t\t0\t\t-2\n`;
 
   const running = async (server, w) => {
     await w.deployOk('A');
@@ -483,11 +485,33 @@ describe('deploy.sh refuses before any step', SUITE, () => {
 
   it('refuses while a swap area is active', async ({ server, w }) => {
     const before = await running(server, w);
-    server.control('swap', SWAP);
+    server.control('swaps', SWAP);
     const result = await server.deploy([server.releaseFile('B')]);
     expectRefusedBeforeWork(w, result, before);
-    expect(result.output).toMatch(/swap|Auslagerung/i);
-    expect(server.calls().some((line) => /^swapon\|.*--show/.test(line))).toBe(true);
+    expect(result.output).toContain('Auslagerung (swap) ist aktiv');
+  });
+
+  it.for([
+    { label: 'is missing', text: undefined },
+    { label: 'is empty', text: '' },
+    { label: 'has no header line', text: '/swapfile file 2097148 0 -2\n' },
+  ])('refuses when the list of swap areas $label', async ({ text }, { server, w }) => {
+    const before = await running(server, w);
+    if (text === undefined) server.clearControl('swaps');
+    else server.control('swaps', text);
+    const result = await server.deploy([server.releaseFile('B')]);
+    expectRefusedBeforeWork(w, result, before);
+    expect(result.output).toContain('Auslagerung (swap) nicht prüfbar');
+  });
+
+  it('checks swap without any sbin folder in the search path', async ({ server, w }) => {
+    const path = server.searchPath();
+    expect(withoutSbin(path)).toBe(path);
+    await running(server, w);
+    server.control('swaps', SWAP);
+    const result = await server.deploy([server.releaseFile('B')]);
+    expect(result.output).toContain('Auslagerung (swap) ist aktiv');
+    expect(result.output).not.toContain('nicht prüfbar');
   });
 
   it('goes on with a loud warning when --allow-swap overrides an active swap area', async ({
@@ -495,10 +519,10 @@ describe('deploy.sh refuses before any step', SUITE, () => {
     w,
   }) => {
     await running(server, w);
-    server.control('swap', SWAP);
+    server.control('swaps', SWAP);
     const result = await w.deployOk('B', 0, ['--allow-swap']);
     expect(result.output).toMatch(/swap|Auslagerung/i);
-    expect(result.output).toMatch(/warn/i);
+    expect(result.output).toContain('übergangen wegen --allow-swap');
   });
 
   it('refuses while another run holds the lock', async ({ server, w }) => {

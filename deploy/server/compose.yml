@@ -16,13 +16,15 @@
 # Umgebung beim Aufruf (nichts davon ist geheim):
 #   FLOVU_APP_IMAGE, FLOVU_BACKUP_IMAGE, FLOVU_OPS_IMAGE   eigene Images mit @sha256-Digest
 #   FLOVU_SECRETS_DIR   Ordner mit app.env, db.env, ops.env, backup.env, backup-probe.env
-#                       (Vorlage deploy/server/secrets.example; nur root lesbar, nie im Repo)
+#                       (Vorlage deploy/server/secrets.example; Rechte 600, gehören dem Betriebs-Nutzer,
+#                       der Compose startet; nie im Repo)
 #   FLOVU_ACME_DIR      Ordner für die Zertifikate des Türstehers
 #   FLOVU_PUBLIC_HOST   Rechnername des Servers (Test und Produktion liegen unter derselben Domain); Türsteher
 #                       und Programm antworten nur auf ihn
 #   FLOVU_PUBLIC_HTTP_PORT, FLOVU_PUBLIC_HTTPS_PORT, FLOVU_HSTS_SECONDS   optional, Vorgaben 80, 443, 1 Tag
 #
-# Einmalig auf einem neuen Server, von Hand:
+# Einmalig auf einem neuen Server (die Skripte host/setup-host.sh und host/prepare-server.sh erledigen das,
+# docs/entwicklung.md):
 #   1. host/daemon.json nach /etc/docker/daemon.json, Docker neu starten; host/journald-fluvo.conf nach
 #      /etc/systemd/journald.conf.d/fluvo.conf, journald neu starten.
 #   2. FLOVU_ACME_DIR anlegen, so dass er dem Nutzer des Türstehers gehört:
