@@ -55,11 +55,15 @@ Ein Angebot hat einen Namen, eine Geltung (jeden Tag, bestimmte Wochentage, Sonn
 - Schreibrechte der Laufzeitrolle auf `offers` und `offer_items` kommen mit den Befehlen; dann wieder testen: genau die erlaubten Spalten änderbar, Art/Auswahl/Tenant nicht, Policy greift beim Einfügen unter fremdem Tenant.
 - Der Kern prüft: Größe gehört zur Kategorie, Rolle der Zeile passt zum Modus (`include` nur Liste, `exclude` nur Kategorie), Ausnahme liegt in der Kategorie des Angebots, Überlappung „jede Größe“ und „Größe X“ je Gericht.
 - Wochentage und Bestellarten sortiert schreiben; Bestellarten stehen fest im CHECK (neue Art = neue Migration).
+- Namen: Datenbank (`btrim`) und Schema (`/\S/`) prüfen „leer“ leicht verschieden; die Befehle schneiden Namen zu und gleichen das an. Hinweistext auf der Inhaber-Seite: keine Kundennamen in Angebotsnamen (stehen auf jedem Bon).
+- S3: Vorschau, Bestelldetail, Notbetrieb-Stand und Bon lesen den Angebotsstand als Pflichtfeld (ADR 0065 Punkt 4).
+- S4: `unit < list` und `offer_id` auf der Zeile für Kombi-Bestandteile neu bewerten.
 - S7: „nur am Feiertag“ braucht eine Lockerung von `offers_weekdays_ck` (heute mindestens ein Wochentag).
 
 ## Braucht von Sirat
 
 - **Größen im Angebot (vor S2):** gilt ein Angebot für einzelne Gerichte (z. B. Nudeltag) für alle Größen des Gerichts oder nur für eine?
+- **Steuerberaterin (Q91):** Tagespreis als Einzelpreis oder Kartenpreis mit Nachlasszeile?
 - **Steuer bei Kombis (vor S4):** Aufteilung des Gesamtpreises auf Essen und Getränk im Verhältnis der Normalpreise — Bestätigung der Steuerberaterin.
 - **Kombi-Details (vor S4):** „max. 4 Beläge“ — welche Beläge zählen, was kostet der fünfte?
 

@@ -454,3 +454,7 @@ Soll „Bestellung anlegen“ am Tablet gesperrt sein, solange die Preisvorschau
 GitHub und die Zertifikatsstelle sitzen in den USA und sehen keine Kundendaten. **An den Anwalt:** AVV für einen Wächter, der nur Status und Zeit erhält, und für einen Speicher, der die Daten nicht öffnen kann? Was gilt als „EU-Anbieter“? Ist ein Passwort-Manager mit Produktionsschlüsseln Unterauftragsverarbeiter? Aufbewahrung von IP-Adressen in Server-Protokollen (zu Q10)?
 **ADR 0060 (Sirat 2026-11-15):** Der Wächter erhält zusätzlich Fehlernachrichten mit technischen Kennungen ohne Restaurant- oder Personenbezug; der Zustellweg zu Sirat (Mail, Push) trägt dieselben Inhalte. Weitere Fragen an den Anwalt zu den Server-Protokollen mit IDs stehen in ADR 0060.
 **Wer:** Sirat (Wahl, AVV), Anwalt (Liste der Unterauftragsverarbeiter), `compliance-guard`.
+
+### Q91 · Angebote auf dem Beleg: Einzelpreis oder Nachlass, Aufteilung des Kombi-Preises (Steuerberaterin, zu Q82/Q2)
+[ADR 0065](decisions/0065-angebote-im-kern.md) friert beim Tagespreis den Angebotspreis als Einzelpreis ein, Kartenpreis und Angebotsname stehen daneben. **Offen (F5):** Genügt das, oder ist der Tagespreis in Beleg und DSFinV-K als Kartenpreis mit Nachlasszeile zu führen? Die Zeile lässt beide Darstellungen zu. **Offen (F4, vor den Kombi-Angeboten):** Darf ein Kombi-Preis im Verhältnis der Einzelpreise auf Speisen und Getränke verteilt werden, und muss die Verteilung je Beleg gespeichert werden?
+**Wer:** Sirat fragt die Steuerberaterin; `compliance-guard`.
