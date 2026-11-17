@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Bringt eine Fassung von fluvo auf den Server (ADR 0064 Abschnitt 6). Braucht nur Bash, Docker mit Compose,
-# flock und swapon — kein Node.
+# flock und /proc/swaps — kein Node, kein Programm aus sbin.
 #
 #   deploy/server/deploy.sh [--no-pull] [--allow-swap] <release-datei>
 #
@@ -66,15 +66,19 @@ fi
 
 # Die Sicherungs-Probe hält entschlüsselte Daten nur im Arbeitsspeicher; mit Auslagerung könnten sie auf
 # die Platte geraten.
-if ! swap_out="$(swapon --show 2>/dev/null)"; then
-  ((allow_swap)) || die 'Auslagerung (swap) nicht prüfbar: swapon --show scheitert.'
-  swap_out='unbekannt'
-fi
-if [[ -n "$swap_out" ]]; then
-  ((allow_swap)) ||
-    die 'Auslagerung (swap) ist aktiv. Erst abschalten (swapoff -a, Eintrag in /etc/fstab entfernen).'
-  warn 'Auslagerung (swap) aktiv oder nicht prüfbar — übergangen wegen --allow-swap. Nur für einen Wegwerf-Server!'
-fi
+case "$(swap_state)" in
+  aus) ;;
+  an)
+    ((allow_swap)) ||
+      die 'Auslagerung (swap) ist aktiv. Erst abschalten (swapoff -a, Eintrag in /etc/fstab entfernen).'
+    warn 'Auslagerung (swap) aktiv — übergangen wegen --allow-swap. Nur für einen Wegwerf-Server!'
+    ;;
+  *)
+    ((allow_swap)) ||
+      die 'Auslagerung (swap) nicht prüfbar: /proc/swaps fehlt, ist nicht lesbar oder hat eine unbekannte Form.'
+    warn 'Auslagerung (swap) nicht prüfbar — übergangen wegen --allow-swap. Nur für einen Wegwerf-Server!'
+    ;;
+esac
 
 # Compose liest die neue Fassung aus einer selbst geschriebenen Datei in fester Form, nie aus der
 # übergebenen.

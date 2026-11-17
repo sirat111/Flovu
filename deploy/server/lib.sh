@@ -74,6 +74,24 @@ load_settings() {
   done
 }
 
+# Schreibt `aus`, `an` oder `unbekannt`. Die Liste kommt direkt vom Kernel (/proc/swaps, für jeden Nutzer
+# lesbar): `swapon` liegt unter Debian in /usr/sbin, das im Suchpfad eines Betriebs-Nutzers per ssh fehlt.
+# Unlesbar, mit Lesefehler oder ohne die Kopfzeile des Kernels gilt als `unbekannt`, nie als `aus`. Gelesen
+# mit `cat` statt mit der Bash, weil `cat` auch einen Lesefehler mitten in der Datei mit Exit ≠ 0 meldet.
+swap_state() {
+  local list rest=''
+  if ! list="$(cat /proc/swaps 2>/dev/null)" || [[ "${list%%$'\n'*}" != Filename[[:space:]]* ]]; then
+    printf '%s\n' unbekannt
+    return 0
+  fi
+  [[ "$list" == *$'\n'* ]] && rest="${list#*$'\n'}"
+  if [[ -n "${rest//[[:space:]]/}" ]]; then
+    printf '%s\n' an
+  else
+    printf '%s\n' aus
+  fi
+}
+
 # Sperre ohne Warten: Ein zweiter Lauf bricht ab, statt hinter dem ersten weiterzumachen. Der Lauf, der die
 # Sperre hält, schreibt sein Protokoll selbst.
 take_lock() {

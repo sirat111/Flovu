@@ -1,7 +1,10 @@
 // Ein Wegwerf-„Server“ für die Tests von deploy/server/deploy.sh und rollback.sh: ein Temp-Ordner mit
 // Zustandsordner, Server-Umgebungsdatei, Geheimnisdateien, Release-Dateien und falschen Programmen
-// `docker`, `swapon` und `flock` vorn im Suchpfad. Die falschen Programme schreiben jeden Aufruf in eine
+// `docker`, `flock` und `cat` vorn im Suchpfad. Die falschen Programme schreiben jeden Aufruf in eine
 // Protokolldatei und lassen sich über Steuerdateien im Ordner `ctl` lenken. Kein Docker, kein Netz.
+// Der Suchpfad enthält wie bei einem Betriebs-Nutzer per ssh keinen Ordner `sbin`. Das falsche `cat` gibt
+// für /proc/swaps den Inhalt von ctl/swaps aus (fehlt die Datei: Exit 1), alles andere reicht es an das
+// echte `cat` weiter; ohne Steuerung steht in ctl/swaps nur die Kopfzeile (kein swap).
 //
 // Das falsche `docker` erkennt den Schritt am Aufruf:
 //   pull      ein Wort `pull` (docker pull, docker image pull, docker compose pull)
@@ -121,11 +124,26 @@ esac
 exit "$code"
 `;
 
-const FAKE_SWAPON = String.raw`#!/usr/bin/env bash
-ctl="$FAKE_SERVER_CTL"
-printf 'swapon|%s\n' "$*" >>"$ctl/calls.log"
-case " $* " in *" --show"*) [ -f "$ctl/swap" ] && cat "$ctl/swap" ;; esac
-exit 0
+// Kopfzeile von /proc/swaps; jede weitere Zeile ist eine aktive Auslagerung.
+export const SWAPS_HEADER = 'Filename\t\t\t\tType\t\tSize\t\tUsed\t\tPriority\n';
+
+// Ohne `sbin` im Suchpfad, wie bei einem Betriebs-Nutzer, der per ssh einen Befehl startet.
+export function withoutSbin(path, separator = process.platform === 'win32' ? ';' : ':') {
+  return path
+    .split(separator)
+    .filter((part) => !/(^|[\\/])sbin[\\/]?$/.test(part))
+    .join(separator);
+}
+
+const FAKE_CAT = String.raw`#!/usr/bin/env bash
+if [ "$#" = 1 ] && [ "$1" = /proc/swaps ]; then
+  [ -f "$FAKE_SERVER_CTL/swaps" ] || exit 1
+  set -- "$FAKE_SERVER_CTL/swaps"
+fi
+for real in /usr/bin/cat /bin/cat; do
+  [ -x "$real" ] && exec "$real" "$@"
+done
+exit 127
 `;
 
 // Versteht `flock [-n] [-w s] <fd|datei> [befehl …]` und `flock … <datei> -c <befehl>`.
@@ -164,9 +182,10 @@ export function createServer() {
   const secrets = join(dir, `secrets-${ENV_VALUE_MARKER}`);
   for (const path of [bin, ctl, state, secrets]) mkdirSync(path);
   writeFileSync(join(bin, 'docker'), FAKE_DOCKER, { mode: 0o755 });
-  writeFileSync(join(bin, 'swapon'), FAKE_SWAPON, { mode: 0o755 });
   writeFileSync(join(bin, 'flock'), FAKE_FLOCK, { mode: 0o755 });
+  writeFileSync(join(bin, 'cat'), FAKE_CAT, { mode: 0o755 });
   writeFileSync(join(ctl, 'calls.log'), '');
+  writeFileSync(join(ctl, 'swaps'), SWAPS_HEADER);
   writeFileSync(join(ctl, 'out-backup'), BACKUP_SUCCEEDED);
   for (const name of ['app', 'db', 'ops', 'backup', 'backup-probe']) {
     writeFileSync(join(secrets, `${name}.env`), `PROBE_SECRET=${SECRET_MARKER}\n`);
@@ -185,7 +204,7 @@ export function createServer() {
     ...Object.fromEntries(
       PASSED.filter((name) => process.env[name] !== undefined).map((name) => [name, process.env[name]]),
     ),
-    [pathName]: scriptSearchPath({ bash: BASH, first: [bin] }),
+    [pathName]: scriptSearchPath({ bash: BASH, first: [bin], base: withoutSbin(process.env[pathName] ?? '') }),
     FAKE_SERVER_CTL: posix(ctl),
     FLOVU_DEPLOY_STATE_DIR: posix(state),
     FLOVU_DEPLOY_ENV_FILE: posix(serverEnv),
@@ -205,6 +224,7 @@ export function createServer() {
       writeFileSync(path, text);
       return posix(path);
     },
+    searchPath: () => baseEnv[pathName],
     control(name, text = '') {
       writeFileSync(join(ctl, name), text);
     },
@@ -257,7 +277,7 @@ export function createServer() {
     dockerCalls() {
       return server
         .calls()
-        .filter((line) => !line.startsWith('swapon|') && !line.startsWith('flock|'))
+        .filter((line) => !line.startsWith('flock|'))
         .map((line) => {
           const [step, app, ops, backup, secretsDir, ...rest] = line.split('|');
           const value = (field) => field.slice(field.indexOf('=') + 1);
