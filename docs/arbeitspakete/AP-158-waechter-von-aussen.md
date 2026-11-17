@@ -43,7 +43,8 @@ Ein Dienst außerhalb des Servers ruft regelmäßig `/api/health` auf und benach
 ## Braucht von Sirat
 
 - Erledigt 2026-11-17 — Dienste gewählt: **Healthchecks.io** (Lettland, Server in Deutschland) für Lebenszeichen der Sicherung, Plattenfüllstand und Fehlernachrichten aus AP-089 (Text im POST-Body, je Signal eine eigene Melde-Adresse); **updown.io** (Frankreich, DPA vorhanden) für `/api/health` und Zertifikatsablauf. Verworfen: eigener Uptime Kuma (zweiter Server, Pflegeaufwand). Festgehalten in [ADR 0059](../decisions/0059-pilot-betrieb-server-auslieferung-sicherung.md), Nachtrag 2026-11-17.
-- Offen: DPA von Healthchecks.io (nicht veröffentlicht, Sirat fragt an; ggf. nur im bezahlten Tarif); Konten bei beiden; Eintrag in die Liste für Anwalt und Verarbeitungsverzeichnis (Q90).
+- Offen: Konten bei beiden; Eintrag in die Liste für Anwalt und Verarbeitungsverzeichnis (Q90).
+- AVV mit Healthchecks.io offen (kein DPA veröffentlicht). Sirat 2026-11-17: für den Testserver vorerst ohne AVV, weil dort nur Testdaten liegen und Wächter-Nachrichten nur Status und technische Kennungen tragen. **Vor [AP-159](AP-159-produktions-start.md) zwingend:** AVV mit Healthchecks.io oder Bestätigung des Anwalts, dass ohne Personendaten keiner nötig ist.
 - Erledigt 2026-11-17 („Push erlauben“): Handy-Push über Apple bzw. Google ist zulässig, weil Wächter-Nachrichten nach ADR 0060 nur Status, Zeit und technische Kennungen ohne Restaurant- oder Personenbezug tragen; das Kriterium ist angepasst.
 
 ## Ergebnis

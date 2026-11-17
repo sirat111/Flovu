@@ -31,7 +31,7 @@ Dieses Epic sind die Folge-Pakete aus [AP-149](AP-149-pilot-betrieb-server.md). 
 | 2.9393 | [AP-154](AP-154-hinter-dem-tuersteher.md) | fluvo hinter dem Türsteher (Reverse-Proxy) | ja — Sirat 2026-11-15 | fertig (geprüft) 2026-11-16; Prüfung von außen in AP-156 |
 | 2.9394 | [AP-155](AP-155-server-aufstellung.md) | Aufstellung für den Server und Datenbank im Betrieb | ja — Sirat 2026-11-16 | in Arbeit — gemergt ohne Vorführung, Schritt 8 offen |
 | 2.9395 | [AP-156](AP-156-deploy-befehl.md) | Deploy-Befehl und erstes Deployment auf dem Testserver | ja — Sirat 2026-11-16 | freigegeben — wartet auf AP-170 und Domain |
-| 2.9396 | [AP-157](AP-157-sicherung-automatisch.md) | Sicherung automatisch, verschlüsselt, zweiter Ort, Alarm | ja — Sirat 2026-11-15 | blockiert — S0–S6 gemergt; Speicher gewählt (OVHcloud), wartet auf AVV, Wächter, Server |
+| 2.9396 | [AP-157](AP-157-sicherung-automatisch.md) | Sicherung automatisch, verschlüsselt, zweiter Ort, Alarm | ja — Sirat 2026-11-15 | blockiert — S0–S6 gemergt, Speicher eingerichtet; wartet auf Server und Wächter |
 | 2.93965 | [AP-165](AP-165-nach-dem-rueckspielen.md) | Schritte nach einem Rückspielen | ja — Ansage steht aus | vorgeschlagen |
 | 2.9397 | [AP-158](AP-158-waechter-von-aussen.md) | Wächter von außen und Notfallplan | nein | vorgeschlagen — Dienste gewählt (Healthchecks.io, updown.io), DPA offen (Q90) |
 | 2.9398 | [AP-159](AP-159-produktions-start.md) | Produktions-Server und Pilot-Restaurant | nein | vorgeschlagen |
