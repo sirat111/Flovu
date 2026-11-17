@@ -90,6 +90,38 @@ describe('streets import (migrator role)', () => {
     expect(res.rows[0]?.n ?? -1).toBe(0);
   });
 
+  it('is all or nothing across batches: a refused second batch leaves no row of the first', async () => {
+    const city = `Stapel-${randomUUID().slice(0, 8)} (erfunden)`;
+    // Mehr Zeilen als ein Stapel (1000), damit der erste Stapel schon in der Datenbank steht, wenn der zweite scheitert.
+    const csv = buildStreetCsv(
+      Array.from({ length: 1500 }, (_, i) => ({
+        street: `Stapelweg ${i} (erfunden)`,
+        city,
+        // Eigener PLZ-Bereich: Kein anderer Test spielt Strassen fuer 9864x ein.
+        postalCode: '98641',
+      })),
+    );
+    let inserts = 0;
+    let firstBatchRows: number | null = null;
+    // Die echte Verbindung; nur beim zweiten Stapel schickt sie statt des INSERT eine Abfrage, die der Server selbst
+    // ablehnt (Division durch null, SQLSTATE 22012). Kein Eingriff ins Schema der gemeinsamen Test-Datenbank.
+    const secondBatchRefused = {
+      async query(text: string, values?: unknown[]): Promise<unknown> {
+        if (!text.trimStart().startsWith('insert')) return migrator.query(text, values);
+        inserts += 1;
+        if (inserts === 2) return migrator.query('select 1 / 0');
+        const res = await migrator.query(text, values);
+        firstBatchRows = res.rowCount;
+        return res;
+      },
+    };
+
+    await expect(importStreets(secondBatchRefused, csv)).rejects.toMatchObject({ code: '22012' });
+    expect(inserts).toBe(2);
+    expect(firstBatchRows).toBe(1000);
+    expect(await countByCity(city)).toBe(0);
+  });
+
   it('cannot be written by fluvo_app (SQLSTATE 42501)', async () => {
     await expect(
       app.query(

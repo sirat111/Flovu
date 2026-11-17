@@ -10,6 +10,8 @@ node --import ./apps/api/demo/enable-ts.mjs tools/osm-streets/src/cli.ts --out <
 
 Aus dem Repo-Wurzelordner; der Resolver-Hook der Vorführung bildet die `.js`-Importe auf die `.ts`-Quellen ab. Die öffentlichen Overpass-Server sind langsam und oft überlastet: das Werkzeug wiederholt bei 429/5xx und Netzfehlern mit wachsender Wartezeit und wechselt dabei den Server. Fortschritt und Zähler gehen nach stderr.
 
+Eingespielt wird die Datei mit `pnpm --silent streets:import` (Probelauf, `--apply`, `--tenant`), alles oder nichts je Datei; Wiederholen legt nichts doppelt an. Höchstens 20 MB je Datei (einige hunderttausend Straßen), größere Mengen auf mehrere Dateien verteilen; Dateinamen ohne Kundennamen; nie zwei Läufe gleichzeitig. Anleitung in [docs/entwicklung.md](../../docs/entwicklung.md), Abschnitt „Straßenliste einspielen“.
+
 ## Lizenz und Ablage
 
 - Daten © OpenStreetMap-Mitwirkende, Lizenz ODbL 1.0. Der Quellenhinweis gehört dorthin, wo Vorschläge angezeigt werden (späteres Adressfeld). Die Weitergabepflicht ist offen (Q57).

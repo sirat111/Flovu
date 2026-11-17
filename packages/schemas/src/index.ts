@@ -492,8 +492,21 @@ export {
   OPENSTREETMAP_ATTRIBUTION,
   normalizePostalCode,
   normalizeLocality,
+  normalizeStreetRow,
+  uniquePostalCodes,
+  streetDedupeKey,
 } from './street.js';
-export { parseStreetCsv, streetRowsToCsv } from './street-csv.js';
+export {
+  MAX_STREET_CSV_BYTES,
+  MAX_STREET_CSV_ERRORS,
+  parseStreetCsv,
+  safeParseStreetCsv,
+  STREET_CSV_HEADER,
+  streetRowsToCsv,
+  type StreetCsvError,
+  type StreetCsvField,
+  type StreetCsvResult,
+} from './street-csv.js';
 
 // Speisekarten-Import aus CSV
 export {

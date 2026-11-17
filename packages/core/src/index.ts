@@ -183,7 +183,7 @@ export {
 } from './order-time.js';
 export { resolveOpeningState, type OpeningState } from './opening-state.js';
 // Strassenvorschlaege aus der gemeinsamen Liste, begrenzt auf das eigene Liefergebiet (ADR 0029)
-export { findStreetSuggestions } from './street-suggestions.js';
+export { findStreetSuggestions, postalCodesWithoutZone } from './street-suggestions.js';
 // Orte des Liefergebiets und Strassenvorschlaege mit Ort fuer die Annahme
 export {
   listDeliveryPlaces,
