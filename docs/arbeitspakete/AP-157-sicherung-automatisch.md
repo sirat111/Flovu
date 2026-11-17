@@ -75,7 +75,7 @@ Jetzt baubar: S0 bis S6. Neue Abhängigkeiten zur Entscheidung: Programm `age` z
 
 - Erledigt: Code-Ansage und Plan (2026-11-15), Vorführung S0–S6 (2026-11-16).
 - Erledigt 2026-11-17: zweiter Sicherungsort gewählt — OVHcloud Object Storage, Standort Deutschland (Q87, ADR 0062 Nachtrag).
-- Offen und blockierend: AVV mit OVHcloud (Q90) und Antwort der Steuerberaterin zum Rhythmus (Q87); Wächter-Dienst für die Alarm-Nachricht (AP-158, Q90, noch nicht gewählt); Testserver mit Domain (AP-156).
+- Offen und blockierend: AVV mit OVHcloud (Q90) und Antwort der Steuerberaterin zum Rhythmus (Q87); Wächter für die Alarm-Nachricht eingerichtet (Healthchecks.io gewählt 2026-11-17; AP-158, Q90); Testserver mit Domain (AP-156).
 
 ## Ergebnis
 

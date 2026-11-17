@@ -1,7 +1,7 @@
 # AP-158 · Wächter von außen und Notfallplan
 
 - **Status:** vorgeschlagen
-- **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-11-16
+- **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-11-17
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (vor dem Pilot)
 - **Entsteht Code?** nein
@@ -42,7 +42,9 @@ Ein Dienst außerhalb des Servers ruft regelmäßig `/api/health` auf und benach
 
 ## Braucht von Sirat
 
-- Wahl des Dienstes und Konto dort; Weg für die Nachricht (Mail, Handy).
+- Erledigt 2026-11-17 — Dienste gewählt: **Healthchecks.io** (Lettland, Server in Deutschland) für Lebenszeichen der Sicherung, Plattenfüllstand und Fehlernachrichten aus AP-089 (Text im POST-Body, je Signal eine eigene Melde-Adresse); **updown.io** (Frankreich, DPA vorhanden) für `/api/health` und Zertifikatsablauf. Verworfen: eigener Uptime Kuma (zweiter Server, Pflegeaufwand). Festgehalten in [ADR 0059](../decisions/0059-pilot-betrieb-server-auslieferung-sicherung.md), Nachtrag 2026-11-17.
+- Offen: DPA von Healthchecks.io (nicht veröffentlicht, Sirat fragt an; ggf. nur im bezahlten Tarif); Konten bei beiden; Eintrag in die Liste für Anwalt und Verarbeitungsverzeichnis (Q90).
+- **Zu klären vor der Abnahme:** Das Kriterium „Sitz und Verarbeitung in der EU, auch die Zustellung“ passt nicht zur Handy-Push, die über Apple bzw. Google läuft. Entweder Zustellung per Mail aus der EU, oder Sirat nimmt die Push bewusst hin (Inhalte nur Status und technische Kennungen, ADR 0060) und das Kriterium wird angepasst.
 
 ## Ergebnis
 
