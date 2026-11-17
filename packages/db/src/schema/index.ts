@@ -11,6 +11,7 @@ export { menuOptions } from './menu-options.js';
 export { menuOptionVariantPrices } from './menu-option-variant-prices.js';
 export { menuItemIngredients } from './menu-item-ingredients.js';
 export { menuItemChoiceGroups, menuItemChoices } from './menu-item-choices.js';
+export { offers, offerItems } from './offers.js';
 // Bestellung
 export { orders } from './orders.js';
 export { orderItems } from './order-items.js';

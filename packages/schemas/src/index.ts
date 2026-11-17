@@ -86,7 +86,18 @@ export {
 } from './event-dispatch.js';
 
 // Speisekarte und Preisrechnung
-export { NonNegativeCentsSchema, type Cents } from './money.js';
+export { NonNegativeCentsSchema, PositiveCentsSchema, type Cents } from './money.js';
+// Angebote (ADR 0065)
+export {
+  OfferKindSchema,
+  type OfferKind,
+  OfferItemRoleSchema,
+  type OfferItemRole,
+  OfferSchema,
+  type Offer,
+  OfferItemSchema,
+  type OfferItem,
+} from './offer.js';
 export { UserRoleSchema, type UserRole } from './user-role.js';
 export { PinSchema, type Pin } from './pin.js';
 export { TaxRateSchema, type TaxRate } from './tax-rate.js';

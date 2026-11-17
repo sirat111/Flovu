@@ -36,6 +36,9 @@ const TABLE_GRANTS: Record<string, Partial<Record<Priv, boolean>>> = {
   // Pflicht-Auswahl am Gericht (Migration 0032, ADR 0055): Entfernen heisst archivieren, nie DELETE.
   menu_item_choice_groups: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
   menu_item_choices: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  // Angebote (ADR 0065): die Laufzeitrolle liest sie nur; Schreibrechte kommen mit den Befehlen zum Pflegen.
+  offers: { SELECT: true, INSERT: false, UPDATE: false, DELETE: false },
+  offer_items: { SELECT: true, INSERT: false, UPDATE: false, DELETE: false },
   // Lieferzonen pflegt der Inhaber (Migration 0024, Q47): Zonen werden archiviert, nie geloescht, und nur
   // spaltenweise geaendert (siehe COLUMN_UPDATE). Die fruehere Ortsliste ist stillgelegt (Migration 0028, ADR 0053):
   // kein Recht fuer fluvo_app, weder lesen noch schreiben.
@@ -213,6 +216,28 @@ const COLUMN_UPDATE: Record<
   menu_item_choices: {
     updatable: ['name', 'archived_at', 'surcharge_cents'],
     notUpdatable: ['id', 'tenant_id', 'item_id', 'group_id', 'sort_order'],
+  },
+  // Angebote (ADR 0065): bis zu den Befehlen zum Pflegen keine Spalte.
+  offers: {
+    updatable: [],
+    notUpdatable: [
+      'id',
+      'tenant_id',
+      'kind',
+      'name',
+      'price_cents',
+      'weekdays',
+      'order_types',
+      'active',
+      'category_id',
+      'size_id',
+      'archived_at',
+      'created_at',
+    ],
+  },
+  offer_items: {
+    updatable: [],
+    notUpdatable: ['id', 'tenant_id', 'offer_id', 'item_id', 'size_id', 'role', 'archived_at'],
   },
   // Ein Aufpreis aendert nur seinen Betrag, nie Extra, Groesse oder Gericht.
   menu_option_variant_prices: {

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { OfferItemRole, OrderType } from '@fluvo/schemas';
 import type { Client } from 'pg';
 
 // Test-Seeds fuer die Speisekarten-Tabellen als Eigentuemer-Rolle (`fluvo_migrator`),
@@ -364,6 +365,79 @@ export async function seedOptionVariantPrice(
          (id, tenant_id, item_id, option_id, variant_id, surcharge_cents)
        values ($1, $2, $3, $4, $5, $6)`,
       [id, tenantId, params.itemId, params.optionId, params.variantId, params.surchargeCents],
+    );
+  });
+  return id;
+}
+
+// Tagespreis-Angebot (ADR 0065). Ohne Angabe gilt es jeden Tag (alle sieben Wochentage) fuer alle Bestellarten, als
+// Liste einzelner Gerichte (`categoryId` leer). Mit `categoryId` gilt es fuer die Kategorie, mit `sizeId` nur fuer
+// deren Groesse; Ausnahmen kommen als `exclude`-Zeilen ueber `seedOfferItem`.
+export async function seedDailyPriceOffer(
+  migrator: Client,
+  tenantId: string,
+  overrides: {
+    readonly id?: string;
+    readonly name?: string;
+    readonly priceCents?: number;
+    readonly weekdays?: readonly number[];
+    readonly orderTypes?: readonly OrderType[];
+    readonly active?: boolean;
+    readonly categoryId?: string | null;
+    readonly sizeId?: string | null;
+    readonly archivedAt?: string | null;
+  } = {},
+): Promise<string> {
+  const id = overrides.id ?? randomUUID();
+  await inTenant(migrator, tenantId, async () => {
+    await migrator.query(
+      `insert into offers
+         (id, tenant_id, kind, name, price_cents, weekdays, order_types, active, category_id, size_id, archived_at)
+       values ($1, $2, 'daily_price', $3, $4, $5::integer[], $6::text[], $7, $8, $9, $10)`,
+      [
+        id,
+        tenantId,
+        overrides.name ?? 'Pizzatag (erfunden)',
+        overrides.priceCents ?? 700,
+        overrides.weekdays ?? [0, 1, 2, 3, 4, 5, 6],
+        overrides.orderTypes ?? ['delivery', 'pickup', 'takeaway'],
+        overrides.active ?? true,
+        overrides.categoryId ?? null,
+        overrides.sizeId ?? null,
+        overrides.archivedAt ?? null,
+      ],
+    );
+  });
+  return id;
+}
+
+// Ein Gericht eines Angebots: `include` in der Liste einzelner Gerichte, `exclude` als Ausnahme der Kategorie.
+export async function seedOfferItem(
+  migrator: Client,
+  tenantId: string,
+  params: {
+    readonly offerId: string;
+    readonly itemId: string;
+    readonly id?: string;
+    readonly sizeId?: string | null;
+    readonly role?: OfferItemRole;
+    readonly archivedAt?: string | null;
+  },
+): Promise<string> {
+  const id = params.id ?? randomUUID();
+  await inTenant(migrator, tenantId, async () => {
+    await migrator.query(
+      `insert into offer_items (id, tenant_id, offer_id, item_id, size_id, role, archived_at)
+       values ($1, $2, $3, $4, $5, $6, $7)`,
+      [
+        id,
+        tenantId,
+        params.offerId,
+        params.itemId,
+        params.sizeId ?? null,
+        params.role ?? 'include',
+        params.archivedAt ?? null,
+      ],
     );
   });
   return id;
