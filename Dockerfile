@@ -1,8 +1,10 @@
 # Image des fluvo-Servers samt gebauter Tablet-App (ADR 0059 Frage 3). Drei Ziele:
 #   app     nur der Server — so läuft er im Betrieb
-#   ops     wie app, dazu Migrationen, drizzle-kit und die Betreiber-Skripte — für kurzlebige Umbau- und
-#           Betreiber-Container (ADR 0059 Fragen 7 und 10); kein eigener Startbefehl: es erbt Entrypoint
-#           und `CMD ["node"]` der Basis, der Befehl kommt beim Start mit
+#   ops     Laufzeit-Pakete wie app, dazu Migrationen und die Betreiber-Skripte samt Umbau-Läufer — für
+#           kurzlebige Umbau- und Betreiber-Container (ADR 0059 Fragen 7 und 10, ADR 0064); keine
+#           Entwicklungswerkzeuge: der Umbau-Läufer nutzt den Migrator aus drizzle-orm, nicht drizzle-kit.
+#           Kein eigener Startbefehl: es erbt Entrypoint und `CMD ["node"]` der Basis, der Befehl kommt
+#           beim Start mit
 #   backup  der Sicherungs-Container (ADR 0062): Abzug, Verschließen, Probe, Ablage, Zeitplan
 #
 # Der Server läuft wie lokal direkt aus den TypeScript-Quellen (Typ-Entfernen von Node plus Lader in
@@ -38,7 +40,7 @@ COPY packages/schemas/package.json packages/schemas/
 COPY packages/modules/printing/package.json packages/modules/printing/
 COPY tools/osm-streets/package.json tools/osm-streets/
 
-# --- alle Abhängigkeiten (Bau der Tablet-App, drizzle-kit für ops) ----------------------------------
+# --- alle Abhängigkeiten (nur für den Bau der Tablet-App) -------------------------------------------
 FROM manifests AS deps
 RUN --mount=type=cache,id=fluvo-pnpm-store,target=/pnpm/store \
     pnpm install --frozen-lockfile --store-dir /pnpm/store --package-import-method copy
@@ -82,20 +84,20 @@ RUN --network=none mv packages/db/migrations/meta/_journal.json /tmp/_journal.js
     && chmod -R a-x,a+rX,u+w,go-w /app
 
 # --- Dateien des Umbau-Images zusammenstellen ------------------------------------------------------
-FROM deps AS ops-files
+# Auf der Installation nur mit Laufzeit-Paketen, wie das Ziel app: Der Umbau-Läufer braucht kein Werkzeug.
+FROM prod-deps AS ops-files
 COPY packages packages
 COPY apps/api/src apps/api/src
 COPY apps/api/ops apps/api/ops
 COPY apps/api/demo/enable-ts.mjs apps/api/demo/ts-extension-resolver.mjs apps/api/demo/
 COPY --from=web-build /app/apps/web-staff/dist apps/web-staff/dist
-# Rechte wie im Ziel app normalisiert, damit ein Bau unter Windows und Linux dasselbe ergibt. Ausführbar
-# ist nur, was ausführbar sein muss: die esbuild-Programme, die drizzle-kit startet.
-RUN --network=none rm -rf tools apps/backup apps/web-staff/node_modules \
+# Die Einstellung von drizzle-kit braucht der Umbau-Läufer nicht. Rechte wie im Ziel app normalisiert, damit
+# ein Bau unter Windows und Linux dasselbe ergibt; ausführbar ist nichts unter /app.
+RUN --network=none rm -rf tools apps/backup packages/db/drizzle.config.ts \
     && find /app/node_modules/.pnpm -type d \
         \( -name test -o -name tests -o -name __tests__ -o -name __fixtures__ -o -name fixtures \) \
         -prune -exec rm -rf {} + \
-    && chmod -R a-x,a+rX,u+w,go-w /app \
-    && find /app/node_modules/.pnpm -type f -path "*/bin/esbuild" -exec chmod a+x {} +
+    && chmod -R a-x,a+rX,u+w,go-w /app
 
 # --- nur Laufzeit-Abhängigkeiten des Sicherungs-Containers -----------------------------------------
 FROM manifests AS backup-deps

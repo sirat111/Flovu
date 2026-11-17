@@ -53,6 +53,7 @@ FLOVU_TLS_KEY_FILE=C:\Users\<du>\.fluvo-certs\fluvo-key.pem
 | `FLOVU_STATIC_DIR` | Ordner der gebauten App | `apps/web-staff/dist` |
 | `FLOVU_TRANSPORT` | `direct` (wie oben) oder `proxy`: fluvo hinter dem Türsteher, Klartext nur im internen Netz ([ADR 0061](decisions/0061-betrieb-hinter-dem-tuersteher.md)). Für die Vorführung am Tablet nicht setzen. | `direct` |
 | `FLOVU_TRUSTED_PROXY` | Nur mit `proxy`: genau eine IP-Adresse des Türstehers. Nur ihm glaubt fluvo die Absender-Adresse; außer ihm und Loopback wird jede Anfrage mit 403 abgewiesen. | — |
+| `FLOVU_PUBLIC_HOST` | Nur mit `proxy`, dort Pflicht: der Rechnername des Servers, klein geschrieben, ohne Port und Pfad. Test und Produktion liegen unter derselben Domain; fluvo beantwortet nur Anfragen an genau diesen Namen (sonst 421), außer der Sonde `/api/health` über Loopback. | — |
 | `FLOVU_ERROR_REPORT_MODE` | Fehler-Meldeweg ([ADR 0060](decisions/0060-fehler-meldeweg-ohne-sentry.md)): `log` (nur Protokoll) oder `watcher` (zusätzlich Nachricht an den Wächter) | `log` |
 | `FLOVU_ERROR_REPORT_URL` | Melde-Adresse beim Wächter, nur `https`, ein Geheimnis — Pflicht bei `watcher` | — |
 | `FLOVU_ERROR_REPORT_CONTENT` | `technical` (feste technische Kennungen) oder `status_only` (nur Status und Zeit) | `technical` |

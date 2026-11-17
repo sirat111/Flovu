@@ -289,6 +289,14 @@ Fragen 2, 7, 9, 10, 11 für den Bau umgesetzt in [ADR 0064](0064-server-aufstell
 
 Sirat hat zwei Dienste gewählt: **Healthchecks.io** (Sitz Lettland, Server in Deutschland) nimmt Lebenszeichen der Sicherung, den Plattenfüllstand und die Fehlernachrichten aus [ADR 0060](0060-fehler-meldeweg-ohne-sentry.md) an — Text im POST-Body, je Signal eine eigene Melde-Adresse; **updown.io** (Sitz Frankreich, DPA vorhanden) ruft `/api/health` ab und meldet ablaufende Zertifikate. Verworfen: ein eigener Uptime Kuma (zweiter Server, Pflegeaufwand für einen Betreiber allein). Beide sind neue Unterauftragsverarbeiter (Q90); Healthchecks.io hat keinen DPA veröffentlicht, Sirat fragt an. Die Push-Zustellung aufs Handy über Apple bzw. Google ist erlaubt (Sirat 2026-11-17), weil Nachrichten nur Status, Zeit und technische Kennungen ohne Restaurant- oder Personenbezug tragen (ADR 0060).
 
+## Nachtrag 2026-11-17 — Test- und Produktions-Adresse unter derselben Domain (Fragen 4 und 5)
+
+Sirat hat entschieden, dass der Testserver unter einer **Unter-Adresse derselben Domain** läuft (`test.flovu.de`), Produktion später z. B. `app.flovu.de` — **keine eigene Test-Domain** (Frage 4 hatte die als sicherer genannt). Folge: Test und Produktion sind für den Browser **dieselbe Site**. Statt getrennter Domain diese Gegenmaßnahmen (umgesetzt in [ADR 0064](0064-server-aufstellung-und-deploy-befehl.md), AP-156):
+
+- Das Sitzungs-Cookie ist **host-only mit Präfix `__Host-`** — ein Testserver kann der Produktion kein Cookie unterschieben.
+- Das Programm nimmt nur seinen eigenen Rechnernamen an (`FLOVU_PUBLIC_HOST`; fremder Host → 421).
+- Die Herkunftsprüfung (Frage 6, ADR 0037) weist eine Nachbar-Adresse ab (fremder Origin → 403, auch bei `Sec-Fetch-Site: same-site`).
+
 ## Wann neu bewerten
 
 - Ein Server reicht nicht mehr, oder es braucht eine zweite Programm-Instanz → Hoster-Ausbauweg, geteilte Drossel, Lastverteiler neu prüfen.

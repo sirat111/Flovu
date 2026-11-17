@@ -22,8 +22,8 @@ export const WORKSPACE_PACKAGES = [
   'packages/modules/printing',
 ];
 
-// Entwicklungswerkzeuge gehören weder ins Programm- noch ins Sicherungs-Image. Im Umbau-Image `ops` ist die volle
-// Werkzeug-Installation erlaubt, weil drizzle-kit dort die Migrationen ausführt.
+// Entwicklungswerkzeuge gehören in kein Image. Auch das Umbau-Image `ops` hat nur Laufzeit-Pakete: Der
+// Umbau-Läufer (apps/api/ops/migrate.ts, ADR 0064) nutzt den Migrator aus drizzle-orm, nicht drizzle-kit.
 const DEV_TOOLS = new Set([
   'typescript',
   'vite',
@@ -176,7 +176,7 @@ function isForbidden(path, target) {
   if (BACKUP_FILE.test(base) || KEY_FILE.test(base)) return true;
   if (NODE_MODULES[target].test(relative)) {
     if (DATA_FILE.test(base)) return true;
-    return target !== 'ops' && packageNames(segments).some((name) => DEV_TOOLS.has(name));
+    return packageNames(segments).some((name) => DEV_TOOLS.has(name));
   }
   // Ein node_modules-Ordner an anderer Stelle ist nie eine echte Installation.
   if (segments.includes('node_modules')) return true;
@@ -201,13 +201,18 @@ const MIGRATIONS_DIR = '/app/packages/db/migrations/';
  * Migrationen und Snapshots, die das Journal von drizzle-kit nicht nennt — etwa eine untergeschobene
  * SQL-Datei mit gültigem Namen. Ein unlesbares Journal wirft, statt still nichts zu finden.
  */
-export function findUnjournaledMigrations(paths, journal) {
+function journalEntries(journal) {
   const entries = journal?.entries;
   const valid =
     Array.isArray(entries) &&
     entries.length > 0 &&
     entries.every((e) => typeof e?.tag === 'string' && Number.isInteger(e?.idx));
   if (!valid) throw new Error('Migrations-Journal unlesbar oder leer.');
+  return entries;
+}
+
+export function findUnjournaledMigrations(paths, journal) {
+  const entries = journalEntries(journal);
   const sql = new Set(entries.map((e) => `${e.tag.toLowerCase()}.sql`));
   const snapshots = new Set(
     entries.map((e) => `meta/${String(e.idx).padStart(4, '0')}_snapshot.json`),
@@ -222,6 +227,19 @@ export function findUnjournaledMigrations(paths, journal) {
     }
     return false;
   });
+}
+
+/**
+ * Migrationen des Journals, deren SQL-Datei im Image fehlt, in der Reihenfolge des Journals. Der Umbau-Läufer
+ * wendet nur an, was im Image liegt: Fehlt eine, bliebe die Datenbank still hinter dem Programm zurück. Ein
+ * unlesbares Journal wirft.
+ */
+export function findMissingMigrations(paths, journal) {
+  const entries = journalEntries(journal);
+  const present = new Set(paths.map((path) => path.toLowerCase()));
+  return entries
+    .map((e) => e.tag)
+    .filter((tag) => !present.has(`${MIGRATIONS_DIR}${tag.toLowerCase()}.sql`));
 }
 
 // Bekannte Schlüsselformen, als erweiterte POSIX-Ausdrücke: dieselben Texte nutzt `grep -E` im Container.

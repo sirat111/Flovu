@@ -139,3 +139,9 @@ Die Auslagerungsdatei (swap) auf dem Server ist **aus oder verschlüsselt**, wei
 - Die Höchstdauer der Protokolle (Q10, Anwalt); `14day` ist ein Startwert.
 - Ob der Server eine Auslagerungsdatei hat und wie sie verschlüsselt wird (Anleitung, AP-152/AP-155).
 - Die Einzelheiten des Deploy-Befehls (Abschnitt 6, AP-156).
+
+## Nachtrag 2026-11-17 — Form des Deploy-Befehls und Domain-Bindung (AP-156)
+
+**Zu Abschnitt 6 (Form des Befehls).** `deploy/server/deploy.sh <release-datei>` und `deploy/server/rollback.sh`, Gemeinsames in `lib.sh`, nur Docker-CLI mit Compose. Der **Zustand** liegt in `FLOVU_DEPLOY_STATE_DIR` (`release.env`, `release.previous.env`, `deploy.log`, Sperre per `flock`); Compose liest ihn und die Server-Umgebungsdatei `FLOVU_DEPLOY_ENV_FILE`. Die **Release-Datei** (drei Images nach `@sha256`-Digest) wird nur zeilenweise geprüft, nie als Skript gelesen. Das **Lebenszeichen** läuft im **Türsteher-Container** gegen `/api/health` unter dem echten Rechnernamen (`FLOVU_PUBLIC_HOST`), nicht über Loopback (ADR 0061). Bei fehlendem Lebenszeichen fällt der Befehl auf die vorige Fassung zurück; die Datenbank wird nie zurückgespielt. `--no-pull` und `--allow-swap` sind nur für einen Wegwerf-„Server". Nachweis: Vitest-Einheitstests und `pnpm check:deploy`.
+
+**Domain-Bindung (Sirat, 2026-11-17).** Test und Produktion liegen unter derselben Domain (`test.flovu.de`, später z. B. `app.flovu.de`); für den Browser dieselbe Site. Deshalb bindet `FLOVU_PUBLIC_HOST` den Rechnernamen an **Türsteher und Programm**: der Türsteher mit `Host()`-Regeln, `sniStrict: true` und TLS ≥ 1.2 (`minVersion: VersionTLS12`); das Programm weist Anfragen mit fremdem `Host` mit **421** ab (Ausnahme nur der Loopback-Socket für die Sonde). Das Sitzungs-Cookie trägt den Präfix `__Host-` (`__Host-fluvo_session`, host-only, kein `Domain`, `Secure`, `Path=/`), damit ein Nachbar-Server der Produktion kein Cookie unterschieben kann.

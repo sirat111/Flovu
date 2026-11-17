@@ -4,7 +4,8 @@
 // danach laufen, bis Strg+C, für eine Vorführung.
 //
 // Ablauf wie auf dem Server: Datenbank hoch → Programm startet ohne Umbau nicht → Umbau per `run --rm ops` →
-// alles hoch. Geprüft: /api/health durch den Türsteher; in der Datenbank nur fluvo_app aus dem Netz database;
+// alles hoch. Geprüft: /api/health durch den Türsteher; nur der eigene Rechnername (Host und SNI, mit einem
+// Wegwerf-Zertifikat statt der Zertifikatsstelle); in der Datenbank nur fluvo_app aus dem Netz database;
 // Anmeldungen aus falschem Netz und postgres über TCP abgelehnt; Name fluvo im Netz edge; Neustart nach Ende
 // des Programm-Prozesses; echte Absender-Adresse am Türsteher und keine Adresse in den Protokollen; Ports nur
 // am Türsteher; ein gelungener Sicherungslauf.
@@ -18,7 +19,16 @@
 // auch bei Abbruch.
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import https from 'node:https';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -39,7 +49,10 @@ import {
   publishedPortFindings,
   remoteAddresses,
   secretFiles,
+  throwawayCertificate,
+  throwawayCertificateYaml,
   throwawaySecrets,
+  withProxyDynamicDir,
 } from './stack-plan.mjs';
 import { assertNoLegacyEnv } from '../legacy-env/legacy-env.mjs';
 
@@ -48,6 +61,7 @@ assertNoLegacyEnv(process.env);
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const COMPOSE_FILE = join(ROOT, 'deploy', 'server', 'compose.yml');
+const SERVER_DYNAMIC_DIR = join(ROOT, 'deploy', 'server', 'proxy', 'dynamic');
 const IMAGES = {
   app: 'fluvo-app:server-check',
   ops: 'fluvo-ops:server-check',
@@ -59,7 +73,9 @@ const MIGRATE = ['node', '--import', './apps/api/demo/enable-ts.mjs', 'apps/api/
 const CLIENT_V4 = '10.157.0.50';
 const CLIENT_V6 = 'fd57:157::50';
 const SPOOFED = '203.0.113.66';
-const HOST = 'app.fluvo-check.test';
+// Rechnername der Wegwerf-Aufstellung (FLOVU_PUBLIC_HOST). Unter `.localhost` erfunden: Browser leiten ihn
+// auf den eigenen Rechner, so ist die Vorführung (`--serve`) ohne Eintrag in der hosts-Datei erreichbar.
+const HOST = 'app.fluvo-check.localhost';
 const HTTPS_TARGET_PORT = 8443;
 
 const BUILD_TIMEOUT_MS = 1_800_000;
@@ -180,6 +196,23 @@ async function asRootInTmp(postgis, command) {
   ]);
 }
 
+// Die Wege des Server-Türstehers als Kopie, daneben das Wegwerf-Zertifikat für HOST. Für andere lesbar: Der
+// Türsteher läuft nicht als Besitzer (der Schlüssel gilt nur für diesen Lauf).
+async function proxyDynamicDir(postgis) {
+  const dir = join(state.tmp, 'proxy-dynamic');
+  mkdirSync(dir);
+  for (const file of readdirSync(SERVER_DYNAMIC_DIR).filter((name) => /\.ya?ml$/.test(name))) {
+    copyFileSync(join(SERVER_DYNAMIC_DIR, file), join(dir, file));
+  }
+  const { cert, key } = await throwawayCertificate(run, postgis, HOST);
+  writeFileSync(join(dir, 'throwaway-cert.pem'), cert);
+  writeFileSync(join(dir, 'throwaway-key.pem'), key);
+  writeFileSync(join(dir, 'throwaway-certificate.yml'), throwawayCertificateYaml());
+  for (const file of readdirSync(dir)) chmodSync(join(dir, file), 0o644);
+  chmodSync(dir, 0o755);
+  return dir;
+}
+
 async function setUp(postgis) {
   state.tmp = mkdtempSync(join(tmpdir(), 'fluvo-server-check-'));
   const secretsDir = join(state.tmp, 'secrets');
@@ -204,6 +237,7 @@ async function setUp(postgis) {
     FLOVU_ACME_DIR: acmeDir,
     FLOVU_PUBLIC_HTTP_PORT: String(httpPort),
     FLOVU_PUBLIC_HTTPS_PORT: String(httpsPort),
+    FLOVU_PUBLIC_HOST: HOST,
   });
 
   const base = JSON.parse((await compose(['config', '--format', 'json'])).stdout);
@@ -225,7 +259,12 @@ async function setUp(postgis) {
     persist.pgdata = join(state.tmp, 'pgdata');
   }
   state.override = join(state.tmp, 'override.yml');
-  writeFileSync(state.override, overrideYaml(ephemeralOverride(base, { persist })));
+  const override = withProxyDynamicDir(
+    ephemeralOverride(base, { persist }),
+    base,
+    await proxyDynamicDir(postgis),
+  );
+  writeFileSync(state.override, overrideYaml(override));
   return { httpsPort, secrets };
 }
 
@@ -243,7 +282,7 @@ async function inspectState(id) {
   return { ...JSON.parse(json), restarts: Number(restarts) };
 }
 
-function httpsGet(host, port, { agent, family } = {}) {
+function httpsGet(host, port, { agent, family, hostHeader = HOST, servername } = {}) {
   return new Promise((resolve) => {
     const request = https.request(
       {
@@ -252,8 +291,10 @@ function httpsGet(host, port, { agent, family } = {}) {
         path: '/api/health',
         // Der Türsteher zeigt ohne Domain sein eigenes Zertifikat; geprüft wird hier der Weg, nicht TLS.
         rejectUnauthorized: false,
-        headers: { host: HOST, 'x-forwarded-for': SPOOFED },
+        headers: { host: hostHeader, 'x-forwarded-for': SPOOFED },
         timeout: 10_000,
+        // Ohne Angabe nimmt Node den Namen aus der Host-Kopfzeile (SNI); '' schickt keinen.
+        ...(servername === undefined ? {} : { servername }),
         ...(agent === undefined ? {} : { agent }),
         ...(family === undefined ? {} : { family }),
       },
@@ -327,6 +368,26 @@ async function checkAppWaitsForMigrations(secrets) {
 async function checkHealth(httpsPort) {
   const status = await httpsGet('127.0.0.1', httpsPort);
   return status === 200 ? [] : [`/api/health durch den Türsteher: Status ${status}`];
+}
+
+// Bindung an die Domain: Ein anderer Name in der Host-Kopfzeile endet am Türsteher (404, fluvo antwortete
+// 421), ein Verbindungsaufbau ohne oder mit fremdem Namen (SNI) wird abgelehnt.
+async function checkDomainBinding(httpsPort) {
+  const findings = [];
+  const foreignHost = await httpsGet('127.0.0.1', httpsPort, {
+    hostHeader: 'other.fluvo-check.localhost',
+    servername: HOST,
+  });
+  if (foreignHost !== 404) findings.push(`fremder Rechnername: Status ${foreignHost}, erwartet 404`);
+  const noSni = await httpsGet('127.0.0.1', httpsPort, { servername: '' });
+  if (noSni !== 0) findings.push(`ohne SNI: Status ${noSni}, erwartet Abbruch beim Verbindungsaufbau`);
+  const foreignSni = await httpsGet('127.0.0.1', httpsPort, {
+    servername: 'other.fluvo-check.localhost',
+  });
+  if (foreignSni !== 0) {
+    findings.push(`fremde SNI: Status ${foreignSni}, erwartet Abbruch beim Verbindungsaufbau`);
+  }
+  return findings;
 }
 
 async function checkConnections(httpsPort) {
@@ -623,7 +684,7 @@ async function checkHostAddresses(httpsPort) {
 
 async function checkLogs(secrets) {
   const logs = (await compose(['logs', '--no-color', 'app', 'proxy'])).stdout;
-  const addresses = { CLIENT_V4, CLIENT_V6, SPOOFED };
+  const addresses = { CLIENT_V4, CLIENT_V6, SPOOFED, HOST };
   if (HOST_ADDRESSES) {
     addresses.OUTSIDE_V4 = OUTSIDE.clientV4;
     addresses.OUTSIDE_V6 = OUTSIDE.clientV6;
@@ -789,6 +850,9 @@ try {
     timeoutMs: (UP_TIMEOUT_S + 30) * 1000,
   });
   await step('/api/health 200 durch den Türsteher (HTTPS)', () => checkHealth(httpsPort));
+  await step('Nur der eigene Rechnername: fremder Host 404, ohne passende SNI kein TLS', () =>
+    checkDomainBinding(httpsPort),
+  );
   await step('Datenbank: aus dem Netz database nur fluvo_app', () => checkConnections(httpsPort));
   await step('Anmeldung aus falschem Netz und postgres über TCP abgelehnt', () =>
     checkRejectedLogins(postgis, secrets),
@@ -819,7 +883,7 @@ try {
   }
   if (SERVE) {
     console.log(
-      `\nfluvo läuft unter https://localhost:${httpsPort} (eigenes Zertifikat des Türstehers).`,
+      `\nfluvo läuft unter https://${HOST}:${httpsPort} (Wegwerf-Zertifikat, Warnung im Browser).`,
     );
     console.log('Strg+C beendet die Vorführung und räumt alles ab.');
     // Ein offener Zeitgeber hält den Prozess am Leben; ein leeres Versprechen allein beendete Node (Code 13)
