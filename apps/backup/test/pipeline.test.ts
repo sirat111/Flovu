@@ -1,8 +1,11 @@
+import type { SpawnOptions } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { EventEmitter, once } from 'node:events';
 import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
+import { PassThrough, type Readable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ageCommand,
@@ -13,6 +16,7 @@ import {
   type Command,
   type PipelineCommands,
   type PipelineResult,
+  type Spawn,
 } from '../src/pipeline.ts';
 
 // Die Pipeline mit echten Kindprozessen, aber ohne Postgres und ohne age: Ersatz-Programme sind Node
@@ -224,6 +228,357 @@ describe('runPipeline — failures', () => {
     const result = failure(await runPipeline({ commands: happy(), partialPath }));
     expect(result.step).toBe('write');
     expect(await readFile(partialPath, 'utf8')).toBe('left-over-content');
+  });
+});
+
+// Fester Puffer der Eingangsleitung, wie der volle Puffer einer echten Leitung. Ohne ihn hinge der
+// Rückstau am Standardpuffer von Node, und der wechselt zwischen Versionen (16 KiB oder 64 KiB).
+const INPUT_BUFFER = 16 * 1024;
+
+// Eingangsleitung wie ein Socket von Node: Nach `destroy` kommt `close` erst nach einem Umlauf der
+// Ereignisschleife. In diesem Fenster hängt `pipe` noch dran, Schreiben geht still ins Leere, und ein
+// `end()` setzt `writableEnded` — die Leitung wird aber nie `finished`.
+class SocketLikeInput extends PassThrough {
+  constructor() {
+    super({ emitClose: false, highWaterMark: INPUT_BUFFER });
+  }
+
+  override _destroy(error: Error | null, callback: (error?: Error | null) => void): void {
+    super._destroy(error, (result) => {
+      callback(result);
+      setImmediate(() => this.emit('close'));
+    });
+  }
+}
+
+// Ersatz-Kindprozesse im Speicher: Der Test bestimmt, in welcher Reihenfolge die Prozesse ihr Ende
+// melden, ohne Wartezeiten. Wie Node schließt das Ende die Eingangsleitung, meldet dann `exit` und
+// erst `close`, wenn auch Ausgabe und Fehlerausgabe zu sind.
+class FakeChild extends EventEmitter {
+  readonly stdin: SocketLikeInput | null;
+  readonly stdout: PassThrough | null;
+  readonly stderr = new PassThrough();
+  exitCode: number | null = null;
+  signalCode: NodeJS.Signals | null = null;
+
+  constructor(stdio: SpawnOptions['stdio']) {
+    super();
+    const piped = (i: number): boolean => Array.isArray(stdio) && stdio[i] === 'pipe';
+    this.stdin = piped(0) ? new SocketLikeInput() : null;
+    this.stdout = piped(1) ? new PassThrough() : null;
+  }
+
+  kill(signal?: NodeJS.Signals | number): boolean {
+    if (this.exitCode !== null || this.signalCode !== null) return false;
+    setImmediate(() => this.end(null, typeof signal === 'string' ? signal : 'SIGKILL'));
+    return true;
+  }
+
+  // Ausgabe nur, solange die Ausgabeleitung offen ist; ein abgebrochener Prozess schreibt nichts mehr.
+  output(data: Buffer, last: boolean): void {
+    if (this.stdout === null || this.stdout.writableEnded) return;
+    if (last) this.stdout.end(data);
+    else this.stdout.write(data);
+  }
+
+  end(code: number | null, signal: NodeJS.Signals | null = null): void {
+    if (this.exitCode !== null || this.signalCode !== null) return;
+    this.exitCode = code;
+    this.signalCode = signal;
+    this.stdin?.destroy();
+    this.emit('exit', code, signal);
+    const outputs = [this.stdout, this.stderr].filter((s): s is PassThrough => s !== null);
+    for (const output of outputs) {
+      if (!output.writableEnded) output.end();
+      // Liest niemand mehr (abgekoppelt), läuft der Rest ins Leere, damit die Leitung zugeht.
+      if (output.readableFlowing !== true) output.resume();
+    }
+    void Promise.all(outputs.map(closed)).then(() => this.emit('close', code, signal));
+  }
+}
+
+const closed = (stream: Readable): Promise<void> =>
+  stream.closed ? Promise.resolve() : once(stream, 'close').then(() => undefined);
+const ended = (child: FakeChild): Promise<void> =>
+  child.exitCode !== null || child.signalCode !== null
+    ? Promise.resolve()
+    : once(child, 'exit').then(() => undefined);
+async function readAll(stream: Readable | null): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  if (stream === null) return Buffer.alloc(0);
+  try {
+    for await (const chunk of stream) chunks.push(Buffer.from(chunk));
+  } catch (error) {
+    // Schließt die Pipeline die Leitung beim Abbruch, endet ein echter Prozess einfach; das Ende meldet
+    // dann `kill`, nicht der Ablauf des Ersatzes.
+    if (!(
+      error instanceof Error &&
+      'code' in error &&
+      error.code === 'ERR_STREAM_PREMATURE_CLOSE'
+    )) {
+      throw error;
+    }
+  }
+  return Buffer.concat(chunks);
+}
+
+// Liest wie pg_restore nur, was er braucht, und hört ohne Fehler auf (die Leitung bleibt heil).
+async function readUpTo(self: FakeChild, limit: number): Promise<void> {
+  let received = 0;
+  for await (const chunk of self.stdin?.iterator({ destroyOnReturn: false }) ?? []) {
+    received += Buffer.byteLength(chunk);
+    if (received >= limit) return;
+  }
+}
+
+type FakeChildren = Record<'dump' | 'encrypt' | 'restore', FakeChild>;
+type Behaviour = (self: FakeChild, all: FakeChildren) => Promise<void>;
+const FAKE_COMMANDS: PipelineCommands = {
+  dump: { command: 'dump', args: [], env: {} },
+  encrypt: { command: 'encrypt', args: [], env: {} },
+  restore: { command: 'restore', args: [], env: {} },
+};
+
+// Startet die Abläufe der Ersatz-Prozesse erst, wenn die Pipeline alle drei verbunden hat.
+function fakeSpawn(behaviour: Record<keyof FakeChildren, Behaviour>): {
+  spawn: Spawn;
+  done: Promise<void>;
+} {
+  const started: Partial<FakeChildren> = {};
+  let settle: { resolve: () => void; reject: (error: unknown) => void } | undefined;
+  const done = new Promise<void>((resolve, reject) => (settle = { resolve, reject }));
+  const spawn: Spawn = (command, _args, options) => {
+    const child = new FakeChild(options.stdio);
+    if (command === 'dump' || command === 'encrypt' || command === 'restore') {
+      started[command] = child;
+    }
+    const { dump, encrypt, restore } = started;
+    if (dump && encrypt && restore) {
+      const all = { dump, encrypt, restore };
+      setImmediate(() => {
+        // Ein Fehler im Ersatz selbst lässt `done` scheitern, statt unterzugehen.
+        Promise.all(
+          (['dump', 'encrypt', 'restore'] as const).map((step) => behaviour[step](all[step], all)),
+        ).then(
+          () => settle?.resolve(),
+          (error: unknown) => settle?.reject(error),
+        );
+      });
+    }
+    return child;
+  };
+  return { spawn, done };
+}
+
+// Pipeline und Abläufe der Ersatz-Prozesse zusammen abwarten: Scheitert eine Vorbedingung in einem
+// Ablauf, endet der Test sofort mit dieser Meldung statt an der Zeitgrenze.
+async function runFake(spawn: Spawn, done: Promise<void>): Promise<PipelineResult> {
+  const [result] = await Promise.all([
+    runPipeline({ commands: FAKE_COMMANDS, partialPath, spawn }),
+    done,
+  ]);
+  return result;
+}
+
+const FAKE_DUMP = Buffer.from('fake-dump-bytes-'.repeat(8));
+
+const encryptsToEnd: Behaviour = async (self) => {
+  self.output(xor(await readAll(self.stdin)), true);
+  self.end(0);
+};
+const consumesToEnd: Behaviour = async (self) => {
+  await readAll(self.stdin);
+  self.end(0);
+};
+
+describe('runPipeline — order of process ends', () => {
+  it('succeeds when encrypt and probe report their end before the dump does', async () => {
+    const { spawn, done } = fakeSpawn({
+      dump: async (self, all) => {
+        self.output(FAKE_DUMP, true);
+        await Promise.all([ended(all.encrypt), ended(all.restore)]);
+        self.end(0);
+      },
+      encrypt: encryptsToEnd,
+      restore: consumesToEnd,
+    });
+    const result = await runFake(spawn, done);
+    expect(result).toEqual({
+      ok: true,
+      bytes: FAKE_DUMP.length,
+      sha256Base64: sha256(xor(FAKE_DUMP), 'base64'),
+    });
+    expect((await readFile(partialPath)).equals(xor(FAKE_DUMP))).toBe(true);
+  });
+
+  it('reports the dump when it fails after encrypt and probe have ended', async () => {
+    const { spawn, done } = fakeSpawn({
+      dump: async (self, all) => {
+        self.output(FAKE_DUMP, true);
+        await Promise.all([ended(all.encrypt), ended(all.restore)]);
+        self.stderr.write(ERROR_LINE);
+        self.end(3);
+      },
+      encrypt: encryptsToEnd,
+      restore: consumesToEnd,
+    });
+    const result = failure(await runFake(spawn, done));
+    expect(result.step).toBe('dump');
+    expect(result.code).toBe(3);
+    expect(existsSync(partialPath)).toBe(false);
+  });
+
+  it('fails as encrypt when it ends with 0 and the rest of the stream arrives before its pipe closed', async () => {
+    const { spawn, done } = fakeSpawn({
+      dump: async (self, all) => {
+        // Rest und Ende kommen im selben Umlauf wie das Ende von age, also vor dem `close` seiner Leitung.
+        await ended(all.encrypt);
+        self.output(FAKE_DUMP, true);
+        await ended(all.restore);
+        self.end(0);
+      },
+      encrypt: async (self) => {
+        self.output(Buffer.alloc(0), true);
+        self.end(0);
+      },
+      restore: consumesToEnd,
+    });
+    const result = failure(await runFake(spawn, done));
+    expect(result.step).toBe('encrypt');
+    expect(result.code).toBe(0);
+    expect(existsSync(partialPath)).toBe(false);
+  });
+
+  it('succeeds when the probe ends with 0 after the last byte while the end of the dump is held back by encrypt', async () => {
+    // Größer als der Puffer der Eingangsleitung: Der Rückstau von age hält das Ende des Abzugs auf.
+    const big = Buffer.alloc(INPUT_BUFFER * 3, 'fake-dump-bytes-');
+    const { spawn, done } = fakeSpawn({
+      dump: async (self, all) => {
+        self.output(big, true);
+        await Promise.all([ended(all.encrypt), ended(all.restore)]);
+        self.end(0);
+      },
+      encrypt: async (self, all) => {
+        await ended(all.restore);
+        await encryptsToEnd(self, all);
+      },
+      // pg_restore liest das Ende nicht: Das Archiv endet mit dem letzten Datenblock.
+      restore: async (self, all) => {
+        await readUpTo(self, big.length);
+        // Vorbedingung: Das Ende des Abzugs hängt wirklich noch am Rückstau von age.
+        expect(all.dump.stdout?.readableEnded).toBe(false);
+        self.end(0);
+      },
+    });
+    const result = await runFake(spawn, done);
+    expect(result).toEqual({
+      ok: true,
+      bytes: big.length,
+      sha256Base64: sha256(xor(big), 'base64'),
+    });
+  });
+
+  it.each(['encrypt', 'restore'] as const)(
+    'fails as %s when it stopped reading, even if it reports its end after the dump',
+    async (broken) => {
+      const stopsReading: Behaviour = async (self, all) => {
+        self.stdin?.destroy(Object.assign(new Error('write EPIPE'), { code: 'EPIPE' }));
+        self.output(Buffer.alloc(0), true);
+        await ended(all.dump);
+        self.end(0);
+      };
+      const { spawn, done } = fakeSpawn({
+        dump: async (self) => {
+          self.output(FAKE_DUMP, false);
+          await new Promise((resolve) => setImmediate(resolve));
+          self.output(FAKE_DUMP, true);
+          self.end(0);
+        },
+        encrypt: broken === 'encrypt' ? stopsReading : encryptsToEnd,
+        restore: broken === 'restore' ? stopsReading : consumesToEnd,
+      });
+      const result = failure(await runFake(spawn, done));
+      expect(result.step).toBe(broken);
+      expect(existsSync(partialPath)).toBe(false);
+    },
+  );
+
+  it('fails as restore when it ends with 0 and more of the dump follows', async () => {
+    const { spawn, done } = fakeSpawn({
+      dump: async (self, all) => {
+        self.output(FAKE_DUMP, false);
+        await ended(all.restore);
+        self.output(FAKE_DUMP, true);
+        await ended(all.encrypt);
+        self.end(0);
+      },
+      encrypt: encryptsToEnd,
+      restore: async (self) => {
+        await readUpTo(self, FAKE_DUMP.length);
+        self.end(0);
+      },
+    });
+    const result = failure(await runFake(spawn, done));
+    expect(result.step).toBe('restore');
+    expect(result.code).toBe(0);
+  });
+
+  it('fails as encrypt when it ends with 0 while bytes of the dump are still queued for it', async () => {
+    // Größer als der Puffer der Eingangsleitung: Bytes warten noch in Node, wenn age endet.
+    const big = Buffer.alloc(INPUT_BUFFER * 3, 'fake-dump-bytes-');
+    const { spawn, done } = fakeSpawn({
+      dump: async (self, all) => {
+        self.output(big, true);
+        await Promise.all([ended(all.encrypt), ended(all.restore)]);
+        self.end(0);
+      },
+      // Erst wenn die Probe alles hat, hat Node jedes Byte auch in die Leitung von age geschrieben.
+      encrypt: async (self, all) => {
+        await ended(all.restore);
+        // Vorbedingung: Bytes warten noch in Node auf age, die Leitung ist nicht `finished`.
+        expect(self.stdin?.writableLength).toBeGreaterThan(0);
+        self.output(Buffer.alloc(0), true);
+        self.end(0);
+      },
+      restore: async (self) => {
+        await readUpTo(self, big.length);
+        self.end(0);
+      },
+    });
+    const result = failure(await runFake(spawn, done));
+    expect(result.step).toBe('encrypt');
+    expect(result.code).toBe(0);
+  });
+
+  it('stops at once instead of hanging when both receivers end with 0 while the dump is still writing', async () => {
+    const chunk = Buffer.alloc(16 * 1024, 'fake-dump-bytes-');
+    const { spawn, done } = fakeSpawn({
+      // Schreibt wie pg_dump weiter, solange Platz ist, und wartet sonst auf Platz oder das eigene Ende.
+      dump: async (self) => {
+        for (let i = 0; i < 64 && self.exitCode === null && self.signalCode === null; i++) {
+          if (self.stdout?.write(chunk) === false) {
+            await Promise.race([once(self.stdout, 'drain'), ended(self)]);
+          }
+        }
+        self.output(Buffer.alloc(0), true);
+        self.end(0);
+      },
+      encrypt: async (self, all) => {
+        await ended(all.restore);
+        await readUpTo(self, chunk.length);
+        // Vorbedingung: Der Abzug schreibt noch, wenn auch der zweite Empfänger endet.
+        expect(all.dump.stdout?.writableEnded).toBe(false);
+        self.output(Buffer.alloc(0), true);
+        self.end(0);
+      },
+      restore: async (self) => {
+        await readUpTo(self, chunk.length);
+        self.end(0);
+      },
+    });
+    const result = failure(await runFake(spawn, done));
+    expect(result.step).toBe('encrypt');
+    expect(existsSync(partialPath)).toBe(false);
   });
 });
 
