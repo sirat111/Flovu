@@ -1,14 +1,13 @@
 # Code-Übersicht — was im fluvo-Code steckt
 
-- **Stand:** 2026-11-17 · gepflegt vom Agenten `code-erklaerer`
-- **Für wen:** Sirat — in zwei Minuten sehen, welche Teile es gibt, wofür sie da sind, wie sie zusammenhängen und was fertig ist.
-- Hier steht **kein Verlauf**: der steht in den AP-Dateien und in Git.
+- **Stand:** 2026-11-16 · gepflegt vom Agenten `code-erklaerer`
+- **Für wen:** Sirat — in zwei Minuten sehen, welche Teile es gibt, wofür sie da sind, wie sie zusammenhängen und was fertig ist. Kein Verlauf: der steht in den AP-Dateien und in Git.
 
 ---
 
 ## 1. In einem Absatz
 
-fluvo kann heute eine **Speisekarte führen**, **Preise rechnen** (fester Code in ganzen Cent, nie die KI — Regel 5) und über den einen Kern-Befehl `createOrder` **Bestellungen annehmen**, egal über welchen Kanal (Regel 3). Ein Tablet wird über **Link oder Code** eingerichtet; danach wählt man **Annahme oder Inhaber**, beide mit Person + PIN. Im **Inhaberbereich** pflegt der Inhaber Karte, Zonen, Zeiten, Mitarbeiter und Geräte und schließt den Tag ab. Der Server lässt sich als fertiges **Paket** bauen und prüfen. Fällt Netz oder Server aus, heißt es **„auf Papier aufnehmen"**. **fluvo kassiert vorerst nicht** (ADR 0033). Jede Bestellung schreibt ihre Ereignisse in ein **Postfach**, das ein **Verteiler** an Fachmodule zustellt; das erste ist der **Bon-Druck**. **Noch nicht da** (§6): der Abhol-Weg des Druckers, Telefon, KI-Schalter, Zwischenschritte Küche/unterwegs, Mail-Dienst, Löschweg für Personendaten.
+fluvo kann eine **Speisekarte führen**, **Preise rechnen** (fester Code in Cent, nie die KI — Regel 5) und über den einen Kern-Befehl `createOrder` **Bestellungen annehmen**, von Telefon-KI oder von Hand (Regel 3). Ein Tablet wird per **Link oder Code** eingerichtet; dann Annahme oder Inhaber, beide mit Person + PIN. Der Inhaber pflegt Karte, Zonen, Zeiten, Mitarbeiter und Geräte und schließt den Tag ab. Jede quittierte Bestellung erreicht den **Bon-Drucker**, der seine Bons selbst abholt. Fällt Netz oder Server aus, heißt es **„auf Papier aufnehmen"**; **fluvo kassiert nicht** (ADR 0033). Für den Server-Betrieb gibt es das **Paket**, den **Türsteher**, die **Aufstellung** aller Dienste, einen **Meldeweg** für Fehler und die **automatische Sicherung** — in Docker geprüft, noch nicht ausgeliefert. Was fehlt, steht in §6.
 
 ---
 
@@ -17,95 +16,110 @@ fluvo kann heute eine **Speisekarte führen**, **Preise rechnen** (fester Code i
 ```mermaid
 flowchart TD
     CLIENT["Telefon-KI / Website (später)"]
-    WEBSTAFF["apps/web-staff"]
-    API["apps/api — Türsteher"]
+    TABLET["apps/web-staff"]
+    PRINTER["Bon-Drucker"]
+    PROXY["Türsteher (deploy/proxy)"]
+    API["apps/api — Server"]
     CORE["packages/core — Kern"]
     SCHEMAS["packages/schemas"]
     DB["packages/db"]
     MODULES["packages/modules/printing"]
-    PG["PostgreSQL in Docker"]
+    PG["PostgreSQL"]
+    BACKUP["apps/backup — Sicherung"]
+    SAFE["zweiter Ort (offen)"]
 
-    CLIENT -.->|"HTTP + Cookie"| API
-    WEBSTAFF -->|"ruft /api"| API
-    WEBSTAFF --> SCHEMAS
-    API -->|"Kern-Befehle · Verteiler-Takt"| CORE
+    CLIENT -.-> PROXY
+    TABLET -->|"HTTPS"| PROXY
+    PRINTER -->|"holt Bons"| PROXY
+    PROXY --> API
+    TABLET --> SCHEMAS
+    API --> CORE
+    API --> MODULES
     API --> DB
-    CORE -->|"ADR 0020"| DB
     CORE -->|"Ereignisse"| MODULES
-    CORE --> SCHEMAS
-    DB --> SCHEMAS
-    MODULES --> CORE
-    MODULES --> SCHEMAS
+    CORE --> DB
     MODULES --> DB
-    DB -->|"als fluvo_app"| PG
+    DB --> SCHEMAS
+    DB -->|"fluvo_app"| PG
+    BACKUP -->|"nur lesen"| PG
+    BACKUP -.->|"verschlüsselt"| SAFE
 ```
 
-Der gestrichelte Client ist **geplant**; der Kern darf die Datenbank benutzen, nie umgekehrt.
+Gestrichelt heißt geplant oder noch nicht angeschlossen. Der Kern darf die Datenbank benutzen, nie umgekehrt.
 
-**Als Restaurant gedacht:** `apps/api` ist der **Tresen mit Türsteher**, der im Takt den **Verteiler** ruft; `packages/core` die **Küchenleitung**; `packages/schemas` das **Formular-Set**; `packages/db` das **Lager mit einer Tür**; `packages/modules` die **Stationen** (gebaut ist der Drucker); `apps/web-staff` der **Arbeitsplatz am Tresen** mit Tür ins **Büro des Inhabers**.
+**Als Restaurant gedacht:** Der **Türsteher** am Eingang lässt nur durch die verschlossene Tür herein und bremst Drängler. `apps/api` ist der **Tresen**, `packages/core` die **Küchenleitung**, `packages/schemas` das **Formular-Set**, `packages/db` das **Lager mit einer Tür**, `packages/modules` die **Stationen** (gebaut: der Drucker), `apps/web-staff` der **Arbeitsplatz am Tresen** mit Tür ins **Büro des Inhabers**. `apps/backup` ist der **Nachtdienst**: kopiert das Bestellbuch, liest die Kopie probehalber und bringt sie verschlossen außer Haus.
 
 ---
 
 ## 3. Die Bausteine einzeln
 
-### `apps/api` — der Server mit Türsteher
+### `apps/api` — der Server
 
-- *Wofür:* Die einzige Tür von außen: prüft jede Anfrage, nimmt Restaurant, Rolle und Person aus der Sitzung und reicht an den Kern weiter. Ohne ihn kein Weg vom Tablet zu den Daten.
-- *Was drin ist:* Server-Start (`pnpm serve`, HTTPS fürs Tablet); strenge Browser-Sicherheitsregeln und das gerätegebundene Sitzungs-Cookie (max. 24 Stunden); ein Protokoll nur aus IDs und Fehlertyp (Regel 8); **Drosseln** gegen zu häufige Anfragen (429, je Serverprozess, kein Redis), vor Anmeldung und Einlösen schon je Absender-Adresse; die **Erreichbarkeitsprüfung** `GET /api/health`. Hier läuft auch der **Verteiler-Takt** (`dispatch-loop.ts`), eine Schleife neben den Routen, kein eigener Dienst; `modules.ts` meldet das Druck-Modul an.
-- *Routen:* `orders.ts` für alles rund um die Bestellung samt Ausfall-Lesestand. `invitations.ts` löst den Einrichtungs-Link ein, setzt den Inhaber-PIN und registriert das Tablet ([ADR 0050](decisions/0050-anmeldung-bereichswahl-geraeteeinrichtung.md)); den Link erzeugt im Piloten der Betreiber. Hinter dem **Inhaber-Türsteher** `requireOwner` (sonst 403) stehen die Routen für Karte, Zonen, Öffnungszeiten, Personen und Geräte, Tageszahlen und Protokoll. „Von der Karte nehmen" darf auch die Annahme. Kassieren fehlt.
-- *Regeln:* Regel 3 (eine Tür für alle Kanäle), Regel 6 (Restaurant nur aus der Sitzung), Regel 8 (Suchbegriffe und Namen nie in Adresse oder Protokoll).
+- *Wofür:* Der einzige Weg zu den Daten: prüft jede Anfrage, nimmt Restaurant, Rolle und Person aus der Sitzung und reicht an den Kern weiter.
+- *Was drin ist:* Start (`pnpm serve`) mit **Startprüfung**: ohne Datenbank oder mit fehlender Migration kein Start. Zwei Betriebsarten: direkt mit eigenem HTTPS (am Rechner) oder `proxy` hinter dem Türsteher (`proxy.ts`) — Klartext nur im inneren Netz, die Absender-Adresse glaubt er nur dem Türsteher. Dazu Sicherheitsregeln für den Browser, das Sitzungs-Cookie (max. 24 Stunden), ein Protokoll nur aus IDs, **Drosseln** (429, je Serverprozess, auch beim Lesen, je Absender schon vor Datenbank und PIN), `GET /api/health` und der **Verteiler-Takt**.
+- *Routen:* Bestellungen samt Ausfall-Lesestand; Einrichtungs-Link einlösen; hinter der **Inhaber-Sperre** `requireOwner` (sonst 403) Karte, Zonen, Zeiten, Personen, Geräte, Tageszahlen, Protokoll. `cloudprnt.ts` ist der **Abhol-Weg** des Druckers. `client-errors.ts` nimmt Fehlermeldungen angemeldeter Tablets an.
+- *Meldeweg* (`error-report/`, [ADR 0060](decisions/0060-fehler-meldeweg-ohne-sentry.md)): Fehler von Server und Tablet laufen an einen **Meldepunkt**; hinaus geht nur eine feste Liste von Kennungen, nie ein Fehlertext. Nach einem unbehandelten Fehler endet der Prozess, Docker startet ihn neu. Heute landet alles nur im Server-Protokoll; die Nachricht an einen **Wächter** ist gebaut, ein Wächter-Dienst aber nicht gewählt.
+- *Betreiber-Befehle* (`ops/`): `pnpm tenant:create`, `pnpm onboard` (Restaurant aus CSV-Dateien), `pnpm printer:register` (zeigt den Drucker-Schlüssel einmal), `pnpm dispatch:requeue` (gescheiterte Zustellungen neu anstoßen), `pnpm streets:import` (Straßenliste einspielen), `migrate.ts` (spielt auf dem Server die Migrationen ein).
+- *Regeln:* Regel 3 (eine Tür für alle Kanäle), Regel 6 (Restaurant nur aus der Sitzung), Regel 8 (keine Namen oder Adressen im Protokoll).
 
 ### `apps/web-staff` — Annahme und Inhaberbereich
 
-- *Wofür:* Die App im Browser des Tablets. Sie zeigt an und schickt Befehle; was erlaubt ist, was kostet und welcher Stand gilt, entscheidet der Server. Sie ist aus kleinen Bausteinen je Bildschirm und Schritt gebaut.
-- *Vor der Arbeit:* die **Einrichtungsseite** (`activation/`), die **Bereichswahl** (`area/`, gibt keine Rechte), dann Person + PIN mit sichtbarer PIN-Sperre.
-- *Grundausstattung:* jede Server-Antwort mit Zod geprüft; die **Verbindungs-Ampel** „kein Netz → auf Papier", ohne Warteschlange ([ADR 0045](decisions/0045-verbindungs-und-stoerungserkennung-tablet-app.md)); die **App-Aktualisierung** (`pwa/`) stört nie eine offene Eingabe. Der **Ausfall-Lesestand** (`outage/`, [ADR 0051](decisions/0051-offline-lesestand-annahme-indexeddb.md)) hält offene Bestellungen im Gerätespeicher: nach Neustart ohne Netz lesbar, nichts tun.
-- *Die Annahme:* **Übersicht** (dringendste oben; Quittieren, Beenden, Stornieren, Notiz, Zeit umstellen, Adresse nachtragen); **„Bestellung ändern"** (`amend/`) als neue Fassung, bei der Unverändertes stehen bleibt; **„Heute"** (Filter, Suche, Verlauf ohne Beträge); **„Neue Bestellung"** (bis zu drei Zettel, Positionsblatt, Zone beim Namen, Straßenvorschläge, Dauer oder Vorbestellung). Beträge nur vom Server; angelegt mit **Idempotenz-Schlüssel** ([ADR 0043](decisions/0043-genau-einmal-anlegen-tablet-app.md)); ein **Tipp-Schutz** fängt Doppeltipps ab.
-- *Der Inhaberbereich* (`owner/`), erst beim Betreten nachgeladen: **Übersicht** (Tageszahlen, **Summe laut Bons**, offene Vortage); **Tagesabschluss** (Storno und „nicht abgeholt" je Person mit Namen, [ADR 0052](decisions/0052-namen-im-tagesabschluss.md); nichts schließt von selbst); **Speisekarte** (Gerichte, **Kategorien** mit eigenen **Größen** [ADR 0054](decisions/0054-groessen-je-kategorie.md), **Extras**, **Pflicht-Auswahl** [ADR 0055](decisions/0055-pflichtauswahl-am-gericht.md), Zutaten mit Ausgleich, **Umhängen**); **Lieferzonen** ([ADR 0053](decisions/0053-lieferzone-benannter-ortsteil.md); Hinweis je PLZ ohne Straßenvorschläge); **Öffnungszeiten** (mehrere Fenster, über Mitternacht, Urlaub); **Mitarbeiter und Geräte**; **Protokoll**.
-- *Regeln:* Regel 2 (nur `@fluvo/schemas`, nie der Kern — maschinell gesichert); Regel 5 (die App rechnet nie); Regel 8 (keine Kundendaten in Adresse/Konsole); Regel 9 (Karte und Orte nur vom Server).
+- *Wofür:* Die App im Browser des Tablets. Sie zeigt an und schickt Befehle; was erlaubt ist, was kostet und welcher Stand gilt, entscheidet der Server.
+- *Grundausstattung:* Einrichtungsseite, **Bereichswahl**, Person + PIN; jede Server-Antwort mit Zod geprüft; die **Verbindungs-Ampel** ohne Warteschlange; Aktualisierung, die keine offene Eingabe stört; der **Ausfall-Lesestand**; `error-report/` meldet Fehler als feste Kennungen und verwirft sie ohne Netz.
+- *Die Annahme:* **Übersicht** (dringendste oben; Quittieren, Beenden, Stornieren, Notiz, Zeit, Adresse); **„Bestellung ändern"** als neue Fassung; **„Heute"** (Filter, Suche, Verlauf ohne Beträge); **„Neue Bestellung"** (bis zu drei Zettel, Zone beim Namen, Straßenvorschläge, Dauer oder Vorbestellung), angelegt mit **Idempotenz-Schlüssel** und Schutz vor Doppeltipps.
+- *Der Inhaberbereich* (`owner/`): **Übersicht** (Tageszahlen, Summe laut Bons, offene Vortage, abhakbarer Hinweis auf unvollständig gespeicherte Bestellungen); **Tagesabschluss** (Storno und „nicht abgeholt" je Person; nichts schließt von selbst); **Speisekarte** (Gerichte, Kategorien mit Größen, Extras, Pflicht-Auswahl, Zutaten mit Ausgleich, Umhängen); **Lieferzonen** (Hinweis bei PLZ ohne Straßenvorschläge); **Öffnungszeiten** (auch über Mitternacht, Urlaub); **Mitarbeiter und Geräte**; **Protokoll**.
+- *Regeln:* Regel 2 (nur `@fluvo/schemas`, nie der Kern — maschinell gesichert); Regel 5 (die App rechnet nie); Regel 8; Regel 9 (Karte nur vom Server).
 
 ### `packages/core` — der Kern
 
 - *Wofür:* Alle fachlichen Entscheidungen — Preise, erlaubte Zustände, wohin und bis wann geliefert wird, was die Karte enthält. Ohne ihn müsste jede Tür eigene Regeln haben.
-- *Rechnen:* Positionen einfrieren, Aufpreise von Extras und Wahl, Liefergebühr, Mindestwert. **„Ohne" mit Ausgleich** ([ADR 0049](decisions/0049-ohne-zutaten-ausgleich.md)): eine weggelassene Zutat gleicht nur zugefügte Extras aus. **Die eine Rechnung** `quoteOrder` nutzen Anlegen, Vorschau und Ändern ([ADR 0040](decisions/0040-quoteorder-eine-rechnung.md)). Mindestwert-Ausnahme und Gesamtpreis von Hand nur durch Angemeldete.
-- *Bestellung:* annehmen (gleicher Schlüssel, dieselbe Bestellung); **Zone zuordnen** über PLZ und Zonennamen, nie geraten; Öffnungszeit für alle Arten gleich; ändern als neue Fassung, Unverändertes bleibt eingefroren; die **Zustandsmaschine**, nur vorwärts.
-- *Pflege:* Gerichte, Kategorien, Größen, Extras, Wahlgruppen, Zutaten, Lieferzonen, Öffnungszeiten, Personen und Geräte. Jeder Befehl prüft die Rolle selbst, protokolliert nur mit IDs und archiviert statt zu löschen; alte Bestellungen tragen ihre Werte eingefroren. Ein neuer PIN beendet sofort alle offenen Anmeldungen der Person.
-- *Karte importieren:* `plan-menu-import.ts` prüft vier CSV-Dateien und ergibt einen geordneten Plan oder alle Fehler auf einmal, ohne Datenbank; `import-menu.ts` schreibt einen geprüften Plan über dieselben Kartenbefehle in eine **leere** Karte ([ADR 0057](decisions/0057-speisekarte-import.md)). Aufgerufen wird beides über `pnpm onboard` (§4).
-- *Ereignisse verteilen:* Der Verteiler `dispatch-pass.ts` liest je Restaurant die offenen **Postfach**-Einträge (`event_dispatch`) und gibt sie der Reihe nach an die Module (`entitlement.ts` schaltet frei, heute immer). Nach mehreren Fehlversuchen endet ein Eintrag als „failed", der Rest läuft weiter.
-- *Lesewege:* Übersicht, „Heute", Verlauf (nie mit Beträgen), Ausfall-Lesestand, Tageszahlen, das **Inhaber-Protokoll**, Straßenvorschläge und PLZ ohne Zone; Personalnamen kommen erst beim Lesen dazu, nur für den Inhaber.
-- *Tagesabschluss* nur, wenn nichts Fälliges offen ist; ein abgeschlossener Tag nimmt keine Bestellung mehr an (`day_closed`), ein künftiger lässt sich nicht abschließen (`future_day`). **Ruht** (ADR 0033): Schicht und Kassensturz. Uhr, IDs und Zufall werden hereingereicht (testbar).
+- *Rechnen:* Positionen einfrieren, Aufpreise, Liefergebühr, Mindestwert, „Ohne" mit Ausgleich; **die eine Rechnung** `quoteOrder` für Anlegen, Vorschau und Ändern.
+- *Bestellung:* annehmen (gleicher Schlüssel, dieselbe Bestellung); Zone über PLZ und Zonennamen, nie geraten; Öffnungszeit für alle Arten gleich; ändern als neue Fassung; die **Zustandsmaschine**, nur vorwärts.
+- *Pflege:* Karte, Zonen, Zeiten, Personen und Geräte. Jeder Befehl prüft die Rolle selbst, protokolliert nur mit IDs und archiviert statt zu löschen. Ein neuer PIN beendet alle Anmeldungen der Person. Der **Karten-Import** prüft vier CSV-Dateien und füllt damit eine leere Karte ([ADR 0057](decisions/0057-speisekarte-import.md)).
+- *Ereignisse verteilen:* `dispatch-pass.ts` gibt die offenen **Postfach**-Einträge an die Module. Scheitert eines, wird nur seine Wirkung zurückgerollt und erneut versucht; nach mehreren Versuchen endet der Eintrag als „failed".
+- *Lesen und Tag:* Übersicht, „Heute", Verlauf ohne Beträge, Lesestand, Tageszahlen, **Inhaber-Protokoll**; Namen nur für den Inhaber. Nach dem Tagesabschluss nimmt der Tag nichts mehr an. **Ruht** (ADR 0033): Schicht und Kassensturz. Uhr, IDs und Zufall werden hereingereicht (testbar).
 - *Regeln:* Regel 3 (kennt keine Kanäle), Regel 4, Regel 5 (alles Rechnen hier), Regel 7 (Log nur lesen oder anfügen).
 
 ### `packages/schemas` — die Datenformen
 
 - *Wofür:* Die eine Beschreibung jeder Datenform (Zod); Server und App prüfen gegen dieselbe Vorlage. Fehlte sie, würde jeder Teil „Bestellung" anders verstehen.
-- *Was drin ist:* Grundformen (Geld als `Cents`, Idempotenz-Schlüssel), Karte, Bestellung (nur die Auswahl, nie ein Betrag), Zonen, Zeiten, Personen, Geräte, die Straßen-CSV (Fehler mit Zeile, nie mit Wert) und die Formen aller Routen.
-- *Regeln:* „Eine Definition je Datenform" und Regel 8 (kein Rufnummern-Feld in Listen, keine Beträge im Verlauf).
+- *Was drin ist:* Grundformen (`Cents`, Idempotenz-Schlüssel), Karte, Bestellung (nur die Auswahl, nie ein Betrag), Zonen, Zeiten, Personen, Geräte, Druckaufträge, alle Routen; die **Fehlermeldung** mit festen Listen erlaubter Fehlerarten; die **TLS-Einstellung zur Datenbank** (`off` oder `verify-full`; verschlüsseln, ohne zu prüfen, ist nicht wählbar).
+- *Regeln:* „Eine Definition je Datenform" und Regel 8 (keine Rufnummer in Listen, kein Freitext in Fehlermeldungen).
 
 ### `packages/db` — der Datenbank-Zugang
 
 - *Wofür:* Die einzige Tür zur Datenbank; ohne sie könnte Code an der Mandantentrennung vorbei lesen.
-- *Was drin ist:* `withTenant` — Transaktion öffnen, Restaurant per `SET LOCAL` festlegen, dann arbeiten. Der **Pool** wirft eine Leitung nach einem Fehler weg. Der Schreiber fürs Ereignis-Log legt in einem Schritt auch die **Postfach-Zeile** (`event_dispatch`) an, damit der Verteiler nie eines verpasst. Die Migrationen 0000–0038: jede Tabelle mit Zeilen-Sicherheit und spaltengenauen Rechten, nirgends Löschen für die Laufzeitrolle; dazu die **Druckauftrags-Tabelle** `print_jobs` mit dem Drucker als Gerät der Art `printer`. Prüfregeln halten jede Summe gekennzeichnet oder exakt berechnet. Die **Straßenliste** schreibt nur die Import-Rolle, in Stapeln.
+- *Was drin ist:* `withTenant` — Transaktion öffnen, Restaurant per `SET LOCAL` festlegen, dann arbeiten. Der **Pool** wirft eine Leitung nach einem Fehler weg und spricht auf Wunsch TLS. Wer ins Ereignis-Log schreibt, legt im selben Schritt die Postfach-Zeile an. `migration-state.ts` liefert die Startprüfung, `maintenance/` spielt Migrationen und Straßenliste als `fluvo_migrator` ein. Migrationen 0000–0040: jede Tabelle mit Zeilen-Sicherheit und spaltengenauen Rechten, nirgends Löschen für die Laufzeitrolle. Prüfregeln halten jede Summe gekennzeichnet oder exakt berechnet.
 - *Regeln:* Regel 6 (Mandantentrennung doppelt) und Regel 7 (Log unveränderlich, über Rechte erzwungen).
 
 ### `packages/modules` — die Fachmodule
 
-- *Wofür:* Die Stationen (Telefon, Druck, Küche), angehängt über die Ereignisse des Kerns. Die erste ist der **Bon-Druck** (`printing/`).
-- *Druck-Modul:* meldet sich beim Verteiler an und reagiert auf „Bestellung angelegt". Es legt Druckaufträge nur an, wenn die Bestellung **quittiert** ist — das trifft die Handanlage, nicht eine rohe KI-Bestellung (Regel 3: am Merkmal, nicht am Kanal); gedruckt auf dem ältesten Drucker. Weitere Teile setzen den Bon in Zeichen und Befehle des Star-Bondruckers um (Fremdschriften werden „?").
-- *Was noch fehlt:* der Weg, über den der Drucker seine Aufträge **abholt und bestätigt** — dafür gibt es keine Route; sie sammeln sich in der Tabelle. Außerdem nur Erstdruck, kein Nachdruck.
-- *Regeln:* Regel 2 (nur `core`, `schemas`, `db`, nie ein anderes Modul); Regel 8 (keine Personendaten in Fehlercodes).
+- *Wofür:* Die Stationen (Telefon, Druck, Küche), angehängt über die Ereignisse des Kerns. Gebaut ist der **Bon-Druck** (`printing/`).
+- *Druck-Modul:* legt Druckaufträge nur für **quittierte** Bestellungen an — das trifft die Handanlage, nicht eine rohe KI-Bestellung (am Merkmal, nicht am Kanal). Beim Abholen entsteht der Bon aus dem heutigen Stand, im Zeichensatz des Druckers (Fremdschriften werden „?"). Gedruckt zählt erst nach der Bestätigung; „Papier leer" bietet den Bon erneut an. Der Hersteller (heute Star) steckt hinter dem Adapter `PrintProvider`.
+- *Was fehlt:* nur Erstdruck; geänderter Bon und Nachdruck haben noch kein Layout.
+- *Regeln:* Regel 2 (nie ein anderes Modul); Regel 8; Regel 10 (Drucker austauschbar).
+
+### `apps/backup` — die Sicherung
+
+- *Wofür:* Ein eigener Container, der die Datenbank nach Zeitplan sichert. Ohne ihn gäbe es nur Sicherungen von Hand auf demselben Laufwerk.
+- *Ein Lauf:* Abzug mit der nur lesenden Rolle `fluvo_backup`. Derselbe Datenstrom geht zugleich in `age` (verschlüsselt; der Server kennt nie den Öffnungsschlüssel) und in die **Wegwerf-Probe**, die ihn zurückspielt und Inhalt und Rechte prüft. Nur ein geprüfter, am **zweiten Ort** angekommener Abzug zählt. Dort darf der Container nur neu anlegen, nie überschreiben oder löschen; im eigenen Ordner räumt er nach Frist auf, die jüngste Sicherung bleibt.
+- *Was drin ist:* `serve` (Zeitplan, Verpasstes wird einmal nachgeholt) und `once` (vor einem Update); eine Sperre gegen Doppelläufe; Ablage über **S3** oder „nur lokal"; ein **Lebenszeichen** an den Wächter.
+- *Noch Platzhalter:* Speicher-Anbieter und Wächter sind nicht gewählt — bis dahin bleibt die Sicherung auf dem Server, und niemand wird alarmiert.
+- *Regeln:* die einzige Ausnahme von `withTenant`, nur lesend und nur im Adapter-Ordner; die Probe prüft Regel 6 und 7 an der Kopie.
 
 ---
 
 ## 4. Die Werkzeuge drumherum
 
-- **Datenbank in Docker:** echtes PostgreSQL (`pnpm db:up`); Tests laufen als `fluvo_app`, damit die Zeilen-Sicherheit greift.
-- **Tests:** Vitest (`pnpm test`, `pnpm test:db`), Playwright im Browser (`pnpm test:e2e`), axe für Barrierefreiheit. DB- und Browser-Tests nie gleichzeitig.
-- **Wächter:** `pnpm depcruise` meldet verbotene Importe, `pnpm check:traces` hält AP-Nummern aus dem Code, eine **Größenbremse** (`tools/lint-limits/`) deckelt Länge und Verschachtelung je Funktion; `pnpm test:coverage` misst die Abdeckung über alle Testprojekte; **Prettier** formatiert einheitlich.
-- **Pilot-Werkzeuge:** `tools/db-guard/` bricht `pnpm db:reset` ab, sobald „pilot" im Spiel ist, damit Pilotdaten nie gelöscht werden; `tools/pilot-db/` sichert die Pilot-Datenbank (`pnpm db:backup`) und prüft an einer Kopie das Zurückspielen (`pnpm db:restore-check`); `pnpm tenant:create` legt ein echtes Restaurant mit leerer Karte und erster Inhaber-Einladung an; `pnpm onboard` richtet ein Restaurant aus einem Kunden-Ordner mit fünf CSV-Dateien ein: prüfen, anlegen, Karte importieren, Inhaber einladen; `pnpm streets:import` spielt die Straßenliste (CSV aus `tools/osm-streets`) ein, ohne `--apply` nur als Probelauf, mit `--tenant` meldet er PLZ ohne Lieferzone.
-- **Das Paket (Image):** Das `Dockerfile` ist der Bauplan für einen fertig gepackten Umzugskarton, den ein Server nur auspacken und starten muss: `app` ist der Server samt Tablet-App, `ops` bringt dazu Migrationen und Betreiber-Befehle. Zugangsdaten kommen erst beim Start dazu; `.dockerignore` lässt nur Erlaubtes hinein, damit keine Kundendatei und kein Schlüssel mitrutscht. `pnpm check:image` prüft ein fertiges Paket (keine Admin-Rechte, keine fremden Dateien, Start, Erreichbarkeit, sauberes Ende); `pnpm image:serve` startet es hier am Rechner. GitHub baut und prüft beide Fassungen je Pull Request.
-- **`pnpm check`** fährt alle Prüfungen; dieselbe Kette läuft bei GitHub je PR.
-- **Vorführung:** `pnpm demo` spielt die wichtigsten Wege mit erfundenen Daten durch; am Gerät `pnpm seed`, dann `pnpm serve`.
+- **Datenbank in Docker:** echtes PostgreSQL (`pnpm db:up`); Tests laufen als `fluvo_app`. In einem Arbeitsordner ohne Umgebungsdatei fährt `pnpm check:throwaway` alles gegen eine Wegwerf-Datenbank.
+- **Tests:** Vitest (`pnpm test`, `pnpm test:db`), Playwright (`pnpm test:e2e`), axe für Barrierefreiheit.
+- **Prüfregeln:** `pnpm depcruise` meldet verbotene Importe, `pnpm check:traces` hält AP-Nummern aus dem Code, eine Größenbremse deckelt Funktionen, `pnpm check:docs` die Doku; **Prettier** formatiert.
+- **Pilot-Werkzeuge:** `tools/db-guard/` verhindert, dass `pnpm db:reset` Pilotdaten löscht; `tools/pilot-db/` sichert von Hand und prüft das Zurückspielen an einer Kopie.
+- **Das Paket (Image):** Das `Dockerfile` ist der Bauplan für einen fertig gepackten Umzugskarton in drei Fassungen: `app` (Server samt Tablet-App), `ops` (dazu Migrationen und Betreiber-Befehle) und `backup`. Zugangsdaten kommen erst beim Start dazu; `.dockerignore` lässt nur Erlaubtes hinein. `pnpm check:image` prüft ein Paket, `pnpm image:serve` startet es hier. GitHub baut und prüft bei Pull Requests; nach jedem Merge auf `main` lädt es `app` und `ops` in die **private Registry**.
+- **Der Türsteher** (`deploy/proxy/`, Traefik): einziger Eingang von außen. Er beendet die Verschlüsselung, setzt **HSTS**, schickt unverschlüsselte Aufrufe auf HTTPS oder weist sie bei `/api` ab, bremst je Absender (Drucker im eigenen Topf) und protokolliert keine Adressen. `pnpm check:proxy` prüft ihn in Docker, `pnpm proxy:serve` zeigt das Paket dahinter.
+- **Die Server-Aufstellung** (`deploy/server/compose.yml`): Bauplan des ganzen Servers — Türsteher, Programm, Datenbank, Sicherung mit Probe und ein **Betreiber-Container** auf Abruf. Jeder Dienst hängt nur in den Netzen, die er braucht; jede Datenbank-Rolle meldet sich nur aus ihrem Netz an (`pg_hba.conf`); kein Dienst als Admin; nur der Türsteher öffnet Ports. `secrets.example/` nennt nur die Namen der Zugangsdaten, `host/` die Einstellungen am Server. Ablauf: Datenbank hoch, Umbau per Betreiber-Container, dann alles hoch. `pnpm check:server` prüft die Dateien, `pnpm check:server-stack` stellt alles mit Wegwerf-Zugängen in Docker auf und prüft es im Betrieb, `pnpm server:serve` lässt es laufen.
+- **`pnpm check`** fährt die Prüfkette, auch bei GitHub je PR; Paket, Türsteher und Server prüft GitHub eigens, wenn ein PR sie berührt.
+- **Vorführung:** `pnpm demo`, `pnpm demo:meldeweg`, `pnpm demo:backup` (mit Attrappen für Speicher und Wächter); am Gerät `pnpm seed`, dann `pnpm serve`.
 
 ---
 
@@ -113,69 +127,68 @@ Der gestrichelte Client ist **geplant**; der Kern darf die Datenbank benutzen, n
 
 Was die Tests beweisen, nach Thema:
 
-- **Mandantentrennung:** Zwei-Restaurant-Test je Tabelle, Route und Befehl; Ändern oder Löschen im Ereignis-Log scheitert an den Rechten.
-- **Anmeldung und Rollen:** PIN-Sperre, Einrichtungs-Link nur einmal, zu viele Versuche enden mit 429; ein neuer PIN beendet alle Anmeldungen der Person; Nicht-Inhaber bekommen 403.
-- **Keine Personendaten nach außen:** Listen, Verlauf und Lesestand ohne Rufnummer; Namen sieht nur der Inhaber, nie ein Log.
-- **Summe nur vom Server:** Vorschau, Anlegen und Ändern rechnen gleich; KI und Gerät setzen keinen Preis; die Datenbank weist jede ungekennzeichnete falsche Summe ab.
-- **Kartenpflege:** kein Gericht verliert seinen letzten Preis, keine Wahlgruppe ihre letzte Option; Umhängen archiviert nur bestätigte Preise; ohne Pflicht-Wahl oder mit zwei aus einer Gruppe lehnt der Kern ab.
-- **Zone und Zeit:** mehrdeutige Zonen nie geraten; geschlossen heißt jede Bestellart abgelehnt, auch über Mitternacht und Zeitumstellung; neue Öffnungszeiten stornieren keine Vorbestellung; die Straßenliste kommt ganz oder gar nicht an, Wiederholen legt nichts doppelt an.
-- **Genau einmal:** derselbe Entwurf ergibt höchstens eine Bestellung; bei gleichzeitigem Ändern oder Storno und Abschluss gewinnt genau eine.
-- **Tablet und Netz:** keine Doppel-Anlage durch Doppeltipp; offline kein Befehl, danach nichts von selbst gesendet; der Lesestand übersteht einen Neustart; axe ohne Verstoß.
-- **Zustand und Tag:** nur Vorwärts-Übergänge; „Heute" stimmt an Tagesgrenze und Zeitumstellung; ein geschlossener Tag nimmt nichts mehr an, auch im Wettlauf.
-- **Ereignisse und Druck:** jedes Ereignis bekommt seine Postfach-Zeile; ein scheiterndes Modul rollt nur seine Wirkung zurück und wird erneut versucht; Druckaufträge nur für quittierte Bestellungen, doppelte Zustellung legt keinen zweiten Bon an.
+- **Mandantentrennung:** Zwei-Restaurant-Test je Tabelle, Route und Befehl; ein Drucker sieht nur seine Aufträge; Ändern oder Löschen im Ereignis-Log scheitert an den Rechten.
+- **Anmeldung:** PIN-Sperre, Einrichtungs-Link nur einmal, zu viele Versuche enden mit 429; Nicht-Inhaber bekommen 403.
+- **Keine Personendaten nach außen:** Listen, Verlauf, Lesestand und Fehlermeldungen ohne Rufnummer oder Freitext; Namen sieht nur der Inhaber.
+- **Summe nur vom Server:** Vorschau, Anlegen und Ändern rechnen gleich; KI und Gerät setzen keinen Preis.
+- **Karte, Zone, Zeit:** kein Gericht ohne Preis, keine fehlende Pflicht-Wahl, keine geratene Zone; geschlossen heißt abgelehnt, auch über Mitternacht.
+- **Genau einmal:** ein Entwurf ergibt höchstens eine Bestellung, kein Doppeltipp eine zweite; bei gleichzeitigem Ändern, Storno und Abschluss gewinnt genau eines.
+- **Netz und Druck:** offline kein Befehl und danach nichts von selbst gesendet; jedes Ereignis bekommt seine Postfach-Zeile; Bons nur für quittierte Bestellungen, keiner doppelt; axe ohne Verstoß.
+- **Betrieb:** kein Start ohne Datenbank oder Migration; hinter dem Türsteher zählt die echte Absender-Adresse, Fremde werden abgewiesen; kein Protokoll trägt eine Adresse.
+- **Sicherung:** nur ein geprüfter, abgelegter Abzug zählt; die Datei ist verschlüsselt; `fluvo_backup` kann nicht schreiben; Überschreiben am zweiten Ort scheitert.
 
-Bewusst offen (von Sirat akzeptiert): Drosseln nur je Serverprozess (Q52), keine TSE (Q2), Löschfristen und die rechtliche Prüfung von Lesestand und namentlicher Zählung (Q10).
+Bewusst offen (von Sirat akzeptiert): Drosseln im Server nur je Prozess (Q52), keine TSE (Q2), Löschfristen und rechtliche Prüfung von Lesestand und namentlicher Zählung (Q10).
 
 ---
 
 ## 6. Was fehlt
 
-Reihenfolge und Stand stehen in der [Roadmap](roadmap.md) und der [AP-Übersicht](arbeitspakete/README.md). **Noch Platzhalter:** „KI und Annahmestopp" steht im Inhaberbereich nur als Hinweis; eine deaktivierte Person lässt sich nicht wieder aktivieren; der **Bon-Druck** legt Aufträge an, aber der Abhol-Weg fehlt. **Nur geplant:** Telefon, Zwischenschritte Küche/unterwegs, Mail-Dienst, Fehlermeldestelle (Sentry), Löschweg für Personendaten; für den Server-Betrieb das Hochladen der Pakete von `main` in die **Registry**, der vorgeschaltete Türsteher, die Aufstellung für den Server und der Deploy-Befehl.
+Reihenfolge und Stand stehen in der [Roadmap](roadmap.md) und der [AP-Übersicht](arbeitspakete/README.md). **Noch Platzhalter:** „KI und Annahmestopp" ist nur ein Hinweis; eine deaktivierte Person lässt sich nicht wieder aktivieren; nur Erstdruck. Wächter und Speicher-Anbieter sind nicht gewählt — Fehler stehen nur im Protokoll, die Sicherung bleibt auf dem Server. Bis die Adresse (Domain) feststeht, zeigt der Türsteher kein echtes Zertifikat; das Sicherungs-Paket wird noch nicht in die Registry geladen. **Nur geplant:** Deploy-Befehl mit Zurückrollen, Prüfung von außen, Telefon, Küche/unterwegs, Mail-Dienst, Löschweg für Personendaten.
 
 ---
 
 ## 7. Glossar
 
-- **Archivieren** — Entfernen ohne Löschen: die Zeile bleibt für Protokoll und alte Bestellungen, wird aber nicht mehr angeboten.
-- **Ausfall-Lesestand** — Kopie der offenen Bestellungen im Gerätespeicher, nur zum Lesen, ohne Name und Rufnummer.
-- **Ausgleich** — Betrag, den eine weggelassene Zutat von hinzugefügten Extras abzieht.
+- **Abhol-Weg (CloudPRNT)** — der Drucker fragt selbst nach Bons, holt sie ab und bestätigt den Druck.
+- **age** — verschließt Dateien mit einem öffentlichen Schlüssel; öffnen kann nur der private.
+- **Aufstellung (Compose)** — Datei, die festlegt, welche Container auf dem Server laufen und wie sie verbunden sind.
+- **Ausfall-Lesestand** — Kopie der offenen Bestellungen im Gerätespeicher, nur lesbar, ohne Name und Rufnummer.
 - **Bereichswahl** — Startbildschirm Annahme oder Inhaber; Rechte gibt erst die Rolle der Person.
+- **Betreiber-Container** — kurzlebiger Container für Migrationen und Betreiber-Befehle.
 - **Cents** — Geld immer als Ganzzahl in Cent.
+- **Container / Docker** — abgeschlossene Kiste, in der ein Programm mit allem läuft, was es braucht.
 - **createOrder** — der eine Kern-Befehl für jede Bestellung, egal über welchen Kanal.
-- **Drossel (Rate-Limit)** — bremst zu viele Anfragen (429 mit Wartezeit).
-- **Druckauftrag (print_jobs)** — eine Zeile je Bon, die auf den Drucker wartet; angelegt bei quittierter Bestellung.
-- **Einrichtungs-Link / Geräte-Code** — richtet ein Tablet für ein Restaurant ein; der Link gilt einmal und läuft ab, der Code wird einmal gezeigt.
-- **Ereignis-Log (order_events)** — das Bestellbuch: jedes Ereignis eine neue, nie veränderte Zeile; GoBD-Nachweis, Quelle von Verlauf und Protokoll.
-- **Fassung** — ein Stand der Positionen einer Bestellung; Ändern legt eine neue an, die alte bleibt.
-- **fluvo_app** — Laufzeitrolle der Datenbank; umgeht die Zeilen-Sicherheit nicht und löscht nichts.
-- **Geschäftstag** — bis zur Tagesgrenze (Standard 04:00) zählt alles zum Vortag.
-- **Gesamtpreis von Hand** — Betrag, den eine angemeldete Person statt der Summe setzt; die berechnete bleibt gespeichert.
+- **Datenbank-Rollen** — `fluvo_app` (Laufzeit, löscht nichts), `fluvo_migrator` (Umbau), `fluvo_backup` (nur lesen).
+- **Drossel (Rate-Limit)** — bremst zu viele Anfragen (429).
+- **Ereignis-Log (order_events)** — das Bestellbuch: jedes Ereignis eine neue, nie veränderte Zeile; GoBD-Nachweis.
+- **Fassung** — ein Stand der Positionen einer Bestellung; Ändern legt eine neue an.
 - **GoBD** — gesetzliche Vorgaben für lückenlose, unveränderbare Aufzeichnungen.
-- **Größe** — gehört einer Kategorie (z. B. „Klein" bei allen Pizzen); den Preis je Größe hat jedes Gericht selbst.
-- **Image (Paket)** — fertig gepacktes Programm samt allem, was es braucht; startet auf jedem Server gleich.
+- **HSTS** — Anweisung an den Browser, die Seite nur verschlüsselt aufzurufen.
 - **Idempotenz-Schlüssel** — Kennung, mit der eine doppelte Aktion nur einmal wirkt.
-- **Inhaber-Protokoll** — Liste, wer wann was geändert hat; aus dem Ereignis-Log gelesen.
+- **Image (Paket)** — fertig gepacktes Programm; startet auf jedem Server gleich.
+- **Lebenszeichen** — kurze Nachricht „lebt"; bleibt sie aus, alarmiert der Wächter.
 - **Mandantentrennung doppelt** — `withTenant` **und** Zeilen-Sicherheit; ein Fehler allein zeigt nie fremde Daten.
-- **Migration** — nummerierter Bauschritt an der Datenbank; einmal eingecheckt nie mehr geändert.
-- **Pflicht-Auswahl (Wahlgruppe)** — z. B. „Nudelsorte": genau eine Option muss gewählt werden, mit festem Aufpreis.
-- **Pool** — Vorrat offener Leitungen zur Datenbank, die Anfragen sich nacheinander ausleihen.
-- **Postfach (event_dispatch) / Verteiler** — zu jedem Ereignis entsteht eine Postfach-Zeile; der Verteiler holt sie im Takt ab und gibt sie den Modulen; scheitert eines, wird erneut versucht.
+- **Meldeweg / Meldepunkt** — fluvos eigener Weg für Fehlermeldungen; nur feste Kennungen, nie Inhalte.
+- **Migration** — nummerierter Umbauschritt an der Datenbank; eingecheckt nie mehr geändert.
+- **Pool** — Vorrat offener Leitungen zur Datenbank.
+- **Postfach / Verteiler** — zu jedem Ereignis eine Postfach-Zeile; der Verteiler gibt sie im Takt an die Module.
 - **quoteOrder** — die eine Rechnung einer Bestellung, die nur liest.
-- **Quittieren** — „gesehen, ich kümmere mich": Häkchen an einer offenen Bestellung, kein neuer Status.
-- **Registry** — Ablage für fertige Pakete, aus der ein Server sie holt.
+- **Quittieren** — „gesehen, ich kümmere mich": Häkchen an einer offenen Bestellung.
+- **Registry** — Ablage für fertige Pakete, aus der ein Server sie holt; bei fluvo privat bei GitHub.
 - **Row-Level-Security (Zeilen-Sicherheit)** — Sperre in der Datenbank, die jede Zeile nur ihrem Restaurant zeigt.
+- **S3** — verbreitete Schnittstelle für Datei-Speicher vieler Anbieter.
 - **Sitzung** — Nachweis, dass eine Person an einem Gerät angemeldet ist; höchstens 24 Stunden.
-- **Straßenliste** — gemeinsame Liste der Straßen je PLZ für die Adressvorschläge; nur der Betreiber spielt sie ein.
-- **Summe laut Bons** — Summe der Bestellungen des Tages, nur angezeigt; fluvo kassiert nicht.
-- **Tagesabschluss** — der Inhaber schließt den Geschäftstag, sobald nichts Fälliges offen ist; ohne Geld.
+- **Startprüfung** — der Server prüft vor dem Start Datenbank und Migrationen und verweigert sonst.
 - **Tenant** — ein Restaurant, das fluvo nutzt.
+- **TLS** — Verschlüsselung einer Verbindung, wie das Schloss im Browser.
 - **TSE** — gesetzliche Signatur jeder Kassenbuchung; nicht gebaut (Q2).
-- **Umhängen** — ein Gericht wechselt die Kategorie; Preise gleichnamiger Größen wandern mit.
-- **Verbindungs-Ampel** — online, wird geprüft, offline oder gestört (Server da, Datenbank nicht); bei den letzten beiden: auf Papier.
-- **Vorbestellung** — Bestellung mit Wunschzeit statt Dauer.
-- **Vorschau** — zeigt vor dem Anlegen Summe und Gebühr; legt nichts an.
+- **Türsteher (Reverse-Proxy, Traefik)** — vorgeschaltetes Programm, das alle Anfragen von außen annimmt, prüft und weiterreicht.
+- **Verbindungs-Ampel** — online, wird geprüft, offline oder gestört; bei den letzten beiden: auf Papier.
+- **Wächter** — Dienst außerhalb des Servers, der bei Fehlern oder fehlendem Lebenszeichen alarmiert; nicht gewählt.
+- **Wegwerf-Probe** — Datenbank nur im Arbeitsspeicher, in die jede Sicherung probehalber zurückgespielt wird.
 - **`withTenant`** — die eine Tür zur Datenbank; legt vor jeder Abfrage das Restaurant fest.
 - **Zod** — Werkzeug, das Daten gegen eine feste Vorlage prüft.
-- **Zone** — Liefergebiet als benannter Ortsteil mit genau einer PLZ, eigener Gebühr und eigenem Mindestwert.
-- **Zustandsmaschine** — die Landkarte der erlaubten Statuswege, nur vorwärts, an einer Stelle im Kern.
-- **Zwei-Restaurant-Test** — Test mit zwei erfundenen Restaurants; beweist, dass keines die Daten des anderen sieht.
+- **Zone** — Liefergebiet als benannter Ortsteil mit einer PLZ, eigener Gebühr und Mindestwert.
+- **Zustandsmaschine** — die Landkarte der erlaubten Statuswege, nur vorwärts.
+- **Zwei-Restaurant-Test** — Test mit zwei erfundenen Restaurants; keines sieht die Daten des anderen.
+- **Zweiter Ort** — Speicher außerhalb des Servers für die verschlüsselten Sicherungen; Anbieter offen.

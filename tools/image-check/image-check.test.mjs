@@ -513,6 +513,8 @@ describe('findKeyMaterial', () => {
     `${'postgresql' + '://'}u:p@h/d`,
     `key: ${'live' + '_'}${long}`,
     `"${'test' + '_'}${long}"`,
+    // Privater age-Schlüssel (öffnet die Sicherungen); Zeichen aus dem Bech32-Alphabet, erfunden.
+    `${'AGE-SECRET' + '-KEY-1'}${'QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L'.repeat(2)}`,
   ])('finds key material: %s', (text) => {
     expect(findKeyMaterial(`line\n${text}\nline`)).toBe(true);
   });
@@ -529,6 +531,9 @@ describe('findKeyMaterial', () => {
     'postgres://fluvo_app@db/fluvo',
     `contest_${long}`,
     `test_${tail}`,
+    // Der öffentliche Empfänger gehört ins System; der Präfix allein ist kein Schlüssel.
+    'age1qpzry9x8gf2tvdw0s3jn54khce6mua7lqpzry9x8gf2tvdw0s3jn54khce6mu',
+    'AGE-SECRET-KEY-1',
   ])('does not report %s', (text) => {
     expect(findKeyMaterial(text)).toBe(false);
   });

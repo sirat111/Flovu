@@ -1,0 +1,32 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "BackupWriteOnly",
+      "Effect": "Allow",
+      "Action": ["s3:PutObject", "s3:PutObjectRetention"],
+      "Resource": ["arn:aws:s3:::flovu-backup-test/*"]
+    },
+    {
+      "Sid": "BackupReadLockConfiguration",
+      "Effect": "Allow",
+      "Action": ["s3:GetBucketObjectLockConfiguration"],
+      "Resource": ["arn:aws:s3:::flovu-backup-test"]
+    },
+    {
+      "Sid": "ExplicitDenyBecauseOwnerHasNoImplicitDeny",
+      "Effect": "Deny",
+      "Action": [
+        "s3:DeleteObject",
+        "s3:BypassGovernanceRetention",
+        "s3:GetObject",
+        "s3:ListBucket",
+        "s3:PutBucketVersioning",
+        "s3:PutBucketObjectLockConfiguration",
+        "s3:PutLifecycleConfiguration",
+        "s3:DeleteBucket"
+      ],
+      "Resource": ["arn:aws:s3:::flovu-backup-test", "arn:aws:s3:::flovu-backup-test/*"]
+    }
+  ]
+}

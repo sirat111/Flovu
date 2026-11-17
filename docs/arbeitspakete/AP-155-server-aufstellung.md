@@ -5,7 +5,7 @@
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (vor dem Pilot)
 - **Entsteht Code?** ja — Sirat 2026-11-16
-- **Phase:** 6 · Vorführen und Sichern
+- **Phase:** Vorführen und Sichern (gemergt ohne Vorführung; Plan-Schritt 8 offen)
 - **Rang:** 2.9394 — Notwendigkeit: beschreibt, was auf dem Server läuft und wie es verbunden ist
 - **Epic:** AP-151
 - **In Arbeit seit:** 2026-11-16 · **Fertig am:** —
@@ -31,7 +31,7 @@ Drei Container: Proxy, fluvo-Programm, Datenbank. Nur der Proxy ist von außen e
 - [ ] Geheimnisse liegen nur in Dateien auf dem Server, mit engen Rechten, nicht im Repo — im Repo geprüft (nur Namen in `secrets.example`); Dateien auf dem Server erst beim ersten Deployment
 - [x] Q32 ist entschieden und umgesetzt: TLS zur Datenbank oder begründeter Verzicht bei rein internem Netz, gegengelesen vom `security-reviewer` — geprüft (ADR 0064, sieben Auflagen umgesetzt)
 - [x] Q66 hat einen festgelegten Weg (Wartungsfenster oder Index ohne Sperre) — geprüft (Wartungsfenster, Umbau-Läufer mit 5 s Sperrfrist, DB-Test)
-- [ ] Alle Container starten nach Absturz und Neustart des Servers von selbst — Absturz lokal geprüft; Neustart des Docker-Dienstes nur in der CI, Neustart des Servers offen (AP-156)
+- [ ] Alle Container starten nach Absturz und Neustart des Servers von selbst — Absturz und Neustart des Docker-Dienstes geprüft (lokal bzw. CI); Neustart des Servers offen (AP-156)
 - [x] Zwei Netze, der Türsteher hängt nie im Datenbank-Netz; Geheimnisse je Container, das Programm kennt weder Superuser- noch Umbau-Zugang; Superuser nur im Datenbank-Container selbst (ADR 0059) — geprüft (sieben Netze, Anmeldungen aus falschem Netz abgewiesen)
 - [x] Container ohne Root, mit geringsten Rechten und Speichergrenzen, ohne Zugriff auf Docker; die CI prüft, dass nur der Türsteher Ports öffnet; Docker-Protokolle begrenzt — geprüft (`check:server`, Workflow `server.yml`)
 - [x] Betreiber-Befehle laufen im kurzlebigen Container auf dem Server (Code-Änderung an der Schranke der Betreiber-Skripte, mit Tests); Betreiber-Schlüssel in Produktion ungesetzt — geprüft (Umbau im ops-Container im Integrationslauf; Programm ohne Betreiber-Schlüssel)
@@ -52,15 +52,18 @@ Drei Container: Proxy, fluvo-Programm, Datenbank. Nur der Proxy ist von außen e
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — `/review` durch code-reviewer (zweimal), database-reviewer, tenant-isolation-guard, security-reviewer, silent-failure-hunter, compliance-guard (ohne Vorwissen), Blocker: keine; daraus eigenes Netz `migrate` für die Umbau-Rolle, Swap und Firewall in der Anleitung
 - [x] 5 · Verifizieren — `/verify`: `check:throwaway` grün (10.091 Unit, 3.628 DB), `check:server`, `check:server-stack` (11 Punkte), `check:proxy` grün, `pnpm audit --prod` ohne Befund
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [ ] 6 · Vorführen und Sichern — von Sirat am 2026-11-16 **ohne Vorführung** gemergt (#183); Vorführung mit `pnpm server:serve` steht aus (Drehbuch probegelaufen 2026-11-16); Plan-Schritt 8 (Sicherungs-Image in der CI) folgt als eigener Pull Request
 
 ## Braucht von Sirat
 
-- Code-Ansage; Entscheidung zu Q32 und Q66 nach Vorlage.
+- Erledigt: Code-Ansage, Q32 und Q66 (2026-11-16).
+- Offen: Vorführung mit `pnpm server:serve` (Aufstellung startet, Absturz des Programm-Containers repariert sich selbst); danach erst `fertig`.
 
 ## Ergebnis
 
 - Aufstellung `deploy/server/` (sieben Netze, Härtung, `pg_hba`, Host-Dateien) mit Prüfer `pnpm check:server` und Integrationslauf `pnpm check:server-stack` / `pnpm server:serve`; Einrichtung in `docs/entwicklung.md`, Entscheidungen in [ADR 0064](../decisions/0064-server-aufstellung-und-deploy-befehl.md).
 - Code: TLS-Einstellung an allen DB-Zugängen (Standard aus), Startprüfung der Migrationen (Migration 0040), Umbau-Läufer `apps/api/ops/migrate.ts`, Betreiber-Schranke `FLUVO_OPS_CONTEXT` (Nachtrag ADR 0026).
-- Offen: Prüfung von außen, Neustart des Servers und Geheimnisse auf dem Server mit dem ersten Deployment (AP-156); Neustart des Docker-Dienstes läuft erst in der CI.
+- Offen: Prüfung von außen, Neustart des Servers und Geheimnisse auf dem Server mit dem ersten Deployment (AP-156). Neustart des Docker-Dienstes und Absender von außerhalb von Docker (IPv4/IPv6) sind in der CI grün.
+- Plan-Schritt 8 (CI baut, prüft und lädt das Sicherungs-Image nach Digest hoch) fehlte im ersten Pull Request und kommt mit einem eigenen nach.
 - Folgepunkte aus der Prüfung (Sicherung, nicht dieses Paket): Plausibilität des Abzugs (leere Datenbank gälte als Erfolg), leere Fehler-Zuhörer an `stdin` in `apps/backup/src/pipeline.ts`.
+- **Stand 2026-11-16:** Gemergt als #183 vor der Vorführung und vor Plan-Schritt 8 (Sicherungs-Image in der CI bauen); Schritt 8 kommt als eigener Pull Request. Status bleibt `in Arbeit`, bis Sirat die Vorführung bestätigt hat und Schritt 8 auf `main` liegt.

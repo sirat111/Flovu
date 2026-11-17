@@ -23,6 +23,7 @@ import {
   secondsAfter,
   seedOrderWithEvents,
 } from './helpers/dispatch.js';
+import { searchableFor } from './helpers/control-values.js';
 
 // Bericht des Verteilers ueber gescheiterte Zustellungen (ADR 0056 Punkt 8): Je gebuchtem Fehlschlag und
 // je sofort beendeter Zeile gibt `runDispatchPass` einen Eintrag zurueck — Tenant, Ereignis, Bestellung,
@@ -198,7 +199,7 @@ describe('runDispatchPass reports every booked failure without personal data', (
       'lookup failed',
       'phone',
     ]) {
-      expect(text).not.toContain(fragment);
+      expect(searchableFor(text, fragment)).not.toContain(fragment);
     }
   });
 

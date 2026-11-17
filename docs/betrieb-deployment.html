@@ -3,394 +3,850 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>fluvo ins Internet bringen</title>
+<meta name="color-scheme" content="light dark">
+<title>flovu im Internet</title>
+<meta name="description" content="Wie flovu auf den Server kommt: Türsteher, getrennte Netze, Deploy, Sicherung. Bildlich erklärt, Stand 16.11.2026.">
 <style>
-  :root{
-    --bg:#f4f6f8; --card:#ffffff; --ink:#16202b; --muted:#566373; --line:#d6dde5;
-    --teal:#2dd4bf; --teal-soft:#d8f5f0; --teal-ink:#0b5d55;
-    --blue:#1d4ed8; --blue-soft:#e0e9fe;
-    --violet:#6d28d9; --violet-soft:#ece4fc;
-    --amber:#a85a06; --amber-soft:#fdefd6;
-    --red:#b42323; --red-soft:#fde3e3;
-    --green:#15763a; --green-soft:#dcf5e4;
+:root{
+  --bg:#f5f6f8; --card:#ffffff; --server:#fbfbfc; --ink:#17212b; --muted:#536170; --line:#d6dce3;
+  --accent:#0f766e; --accent-soft:#d9f2ee;
+  /* Status */
+  --ok:#166534; --ok-soft:#dcfce7;
+  --pr:#8a4b00; --pr-soft:#fdefd3;
+  --plan:#475569; --plan-soft:#eef1f5;
+  --miss:#b42318; --miss-soft:#fde4e1;
+  --open:#5b3cc4; --open-soft:#ece7fd;
+  /* Netze */
+  --n-public:#2459d6; --n-public-soft:#dfe8fd;
+  --n-edge:#0b7f73; --n-edge-soft:#d3f1ec;
+  --n-db:#6d3bd9; --n-db-soft:#e9e1fc;
+  --n-migrate:#a8236f; --n-migrate-soft:#f9e0ee;
+  --n-backup:#b4530a; --n-backup-soft:#fbe6d4;
+  --n-probe:#5f6d0e; --n-probe-soft:#eef2cf;
+  --n-egress:#56657a; --n-egress-soft:#e6eaef;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0f141a; --card:#18212b; --server:#141c25; --ink:#e6edf3; --muted:#9dabb9; --line:#2c3a48;
+    --accent:#5fd6c6; --accent-soft:#12352f;
+    --ok:#7ee2a0; --ok-soft:#143823;
+    --pr:#f5c56b; --pr-soft:#3a2c0f;
+    --plan:#b8c3cf; --plan-soft:#222b35;
+    --miss:#ff9b92; --miss-soft:#431b18;
+    --open:#c9b6ff; --open-soft:#2b2148;
+    --n-public:#93b4ff; --n-public-soft:#1b2b4d;
+    --n-edge:#62d7c7; --n-edge-soft:#113632;
+    --n-db:#c6aaff; --n-db-soft:#2a1f4a;
+    --n-migrate:#f39ac9; --n-migrate-soft:#3b1a2d;
+    --n-backup:#f6a66a; --n-backup-soft:#3b2514;
+    --n-probe:#cddb6f; --n-probe-soft:#2a3012;
+    --n-egress:#aab7c7; --n-egress-soft:#242d38;
   }
-  @media (prefers-color-scheme: dark){
-    :root:not([data-theme="light"]){
-      --bg:#0f141a; --card:#18212b; --ink:#e7edf3; --muted:#9aa8b8; --line:#2b3948;
-      --teal:#2dd4bf; --teal-soft:#113a36; --teal-ink:#7fe9db;
-      --blue:#93b4ff; --blue-soft:#1a2a52;
-      --violet:#c3a8ff; --violet-soft:#2c2050;
-      --amber:#f4b65a; --amber-soft:#3c2c10;
-      --red:#ff9494; --red-soft:#451a1a;
-      --green:#72dc92; --green-soft:#143823;
-    }
-  }
-  *{box-sizing:border-box}
-  html{scroll-behavior:smooth}
-  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-  main{max-width:1080px;margin:0 auto;padding:0 16px 96px}
-  header.hero{background:var(--teal);color:#0b2a27;padding:40px 16px 34px}
-  header.hero .in{max-width:1080px;margin:0 auto}
-  header.hero h1{font-size:clamp(1.7rem,4vw,2.5rem);line-height:1.15;margin:0 0 10px;letter-spacing:-.01em}
-  header.hero p{margin:0;max-width:64ch;font-size:1.05rem}
-  header.hero .meta{margin-top:14px;font-size:.85rem;opacity:.85}
-  nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);margin:0 -16px;padding:10px 16px;display:flex;gap:8px;overflow-x:auto}
-  nav a{flex:none;font-size:.86rem;text-decoration:none;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:999px;padding:5px 12px}
-  nav a:hover{border-color:var(--teal-ink)}
-  h2{font-size:1.45rem;line-height:1.25;margin:52px 0 4px;display:flex;align-items:center;gap:10px}
-  h2 .n{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--teal);color:#0b2a27;font-size:.95rem;font-weight:800}
-  h3{font-size:1.02rem;margin:0 0 4px}
-  p{margin:8px 0}
-  .lead{color:var(--muted);max-width:72ch;margin:4px 0 16px}
-  code{font:.86em ui-monospace,Consolas,monospace;background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:1px 5px;white-space:nowrap}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin:14px 0}
-  .small{font-size:.86rem;color:var(--muted)}
-  .note{border-left:4px solid var(--amber);background:var(--amber-soft);border-radius:10px;padding:10px 14px;margin:14px 0}
-  .note.info{border-color:var(--blue);background:var(--blue-soft)}
-  .note.ok{border-color:var(--green);background:var(--green-soft)}
+}
+:root[data-theme="dark"]{
+  --bg:#0f141a; --card:#18212b; --server:#141c25; --ink:#e6edf3; --muted:#9dabb9; --line:#2c3a48;
+  --accent:#5fd6c6; --accent-soft:#12352f;
+  --ok:#7ee2a0; --ok-soft:#143823;
+  --pr:#f5c56b; --pr-soft:#3a2c0f;
+  --plan:#b8c3cf; --plan-soft:#222b35;
+  --miss:#ff9b92; --miss-soft:#431b18;
+  --open:#c9b6ff; --open-soft:#2b2148;
+  --n-public:#93b4ff; --n-public-soft:#1b2b4d;
+  --n-edge:#62d7c7; --n-edge-soft:#113632;
+  --n-db:#c6aaff; --n-db-soft:#2a1f4a;
+  --n-migrate:#f39ac9; --n-migrate-soft:#3b1a2d;
+  --n-backup:#f6a66a; --n-backup-soft:#3b2514;
+  --n-probe:#cddb6f; --n-probe-soft:#2a3012;
+  --n-egress:#aab7c7; --n-egress-soft:#242d38;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1060px;margin:0 auto;padding:0 16px 80px}
+header.hero{border-bottom:1px solid var(--line);background:var(--card)}
+header.hero .in{max-width:1060px;margin:0 auto;padding:36px 16px 28px}
+h1{font-size:clamp(1.65rem,4.2vw,2.4rem);line-height:1.15;margin:0 0 10px;letter-spacing:-.01em}
+.hero p{margin:0;max-width:66ch;font-size:1.05rem}
+.meta{margin-top:12px!important;font-size:.85rem!important;color:var(--muted)}
+nav.toc{display:flex;flex-wrap:wrap;gap:6px;margin:18px 0 0}
+nav.toc a{font-size:.85rem;text-decoration:none;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:4px 11px}
+nav.toc a:hover,nav.toc a:focus-visible{border-color:var(--accent)}
+h2{font-size:1.42rem;line-height:1.25;margin:56px 0 6px;display:flex;align-items:center;gap:10px;scroll-margin-top:12px}
+h2 .n{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--accent-soft);color:var(--accent);border:2px solid var(--accent);font-size:.95rem;font-weight:800}
+h3{font-size:1.04rem;margin:0 0 4px;line-height:1.3}
+p{margin:8px 0}
+.lead{color:var(--muted);max-width:72ch;margin:4px 0 14px}
+code{font:.86em ui-monospace,Consolas,monospace;background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:0 4px;overflow-wrap:anywhere}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin:14px 0}
+.small{font-size:.88rem;color:var(--muted)}
+.note{border-left:4px solid var(--accent);background:var(--accent-soft);border-radius:10px;padding:10px 14px;margin:14px 0}
+.note.warn{border-color:var(--miss);background:var(--miss-soft)}
+.note.open{border-color:var(--open);background:var(--open-soft)}
+.statusline{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 12px}
+.statusline .pill,td .pill{white-space:normal}
 
-  /* Der Weg */
-  .road{display:grid;grid-template-columns:1fr auto 1fr auto 1fr auto 1fr;gap:8px;align-items:stretch}
-  .stop{border:2px solid var(--line);border-radius:14px;padding:12px;background:var(--card)}
-  .stop .ico{font-size:1.6rem;line-height:1}
-  .stop b{display:block;margin:4px 0 2px}
-  .stop span{font-size:.88rem;color:var(--muted)}
-  .go{display:grid;place-items:center;font-size:1.4rem;color:var(--muted)}
+/* Status-Marken: immer Zeichen + Wort, nie nur Farbe */
+.pill{display:inline-flex;align-items:center;gap:5px;font-size:.78rem;font-weight:700;border-radius:999px;padding:2px 10px;border:1.5px solid currentColor;white-space:nowrap;line-height:1.5}
+.pill::before{font-weight:800}
+.ok{color:var(--ok);background:var(--ok-soft)} .ok::before{content:"✓"}
+.pr{color:var(--pr);background:var(--pr-soft)} .pr::before{content:"◐"}
+.plan{color:var(--plan);background:var(--plan-soft);border-style:dashed} .plan::before{content:"○"}
+.miss{color:var(--miss);background:var(--miss-soft)} .miss::before{content:"!"}
+.opn{color:var(--open);background:var(--open-soft);border-style:dotted} .opn::before{content:"?"}
 
-  /* Architektur */
-  .arch{display:grid;grid-template-columns:1fr auto 1.6fr auto 1fr;gap:10px;align-items:stretch}
-  .box{border:2px solid var(--line);border-radius:14px;padding:12px;background:var(--card)}
-  .box.blue{border-color:var(--blue);background:var(--blue-soft)}
-  .box.teal{border-color:var(--teal-ink);background:var(--teal-soft)}
-  .box.violet{border-color:var(--violet);background:var(--violet-soft)}
-  .box.amber{border-color:var(--amber);background:var(--amber-soft)}
-  .box.green{border-color:var(--green);background:var(--green-soft)}
-  .box ul{margin:6px 0 0;padding-left:18px}
-  .box li{font-size:.9rem;margin:2px 0}
-  .stack{display:grid;gap:10px}
-  .part{background:var(--card);border:1px dashed var(--muted);border-radius:10px;padding:8px 10px;margin-top:8px;font-size:.9rem}
-  .part b{display:block}
-  .link{display:grid;place-items:center;text-align:center;font-size:.78rem;color:var(--muted);min-width:66px}
-  .link i{font-style:normal;font-size:1.5rem;color:var(--ink);line-height:1}
-  .server{border:3px solid var(--ink);border-radius:18px;padding:18px 14px 14px;position:relative;margin:6px 0}
-  .server>.tag{position:absolute;top:-13px;left:16px;background:var(--ink);color:var(--bg);font-size:.8rem;font-weight:700;border-radius:6px;padding:2px 10px}
-  .g3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-  .g2{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
-  .down{text-align:center;color:var(--muted);font-size:.8rem;margin:6px 0}
-  .down i{display:block;font-style:normal;font-size:1.3rem;color:var(--ink);line-height:1}
+.legend{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;font-size:.88rem}
+.legend b{font-size:.78rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-right:2px}
 
-  table{width:100%;border-collapse:collapse;font-size:.92rem}
-  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
-  th{font-size:.76rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
-  tr:last-child td{border-bottom:0}
-  .wrap{overflow-x:auto}
+/* Diagramme */
+figure{margin:16px 0;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+figure svg{display:block;width:100%;height:auto;margin:0 auto}
+figcaption{font-size:.86rem;color:var(--muted);margin-top:8px}
+svg text{font-family:inherit}
+.split{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:18px;align-items:start}
+.split > figure{margin:0}
 
-  /* Arbeitspakete */
-  .phase{display:flex;align-items:center;gap:10px;margin:28px 0 4px;font-weight:800;font-size:1.05rem}
-  .phase::after{content:"";flex:1;height:2px;background:var(--line)}
-  .ap{display:grid;grid-template-columns:86px 1fr;gap:14px;background:var(--card);border:1px solid var(--line);border-left:6px solid var(--teal);border-radius:14px;padding:14px;margin:10px 0}
-  .ap.wait{border-left-color:var(--amber)}
-  .ap.law{border-left-color:var(--violet)}
-  .ap.done{border-left-color:var(--green)}
-  .ap .id{font-weight:800;font-size:1.05rem;line-height:1.2}
-  .ap .id small{display:block;font-weight:600;font-size:.74rem;color:var(--muted);margin-top:4px}
-  .ap h3{margin-bottom:2px}
-  .ap p{margin:4px 0;font-size:.94rem}
-  .who{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
-  .who div{background:var(--bg);border-radius:9px;padding:7px 10px;font-size:.88rem}
-  .who b{display:block;font-size:.74rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
-  .pill{display:inline-block;font-size:.74rem;font-weight:700;border-radius:999px;padding:2px 9px;white-space:nowrap;vertical-align:middle;margin-left:4px}
-  .p-ok{background:var(--green-soft);color:var(--green)}
-  .p-part{background:var(--amber-soft);color:var(--amber)}
-  .p-no{background:var(--red-soft);color:var(--red)}
-  .p-you{background:var(--blue-soft);color:var(--blue)}
-  .p-law{background:var(--violet-soft);color:var(--violet)}
+/* SVG-Klassen */
+.t{fill:var(--ink);font-size:14px;font-weight:700}
+.s{fill:var(--muted);font-size:12px}
+.sb{fill:var(--ink);font-size:12px;font-weight:700}
+.mono{font-family:ui-monospace,Consolas,monospace!important;font-size:11.5px;fill:var(--ink)}
+.miss-t{fill:var(--miss);font-weight:700}
+.box-out{fill:var(--card);stroke:var(--muted);stroke-width:1.5}
+.frame{fill:var(--server);stroke:var(--ink);stroke-width:2.5}
+.ctr{fill:var(--card);stroke:var(--ink);stroke-width:1.6}
+.ctr-dash{fill:var(--card);stroke:var(--ink);stroke-width:1.6;stroke-dasharray:6 4}
+.door{fill:var(--card);stroke:var(--ink);stroke-width:2}
+.tab{fill:var(--ink)}
+.tabt{fill:var(--bg);font-size:12px;font-weight:700}
+.ln{stroke:var(--ink);stroke-width:1.8;fill:none}
+.ln-d{stroke:var(--muted);stroke-width:1.6;fill:none;stroke-dasharray:5 4}
+.ln-miss{stroke:var(--miss);stroke-width:1.8;fill:none}
+.ah{fill:var(--ink)} .ah-m{fill:var(--muted)} .ah-x{fill:var(--miss)}
+.life{stroke:var(--muted);stroke-width:1.2;stroke-dasharray:3 4}
+.z{stroke-width:1.6}
+.z-ex{stroke-dasharray:7 4}
+.z-public{fill:var(--n-public-soft);stroke:var(--n-public)} .zl-public{fill:var(--n-public)}
+.z-edge{fill:var(--n-edge-soft);stroke:var(--n-edge)} .zl-edge{fill:var(--n-edge)}
+.z-db{fill:var(--n-db-soft);stroke:var(--n-db)} .zl-db{fill:var(--n-db)}
+.z-migrate{fill:var(--n-migrate-soft);stroke:var(--n-migrate)} .zl-migrate{fill:var(--n-migrate)}
+.z-backup{fill:var(--n-backup-soft);stroke:var(--n-backup)} .zl-backup{fill:var(--n-backup)}
+.z-probe{fill:var(--n-probe-soft);stroke:var(--n-probe)} .zl-probe{fill:var(--n-probe)}
+.z-egress{fill:var(--n-egress-soft);stroke:var(--n-egress)} .zl-egress{fill:var(--n-egress)}
+.zl{font-size:12px;font-weight:800}
+.step-b{fill:var(--card);stroke:var(--ink);stroke-width:1.6}
+.fail-b{fill:var(--miss-soft);stroke:var(--miss);stroke-width:1.6}
+.good-b{fill:var(--ok-soft);stroke:var(--ok);stroke-width:1.6}
+.key-b{fill:var(--open-soft);stroke:var(--open);stroke-width:1.6;stroke-dasharray:6 4}
+.num{fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.6}
+.numt{fill:var(--accent);font-size:12px;font-weight:800}
+.x-c{fill:var(--miss)} .x-t{fill:var(--card);font-size:12px;font-weight:900}
+.band-a{fill:var(--n-public-soft)} .band-b{fill:var(--n-edge-soft)}
 
-  /* Schritte */
-  .steps{counter-reset:s;display:grid;gap:8px}
-  .step{counter-increment:s;display:grid;grid-template-columns:42px 1fr;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:11px 12px}
-  .step::before{content:counter(s);display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:var(--teal-soft);border:2px solid var(--teal-ink);color:var(--teal-ink);font-weight:800}
-  .step .where{font-size:.74rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
-  .step p{margin:2px 0 0;font-size:.93rem}
+/* Netz-Liste */
+.nets{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.nets li{display:grid;grid-template-columns:22px 1fr;gap:10px;align-items:start;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:.9rem}
+.sw{width:22px;height:22px;border-radius:6px;border:2px solid;margin-top:2px}
+.sw.ex{border-style:dashed}
+.nets b{display:block}
+.nets span{color:var(--muted)}
 
-  /* Wochenplan */
-  .week{display:grid;grid-template-columns:120px repeat(7,1fr);gap:4px;font-size:.8rem;align-items:center}
-  .week .h{font-weight:700;color:var(--muted);text-align:center}
-  .week .l{font-weight:600}
-  .bar{height:26px;border-radius:7px;background:var(--teal);color:#0b2a27;font-weight:700;display:grid;place-items:center}
-  .bar.a{background:var(--amber-soft);color:var(--amber);border:1px solid var(--amber)}
-  .bar.v{background:var(--violet-soft);color:var(--violet);border:1px solid var(--violet)}
+/* Ablauf-Kette (HTML) */
+.chain{list-style:none;margin:16px 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;counter-reset:c}
+.chain li{counter-increment:c;position:relative;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 12px 12px 12px}
+.chain li::before{content:counter(c);display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--accent-soft);border:2px solid var(--accent);color:var(--accent);font-weight:800;font-size:.85rem;margin-bottom:6px}
+.chain li .where{font-size:.72rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.chain li p{margin:4px 0 6px;font-size:.92rem}
+.chain li.planned{border-style:dashed}
 
-  .dec{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
-  .dec .box h3{display:flex;gap:8px;align-items:center}
-  dl{display:grid;grid-template-columns:minmax(120px,200px) 1fr;gap:6px 14px;margin:0}
-  dt{font-weight:700}
-  dd{margin:0;color:var(--muted)}
+/* Vergleich & Stand */
+table{width:100%;border-collapse:collapse;font-size:.93rem;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+th,td{text-align:left;padding:9px 11px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:.76rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);background:var(--bg)}
+tr:last-child td{border-bottom:0}
+td.same{color:var(--muted)}
 
-  @media (max-width:780px){
-    .road,.arch{grid-template-columns:1fr}
-    .go,.link i{transform:rotate(90deg)}
-    .link{min-width:0}
-    .g3,.g2,.dec,.who{grid-template-columns:1fr}
-    .ap{grid-template-columns:1fr}
-    .week{grid-template-columns:90px repeat(7,1fr);font-size:.7rem}
-    dl{grid-template-columns:1fr}
-    dd{margin-bottom:6px}
-  }
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.g2 .card,.g3 .card{margin:0}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0 6px}
+.flow span{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:2px 8px;font-size:.85rem}
+.flow i{font-style:normal;color:var(--muted)}
+.flow .res-bad{background:var(--miss-soft);border-color:var(--miss);color:var(--miss);font-weight:700}
+.flow .res-ok{background:var(--ok-soft);border-color:var(--ok);color:var(--ok);font-weight:700}
+.bucket{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:10px 0}
+.bucket .card{margin:0}
+.big{font-size:1.25rem;font-weight:800}
+
+dl{display:grid;grid-template-columns:minmax(130px,210px) 1fr;gap:6px 16px;margin:0}
+dt{font-weight:700}
+dd{margin:0;color:var(--muted)}
+
+@media (max-width:860px){
+  .split{grid-template-columns:1fr}
+  .g3{grid-template-columns:1fr}
+}
+@media (max-width:620px){
+  .chain,.g2,.bucket{grid-template-columns:1fr}
+  figure{padding:8px}
+  dl{grid-template-columns:1fr}
+  dd{margin-bottom:8px}
+  table.stack, table.stack tbody, table.stack tr, table.stack td{display:block;width:100%}
+  table.stack thead{display:none}
+  table.stack tr{border-bottom:1px solid var(--line);padding:6px 0}
+  table.stack tr:last-child{border-bottom:0}
+  table.stack td{border:0;padding:4px 12px}
+  table.stack td::before{content:attr(data-label);display:block;font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+}
 </style>
 </head>
 <body>
-<header class="hero"><div class="in">
-  <h1>fluvo ins Internet bringen</h1>
-  <p>Wie die Software aufgebaut ist, was davon auf den Server kommt, welche Arbeitspakete dafür nötig sind und was jedes einzelne tut. Geschrieben für dich, ohne Vorwissen.</p>
-  <div class="meta">Stand 14.11.2026 · gelesen aus dem Code-Repo · D1–D8 stehen als AP-152 bis AP-159 in der Übersicht (Epic AP-151), Status „vorgeschlagen“</div>
-</div></header>
+<header class="hero">
+  <div class="in">
+    <h1>flovu ins Internet bringen, bildlich erklärt</h1>
+    <p>Wie Tablet und Bon-Drucker im Restaurant den Server erreichen, was der Türsteher dabei tut, wie eine neue Fassung auf den Server kommt und wie die Daten gesichert werden.</p>
+    <p class="meta">Stand 16.11.2026 · gelesen aus dem Repo (Stand <code>main</code>) und dem offenen Pull Request zur Server-Aufstellung (AP-155) · flovu hieß bis November 2026 fluvo. Viele interne Namen behalten „fluvo“, etwa die Datenbank-Rolle <code>fluvo_app</code>.</p>
+    <nav class="toc" aria-label="Inhalt">
+      <a href="#bild">1 · Gesamtbild</a>
+      <a href="#tuersteher">2 · Der Türsteher</a>
+      <a href="#deploy">3 · Ein Deploy</a>
+      <a href="#code">4 · Vom Code zum Server</a>
+      <a href="#sicherung">5 · Sicherung</a>
+      <a href="#test">6 · Test und Produktion</a>
+      <a href="#stand">7 · Stand heute</a>
+      <a href="#begriffe">Begriffe</a>
+    </nav>
+  </div>
+</header>
+
 <main>
-<nav>
-  <a href="#weg">1 · Der Weg</a><a href="#aufbau">2 · Aufbau der Software</a><a href="#server">3 · Auf dem Server</a><a href="#pakete">4 · Arbeitspakete</a><a href="#ablauf">5 · Ein Deployment</a><a href="#plan">6 · Zeitplan</a><a href="#entscheiden">7 · Deine Entscheidungen</a><a href="#begriffe">Begriffe</a>
-</nav>
 
-<!-- 1 -->
-<h2 id="weg"><span class="n">1</span>Der Weg in einem Bild</h2>
-<p class="lead">Deployment heißt: Die Software zieht von deinem Rechner auf einen gemieteten Server um, damit Tablet und Drucker im Restaurant sie über das Internet erreichen.</p>
+<div class="card" style="margin-top:22px">
+  <div class="legend" role="list" aria-label="Legende Status">
+    <b>Status</b>
+    <span class="pill ok" role="listitem">fertig, in main</span>
+    <span class="pill pr" role="listitem">gebaut, noch im Pull Request</span>
+    <span class="pill plan" role="listitem">geplant</span>
+    <span class="pill miss" role="listitem">fehlt noch von dir</span>
+    <span class="pill opn" role="listitem">offen, nicht entschieden</span>
+  </div>
+  <p class="small" style="margin:10px 0 0">Jede Marke hat ein eigenes Zeichen (✓ ◐ ○ ! ?) und ein Wort. Die Farben der Netze in Bild 1 sind etwas anderes und stehen nur dort, jeweils mit Namen.</p>
+</div>
+
+<div class="note">
+  <strong>Das Wichtigste vorweg.</strong> Der Code liegt sicher bei GitHub und kann jederzeit neu aufgespielt werden. Die Bestellungen in der Datenbank gibt es nur einmal. Darum geht viel Aufwand in zwei Dinge: Nur der Türsteher ist von außen erreichbar, und die Datenbank wird automatisch, verschlüsselt und an einem zweiten Ort gesichert.
+</div>
+
+<!-- ============================================================ 1 -->
+<h2 id="bild"><span class="n">1</span>Das Gesamtbild</h2>
+<p class="lead">Auf dem Server laufen sechs Container. Ein Container ist ein abgeschlossenes Paket, das auf jedem Rechner gleich startet. Sie hängen in sieben getrennten Netzen, wie Räume mit eigenen Fluren. Jeder Container kommt nur in die Räume, die er für seine Arbeit braucht.</p>
+<div class="statusline">
+  <span class="pill ok">Programm, Türsteher, Sicherung: fertig</span>
+  <span class="pill pr">Aufstellung mit Netzen (Compose-Datei): im PR</span>
+  <span class="pill miss">Domain, Sicherungsort, Wächter fehlen</span>
+</div>
+
+<div class="split">
+<figure>
+<svg viewBox="0 0 480 1036" role="img" aria-labelledby="ov-t ov-d">
+  <title id="ov-t">Gesamtbild: Restaurant, Domain, Server mit Türsteher, Programm, Datenbank, Sicherung, Proben-Instanz und Umbau-Schritt in getrennten Netzen, dazu Wächter und zweiter Sicherungsort</title>
+  <desc id="ov-d">Tablet und Drucker im Restaurant schicken verschlüsselte Anfragen über das Internet an Tür 443 des Servers. Die Domain zeigt auf den Server. Nur der Türsteher hat Türen nach außen, Port 80 und 443. Er hängt im Außen-Netz und im Türsteher-Netz. Das Programm hängt im Türsteher-Netz und im Datenbank-Netz. Die Datenbank hängt im Datenbank-Netz, im Umbau-Netz und im Sicherungs-Netz. Der Umbau-Schritt hängt nur im Umbau-Netz. Die Sicherung hängt im Sicherungs-Netz, im Proben-Netz und im Sicherungs-Ausgang. Die Proben-Instanz hängt nur im Proben-Netz. Aus dem Sicherungs-Ausgang gehen verschlüsselte Sicherungen an den zweiten Sicherungsort und Lebenszeichen an den Wächter.</desc>
+  <defs>
+    <marker id="m-ov" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah"/></marker>
+    <marker id="m-ov-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah-m"/></marker>
+  </defs>
+
+  <!-- außen oben -->
+  <rect class="box-out" x="10" y="10" width="215" height="90" rx="12"/>
+  <text class="t" x="24" y="34">Restaurant (der Pilot)</text>
+  <text class="s" x="24" y="56">Tablet: App im Browser</text>
+  <text class="s" x="24" y="73">Bon-Drucker: fragt alle paar</text>
+  <text class="s" x="24" y="89">Sekunden nach neuen Bons</text>
+
+  <rect class="box-out" x="255" y="10" width="215" height="90" rx="12"/>
+  <text class="t" x="269" y="34">Domain (DNS)</text>
+  <text class="s" x="269" y="56">Telefonbuch des Internets:</text>
+  <text class="s" x="269" y="73">Name → Adresse des Servers</text>
+  <text class="s miss-t" x="269" y="90">! Domain fehlt noch</text>
+
+  <!-- Server -->
+  <rect class="frame" x="10" y="180" width="460" height="715" rx="16"/>
+
+  <!-- Netze (Bereiche) -->
+  <rect class="z z-ex z-public" x="24" y="192" width="232" height="80" rx="10"/>
+  <rect class="z z-ex z-edge" x="24" y="272" width="232" height="140" rx="10"/>
+  <rect class="z z-db" x="24" y="412" width="232" height="140" rx="10"/>
+  <rect class="z z-backup" x="24" y="552" width="232" height="140" rx="10"/>
+  <rect class="z z-probe" x="24" y="692" width="232" height="180" rx="10"/>
+  <rect class="z z-migrate" x="236" y="500" width="230" height="100" rx="10"/>
+  <rect class="z z-ex z-egress" x="236" y="644" width="230" height="96" rx="10"/>
+
+  <text class="zl zl-public" x="34" y="212">Außen-Netz (public)</text>
+  <text class="s" x="34" y="228">mit Ausgang, IPv4 und IPv6</text>
+  <text class="zl zl-edge" x="34" y="326">Türsteher-Netz (edge)</text>
+  <text class="s" x="34" y="342">mit Ausgang</text>
+  <text class="s" x="34" y="358">(Fehlermeldungen)</text>
+  <text class="zl zl-db" x="34" y="466">Datenbank-Netz (database)</text>
+  <text class="s" x="34" y="482">intern, ohne Ausgang</text>
+  <text class="zl zl-backup" x="34" y="606">Sicherungs-Netz (backup)</text>
+  <text class="s" x="34" y="622">intern, ohne Ausgang</text>
+  <text class="zl zl-probe" x="34" y="748">Proben-Netz (probe)</text>
+  <text class="s" x="34" y="764">intern, ohne Ausgang</text>
+  <text class="zl zl-migrate" x="262" y="518">Umbau-Netz (migrate)</text>
+  <text class="s" x="418" y="518">intern</text>
+  <text class="zl zl-egress" x="262" y="664">Sicherungs-Ausgang</text>
+  <text class="s" x="262" y="680">(backup-egress)</text>
+  <text class="s" x="262" y="696">nur für die Sicherung</text>
+
+  <!-- Hinweise rechts -->
+  <text class="sb" x="272" y="212">Firewall des Servers:</text>
+  <text class="s" x="272" y="228">eingehend nur 22, 80, 443</text>
+  <text class="s" x="272" y="244">22 = dein Zugang (SSH),</text>
+  <text class="s" x="272" y="260">führt in keinen Container</text>
+  <text class="s" x="262" y="334">unverschlüsselt,</text>
+  <text class="s" x="262" y="350">bleibt im Server</text>
+  <text class="s" x="262" y="468">nur als Rolle</text>
+  <text class="mono" x="262" y="484">fluvo_app</text>
+  <text class="s" x="262" y="768">Kopie zur Probe</text>
+
+  <!-- Pfeile -->
+  <path class="ln" d="M207 100 V238" marker-end="url(#m-ov)"/>
+  <text class="sb" x="215" y="130">Internet</text>
+  <text class="s" x="215" y="146">HTTPS, verschlüsselt</text>
+  <path class="ln-d" d="M362 100 V176" marker-end="url(#m-ov-m)"/>
+  <text class="s" x="370" y="130">zeigt auf</text>
+  <text class="s" x="370" y="146">den Server</text>
+  <path class="ln" d="M225 304 V378" marker-end="url(#m-ov)"/>
+  <path class="ln" d="M225 444 V518" marker-end="url(#m-ov)"/>
+  <path class="ln" d="M225 584 V658" marker-end="url(#m-ov)"/>
+  <path class="ln" d="M225 724 V798" marker-end="url(#m-ov)"/>
+  <path class="ln" d="M430 704 V926" marker-end="url(#m-ov)"/>
+  <path class="ln" d="M430 912 H125 V926" marker-end="url(#m-ov)"/>
+
+  <!-- Container -->
+  <rect class="ctr" x="40" y="240" width="210" height="64" rx="10"/>
+  <text class="t" x="54" y="266">Türsteher (Traefik)</text>
+  <text class="s" x="54" y="286">einziger mit offenen Türen</text>
+
+  <rect class="ctr" x="40" y="380" width="210" height="64" rx="10"/>
+  <text class="t" x="54" y="406">flovu-Programm (app)</text>
+  <text class="s" x="54" y="426">App, Schnittstelle, Kern</text>
+
+  <rect class="ctr" x="40" y="520" width="210" height="64" rx="10"/>
+  <text class="t" x="54" y="546">Datenbank (PostgreSQL)</text>
+  <text class="s" x="54" y="566">kein Port nach außen</text>
+
+  <rect class="ctr-dash" x="290" y="530" width="166" height="60" rx="10"/>
+  <text class="t" x="302" y="554" style="font-size:13px">Umbau-Schritt (ops)</text>
+  <text class="s" x="302" y="574">nur kurz, beim Deploy</text>
+
+  <rect class="ctr" x="40" y="660" width="210" height="64" rx="10"/>
+  <text class="t" x="54" y="686">Sicherung (backup)</text>
+  <text class="s" x="54" y="706">Abzug, verschließen mit age</text>
+
+  <rect class="ctr" x="40" y="800" width="210" height="60" rx="10"/>
+  <text class="t" x="54" y="824">Proben-Instanz</text>
+  <text class="s" x="54" y="844">Wegwerf, nur Arbeitsspeicher</text>
+
+  <!-- Türen -->
+  <text class="s" x="184" y="166" text-anchor="middle">Türen</text>
+  <rect class="door" x="140" y="171" width="38" height="18" rx="4"/>
+  <text class="sb" x="159" y="184" text-anchor="middle">80</text>
+  <rect class="door" x="186" y="171" width="42" height="18" rx="4"/>
+  <text class="sb" x="207" y="184" text-anchor="middle">443</text>
+
+  <!-- Server-Schild -->
+  <rect class="tab" x="22" y="884" width="212" height="22" rx="6"/>
+  <text class="tabt" x="32" y="900">Server bei netcup (Deutschland)</text>
+
+  <!-- außen unten -->
+  <rect class="box-out" x="10" y="928" width="230" height="100" rx="12"/>
+  <text class="t" x="24" y="952">Wächter von außen</text>
+  <text class="s" x="24" y="972">ruft jede Minute /api/health,</text>
+  <text class="s" x="24" y="988">bekommt Lebenszeichen und</text>
+  <text class="s" x="24" y="1004">Fehlermeldungen</text>
+  <text class="s miss-t" x="24" y="1020">! Anbieter fehlt noch</text>
+
+  <rect class="box-out" x="250" y="928" width="220" height="100" rx="12"/>
+  <text class="t" x="264" y="952">Zweiter Sicherungsort</text>
+  <text class="s" x="264" y="972">EU-Anbieter, bekommt nur</text>
+  <text class="s" x="264" y="988">verschlüsselte Dateien,</text>
+  <text class="s" x="264" y="1004">Sperre gegen Löschen</text>
+  <text class="s miss-t" x="264" y="1020">! Anbieter fehlt noch</text>
+</svg>
+<figcaption>Jeder Container liegt in den farbigen Bereichen der Netze, in denen er hängt. Gestrichelter Rand am Netz: hat einen Ausgang ins Internet. Durchgezogener Rand: rein intern. Der Umbau-Schritt ist gestrichelt, weil er nur während eines Deploys kurz läuft.</figcaption>
+</figure>
+
+<div>
+  <h3>Welcher Container hängt in welchem Netz</h3>
+  <ul class="nets">
+    <li><span class="sw ex" style="border-color:var(--n-public);background:var(--n-public-soft)" aria-hidden="true"></span><div><b>Außen-Netz (public)</b><span>mit Ausgang · nur der Türsteher. Einziges Netz mit IPv6, damit er die echte Absender-Adresse sieht.</span></div></li>
+    <li><span class="sw ex" style="border-color:var(--n-edge);background:var(--n-edge-soft)" aria-hidden="true"></span><div><b>Türsteher-Netz (edge)</b><span>mit Ausgang · Türsteher (feste Adresse) und Programm. Der Ausgang ist für Fehlermeldungen an den Wächter.</span></div></li>
+    <li><span class="sw" style="border-color:var(--n-db);background:var(--n-db-soft)" aria-hidden="true"></span><div><b>Datenbank-Netz (database)</b><span>intern · Programm und Datenbank.</span></div></li>
+    <li><span class="sw" style="border-color:var(--n-migrate);background:var(--n-migrate-soft)" aria-hidden="true"></span><div><b>Umbau-Netz (migrate)</b><span>intern · Datenbank und Umbau-Schritt.</span></div></li>
+    <li><span class="sw" style="border-color:var(--n-backup);background:var(--n-backup-soft)" aria-hidden="true"></span><div><b>Sicherungs-Netz (backup)</b><span>intern · Datenbank und Sicherung.</span></div></li>
+    <li><span class="sw" style="border-color:var(--n-probe);background:var(--n-probe-soft)" aria-hidden="true"></span><div><b>Proben-Netz (probe)</b><span>intern · Sicherung und Proben-Instanz.</span></div></li>
+    <li><span class="sw ex" style="border-color:var(--n-egress);background:var(--n-egress-soft)" aria-hidden="true"></span><div><b>Sicherungs-Ausgang (backup-egress)</b><span>mit Ausgang · nur die Sicherung: zum zweiten Ort und zum Wächter.</span></div></li>
+  </ul>
+  <div class="card">
+    <h3>Was die Trennung bringt</h3>
+    <p>Der Türsteher hängt nie im Datenbank-Netz. Wer den Türsteher übernimmt, kommt also nicht an die Datenbank.</p>
+    <p>Die Datenbank hat eine Gästeliste (<code>pg_hba</code>): Jeder Zugang darf sich nur aus seinem Netz anmelden. Der Programm-Zugang aus dem Datenbank-Netz (und für Betreiber-Befehle aus dem Umbau-Netz), der Umbau-Zugang nur aus dem Umbau-Netz, die Sicherung nur aus dem Sicherungs-Netz. Der Hauptzugang der Datenbank (Superuser) geht nur innerhalb ihres eigenen Containers. Alles andere wird abgelehnt.</p>
+    <p class="small">Darum darf die Verbindung zur Datenbank im Server unverschlüsselt bleiben: Sie verlässt den Rechner nie. Zieht die Datenbank einmal auf einen eigenen Server, wird Verschlüsselung Pflicht. Der Schalter dafür ist schon eingebaut.</p>
+  </div>
+</div>
+</div>
+
+<div class="g3" style="margin-top:14px">
+  <div class="card"><h3>Gehärtet</h3><p class="small">Kein Container läuft als Administrator (Root). Keiner hat Sonderrechte, keiner darf sein eigenes Programm ändern, jeder hat eine Speichergrenze. Keiner hat Zugriff auf Docker selbst.</p></div>
+  <div class="card"><h3>Startet von selbst</h3><p class="small">Stürzt ein Container ab oder startet der Server neu, startet Docker alles wieder. Das Programm startet nur, wenn die Datenbank da ist und alle Umbauten eingespielt sind.</p></div>
+  <div class="card"><h3>Geheimnisse getrennt</h3><p class="small">Jeder Container bekommt nur seine eigene Geheimnis-Datei auf dem Server, nie im Code. Das Programm kennt nur den Zugang <code>fluvo_app</code>, nie den Umbau- oder Sicherungs-Zugang.</p></div>
+</div>
+
+<!-- ============================================================ 2 -->
+<h2 id="tuersteher"><span class="n">2</span>Der Türsteher (Reverse-Proxy)</h2>
+<p class="lead">Ein Proxy ist ein Programm, das Anfragen stellvertretend annimmt und weiterreicht. „Reverse“ heißt: Er steht vor dem eigenen Server, nicht vor dem Nutzer. Bei flovu ist das Traefik. Es ist die einzige Stelle, die das Internet überhaupt sieht.</p>
+<div class="statusline">
+  <span class="pill ok">Türsteher, Bremsen, lokale Prüfung: fertig</span>
+  <span class="pill plan">echtes Zertifikat und Prüfung von außen: mit Domain und Deploy (AP-156)</span>
+</div>
+
 <div class="card">
-  <div class="road">
-    <div class="stop"><div class="ico">💻</div><b>Dein Rechner</b><span>Hier entsteht der Code. Heute läuft fluvo nur hier.</span></div>
-    <div class="go">→</div>
-    <div class="stop"><div class="ico">📦</div><b>GitHub</b><span>Lagert den Code, prüft ihn automatisch und baut das fertige Paket.</span></div>
-    <div class="go">→</div>
-    <div class="stop"><div class="ico">🖥️</div><b>Server</b><span>Ein gemieteter Rechner in Deutschland, der rund um die Uhr läuft.</span></div>
-    <div class="go">→</div>
-    <div class="stop"><div class="ico">🍕</div><b>Restaurant</b><span>Tablet und Bon-Drucker rufen die Adresse des Servers auf.</span></div>
+  <h3>Das Bild dazu: Türsteher und Empfang</h3>
+  <p>Stell dir ein Bürohaus mit genau einer Eingangstür vor. Briefe kommen in versiegelten Umschlägen an (HTTPS). Der <strong>Türsteher</strong> öffnet sie, schaut, wer sie geschickt hat, und notiert das auf einem eigenen Laufzettel. Notizen, die der Absender selbst draufgeschrieben hat, wirft er weg. Dann bringt er den Brief über einen internen Flur zum <strong>Empfang</strong>, dem flovu-Programm.</p>
+  <p>Der Empfang nimmt nur Briefe an, die der Türsteher selbst bringt, an seinem bekannten Schalter. Kommt jemand aus einem Nachbarraum direkt an den Empfang, heißt es: „Nur über die Tür.“ (403). Beide bremsen Leute, die zu viel auf einmal wollen: der Türsteher grob, der Empfang genau.</p>
+</div>
+
+<div class="split">
+<figure>
+<svg viewBox="0 0 480 630" role="img" aria-labelledby="rq-t rq-d">
+  <title id="rq-t">Weg einer Anfrage vom Tablet über den Türsteher zum Programm</title>
+  <desc id="rq-d">Links das Tablet, in der Mitte der Türsteher, rechts das Programm. Zwischen Tablet und Türsteher ist alles verschlüsselt. Zwischen Türsteher und Programm läuft es unverschlüsselt im internen Netz. Acht Schritte: Verbindung an Tür 443, Zertifikat, verschlüsselte Anfrage, Türsteher öffnet und bremst und schreibt die Absender-Adresse dazu, Weitergabe, Programm prüft Herkunft und bremst fein, Antwort, verschlüsselte Antwort mit HSTS-Hinweis.</desc>
+  <defs>
+    <marker id="m-rq" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah"/></marker>
+  </defs>
+  <rect class="band-a" x="65" y="58" width="175" height="562"/>
+  <rect class="band-b" x="240" y="58" width="175" height="562"/>
+  <text class="zl zl-public" x="152" y="76" text-anchor="middle">Internet</text>
+  <text class="s" x="152" y="92" text-anchor="middle">verschlüsselt (HTTPS)</text>
+  <text class="zl zl-edge" x="328" y="76" text-anchor="middle">im Server (edge)</text>
+  <text class="s" x="328" y="92" text-anchor="middle">unverschlüsselt, intern</text>
+
+  <line class="life" x1="65" y1="50" x2="65" y2="620"/>
+  <line class="life" x1="240" y1="50" x2="240" y2="620"/>
+  <line class="life" x1="415" y1="50" x2="415" y2="620"/>
+
+  <rect class="ctr" x="10" y="10" width="110" height="40" rx="8"/>
+  <text class="t" x="65" y="35" text-anchor="middle">Tablet</text>
+  <rect class="ctr" x="180" y="10" width="120" height="40" rx="8"/>
+  <text class="t" x="240" y="35" text-anchor="middle">Türsteher</text>
+  <rect class="ctr" x="360" y="10" width="110" height="40" rx="8"/>
+  <text class="t" x="415" y="35" text-anchor="middle">Programm</text>
+
+  <text class="sb" x="152" y="122" text-anchor="middle">① Hallo, Tür 443</text>
+  <path class="ln" d="M65 130 H238" marker-end="url(#m-rq)"/>
+  <text class="sb" x="152" y="164" text-anchor="middle">② Zertifikat</text>
+  <text class="s" x="152" y="178" text-anchor="middle">(Let's Encrypt)</text>
+  <path class="ln" d="M240 186 H67" marker-end="url(#m-rq)"/>
+  <text class="sb" x="152" y="222" text-anchor="middle">③ Anfrage, verschlüsselt</text>
+  <path class="ln" d="M65 230 H238" marker-end="url(#m-rq)"/>
+
+  <rect class="step-b" x="140" y="248" width="200" height="98" rx="10"/>
+  <text class="sb" x="152" y="268">④ Türsteher</text>
+  <text class="s" x="152" y="285">entschlüsselt die Anfrage,</text>
+  <text class="s" x="152" y="301">bremst je Absender,</text>
+  <text class="s" x="152" y="317">schreibt die echte Absender-</text>
+  <text class="s" x="152" y="333">Adresse neu dazu</text>
+
+  <text class="sb" x="328" y="368" text-anchor="middle">⑤ weiterreichen</text>
+  <path class="ln" d="M240 376 H413" marker-end="url(#m-rq)"/>
+
+  <rect class="step-b" x="282" y="392" width="192" height="114" rx="10"/>
+  <text class="sb" x="294" y="412">⑥ Programm (Empfang)</text>
+  <text class="s" x="294" y="429">kommt es vom Türsteher?</text>
+  <text class="s" x="294" y="445">nein → 403, Schluss</text>
+  <text class="s" x="294" y="461">ja → Absender glauben,</text>
+  <text class="s" x="294" y="477">fein bremsen, dann erst</text>
+  <text class="s" x="294" y="493">die Datenbank</text>
+
+  <text class="sb" x="328" y="534" text-anchor="middle">⑦ Antwort</text>
+  <path class="ln" d="M415 542 H242" marker-end="url(#m-rq)"/>
+  <text class="sb" x="152" y="580" text-anchor="middle">⑧ Antwort, verschlüsselt,</text>
+  <text class="s" x="152" y="596" text-anchor="middle">mit HSTS-Hinweis</text>
+  <path class="ln" d="M240 604 H67" marker-end="url(#m-rq)"/>
+</svg>
+<figcaption>Die Verschlüsselung endet am Türsteher. Dahinter läuft die Anfrage unverschlüsselt, aber nur im Türsteher-Netz innerhalb desselben Servers. Der Bon-Drucker nimmt denselben Weg.</figcaption>
+</figure>
+
+<div>
+  <div class="card">
+    <h3>HTTPS und das Zertifikat</h3>
+    <p>HTTPS heißt: Tablet und Türsteher verschlüsseln alles, was zwischen ihnen läuft. Das Zertifikat ist der Ausweis des Servers: Es beweist dem Tablet, dass hinter der Adresse wirklich dein Server steht. Ausgestellt wird es von Let's Encrypt, einer kostenlosen Zertifikatsstelle.</p>
+    <p>Der Türsteher holt und erneuert es selbst. Let's Encrypt prüft dafür über Tür 80, dass der Server die Adresse wirklich bedient. Ein Zugang zum Domain-Anbieter ist nicht nötig.</p>
+    <p class="small">Zertifikate werden öffentlich verzeichnet. Darum heißen die Adressen neutral (etwa <code>app.</code> und <code>test.</code>) und nennen nie ein Restaurant. Bis die Domain da ist, zeigt der Türsteher nur ein eigenes Behelfs-Zertifikat.</p>
+  </div>
+  <div class="card">
+    <h3>HSTS</h3>
+    <p>Mit jeder Antwort sagt der Türsteher dem Browser: „Komm künftig nur noch verschlüsselt.“ Der Browser merkt sich das. Auf dem Testserver für 1 Tag, in Produktion für 1 Jahr, sobald die Domain feststeht.</p>
   </div>
 </div>
-<div class="note info"><b>Das Wichtigste vorweg:</b> Den Code kannst du jederzeit neu aufspielen, er liegt in GitHub. Die Bestellungen in der Datenbank gibt es nur einmal. Darum geht ein großer Teil der Arbeit in die Sicherung der Datenbank.</div>
+</div>
 
-<!-- 2 -->
-<h2 id="aufbau"><span class="n">2</span>Wie die Software aufgebaut ist</h2>
-<p class="lead">fluvo ist <b>ein Programm</b> und <b>eine Datenbank</b>. Das Programm besteht innen aus mehreren Teilen, läuft aber als ein Stück. Das macht das Deployment einfach: Es gibt nur eine Sache zu starten.</p>
+<h3 style="margin-top:22px">Was abgewiesen wird</h3>
+<div class="g2">
+  <div class="card">
+    <h3>Tür 80 ohne Verschlüsselung</h3>
+    <div class="flow"><span>Seitenaufruf über 80</span><i>→</i><span>Türsteher</span><i>→</i><span class="res-ok">Umleitung auf 443</span></div>
+    <div class="flow"><span><code>/api</code> über 80</span><i>→</i><span>Türsteher</span><i>→</i><span class="res-bad">403, abgelehnt</span></div>
+    <p class="small">Unter <code>/api</code> schickt der Drucker seinen Drucker-Schlüssel mit. Ist er falsch eingestellt und nutzt Tür 80, war der Schlüssel unterwegs schon offen. Eine Umleitung würde das verdecken. Die Ablehnung sorgt dafür, dass so ein Drucker nie funktioniert und der Fehler sofort auffällt.</p>
+  </div>
+  <div class="card">
+    <h3>Ein fremder Container im Server</h3>
+    <div class="flow"><span>Nachbar im Netz</span><i>→</i><span>Programm</span><i>→</i><span class="res-bad">403, abgelehnt</span></div>
+    <div class="flow"><span>Türsteher</span><i>→</i><span>Programm</span><i>→</i><span class="res-ok">angenommen</span></div>
+    <p class="small">Das Programm prüft als allerersten Schritt, von welcher Adresse die Verbindung kommt. Nur die fest eingestellte Adresse des Türstehers wird angenommen, dazu die eigene Gesundheitsprüfung im Container. Das hält auch, wenn die Netze einmal falsch verdrahtet sind.</p>
+  </div>
+</div>
+
 <div class="card">
-  <div class="arch">
-    <div class="stack">
-      <div class="box blue"><h3>📱 Tablet</h3><ul><li>Annahme-App und Inhaber-Bereich</li><li>läuft im Browser, nichts wird installiert</li></ul></div>
-      <div class="box blue"><h3>🖨️ Bon-Drucker</h3><ul><li>fragt alle paar Sekunden: „Gibt es einen Bon?“</li></ul></div>
-    </div>
-    <div class="link"><i>⇄</i>Internet,<br>verschlüsselt</div>
-    <div class="box teal">
-      <h3>⚙️ Das fluvo-Programm</h3>
-      <div class="part"><b>Auslieferung</b>schickt die Tablet-App an den Browser</div>
-      <div class="part"><b>Schnittstelle</b>nimmt Anfragen an: Anmelden, Bestellungen, Speisekarte</div>
-      <div class="part"><b>Kern</b>alle Regeln: Bestellung anlegen, Preise rechnen, Status, Tagesabschluss</div>
-      <div class="part"><b>Verteiler</b>meldet jede Sekunde neue Ereignisse an die Module</div>
-      <div class="part"><b>Modul Druck</b>macht aus einer Bestellung einen Bon für den Drucker</div>
-    </div>
-    <div class="link"><i>⇄</i>liest und<br>schreibt</div>
-    <div class="box violet"><h3>🗄️ Datenbank</h3><ul><li>PostgreSQL</li><li>alle Restaurants in einer Datenbank, streng getrennt</li><li>jede Bestellung mit lückenlosem Protokoll</li></ul></div>
+  <h3>Die echte Absender-Adresse (<code>X-Forwarded-For</code>)</h3>
+  <p>Das Programm sieht technisch nur den Türsteher als Absender. Ohne Zusatz würden alle Tablets und Drucker aller Restaurants als ein einziger Absender zählen. Eine Flut aus einer Quelle würde dann alle aussperren.</p>
+  <p>Darum schreibt der Türsteher die echte Adresse in eine Zusatzzeile namens <code>X-Forwarded-For</code>. Er glaubt dabei keiner Angabe, die von außen mitgeschickt wird, sondern setzt sie immer neu. Das Programm glaubt dieser Zeile nur, wenn die Verbindung direkt von der Türsteher-Adresse kommt. Jeder andere könnte sie fälschen. Ist der Inhalt keine lesbare Adresse, antwortet das Programm mit 400.</p>
+  <p class="small">Damit der Türsteher selbst die echte Adresse sieht, ist in Docker eine Einstellung abgeschaltet, die sonst alle Absender hinter einer Docker-Adresse verstecken würde (<code>userland-proxy</code>). Das Außen-Netz spricht dafür auch IPv6.</p>
+</div>
+
+<h3 style="margin-top:22px">Zwei Bremsen: grob am Netzrand, fein im Programm</h3>
+<p>Eine Bremse (Rate-Limit) begrenzt, wie viele Anfragen ein Absender in kurzer Zeit schicken darf. Man kann sie sich wie einen Eimer mit Marken vorstellen: Jede Anfrage kostet eine Marke, der Eimer füllt sich gleichmäßig nach. Ist er leer, wird abgewiesen.</p>
+<div class="bucket">
+  <div class="card">
+    <span class="where small">Türsteher · Topf „Drucker“</span>
+    <p class="big">Ø 2 je Sekunde, Spitze 20</p>
+    <p class="small">nur für die Abholroute des Druckers (<code>/api/cloudprnt</code>)</p>
+  </div>
+  <div class="card">
+    <span class="where small">Türsteher · Topf „alles andere“</span>
+    <p class="big">Ø 10 je Sekunde, Spitze 300</p>
+    <p class="small">App, Anmeldung, Übersicht</p>
   </div>
 </div>
-
-<div class="card wrap">
-  <h3>Die Teile im Repo und was beim Deployment mit ihnen passiert</h3>
-  <table>
-    <thead><tr><th>Teil</th><th>Ordner</th><th>Was es ist</th><th>Was beim Deployment passiert</th></tr></thead>
-    <tbody>
-      <tr><td><b>Tablet-App</b></td><td><code>apps/web-staff</code></td><td>Die Oberfläche für Annahme und Inhaber</td><td>Wird einmal fertig gebaut und ins Paket gelegt. Der Server schickt sie an jedes Tablet. Tablets holen neue Fassungen selbst.</td></tr>
-      <tr><td><b>Server-Programm</b></td><td><code>apps/api</code></td><td>Auslieferung, Schnittstelle, Verteiler</td><td>Das ist der Teil, der auf dem Server gestartet wird. Er prüft beim Start alle Einstellungen und bricht bei Fehlern sofort ab.</td></tr>
-      <tr><td><b>Kern</b></td><td><code>packages/core</code></td><td>Die Geschäftsregeln</td><td>Steckt im Server-Programm, wird nicht eigens gestartet.</td></tr>
-      <tr><td><b>Datenformen</b></td><td><code>packages/schemas</code></td><td>Legt fest, wie eine Bestellung, ein Artikel usw. aussieht</td><td>Steckt im Server-Programm und in der Tablet-App.</td></tr>
-      <tr><td><b>Datenbank-Zugang</b></td><td><code>packages/db</code></td><td>Tabellen, Umbauten, Trennung der Restaurants</td><td>Vor dem Start werden neue Umbauten (Migrationen) in die Datenbank eingespielt.</td></tr>
-      <tr><td><b>Modul Druck</b></td><td><code>packages/modules/printing</code></td><td>Bon-Layout und Druckaufträge</td><td>Steckt im Server-Programm. Der Drucker im Restaurant bekommt die Server-Adresse eingestellt.</td></tr>
-      <tr><td><b>Werkzeuge</b></td><td><code>tools/</code></td><td>Sicherung, Restaurant anlegen, Karten-Import</td><td>Laufen auf dem Server von Hand oder nach Zeitplan.</td></tr>
-    </tbody>
-  </table>
+<p>Zwei getrennte Töpfe, damit ein Tablet in einer Schleife nie den Drucker hinter derselben Adresse bremst. Alle Zahlen sind Startwerte und werden auf dem Testserver nachgestellt.</p>
+<p>Die Bremse am Netzrand ist absichtlich grob. Alle Geräte eines Restaurants sitzen meist hinter einem Router und damit hinter einer Adresse. Sie hält nur eine einzelne laute Quelle auf, keine Flut aus vielen Quellen. Die <strong>feinen Bremsen im Programm</strong> bleiben deshalb: für Anmeldung, Drucker und das Lesen der Übersicht, je Gerät, je Restaurant und insgesamt. Wer dort zu viel will, bekommt „429, bitte später nochmal“.</p>
+<div class="note">
+  <strong>IPv6 je /64.</strong> Bei IPv6 bekommt ein Anschluss nicht eine Adresse, sondern einen ganzen Block (ein „/64“). Ein Gerät kann darin ständig die Adresse wechseln. Würde die Bremse jede Adresse einzeln zählen, könnte ein Gerät sie so umgehen. Darum zählen beide Bremsen den ganzen Block als einen Absender. Für beide ist das mit Tests belegt.
 </div>
-<div class="note"><b>Noch nicht dabei:</b> Die Telefon-KI ist noch nicht gebaut. Der erste Start im Internet wäre deshalb Annahme von Hand plus Bon. Die KI kommt später als weiteres Modul in dasselbe Programm, am Aufbau auf dem Server ändert das nichts.</div>
+<p class="small"><span class="pill opn">offen</span> Teilen sich mehrere Restaurants eine öffentliche Adresse, teilen sie sich auch jede Bremse je Absender. Das ist als Frage an dich notiert.</p>
 
-<!-- 3 -->
-<h2 id="server"><span class="n">3</span>Was auf dem Server laufen wird</h2>
-<p class="lead">Drei Bausteine, jeder in einem eigenen Container. Ein Container ist ein abgeschlossenes Paket, das auf jedem Rechner gleich startet.</p>
 <div class="card">
-  <div class="g3">
-    <div class="box blue"><h3>🌐 Domain</h3><span class="small">Die Adresse, die Tablet und Drucker aufrufen</span></div>
-    <div class="box blue"><h3>📱🖨️ Restaurant</h3><span class="small">Tablet und Drucker</span></div>
-    <div class="box amber"><h3>👀 Wächter von außen</h3><span class="small">prüft jede Minute, ob fluvo antwortet, und meldet sich bei dir</span></div>
+  <h3>Warum keine Adressen im Protokoll stehen</h3>
+  <p>Eine IP-Adresse kann auf eine Person zeigen und zählt nach Datenschutzrecht als Personendaten. Regel 8 von flovu sagt: keine Personendaten in Protokollen. Darum:</p>
+  <ul>
+    <li>Der Türsteher führt kein Besucherbuch (Zugriffsprotokoll aus). Er schreibt nur Fehler auf, ohne Adresse, Adresszeile oder Zusatzzeilen.</li>
+    <li>Das Programm nutzt die Adresse nur kurz im Arbeitsspeicher, als Schlüssel für die Bremse. Abgewiesene Fremdzugriffe notiert es höchstens einmal je Minute, nur mit „IPv4“ oder „IPv6“.</li>
+    <li>Alle Protokolle der Container landen im Protokoll des Servers und werden nach 14 Tagen gelöscht. Das ist ein Startwert, bis der Anwalt die Frist nennt. <span class="pill pr">im PR</span></li>
+  </ul>
+  <p class="small"><span class="pill opn">offen</span> Ob der Türsteher in seltenen Fehlerfällen doch eine Adresse schreibt, lässt sich nur auf dem echten Server prüfen. Das gehört zum ersten Deploy.</p>
+</div>
+
+<!-- ============================================================ 3 -->
+<h2 id="deploy"><span class="n">3</span>Was bei einem Deploy passiert</h2>
+<p class="lead">Ein Deploy bringt eine neue Fassung auf den Server und startet sie. Das wird ein einziger Befehl auf dem Server, den du außerhalb der Öffnungszeit startest. Die Unterbrechung dauert Sekunden bis wenige Minuten.</p>
+<div class="statusline">
+  <span class="pill plan">geplant: AP-156, Plan von dir freigegeben</span>
+  <span class="pill pr">Umbau mit 5-Sekunden-Grenze und Startprüfung: im PR</span>
+  <span class="pill ok">Sicherung „once“: fertig</span>
+</div>
+
+<div class="split">
+<figure>
+<svg viewBox="0 0 480 700" role="img" aria-labelledby="dp-t dp-d">
+  <title id="dp-t">Ablauf eines Deploys mit den Abbruch- und Rückweg-Punkten</title>
+  <desc id="dp-d">Du startest den Befehl. Neues Image nach Digest holen. Sicherung once: scheitert sie, bricht der Deploy ab und die alte Fassung läuft. Datenbank-Umbau mit höchstens 5 Sekunden Warten auf die Sperre: scheitert er, wird nichts umgebaut und die alte Fassung läuft. Neue Fassung starten. Gesundheitsprüfung: scheitert sie, wird die vorige Fassung gestartet, die Datenbank bleibt, wie sie ist. Sonst fertig, die Tablets holen die neue App von selbst. Die Datenbank wird nie automatisch zurückgespielt.</desc>
+  <defs>
+    <marker id="m-dp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah"/></marker>
+    <marker id="m-dpx" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah-x"/></marker>
+  </defs>
+
+  <!-- Hauptspalte -->
+  <rect class="step-b" x="16" y="10" width="270" height="52" rx="10"/>
+  <circle class="num" cx="38" cy="36" r="12"/><text class="numt" x="38" y="40" text-anchor="middle">0</text>
+  <text class="t" x="58" y="32">Du startest den Befehl</text>
+  <text class="s" x="58" y="50">per SSH, wenn geschlossen ist</text>
+  <path class="ln" d="M151 62 V88" marker-end="url(#m-dp)"/>
+
+  <rect class="step-b" x="16" y="90" width="270" height="52" rx="10"/>
+  <circle class="num" cx="38" cy="116" r="12"/><text class="numt" x="38" y="120" text-anchor="middle">1</text>
+  <text class="t" x="58" y="112">Neues Image holen</text>
+  <text class="s" x="58" y="130">nach Digest: genau das geprüfte</text>
+  <path class="ln" d="M151 142 V168" marker-end="url(#m-dp)"/>
+
+  <rect class="step-b" x="16" y="170" width="270" height="52" rx="10"/>
+  <circle class="num" cx="38" cy="196" r="12"/><text class="numt" x="38" y="200" text-anchor="middle">2</text>
+  <text class="t" x="58" y="192">Sicherung „once“</text>
+  <text class="s" x="58" y="210">frischer Abzug samt Probe</text>
+  <path class="ln" d="M151 222 V248" marker-end="url(#m-dp)"/>
+
+  <rect class="step-b" x="16" y="250" width="270" height="52" rx="10"/>
+  <circle class="num" cx="38" cy="276" r="12"/><text class="numt" x="38" y="280" text-anchor="middle">3</text>
+  <text class="t" x="58" y="272">Umbau (Migration)</text>
+  <text class="s" x="58" y="290">wartet max. 5 s auf die Sperre</text>
+  <path class="ln" d="M151 302 V328" marker-end="url(#m-dp)"/>
+
+  <rect class="step-b" x="16" y="330" width="270" height="52" rx="10"/>
+  <circle class="num" cx="38" cy="356" r="12"/><text class="numt" x="38" y="360" text-anchor="middle">4</text>
+  <text class="t" x="58" y="352">Neue Fassung starten</text>
+  <text class="s" x="58" y="370">nur wenn alle Umbauten da sind</text>
+  <path class="ln" d="M151 382 V408" marker-end="url(#m-dp)"/>
+
+  <rect class="step-b" x="16" y="410" width="270" height="52" rx="10"/>
+  <circle class="num" cx="38" cy="436" r="12"/><text class="numt" x="38" y="440" text-anchor="middle">5</text>
+  <text class="t" x="58" y="432">Gesundheitsprüfung</text>
+  <text class="s" x="58" y="450">fragt /api/health, samt Datenbank</text>
+  <path class="ln" d="M151 462 V500" marker-end="url(#m-dp)"/>
+  <text class="sb" x="160" y="486">✓ gesund</text>
+
+  <rect class="good-b" x="16" y="502" width="270" height="52" rx="10"/>
+  <text class="t" x="34" y="524">Fertig</text>
+  <text class="s" x="34" y="542">Tablets holen die neue App von selbst</text>
+
+  <!-- Fehlerwege -->
+  <path class="ln-miss" d="M286 196 H314" marker-end="url(#m-dpx)"/>
+  <circle class="x-c" cx="300" cy="196" r="8"/><text class="x-t" x="300" y="200" text-anchor="middle">✗</text>
+  <rect class="fail-b" x="316" y="166" width="154" height="60" rx="10"/>
+  <text class="sb" x="326" y="186">Abbruch</text>
+  <text class="s" x="326" y="202">nichts geändert,</text>
+  <text class="s" x="326" y="218">alte Fassung läuft</text>
+
+  <path class="ln-miss" d="M286 276 H314" marker-end="url(#m-dpx)"/>
+  <circle class="x-c" cx="300" cy="276" r="8"/><text class="x-t" x="300" y="280" text-anchor="middle">✗</text>
+  <rect class="fail-b" x="316" y="246" width="154" height="60" rx="10"/>
+  <text class="sb" x="326" y="266">Abbruch</text>
+  <text class="s" x="326" y="282">nichts umgebaut,</text>
+  <text class="s" x="326" y="298">alte Fassung läuft</text>
+
+  <path class="ln-miss" d="M286 436 H314" marker-end="url(#m-dpx)"/>
+  <circle class="x-c" cx="300" cy="436" r="8"/><text class="x-t" x="300" y="440" text-anchor="middle">✗</text>
+  <rect class="fail-b" x="316" y="388" width="154" height="96" rx="10"/>
+  <text class="sb" x="326" y="408">Zurück</text>
+  <text class="s" x="326" y="424">vorige Fassung</text>
+  <text class="s" x="326" y="440">wieder starten;</text>
+  <text class="s" x="326" y="456">Datenbank bleibt,</text>
+  <text class="s" x="326" y="472">wie sie ist</text>
+
+  <!-- Merksatz -->
+  <rect class="key-b" x="16" y="584" width="454" height="100" rx="12"/>
+  <text class="t" x="32" y="610">Die Datenbank wird nie automatisch zurückgespielt.</text>
+  <text class="s" x="32" y="632">Das würde Bestellungen seit der Sicherung still löschen.</text>
+  <text class="s" x="32" y="650">Darum dürfen Umbauten nur etwas hinzufügen, nie umbenennen</text>
+  <text class="s" x="32" y="668">oder entfernen. So läuft auch die alte Fassung mit ihr weiter.</text>
+</svg>
+<figcaption>Rot mit ✗: Der Schritt scheitert. Bis Schritt 3 bleibt dann alles, wie es war. Nach Schritt 4 heißt „zurück“: nur das Programm wechselt auf die vorige Fassung.</figcaption>
+</figure>
+
+<div>
+  <div class="card">
+    <h3>Die Schritte in Worten</h3>
+    <p><strong>1 · Image nach Digest.</strong> Ein Image ist das fertige, versiegelte Paket des Programms. Der Digest ist sein Fingerabdruck. Der Server holt das Paket über den Fingerabdruck, nicht über einen Namen. So läuft garantiert genau das, was die CI geprüft hat. Der Befehl merkt sich die aktuelle und die vorige Fassung in zwei kleinen Dateien.</p>
+    <p><strong>2 · Sicherung „once“.</strong> Der Sicherungs-Container macht einen frischen Abzug samt Probe. Scheitert das, bricht der Deploy ab, bevor irgendetwas umgebaut ist.</p>
+    <p><strong>3 · Umbau (Migration).</strong> Neue Tabellen oder Spalten kommen dazu. Das läuft in einem kurzlebigen Umbau-Container, nur er kennt den Umbau-Zugang. Bekommt er die Sperre nicht binnen 5 Sekunden, bricht er ganz ab. So stehen nie alle Schreibzugriffe hinter einem Umbau in der Schlange.</p>
+    <p><strong>4 und 5 · Starten und prüfen.</strong> Die neue Fassung prüft beim Start, ob die Datenbank erreichbar ist und alle Umbauten da sind. Dann fragt der Befehl <code>/api/health</code>. Antwortet sie nicht gesund, startet die vorige Fassung wieder.</p>
   </div>
-  <div class="down"><i>↓</i>nur verschlüsselt</div>
-  <div class="server">
-    <span class="tag">Gemieteter Server · Linux · Docker</span>
-    <div class="g3">
-      <div class="box amber"><h3>🚪 Türsteher</h3><ul><li>einziger Baustein, den das Internet sieht</li><li>besorgt das Sicherheitszertifikat selbst</li><li>reicht Anfragen an fluvo weiter</li></ul></div>
-      <div class="box teal"><h3>⚙️ fluvo-Programm</h3><ul><li>alles aus Bild 2</li><li>Passwörter kommen aus einer Datei auf dem Server, nie aus dem Code</li></ul></div>
-      <div class="box violet"><h3>🗄️ Datenbank</h3><ul><li>von außen nicht erreichbar</li><li>ein Zugang für den Betrieb, ein zweiter nur für Umbauten</li></ul></div>
-    </div>
-    <div class="g2" style="margin-top:10px">
-      <div class="box"><h3>⏰ Zeitplan</h3><span class="small">stößt Sicherungen und die nächtliche Rückspiel-Probe an</span></div>
-      <div class="box"><h3>🔒 Schutz des Servers</h3><span class="small">Firewall, Anmeldung nur mit Schlüssel, automatische Sicherheits-Updates</span></div>
-    </div>
-  </div>
-  <div class="down"><i>↓</i>verschlüsselte Sicherungen</div>
-  <div class="g2">
-    <div class="box green"><h3>☁️ Zweiter Sicherungsort</h3><span class="small">Speicher bei einem anderen Anbieter in der EU. Brennt der Server ab, sind die Daten noch da.</span></div>
-    <div class="box"><h3>🧪 Testserver</h3><span class="small">Ein zweiter, kleiner Server mit demselben Aufbau. Jede neue Fassung läuft zuerst dort.</span></div>
+  <div class="note open">
+    <strong>Noch zu tun vor dem ersten Deploy:</strong> erst AP-170, damit kein Server je mit den alten Einstellungs-Namen läuft. Beim ersten Deploy auf dem Testserver wird auch von außen geprüft: echte Absender-Adresse über IPv4 und IPv6, echtes Zertifikat, Tür 80, Protokolle ohne Adressen. Dafür braucht es die Domain und deine Ansage.
   </div>
 </div>
-
-<!-- 4 -->
-<h2 id="pakete"><span class="n">4</span>Die Arbeitspakete und was jedes tut</h2>
-<p class="lead">In dieser Reihenfolge. <b>AP-Nummern</b> gibt es schon in der Übersicht. <b>D1–D8</b> sind die Scheiben des Deployments selbst; in der Übersicht heißen sie AP-152 bis AP-159 (Epic AP-151) und warten auf die Entscheidungen aus AP-149. Die Dauer ist geschätzt.</p>
-
-<div class="phase">A · Vorher fertig werden: sonst steht ein Server ohne Bon da</div>
-
-<div class="ap wait">
-  <div class="id">AP-129<small>freigegeben</small></div>
-  <div><h3>Der Drucker holt seine Bons ab</h3>
-    <p>Baut die Adresse, an der der Drucker nachfragt. Heute entsteht der Druckauftrag schon, aber kein Drucker kann ihn abholen.</p>
-    <p class="small"><b>Für das Deployment:</b> Ohne dieses Paket kommt im Restaurant kein Bon heraus, egal wie gut der Server läuft.</p></div>
-</div>
-<div class="ap wait">
-  <div class="id">AP-119<br>AP-120<small>in Arbeit · vorgeschlagen</small></div>
-  <div><h3>Speisekarte importieren und Restaurant einrichten</h3>
-    <p>AP-119 liest die Karte aus einer Tabelle ein, mit Prüfregeln. AP-120 macht daraus einen Befehl, der ein Restaurant anlegt, die Karte importiert und den Inhaber einlädt.</p>
-    <p class="small"><b>Für das Deployment:</b> Mit diesem Befehl richtest du in Schritt D8 das Pilot-Restaurant auf dem Server ein.</p></div>
-</div>
-<div class="ap done">
-  <div class="id">AP-093<br>AP-076<br>AP-117<small>fertig</small></div>
-  <div><h3>Schon erledigt und für den Betrieb wichtig</h3>
-    <p><b>AP-093:</b> Tablets übernehmen neue Fassungen von selbst. <b>AP-076:</b> Kaputte Datenbank-Verbindungen werden verworfen, statt den Server lahmzulegen. <b>AP-117:</b> Sicherung und Rückspiel-Probe gibt es als Befehle, bisher von Hand.</p></div>
 </div>
 
-<div class="phase">B · Das Deployment bauen</div>
+<!-- ============================================================ 4 -->
+<h2 id="code"><span class="n">4</span>Vom Code zum Server</h2>
+<p class="lead">Kein Code kommt ungeprüft auf den Server. Die CI ist der Prüfautomat bei GitHub: Bei jeder Änderung lässt sie alle Tests laufen. Die CI hat keinen Zugang zum Server. Der Server holt sich die fertigen Pakete selbst.</p>
+<ol class="chain">
+  <li><span class="where">GitHub</span><h3>Pull Request</h3><p>Eine Änderung wird zur Prüfung vorgelegt.</p><span class="pill ok">fertig</span></li>
+  <li><span class="where">CI</span><h3><code>pnpm check</code></h3><p>Alle Tests, auch gegen eine echte Datenbank. Berührt die Änderung das Paket, wird es auch gebaut und probegestartet, aber nicht hochgeladen.</p><span class="pill ok">fertig</span></li>
+  <li><span class="where">GitHub</span><h3>Merge in <code>main</code></h3><p>Erst bei Grün. Gemergt wird von dir oder auf deine Ansage.</p><span class="pill ok">fertig</span></li>
+  <li><span class="where">CI auf main</span><h3>Noch einmal prüfen</h3><p><code>pnpm check</code> und <code>pnpm audit</code> (sucht bekannte Sicherheitslücken in fremden Bausteinen).</p><span class="pill ok">fertig</span></li>
+  <li><span class="where">CI auf main</span><h3>Image bauen und prüfen</h3><p>Zwei Pakete: <code>app</code> (das Programm) und <code>ops</code> (Umbau und Betreiber-Befehle). Beide werden gegen eine Wegwerf-Datenbank probegestartet.</p><span class="pill ok">fertig</span></li>
+  <li><span class="where">Registry</span><h3>Privat nach <code>ghcr.io</code></h3><p>Die Registry ist das Lager für Images bei GitHub. Hochgeladen wird genau das geprüfte Paket, danach verglichen. Der Digest steht im Protokoll.</p><span class="pill ok">fertig, läuft</span></li>
+  <li class="planned"><span class="where">Server</span><h3>Deploy holt diesen Digest</h3><p>Der Server liest mit einem Nur-Lese-Schlüssel mit Ablaufdatum. Erst Testserver, dann Produktion.</p><span class="pill plan">geplant (AP-156)</span></li>
+</ol>
+<p class="small"><span class="pill opn">offen</span> Die Server-Aufstellung erwartet auch das Paket der Sicherung (<code>backup</code>) aus der Registry. Die CI lädt heute nur <code>app</code> und <code>ops</code> hoch.</p>
+<p class="small">In einem Image stehen keine Geheimnisse und keine Kundendaten. Alles Geheime kommt erst beim Start aus der Datei auf dem Server. Darum sieht GitHub nie Kundendaten. Änderungen nur an der Doku bauen kein neues Image.</p>
 
-<div class="ap">
-  <div class="id">D1<small>½ Tag</small></div>
-  <div><h3>Server und Adresse bereitstellen</h3>
-    <p>Testserver mieten, Linux absichern (Firewall, Anmeldung nur mit Schlüssel, automatische Updates), Docker installieren. Domain kaufen und auf den Server zeigen lassen.</p>
-    <div class="who"><div><b>Du</b>Server und Domain bestellen, Vertrag zur Auftragsverarbeitung (AVV) mit dem Hoster abschließen</div><div><b>Jarvis</b>Einrichtungs-Schritte als Anleitung und Skript, Prüfung der Absicherung</div></div></div>
-</div>
-<div class="ap">
-  <div class="id">D2<small>½–1 Tag</small></div>
-  <div><h3>Bauplan für das Paket</h3>
-    <p>Schreibt das Rezept (Dockerfile), das aus dem Code ein startfertiges Paket macht: Server-Programm samt fertig gebauter Tablet-App. GitHub baut das Paket nach jeder geprüften Änderung und legt es mit einer Nummer ins Lager.</p>
-    <p class="small"><b>Warum:</b> Auf dem Server läuft dann genau das, was GitHub geprüft hat, und jede alte Fassung bleibt abrufbar.</p></div>
-</div>
-<div class="ap">
-  <div class="id">D3<small>1 Tag · Code im Server</small></div>
-  <div><h3>fluvo hinter dem Türsteher</h3>
-    <p>Heute verschlüsselt fluvo selbst und weigert sich, ohne eigenes Zertifikat von außen erreichbar zu sein. Im Internet übernimmt der Türsteher die Verschlüsselung. Dieses Paket baut den Schalter dafür und sorgt dafür, dass die Bremsen gegen Missbrauch die echte Absender-Adresse sehen und nicht die des Türstehers.</p>
-    <p class="small"><b>Warum:</b> Ohne das würden alle Tablets als ein Absender zählen. Eine Flut von Anfragen würde alle Restaurants gleichzeitig aussperren. Offene Frage Q52, geprüft vom Sicherheits-Wächter.</p></div>
-</div>
-<div class="ap">
-  <div class="id">D4<small>½ Tag</small></div>
-  <div><h3>Aufstellung für den Server und Datenbank im Betrieb</h3>
-    <p>Beschreibt die drei Container aus Bild 3 und wie sie verbunden sind. Die Datenbank bekommt ihre zwei Zugänge und ist nur intern erreichbar. Geklärt wird hier auch, ob die Verbindung zur Datenbank zusätzlich verschlüsselt werden muss (Q32) und wie Umbauten laufen, ohne den Betrieb zu sperren (Q66).</p></div>
-</div>
-<div class="ap">
-  <div class="id">D5<small>½–1 Tag</small></div>
-  <div><h3>Deploy-Befehl und erstes Deployment auf dem Testserver</h3>
-    <p>Ein Befehl, der die Schritte aus Abschnitt 5 der Reihe nach ausführt: sichern, Datenbank umbauen, neue Fassung starten, Lebenszeichen prüfen. Dazu der Weg zurück zur alten Fassung.</p>
-    <div class="who"><div><b>Du</b>siehst zu und probierst die App auf dem Testserver am Tablet</div><div><b>Jarvis</b>baut den Befehl, fährt das erste Deployment, übt das Zurückrollen</div></div></div>
+<!-- ============================================================ 5 -->
+<h2 id="sicherung"><span class="n">5</span>Die Sicherung</h2>
+<p class="lead">Ein eigener Container sichert die Datenbank ohne dein Zutun: täglich (Startwert, einstellbar) und zusätzlich vor jedem Deploy. Fällt ein Lauf aus, etwa bei einem Neustart, holt er genau einen nach.</p>
+<div class="statusline">
+  <span class="pill ok">Sicherungs-Container: fertig</span>
+  <span class="pill pr">Einbindung in die Server-Aufstellung: im PR</span>
+  <span class="pill miss">Anbieter Sicherungsort und Wächter fehlen</span>
+  <span class="pill plan">Ernstfall-Übung: geplant</span>
 </div>
 
-<div class="phase">C · Betrieb absichern</div>
+<div class="split">
+<figure>
+<svg viewBox="0 0 480 662" role="img" aria-labelledby="bk-t bk-d">
+  <title id="bk-t">Ablauf einer Sicherung</title>
+  <desc id="bk-d">Die Datenbank liefert über das Sicherungs-Netz mit einer nur lesenden Rolle einen Abzug an den Sicherungs-Container. Der Datenstrom wird geteilt: Ein Zweig wird mit age verschlossen und als Datei abgelegt, der andere wird in eine Wegwerf-Datenbank im Arbeitsspeicher zurückgespielt und geprüft. Die Datei geht verschlüsselt an den zweiten Sicherungsort, wo sie gegen Löschen gesperrt ist. Ein Lebenszeichen geht an den Wächter. Den Schlüssel zum Öffnen hast nur du.</desc>
+  <defs>
+    <marker id="m-bk" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah"/></marker>
+  </defs>
 
-<div class="ap">
-  <div class="id">D6<small>1–1½ Tage</small></div>
-  <div><h3>Sicherung automatisch</h3>
-    <p>Macht aus den Hand-Befehlen von AP-117 einen Zeitplan: Abzug der Datenbank, verschlüsseln, an den zweiten Ort hochladen. Jede Nacht wird die letzte Sicherung probeweise zurückgespielt. Schlägt etwas fehl, bekommst du eine Nachricht. Am Ende üben wir einmal den Ernstfall: neuer Server, Sicherung einspielen, Zeit messen.</p>
-    <div class="who"><div><b>Du</b>zweiten Sicherungsort wählen; Rhythmus mit der Steuerberaterin klären (Q87); Schlüssel der Sicherung sicher aufbewahren</div><div><b>Jarvis</b>Zeitplan, Verschlüsselung, Alarm, Ernstfall-Übung</div></div></div>
-</div>
-<div class="ap">
-  <div class="id">D7<br>AP-089<small>1 Tag</small></div>
-  <div><h3>Ausfälle und Fehler bemerken</h3>
-    <p><b>D7:</b> Ein Wächter von außen prüft jede Minute, ob fluvo antwortet. <b>AP-089:</b> Fehler im Server und in der Tablet-App werden gemeldet, ohne Namen, Rufnummern oder Adressen.</p>
-    <p class="small"><b>Warum:</b> Heute landet ein Fehler nur in einem Protokoll, das niemand liest. Im Abendgeschäft musst du es vor dem Restaurant wissen.</p></div>
-</div>
+  <rect class="ctr" x="20" y="10" width="200" height="56" rx="10"/>
+  <text class="t" x="34" y="34">Datenbank</text>
+  <text class="s" x="34" y="54">bleibt unberührt</text>
+  <path class="ln" d="M120 66 V138" marker-end="url(#m-bk)"/>
+  <text class="s" x="130" y="94">Sicherungs-Netz, Rolle</text>
+  <text class="mono" x="130" y="110">fluvo_backup</text>
+  <text class="s" x="130" y="126">(darf nur lesen)</text>
 
-<div class="phase">D · Recht: läuft parallel, bestimmt den Termin</div>
+  <rect class="z z-backup" x="10" y="140" width="262" height="250" rx="14"/>
+  <text class="zl zl-backup" x="24" y="162">Sicherungs-Container</text>
 
-<div class="ap law">
-  <div class="id">AP-088<small>vorgeschlagen</small></div>
-  <div><h3>Kundendaten löschen können</h3>
-    <p>Baut den Weg, Kundendaten nach Frist und auf Wunsch zu löschen. Pflicht, bevor echte Kundendaten erfasst werden. Wartet auf die Löschfristen vom Anwalt (Q10).</p></div>
-</div>
-<div class="ap law">
-  <div class="id">Papiere<small>du, Anwalt, Steuerberaterin</small></div>
-  <div><h3>Verträge und Prüfungen</h3>
-    <p>AVV mit dem Hoster und mit dem Piloten, Verarbeitungsverzeichnis, Datenschutz-Folgenabschätzung, Prüfung durch Anwalt und Steuerberaterin, Markenprüfung der Domain (Q60).</p></div>
-</div>
+  <rect class="step-b" x="30" y="174" width="180" height="40" rx="8"/>
+  <text class="sb" x="42" y="199">1 Abzug lesen</text>
 
-<div class="phase">E · Start</div>
+  <path class="ln" d="M210 194 H294" marker-end="url(#m-bk)"/>
+  <text class="s" x="216" y="186">2b Kopie</text>
 
-<div class="ap">
-  <div class="id">D8<small>½–1 Tag</small></div>
-  <div><h3>Produktions-Server und Pilot-Restaurant</h3>
-    <p>Der echte Server wird wie der Testserver aufgesetzt. Passwörter werden neu erzeugt und nur dort abgelegt. Dann: Restaurant anlegen und Karte importieren (Befehl aus AP-120), Tablet koppeln, Drucker auf die Server-Adresse einstellen, eine Probebestellung bis zum gedruckten Bon.</p>
-    <div class="who"><div><b>Du</b>bist im Restaurant, koppelst Tablet und Drucker, machst die Probebestellung</div><div><b>Jarvis</b>Deployment, Einrichtung, Prüfliste für den ersten Abend</div></div></div>
-</div>
+  <path class="ln" d="M120 214 V238" marker-end="url(#m-bk)"/>
+  <rect class="step-b" x="30" y="240" width="180" height="48" rx="8"/>
+  <text class="sb" x="42" y="260">2a verschließen (age)</text>
+  <text class="s" x="42" y="278">mit dem öffentlichen Schlüssel</text>
 
-<!-- 5 -->
-<h2 id="ablauf"><span class="n">5</span>Was bei einem Deployment passiert</h2>
-<p class="lead">So läuft es jedes Mal, wenn eine neue Fassung auf den Server kommt. Nach der Einrichtung ist das ein einziger Befehl, außerhalb der Öffnungszeit, mit etwa einer halben Minute Unterbrechung.</p>
-<div class="steps">
-  <div class="step"><div><div class="where">Dein Rechner → GitHub</div><h3>Änderung hochladen und prüfen</h3><p>GitHub lässt alle Tests laufen. Schlägt einer fehl, endet es hier. Der Server bleibt unberührt.</p></div></div>
-  <div class="step"><div><div class="where">GitHub</div><h3>Paket bauen</h3><p>Aus dem Code entsteht das Paket mit einer eindeutigen Nummer.</p></div></div>
-  <div class="step"><div><div class="where">Testserver</div><h3>Erst dort ausprobieren</h3><p>Die neue Fassung läuft zuerst auf dem Testserver, nur mit Testdaten und nie mit echten Kundendaten.</p></div></div>
-  <div class="step"><div><div class="where">Server</div><h3>Datenbank sichern</h3><p>Ein frischer Abzug, damit es einen Stand zum Zurückkehren gibt.</p></div></div>
-  <div class="step"><div><div class="where">Server</div><h3>Datenbank umbauen</h3><p>Neue Tabellen oder Spalten werden angelegt. Das darf nur der Umbau-Zugang.</p></div></div>
-  <div class="step"><div><div class="where">Server</div><h3>Neue Fassung starten</h3><p>Altes Programm stoppen, neues Paket starten. Es prüft seine Einstellungen und meldet ein Lebenszeichen.</p></div></div>
-  <div class="step"><div><div class="where">Restaurant</div><h3>Tablets ziehen nach</h3><p>Die Tablet-App fragt regelmäßig nach einer neuen Fassung und übernimmt sie, sobald niemand tippt und nichts offen ist.</p></div></div>
-  <div class="step"><div><div class="where">Bei Problemen</div><h3>Zurück</h3><p>Die alte Fassung liegt noch im Lager und wird wieder gestartet. Wurde die Datenbank umgebaut, hilft notfalls die Sicherung aus Schritt 4.</p></div></div>
-</div>
+  <path class="ln" d="M120 288 V312" marker-end="url(#m-bk)"/>
+  <rect class="step-b" x="30" y="314" width="180" height="48" rx="8"/>
+  <text class="sb" x="42" y="334">3 Datei, nur verschlüsselt</text>
+  <text class="s" x="42" y="352">nie Klartext auf der Platte</text>
 
-<!-- 6 -->
-<h2 id="plan"><span class="n">6</span>Zeitplan</h2>
-<p class="lead">Rund eine Woche Arbeit für die Technik. Die Rechtsseite läuft daneben und kann länger dauern.</p>
-<div class="card wrap">
-  <div class="week" style="min-width:560px">
-    <div></div><div class="h">Tag 1</div><div class="h">Tag 2</div><div class="h">Tag 3</div><div class="h">Tag 4</div><div class="h">Tag 5</div><div class="h">Tag 6</div><div class="h">Tag 7</div>
-    <div class="l">Server, Adresse</div><div class="bar">D1</div><div></div><div></div><div></div><div></div><div></div><div></div>
-    <div class="l">Paket</div><div class="bar">D2</div><div></div><div></div><div></div><div></div><div></div><div></div>
-    <div class="l">Türsteher</div><div></div><div class="bar">D3</div><div></div><div></div><div></div><div></div><div></div>
-    <div class="l">Aufstellung</div><div></div><div></div><div class="bar">D4</div><div></div><div></div><div></div><div></div>
-    <div class="l">Deploy-Befehl</div><div></div><div></div><div class="bar">D5</div><div></div><div></div><div></div><div></div>
-    <div class="l">Sicherung</div><div></div><div></div><div></div><div class="bar" style="grid-column:span 2">D6</div><div></div><div></div>
-    <div class="l">Überwachung</div><div></div><div></div><div></div><div></div><div></div><div class="bar">D7</div><div></div>
-    <div class="l">Start</div><div></div><div></div><div></div><div></div><div></div><div></div><div class="bar">D8</div>
-    <div class="l">Drucker, Karte</div><div class="bar a" style="grid-column:span 4">AP-129 · AP-119 · AP-120</div><div></div><div></div><div></div>
-    <div class="l">Recht</div><div class="bar v" style="grid-column:span 7">AVV · Anwalt · Steuerberaterin · AP-088</div>
+  <rect class="z z-probe" x="296" y="150" width="174" height="186" rx="12"/>
+  <text class="zl zl-probe" x="308" y="172">Proben-Instanz</text>
+  <text class="s" x="308" y="192">Wegwerf-Datenbank,</text>
+  <text class="s" x="308" y="208">nur im Arbeitsspeicher</text>
+  <text class="sb" x="308" y="232">prüft den Inhalt:</text>
+  <text class="s" x="308" y="250">Restaurants getrennt,</text>
+  <text class="s" x="308" y="266">Rechte wie im Betrieb,</text>
+  <text class="s" x="308" y="282">Abgleich mit Original</text>
+  <text class="s" x="308" y="322">danach verworfen</text>
+
+  <path class="ln" d="M120 362 V448" marker-end="url(#m-bk)"/>
+  <text class="s" x="128" y="414">4 hochladen,</text>
+  <text class="s" x="128" y="430">Prüfsumme vergleichen</text>
+  <path class="ln" d="M240 390 V412 H360 V448" marker-end="url(#m-bk)"/>
+  <text class="s" x="372" y="418">5 Lebenszeichen</text>
+
+  <rect class="box-out" x="10" y="450" width="230" height="104" rx="12"/>
+  <text class="t" x="24" y="474">Zweiter Sicherungsort</text>
+  <text class="s" x="24" y="494">EU-Anbieter, S3-Schnittstelle</text>
+  <text class="s" x="24" y="510">Server darf nur neu anlegen</text>
+  <text class="s" x="24" y="526">Sperre gegen Löschen: 14 Tage</text>
+  <text class="s" x="24" y="542">Aufbewahrung: 30 Tage</text>
+
+  <rect class="box-out" x="250" y="450" width="220" height="104" rx="12"/>
+  <text class="t" x="264" y="474">Wächter von außen</text>
+  <text class="s" x="264" y="494">bekommt „lebt“ oder</text>
+  <text class="s" x="264" y="510">„gescheitert“, nur Status</text>
+  <text class="s" x="264" y="526">und Zeit. Bleibt es aus:</text>
+  <text class="s" x="264" y="542">Alarm an dich</text>
+
+  <rect class="key-b" x="10" y="570" width="460" height="84" rx="12"/>
+  <text class="t" x="26" y="594">Den Schlüssel zum Öffnen hast nur du</text>
+  <text class="s" x="26" y="612">an zwei Orten: im Passwort-Manager und offline.</text>
+  <text class="s" x="26" y="628">Der Server kann nur verschließen, nie öffnen.</text>
+  <text class="s" x="26" y="644">Ein Einbrecher auf dem Server liest alte Sicherungen nicht.</text>
+</svg>
+<figcaption>Probe und Ablage nutzen denselben Datenstrom. Geprüft wird also genau das, was verschlossen wird. Fristen sind Startwerte, bis Anwalt und Steuerberaterin antworten.</figcaption>
+</figure>
+
+<div>
+  <div class="card">
+    <h3>Verschlüsselt mit <code>age</code></h3>
+    <p><code>age</code> ist ein kleines Verschlüsselungs-Programm mit einem Schlüsselpaar. Der öffentliche Schlüssel kann nur verschließen, wie ein Briefkastenschlitz. Nur dein privater Schlüssel kann öffnen. Test und Produktion haben je ein eigenes Paar.</p>
   </div>
-  <p class="small" style="margin-top:12px">Auf dem Testserver liegen keine echten Kundendaten. Deshalb können D1 bis D7 fertig werden, bevor Anwalt und Steuerberaterin zugestimmt haben. D8 erst danach.</p>
+  <div class="card">
+    <h3>Die Probe</h3>
+    <p>Eine Sicherung, die sich nicht zurückspielen lässt, ist wertlos. Darum spielt jeder Lauf den Abzug in eine leere Wegwerf-Datenbank zurück und prüft den Inhalt, nicht nur die Datei. Diese Proben-Instanz lebt nur im Arbeitsspeicher. Deshalb muss auf dem Server die Auslagerungsdatei aus sein, sonst könnten Daten unverschlüsselt auf die Platte rutschen.</p>
+  </div>
+  <div class="card">
+    <h3>Der zweite Ort</h3>
+    <p>Brennt der Server ab, sind die Daten noch da. Der Server darf dort nur neue Dateien anlegen, nichts überschreiben und nichts löschen. Alte Stände räumt eine Ablaufregel beim Anbieter auf, die nur du einstellst. Ein Angreifer auf dem Server kann die Sicherungen so nicht zerstören.</p>
+  </div>
+  <div class="note warn">
+    <strong>Im Ernstfall</strong> spielst du die Sicherung von Hand zurück, auf dem Ziel-Server. Nie automatisch. Danach müssen Löschungen nachgeholt und die Lücke festgehalten werden. Beides ist eigene Arbeit (AP-088, AP-165) und Pflicht vor echten Kundendaten. <span class="pill plan">geplant</span>
+  </div>
+</div>
 </div>
 
-<!-- 7 -->
-<h2 id="entscheiden"><span class="n">7</span>Entschieden und noch offen</h2>
-<p class="lead">Am 14.11.2026 hast du die Grundfragen entschieden (ADR 0059). Zwei Punkte brauchen noch deine Wahl.</p>
-<div class="dec">
-  <div class="box green"><h3>1 · Hoster <span class="pill p-ok">entschieden</span></h3><p class="small">netcup, Standort Deutschland. Dazu ein kleiner Testserver beim selben Anbieter, nur mit Testdaten.</p></div>
-  <div class="box green"><h3>2 · Deploy-Weg <span class="pill p-ok">entschieden</span></h3><p class="small">Docker Compose mit einem eigenen Befehl. Die fertigen Pakete liegen privat bei GitHub.</p></div>
-  <div class="box"><h3>3 · Fehlermeldungen <span class="pill p-you">vor D7</span></h3><p class="small">Sentry (EU) oder ein eigener, einfacher Meldeweg. Sentry wäre ein weiterer Dienstleister, der im Datenschutz-Vertrag stehen muss.</p></div>
-  <div class="box"><h3>4 · Zweiter Sicherungsort <span class="pill p-you">vor D6</span></h3><p class="small">Speicher bei einem zweiten Anbieter in der EU, mit AVV. Der Umfang des Starts steht schon in der Roadmap: erst Tablet plus Bon, die Telefon-KI als zweiter Schritt.</p></div>
-</div>
-<div class="note"><b>Nicht deine Entscheidung allein:</b> Wie oft gesichert wird, klärt die Steuerberaterin (Q87). Wie lange Kundendaten bleiben dürfen, klärt der Anwalt (Q10).</div>
+<!-- ============================================================ 6 -->
+<h2 id="test"><span class="n">6</span>Testserver und Produktions-Server</h2>
+<p class="lead">Jede neue Fassung läuft zuerst auf dem Testserver. Beide sind gleich gebaut, aber streng getrennt. Heute gibt es einen Server bei netcup. Er dient zunächst als Testserver und trägt nur Testdaten.</p>
+<table class="stack">
+  <thead><tr><th>Punkt</th><th>Testserver</th><th>Produktions-Server</th></tr></thead>
+  <tbody>
+    <tr><td data-label="Punkt"><strong>Aufbau</strong></td><td data-label="Beide" colspan="2">gleich: dieselbe Compose-Datei, dieselben Images, derselbe Deploy-Befehl, derselbe Türsteher</td></tr>
+    <tr><td data-label="Punkt"><strong>Adresse</strong></td><td data-label="Testserver">eigene Adresse, etwa <code>test.</code>; eine ganz eigene Domain wäre noch sicherer <span class="pill opn">offen</span></td><td data-label="Produktions-Server">etwa <code>app.</code> auf der flovu-Domain; steht fest in jedem Drucker</td></tr>
+    <tr><td data-label="Punkt"><strong>Daten</strong></td><td data-label="Testserver">nur erfundene Testdaten, nie echte Kunden- oder Pilotdaten</td><td data-label="Produktions-Server">die echten Daten des Piloten</td></tr>
+    <tr><td data-label="Punkt"><strong>Geheimnisse</strong></td><td data-label="Testserver">eigene, eigens erzeugt</td><td data-label="Produktions-Server">eigene, neu erzeugt; Kopie in deinem Passwort-Manager</td></tr>
+    <tr><td data-label="Punkt"><strong>Sicherung</strong></td><td data-label="Testserver">sichert und probt seine eigenen Testdaten mit eigenem Schlüsselpaar; öffnet nie eine Produktions-Sicherung</td><td data-label="Produktions-Server">eigenes Schlüsselpaar</td></tr>
+    <tr><td data-label="Punkt"><strong>HSTS</strong></td><td data-label="Testserver">1 Tag</td><td data-label="Produktions-Server">1 Jahr, sobald die Domain feststeht</td></tr>
+    <tr><td data-label="Punkt"><strong>Zugang</strong></td><td data-label="Testserver">eigene SSH-Schlüssel</td><td data-label="Produktions-Server">eigene SSH-Schlüssel; Agenten haben keinen Zugang, den Deploy startest du</td></tr>
+  </tbody>
+</table>
+<p class="small" style="margin-top:10px"><span class="pill miss">deine Entscheidung</span> Vor echten Kundendaten: Wird der heutige Server neu aufgesetzt und zum Produktions-Server, dazu ein neuer kleiner Testserver? Oder bleibt er Testserver und Produktion bekommt einen zweiten?</p>
 
-<!-- Begriffe -->
+<!-- ============================================================ 7 -->
+<h2 id="stand"><span class="n">7</span>Stand heute</h2>
+<table class="stack">
+  <thead><tr><th>Status</th><th>Was</th><th>Paket</th></tr></thead>
+  <tbody>
+    <tr><td data-label="Status"><span class="pill ok">erledigt</span></td><td data-label="Was">Testserver bei netcup bestellt und eingerichtet (Linux, Docker, Firewall, Anmeldung nur mit Schlüssel, automatische Updates), AVV abgeschlossen. Kein Code, darum nicht in <code>main</code></td><td data-label="Paket">AP-152 (Teil)</td></tr>
+    <tr><td data-label="Status"><span class="pill ok">fertig</span></td><td data-label="Was">Image bauen, prüfen und privat nach <code>ghcr.io</code> laden (Programm und Umbau)</td><td data-label="Paket">AP-153</td></tr>
+    <tr><td data-label="Status"><span class="pill ok">fertig</span></td><td data-label="Was">Türsteher (Traefik): Tür 80 und 443, HSTS, echte Absender-Adresse, zwei Bremsen, keine Adressen im Protokoll, lokale Prüfung <code>pnpm check:proxy</code></td><td data-label="Paket">AP-154</td></tr>
+    <tr><td data-label="Status"><span class="pill ok">fertig</span></td><td data-label="Was">Sicherungs-Container: Zeitplan, <code>age</code>, Probe, Ablage nur neu anlegen, Lebenszeichen</td><td data-label="Paket">AP-157 (Teil 1)</td></tr>
+    <tr><td data-label="Status"><span class="pill ok">fertig</span></td><td data-label="Was">Eigener Meldeweg für Fehler aus Server und Tablet; zugestellt wird über den Wächter, sobald es ihn gibt</td><td data-label="Paket">ADR 0060</td></tr>
+    <tr><td data-label="Status"><span class="pill pr">im PR</span></td><td data-label="Was">Server-Aufstellung: sechs Container, sieben Netze, Härtung, Gästeliste der Datenbank (<code>pg_hba</code>), Docker- und Protokoll-Einstellungen, Startprüfung, Umbau mit 5-Sekunden-Grenze, Prüfer <code>pnpm check:server</code></td><td data-label="Paket">AP-155</td></tr>
+    <tr><td data-label="Status"><span class="pill plan">geplant</span></td><td data-label="Was">Einstellungen auf „flovu“ umbenennen, vor dem ersten Deploy; danach Image- und Türsteher-Namen</td><td data-label="Paket">AP-170, AP-172</td></tr>
+    <tr><td data-label="Status"><span class="pill plan">geplant</span></td><td data-label="Was">Deploy-Befehl, erstes Deploy auf dem Testserver, Prüfung von außen</td><td data-label="Paket">AP-156</td></tr>
+    <tr><td data-label="Status"><span class="pill plan">geplant</span></td><td data-label="Was">Wächter einrichten und Notfallplan auf einer Seite</td><td data-label="Paket">AP-158</td></tr>
+    <tr><td data-label="Status"><span class="pill plan">geplant</span></td><td data-label="Was">Ernstfall-Übung; Schritte nach einem Rückspielen; Löschweg samt Register</td><td data-label="Paket">AP-157 (Rest), AP-165, AP-088</td></tr>
+    <tr><td data-label="Status"><span class="pill plan">geplant</span></td><td data-label="Was">Produktions-Server und Pilot-Restaurant</td><td data-label="Paket">AP-159</td></tr>
+    <tr><td data-label="Status"><span class="pill opn">offen</span></td><td data-label="Was">Wie das Sicherungs-Image in die Registry kommt</td><td data-label="Paket">—</td></tr>
+    <tr><td data-label="Status"><span class="pill miss">von dir</span></td><td data-label="Was">Domain kaufen (flovu) und auf den Server zeigen lassen, mit CAA-Eintrag (nur Let's Encrypt darf ausstellen)</td><td data-label="Paket">AP-152</td></tr>
+    <tr><td data-label="Status"><span class="pill miss">von dir</span></td><td data-label="Was">Anbieter für den zweiten Sicherungsort samt AVV wählen; Schlüsselpaar für <code>age</code> anlegen und den Öffnungsschlüssel an zwei Orten verwahren</td><td data-label="Paket">AP-157</td></tr>
+    <tr><td data-label="Status"><span class="pill miss">von dir</span></td><td data-label="Was">Anbieter für den Wächter wählen (EU, Vertragsfrage klären)</td><td data-label="Paket">AP-158</td></tr>
+    <tr><td data-label="Status"><span class="pill miss">von dir</span></td><td data-label="Was">Absicherung des Servers: eigener Betriebs-Nutzer statt Root, Passphrase am SSH-Schlüssel, Zwei-Faktor-Anmeldung bei Hoster und Domain-Anbieter, Neustart-Fenster außerhalb der Öffnungszeit, Auslagerungsdatei aus, Docker- und Protokoll-Einstellungen einspielen, offene Ports von außen prüfen (auch IPv6); Jarvis zeigt jeden Befehl vorher</td><td data-label="Paket">AP-152, AP-155</td></tr>
+    <tr><td data-label="Status"><span class="pill opn">offen</span></td><td data-label="Was">Wie oft gesichert wird (Steuerberaterin) und wie lange Sicherungen und Protokolle bleiben dürfen (Anwalt); ob der Bon-Drucker dem Zertifikat von Let's Encrypt vertraut (Gerätetest)</td><td data-label="Paket">Q87, Q10</td></tr>
+  </tbody>
+</table>
+
+<!-- ============================================================ Begriffe -->
 <h2 id="begriffe">Begriffe in einem Satz</h2>
 <div class="card">
-  <dl>
-    <dt>Deployment</dt><dd>Eine neue Fassung der Software auf den Server bringen und starten.</dd>
-    <dt>Container</dt><dd>Ein abgeschlossenes Paket mit Programm und Zubehör, das überall gleich läuft.</dd>
-    <dt>Image</dt><dd>Die Vorlage, aus der ein Container gestartet wird. Im Text „Paket“.</dd>
-    <dt>Dockerfile</dt><dd>Das Rezept, nach dem das Image gebaut wird.</dd>
-    <dt>Docker Compose</dt><dd>Eine Datei, die beschreibt, welche Container zusammen laufen.</dd>
-    <dt>Reverse-Proxy</dt><dd>Der Türsteher: nimmt Anfragen aus dem Internet an und reicht sie weiter.</dd>
-    <dt>Zertifikat</dt><dd>Beweist dem Tablet, dass die Adresse wirklich dein Server ist, und ermöglicht die Verschlüsselung.</dd>
-    <dt>DNS</dt><dd>Das Telefonbuch des Internets: übersetzt die Domain in die Adresse des Servers.</dd>
-    <dt>Migration</dt><dd>Ein Umbau der Datenbank, zum Beispiel eine neue Tabelle.</dd>
-    <dt>AVV</dt><dd>Vertrag zur Auftragsverarbeitung: regelt, dass ein Dienstleister Kundendaten nur in deinem Auftrag verarbeitet.</dd>
-    <dt>ADR</dt><dd>Kurzer Eintrag im Repo, der eine Entscheidung und ihre Gründe festhält.</dd>
-  </dl>
+<dl>
+  <dt>Deploy</dt><dd>Eine neue Fassung auf den Server bringen und starten.</dd>
+  <dt>Container</dt><dd>Ein abgeschlossenes Paket mit Programm und Zubehör, das überall gleich läuft.</dd>
+  <dt>Image</dt><dd>Die versiegelte Vorlage, aus der ein Container startet.</dd>
+  <dt>Digest</dt><dd>Der Fingerabdruck eines Images; ändert sich ein Bit, ändert sich der Fingerabdruck.</dd>
+  <dt>Registry (<code>ghcr.io</code>)</dt><dd>Das Lager für fertige Images, hier privat bei GitHub.</dd>
+  <dt>CI</dt><dd>Der Prüfautomat bei GitHub, der bei jeder Änderung alle Tests laufen lässt.</dd>
+  <dt>Compose-Datei</dt><dd>Eine Datei, die beschreibt, welche Container mit welchen Netzen zusammen laufen.</dd>
+  <dt>Reverse-Proxy (Traefik)</dt><dd>Der Türsteher: nimmt Anfragen aus dem Internet an und reicht sie nach innen weiter.</dd>
+  <dt>Port</dt><dd>Eine nummerierte Tür eines Servers; 80 für unverschlüsselt, 443 für verschlüsselt, 22 für die Verwaltung.</dd>
+  <dt>DNS</dt><dd>Das Telefonbuch des Internets: übersetzt einen Namen in die Adresse des Servers.</dd>
+  <dt>HTTPS, Zertifikat</dt><dd>Verschlüsselte Verbindung; das Zertifikat ist der Ausweis, dass die Adresse wirklich zu deinem Server gehört.</dd>
+  <dt>HSTS</dt><dd>Hinweis an den Browser, die Adresse eine Zeit lang nur noch verschlüsselt aufzurufen.</dd>
+  <dt><code>X-Forwarded-For</code></dt><dd>Zusatzzeile, in der der Türsteher dem Programm die echte Absender-Adresse mitteilt.</dd>
+  <dt>Rate-Limit (Bremse)</dt><dd>Obergrenze, wie viele Anfragen ein Absender in kurzer Zeit schicken darf.</dd>
+  <dt>IPv6 /64</dt><dd>Der Adress-Block eines Anschlusses bei IPv6; die Bremse zählt ihn als einen Absender.</dd>
+  <dt>Migration</dt><dd>Ein Umbau der Datenbank, zum Beispiel eine neue Tabelle.</dd>
+  <dt>Rolle</dt><dd>Ein Zugang zur Datenbank mit festen Rechten, etwa <code>fluvo_app</code> für das Programm.</dd>
+  <dt><code>pg_hba</code></dt><dd>Die Gästeliste der Datenbank: wer sich von wo und wie anmelden darf.</dd>
+  <dt><code>age</code></dt><dd>Kleines Programm, das Dateien mit einem Schlüsselpaar verschließt.</dd>
+  <dt>S3-Schnittstelle</dt><dd>Verbreitete Art, Dateien bei einem Speicher-Anbieter abzulegen; viele Anbieter sprechen sie.</dd>
+  <dt>SSH</dt><dd>Der verschlüsselte Verwaltungszugang zum Server, nur mit Schlüssel.</dd>
+  <dt>AVV</dt><dd>Vertrag zur Auftragsverarbeitung: Ein Dienstleister verarbeitet Kundendaten nur in deinem Auftrag.</dd>
+</dl>
 </div>
-<p class="small">Quellen: Code-Repo (<code>apps/api</code>, <code>packages/</code>, <code>docker-compose.yml</code>), Arbeitspakete-Übersicht, ADR 0035 und 0056, offene Fragen Q10, Q32, Q52, Q60, Q66, Q76, Q87.</p>
+
+<p class="small" style="margin-top:28px">Quellen: ADR 0059 bis 0063 und die Arbeitspakete AP-151 bis AP-159 und AP-170 (Stand <code>main</code>); <code>deploy/proxy/</code>, <code>tools/proxy-check/</code>, <code>apps/backup/</code>, <code>Dockerfile</code>, die Image-Abläufe der CI; aus dem offenen Pull Request zu AP-155: <code>deploy/server/</code> (Compose-Datei, <code>pg_hba</code>, Docker- und Protokoll-Einstellungen), ADR 0064 und der Plan in AP-156. Ersetzt die frühere Erklärseite vom 14.11.2026.</p>
+
 </main>
 </body>
 </html>

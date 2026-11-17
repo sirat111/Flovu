@@ -1,14 +1,14 @@
 # AP-154 · fluvo hinter dem Türsteher (Reverse-Proxy)
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-11-16
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (vor dem Pilot)
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-15
-- **Phase:** Vorführen und Sichern
+- **Phase:** — (abgeschlossen)
 - **Rang:** 2.9393 — Risiko: hinter einem Proxy zählen sonst alle Tablets als ein Absender, eine Flut sperrt alle Restaurants
 - **Epic:** AP-151
-- **In Arbeit seit:** 2026-11-16 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-16 · **Fertig am:** 2026-11-16
 
 ## Ziel
 
@@ -32,7 +32,7 @@ Heute verweigert der Server ohne eigenes Zertifikat jede Adresse außer dem eige
 - [x] HSTS und die bestehenden Sicherheits-Header kommen beim Browser an — geprüft lokal (`pnpm check:proxy`, `pnpm proxy:serve` mit echtem fluvo-Image); im Browser mit echter Domain nicht geprüft, folgt in AP-156
 - [x] Eine Bremse am Netzrand (Proxy) begrenzt Anfragen, bevor sie fluvo erreichen — geprüft lokal (`pnpm check:proxy`: je Absender, je /64, Drucker getrennt)
 - [x] Keine Adresse eines Absenders im Log — geprüft für fluvo (Tests) und Türsteher (`pnpm check:proxy`, auch nach provozierten Fehlern)
-- [ ] Von außen durch den echten Türsteher geprüft: echte Absender-Adresse kommt für IPv4 und IPv6 an, der Rechnername wird durchgereicht, `/api/*` ohne HTTPS wird abgelehnt; Start im Proxy-Betrieb nur mit eingestellter Türsteher-Adresse; Protokolle des Türstehers ohne Adresse, Adresszeile und Kopfzeilen (ADR 0059) — nicht geprüft, folgt in AP-156 (braucht Domain und Server); lokal belegt durch `pnpm check:proxy`
+- [ ] Von außen durch den echten Türsteher geprüft: echte Absender-Adresse kommt für IPv4 und IPv6 an, der Rechnername wird durchgereicht, `/api/*` ohne HTTPS wird abgelehnt; Start im Proxy-Betrieb nur mit eingestellter Türsteher-Adresse; Protokolle des Türstehers ohne Adresse, Adresszeile und Kopfzeilen (ADR 0059) — nicht geprüft, wandert als Kriterium nach [AP-156](AP-156-deploy-befehl.md) (braucht Domain und Server); lokal belegt durch `pnpm check:proxy`
 - [x] Die Lesewege der Übersicht sind gedrosselt (aus AP-089 übernommen, Q52) — geprüft (`orders-read-throttle.db.test.ts`, `master-data-throttle.db.test.ts`, je mit Zwei-Tenant-Test)
 
 ## Team
@@ -61,11 +61,12 @@ Offene Entscheidungen: Werkzeug (Vorschlag Traefik statt Caddy, neue Abhängigke
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen; `pnpm check:proxy` bestanden
 - [x] 4 · Prüfen — `/review` durch `code-reviewer`, `security-reviewer`, `tenant-isolation-guard`, `silent-failure-hunter` (ohne Vorwissen), drei Nachrunden; Blocker: keine offen
 - [x] 5 · Verifizieren — `/verify`: `pnpm check:throwaway` grün, `pnpm check:proxy` bestanden, keine neue npm-Abhängigkeit
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-11-16 („passt alles“; `pnpm check:proxy` und `pnpm proxy:serve`); gemergt als #181; `/handoff` 2026-11-16, Verweise in ADR 0035/0036 und Q52 nachgezogen
 
 ## Braucht von Sirat
 
-- Code-Ansage.
+- Erledigt: Code-Ansage und Plan (2026-11-15), Vorführung (2026-11-16).
+- Offen, nicht blockierend: Teilen sich Restaurants hinter einer gemeinsamen öffentlichen Adresse die Bremse je Quelle — reicht das im Piloten? (ein Restaurant, vorerst unkritisch)
 
 ## Ergebnis
 
@@ -75,3 +76,11 @@ Ein Pull Request mit drei Commits statt drei Pull Requests (ein Prüflauf, eine 
 - **Türsteher:** Traefik 3.7.19 per Digest, nur Datei-Einstellungen in `deploy/proxy/`. Vorbehalt aus ADR 0061 erledigt: die Bremse kürzt IPv6 auf /64 (Gegenprobe mit /128 schlägt an). Ruhende Verbindungen zu fluvo nach 60 s zu (fluvo: 72 s).
 - **Lesewege:** zwei Töpfe nach ADR 0061 Punkt 8, Startwerte.
 - **Offen:** Prüfung von außen, ACME, `Host()`-Regeln und `sniStrict` mit der Domain (AP-155/156); Portfreigabe ohne Docker-`userland-proxy`, sonst teilen sich alle eine Adresse (AP-155); Restaurants hinter einer gemeinsamen öffentlichen Adresse teilen sich jede Bremse je Quelle (Frage an Sirat); Stammdaten-Topf (60/min) liegt so hoch wie die Pflege-Bremse, die nach jedem Speichern die Karte neu lädt — beim Nachstellen beachten; Tablet-App zeigt 429 nur als allgemeinen Fehler; `proxy.rejected_socket` gehört auf die Liste des Meldewegs (AP-089); Verweis-Sätze in ADR 0035/0036/0059 und Q52 in Phase 6.
+
+**Abschluss 2026-11-16:** Gemergt als #181, lokal vorgeführt und von Sirat bestätigt. Ein Kriterium (Prüfung von außen) ist offen, weil Domain und Server fehlen; es steht wortgleich in AP-156.
+
+**Rest, wandert weiter:**
+- Prüfung von außen, ACME-Zertifikat, `Host()`-Regeln, `sniStrict`, Ports ohne Docker-`userland-proxy` → [AP-156](AP-156-deploy-befehl.md) (Aufstellung liegt mit AP-155 auf `main`).
+- `proxy.rejected_socket` und `proxy.unreadable_sender` auf die Meldeliste → [AP-158](AP-158-waechter-von-aussen.md).
+- Startwerte der Bremsen nachstellen (Stammdaten-Topf liegt so hoch wie die Pflege-Bremse); Tablet-App zeigt 429 nur als allgemeinen Fehler → am Testserver mit [AP-156](AP-156-deploy-befehl.md) beobachten.
+- Türsteher-Namen `fluvo` → [AP-172](AP-172-images-tuersteher-flovu.md).
