@@ -8,6 +8,7 @@ import {
   type OrderLinesError,
   type RejectedGoods,
 } from '@fluvo/schemas';
+import { unitPriceFor, type OfferPricing } from './offer-pricing.js';
 import {
   compareOptions,
   type OrderLineInput,
@@ -18,7 +19,8 @@ import { TENANT } from './sql-helpers.js';
 
 // Loest Positionen, Extras und weggelassene Zutaten gegen die Karte auf, gemeinsam fuer `createOrder` und
 // `amendOrder`. Ein fehlender Aufpreissatz fuer die gewaehlte Groesse ist `price_missing`, nie ein stilles
-// 0 EUR.
+// 0 EUR. Ein geltender Tagespreis ersetzt den Kartenpreis der Variante; Wahl, Extras und Ausgleich rechnen darauf
+// (ADR 0065 Punkt 3).
 
 // Die Ablehnungen kommen aus dem Schema der Rechnung (eine Definition).
 export type { OrderLinesError };
@@ -32,6 +34,8 @@ type MenuLineRow = {
   archived_at: Date | null;
   variant_name: string;
   price_cents: string | number;
+  category_id: string;
+  size_id: string | null;
 };
 type OptionLineRow = {
   id: string;
@@ -178,6 +182,7 @@ export type OrderLinesResult =
 export async function resolveOrderLines(
   tx: Tx,
   items: readonly CreateOrderItem[],
+  pricing: OfferPricing,
 ): Promise<OrderLinesResult> {
   // Ueber `v.item_id` gebunden: eine Variante eines anderen Artikels ist wie unbekannt. Fremde IDs sind
   // per RLS unsichtbar, also ebenfalls `not_found`.
@@ -196,7 +201,7 @@ export async function resolveOrderLines(
   for (const [index, position] of items.entries()) {
     const res = await tx.execute<MenuLineRow>(sql`
       select i.name as item_name, i.item_number, i.tax_rate, i.available, i.archived_at,
-             coalesce(s.name, v.name) as variant_name, v.price_cents
+             coalesce(s.name, v.name) as variant_name, v.price_cents, i.category_id, v.size_id
         from menu_item_variants v
         join menu_items i on i.id = v.item_id and i.tenant_id = v.tenant_id
         left join menu_category_sizes s on s.id = v.size_id and s.tenant_id = v.tenant_id
@@ -250,17 +255,29 @@ export async function resolveOrderLines(
       removals = resolved;
     }
 
+    const listPriceCents = Number(row.price_cents);
+    const daily = unitPriceFor(
+      {
+        item_id: position.item_id,
+        category_id: row.category_id,
+        size_id: row.size_id,
+        price_cents: listPriceCents,
+      },
+      pricing,
+    );
+
     lines.push({
       item_name: row.item_name,
       item_number: row.item_number,
       variant_name: row.variant_name,
       quantity: position.quantity,
-      unit_price_cents: Number(row.price_cents),
+      unit_price_cents: daily.kind === 'offer' ? daily.unit_price_cents : listPriceCents,
       tax_rate: taxRate.data,
       // exactOptionalPropertyTypes: `options` nur setzen, wenn es Extras gibt (nie `undefined` zuweisen).
       ...(chosen.choices.length > 0 ? { choices: chosen.choices } : {}),
       ...(options !== undefined ? { options } : {}),
       ...(removals !== undefined ? { removals } : {}),
+      ...(daily.kind === 'offer' ? { offer: daily.offer } : {}),
     });
   }
   return { ok: true, lines };

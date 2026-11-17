@@ -11,7 +11,7 @@ Die Seite „Bestellung von Hand“ muss **vor dem Anlegen** zeigen, ob die Adre
 
 ## Entscheidung
 
-1. **Eine Rechnung, zwei Nutzer — für neue Bestellungen.** `quoteOrder(tx, draft, timezone, now)` und die reine Funktion `createOrderVerdict(quote)` sind die einzige Stelle, an der Liefergebiet, Gebühr, Mindestwert, Lieferzeit, Positionen und Summe für eine **neue** Bestellung berechnet und beurteilt werden. `createOrder` ruft genau diese zwei Funktionen auf; die geplante Vorschau-Route `POST /api/orders/preview` wird dieselben zwei aufrufen.
+1. **Eine Rechnung, zwei Nutzer — für neue Bestellungen.** `quoteOrder(tx, draft, timezone, now, cutoff)` und die reine Funktion `createOrderVerdict(quote)` sind die einzige Stelle, an der Liefergebiet, Gebühr, Mindestwert, Lieferzeit, Positionen und Summe für eine **neue** Bestellung berechnet und beurteilt werden. `createOrder` ruft genau diese zwei Funktionen auf; die geplante Vorschau-Route `POST /api/orders/preview` wird dieselben zwei aufrufen.
 2. **Geltungsbereich.** `amendOrder` nutzt `quoteOrder` bewusst nicht, sondern bleibt auf den gemeinsamen Bausteinen `resolveDeliveryTerms`, `resolveOrderLines` und `freezeOrderLines`. Das sind dieselben Bausteine, auf denen `quoteOrder` steht — es entsteht keine zweite Regel.
 3. **`quoteOrder` ist nur lesend.** Es schreibt keine Zeile, kein Ereignis in `order_events` und zählt keinen Zähler hoch (keine Bestellnummer). Uhrzeit und Zeitzone werden hereingereicht.
 4. **Form der Rechnung** (zwei Nachbesserungen, von Sirat am 2026-10-26 freigegeben):

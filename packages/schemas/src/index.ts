@@ -97,6 +97,8 @@ export {
   type Offer,
   OfferItemSchema,
   type OfferItem,
+  DailyPriceOfferSchema,
+  type DailyPriceOffer,
   isBelowListPrice,
 } from './offer.js';
 export { UserRoleSchema, type UserRole } from './user-role.js';

@@ -56,6 +56,8 @@ Ein Angebot hat einen Namen, eine Geltung (jeden Tag, bestimmte Wochentage, Sonn
 - Der Kern prüft: Größe gehört zur Kategorie, Rolle der Zeile passt zum Modus (`include` nur Liste, `exclude` nur Kategorie), Ausnahme liegt in der Kategorie des Angebots, Überlappung „jede Größe“ und „Größe X“ je Gericht.
 - Wochentage und Bestellarten sortiert schreiben; Bestellarten stehen fest im CHECK (neue Art = neue Migration).
 - Namen: Datenbank (`btrim`) und Schema (`/\S/`) prüfen „leer“ leicht verschieden; die Befehle schneiden Namen zu und gleichen das an. Hinweistext auf der Inhaber-Seite: keine Kundennamen in Angebotsnamen (stehen auf jedem Bon).
+- Ein Angebot, das die Prüfung beim Laden nicht besteht, wirkt nicht und hinterlässt keine Spur (der Kern hat keinen Logger): in der Inhaber-Liste als „unvollständig“ zeigen, nach dem Muster der Karte.
+- `MenuItemVariantSchema` an das Größenmodell angleichen (ADR 0054); bis dahin leiht die Rechenregel die Größe vom Angebotseintrag.
 - S3: Vorschau, Bestelldetail, Notbetrieb-Stand und Bon lesen den Angebotsstand als Pflichtfeld (ADR 0065 Punkt 4).
 - S4: `unit < list` und `offer_id` auf der Zeile für Kombi-Bestandteile neu bewerten.
 - S7: „nur am Feiertag“ braucht eine Lockerung von `offers_weekdays_ck` (heute mindestens ein Wochentag).

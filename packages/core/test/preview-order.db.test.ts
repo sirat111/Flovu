@@ -52,7 +52,7 @@ describe('previewOrder — quote and verdict for the preview', () => {
       previewOrder(tx, draft, TUESDAY_NOON_BERLIN),
     );
     const quote = await withTenant(berlin.tenantId, (tx) =>
-      quoteOrder(tx, draft, 'Europe/Berlin', TUESDAY_NOON_BERLIN),
+      quoteOrder(tx, draft, 'Europe/Berlin', TUESDAY_NOON_BERLIN, '04:00'),
     );
     expect(preview).toEqual({
       quote,

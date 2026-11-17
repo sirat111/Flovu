@@ -36,7 +36,7 @@ describe('quoteOrder — delivery and goods are both evaluated', () => {
   type Draft = Parameters<typeof quoteOrder>[1];
 
   function quote(draft: Draft, now: Date = TUESDAY_NOON_BERLIN) {
-    return withTenant(f.tenantId, (tx) => quoteOrder(tx, draft, TZ, now));
+    return withTenant(f.tenantId, (tx) => quoteOrder(tx, draft, TZ, now, '04:00'));
   }
 
   function delivery(postalCode: string, items: Draft['items']): Draft {

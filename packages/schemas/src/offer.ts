@@ -44,7 +44,8 @@ const OfferOrderTypesSchema = z
 
 // Mit `category_id` gilt das Angebot fuer die Gerichte der Kategorie (mit `size_id` nur deren Groesse) ausser den
 // `exclude`-Zeilen; ohne `category_id` fuer die `include`-Zeilen. Eine Groesse ohne Kategorie hat keine Bedeutung.
-export const OfferSchema = z
+// Die Objektform steht ohne Verfeinerung fuer sich, weil Zod 4 auf einem verfeinerten Objekt kein `.pick` erlaubt.
+const OfferObjectSchema = z
   .object({
     id: z.uuid(),
     kind: OfferKindSchema,
@@ -58,11 +59,15 @@ export const OfferSchema = z
     archived_at: z.iso.datetime().nullable(),
     created_at: z.iso.datetime(),
   })
-  .strict()
-  .refine((offer) => offer.size_id === null || offer.category_id !== null, {
-    message: 'size needs a category',
-    path: ['size_id'],
-  });
+  .strict();
+
+const sizeNeedsCategory = (offer: {
+  readonly category_id: string | null;
+  readonly size_id: string | null;
+}): boolean => offer.size_id === null || offer.category_id !== null;
+const SIZE_NEEDS_CATEGORY = { message: 'size needs a category', path: ['size_id'] };
+
+export const OfferSchema = OfferObjectSchema.refine(sizeNeedsCategory, SIZE_NEEDS_CATEGORY);
 export type Offer = z.infer<typeof OfferSchema>;
 
 // Ein Gericht eines Angebots; `size_id` leer heisst: jede Groesse des Gerichts.
@@ -77,3 +82,31 @@ export const OfferItemSchema = z
   })
   .strict();
 export type OfferItem = z.infer<typeof OfferItemSchema>;
+
+// Ein Tagespreis-Angebot, wie die Rechnung es liest (ADR 0065 Punkt 3): ohne Anlegezeit, mit seinen Gerichten. Nur die
+// Art Tagespreis passt hinein; eine spaetere andere Art laesst sich gar nicht erst uebergeben.
+export const DailyPriceOfferSchema = OfferObjectSchema.pick({
+  id: true,
+  name: true,
+  price_cents: true,
+  weekdays: true,
+  order_types: true,
+  active: true,
+  category_id: true,
+  size_id: true,
+  archived_at: true,
+})
+  .extend({
+    kind: OfferKindSchema.extract(['daily_price']),
+    items: z
+      .array(
+        OfferItemSchema.pick({ item_id: true, size_id: true, role: true, archived_at: true })
+          .strict()
+          .readonly(),
+      )
+      .readonly(),
+  })
+  .strict()
+  .refine(sizeNeedsCategory, SIZE_NEEDS_CATEGORY)
+  .readonly();
+export type DailyPriceOffer = z.infer<typeof DailyPriceOfferSchema>;

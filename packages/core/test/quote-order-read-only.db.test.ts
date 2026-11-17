@@ -56,12 +56,12 @@ describe('quoteOrder — writes nothing', () => {
     for (const draft of drafts) {
       await withTenant(f.tenantId, async (tx) => {
         await readOnly(tx);
-        return quoteOrder(tx, draft, TZ, TUESDAY_NOON_BERLIN);
+        return quoteOrder(tx, draft, TZ, TUESDAY_NOON_BERLIN, '04:00');
       });
     }
     await withTenant(f.tenantId, async (tx) => {
       await readOnly(tx);
-      return quoteOrder(tx, centre, TZ, TUESDAY_BEFORE_OPEN_BERLIN);
+      return quoteOrder(tx, centre, TZ, TUESDAY_BEFORE_OPEN_BERLIN, '04:00');
     });
 
     expect(await orderTableCounts(migrator, f.tenantId)).toEqual(before);

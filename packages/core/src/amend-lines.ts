@@ -6,6 +6,7 @@ import {
   type RejectedGoods,
 } from '@fluvo/schemas';
 import { carriedQuantityNeedsDish, mayCarryQuantity } from './carried-quantity-rule.js';
+import { MENU_PRICES_ONLY } from './offer-pricing.js';
 import { resolveOrderLines, type OrderLinesResult } from './order-lines.js';
 import {
   computedTotalOf,
@@ -215,7 +216,9 @@ export async function resolveAmendLines(
     pricedAt.push(index);
     pricedItems.push(request.item);
   });
-  const priced = await resolveOrderLines(tx, pricedItems);
+  // Neue und geaenderte Positionen kosten beim Aendern vorerst den Kartenpreis. Nach ADR 0065 Punkt 5 gilt hier der
+  // Tagespreis am Geschaeftstag der Bestellung; bis dahin steht diese Stelle ausdruecklich ohne Angebote.
+  const priced = await resolveOrderLines(tx, pricedItems, MENU_PRICES_ONLY);
   const kept = await carryLines(tx, requests, frozen);
 
   if (!priced.ok || !kept.ok) return firstRejectionOf(priced, pricedAt, kept);

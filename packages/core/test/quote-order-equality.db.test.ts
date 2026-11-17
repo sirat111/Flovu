@@ -1,6 +1,15 @@
 import { createOrder, createOrderVerdict, quoteOrder } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
-import { closeQuietly, connectMigrator, runAsTenant, type DbClient } from '@fluvo/db/testing';
+import {
+  closeQuietly,
+  connectMigrator,
+  runAsTenant,
+  seedDailyPriceOffer,
+  seedOfferItem,
+  seedOrderableItem,
+  type DbClient,
+  type OrderableItem,
+} from '@fluvo/db/testing';
 import type {
   CreateOrderError,
   CreateOrderInput,
@@ -23,6 +32,10 @@ import {
 // Bestellung.
 
 const TZ = 'Europe/Berlin';
+const CUTOFF = '04:00';
+
+// Gericht mit einem Tagespreis-Angebot am Dienstag (dem Tag der gemeinsamen Uhr), angelegt in `beforeAll`.
+let offerDish: OrderableItem;
 const USER = 'user:0a11ce00-0000-4000-8000-000000000001';
 
 type Draft = Parameters<typeof quoteOrder>[1];
@@ -78,6 +91,32 @@ const CASES: readonly NamedCase[] = [
   {
     name: 'takeaway',
     build: (f) => ({ order_type: 'takeaway', items: [one(f.drink, 3)], expected: 'ok' }),
+  },
+  {
+    name: 'pickup with a daily-price offer',
+    build: (f) => ({
+      order_type: 'pickup',
+      items: [one(offerDish, 2), one(f.drink)],
+      expected: 'ok',
+    }),
+  },
+  {
+    name: 'delivery with a daily-price offer',
+    build: (f) => ({
+      order_type: 'delivery',
+      postal_code: POSTAL.centre,
+      items: [one(offerDish, 2), one(f.small)],
+      expected: 'ok',
+    }),
+  },
+  {
+    name: 'delivery below the minimum order value only at the offer price',
+    build: () => ({
+      order_type: 'delivery',
+      postal_code: POSTAL.centre,
+      items: [one(offerDish, 1)],
+      expected: 'below_minimum_order',
+    }),
   },
   {
     name: 'delivery outside every zone',
@@ -227,6 +266,17 @@ describe('quoteOrder + createOrderVerdict — same outcome as createOrder', () =
   beforeAll(async () => {
     migrator = await connectMigrator();
     f = await seedQuoteFixture(migrator, 'Gleichheit');
+    // Kartenpreis 1600 liegt ueber dem Mindestbestellwert der Zone Mitte (1500), der Angebotspreis 800 darunter.
+    offerDish = await seedOrderableItem(migrator, f.tenantId, f.categoryId, {
+      name: 'Pizza Angebot (erfunden)',
+      priceCents: 1600,
+    });
+    const offerId = await seedDailyPriceOffer(migrator, f.tenantId, {
+      name: 'Dienstagspreis (erfunden)',
+      priceCents: 800,
+      weekdays: [2],
+    });
+    await seedOfferItem(migrator, f.tenantId, { offerId, itemId: offerDish.itemId });
   });
 
   afterAll(async () => {
@@ -258,7 +308,7 @@ describe('quoteOrder + createOrderVerdict — same outcome as createOrder', () =
     const c = build(f);
     const now = c.now ?? TUESDAY_NOON_BERLIN;
 
-    const quote = await withTenant(f.tenantId, (tx) => quoteOrder(tx, draftOf(c), TZ, now));
+    const quote = await withTenant(f.tenantId, (tx) => quoteOrder(tx, draftOf(c), TZ, now, CUTOFF));
     const verdict = createOrderVerdict(quote);
     const created = await withTenant<CreateOrderResult>(f.tenantId, (tx) =>
       createOrder(tx, inputOf(c), fixedDeps(now)),

@@ -44,7 +44,7 @@ describe('createOrder — display fields of the quote stay out of the record', (
 
   it('hands the verdict no totals per item', async () => {
     const quote = await withTenant(f.tenantId, (tx) =>
-      quoteOrder(tx, { order_type: 'pickup', items: items() }, TZ, TUESDAY_NOON_BERLIN),
+      quoteOrder(tx, { order_type: 'pickup', items: items() }, TZ, TUESDAY_NOON_BERLIN, '04:00'),
     );
 
     const verdict = createOrderVerdict(quote);

@@ -463,7 +463,13 @@ describe('removals in the order commands', () => {
         },
       ];
       const quote = await withTenant(a.tenantId, (tx) =>
-        quoteOrder(tx, { order_type: 'pickup', items }, 'Europe/Berlin', TUESDAY_NOON_BERLIN),
+        quoteOrder(
+          tx,
+          { order_type: 'pickup', items },
+          'Europe/Berlin',
+          TUESDAY_NOON_BERLIN,
+          '04:00',
+        ),
       );
       const orderId = await created(a, items);
       const [written] = await linesOf(a.tenantId, orderId);
@@ -495,6 +501,7 @@ describe('removals in the order commands', () => {
           },
           'Europe/Berlin',
           TUESDAY_NOON_BERLIN,
+          '04:00',
         ),
       );
       expect(quote.goods).toEqual({ ok: false, error: 'not_found', item_index: 1 });

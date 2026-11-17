@@ -45,6 +45,7 @@ describe('quoteOrder — tenant isolation', () => {
         },
         TZ,
         TUESDAY_NOON_BERLIN,
+        '04:00',
       ),
     );
     if (!q.goods.ok) throw new Error('test: expected priced goods');
@@ -64,6 +65,7 @@ describe('quoteOrder — tenant isolation', () => {
         },
         TZ,
         TUESDAY_NOON_BERLIN,
+        '04:00',
       ),
     );
     // Die Zone ist die von A, nie die Zone von B mit derselben PLZ.
@@ -81,7 +83,7 @@ describe('quoteOrder — tenant isolation', () => {
       delivery_address: { postal_code: POSTAL_ONLY_B },
     } as const;
     const forA = await withTenant(a.tenantId, (tx) =>
-      quoteOrder(tx, draft, TZ, TUESDAY_NOON_BERLIN),
+      quoteOrder(tx, draft, TZ, TUESDAY_NOON_BERLIN, '04:00'),
     );
     expect(forA).toMatchObject({
       delivery: { ok: false, error: 'outside_delivery_area' },
@@ -99,6 +101,7 @@ describe('quoteOrder — tenant isolation', () => {
         },
         TZ,
         TUESDAY_NOON_BERLIN,
+        '04:00',
       ),
     );
     expect(forB).toMatchObject({ delivery: { ok: true, terms: { zone_id: zoneOnlyB } } });
@@ -121,6 +124,7 @@ describe('quoteOrder — tenant isolation', () => {
         },
         TZ,
         TUESDAY_NOON_BERLIN,
+        '04:00',
       ),
     );
     expect(q).toEqual({
@@ -138,7 +142,7 @@ describe('quoteOrder — tenant isolation', () => {
     ];
     for (const item of mixed) {
       const q = await withTenant(a.tenantId, (tx) =>
-        quoteOrder(tx, { order_type: 'takeaway', items: [item] }, TZ, TUESDAY_NOON_BERLIN),
+        quoteOrder(tx, { order_type: 'takeaway', items: [item] }, TZ, TUESDAY_NOON_BERLIN, '04:00'),
       );
       expect(q).toEqual({
         open: true,
@@ -163,6 +167,7 @@ describe('quoteOrder — tenant isolation', () => {
           },
           TZ,
           TUESDAY_NOON_BERLIN,
+          '04:00',
         );
       }),
     ).rejects.toMatchObject({ cause: { code: '22P02' } });

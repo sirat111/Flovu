@@ -18,6 +18,7 @@ import {
   type OrderingMenuItem,
 } from '@fluvo/schemas';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { MENU_PRICES_ONLY } from '../src/offer-pricing.js';
 import { resolveOrderLines } from '../src/order-lines.js';
 
 // Zutaten auf der Karte zum Bestellen (ADR 0049 Punkt 6): je Gericht in ihrer Reihenfolge, archivierte
@@ -154,14 +155,18 @@ describe('readOrderingMenu with ingredients', () => {
     const variantId = itemOf(menu, a.itemId)?.variants[0]?.id ?? '';
     for (const ingredient of all) {
       const resolved = await withTenant(a.tenantId, (tx) =>
-        resolveOrderLines(tx, [
-          {
-            item_id: a.itemId,
-            variant_id: variantId,
-            quantity: 1,
-            removed_ingredient_ids: [ingredient],
-          },
-        ]),
+        resolveOrderLines(
+          tx,
+          [
+            {
+              item_id: a.itemId,
+              variant_id: variantId,
+              quantity: 1,
+              removed_ingredient_ids: [ingredient],
+            },
+          ],
+          MENU_PRICES_ONLY,
+        ),
       );
       expect(resolved.ok, ingredient).toBe(offered.has(ingredient));
     }

@@ -121,7 +121,14 @@ export async function previewOrder(
   if (tenant === undefined) {
     throw new Error('previewOrder: Tenant-Einstellungen nicht lesbar (kein Tenant-Kontext?)');
   }
-  const quote = await quoteOrder(tx, draft, tenant.timezone, now, goodsOf);
+  const quote = await quoteOrder(
+    tx,
+    draft,
+    tenant.timezone,
+    now,
+    tenant.business_day_cutoff,
+    goodsOf,
+  );
   // Wer den Gesamtpreis setzen darf, entscheidet die Route (nur Sitzungen einer Person).
   const schedule = requestedScheduleOf(draft.requested_time, tenant.timezone, now);
   const verdict = createOrderVerdict(quote, {

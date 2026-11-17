@@ -105,10 +105,10 @@ describe('opening state — tenant isolation', () => {
     // Donnerstag 09:30: Nur B hat ein Fenster; A ist zu, dazu mit eigener Sperre.
     const thursday = new Date('2026-10-08T07:30:00.000Z');
     const forA = await withTenant(a.tenantId, (tx) =>
-      quoteOrder(tx, { order_type: 'pickup', items: items(a) }, TZ, thursday),
+      quoteOrder(tx, { order_type: 'pickup', items: items(a) }, TZ, thursday, '04:00'),
     );
     const forB = await withTenant(b.tenantId, (tx) =>
-      quoteOrder(tx, { order_type: 'pickup', items: items(b) }, TZ, thursday),
+      quoteOrder(tx, { order_type: 'pickup', items: items(b) }, TZ, thursday, '04:00'),
     );
     expect(forA).toMatchObject({ open: false, reopens_at: '2026-10-13T09:00:00.000Z' });
     expect(forB).toMatchObject({ open: true });
@@ -118,7 +118,7 @@ describe('opening state — tenant isolation', () => {
     await expect(
       withTenant(a.tenantId, async (tx) => {
         await tx.execute(sql`select set_config('app.tenant_id', '', true)`);
-        return quoteOrder(tx, { order_type: 'pickup', items: items(a) }, TZ, AT);
+        return quoteOrder(tx, { order_type: 'pickup', items: items(a) }, TZ, AT, '04:00');
       }),
     ).rejects.toMatchObject({ cause: { code: '22P02' } });
   });

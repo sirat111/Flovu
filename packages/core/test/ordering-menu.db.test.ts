@@ -18,6 +18,7 @@ import {
 import { OrderingMenuSchema, type OrderingMenu } from '@fluvo/schemas';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { MENU_PRICES_ONLY } from '../src/offer-pricing.js';
 import { resolveOrderLines } from '../src/order-lines.js';
 
 // Die Karte zum Bestellen: Kategorien → Artikel → Groessen → Extras mit Aufpreis je Groesse.
@@ -464,7 +465,7 @@ describe('readOrderingMenu', () => {
     for (const combo of combos) {
       const expected = orderableByMenu(menu, combo);
       const resolved = await withTenant(a.tenantId, (tx) =>
-        resolveOrderLines(tx, [{ ...combo, quantity: 1 }]),
+        resolveOrderLines(tx, [{ ...combo, quantity: 1 }], MENU_PRICES_ONLY),
       );
       if (resolved.ok !== expected) {
         mismatches.push(`${JSON.stringify(combo)}: Karte ${expected}, Kern ${resolved.ok}`);
