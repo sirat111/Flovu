@@ -53,7 +53,7 @@ Plan vom `planner` (2026-11-17), je Schritt ein Pull Request, Tests zuerst. Grun
 
 1. ✅ **Tabellen `offers` und `offer_items`** mit RLS, Rechten ohne DELETE und Seed-Helfer für Tests — Zwei-Tenant-Test, CHECKs (Wochentag, Bestellart, Preis). Prüfer: `database-reviewer`, `tenant-isolation-guard`.
 2. ✅ **Spalten an `order_items`** für Angebotsname, Angebots-ID und Kartenpreis, noch leer; Schreib- und Kopierweg der Zeile trägt sie mit. Prüfer: `database-reviewer`, `compliance-guard`.
-3. **Reine Preisregel und Preistag** (`offer-pricing.ts`): niedrigster Preis gewinnt, Angebot ab Kartenpreis wirkt nicht, fester Gleichstand; Preistag = Betriebstag. Prüfer: `code-reviewer`, `type-design-analyzer`.
+3. ✅ **Reine Preisregel und Preistag** (`offer-pricing.ts`): niedrigster Preis gewinnt, Angebot ab Kartenpreis wirkt nicht, fester Gleichstand; Preistag = Betriebstag. Prüfer: `code-reviewer`, `type-design-analyzer`.
 4. **Einhaken in `resolveOrderLines` und `quoteOrder`** für Vorschau und `createOrder`; Angebote einmal je Bestellung geladen. Prüfer: `code-reviewer`, `tenant-isolation-guard`, `database-reviewer`.
 5. **Ändern:** `amendOrder` und `previewAmendment` bepreisen neue Positionen am Betriebstag der Bestellung; übernommene Zeilen bleiben wortgleich. Prüfer: `code-reviewer`, `tenant-isolation-guard`.
 6. **Vorführung** in `pnpm demo` (Pizzatag: Montag, Dienstag, Ausnahme, Vorbestellung, ausgeschaltet, zweites Restaurant) und Code-Übersicht.
@@ -63,6 +63,8 @@ Nicht in dieser Scheibe: die Kern-Befehle zum Anlegen und Ändern von Angeboten.
 Schritt 1 geprüft am 2026-11-17: `database-reviewer`, `tenant-isolation-guard`, `code-reviewer` ohne Blocker; Laufzeitrolle nur mit Leserecht (Schreibrechte mit S2); `pnpm check:throwaway` grün.
 
 Schritt 2 geprüft am 2026-11-17: `database-reviewer`, `compliance-guard`, `code-reviewer` (zweimal) ohne Blocker; kein Index auf das Angebot nötig; Namensregel deckungsgleich mit der Datenbank.
+
+Schritt 3 geprüft am 2026-11-17: `code-reviewer`, `type-design-analyzer` ohne Blocker; Preistag an einer Stelle, `createOrder` nutzt sie.
 
 Größe: rund 1.400 Zeilen, gut die Hälfte Tests; 3–4 Arbeitstage.
 

@@ -9,12 +9,11 @@ import {
   type MinimumOrderWaiver,
   type OrderStatus,
 } from '@fluvo/schemas';
-import { businessDateFor } from './business-date.js';
 import { isBusinessDayClosedForNewOrders } from './business-day-gate.js';
 import type { Clock, IdSource } from './deps.js';
 import { positionNotesFromItems } from './order-item-notes.js';
 import { createOrderVerdict, quoteOrder } from './order-quote.js';
-import { isOnRaster, rasterOf, requestedScheduleOf } from './order-time.js';
+import { isOnRaster, orderBusinessDateOf, rasterOf, requestedScheduleOf } from './order-time.js';
 import { revisionLinesFrom, writeOrderRevision } from './order-revision-write.js';
 import { assertRecorded, isUniqueViolation, TENANT } from './sql-helpers.js';
 
@@ -103,11 +102,11 @@ export async function createOrder(
     return { ok: false, error: 'invalid_input' };
   }
   const schedule = requestedScheduleOf(data.requested_time, tenant.timezone, now);
-  // Geschaeftstag einer Vorbestellung ist der Tag der Wunschzeit (K3, Faelligkeit).
   const requestedAt = schedule.kind === 'at' ? schedule.instant : null;
-  const businessDate = businessDateFor(
-    requestedAt ?? now,
+  const businessDate = orderBusinessDateOf(
+    schedule,
     tenant.timezone,
+    now,
     tenant.business_day_cutoff,
   );
   // Vor Rechnung und Urteil: Ein abgeschlossener Tag nimmt nichts mehr an, was auch immer bestellt wird
