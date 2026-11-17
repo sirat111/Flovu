@@ -31,7 +31,7 @@ Ein Dienst außerhalb des Servers ruft regelmäßig `/api/health` auf und benach
 - [ ] Der Notfallplan steht auf einer Seite in Alltagssprache und ist einmal durchgespielt
 - [ ] Der Dienst steht als Frage in `docs/open-questions.md` und auf der Liste für den Anwalt
 - [ ] Meldungen von Sicherung und Lebenszeichen enthalten nur Status und Zeit; Fehlernachrichten tragen nur technische Kennungen ohne Restaurant- oder Personenbezug (ADR 0060), nie Texte oder Programmausgaben; der Notfallplan deckt auch Datenpanne und Einbruch: Restaurant informieren, Zugänge widerrufen, Stand vor dem Einbruch (ADR 0059)
-- [ ] Gewählter Dienst: nimmt Text mit einer Meldung an und leitet ihn weiter; je Signal eine eigene Melde-Adresse; Sitz und Verarbeitung in der EU, auch die Zustellung; Aufbewahrungsfrist bekannt; AVV-Frage geklärt (Q90)
+- [ ] Gewählter Dienst: nimmt Text mit einer Meldung an und leitet ihn weiter; je Signal eine eigene Melde-Adresse; Sitz und Verarbeitung des Dienstes in der EU; Push-Zustellung aufs Handy über Apple (APNs) bzw. Google (FCM) zulässig, Inhalt nur nach ADR 0060 (Sirat 2026-11-17); Aufbewahrungsfrist bekannt; AVV-Frage geklärt (Q90)
 
 ## Team
 
@@ -44,7 +44,7 @@ Ein Dienst außerhalb des Servers ruft regelmäßig `/api/health` auf und benach
 
 - Erledigt 2026-11-17 — Dienste gewählt: **Healthchecks.io** (Lettland, Server in Deutschland) für Lebenszeichen der Sicherung, Plattenfüllstand und Fehlernachrichten aus AP-089 (Text im POST-Body, je Signal eine eigene Melde-Adresse); **updown.io** (Frankreich, DPA vorhanden) für `/api/health` und Zertifikatsablauf. Verworfen: eigener Uptime Kuma (zweiter Server, Pflegeaufwand). Festgehalten in [ADR 0059](../decisions/0059-pilot-betrieb-server-auslieferung-sicherung.md), Nachtrag 2026-11-17.
 - Offen: DPA von Healthchecks.io (nicht veröffentlicht, Sirat fragt an; ggf. nur im bezahlten Tarif); Konten bei beiden; Eintrag in die Liste für Anwalt und Verarbeitungsverzeichnis (Q90).
-- **Zu klären vor der Abnahme:** Das Kriterium „Sitz und Verarbeitung in der EU, auch die Zustellung“ passt nicht zur Handy-Push, die über Apple bzw. Google läuft. Entweder Zustellung per Mail aus der EU, oder Sirat nimmt die Push bewusst hin (Inhalte nur Status und technische Kennungen, ADR 0060) und das Kriterium wird angepasst.
+- Erledigt 2026-11-17 („Push erlauben“): Handy-Push über Apple bzw. Google ist zulässig, weil Wächter-Nachrichten nach ADR 0060 nur Status, Zeit und technische Kennungen ohne Restaurant- oder Personenbezug tragen; das Kriterium ist angepasst.
 
 ## Ergebnis
 

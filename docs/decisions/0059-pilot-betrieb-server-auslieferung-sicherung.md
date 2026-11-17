@@ -287,7 +287,7 @@ Fragen 2, 7, 9, 10, 11 für den Bau umgesetzt in [ADR 0064](0064-server-aufstell
 
 ## Nachtrag 2026-11-17 — Wächter gewählt (Frage 9)
 
-Sirat hat zwei Dienste gewählt: **Healthchecks.io** (Sitz Lettland, Server in Deutschland) nimmt Lebenszeichen der Sicherung, den Plattenfüllstand und die Fehlernachrichten aus [ADR 0060](0060-fehler-meldeweg-ohne-sentry.md) an — Text im POST-Body, je Signal eine eigene Melde-Adresse; **updown.io** (Sitz Frankreich, DPA vorhanden) ruft `/api/health` ab und meldet ablaufende Zertifikate. Verworfen: ein eigener Uptime Kuma (zweiter Server, Pflegeaufwand für einen Betreiber allein). Beide sind neue Unterauftragsverarbeiter (Q90); Healthchecks.io hat keinen DPA veröffentlicht, Sirat fragt an. Die Push-Zustellung aufs Handy läuft über Apple bzw. Google; Nachrichten tragen nur Status und technische Kennungen (ADR 0060).
+Sirat hat zwei Dienste gewählt: **Healthchecks.io** (Sitz Lettland, Server in Deutschland) nimmt Lebenszeichen der Sicherung, den Plattenfüllstand und die Fehlernachrichten aus [ADR 0060](0060-fehler-meldeweg-ohne-sentry.md) an — Text im POST-Body, je Signal eine eigene Melde-Adresse; **updown.io** (Sitz Frankreich, DPA vorhanden) ruft `/api/health` ab und meldet ablaufende Zertifikate. Verworfen: ein eigener Uptime Kuma (zweiter Server, Pflegeaufwand für einen Betreiber allein). Beide sind neue Unterauftragsverarbeiter (Q90); Healthchecks.io hat keinen DPA veröffentlicht, Sirat fragt an. Die Push-Zustellung aufs Handy über Apple bzw. Google ist erlaubt (Sirat 2026-11-17), weil Nachrichten nur Status, Zeit und technische Kennungen ohne Restaurant- oder Personenbezug tragen (ADR 0060).
 
 ## Wann neu bewerten
 
