@@ -44,3 +44,7 @@ Das Codebase-Audit (2026-10-13) fand die Technik solide, aber ohne automatisches
 ## Nachtrag 2026-10-20 — Prosa-Wächter in der Kette
 
 Der Audit vom 2026-10-19 fand die Prozess-Prosa, die AP-029 entfernt hatte, in neuer Arbeit wieder. Deshalb hängt `pnpm check` einen Schritt `check:traces` an (`tools/process-traces/cli.mjs`); Reihenfolge jetzt `typecheck → lint → check:traces → depcruise → format:check → test → test:db`. Er bricht ab bei AP-Nummern, Prüfrunden, Phasen, Nachbesserungen, Namen und Prüfer-Agenten in `apps/`, `packages/` und `tools/osm-streets/` (ohne Migrationen und Fixtures); Verweise auf ADR, Qn, FA/TU und Migrationen bleiben erlaubt (Regel in `rules/typescript.md`). Fehlalarme werden durch Umformulieren gelöst, nicht durch Abschalten. Sirat hat den Schritt am 2026-10-20 angesagt (AP-047).
+
+## Nachtrag 2026-11-16 — Prüfung nach dem Merge läuft über den Lauf „Image“
+
+Abweichend von Punkt 4 läuft `ci.yml` (`pnpm check`, `pnpm audit --prod`) nur noch bei Pull Requests und von Hand, nicht mehr von allein bei Push auf `main`. Nach jedem Merge mit Code auf `main` ruft der Lauf „Image“ (`.github/workflows/image.yml`) zuerst `ci.yml` auf und baut, prüft und lädt erst danach die Images hoch (ADR 0059 Frage 3); Merges nur mit Doku lösen nichts aus.

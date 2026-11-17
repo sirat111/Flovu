@@ -1,14 +1,14 @@
 # AP-153 · Bauplan für das Paket (Image) und Bau in der CI
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-11-16
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (vor dem Pilot)
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-14
-- **Phase:** Sichern
+- **Phase:** — (abgeschlossen)
 - **Rang:** 2.9392 — Notwendigkeit: auf dem Server soll genau das laufen, was die CI geprüft hat
 - **Epic:** AP-151
-- **In Arbeit seit:** 2026-11-14 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-14 · **Fertig am:** 2026-11-16
 
 ## Ziel
 
@@ -26,12 +26,12 @@ Ein Dockerfile baut Server-Programm samt fertig gebauter Tablet-App zu einem Ima
 
 ## Abnahmekriterien
 
-- [ ] Das Image startet ohne Entwicklungswerkzeuge und läuft nicht als Root
-- [ ] Im Image liegen keine Geheimnisse und keine Umgebungsdatei
-- [ ] Die Start-Prüfung der Umgebung bricht im Container bei fehlenden Werten ab
-- [ ] Die CI baut das Image nur nach grünem `pnpm check` und versieht es mit der Commit-Kennung — gebaut (Lauf auf `main` ruft `ci.yml` vorher auf, Tag = Commit-Kennung); nicht geprüft, erster Lauf nach dem Merge
-- [ ] Abhängigkeiten im Image sind an die Lock-Datei gebunden; Basis-Image mit Digest gepinnt
-- [ ] Eigenes Image-Ziel für Umbau und Betreiber-Befehle; in die Registry schiebt nur der Lauf auf `main`; ausgegeben wird der Digest; `pnpm audit` ohne kritische Befunde ist Bedingung (ADR 0059) — gebaut, beide Ziele werden hochgeladen (der Server braucht `ops` für Umbau und Betreiber-Befehle); Pull Requests laden nichts hoch (geprüft im PR-Lauf); Hochladen und Digest nicht geprüft, erster Lauf nach dem Merge
+- [x] Das Image startet ohne Entwicklungswerkzeuge und läuft nicht als Root — geprüft (`pnpm check:image`: Nutzer, Dateien, Start; #172)
+- [x] Im Image liegen keine Geheimnisse und keine Umgebungsdatei — geprüft (`check:image` sucht Schlüsselmaterial und verbotene Dateien); Daten in erlaubten Dateien bleiben Sache des Reviews
+- [x] Die Start-Prüfung der Umgebung bricht im Container bei fehlenden Werten ab — geprüft (`check:image`, Fehlstart-Fall)
+- [x] Die CI baut das Image nur nach grünem `pnpm check` und versieht es mit der Commit-Kennung — geprüft: erster Lauf „Image“ auf `main` (#178, 2026-11-16) grün, `ci.yml` lief vorher, Tag = Commit-Kennung
+- [x] Abhängigkeiten im Image sind an die Lock-Datei gebunden; Basis-Image mit Digest gepinnt — geprüft (#172, Review)
+- [x] Eigenes Image-Ziel für Umbau und Betreiber-Befehle; in die Registry schiebt nur der Lauf auf `main`; ausgegeben wird der Digest; `pnpm audit` ohne kritische Befunde ist Bedingung (ADR 0059) — geprüft: Pull Requests laden nichts hoch, der Lauf auf `main` lud `fluvo-app` und `fluvo-ops` hoch, beide Digests stehen im Protokoll; anonymer Abruf ergibt 401, die Pakete sind privat
 
 ## Team
 
@@ -52,7 +52,7 @@ Von Sirat mit freigegeben: Programm läuft im Image wie heute aus TypeScript-Que
 
 ## Arbeitszyklus
 
-**PR 1 — Bauen und Prüfen ohne Hochladen** (#172, gemergt 2026-11-15): Phasen 1–5 erledigt (Plan freigegeben 2026-11-14; 49 Tests zuerst rot; drei Prüfrunden `code-reviewer` + `security-reviewer`, Funde: Kundendateien konnten ins Image, Ordner-Sperren wirkten nicht, eine Prüfung war falsch grün; CI grün). Vorführung von Sirat bestätigt 2026-11-15; zwei Befunde daraus in Arbeit (Startbefehl nennt den Grund eines Fehlstarts nicht, Anleitung nennt die Zertifikats-Pfade nicht); `/handoff` steht aus.
+**PR 1 — Bauen und Prüfen ohne Hochladen** (#172, gemergt 2026-11-15): Phasen 1–5 erledigt (Plan freigegeben 2026-11-14; 49 Tests zuerst rot; drei Prüfrunden `code-reviewer` + `security-reviewer`, Funde: Kundendateien konnten ins Image, Ordner-Sperren wirkten nicht, eine Prüfung war falsch grün; CI grün). Vorführung von Sirat bestätigt 2026-11-15; die zwei Befunde daraus (Grund eines Fehlstarts, Zertifikats-Pfade in der Anleitung) sind in `docs/entwicklung.md` und im Startbefehl erledigt.
 
 **PR 2 — Hochladen aus `main`** (Code-Ansage 2026-11-14, parallel gebaut nach Ansage 2026-11-16):
 
@@ -61,14 +61,22 @@ Von Sirat mit freigegeben: Programm läuft im Image wie heute aus TypeScript-Que
 - [x] 3 · Bauen — `image-build.yml` (Bau, Prüfung, Hochladen in einem Ablauf), `image.yml` ruft ihn für Pull Requests ohne und für `main` mit Hochladen auf, `ci.yml` aufrufbar; Bau-Befehl lokal mit den neuen Schaltern gelaufen
 - [x] 4 · Prüfen — `code-reviewer` und `security-reviewer` ohne Vorwissen, Blocker: keine; ergänzt: Hinweis, dass der Abgleich nur für Images einer Plattform gilt
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün (9048 Unit-, 3548 DB-Tests), `pnpm audit --prod` ohne Befund; `actionlint` nicht vorhanden, Workflows von Hand und von beiden Prüfern gelesen; Hochladen selbst erst nach dem Merge prüfbar
-- [ ] 6 · Vorführen und Sichern — nach dem Merge: Sirat sieht im Lauf „Image“ auf `main` die Zusammenfassung mit beiden Digests und auf der Packages-Seite `fluvo-app` und `fluvo-ops` (privat)
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-11-16 („passt alles“); Lauf „Image“ auf `main` grün, Digests im Protokoll, Pakete privat; `/handoff` 2026-11-16
 
 ## Braucht von Sirat
 
-- Code-Ansage liegt vor (2026-11-14); Registry entschieden (ADR 0059: GitHub, privat). Offen: Freigabe des Plans.
-- Nach dem Merge von PR 2 (2026-11-16): auf github.com unter Packages prüfen, dass `fluvo-app` und `fluvo-ops` **privat** sind (der Workflow kann das nicht erzwingen). Entscheiden, ob ein erneuter Lauf desselben Commits den Tag überschreiben darf (heute ja; ausgeliefert wird nach Digest).
-- Offen aus dem Plan: Nachtrag in ADR 0028 (CI läuft jetzt nach jedem Merge mit Code über den Image-Lauf) — in diesem Pull Request bewusst nicht, Doku nur in der AP-Datei.
+- Erledigt: Code-Ansage und Plan (2026-11-14), Registry (ADR 0059: GitHub, privat), Pakete privat (2026-11-16).
+- Offen, nicht blockierend: ob ein erneuter Lauf desselben Commits den Tag überschreiben darf (heute ja; ausgeliefert wird nach Digest) — mit AP-156 entscheiden.
 
 ## Ergebnis
 
 PR 2: `image-build.yml` baut beide Ziele einmal, prüft genau diese Image-Kennungen und lädt sie nur beim Lauf auf `main` als `ghcr.io/sirat111/fluvo-app` und `fluvo-ops` mit der Commit-Kennung hoch; danach Abgleich Registry gegen geprüftes Image, Digest in Protokoll und Zusammenfassung. Vorher läuft `ci.yml` (`pnpm check`, `pnpm audit`). Ohne Bau-Herkunft, ohne neue Actions; Schreibrecht nur im Hochlade-Job. Doku-Merges lösen nichts aus.
+
+**Abschluss 2026-11-16:** Beide Teile gemergt (#172, #178), von Sirat bestätigt. Funde: Kundendateien konnten zunächst ins Image (Positivliste behoben); eine Prüfung war falsch grün (behoben); der Registry-Abgleich gilt nur für Images einer Plattform.
+
+**Rest, wandert weiter:**
+- `ops`-Image schlanker machen und Prüfsumme im Feld `packageManager` → [AP-156](AP-156-deploy-befehl.md) (steht dort schon).
+- Tag-Überschreiben bei erneutem Lauf entscheiden → [AP-156](AP-156-deploy-befehl.md).
+- Nachtrag in ADR 0028 (CI läuft nach jedem Merge mit Code über den Image-Lauf) → `doc-updater` mit der nächsten Doku-Runde.
+- Sicherungs-Image in der CI bauen → Nachzug zu [AP-155](AP-155-server-aufstellung.md) (Schritt 8, eigener Pull Request).
+- Image-Namen `fluvo-*` → [AP-172](AP-172-images-tuersteher-flovu.md).

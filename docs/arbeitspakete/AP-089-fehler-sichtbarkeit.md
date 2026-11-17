@@ -1,14 +1,14 @@
 # AP-089 · Fehler im Betrieb sichtbar machen
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-11-05 · **Zuletzt geändert:** 2026-11-16
 - **Herkunft:** Vorschlag Jarvis (Audit 2026-11-02, Q52)
 - **Roadmap-Schritt:** 3 (vor dem Pilot, erster Schritt)
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-15
-- **Phase:** Sichern
+- **Phase:** — (abgeschlossen)
 - **Rang:** 3.51 — Risiko: Fehler in Server und Tablet-App bleiben im Betrieb unbemerkt; Voraussetzung für den Start beim Piloten (AP-159)
 - **Epic:** —
-- **In Arbeit seit:** 2026-11-16 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-16 · **Fertig am:** 2026-11-16
 
 ## Ziel
 
@@ -63,12 +63,12 @@ Die echte Nachricht auf Sirats Handy kommt erst mit AP-158. Alle Zahlen sind Sta
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — `/review` durch `code-reviewer`, `react-reviewer`, `security-reviewer`, `compliance-guard`, `tenant-isolation-guard`, `silent-failure-hunter` (ohne Vorwissen), Blocker: keine
 - [x] 5 · Verifizieren — `/verify`: `pnpm check:throwaway` grün (9.219 Unit-/App-Tests, 3.579 DB-Tests), keine neue Abhängigkeit, `pnpm audit --prod` ohne Befund, keine Geheimnisse im Diff
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-11-16 („passt alles“; lokal mit `pnpm demo:meldeweg:throwaway`, Wächter als Attrappe); gemergt als #179; `/handoff` 2026-11-16
 
 ## Braucht von Sirat
 
-- Code-Ansage und Freigabe des Plans.
-- Für die Vorführung auf dem Testserver: den Wächter-Dienst (AP-158).
+- Erledigt: Code-Ansage und Plan (2026-11-15), Vorführung (2026-11-16).
+- Für die Vorführung auf dem Testserver: den Wächter-Dienst — wandert nach [AP-158](AP-158-waechter-von-aussen.md).
 
 ## Ergebnis
 
@@ -80,3 +80,12 @@ Gebaut nach dem freigegebenen Plan, alle vier Schritte in einem Pull Request sta
 - **Einstellungen:** `FLUVO_ERROR_REPORT_MODE`, `_URL`, `_CONTENT`, `FLUVO_APP_VERSION`, `FLUVO_PREVIOUS_APP_VERSION` (in `docs/betrieb-tablet-vorfuehrung.md`). Ohne Einstellung „nur Protokoll“.
 - **Prüffunde übernommen:** Bündel-Speicher je Quelle, strenge Prüfung der Nachricht vor dem Versand, SQLSTATE im Fingerabdruck, Sammelnachrichten beim Herunterfahren, gescheiterte Durchläufe melden. Ein Test verglich mit der geschwärzten Logzeile und wurde auf den echten Wert umgestellt. Serverfehler tragen keine Geräte-ID (nur Gerätemeldungen), damit die Zusicherung aus ADR 0036 sonst bestehen bleibt; der Test dazu wurde entsprechend enger gefasst.
 - **Offen:** Vorführung und Zustellung an einen echten Wächter (AP-158); fester Rechnername des Wächters in der Prüfung der Adresse (AP-158); Startwerte am Testserver nachjustieren; Sammelnachrichten von Geräten zählen nur gegen den Deckel der Quelle, nicht je Tenant (ein Restaurant im Piloten); Warnzeile, wenn im Internet-Betrieb nur „Protokoll“ eingestellt ist (mit AP-158). Nachzuziehen laut ADR 0060: Verarbeitungsverzeichnis, Löschkonzept (AP-088), Verfall der Protokolle (AP-155), Nachtrag ADR 0059 Frage 9, ADR 0060 Abschnitt 5 (Fingerabdruck enthält auch den SQLSTATE), Fragen an den Anwalt (Q90, Q10, Q45).
+
+**Abschluss 2026-11-16:** Gemergt als #179, lokal vorgeführt und von Sirat bestätigt. Die Vorführung auf dem Testserver mit echter Nachricht aufs Handy war nicht möglich (Wächter fehlt).
+
+**Rest, wandert weiter:**
+- Zustellung an einen echten Wächter, Vorführung auf dem Testserver, fester Rechnername des Wächters, Warnzeile bei „nur Protokoll“ im Internet-Betrieb → [AP-158](AP-158-waechter-von-aussen.md).
+- Warnzeilen `proxy.rejected_socket` und `proxy.unreadable_sender` aus AP-154 auf die Meldeliste → [AP-158](AP-158-waechter-von-aussen.md).
+- Startwerte (Bündel-Fenster, Deckel, Drossel) am Testserver nachstellen; Verfall der Protokolle → [AP-156](AP-156-deploy-befehl.md) mit dem ersten Deployment.
+- Verarbeitungsverzeichnis und Löschkonzept → [AP-088](AP-088-loeschweg-betroffenenrechte.md); Fragen an den Anwalt → Q90, Q10, Q45.
+- Nachträge ADR 0059 Frage 9 und ADR 0060 Abschnitt 5 (SQLSTATE im Fingerabdruck) → `doc-updater` mit der nächsten Doku-Runde.

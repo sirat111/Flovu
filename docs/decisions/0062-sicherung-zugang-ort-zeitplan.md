@@ -205,3 +205,7 @@ Regel 7 verlangt: nichts ändern, nur anfügen. `order_events` erlaubt schon heu
 7. Basis-Image = Datenbank-Image mit hineinkopiertem Node (D6).
 8. Rolle per Einrichtungs-Skript im Datenbank-Container, für bestehende Instanzen einmal als Betreiber-Befehl (D3).
 9. **Höchstdauer:** Startwert 30 Tage (gleich der Aufbewahrung) bis zur Antwort des Anwalts zu Q10 — **Ja**.
+
+## Nachtrag 2026-11-17 — Anbieter des zweiten Orts
+
+Sirat hat den zweiten Sicherungsort gewählt: **OVHcloud Object Storage, Standort Deutschland**. Der Anbieter bietet, was Plan S5 und „Was nicht geklärt ist“ voraussetzen: Sperre COMPLIANCE mit Versionen, Löschen per ausdrücklichem Deny sperrbar, bedingtes Anlegen (`IfNoneMatch: *`) dokumentiert, DPA in den Vertragsunterlagen. Zu beachten: Für den Eigentümer des Speichers greift kein implizites Deny — das Löschen muss ausdrücklich gesperrt werden. Vor dem ersten Einsatz läuft der S3-Adapter einmal gegen den echten Speicher (Prüfsumme SHA-256 bei `requestChecksumCalculation: "WHEN_REQUIRED"`, Prüfung der Sperre beim Start). Neuer Unterauftragsverarbeiter: AVV und Eintrag in die Liste für Anwalt und Verarbeitungsverzeichnis (Q90). Der Wächter ist weiter offen.

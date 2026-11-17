@@ -113,3 +113,7 @@ Für dauerhaft laufende Tablets wird festgelegt: der SW ruft **stündlich `updat
   - `trustProxy` **eng auf die Adresse des Reverse-Proxys** setzen — sonst ist `request.ip` die Proxy-Adresse (alle Tablets teilen eine Bremse) oder über `X-Forwarded-For` fälschbar.
   - Bremsschlüssel bei **IPv6 auf das /64-Netz** kürzen, sonst umgeht ein Gerät die Bremse mit wechselnden Adressen.
   - [AP-076](../arbeitspakete/AP-076-db-verbindung-verwerfen.md): kaputte Datenbank-Verbindungen in Transaktionen verwerfen; Fehler ruhender Pool-Verbindungen ins API-Log statt nur auf stderr.
+
+## Nachtrag 2026-11-16 ([ADR 0061](0061-betrieb-hinter-dem-tuersteher.md))
+
+Zu D3 gilt eine Ausnahme: In der Betriebsart `proxy` (`FLUVO_TRANSPORT=proxy`, `FLUVO_TRUSTED_PROXY`) endet TLS am Türsteher (Traefik statt Caddy), der auch HSTS setzt; fluvo nimmt Klartext nur von dieser einen Adresse an, und `trustProxy` gilt nur für sie. Damit sind aus „vor dem ersten Internet-Deployment“ erledigt: TLS am Türsteher samt HSTS, Bremse am Netzrand, `trustProxy` eng und Bremsschlüssel je IPv6-/64; die Prüfung von außen gehört zu AP-156.

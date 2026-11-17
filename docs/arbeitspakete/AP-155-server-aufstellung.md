@@ -5,7 +5,7 @@
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (vor dem Pilot)
 - **Entsteht Code?** ja — Sirat 2026-11-16
-- **Phase:** 6 · Vorführen und Sichern
+- **Phase:** Vorführen und Sichern (gemergt ohne Vorführung; Plan-Schritt 8 offen)
 - **Rang:** 2.9394 — Notwendigkeit: beschreibt, was auf dem Server läuft und wie es verbunden ist
 - **Epic:** AP-151
 - **In Arbeit seit:** 2026-11-16 · **Fertig am:** —
@@ -52,11 +52,12 @@ Drei Container: Proxy, fluvo-Programm, Datenbank. Nur der Proxy ist von außen e
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — `/review` durch code-reviewer (zweimal), database-reviewer, tenant-isolation-guard, security-reviewer, silent-failure-hunter, compliance-guard (ohne Vorwissen), Blocker: keine; daraus eigenes Netz `migrate` für die Umbau-Rolle, Swap und Firewall in der Anleitung
 - [x] 5 · Verifizieren — `/verify`: `check:throwaway` grün (10.091 Unit, 3.628 DB), `check:server`, `check:server-stack` (11 Punkte), `check:proxy` grün, `pnpm audit --prod` ohne Befund
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [ ] 6 · Vorführen und Sichern — von Sirat am 2026-11-16 **ohne Vorführung** gemergt (#183); Vorführung mit `pnpm server:serve` steht aus (Drehbuch probegelaufen 2026-11-16); Plan-Schritt 8 (Sicherungs-Image in der CI) folgt als eigener Pull Request
 
 ## Braucht von Sirat
 
-- Code-Ansage; Entscheidung zu Q32 und Q66 nach Vorlage.
+- Erledigt: Code-Ansage, Q32 und Q66 (2026-11-16).
+- Offen: Vorführung mit `pnpm server:serve` (Aufstellung startet, Absturz des Programm-Containers repariert sich selbst); danach erst `fertig`.
 
 ## Ergebnis
 
@@ -65,3 +66,4 @@ Drei Container: Proxy, fluvo-Programm, Datenbank. Nur der Proxy ist von außen e
 - Offen: Prüfung von außen, Neustart des Servers und Geheimnisse auf dem Server mit dem ersten Deployment (AP-156). Neustart des Docker-Dienstes und Absender von außerhalb von Docker (IPv4/IPv6) sind in der CI grün.
 - Plan-Schritt 8 (CI baut, prüft und lädt das Sicherungs-Image nach Digest hoch) fehlte im ersten Pull Request und kommt mit einem eigenen nach.
 - Folgepunkte aus der Prüfung (Sicherung, nicht dieses Paket): Plausibilität des Abzugs (leere Datenbank gälte als Erfolg), leere Fehler-Zuhörer an `stdin` in `apps/backup/src/pipeline.ts`.
+- **Stand 2026-11-16:** Gemergt als #183 vor der Vorführung und vor Plan-Schritt 8 (Sicherungs-Image in der CI bauen); Schritt 8 kommt als eigener Pull Request. Status bleibt `in Arbeit`, bis Sirat die Vorführung bestätigt hat und Schritt 8 auf `main` liegt.

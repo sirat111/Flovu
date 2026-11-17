@@ -103,7 +103,7 @@ Ein `POST` unter `/api` (Name im Plan). Schutz:
 
 ### 5 · Bündelung gegen Nachrichtenflut
 
-- **Fingerabdruck** eines Fehlers: Quelle + Fehlerart + Fehlertyp + Route + Fassung. IDs gehören nicht dazu — sonst wäre jede Bestellung ein eigener Fehler.
+- **Fingerabdruck** eines Fehlers: Quelle + Fehlerart + Fehlertyp + Route + Fassung. IDs gehören nicht dazu — sonst wäre jede Bestellung ein eigener Fehler. *Nachtrag 2026-11-16:* Gebaut enthält der Fingerabdruck auch den Fehlercode (SQLSTATE, falls vorhanden), damit verschiedene Datenbankfehler derselben Stelle getrennt gebündelt werden (`apps/api/src/error-report/watcher-reporter.ts`).
 - Die **erste** Meldung eines Fingerabdrucks geht sofort hinaus. Wiederholungen werden gezählt und frühestens nach einem Bündel-Fenster als **eine** Sammelnachricht geschickt (Anzahl, erste und letzte Zeit).
 - Die **Sammelnachricht** trägt keine IDs, nur die Anzahl. Die vollständigen IDs stehen im Protokoll unter der Meldungs-Kennung: Jede Logzeile, die in ein Bündel zählt, trägt dessen Kennung (Vorschlag für den Plan). **Vorbehalt:** Für Gerätemeldungen jenseits des Logzeilen-Deckels (letzter Punkt dieses Abschnitts) gibt es keine einzelnen Zeilen; dort bleibt im Protokoll nur die Anzahl.
 - **Deckel je Stunde, getrennt je Quelle.** Meldungen mit Quelle `client` sind zusätzlich je Tenant gedeckelt. Meldungen vom Server werden nie durch Meldungen von Geräten verdrängt — sonst könnte ein einzelnes Gerät mit wenigen gefälschten Meldungen die Alarmierung stumm schalten. Ist ein Deckel erreicht, geht eine einzige Nachricht „weitere Meldungen zurückgehalten“ mit der Anzahl je Quelle hinaus, danach erst wieder im nächsten Zeitraum.
