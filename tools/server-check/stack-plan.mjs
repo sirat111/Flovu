@@ -1,7 +1,7 @@
 // Reine Bausteine von stack.mjs (`pnpm check:server-stack`, `pnpm server:serve`): Wegwerf-Geheimnisse,
 // Override-Datei ohne benannte Volumes, Auswertung dessen, was die laufende Aufstellung zurückmeldet. Kein
-// Docker, kein Dateisystem. Befunde nennen Rollen, Netze, Dienste und Variablennamen — nie Werte oder
-// Adressen der Gegenstelle.
+// Dateisystem; Docker nur über den hereingereichten Aufruf (throwawayCertificate). Befunde nennen Rollen,
+// Netze, Dienste und Variablennamen — nie Werte oder Adressen der Gegenstelle.
 
 // 24 Byte = 192 Bit Zufall je Passwort; hex, damit es in jeder Umgebungsdatei ohne Anführungszeichen steht.
 const SECRET_BYTES = 24;
@@ -126,6 +126,88 @@ export function ephemeralOverride(config, { persist = {} }) {
     services[name] = { volumes: kept, tmpfs };
   }
   return { services, resetVolumes: [...resetVolumes] };
+}
+
+const DYNAMIC_TARGET = '/etc/traefik/dynamic';
+
+/**
+ * Das Override um den Türsteher ergänzen: Seine Wege kommen aus `dir`, einer Kopie der Wege des Servers mit
+ * einem Wegwerf-Zertifikat daneben. Mit strenger SNI braucht er ein Zertifikat für den Rechnernamen, und
+ * liegt eines vor, fragt er die Zertifikatsstelle nicht — die Prüfung bleibt ohne Verkehr nach draußen.
+ */
+export function withProxyDynamicDir(override, config, dir) {
+  const proxy = config.services?.proxy;
+  const volumes = proxy?.volumes ?? [];
+  if (!volumes.some((volume) => volume.target === DYNAMIC_TARGET)) {
+    throw new Error(`Dienst proxy: kein Ordner nach ${DYNAMIC_TARGET} eingebunden`);
+  }
+  const replaced = volumes.map((volume) =>
+    volume.target === DYNAMIC_TARGET ? { ...volume, source: dir } : volume,
+  );
+  return {
+    ...override,
+    services: { ...override.services, proxy: { volumes: replaced, tmpfs: proxy.tmpfs ?? [] } },
+  };
+}
+
+/** Dynamische Datei für das Wegwerf-Zertifikat, dessen Dateien neben ihr im eingebundenen Ordner liegen. */
+export function throwawayCertificateYaml() {
+  return [
+    'tls:',
+    '  certificates:',
+    `    - certFile: ${DYNAMIC_TARGET}/throwaway-cert.pem`,
+    `      keyFile: ${DYNAMIC_TARGET}/throwaway-key.pem`,
+    '',
+  ].join('\n');
+}
+
+// `-{5}` statt fünf Striche: So trifft keine Schlüssel-Suche den Text dieser Datei.
+const PEM_BLOCK = /-{5}BEGIN ([A-Z ]+)-{5}\r?\n[\s\S]*?-{5}END \1-{5}\r?\n?/g;
+
+/** Zertifikat und Schlüssel aus der Ausgabe von `openssl req -x509` (beide nach stdout). */
+export function pemParts(output) {
+  const blocks = [...String(output).matchAll(PEM_BLOCK)];
+  const cert = blocks.find((block) => block[1] === 'CERTIFICATE')?.[0];
+  const key = blocks.find((block) => block[1].endsWith('PRIVATE KEY'))?.[0];
+  return cert === undefined || key === undefined ? undefined : { cert, key };
+}
+
+/**
+ * Selbst ausgestelltes Zertifikat nur für `host`, einen Tag gültig, aus openssl in `image` (ein Image mit
+ * openssl, z. B. das Datenbank-Image) ohne Netz. Beide Teile gehen über stdout, damit die Dateien dem Aufrufer
+ * gehören und mit seinem Temp-Ordner verschwinden. `run(dockerArgs)` führt die Docker-Kommandozeile aus und
+ * liefert { stdout }; ein Fehlschlag wirft dort. Liefert { cert, key } als PEM-Text.
+ */
+export async function throwawayCertificate(run, image, host) {
+  const result = await run([
+    'run',
+    '--rm',
+    '--network',
+    'none',
+    '--entrypoint',
+    'openssl',
+    image,
+    'req',
+    '-x509',
+    '-newkey',
+    'ec',
+    '-pkeyopt',
+    'ec_paramgen_curve:prime256v1',
+    '-nodes',
+    '-days',
+    '1',
+    '-subj',
+    `/CN=${host}`,
+    '-addext',
+    `subjectAltName=DNS:${host}`,
+    '-keyout',
+    '/dev/stdout',
+    '-out',
+    '/dev/stdout',
+  ]);
+  const parts = pemParts(result.stdout);
+  if (parts === undefined) throw new Error('openssl lieferte kein Wegwerf-Zertifikat');
+  return parts;
 }
 
 // JSON ist gültiges YAML; die Markierungen `!override` und `!reset` ersetzen Listen bzw. entfernen

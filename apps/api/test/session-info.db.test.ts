@@ -81,7 +81,7 @@ describe('GET /api/session — who is signed in on the current session', () => {
       createdAt: opts.now,
       expiresAt: new Date(opts.now.getTime() + DAY_MS),
     });
-    return { tenant, userId, cookie: `fluvo_session=${sessionToken}` };
+    return { tenant, userId, cookie: `__Host-fluvo_session=${sessionToken}` };
   }
 
   it('returns person, signed_in_at, restaurant, timezone, business day and server time', async () => {

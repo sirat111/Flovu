@@ -14,7 +14,7 @@ import {
 } from '@fluvo/db/testing';
 
 // `POST /auth/login` (ADR 0025 Punkt 1/3/4/5/8, ADR 0036). Person antippen + PIN am registrierten
-// Geraet. Erfolg → 200 setzt das HttpOnly-Cookie `fluvo_session` (Secure, SameSite=Strict, Path=/), Body
+// Geraet. Erfolg → 200 setzt das HttpOnly-Cookie `__Host-fluvo_session` (Secure, SameSite=Strict, Path=/), Body
 // `{ user_id, role }` OHNE Token und OHNE `shift_id` (ADR 0036 D1); falscher PIN / unbekannter Nutzer →
 // 401 generisch; gesperrt → 423; unbekanntes Geraet → 401 (ununterscheidbar). PIN taucht in keiner
 // Antwort/Fehlermeldung auf.
@@ -79,7 +79,10 @@ describe('POST /auth/login — PIN sign-in at a registered device', () => {
       expect(res.statusCode).toBe(200);
 
       const cookie = setCookieString(res.headers['set-cookie']);
-      expect(cookie).toContain('fluvo_session=');
+      // Präfix __Host-: Der Browser nimmt das Cookie nur ohne Domain, mit Secure und Path=/ an und gibt es
+      // nie an eine Nachbar-Adresse derselben Domain weiter.
+      expect(cookie.startsWith('__Host-fluvo_session=')).toBe(true);
+      expect(cookie.toLowerCase()).not.toContain('domain=');
       expect(cookie).toContain('HttpOnly');
       expect(cookie).toContain('Secure');
       expect(cookie).toContain('SameSite=Strict');

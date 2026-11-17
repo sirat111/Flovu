@@ -4,8 +4,7 @@
 # hierher nachgezogen. Im Container: diese Datei als /etc/traefik/traefik.yml.
 #
 # Die Bindung an die Domain (Host-Regeln, `certResolver` an den Wegen, strenge SNI, TLS-Mindestfassung)
-# kommt mit der Domain in die dynamischen Einstellungen; bis dahin zeigt der Türsteher sein eigenes
-# Zertifikat.
+# steht in den dynamischen Einstellungen des Servers, deploy/server/proxy/dynamic.
 
 global:
   checkNewVersion: false

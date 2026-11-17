@@ -17,7 +17,13 @@ import { createLogReporter } from './error-report/log-reporter.js';
 import { createErrorReportPoint, type ErrorReportPoint } from './error-report/point.js';
 import { loggerOptions, type LogTarget } from './logger.js';
 import { createModuleRegistry } from './modules.js';
-import { createProxyGate, frameworkErrors, proxyTrust, type ProxyGate } from './proxy.js';
+import {
+  createHostGate,
+  createProxyGate,
+  frameworkErrors,
+  proxyTrust,
+  type ProxyGate,
+} from './proxy.js';
 import { authPlugin } from './plugins/auth.js';
 import { corsOriginsFromEnv, securityHeadersPlugin } from './plugins/security-headers.js';
 import { nullMailProvider } from './mail/null-mail-provider.js';
@@ -83,6 +89,9 @@ export interface BuildAppOptions {
   // Betriebsart hinter dem Tuersteher (ADR 0061): seine eine Adresse. Gesetzt glaubt die App die
   // Absender-Angabe nur von ihm und nimmt sonst nur Loopback an; ohne Angabe wie bisher.
   readonly trustedProxy?: string;
+  // Rechnername hinter dem Tuersteher: gesetzt beantwortet die App nur Anfragen, deren rohe `Host`-Kopfzeile
+  // ihm entspricht (ausser der Sonde ueber Loopback). Der Server setzt ihn genau mit `trustedProxy`.
+  readonly publicHost?: string;
   // Drossel fuer die oeffentlichen Anmelde-Lesewege (ADR 0036 D2). Ohne Angabe gilt der Standard unten.
   readonly throttle?: ThrottleConfig;
   // Stufe je Quell-IP vor dieser Drossel, ohne globalen Deckel. Ohne Angabe gilt der Standard unten.
@@ -454,6 +463,20 @@ function proxyGateFor(options: BuildAppOptions, now: () => Date): ProxyGate | un
     : createProxyGate(options.trustedProxy, now);
 }
 
+// Vor allem anderen: im Betrieb hinter dem Tuersteher redet nur er (und die Sonde ueber Loopback) mit fluvo.
+// Danach der Rechnername: erst steht fest, dass der Tuersteher spricht, dann, ob die Anfrage diesem fluvo gilt.
+function registerProxyGates(
+  app: FastifyInstance,
+  options: BuildAppOptions,
+  gate: ProxyGate | undefined,
+  now: () => Date,
+): void {
+  if (gate !== undefined) app.addHook('onRequest', gate.onRequest);
+  if (options.publicHost !== undefined) {
+    app.addHook('onRequest', createHostGate(options.publicHost, now).onRequest);
+  }
+}
+
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const deps = options.deps ?? defaultDeps();
   const allowedOrigins = options.corsOrigins ?? corsOriginsFromEnv(process.env.FLOVU_CORS_ORIGINS);
@@ -493,8 +516,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const gate = proxyGateFor(options, deps.now);
   const app = fastify(serverOptions(options, gate));
 
-  // Vor allem anderen: im Betrieb hinter dem Tuersteher redet nur er (und die Sonde ueber Loopback) mit fluvo.
-  if (gate !== undefined) app.addHook('onRequest', gate.onRequest);
+  registerProxyGates(app, options, gate, deps.now);
 
   const clientErrorThrottle = createKeyedThrottle(
     options.clientErrorThrottle ?? DEFAULT_CLIENT_ERROR_THROTTLE,

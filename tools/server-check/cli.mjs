@@ -15,11 +15,14 @@ import {
   composeFindings,
   daemonJsonFindings,
   deployFiles,
+  domainBindingFindings,
+  hostNameFindings,
   journaldFindings,
   legacyNameFindings,
   pgHbaFindings,
   postgisImageFromDockerfile,
   secretsExampleFindings,
+  serverDynamicFindings,
   serverTraefikFindings,
   subnetsFromCompose,
 } from './server-check.mjs';
@@ -34,6 +37,9 @@ const SERVER_DIR = join(ROOT, 'deploy', 'server');
 const SECRETS_DIR = join(SERVER_DIR, 'secrets.example');
 const read = (...parts) => readFileSync(join(ROOT, ...parts), 'utf8');
 
+// Erkennbar erfundener Rechnername; der echte kommt auf dem Server aus dessen Umgebung.
+const PUBLIC_HOST = 'app.flovu-check.test';
+
 const placeholder = (name) => `registry.fluvo.test/${name}:0.0.0-check@sha256:${'a'.repeat(64)}`;
 
 function composeEnv() {
@@ -43,6 +49,7 @@ function composeEnv() {
     FLOVU_OPS_IMAGE: placeholder('fluvo-ops'),
     FLOVU_SECRETS_DIR: SECRETS_DIR,
     FLOVU_ACME_DIR: '/opt/fluvo-check/acme',
+    FLOVU_PUBLIC_HOST: PUBLIC_HOST,
   });
 }
 
@@ -86,6 +93,20 @@ function secretExamples() {
   );
 }
 
+// Die Dateien des Ordners, den Compose dem Türsteher als /etc/traefik/dynamic einbindet — geprüft wird, was
+// er wirklich lädt, nicht ein angenommener Ort.
+function boundDynamicFiles(config) {
+  const mount = (config?.services?.proxy?.volumes ?? []).find(
+    (volume) => volume?.target === '/etc/traefik/dynamic',
+  );
+  if (typeof mount?.source !== 'string') return {};
+  return Object.fromEntries(
+    readdirSync(mount.source)
+      .filter((file) => /\.ya?ml$/.test(file))
+      .map((file) => [file, readFileSync(join(mount.source, file), 'utf8')]),
+  );
+}
+
 function report(label, findings) {
   if (findings.length === 0) console.log(`ok     ${label}`);
   else console.error(`FEHLER ${label}:\n  ${findings.join('\n  ')}`);
@@ -113,6 +134,18 @@ try {
       read('deploy', 'proxy', 'traefik.yml'),
     ),
   );
+  count += report(
+    'Türsteher: jeder Weg an FLOVU_PUBLIC_HOST gebunden, Zertifikatsstelle, TLS ab 1.2, strenge SNI',
+    domainBindingFindings(boundDynamicFiles(config)),
+  );
+  count += report(
+    'Türsteher: Wege des Servers wie die geteilten, bis auf die Bindung an die Domain',
+    serverDynamicFindings(
+      read('deploy', 'server', 'proxy', 'dynamic', 'fluvo.yml'),
+      read('deploy', 'proxy', 'dynamic', 'fluvo.yml'),
+    ),
+  );
+  count += report('deploy/: kein fest eingetragener Rechnername', hostNameFindings(deployFiles(ROOT)));
   count += report(
     'Host: daemon.json',
     daemonJsonFindings(read('deploy', 'server', 'host', 'daemon.json')),

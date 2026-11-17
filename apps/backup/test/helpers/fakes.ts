@@ -159,6 +159,8 @@ export type SourceBehaviour = {
   tryLock?: () => boolean;
   migrationState?: () => string | undefined;
   ownership?: () => string[];
+  // Zahl der angewandten Migrationen; 0 = noch kein Umbau. Darf werfen (Ledger nicht lesbar).
+  appliedMigrations?: () => number;
 };
 
 export type SourceStats = { tryLocks: number; locked: boolean; unlocks: number; closes: number };
@@ -187,6 +189,10 @@ export function fakeSource(
     migrationState: async () => {
       calls.push('source.migrationState');
       return behaviour.migrationState === undefined ? MIGRATION_STATE : behaviour.migrationState();
+    },
+    appliedMigrations: async () => {
+      calls.push('source.appliedMigrations');
+      return behaviour.appliedMigrations?.() ?? 41;
     },
     ownership: async () => {
       calls.push('source.ownership');

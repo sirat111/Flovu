@@ -37,6 +37,8 @@ type HarnessOptions = {
   pipeline?: (run: number) => PipelineResult;
   // Nach der Startprüfung: Soll das Öffnen der Quelle zu diesem Zeitpunkt scheitern?
   failOpenAt?: (now: number) => boolean;
+  // Zahl der angewandten Migrationen zu diesem Zeitpunkt; darf werfen.
+  appliedMigrations?: (now: number) => number;
   stopWhen?: (view: View) => boolean;
 };
 
@@ -66,6 +68,7 @@ function harness(o: HarnessOptions = {}) {
   const beats: Beat[] = [];
   const sleeps: number[] = [];
   const log = recordingLog();
+  let probes = 0;
   const view = (): View => ({ now, runs: runs.length, sleeps: sleeps.length });
 
   const deps: ServiceDeps = {
@@ -95,11 +98,15 @@ function harness(o: HarnessOptions = {}) {
           tryLocks += 1;
           return o.tryLock?.(tryLocks) ?? true;
         },
+        appliedMigrations: () => o.appliedMigrations?.(now) ?? 41,
       });
       sources.push(fake.stats);
       return fake.source;
     },
-    openProbe: async () => fakeProbe(calls).probe,
+    openProbe: async () => {
+      probes += 1;
+      return fakeProbe(calls).probe;
+    },
     pipeline: pipeline.run,
     storage: fakeStorage(calls, { check: () => o.storageCheck ?? { ok: true } }).storage,
     heartbeat: {
@@ -124,6 +131,7 @@ function harness(o: HarnessOptions = {}) {
     log,
     now: () => now,
     tryLocks: () => tryLocks,
+    probes: () => probes,
     guardTripped: () => guardTripped,
   };
 }
@@ -208,6 +216,33 @@ describe('runOnce', () => {
     expect(allClosed(h.sources)).toBe(true);
   });
 
+  // Vor dem ersten Umbau gibt es nichts zu sichern: Ein Abzug davon bestünde die Probe nie, und der erste
+  // Deploy käme nie über die Sicherung hinaus.
+  it('skips without dump, probe or heartbeat and exits 0 while no migration has run', async () => {
+    const h = harness({ appliedMigrations: () => 0 });
+    expect(await runOnce(h.deps, h.signal)).toBe(0);
+    expect(h.runs).toEqual([]);
+    expect(h.probes()).toBe(0);
+    expect(h.log.events()).toContain('run_skipped_empty');
+    expect(h.log.events()).not.toContain('run_started');
+    expect(h.beats).toEqual([]);
+    expect(allClosed(h.sources)).toBe(true);
+    expect(h.sources.filter((s) => s.locked).every((s) => s.unlocks >= 1)).toBe(true);
+  });
+
+  it('exits 1 with a failed heartbeat when the migration ledger cannot be read', async () => {
+    const h = harness({
+      appliedMigrations: () => {
+        throw new Error('permission denied');
+      },
+    });
+    expect(await runOnce(h.deps, h.signal)).toBe(1);
+    expect(h.runs).toEqual([]);
+    expect(h.log.events()).not.toContain('run_skipped_empty');
+    expect(kinds(h.beats)).toEqual(['failed']);
+    expect(allClosed(h.sources)).toBe(true);
+  });
+
   it('exits 1 without running when the startup check fails', async () => {
     const h = harness({ selfCheck: { ok: false, problems: ['can_write'] } });
     expect(await runOnce(h.deps, h.signal)).toBe(1);
@@ -259,6 +294,22 @@ describe('serve', () => {
     expect(h.log.events()).toContain('run_skipped_locked');
     expect(h.beats).toEqual([]);
     expect(allClosed(h.sources)).toBe(true);
+  });
+
+  it('skips without a heartbeat while no migration has run and backs up soon after the first one', async () => {
+    const migratedAt = START + 5 * 60_000;
+    const h = harness({
+      appliedMigrations: (now) => (now < migratedAt ? 0 : 41),
+      stopWhen: (v) => v.runs >= 1 || v.now >= START + HOUR_MS,
+    });
+    expect(await serve(h.deps, h.signal)).toBe(0);
+    expect(h.log.events()).toContain('run_skipped_empty');
+    expect(h.runs).toHaveLength(1);
+    expect(h.runs[0]).toBeGreaterThanOrEqual(migratedAt);
+    expect(h.runs[0]).toBeLessThan(migratedAt + 2 * 60_000);
+    expect(kinds(h.beats)).toEqual(['ok']);
+    expect(allClosed(h.sources)).toBe(true);
+    expect(h.guardTripped()).toBe(false);
   });
 
   it('reports a failed connection, keeps serving and retries no sooner than one hour later', async () => {

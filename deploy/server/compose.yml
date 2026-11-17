@@ -18,6 +18,8 @@
 #   FLOVU_SECRETS_DIR   Ordner mit app.env, db.env, ops.env, backup.env, backup-probe.env
 #                       (Vorlage deploy/server/secrets.example; nur root lesbar, nie im Repo)
 #   FLOVU_ACME_DIR      Ordner für die Zertifikate des Türstehers
+#   FLOVU_PUBLIC_HOST   Rechnername des Servers (Test und Produktion liegen unter derselben Domain); Türsteher
+#                       und Programm antworten nur auf ihn
 #   FLOVU_PUBLIC_HTTP_PORT, FLOVU_PUBLIC_HTTPS_PORT, FLOVU_HSTS_SECONDS   optional, Vorgaben 80, 443, 1 Tag
 #
 # Einmalig auf einem neuen Server, von Hand:
@@ -57,6 +59,11 @@ services:
     environment:
       FLOVU_HSTS_SECONDS: ${FLOVU_HSTS_SECONDS:-86400}
       FLOVU_PUBLIC_HTTPS_PORT: ${FLOVU_PUBLIC_HTTPS_PORT:-443}
+      FLOVU_PUBLIC_HOST: ${FLOVU_PUBLIC_HOST:?FLOVU_PUBLIC_HOST fehlt}
+    # Der eigene Name zeigt im Türsteher auf ihn selbst: So fragt der Deploy-Befehl das Lebenszeichen durch den
+    # Türsteher mit echtem Namen (SNI, Host-Regel) ab, ohne das Netz zu verlassen. Sonst kein Eintrag.
+    extra_hosts:
+      - '${FLOVU_PUBLIC_HOST:?FLOVU_PUBLIC_HOST fehlt}:127.0.0.1'
     ports:
       - '${FLOVU_PUBLIC_HTTP_PORT:-80}:8080'
       - '${FLOVU_PUBLIC_HTTPS_PORT:-443}:8443'
@@ -66,8 +73,9 @@ services:
         target: /etc/traefik/traefik.yml
         read_only: true
         bind: { create_host_path: false }
+      # Die Wege des Servers: die geteilten aus deploy/proxy plus die Bindung an die Domain.
       - type: bind
-        source: ../proxy/dynamic
+        source: ./proxy/dynamic
         target: /etc/traefik/dynamic
         read_only: true
         bind: { create_host_path: false }
@@ -82,7 +90,7 @@ services:
         ipv4_address: 10.157.1.2
 
   # Programm. Klartext nur im Netz edge, angenommen nur vom Türsteher (Betriebsart proxy). Unter dem Namen
-  # fluvo erreichbar, wie deploy/proxy/dynamic/fluvo.yml es erwartet. Zugang nur als fluvo_app — kein
+  # fluvo erreichbar, wie deploy/server/proxy/dynamic/fluvo.yml es erwartet. Zugang nur als fluvo_app — kein
   # Superuser, Migrator, Sicherungs- oder Betreiber-Schlüssel (tools/server-check prüft das).
   app:
     <<: *hardening
@@ -96,6 +104,7 @@ services:
       FLOVU_TRANSPORT: proxy
       FLOVU_TRUSTED_PROXY: 10.157.1.2
       FLOVU_HOST: 0.0.0.0
+      FLOVU_PUBLIC_HOST: ${FLOVU_PUBLIC_HOST:?FLOVU_PUBLIC_HOST fehlt}
       FLOVU_PORT: '3000'
       PGHOST: db
       PGPORT: '5432'

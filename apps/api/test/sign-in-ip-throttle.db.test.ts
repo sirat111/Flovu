@@ -154,7 +154,7 @@ describe('sign-in routes: stage per source address in front of the token throttl
           payload: { device_token: known.deviceToken, user_id: known.userId, pin: PIN },
         });
         expect(signIn.statusCode).toBe(200);
-        expect(String(signIn.headers['set-cookie'])).toContain('fluvo_session=');
+        expect(String(signIn.headers['set-cookie'])).toContain('__Host-fluvo_session=');
 
         // Der geteilte Deckel der Token-Drossel wurde nie erreicht.
         expect(lines.join('\n')).not.toContain('throttle.global_cap');

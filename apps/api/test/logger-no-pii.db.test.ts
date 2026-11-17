@@ -133,7 +133,7 @@ describe('apps/api request logger (no PII)', () => {
         method: 'POST',
         url: `/api/orders/${ORDER_UUID}/advance`,
         headers: {
-          cookie: `fluvo_session=${SESSION_TOKEN}`,
+          cookie: `__Host-fluvo_session=${SESSION_TOKEN}`,
           'x-forwarded-for': FORWARDED_IP,
           'user-agent': USER_AGENT,
         },
@@ -163,7 +163,7 @@ describe('apps/api request logger (no PII)', () => {
     for (const forbidden of [
       ORDER_UUID,
       SESSION_TOKEN,
-      'fluvo_session',
+      '__Host-fluvo_session',
       DEVICE_TOKEN,
       PHONE,
       NAME,
@@ -196,7 +196,7 @@ describe('apps/api request logger (no PII)', () => {
       await app.inject({
         method: 'POST',
         url: `/api/orders/${ORDER_UUID}/advance`,
-        headers: { cookie: `fluvo_session=${SESSION_TOKEN}` },
+        headers: { cookie: `__Host-fluvo_session=${SESSION_TOKEN}` },
         payload: { to: 'handed_over' },
       });
     } finally {
@@ -258,7 +258,7 @@ describe('apps/api request logger (no PII)', () => {
       const session = await app.inject({
         method: 'GET',
         url: '/api/session',
-        headers: { cookie: `fluvo_session=${sessionToken}` },
+        headers: { cookie: `__Host-fluvo_session=${sessionToken}` },
       });
       expect(session.statusCode).toBe(200);
     } finally {
@@ -276,7 +276,7 @@ describe('apps/api request logger (no PII)', () => {
       peopleDeviceToken,
       sessionDeviceToken,
       sessionToken,
-      'fluvo_session',
+      '__Host-fluvo_session',
       'Geheime Person (erfunden)',
       'Test-Pizzeria Geheim (erfunden)',
       peopleDeviceId,
@@ -463,7 +463,7 @@ describe('apps/api request logger (no PII)', () => {
     for (const forbidden of [
       created.order_id,
       session.sessionToken,
-      'fluvo_session',
+      '__Host-fluvo_session',
       session.userId,
       NAME,
       PHONE,

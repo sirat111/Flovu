@@ -64,6 +64,71 @@ export function isSingleProxyAddress(value: string): boolean {
   );
 }
 
+// Ein Rechnername in Kleinschreibung mit mindestens zwei Teilen: keine IP-Adresse, kein Port, kein Pfad, kein
+// Schema, kein Platzhalter, keine Liste. Der letzte Teil ist nie rein numerisch, sonst waere es eine Adresse.
+const HOST_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+const MAX_HOST_NAME_LENGTH = 253;
+
+export function isPublicHostName(value: string): boolean {
+  if (value.length === 0 || value.length > MAX_HOST_NAME_LENGTH) return false;
+  if (isIP(value) !== 0 || isLoopbackHost(value)) return false;
+  const labels = value.split('.');
+  const last = labels[labels.length - 1] ?? '';
+  return labels.length >= 2 && labels.every((l) => HOST_LABEL.test(l)) && !/^\d+$/.test(last);
+}
+
+// Rechnername aus der rohen `Host`-Kopfzeile, ohne Port. `undefined` fuer alles, was kein Name mit hoechstens
+// einem Port ist (auch IPv6-Literale in Klammern und Angaben mit Nutzerteil).
+function hostNameOf(header: string | undefined): string | undefined {
+  if (header === undefined) return undefined;
+  const match = /^([^:@[\]\s]+)(?::\d{1,5})?$/.exec(header);
+  return match?.[1]?.toLowerCase();
+}
+
+const PROBE_PATH = '/api/health';
+
+export interface HostGate {
+  readonly onRequest: (
+    request: FastifyRequest,
+    reply: FastifyReply,
+  ) => Promise<FastifyReply | void>;
+}
+
+// Test- und Produktions-Adresse liegen unter derselben Domain und sind fuer den Browser dieselbe Site. fluvo
+// beantwortet hinter dem Tuersteher nur Anfragen an genau seinen Namen, gelesen aus der rohen Kopfzeile `Host`
+// — nie aus `X-Forwarded-Host`, dem Fastifys Host-Felder unter `trustProxy` folgen. Einzige Ausnahme ist
+// die Sonde im eigenen Container ueber Loopback, die den Namen nicht kennt (wie die Socket-Sperre, ADR 0061
+// Punkt 3). Antwort 421 mit festem Inhalt, ohne Echo des Namens.
+export function createHostGate(publicHost: string, now: () => Date): HostGate {
+  if (!isPublicHostName(publicHost)) {
+    // Ohne den Wert: die Start-Pruefung nennt das Feld.
+    throw new Error('publicHost ist kein Rechnername');
+  }
+  const foreignHostWarning = createWindowGate(WARNING_WINDOW_MS);
+
+  function isProbe(request: FastifyRequest): boolean {
+    const socket = canonicalIp(request.socket.remoteAddress ?? '');
+    const path = request.url.split('?', 1)[0];
+    return (
+      socket !== undefined &&
+      isLoopback(socket) &&
+      (request.method === 'GET' || request.method === 'HEAD') &&
+      path === PROBE_PATH
+    );
+  }
+
+  return {
+    onRequest: async (request, reply) => {
+      if (hostNameOf(request.raw.headers.host) === publicHost || isProbe(request)) return undefined;
+      if (foreignHostWarning.firstInWindow(now())) {
+        request.log.warn({ event: 'proxy.foreign_host' }, 'proxy: request for a foreign host name');
+      }
+      reply.header('x-content-type-options', 'nosniff').header('cache-control', 'no-store');
+      return reply.code(421).send({ error: 'misdirected_request' });
+    },
+  };
+}
+
 function requireProxyAddress(trustedProxy: string): string {
   const trusted = canonicalIp(trustedProxy);
   if (trusted === undefined || !isSingleProxyAddress(trustedProxy)) {

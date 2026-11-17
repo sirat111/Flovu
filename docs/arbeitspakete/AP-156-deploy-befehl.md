@@ -1,14 +1,14 @@
 # AP-156 · Deploy-Befehl und erstes Deployment auf dem Testserver
 
-- **Status:** freigegeben
-- **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-11-16
+- **Status:** in Arbeit
+- **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-11-17
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (vor dem Pilot)
 - **Entsteht Code?** ja — Sirat 2026-11-16
-- **Phase:** 1 · Planen
+- **Phase:** 5 · Verifizieren
 - **Rang:** 2.9395 — Notwendigkeit: ohne festen Ablauf ist jedes Update Handarbeit mit Fehlergefahr
 - **Epic:** AP-151
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-17 · **Fertig am:** —
 
 ## Ziel
 
@@ -30,14 +30,15 @@ Der Befehl führt der Reihe nach aus: sichern, Datenbank umbauen, neue Fassung s
 
 ## Abnahmekriterien
 
-- [ ] Ein Deployment läuft ohne Handgriffe auf dem Server durch
-- [ ] Vor dem Umbau der Datenbank liegt eine frische, geprüfte Sicherung
-- [ ] Antwortet die neue Fassung nicht auf `/api/health`, endet der Befehl mit Fehler und die alte Fassung läuft
-- [ ] Zurückrollen auf die vorige Fassung ist geübt und beschrieben, samt der Grenze bei umgebauter Datenbank
-- [ ] Der Ablauf steht in `docs/entwicklung.md`; keine Geheimnisse in Ausgabe oder Protokoll
-- [ ] Ausgeliefert wird nach Digest; „zurück“ startet nur die vorige Fassung, die Datenbank wird nie automatisch zurückgespielt; der Umbau-Zugang lebt nur im Umbau-Schritt (ADR 0059)
-- [ ] Der Befehl prüft vor dem Start die Umgebung, aus der Compose liest (Umgebungsdatei und Shell), mit der Sperrliste aus `tools/legacy-env` auf alte Namen `FLUVO_…` und bricht mit den Namen ab (ADR 0063). Grund: Türsteher-Werte wie `FLOVU_HSTS_SECONDS` und die öffentlichen Ports liest nur Compose und Traefik. Dort greift keine Startsperre, ein alter Name fiele still auf die Vorgabe (HSTS 1 Tag) zurück (AP-170)
-- [ ] Prüfung von außen durch den echten Türsteher (aus AP-154, ADR 0061): echte Absender-Adresse für IPv4 und IPv6, echtes Zertifikat, Umleitung und Ablehnung auf Port 80, keine Absender-Adresse in den Protokollen auf dem Server
+- [ ] Ein Deployment läuft ohne Handgriffe auf dem Server durch — auf dem Wegwerf-„Server“ geprüft (`pnpm check:deploy`: erstes Deployment auf leerer Datenbank, Update, Rückfall, Zurückrollen); auf dem Testserver offen
+- [x] Vor dem Umbau der Datenbank liegt eine frische, geprüfte Sicherung — geprüft: Umbau nur nach Erfolgs-Ereignis der Sicherung, beim ersten Deployment „Datenbank noch ohne Umbau“
+- [x] Antwortet die neue Fassung nicht auf `/api/health`, endet der Befehl mit Fehler und die alte Fassung läuft — geprüft (kaputte Fassung C scheitert, B läuft weiter)
+- [x] Zurückrollen auf die vorige Fassung ist geübt und beschrieben, samt der Grenze bei umgebauter Datenbank — geprüft auf dem Wegwerf-„Server“, beschrieben in `docs/entwicklung.md`; Warnung bei umgebauter oder unbekannter Datenbank (Unit-Tests)
+- [x] Der Ablauf steht in `docs/entwicklung.md`; keine Geheimnisse in Ausgabe oder Protokoll — geprüft (Ausgaben und Zustandsdateien ohne Werte, Unit- und Integrationslauf)
+- [x] Ausgeliefert wird nach Digest; „zurück“ startet nur die vorige Fassung, die Datenbank wird nie automatisch zurückgespielt; der Umbau-Zugang lebt nur im Umbau-Schritt (ADR 0059) — geprüft
+- [x] Der Befehl prüft vor dem Start die Umgebung, aus der Compose liest (Umgebungsdatei und Shell), mit der Sperrliste aus `tools/legacy-env` auf alte Namen `FLUVO_…` und bricht mit den Namen ab (ADR 0063). Grund: Türsteher-Werte wie `FLOVU_HSTS_SECONDS` und die öffentlichen Ports liest nur Compose und Traefik. Dort greift keine Startsperre, ein alter Name fiele still auf die Vorgabe (HSTS 1 Tag) zurück (AP-170) — geprüft (Sperrliste `deploy/server/legacy-env-names.txt`, gleich gehalten per Test)
+- [x] Test und Produktion liegen unter derselben Domain (Testserver `test.flovu.de`, Produktion später z. B. `app.flovu.de`; Sirat 2026-11-17), für den Browser also dieselbe Site: Der Rechnername ist eine Einstellung (`FLOVU_PUBLIC_HOST`), nirgends fest eingetragen; das Programm nimmt nur Anfragen an genau diesen Namen an; das Sitzungs-Cookie ist host-only (`__Host-`-Präfix, kein `Domain`); ein Origin von der Nachbar-Adresse wird abgewiesen — je per Test belegt — geprüft (Tests zu Rechnername, 421, Cookie `__Host-fluvo_session`, Nachbar-Origin, Türsteher-Bindung)
+- [ ] Prüfung von außen durch den echten Türsteher (aus AP-154, ADR 0061): echte Absender-Adresse für IPv4 und IPv6, echtes Zertifikat, Umleitung und Ablehnung auf Port 80, keine Absender-Adresse in den Protokollen auf dem Server — offen: braucht Testserver, Domain und Sirats Freigabe
 
 ## Team
 
@@ -51,16 +52,19 @@ Der Befehl führt der Reihe nach aus: sichern, Datenbank umbauen, neue Fassung s
 ## Arbeitszyklus
 
 - [x] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am 2026-11-16 (Q32 Weg A mit sieben Auflagen, Q66 Weg A mit 5 s Sperrfrist, Protokoll-Frist 14 Tage als Startwert, Startprüfung der Migrationen in AP-155, Deploy als Bash-Skript)
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
+- [x] 2 · Testen zuerst — Tests geschrieben, waren rot: Deploy/Rollback (52, Skript fehlt), Sperrliste, schlankes ops-Image, packageManager, Domain (Rechnername, fremder Host, Cookie `__Host-`, Domain-Bindung)
+- [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
+- [x] 4 · Prüfen — `/review` durch code-reviewer, security-reviewer, silent-failure-hunter (zweimal), tenant-isolation-guard (ohne Vorwissen), Blocker: keine; daraus: Sicherung zählt nur mit Erfolgs-Ereignis, Umbau-Zähler nie still 0, erste Sicherung auf leerer Datenbank
 - [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
 
-- Code-Ansage liegt vor (2026-11-16). Wartet auf AP-170 (Umbenennung der Umgebungsvariablen), dann Start; Ansage für das erste Deployment (externer Server wird berührt) und Domain stehen aus.
+- Code-Ansage liegt vor (2026-11-16), AP-170 ist gemergt. Offen: Ansage für das erste Deployment (externer Server wird berührt) und Domain stehen aus.
 
 ## Ergebnis
 
-—
+- Deploy-Befehl `deploy/server/deploy.sh` und `rollback.sh` (Bash, nur Docker auf dem Server): Vorprüfung (Sperre, Release-Datei, alte Namen, Swap) → Images nach Digest → Sicherung (`backup once`, nur mit Erfolgs-Ereignis) → Umbau (5 s Sperrfrist, Zahl im `deploy.log`) → Start → Lebenszeichen durch den Türsteher → bei Fehler vorige Fassung; Datenbank nie zurück. Integrationslauf `pnpm check:deploy`, Ablauf in `docs/entwicklung.md`, Form in ADR 0064 (Nachtrag 2026-11-17).
+- Domain (Sirat 2026-11-17, Test unter `test.flovu.de`): Rechnername `FLOVU_PUBLIC_HOST` an Programm (fremder Name → 421) und Türsteher (Host-Regeln, `sniStrict`, TLS ≥ 1.2); Cookie `__Host-fluvo_session` — alle Geräte melden sich nach dem Update einmal neu an, ein altes Cookie führt zur Anmeldung statt zu einem Fehler (vorher 500).
+- Mitgenommen: ops-Image ohne Entwicklungswerkzeuge, `packageManager` mit Prüfsumme, Sicherung meldet auf einer Datenbank ohne Umbau „nichts zu sichern“.
+- Offen: erstes Deployment auf dem Testserver und Prüfung von außen (braucht Sirats Freigabe); Frage aus AP-153, ob ein erneuter CI-Lauf denselben Tag überschreiben darf.

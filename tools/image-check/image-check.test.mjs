@@ -15,6 +15,7 @@ import {
   findKeyMaterial,
   findPackageManagers,
   findSecretAssignments,
+  findMissingMigrations,
   findUnjournaledMigrations,
   historyFindings,
   keyScanFindings,
@@ -219,21 +220,32 @@ describe('findForbiddenPaths', () => {
     expect(findForbiddenPaths(thirdParty, 'app')).toEqual([]);
   });
 
-  it('rejects development tools in node_modules in target app', () => {
-    expect(findForbiddenPaths([...HARMLESS, ...DEV_TOOL_FILES], 'app')).toEqual(DEV_TOOL_FILES);
+  // Auch das Umbau-Image hat nur Laufzeit-Pakete: Der Umbau-Läufer nutzt den Migrator aus drizzle-orm,
+  // drizzle-kit wird dort nicht gebraucht.
+  it.each(['app', 'ops'])('rejects development tools in node_modules in target %s', (target) => {
+    expect(findForbiddenPaths([...HARMLESS, ...DEV_TOOL_FILES], target)).toEqual(DEV_TOOL_FILES);
+  });
+
+  it('rejects drizzle-kit in target ops, also in the pnpm store', () => {
+    const drizzleKit = [
+      '/app/node_modules/drizzle-kit/bin.cjs',
+      '/app/node_modules/.pnpm/drizzle-kit@0.30.0/node_modules/drizzle-kit/package.json',
+      '/app/packages/db/node_modules/drizzle-kit/package.json',
+    ];
+    expect(findForbiddenPaths([...HARMLESS, ...drizzleKit], 'ops')).toEqual(drizzleKit);
+  });
+
+  it('allows the migrator of drizzle-orm in target ops', () => {
+    const orm = [
+      '/app/node_modules/.pnpm/drizzle-orm@0.44.0/node_modules/drizzle-orm/node-postgres/migrator.js',
+      '/app/packages/db/node_modules/drizzle-orm/package.json',
+    ];
+    expect(findForbiddenPaths([...HARMLESS, ...orm], 'ops')).toEqual([]);
   });
 
   it('rejects development tools whatever their case', () => {
     const path = '/app/node_modules/TypeScript/package.json';
     expect(findForbiddenPaths([path], 'app')).toEqual([path]);
-  });
-
-  it('allows drizzle-kit in target ops', () => {
-    const drizzleKit = [
-      '/app/node_modules/drizzle-kit/bin.cjs',
-      '/app/node_modules/.pnpm/drizzle-kit@0.30.0/node_modules/drizzle-kit/package.json',
-    ];
-    expect(findForbiddenPaths([...HARMLESS, ...drizzleKit], 'ops')).toEqual([]);
   });
 
   // Gesperrt wird der genaue Paketname, nicht ein Wortbestandteil.
@@ -475,6 +487,48 @@ describe('findUnjournaledMigrations', () => {
     'refuses a journal it cannot read: %j',
     (bad) => {
       expect(() => findUnjournaledMigrations(known, bad)).toThrow();
+    },
+  );
+});
+
+// Ohne drizzle-kit wendet der Umbau-Läufer die Migrationen aus dem Image an: Jede Migration des Journals
+// muss im Ziel ops liegen, sonst bliebe die Datenbank still hinter dem Programm zurück.
+describe('findMissingMigrations', () => {
+  const journal = {
+    entries: [
+      { idx: 0, tag: '0000_narrow_wolfsbane' },
+      { idx: 1, tag: '0001_old_kulan_gath' },
+    ],
+  };
+  const dir = '/app/packages/db/migrations';
+  const complete = [
+    `${dir}/0000_narrow_wolfsbane.sql`,
+    `${dir}/0001_old_kulan_gath.sql`,
+    `${dir}/meta/_journal.json`,
+  ];
+
+  it('finds nothing when every migration of the journal is in the image', () => {
+    expect(findMissingMigrations(complete, journal)).toEqual([]);
+  });
+
+  it('names every migration of the journal that is missing', () => {
+    expect(findMissingMigrations([`${dir}/meta/_journal.json`], journal)).toEqual([
+      '0000_narrow_wolfsbane',
+      '0001_old_kulan_gath',
+    ]);
+  });
+
+  it('does not count a file of the same name in another folder', () => {
+    const elsewhere = [`/app/packages/db/0001_old_kulan_gath.sql`, `${dir}/meta/0001_old_kulan_gath.sql`];
+    expect(findMissingMigrations([complete[0], ...elsewhere], journal)).toEqual([
+      '0001_old_kulan_gath',
+    ]);
+  });
+
+  it.each([{}, { entries: [] }, { entries: [{ idx: 0 }] }, null])(
+    'refuses a journal it cannot read: %j',
+    (bad) => {
+      expect(() => findMissingMigrations(complete, bad)).toThrow(/Journal/);
     },
   );
 });

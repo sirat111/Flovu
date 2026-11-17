@@ -48,18 +48,23 @@ const initScript = (script) => [
   `docker/postgres/init/${script}`,
 ];
 
-// Erlaubte Bind-Mounts je Dienst: Ziel im Container → Quelle im Repo, immer nur lesend. Alles andere ist
-// entweder ein benanntes Volume oder ein Befund.
+// Erlaubte Bind-Mounts je Dienst: Ziel im Container → Quellen im Repo, immer nur lesend. Alles andere ist
+// entweder ein benanntes Volume oder ein Befund. Für die Wege des Türstehers ist auch der geteilte Ordner
+// eine Konfiguration aus dem Repo; ob der eingebundene Ordner an die Domain bindet, prüft
+// domainBindingFindings über genau diesen Ordner.
 const CONFIG_MOUNTS = {
   proxy: {
-    '/etc/traefik/traefik.yml': 'deploy/server/proxy/traefik.yml',
-    '/etc/traefik/dynamic': 'deploy/proxy/dynamic',
+    '/etc/traefik/traefik.yml': ['deploy/server/proxy/traefik.yml'],
+    '/etc/traefik/dynamic': ['deploy/server/proxy/dynamic', 'deploy/proxy/dynamic'],
   },
-  db: Object.fromEntries([
-    ['/etc/postgresql/pg_hba.conf', HBA_SOURCE],
-    ...ROLE_SCRIPTS.map(initScript),
-  ]),
-  'backup-probe': Object.fromEntries([initScript(ROLE_SCRIPTS[0])]),
+  db: Object.fromEntries(
+    [['/etc/postgresql/pg_hba.conf', HBA_SOURCE], ...ROLE_SCRIPTS.map(initScript)].map(
+      ([target, source]) => [target, [source]],
+    ),
+  ),
+  'backup-probe': Object.fromEntries(
+    [initScript(ROLE_SCRIPTS[0])].map(([target, source]) => [target, [source]]),
+  ),
 };
 // Nur diese Dienste halten Daten über einen Neustart: Zertifikate, Datenbank, Sicherungsordner.
 const NAMED_VOLUME_SERVICES = new Set(['proxy', 'db', 'backup']);
@@ -173,11 +178,11 @@ function volumeFindings(name, service) {
     if (/docker\.sock/.test(source) || /docker\.sock/.test(target)) {
       findings.push(`${name}: Docker-Socket (docker.sock) eingebunden`);
     } else if (volume?.type === 'bind') {
-      const repoPath = allowed[target];
+      const repoPaths = allowed[target] ?? [];
       if (name === 'proxy' && target === ACME_DIR) continue;
       if (volume.read_only !== true) {
         findings.push(`${name}: Bind-Mount nach ${target} nicht nur lesend`);
-      } else if (repoPath === undefined || !fromRepo(source, repoPath)) {
+      } else if (!repoPaths.some((repoPath) => fromRepo(source, repoPath))) {
         findings.push(
           `${name}: Bind-Mount nach ${target} ist keine Konfigurationsdatei aus dem Repo`,
         );
@@ -262,6 +267,56 @@ function networkFindings(networks) {
     if (!plan.internal && network.internal === true) {
       findings.push(`Netz ${name} ist intern, braucht aber Ausgang`);
     }
+  }
+  return findings;
+}
+
+// Einziger erlaubter Eintrag in extra_hosts: der eigene Rechnername des Türstehers auf Loopback, damit der
+// Deploy-Befehl das Lebenszeichen durch ihn mit echtem Namen abfragt. Jeder andere Eintrag könnte Ausgänge
+// des Türstehers (Zertifikatsstelle) umlenken.
+const LOOPBACK_TARGETS = new Set(['127.0.0.1', '::1']);
+
+function extraHostEntries(value) {
+  if (Array.isArray(value)) {
+    return value.map((entry) => {
+      const text = String(entry);
+      const at = text.search(/[=:]/);
+      return at === -1 ? [text, ''] : [text.slice(0, at), text.slice(at + 1)];
+    });
+  }
+  if (value !== null && typeof value === 'object') {
+    return Object.entries(value).flatMap(([host, target]) =>
+      (Array.isArray(target) ? target : [target]).map((t) => [host, String(t)]),
+    );
+  }
+  return [];
+}
+
+function extraHostsFindings(name, service) {
+  const entries = extraHostEntries(service.extra_hosts);
+  if (name !== 'proxy') return entries.length > 0 ? [`${name}: extra_hosts gesetzt`] : [];
+  const own = service.environment?.FLOVU_PUBLIC_HOST;
+  return entries.some(([host, target]) => host !== own || !LOOPBACK_TARGETS.has(target))
+    ? ['proxy: extra_hosts nur für FLOVU_PUBLIC_HOST auf Loopback']
+    : [];
+}
+
+// Türsteher und Programm binden sich an denselben Rechnernamen aus der Server-Umgebung. Befunde nennen nur
+// das Feld, nie den Namen.
+function publicHostFindings(services) {
+  const findings = [];
+  const names = [];
+  for (const name of ['proxy', 'app']) {
+    if (services[name] === undefined) continue;
+    const value = services[name].environment?.FLOVU_PUBLIC_HOST;
+    if (typeof value !== 'string' || value.trim() === '') {
+      findings.push(`${name}: FLOVU_PUBLIC_HOST fehlt oder ist leer`);
+    } else {
+      names.push(value);
+    }
+  }
+  if (names.length === 2 && names[0] !== names[1]) {
+    findings.push('proxy und app: verschiedene Werte für FLOVU_PUBLIC_HOST');
   }
   return findings;
 }
@@ -421,12 +476,14 @@ export function composeFindings(config, pins) {
       ...portFindings(name, service.ports),
       ...networkMembershipFindings(name, service),
       ...foreignEnvFindings(name, service.environment),
+      ...extraHostsFindings(name, service),
     );
     if (name !== 'ops' && listOf(service.profiles).length > 0) {
       findings.push(`${name}: Profil gesetzt, startet sonst nicht mit up`);
     }
   }
   if (proxy !== undefined) findings.push(...proxyFindings(proxy));
+  findings.push(...publicHostFindings(services));
   if (services.app !== undefined) findings.push(...appFindings(services.app, trustedProxy));
   if (services.db !== undefined) findings.push(...dbFindings(services.db));
   if (services.ops !== undefined) findings.push(...opsFindings(services.ops));
@@ -603,6 +660,285 @@ export function serverTraefikFindings(serverText, sharedText) {
 }
 
 // ---------------------------------------------------------------------------------------------------
+// Bindung des Türstehers an die Domain
+
+// Der einzige erlaubte Rechnername in einer Regel: der aus der Umgebung des Türstehers.
+const PUBLIC_HOST_TEMPLATE = '{{ env "FLOVU_PUBLIC_HOST" }}';
+const HOST_RULE = `Host(\`${PUBLIC_HOST_TEMPLATE}\`)`;
+const CERT_RESOLVER = 'letsencrypt';
+const TLS_MIN_VERSIONS = new Set(['VersionTLS12', 'VersionTLS13']);
+
+const withoutComment = (line) => line.replace(/(^|\s)#.*$/, '').trimEnd();
+
+function unquote(value) {
+  const text = value.trim();
+  if (text.length >= 2 && text.startsWith("'") && text.endsWith("'")) {
+    return text.slice(1, -1).replaceAll("''", "'");
+  }
+  if (text.length >= 2 && text.startsWith('"') && text.endsWith('"')) return text.slice(1, -1);
+  return text;
+}
+
+function scalar(value) {
+  const text = value.trim();
+  if (text === '{}') return {};
+  if (text.startsWith('[') && text.endsWith(']')) {
+    const inner = text.slice(1, -1).trim();
+    return inner === '' ? [] : inner.split(',').map(unquote);
+  }
+  return unquote(text);
+}
+
+const KEY_VALUE = /^('[^']*'|"[^"]*"|[^\s'"-][^:]*?):(?:\s+(.*))?$/;
+const LIST_ITEM = /^-(?:\s|$)/;
+
+// Nur der Teil von YAML, den die Einstellungen des Türstehers nutzen: Blöcke nach Einrückung, Listen mit
+// `- `, einzeilige Listen `[a, b]`, `{}` und Werte in Anführungszeichen. Kommentare und Leerzeilen zählen
+// nicht. Unbekanntes wird übersprungen, nicht geraten — die Prüfungen verlangen das Gesuchte ausdrücklich.
+function parseBlock(lines, start, indent) {
+  if (LIST_ITEM.test(lines[start]?.text ?? '')) {
+    const list = [];
+    let i = start;
+    while (i < lines.length && lines[i].indent === indent && LIST_ITEM.test(lines[i].text)) {
+      const rest = lines[i].text.slice(1).trim();
+      if (KEY_VALUE.test(rest)) {
+        const inner = [{ indent: indent + 2, text: rest }, ...lines.slice(i + 1)];
+        const [value, consumed] = parseBlock(inner, 0, indent + 2);
+        list.push(value);
+        i += consumed;
+      } else {
+        list.push(scalar(rest));
+        i += 1;
+      }
+    }
+    return [list, i - start];
+  }
+  const map = {};
+  let i = start;
+  while (i < lines.length && lines[i].indent === indent) {
+    const match = KEY_VALUE.exec(lines[i].text);
+    if (match === null) break;
+    const key = unquote(match[1]);
+    const value = match[2];
+    i += 1;
+    if (value !== undefined && value !== '') {
+      map[key] = scalar(value);
+    } else if (i < lines.length && lines[i].indent > indent) {
+      const [nested, consumed] = parseBlock(lines, i, lines[i].indent);
+      map[key] = nested;
+      i += consumed;
+    } else {
+      map[key] = null;
+    }
+  }
+  while (i < lines.length && lines[i].indent > indent) i += 1;
+  return [map, Math.max(i - start, 1)];
+}
+
+function parseYaml(text) {
+  const lines = text
+    .split(/\r?\n/)
+    .map(withoutComment)
+    .filter((line) => line.trim() !== '')
+    .map((line) => ({ indent: line.length - line.trimStart().length, text: line.trim() }));
+  const root = {};
+  for (let i = 0; i < lines.length; ) {
+    const [block, consumed] = parseBlock(lines, i, lines[i].indent);
+    if (!Array.isArray(block)) Object.assign(root, block);
+    i += consumed;
+  }
+  return root;
+}
+
+const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+// Ebene jeder Stelle einer Regel: Klammern zählen, Text in Backticks nicht.
+function depths(rule) {
+  const result = [];
+  let depth = 0;
+  let quoted = false;
+  for (const c of rule) {
+    if (c === '`') quoted = !quoted;
+    else if (!quoted && c === '(') depth += 1;
+    else if (!quoted && c === ')') depth -= 1;
+    result.push({ c, depth, quoted });
+  }
+  return result;
+}
+
+// Ein Oder auf oberster Ebene neben der Host-Regel ließe den anderen Zweig ohne Namen gelten.
+function hasTopLevelOr(rule) {
+  const levels = depths(rule);
+  return levels.some(
+    ({ c, depth, quoted }, i) => !quoted && depth === 0 && c === '|' && levels[i + 1]?.c === '|',
+  );
+}
+
+// `(A || B)` → `A || B`, nur wenn die erste Klammer erst am Ende schließt.
+function withoutOuterParens(rule) {
+  if (!rule.startsWith('(') || !rule.endsWith(')')) return rule;
+  const levels = depths(rule);
+  const closesEarly = levels.slice(0, -1).some(({ depth }) => depth === 0);
+  return closesEarly ? rule : rule.slice(1, -1);
+}
+
+const BOUND_RULE = /^Host\(`\{\{ env "FLOVU_PUBLIC_HOST" \}\}`\)\s*&&\s*(.+)$/;
+
+function boundRule(rule) {
+  if (typeof rule !== 'string') return false;
+  const text = rule.trim();
+  if (text === HOST_RULE) return true;
+  const rest = BOUND_RULE.exec(text)?.[1];
+  return rest !== undefined && !hasTopLevelOr(rest);
+}
+
+function sectionsOf(files, read) {
+  return Object.values(files).map((text) => read(parseYaml(text)));
+}
+
+const entryPointsOf = (router) =>
+  (Array.isArray(router.entryPoints) ? router.entryPoints : [router.entryPoints]).map(String);
+
+function tlsFindings(name, tls, options) {
+  if (!isObject(tls)) return [`Weg ${name}: HTTPS ohne tls und certResolver`];
+  const findings = [];
+  if (tls.certResolver !== CERT_RESOLVER) {
+    findings.push(`Weg ${name}: tls ohne certResolver ${CERT_RESOLVER}`);
+  }
+  const optionName = typeof tls.options === 'string' ? tls.options : 'default';
+  const option = options[optionName];
+  if (!isObject(option)) {
+    return [
+      ...findings,
+      `Weg ${name}: TLS-Einstellung ${optionName} fehlt (options mit minVersion und sniStrict)`,
+    ];
+  }
+  if (!TLS_MIN_VERSIONS.has(String(option.minVersion ?? ''))) {
+    findings.push(`Weg ${name}: TLS-Einstellung ${optionName} ohne minVersion VersionTLS12 oder höher`);
+  }
+  if (String(option.sniStrict ?? '') !== 'true') {
+    findings.push(`Weg ${name}: TLS-Einstellung ${optionName} ohne sniStrict: true`);
+  }
+  return findings;
+}
+
+/**
+ * Dynamische Einstellungen des Server-Türstehers ({ Pfad: Text }, alle Dateien des eingebundenen Ordners):
+ * Jeder Weg verlangt den Rechnernamen aus FLOVU_PUBLIC_HOST; jeder HTTPS-Weg holt sein Zertifikat bei der
+ * Zertifikatsstelle und läuft mit TLS-Einstellungen ab 1.2 und strenger SNI.
+ */
+export function domainBindingFindings(files) {
+  const routers = sectionsOf(files, (doc) => doc.http?.routers)
+    .filter(isObject)
+    .flatMap((routers) => Object.entries(routers));
+  if (routers.length === 0) return ['keine Wege des Türstehers gefunden'];
+  const options = Object.assign({}, ...sectionsOf(files, (doc) => doc.tls?.options).filter(isObject));
+  const findings = [];
+  for (const [name, router] of routers) {
+    if (!isObject(router)) {
+      findings.push(`Weg ${name}: unlesbar`);
+      continue;
+    }
+    if (!boundRule(router.rule)) {
+      findings.push(`Weg ${name}: Regel ohne Host-Regel aus FLOVU_PUBLIC_HOST (${HOST_RULE} && …)`);
+    }
+    if (entryPointsOf(router).every((entryPoint) => entryPoint === 'web')) continue;
+    findings.push(...tlsFindings(name, router.tls, options));
+  }
+  return findings;
+}
+
+// Fest eingetragene Rechnernamen: in Host-, HostSNI- und HostRegexp-Regeln, in Zertifikats-Domains, als Wert
+// von FLOVU_PUBLIC_HOST (Compose oder Umgebungsdatei) und in extra_hosts. Erlaubt sind nur Verweise auf die
+// Einstellung.
+const RULE_HOSTS = /\bHost(?:SNI|Regexp)?\(\s*`([^`]*)`/g;
+const CERT_DOMAIN = /^\s*(?:-\s*)?(?:main|sans)\s*:\s*(.*)$/;
+const LIST_VALUE = /^\s*-\s*\S/;
+const PUBLIC_HOST_VALUE = /^\s*(?:-\s*)?['"]?FLOVU_PUBLIC_HOST['"]?\s*[:=]\s*(.*)$/;
+const EXTRA_HOST =
+  /^\s*-\s*['"]?([a-z0-9-]+(?:\.[a-z0-9-]+)+)\.?[:=](?:\d{1,3}(?:\.\d{1,3}){3}|\[?[0-9a-f:]+\]?)['"]?\s*$/i;
+
+const isReference = (value) => /^['"]?\$/.test(value.trim());
+
+/** Rechnernamen, die fest in einer Datei unter deploy/ stehen ({ Pfad: Text }); der Befund nennt nur die Datei. */
+export function hostNameFindings(files) {
+  const findings = [];
+  for (const [path, text] of Object.entries(files)) {
+    let found = false;
+    let inSans = false;
+    for (const raw of text.split(/\r?\n/)) {
+      const line = withoutComment(raw);
+      if (line.trim() === '') continue;
+      for (const [, host] of line.matchAll(RULE_HOSTS)) {
+        if (host.trim() !== PUBLIC_HOST_TEMPLATE) found = true;
+      }
+      const domain = CERT_DOMAIN.exec(line);
+      if (domain !== null) {
+        const value = domain[1].trim();
+        inSans = value === '';
+        if (value !== '' && !value.includes(PUBLIC_HOST_TEMPLATE)) found = true;
+      } else if (inSans && LIST_VALUE.test(line)) {
+        if (!line.includes(PUBLIC_HOST_TEMPLATE)) found = true;
+      } else {
+        inSans = false;
+      }
+      const value = PUBLIC_HOST_VALUE.exec(line)?.[1]?.trim();
+      if (value !== undefined && value !== '' && !isReference(value)) found = true;
+      if (EXTRA_HOST.test(line)) found = true;
+    }
+    if (found) findings.push(`${path}: fest eingetragener Rechnername (nur aus FLOVU_PUBLIC_HOST)`);
+  }
+  return findings;
+}
+
+// Die Bindung an die Domain aus dem Text nehmen: Host-Regel vor dem Rest, Zertifikatsstelle an den Wegen, die
+// TLS-Einstellungen. Übrig bleibt, was in der geteilten Datei steht — ohne Kommentare und Leerzeilen.
+function withoutDomainBinding(text) {
+  const lines = text
+    .split(/\r?\n/)
+    .map(withoutComment)
+    .filter((line) => line.trim() !== '');
+  const out = [];
+  let inTopLevelTls = false;
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (/^\S/.test(line)) inTopLevelTls = /^tls\s*:/.test(line);
+    if (inTopLevelTls) continue;
+    const rule = /^(\s*rule:\s*')(.*)'$/.exec(line);
+    const rest = rule === null ? undefined : BOUND_RULE.exec(rule[2])?.[1];
+    if (rule !== null && rest !== undefined) {
+      out.push(`${rule[1]}${withoutOuterParens(rest)}'`);
+      continue;
+    }
+    const tls = /^(\s*)tls:$/.exec(line);
+    const resolver = new RegExp(`^${tls?.[1] ?? ''}\\s+certResolver:\\s*${CERT_RESOLVER}$`);
+    if (tls !== null && resolver.test(lines[i + 1] ?? '')) {
+      out.push(`${tls[1]}tls: {}`);
+      i += 1;
+      continue;
+    }
+    out.push(line);
+  }
+  return out;
+}
+
+/**
+ * Wege des Server-Türstehers gegen die geteilten aus deploy/proxy: bis auf die Bindung an die Domain gleich.
+ * Der Befund nennt die erste abweichende Zeile, gezählt ohne Kommentare und Leerzeilen.
+ */
+export function serverDynamicFindings(serverText, sharedText) {
+  const own = withoutDomainBinding(serverText);
+  const shared = withoutDomainBinding(sharedText);
+  const length = Math.max(own.length, shared.length);
+  for (let i = 0; i < length; i += 1) {
+    if (own[i] !== shared[i]) {
+      return [`Wege des Servers weichen ab Zeile ${i + 1} (ohne Kommentare) von deploy/proxy ab`];
+    }
+  }
+  return [];
+}
+
+// ---------------------------------------------------------------------------------------------------
 // Host-Dateien
 
 // Ohne userland-proxy sieht der Türsteher die echte Absender-Adresse, auch über IPv6 (ip6tables). Protokolle
@@ -706,9 +1042,13 @@ export function deployFiles(root) {
  * Alte Einstellungsnamen in deploy/ (ADR 0063). Compose liest aus der Umgebung des Rechners, der Türsteher
  * aus seinem Template — dort greift keine Startsperre, ein alter Name fiele still auf die Vorgabe zurück.
  */
+// Die Sperrliste des Deploy-Befehls nennt die alten Namen, damit er an ihnen abbricht; sie ist kein Gebrauch.
+const LEGACY_NAME_LIST = 'deploy/server/legacy-env-names.txt';
+
 export function legacyNameFindings(files) {
   const findings = [];
   for (const [path, text] of Object.entries(files)) {
+    if (path === LEGACY_NAME_LIST) continue;
     const names = new Set(findLegacyEnvNames(Object.fromEntries(
       [...text.matchAll(/FLUVO_[A-Z0-9_]+/g)].map(([name]) => [name, '']),
     )));

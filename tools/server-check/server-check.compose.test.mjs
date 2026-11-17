@@ -34,6 +34,8 @@ const NAME = {
 const POSTGIS =
   'postgis/postgis:17-3.5@sha256:01a6a70e41e6c4467c8f55f6063555ed72db2d6662cd0d571040d42eadaeb6f6';
 const PINS = { postgis: POSTGIS, traefik: TRAEFIK_IMAGE };
+// Rechnername aus der Server-Umgebung (erfunden); Compose setzt ihn bei `config` ein.
+const PUBLIC_HOST = 'test.flovu.test';
 const built = (name) => `registry.fluvo.test/${name}:0.0.0-check@sha256:${'a'.repeat(64)}`;
 const SERVICES = ['proxy', 'app', 'db', 'backup', 'backup-probe', 'ops'];
 const NETWORKS = ['public', 'edge', 'database', 'backup', 'probe', 'backup-egress', 'migrate'];
@@ -88,6 +90,11 @@ function goodCompose() {
     services: {
       proxy: hardened('65532:65532', {
         image: TRAEFIK_IMAGE,
+        environment: {
+          FLOVU_HSTS_SECONDS: '86400',
+          FLOVU_PUBLIC_HTTPS_PORT: '443',
+          FLOVU_PUBLIC_HOST: PUBLIC_HOST,
+        },
         ports: [
           { mode: 'ingress', target: 8080, published: '80', protocol: 'tcp' },
           { mode: 'ingress', target: 8443, published: '443', protocol: 'tcp' },
@@ -105,6 +112,7 @@ function goodCompose() {
           FLOVU_TRANSPORT: 'proxy',
           FLOVU_TRUSTED_PROXY: '10.157.1.2',
           FLOVU_HOST: '0.0.0.0',
+          FLOVU_PUBLIC_HOST: PUBLIC_HOST,
           FLOVU_PORT: '3000',
           PGHOST: 'db',
           PGPORT: '5432',
@@ -693,6 +701,32 @@ describe('composeFindings: Programm hinter dem Türsteher', () => {
       NAME.app,
       'depends_on',
     );
+  });
+});
+
+// Test- und Produktions-Adresse liegen unter derselben Domain: Türsteher und Programm binden sich beide an
+// den einen Rechnernamen aus der Server-Umgebung.
+describe('composeFindings: Rechnername', () => {
+  it.each(['proxy', 'app'])('meldet %s ohne FLOVU_PUBLIC_HOST', (service) => {
+    expectOnly(
+      changed((c) => delete c.services[service].environment.FLOVU_PUBLIC_HOST),
+      NAME[service],
+      'FLOVU_PUBLIC_HOST',
+    );
+    expectOnly(
+      changed((c) => (c.services[service].environment.FLOVU_PUBLIC_HOST = '')),
+      NAME[service],
+      'FLOVU_PUBLIC_HOST',
+    );
+  });
+
+  it('meldet verschiedene Rechnernamen an Türsteher und Programm, ohne sie zu nennen', () => {
+    const findings = changed(
+      (c) => (c.services.app.environment.FLOVU_PUBLIC_HOST = 'app.flovu.test'),
+    );
+    expectOnly(findings, 'FLOVU_PUBLIC_HOST');
+    expect(findings.join('\n')).not.toContain('app.flovu.test');
+    expect(findings.join('\n')).not.toContain(PUBLIC_HOST);
   });
 });
 

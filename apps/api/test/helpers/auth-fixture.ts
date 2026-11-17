@@ -18,7 +18,7 @@ import {
 
 // Cookie-Name der Sitzung (ADR 0025 Punkt 1). Doppelt mit apps/api/src/plugins/auth.ts gehalten, damit
 // die Tests nicht am noch werfenden Produktions-Stub haengen.
-export const SESSION_COOKIE = 'fluvo_session';
+export const SESSION_COOKIE = '__Host-fluvo_session';
 
 // Ein eigener Tenant je Sitzung, rund um die Uhr geoeffnet: Routen-Tests haengen nicht an der Uhrzeit. Wer
 // die Oeffnungszeit prueft, reicht seinen Tenant mit eigenen Zeiten herein.

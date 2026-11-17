@@ -1,0 +1,568 @@
+// `pnpm check:deploy` — führt deploy/server/deploy.sh und rollback.sh gegen echtes Docker aus, auf einem
+// Wegwerf-„Server“: lokal gebaute Images, frisch erzeugte Wegwerf-Geheimnisse und Zustandsordner im
+// Temp-Ordner, eigener Projektname. Nicht Teil von `pnpm check`: braucht Docker und baut Images.
+//
+// Ablauf: Fassung A (erstes Deployment) → Fassung B → das Lebenszeichen durch den Türsteher zeigt B →
+// Fassung C (Programm wird nie gesund) scheitert, B läuft weiter → Rückroll → A läuft, die Warnung zur
+// umgebauten Datenbank erscheint genau dann, wenn seit A umgebaut wurde → ein alter Einstellungsname in der
+// Server-Umgebungsdatei bricht vor jedem Schritt ab. A und B unterscheiden sich nur in FLOVU_APP_VERSION;
+// die steckt im ausgelieferten Programm-Bundle, so zeigt die Antwort selbst, welche Fassung läuft.
+//
+// Der Wegwerf-„Server“ bekommt eine Kopie von deploy/ und docker/postgres/init wie ein Server seinen
+// Checkout; Skripte und compose.yml laufen unverändert aus dieser Kopie. Nur neben die Wege des Türstehers
+// kommt ein Wegwerf-Zertifikat für den erfundenen Rechnernamen: Mit strenger SNI antwortet er sonst nicht,
+// und eine Zertifikatsstelle stellt für diesen Namen keines aus.
+//
+// Die Images müssen lokal mit Digest ansprechbar sein, ohne Registry: Das kann der containerd-Bildspeicher
+// von Docker (in der CI per daemon.json eingeschaltet). Deshalb `--no-pull`; und `--allow-swap`, weil
+// Entwicklungsrechner und CI-Runner Auslagerung haben. Unter Windows fehlt der Git-Bash `flock`; ein
+// Platzhalter nimmt die Sperre an, geprüft wird sie in den Unit-Tests.
+//
+// Kein Geheimnis und kein Wert der Server-Umgebungsdatei in der Ausgabe; abgeräumt werden Container, Netze,
+// Volumes und der Temp-Ordner — immer, auch bei Abbruch. Die gebauten Images bleiben für den nächsten Lauf.
+import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { docker, withoutDockerOverrides } from '../image-check/docker.mjs';
+import { assertNoLegacyEnv, LEGACY_ENV_NAMES } from '../legacy-env/legacy-env.mjs';
+import { postgisImageFromDockerfile } from '../server-check/server-check.mjs';
+import {
+  ageRecipientFrom,
+  composeEnvironment,
+  leakFindings,
+  secretFiles,
+  throwawayCertificate,
+  throwawayCertificateYaml,
+  throwawaySecrets,
+} from '../server-check/stack-plan.mjs';
+import { findBash, posix, scriptSearchPath } from './bash.mjs';
+
+// Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
+assertNoLegacyEnv(process.env);
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+// Was ein Server vom Repo braucht; relativ zur Kopie wie im Repo.
+const SERVER_FILES = ['deploy', join('docker', 'postgres', 'init')];
+const BASH = findBash();
+const DYNAMIC_TARGET = '/etc/traefik/dynamic';
+
+const suffix = randomBytes(4).toString('hex');
+const project = `fluvo-deploy-check-${suffix}`;
+// Erkennbar erfundener Rechnername; der Türsteher zeigt dafür sein eigenes Zertifikat.
+const PUBLIC_HOST = 'app.deploy-check.test';
+const VERSIONS = { A: `deploy-check-a-${suffix}`, B: `deploy-check-b-${suffix}` };
+const TAGS = {
+  A: 'fluvo-app:deploy-check-a',
+  B: 'fluvo-app:deploy-check-b',
+  C: 'fluvo-app:deploy-check-c',
+  ops: 'fluvo-ops:deploy-check',
+  backup: 'fluvo-backup:deploy-check',
+};
+
+const BUILD_TIMEOUT_MS = 1_800_000;
+// Erstes Deployment: Datenbank und Probe richten sich ein, bevor gesichert wird.
+const WAIT_SECONDS = 300;
+const SCRIPT_TIMEOUT_MS = 1_800_000;
+
+const state = {
+  tmp: undefined,
+  serverEnv: undefined,
+  releases: {},
+  images: {},
+  // Ohne eigene FLOVU_*, COMPOSE_* und DOCKER_* der Shell: Compose zöge sie den Dateien vor.
+  composeEnv: composeEnvironment(withoutDockerOverrides(process.env), {}),
+};
+let secretValues = {};
+
+// Kein Geheimnis in der Ausgabe, auch nicht in einer weitergereichten Fehlermeldung von Docker.
+function redact(text) {
+  let out = String(text);
+  for (const value of Object.values(secretValues)) {
+    if (value !== '') out = out.replaceAll(value, '•••');
+  }
+  return out;
+}
+
+function fail(message) {
+  throw new Error(redact(message));
+}
+
+const tail = (text) => text.trim().split('\n').slice(-3).join('\n');
+
+async function run(args, { allowFail = false, timeoutMs } = {}) {
+  const result = await docker(args, {
+    env: state.composeEnv,
+    ...(timeoutMs === undefined ? {} : { timeoutMs }),
+  });
+  if (result.code !== 0 && !allowFail) {
+    fail(`docker ${args.slice(0, 3).join(' ')} fehlgeschlagen:\n${tail(result.stderr)}`);
+  }
+  return result;
+}
+
+// Compose wie das Skript: Server-Umgebungsdatei und Release-Datei, dazu der eigene Projektname.
+function compose(release, args, options) {
+  return run(
+    [
+      'compose',
+      '-p',
+      project,
+      '-f',
+      state.composeFile,
+      '--env-file',
+      state.serverEnv,
+      '--env-file',
+      state.releases[release],
+      ...args,
+    ],
+    options,
+  );
+}
+
+// --- Aufbau ----------------------------------------------------------------------------------------
+
+async function buildImages() {
+  const builds = [
+    ['app', TAGS.A, ['--build-arg', `FLOVU_APP_VERSION=${VERSIONS.A}`]],
+    ['app', TAGS.B, ['--build-arg', `FLOVU_APP_VERSION=${VERSIONS.B}`]],
+    ['ops', TAGS.ops, []],
+    ['backup', TAGS.backup, []],
+  ];
+  for (const [target, tag, extra] of builds) {
+    console.log(`…      Image ${tag} bauen`);
+    await run(['build', '--target', target, ...extra, '-t', tag, ROOT], {
+      timeoutMs: BUILD_TIMEOUT_MS,
+    });
+  }
+  // Fassung C: das Programm von B, das startet, aber nie antwortet — die Gesundheitsprüfung schlägt fehl.
+  const context = join(state.tmp, 'broken-app');
+  mkdirSync(context);
+  writeFileSync(
+    join(context, 'Dockerfile'),
+    `FROM ${TAGS.B}\nCMD ["node", "-e", "setInterval(() => {}, 3600000)"]\n`,
+  );
+  console.log(`…      Image ${TAGS.C} bauen (nie gesund)`);
+  await run(['build', '-t', TAGS.C, context], { timeoutMs: BUILD_TIMEOUT_MS });
+}
+
+// `<repo>@sha256:…` eines lokalen Images. Ohne containerd-Bildspeicher haben lokal gebaute Images keinen.
+async function digestOf(tag) {
+  const out = await run(['image', 'inspect', '--format', '{{json .RepoDigests}}', tag]);
+  const repo = tag.slice(0, tag.indexOf(':'));
+  const digests = JSON.parse(out.stdout.trim()) ?? [];
+  const match = digests.find((entry) => new RegExp(`^${repo}@sha256:[0-9a-f]{64}$`).test(entry));
+  if (match === undefined) {
+    fail(
+      `${tag}: kein lokaler Digest — Docker mit containerd-Bildspeicher nötig ` +
+        '(daemon.json: "features": {"containerd-snapshotter": true}).',
+    );
+  }
+  return match;
+}
+
+async function ageRecipient() {
+  // Der private Schlüssel landet nur in dieser Ausgabe und wird verworfen; die Sicherungen sind Wegwerf.
+  const result = await run([
+    'run',
+    '--rm',
+    '--network',
+    'none',
+    '--entrypoint',
+    'age-keygen',
+    TAGS.backup,
+  ]);
+  const recipient = ageRecipientFrom(`${result.stdout}\n${result.stderr}`);
+  if (recipient === undefined) fail('age-keygen lieferte keinen öffentlichen Schlüssel');
+  return recipient;
+}
+
+const envText = (pairs) =>
+  Object.entries(pairs)
+    .map(([name, value]) => `${name}=${value}\n`)
+    .join('');
+
+// Die Kopie des Repos für den Wegwerf-„Server“, daneben das Wegwerf-Zertifikat (openssl im Datenbank-Image,
+// einen Tag gültig) im Ordner, den Compose dem Türsteher als seine Wege einbindet — in der Kopie, nicht per
+// Override: deploy.sh soll compose.yml genau so lesen wie auf dem Server. Für andere lesbar: Der Türsteher
+// läuft nicht als Besitzer (der Schlüssel gilt nur für diesen Lauf).
+async function serverCopy(postgis) {
+  const copy = join(state.tmp, 'repo');
+  for (const part of SERVER_FILES) cpSync(join(ROOT, part), join(copy, part), { recursive: true });
+  state.serverDir = join(copy, 'deploy', 'server');
+  state.composeFile = join(state.serverDir, 'compose.yml');
+  const config = JSON.parse((await compose('A', ['config', '--format', 'json'])).stdout);
+  const dir = (config.services?.proxy?.volumes ?? []).find(
+    (volume) => volume.target === DYNAMIC_TARGET,
+  )?.source;
+  if (dir === undefined || !existsSync(dir))
+    fail(`Dienst proxy: kein Ordner nach ${DYNAMIC_TARGET}`);
+  const { cert, key } = await throwawayCertificate(run, postgis, PUBLIC_HOST);
+  writeFileSync(join(dir, 'throwaway-cert.pem'), cert);
+  writeFileSync(join(dir, 'throwaway-key.pem'), key);
+  writeFileSync(join(dir, 'throwaway-certificate.yml'), throwawayCertificateYaml());
+  for (const file of readdirSync(dir)) chmodSync(join(dir, file), 0o644);
+  chmodSync(dir, 0o755);
+}
+
+async function setUp(postgis) {
+  const secretsDir = join(state.tmp, 'secrets');
+  const acmeDir = join(state.tmp, 'acme');
+  const stateDir = join(state.tmp, 'state');
+  mkdirSync(secretsDir, { mode: 0o700 });
+  mkdirSync(stateDir, { mode: 0o700 });
+  mkdirSync(acmeDir);
+  // Der Türsteher läuft als 65532; der Wegwerf-Ordner gehört dem Aufrufer.
+  chmodSync(acmeDir, 0o777);
+
+  const secrets = throwawaySecrets(randomBytes);
+  secretValues = secrets;
+  for (const [file, text] of Object.entries(secretFiles(secrets, await ageRecipient()))) {
+    writeFileSync(join(secretsDir, file), text, { mode: 0o600 });
+  }
+
+  const ports = await Promise.all([freePort(), freePort()]);
+  const serverEnvValues = {
+    FLOVU_SECRETS_DIR: posix(secretsDir),
+    FLOVU_ACME_DIR: posix(acmeDir),
+    FLOVU_PUBLIC_HOST: PUBLIC_HOST,
+    FLOVU_PUBLIC_HTTP_PORT: String(ports[0]),
+    FLOVU_PUBLIC_HTTPS_PORT: String(ports[1]),
+  };
+  state.serverEnv = posix(join(state.tmp, 'server.env'));
+  writeFileSync(state.serverEnv, envText(serverEnvValues));
+
+  const ops = await digestOf(TAGS.ops);
+  const backup = await digestOf(TAGS.backup);
+  for (const name of ['A', 'B', 'C']) {
+    const file = posix(join(state.tmp, `release-${name}.env`));
+    state.images[name] = await digestOf(TAGS[name]);
+    writeFileSync(
+      file,
+      envText({
+        FLOVU_APP_IMAGE: state.images[name],
+        FLOVU_OPS_IMAGE: ops,
+        FLOVU_BACKUP_IMAGE: backup,
+      }),
+    );
+    state.releases[name] = file;
+  }
+
+  // Unter Windows fehlt `flock` in der Git-Bash (siehe oben); unter Linux gilt das echte.
+  const bin = join(state.tmp, 'bin');
+  mkdirSync(bin);
+  if (process.platform === 'win32') {
+    writeFileSync(join(bin, 'flock'), '#!/usr/bin/env bash\nexit 0\n', { mode: 0o755 });
+  }
+  const pathKey = Object.keys(process.env).find((key) => key.toUpperCase() === 'PATH') ?? 'PATH';
+  state.scriptEnv = {
+    ...state.composeEnv,
+    [pathKey]: scriptSearchPath({ bash: BASH, first: [bin] }),
+    COMPOSE_PROJECT_NAME: project,
+    FLOVU_DEPLOY_STATE_DIR: posix(stateDir),
+    FLOVU_DEPLOY_ENV_FILE: state.serverEnv,
+    FLOVU_DEPLOY_WAIT_SECONDS: String(WAIT_SECONDS),
+  };
+  state.stateDir = stateDir;
+  await serverCopy(postgis);
+  // Werte, die nie in der Ausgabe oder den Zustandsdateien stehen dürfen.
+  state.forbidden = {
+    ...secrets,
+    secretsDir: serverEnvValues.FLOVU_SECRETS_DIR,
+    acmeDir: serverEnvValues.FLOVU_ACME_DIR,
+    publicHost: PUBLIC_HOST,
+  };
+}
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address();
+      server.close(() => resolve(port));
+    });
+  });
+}
+
+// --- Skripte ---------------------------------------------------------------------------------------
+
+/** Startet deploy.sh oder rollback.sh; liefert { code, output } mit stdout und stderr zusammen. */
+function script(path, args = []) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(BASH, [path, ...args], {
+      cwd: state.tmp,
+      env: state.scriptEnv,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+    let output = '';
+    child.stdout.setEncoding('utf8').on('data', (chunk) => (output += chunk));
+    child.stderr.setEncoding('utf8').on('data', (chunk) => (output += chunk));
+    const timer = setTimeout(() => child.kill(), SCRIPT_TIMEOUT_MS);
+    child.on('error', reject);
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      resolve({ code, output });
+    });
+  });
+}
+
+const deploy = (release) =>
+  script(posix(join(state.serverDir, 'deploy.sh')), [
+    '--no-pull',
+    '--allow-swap',
+    state.releases[release],
+  ]);
+const rollback = () => script(posix(join(state.serverDir, 'rollback.sh')));
+
+function stateFile(name) {
+  const path = join(state.stateDir, name);
+  return existsSync(path) ? readFileSync(path, 'utf8') : undefined;
+}
+
+function logLines() {
+  return (stateFile('deploy.log') ?? '').split('\n').filter((line) => line !== '');
+}
+
+// Die Ausgabe des Skripts erscheint nur bei einem Befund, und dann ohne Geheimnisse.
+function scriptFindings(label, result, expectOk) {
+  const findings = leakFindings(`Ausgabe ${label}`, result.output, state.forbidden);
+  const stateText = ['release.env', 'release.previous.env', 'deploy.log']
+    .map((name) => stateFile(name) ?? '')
+    .join('\n');
+  findings.push(...leakFindings(`Zustandsdateien nach ${label}`, stateText, state.forbidden));
+  if (expectOk && result.code !== 0) findings.push(`${label} endete mit ${result.code}`);
+  if (!expectOk && result.code === 0) findings.push(`${label} endete ohne Fehler`);
+  if (findings.length > 0) {
+    console.error(`  Ausgabe ${label}:\n${redact(result.output).replace(/^/gm, '    ')}`);
+  }
+  return findings;
+}
+
+function releaseIs(name, file) {
+  return readFileSync(state.releases[name], 'utf8') === (stateFile(file) ?? '');
+}
+
+// --- Prüfungen der laufenden Fassung ---------------------------------------------------------------
+
+// Eine Seite durch den Türsteher, im Container des Türstehers an seinem eigenen Eingang — derselbe Weg wie
+// das Lebenszeichen des Skripts. Den Rechnernamen setzt die Shell im Container ein.
+async function throughProxy(release, path) {
+  if (!/^\/[A-Za-z0-9._/-]*$/.test(path)) fail('ungültiger Pfad');
+  const result = await compose(
+    release,
+    [
+      'exec',
+      '-T',
+      'proxy',
+      'sh',
+      '-c',
+      'exec wget -q -T 10 -O - --no-check-certificate "https://${FLOVU_PUBLIC_HOST:?}:8443$0"',
+      path,
+    ],
+    { allowFail: true },
+  );
+  return result.code === 0 ? result.stdout : undefined;
+}
+
+// Welche Fassung das ausgelieferte Programm nennt: Die Fassung steht im Einstiegs-Bundle der Oberfläche.
+async function servedVersion(release) {
+  const index = await throughProxy(release, '/');
+  if (index === undefined) return undefined;
+  const scripts = [...index.matchAll(/<script[^>]*\bsrc="(\/assets\/[^"]+\.js)"/g)].map((m) => m[1]);
+  for (const path of scripts) {
+    const bundle = (await throughProxy(release, path)) ?? '';
+    const found = Object.entries(VERSIONS).find(([, version]) => bundle.includes(version));
+    if (found !== undefined) return found[0];
+  }
+  return 'keine';
+}
+
+async function runningFindings(expected, release) {
+  const findings = [];
+  const health = await throughProxy(release, '/api/health');
+  if (health === undefined) findings.push('/api/health durch den Türsteher: keine Antwort 200');
+  const served = await servedVersion(release);
+  if (served !== expected) findings.push(`ausgeliefert wird Fassung ${served ?? 'keine'}, erwartet ${expected}`);
+  const id = (await compose(release, ['ps', '-q', 'app'])).stdout.trim().split('\n')[0] ?? '';
+  const image = id === '' ? '' : (await run(['inspect', '-f', '{{.Image}}', id])).stdout.trim();
+  if (image === '' || !state.images[expected].endsWith(`@${image}`)) findings.push(`Container app läuft nicht mit dem Image von ${expected}`);
+  return findings;
+}
+
+// --- Ablauf ----------------------------------------------------------------------------------------
+
+async function checkFirstDeploy() {
+  const result = await deploy('A');
+  const findings = scriptFindings('deploy A', result, true);
+  // Leere Datenbank: Die Sicherung meldet „nichts zu sichern“, erst danach wird umgebaut.
+  if (!/Datenbank noch ohne Umbau/.test(result.output)) {
+    findings.push('Sicherung meldete beim ersten Deployment nicht „Datenbank noch ohne Umbau“');
+  }
+  if (!releaseIs('A', 'release.env')) findings.push('release.env ist nicht A');
+  if (stateFile('release.previous.env') !== undefined) findings.push('release.previous.env nach dem ersten Deployment');
+  const [line] = logLines();
+  const migrations = Number(/migrations=(\d+)/.exec(line ?? '')?.[1] ?? '0');
+  if (logLines().length !== 1 || !/ deploy ok /.test(line ?? '')) findings.push('deploy.log: keine Zeile „deploy ok“');
+  if (migrations === 0) findings.push('erstes Deployment ohne angewandte Migration');
+  findings.push(...(await runningFindings('A', 'A')));
+  return findings;
+}
+
+async function checkSecondDeploy() {
+  const result = await deploy('B');
+  const findings = scriptFindings('deploy B', result, true);
+  if (!releaseIs('B', 'release.env')) findings.push('release.env ist nicht B');
+  if (!releaseIs('A', 'release.previous.env')) findings.push('release.previous.env ist nicht A');
+  findings.push(...(await runningFindings('B', 'B')));
+  return findings;
+}
+
+async function checkBrokenDeploy() {
+  const result = await deploy('C');
+  const findings = scriptFindings('deploy C', result, false);
+  if (!/\b\d+ Migration/.test(result.output)) findings.push('Meldung nennt keine Zahl angewandter Migrationen');
+  if (!releaseIs('B', 'release.env')) findings.push('release.env ist nicht mehr B');
+  if (!releaseIs('A', 'release.previous.env')) findings.push('release.previous.env ist nicht mehr A');
+  if (!/ deploy fehler /.test(logLines().at(-1) ?? '')) findings.push('deploy.log: keine Zeile „deploy fehler“');
+  findings.push(...(await runningFindings('B', 'B')));
+  return findings;
+}
+
+async function checkRollback() {
+  // Seit A angewandte Migrationen nach dem Protokoll; die Warnung muss genau dann erscheinen.
+  const lines = logLines();
+  const sinceA = lines
+    .slice(lines.findLastIndex((line) => line.includes(` ok app=${state.images.A} `)) + 1)
+    .filter((line) => / deploy /.test(line))
+    .reduce((sum, line) => sum + Number(/migrations=(\d+)/.exec(line)?.[1] ?? '0'), 0);
+  const result = await rollback();
+  const findings = scriptFindings('rollback', result, true);
+  const warned = /Datenbank bleibt umgebaut/.test(result.output);
+  if (warned !== sinceA > 0) {
+    findings.push(`Warnung zur umgebauten Datenbank ${warned ? 'ohne' : 'trotz'} Migrationen seit A (${sinceA})`);
+  }
+  if (sinceA > 0 && !new RegExp(`\\b${sinceA} Migration`).test(result.output)) {
+    findings.push('Warnung nennt die Zahl der Migrationen nicht');
+  }
+  console.log(`info   seit A ${sinceA} Migration(en) angewandt, Warnung ${warned ? 'erschienen' : 'nicht erschienen'}`);
+  if (!releaseIs('A', 'release.env')) findings.push('release.env ist nicht A');
+  if (!releaseIs('B', 'release.previous.env')) findings.push('release.previous.env ist nicht B');
+  if (!/ rollback ok /.test(logLines().at(-1) ?? '')) findings.push('deploy.log: keine Zeile „rollback ok“');
+  findings.push(...(await runningFindings('A', 'A')));
+  return findings;
+}
+
+async function checkLegacyName() {
+  const before = { current: stateFile('release.env'), previous: stateFile('release.previous.env') };
+  const linesBefore = logLines().length;
+  const original = readFileSync(state.serverEnv, 'utf8');
+  // Alter Zwilling eines Namens, den Türsteher und Programm wirklich lesen, mit dem Wert, den er hätte.
+  const legacyName = LEGACY_ENV_NAMES.find((name) => name.endsWith('_PUBLIC_HOST'));
+  writeFileSync(state.serverEnv, `${original}${legacyName}=${PUBLIC_HOST}\n`);
+  let result;
+  try {
+    result = await deploy('B');
+  } finally {
+    writeFileSync(state.serverEnv, original);
+  }
+  const findings = scriptFindings('deploy mit altem Namen', result, false);
+  if (!result.output.includes(legacyName)) findings.push('Meldung nennt den alten Namen nicht');
+  if (stateFile('release.env') !== before.current || stateFile('release.previous.env') !== before.previous) {
+    findings.push('Zustandsdateien geändert');
+  }
+  if (logLines().length !== linesBefore) findings.push('deploy.log geändert, obwohl vor jedem Schritt abgebrochen');
+  findings.push(...(await runningFindings('A', 'A')));
+  return findings;
+}
+
+async function cleanUp() {
+  if (state.composeFile !== undefined) {
+    // Bleibt etwas stehen, belegt es die festen Subnetze für den nächsten Lauf: melden, aber den eigentlichen
+    // Fehler des Laufs nicht verdecken.
+    const down = await compose(
+      'A',
+      ['--profile', 'ops', 'down', '--volumes', '--remove-orphans', '--timeout', '10'],
+      { allowFail: true },
+    ).catch(() => undefined);
+    if (down === undefined || down.code !== 0) {
+      console.error(
+        `Hinweis: Abräumen des Projekts ${project} scheiterte; Container, Netze und Volumes von Hand prüfen ` +
+          `(docker ps -a, docker network ls, docker volume ls).`,
+      );
+    }
+  }
+  if (state.tmp !== undefined) {
+    try {
+      rmSync(state.tmp, { recursive: true, force: true });
+    } catch (error) {
+      console.error(`Hinweis: Temp-Ordner ließ sich nicht ganz entfernen (${error.code ?? 'unbekannt'}).`);
+    }
+  }
+}
+
+const results = [];
+async function step(label, check) {
+  console.log(`…      ${label}`);
+  const findings = await check();
+  results.push(...findings);
+  if (findings.length === 0) console.log(`ok     ${label}`);
+  else console.error(`FEHLER ${label}:\n  ${findings.map(redact).join('\n  ')}`);
+  return findings.length === 0;
+}
+
+let exitCode = 1;
+let stopping = false;
+const onSignal = async () => {
+  if (stopping) return;
+  stopping = true;
+  console.error('\nAbbruch — entferne Container, Netze, Volumes und Temp-Ordner …');
+  await cleanUp();
+  process.exit(130);
+};
+process.once('SIGINT', onSignal);
+process.once('SIGTERM', onSignal);
+
+try {
+  state.tmp = mkdtempSync(join(tmpdir(), 'fluvo-deploy-check-'));
+  const postgis = postgisImageFromDockerfile(readFileSync(join(ROOT, 'Dockerfile'), 'utf8'));
+  if (postgis === undefined) fail('Dockerfile: POSTGIS_IMAGE nicht mit Tag und Digest gepinnt');
+  await buildImages();
+  await setUp(postgis);
+  // Jeder Schritt baut auf dem vorigen auf; nach einem Befund ist der Rest nicht mehr aussagekräftig.
+  const steps = [
+    ['deploy A: erstes Deployment, Lebenszeichen zeigt A', checkFirstDeploy],
+    ['deploy B: Lebenszeichen zeigt B, A ist die vorige Fassung', checkSecondDeploy],
+    ['deploy C: wird nie gesund, scheitert, B läuft weiter', checkBrokenDeploy],
+    ['rollback: A läuft, Warnung nur bei Umbau seit A', checkRollback],
+    ['alter Name in der Server-Umgebungsdatei bricht vor jedem Schritt ab', checkLegacyName],
+  ];
+  for (const [label, check] of steps) {
+    if (!(await step(label, check))) break;
+  }
+  if (results.length === 0) {
+    console.log('\ncheck:deploy bestanden.');
+    exitCode = 0;
+  } else {
+    console.error(`\ncheck:deploy: ${results.length} Befund(e).`);
+  }
+} catch (error) {
+  console.error(`\ncheck:deploy abgebrochen: ${redact(error instanceof Error ? error.message : 'unbekannt')}`);
+} finally {
+  if (!stopping) await cleanUp();
+}
+process.exit(exitCode);

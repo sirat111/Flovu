@@ -7,8 +7,10 @@
 // Container bekommt aus der Umgebung nur Zugang der Laufzeitrolle und Datenbanknamen (wie
 // `pnpm image:serve`). Sind FLOVU_TLS_CERT_FILE und FLOVU_TLS_KEY_FILE gesetzt (mkcert,
 // docs/betrieb-tablet-vorfuehrung.md), zeigt der Türsteher dieses Zertifikat, sonst sein eigenes
-// Standard-Zertifikat (Warnung im Browser). Erreichbar nur auf diesem Rechner: https://127.0.0.1:8443 —
-// eine IP-Adresse, damit der Browser sich HSTS nicht für `localhost` merkt. Strg+C räumt alles ab.
+// Standard-Zertifikat (Warnung im Browser). Erreichbar nur auf diesem Rechner unter einem eigenen Namen unter
+// `.localhost` (Browser leiten ihn auf den eigenen Rechner): fluvo beantwortet in der Betriebsart `proxy` nur
+// seinen Rechnernamen (FLOVU_PUBLIC_HOST), und der Browser merkt sich HSTS nur für diesen Namen, nicht für
+// `localhost`. Strg+C räumt alles ab.
 import { spawn } from 'node:child_process';
 import { chmodSync, copyFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { request as httpsRequest } from 'node:https';
@@ -39,6 +41,8 @@ const APP = 'fluvo-proxy-serve-app';
 const PROXY = 'fluvo-proxy-serve-traefik';
 const HTTPS_PORT = '8443';
 const HTTP_PORT = '8080';
+// Erfundener Rechnername der Vorführung (FLOVU_PUBLIC_HOST).
+const PUBLIC_HOST = 'flovu-proxy.localhost';
 const TLS_FIELDS = ['FLOVU_TLS_CERT_FILE', 'FLOVU_TLS_KEY_FILE'];
 
 function fail(message) {
@@ -174,6 +178,8 @@ async function startApp() {
     '-e',
     'FLOVU_HOST=0.0.0.0',
     '-e',
+    `FLOVU_PUBLIC_HOST=${PUBLIC_HOST}`,
+    '-e',
     'FLOVU_PORT=3000',
     '-e',
     'PGHOST=db',
@@ -231,7 +237,7 @@ function healthThroughProxy() {
   return new Promise((resolve) => {
     const req = httpsRequest(
       `https://127.0.0.1:${HTTPS_PORT}/api/health`,
-      { rejectUnauthorized: false, timeout: 5_000 },
+      { rejectUnauthorized: false, timeout: 5_000, headers: { host: PUBLIC_HOST } },
       (res) => {
         res.resume();
         resolve(res.statusCode === 200);
@@ -281,7 +287,7 @@ try {
 }
 
 process.stdout.write(
-  `fluvo hinter dem Türsteher: https://127.0.0.1:${HTTPS_PORT} (Port ${HTTP_PORT} lehnt /api ab und ` +
+  `fluvo hinter dem Türsteher: https://${PUBLIC_HOST}:${HTTPS_PORT} (Port ${HTTP_PORT} lehnt /api ab und ` +
     'leitet Seiten um). Beenden mit Strg+C.\n',
 );
 

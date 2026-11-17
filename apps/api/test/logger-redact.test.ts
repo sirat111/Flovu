@@ -38,7 +38,7 @@ const PERSONAL = {
 
 const AUTH = {
   authorization: 'Erfunden Kopfzeile Anmeldung',
-  cookie: 'fluvo_session=erfunden sitzung',
+  cookie: '__Host-fluvo_session=erfunden sitzung',
   token: 'erfunden einladung',
   pin: '9317',
   session_token: 'erfunden sitzung zwei',

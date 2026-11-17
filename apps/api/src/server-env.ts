@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { isLoopbackHost, isSingleProxyAddress } from './proxy.js';
+import { isLoopbackHost, isPublicHostName, isSingleProxyAddress } from './proxy.js';
 
 // Umgebung des Server-Einstiegs, einmal beim Start geprueft (ADR 0035 Punkte 3 und 4). Die Meldung nennt
 // nur Feldnamen, nie Werte: Pfade und Hosts gehoeren nicht in eine Fehlermeldung, die im Log landet.
@@ -32,6 +32,8 @@ const ServerEnvSchema = z
     FLOVU_STATIC_DIR: z.string().min(1).default(DEFAULT_STATIC_DIR),
     FLOVU_TRANSPORT: z.enum(TRANSPORTS).default('direct'),
     FLOVU_TRUSTED_PROXY: optionalPath,
+    // Rechnername, unter dem der Tuersteher fluvo erreichbar macht; nur in der Betriebsart `proxy`.
+    FLOVU_PUBLIC_HOST: optionalPath,
   })
   .superRefine((env, ctx) => {
     const hasCert = env.FLOVU_TLS_CERT_FILE !== undefined;
@@ -59,6 +61,23 @@ const ServerEnvSchema = z
         code: 'custom',
         path: ['FLOVU_TRUSTED_PROXY'],
         message: 'genau eine IP-Adresse',
+      });
+    }
+    // Test- und Produktions-Adresse liegen unter derselben Domain: fluvo beantwortet nur Anfragen an genau
+    // seinen Namen, und ohne Namen gaebe es nichts zu vergleichen.
+    const publicHost = env.FLOVU_PUBLIC_HOST;
+    if (!proxy && publicHost !== undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['FLOVU_PUBLIC_HOST'],
+        message: 'nur mit FLOVU_TRANSPORT=proxy',
+      });
+    }
+    if (proxy && (publicHost === undefined || !isPublicHostName(publicHost))) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['FLOVU_PUBLIC_HOST'],
+        message: 'genau ein Rechnername in Kleinschreibung',
       });
     }
     // Im Container nur auf Loopback erreichte der Tuersteher fluvo nie, die Sonde bliebe trotzdem gruen.
@@ -93,6 +112,8 @@ export interface ServerConfig {
   readonly staticDir: string;
   // Gesetzt genau in der Betriebsart `proxy`: die eine Adresse des Tuerstehers (ADR 0061).
   readonly trustedProxy?: string;
+  // Gesetzt genau in der Betriebsart `proxy`: der eine Rechnername, auf den fluvo antwortet.
+  readonly publicHost?: string;
 }
 
 export function parseServerEnv(env: NodeJS.ProcessEnv): ServerConfig {
@@ -107,8 +128,17 @@ export function parseServerEnv(env: NodeJS.ProcessEnv): ServerConfig {
   const e = parsed.data;
   const base = { host: e.FLOVU_HOST, port: e.FLOVU_PORT, logLevel: e.FLOVU_LOG_LEVEL };
   const staticDir = e.FLOVU_STATIC_DIR;
-  if (e.FLOVU_TRANSPORT === 'proxy' && e.FLOVU_TRUSTED_PROXY !== undefined) {
-    return { ...base, staticDir, trustedProxy: e.FLOVU_TRUSTED_PROXY };
+  if (
+    e.FLOVU_TRANSPORT === 'proxy' &&
+    e.FLOVU_TRUSTED_PROXY !== undefined &&
+    e.FLOVU_PUBLIC_HOST !== undefined
+  ) {
+    return {
+      ...base,
+      staticDir,
+      trustedProxy: e.FLOVU_TRUSTED_PROXY,
+      publicHost: e.FLOVU_PUBLIC_HOST,
+    };
   }
   if (e.FLOVU_TLS_CERT_FILE === undefined || e.FLOVU_TLS_KEY_FILE === undefined) {
     return { ...base, staticDir };

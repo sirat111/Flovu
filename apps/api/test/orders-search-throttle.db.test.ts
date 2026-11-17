@@ -235,7 +235,7 @@ describe('POST /api/orders/search throttle', () => {
         createdAt: START,
         expiresAt: new Date(START.getTime() + 24 * 60 * 60 * 1000),
       });
-      const again = { ...s, sessionToken: token, cookie: `fluvo_session=${token}` };
+      const again = { ...s, sessionToken: token, cookie: `__Host-fluvo_session=${token}` };
       expect((await search(app, again)).statusCode).toBe(429);
     } finally {
       await app.close();

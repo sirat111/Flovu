@@ -12,7 +12,8 @@ import { throttlePreHandler, type Throttle } from '../throttle.js';
 // `POST /auth/login` und `POST /auth/people` sind oeffentlich (vor der Anmeldung) und in zwei Stufen
 // gedrosselt (ADR 0036 D2): zuerst je Quell-IP, dann je Hash des Geraete-Tokens; nach der Schwelle 429.
 
-// Beim Loeschen dieselben Attribute, damit der Browser das richtige Cookie trifft.
+// Beim Loeschen dieselben Attribute, damit der Browser das richtige Cookie trifft. `Secure` und `Path=/`, aber
+// nie `domain`: sonst verweigert der Browser ein Cookie mit Praefix __Host- (siehe COOKIE_NAME).
 const SESSION_COOKIE_OPTIONS = {
   httpOnly: true,
   secure: true,

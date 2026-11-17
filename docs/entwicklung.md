@@ -70,7 +70,7 @@ pnpm env:rename .env
 
 Der Befehl benennt nur die Schlüssel um, gibt nur Namen und Anzahl aus und legt vorher `.env.bak-flovu` an (von Git ausgeschlossen, enthält die alten Werte: nach dem Prüfen löschen). Ein zweiter Lauf ändert nichts. Stehen alter und neuer Name einer Einstellung zugleich in der Datei, bricht er ab, und du entscheidest von Hand.
 
-**Bleibt `fluvo`**, weil es gespeichert ist oder Wächter echte Daten daran erkennen: Rollen `fluvo_app`, `fluvo_migrator`, `fluvo_backup`, `fluvo_probe`; Datenbanknamen; Compose-Projekt, Volume und Netz; Ordner der Pilot-Kopie und der Sicherungen samt Hook-Mustern; Cookie `fluvo_session`; Browser-Speicher der Tablets; Namen der Sicherungsdateien; Sperr-Schlüssel der Sicherung; Namen der Wegwerf-Container; `realm="fluvo"` des Druckers; `FLUVO_BUSINESS_BRAIN` (nur der Sitzungs-Hook). Die Begründung je Name steht in [AP-170](arbeitspakete/AP-170-betriebsnamen-flovu.md).
+**Bleibt `fluvo`**, weil es gespeichert ist oder Wächter echte Daten daran erkennen: Rollen `fluvo_app`, `fluvo_migrator`, `fluvo_backup`, `fluvo_probe`; Datenbanknamen; Compose-Projekt, Volume und Netz; Ordner der Pilot-Kopie und der Sicherungen samt Hook-Mustern; Cookie `__Host-fluvo_session` (der Präfix ist kein Name, sondern eine Regel des Browsers); Browser-Speicher der Tablets; Namen der Sicherungsdateien; Sperr-Schlüssel der Sicherung; Namen der Wegwerf-Container; `realm="fluvo"` des Druckers; `FLUVO_BUSINESS_BRAIN` (nur der Sitzungs-Hook). Die Begründung je Name steht in [AP-170](arbeitspakete/AP-170-betriebsnamen-flovu.md).
 
 ---
 
@@ -415,7 +415,7 @@ FLOVU_TLS_CERT_FILE='C:\Users\<du>\.fluvo-certs\fluvo.pem' FLOVU_TLS_KEY_FILE='C
 
 Die erste Zeile gilt für PowerShell, die zweite für Git Bash. Für die Anmeldung am Gerät braucht man einen Geräte-Code aus der Ausgabe von `pnpm seed` — vorher anlegen, nicht während der Server läuft. Endet der Container mit einem Fehler, nennt das Werkzeug den Exit-Code; die Ursache steht in den Zeilen darüber (mit `FLOVU_LOG_LEVEL=silent` schweigt der Server). Der Container bekommt aus der `.env` nur den Zugang der Laufzeitrolle, den Datenbanknamen und die Zertifikat-Pfade (Zertifikat nur lesbar eingehängt), nie den Umbau-Zugang. Beenden mit Strg+C. Auf einem Linux-Rechner muss die eingehängte Schlüsseldatei für den Nutzer mit der uid 1000 lesbar sein (unter Docker Desktop für Windows ist sie das immer).
 
-**Hinter dem Türsteher** ([ADR 0061](decisions/0061-betrieb-hinter-dem-tuersteher.md)): Die Einstellungen des Türstehers (Traefik) liegen in `deploy/proxy/`. `pnpm check:proxy` prüft sie in Docker mit einem Stellvertreter statt fluvo: echte Absender-Adresse für IPv4 und IPv6 trotz gefälschter Angabe, Rechnername unverändert, HSTS und Sicherheits-Header, Port 80 (`/api` → 403, Seiten → HTTPS), getrennte Bremsen je Absender und je IPv6-/64, getrennte Töpfe für Drucker und übrigen Verkehr, Protokoll ohne Adressen. Dauer rund eine halbe Minute, nicht Teil von `pnpm check`; die CI macht es bei Pull Requests, die den Türsteher berühren (`.github/workflows/proxy.yml`). `pnpm proxy:serve [image]` zeigt das gebaute Image `fluvo-app:local` in der Betriebsart `proxy` hinter dem Türsteher unter `https://127.0.0.1:8443` (Port 8080 für Klartext) — Voraussetzungen wie bei `pnpm image:serve`, das mkcert-Zertifikat ist optional. Bewusst die IP-Adresse statt `localhost`: Für eine IP-Adresse merkt sich der Browser HSTS nicht.
+**Hinter dem Türsteher** ([ADR 0061](decisions/0061-betrieb-hinter-dem-tuersteher.md)): Die Einstellungen des Türstehers (Traefik) liegen in `deploy/proxy/`. `pnpm check:proxy` prüft sie in Docker mit einem Stellvertreter statt fluvo: echte Absender-Adresse für IPv4 und IPv6 trotz gefälschter Angabe, Rechnername unverändert, HSTS und Sicherheits-Header, Port 80 (`/api` → 403, Seiten → HTTPS), getrennte Bremsen je Absender und je IPv6-/64, getrennte Töpfe für Drucker und übrigen Verkehr, Protokoll ohne Adressen. Dauer rund eine halbe Minute, nicht Teil von `pnpm check`; die CI macht es bei Pull Requests, die den Türsteher berühren (`.github/workflows/proxy.yml`). `pnpm proxy:serve [image]` zeigt das gebaute Image `fluvo-app:local` in der Betriebsart `proxy` hinter dem Türsteher unter `https://flovu-proxy.localhost:8443` (Port 8080 für Klartext) — Voraussetzungen wie bei `pnpm image:serve`, das mkcert-Zertifikat ist optional. Ein eigener Name statt einer IP-Adresse, weil fluvo in der Betriebsart `proxy` nur seinen Rechnernamen (`FLOVU_PUBLIC_HOST`) beantwortet; HSTS merkt sich der Browser dann nur für diesen Namen, nicht für `localhost`.
 
 ### Server-Aufstellung
 
@@ -446,6 +446,7 @@ pnpm server:serve
 3. **Firewall auf dem Server:** eingehend nur **22** (SSH), **80** und **443** zulassen. Wichtig: Docker umgeht die Regeln von `ufw`/`iptables` für veröffentlichte Ports — deshalb veröffentlicht in der Aufstellung nur der Türsteher Ports, und nur diese drei brauchen eine Freigabe (ADR 0064).
 4. **Ordner für die Zertifikatsablage des Türstehers einmal anlegen**, mit dem Befehl aus dem Kopf von `deploy/server/compose.yml` (`install -d -o 65532 -g 65532 -m 700 <FLOVU_ACME_DIR>`). Ein Ordner statt eines benannten Volumes, damit der Türsteher dort schreiben darf und die Zertifikate ein Entfernen der Volumes überstehen.
 5. **Geheimnis-Dateien je Dienst anlegen:** aus `deploy/server/secrets.example/` kopieren und mit **frisch erzeugten** Werten füllen, je Server eigene, nie wiederverwendete Passwörter, Dateirechte **600** (nur der Eigentümer liest). Welche Werte über mehrere Dateien **übereinstimmen** müssen, steht als Kommentar in den Beispieldateien. Hinweis: Die Werte sind später in `docker inspect` sichtbar — der Schutz ist allein der Zugang zum Server, nicht die Datei.
+6. **Rechnername setzen:** In der Server-Umgebungsdatei (die der Deploy-Befehl als `FLOVU_DEPLOY_ENV_FILE` liest) `FLOVU_PUBLIC_HOST` auf den öffentlichen Rechnernamen des Servers setzen. Im Betrieb hinter dem Türsteher ist er **Pflicht**: Türsteher und Programm antworten nur auf ihn, Anfragen mit fremdem Host weist das Programm mit **421** ab.
 
 #### Umbau und Betreiber-Befehle auf dem Server
 
@@ -459,7 +460,38 @@ Die übrigen Betreiber-Befehle (`create-tenant`, `onboard`, `register-printer`, 
 
 > **Der Server startet nur, wenn alle Migrationen gelaufen sind.** Fehlt eine, bricht das Programm ab und Docker versucht es erneut. Nach einem Update deshalb erst den Umbau fahren; lokal heißt das wie bisher: nach einem `git pull` `pnpm db:migrate`.
 
-Der **Deploy-Befehl** selbst (neue Fassung aufspielen, „zurück") folgt als eigenes Paket.
+#### Ausliefern und zurückrollen
+
+Eine neue Fassung spielt ein Bash-Skript auf dem Server auf (nur Docker mit Compose, kein Node):
+
+```bash
+deploy/server/deploy.sh <release-datei>
+deploy/server/rollback.sh
+```
+
+`deploy.sh` geht der Reihe nach vor und bricht bei jedem Fehler ab; bis zum Start läuft die bisherige Fassung unberührt weiter: Vorprüfung → Images nach Digest holen → **sichern** → **umbauen** (Migrationen) → **starten** → **Lebenszeichen durch den Türsteher** (`/api/health` im Türsteher-Container unter dem echten Rechnernamen, nicht über Loopback). Wird die neue Fassung nicht gesund oder bleibt das Lebenszeichen aus, startet das Skript die **vorige Fassung** wieder (beim ersten Deployment hält es die neuen Dienste an). Erst bei Erfolg wird die neue Fassung `release.env`. `rollback.sh` startet ohne Argumente die vorige Fassung und tauscht danach `release.env`/`release.previous.env`.
+
+**Pflicht-Einstellungen** (keine Geheimnisse): `FLOVU_DEPLOY_STATE_DIR` (Zustandsordner, nur dem Betriebs-Nutzer gehörend), `FLOVU_DEPLOY_ENV_FILE` (Server-Umgebungsdatei für Compose; enthält u. a. `FLOVU_PUBLIC_HOST`). Optional `FLOVU_DEPLOY_WAIT_SECONDS` (Frist für Start und Lebenszeichen, Vorgabe 180).
+
+**Release-Datei:** genau drei Zeilen `FLOVU_APP_IMAGE`, `FLOVU_OPS_IMAGE`, `FLOVU_BACKUP_IMAGE`, je `<repo>@sha256:<digest>`. Die Digests stehen in der Zusammenfassung des CI-Laufs auf `main`. Die Datei wird nur Zeile für Zeile geprüft, nie als Skript ausgeführt.
+
+**Zustandsordner:** `release.env` (läuft), `release.previous.env` (davor), `deploy.log` (eine Zeile je Lauf: Zeit, Ergebnis, Digests, Zahl der Migrationen). Eine Sperre (`flock`) lässt immer nur einen Lauf zu. **Vorab geprüft** werden alte Einstellungsnamen (ADR 0063) in Shell und Umgebungsdatei sowie, dass keine Auslagerungsdatei (swap) aktiv ist (die Sicherungs-Probe hält entschlüsselte Daten im Arbeitsspeicher).
+
+**Sichern und Umbau zählen nur mit Erfolgsmeldung:** Die Sicherung muss `run_succeeded` melden; nur beim ersten Deployment (noch keine `release.env`) genügt `run_skipped_empty` — die Datenbank hat dann noch keinen Umbau, es gibt nichts zu sichern. Meldet die Sicherung später „leer", bricht `deploy.sh` ab. Der Umbau muss mit „Umbau fertig: N …" enden; fehlt die Zeile, startet keine neue Fassung, und `deploy.log` vermerkt `migrations=unbekannt`.
+
+**Grenze beim Zurückrollen:** „zurück" startet nur die vorige Programmfassung. Die **Datenbank wird nie automatisch zurückgespielt**; sie bleibt umgebaut, und die vorige Fassung muss damit laufen — deshalb bauen Migrationen nur hinzu (ADR 0064). Wurden seit der vorigen Fassung Migrationen angewandt, warnt das Skript mit ihrer Zahl; ist die Zahl eines Laufs unbekannt, warnt es, dass die Datenbank umgebaut sein könnte.
+
+**In der Betreiber-Shell nie setzen:** `COMPOSE_PROJECT_NAME` — `deploy.sh` reicht ihn absichtlich durch (der Integrationslauf braucht einen eigenen Projektnamen); in der Shell gesetzt, landete die Fassung in einem fremden Projekt neben der laufenden. Eigene `FLOVU_*`-Einstellungen der Shell verwirft das Skript dagegen, damit nur die beiden Dateien gelten.
+
+**Test und Produktion getrennt halten:** `FLOVU_CORS_ORIGINS` nennt nur die Adresse der eigenen Umgebung, nie die Test- und die Produktions-Adresse zusammen — beide liegen unter derselben Domain, eine gemeinsame Liste ließe die eine Umgebung Anfragen an die andere schicken.
+
+Die Schalter `--no-pull` (nur lokal vorhandene Images) und `--allow-swap` sind **nur für einen Wegwerf-„Server"** — auf dem echten Server darf nichts Entschlüsseltes auf die Platte. Der Integrationslauf prüft deploy und rollback gegen zwei Fassungen:
+
+```bash
+pnpm check:deploy
+```
+
+> **Nach dem Update melden sich alle Geräte einmal neu an.** Das Sitzungs-Cookie heißt jetzt `__Host-fluvo_session`; der Präfix bindet es host-only an die Adresse, bestehende Anmeldungen gelten damit nicht mehr.
 
 ---
 
@@ -541,7 +573,7 @@ Repo in den neuen Ordner klonen, `pnpm install`, `.env` aus `.env.example` anleg
 
 Dann `pnpm db:up` (legt beim ersten Start Rollen, Datenbank und Rechte an) und `pnpm db:migrate`.
 
-**Starten:** `pnpm serve` baut die App und startet den Server auf `FLOVU_PORT`. Aufrufen über **`http://pilot.localhost:4300`**. Chrome und Edge leiten jeden Namen `….localhost` auf den eigenen Rechner und behandeln ihn als sichere Verbindung, das Anmelde-Cookie funktioniert also. Der eigene Name ist nötig, weil Browser Cookies nach Rechnername trennen, **nicht nach Port**. Die Entwicklung läuft über `127.0.0.1` (z. B. Port 4178). Riefe man den Pilot ebenfalls über `127.0.0.1` auf, teilten sich beide dasselbe Cookie `fluvo_session` und würden sich gegenseitig abmelden. Mit `pilot.localhost` hat der Pilot sein eigenes.
+**Starten:** `pnpm serve` baut die App und startet den Server auf `FLOVU_PORT`. Aufrufen über **`http://pilot.localhost:4300`**. Chrome und Edge leiten jeden Namen `….localhost` auf den eigenen Rechner und behandeln ihn als sichere Verbindung, das Anmelde-Cookie funktioniert also. Der eigene Name ist nötig, weil Browser Cookies nach Rechnername trennen, **nicht nach Port**. Die Entwicklung läuft über `127.0.0.1` (z. B. Port 4178). Riefe man den Pilot ebenfalls über `127.0.0.1` auf, teilten sich beide dasselbe Cookie `__Host-fluvo_session` und würden sich gegenseitig abmelden. Mit `pilot.localhost` hat der Pilot sein eigenes.
 
 ### Was in der Pilot-Kopie verboten ist
 

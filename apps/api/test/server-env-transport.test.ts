@@ -151,6 +151,7 @@ describe('parseServerEnv: transport mode', () => {
         FLOVU_TRANSPORT: 'proxy',
         FLOVU_TRUSTED_PROXY: address,
         FLOVU_HOST: '0.0.0.0',
+        FLOVU_PUBLIC_HOST: 'test.flovu.test',
       });
       expect(config.host).toBe('0.0.0.0');
       expect(config.tls).toBeUndefined();

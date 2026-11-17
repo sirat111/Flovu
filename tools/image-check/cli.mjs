@@ -9,7 +9,8 @@
 //                Datenbank antwortet auf /api/health mit 200 (der Server startet nur, wenn alle Migrationen
 //                angewandt sind — deshalb vorher das Ziel ops prüfen); SIGTERM beendet den Container mit
 //                Exit-Code 0
-//   ops          Migrationen nur laut Journal; läuft nicht als root; `drizzle-kit migrate` fehlerfrei
+//   ops          Migrationen genau laut Journal (keine fremde, keine fehlende); läuft nicht als root; der
+//                Umbau-Läufer (apps/api/ops/migrate.ts) läuft fehlerfrei
 //   backup       läuft als postgres mit dem Einstieg des Sicherungsprogramms; Bau-Verlauf nur oberhalb des
 //                PostGIS-Basis-Images bewertet (dessen eigener Verlauf trägt Zuweisungen wie `PGDATA=`);
 //                außerhalb von /app nur Node, /backups, das Paket age und die entfernte Paketquelle von
@@ -41,6 +42,7 @@ import {
   diffOutsideApp,
   findForbiddenPaths,
   findPackageManagers,
+  findMissingMigrations,
   findUnjournaledMigrations,
   historyAboveBase,
   historyFindings,
@@ -543,13 +545,18 @@ async function checkNoPackageManager(report, image) {
 async function checkJournal(report, image, paths) {
   const out = await search('Migrations-Journal', ['--entrypoint', 'cat'], image, [JOURNAL]);
   let unjournaled;
+  let missing;
   try {
-    unjournaled = findUnjournaledMigrations(paths, JSON.parse(out));
+    const journal = JSON.parse(out);
+    unjournaled = findUnjournaledMigrations(paths, journal);
+    missing = findMissingMigrations(paths, journal);
   } catch (error) {
     throw new Abort(`Migrations-Journal: ${error.message}`);
   }
   reportPaths(report, 'Nicht im Migrations-Journal', unjournaled);
   if (unjournaled.length === 0) report.pass('Migrationen und Snapshots: alle im Journal');
+  reportPaths(report, 'Migration des Journals fehlt im Image', missing);
+  if (missing.length === 0) report.pass('Jede Migration des Journals liegt im Image');
 }
 
 // Fehlstarts je Ziel: Umgebung, Feldnamen, die die Ausgabe nennen muss, und Befehl beim Start (ohne
@@ -710,15 +717,16 @@ async function checkOps(report, image, network, redact) {
     report.pass(`Nutzer ohne Root (uid ${who.stdout.trim()})`);
   else report.fail('Container läuft als root oder Nutzer nicht feststellbar');
 
+  // Derselbe Aufruf wie auf dem Server (ADR 0064): der Umbau-Läufer mit dem Migrator aus drizzle-orm.
   const migrate = await runOnce(
-    [...networkFlags(network), ...envFlags(MIGRATOR_ENV), '-w', '/app/packages/db'],
+    [...networkFlags(network), ...envFlags(MIGRATOR_ENV)],
     image,
-    ['node', '../../node_modules/drizzle-kit/bin.cjs', 'migrate'],
+    ['node', '--import', './apps/api/demo/enable-ts.mjs', 'apps/api/ops/migrate.ts'],
     { timeoutMs: 300_000 },
   );
-  if (migrate.code === 0) report.pass('drizzle-kit migrate läuft fehlerfrei');
+  if (migrate.code === 0) report.pass('Umbau-Läufer (apps/api/ops/migrate.ts) läuft fehlerfrei');
   else {
-    report.fail(`drizzle-kit migrate endet mit Exit-Code ${migrate.code}`);
+    report.fail(`Umbau-Läufer endet mit Exit-Code ${migrate.code}`);
     process.stderr.write(`${redact(tail(`${migrate.stdout}\n${migrate.stderr}`))}\n`);
   }
 }

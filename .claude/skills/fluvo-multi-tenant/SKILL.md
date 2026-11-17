@@ -117,7 +117,7 @@ Regeln dieses Musters:
 
 ### Gebautes Muster: HTTP-Grenze setzt tenant/role/actor (AP-026, `apps/api`)
 
-- Der Tenant der Staff-PWA kommt **ausschließlich** aus der Cookie-Sitzung: `preHandler`-Hook liest `fluvo_session` (HttpOnly/Secure/SameSite=Strict), löst Sitzung + Gerät auf und setzt `request.auth = { tenantId, userId, role, deviceId }`. Jede Route ruft `withTenant(request.auth.tenantId, …)` — nie ein Feld aus dem Body.
+- Der Tenant der Staff-PWA kommt **ausschließlich** aus der Cookie-Sitzung: `preHandler`-Hook liest `__Host-fluvo_session` (HttpOnly/Secure/SameSite=Strict), löst Sitzung + Gerät auf und setzt `request.auth = { tenantId, userId, role, deviceId }`. Jede Route ruft `withTenant(request.auth.tenantId, …)` — nie ein Feld aus dem Body.
 - **Route-Body-Schemas tragen `tenant_id`/`role`/`actor`/`*_by`/`channel` NICHT.** Sie sind `.omit().strict()`-Projektionen der Kern-Schemas (`packages/schemas/src/http/route-bodies.ts`); die Route ergänzt `role`/`actor`/`tenant` aus `request.auth` und setzt `channel` serverseitig. Ein mitgeschicktes Fremdfeld → **400** (`.strict()`, strenger als ignorieren).
 - **Fremd-Tenant → 404** (fremd = unbekannt, keine Existenz-Auskunft), Sperre → 423, Auth-Fehler → 401 generisch. Zwei-Tenant-Test **und** Q40-Test (Body-`role: owner` wirkungslos) je Route sind Pflicht.
 
