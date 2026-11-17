@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Testserver absichern</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Wie der flovu-Testserver abgesichert wurde, Schritt für Schritt erklärt. Stand 17.11.2026.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: eine ruhige Lesespalte; der Ablauf als nummerierte Schritte, weil die Reihenfolge zählt
+   (erst testen, dann root aussperren). Farben wie die Seite „flovu im Internet“. */
+:root{
+  --bg:#f5f6f8; --card:#ffffff; --ink:#17212b; --muted:#536170; --line:#d6dce3;
+  --accent:#0f766e; --accent-soft:#d9f2ee; --on-accent:#ffffff;
+  --ok:#166534; --ok-soft:#dcfce7;
+  --warn:#8a4b00; --warn-soft:#fdefd3;
+  --bad:#b42318; --bad-soft:#fde4e1;
+  --term:#101820; --term-ink:#d7e3ee; --term-muted:#8ba0b3; --term-ok:#7ee2a0;
+  --f-display:"Space Grotesk",system-ui,"Segoe UI",sans-serif;
+  --f-body:Inter,system-ui,"Segoe UI",Roboto,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0f141a; --card:#18212b; --ink:#e6edf3; --muted:#9dabb9; --line:#2c3a48;
+    --accent:#5fd6c6; --accent-soft:#12352f; --on-accent:#0f141a;
+    --ok:#7ee2a0; --ok-soft:#143823;
+    --warn:#f5c56b; --warn-soft:#3a2c0f;
+    --bad:#ff9b92; --bad-soft:#431b18;
+    --term:#0a0f14; --term-ink:#d7e3ee; --term-muted:#8ba0b3; --term-ok:#7ee2a0;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0f141a; --card:#18212b; --ink:#e6edf3; --muted:#9dabb9; --line:#2c3a48;
+  --accent:#5fd6c6; --accent-soft:#12352f; --on-accent:#0f141a;
+  --ok:#7ee2a0; --ok-soft:#143823;
+  --warn:#f5c56b; --warn-soft:#3a2c0f;
+  --bad:#ff9b92; --bad-soft:#431b18;
+  --term:#0a0f14; --term-ink:#d7e3ee; --term-muted:#8ba0b3; --term-ok:#7ee2a0;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 var(--f-body)}
+.wrap{max-width:860px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header.hero{background:var(--card);border-bottom:1px solid var(--line)}
+header.hero .wrap{padding-block:36px 26px}
+.eyebrow{font:600 .78rem/1 var(--f-body);letter-spacing:.08em;text-transform:uppercase;color:var(--accent);margin:0 0 10px}
+h1,h2,h3{font-family:var(--f-display);text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:clamp(1.7rem,4.5vw,2.5rem);line-height:1.12;margin:0 0 12px}
+h2{font-size:1.45rem;line-height:1.25;margin:52px 0 8px;scroll-margin-top:12px}
+h3{font-size:1.08rem;line-height:1.3;margin:0 0 4px}
+p{margin:8px 0;max-width:68ch}
+.lead{font-size:1.06rem;max-width:64ch}
+.muted{color:var(--muted)}
+nav.toc{display:flex;flex-wrap:wrap;gap:6px;margin-top:18px}
+nav.toc a{font-size:.85rem;text-decoration:none;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:4px 11px}
+nav.toc a:hover,nav.toc a:focus-visible{border-color:var(--accent);outline:none}
+main{padding-block:8px 80px}
+code{font:.86em var(--f-mono);background:var(--card);border:1px solid var(--line);border-radius:5px;padding:0 4px;overflow-wrap:anywhere}
+a{color:var(--accent)}
+a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* Bild */
+.figure{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:18px 0;overflow-x:auto}
+.figure svg{display:block;width:100%;min-width:620px;height:auto}
+.figcap{font-size:.85rem;color:var(--muted);margin:8px 4px 0}
+
+/* Vorher/Nachher */
+.table-wrap{overflow-x:auto;margin:14px 0}
+table{border-collapse:collapse;width:100%;min-width:520px;font-size:.95rem}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{font:600 .78rem/1.2 var(--f-body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.chip{display:inline-block;font:600 .74rem/1.5 var(--f-body);border-radius:999px;padding:1px 9px;white-space:nowrap}
+.chip.ok{background:var(--ok-soft);color:var(--ok)}
+.chip.warn{background:var(--warn-soft);color:var(--warn)}
+.chip.bad{background:var(--bad-soft);color:var(--bad)}
+
+/* Zwei Passwörter */
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;margin:14px 0}
+.key{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;min-width:0}
+.key .tag{font:500 .8rem var(--f-mono);color:var(--accent)}
+.key dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:10px 0 0;font-size:.92rem}
+.key dt{color:var(--muted)}
+.key dd{margin:0;min-width:0}
+
+/* Schritte */
+ol.steps{list-style:none;padding:0;margin:18px 0 0;display:grid;gap:14px;counter-reset:s}
+ol.steps>li{counter-increment:s;display:grid;grid-template-columns:40px 1fr;gap:4px 14px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px 16px 14px}
+ol.steps>li::before{content:counter(s);grid-row:1 / span 20;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font:700 1rem var(--f-display);background:var(--accent-soft);color:var(--accent)}
+ol.steps>li>*{grid-column:2;min-width:0}
+.where{font:600 .74rem/1 var(--f-body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:2px 0 6px}
+.why{color:var(--muted)}
+.cmd{position:relative;background:var(--term);color:var(--term-ink);border-radius:10px;margin:10px 0 4px;font:.84rem/1.55 var(--f-mono)}
+.cmd pre{margin:0;padding:12px 84px 12px 14px;overflow-x:auto;white-space:pre}
+.cmd .copy{position:absolute;top:8px;right:8px;font:600 .75rem var(--f-body);background:transparent;color:var(--term-ink);border:1px solid var(--term-muted);border-radius:6px;padding:3px 9px;cursor:pointer}
+.cmd .copy:hover{border-color:var(--term-ink)}
+.see{font-size:.92rem}
+.see b{color:var(--ok)}
+.trap{background:var(--warn-soft);color:var(--ink);border-radius:10px;padding:10px 12px;margin:10px 0 2px;font-size:.92rem}
+.trap strong{color:var(--warn)}
+
+/* Stolperfallen */
+.traps{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:14px 0}
+.traps div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;min-width:0}
+.traps p{font-size:.93rem}
+
+ul.plain{padding-left:20px;margin:8px 0}
+ul.plain li{margin:4px 0;max-width:68ch}
+footer{border-top:1px solid var(--line);margin-top:56px;padding-top:16px;font-size:.85rem;color:var(--muted)}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <p class="eyebrow">flovu · Betrieb · AP-152</p>
+    <h1>Testserver absichern</h1>
+    <p class="lead">Bevor flovu zum ersten Mal auf <code>test.flovu.de</code> läuft, haben wir den Server zugesperrt. Diese Seite erklärt, was wir am 17. November gemacht haben, warum, und wie du es beim Produktions-Server wiederholst.</p>
+    <nav class="toc" aria-label="Inhalt">
+      <a href="#bild">Das Bild</a>
+      <a href="#vorher">Vorher und nachher</a>
+      <a href="#passwoerter">Zwei Passwörter</a>
+      <a href="#ablauf">Der Ablauf</a>
+      <a href="#fallen">Windows-Stolperfallen</a>
+      <a href="#offen">Was noch offen ist</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <h2 id="bild">Das Bild: ein Haus mit einer einzigen Tür</h2>
+  <p>Stell dir den Server als Haus im Internet vor. Jeder auf der Welt kann an der Haustür klingeln. Wichtig ist deshalb, <strong>wie viele Türen es gibt</strong> und <strong>wer einen Schlüssel hat</strong>.</p>
+
+  <div class="figure" role="img" aria-label="Skizze: Dein Rechner mit Schlüsseldatei und Passphrase verbindet sich über Tür 22 als Benutzer flovu mit dem Server. Die root-Tür ist zugemauert. Die Türen 80 und 443 sind für die App reserviert, alle anderen sind zu.">
+    <svg viewBox="0 0 720 300" xmlns="http://www.w3.org/2000/svg" font-family="Inter, system-ui, sans-serif">
+      <!-- Dein Rechner -->
+      <rect x="12" y="70" width="190" height="150" rx="12" fill="var(--bg)" stroke="var(--line)" stroke-width="1.5"/>
+      <text x="107" y="96" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ink)">Dein Rechner</text>
+      <rect x="30" y="112" width="154" height="40" rx="8" fill="var(--card)" stroke="var(--accent)" stroke-width="1.5"/>
+      <text x="107" y="129" text-anchor="middle" font-size="12" fill="var(--ink)">Schlüsseldatei</text>
+      <text x="107" y="144" text-anchor="middle" font-size="11" fill="var(--muted)">verschlossen mit Passphrase</text>
+      <rect x="30" y="162" width="154" height="40" rx="8" fill="var(--card)" stroke="var(--line)" stroke-width="1.5"/>
+      <text x="107" y="179" text-anchor="middle" font-size="12" fill="var(--ink)">ssh-agent</text>
+      <text x="107" y="194" text-anchor="middle" font-size="11" fill="var(--muted)">merkt sich den Schlüssel</text>
+
+      <!-- Weg -->
+      <line x1="202" y1="145" x2="372" y2="145" stroke="var(--accent)" stroke-width="2.5" stroke-dasharray="6 5"/>
+      <polygon points="372,139 384,145 372,151" fill="var(--accent)"/>
+      <text x="290" y="133" text-anchor="middle" font-size="12" fill="var(--accent)" font-weight="600">ssh flovu-test</text>
+
+      <!-- Server / Haus -->
+      <rect x="384" y="40" width="322" height="240" rx="14" fill="var(--card)" stroke="var(--line)" stroke-width="1.5"/>
+      <text x="545" y="66" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ink)">Server flovu-test</text>
+      <text x="545" y="84" text-anchor="middle" font-size="11" fill="var(--muted)">Firewall: nur Türen 22, 80, 443</text>
+
+      <!-- Tür 22 -->
+      <rect x="400" y="110" width="130" height="70" rx="8" fill="var(--ok-soft)" stroke="var(--ok)" stroke-width="1.5"/>
+      <text x="465" y="134" text-anchor="middle" font-size="13" font-weight="600" fill="var(--ok)">Tür 22 · SSH</text>
+      <text x="465" y="152" text-anchor="middle" font-size="11" fill="var(--ink)">nur Benutzer flovu</text>
+      <text x="465" y="167" text-anchor="middle" font-size="11" fill="var(--ink)">nur mit Schlüssel</text>
+
+      <!-- root zugemauert -->
+      <rect x="400" y="196" width="130" height="66" rx="8" fill="var(--bad-soft)" stroke="var(--bad)" stroke-width="1.5"/>
+      <text x="465" y="221" text-anchor="middle" font-size="13" font-weight="600" fill="var(--bad)">root-Tür</text>
+      <text x="465" y="240" text-anchor="middle" font-size="11" fill="var(--ink)">zugemauert</text>
+      <line x1="410" y1="206" x2="520" y2="252" stroke="var(--bad)" stroke-width="1.5"/>
+      <line x1="520" y1="206" x2="410" y2="252" stroke="var(--bad)" stroke-width="1.5"/>
+
+      <!-- 80/443 -->
+      <rect x="546" y="110" width="146" height="70" rx="8" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>
+      <text x="619" y="134" text-anchor="middle" font-size="13" font-weight="600" fill="var(--accent)">Türen 80 · 443</text>
+      <text x="619" y="152" text-anchor="middle" font-size="11" fill="var(--ink)">für die App</text>
+      <text x="619" y="167" text-anchor="middle" font-size="11" fill="var(--muted)">noch niemand da</text>
+
+      <!-- alle anderen -->
+      <rect x="546" y="196" width="146" height="66" rx="8" fill="var(--bg)" stroke="var(--line)" stroke-width="1.5"/>
+      <text x="619" y="221" text-anchor="middle" font-size="13" font-weight="600" fill="var(--ink)">alle anderen</text>
+      <text x="619" y="240" text-anchor="middle" font-size="11" fill="var(--muted)">zu (Datenbank, Docker …)</text>
+    </svg>
+  </div>
+  <p class="figcap">Von außen ist heute nur Tür 22 ansprechbar. Türen 80 und 443 öffnen sich erst, wenn flovu ausgeliefert ist.</p>
+
+  <h2 id="vorher">Vorher und nachher</h2>
+  <p>Der Server kam bei netcup schon ordentlich vorbereitet. Wir haben die Lücken geschlossen, die für echte Daten nicht reichen.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th scope="col">Thema</th><th scope="col">Vorher</th><th scope="col">Jetzt</th></tr></thead>
+      <tbody>
+        <tr><td>Wer darf hinein</td><td><span class="chip bad">root</span> der Super-Benutzer, der alles darf</td><td><span class="chip ok">flovu</span> ein eigener Betriebs-Benutzer, root ist gesperrt</td></tr>
+        <tr><td>Schlüssel</td><td><span class="chip bad">ohne Passwort</span> wer die Datei hat, kommt hinein</td><td><span class="chip ok">mit Passphrase</span> die Datei allein nützt einem Dieb nichts</td></tr>
+        <tr><td>Anmeldung mit Passwort</td><td><span class="chip ok">aus</span></td><td><span class="chip ok">aus</span> bleibt so</td></tr>
+        <tr><td>Firewall</td><td><span class="chip ok">22, 80, 443</span></td><td><span class="chip ok">22, 80, 443</span> geprüft von außen über IPv4</td></tr>
+        <tr><td>Protokolle</td><td><span class="chip warn">eigene Dateien</span> ohne feste Löschfrist</td><td><span class="chip ok">14 Tage</span> danach automatisch gelöscht, höchstens 2 GB</td></tr>
+        <tr><td>Sicherheits-Updates</td><td><span class="chip warn">ohne Neustart</span> manche wirken erst nach einem Neustart</td><td><span class="chip ok">Neustart um 04:00</span> nur wenn ein Update es braucht</td></tr>
+        <tr><td>Name des Rechners</td><td><span class="chip warn">fluvo</span></td><td><span class="chip ok">flovu-test</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="passwoerter">Zwei Passwörter, zwei Aufgaben</h2>
+  <p>Das war heute die häufigste Verwechslung. Beide liegen in KeePassXC, sie schützen aber verschiedene Dinge.</p>
+  <div class="pair">
+    <div class="key">
+      <span class="tag">flovu-test SSH-Schlüssel</span>
+      <h3>Die Passphrase</h3>
+      <p>Sie verschließt die Schlüsseldatei auf <strong>deinem Rechner</strong>. Wer die Datei kopiert, kann ohne sie nichts damit anfangen.</p>
+      <dl>
+        <dt>Liegt</dt><dd>nur in KeePassXC</dd>
+        <dt>Eingeben</dt><dd>einmal bei <code>ssh-add</code>, danach merkt sie sich der ssh-agent</dd>
+      </dl>
+    </div>
+    <div class="key">
+      <span class="tag">flovu-test sudo-Passwort</span>
+      <h3>Das sudo-Passwort</h3>
+      <p>Das Passwort des Benutzers <code>flovu</code> <strong>auf dem Server</strong>. Er braucht es, bevor er Verwaltungsbefehle ausführt.</p>
+      <dl>
+        <dt>Liegt</dt><dd>in KeePassXC, auf dem Server nur verschlüsselt</dd>
+        <dt>Eingeben</dt><dd>wenn der Server „[sudo] Passwort für flovu“ fragt</dd>
+      </dl>
+    </div>
+  </div>
+  <p class="muted">Gut zu wissen: <code>flovu</code> darf Docker bedienen. Damit hat er praktisch dieselbe Macht wie root, das sudo-Passwort ist also keine zweite Hürde. Das ist gewollt, weil <code>flovu</code> der Benutzer ist, der ausliefert. Der eigentliche Schutz ist dein Schlüssel samt Passphrase.</p>
+
+  <h2 id="ablauf">Der Ablauf, Schritt für Schritt</h2>
+  <p>Die Reihenfolge ist wichtig: Erst wenn der neue Zugang nachweislich klappt, wird der alte zugemauert. So sperrst du dich nie aus. Sollte es trotzdem passieren, kommst du über die Konsole im netcup-Server-Panel immer noch hinein.</p>
+  <p class="muted">Alle Befehle sind für PowerShell auf deinem Rechner. <code>&lt;ip&gt;</code> steht für die Adresse des Servers; sie steht absichtlich nicht auf dieser Seite.</p>
+
+  <ol class="steps">
+    <li>
+      <p class="where">Dein Rechner</p>
+      <h3>Neuen Schlüssel mit Passphrase erzeugen</h3>
+      <p class="why">Lege zuerst in KeePassXC den Eintrag an und erzeuge eine Wort-Passphrase (Reiter „Passphrase“, 5 Wörter). Dann:</p>
+      <div class="cmd"><pre>ssh-keygen -t ed25519 -a 100 -f $HOME\.ssh\flovu_test_ed25519 -C "flovu-test"</pre><button class="copy" type="button">Kopieren</button></div>
+      <p class="see">Sofort prüfen, ob die Passphrase sitzt:</p>
+      <div class="cmd"><pre>ssh-keygen -y -f $HOME\.ssh\flovu_test_ed25519</pre><button class="copy" type="button">Kopieren</button></div>
+      <p class="see">Richtig, wenn eine Zeile mit <b>ssh-ed25519 …</b> erscheint.</p>
+    </li>
+    <li>
+      <p class="where">Dein Rechner · einmalig als Administrator</p>
+      <h3>ssh-agent einschalten und Schlüssel hinzufügen</h3>
+      <p class="why">Der ssh-agent ist ein kleiner Windows-Dienst. Er merkt sich den entsperrten Schlüssel, damit du die Passphrase nicht bei jeder Anmeldung eingeben musst. In einer PowerShell „Als Administrator ausführen“:</p>
+      <div class="cmd"><pre>Set-Service ssh-agent -StartupType Automatic; Start-Service ssh-agent</pre><button class="copy" type="button">Kopieren</button></div>
+      <p class="why">Dann im normalen Fenster:</p>
+      <div class="cmd"><pre>ssh-add $HOME\.ssh\flovu_test_ed25519</pre><button class="copy" type="button">Kopieren</button></div>
+      <p class="see">Richtig bei <b>Identity added</b>.</p>
+    </li>
+    <li>
+      <p class="where">Server · noch als root</p>
+      <h3>Betriebs-Benutzer flovu anlegen</h3>
+      <p class="why">Er bekommt Verwaltungsrechte (sudo) und darf Docker bedienen.</p>
+      <div class="cmd"><pre>ssh root@&lt;ip&gt; "useradd -m -s /bin/bash -G sudo,docker flovu &amp;&amp; install -d -m 700 -o flovu -g flovu /home/flovu/.ssh"</pre><button class="copy" type="button">Kopieren</button></div>
+    </li>
+    <li>
+      <p class="where">Server · noch als root</p>
+      <h3>Deinen öffentlichen Schlüssel hinterlegen</h3>
+      <p class="why">Der öffentliche Teil (<code>.pub</code>) ist wie ein Schloss, das du dem Server gibst. Dein geheimer Schlüssel bleibt auf deinem Rechner.</p>
+      <div class="cmd"><pre>Get-Content $HOME\.ssh\flovu_test_ed25519.pub | ssh root@&lt;ip&gt; "tr -d '\r' &gt; /home/flovu/.ssh/authorized_keys &amp;&amp; chown flovu:flovu /home/flovu/.ssh/authorized_keys &amp;&amp; chmod 600 /home/flovu/.ssh/authorized_keys &amp;&amp; echo SCHLUESSEL-OK"</pre><button class="copy" type="button">Kopieren</button></div>
+      <p class="see">Richtig bei <b>SCHLUESSEL-OK</b>.</p>
+    </li>
+    <li>
+      <p class="where">Server · noch als root</p>
+      <h3>sudo-Passwort setzen, ohne es abzutippen</h3>
+      <p class="why">Ein Trick gegen die Zwischenablage-Probleme: Dein Rechner liest das Passwort selbst aus der Zwischenablage und schickt es verdeckt zum Server. Es erscheint nirgends, auch nicht im Befehlsverlauf.</p>
+      <div class="cmd"><pre>"flovu:$(Get-Clipboard)" | ssh root@&lt;ip&gt; "tr -d '\r' | chpasswd &amp;&amp; echo PASSWORT-GESETZT"</pre><button class="copy" type="button">Kopieren</button></div>
+      <div class="trap"><strong>Reihenfolge:</strong> Befehl einfügen, <em>nicht</em> Enter drücken. Dann in KeePassXC das sudo-Passwort kopieren. Erst danach Enter.</div>
+    </li>
+    <li>
+      <p class="where">Dein Rechner</p>
+      <h3>Kurzname anlegen</h3>
+      <p class="why">Damit reicht künftig <code>ssh flovu-test</code>. Öffne mit <code>notepad $HOME\.ssh\config</code> die Datei und füge ein:</p>
+      <div class="cmd"><pre>Host flovu-test
+    HostName &lt;ip&gt;
+    User flovu
+    IdentityFile ~/.ssh/flovu_test_ed25519
+    IdentitiesOnly yes</pre><button class="copy" type="button">Kopieren</button></div>
+      <div class="trap"><strong>Achtung:</strong> Notepad speichert gern als <code>config.txt</code>. Dann findet SSH die Datei nicht. Umbenennen mit <code>Rename-Item $HOME\.ssh\config.txt config</code>.</div>
+    </li>
+    <li>
+      <p class="where">Dein Rechner → Server</p>
+      <h3>Testen, bevor irgendetwas gesperrt wird</h3>
+      <div class="cmd"><pre>ssh -t flovu-test "whoami; sudo -v &amp;&amp; echo SUDO-OK; docker ps"</pre><button class="copy" type="button">Kopieren</button></div>
+      <p class="see">Richtig bei <b>flovu</b>, <b>SUDO-OK</b> und einer leeren Container-Tabelle. Erst dann weiter.</p>
+    </li>
+    <li>
+      <p class="where">Server · letzter Befehl als root</p>
+      <h3>root aussperren</h3>
+      <p class="why">Die Einstellung kommt aus dem Repo (<code>deploy/server/host/sshd-flovu.conf</code>): nur Schlüssel, nur <code>flovu</code>, nie root. Der Server prüft sie mit <code>sshd -t</code>, bevor er sie übernimmt. Ist etwas falsch, bleibt alles beim Alten.</p>
+      <p class="see">Danach zwei Gegenproben: <code>ssh flovu-test "whoami"</code> muss <b>flovu</b> zeigen, und ein Versuch als root muss mit <b>Permission denied</b> scheitern. Hier ist die Ablehnung das gewünschte Ergebnis.</p>
+    </li>
+    <li>
+      <p class="where">Server · als flovu mit sudo</p>
+      <h3>Grundeinstellungen mit einem Skript</h3>
+      <p class="why">Das Skript <code>deploy/server/host/setup-host.sh</code> erledigt den Rest auf einmal und fragt nur einmal nach dem sudo-Passwort:</p>
+      <ul class="plain">
+        <li>bricht ab, wenn eine Auslagerungsdatei (swap) aktiv ist. Sonst könnten entschlüsselte Sicherungsdaten auf der Platte landen;</li>
+        <li>lässt Docker ins Systemprotokoll schreiben, mit 14 Tagen Löschfrist;</li>
+        <li>gibt dem Rechner seinen Namen und lässt ihn nach Sicherheits-Updates um 04:00 neu starten;</li>
+        <li>löscht den alten root-Schlüssel.</li>
+      </ul>
+      <div class="cmd"><pre>scp deploy\server\host\setup-host.sh deploy\server\host\daemon.json deploy\server\host\journald-fluvo.conf flovu-test:/tmp/
+ssh -t flovu-test "sudo bash /tmp/setup-host.sh flovu-test"</pre><button class="copy" type="button">Kopieren</button></div>
+      <p class="see">Richtig, wenn am Ende <b>HOST-FERTIG</b> steht.</p>
+    </li>
+    <li>
+      <p class="where">Server und von außen</p>
+      <h3>Nachsehen, welche Türen offen sind</h3>
+      <div class="cmd"><pre>ssh flovu-test 'ss -tlnH'</pre><button class="copy" type="button">Kopieren</button></div>
+      <p class="see">Heute zeigt der Server nur <b>:22</b>. Von außen war über IPv4 ebenfalls nur Tür 22 offen.</p>
+    </li>
+  </ol>
+
+  <h2 id="fallen">Windows-Stolperfallen von heute</h2>
+  <p>Fast alle Fehlversuche lagen nicht am Server, sondern am Fenster auf deinem Rechner.</p>
+  <div class="traps">
+    <div>
+      <h3>Rechtsklick kopiert</h3>
+      <p>Ist im PowerShell-Fenster Text markiert, <strong>kopiert</strong> ein Rechtsklick diesen Text, statt einzufügen. Das Passwort in der Zwischenablage ist dann weg. Vorher einmal ins Fenster klicken, damit nichts markiert ist.</p>
+    </div>
+    <div>
+      <h3>Strg+V bei ssh -t</h3>
+      <p>Bei Befehlen mit <code>ssh -t</code> kommt Strg+V nicht als Text an. Dort hilft nur der Rechtsklick, ohne Markierung. Bei <code>ssh-keygen</code> und <code>ssh-add</code> geht Strg+V.</p>
+    </div>
+    <div>
+      <h3>Zwischenablage läuft ab</h3>
+      <p>KeePassXC leert die Zwischenablage nach wenigen Sekunden. Wer zu lange wartet, fügt nichts ein, und das zählt als falsches Passwort. Frisch kopieren, sofort einfügen.</p>
+    </div>
+    <div>
+      <h3>Unsichtbare Eingabe</h3>
+      <p>Bei Passwortfragen zeigt das Terminal nichts an, auch keine Sternchen. Das ist normal. Bei der Passphrase hilft der Trick mit <code>ssh-agent</code>, beim sudo-Passwort der mit <code>Get-Clipboard</code>.</p>
+    </div>
+  </div>
+
+  <h2 id="offen">Was noch offen ist</h2>
+  <ul class="plain">
+    <li><strong>Prüfung über IPv6 und nach dem Ausliefern.</strong> Dein Internetanschluss hat kein IPv6, und Docker öffnet beim Start eigene Türen. Beides prüfen wir nach dem ersten Deployment auf <code>test.flovu.de</code> (AP-156).</li>
+    <li><strong>Alten Schlüssel löschen.</strong> <code>fluvo_ed25519</code> öffnet den Server nicht mehr. Löschen, sobald klar ist, dass du ihn nirgends sonst nutzt.</li>
+    <li><strong>Für den Produktions-Server:</strong> dieselben Schritte mit einem neuen Schlüssel und neuen Passwörtern, nichts wiederverwenden. Dazu eine Bremse für zu viele Anmeldeversuche (<code>ufw limit 22/tcp</code>).</li>
+  </ul>
+
+  <footer>
+    Stand 17.11.2026 · Grundlage: <code>docs/entwicklung.md</code>, Abschnitt „Einmalig auf einem neuen Server“, dazu <code>deploy/server/host/</code>. Begleitende Seite: „flovu im Internet“ (<code>docs/betrieb-deployment.html</code>).
+  </footer>
+</main>
+
+<script>
+document.querySelectorAll('.cmd .copy').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    var text = btn.parentElement.querySelector('pre').textContent;
+    var done = function () { btn.textContent = 'Kopiert'; setTimeout(function () { btn.textContent = 'Kopieren'; }, 1500); };
+    var fallback = function () {
+      var range = document.createRange();
+      range.selectNodeContents(btn.parentElement.querySelector('pre'));
+      var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
+      btn.textContent = 'Markiert';
+    };
+    try {
+      navigator.clipboard.writeText(text).then(done, fallback);
+    } catch (e) { fallback(); }
+  });
+});
+</script>
+</body>
+</html>
