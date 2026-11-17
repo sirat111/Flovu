@@ -35,7 +35,7 @@ import {
 } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { delimiter, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { docker, withoutDockerOverrides } from '../image-check/docker.mjs';
 import { assertNoLegacyEnv, LEGACY_ENV_NAMES } from '../legacy-env/legacy-env.mjs';
@@ -49,7 +49,7 @@ import {
   throwawayCertificateYaml,
   throwawaySecrets,
 } from '../server-check/stack-plan.mjs';
-import { findBash, posix } from './bash.mjs';
+import { findBash, posix, scriptSearchPath } from './bash.mjs';
 
 // Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
 assertNoLegacyEnv(process.env);
@@ -270,7 +270,7 @@ async function setUp(postgis) {
   const pathKey = Object.keys(process.env).find((key) => key.toUpperCase() === 'PATH') ?? 'PATH';
   state.scriptEnv = {
     ...state.composeEnv,
-    [pathKey]: [bin, process.env[pathKey] ?? ''].join(delimiter),
+    [pathKey]: scriptSearchPath({ bash: BASH, first: [bin] }),
     COMPOSE_PROJECT_NAME: project,
     FLOVU_DEPLOY_STATE_DIR: posix(stateDir),
     FLOVU_DEPLOY_ENV_FILE: state.serverEnv,

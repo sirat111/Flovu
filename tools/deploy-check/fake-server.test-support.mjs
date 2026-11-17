@@ -22,9 +22,9 @@
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findBash, posix } from './bash.mjs';
+import { findBash, posix, scriptSearchPath } from './bash.mjs';
 
 export const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 export const DEPLOY = join(ROOT, 'deploy', 'server', 'deploy.sh');
@@ -185,7 +185,7 @@ export function createServer() {
     ...Object.fromEntries(
       PASSED.filter((name) => process.env[name] !== undefined).map((name) => [name, process.env[name]]),
     ),
-    [pathName]: [bin, dirname(BASH), process.env[pathName] ?? ''].join(delimiter),
+    [pathName]: scriptSearchPath({ bash: BASH, first: [bin] }),
     FAKE_SERVER_CTL: posix(ctl),
     FLOVU_DEPLOY_STATE_DIR: posix(state),
     FLOVU_DEPLOY_ENV_FILE: posix(serverEnv),
