@@ -36,10 +36,15 @@ describe('POST /auth/logout — ends the session', () => {
       });
       expect(out.statusCode).toBe(204);
 
-      // Cookie wird geloescht (abgelaufen / Max-Age=0).
+      // Cookie wird geloescht (abgelaufen / Max-Age=0) — genau das Sitzungs-Cookie, mit den Attributen, die
+      // der Browser für ein __Host-Cookie verlangt, sonst bliebe es stehen.
       const cleared = setCookieString(out.headers['set-cookie']);
-      expect(cleared).toContain('fluvo_session=');
+      expect(cleared.startsWith('__Host-fluvo_session=')).toBe(true);
+      expect(cleared.split('\n')).toHaveLength(1);
       expect(cleared.toLowerCase()).toMatch(/max-age=0|expires=/);
+      expect(cleared).toContain('Secure');
+      expect(cleared).toContain('Path=/');
+      expect(cleared.toLowerCase()).not.toContain('domain=');
 
       // Die Sitzung ist danach ungueltig: eine geschuetzte Anfrage mit demselben Cookie → 401.
       const after = await app.inject({
@@ -62,7 +67,7 @@ describe('POST /auth/logout — ends the session', () => {
       const res = await app.inject({ method: 'POST', url: '/api/auth/logout' });
       expect(res.statusCode).toBe(401);
       const cleared = setCookieString(res.headers['set-cookie']);
-      expect(cleared).toContain('fluvo_session=');
+      expect(cleared).toContain('__Host-fluvo_session=');
       expect(cleared.toLowerCase()).toMatch(/max-age=0|expires=/);
     } finally {
       await app.close();
@@ -81,7 +86,7 @@ describe('POST /auth/logout — ends the session', () => {
       });
       expect(res.statusCode).toBe(401);
       const cleared = setCookieString(res.headers['set-cookie']);
-      expect(cleared).toContain('fluvo_session=');
+      expect(cleared).toContain('__Host-fluvo_session=');
       expect(cleared.toLowerCase()).toMatch(/max-age=0|expires=/);
     } finally {
       await app.close();
@@ -99,7 +104,7 @@ describe('POST /auth/logout — ends the session', () => {
       });
       expect(res.statusCode).toBe(401);
       const cleared = setCookieString(res.headers['set-cookie']);
-      expect(cleared).toContain('fluvo_session=');
+      expect(cleared).toContain('__Host-fluvo_session=');
       expect(cleared.toLowerCase()).toMatch(/max-age=0|expires=/);
     } finally {
       await app.close();

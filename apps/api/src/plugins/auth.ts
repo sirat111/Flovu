@@ -15,7 +15,12 @@ export interface RequestAuth {
   readonly signedInAt: Date;
 }
 
-export const COOKIE_NAME = 'fluvo_session';
+// Praefix __Host- (ADR 0025 Punkt 1, ADR 0063): Test- und Produktions-Adresse liegen unter derselben Domain und
+// sind fuer den Browser dieselbe Site. Mit dem Praefix nimmt der Browser das Cookie nur ohne `Domain`, mit
+// `Secure` und `Path=/` an; es gilt dann nur fuer genau die Adresse, die es gesetzt hat. Der Rest des Namens
+// bleibt `fluvo`, weil er gespeichert ist (ADR 0063). Ein Cookie unter dem frueheren Namen ohne Praefix wird
+// nicht mehr gelesen: das Geraet gilt als nicht angemeldet und meldet sich einmal neu an.
+export const COOKIE_NAME = '__Host-fluvo_session';
 
 // Dieselbe Form, die `signIn` protokolliert.
 export function actorOf(auth: RequestAuth): string {

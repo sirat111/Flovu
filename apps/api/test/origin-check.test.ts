@@ -126,3 +126,71 @@ describe('apps/api origin check on state-changing POSTs', () => {
     }
   });
 });
+
+// Test- und Produktions-Adresse unter derselben Domain sind für den Browser dieselbe Site: SameSite=Strict
+// und `Sec-Fetch-Site: same-site` trennen sie nicht. Die Herkunft muss zum Host passen, sonst 403 — auch
+// zwischen Nachbar-Adressen. Namen unter `.test` sind erfunden.
+describe('origin check between neighbour hosts of the same domain', () => {
+  const TEST_HOST = 'test.flovu.test';
+  const NEIGHBOUR_ORIGIN = 'https://app.flovu.test';
+
+  it.each([
+    { label: 'without Sec-Fetch-Site', extra: {} },
+    { label: 'with Sec-Fetch-Site: same-site', extra: { 'sec-fetch-site': 'same-site' } },
+  ])('rejects a POST from the neighbour origin $label as 403', async ({ extra }) => {
+    const app = buildApp();
+    try {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/orders',
+        headers: { host: TEST_HOST, origin: NEIGHBOUR_ORIGIN, ...extra },
+        payload: {},
+      });
+      expect(res.statusCode).toBe(403);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('rejects the neighbour origin behind the proxy as 403, too', async () => {
+    const app = buildApp({ trustedProxy: '10.154.0.2', publicHost: TEST_HOST });
+    try {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/orders',
+        remoteAddress: '10.154.0.2',
+        headers: {
+          host: TEST_HOST,
+          origin: NEIGHBOUR_ORIGIN,
+          'sec-fetch-site': 'same-site',
+          'x-forwarded-for': '198.51.100.7',
+        },
+        payload: {},
+      });
+      expect(res.statusCode).toBe(403);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('lets the own origin through behind the proxy — no 403', async () => {
+    const app = buildApp({ trustedProxy: '10.154.0.2', publicHost: TEST_HOST });
+    try {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/orders',
+        remoteAddress: '10.154.0.2',
+        headers: {
+          host: TEST_HOST,
+          origin: `https://${TEST_HOST}`,
+          'sec-fetch-site': 'same-origin',
+          'x-forwarded-for': '198.51.100.7',
+        },
+        payload: {},
+      });
+      expect(res.statusCode).toBe(401);
+    } finally {
+      await app.close();
+    }
+  });
+});

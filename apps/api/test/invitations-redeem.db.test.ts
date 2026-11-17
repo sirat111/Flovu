@@ -100,7 +100,7 @@ describe('POST /invitations/redeem — public, token in the body, no session', (
       // Einlösen meldet NICHT an: kein Sitzungs-Cookie.
       const setCookie = res.headers['set-cookie'];
       const cookieStr = Array.isArray(setCookie) ? setCookie.join('\n') : (setCookie ?? '');
-      expect(cookieStr).not.toContain('fluvo_session=');
+      expect(cookieStr).not.toContain('__Host-fluvo_session=');
       // Weder der Einladungs-Token noch der PIN tauchen in der Antwort auf.
       expect(res.body).not.toContain(s.token);
       expect(res.body).not.toContain(PIN);

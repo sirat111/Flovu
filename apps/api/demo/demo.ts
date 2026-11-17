@@ -128,7 +128,7 @@ function setCookieLines(res: Injected): string[] {
   return raw === undefined ? [] : Array.isArray(raw) ? raw : [raw];
 }
 
-// Holt `fluvo_session=<token>` aus dem Set-Cookie-Header — der fertige Cookie-Wert für den nächsten Request.
+// Holt `__Host-fluvo_session=<token>` aus dem Set-Cookie-Header — der fertige Cookie-Wert für den nächsten Request.
 function sessionCookieOf(res: Injected): string {
   const pair = setCookieLines(res)
     .find((l) => l.startsWith(`${COOKIE_NAME}=`))
