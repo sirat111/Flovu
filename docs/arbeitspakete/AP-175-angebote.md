@@ -1,0 +1,68 @@
+# AP-175 · Angebote: Tagespreise und Kombi-Angebote
+
+- **Status:** in Arbeit (Epic, belegt keinen WIP-Platz)
+- **Angelegt:** 2026-11-17 · **Zuletzt geändert:** 2026-11-17
+- **Herkunft:** Auftrag Sirat
+- **Roadmap-Schritt:** 3
+- **Entsteht Code?** ja — von Sirat angesagt am 2026-11-17 (je Scheibe nach Planfreigabe)
+- **Phase:** —
+- **Rang:** 2.9399 — Notwendigkeit: ohne Angebote rechnet die Annahme an Angebotstagen falsche Preise; heute nur über „Gesamtpreis von Hand“
+- **Epic:** —
+- **In Arbeit seit:** — · **Fertig am:** —
+
+## Ziel
+
+> Als Inhaber will ich Angebote mit Tagen, Gerichten und Preis selbst anlegen, damit die Annahme sie automatisch richtig berechnet und passende Kombis vorschlägt.
+
+Ein Angebot hat einen Namen, eine Geltung (jeden Tag, bestimmte Wochentage, Sonntag/Feiertag), ausgewählte Gerichte und einen Preis. Zwei Arten: **Tagespreis** (fester Preis je Gericht einer Gruppe, vom Server automatisch gerechnet) und **Kombi** (mehrere Gerichte zu einem Gesamtpreis, in der Annahme vorgeschlagen oder direkt gewählt).
+
+**Vorführung:** Sirat legt im Inhaber-Bereich ein Angebot an und sieht in der Annahme am passenden Tag den Angebotspreis auf Bestellzettel und Bon.
+
+## Einordnung
+
+- **Berührt:** [FEST] Regel 3 (ein Eingang), Regel 5 (Preise sind Code), Regel 9 (eine Speisekarte) — Angebote liegen deshalb im Kern, nicht in einem Modul; ADR 0022 (eingefrorene Zeilen), ADR 0048 (Gesamtpreis von Hand bleibt). Neue Fragen: Feiertage (woher), Steueraufteilung bei Kombis.
+- **Business Brain:** kein Bezug geprüft; Angebote stehen nicht im Briefing — `architect` liest gegen (ADR-Entwurf 0065).
+- **Nicht Teil dieses Pakets:** Gutscheine, Rabatt in Prozent, Kundenkarten, Angebote im Voice-Prompt (folgt mit dem KI-Modul über denselben Kern-Weg).
+
+## Festgelegt von Sirat (2026-11-17)
+
+- Es zählt der Tag, an dem das Essen rausgeht (Vorbestellung: Tag der Wunschzeit), gerechnet als Betriebstag: 00:30 Uhr nach einem Samstagabend ist noch Samstag.
+- Geltung einstellbar: jeden Tag, einzelne Wochentage, Sonntag/Feiertag.
+- Tagespreis rechnet automatisch; Kombi wird in der Annahme vorgeschlagen.
+- Feiertage trägt der Inhaber selbst als Datum ein; keine Liste je Bundesland im Code.
+
+## Bauannahmen (von Sirat nicht widersprochen, noch nicht ausdrücklich bestätigt)
+
+- Extras kommen beim Tagespreis normal obendrauf.
+- Angebote gelten für alle Bestellarten, je Angebot einschränkbar.
+- Treffen mehrere Angebote zu, gewinnt der günstigere Preis.
+- Gebuchte Positionen behalten ihren Preis bei späterer Änderung.
+
+## Scheiben
+
+| # | AP | Inhalt | Status |
+|---|---|---|---|
+| S1 | [AP-176](AP-176-angebote-tagespreis-kern.md) | Kern: Tagespreis (Tabellen, Preisregel, eingefrorener Angebotsname) | in Arbeit |
+| S2 | — | Inhaber: Seite „Angebote“ (Prototyp zuerst, dann Kern-Befehle, Routen, Oberfläche) | offen |
+| S3 | — | Annahme: Angebotspreis in Karte, Bestellzettel, Bon | offen |
+| S4 | — | Kern: Kombi-Angebote (Bestandteile, Gesamtpreis, inklusive Beläge) | offen |
+| S5 | — | Inhaber: Kombi anlegen | offen |
+| S6 | — | Annahme: Kombi vorschlagen und direkt wählen | offen |
+| S7 | — | Feiertage als Geltung: Inhaber pflegt die Tage | offen |
+
+## Mitzunehmen in S2 (aus der Prüfung von AP-176)
+
+- Schreibrechte der Laufzeitrolle auf `offers` und `offer_items` kommen mit den Befehlen; dann wieder testen: genau die erlaubten Spalten änderbar, Art/Auswahl/Tenant nicht, Policy greift beim Einfügen unter fremdem Tenant.
+- Der Kern prüft: Größe gehört zur Kategorie, Rolle der Zeile passt zum Modus (`include` nur Liste, `exclude` nur Kategorie), Ausnahme liegt in der Kategorie des Angebots, Überlappung „jede Größe“ und „Größe X“ je Gericht.
+- Wochentage und Bestellarten sortiert schreiben; Bestellarten stehen fest im CHECK (neue Art = neue Migration).
+- S7: „nur am Feiertag“ braucht eine Lockerung von `offers_weekdays_ck` (heute mindestens ein Wochentag).
+
+## Braucht von Sirat
+
+- **Größen im Angebot (vor S2):** gilt ein Angebot für einzelne Gerichte (z. B. Nudeltag) für alle Größen des Gerichts oder nur für eine?
+- **Steuer bei Kombis (vor S4):** Aufteilung des Gesamtpreises auf Essen und Getränk im Verhältnis der Normalpreise — Bestätigung der Steuerberaterin.
+- **Kombi-Details (vor S4):** „max. 4 Beläge“ — welche Beläge zählen, was kostet der fünfte?
+
+## Ergebnis
+
+—
