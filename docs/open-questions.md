@@ -435,9 +435,10 @@ Gesichert wird heute von Hand vor jedem Update (`pnpm db:backup`, `docs/entwickl
 **Fragen an die Steuerberaterin:** Welcher Rhythmus, sobald Bestellungen erfasst werden? Was gilt für nach einem Rückspielen fehlende Bestellungen und eine defekte Datenbank mit Belegen? Später: TSE-Signaturen ohne Bestellung, doppelte Bestellnummern (Q69).
 **Startwerte (ADR 0059/0062, Sirat 2026-11-14/16):** Abzüge täglich und vor jedem Deploy, verschlüsselt zu einem zweiten EU-Anbieter (AVV, Server darf dort nicht löschen); Sperre 14 Tage, Aufbewahrung 30 Tage — alles Einstellungen. Rückspiel-Probe nachts, Alarm auch bei ausbleibendem Lauf; der Testserver probt nur seine eigenen Testdaten. Schritte nach einem Rückspielen (System-Ereignis mit der Lücke, Nummernsprung Q69, Vorfall-Protokoll): Folge-Paket **AP-165**, Pflicht vor dem Pilot-Start.
 **Zusätzlich an die Steuerberaterin:** Reicht für zehn Jahre die laufende Datenbank plus kurzlebige Sicherungen, oder braucht es eine Langzeitablage? Wie werden Bestellungen aus einer Rückspiel-Lücke nacherfasst?
-**Offen bleiben:** Rhythmus laut Steuerberaterin, Anbieter für den zweiten Speicherort samt AVV.
+**Zweiter Ort entschieden (Sirat 2026-11-17):** OVHcloud Object Storage, Standort Deutschland — Sperre COMPLIANCE und Versionen, Löschen per ausdrücklichem Deny sperrbar, `IfNoneMatch: *` dokumentiert, DPA in den Vertragsunterlagen. Vor dem Einsatz: Probelauf des S3-Adapters gegen den echten Speicher (Prüfsumme SHA-256, Sperre beim Start); Löschen auch für den Eigentümer des Speichers ausdrücklich sperren (kein implizites Deny).
+**Offen bleiben:** Rhythmus laut Steuerberaterin; AVV mit OVHcloud abschließen (Q90).
 **Beide Wege offen halten:** Ort und Rhythmus als Einstellung; Löschregister personenfrei.
-**Wer:** Steuerberaterin (GoBD), Sirat (Ort); Löschfragen beim Anwalt (Q10).
+**Wer:** Steuerberaterin (GoBD), Sirat (AVV); Löschfragen beim Anwalt (Q10).
 
 ### Q88 · Zusatzstoffe und Allergene an Extras und Wahlen fehlen im Datenmodell
 Allergene stehen nur am Gericht, Zusatzstoffe gar nicht; der Import meldet sie nur als Hinweis.
@@ -449,7 +450,7 @@ Soll „Bestellung anlegen“ am Tablet gesperrt sein, solange die Preisvorschau
 **Wer:** Sirat.
 
 ### Q90 · Dienstleister für den Internet-Betrieb (Unterauftragsverarbeiter)
-[ADR 0059](decisions/0059-pilot-betrieb-server-auslieferung-sicherung.md) bringt neue Dienste: **Hoster** für Produktion und Test (netcup, AVV abgeschlossen 2026-11-14, Unterauftragnehmer Anexia; alle Personendaten), **Wächter von außen** (nur Adresse und Antwortstatus; AVV prüfen), **GitHub Container Registry** (Images ohne Personendaten — kein Auftragsverarbeiter, solange das so bleibt). Zweiter Sicherungsort → Q87, Fehlermeldungen → Q52/Q76.
+[ADR 0059](decisions/0059-pilot-betrieb-server-auslieferung-sicherung.md) bringt neue Dienste: **Hoster** für Produktion und Test (netcup, AVV abgeschlossen 2026-11-14, Unterauftragnehmer Anexia; alle Personendaten), **Wächter von außen** (nur Adresse und Antwortstatus; AVV prüfen), **GitHub Container Registry** (Images ohne Personendaten — kein Auftragsverarbeiter, solange das so bleibt). **Zweiter Sicherungsort** (Sirat 2026-11-17): OVHcloud Object Storage in Deutschland — neuer Unterauftragsverarbeiter (verschlüsselte Sicherungen, kann sie nicht öffnen); AVV abschließen, auf die Liste für Anwalt und Verarbeitungsverzeichnis. Fehlermeldungen → Q52/Q76.
 GitHub und die Zertifikatsstelle sitzen in den USA und sehen keine Kundendaten. **An den Anwalt:** AVV für einen Wächter, der nur Status und Zeit erhält, und für einen Speicher, der die Daten nicht öffnen kann? Was gilt als „EU-Anbieter“? Ist ein Passwort-Manager mit Produktionsschlüsseln Unterauftragsverarbeiter? Aufbewahrung von IP-Adressen in Server-Protokollen (zu Q10)?
 **ADR 0060 (Sirat 2026-11-15):** Der Wächter erhält zusätzlich Fehlernachrichten mit technischen Kennungen ohne Restaurant- oder Personenbezug; der Zustellweg zu Sirat (Mail, Push) trägt dieselben Inhalte. Weitere Fragen an den Anwalt zu den Server-Protokollen mit IDs stehen in ADR 0060.
 **Wer:** Sirat (Wahl, AVV), Anwalt (Liste der Unterauftragsverarbeiter), `compliance-guard`.

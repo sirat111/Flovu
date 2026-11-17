@@ -31,7 +31,7 @@ Dieses Epic sind die Folge-Pakete aus [AP-149](AP-149-pilot-betrieb-server.md). 
 | 2.9393 | [AP-154](AP-154-hinter-dem-tuersteher.md) | fluvo hinter dem Türsteher (Reverse-Proxy) | ja — Sirat 2026-11-15 | fertig (geprüft) 2026-11-16; Prüfung von außen in AP-156 |
 | 2.9394 | [AP-155](AP-155-server-aufstellung.md) | Aufstellung für den Server und Datenbank im Betrieb | ja — Sirat 2026-11-16 | in Arbeit — gemergt ohne Vorführung, Schritt 8 offen |
 | 2.9395 | [AP-156](AP-156-deploy-befehl.md) | Deploy-Befehl und erstes Deployment auf dem Testserver | ja — Sirat 2026-11-16 | freigegeben — wartet auf AP-170 und Domain |
-| 2.9396 | [AP-157](AP-157-sicherung-automatisch.md) | Sicherung automatisch, verschlüsselt, zweiter Ort, Alarm | ja — Sirat 2026-11-15 | blockiert — S0–S6 gemergt; wartet auf Anbieter (Q87), Wächter, Server |
+| 2.9396 | [AP-157](AP-157-sicherung-automatisch.md) | Sicherung automatisch, verschlüsselt, zweiter Ort, Alarm | ja — Sirat 2026-11-15 | blockiert — S0–S6 gemergt; Speicher gewählt (OVHcloud), wartet auf AVV, Wächter, Server |
 | 2.93965 | [AP-165](AP-165-nach-dem-rueckspielen.md) | Schritte nach einem Rückspielen | ja — Ansage steht aus | vorgeschlagen |
 | 2.9397 | [AP-158](AP-158-waechter-von-aussen.md) | Wächter von außen und Notfallplan | nein | vorgeschlagen — Dienst nicht gewählt (Q90) |
 | 2.9398 | [AP-159](AP-159-produktions-start.md) | Produktions-Server und Pilot-Restaurant | nein | vorgeschlagen |
@@ -51,7 +51,7 @@ Reihenfolge wie nummeriert. AP-152 bis AP-158 laufen auf dem Testserver ohne ech
 
 - Entschieden am 2026-11-14 ([ADR 0059](../decisions/0059-pilot-betrieb-server-auslieferung-sicherung.md)): netcup, Docker Compose mit eigenem Befehl. Offen: Anbieter für Sicherungsspeicher und Wächter.
 - Erledigt: Konto und AVV beim Hoster, ein Server steht (zunächst als Testserver). Offen: Domain.
-- Offen und für den Fortgang entscheidend (Stand 2026-11-16): Domain (AP-152, AP-156), Anbieter für den Sicherungsspeicher samt AVV (Q87, AP-157), Wächter-Dienst (Q90, AP-158).
+- Offen und für den Fortgang entscheidend (Stand 2026-11-16): Domain (AP-152, AP-156), AVV für den Sicherungsspeicher (OVHcloud gewählt 2026-11-17; Q87, Q90, AP-157), Wächter-Dienst (Q90, AP-158).
 
 ## Ergebnis
 

@@ -1,7 +1,7 @@
 # AP-157 · Sicherung automatisch, verschlüsselt, zweiter Ort, Alarm
 
 - **Status:** blockiert
-- **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-11-16
+- **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-11-17
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (vor dem Pilot)
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-15
@@ -74,7 +74,8 @@ Jetzt baubar: S0 bis S6. Neue Abhängigkeiten zur Entscheidung: Programm `age` z
 ## Braucht von Sirat
 
 - Erledigt: Code-Ansage und Plan (2026-11-15), Vorführung S0–S6 (2026-11-16).
-- Offen und blockierend: zweiter Sicherungsort samt AVV und Antwort der Steuerberaterin zum Rhythmus (Q87); Wächter-Dienst für die Alarm-Nachricht (AP-158, Q90); Testserver mit Domain (AP-156).
+- Erledigt 2026-11-17: zweiter Sicherungsort gewählt — OVHcloud Object Storage, Standort Deutschland (Q87, ADR 0062 Nachtrag).
+- Offen und blockierend: AVV mit OVHcloud (Q90) und Antwort der Steuerberaterin zum Rhythmus (Q87); Wächter-Dienst für die Alarm-Nachricht (AP-158, Q90, noch nicht gewählt); Testserver mit Domain (AP-156).
 
 ## Ergebnis
 
@@ -90,7 +91,7 @@ Abweichungen und Funde:
 **Stand 2026-11-16: blockiert.** S0–S6 sind gemergt (#180) und von Sirat bestätigt; S7 (Einbindung in die Aufstellung) ist mit AP-155 (#183) erledigt. Nicht `fertig`, weil vier Kriterien und die vereinbarte Vorführung genau das sind, was fehlt: Ablage am echten zweiten Ort, Alarm an Sirat, Schlüssel bei Sirat, Ernstfall-Übung (S8). Bisher hat keine Sicherung einen Server verlassen; „fertig“ würde das größte Pilot-Risiko (Bestellungen gibt es nur einmal) als gelöst zeigen. Belegt keinen WIP-Platz.
 
 **Weiter geht es, sobald:**
-- Anbieter für den zweiten Ort samt AVV gewählt ist (Q87) → Kriterien „Speicher mit Versionen und Sperre“ und „Schlüssel bei Sirat“;
+- der AVV mit OVHcloud steht (Anbieter gewählt 2026-11-17, Q87/Q90) und der Probelauf gegen den echten Speicher grün ist (Prüfsumme SHA-256 mit `requestChecksumCalculation: "WHEN_REQUIRED"`, Sperre COMPLIANCE, Versionen, Löschen auch für den Eigentümer per ausdrücklichem Deny gesperrt) → Kriterien „Speicher mit Versionen und Sperre“ und „Schlüssel bei Sirat“;
 - der Wächter läuft ([AP-158](AP-158-waechter-von-aussen.md)) → Kriterium „Fehlschlag erzeugt Nachricht“;
 - der Testserver mit dem ersten Deployment steht ([AP-156](AP-156-deploy-befehl.md)) → S8 Ernstfall-Übung mit Stoppuhr.
 
