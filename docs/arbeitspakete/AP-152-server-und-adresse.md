@@ -1,14 +1,14 @@
 # AP-152 · Testserver und Adresse bereitstellen
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-11-14
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-11-17
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (vor dem Pilot)
 - **Entsteht Code?** nein
 - **Phase:** —
 - **Rang:** 2.9391 — Notwendigkeit: ohne Server und Domain kann nichts ausgeliefert werden
 - **Epic:** AP-151
-- **In Arbeit seit:** 2026-11-14 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-14 · **Fertig am:** 2026-11-17
 
 ## Ziel
 
@@ -28,13 +28,13 @@ Am Ende steht ein Linux-Server mit Docker, erreichbar unter einer Test-Adresse, 
 
 ## Abnahmekriterien
 
-- [ ] Anmeldung am Server nur mit Schlüssel, nicht mit Passwort
-- [ ] Von außen offen sind nur die Ports für Web (80, 443) und der Verwaltungszugang; geprüft von außen, auch für von Docker veröffentlichte Ports
-- [ ] Sicherheits-Updates laufen automatisch
-- [ ] Die Test-Adresse zeigt auf den Server
-- [ ] Die Einrichtung steht als wiederholbare Anleitung in `docs/entwicklung.md` oder einer Betriebsseite, ohne Geheimnisse
-- [ ] Eigener Betriebs-Nutzer statt direktem Root-Zugang; der Schlüssel für den Zugang hat eine Passphrase (heute: nur root, Schlüssel ohne Passphrase)
-- [ ] Zwei-Faktor-Anmeldung bei Hoster und Domain-Anbieter, CAA-Eintrag, Neustart-Fenster für Updates außerhalb der Öffnungszeit, Zeitabgleich, feste Aufbewahrung der Server-Protokolle; die Prüfung von außen läuft auch über IPv6 (ADR 0059)
+- [x] Anmeldung am Server nur mit Schlüssel, nicht mit Passwort — geprüft (`sshd -T`)
+- [ ] Von außen offen sind nur die Ports für Web (80, 443) und der Verwaltungszugang; geprüft von außen, auch für von Docker veröffentlichte Ports — teilweise: über IPv4 nur 22 offen, auf dem Server wartet nur SSH; IPv6 und Docker-Ports erst nach dem ersten Ausliefern, in AP-156
+- [x] Sicherheits-Updates laufen automatisch — geprüft
+- [x] Die Test-Adresse zeigt auf den Server — geprüft (test.flovu.de, A und AAAA)
+- [x] Die Einrichtung steht als wiederholbare Anleitung in `docs/entwicklung.md` oder einer Betriebsseite, ohne Geheimnisse — `docs/entwicklung.md` „Einmalig auf einem neuen Server“, dazu `deploy/server/host/setup-host.sh` und `sshd-flovu.conf`
+- [x] Eigener Betriebs-Nutzer statt direktem Root-Zugang; der Schlüssel für den Zugang hat eine Passphrase — geprüft: `flovu` kommt hinein, root wird abgewiesen
+- [x] Zwei-Faktor-Anmeldung bei Hoster und Domain-Anbieter, CAA-Eintrag, Neustart-Fenster für Updates außerhalb der Öffnungszeit, Zeitabgleich, feste Aufbewahrung der Server-Protokolle; die Prüfung von außen läuft auch über IPv6 (ADR 0059) — 2FA von Sirat bestätigt, CAA geprüft, Neustart 04:00, Zeitabgleich und 14 Tage Protokolle geprüft; IPv6 siehe oben
 
 ## Team
 
@@ -46,8 +46,8 @@ Am Ende steht ein Linux-Server mit Docker, erreichbar unter einer Test-Adresse, 
 ## Braucht von Sirat
 
 - Erledigt 2026-11-14: Server bestellt, AVV mit dem Hoster abgeschlossen.
-- Offen: Domain (hängt an Q60, sonst neutrale Domain); Zustimmung zu jedem Befehl, der den Server verändert — Jarvis zeigt ihn vorher.
+- Erledigt 2026-11-17: Domain flovu.de, Zwei-Faktor-Anmeldung, Einrichtung am Server (Sirat hat jeden Befehl selbst ausgeführt).
 
 ## Ergebnis
 
-—
+Testserver abgesichert (2026-11-17): Betriebs-Nutzer `flovu` mit Schlüssel samt Passphrase, root gesperrt, Docker protokolliert über journald (14 Tage, 2 GB), Neustart nach Updates um 04:00, Rechnername `flovu-test`, Firewall nur 22/80/443. Offen und an AP-156 übergeben: Prüfung von außen über IPv6 und nach dem ersten Ausliefern. Der alte Schlüssel ohne Passphrase öffnet den Server nicht mehr.
