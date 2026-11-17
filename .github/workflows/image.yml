@@ -1,6 +1,8 @@
-# Baut und prüft das Image (ADR 0059 Frage 3); den Ablauf selbst enthält image-build.yml.
+# Baut und prüft die Images app, ops und backup (ADR 0059 Frage 3, ADR 0062); den Ablauf selbst enthält
+# image-build.yml.
 #
-#   Pull Request  nur wenn er das Image berührt: bauen und prüfen, nichts hochladen, keine Anmeldung.
+#   Pull Request  nur wenn er ein Image berührt (auch das Sicherungsprogramm unter apps/backup): bauen und
+#                 prüfen, nichts hochladen, keine Anmeldung.
 #   main          nach jedem Merge mit Code: erst `pnpm check` und `pnpm audit` (ci.yml), dann bauen,
 #                 prüfen und genau die geprüften Images unter der Commit-Kennung in die private GitHub
 #                 Container Registry laden; der Digest steht im Protokoll und in der Zusammenfassung.
@@ -22,6 +24,7 @@ on:
       - .github/workflows/image-build.yml
       - apps/api/demo/enable-ts.mjs
       - apps/api/demo/ts-extension-resolver.mjs
+      - 'apps/backup/**'
       - 'docker/postgres/init/**'
       - 'tools/image-check/**'
   push:

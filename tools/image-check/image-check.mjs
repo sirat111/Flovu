@@ -1,6 +1,6 @@
 // Prüft ein gebautes Image, ohne Docker: Dateiliste, Inhalt nach Schlüsseln, Dateien außerhalb von /app,
-// Laufzeit-Einstellungen, Bau-Verlauf, Migrations-Journal und Ziel-Datenbank (ADR 0059 Frage 3). Rein,
-// damit die Regeln ohne Image testbar sind; das Einsammeln macht cli.mjs.
+// Laufzeit-Einstellungen, Bau-Verlauf, Migrations-Journal und Ziel-Datenbank (ADR 0059 Frage 3; Ziel
+// `backup`: ADR 0062). Rein, damit die Regeln ohne Image testbar sind; das Einsammeln macht cli.mjs.
 //
 // Feste Regeln: Namen und Ordner werden ohne Groß-/Kleinschreibung verglichen; freigegeben wird ein
 // konkreter Ort, kein „irgendwo darunter“; dieselben Muster stehen in .dockerignore.
@@ -9,7 +9,7 @@
 // Symbol-PNG) erkennt eine Prüfung nach Ort und Dateiart nicht. Die Schlüssel-Suche fängt nur bekannte
 // Schlüsselformen; alles andere fängt nur das Review.
 
-export const TARGETS = ['app', 'ops'];
+export const TARGETS = ['app', 'ops', 'backup'];
 
 // Die Workspace-Pakete, die das Server-Image installiert (ein Einheitstest gleicht sie mit
 // pnpm-workspace.yaml ab). Nur an diesen Orten und an der Wurzel liegt ein node_modules-Ordner.
@@ -22,7 +22,7 @@ export const WORKSPACE_PACKAGES = [
   'packages/modules/printing',
 ];
 
-// Entwicklungswerkzeuge gehören nicht ins Programm-Image. Im Umbau-Image `ops` ist die volle
+// Entwicklungswerkzeuge gehören weder ins Programm- noch ins Sicherungs-Image. Im Umbau-Image `ops` ist die volle
 // Werkzeug-Installation erlaubt, weil drizzle-kit dort die Migrationen ausführt.
 const DEV_TOOLS = new Set([
   'typescript',
@@ -114,9 +114,30 @@ const ALLOWED = {
     /^packages\/db\/drizzle\.config\.ts$/,
     /^apps\/api\/ops\/[^/]+\.ts$/,
   ],
+  // Das Sicherungs-Image enthält nur sein Programm (ADR 0062): keine gemeinsamen Pakete, keinen Server,
+  // keine Migrationen. Die Abfragen haben einen festen Ort.
+  backup: [
+    /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$/,
+    /^apps\/backup\/package\.json$/,
+    new RegExp(`^apps/backup/src/${SOURCE_TREE}$`),
+    /^apps\/backup\/src\/database\/sql\/[^/]+\.sql$/,
+  ],
 };
 
-const NODE_MODULES = new RegExp(`^(?:${WORKSPACE}/)?node_modules(?:/|$)`);
+// Die Orte echter Installationen je Ziel: die Wurzel und die installierten Workspace-Pakete.
+const SERVER_NODE_MODULES = new RegExp(`^(?:${WORKSPACE}/)?node_modules(?:/|$)`);
+const NODE_MODULES = {
+  app: SERVER_NODE_MODULES,
+  ops: SERVER_NODE_MODULES,
+  backup: /^(?:apps\/backup\/)?node_modules(?:\/|$)/,
+};
+
+const allowedFor = (target) =>
+  target === 'backup'
+    ? ALLOWED.backup
+    : target === 'ops'
+      ? [...ALLOWED.common, ...ALLOWED.ops]
+      : ALLOWED.common;
 
 // Überall verboten, auch in node_modules.
 const BACKUP_FILE = /\.(?:dump|backup|bak|pgdump)(?:\.[^/]*)?$|\.sql\.(?:gz|xz|bz2|zst)$/;
@@ -153,9 +174,9 @@ function isForbidden(path, target) {
   const base = segments.at(-1) ?? '';
   if (segments.some((s) => ENV_FILE.test(s) || s === '.git')) return true;
   if (BACKUP_FILE.test(base) || KEY_FILE.test(base)) return true;
-  if (NODE_MODULES.test(relative)) {
+  if (NODE_MODULES[target].test(relative)) {
     if (DATA_FILE.test(base)) return true;
-    return target === 'app' && packageNames(segments).some((name) => DEV_TOOLS.has(name));
+    return target !== 'ops' && packageNames(segments).some((name) => DEV_TOOLS.has(name));
   }
   // Ein node_modules-Ordner an anderer Stelle ist nie eine echte Installation.
   if (segments.includes('node_modules')) return true;
@@ -163,8 +184,7 @@ function isForbidden(path, target) {
   if (segments.some((s) => s.startsWith('.'))) return true;
   // Fremde Pakete bringen eigene Tests mit; geprüft werden nur die Ordner von fluvo.
   if (isTestPath(relative)) return true;
-  const allowed = target === 'ops' ? [...ALLOWED.common, ...ALLOWED.ops] : ALLOWED.common;
-  return !allowed.some((pattern) => pattern.test(relative));
+  return !allowedFor(target).some((pattern) => pattern.test(relative));
 }
 
 /** Alle verbotenen Pfade in der Reihenfolge der Eingabe; unbekanntes Ziel wirft. */
@@ -214,6 +234,8 @@ export const KEY_PATTERNS = [
   'gh[opsu]_[0-9A-Za-z]{20,}',
   'github_pat_[0-9A-Za-z_]{20,}',
   'AKIA[0-9A-Z]{16}',
+  // Privater age-Schlüssel: öffnet die Sicherungen und gehört nie in ein Image (ADR 0062).
+  'AGE-SECRET-KEY-1[0-9A-Z]{50,}',
   // Verbindungs-URL mit Passwort (name:passwort@).
   '(postgres|postgresql|mysql|mongodb|redis|amqp)://[^/:@ ]+:[^/@ ]+@',
   // Anbieter-Schlüssel der Form live_… oder test_… mit mindestens 30 Zeichen, nicht als Wortende.
@@ -303,10 +325,74 @@ export function diffOutsideApp(base, image, expectedRemoved) {
   return changes;
 }
 
-/** Das gepinnte Basis-Image aus `ARG NODE_IMAGE=…`; ohne Digest wirft es. */
-export function baseImageFromDockerfile(text) {
-  const match = /^ARG NODE_IMAGE=(\S+@sha256:[0-9a-f]+)\s*$/m.exec(text);
-  if (match === null) throw new Error('Dockerfile: ARG NODE_IMAGE mit Digest fehlt.');
+// Was der Bau des Ziels `backup` außerhalb von /app gegenüber dem PostGIS-Image ändern darf
+// (Dockerfile): Node aus dem Node-Image, der Sicherungsordner, das Paket age samt der Buchhaltung von
+// dpkg und apt, und die entfernte Paketquelle von PostgreSQL. Neue Einträge mit Art, Rechten,
+// Eigentümer und Gruppe; die Dateien der Buchhaltung bekommen neuen Inhalt, behalten aber ihre Rechte.
+export const BACKUP_OUTSIDE_APP = {
+  added: {
+    '/usr/local/bin/node': 'f 755 root root',
+    '/backups': 'd 700 postgres postgres',
+    '/usr/bin/age': 'f 755 root root',
+    '/usr/bin/age-keygen': 'f 755 root root',
+    '/usr/share/doc/age': 'd 755 root root',
+    '/usr/share/doc/age/copyright': 'f 644 root root',
+    '/var/lib/dpkg/info/age.list': 'f 644 root root',
+    '/var/lib/dpkg/info/age.md5sums': 'f 644 root root',
+  },
+  rewritten: [
+    '/var/lib/dpkg/status',
+    '/var/lib/dpkg/status-old',
+    '/var/lib/dpkg/lock',
+    '/var/lib/dpkg/triggers/Lock',
+    '/var/lib/apt/extended_states',
+    '/var/log/apt/eipp.log.xz',
+    '/var/log/apt/history.log',
+    '/var/log/apt/term.log',
+    '/var/log/dpkg.log',
+  ],
+  removed: ['/etc/apt/sources.list.d/pgdg.list'],
+};
+
+const kind = (meta) => meta.split(' ').slice(0, 4).join(' ');
+
+/**
+ * Unterschiede außerhalb von /app, die `expected` nicht erklärt: neue Einträge außerhalb der Liste,
+ * erwartete mit anderer Art, Rechten, Eigentümer oder Gruppe (`abweichend`) oder ohne Eintrag (`fehlt`),
+ * geänderte außerhalb der Buchhaltung oder mit neuen Rechten, unerwartet entfernte und gebliebene, die
+ * entfernt sein sollten (`nicht entfernt`).
+ */
+export function outsideAppChanges(base, image, expected) {
+  const findings = [];
+  for (const change of diffOutsideApp(base, image, expected.removed)) {
+    const { path } = change;
+    const meta = image.get(path);
+    if (change.change === 'neu' && path in expected.added) {
+      if (kind(meta) !== expected.added[path]) findings.push({ path, change: 'abweichend' });
+    } else if (change.change === 'geändert' && expected.rewritten.includes(path)) {
+      if (kind(meta) !== kind(base.get(path))) findings.push(change);
+    } else {
+      findings.push(change);
+    }
+  }
+  for (const path of Object.keys(expected.added)) {
+    if (!image.has(path)) findings.push({ path, change: 'fehlt' });
+  }
+  for (const path of expected.removed) {
+    if (image.has(path)) findings.push({ path, change: 'nicht entfernt' });
+  }
+  return findings;
+}
+
+// Das Basis-Image je Ziel: `backup` baut auf dem Datenbank-Image auf, `app` und `ops` auf Node.
+const BASE_IMAGE_ARG = { app: 'NODE_IMAGE', ops: 'NODE_IMAGE', backup: 'POSTGIS_IMAGE' };
+
+/** Das gepinnte Basis-Image des Ziels aus `ARG NODE_IMAGE=…` bzw. `ARG POSTGIS_IMAGE=…`; ohne Digest wirft es. */
+export function baseImageFromDockerfile(text, target = 'app') {
+  const arg = BASE_IMAGE_ARG[target];
+  if (arg === undefined) throw new Error(`Unbekanntes Ziel. Erlaubt: ${TARGETS.join(', ')}.`);
+  const match = new RegExp(`^ARG ${arg}=(\\S+@sha256:[0-9a-f]+)\\s*$`, 'm').exec(text);
+  if (match === null) throw new Error(`Dockerfile: ARG ${arg} mit Digest fehlt.`);
   return match[1];
 }
 
@@ -345,6 +431,30 @@ function isSecretName(name) {
   return upper.split(/[^A-Z0-9]+/).some((word) => SECRET_WORDS.has(word));
 }
 
+// Vom PostGIS-Basis-Image geerbt und für das Ziel `backup` geduldet: Angaben zur Version und zum
+// Datenverzeichnis, kein Zugang. Die Freigabe von 5432/tcp und das Volume des Datenverzeichnisses lassen
+// sich im Dockerfile nicht zurücknehmen; im Container läuft kein Postgres, und die Server-Aufstellung
+// veröffentlicht keinen Port (ADR 0062 D6).
+const BACKUP_INHERITED_ENV = new Set(['PG_MAJOR', 'PG_VERSION', 'PGDATA']);
+const BACKUP_INHERITED_PORTS = new Set(['5432/tcp']);
+const BACKUP_INHERITED_VOLUMES = new Set(['/var/lib/postgresql/data']);
+// Einstellungen des Sicherungsprogramms und TLS zur Datenbank kommen aus der Umgebung des Servers.
+const BACKUP_SETTINGS = /^FLUVO_(?:BACKUP|PG_TLS)(?:_|$)/;
+const BACKUP_ENTRYPOINT = ['node', 'apps/backup/src/main.ts'];
+// Ohne Befehl beim Start läuft der Zeitplan (ADR 0062 D5); der Befehl der Basis startete Postgres.
+const BACKUP_CMD = ['serve'];
+
+const sameList = (actual, expected) =>
+  Array.isArray(actual) &&
+  actual.length === expected.length &&
+  actual.every((item, i) => item === expected[i]);
+
+function forbiddenEnvName(name, target) {
+  if (target !== 'backup') return isSecretName(name);
+  if (BACKUP_INHERITED_ENV.has(name)) return false;
+  return isSecretName(name) || BACKUP_SETTINGS.test(name);
+}
+
 /**
  * Regelverstöße der Image-Einstellungen (`docker image inspect` → `Config`). Jeder Fund nennt höchstens
  * den Namen einer Variablen, nie ihren Wert.
@@ -352,7 +462,12 @@ function isSecretName(name) {
 export function checkImageConfig(config, target) {
   const violations = [];
   const user = (config.User ?? '').split(':')[0] ?? '';
-  if (user === '' || ROOT_USERS.has(user.toLowerCase())) {
+  if (target === 'backup') {
+    // Der Nutzer des Datenbank-Images: Ihm gehört /backups im Image.
+    if (!['postgres', 'postgres:postgres'].includes(config.User ?? '')) {
+      violations.push({ rule: 'user', message: 'Sicherungs-Image muss als postgres laufen.' });
+    }
+  } else if (user === '' || ROOT_USERS.has(user.toLowerCase())) {
     violations.push({
       rule: 'user',
       message: 'Image läuft als root; USER auf einen Nutzer ohne Root setzen.',
@@ -364,7 +479,7 @@ export function checkImageConfig(config, target) {
   for (const entry of config.Env ?? []) {
     const at = entry.indexOf('=');
     const name = at === -1 ? entry : entry.slice(0, at);
-    if (isSecretName(name)) {
+    if (forbiddenEnvName(name, target)) {
       violations.push({
         rule: 'env',
         name,
@@ -376,17 +491,38 @@ export function checkImageConfig(config, target) {
   if (Array.isArray(config.OnBuild) && config.OnBuild.length > 0) {
     violations.push({ rule: 'onbuild', message: 'Image trägt ONBUILD-Anweisungen.' });
   }
-  if (config.Volumes && Object.keys(config.Volumes).length > 0) {
+  const volumes = Object.keys(config.Volumes ?? {});
+  const tolerated = target === 'backup' ? BACKUP_INHERITED_VOLUMES : new Set();
+  if (volumes.some((volume) => !tolerated.has(volume))) {
     violations.push({ rule: 'volumes', message: 'Image legt Volumes an.' });
   }
-  // Das Programm-Image läuft im Betrieb: kein Testkennzeichen, das Standard-Datenbanken freischaltet.
-  if (target === 'app') {
+  // Das Programm- und das Sicherungs-Image laufen im Betrieb: kein Testkennzeichen, das
+  // Standard-Datenbanken freischaltet.
+  if (target === 'app' || target === 'backup') {
     const env = config.Env ?? [];
     if (!env.includes('NODE_ENV=production')) {
       violations.push({ rule: 'node_env', message: 'NODE_ENV muss production sein.' });
     }
     if (env.some((entry) => entry === 'VITEST' || entry.startsWith('VITEST='))) {
       violations.push({ rule: 'vitest', message: 'VITEST darf nicht gesetzt sein.' });
+    }
+  }
+  if (target === 'backup') {
+    const ports = Object.keys(config.ExposedPorts ?? {});
+    if (ports.some((port) => !BACKUP_INHERITED_PORTS.has(port))) {
+      violations.push({
+        rule: 'ports',
+        message: 'Sicherungs-Image gibt einen Port frei (geduldet nur das geerbte 5432/tcp).',
+      });
+    }
+    if (!sameList(config.Entrypoint, BACKUP_ENTRYPOINT)) {
+      violations.push({
+        rule: 'entrypoint',
+        message: `Einstieg muss ${JSON.stringify(BACKUP_ENTRYPOINT)} sein.`,
+      });
+    }
+    if (!sameList(config.Cmd, BACKUP_CMD)) {
+      violations.push({ rule: 'cmd', message: `Befehl muss ${JSON.stringify(BACKUP_CMD)} sein.` });
     }
   }
   return violations;
@@ -424,6 +560,22 @@ export function historyFindings(steps, labels) {
       .filter(([key, value]) => findKeyMaterial(`${key}=${value}`))
       .map(([key]) => key),
   };
+}
+
+/**
+ * Die Bau-Schritte über dem Basis-Image (jüngster zuerst, wie `docker history`). Der Verlauf eines
+ * fremden Basis-Images trägt eigene Zuweisungen (etwa `PGDATA=` oder `key=` beim Einrichten der
+ * Paketquelle); bewertet wird nur, was der eigene Bau darüber legt. Endet der Verlauf nicht genau mit dem
+ * der Basis, oder liegt kein eigener Schritt darüber, wirft es.
+ */
+export function historyAboveBase(steps, baseSteps) {
+  if (baseSteps.length === 0) throw new Error('Bau-Verlauf der Basis leer — Abfrage gescheitert.');
+  const own = steps.length - baseSteps.length;
+  if (own < 0 || baseSteps.some((step, i) => steps[own + i] !== step)) {
+    throw new Error('Bau-Verlauf: Image baut nicht auf dem erwarteten Basis-Image auf.');
+  }
+  if (own === 0) throw new Error('Bau-Verlauf: kein eigener Schritt über dem Basis-Image.');
+  return steps.slice(0, own);
 }
 
 // Im Programm-Image braucht niemand einen Paketmanager; er lüde nur fremden Code nach.

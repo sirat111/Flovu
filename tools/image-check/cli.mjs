@@ -1,21 +1,27 @@
-// `pnpm check:image <image> <app|ops> [--network <netz>]` — prüft ein gebautes Image (ADR 0059 Frage 3).
+// `pnpm check:image <image> <app|ops|backup> [--network <netz>]` — prüft ein gebautes Image (ADR 0059
+// Frage 3; Ziel backup: ADR 0062).
 //
-//   beide Ziele  Einstellungen (Nutzer, Arbeitsordner, Variablen, ONBUILD, Volumes), Bau-Verlauf und
+//   alle Ziele   Einstellungen (Nutzer, Arbeitsordner, Variablen, ONBUILD, Volumes), Bau-Verlauf und
 //                Labels ohne Zuweisung von Geheimnissen, Dateiliste unter /app, Schlüssel-Suche im Inhalt,
-//                nichts unter /app für `node` beschreibbar, keine Änderung außerhalb von /app gegenüber
-//                dem Basis-Image
+//                nichts unter /app für den Nutzer des Images beschreibbar, außerhalb von /app nur die
+//                erwarteten Ordner beschreibbar und nur die erwarteten Änderungen gegenüber dem Basis-Image
 //   app          kein Paketmanager; Fehlstart ohne Umgebung nennt nur Feldnamen; Start mit migrierter
 //                Datenbank antwortet auf /api/health mit 200 (der Server startet nur, wenn alle Migrationen
 //                angewandt sind — deshalb vorher das Ziel ops prüfen); SIGTERM beendet den Container mit
 //                Exit-Code 0
 //   ops          Migrationen nur laut Journal; läuft nicht als root; `drizzle-kit migrate` fehlerfrei
+//   backup       läuft als postgres mit dem Einstieg des Sicherungsprogramms; Bau-Verlauf nur oberhalb des
+//                PostGIS-Basis-Images bewertet (dessen eigener Verlauf trägt Zuweisungen wie `PGDATA=`);
+//                außerhalb von /app nur Node, /backups, das Paket age und die entfernte Paketquelle von
+//                PostgreSQL; kein Paketmanager von Node; Fehlstart ohne Umgebung nennt nur Feldnamen.
+//                Braucht keine Datenbank und keine Umgebung: Alle Container laufen ohne Netz.
 //
 // Jede Suche hat einen Anker, der in ihrem Ergebnis stehen muss, und ihr Exit-Code wird ausgewertet: Eine
 // gescheiterte Suche bricht ab, statt als „nichts gefunden“ durchzugehen. Jeder angelegte Container wird
 // entfernt, auch bei Fehler, Frist, Strg+C oder SIGTERM.
 //
-// Den Datenbank-Zugang liefert die Umgebung des Aufrufers (PGHOST, PGPORT, PGDATABASE, dazu für app
-// FLUVO_APP_USER/FLUVO_APP_PASSWORD, für ops FLUVO_MIGRATOR_USER/FLUVO_MIGRATOR_PASSWORD). Die Prüfung
+// Den Datenbank-Zugang für app und ops liefert die Umgebung des Aufrufers (PGHOST, PGPORT, PGDATABASE,
+// dazu für app FLUVO_APP_USER/FLUVO_APP_PASSWORD, für ops FLUVO_MIGRATOR_USER/FLUVO_MIGRATOR_PASSWORD). Die Prüfung
 // migriert und startet den Server: Sie bricht vor dem ersten Container ab, wenn PGDATABASE nicht auf
 // `_image_check` endet. An die Container gehen nur diese Namen; ihre Werte erscheinen nie in der Ausgabe.
 // `--network` hängt die Container in das Netz der Datenbank (in der CI: host). Nicht Teil von
@@ -26,6 +32,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { createContainerRegistry, verdict } from './containers.mjs';
 import { DockerTimeout, assertReference as checkReference, docker } from './docker.mjs';
 import {
+  BACKUP_OUTSIDE_APP,
   KEY_PATTERNS,
   TARGETS,
   baseImageFromDockerfile,
@@ -35,9 +42,11 @@ import {
   findForbiddenPaths,
   findPackageManagers,
   findUnjournaledMigrations,
+  historyAboveBase,
   historyFindings,
   keyScanFindings,
   makeRedactor,
+  outsideAppChanges,
   parseFileEntries,
   requireAnchor,
   writableFindings,
@@ -59,7 +68,11 @@ const LISTENING_LINE = 'Server listening at';
 const MAX_LISTED = 50;
 
 const SERVER_ENTRY = '/app/apps/api/src/server.ts';
+// Der Anker jeder Suche unter /app: der Einstieg des Programms, das im Image läuft.
+const ENTRY = { app: SERVER_ENTRY, ops: SERVER_ENTRY, backup: '/app/apps/backup/src/main.ts' };
 const NODE_BINARY = '/usr/local/bin/node';
+// Anker für die Dateien außerhalb von /app im Ziel backup und in seinem Basis-Image, dem Node fehlt.
+const POSTGIS_ENTRYPOINT = '/usr/local/bin/docker-entrypoint.sh';
 const JOURNAL = '/app/packages/db/migrations/meta/_journal.json';
 // Diese Pfade setzt Docker bei jedem Start neu; sie sagen nichts über das Image.
 const RUNTIME_FILES = new Set([
@@ -125,13 +138,15 @@ function assertReference(value, what) {
 function parseArgs(argv) {
   const [image, target, ...rest] = argv;
   if (image === undefined || target === undefined) {
-    throw new Abort('Aufruf: pnpm check:image <image> <app|ops> [--network <netz>]');
+    throw new Abort('Aufruf: pnpm check:image <image> <app|ops|backup> [--network <netz>]');
   }
   if (!TARGETS.includes(target))
     throw new Abort(`Unbekanntes Ziel. Erlaubt: ${TARGETS.join(', ')}.`);
   let network;
   if (rest.length === 2 && rest[0] === '--network') network = assertReference(rest[1], '--network');
   else if (rest.length !== 0) throw new Abort('Unbekannte Option. Erlaubt: --network <netz>.');
+  if (target === 'backup' && network !== undefined)
+    throw new Abort('--network gilt nicht für das Ziel backup: Seine Container laufen ohne Netz.');
   return { image: assertReference(image, 'image'), target, network };
 }
 
@@ -221,17 +236,60 @@ async function preflight(image) {
   return JSON.parse(inspect.stdout);
 }
 
+const SERVER_CONFIG_PASSED =
+  'Einstellungen: Nutzer ohne Root, Arbeitsordner /app, keine Zugangs-Variablen, kein ONBUILD, kein Volume';
+const CONFIG_PASSED = {
+  app: SERVER_CONFIG_PASSED,
+  ops: SERVER_CONFIG_PASSED,
+  backup:
+    'Einstellungen: Nutzer postgres, Arbeitsordner /app, Einstieg und Befehl des Sicherungsprogramms, keine Zugangs-Variablen, kein ONBUILD; vom Basis-Image nur Freigabe 5432/tcp und Volume des Datenverzeichnisses',
+};
+
+function baseImage(target) {
+  try {
+    return baseImageFromDockerfile(
+      readFileSync(new URL('../../Dockerfile', import.meta.url), 'utf8'),
+      target,
+    );
+  } catch (error) {
+    throw new Abort(error.message);
+  }
+}
+
+async function historySteps(image) {
+  const history = await docker(['history', '--no-trunc', '--format', '{{.CreatedBy}}', image]);
+  if (history.code !== 0) throw new Abort('Bau-Verlauf: Abfrage gescheitert.');
+  return records(history.stdout, '\n').map((line) => line.trim());
+}
+
+// `docker history` liest nur, was lokal liegt: Das Basis-Image wird bei Bedarf nach Digest geholt.
+async function ensurePulled(reference) {
+  const present = await docker(['image', 'inspect', '--format', '{{.Id}}', reference]);
+  if (present.code === 0) return;
+  const pulled = await docker(['pull', '--quiet', reference], { timeoutMs: 600_000 });
+  if (pulled.code !== 0) throw new Abort('Basis-Image: Laden gescheitert.');
+}
+
+// Im Ziel backup nur die eigenen Schritte über dem PostGIS-Image; dessen Verlauf ist nicht unser Bau.
+async function ownHistorySteps(image, target) {
+  const steps = await historySteps(image);
+  if (target !== 'backup') return steps;
+  const base = baseImage(target);
+  await ensurePulled(base);
+  const baseSteps = await historySteps(base);
+  try {
+    return historyAboveBase(steps, baseSteps);
+  } catch (error) {
+    throw new Abort(error.message);
+  }
+}
+
 async function checkConfigAndHistory(report, image, config, target) {
   const violations = checkImageConfig(config, target);
   for (const v of violations) report.fail(`Einstellung (${v.rule}): ${v.message}`);
-  if (violations.length === 0)
-    report.pass(
-      'Einstellungen: Nutzer ohne Root, Arbeitsordner /app, keine Zugangs-Variablen, kein ONBUILD, kein Volume',
-    );
+  if (violations.length === 0) report.pass(CONFIG_PASSED[target]);
 
-  const history = await docker(['history', '--no-trunc', '--format', '{{.CreatedBy}}', image]);
-  if (history.code !== 0) throw new Abort('Bau-Verlauf: Abfrage gescheitert.');
-  const steps = records(history.stdout, '\n').map((line) => line.trim());
+  const steps = await ownHistorySteps(image, target);
   let found;
   try {
     found = historyFindings(steps, config.Labels);
@@ -245,11 +303,11 @@ async function checkConfigAndHistory(report, image, config, target) {
   for (const label of found.keyLabels) report.fail(`Label ${label} enthält eine Schlüsselform`);
   if (found.assigned.length + found.keySteps.length + found.keyLabels.length === 0)
     report.pass(
-      `Bau-Verlauf (${steps.length} Schritte) und Labels: keine Zuweisung von Geheimnissen, keine der ${KEY_PATTERNS.length} geprüften Schlüsselformen`,
+      `Bau-Verlauf (${steps.length} ${target === 'backup' ? 'eigene Schritte über dem Basis-Image' : 'Schritte'}) und Labels: keine Zuweisung von Geheimnissen, keine der ${KEY_PATTERNS.length} geprüften Schlüsselformen`,
     );
 }
 
-async function listApp(image) {
+async function listApp(image, target) {
   // Als root, damit kein Ordner wegen fehlender Rechte aus der Liste fällt.
   const out = await search('Dateiliste', ['--user', '0', '--entrypoint', 'find'], image, [
     '/app',
@@ -263,7 +321,7 @@ async function listApp(image) {
     '-print0',
   ]);
   const paths = records(out);
-  anchored(paths, SERVER_ENTRY, 'Dateiliste');
+  anchored(paths, ENTRY[target], 'Dateiliste');
   return paths;
 }
 
@@ -307,20 +365,29 @@ function anchoredWritable(entries, anchor) {
 // schreiben; sonst könnte er etwa seinen eigenen Interpreter ersetzen. /app prüft checkFiles.
 // /run/lock (und /var/lock, der darauf zeigt) ist im Debian-Basis-Image wie /tmp für alle beschreibbar
 // (Sticky-Bit) — ein Ort für Sperrdateien, kein Programm.
-const WRITABLE_OUTSIDE_APP = [
-  '/tmp',
-  '/var/tmp',
-  '/run/lock',
-  '/var/lock',
-  '/home/node',
-  '/proc',
-  '/sys',
-  '/dev',
-  '/app',
-];
+const WRITABLE_OUTSIDE_APP = ['/tmp', '/var/tmp', '/run/lock', '/var/lock', '/proc', '/sys', '/dev', '/app'];
+// Dazu je Ziel das Zuhause des Nutzers; im Sicherungs-Image der Sicherungsordner und die Ordner, die das
+// PostGIS-Basis-Image dem Nutzer postgres gibt (Zuhause samt Datenverzeichnis, Sockets, Einstellungen
+// und Protokoll eines Postgres, das hier nie läuft). Keiner liegt im Suchpfad für Programme.
+const WRITABLE_BY_TARGET = {
+  app: ['/home/node'],
+  ops: ['/home/node'],
+  backup: [
+    '/backups',
+    '/var/lib/postgresql',
+    '/run/postgresql',
+    '/etc/postgresql',
+    '/var/log/postgresql',
+  ],
+};
+const WRITABLE_PASSED = {
+  app: '/tmp, /var/tmp, /run/lock und /home/node',
+  ops: '/tmp, /var/tmp, /run/lock und /home/node',
+  backup: '/tmp, /var/tmp, /run/lock, /backups und den Postgres-Ordnern des Basis-Images',
+};
 
-async function checkWritableOutsideApp(report, image) {
-  const pruned = WRITABLE_OUTSIDE_APP.flatMap((path, i) =>
+async function checkWritableOutsideApp(report, image, target) {
+  const pruned = [...WRITABLE_OUTSIDE_APP, ...WRITABLE_BY_TARGET[target]].flatMap((path, i) =>
     i === 0 ? ['-path', path] : ['-o', '-path', path],
   );
   const out = await search(
@@ -354,11 +421,11 @@ async function checkWritableOutsideApp(report, image) {
   reportPaths(report, 'Für den Nutzer beschreibbar (außerhalb von /app)', writable);
   if (writable.length === 0)
     report.pass(
-      'Außerhalb von /app ist für den Nutzer nichts beschreibbar außer /tmp, /var/tmp, /run/lock und /home/node',
+      `Außerhalb von /app ist für den Nutzer nichts beschreibbar außer ${WRITABLE_PASSED[target]}`,
     );
 }
 
-async function checkKeyMaterial(report, image) {
+async function checkKeyMaterial(report, image, target) {
   // grep -c meldet jede durchsuchte Datei mit ihrer Trefferzahl; Exit-Code 1 heißt „kein Treffer“, 2 Fehler.
   const out = await search(
     'Schlüssel-Suche',
@@ -369,7 +436,7 @@ async function checkKeyMaterial(report, image) {
   );
   let found;
   try {
-    found = keyScanFindings(out, SERVER_ENTRY);
+    found = keyScanFindings(out, ENTRY[target]);
   } catch (error) {
     throw new Abort(error.message);
   }
@@ -380,7 +447,7 @@ async function checkKeyMaterial(report, image) {
     );
 }
 
-async function listOutsideApp(image) {
+async function listOutsideApp(image, anchor) {
   const out = await search(
     'Dateien außerhalb von /app',
     ['--user', '0', '--entrypoint', 'find'],
@@ -418,21 +485,25 @@ async function listOutsideApp(image) {
     ],
   );
   const entries = parseFileEntries(out);
-  anchored([...entries.keys()], NODE_BINARY, 'Dateien außerhalb von /app');
+  anchored([...entries.keys()], anchor, 'Dateien außerhalb von /app');
   for (const path of RUNTIME_FILES) entries.delete(path);
   return entries;
 }
 
-async function checkOutsideApp(report, image, target) {
-  const baseImage = baseImageFromDockerfile(
-    readFileSync(new URL('../../Dockerfile', import.meta.url), 'utf8'),
-  );
-  const [base, own] = [await listOutsideApp(baseImage), await listOutsideApp(image)];
+function changesOutsideApp(base, own, target) {
+  if (target === 'backup') return outsideAppChanges(base, own, BACKUP_OUTSIDE_APP);
   const yarn = [...base.keys()]
     .filter((p) => /^\/opt\/yarn-[^/]+\//.test(p))
     .map((p) => p.split('/').slice(0, 3).join('/'));
   const expected = target === 'app' ? [...REMOVED_IN_APP, ...new Set(yarn)] : [];
-  const changes = diffOutsideApp(base, own, expected);
+  return diffOutsideApp(base, own, expected);
+}
+
+async function checkOutsideApp(report, image, target) {
+  const anchor = target === 'backup' ? POSTGIS_ENTRYPOINT : NODE_BINARY;
+  const base = await listOutsideApp(baseImage(target), anchor);
+  const own = await listOutsideApp(image, anchor);
+  const changes = changesOutsideApp(base, own, target);
   reportPaths(
     report,
     'Außerhalb von /app gegenüber der Basis',
@@ -440,7 +511,9 @@ async function checkOutsideApp(report, image, target) {
   );
   if (changes.length === 0)
     report.pass(
-      `Außerhalb von /app: ${own.size} Dateien und Ordner, nichts gegenüber der Basis verändert (Inhalt, Rechte, Eigentümer)`,
+      target === 'backup'
+        ? `Außerhalb von /app: ${own.size} Dateien und Ordner, gegenüber dem PostGIS-Image nur Node, /backups, das Paket age und die entfernte Paketquelle`
+        : `Außerhalb von /app: ${own.size} Dateien und Ordner, nichts gegenüber der Basis verändert (Inhalt, Rechte, Eigentümer)`,
     );
 }
 
@@ -475,9 +548,11 @@ async function checkJournal(report, image, paths) {
   if (unjournaled.length === 0) report.pass('Migrationen und Snapshots: alle im Journal');
 }
 
-async function checkFailedStart(report, image) {
-  const marker = `kontrollwert-${randomBytes(8).toString('hex')}`;
-  const cases = [
+// Fehlstarts je Ziel: Umgebung, Feldnamen, die die Ausgabe nennen muss, und Befehl beim Start (ohne
+// Angabe der des Images).
+function failedStartCases(target, marker) {
+  if (target === 'backup') return backupFailedStartCases(marker);
+  return [
     { label: 'leere Umgebung', env: [], expect: ['PGHOST', 'FLUVO_APP_PASSWORD'] },
     {
       label: 'ungültige Server-Felder',
@@ -490,11 +565,56 @@ async function checkFailedStart(report, image) {
       expect: ['PGPORT', 'PGHOST'],
     },
   ];
-  for (const c of cases) {
+}
+
+// Das Sicherungsprogramm prüft seine Umgebung beim Start (apps/backup/src/config.ts) und nennt je
+// Problem nur Namen und Regel. Auch ein gültiger Wert (Passwort, Zugangsschlüssel) erscheint nie.
+function backupFailedStartCases(marker) {
+  return [
+    {
+      label: 'leere Umgebung, Zeitplan',
+      env: [],
+      expect: [
+        'FLUVO_BACKUP_DB_HOST',
+        'FLUVO_BACKUP_DB_PASSWORD',
+        'FLUVO_BACKUP_AGE_RECIPIENT',
+        'FLUVO_BACKUP_STORAGE',
+      ],
+    },
+    {
+      label: 'leere Umgebung, Sicherung vor einem Deploy',
+      env: [],
+      command: ['once'],
+      expect: ['FLUVO_BACKUP_DB_HOST', 'FLUVO_BACKUP_PROBE_PASSWORD'],
+    },
+    {
+      label: 'ungültige Felder',
+      env: [
+        `FLUVO_BACKUP_DB_PORT=${marker}`,
+        `FLUVO_BACKUP_AGE_RECIPIENT=${marker}`,
+        `FLUVO_BACKUP_HEARTBEAT_URL=${marker}`,
+      ],
+      expect: ['FLUVO_BACKUP_DB_PORT', 'FLUVO_BACKUP_AGE_RECIPIENT', 'FLUVO_BACKUP_HEARTBEAT_URL'],
+    },
+    {
+      label: 'gültige Geheimnisse, übrige Felder fehlen',
+      env: [
+        `FLUVO_BACKUP_DB_PASSWORD=${marker}`,
+        `FLUVO_BACKUP_PROBE_PASSWORD=${marker}`,
+        `FLUVO_BACKUP_S3_SECRET_ACCESS_KEY=${marker}`,
+      ],
+      expect: ['FLUVO_BACKUP_DB_HOST', 'FLUVO_BACKUP_PROBE_HOST'],
+    },
+  ];
+}
+
+async function checkFailedStart(report, image, target) {
+  const marker = `kontrollwert-${randomBytes(8).toString('hex')}`;
+  for (const c of failedStartCases(target, marker)) {
     const run = await runOnce(
       ['--network', 'none', ...c.env.flatMap((e) => ['-e', e])],
       image,
-      [],
+      c.command ?? [],
       { timeoutMs: FAILED_START_TIMEOUT_MS },
     );
     const output = `${run.stdout}\n${run.stderr}`;
@@ -608,7 +728,21 @@ const report = {
   },
 };
 
+// Das Sicherungs-Image braucht für seine Prüfung keine Datenbank, keine Umgebung und kein Netz.
+async function checkBackup(image) {
+  const config = await preflight(image);
+  await checkConfigAndHistory(report, image, config, 'backup');
+  const paths = await listApp(image, 'backup');
+  await checkFiles(report, image, 'backup', paths);
+  await checkWritableOutsideApp(report, image, 'backup');
+  await checkKeyMaterial(report, image, 'backup');
+  await checkOutsideApp(report, image, 'backup');
+  await checkNoPackageManager(report, image);
+  await checkFailedStart(report, image, 'backup');
+}
+
 async function main(image, target, network) {
+  if (target === 'backup') return checkBackup(image);
   requireEnv(process.env, target === 'app' ? RUNTIME_ENV : MIGRATOR_ENV);
   // Vor dem ersten Container: Diese Prüfung migriert und schreibt.
   const guard = checkThrowawayDatabase(process.env);
@@ -617,14 +751,14 @@ async function main(image, target, network) {
 
   const config = await preflight(image);
   await checkConfigAndHistory(report, image, config, target);
-  const paths = await listApp(image);
+  const paths = await listApp(image, target);
   await checkFiles(report, image, target, paths);
-  await checkWritableOutsideApp(report, image);
-  await checkKeyMaterial(report, image);
+  await checkWritableOutsideApp(report, image, target);
+  await checkKeyMaterial(report, image, target);
   await checkOutsideApp(report, image, target);
   if (target === 'app') {
     await checkNoPackageManager(report, image);
-    await checkFailedStart(report, image);
+    await checkFailedStart(report, image, target);
     await checkHealthAndStop(report, image, network, redact);
   } else {
     await checkJournal(report, image, paths);
