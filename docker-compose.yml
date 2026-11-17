@@ -11,11 +11,11 @@ services:
     environment:
       # Superuser nur für die Ersteinrichtung im Container; die Anwendung nutzt ihn nie.
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt in der lokalen Umgebungsdatei}
-      FLUVO_DB_NAME: ${PGDATABASE:?PGDATABASE fehlt in der lokalen Umgebungsdatei}
-      FLUVO_APP_USER: ${FLUVO_APP_USER:?FLUVO_APP_USER fehlt in der lokalen Umgebungsdatei}
-      FLUVO_APP_PASSWORD: ${FLUVO_APP_PASSWORD:?FLUVO_APP_PASSWORD fehlt in der lokalen Umgebungsdatei}
-      FLUVO_MIGRATOR_USER: ${FLUVO_MIGRATOR_USER:?FLUVO_MIGRATOR_USER fehlt in der lokalen Umgebungsdatei}
-      FLUVO_MIGRATOR_PASSWORD: ${FLUVO_MIGRATOR_PASSWORD:?FLUVO_MIGRATOR_PASSWORD fehlt in der lokalen Umgebungsdatei}
+      FLOVU_DB_NAME: ${PGDATABASE:?PGDATABASE fehlt in der lokalen Umgebungsdatei}
+      FLOVU_APP_USER: ${FLOVU_APP_USER:?FLOVU_APP_USER fehlt in der lokalen Umgebungsdatei}
+      FLOVU_APP_PASSWORD: ${FLOVU_APP_PASSWORD:?FLOVU_APP_PASSWORD fehlt in der lokalen Umgebungsdatei}
+      FLOVU_MIGRATOR_USER: ${FLOVU_MIGRATOR_USER:?FLOVU_MIGRATOR_USER fehlt in der lokalen Umgebungsdatei}
+      FLOVU_MIGRATOR_PASSWORD: ${FLOVU_MIGRATOR_PASSWORD:?FLOVU_MIGRATOR_PASSWORD fehlt in der lokalen Umgebungsdatei}
     ports:
       # Nur lokal erreichbar, nie im Netz.
       - '127.0.0.1:${PGPORT:?PGPORT fehlt in der lokalen Umgebungsdatei}:5432'
@@ -25,7 +25,7 @@ services:
       # Läuft nur beim ersten Start mit leerem Volume.
       - ./docker/postgres/init/20-fluvo-roles.sh:/docker-entrypoint-initdb.d/20-fluvo-roles.sh:ro
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U postgres -d "$${FLUVO_DB_NAME}"']
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U postgres -d "$${FLOVU_DB_NAME}"']
       interval: 5s
       timeout: 3s
       retries: 20

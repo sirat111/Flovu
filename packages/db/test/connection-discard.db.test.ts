@@ -1,9 +1,9 @@
 // Eine Verbindung, damit eine verlorene oder kaputte sofort auffaellt statt von einer zweiten verdeckt zu
 // werden. Client-Limit 600 ms: kurz fuer den Testlauf, das Server-Limit bleibt lang genug fuer normale
 // Abfragen. Beides, BEVOR der erste Zugriff den (lazy) Pool erzeugt.
-process.env['FLUVO_PG_POOL_MAX'] = '1';
-process.env['FLUVO_STATEMENT_TIMEOUT_MS'] = '500';
-process.env['FLUVO_QUERY_TIMEOUT_BUFFER_MS'] = '100';
+process.env['FLOVU_PG_POOL_MAX'] = '1';
+process.env['FLOVU_STATEMENT_TIMEOUT_MS'] = '500';
+process.env['FLOVU_QUERY_TIMEOUT_BUFFER_MS'] = '100';
 
 import { sql } from 'drizzle-orm';
 import type { Client } from 'pg';

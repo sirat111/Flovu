@@ -7,7 +7,7 @@ const reachableDatabase = { ...defaultDeps(), checkDatabase: async () => undefin
 
 // Herkunftsprüfung für zustandsändernde POSTs (ADR 0037 D4), Tiefenstaffelung über SameSite=Strict.
 // 403 NUR bei positivem Fremdherkunfts-Signal: `Origin` ≠ eigene Herkunft (Host-Abgleich oder
-// FLUVO_CORS_ORIGINS), oder `Sec-Fetch-Site: cross-site`. Fehlt das Signal ganz, wird NICHT abgelehnt
+// FLOVU_CORS_ORIGINS), oder `Sec-Fetch-Site: cross-site`. Fehlt das Signal ganz, wird NICHT abgelehnt
 // (Betreiber-Bootstrap/Seed senden keinen Origin). GET/HEAD/OPTIONS sind ausgenommen. Ohne Netz/DB:
 // der 403 greift vor der Verarbeitung; ohne Fremdsignal bleibt es beim 401 der Sitzungsprüfung.
 
@@ -79,7 +79,7 @@ describe('apps/api origin check on state-changing POSTs', () => {
     }
   });
 
-  it('lets a configured FLUVO_CORS_ORIGINS origin through — no 403', async () => {
+  it('lets a configured FLOVU_CORS_ORIGINS origin through — no 403', async () => {
     const app = buildApp({ corsOrigins: new Set(['https://pwa-erfunden.example']) });
     try {
       const res = await app.inject({

@@ -13,6 +13,10 @@ import { fileURLToPath } from 'node:url';
 import { docker } from '../image-check/docker.mjs';
 import { exitCodeFor, scriptFromArgs, THROWAWAY_SCRIPTS } from './throwaway-db.mjs';
 import { runThrowawayCheck } from './workflow.mjs';
+import { assertNoLegacyEnv } from '../legacy-env/legacy-env.mjs';
+
+// Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
+assertNoLegacyEnv(process.env);
 
 const READY_TIMEOUT_MS = 120_000;
 

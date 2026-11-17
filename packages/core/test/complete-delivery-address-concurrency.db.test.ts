@@ -1,7 +1,7 @@
 // Zwei Verbindungen ERZWINGEN, bevor das erste withTenant den (lazy) Pool erzeugt: Mit einer liefen die
 // Transaktionen seriell, und die Zeilensperre wuerde nie belastet. Jede db.test-Datei hat einen eigenen
 // Worker-Prozess.
-process.env['FLUVO_PG_POOL_MAX'] = '2';
+process.env['FLOVU_PG_POOL_MAX'] = '2';
 
 import {
   advanceOrder,

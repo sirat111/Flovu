@@ -38,25 +38,25 @@ Die letzte Adresse ist deine IPv4-Adresse aus `ipconfig`. Ändert der Router sie
 In der lokalen `.env` im Repo-Wurzelordner (nie eingecheckt) diese Zeilen ergänzen:
 
 ```
-FLUVO_HOST=192.168.178.23
-FLUVO_PORT=8443
-FLUVO_TLS_CERT_FILE=C:\Users\<du>\.fluvo-certs\fluvo.pem
-FLUVO_TLS_KEY_FILE=C:\Users\<du>\.fluvo-certs\fluvo-key.pem
+FLOVU_HOST=192.168.178.23
+FLOVU_PORT=8443
+FLOVU_TLS_CERT_FILE=C:\Users\<du>\.fluvo-certs\fluvo.pem
+FLOVU_TLS_KEY_FILE=C:\Users\<du>\.fluvo-certs\fluvo-key.pem
 ```
 
 | Variable | Bedeutung | Standard |
 |---|---|---|
-| `FLUVO_HOST` | Adresse, auf der der Server lauscht. Ohne TLS-Dateien ist nur `127.0.0.1`, `::1` oder `localhost` erlaubt — sonst bricht der Start ab. | `127.0.0.1` |
-| `FLUVO_PORT` | Port | `3000` |
-| `FLUVO_TLS_CERT_FILE`, `FLUVO_TLS_KEY_FILE` | Zertifikat und Schlüssel aus Schritt 2 — beide oder keiner | — (ohne: Klartext nur auf diesem Rechner) |
-| `FLUVO_LOG_LEVEL` | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent` | `info` |
-| `FLUVO_STATIC_DIR` | Ordner der gebauten App | `apps/web-staff/dist` |
-| `FLUVO_TRANSPORT` | `direct` (wie oben) oder `proxy`: fluvo hinter dem Türsteher, Klartext nur im internen Netz ([ADR 0061](decisions/0061-betrieb-hinter-dem-tuersteher.md)). Für die Vorführung am Tablet nicht setzen. | `direct` |
-| `FLUVO_TRUSTED_PROXY` | Nur mit `proxy`: genau eine IP-Adresse des Türstehers. Nur ihm glaubt fluvo die Absender-Adresse; außer ihm und Loopback wird jede Anfrage mit 403 abgewiesen. | — |
-| `FLUVO_ERROR_REPORT_MODE` | Fehler-Meldeweg ([ADR 0060](decisions/0060-fehler-meldeweg-ohne-sentry.md)): `log` (nur Protokoll) oder `watcher` (zusätzlich Nachricht an den Wächter) | `log` |
-| `FLUVO_ERROR_REPORT_URL` | Melde-Adresse beim Wächter, nur `https`, ein Geheimnis — Pflicht bei `watcher` | — |
-| `FLUVO_ERROR_REPORT_CONTENT` | `technical` (feste technische Kennungen) oder `status_only` (nur Status und Zeit) | `technical` |
-| `FLUVO_APP_VERSION`, `FLUVO_PREVIOUS_APP_VERSION` | Fassung des Servers und die vorige; nur diese Fassungen nimmt der Meldeweg von Geräten an | `dev` / — |
+| `FLOVU_HOST` | Adresse, auf der der Server lauscht. Ohne TLS-Dateien ist nur `127.0.0.1`, `::1` oder `localhost` erlaubt — sonst bricht der Start ab. | `127.0.0.1` |
+| `FLOVU_PORT` | Port | `3000` |
+| `FLOVU_TLS_CERT_FILE`, `FLOVU_TLS_KEY_FILE` | Zertifikat und Schlüssel aus Schritt 2 — beide oder keiner | — (ohne: Klartext nur auf diesem Rechner) |
+| `FLOVU_LOG_LEVEL` | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent` | `info` |
+| `FLOVU_STATIC_DIR` | Ordner der gebauten App | `apps/web-staff/dist` |
+| `FLOVU_TRANSPORT` | `direct` (wie oben) oder `proxy`: fluvo hinter dem Türsteher, Klartext nur im internen Netz ([ADR 0061](decisions/0061-betrieb-hinter-dem-tuersteher.md)). Für die Vorführung am Tablet nicht setzen. | `direct` |
+| `FLOVU_TRUSTED_PROXY` | Nur mit `proxy`: genau eine IP-Adresse des Türstehers. Nur ihm glaubt fluvo die Absender-Adresse; außer ihm und Loopback wird jede Anfrage mit 403 abgewiesen. | — |
+| `FLOVU_ERROR_REPORT_MODE` | Fehler-Meldeweg ([ADR 0060](decisions/0060-fehler-meldeweg-ohne-sentry.md)): `log` (nur Protokoll) oder `watcher` (zusätzlich Nachricht an den Wächter) | `log` |
+| `FLOVU_ERROR_REPORT_URL` | Melde-Adresse beim Wächter, nur `https`, ein Geheimnis — Pflicht bei `watcher` | — |
+| `FLOVU_ERROR_REPORT_CONTENT` | `technical` (feste technische Kennungen) oder `status_only` (nur Status und Zeit) | `technical` |
+| `FLOVU_APP_VERSION`, `FLOVU_PREVIOUS_APP_VERSION` | Fassung des Servers und die vorige; nur diese Fassungen nimmt der Meldeweg von Geräten an | `dev` / — |
 
 Die Datenbank-Variablen (`PGHOST`, `PGDATABASE` …) stehen schon in der `.env` (siehe [entwicklung.md](entwicklung.md) §2). Lieber die eigene WLAN-Adresse als `0.0.0.0` eintragen: `0.0.0.0` lauscht auf allen Netzen, auch in einem fremden WLAN.
 
@@ -95,14 +95,14 @@ Einmalig den Test-Browser holen: `pnpm exec playwright install chromium`.
 pnpm test:e2e
 ```
 
-Der Test setzt die Testdaten neu, startet den Server **ohne TLS auf `127.0.0.1:4178`** (anderer Port mit `FLUVO_E2E_PORT`, siehe `docs/entwicklung.md`) und prüft im echten Browser: App lädt, Sicherheitsregeln (CSP) ohne Verstoß, keine Konsolenfehler, Service Worker registriert, Barrierefreiheit nach axe. Er läuft **neben** `pnpm check` und ist vor „fertig“ Pflicht (ADR 0035). Achtung: Auch er setzt die Entwicklungs-Datenbank zurück.
+Der Test setzt die Testdaten neu, startet den Server **ohne TLS auf `127.0.0.1:4178`** (anderer Port mit `FLOVU_E2E_PORT`, siehe `docs/entwicklung.md`) und prüft im echten Browser: App lädt, Sicherheitsregeln (CSP) ohne Verstoß, keine Konsolenfehler, Service Worker registriert, Barrierefreiheit nach axe. Er läuft **neben** `pnpm check` und ist vor „fertig“ Pflicht (ADR 0035). Achtung: Auch er setzt die Entwicklungs-Datenbank zurück.
 
 ## 7. Wenn etwas klemmt
 
 | Bild | Ursache und Abhilfe |
 |---|---|
-| Start bricht ab: „Server-Umgebung ungueltig (pruefe: FLUVO_HOST …)“ | WLAN-Adresse als Host, aber keine TLS-Dateien gesetzt — Schritt 3. |
-| „… pruefe: FLUVO_TLS_KEY_FILE“ | Nur eine der beiden TLS-Variablen gesetzt. |
+| Start bricht ab: „Server-Umgebung ungueltig (pruefe: FLOVU_HOST …)“ | WLAN-Adresse als Host, aber keine TLS-Dateien gesetzt — Schritt 3. |
+| „… pruefe: FLOVU_TLS_KEY_FILE“ | Nur eine der beiden TLS-Variablen gesetzt. |
 | „Gebaute Staff-App fehlt“ | Server direkt ohne Build gestartet — `pnpm serve` baut vorher. |
 | Browser: „Verbindung ist nicht privat“ | Gerät vertraut der Stammstelle nicht (Schritt 4), oder die Adresse fehlt im Zertifikat (Schritt 2 neu). |
 | Zweites Gerät erreicht nichts | Nicht im selben WLAN, Gast-WLAN (Geräte dort oft getrennt) oder Firewall nicht freigegeben. |

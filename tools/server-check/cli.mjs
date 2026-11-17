@@ -5,7 +5,7 @@
 //
 // Die Umgebung für Compose ist erfunden und erkennbar unecht: eigene Images als Platzhalter mit Digest,
 // Geheimnisse aus deploy/server/secrets.example (nur Namen, keine Werte). Werte aus der eigenen Umgebung
-// (FLUVO_*, PG*, COMPOSE_*, DOCKER_*) bleiben außen vor, damit das Ergebnis auf jedem Rechner gleich ist.
+// (FLOVU_* und die alten FLUVO_*, PG*, COMPOSE_*, DOCKER_*) bleiben außen vor, damit das Ergebnis auf jedem Rechner gleich ist.
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +14,9 @@ import { TRAEFIK_IMAGE } from '../proxy-check/proxy-check.mjs';
 import {
   composeFindings,
   daemonJsonFindings,
+  deployFiles,
   journaldFindings,
+  legacyNameFindings,
   pgHbaFindings,
   postgisImageFromDockerfile,
   secretsExampleFindings,
@@ -22,6 +24,10 @@ import {
   subnetsFromCompose,
 } from './server-check.mjs';
 import { composeEnvironment } from './stack-plan.mjs';
+import { assertNoLegacyEnv } from '../legacy-env/legacy-env.mjs';
+
+// Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
+assertNoLegacyEnv(process.env);
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SERVER_DIR = join(ROOT, 'deploy', 'server');
@@ -32,11 +38,11 @@ const placeholder = (name) => `registry.fluvo.test/${name}:0.0.0-check@sha256:${
 
 function composeEnv() {
   return composeEnvironment(withoutDockerOverrides(process.env), {
-    FLUVO_APP_IMAGE: placeholder('fluvo-app'),
-    FLUVO_BACKUP_IMAGE: placeholder('fluvo-backup'),
-    FLUVO_OPS_IMAGE: placeholder('fluvo-ops'),
-    FLUVO_SECRETS_DIR: SECRETS_DIR,
-    FLUVO_ACME_DIR: '/opt/fluvo-check/acme',
+    FLOVU_APP_IMAGE: placeholder('fluvo-app'),
+    FLOVU_BACKUP_IMAGE: placeholder('fluvo-backup'),
+    FLOVU_OPS_IMAGE: placeholder('fluvo-ops'),
+    FLOVU_SECRETS_DIR: SECRETS_DIR,
+    FLOVU_ACME_DIR: '/opt/fluvo-check/acme',
   });
 }
 
@@ -116,6 +122,7 @@ try {
     journaldFindings(read('deploy', 'server', 'host', 'journald-fluvo.conf')),
   );
   count += report('Beispiel-Geheimnisdateien: nur Namen', secretsExampleFindings(secretExamples()));
+  count += report('deploy/: keine alten Einstellungsnamen', legacyNameFindings(deployFiles(ROOT)));
   if (count === 0) {
     console.log('\ncheck:server bestanden.');
     exitCode = 0;

@@ -2,7 +2,7 @@
 // beiden withTenant-Transaktionen seriell und das `select … for update` auf der Bestellzeile wuerde
 // nie belastet (Muster advance-order-concurrency.db.test.ts). Jede db.test-Datei laeuft im eigenen
 // Worker-Prozess.
-process.env['FLUVO_PG_POOL_MAX'] = '2';
+process.env['FLOVU_PG_POOL_MAX'] = '2';
 
 import { amendOrder } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';

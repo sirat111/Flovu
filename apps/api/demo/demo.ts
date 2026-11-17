@@ -47,6 +47,10 @@ import {
   seedUser,
   sha256Hex,
 } from '@fluvo/db/testing';
+import { assertNoLegacyEnv } from '@fluvo/schemas/legacy-env';
+
+// Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
+assertNoLegacyEnv(process.env);
 
 // Vorführung des Gesamtablaufs (`pnpm demo`) ohne Netz über `app.inject()` gegen die lokale Postgres.
 // Ein unerwarteter Status bricht sofort mit Exit-Code 1 ab. Die DB wird zu Beginn zurückgesetzt, damit

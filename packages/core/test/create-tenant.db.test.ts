@@ -1,6 +1,6 @@
 // Pool-Groesse 1, BEVOR das erste withTenant den Pool erzeugt: A und B laufen dann nacheinander ueber
 // dieselbe Verbindung (Skill fluvo-multi-tenant, Schritt 5).
-process.env['FLUVO_PG_POOL_MAX'] = '1';
+process.env['FLOVU_PG_POOL_MAX'] = '1';
 
 import { randomUUID } from 'node:crypto';
 import { createMenuCategory } from '@fluvo/core';

@@ -7,11 +7,11 @@ import { connectSource, type SourceDatabase } from '../src/database/source.ts';
 // nutzt: Selbstprüfung, Sperre gegen Doppelläufe (ADR 0062 D5) und die Vergleichsabfragen.
 
 function sourceConfig(): BackupConfig['source'] {
-  const user = process.env.FLUVO_BACKUP_USER;
-  const password = process.env.FLUVO_BACKUP_PASSWORD;
+  const user = process.env.FLOVU_BACKUP_USER;
+  const password = process.env.FLOVU_BACKUP_PASSWORD;
   if (user === undefined || user === '' || password === undefined || password === '') {
     throw new Error(
-      'FLUVO_BACKUP_USER und FLUVO_BACKUP_PASSWORD fehlen in der Test-Umgebung — ohne sie lässt sich der Zugang zur Quelle nicht prüfen.',
+      'FLOVU_BACKUP_USER und FLOVU_BACKUP_PASSWORD fehlen in der Test-Umgebung — ohne sie lässt sich der Zugang zur Quelle nicht prüfen.',
     );
   }
   return {

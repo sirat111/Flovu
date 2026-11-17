@@ -12,8 +12,8 @@ const ENV = {
   PGHOST: 'localhost',
   PGPORT: '5433',
   PGDATABASE: 'fluvo_beispiel',
-  FLUVO_MIGRATOR_USER: 'fluvo_migrator',
-  FLUVO_MIGRATOR_PASSWORD: 'nur-ein-beispiel',
+  FLOVU_MIGRATOR_USER: 'fluvo_migrator',
+  FLOVU_MIGRATOR_PASSWORD: 'nur-ein-beispiel',
 };
 const CA_CONTENT = 'erfundene-zertifizierungsstelle\n';
 
@@ -49,8 +49,8 @@ describe('drizzle.config: TLS', () => {
   it('verifies certificate and host name against the named authority with verify-full', async () => {
     const config = await loadWith({
       ...ENV,
-      FLUVO_PG_TLS: 'verify-full',
-      FLUVO_PG_TLS_CA_FILE: caFile,
+      FLOVU_PG_TLS: 'verify-full',
+      FLOVU_PG_TLS_CA_FILE: caFile,
     });
     expect(config).toMatchObject({
       dbCredentials: { ssl: { ca: CA_CONTENT, rejectUnauthorized: true } },
@@ -61,11 +61,11 @@ describe('drizzle.config: TLS', () => {
     const missing = join(dir, 'fehlt.pem');
     let message = '';
     try {
-      await loadWith({ ...ENV, FLUVO_PG_TLS: 'verify-full', FLUVO_PG_TLS_CA_FILE: missing });
+      await loadWith({ ...ENV, FLOVU_PG_TLS: 'verify-full', FLOVU_PG_TLS_CA_FILE: missing });
     } catch (error) {
       message = error instanceof Error ? error.message : String(error);
     }
-    expect(message).toContain('FLUVO_PG_TLS_CA_FILE');
+    expect(message).toContain('FLOVU_PG_TLS_CA_FILE');
     expect(message).not.toContain(missing);
   });
 });

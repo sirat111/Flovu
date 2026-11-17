@@ -11,10 +11,10 @@ const EnvSchema = z.object({
   PGHOST: z.string().min(1).default('localhost'),
   PGPORT: z.coerce.number().int().positive().default(5432),
   PGDATABASE: z.string().min(1).default('fluvo_test'),
-  FLUVO_APP_USER: z.string().min(1).default('fluvo_app'),
-  FLUVO_APP_PASSWORD: z.string().default(''),
-  FLUVO_MIGRATOR_USER: z.string().min(1).default('fluvo_migrator'),
-  FLUVO_MIGRATOR_PASSWORD: z.string().default(''),
+  FLOVU_APP_USER: z.string().min(1).default('fluvo_app'),
+  FLOVU_APP_PASSWORD: z.string().default(''),
+  FLOVU_MIGRATOR_USER: z.string().min(1).default('fluvo_migrator'),
+  FLOVU_MIGRATOR_PASSWORD: z.string().default(''),
 });
 
 const CONNECT_TIMEOUT_MS = 2000;
@@ -29,8 +29,8 @@ export function newAppClient(): Client {
     host: e.PGHOST,
     port: e.PGPORT,
     database: e.PGDATABASE,
-    user: e.FLUVO_APP_USER,
-    password: e.FLUVO_APP_PASSWORD,
+    user: e.FLOVU_APP_USER,
+    password: e.FLOVU_APP_PASSWORD,
     connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
   });
 }
@@ -41,8 +41,8 @@ export function newMigratorClient(): Client {
     host: e.PGHOST,
     port: e.PGPORT,
     database: e.PGDATABASE,
-    user: e.FLUVO_MIGRATOR_USER,
-    password: e.FLUVO_MIGRATOR_PASSWORD,
+    user: e.FLOVU_MIGRATOR_USER,
+    password: e.FLOVU_MIGRATOR_PASSWORD,
     connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
   });
 }

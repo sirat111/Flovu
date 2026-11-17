@@ -102,7 +102,7 @@ describe('parseRegisterPrinterArgs inside the server container', () => {
     expect(
       parseRegisterPrinterArgs(['--tenant', TENANT_ID], {
         PGHOST: 'db',
-        FLUVO_OPS_CONTEXT: 'server-container',
+        FLOVU_OPS_CONTEXT: 'server-container',
       }),
     ).toMatchObject({ ok: true });
     expect(parseRegisterPrinterArgs(['--tenant', TENANT_ID], { PGHOST: 'db' })).toEqual({
@@ -115,7 +115,7 @@ describe('parseRegisterPrinterArgs inside the server container', () => {
     expect(
       parseRegisterPrinterArgs(['--tenant', TENANT_ID], {
         PGHOST: 'localhost',
-        FLUVO_OPS_CONTEXT: 'server',
+        FLOVU_OPS_CONTEXT: 'server',
       }),
     ).toEqual({
       ok: false,

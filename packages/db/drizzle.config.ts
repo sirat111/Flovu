@@ -1,5 +1,9 @@
 import { defineConfig } from 'drizzle-kit';
 import { migrationConnectionConfig } from './src/maintenance/connection.js';
+import { assertNoLegacyEnv } from '@fluvo/schemas/legacy-env';
+
+// Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
+assertNoLegacyEnv(process.env);
 
 // Konfiguration für drizzle-kit (Schema unter ./src/schema, Migrationen unter ./migrations).
 // drizzle-kit arbeitet als Eigentümer-Rolle (Migrationen/DDL), nie als Laufzeitrolle.

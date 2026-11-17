@@ -26,16 +26,16 @@ describe('error report settings from the environment', () => {
 
   it('reads the watcher mode with address and technical content by default', () => {
     expect(
-      parseErrorReportEnv({ FLUVO_ERROR_REPORT_MODE: 'watcher', FLUVO_ERROR_REPORT_URL: URL_OK }),
+      parseErrorReportEnv({ FLOVU_ERROR_REPORT_MODE: 'watcher', FLOVU_ERROR_REPORT_URL: URL_OK }),
     ).toStrictEqual({ mode: 'watcher', url: URL_OK, content: 'technical', version: 'dev' });
   });
 
   it('reads status only as content', () => {
     expect(
       parseErrorReportEnv({
-        FLUVO_ERROR_REPORT_MODE: 'watcher',
-        FLUVO_ERROR_REPORT_URL: URL_OK,
-        FLUVO_ERROR_REPORT_CONTENT: 'status_only',
+        FLOVU_ERROR_REPORT_MODE: 'watcher',
+        FLOVU_ERROR_REPORT_URL: URL_OK,
+        FLOVU_ERROR_REPORT_CONTENT: 'status_only',
       }),
     ).toMatchObject({ mode: 'watcher', content: 'status_only' });
   });
@@ -43,8 +43,8 @@ describe('error report settings from the environment', () => {
   it('reads the current and the previous version', () => {
     expect(
       parseErrorReportEnv({
-        FLUVO_APP_VERSION: 'build-2026-11-16',
-        FLUVO_PREVIOUS_APP_VERSION: 'build-2026-11-09',
+        FLOVU_APP_VERSION: 'build-2026-11-16',
+        FLOVU_PREVIOUS_APP_VERSION: 'build-2026-11-09',
       }),
     ).toStrictEqual({
       mode: 'log',
@@ -54,13 +54,13 @@ describe('error report settings from the environment', () => {
   });
 
   it('accepts the log mode by name', () => {
-    expect(parseErrorReportEnv({ FLUVO_ERROR_REPORT_MODE: 'log' })).toMatchObject({ mode: 'log' });
+    expect(parseErrorReportEnv({ FLOVU_ERROR_REPORT_MODE: 'log' })).toMatchObject({ mode: 'log' });
   });
 
   it('requires an address in the watcher mode', () => {
-    const text = thrownText(() => parseErrorReportEnv({ FLUVO_ERROR_REPORT_MODE: 'watcher' }));
+    const text = thrownText(() => parseErrorReportEnv({ FLOVU_ERROR_REPORT_MODE: 'watcher' }));
 
-    expect(text).toContain('FLUVO_ERROR_REPORT_URL');
+    expect(text).toContain('FLOVU_ERROR_REPORT_URL');
   });
 
   it.each([
@@ -71,27 +71,27 @@ describe('error report settings from the environment', () => {
     ['another scheme', `ftp://waechter.example.invalid/${CONTROL}`],
   ])('rejects an address with %s and never names its value', (_label, url) => {
     const text = thrownText(() =>
-      parseErrorReportEnv({ FLUVO_ERROR_REPORT_MODE: 'watcher', FLUVO_ERROR_REPORT_URL: url }),
+      parseErrorReportEnv({ FLOVU_ERROR_REPORT_MODE: 'watcher', FLOVU_ERROR_REPORT_URL: url }),
     );
 
-    expect(text).toContain('FLUVO_ERROR_REPORT_URL');
+    expect(text).toContain('FLOVU_ERROR_REPORT_URL');
     expect(text).not.toContain(CONTROL);
     expect(text).not.toContain('waechter.example.invalid');
   });
 
   it.each([
-    ['FLUVO_ERROR_REPORT_MODE', { FLUVO_ERROR_REPORT_MODE: CONTROL }],
+    ['FLOVU_ERROR_REPORT_MODE', { FLOVU_ERROR_REPORT_MODE: CONTROL }],
     [
-      'FLUVO_ERROR_REPORT_CONTENT',
+      'FLOVU_ERROR_REPORT_CONTENT',
       {
-        FLUVO_ERROR_REPORT_MODE: 'watcher',
-        FLUVO_ERROR_REPORT_URL: URL_OK,
-        FLUVO_ERROR_REPORT_CONTENT: CONTROL,
+        FLOVU_ERROR_REPORT_MODE: 'watcher',
+        FLOVU_ERROR_REPORT_URL: URL_OK,
+        FLOVU_ERROR_REPORT_CONTENT: CONTROL,
       },
     ],
-    ['FLUVO_APP_VERSION', { FLUVO_APP_VERSION: `${CONTROL} Erika Beispielfrau` }],
-    ['FLUVO_APP_VERSION', { FLUVO_APP_VERSION: `v${'1'.repeat(60)}` }],
-    ['FLUVO_PREVIOUS_APP_VERSION', { FLUVO_PREVIOUS_APP_VERSION: `${CONTROL}/../x` }],
+    ['FLOVU_APP_VERSION', { FLOVU_APP_VERSION: `${CONTROL} Erika Beispielfrau` }],
+    ['FLOVU_APP_VERSION', { FLOVU_APP_VERSION: `v${'1'.repeat(60)}` }],
+    ['FLOVU_PREVIOUS_APP_VERSION', { FLOVU_PREVIOUS_APP_VERSION: `${CONTROL}/../x` }],
   ])('rejects an unknown value of %s and names only the field', (field, env) => {
     const text = thrownText(() => parseErrorReportEnv(env));
 

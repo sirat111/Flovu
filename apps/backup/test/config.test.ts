@@ -13,23 +13,23 @@ const RECIPIENT = `age1${BECH32_TWICE.slice(0, 58)}`;
 type Env = Record<string, string | undefined>;
 
 const LOCAL_ONLY: Env = {
-  FLUVO_BACKUP_DB_HOST: 'db',
-  FLUVO_BACKUP_DB_NAME: 'fluvo',
-  FLUVO_BACKUP_DB_PASSWORD: 'example-db-pw',
-  FLUVO_BACKUP_PROBE_HOST: 'backup-probe-db',
-  FLUVO_BACKUP_PROBE_PASSWORD: 'example-probe-pw',
-  FLUVO_BACKUP_AGE_RECIPIENT: RECIPIENT,
-  FLUVO_BACKUP_STORAGE: 'local-only',
+  FLOVU_BACKUP_DB_HOST: 'db',
+  FLOVU_BACKUP_DB_NAME: 'fluvo',
+  FLOVU_BACKUP_DB_PASSWORD: 'example-db-pw',
+  FLOVU_BACKUP_PROBE_HOST: 'backup-probe-db',
+  FLOVU_BACKUP_PROBE_PASSWORD: 'example-probe-pw',
+  FLOVU_BACKUP_AGE_RECIPIENT: RECIPIENT,
+  FLOVU_BACKUP_STORAGE: 'local-only',
 };
 
 const S3: Env = {
   ...LOCAL_ONLY,
-  FLUVO_BACKUP_STORAGE: 's3',
-  FLUVO_BACKUP_S3_ENDPOINT: 'https://s3.example.invalid',
-  FLUVO_BACKUP_S3_REGION: 'eu-test-1',
-  FLUVO_BACKUP_S3_BUCKET: 'fluvo-test-bucket',
-  FLUVO_BACKUP_S3_ACCESS_KEY_ID: 'EXAMPLEACCESSKEY',
-  FLUVO_BACKUP_S3_SECRET_ACCESS_KEY: 'example-s3-key',
+  FLOVU_BACKUP_STORAGE: 's3',
+  FLOVU_BACKUP_S3_ENDPOINT: 'https://s3.example.invalid',
+  FLOVU_BACKUP_S3_REGION: 'eu-test-1',
+  FLOVU_BACKUP_S3_BUCKET: 'fluvo-test-bucket',
+  FLOVU_BACKUP_S3_ACCESS_KEY_ID: 'EXAMPLEACCESSKEY',
+  FLOVU_BACKUP_S3_SECRET_ACCESS_KEY: 'example-s3-key',
 };
 
 const DAY = 86_400;
@@ -50,7 +50,7 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/** Ein Problem nennt die Variable als ganzes Wort (FLUVO_BACKUP_DB_PORT ist nicht ..._PROBE_PORT). */
+/** Ein Problem nennt die Variable als ganzes Wort (FLOVU_BACKUP_DB_PORT ist nicht ..._PROBE_PORT). */
 function mentions(problems: readonly string[], name: string): boolean {
   const word = new RegExp(`(?<![A-Z0-9_])${escapeRegExp(name)}(?![A-Z0-9_])`);
   return problems.some((p) => word.test(p));
@@ -109,17 +109,17 @@ describe('loadConfig: explicit values', () => {
   it('converts hours, days and the time of day into seconds', () => {
     const config = configOf({
       ...LOCAL_ONLY,
-      FLUVO_BACKUP_DB_PORT: '6543',
-      FLUVO_BACKUP_DB_USER: 'backup_reader',
-      FLUVO_BACKUP_PROBE_PORT: '6544',
-      FLUVO_BACKUP_PROBE_USER: 'probe_admin',
-      FLUVO_BACKUP_DIR: '/var/lib/fluvo-backups',
-      FLUVO_BACKUP_INTERVAL_HOURS: '6',
-      FLUVO_BACKUP_AT: '23:59',
-      FLUVO_BACKUP_LOCK_DAYS: '7',
-      FLUVO_BACKUP_KEEP_DAYS: '10',
-      FLUVO_BACKUP_MAX_DAYS: '20',
-      FLUVO_BACKUP_LOCK_WAIT_SECONDS: '60',
+      FLOVU_BACKUP_DB_PORT: '6543',
+      FLOVU_BACKUP_DB_USER: 'backup_reader',
+      FLOVU_BACKUP_PROBE_PORT: '6544',
+      FLOVU_BACKUP_PROBE_USER: 'probe_admin',
+      FLOVU_BACKUP_DIR: '/var/lib/fluvo-backups',
+      FLOVU_BACKUP_INTERVAL_HOURS: '6',
+      FLOVU_BACKUP_AT: '23:59',
+      FLOVU_BACKUP_LOCK_DAYS: '7',
+      FLOVU_BACKUP_KEEP_DAYS: '10',
+      FLOVU_BACKUP_MAX_DAYS: '20',
+      FLOVU_BACKUP_LOCK_WAIT_SECONDS: '60',
     });
     expect(config.source.port).toBe(6543);
     expect(config.source.user).toBe('backup_reader');
@@ -141,10 +141,10 @@ describe('loadConfig: explicit values', () => {
   it('accepts the bounds of the ranges', () => {
     const low = configOf({
       ...LOCAL_ONLY,
-      FLUVO_BACKUP_DB_PORT: '1',
-      FLUVO_BACKUP_INTERVAL_HOURS: '1',
-      FLUVO_BACKUP_AT: '00:00',
-      FLUVO_BACKUP_LOCK_WAIT_SECONDS: '1',
+      FLOVU_BACKUP_DB_PORT: '1',
+      FLOVU_BACKUP_INTERVAL_HOURS: '1',
+      FLOVU_BACKUP_AT: '00:00',
+      FLOVU_BACKUP_LOCK_WAIT_SECONDS: '1',
     });
     expect(low.source.port).toBe(1);
     expect(low.schedule).toEqual({ intervalSeconds: 3600, anchorSecondsOfDay: 0 });
@@ -152,9 +152,9 @@ describe('loadConfig: explicit values', () => {
 
     const high = configOf({
       ...LOCAL_ONLY,
-      FLUVO_BACKUP_PROBE_PORT: '65535',
-      FLUVO_BACKUP_INTERVAL_HOURS: '168',
-      FLUVO_BACKUP_LOCK_WAIT_SECONDS: '86400',
+      FLOVU_BACKUP_PROBE_PORT: '65535',
+      FLOVU_BACKUP_INTERVAL_HOURS: '168',
+      FLOVU_BACKUP_LOCK_WAIT_SECONDS: '86400',
     });
     expect(high.probe.port).toBe(65535);
     expect(high.schedule.intervalSeconds).toBe(168 * 3600);
@@ -164,9 +164,9 @@ describe('loadConfig: explicit values', () => {
   it('reads the s3 options for path style, lock mode and prefix', () => {
     const storage = configOf({
       ...S3,
-      FLUVO_BACKUP_S3_PREFIX: 'fluvo/test-server/',
-      FLUVO_BACKUP_S3_PATH_STYLE: 'true',
-      FLUVO_BACKUP_S3_LOCK_MODE: 'COMPLIANCE',
+      FLOVU_BACKUP_S3_PREFIX: 'fluvo/test-server/',
+      FLOVU_BACKUP_S3_PATH_STYLE: 'true',
+      FLOVU_BACKUP_S3_LOCK_MODE: 'COMPLIANCE',
     }).storage;
     expect(storage).toMatchObject({
       kind: 's3',
@@ -177,20 +177,20 @@ describe('loadConfig: explicit values', () => {
   });
 
   it('reads an explicit false path style', () => {
-    expect(configOf({ ...S3, FLUVO_BACKUP_S3_PATH_STYLE: 'false' }).storage).toMatchObject({
+    expect(configOf({ ...S3, FLOVU_BACKUP_S3_PATH_STYLE: 'false' }).storage).toMatchObject({
       forcePathStyle: false,
     });
   });
 
   it('accepts a database name with underscores up to 63 characters', () => {
-    expect(configOf({ ...LOCAL_ONLY, FLUVO_BACKUP_DB_NAME: 'fluvo_pilot' }).source.database).toBe(
+    expect(configOf({ ...LOCAL_ONLY, FLOVU_BACKUP_DB_NAME: 'fluvo_pilot' }).source.database).toBe(
       'fluvo_pilot',
     );
     const longest = `f${'x'.repeat(62)}`;
-    expect(configOf({ ...LOCAL_ONLY, FLUVO_BACKUP_DB_NAME: longest }).source.database).toBe(
+    expect(configOf({ ...LOCAL_ONLY, FLOVU_BACKUP_DB_NAME: longest }).source.database).toBe(
       longest,
     );
-    expect(configOf({ ...LOCAL_ONLY, FLUVO_BACKUP_DB_NAME: '_fluvo2' }).source.database).toBe(
+    expect(configOf({ ...LOCAL_ONLY, FLOVU_BACKUP_DB_NAME: '_fluvo2' }).source.database).toBe(
       '_fluvo2',
     );
   });
@@ -198,13 +198,13 @@ describe('loadConfig: explicit values', () => {
 
 describe('loadConfig: required settings', () => {
   const REQUIRED = [
-    'FLUVO_BACKUP_DB_HOST',
-    'FLUVO_BACKUP_DB_NAME',
-    'FLUVO_BACKUP_DB_PASSWORD',
-    'FLUVO_BACKUP_PROBE_HOST',
-    'FLUVO_BACKUP_PROBE_PASSWORD',
-    'FLUVO_BACKUP_AGE_RECIPIENT',
-    'FLUVO_BACKUP_STORAGE',
+    'FLOVU_BACKUP_DB_HOST',
+    'FLOVU_BACKUP_DB_NAME',
+    'FLOVU_BACKUP_DB_PASSWORD',
+    'FLOVU_BACKUP_PROBE_HOST',
+    'FLOVU_BACKUP_PROBE_PASSWORD',
+    'FLOVU_BACKUP_AGE_RECIPIENT',
+    'FLOVU_BACKUP_STORAGE',
   ];
 
   it.each(REQUIRED)('reports %s when it is missing', (name) => {
@@ -215,19 +215,19 @@ describe('loadConfig: required settings', () => {
     expectProblemFor({ ...LOCAL_ONLY, [name]: '' }, name);
   });
 
-  it('has no default storage: without FLUVO_BACKUP_STORAGE the container does not start', () => {
-    const { FLUVO_BACKUP_STORAGE: _storage, ...withoutStorage } = LOCAL_ONLY;
-    expectProblemFor(withoutStorage, 'FLUVO_BACKUP_STORAGE');
+  it('has no default storage: without FLOVU_BACKUP_STORAGE the container does not start', () => {
+    const { FLOVU_BACKUP_STORAGE: _storage, ...withoutStorage } = LOCAL_ONLY;
+    expectProblemFor(withoutStorage, 'FLOVU_BACKUP_STORAGE');
   });
 
   it('treats an empty optional setting like a missing one and uses the default', () => {
     const config = configOf({
       ...LOCAL_ONLY,
-      FLUVO_BACKUP_DB_PORT: '',
-      FLUVO_BACKUP_DB_USER: '',
-      FLUVO_BACKUP_DIR: '',
-      FLUVO_BACKUP_AT: '',
-      FLUVO_BACKUP_HEARTBEAT_URL: '',
+      FLOVU_BACKUP_DB_PORT: '',
+      FLOVU_BACKUP_DB_USER: '',
+      FLOVU_BACKUP_DIR: '',
+      FLOVU_BACKUP_AT: '',
+      FLOVU_BACKUP_HEARTBEAT_URL: '',
     });
     expect(config.source.port).toBe(5432);
     expect(config.source.user).toBe('fluvo_backup');
@@ -239,27 +239,27 @@ describe('loadConfig: required settings', () => {
   it('reports every problem at once, not only the first', () => {
     const problems = problemsOf({
       ...LOCAL_ONLY,
-      FLUVO_BACKUP_DB_HOST: undefined,
-      FLUVO_BACKUP_PROBE_PASSWORD: undefined,
-      FLUVO_BACKUP_DB_PORT: 'not-a-port',
+      FLOVU_BACKUP_DB_HOST: undefined,
+      FLOVU_BACKUP_PROBE_PASSWORD: undefined,
+      FLOVU_BACKUP_DB_PORT: 'not-a-port',
     });
-    expect(mentions(problems, 'FLUVO_BACKUP_DB_HOST')).toBe(true);
-    expect(mentions(problems, 'FLUVO_BACKUP_PROBE_PASSWORD')).toBe(true);
-    expect(mentions(problems, 'FLUVO_BACKUP_DB_PORT')).toBe(true);
+    expect(mentions(problems, 'FLOVU_BACKUP_DB_HOST')).toBe(true);
+    expect(mentions(problems, 'FLOVU_BACKUP_PROBE_PASSWORD')).toBe(true);
+    expect(mentions(problems, 'FLOVU_BACKUP_DB_PORT')).toBe(true);
   });
 
   it('rejects an unknown storage kind', () => {
-    expectProblemFor({ ...LOCAL_ONLY, FLUVO_BACKUP_STORAGE: 'ftp' }, 'FLUVO_BACKUP_STORAGE');
+    expectProblemFor({ ...LOCAL_ONLY, FLOVU_BACKUP_STORAGE: 'ftp' }, 'FLOVU_BACKUP_STORAGE');
   });
 });
 
 describe('loadConfig: s3 storage', () => {
   const S3_REQUIRED = [
-    'FLUVO_BACKUP_S3_ENDPOINT',
-    'FLUVO_BACKUP_S3_REGION',
-    'FLUVO_BACKUP_S3_BUCKET',
-    'FLUVO_BACKUP_S3_ACCESS_KEY_ID',
-    'FLUVO_BACKUP_S3_SECRET_ACCESS_KEY',
+    'FLOVU_BACKUP_S3_ENDPOINT',
+    'FLOVU_BACKUP_S3_REGION',
+    'FLOVU_BACKUP_S3_BUCKET',
+    'FLOVU_BACKUP_S3_ACCESS_KEY_ID',
+    'FLOVU_BACKUP_S3_SECRET_ACCESS_KEY',
   ];
 
   it.each(S3_REQUIRED)('requires %s when the storage is s3', (name) => {
@@ -280,44 +280,44 @@ describe('loadConfig: s3 storage', () => {
     'ftp://s3.example.invalid',
     'not a url',
   ])('requires an https endpoint, not %s', (endpoint) => {
-    expectProblemFor({ ...S3, FLUVO_BACKUP_S3_ENDPOINT: endpoint }, 'FLUVO_BACKUP_S3_ENDPOINT');
+    expectProblemFor({ ...S3, FLOVU_BACKUP_S3_ENDPOINT: endpoint }, 'FLOVU_BACKUP_S3_ENDPOINT');
   });
 
   it.each(['fluvo', '/fluvo/', 'fluvo/../other/', '../fluvo/', 'fluvo test/', '.fluvo/'])(
     'rejects the s3 prefix %j',
     (prefix) => {
-      expectProblemFor({ ...S3, FLUVO_BACKUP_S3_PREFIX: prefix }, 'FLUVO_BACKUP_S3_PREFIX');
+      expectProblemFor({ ...S3, FLOVU_BACKUP_S3_PREFIX: prefix }, 'FLOVU_BACKUP_S3_PREFIX');
     },
   );
 
   it.each(['fluvo/', 'fluvo/test-server/', 'Fluvo_2026.backups/daily/'])(
     'accepts the s3 prefix %j',
     (prefix) => {
-      expect(configOf({ ...S3, FLUVO_BACKUP_S3_PREFIX: prefix }).storage).toMatchObject({ prefix });
+      expect(configOf({ ...S3, FLOVU_BACKUP_S3_PREFIX: prefix }).storage).toMatchObject({ prefix });
     },
   );
 
   it.each(['yes', '1', 'TRUE '])('rejects the path style value %j', (value) => {
-    expectProblemFor({ ...S3, FLUVO_BACKUP_S3_PATH_STYLE: value }, 'FLUVO_BACKUP_S3_PATH_STYLE');
+    expectProblemFor({ ...S3, FLOVU_BACKUP_S3_PATH_STYLE: value }, 'FLOVU_BACKUP_S3_PATH_STYLE');
   });
 
   it.each(['governance', 'LEGAL_HOLD', 'NONE'])('rejects the lock mode %j', (value) => {
-    expectProblemFor({ ...S3, FLUVO_BACKUP_S3_LOCK_MODE: value }, 'FLUVO_BACKUP_S3_LOCK_MODE');
+    expectProblemFor({ ...S3, FLOVU_BACKUP_S3_LOCK_MODE: value }, 'FLOVU_BACKUP_S3_LOCK_MODE');
   });
 });
 
 describe('loadConfig: heartbeat', () => {
   const OK_URL = 'https://heartbeat.example.invalid/ping/test-token';
 
-  it('is off without FLUVO_BACKUP_HEARTBEAT_URL', () => {
+  it('is off without FLOVU_BACKUP_HEARTBEAT_URL', () => {
     expect(configOf(LOCAL_ONLY).heartbeat).toEqual({ kind: 'off' });
   });
 
   // Die Adresse für „gescheitert“ hängt vom Wächter-Dienst ab; geraten, ginge die Meldung ins Leere.
   it('requires the failure address together with the heartbeat address', () => {
     expectProblemFor(
-      { ...LOCAL_ONLY, FLUVO_BACKUP_HEARTBEAT_URL: OK_URL },
-      'FLUVO_BACKUP_HEARTBEAT_FAIL_URL',
+      { ...LOCAL_ONLY, FLOVU_BACKUP_HEARTBEAT_URL: OK_URL },
+      'FLOVU_BACKUP_HEARTBEAT_FAIL_URL',
     );
   });
 
@@ -325,8 +325,8 @@ describe('loadConfig: heartbeat', () => {
     expect(
       configOf({
         ...LOCAL_ONLY,
-        FLUVO_BACKUP_HEARTBEAT_URL: OK_URL,
-        FLUVO_BACKUP_HEARTBEAT_FAIL_URL: 'https://heartbeat.example.invalid/failed/test-token',
+        FLOVU_BACKUP_HEARTBEAT_URL: OK_URL,
+        FLOVU_BACKUP_HEARTBEAT_FAIL_URL: 'https://heartbeat.example.invalid/failed/test-token',
       }).heartbeat,
     ).toEqual({
       kind: 'http',
@@ -341,10 +341,10 @@ describe('loadConfig: heartbeat', () => {
       expectProblemFor(
         {
           ...LOCAL_ONLY,
-          FLUVO_BACKUP_HEARTBEAT_URL: url,
-          FLUVO_BACKUP_HEARTBEAT_FAIL_URL: 'https://heartbeat.example.invalid/fail',
+          FLOVU_BACKUP_HEARTBEAT_URL: url,
+          FLOVU_BACKUP_HEARTBEAT_FAIL_URL: 'https://heartbeat.example.invalid/fail',
         },
-        'FLUVO_BACKUP_HEARTBEAT_URL',
+        'FLOVU_BACKUP_HEARTBEAT_URL',
       );
     },
   );
@@ -353,17 +353,17 @@ describe('loadConfig: heartbeat', () => {
     expectProblemFor(
       {
         ...LOCAL_ONLY,
-        FLUVO_BACKUP_HEARTBEAT_URL: OK_URL,
-        FLUVO_BACKUP_HEARTBEAT_FAIL_URL: 'http://heartbeat.example.invalid/fail',
+        FLOVU_BACKUP_HEARTBEAT_URL: OK_URL,
+        FLOVU_BACKUP_HEARTBEAT_FAIL_URL: 'http://heartbeat.example.invalid/fail',
       },
-      'FLUVO_BACKUP_HEARTBEAT_FAIL_URL',
+      'FLOVU_BACKUP_HEARTBEAT_FAIL_URL',
     );
   });
 
   it('rejects a failure address without a heartbeat address', () => {
     expectProblemFor(
-      { ...LOCAL_ONLY, FLUVO_BACKUP_HEARTBEAT_FAIL_URL: 'https://heartbeat.example.invalid/fail' },
-      'FLUVO_BACKUP_HEARTBEAT_FAIL_URL',
+      { ...LOCAL_ONLY, FLOVU_BACKUP_HEARTBEAT_FAIL_URL: 'https://heartbeat.example.invalid/fail' },
+      'FLOVU_BACKUP_HEARTBEAT_FAIL_URL',
     );
   });
 });
@@ -373,9 +373,9 @@ describe('loadConfig: retention rule lock < keep <= max', () => {
     expect(
       configOf({
         ...LOCAL_ONLY,
-        FLUVO_BACKUP_LOCK_DAYS: '5',
-        FLUVO_BACKUP_KEEP_DAYS: '20',
-        FLUVO_BACKUP_MAX_DAYS: '20',
+        FLOVU_BACKUP_LOCK_DAYS: '5',
+        FLOVU_BACKUP_KEEP_DAYS: '20',
+        FLOVU_BACKUP_MAX_DAYS: '20',
       }).retention,
     ).toEqual({ lockSeconds: 5 * DAY, keepSeconds: 20 * DAY, maxSeconds: 20 * DAY });
   });
@@ -383,34 +383,34 @@ describe('loadConfig: retention rule lock < keep <= max', () => {
   it('rejects a lock as long as the retention', () => {
     const problems = problemsOf({
       ...LOCAL_ONLY,
-      FLUVO_BACKUP_LOCK_DAYS: '30',
-      FLUVO_BACKUP_KEEP_DAYS: '30',
+      FLOVU_BACKUP_LOCK_DAYS: '30',
+      FLOVU_BACKUP_KEEP_DAYS: '30',
     });
-    expect(mentions(problems, 'FLUVO_BACKUP_LOCK_DAYS')).toBe(true);
-    expect(mentions(problems, 'FLUVO_BACKUP_KEEP_DAYS')).toBe(true);
+    expect(mentions(problems, 'FLOVU_BACKUP_LOCK_DAYS')).toBe(true);
+    expect(mentions(problems, 'FLOVU_BACKUP_KEEP_DAYS')).toBe(true);
   });
 
   it('rejects a lock longer than the retention', () => {
     const problems = problemsOf({
       ...LOCAL_ONLY,
-      FLUVO_BACKUP_LOCK_DAYS: '20',
-      FLUVO_BACKUP_KEEP_DAYS: '10',
+      FLOVU_BACKUP_LOCK_DAYS: '20',
+      FLOVU_BACKUP_KEEP_DAYS: '10',
     });
-    expect(mentions(problems, 'FLUVO_BACKUP_LOCK_DAYS')).toBe(true);
-    expect(mentions(problems, 'FLUVO_BACKUP_KEEP_DAYS')).toBe(true);
+    expect(mentions(problems, 'FLOVU_BACKUP_LOCK_DAYS')).toBe(true);
+    expect(mentions(problems, 'FLOVU_BACKUP_KEEP_DAYS')).toBe(true);
   });
 
   it('rejects a retention longer than the maximum', () => {
     const problems = problemsOf({
       ...LOCAL_ONLY,
-      FLUVO_BACKUP_KEEP_DAYS: '31',
-      FLUVO_BACKUP_MAX_DAYS: '30',
+      FLOVU_BACKUP_KEEP_DAYS: '31',
+      FLOVU_BACKUP_MAX_DAYS: '30',
     });
-    expect(mentions(problems, 'FLUVO_BACKUP_KEEP_DAYS')).toBe(true);
-    expect(mentions(problems, 'FLUVO_BACKUP_MAX_DAYS')).toBe(true);
+    expect(mentions(problems, 'FLOVU_BACKUP_KEEP_DAYS')).toBe(true);
+    expect(mentions(problems, 'FLOVU_BACKUP_MAX_DAYS')).toBe(true);
   });
 
-  it.each(['FLUVO_BACKUP_LOCK_DAYS', 'FLUVO_BACKUP_KEEP_DAYS', 'FLUVO_BACKUP_MAX_DAYS'])(
+  it.each(['FLOVU_BACKUP_LOCK_DAYS', 'FLOVU_BACKUP_KEEP_DAYS', 'FLOVU_BACKUP_MAX_DAYS'])(
     'requires %s to be a whole number of at least one',
     (name) => {
       for (const value of ['0', '-3', '1.5', 'thirty']) {
@@ -421,7 +421,7 @@ describe('loadConfig: retention rule lock < keep <= max', () => {
 });
 
 describe('loadConfig: value rules', () => {
-  it.each(['FLUVO_BACKUP_DB_PORT', 'FLUVO_BACKUP_PROBE_PORT'])(
+  it.each(['FLOVU_BACKUP_DB_PORT', 'FLOVU_BACKUP_PROBE_PORT'])(
     'requires %s to be a port 1-65535',
     (name) => {
       for (const value of ['0', '65536', '-1', '54.32', 'abc', '5432x']) {
@@ -432,22 +432,22 @@ describe('loadConfig: value rules', () => {
 
   it.each(['0', '169', '1.5', '-24', 'daily'])('rejects the interval %j hours', (value) => {
     expectProblemFor(
-      { ...LOCAL_ONLY, FLUVO_BACKUP_INTERVAL_HOURS: value },
-      'FLUVO_BACKUP_INTERVAL_HOURS',
+      { ...LOCAL_ONLY, FLOVU_BACKUP_INTERVAL_HOURS: value },
+      'FLOVU_BACKUP_INTERVAL_HOURS',
     );
   });
 
   it.each(['24:00', '1:00', '01:60', '0100', '01:00:00', '1am', '-1:00'])(
     'rejects the time of day %j',
     (value) => {
-      expectProblemFor({ ...LOCAL_ONLY, FLUVO_BACKUP_AT: value }, 'FLUVO_BACKUP_AT');
+      expectProblemFor({ ...LOCAL_ONLY, FLOVU_BACKUP_AT: value }, 'FLOVU_BACKUP_AT');
     },
   );
 
   it.each(['0', '86401', '2.5', 'half an hour'])('rejects the lock wait %j seconds', (value) => {
     expectProblemFor(
-      { ...LOCAL_ONLY, FLUVO_BACKUP_LOCK_WAIT_SECONDS: value },
-      'FLUVO_BACKUP_LOCK_WAIT_SECONDS',
+      { ...LOCAL_ONLY, FLOVU_BACKUP_LOCK_WAIT_SECONDS: value },
+      'FLOVU_BACKUP_LOCK_WAIT_SECONDS',
     );
   });
 
@@ -460,22 +460,22 @@ describe('loadConfig: value rules', () => {
     ['as a private key', `AGE-SECRET-KEY-1${BECH32_TWICE.slice(0, 58).toUpperCase()}`],
   ])('rejects an age recipient %s', (_case, value) => {
     expectProblemFor(
-      { ...LOCAL_ONLY, FLUVO_BACKUP_AGE_RECIPIENT: value },
-      'FLUVO_BACKUP_AGE_RECIPIENT',
+      { ...LOCAL_ONLY, FLOVU_BACKUP_AGE_RECIPIENT: value },
+      'FLOVU_BACKUP_AGE_RECIPIENT',
     );
   });
 
   it.each(['Fluvo', '1fluvo', 'fluvo-pilot', 'fluvo pilot', 'fluvo;drop', `f${'x'.repeat(63)}`])(
     'rejects the database name %j',
     (value) => {
-      expectProblemFor({ ...LOCAL_ONLY, FLUVO_BACKUP_DB_NAME: value }, 'FLUVO_BACKUP_DB_NAME');
+      expectProblemFor({ ...LOCAL_ONLY, FLOVU_BACKUP_DB_NAME: value }, 'FLOVU_BACKUP_DB_NAME');
     },
   );
 
   it.each(['backups', './backups', '/backups/../etc', '/../backups', '/backups/..'])(
     'rejects the backup folder %j',
     (value) => {
-      expectProblemFor({ ...LOCAL_ONLY, FLUVO_BACKUP_DIR: value }, 'FLUVO_BACKUP_DIR');
+      expectProblemFor({ ...LOCAL_ONLY, FLOVU_BACKUP_DIR: value }, 'FLOVU_BACKUP_DIR');
     },
   );
 });
@@ -497,35 +497,35 @@ describe('loadConfig: problems never contain values', () => {
 
   it('names variables and rules, but no password, key or address', () => {
     const problems = problemsOf({
-      FLUVO_BACKUP_DB_HOST: MARKERS.host,
-      FLUVO_BACKUP_DB_NAME: 'Not-A-Valid-Name',
-      FLUVO_BACKUP_DB_PASSWORD: MARKERS.dbPw,
-      FLUVO_BACKUP_DB_PORT: '99999',
-      FLUVO_BACKUP_PROBE_HOST: 'backup-probe-db',
-      FLUVO_BACKUP_PROBE_PASSWORD: MARKERS.probePw,
-      FLUVO_BACKUP_AGE_RECIPIENT: `AGE-SECRET-KEY-1${MARKERS.privateKey}`,
-      FLUVO_BACKUP_STORAGE: 's3',
-      FLUVO_BACKUP_S3_ENDPOINT: `http://${MARKERS.endpoint}.example.invalid`,
-      FLUVO_BACKUP_S3_ACCESS_KEY_ID: MARKERS.accessKeyId,
-      FLUVO_BACKUP_S3_SECRET_ACCESS_KEY: MARKERS.s3Key,
-      FLUVO_BACKUP_S3_PREFIX: `/${MARKERS.prefix}`,
-      FLUVO_BACKUP_HEARTBEAT_URL: `http://heartbeat.example.invalid/ping/${MARKERS.okToken}`,
-      FLUVO_BACKUP_HEARTBEAT_FAIL_URL: `http://heartbeat.example.invalid/fail/${MARKERS.failToken}`,
-      FLUVO_BACKUP_LOCK_DAYS: '40',
+      FLOVU_BACKUP_DB_HOST: MARKERS.host,
+      FLOVU_BACKUP_DB_NAME: 'Not-A-Valid-Name',
+      FLOVU_BACKUP_DB_PASSWORD: MARKERS.dbPw,
+      FLOVU_BACKUP_DB_PORT: '99999',
+      FLOVU_BACKUP_PROBE_HOST: 'backup-probe-db',
+      FLOVU_BACKUP_PROBE_PASSWORD: MARKERS.probePw,
+      FLOVU_BACKUP_AGE_RECIPIENT: `AGE-SECRET-KEY-1${MARKERS.privateKey}`,
+      FLOVU_BACKUP_STORAGE: 's3',
+      FLOVU_BACKUP_S3_ENDPOINT: `http://${MARKERS.endpoint}.example.invalid`,
+      FLOVU_BACKUP_S3_ACCESS_KEY_ID: MARKERS.accessKeyId,
+      FLOVU_BACKUP_S3_SECRET_ACCESS_KEY: MARKERS.s3Key,
+      FLOVU_BACKUP_S3_PREFIX: `/${MARKERS.prefix}`,
+      FLOVU_BACKUP_HEARTBEAT_URL: `http://heartbeat.example.invalid/ping/${MARKERS.okToken}`,
+      FLOVU_BACKUP_HEARTBEAT_FAIL_URL: `http://heartbeat.example.invalid/fail/${MARKERS.failToken}`,
+      FLOVU_BACKUP_LOCK_DAYS: '40',
     });
 
     // Gegenprobe: die Konfiguration ist an vielen Stellen falsch, es gibt also etwas zu melden.
     for (const name of [
-      'FLUVO_BACKUP_DB_NAME',
-      'FLUVO_BACKUP_DB_PORT',
-      'FLUVO_BACKUP_AGE_RECIPIENT',
-      'FLUVO_BACKUP_S3_ENDPOINT',
-      'FLUVO_BACKUP_S3_REGION',
-      'FLUVO_BACKUP_S3_BUCKET',
-      'FLUVO_BACKUP_S3_PREFIX',
-      'FLUVO_BACKUP_HEARTBEAT_URL',
-      'FLUVO_BACKUP_HEARTBEAT_FAIL_URL',
-      'FLUVO_BACKUP_LOCK_DAYS',
+      'FLOVU_BACKUP_DB_NAME',
+      'FLOVU_BACKUP_DB_PORT',
+      'FLOVU_BACKUP_AGE_RECIPIENT',
+      'FLOVU_BACKUP_S3_ENDPOINT',
+      'FLOVU_BACKUP_S3_REGION',
+      'FLOVU_BACKUP_S3_BUCKET',
+      'FLOVU_BACKUP_S3_PREFIX',
+      'FLOVU_BACKUP_HEARTBEAT_URL',
+      'FLOVU_BACKUP_HEARTBEAT_FAIL_URL',
+      'FLOVU_BACKUP_LOCK_DAYS',
     ]) {
       expect(mentions(problems, name), `no problem names ${name}`).toBe(true);
     }
@@ -542,7 +542,7 @@ describe('loadConfig: problems never contain values', () => {
   it('does not repeat a recipient that looks like a private key', () => {
     const text = problemsOf({
       ...LOCAL_ONLY,
-      FLUVO_BACKUP_AGE_RECIPIENT: `AGE-SECRET-KEY-1${MARKERS.privateKey}`,
+      FLOVU_BACKUP_AGE_RECIPIENT: `AGE-SECRET-KEY-1${MARKERS.privateKey}`,
     }).join('\n');
     expect(text).not.toContain(MARKERS.privateKey);
   });

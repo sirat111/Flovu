@@ -138,17 +138,17 @@ describe('checkImageConfig for target backup', () => {
     'PGSERVICEFILE',
     'DATABASE_URL',
     'POSTGRES_PASSWORD',
-    'FLUVO_BACKUP_DB_HOST',
-    'FLUVO_BACKUP_DB_PASSWORD',
-    'FLUVO_BACKUP_PROBE_PASSWORD',
-    'FLUVO_BACKUP_AGE_RECIPIENT',
-    'FLUVO_BACKUP_STORAGE',
-    'FLUVO_BACKUP_S3_BUCKET',
-    'FLUVO_BACKUP_S3_ACCESS_KEY_ID',
-    'FLUVO_BACKUP_S3_SECRET_ACCESS_KEY',
-    'FLUVO_BACKUP_HEARTBEAT_URL',
-    'FLUVO_PG_TLS',
-    'FLUVO_PG_TLS_CA_FILE',
+    'FLOVU_BACKUP_DB_HOST',
+    'FLOVU_BACKUP_DB_PASSWORD',
+    'FLOVU_BACKUP_PROBE_PASSWORD',
+    'FLOVU_BACKUP_AGE_RECIPIENT',
+    'FLOVU_BACKUP_STORAGE',
+    'FLOVU_BACKUP_S3_BUCKET',
+    'FLOVU_BACKUP_S3_ACCESS_KEY_ID',
+    'FLOVU_BACKUP_S3_SECRET_ACCESS_KEY',
+    'FLOVU_BACKUP_HEARTBEAT_URL',
+    'FLOVU_PG_TLS',
+    'FLOVU_PG_TLS_CA_FILE',
   ])('rejects the variable %s', (name) => {
     const config = { ...BACKUP_CONFIG, Env: [...BACKUP_CONFIG.Env, `${name}=x`] };
     expect(checkImageConfig(config, 'backup')).toEqual([
@@ -160,7 +160,7 @@ describe('checkImageConfig for target backup', () => {
     const value = `age1${'q'.repeat(58)}`;
     const config = {
       ...BACKUP_CONFIG,
-      Env: [...BACKUP_CONFIG.Env, `FLUVO_BACKUP_AGE_RECIPIENT=${value}`],
+      Env: [...BACKUP_CONFIG.Env, `FLOVU_BACKUP_AGE_RECIPIENT=${value}`],
     };
     const violations = checkImageConfig(config, 'backup');
     expect(violations).toHaveLength(1);

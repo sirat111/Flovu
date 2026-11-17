@@ -6,7 +6,7 @@
 // die Zuweisung trotzdem greift, liegt allein daran, dass @fluvo/db den Pool LAZY beim ersten
 // withTenant baut und die Env erst dort liest (pool.ts) — nicht an der Zeilenposition. Baut ein
 // importiertes Modul den Pool kuenftig schon zur Importzeit, laeuft dieser Test still mit Pool 1.
-process.env['FLUVO_PG_POOL_MAX'] = '2';
+process.env['FLOVU_PG_POOL_MAX'] = '2';
 
 import { advanceOrder } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';

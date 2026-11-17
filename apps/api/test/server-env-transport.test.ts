@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { parseServerEnv } from '../src/server-env.js';
 
-// Betriebsart hinter dem Tuersteher (ADR 0061 Punkt 1): `FLUVO_TRANSPORT` ist `direct` (Standard, wie bisher)
-// oder `proxy`; `FLUVO_TRUSTED_PROXY` nennt genau eine IP-Adresse des Tuerstehers. Verwechslungen werden beim
+// Betriebsart hinter dem Tuersteher (ADR 0061 Punkt 1): `FLOVU_TRANSPORT` ist `direct` (Standard, wie bisher)
+// oder `proxy`; `FLOVU_TRUSTED_PROXY` nennt genau eine IP-Adresse des Tuerstehers. Verwechslungen werden beim
 // Start abgewiesen statt still korrigiert, und die Meldung nennt nur Feldnamen, nie Werte (ADR 0035 D4).
 //
 // Die Adressen sind private bzw. Dokumentations-Adressen, die Pfade erkennbar erfunden.
@@ -24,10 +24,10 @@ function messageOf(env: NodeJS.ProcessEnv): string {
 }
 
 describe('parseServerEnv: transport mode', () => {
-  describe('without FLUVO_TRANSPORT (direct, as before)', () => {
+  describe('without FLOVU_TRANSPORT (direct, as before)', () => {
     it('still rejects a non-loopback host without TLS', () => {
-      const message = messageOf({ FLUVO_HOST: '0.0.0.0' });
-      expect(message).toContain('FLUVO_HOST');
+      const message = messageOf({ FLOVU_HOST: '0.0.0.0' });
+      expect(message).toContain('FLOVU_HOST');
     });
 
     it('has no trusted proxy in its result', () => {
@@ -36,18 +36,18 @@ describe('parseServerEnv: transport mode', () => {
     });
 
     it('treats an explicit direct like the default', () => {
-      expect(messageOf({ FLUVO_TRANSPORT: 'direct', FLUVO_HOST: '0.0.0.0' })).toContain(
-        'FLUVO_HOST',
+      expect(messageOf({ FLOVU_TRANSPORT: 'direct', FLOVU_HOST: '0.0.0.0' })).toContain(
+        'FLOVU_HOST',
       );
-      const config = parseServerEnv({ FLUVO_TRANSPORT: 'direct' });
+      const config = parseServerEnv({ FLOVU_TRANSPORT: 'direct' });
       expect(config.host).toBe('127.0.0.1');
       expect(config).not.toHaveProperty('trustedProxy');
     });
 
     it('treats an empty trusted proxy address as not set', () => {
-      const config = parseServerEnv({ FLUVO_TRANSPORT: 'direct', FLUVO_TRUSTED_PROXY: '' });
+      const config = parseServerEnv({ FLOVU_TRANSPORT: 'direct', FLOVU_TRUSTED_PROXY: '' });
       expect(config).not.toHaveProperty('trustedProxy');
-      expect(parseServerEnv({ FLUVO_TRUSTED_PROXY: '' })).not.toHaveProperty('trustedProxy');
+      expect(parseServerEnv({ FLOVU_TRUSTED_PROXY: '' })).not.toHaveProperty('trustedProxy');
     });
   });
 
@@ -55,30 +55,30 @@ describe('parseServerEnv: transport mode', () => {
     // Wer eine Tuersteher-Adresse setzt, aber `proxy` vergisst, glaubt sich geschuetzt und ist es nicht.
     it('rejects a trusted proxy address in direct mode, naming fields only', () => {
       for (const env of [
-        { FLUVO_TRUSTED_PROXY: PROXY_IPV4 },
-        { FLUVO_TRANSPORT: 'direct', FLUVO_TRUSTED_PROXY: PROXY_IPV4 },
+        { FLOVU_TRUSTED_PROXY: PROXY_IPV4 },
+        { FLOVU_TRANSPORT: 'direct', FLOVU_TRUSTED_PROXY: PROXY_IPV4 },
       ]) {
         const message = messageOf(env);
-        expect(message).toMatch(/FLUVO_TRUSTED_PROXY|FLUVO_TRANSPORT/);
+        expect(message).toMatch(/FLOVU_TRUSTED_PROXY|FLOVU_TRANSPORT/);
         expect(message).not.toContain(PROXY_IPV4);
       }
     });
 
     it('rejects proxy mode without a trusted proxy address', () => {
-      expect(messageOf({ FLUVO_TRANSPORT: 'proxy' })).toContain('FLUVO_TRUSTED_PROXY');
-      expect(messageOf({ FLUVO_TRANSPORT: 'proxy', FLUVO_TRUSTED_PROXY: '' })).toContain(
-        'FLUVO_TRUSTED_PROXY',
+      expect(messageOf({ FLOVU_TRANSPORT: 'proxy' })).toContain('FLOVU_TRUSTED_PROXY');
+      expect(messageOf({ FLOVU_TRANSPORT: 'proxy', FLOVU_TRUSTED_PROXY: '' })).toContain(
+        'FLOVU_TRUSTED_PROXY',
       );
     });
 
     it('rejects proxy mode together with TLS files, without echoing the paths', () => {
       const message = messageOf({
-        FLUVO_TRANSPORT: 'proxy',
-        FLUVO_TRUSTED_PROXY: PROXY_IPV4,
-        FLUVO_TLS_CERT_FILE: CERT_FILE,
-        FLUVO_TLS_KEY_FILE: KEY_FILE,
+        FLOVU_TRANSPORT: 'proxy',
+        FLOVU_TRUSTED_PROXY: PROXY_IPV4,
+        FLOVU_TLS_CERT_FILE: CERT_FILE,
+        FLOVU_TLS_KEY_FILE: KEY_FILE,
       });
-      expect(message).toMatch(/FLUVO_TRANSPORT|FLUVO_TLS_CERT_FILE|FLUVO_TLS_KEY_FILE/);
+      expect(message).toMatch(/FLOVU_TRANSPORT|FLOVU_TLS_CERT_FILE|FLOVU_TLS_KEY_FILE/);
       expect(message).not.toContain(CERT_FILE);
       expect(message).not.toContain(KEY_FILE);
       expect(message).not.toContain(PROXY_IPV4);
@@ -86,8 +86,8 @@ describe('parseServerEnv: transport mode', () => {
 
     it('rejects an unknown transport value without echoing it', () => {
       const unknown = 'tunnel-erfunden-xyz';
-      const message = messageOf({ FLUVO_TRANSPORT: unknown });
-      expect(message).toContain('FLUVO_TRANSPORT');
+      const message = messageOf({ FLOVU_TRANSPORT: unknown });
+      expect(message).toContain('FLOVU_TRANSPORT');
       expect(message).not.toContain(unknown);
     });
 
@@ -110,11 +110,11 @@ describe('parseServerEnv: transport mode', () => {
       { kind: 'an address from 0.0.0.0/8', value: '0.0.0.1' },
     ])('rejects $kind as trusted proxy address, naming the field only', ({ value }) => {
       const message = messageOf({
-        FLUVO_TRANSPORT: 'proxy',
-        FLUVO_TRUSTED_PROXY: value,
-        FLUVO_HOST: '0.0.0.0',
+        FLOVU_TRANSPORT: 'proxy',
+        FLOVU_TRUSTED_PROXY: value,
+        FLOVU_HOST: '0.0.0.0',
       });
-      expect(message).toContain('FLUVO_TRUSTED_PROXY');
+      expect(message).toContain('FLOVU_TRUSTED_PROXY');
       expect(message).not.toContain(value);
     });
   });
@@ -133,11 +133,11 @@ describe('parseServerEnv: transport mode', () => {
     'ip6-loopback',
   ])('rejects proxy mode with loopback host %s, naming the field only', (host) => {
     const message = messageOf({
-      FLUVO_TRANSPORT: 'proxy',
-      FLUVO_TRUSTED_PROXY: PROXY_IPV4,
-      FLUVO_HOST: host,
+      FLOVU_TRANSPORT: 'proxy',
+      FLOVU_TRUSTED_PROXY: PROXY_IPV4,
+      FLOVU_HOST: host,
     });
-    expect(message).toContain('FLUVO_HOST');
+    expect(message).toContain('FLOVU_HOST');
     expect(message).not.toContain(PROXY_IPV4);
   });
 
@@ -148,9 +148,9 @@ describe('parseServerEnv: transport mode', () => {
       { family: 'IPv6', address: PROXY_IPV6 },
     ])('accepts $family trusted proxy with a non-loopback host and no TLS', ({ address }) => {
       const config = parseServerEnv({
-        FLUVO_TRANSPORT: 'proxy',
-        FLUVO_TRUSTED_PROXY: address,
-        FLUVO_HOST: '0.0.0.0',
+        FLOVU_TRANSPORT: 'proxy',
+        FLOVU_TRUSTED_PROXY: address,
+        FLOVU_HOST: '0.0.0.0',
       });
       expect(config.host).toBe('0.0.0.0');
       expect(config.tls).toBeUndefined();

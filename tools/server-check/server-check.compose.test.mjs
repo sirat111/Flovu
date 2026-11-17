@@ -102,15 +102,15 @@ function goodCompose() {
       app: hardened('1000:1000', {
         image: built('fluvo-app'),
         environment: {
-          FLUVO_TRANSPORT: 'proxy',
-          FLUVO_TRUSTED_PROXY: '10.157.1.2',
-          FLUVO_HOST: '0.0.0.0',
-          FLUVO_PORT: '3000',
+          FLOVU_TRANSPORT: 'proxy',
+          FLOVU_TRUSTED_PROXY: '10.157.1.2',
+          FLOVU_HOST: '0.0.0.0',
+          FLOVU_PORT: '3000',
           PGHOST: 'db',
           PGPORT: '5432',
           PGDATABASE: 'fluvo',
-          FLUVO_APP_USER: 'fluvo_app',
-          FLUVO_APP_PASSWORD: '',
+          FLOVU_APP_USER: 'fluvo_app',
+          FLOVU_APP_PASSWORD: '',
         },
         healthcheck: {
           test: [
@@ -140,14 +140,14 @@ function goodCompose() {
           'ssl=off',
         ],
         environment: {
-          FLUVO_DB_NAME: 'fluvo',
-          FLUVO_APP_USER: 'fluvo_app',
-          FLUVO_MIGRATOR_USER: 'fluvo_migrator',
-          FLUVO_BACKUP_USER: 'fluvo_backup',
+          FLOVU_DB_NAME: 'fluvo',
+          FLOVU_APP_USER: 'fluvo_app',
+          FLOVU_MIGRATOR_USER: 'fluvo_migrator',
+          FLOVU_BACKUP_USER: 'fluvo_backup',
           POSTGRES_PASSWORD: '',
-          FLUVO_APP_PASSWORD: '',
-          FLUVO_MIGRATOR_PASSWORD: '',
-          FLUVO_BACKUP_PASSWORD: '',
+          FLOVU_APP_PASSWORD: '',
+          FLOVU_MIGRATOR_PASSWORD: '',
+          FLOVU_BACKUP_PASSWORD: '',
         },
         tmpfs: ['/tmp', '/var/run/postgresql'],
         volumes: [
@@ -174,21 +174,21 @@ function goodCompose() {
         image: built('fluvo-backup'),
         command: ['serve'],
         environment: {
-          FLUVO_BACKUP_DB_HOST: 'db',
-          FLUVO_BACKUP_DB_NAME: 'fluvo',
-          FLUVO_BACKUP_DB_USER: 'fluvo_backup',
-          FLUVO_BACKUP_DB_PASSWORD: '',
-          FLUVO_BACKUP_PROBE_HOST: 'backup-probe',
-          FLUVO_BACKUP_PROBE_PASSWORD: '',
-          FLUVO_BACKUP_AGE_RECIPIENT: '',
-          FLUVO_BACKUP_STORAGE: 's3',
+          FLOVU_BACKUP_DB_HOST: 'db',
+          FLOVU_BACKUP_DB_NAME: 'fluvo',
+          FLOVU_BACKUP_DB_USER: 'fluvo_backup',
+          FLOVU_BACKUP_DB_PASSWORD: '',
+          FLOVU_BACKUP_PROBE_HOST: 'backup-probe',
+          FLOVU_BACKUP_PROBE_PASSWORD: '',
+          FLOVU_BACKUP_AGE_RECIPIENT: '',
+          FLOVU_BACKUP_STORAGE: 's3',
         },
         volumes: [named('backup-spool', '/var/lib/fluvo-backup')],
         networks: { backup: null, probe: null, 'backup-egress': null },
       }),
       'backup-probe': hardened('999:999', {
         image: POSTGIS,
-        environment: { POSTGRES_PASSWORD: '', FLUVO_APP_PASSWORD: '', FLUVO_MIGRATOR_PASSWORD: '' },
+        environment: { POSTGRES_PASSWORD: '', FLOVU_APP_PASSWORD: '', FLOVU_MIGRATOR_PASSWORD: '' },
         tmpfs: ['/tmp', '/var/run/postgresql', '/var/lib/postgresql/data:size=1g'],
         healthcheck: {
           test: ['CMD-SHELL', 'pg_isready -U postgres'],
@@ -202,12 +202,12 @@ function goodCompose() {
         image: built('fluvo-ops'),
         profiles: ['ops'],
         environment: {
-          FLUVO_OPS_CONTEXT: 'server-container',
+          FLOVU_OPS_CONTEXT: 'server-container',
           PGHOST: 'db',
           PGPORT: '5432',
           PGDATABASE: 'fluvo',
-          FLUVO_MIGRATOR_USER: 'fluvo_migrator',
-          FLUVO_MIGRATOR_PASSWORD: '',
+          FLOVU_MIGRATOR_USER: 'fluvo_migrator',
+          FLOVU_MIGRATOR_PASSWORD: '',
         },
         networks: { migrate: null },
       }),
@@ -563,45 +563,45 @@ describe('composeFindings: Netze', () => {
 describe('composeFindings: Programm hinter dem Türsteher', () => {
   it('meldet das Programm ohne Betriebsart proxy', () => {
     expectOnly(
-      changed((c) => delete c.services.app.environment.FLUVO_TRANSPORT),
+      changed((c) => delete c.services.app.environment.FLOVU_TRANSPORT),
       NAME.app,
-      'FLUVO_TRANSPORT',
+      'FLOVU_TRANSPORT',
     );
     expectOnly(
-      changed((c) => (c.services.app.environment.FLUVO_TRANSPORT = 'direct')),
+      changed((c) => (c.services.app.environment.FLOVU_TRANSPORT = 'direct')),
       NAME.app,
-      'FLUVO_TRANSPORT',
+      'FLOVU_TRANSPORT',
     );
   });
 
   it('meldet einen vertrauten Absender, der nicht die Adresse des Türstehers ist', () => {
     expectOnly(
-      changed((c) => (c.services.app.environment.FLUVO_TRUSTED_PROXY = '10.157.1.3')),
-      'FLUVO_TRUSTED_PROXY',
+      changed((c) => (c.services.app.environment.FLOVU_TRUSTED_PROXY = '10.157.1.3')),
+      'FLOVU_TRUSTED_PROXY',
     );
     expectOnly(
-      changed((c) => delete c.services.app.environment.FLUVO_TRUSTED_PROXY),
-      'FLUVO_TRUSTED_PROXY',
+      changed((c) => delete c.services.app.environment.FLOVU_TRUSTED_PROXY),
+      'FLOVU_TRUSTED_PROXY',
     );
   });
 
   it('vergleicht den vertrauten Absender mit der tatsächlichen Adresse des Türstehers', () => {
     const moved = changed((c) => (c.services.proxy.networks.edge.ipv4_address = '10.157.1.5'));
-    expect(moved).toEqual(expect.arrayContaining([naming('FLUVO_TRUSTED_PROXY')]));
+    expect(moved).toEqual(expect.arrayContaining([naming('FLOVU_TRUSTED_PROXY')]));
 
     const both = changed((c) => {
       c.services.proxy.networks.edge.ipv4_address = '10.157.1.5';
-      c.services.app.environment.FLUVO_TRUSTED_PROXY = '10.157.1.5';
+      c.services.app.environment.FLOVU_TRUSTED_PROXY = '10.157.1.5';
     });
     expect(both.length).toBeGreaterThan(0);
-    expect(both.filter((finding) => finding.includes('FLUVO_TRUSTED_PROXY'))).toEqual([]);
+    expect(both.filter((finding) => finding.includes('FLOVU_TRUSTED_PROXY'))).toEqual([]);
   });
 
   it('meldet das Programm, das nicht auf allen Adressen im Container lauscht', () => {
     expectOnly(
-      changed((c) => delete c.services.app.environment.FLUVO_HOST),
+      changed((c) => delete c.services.app.environment.FLOVU_HOST),
       NAME.app,
-      'FLUVO_HOST',
+      'FLOVU_HOST',
     );
   });
 
@@ -614,13 +614,13 @@ describe('composeFindings: Programm hinter dem Türsteher', () => {
   });
 
   it.each([
-    'FLUVO_MIGRATOR_USER',
-    'FLUVO_MIGRATOR_PASSWORD',
+    'FLOVU_MIGRATOR_USER',
+    'FLOVU_MIGRATOR_PASSWORD',
     'POSTGRES_PASSWORD',
-    'FLUVO_BACKUP_PASSWORD',
-    'FLUVO_BACKUP_DB_PASSWORD',
-    'FLUVO_BACKUP_S3_SECRET_ACCESS_KEY',
-    'FLUVO_OPERATOR_KEY',
+    'FLOVU_BACKUP_PASSWORD',
+    'FLOVU_BACKUP_DB_PASSWORD',
+    'FLOVU_BACKUP_S3_SECRET_ACCESS_KEY',
+    'FLOVU_OPERATOR_KEY',
   ])('meldet %s in der Umgebung des Programms', (name) => {
     expectOnly(
       changed((c) => (c.services.app.environment[name] = '')),
@@ -633,16 +633,16 @@ describe('composeFindings: Programm hinter dem Türsteher', () => {
     'meldet das Programm mit der Rolle %s statt fluvo_app',
     (role) => {
       expectOnly(
-        changed((c) => (c.services.app.environment.FLUVO_APP_USER = role)),
+        changed((c) => (c.services.app.environment.FLOVU_APP_USER = role)),
         NAME.app,
-        'FLUVO_APP_USER',
+        'FLOVU_APP_USER',
       );
     },
   );
 
   it('nennt im Befund nie den Wert einer Umgebungsvariablen', () => {
     const findings = changed(
-      (c) => (c.services.app.environment.FLUVO_OPERATOR_KEY = 'erfunden-betreiber-123'),
+      (c) => (c.services.app.environment.FLOVU_OPERATOR_KEY = 'erfunden-betreiber-123'),
     );
     expect(findings.length).toBeGreaterThan(0);
     expect(findings.join('\n')).not.toContain('erfunden-betreiber-123');
@@ -783,14 +783,14 @@ describe('composeFindings: Datenbank, Betreiber, Probe', () => {
 
   it('meldet den Betreiber-Container ohne Server-Kontext', () => {
     expectOnly(
-      changed((c) => delete c.services.ops.environment.FLUVO_OPS_CONTEXT),
+      changed((c) => delete c.services.ops.environment.FLOVU_OPS_CONTEXT),
       NAME.ops,
-      'FLUVO_OPS_CONTEXT',
+      'FLOVU_OPS_CONTEXT',
     );
     expectOnly(
-      changed((c) => (c.services.ops.environment.FLUVO_OPS_CONTEXT = 'local')),
+      changed((c) => (c.services.ops.environment.FLOVU_OPS_CONTEXT = 'local')),
       NAME.ops,
-      'FLUVO_OPS_CONTEXT',
+      'FLOVU_OPS_CONTEXT',
     );
   });
 

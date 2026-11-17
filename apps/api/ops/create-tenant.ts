@@ -9,6 +9,10 @@ import {
 } from '@fluvo/db/maintenance';
 import { assertRuntimeEnv, flush, write } from './ops-process.js';
 import { runCreateTenant } from './run-create-tenant.js';
+import { assertNoLegacyEnv } from '@fluvo/schemas/legacy-env';
+
+// Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
+assertNoLegacyEnv(process.env);
 
 // `pnpm tenant:create`: legt ein leeres, echtes Restaurant mit leerer Karte an (ADR 0026
 // Teilentscheidung 6-A) und stellt mit `--invite` die erste Inhaber-Einladung aus. Zerstoert nichts und

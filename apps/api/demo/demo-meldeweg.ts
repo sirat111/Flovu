@@ -6,6 +6,10 @@ import {
 } from '@fluvo/db/testing';
 import { demoErrorReport } from './demo-error-report.js';
 import type { DemoUi } from './demo-fixtures.js';
+import { assertNoLegacyEnv } from '@fluvo/schemas/legacy-env';
+
+// Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
+assertNoLegacyEnv(process.env);
 
 // Nur der Abschnitt „Fehler-Meldeweg“ der Vorfuehrung (ADR 0060), ohne Umgebungsdatei: Die Datenbank kommt
 // aus der Umgebung des Aufrufs — gedacht fuer `pnpm demo:meldeweg:throwaway`, das eine Wegwerf-Datenbank

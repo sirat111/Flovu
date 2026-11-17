@@ -10,25 +10,25 @@ import * as schema from './schema/index.js';
 //
 // Kein stiller Rueckfall auf eine Default-Datenbank im Betrieb: Defaults gelten nur mit
 // Testkennzeichen; sonst scheitert der Start laut, ohne Werte in der Meldung.
-// `FLUVO_PG_POOL_MAX` erlaubt Tests eine Pool-Groesse von 1, ohne den Pool zu exportieren.
+// `FLOVU_PG_POOL_MAX` erlaubt Tests eine Pool-Groesse von 1, ohne den Pool zu exportieren.
 
 // Eine Aktion soll nach wenigen Sekunden laut scheitern statt an einer Sperre zu haengen.
 // positive(): 0 hiesse in PostgreSQL "kein Limit" — das Gegenteil der Absicht.
 export const TIMEOUT_FIELDS = {
-  FLUVO_LOCK_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
-  FLUVO_STATEMENT_TIMEOUT_MS: z.coerce.number().int().positive().default(15000),
+  FLOVU_LOCK_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
+  FLOVU_STATEMENT_TIMEOUT_MS: z.coerce.number().int().positive().default(15000),
   // Abstand des Client-Limits zum Server-Limit. Tests verkuerzen ihn, um das Client-Limit ohne lange
   // Wartezeit zu erreichen; als Aufschlag kann es nie vor dem Server-Limit greifen.
-  FLUVO_QUERY_TIMEOUT_BUFFER_MS: z.coerce.number().int().positive().default(5000),
+  FLOVU_QUERY_TIMEOUT_BUFFER_MS: z.coerce.number().int().positive().default(5000),
 };
 
 const ProdEnvSchema = z.object({
   PGHOST: z.string().min(1),
   PGPORT: z.coerce.number().int().positive(),
   PGDATABASE: z.string().min(1),
-  FLUVO_APP_USER: z.string().min(1),
-  FLUVO_APP_PASSWORD: z.string().min(1),
-  FLUVO_PG_POOL_MAX: z.coerce.number().int().positive().optional(),
+  FLOVU_APP_USER: z.string().min(1),
+  FLOVU_APP_PASSWORD: z.string().min(1),
+  FLOVU_PG_POOL_MAX: z.coerce.number().int().positive().optional(),
   ...TIMEOUT_FIELDS,
 });
 
@@ -36,9 +36,9 @@ const TestEnvSchema = z.object({
   PGHOST: z.string().min(1).default('localhost'),
   PGPORT: z.coerce.number().int().positive().default(5432),
   PGDATABASE: z.string().min(1).default('fluvo_test'),
-  FLUVO_APP_USER: z.string().min(1).default('fluvo_app'),
-  FLUVO_APP_PASSWORD: z.string().default(''),
-  FLUVO_PG_POOL_MAX: z.coerce.number().int().positive().optional(),
+  FLOVU_APP_USER: z.string().min(1).default('fluvo_app'),
+  FLOVU_APP_PASSWORD: z.string().default(''),
+  FLOVU_PG_POOL_MAX: z.coerce.number().int().positive().optional(),
   ...TIMEOUT_FIELDS,
 });
 
@@ -83,13 +83,13 @@ export function resolvePoolConfig(env: NodeJS.ProcessEnv): PoolConfig {
     host: e.PGHOST,
     port: e.PGPORT,
     database: e.PGDATABASE,
-    user: e.FLUVO_APP_USER,
-    password: e.FLUVO_APP_PASSWORD,
-    lockTimeoutMs: e.FLUVO_LOCK_TIMEOUT_MS,
-    statementTimeoutMs: e.FLUVO_STATEMENT_TIMEOUT_MS,
-    queryTimeoutBufferMs: e.FLUVO_QUERY_TIMEOUT_BUFFER_MS,
+    user: e.FLOVU_APP_USER,
+    password: e.FLOVU_APP_PASSWORD,
+    lockTimeoutMs: e.FLOVU_LOCK_TIMEOUT_MS,
+    statementTimeoutMs: e.FLOVU_STATEMENT_TIMEOUT_MS,
+    queryTimeoutBufferMs: e.FLOVU_QUERY_TIMEOUT_BUFFER_MS,
     ssl: tls.ssl,
-    ...(e.FLUVO_PG_POOL_MAX !== undefined ? { max: e.FLUVO_PG_POOL_MAX } : {}),
+    ...(e.FLOVU_PG_POOL_MAX !== undefined ? { max: e.FLOVU_PG_POOL_MAX } : {}),
   };
 }
 

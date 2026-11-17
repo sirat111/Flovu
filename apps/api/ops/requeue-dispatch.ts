@@ -2,6 +2,10 @@ import { requeueFailedDispatch } from '@fluvo/core';
 import { assertDatabaseEnv, pingDatabase, withTenant } from '@fluvo/db';
 import { MaintenanceSetupError, safeFailureSummary } from '@fluvo/db/maintenance';
 import { runRequeueDispatch } from './run-requeue-dispatch.js';
+import { assertNoLegacyEnv } from '@fluvo/schemas/legacy-env';
+
+// Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
+assertNoLegacyEnv(process.env);
 
 // `pnpm dispatch:requeue --tenant <id> --order <id>`: stoesst die gescheiterten Zustellungen einer
 // Bestellung wieder an (ADR 0056 Punkt 8). Laeuft als Laufzeitrolle unter `withTenant` und nur ueber

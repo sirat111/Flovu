@@ -6,13 +6,13 @@ export const REQUIRED_TEST_ENV = [
   'PGHOST',
   'PGPORT',
   'PGDATABASE',
-  'FLUVO_APP_USER',
-  'FLUVO_APP_PASSWORD',
-  'FLUVO_MIGRATOR_USER',
-  'FLUVO_MIGRATOR_PASSWORD',
+  'FLOVU_APP_USER',
+  'FLOVU_APP_PASSWORD',
+  'FLOVU_MIGRATOR_USER',
+  'FLOVU_MIGRATOR_PASSWORD',
   // Nur lesende Sicherungsrolle (ADR 0062); ihre Tests melden sich mit ihr an.
-  'FLUVO_BACKUP_USER',
-  'FLUVO_BACKUP_PASSWORD',
+  'FLOVU_BACKUP_USER',
+  'FLOVU_BACKUP_PASSWORD',
 ] as const;
 
 // Setzt nur ein Werkzeug mit eigener Datenbank (`pnpm check:throwaway`). Dann ist die Umgebung die
@@ -20,7 +20,7 @@ export const REQUIRED_TEST_ENV = [
 // weitere PG*-Werte) in einen Lauf tragen, der eine ganz andere Datenbank meint. Ohne Kennzeichen
 // genügt die Umgebung nie: Ein Prozess mit geerbten Entwicklungswerten baute sonst die
 // Entwicklungs-Datenbank neu auf.
-export const ENV_SOURCE_FLAG = 'FLUVO_TEST_ENV_SOURCE';
+export const ENV_SOURCE_FLAG = 'FLOVU_TEST_ENV_SOURCE';
 export const ENV_SOURCE_FLAG_VALUE = 'environment';
 
 export type RequiredTestEnvName = (typeof REQUIRED_TEST_ENV)[number];

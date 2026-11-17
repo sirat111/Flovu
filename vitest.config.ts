@@ -71,6 +71,9 @@ export default defineConfig({
             'tools/proxy-check/**/*.test.mjs',
             // Aufstellung des Servers (Compose-Ausgabe, pg_hba, Host-Dateien), ohne Docker.
             'tools/server-check/**/*.test.mjs',
+            // Startsperre gegen alte Einstellungsnamen und das Umbenennungs-Skript für Umgebungsdateien.
+            'tools/legacy-env/**/*.test.mjs',
+            'tools/env-rename/**/*.test.mjs',
             '.claude/hooks/test/**/*.test.mjs',
             'docs/konzept/oberflaechen/design-system/pruefung/**/*.test.mjs',
           ],

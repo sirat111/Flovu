@@ -14,7 +14,7 @@ export function resolveAppVersion(
   if (set !== '') {
     if (!SET_VERSION.test(set)) {
       throw new Error(
-        'FLUVO_APP_VERSION: nur Buchstaben, Ziffern, Punkt, Bindestrich und Unterstrich, höchstens 40 Zeichen.',
+        'FLOVU_APP_VERSION: nur Buchstaben, Ziffern, Punkt, Bindestrich und Unterstrich, höchstens 40 Zeichen.',
       );
     }
     return set;

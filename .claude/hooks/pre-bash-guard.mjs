@@ -50,8 +50,10 @@ if (dockerDeletesStorage) {
 
 // Pilot-Kopie und Sicherungen (lib.mjs, docs/entwicklung.md §9): jeder Befehl, der sie nennt, ist gesperrt —
 // auch Proben mit `fluvo-pilot` im Projektnamen; Proben nehmen deshalb einen Namen ohne „fluvo-pilot".
-// Der Sicherungsordner hat keinen festen Namen, daher auch kein Auflösen von FLUVO_BACKUP_DIR.
-const backupDirVariable = /\$\{?FLUVO_BACKUP_DIR\b|\$env:FLUVO_BACKUP_DIR\b|%FLUVO_BACKUP_DIR%/i;
+// Der Sicherungsordner hat keinen festen Namen, daher auch kein Auflösen von FLOVU_BACKUP_DIR — und
+// dauerhaft auch nicht unter dem alten Namen FLUVO_BACKUP_DIR, den eine alte Umgebungsdatei noch trägt
+// (ADR 0063).
+const backupDirVariable = /\$\{?FL(?:UVO|OVU)_BACKUP_DIR\b|\$env:FL(?:UVO|OVU)_BACKUP_DIR\b|%FL(?:UVO|OVU)_BACKUP_DIR%/i;
 if (sessionInPilotCopy(input) || PILOT_NAME.test(cmd) || BACKUP_DIR_NAME.test(cmd) || DUMP_FILE.test(cmd) || backupDirVariable.test(cmd)) {
   findings.push(PILOT_ONLY_SIRAT);
 }

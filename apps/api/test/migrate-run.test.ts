@@ -10,7 +10,7 @@ import { runMigrate, type MigratePorts } from '../ops/run-migrate.js';
 type Env = Readonly<Record<string, string | undefined>>;
 type Outcome = Awaited<ReturnType<MigratePorts['migrate']>>;
 
-const ENV: Env = { PGHOST: 'db', FLUVO_OPS_CONTEXT: 'server-container' };
+const ENV: Env = { PGHOST: 'db', FLOVU_OPS_CONTEXT: 'server-container' };
 const SECRET = 'geheim-erfunden-4711';
 const HOST_TEXT = 'db.example.invalid';
 
@@ -114,10 +114,10 @@ describe('runMigrate', () => {
   });
 
   it('refuses an unknown context before touching anything and names only the variable', async () => {
-    const r = await run([], undefined, { PGHOST: 'db', FLUVO_OPS_CONTEXT: 'server-erfunden' });
+    const r = await run([], undefined, { PGHOST: 'db', FLOVU_OPS_CONTEXT: 'server-erfunden' });
     expect(r.code).toBe(1);
     expect(r.calls).toEqual([]);
-    expect(r.err).toContain('FLUVO_OPS_CONTEXT');
+    expect(r.err).toContain('FLOVU_OPS_CONTEXT');
     expect(r.err).not.toContain('server-erfunden');
   });
 });

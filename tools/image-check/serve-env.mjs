@@ -27,8 +27,8 @@ const DOCKER_CLIENT = new Set(
 
 // Werte, die der Container aus dieser Umgebung übernimmt: Zugang der Laufzeitrolle und Datenbankname.
 // Nie der Umbau-, Superuser- oder Betreiber-Zugang (ADR 0059 Frage 7).
-export const PASSED_THROUGH = ['PGDATABASE', 'FLUVO_APP_USER', 'FLUVO_APP_PASSWORD'];
-export const OPTIONAL_PASSED_THROUGH = ['FLUVO_LOG_LEVEL'];
+export const PASSED_THROUGH = ['PGDATABASE', 'FLOVU_APP_USER', 'FLOVU_APP_PASSWORD'];
+export const OPTIONAL_PASSED_THROUGH = ['FLOVU_LOG_LEVEL'];
 
 /** Die kleine Umgebung, mit der Docker aufgerufen wird. */
 export function dockerEnvironment(env) {
@@ -60,12 +60,12 @@ export function exitNotice(code, { interrupted }) {
   return (
     `Der Container endete mit Exit-Code ${code}. Die Ursache steht in den Zeilen darüber (Docker oder ` +
     'Server). Prüfen: Im Terminal gesetzte Variablen haben Vorrang vor der Umgebungsdatei; mit ' +
-    'FLUVO_LOG_LEVEL silent erscheint keine Meldung des Servers.'
+    'FLOVU_LOG_LEVEL silent erscheint keine Meldung des Servers.'
   );
 }
 
 /** Hinweis vor dem Start, wenn der Server wegen der Protokollstufe stumm bliebe. */
 export function silentLogNotice(env) {
-  if ((env.FLUVO_LOG_LEVEL ?? '').toLowerCase() !== 'silent') return null;
-  return 'Hinweis: FLUVO_LOG_LEVEL steht auf silent — Fehler des Servers bleiben dann unsichtbar.';
+  if ((env.FLOVU_LOG_LEVEL ?? '').toLowerCase() !== 'silent') return null;
+  return 'Hinweis: FLOVU_LOG_LEVEL steht auf silent — Fehler des Servers bleiben dann unsichtbar.';
 }

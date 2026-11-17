@@ -43,7 +43,7 @@ function readSwitches(argv: readonly string[]) {
 
 export function parseRequeueDispatchArgs(
   argv: readonly string[],
-  env: { readonly PGHOST?: string | undefined; readonly FLUVO_OPS_CONTEXT?: string | undefined },
+  env: { readonly PGHOST?: string | undefined; readonly FLOVU_OPS_CONTEXT?: string | undefined },
 ): ParsedRequeueDispatchArgs {
   const read = readSwitches(argv);
   if (read === undefined) return { ok: false, error: 'usage' };

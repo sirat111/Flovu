@@ -1,10 +1,14 @@
 import { defineConfig, devices } from '@playwright/test';
 import { e2ePortFrom } from './tools/e2e/e2e-port.js';
+import { assertNoLegacyEnv } from './tools/legacy-env/legacy-env.mjs';
+
+// Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
+assertNoLegacyEnv(process.env);
 
 // ADR 0035 D8: Playwright gegen den echten Server ohne TLS auf 127.0.0.1 (Chromium
 // behandelt Loopback als sicheren Kontext -> Secure-Cookie + Service Worker). Nur Chromium.
 // `webServer` setzt die Testdaten neu und startet die Betriebsschale ueber `pnpm serve:e2e`.
-// Port wählbar über FLUVO_E2E_PORT, damit der Lauf neben einem Vorführ-Server auf 4178 starten kann.
+// Port wählbar über FLOVU_E2E_PORT, damit der Lauf neben einem Vorführ-Server auf 4178 starten kann.
 const PORT = e2ePortFrom(process.env);
 const BASE_URL = `http://127.0.0.1:${PORT}`;
 
@@ -33,11 +37,11 @@ export default defineConfig({
     timeout: 120_000,
     // Gewinnt gegen `.env` (`--env-file` ueberschreibt nichts Gesetztes): Klartext nur auf Loopback.
     env: {
-      FLUVO_HOST: '127.0.0.1',
-      FLUVO_PORT: String(PORT),
-      FLUVO_TLS_CERT_FILE: '',
-      FLUVO_TLS_KEY_FILE: '',
-      FLUVO_LOG_LEVEL: 'warn',
+      FLOVU_HOST: '127.0.0.1',
+      FLOVU_PORT: String(PORT),
+      FLOVU_TLS_CERT_FILE: '',
+      FLOVU_TLS_KEY_FILE: '',
+      FLOVU_LOG_LEVEL: 'warn',
     },
   },
 });

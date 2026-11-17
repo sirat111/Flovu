@@ -1,7 +1,7 @@
 // `pnpm db:backup` und `pnpm db:restore-check` (Umgebung per `node --env-file=.env`).
 //
-//   backup                          sichert PGDATABASE nach FLUVO_BACKUP_DIR und liest die Datei ganz zurück
-//   restore-check [--keep] [datei]  spielt eine Sicherung aus FLUVO_BACKUP_DIR (Standard: die neueste) in
+//   backup                          sichert PGDATABASE nach FLOVU_BACKUP_DIR und liest die Datei ganz zurück
+//   restore-check [--keep] [datei]  spielt eine Sicherung aus FLOVU_BACKUP_DIR (Standard: die neueste) in
 //                                   eine NEUE Datenbank fluvo_pilot_restore_<zeit>, prüft sie und verwirft
 //                                   sie danach wieder (mit --keep bleibt sie stehen, wenn die Prüfung bestand)
 //
@@ -12,6 +12,10 @@ import { fileURLToPath } from 'node:url';
 import { Abort } from './pilot-db.mjs';
 import { run } from './run.mjs';
 import { backup, restoreCheck } from './workflow.mjs';
+import { assertNoLegacyEnv } from '../legacy-env/legacy-env.mjs';
+
+// Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
+assertNoLegacyEnv(process.env);
 
 // Aufräumarbeiten für einen Abbruch von außen: Strg+C (SIGINT), Beenden (SIGTERM) und unter Windows das
 // Schließen des Fensters (SIGHUP, danach bleiben einige Sekunden). Sie verwerfen die eigene Kopie bzw.
