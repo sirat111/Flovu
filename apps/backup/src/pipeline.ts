@@ -3,11 +3,11 @@
 // Wegwerf-Probe. Geprüft werden so genau die Bytes, die abgelegt werden. Klartext gibt es nur in den
 // Leitungen, nie auf der Platte. Kommandozeilen tragen nie ein Passwort; es steht nur in der Umgebung
 // des jeweiligen Kindprozesses.
-import { spawn as nodeSpawn, type ChildProcess } from 'node:child_process';
+import { spawn as nodeSpawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { open, rm, type FileHandle } from 'node:fs/promises';
 import { once } from 'node:events';
-import { Transform } from 'node:stream';
+import { Transform, type Readable, type Writable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { BackupConfig } from './config.ts';
 
@@ -113,15 +113,34 @@ export function summarizeToolError(stderr: string): string {
   return kept.replace(/\([^)]*\)=\([^)]*\)/g, '(…)=(…)').slice(0, 300);
 }
 
-type Spawn = typeof nodeSpawn;
+type Stdio = ['pipe' | 'ignore', 'pipe' | 'ignore', 'pipe'];
+// Nur, was die Pipeline von einem Kindprozess braucht; Tests geben Ersatz-Prozesse herein.
+export type PipelineChild = {
+  readonly stdin: Writable | null;
+  readonly stdout: Readable | null;
+  readonly stderr: Readable | null;
+  readonly exitCode: number | null;
+  readonly signalCode: NodeJS.Signals | null;
+  kill(signal: NodeJS.Signals): boolean;
+  on(event: 'exit', listener: (code: number | null) => void): unknown;
+  on(event: 'error', listener: (error: Error) => void): unknown;
+  once(event: 'close', listener: () => void): unknown;
+};
+export type Spawn = (
+  command: string,
+  args: string[],
+  options: { env: Record<string, string>; stdio: Stdio; windowsHide: boolean },
+) => PipelineChild;
 type Step = 'dump' | 'encrypt' | 'restore';
+type Receiver = Exclude<Step, 'dump'>;
+const RECEIVERS: readonly Receiver[] = ['encrypt', 'restore'];
 const isToolStep = (step: PipelineStep): step is Step =>
   step === 'dump' || step === 'encrypt' || step === 'restore';
 
 type Failure = { step: PipelineStep; code: number | null };
 
-function startAll(commands: PipelineCommands, spawn: Spawn): Record<Step, ChildProcess> {
-  const start = (c: Command, stdio: ['pipe' | 'ignore', 'pipe' | 'ignore', 'pipe']) =>
+function startAll(commands: PipelineCommands, spawn: Spawn): Record<Step, PipelineChild> {
+  const start = (c: Command, stdio: Stdio) =>
     spawn(c.command, [...c.args], { env: { ...c.env }, stdio, windowsHide: true });
   return {
     dump: start(commands.dump, ['ignore', 'pipe', 'pipe']),
@@ -130,10 +149,68 @@ function startAll(commands: PipelineCommands, spawn: Spawn): Record<Step, ChildP
   };
 }
 
-const exited = (child: ChildProcess): Promise<void> =>
+const exited = (child: PipelineChild): Promise<void> =>
   child.exitCode !== null || child.signalCode !== null
     ? Promise.resolve()
     : new Promise((resolve) => child.once('close', () => resolve()));
+
+/**
+ * Hält fest, was jeder Empfänger vom Strom bekam, und liefert nach dem Ende aller Prozesse (alle mit
+ * 0) den ersten, dem etwas fehlt. Entschieden wird an Tatsachen, die in jeder Reihenfolge der
+ * Prozess-Enden gleich ausfallen:
+ * - Kein Byte des Abzugs nach dem Ende des Empfängers: Was Node erst danach vom Abzug las, konnte er
+ *   nie bekommen. pg_restore darf vor dem Ende des Stroms aufhören — das Custom-Format endet mit dem
+ *   letzten Datenblock, und ohne vollständiges Archiv endet pg_restore nicht mit 0 —, aber nur, wenn
+ *   danach nichts mehr kommt.
+ * - Kein gescheitertes Schreiben in seine Leitung (`errored`, etwa EPIPE: er las nicht mehr).
+ * - age zusätzlich: Es liest bis zum Ende seiner Eingabe und sieht dieses Ende erst, wenn alle Bytes
+ *   übergeben sind und die Leitung zu ist (`writableFinished`). Zerstört Node die Leitung beim Ende
+ *   des Prozesses vorher, wird sie nie `finished`: dann hörte age zu früh auf. Das steht schon beim
+ *   Ende von age fest, darum meldet es `stopEarly` sofort — sonst liefe der Abzug weiter, und enden
+ *   beide Empfänger früh, wartete er ohne Leser für immer auf Platz.
+ * `stdin === null` gibt es bei `startAll` nicht; ohne Leitung bekam der Empfänger nichts.
+ */
+function watchReceivers(
+  children: Record<Step, PipelineChild>,
+  stopEarly: (f: Failure) => void,
+): () => Failure | undefined {
+  const source = children.dump.stdout;
+  let produced = 0;
+  source?.on('data', (chunk: Buffer) => {
+    produced += chunk.length;
+  });
+  const producedAtExit: Partial<Record<Receiver, number>> = {};
+  for (const step of RECEIVERS) {
+    const input = children[step].stdin;
+    children[step].on('exit', (code) => {
+      producedAtExit[step] = produced;
+      // Node hat die Leitung beim Ende schon zerstört. Abkoppeln, bevor der Abzug hineinschreibt: Ein
+      // Schreiben in eine zerstörte Leitung hielte den Abzug sonst für immer an (pipe wartet auf drain).
+      if (input !== null) source?.unpipe(input);
+      if (step === 'encrypt' && input?.writableFinished !== true) stopEarly({ step, code });
+    });
+  }
+  const complete = (step: Receiver): boolean => {
+    const input = children[step].stdin;
+    return (
+      input !== null &&
+      input.errored === null &&
+      producedAtExit[step] === produced &&
+      (step !== 'encrypt' || input.writableFinished)
+    );
+  };
+  return () => {
+    const step = RECEIVERS.find((receiver) => !complete(receiver));
+    return step === undefined ? undefined : { step, code: children[step].exitCode };
+  };
+}
+
+const failed = (f: Failure, stderr: Record<Step, string>): PipelineResult => ({
+  ok: false,
+  step: f.step,
+  code: f.code,
+  summary: isToolStep(f.step) ? summarizeToolError(stderr[f.step]) : '',
+});
 
 async function openPartial(path: string): Promise<FileHandle | undefined> {
   try {
@@ -184,21 +261,23 @@ export async function runPipeline(o: {
       if (stderr[step].length < STDERR_LIMIT) stderr[step] += chunk;
     });
     child.on('error', () => fail({ step, code: null }));
-    // Am Prozess-Ende entscheiden, nicht am Schließen aller Leitungen: Die Eingangsleitung eines
-    // abgebrochenen Empfängers schließt sonst erst, wenn der Abzug fertig ist.
+    // Ein Werkzeug mit Fehler stoppt sofort alle, nicht erst am Schließen aller Leitungen: Die
+    // Eingangsleitung eines abgebrochenen Empfängers schließt sonst erst, wenn der Abzug fertig ist.
+    // Ob ein Empfänger mit 0 zu früh aufhörte, entscheidet erst `watchReceivers` am Ende: In
+    // welcher Reihenfolge Node die Enden meldet, sagt darüber nichts (age endet oft vor pg_dump).
     child.on('exit', (code) => {
       if (stopping) return;
-      // Endet Verschließen oder Probe vor dem Abzug, fehlt ihnen ein Teil des Stroms.
-      const early = step !== 'dump' && children.dump.exitCode === null;
-      if (code !== 0 || early) fail({ step, code });
+      if (code !== 0) fail({ step, code });
     });
   }
-  // Bricht ein Empfänger ab, scheitert das Schreiben in seine Leitung (EPIPE). Das ist nur die Folge;
-  // maßgeblich sind Exit-Code und Fehlerausgabe des Werkzeugs.
+  // Bricht ein Empfänger ab, scheitert das Schreiben in seine Leitung (EPIPE). Das ist nur die Folge:
+  // Bei einem Fehler zählen Exit-Code und Fehlerausgabe des Werkzeugs, sonst hält `watchReceivers`
+  // das gescheiterte Schreiben als unvollständigen Empfang fest.
   children.encrypt.stdin?.on('error', () => {});
   children.restore.stdin?.on('error', () => {});
   if (children.encrypt.stdin) children.dump.stdout?.pipe(children.encrypt.stdin);
   if (children.restore.stdin) children.dump.stdout?.pipe(children.restore.stdin);
+  const incompleteReceiver = watchReceivers(children, fail);
 
   const hash = createHash('sha256');
   let bytes = 0;
@@ -225,16 +304,12 @@ export async function runPipeline(o: {
     o.signal?.removeEventListener('abort', onAbort);
   }
 
-  if (failure !== undefined) {
+  const outcome = failure ?? incompleteReceiver();
+  if (outcome !== undefined) {
     if (!file.closed) file.destroy();
     await fileClosed;
     await rm(o.partialPath, { force: true });
-    return {
-      ok: false,
-      step: failure.step,
-      code: failure.code,
-      summary: isToolStep(failure.step) ? summarizeToolError(stderr[failure.step]) : '',
-    };
+    return failed(outcome, stderr);
   }
   await fileClosed;
   return { ok: true, bytes, sha256Base64: hash.digest('base64') };
