@@ -924,3 +924,82 @@ describe('renderReceipt: nothing disappears silently (E6)', () => {
     expect(rendered.some((line) => line.includes(UNPRINTABLE))).toBe(false);
   });
 });
+
+// Angebot an der Position (ADR 0065 Punkt 4): eine Zeile unter der Position nennt den eingefrorenen Angebotsnamen und
+// den Kartenpreis mit „je“, weil rechts bei mehreren Stueck der Zeilenbetrag steht. Der Betrag rechts bleibt
+// der Zeilenbetrag zum Angebotspreis; die Rechnung aendert sich nicht.
+describe('renderReceipt: offer on a position', () => {
+  const MAX_WIDTH = { normal: 48, tall: 48, wide_tall: 24 } as const;
+  const PIZZA_DAY = {
+    offer_id: '00000000-0000-4000-8000-0000000000a1',
+    name: 'Pizzatag',
+    list_price_cents: 1250,
+  };
+
+  function withOffer(name: string) {
+    return orderWith(deliveryNow, {
+      positions: [{ ...pizzaSalami, offer: { ...PIZZA_DAY, name } }, tiramisu],
+    });
+  }
+
+  it('names the offer and the menu price under the position, amount unchanged', () => {
+    const expected = [
+      'HB. 2x Pizza Salami, groß                    23,00 €',
+      '...      Angebot Pizzatag (Karte je 12,50 €)',
+      '...      Teig: dünn',
+    ];
+
+    expect(blockStartingWith(text(withOffer('Pizzatag'), 'station'), expected)).toEqual(expected);
+  });
+
+  it('adds exactly the one offer line and leaves every other line as on the receipt without the offer', () => {
+    const rendered = text(withOffer('Pizzatag'), 'station');
+    const plain = text(deliveryNow, 'station');
+
+    expect(rendered.filter((line) => line.includes('Angebot'))).toHaveLength(1);
+    expect(rendered.filter((line) => !line.includes('Angebot'))).toEqual(plain);
+  });
+
+  it('wraps a long offer name within the line width, under the text after "Angebot"', () => {
+    const order = withOffer('Großer Familien-Pizzatag mit allen Pizzen der Karte zum halben Preis');
+    const expected = [
+      '...      Angebot Großer Familien-Pizzatag mit allen',
+      '...              Pizzen der Karte zum halben Preis',
+      '...              (Karte je 12,50 €)',
+      '...      Teig: dünn',
+    ];
+
+    expect(blockStartingWith(text(order, 'station'), expected)).toEqual(expected);
+    for (const line of lines(order, 'station')) {
+      if (line.kind === 'text') {
+        expect(line.text.length, line.text).toBeLessThanOrEqual(MAX_WIDTH[line.size]);
+      }
+    }
+  });
+
+  it('prints the placeholder for an offer name of emojis only', () => {
+    // Genau 48 Zeichen: passt noch in eine Zeile.
+    const expected = ['...      Angebot (nicht druckbar) (Karte je 12,50 €)'];
+
+    expect(blockStartingWith(text(withOffer('🍕🍕'), 'station'), expected)).toEqual(expected);
+  });
+
+  it('never breaks inside the menu price: if the line does not fit, the price stands on its own line', () => {
+    const expected = [
+      '...      Angebot Pizzatag am Wochenanfang',
+      '...              (Karte je 12,50 €)',
+      '...      Teig: dünn',
+    ];
+
+    expect(
+      blockStartingWith(text(withOffer('Pizzatag am Wochenanfang'), 'station'), expected),
+    ).toEqual(expected);
+  });
+
+  it('names the offer on both copies of a delivery', () => {
+    const offerLine = '...      Angebot Pizzatag (Karte je 12,50 €)';
+
+    expect(text(withOffer('Pizzatag'), 'station')).toContain(offerLine);
+    expect(text(withOffer('Pizzatag'), 'fahrer_kunde')).toContain(offerLine);
+  });
+});

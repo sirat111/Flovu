@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { BusinessDateSchema } from '../business-date.js';
 import { NonNegativeCentsSchema } from '../money.js';
+import { OfferNameSchema } from '../offer.js';
 import { OrderTypeSchema } from '../order-type.js';
 import { ChoiceSnapshotSchema, OptionSnapshotSchema, RemovalSnapshotSchema } from '../order.js';
 import {
@@ -17,8 +18,9 @@ import {
 // Sie sind Freitext und können Personenbezug tragen; sie stehen deshalb nie in Logs, Fehlermeldungen oder der
 // Konsole. Jede Form ist strikt, was nicht hierher gehört, wird abgelehnt.
 
-// Version 2: mit Notizen. Ein Stand der Version 1 wird verworfen, nie falsch gelesen.
-export const OUTAGE_SNAPSHOT_VERSION = 2;
+// Version 3: mit dem Namen des Angebots je Position. Ein Stand einer früheren Version wird verworfen, nie falsch
+// gelesen.
+export const OUTAGE_SNAPSHOT_VERSION = 3;
 
 // Ein Gericht, wie es in der Bestellung eingefroren ist. Extras und weggelassene Zutaten nur als Namen: ihre
 // Beträge braucht die Küche nicht, und der Stand trägt nur den zahlbaren Gesamtbetrag vom Server.
@@ -35,6 +37,9 @@ export const OutagePositionSchema = z
     removals: z.array(z.string().min(1)),
     // Positionsnotiz der aktuellen Fassung, wie im Detail.
     note: z.string().min(1).nullable(),
+    // Eingefrorener Name des Tagespreis-Angebots (ADR 0065 Punkt 4), `null` ohne Angebot. Nur der Name: Angebots- und
+    // Kartenpreis braucht die Küche nicht.
+    offer_name: OfferNameSchema.nullable(),
   })
   .strict();
 export type OutagePosition = z.infer<typeof OutagePositionSchema>;

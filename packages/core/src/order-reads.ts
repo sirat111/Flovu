@@ -47,6 +47,7 @@ import {
   type Numeric,
 } from './order-list-rows.js';
 import { computedTotalOf } from './order-pricing.js';
+import { frozenOfferOf } from './order-revision-write.js';
 import { dueAtOf } from './order-time.js';
 import { unreviewedIncomplete } from './reviewed-incomplete.js';
 import { TENANT } from './sql-helpers.js';
@@ -316,6 +317,9 @@ type DetailItemRow = {
   removals_snapshot: unknown;
   credit_cents: Numeric;
   note: string | null;
+  offer_id: string | null;
+  offer_name_snapshot: string | null;
+  list_price_cents: Numeric | null;
 };
 
 // Adresse im Detail. Eine Lieferung MUSS eine PLZ haben; fehlt sie, ist der Beleg inkonsistent → laut
@@ -417,7 +421,8 @@ export async function readOrderDetail(tx: Tx, orderId: string): Promise<OrderDet
     select i.position_no, i.quantity, i.item_number_snapshot, i.item_name_snapshot,
            i.variant_name_snapshot, i.unit_price_cents, i.line_total_cents, i.choices_snapshot,
            i.options_snapshot,
-           i.removals_snapshot, i.credit_cents, n.note
+           i.removals_snapshot, i.credit_cents, n.note,
+           i.offer_id, i.offer_name_snapshot, i.list_price_cents
       from order_items i
       left join order_item_notes n
         on n.order_id = i.order_id and n.revision = i.revision and n.position_no = i.position_no
@@ -439,6 +444,13 @@ export async function readOrderDetail(tx: Tx, orderId: string): Promise<OrderDet
     removals: parseRemovals(row.removals_snapshot),
     credit_cents: toCents(row.credit_cents),
     note: row.note,
+    // Die eingefrorene Kopie, nie das heutige Angebot: Umbenennen oder Entfernen erreicht den Beleg nicht.
+    offer: frozenOfferOf({
+      offer_id: row.offer_id,
+      offer_name_snapshot: row.offer_name_snapshot,
+      list_price_cents: row.list_price_cents,
+      unit_price_cents: toCents(row.unit_price_cents),
+    }),
   }));
 
   const detail: OrderDetail = {

@@ -113,6 +113,7 @@ function detailOf(item: OpenOrderListItem, overrides: Partial<OrderDetail> = {})
         removals: [],
         credit_cents: 0,
         note: null,
+        offer: null,
       },
     ],
     customer: isDelivery

@@ -124,7 +124,8 @@ export async function readOutageOrders(
                    'choices', i.choices_snapshot,
                    'options', i.options_snapshot,
                    'removals', i.removals_snapshot,
-                   'note', n.note
+                   'note', n.note,
+                   'offer_name', i.offer_name_snapshot
                  )
                  order by i.position_no
                ) as positions

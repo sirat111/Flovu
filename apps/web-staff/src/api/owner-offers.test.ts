@@ -28,6 +28,7 @@ const READ = {
       entries: [],
       matched_item_count: 12,
       not_cheaper_items: [{ id: DISH, item_number: '23', name: 'Calzone (erfunden)' }],
+      applies_today: true,
     },
   ],
   incomplete: [],

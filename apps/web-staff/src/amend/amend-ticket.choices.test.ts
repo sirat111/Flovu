@@ -65,6 +65,7 @@ function position(choice: string): OrderDetailPosition {
     removals: [],
     credit_cents: 0,
     note: null,
+    offer: null,
   };
 }
 

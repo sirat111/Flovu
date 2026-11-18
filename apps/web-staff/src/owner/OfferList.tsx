@@ -3,11 +3,12 @@ import { AlertIcon, MinusIcon, PlusIcon, TickIcon } from '../icons';
 import { formatCents } from '../orders/format';
 import { ActButton, EVERY_TAP } from './ActButton';
 import {
-  daysText,
+  daysLine,
   firstWeekPosition,
   gapNotes,
   notCheaperTitle,
   pickText,
+  stateWord,
   typesText,
   type GapNote,
 } from './offers-text';
@@ -216,7 +217,7 @@ function OfferCard({
   readonly onToggle: () => void;
   readonly onEdit: () => void;
 }) {
-  const word = offer.active ? 'an' : 'aus';
+  const word = stateWord(offer);
   // Wie im Prototyp: Bei einem unvollständigen Angebot sagen die Hinweise schon, wo es nicht wirkt.
   const weak = gaps.length === 0 && offer.not_cheaper_items.length > 0;
   const stateId = `${idBase}-state`;
@@ -248,7 +249,7 @@ function OfferCard({
       <dl className="ocard__vals">
         <div>
           <dt>Tage</dt>
-          <dd>{daysText(offer.weekdays)}</dd>
+          <dd>{daysLine(offer)}</dd>
         </div>
         <div>
           <dt>Bestellarten</dt>

@@ -1,5 +1,5 @@
-import { createOrderVerdict, type FrozenOrderLine, type OrderQuote } from '@fluvo/core';
-import { MAX_ORDER_TOTAL_CENTS } from '@fluvo/schemas';
+import { createOrderVerdict, type OrderQuote } from '@fluvo/core';
+import { MAX_ORDER_TOTAL_CENTS, type QuoteLine } from '@fluvo/schemas';
 import { describe, expect, it } from 'vitest';
 
 // Das Urteil ueber eine Rechnung waehlt die erste Ablehnung in fester Reihenfolge:
@@ -18,7 +18,7 @@ const TERMS = {
 } as const;
 
 // 1500 Cent, 19 % enthalten (239 Cent).
-const LINE_1500: FrozenOrderLine = {
+const LINE_1500: QuoteLine = {
   item_name: 'Pizza Testfall (erfunden)',
   item_number: null,
   variant_name: 'gross',
@@ -32,10 +32,11 @@ const LINE_1500: FrozenOrderLine = {
   options_snapshot: [],
   removals_snapshot: [],
   credit_cents: 0,
+  offer: null,
 };
 
 // 1300 Cent, 19 % enthalten (208 Cent).
-const LINE_1300: FrozenOrderLine = {
+const LINE_1300: QuoteLine = {
   ...LINE_1500,
   unit_price_cents: 1300,
   piece_total_cents: 1300,

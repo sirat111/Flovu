@@ -53,6 +53,7 @@ function serverLine(piece: number): QuoteLine {
     options_snapshot: [{ name: 'Extra (erfunden)', surcharge_cents: 3 }],
     removals_snapshot: [],
     credit_cents: 0,
+    offer: null,
   };
 }
 

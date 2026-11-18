@@ -1,4 +1,4 @@
-import type { Channel, OrderListAddress, OrderType } from '@fluvo/schemas';
+import type { Cents, Channel, OfferSnapshot, OrderListAddress, OrderType } from '@fluvo/schemas';
 
 // Reine Anzeige-Helfer der Übersicht. Sie formatieren nur, was der Server liefert — keine Rechnung,
 // keine Entscheidung (Regel 5). Die Zuordnungen sind `Record` über die Schema-Unions: kommt eine
@@ -19,6 +19,12 @@ const EURO = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR'
 
 export function formatCents(cents: number): string {
   return EURO.format(cents / 100);
+}
+
+// Tagespreis an einer Position (ADR 0065 Punkt 4): Angebotspreis und Kartenpreis, beide je Stück, wie der Server sie
+// nennt. Eine Ersparnis steht bewusst nicht da: Sie wäre eine Rechnung der App.
+export function offerLineText(offer: OfferSnapshot, unitPriceCents: Cents): string {
+  return `Angebot ${offer.name} · je ${formatCents(unitPriceCents)} statt ${formatCents(offer.list_price_cents)}`;
 }
 
 // Uhrzeit eines UTC-Zeitpunkts in der Zeitzone des Restaurants, nicht der des Geräts.

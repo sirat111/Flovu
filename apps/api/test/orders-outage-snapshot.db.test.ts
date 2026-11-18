@@ -3,7 +3,9 @@ import {
   closeQuietly,
   connectMigrator,
   runAsTenant,
+  seedDailyPriceOffer,
   seedIngredient,
+  seedOfferItem,
   type DbClient,
 } from '@fluvo/db/testing';
 import { OutageOrdersResponseSchema } from '@fluvo/schemas';
@@ -151,9 +153,45 @@ describe('GET /api/orders/outage-snapshot', () => {
           extras: ['Basilikum (erfunden)'],
           removals: ['Champignons (erfunden)'],
           note: LINE_NOTE,
+          offer_name: null,
         },
       ]);
       expect(order?.note).toBe(ORDER_NOTE);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('names the frozen offer of a position, only to its own restaurant and without amounts', async () => {
+    const offered = await seedPreviewFixture(migrator, 'Stand Route Angebot', TUESDAY_NOON_BERLIN);
+    await seedIngredient(migrator, offered.tenantId, offered.pizza.itemId, {
+      name: 'Champignons (erfunden)',
+      creditCents: 50,
+    });
+    const offerId = await seedDailyPriceOffer(migrator, offered.tenantId, {
+      name: 'Routentag (erfunden)',
+      // Knapp unter dem Kartenpreis von 12,00 €: Die Lieferung bleibt ueber dem Mindestbestellwert der Zone.
+      priceCents: 1100,
+    });
+    await seedOfferItem(migrator, offered.tenantId, { offerId, itemId: offered.pizza.itemId });
+    const app = buildApp({ deps: clockAt(TUESDAY_NOON_BERLIN) });
+    try {
+      const id = await placeDelivery(app, offered);
+
+      const own = await snapshot(app, offered.session.cookie);
+      const other = await snapshot(app, b.session.cookie);
+
+      expect(own.statusCode).toBe(200);
+      const order = OutageOrdersResponseSchema.parse(own.json()).orders.find(
+        (candidate) => candidate.id === id,
+      );
+      expect(order?.positions.map((position) => position.offer_name)).toEqual([
+        'Routentag (erfunden)',
+      ]);
+      expect(own.body).not.toContain(offerId);
+      expect(own.body).not.toContain('list_price');
+      expect(other.statusCode).toBe(200);
+      expect(other.body).not.toContain('Routentag');
     } finally {
       await app.close();
     }

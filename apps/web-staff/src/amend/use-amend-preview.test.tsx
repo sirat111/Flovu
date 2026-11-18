@@ -84,6 +84,7 @@ const ORDER: OrderDetail = {
       removals: [],
       credit_cents: 0,
       note: null,
+      offer: null,
     },
   ],
   customer: null,

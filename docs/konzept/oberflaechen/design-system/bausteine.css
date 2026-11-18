@@ -494,10 +494,15 @@ body {
   margin-left: auto;
   white-space: nowrap;
 }
+/* Der Text darf schrumpfen, sonst schöbe ein langer Name den Betrag aus dem Blatt. */
+.lines li > span:nth-child(2) {
+  min-width: 0;
+}
 .lines small {
   display: block;
   color: var(--color-ink-2);
   font-size: var(--text-sm);
+  overflow-wrap: anywhere;
 }
 .lines .itemnote {
   color: var(--color-attention);
@@ -943,6 +948,7 @@ body {
   display: block;
   font-size: var(--text-sm);
   color: var(--color-ink-2);
+  overflow-wrap: anywhere;
 }
 .cart__what .itemnote {
   color: var(--color-attention);

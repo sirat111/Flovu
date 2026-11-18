@@ -144,6 +144,7 @@ function positionLines(order: OrderDetail): ReceiptLine[] {
       lines.push(textLine(text, 'tall', true));
     }
     const details = [
+      ...offerDetail(position),
       ...position.choices.map((choice) =>
         hanging(`${DETAIL_INDENT}${shown(choice.group)}: `, shown(choice.name)),
       ),
@@ -156,6 +157,21 @@ function positionLines(order: OrderDetail): ReceiptLine[] {
     for (const text of details.flat()) lines.push(normal(text));
   }
   return lines;
+}
+
+// Angebot an der Position als Hinweis: Name und Kartenpreis mit „je“, denn rechts steht bei mehreren Stueck der
+// Zeilenbetrag zum Angebotspreis. Fuer den Tagespreis ist das die gewaehlte Darstellung: Angebotspreis als Betrag,
+// Kartenpreis als Hinweis (ADR 0065 Punkt 4). Ein Wechsel auf eine Nachlasszeile bliebe eine Aenderung nur an dieser
+// Stelle, denn beide Darstellungen lassen sich aus der Position ableiten. Der Kartenpreis wird nie getrennt: Passt die
+// ganze Angabe nicht in eine Zeile, steht er als eigene Folgezeile da.
+function offerDetail(position: OrderDetail['positions'][number]): string[][] {
+  const { offer } = position;
+  if (offer === null) return [];
+  const prefix = `${DETAIL_INDENT}Angebot `;
+  const name = shown(offer.name);
+  const price = `(Karte je ${euros(offer.list_price_cents)})`;
+  const together = hanging(prefix, `${name} ${price}`);
+  return [together.length === 1 ? together : hanging(prefix, `${name}\n${price}`)];
 }
 
 function amountLines(order: OrderDetail): ReceiptLine[] {

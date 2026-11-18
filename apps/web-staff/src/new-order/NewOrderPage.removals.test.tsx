@@ -123,6 +123,7 @@ function answerFor(draft: OrderQuoteDraft): PreviewOrderResult {
                 : { name: id === SAUCE ? SAUCE_NAME : CORN_NAME, credit_cents: 0 },
             ),
             credit_cents: removed.includes(MUSHROOMS) && item.option_ids ? SERVER_CREDIT : 0,
+            offer: null,
           };
         }),
         item_totals: itemTotalsFor(draft.items, () => total),

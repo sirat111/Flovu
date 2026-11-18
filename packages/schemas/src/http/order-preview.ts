@@ -13,7 +13,13 @@ import { BusinessDateSchema } from '../business-date.js';
 import { DeliveryAddressSchema } from '../delivery-address.js';
 import { DeliveryZoneSchema } from '../delivery-zone.js';
 import { NonNegativeCentsSchema } from '../money.js';
-import { OrderItemSchema, refineCreditWithinExtras, RemovalSnapshotSchema } from '../order.js';
+import {
+  OfferSnapshotSchema,
+  OrderItemSchema,
+  refineCreditWithinExtras,
+  refineOfferBelowListPrice,
+  RemovalSnapshotSchema,
+} from '../order.js';
 import { OrderIdSchema } from '../order-id.js';
 import { ComputedTotalShape } from '../order-event.js';
 import { RequestedTimeDraftSchema } from '../order-time.js';
@@ -232,12 +238,21 @@ export const QuoteLineSchema = z
     // ist schon um ihn gemindert (ADR 0049).
     removals_snapshot: z.array(RemovalSnapshotSchema).readonly(),
     credit_cents: NonNegativeCentsSchema,
+    // Angebot, das den Einzelpreis bestimmt, mit Kopie des Namens und dem Kartenpreis der Variante; `null` ohne
+    // Angebot. Pflicht ohne Vorgabewert wie im Detail (ADR 0065 Punkt 4): Vorschau und Beleg nennen denselben Stand.
+    offer: OfferSnapshotSchema.nullable(),
   })
   .strict()
-  // Nur die Kappung, nicht die ganze Zeile: Diese Antwort rechnet der Server eben erst und friert sie nicht ein.
-  // Den Beleg sichern `OrderItemSchema` und das Detail. Die Annahme zeigt die Beträge hier nur an.
+  // Nur die Kappung und das Angebot, nicht die ganze Zeile: Diese Antwort rechnet der Server eben erst und friert sie
+  // nicht ein. Den Beleg sichern `OrderItemSchema` und das Detail. Die Annahme zeigt die Beträge hier nur an.
   .superRefine((line, ctx) => {
     refineCreditWithinExtras(line.options_snapshot, line.credit_cents, ctx);
+    refineOfferBelowListPrice(
+      line.unit_price_cents,
+      line.offer?.list_price_cents ?? null,
+      ['offer', 'list_price_cents'],
+      ctx,
+    );
   });
 export type QuoteLine = z.infer<typeof QuoteLineSchema>;
 

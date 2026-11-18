@@ -1,5 +1,6 @@
 import { sql, type Tx } from '@fluvo/db';
 import {
+  type BusinessDate,
   DailyPriceOfferSchema,
   fieldIssuesOf,
   OwnerOfferSchema,
@@ -10,8 +11,11 @@ import {
   type OwnerOfferIssue,
   type OwnerOfferProblem,
   type OwnerOffersResponse,
+  type Weekday,
 } from '@fluvo/schemas';
 import { offerEffectFor, type OfferTarget } from './offer-pricing.js';
+import { weekdayOf } from './opening-hours-rule.js';
+import { businessDayContext } from './order-list-rows.js';
 import { TENANT } from './sql-helpers.js';
 
 // Leseweg der Inhaber-Seite „Angebote“ (ADR 0065 Punkt 2): alle nicht entfernten Tagespreis-Angebote, auch
@@ -19,7 +23,8 @@ import { TENANT } from './sql-helpers.js';
 // derselben Regel wie die Rechnung: Geprueft wird mit dem Schema von `dailyPriceOffersOf`, gewirkt mit `offerEffectFor` gegen
 // dieselben bestellbaren Varianten wie in `resolveOrderLines`. Was nicht mehr stimmt, steht unter `incomplete`, nur mit
 // ID und Art; das Angebot bleibt mit dem, was sich lesen laesst, in der Liste, damit der Inhaber es repariert oder
-// entfernt. Drei Abfragen, gleich viele Angebote egal wie viele; jede Tabelle zusaetzlich zu RLS am Tenant (Regel 6).
+// entfernt. Vier Abfragen (eine fuer den Geschaeftstag), egal wie viele Angebote; jede Tabelle zusaetzlich zu RLS am
+// Tenant (Regel 6).
 
 export interface ReadOwnerOffersOptions {
   // Fuers Log des Aufrufers: je Angebot, das die Pruefung der Rechnung oder die Lese-Form nicht besteht, einmal die
@@ -228,6 +233,12 @@ function effectProblem(
   return anyCheaper ? undefined : 'never_cheaper';
 }
 
+// Gilt heute nur nach dem Wochentag, wie `dailyPriceFor` ihn prueft; ein Angebot, das die Rechnung nicht lesen kann,
+// gilt an keinem Tag.
+function appliesOn(check: RuleCheck, today: Weekday): boolean {
+  return check.ok && check.rule.weekdays.includes(today);
+}
+
 // Beide Pruefungen koennen denselben Feldpfad nennen (etwa einen fehlenden Namen); ins Log kommt er einmal.
 function addNew(issues: FieldIssue[], more: readonly FieldIssue[]): void {
   for (const issue of more) {
@@ -241,8 +252,11 @@ export function ownerOffersOf(
   offers: readonly OwnerOfferRow[],
   entries: readonly OwnerOfferEntryRow[],
   targets: readonly OwnerOfferTarget[],
+  // Der laufende Geschaeftstag des Restaurants (ADR 0065 Punkt 5), fuer `applies_today`.
+  businessDate: BusinessDate,
   options: ReadOwnerOffersOptions = {},
 ): OwnerOffersResponse {
+  const today = weekdayOf(businessDate);
   const dishes = new Map<string, DishOfTarget>();
   for (const target of targets) {
     dishes.set(target.item_id, {
@@ -291,6 +305,7 @@ export function ownerOffersOf(
           return dish === undefined ? [] : [dish];
         })
         .sort(compareDishes),
+      applies_today: appliesOn(check, today),
     });
     if (checked.success) {
       listed.push(checked.data);
@@ -306,10 +321,13 @@ export function ownerOffersOf(
   return { offers: listed, incomplete };
 }
 
+// `now` wird hereingereicht: Daraus folgt mit Zeitzone und Tagesgrenze des Restaurants der Tag fuer `applies_today`.
 export async function readOwnerOffers(
   tx: Tx,
+  now: Date,
   options: ReadOwnerOffersOptions = {},
 ): Promise<OwnerOffersResponse> {
+  const { businessDate } = await businessDayContext(tx, now);
   const offers = await tx.execute<OwnerOfferRow>(sql`
     select o.id, o.kind, o.name, o.price_cents, o.weekdays, o.order_types, o.active, o.category_id, o.size_id,
            c.name as category_name, (c.archived_at is not null) as category_archived,
@@ -358,5 +376,5 @@ export async function readOwnerOffers(
     item_name: v.item_name,
     item_number: v.item_number,
   }));
-  return ownerOffersOf(offers.rows, entries.rows, targets, options);
+  return ownerOffersOf(offers.rows, entries.rows, targets, businessDate, options);
 }

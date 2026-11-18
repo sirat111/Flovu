@@ -22,6 +22,7 @@ function positionOf(position: OutagePosition): OutagePosition {
     extras: position.extras,
     removals: position.removals,
     note: position.note,
+    offer_name: position.offer_name,
   };
 }
 

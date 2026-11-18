@@ -85,6 +85,7 @@ function position(overrides: Partial<OrderDetailPosition> = {}): OrderDetailPosi
     removals: [{ name: MUSHROOMS_NAME, credit_cents: 50 }],
     credit_cents: 50,
     note: null,
+    offer: null,
     ...overrides,
   };
 }

@@ -3,13 +3,12 @@ import {
   type CollectCharge,
   type DeliveryCharge,
   type DeliveryTerms,
-  type FrozenOrderLine,
   type OrderQuote,
   type PricedGoods,
   type RejectedGoods,
   type CreateOrderVerdict,
 } from '@fluvo/core';
-import type { Cents } from '@fluvo/schemas';
+import type { Cents, QuoteLine } from '@fluvo/schemas';
 import { describe, expect, it } from 'vitest';
 
 // Die Form der Rechnung schliesst falsche Zustaende schon beim ERZEUGEN aus — nicht erst beim Lesen.
@@ -26,7 +25,7 @@ const TERMS: DeliveryTerms = {
   delivery_time_minutes: null,
 };
 
-const LINE: FrozenOrderLine = {
+const LINE: QuoteLine = {
   item_name: 'Pizza Testfall (erfunden)',
   item_number: null,
   variant_name: 'gross',
@@ -40,6 +39,7 @@ const LINE: FrozenOrderLine = {
   options_snapshot: [],
   removals_snapshot: [],
   credit_cents: 0,
+  offer: null,
 };
 
 const PRICED: PricedGoods = {

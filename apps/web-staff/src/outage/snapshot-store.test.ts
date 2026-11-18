@@ -96,6 +96,17 @@ describe('SnapshotStore', () => {
         },
       ],
       ['a missing field', { version: OUTAGE_SNAPSHOT_VERSION }],
+      [
+        'a snapshot of version 2 without the offer name',
+        {
+          ...SNAPSHOT,
+          version: 2,
+          orders: SNAPSHOT.orders.map((order) => ({
+            ...order,
+            positions: order.positions.map(({ offer_name: _offer, ...position }) => position),
+          })),
+        },
+      ],
     ])('drops and deletes %s without crashing', async (_label, stored) => {
       const { store, storage } = setup(stored);
 

@@ -100,7 +100,7 @@ export function frozenOfferOf(columns: {
     !parsed.success ||
     !isBelowListPrice(columns.unit_price_cents, parsed.data.list_price_cents)
   ) {
-    throw new Error('revision line: offer snapshot invalid (invariant)');
+    throw new Error('order line: offer snapshot invalid (invariant)');
   }
   return parsed.data;
 }

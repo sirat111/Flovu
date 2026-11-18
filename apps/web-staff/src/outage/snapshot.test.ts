@@ -30,6 +30,30 @@ describe('snapshotFromResponse', () => {
     expect(snapshot.orders[1]?.positions).toEqual(PICKUP.positions);
   });
 
+  it('keeps the frozen offer name of a dish, and nothing more of the offer', () => {
+    const offered = {
+      ...RESPONSE,
+      orders: [
+        {
+          ...DELIVERY,
+          positions: DELIVERY.positions.map((position) => ({
+            ...position,
+            offer_name: 'Pizzatag (erfunden)',
+            list_price_cents: 950,
+          })),
+        },
+      ],
+    };
+
+    const snapshot = snapshotFromResponse(offered, context);
+
+    expect(snapshot.orders[0]?.positions.map((position) => position.offer_name)).toEqual([
+      'Pizzatag (erfunden)',
+    ]);
+    expect(JSON.stringify(snapshot)).not.toContain('list_price');
+    expect(OutageSnapshotSchema.safeParse(snapshot).success).toBe(true);
+  });
+
   it('keeps the order note', () => {
     const snapshot = snapshotFromResponse(RESPONSE, context);
 

@@ -1,4 +1,5 @@
-import { createOrderVerdict, type FrozenOrderLine, type OrderQuote } from '@fluvo/core';
+import { createOrderVerdict, type OrderQuote } from '@fluvo/core';
+import type { QuoteLine } from '@fluvo/schemas';
 import { describe, expect, it } from 'vitest';
 
 // FA-05 Ausnahme 4b: Mit der Ausnahme nimmt das Urteil eine Lieferung unter dem Mindestbestellwert an
@@ -15,7 +16,7 @@ const TERMS = {
 } as const;
 
 // 795 Cent, 19 % enthalten (127 Cent).
-const LINE_795: FrozenOrderLine = {
+const LINE_795: QuoteLine = {
   item_name: 'Pizza klein (erfunden)',
   item_number: null,
   variant_name: 'klein',
@@ -29,9 +30,10 @@ const LINE_795: FrozenOrderLine = {
   options_snapshot: [],
   removals_snapshot: [],
   credit_cents: 0,
+  offer: null,
 };
 
-const LINE_1500: FrozenOrderLine = {
+const LINE_1500: QuoteLine = {
   ...LINE_795,
   unit_price_cents: 1500,
   piece_total_cents: 1500,

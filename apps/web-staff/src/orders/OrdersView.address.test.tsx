@@ -94,6 +94,7 @@ function detail(parts: AddressParts = { street: null, house_number: null }): Ord
         removals: [],
         credit_cents: 0,
         note: null,
+        offer: null,
       },
     ],
     customer: {

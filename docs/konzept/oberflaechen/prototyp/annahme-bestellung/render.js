@@ -596,8 +596,26 @@
     return l.without.reduce((a, w) => a + (it.base.find((b) => b.id === w)?.credit ?? 0), 0);
   };
   const creditCents = (l) => Math.min(extrasCents(l), withoutCents(l));
-  const variantCents = (itemId, variant) =>
+  const listCents = (itemId, variant) =>
     itemById(itemId).variants.find((v) => v.name === variant)?.price ?? 0;
+  // Beispiel eines Tagespreises (ADR 0065): Im Produkt nennt der Server je Position Angebot, Angebotspreis und
+  // Kartenpreis; der Prototyp hat dafür ein festes, erfundenes Angebot.
+  const DAY_OFFER = { name: 'Pizzatag', price: 700, itemId: 'i24', variant: 'klein' };
+  const offerOf = (itemId, variant) =>
+    itemId === DAY_OFFER.itemId &&
+    variant === DAY_OFFER.variant &&
+    DAY_OFFER.price < listCents(itemId, variant)
+      ? DAY_OFFER
+      : null;
+  const variantCents = (itemId, variant) =>
+    offerOf(itemId, variant)?.price ?? listCents(itemId, variant);
+  // Nebenzeile wie Extras und Notiz, als Text: beides Stückpreise, die Ersparnis rechnet niemand vor.
+  const offerLine = (l) => {
+    const offer = offerOf(l.itemId, l.variant);
+    return offer === null
+      ? ''
+      : `<small>Angebot ${esc(offer.name)} · je ${M.euro(offer.price)} statt ${M.euro(listCents(l.itemId, l.variant))}</small>`;
+  };
   const unitCents = (l) =>
     variantCents(l.itemId, l.variant) + choiceCents(l) + extrasCents(l) - creditCents(l);
   // Die Wahl steht nur mit ihrem Namen hinter Gericht und Größe, ohne „+“ (ADR 0055).
@@ -865,6 +883,7 @@
           <span class="cart__name">${esc(name)}</span>
           ${it.available ? '' : '<small class="cart__off">momentan aus</small>'}
           ${openGroup(l) ? `<small class="cart__off">${esc(openGroup(l).name)} wählen</small>` : ''}
+          ${offerLine(l)}
           ${extras ? `<small>${esc(extras)}</small>` : ''}
           ${l.note ? `<small class="itemnote">Notiz: ${esc(l.note)}</small>` : ''}
           <span class="visually-hidden">: Extras und Notiz</span>

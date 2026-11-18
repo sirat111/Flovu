@@ -5,13 +5,16 @@ import {
   createOrder,
   previewOrder,
   readOwnerLog,
+  readOrderDetail,
   readOwnerOffers,
+  readTenantProfile,
   removeCategorySize,
   setOfferActive,
   updateOffer,
   type CreateOfferResult,
 } from '@fluvo/core';
 import { sql, withTenant } from '@fluvo/db';
+import { renderReceipt } from '@fluvo/module-printing';
 import {
   seedAlwaysOpen,
   seedCategory,
@@ -29,6 +32,7 @@ import type {
   CreateOrderInput,
   CreateOrderItem,
   CreateOrderResult,
+  OrderDetail,
   OrderType,
   OwnerLogChange,
   OwnerOfferProblem,
@@ -277,7 +281,7 @@ async function offerCount(shop: PizzaShop): Promise<number> {
 }
 
 async function ownerOffers(shop: PizzaShop): Promise<OwnerOffersResponse> {
-  return withTenant(shop.id, (tx) => readOwnerOffers(tx));
+  return withTenant(shop.id, (tx) => readOwnerOffers(tx, OFFERS_MAINTAINED_AT));
 }
 
 type CreateOfferRejection = Exclude<CreateOfferResult, { readonly ok: true }>['error'];
@@ -1033,9 +1037,103 @@ async function demoMaintainOffers(
   );
 }
 
+// Wie die Bon-Zeile des Angebots auf dem Erstdruck steht, aus derselben Funktion, die der Drucker bekommt.
+async function receiptOfferLines(shop: PizzaShop, detail: OrderDetail): Promise<readonly string[]> {
+  const restaurant = await withTenant(shop.id, (tx) => readTenantProfile(tx));
+  const texts = renderReceipt({
+    order: detail,
+    restaurant,
+    bon_type: 'initial',
+    copy: 'single',
+  }).flatMap((line) => (line.kind === 'text' ? [line.text] : []));
+  const start = texts.findIndex((text) => text.trimStart().startsWith('Angebot '));
+  if (start === -1) return [];
+  // Ein langer Name bricht um; die Folgezeilen stehen tiefer eingerueckt unter dem Text nach „Angebot“.
+  const hangingIndent = (texts[start] ?? '').indexOf('Angebot ') + 'Angebot '.length;
+  const block = [texts[start] ?? ''];
+  for (const text of texts.slice(start + 1)) {
+    if (!text.startsWith(' '.repeat(hangingIndent))) break;
+    block.push(text);
+  }
+  return block;
+}
+
+// Abschnitt 39: Das Angebot an der Position, wie Annahme, Detail und Bon es zeigen, und der Hinweis „Gilt heute nicht“
+// in der Liste des Inhabers. Eigenes Restaurant, feste Uhr am Montagmittag.
+async function demoOfferOnLines(migrator: Migrator, ui: DemoUi): Promise<void> {
+  ui.heading(
+    39,
+    'Angebot an der Position: Vorschau, Bestellung und Bon nennen dasselbe',
+    'An jeder Position steht, welches Angebot den Preis bestimmt, mit Angebotspreis und Kartenpreis je Stück. Das kommt vom Server, die Annahme rechnet nichts. Die Liste des Inhabers sagt, wenn ein Angebot heute nicht gilt.',
+  );
+  const shop = await seedPizzaShop(migrator, 'Pizzeria Angebotszeile (erfunden)');
+  const created = await offerCommand(shop, pizzaDayInput(shop));
+  const pasta = await offerCommand(shop, pastaDayInput(shop));
+  ui.check(
+    created.ok && pasta.ok,
+    `„${OFFER_NAME}“ (montags) und „${PASTA_OFFER_NAME}“ (dienstags) sind angelegt`,
+  );
+
+  ui.print('\n   Montag 12:00 — 2 × Pizza Sonnenschein 28 cm zum Abholen:');
+  const twoSun = [one(shop.sun28, 2)];
+  const preview = await withTenant(shop.id, (tx) =>
+    previewOrder(tx, { order_type: 'pickup', items: twoSun }, MONDAY_NOON),
+  );
+  const previewLine = preview.quote.goods.ok ? preview.quote.goods.lines[0] : undefined;
+  const previewOffer = previewLine?.offer ?? null;
+  ui.print(
+    `       Vorschau-Zeile: ${previewLine?.quantity ?? 0} × zu ${euroOrNone(previewLine?.unit_price_cents)}, ` +
+      `${previewOffer === null ? 'kein Angebot' : `Angebot „${previewOffer.name}“, Karte je ${euro(previewOffer.list_price_cents)}`}`,
+  );
+  ui.check(
+    previewLine?.unit_price_cents === PIZZA_DAY &&
+      previewOffer?.name === OFFER_NAME &&
+      previewOffer.list_price_cents === SUN_28,
+    `Die Vorschau nennt an der Zeile „${OFFER_NAME}“ zu ${euro(PIZZA_DAY)} statt ${euro(SUN_28)}`,
+  );
+
+  const orderId = await create(shop, pickup(twoSun), MONDAY_NOON);
+  const read = await withTenant(shop.id, (tx) => readOrderDetail(tx, orderId));
+  if (!read.ok) throw new Error('Bestellung nicht lesbar');
+  const position = read.detail.positions[0];
+  ui.print(
+    `       Detail-Zeile: ${position?.quantity ?? 0} × zu ${euroOrNone(position?.unit_price_cents)} = ` +
+      `${euroOrNone(position?.line_total_cents)}, ${position?.offer === null || position === undefined ? 'kein Angebot' : `Angebot „${position.offer.name}“, Karte je ${euro(position.offer.list_price_cents)}`}`,
+  );
+  ui.check(
+    isDeepStrictEqual(position?.offer ?? null, previewOffer) && previewOffer !== null,
+    'Die angelegte Bestellung nennt dasselbe Angebot wie die Vorschau, mit derselben Angebots-ID',
+  );
+
+  const bon = await receiptOfferLines(shop, read.detail);
+  ui.print('       Bon unter der Pizza (48 Zeichen breit):');
+  for (const text of bon) ui.print(`       |${text}`);
+  const joined = bon.map((text) => text.trim()).join(' ');
+  ui.check(
+    joined === `Angebot ${OFFER_NAME} (Karte je ${euro(SUN_28)})` &&
+      bon.every((text) => text.length <= 48) &&
+      bon.some((text) => text.includes(`(Karte je ${euro(SUN_28)})`)),
+    'Der Bon nennt unter der Pizza das Angebot und den Kartenpreis je Stück, ohne den Preis zu trennen',
+  );
+
+  const owner = await withTenant(shop.id, (tx) => readOwnerOffers(tx, MONDAY_NOON));
+  ui.print('\n   Liste der Angebote am Montag 12:00:');
+  for (const offer of owner.offers) {
+    ui.print(
+      `       ${offer.name}: ${weekdayText(offer.weekdays)}${offer.active && !offer.applies_today ? ' · Gilt heute nicht' : ''}`,
+    );
+  }
+  const today = new Map(owner.offers.map((offer) => [offer.name, offer.applies_today]));
+  ui.check(
+    today.get(OFFER_NAME) === true && today.get(PASTA_OFFER_NAME) === false,
+    `Am Montag gilt „${OFFER_NAME}“; „${PASTA_OFFER_NAME}“ (dienstags) gilt heute nicht — das sagt der Server`,
+  );
+}
+
 export async function demoOffers(migrator: Migrator, ui: DemoUi): Promise<void> {
   const shop = await seedPizzaShop(migrator, 'Pizzeria Pizzatag (erfunden)');
   const pizzaDayId = await demoCreateOffers(ui, shop);
   const monday = await demoPizzaDay(migrator, ui, shop);
   await demoMaintainOffers(ui, shop, pizzaDayId, monday);
+  await demoOfferOnLines(migrator, ui);
 }

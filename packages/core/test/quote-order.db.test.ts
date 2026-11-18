@@ -432,6 +432,7 @@ describe('quoteOrder — delivery and goods are both evaluated', () => {
       'item_name',
       'item_number',
       'line_total_cents',
+      'offer',
       'options_snapshot',
       'piece_total_cents',
       'quantity',

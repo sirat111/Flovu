@@ -305,6 +305,7 @@ describe('another device saved in between', () => {
         removals: [],
         credit_cents: 0,
         note: null,
+        offer: null,
       },
     ],
   });
@@ -526,6 +527,7 @@ describe('the focus after a change on the ticket', () => {
             removals: [],
             credit_cents: 0,
             note: null,
+            offer: null,
           },
         ],
       }),

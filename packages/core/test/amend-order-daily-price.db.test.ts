@@ -447,6 +447,37 @@ describe('daily-price offers when an order is amended', () => {
     },
   );
 
+  it('shows a carried line with its frozen offer in the preview after the offer was switched off, a new line without one', async () => {
+    const shop = await seedShop('Vorschau aus');
+    const offerId = await seedPizzaDay(shop);
+    const orderId = await create(shop, [one(shop.margherita28, 2)], MONDAY_NOON);
+    await runAsTenant(migrator, shop.tenantId, async () => {
+      await migrator.query(`update offers set active = false where id = $1`, [offerId]);
+    });
+
+    const answer = await preview(
+      shop,
+      orderId,
+      { order_type: 'pickup', items: [one(shop.margherita28, 2), one(shop.margherita28)] },
+      [{ item_index: 0, from_position_no: 1 }],
+      TUESDAY_NOON,
+    );
+
+    if (!answer.quote.goods.ok) throw new Error('test: goods rejected');
+    expect(
+      answer.quote.goods.lines.map((line) => ({
+        unit_price_cents: line.unit_price_cents,
+        offer: line.offer,
+      })),
+    ).toEqual([
+      {
+        unit_price_cents: PIZZA_DAY,
+        offer: { offer_id: offerId, name: 'Pizzatag (erfunden)', list_price_cents: MARGHERITA_28 },
+      },
+      { unit_price_cents: MARGHERITA_28, offer: null },
+    ]);
+  });
+
   it('keeps a carried line without an offer at its menu price on a Monday order', async () => {
     const shop = await seedShop('Ohne');
     const orderId = await create(shop, [one(shop.margherita28)], MONDAY_NOON);

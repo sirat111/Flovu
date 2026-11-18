@@ -94,6 +94,8 @@ function receiptLine(line: FrozenOrderLine): QuoteLine {
     options_snapshot: line.options_snapshot,
     removals_snapshot: line.removals_snapshot,
     credit_cents: line.credit_cents,
+    // Der Stand, der eingefroren wuerde; eine uebernommene Zeile traegt ihren gespeicherten (ADR 0065 Punkt 4).
+    offer: line.offer ?? null,
   };
 }
 

@@ -104,6 +104,7 @@ describe('frozen choices', () => {
         options_snapshot: [],
         removals_snapshot: [],
         credit_cents: 0,
+        offer: null,
       }).success,
     ).toBe(true);
     expect(
@@ -120,6 +121,7 @@ describe('frozen choices', () => {
         removals: [],
         credit_cents: 0,
         note: null,
+        offer: null,
       }).success,
     ).toBe(true);
     const rows = OutagePositionRowsSchema.parse([
@@ -133,6 +135,7 @@ describe('frozen choices', () => {
         options: [],
         removals: [],
         note: null,
+        offer_name: null,
       },
     ]);
     expect(rows[0]?.choices).toEqual(['Rigatoni']);

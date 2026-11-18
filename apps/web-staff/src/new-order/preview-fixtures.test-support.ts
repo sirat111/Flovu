@@ -13,11 +13,17 @@ export function itemTotalsFor<Item extends { readonly item_id: string }>(
   return Array.from(totals, ([item_id, total_cents]) => ({ item_id, total_cents }));
 }
 
-// Felder der Pflicht-Angabe „nichts weggelassen“ für Antwort-Doppel, an einer Stelle, damit ein Doppel nur dort
-// wächst, wo es etwas weglässt (ADR 0049).
+// Felder der Pflicht-Angabe „nichts weggelassen“ und „kein Angebot“ für Antwort-Doppel, an einer Stelle, damit ein
+// Doppel nur dort wächst, wo es etwas weglässt oder ein Angebot trägt (ADR 0049, ADR 0065 Punkt 4).
 export const LINE_WITHOUT_REMOVALS = {
   choices_snapshot: [],
   removals_snapshot: [],
   credit_cents: 0,
+  offer: null,
 } as const;
-export const POSITION_WITHOUT_REMOVALS = { choices: [], removals: [], credit_cents: 0 } as const;
+export const POSITION_WITHOUT_REMOVALS = {
+  choices: [],
+  removals: [],
+  credit_cents: 0,
+  offer: null,
+} as const;

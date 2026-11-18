@@ -186,6 +186,7 @@ function detail(overrides: Partial<OrderDetail> = {}): OrderDetail {
         removals: [],
         credit_cents: 0,
         note: null,
+        offer: null,
       },
     ],
     customer: {
@@ -666,6 +667,7 @@ describe('the amend view', () => {
               removals: [],
               credit_cents: 0,
               note: null,
+              offer: null,
             },
           ],
         }),
@@ -792,6 +794,7 @@ describe('the amend view', () => {
               removals: [],
               credit_cents: 0,
               note: null,
+              offer: null,
             },
           ],
         }),
@@ -825,6 +828,7 @@ describe('the amend view', () => {
               removals: [],
               credit_cents: 0,
               note: null,
+              offer: null,
             },
             {
               position_no: 2,
@@ -839,6 +843,7 @@ describe('the amend view', () => {
               removals: [],
               credit_cents: 0,
               note: null,
+              offer: null,
             },
           ],
         }),
@@ -1411,6 +1416,7 @@ describe('another device saved in between', () => {
         removals: [],
         credit_cents: 0,
         note: null,
+        offer: null,
       },
     ],
   });

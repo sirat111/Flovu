@@ -123,9 +123,13 @@
   const pricesOf = (i) => i.variants.map((v) => `${v.name ? `${v.name} ` : ''}${M.euro(v.price)}`).join(' · ');
   const itemLabel = (i) => `Nr. ${i.no} · ${i.name}`;
 
+  // Prototyp-Uhr wie shared/data.js: Fr 16.10. Im Produkt sagt der Server je Angebot, ob es am Geschäftstag gilt.
+  const TODAY_KEY = 'fr';
+  const notToday = (o) => o.active && !o.days.includes(TODAY_KEY);
+  const onWord = (o) => (o.active ? `an${notToday(o) ? ' · gilt heute nicht' : ''}` : 'aus');
   const stateWord = (o) => {
-    if (F.incomplete(o.pick)) return `<span class="ocard__state ocard__state--warn">${I('alert')}unvollständig · ${o.active ? 'an' : 'aus'}</span>`;
-    return o.active ? `<span class="ocard__state">${I('check')}an</span>` : `<span class="ocard__state">${I('minus')}aus</span>`;
+    if (F.incomplete(o.pick)) return `<span class="ocard__state ocard__state--warn">${I('alert')}unvollständig · ${onWord(o)}</span>`;
+    return o.active ? `<span class="ocard__state">${I('check')}${onWord(o)}</span>` : `<span class="ocard__state">${I('minus')}aus</span>`;
   };
 
   // ---------- Hinweise der Seite ----------
@@ -157,7 +161,7 @@
       </div>
       <p class="ocard__price">${M.euro(o.price)}<span> je Gericht</span></p>
       <dl class="ocard__vals">
-        <div><dt>Tage</dt><dd>${esc(F.daysText(o.days))}</dd></div>
+        <div><dt>Tage</dt><dd>${esc(F.daysText(o.days))}${notToday(o) ? ' · Gilt heute nicht' : ''}</dd></div>
         <div><dt>Bestellarten</dt><dd>${esc(F.typesText(o.types))}</dd></div>
         <div class="ocard__wide"><dt>Gerichte</dt><dd>${esc(F.pickText(o.pick))}</dd></div>
       </dl>

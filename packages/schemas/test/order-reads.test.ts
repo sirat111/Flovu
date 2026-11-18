@@ -295,6 +295,7 @@ describe('OrderDetailSchema', () => {
         removals: [],
         credit_cents: 0,
         note: 'ohne Zwiebeln (erfunden)',
+        offer: null,
       },
       {
         position_no: 2,
@@ -309,6 +310,7 @@ describe('OrderDetailSchema', () => {
         removals: [],
         credit_cents: 0,
         note: null,
+        offer: null,
       },
     ],
     customer: {

@@ -57,6 +57,7 @@ export const DELIVERY: OutageOrder = {
       extras: ['Extra Käse (erfunden)'],
       removals: ['Zwiebeln (erfunden)'],
       note: 'gut durchgebacken (erfunden)',
+      offer_name: null,
     },
   ],
 };
@@ -84,6 +85,7 @@ export const PICKUP: OutageOrder = {
       extras: [],
       removals: [],
       note: null,
+      offer_name: null,
     },
   ],
 };

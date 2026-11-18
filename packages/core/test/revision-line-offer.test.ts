@@ -55,8 +55,18 @@ describe('frozenOfferOf', () => {
     ['an offer price above the menu price', { unit_price_cents: 950 }],
   ])('throws on a line with %s, without its contents', (_case, change) => {
     const row: Columns = { ...complete, ...change };
+    // Neutral gefasst: Schreib- und Lese-Weg nutzen dieselbe Pruefung.
     expect(() => frozenOfferOf(row)).toThrowError(
-      /^revision line: offer snapshot invalid \(invariant\)$/,
+      /^order line: offer snapshot invalid \(invariant\)$/,
     );
+    let message = '';
+    try {
+      frozenOfferOf(row);
+    } catch (error) {
+      message = error instanceof Error ? error.message : String(error);
+    }
+    for (const value of [OFFER_ID, 'Pizzatag', 'pizzatag', '900', '950', '700']) {
+      expect(message).not.toContain(value);
+    }
   });
 });
