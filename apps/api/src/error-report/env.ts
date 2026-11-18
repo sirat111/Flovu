@@ -1,4 +1,4 @@
-import { AppVersionSchema } from '@fluvo/schemas';
+import { AppVersionSchema, WatcherContentSchema, type WatcherContent } from '@fluvo/schemas';
 import { z } from 'zod';
 
 // Einstellungen des Meldewegs aus der Umgebung, einmal beim Start geprueft (ADR 0060 Abschnitte 1 und 6).
@@ -13,7 +13,7 @@ export type ErrorReportConfig =
   | {
       readonly mode: 'watcher';
       readonly url: string;
-      readonly content: 'technical' | 'status_only';
+      readonly content: WatcherContent;
       readonly version: string;
       readonly previousVersion?: string;
     };
@@ -40,10 +40,7 @@ const ErrorReportEnvSchema = z
       blankAsMissing,
       z.string().refine(isWatcherUrl).optional(),
     ),
-    FLOVU_ERROR_REPORT_CONTENT: z.preprocess(
-      blankAsMissing,
-      z.enum(['technical', 'status_only']).optional(),
-    ),
+    FLOVU_ERROR_REPORT_CONTENT: z.preprocess(blankAsMissing, WatcherContentSchema.optional()),
     FLOVU_APP_VERSION: z.preprocess(blankAsMissing, AppVersionSchema.optional()),
     FLOVU_PREVIOUS_APP_VERSION: z.preprocess(blankAsMissing, AppVersionSchema.optional()),
   })
@@ -57,12 +54,23 @@ const ErrorReportEnvSchema = z
     }
   });
 
+// Ungueltige Einstellungen: traegt nur die Namen der betroffenen Felder, nie Werte.
+export class ErrorReportEnvError extends Error {
+  readonly fields: readonly string[];
+
+  constructor(fields: readonly string[]) {
+    super(`Meldeweg-Umgebung ungueltig (pruefe: ${fields.join(', ')}).`);
+    this.name = 'ErrorReportEnvError';
+    this.fields = fields;
+  }
+}
+
 export function parseErrorReportEnv(env: NodeJS.ProcessEnv): ErrorReportConfig {
   const parsed = ErrorReportEnvSchema.safeParse(env);
   if (!parsed.success) {
     // Nur Feldnamen — Zods Standardtexte koennen den Eingabewert enthalten.
     const fields = [...new Set(parsed.error.issues.map((i) => i.path.join('.') || '(root)'))];
-    throw new Error(`Meldeweg-Umgebung ungueltig (pruefe: ${fields.join(', ')}).`);
+    throw new ErrorReportEnvError(fields);
   }
   const e = parsed.data;
   const versions = {

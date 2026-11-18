@@ -501,6 +501,20 @@ Die übrigen Betreiber-Befehle (`create-tenant`, `onboard`, `register-printer`, 
 
 > **Der Server startet nur, wenn alle Migrationen gelaufen sind.** Fehlt eine, bricht das Programm ab und Docker versucht es erneut. Nach einem Update deshalb erst den Umbau fahren; lokal heißt das wie bisher: nach einem `git pull` `pnpm db:migrate`.
 
+**Probe-Meldung an den Wächter** (ADR 0060): läuft im laufenden Server-Container (`exec app`, nicht `ops`), weil nur er die Meldeweg-Einstellungen aus `app.env` hat. Angemeldet per `ssh -t <kurzname>`:
+`docker compose -f /srv/flovu/app/deploy/server/compose.yml --env-file /srv/flovu/server.env --env-file /srv/flovu/state/release.env exec app node --import ./apps/api/demo/enable-ts.mjs apps/api/src/watcher-probe.ts`
+Eine Zeile sagt das Ergebnis, die Melde-Adresse steht in keiner Ausgabe:
+
+| Exit | Zeile beginnt mit | Bedeutung |
+|---|---|---|
+| 0 | `Probe angenommen` | Der Wächter hat mit 2xx bestätigt. |
+| 1 | `Probe nicht angenommen` | Ablehnung, Umleitung, Zeitlimit oder nicht erreichbar. |
+| 1 | `Probe abgebrochen: unerwarteter Fehler` | Fehler im Programm; nichts über den Wächter gesagt. |
+| 2 | `Kein Meldeweg eingerichtet` | Modus Protokoll, nichts gesendet. |
+| 3 | `Meldeweg-Einstellungen ungueltig` | Nennt nur die Feldnamen aus `app.env`, nichts gesendet. |
+
+Beim Wächter kommt eine Nachricht `probe` an (bei `status_only` nur Status `probe` und Zeit). Sie geht an dieselbe Adresse wie echte Fehler und löst dort einen echten Alarm aus; danach die Prüfung beim Wächter wieder scharf stellen (Ping an die Adresse ohne `/fail`).
+
 #### Ausliefern und zurückrollen
 
 Eine neue Fassung spielt ein Bash-Skript auf dem Server auf (nur Docker mit Compose, kein Node):

@@ -223,10 +223,11 @@ export const ErrorReportSchema = z.strictObject({
 export type ErrorReport = z.infer<typeof ErrorReportSchema>;
 
 // Was die Nachricht an den Waechter tragen darf (ADR 0060 Abschnitt 8, Weg b): nur technische Kennungen,
-// nie Tenant-, Bestell-, Ereignis- oder Geraete-ID.
+// nie Tenant-, Bestell-, Ereignis- oder Geraete-ID. `probe` ist eine von Hand ausgeloeste Probe-Meldung, die nur
+// den Meldeweg prueft und keinen Fehler meldet.
 export const WatcherMessageSchema = z.strictObject({
   report_id: z.uuid(),
-  message: z.enum(['error', 'repeated', 'withheld']),
+  message: z.enum(['error', 'repeated', 'withheld', 'probe']),
   source: ErrorSourceSchema.optional(),
   kind: ErrorKindSchema.optional(),
   error_type: ErrorTypeSchema.optional(),
@@ -241,6 +242,18 @@ export const WatcherMessageSchema = z.strictObject({
   withheld_client: z.number().int().min(0).optional(),
 });
 export type WatcherMessage = z.infer<typeof WatcherMessageSchema>;
+
+// Inhalt der Nachricht an den Waechter: `technical` feste technische Kennungen (Weg b, Standard), `status_only`
+// nur Status und Zeit (Rueckfall, falls der Waechter keinen Text weitergibt).
+export const WatcherContentSchema = z.enum(['technical', 'status_only']);
+export type WatcherContent = z.infer<typeof WatcherContentSchema>;
+
+// Nachricht an den Waechter bei Inhalt `status_only` (Rueckfall): nur Status und Zeit.
+export const WatcherStatusBodySchema = z.strictObject({
+  status: z.enum(['error', 'probe']),
+  at: z.iso.datetime(),
+});
+export type WatcherStatusBody = z.infer<typeof WatcherStatusBodySchema>;
 
 // Anschlussstelle des Meldewegs (Regel 10): nimmt eine fertige Meldung an, gibt nichts zurueck, wirft nie und
 // wird nie abgewartet. Umsetzungen: nur Protokoll, Protokoll plus Waechter; spaeter ein anderer Dienst.
