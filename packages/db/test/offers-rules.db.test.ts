@@ -13,8 +13,8 @@ import { seedTenant, type SeededTenant } from './helpers/seed.js';
 
 // Form der Angebote (ADR 0065 Punkt 2): Tagespreis per CHECK beim Anlegen und beim Aendern, ein Gericht hoechstens
 // einmal je Angebot und Groesse unter den aktiven Zeilen, passende Indizes. Geschrieben wird hier ueber den Seed-Weg
-// (Eigentuemer in einer Tenant-Transaktion, FORCE RLS gilt auch dort), weil die Laufzeitrolle Angebote bis zu den
-// Befehlen zum Pflegen nur liest; dass sie nicht schreiben darf, prueft der letzte Fall. Die reinen Rechte stehen in
+// (Eigentuemer in einer Tenant-Transaktion, FORCE RLS gilt auch dort), damit jede Spalte frei belegbar ist. Was die
+// Laufzeitrolle schreiben darf (Migration 0043), steht in offers-write-grants.db.test.ts, die reinen Rechte in
 // grants-matrix.db.test.ts, die Mandantentrennung in offers-tenant-isolation.db.test.ts.
 
 interface OfferRow {
@@ -187,7 +187,7 @@ describe('offers and offer_items rules', () => {
     );
   });
 
-  it('lets fluvo_app read offers but not insert, change or delete them (42501)', async () => {
+  it('lets fluvo_app read offers but never delete them (42501)', async () => {
     const offerId = await seedDailyPriceOffer(migrator, tenant.id, { categoryId });
     const offerItemId = await seedOfferItem(migrator, tenant.id, {
       offerId,
@@ -202,18 +202,6 @@ describe('offers and offer_items rules', () => {
     expect(seen).toEqual([1, 1]);
 
     const denied: ReadonlyArray<readonly [string, readonly unknown[]]> = [
-      [
-        `insert into offers (tenant_id, kind, name, price_cents, weekdays, order_types)
-         values ($1, 'daily_price', 'Pizzatag (erfunden)', 700, '{1}', '{pickup}')`,
-        [tenant.id],
-      ],
-      [
-        `insert into offer_items (tenant_id, offer_id, item_id, role) values ($1, $2, $3, 'exclude')`,
-        [tenant.id, offerId, otherItemId],
-      ],
-      ['update offers set price_cents = 650 where id = $1', [offerId]],
-      ['update offers set archived_at = now() where id = $1', [offerId]],
-      ['update offer_items set archived_at = now() where id = $1', [offerItemId]],
       ['delete from offers where id = $1', [offerId]],
       ['delete from offer_items where id = $1', [offerItemId]],
     ];

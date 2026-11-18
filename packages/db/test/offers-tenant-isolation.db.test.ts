@@ -12,10 +12,11 @@ import {
 import { seedTenant, type SeededTenant } from './helpers/seed.js';
 
 // Zwei-Tenant-Test der Angebote (Regel 6, Skill fluvo-multi-tenant) gegen echtes PostgreSQL: Restaurant A liest als
-// fluvo_app nie Angebote von B. Schreiben darf fluvo_app Angebote bis zu den Befehlen zum Pflegen nicht; die
-// Schreibversuche laufen deshalb ueber den Seed-Weg (Eigentuemer unter dem Tenant-Kontext von A, FORCE RLS gilt auch
-// dort): A erreicht keine Zeile von B, legt nichts unter B an, und ein Angebot von A kann auf kein Gericht, keine
-// Kategorie und keine Groesse von B zeigen (zusammengesetzte Fremdschluessel ueber `tenant_id`).
+// fluvo_app nie Angebote von B. Seit fluvo_app Angebote anlegen und spaltenweise aendern darf (ADR 0065 Punkt 2,
+// Migration 0043), prueft dieser Test das Schreiben auch als Laufzeitrolle: A erreicht keine Zeile von B, und ein
+// Einfuegen unter der tenant_id von B scheitert an der Policy, nicht an fehlenden Rechten. Die Faelle ueber den
+// Seed-Weg (Eigentuemer unter dem Tenant-Kontext von A, FORCE RLS gilt auch dort) bleiben: ein Angebot von A kann auf
+// kein Gericht, keine Kategorie und keine Groesse von B zeigen (zusammengesetzte Fremdschluessel ueber `tenant_id`).
 
 interface SeededSide {
   readonly categoryId: string;
@@ -102,6 +103,65 @@ describe('offers tenant isolation (fluvo_app)', () => {
       await expect(
         runAsTenant(migrator, tenantA.id, () => migrator.query(query, [...params])),
       ).rejects.toMatchObject({ code: '42501' });
+    }
+  });
+
+  it('fluvo_app in A changes no offer or offer item of B (0 rows), but its own', async () => {
+    const changed = await runAsTenant(app, tenantA.id, async () => {
+      const offer = await app.query(`update offers set active = false where id = $1`, [
+        sideB.offerId,
+      ]);
+      const item = await app.query(`update offer_items set archived_at = now() where id = $1`, [
+        sideB.offerItemId,
+      ]);
+      const own = await app.query(`update offers set price_cents = 690 where id = $1`, [
+        sideA.offerId,
+      ]);
+      return [offer.rowCount, item.rowCount, own.rowCount];
+    });
+    expect(changed).toEqual([0, 0, 1]);
+    const untouched = await runAsTenant(app, tenantB.id, async () => {
+      const offer = await app.query<{ active: boolean }>(
+        `select active from offers where id = $1`,
+        [sideB.offerId],
+      );
+      const item = await app.query<{ archived: boolean }>(
+        `select archived_at is not null as archived from offer_items where id = $1`,
+        [sideB.offerItemId],
+      );
+      return [offer.rows[0]?.active, item.rows[0]?.archived];
+    });
+    expect(untouched).toEqual([true, false]);
+  });
+
+  it("fluvo_app in A inserts under its own tenant_id, never under B's (RLS policy, 42501)", async () => {
+    const own = await runAsTenant(app, tenantA.id, () =>
+      app.query(
+        `insert into offers (tenant_id, kind, name, price_cents, weekdays, order_types)
+         values ($1, 'daily_price', 'Eigenes Angebot (erfunden)', 500, '{1}', '{pickup}')`,
+        [tenantA.id],
+      ),
+    );
+    expect(own.rowCount).toBe(1);
+
+    const attempts: ReadonlyArray<readonly [string, readonly unknown[]]> = [
+      [
+        `insert into offers (tenant_id, kind, name, price_cents, weekdays, order_types)
+         values ($1, 'daily_price', 'Schmuggel (erfunden)', 500, '{1}', '{pickup}')`,
+        [tenantB.id],
+      ],
+      [
+        `insert into offer_items (tenant_id, offer_id, item_id, role) values ($1, $2, $3, 'include')`,
+        [tenantB.id, sideB.offerId, sideB.itemId],
+      ],
+    ];
+    for (const [query, params] of attempts) {
+      await expect(
+        runAsTenant(app, tenantA.id, () => app.query(query, [...params])),
+      ).rejects.toMatchObject({
+        code: '42501',
+        message: expect.stringContaining('row-level security policy'),
+      });
     }
   });
 
