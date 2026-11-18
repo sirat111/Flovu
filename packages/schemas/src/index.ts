@@ -1352,6 +1352,10 @@ export {
   type ErrorReport,
   WatcherMessageSchema,
   type WatcherMessage,
+  WatcherContentSchema,
+  type WatcherContent,
+  WatcherStatusBodySchema,
+  type WatcherStatusBody,
   type ErrorReporter,
 } from './error-report.js';
 // TLS zur Datenbank (Q32): eine Einstellung für alle Wege zur Datenbank

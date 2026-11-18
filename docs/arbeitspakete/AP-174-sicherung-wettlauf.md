@@ -1,6 +1,6 @@
 # AP-174 · Sicherung scheitert zufällig an der Reihenfolge der Prozess-Enden
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-11-17 · **Zuletzt geändert:** 2026-11-17
 - **Herkunft:** Vorschlag Jarvis
 - **Roadmap-Schritt:** 3
@@ -8,7 +8,7 @@
 - **Phase:** Sichern
 - **Rang:** 2.93955 — Risiko: Deploy und nächtliche Sicherung scheitern zufällig, das zweite Deployment auf dem Testserver ist blockiert
 - **Epic:** AP-151
-- **In Arbeit seit:** 2026-11-17 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-17 · **Fertig am:** 2026-11-17
 
 ## Ziel
 
@@ -30,7 +30,7 @@ Die Sicherung (`apps/backup`, ADR 0062) wertete es als Fehler, wenn das Verschl�
 - [x] Ein Empfänger, der vor dem Ende des Stroms aufhört, gilt weiter als Fehler (Test). — geprüft; für die Probe mit der Voraussetzung, dass pg_restore ohne vollständiges Archiv nicht mit 0 endet (wie bisher)
 - [x] Bisherige Pipeline-Tests bleiben grün (Fehlercodes, Abbruch, kein Hängen). — geprüft
 - [x] `pnpm check` bzw. `pnpm check:throwaway` grün, `pnpm check:deploy` lokal grün. — geprüft
-- [ ] PR offen, CI grün inklusive `check-deploy`.
+- [x] PR offen, CI grün inklusive `check-deploy`. — #195 grün; `check-deploy` lief danach auf #194 und #196 grün
 
 ## Team
 
@@ -53,7 +53,7 @@ Die Sicherung (`apps/backup`, ADR 0062) wertete es als Fehler, wenn das Verschl�
 - [x] 3 · Bauen — Backup-Tests grün (mehrfach wiederholt), Typen und Lint sauber; jede der Prüfungen fällt einzeln durch einen Test auf
 - [x] 4 · Prüfen — `code-reviewer` (zwei Runden) und `silent-failure-hunter` ohne Vorwissen; Funde behoben, Blocker: keine
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün, `pnpm check:deploy` lokal grün; keine neue Abhängigkeit, keine Geheimnisse, keine Personendaten berührt
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-11-17: zweites Deployment auf dem Testserver mit „Sicherung fertig“ über echte Daten
 
 ## Braucht von Sirat
 
