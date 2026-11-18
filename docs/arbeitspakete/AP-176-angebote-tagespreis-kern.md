@@ -1,6 +1,6 @@
 # AP-176 · Angebote S1: Tagespreis im Kern
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-11-17 · **Zuletzt geändert:** 2026-11-17
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3
@@ -8,7 +8,7 @@
 - **Phase:** Sichern
 - **Rang:** 2.93991 — Notwendigkeit: Grundlage aller weiteren Angebots-Scheiben
 - **Epic:** AP-175
-- **In Arbeit seit:** 2026-11-17 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-17 · **Fertig am:** 2026-11-18
 
 ## Ziel
 
@@ -26,17 +26,17 @@ Der Kern kennt Angebote der Art „Tagespreis“ und rechnet sie in der einen Re
 
 ## Abnahmekriterien
 
-- [ ] Ein Tagespreis hat Name, Wochentage (oder täglich), Preis, Bestellarten und eine Auswahl von Gerichten: Kategorie + Größe mit Ausnahmen oder einzelne Gerichte
-- [ ] Am Angebotstag ersetzt der Angebotspreis den Kartenpreis der Variante; Wahl, Extras und Ausgleich rechnen unverändert darauf
-- [ ] Maßgeblich ist der Betriebstag, an dem das Essen rausgeht: ohne Wunschzeit der laufende, mit Wunschzeit der Betriebstag der Wunschzeit, in der Zeitzone des Restaurants; nach Mitternacht zählt noch der Vortag (ADR 0065)
-- [ ] Beim Ändern werden neue Positionen gegen den Betriebstag der Bestellung bepreist, nicht gegen heute
-- [ ] Treffen mehrere Angebote zu, gilt der niedrigste Preis; ein Angebot über dem Kartenpreis wirkt nicht
-- [ ] Die Bestellzeile friert Angebotsname und Kartenpreis mit ein; spätere Änderung des Angebots ändert keine bestehende Bestellung
-- [ ] `amendOrder` lässt eingefrorene Zeilen unverändert
-- [ ] Vorschau und `createOrder` liefern denselben Betrag
-- [ ] Zwei-Tenant-Test: Angebote eines Restaurants wirken nie auf ein anderes
-- [ ] Ausgeschaltete und entfernte Angebote wirken nicht
-- [ ] `pnpm check` grün
+- [x] Ein Tagespreis hat Name, Wochentage (oder täglich), Preis, Bestellarten und eine Auswahl von Gerichten: Kategorie + Größe mit Ausnahmen oder einzelne Gerichte
+- [x] Am Angebotstag ersetzt der Angebotspreis den Kartenpreis der Variante; Wahl, Extras und Ausgleich rechnen unverändert darauf
+- [x] Maßgeblich ist der Betriebstag, an dem das Essen rausgeht: ohne Wunschzeit der laufende, mit Wunschzeit der Betriebstag der Wunschzeit, in der Zeitzone des Restaurants; nach Mitternacht zählt noch der Vortag (ADR 0065)
+- [x] Beim Ändern werden neue Positionen gegen den Betriebstag der Bestellung bepreist, nicht gegen heute
+- [x] Treffen mehrere Angebote zu, gilt der niedrigste Preis; ein Angebot über dem Kartenpreis wirkt nicht
+- [x] Die Bestellzeile friert Angebotsname und Kartenpreis mit ein; spätere Änderung des Angebots ändert keine bestehende Bestellung
+- [x] `amendOrder` lässt eingefrorene Zeilen unverändert
+- [x] Vorschau und `createOrder` liefern denselben Betrag
+- [x] Zwei-Tenant-Test: Angebote eines Restaurants wirken nie auf ein anderes
+- [x] Ausgeschaltete und entfernte Angebote wirken nicht
+- [x] `pnpm check` grün
 
 ## Team
 
@@ -77,11 +77,11 @@ Größe: rund 1.400 Zeilen, gut die Hälfte Tests; 3–4 Arbeitstage.
 ## Arbeitszyklus
 
 - [x] 1 · Planen — Plan vom `planner`, ADR 0065 vom `architect`; **Sirat hat freigegeben** am 2026-11-17
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 2 · Testen zuerst — je Schritt rot belegt (fehlende Tabellen, Spalten, Funktionen; Preis-Erwartungen)
+- [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
+- [x] 4 · Prüfen — je Schritt `code-reviewer` plus Wächter nach betroffenen Dateien (ohne Vorwissen), Blocker: keine
+- [x] 5 · Verifizieren — `pnpm check:throwaway` je Schritt grün, CI grün für #198–#204; `security-reviewer` und `pnpm audit` nicht gelaufen (keine Route, keine Abhängigkeit)
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-11-18; Code-Übersicht nachgezogen
 
 ## Braucht von Sirat
 
@@ -89,4 +89,9 @@ Größe: rund 1.400 Zeilen, gut die Hälfte Tests; 3–4 Arbeitstage.
 
 ## Ergebnis
 
-—
+Der Kern rechnet Tagespreis-Angebote in Anlegen, Vorschau und Ändern und friert Angebot, Namen und Kartenpreis auf der Bestellzeile ein. Pull Requests #198, #199, #201–#204 (Sirat mergt). Entscheidung: [ADR 0065](../decisions/0065-angebote-im-kern.md).
+
+- **Geprüft:** `pnpm check:throwaway` und CI je Schritt; Vorführung `pnpm demo:angebote:throwaway` (16 Prüfzeilen), von Sirat bestätigt.
+- **Nicht geprüft:** `pnpm demo` als Ganzes (braucht `.env`).
+- **Offen:** Q91 (Steuerberaterin); Bauannahmen F6 in ADR 0065; Folgen in AP-175 „Mitzunehmen“; AP-177 (Tenant-Filter an zwei älteren Lesestellen, Ansage steht aus).
+- **Folge-Pakete:** AP-178, AP-179.

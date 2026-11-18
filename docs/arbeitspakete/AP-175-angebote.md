@@ -33,7 +33,7 @@ Ein Angebot hat einen Namen, eine Geltung (jeden Tag, bestimmte Wochentage, Sonn
 - 2026-11-18: Der Inhaber wählt je Angebot, ob es für alle Größen eines Gerichts gilt oder nur für bestimmte.
 - 2026-11-18: Bei Kombis wählt der Inhaber, welche Beläge zum Angebot gehören.
 - 2026-11-18: „Steuerfrage bestätigt“ (Sirat) — ob durch die Steuerberaterin und für beide Teile von Q91, ist nachgefragt.
-- 2026-11-18: Code für alle weiteren Scheiben angesagt („mach die anderen Scheiben auch“); Planfreigabe je Scheibe bleibt.
+- 2026-11-18: Code für alle weiteren Scheiben angesagt („mach die anderen Scheiben auch“), ohne Freigabe je Scheibe („weiter gehts ohne meine freigabe bauen“). Vorführung je Paket und Mergen bleiben bei Sirat.
 
 ## Bauannahmen (von Sirat nicht widersprochen, noch nicht ausdrücklich bestätigt)
 
@@ -46,8 +46,8 @@ Ein Angebot hat einen Namen, eine Geltung (jeden Tag, bestimmte Wochentage, Sonn
 
 | # | AP | Inhalt | Status |
 |---|---|---|---|
-| S1 | [AP-176](AP-176-angebote-tagespreis-kern.md) | Kern: Tagespreis (Tabellen, Preisregel, eingefrorener Angebotsname) | in Arbeit |
-| S2a | [AP-178](AP-178-angebote-pflegen.md) | Inhaber: Entwurf im Prototyp, Kern-Befehle, Routen | vorgeschlagen |
+| S1 | [AP-176](AP-176-angebote-tagespreis-kern.md) | Kern: Tagespreis (Tabellen, Preisregel, eingefrorener Angebotsname) | fertig (geprüft) |
+| S2a | [AP-178](AP-178-angebote-pflegen.md) | Inhaber: Entwurf im Prototyp, Kern-Befehle, Routen | in Arbeit |
 | S2b | [AP-179](AP-179-angebote-oberflaeche.md) | Inhaber: Seite „Angebote“ in der App | vorgeschlagen |
 | S3 | — | Annahme: Angebotspreis in Karte, Bestellzettel, Bon | offen |
 | S4 | — | Kern: Kombi-Angebote (Bestandteile, Gesamtpreis, inklusive Beläge) | offen |

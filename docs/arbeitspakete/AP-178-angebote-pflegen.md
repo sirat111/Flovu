@@ -1,14 +1,14 @@
 # AP-178 · Angebote S2a: Entwurf, Befehle und Routen
 
-- **Status:** vorgeschlagen
+- **Status:** in Arbeit
 - **Angelegt:** 2026-11-18 · **Zuletzt geändert:** 2026-11-18
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3
-- **Entsteht Code?** ja — von Sirat angesagt am 2026-11-18 (nach Planfreigabe)
-- **Phase:** Planen
+- **Entsteht Code?** ja — von Sirat angesagt am 2026-11-18 („ohne meine Freigabe bauen“)
+- **Phase:** Testen zuerst
 - **Rang:** 2.939911 — Notwendigkeit: ohne Befehle kann niemand ein Angebot anlegen
 - **Epic:** AP-175
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-18 · **Fertig am:** —
 
 ## Ziel
 
@@ -52,7 +52,7 @@ Zuerst ein klickbarer Entwurf der Seite im Prototyp, dann Kern-Befehle, Schreibr
 Plan vom `planner` (2026-11-18), je Schritt ein Pull Request.
 
 1. Prototyp-Seite `inhaber-angebote/` nach den Vorlagen Lieferzonen und Speisekarte — Tor für die Befehle.
-2. Migration: Schreibrechte spaltenweise, kein DELETE.
+2. ✅ Migration: Schreibrechte spaltenweise, kein DELETE (`database-reviewer` ohne Blocker). Folge für die Befehle: Wiederbeleben über `archived_at = NULL` ist in der Datenbank möglich — die Befehle setzen `archived_at` nur, nie zurück, mit Test; Einträge an archivierten Angeboten und unpassende Rollen weist der Befehl ab.
 3. Eingabe-Schemas und reine Pflegeregel (Zuschnitt, Sortierung, Rolle zum Modus, Überlappung).
 4. Ereignistypen `menu_offer.*` und Inhaber-Protokoll.
 5. `createOffer`.
@@ -66,7 +66,7 @@ Größe: rund 2.000–2.300 Zeilen plus Prototyp; 4–5 Arbeitstage.
 
 ## Arbeitszyklus
 
-- [ ] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am …
+- [x] 1 · Planen — Plan vom `planner`; **Sirat am 2026-11-18: ohne Freigabe bauen** — die drei Bauannahmen gelten damit als Arbeitsstand
 - [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
 - [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
@@ -75,8 +75,7 @@ Größe: rund 2.000–2.300 Zeilen plus Prototyp; 4–5 Arbeitstage.
 
 ## Braucht von Sirat
 
-- Freigabe des Plans.
-- Drei Antworten (2026-11-18 gefragt), Bauannahme in Klammern: eine Größe je Kategorie-Angebot (ja, zweite Größe = zweites Angebot); Kategorie, Größe und Art der Auswahl nach dem Anlegen fest (ja); Angebot nicht günstiger als die Karte (Warnung, kein Sperren).
+- Widerspruch, falls eine der drei Bauannahmen nicht passt (2026-11-18 genannt, Sirat ließ ohne Freigabe bauen): eine Größe je Kategorie-Angebot (ja, zweite Größe = zweites Angebot); Kategorie, Größe und Art der Auswahl nach dem Anlegen fest (ja); Angebot nicht günstiger als die Karte (Warnung, kein Sperren).
 
 ## Ergebnis
 

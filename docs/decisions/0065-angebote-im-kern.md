@@ -1,9 +1,9 @@
 # 0065 · Angebote im Kern: Tagespreis ersetzt den Variantenpreis, Kombi als gebundene Gruppe (AP-175)
 
-- **Status:** vorgeschlagen
+- **Status:** angenommen (Tagespreis, Punkte 1–5 und 8); Kombi (Punkte 6–7) weiter vorgeschlagen
 - **Datum:** 2026-11-17
 - **Stufe:** [STACK] — neue Fähigkeit innerhalb von [FEST] Regel 1 (Monolith), 2 (Modulgrenze), 3 (ein Eingang), 4 (Server entscheidet), 5 (Preise sind Code), 6 (`tenant_id` + RLS), 7 (Beleg nur anfügen), 9 (eine Speisekarte) und Briefing §2 [FEST 3, 8, 11]. **Keine [FEST]-Entscheidung wird neu verhandelt.** Ergänzt ADR [0040](0040-quoteorder-eine-rechnung.md), [0049](0049-ohne-zutaten-ausgleich.md), [0054](0054-groessen-je-kategorie.md), [0055](0055-pflichtauswahl-am-gericht.md); berührt [0022](0022-bestellung-aendern-fassungen-spaltengrant.md) (Ändern), [0046](0046-gesamtpreis-von-hand.md)/[0048](0048-preis-ausnahme-merkmal-im-anlege-ereignis.md) (Gesamtpreis von Hand) und [0033](0033-fluvo-kassiert-vorerst-nicht.md).
-- **Entschieden von:** offen — Entwurf `architect` für Sirat; drei Punkte von Sirat am 2026-11-17 festgelegt (siehe unten)
+- **Entschieden von:** Sirat — Plan freigegeben 2026-11-17, Vorführung des Tagespreises bestätigt 2026-11-18; Entwurf `architect`
 
 ## Anlass
 
