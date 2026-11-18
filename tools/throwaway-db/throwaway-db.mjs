@@ -3,8 +3,9 @@
 import { randomBytes as cryptoRandomBytes } from 'node:crypto';
 import { withoutDockerOverrides } from '../image-check/docker.mjs';
 
-// Was gegen die Wegwerf-Datenbank laufen darf: die Prüfkette (Standard) oder die Vorführung des Meldewegs.
-export const THROWAWAY_SCRIPTS = ['check', 'demo:meldeweg'];
+// Was gegen die Wegwerf-Datenbank laufen darf: die Prüfkette (Standard) oder eine Vorführung, die keine
+// Umgebungsdatei liest (Meldeweg, Tagespreis-Angebote).
+export const THROWAWAY_SCRIPTS = ['check', 'demo:meldeweg', 'demo:angebote'];
 
 /** Das pnpm-Skript aus den Aufruf-Argumenten; nur Werte aus der Liste, sonst `null`. */
 export function scriptFromArgs(args) {

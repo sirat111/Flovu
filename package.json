@@ -37,6 +37,8 @@
     "demo:backup": "node tools/backup-demo/cli.mjs",
     "demo:meldeweg": "node --import ./apps/api/demo/enable-ts.mjs apps/api/demo/demo-meldeweg.ts",
     "demo:meldeweg:throwaway": "node tools/throwaway-db/cli.mjs demo:meldeweg",
+    "demo:angebote": "node --import ./apps/api/demo/enable-ts.mjs apps/api/demo/demo-angebote.ts",
+    "demo:angebote:throwaway": "node tools/throwaway-db/cli.mjs demo:angebote",
     "seed": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/seed/seed.ts",
     "seed:closed": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/seed/seed.ts --closed",
     "tenant:create": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/ops/create-tenant.ts",

@@ -1,0 +1,73 @@
+# AP-179 · Angebote S2b: Seite „Angebote“ im Inhaber-Bereich
+
+- **Status:** vorgeschlagen
+- **Angelegt:** 2026-11-18 · **Zuletzt geändert:** 2026-11-18
+- **Herkunft:** Auftrag Sirat
+- **Roadmap-Schritt:** 3
+- **Entsteht Code?** ja — von Sirat angesagt am 2026-11-18 (nach Planfreigabe)
+- **Phase:** —
+- **Rang:** 2.939912 — Nutzen: der Inhaber pflegt Angebote selbst; hängt an AP-178
+- **Epic:** AP-175
+- **In Arbeit seit:** — · **Fertig am:** —
+
+## Ziel
+
+> Als Inhaber will ich im Inhaber-Bereich eine Seite „Angebote“, damit ich Tagespreise am Tablet oder Handy selbst anlege und ändere.
+
+Baut auf den Routen aus AP-178 und dem dort abgenommenen Prototyp auf.
+
+**Vorführung:** Sirat legt im Inhaber-Bereich ein Angebot an und sieht in der Annahme am passenden Tag den Angebotspreis im Betrag, am anderen Tag nicht.
+
+## Einordnung
+
+- **Berührt:** ADR 0032 (Design-System „Fokus“), ADR 0013/0051 (Offline: Ändern nur online), WCAG 2.2 AA
+- **Business Brain:** —
+- **Nicht Teil dieses Pakets:** Angebotsname auf Bestellzettel und Bon (S3), Kombi, Feiertage
+
+## Abnahmekriterien
+
+- [ ] Kachel „Angebote“ in der Inhaber-Übersicht; Liste mit Name, Preis, Tagen, Bestellarten, Auswahl in Kurzform, Zustand als Wort
+- [ ] Anlegen in beiden Arten der Auswahl samt Größenwahl; Ändern; an/aus; Entfernen mit Rückfrage
+- [ ] Suche nach Name oder Nummer; gewählte Gerichte immer sichtbar
+- [ ] Zustände: laden, Fehler, offline (Ändern gesperrt mit Grund), leer, gespeichert, unklarer Ausgang
+- [ ] Hinweise: neue Gerichte der Kategorie sind automatisch im Angebot; keine Kundennamen im Namen; nicht günstiger als die Karte; gilt ab der nächsten Bestellung
+- [ ] Ablehnungen des Servers stehen am Feld
+- [ ] Prototyp-Abgleich des ganzen Bildschirms; axe ohne Befund; Ende-zu-Ende-Test grün
+- [ ] `pnpm check` grün
+
+## Team
+
+| Reihenfolge | Agent / Skill | Wofür |
+|---|---|---|
+| 1 | `tdd-guide` + Skills `fluvo-design-system`, `fluvo-offline-pwa`, `fluvo-accessibility` | Tests zuerst, Umsetzung |
+| 2 | `code-reviewer`, `react-reviewer`, `a11y-architect` | Prüfen |
+| 3 | `e2e-runner` | Ablauf anlegen → Annahme → ausschalten |
+
+## Schritte
+
+Plan vom `planner` (2026-11-18).
+
+1. API-Anbindung, Ansicht und Kachel.
+2. Liste mit allen Zuständen.
+3. Blatt mit Grundfeldern, an/aus, Entfernen.
+4. Auswahl der Gerichte.
+5. Ablehnungen am Feld, Ende-zu-Ende-Test.
+
+Größe: rund 1.600–1.800 Zeilen; 3–4 Arbeitstage.
+
+## Arbeitszyklus
+
+- [ ] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am …
+- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
+- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
+- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
+- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
+- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+
+## Braucht von Sirat
+
+- Freigabe des Plans, nach der Vorführung von AP-178.
+
+## Ergebnis
+
+—
