@@ -5,7 +5,7 @@
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-18 („ohne meine Freigabe bauen“)
-- **Phase:** Bauen
+- **Phase:** Verifizieren
 - **Rang:** 2.939912 — Nutzen: der Inhaber pflegt Angebote selbst; hängt an AP-178
 - **Epic:** AP-175
 - **In Arbeit seit:** 2026-11-18 · **Fertig am:** —
@@ -60,18 +60,26 @@ Plan vom `planner` (2026-11-18).
 
 1. ✅ API-Anbindung, Ansicht und Kachel.
 2. ✅ Liste mit allen Zuständen und An-/Ausschalten — geprüft: `code-reviewer`, `react-reviewer` (zweimal), `a11y-architect`, keine Blocker. Server liefert die Gerichte der Warnung mit (`not_cheaper_items`). Eigener Commit: Rand für nicht gewählte Chips im ganzen Inhaber-Bereich. **Ungeprüft: Aussehen im Browser** (kein Start der App im Arbeitsordner ohne Umgebungsdatei).
-3. Blatt mit Grundfeldern, an/aus, Entfernen.
-4. Auswahl der Gerichte.
-5. Ablehnungen am Feld, Ende-zu-Ende-Test.
+3. ✅ Blatt mit Grundfeldern, an/aus, Entfernen.
+4. ✅ Auswahl der Gerichte.
+5. ✅ Ablehnungen am Feld — geprüft: `react-reviewer` (dreimal), `code-reviewer`, zuletzt ohne Blocker. Erfolg wird erst gemeldet, wenn die neu geladene Liste ihn zeigt; Änderungen eines anderen Geräts an nicht Angefasstem werden nie zurückgedreht. **Ungeprüft: Ende-zu-Ende-Test (geschrieben, nie gelaufen) und Aussehen im Browser.**
+
+Offen nach der Prüfung (kein Blocker):
+
+- Restrisiko: Verlässt der Inhaber die Seite direkt nach einem unklaren Anlegen und legt dasselbe erneut an, kann ein sichtbares Doppel entstehen (Merker lebt nur auf der Seite).
+- Der Merker „unklares Anlegen“ sollte den Schlüssel des unklaren Versuchs mitführen; heute löscht ihn auch eine beweisende Antwort unter einem neueren Schlüssel.
+- Tests für 401/403 („Schlüssel bleibt“) fehlen; ein Test zum Merker nutzt 429 statt einer beweisenden Antwort.
+- Scheitert das Neuladen nach einer Erfolgsantwort, gilt die Antwort des Servers ohne Bestätigung durch die Liste.
+- Ein Angebot, das nur unter `incomplete` gelistet ist, gilt dem Blatt als „nicht in der Liste“.
 
 Größe: rund 1.600–1.800 Zeilen; 3–4 Arbeitstage.
 
 ## Arbeitszyklus
 
 - [x] 1 · Planen — Plan vom `planner`; **Sirat am 2026-11-18: ohne Freigabe bauen**
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
+- [x] 2 · Testen zuerst — Tests geschrieben, waren rot (je Schritt durch `tdd-guide`)
+- [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
+- [x] 4 · Prüfen — `code-reviewer`, `react-reviewer`, `a11y-architect` (ohne Vorwissen), Blocker: keine
 - [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 

@@ -1,6 +1,6 @@
 # AP-178 · Angebote S2a: Entwurf, Befehle und Routen
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-11-18 · **Zuletzt geändert:** 2026-11-18
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3
@@ -8,7 +8,7 @@
 - **Phase:** Sichern
 - **Rang:** 2.939911 — Notwendigkeit: ohne Befehle kann niemand ein Angebot anlegen
 - **Epic:** AP-175
-- **In Arbeit seit:** 2026-11-18 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-18 · **Fertig am:** 2026-11-18
 
 ## Ziel
 
@@ -26,17 +26,17 @@ Zuerst ein klickbarer Entwurf der Seite im Prototyp, dann Kern-Befehle, Schreibr
 
 ## Abnahmekriterien
 
-- [ ] Prototyp-Seite „Angebote“ (Liste, Blatt, Auswahl der Gerichte) von Sirat gesehen; Kontrast und Barrierefreiheit geprüft
-- [ ] Befehle `createOffer`, `updateOffer`, `setOfferActive`, `archiveOffer`; nur Rolle Inhaber; idempotent
-- [ ] Auswahl als Kategorie + Größe mit Ausnahmen oder als Liste einzelner Gerichte, je Gericht jede Größe oder bestimmte Größen
-- [ ] Typisierte Ablehnungen: Größe passt nicht zur Kategorie, Gericht ohne Preis in der Größe, Ausnahme außerhalb der Kategorie, Überlappung „jede Größe“ und „Größe X“, Liste ohne Gericht, unbekannt/fremd/entfernt
-- [ ] Namen werden zugeschnitten; Urteil „leer“ deckungsgleich mit der Datenbank
-- [ ] Laufzeitrolle: INSERT und spaltenweises UPDATE, kein DELETE; Art, Kategorie, Größe und Tenant nicht änderbar
-- [ ] Zwei-Tenant-Test je Befehl und je Route
-- [ ] Ereignisse `menu_offer.*` nur mit IDs; Inhaber-Protokoll zeigt den Namen
-- [ ] `GET /offers` liefert alle nicht entfernten Angebote samt „unvollständig“ und Hinweisdaten (nicht günstiger als die Karte)
-- [ ] Ein angelegtes Angebot wirkt in der Rechnung, ein ausgeschaltetes oder entferntes nicht; bestehende Bestellungen bleiben unverändert
-- [ ] `pnpm check` grün
+- [x] Prototyp-Seite „Angebote“ (Liste, Blatt, Auswahl der Gerichte) von Sirat gesehen; Kontrast und Barrierefreiheit geprüft
+- [x] Befehle `createOffer`, `updateOffer`, `setOfferActive`, `archiveOffer`; nur Rolle Inhaber; idempotent
+- [x] Auswahl als Kategorie + Größe mit Ausnahmen oder als Liste einzelner Gerichte, je Gericht jede Größe oder bestimmte Größen
+- [x] Typisierte Ablehnungen: Größe passt nicht zur Kategorie, Gericht ohne Preis in der Größe, Ausnahme außerhalb der Kategorie, Überlappung „jede Größe“ und „Größe X“, Liste ohne Gericht, unbekannt/fremd/entfernt
+- [x] Namen werden zugeschnitten; Urteil „leer“ deckungsgleich mit der Datenbank
+- [x] Laufzeitrolle: INSERT und spaltenweises UPDATE, kein DELETE; Art, Kategorie, Größe und Tenant nicht änderbar
+- [x] Zwei-Tenant-Test je Befehl und je Route
+- [x] Ereignisse `menu_offer.*` nur mit IDs; Inhaber-Protokoll zeigt den Namen
+- [x] `GET /offers` liefert alle nicht entfernten Angebote samt „unvollständig“ und Hinweisdaten (nicht günstiger als die Karte)
+- [x] Ein angelegtes Angebot wirkt in der Rechnung, ein ausgeschaltetes oder entferntes nicht; bestehende Bestellungen bleiben unverändert
+- [x] `pnpm check` grün
 
 ## Team
 
@@ -67,11 +67,11 @@ Größe: rund 2.000–2.300 Zeilen plus Prototyp; 4–5 Arbeitstage.
 ## Arbeitszyklus
 
 - [x] 1 · Planen — Plan vom `planner`; **Sirat am 2026-11-18: ohne Freigabe bauen** — die drei Bauannahmen gelten damit als Arbeitsstand
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 2 · Testen zuerst — je Schritt rot belegt (fehlende Befehle, Rechte, Routen; Deadlock und Wiederholungs-Lücken als rote Tests)
+- [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
+- [x] 4 · Prüfen — je Schritt `code-reviewer` plus Wächter (`database-reviewer`, `tenant-isolation-guard`, `security-reviewer`, `a11y-architect`); gefundene Blocker (Deadlock, fehlender Zwei-Tenant-Test, Wiederholung bei gleichzeitiger Kartenänderung) behoben
+- [x] 5 · Verifizieren — `pnpm check:throwaway` mit CI-Speichergrenze je Schritt grün, CI grün für #205–#208; `pnpm audit` nicht gelaufen (keine neue Abhängigkeit)
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-11-18; Code-Übersicht folgt mit AP-179
 
 ## Braucht von Sirat
 
@@ -79,4 +79,10 @@ Größe: rund 2.000–2.300 Zeilen plus Prototyp; 4–5 Arbeitstage.
 
 ## Ergebnis
 
-—
+Angebote lassen sich über Kern-Befehle und Routen anlegen, ändern, schalten und entfernen; die Inhaber-Liste meldet unvollständige Angebote und Gerichte, für die ein Angebot nicht günstiger ist. Pull Requests #205–#208 (Sirat mergt). Entwurf der Seite im Prototyp.
+
+- **Geprüft:** `pnpm check:throwaway` und CI je Schritt; Vorführung `pnpm demo:angebote:throwaway` (33 Prüfzeilen), von Sirat bestätigt.
+- **Nicht geprüft:** `pnpm demo` als Ganzes (braucht `.env`).
+- **Mit erledigt:** Wurzel-tsconfig für den typbewussten Lint verkleinert (CI-Speichergrenze).
+- **Offen:** Folgen außerhalb des Epics in AP-175; AP-177.
+- **Folge-Paket:** AP-179.
