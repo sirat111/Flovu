@@ -1,3 +1,4 @@
+import type { ServerErrorKind } from '@fluvo/schemas';
 import type { FastifyReply, FastifyRequest, FastifyServerOptions } from 'fastify';
 import { isIP, SocketAddress } from 'node:net';
 import { createWindowGate } from './throttle.js';
@@ -160,9 +161,22 @@ export interface ProxyGate {
   readonly rejectedSocket: (request: FastifyRequest, reply: FastifyReply) => Promise<boolean>;
 }
 
+// Warnungen des Tuerstehers, die zusaetzlich an den Meldeweg gehen (ADR 0060). Nur die Fehlerart, nie eine
+// Adresse oder ein anderer Wert der Anfrage.
+export type ProxyWarningKind = Extract<
+  ServerErrorKind,
+  'server.proxy_rejected_socket' | 'server.proxy_unreadable_sender'
+>;
+export type ProxyWarningReport = (kind: ProxyWarningKind) => void;
+
 // Antworten mit festem Inhalt, ohne Echo von Pfad, Adresse oder Kopfzeilen. Geprueft wird genau der Wert,
 // den Fastify als Absender nimmt (`request.ips`/`request.ip`), nicht eine eigene Lesart der Kopfzeile.
-export function createProxyGate(trustedProxy: string, now: () => Date): ProxyGate {
+// Die Warnungen gehen hinter derselben Drossel wie die Logzeile an `report`: hoechstens eine je Fenster und Art.
+export function createProxyGate(
+  trustedProxy: string,
+  now: () => Date,
+  report: ProxyWarningReport = () => undefined,
+): ProxyGate {
   const trusted = requireProxyAddress(trustedProxy);
   const rejectedSocketWarning = createWindowGate(WARNING_WINDOW_MS);
   const unreadableSenderWarning = createWindowGate(WARNING_WINDOW_MS);
@@ -172,7 +186,8 @@ export function createProxyGate(trustedProxy: string, now: () => Date): ProxyGat
     if (socket !== undefined && (socket === trusted || isLoopback(socket))) return false;
     // Nur die Adressfamilien: eine falsch eingestellte Tuersteher-Adresse oder eine IPv4/IPv6-Verwechslung
     // soll im Log auffallen, die Adresse selbst gehoert nicht hinein.
-    if (rejectedSocketWarning.firstInWindow(now())) {
+    const warn = rejectedSocketWarning.firstInWindow(now());
+    if (warn) {
       request.log.warn(
         {
           event: 'proxy.rejected_socket',
@@ -185,6 +200,8 @@ export function createProxyGate(trustedProxy: string, now: () => Date): ProxyGat
     // Auch auf Fastifys eigenen Fehlerwegen, an denen die Hooks der Sicherheits-Header vorbeilaufen.
     reply.header('x-content-type-options', 'nosniff').header('cache-control', 'no-store');
     await reply.code(403).send({ error: 'forbidden' });
+    // Erst antworten, dann melden: Die Antwort haengt nie am Meldeweg.
+    if (warn) report('server.proxy_rejected_socket');
     return true;
   }
 
@@ -195,13 +212,15 @@ export function createProxyGate(trustedProxy: string, now: () => Date): ProxyGat
       // `ips` ist [Socket, Eintrag des Tuerstehers]; fehlt die Kopfzeile, steht nur der Socket darin.
       const hasSender = (request.ips?.length ?? 0) >= 2;
       if (hasSender && canonicalIp(request.ip) !== undefined) return false;
-      if (unreadableSenderWarning.firstInWindow(now())) {
+      const warn = unreadableSenderWarning.firstInWindow(now());
+      if (warn) {
         request.log.warn(
           { event: 'proxy.unreadable_sender' },
           'proxy: sender address missing or unreadable',
         );
       }
       await reply.code(400).send({ error: 'bad_request', code: 'sender_address' });
+      if (warn) report('server.proxy_unreadable_sender');
       return true;
     }
     return false;

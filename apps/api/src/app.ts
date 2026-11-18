@@ -24,6 +24,7 @@ import {
   frameworkErrors,
   proxyTrust,
   type ProxyGate,
+  type ProxyWarningReport,
 } from './proxy.js';
 import { authPlugin } from './plugins/auth.js';
 import { corsOriginsFromEnv, securityHeadersPlugin } from './plugins/security-headers.js';
@@ -461,10 +462,14 @@ function serverOptions(
   };
 }
 
-function proxyGateFor(options: BuildAppOptions, now: () => Date): ProxyGate | undefined {
+function proxyGateFor(
+  options: BuildAppOptions,
+  now: () => Date,
+  report: ProxyWarningReport,
+): ProxyGate | undefined {
   return options.trustedProxy === undefined
     ? undefined
-    : createProxyGate(options.trustedProxy, now);
+    : createProxyGate(options.trustedProxy, now, report);
 }
 
 // Vor allem anderen: im Betrieb hinter dem Tuersteher redet nur er (und die Sonde ueber Loopback) mit fluvo.
@@ -517,7 +522,10 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   // Durchprobieren unter der Grenze oder eines ueber viele Adressen verteilt.
   const rejectedOperatorKeys = createIpThrottle(operatorKeyThrottle);
   const rejectedOperatorKeyWarning = createWindowGate(operatorKeyThrottle.windowMs);
-  const gate = proxyGateFor(options, deps.now);
+  // Die Sperre entsteht vor der App (Fastify braucht sie fuer die eigenen Fehlerwege), der Meldepunkt erst mit
+  // ihr; bis dahin kann keine Anfrage ankommen.
+  let reportProxyWarning: ProxyWarningReport = () => undefined;
+  const gate = proxyGateFor(options, deps.now, (kind) => reportProxyWarning(kind));
   const app = fastify(serverOptions(options, gate));
 
   registerProxyGates(app, options, gate, deps.now);
@@ -526,6 +534,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     options.clientErrorThrottle ?? DEFAULT_CLIENT_ERROR_THROTTLE,
   );
   const errorReport = registerErrorReporting(app, options, deps);
+  reportProxyWarning = (kind) => errorReport.server(kind, null);
 
   // Fastify-eigene Client-Fehler behalten ihren Status und Code, aber nie Meldung oder Eingabe.
   app.setErrorHandler(async (error: unknown, request, reply) => {

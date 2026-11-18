@@ -514,13 +514,17 @@ Eine Zeile sagt das Ergebnis, die Melde-Adresse steht in keiner Ausgabe:
 
 | Exit | Zeile beginnt mit | Bedeutung |
 |---|---|---|
-| 0 | `Probe angenommen` | Der Wächter hat mit 2xx bestätigt. |
-| 1 | `Probe nicht angenommen` | Ablehnung, Umleitung, Zeitlimit oder nicht erreichbar. |
+| 0 | `Probe angenommen und Waechter wieder scharf gestellt` | Probe und Erfolgs-Ping bestätigt. |
+| 0 | `Probe angenommen, keine Reset-Adresse` | Probe bestätigt; der Wächter bleibt gestört, bis ihn jemand wieder scharf stellt. |
+| 1 | `Probe angenommen, scharf stellen gescheitert` | Probe bestätigt, Erfolgs-Ping nicht; weitere Meldungen kämen still an. |
+| 1 | `Probe nicht angenommen` | Ablehnung, Umleitung, Zeitlimit oder nicht erreichbar; kein Erfolgs-Ping. |
 | 1 | `Probe abgebrochen: unerwarteter Fehler` | Fehler im Programm; nichts über den Wächter gesagt. |
 | 2 | `Kein Meldeweg eingerichtet` | Modus Protokoll, nichts gesendet. |
 | 3 | `Meldeweg-Einstellungen ungueltig` | Nennt nur die Feldnamen aus `app.env`, nichts gesendet. |
 
-Beim Wächter kommt eine Nachricht `probe` an (bei `status_only` nur Status `probe` und Zeit). Sie geht an dieselbe Adresse wie echte Fehler und löst dort einen echten Alarm aus; danach die Prüfung beim Wächter wieder scharf stellen (Ping an die Adresse ohne `/fail`).
+Beim Wächter kommt eine Nachricht `probe` an (bei `status_only` nur Status `probe` und Zeit). Sie geht an dieselbe Adresse wie echte Fehler und löst dort einen echten Alarm aus.
+
+**Wieder scharf stellen:** Der Wächter benachrichtigt nur beim Wechsel auf „gestört“; weitere Meldungen kommen still an, bis die Prüfung einen Erfolgs-Ping bekommt. Ist `FLOVU_ERROR_REPORT_RESET_URL` gesetzt (die Ping-Adresse **ohne** `/fail`, ebenfalls ein Geheimnis), schickt das Programm nach jeder angenommenen Meldung und nach der Probe selbst einen leeren Erfolgs-Ping dorthin — nie vorher, nie nach einer abgelehnten Meldung, ohne Wiederholung. Scheitert er, steht `error_report_reset_failed` im Protokoll (ohne Adresse), bei jedem weiteren gescheiterten Versuch erneut, und der nächste Takt erinnert einmal mit `error_report_watcher_not_armed`. Ohne Reset-Adresse warnt der Start mit `error_report_reset_url_missing`; dann nach einem Alarm von Hand pingen. Melde- und Reset-Adresse müssen auf `hc-ping.com` liegen (`https`, ohne Port, Name exakt); `FLOVU_ERROR_REPORT_HOSTS` ersetzt die Liste nur für Tests und Attrappen. Startet das Programm hinter dem Türsteher im Modus „nur Protokoll“, schreibt es beim Start die Warnzeile `error_report_log_only_behind_proxy`. Die Türsteher-Warnungen `proxy.rejected_socket` und `proxy.unreadable_sender` gehen gedrosselt (höchstens eine je Minute und Art) auch als `server.proxy_rejected_socket` und `server.proxy_unreadable_sender` an den Wächter, ohne Adresse.
 
 #### Ausliefern und zurückrollen
 

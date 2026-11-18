@@ -8,6 +8,9 @@ import type { ReportLogger } from './logger.js';
 // Schickt eine Nachricht; `true`, wenn der Waechter sie angenommen hat. Wirft nie.
 export type WatcherSend = (body: string) => Promise<boolean>;
 
+// Stellt den Waechter nach einer angenommenen Nachricht wieder scharf; `true`, wenn er den Ping angenommen hat.
+export type WatcherReset = () => Promise<boolean>;
+
 export interface OutboxItem {
   readonly body: string;
   readonly kind: string | null;
@@ -18,18 +21,25 @@ export interface Outbox {
   enqueue(item: OutboxItem): void;
   // Schreibt die Zahl verworfener Nachrichten seit dem letzten Aufruf, falls es welche gab.
   reportDropped(): void;
+  // Erinnert einmal je gescheitertem Ping daran, dass der Waechter noch nicht wieder scharf ist.
+  reportNotArmed(): void;
   idle(): Promise<void>;
 }
 
 export function createOutbox(options: {
   readonly log: ReportLogger;
   readonly send: WatcherSend;
+  // Ohne Reset-Adresse bleibt der Waechter nach der ersten Meldung gestoert und nimmt weitere still an.
+  readonly reset?: WatcherReset;
   readonly queueSize: number;
 }): Outbox {
-  const { log, send, queueSize } = options;
+  const { log, send, reset, queueSize } = options;
   const queue: OutboxItem[] = [];
   let dropped = 0;
   let sending: Promise<void> | null = null;
+  // Der letzte Ping ist gescheitert: Weitere Meldungen kaemen beim Waechter still an, bis ein Ping gelingt.
+  let notArmed = false;
+  let reminderDue = false;
 
   function deliveryFailed(item: OutboxItem): void {
     try {
@@ -46,6 +56,29 @@ export function createOutbox(options: {
     }
   }
 
+  function resetFailed(): void {
+    try {
+      log.error({ event: 'error_report_reset_failed' }, 'watcher could not be armed again');
+    } catch {
+      // Das Protokoll versagt; der Versand der uebrigen Nachrichten laeuft weiter.
+    }
+  }
+
+  // Genau ein Versuch, kein Wiederholen: Die naechste angenommene Nachricht versucht es von selbst erneut.
+  async function arm(armWith: WatcherReset): Promise<void> {
+    let armed: boolean;
+    try {
+      armed = await armWith();
+    } catch {
+      armed = false;
+    }
+    notArmed = !armed;
+    reminderDue = !armed;
+    if (!armed) resetFailed();
+  }
+
+  // Der Ping laeuft erst nach der Antwort auf die Nachricht und vor der naechsten: Kaeme er erst nach einer
+  // neuen Meldung an, stuende der Waechter wieder auf „in Ordnung“, ohne dass sie gemeldet worden waere.
   async function deliver(item: OutboxItem): Promise<void> {
     let delivered: boolean;
     try {
@@ -53,7 +86,11 @@ export function createOutbox(options: {
     } catch {
       delivered = false;
     }
-    if (!delivered) deliveryFailed(item);
+    if (!delivered) {
+      deliveryFailed(item);
+      return;
+    }
+    if (reset !== undefined) await arm(reset);
   }
 
   async function drain(): Promise<void> {
@@ -93,6 +130,14 @@ export function createOutbox(options: {
         'error report messages were dropped because the queue was full',
       );
       dropped = 0;
+    },
+    reportNotArmed() {
+      if (!notArmed || !reminderDue) return;
+      reminderDue = false;
+      log.error(
+        { event: 'error_report_watcher_not_armed' },
+        'watcher is still not armed again; later reports arrive silently',
+      );
     },
     async idle() {
       while (sending !== null) await sending;
