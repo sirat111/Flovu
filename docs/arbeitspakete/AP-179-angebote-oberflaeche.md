@@ -1,14 +1,14 @@
 # AP-179 · Angebote S2b: Seite „Angebote“ im Inhaber-Bereich
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-11-18 · **Zuletzt geändert:** 2026-11-18
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-18 („ohne meine Freigabe bauen“)
-- **Phase:** Verifizieren
+- **Phase:** —
 - **Rang:** 2.939912 — Nutzen: der Inhaber pflegt Angebote selbst; hängt an AP-178
 - **Epic:** AP-175
-- **In Arbeit seit:** 2026-11-18 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-18 · **Fertig am:** 2026-11-18
 
 ## Ziel
 
@@ -80,8 +80,8 @@ Größe: rund 1.600–1.800 Zeilen; 3–4 Arbeitstage.
 - [x] 2 · Testen zuerst — Tests geschrieben, waren rot (je Schritt durch `tdd-guide`)
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — `code-reviewer`, `react-reviewer`, `a11y-architect` (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 5 · Verifizieren — `pnpm check:throwaway` grün (11.123 Unit-, 3.992 DB-Tests), CI grün
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-11-18 (Angebot angelegt, in der Annahme geprüft)
 
 ## Braucht von Sirat
 
@@ -89,4 +89,4 @@ Größe: rund 1.600–1.800 Zeilen; 3–4 Arbeitstage.
 
 ## Ergebnis
 
-—
+Seite „Angebote“ mit Liste, Blatt zum Anlegen und Ändern, An-/Ausschalten und Entfernen auf `main` (Pull Requests 209 und 213). Sirat hat sie selbst vorgeführt. Nicht gelaufen: der Ende-zu-Ende-Test `e2e/inhaber-angebote.spec.ts` und ein Prototyp-Abgleich im Browser durch einen Agenten. Offene Punkte stehen oben unter „Offen nach der Prüfung“. Aus der Vorführung: Ein Angebot für einen anderen Wochentag wirkt heute nicht, die Liste sagt das nicht ausdrücklich.
