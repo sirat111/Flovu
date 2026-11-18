@@ -32,17 +32,13 @@ export type DailyPrice =
 // Der Tag, nach dem ein Tagespreis gilt, und die Bestellart, fuer die er freigegeben sein muss.
 export type OfferDay = { readonly business_date: BusinessDate; readonly order_type: OrderType };
 
-// Was die Aufloesung der Positionen fuer den Tagespreis braucht. Ein Pflichtwert, damit kein Aufrufer die Angebote
-// vergessen kann: Wer keine anwenden will, sagt es mit `MENU_PRICES_ONLY` ausdruecklich.
-export type OfferPricing =
-  | {
-      readonly kind: 'daily_price';
-      readonly offers: readonly DailyPriceOffer[];
-      readonly on: OfferDay;
-    }
-  | { readonly kind: 'menu_price' };
-
-export const MENU_PRICES_ONLY: OfferPricing = { kind: 'menu_price' };
+// Was die Aufloesung der Positionen fuer den Tagespreis braucht. Ein Pflichtwert ohne Ausweg zum blossen Kartenpreis,
+// damit kein Aufrufer die Angebote still uebergehen kann; ohne geltendes Angebot ist das Ergebnis ohnehin der
+// Kartenpreis.
+export type OfferPricing = {
+  readonly offers: readonly DailyPriceOffer[];
+  readonly on: OfferDay;
+};
 
 // Ein Eintrag ohne Groesse gilt fuer jede Variante des Gerichts, einer mit Groesse nur fuer diese Kategorie-Groesse.
 function entryCovers(entry: OfferEntry, target: OfferTarget): boolean {
@@ -102,10 +98,4 @@ export function dailyPriceFor(
     unit_price_cents: best.price_cents,
     offer: { offer_id: best.id, name: best.name, list_price_cents: target.price_cents },
   };
-}
-
-export function unitPriceFor(target: OfferTarget, pricing: OfferPricing): DailyPrice {
-  return pricing.kind === 'menu_price'
-    ? { kind: 'none' }
-    : dailyPriceFor(target, pricing.offers, pricing.on);
 }

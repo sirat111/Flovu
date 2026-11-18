@@ -55,7 +55,7 @@ Plan vom `planner` (2026-11-17), je Schritt ein Pull Request, Tests zuerst. Grun
 2. ✅ **Spalten an `order_items`** für Angebotsname, Angebots-ID und Kartenpreis, noch leer; Schreib- und Kopierweg der Zeile trägt sie mit. Prüfer: `database-reviewer`, `compliance-guard`.
 3. ✅ **Reine Preisregel und Preistag** (`offer-pricing.ts`): niedrigster Preis gewinnt, Angebot ab Kartenpreis wirkt nicht, fester Gleichstand; Preistag = Betriebstag. Prüfer: `code-reviewer`, `type-design-analyzer`.
 4. ✅ **Einhaken in `resolveOrderLines` und `quoteOrder`** für Vorschau und `createOrder`; Angebote einmal je Bestellung geladen. Prüfer: `code-reviewer`, `tenant-isolation-guard`, `database-reviewer`.
-5. **Ändern:** `amendOrder` und `previewAmendment` bepreisen neue Positionen am Betriebstag der Bestellung; übernommene Zeilen bleiben wortgleich. Prüfer: `code-reviewer`, `tenant-isolation-guard`.
+5. ✅ **Ändern:** `amendOrder` und `previewAmendment` bepreisen neue Positionen am Betriebstag der Bestellung; übernommene Zeilen bleiben wortgleich. Prüfer: `code-reviewer`, `tenant-isolation-guard`.
 6. **Vorführung** in `pnpm demo` (Pizzatag: Montag, Dienstag, Ausnahme, Vorbestellung, ausgeschaltet, zweites Restaurant) und Code-Übersicht.
 
 Nicht in dieser Scheibe: die Kern-Befehle zum Anlegen und Ändern von Angeboten. Sie entstehen nach dem Prototyp der Inhaber-Seite (S2), weil erst er die Eingabeform klärt. Angebotsname in Vorschau, Detail und Bon folgt mit S3; der Betrag stimmt dort schon ab dieser Scheibe.
@@ -67,6 +67,8 @@ Schritt 2 geprüft am 2026-11-17: `database-reviewer`, `compliance-guard`, `code
 Schritt 3 geprüft am 2026-11-17: `code-reviewer`, `type-design-analyzer` ohne Blocker; Preistag an einer Stelle, `createOrder` nutzt sie.
 
 Schritt 4 geprüft am 2026-11-18: `code-reviewer`, `tenant-isolation-guard`, `database-reviewer` ohne Blocker; Preistag kommt aus einer Quelle; bis Schritt 5 kosten neue Positionen beim Ändern den Kartenpreis.
+
+Schritt 5 geprüft am 2026-11-18: `code-reviewer`, `tenant-isolation-guard` ohne Blocker; Bestellart nach der Änderung zählt; Fund außerhalb des Pakets → AP-177.
 
 Größe: rund 1.400 Zeilen, gut die Hälfte Tests; 3–4 Arbeitstage.
 

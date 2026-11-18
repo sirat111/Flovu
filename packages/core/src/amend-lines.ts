@@ -6,7 +6,8 @@ import {
   type RejectedGoods,
 } from '@fluvo/schemas';
 import { carriedQuantityNeedsDish, mayCarryQuantity } from './carried-quantity-rule.js';
-import { MENU_PRICES_ONLY } from './offer-pricing.js';
+import type { OfferDay } from './offer-pricing.js';
+import { readDailyPriceOffers } from './offer-reads.js';
 import { resolveOrderLines, type OrderLinesResult } from './order-lines.js';
 import {
   computedTotalOf,
@@ -21,8 +22,8 @@ import { TENANT } from './sql-helpers.js';
 // Positionen einer geaenderten Bestellung (ADR 0022, Nachtrag 2026-11-13): Eine uebernommene Position ist die
 // eingefrorene Zeile der gueltigen Fassung, wortgleich kopiert und nie gegen die Karte aufgeloest; nur Menge und
 // Betrag der Zeile folgen der Eingabe. Jede andere Position wird wie beim Anlegen gegen die aktuelle Karte
-// aufgeloest. Speichern (`amendOrder`) und Vorschau (`previewAmendment`) rechnen beide hier, damit sie nie
-// verschiedene Summen nennen.
+// aufgeloest, mit dem Tagespreis am Geschaeftstag der Bestellung (ADR 0065 Punkt 5). Speichern (`amendOrder`) und
+// Vorschau (`previewAmendment`) rechnen beide hier, damit sie nie verschiedene Summen nennen.
 
 type ItemRow = {
   position_no: string | number;
@@ -191,11 +192,15 @@ function firstRejectionOf(
   return first;
 }
 
+// `on`: der gespeicherte Geschaeftstag der Bestellung (`orders.business_date`, nie die Uhr) und die Bestellart nach
+// der Aenderung. So kostet eine nachgereichte Pizza, was sie am Tag der Bestellung gekostet haette, gleich wann
+// geaendert wird.
 export async function resolveAmendLines(
   tx: Tx,
   orderId: string,
   revision: number,
   requests: readonly AmendLineRequest[],
+  on: OfferDay,
 ): Promise<AmendLinesResult> {
   const carried = requests.filter((request): request is Carried => request.kind === 'carried');
   const frozen = new Map<number, RevisionLine>();
@@ -216,9 +221,11 @@ export async function resolveAmendLines(
     pricedAt.push(index);
     pricedItems.push(request.item);
   });
-  // Neue und geaenderte Positionen kosten beim Aendern vorerst den Kartenpreis. Nach ADR 0065 Punkt 5 gilt hier der
-  // Tagespreis am Geschaeftstag der Bestellung; bis dahin steht diese Stelle ausdruecklich ohne Angebote.
-  const priced = await resolveOrderLines(tx, pricedItems, MENU_PRICES_ONLY);
+  // Einmal je Rechnung gelesen, nicht je Position, und gar nicht, wenn nichts neu bepreist wird. Uebernommene Zeilen
+  // fragen die Angebote nie: Sie behalten ihren eingefrorenen Preis, auch wenn das Angebot inzwischen aus, teurer oder
+  // entfernt ist oder die neue Bestellart nicht mehr erlaubt.
+  const offers = pricedItems.length === 0 ? [] : await readDailyPriceOffers(tx);
+  const priced = await resolveOrderLines(tx, pricedItems, { offers, on });
   const kept = await carryLines(tx, requests, frozen);
 
   if (!priced.ok || !kept.ok) return firstRejectionOf(priced, pricedAt, kept);

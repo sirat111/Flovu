@@ -4,7 +4,7 @@
 - **Angelegt:** 2026-11-17 · **Zuletzt geändert:** 2026-11-17
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3
-- **Entsteht Code?** ja — von Sirat angesagt am 2026-11-17 (je Scheibe nach Planfreigabe)
+- **Entsteht Code?** ja — von Sirat angesagt am 2026-11-17 und 2026-11-18 (alle Scheiben, je Scheibe nach Planfreigabe)
 - **Phase:** —
 - **Rang:** 2.9399 — Notwendigkeit: ohne Angebote rechnet die Annahme an Angebotstagen falsche Preise; heute nur über „Gesamtpreis von Hand“
 - **Epic:** —
@@ -30,6 +30,10 @@ Ein Angebot hat einen Namen, eine Geltung (jeden Tag, bestimmte Wochentage, Sonn
 - Geltung einstellbar: jeden Tag, einzelne Wochentage, Sonntag/Feiertag.
 - Tagespreis rechnet automatisch; Kombi wird in der Annahme vorgeschlagen.
 - Feiertage trägt der Inhaber selbst als Datum ein; keine Liste je Bundesland im Code.
+- 2026-11-18: Der Inhaber wählt je Angebot, ob es für alle Größen eines Gerichts gilt oder nur für bestimmte.
+- 2026-11-18: Bei Kombis wählt der Inhaber, welche Beläge zum Angebot gehören.
+- 2026-11-18: „Steuerfrage bestätigt“ (Sirat) — ob durch die Steuerberaterin und für beide Teile von Q91, ist nachgefragt.
+- 2026-11-18: Code für alle weiteren Scheiben angesagt („mach die anderen Scheiben auch“); Planfreigabe je Scheibe bleibt.
 
 ## Bauannahmen (von Sirat nicht widersprochen, noch nicht ausdrücklich bestätigt)
 
@@ -58,16 +62,16 @@ Ein Angebot hat einen Namen, eine Geltung (jeden Tag, bestimmte Wochentage, Sonn
 - Namen: Datenbank (`btrim`) und Schema (`/\S/`) prüfen „leer“ leicht verschieden; die Befehle schneiden Namen zu und gleichen das an. Hinweistext auf der Inhaber-Seite: keine Kundennamen in Angebotsnamen (stehen auf jedem Bon).
 - Ein Angebot, das die Prüfung beim Laden nicht besteht, wirkt nicht und hinterlässt keine Spur (der Kern hat keinen Logger): in der Inhaber-Liste als „unvollständig“ zeigen, nach dem Muster der Karte.
 - `MenuItemVariantSchema` an das Größenmodell angleichen (ADR 0054); bis dahin leiht die Rechenregel die Größe vom Angebotseintrag.
+- S3: Die Annahme schickt unveränderte Positionen beim Ändern immer als Übernahme, nie als volle Position — sonst verlieren sie ein inzwischen ausgeschaltetes Angebot.
 - S3: Vorschau, Bestelldetail, Notbetrieb-Stand und Bon lesen den Angebotsstand als Pflichtfeld (ADR 0065 Punkt 4).
 - S4: `unit < list` und `offer_id` auf der Zeile für Kombi-Bestandteile neu bewerten.
 - S7: „nur am Feiertag“ braucht eine Lockerung von `offers_weekdays_ck` (heute mindestens ein Wochentag).
 
 ## Braucht von Sirat
 
-- **Größen im Angebot (vor S2):** gilt ein Angebot für einzelne Gerichte (z. B. Nudeltag) für alle Größen des Gerichts oder nur für eine?
 - **Steuerberaterin (Q91):** Tagespreis als Einzelpreis oder Kartenpreis mit Nachlasszeile?
 - **Steuer bei Kombis (vor S4):** Aufteilung des Gesamtpreises auf Essen und Getränk im Verhältnis der Normalpreise — Bestätigung der Steuerberaterin.
-- **Kombi-Details (vor S4):** „max. 4 Beläge“ — welche Beläge zählen, was kostet der fünfte?
+- **Kombi-Details (vor S4):** Was kostet ein Belag über die inklusive Zahl hinaus (normaler Aufpreis?), und wirkt „ohne Zutat“ in der Kombi?
 
 ## Ergebnis
 

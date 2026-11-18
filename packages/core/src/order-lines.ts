@@ -8,7 +8,7 @@ import {
   type OrderLinesError,
   type RejectedGoods,
 } from '@fluvo/schemas';
-import { unitPriceFor, type OfferPricing } from './offer-pricing.js';
+import { dailyPriceFor, type OfferPricing } from './offer-pricing.js';
 import {
   compareOptions,
   type OrderLineInput,
@@ -256,14 +256,15 @@ export async function resolveOrderLines(
     }
 
     const listPriceCents = Number(row.price_cents);
-    const daily = unitPriceFor(
+    const daily = dailyPriceFor(
       {
         item_id: position.item_id,
         category_id: row.category_id,
         size_id: row.size_id,
         price_cents: listPriceCents,
       },
-      pricing,
+      pricing.offers,
+      pricing.on,
     );
 
     lines.push({

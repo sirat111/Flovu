@@ -1,6 +1,7 @@
 import { appendOrderEvent, sql, type Tx } from '@fluvo/db';
 import {
   AmendOrderInputSchema,
+  BusinessDateSchema,
   isCarriedLine,
   OrderStatusSchema,
   OrderTypeSchema,
@@ -19,6 +20,7 @@ import { resolveDeliveryTerms } from './delivery-terms.js';
 import type { Clock, IdSource } from './deps.js';
 import { positionNotesFromItems, readPositionNotes } from './order-item-notes.js';
 import { readRevisionLines, resolveAmendLines, type AmendLineRequest } from './amend-lines.js';
+import type { OfferDay } from './offer-pricing.js';
 import { computedTotalOf, exceedsOrderLimits, type LimitCheckedOrder } from './order-pricing.js';
 import {
   type RevisionLine,
@@ -41,6 +43,7 @@ type OrderRow = {
   manual_total_cents: string | number | null;
   delivery_zone_id: string | null;
   delivery_fee_cents: string | number | null;
+  business_date: string;
 };
 
 type Rejected = Extract<AmendOrderResult, { ok: false }>;
@@ -66,9 +69,16 @@ async function resolveAmendedLines(
   orderId: string,
   items: readonly AmendOrderItem[] | undefined,
   currentRevision: number,
+  on: OfferDay,
 ): Promise<ResolvedLines | Rejected> {
   if (items !== undefined) {
-    const resolved = await resolveAmendLines(tx, orderId, currentRevision, items.map(requestOf));
+    const resolved = await resolveAmendLines(
+      tx,
+      orderId,
+      currentRevision,
+      items.map(requestOf),
+      on,
+    );
     if (!resolved.ok) {
       // Ein Verweis ins Leere ist ein Fehler der Eingabe, keine Auskunft ueber die Karte.
       const missing = resolved.error === 'carried_position_missing';
@@ -209,7 +219,7 @@ export async function amendOrder(
   // die zweite Sicherung neben RLS (Regel 6).
   const orderRes = await tx.execute<OrderRow>(sql`
     select status, current_revision, order_type, total_cents, manual_total_cents, delivery_zone_id,
-           delivery_fee_cents
+           delivery_fee_cents, business_date::text as business_date
       from orders where tenant_id = ${TENANT} and id = ${data.order_id} for update
   `);
   const order = orderRes.rows[0];
@@ -251,10 +261,22 @@ export async function amendOrder(
     return { ok: false, error: 'revision_changed' };
   }
 
-  const resolvedLines = await resolveAmendedLines(tx, data.order_id, data.items, currentRevision);
+  const newType: OrderType = inputOrderType ?? OrderTypeSchema.parse(order.order_type);
+  // Der Tagespreis gilt am Geschaeftstag der Bestellung, nicht am Tag der Aenderung, und fuer die Bestellart nach der
+  // Aenderung (ADR 0065 Punkt 5). Die Belegspalte ist unveraenderlich (ADR 0022 Punkt 3).
+  const on: OfferDay = {
+    business_date: BusinessDateSchema.parse(order.business_date),
+    order_type: newType,
+  };
+  const resolvedLines = await resolveAmendedLines(
+    tx,
+    data.order_id,
+    data.items,
+    currentRevision,
+    on,
+  );
   if ('ok' in resolvedLines) return resolvedLines;
 
-  const newType: OrderType = inputOrderType ?? OrderTypeSchema.parse(order.order_type);
   const now = deps.now();
   const delivery = await resolveDeliveryForAmend(
     tx,

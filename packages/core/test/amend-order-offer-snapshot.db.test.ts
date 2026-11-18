@@ -22,7 +22,9 @@ import {
 // Der eingefrorene Angebotsstand einer Position (ADR 0065 Punkte 4 und 5) geht beim Aendern mit: Eine uebernommene
 // Zeile behaelt Angebots-ID, Angebotsnamen, Kartenpreis und Einzelpreis wortgleich (ADR 0022, Nachtrag 2026-11-13),
 // auch beim reinen Wechsel der Bestellart. Eine Bestellung mit Angebotszeile entsteht hier ueber den einen Schreibweg
-// einer Fassung als Laufzeitrolle, weil es die Preisregel, die das Angebot setzt, noch nicht gibt. Erfundene Testdaten.
+// einer Fassung als Laufzeitrolle, damit der eingefrorene Angebotsstand unabhaengig von der Preisregel feststeht. Das
+// hier angelegte Angebot waehlt kein Gericht aus (weder Kategorie noch Eintraege) und trifft deshalb auf keine neu
+// bepreiste Position zu; die Preisregel beim Aendern pruefen amend-order-daily-price.db.test.ts. Erfundene Testdaten.
 
 const deps = fixedDeps(TUESDAY_NOON_BERLIN);
 const ANNAHME = 'user:0a11ce00-0000-4000-8000-0000000000af';
@@ -172,7 +174,7 @@ describe('amendOrder keeps the frozen offer snapshot of a position', () => {
     expect(offerOf(stored)).toEqual(offered());
   });
 
-  it('a carried position keeps its offer word for word; a new position carries none', async () => {
+  it('a carried position keeps its offer word for word; a new position the offer does not select carries none', async () => {
     const pizza = await dish(MENU_PRICE);
     const drink = await dish(250);
     const orderId = await orderWithOfferLine(pizza.name, 2);

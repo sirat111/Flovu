@@ -18,8 +18,15 @@ import {
 import { OrderingMenuSchema, type OrderingMenu } from '@fluvo/schemas';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { MENU_PRICES_ONLY } from '../src/offer-pricing.js';
+import type { OfferPricing } from '../src/offer-pricing.js';
 import { resolveOrderLines } from '../src/order-lines.js';
+
+// Diese Pruefung fragt, ob eine Position angenommen wird, nicht was sie kostet: ohne Angebote, also zum Kartenpreis.
+// Tag und Bestellart sind fest, sie wirken ohne Angebot nicht.
+const NO_OFFERS: OfferPricing = {
+  offers: [],
+  on: { business_date: '2026-10-06', order_type: 'pickup' },
+};
 
 // Die Karte zum Bestellen: Kategorien → Artikel → Groessen → Extras mit Aufpreis je Groesse.
 // Archivierte Artikel und Extras fehlen, „aus" bleibt sichtbar, ein fehlender Aufpreis heisst: dieses
@@ -465,7 +472,7 @@ describe('readOrderingMenu', () => {
     for (const combo of combos) {
       const expected = orderableByMenu(menu, combo);
       const resolved = await withTenant(a.tenantId, (tx) =>
-        resolveOrderLines(tx, [{ ...combo, quantity: 1 }], MENU_PRICES_ONLY),
+        resolveOrderLines(tx, [{ ...combo, quantity: 1 }], NO_OFFERS),
       );
       if (resolved.ok !== expected) {
         mismatches.push(`${JSON.stringify(combo)}: Karte ${expected}, Kern ${resolved.ok}`);
