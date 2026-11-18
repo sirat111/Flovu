@@ -223,5 +223,7 @@ echo "FLOVU_PUBLIC_HOST=$host"
   echo "HINWEIS: Fehlermeldungen gehen nur ins Protokoll des Servers (kein Meldeweg eingerichtet)."
 [[ "$(value_of "$s/backup.env" FLOVU_BACKUP_STORAGE)" != local-only ]] ||
   echo "HINWEIS: Sicherungen liegen nur auf dem Server; zweiter Speicherort und Lebenszeichen fehlen noch."
+[[ -s "$s/disk-watch.env" ]] ||
+  echo "HINWEIS: Plattenwarnung ohne Melde-Adressen (disk-watch.env fehlt, siehe docs/entwicklung.md)."
 
 echo "VORBEREITUNG-FERTIG"
