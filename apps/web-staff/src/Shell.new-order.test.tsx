@@ -254,7 +254,7 @@ describe('Shell: Kopfknöpfe öffnen „Neue Bestellung“', () => {
     fireEvent.click(headButton('Abholung'));
     await newOrderReady();
 
-    expect(document.title).toBe('Neue Bestellung · fluvo');
+    expect(document.title).toBe('Neue Bestellung · flovu');
   });
 
   it('folgt der Zurück-Taste (popstate) von /neu zur Übersicht', async () => {

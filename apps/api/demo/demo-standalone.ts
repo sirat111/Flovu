@@ -44,7 +44,7 @@ async function run(
   assertLocalTestDatabase(process.env);
   const migrator = await connectOrFail(newMigratorClient());
   try {
-    print(`fluvo — Vorführung: ${title}`);
+    print(`flovu — Vorführung: ${title}`);
     print('='.repeat(78));
     await resetDatabase(migrator);
     print('\nDatenbank zurückgesetzt, alle Migrationen frisch angewendet.');

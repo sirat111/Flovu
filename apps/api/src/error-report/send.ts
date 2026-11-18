@@ -1,24 +1,25 @@
-import type { WatcherSend } from './watcher-outbox.js';
+import type { WatcherReset, WatcherSend } from './watcher-outbox.js';
 
 // Versand an den Waechter (ADR 0060 Abschnitt 6): kurzes Zeitlimit, keine Umleitungen, die Antwort wird weder
-// gelesen noch geloggt. Die Melde-Adresse ist ein Geheimnis: Diese Funktion loggt nichts und gibt kein
+// gelesen noch geloggt. Die Melde-Adresse ist ein Geheimnis: Diese Funktionen loggen nichts und geben kein
 // Fehlerobjekt weiter (das oft die Ziel-Adresse enthaelt), nur angenommen oder nicht.
 
 export const DEFAULT_SEND_TIMEOUT_MS = 5_000;
 
-export function createWatcherSend(options: {
+export interface WatcherTarget {
   readonly url: string;
   readonly fetchImpl?: typeof fetch;
   readonly timeoutMs?: number;
-}): WatcherSend {
-  const fetchImpl = options.fetchImpl ?? fetch;
-  const timeoutMs = options.timeoutMs ?? DEFAULT_SEND_TIMEOUT_MS;
-  return async (body) => {
+}
+
+function poster(target: WatcherTarget): (init: RequestInit) => Promise<boolean> {
+  const fetchImpl = target.fetchImpl ?? fetch;
+  const timeoutMs = target.timeoutMs ?? DEFAULT_SEND_TIMEOUT_MS;
+  return async (init) => {
     try {
-      const response = await fetchImpl(options.url, {
+      const response = await fetchImpl(target.url, {
+        ...init,
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body,
         // Eine Umleitung kommt als 3xx zurueck und gilt als nicht angenommen; ihr Ziel wird nie aufgerufen.
         redirect: 'manual',
         signal: AbortSignal.timeout(timeoutMs),
@@ -31,4 +32,16 @@ export function createWatcherSend(options: {
       return false;
     }
   };
+}
+
+export function createWatcherSend(target: WatcherTarget): WatcherSend {
+  const post = poster(target);
+  return (body) => post({ headers: { 'content-type': 'application/json' }, body });
+}
+
+// Erfolgs-Ping ohne Inhalt: Der Waechter benachrichtigt nur beim Wechsel auf „gestoert“; erst dieser Ping
+// stellt ihn fuer die naechste Meldung wieder scharf.
+export function createWatcherReset(target: WatcherTarget): WatcherReset {
+  const post = poster(target);
+  return () => post({});
 }

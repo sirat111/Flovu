@@ -485,15 +485,15 @@ describe('Shell: Fokus und Titel nach einem Wechsel', () => {
   it('nennt die Ansicht im Titel des Tabs', async () => {
     renderShell();
     await overviewReady();
-    expect(document.title).toBe('Bestellungen · fluvo');
+    expect(document.title).toBe('Bestellungen · flovu');
 
     fireEvent.click(navLink('Heute'));
     await todayReady();
-    expect(document.title).toBe('Heute · fluvo');
+    expect(document.title).toBe('Heute · flovu');
 
     fireEvent.click(navLink('Bestellungen'));
     await overviewReady();
-    expect(document.title).toBe('Bestellungen · fluvo');
+    expect(document.title).toBe('Bestellungen · flovu');
   });
 
   it('lässt einen Klick mit Strg auf „Heute“ als gewöhnlichen Link stehen (neuer Tab)', async () => {

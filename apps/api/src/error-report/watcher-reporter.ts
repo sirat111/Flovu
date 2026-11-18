@@ -5,7 +5,7 @@ import type { FlushableReporter } from './log-reporter.js';
 import { createReportLog, type ReportLogLimits } from './report-log.js';
 import { watcherBody } from './watcher-body.js';
 import { createCapGate, type WithheldSummary } from './watcher-cap.js';
-import { createOutbox, type WatcherSend } from './watcher-outbox.js';
+import { createOutbox, type WatcherReset, type WatcherSend } from './watcher-outbox.js';
 
 // Umsetzung „Protokoll plus Buendelung plus Nachricht an den Waechter“ (ADR 0060 Abschnitte 5, 6, 8).
 //
@@ -15,7 +15,7 @@ import { createOutbox, type WatcherSend } from './watcher-outbox.js';
 // Ereignis- oder Geraete-ID (Weg b). Der ganze Zustand liegt im Speicher des Prozesses und ist begrenzt (wie die
 // Drossel, ADR 0036); ein Neustart setzt ihn zurueck. Bestehende Buendel werden nie verdraengt.
 
-export type { WatcherSend } from './watcher-outbox.js';
+export type { WatcherReset, WatcherSend } from './watcher-outbox.js';
 
 export interface WatcherLimits {
   readonly bundleWindowMs: number;
@@ -107,6 +107,8 @@ export function createWatcherReporter(options: {
   readonly log: ReportLogger;
   readonly now: () => Date;
   readonly send: WatcherSend;
+  // Erfolgs-Ping nach jeder angenommenen Nachricht (Reset-Adresse); ohne ihn kein Ping.
+  readonly reset?: WatcherReset;
   readonly content?: WatcherContent;
   readonly limits?: Partial<WatcherLimits>;
   readonly logLimits?: Partial<ReportLogLimits>;
@@ -121,7 +123,12 @@ export function createWatcherReporter(options: {
     ...(options.logLimits === undefined ? {} : { limits: options.logLimits }),
   });
   const cap = createCapGate(limits);
-  const outbox = createOutbox({ log, send: options.send, queueSize: limits.queueSize });
+  const outbox = createOutbox({
+    log,
+    send: options.send,
+    ...(options.reset === undefined ? {} : { reset: options.reset }),
+    queueSize: limits.queueSize,
+  });
   const bundles = new Map<string, Bundle>();
   // Buendel-Speicher je Quelle: Geraete fuellen nie den Platz, den Servermeldungen brauchen.
   const bundleCount: Record<ErrorSource, number> = { server: 0, client: 0 };
@@ -213,6 +220,7 @@ export function createWatcherReporter(options: {
     }
     reportLog.flush();
     outbox.reportDropped();
+    outbox.reportNotArmed();
   }
 
   function failed(event: string): void {

@@ -446,7 +446,7 @@ describe.each(OUTAGES)('OrdersView bei Ausfall (%s)', (outage) => {
       const main = within(dialog).getByRole('button', { name: 'Abgeholt' });
       expectLocked(main);
       expect(describedText(main)).toContain(reason);
-      expect(describedText(main)).toContain('fluvo kassiert nicht');
+      expect(describedText(main)).toContain('flovu kassiert nicht');
 
       const unpaid = within(dialog).getByRole('button', { name: 'Nie abgeholt' });
       expectLocked(unpaid);

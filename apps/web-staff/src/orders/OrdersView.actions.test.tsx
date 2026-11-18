@@ -745,9 +745,9 @@ describe('Detail-Blatt: Gesamtpreis von Hand (ADR 0048 §7)', () => {
     renderManual();
     const sheet = await openSheet('0413');
 
-    const hint = within(sheet).getByText(/fluvo kassiert nicht/);
+    const hint = within(sheet).getByText(/flovu kassiert nicht/);
     expect(hint.textContent ?? '').toMatch(
-      /fluvo kassiert nicht: 12,50\s€ an der Kasse des Restaurants\./,
+      /flovu kassiert nicht: 12,50\s€ an der Kasse des Restaurants\./,
     );
     expect(hint.textContent ?? '').not.toMatch(/14,00/);
   });
@@ -759,19 +759,19 @@ describe('Detail-Blatt: Gesamtpreis von Hand (ADR 0048 §7)', () => {
     const main = within(sheet).getByRole('button', { name: /^Abgeholt/ });
     const ids = (main.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean);
     const described = ids.map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
-    expect(described).toMatch(/fluvo kassiert nicht: 12,50\s€ an der Kasse des Restaurants\./);
+    expect(described).toMatch(/flovu kassiert nicht: 12,50\s€ an der Kasse des Restaurants\./);
     expect(described).not.toMatch(/14,00/);
   });
 });
 
 describe('Detail-Blatt: Kasse-Hinweis', () => {
-  it('sagt bei Abholung „fluvo kassiert nicht: 8,95 € an der Kasse des Restaurants."', async () => {
+  it('sagt bei Abholung „flovu kassiert nicht: 8,95 € an der Kasse des Restaurants."', async () => {
     renderView(makeApi().api);
     const sheet = await openSheet('0413');
 
-    const hint = within(sheet).getByText(/fluvo kassiert nicht/);
+    const hint = within(sheet).getByText(/flovu kassiert nicht/);
     expect(hint.textContent ?? '').toMatch(
-      /fluvo kassiert nicht: 8,95\s€ an der Kasse des Restaurants\./,
+      /flovu kassiert nicht: 8,95\s€ an der Kasse des Restaurants\./,
     );
   });
 
@@ -782,14 +782,14 @@ describe('Detail-Blatt: Kasse-Hinweis', () => {
     const main = within(sheet).getByRole('button', { name: /^Übergeben/ });
     const ids = (main.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean);
     const described = ids.map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
-    expect(described).toMatch(/fluvo kassiert nicht: 12,50\s€ an der Kasse des Restaurants\./);
+    expect(described).toMatch(/flovu kassiert nicht: 12,50\s€ an der Kasse des Restaurants\./);
   });
 
   it('zeigt bei Lieferung keinen Kasse-Hinweis', async () => {
     renderView(makeApi().api);
     const sheet = await openSheet('0412');
 
-    expect(within(sheet).queryByText(/fluvo kassiert nicht/)).toBeNull();
+    expect(within(sheet).queryByText(/flovu kassiert nicht/)).toBeNull();
   });
 });
 

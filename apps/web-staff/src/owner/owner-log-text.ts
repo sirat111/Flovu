@@ -488,7 +488,7 @@ export function ownerLogWho(actor: OwnerLogActor): string {
     case 'device':
       return 'Gerät';
     case 'system':
-      return 'fluvo';
+      return 'flovu';
     case 'voice':
       return 'KI';
   }

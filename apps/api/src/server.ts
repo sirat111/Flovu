@@ -3,7 +3,8 @@ import { assertDatabaseEnv, checkDatabaseReady } from '@fluvo/db';
 import { buildApp } from './app.js';
 import { parseErrorReportEnv } from './error-report/env.js';
 import { installProcessErrorHandlers } from './error-report/process-handlers.js';
-import { createWatcherSend } from './error-report/send.js';
+import { createWatcherReset, createWatcherSend } from './error-report/send.js';
+import { warnIfLogOnlyBehindProxy, warnIfWatcherNotRearmed } from './error-report/startup.js';
 import { createWatcherReporter } from './error-report/watcher-reporter.js';
 import { parseServerEnv } from './server-env.js';
 import { assertBuiltApp } from './static-dir.js';
@@ -76,6 +77,9 @@ const app = buildApp({
             log,
             now: () => new Date(),
             send: createWatcherSend({ url: errorReportConfig.url }),
+            ...(errorReportConfig.resetUrl === undefined
+              ? {}
+              : { reset: createWatcherReset({ url: errorReportConfig.resetUrl }) }),
             content: errorReportConfig.content,
           }),
       }
@@ -84,6 +88,9 @@ const app = buildApp({
   ...(config.trustedProxy === undefined ? {} : { trustedProxy: config.trustedProxy }),
   ...(config.publicHost === undefined ? {} : { publicHost: config.publicHost }),
 });
+
+warnIfLogOnlyBehindProxy(config, errorReportConfig, app.log);
+warnIfWatcherNotRearmed(errorReportConfig, app.log);
 
 // Unbehandelte Fehler: Logzeile, Meldung, danach endet der Prozess wie bisher mit Exit-Code ungleich 0.
 installProcessErrorHandlers({

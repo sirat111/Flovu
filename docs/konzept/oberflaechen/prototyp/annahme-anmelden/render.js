@@ -31,7 +31,7 @@
     /* privater Modus */
   }
 
-  const LOGO = `<svg class="brand__mark" viewBox="52 70 104 30" aria-hidden="true" focusable="false"><path d="M60 92 Q82 70 104 92 T148 92" fill="none" stroke="var(--brand-teal)" stroke-width="6" stroke-linecap="round"/><circle cx="60" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="104" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="148" cy="92" r="6" fill="var(--brand-teal-dark)"/></svg>`;
+  const LOGO = `<svg class="brand__mark" viewBox="52 77 104 30" aria-hidden="true" focusable="false"><path d="M60 92 Q82 70 104 92 T148 92" fill="none" stroke="var(--brand-teal)" stroke-width="6" stroke-linecap="round"/><circle cx="60" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="104" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="148" cy="92" r="6" fill="var(--brand-teal-dark)"/></svg>`;
 
   // Erfundene Beschäftigte (users: name, role, active). Sortiert nach Name — eine andere Reihenfolge
   // („zuletzt angemeldet zuerst“) kennt das Backend nicht. PIN im Prototyp für alle 1357 (FA-19-T1).
@@ -61,7 +61,7 @@
   // Von der Bereichswahl kommend (ADR 0050): Bei „Inhaber“ stehen nur Inhaber-Personen zur Wahl. Das ist Führung,
   // kein Recht; die Rolle prüft der Server. Danach geht es in den Inhaber-Bereich statt in die Annahme.
   const ownerArea = params.get('bereich') === 'inhaber';
-  if (ownerArea) document.title = 'fluvo · Inhaber · Anmelden';
+  if (ownerArea) document.title = 'flovu · Inhaber · Anmelden';
   // Der Inhaber-Eintritt ersetzt eine aktive Annahme-Sitzung: Das sagt der Hinweis „… ist angemeldet“ vorab.
   const replaced = ownerArea && preset === 'start' ? storedStaff() : {};
 
@@ -146,7 +146,7 @@
   };
 
   const forgotPin = ownerArea
-    ? 'PIN vergessen: fluvo schickt dir einen neuen Link.'
+    ? 'PIN vergessen: flovu schickt dir einen neuen Link.'
     : 'PIN vergessen: Der Inhaber setzt sie neu.';
 
   const peoplePanel = () => `
@@ -229,7 +229,7 @@
   const render = () => {
     if (!ui.device)
       return `${head()}${notes()}
-        <main class="empty"><h1>Dieses Tablet ist nicht als Annahme-Gerät eingerichtet.</h1><p>Ohne eingerichtetes Gerät geht Anmelden nicht, auch nicht mit der richtigen PIN. Der Inhaber richtet das Tablet unter „Mitarbeiter und Geräte“ ein. Wurde es gesperrt, etwa nach einem Verlust, wird es dort neu eingerichtet.<span class="gap" aria-hidden="true">Backend fehlt: Einrichten durch den Inhaber (heute nur über die fluvo-Betreuung)</span></p></main>`;
+        <main class="empty"><h1>Dieses Tablet ist nicht als Annahme-Gerät eingerichtet.</h1><p>Ohne eingerichtetes Gerät geht Anmelden nicht, auch nicht mit der richtigen PIN. Der Inhaber richtet das Tablet unter „Mitarbeiter und Geräte“ ein. Wurde es gesperrt, etwa nach einem Verlust, wird es dort neu eingerichtet.<span class="gap" aria-hidden="true">Backend fehlt: Einrichten durch den Inhaber (heute nur über die flovu-Betreuung)</span></p></main>`;
     if (!ui.people.length)
       return `${head()}${notes()}
         <main class="empty"><h1>Noch niemand angelegt.</h1><p>Der Inhaber legt unter „Mitarbeiter und Geräte“ jede Person mit Namen und PIN an. Danach steht sie hier zum Antippen.</p></main>`;

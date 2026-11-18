@@ -10,5 +10,5 @@ export function noStreetsTitle(zoneNames: readonly string[]): string {
 
 // Festes Leerzeichen zwischen „PLZ“ und Nummer, damit die Zeile dort nicht umbricht.
 export function noStreetsDetail(postalCode: string): string {
-  return `Adressen lassen sich trotzdem eintippen. Die Straßen für PLZ ${postalCode} ergänzt fluvo, du musst nichts tun.`;
+  return `Adressen lassen sich trotzdem eintippen. Die Straßen für PLZ ${postalCode} ergänzt flovu, du musst nichts tun.`;
 }

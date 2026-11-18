@@ -79,7 +79,7 @@ export function PeoplePanel({
       ) : offered === 'loading' ? null : offered.length === 0 ? (
         <p className="panel__hint">
           {area === 'owner'
-            ? 'Noch kein Inhaber angelegt. fluvo richtet den Inhaber ein.'
+            ? 'Noch kein Inhaber angelegt. flovu richtet den Inhaber ein.'
             : 'Noch niemand angelegt. Der Inhaber legt jede Person mit Namen und PIN an.'}
         </p>
       ) : (

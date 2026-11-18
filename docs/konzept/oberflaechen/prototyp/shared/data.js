@@ -1,6 +1,6 @@
 // Gemeinsamer, erfundener Datensatz fuer alle fuenf Varianten der Annahme-Bestelluebersicht.
 // Felder folgen den echten Lese-Datenformen (packages/schemas: OrderSchema, OrderItemSchema,
-// OrderCustomerDetails, DeliveryZone). fluvo kassiert nicht (ADR 0033). Abgeleitete Werte (Alter,
+// OrderCustomerDetails, DeliveryZone). flovu kassiert nicht (ADR 0033). Abgeleitete Werte (Alter,
 // faellig, naechste Aktion) rechnet nur diese Datei, damit alle Varianten dasselbe zeigen.
 // Zustand per URL: ?state=normal|leer|hinweis|offline
 (function () {
@@ -896,7 +896,7 @@
         kind: 'reconnected',
         tone: 'info',
         title: `Wieder verbunden seit ${clock(OUTAGE.to)} · ${Math.round((OUTAGE.to - OUTAGE.from) / 60)} Min offline`,
-        text: 'Die KI nimmt wieder an. Was während des Ausfalls abgeholt oder geliefert wurde, jetzt nachtragen: beim Abhaken fragt fluvo nach der Uhrzeit. Papier-Bestellungen bleiben auf Papier.',
+        text: 'Die KI nimmt wieder an. Was während des Ausfalls abgeholt oder geliefert wurde, jetzt nachtragen: beim Abhaken fragt flovu nach der Uhrzeit. Papier-Bestellungen bleiben auf Papier.',
         // „Alles“ wäre falsch, solange eine Bestellung „Adresse nachtragen“ trägt: Hier geht es um Übergaben.
         action: { act: 'recovered', label: 'Übergaben nachgetragen' },
       });

@@ -327,9 +327,9 @@ export function ActivationScreen({
   useWorkHold(token !== null && !rejected);
 
   useEffect(() => {
-    document.title = 'Restaurant einrichten · fluvo';
+    document.title = 'Restaurant einrichten · flovu';
     return () => {
-      document.title = 'fluvo';
+      document.title = 'flovu';
     };
   }, []);
 
@@ -342,7 +342,7 @@ export function ActivationScreen({
         <DeadEnd
           icon={<DocumentIcon />}
           title="Du brauchst einen Link."
-          text="fluvo richtet dein Restaurant ein und schickt dir einen einmaligen Link."
+          text="flovu richtet dein Restaurant ein und schickt dir einen einmaligen Link."
           deviceIsSetUp={deviceIsSetUp}
           onShowChoice={onShowChoice}
         />
@@ -358,7 +358,7 @@ export function ActivationScreen({
         <DeadEnd
           icon={<CancelledIcon />}
           title="Dieser Link geht nicht."
-          text="Bitte fluvo um einen neuen Link."
+          text="Bitte flovu um einen neuen Link."
           deviceIsSetUp={deviceIsSetUp}
           onShowChoice={onShowChoice}
         />

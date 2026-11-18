@@ -21,10 +21,6 @@
   gap: var(--space-3);
   text-align: center;
 }
-/* Der Ausschnitt des Zeichens schneidet den unteren Bogen ab */
-.aktiv__head .brand__mark {
-  overflow: visible;
-}
 .aktiv__head h1 {
   font-size: var(--text-xl);
   font-weight: var(--weight-bold);

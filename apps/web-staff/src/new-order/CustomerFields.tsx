@@ -107,8 +107,8 @@ export function PhoneField({
 }
 
 const PAYMENT_TEXT: Readonly<Record<Exclude<OrderType, 'delivery'>, string>> = {
-  pickup: 'Bezahlt wird bei der Abholung an der Kasse des Restaurants. fluvo kassiert nicht.',
-  takeaway: 'Bezahlt wird an der Kasse des Restaurants. fluvo kassiert nicht.',
+  pickup: 'Bezahlt wird bei der Abholung an der Kasse des Restaurants. flovu kassiert nicht.',
+  takeaway: 'Bezahlt wird an der Kasse des Restaurants. flovu kassiert nicht.',
 };
 
 const NOTE_LABEL: Readonly<Record<OrderType, string>> = {

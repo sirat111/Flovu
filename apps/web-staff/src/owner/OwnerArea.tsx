@@ -249,11 +249,11 @@ export function OwnerArea({
   }, [signedInAt]);
 
   useEffect(() => {
-    document.title = `${PAGE_TITLE[view]} · Inhaber · fluvo`;
+    document.title = `${PAGE_TITLE[view]} · Inhaber · flovu`;
   }, [view]);
   useEffect(
     () => () => {
-      document.title = 'fluvo';
+      document.title = 'flovu';
     },
     [],
   );

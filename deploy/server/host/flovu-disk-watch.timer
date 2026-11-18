@@ -1,0 +1,12 @@
+# Plattenwarnung stündlich; beim Wächter Zeitraum 1 Stunde, Nachfrist 1 Stunde (docs/entwicklung.md).
+# Persistent holt einen verpassten Lauf nach dem Hochfahren nach.
+[Unit]
+Description=flovu Plattenwarnung stündlich
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

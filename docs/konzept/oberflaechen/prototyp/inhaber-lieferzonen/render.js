@@ -124,7 +124,7 @@
     }
     for (const group of byPlz.values())
       n.push(
-        `<div class="note note--info" role="status">${I('pin')}<div><b>${esc(group.map((z) => z.name).join(', '))}: noch keine Straßenvorschläge</b><span>Adressen lassen sich trotzdem eintippen. Die Straßen für PLZ&nbsp;${esc(group[0].postal_code)} ergänzt fluvo, du musst nichts tun.</span></div></div>`,
+        `<div class="note note--info" role="status">${I('pin')}<div><b>${esc(group.map((z) => z.name).join(', '))}: noch keine Straßenvorschläge</b><span>Adressen lassen sich trotzdem eintippen. Die Straßen für PLZ&nbsp;${esc(group[0].postal_code)} ergänzt flovu, du musst nichts tun.</span></div></div>`,
       );
     return n.length ? `<div class="notes">${n.join('')}</div>` : '';
   };

@@ -239,7 +239,7 @@ describe('OwnerZones: noch keine Straßenvorschläge', () => {
       `${ALONE_NAME}: noch keine Straßenvorschläge`,
     );
     expect(note.querySelector('span')?.textContent).toBe(
-      'Adressen lassen sich trotzdem eintippen. Die Straßen für PLZ 99902 ergänzt fluvo, du musst nichts tun.',
+      'Adressen lassen sich trotzdem eintippen. Die Straßen für PLZ 99902 ergänzt flovu, du musst nichts tun.',
     );
     // Das Symbol schmückt nur; die Bedeutung trägt der Text.
     expect(note.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');

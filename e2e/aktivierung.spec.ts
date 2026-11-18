@@ -165,7 +165,7 @@ test.describe('Restaurant einrichten', () => {
     await page.goto(seed.link);
     await setNewPin(page);
     await expect(page.getByRole('heading', { name: 'Dieser Link geht nicht.' })).toBeVisible();
-    await expect(page.getByText('Bitte fluvo um einen neuen Link.')).toBeVisible();
+    await expect(page.getByText('Bitte flovu um einen neuen Link.')).toBeVisible();
     await expectNoAxeViolations(page);
     await page.getByRole('button', { name: 'Zur Bereichswahl' }).click();
     await expectChoice(page);
@@ -268,7 +268,7 @@ test.describe('Inhaberbereich', () => {
       await expect(page.getByRole('heading', { name: 'Inhaber anmelden' })).toBeVisible();
       await expect(tile(page, seed.owner.name)).toBeVisible();
       await expect(tile(page, seed.counter.name)).toHaveCount(0);
-      await expect(page.getByText(/fluvo schickt dir einen neuen Link/)).toBeVisible();
+      await expect(page.getByText(/flovu schickt dir einen neuen Link/)).toBeVisible();
       await expectNoAxeViolations(page);
 
       await signInAs(page, seed.owner.name, NEW_PIN);

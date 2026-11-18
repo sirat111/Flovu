@@ -426,7 +426,7 @@ describe('Shell: Kopfleiste auf „Neue Bestellung“', () => {
     expect(screen.getAllByRole('banner')).toHaveLength(1);
     const banner = screen.getByRole('banner');
     expect(backButton()).toBeDefined();
-    expect(banner.textContent ?? '').toContain('fluvo');
+    expect(banner.textContent ?? '').toContain('flovu');
     expect(draftLabels()).toEqual(['Lieferung · leer']);
     expect(pressedDraft()).toBe('Lieferung · leer');
     expect(newDraftButton().getAttribute('aria-disabled')).not.toBe('true');

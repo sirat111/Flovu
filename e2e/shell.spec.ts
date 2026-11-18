@@ -12,7 +12,7 @@ declare global {
   }
 }
 
-test.describe('fluvo Betriebsschale', () => {
+test.describe('flovu Betriebsschale', () => {
   test('laedt vom Server, mit CSP, ohne Konsolen-/CSP-Fehler, mit Service Worker', async ({
     page,
   }) => {
@@ -42,7 +42,7 @@ test.describe('fluvo Betriebsschale', () => {
 
     // Hauptbereich und Wortmarke sind sichtbar.
     await expect(page.getByRole('main')).toBeVisible();
-    await expect(page.getByText(/fluvo/i).first()).toBeVisible();
+    await expect(page.getByText(/flovu/i).first()).toBeVisible();
 
     // Service Worker registriert sich nach dem Laden.
     const swReady = await page.evaluate(async () => {

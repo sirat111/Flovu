@@ -528,7 +528,7 @@ async function demoCreateOffers(ui: DemoUi, shop: PizzaShop): Promise<string> {
   ui.heading(
     36,
     'Angebote anlegen: der Inhaber legt „Pizzatag“ und „Nudeltag“ selbst an',
-    'Ein Restaurant möchte montags jede Pizza in 28 cm für 7,00 € anbieten — außer der Pizza Feuerrot (Nr. 21) —, und dienstags einzelne Nudelgerichte für 9,00 €. Der Inhaber legt beides selbst an. fluvo prüft dabei, ob alles zur Karte passt, und lehnt Unklares mit einer verständlichen Begründung ab. Die Annahme darf keine Angebote anlegen.',
+    'Ein Restaurant möchte montags jede Pizza in 28 cm für 7,00 € anbieten — außer der Pizza Feuerrot (Nr. 21) —, und dienstags einzelne Nudelgerichte für 9,00 €. Der Inhaber legt beides selbst an. flovu prüft dabei, ob alles zur Karte passt, und lehnt Unklares mit einer verständlichen Begründung ab. Die Annahme darf keine Angebote anlegen.',
   );
   ui.print(
     `\n   Restaurant ${shop.id.slice(0, 8)}… angelegt. Karte „Pizza“ (Kartenpreise 28 cm / 32 cm):` +
@@ -635,7 +635,7 @@ async function demoPizzaDay(
   ui.heading(
     37,
     'Pizzatag: ein Tagespreis gilt am richtigen Tag von selbst',
-    'Niemand in der Annahme ändert für den Pizzatag einen Preis: fluvo rechnet ihn selbst, und zwar für den Tag, an dem das Essen rausgeht. Ein Tag dauert dabei bis 04:00 nachts. Auf der Bestellung steht später, welches Angebot galt und was die Pizza laut Karte gekostet hätte.',
+    'Niemand in der Annahme ändert für den Pizzatag einen Preis: flovu rechnet ihn selbst, und zwar für den Tag, an dem das Essen rausgeht. Ein Tag dauert dabei bis 04:00 nachts. Auf der Bestellung steht später, welches Angebot galt und was die Pizza laut Karte gekostet hätte.',
   );
   ui.print(
     `\n   Angebot „${OFFER_NAME}“: montags, alle Pizzen in 28 cm außer Nr. 21, ${euro(PIZZA_DAY)}, für Lieferung, Abholung und Mitnahme.`,

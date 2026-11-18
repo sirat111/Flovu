@@ -181,7 +181,7 @@ else
   printf '%s\n' "POSTGRES_PASSWORD=$db_super" "FLOVU_APP_PASSWORD=$app" \
     "FLOVU_MIGRATOR_PASSWORD=$migrator" "FLOVU_BACKUP_PASSWORD=$backup" >"$draft/db.env"
   printf '%s\n' "FLOVU_APP_PASSWORD=$app" "FLOVU_ERROR_REPORT_MODE=" "FLOVU_ERROR_REPORT_URL=" \
-    "FLOVU_ERROR_REPORT_CONTENT=" >"$draft/app.env"
+    "FLOVU_ERROR_REPORT_CONTENT=" "FLOVU_ERROR_REPORT_RESET_URL=" >"$draft/app.env"
   printf '%s\n' "FLOVU_MIGRATOR_PASSWORD=$migrator" "FLOVU_APP_PASSWORD=$app" >"$draft/ops.env"
   printf '%s\n' "POSTGRES_PASSWORD=$probe_super" "FLOVU_APP_PASSWORD=$probe_app" \
     "FLOVU_MIGRATOR_PASSWORD=$probe_migrator" >"$draft/backup-probe.env"
@@ -223,5 +223,7 @@ echo "FLOVU_PUBLIC_HOST=$host"
   echo "HINWEIS: Fehlermeldungen gehen nur ins Protokoll des Servers (kein Meldeweg eingerichtet)."
 [[ "$(value_of "$s/backup.env" FLOVU_BACKUP_STORAGE)" != local-only ]] ||
   echo "HINWEIS: Sicherungen liegen nur auf dem Server; zweiter Speicherort und Lebenszeichen fehlen noch."
+[[ -s "$s/disk-watch.env" ]] ||
+  echo "HINWEIS: Plattenwarnung ohne Melde-Adressen (disk-watch.env fehlt, siehe docs/entwicklung.md)."
 
 echo "VORBEREITUNG-FERTIG"

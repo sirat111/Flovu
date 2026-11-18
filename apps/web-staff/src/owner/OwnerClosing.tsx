@@ -493,7 +493,7 @@ export function OwnerClosing({
         ) : null}
         {closing === null ? null : closing.closed !== null ? (
           <section className="state state--closed" aria-labelledby={stateId}>
-            <svg className="done__wave" viewBox="52 70 104 30" aria-hidden="true" focusable="false">
+            <svg className="done__wave" viewBox="52 77 104 30" aria-hidden="true" focusable="false">
               <path
                 d="M60 92 Q82 70 104 92 T148 92"
                 fill="none"

@@ -46,6 +46,7 @@ export function secretFiles(secrets, ageRecipient) {
       FLOVU_ERROR_REPORT_MODE: '',
       FLOVU_ERROR_REPORT_URL: '',
       FLOVU_ERROR_REPORT_CONTENT: '',
+      FLOVU_ERROR_REPORT_RESET_URL: '',
     }),
     'db.env': envText({
       POSTGRES_PASSWORD: secrets.postgresPassword,
@@ -75,6 +76,12 @@ export function secretFiles(secrets, ageRecipient) {
       POSTGRES_PASSWORD: secrets.probePostgresPassword,
       FLOVU_APP_PASSWORD: secrets.probeAppPassword,
       FLOVU_MIGRATOR_PASSWORD: secrets.probeMigratorPassword,
+    }),
+    // Liest nur die Plattenwarnung auf dem Host, kein Container; liegt aber im selben Ordner.
+    'disk-watch.env': envText({
+      FLOVU_DISK_WATCH_URL: '',
+      FLOVU_DISK_WATCH_FAIL_URL: '',
+      FLOVU_DISK_WATCH_MAX_PERCENT: '',
     }),
   };
 }

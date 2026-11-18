@@ -94,15 +94,15 @@ describe('App shell (angemeldet)', () => {
     expect(within(nav).getAllByRole('link')).toHaveLength(2);
   });
 
-  it('hat einen Kopfbereich mit der Wortmarke fluvo', async () => {
+  it('hat einen Kopfbereich mit der Wortmarke flovu', async () => {
     await renderSignedIn();
     const banner = screen.getByRole('banner');
-    expect(banner.textContent).toContain('fluvo');
+    expect(banner.textContent).toContain('flovu');
   });
 
   it('nennt Vorlesern im Kopf auch die Oberfläche (Annahme)', async () => {
     await renderSignedIn();
-    expect(screen.getByRole('banner').textContent).toContain('fluvo, Annahme');
+    expect(screen.getByRole('banner').textContent).toContain('flovu, Annahme');
   });
 
   it('hat genau eine Hauptüberschrift (h1)', async () => {

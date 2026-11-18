@@ -1313,7 +1313,7 @@ function ConfirmForm({
         <div className="note note--warning" id={`${ids}-hit-text`}>
           <AlertIcon />
           <div>
-            <b>fluvo storniert nichts und informiert niemanden</b>
+            <b>flovu storniert nichts und informiert niemanden</b>
             <span>
               {sheet.orders.length === 1
                 ? 'Diese Vorbestellung bleibt bestehen. Kunden anrufen musst du selbst.'
