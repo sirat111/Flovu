@@ -99,8 +99,9 @@ Sichtbare Texte der App, der Vorführung und des Prototyps lauten auf „flovu�
 
 Dazu auf Sirats Wunsch: Der Bildausschnitt der Welle schnitt den unteren Bogen ab. Er ist jetzt um 7 Einheiten verschoben (`viewBox` `52 77 104 30`) in Logo, Übersicht und Tagesabschluss sowie im Prototyp; die Notlösungen mit `overflow: visible` sind entfernt.
 
+Claude-Design-System auf Sirats Ansage (2026-11-18) umbenannt in „flovu Fokus“: Markenbuch, Wortmarke, drei neue Logo-Dateien `flovu_*.svg`, Welle in den Vorschauen; Verweise in Skill, Jarvis, CLAUDE.md und Design-System-Doku nachgezogen. Die alten Logo-Dateien liegen ungenutzt im Speicher des Design-Systems.
+
 Offen:
 - CI-Lauf von `pnpm check` mit Datenbank (entscheidet über den Merge).
 - Am Tablet nach dem Ausliefern: Name auf dem Startbildschirm, angemeldet geblieben. Ende-zu-Ende-Tests nicht lokal gelaufen.
-- Claude-Design-System „fluvo Fokus“ (Name, Logos) nicht angefasst — eigene Ansage.
 - Hinweise für Folgepakete: `realm="fluvo"` am Drucker (AP-172), „fluvo-Logo“ im Bon-Muster (AP-171); Vorlesen des Logos bei schmaler Ansicht beginnt mit Komma, `title` doppelt „Zur Bereichswahl“.

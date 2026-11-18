@@ -1,6 +1,6 @@
 ---
 name: fluvo-design-system
-description: Das verbindliche Design-System „Fokus“ von fluvo (ADR 0032) — liegt als Claude-Design-System „fluvo Fokus“ (Markenbuch, Bausteine mit Live-Vorschau, Referenz-Screen, Logos); im Repo nur tokens.css als Quelle für den Code plus Kontrastprüfung. Markenregeln (Teal nur mit dunkler Schrift), Seitenmuster, Verbote. Laden bei jeder Arbeit an Oberflächen (apps/web-staff, apps/site, Inhaber-Bereich, K10), vor jedem Entwurf und vor jedem Review von Styling.
+description: Das verbindliche Design-System „Fokus“ von fluvo (ADR 0032) — liegt als Claude-Design-System „flovu Fokus“ (Markenbuch, Bausteine mit Live-Vorschau, Referenz-Screen, Logos); im Repo nur tokens.css als Quelle für den Code plus Kontrastprüfung. Markenregeln (Teal nur mit dunkler Schrift), Seitenmuster, Verbote. Laden bei jeder Arbeit an Oberflächen (apps/web-staff, apps/site, Inhaber-Bereich, K10), vor jedem Entwurf und vor jedem Review von Styling.
 ---
 
 # fluvo Design-System „Fokus“
@@ -9,7 +9,7 @@ Gewählt von Sirat am 2026-10-18 als Anker für alle Oberflächen (ADR 0032). Es
 
 | Ort | Was | Wofür |
 |---|---|---|
-| Claude-Design-System **„fluvo Fokus“** — https://claude.ai/artifact/1xDfTzK2AfAH4zvLPDxBCa | Markenbuch, Regeln, 20 Bausteine mit README + Live-Vorschau, `components/bundle.css`, Referenz-Screen „AnnahmeUebersicht“, Logos, `tokens.json` | **Regeln und Bausteine nachlesen** |
+| Claude-Design-System **„flovu Fokus“** — https://claude.ai/artifact/1xDfTzK2AfAH4zvLPDxBCa | Markenbuch, Regeln, 20 Bausteine mit README + Live-Vorschau, `components/bundle.css`, Referenz-Screen „AnnahmeUebersicht“, Logos, `tokens.json` | **Regeln und Bausteine nachlesen** |
 | `docs/konzept/oberflaechen/design-system/` im Repo | `tokens.css` (hell + dunkel), `bausteine.css`, `pruefung/kontrast.mjs` | **Quelle für Prototyp und Code**: beide Dateien einbinden, nicht abschreiben |
 | `docs/konzept/oberflaechen/prototyp/` | klickbarer Prototyp aller Oberflächen (AP-038), je Seite ein Ordner, `shared/` mit Daten und Verhalten | **Vorlage** für jede neue Seite: `annahme-uebersicht/`; Startbefehl „prototyp“ |
 
