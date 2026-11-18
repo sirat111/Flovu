@@ -4,22 +4,15 @@
     "noEmit": true,
     "types": ["node"]
   },
+  // Nur die Dateien, die keine nähere tsconfig haben. ESLint (projectService) und Editoren landen
+  // hier für diese Dateien; die Pakete bringen ihre eigene tsconfig mit. Die breite Typprüfung über
+  // alle Pakete steht in tsconfig.typecheck.json.
   "include": [
-    "apps/**/*.ts",
-    "packages/**/*.ts",
+    "packages/modules/test/**/*.ts",
     "tools/osm-streets/**/*.ts",
     "tools/e2e/**/*.ts",
     "vitest.config.ts",
     "playwright.config.ts"
   ],
-  // apps/web-staff ist eine Browser-Oberflaeche (DOM, JSX, Bundler-Aufloesung) und hat ihre eigene
-  // tsconfig; der Root-Lauf (NodeNext, nur Node-Typen) wuerde sie falsch pruefen. Ebenso apps/backup
-  // (Importe mit `.ts`-Endung, ADR 0062). `pnpm typecheck` ruft alle tsc-Laeufe auf.
-  "exclude": [
-    "**/node_modules/**",
-    "**/dist/**",
-    "**/__fixtures__/**",
-    "apps/web-staff/**",
-    "apps/backup/**"
-  ]
+  "exclude": ["**/node_modules/**", "**/dist/**", "**/__fixtures__/**"]
 }
