@@ -1,10 +1,13 @@
 import {
+  BusinessDateSchema,
   ClosureKindSchema,
+  type BusinessDate,
   OPENING_LOOKAHEAD_DAYS,
   type Closure,
   type OpeningHours,
   type OpeningWindowText,
   type RestDayReason,
+  type Weekday,
 } from '@fluvo/schemas';
 import { zonedWallTimeToUtc } from './business-date.js';
 import { clockOfMinutes, minutesOfDay } from './time-of-day.js';
@@ -52,8 +55,16 @@ function partValue(parts: readonly Intl.DateTimeFormatPart[], type: string): num
 // Ortsdatum als UTC-Mitternacht abgebildet: Wochentag und „ein Tag zurueck" sind dann reine
 // Kalenderarithmetik ohne Sommerzeit-Faelle.
 function localDayFromUtcMidnight(utcMidnight: number): LocalDay {
-  const d = new Date(utcMidnight);
-  return { date: d.toISOString().slice(0, 10), weekday: d.getUTCDay() };
+  const date = new Date(utcMidnight).toISOString().slice(0, 10);
+  return { date, weekday: weekdayOf(date) };
+}
+
+// Wochentag eines Kalenderdatums `YYYY-MM-DD`, 0 = Sonntag wie `opening_hours.weekday`. Das Datum wird als
+// UTC-Mitternacht gelesen, damit keine Zeitzone und keine Sommerzeit den Tag verschiebt.
+// `Date.parse` rollt einen unmoeglichen Tag wie 2026-02-30 still in den Folgemonat; das Schema lehnt ihn ab.
+export function weekdayOf(date: BusinessDate): Weekday {
+  if (!BusinessDateSchema.safeParse(date).success) throw new RangeError('date must be YYYY-MM-DD');
+  return new Date(Date.parse(`${date}T00:00:00.000Z`)).getUTCDay();
 }
 
 // Ergibt die Fenster (in Minuten), die am Beginntag `day` gelten — nach Vorrang der Ausnahmen.

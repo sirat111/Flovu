@@ -86,7 +86,62 @@ export {
 } from './event-dispatch.js';
 
 // Speisekarte und Preisrechnung
-export { NonNegativeCentsSchema, type Cents } from './money.js';
+export { NonNegativeCentsSchema, PositiveCentsSchema, type Cents } from './money.js';
+// Angebote (ADR 0065)
+export {
+  OfferKindSchema,
+  type OfferKind,
+  OfferItemRoleSchema,
+  type OfferItemRole,
+  OfferSchema,
+  type Offer,
+  OfferItemSchema,
+  type OfferItem,
+  DailyPriceOfferSchema,
+  type DailyPriceOffer,
+  isBelowListPrice,
+} from './offer.js';
+export {
+  CreateOfferInputSchema,
+  type CreateOfferInput,
+  CreateOfferBodySchema,
+  type CreateOfferBody,
+  // Der Befehl erkennt an der Payload eine Wiederholung.
+  OfferCreatedPayloadSchema,
+  type OfferCreatedPayload,
+  UpdateOfferInputSchema,
+  type UpdateOfferInput,
+  UpdateOfferBodySchema,
+  type UpdateOfferBody,
+  SetOfferActiveInputSchema,
+  type SetOfferActiveInput,
+  SetOfferActiveBodySchema,
+  type SetOfferActiveBody,
+  ArchiveOfferInputSchema,
+  type ArchiveOfferInput,
+  // Befehl und Inhaber-Protokoll lesen die Ereignisse mit denselben Formen.
+  OfferUpdatedPayloadSchema,
+  type OfferUpdatedPayload,
+  OfferActiveChangedPayloadSchema,
+  type OfferActiveChangedPayload,
+  OfferArchivedPayloadSchema,
+  type OfferArchivedPayload,
+  CreateOfferResponseSchema,
+  type CreateOfferResponse,
+  OfferCommandResponseSchema,
+  type OfferCommandResponse,
+  OfferRejectionResponseSchema,
+  type OfferRejectionResponse,
+} from './offer-commands.js';
+// HTTP-Grenze: Leseweg der Inhaber-Seite „Angebote“
+export {
+  OwnerOfferSchema,
+  type OwnerOffer,
+  type OwnerOfferProblem,
+  type OwnerOfferIssue,
+  OwnerOffersResponseSchema,
+  type OwnerOffersResponse,
+} from './http/offer-reads.js';
 export { UserRoleSchema, type UserRole } from './user-role.js';
 export { PinSchema, type Pin } from './pin.js';
 export { TaxRateSchema, type TaxRate } from './tax-rate.js';
@@ -337,6 +392,8 @@ export {
   type OrderItem,
   ChoiceSnapshotSchema,
   type ChoiceSnapshot,
+  OfferSnapshotSchema,
+  type OfferSnapshot,
   OptionSnapshotSchema,
   RemovalSnapshotSchema,
   type RemovalSnapshot,
@@ -1217,6 +1274,7 @@ export {
   ownerLogTypesOf,
   OWNER_LOG_PAGE_LIMIT,
   MenuItemRefPayloadSchema,
+  OfferCreatedLogPayloadSchema,
   MenuItemAvailabilityPayloadSchema,
   MenuItemPricePayloadSchema,
   MenuItemAllergensPayloadSchema,

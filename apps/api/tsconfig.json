@@ -4,5 +4,7 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["src/**/*.ts", "test/**/*.ts"]
+  // demo, seed und ops gehören zur API und laufen mit denselben Einstellungen; ohne sie hier fiele
+  // ESLint für diese Dateien auf die Wurzel-tsconfig zurück.
+  "include": ["src/**/*.ts", "test/**/*.ts", "demo/**/*.ts", "seed/**/*.ts", "ops/**/*.ts"]
 }

@@ -5,6 +5,7 @@ import type { AppProps } from './App';
 import type { OwnerClosingApi } from './api/owner-closing';
 import type { OwnerDayApi } from './api/owner-day';
 import type { OwnerLogApi } from './api/owner-log';
+import type { OwnerOffersApi } from './api/owner-offers';
 import type { OwnerOrderApi } from './api/owner-order';
 import type { OwnerStaffApi } from './api/owner-staff';
 import type { OwnerMenuApi } from './api/owner-menu';
@@ -855,6 +856,35 @@ describe('Seiten des Inhaberbereichs', () => {
     await waitFor(() => expect(document.activeElement).toBe(heading));
     expect(window.location.pathname).toBe(pathForOwnerView('staff'));
     expect(document.title).toBe('Mitarbeiter und Geräte · Inhaber · fluvo');
+  });
+
+  it('führt über die Kachel zu den Angeboten und über „Übersicht“ zurück; Adresse und Titel folgen', async () => {
+    const ownerOffersApi: OwnerOffersApi = {
+      getOffers: async () => ({ status: 'ok', offers: { offers: [], incomplete: [] } }),
+      setActive: async () => ({ status: 'unclear' }),
+    };
+    renderApp(fakeAuth(), { ownerOffersApi });
+    await ownerSignIn();
+    await findOwnerArea();
+    fireEvent.click(
+      within(screen.getByRole('region', { name: 'Einstellen' })).getByRole('link', {
+        name: /^Angebote/,
+      }),
+      { button: 0 },
+    );
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Angebote' });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+    expect(window.location.pathname).toBe(pathForOwnerView('offers'));
+    expect(document.title).toBe('Angebote · Inhaber · fluvo');
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Noch keine Angebote' }),
+    ).toBeTruthy();
+
+    fireEvent.click(within(screen.getByRole('main')).getByRole('link', { name: 'Übersicht' }), {
+      button: 0,
+    });
+    await findOwnerArea();
+    expect(window.location.pathname).toBe(OWNER_PATH);
   });
 
   it('Zurück wechselt zwischen den Seiten und meldet erst hinter der ersten ab', async () => {

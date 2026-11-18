@@ -11,6 +11,7 @@ import {
 import { MAX_CHOICE_GROUPS, MAX_CHOICES_PER_GROUP } from '../create-order.js';
 import { NonNegativeCentsSchema } from '../money.js';
 import { StoredIdSchema } from './read-shared.js';
+import { CONTROL_OR_FORMAT } from '../text-rules.js';
 
 // Lesewege der Annahme zum Bestellen: die Karte (`GET /menu`) und die Artikelsuche
 // (`POST /menu/search`). Ohne Allergene und Beschreibung (Q17) und ohne Steuersatz —
@@ -319,9 +320,8 @@ export const MAX_MENU_QUERY_LENGTH = 50;
 // Obergrenze der Rohlaenge vor jeder weiteren Pruefung: ein riesiger Body wird nicht erst Zeichen fuer
 // Zeichen untersucht.
 const MAX_RAW_MENU_QUERY_LENGTH = 200;
-// Steuer- und Formatzeichen (Zeilenumbruch, Nullbreite, Richtungswechsel) haben in einem Suchbegriff
-// nichts verloren; abgelehnt statt still entfernt.
-const CONTROL_OR_FORMAT = /[\p{Cc}\p{Cf}]/u;
+// Steuer- und Formatzeichen (`CONTROL_OR_FORMAT`) haben in einem Suchbegriff nichts verloren; abgelehnt statt still
+// entfernt.
 
 // Der Begriff steht nur im Body, nie in Pfad oder Query (ADR 0038).
 export const MenuSearchBodySchema = z

@@ -33,12 +33,22 @@ export function pathForView(view: ShellView): string {
 export const OWNER_PATH = '/inhaber';
 
 export type OwnerView =
-  'overview' | 'closing' | 'menu' | 'zones' | 'hours' | 'staff' | 'log' | 'order' | 'profile';
+  | 'overview'
+  | 'closing'
+  | 'menu'
+  | 'offers'
+  | 'zones'
+  | 'hours'
+  | 'staff'
+  | 'log'
+  | 'order'
+  | 'profile';
 
 const OWNER_VIEW_PATH: Readonly<Record<OwnerView, string>> = {
   overview: OWNER_PATH,
   closing: `${OWNER_PATH}/tagesabschluss`,
   menu: `${OWNER_PATH}/speisekarte`,
+  offers: `${OWNER_PATH}/angebote`,
   zones: `${OWNER_PATH}/lieferzonen`,
   hours: `${OWNER_PATH}/oeffnungszeiten`,
   staff: `${OWNER_PATH}/mitarbeiter`,
@@ -91,6 +101,7 @@ export function isOwnerPath(pathname: string): boolean {
 export function ownerViewFromPath(pathname: string): OwnerView {
   const path = withoutTrailingSlash(pathname);
   if (path === OWNER_VIEW_PATH.menu) return 'menu';
+  if (path === OWNER_VIEW_PATH.offers) return 'offers';
   if (path === OWNER_VIEW_PATH.zones) return 'zones';
   if (path === OWNER_VIEW_PATH.hours) return 'hours';
   if (path === OWNER_VIEW_PATH.profile) return 'profile';

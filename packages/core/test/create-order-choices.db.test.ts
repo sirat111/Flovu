@@ -276,6 +276,7 @@ describe('createOrder — mandatory choice on a dish (ADR 0055)', () => {
         { order_type: 'pickup', items: [pasta(a, { choice_ids: [b.spaghetti] })] },
         TZ,
         TUESDAY_NOON_BERLIN,
+        '04:00',
       ),
     );
     expect(quote).toMatchObject({ goods: { ok: false, error: 'not_found', item_index: 0 } });
@@ -359,6 +360,7 @@ describe('createOrder — mandatory choice on a dish (ADR 0055)', () => {
         },
         TZ,
         TUESDAY_NOON_BERLIN,
+        '04:00',
       ),
     );
     expect(quote).toMatchObject({ goods: { ok: false, error: 'choice_missing', item_index: 1 } });
@@ -371,6 +373,7 @@ describe('createOrder — mandatory choice on a dish (ADR 0055)', () => {
         { order_type: 'pickup', items: [pasta(a, { quantity: 1, choice_ids: [a.tagliatelle] })] },
         TZ,
         TUESDAY_NOON_BERLIN,
+        '04:00',
       ),
     );
     expect(quote).toMatchObject({

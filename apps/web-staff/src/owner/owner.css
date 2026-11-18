@@ -49,9 +49,12 @@
   font-weight: var(--weight-regular);
   color: var(--color-ink-2);
 }
-/* Gewählt nie nur über den Flächenton: Rahmen in Info-Blau plus Häkchen im Knopf. */
+/* Gewählt nie nur über den Flächenton: Rahmen in Info-Blau plus Häkchen im Knopf. Nicht gewählt trägt der Chip einen
+   feinen Rand in Nebentextfarbe, sonst hebt er sich kaum von der Fläche ab (1,1:1) und sieht aus wie Text. Ein Rand,
+   kein Umriss, damit der Fokus-Umriss bleibt; die Höhe ändert sich nicht (border-box). */
 .owner-page .chips .btn {
   background: var(--color-surface-2);
+  border: 1px solid var(--color-ink-2);
 }
 .owner-page .chips .btn:hover,
 .owner-page .chips .btn[aria-pressed='true'] {
@@ -477,23 +480,29 @@
 .owner-sheet .chips .btn {
   white-space: normal;
   background: var(--color-surface-2);
+  border: 1px solid var(--color-ink-2);
 }
 .owner-sheet .chips .btn:hover,
-.owner-sheet .chips .btn[aria-pressed='true'] {
+.owner-sheet .chips .btn[aria-pressed='true'],
+.owner-sheet .chips .btn[aria-checked='true'] {
   background: var(--color-surface-3);
 }
-/* Gewählt nie nur über den Flächenton: Rahmen in Info-Blau plus Häkchen im Knopf. */
-.owner-sheet .chips .btn[aria-pressed='true'] {
+/* Gewählt nie nur über den Flächenton: Rahmen in Info-Blau plus Häkchen im Knopf — für gedrückte Chips und für die
+   gewählte Option einer Radiogruppe; sonst griffe dort der Baustein mit Sky (zu wenig Kontrast). */
+.owner-sheet .chips .btn[aria-pressed='true'],
+.owner-sheet .chips .btn[aria-checked='true'] {
   outline: 3px solid var(--color-info);
   outline-offset: -3px;
   font-weight: var(--weight-bold);
 }
-.owner-sheet .chips .btn[aria-pressed='true']:focus-visible {
+.owner-sheet .chips .btn[aria-pressed='true']:focus-visible,
+.owner-sheet .chips .btn[aria-checked='true']:focus-visible {
   outline: 3px solid var(--color-focus);
   outline-offset: 3px;
 }
 @media (forced-colors: active) {
-  .owner-sheet .chips .btn[aria-pressed='true']:not(:focus-visible) {
+  .owner-sheet .chips .btn[aria-pressed='true']:not(:focus-visible),
+  .owner-sheet .chips .btn[aria-checked='true']:not(:focus-visible) {
     outline-color: CanvasText;
   }
 }

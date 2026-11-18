@@ -83,6 +83,13 @@ export const OrderEventTypeSchema = z.enum([
   'tenant.contact_changed',
   // Sammel-Eintrag eines Speisekarten-Imports (ADR 0057), nur Anzahlen; die Einzelereignisse stehen daneben.
   'menu.imported',
+  // Tagespreis-Angebot angelegt (ADR 0065); Payload `OfferCreatedPayloadSchema`, nur IDs und Preis.
+  'menu_offer.created',
+  // Angebot geaendert, ein- oder ausgeschaltet, entfernt (ADR 0065); Payloads `OfferUpdatedPayloadSchema`,
+  // `OfferActiveChangedPayloadSchema`, `OfferArchivedPayloadSchema`, nur IDs und Zahlen.
+  'menu_offer.updated',
+  'menu_offer.active_changed',
+  'menu_offer.archived',
 ]);
 export type OrderEventType = z.infer<typeof OrderEventTypeSchema>;
 

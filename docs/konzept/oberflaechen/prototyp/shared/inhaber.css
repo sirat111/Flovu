@@ -693,6 +693,168 @@
   font-weight: var(--weight-semibold);
 }
 
+/* Angebot als Karte: Name und Zustand als Wort, der Preis groß, darunter Tage, Bestellarten und Auswahl */
+.ocards {
+  display: grid;
+  gap: var(--space-2);
+}
+.ocard {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+}
+.ocard__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+.ocard__name {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  overflow-wrap: anywhere;
+}
+/* Zustand als Wort mit Symbol auf eigener Fläche; Farbe trägt nichts allein */
+.ocard__state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+}
+.ocard__state .icon {
+  width: var(--text-md);
+  height: var(--text-md);
+}
+.ocard__state--warn {
+  color: var(--color-attention);
+}
+.ocard__price {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+}
+.ocard__price span {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+  color: var(--color-ink-2);
+}
+.ocard__vals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+}
+.ocard__wide {
+  grid-column: 1 / -1;
+}
+.ocard__vals dt {
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+}
+.ocard__vals dd {
+  margin: 0;
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+.ocard__vals--sheet {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+}
+.ocard .note {
+  padding: var(--space-3) var(--space-4);
+}
+.ocard__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.ocard__acts .btn {
+  min-height: var(--target-compact);
+  padding: 0 var(--space-4);
+}
+.ocard__acts .btn:not(.btn--primary, .btn--attention, [aria-disabled='true']) {
+  background: var(--color-surface);
+}
+.ocard__acts .btn:not(.btn--primary, .btn--attention, [aria-disabled='true']):hover {
+  background: var(--color-surface-3);
+}
+/* Gesperrt auf der Nebenfläche: Rand statt gleicher Fläche, damit der Knopf als Knopf erkennbar bleibt */
+.ocard__acts .btn[aria-disabled='true']:not(:focus-visible) {
+  outline: 2px solid var(--color-ink-3);
+  outline-offset: -2px;
+}
+/* Auswahl im Blatt: gewählte Gerichte mit ihren Größen, darunter die Treffer der Suche */
+.opicks {
+  list-style: none;
+}
+.opick__sizes {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: var(--space-1);
+}
+.sheet .opick .chips .btn {
+  min-height: var(--target-compact);
+  background: var(--color-surface);
+}
+.sheet .opick .chips .btn:hover,
+.sheet .opick .chips .btn[aria-pressed='true'] {
+  background: var(--color-surface-3);
+}
+/* Das Blatt ist schmal: Treffer und gewählte Gerichte tragen den Knopf unter dem Namen */
+.sheet .opicks .setrow {
+  grid-template-columns: minmax(0, 1fr);
+  padding-right: var(--space-3);
+  padding-bottom: var(--space-3);
+}
+.sheet .opicks .setrow__acts {
+  justify-content: flex-start;
+}
+.sheet .search .search__input {
+  min-height: var(--target-min);
+  font-size: var(--text-md);
+}
+/* Einfachwahl (role="radio"): gewählt wie die Mehrfachwahl — Häkchen, fett, Rahmen in Info-Blau, nie nur Fläche */
+.sheet .chips .btn[aria-checked='true'] {
+  outline: 3px solid var(--color-info);
+  outline-offset: -3px;
+  font-weight: var(--weight-bold);
+}
+.sheet .choice[aria-checked='true'] {
+  background: var(--color-primary-soft);
+  outline: 3px solid var(--color-info);
+  outline-offset: -3px;
+}
+.sheet .choice[aria-checked='true'] .choice__text span {
+  color: var(--color-ink);
+}
+.sheet .chips .btn[aria-checked='true']:focus-visible,
+.sheet .choice[aria-checked='true']:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 3px;
+}
+.ostate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+@media (min-width: 1024px) {
+  .ocards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+
 /* Woche: je Tag eine Zeile, die Öffnungszeiten als Balken von Tagesgrenze zu Tagesgrenze */
 .week {
   display: grid;

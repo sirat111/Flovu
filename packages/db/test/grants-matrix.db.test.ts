@@ -36,6 +36,10 @@ const TABLE_GRANTS: Record<string, Partial<Record<Priv, boolean>>> = {
   // Pflicht-Auswahl am Gericht (Migration 0032, ADR 0055): Entfernen heisst archivieren, nie DELETE.
   menu_item_choice_groups: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
   menu_item_choices: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  // Angebote (ADR 0065, Migration 0043): der Inhaber legt sie an und aendert sie spaltenweise (siehe COLUMN_UPDATE);
+  // Entfernen heisst archivieren, nie DELETE.
+  offers: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  offer_items: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
   // Lieferzonen pflegt der Inhaber (Migration 0024, Q47): Zonen werden archiviert, nie geloescht, und nur
   // spaltenweise geaendert (siehe COLUMN_UPDATE). Die fruehere Ortsliste ist stillgelegt (Migration 0028, ADR 0053):
   // kein Recht fuer fluvo_app, weder lesen noch schreiben.
@@ -214,6 +218,16 @@ const COLUMN_UPDATE: Record<
     updatable: ['name', 'archived_at', 'surcharge_cents'],
     notUpdatable: ['id', 'tenant_id', 'item_id', 'group_id', 'sort_order'],
   },
+  // Angebote (ADR 0065, Migration 0043): Name, Preis, Geltung, aktiv/aus und Archiv; Art und Auswahl bleiben, wie sie
+  // angelegt wurden. Ein Eintrag wird nur archiviert.
+  offers: {
+    updatable: ['name', 'price_cents', 'weekdays', 'order_types', 'active', 'archived_at'],
+    notUpdatable: ['id', 'tenant_id', 'kind', 'category_id', 'size_id', 'created_at'],
+  },
+  offer_items: {
+    updatable: ['archived_at'],
+    notUpdatable: ['id', 'tenant_id', 'offer_id', 'item_id', 'size_id', 'role'],
+  },
   // Ein Aufpreis aendert nur seinen Betrag, nie Extra, Groesse oder Gericht.
   menu_option_variant_prices: {
     updatable: ['surcharge_cents'],
@@ -268,6 +282,10 @@ const COLUMN_UPDATE: Record<
       // Weglassungen und der abgezogene Ausgleich sind eingefroren wie die Extras (ADR 0049).
       'removals_snapshot',
       'credit_cents',
+      // Der Angebotsstand ist eingefroren wie Einzelpreis und Name (ADR 0065 Punkt 4).
+      'offer_id',
+      'offer_name_snapshot',
+      'list_price_cents',
     ],
   },
   // Fassungen sind nur anzufuegen; auch der gesetzte Gesamtpreis einer Fassung bleibt unveraenderlich.

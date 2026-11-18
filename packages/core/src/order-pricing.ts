@@ -4,6 +4,7 @@ import {
   type Cents,
   type ChoiceSnapshot,
   type ItemTotal,
+  type OfferSnapshot,
   type OptionSnapshot,
   type RemovalSnapshot,
   type TaxRate,
@@ -34,6 +35,10 @@ export interface OrderLineRemoval {
   readonly id?: string;
 }
 
+// Angebotsstand einer Position (ADR 0065 Punkt 4): ein zusammengehoeriger Wert, damit eine Zeile nie nur einen Teil
+// davon traegt. Die Rechnung kennt nur den Einzelpreis; der Stand wird mit eingefroren.
+export type OrderLineOffer = OfferSnapshot;
+
 export interface OrderLineInput {
   readonly item_name: string;
   // Artikelnummer der Karte, eingefroren; NULL bei einem Artikel ohne Nummer. Pflichtfeld (nicht
@@ -48,6 +53,7 @@ export interface OrderLineInput {
   readonly choices?: readonly ChoiceSnapshot[];
   readonly options?: readonly OrderLineOption[];
   readonly removals?: readonly OrderLineRemoval[];
+  readonly offer?: OrderLineOffer;
 }
 
 export interface FrozenOrderLine extends OrderLineInput {

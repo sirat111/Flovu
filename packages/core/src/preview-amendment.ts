@@ -1,6 +1,7 @@
 import { sql, type Tx } from '@fluvo/db';
 import {
   AmendPreviewContextSchema,
+  BusinessDateSchema,
   type AmendPreviewContext,
   type OrderQuoteDraft,
 } from '@fluvo/schemas';
@@ -35,8 +36,9 @@ export async function previewAmendment(
 
   await tx.execute(sql`set transaction read only`);
   // Der Tenant-Filter ist die zweite Sicherung neben RLS: Eine fremde Bestellung ist wie unbekannt.
-  const orderRes = await tx.execute<{ current_revision: string | number }>(
-    sql`select current_revision from orders where tenant_id = ${TENANT} and id = ${orderId}`,
+  const orderRes = await tx.execute<{ current_revision: string | number; business_date: string }>(
+    sql`select current_revision, business_date::text as business_date
+          from orders where tenant_id = ${TENANT} and id = ${orderId}`,
   );
   const order = orderRes.rows[0];
   if (order === undefined) return { ok: false, error: 'not_found' };
@@ -49,7 +51,14 @@ export async function previewAmendment(
       ? { kind: 'priced', item }
       : { kind: 'carried', from_position_no: positionNo, quantity: item.quantity };
   });
-  const goods = await resolveAmendLines(tx, orderId, expected, requests);
+  // Wie `amendOrder`: Tagespreis am gespeicherten Geschaeftstag der Bestellung und fuer die Bestellart des Entwurfs,
+  // also die nach der Aenderung (ADR 0065 Punkt 5). Den Tag, den die Rechnung aus der Uhr bestimmt, nutzen die Waren
+  // deshalb nicht; die Quelle unten reicht sie fertig herein. Die Vorschau rechnet mit der Bestellart des Entwurfs;
+  // beim Speichern entscheidet der Server mit der dann gesendeten Bestellart.
+  const goods = await resolveAmendLines(tx, orderId, expected, requests, {
+    business_date: BusinessDateSchema.parse(order.business_date),
+    order_type: draft.order_type,
+  });
   if (!goods.ok && goods.error === 'carried_position_missing') {
     return { ok: false, error: 'invalid_input' };
   }

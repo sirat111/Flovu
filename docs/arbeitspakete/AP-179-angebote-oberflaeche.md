@@ -1,0 +1,84 @@
+# AP-179 · Angebote S2b: Seite „Angebote“ im Inhaber-Bereich
+
+- **Status:** in Arbeit
+- **Angelegt:** 2026-11-18 · **Zuletzt geändert:** 2026-11-18
+- **Herkunft:** Auftrag Sirat
+- **Roadmap-Schritt:** 3
+- **Entsteht Code?** ja — von Sirat angesagt am 2026-11-18 („ohne meine Freigabe bauen“)
+- **Phase:** Bauen
+- **Rang:** 2.939912 — Nutzen: der Inhaber pflegt Angebote selbst; hängt an AP-178
+- **Epic:** AP-175
+- **In Arbeit seit:** 2026-11-18 · **Fertig am:** —
+
+## Ziel
+
+> Als Inhaber will ich im Inhaber-Bereich eine Seite „Angebote“, damit ich Tagespreise am Tablet oder Handy selbst anlege und ändere.
+
+Baut auf den Routen aus AP-178 und dem dort abgenommenen Prototyp auf.
+
+**Vorführung:** Sirat legt im Inhaber-Bereich ein Angebot an und sieht in der Annahme am passenden Tag den Angebotspreis im Betrag, am anderen Tag nicht.
+
+## Einordnung
+
+- **Berührt:** ADR 0032 (Design-System „Fokus“), ADR 0013/0051 (Offline: Ändern nur online), WCAG 2.2 AA
+- **Business Brain:** —
+- **Nicht Teil dieses Pakets:** Angebotsname auf Bestellzettel und Bon (S3), Kombi, Feiertage
+
+## Abnahmekriterien
+
+- [ ] Kachel „Angebote“ in der Inhaber-Übersicht; Liste mit Name, Preis, Tagen, Bestellarten, Auswahl in Kurzform, Zustand als Wort
+- [ ] Anlegen in beiden Arten der Auswahl samt Größenwahl; Ändern; an/aus; Entfernen mit Rückfrage
+- [ ] Suche nach Name oder Nummer; gewählte Gerichte immer sichtbar
+- [ ] Zustände: laden, Fehler, offline (Ändern gesperrt mit Grund), leer, gespeichert, unklarer Ausgang
+- [ ] Hinweise: neue Gerichte der Kategorie sind automatisch im Angebot; keine Kundennamen im Namen; nicht günstiger als die Karte; gilt ab der nächsten Bestellung
+- [ ] Ablehnungen des Servers stehen am Feld
+- [ ] Prototyp-Abgleich des ganzen Bildschirms; axe ohne Befund; Ende-zu-Ende-Test grün
+- [ ] `pnpm check` grün
+
+## Mitzunehmen aus dem Entwurf (Prüfung `a11y-architect`, 2026-11-18)
+
+- Vorlage: Prototyp `inhaber-angebote/` — Radiogruppen für Einfachwahlen, Fehler im Namen der Gruppe, eine Ansage je Aktion, Rückfrage beim Entfernen kehrt ins Formular zurück, Auswahl bleibt beim Umschalten erhalten.
+- Nicht gewählte Chips im Blatt heben sich kaum ab (gemessen 1,15:1 hell, 1,08:1 dunkel; gemeinsamer Baustein, betrifft alle Blätter): Entscheidung fürs Design-System, vor dem Bau klären.
+- Blatt als `dialog` ohne `aside`, Meldungen nur beim Zustandswechsel ansagen, Fokus kreist im Blatt (die App hat dafür eigene Bausteine).
+- Tippflächen der Knöpfe an der Karte: 44 px wie bei den Lieferzonen oder 52 px — Auslegung festlegen.
+- Von Hand zu prüfen: Screenreader, 200 % Zoom, Kontrastdesign von Windows.
+- Design-System „fluvo Fokus“ und Prototyp haben den Chip-Rand noch nicht (App: 1 px `--color-ink-2`); nachziehen, damit Entwurf und App übereinstimmen.
+- Kein axe-Lauf in `apps/web-staff` (Werkzeug nicht installiert; neue Abhängigkeit braucht Sirats Ja).
+- Die App behandelt `409 request_in_progress` (mit `Retry-After`) als wiederholbar, nicht als endgültige Ablehnung; eine `incomplete`-ID ohne Listeneintrag zeigt sie als „nicht lesbares Angebot — entfernen“.
+
+## Team
+
+| Reihenfolge | Agent / Skill | Wofür |
+|---|---|---|
+| 1 | `tdd-guide` + Skills `fluvo-design-system`, `fluvo-offline-pwa`, `fluvo-accessibility` | Tests zuerst, Umsetzung |
+| 2 | `code-reviewer`, `react-reviewer`, `a11y-architect` | Prüfen |
+| 3 | `e2e-runner` | Ablauf anlegen → Annahme → ausschalten |
+
+## Schritte
+
+Plan vom `planner` (2026-11-18).
+
+1. ✅ API-Anbindung, Ansicht und Kachel.
+2. ✅ Liste mit allen Zuständen und An-/Ausschalten — geprüft: `code-reviewer`, `react-reviewer` (zweimal), `a11y-architect`, keine Blocker. Server liefert die Gerichte der Warnung mit (`not_cheaper_items`). Eigener Commit: Rand für nicht gewählte Chips im ganzen Inhaber-Bereich. **Ungeprüft: Aussehen im Browser** (kein Start der App im Arbeitsordner ohne Umgebungsdatei).
+3. Blatt mit Grundfeldern, an/aus, Entfernen.
+4. Auswahl der Gerichte.
+5. Ablehnungen am Feld, Ende-zu-Ende-Test.
+
+Größe: rund 1.600–1.800 Zeilen; 3–4 Arbeitstage.
+
+## Arbeitszyklus
+
+- [x] 1 · Planen — Plan vom `planner`; **Sirat am 2026-11-18: ohne Freigabe bauen**
+- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
+- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
+- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
+- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
+- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+
+## Braucht von Sirat
+
+- Vorführung am Ende des Pakets.
+
+## Ergebnis
+
+—

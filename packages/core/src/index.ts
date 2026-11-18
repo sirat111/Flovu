@@ -86,6 +86,19 @@ export {
   type SetMenuItemSinglePriceResult,
   type AssignMenuItemPriceSizeResult,
 } from './menu-size-commands.js';
+// Tagespreis-Angebote pflegen (ADR 0065)
+export {
+  createOffer,
+  setOfferActive,
+  archiveOffer,
+  type CreateOfferResult,
+  type SetOfferActiveResult,
+  type ArchiveOfferResult,
+} from './offer-commands.js';
+export { updateOffer, type UpdateOfferResult } from './update-offer.js';
+export { readOwnerOffers } from './offer-owner-reads.js';
+// Derselbe Idempotenz-Schluessel gleichzeitig in zwei Anfragen; die HTTP-Schicht meldet ihn als Konflikt.
+export { ConcurrentKeyUseError } from './concurrent-key-use.js';
 export {
   createMenuChoiceGroup,
   renameMenuChoiceGroup,
@@ -148,6 +161,7 @@ export {
   type OrderLineInput,
   type OrderLineOption,
   type OrderLineRemoval,
+  type OrderLineOffer,
   type FrozenOrderLine,
   type FrozenOrder,
 } from './order-pricing.js';

@@ -129,7 +129,7 @@ describe('previewOrder — a manually set total', () => {
     const body = delivery(a, 2000);
     const result = await preview(a, body);
     const quote = await withTenant(a.tenantId, (tx) =>
-      quoteOrder(tx, draft(delivery(a)), 'Europe/Berlin', TUESDAY_NOON_BERLIN),
+      quoteOrder(tx, draft(delivery(a)), 'Europe/Berlin', TUESDAY_NOON_BERLIN, '04:00'),
     );
     expect(result.quote).toEqual(quote);
   });

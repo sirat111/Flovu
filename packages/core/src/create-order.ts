@@ -9,12 +9,11 @@ import {
   type MinimumOrderWaiver,
   type OrderStatus,
 } from '@fluvo/schemas';
-import { businessDateFor } from './business-date.js';
 import { isBusinessDayClosedForNewOrders } from './business-day-gate.js';
 import type { Clock, IdSource } from './deps.js';
 import { positionNotesFromItems } from './order-item-notes.js';
-import { createOrderVerdict, quoteOrder } from './order-quote.js';
-import { isOnRaster, rasterOf, requestedScheduleOf } from './order-time.js';
+import { createOrderVerdict, quoteOrderGoods } from './order-quote.js';
+import { isOnRaster, orderBusinessDateOf, rasterOf, requestedScheduleOf } from './order-time.js';
 import { revisionLinesFrom, writeOrderRevision } from './order-revision-write.js';
 import { assertRecorded, isUniqueViolation, TENANT } from './sql-helpers.js';
 
@@ -71,6 +70,19 @@ async function nextOrderNumber(tx: Tx): Promise<string> {
   return String(row.next_order_number);
 }
 
+async function readTenantSettings(tx: Tx): Promise<TenantSettingsRow> {
+  const tenantRes = await tx.execute<TenantSettingsRow>(
+    sql`select timezone, business_day_cutoff, delivery_time_step_minutes, delivery_time_max_minutes,
+               pickup_time_step_minutes, pickup_time_max_minutes
+          from tenants where id = ${TENANT}`,
+  );
+  const tenant = tenantRes.rows[0];
+  if (tenant === undefined) {
+    throw new Error('createOrder: Tenant-Einstellungen nicht lesbar (kein Tenant-Kontext?)');
+  }
+  return tenant;
+}
+
 export async function createOrder(
   tx: Tx,
   input: CreateOrderInput,
@@ -83,15 +95,7 @@ export async function createOrder(
   const existing = await findByIdempotencyKey(tx, data.idempotency_key);
   if (existing !== undefined) return existing;
 
-  const tenantRes = await tx.execute<TenantSettingsRow>(
-    sql`select timezone, business_day_cutoff, delivery_time_step_minutes, delivery_time_max_minutes,
-               pickup_time_step_minutes, pickup_time_max_minutes
-          from tenants where id = ${TENANT}`,
-  );
-  const tenant = tenantRes.rows[0];
-  if (tenant === undefined) {
-    throw new Error('createOrder: Tenant-Einstellungen nicht lesbar (kein Tenant-Kontext?)');
-  }
+  const tenant = await readTenantSettings(tx);
 
   // Erst nach Schema und Replay rechnen: ein spaeter Replay liefert die bestehende Bestellung, auch
   // wenn die Karte sich inzwischen geaendert hat. Ein fehlender Name wird nicht geprueft, er sperrt nie
@@ -103,11 +107,11 @@ export async function createOrder(
     return { ok: false, error: 'invalid_input' };
   }
   const schedule = requestedScheduleOf(data.requested_time, tenant.timezone, now);
-  // Geschaeftstag einer Vorbestellung ist der Tag der Wunschzeit (K3, Faelligkeit).
   const requestedAt = schedule.kind === 'at' ? schedule.instant : null;
-  const businessDate = businessDateFor(
-    requestedAt ?? now,
+  const businessDate = orderBusinessDateOf(
+    schedule,
     tenant.timezone,
+    now,
     tenant.business_day_cutoff,
   );
   // Vor Rechnung und Urteil: Ein abgeschlossener Tag nimmt nichts mehr an, was auch immer bestellt wird
@@ -117,7 +121,9 @@ export async function createOrder(
   }
   // Ob der Akteur die Ausnahmen geben darf, hat das Schema schon geprueft (nur eine Person).
   const waive = data.order_type === 'delivery' && data.waive_minimum_order === true;
-  const verdict = createOrderVerdict(await quoteOrder(tx, data, tenant.timezone, now), {
+  // Derselbe Geschaeftstag fuer Tor, Preis und `orders.business_date` (ADR 0065 Punkt 5).
+  const { quote, goods } = await quoteOrderGoods(tx, data, tenant.timezone, now, businessDate);
+  const verdict = createOrderVerdict(quote, {
     ...(waive ? { waiveMinimumOrder: true } : {}),
     ...(data.manual_total_cents === undefined ? {} : { manualTotalCents: data.manual_total_cents }),
     ...(schedule.kind === 'past' ? { requestedTimePast: true } : {}),
@@ -135,6 +141,9 @@ export async function createOrder(
     throw new Error('createOrder: Bestellart des Urteils weicht von der Eingabe ab');
   }
   const frozen = verdict.order;
+  // Geschrieben werden die eingefrorenen Waren derselben Rechnung: Nur sie tragen den Angebotsstand je Position
+  // (ADR 0065 Punkt 4). Ein angenommenes Urteil ohne bepreiste Waren hiesse, der Code ist falsch.
+  if (!goods.ok) throw new Error('createOrder: angenommenes Urteil ohne bepreiste Waren');
   const terms = verdict.order_type === 'delivery' ? verdict.terms : undefined;
   const address = data.order_type === 'delivery' ? data.delivery_address : undefined;
   // FA-05 Ausnahme 4b: nur im Ereignis protokolliert, nie in `orders`. Person, Uhrzeit und Bestellung
@@ -189,7 +198,7 @@ export async function createOrder(
       await writeOrderRevision(sp, deps, {
         orderId,
         revision: 1,
-        lines: revisionLinesFrom(frozen.lines),
+        lines: revisionLinesFrom(goods.order.lines),
         positionNotes,
         orderType: data.order_type,
         subtotalCents: frozen.subtotal_cents,

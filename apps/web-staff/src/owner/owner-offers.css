@@ -1,0 +1,138 @@
+/* Angebote nach dem Prototyp (prototyp/shared/inhaber.css, Abschnitt „Angebot als Karte“), Handy zuerst, nur Tokens.
+   Alles unter `.owner-page`, weil das Stylesheet nach dem Laden im Dokument bleibt. */
+
+.owner-page .ocards {
+  display: grid;
+  gap: var(--space-2);
+}
+/* Die Karte ist Bezugsgröße für ihre Werte: schmal stehen sie untereinander (unten). */
+.owner-page .ocard {
+  container-type: inline-size;
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+}
+.owner-page .ocard__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+.owner-page .ocard__name {
+  min-width: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  overflow-wrap: anywhere;
+}
+/* Zustand als Wort mit Symbol auf eigener Fläche; Farbe trägt nichts allein. */
+.owner-page .ocard__state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+}
+.owner-page .ocard__state .icon {
+  width: var(--text-md);
+  height: var(--text-md);
+}
+.owner-page .ocard__state--warn {
+  color: var(--color-attention);
+}
+.owner-page .ocard__price {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+}
+.owner-page .ocard__price span {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+  color: var(--color-ink-2);
+}
+.owner-page .ocard__vals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+}
+.owner-page .ocard__wide {
+  grid-column: 1 / -1;
+}
+.owner-page .ocard__vals dt {
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+  overflow-wrap: break-word;
+}
+/* Getrennt wird nur ein Wort, das allein nicht in die Zeile passt; kurze Werte brechen an Leerzeichen. */
+.owner-page .ocard__vals dd {
+  margin: 0;
+  font-weight: var(--weight-semibold);
+  overflow-wrap: break-word;
+}
+@container (max-width: 400px) {
+  .owner-page .ocard__vals {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.owner-page .ocard .note {
+  padding: var(--space-3) var(--space-4);
+}
+/* Knöpfe an der Karte: Der Schalter steht allein in seiner Karte, nicht in einer Zeile, also das volle Tippziel; auf
+   der Nebenfläche eine eigene Fläche. */
+.owner-page .ocard__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.owner-page .ocard__acts .btn {
+  min-height: var(--target-min);
+  padding: 0 var(--space-4);
+}
+.owner-page .ocard__acts .btn:not([aria-disabled='true']) {
+  background: var(--color-surface);
+}
+.owner-page .ocard__acts .btn:not([aria-disabled='true']):hover {
+  background: var(--color-surface-3);
+}
+/* Gesperrt auf der Nebenfläche: Rand statt gleicher Fläche, damit der Knopf als Knopf erkennbar bleibt. Für die
+   Linienstärke gibt es kein Token (wie beim Fokus-Umriss, Q81). */
+.owner-page .ocard__acts .btn[aria-disabled='true']:not(:focus-visible) {
+  outline: 2px solid var(--color-ink-3);
+  outline-offset: -2px;
+}
+@media (forced-colors: active) {
+  .owner-page .ocard__state {
+    outline: 1px solid CanvasText;
+  }
+}
+/* Tablet quer wie im Prototyp: zwei Spalten. Die Karten füllen Zeile für Zeile, so bleibt die Reihenfolge beim Lesen
+   und mit der Tastatur dieselbe. */
+@media (min-width: 1024px) {
+  .owner-page .ocards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+
+/* Solange die Meldung unten steht, verdeckt sie keinen fokussierten Knopf: Das Dokument rollt ihn über sie (Abstand wie
+   die Leiste in styles.css plus die Meldung mit bis zu zwei Zeilen). Der Platz unten dafür steht immer bereit, nicht
+   nur während der Meldung — sonst spränge die Seite, wenn sie verschwindet. Der Fokus-Umriss (3 px Linie, 3 px
+   Abstand) hat noch kein Token (Q81). */
+html:has(.owner-offers-page .toast) {
+  scroll-padding-bottom: calc(
+    var(--target-min) + var(--space-2) + 3 * var(--space-3) + env(safe-area-inset-bottom, 0px) + 2 *
+      var(--space-3) + 2 * var(--text-sm) * var(--leading-normal) + 3px + 3px
+  );
+}
+.owner-offers-page .page {
+  padding-bottom: calc(
+    var(--space-7) + 2 * var(--space-3) + 2 * var(--text-sm) * var(--leading-normal)
+  );
+}

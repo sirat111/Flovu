@@ -1,4 +1,5 @@
 import type {
+  BusinessDate,
   OrderType,
   RequestedTime,
   RequestedTimeDraft,
@@ -122,7 +123,8 @@ export function clockIn(instant: Date, timezone: string): string {
 
 export type RequestedSchedule =
   | { readonly kind: 'none' }
-  | { readonly kind: 'time_missing' }
+  // Das gewaehlte Datum reist mit, damit der Geschaeftstag der Vorschau ohne die Eingabe bestimmbar ist.
+  | { readonly kind: 'time_missing'; readonly date: BusinessDate }
   | { readonly kind: 'past' }
   | { readonly kind: 'at'; readonly instant: Date };
 
@@ -135,9 +137,24 @@ export function requestedScheduleOf(
 ): RequestedSchedule {
   if (requested === undefined) return { kind: 'none' };
   if (requested.date < businessDateFor(now, timezone, '00:00')) return { kind: 'past' };
-  if (requested.time === null) return { kind: 'time_missing' };
+  if (requested.time === null) return { kind: 'time_missing', date: requested.date };
   const instant = requestedInstantOf({ date: requested.date, time: requested.time }, timezone);
   return instant.getTime() <= now.getTime() ? { kind: 'past' } : { kind: 'at', instant };
+}
+
+// Der Geschaeftstag einer Bestellung: `orders.business_date` und der Tag, nach dem ein Tagespreis gilt (ADR 0065
+// Punkt 5). Eine Vorbestellung zaehlt zum Tag ihrer Wunschzeit (K3, Faelligkeit); solange in der Vorschau nur das
+// Datum gewaehlt ist, zaehlt dieses Datum. Ohne gueltige Wunschzeit der laufende Tag — eine vergangene Wunschzeit
+// wird abgelehnt, das Tor des Tagesabschlusses prueft dann den laufenden Tag.
+export function orderBusinessDateOf(
+  schedule: RequestedSchedule,
+  timezone: string,
+  now: Date,
+  cutoff: string,
+): BusinessDate {
+  if (schedule.kind === 'at') return businessDateFor(schedule.instant, timezone, cutoff);
+  if (schedule.kind === 'time_missing') return schedule.date;
+  return businessDateFor(now, timezone, cutoff);
 }
 
 // Was die Annahme zu Datum und Uhrzeit liest. Die Uhrzeit entscheidet: Auch an einem Tag ohne eigenes Fenster

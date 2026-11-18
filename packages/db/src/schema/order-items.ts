@@ -10,6 +10,7 @@ import {
   unique,
   uuid,
 } from 'drizzle-orm/pg-core';
+import { offers } from './offers.js';
 import { orders } from './orders.js';
 import { tenants } from './tenants.js';
 
@@ -48,12 +49,23 @@ export const orderItems = pgTable(
     // nachrechenbar, ohne die Kappungsregel erneut auszufuehren.
     creditCents: integer('credit_cents').notNull().default(0),
     lineTotalCents: integer('line_total_cents').notNull(),
+    // Angebotsstand zum Bestellzeitpunkt (ADR 0065 Punkt 4), NULL ohne Angebot. `unit_price_cents` ist dann der
+    // Angebotspreis, `list_price_cents` der Kartenpreis der Variante; der Name ist eine Kopie, damit eine spaetere
+    // Aenderung oder Archivierung des Angebots die Zeile nicht erreicht.
+    offerId: uuid('offer_id'),
+    offerNameSnapshot: text('offer_name_snapshot'),
+    listPriceCents: integer('list_price_cents'),
   },
   (t) => [
     foreignKey({ columns: [t.tenantId], foreignColumns: [tenants.id] }),
     foreignKey({
       columns: [t.tenantId, t.orderId],
       foreignColumns: [orders.tenantId, orders.id],
+    }),
+    foreignKey({
+      name: 'order_items_tenant_offer_fk',
+      columns: [t.tenantId, t.offerId],
+      foreignColumns: [offers.tenantId, offers.id],
     }),
     unique('order_items_tenant_order_revision_position_uq').on(
       t.tenantId,
@@ -69,5 +81,20 @@ export const orderItems = pgTable(
     check('order_items_credit_cents_ck', sql`credit_cents >= 0`),
     check('order_items_revision_ck', sql`revision > 0`),
     check('order_items_position_no_ck', sql`position_no > 0`),
+    // Ein Angebotsstand ist nur ganz eine Aussage: Angebot, Name und Kartenpreis gemeinsam oder keines.
+    check(
+      'order_items_offer_snapshot_ck',
+      sql`(offer_id is null) = (offer_name_snapshot is null)
+        and (offer_id is null) = (list_price_cents is null)`,
+    ),
+    // Ein Angebot wirkt nur unter dem Kartenpreis (ADR 0065 Punkt 3); sonst gaelte der Kartenpreis ohne Angebot.
+    check(
+      'order_items_offer_price_ck',
+      sql`list_price_cents is null or unit_price_cents < list_price_cents`,
+    ),
+    check(
+      'order_items_offer_name_ck',
+      sql`offer_name_snapshot is null or btrim(offer_name_snapshot) <> ''`,
+    ),
   ],
 );

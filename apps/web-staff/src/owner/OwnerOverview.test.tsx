@@ -151,6 +151,7 @@ function renderOverview(
   const onShowMenu = vi.fn();
   const onShowClosing = vi.fn();
   const onShowZones = vi.fn();
+  const onShowOffers = vi.fn();
   const onShowHours = vi.fn();
   const onShowStaff = vi.fn();
   const onShowLog = vi.fn();
@@ -168,6 +169,7 @@ function renderOverview(
       now={() => NOW}
       onShowMenu={onShowMenu}
       onShowClosing={onShowClosing}
+      onShowOffers={onShowOffers}
       onShowZones={onShowZones}
       onShowHours={onShowHours}
       onShowStaff={onShowStaff}
@@ -184,6 +186,7 @@ function renderOverview(
     onShowOrder,
     onShowMenu,
     onShowClosing,
+    onShowOffers,
     onShowZones,
     onShowHours,
     onShowStaff,
@@ -334,6 +337,7 @@ describe('OwnerOverview: Tageszahlen', () => {
         now={() => NOW}
         onShowMenu={() => undefined}
         onShowClosing={() => undefined}
+        onShowOffers={() => undefined}
         onShowZones={() => undefined}
         onShowHours={() => undefined}
         onShowStaff={() => undefined}
@@ -375,6 +379,21 @@ describe('OwnerOverview: Bereiche', () => {
 
     fireEvent.click(tile, { button: 0 });
     expect(onShowClosing).toHaveBeenCalledWith(null);
+  });
+
+  it('führt über die Kachel nach der Speisekarte zu den Angeboten', () => {
+    const { onShowOffers } = renderOverview(dayApi({ status: 'ok', summary: OPEN_DAY }));
+    const areas = screen.getByRole('region', { name: 'Einstellen' });
+    const tile = within(areas).getByRole('link', { name: /^Angebote/ });
+    expect(tile.getAttribute('href')).toBe('/inhaber/angebote');
+    expect(tile.textContent).toContain('Tagespreise');
+    const names = within(areas)
+      .getAllByRole('link')
+      .map((link) => link.querySelector('b')?.textContent);
+    expect(names.indexOf('Angebote')).toBe(names.indexOf('Speisekarte') + 1);
+
+    fireEvent.click(tile, { button: 0 });
+    expect(onShowOffers).toHaveBeenCalledTimes(1);
   });
 
   it('führt über die Kachel zu den Lieferzonen', () => {
@@ -422,7 +441,7 @@ describe('OwnerOverview: Bereiche', () => {
   it('zeigt nur noch KI und Annahmestopp als „Noch nicht da“, ohne Link', () => {
     renderOverview(dayApi({ status: 'ok', summary: OPEN_DAY }));
     const areas = screen.getByRole('region', { name: 'Einstellen' });
-    expect(within(areas).getAllByRole('link')).toHaveLength(6);
+    expect(within(areas).getAllByRole('link')).toHaveLength(7);
     const tile = within(areas).getByText('KI und Annahmestopp').closest('.tile');
     expect(tile?.textContent).toContain('Noch nicht da');
   });

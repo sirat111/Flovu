@@ -390,6 +390,7 @@ describe('size commands', () => {
           },
           'Europe/Berlin',
           TUESDAY_NOON_BERLIN,
+          '04:00',
         ),
       );
       expect(quote.goods).toMatchObject({ ok: true, subtotal_cents: 1890 + 250 });
@@ -488,6 +489,7 @@ describe('size commands', () => {
           },
           'Europe/Berlin',
           TUESDAY_NOON_BERLIN,
+          '04:00',
         ),
       );
       expect(quote.goods).toMatchObject({ ok: false, error: 'not_found', item_index: 0 });

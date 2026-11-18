@@ -18,7 +18,15 @@ import {
   type OrderingMenuItem,
 } from '@fluvo/schemas';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { OfferPricing } from '../src/offer-pricing.js';
 import { resolveOrderLines } from '../src/order-lines.js';
+
+// Diese Pruefung fragt, ob eine Position angenommen wird, nicht was sie kostet: ohne Angebote, also zum Kartenpreis.
+// Tag und Bestellart sind fest, sie wirken ohne Angebot nicht.
+const NO_OFFERS: OfferPricing = {
+  offers: [],
+  on: { business_date: '2026-10-06', order_type: 'pickup' },
+};
 
 // Zutaten auf der Karte zum Bestellen (ADR 0049 Punkt 6): je Gericht in ihrer Reihenfolge, archivierte
 // fehlen, eine kaputt gepflegte fällt einzeln heraus und nennt nur ID und Grund. Zwei-Tenant-Fall: dieselben
@@ -154,14 +162,18 @@ describe('readOrderingMenu with ingredients', () => {
     const variantId = itemOf(menu, a.itemId)?.variants[0]?.id ?? '';
     for (const ingredient of all) {
       const resolved = await withTenant(a.tenantId, (tx) =>
-        resolveOrderLines(tx, [
-          {
-            item_id: a.itemId,
-            variant_id: variantId,
-            quantity: 1,
-            removed_ingredient_ids: [ingredient],
-          },
-        ]),
+        resolveOrderLines(
+          tx,
+          [
+            {
+              item_id: a.itemId,
+              variant_id: variantId,
+              quantity: 1,
+              removed_ingredient_ids: [ingredient],
+            },
+          ],
+          NO_OFFERS,
+        ),
       );
       expect(resolved.ok, ingredient).toBe(offered.has(ingredient));
     }

@@ -129,8 +129,8 @@ async function planSizeMove(
 // Sperrt erst die Karte, dann Quell- und Zielkategorie, alles geteilt und die Kategorien nach ID (Gesamtordnung Karte →
 // Kategorien nach ID). Die Karte zuerst: Das Verschieben einer Kategorie haelt sie exklusiv und nummeriert die
 // Kategorien in neuer Reihenfolge, nicht nach ID; ohne sie stuende ein Kreis offen. `false`: eine Kategorie unbekannt,
-// fremd oder entfernt.
-async function lockCategories(tx: Tx, ids: readonly string[]): Promise<boolean> {
+// fremd oder entfernt. Auch das Anlegen eines Angebots sperrt so.
+export async function lockCategories(tx: Tx, ids: readonly string[]): Promise<boolean> {
   await tx.execute(sql`select id from menus where tenant_id = ${TENANT} for share`);
   for (const id of [...new Set(ids)].sort()) {
     if (!(await lockOpenCategory(tx, id))) return false;

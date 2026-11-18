@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ActorSchema } from './actor.js';
 import { IdempotencyKeySchema } from './idempotency-key.js';
+import { CONTROL_OR_FORMAT } from './text-rules.js';
 import { UserRoleSchema } from './user-role.js';
 
 // Kategorien der Karte (FA-12): anlegen, umbenennen, verschieben und leer entfernen, nur der Inhaber. Rolle und Akteur
@@ -9,9 +10,6 @@ import { UserRoleSchema } from './user-role.js';
 export const MAX_MENU_CATEGORY_NAME_LENGTH = 50;
 // Mehr Kategorien hat keine Karte; die Grenze haelt die Position klein.
 export const MAX_MENU_CATEGORY_POSITION = 999;
-
-// Steuer- und Formatzeichen (Zeilenumbruch, Nullbreite, Nullbyte) haben in einer Ueberschrift nichts verloren.
-const CONTROL_OR_FORMAT = /[\p{Cc}\p{Cf}]/u;
 
 // Eindeutig ist der Name je Restaurant ohne Gross/klein (Unique-Index aus Migration 0030). Damit „Dessert",
 // „ Dessert " und „Des  sert" nicht als drei Namen durchgehen, wird hier vereinheitlicht: Leerraum am Rand weg, innen

@@ -560,6 +560,7 @@ describe('ingredient commands', () => {
           },
           'Europe/Berlin',
           TUESDAY_NOON_BERLIN,
+          '04:00',
         ),
       );
       expect(quote.goods).toMatchObject({ ok: false, error: 'not_found', item_index: 0 });

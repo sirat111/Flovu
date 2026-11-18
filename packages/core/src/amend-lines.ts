@@ -6,6 +6,8 @@ import {
   type RejectedGoods,
 } from '@fluvo/schemas';
 import { carriedQuantityNeedsDish, mayCarryQuantity } from './carried-quantity-rule.js';
+import type { OfferDay } from './offer-pricing.js';
+import { readDailyPriceOffers } from './offer-reads.js';
 import { resolveOrderLines, type OrderLinesResult } from './order-lines.js';
 import {
   computedTotalOf,
@@ -13,15 +15,15 @@ import {
   type FrozenOrder,
   type FrozenOrderLine,
 } from './order-pricing.js';
-import type { RevisionLine } from './order-revision-write.js';
+import { frozenOfferOf, type RevisionLine } from './order-revision-write.js';
 import { includedTax, priceLine } from './price.js';
 import { TENANT } from './sql-helpers.js';
 
 // Positionen einer geaenderten Bestellung (ADR 0022, Nachtrag 2026-11-13): Eine uebernommene Position ist die
 // eingefrorene Zeile der gueltigen Fassung, wortgleich kopiert und nie gegen die Karte aufgeloest; nur Menge und
 // Betrag der Zeile folgen der Eingabe. Jede andere Position wird wie beim Anlegen gegen die aktuelle Karte
-// aufgeloest. Speichern (`amendOrder`) und Vorschau (`previewAmendment`) rechnen beide hier, damit sie nie
-// verschiedene Summen nennen.
+// aufgeloest, mit dem Tagespreis am Geschaeftstag der Bestellung (ADR 0065 Punkt 5). Speichern (`amendOrder`) und
+// Vorschau (`previewAmendment`) rechnen beide hier, damit sie nie verschiedene Summen nennen.
 
 type ItemRow = {
   position_no: string | number;
@@ -37,6 +39,9 @@ type ItemRow = {
   removals_snapshot: unknown;
   credit_cents: string | number;
   line_total_cents: string | number;
+  offer_id: string | null;
+  offer_name_snapshot: string | null;
+  list_price_cents: string | number | null;
 };
 
 // Tenant, Bestellung und Fassung binden die Abfrage: Eine Zeile einer anderen Bestellung oder eines anderen
@@ -49,7 +54,7 @@ export async function readRevisionLines(
   const res = await tx.execute<ItemRow>(sql`
     select position_no, item_name_snapshot, item_number_snapshot, variant_name_snapshot, quantity,
            unit_price_cents, tax_rate, tax_cents, choices_snapshot, options_snapshot, removals_snapshot, credit_cents,
-           line_total_cents
+           line_total_cents, offer_id, offer_name_snapshot, list_price_cents
       from order_items
      where tenant_id = ${TENANT} and order_id = ${orderId} and revision = ${revision}
      order by position_no
@@ -68,6 +73,12 @@ export async function readRevisionLines(
     removals_snapshot: r.removals_snapshot,
     credit_cents: Number(r.credit_cents),
     line_total_cents: Number(r.line_total_cents),
+    offer: frozenOfferOf({
+      offer_id: r.offer_id,
+      offer_name_snapshot: r.offer_name_snapshot,
+      list_price_cents: r.list_price_cents,
+      unit_price_cents: Number(r.unit_price_cents),
+    }),
   }));
 }
 
@@ -109,6 +120,8 @@ function carriedLineOf(row: RevisionLine, quantity: number): FrozenOrderLine {
     options_snapshot: SNAPSHOT.options_snapshot.parse(row.options_snapshot),
     removals_snapshot: SNAPSHOT.removals_snapshot.parse(row.removals_snapshot),
     credit_cents: row.credit_cents,
+    // Der Angebotsstand bleibt wortgleich (ADR 0065 Punkt 5).
+    ...(row.offer === null ? {} : { offer: row.offer }),
   };
 }
 
@@ -179,11 +192,15 @@ function firstRejectionOf(
   return first;
 }
 
+// `on`: der gespeicherte Geschaeftstag der Bestellung (`orders.business_date`, nie die Uhr) und die Bestellart nach
+// der Aenderung. So kostet eine nachgereichte Pizza, was sie am Tag der Bestellung gekostet haette, gleich wann
+// geaendert wird.
 export async function resolveAmendLines(
   tx: Tx,
   orderId: string,
   revision: number,
   requests: readonly AmendLineRequest[],
+  on: OfferDay,
 ): Promise<AmendLinesResult> {
   const carried = requests.filter((request): request is Carried => request.kind === 'carried');
   const frozen = new Map<number, RevisionLine>();
@@ -204,7 +221,11 @@ export async function resolveAmendLines(
     pricedAt.push(index);
     pricedItems.push(request.item);
   });
-  const priced = await resolveOrderLines(tx, pricedItems);
+  // Einmal je Rechnung gelesen, nicht je Position, und gar nicht, wenn nichts neu bepreist wird. Uebernommene Zeilen
+  // fragen die Angebote nie: Sie behalten ihren eingefrorenen Preis, auch wenn das Angebot inzwischen aus, teurer oder
+  // entfernt ist oder die neue Bestellart nicht mehr erlaubt.
+  const offers = pricedItems.length === 0 ? [] : await readDailyPriceOffers(tx);
+  const priced = await resolveOrderLines(tx, pricedItems, { offers, on });
   const kept = await carryLines(tx, requests, frozen);
 
   if (!priced.ok || !kept.ok) return firstRejectionOf(priced, pricedAt, kept);

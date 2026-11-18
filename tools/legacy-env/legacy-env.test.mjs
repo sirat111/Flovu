@@ -143,6 +143,7 @@ const ENTRIES = [
   'apps/api/ops/streets-import.ts',
   'apps/api/demo/demo.ts',
   'apps/api/demo/demo-meldeweg.ts',
+  'apps/api/demo/demo-angebote.ts',
   'apps/api/seed/seed.ts',
   'packages/db/drizzle.config.ts',
   'apps/web-staff/vite.config.ts',

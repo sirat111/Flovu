@@ -320,6 +320,13 @@ export function MinusIcon() {
   return <LineIcon d="M5 12h14" />;
 }
 
+// Preisschild wie im Prototyp (`tag`), das Loch als Kreis aus zwei Bögen.
+export function TagIcon() {
+  return (
+    <LineIcon d="M3 12.5V4h8.5L21 13.5 13.5 21 3 12.5ZM6 8.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0" />
+  );
+}
+
 export function TrashIcon() {
   return <LineIcon d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6" />;
 }

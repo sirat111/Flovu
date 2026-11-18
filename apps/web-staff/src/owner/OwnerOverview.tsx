@@ -16,11 +16,12 @@ import {
   OfflineIcon,
   PhoneIcon,
   PinIcon,
+  TagIcon,
   UsersIcon,
 } from '../icons';
 import { withoutReload } from '../link-click';
 import { formatBusinessDay, formatCents, formatClock } from '../orders/format';
-import { pathForOwnerOrder, pathForOwnerView } from '../view-url';
+import { pathForOwnerOrder, pathForOwnerView, type OwnerView } from '../view-url';
 import { openingNowText } from './opening-now';
 import { IncompleteOrdersNotes } from './IncompleteOrdersNotes';
 import {
@@ -51,6 +52,7 @@ export interface OwnerOverviewProps {
   readonly onShowMenu: () => void;
   // `null`: heute; sonst ein nicht abgeschlossener Vortag.
   readonly onShowClosing: (day: string | null) => void;
+  readonly onShowOffers: () => void;
   readonly onShowZones: () => void;
   readonly onShowHours: () => void;
   readonly onShowStaff: () => void;
@@ -90,7 +92,7 @@ interface MissingArea {
   readonly icon: ReactNode;
 }
 
-// Reihenfolge wie im Prototyp: Tagesabschluss, Speisekarte, Lieferzonen, Öffnungszeiten, Mitarbeiter und Geräte,
+// Reihenfolge wie im Prototyp: Tagesabschluss, Speisekarte, Angebote, Lieferzonen, Öffnungszeiten, Mitarbeiter und Geräte,
 // KI und Annahmestopp, Protokoll.
 const KI_AREA: MissingArea = { title: 'KI und Annahmestopp', icon: <PhoneIcon /> };
 
@@ -106,6 +108,32 @@ function MissingTile({ area }: { readonly area: MissingArea }) {
         <span>{NOT_YET}</span>
       </span>
     </div>
+  );
+}
+
+// Kachel, die zu einer Seite des Bereichs führt; ein gewöhnlicher Klick wechselt ohne Neuladen.
+function LinkTile({
+  view,
+  icon,
+  title,
+  sub,
+  onShow,
+}: {
+  readonly view: OwnerView;
+  readonly icon: ReactNode;
+  readonly title: string;
+  readonly sub: string;
+  readonly onShow: () => void;
+}) {
+  return (
+    <a className="tile" href={pathForOwnerView(view)} onClick={withoutReload(onShow)}>
+      {icon}
+      <span className="tile__text">
+        <b>{title}</b>
+        <span>{sub}</span>
+      </span>
+      <ChevronIcon className="icon" />
+    </a>
   );
 }
 
@@ -194,6 +222,7 @@ export function OwnerOverview({
   now = () => new Date(),
   onShowMenu,
   onShowClosing,
+  onShowOffers,
   onShowZones,
   onShowHours,
   onShowStaff,
@@ -484,63 +513,50 @@ export function OwnerOverview({
                 </span>
                 <ChevronIcon className="icon" />
               </a>
-              <a
-                className="tile"
-                href={pathForOwnerView('menu')}
-                onClick={withoutReload(onShowMenu)}
-              >
-                <BookIcon />
-                <span className="tile__text">
-                  <b>Speisekarte</b>
-                  <span>{menu === null ? 'Artikel und Zutaten' : menuSummary(menu)}</span>
-                </span>
-                <ChevronIcon className="icon" />
-              </a>
-              <a
-                className="tile"
-                href={pathForOwnerView('zones')}
-                onClick={withoutReload(onShowZones)}
-              >
-                <PinIcon />
-                <span className="tile__text">
-                  <b>Lieferzonen</b>
-                  <span>Gebiete, Gebühren, Abholzeit</span>
-                </span>
-                <ChevronIcon className="icon" />
-              </a>
-              <a
-                className="tile"
-                href={pathForOwnerView('hours')}
-                onClick={withoutReload(onShowHours)}
-              >
-                <ClockIcon />
-                <span className="tile__text">
-                  <b>Öffnungszeiten</b>
-                  <span>Woche, Urlaub, Feiertage</span>
-                </span>
-                <ChevronIcon className="icon" />
-              </a>
-              <a
-                className="tile"
-                href={pathForOwnerView('staff')}
-                onClick={withoutReload(onShowStaff)}
-              >
-                <UsersIcon />
-                <span className="tile__text">
-                  <b>Mitarbeiter und Geräte</b>
-                  <span>{staff === null ? 'Personen und Geräte' : staffSummary(staff)}</span>
-                </span>
-                <ChevronIcon className="icon" />
-              </a>
+              <LinkTile
+                view="menu"
+                icon={<BookIcon />}
+                title="Speisekarte"
+                sub={menu === null ? 'Artikel und Zutaten' : menuSummary(menu)}
+                onShow={onShowMenu}
+              />
+              {/* Ohne Zahl: Die Übersicht liest die Angebote nicht, wie bei Lieferzonen und Öffnungszeiten. */}
+              <LinkTile
+                view="offers"
+                icon={<TagIcon />}
+                title="Angebote"
+                sub="Tagespreise"
+                onShow={onShowOffers}
+              />
+              <LinkTile
+                view="zones"
+                icon={<PinIcon />}
+                title="Lieferzonen"
+                sub="Gebiete, Gebühren, Abholzeit"
+                onShow={onShowZones}
+              />
+              <LinkTile
+                view="hours"
+                icon={<ClockIcon />}
+                title="Öffnungszeiten"
+                sub="Woche, Urlaub, Feiertage"
+                onShow={onShowHours}
+              />
+              <LinkTile
+                view="staff"
+                icon={<UsersIcon />}
+                title="Mitarbeiter und Geräte"
+                sub={staff === null ? 'Personen und Geräte' : staffSummary(staff)}
+                onShow={onShowStaff}
+              />
               <MissingTile area={KI_AREA} />
-              <a className="tile" href={pathForOwnerView('log')} onClick={withoutReload(onShowLog)}>
-                <LogIcon />
-                <span className="tile__text">
-                  <b>Protokoll</b>
-                  <span>wer was wann geändert hat</span>
-                </span>
-                <ChevronIcon className="icon" />
-              </a>
+              <LinkTile
+                view="log"
+                icon={<LogIcon />}
+                title="Protokoll"
+                sub="wer was wann geändert hat"
+                onShow={onShowLog}
+              />
             </div>
           </section>
           {changes.length === 0 ? null : (

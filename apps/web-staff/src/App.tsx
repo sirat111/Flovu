@@ -9,6 +9,7 @@ import { createOwnerLogApi, type OwnerLogApi } from './api/owner-log';
 import { createOwnerOrderApi, type OwnerOrderApi } from './api/owner-order';
 import { createOwnerStaffApi, type OwnerStaffApi } from './api/owner-staff';
 import { createOwnerMenuApi, type OwnerMenuApi } from './api/owner-menu';
+import { createOwnerOffersApi, type OwnerOffersApi } from './api/owner-offers';
 import { createOwnerZonesApi, type OwnerZonesApi } from './api/owner-zones';
 import { createOwnerHoursApi, type OwnerHoursApi } from './api/owner-hours';
 import { createHealthApi, type HealthApi } from './api/health';
@@ -326,6 +327,8 @@ export interface AppProps {
   readonly ownerDayApi?: OwnerDayApi;
   // Tagesabschluss des Inhabers.
   readonly ownerClosingApi?: OwnerClosingApi;
+  // Tagespreis-Angebote des Inhabers.
+  readonly ownerOffersApi?: OwnerOffersApi;
   // Lieferzonen und Abholzeit des Inhabers.
   readonly ownerZonesApi?: OwnerZonesApi;
   // Öffnungszeiten und Ausnahmen des Inhabers.
@@ -380,6 +383,7 @@ const defaultNewOrderApi = createNewOrderApi(fetch, DEFAULT_TIMEOUT_MS, Date.now
 const defaultOwnerMenuApi = createOwnerMenuApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 const defaultOwnerDayApi = createOwnerDayApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 const defaultOwnerClosingApi = createOwnerClosingApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
+const defaultOwnerOffersApi = createOwnerOffersApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 const defaultOwnerZonesApi = createOwnerZonesApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 const defaultOwnerHoursApi = createOwnerHoursApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 const defaultOwnerStaffApi = createOwnerStaffApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
@@ -454,6 +458,34 @@ export function App(props: AppProps) {
   );
 }
 
+// Die APIs des Inhaberbereichs; ohne Angabe die Standard-APIs.
+function ownerAreaApis(
+  props: Pick<
+    AppProps,
+    | 'ownerMenuApi'
+    | 'ownerDayApi'
+    | 'ownerClosingApi'
+    | 'ownerOffersApi'
+    | 'ownerZonesApi'
+    | 'ownerHoursApi'
+    | 'ownerStaffApi'
+    | 'ownerLogApi'
+    | 'ownerOrderApi'
+  >,
+) {
+  return {
+    api: props.ownerMenuApi ?? defaultOwnerMenuApi,
+    dayApi: props.ownerDayApi ?? defaultOwnerDayApi,
+    closingApi: props.ownerClosingApi ?? defaultOwnerClosingApi,
+    offersApi: props.ownerOffersApi ?? defaultOwnerOffersApi,
+    zonesApi: props.ownerZonesApi ?? defaultOwnerZonesApi,
+    hoursApi: props.ownerHoursApi ?? defaultOwnerHoursApi,
+    staffApi: props.ownerStaffApi ?? defaultOwnerStaffApi,
+    logApi: props.ownerLogApi ?? defaultOwnerLogApi,
+    orderApi: props.ownerOrderApi ?? defaultOwnerOrderApi,
+  };
+}
+
 function AppScreens({
   api = defaultApi,
   ordersApi = defaultOrdersApi,
@@ -463,14 +495,6 @@ function AppScreens({
   newOrderApi = defaultNewOrderApi,
   invitationsApi = defaultInvitationsApi,
   loadOwnerShell = loadOwnerShellChunk,
-  ownerMenuApi = defaultOwnerMenuApi,
-  ownerDayApi = defaultOwnerDayApi,
-  ownerClosingApi = defaultOwnerClosingApi,
-  ownerZonesApi = defaultOwnerZonesApi,
-  ownerHoursApi = defaultOwnerHoursApi,
-  ownerStaffApi = defaultOwnerStaffApi,
-  ownerLogApi = defaultOwnerLogApi,
-  ownerOrderApi = defaultOwnerOrderApi,
   lockClock = systemLockClock,
   orderAmendApi = defaultOrdersApi,
   sessionTicker = defaultSessionTicker,
@@ -483,6 +507,7 @@ function AppScreens({
   snapshots,
   snapshotNotSaved,
   snapshotNotDeleted,
+  ...ownerApis
 }: AppProps & {
   readonly drafts: DraftsStore;
   readonly connection: ConnectionStatus;
@@ -1306,15 +1331,8 @@ function AppScreens({
           session={state.session}
           leave={state.leave}
           load={loadOwnerShell}
-          api={ownerMenuApi}
-          dayApi={ownerDayApi}
-          closingApi={ownerClosingApi}
+          {...ownerAreaApis(ownerApis)}
           ordersApi={ordersApi}
-          zonesApi={ownerZonesApi}
-          hoursApi={ownerHoursApi}
-          staffApi={ownerStaffApi}
-          logApi={ownerLogApi}
-          orderApi={ownerOrderApi}
           connection={connection}
           onLeave={() => void leaveOwner()}
           onSessionExpired={ownerSessionExpired}

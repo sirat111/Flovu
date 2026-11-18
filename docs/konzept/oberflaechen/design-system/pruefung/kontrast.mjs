@@ -65,6 +65,7 @@ const PAIRS = [
   ['color-surface', 'color-ink', 4.5, 'Meldung (Toast)'],
   ['color-focus', 'color-bg', 3, 'Fokus-Umriss auf Grund'],
   ['color-focus', 'color-surface', 3, 'Fokus-Umriss auf Zeile'],
+  ['color-focus', 'color-surface-2', 3, 'Fokus-Umriss auf Karte (Angebote, Lieferzonen)'],
   ['color-error', 'color-surface', 3, 'Rahmen „über der Zeit“'],
   // Bausteine der Eingabe von Hand (AP-039, aufgenommen 2026-10-18)
   ['color-attention', 'color-surface', 4.5, 'Feldwarnung „… leer“, Positionsnotiz, „Gesamtpreis geändert“'],
@@ -75,6 +76,7 @@ const PAIRS = [
   ['color-ink-2', 'color-attention-bg', 4.5, 'Nebentext in gelber Fläche'],
   ['color-info', 'color-attention-bg', 4.5, 'Info-Marke („Vortag“, „Vorbestellung“) in gelber Zeile'],
   ['color-info', 'color-surface-3', 3, 'Auswahl-Umriss Chip im Zonen-Blatt'],
+  ['color-ink-2', 'color-surface', 3, 'Rand nicht gewählter Chip (Inhaber-Bereich)'],
   // Öffnungszeiten (Woche mit Balken, Zeile „heute“)
   ['color-ink-3', 'color-primary-soft', 3, 'Pfeil in der Zeile „heute“'],
   ['color-success', 'color-surface-3', 3, 'Öffnungszeit-Balken auf seiner Spur'],

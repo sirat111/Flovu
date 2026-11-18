@@ -3,7 +3,7 @@ import { HistoryActorKindSchema } from './actor.js';
 import { AllergenSchema, AllergensSchema } from './allergen.js';
 import { DeliveryZoneAreaSchema } from './delivery-zone.js';
 import { AnyDeviceKindSchema } from './device.js';
-import { NonNegativeCentsSchema } from './money.js';
+import { NonNegativeCentsSchema, PositiveCentsSchema } from './money.js';
 import { ClosureKindSchema, TimeOfDaySchema, WeekdaySchema } from './opening-hours.js';
 import { OrderDetailSchema } from './http/order-reads.js';
 import { OrderHistoryEntrySchema, type OrderHistoryEntry } from './http/history-reads.js';
@@ -14,6 +14,7 @@ import { TaxRateSchema } from './tax-rate.js';
 import { UserRoleSchema } from './user-role.js';
 import { VariantMovedSchema } from './menu-size-commands.js';
 import { MenuImportCountsSchema } from './menu-import.js';
+import { OrderTypeSchema } from './order-type.js';
 
 // Protokoll des Inhabers (FA-12, FA-13, FA-17, FA-18, FA-23): wer wann was an Karte, Zeiten, Zonen und Personen
 // geaendert hat, und was an Bestellungen geschah, das der Inhaber nachsehen will: Storno, Aenderung, „nicht
@@ -79,6 +80,10 @@ export const OwnerLogEventTypeSchema = OrderEventTypeSchema.extract([
   'device.revoked',
   'menu_item.price_size_assigned',
   'menu.imported',
+  'menu_offer.created',
+  'menu_offer.updated',
+  'menu_offer.active_changed',
+  'menu_offer.archived',
 ]);
 export type OwnerLogEventType = z.infer<typeof OwnerLogEventTypeSchema>;
 
@@ -135,6 +140,10 @@ export const OWNER_LOG_AREA: Readonly<Record<OwnerLogEventType, OwnerLogArea>> =
   'device.revoked': 'people',
   'menu_item.price_size_assigned': 'menu',
   'menu.imported': 'menu',
+  'menu_offer.created': 'menu',
+  'menu_offer.updated': 'menu',
+  'menu_offer.active_changed': 'menu',
+  'menu_offer.archived': 'menu',
 };
 
 // Die Arten eines Bereichs; ohne Bereich alle Arten des Protokolls.
@@ -245,15 +254,23 @@ export const OrderAmendedPayloadSchema = ManualTotalClearedSchema.extend({
   to_revision: z.number().int().positive(),
 });
 
+// Aus der Anlage eines Angebots braucht die Zeile nur Angebot und Preis; der Anfangsstand bleibt im Ereignis.
+export const OfferCreatedLogPayloadSchema = z.object({
+  offer_id: z.uuid(),
+  price_cents: PositiveCentsSchema,
+});
+
 // `order.incomplete_reviewed` traegt nichts als ein leeres Objekt; ein Nicht-Objekt faellt einzeln heraus.
 export const OrderIncompleteReviewedPayloadSchema = z.object({});
 
 // --- Antwort ------------------------------------------------------------------------------------------------------
-// Namen von Kategorie, Gericht, Groesse, Zutat, Extra, Zone, Person und Geraet stehen so da, wie sie beim Lesen heissen (ADR 0052:
+// Namen von Kategorie, Gericht, Groesse, Zutat, Extra, Angebot, Zone, Person und Geraet stehen so da, wie sie beim Lesen heissen (ADR 0052:
 // gespeichert ist nur die ID). `null`: Es gibt die Zeile nicht mehr. Eine Bestellung nur mit ID und Nummer; keine
 // Kundendaten, keine Betraege, kein Freitext.
 
 const NameSchema = z.string().nullable();
+
+const CountSchema = z.number().int().nonnegative();
 
 const MenuItemEntryShape = { item: NameSchema } as const;
 
@@ -559,6 +576,48 @@ export const OwnerLogChangeSchema = z.discriminatedUnion('type', [
     .strict(),
   // Ein Speisekarten-Import (ADR 0057): nur Anzahlen; der Hash der Quelle bleibt im Ereignis.
   z.object({ type: z.literal('menu.imported'), ...MenuImportCountsSchema.shape }).strict(),
+  // Ein Tagespreis-Angebot (ADR 0065); `offer` heisst wie beim Lesen, auch wenn es inzwischen entfernt ist.
+  z
+    .object({
+      type: z.literal('menu_offer.created'),
+      offer: NameSchema,
+      price_cents: PositiveCentsSchema,
+    })
+    .strict(),
+  // Geaendert: Preis und Geltung nur, wenn geaendert; Gerichte nur als Anzahl je Gericht, nie mit Namen. Ein Gericht,
+  // das im selben Patch geht und in anderer Groesse kommt, zaehlt als `dishes_resized`, nicht als Zu- und Abgang.
+  z
+    .object({
+      type: z.literal('menu_offer.updated'),
+      offer: NameSchema,
+      name_changed: z.boolean(),
+      price: z
+        .object({ from_cents: PositiveCentsSchema, to_cents: PositiveCentsSchema })
+        .strict()
+        .optional(),
+      weekdays: z
+        .object({ from: z.array(WeekdaySchema), to: z.array(WeekdaySchema) })
+        .strict()
+        .optional(),
+      order_types: z
+        .object({ from: z.array(OrderTypeSchema), to: z.array(OrderTypeSchema) })
+        .strict()
+        .optional(),
+      dishes_added: CountSchema,
+      dishes_removed: CountSchema,
+      dishes_resized: CountSchema,
+      exceptions_added: CountSchema,
+      exceptions_removed: CountSchema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('menu_offer.active_changed'),
+      offer: NameSchema,
+      active: z.boolean(),
+    })
+    .strict(),
+  z.object({ type: z.literal('menu_offer.archived'), offer: NameSchema }).strict(),
 ]);
 export type OwnerLogChange = z.infer<typeof OwnerLogChangeSchema>;
 

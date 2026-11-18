@@ -1,5 +1,6 @@
 import type { Tx } from '@fluvo/db';
 import type {
+  BusinessDate,
   CollectCharge,
   DeliveryCharge,
   OrderPreviewError,
@@ -17,8 +18,10 @@ import {
   type DeliveryTermsError,
   type DeliveryTermsResult,
 } from './delivery-terms.js';
+import type { OfferDay } from './offer-pricing.js';
+import { readDailyPriceOffers } from './offer-reads.js';
 import { resolveOpeningState } from './opening-state.js';
-import { requestedScheduleOf } from './order-time.js';
+import { orderBusinessDateOf, requestedScheduleOf } from './order-time.js';
 import { resolveOrderLines, type OrderLinesError } from './order-lines.js';
 import { isAwaitingPlace, MAX_ORDER_TOTAL_CENTS, type Cents } from '@fluvo/schemas';
 import {
@@ -116,11 +119,17 @@ function charge(order: FrozenOrder): Charge {
 export type QuotedGoods = { readonly ok: true; readonly order: FrozenOrder } | RejectedGoods;
 
 // Woher die Waren der Rechnung kommen. Beim Anlegen immer aus der Karte; beim Aendern teils aus den eingefrorenen
-// Zeilen der Bestellung (ADR 0022). Je Position der Eingabe genau eine Zeile in derselben Reihenfolge.
-export type QuotedGoodsSource = (tx: Tx, items: OrderQuoteDraft['items']) => Promise<QuotedGoods>;
+// Zeilen der Bestellung (ADR 0022). Je Position der Eingabe genau eine Zeile in derselben Reihenfolge. `on`: der
+// Geschaeftstag der Bestellung und ihre Bestellart, nach denen ein Tagespreis gilt (ADR 0065 Punkt 5).
+export type QuotedGoodsSource = (
+  tx: Tx,
+  items: OrderQuoteDraft['items'],
+  on: OfferDay,
+) => Promise<QuotedGoods>;
 
-const goodsFromMenu: QuotedGoodsSource = async (tx, items) => {
-  const lines = await resolveOrderLines(tx, items);
+const goodsFromMenu: QuotedGoodsSource = async (tx, items, on) => {
+  const offers = await readDailyPriceOffers(tx);
+  const lines = await resolveOrderLines(tx, items, { offers, on });
   return lines.ok ? { ok: true, order: freezeOrderLines(lines.lines) } : lines;
 };
 
@@ -169,14 +178,23 @@ function quoteDelivery(
   };
 }
 
-export async function quoteOrder(
+// Die Rechnung und die eingefrorenen Waren, aus denen sie entstand. `createOrder` schreibt die Waren, weil nur sie den
+// Angebotsstand je Position tragen; die Rechnung zeigt die Positionen in Beleg-Form.
+export type QuotedOrder = { readonly quote: OrderQuote; readonly goods: QuotedGoods };
+
+// `businessDate`: der Geschaeftstag der Bestellung, nach dem ein Tagespreis gilt (ADR 0065 Punkt 5). Der Aufrufer
+// bestimmt ihn genau einmal und nutzt denselben Wert fuer alles Weitere: `createOrder` fuer das Tor des
+// Tagesabschlusses und `orders.business_date`, `quoteOrder` fuer die Vorschau.
+export async function quoteOrderGoods(
   tx: Tx,
   draft: OrderQuoteDraft,
   timezone: string,
   now: Date,
+  businessDate: BusinessDate,
   goodsOf: QuotedGoodsSource = goodsFromMenu,
-): Promise<OrderQuote> {
+): Promise<QuotedOrder> {
   const schedule = requestedScheduleOf(draft.requested_time, timezone, now);
+  const on: OfferDay = { business_date: businessDate, order_type: draft.order_type };
   const opening =
     schedule.kind === 'none'
       ? await resolveOpeningState(tx, timezone, now)
@@ -185,39 +203,64 @@ export async function quoteOrder(
         : ({ open: true } as const);
   // Abholung und Mitnehmen: offen wie geschlossen dieselbe Rechnung, ohne Zone.
   if (draft.order_type !== 'delivery') {
-    const lines = await goodsOf(tx, draft.items);
-    if (!lines.ok) return { ...opening, order_type: draft.order_type, goods: lines, charge: null };
-    const frozen = lines.order;
+    const goods = await goodsOf(tx, draft.items, on);
+    if (!goods.ok) {
+      return { goods, quote: { ...opening, order_type: draft.order_type, goods, charge: null } };
+    }
+    const frozen = goods.order;
     return {
-      ...opening,
-      order_type: draft.order_type,
-      goods: priced(frozen, draft.items),
-      charge: { kind: 'collect', ...charge(frozen) },
+      goods,
+      quote: {
+        ...opening,
+        order_type: draft.order_type,
+        goods: priced(frozen, draft.items),
+        charge: { kind: 'collect', ...charge(frozen) },
+      },
     };
   }
   if (!opening.open) {
-    const lines = await goodsOf(tx, draft.items);
+    const goods = await goodsOf(tx, draft.items, on);
     return {
-      ...opening,
-      order_type: 'delivery',
-      goods: goodsValue(lines, draft.items),
-      charge: null,
+      goods,
+      quote: {
+        ...opening,
+        order_type: 'delivery',
+        goods: goodsValue(goods, draft.items),
+        charge: null,
+      },
     };
   }
   if (draft.delivery_address === undefined) {
-    const lines = await goodsOf(tx, draft.items);
+    const goods = await goodsOf(tx, draft.items, on);
     return {
-      open: true,
-      order_type: 'delivery',
-      delivery: { awaiting_place: true },
-      goods: goodsValue(lines, draft.items),
-      charge: null,
+      goods,
+      quote: {
+        open: true,
+        order_type: 'delivery',
+        delivery: { awaiting_place: true },
+        goods: goodsValue(goods, draft.items),
+        charge: null,
+      },
     };
   }
   // Lieferteil zuerst, wie bisher in `createOrder`.
   const zone = await resolveDeliveryTerms(tx, draft.delivery_address);
-  const lines = await goodsOf(tx, draft.items);
-  return quoteDelivery(zone, lines, draft.items);
+  const goods = await goodsOf(tx, draft.items, on);
+  return { goods, quote: quoteDelivery(zone, goods, draft.items) };
+}
+
+// `cutoff`: die Tagesgrenze des Restaurants. Bestimmt den Geschaeftstag mit derselben Regel wie `orders.business_date`.
+export async function quoteOrder(
+  tx: Tx,
+  draft: OrderQuoteDraft,
+  timezone: string,
+  now: Date,
+  cutoff: string,
+  goodsOf: QuotedGoodsSource = goodsFromMenu,
+): Promise<OrderQuote> {
+  const schedule = requestedScheduleOf(draft.requested_time, timezone, now);
+  const businessDate = orderBusinessDateOf(schedule, timezone, now, cutoff);
+  return (await quoteOrderGoods(tx, draft, timezone, now, businessDate, goodsOf)).quote;
 }
 
 // Die Codes des Urteils kommen aus dem Schema der Vorschau (eine Definition), einschliesslich des
