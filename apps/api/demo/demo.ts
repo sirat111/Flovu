@@ -272,7 +272,7 @@ async function demoStreetSuggestions(migrator: Parameters<typeof seedTenant>[0])
   heading(
     18,
     'Straßenvorschläge im Adressfeld (nur aus dem eigenen Liefergebiet)',
-    'Beim Tippen einer Straße schlägt fluvo passende Straßen vor — aber nur aus den PLZ, in die das Restaurant liefert. Die Liste hilft nur beim Tippen; ob geliefert wird, entscheidet weiter die Zonen-Prüfung.',
+    'Beim Tippen einer Straße schlägt flovu passende Straßen vor — aber nur aus den PLZ, in die das Restaurant liefert. Die Liste hilft nur beim Tippen; ob geliefert wird, entscheidet weiter die Zonen-Prüfung.',
   );
   // Zwei eigene Restaurants nur mit Liefergebiet, damit der Abschnitt unabhängig von A/B bleibt.
   const gaildorf = await seedTenant(migrator, { name: 'Pizzeria Gaildorf Demo (erfunden)' });
@@ -425,7 +425,7 @@ async function demoItemNumbersAndNotes(migrator: Parameters<typeof seedTenant>[0
   heading(
     19,
     'Artikelnummer, Artikelsuche und Notiz an der Position',
-    'Artikel bekommen eine Nummer wie auf der Speisekarte. Beim Tippen von Nummer oder Name schlägt fluvo passende Artikel vor. Eine Position kann eine kurze Notiz tragen („ohne Zwiebeln") — sie steht an der Bestellung, aber nie im Ereignis-Protokoll.',
+    'Artikel bekommen eine Nummer wie auf der Speisekarte. Beim Tippen von Nummer oder Name schlägt flovu passende Artikel vor. Eine Position kann eine kurze Notiz tragen („ohne Zwiebeln") — sie steht an der Bestellung, aber nie im Ereignis-Protokoll.',
   );
   // Zwei eigene Restaurants, damit der Abschnitt unabhängig von A/B bleibt.
   const nordTenant = await seedTenant(migrator, { name: 'Pizzeria Nord Demo (erfunden)' });
@@ -496,7 +496,7 @@ async function demoItemNumbersAndNotes(migrator: Parameters<typeof seedTenant>[0
     byEszett.length === 1 && byEszett[0]?.item_number === 'P12',
     '„weiss" findet „Weißwein" (ß und ss gelten gleich)',
   );
-  print('   fluvo schlägt nur vor, die Auswahl trifft der Mitarbeiter.');
+  print('   flovu schlägt nur vor, die Auswahl trifft der Mitarbeiter.');
 
   print('\n   (3) Dieselbe Eingabe in „Süd":');
   const sued = await suggestItems(suedTenant.id, '23');
@@ -1013,7 +1013,7 @@ async function main(): Promise<void> {
   const migrator = await connectOrFail(newMigratorClient());
   const app = buildApp({ deps });
   try {
-    print('fluvo — Vorführung: vom leeren Restaurant bis zur ersten Bestellung');
+    print('flovu — Vorführung: vom leeren Restaurant bis zur ersten Bestellung');
     print('='.repeat(78));
 
     await resetDatabase(migrator);
@@ -1368,7 +1368,7 @@ async function main(): Promise<void> {
     heading(
       11,
       'Übergeben ohne Geld und Storno-Versuch',
-      'fluvo kassiert nicht (ADR 0033): Der Mitarbeiter übergibt die Bestellung, das Geld bleibt an der Kasse des Restaurants. Storno aus dem Endzustand darf nur der Inhaber.',
+      'flovu kassiert nicht (ADR 0033): Der Mitarbeiter übergibt die Bestellung, das Geld bleibt an der Kasse des Restaurants. Storno aus dem Endzustand darf nur der Inhaber.',
     );
     await expectStatus('POST /api/orders/:id/advance (übergeben)', 200, () =>
       post(`/api/orders/${orderId}/advance`, staffCookie, { to: 'handed_over' }),
@@ -1436,7 +1436,7 @@ async function main(): Promise<void> {
     // ------------------------------------------------------------------ 14) fluvo kassiert nicht
     heading(
       14,
-      'fluvo kassiert nicht: Kassier-Wege stillgelegt, Tagesabschluss ohne Geld',
+      'flovu kassiert nicht: Kassier-Wege stillgelegt, Tagesabschluss ohne Geld',
       'Seit ADR 0033 bleibt das Geld an der Kasse des Restaurants. Kassieren, Schicht- und Mitarbeiter-Abschluss gibt es über HTTP nicht mehr. Der Tag schließt, sobald keine fällige Bestellung mehr offen ist.',
     );
     const retiredRoutes: ReadonlyArray<readonly [string, string, Record<string, unknown>]> = [

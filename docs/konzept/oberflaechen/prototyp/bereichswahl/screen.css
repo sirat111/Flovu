@@ -25,8 +25,6 @@
 .wahl__head .brand__mark {
   width: calc(var(--space-7) * 2);
   height: auto;
-  /* Der Ausschnitt des Zeichens schneidet den unteren Bogen ab; im großen Maßstab sähe man das */
-  overflow: visible;
 }
 .wahl__head .brand__word {
   font-size: var(--text-xl);

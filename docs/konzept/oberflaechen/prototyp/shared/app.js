@@ -51,7 +51,7 @@
     const q = [signsOut ? 'von=inhaber' : '', new URLSearchParams(location.search).get('chrome') === '0' ? 'chrome=0' : '']
       .filter(Boolean)
       .join('&');
-    return `<a class="brand" href="../bereichswahl/index.html${q ? `?${q}` : ''}" title="Zur Bereichswahl">${logo}<span class="brand__word">fluvo</span><span class="visually-hidden">, ${area}. Zur Bereichswahl</span></a>`;
+    return `<a class="brand" href="../bereichswahl/index.html${q ? `?${q}` : ''}" title="Zur Bereichswahl">${logo}<span class="brand__word">flovu</span><span class="visually-hidden">, ${area}. Zur Bereichswahl</span></a>`;
   };
 
   // Rufnummer ohne Ortsvorwahl des Restaurants zeigen (Sirat 2026-10-18): „+49 30 23125 017“ wird

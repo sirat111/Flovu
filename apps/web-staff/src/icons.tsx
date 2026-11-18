@@ -5,7 +5,7 @@ import type { OrderType } from '@fluvo/schemas';
 
 function BrandMark() {
   return (
-    <svg className="brand__mark" viewBox="52 70 104 30" aria-hidden="true" focusable="false">
+    <svg className="brand__mark" viewBox="52 77 104 30" aria-hidden="true" focusable="false">
       <path d="M60 92 Q82 70 104 92 T148 92" fill="none" strokeWidth="6" strokeLinecap="round" />
       <circle cx="60" cy="92" r="6" />
       <circle cx="104" cy="92" r="6" />
@@ -19,7 +19,7 @@ export function Brand({ area = 'Annahme' }: { readonly area?: 'Annahme' | null }
   return (
     <span className="brand">
       <BrandMark />
-      <span className="brand__word">fluvo</span>
+      <span className="brand__word">flovu</span>
       {area === null ? null : <span className="visually-hidden">{`, ${area}`}</span>}
     </span>
   );
@@ -46,7 +46,7 @@ export function BrandButton({
       onClick={busy ? undefined : onClick}
     >
       <BrandMark />
-      <span className="brand__word">fluvo</span>
+      <span className="brand__word">flovu</span>
       <span className="visually-hidden">{`, ${area}. Zur Bereichswahl`}</span>
     </button>
   );

@@ -246,7 +246,7 @@ describe('OwnerHours: Tag bearbeiten', () => {
       name: 'Vorbestellungen liegen in dieser Zeit',
     });
     expect(
-      within(warning).getByText('fluvo storniert nichts und informiert niemanden'),
+      within(warning).getByText('flovu storniert nichts und informiert niemanden'),
     ).toBeTruthy();
     const row = within(warning)
       .getByText(/^422 · Di 20\.10\. · 18:30/)

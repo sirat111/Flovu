@@ -244,7 +244,7 @@ export function AmendPage(props: AmendPageProps) {
   // Eigener Titel, solange die Ansicht offen ist (WCAG 2.4.2); die Bestellnummer ist kein Personendatum.
   useEffect(() => {
     const before = document.title;
-    document.title = `Bestellung ${order.order_number} ändern · fluvo`;
+    document.title = `Bestellung ${order.order_number} ändern · flovu`;
     return () => {
       document.title = before;
     };

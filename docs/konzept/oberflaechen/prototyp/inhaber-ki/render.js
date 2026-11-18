@@ -1,6 +1,6 @@
 // Prototyp K10 · Inhaber · KI und Annahmestopp (FA-13, FA-23). Zwei Schalter, die nicht verwechselt werden
 // dürfen: Bei „KI aus“ nimmt das Personal selbst an, beim Annahmestopp nimmt niemand an, obwohl die KI
-// rangeht und absagt. fluvo schaltet die Leitung im Piloten nicht selbst: Die Seite zeigt den Tastencode des
+// rangeht und absagt. flovu schaltet die Leitung im Piloten nicht selbst: Die Seite zeigt den Tastencode des
 // Telefonanbieters, erst „Hat es geklappt?“ setzt den Modus. Das Backend für beides fehlt noch ganz.
 (function () {
   const I = window.fluvoIcon;
@@ -59,7 +59,7 @@
     return n.length ? `<div class="notes">${n.join('')}</div>` : '';
   };
 
-  const WAVE = `<svg class="wave" viewBox="52 70 104 30" aria-hidden="true" focusable="false"><path d="M60 92 Q82 70 104 92 T148 92" fill="none" stroke="var(--brand-teal)" stroke-width="6" stroke-linecap="round"/><circle cx="60" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="104" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="148" cy="92" r="6" fill="var(--brand-teal-dark)"/></svg>`;
+  const WAVE = `<svg class="wave" viewBox="52 77 104 30" aria-hidden="true" focusable="false"><path d="M60 92 Q82 70 104 92 T148 92" fill="none" stroke="var(--brand-teal)" stroke-width="6" stroke-linecap="round"/><circle cx="60" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="104" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="148" cy="92" r="6" fill="var(--brand-teal-dark)"/></svg>`;
 
   // Eine Sache groß: der Stopp vor der Abweichung vom Standard vor der Ruhe.
   const hero = () => {
@@ -139,9 +139,9 @@
     const noCode = !provider;
     return O.sheet({
       title: `KI: ${modeLabel(f.mode, f.seconds)}`,
-      sub: `Diesen Code am <b>Restaurant-Telefon</b> wählen. fluvo schaltet die Leitung nicht selbst.`,
+      sub: `Diesen Code am <b>Restaurant-Telefon</b> wählen. flovu schaltet die Leitung nicht selbst.`,
       body: noCode
-        ? `<p class="blocked">Telefonanbieter ist nicht hinterlegt. Ohne ihn zeigt fluvo keinen Code, ein falscher Code könnte die Leitung falsch schalten.</p>`
+        ? `<p class="blocked">Telefonanbieter ist nicht hinterlegt. Ohne ihn zeigt flovu keinen Code, ein falscher Code könnte die Leitung falsch schalten.</p>`
         : `<p class="kicode" aria-label="Tastencode">${esc(code)}</p>
            <p class="panel__hint">Für ${esc(provider)} · Ziel ${esc(TARGET)}</p>
            <a class="btn" href="tel:${encodeURIComponent(code)}" data-focus-key="dial">${I('phone')}Jetzt anrufen</a>

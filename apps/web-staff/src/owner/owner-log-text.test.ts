@@ -430,7 +430,7 @@ describe('ownerLogWho and ownerLogDay', () => {
   it('names the person, or what acted instead', () => {
     expect(ownerLogWho(jana)).toBe('Jana');
     expect(ownerLogWho({ kind: 'staff', name: null, role: null })).toBe('Person');
-    expect(ownerLogWho({ kind: 'system', name: null, role: null })).toBe('fluvo');
+    expect(ownerLogWho({ kind: 'system', name: null, role: null })).toBe('flovu');
     expect(ownerLogWho({ kind: 'device', name: null, role: null })).toBe('Gerät');
     expect(ownerLogWho({ kind: 'voice', name: null, role: null })).toBe('KI');
   });

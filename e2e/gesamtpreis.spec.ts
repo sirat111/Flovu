@@ -783,8 +783,8 @@ test.describe('Annahme · Gesamtpreis von Hand', () => {
       ),
     );
     await expect(dialog.getByText('Summe', { exact: true })).toHaveCount(0);
-    await expect(dialog.getByText(/fluvo kassiert nicht/)).toContainText(
-      new RegExp(`fluvo kassiert nicht: ${euroPattern(1250)} an der Kasse des Restaurants`),
+    await expect(dialog.getByText(/flovu kassiert nicht/)).toContainText(
+      new RegExp(`flovu kassiert nicht: ${euroPattern(1250)} an der Kasse des Restaurants`),
     );
   });
 
@@ -813,7 +813,7 @@ test.describe('Annahme · Gesamtpreis von Hand', () => {
       ),
     );
     await expect(dialog.getByText('Summe', { exact: true })).toHaveCount(0);
-    await expect(dialog.getByText(/fluvo kassiert nicht/)).toHaveCount(0);
+    await expect(dialog.getByText(/flovu kassiert nicht/)).toHaveCount(0);
   });
 
   test('Heute: Zeile mit Merkmal, Blatt mit beiden Beträgen, Verlauf mit Merkmal und ohne Betrag', async ({

@@ -163,7 +163,7 @@
 .row__sub .warn-note {
   white-space: nowrap;
 }
-/* Detailblatt bei Abholung und Mitnehmen: fluvo kassiert nicht, die Summe nennt die Annahme dem Kunden */
+/* Detailblatt bei Abholung und Mitnehmen: flovu kassiert nicht, die Summe nennt die Annahme dem Kunden */
 .sheet__pay {
   display: flex;
   gap: var(--space-2);

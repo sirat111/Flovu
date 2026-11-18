@@ -189,7 +189,7 @@ describe('Tipp aufs Logo', () => {
     const logo = await screen.findByRole('button', { name: LOGO_NAME });
     expect(logo.tagName).toBe('BUTTON');
     expect(logo.getAttribute('title')).toBe('Zur Bereichswahl');
-    expect(logo.textContent).toContain('fluvo');
+    expect(logo.textContent).toContain('flovu');
   });
 });
 

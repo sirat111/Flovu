@@ -137,7 +137,7 @@
         line: false,
         sub: 'Nur jetzt sichtbar.',
         body: `<p class="kicode" aria-label="Einrichtungs-Code">${esc(f.code)}</p>
-          <p class="panel__hint">${O.gap('Die Seite am neuen Gerät, auf der man den Code eingibt, gibt es noch nicht. Heute richtet der Betreiber Geräte ein.')} Am neuen Gerät fluvo öffnen und den Code eingeben.</p>`,
+          <p class="panel__hint">${O.gap('Die Seite am neuen Gerät, auf der man den Code eingibt, gibt es noch nicht. Heute richtet der Betreiber Geräte ein.')} Am neuen Gerät flovu öffnen und den Code eingeben.</p>`,
         actions: O.btn({ label: 'Fertig', act: 'devicedone', kind: 'primary', big: true }),
       });
     return O.sheet({

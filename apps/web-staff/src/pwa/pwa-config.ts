@@ -9,10 +9,10 @@ export const pwaOptions: Partial<VitePWAOptions> = {
   registerType: 'autoUpdate',
   injectRegister: false,
   manifest: {
-    name: 'fluvo',
-    short_name: 'fluvo',
+    name: 'flovu',
+    short_name: 'flovu',
     lang: 'de',
-    description: 'fluvo Annahme',
+    description: 'flovu Annahme',
     display: 'standalone',
     start_url: '/',
     scope: '/',

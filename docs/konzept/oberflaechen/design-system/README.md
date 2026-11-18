@@ -1,4 +1,4 @@
-# fluvo Design-System „Fokus“
+# flovu Design-System „Fokus“
 
 Verbindlich für alle Oberflächen ([ADR 0032](../../../decisions/0032-design-system-fokus.md)).
 

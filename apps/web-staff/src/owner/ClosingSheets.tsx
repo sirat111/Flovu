@@ -160,7 +160,7 @@ export function CloseDaySheet({
           <ul className="consequences">
             <li>Die Zahlen des Tages stehen fest.</li>
             <li>Erledigte Bestellungen lassen sich nicht mehr stornieren.</li>
-            <li>Kulanz läuft außerhalb von fluvo.</li>
+            <li>Kulanz läuft außerhalb von flovu.</li>
           </ul>
         </div>
         <div className="sheet__actions">

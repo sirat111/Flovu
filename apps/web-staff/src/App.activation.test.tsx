@@ -85,7 +85,7 @@ describe('Aktivierung ohne Link', () => {
 
     await screen.findByRole('heading', { name: 'Du brauchst einen Link.' });
     expect(
-      screen.getByText('fluvo richtet dein Restaurant ein und schickt dir einen einmaligen Link.'),
+      screen.getByText('flovu richtet dein Restaurant ein und schickt dir einen einmaligen Link.'),
     ).toBeDefined();
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.queryByRole('group', { name: 'Ziffernfeld' })).toBeNull();
@@ -296,7 +296,7 @@ describe('Ablehnung ohne Existenz-Auskunft', () => {
     await setPinTwice('1357', '1357');
 
     await screen.findByRole('heading', { name: 'Dieser Link geht nicht.' });
-    expect(screen.getByText('Bitte fluvo um einen neuen Link.')).toBeDefined();
+    expect(screen.getByText('Bitte flovu um einen neuen Link.')).toBeDefined();
     expect(screen.queryByRole('group', { name: 'Ziffernfeld' })).toBeNull();
     expect(document.body.textContent).not.toMatch(/abgelaufen|benutzt|verbraucht|unbekannt/i);
     expect(invitations.calls).toHaveLength(1);

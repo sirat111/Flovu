@@ -28,5 +28,5 @@ export function signinBlockedReason(
 
 export const FORGOT_PIN: Record<SignInArea, string> = {
   annahme: 'PIN vergessen: Der Inhaber setzt sie neu.',
-  owner: 'PIN vergessen: fluvo schickt dir einen neuen Link.',
+  owner: 'PIN vergessen: flovu schickt dir einen neuen Link.',
 };
