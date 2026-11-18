@@ -164,6 +164,12 @@ describe('view-url: Seiten des Inhaberbereichs', () => {
     expect(isOwnerPath(pathForOwnerView('zones'))).toBe(true);
   });
 
+  it('kennt die Angebote unter „/inhaber/angebote"', () => {
+    expect(pathForOwnerView('offers')).toBe('/inhaber/angebote');
+    expect(ownerViewFromPath('/inhaber/angebote/')).toBe('offers');
+    expect(isOwnerPath(pathForOwnerView('offers'))).toBe(true);
+  });
+
   it('kennt die Öffnungszeiten unter „/inhaber/oeffnungszeiten"', () => {
     expect(pathForOwnerView('hours')).toBe('/inhaber/oeffnungszeiten');
     expect(ownerViewFromPath('/inhaber/oeffnungszeiten/')).toBe('hours');

@@ -121,6 +121,7 @@ function renderOverview(api: OwnerDayApi) {
       now={() => NOW}
       onShowMenu={vi.fn()}
       onShowClosing={vi.fn()}
+      onShowOffers={vi.fn()}
       onShowZones={vi.fn()}
       onShowHours={vi.fn()}
       onShowStaff={vi.fn()}

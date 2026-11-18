@@ -125,7 +125,7 @@ describe('owner offer routes', () => {
         price_cents: 250,
         selection: { mode: 'items' },
         matched_item_count: 2,
-        not_cheaper_item_ids: [],
+        not_cheaper_items: [],
       });
       // Unabhaengig davon, was andere Tests bei B noch anlegen: B sieht sein Angebot und keins von A.
       const asB = await offers(b);

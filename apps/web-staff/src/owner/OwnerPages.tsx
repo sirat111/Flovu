@@ -4,6 +4,7 @@ import type { OwnerDayApi } from '../api/owner-day';
 import type { OwnerHoursApi } from '../api/owner-hours';
 import type { OwnerLogApi } from '../api/owner-log';
 import type { OwnerMenuApi } from '../api/owner-menu';
+import type { OwnerOffersApi } from '../api/owner-offers';
 import type { OwnerOrderApi } from '../api/owner-order';
 import type { OrdersApi } from '../api/orders';
 import type { OwnerStaffApi } from '../api/owner-staff';
@@ -14,6 +15,7 @@ import type { OwnerLeave } from './owner-leave';
 import { OwnerClosing } from './OwnerClosing';
 import { OwnerHours } from './OwnerHours';
 import { OwnerLog, type OwnerLogAreaChoice } from './OwnerLog';
+import { OwnerOffers } from './OwnerOffers';
 import { OwnerOrder } from './OwnerOrder';
 import { OwnerOverview } from './OwnerOverview';
 import { OwnerProfile } from './OwnerProfile';
@@ -34,6 +36,7 @@ export interface OwnerPagesProps {
   readonly ordersApi: OrdersApi;
   // Gezeigter Tag des Tagesabschlusses; `null`: heute.
   readonly closingDay: string | null;
+  readonly offersApi: OwnerOffersApi;
   readonly zonesApi: OwnerZonesApi;
   readonly hoursApi: OwnerHoursApi;
   readonly staffApi: OwnerStaffApi;
@@ -69,6 +72,7 @@ export function OwnerPages({
   closingApi,
   ordersApi,
   closingDay,
+  offersApi,
   zonesApi,
   hoursApi,
   staffApi,
@@ -90,6 +94,14 @@ export function OwnerPages({
   onSessionExpired,
   onSheetChange,
 }: OwnerPagesProps) {
+  // Was die Pflege-Seiten gemeinsam brauchen; die Angebote haben noch kein Blatt und lesen `onSheetChange` nicht.
+  const settings = {
+    connection,
+    timezone: session.timezone,
+    onSessionExpired,
+    onSheetChange,
+    onShowOverview: () => onNavigate('overview'),
+  };
   switch (view) {
     case 'overview':
       return (
@@ -101,6 +113,7 @@ export function OwnerPages({
           connection={connection}
           timezone={session.timezone}
           onShowMenu={() => onNavigate('menu')}
+          onShowOffers={() => onNavigate('offers')}
           onShowClosing={onShowClosing}
           onShowZones={() => onNavigate('zones')}
           onShowHours={() => onNavigate('hours')}
@@ -129,49 +142,15 @@ export function OwnerPages({
         />
       );
     case 'menu':
-      return (
-        <OwnerShell
-          api={menuApi}
-          connection={connection}
-          timezone={session.timezone}
-          onSessionExpired={onSessionExpired}
-          onSheetChange={onSheetChange}
-          onShowOverview={() => onNavigate('overview')}
-        />
-      );
+      return <OwnerShell api={menuApi} {...settings} />;
+    case 'offers':
+      return <OwnerOffers api={offersApi} {...settings} />;
     case 'zones':
-      return (
-        <OwnerZones
-          api={zonesApi}
-          connection={connection}
-          timezone={session.timezone}
-          onSessionExpired={onSessionExpired}
-          onSheetChange={onSheetChange}
-          onShowOverview={() => onNavigate('overview')}
-        />
-      );
+      return <OwnerZones api={zonesApi} {...settings} />;
     case 'hours':
-      return (
-        <OwnerHours
-          api={hoursApi}
-          connection={connection}
-          timezone={session.timezone}
-          onSessionExpired={onSessionExpired}
-          onSheetChange={onSheetChange}
-          onShowOverview={() => onNavigate('overview')}
-        />
-      );
+      return <OwnerHours api={hoursApi} {...settings} />;
     case 'staff':
-      return (
-        <OwnerStaff
-          api={staffApi}
-          connection={connection}
-          timezone={session.timezone}
-          onSessionExpired={onSessionExpired}
-          onSheetChange={onSheetChange}
-          onShowOverview={() => onNavigate('overview')}
-        />
-      );
+      return <OwnerStaff api={staffApi} {...settings} />;
     case 'log':
       return (
         <OwnerLog

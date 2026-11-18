@@ -1,5 +1,8 @@
 import type { MouseEvent, ReactNode } from 'react';
 
+// Für Knöpfe auf der Seite selbst: Dort zählt jeder Tipp; der Tipp-Schutz gilt nur in Blättern.
+export const EVERY_TAP = () => true;
+
 // Knopf des Inhaberbereichs. Gesperrt bleibt er antippbar und nennt den Grund, statt stumm zu schweigen; `counts`
 // ist der Tipp-Schutz eines Blatts (auf der Seite selbst zählt jeder Tipp).
 export function ActButton({

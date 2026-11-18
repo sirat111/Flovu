@@ -122,6 +122,8 @@ export const CLIENT_API_ROUTES = [
   '/api/menu/sizes/:id/archive',
   '/api/menu/sizes/:id/name',
   '/api/menu/sizes/:id/position',
+  '/api/offers',
+  '/api/offers/:id/active',
   '/api/opening-hours',
   '/api/opening-hours/:weekday',
   '/api/orders',

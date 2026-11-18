@@ -102,7 +102,7 @@ describe('readOwnerOffers', () => {
             ],
             matched_item_count: 2,
             // Die Cola kostet 3,00 €: Dort wirkt ein Preis von 8,00 € nicht.
-            not_cheaper_item_ids: [shop.cola],
+            not_cheaper_items: [{ id: shop.cola, item_number: null, name: 'Cola (erfunden)' }],
           },
           {
             id: pizzaDay,
@@ -130,7 +130,7 @@ describe('readOwnerOffers', () => {
             ],
             // Margherita und Funghi in 28 cm; die Salami ist ausgenommen, die alte Pizza von der Karte genommen.
             matched_item_count: 2,
-            not_cheaper_item_ids: [],
+            not_cheaper_items: [],
           },
         ],
         incomplete: [],
@@ -177,7 +177,24 @@ describe('readOwnerOffers', () => {
           },
         ],
         matched_item_count: 1,
-        not_cheaper_item_ids: [],
+        not_cheaper_items: [],
+      });
+      expect(result.incomplete).toEqual([]);
+    });
+
+    it('names a dish of the category outside the entries where the offer does not work, with its number', async () => {
+      const shop = await seedOfferShop(migrator, 'Nicht guenstiger mit Nummer');
+      const calzone = await seedItem(migrator, shop.tenantId, shop.pizza, {
+        name: 'Calzone (erfunden)',
+        itemNumber: '23',
+      });
+      await seedVariant(migrator, shop.tenantId, calzone, { name: '28 cm', priceCents: 650 });
+      await createdOffer(shop, pizzaDayInput(shop));
+      const result = await read(shop);
+      // 6,50 € liegt unter dem Angebotspreis von 7,00 €; Margherita und Funghi in 28 cm kosten mehr.
+      expect(result.offers[0]).toMatchObject({
+        matched_item_count: 3,
+        not_cheaper_items: [{ id: calzone, item_number: '23', name: 'Calzone (erfunden)' }],
       });
       expect(result.incomplete).toEqual([]);
     });
@@ -342,7 +359,7 @@ describe('readOwnerOffers', () => {
         ),
       ).toMatchObject({ ok: true });
       const result = await read(shop);
-      expect(result.offers[0]).toMatchObject({ matched_item_count: 0, not_cheaper_item_ids: [] });
+      expect(result.offers[0]).toMatchObject({ matched_item_count: 0, not_cheaper_items: [] });
       expect(result.incomplete).toEqual([{ offer_id: offerId, problem: 'no_effective_item' }]);
     });
 
@@ -415,7 +432,11 @@ describe('readOwnerOffers', () => {
       const result = await read(shop);
       expect(result.offers[0]).toMatchObject({
         matched_item_count: 2,
-        not_cheaper_item_ids: [shop.cola, shop.margherita].sort(),
+        // Beide ohne Nummer: nach Namen.
+        not_cheaper_items: [
+          { id: shop.cola, item_number: null, name: 'Cola (erfunden)' },
+          { id: shop.margherita, item_number: null, name: 'Pizza Margherita (erfunden)' },
+        ],
       });
       expect(result.incomplete).toEqual([{ offer_id: offerId, problem: 'never_cheaper' }]);
     });
@@ -469,7 +490,7 @@ describe('readOwnerOffers', () => {
             (t) => dailyPriceFor(t, [cheapRule], monday).kind === 'offer',
           );
           const failing = selected.filter((t) => dailyPriceFor(t, [rule], monday).kind === 'none');
-          expect(offer.not_cheaper_item_ids.includes(item)).toBe(failing.length > 0);
+          expect(offer.not_cheaper_items.some((dish) => dish.id === item)).toBe(failing.length > 0);
         }
         const matched = new Set(
           targets

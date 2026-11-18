@@ -1,14 +1,14 @@
 # AP-179 · Angebote S2b: Seite „Angebote“ im Inhaber-Bereich
 
-- **Status:** vorgeschlagen
+- **Status:** in Arbeit
 - **Angelegt:** 2026-11-18 · **Zuletzt geändert:** 2026-11-18
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3
-- **Entsteht Code?** ja — von Sirat angesagt am 2026-11-18 (nach Planfreigabe)
-- **Phase:** —
+- **Entsteht Code?** ja — von Sirat angesagt am 2026-11-18 („ohne meine Freigabe bauen“)
+- **Phase:** Bauen
 - **Rang:** 2.939912 — Nutzen: der Inhaber pflegt Angebote selbst; hängt an AP-178
 - **Epic:** AP-175
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-18 · **Fertig am:** —
 
 ## Ziel
 
@@ -42,6 +42,8 @@ Baut auf den Routen aus AP-178 und dem dort abgenommenen Prototyp auf.
 - Blatt als `dialog` ohne `aside`, Meldungen nur beim Zustandswechsel ansagen, Fokus kreist im Blatt (die App hat dafür eigene Bausteine).
 - Tippflächen der Knöpfe an der Karte: 44 px wie bei den Lieferzonen oder 52 px — Auslegung festlegen.
 - Von Hand zu prüfen: Screenreader, 200 % Zoom, Kontrastdesign von Windows.
+- Design-System „fluvo Fokus“ und Prototyp haben den Chip-Rand noch nicht (App: 1 px `--color-ink-2`); nachziehen, damit Entwurf und App übereinstimmen.
+- Kein axe-Lauf in `apps/web-staff` (Werkzeug nicht installiert; neue Abhängigkeit braucht Sirats Ja).
 - Die App behandelt `409 request_in_progress` (mit `Retry-After`) als wiederholbar, nicht als endgültige Ablehnung; eine `incomplete`-ID ohne Listeneintrag zeigt sie als „nicht lesbares Angebot — entfernen“.
 
 ## Team
@@ -56,8 +58,8 @@ Baut auf den Routen aus AP-178 und dem dort abgenommenen Prototyp auf.
 
 Plan vom `planner` (2026-11-18).
 
-1. API-Anbindung, Ansicht und Kachel.
-2. Liste mit allen Zuständen.
+1. ✅ API-Anbindung, Ansicht und Kachel.
+2. ✅ Liste mit allen Zuständen und An-/Ausschalten — geprüft: `code-reviewer`, `react-reviewer` (zweimal), `a11y-architect`, keine Blocker. Server liefert die Gerichte der Warnung mit (`not_cheaper_items`). Eigener Commit: Rand für nicht gewählte Chips im ganzen Inhaber-Bereich. **Ungeprüft: Aussehen im Browser** (kein Start der App im Arbeitsordner ohne Umgebungsdatei).
 3. Blatt mit Grundfeldern, an/aus, Entfernen.
 4. Auswahl der Gerichte.
 5. Ablehnungen am Feld, Ende-zu-Ende-Test.
@@ -66,7 +68,7 @@ Größe: rund 1.600–1.800 Zeilen; 3–4 Arbeitstage.
 
 ## Arbeitszyklus
 
-- [ ] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am …
+- [x] 1 · Planen — Plan vom `planner`; **Sirat am 2026-11-18: ohne Freigabe bauen**
 - [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
 - [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
@@ -75,7 +77,7 @@ Größe: rund 1.600–1.800 Zeilen; 3–4 Arbeitstage.
 
 ## Braucht von Sirat
 
-- Freigabe des Plans, nach der Vorführung von AP-178.
+- Vorführung am Ende des Pakets.
 
 ## Ergebnis
 

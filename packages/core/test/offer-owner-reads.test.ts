@@ -1,10 +1,11 @@
 import type { DailyPriceOffer } from '@fluvo/schemas';
 import { describe, expect, it } from 'vitest';
-import { dailyPriceFor, offerEffectFor, type OfferTarget } from '../src/offer-pricing.js';
+import { dailyPriceFor, offerEffectFor } from '../src/offer-pricing.js';
 import {
   ownerOffersOf,
   type OwnerOfferEntryRow,
   type OwnerOfferRow,
+  type OwnerOfferTarget,
 } from '../src/offer-owner-reads.js';
 
 // Die Hinweise der Inhaber-Seite folgen derselben Regel wie die Rechnung (ADR 0065 Punkt 3): Fuer dieselben Daten sagt
@@ -22,12 +23,41 @@ const FUNGHI = '00000000-0000-4000-8000-0000000000b3';
 const PENNE = '00000000-0000-4000-8000-0000000000b4';
 const OFFER = '00000000-0000-4000-8000-0000000000f1';
 
-// Je Gericht genau ein Preis: So ist „das Gericht“ dasselbe wie „die Variante“.
-const TARGETS: readonly OfferTarget[] = [
-  { item_id: MARGHERITA, category_id: PIZZA, size_id: S28, price_cents: 950 },
-  { item_id: SALAMI, category_id: PIZZA, size_id: S32, price_cents: 1250 },
-  { item_id: FUNGHI, category_id: PIZZA, size_id: S28, price_cents: 700 },
-  { item_id: PENNE, category_id: PASTA, size_id: null, price_cents: 890 },
+// Je Gericht genau ein Preis: So ist „das Gericht“ dasselbe wie „die Variante“. Die Nummern laufen gegen die IDs,
+// damit eine Reihenfolge nach Nummer sichtbar anders ist als eine nach ID.
+const TARGETS: readonly OwnerOfferTarget[] = [
+  {
+    item_id: MARGHERITA,
+    category_id: PIZZA,
+    size_id: S28,
+    price_cents: 950,
+    item_name: 'Margherita (erfunden)',
+    item_number: '2',
+  },
+  {
+    item_id: SALAMI,
+    category_id: PIZZA,
+    size_id: S32,
+    price_cents: 1250,
+    item_name: 'Salami (erfunden)',
+    item_number: '1',
+  },
+  {
+    item_id: FUNGHI,
+    category_id: PIZZA,
+    size_id: S28,
+    price_cents: 700,
+    item_name: 'Funghi (erfunden)',
+    item_number: null,
+  },
+  {
+    item_id: PENNE,
+    category_id: PASTA,
+    size_id: null,
+    price_cents: 890,
+    item_name: 'Penne (erfunden)',
+    item_number: '10',
+  },
 ];
 
 const MONDAY_PICKUP = { business_date: '2026-11-16', order_type: 'pickup' } as const;
@@ -140,16 +170,41 @@ describe('the hint on the owner page follows the rule of the bill', () => {
       const selected = TARGETS.filter(
         (t) => dailyPriceFor(t, [ruleOf(selection, 1)], MONDAY_PICKUP).kind === 'offer',
       );
+      const notCheaper = offer.not_cheaper_items.map((dish) => dish.id);
       for (const target of TARGETS) {
         const works = dailyPriceFor(target, [rule], MONDAY_PICKUP).kind === 'offer';
         const isSelected = selected.includes(target);
-        expect(offer.not_cheaper_item_ids.includes(target.item_id)).toBe(isSelected && !works);
+        expect(notCheaper.includes(target.item_id)).toBe(isSelected && !works);
         expect(offerEffectFor(rule, target)).toBe(
           !isSelected ? 'not_selected' : works ? 'cheaper' : 'not_cheaper',
         );
       }
       expect(offer.matched_item_count).toBe(selected.length);
     });
+  });
+});
+
+// Die Seite nennt die Gerichte, fuer die ein Angebot nicht wirkt, ohne die Karte nachzuladen: Der Server liefert sie mit
+// Nummer und Namen, auch Gerichte der Kategorie, die in keinem Eintrag stehen.
+describe('the dishes where an offer does not work', () => {
+  it('come with id, number and name, numbered ones by number first, then by name', () => {
+    const selection: Selection = { category_id: PIZZA, size_id: null, items: [] };
+    const read = ownerOffersOf([rowOf(selection, 1300)], [], TARGETS);
+    expect(read.offers[0]?.not_cheaper_items).toEqual([
+      { id: SALAMI, item_number: '1', name: 'Salami (erfunden)' },
+      { id: MARGHERITA, item_number: '2', name: 'Margherita (erfunden)' },
+      { id: FUNGHI, item_number: null, name: 'Funghi (erfunden)' },
+    ]);
+    expect(read.incomplete).toEqual([{ offer_id: OFFER, problem: 'never_cheaper' }]);
+  });
+
+  it('name only the dishes where it does not work', () => {
+    const selection: Selection = { category_id: PIZZA, size_id: null, items: [] };
+    const read = ownerOffersOf([rowOf(selection, 960)], [], TARGETS);
+    expect(read.offers[0]?.not_cheaper_items).toEqual([
+      { id: MARGHERITA, item_number: '2', name: 'Margherita (erfunden)' },
+      { id: FUNGHI, item_number: null, name: 'Funghi (erfunden)' },
+    ]);
   });
 });
 
@@ -252,7 +307,7 @@ describe('an offer the bill cannot use', () => {
         },
         entries: [],
         matched_item_count: 0,
-        not_cheaper_item_ids: [],
+        not_cheaper_items: [],
       },
     ]);
     expect(read.incomplete).toEqual([{ offer_id: OFFER, problem: 'invalid_offer' }]);

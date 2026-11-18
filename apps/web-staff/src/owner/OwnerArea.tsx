@@ -17,6 +17,7 @@ import type { OwnerDayApi } from '../api/owner-day';
 import type { OwnerHoursApi } from '../api/owner-hours';
 import type { OwnerLogApi } from '../api/owner-log';
 import type { OwnerMenuApi } from '../api/owner-menu';
+import type { OwnerOffersApi } from '../api/owner-offers';
 import type { OwnerOrderApi } from '../api/owner-order';
 import type { OrdersApi } from '../api/orders';
 import type { OwnerStaffApi } from '../api/owner-staff';
@@ -62,6 +63,7 @@ const PAGE_TITLE: Readonly<Record<OwnerView, string>> = {
   overview: 'Übersicht',
   closing: 'Tagesabschluss',
   menu: 'Speisekarte',
+  offers: 'Angebote',
   zones: 'Lieferzonen',
   hours: 'Öffnungszeiten',
   staff: 'Mitarbeiter und Geräte',
@@ -130,17 +132,11 @@ export function OwnerArea({
   leave,
   load,
   api,
-  dayApi,
-  closingApi,
-  ordersApi,
-  zonesApi,
-  hoursApi,
-  staffApi,
-  logApi,
-  orderApi,
   connection,
   onLeave,
   onSessionExpired,
+  // Die APIs der Seiten, unter ihren Namen in `OwnerPagesProps` weitergereicht.
+  ...pageApis
 }: {
   readonly session: SessionInfo;
   readonly leave: OwnerLeave;
@@ -149,6 +145,7 @@ export function OwnerArea({
   readonly dayApi: OwnerDayApi;
   readonly closingApi: OwnerClosingApi;
   readonly ordersApi: OrdersApi;
+  readonly offersApi: OwnerOffersApi;
   readonly zonesApi: OwnerZonesApi;
   readonly hoursApi: OwnerHoursApi;
   readonly staffApi: OwnerStaffApi;
@@ -302,16 +299,9 @@ export function OwnerArea({
           <Shell
             view={view}
             session={session}
+            {...pageApis}
             menuApi={api}
-            dayApi={dayApi}
-            closingApi={closingApi}
-            ordersApi={ordersApi}
             closingDay={closingDay}
-            zonesApi={zonesApi}
-            hoursApi={hoursApi}
-            staffApi={staffApi}
-            logApi={logApi}
-            orderApi={orderApi}
             orderId={orderId}
             orderBackTo={orderFrom ?? 'log'}
             onOrderBack={leaveOrder}

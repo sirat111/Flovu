@@ -875,9 +875,8 @@ async function demoMaintainOffers(
   ui.print('\n   (2) Die Liste der Angebote, wie der Inhaber sie sieht:');
   const listed = await ownerOffers(shop);
   for (const offer of listed.offers) {
-    const notCheaper = offer.not_cheaper_item_ids.map(
-      (id) =>
-        offer.entries.find((e) => e.item.id === id)?.item.name ?? `Gericht ${id.slice(0, 8)}…`,
+    const notCheaper = offer.not_cheaper_items.map((dish) =>
+      dish.item_number === null ? dish.name : `Nr. ${dish.item_number} ${dish.name}`,
     );
     ui.print(
       `       ${offer.name}: ${euro(offer.price_cents)}, ${weekdayText(offer.weekdays)}, ${offer.active ? 'eingeschaltet' : 'ausgeschaltet'}, trifft ${counted(offer.matched_item_count, 'Gericht', 'Gerichte')}` +
@@ -896,8 +895,9 @@ async function demoMaintainOffers(
   );
   ui.check(
     pastaListed !== undefined &&
-      pastaListed.not_cheaper_item_ids.length === 1 &&
-      pastaListed.not_cheaper_item_ids[0] === shop.tagliatelle.itemId &&
+      pastaListed.not_cheaper_items.length === 1 &&
+      pastaListed.not_cheaper_items[0]?.id === shop.tagliatelle.itemId &&
+      pastaListed.not_cheaper_items[0].item_number === '32' &&
       listed.incomplete.length === 0,
     `Beim Nudeltag steht der Hinweis: Die Tagliatelle (${euro(TAGLIATELLE)}) ist für ${euro(PASTA_DAY)} nicht günstiger — dort wirkt das Angebot nicht`,
   );

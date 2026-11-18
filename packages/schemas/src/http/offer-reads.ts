@@ -35,6 +35,12 @@ const OwnerOfferEntrySchema = z
   })
   .strict();
 
+// Ein Gericht der Karte von heute, fuer das ein Angebot nicht wirkt: mit Nummer und Namen, damit die Seite es nennen
+// kann, ohne die Karte zu laden — auch wenn es in keinem Eintrag steht (ein Gericht der Kategorie).
+const OwnerOfferNotCheaperSchema = z
+  .object({ id: StoredIdSchema, item_number: z.string().nullable(), name: z.string() })
+  .strict();
+
 // Kategorie (mit Groesse oder jeder Variante) oder Liste einzelner Gerichte.
 const OwnerOfferSelectionSchema = z.discriminatedUnion('mode', [
   z
@@ -60,8 +66,10 @@ export const OwnerOfferSchema = z
     // Wie viele Gerichte der Karte von heute das Angebot auswaehlt, unabhaengig von Tag, Bestellart und an/aus.
     matched_item_count: z.number().int().nonnegative(),
     // Ausgewaehlte Gerichte, bei denen der Angebotspreis in mindestens einer Groesse nicht unter dem Kartenpreis
-    // liegt: Dort wirkt das Angebot nicht (ADR 0065 Punkt 3). Sortiert.
-    not_cheaper_item_ids: z.array(StoredIdSchema).readonly(),
+    // liegt: Dort wirkt das Angebot nicht (ADR 0065 Punkt 3). Feste Reihenfolge, damit dieselben Daten dieselbe
+    // Antwort geben: mit Nummer zuerst, nach Nummer als Text verglichen („10“ vor „2“), dann nach Name, dann nach ID.
+    // Für die Anzeige ordnet die App selbst.
+    not_cheaper_items: z.array(OwnerOfferNotCheaperSchema).readonly(),
   })
   .strict();
 export type OwnerOffer = z.infer<typeof OwnerOfferSchema>;

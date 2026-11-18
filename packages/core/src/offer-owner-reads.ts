@@ -59,6 +59,15 @@ export type OwnerOfferEntryRow = {
   size_category_id: string | null;
 };
 
+// Eine bestellbare Variante, wie die Rechnung sie sieht, dazu Name und Nummer ihres Gerichts: Damit nennt die Antwort
+// die Gerichte, fuer die ein Angebot nicht wirkt, ohne eine weitere Abfrage.
+export type OwnerOfferTarget = OfferTarget & {
+  readonly item_name: unknown;
+  readonly item_number: unknown;
+};
+
+type DishOfTarget = { readonly id: string; readonly name: unknown; readonly item_number: unknown };
+
 const DAILY_PRICE: OfferKind = 'daily_price';
 
 // Reihenfolge der Meldungen je Angebot, wie im Schema.
@@ -75,6 +84,21 @@ const PROBLEM_ORDER: readonly OwnerOfferProblem[] = [
 // Per UTF-16-Code-Unit wie `compareOffers`: unabhaengig von der Sortierung der Datenbank und des Rechners.
 const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 const textOf = (value: unknown): string => (typeof value === 'string' ? value : '');
+
+// Fest und unabhaengig von der Sortierung der Datenbank, damit dieselben Daten dieselbe Antwort geben: Gerichte mit
+// Nummer zuerst, nach Nummer, dann nach Name, zuletzt nach ID (Nummer und Name sind nicht eindeutig). Verglichen wird
+// als Text nach Code-Einheiten, also „10“ vor „2“ — fuer eine feste Reihenfolge, nicht fuer die Anzeige; die ordnet
+// die App selbst.
+function compareDishes(a: DishOfTarget, b: DishOfTarget): number {
+  const numberA = typeof a.item_number === 'string' ? a.item_number : null;
+  const numberB = typeof b.item_number === 'string' ? b.item_number : null;
+  return (
+    (numberA === null ? 1 : 0) - (numberB === null ? 1 : 0) ||
+    byCodeUnit(numberA ?? '', numberB ?? '') ||
+    byCodeUnit(textOf(a.name), textOf(b.name)) ||
+    byCodeUnit(a.id, b.id)
+  );
+}
 
 function compareEntries(a: OwnerOfferEntryRow, b: OwnerOfferEntryRow): number {
   return (
@@ -125,7 +149,7 @@ const NO_COVERAGE: Coverage = { matched: new Set(), notCheaper: new Set(), anyCh
 
 // Was das Angebot heute trifft: die ausgewaehlten Gerichte, die, bei denen es in einer Groesse nicht guenstiger ist, und
 // ob es fuer irgendeine Variante wirkt.
-function coverageOf(rule: DailyPriceOffer, targets: readonly OfferTarget[]): Coverage {
+function coverageOf(rule: DailyPriceOffer, targets: readonly OwnerOfferTarget[]): Coverage {
   const matched = new Set<string>();
   const notCheaper = new Set<string>();
   let anyCheaper = false;
@@ -216,9 +240,17 @@ function addNew(issues: FieldIssue[], more: readonly FieldIssue[]): void {
 export function ownerOffersOf(
   offers: readonly OwnerOfferRow[],
   entries: readonly OwnerOfferEntryRow[],
-  targets: readonly OfferTarget[],
+  targets: readonly OwnerOfferTarget[],
   options: ReadOwnerOffersOptions = {},
 ): OwnerOffersResponse {
+  const dishes = new Map<string, DishOfTarget>();
+  for (const target of targets) {
+    dishes.set(target.item_id, {
+      id: target.item_id,
+      name: target.item_name,
+      item_number: target.item_number,
+    });
+  }
   const entriesOf = new Map<string, OwnerOfferEntryRow[]>();
   for (const entry of entries) {
     const list = entriesOf.get(entry.offer_id) ?? [];
@@ -253,7 +285,12 @@ export function ownerOffersOf(
       selection: selectionOf(row),
       entries: own.map(entryOf),
       matched_item_count: matched.size,
-      not_cheaper_item_ids: [...notCheaper].sort(byCodeUnit),
+      not_cheaper_items: [...notCheaper]
+        .flatMap((id) => {
+          const dish = dishes.get(id);
+          return dish === undefined ? [] : [dish];
+        })
+        .sort(compareDishes),
     });
     if (checked.success) {
       listed.push(checked.data);
@@ -302,19 +339,24 @@ export async function readOwnerOffers(
     category_id: string;
     size_id: string | null;
     price_cents: string | number;
+    item_name: unknown;
+    item_number: unknown;
   }>(sql`
-    select v.item_id, i.category_id, v.size_id, v.price_cents
+    select v.item_id, i.category_id, v.size_id, v.price_cents,
+           i.name as item_name, i.item_number
       from menu_item_variants v
       join menu_items i on i.id = v.item_id and i.tenant_id = ${TENANT}
       left join menu_category_sizes s on s.id = v.size_id and s.tenant_id = ${TENANT}
      where v.tenant_id = ${TENANT} and v.archived_at is null and i.archived_at is null
        and (v.size_id is null or (s.archived_at is null and s.category_id = i.category_id))
   `);
-  const targets: OfferTarget[] = variants.rows.map((v) => ({
+  const targets: OwnerOfferTarget[] = variants.rows.map((v) => ({
     item_id: v.item_id,
     category_id: v.category_id,
     size_id: v.size_id,
     price_cents: Number(v.price_cents),
+    item_name: v.item_name,
+    item_number: v.item_number,
   }));
   return ownerOffersOf(offers.rows, entries.rows, targets, options);
 }
