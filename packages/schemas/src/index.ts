@@ -109,6 +109,23 @@ export {
   // Der Befehl erkennt an der Payload eine Wiederholung.
   OfferCreatedPayloadSchema,
   type OfferCreatedPayload,
+  UpdateOfferInputSchema,
+  type UpdateOfferInput,
+  UpdateOfferBodySchema,
+  type UpdateOfferBody,
+  SetOfferActiveInputSchema,
+  type SetOfferActiveInput,
+  SetOfferActiveBodySchema,
+  type SetOfferActiveBody,
+  ArchiveOfferInputSchema,
+  type ArchiveOfferInput,
+  // Befehl und Inhaber-Protokoll lesen die Ereignisse mit denselben Formen.
+  OfferUpdatedPayloadSchema,
+  type OfferUpdatedPayload,
+  OfferActiveChangedPayloadSchema,
+  type OfferActiveChangedPayload,
+  OfferArchivedPayloadSchema,
+  type OfferArchivedPayload,
 } from './offer-commands.js';
 export { UserRoleSchema, type UserRole } from './user-role.js';
 export { PinSchema, type Pin } from './pin.js';

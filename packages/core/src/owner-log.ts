@@ -11,7 +11,11 @@ import {
   MenuCategoryRefPayloadSchema,
   ManualTotalSchema,
   MenuImportedPayloadSchema,
+  OfferActiveChangedPayloadSchema,
+  OfferArchivedPayloadSchema,
   OfferCreatedLogPayloadSchema,
+  OfferUpdatedPayloadSchema,
+  type OfferUpdatedPayload,
   MenuIngredientCreatedPayloadSchema,
   MenuIngredientRefPayloadSchema,
   MenuIngredientUpdatedPayloadSchema,
@@ -225,6 +229,7 @@ function pendingOf(
   want: Wanted,
 ): Pending | undefined {
   if (isOrderLogType(type)) return orderPendingOf(type, payload, orderId, want);
+  if (isOfferLogType(type)) return offerPendingOf(type, payload, want);
   const item = (id: string) => {
     want.items.add(id);
     return (n: Names) => name(n.items, id);
@@ -580,14 +585,76 @@ function pendingOf(
           choices: p.choices,
         })),
       );
+  }
+}
+
+// Die Angebots-Arten des Protokolls (ADR 0065); der Name kommt beim Lesen aus `offers`.
+type OfferLogEventType = Extract<OwnerLogEventType, `menu_offer.${string}`>;
+
+function isOfferLogType(type: OwnerLogEventType): type is OfferLogEventType {
+  return type.startsWith('menu_offer.');
+}
+
+type OfferEntryRole = OfferUpdatedPayload['items_added'][number]['role'];
+
+function dishesOf(entries: OfferUpdatedPayload['items_added'], role: OfferEntryRole): Set<string> {
+  return new Set(entries.filter((e) => e.role === role).map((e) => e.item_id));
+}
+
+// Wie viele Gerichte ein Patch aufnahm, herausnahm oder nur in anderen Groessen fuehrt (dasselbe Gericht geht und kommt);
+// ein Gericht in mehreren Groessen zaehlt einmal.
+function dishCounts(p: OfferUpdatedPayload) {
+  const added = dishesOf(p.items_added, 'include');
+  const removed = dishesOf(p.items_removed, 'include');
+  const resized = [...added].filter((id) => removed.has(id)).length;
+  return {
+    dishes_added: added.size - resized,
+    dishes_removed: removed.size - resized,
+    dishes_resized: resized,
+    exceptions_added: dishesOf(p.items_added, 'exclude').size,
+    exceptions_removed: dishesOf(p.items_removed, 'exclude').size,
+  };
+}
+
+function offerPendingOf(
+  type: OfferLogEventType,
+  payload: unknown,
+  want: Wanted,
+): Pending | undefined {
+  const offer = (id: string) => {
+    want.offers.add(id);
+    return (n: Names) => name(n.offers, id);
+  };
+  switch (type) {
     case 'menu_offer.created':
       return read(OfferCreatedLogPayloadSchema, payload, (p) => {
-        want.offers.add(p.offer_id);
+        const offerName = offer(p.offer_id);
+        return calm((n) => ({ type, offer: offerName(n), price_cents: p.price_cents }));
+      });
+    case 'menu_offer.updated':
+      return read(OfferUpdatedPayloadSchema, payload, (p) => {
+        const offerName = offer(p.offer_id);
         return calm((n) => ({
           type,
-          offer: name(n.offers, p.offer_id),
-          price_cents: p.price_cents,
+          offer: offerName(n),
+          name_changed: p.name_changed,
+          ...(p.price_cents === undefined
+            ? {}
+            : { price: { from_cents: p.price_cents.from, to_cents: p.price_cents.to } }),
+          ...(p.weekdays === undefined ? {} : { weekdays: p.weekdays }),
+          ...(p.order_types === undefined ? {} : { order_types: p.order_types }),
+          ...dishCounts(p),
         }));
+      });
+    case 'menu_offer.active_changed':
+      return read(OfferActiveChangedPayloadSchema, payload, (p) => {
+        const offerName = offer(p.offer_id);
+        return calm((n) => ({ type, offer: offerName(n), active: p.active }));
+      });
+    case 'menu_offer.archived':
+      return read(OfferArchivedPayloadSchema, payload, (p) => {
+        const offerName = offer(p.offer_id);
+        return calm((n) => ({ type, offer: offerName(n) }));
       });
   }
 }

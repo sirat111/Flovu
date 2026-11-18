@@ -530,4 +530,111 @@ describe('Speisekarte importiert', () => {
       `Ein Angebot angelegt: ${formatCents(700)}`,
     );
   });
+
+  const unchangedDishes = {
+    name_changed: false,
+    dishes_added: 0,
+    dishes_removed: 0,
+    dishes_resized: 0,
+    exceptions_added: 0,
+    exceptions_removed: 0,
+  } as const;
+
+  it('says how an offer was changed: the price with old and new value', () => {
+    expect(
+      sentence({
+        type: 'menu_offer.updated',
+        offer: 'Pizzatag (erfunden)',
+        ...unchangedDishes,
+        price: { from_cents: 700, to_cents: 650 },
+      }),
+    ).toBe(`Angebot Pizzatag (erfunden) geändert: Preis ${formatCents(700)} → ${formatCents(650)}`);
+  });
+
+  it('sums up several changes of an offer briefly, with counts instead of dish names', () => {
+    expect(
+      sentence({
+        type: 'menu_offer.updated',
+        offer: 'Pizzatag (erfunden)',
+        ...unchangedDishes,
+        name_changed: true,
+        weekdays: { from: [1], to: [1, 5] },
+        order_types: { from: ['delivery', 'pickup'], to: ['pickup'] },
+        dishes_added: 2,
+        dishes_removed: 1,
+      }),
+    ).toBe(
+      'Angebot Pizzatag (erfunden) geändert: umbenannt, Tage Montag und Freitag, für Abholung, 2 Gerichte hinzugefügt, 1 Gericht entfernt',
+    );
+    expect(
+      sentence({
+        type: 'menu_offer.updated',
+        offer: null,
+        ...unchangedDishes,
+        order_types: { from: ['pickup'], to: ['delivery', 'pickup', 'takeaway'] },
+        exceptions_added: 1,
+        exceptions_removed: 2,
+      }),
+    ).toBe(
+      'Ein Angebot geändert: für alle Bestellarten, 1 Ausnahme hinzugefügt, 2 Ausnahmen zurückgenommen',
+    );
+    expect(sentence({ type: 'menu_offer.updated', offer: 'Pizzatag', ...unchangedDishes })).toBe(
+      'Angebot Pizzatag geändert',
+    );
+  });
+
+  it('names a single offer day as the only one', () => {
+    expect(
+      sentence({
+        type: 'menu_offer.updated',
+        offer: 'Pizzatag (erfunden)',
+        ...unchangedDishes,
+        weekdays: { from: [1, 5], to: [1] },
+      }),
+    ).toBe('Angebot Pizzatag (erfunden) geändert: nur montags');
+    expect(
+      sentence({
+        type: 'menu_offer.updated',
+        offer: 'Pizzatag (erfunden)',
+        ...unchangedDishes,
+        weekdays: { from: [1], to: [0] },
+      }),
+    ).toBe('Angebot Pizzatag (erfunden) geändert: nur sonntags');
+  });
+
+  it('names two order types with their purpose and dishes with other sizes as resized', () => {
+    expect(
+      sentence({
+        type: 'menu_offer.updated',
+        offer: 'Lieblinge (erfunden)',
+        ...unchangedDishes,
+        order_types: { from: ['pickup'], to: ['delivery', 'pickup'] },
+        dishes_added: 1,
+        dishes_resized: 1,
+      }),
+    ).toBe(
+      'Angebot Lieblinge (erfunden) geändert: für Lieferung und Abholung, 1 Gericht hinzugefügt, Größen bei 1 Gericht geändert',
+    );
+    expect(
+      sentence({
+        type: 'menu_offer.updated',
+        offer: 'Lieblinge (erfunden)',
+        ...unchangedDishes,
+        dishes_resized: 2,
+      }),
+    ).toBe('Angebot Lieblinge (erfunden) geändert: Größen bei 2 Gerichten geändert');
+  });
+
+  it('says that an offer was switched on or off, or removed', () => {
+    expect(
+      sentence({ type: 'menu_offer.active_changed', offer: 'Pizzatag (erfunden)', active: false }),
+    ).toBe('Angebot Pizzatag (erfunden) ausgeschaltet');
+    expect(sentence({ type: 'menu_offer.active_changed', offer: null, active: true })).toBe(
+      'Ein Angebot eingeschaltet',
+    );
+    expect(sentence({ type: 'menu_offer.archived', offer: 'Pizzatag (erfunden)' })).toBe(
+      'Angebot Pizzatag (erfunden) entfernt',
+    );
+    expect(sentence({ type: 'menu_offer.archived', offer: null })).toBe('Ein Angebot entfernt');
+  });
 });

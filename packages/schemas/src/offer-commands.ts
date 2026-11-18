@@ -88,6 +88,137 @@ export const CreateOfferBodySchema = z
   .strict();
 export type CreateOfferBody = z.infer<typeof CreateOfferBodySchema>;
 
+// Aendern: jedes Feld optional, mit denselben Regeln wie beim Anlegen. Art der Auswahl, Kategorie und Groesse sind
+// fest (Migration 0043): Der Koerper kennt sie nicht, `.strict()` lehnt sie ab. Gerichte aendern sich nur als Zugaenge
+// und Abgaenge, nie als volle Menge — so ueberschreiben sich zwei Geraete nicht gegenseitig Eintraege. Die Liste kennt
+// Gerichte (je jede Groesse oder eine bestimmte), die Kategorie nur ihre Ausnahmen; welche Felder passen, entscheidet
+// der Befehl am gespeicherten Angebot.
+const OfferEntryIdsSchema = z.array(z.uuid()).max(MAX_OFFER_ENTRIES).readonly();
+const OfferListEntriesSchema = z.array(ListEntrySchema).max(MAX_OFFER_ENTRIES).readonly();
+
+const OfferChangeShape = {
+  name: OfferInputNameSchema.optional(),
+  price_cents: OfferPriceSchema.optional(),
+  weekdays: OfferWeekdaysSchema.optional(),
+  order_types: OfferOrderTypesSchema.optional(),
+  add_items: OfferListEntriesSchema.optional(),
+  remove_items: OfferListEntriesSchema.optional(),
+  add_excluded_item_ids: OfferEntryIdsSchema.optional(),
+  remove_excluded_item_ids: OfferEntryIdsSchema.optional(),
+} as const;
+
+const CHANGE_FIELDS: readonly string[] = Object.keys(OfferChangeShape);
+
+const changesSomething = (change: Readonly<Record<string, unknown>>): boolean =>
+  Object.entries(change).some(
+    ([field, value]) => CHANGE_FIELDS.includes(field) && value !== undefined,
+  );
+
+// Ein Angebot ist entweder Liste oder Kategorie; ein Patch fuer beides passt zu keinem.
+const oneMode = (change: {
+  readonly add_items?: unknown;
+  readonly remove_items?: unknown;
+  readonly add_excluded_item_ids?: unknown;
+  readonly remove_excluded_item_ids?: unknown;
+}): boolean =>
+  !(
+    (change.add_items !== undefined || change.remove_items !== undefined) &&
+    (change.add_excluded_item_ids !== undefined || change.remove_excluded_item_ids !== undefined)
+  );
+
+const OFFER_CHANGE_REQUIRED = { message: 'at least one value of the offer is required' };
+const OFFER_CHANGE_ONE_MODE = { message: 'list entries and exceptions exclude each other' };
+
+export const UpdateOfferInputSchema = z
+  .object({
+    role: UserRoleSchema,
+    actor: ActorSchema,
+    offer_id: z.uuid(),
+    ...OfferChangeShape,
+    idempotency_key: IdempotencyKeySchema.optional(),
+  })
+  .strict()
+  .refine(changesSomething, OFFER_CHANGE_REQUIRED)
+  .refine(oneMode, OFFER_CHANGE_ONE_MODE);
+export type UpdateOfferInput = z.infer<typeof UpdateOfferInputSchema>;
+
+// Route-Body: Die ID kommt aus dem Pfad. Der Schluessel ist Pflicht: Eine verlorene Antwort darf einen Zugang beim
+// Wiederholen nicht als „gibt es schon“ ablehnen.
+export const UpdateOfferBodySchema = z
+  .object({ ...OfferChangeShape, idempotency_key: IdempotencyKeySchema })
+  .strict()
+  .refine(changesSomething, OFFER_CHANGE_REQUIRED)
+  .refine(oneMode, OFFER_CHANGE_ONE_MODE);
+export type UpdateOfferBody = z.infer<typeof UpdateOfferBodySchema>;
+
+// Ein- und Ausschalten ist idempotent ueber den Zustand, wie bei der Verfuegbarkeit eines Gerichts.
+export const SetOfferActiveInputSchema = z
+  .object({ role: UserRoleSchema, actor: ActorSchema, offer_id: z.uuid(), active: z.boolean() })
+  .strict();
+export type SetOfferActiveInput = z.infer<typeof SetOfferActiveInputSchema>;
+
+export const SetOfferActiveBodySchema = z.object({ active: z.boolean() }).strict();
+export type SetOfferActiveBody = z.infer<typeof SetOfferActiveBodySchema>;
+
+// Entfernen heisst archivieren; der Koerper ist leer (`EmptyCommandBodySchema`).
+export const ArchiveOfferInputSchema = z
+  .object({ role: UserRoleSchema, actor: ActorSchema, offer_id: z.uuid() })
+  .strict();
+export type ArchiveOfferInput = z.infer<typeof ArchiveOfferInputSchema>;
+
+// Ein Eintrag in den Ereignissen: Gericht, Groesse (`null` = jede) und Rolle, nie ein Name.
+const OfferEntryPayloadSchema = z
+  .object({ item_id: z.uuid(), size_id: z.uuid().nullable(), role: OfferItemRoleSchema })
+  .strict();
+
+// Vorher und nachher je Feld ausgeschrieben statt ueber einen generischen Helfer `<T extends z.ZodType>`: Dessen
+// abgeleiteter Rueckgabetyp liess den Typpruefer bei `.optional()` tief vergleichen, das sprengte den Speicher des
+// typbewussten Lint-Laufs.
+const PriceChangeSchema = z.object({ from: PositiveCentsSchema, to: PositiveCentsSchema }).strict();
+const WeekdaysChangeSchema = z
+  .object({ from: z.array(WeekdaySchema), to: z.array(WeekdaySchema) })
+  .strict();
+const OrderTypesChangeSchema = z
+  .object({ from: z.array(OrderTypeSchema), to: z.array(OrderTypeSchema) })
+  .strict();
+
+// Was die Anfrage verlangte, auch wenn es nichts aenderte: Preis, Wochentage und Bestellarten als Zielwert in
+// gespeicherter Reihenfolge, nur wenn genannt; vom Namen nur, ob einer genannt war (er selbst nie, ADR 0052). Daran
+// erkennt der Befehl eine Wiederholung mit anderer Eingabe.
+const OfferUpdateRequestSchema = z
+  .object({
+    name: z.boolean(),
+    price_cents: PositiveCentsSchema.optional(),
+    weekdays: z.array(WeekdaySchema).optional(),
+    order_types: z.array(OrderTypeSchema).optional(),
+  })
+  .strict();
+
+// Payload von `menu_offer.updated`: ob sich der Name aenderte, Preis, Wochentage und Bestellarten nur, wenn sie sich
+// aenderten, jeweils vorher und nachher in gespeicherter Reihenfolge, die archivierten und neu angelegten Eintraege,
+// sortiert, und die angefragten Werte.
+export const OfferUpdatedPayloadSchema = z
+  .object({
+    offer_id: z.uuid(),
+    name_changed: z.boolean(),
+    price_cents: PriceChangeSchema.optional(),
+    weekdays: WeekdaysChangeSchema.optional(),
+    order_types: OrderTypesChangeSchema.optional(),
+    items_added: z.array(OfferEntryPayloadSchema),
+    items_removed: z.array(OfferEntryPayloadSchema),
+    requested: OfferUpdateRequestSchema,
+  })
+  .strict();
+export type OfferUpdatedPayload = z.infer<typeof OfferUpdatedPayloadSchema>;
+
+export const OfferActiveChangedPayloadSchema = z
+  .object({ offer_id: z.uuid(), active: z.boolean() })
+  .strict();
+export type OfferActiveChangedPayload = z.infer<typeof OfferActiveChangedPayloadSchema>;
+
+export const OfferArchivedPayloadSchema = z.object({ offer_id: z.uuid() }).strict();
+export type OfferArchivedPayload = z.infer<typeof OfferArchivedPayloadSchema>;
+
 // Payload von `menu_offer.created`: der ganze Anfangsstand des Angebots in der gespeicherten, sortierten Reihenfolge,
 // aber nur IDs und Zahlen, nie der Name (ADR 0052, er kommt beim Lesen aus `offers`). `.strict()`: Ein Feld mehr, etwa
 // ein Name, ist kein gueltiges Ereignis. An ihm erkennt der Befehl eine Wiederholung.
@@ -100,11 +231,7 @@ export const OfferCreatedPayloadSchema = z
     weekdays: z.array(WeekdaySchema),
     order_types: z.array(OrderTypeSchema),
     active: z.boolean(),
-    items: z.array(
-      z
-        .object({ item_id: z.uuid(), size_id: z.uuid().nullable(), role: OfferItemRoleSchema })
-        .strict(),
-    ),
+    items: z.array(OfferEntryPayloadSchema),
   })
   .strict();
 export type OfferCreatedPayload = z.infer<typeof OfferCreatedPayloadSchema>;

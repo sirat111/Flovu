@@ -27,6 +27,7 @@ import {
 import type { CreateOfferInput } from '@fluvo/schemas';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { untilWaitingOnLock } from './helpers/lock-wait.js';
 import { fixedDeps, TUESDAY_NOON_BERLIN } from './helpers/clock.js';
 
 // Anlegen eines Angebots nebenlaeufig zu den Karten-Befehlen (ADR 0065 Punkt 2, Sperrreihenfolge Karte → Kategorien
@@ -100,20 +101,6 @@ describe('creating an offer while the menu changes', () => {
     return { tenantId: t, menuId, pizza, pasta, salads, s28, s32, margherita, penne };
   }
 
-  // Wartet, bis die Verbindung `pid` an einer Sperre haengt. Die Grenze haelt einen Fehler davon ab, den Lauf endlos
-  // zu blockieren.
-  async function untilWaitingOnLock(pid: number): Promise<void> {
-    for (let attempt = 0; attempt < 500; attempt += 1) {
-      const res = await migrator.query<{ n: string }>(
-        `select count(*)::text as n from pg_locks where not granted and pid = $1`,
-        [pid],
-      );
-      if (Number(res.rows[0]?.n ?? '0') > 0) return;
-      await new Promise((resolve) => setImmediate(resolve));
-    }
-    throw new Error('Testaufbau: Die zweite Transaktion wartet nicht an einer Sperre.');
-  }
-
   // Startet `command` auf einer eigenen Verbindung und liefert ihre Verbindungs-ID, sobald sie bekannt ist.
   function started<T>(tenantId: string, command: (tx: Tx) => Promise<T>) {
     const pid = gate<number>();
@@ -143,7 +130,7 @@ describe('creating an offer while the menu changes', () => {
     await Promise.race([done.wait, running.then(() => undefined)]);
     const waiting = started(shop.tenantId, second);
     try {
-      await untilWaitingOnLock(await waiting.pid);
+      await untilWaitingOnLock(migrator, await waiting.pid, 'der zweite Befehl');
     } finally {
       release.open();
     }
@@ -207,7 +194,7 @@ describe('creating an offer while the menu changes', () => {
     await held.wait;
     const creating = started(shop.tenantId, create(offer(listOf(shop))));
     try {
-      await untilWaitingOnLock(await creating.pid);
+      await untilWaitingOnLock(migrator, await creating.pid, 'das Anlegen');
     } finally {
       go.open();
     }

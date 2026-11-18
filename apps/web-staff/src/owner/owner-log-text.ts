@@ -5,10 +5,11 @@ import type {
   OwnerLogActor,
   OwnerLogChange,
   OwnerLogOrderRef,
+  OrderType,
   TaxRate,
   UserRole,
 } from '@fluvo/schemas';
-import { formatBusinessDay, formatCents } from '../orders/format';
+import { formatBusinessDay, formatCents, ORDER_TYPE_LABEL } from '../orders/format';
 import { REASON_LABEL } from '../orders/reason-labels';
 import { ENDED_WITHOUT_HANDOVER_LABEL } from '../orders/status-labels';
 import { HISTORY_ACTOR_LABEL } from '../today/history-labels';
@@ -141,6 +142,78 @@ function importedCounts(counts: MenuImportCounts): string {
     .join(', ');
 }
 
+// „3 Gerichte“, „1 Ausnahme“.
+function counted(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+// Montag zuerst, wie die Woche im Restaurant; alle sieben heißen „täglich“, ein einzelner „nur montags“.
+function offerDaysText(weekdays: readonly number[]): string {
+  if (weekdays.length === 7) return 'täglich';
+  const names = [...weekdays].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(weekdayName);
+  const [only] = names;
+  if (names.length === 1 && only !== undefined) return `nur ${only.toLowerCase()}s`;
+  return `Tage ${listText(names)}`;
+}
+
+// „für Lieferung und Abholung“; alle drei heißen „für alle Bestellarten“.
+function offerOrderTypesText(types: readonly OrderType[]): string {
+  if (types.length === Object.keys(ORDER_TYPE_LABEL).length) return 'für alle Bestellarten';
+  return `für ${listText(types.map((type) => ORDER_TYPE_LABEL[type]))}`;
+}
+
+type OfferUpdated = Extract<OwnerLogChange, { readonly type: 'menu_offer.updated' }>;
+
+// Knapp zusammengefasst; Gerichte nur als Anzahl, nie mit Namen.
+function offerChanges(change: OfferUpdated): readonly string[] {
+  return [
+    ...(change.name_changed ? ['umbenannt'] : []),
+    ...(change.price === undefined
+      ? []
+      : [`Preis ${formatCents(change.price.from_cents)} → ${formatCents(change.price.to_cents)}`]),
+    ...(change.weekdays === undefined ? [] : [offerDaysText(change.weekdays.to)]),
+    ...(change.order_types === undefined ? [] : [offerOrderTypesText(change.order_types.to)]),
+    ...(change.dishes_added === 0
+      ? []
+      : [`${counted(change.dishes_added, 'Gericht', 'Gerichte')} hinzugefügt`]),
+    ...(change.dishes_removed === 0
+      ? []
+      : [`${counted(change.dishes_removed, 'Gericht', 'Gerichte')} entfernt`]),
+    ...(change.dishes_resized === 0
+      ? []
+      : [`Größen bei ${counted(change.dishes_resized, 'Gericht', 'Gerichten')} geändert`]),
+    ...(change.exceptions_added === 0
+      ? []
+      : [`${counted(change.exceptions_added, 'Ausnahme', 'Ausnahmen')} hinzugefügt`]),
+    ...(change.exceptions_removed === 0
+      ? []
+      : [`${counted(change.exceptions_removed, 'Ausnahme', 'Ausnahmen')} zurückgenommen`]),
+  ];
+}
+
+type OfferChange = Extract<OwnerLogChange, { readonly type: `menu_offer.${string}` }>;
+
+// Die Zeilen zu einem Tagespreis-Angebot (ADR 0065); der Name ist der heutige.
+function offerLogText(change: OfferChange): string {
+  const offer = change.offer === null ? GONE.offer : `Angebot ${change.offer}`;
+  switch (change.type) {
+    case 'menu_offer.created':
+      return `${offer} angelegt: ${formatCents(change.price_cents)}`;
+    case 'menu_offer.updated': {
+      const parts = offerChanges(change);
+      return parts.length === 0 ? `${offer} geändert` : `${offer} geändert: ${parts.join(', ')}`;
+    }
+    case 'menu_offer.active_changed':
+      return `${offer} ${change.active ? 'eingeschaltet' : 'ausgeschaltet'}`;
+    case 'menu_offer.archived':
+      return `${offer} entfernt`;
+  }
+}
+
+function isOfferChange(change: OwnerLogChange): change is OfferChange {
+  return change.type.startsWith('menu_offer.');
+}
+
 // Die Zeilen zu einer Bestellung: nur ihre Nummer, nie Kundendaten.
 function orderLogText(
   change: Extract<OwnerLogChange, { readonly order: OwnerLogOrderRef }>,
@@ -170,6 +243,7 @@ function orderLogText(
 
 export function ownerLogText(change: OwnerLogChange): string {
   if ('order' in change) return orderLogText(change);
+  if (isOfferChange(change)) return offerLogText(change);
   switch (change.type) {
     case 'menu_item.created':
       return `${change.item ?? GONE.item} neu auf der Karte`;
@@ -391,8 +465,6 @@ export function ownerLogText(change: OwnerLogChange): string {
     }
     case 'menu.imported':
       return `Speisekarte importiert: ${importedCounts(change)}`;
-    case 'menu_offer.created':
-      return `${change.offer === null ? GONE.offer : `Angebot ${change.offer}`} angelegt: ${formatCents(change.price_cents)}`;
   }
 }
 

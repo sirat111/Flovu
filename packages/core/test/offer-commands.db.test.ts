@@ -722,6 +722,59 @@ describe('createOffer', () => {
       expect(await rejected(side, input)).toEqual({ ok: true, offerId });
     });
 
+    it('returns the same offer for a repeat with other order and capital-letter ids', async () => {
+      const side = await seedSide('Andere Reihenfolge');
+      const key = `offer-${randomUUID()}`;
+      const offerId = await created(
+        side,
+        pizzaDay(side, {
+          idempotency_key: key,
+          weekdays: [MONDAY, 5],
+          order_types: ['pickup', 'delivery'],
+          selection: {
+            mode: 'items',
+            items: [
+              { item_id: side.margherita, size_id: side.s28 },
+              { item_id: side.cola, size_id: null },
+            ],
+          },
+        }),
+      );
+      expect(
+        await rejected(
+          side,
+          pizzaDay(side, {
+            idempotency_key: key,
+            weekdays: [5, MONDAY],
+            order_types: ['delivery', 'pickup'],
+            selection: {
+              mode: 'items',
+              items: [
+                { item_id: side.cola.toUpperCase(), size_id: null },
+                { item_id: side.margherita.toUpperCase(), size_id: side.s28.toUpperCase() },
+              ],
+            },
+          }),
+        ),
+      ).toEqual({ ok: true, offerId });
+    });
+
+    it('treats a stored creation event of another form under the key as another command, without throwing', async () => {
+      const side = await seedSide('Fremde Form');
+      const key = `offer-${randomUUID()}`;
+      await seedOrderEvent(migrator, side.tenantId, {
+        orderId: null,
+        type: 'menu_offer.created',
+        actor: OWNER,
+        idempotencyKey: key,
+        payload: { offer_id: randomUUID(), price: '7 Euro' },
+      });
+      expect(await rejected(side, pizzaDay(side, { idempotency_key: key }))).toEqual({
+        ok: false,
+        error: 'idempotency_key_reused',
+      });
+    });
+
     it('creates a second offer for the same input under another key', async () => {
       const side = await seedSide('Zweites');
       const first = await created(side, pizzaDay(side));

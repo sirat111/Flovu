@@ -56,8 +56,8 @@ Plan vom `planner` (2026-11-18), je Schritt ein Pull Request.
 3. ✅ Eingabe-Schemas und reine Pflegeregel (Zuschnitt, Sortierung, Rolle zum Modus, Überlappung).
 4. ✅ Ereignistyp `menu_offer.created` und Inhaber-Protokoll (weitere Typen mit den Befehlen).
 5. ✅ `createOffer` — geprüft: `code-reviewer`, `tenant-isolation-guard`, `database-reviewer` (zweimal); Deadlock mit dem Verschieben einer Kategorie gefunden und behoben (Karte zuerst sperren); Anfangsstand ohne Namen im Ereignis. Offen für die Route: gleichzeitiger Doppelaufruf wirft und muss als wiederholbar behandelt werden.
-6. `updateOffer` (Gerichte als Zugänge und Abgänge).
-7. `setOfferActive`, `archiveOffer`.
+6. ✅ `updateOffer` (Gerichte als Zugänge und Abgänge) — Wiederholung liefert die erste Antwort, auch während die erste Anfrage läuft; angefragte Zielwerte stehen ohne Namen im Ereignis.
+7. ✅ `setOfferActive`, `archiveOffer` — geprüft: `code-reviewer` (zweimal), `tenant-isolation-guard`, `database-reviewer`; Bestellungen warten nie auf die Pflege. Offen für die Route: gleichzeitig mehrfach benutzter Schlüssel wirft → als Konflikt (409) melden.
 8. Lese-Abfrage für den Inhaber mit „unvollständig“ und Hinweisdaten.
 9. Routen `GET/POST /offers…`.
 10. Vorführung in `pnpm demo`.
