@@ -57,6 +57,8 @@ FLOVU_TLS_KEY_FILE=C:\Users\<du>\.fluvo-certs\fluvo-key.pem
 | `FLOVU_ERROR_REPORT_MODE` | Fehler-Meldeweg ([ADR 0060](decisions/0060-fehler-meldeweg-ohne-sentry.md)): `log` (nur Protokoll) oder `watcher` (zusätzlich Nachricht an den Wächter) | `log` |
 | `FLOVU_ERROR_REPORT_URL` | Melde-Adresse beim Wächter, nur `https`, ein Geheimnis — Pflicht bei `watcher` | — |
 | `FLOVU_ERROR_REPORT_CONTENT` | `technical` (feste technische Kennungen) oder `status_only` (nur Status und Zeit) | `technical` |
+| `FLOVU_ERROR_REPORT_RESET_URL` | Ping-Adresse ohne `/fail`, ein Geheimnis: stellt den Wächter nach jeder angenommenen Meldung wieder scharf; nur mit `watcher` | — |
+| `FLOVU_ERROR_REPORT_HOSTS` | Erlaubte Rechnernamen für Melde- und Reset-Adresse, kommagetrennt, exakt verglichen; nur für Tests und Attrappen ändern | `hc-ping.com` |
 | `FLOVU_APP_VERSION`, `FLOVU_PREVIOUS_APP_VERSION` | Fassung des Servers und die vorige; nur diese Fassungen nimmt der Meldeweg von Geräten an | `dev` / — |
 
 Die Datenbank-Variablen (`PGHOST`, `PGDATABASE` …) stehen schon in der `.env` (siehe [entwicklung.md](entwicklung.md) §2). Lieber die eigene WLAN-Adresse als `0.0.0.0` eintragen: `0.0.0.0` lauscht auf allen Netzen, auch in einem fremden WLAN.

@@ -11,6 +11,9 @@ export const SERVER_ERROR_KINDS = [
   'server.db_idle_connection',
   'server.dispatch_failed',
   'server.process_unhandled',
+  // Warnungen des Tuerstehers (ADR 0061): Anfrage von einem fremden Socket, unlesbare Absender-Angabe.
+  'server.proxy_rejected_socket',
+  'server.proxy_unreadable_sender',
 ] as const;
 export const CLIENT_ERROR_KINDS = [
   'client.schema_mismatch',

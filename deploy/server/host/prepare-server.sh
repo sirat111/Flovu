@@ -181,7 +181,7 @@ else
   printf '%s\n' "POSTGRES_PASSWORD=$db_super" "FLOVU_APP_PASSWORD=$app" \
     "FLOVU_MIGRATOR_PASSWORD=$migrator" "FLOVU_BACKUP_PASSWORD=$backup" >"$draft/db.env"
   printf '%s\n' "FLOVU_APP_PASSWORD=$app" "FLOVU_ERROR_REPORT_MODE=" "FLOVU_ERROR_REPORT_URL=" \
-    "FLOVU_ERROR_REPORT_CONTENT=" >"$draft/app.env"
+    "FLOVU_ERROR_REPORT_CONTENT=" "FLOVU_ERROR_REPORT_RESET_URL=" >"$draft/app.env"
   printf '%s\n' "FLOVU_MIGRATOR_PASSWORD=$migrator" "FLOVU_APP_PASSWORD=$app" >"$draft/ops.env"
   printf '%s\n' "POSTGRES_PASSWORD=$probe_super" "FLOVU_APP_PASSWORD=$probe_app" \
     "FLOVU_MIGRATOR_PASSWORD=$probe_migrator" >"$draft/backup-probe.env"

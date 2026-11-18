@@ -46,6 +46,7 @@ export function secretFiles(secrets, ageRecipient) {
       FLOVU_ERROR_REPORT_MODE: '',
       FLOVU_ERROR_REPORT_URL: '',
       FLOVU_ERROR_REPORT_CONTENT: '',
+      FLOVU_ERROR_REPORT_RESET_URL: '',
     }),
     'db.env': envText({
       POSTGRES_PASSWORD: secrets.postgresPassword,

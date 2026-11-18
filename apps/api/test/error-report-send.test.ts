@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createWatcherSend } from '../src/error-report/send.js';
+import { createWatcherReset, createWatcherSend } from '../src/error-report/send.js';
 
 // Versand an den Wächter (ADR 0060 Abschnitt 6): ein POST mit JSON, kurzes Zeitlimit, Umleitungen werden
 // nicht verfolgt. `true` nur bei 2xx; alles andere — Umleitung, Fehlerstatus, Ablehnung, Zeitlimit — ist
@@ -159,5 +159,57 @@ describe('watcher send', () => {
     const init = fetchImpl.mock.calls[0]?.[1];
     expect(init).toMatchObject({ method: 'POST', body: BODY, redirect: 'manual' });
     expect(init?.signal).toBeInstanceOf(AbortSignal);
+  });
+});
+
+// Erfolgs-Ping, der den Wächter nach einer angenommenen Meldung wieder scharf stellt: derselbe Versandweg,
+// aber ohne Inhalt. Auch er folgt keiner Umleitung, wirft nie und schreibt nichts.
+describe('watcher reset ping', () => {
+  it.each([200, 202, 204])('posts without content and is true on status %i', async (status) => {
+    const reset = createWatcherReset({ url: `${base}/status/${String(status)}` });
+
+    await expect(reset()).resolves.toBe(true);
+
+    expect(received).toStrictEqual([
+      { method: 'POST', path: `/status/${String(status)}`, contentType: undefined, body: '' },
+    ]);
+  });
+
+  it.each(['/redirect', '/redirect-307'])(
+    'is false on a redirect and never follows it (%s)',
+    async (path) => {
+      const reset = createWatcherReset({ url: `${base}${path}` });
+
+      await expect(reset()).resolves.toBe(false);
+
+      expect(received.map((request) => request.path)).toEqual([path]);
+    },
+  );
+
+  it.each([400, 404, 500])('is false on status %i', async (status) => {
+    const reset = createWatcherReset({ url: `${base}/status/${String(status)}` });
+
+    await expect(reset()).resolves.toBe(false);
+  });
+
+  it('is false when the watcher does not answer within the time limit', async () => {
+    const reset = createWatcherReset({ url: `${base}/hang`, timeoutMs: 50 });
+
+    await expect(reset()).resolves.toBe(false);
+  });
+
+  it('is false and writes nothing when fetch rejects with the address in its message', async () => {
+    const spies = (['error', 'warn', 'log'] as const).map((method) =>
+      vi.spyOn(console, method).mockImplementation(() => undefined),
+    );
+    const fetchImpl = vi.fn<typeof fetch>(() =>
+      Promise.reject(new Error('connect failed: https://waechter.example.invalid/x')),
+    );
+    const reset = createWatcherReset({ url: 'https://waechter.example.invalid/x', fetchImpl });
+
+    await expect(reset()).resolves.toBe(false);
+
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    for (const spy of spies) expect(spy).not.toHaveBeenCalled();
   });
 });

@@ -15,7 +15,12 @@ const PROBE_ID = testUuid(1, 'b0b0');
 
 // Eine erfundene Melde-Adresse: sie ist ein Geheimnis und steht nie in einer Ausgabe.
 const SECRET_PART = 'Kontrollwert-geheim-7e57';
-const SECRET_URL = `https://waechter.example.invalid/ping/${SECRET_PART}`;
+const SECRET_URL = `https://waechter.example.invalid/ping/${SECRET_PART}/fail`;
+// Die Adresse, die den Wächter wieder scharf stellt: ebenfalls ein Geheimnis.
+const RESET_PART = 'Kontrollwert-scharf-7e57';
+const RESET_URL = `https://waechter.example.invalid/ping/${RESET_PART}`;
+// Die erfundenen Adressen liegen auf einem Testrechner; er wird ausdrücklich erlaubt, wie eine Attrappe.
+const TEST_HOSTS = { FLOVU_ERROR_REPORT_HOSTS: 'waechter.example.invalid' };
 
 // Kontrollwerte in Form echter IDs in der Umgebung: keiner davon darf in die Nachricht geraten.
 const CONTROL_IDS = [
@@ -33,6 +38,7 @@ const CONTROL_ENV = {
 
 function watcherEnv(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   return {
+    ...TEST_HOSTS,
     FLOVU_ERROR_REPORT_MODE: 'watcher',
     FLOVU_ERROR_REPORT_URL: SECRET_URL,
     FLOVU_APP_VERSION: SERVER_VERSION,
@@ -42,6 +48,23 @@ function watcherEnv(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
 
 function answering(status: number): MockInstance<typeof fetch> & typeof fetch {
   return vi.fn<typeof fetch>(() => Promise.resolve(new Response(null, { status })));
+}
+
+// Antwortet je Adresse anders; eine Ablehnung trägt die Adresse im Fehlertext wie manche echten Fehler.
+function answeringByUrl(
+  statusByUrl: Readonly<Record<string, number | 'reject'>>,
+): MockInstance<typeof fetch> & typeof fetch {
+  return vi.fn<typeof fetch>((input) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const status = statusByUrl[url];
+    if (status === undefined) throw new Error('unexpected address in test');
+    if (status === 'reject') return Promise.reject(new Error(`connect failed: ${url}`));
+    return Promise.resolve(new Response(null, { status }));
+  });
+}
+
+function calledUrls(fetchImpl: MockInstance<typeof fetch>): unknown[] {
+  return fetchImpl.mock.calls.map((call) => call[0]);
 }
 
 interface ProbeRun {
@@ -87,6 +110,7 @@ afterEach(() => {
 function expectNoSecretAnywhere(run: ProbeRun): void {
   const written = JSON.stringify([run.lines, consoleSpies.map((spy) => spy.mock.calls)]);
   expect(written).not.toContain(SECRET_PART);
+  expect(written).not.toContain(RESET_PART);
   expect(written).not.toContain('waechter.example.invalid');
 }
 
@@ -147,7 +171,7 @@ describe('watcher probe: outcome', () => {
   it.each([200, 202, 204])('is accepted on status %i (exit 0)', async (status) => {
     const run = await probe(watcherEnv(), answering(status));
 
-    expect(run).toStrictEqual({ code: 0, lines: [PROBE_LINES.accepted] });
+    expect(run).toStrictEqual({ code: 0, lines: [PROBE_LINES.acceptedNoReset] });
   });
 
   it.each([301, 302, 307, 400, 404, 429, 500, 503])(
@@ -230,25 +254,164 @@ describe('watcher probe: outcome', () => {
   });
 
   it('writes a different non-empty line for each outcome', async () => {
+    const withReset = watcherEnv({ FLOVU_ERROR_REPORT_RESET_URL: RESET_URL });
     const runs = [
       await probe(watcherEnv(), answering(200)),
+      await probe(withReset, answering(200)),
+      await probe(withReset, answeringByUrl({ [SECRET_URL]: 200, [RESET_URL]: 500 })),
       await probe(watcherEnv(), answering(500)),
       await probe({ FLOVU_ERROR_REPORT_MODE: 'log' }, answering(200)),
       await probe(watcherEnv({ FLOVU_ERROR_REPORT_CONTENT: 'everything' }), answering(200)),
     ];
     const lines = runs.flatMap((run) => run.lines);
 
-    expect(runs.map((run) => run.code)).toStrictEqual([0, 1, 2, 3]);
-    expect(lines).toHaveLength(4);
+    expect(runs.map((run) => run.code)).toStrictEqual([0, 0, 1, 1, 2, 3]);
+    expect(lines).toHaveLength(6);
     for (const line of lines) expect(line.trim()).not.toBe('');
-    expect(new Set(lines).size).toBe(4);
+    expect(new Set(lines).size).toBe(6);
+  });
+});
+
+describe('watcher probe: arming the watcher again', () => {
+  const withReset = (overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv =>
+    watcherEnv({ FLOVU_ERROR_REPORT_RESET_URL: RESET_URL, ...overrides });
+
+  it('pings the reset address after the watcher accepted the probe (exit 0)', async () => {
+    const fetchImpl = answering(200);
+
+    const run = await probe(withReset(), fetchImpl);
+
+    expect(run).toStrictEqual({
+      code: 0,
+      lines: [PROBE_LINES.acceptedAndArmed],
+    });
+    expect(calledUrls(fetchImpl)).toStrictEqual([SECRET_URL, RESET_URL]);
+    expectNoSecretAnywhere(run);
+  });
+
+  it('sends the reset ping without content, without following a redirect', async () => {
+    const fetchImpl = answering(200);
+
+    await probe(withReset(), fetchImpl);
+
+    const init = fetchImpl.mock.calls[1]?.[1];
+    expect(init).toMatchObject({ method: 'POST', redirect: 'manual' });
+    expect(init?.body ?? '').toBe('');
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('starts the reset ping only once the probe has been answered', async () => {
+    let answer: (response: Response) => void = () => undefined;
+    const fetchImpl = vi.fn<typeof fetch>((input) =>
+      input === SECRET_URL
+        ? new Promise<Response>((resolve) => {
+            answer = resolve;
+          })
+        : Promise.resolve(new Response(null, { status: 200 })),
+    );
+
+    const running = probe(withReset(), fetchImpl);
+    await new Promise((done) => setImmediate(done));
+    expect(calledUrls(fetchImpl)).toStrictEqual([SECRET_URL]);
+
+    answer(new Response(null, { status: 200 }));
+    const run = await running;
+    expect(calledUrls(fetchImpl)).toStrictEqual([SECRET_URL, RESET_URL]);
+    expect(run.code).toBe(0);
+  });
+
+  it.each([302, 404, 500])(
+    'never pings the reset address when the probe is not accepted (status %i)',
+    async (status) => {
+      const fetchImpl = answeringByUrl({
+        [SECRET_URL]: status,
+        [RESET_URL]: 200,
+      });
+
+      const run = await probe(withReset(), fetchImpl);
+
+      expect(run).toStrictEqual({ code: 1, lines: [PROBE_LINES.rejected] });
+      expect(calledUrls(fetchImpl)).toStrictEqual([SECRET_URL]);
+    },
+  );
+
+  it('never pings the reset address when the probe could not be sent', async () => {
+    const fetchImpl = answeringByUrl({
+      [SECRET_URL]: 'reject',
+      [RESET_URL]: 200,
+    });
+
+    const run = await probe(withReset(), fetchImpl);
+
+    expect(run).toStrictEqual({ code: 1, lines: [PROBE_LINES.rejected] });
+    expect(calledUrls(fetchImpl)).toStrictEqual([SECRET_URL]);
+    expectNoSecretAnywhere(run);
+  });
+
+  // Angenommen, aber nicht wieder scharf: weitere Meldungen kämen beim Wächter still an, deshalb Exit 1.
+  it.each([
+    ['refuses', 500],
+    ['redirects', 302],
+    ['cannot be reached', 'reject'],
+  ] satisfies [string, number | 'reject'][])(
+    'says so in its own line and exits 1 when the reset address %s',
+    async (_label, reset) => {
+      const fetchImpl = answeringByUrl({
+        [SECRET_URL]: 200,
+        [RESET_URL]: reset,
+      });
+
+      const run = await probe(withReset(), fetchImpl);
+
+      expect(run).toStrictEqual({
+        code: 1,
+        lines: [PROBE_LINES.acceptedArmingFailed],
+      });
+      expect(calledUrls(fetchImpl)).toStrictEqual([SECRET_URL, RESET_URL]);
+      expectNoSecretAnywhere(run);
+    },
+  );
+
+  it('says that no reset address is set when there is none', async () => {
+    const fetchImpl = answering(200);
+
+    const run = await probe(watcherEnv(), fetchImpl);
+
+    expect(run).toStrictEqual({
+      code: 0,
+      lines: [PROBE_LINES.acceptedNoReset],
+    });
+    expect(calledUrls(fetchImpl)).toStrictEqual([SECRET_URL]);
+  });
+
+  it('sends nothing, exits 3 and names only the field when the reset address is set in the log mode', async () => {
+    const fetchImpl = answering(200);
+
+    const run = await probe(
+      {
+        ...TEST_HOSTS,
+        FLOVU_ERROR_REPORT_MODE: 'log',
+        FLOVU_ERROR_REPORT_RESET_URL: RESET_URL,
+      },
+      fetchImpl,
+    );
+
+    expect(run).toStrictEqual({
+      code: 3,
+      lines: [PROBE_LINES.invalidSettings(['FLOVU_ERROR_REPORT_RESET_URL'])],
+    });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expectNoSecretAnywhere(run);
   });
 });
 
 describe('watcher probe: no watcher configured', () => {
   it.each([
-    ['mode log', { FLOVU_ERROR_REPORT_MODE: 'log', FLOVU_ERROR_REPORT_URL: SECRET_URL }],
-    ['no mode', { FLOVU_ERROR_REPORT_URL: SECRET_URL }],
+    [
+      'mode log',
+      { ...TEST_HOSTS, FLOVU_ERROR_REPORT_MODE: 'log', FLOVU_ERROR_REPORT_URL: SECRET_URL },
+    ],
+    ['no mode', { ...TEST_HOSTS, FLOVU_ERROR_REPORT_URL: SECRET_URL }],
     ['nothing set', {}],
   ])('sends nothing and exits 2 (%s)', async (_label, env: NodeJS.ProcessEnv) => {
     const fetchImpl = answering(200);
