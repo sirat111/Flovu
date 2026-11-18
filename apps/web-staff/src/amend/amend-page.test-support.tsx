@@ -147,6 +147,7 @@ export function detail(overrides: Partial<OrderDetail> = {}): OrderDetail {
         removals: [],
         credit_cents: 0,
         note: null,
+        offer: null,
       },
     ],
     customer: {
@@ -177,6 +178,9 @@ export function euro(cents: number): string {
   return formatCents(cents).replace(/\s/g, ' ');
 }
 
+// Eine Zeile der Vorschau, wie der Test sie verändern darf (etwa mit Angebot oder einer anderen Menge).
+export type PreviewLine = ReturnType<typeof linesFor>[number];
+
 function linesFor(draft: OrderPreviewBody) {
   return draft.items.map((item) => ({
     item_number: '23',
@@ -193,7 +197,10 @@ function linesFor(draft: OrderPreviewBody) {
   }));
 }
 
-function accepted(draft: OrderPreviewBody): PreviewOrderResult {
+function accepted(
+  draft: OrderPreviewBody,
+  lineOf: (line: PreviewLine, index: number) => object = (line) => line,
+): PreviewOrderResult {
   const delivery = draft.order_type === 'delivery';
   const preview = OrderPreviewResponseSchema.parse({
     quote: {
@@ -215,7 +222,7 @@ function accepted(draft: OrderPreviewBody): PreviewOrderResult {
         : {}),
       goods: {
         ok: true,
-        lines: linesFor(draft),
+        lines: linesFor(draft).map(lineOf),
         item_totals: draft.items.map((item) => ({ item_id: item.item_id, total_cents: 1 })),
         subtotal_cents: SERVER_TOTAL - 250,
         tax_cents: 0,
@@ -266,6 +273,8 @@ export interface PageOptions {
   readonly search?: (query: string) => SearchMenuResult | Promise<SearchMenuResult>;
   readonly onSend?: (body: AmendOrderBody) => Promise<AmendOrderOutcome | null>;
   readonly props?: Partial<AmendPageProps>;
+  // Verändert je Zeile die angenommene Vorschau; ohne Angabe bleibt sie, wie sie ist.
+  readonly previewLine?: (line: PreviewLine, index: number) => object;
 }
 
 export function renderPage(options: PageOptions = {}) {
@@ -284,7 +293,7 @@ export function renderPage(options: PageOptions = {}) {
     getDeliveryPlaces: async () => ({ status: 'ok', places: PLACES.places, incompleteCount: 0 }),
     previewOrder: async (draft) => {
       previews += 1;
-      return accepted(draft);
+      return accepted(draft, options.previewLine);
     },
     searchMenu: async (query) => {
       searches.push(query);

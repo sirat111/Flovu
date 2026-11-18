@@ -97,6 +97,7 @@ const LINE = {
   options_snapshot: [],
   removals_snapshot: [],
   credit_cents: 0,
+  offer: null,
 };
 const PRICED = {
   ok: true,

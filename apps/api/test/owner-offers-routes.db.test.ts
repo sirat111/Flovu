@@ -5,7 +5,7 @@ import {
   OfferRejectionResponseSchema,
   OwnerOffersResponseSchema,
 } from '@fluvo/schemas';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import {
@@ -134,6 +134,34 @@ describe('owner offer routes', () => {
       for (const idOfA of read.offers.map((o) => o.id)) expect(idsOfB).not.toContain(idOfA);
       expect(asB.incomplete.map((i) => i.offer_id)).not.toContain(offerId);
       expect(JSON.stringify(asB)).not.toContain(offerId);
+    });
+
+    it('says per offer whether it applies on the business day of the restaurant, after the clock of the server', async () => {
+      // Montag und Mittwoch 12:00 in Berlin; beide Angebote gelten montags.
+      const monday = new Date('2026-11-16T11:00:00.000Z');
+      const wednesday = new Date('2026-11-18T11:00:00.000Z');
+      async function appliesAt(now: Date, label: string): Promise<readonly boolean[]> {
+        const shop = await seedOfferFixture(migrator, label, now);
+        const clocked = buildApp({
+          deps: { now: () => now, newId: () => randomUUID(), randomBytes: (n) => randomBytes(n) },
+          ownerMenuThrottle: GENEROUS,
+        });
+        try {
+          const create = await post(clocked, '/api/offers', shop.owner.cookie, pizzaDayBody(shop));
+          expect(create.statusCode, create.body).toBe(201);
+          const res = await clocked.inject({
+            method: 'GET',
+            url: '/api/offers',
+            headers: { cookie: shop.owner.cookie },
+          });
+          expect(res.statusCode).toBe(200);
+          return OwnerOffersResponseSchema.parse(res.json()).offers.map((o) => o.applies_today);
+        } finally {
+          await clocked.close();
+        }
+      }
+      expect(await appliesAt(monday, 'Routen heute Montag')).toEqual([true]);
+      expect(await appliesAt(wednesday, 'Routen heute Mittwoch')).toEqual([false]);
     });
 
     it('answers 403 for the annahme role and 401 without a session', async () => {

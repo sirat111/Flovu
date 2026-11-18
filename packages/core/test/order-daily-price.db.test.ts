@@ -1,4 +1,4 @@
-import { createOrder, previewOrder, quoteOrder } from '@fluvo/core';
+import { createOrder, previewOrder, quoteOrder, readOrderDetail } from '@fluvo/core';
 import { sql, withTenant, type Tx } from '@fluvo/db';
 import {
   closeQuietly,
@@ -353,6 +353,22 @@ describe('daily-price offers in the order calculation', () => {
         },
       ]);
       expect((await storedOrder(shop, id)).subtotal_cents).toBe(2450);
+    });
+
+    it('names the offer with its menu price on each quoted line on the offer day, and no offer otherwise', async () => {
+      const draft: OrderQuoteDraft = {
+        order_type: 'pickup',
+        items: [one(shop.margherita28, 2), one(shop.salami28)],
+      };
+      const monday = await quote(shop, draft, MONDAY_NOON);
+      const tuesday = await quote(shop, draft, TUESDAY_NOON);
+      if (!monday.goods.ok || !tuesday.goods.ok) throw new Error('test: goods rejected');
+
+      expect(monday.goods.lines.map((line) => line.offer)).toEqual([
+        { offer_id: pizzaDayId, name: 'Pizzatag (erfunden)', list_price_cents: MARGHERITA_28 },
+        null,
+      ]);
+      expect(tuesday.goods.lines.map((line) => line.offer)).toEqual([null, null]);
     });
   });
 
@@ -747,6 +763,97 @@ describe('daily-price offers in the order calculation', () => {
       },
     ]);
     expect((await storedOrder(shop, id)).subtotal_cents).toBe(1400);
+  });
+
+  describe('the detail of an order reads the frozen offer', () => {
+    async function detailOffers(shop: Shop, orderId: string) {
+      const result = await withTenant(shop.tenantId, (tx) => readOrderDetail(tx, orderId));
+      if (!result.ok) throw new Error('test: detail not found');
+      return result.detail.positions.map((position) => ({
+        unit_price_cents: position.unit_price_cents,
+        offer: position.offer,
+      }));
+    }
+
+    it('names offer and menu price on an offer-day position and nothing on the others', async () => {
+      const shop = await seedShop('Detail');
+      const offerId = await seedPizzaDay(shop);
+      const id = await create(
+        shop,
+        input([one(shop.margherita28, 2), one(shop.salami28)]),
+        MONDAY_NOON,
+      );
+      expect(await detailOffers(shop, id)).toEqual([
+        {
+          unit_price_cents: PIZZA_DAY,
+          offer: {
+            offer_id: offerId,
+            name: 'Pizzatag (erfunden)',
+            list_price_cents: MARGHERITA_28,
+          },
+        },
+        { unit_price_cents: SALAMI_28, offer: null },
+      ]);
+    });
+
+    it('carries null on every position of an order without an offer', async () => {
+      const shop = await seedShop('Detail ohne');
+      await seedPizzaDay(shop);
+      const id = await create(shop, input([one(shop.margherita28)]), TUESDAY_NOON);
+      expect(await detailOffers(shop, id)).toEqual([
+        { unit_price_cents: MARGHERITA_28, offer: null },
+      ]);
+    });
+
+    it('shows the frozen copy unchanged after the offer is renamed and after it is removed', async () => {
+      const shop = await seedShop('Detail spaeter');
+      const offerId = await seedPizzaDay(shop);
+      const id = await create(shop, input([one(shop.margherita28)]), MONDAY_NOON);
+      const before = await detailOffers(shop, id);
+
+      await runAsTenant(migrator, shop.tenantId, async () => {
+        await migrator.query(
+          `update offers set name = 'Pizzatag neu (erfunden)', price_cents = 500 where id = $1`,
+          [offerId],
+        );
+      });
+      expect(await detailOffers(shop, id)).toEqual(before);
+
+      await runAsTenant(migrator, shop.tenantId, async () => {
+        await migrator.query(`update offers set archived_at = now() where id = $1`, [offerId]);
+      });
+      expect(await detailOffers(shop, id)).toEqual(before);
+      expect(before).toEqual([
+        {
+          unit_price_cents: PIZZA_DAY,
+          offer: {
+            offer_id: offerId,
+            name: 'Pizzatag (erfunden)',
+            list_price_cents: MARGHERITA_28,
+          },
+        },
+      ]);
+    });
+
+    it('names the same offer in the preview as in the detail of the created order', async () => {
+      const shop = await seedShop('Detail Vorschau');
+      await seedPizzaDay(shop);
+      const items = [one(shop.salami28), one(shop.margherita28, 3)];
+      const preview = await quote(shop, { order_type: 'pickup', items }, MONDAY_NOON);
+      if (!preview.goods.ok) throw new Error('test: goods rejected');
+      const id = await create(shop, input(items), MONDAY_NOON);
+
+      expect(await detailOffers(shop, id)).toEqual(
+        preview.goods.lines.map((line) => ({
+          unit_price_cents: line.unit_price_cents,
+          offer: line.offer,
+        })),
+      );
+      expect(preview.goods.lines.map((line) => line.offer?.name ?? null)).toEqual([
+        null,
+        'Pizzatag (erfunden)',
+      ]);
+    });
   });
 
   it('never applies an offer of one restaurant to an order of another', async () => {

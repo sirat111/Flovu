@@ -13,6 +13,7 @@ import {
   closeQuietly,
   connectMigrator,
   recordStatements,
+  runAsTenant,
   seedCategory,
   seedCategorySize,
   seedItem,
@@ -56,8 +57,9 @@ describe('readOwnerOffers', () => {
     await closeQuietly(migrator);
   });
 
-  const read = (shop: OfferShop): Promise<OwnerOffersResponse> =>
-    withTenant(shop.tenantId, (tx) => readOwnerOffers(tx));
+  // Ohne Angabe ein Sonntag (2026-11-15): Die Angebote der Liste gelten montags.
+  const read = (shop: OfferShop, now: Date = OFFER_CHANGED_AT): Promise<OwnerOffersResponse> =>
+    withTenant(shop.tenantId, (tx) => readOwnerOffers(tx, now));
 
   async function onMenu<T>(shop: OfferShop, command: (tx: Tx) => Promise<T>): Promise<T> {
     return withTenant(shop.tenantId, command);
@@ -103,6 +105,7 @@ describe('readOwnerOffers', () => {
             matched_item_count: 2,
             // Die Cola kostet 3,00 €: Dort wirkt ein Preis von 8,00 € nicht.
             not_cheaper_items: [{ id: shop.cola, item_number: null, name: 'Cola (erfunden)' }],
+            applies_today: false,
           },
           {
             id: pizzaDay,
@@ -131,6 +134,7 @@ describe('readOwnerOffers', () => {
             // Margherita und Funghi in 28 cm; die Salami ist ausgenommen, die alte Pizza von der Karte genommen.
             matched_item_count: 2,
             not_cheaper_items: [],
+            applies_today: false,
           },
         ],
         incomplete: [],
@@ -464,7 +468,7 @@ describe('readOwnerOffers', () => {
       // Die Varianten, wie sie auf der Karte stehen: jede nicht entfernte eines nicht entfernten Gerichts, mit Kategorie,
       // Groesse und Preis — gelesen, nicht abgeschrieben.
       const { owner, bill, targets } = await withTenant(shop.tenantId, async (tx) => ({
-        owner: await readOwnerOffers(tx),
+        owner: await readOwnerOffers(tx, OFFER_CHANGED_AT),
         bill: await readDailyPriceOffers(tx),
         targets: (
           await tx.execute<OfferTarget>(sql`
@@ -503,6 +507,60 @@ describe('readOwnerOffers', () => {
     });
   });
 
+  // „Gilt heute nicht“: Der Tag ist der Geschaeftstag des Restaurants zu der hereingereichten Uhr (ADR 0065 Punkt 5),
+  // mit seiner Zeitzone und Tagesgrenze. November in Europe/Berlin ist UTC+1; die Angebote der Liste gelten montags.
+  describe('applies today', () => {
+    const MONDAY_NOON = new Date('2026-11-16T11:00:00.000Z');
+    const WEDNESDAY_NOON = new Date('2026-11-18T11:00:00.000Z');
+    // Dienstag 00:30 und 04:30 in Berlin; die Tagesgrenze liegt per Vorgabe um 04:00.
+    const TUESDAY_0030 = new Date('2026-11-16T23:30:00.000Z');
+    const TUESDAY_0430 = new Date('2026-11-17T03:30:00.000Z');
+
+    async function appliesAt(shop: OfferShop, now: Date): Promise<readonly boolean[]> {
+      return (await read(shop, now)).offers.map((offer) => offer.applies_today);
+    }
+
+    it('a Monday offer applies on a Monday and not on a Wednesday', async () => {
+      const shop = await seedOfferShop(migrator, 'Heute Montag');
+      await createdOffer(shop, pizzaDayInput(shop));
+      expect(await appliesAt(shop, MONDAY_NOON)).toEqual([true]);
+      expect(await appliesAt(shop, WEDNESDAY_NOON)).toEqual([false]);
+    });
+
+    it('after midnight and before the day boundary the day before counts', async () => {
+      const shop = await seedOfferShop(migrator, 'Heute nach Mitternacht');
+      await createdOffer(shop, pizzaDayInput(shop));
+      expect(await appliesAt(shop, TUESDAY_0030)).toEqual([true]);
+      expect(await appliesAt(shop, TUESDAY_0430)).toEqual([false]);
+    });
+
+    it('counts the weekday only, not whether the offer is switched on', async () => {
+      const shop = await seedOfferShop(migrator, 'Heute ausgeschaltet');
+      const off = await createdOffer(shop, pizzaDayInput(shop));
+      expect(
+        await onMenu(shop, (tx) =>
+          setOfferActive(tx, { ...offerOwner, offer_id: off, active: false }, deps),
+        ),
+      ).toMatchObject({ ok: true });
+      expect(await appliesAt(shop, MONDAY_NOON)).toEqual([true]);
+    });
+
+    it('two restaurants: each counts its own day boundary', async () => {
+      const a = await seedOfferShop(migrator, 'Heute Mandant A');
+      const b = await seedOfferShop(migrator, 'Heute Mandant B');
+      await createdOffer(a, pizzaDayInput(a));
+      await createdOffer(b, pizzaDayInput(b));
+      await runAsTenant(migrator, b.tenantId, async () => {
+        await migrator.query(`update tenants set business_day_cutoff = '00:00' where id = $1`, [
+          b.tenantId,
+        ]);
+      });
+      // Dienstag 00:30: Bei A ist noch Montag, bei B schon Dienstag.
+      expect(await appliesAt(a, TUESDAY_0030)).toEqual([true]);
+      expect(await appliesAt(b, TUESDAY_0030)).toEqual([false]);
+    });
+  });
+
   describe('two restaurants', () => {
     it('B sees nothing of A, not even in what no longer fits', async () => {
       const a = await seedOfferShop(migrator, 'Mandant A');
@@ -529,7 +587,7 @@ describe('readOwnerOffers', () => {
     async function recorded(shop: OfferShop) {
       return withTenant(shop.tenantId, async (tx) => {
         const recording = recordStatements(tx);
-        await readOwnerOffers(recording.tx);
+        await readOwnerOffers(recording.tx, OFFER_CHANGED_AT);
         return recording.statements;
       });
     }
@@ -543,7 +601,9 @@ describe('readOwnerOffers', () => {
       }
       const fewStatements = await recorded(few);
       const manyStatements = await recorded(many);
-      expect((await withTenant(many.tenantId, (tx) => readOwnerOffers(tx))).offers).toHaveLength(6);
+      expect(
+        (await withTenant(many.tenantId, (tx) => readOwnerOffers(tx, OFFER_CHANGED_AT))).offers,
+      ).toHaveLength(6);
       expect(manyStatements.length).toBe(fewStatements.length);
       expect(manyStatements.length).toBeLessThanOrEqual(4);
     });

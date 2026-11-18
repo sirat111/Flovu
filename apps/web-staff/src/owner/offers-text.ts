@@ -45,6 +45,22 @@ export function daysText(weekdays: readonly number[]): string {
   return days.map((entry) => entry.short).join(', ');
 }
 
+export const NOT_TODAY_TEXT = 'Gilt heute nicht';
+
+// Die Tage einer Karte. Ob das Angebot heute gilt, sagt der Server (`applies_today`, Geschäftstag des Restaurants),
+// nicht die Uhr des Geräts. Bei einem ausgeschalteten Angebot sagt schon „aus“, dass es nicht wirkt.
+export function daysLine(offer: OwnerOffer): string {
+  const days = daysText(offer.weekdays);
+  return offer.active && !offer.applies_today ? `${days} · ${NOT_TODAY_TEXT}` : days;
+}
+
+// Zustand der Karte als Wort; der Schalter liest ihn per `aria-describedby` vor. Dass ein eingeschaltetes Angebot heute
+// nicht gilt, gehört dazu, sonst erführe es nur, wer die Tage liest.
+export function stateWord(offer: OwnerOffer): string {
+  if (!offer.active) return 'aus';
+  return offer.applies_today ? 'an' : 'an · gilt heute nicht';
+}
+
 export function typesText(types: readonly OrderType[]): string {
   const names = OrderTypeSchema.options
     .filter((type) => types.includes(type))

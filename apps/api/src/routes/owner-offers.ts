@@ -147,7 +147,9 @@ export const ownerOfferRoutes: FastifyPluginAsync<OwnerOfferRoutesOptions> = asy
     const auth = authOf(request);
     const unreadable = new Map<string, readonly FieldIssue[]>();
     const result = await withTenant(auth.tenantId, (tx) =>
-      readOwnerOffers(tx, { onInvalid: (offerId, issues) => unreadable.set(offerId, issues) }),
+      readOwnerOffers(tx, opts.deps.now(), {
+        onInvalid: (offerId, issues) => unreadable.set(offerId, issues),
+      }),
     );
     for (const { offer_id: offerId, problem } of result.incomplete) {
       const decision = noteFor(auth.tenantId, `offer:${offerId}:${problem}`);

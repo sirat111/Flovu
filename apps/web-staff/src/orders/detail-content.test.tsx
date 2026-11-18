@@ -214,6 +214,60 @@ describe('DetailContent: Summenblock ohne gesetzten Preis', () => {
   });
 });
 
+// Tagespreis im Detail (ADR 0065 Punkt 4): der eingefrorene Stand der Position, als Text unter dem Gericht. Beide
+// Beträge sind Stückpreise vom Server; eine Ersparnis rechnet die App nicht.
+describe('DetailContent: Angebot an der Position', () => {
+  const OFFER = {
+    offer_id: '0c8c0c8c-0c8c-4c8c-8c8c-0000000001c0',
+    name: 'Pizzatag (erfunden)',
+    list_price_cents: 950,
+  } as const;
+
+  function withOffer(offer: typeof OFFER | null): OrderDetail {
+    return base({
+      subtotal_cents: 1400,
+      total_cents: 1400,
+      positions: [
+        {
+          position_no: 1,
+          quantity: 2,
+          item_number: '24',
+          item_name: 'Pizza Tonno (erfunden)',
+          variant_name: 'klein',
+          unit_price_cents: 700,
+          line_total_cents: 1400,
+          choices: [],
+          options: [],
+          removals: [],
+          credit_cents: 0,
+          note: null,
+          offer,
+        },
+      ],
+    });
+  }
+
+  function positionsText(): string {
+    const list = screen.getByRole('list', { name: 'Positionen' });
+    return (list.textContent ?? '').replace(/ /g, ' ');
+  }
+
+  it('nennt Angebot, Angebotspreis und Kartenpreis je Stück', () => {
+    render(<DetailContent order={withOffer(OFFER)} timezone={TIMEZONE} />);
+
+    expect(positionsText()).toContain('Angebot Pizzatag (erfunden) · je 7,00 € statt 9,50 €');
+    expect(positionsText()).not.toContain('2,50');
+    expect(positionsText()).not.toContain('5,00');
+  });
+
+  it('nennt ohne Angebot nichts davon', () => {
+    render(<DetailContent order={withOffer(null)} timezone={TIMEZONE} />);
+
+    expect(positionsText()).not.toContain('Angebot');
+    expect(positionsText()).not.toContain('statt');
+  });
+});
+
 describe('Adresse im Detail: Ort statt PLZ', () => {
   const ADDRESS = {
     street: 'Probeweg (erfunden)',
@@ -247,6 +301,7 @@ describe('Adresse im Detail: Ort statt PLZ', () => {
           ],
           credit_cents: 37,
           note: null,
+          offer: null,
         },
       ],
     });
@@ -278,6 +333,7 @@ describe('Adresse im Detail: Ort statt PLZ', () => {
           removals: [],
           credit_cents: 0,
           note: null,
+          offer: null,
         },
       ],
     });

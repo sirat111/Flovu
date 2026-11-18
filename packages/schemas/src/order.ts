@@ -130,13 +130,27 @@ function refineOfferSnapshot(
   if (set !== 0 && set !== 3) {
     ctx.addIssue({ code: 'custom', path: ['offer_id'], message: 'offer snapshot incomplete' });
   }
-  if (
-    line.list_price_cents !== null &&
-    !isBelowListPrice(line.unit_price_cents, line.list_price_cents)
-  ) {
+  refineOfferBelowListPrice(
+    line.unit_price_cents,
+    line.list_price_cents,
+    ['list_price_cents'],
+    ctx,
+  );
+}
+
+// Ein Angebot liegt unter dem Kartenpreis (`order_items_offer_price_ck`). Eine Regel fuer die gespeicherte Zeile und
+// jede Lese-Form der Position, damit keine Form einen Stand zeigt, den die Datenbank nie annimmt. `path` zeigt auf den
+// Kartenpreis in der jeweiligen Form. Paketintern, nicht ueber index.ts exportiert.
+export function refineOfferBelowListPrice(
+  unitPriceCents: number,
+  listPriceCents: number | null,
+  path: readonly string[],
+  ctx: z.core.$RefinementCtx,
+): void {
+  if (listPriceCents !== null && !isBelowListPrice(unitPriceCents, listPriceCents)) {
     ctx.addIssue({
       code: 'custom',
-      path: ['list_price_cents'],
+      path: [...path],
       message: 'offer price not below the menu price',
     });
   }

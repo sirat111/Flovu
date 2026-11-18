@@ -6,9 +6,11 @@ import {
   runAsTenant,
   seedAlwaysOpen,
   seedCategory,
+  seedDailyPriceOffer,
   seedIngredient,
   seedItem,
   seedMenu,
+  seedOfferItem,
   seedOption,
   seedOptionVariantPrice,
   seedTenant,
@@ -137,6 +139,7 @@ describe('readOutageOrders', () => {
         extras: ['Extra Käse (erfunden)'],
         removals: ['Champignons (erfunden)'],
         note: LINE_NOTE,
+        offer_name: null,
       },
     ]);
     expect(order?.note).toBe(ORDER_NOTE);
@@ -347,6 +350,67 @@ describe('readOutageOrders', () => {
     expect(new Date(page.business_day_ends_at).getTime()).toBeGreaterThan(
       TUESDAY_NOON_BERLIN.getTime(),
     );
+  });
+
+  // Tagespreis an jedem Tag fuer das eine Gericht; die Karte kostet 11,50 €.
+  async function seedPizzaDay(fixture: Fixture, name: string): Promise<string> {
+    const offerId = await seedDailyPriceOffer(migrator, fixture.tenantId, {
+      name,
+      priceCents: 700,
+    });
+    await seedOfferItem(migrator, fixture.tenantId, { offerId, itemId: fixture.itemId });
+    return offerId;
+  }
+
+  it('carries the frozen offer name of a position, without amounts', async () => {
+    const fixture = await seedFixture(migrator, 'Stand Angebot');
+    const offerId = await seedPizzaDay(fixture, 'Pizzatag Stand (erfunden)');
+    const id = await place(fixture);
+
+    const page = await read(fixture);
+
+    const order = page.orders.find((candidate) => candidate.id === id);
+    expect(order?.positions.map((position) => position.offer_name)).toEqual([
+      'Pizzatag Stand (erfunden)',
+    ]);
+    const text = JSON.stringify(order);
+    expect(text).not.toContain(offerId);
+    expect(text).not.toContain('1150');
+    expect(text).not.toContain('list_price');
+  });
+
+  it('keeps the frozen name after the offer is renamed', async () => {
+    const fixture = await seedFixture(migrator, 'Stand Angebot umbenannt');
+    const offerId = await seedPizzaDay(fixture, 'Pizzatag vorher (erfunden)');
+    const id = await place(fixture);
+    await runAsTenant(migrator, fixture.tenantId, async () => {
+      await migrator.query(`update offers set name = 'Pizzatag nachher (erfunden)' where id = $1`, [
+        offerId,
+      ]);
+    });
+
+    const order = (await read(fixture)).orders.find((candidate) => candidate.id === id);
+
+    expect(order?.positions[0]?.offer_name).toBe('Pizzatag vorher (erfunden)');
+  });
+
+  it('two-tenant: the offer name of B never appears in the snapshot of A', async () => {
+    const left = await seedFixture(migrator, 'Stand Angebot A');
+    const right = await seedFixture(migrator, 'Stand Angebot B');
+    await seedPizzaDay(right, 'Geheimtag B (erfunden)');
+    const leftOrder = await place(left);
+    const rightOrder = await place(right);
+
+    const leftPage = await read(left);
+    const rightPage = await read(right);
+
+    expect(
+      leftPage.orders.find((order) => order.id === leftOrder)?.positions[0]?.offer_name,
+    ).toBeNull();
+    expect(JSON.stringify(leftPage)).not.toContain('Geheimtag B');
+    expect(
+      rightPage.orders.find((order) => order.id === rightOrder)?.positions[0]?.offer_name,
+    ).toBe('Geheimtag B (erfunden)');
   });
 
   it('two-tenant: A never sees the orders of B and B never those of A', async () => {

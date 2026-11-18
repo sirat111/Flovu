@@ -99,6 +99,7 @@ function position(overrides: Partial<OrderDetailPosition> = {}): OrderDetailPosi
     removals: [],
     credit_cents: 0,
     note: null,
+    offer: null,
     ...overrides,
   };
 }

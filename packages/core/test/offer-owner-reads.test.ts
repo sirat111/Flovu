@@ -60,7 +60,8 @@ const TARGETS: readonly OwnerOfferTarget[] = [
   },
 ];
 
-const MONDAY_PICKUP = { business_date: '2026-11-16', order_type: 'pickup' } as const;
+const MONDAY_DATE = '2026-11-16';
+const MONDAY_PICKUP = { business_date: MONDAY_DATE, order_type: 'pickup' } as const;
 
 type Selection = {
   readonly category_id: string | null;
@@ -162,7 +163,12 @@ function ruleOf(selection: Selection, priceCents: number): DailyPriceOffer {
 describe('the hint on the owner page follows the rule of the bill', () => {
   describe.each(SELECTIONS)('%s', (_label, selection) => {
     it.each(PRICES)('at %i cents: "works" exactly where dailyPriceFor finds the offer', (price) => {
-      const read = ownerOffersOf([rowOf(selection, price)], entryRowsOf(selection), TARGETS);
+      const read = ownerOffersOf(
+        [rowOf(selection, price)],
+        entryRowsOf(selection),
+        TARGETS,
+        MONDAY_DATE,
+      );
       const offer = read.offers[0];
       if (offer === undefined) throw new Error('test: offer not listed');
       const rule = ruleOf(selection, price);
@@ -189,7 +195,7 @@ describe('the hint on the owner page follows the rule of the bill', () => {
 describe('the dishes where an offer does not work', () => {
   it('come with id, number and name, numbered ones by number first, then by name', () => {
     const selection: Selection = { category_id: PIZZA, size_id: null, items: [] };
-    const read = ownerOffersOf([rowOf(selection, 1300)], [], TARGETS);
+    const read = ownerOffersOf([rowOf(selection, 1300)], [], TARGETS, MONDAY_DATE);
     expect(read.offers[0]?.not_cheaper_items).toEqual([
       { id: SALAMI, item_number: '1', name: 'Salami (erfunden)' },
       { id: MARGHERITA, item_number: '2', name: 'Margherita (erfunden)' },
@@ -200,7 +206,7 @@ describe('the dishes where an offer does not work', () => {
 
   it('name only the dishes where it does not work', () => {
     const selection: Selection = { category_id: PIZZA, size_id: null, items: [] };
-    const read = ownerOffersOf([rowOf(selection, 960)], [], TARGETS);
+    const read = ownerOffersOf([rowOf(selection, 960)], [], TARGETS, MONDAY_DATE);
     expect(read.offers[0]?.not_cheaper_items).toEqual([
       { id: MARGHERITA, item_number: '2', name: 'Margherita (erfunden)' },
       { id: FUNGHI, item_number: null, name: 'Funghi (erfunden)' },
@@ -229,20 +235,25 @@ describe('a category offer that matches no dish today', () => {
     ['no dish priced in the size', { category_id: PIZZA, size_id: S40, items: [] }],
     ['an empty category', { category_id: EMPTY, size_id: null, items: [] }],
   ])('%s: no_effective_item', (_label, selection) => {
-    const read = ownerOffersOf([rowOf(selection, 700)], entryRowsOf(selection), TARGETS);
+    const read = ownerOffersOf(
+      [rowOf(selection, 700)],
+      entryRowsOf(selection),
+      TARGETS,
+      MONDAY_DATE,
+    );
     expect(read.offers[0]?.matched_item_count).toBe(0);
     expect(read.incomplete).toEqual([{ offer_id: OFFER, problem: 'no_effective_item' }]);
   });
 
   it('a removed category is named as such, not as matching nothing', () => {
     const row = { ...rowOf({ category_id: EMPTY, size_id: null, items: [] }, 700) };
-    const read = ownerOffersOf([{ ...row, category_archived: true }], [], TARGETS);
+    const read = ownerOffersOf([{ ...row, category_archived: true }], [], TARGETS, MONDAY_DATE);
     expect(read.incomplete).toEqual([{ offer_id: OFFER, problem: 'category_archived' }]);
   });
 
   it('a removed size is named as such, not as matching nothing', () => {
     const row = rowOf({ category_id: PIZZA, size_id: S40, items: [] }, 700);
-    const read = ownerOffersOf([{ ...row, size_archived: true }], [], TARGETS);
+    const read = ownerOffersOf([{ ...row, size_archived: true }], [], TARGETS, MONDAY_DATE);
     expect(read.incomplete).toEqual([{ offer_id: OFFER, problem: 'size_archived' }]);
   });
 });
@@ -259,7 +270,7 @@ describe('a list whose dish was taken off the menu', () => {
       ...e,
       item_archived: archived.has(e.item_id),
     }));
-    return ownerOffersOf([rowOf(selection, 700)], entries, TARGETS);
+    return ownerOffersOf([rowOf(selection, 700)], entries, TARGETS, MONDAY_DATE);
   }
 
   it('its only dish taken off the menu: item_archived only', () => {
@@ -291,7 +302,7 @@ describe('an offer the bill cannot use', () => {
 
   it('stays listed with what can be read, matches nothing and is reported once', () => {
     const row = { ...rowOf(CATEGORY_DAY, 700), weekdays: [1, 1] };
-    const read = ownerOffersOf([row], [], TARGETS);
+    const read = ownerOffersOf([row], [], TARGETS, MONDAY_DATE);
     expect(read.offers).toEqual([
       {
         id: OFFER,
@@ -308,6 +319,8 @@ describe('an offer the bill cannot use', () => {
         entries: [],
         matched_item_count: 0,
         not_cheaper_items: [],
+        // Die Rechnung laesst es weg: Es gilt an keinem Tag, auch nicht an einem seiner Wochentage.
+        applies_today: false,
       },
     ]);
     expect(read.incomplete).toEqual([{ offer_id: OFFER, problem: 'invalid_offer' }]);
@@ -316,7 +329,7 @@ describe('an offer the bill cannot use', () => {
   it('names the field paths of the failed check of the bill, never the values', () => {
     const row = { ...rowOf(CATEGORY_DAY, 700), weekdays: [1, 1] };
     const noted: { offerId: string; issues: readonly { path: string; code: string }[] }[] = [];
-    const read = ownerOffersOf([row], [], TARGETS, {
+    const read = ownerOffersOf([row], [], TARGETS, MONDAY_DATE, {
       onInvalid: (offerId, issues) => noted.push({ offerId, issues }),
     });
     expect(read.offers.map((o) => o.id)).toEqual([OFFER]);
@@ -327,11 +340,37 @@ describe('an offer the bill cannot use', () => {
     const row = { ...rowOf(CATEGORY_DAY, 700), name: null };
     const other = { ...rowOf(CATEGORY_DAY, 650), id: '00000000-0000-4000-8000-0000000000f2' };
     const noted: { offerId: string; issues: readonly { path: string; code: string }[] }[] = [];
-    const read = ownerOffersOf([row, other], [], TARGETS, {
+    const read = ownerOffersOf([row, other], [], TARGETS, MONDAY_DATE, {
       onInvalid: (offerId, issues) => noted.push({ offerId, issues }),
     });
     expect(read.offers.map((o) => o.id)).toEqual([other.id]);
     expect(read.incomplete).toEqual([{ offer_id: OFFER, problem: 'invalid_offer' }]);
     expect(noted).toEqual([{ offerId: OFFER, issues: [{ path: 'name', code: 'invalid_type' }] }]);
+  });
+});
+
+// „Gilt heute nicht“ sagt der Server (ADR 0065 Punkt 5): nur nach dem Wochentag des Geschaeftstags, unabhaengig von
+// an/aus und Bestellart, und nur fuer ein Angebot, das die Rechnung ueberhaupt lesen kann.
+describe('applies_today', () => {
+  const CATEGORY_DAY: Selection = { category_id: PIZZA, size_id: S28, items: [] };
+  const appliesOn = (row: OwnerOfferRow, businessDate: string): boolean | undefined =>
+    ownerOffersOf([row], [], TARGETS, businessDate).offers[0]?.applies_today;
+
+  it('a Monday offer applies on a Monday and not on a Wednesday', () => {
+    const row = rowOf(CATEGORY_DAY, 700);
+    expect(appliesOn(row, MONDAY_DATE)).toBe(true);
+    expect(appliesOn(row, '2026-11-18')).toBe(false);
+  });
+
+  it('counts the weekday only: a switched-off offer and one for another order type still apply on their day', () => {
+    expect(appliesOn({ ...rowOf(CATEGORY_DAY, 700), active: false }, MONDAY_DATE)).toBe(true);
+    expect(appliesOn({ ...rowOf(CATEGORY_DAY, 700), order_types: ['delivery'] }, MONDAY_DATE)).toBe(
+      true,
+    );
+  });
+
+  it('a Sunday offer applies on a Sunday: weekday 0', () => {
+    expect(appliesOn({ ...rowOf(CATEGORY_DAY, 700), weekdays: [0] }, '2026-11-15')).toBe(true);
+    expect(appliesOn({ ...rowOf(CATEGORY_DAY, 700), weekdays: [0] }, MONDAY_DATE)).toBe(false);
   });
 });

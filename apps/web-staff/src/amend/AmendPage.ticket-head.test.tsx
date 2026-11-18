@@ -169,6 +169,7 @@ describe('positions no longer on the menu', () => {
         removals: [],
         credit_cents: 0,
         note: 'gut durch (erfunden)',
+        offer: null,
       },
       {
         position_no: 2,
@@ -183,6 +184,7 @@ describe('positions no longer on the menu', () => {
         removals: [],
         credit_cents: 0,
         note: null,
+        offer: null,
       },
     ],
   });

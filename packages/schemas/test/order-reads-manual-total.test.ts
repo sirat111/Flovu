@@ -107,6 +107,7 @@ describe('OrderDetailSchema — manual total', () => {
         removals: [],
         credit_cents: 0,
         note: null,
+        offer: null,
       },
     ],
     customer: {

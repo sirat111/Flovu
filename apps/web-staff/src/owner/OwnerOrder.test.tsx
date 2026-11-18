@@ -46,6 +46,7 @@ const VIEW: OwnerOrderView = {
         removals: [],
         credit_cents: 0,
         note: null,
+        offer: null,
       },
     ],
     customer: {

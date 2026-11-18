@@ -70,6 +70,10 @@ export const OwnerOfferSchema = z
     // Antwort geben: mit Nummer zuerst, nach Nummer als Text verglichen („10“ vor „2“), dann nach Name, dann nach ID.
     // Für die Anzeige ordnet die App selbst.
     not_cheaper_items: z.array(OwnerOfferNotCheaperSchema).readonly(),
+    // Ob der laufende Geschaeftstag des Restaurants zu den Wochentagen des Angebots gehoert (ADR 0065 Punkt 5). Nur der
+    // Wochentag, unabhaengig von Bestellart und an/aus; ein Angebot, das die Pruefung der Rechnung nicht besteht, gilt an
+    // keinem Tag. Der Server sagt es, damit die App keinen Wochentag aus der Uhr des Geraets rechnet.
+    applies_today: z.boolean(),
   })
   .strict();
 export type OwnerOffer = z.infer<typeof OwnerOfferSchema>;

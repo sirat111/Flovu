@@ -30,12 +30,29 @@ describe('order overview reads bind every tenant table to the tenant, not only t
   let tenant: SeededTenant;
   let tenantTables: ReadonlySet<string>;
   let openOrder: string;
+  let offerId: string;
 
   beforeAll(async () => {
     migrator = await connectMigrator();
     tenantTables = await tenantTableNames(migrator);
     tenant = await seedTenant(migrator, { name: 'Test-Pizzeria Bindung (erfunden)' });
     openOrder = await insertOrder('received');
+    offerId = randomUUID();
+    await runAsTenant(migrator, tenant.id, async () => {
+      await migrator.query(
+        `insert into offers (id, tenant_id, kind, name, price_cents, weekdays, order_types)
+         values ($1, $2, 'daily_price', 'Bindungstag (erfunden)', 700, '{2}', '{pickup}')`,
+        [offerId, tenant.id],
+      );
+      await migrator.query(
+        `insert into order_items
+           (tenant_id, order_id, revision, position_no, item_name_snapshot, quantity, unit_price_cents,
+            tax_rate, line_total_cents, offer_id, offer_name_snapshot, list_price_cents)
+         values ($1, $2, 1, 1, 'Pizza Bindung (erfunden)', 1, 700, 'reduced', 700, $3,
+                 'Bindungstag (erfunden)', 950)`,
+        [tenant.id, openOrder, offerId],
+      );
+    });
     const ended = await insertOrder('handed_over');
     await runAsTenant(migrator, tenant.id, async () => {
       await migrator.query(
@@ -114,7 +131,11 @@ describe('order overview reads bind every tenant table to the tenant, not only t
   it('detail: orders, customer details, zone, end event, positions and position notes are bound to the tenant', async () => {
     const statements = await statementsOf(async (tx) => {
       const result = await readOrderDetail(tx, openOrder);
-      expect(result.ok).toBe(true);
+      if (!result.ok) throw new Error('test: detail not found');
+      // Die Position mit Angebot liest ihren Stand mit derselben gebundenen Abfrage.
+      expect(result.detail.positions.map((position) => position.offer)).toEqual([
+        { offer_id: offerId, name: 'Bindungstag (erfunden)', list_price_cents: 950 },
+      ]);
     });
     expect(readTablesIn(statements)).toEqual(
       [

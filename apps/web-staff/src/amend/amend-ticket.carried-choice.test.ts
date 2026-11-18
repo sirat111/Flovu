@@ -69,6 +69,7 @@ const POSITION: OrderDetailPosition = {
   removals: [],
   credit_cents: 0,
   note: null,
+  offer: null,
 };
 
 const ORDER: OrderDetail = {

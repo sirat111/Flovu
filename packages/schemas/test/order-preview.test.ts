@@ -181,6 +181,7 @@ const LINE = {
   options_snapshot: [{ name: 'Basilikum (erfunden)', surcharge_cents: 0 }],
   removals_snapshot: [],
   credit_cents: 0,
+  offer: null,
 };
 const PRICED_ITEM = '44444444-4444-4444-8444-444444444444';
 const PRICED = {

@@ -46,6 +46,7 @@ export function positionWith(
     removals: [],
     credit_cents: credit,
     note: null,
+    offer: null,
     line_total_cents: (fields.unit_price_cents + surcharges - credit) * fields.quantity,
     ...fields,
   };

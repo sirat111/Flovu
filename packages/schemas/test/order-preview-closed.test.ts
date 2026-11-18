@@ -29,6 +29,7 @@ const LINE = {
   options_snapshot: [],
   removals_snapshot: [],
   credit_cents: 0,
+  offer: null,
 } as const;
 const PRICED = {
   ok: true,

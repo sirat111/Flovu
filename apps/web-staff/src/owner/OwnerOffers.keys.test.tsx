@@ -46,6 +46,7 @@ const CREATED: OwnerOffer = {
   entries: [],
   matched_item_count: 4,
   not_cheaper_items: [],
+  applies_today: true,
 };
 
 async function fillPastatag(sheet: HTMLElement, name = PASTATAG) {

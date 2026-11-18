@@ -494,6 +494,27 @@ describe('Start ohne Netz', () => {
     expect(main.getByText('Keine Verbindung.')).toBeTruthy();
   });
 
+  it('nennt das eingefrorene Angebot unter dem Gericht, nur mit Namen', async () => {
+    const offered = DELIVERY.positions.map((position) => ({
+      ...position,
+      offer_name: 'Pizzatag (erfunden)',
+    }));
+    coldStart({ ...SNAPSHOT, orders: [{ ...DELIVERY, positions: offered }, PICKUP] });
+    await findReadOnly();
+
+    const main = within(screen.getByRole('main'));
+    expect(main.getByText('Angebot Pizzatag (erfunden)')).toBeTruthy();
+    // Nur an der Position mit Angebot; die Limonade hat keins.
+    expect(main.getAllByText(/^Angebot /)).toHaveLength(1);
+  });
+
+  it('nennt ohne Angebot nichts davon', async () => {
+    coldStart(SNAPSHOT);
+    await findReadOnly();
+
+    expect(within(screen.getByRole('main')).queryByText(/^Angebot /)).toBeNull();
+  });
+
   it('nennt das Merkmal des Gesamtpreises, den Vortag und die fehlende Adresse', async () => {
     const pendingAddress = {
       ...DELIVERY,

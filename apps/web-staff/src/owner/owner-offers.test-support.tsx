@@ -69,6 +69,7 @@ export const PIZZATAG_OFFER: OwnerOffer = {
   ],
   matched_item_count: 12,
   not_cheaper_items: [],
+  applies_today: true,
 };
 
 export const NUDELTAG_OFFER: OwnerOffer = {
@@ -87,6 +88,7 @@ export const NUDELTAG_OFFER: OwnerOffer = {
   ],
   matched_item_count: 4,
   not_cheaper_items: [{ id: dish('127'), item_number: '127', name: 'Tagliatelle Panna' }],
+  applies_today: true,
 };
 
 export const SCHNITZELTAG_OFFER: OwnerOffer = {
@@ -104,6 +106,7 @@ export const SCHNITZELTAG_OFFER: OwnerOffer = {
   ],
   matched_item_count: 2,
   not_cheaper_items: [],
+  applies_today: true,
 };
 
 export const FAMILIENTAG_OFFER: OwnerOffer = {
@@ -118,6 +121,7 @@ export const FAMILIENTAG_OFFER: OwnerOffer = {
   matched_item_count: 12,
   // Ein Gericht der Kategorie, das in keinem Eintrag steht: Nummer und Name kommen vom Server.
   not_cheaper_items: [{ id: dish('23'), item_number: '23', name: 'Pizza Funghi (erfunden)' }],
+  applies_today: true,
 };
 
 // Reihenfolge wie vom Server: nach Name.
@@ -555,6 +559,7 @@ function createdOf(id: string, body: CreateOfferBody): OwnerOffer {
         : selection.excluded_item_ids.map((itemId) => entryOf(itemId, null, 'exclude')),
     matched_item_count: 0,
     not_cheaper_items: [],
+    applies_today: true,
   };
 }
 

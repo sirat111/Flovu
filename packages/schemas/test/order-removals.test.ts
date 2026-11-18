@@ -185,6 +185,7 @@ describe('frozen removals', () => {
       options_snapshot: [{ name: 'Zwiebeln (erfunden)', surcharge_cents: 50 }],
       removals_snapshot: [{ name: 'Champignons (erfunden)', credit_cents: 50 }],
       credit_cents: 50,
+      offer: null,
     });
     expect(parsed.removals_snapshot).toEqual([
       { name: 'Champignons (erfunden)', credit_cents: 50 },
@@ -206,6 +207,7 @@ describe('frozen removals', () => {
       removals: [{ name: 'Champignons (erfunden)', credit_cents: 50 }],
       credit_cents: 50,
       note: null,
+      offer: null,
     });
     expect(parsed.removals).toEqual([{ name: 'Champignons (erfunden)', credit_cents: 50 }]);
     expect(parsed.credit_cents).toBe(50);
@@ -225,6 +227,7 @@ describe('frozen removals', () => {
     options_snapshot: [{ name: 'Zwiebeln (erfunden)', surcharge_cents: 50 }],
     removals_snapshot: [{ name: 'Champignons (erfunden)', credit_cents: 50 }],
     credit_cents: 50,
+    offer: null,
   };
 
   it.each(['removals_snapshot', 'credit_cents'])(
@@ -247,6 +250,7 @@ describe('frozen removals', () => {
     removals: [{ name: 'Champignons (erfunden)', credit_cents: 50 }],
     credit_cents: 50,
     note: null,
+    offer: null,
   };
 
   it.each(['removals', 'credit_cents'])('rejects a position of the detail without %s', (field) => {

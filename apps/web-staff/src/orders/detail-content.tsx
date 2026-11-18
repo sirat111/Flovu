@@ -11,6 +11,7 @@ import {
   formatClock,
   formatDue,
   formatStreetLine,
+  offerLineText,
 } from './format';
 import { REASON_LABEL } from './reason-labels';
 import { STATUS_LABEL } from './status-labels';
@@ -138,6 +139,10 @@ export function DetailBreakdown({ order }: { readonly order: OrderDetail }) {
                 .filter((part) => part !== null)
                 .map((part) => `, ${part}`)
                 .join('')}
+              {/* Der eingefrorene Stand, nie das heutige Angebot (ADR 0065 Punkt 4). */}
+              {position.offer !== null ? (
+                <small>{offerLineText(position.offer, position.unit_price_cents)}</small>
+              ) : null}
               {position.removals.length > 0 ? (
                 <small>{position.removals.map((removal) => `− ${removal.name}`).join(', ')}</small>
               ) : null}

@@ -20,6 +20,7 @@ import { opensKeyboard } from './keyboard-open';
 import { CLOSED_ON_TICKET_TEXT } from './opening-text';
 import { UNAVAILABLE_TEXT } from './MenuPanel';
 import type { OrderDraft } from './order-draft';
+import { useTicketOffers } from './ticket-offers';
 import { previewRejectionOf, type OrderPreviewState } from './use-order-preview';
 
 // Bestellzettel (Prototyp annahme-bestellung, Bausteine `.ticket`, `.cart`, `.qty`, `.sum`): die
@@ -201,6 +202,7 @@ export function OrderTicket({
   const titleId = useId();
   const count = lines.reduce((sum, line) => sum + line.quantity, 0);
   const goods = preview.kind === 'ready' ? preview.preview.quote.goods : null;
+  const offerAt = useTicketOffers(draft, pricedLines, preview);
 
   return (
     <aside className="ticket" aria-labelledby={titleId}>
@@ -265,7 +267,7 @@ export function OrderTicket({
                   </div>
                   {onEditLine === undefined ? (
                     <div className="cart__what">
-                      <LineWhat line={line} rejected={rejected} />
+                      <LineWhat line={line} rejected={rejected} offer={offerAt(index)} />
                     </div>
                   ) : (
                     <button
@@ -274,7 +276,7 @@ export function OrderTicket({
                       data-edit-line-id={line.lineId}
                       onClick={() => onEditLine(line.lineId)}
                     >
-                      <LineWhat line={line} rejected={rejected} />
+                      <LineWhat line={line} rejected={rejected} offer={offerAt(index)} />
                       <span className="visually-hidden">: Extras und Notiz</span>
                     </button>
                   )}
@@ -314,15 +316,19 @@ export function OrderTicket({
 function LineWhat({
   line,
   rejected,
+  offer,
 }: {
   readonly line: TicketLine;
   readonly rejected: string | null;
+  // Nebenzeile des Angebots (`ticketOfferOf`); `null`: keine.
+  readonly offer: string | null;
 }) {
   return (
     <>
       <span className="cart__name">{line.label}</span>
       {rejected === null ? null : <small className="cart__off">{rejected}</small>}
       {line.open === null ? null : <small className="cart__off">{line.open}</small>}
+      {offer === null ? null : <small>{offer}</small>}
       {line.extras.length === 0 ? null : <small>{line.extras.join(', ')}</small>}
       {line.note === '' ? null : <small className="itemnote">Notiz: {line.note}</small>}
     </>

@@ -21,6 +21,7 @@ const POSITION = {
   extras: ['Extra Käse'],
   removals: ['Zwiebeln'],
   note: 'gut durchgebacken',
+  offer_name: null,
 } as const;
 
 const DELIVERY = {
@@ -94,6 +95,24 @@ describe('OutagePositionSchema', () => {
       expect(OutagePositionSchema.safeParse({ ...POSITION, [field]: 'x' }).success).toBe(false);
     },
   );
+
+  it('carries the frozen offer name and requires the field, empty without an offer', () => {
+    expect(OutagePositionSchema.parse({ ...POSITION, offer_name: 'Pizzatag (erfunden)' })).toEqual({
+      ...POSITION,
+      offer_name: 'Pizzatag (erfunden)',
+    });
+    const { offer_name: _offer, ...without } = POSITION;
+    expect(OutagePositionSchema.safeParse(without).success).toBe(false);
+    expect(OutagePositionSchema.safeParse({ ...POSITION, offer_name: '   ' }).success).toBe(false);
+  });
+
+  it.each([
+    ['list_price_cents', 950],
+    ['offer', { name: 'Pizzatag (erfunden)', list_price_cents: 950 }],
+    ['offer_id', '0c8c0c8c-0c8c-4c8c-8c8c-0000000001d0'],
+  ])('rejects %s: the offer stays a name, without amounts', (field, value) => {
+    expect(OutagePositionSchema.safeParse({ ...POSITION, [field]: value }).success).toBe(false);
+  });
 
   it('keeps extras as names only, without their surcharge', () => {
     expect(
@@ -207,6 +226,20 @@ describe('OutageSnapshotSchema', () => {
 
   it('accepts an empty list: no running orders is a state of its own', () => {
     expect(OutageSnapshotSchema.safeParse({ ...SNAPSHOT, orders: [] }).success).toBe(true);
+  });
+
+  it('is version 3, with the offer name', () => {
+    expect(OUTAGE_SNAPSHOT_VERSION).toBe(3);
+  });
+
+  it('rejects a snapshot of version 2: it knows no offer name and is not read as one without', () => {
+    const { offer_name: _offer, ...withoutOffer } = POSITION;
+    const old = {
+      ...SNAPSHOT,
+      version: 2,
+      orders: SNAPSHOT.orders.map((order) => ({ ...order, positions: [withoutOffer] })),
+    };
+    expect(OutageSnapshotSchema.safeParse(old).success).toBe(false);
   });
 
   it('rejects another version', () => {

@@ -120,6 +120,10 @@ function Dishes({ order }: { readonly order: OutageOrder }) {
               ]
                 .filter((part) => part !== null)
                 .join(', ')}
+              {/* Nur der Name, wie im Stand: Beträge je Position trägt er nicht (ADR 0051). */}
+              {position.offer_name !== null ? (
+                <small>{`Angebot ${position.offer_name}`}</small>
+              ) : null}
               {position.removals.length > 0 ? (
                 <small>{position.removals.map((name) => `− ${name}`).join(', ')}</small>
               ) : null}

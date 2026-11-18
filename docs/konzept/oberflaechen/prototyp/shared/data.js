@@ -107,6 +107,8 @@
       items: [
         item(1, '7', 'Spaghetti Bolognese', null, 950),
         item(1, '23b', 'Pizza Funghi', 'groß', 1100),
+        // Tagespreis (ADR 0065): eingefroren mit Angebotsname und Kartenpreis; der Einzelpreis ist der Angebotspreis.
+        { ...item(1, '24', 'Pizza Tonno', 'klein', 700), offer: { name: 'Pizzatag', list_price_cents: 900 } },
       ],
       customer: {
         contact_name: 'Testkunde C',
@@ -687,6 +689,10 @@
         ...i,
         lineLabel: euro(i.line_total_cents),
         optionsLabel: i.options_snapshot.map((x) => `+ ${x.name}`).join(', '),
+        // Beide Beträge sind Stückpreise; eine Ersparnis rechnet niemand vor.
+        offerLabel: i.offer
+          ? `Angebot ${i.offer.name} · je ${euro(i.unit_price_cents)} statt ${euro(i.offer.list_price_cents)}`
+          : '',
       })),
       name: c?.contact_name ?? null,
       phone: c?.contact_phone ?? null,

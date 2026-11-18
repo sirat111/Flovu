@@ -817,6 +817,7 @@ function detail(overrides: Partial<OrderDetail> = {}): OrderDetail {
         removals: [],
         credit_cents: 0,
         note: 'gut durchgebacken',
+        offer: null,
       },
     ],
     customer: {

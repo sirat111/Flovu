@@ -224,7 +224,7 @@
       ${stages(o)}
       ${o.is_preorder ? `<div class="note note--info">${I('calendar')}<div><b>Vorbestellung</b><span>${o.dueDayLong} · bis ${o.dueLabel}</span></div></div>` : ''}
       <ul class="lines" aria-label="Positionen">
-        ${o.items.map((i) => `<li><span>${i.quantity}×</span><span>${esc(i.item_number)} ${esc(i.item_name_snapshot)}${i.variant_name_snapshot ? `, ${esc(i.variant_name_snapshot)}` : ''}${i.optionsLabel ? `<small>${esc(i.optionsLabel)}</small>` : ''}${i.note ? `<small class="itemnote">Notiz: ${esc(i.note)}</small>` : ''}</span><span>${i.lineLabel}</span></li>`).join('')}
+        ${o.items.map((i) => `<li><span>${i.quantity}×</span><span>${esc(i.item_number)} ${esc(i.item_name_snapshot)}${i.variant_name_snapshot ? `, ${esc(i.variant_name_snapshot)}` : ''}${i.offerLabel ? `<small>${esc(i.offerLabel)}</small>` : ''}${i.optionsLabel ? `<small>${esc(i.optionsLabel)}</small>` : ''}${i.note ? `<small class="itemnote">Notiz: ${esc(i.note)}</small>` : ''}</span><span>${i.lineLabel}</span></li>`).join('')}
       </ul>
       <div class="sum">
         ${o.feeLabel ? `<span>Liefergebühr ${o.zone.name}</span><span>${o.feeLabel}</span>` : ''}

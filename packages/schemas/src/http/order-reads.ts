@@ -16,9 +16,11 @@ import {
 import { ChannelSchema, OrderTypeSchema, type OrderType } from '../order-type.js';
 import {
   ChoiceSnapshotSchema,
+  OfferSnapshotSchema,
   OptionSnapshotSchema,
   refineCreditWithinExtras,
   refineFrozenLineTotal,
+  refineOfferBelowListPrice,
   RemovalSnapshotSchema,
 } from '../order.js';
 import { ComputedTotalShape } from '../order-event.js';
@@ -276,12 +278,21 @@ export const OrderDetailPositionSchema = z
     removals: z.array(RemovalSnapshotSchema),
     credit_cents: NonNegativeCentsSchema,
     note: z.string().min(1).nullable(),
+    // Eingefrorener Angebotsstand (ADR 0065 Punkt 4), Pflicht ohne Vorgabewert; `null` ohne Angebot. Eine spaetere
+    // Aenderung oder Archivierung des Angebots erreicht ihn nicht.
+    offer: OfferSnapshotSchema.nullable(),
   })
   .strict()
   // Ein Beleg, der nicht aufgeht, bricht im Detail laut ab, wie jeder andere inkonsistente Beleg (Decision D).
   .superRefine((position, ctx) => {
     refineCreditWithinExtras(position.options, position.credit_cents, ctx);
     refineFrozenLineTotal(position, position.options, position.choices, ctx);
+    refineOfferBelowListPrice(
+      position.unit_price_cents,
+      position.offer?.list_price_cents ?? null,
+      ['offer', 'list_price_cents'],
+      ctx,
+    );
   });
 export type OrderDetailPosition = z.infer<typeof OrderDetailPositionSchema>;
 

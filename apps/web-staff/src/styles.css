@@ -450,10 +450,15 @@ body:has(.activation) {
   gap: var(--space-2);
   min-width: 0;
 }
+/* Der Text darf schrumpfen und lange Namen (etwa eines Angebots) umbrechen. */
+.row__dishes li > span:last-child {
+  min-width: 0;
+}
 .row__dishes small {
   display: block;
   color: var(--color-ink-2);
   font-size: var(--text-sm);
+  overflow-wrap: anywhere;
 }
 /* Laden und Fehler: ruhige Karte wie .empty, aber ohne eigene Ränder (die setzt .overview). */
 .overview__state {

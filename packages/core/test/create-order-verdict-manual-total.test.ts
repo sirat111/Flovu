@@ -1,5 +1,5 @@
-import { createOrderVerdict, type FrozenOrderLine, type OrderQuote } from '@fluvo/core';
-import { MAX_ORDER_TOTAL_CENTS, type Cents } from '@fluvo/schemas';
+import { createOrderVerdict, type OrderQuote } from '@fluvo/core';
+import { MAX_ORDER_TOTAL_CENTS, type Cents, type QuoteLine } from '@fluvo/schemas';
 import { describe, expect, it } from 'vitest';
 
 // Gesamtpreis von Hand (Q62, ADR 0046): Das Urteil nennt neben der berechneten Rechnung den zahlbaren
@@ -20,7 +20,7 @@ const TERMS = {
 } as const;
 
 // 1200 Cent, 19 % enthalten (192 Cent).
-const LINE_1200: FrozenOrderLine = {
+const LINE_1200: QuoteLine = {
   item_name: 'Pizza Testfall (erfunden)',
   item_number: null,
   variant_name: 'gross',
@@ -34,10 +34,11 @@ const LINE_1200: FrozenOrderLine = {
   options_snapshot: [],
   removals_snapshot: [],
   credit_cents: 0,
+  offer: null,
 };
 
 // Zwei Pizzen: 2400 Cent Warenwert, mit Gebuehr 2650 Cent.
-const LINE_2400: FrozenOrderLine = {
+const LINE_2400: QuoteLine = {
   ...LINE_1200,
   quantity: 2,
   piece_total_cents: 2400,
@@ -46,7 +47,7 @@ const LINE_2400: FrozenOrderLine = {
 };
 
 // 795 Cent: unter dem Mindestbestellwert der Zone (1500).
-const LINE_795: FrozenOrderLine = {
+const LINE_795: QuoteLine = {
   ...LINE_1200,
   item_name: 'Pizza klein (erfunden)',
   variant_name: 'klein',

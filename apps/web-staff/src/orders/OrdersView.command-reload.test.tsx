@@ -78,6 +78,7 @@ function detailOf(order: OpenOrderListItem): OrderDetail {
         removals: [],
         credit_cents: 0,
         note: null,
+        offer: null,
       },
     ],
     customer: null,
