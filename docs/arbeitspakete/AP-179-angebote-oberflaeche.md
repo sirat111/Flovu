@@ -35,6 +35,14 @@ Baut auf den Routen aus AP-178 und dem dort abgenommenen Prototyp auf.
 - [ ] Prototyp-Abgleich des ganzen Bildschirms; axe ohne Befund; Ende-zu-Ende-Test grün
 - [ ] `pnpm check` grün
 
+## Mitzunehmen aus dem Entwurf (Prüfung `a11y-architect`, 2026-11-18)
+
+- Vorlage: Prototyp `inhaber-angebote/` — Radiogruppen für Einfachwahlen, Fehler im Namen der Gruppe, eine Ansage je Aktion, Rückfrage beim Entfernen kehrt ins Formular zurück, Auswahl bleibt beim Umschalten erhalten.
+- Nicht gewählte Chips im Blatt heben sich kaum ab (gemessen 1,15:1 hell, 1,08:1 dunkel; gemeinsamer Baustein, betrifft alle Blätter): Entscheidung fürs Design-System, vor dem Bau klären.
+- Blatt als `dialog` ohne `aside`, Meldungen nur beim Zustandswechsel ansagen, Fokus kreist im Blatt (die App hat dafür eigene Bausteine).
+- Tippflächen der Knöpfe an der Karte: 44 px wie bei den Lieferzonen oder 52 px — Auslegung festlegen.
+- Von Hand zu prüfen: Screenreader, 200 % Zoom, Kontrastdesign von Windows.
+
 ## Team
 
 | Reihenfolge | Agent / Skill | Wofür |

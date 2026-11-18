@@ -65,6 +65,7 @@ const PAIRS = [
   ['color-surface', 'color-ink', 4.5, 'Meldung (Toast)'],
   ['color-focus', 'color-bg', 3, 'Fokus-Umriss auf Grund'],
   ['color-focus', 'color-surface', 3, 'Fokus-Umriss auf Zeile'],
+  ['color-focus', 'color-surface-2', 3, 'Fokus-Umriss auf Karte (Angebote, Lieferzonen)'],
   ['color-error', 'color-surface', 3, 'Rahmen „über der Zeit“'],
   // Bausteine der Eingabe von Hand (AP-039, aufgenommen 2026-10-18)
   ['color-attention', 'color-surface', 4.5, 'Feldwarnung „… leer“, Positionsnotiz, „Gesamtpreis geändert“'],

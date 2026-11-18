@@ -6,6 +6,7 @@
   const O = window.fluvoOwner;
   const D = window.fluvoData;
   const M = window.fluvoMenu;
+  const Of = window.fluvoOffers;
   const { esc } = window.h;
 
   window.fluvoStates = [
@@ -142,6 +143,12 @@
       icon: 'book',
       title: 'Speisekarte',
       sub: `${M.items.length} Artikel · ${M.items.filter((i) => !i.available).length} momentan aus`,
+    },
+    {
+      page: 'inhaber-angebote',
+      icon: 'tag',
+      title: 'Angebote',
+      sub: Of ? `${Of.offers.length} Tagespreise · ${Of.offers.filter((o) => o.active).length} an` : 'Tagespreise',
     },
     { page: 'inhaber-lieferzonen', icon: 'pin', title: 'Lieferzonen', sub: `${M.zones.length} Zonen · Abholung ${M.settings.pickupDefault} Min` },
     { page: 'inhaber-oeffnungszeiten', icon: 'clock', title: 'Öffnungszeiten', sub: 'heute 17:00 bis 23:00' },

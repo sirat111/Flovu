@@ -51,7 +51,7 @@ Zuerst ein klickbarer Entwurf der Seite im Prototyp, dann Kern-Befehle, Schreibr
 
 Plan vom `planner` (2026-11-18), je Schritt ein Pull Request.
 
-1. Prototyp-Seite `inhaber-angebote/` nach den Vorlagen Lieferzonen und Speisekarte — Tor für die Befehle.
+1. ✅ Prototyp-Seite `inhaber-angebote/` nach den Vorlagen Lieferzonen und Speisekarte (`a11y-architect` ohne Blocker, Nachbesserungen eingebaut; Kontrast 82/82, vier Breiten, hell und dunkel). Sirat hat zwei Bilder gesehen; Durchklicken steht aus.
 2. ✅ Migration: Schreibrechte spaltenweise, kein DELETE (`database-reviewer` ohne Blocker). Folge für die Befehle: Wiederbeleben über `archived_at = NULL` ist in der Datenbank möglich — die Befehle setzen `archived_at` nur, nie zurück, mit Test; Einträge an archivierten Angeboten und unpassende Rollen weist der Befehl ab.
 3. Eingabe-Schemas und reine Pflegeregel (Zuschnitt, Sortierung, Rolle zum Modus, Überlappung).
 4. Ereignistypen `menu_offer.*` und Inhaber-Protokoll.

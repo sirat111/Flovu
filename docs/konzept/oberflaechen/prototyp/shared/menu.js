@@ -294,12 +294,13 @@
 
   // Wie findMenuItemSuggestions: Nummern-Treffer (Präfix) zuerst, dann Namens-Treffer am Wortanfang,
   // je Gruppe sortiert, höchstens 10. Nicht verfügbare Artikel kommen mit; die Oberfläche kennzeichnet sie.
-  function search(q) {
+  // `list` erlaubt dieselbe Suche über einen Ausschnitt der Karte (etwa nur eine Kategorie).
+  function search(q, list = items) {
     const t = normalizeSearchText(q);
     if (!t) return [];
     const byNo = [];
     const byName = [];
-    for (const item of items) {
+    for (const item of list) {
       const no = item.no ? normalizeSearchText(item.no) : null;
       if (no !== null && no.startsWith(t)) byNo.push({ key: no, item });
       else {
