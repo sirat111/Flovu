@@ -76,6 +76,7 @@ const PAIRS = [
   ['color-ink-2', 'color-attention-bg', 4.5, 'Nebentext in gelber Fläche'],
   ['color-info', 'color-attention-bg', 4.5, 'Info-Marke („Vortag“, „Vorbestellung“) in gelber Zeile'],
   ['color-info', 'color-surface-3', 3, 'Auswahl-Umriss Chip im Zonen-Blatt'],
+  ['color-info', 'color-primary-soft', 3, 'Umriss der gewählten Auswahl-Kachel im Blatt „Angebot“'],
   ['color-ink-2', 'color-surface', 3, 'Rand nicht gewählter Chip (Inhaber-Bereich)'],
   // Öffnungszeiten (Woche mit Balken, Zeile „heute“)
   ['color-ink-3', 'color-primary-soft', 3, 'Pfeil in der Zeile „heute“'],

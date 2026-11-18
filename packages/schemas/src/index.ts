@@ -102,6 +102,10 @@ export {
   isBelowListPrice,
 } from './offer.js';
 export {
+  // Die Seite „Angebote“ begrenzt das Namensfeld und die Zahl der Einträge und baut die Auswahl in derselben Form.
+  MAX_OFFER_NAME_LENGTH,
+  MAX_OFFER_ENTRIES,
+  type OfferSelection,
   CreateOfferInputSchema,
   type CreateOfferInput,
   CreateOfferBodySchema,

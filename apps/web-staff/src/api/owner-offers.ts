@@ -1,8 +1,13 @@
 import {
+  CreateOfferResponseSchema,
   InvalidInputResponseSchema,
   OfferCommandResponseSchema,
+  OfferRejectionResponseSchema,
   OwnerOffersResponseSchema,
+  type CreateOfferBody,
+  type OfferRejectionResponse,
   type OwnerOffersResponse,
+  type UpdateOfferBody,
 } from '@fluvo/schemas';
 import type { TransportSignal } from '../connectivity/transport-signal';
 import {
@@ -30,6 +35,30 @@ export type OfferRejection =
 export type OfferCommandOutcome =
   { readonly status: 'ok'; readonly changed: boolean } | OfferRejection;
 
+// Fachliche Ablehnung beim Anlegen und Ändern (409) mit Code und betroffenen Gerichten; der wiederholbare Fall und der
+// wiederverwendete Schlüssel stehen für sich.
+export type OfferConflictCode = Exclude<
+  OfferRejectionResponse['error'],
+  'request_in_progress' | 'idempotency_key_reused'
+>;
+
+export type OfferSaveRejection =
+  | OfferRejection
+  | {
+      readonly status: 'conflict';
+      readonly error: OfferConflictCode;
+      readonly itemIds: readonly string[];
+    }
+  // Der Schlüssel gehört schon zu einer anderen Anfrage: Es wurde nichts geschrieben, ein neuer Schlüssel hilft.
+  | { readonly status: 'key_reused' }
+  // Derselbe Schlüssel läuft gerade in einer zweiten Anfrage: nach der Wartezeit mit demselben Schlüssel wiederholen.
+  | { readonly status: 'in_progress'; readonly retryAfterSeconds: number };
+
+export type CreateOfferOutcome =
+  { readonly status: 'ok'; readonly offerId: string } | OfferSaveRejection;
+export type UpdateOfferOutcome =
+  { readonly status: 'ok'; readonly changed: boolean } | OfferSaveRejection;
+
 export type GetOffersResult =
   | { readonly status: 'ok'; readonly offers: OwnerOffersResponse }
   | { readonly status: 'session_expired' }
@@ -38,6 +67,9 @@ export type GetOffersResult =
 export interface OwnerOffersApi {
   getOffers(): Promise<GetOffersResult>;
   setActive(offerId: string, active: boolean): Promise<OfferCommandOutcome>;
+  create(body: CreateOfferBody): Promise<CreateOfferOutcome>;
+  update(offerId: string, body: UpdateOfferBody): Promise<UpdateOfferOutcome>;
+  archive(offerId: string): Promise<OfferCommandOutcome>;
 }
 
 const API_BASE = '/api';
@@ -48,8 +80,8 @@ function isTransportFailure(result: { readonly status: string }): result is Tran
   return result.status === 'network' || result.status === 'timeout' || result.status === 'error';
 }
 
-// Ablehnungen ohne fachlichen Code. Eine 409 bleibt offen: Beim Schalten kennt der Server keine, und Anlegen und Ändern
-// lesen ihre Codes selbst.
+// Ablehnungen ohne fachlichen Code. Eine 409 bleibt offen: Beim Schalten und Entfernen kennt der Server keine; Anlegen
+// und Ändern lesen ihre Codes in `saveRejectionOf`.
 async function rejectionOf(res: Response): Promise<OfferRejection> {
   switch (res.status) {
     case 400: {
@@ -69,6 +101,33 @@ async function rejectionOf(res: Response): Promise<OfferRejection> {
   }
 }
 
+async function saveRejectionOf(res: Response): Promise<OfferSaveRejection> {
+  if (res.status !== 409) return rejectionOf(res);
+  const body = await readConflict(res);
+  if (body === undefined) return UNCLEAR;
+  if (body.error === 'request_in_progress') {
+    return { status: 'in_progress', retryAfterSeconds: retryAfterSecondsOf(res) };
+  }
+  if (body.error === 'idempotency_key_reused') return { status: 'key_reused' };
+  return {
+    status: 'conflict',
+    error: body.error,
+    itemIds: 'item_ids' in body ? body.item_ids : [],
+  };
+}
+
+// Eine 409 in fremder Form ist kein sicheres Nein; sie wird nicht gemeldet wie ein kaputter Erfolg.
+async function readConflict(res: Response): Promise<OfferRejectionResponse | undefined> {
+  let raw: unknown;
+  try {
+    raw = await res.json();
+  } catch {
+    return undefined;
+  }
+  const parsed = OfferRejectionResponseSchema.safeParse(raw);
+  return parsed.success ? parsed.data : undefined;
+}
+
 export function createOwnerOffersApi(
   fetchImpl: typeof fetch = fetch,
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
@@ -77,8 +136,8 @@ export function createOwnerOffersApi(
   async function post<T extends { readonly status: string }>(
     path: string,
     body: unknown,
-    handle: (res: Response) => Promise<T | OfferRejection>,
-  ): Promise<T | OfferRejection> {
+    handle: (res: Response) => Promise<T>,
+  ): Promise<T | typeof UNCLEAR> {
     const result = await timedRequest(
       fetchImpl,
       `${API_BASE}${path}`,
@@ -126,6 +185,30 @@ export function createOwnerOffersApi(
 
     setActive(offerId, active) {
       return command(`/offers/${encodeURIComponent(offerId)}/active`, { active });
+    },
+
+    create(body) {
+      return post<CreateOfferOutcome>('/offers', body, async (res) => {
+        if (res.status !== 201) return saveRejectionOf(res);
+        const parsed = await readParsed(res, CreateOfferResponseSchema);
+        return parsed === undefined ? UNCLEAR : { status: 'ok', offerId: parsed.offerId };
+      });
+    },
+
+    update(offerId, body) {
+      return post<UpdateOfferOutcome>(
+        `/offers/${encodeURIComponent(offerId)}`,
+        body,
+        async (res) => {
+          if (res.status !== 200) return saveRejectionOf(res);
+          const parsed = await readParsed(res, OfferCommandResponseSchema);
+          return parsed === undefined ? UNCLEAR : { status: 'ok', changed: parsed.changed };
+        },
+      );
+    },
+
+    archive(offerId) {
+      return command(`/offers/${encodeURIComponent(offerId)}/archive`, {});
     },
   };
 }

@@ -10,7 +10,11 @@ import {
 // Server (`matched_item_count`, `not_cheaper_items`, `incomplete`).
 
 // Die Woche beginnt für den Inhaber am Montag; gespeichert ist 0 = Sonntag wie bei den Öffnungszeiten.
-const WEEK: readonly { readonly day: number; readonly short: string; readonly long: string }[] = [
+export const WEEK: readonly {
+  readonly day: number;
+  readonly short: string;
+  readonly long: string;
+}[] = [
   { day: 1, short: 'Mo', long: 'Montag' },
   { day: 2, short: 'Di', long: 'Dienstag' },
   { day: 3, short: 'Mi', long: 'Mittwoch' },
@@ -20,7 +24,7 @@ const WEEK: readonly { readonly day: number; readonly short: string; readonly lo
   { day: 0, short: 'So', long: 'Sonntag' },
 ];
 
-const TYPE_NAME: Readonly<Record<OrderType, string>> = {
+export const TYPE_NAME: Readonly<Record<OrderType, string>> = {
   delivery: 'Lieferung',
   pickup: 'Abholung',
   takeaway: 'Mitnehmen',

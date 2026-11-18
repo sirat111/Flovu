@@ -1,0 +1,132 @@
+/* Blatt „Angebot“ nach dem Prototyp (prototyp/shared/inhaber.css, Abschnitte „Auswahl als Kachel“ und „Auswahl im
+   Blatt“), Handy zuerst, nur Tokens. Die Chips nutzen die Regeln aus owner.css (Rand, gewählt auch über
+   `aria-checked`); hier steht nur, was das Blatt zusätzlich braucht. Alles unter `.offer-sheet` bzw. `.owner-page`,
+   weil das Stylesheet nach dem Laden im Dokument bleibt. */
+
+.offer-sheet .sheet__body {
+  min-width: 0;
+}
+/* Einfachwahl als Kachel: gewählt mit Häkchen statt Symbol, Rahmen in Info-Blau und eigener Fläche, nie nur Farbe. */
+.offer-sheet .choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+/* Nicht gewählt wie im Prototyp auf eigener Fläche: Auf der Fläche des Blatts hätte die Kachel sonst keine Grenze. */
+.offer-sheet .choice {
+  min-height: var(--target-big);
+  background: var(--color-surface-2);
+}
+.offer-sheet .choice:not([aria-checked='true']):hover {
+  background: var(--color-surface-3);
+}
+.offer-sheet .choice[aria-checked='true'] {
+  background: var(--color-primary-soft);
+  outline: 3px solid var(--color-info);
+  outline-offset: -3px;
+}
+.offer-sheet .choice[aria-checked='true'] .choice__text span {
+  color: var(--color-ink);
+}
+.offer-sheet .choice[aria-checked='true']:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 3px;
+}
+@media (forced-colors: active) {
+  .offer-sheet .choice[aria-checked='true']:not(:focus-visible) {
+    outline-color: CanvasText;
+  }
+}
+@media (max-width: 640px) {
+  .offer-sheet .choices {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .offer-sheet .choice {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-3);
+  }
+}
+
+/* Gewählte Gerichte und Treffer: Das Blatt ist schmal, der Knopf steht unter dem Namen. Knöpfe in diesen engen
+   Zeilen haben das kompakte Tippziel, allein stehende das volle. */
+.offer-sheet .opicks {
+  list-style: none;
+}
+.offer-sheet .opicks .setrow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3) var(--space-3) var(--space-4);
+}
+.offer-sheet .opicks .setrow__main {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.offer-sheet .opicks .setrow__acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: var(--space-2);
+}
+.offer-sheet .opicks .setrow .btn {
+  min-height: var(--target-compact);
+}
+.offer-sheet .opick__sizes {
+  display: grid;
+  gap: var(--space-1);
+}
+.offer-sheet .opick .chips .btn {
+  min-height: var(--target-compact);
+  background: var(--color-surface);
+}
+.offer-sheet .opick .chips .btn:hover,
+.offer-sheet .opick .chips .btn[aria-pressed='true'] {
+  background: var(--color-surface-3);
+}
+.offer-sheet .ofilter {
+  display: grid;
+  gap: var(--space-1);
+}
+.offer-sheet .search .search__input {
+  min-height: var(--target-min);
+  font-size: var(--text-md);
+}
+.offer-sheet .ostate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+.offer-sheet .ostate .btn,
+.offer-sheet .sheet__group > .btn,
+.offer-sheet .note__acts .btn {
+  min-height: var(--target-min);
+}
+.offer-sheet .ocard__vals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+}
+.offer-sheet .ocard__vals dt {
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+}
+.offer-sheet .ocard__vals dd {
+  margin: 0;
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+/* Nicht lesbare Angebote unter der Liste: Zeile mit Knopf, das volle Tippziel. */
+.owner-page .ounreadable {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  list-style: none;
+}
+.owner-page .ounreadable .setrow .btn {
+  min-height: var(--target-min);
+}
