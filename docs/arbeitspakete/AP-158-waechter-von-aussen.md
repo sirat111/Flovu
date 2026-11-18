@@ -29,7 +29,7 @@ Ein Dienst außerhalb des Servers ruft regelmäßig `/api/health` auf und benach
 - [x] Ein absichtlich gestoppter Testserver führt zu einer Nachricht an Sirat; Dauer bis zur Nachricht gemessen — laut Sirat 2026-11-18: App angehalten, updown.io meldet nach etwa 2 Minuten
 - [x] Ablaufendes Zertifikat und voller Datenträger werden vor dem Ausfall gemeldet — Zertifikat: Warnung bei updown.io eingeschaltet (nicht auslösbar, nicht geprüft); Datenträger: Plattenwarnung stündlich, auf dem Testserver mit abgesenkter Schwelle ausgelöst (Sirat 2026-11-18)
 - [x] Eine Probe-Meldung der App kommt beim Wächter an (Zustellung aus AP-089) — Testserver 2026-11-18: zwei Proben nacheinander, beide als Nachricht angekommen, Wächter jeweils wieder scharf (Sirat)
-- [ ] Der Notfallplan steht auf einer Seite in Alltagssprache und ist einmal durchgespielt
+- [x] Der Notfallplan steht auf einer Seite in Alltagssprache und ist einmal durchgespielt — Sirat 2026-11-18 auf dem Testserver: Fall A (App angehalten) und Fall B (Sicherung gescheitert) nach Plan behoben; Fund: Platzhalter unklar → Befehle jetzt fertig zum Kopieren
 - [x] Der Dienst steht als Frage in `docs/open-questions.md` und auf der Liste für den Anwalt — Q90
 - [x] Meldungen von Sicherung und Lebenszeichen enthalten nur Status und Zeit; Fehlernachrichten tragen nur technische Kennungen ohne Restaurant- oder Personenbezug (ADR 0060), nie Texte oder Programmausgaben; der Notfallplan deckt auch Datenpanne und Einbruch: Restaurant informieren, Zugänge widerrufen, Stand vor dem Einbruch (ADR 0059)
 - [ ] Gewählter Dienst: nimmt Text mit einer Meldung an und leitet ihn weiter; je Signal eine eigene Melde-Adresse; Sitz und Verarbeitung des Dienstes in der EU; Push-Zustellung aufs Handy über Apple (APNs) bzw. Google (FCM) zulässig, Inhalt nur nach ADR 0060 (Sirat 2026-11-17); Aufbewahrungsfrist bekannt; AVV-Frage geklärt (Q90)
@@ -80,4 +80,4 @@ Plan `planner` 2026-11-18. Alles in `apps/api`, `packages/schemas`, `deploy/`, `
 
 **Folge-Punkt:** Die Wächter-Nachricht (`WatcherMessageSchema`) lässt unmögliche Kombinationen zu (z. B. Probe mit Fehlerart); besser eine Unterscheidung je `message`. Bestand schon vor diesem Paket, berührt ADR 0060 — eigenes Paket.
 
-**Offen bis „fertig“:** Notfallplan einmal durchspielen; AVV mit Healthchecks.io oder Bestätigung des Anwalts (Q90, vor AP-159).
+**Offen bis „fertig“:** AVV mit Healthchecks.io oder Bestätigung des Anwalts (Q90, vor AP-159).
