@@ -30,8 +30,10 @@ export default defineConfig({
         '**/*.test-support.*',
         '**/*.d.ts',
         '**/__fixtures__/**',
-        // Einstiegspunkte: starten Server bzw. Oberfläche und laufen in keinem Test.
+        // Einstiegspunkte: starten Server, Probe-Meldung bzw. Oberfläche und laufen in keinem Test (die
+        // Probe-Meldung nur als eigener Prozess, den die Messung nicht sieht).
         'apps/api/src/server.ts',
+        'apps/api/src/watcher-probe.ts',
         'apps/web-staff/src/main.tsx',
         // Stillgelegte Routen (ADR 0033): nicht registriert, also von keinem Test erreichbar.
         'apps/api/src/routes/settlements.ts',

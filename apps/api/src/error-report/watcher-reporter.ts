@@ -1,13 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import {
-  WatcherMessageSchema,
-  type ErrorReport,
-  type ErrorSource,
-  type WatcherMessage,
-} from '@fluvo/schemas';
+import type { ErrorReport, ErrorSource, WatcherContent, WatcherMessage } from '@fluvo/schemas';
 import type { ReportLogger } from './logger.js';
 import type { FlushableReporter } from './log-reporter.js';
 import { createReportLog, type ReportLogLimits } from './report-log.js';
+import { watcherBody } from './watcher-body.js';
 import { createCapGate, type WithheldSummary } from './watcher-cap.js';
 import { createOutbox, type WatcherSend } from './watcher-outbox.js';
 
@@ -42,10 +38,6 @@ export const DEFAULT_WATCHER_LIMITS: WatcherLimits = {
   maxTenants: 1_000,
   queueSize: 50,
 };
-
-// `technical`: feste technische Kennungen (Weg b, Standard). `status_only`: nur Status und Zeit (Rueckfall,
-// falls der Waechter keinen Text weitergibt).
-export type WatcherContent = 'technical' | 'status_only';
 
 // Der Fingerabdruck traegt keine IDs: sonst waere jede Bestellung ein eigener Fehler.
 type Fingerprint = Pick<ErrorReport, 'source' | 'kind' | 'error_type' | 'route' | 'version'> & {
@@ -139,15 +131,11 @@ export function createWatcherReporter(options: {
     bundleCount[bundle.fingerprint.source] -= 1;
   }
 
-  // Die Nachricht wird vor dem Versand streng gegen ihre Feldliste geprueft: ein Feld mehr (etwa eine ID) wirft,
-  // statt hinauszugehen.
+  // `watcherBody` prueft die Nachricht streng gegen ihre Feldliste: ein Feld mehr (etwa eine ID) wirft, statt
+  // hinauszugehen.
   function enqueue(message: WatcherMessage, kind: string | null): void {
-    const checked = WatcherMessageSchema.parse(message);
-    const body =
-      options.content === 'status_only'
-        ? JSON.stringify({ status: 'error', at: checked.last_at })
-        : JSON.stringify(checked);
-    outbox.enqueue({ body, kind, count: checked.count });
+    const body = watcherBody(message, options.content ?? 'technical');
+    outbox.enqueue({ body, kind, count: message.count });
   }
 
   // Zuerst ein abgelaufenes Deckel-Fenster schliessen: Was es zurueckhielt, nennt genau eine Nachricht.
