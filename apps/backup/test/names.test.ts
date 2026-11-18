@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ENCRYPTED_SUFFIX,
   backupName,
+  isBackupFileName,
   lastBackupAt,
   parseBackupName,
   partialName,
@@ -152,5 +153,37 @@ describe('lastBackupAt', () => {
     expect(
       lastBackupAt(['fluvo-fluvo-20261116T010000Z.dump.age.partial'], 'fluvo'),
     ).toBeUndefined();
+  });
+});
+
+// Im Ernstfall nennt der Betreiber eine Sicherung beim Namen (decrypt). Welche Datenbank sie hat, weiß
+// der Container dann nicht; zugelassen ist trotzdem nur ein fertiger Sicherungsname, nie ein Pfad.
+describe('isBackupFileName', () => {
+  it.each([
+    'fluvo-fluvo-20261116T010000Z.dump.age',
+    'fluvo-fluvo_pilot-20260203T040506Z.dump.age',
+    'fluvo-_x-20261116T010000Z.dump.age',
+  ])('accepts the finished backup %j of any database', (name) => {
+    expect(isBackupFileName(name)).toBe(true);
+  });
+
+  it.each([
+    ['a path', 'backups/fluvo-fluvo-20261116T010000Z.dump.age'],
+    ['an absolute path', '/backups/fluvo-fluvo-20261116T010000Z.dump.age'],
+    ['a parent folder', '../fluvo-fluvo-20261116T010000Z.dump.age'],
+    ['only a parent folder', '..'],
+    ['a backslash path', 'x\\fluvo-fluvo-20261116T010000Z.dump.age'],
+    ['an unfinished file', 'fluvo-fluvo-20261116T010000Z.dump.age.partial'],
+    ['an unencrypted dump', 'fluvo-fluvo-20261116T010000Z.dump'],
+    ['an upper-case database', 'fluvo-Fluvo-20261116T010000Z.dump.age'],
+    ['a dash in the database', 'fluvo-fluvo-x-20261116T010000Z.dump.age'],
+    ['no database', 'fluvo--20261116T010000Z.dump.age'],
+    ['a database name over 63 characters', `fluvo-f${'x'.repeat(63)}-20261116T010000Z.dump.age`],
+    ['30 February', 'fluvo-fluvo-20260230T010000Z.dump.age'],
+    ['a trailing line break', 'fluvo-fluvo-20261116T010000Z.dump.age\n'],
+    ['an unrelated file', 'notes.txt'],
+    ['an empty name', ''],
+  ])('refuses %s', (_case, name) => {
+    expect(isBackupFileName(name)).toBe(false);
   });
 });
