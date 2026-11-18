@@ -24,7 +24,7 @@
     /* privater Modus */
   }
 
-  const LOGO = `<svg class="brand__mark" viewBox="52 70 104 30" aria-hidden="true" focusable="false"><path d="M60 92 Q82 70 104 92 T148 92" fill="none" stroke="var(--brand-teal)" stroke-width="6" stroke-linecap="round"/><circle cx="60" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="104" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="148" cy="92" r="6" fill="var(--brand-teal-dark)"/></svg>`;
+  const LOGO = `<svg class="brand__mark" viewBox="52 77 104 30" aria-hidden="true" focusable="false"><path d="M60 92 Q82 70 104 92 T148 92" fill="none" stroke="var(--brand-teal)" stroke-width="6" stroke-linecap="round"/><circle cx="60" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="104" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="148" cy="92" r="6" fill="var(--brand-teal-dark)"/></svg>`;
   const PIN_MIN = 4;
   const PIN_MAX = 6;
   const OFFLINE_WHY = 'Keine Verbindung. Einrichten geht erst wieder mit Internet.';
@@ -75,7 +75,7 @@
   const keysBlocked = () => (!ui.online ? OFFLINE_WHY : ui.busy ? 'Wird eingerichtet.' : null);
   const goBlocked = () => keysBlocked() ?? (ui.pin.length < PIN_MIN ? `Die PIN hat mindestens ${PIN_MIN} Ziffern.` : null);
 
-  const brand = `<div class="brand">${LOGO}<span class="brand__word">fluvo</span></div>`;
+  const brand = `<div class="brand">${LOGO}<span class="brand__word">flovu</span></div>`;
 
   const dots = () => {
     const n = Math.max(PIN_MIN, ui.pin.length);
@@ -123,7 +123,7 @@
           <div class="empty">
             ${I('note', 'icon empty__ic')}
             <h1>Du brauchst einen Link.</h1>
-            <p>fluvo richtet dein Restaurant ein und schickt dir einen einmaligen Link.</p>
+            <p>flovu richtet dein Restaurant ein und schickt dir einen einmaligen Link.</p>
           </div>
         </main>`;
     if (preset === 'ungueltig')
@@ -133,7 +133,7 @@
           <div class="empty">
             ${I('error', 'icon empty__ic')}
             <h1>Dieser Link gilt nicht.</h1>
-            <p>Bitte fluvo um einen neuen Link.</p>
+            <p>Bitte flovu um einen neuen Link.</p>
           </div>
         </main>`;
     return `

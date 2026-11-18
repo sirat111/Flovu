@@ -63,8 +63,6 @@ body:has(.activation) {
 .area-choice__head .brand__mark {
   width: calc(var(--space-7) * 2);
   height: auto;
-  /* Der Ausschnitt des Zeichens schneidet den unteren Bogen ab; im großen Maßstab sähe man das. */
-  overflow: visible;
 }
 .area-choice__head .brand__word {
   font-size: var(--text-xl);
@@ -190,10 +188,6 @@ body:has(.activation) {
   font-size: var(--text-xl);
   font-weight: var(--weight-bold);
   line-height: var(--leading-tight);
-}
-.activation__head .brand__mark {
-  /* Der Ausschnitt des Zeichens schneidet den unteren Bogen ab. */
-  overflow: visible;
 }
 .activation .notes {
   padding: 0;

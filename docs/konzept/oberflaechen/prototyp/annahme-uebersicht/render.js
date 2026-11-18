@@ -56,7 +56,7 @@
     if (e.key === 'Escape') document.querySelector('.sheet__close')?.click();
   });
 
-  const LOGO = `<svg class="brand__mark" viewBox="52 70 104 30" aria-hidden="true" focusable="false"><path d="M60 92 Q82 70 104 92 T148 92" fill="none" stroke="var(--brand-teal)" stroke-width="6" stroke-linecap="round"/><circle cx="60" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="104" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="148" cy="92" r="6" fill="var(--brand-teal-dark)"/></svg>`;
+  const LOGO = `<svg class="brand__mark" viewBox="52 77 104 30" aria-hidden="true" focusable="false"><path d="M60 92 Q82 70 104 92 T148 92" fill="none" stroke="var(--brand-teal)" stroke-width="6" stroke-linecap="round"/><circle cx="60" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="104" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="148" cy="92" r="6" fill="var(--brand-teal-dark)"/></svg>`;
 
   // Dringlichkeit: unquittiert, über der Zeit, dann eine Vorbestellung im Fenster vor der Wunschzeit.
   const pickNow = (open) =>
@@ -70,7 +70,7 @@
     if (!v.open.length) return '';
     const o = pickNow(v.open);
     if (!o)
-      return `<section class="now now--calm" aria-label="Jetzt">${`<svg class="wave" viewBox="52 70 104 30" aria-hidden="true" focusable="false"><path d="M60 92 Q82 70 104 92 T148 92" fill="none" stroke="var(--brand-teal-dark)" stroke-width="6" stroke-linecap="round"/><circle cx="60" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="104" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="148" cy="92" r="6" fill="var(--brand-teal-dark)"/></svg>`}<p class="now__calm">Alles im Fluss. Nichts ist überfällig, nichts wartet aufs Quittieren.</p></section>`;
+      return `<section class="now now--calm" aria-label="Jetzt">${`<svg class="wave" viewBox="52 77 104 30" aria-hidden="true" focusable="false"><path d="M60 92 Q82 70 104 92 T148 92" fill="none" stroke="var(--brand-teal-dark)" stroke-width="6" stroke-linecap="round"/><circle cx="60" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="104" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="148" cy="92" r="6" fill="var(--brand-teal-dark)"/></svg>`}<p class="now__calm">Alles im Fluss. Nichts ist überfällig, nichts wartet aufs Quittieren.</p></section>`;
     const isAck = o.needsAck;
     const more =
       isAck && ack.length > 1
@@ -238,7 +238,7 @@
       </div>
       <div class="sheet__actions">
         ${o.blocked ? `<p class="blocked" id="why-${o.order_number}">${esc(o.blocked)}</p>` : ''}
-        ${o.order_type !== 'delivery' && !o.needsAck ? `<p class="sheet__pay" id="pay-${o.order_number}">${I('info')}<span>fluvo kassiert nicht: ${o.totalLabel} an der Kasse des Restaurants.</span></p>` : ''}
+        ${o.order_type !== 'delivery' && !o.needsAck ? `<p class="sheet__pay" id="pay-${o.order_number}">${I('info')}<span>flovu kassiert nicht: ${o.totalLabel} an der Kasse des Restaurants.</span></p>` : ''}
         <button type="button" class="btn btn--big ${o.needsAck ? 'btn--attention' : 'btn--primary'}" ${runAttrs(o, o.next.key)}${describedBy(o)}>${o.needsAck ? I('check') : ''}${esc(o.next.label)}</button>
         <div class="secondary">${o.secondary.map((s) => `<button type="button" class="btn" ${runAttrs(o, s.key)}>${esc(s.label)}</button>`).join('')}</div>
       </div>

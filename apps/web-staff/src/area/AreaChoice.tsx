@@ -77,9 +77,9 @@ export function AreaChoice({
   const showNotes = connection !== 'online' || openInputs > 0 || denied !== null;
 
   useEffect(() => {
-    document.title = 'Bereich wählen · fluvo';
+    document.title = 'Bereich wählen · flovu';
     return () => {
-      document.title = 'fluvo';
+      document.title = 'flovu';
     };
   }, []);
 

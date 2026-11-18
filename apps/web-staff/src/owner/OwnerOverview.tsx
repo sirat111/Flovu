@@ -77,7 +77,7 @@ type DayState =
     };
 
 const WAVE = (
-  <svg className="wave" viewBox="52 70 104 30" aria-hidden="true" focusable="false">
+  <svg className="wave" viewBox="52 77 104 30" aria-hidden="true" focusable="false">
     <path d="M60 92 Q82 70 104 92 T148 92" fill="none" strokeWidth="6" strokeLinecap="round" />
     <circle cx="60" cy="92" r="6" />
     <circle cx="104" cy="92" r="6" />

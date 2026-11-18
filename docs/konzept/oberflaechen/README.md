@@ -1,6 +1,6 @@
 # K10 · Oberflächen
 
-**Grundlage:** das Design-System „Fokus“ — Claude-Design-System „fluvo Fokus“ (https://claude.ai/artifact/1xDfTzK2AfAH4zvLPDxBCa), Werte für den Code in [design-system/tokens.css](design-system/tokens.css) ([Übersicht](design-system/README.md)), gewählt von Sirat am 2026-10-18 ([ADR 0032](../../decisions/0032-design-system-fokus.md)). Alle Oberflächen werden aus seinen Tokens und Bausteinen gebaut.
+**Grundlage:** das Design-System „Fokus“ — Claude-Design-System „flovu Fokus“ (https://claude.ai/artifact/1xDfTzK2AfAH4zvLPDxBCa), Werte für den Code in [design-system/tokens.css](design-system/tokens.css) ([Übersicht](design-system/README.md)), gewählt von Sirat am 2026-10-18 ([ADR 0032](../../decisions/0032-design-system-fokus.md)). Alle Oberflächen werden aus seinen Tokens und Bausteinen gebaut.
 
 | Screen | Stand |
 |---|---|

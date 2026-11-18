@@ -445,7 +445,7 @@ function SheetActions({
       {atCounter ? (
         <p className="sheet__pay" id={payId}>
           <span>
-            fluvo kassiert nicht: {formatCents(order.total_cents)} an der Kasse des Restaurants.
+            flovu kassiert nicht: {formatCents(order.total_cents)} an der Kasse des Restaurants.
           </span>
         </p>
       ) : null}

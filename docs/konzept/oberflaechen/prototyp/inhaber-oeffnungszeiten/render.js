@@ -1,6 +1,6 @@
 // Prototyp K10 · Inhaber · Öffnungszeiten und Urlaub (FA-18). Feste Wochenregel (nur der Inhaber) und datierte
 // Ausnahmen (auch die Annahme). Ein Tag kann mehrere Fenster haben, ein Fenster darf über Mitternacht gehen und
-// gehört dann zum Beginntag. Trifft eine Sperrzeit angenommene Vorbestellungen, warnt fluvo vor dem Speichern
+// gehört dann zum Beginntag. Trifft eine Sperrzeit angenommene Vorbestellungen, warnt flovu vor dem Speichern
 // und nennt sie; storniert wird nichts automatisch. Formen nach opening-hours.ts, Pflege fehlt (Q47).
 (function () {
   const I = window.fluvoIcon;
@@ -173,7 +173,7 @@
         title: 'Vorbestellungen liegen in dieser Zeit',
         sub: `${esc(KINDS[f.ckind])} ${esc(dateLabel(f.from))} bis ${esc(dateLabel(f.to))}`,
         describedBy: 'hit-text',
-        body: `<div class="note note--warning" id="hit-text">${I('alert')}<div><b>fluvo storniert nichts und informiert niemanden</b><span>Kunden anrufen musst du selbst.</span></div></div>
+        body: `<div class="note note--warning" id="hit-text">${I('alert')}<div><b>flovu storniert nichts und informiert niemanden</b><span>Kunden anrufen musst du selbst.</span></div></div>
           <ul class="setrows">${f.hits
             .map((h) => `<li class="setrow"><div class="setrow__main"><b>${esc(h.no)} · ${esc(h.label)}</b><span>${esc(h.who)} · ${esc(h.phone)}</span><span>${esc(h.what)}</span></div></li>`)
             .join('')}</ul>`,

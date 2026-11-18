@@ -138,7 +138,7 @@
   };
   applyTheme(readTheme());
 
-  const LOGO = `<svg class="brand__mark" viewBox="52 70 104 30" aria-hidden="true" focusable="false"><path d="M60 92 Q82 70 104 92 T148 92" fill="none" stroke="var(--brand-teal)" stroke-width="6" stroke-linecap="round"/><circle cx="60" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="104" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="148" cy="92" r="6" fill="var(--brand-teal-dark)"/></svg>`;
+  const LOGO = `<svg class="brand__mark" viewBox="52 77 104 30" aria-hidden="true" focusable="false"><path d="M60 92 Q82 70 104 92 T148 92" fill="none" stroke="var(--brand-teal)" stroke-width="6" stroke-linecap="round"/><circle cx="60" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="104" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="148" cy="92" r="6" fill="var(--brand-teal-dark)"/></svg>`;
 
   const itemById = (id) => M.items.find((i) => i.id === id);
   const typeOf = (key) => TYPES.find((t) => t.key === key);
@@ -736,7 +736,7 @@
     if (D().amend)
       return `
       <button type="button" class="btn top__back" data-act="overview" data-focus-key="overview">${I('chevron', 'icon icon--back')}<span class="top__label">Übersicht</span></button>
-      <div class="brand">${LOGO}<span class="brand__word">fluvo</span><span class="visually-hidden">, Annahme</span></div>
+      <div class="brand">${LOGO}<span class="brand__word">flovu</span><span class="visually-hidden">, Annahme</span></div>
       <h1 class="top__title">${I('pencil')}Bestellung ${esc(D().amend.no)} ändern</h1>`;
     return `
       <button type="button" class="btn top__back" data-act="overview" data-focus-key="overview">${I('chevron', 'icon icon--back')}<span class="top__label">Übersicht</span></button>
@@ -1175,7 +1175,7 @@
         <div id="c-zone" aria-live="polite"></div>`;
 
   // ---------- Schritt 2 Abholung und Mitnehmen: Kunde ----------
-  // Mitnehmen sieht aus wie Abholung (Sirat 2026-10-18); fluvo kassiert vorerst nichts, bezahlt wird
+  // Mitnehmen sieht aus wie Abholung (Sirat 2026-10-18); flovu kassiert vorerst nichts, bezahlt wird
   // an der Kasse des Restaurants. Unterschied: bei Mitnehmen ist der Name freiwillig (FA-05 Runde 57).
   // Wie die Lieferung ohne Adresse (FA-05 1a): Name, Abholzeit aus dem Abhol-Raster, Notiz. Kein
   // „Kunde merken?“ bei Abholung (Sirat 2026-10-18).
@@ -1193,7 +1193,7 @@
       </section>
       <section class="form__group" aria-labelledby="g-zahlung">
         <h2 class="form__title" id="g-zahlung">Zahlung</h2>
-        <p class="zone">${I('info')}<span>${d.type === 'pickup' ? 'Bezahlt wird bei der Abholung' : 'Bezahlt wird'} an der Kasse des Restaurants. fluvo kassiert nicht.</span></p>
+        <p class="zone">${I('info')}<span>${d.type === 'pickup' ? 'Bezahlt wird bei der Abholung' : 'Bezahlt wird'} an der Kasse des Restaurants. flovu kassiert nicht.</span></p>
       </section>
       <section class="form__group">
         <label class="form__title" for="f-note">Notiz für die Küche <span class="field__opt">· freiwillig</span></label>
@@ -1477,7 +1477,7 @@
     const isPre = whenOf(d) === 'preorder';
     return `
       <section class="done" aria-labelledby="done-title">
-        <svg class="done__wave" viewBox="52 70 104 30" aria-hidden="true" focusable="false"><path d="M60 92 Q82 70 104 92 T148 92" fill="none" stroke="var(--brand-teal)" stroke-width="6" stroke-linecap="round"/><circle cx="60" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="104" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="148" cy="92" r="6" fill="var(--brand-teal-dark)"/></svg>
+        <svg class="done__wave" viewBox="52 77 104 30" aria-hidden="true" focusable="false"><path d="M60 92 Q82 70 104 92 T148 92" fill="none" stroke="var(--brand-teal)" stroke-width="6" stroke-linecap="round"/><circle cx="60" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="104" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="148" cy="92" r="6" fill="var(--brand-teal-dark)"/></svg>
         <h2 id="done-title" tabindex="-1">Bestellung ${d.orderNo} angelegt</h2>
         ${isPre ? `<p class="done__when">${I('calendar')}<span><b>${whenText(d)}</b><span>Vorbestellung</span></span></p>` : ''}
         <p>Bon wird gedruckt. ${(d.type === 'takeaway'
@@ -1530,7 +1530,7 @@
         </div>`;
     return `
       <section class="done" aria-labelledby="done-title">
-        <svg class="done__wave" viewBox="52 70 104 30" aria-hidden="true" focusable="false"><path d="M60 92 Q82 70 104 92 T148 92" fill="none" stroke="var(--brand-teal)" stroke-width="6" stroke-linecap="round"/><circle cx="60" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="104" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="148" cy="92" r="6" fill="var(--brand-teal-dark)"/></svg>
+        <svg class="done__wave" viewBox="52 77 104 30" aria-hidden="true" focusable="false"><path d="M60 92 Q82 70 104 92 T148 92" fill="none" stroke="var(--brand-teal)" stroke-width="6" stroke-linecap="round"/><circle cx="60" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="104" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="148" cy="92" r="6" fill="var(--brand-teal-dark)"/></svg>
         <h2 id="done-title" tabindex="-1">Bestellung ${esc(a.no)} geändert</h2>
         <p>Neue Fassung gespeichert · ${esc(typeOf(d.type).label)}${addressChanged(d) ? ` an ${esc(`${d.cust.street} ${d.cust.house}`)}, ${esc(M.placeById(d.cust.place)?.name ?? '')}` : ''}${d.type !== a.origType ? ` statt ${esc(typeOf(a.origType).label)}` : ''} · Summe ${M.euro(a.origTotal)} → ${M.euro(a.newTotal)}. Die Bestellung bleibt offen, Person und Uhrzeit stehen im Protokoll.</p>
         ${a.warning ? `<p class="warn-note">Unter dem Mindestbestellwert; bei einer Änderung erlaubt.</p>` : ''}

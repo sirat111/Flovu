@@ -1,14 +1,14 @@
 # AP-167 · Sichtbare Marke: App, Prototyp, Design-System
 
-- **Status:** vorgeschlagen
-- **Angelegt:** 2026-11-16 · **Zuletzt geändert:** 2026-11-16
+- **Status:** in Arbeit
+- **Angelegt:** 2026-11-16 · **Zuletzt geändert:** 2026-11-18
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** Stufe 3 (vor dem Pilot-Start)
-- **Entsteht Code?** ja — Ansage steht aus
-- **Phase:** —
+- **Entsteht Code?** ja — Sirat 2026-11-18
+- **Phase:** 6 · Vorführen und Sichern
 - **Rang:** 2.939671 — Risiko: nur dieser Teil ist für Restaurant und Personal sichtbar
 - **Epic:** AP-166
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-18 · **Fertig am:** —
 
 ## Ziel
 
@@ -50,6 +50,30 @@ Alles, was Restaurant und Personal in der App sehen, heißt danach „flovu“. 
 | 3 | `code-reviewer` + `react-reviewer` + `a11y-architect` | Prüfen |
 | 4 | `e2e-runner` | Tablet bleibt nach dem Update angemeldet |
 
+## Plan (Bestandsaufnahme 2026-11-18, Stand `main` eeea9ef)
+
+**Wird „flovu“** — alles, was Personal, Inhaber oder Sirat lesen:
+
+| Bereich | Stellen |
+|---|---|
+| Wortmarke | `icons.tsx` (`Brand`, `BrandButton`) |
+| Seitentitel | `index.html`, `Shell.tsx`, `OwnerArea.tsx`, `AreaChoice.tsx`, `ActivationScreen.tsx`, `AmendPage.tsx` |
+| App-Name auf dem Tablet | `pwa/pwa-config.ts`: `name`, `short_name`, `description` |
+| Hinweistexte | `CustomerFields.tsx`, `OrderDetailSheet.tsx` („kassiert nicht“), `ClosingSheets.tsx`, `OwnerHours.tsx`, `StaffSheets.tsx`, `PeoplePanel.tsx`, `signin-text.ts`, `ActivationScreen.tsx`, `owner/zones-text.ts` |
+| Absender im Protokoll | `owner/owner-log-text.ts` (System-Eintrag) |
+| Tests auf diese Texte | rund 20 Einheitstests in `apps/web-staff/src` und `test/pwa.test.ts`; Ende-zu-Ende `aktivierung.spec.ts`, `gesamtpreis.spec.ts`, `shell.spec.ts` |
+| Vorführung | Ausgaben in `apps/api/demo/demo.ts`, `demo-standalone.ts`, `demo-offers.ts` |
+| Prototyp | sichtbare Texte und `<title>` der Seiten, Wortmarke in `shared/app.js`/`shared/inhaber.js`; `bon/*`, `oberflaechen/README.md` |
+| Design-System | Kopfzeilen von `tokens.css`, `bausteine.css`, Text in `design-system/README.md` (keine Werte) |
+
+**Bleibt „fluvo“** — intern, gehört AP-169/AP-170/AP-172: Speicher-Schlüssel (`fluvo.device-code`, `fluvo.theme`, `fluvo-outage`, `fluvo.outage-snapshot.*`), Verlaufs-Einträge (`fluvoSheet`, `fluvoOwnerArea`), Cookie `__Host-fluvo_session`, Platzhalter-Adressen (`fluvo.invalid`, `fluvo.example`), Ordnernamen für Wegwerf-Dateien, Kennung `realm="fluvo"` am Drucker, Paketnamen `@fluvo/*`, Code-Kommentare, Prototyp-Bezeichner (`window.fluvo*`, Prototyp-Speicher).
+
+**Neuer Test:** ein Wächter-Test, der in den sichtbaren Texten der App kein „fluvo“ mehr zulässt (außer der Liste oben), damit der alte Name nicht zurückkommt.
+
+**Extra-Ansage nötig:** Das Claude-Design-System „fluvo Fokus“ liegt außerhalb des Repos (claude.ai). Umbenennen und Wortmarke tauschen nur mit Sirats Ja.
+
+**WIP:** Laut Übersicht stehen mehr als 2 Pakete auf „in Arbeit“. Sirat startet AP-167 trotzdem (2026-11-18).
+
 ## Schritte
 
 1. Plan mit der Liste aller sichtbaren Stellen; Sirat gibt frei.
@@ -58,12 +82,12 @@ Alles, was Restaurant und Personal in der App sehen, heißt danach „flovu“. 
 
 ## Arbeitszyklus
 
-- [ ] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am …
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am 2026-11-18 (ohne Claude-Design-System)
+- [x] 2 · Testen zuerst — Tests geschrieben, waren rot: 29 rot (erwarten flovu), dazu Wächter-Test gegen „fluvo“ in sichtbaren Texten
+- [x] 3 · Bauen — Tests grün (web-staff 5336), keine Hook-Blockade offen
+- [x] 4 · Prüfen — `code-reviewer` + `a11y-architect` (ohne Vorwissen), Blocker: keine; `react-reviewer` ausgelassen (nur Texte, keine Logik)
+- [x] 5 · Verifizieren — `pnpm check:throwaway`: alles grün bis auf die DB-Tests (zweimal Zeitüberschreitung/Verbindung bei drei parallelen Wegwerf-Datenbanken, kein fachlicher Fehler); Sirat 2026-11-18: CI entscheidet
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-11-18 (Wortmarke und Titel im Browser, ohne Server); Tablet nach dem Ausliefern offen
 
 ## Braucht von Sirat
 
@@ -71,4 +95,13 @@ Alles, was Restaurant und Personal in der App sehen, heißt danach „flovu“. 
 
 ## Ergebnis
 
-Wird beim Abschluss ausgefüllt.
+Sichtbare Texte der App, der Vorführung und des Prototyps lauten auf „flovu“; ein Wächter-Test hält „fluvo“ aus den sichtbaren Texten der App fern. Interne Namen sind unverändert, ein angemeldetes Tablet bleibt angemeldet.
+
+Dazu auf Sirats Wunsch: Der Bildausschnitt der Welle schnitt den unteren Bogen ab. Er ist jetzt um 7 Einheiten verschoben (`viewBox` `52 77 104 30`) in Logo, Übersicht und Tagesabschluss sowie im Prototyp; die Notlösungen mit `overflow: visible` sind entfernt.
+
+Claude-Design-System auf Sirats Ansage (2026-11-18) umbenannt in „flovu Fokus“: Markenbuch, Wortmarke, drei neue Logo-Dateien `flovu_*.svg`, Welle in den Vorschauen; Verweise in Skill, Jarvis, CLAUDE.md und Design-System-Doku nachgezogen. Die alten Logo-Dateien liegen ungenutzt im Speicher des Design-Systems.
+
+Offen:
+- CI-Lauf von `pnpm check` mit Datenbank (entscheidet über den Merge).
+- Am Tablet nach dem Ausliefern: Name auf dem Startbildschirm, angemeldet geblieben. Ende-zu-Ende-Tests nicht lokal gelaufen.
+- Hinweise für Folgepakete: `realm="fluvo"` am Drucker (AP-172), „fluvo-Logo“ im Bon-Muster (AP-171); Vorlesen des Logos bei schmaler Ansicht beginnt mit Komma, `title` doppelt „Zur Bereichswahl“.

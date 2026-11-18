@@ -1870,7 +1870,7 @@ describe('NewOrderPage: Schritte', () => {
     const panel = screen.getByRole('tabpanel');
     expect(within(panel).getByRole('heading', { name: 'Zahlung' })).toBeDefined();
     expect(panel.textContent ?? '').toContain(
-      'Bezahlt wird bei der Abholung an der Kasse des Restaurants. fluvo kassiert nicht.',
+      'Bezahlt wird bei der Abholung an der Kasse des Restaurants. flovu kassiert nicht.',
     );
     expect(within(panel).getByRole('textbox', { name: 'Notiz für die Küche (freiwillig)' })).toBe(
       noteField(),
@@ -1886,7 +1886,7 @@ describe('NewOrderPage: Schritte', () => {
 
     const panel = screen.getByRole('tabpanel');
     expect(panel.textContent ?? '').toContain(
-      'Bezahlt wird an der Kasse des Restaurants. fluvo kassiert nicht.',
+      'Bezahlt wird an der Kasse des Restaurants. flovu kassiert nicht.',
     );
     expect(panel.textContent ?? '').toContain('Aufgerufen wird über die Bestellnummer');
   });

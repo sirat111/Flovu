@@ -249,7 +249,7 @@ describe('Inhaber anmelden', () => {
     const main = screen.getByRole('main');
     await within(main).findByRole('button', { name: /Inhaber Test/ });
     expect(within(main).queryByRole('button', { name: /Aushilfe Alex/ })).toBeNull();
-    expect(screen.getByText(/PIN vergessen: fluvo schickt dir einen neuen Link\./)).toBeDefined();
+    expect(screen.getByText(/PIN vergessen: flovu schickt dir einen neuen Link\./)).toBeDefined();
   });
 
   it('öffnet nach Person und PIN den Inhaberbereich, keine Annahme', async () => {
@@ -821,7 +821,7 @@ describe('Seiten des Inhaberbereichs', () => {
     renderApp();
     await ownerSignIn();
     await findOwnerArea();
-    expect(document.title).toBe('Übersicht · Inhaber · fluvo');
+    expect(document.title).toBe('Übersicht · Inhaber · flovu');
 
     fireEvent.click(menuTile(), { button: 0 });
     const menuHeading = await findMenuPage();
@@ -830,13 +830,13 @@ describe('Seiten des Inhaberbereichs', () => {
     expect(
       within(ownerNav()).getByRole('link', { name: 'Speisekarte' }).getAttribute('aria-current'),
     ).toBe('page');
-    expect(document.title).toBe('Speisekarte · Inhaber · fluvo');
+    expect(document.title).toBe('Speisekarte · Inhaber · flovu');
 
     fireEvent.click(within(ownerNav()).getByRole('link', { name: /^Profil von/ }), { button: 0 });
     const profileHeading = await screen.findByRole('heading', { level: 1, name: 'Profil' });
     await waitFor(() => expect(document.activeElement).toBe(profileHeading));
     expect(window.location.pathname).toBe(PROFILE_PATH);
-    expect(document.title).toBe('Profil · Inhaber · fluvo');
+    expect(document.title).toBe('Profil · Inhaber · flovu');
   });
 
   it('führt über die Kachel zu Mitarbeitern und Geräten; Adresse und Titel folgen', async () => {
@@ -855,7 +855,7 @@ describe('Seiten des Inhaberbereichs', () => {
     });
     await waitFor(() => expect(document.activeElement).toBe(heading));
     expect(window.location.pathname).toBe(pathForOwnerView('staff'));
-    expect(document.title).toBe('Mitarbeiter und Geräte · Inhaber · fluvo');
+    expect(document.title).toBe('Mitarbeiter und Geräte · Inhaber · flovu');
   });
 
   it('führt über die Kachel zu den Angeboten und über „Übersicht“ zurück; Adresse und Titel folgen', async () => {
@@ -878,7 +878,7 @@ describe('Seiten des Inhaberbereichs', () => {
     const heading = await screen.findByRole('heading', { level: 1, name: 'Angebote' });
     await waitFor(() => expect(document.activeElement).toBe(heading));
     expect(window.location.pathname).toBe(pathForOwnerView('offers'));
-    expect(document.title).toBe('Angebote · Inhaber · fluvo');
+    expect(document.title).toBe('Angebote · Inhaber · flovu');
     expect(
       await screen.findByRole('heading', { level: 2, name: 'Noch keine Angebote' }),
     ).toBeTruthy();
@@ -1023,7 +1023,7 @@ describe('Seiten des Inhaberbereichs', () => {
     expect(
       within(ownerNav()).getByRole('link', { name: 'Tagesabschluss' }).getAttribute('aria-current'),
     ).toBe('page');
-    expect(document.title).toBe('Tagesabschluss · Inhaber · fluvo');
+    expect(document.title).toBe('Tagesabschluss · Inhaber · flovu');
     expect(closingRequests.at(-1)).toBeNull();
   });
 
@@ -1127,7 +1127,7 @@ describe('App: Bestellung aus dem Protokoll', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Bestellung 0412' })).toBeDefined();
     expect(window.location.pathname).toBe(ORDER_PATH);
-    expect(document.title).toBe('Bestellung · Inhaber · fluvo');
+    expect(document.title).toBe('Bestellung · Inhaber · flovu');
 
     window.history.back();
 

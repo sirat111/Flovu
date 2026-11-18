@@ -687,7 +687,7 @@ export function NewDeviceSheet({
               : ''}
         </p>
         <p className="panel__hint">
-          Am neuen Gerät fluvo öffnen. Auf der Seite „Tablet einrichten“ diesen Code einfügen;
+          Am neuen Gerät flovu öffnen. Auf der Seite „Tablet einrichten“ diesen Code einfügen;
           danach erscheinen die Personen zum Anmelden. Geht der Code verloren: das Gerät sperren und
           neu einrichten.
         </p>

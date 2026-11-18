@@ -43,11 +43,17 @@ function metaThemeColor(): string {
 }
 
 describe('PWA manifest', () => {
-  it('traegt Name fluvo, Sprache de und eigenstaendige Anzeige', () => {
+  it('traegt Name flovu, Sprache de und eigenstaendige Anzeige', () => {
     const manifest = manifestOf();
-    expect(manifest.name).toBe('fluvo');
+    expect(manifest.name).toBe('flovu');
     expect(manifest.lang).toBe('de');
     expect(manifest.display).toBe('standalone');
+  });
+
+  it('zeigt unter dem Symbol auf dem Tablet den Kurznamen flovu und beschreibt die App als flovu Annahme', () => {
+    const manifest = manifestOf();
+    expect(manifest.short_name).toBe('flovu');
+    expect(manifest.description).toBe('flovu Annahme');
   });
 
   it('hat Symbole 192 und 512 inkl. maskable, und die Dateien liegen vor', () => {

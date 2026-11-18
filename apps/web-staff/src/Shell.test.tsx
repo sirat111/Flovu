@@ -217,7 +217,7 @@ const NEW_ORDER_TYPES = [/Lieferung/, /Abholung/, /Mitnehmen/] as const;
 describe('Shell: Kopf', () => {
   it('zeigt die Wortmarke und nennt Vorlesern die Oberfläche', () => {
     renderShell();
-    expect(screen.getByRole('banner').textContent ?? '').toContain('fluvo, Annahme');
+    expect(screen.getByRole('banner').textContent ?? '').toContain('flovu, Annahme');
   });
 
   it('hebt den Restaurantnamen hervor', () => {

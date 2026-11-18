@@ -632,14 +632,14 @@ export function Shell({
   useEffect(() => {
     document.title =
       view === 'today'
-        ? 'Heute · fluvo'
+        ? 'Heute · flovu'
         : view === 'new'
-          ? 'Neue Bestellung · fluvo'
-          : 'Bestellungen · fluvo';
+          ? 'Neue Bestellung · flovu'
+          : 'Bestellungen · flovu';
   }, [view]);
   useEffect(
     () => () => {
-      document.title = 'fluvo';
+      document.title = 'flovu';
     },
     [],
   );

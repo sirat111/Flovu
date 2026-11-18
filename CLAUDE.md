@@ -45,7 +45,7 @@ Sirat redet mit **Jarvis**. Jarvis legt das Arbeitspaket an, wählt das Team und
 
 **Agil nach ADR 0018:** Kanban mit höchstens 2 APs `in Arbeit` (ein Bau-, ein Klär-Platz), kleine Scheiben mit Story-Satz statt großer Pakete, Rang je AP, Vorführung am Ende jedes Code-Pakets, Zeitbox von 3 Gesprächsrunden je Konzeptstück, Mini-Retrospektive in jeder Übergabe.
 
-Befehle: `/plan`, `/review`, `/verify`, `/handoff`, dazu `/durchstich-test`, `/konzept`, `/council`. Oberflächen bauen auf dem Design-System „Fokus“ auf (ADR 0032): Regeln und Bausteine im Claude-Design-System „fluvo Fokus“, Werte für den Code in `docs/konzept/oberflaechen/design-system/tokens.css`, Skill `fluvo-design-system`; das frühere Design ist archiviert (ADR 0031).
+Befehle: `/plan`, `/review`, `/verify`, `/handoff`, dazu `/durchstich-test`, `/konzept`, `/council`. Oberflächen bauen auf dem Design-System „Fokus“ auf (ADR 0032): Regeln und Bausteine im Claude-Design-System „flovu Fokus“, Werte für den Code in `docs/konzept/oberflaechen/design-system/tokens.css`, Skill `fluvo-design-system`; das frühere Design ist archiviert (ADR 0031).
 
 ### Konzept und Code — Durchstich-Spur (ADR 0014)
 

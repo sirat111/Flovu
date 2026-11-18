@@ -23,7 +23,7 @@
     /* privater Modus */
   }
 
-  const LOGO = `<svg class="brand__mark" viewBox="52 70 104 30" aria-hidden="true" focusable="false"><path d="M60 92 Q82 70 104 92 T148 92" fill="none" stroke="var(--brand-teal)" stroke-width="6" stroke-linecap="round"/><circle cx="60" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="104" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="148" cy="92" r="6" fill="var(--brand-teal-dark)"/></svg>`;
+  const LOGO = `<svg class="brand__mark" viewBox="52 77 104 30" aria-hidden="true" focusable="false"><path d="M60 92 Q82 70 104 92 T148 92" fill="none" stroke="var(--brand-teal)" stroke-width="6" stroke-linecap="round"/><circle cx="60" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="104" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="148" cy="92" r="6" fill="var(--brand-teal-dark)"/></svg>`;
   const OFFLINE_WHY = 'Erst wieder mit Internet';
 
   const readJson = (key) => {
@@ -126,7 +126,7 @@
   const render = () => `
     <main class="wahl">
       <header class="wahl__head">
-        <div class="brand">${LOGO}<span class="brand__word">fluvo</span></div>
+        <div class="brand">${LOGO}<span class="brand__word">flovu</span></div>
         <p class="wahl__place">Pizzeria Beispiel</p>
         <h1>Wähle deinen Bereich</h1>
       </header>
