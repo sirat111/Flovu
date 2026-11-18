@@ -1,6 +1,7 @@
 #!/bin/bash
 # Einmalige Host-Einrichtung eines Servers (docs/entwicklung.md, „Einmalig auf einem neuen Server“).
-# Aufruf mit sudo aus einem Ordner, in dem daneben daemon.json und journald-fluvo.conf liegen:
+# Aufruf mit sudo aus einem Ordner, in dem daneben daemon.json, journald-fluvo.conf, disk-watch.sh,
+# flovu-disk-watch.service und flovu-disk-watch.timer liegen:
 #   sudo bash setup-host.sh <rechnername>
 # Wiederholbar: ein zweiter Lauf schreibt dieselben Dateien noch einmal. Gibt keine Geheimnisse aus.
 set -euo pipefail
@@ -11,6 +12,10 @@ if [[ ! "$new_name" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$ ]]; then
   echo "Aufruf: sudo bash setup-host.sh <rechnername>  (klein, Ziffern, Bindestrich)"
   exit 2
 fi
+# Erst alle Dateien prüfen, damit ein Lauf nicht nach der Hälfte der Schritte abbricht.
+for file in daemon.json journald-fluvo.conf disk-watch.sh flovu-disk-watch.service flovu-disk-watch.timer; do
+  [ -f "$file" ] || { echo "ABBRUCH: $file fehlt neben setup-host.sh."; exit 1; }
+done
 
 echo "--- 1 Auslagerung (swap)"
 # Die Wegwerf-Probe der Sicherung hält entschlüsselte Daten im Speicher; eine Auslagerungsdatei könnte sie
@@ -62,5 +67,19 @@ echo "--- 6 root ohne Schlüssel"
 # die Einstellung einmal verloren geht.
 rm -f /root/.ssh/authorized_keys
 echo "entfernt"
+
+echo "--- 7 Plattenwarnung"
+# Stündlich als Betriebs-Nutzer; die Melde-Adressen legt der Betreiber in /srv/flovu/secrets/disk-watch.env
+# ab (docs/entwicklung.md). Fehlt die Datei noch, scheitert jeder Lauf mit fester Zeile im Journal.
+id flovu >/dev/null 2>&1 || { echo "ABBRUCH: Betriebs-Nutzer flovu fehlt."; exit 1; }
+tr -d '\r' < disk-watch.sh > /usr/local/bin/flovu-disk-watch
+chown root:root /usr/local/bin/flovu-disk-watch
+chmod 755 /usr/local/bin/flovu-disk-watch
+tr -d '\r' < flovu-disk-watch.service > /etc/systemd/system/flovu-disk-watch.service
+tr -d '\r' < flovu-disk-watch.timer > /etc/systemd/system/flovu-disk-watch.timer
+chmod 644 /etc/systemd/system/flovu-disk-watch.service /etc/systemd/system/flovu-disk-watch.timer
+systemctl daemon-reload
+systemctl enable --now flovu-disk-watch.timer
+systemctl list-timers flovu-disk-watch.timer --no-pager || true
 
 echo "HOST-FERTIG"
