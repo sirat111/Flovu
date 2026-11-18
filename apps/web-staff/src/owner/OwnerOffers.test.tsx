@@ -170,13 +170,6 @@ describe('OwnerOffers: Liste', () => {
     ).toBeTruthy();
   });
 
-  it('bietet weder Anlegen noch Bearbeiten an', async () => {
-    renderOffers(fakeApi());
-    await card('Pizzatag (erfunden)');
-    expect(screen.queryByRole('button', { name: /Neues Angebot/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Bearbeiten/ })).toBeNull();
-  });
-
   it('gibt jedem Schalter einen eindeutigen Namen mit dem Angebot', async () => {
     renderOffers(fakeApi());
     await card('Pizzatag (erfunden)');

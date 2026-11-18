@@ -26,6 +26,7 @@ import {
   serverTraefikFindings,
   subnetsFromCompose,
 } from './server-check.mjs';
+import { diskWatchSetupFindings, diskWatchUnitFindings } from './disk-watch-check.mjs';
 import { composeEnvironment } from './stack-plan.mjs';
 import { assertNoLegacyEnv } from '../legacy-env/legacy-env.mjs';
 
@@ -153,6 +154,16 @@ try {
   count += report(
     'Host: Aufbewahrung der Protokolle',
     journaldFindings(read('deploy', 'server', 'host', 'journald-fluvo.conf')),
+  );
+  count += report(
+    'Host: Plattenwarnung (Units und Einrichtung)',
+    [
+      ...diskWatchUnitFindings({
+        service: read('deploy', 'server', 'host', 'flovu-disk-watch.service'),
+        timer: read('deploy', 'server', 'host', 'flovu-disk-watch.timer'),
+      }),
+      ...diskWatchSetupFindings(read('deploy', 'server', 'host', 'setup-host.sh')),
+    ],
   );
   count += report('Beispiel-Geheimnisdateien: nur Namen', secretsExampleFindings(secretExamples()));
   count += report('deploy/: keine alten Einstellungsnamen', legacyNameFindings(deployFiles(ROOT)));

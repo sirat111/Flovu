@@ -1,0 +1,30 @@
+# Plattenwarnung: meldet den höchsten Füllstand an den Wächter (disk-watch.sh). Gestartet vom Timer
+# flovu-disk-watch.timer, eingerichtet von setup-host.sh. Die Melde-Adressen liest das Skript selbst aus
+# /srv/flovu/secrets/disk-watch.env; sie stehen nie hier.
+[Unit]
+Description=flovu Plattenwarnung
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=flovu
+Group=flovu
+ExecStart=/usr/local/bin/flovu-disk-watch
+# Zweimal df mit Frist (je höchstens 25 s) und drei Versuche von curl (zusammen höchstens 40 s) passen
+# hinein; was länger hängt, gilt als gescheitert.
+TimeoutStartSec=2min
+# Das Skript braucht nur df, die Einstellungsdatei und eine https-Verbindung.
+NoNewPrivileges=yes
+ProtectSystem=strict
+# read-only statt yes: Ein eigenes Dateisystem unter /home bleibt für df sichtbar.
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=

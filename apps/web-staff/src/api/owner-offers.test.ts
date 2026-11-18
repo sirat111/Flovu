@@ -162,9 +162,168 @@ describe('setActive', () => {
   });
 });
 
+const KEY = '55555555-5555-4555-8555-555555555555';
+
+const CREATE_BODY = {
+  name: 'Pizzatag (erfunden)',
+  price_cents: 600,
+  weekdays: [1],
+  order_types: ['delivery', 'pickup', 'takeaway'],
+  active: true,
+  selection: { mode: 'category', category_id: CATEGORY, size_id: SIZE, excluded_item_ids: [] },
+  idempotency_key: KEY,
+} as const;
+
+const UPDATE_BODY = { price_cents: 550, idempotency_key: KEY } as const;
+
+// Die Antworten, die Anlegen und Ändern gleich lesen: alles außer dem Erfolg.
+const SAVE_REJECTIONS: readonly (readonly [number, unknown, unknown])[] = [
+  [404, { error: 'not_found' }, { status: 'not_found' }],
+  [403, { error: 'forbidden' }, { status: 'forbidden' }],
+  [
+    400,
+    { error: 'invalid_input', issues: [{ path: 'selection.size_id', code: 'invalid_format' }] },
+    { status: 'invalid', paths: ['selection.size_id'] },
+  ],
+  [401, { error: 'unauthorized' }, { status: 'session_expired' }],
+  [409, { ok: false, error: 'no_items' }, { status: 'conflict', error: 'no_items', itemIds: [] }],
+  [
+    409,
+    { ok: false, error: 'size_not_priced', item_ids: [DISH] },
+    { status: 'conflict', error: 'size_not_priced', itemIds: [DISH] },
+  ],
+  [
+    409,
+    { ok: false, error: 'exclude_outside_category', item_ids: [DISH] },
+    { status: 'conflict', error: 'exclude_outside_category', itemIds: [DISH] },
+  ],
+  [
+    409,
+    { ok: false, error: 'size_not_in_category', item_ids: [] },
+    { status: 'conflict', error: 'size_not_in_category', itemIds: [] },
+  ],
+  [
+    409,
+    { ok: false, error: 'overlapping_sizes', item_ids: [DISH] },
+    { status: 'conflict', error: 'overlapping_sizes', itemIds: [DISH] },
+  ],
+  [
+    409,
+    { ok: false, error: 'item_duplicate', item_ids: [DISH] },
+    { status: 'conflict', error: 'item_duplicate', itemIds: [DISH] },
+  ],
+  [409, { ok: false, error: 'idempotency_key_reused' }, { status: 'key_reused' }],
+  // Unbekannter Code oder fremde Form: kein sicheres Nein.
+  [409, { ok: false, error: 'something_else' }, { status: 'unclear' }],
+  [502, { error: 'x' }, { status: 'unclear' }],
+];
+
+describe('create', () => {
+  it('posts the body unchanged and answers with the new id', async () => {
+    const fetchImpl = reply(201, { ok: true, offerId: OFFER });
+    expect(await apiWith(fetchImpl).create(CREATE_BODY)).toEqual({ status: 'ok', offerId: OFFER });
+    const [url, init] = fetchImpl.mock.calls[0] ?? [];
+    expect(url).toBe('/api/offers');
+    expect(init?.method).toBe('POST');
+    expect(init?.credentials).toBe('same-origin');
+    expect(JSON.parse(String(init?.body))).toEqual(CREATE_BODY);
+  });
+
+  it.each(SAVE_REJECTIONS)('maps %i %j', async (status, body, expected) => {
+    expect(await apiWith(reply(status, body)).create(CREATE_BODY)).toEqual(expected);
+  });
+
+  it('calls a success in an unknown form unclear', async () => {
+    expect(await apiWith(reply(201, { ok: true })).create(CREATE_BODY)).toEqual({
+      status: 'unclear',
+    });
+  });
+
+  it('marks a request still running elsewhere as repeatable, with its wait', async () => {
+    const outcome = await apiWith(
+      reply(409, { ok: false, error: 'request_in_progress' }, { 'retry-after': '1' }),
+    ).create(CREATE_BODY);
+    expect(outcome).toEqual({ status: 'in_progress', retryAfterSeconds: 1 });
+  });
+
+  it('passes the wait of a brake on', async () => {
+    const outcome = await apiWith(
+      reply(429, { error: 'too_many_requests' }, { 'retry-after': '20' }),
+    ).create(CREATE_BODY);
+    expect(outcome).toEqual({ status: 'rate_limited', retryAfterSeconds: 20 });
+  });
+
+  it('calls a network failure and its own time limit unclear without throwing', async () => {
+    const offline = vi.fn<typeof fetch>(() => Promise.reject(new TypeError('offline')));
+    await expect(apiWith(offline).create(CREATE_BODY)).resolves.toEqual({ status: 'unclear' });
+    await expect(createOwnerOffersApi(hanging(), 5).create(CREATE_BODY)).resolves.toEqual({
+      status: 'unclear',
+    });
+  });
+});
+
+describe('update', () => {
+  it('posts the patch to the path of the offer and reports changed', async () => {
+    const fetchImpl = reply(200, { ok: true, changed: false });
+    expect(await apiWith(fetchImpl).update(OFFER, UPDATE_BODY)).toEqual({
+      status: 'ok',
+      changed: false,
+    });
+    const [url, init] = fetchImpl.mock.calls[0] ?? [];
+    expect(url).toBe(`/api/offers/${OFFER}`);
+    expect(init?.method).toBe('POST');
+    expect(JSON.parse(String(init?.body))).toEqual(UPDATE_BODY);
+  });
+
+  it.each(SAVE_REJECTIONS)('maps %i %j', async (status, body, expected) => {
+    expect(await apiWith(reply(status, body)).update(OFFER, UPDATE_BODY)).toEqual(expected);
+  });
+
+  it('marks a request still running elsewhere as repeatable, with its wait', async () => {
+    const outcome = await apiWith(
+      reply(409, { ok: false, error: 'request_in_progress' }, { 'retry-after': '2' }),
+    ).update(OFFER, UPDATE_BODY);
+    expect(outcome).toEqual({ status: 'in_progress', retryAfterSeconds: 2 });
+  });
+
+  it('calls a network failure unclear without throwing', async () => {
+    const offline = vi.fn<typeof fetch>(() => Promise.reject(new TypeError('offline')));
+    await expect(apiWith(offline).update(OFFER, UPDATE_BODY)).resolves.toEqual({
+      status: 'unclear',
+    });
+  });
+});
+
+describe('archive', () => {
+  it('posts an empty body to the archive path of the offer', async () => {
+    const fetchImpl = reply(200, { ok: true, changed: true });
+    expect(await apiWith(fetchImpl).archive(OFFER)).toEqual({ status: 'ok', changed: true });
+    const [url, init] = fetchImpl.mock.calls[0] ?? [];
+    expect(url).toBe(`/api/offers/${OFFER}/archive`);
+    expect(init?.method).toBe('POST');
+    expect(JSON.parse(String(init?.body))).toEqual({});
+  });
+
+  it.each([
+    [404, { error: 'not_found' }, { status: 'not_found' }],
+    [401, { error: 'unauthorized' }, { status: 'session_expired' }],
+    [409, { ok: false, error: 'no_items' }, { status: 'unclear' }],
+    [500, { error: 'x' }, { status: 'unclear' }],
+  ])('maps %i %j', async (status, body, expected) => {
+    expect(await apiWith(reply(status, body)).archive(OFFER)).toEqual(expected);
+  });
+
+  it('calls a network failure unclear without throwing', async () => {
+    const offline = vi.fn<typeof fetch>(() => Promise.reject(new TypeError('offline')));
+    await expect(apiWith(offline).archive(OFFER)).resolves.toEqual({ status: 'unclear' });
+  });
+});
+
 describe('route patterns', () => {
-  it('reports both paths under their own pattern, not as unmatched', () => {
+  it('reports every path under its own pattern, not as unmatched', () => {
     expect(clientRouteOf('/api/offers')).toBe('/api/offers');
     expect(clientRouteOf(`/api/offers/${OFFER}/active`)).toBe('/api/offers/:id/active');
+    expect(clientRouteOf(`/api/offers/${OFFER}`)).toBe('/api/offers/:id');
+    expect(clientRouteOf(`/api/offers/${OFFER}/archive`)).toBe('/api/offers/:id/archive');
   });
 });
