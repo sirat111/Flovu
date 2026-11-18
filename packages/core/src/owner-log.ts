@@ -11,6 +11,7 @@ import {
   MenuCategoryRefPayloadSchema,
   ManualTotalSchema,
   MenuImportedPayloadSchema,
+  OfferCreatedLogPayloadSchema,
   MenuIngredientCreatedPayloadSchema,
   MenuIngredientRefPayloadSchema,
   MenuIngredientUpdatedPayloadSchema,
@@ -65,7 +66,7 @@ import { LOGGED_ORDER_EVENTS, namedActorOf, USER_ID_OF_ACTOR } from './staff-nam
 // Anlage mit Gesamtpreis von Hand. Der Teilindex `order_events_tenant_owner_log_idx` (Migration 0039) traegt genau diese Ereignisse nach Zeit rueckwaerts, ohne die
 // uebrigen Bestell-Ereignisse zu lesen; fuer einen Pflege-Bereich allein reicht `..._unbound_occurred_idx` (0026).
 //
-// Namen (Kategorie, Gericht, Groesse, Zutat, Extra, Wahlgruppe, Option, Zone, Person, Geraet) kommen beim Lesen aus den Stammdaten; gespeichert ist nur
+// Namen (Kategorie, Gericht, Groesse, Zutat, Extra, Wahlgruppe, Option, Angebot, Zone, Person, Geraet) kommen beim Lesen aus den Stammdaten; gespeichert ist nur
 // die ID (ADR 0052). Der Name der handelnden Person geht nur an den Inhaber; das Gate macht die Route. Eine Payload,
 // die nicht zur Lese-Form passt, faellt einzeln heraus; der Aufrufer loggt nur ihre ID.
 
@@ -110,6 +111,7 @@ interface Wanted {
   readonly options: Set<string>;
   readonly choiceGroups: Set<string>;
   readonly choices: Set<string>;
+  readonly offers: Set<string>;
   readonly zones: Set<string>;
   readonly users: Set<string>;
   readonly devices: Set<string>;
@@ -125,6 +127,7 @@ interface Names {
   readonly options: ReadonlyMap<string, string | null>;
   readonly choiceGroups: ReadonlyMap<string, string | null>;
   readonly choices: ReadonlyMap<string, string | null>;
+  readonly offers: ReadonlyMap<string, string | null>;
   readonly zones: ReadonlyMap<string, string | null>;
   readonly users: ReadonlyMap<string, string | null>;
   readonly devices: ReadonlyMap<
@@ -577,6 +580,15 @@ function pendingOf(
           choices: p.choices,
         })),
       );
+    case 'menu_offer.created':
+      return read(OfferCreatedLogPayloadSchema, payload, (p) => {
+        want.offers.add(p.offer_id);
+        return calm((n) => ({
+          type,
+          offer: name(n.offers, p.offer_id),
+          price_cents: p.price_cents,
+        }));
+      });
   }
 }
 
@@ -644,6 +656,8 @@ async function namesOf(tx: Tx, want: Wanted): Promise<Names> {
       want.choiceGroups,
     ),
     choices: await namesFrom(tx, sql`select id, name from menu_item_choices`, want.choices),
+    // Entfernen heisst archivieren: Auch ein entferntes Angebot behaelt hier seinen Namen.
+    offers: await namesFrom(tx, sql`select id, name from offers`, want.offers),
     zones: await namesFrom(tx, sql`select id, name from delivery_zones`, want.zones),
     users: await namesFrom(tx, sql`select id, display_name as name from users`, want.users),
     devices: await devicesFrom(tx, want.devices),
@@ -709,6 +723,7 @@ export async function readOwnerLog(tx: Tx, input: ReadOwnerLogInput): Promise<Ow
     options: new Set(),
     choiceGroups: new Set(),
     choices: new Set(),
+    offers: new Set(),
     zones: new Set(),
     users: new Set(),
     devices: new Set(),

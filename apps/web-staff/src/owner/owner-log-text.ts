@@ -33,6 +33,7 @@ const GONE = {
   itemAfterAt: 'einem Artikel',
   zone: 'Eine Zone',
   person: 'Eine Person',
+  offer: 'Ein Angebot',
 } as const;
 
 const CLOSURE_AS: Readonly<Record<ClosureKind, string>> = {
@@ -390,6 +391,8 @@ export function ownerLogText(change: OwnerLogChange): string {
     }
     case 'menu.imported':
       return `Speisekarte importiert: ${importedCounts(change)}`;
+    case 'menu_offer.created':
+      return `${change.offer === null ? GONE.offer : `Angebot ${change.offer}`} angelegt: ${formatCents(change.price_cents)}`;
   }
 }
 

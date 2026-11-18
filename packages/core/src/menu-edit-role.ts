@@ -21,13 +21,15 @@ export type MenuEditAction =
   // Groessen einer Kategorie anlegen, umbenennen, verschieben und entfernen (ADR 0054).
   | 'edit_sizes'
   // Wahlgruppen und ihre Optionen anlegen, aendern, entfernen und uebernehmen (ADR 0055).
-  | 'edit_choices';
+  | 'edit_choices'
+  // Tagespreis-Angebote anlegen und pflegen (ADR 0065).
+  | 'edit_offers';
 
 export type MenuEditPermission =
   { readonly ok: true } | { readonly ok: false; readonly error: 'forbidden' };
 
 // Annahme darf nur „momentan aus" (set_availability) und Archivieren (archive). Alles Weitere
-// — Anlegen, Preis/Steuer/Allergene, Name/Nummer/Kategorie aendern, Wiederherstellen, Zutaten, Extras und Kategorien pflegen — darf nur der
+// — Anlegen, Preis/Steuer/Allergene, Name/Nummer/Kategorie aendern, Wiederherstellen, Zutaten, Extras, Kategorien und Angebote pflegen — darf nur der
 // Inhaber (FA-12).
 const ANNAHME_ALLOWED: ReadonlySet<MenuEditAction> = new Set<MenuEditAction>([
   'set_availability',

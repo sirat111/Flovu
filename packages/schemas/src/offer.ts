@@ -28,7 +28,7 @@ const hasNoDuplicates = (values: readonly unknown[]): boolean =>
   new Set(values).size === values.length;
 
 // Geltung als Menge von Wochentagen (0 = Sonntag wie die Oeffnungszeiten); „taeglich" sind alle sieben.
-const OfferWeekdaysSchema = z
+export const OfferWeekdaysSchema = z
   .array(WeekdaySchema)
   .min(1)
   .max(7)
@@ -36,7 +36,7 @@ const OfferWeekdaysSchema = z
   .readonly();
 
 // Einschraenkung nur nach Bestellart, nie nach Kanal (Regel 3).
-const OfferOrderTypesSchema = z
+export const OfferOrderTypesSchema = z
   .array(OrderTypeSchema)
   .min(1)
   .refine(hasNoDuplicates, 'order type listed twice')

@@ -53,9 +53,9 @@ Plan vom `planner` (2026-11-18), je Schritt ein Pull Request.
 
 1. ✅ Prototyp-Seite `inhaber-angebote/` nach den Vorlagen Lieferzonen und Speisekarte (`a11y-architect` ohne Blocker, Nachbesserungen eingebaut; Kontrast 82/82, vier Breiten, hell und dunkel). Sirat hat zwei Bilder gesehen; Durchklicken steht aus.
 2. ✅ Migration: Schreibrechte spaltenweise, kein DELETE (`database-reviewer` ohne Blocker). Folge für die Befehle: Wiederbeleben über `archived_at = NULL` ist in der Datenbank möglich — die Befehle setzen `archived_at` nur, nie zurück, mit Test; Einträge an archivierten Angeboten und unpassende Rollen weist der Befehl ab.
-3. Eingabe-Schemas und reine Pflegeregel (Zuschnitt, Sortierung, Rolle zum Modus, Überlappung).
-4. Ereignistypen `menu_offer.*` und Inhaber-Protokoll.
-5. `createOffer`.
+3. ✅ Eingabe-Schemas und reine Pflegeregel (Zuschnitt, Sortierung, Rolle zum Modus, Überlappung).
+4. ✅ Ereignistyp `menu_offer.created` und Inhaber-Protokoll (weitere Typen mit den Befehlen).
+5. ✅ `createOffer` — geprüft: `code-reviewer`, `tenant-isolation-guard`, `database-reviewer` (zweimal); Deadlock mit dem Verschieben einer Kategorie gefunden und behoben (Karte zuerst sperren); Anfangsstand ohne Namen im Ereignis. Offen für die Route: gleichzeitiger Doppelaufruf wirft und muss als wiederholbar behandelt werden.
 6. `updateOffer` (Gerichte als Zugänge und Abgänge).
 7. `setOfferActive`, `archiveOffer`.
 8. Lese-Abfrage für den Inhaber mit „unvollständig“ und Hinweisdaten.

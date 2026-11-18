@@ -86,6 +86,8 @@ export {
   type SetMenuItemSinglePriceResult,
   type AssignMenuItemPriceSizeResult,
 } from './menu-size-commands.js';
+// Tagespreis-Angebote pflegen (ADR 0065)
+export { createOffer, type CreateOfferResult } from './offer-commands.js';
 export {
   createMenuChoiceGroup,
   renameMenuChoiceGroup,

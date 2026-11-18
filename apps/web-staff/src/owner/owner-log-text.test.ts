@@ -521,4 +521,13 @@ describe('Speisekarte importiert', () => {
       }),
     ).toBe('Speisekarte importiert: 2 Kategorien, 9 Gerichte');
   });
+
+  it('says that an offer was created, with its price, also when its name is gone', () => {
+    expect(
+      sentence({ type: 'menu_offer.created', offer: 'Pizzatag (erfunden)', price_cents: 700 }),
+    ).toBe(`Angebot Pizzatag (erfunden) angelegt: ${formatCents(700)}`);
+    expect(sentence({ type: 'menu_offer.created', offer: null, price_cents: 700 })).toBe(
+      `Ein Angebot angelegt: ${formatCents(700)}`,
+    );
+  });
 });

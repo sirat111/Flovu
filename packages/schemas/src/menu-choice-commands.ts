@@ -5,6 +5,7 @@ import { IdempotencyKeySchema } from './idempotency-key.js';
 import { MAX_MENU_OPTION_SURCHARGE_CENTS } from './menu-option-commands.js';
 import { NonNegativeCentsSchema } from './money.js';
 import { StoredIdSchema } from './http/read-shared.js';
+import { CONTROL_OR_FORMAT } from './text-rules.js';
 import { UserRoleSchema } from './user-role.js';
 
 // Pflicht-Auswahl am Gericht pflegen (ADR 0055): Wahlgruppen wie „Nudelsorte“ und ihre Optionen mit pauschalem
@@ -12,9 +13,6 @@ import { UserRoleSchema } from './user-role.js';
 // menu-commands.ts).
 
 export const MAX_MENU_CHOICE_NAME_LENGTH = 100;
-
-// Steuer- und Formatzeichen (Zeilenumbruch, Nullbreite, Nullbyte) haben in einem Namen auf dem Bon nichts verloren.
-const CONTROL_OR_FORMAT = /[\p{Cc}\p{Cf}]/u;
 
 // Eindeutig je Gericht bzw. je Gruppe ohne Gross/klein (partielle Unique-Indizes aus Migration 0032). Vereinheitlicht
 // wie der Name einer Kategorie, damit „Rigatoni“, „ Rigatoni “ und „Riga  toni“ nicht als drei Namen durchgehen.

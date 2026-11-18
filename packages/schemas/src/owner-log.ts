@@ -3,7 +3,7 @@ import { HistoryActorKindSchema } from './actor.js';
 import { AllergenSchema, AllergensSchema } from './allergen.js';
 import { DeliveryZoneAreaSchema } from './delivery-zone.js';
 import { AnyDeviceKindSchema } from './device.js';
-import { NonNegativeCentsSchema } from './money.js';
+import { NonNegativeCentsSchema, PositiveCentsSchema } from './money.js';
 import { ClosureKindSchema, TimeOfDaySchema, WeekdaySchema } from './opening-hours.js';
 import { OrderDetailSchema } from './http/order-reads.js';
 import { OrderHistoryEntrySchema, type OrderHistoryEntry } from './http/history-reads.js';
@@ -79,6 +79,7 @@ export const OwnerLogEventTypeSchema = OrderEventTypeSchema.extract([
   'device.revoked',
   'menu_item.price_size_assigned',
   'menu.imported',
+  'menu_offer.created',
 ]);
 export type OwnerLogEventType = z.infer<typeof OwnerLogEventTypeSchema>;
 
@@ -135,6 +136,7 @@ export const OWNER_LOG_AREA: Readonly<Record<OwnerLogEventType, OwnerLogArea>> =
   'device.revoked': 'people',
   'menu_item.price_size_assigned': 'menu',
   'menu.imported': 'menu',
+  'menu_offer.created': 'menu',
 };
 
 // Die Arten eines Bereichs; ohne Bereich alle Arten des Protokolls.
@@ -245,11 +247,17 @@ export const OrderAmendedPayloadSchema = ManualTotalClearedSchema.extend({
   to_revision: z.number().int().positive(),
 });
 
+// Aus der Anlage eines Angebots braucht die Zeile nur Angebot und Preis; der Anfangsstand bleibt im Ereignis.
+export const OfferCreatedLogPayloadSchema = z.object({
+  offer_id: z.uuid(),
+  price_cents: PositiveCentsSchema,
+});
+
 // `order.incomplete_reviewed` traegt nichts als ein leeres Objekt; ein Nicht-Objekt faellt einzeln heraus.
 export const OrderIncompleteReviewedPayloadSchema = z.object({});
 
 // --- Antwort ------------------------------------------------------------------------------------------------------
-// Namen von Kategorie, Gericht, Groesse, Zutat, Extra, Zone, Person und Geraet stehen so da, wie sie beim Lesen heissen (ADR 0052:
+// Namen von Kategorie, Gericht, Groesse, Zutat, Extra, Angebot, Zone, Person und Geraet stehen so da, wie sie beim Lesen heissen (ADR 0052:
 // gespeichert ist nur die ID). `null`: Es gibt die Zeile nicht mehr. Eine Bestellung nur mit ID und Nummer; keine
 // Kundendaten, keine Betraege, kein Freitext.
 
@@ -559,6 +567,14 @@ export const OwnerLogChangeSchema = z.discriminatedUnion('type', [
     .strict(),
   // Ein Speisekarten-Import (ADR 0057): nur Anzahlen; der Hash der Quelle bleibt im Ereignis.
   z.object({ type: z.literal('menu.imported'), ...MenuImportCountsSchema.shape }).strict(),
+  // Ein Tagespreis-Angebot (ADR 0065); `offer` heisst wie beim Lesen, auch wenn es inzwischen entfernt ist.
+  z
+    .object({
+      type: z.literal('menu_offer.created'),
+      offer: NameSchema,
+      price_cents: PositiveCentsSchema,
+    })
+    .strict(),
 ]);
 export type OwnerLogChange = z.infer<typeof OwnerLogChangeSchema>;
 
