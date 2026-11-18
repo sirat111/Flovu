@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { OwnerOffer } from '@fluvo/schemas';
 import type { OwnerOffersApi } from '../api/owner-offers';
 import { useWorkHold } from '../pwa/work-holds';
-import { resultOf, type AfterReload } from './offer-toggle-text';
+import { PAGE_TITLE_KEY, resultOf, toggleKey, type AfterReload } from './offer-toggle-text';
 import type { ReloadOutcome } from './use-offers-load';
 
 // An und aus an der Karte: eins zur Zeit, danach immer neu laden, auch nach einem unklaren Ausgang. Der Knopf bleibt
@@ -39,6 +39,25 @@ function afterReload(reloaded: ReloadOutcome, offerId: string): AfterReload {
   return reloaded.data.offers.some((offer) => offer.id === offerId) ? 'fresh' : 'gone';
 }
 
+// Wohin der Fokus nach dem Schalten geht, wenn nicht auf den Schalter an der Karte. `success`: nach Erfolg statt des
+// Schalters (etwa der Schalter im Blatt). `always`: nach jedem Ausgang, solange das Angebot noch dasteht (etwa
+// „Bearbeiten“, wenn das Blatt beim Schalten zugeht und sein Knopf verschwindet).
+export interface ToggleFocus {
+  readonly success?: string;
+  readonly always?: string;
+}
+
+function focusAfter(
+  resultFocus: string | undefined,
+  offerId: string,
+  focus: ToggleFocus,
+): string | undefined {
+  if (resultFocus === PAGE_TITLE_KEY) return resultFocus;
+  if (focus.always !== undefined) return focus.always;
+  if (focus.success !== undefined && resultFocus === toggleKey(offerId)) return focus.success;
+  return resultFocus;
+}
+
 export function useOfferToggle({
   api,
   reload,
@@ -67,7 +86,7 @@ export function useOfferToggle({
   }, []);
   useWorkHold(busyId !== null);
 
-  const finish = async (offer: OwnerOffer, active: boolean) => {
+  const finish = async (offer: OwnerOffer, active: boolean, focus: ToggleFocus) => {
     const outcome = await api.setActive(offer.id, active);
     if (!mountedRef.current) return;
     // Kein Neuladen: Es fände dieselbe abgelaufene Sitzung und meldete sie ein zweites Mal ab.
@@ -90,11 +109,12 @@ export function useOfferToggle({
                 : { version: reloaded.shownVersion, whenFresh: result.whenFresh },
           },
     );
-    if (result.focus !== undefined) requestFocus(result.focus);
+    const target = focusAfter(result.focus, offer.id, focus);
+    if (target !== undefined) requestFocus(target);
     announce(result.text, result.at === null);
   };
 
-  const toggle = async (offer: OwnerOffer) => {
+  const toggle = async (offer: OwnerOffer, focus: ToggleFocus = {}) => {
     if (sendingRef.current) {
       announce(BUSY_WHY);
       return;
@@ -103,7 +123,7 @@ export function useOfferToggle({
     setBusyId(offer.id);
     setFailure(null);
     try {
-      await finish(offer, !offer.active);
+      await finish(offer, !offer.active, focus);
     } finally {
       sendingRef.current = false;
       if (mountedRef.current) setBusyId(null);
@@ -111,5 +131,7 @@ export function useOfferToggle({
   };
 
   const clearFailure = useCallback(() => setFailure(null), []);
-  return { busyId, failure, toggle, clearFailure };
+  // Gilt sofort, auch bevor `busyId` gezeichnet ist: Speichern und Entfernen im Blatt fragen hier nach.
+  const isToggling = useCallback(() => sendingRef.current, []);
+  return { busyId, failure, toggle, clearFailure, isToggling };
 }

@@ -17,6 +17,12 @@ export function parseEuroInput(text: string): Cents | null {
   return total > MAX_ORDER_TOTAL_CENTS ? null : total;
 }
 
+// Steht im Feld ein Betrag in der erlaubten Schreibweise? Dann scheitert `parseEuroInput` nur an der Obergrenze — das
+// Formular kann „zu hoch“ statt „nicht lesbar“ sagen.
+export function isEuroShaped(text: string): boolean {
+  return EURO_INPUT.test(text.trim());
+}
+
 // Betrag als Vorbelegung des Feldes („14,00“): nur Darstellung der Ziffern, ohne Euro-Zeichen.
 export function euroInputText(cents: Cents): string {
   const euros = Math.floor(cents / 100);

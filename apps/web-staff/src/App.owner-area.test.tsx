@@ -862,6 +862,9 @@ describe('Seiten des Inhaberbereichs', () => {
     const ownerOffersApi: OwnerOffersApi = {
       getOffers: async () => ({ status: 'ok', offers: { offers: [], incomplete: [] } }),
       setActive: async () => ({ status: 'unclear' }),
+      create: async () => ({ status: 'unclear' }),
+      update: async () => ({ status: 'unclear' }),
+      archive: async () => ({ status: 'unclear' }),
     };
     renderApp(fakeAuth(), { ownerOffersApi });
     await ownerSignIn();

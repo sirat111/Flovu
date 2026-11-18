@@ -1,5 +1,5 @@
 import type { OwnerOffer, OwnerOffersResponse } from '@fluvo/schemas';
-import { AlertIcon, MinusIcon, TickIcon } from '../icons';
+import { AlertIcon, MinusIcon, PlusIcon, TickIcon } from '../icons';
 import { formatCents } from '../orders/format';
 import { ActButton, EVERY_TAP } from './ActButton';
 import {
@@ -11,6 +11,7 @@ import {
   typesText,
   type GapNote,
 } from './offers-text';
+import { editKey, KEYS, unreadableKey } from './offer-sheet-text';
 import { toggleKey } from './offer-toggle-text';
 import type { ShownFailure } from './use-offer-toggle';
 
@@ -53,9 +54,12 @@ function listTitle(listed: number, unreadable: number): string {
 
 export interface OfferListProps {
   readonly data: OwnerOffersResponse;
-  // Wie viele Angebote einen Hinweis haben, aber nicht in der Liste stehen.
+  // Wie viele Angebote einen Hinweis haben, aber nicht in der Liste stehen, und ihre IDs.
   readonly unreadable: number;
+  readonly unreadableIds: readonly string[];
   readonly why: string | null;
+  // Sperrgrund für „Neues Angebot“: nur ohne Verbindung; Bearbeiten öffnet immer.
+  readonly newWhy: string | null;
   readonly busyId: string | null;
   // Bleibender Hinweis nach dem letzten Schalten; steht an der Karte, deren ID er trägt.
   readonly failure: ShownFailure | null;
@@ -64,18 +68,27 @@ export interface OfferListProps {
   readonly headingFocusKey: string;
   readonly onBlocked: (why: string) => void;
   readonly onToggle: (offer: OwnerOffer) => void;
+  readonly onNew: () => void;
+  readonly onEdit: (offer: OwnerOffer) => void;
+  // ID und Nummer (ab 1) eines nicht lesbaren Angebots.
+  readonly onRemoveUnreadable: (offerId: string, index: number) => void;
 }
 
 export function OfferList({
   data,
   unreadable,
+  unreadableIds,
   why,
+  newWhy,
   busyId,
   failure,
   headingId,
   headingFocusKey,
   onBlocked,
   onToggle,
+  onNew,
+  onEdit,
+  onRemoveUnreadable,
 }: OfferListProps) {
   const { offers, incomplete } = data;
   const withGaps = new Set(incomplete.map((issue) => issue.offer_id));
@@ -86,6 +99,17 @@ export function OfferList({
         <h2 id={headingId} tabIndex={-1} data-focus-key={headingFocusKey}>
           {listTitle(offers.length, unreadable)}
         </h2>
+        <ActButton
+          label="Neues Angebot"
+          kind="primary"
+          icon={<PlusIcon />}
+          popup
+          why={newWhy}
+          focusKey={KEYS.newOffer}
+          counts={EVERY_TAP}
+          onBlocked={onBlocked}
+          onPress={onNew}
+        />
       </div>
       {offers.length === 0 ? (
         <>
@@ -120,12 +144,52 @@ export function OfferList({
                 failure={failure?.offerId === offer.id ? failure.text : null}
                 onBlocked={onBlocked}
                 onToggle={() => onToggle(offer)}
+                onEdit={() => onEdit(offer)}
               />
             ))}
           </ul>
         </>
       )}
+      <UnreadableRows ids={unreadableIds} onBlocked={onBlocked} onRemove={onRemoveUnreadable} />
     </section>
+  );
+}
+
+// Ein Angebot, das sich nicht lesen lässt, hat keine Karte; entfernen lässt es sich über seine ID.
+function UnreadableRows({
+  ids,
+  onBlocked,
+  onRemove,
+}: {
+  readonly ids: readonly string[];
+  readonly onBlocked: (why: string) => void;
+  readonly onRemove: (offerId: string, index: number) => void;
+}) {
+  if (ids.length === 0) return null;
+  return (
+    // eslint-disable-next-line jsx-a11y/no-redundant-roles -- `list-style: none` lässt manche Vorleser die Liste sonst fallen
+    <ul className="setrows ounreadable" role="list">
+      {ids.map((id, index) => (
+        <li key={id} className="setrow">
+          <div className="setrow__main">
+            <b>{`Nicht lesbares Angebot ${index + 1}`}</b>
+            <span>Wirkt für kein Gericht.</span>
+          </div>
+          <div className="setrow__acts">
+            <ActButton
+              label="Entfernen"
+              srLabel={`nicht lesbares Angebot ${index + 1}`}
+              why={null}
+              popup
+              focusKey={unreadableKey(id)}
+              counts={EVERY_TAP}
+              onBlocked={onBlocked}
+              onPress={() => onRemove(id, index + 1)}
+            />
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -140,6 +204,7 @@ function OfferCard({
   failure,
   onBlocked,
   onToggle,
+  onEdit,
 }: {
   readonly idBase: string;
   readonly offer: OwnerOffer;
@@ -149,6 +214,7 @@ function OfferCard({
   readonly failure: string | null;
   readonly onBlocked: (why: string) => void;
   readonly onToggle: () => void;
+  readonly onEdit: () => void;
 }) {
   const word = offer.active ? 'an' : 'aus';
   // Wie im Prototyp: Bei einem unvollständigen Angebot sagen die Hinweise schon, wo es nicht wirkt.
@@ -228,6 +294,16 @@ function OfferCard({
           counts={EVERY_TAP}
           onBlocked={onBlocked}
           onPress={onToggle}
+        />
+        <ActButton
+          label="Bearbeiten"
+          srLabel={offer.name}
+          why={null}
+          popup
+          focusKey={editKey(offer.id)}
+          counts={EVERY_TAP}
+          onBlocked={onBlocked}
+          onPress={onEdit}
         />
       </div>
     </li>

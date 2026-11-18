@@ -94,7 +94,7 @@ export function OwnerPages({
   onSessionExpired,
   onSheetChange,
 }: OwnerPagesProps) {
-  // Was die Pflege-Seiten gemeinsam brauchen; die Angebote haben noch kein Blatt und lesen `onSheetChange` nicht.
+  // Was die Pflege-Seiten gemeinsam brauchen.
   const settings = {
     connection,
     timezone: session.timezone,
@@ -144,7 +144,8 @@ export function OwnerPages({
     case 'menu':
       return <OwnerShell api={menuApi} {...settings} />;
     case 'offers':
-      return <OwnerOffers api={offersApi} {...settings} />;
+      // Die Gerichte zur Auswahl kommen über die Lesewege der Speisekarte (Regel 9).
+      return <OwnerOffers api={offersApi} menuApi={menuApi} {...settings} />;
     case 'zones':
       return <OwnerZones api={zonesApi} {...settings} />;
     case 'hours':

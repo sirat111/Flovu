@@ -47,7 +47,7 @@ Ein Angebot hat einen Namen, eine Geltung (jeden Tag, bestimmte Wochentage, Sonn
 | # | AP | Inhalt | Status |
 |---|---|---|---|
 | S1 | [AP-176](AP-176-angebote-tagespreis-kern.md) | Kern: Tagespreis (Tabellen, Preisregel, eingefrorener Angebotsname) | fertig (geprüft) |
-| S2a | [AP-178](AP-178-angebote-pflegen.md) | Inhaber: Entwurf im Prototyp, Kern-Befehle, Routen | in Arbeit |
+| S2a | [AP-178](AP-178-angebote-pflegen.md) | Inhaber: Entwurf im Prototyp, Kern-Befehle, Routen | fertig (geprüft) |
 | S2b | [AP-179](AP-179-angebote-oberflaeche.md) | Inhaber: Seite „Angebote“ in der App | in Arbeit |
 | S3 | — | Annahme: Angebotspreis in Karte, Bestellzettel, Bon | offen |
 | S4 | — | Kern: Kombi-Angebote (Bestandteile, Gesamtpreis, inklusive Beläge) | offen |
