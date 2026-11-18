@@ -11,6 +11,7 @@ import {
 } from './offer.js';
 import { WeekdaySchema } from './opening-hours.js';
 import { OrderTypeSchema } from './order-type.js';
+import { StoredIdSchema } from './http/read-shared.js';
 import { CONTROL_OR_FORMAT } from './text-rules.js';
 import { UserRoleSchema } from './user-role.js';
 
@@ -165,6 +166,45 @@ export const ArchiveOfferInputSchema = z
   .object({ role: UserRoleSchema, actor: ActorSchema, offer_id: z.uuid() })
   .strict();
 export type ArchiveOfferInput = z.infer<typeof ArchiveOfferInputSchema>;
+
+// --- Antworten der Routen -------------------------------------------------------------------------------------------
+
+export const CreateOfferResponseSchema = z
+  .object({ ok: z.literal(true), offerId: StoredIdSchema })
+  .strict();
+export type CreateOfferResponse = z.infer<typeof CreateOfferResponseSchema>;
+
+// `changed: false`: Der Zielzustand bestand schon, etwa nach einer verlorenen Antwort.
+export const OfferCommandResponseSchema = z
+  .object({ ok: z.literal(true), changed: z.boolean() })
+  .strict();
+export type OfferCommandResponse = z.infer<typeof OfferCommandResponseSchema>;
+
+// Fachliche Ablehnungen (409), nur Codes und IDs. `request_in_progress`: Derselbe Schluessel lief im selben Augenblick
+// in einer zweiten Anfrage. Eine Wiederholung mit demselben Schluessel wird gegen den dann gespeicherten Stand
+// entschieden: Galt er derselben Aktion, bekommt sie deren Antwort; galt er einer anderen, `idempotency_key_reused`.
+export const OfferRejectionResponseSchema = z.union([
+  z
+    .object({
+      ok: z.literal(false),
+      error: z.enum(['no_items', 'idempotency_key_reused', 'request_in_progress']),
+    })
+    .strict(),
+  z
+    .object({
+      ok: z.literal(false),
+      error: z.enum([
+        'size_not_in_category',
+        'size_not_priced',
+        'exclude_outside_category',
+        'overlapping_sizes',
+        'item_duplicate',
+      ]),
+      item_ids: z.array(StoredIdSchema).readonly(),
+    })
+    .strict(),
+]);
+export type OfferRejectionResponse = z.infer<typeof OfferRejectionResponseSchema>;
 
 // Ein Eintrag in den Ereignissen: Gericht, Groesse (`null` = jede) und Rolle, nie ein Name.
 const OfferEntryPayloadSchema = z

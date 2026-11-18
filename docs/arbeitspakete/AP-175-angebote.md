@@ -68,6 +68,12 @@ Ein Angebot hat einen Namen, eine Geltung (jeden Tag, bestimmte Wochentage, Sonn
 - S4: `unit < list` und `offer_id` auf der Zeile für Kombi-Bestandteile neu bewerten.
 - S7: „nur am Feiertag“ braucht eine Lockerung von `offers_weekdays_ck` (heute mindestens ein Wochentag).
 
+## Folgen außerhalb des Epics (aus den Prüfungen von AP-178)
+
+- Gleichzeitig doppelt benutzter Idempotenz-Schlüssel: Die Angebots-Routen melden ihn als Konflikt (409, wiederholbar). Karten-, Zonen- und Bestell-Routen antworten in diesem Fall weiter mit einem Serverfehler; die Offline-Warteschlange der App würde dort endlos wiederholen. Eigenes kleines Paket, Ansage steht aus.
+- Speicher des typbewussten Lint: Reserve unter der CI-Grenze nach dem Umbau der Wurzel-tsconfig rund 12–18 %. Für dauerhaft mehr Luft braucht es weniger, gemeinsame tsconfigs je Typumgebung. Eigenes kleines Paket, Ansage steht aus.
+- Die Speisekarte warnt beim Entfernen einer Größe, Kategorie oder eines Gerichts nicht, dass ein Angebot daran hängt; das Angebot erscheint danach als „unvollständig“.
+
 ## Braucht von Sirat
 
 - **Steuerberaterin (Q91):** Tagespreis als Einzelpreis oder Kartenpreis mit Nachlasszeile?

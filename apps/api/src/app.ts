@@ -16,6 +16,7 @@ import { createDispatchLoop, type Ticker } from './dispatch-loop.js';
 import { createLogReporter } from './error-report/log-reporter.js';
 import { createErrorReportPoint, type ErrorReportPoint } from './error-report/point.js';
 import { loggerOptions, type LogTarget } from './logger.js';
+import type { KeyConflictWatchConfig } from './key-conflict-watch.js';
 import { createModuleRegistry } from './modules.js';
 import {
   createHostGate,
@@ -39,6 +40,7 @@ import { orderRoutes } from './routes/orders.js';
 import { menuItemRoutes } from './routes/menu-items.js';
 import { ownerMenuRoutes } from './routes/owner-menu.js';
 import { ownerDeliveryZoneRoutes } from './routes/owner-delivery-zones.js';
+import { ownerOfferRoutes } from './routes/owner-offers.js';
 import { ownerTenantProfileRoutes } from './routes/owner-tenant-profile.js';
 import { incompleteOrderRoutes } from './routes/incomplete-orders.js';
 import { ownerLogRoutes } from './routes/owner-log.js';
@@ -134,6 +136,8 @@ export interface BuildAppOptions {
   readonly printProvider?: PrintProvider;
   // Pflege-Hinweise je Tenant und Leseweg (Karte, Orte), je einmal geloggt. Ohne Angabe 200.
   readonly maintenanceNotesPerTenant?: number;
+  // Ab wann ein wiederkehrender Schluessel-Konflikt der Angebotspflege gemeldet wird; ohne Angabe der Standard der Route.
+  readonly offerKeyConflictWatch?: KeyConflictWatchConfig;
   // Obergrenze der Bestelllisten. Ohne Angabe gilt die des Kerns.
   readonly orderListLimit?: number;
   // Ohne Angabe laeuft kein Verteiler-Takt: inject()-Tests ziehen keine Hintergrund-Schleife mit.
@@ -606,6 +610,14 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         deps,
         throttle: ownerMenuThrottle,
         notesPerTenant: options.maintenanceNotesPerTenant ?? DEFAULT_MAINTENANCE_NOTES_PER_TENANT,
+      });
+      api.register(ownerOfferRoutes, {
+        deps,
+        throttle: ownerMenuThrottle,
+        notesPerTenant: options.maintenanceNotesPerTenant ?? DEFAULT_MAINTENANCE_NOTES_PER_TENANT,
+        ...(options.offerKeyConflictWatch === undefined
+          ? {}
+          : { keyConflictWatch: options.offerKeyConflictWatch }),
       });
       api.register(ownerOpeningHoursRoutes, { deps, throttle: ownerMenuThrottle });
       api.register(ownerTenantProfileRoutes, { deps, throttle: ownerMenuThrottle });

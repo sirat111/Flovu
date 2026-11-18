@@ -35,10 +35,11 @@ export const OfferWeekdaysSchema = z
   .refine(hasNoDuplicates, 'weekday listed twice')
   .readonly();
 
-// Einschraenkung nur nach Bestellart, nie nach Kanal (Regel 3).
+// Einschraenkung nur nach Bestellart, nie nach Kanal (Regel 3). Hoechstens jede Bestellart einmal, wie die Wochentage.
 export const OfferOrderTypesSchema = z
   .array(OrderTypeSchema)
   .min(1)
+  .max(OrderTypeSchema.options.length)
   .refine(hasNoDuplicates, 'order type listed twice')
   .readonly();
 

@@ -1,5 +1,6 @@
 import { canonicalOrderId, pgError, sql, type AppendOrderEventResult, type Tx } from '@fluvo/db';
 import type { OrderEventType } from '@fluvo/schemas';
+import { ConcurrentKeyUseError } from './concurrent-key-use.js';
 
 // Gemeinsame SQL-Helfer der Kern-Befehle. Nur intern — bewusst NICHT aus index.ts exportiert.
 
@@ -45,16 +46,19 @@ export async function keyUseOf(
   return row.type === type && row.order_id === canonicalOrderId(orderId) ? 'same' : 'other';
 }
 
-// Hat der Befehl tatsaechlich geaendert, MUSS `appendOrderEvent` ein neues Ereignis liefern. Ein
-// `already_recorded` hiesse: Zustand und Protokoll liefen still auseinander → laut werfen. Einen fremd
-// vergebenen Schluessel fangen die Befehle vorher mit `keyUseOf` ab; trifft er hier doch ein (zwei Anfragen
-// mit demselben Schluessel gleichzeitig), ist schon geschrieben, und nur der Wurf rollt es zurueck.
+// Hat der Befehl tatsaechlich geaendert, MUSS `appendOrderEvent` ein neues Ereignis liefern. Einen vergebenen
+// Schluessel fangen die Befehle vorher ab (`keyUseOf` oder eigene Pruefung); trifft er hier doch ein, lief derselbe
+// Schluessel im selben Augenblick in einer zweiten Anfrage — fuer dieselbe Aktion (`already_recorded`) oder eine andere.
+// Dann ist schon geschrieben, und nur der Wurf rollt es zurueck. Die eigene Fehlerklasse laesst die HTTP-Schicht diesen
+// Fall als wiederholbaren Konflikt erkennen.
 export function assertRecorded(event: AppendOrderEventResult, message: string): void {
   if (event.status === 'idempotency_key_reused') {
-    throw new Error(`${message}: idempotency_key gleichzeitig für ein anderes Ereignis verwendet`);
+    throw new ConcurrentKeyUseError(
+      `${message}: idempotency_key gleichzeitig für ein anderes Ereignis verwendet`,
+    );
   }
   if (event.status !== 'recorded') {
-    throw new Error(message);
+    throw new ConcurrentKeyUseError(message);
   }
 }
 

@@ -57,6 +57,16 @@ function selects(offer: DailyPriceOffer, target: OfferTarget): boolean {
   return !offer.items.some((entry) => entry.role === 'exclude' && entryCovers(entry, target));
 }
 
+export type OfferEffect = 'not_selected' | 'not_cheaper' | 'cheaper';
+
+// Was ein Angebot fuer eine Variante bewirkt, unabhaengig von Tag, Bestellart und an/aus: nicht ausgewaehlt, ausgewaehlt
+// aber nicht unter dem Kartenpreis, oder guenstiger. Rechnung und Hinweis der Inhaber-Seite fragen beide hier, damit
+// Seite und Bon nie auseinanderlaufen.
+export function offerEffectFor(offer: DailyPriceOffer, target: OfferTarget): OfferEffect {
+  if (!selects(offer, target)) return 'not_selected';
+  return isBelowListPrice(offer.price_cents, target.price_cents) ? 'cheaper' : 'not_cheaper';
+}
+
 function applies(
   offer: DailyPriceOffer,
   target: OfferTarget,
@@ -68,8 +78,7 @@ function applies(
     offer.archived_at === null &&
     offer.weekdays.includes(weekday) &&
     offer.order_types.includes(orderType) &&
-    isBelowListPrice(offer.price_cents, target.price_cents) &&
-    selects(offer, target)
+    offerEffectFor(offer, target) === 'cheaper'
   );
 }
 

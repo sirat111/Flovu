@@ -42,6 +42,7 @@ Baut auf den Routen aus AP-178 und dem dort abgenommenen Prototyp auf.
 - Blatt als `dialog` ohne `aside`, Meldungen nur beim Zustandswechsel ansagen, Fokus kreist im Blatt (die App hat dafür eigene Bausteine).
 - Tippflächen der Knöpfe an der Karte: 44 px wie bei den Lieferzonen oder 52 px — Auslegung festlegen.
 - Von Hand zu prüfen: Screenreader, 200 % Zoom, Kontrastdesign von Windows.
+- Die App behandelt `409 request_in_progress` (mit `Retry-After`) als wiederholbar, nicht als endgültige Ablehnung; eine `incomplete`-ID ohne Listeneintrag zeigt sie als „nicht lesbares Angebot — entfernen“.
 
 ## Team
 

@@ -66,6 +66,20 @@ describe('OfferSchema', () => {
   ])('rejects %s', (_case, change) => {
     expect(OfferSchema.safeParse({ ...OFFER, ...change }).success).toBe(false);
   });
+
+  // Wie die Wochentage bei sieben endet die Liste der Bestellarten bei deren Zahl: Eine laengere Liste ist zu lang,
+  // bevor die Pruefung auf Doppelte sie ueberhaupt durchgeht.
+  it.each<[string, Record<string, unknown>, string]>([
+    ['order types', { order_types: ['delivery', 'pickup', 'takeaway', 'pickup'] }, 'order_types'],
+    ['weekdays', { weekdays: [0, 1, 2, 3, 4, 5, 6, 0] }, 'weekdays'],
+  ])('caps the %s at their number', (_case, change, field) => {
+    const parsed = OfferSchema.safeParse({ ...OFFER, ...change });
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues.map((issue) => [issue.path.join('.'), issue.code])).toContainEqual([
+      field,
+      'too_big',
+    ]);
+  });
 });
 
 // Ein Name zaehlt wie in der Datenbank (`btrim(name) <> ''`, Migrationen 0041 und 0042): Er besteht nicht nur aus

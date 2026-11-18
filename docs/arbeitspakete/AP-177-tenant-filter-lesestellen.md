@@ -30,6 +30,7 @@ Fund aus der Prüfung von AP-176. Kein bekannter Weg hindurch, solange RLS greif
 - [ ] `resolveOpeningState` (packages/core/src/opening-state.ts): `opening_hours` und `closures` tragen den Tenant-Filter
 - [ ] Die Ausnahme für diese zwei Tabellen in `preview-amendment-tenant-bound.db.test.ts` ist gestrichen
 - [ ] Der Formprüfer (`tenant-bound-sql.ts`) erkennt eine Tabelle, die nur über einen Join an den Tenant gebunden ist, als ungebunden
+- [ ] Der Formprüfer verlangt den Vergleich gegen den Tenant der Sitzung (`tenant_id = current_setting(…)`), nicht nur das Vorkommen der Spalte
 - [ ] Durchsicht aller übrigen Kern-Abfragen mit dem verschärften Prüfer; Funde behoben oder einzeln begründet
 - [ ] `pnpm check` grün
 

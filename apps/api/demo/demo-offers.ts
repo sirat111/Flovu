@@ -1,14 +1,23 @@
-import { amendOrder, createOrder, previewOrder } from '@fluvo/core';
+import {
+  amendOrder,
+  archiveOffer,
+  createOffer,
+  createOrder,
+  previewOrder,
+  readOwnerLog,
+  readOwnerOffers,
+  removeCategorySize,
+  setOfferActive,
+  updateOffer,
+  type CreateOfferResult,
+} from '@fluvo/core';
 import { sql, withTenant } from '@fluvo/db';
 import {
-  runAsTenant,
   seedAlwaysOpen,
   seedCategory,
   seedCategorySize,
-  seedDailyPriceOffer,
   seedItem,
   seedMenu,
-  seedOfferItem,
   seedOption,
   seedOptionVariantPrice,
   seedTenant,
@@ -16,18 +25,24 @@ import {
 } from '@fluvo/db/testing';
 import type {
   AmendOrderResult,
+  CreateOfferInput,
   CreateOrderInput,
   CreateOrderItem,
   CreateOrderResult,
+  OrderType,
+  OwnerLogChange,
+  OwnerOfferProblem,
+  OwnerOffersResponse,
 } from '@fluvo/schemas';
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import type { DemoUi, Migrator } from './demo-fixtures.js';
 
-// Abschnitt „Pizzatag“ der Vorfuehrung (ADR 0065): Ein Tagespreis gilt am Betriebstag, an dem das Essen rausgeht, und
-// wird auf der Bestellzeile mit Namen und Kartenpreis eingefroren. Angebote lassen sich noch nicht ueber einen Befehl
-// anlegen; die Vorfuehrung legt sie deshalb wie die uebrigen Stammdaten ueber die Seed-Helfer an und schaltet das
-// Angebot ebenso aus. Bestellt, geaendert und gelesen wird ueber den Kern und `withTenant` als Laufzeitrolle. Die Uhr
-// ist fest; die Ausgabe nennt nur Betraege, erfundene Gerichte und gekuerzte IDs.
+// Abschnitte „Angebote“ der Vorfuehrung (ADR 0065): Der Inhaber legt Tagespreis-Angebote an, aendert, schaltet und
+// entfernt sie ueber die Befehle des Kerns; ein Tagespreis gilt am Betriebstag, an dem das Essen rausgeht, und wird auf
+// der Bestellzeile mit Namen und Kartenpreis eingefroren. Die Karte selbst kommt wie die uebrigen Stammdaten aus den
+// Seed-Helfern. Gepflegt, bestellt und gelesen wird ueber den Kern und `withTenant` als Laufzeitrolle. Die Uhr der
+// Bestellungen ist fest; die Ausgabe nennt nur Betraege, erfundene Gerichte und gekuerzte IDs.
 
 // November in Europe/Berlin ist UTC+1. 2026-11-15 ist ein Sonntag, 2026-11-16 ein Montag, 2026-11-17 ein Dienstag.
 const TIMEZONE = 'Europe/Berlin';
@@ -48,10 +63,21 @@ const FIRE_28 = 1050;
 const FIRE_32 = 1350;
 const EXTRA_CHEESE_28 = 150;
 const PIZZA_DAY = 700;
+const PIZZA_DAY_LATER = 650;
 const OFFER_NAME = 'Pizzatag (erfunden)';
+const TUESDAY = 2;
+const PASTA_NORMAL = 890;
+const PASTA_LARGE = 1190;
+const PENNE = 950;
+const TAGLIATELLE = 880;
+const PASTA_DAY = 900;
+const PASTA_OFFER_NAME = 'Nudeltag (erfunden)';
 
-// Erfundene Person der Annahme; nur die Kennung, kein Name.
+// Erfundene Person der Annahme und erfundener Inhaber; nur die Kennungen, keine Namen.
 const STAFF = 'user:0a11ce00-0000-4000-8000-00000000a065';
+const OWNER = 'user:0a11ce00-0000-4000-8000-00000000b065';
+const asOwner = { role: 'owner', actor: OWNER } as const;
+const asDesk = { role: 'annahme', actor: STAFF } as const;
 
 interface Dish {
   readonly itemId: string;
@@ -67,6 +93,12 @@ interface PizzaShop {
   readonly forest28: Dish;
   readonly fire28: Dish;
   readonly extraCheese: string;
+  readonly pastaId: string;
+  readonly pastaLarge: string;
+  readonly spaghettiNormal: Dish;
+  readonly spaghettiLarge: Dish;
+  readonly penne: Dish;
+  readonly tagliatelle: Dish;
 }
 
 // Typ-Aliase statt Interfaces: `tx.execute` verlangt Zeilentypen mit Index-Signatur.
@@ -138,6 +170,33 @@ async function seedPizzaShop(migrator: Migrator, name: string): Promise<PizzaSho
     surchargeCents: EXTRA_CHEESE_28,
   });
 
+  // Nudeln in „normal“ und „groß“; nur die Spaghetti gibt es in beiden Größen.
+  const pastaId = await seedCategory(migrator, tenant.id, menuId, { name: 'Nudeln', sortOrder: 1 });
+  await seedCategorySize(migrator, tenant.id, pastaId, { name: 'normal' });
+  const pastaLarge = await seedCategorySize(migrator, tenant.id, pastaId, {
+    name: 'groß',
+    sortOrder: 1,
+  });
+  const pasta = async (itemName: string, itemNumber: string, price: number) => {
+    const itemId = await seedItem(migrator, tenant.id, pastaId, { name: itemName, itemNumber });
+    const variantId = await seedVariant(migrator, tenant.id, itemId, {
+      name: 'normal',
+      priceCents: price,
+    });
+    return { itemId, variantId };
+  };
+  const spaghettiNormal = await pasta('Spaghetti Probelauf (erfunden)', '30', PASTA_NORMAL);
+  const spaghettiLarge = {
+    itemId: spaghettiNormal.itemId,
+    variantId: await seedVariant(migrator, tenant.id, spaghettiNormal.itemId, {
+      name: 'groß',
+      priceCents: PASTA_LARGE,
+      sortOrder: 1,
+    }),
+  };
+  const penne = await pasta('Penne Musterfall (erfunden)', '31', PENNE);
+  const tagliatelle = await pasta('Tagliatelle Beispiel (erfunden)', '32', TAGLIATELLE);
+
   return {
     id: tenant.id,
     categoryId,
@@ -147,25 +206,215 @@ async function seedPizzaShop(migrator: Migrator, name: string): Promise<PizzaSho
     forest28: forest.small,
     fire28: fire.small,
     extraCheese,
+    pastaId,
+    pastaLarge,
+    spaghettiNormal,
+    spaghettiLarge,
+    penne,
+    tagliatelle,
   };
 }
 
-// „Pizzatag": montags jede Pizza in 28 cm zu 7,00 €, ausser der Feuerrot; fuer Lieferung, Abholung und Mitnahme.
-async function seedPizzaDay(migrator: Migrator, shop: PizzaShop): Promise<string> {
-  const offerId = await seedDailyPriceOffer(migrator, shop.id, {
+// „Pizzatag“: montags jede Pizza in 28 cm zu 7,00 €, außer der Feuerrot; für Lieferung, Abholung und Mitnahme.
+function pizzaDayInput(shop: PizzaShop): CreateOfferInput {
+  return {
+    ...asOwner,
     name: OFFER_NAME,
-    priceCents: PIZZA_DAY,
+    price_cents: PIZZA_DAY,
     weekdays: [MONDAY],
-    orderTypes: ['delivery', 'pickup', 'takeaway'],
-    categoryId: shop.categoryId,
-    sizeId: shop.size28,
+    order_types: ['delivery', 'pickup', 'takeaway'],
+    active: true,
+    selection: {
+      mode: 'category',
+      category_id: shop.categoryId,
+      size_id: shop.size28,
+      excluded_item_ids: [shop.fire28.itemId],
+    },
+    idempotency_key: `demo-angebot-${randomUUID()}`,
+  };
+}
+
+// „Nudeltag“: dienstags Spaghetti nur in „groß“, Penne und Tagliatelle in jeder Größe, 9,00 €.
+function pastaDayInput(shop: PizzaShop): CreateOfferInput {
+  return {
+    ...asOwner,
+    name: PASTA_OFFER_NAME,
+    price_cents: PASTA_DAY,
+    weekdays: [TUESDAY],
+    order_types: ['delivery', 'pickup', 'takeaway'],
+    active: true,
+    selection: {
+      mode: 'items',
+      items: [
+        { item_id: shop.spaghettiLarge.itemId, size_id: shop.pastaLarge },
+        { item_id: shop.penne.itemId, size_id: null },
+        { item_id: shop.tagliatelle.itemId, size_id: null },
+      ],
+    },
+    idempotency_key: `demo-angebot-${randomUUID()}`,
+  };
+}
+
+// Feste Uhr der Pflege wie bei den Bestellungen: angelegt am Samstag vor der Woche der Bestellungen, gepflegt am
+// Dienstagnachmittag nach den Bestellungen aus Abschnitt 37. Die Reihenfolge im Protokoll haengt nicht daran, sondern an
+// dem Zeitpunkt, den die Datenbank beim Schreiben jedes Ereignisses vergibt.
+const OFFERS_CREATED_AT = new Date('2026-11-14T09:00:00.000Z');
+const OFFERS_MAINTAINED_AT = new Date('2026-11-17T15:00:00.000Z');
+
+async function offerCommand(shop: PizzaShop, input: CreateOfferInput): Promise<CreateOfferResult> {
+  return withTenant<CreateOfferResult>(shop.id, (tx) =>
+    createOffer(tx, input, deps(OFFERS_CREATED_AT)),
+  );
+}
+
+async function offerCount(shop: PizzaShop): Promise<number> {
+  return withTenant(shop.id, async (tx) => {
+    const res = await tx.execute<{ n: number }>(
+      sql`select count(*)::int as n from offers where archived_at is null`,
+    );
+    return res.rows[0]?.n ?? -1;
   });
-  await seedOfferItem(migrator, shop.id, {
-    offerId,
-    itemId: shop.fire28.itemId,
-    role: 'exclude',
-  });
-  return offerId;
+}
+
+async function ownerOffers(shop: PizzaShop): Promise<OwnerOffersResponse> {
+  return withTenant(shop.id, (tx) => readOwnerOffers(tx));
+}
+
+type CreateOfferRejection = Exclude<CreateOfferResult, { readonly ok: true }>['error'];
+
+// Was eine Ablehnung bedeutet, so wie der Inhaber es lesen soll. Jeder Code des Kerns hat einen Text; ein neuer Code
+// oder ein Tippfehler faellt beim Uebersetzen auf.
+const REJECTION_TEXT = {
+  forbidden: 'nur der Inhaber darf Angebote anlegen',
+  invalid_input: 'die Eingabe ist unvollständig oder ungültig',
+  not_found: 'eine Kategorie, Größe oder ein Gericht gibt es nicht',
+  no_items: 'die Liste enthält kein Gericht',
+  idempotency_key_reused: 'dieselbe Anfrage-Kennung gehört schon zu einer anderen Eingabe',
+  size_not_in_category: 'die gewählte Größe gehört nicht zu dieser Kategorie',
+  size_not_priced: 'ein Gericht hat in der gewählten Größe keinen Preis',
+  exclude_outside_category: 'ein ausgenommenes Gericht gehört nicht zu dieser Kategorie',
+  overlapping_sizes:
+    'ein Gericht steht zugleich mit „jede Größe“ und mit einer bestimmten Größe darin — welcher Preis gälte, wäre unklar',
+  item_duplicate: 'ein Gericht steht zweimal darin',
+} as const satisfies Record<CreateOfferRejection, string>;
+
+function rejectionText(result: CreateOfferResult): string {
+  if (result.ok) return 'unerwartet angenommen';
+  return `abgelehnt — ${REJECTION_TEXT[result.error]}`;
+}
+
+const WEEKDAY_TEXT = [
+  'sonntags',
+  'montags',
+  'dienstags',
+  'mittwochs',
+  'donnerstags',
+  'freitags',
+  'samstags',
+] as const;
+
+function weekdayText(weekdays: readonly number[]): string {
+  return weekdays.map((day) => WEEKDAY_TEXT[day] ?? '?').join(', ');
+}
+
+// Was der Inhaber-Liste nach nicht mehr stimmt, in Alltagssprache; jede Art hat einen Text.
+const PROBLEM_TEXT = {
+  size_archived: 'eine Größe darin steht nicht mehr auf der Karte',
+  category_archived: 'die Kategorie steht nicht mehr auf der Karte',
+  item_archived: 'ein Gericht darin steht nicht mehr auf der Karte',
+  no_effective_item: 'es trifft heute kein Gericht der Karte',
+  never_cheaper: 'es ist für kein Gericht günstiger als die Karte',
+  invalid_offer: 'es lässt sich nicht mehr lesen',
+  size_not_in_item_category: 'ein Gericht wurde in eine andere Kategorie verschoben',
+} as const satisfies Record<OwnerOfferProblem, string>;
+
+// Protokollzeilen im Wortlaut der App (Inhaber-Protokoll), hier nachgebildet, weil die Vorfuehrung die App nicht
+// einbindet.
+type OfferChange = Extract<OwnerLogChange, { readonly type: `menu_offer.${string}` }>;
+type OfferUpdated = Extract<OwnerLogChange, { readonly type: 'menu_offer.updated' }>;
+
+function isOfferChange(change: OwnerLogChange): change is OfferChange {
+  return change.type.startsWith('menu_offer.');
+}
+
+const WEEKDAY_NAME = [
+  'Sonntag',
+  'Montag',
+  'Dienstag',
+  'Mittwoch',
+  'Donnerstag',
+  'Freitag',
+  'Samstag',
+] as const;
+
+const ORDER_TYPE_LABEL = {
+  delivery: 'Lieferung',
+  pickup: 'Abholung',
+  takeaway: 'Mitnehmen',
+} as const satisfies Record<OrderType, string>;
+
+function counted(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+function listText(parts: readonly string[]): string {
+  if (parts.length <= 1) return parts.join('');
+  return `${parts.slice(0, -1).join(', ')} und ${parts.at(-1) ?? ''}`;
+}
+
+// Montag zuerst; alle sieben heißen „täglich“, ein einzelner „nur montags“.
+function offerDaysText(weekdays: readonly number[]): string {
+  if (weekdays.length === 7) return 'täglich';
+  const names = [...weekdays]
+    .sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7))
+    .map((day) => WEEKDAY_NAME[day] ?? '?');
+  const [only] = names;
+  if (names.length === 1 && only !== undefined) return `nur ${only.toLowerCase()}s`;
+  return `Tage ${listText(names)}`;
+}
+
+function offerOrderTypesText(types: readonly OrderType[]): string {
+  if (types.length === Object.keys(ORDER_TYPE_LABEL).length) return 'für alle Bestellarten';
+  return `für ${listText(types.map((type) => ORDER_TYPE_LABEL[type]))}`;
+}
+
+function offerUpdateParts(change: OfferUpdated): readonly string[] {
+  const dishes = (n: number, done: string): string[] =>
+    n === 0 ? [] : [`${counted(n, 'Gericht', 'Gerichte')} ${done}`];
+  const exceptions = (n: number, done: string): string[] =>
+    n === 0 ? [] : [`${counted(n, 'Ausnahme', 'Ausnahmen')} ${done}`];
+  return [
+    ...(change.name_changed ? ['umbenannt'] : []),
+    ...(change.price === undefined
+      ? []
+      : [`Preis ${euro(change.price.from_cents)} → ${euro(change.price.to_cents)}`]),
+    ...(change.weekdays === undefined ? [] : [offerDaysText(change.weekdays.to)]),
+    ...(change.order_types === undefined ? [] : [offerOrderTypesText(change.order_types.to)]),
+    ...dishes(change.dishes_added, 'hinzugefügt'),
+    ...dishes(change.dishes_removed, 'entfernt'),
+    ...(change.dishes_resized === 0
+      ? []
+      : [`Größen bei ${counted(change.dishes_resized, 'Gericht', 'Gerichten')} geändert`]),
+    ...exceptions(change.exceptions_added, 'hinzugefügt'),
+    ...exceptions(change.exceptions_removed, 'zurückgenommen'),
+  ];
+}
+
+// Eine Zeile des Inhaber-Protokolls zu einem Angebot; der Name ist der heutige aus den Stammdaten.
+function offerLogLine(change: OfferChange): string {
+  const offer = change.offer === null ? 'Ein Angebot' : `Angebot ${change.offer}`;
+  switch (change.type) {
+    case 'menu_offer.created':
+      return `${offer} angelegt: ${euro(change.price_cents)}`;
+    case 'menu_offer.updated': {
+      const parts = offerUpdateParts(change);
+      return parts.length === 0 ? `${offer} geändert` : `${offer} geändert: ${parts.join(', ')}`;
+    }
+    case 'menu_offer.active_changed':
+      return `${offer} ${change.active ? 'eingeschaltet' : 'ausgeschaltet'}`;
+    case 'menu_offer.archived':
+      return `${offer} entfernt`;
+  }
 }
 
 function one(dish: Dish, quantity = 1): CreateOrderItem {
@@ -270,20 +519,122 @@ async function unitPriceOfSingle(
   return { orderId, unit: lines[0]?.unit_price_cents };
 }
 
-export async function demoOffers(migrator: Migrator, ui: DemoUi): Promise<void> {
+// Abschnitt 36: Der Inhaber legt die Angebote an; was nicht stimmt, wird abgelehnt, ohne dass etwas entsteht.
+async function demoCreateOffers(ui: DemoUi, shop: PizzaShop): Promise<string> {
   ui.heading(
     36,
-    'Pizzatag: ein Tagespreis gilt am richtigen Tag von selbst',
-    'Ein Restaurant bietet montags jede Pizza in 28 cm für 7,00 € an — außer der Pizza Feuerrot (Nr. 21). Niemand in der Annahme ändert dafür einen Preis: fluvo rechnet ihn selbst, und zwar für den Tag, an dem das Essen rausgeht. Ein Tag dauert dabei bis 04:00 nachts. Auf der Bestellung steht später, welches Angebot galt und was die Pizza laut Karte gekostet hätte.',
+    'Angebote anlegen: der Inhaber legt „Pizzatag“ und „Nudeltag“ selbst an',
+    'Ein Restaurant möchte montags jede Pizza in 28 cm für 7,00 € anbieten — außer der Pizza Feuerrot (Nr. 21) —, und dienstags einzelne Nudelgerichte für 9,00 €. Der Inhaber legt beides selbst an. fluvo prüft dabei, ob alles zur Karte passt, und lehnt Unklares mit einer verständlichen Begründung ab. Die Annahme darf keine Angebote anlegen.',
   );
-  const shop = await seedPizzaShop(migrator, 'Pizzeria Pizzatag (erfunden)');
-  const offerId = await seedPizzaDay(migrator, shop);
   ui.print(
     `\n   Restaurant ${shop.id.slice(0, 8)}… angelegt. Karte „Pizza“ (Kartenpreise 28 cm / 32 cm):` +
       `\n       Nr. 10 Pizza Sonnenschein ${euro(SUN_28)} / ${euro(SUN_32)}, extra Käse auf 28 cm ${euro(EXTRA_CHEESE_28)}` +
       `\n       Nr. 12 Pizza Waldpilz ${euro(FOREST_28)} / ${euro(FOREST_32)}` +
       `\n       Nr. 21 Pizza Feuerrot ${euro(FIRE_28)} / ${euro(FIRE_32)}` +
-      `\n   Angebot „${OFFER_NAME}“: montags, alle Pizzen in 28 cm außer Nr. 21, ${euro(PIZZA_DAY)}, für Lieferung, Abholung und Mitnahme.`,
+      `\n   Karte „Nudeln“ (Kartenpreise normal / groß):` +
+      `\n       Nr. 30 Spaghetti Probelauf ${euro(PASTA_NORMAL)} / ${euro(PASTA_LARGE)}` +
+      `\n       Nr. 31 Penne Musterfall ${euro(PENNE)} (nur normal)` +
+      `\n       Nr. 32 Tagliatelle Beispiel ${euro(TAGLIATELLE)} (nur normal)`,
+  );
+
+  ui.print(
+    `\n   (a) Der Inhaber legt „${OFFER_NAME}“ an: montags, alle Pizzen in 28 cm außer Nr. 21, ${euro(PIZZA_DAY)}, für Lieferung, Abholung und Mitnahme.`,
+  );
+  const pizzaDay = await offerCommand(shop, pizzaDayInput(shop));
+  if (!pizzaDay.ok) throw new Error(`Pizzatag nicht angelegt (${pizzaDay.error})`);
+  ui.check(pizzaDay.ok, `„${OFFER_NAME}“ ist angelegt`);
+
+  ui.print(
+    `\n   (b) Der Inhaber legt „${PASTA_OFFER_NAME}“ als Liste einzelner Gerichte an: ${weekdayText([TUESDAY])}, Spaghetti nur in „groß“, Penne und Tagliatelle in jeder Größe, ${euro(PASTA_DAY)}.`,
+  );
+  const pastaInput = pastaDayInput(shop);
+  const pastaDay = await offerCommand(shop, pastaInput);
+  if (!pastaDay.ok) throw new Error(`Nudeltag nicht angelegt (${pastaDay.error})`);
+  ui.check(pastaDay.ok, `„${PASTA_OFFER_NAME}“ ist angelegt`);
+  ui.print('       Dienstag 12:00 — Spaghetti groß und Spaghetti normal zum Abholen:');
+  const pastaOrder = await create(
+    shop,
+    pickup([one(shop.spaghettiLarge), one(shop.spaghettiNormal)]),
+    TUESDAY_NOON,
+  );
+  const pastaLines = await storedLines(shop, pastaOrder);
+  printLines(ui, pastaLines);
+  ui.check(
+    pastaLines[0]?.unit_price_cents === PASTA_DAY &&
+      pastaLines[1]?.unit_price_cents === PASTA_NORMAL &&
+      pastaLines[1]?.offer_name_snapshot === null,
+    `Spaghetti groß kostet ${euro(PASTA_DAY)} statt ${euro(PASTA_LARGE)}; Spaghetti normal bleibt bei ${euro(PASTA_NORMAL)}, weil nur „groß“ im Angebot ist`,
+  );
+
+  ui.print('\n   (c) Die Annahme versucht, selbst ein Angebot anzulegen:');
+  const byDesk = await offerCommand(shop, { ...pizzaDayInput(shop), ...asDesk });
+  ui.print(`       Antwort: ${rejectionText(byDesk)}`);
+  ui.check(
+    !byDesk.ok && byDesk.error === 'forbidden' && (await offerCount(shop)) === 2,
+    'Die Annahme darf kein Angebot anlegen; es entsteht keins',
+  );
+
+  ui.print('\n   (d) Zwei falsche Eingaben:');
+  const overlapping = await offerCommand(shop, {
+    ...pastaDayInput(shop),
+    selection: {
+      mode: 'items',
+      items: [
+        { item_id: shop.spaghettiLarge.itemId, size_id: null },
+        { item_id: shop.spaghettiLarge.itemId, size_id: shop.pastaLarge },
+      ],
+    },
+  });
+  ui.print(
+    `       Spaghetti einmal mit „jede Größe“ und einmal mit „groß“: ${rejectionText(overlapping)}`,
+  );
+  const wrongSize = await offerCommand(shop, {
+    ...pizzaDayInput(shop),
+    selection: {
+      mode: 'category',
+      category_id: shop.categoryId,
+      size_id: shop.pastaLarge,
+      excluded_item_ids: [],
+    },
+  });
+  ui.print(
+    `       Kategorie Pizza in der Größe „groß“ (eine Größe der Nudeln): ${rejectionText(wrongSize)}`,
+  );
+  ui.check(
+    !overlapping.ok &&
+      overlapping.error === 'overlapping_sizes' &&
+      !wrongSize.ok &&
+      wrongSize.error === 'size_not_in_category' &&
+      (await offerCount(shop)) === 2,
+    'Beide Eingaben werden mit Grund abgelehnt; es entsteht kein Angebot',
+  );
+
+  ui.print(
+    '\n   (e) Dieselbe Anfrage kommt zweimal an (gleicher Schlüssel, etwa nach einem Funkloch):',
+  );
+  const repeated = await offerCommand(shop, pastaInput);
+  ui.check(
+    repeated.ok && repeated.offerId === pastaDay.offerId && (await offerCount(shop)) === 2,
+    'Es bleibt bei einem „Nudeltag“; die Wiederholung bekommt dasselbe Angebot zurück',
+  );
+  return pizzaDay.offerId;
+}
+
+// Abschnitt 37: Ein Tagespreis gilt am richtigen Tag (Montag/Dienstag, nach Mitternacht, Vorbestellung, Aenderung,
+// zweites Restaurant). Gibt die Montags-Bestellung aus (1) und ihre Zeilen zurueck, damit spaeter gezeigt werden kann,
+// dass sie bleibt, wie sie ist.
+async function demoPizzaDay(
+  migrator: Migrator,
+  ui: DemoUi,
+  shop: PizzaShop,
+): Promise<{ readonly mondayOrder: string; readonly mondayLines: readonly StoredLine[] }> {
+  ui.heading(
+    37,
+    'Pizzatag: ein Tagespreis gilt am richtigen Tag von selbst',
+    'Niemand in der Annahme ändert für den Pizzatag einen Preis: fluvo rechnet ihn selbst, und zwar für den Tag, an dem das Essen rausgeht. Ein Tag dauert dabei bis 04:00 nachts. Auf der Bestellung steht später, welches Angebot galt und was die Pizza laut Karte gekostet hätte.',
+  );
+  ui.print(
+    `\n   Angebot „${OFFER_NAME}“: montags, alle Pizzen in 28 cm außer Nr. 21, ${euro(PIZZA_DAY)}, für Lieferung, Abholung und Mitnahme.`,
   );
 
   // (1) Montag mittags: Vorschau und angelegte Bestellung
@@ -451,13 +802,135 @@ export async function demoOffers(migrator: Migrator, ui: DemoUi): Promise<void> 
     `Das Angebot des ersten Restaurants wirkt hier nicht: ${euro(2 * SUN_28)} statt ${euro(2 * PIZZA_DAY)}`,
   );
 
-  // (10) Ausschalten: neue Bestellungen zahlen den Kartenpreis, alte bleiben, wie sie sind
-  ui.print(
-    '\n   (10) Das Restaurant schaltet den Pizzatag aus; danach eine neue Bestellung am Montag 12:00:',
+  return { mondayOrder, mondayLines };
+}
+
+// Einzelpreis einer neuen Montags-Abholung mit genau einem Gericht.
+async function mondayUnitPrice(
+  ui: DemoUi,
+  shop: PizzaShop,
+  dish: Dish,
+): Promise<StoredLine | undefined> {
+  const orderId = await create(shop, pickup([one(dish)]), MONDAY_NOON);
+  const lines = await storedLines(shop, orderId);
+  printLines(ui, lines);
+  return lines[0];
+}
+
+// Abschnitt 38: Der Inhaber pflegt die Angebote — aendern, Liste mit Hinweisen, aus- und einschalten, entfernen — und
+// das Protokoll zeigt, wer was getan hat, mit dem Angebotsnamen aus den Stammdaten statt aus dem Ereignis.
+async function demoMaintainOffers(
+  ui: DemoUi,
+  shop: PizzaShop,
+  pizzaDayId: string,
+  monday: { readonly mondayOrder: string; readonly mondayLines: readonly StoredLine[] },
+): Promise<void> {
+  ui.heading(
+    38,
+    'Angebote pflegen: ändern, Hinweise lesen, aus- und einschalten, entfernen',
+    'Der Inhaber senkt den Preis des Pizzatags und nimmt eine zweite Pizza aus. Neue Bestellungen rechnen sofort mit dem neuen Stand, alte bleiben, wie sie waren. Die Liste der Angebote zeigt, wo ein Angebot nicht günstiger ist als die Karte und welches Angebot nach einer Kartenänderung repariert werden sollte. Ausschalten, Einschalten und Entfernen wirken auf die nächste Bestellung; das Protokoll hält jeden Schritt fest.',
   );
-  await runAsTenant(migrator, shop.id, async () => {
-    await migrator.query(`update offers set active = false where id = $1`, [offerId]);
-  });
+  const twoSun = [one(shop.sun28, 2)];
+
+  // (1) Aendern: Preis und eine zweite Ausnahme
+  ui.print(
+    `\n   (1) Der Inhaber ändert den Pizzatag: ${euro(PIZZA_DAY)} → ${euro(PIZZA_DAY_LATER)}, dazu ist jetzt auch die Pizza Waldpilz (Nr. 12) ausgenommen.`,
+  );
+  const changed = await withTenant(shop.id, (tx) =>
+    updateOffer(
+      tx,
+      {
+        ...asOwner,
+        offer_id: pizzaDayId,
+        price_cents: PIZZA_DAY_LATER,
+        add_excluded_item_ids: [shop.forest28.itemId],
+        idempotency_key: `demo-angebot-aendern-${randomUUID()}`,
+      },
+      deps(OFFERS_MAINTAINED_AT),
+    ),
+  );
+  ui.check(changed.ok && changed.changed, 'Die Änderung ist gespeichert');
+  ui.print('       Neue Bestellung Montag 12:00 — Pizza Sonnenschein 28 cm:');
+  const sunAfter = await mondayUnitPrice(ui, shop, shop.sun28);
+  ui.check(
+    sunAfter?.unit_price_cents === PIZZA_DAY_LATER && sunAfter.offer_name_snapshot === OFFER_NAME,
+    `Pizza Sonnenschein 28 cm kostet jetzt ${euro(PIZZA_DAY_LATER)}`,
+  );
+  ui.print('       Neue Bestellung Montag 12:00 — Pizza Waldpilz 28 cm:');
+  const forestAfter = await mondayUnitPrice(ui, shop, shop.forest28);
+  ui.check(
+    forestAfter?.unit_price_cents === FOREST_28 && forestAfter.offer_name_snapshot === null,
+    `Die neu ausgenommene Pizza Waldpilz kostet den Kartenpreis ${euro(FOREST_28)}`,
+  );
+  const oldAfterChange = await storedLines(shop, monday.mondayOrder);
+  ui.print('       Die alte Montags-Bestellung aus Abschnitt 37 (1):');
+  printLines(ui, oldAfterChange);
+  ui.check(
+    JSON.stringify(oldAfterChange) === JSON.stringify(monday.mondayLines) &&
+      oldAfterChange[0]?.unit_price_cents === PIZZA_DAY,
+    `Die alte Bestellung bleibt bei ${euro(PIZZA_DAY)} je Pizza`,
+  );
+
+  // (2) Die Liste der Angebote mit ihren Hinweisen
+  ui.print('\n   (2) Die Liste der Angebote, wie der Inhaber sie sieht:');
+  const listed = await ownerOffers(shop);
+  for (const offer of listed.offers) {
+    const notCheaper = offer.not_cheaper_item_ids.map(
+      (id) =>
+        offer.entries.find((e) => e.item.id === id)?.item.name ?? `Gericht ${id.slice(0, 8)}…`,
+    );
+    ui.print(
+      `       ${offer.name}: ${euro(offer.price_cents)}, ${weekdayText(offer.weekdays)}, ${offer.active ? 'eingeschaltet' : 'ausgeschaltet'}, trifft ${counted(offer.matched_item_count, 'Gericht', 'Gerichte')}` +
+        (notCheaper.length === 0
+          ? ''
+          : ` — Hinweis: nicht günstiger als die Karte bei ${notCheaper.join(', ')}`),
+    );
+  }
+  const pizzaListed = listed.offers.find((o) => o.id === pizzaDayId);
+  const pastaListed = listed.offers.find((o) => o.name === PASTA_OFFER_NAME);
+  ui.check(
+    listed.offers.map((o) => o.name).join(' | ') === `${PASTA_OFFER_NAME} | ${OFFER_NAME}` &&
+      pizzaListed?.price_cents === PIZZA_DAY_LATER &&
+      pizzaListed.entries.filter((e) => e.role === 'exclude').length === 2,
+    `Die Liste zeigt beide Angebote; der Pizzatag mit ${euro(PIZZA_DAY_LATER)} und zwei Ausnahmen`,
+  );
+  ui.check(
+    pastaListed !== undefined &&
+      pastaListed.not_cheaper_item_ids.length === 1 &&
+      pastaListed.not_cheaper_item_ids[0] === shop.tagliatelle.itemId &&
+      listed.incomplete.length === 0,
+    `Beim Nudeltag steht der Hinweis: Die Tagliatelle (${euro(TAGLIATELLE)}) ist für ${euro(PASTA_DAY)} nicht günstiger — dort wirkt das Angebot nicht`,
+  );
+
+  ui.print('       Der Inhaber nimmt die Nudel-Größe „groß“ von der Karte. Danach:');
+  const removed = await withTenant(shop.id, (tx) =>
+    removeCategorySize(tx, { ...asOwner, size_id: shop.pastaLarge }, deps(OFFERS_MAINTAINED_AT)),
+  );
+  if (!removed.ok) throw new Error(`Größe nicht entfernt (${removed.error})`);
+  const afterSize = await ownerOffers(shop);
+  for (const issue of afterSize.incomplete) {
+    const name = afterSize.offers.find((o) => o.id === issue.offer_id)?.name ?? '(unbekannt)';
+    ui.print(`       Unvollständig: ${name} — ${PROBLEM_TEXT[issue.problem]}`);
+  }
+  ui.check(
+    afterSize.incomplete.length === 1 &&
+      afterSize.incomplete[0]?.offer_id === pastaListed?.id &&
+      afterSize.incomplete[0]?.problem === 'size_archived',
+    'Der Nudeltag erscheint als unvollständig: Die Größe „groß“ steht nicht mehr auf der Karte',
+  );
+
+  // (3) Ausschalten: neue Bestellungen zahlen den Kartenpreis, alte bleiben, wie sie sind
+  ui.print(
+    '\n   (3) Das Restaurant schaltet den Pizzatag aus; danach eine neue Bestellung am Montag 12:00:',
+  );
+  const off = await withTenant(shop.id, (tx) =>
+    setOfferActive(
+      tx,
+      { ...asOwner, offer_id: pizzaDayId, active: false },
+      deps(OFFERS_MAINTAINED_AT),
+    ),
+  );
+  if (!off.ok || !off.changed) throw new Error('Pizzatag nicht ausgeschaltet');
   const afterOff = await create(shop, pickup(twoSun), MONDAY_NOON);
   const afterOffLines = await storedLines(shop, afterOff);
   const afterOffHead = await storedOrder(shop, afterOff);
@@ -468,14 +941,101 @@ export async function demoOffers(migrator: Migrator, ui: DemoUi): Promise<void> 
       afterOffHead.total_cents === 2 * SUN_28,
     `Neue Montags-Bestellung nach dem Ausschalten: ${euro(2 * SUN_28)} zum Kartenpreis`,
   );
-  ui.print('       Die alte Montags-Bestellung aus (1):');
-  const oldLines = await storedLines(shop, mondayOrder);
-  const oldHead = await storedOrder(shop, mondayOrder);
+  ui.print('       Die alte Montags-Bestellung aus Abschnitt 37 (1):');
+  const oldLines = await storedLines(shop, monday.mondayOrder);
+  const oldHead = await storedOrder(shop, monday.mondayOrder);
   printLines(ui, oldLines);
   ui.check(
-    JSON.stringify(oldLines) === JSON.stringify(mondayLines) &&
+    JSON.stringify(oldLines) === JSON.stringify(monday.mondayLines) &&
       oldHead.total_cents === 2 * PIZZA_DAY &&
       oldHead.current_revision === 1,
     `Die alte Bestellung steht unverändert da: ${euro(2 * PIZZA_DAY)}, mit Angebotsname und Kartenpreis`,
   );
+
+  // (4) Wieder einschalten
+  ui.print(
+    '\n   (4) Der Inhaber schaltet den Pizzatag wieder ein; neue Bestellung am Montag 12:00:',
+  );
+  const on = await withTenant(shop.id, (tx) =>
+    setOfferActive(
+      tx,
+      { ...asOwner, offer_id: pizzaDayId, active: true },
+      deps(OFFERS_MAINTAINED_AT),
+    ),
+  );
+  if (!on.ok || !on.changed) throw new Error('Pizzatag nicht eingeschaltet');
+  const sunOn = await mondayUnitPrice(ui, shop, shop.sun28);
+  ui.check(
+    sunOn?.unit_price_cents === PIZZA_DAY_LATER,
+    `Wieder eingeschaltet: Pizza Sonnenschein 28 cm kostet ${euro(PIZZA_DAY_LATER)}`,
+  );
+
+  // (5) Entfernen
+  ui.print('\n   (5) Der Inhaber entfernt den Pizzatag; neue Bestellung am Montag 12:00:');
+  const gone = await withTenant(shop.id, (tx) =>
+    archiveOffer(tx, { ...asOwner, offer_id: pizzaDayId }, deps(OFFERS_MAINTAINED_AT)),
+  );
+  if (!gone.ok || !gone.changed) throw new Error('Pizzatag nicht entfernt');
+  const sunGone = await mondayUnitPrice(ui, shop, shop.sun28);
+  const afterGone = await ownerOffers(shop);
+  ui.check(
+    sunGone?.unit_price_cents === SUN_28 &&
+      sunGone.offer_name_snapshot === null &&
+      !afterGone.offers.some((o) => o.id === pizzaDayId),
+    `Entfernt: Pizza Sonnenschein 28 cm kostet wieder ${euro(SUN_28)}, und der Pizzatag steht nicht mehr in der Liste`,
+  );
+
+  // (6) Das Protokoll des Inhabers
+  ui.print('\n   (6) Das Protokoll des Inhabers zu den Angeboten (älteste Zeile zuerst):');
+  const log = await withTenant(shop.id, (tx) => readOwnerLog(tx, { area: 'menu', limit: 50 }));
+  const offerChanges = [...log.page.entries]
+    .reverse()
+    .map((entry) => entry.change)
+    .filter(isOfferChange);
+  const offerLines = offerChanges.map(offerLogLine);
+  for (const line of offerLines) ui.print(`       ${line}`);
+  // Geprueft wird, was der Kern liefert, nicht der Text der Vorfuehrung: Art, Name und Werte jedes Eintrags.
+  const pizzaChanges = offerChanges.filter((change) => change.offer === OFFER_NAME);
+  const expected: readonly OwnerLogChange[] = [
+    { type: 'menu_offer.created', offer: OFFER_NAME, price_cents: PIZZA_DAY },
+    {
+      type: 'menu_offer.updated',
+      offer: OFFER_NAME,
+      name_changed: false,
+      price: { from_cents: PIZZA_DAY, to_cents: PIZZA_DAY_LATER },
+      dishes_added: 0,
+      dishes_removed: 0,
+      dishes_resized: 0,
+      exceptions_added: 1,
+      exceptions_removed: 0,
+    },
+    { type: 'menu_offer.active_changed', offer: OFFER_NAME, active: false },
+    { type: 'menu_offer.active_changed', offer: OFFER_NAME, active: true },
+    { type: 'menu_offer.archived', offer: OFFER_NAME },
+  ];
+  ui.check(
+    isDeepStrictEqual(pizzaChanges, expected),
+    `Das Protokoll liefert zum Pizzatag in dieser Reihenfolge: angelegt zu ${euro(PIZZA_DAY)}, Preis ${euro(PIZZA_DAY)} → ${euro(PIZZA_DAY_LATER)} mit einer Ausnahme mehr, aus, ein, entfernt — jeweils mit dem Namen „${OFFER_NAME}“`,
+  );
+  const stored = await withTenant(shop.id, async (tx) => {
+    const res = await tx.execute<{ payload: string }>(
+      sql`select payload::text as payload from order_events where type like 'menu_offer.%'`,
+    );
+    return res.rows.map((row) => row.payload);
+  });
+  ui.print(
+    `       Gespeichert sind ${stored.length} Ereignisse zu Angeboten; darin stehen nur Kennungen und Zahlen.`,
+  );
+  ui.check(
+    stored.length === offerLines.length &&
+      stored.every((payload) => !payload.includes('Pizzatag') && !payload.includes('Nudeltag')),
+    'Die gespeicherten Ereignisse enthalten keinen Angebotsnamen; den Namen holt das Protokoll beim Lesen',
+  );
+}
+
+export async function demoOffers(migrator: Migrator, ui: DemoUi): Promise<void> {
+  const shop = await seedPizzaShop(migrator, 'Pizzeria Pizzatag (erfunden)');
+  const pizzaDayId = await demoCreateOffers(ui, shop);
+  const monday = await demoPizzaDay(migrator, ui, shop);
+  await demoMaintainOffers(ui, shop, pizzaDayId, monday);
 }

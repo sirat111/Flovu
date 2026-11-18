@@ -1,0 +1,100 @@
+import { z } from 'zod';
+import { PositiveCentsSchema } from '../money.js';
+import { OfferItemRoleSchema } from '../offer.js';
+import { WeekdaySchema } from '../opening-hours.js';
+import { OrderTypeSchema } from '../order-type.js';
+import { StoredIdSchema } from './read-shared.js';
+
+// Leseweg der Inhaber-Seite „Angebote“ (ADR 0065 Punkt 2): alle nicht entfernten Tagespreis-Angebote, auch
+// ausgeschaltete, mit dem, worauf sie zeigen, und den Hinweisen der Rechnung. Werte wie gespeichert: Ein Angebot, das
+// die Pruefung der Rechnung nicht besteht, soll hier trotzdem lesbar bleiben, damit der Inhaber es repariert oder
+// entfernt. Deshalb pruefen Name, Wochentage und Bestellarten nur die Form, nicht die Regeln des Anlegens.
+
+// Kategorie oder Groesse, auf die ein Angebot zeigt; `archived`: inzwischen von der Karte entfernt.
+const OwnerOfferRefSchema = z
+  .object({ id: StoredIdSchema, name: z.string(), archived: z.boolean() })
+  .strict();
+
+// Ein Gericht eines Eintrags; `archived`: von der Karte genommen.
+const OwnerOfferDishSchema = z
+  .object({
+    id: StoredIdSchema,
+    name: z.string(),
+    item_number: z.string().nullable(),
+    archived: z.boolean(),
+  })
+  .strict();
+
+// Ein aktiver Eintrag: in der Liste ein aufgenommenes Gericht, in der Kategorie eine Ausnahme. `size` leer heisst
+// jede Groesse.
+const OwnerOfferEntrySchema = z
+  .object({
+    item: OwnerOfferDishSchema,
+    size: OwnerOfferRefSchema.nullable(),
+    role: OfferItemRoleSchema,
+  })
+  .strict();
+
+// Kategorie (mit Groesse oder jeder Variante) oder Liste einzelner Gerichte.
+const OwnerOfferSelectionSchema = z.discriminatedUnion('mode', [
+  z
+    .object({
+      mode: z.literal('category'),
+      category: OwnerOfferRefSchema,
+      size: OwnerOfferRefSchema.nullable(),
+    })
+    .strict(),
+  z.object({ mode: z.literal('items') }).strict(),
+]);
+
+export const OwnerOfferSchema = z
+  .object({
+    id: StoredIdSchema,
+    name: z.string(),
+    price_cents: PositiveCentsSchema,
+    weekdays: z.array(WeekdaySchema).readonly(),
+    order_types: z.array(OrderTypeSchema).readonly(),
+    active: z.boolean(),
+    selection: OwnerOfferSelectionSchema,
+    entries: z.array(OwnerOfferEntrySchema).readonly(),
+    // Wie viele Gerichte der Karte von heute das Angebot auswaehlt, unabhaengig von Tag, Bestellart und an/aus.
+    matched_item_count: z.number().int().nonnegative(),
+    // Ausgewaehlte Gerichte, bei denen der Angebotspreis in mindestens einer Groesse nicht unter dem Kartenpreis
+    // liegt: Dort wirkt das Angebot nicht (ADR 0065 Punkt 3). Sortiert.
+    not_cheaper_item_ids: z.array(StoredIdSchema).readonly(),
+  })
+  .strict();
+export type OwnerOffer = z.infer<typeof OwnerOfferSchema>;
+
+// Was an einem Angebot nicht stimmt; je Angebot und Art hoechstens einmal, nur IDs, nie Namen oder Preise.
+const OwnerOfferProblemSchema = z.enum([
+  // Besteht die Pruefung der Rechnung oder die Lese-Form nicht; die Rechnung laesst es still weg.
+  'invalid_offer',
+  'category_archived',
+  // Die Groesse des Angebots oder eines Eintrags ist entfernt.
+  'size_archived',
+  // Ein aufgenommenes Gericht ist von der Karte genommen.
+  'item_archived',
+  // Die Groesse eines Eintrags gehoert nicht mehr zur Kategorie des Gerichts (das Gericht wurde umgehaengt).
+  'size_not_in_item_category',
+  // Trifft heute kein Gericht der Karte: die Liste ohne wirksamen Eintrag, die Kategorie leer, alle ausgenommen oder
+  // keins mit Preis in der Groesse. Nennt schon eine genauere Art den Grund (`category_archived`, `size_archived`,
+  // `item_archived`, `size_not_in_item_category`), steht nur die.
+  'no_effective_item',
+  // Es waehlt Gerichte aus, ist aber fuer keines guenstiger als die Karte.
+  'never_cheaper',
+]);
+export type OwnerOfferProblem = z.infer<typeof OwnerOfferProblemSchema>;
+
+const OwnerOfferIssueSchema = z
+  .object({ offer_id: StoredIdSchema, problem: OwnerOfferProblemSchema })
+  .strict();
+export type OwnerOfferIssue = z.infer<typeof OwnerOfferIssueSchema>;
+
+export const OwnerOffersResponseSchema = z
+  .object({
+    offers: z.array(OwnerOfferSchema).readonly(),
+    incomplete: z.array(OwnerOfferIssueSchema).readonly(),
+  })
+  .strict();
+export type OwnerOffersResponse = z.infer<typeof OwnerOffersResponseSchema>;

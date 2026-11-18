@@ -96,6 +96,9 @@ export {
   type ArchiveOfferResult,
 } from './offer-commands.js';
 export { updateOffer, type UpdateOfferResult } from './update-offer.js';
+export { readOwnerOffers } from './offer-owner-reads.js';
+// Derselbe Idempotenz-Schluessel gleichzeitig in zwei Anfragen; die HTTP-Schicht meldet ihn als Konflikt.
+export { ConcurrentKeyUseError } from './concurrent-key-use.js';
 export {
   createMenuChoiceGroup,
   renameMenuChoiceGroup,

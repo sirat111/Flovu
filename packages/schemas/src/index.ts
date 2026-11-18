@@ -126,7 +126,22 @@ export {
   type OfferActiveChangedPayload,
   OfferArchivedPayloadSchema,
   type OfferArchivedPayload,
+  CreateOfferResponseSchema,
+  type CreateOfferResponse,
+  OfferCommandResponseSchema,
+  type OfferCommandResponse,
+  OfferRejectionResponseSchema,
+  type OfferRejectionResponse,
 } from './offer-commands.js';
+// HTTP-Grenze: Leseweg der Inhaber-Seite „Angebote“
+export {
+  OwnerOfferSchema,
+  type OwnerOffer,
+  type OwnerOfferProblem,
+  type OwnerOfferIssue,
+  OwnerOffersResponseSchema,
+  type OwnerOffersResponse,
+} from './http/offer-reads.js';
 export { UserRoleSchema, type UserRole } from './user-role.js';
 export { PinSchema, type Pin } from './pin.js';
 export { TaxRateSchema, type TaxRate } from './tax-rate.js';

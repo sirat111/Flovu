@@ -5,7 +5,7 @@
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-18 („ohne meine Freigabe bauen“)
-- **Phase:** Testen zuerst
+- **Phase:** Sichern
 - **Rang:** 2.939911 — Notwendigkeit: ohne Befehle kann niemand ein Angebot anlegen
 - **Epic:** AP-175
 - **In Arbeit seit:** 2026-11-18 · **Fertig am:** —
@@ -58,9 +58,9 @@ Plan vom `planner` (2026-11-18), je Schritt ein Pull Request.
 5. ✅ `createOffer` — geprüft: `code-reviewer`, `tenant-isolation-guard`, `database-reviewer` (zweimal); Deadlock mit dem Verschieben einer Kategorie gefunden und behoben (Karte zuerst sperren); Anfangsstand ohne Namen im Ereignis. Offen für die Route: gleichzeitiger Doppelaufruf wirft und muss als wiederholbar behandelt werden.
 6. ✅ `updateOffer` (Gerichte als Zugänge und Abgänge) — Wiederholung liefert die erste Antwort, auch während die erste Anfrage läuft; angefragte Zielwerte stehen ohne Namen im Ereignis.
 7. ✅ `setOfferActive`, `archiveOffer` — geprüft: `code-reviewer` (zweimal), `tenant-isolation-guard`, `database-reviewer`; Bestellungen warten nie auf die Pflege. Offen für die Route: gleichzeitig mehrfach benutzter Schlüssel wirft → als Konflikt (409) melden.
-8. Lese-Abfrage für den Inhaber mit „unvollständig“ und Hinweisdaten.
-9. Routen `GET/POST /offers…`.
-10. Vorführung in `pnpm demo`.
+8. ✅ Lese-Abfrage für den Inhaber mit „unvollständig“ und Hinweisdaten — Hinweis und Rechnung nutzen dieselbe Regel.
+9. ✅ Routen `GET/POST /api/offers…` — geprüft: `code-reviewer` (zweimal), `security-reviewer`, `tenant-isolation-guard`; gleichzeitiger Schlüssel-Konflikt → 409 wiederholbar, bei Häufung gemeldet.
+10. ✅ Vorführung in `pnpm demo` (Abschnitte 36–38, einzeln: `pnpm demo:angebote:throwaway`, 33 Prüfzeilen). Dazu als eigener Commit: Wurzel-tsconfig verkleinert, weil der typbewusste Lint die CI-Speichergrenze riss.
 
 Größe: rund 2.000–2.300 Zeilen plus Prototyp; 4–5 Arbeitstage.
 

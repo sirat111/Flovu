@@ -1,0 +1,320 @@
+import { sql, type Tx } from '@fluvo/db';
+import {
+  DailyPriceOfferSchema,
+  fieldIssuesOf,
+  OwnerOfferSchema,
+  type DailyPriceOffer,
+  type FieldIssue,
+  type OfferKind,
+  type OwnerOffer,
+  type OwnerOfferIssue,
+  type OwnerOfferProblem,
+  type OwnerOffersResponse,
+} from '@fluvo/schemas';
+import { offerEffectFor, type OfferTarget } from './offer-pricing.js';
+import { TENANT } from './sql-helpers.js';
+
+// Leseweg der Inhaber-Seite „Angebote“ (ADR 0065 Punkt 2): alle nicht entfernten Tagespreis-Angebote, auch
+// ausgeschaltete, mit Kategorie, Groesse und Eintraegen, wie sie heute auf der Karte stehen. Die Hinweise kommen aus
+// derselben Regel wie die Rechnung: Geprueft wird mit dem Schema von `dailyPriceOffersOf`, gewirkt mit `offerEffectFor` gegen
+// dieselben bestellbaren Varianten wie in `resolveOrderLines`. Was nicht mehr stimmt, steht unter `incomplete`, nur mit
+// ID und Art; das Angebot bleibt mit dem, was sich lesen laesst, in der Liste, damit der Inhaber es repariert oder
+// entfernt. Drei Abfragen, gleich viele Angebote egal wie viele; jede Tabelle zusaetzlich zu RLS am Tenant (Regel 6).
+
+export interface ReadOwnerOffersOptions {
+  // Fuers Log des Aufrufers: je Angebot, das die Pruefung der Rechnung oder die Lese-Form nicht besteht, einmal die
+  // Feldpfade und Codes beider Pruefungen, nie die Werte.
+  readonly onInvalid?: (offerId: string, issues: readonly FieldIssue[]) => void;
+}
+
+// Ein Angebot mit seiner Kategorie und Groesse; die `*_archived`-Spalten sind leer, wenn es nichts davon nennt.
+export type OwnerOfferRow = {
+  id: string;
+  kind: string;
+  name: unknown;
+  price_cents: unknown;
+  weekdays: unknown;
+  order_types: unknown;
+  active: unknown;
+  category_id: string | null;
+  size_id: string | null;
+  category_name: unknown;
+  category_archived: boolean | null;
+  size_name: unknown;
+  size_archived: boolean | null;
+};
+
+// Ein aktiver Eintrag mit seinem Gericht und, falls genannt, seiner Groesse und deren Kategorie.
+export type OwnerOfferEntryRow = {
+  offer_id: string;
+  item_id: string;
+  size_id: string | null;
+  role: string;
+  item_name: unknown;
+  item_number: unknown;
+  item_archived: boolean;
+  item_category_id: string;
+  size_name: unknown;
+  size_archived: boolean | null;
+  size_category_id: string | null;
+};
+
+const DAILY_PRICE: OfferKind = 'daily_price';
+
+// Reihenfolge der Meldungen je Angebot, wie im Schema.
+const PROBLEM_ORDER: readonly OwnerOfferProblem[] = [
+  'invalid_offer',
+  'category_archived',
+  'size_archived',
+  'item_archived',
+  'size_not_in_item_category',
+  'no_effective_item',
+  'never_cheaper',
+];
+
+// Per UTF-16-Code-Unit wie `compareOffers`: unabhaengig von der Sortierung der Datenbank und des Rechners.
+const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+const textOf = (value: unknown): string => (typeof value === 'string' ? value : '');
+
+function compareEntries(a: OwnerOfferEntryRow, b: OwnerOfferEntryRow): number {
+  return (
+    byCodeUnit(textOf(a.item_name), textOf(b.item_name)) ||
+    byCodeUnit(a.item_id, b.item_id) ||
+    (a.size_id === null ? (b.size_id === null ? 0 : -1) : b.size_id === null ? 1 : 0) ||
+    byCodeUnit(a.size_id ?? '', b.size_id ?? '')
+  );
+}
+
+type RuleCheck =
+  | { readonly ok: true; readonly rule: DailyPriceOffer }
+  | { readonly ok: false; readonly issues: readonly FieldIssue[] };
+
+// Die Rechnung liest das Angebot so (`readDailyPriceOffers` ueber `dailyPriceOffersOf`); hier dasselbe Schema, auch
+// fuer ausgeschaltete, damit beim Scheitern die Feldpfade fuers Log bleiben.
+function ruleOf(row: OwnerOfferRow, entries: readonly OwnerOfferEntryRow[]): RuleCheck {
+  const checked = DailyPriceOfferSchema.safeParse({
+    id: row.id,
+    kind: row.kind,
+    name: row.name,
+    price_cents: row.price_cents,
+    weekdays: row.weekdays,
+    order_types: row.order_types,
+    active: row.active,
+    category_id: row.category_id,
+    size_id: row.size_id,
+    archived_at: null,
+    items: entries.map((e) => ({
+      item_id: e.item_id,
+      size_id: e.size_id,
+      role: e.role,
+      archived_at: null,
+    })),
+  });
+  return checked.success
+    ? { ok: true, rule: checked.data }
+    : { ok: false, issues: fieldIssuesOf(checked.error) };
+}
+
+type Coverage = {
+  readonly matched: ReadonlySet<string>;
+  readonly notCheaper: ReadonlySet<string>;
+  readonly anyCheaper: boolean;
+};
+
+const NO_COVERAGE: Coverage = { matched: new Set(), notCheaper: new Set(), anyCheaper: false };
+
+// Was das Angebot heute trifft: die ausgewaehlten Gerichte, die, bei denen es in einer Groesse nicht guenstiger ist, und
+// ob es fuer irgendeine Variante wirkt.
+function coverageOf(rule: DailyPriceOffer, targets: readonly OfferTarget[]): Coverage {
+  const matched = new Set<string>();
+  const notCheaper = new Set<string>();
+  let anyCheaper = false;
+  for (const target of targets) {
+    const effect = offerEffectFor(rule, target);
+    if (effect === 'not_selected') continue;
+    matched.add(target.item_id);
+    if (effect === 'not_cheaper') notCheaper.add(target.item_id);
+    else anyCheaper = true;
+  }
+  return { matched, notCheaper, anyCheaper };
+}
+
+function referenceProblems(
+  row: OwnerOfferRow,
+  entries: readonly OwnerOfferEntryRow[],
+): OwnerOfferProblem[] {
+  const problems: OwnerOfferProblem[] = [];
+  if (row.category_id !== null && row.category_archived === true) {
+    problems.push('category_archived');
+  }
+  if (
+    (row.size_id !== null && row.size_archived === true) ||
+    entries.some((e) => e.size_id !== null && e.size_archived === true)
+  ) {
+    problems.push('size_archived');
+  }
+  // Nur aufgenommene Gerichte: Eine Ausnahme fuer ein entferntes Gericht schadet nicht und gilt wieder, wenn es
+  // zurueckkommt.
+  const included = entries.filter((e) => e.role === 'include');
+  if (included.some((e) => e.item_archived)) problems.push('item_archived');
+  if (included.some((e) => e.size_id !== null && e.size_category_id !== e.item_category_id)) {
+    problems.push('size_not_in_item_category');
+  }
+  return problems;
+}
+
+function selectionOf(row: OwnerOfferRow): unknown {
+  if (row.category_id === null) return { mode: 'items' };
+  return {
+    mode: 'category',
+    category: { id: row.category_id, name: row.category_name, archived: row.category_archived },
+    size:
+      row.size_id === null
+        ? null
+        : { id: row.size_id, name: row.size_name, archived: row.size_archived },
+  };
+}
+
+function entryOf(e: OwnerOfferEntryRow): unknown {
+  return {
+    item: {
+      id: e.item_id,
+      name: e.item_name,
+      item_number: e.item_number,
+      archived: e.item_archived,
+    },
+    size:
+      e.size_id === null ? null : { id: e.size_id, name: e.size_name, archived: e.size_archived },
+    role: e.role,
+  };
+}
+
+// Was die Wirkung ueber das Angebot sagt. Nennt schon eine Art aus den Verweisen (entfernte Kategorie, Groesse oder
+// entferntes Gericht, umgehaengtes Gericht) den Grund, warum es nichts trifft, bleibt es bei dieser genaueren Art.
+function effectProblem(
+  valid: boolean,
+  matchedCount: number,
+  anyCheaper: boolean,
+  problems: ReadonlySet<OwnerOfferProblem>,
+): OwnerOfferProblem | undefined {
+  if (!valid) return 'invalid_offer';
+  if (matchedCount === 0) {
+    return problems.size > 0 ? undefined : 'no_effective_item';
+  }
+  return anyCheaper ? undefined : 'never_cheaper';
+}
+
+// Beide Pruefungen koennen denselben Feldpfad nennen (etwa einen fehlenden Namen); ins Log kommt er einmal.
+function addNew(issues: FieldIssue[], more: readonly FieldIssue[]): void {
+  for (const issue of more) {
+    if (!issues.some((seen) => seen.path === issue.path && seen.code === issue.code)) {
+      issues.push(issue);
+    }
+  }
+}
+
+export function ownerOffersOf(
+  offers: readonly OwnerOfferRow[],
+  entries: readonly OwnerOfferEntryRow[],
+  targets: readonly OfferTarget[],
+  options: ReadOwnerOffersOptions = {},
+): OwnerOffersResponse {
+  const entriesOf = new Map<string, OwnerOfferEntryRow[]>();
+  for (const entry of entries) {
+    const list = entriesOf.get(entry.offer_id) ?? [];
+    list.push(entry);
+    entriesOf.set(entry.offer_id, list);
+  }
+  const sorted = [...offers].sort(
+    (a, b) => byCodeUnit(textOf(a.name), textOf(b.name)) || byCodeUnit(a.id, b.id),
+  );
+
+  const listed: OwnerOffer[] = [];
+  const incomplete: OwnerOfferIssue[] = [];
+  for (const row of sorted) {
+    const own = (entriesOf.get(row.id) ?? []).sort(compareEntries);
+    const problems = new Set<OwnerOfferProblem>(referenceProblems(row, own));
+    const check = ruleOf(row, own);
+    // Ein Angebot, das die Pruefung nicht besteht, wirkt nicht; es trifft deshalb auch nichts.
+    const { matched, notCheaper, anyCheaper } = check.ok
+      ? coverageOf(check.rule, targets)
+      : NO_COVERAGE;
+    const issues: FieldIssue[] = check.ok ? [] : [...check.issues];
+    const effect = effectProblem(check.ok, matched.size, anyCheaper, problems);
+    if (effect !== undefined) problems.add(effect);
+
+    const checked = OwnerOfferSchema.safeParse({
+      id: row.id,
+      name: row.name,
+      price_cents: row.price_cents,
+      weekdays: row.weekdays,
+      order_types: row.order_types,
+      active: row.active,
+      selection: selectionOf(row),
+      entries: own.map(entryOf),
+      matched_item_count: matched.size,
+      not_cheaper_item_ids: [...notCheaper].sort(byCodeUnit),
+    });
+    if (checked.success) {
+      listed.push(checked.data);
+    } else {
+      problems.add('invalid_offer');
+      addNew(issues, fieldIssuesOf(checked.error));
+    }
+    if (issues.length > 0) options.onInvalid?.(row.id, issues);
+    for (const problem of PROBLEM_ORDER) {
+      if (problems.has(problem)) incomplete.push({ offer_id: row.id, problem });
+    }
+  }
+  return { offers: listed, incomplete };
+}
+
+export async function readOwnerOffers(
+  tx: Tx,
+  options: ReadOwnerOffersOptions = {},
+): Promise<OwnerOffersResponse> {
+  const offers = await tx.execute<OwnerOfferRow>(sql`
+    select o.id, o.kind, o.name, o.price_cents, o.weekdays, o.order_types, o.active, o.category_id, o.size_id,
+           c.name as category_name, (c.archived_at is not null) as category_archived,
+           s.name as size_name, (s.archived_at is not null) as size_archived
+      from offers o
+      left join menu_categories c on c.id = o.category_id and c.tenant_id = ${TENANT}
+      left join menu_category_sizes s on s.id = o.size_id and s.tenant_id = ${TENANT}
+     where o.tenant_id = ${TENANT} and o.kind = ${DAILY_PRICE} and o.archived_at is null
+  `);
+  const entries = await tx.execute<OwnerOfferEntryRow>(sql`
+    select e.offer_id, e.item_id, e.size_id, e.role,
+           i.name as item_name, i.item_number, (i.archived_at is not null) as item_archived,
+           i.category_id as item_category_id,
+           s.name as size_name, (s.archived_at is not null) as size_archived, s.category_id as size_category_id
+      from offer_items e
+      join offers o on o.id = e.offer_id and o.tenant_id = ${TENANT}
+      join menu_items i on i.id = e.item_id and i.tenant_id = ${TENANT}
+      left join menu_category_sizes s on s.id = e.size_id and s.tenant_id = ${TENANT}
+     where e.tenant_id = ${TENANT} and e.archived_at is null
+       and o.kind = ${DAILY_PRICE} and o.archived_at is null
+  `);
+  // Dieselben bestellbaren Varianten wie in `resolveOrderLines`: nicht entfernter Preis eines Gerichts auf der Karte,
+  // ohne Groesse oder mit einer nicht entfernten Groesse seiner Kategorie. „Momentan aus“ zaehlt mit: Das Gericht steht
+  // auf der Karte und bekommt das Angebot, sobald es wieder bestellbar ist.
+  const variants = await tx.execute<{
+    item_id: string;
+    category_id: string;
+    size_id: string | null;
+    price_cents: string | number;
+  }>(sql`
+    select v.item_id, i.category_id, v.size_id, v.price_cents
+      from menu_item_variants v
+      join menu_items i on i.id = v.item_id and i.tenant_id = ${TENANT}
+      left join menu_category_sizes s on s.id = v.size_id and s.tenant_id = ${TENANT}
+     where v.tenant_id = ${TENANT} and v.archived_at is null and i.archived_at is null
+       and (v.size_id is null or (s.archived_at is null and s.category_id = i.category_id))
+  `);
+  const targets: OfferTarget[] = variants.rows.map((v) => ({
+    item_id: v.item_id,
+    category_id: v.category_id,
+    size_id: v.size_id,
+    price_cents: Number(v.price_cents),
+  }));
+  return ownerOffersOf(offers.rows, entries.rows, targets, options);
+}
