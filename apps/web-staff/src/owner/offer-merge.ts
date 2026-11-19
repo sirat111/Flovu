@@ -40,6 +40,10 @@ export interface Merged {
   readonly removedConflicts: number;
 }
 
+// „Gilt an“ ist ein Feld: Wochentage und Feiertag zusammen, wie im Blatt in einer Gruppe.
+type Days = { readonly weekdays: readonly number[]; readonly holidays: boolean };
+const sameDays = (a: Days, b: Days) => a.holidays === b.holidays && sameSet(a.weekdays, b.weekdays);
+
 const savedNote = (value: string) =>
   `Inzwischen gespeichert: ${value}. Beim Speichern gilt deine Eingabe.`;
 
@@ -105,13 +109,9 @@ function mergeFields(
       [
         'days',
         'Tage',
-        compare(
-          sameSet(form.weekdays, opened.weekdays),
-          sameSet(current.weekdays, opened.weekdays),
-          sameSet(form.weekdays, current.weekdays),
-        ),
-        { weekdays: [...current.weekdays] },
-        daysText(current.weekdays),
+        compare(sameDays(form, opened), sameDays(current, opened), sameDays(form, current)),
+        { weekdays: [...current.weekdays], holidays: current.holidays },
+        daysText(current.weekdays, current.holidays),
       ],
       [
         'types',
@@ -275,7 +275,7 @@ export function liveConflicts(conflicts: Conflicts, form: OfferForm, base: Owner
   const differs: Readonly<Record<ConflictField, boolean>> = {
     name: cleanName(form.name) !== base.name,
     price: priceOf(form) !== base.price_cents,
-    days: !sameSet(form.weekdays, base.weekdays),
+    days: !sameDays(form, base),
     types: !sameSet(form.orderTypes, base.order_types),
   };
   const stored = new Map(chosenOf(base).map((item) => [item.itemId, item.sizes]));
@@ -301,7 +301,7 @@ export function sameStored(a: OwnerOffer, b: OwnerOffer): boolean {
   return (
     a.name === b.name &&
     a.price_cents === b.price_cents &&
-    sameSet(a.weekdays, b.weekdays) &&
+    sameDays(a, b) &&
     sameSet(a.order_types, b.order_types) &&
     sameSet(entryKeys(a), entryKeys(b))
   );

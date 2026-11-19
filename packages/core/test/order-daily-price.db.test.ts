@@ -890,11 +890,15 @@ describe('daily-price offers in the order calculation', () => {
     });
     await seedOfferItem(migrator, a.tenantId, { offerId: aList, itemId: a.salami28.itemId });
 
-    expect(await withTenant(b.tenantId, (tx) => readDailyPriceOffers(tx))).toEqual([]);
+    expect(
+      (await withTenant(b.tenantId, (tx) => readDailyPriceOffers(tx, '2026-11-16'))).offers,
+    ).toEqual([]);
 
     const bDay = await seedPizzaDay(b);
     const idsOf = async (tenantId: string) =>
-      (await withTenant(tenantId, (tx) => readDailyPriceOffers(tx))).map((o) => o.id).sort();
+      (await withTenant(tenantId, (tx) => readDailyPriceOffers(tx, '2026-11-16'))).offers
+        .map((o) => o.id)
+        .sort();
     expect(await idsOf(a.tenantId)).toEqual([aDay, aList].sort());
     expect(await idsOf(b.tenantId)).toEqual([bDay]);
   });
@@ -935,14 +939,15 @@ describe('daily-price offers in the order calculation', () => {
       archivedAt: '2026-11-01T10:00:00.000Z',
     });
 
-    const offers = await withTenant(shop.tenantId, (tx) => readDailyPriceOffers(tx));
-    expect(offers).toEqual([
+    const read = await withTenant(shop.tenantId, (tx) => readDailyPriceOffers(tx, '2026-11-16'));
+    expect(read.offers).toEqual([
       {
         id: listed,
         kind: 'daily_price',
         name: 'Liste mit Archiv (erfunden)',
         price_cents: 600,
         weekdays: [MONDAY],
+        holidays: false,
         order_types: ['delivery', 'pickup', 'takeaway'],
         active: true,
         category_id: null,

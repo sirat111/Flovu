@@ -72,6 +72,7 @@ const ITEM_TEXT: Readonly<Record<OfferConflictCode, string>> = {
   item_duplicate: 'Steht doppelt im Angebot. Bitte einmal entfernen.',
   exclude_outside_category: 'Gehört nicht mehr zur Kategorie. Bitte wieder aufnehmen.',
   no_items: 'Bitte mindestens ein Gericht wählen.',
+  no_days: 'Bitte mindestens einen Tag oder „Feiertag“ wählen.',
 };
 
 // Ablehnungen, die eine Größe betreffen: Der Fokus geht auf die Größenwahl, nie auf „Entfernen“.
@@ -190,6 +191,7 @@ function conflictErrors(
       field: null,
     };
   }
+  if (error === 'no_days') return fieldError('days', text, KEYS.allDays);
   if (error === 'no_items' && form.mode === 'items') {
     return fieldError('items', text, KEYS.search);
   }

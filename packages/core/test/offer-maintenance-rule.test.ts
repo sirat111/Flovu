@@ -62,6 +62,7 @@ describe('offerDraftOf', () => {
         name: 'Pizzatag (erfunden)',
         price_cents: 700,
         weekdays: [1, 3, 5],
+        holidays: false,
         order_types: ['delivery', 'takeaway'],
         active: true,
         category_id: CATEGORY,
@@ -71,6 +72,27 @@ describe('offerDraftOf', () => {
           { item_id: ITEM_B, size_id: null, role: 'exclude' },
         ],
       },
+    });
+  });
+
+  // Feiertage (ADR 0065, Variante B): ohne Angabe nicht an Feiertagen; ohne Wochentag nur mit Feiertagen.
+  it('takes holidays as given and without them as no holidays', () => {
+    const plain = offerDraftOf(category([]));
+    expect(plain.ok && plain.draft.holidays).toBe(false);
+    const holidays = offerDraftOf({ ...category([]), holidays: true });
+    expect(holidays.ok && holidays.draft.holidays).toBe(true);
+  });
+
+  it('accepts holidays only and rejects an offer without any day', () => {
+    const holidaysOnly = offerDraftOf({ ...category([]), weekdays: [], holidays: true });
+    expect(holidaysOnly.ok && holidaysOnly.draft.weekdays).toEqual([]);
+    expect(offerDraftOf({ ...category([]), weekdays: [] })).toEqual({
+      ok: false,
+      error: 'no_days',
+    });
+    expect(offerDraftOf({ ...category([]), weekdays: [], holidays: false })).toEqual({
+      ok: false,
+      error: 'no_days',
     });
   });
 
@@ -97,6 +119,7 @@ describe('offerDraftOf', () => {
         name: 'Pizzatag (erfunden)',
         price_cents: 700,
         weekdays: [1, 3, 5],
+        holidays: false,
         order_types: ['delivery', 'takeaway'],
         active: true,
         category_id: null,
@@ -420,6 +443,7 @@ describe('offerFieldsChangeOf', () => {
     name: 'Pizzatag (erfunden)',
     price_cents: 700,
     weekdays: [1, 5],
+    holidays: false,
     order_types: ['delivery', 'pickup', 'takeaway'],
   } as const;
 
@@ -436,6 +460,7 @@ describe('offerFieldsChangeOf', () => {
         name: 'Pizzatag (erfunden)',
         price_cents: 700,
         weekdays: [1, 5],
+        holidays: false,
         order_types: ['delivery', 'pickup', 'takeaway'],
       },
       name_changed: false,
@@ -450,6 +475,7 @@ describe('offerFieldsChangeOf', () => {
         name: 'Pizzatag (erfunden)',
         price_cents: 650,
         weekdays: [1, 3],
+        holidays: false,
         order_types: ['pickup'],
       },
       name_changed: false,
@@ -461,5 +487,21 @@ describe('offerFieldsChangeOf', () => {
       name_changed: true,
       to: { name: 'Montagspizza (erfunden)' },
     });
+  });
+
+  it('names a change of the holidays with before and after, and the same value as no change', () => {
+    expect(offerFieldsChangeOf(offer, { holidays: true, weekdays: [] })).toEqual({
+      to: {
+        name: 'Pizzatag (erfunden)',
+        price_cents: 700,
+        weekdays: [],
+        holidays: true,
+        order_types: ['delivery', 'pickup', 'takeaway'],
+      },
+      name_changed: false,
+      weekdays: { from: [1, 5], to: [] },
+      holidays: { from: false, to: true },
+    });
+    expect(offerFieldsChangeOf(offer, { holidays: false })).not.toHaveProperty('holidays');
   });
 });

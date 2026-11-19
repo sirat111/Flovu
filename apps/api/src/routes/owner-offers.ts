@@ -25,6 +25,7 @@ import {
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
 import type { ErrorReportPoint } from '../error-report/point.js';
+import { registerOfferHolidayRoutes, type OfferHolidayOutcome } from './owner-offer-holidays.js';
 import {
   createKeyConflictWatch,
   DEFAULT_KEY_CONFLICT_WATCH,
@@ -35,7 +36,8 @@ import { createTenantNotes } from '../maintenance-notes.js';
 import { actorOf, authOf, requireOwner } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
-// Tagespreis-Angebote im Inhaberbereich (ADR 0065 Punkt 2): lesen, anlegen, aendern, an/aus, entfernen. Tenant, Akteur
+// Tagespreis-Angebote im Inhaberbereich (ADR 0065 Punkt 2): lesen, anlegen, aendern, an/aus, entfernen, dazu ihre
+// Feiertage (owner-offer-holidays.ts). Tenant, Akteur
 // und Rolle kommen nur aus der Sitzung; die strict Bodies kennen diese Felder nicht, ein mitgeschicktes ist 400. Der
 // Kern prueft die Rolle selbst; das Gate hier erspart die Transaktion und laesst die Annahme nichts ueber die Form der
 // Bodies lernen. Fremdes ist per RLS unsichtbar → 404, eine ungueltige ID antwortet genauso. Fachliche Ablehnungen
@@ -66,7 +68,11 @@ type StatusRejection = {
   readonly error: 'forbidden' | 'invalid_input' | 'not_found';
 };
 type OfferOutcome =
-  CreateOfferResponse | OfferCommandResponse | StatusRejection | OfferRejectionResponse;
+  | CreateOfferResponse
+  | OfferCommandResponse
+  | StatusRejection
+  | OfferRejectionResponse
+  | OfferHolidayOutcome;
 
 // Derselbe Schluessel lief im selben Augenblick in einer zweiten Anfrage: Der Kern hat zurueckgerollt. Wiederholbar,
 // statt 500: Die Wiederholung wird wie jede Anfrage gegen den dann gespeicherten Stand entschieden.
@@ -250,4 +256,7 @@ export const ownerOfferRoutes: FastifyPluginAsync<OwnerOfferRoutesOptions> = asy
     await sendResult(reply, result);
     return reply;
   });
+
+  // Feiertage pflegt der Inhaber auf der Seite der Angebote; dieselbe Drossel, dasselbe Gate.
+  registerOfferHolidayRoutes(app, opts.deps, sendKeyed);
 };

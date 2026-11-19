@@ -99,6 +99,7 @@ export {
   type OfferItem,
   DailyPriceOfferSchema,
   type DailyPriceOffer,
+  hasSomeDay,
   isBelowListPrice,
 } from './offer.js';
 export {
@@ -137,6 +138,24 @@ export {
   OfferRejectionResponseSchema,
   type OfferRejectionResponse,
 } from './offer-commands.js';
+// Feiertage fuer Angebote (ADR 0065, Variante B)
+export {
+  MAX_OFFER_HOLIDAY_LABEL_LENGTH,
+  MAX_OFFER_HOLIDAY_YEARS_AHEAD,
+  latestOfferHolidayDate,
+  AddOfferHolidayInputSchema,
+  type AddOfferHolidayInput,
+  AddOfferHolidayBodySchema,
+  type AddOfferHolidayBody,
+  RemoveOfferHolidayInputSchema,
+  type RemoveOfferHolidayInput,
+  AddOfferHolidayResponseSchema,
+  type AddOfferHolidayResponse,
+  OfferHolidayRejectionResponseSchema,
+  type OfferHolidayRejectionResponse,
+  OfferHolidayEventPayloadSchema,
+  type OfferHolidayEventPayload,
+} from './offer-holiday-commands.js';
 // HTTP-Grenze: Leseweg der Inhaber-Seite „Angebote“
 export {
   OwnerOfferSchema,
@@ -145,6 +164,8 @@ export {
   type OwnerOfferIssue,
   OwnerOffersResponseSchema,
   type OwnerOffersResponse,
+  OwnerOfferHolidaySchema,
+  type OwnerOfferHoliday,
 } from './http/offer-reads.js';
 export { UserRoleSchema, type UserRole } from './user-role.js';
 export { PinSchema, type Pin } from './pin.js';

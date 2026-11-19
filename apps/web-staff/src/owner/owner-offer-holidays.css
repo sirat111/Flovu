@@ -1,0 +1,50 @@
+/* Abschnitt „Feiertage“ der Seite „Angebote“ (Prototyp inhaber-angebote), Handy zuerst, nur Tokens. Alles unter
+   `.owner-page .owner-offer-holidays`, weil das Stylesheet nach dem Laden im Dokument bleibt. */
+
+/* Zeile: Symbol, Datum mit Bezeichnung, Handlung. Lange Bezeichnungen brechen um (`overflow-wrap` aus owner.css). */
+.owner-page .owner-offer-holidays .setrows .holiday-row {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+/* Offene Rückfrage: Frage und Knöpfe in einer eigenen Zeile über die volle Breite, in jeder Breite. */
+.owner-page .owner-offer-holidays .holiday-row__confirm {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+.owner-page .owner-offer-holidays .holiday-row__confirm > span {
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+/* Gesperrt auf der Nebenfläche: Rand statt gleicher Fläche, damit der Knopf als Knopf erkennbar bleibt (wie bei den
+   Angebotskarten in owner-offers.css). Für die Linienstärke gibt es kein Token (wie beim Fokus-Umriss, Q81). */
+.owner-page .owner-offer-holidays .setrow .btn[aria-disabled='true']:not(:focus-visible) {
+  outline: 2px solid var(--color-ink-3);
+  outline-offset: -2px;
+}
+
+/* „Neuer Feiertag“: Felder untereinander mit dem Abstand der Blätter, Knopf am Ende. */
+.owner-page .owner-offer-holidays .holiday-add {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+.owner-page .owner-offer-holidays .holiday-add > h3 {
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+}
+.owner-page .owner-offer-holidays .holiday-add > .btn {
+  justify-self: start;
+}
+
+@media (max-width: 640px) {
+  .owner-page .owner-offer-holidays .setrows .holiday-row {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .owner-page .owner-offer-holidays .holiday-row > .setrow__acts {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+}

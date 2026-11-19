@@ -27,10 +27,10 @@ export function isBelowListPrice(unitPriceCents: number, listPriceCents: number)
 const hasNoDuplicates = (values: readonly unknown[]): boolean =>
   new Set(values).size === values.length;
 
-// Geltung als Menge von Wochentagen (0 = Sonntag wie die Oeffnungszeiten); „taeglich" sind alle sieben.
+// Geltung als Menge von Wochentagen (0 = Sonntag wie die Oeffnungszeiten); „taeglich" sind alle sieben. Gespeichert
+// darf sie leer sein, wenn das Angebot allein an Feiertagen gilt (`offers_days_ck`); die Regel dafuer steht am Objekt.
 export const OfferWeekdaysSchema = z
   .array(WeekdaySchema)
-  .min(1)
   .max(7)
   .refine(hasNoDuplicates, 'weekday listed twice')
   .readonly();
@@ -53,6 +53,8 @@ const OfferObjectSchema = z
     name: OfferNameSchema,
     price_cents: PositiveCentsSchema,
     weekdays: OfferWeekdaysSchema,
+    // Gilt zusaetzlich an den eingetragenen Feiertagen des Restaurants (ADR 0065, Variante B).
+    holidays: z.boolean(),
     order_types: OfferOrderTypesSchema,
     active: z.boolean(),
     category_id: z.uuid().nullable(),
@@ -68,7 +70,18 @@ const sizeNeedsCategory = (offer: {
 }): boolean => offer.size_id === null || offer.category_id !== null;
 const SIZE_NEEDS_CATEGORY = { message: 'size needs a category', path: ['size_id'] };
 
-export const OfferSchema = OfferObjectSchema.refine(sizeNeedsCategory, SIZE_NEEDS_CATEGORY);
+// Ein Angebot gilt an mindestens einem Tag: an einem Wochentag oder an Feiertagen, wie `offers_days_ck`. Dieselbe Regel
+// fuer die Lese-Formen und fuer Anlegen und Aendern im Kern.
+export const hasSomeDay = (offer: {
+  readonly weekdays: readonly unknown[];
+  readonly holidays: boolean;
+}): boolean => offer.weekdays.length > 0 || offer.holidays;
+const SOME_DAY = { message: 'no weekday and no holidays', path: ['weekdays'] };
+
+export const OfferSchema = OfferObjectSchema.refine(sizeNeedsCategory, SIZE_NEEDS_CATEGORY).refine(
+  hasSomeDay,
+  SOME_DAY,
+);
 export type Offer = z.infer<typeof OfferSchema>;
 
 // Ein Gericht eines Angebots; `size_id` leer heisst: jede Groesse des Gerichts.
@@ -91,6 +104,7 @@ export const DailyPriceOfferSchema = OfferObjectSchema.pick({
   name: true,
   price_cents: true,
   weekdays: true,
+  holidays: true,
   order_types: true,
   active: true,
   category_id: true,
@@ -109,5 +123,6 @@ export const DailyPriceOfferSchema = OfferObjectSchema.pick({
   })
   .strict()
   .refine(sizeNeedsCategory, SIZE_NEEDS_CATEGORY)
+  .refine(hasSomeDay, SOME_DAY)
   .readonly();
 export type DailyPriceOffer = z.infer<typeof DailyPriceOfferSchema>;

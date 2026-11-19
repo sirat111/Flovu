@@ -1,5 +1,6 @@
 import { appendOrderEvent, sql, type Tx } from '@fluvo/db';
 import {
+  hasSomeDay,
   OfferUpdatedPayloadSchema,
   UpdateOfferInputSchema,
   type OfferItemRole,
@@ -53,6 +54,8 @@ export type UpdateOfferResult =
         | 'not_found'
         // Die Liste haette kein Gericht mehr.
         | 'no_items'
+        // Es bliebe weder Wochentag noch Feiertag (ADR 0065, Variante B).
+        | 'no_days'
         | 'idempotency_key_reused';
     }
   // Die betroffenen eigenen Gerichte, sortiert.
@@ -80,6 +83,7 @@ type LockedOffer = {
   name: string;
   price_cents: number;
   weekdays: number[];
+  holidays: boolean;
   order_types: OrderType[];
   archived_at: Date | null;
 };
@@ -117,6 +121,7 @@ function requestOf(data: UpdateOfferInput): OfferUpdatedPayload['requested'] {
     name: data.name !== undefined,
     ...(data.price_cents === undefined ? {} : { price_cents: data.price_cents }),
     ...(data.weekdays === undefined ? {} : { weekdays: sortedWeekdays(data.weekdays) }),
+    ...(data.holidays === undefined ? {} : { holidays: data.holidays }),
     ...(data.order_types === undefined ? {} : { order_types: sortedOrderTypes(data.order_types) }),
   };
 }
@@ -167,7 +172,7 @@ async function selectionOf(
 
 async function lockOffer(tx: Tx, offerId: string): Promise<LockedOffer | undefined> {
   const res = await tx.execute<LockedOffer>(sql`
-    select id, name, price_cents, weekdays, order_types, archived_at from offers
+    select id, name, price_cents, weekdays, holidays, order_types, archived_at from offers
      where tenant_id = ${TENANT} and id = ${offerId}
        for no key update
   `);
@@ -187,6 +192,7 @@ const changesFields = (fields: OfferFieldsChange): boolean =>
   fields.name_changed ||
   fields.price_cents !== undefined ||
   fields.weekdays !== undefined ||
+  fields.holidays !== undefined ||
   fields.order_types !== undefined;
 
 async function writeUpdate(
@@ -202,7 +208,7 @@ async function writeUpdate(
     const upd = await tx.execute(sql`
       update offers
          set name = ${to.name}, price_cents = ${to.price_cents},
-             weekdays = array[${paramList(to.weekdays)}]::integer[],
+             weekdays = array[${paramList(to.weekdays)}]::integer[], holidays = ${to.holidays},
              order_types = array[${paramList(to.order_types)}]::text[]
        where tenant_id = ${TENANT} and id = ${offerId} and archived_at is null
     `);
@@ -241,6 +247,7 @@ function payloadOf(
     name_changed: fields.name_changed,
     ...(fields.price_cents === undefined ? {} : { price_cents: fields.price_cents }),
     ...(fields.weekdays === undefined ? {} : { weekdays: fields.weekdays }),
+    ...(fields.holidays === undefined ? {} : { holidays: fields.holidays }),
     ...(fields.order_types === undefined ? {} : { order_types: fields.order_types }),
     items_added: eventEntries(patch.added),
     items_removed: eventEntries(patch.removed),
@@ -318,6 +325,8 @@ export async function updateOffer(
   const after = offerEntriesAfter(await activeEntries(tx, offer.id), patch, role);
   if (!after.ok) return after;
   const fields = offerFieldsChangeOf(offer, data);
+  // Gegen den gespeicherten Stand: Nach dem Patch bleibt ein Wochentag oder der Feiertag.
+  if (!hasSomeDay(fields.to)) return { ok: false, error: 'no_days' };
   if (!changesFields(fields) && patch.added.length === 0 && after.archive.length === 0) {
     return UNCHANGED;
   }

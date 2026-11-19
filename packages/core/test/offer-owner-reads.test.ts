@@ -61,6 +61,7 @@ const TARGETS: readonly OwnerOfferTarget[] = [
 ];
 
 const MONDAY_DATE = '2026-11-16';
+const MONDAY_TODAY = { business_date: MONDAY_DATE, upcoming_holidays: [] } as const;
 const MONDAY_PICKUP = { business_date: MONDAY_DATE, order_type: 'pickup' } as const;
 
 type Selection = {
@@ -117,6 +118,7 @@ function rowOf(selection: Selection, priceCents: number): OwnerOfferRow {
     name: 'Pizzatag (erfunden)',
     price_cents: priceCents,
     weekdays: [1],
+    holidays: false,
     order_types: ['pickup'],
     active: true,
     category_id: selection.category_id,
@@ -151,6 +153,7 @@ function ruleOf(selection: Selection, priceCents: number): DailyPriceOffer {
     name: 'Pizzatag (erfunden)',
     price_cents: priceCents,
     weekdays: [1],
+    holidays: false,
     order_types: ['pickup'],
     active: true,
     category_id: selection.category_id,
@@ -167,18 +170,22 @@ describe('the hint on the owner page follows the rule of the bill', () => {
         [rowOf(selection, price)],
         entryRowsOf(selection),
         TARGETS,
-        MONDAY_DATE,
+        MONDAY_TODAY,
       );
       const offer = read.offers[0];
       if (offer === undefined) throw new Error('test: offer not listed');
       const rule = ruleOf(selection, price);
       // Ein Preis von einem Cent liegt unter jedem Kartenpreis: Was er trifft, waehlt das Angebot aus.
       const selected = TARGETS.filter(
-        (t) => dailyPriceFor(t, [ruleOf(selection, 1)], MONDAY_PICKUP).kind === 'offer',
+        (t) =>
+          dailyPriceFor(t, { offers: [ruleOf(selection, 1)], on: MONDAY_PICKUP, is_holiday: false })
+            .kind === 'offer',
       );
       const notCheaper = offer.not_cheaper_items.map((dish) => dish.id);
       for (const target of TARGETS) {
-        const works = dailyPriceFor(target, [rule], MONDAY_PICKUP).kind === 'offer';
+        const works =
+          dailyPriceFor(target, { offers: [rule], on: MONDAY_PICKUP, is_holiday: false }).kind ===
+          'offer';
         const isSelected = selected.includes(target);
         expect(notCheaper.includes(target.item_id)).toBe(isSelected && !works);
         expect(offerEffectFor(rule, target)).toBe(
@@ -195,7 +202,7 @@ describe('the hint on the owner page follows the rule of the bill', () => {
 describe('the dishes where an offer does not work', () => {
   it('come with id, number and name, numbered ones by number first, then by name', () => {
     const selection: Selection = { category_id: PIZZA, size_id: null, items: [] };
-    const read = ownerOffersOf([rowOf(selection, 1300)], [], TARGETS, MONDAY_DATE);
+    const read = ownerOffersOf([rowOf(selection, 1300)], [], TARGETS, MONDAY_TODAY);
     expect(read.offers[0]?.not_cheaper_items).toEqual([
       { id: SALAMI, item_number: '1', name: 'Salami (erfunden)' },
       { id: MARGHERITA, item_number: '2', name: 'Margherita (erfunden)' },
@@ -206,7 +213,7 @@ describe('the dishes where an offer does not work', () => {
 
   it('name only the dishes where it does not work', () => {
     const selection: Selection = { category_id: PIZZA, size_id: null, items: [] };
-    const read = ownerOffersOf([rowOf(selection, 960)], [], TARGETS, MONDAY_DATE);
+    const read = ownerOffersOf([rowOf(selection, 960)], [], TARGETS, MONDAY_TODAY);
     expect(read.offers[0]?.not_cheaper_items).toEqual([
       { id: MARGHERITA, item_number: '2', name: 'Margherita (erfunden)' },
       { id: FUNGHI, item_number: null, name: 'Funghi (erfunden)' },
@@ -239,7 +246,7 @@ describe('a category offer that matches no dish today', () => {
       [rowOf(selection, 700)],
       entryRowsOf(selection),
       TARGETS,
-      MONDAY_DATE,
+      MONDAY_TODAY,
     );
     expect(read.offers[0]?.matched_item_count).toBe(0);
     expect(read.incomplete).toEqual([{ offer_id: OFFER, problem: 'no_effective_item' }]);
@@ -247,13 +254,13 @@ describe('a category offer that matches no dish today', () => {
 
   it('a removed category is named as such, not as matching nothing', () => {
     const row = { ...rowOf({ category_id: EMPTY, size_id: null, items: [] }, 700) };
-    const read = ownerOffersOf([{ ...row, category_archived: true }], [], TARGETS, MONDAY_DATE);
+    const read = ownerOffersOf([{ ...row, category_archived: true }], [], TARGETS, MONDAY_TODAY);
     expect(read.incomplete).toEqual([{ offer_id: OFFER, problem: 'category_archived' }]);
   });
 
   it('a removed size is named as such, not as matching nothing', () => {
     const row = rowOf({ category_id: PIZZA, size_id: S40, items: [] }, 700);
-    const read = ownerOffersOf([{ ...row, size_archived: true }], [], TARGETS, MONDAY_DATE);
+    const read = ownerOffersOf([{ ...row, size_archived: true }], [], TARGETS, MONDAY_TODAY);
     expect(read.incomplete).toEqual([{ offer_id: OFFER, problem: 'size_archived' }]);
   });
 });
@@ -270,7 +277,7 @@ describe('a list whose dish was taken off the menu', () => {
       ...e,
       item_archived: archived.has(e.item_id),
     }));
-    return ownerOffersOf([rowOf(selection, 700)], entries, TARGETS, MONDAY_DATE);
+    return ownerOffersOf([rowOf(selection, 700)], entries, TARGETS, MONDAY_TODAY);
   }
 
   it('its only dish taken off the menu: item_archived only', () => {
@@ -302,13 +309,14 @@ describe('an offer the bill cannot use', () => {
 
   it('stays listed with what can be read, matches nothing and is reported once', () => {
     const row = { ...rowOf(CATEGORY_DAY, 700), weekdays: [1, 1] };
-    const read = ownerOffersOf([row], [], TARGETS, MONDAY_DATE);
+    const read = ownerOffersOf([row], [], TARGETS, MONDAY_TODAY);
     expect(read.offers).toEqual([
       {
         id: OFFER,
         name: 'Pizzatag (erfunden)',
         price_cents: 700,
         weekdays: [1, 1],
+        holidays: false,
         order_types: ['pickup'],
         active: true,
         selection: {
@@ -329,7 +337,7 @@ describe('an offer the bill cannot use', () => {
   it('names the field paths of the failed check of the bill, never the values', () => {
     const row = { ...rowOf(CATEGORY_DAY, 700), weekdays: [1, 1] };
     const noted: { offerId: string; issues: readonly { path: string; code: string }[] }[] = [];
-    const read = ownerOffersOf([row], [], TARGETS, MONDAY_DATE, {
+    const read = ownerOffersOf([row], [], TARGETS, MONDAY_TODAY, {
       onInvalid: (offerId, issues) => noted.push({ offerId, issues }),
     });
     expect(read.offers.map((o) => o.id)).toEqual([OFFER]);
@@ -340,7 +348,7 @@ describe('an offer the bill cannot use', () => {
     const row = { ...rowOf(CATEGORY_DAY, 700), name: null };
     const other = { ...rowOf(CATEGORY_DAY, 650), id: '00000000-0000-4000-8000-0000000000f2' };
     const noted: { offerId: string; issues: readonly { path: string; code: string }[] }[] = [];
-    const read = ownerOffersOf([row, other], [], TARGETS, MONDAY_DATE, {
+    const read = ownerOffersOf([row, other], [], TARGETS, MONDAY_TODAY, {
       onInvalid: (offerId, issues) => noted.push({ offerId, issues }),
     });
     expect(read.offers.map((o) => o.id)).toEqual([other.id]);
@@ -353,8 +361,15 @@ describe('an offer the bill cannot use', () => {
 // an/aus und Bestellart, und nur fuer ein Angebot, das die Rechnung ueberhaupt lesen kann.
 describe('applies_today', () => {
   const CATEGORY_DAY: Selection = { category_id: PIZZA, size_id: S28, items: [] };
-  const appliesOn = (row: OwnerOfferRow, businessDate: string): boolean | undefined =>
-    ownerOffersOf([row], [], TARGETS, businessDate).offers[0]?.applies_today;
+  const appliesOn = (
+    row: OwnerOfferRow,
+    businessDate: string,
+    isHoliday = false,
+  ): boolean | undefined =>
+    ownerOffersOf([row], [], TARGETS, {
+      business_date: businessDate,
+      upcoming_holidays: isHoliday ? [{ id: OFFER, holiday_date: businessDate, label: null }] : [],
+    }).offers[0]?.applies_today;
 
   it('a Monday offer applies on a Monday and not on a Wednesday', () => {
     const row = rowOf(CATEGORY_DAY, 700);
@@ -372,5 +387,22 @@ describe('applies_today', () => {
   it('a Sunday offer applies on a Sunday: weekday 0', () => {
     expect(appliesOn({ ...rowOf(CATEGORY_DAY, 700), weekdays: [0] }, '2026-11-15')).toBe(true);
     expect(appliesOn({ ...rowOf(CATEGORY_DAY, 700), weekdays: [0] }, MONDAY_DATE)).toBe(false);
+  });
+
+  // Feiertage (ADR 0065, Variante B): Gilt das Angebot an Feiertagen und ist der Tag eingetragen, gilt es heute.
+  it('an offer for holidays applies on a day entered as a holiday, and only then', () => {
+    const sundayAndHoliday = { ...rowOf(CATEGORY_DAY, 700), weekdays: [0], holidays: true };
+    const holidayOnly = { ...rowOf(CATEGORY_DAY, 700), weekdays: [], holidays: true };
+    expect(appliesOn(sundayAndHoliday, '2026-11-18', true)).toBe(true);
+    expect(appliesOn(sundayAndHoliday, '2026-11-18', false)).toBe(false);
+    expect(appliesOn(holidayOnly, '2026-11-18', true)).toBe(true);
+    expect(appliesOn(holidayOnly, '2026-11-18', false)).toBe(false);
+  });
+
+  it('a holiday adds to the weekdays: no offer without holidays gains a day, none loses its weekday', () => {
+    expect(appliesOn({ ...rowOf(CATEGORY_DAY, 700), weekdays: [0] }, '2026-11-18', true)).toBe(
+      false,
+    );
+    expect(appliesOn(rowOf(CATEGORY_DAY, 700), MONDAY_DATE, true)).toBe(true);
   });
 });

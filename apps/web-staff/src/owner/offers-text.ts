@@ -35,10 +35,18 @@ function weekPosition(day: number): number {
   return at === -1 ? WEEK.length : at;
 }
 
-// Leer ist es nur bei einem kaputten Angebot; dann steht es als Wort da, nicht als leeres Feld.
-export function daysText(weekdays: readonly number[]): string {
+// Die Wochentage und, wenn das Angebot an Feiertagen gilt, „Feiertage“ dahinter (ADR 0065, Variante B). An jedem Tag
+// sind Feiertage ohnehin dabei. Ohne beides ist das Angebot kaputt; dann steht es als Wort da, nicht als leeres Feld.
+export function daysText(weekdays: readonly number[], holidays = false): string {
+  const week = weekText(weekdays);
+  if (week === null) return holidays ? 'Nur an Feiertagen' : 'Kein Tag';
+  return holidays && week !== 'Jeden Tag' ? `${week}, Feiertage` : week;
+}
+
+// `null`: kein Wochentag.
+function weekText(weekdays: readonly number[]): string | null {
   const days = WEEK.filter((entry) => weekdays.includes(entry.day));
-  if (days.length === 0) return 'Kein Tag';
+  if (days.length === 0) return null;
   if (days.length === WEEK.length) return 'Jeden Tag';
   const [only] = days;
   if (days.length === 1 && only !== undefined) return only.long;
@@ -50,7 +58,7 @@ export const NOT_TODAY_TEXT = 'Gilt heute nicht';
 // Die Tage einer Karte. Ob das Angebot heute gilt, sagt der Server (`applies_today`, Geschäftstag des Restaurants),
 // nicht die Uhr des Geräts. Bei einem ausgeschalteten Angebot sagt schon „aus“, dass es nicht wirkt.
 export function daysLine(offer: OwnerOffer): string {
-  const days = daysText(offer.weekdays);
+  const days = daysText(offer.weekdays, offer.holidays);
   return offer.active && !offer.applies_today ? `${days} · ${NOT_TODAY_TEXT}` : days;
 }
 
@@ -190,6 +198,12 @@ export interface GapNote {
 }
 
 const NO_DISH = 'Das Angebot wirkt deshalb für kein Gericht.';
+
+// Kein Mangel des Angebots: Es ist in Ordnung, ihm fehlt nur ein kommender Feiertag. Die Liste zeigt es als Hinweis.
+export const HOLIDAY_HINT: GapNote = {
+  title: 'Kein kommender Feiertag eingetragen',
+  detail: 'Das Angebot gilt nur an Feiertagen. Unten einen Feiertag eintragen oder Tage wählen.',
+};
 const LOCKED_FIX =
   'Kategorie und Größe lassen sich nicht ändern: Angebot entfernen und neu anlegen.';
 const ENTRY_FIX = 'Gerichte neu wählen oder das Angebot entfernen.';
@@ -285,6 +299,8 @@ function gapNote(problem: OwnerOfferProblem, offer: OwnerOffer, effect: string):
         title: 'Lässt sich nicht rechnen',
         detail: `Die gespeicherten Werte passen nicht. ${READ_FAILS}`,
       };
+    case 'no_upcoming_holiday':
+      return HOLIDAY_HINT;
   }
 }
 

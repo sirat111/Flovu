@@ -1,10 +1,14 @@
 import {
+  AddOfferHolidayResponseSchema,
   CreateOfferResponseSchema,
+  OfferHolidayRejectionResponseSchema,
   InvalidInputResponseSchema,
   OfferCommandResponseSchema,
   OfferRejectionResponseSchema,
   OwnerOffersResponseSchema,
+  type AddOfferHolidayBody,
   type CreateOfferBody,
+  type OfferHolidayRejectionResponse,
   type OfferRejectionResponse,
   type OwnerOffersResponse,
   type UpdateOfferBody,
@@ -59,6 +63,19 @@ export type CreateOfferOutcome =
 export type UpdateOfferOutcome =
   { readonly status: 'ok'; readonly changed: boolean } | OfferSaveRejection;
 
+// Feiertag eintragen (ADR 0065, Variante B): fachliche Ablehnungen mit Code; der Rest wie beim Anlegen eines Angebots.
+export type HolidayConflictCode = Exclude<
+  OfferHolidayRejectionResponse['error'],
+  'request_in_progress' | 'idempotency_key_reused'
+>;
+
+export type AddHolidayOutcome =
+  | { readonly status: 'ok'; readonly holidayId: string }
+  | OfferRejection
+  | { readonly status: 'conflict'; readonly error: HolidayConflictCode }
+  | { readonly status: 'key_reused' }
+  | { readonly status: 'in_progress'; readonly retryAfterSeconds: number };
+
 export type GetOffersResult =
   | { readonly status: 'ok'; readonly offers: OwnerOffersResponse }
   | { readonly status: 'session_expired' }
@@ -70,6 +87,8 @@ export interface OwnerOffersApi {
   create(body: CreateOfferBody): Promise<CreateOfferOutcome>;
   update(offerId: string, body: UpdateOfferBody): Promise<UpdateOfferOutcome>;
   archive(offerId: string): Promise<OfferCommandOutcome>;
+  addHoliday(body: AddOfferHolidayBody): Promise<AddHolidayOutcome>;
+  removeHoliday(holidayId: string): Promise<OfferCommandOutcome>;
 }
 
 const API_BASE = '/api';
@@ -114,6 +133,26 @@ async function saveRejectionOf(res: Response): Promise<OfferSaveRejection> {
     error: body.error,
     itemIds: 'item_ids' in body ? body.item_ids : [],
   };
+}
+
+async function holidayRejectionOf(
+  res: Response,
+): Promise<Exclude<AddHolidayOutcome, { status: 'ok' }>> {
+  if (res.status !== 409) return rejectionOf(res);
+  let raw: unknown;
+  try {
+    raw = await res.json();
+  } catch {
+    return UNCLEAR;
+  }
+  const parsed = OfferHolidayRejectionResponseSchema.safeParse(raw);
+  if (!parsed.success) return UNCLEAR;
+  const body = parsed.data;
+  if (body.error === 'request_in_progress') {
+    return { status: 'in_progress', retryAfterSeconds: retryAfterSecondsOf(res) };
+  }
+  if (body.error === 'idempotency_key_reused') return { status: 'key_reused' };
+  return { status: 'conflict', error: body.error };
 }
 
 // Eine 409 in fremder Form ist kein sicheres Nein; sie wird nicht gemeldet wie ein kaputter Erfolg.
@@ -209,6 +248,18 @@ export function createOwnerOffersApi(
 
     archive(offerId) {
       return command(`/offers/${encodeURIComponent(offerId)}/archive`, {});
+    },
+
+    addHoliday(body) {
+      return post<AddHolidayOutcome>('/offer-holidays', body, async (res) => {
+        if (res.status !== 201) return holidayRejectionOf(res);
+        const parsed = await readParsed(res, AddOfferHolidayResponseSchema);
+        return parsed === undefined ? UNCLEAR : { status: 'ok', holidayId: parsed.holidayId };
+      });
+    },
+
+    removeHoliday(holidayId) {
+      return command(`/offer-holidays/${encodeURIComponent(holidayId)}/archive`, {});
     },
   };
 }

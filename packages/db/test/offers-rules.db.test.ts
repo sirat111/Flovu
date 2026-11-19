@@ -107,7 +107,7 @@ describe('offers and offer_items rules', () => {
   it.each<[string, OfferRow, string]>([
     ['weekday 7', { weekdays: [1, 7] }, 'offers_weekdays_ck'],
     ['weekday -1', { weekdays: [-1] }, 'offers_weekdays_ck'],
-    ['no weekday', { weekdays: [] }, 'offers_weekdays_ck'],
+    ['no weekday', { weekdays: [] }, 'offers_days_ck'],
     ['a weekday twice', { weekdays: [2, 2] }, 'offers_weekdays_ck'],
     ['a missing weekday', { weekdays: [1, null] }, 'offers_weekdays_ck'],
     ['two-dimensional weekdays', { weekdays: '{{1,2},{3,4}}' }, 'offers_weekdays_ck'],
@@ -129,7 +129,7 @@ describe('offers and offer_items rules', () => {
   });
 
   it.each<[string, string, string]>([
-    ['no weekday', `weekdays = '{}'`, 'offers_weekdays_ck'],
+    ['no weekday', `weekdays = '{}'`, 'offers_days_ck'],
     ['weekday 7', `weekdays = '{7}'`, 'offers_weekdays_ck'],
     ['no order type', `order_types = '{}'`, 'offers_order_types_ck'],
     ['an unknown order type', `order_types = '{dine_in}'`, 'offers_order_types_ck'],

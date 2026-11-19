@@ -97,6 +97,13 @@ export {
 } from './offer-commands.js';
 export { updateOffer, type UpdateOfferResult } from './update-offer.js';
 export { readOwnerOffers } from './offer-owner-reads.js';
+// Feiertage fuer Angebote pflegen (ADR 0065, Variante B)
+export {
+  addOfferHoliday,
+  removeOfferHoliday,
+  type AddOfferHolidayResult,
+  type RemoveOfferHolidayResult,
+} from './offer-holidays.js';
 // Derselbe Idempotenz-Schluessel gleichzeitig in zwei Anfragen; die HTTP-Schicht meldet ihn als Konflikt.
 export { ConcurrentKeyUseError } from './concurrent-key-use.js';
 export {

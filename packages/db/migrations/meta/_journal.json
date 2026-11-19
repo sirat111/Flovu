@@ -309,6 +309,13 @@
       "when": 1794965274398,
       "tag": "0043_offer_commands",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1795041088738,
+      "tag": "0044_offer_holidays",
+      "breakpoints": true
     }
   ]
 }

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { BusinessDateSchema } from '../business-date.js';
 import { PositiveCentsSchema } from '../money.js';
 import { OfferItemRoleSchema } from '../offer.js';
 import { WeekdaySchema } from '../opening-hours.js';
@@ -59,6 +60,8 @@ export const OwnerOfferSchema = z
     name: z.string(),
     price_cents: PositiveCentsSchema,
     weekdays: z.array(WeekdaySchema).readonly(),
+    // Gilt zusaetzlich an den eingetragenen Feiertagen des Restaurants (ADR 0065, Variante B).
+    holidays: z.boolean(),
     order_types: z.array(OrderTypeSchema).readonly(),
     active: z.boolean(),
     selection: OwnerOfferSelectionSchema,
@@ -70,9 +73,10 @@ export const OwnerOfferSchema = z
     // Antwort geben: mit Nummer zuerst, nach Nummer als Text verglichen („10“ vor „2“), dann nach Name, dann nach ID.
     // Für die Anzeige ordnet die App selbst.
     not_cheaper_items: z.array(OwnerOfferNotCheaperSchema).readonly(),
-    // Ob der laufende Geschaeftstag des Restaurants zu den Wochentagen des Angebots gehoert (ADR 0065 Punkt 5). Nur der
-    // Wochentag, unabhaengig von Bestellart und an/aus; ein Angebot, das die Pruefung der Rechnung nicht besteht, gilt an
-    // keinem Tag. Der Server sagt es, damit die App keinen Wochentag aus der Uhr des Geraets rechnet.
+    // Ob das Angebot am laufenden Geschaeftstag des Restaurants gilt (ADR 0065 Punkt 5): Der Tag gehoert zu seinen
+    // Wochentagen, oder es gilt an Feiertagen und der Tag ist als Feiertag eingetragen. Nur der Tag, unabhaengig von
+    // Bestellart und an/aus; ein Angebot, das die Pruefung der Rechnung nicht besteht, gilt an keinem Tag. Der Server
+    // sagt es, damit die App keinen Wochentag aus der Uhr des Geraets rechnet.
     applies_today: z.boolean(),
   })
   .strict();
@@ -95,6 +99,8 @@ const OwnerOfferProblemSchema = z.enum([
   'no_effective_item',
   // Es waehlt Gerichte aus, ist aber fuer keines guenstiger als die Karte.
   'never_cheaper',
+  // Es gilt nur an Feiertagen, aber ab dem laufenden Geschaeftstag ist keiner eingetragen.
+  'no_upcoming_holiday',
 ]);
 export type OwnerOfferProblem = z.infer<typeof OwnerOfferProblemSchema>;
 
@@ -103,9 +109,17 @@ const OwnerOfferIssueSchema = z
   .strict();
 export type OwnerOfferIssue = z.infer<typeof OwnerOfferIssueSchema>;
 
+// Ein eingetragener Feiertag (ADR 0065, Variante B); `label` leer heisst ohne Bezeichnung.
+export const OwnerOfferHolidaySchema = z
+  .object({ id: StoredIdSchema, holiday_date: BusinessDateSchema, label: z.string().nullable() })
+  .strict();
+export type OwnerOfferHoliday = z.infer<typeof OwnerOfferHolidaySchema>;
+
 export const OwnerOffersResponseSchema = z
   .object({
     offers: z.array(OwnerOfferSchema).readonly(),
+    // Die nicht entfernten Feiertage ab dem laufenden Geschaeftstag, nach Datum.
+    upcoming_holidays: z.array(OwnerOfferHolidaySchema).readonly(),
     incomplete: z.array(OwnerOfferIssueSchema).readonly(),
   })
   .strict();

@@ -90,6 +90,10 @@ export const OrderEventTypeSchema = z.enum([
   'menu_offer.updated',
   'menu_offer.active_changed',
   'menu_offer.archived',
+  // Feiertag fuer Angebote eingetragen oder entfernt (ADR 0065, Variante B); Payload `OfferHolidayEventPayloadSchema`,
+  // nur Kennung und Datum, nie die Bezeichnung.
+  'offer_holiday.added',
+  'offer_holiday.removed',
 ]);
 export type OrderEventType = z.infer<typeof OrderEventTypeSchema>;
 

@@ -33,8 +33,12 @@ export const offers = pgTable(
     kind: text('kind').notNull(),
     name: text('name').notNull(),
     priceCents: integer('price_cents').notNull(),
-    // Menge der Wochentage, 0 = Sonntag wie `opening_hours`; „taeglich" sind alle sieben.
+    // Menge der Wochentage, 0 = Sonntag wie `opening_hours`; „taeglich" sind alle sieben. Leer nur, wenn das Angebot
+    // allein an Feiertagen gilt.
     weekdays: integer('weekdays').array().notNull(),
+    // Gilt zusaetzlich an den Feiertagen, die der Inhaber in `offer_holidays` eintraegt (ADR 0065, Variante B). Ein
+    // Feiertag kommt nur dazu, er schaltet nie ein Angebot seines Wochentags ab.
+    holidays: boolean('holidays').notNull().default(false),
     // Einschraenkung nur nach Bestellart, nie nach Kanal (Regel 3).
     orderTypes: text('order_types').array().notNull(),
     active: boolean('active').notNull().default(true),
@@ -65,10 +69,12 @@ export const offers = pgTable(
     check('offers_name_ck', sql`btrim(name) <> ''`),
     check('offers_price_cents_ck', sql`price_cents > 0`),
     // Ohne Unterabfrage (in einem CHECK nicht erlaubt): genau eine Dimension, nur 0–6, kein NULL, jeder Tag hoechstens
-    // einmal.
+    // einmal. Die leere Menge hat keine Dimension (`array_ndims` ist NULL) und steht deshalb fuer sich; ob sie erlaubt
+    // ist, sagt `offers_days_ck`.
     check(
       'offers_weekdays_ck',
-      sql`array_ndims(weekdays) = 1
+      sql`cardinality(weekdays) = 0
+        or (array_ndims(weekdays) = 1
         and cardinality(weekdays) between 1 and 7
         and weekdays <@ array[0, 1, 2, 3, 4, 5, 6]
         and array_position(weekdays, null) is null
@@ -78,8 +84,10 @@ export const offers = pgTable(
         and cardinality(array_positions(weekdays, 3)) <= 1
         and cardinality(array_positions(weekdays, 4)) <= 1
         and cardinality(array_positions(weekdays, 5)) <= 1
-        and cardinality(array_positions(weekdays, 6)) <= 1`,
+        and cardinality(array_positions(weekdays, 6)) <= 1)`,
     ),
+    // Ein Angebot gilt an mindestens einem Tag: an einem Wochentag oder an eingetragenen Feiertagen.
+    check('offers_days_ck', sql`cardinality(weekdays) >= 1 or holidays`),
     check(
       'offers_order_types_ck',
       sql`array_ndims(order_types) = 1

@@ -31,6 +31,10 @@ describe('UpdateOfferInputSchema', () => {
       { price_cents: 650 },
       { weekdays: [5, 1] },
       { order_types: ['delivery'] },
+      // Ob nach dem Patch noch ein Tag bleibt, prueft der Befehl gegen den gespeicherten Stand.
+      { weekdays: [] },
+      { holidays: true },
+      { holidays: false },
       { add_items: [{ item_id: ITEM_A, size_id: SIZE }] },
       { remove_items: [{ item_id: ITEM_B, size_id: null }] },
       { add_excluded_item_ids: [ITEM_A] },
@@ -49,7 +53,7 @@ describe('UpdateOfferInputSchema', () => {
 
   it.each<[string, Record<string, unknown>]>([
     ['a blank name', { name: '   ' }],
-    ['no weekday', { weekdays: [] }],
+    ['holidays that are not a flag', { holidays: 'ja' }],
     ['no order type', { order_types: [] }],
     ['a price of zero', { price_cents: 0 }],
     ['the kind of selection', { selection: { mode: 'items', items: [] } }],
@@ -128,6 +132,18 @@ describe('event payloads', () => {
     items_removed: [{ item_id: ITEM_B, size_id: null, role: 'include' }],
     requested: { name: true, price_cents: 650, weekdays: [1, 5], order_types: ['pickup'] },
   };
+
+  it('reads a change of the holidays from and to, and the requested flag', () => {
+    const withHolidays = {
+      ...UPDATED,
+      holidays: { from: false, to: true },
+      requested: { ...UPDATED.requested, holidays: true },
+    };
+    expect(OfferUpdatedPayloadSchema.parse(withHolidays)).toEqual(withHolidays);
+    expect(
+      OfferUpdatedPayloadSchema.safeParse({ ...UPDATED, holidays: { from: false } }).success,
+    ).toBe(false);
+  });
 
   it('reads a change with only ids and numbers; unchanged values are absent', () => {
     expect(OfferUpdatedPayloadSchema.parse(UPDATED)).toEqual(UPDATED);

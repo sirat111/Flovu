@@ -520,7 +520,7 @@ describe('OwnerOffers: Pflichtangaben', () => {
 
   it('nennt den Fehler einer Gruppe in ihrem Namen', async () => {
     const { sheet } = await saveEmpty();
-    expect(group(sheet, 'Gilt an Bitte mindestens einen Tag wählen.')).toBeTruthy();
+    expect(group(sheet, 'Gilt an Bitte mindestens einen Tag oder „Feiertag“ wählen.')).toBeTruthy();
     expect(group(sheet, 'Bestellarten Bitte mindestens eine Bestellart wählen.')).toBeTruthy();
     expect(
       within(sheet).getByRole('radiogroup', {

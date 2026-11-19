@@ -119,10 +119,22 @@ describe('CreateOfferInputSchema', () => {
     expect(CreateOfferInputSchema.safeParse(rest).success).toBe(true);
   });
 
+  // Feiertage (ADR 0065, Variante B): ohne Angabe gilt das Angebot nicht an Feiertagen. Ob ein Angebot ohne Wochentag
+  // und ohne Feiertag angelegt wird, entscheidet der Befehl (`no_days`), nicht das Schema.
+  it('takes holidays as an optional flag and leaves an empty set of weekdays to the command', () => {
+    expect(CreateOfferInputSchema.parse(INPUT).holidays).toBeUndefined();
+    expect(CreateOfferInputSchema.parse({ ...INPUT, holidays: true }).holidays).toBe(true);
+    expect(
+      CreateOfferInputSchema.safeParse({ ...INPUT, weekdays: [], holidays: true }).success,
+    ).toBe(true);
+    expect(CreateOfferInputSchema.safeParse({ ...INPUT, weekdays: [] }).success).toBe(true);
+    expect(CreateOfferInputSchema.safeParse({ ...INPUT, holidays: 'yes' }).success).toBe(false);
+    expect(CreateOfferBodySchema.safeParse({ ...BODY, holidays: true }).success).toBe(true);
+  });
+
   it.each<[string, Record<string, unknown>]>([
     ['a price of 0', { price_cents: 0 }],
     ['a price in fractions of a cent', { price_cents: 700.5 }],
-    ['no weekday', { weekdays: [] }],
     ['a weekday twice', { weekdays: [1, 1] }],
     ['weekday 7', { weekdays: [7] }],
     ['no order type', { order_types: [] }],
@@ -201,7 +213,12 @@ describe('OfferCreatedPayloadSchema', () => {
   };
 
   it('reads the whole starting state: ids, price, days, order types, on/off and entries', () => {
-    expect(OfferCreatedPayloadSchema.parse(START)).toEqual(START);
+    expect(OfferCreatedPayloadSchema.parse({ ...START, holidays: true })).toEqual({
+      ...START,
+      holidays: true,
+    });
+    // Ein Anfangsstand von vor den Feiertagen nennt sie nicht; er galt nicht an Feiertagen.
+    expect(OfferCreatedPayloadSchema.parse(START)).toEqual({ ...START, holidays: false });
     expect(
       OfferCreatedPayloadSchema.safeParse({
         ...START,

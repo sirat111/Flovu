@@ -14,6 +14,7 @@ import {
   OfferActiveChangedPayloadSchema,
   OfferArchivedPayloadSchema,
   OfferCreatedLogPayloadSchema,
+  OfferHolidayEventPayloadSchema,
   OfferUpdatedPayloadSchema,
   type OfferUpdatedPayload,
   MenuIngredientCreatedPayloadSchema,
@@ -116,6 +117,7 @@ interface Wanted {
   readonly choiceGroups: Set<string>;
   readonly choices: Set<string>;
   readonly offers: Set<string>;
+  readonly holidays: Set<string>;
   readonly zones: Set<string>;
   readonly users: Set<string>;
   readonly devices: Set<string>;
@@ -132,6 +134,7 @@ interface Names {
   readonly choiceGroups: ReadonlyMap<string, string | null>;
   readonly choices: ReadonlyMap<string, string | null>;
   readonly offers: ReadonlyMap<string, string | null>;
+  readonly holidays: ReadonlyMap<string, string | null>;
   readonly zones: ReadonlyMap<string, string | null>;
   readonly users: ReadonlyMap<string, string | null>;
   readonly devices: ReadonlyMap<
@@ -588,11 +591,15 @@ function pendingOf(
   }
 }
 
-// Die Angebots-Arten des Protokolls (ADR 0065); der Name kommt beim Lesen aus `offers`.
-type OfferLogEventType = Extract<OwnerLogEventType, `menu_offer.${string}`>;
+// Die Angebots-Arten des Protokolls (ADR 0065) samt Feiertagen; Name und Bezeichnung kommen beim Lesen aus `offers`
+// und `offer_holidays`.
+type OfferLogEventType = Extract<
+  OwnerLogEventType,
+  `menu_offer.${string}` | `offer_holiday.${string}`
+>;
 
 function isOfferLogType(type: OwnerLogEventType): type is OfferLogEventType {
-  return type.startsWith('menu_offer.');
+  return type.startsWith('menu_offer.') || type.startsWith('offer_holiday.');
 }
 
 type OfferEntryRole = OfferUpdatedPayload['items_added'][number]['role'];
@@ -643,6 +650,7 @@ function offerPendingOf(
             : { price: { from_cents: p.price_cents.from, to_cents: p.price_cents.to } }),
           ...(p.weekdays === undefined ? {} : { weekdays: p.weekdays }),
           ...(p.order_types === undefined ? {} : { order_types: p.order_types }),
+          ...(p.holidays === undefined ? {} : { holidays: p.holidays }),
           ...dishCounts(p),
         }));
       });
@@ -655,6 +663,17 @@ function offerPendingOf(
       return read(OfferArchivedPayloadSchema, payload, (p) => {
         const offerName = offer(p.offer_id);
         return calm((n) => ({ type, offer: offerName(n) }));
+      });
+    case 'offer_holiday.added':
+    case 'offer_holiday.removed':
+      // Die Bezeichnung steht nie im Ereignis (ADR 0052); auch ein entfernter Eintrag behaelt sie in `offer_holidays`.
+      return read(OfferHolidayEventPayloadSchema, payload, (p) => {
+        want.holidays.add(p.holiday_id);
+        return calm((n) => ({
+          type,
+          holiday_date: p.holiday_date,
+          label: name(n.holidays, p.holiday_id),
+        }));
       });
   }
 }
@@ -725,6 +744,7 @@ async function namesOf(tx: Tx, want: Wanted): Promise<Names> {
     choices: await namesFrom(tx, sql`select id, name from menu_item_choices`, want.choices),
     // Entfernen heisst archivieren: Auch ein entferntes Angebot behaelt hier seinen Namen.
     offers: await namesFrom(tx, sql`select id, name from offers`, want.offers),
+    holidays: await namesFrom(tx, sql`select id, label as name from offer_holidays`, want.holidays),
     zones: await namesFrom(tx, sql`select id, name from delivery_zones`, want.zones),
     users: await namesFrom(tx, sql`select id, display_name as name from users`, want.users),
     devices: await devicesFrom(tx, want.devices),
@@ -791,6 +811,7 @@ export async function readOwnerLog(tx: Tx, input: ReadOwnerLogInput): Promise<Ow
     choiceGroups: new Set(),
     choices: new Set(),
     offers: new Set(),
+    holidays: new Set(),
     zones: new Set(),
     users: new Set(),
     devices: new Set(),

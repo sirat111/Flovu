@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { OfferItemRole, OrderType } from '@fluvo/schemas';
 import type { Client } from 'pg';
+import { seedUser } from './seed-auth.js';
 
 // Test-Seeds fuer die Speisekarten-Tabellen als Eigentuemer-Rolle (`fluvo_migrator`),
 // Muster wie `seed.ts`: jede Anlage setzt `app.tenant_id` per `set_config(..., true)` auf
@@ -386,14 +387,16 @@ export async function seedDailyPriceOffer(
     readonly categoryId?: string | null;
     readonly sizeId?: string | null;
     readonly archivedAt?: string | null;
+    readonly holidays?: boolean;
   } = {},
 ): Promise<string> {
   const id = overrides.id ?? randomUUID();
   await inTenant(migrator, tenantId, async () => {
     await migrator.query(
       `insert into offers
-         (id, tenant_id, kind, name, price_cents, weekdays, order_types, active, category_id, size_id, archived_at)
-       values ($1, $2, 'daily_price', $3, $4, $5::integer[], $6::text[], $7, $8, $9, $10)`,
+         (id, tenant_id, kind, name, price_cents, weekdays, order_types, active, category_id, size_id, archived_at,
+          holidays)
+       values ($1, $2, 'daily_price', $3, $4, $5::integer[], $6::text[], $7, $8, $9, $10, $11)`,
       [
         id,
         tenantId,
@@ -405,7 +408,53 @@ export async function seedDailyPriceOffer(
         overrides.categoryId ?? null,
         overrides.sizeId ?? null,
         overrides.archivedAt ?? null,
+        overrides.holidays ?? false,
       ],
+    );
+  });
+  return id;
+}
+
+// Der Inhaber des Restaurants (je Restaurant hoechstens einer), sonst ein neu angelegter erfundener.
+async function ownerOf(migrator: Client, tenantId: string): Promise<string> {
+  let owner: string | undefined;
+  await inTenant(migrator, tenantId, async () => {
+    const res = await migrator.query<{ id: string }>(
+      `select id from users where tenant_id = $1 and role = 'owner'`,
+      [tenantId],
+    );
+    owner = res.rows[0]?.id;
+  });
+  return (
+    owner ??
+    seedUser(migrator, tenantId, {
+      role: 'owner',
+      pinHash: null,
+      displayName: 'Inhaber (erfunden)',
+    })
+  );
+}
+
+// Ein Feiertag, an dem Angebote mit Feiertags-Geltung zusaetzlich gelten (ADR 0065, Variante B). Ohne `createdBy` hat
+// ihn der Inhaber des Restaurants eingetragen.
+export async function seedOfferHoliday(
+  migrator: Client,
+  tenantId: string,
+  holiday: {
+    readonly date: string;
+    readonly id?: string;
+    readonly label?: string | null;
+    readonly createdBy?: string;
+    readonly archivedAt?: string | null;
+  },
+): Promise<string> {
+  const id = holiday.id ?? randomUUID();
+  const createdBy = holiday.createdBy ?? (await ownerOf(migrator, tenantId));
+  await inTenant(migrator, tenantId, async () => {
+    await migrator.query(
+      `insert into offer_holidays (id, tenant_id, holiday_date, label, created_by, archived_at)
+       values ($1, $2, $3, $4, $5, $6)`,
+      [id, tenantId, holiday.date, holiday.label ?? null, createdBy, holiday.archivedAt ?? null],
     );
   });
   return id;

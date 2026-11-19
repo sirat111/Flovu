@@ -1,11 +1,12 @@
 import type { OwnerOffer, OwnerOffersResponse } from '@fluvo/schemas';
-import { AlertIcon, MinusIcon, PlusIcon, TickIcon } from '../icons';
+import { AlertIcon, InfoIcon, MinusIcon, PlusIcon, TickIcon } from '../icons';
 import { formatCents } from '../orders/format';
 import { ActButton, EVERY_TAP } from './ActButton';
 import {
   daysLine,
   firstWeekPosition,
   gapNotes,
+  HOLIDAY_HINT,
   notCheaperTitle,
   pickText,
   stateWord,
@@ -91,7 +92,14 @@ export function OfferList({
   onEdit,
   onRemoveUnreadable,
 }: OfferListProps) {
-  const { offers, incomplete } = data;
+  const { offers } = data;
+  // „Kein kommender Feiertag“ ist kein Mangel des Angebots: Es steht als Hinweis an der Karte, nicht als unvollständig.
+  const incomplete = data.incomplete.filter((issue) => issue.problem !== 'no_upcoming_holiday');
+  const waiting = new Set(
+    data.incomplete
+      .filter((issue) => issue.problem === 'no_upcoming_holiday')
+      .map((issue) => issue.offer_id),
+  );
   const withGaps = new Set(incomplete.map((issue) => issue.offer_id));
   const on = offers.filter((offer) => offer.active).length;
   return (
@@ -140,6 +148,7 @@ export function OfferList({
                     .map((issue) => issue.problem),
                   offer,
                 )}
+                waitsForHoliday={waiting.has(offer.id)}
                 why={why}
                 busy={busyId === offer.id}
                 failure={failure?.offerId === offer.id ? failure.text : null}
@@ -200,6 +209,7 @@ function OfferCard({
   idBase,
   offer,
   gaps,
+  waitsForHoliday,
   why,
   busy,
   failure,
@@ -210,6 +220,7 @@ function OfferCard({
   readonly idBase: string;
   readonly offer: OwnerOffer;
   readonly gaps: readonly GapNote[];
+  readonly waitsForHoliday: boolean;
   readonly why: string | null;
   readonly busy: boolean;
   readonly failure: string | null;
@@ -223,10 +234,12 @@ function OfferCard({
   const stateId = `${idBase}-state`;
   const gapId = (index: number) => `${idBase}-gap-${index}`;
   const weakId = `${idBase}-weak`;
+  const holidayId = `${idBase}-holiday`;
   const failureId = `${idBase}-failure`;
   const described = [
     stateId,
     ...gaps.map((_gap, index) => gapId(index)),
+    ...(waitsForHoliday ? [holidayId] : []),
     ...(weak ? [weakId] : []),
     ...(failure === null ? [] : [failureId]),
   ].join(' ');
@@ -267,6 +280,15 @@ function OfferCard({
           note={{ title: `Unvollständig: ${gap.title}`, detail: gap.detail }}
         />
       ))}
+      {waitsForHoliday ? (
+        <div className="note note--info" id={holidayId}>
+          <InfoIcon />
+          <div>
+            <b>{HOLIDAY_HINT.title}</b>
+            <span>{HOLIDAY_HINT.detail}</span>
+          </div>
+        </div>
+      ) : null}
       {weak ? (
         <WarningNote
           id={weakId}

@@ -48,6 +48,8 @@ export type CreateOfferResult =
         | 'not_found'
         // Liste ohne Gericht.
         | 'no_items'
+        // Weder Wochentag noch Feiertag (ADR 0065, Variante B).
+        | 'no_days'
         | 'idempotency_key_reused';
     }
   // Die betroffenen Gerichte, sortiert; leer, wenn die Groesse des Angebots selbst nicht passt.
@@ -70,6 +72,7 @@ function startOf(offerId: string, draft: OfferDraft): OfferCreatedPayload {
     size_id: draft.size_id,
     price_cents: draft.price_cents,
     weekdays: [...draft.weekdays],
+    holidays: draft.holidays,
     order_types: [...draft.order_types],
     active: draft.active,
     items: draft.entries.map((e) => ({
@@ -150,9 +153,10 @@ export async function createOffer(
   const offerId = deps.newId().toLowerCase();
   await tx.execute(sql`
     insert into offers
-      (id, tenant_id, kind, name, price_cents, weekdays, order_types, active, category_id, size_id, created_at)
+      (id, tenant_id, kind, name, price_cents, weekdays, holidays, order_types, active, category_id, size_id,
+       created_at)
     values (${offerId}, ${TENANT}, ${DAILY_PRICE}, ${draft.name}, ${draft.price_cents},
-            array[${paramList(draft.weekdays)}]::integer[],
+            array[${paramList(draft.weekdays)}]::integer[], ${draft.holidays},
             array[${paramList(draft.order_types)}]::text[],
             ${draft.active}, ${draft.category_id}, ${draft.size_id}, ${deps.now()})
   `);

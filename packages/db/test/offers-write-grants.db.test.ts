@@ -193,7 +193,7 @@ describe('offers and offer_items writes by fluvo_app', () => {
   });
 
   it.each<[string, string, string]>([
-    ['no weekday', `weekdays = '{}'`, 'offers_weekdays_ck'],
+    ['no weekday', `weekdays = '{}'`, 'offers_days_ck'],
     ['weekday 7', `weekdays = '{7}'`, 'offers_weekdays_ck'],
     ['no order type', `order_types = '{}'`, 'offers_order_types_ck'],
     ['an unknown order type', `order_types = '{dine_in}'`, 'offers_order_types_ck'],
