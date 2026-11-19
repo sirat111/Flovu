@@ -288,6 +288,11 @@ async function createDeliveryWithManualTotal(
   await page.getByRole('textbox', { name: /^Name/ }).fill(person.name);
   await page.getByRole('combobox', { name: 'Straße', exact: true }).fill('Linienweg (erfunden)');
   await page.getByRole('textbox', { name: /^Hausnummer/ }).fill('7a');
+  // Lieferung mit Straße: „Adresse merken?“ mit Nein beantworten, sonst fragt das Blatt vor dem Anlegen (ADR 0066, FA-05 T3).
+  await page
+    .getByRole('group', { name: 'Adresse merken?' })
+    .getByRole('button', { name: 'Nein' })
+    .click();
   const preview = page.waitForResponse(isPreviewWithPlace);
   await page.getByRole('combobox', { name: 'Zone' }).selectOption({ label: ALTDORF_OPTION });
   const body: unknown = await (await preview).json();
@@ -451,6 +456,11 @@ test.describe('Annahme · Gesamtpreis von Hand', () => {
     await page.getByRole('textbox', { name: /^Name/ }).fill('Preisprobe Lieferung (erfunden)');
     await page.getByRole('combobox', { name: 'Straße', exact: true }).fill('Linienweg (erfunden)');
     await page.getByRole('textbox', { name: /^Hausnummer/ }).fill('7a');
+    // Lieferung mit Straße: „Adresse merken?“ mit Nein beantworten, sonst fragt das Blatt vor dem Anlegen (ADR 0066, FA-05 T3).
+    await page
+      .getByRole('group', { name: 'Adresse merken?' })
+      .getByRole('button', { name: 'Nein' })
+      .click();
     const preview = page.waitForResponse(isPreviewWithPlace);
     await page.getByRole('combobox', { name: 'Zone' }).selectOption({ label: ALTDORF_OPTION });
     const body: unknown = await (await preview).json();

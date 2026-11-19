@@ -208,6 +208,11 @@ test.describe('Annahme · Tipp-Schutz auf dem Tablet', () => {
     await page.getByRole('textbox', { name: /^Name/ }).fill(name);
     await streetBox(page).fill('Linienweg (erfunden)');
     await page.getByRole('textbox', { name: /^Hausnummer/ }).fill('7a');
+    // Lieferung mit Straße: „Adresse merken?“ mit Nein beantworten, sonst nennt das Blatt auch die offene Frage (ADR 0066, FA-05 T3).
+    await page
+      .getByRole('group', { name: 'Adresse merken?' })
+      .getByRole('button', { name: 'Nein' })
+      .click();
     const preview = page.waitForResponse(isPreviewWithPlace);
     await placeField(page).selectOption({ label: ALTDORF_OPTION });
     await preview;
@@ -277,6 +282,11 @@ test.describe('Annahme · Tipp-Schutz auf dem Tablet', () => {
     await page.getByRole('textbox', { name: /^Name/ }).fill('Tastaturprobe Blatt (erfunden)');
     await streetBox(page).fill('Linienweg (erfunden)');
     await page.getByRole('textbox', { name: /^Hausnummer/ }).fill('7a');
+    // Lieferung mit Straße: „Adresse merken?“ mit Nein beantworten, sonst nennt das Blatt auch die offene Frage (ADR 0066, FA-05 T3).
+    await page
+      .getByRole('group', { name: 'Adresse merken?' })
+      .getByRole('button', { name: 'Nein' })
+      .click();
     const preview = page.waitForResponse(isPreviewWithPlace);
     await placeField(page).selectOption({ label: ALTDORF_OPTION });
     await preview;
