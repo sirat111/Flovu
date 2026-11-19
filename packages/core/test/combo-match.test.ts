@@ -807,6 +807,114 @@ describe('suggestCombos', () => {
     }
   });
 
+  it('keeps the places a narrow part needs when a general part prefers other positions', () => {
+    // „Beliebige Pizza x 2" und „nur Margherita x 1" ueberschneiden sich in der Margherita (Menge 3). Je Bestandteil
+    // zaehlen nur seine drei besten Plaetze: Die beliebige Pizza nimmt Salami, 1050 und 1000, die Margherita ihre drei
+    // Stuecke; 950 faellt weg.
+    const onlyMargherita = combo({ price_cents: 2500, parts: [pizzas(2), dish(margherita)] });
+    const pizza = (index: number, price: number) =>
+      position({ ...margherita, item_id: `item-pizza-${index}`, price_cents: price });
+    const cheapMargherita = [
+      position({ ...margherita, price_cents: 800 }, { quantity: 3 }),
+      position(salami),
+      pizza(2, 1050),
+      pizza(3, 1000),
+      pizza(4, 950),
+    ];
+    // 800 + 1100 + 1050 = 2950. Danach nimmt die beliebige Pizza 1000 und 950 zu einer weiteren Margherita:
+    // 800 + 1000 + 950 = 2750. Die letzte Margherita allein fuellt keine Kombi mehr.
+    expect(
+      suggestCombos([onlyMargherita], cheapMargherita, MONDAY, allocateByListPrice),
+    ).toMatchObject([
+      { item_indexes: [0, 1, 2], needs_split: true, regular_total_cents: 2950, saving_cents: 450 },
+      { item_indexes: [0, 3, 4], needs_split: true, regular_total_cents: 2750, saving_cents: 250 },
+    ]);
+
+    // Ist die Margherita die teuerste Pizza, sind ihre drei Stuecke die besten Plaetze beider Bestandteile; alle
+    // anderen fallen weg, und die Kombi nimmt alle drei: 3 x 1200 = 3600. Ohne Margherita passt keine zweite.
+    const dearMargherita = [
+      position({ ...margherita, price_cents: 1200 }, { quantity: 3 }),
+      position(salami),
+      pizza(2, 1050),
+      pizza(3, 1000),
+      pizza(4, 950),
+      pizza(5, 900),
+    ];
+    expect(
+      suggestCombos(
+        [combo({ price_cents: 3000, parts: [pizzas(2), dish(margherita)] })],
+        dearMargherita,
+        MONDAY,
+        allocateByListPrice,
+      ),
+    ).toMatchObject([
+      { item_indexes: [0, 0, 0], needs_split: true, regular_total_cents: 3600, saving_cents: 600 },
+    ]);
+  });
+
+  it('handles twenty combos of twenty pieces on fifty positions of 99 pieces each', () => {
+    const pizzaRange = Array.from({ length: 50 }, (_, index) =>
+      position(
+        { ...margherita, item_id: `item-pizza-${index}`, price_cents: 800 + index },
+        { quantity: 99 },
+      ),
+    );
+    const offers = Array.from({ length: 20 }, (_, index) =>
+      combo({
+        id: `offer-${String(index).padStart(2, '0')}`,
+        name: 'Zwanzig Pizzen',
+        price_cents: 12000 + index,
+        parts: [pizzas(20, { count: 2, names: ['Schinken', 'Pilze'] })],
+      }),
+    );
+    const suggestions = suggestCombos(offers, pizzaRange, MONDAY, allocateByListPrice);
+    const twenty = (index: number) => Array.from({ length: 20 }, () => index);
+    // Immer die guenstigste Kombi auf den teuersten freien Pizzen: viermal 20 x 849, dann die letzten 19 dieser Pizza
+    // mit einer zu 848, viermal 20 x 848, dann die letzten 18 mit zwei zu 847.
+    expect(
+      suggestions.map((s) => [s.offer_id, s.item_indexes, s.needs_split, s.saving_cents]),
+    ).toEqual([
+      ...Array.from({ length: 4 }, () => ['offer-00', twenty(49), true, 20 * 849 - 12000]),
+      ['offer-00', [48, ...twenty(49).slice(1)], true, 19 * 849 + 848 - 12000],
+      ...Array.from({ length: 4 }, () => ['offer-00', twenty(48), true, 20 * 848 - 12000]),
+      ['offer-00', [47, 47, ...twenty(48).slice(2)], true, 18 * 848 + 2 * 847 - 12000],
+    ]);
+  });
+
+  it('still suggests a combo of twenty different parts on positions of 99 pieces each', () => {
+    const dishes = Array.from({ length: 20 }, (_, index) => ({
+      ...salad,
+      item_id: `item-dish-${index}`,
+      price_cents: 800 + index,
+    }));
+    const positions = [
+      ...dishes.map((target) => position(target, { quantity: 99 })),
+      ...Array.from({ length: 30 }, () => position(water, { quantity: 99 })),
+    ];
+    const offers = Array.from({ length: 20 }, (_, index) =>
+      combo({
+        id: `offer-${String(index).padStart(2, '0')}`,
+        name: 'Zwanzig Gerichte',
+        price_cents: 15000 + index,
+        parts: dishes.map((target) => dish(target)),
+      }),
+    );
+    const suggestions = suggestCombos(offers, positions, MONDAY, allocateByListPrice);
+    // Je Gericht ein Stueck; 800 + 801 + ... + 819 = 16190.
+    expect(suggestions).toHaveLength(MAX_COMBO_SUGGESTIONS);
+    for (const suggestion of suggestions) {
+      expect(suggestion).toEqual({
+        offer_id: 'offer-00',
+        name: 'Zwanzig Gerichte',
+        item_indexes: dishes.map((_, index) => index),
+        needs_split: true,
+        combo_total_cents: 15000,
+        regular_total_cents: 16190,
+        saving_cents: 1190,
+      });
+    }
+  });
+
   it('skips a combo whose pieces cannot be priced', () => {
     const negative = [
       position(margherita, { options: [{ name: 'Pilze', surcharge_cents: -1, sort_order: 1 }] }),

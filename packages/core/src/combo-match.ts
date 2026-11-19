@@ -1,4 +1,11 @@
-import { MAX_COMBO_PIECES, type Cents, type ComboOffer, type ComboPart } from '@fluvo/schemas';
+import {
+  MAX_COMBO_PIECES,
+  MAX_COMBO_SUGGESTIONS,
+  type Cents,
+  type ComboOffer,
+  type ComboPart,
+  type ComboSuggestion,
+} from '@fluvo/schemas';
 import {
   allocateComboPrice,
   isCents,
@@ -33,8 +40,8 @@ const includedToppingsOf = (part: ComboPart): IncludedToppings => ({
   names: part.included_toppings,
 });
 
-// Hoechstens so viele Vorschlaege je Bestellung; haelt die Rechnung auch bei grossen Mengen kurz.
-export const MAX_COMBO_SUGGESTIONS = 10;
+// Die Grenze der Vorschlaege steht im Antwort-Schema der Vorschau (eine Definition).
+export { MAX_COMBO_SUGGESTIONS };
 
 // Geschaeftstag und Bestellart der Bestellung (Punkt 5) und ob der Tag ein eingetragener Feiertag ist.
 export type ComboDay = Pick<OfferPricing, 'on' | 'is_holiday'>;
@@ -88,18 +95,11 @@ export type ComboPrice =
   | { readonly ok: true; readonly effect: 'not_cheaper' }
   | { readonly ok: false; readonly error: ComboAllocationError | ComboPricingError };
 
-// `item_indexes` je Stueck eine Stelle, aufsteigend; eine Position mit mehreren Stuecken steht so oft darin, wie die
-// Kombi Stuecke von ihr nimmt. `needs_split`: Eine benutzte Position hat Menge > 1 und muss erst in Positionen mit
-// Menge 1 aufgeteilt werden, bevor die Kombi gewaehlt werden kann; ohne Aufteilung ist `item_indexes` die Wahl.
-export interface ComboSuggestion {
-  readonly offer_id: string;
-  readonly name: string;
-  readonly item_indexes: readonly number[];
-  readonly needs_split: boolean;
-  readonly combo_total_cents: Cents;
-  readonly regular_total_cents: Cents;
-  readonly saving_cents: Cents;
-}
+// Die Form eines Vorschlags kommt aus dem Antwort-Schema der Vorschau (eine Definition). `item_indexes` je Stueck eine
+// Stelle, aufsteigend; eine Position mit mehreren Stuecken steht so oft darin, wie die Kombi Stuecke von ihr nimmt.
+// `needs_split`: Eine benutzte Position hat Menge > 1 und muss erst in Positionen mit Menge 1 aufgeteilt werden,
+// bevor die Kombi gewaehlt werden kann; ohne Aufteilung ist `item_indexes` die Wahl.
+export type { ComboSuggestion };
 
 function present<T>(value: T | undefined, message: string): T {
   if (value === undefined) throw new Error(message);
@@ -136,11 +136,13 @@ function piecesOf(offer: ComboOffer): Pieces {
 }
 
 // Ein Platz fuer ein Stueck: eine Position mit Menge 1 ist ein Platz, eine mit Menge n bis zu n Plaetze. `split`: die
-// Position muss vor der Wahl aufgeteilt werden.
+// Position muss vor der Wahl aufgeteilt werden. `rank`: die Platz-Nummer in der Reihenfolge der Positionen; sie bleibt,
+// auch wenn die Zuordnung nur einen Teil der Plaetze ansieht (`bestSlots`).
 interface Slot {
   readonly item_index: number;
   readonly position: ComboPosition;
   readonly split: boolean;
+  readonly rank: number;
 }
 
 interface Placement {
@@ -173,6 +175,21 @@ function savingCost(position: ComboPosition, part: ComboPart): SavingCost {
   const priced = priceComboLine(comboLineInput(position, part, 0));
   if (!priced.ok) return priced;
   return { ok: true, cents: priced.piece_total_cents - effectiveUnitPriceCents(position.line) };
+}
+
+// `savingCost` je Bestandteil und Position, einmal gerechnet: Er haengt nur von beiden ab, nicht von den noch freien
+// Stuecken, und der Vorschlag fragt ihn ueber alle Runden immer wieder.
+type CostOf = (part: ComboPart, position: ComboPosition) => SavingCost;
+
+function memoizedCosts(): CostOf {
+  const costs = new Map<ComboPart, Map<ComboPosition, SavingCost>>();
+  return (part, position) => {
+    const byPosition = costs.get(part) ?? new Map<ComboPosition, SavingCost>();
+    costs.set(part, byPosition);
+    const cost = byPosition.get(position) ?? savingCost(position, part);
+    byPosition.set(position, cost);
+    return cost;
+  };
 }
 
 // Wonach zuerst zugeordnet wird: `saving` nach der Ersparnis; `list_price` nach der hoechsten Summe der Kartenpreise
@@ -258,23 +275,24 @@ function assignPieces(
   slots: readonly Slot[],
   by: AssignBy,
   orderParts: boolean,
+  costOf: CostOf,
 ): Assignment {
   if (pieces.length === 0 || slots.length < pieces.length) return { ok: false, error: 'mismatch' };
   const n = BigInt(pieces.length);
-  const m = BigInt(slots.length);
+  const m = BigInt(Math.max(...slots.map((slot) => slot.rank)) + 1);
   // Je Platz eine Ziffer: der Teil-Index zur Basis der Teil-Zahl, fruehere Plaetze an hoeheren Stellen.
   const partBase = BigInt(Math.max(...pieces.map((piece) => piece.part_index)) + 1);
   const rankScale = orderParts ? partBase ** m : 1n;
   const splitScale = (n * m + 1n) * rankScale;
   // Alle Gleichstands-Stufen zusammen bleiben unter `tieScale`.
   const tieScale = (n + 1n) * splitScale;
-  const costs = new Map<string, SavingCost>();
   const allowed: boolean[][] = [];
   const cells: { primary: bigint; secondary: bigint; tie: bigint }[][] = [];
   for (const piece of pieces) {
     const allowedRow: boolean[] = [];
     const row: { primary: bigint; secondary: bigint; tie: bigint }[] = [];
-    for (const [rank, slot] of slots.entries()) {
+    for (const slot of slots) {
+      const { rank } = slot;
       const covered = selectionCovers(piece.part, slot.position.target);
       allowedRow.push(covered);
       if (!covered) {
@@ -286,9 +304,7 @@ function assignPieces(
       if (!isCents(position.line.unit_price_cents) || !isCents(position.target.price_cents)) {
         return { ok: false, error: 'invalid_amount' };
       }
-      const key = `${piece.part_index}/${slot.item_index}`;
-      const cost = costs.get(key) ?? savingCost(position, piece.part);
-      costs.set(key, cost);
+      const cost = costOf(piece.part, position);
       if (!cost.ok) return cost;
       const partDigit = orderParts
         ? BigInt(piece.part_index) * partBase ** (m - 1n - BigInt(rank))
@@ -346,9 +362,10 @@ export function matchCombo(
   if (itemIndexes.length > MAX_COMBO_PIECES) return { ok: false, error: 'mismatch' };
   const sorted = [...itemIndexes].sort((a, b) => a - b);
   // Eine Stelle ausserhalb der Bestellung (auch negativ oder gebrochen) findet keine Position.
-  const slots = sorted.flatMap((item_index) => {
+  // Ohne fehlende Position ist die Platz-Nummer die Stelle in `sorted`.
+  const slots = sorted.flatMap((item_index, rank) => {
     const position = positions[item_index];
-    return position === undefined ? [] : [{ item_index, position, split: false }];
+    return position === undefined ? [] : [{ item_index, position, split: false, rank }];
   });
   if (slots.length !== sorted.length) return { ok: false, error: 'position_unknown' };
   if (new Set(sorted).size !== sorted.length) return { ok: false, error: 'position_used_twice' };
@@ -358,7 +375,7 @@ export function matchCombo(
   const pieces = piecesOf(offer);
   if (!pieces.ok) return pieces;
   if (pieces.pieces.length !== slots.length) return { ok: false, error: 'mismatch' };
-  const assigned = assignPieces(pieces.pieces, slots, 'saving', true);
+  const assigned = assignPieces(pieces.pieces, slots, 'saving', true, memoizedCosts());
   if (!assigned.ok) return assigned;
   return {
     ok: true,
@@ -455,6 +472,82 @@ function coversPosition(offer: ComboOffer, position: ComboPosition): boolean {
   return offer.parts.some((part) => selectionCovers(part, position.target));
 }
 
+type SlotChoice =
+  | { readonly ok: true; readonly slots: readonly Slot[] }
+  | { readonly ok: false; readonly error: 'invalid_amount' | ComboPricingError };
+
+// Hoechstens so viele Plaetze sieht eine Zuordnung des Vorschlags an. Die Zuordnung rechnet etwa Stuecke mal Stuecke
+// mal Plaetze; `bestSlots` beschraenkt die Plaetze ohne Verlust auf (Zahl der Bestandteile) x (Zahl der Stuecke), bei
+// zwanzig verschiedenen Bestandteilen also bis zu 400. Die Grenze haelt jede Zuordnung unabhaengig von der Form der
+// Kombi klein. Bis (Zahl der Bestandteile) x (Zahl der Stuecke) <= 40 greift sie nie, etwa bei „2 Pizzen, Salat, Cola"
+// (3 x 4) oder „20 Pizzen" (1 x 20). Nur bei groesseren Kombis kann ein Vorschlag fehlen oder weniger sparen als
+// moeglich; gewaehlt wird ohnehin ausdruecklich, und die Wahl (`matchCombo`) prueft der Server ohne diese Grenze.
+const MAX_COMBO_SUGGESTION_SLOTS = 2 * MAX_COMBO_PIECES;
+
+// Welche Plaetze die Zuordnung nach `by` ansehen muss. Jeder Bestandteil ordnet seine Plaetze wie `assignPieces`
+// (Kosten-Stufen, dann Aufteilung, dann Platz-Nummer). Reihum nimmt jedes Stueck den besten noch nicht genommenen
+// Platz seines Bestandteils, bis von jedem Bestandteil so viele beste Plaetze in der Auswahl liegen, wie die Kombi
+// Stuecke hat, oder `MAX_COMBO_SUGGESTION_SLOTS` erreicht ist. Ohne die Grenze aendert das die Zuordnung nicht: Laege
+// ein Stueck auf einem schlechteren Platz, waere einer dieser besten frei (die uebrigen Stuecke belegen hoechstens
+// einen weniger), und der Wechsel dorthin waere billiger. Die erste Runde gibt jedem Stueck einen eigenen Platz, solange
+// sein Bestandteil noch einen hat. Ein ungueltiger Betrag auf irgendeinem abgedeckten Paar scheitert wie in
+// `assignPieces`. Nur fuer den Vorschlag (`assignPieces` mit `orderParts = false`): Mit `orderParts` haengt die letzte
+// Gleichstands-Stufe an der Ziffer je Platz und damit an der Zahl der Plaetze, das Tauschargument traegt dort nicht.
+// `matchCombo` nutzt diese Auswahl darum nie; es sieht ohnehin nur die gewaehlten Positionen.
+function bestSlots(
+  pieces: readonly Piece[],
+  slots: readonly Slot[],
+  by: AssignBy,
+  costOf: CostOf,
+): SlotChoice {
+  const byPosition = new Map<number, Slot[]>();
+  for (const slot of slots) {
+    const group = byPosition.get(slot.item_index);
+    if (group === undefined) byPosition.set(slot.item_index, [slot]);
+    else group.push(slot);
+  }
+  // Je Bestandteil seine Plaetze vom besten an; gleiche Stuecke teilen sich die Liste und ihren Zeiger.
+  const ranked = new Map<number, { readonly slots: readonly Slot[]; next: number }>();
+  for (const { part_index, part } of pieces) {
+    if (ranked.has(part_index)) continue;
+    const candidates: { readonly slots: readonly Slot[]; readonly key: readonly number[] }[] = [];
+    for (const group of byPosition.values()) {
+      const { position, split, rank } = at(group, 0);
+      if (!selectionCovers(part, position.target)) continue;
+      if (!isCents(position.line.unit_price_cents) || !isCents(position.target.price_cents)) {
+        return { ok: false, error: 'invalid_amount' };
+      }
+      const cost = costOf(part, position);
+      if (!cost.ok) return cost;
+      const primary = by === 'saving' ? cost.cents : -position.target.price_cents;
+      const secondary = by === 'saving' ? 0 : cost.cents;
+      candidates.push({ slots: group, key: [primary, secondary, split ? 1 : 0, rank] });
+    }
+    candidates.sort((a, b) => {
+      for (const [index, value] of a.key.entries()) {
+        const difference = value - at(b.key, index);
+        if (difference !== 0) return difference;
+      }
+      return 0;
+    });
+    ranked.set(part_index, { slots: candidates.flatMap((c) => c.slots), next: 0 });
+  }
+  const keep = new Set<number>();
+  for (let round = 0; round < pieces.length; round++) {
+    for (const piece of pieces) {
+      if (keep.size === MAX_COMBO_SUGGESTION_SLOTS) break;
+      const list = present(ranked.get(piece.part_index), 'bestSlots: part without a list');
+      while (list.next < list.slots.length && keep.has(at(list.slots, list.next).rank)) list.next++;
+      // Liegen seine so vielen besten Plaetze, wie die Kombi Stuecke hat, schon alle in der Auswahl, ist der
+      // Bestandteil fertig.
+      if (list.next < Math.min(list.slots.length, pieces.length)) {
+        keep.add(at(list.slots, list.next).rank);
+      }
+    }
+  }
+  return { ok: true, slots: slots.filter((slot) => keep.has(slot.rank)) };
+}
+
 // Eine Auswahl nach `by`: der Vorschlag, `null` ohne Ersparnis oder ohne passende Auswahl, oder `not_effective`,
 // wenn der Kombipreis fuer diese Auswahl nicht unter ihren Kartenpreisen liegt.
 function suggestionBy(
@@ -464,8 +557,11 @@ function suggestionBy(
   slots: readonly Slot[],
   by: AssignBy,
   strategy: ComboAllocationStrategy,
+  costOf: CostOf,
 ): ComboSuggestion | 'not_effective' | null {
-  const assigned = assignPieces(pieces, slots, by, false);
+  const candidates = bestSlots(pieces, slots, by, costOf);
+  if (!candidates.ok) return null;
+  const assigned = assignPieces(pieces, candidates.slots, by, false, costOf);
   if (!assigned.ok) return null;
   const chosen = assigned.placements.map((p) => ({
     item_index: p.slot.item_index,
@@ -497,21 +593,32 @@ function suggestionFor(
   positions: readonly ComboPosition[],
   remaining: readonly number[],
   strategy: ComboAllocationStrategy,
+  costOf: CostOf,
 ): ComboSuggestion | null {
   const pieces = piecesOf(offer);
   if (!pieces.ok) return null;
-  const slots = positions.flatMap((position, item_index) =>
-    coversPosition(offer, position)
-      ? Array.from({ length: Math.min(at(remaining, item_index), pieces.pieces.length) }, () => ({
-          item_index,
-          position,
-          split: position.line.quantity !== 1,
-        }))
-      : [],
-  );
-  const cheapest = suggestionBy(offer, positions, pieces.pieces, slots, 'saving', strategy);
+  const slots = positions
+    .flatMap((position, item_index) =>
+      coversPosition(offer, position)
+        ? Array.from({ length: Math.min(at(remaining, item_index), pieces.pieces.length) }, () => ({
+            item_index,
+            position,
+            split: position.line.quantity !== 1,
+          }))
+        : [],
+    )
+    .map((slot, rank) => ({ ...slot, rank }));
+  const cheapest = suggestionBy(offer, positions, pieces.pieces, slots, 'saving', strategy, costOf);
   if (cheapest !== 'not_effective') return cheapest;
-  const highest = suggestionBy(offer, positions, pieces.pieces, slots, 'list_price', strategy);
+  const highest = suggestionBy(
+    offer,
+    positions,
+    pieces.pieces,
+    slots,
+    'list_price',
+    strategy,
+    costOf,
+  );
   return highest === 'not_effective' ? null : highest;
 }
 
@@ -529,8 +636,9 @@ export function suggestCombos(
 ): readonly ComboSuggestion[] {
   const valid = offers.filter((offer) => offerUnavailability(offer, day) === null);
   const remaining = positions.map((position) => position.line.quantity);
+  const costOf = memoizedCosts();
   const current = new Map(
-    valid.map((offer) => [offer, suggestionFor(offer, positions, remaining, strategy)]),
+    valid.map((offer) => [offer, suggestionFor(offer, positions, remaining, strategy, costOf)]),
   );
   const suggestions: ComboSuggestion[] = [];
   while (suggestions.length < MAX_COMBO_SUGGESTIONS) {
@@ -543,7 +651,7 @@ export function suggestCombos(
     const touched = best.item_indexes.map((index) => at(positions, index));
     for (const offer of current.keys()) {
       if (touched.some((position) => coversPosition(offer, position))) {
-        current.set(offer, suggestionFor(offer, positions, remaining, strategy));
+        current.set(offer, suggestionFor(offer, positions, remaining, strategy, costOf));
       }
     }
   }

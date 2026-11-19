@@ -114,6 +114,7 @@ describe('nextOpeningKnown — what stands while nothing new is known', () => {
       },
       verdict: { ok: false as const, error: 'closed' as const },
       contact_name_expected: false,
+      combo_suggestions: [],
       time: {
         now: { open: false as const, reopens_at },
         raster_minutes: [],
@@ -134,6 +135,7 @@ describe('nextOpeningKnown — what stands while nothing new is known', () => {
       },
       verdict: { ok: false as const, error: 'not_found' as const },
       contact_name_expected: false,
+      combo_suggestions: [],
       time: {
         now: { open: true as const },
         raster_minutes: [],

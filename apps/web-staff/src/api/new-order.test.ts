@@ -116,6 +116,7 @@ const PREVIEW: OrderPreviewResponse = OrderPreviewResponseSchema.parse({
   },
   verdict: { ok: true },
   contact_name_expected: true,
+  combo_suggestions: [],
   time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
   manual_total: null,
 });
@@ -195,6 +196,26 @@ describe('new-order API: previewOrder', () => {
     expect(await api.previewOrder(DRAFT)).toEqual({ status: 'ok', preview: PREVIEW });
   });
 
+  it('reicht eine Vorschau mit Kombi-Vorschlag unverändert durch', async () => {
+    const withSuggestion = {
+      ...PREVIEW,
+      combo_suggestions: [
+        {
+          offer_id: '0f0f0f0f-0f0f-4f0f-8f0f-000000000031',
+          name: 'Zwei Pizzen (erfunden)',
+          item_indexes: [0, 0],
+          needs_split: true,
+          combo_total_cents: 2000,
+          regular_total_cents: 2300,
+          saving_cents: 300,
+        },
+      ],
+    };
+    const api = createNewOrderApi(stubFetch(() => jsonResponse(200, withSuggestion)).fetchImpl);
+
+    expect(await api.previewOrder(DRAFT)).toEqual({ status: 'ok', preview: withSuggestion });
+  });
+
   it('macht aus einer Vorschau, die sich selbst widerspricht, `error` statt einer Summe', async () => {
     // „angenommen“ ohne Summe: verletzt das Antwort-Schema.
     const contradicting = {
@@ -206,6 +227,7 @@ describe('new-order API: previewOrder', () => {
       },
       verdict: { ok: true },
       contact_name_expected: false,
+      combo_suggestions: [],
       time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
       manual_total: null,
     };
