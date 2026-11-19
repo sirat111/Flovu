@@ -3,9 +3,10 @@
 import { randomBytes as cryptoRandomBytes } from 'node:crypto';
 import { withoutDockerOverrides } from '../image-check/docker.mjs';
 
-// Was gegen die Wegwerf-Datenbank laufen darf: die Prüfkette (Standard) oder eine Vorführung, die keine
-// Umgebungsdatei liest (Meldeweg, Tagespreis-Angebote).
-export const THROWAWAY_SCRIPTS = ['check', 'demo:meldeweg', 'demo:angebote'];
+// Was gegen die Wegwerf-Datenbank laufen darf: die Prüfkette (Standard), eine Vorführung, die keine
+// Umgebungsdatei liest (Meldeweg, Tagespreis-Angebote), oder die Ende-zu-Ende-Tests (Testdaten und Server
+// ohne Umgebungsdatei, Playwright wählt den Start über FLOVU_TEST_ENV_SOURCE).
+export const THROWAWAY_SCRIPTS = ['check', 'demo:meldeweg', 'demo:angebote', 'test:e2e'];
 
 /** Das pnpm-Skript aus den Aufruf-Argumenten; nur Werte aus der Liste, sonst `null`. */
 export function scriptFromArgs(args) {

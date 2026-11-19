@@ -1,9 +1,20 @@
 import { defineConfig, devices } from '@playwright/test';
 import { e2ePortFrom } from './tools/e2e/e2e-port.js';
 import { assertNoLegacyEnv } from './tools/legacy-env/legacy-env.mjs';
+// Quelle der Wahrheit für das Merkmal; das Werkzeug (throwaway-db.mjs) hält eine abgeglichene Kopie.
+import {
+  ENV_SOURCE_FLAG,
+  ENV_SOURCE_FLAG_VALUE,
+} from './packages/db/test/helpers/test-env-source.js';
 
 // Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
 assertNoLegacyEnv(process.env);
+
+// In einem Arbeitsordner ohne `.env` kommt die ganze Umgebung aus `pnpm check:throwaway`
+// (`pnpm test:e2e:throwaway`); dann startet Playwright Testdaten und Server ohne `--env-file`.
+// Ohne das Merkmal bleibt alles wie bisher: Start gegen die gemeinsame Datenbank mit `.env`.
+const fromEnvironment = process.env[ENV_SOURCE_FLAG] === ENV_SOURCE_FLAG_VALUE;
+const serveCommand = fromEnvironment ? 'pnpm serve:e2e:env' : 'pnpm serve:e2e';
 
 // ADR 0035 D8: Playwright gegen den echten Server ohne TLS auf 127.0.0.1 (Chromium
 // behandelt Loopback als sicheren Kontext -> Secure-Cookie + Service Worker). Nur Chromium.
@@ -30,7 +41,7 @@ export default defineConfig({
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
-    command: 'pnpm serve:e2e',
+    command: serveCommand,
     url: BASE_URL,
     // Nie einen laufenden Server mitbenutzen: der koennte mit TLS oder anderen Daten laufen.
     reuseExistingServer: false,
