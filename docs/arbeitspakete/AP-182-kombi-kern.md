@@ -1,14 +1,14 @@
 # AP-182 · Angebote S4: Kombi im Kern
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-11-19 · **Zuletzt geändert:** 2026-11-19
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-18 („mach die anderen Scheiben auch“), Start am 2026-11-19 („ja fang damit an“)
-- **Phase:** Testen zuerst
+- **Phase:** —
 - **Rang:** 2.939915 — Nutzen: Kombis wie „2 Pizzen, Salat, Cola“ rechnet der Server richtig statt „Gesamtpreis von Hand“
 - **Epic:** AP-175
-- **In Arbeit seit:** 2026-11-19 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-19 · **Fertig am:** 2026-11-19
 
 ## Ziel
 
@@ -48,14 +48,14 @@ Der Kern kennt Kombi-Angebote: Bestandteile, Gesamtpreis, inklusive Beläge. Die
 
 ## Abnahmekriterien
 
-- [ ] Kombi-Angebote mit Bestandteilen und Gesamtpreis lassen sich über Kern-Befehle anlegen und ändern; falsche Eingaben werden mit Grund abgelehnt
-- [ ] Die Vorschau schlägt passende Kombis vor (deterministisch, kein LLM); ohne ausdrückliche Wahl ändert sich kein Preis
-- [ ] Gewählt wird nur mit Angebots-ID und Zuordnung der Positionen, nie mit einem Betrag; der Server prüft Bestandteile, Geltung und Bestellart
-- [ ] Die Summe der verteilten Zeilenpreise ist exakt der Kombipreis; Extras, Mehr-Beläge und Ausgleich kommen je Bestandteil dazu
-- [ ] Die Gruppe ist eingefroren (Name, Angebots-ID, Kombipreis, Summe der Kartenpreise); beim Ändern nur als Ganzes übernehmbar oder auflösbar
-- [ ] Vorschau, `createOrder` und `amendOrder` rechnen identisch
-- [ ] Zwei-Tenant-Test je neuer Tabelle, Abfrage und Befehl
-- [ ] `pnpm check` grün; Vorführ-Skript ergänzt
+- [x] Kombi-Angebote mit Bestandteilen und Gesamtpreis lassen sich über Kern-Befehle anlegen und ändern; falsche Eingaben werden mit Grund abgelehnt
+- [x] Die Vorschau schlägt passende Kombis vor (deterministisch, kein LLM); ohne ausdrückliche Wahl ändert sich kein Preis
+- [x] Gewählt wird nur mit Angebots-ID und Zuordnung der Positionen, nie mit einem Betrag; der Server prüft Bestandteile, Geltung und Bestellart
+- [x] Die Summe der verteilten Zeilenpreise ist exakt der Kombipreis; Extras, Mehr-Beläge und Ausgleich kommen je Bestandteil dazu
+- [x] Die Gruppe ist eingefroren (Name, Angebots-ID, Kombipreis, Summe der Kartenpreise); beim Ändern nur als Ganzes übernehmbar oder auflösbar
+- [x] Vorschau, `createOrder` und `amendOrder` rechnen identisch
+- [x] Zwei-Tenant-Test je neuer Tabelle, Abfrage und Befehl
+- [x] `pnpm check` grün; Vorführ-Skript ergänzt
 
 ## Team
 
@@ -125,12 +125,16 @@ Mitzunehmen aus der Prüfung von Schritt 9:
 ## Arbeitszyklus
 
 - [x] 1 · Planen — Plan vom `planner`, offene Geschäftsregeln von Sirat am 2026-11-19 beantwortet; Sirat am 2026-11-18: Scheiben ohne Planfreigabe bauen
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 2 · Testen zuerst — je Schritt durch `tdd-guide`, neue Tests zuerst rot aus fachlichem Grund
+- [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
+- [x] 4 · Prüfen — je Schritt `code-reviewer`, `tenant-isolation-guard`, dazu `type-design-analyzer`, `database-reviewer`, `compliance-guard` (ohne Vorwissen), Blocker: keine
+- [x] 5 · Verifizieren — `pnpm check` je PR grün (lokal und CI), keine neue Abhängigkeit
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung (`pnpm demo:angebote:throwaway`, Abschnitte 41–47) bestätigt am 2026-11-19
 
 ## Braucht von Sirat
 
-- Vorführung am Ende des Pakets.
+- Vor echtem Kombi-Betrieb: Q91 (Verteilung des Kombipreises, Steuerberaterin) und Q92 (Preisangabe, Anwalt).
+
+## Ergebnis
+
+Gemergt als #224, #226, #228, #230, #233, #234, #235, #236 (Migrationen 0045, 0046). Kern, Datenbank, Vorschlag, Wahl, Ändern, Detail, Bon, Notbetrieb-Stand und Ereignisse kennen Kombis; Sirat hat die Vorführung am 2026-11-19 bestätigt. Offen: Oberflächen für Inhaber (S5) und Annahme (S6), siehe „Mitzunehmen“.
