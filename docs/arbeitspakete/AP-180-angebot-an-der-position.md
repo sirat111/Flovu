@@ -1,14 +1,14 @@
 # AP-180 · Angebote S3: Angebot an der Position zeigen
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-11-18 · **Zuletzt geändert:** 2026-11-18
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-18 · **Zuletzt geändert:** 2026-11-19
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-18 („Ja, weiterbauen“)
-- **Phase:** Vorführen und Sichern
+- **Phase:** —
 - **Rang:** 2.939913 — Nutzen: die Annahme kann den Preis erklären, der Bon nennt das Angebot; hängt an AP-179
 - **Epic:** AP-175
-- **In Arbeit seit:** 2026-11-18 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-18 · **Fertig am:** 2026-11-19
 
 ## Ziel
 
@@ -26,14 +26,14 @@ Der Kern friert Angebotsname und Kartenpreis schon auf der Position ein (ADR 006
 
 ## Abnahmekriterien
 
-- [ ] Am Angebotstag zeigt der Bestellzettel (Anlegen und Ändern) Angebotsname, Angebotspreis und Kartenpreis je Position, alles vom Server; sonst nichts davon
-- [ ] Bestelldetail (Annahme, Inhaber, Heute) und Bon zeigen den eingefrorenen Stand, auch nach Umbenennen, Ausschalten oder Entfernen des Angebots
-- [ ] Vorschau und angelegte Bestellung nennen dasselbe Angebot und denselben Betrag
-- [ ] Beim Ändern behält eine unberührte Position ihr Angebot, auch wenn es inzwischen aus ist
-- [ ] Der Notbetrieb-Stand zeigt den Angebotsnamen; ein alter Stand wird einmal verworfen
-- [ ] Die Liste der Angebote sagt, wenn ein Angebot heute nicht gilt (aus der Vorführung von AP-179)
-- [ ] Zwei-Tenant-Tests für Vorschau, Detail und Notbetrieb; keine Rechnung in der App
-- [ ] Prototyp-Abgleich; `pnpm check` grün
+- [x] Am Angebotstag zeigt der Bestellzettel (Anlegen und Ändern) Angebotsname, Angebotspreis und Kartenpreis je Position, alles vom Server; sonst nichts davon
+- [x] Bestelldetail (Annahme, Inhaber, Heute) und Bon zeigen den eingefrorenen Stand, auch nach Umbenennen, Ausschalten oder Entfernen des Angebots
+- [x] Vorschau und angelegte Bestellung nennen dasselbe Angebot und denselben Betrag
+- [x] Beim Ändern behält eine unberührte Position ihr Angebot, auch wenn es inzwischen aus ist
+- [x] Der Notbetrieb-Stand zeigt den Angebotsnamen; ein alter Stand wird einmal verworfen
+- [x] Die Liste der Angebote sagt, wenn ein Angebot heute nicht gilt (aus der Vorführung von AP-179)
+- [x] Zwei-Tenant-Tests für Vorschau, Detail und Notbetrieb; keine Rechnung in der App
+- [x] Prototyp-Abgleich; `pnpm check` grün
 
 ## Team
 
@@ -72,16 +72,15 @@ Offen nach der Prüfung (kein Blocker):
 - [x] 2 · Testen zuerst — Tests geschrieben, waren rot (je Schritt durch `tdd-guide`)
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — `code-reviewer`, `tenant-isolation-guard`, `compliance-guard`, `react-reviewer` (zweimal), `a11y-architect` (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 5 · Verifizieren — `pnpm check` in der CI grün; `pnpm audit --prod` ohne Befund; keine Geheimnisse im Diff; Zwei-Tenant-Tests für die neuen Routen vorhanden
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-11-19 (lokal im Browser)
 
 ## Braucht von Sirat
 
 - Q91 (Tagespreis): beantwortet am 2026-11-18 — Sirat: von der Steuerberaterin bestätigt. Der Bon druckt den Angebotsbetrag und nennt den Kartenpreis als Hinweis.
 - Q91 schriftlich: von Sirat am 2026-11-18 zurückgestellt (Fragen an die Steuerberaterin vorerst nicht verfolgen).
 - Q92: Anwalt zur Gegenüberstellung von Kartenpreis und Angebotspreis fragen.
-- Vorführung am Ende des Pakets.
 
 ## Ergebnis
 
-—
+Gemergt als #216, von Sirat am 2026-11-19 vorgeführt und bestätigt. Bestellzettel, Detail und Notbetrieb im Browser gezeigt; den Bon belegen nur die Tests, gedruckt wurde nicht. Offene Reste stehen oben unter „Offen nach der Prüfung“.

@@ -1,14 +1,14 @@
 # AP-181 · Angebote S7: Feiertage als Geltung
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-11-18 · **Zuletzt geändert:** 2026-11-18
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-18 · **Zuletzt geändert:** 2026-11-19
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-18 („Mach alle Scheiben fertig nacheinander“)
-- **Phase:** Vorführen und Sichern
+- **Phase:** —
 - **Rang:** 2.939914 — Nutzen: „Sonntag und Feiertag“ greift auch am Feiertag unter der Woche; hängt an AP-180
 - **Epic:** AP-175
-- **In Arbeit seit:** 2026-11-18 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-18 · **Fertig am:** 2026-11-19
 
 ## Ziel
 
@@ -26,13 +26,13 @@ Die Feiertage trägt der Inhaber selbst ein (Sirat, 2026-11-17). Maßgeblich ist
 
 ## Abnahmekriterien
 
-- [ ] Ein Angebot gilt an Wochentagen, an Feiertagen oder an beidem; ohne beides lehnen Server und Datenbank es ab
-- [ ] Es zählt der Betriebstag der Bestellung, auch bei Vorbestellung und nach Mitternacht
-- [ ] Angelegte Bestellungen ändern sich nie durch Feiertags-Einträge
-- [ ] Nur der Inhaber pflegt Feiertage; jede Änderung steht im Protokoll, nur mit Kennung und Datum
-- [ ] „Nur Feiertag“ ohne kommenden Feiertag zeigt einen Hinweis in der Liste
-- [ ] Zwei-Tenant-Test je neuer Abfrage und Route; Öffnungsregel unberührt
-- [ ] Prototyp-Abgleich; `pnpm check` grün
+- [x] Ein Angebot gilt an Wochentagen, an Feiertagen oder an beidem; ohne beides lehnen Server und Datenbank es ab
+- [x] Es zählt der Betriebstag der Bestellung, auch bei Vorbestellung und nach Mitternacht
+- [x] Angelegte Bestellungen ändern sich nie durch Feiertags-Einträge
+- [x] Nur der Inhaber pflegt Feiertage; jede Änderung steht im Protokoll, nur mit Kennung und Datum
+- [x] „Nur Feiertag“ ohne kommenden Feiertag zeigt einen Hinweis in der Liste
+- [x] Zwei-Tenant-Test je neuer Abfrage und Route; Öffnungsregel unberührt
+- [x] Prototyp-Abgleich; `pnpm check` grün
 
 ## Team
 
@@ -66,13 +66,12 @@ Alle Schritte gebaut, Migration 0044. Offen nach der Prüfung (kein Blocker):
 - [x] 2 · Testen zuerst — Tests geschrieben, waren rot (je Schritt durch `tdd-guide`)
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — `database-reviewer`, `code-reviewer` (zweimal), `security-reviewer`, `react-reviewer` (zweimal), `a11y-architect` (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 5 · Verifizieren — `pnpm check` in der CI grün; `pnpm audit --prod` ohne Befund; keine Geheimnisse im Diff; Zwei-Tenant-Tests für die neuen Routen vorhanden
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-11-19 (lokal im Browser)
 
 ## Braucht von Sirat
 
-- Vorführung am Ende des Pakets.
 
 ## Ergebnis
 
-—
+Gemergt als #219 (Migration 0044), von Sirat am 2026-11-19 vorgeführt und bestätigt: Feiertag eintragen, Vorbestellung mit Angebotspreis, nach dem Löschen behält die angelegte Bestellung ihren Preis. Offene Reste stehen oben unter „Offen nach der Prüfung“.
