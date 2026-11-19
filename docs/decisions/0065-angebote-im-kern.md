@@ -1,9 +1,9 @@
 # 0065 · Angebote im Kern: Tagespreis ersetzt den Variantenpreis, Kombi als gebundene Gruppe (AP-175)
 
-- **Status:** angenommen (Tagespreis, Punkte 1–5 und 8); Kombi (Punkte 6–7) weiter vorgeschlagen
+- **Status:** angenommen — Tagespreis (Punkte 1–5 und 8) und Kombi (Punkte 6–7, Sirat 2026-11-19); Nachtrag 2026-11-19 (Datenmodell der Kombi) vorgeschlagen
 - **Datum:** 2026-11-17
 - **Stufe:** [STACK] — neue Fähigkeit innerhalb von [FEST] Regel 1 (Monolith), 2 (Modulgrenze), 3 (ein Eingang), 4 (Server entscheidet), 5 (Preise sind Code), 6 (`tenant_id` + RLS), 7 (Beleg nur anfügen), 9 (eine Speisekarte) und Briefing §2 [FEST 3, 8, 11]. **Keine [FEST]-Entscheidung wird neu verhandelt.** Ergänzt ADR [0040](0040-quoteorder-eine-rechnung.md), [0049](0049-ohne-zutaten-ausgleich.md), [0054](0054-groessen-je-kategorie.md), [0055](0055-pflichtauswahl-am-gericht.md); berührt [0022](0022-bestellung-aendern-fassungen-spaltengrant.md) (Ändern), [0046](0046-gesamtpreis-von-hand.md)/[0048](0048-preis-ausnahme-merkmal-im-anlege-ereignis.md) (Gesamtpreis von Hand) und [0033](0033-fluvo-kassiert-vorerst-nicht.md).
-- **Entschieden von:** Sirat — Plan freigegeben 2026-11-17, Vorführung des Tagespreises bestätigt 2026-11-18; Entwurf `architect`
+- **Entschieden von:** Sirat — Plan freigegeben 2026-11-17, Vorführung des Tagespreises bestätigt 2026-11-18, Punkte 6–7 angenommen 2026-11-19; Entwurf `architect`
 
 ## Anlass
 
@@ -32,7 +32,7 @@ Bauannahmen aus AP-175, von Sirat nicht widersprochen, aber nicht ausdrücklich 
    - **Auswahl beim Tagespreis als Regel, nicht als Liste von Varianten:** Kategorie + Kategorie-Größe (ADR 0054) mit ausgeschlossenen Gerichten, oder einzelne Gerichte (je Gericht dessen Varianten). Folge: Ein später angelegtes Gericht der Kategorie ist automatisch im Angebot. Das muss die Inhaber-Seite sagen.
    - **Einschränkung nur nach Bestellart, nie nach Kanal.** Ein Angebot „nur am Telefon“ oder „nur online“ verstieße gegen Regel 3 (der Kern kennt keine Kanäle) und ist mit diesem ADR nicht möglich.
 
-3. **Tagespreis ersetzt den Variantenpreis, alles andere rechnet unverändert darauf.** In `resolveOrderLines` wird je Position nach dem Lesen des Variantenpreises das günstigste geltende Tagespreis-Angebot gesucht. Trifft eines zu und liegt sein Preis **unter** dem Variantenpreis, wird `unit_price_cents` der Angebotspreis. Wahl (ADR 0055), Extras und Ausgleich (ADR 0049) rechnen wie heute in `effectiveUnitPriceCents`: `(Einzelpreis + Σ Wahl + Σ Extras − Ausgleich) × Menge`. Der Ausgleich bleibt gegen die Extras gekappt; die Untergrenze „nie unter den Variantenpreis“ aus ADR 0049 heißt künftig „nie unter den geltenden Einzelpreis“. Bei gleichem Preis entscheidet eine feste Ordnung (Name nach Code-Unit, dann ID), damit der eingefrorene Angebotsname auf jedem Rechner gleich ist. Die Einzelpreis-Obergrenze prüft weiter den effektiven Preis.
+3. **Tagespreis ersetzt den Variantenpreis, alles andere rechnet unverändert darauf.** In `resolveOrderLines` wird je Position nach dem Lesen des Variantenpreises das günstigste geltende Tagespreis-Angebot gesucht. Trifft eines zu und liegt sein Preis **unter** dem Variantenpreis, wird `unit_price_cents` der Angebotspreis. Wahl (ADR 0055), Extras und Ausgleich (ADR 0049) rechnen wie heute in `effectiveUnitPriceCents`: `(Einzelpreis + Σ Wahl + Σ Extras − Ausgleich) × Menge`. Der Ausgleich bleibt gegen die Extras gekappt; die Untergrenze „nie unter den Variantenpreis“ aus ADR 0049 heißt künftig „nie unter den geltenden Einzelpreis“. Bei gleichem Preis entscheidet eine feste Ordnung (Name nach Code-Unit, dann Reihenfolge der Karte, dann ID), damit der eingefrorene Angebotsname auf jedem Rechner gleich ist. Die Einzelpreis-Obergrenze prüft weiter den effektiven Preis.
 
 4. **Eingefroren auf der Bestellzeile (Regel 7, ADR 0022).** `order_items` bekommt additiv den **Kartenpreis** der Variante (`list_price_cents`, `NULL` ohne Angebot) und den **Angebotsnamen** als Kopie samt Angebots-ID (`NULL` ohne Angebot). `unit_price_cents` bleibt der tatsächlich berechnete Einzelpreis, damit `line_total` mit der bestehenden Formel selbsttragend nachrechenbar bleibt. CHECKs: beide Felder gemeinsam gesetzt oder gemeinsam leer; `unit_price_cents < list_price_cents`. Die Lese- und Beleg-Schemas führen die Felder als Pflicht ohne Vorgabewert (Muster ADR 0049 Punkt 10). Spaltenform und Index entscheidet der `database-reviewer` mit dem Plan von AP-176.
    - **Warum das mit GoBD verträglich ist:** Ersetzt wird nicht ein gespeicherter Wert, sondern es wird zum Bestellzeitpunkt ein anderer Wert eingefroren. Die Zeile hält beides fest (Kartenpreis und Angebotspreis), sie wird nie geändert, und eine spätere Änderung oder Archivierung des Angebots erreicht sie nicht, weil sie nur Kopien trägt. Ob der Angebotspreis als Einzelpreis genügt oder fiskalisch als Kartenpreis plus Nachlass ausgewiesen werden muss, ist offen (F5); beide Darstellungen lassen sich aus der Zeile ableiten.
@@ -71,7 +71,7 @@ Bauannahmen aus AP-175, von Sirat nicht widersprochen, aber nicht ausdrücklich 
 
 - **F1:** beantwortet — Geschäftstag (Sirat, 2026-11-17).
 - **F2:** beantwortet — Variante B, der Inhaber trägt die Tage ein (Sirat, 2026-11-17); Form des Eintrags entschieden (Sirat, 2026-11-18, siehe „Feiertage“).
-- **F3 (S, vor S4):** Kombi-Details: Welche Beläge zählen zu „höchstens 4“, was kostet der fünfte, kommen weitere Extras auf einen Bestandteil obendrauf, und wirkt der „Ohne“-Ausgleich innerhalb einer Kombi?
+- **F3:** beantwortet (Sirat, 2026-11-19) — Ein Belag über die inklusive Zahl hinaus kostet den normalen Kartenaufpreis; andere Extras kommen obendrauf; der „Ohne“-Ausgleich wirkt wie sonst (nur gegen Extras, nie unter den Anteil); die inklusive Belag-Zahl gilt je Stück eines Bestandteils; bei mehr Belägen sind die billigsten gratis (Gleichstand feste Ordnung); die Kombi ersetzt den Tagespreis auf gebundenen Zeilen (Verteilung über Kartenpreise, Vorschlag nur, wenn billiger als ohne); wählen darf vorerst nur das Personal (Annahme, Inhaber), KI und Website erst mit der Voice-Scheibe ([FEST 11]). Form siehe Nachtrag 2026-11-19.
 - **F4 (StB, vor S4):** Darf der Kombi-Preis im Verhältnis der Einzelverkaufspreise auf Speisen (7 %/19 % je Bestellart) und Getränke (19 %) verteilt werden, und muss die Verteilung je Beleg gespeichert und ausgewiesen werden?
 - **F5 (StB, zu Q82/Q2):** Genügt beim Tagespreis der Angebotspreis als Einzelpreis, oder ist er in Beleg und DSFinV-K als Kartenpreis mit Nachlasszeile zu führen?
 - **F6 (S):** Die Bauannahmen aus AP-175 (Extras obendrauf, günstigster gewinnt, Einschränkung nach Bestellart) ausdrücklich bestätigen.
@@ -118,8 +118,43 @@ Bauannahmen aus AP-175, von Sirat nicht widersprochen, aber nicht ausdrücklich 
 ## Folgen
 
 - **AP-176 (S1):** Migration additiv (Angebots-Tabellen, Spalten an `order_items`, Grants `SELECT` für `fluvo_app`, Schreib-Grants mit S2); `resolveOrderLines` bekommt den Geschäftstag; `QuoteLine`, `OrderItemSchema` und Detail-Position führen Kartenpreis und Angebot. Tests zuerst: Tagespreis an Tag und Nicht-Tag, günstigster gewinnt mit fester Ordnung, Angebot über Kartenpreis wirkt nicht, Wahl/Extras/Ausgleich auf den Angebotspreis, Geschäftstag über Mitternacht und bei Vorbestellung, Ändern mit übernommener und neuer Position, Zwei-Tenant, ausgeschaltet/archiviert.
-- **S4:** eigener Nachtrag zu diesem ADR für das Datenmodell der Gruppe, erst nach F3 und F4.
+- **S4 ([AP-182](../arbeitspakete/AP-182-kombi-kern.md)):** Datenmodell der Gruppe im Nachtrag 2026-11-19; gebaut nach F3, vor F4 unter Vorbehalt.
 - **Nachzuziehen (`doc-updater`, nach Sirats Zustimmung):** Briefing §5.2 (Angebote in der Speisekarte), Roadmap Schritt 3, `open-questions.md` (F1–F7, F5 zu Q82), FA-12, Datenwörterbuch, K5, Skill `fluvo-core-domain`.
+
+## Nachtrag 2026-11-19: Datenmodell der Kombi (S4)
+
+**Status des Nachtrags:** vorgeschlagen (Entwurf `architect` für AP-182). Grundlage sind Punkte 6–7 und F3, von Sirat am 2026-11-19 angenommen. Gebaut wird vor der Antwort zu F4 (Q91 Teil 2); die Verteilung steht deshalb unter Vorbehalt und an genau einer Stelle.
+
+**Stammdaten (additiv, neue Migration)**
+
+- `offers.kind` erlaubt `daily_price` und `combo`. Eine Kombi trägt kein `category_id`/`size_id` (CHECK: nur beim Tagespreis); `price_cents` ist der Kombipreis. Geltung, Bestellarten, Feiertage, aktiv und archiviert wie beim Tagespreis.
+- **Bestandteile** je Kombi: Anzahl (≥ 1, „2 Pizzen“ = Anzahl 2), inklusive Belag-Zahl je Stück (≥ 0), Reihenfolge, `archived_at`.
+- **Auswahl je Bestandteil** in der Form des Tagespreises: Kategorie + Kategorie-Größe mit ausgeschlossenen Gerichten, oder eine Liste einzelner Gerichte mit Größe.
+- **Inklusive Beläge** je Bestandteil über den Namen des Extras, ohne Groß-/Kleinschreibung, für alle Gerichte des Bestandteils; eindeutig je Bestandteil unter den aktiven. Der Name ist ein Verweis, kein Preis: Der Aufpreis kommt weiter aus der Karte. **Risiko:** Benennt der Inhaber ein Extra um, fällt es still aus der Kombi und kostet wieder Aufpreis. Die Inhaber-Pflege (S5) warnt, wenn ein eingetragener Name bei keinem Gericht des Bestandteils mehr vorkommt.
+- Jede neue Tabelle: `tenant_id`, RLS mit FORCE und Policy in derselben Migration, zusammengesetzte FKs auf `(tenant_id, …)`, Zwei-Tenant-Test; Schreiben nur Inhaber, Protokoll-Ereignisse nur mit IDs. Spaltennamen und Indizes entscheidet der `database-reviewer`.
+
+**Beleg (additiv, neue Migration)**
+
+- **Kombi-Gruppe je Fassung:** `tenant_id`, `order_id`, `revision`, Gruppennummer (je Fassung ab 1), Angebots-ID, eingefrorener Name, Kombipreis, Summe der Kartenpreise (Variantenpreise der gebundenen Zeilen, ohne Wahl und Extras). CHECK Kombipreis < Summe der Kartenpreise. `fluvo_app` nur `SELECT, INSERT` (Regel 7, ADR 0022 Punkt 1).
+- `order_items.combo_group_no` (`NULL` = keine Kombi) mit FK auf die Gruppe derselben Fassung. Angebots-ID und Name stehen nur an der Gruppe: Eine Kombi-Zeile trägt `list_price_cents`, aber kein `offer_id`/`offer_name_snapshot`, und hat Menge 1.
+- Der CHECK aus Punkt 4 wird deshalb in der neuen Migration ersetzt (die eingecheckte bleibt unverändert): Tagespreis-Zeile weiter streng `unit_price_cents < list_price_cents`, Kombi-Zeile `unit_price_cents <= list_price_cents`, weil ein Anteil nach Rundung gleich dem Kartenpreis sein kann.
+- Inklusive Beläge stehen im `options_snapshot` mit 0 € und dem Kennzeichen „inklusive“; fehlt das Kennzeichen (alle älteren Zeilen), heißt das „nicht inklusive“. `line_total` rechnet mit der bestehenden Formel nach (ADR 0049 Punkt 10, ADR 0055 Punkt 5).
+
+**Rechnung**
+
+- Auf gebundenen Zeilen ist der Einzelpreis der Anteil am Kombipreis; ein Tagespreis wirkt dort nicht. Wahl-Aufpreise, nicht inklusive Extras und Mehr-Beläge kommen mit dem Kartenaufpreis obendrauf. Von den gewählten inklusiv-fähigen Belägen eines Stücks sind die billigsten bis zur inklusiven Zahl gratis; Gleichstand nach fester Ordnung (Name nach Code-Unit, dann Reihenfolge der Karte, dann ID).
+- Der „Ohne“-Ausgleich kappt wie in ADR 0049 gegen die berechneten Aufpreise; inklusive Beläge zählen dabei mit 0 €. Der Preis fällt nie unter den Anteil.
+- **Verteilfunktion an genau einer Stelle** als austauschbare Strategie: Kombipreis im Verhältnis der Kartenpreise, Rundung nach größtem Rest, Gleichstand nach fester Ordnung der Positionen; die Summe der Anteile ist exakt der Kombipreis. Ein Wechsel nach Antwort der Steuerberaterin betrifft nur neue Bestellungen; eingefrorene Anteile bleiben.
+- Zuordnung, Prüfung und Verteilung sind gemeinsame Bausteine neben `resolveOrderLines`/`freezeOrderLines`, weil `amendOrder` `quoteOrder` nicht nutzt (ADR 0040 Punkt 2). Der Vorschlag ist eine reine Funktion; er erscheint nur, wenn die Zeilen mit Kombi billiger sind als ohne (mit Tagespreis, Extras, Ausgleich), und ändert ohne Wahl keinen Preis (ADR 0040 Punkt 8).
+
+**Eingang**
+
+- `createOrder`, Vorschau und `amendOrder` nehmen optional `combos: [{ offer_id, item_indexes }]`, nie einen Betrag. Zugelassen nur für Akteur-Art `staff` (Annahme, Inhaber) nach dem Muster von ADR 0048 Punkt 2, nie über den Kanal; Eingänge für KI und Website entstehen ohne das Feld, bis Sirat mit der Voice-Scheibe entscheidet.
+- Typisierte Ergebnisse je Kombi statt Ausnahmen: Angebot unbekannt, aus oder archiviert; gilt nicht am Geschäftstag oder für die Bestellart; Positionen passen nicht zu den Bestandteilen; Position doppelt vergeben; Menge ≠ 1; Kombipreis nicht unter der Summe der Kartenpreise. Die Codes legt der Plan fest.
+- Jeder Bestandteil ist eine Position mit Menge 1. Dieselbe Kombi darf mehrmals vorkommen, auf getrennten Positionen.
+- **Ändern:** Eine Gruppe wird nur als Ganzes übernommen, also alle ihre Positionen per Verweis (ADR 0022 Nachtrag 2026-11-13) mit Menge 1; der Server kopiert Gruppe und Anteile eingefroren in die neue Fassung. Fehlt ein Verweis oder ändert sich die Menge, kommt ein typisiertes Ergebnis. Aufgelöst wird, indem die Positionen als neue gesendet werden; sie rechnen dann frisch gegen den Geschäftstag der Bestellung. `combos` verweist nur auf neue Positionen.
+
+**Prüfung gegen die Regeln.** 3: ein Eingang, Berechtigung über den Akteur, keine Kanalweiche · 5: kein Betrag im Eingang; Zuordnung, Belag-Regel und Verteilung sind deterministischer Code, Uhr hereingereicht · 6: neue Tabellen mit `tenant_id`, RLS mit FORCE, Zwei-Tenant-Test · 7: Gruppe und Zeilen nur anfügen, Name und Preise als Kopie; eine spätere Änderung der Kombi oder der Verteilregel erreicht keinen Beleg · 9: inklusive Beläge verweisen auf Extras der einen Karte, kein zweiter Preis. Küche und Bon drucken weiter aus eingefrorenen Zeilen und überstehen einen Internetausfall unverändert.
 
 ## Wann neu bewerten
 

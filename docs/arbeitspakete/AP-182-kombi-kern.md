@@ -1,0 +1,100 @@
+# AP-182 · Angebote S4: Kombi im Kern
+
+- **Status:** in Arbeit
+- **Angelegt:** 2026-11-19 · **Zuletzt geändert:** 2026-11-19
+- **Herkunft:** Auftrag Sirat
+- **Roadmap-Schritt:** 3
+- **Entsteht Code?** ja — von Sirat angesagt am 2026-11-18 („mach die anderen Scheiben auch“), Start am 2026-11-19 („ja fang damit an“)
+- **Phase:** Testen zuerst
+- **Rang:** 2.939915 — Nutzen: Kombis wie „2 Pizzen, Salat, Cola“ rechnet der Server richtig statt „Gesamtpreis von Hand“
+- **Epic:** AP-175
+- **In Arbeit seit:** 2026-11-19 · **Fertig am:** —
+
+## Ziel
+
+> Als Annahme will ich eine Kombi für passende Positionen wählen, damit der Gast den Kombipreis zahlt, ohne dass ich den Gesamtpreis von Hand setze.
+
+Der Kern kennt Kombi-Angebote: Bestandteile, Gesamtpreis, inklusive Beläge. Die Rechnung schlägt passende Kombis vor; gewählt wird ausdrücklich über `createOrder` und `amendOrder`. Pflege im Inhaber-Bereich (S5) und Oberfläche der Annahme (S6) folgen.
+
+**Vorführung:** `pnpm demo:angebote:throwaway` zeigt: Kombi anlegen über die Kern-Befehle, Vorschlag in der Vorschau, Bestellung mit gewählter Kombi, 5. Belag und Extra obendrauf, „Ohne“-Ausgleich, Ändern als Ganzes, zweites Restaurant ohne Kombi.
+
+## Einordnung
+
+- **Berührt:** [FEST] Regel 3 (ein Eingang), Regel 5 (Preise sind Code), Regel 7 (eingefrorene Zeilen) · ADR 0065 Punkte 6–7 · ADR 0022 (Übernahme beim Ändern) · ADR 0049 („Ohne“-Ausgleich) · [OFFEN] Q91 Teil 2 (Aufteilung des Kombipreises, Steuerberaterin), Q92 (Preisangabe, Anwalt)
+- **Business Brain:** kein Bezug geprüft (Angebote stehen nicht im Briefing).
+- **Nicht Teil dieses Pakets:** Inhaber-Oberfläche (S5), Annahme-Oberfläche und Bon-Layout der Gruppe (S6), Kombi über die KI.
+
+## Festgelegt von Sirat (2026-11-19)
+
+- Der Grundaufbau aus ADR 0065 Punkte 6–7 gilt: Jedes Gericht bleibt eine eigene Zeile mit eigenem Steuersatz, die Zeilen sind als Gruppe verbunden. Der Kombipreis wird im Verhältnis der Kartenpreise verteilt. Die Verteilung bleibt austauschbar, unter Vorbehalt der Steuerberaterin (Q91 Teil 2).
+- Ein Belag über die inklusive Zahl hinaus kostet den normalen Aufpreis laut Karte.
+- Andere Extras auf einem Bestandteil kommen normal obendrauf.
+- Der „Ohne“-Ausgleich (ADR 0049) wirkt in der Kombi wie sonst: nur gegen Extras, nie unter den Kombipreis.
+- Die inklusive Belag-Zahl gilt je Stück eines Bestandteils (je Pizza), nicht für die ganze Kombi.
+- Nimmt der Gast mehr Beläge als inklusive, sind die **billigsten** gratis; die übrigen kosten den Kartenaufpreis. Bei Gleichstand feste Ordnung.
+- Eine Kombi ersetzt den Tagespreis: Gebundene Zeilen rechnen mit dem Kartenpreis. Vorgeschlagen wird eine Kombi nur, wenn sie billiger ist als ohne.
+- Wählen darf vorerst nur das Personal (Annahme, Inhaber); KI und Website erst mit der Voice-Scheibe.
+
+## Bauannahmen (aus früheren Entscheidungen abgeleitet)
+
+- Inklusive Beläge legt der Inhaber über den Namen des Extras fest, für alle Gerichte des Bestandteils (Groß-/Kleinschreibung egal).
+- Dieselbe Kombi darf mehrmals in einer Bestellung stehen, auf getrennten Positionen; jeder Bestandteil ist eine Zeile mit Menge 1.
+- Mindestbestellwert prüft den Warenwert nach Kombipreis (wie F7).
+- Aufpreise der Pflichtauswahl (ADR 0055) kommen obendrauf wie Extras.
+- Ein Kombipreis über der Summe der Kartenpreise wird angenommen, wirkt aber nicht (wie beim Tagespreis).
+
+## Abnahmekriterien
+
+- [ ] Kombi-Angebote mit Bestandteilen und Gesamtpreis lassen sich über Kern-Befehle anlegen und ändern; falsche Eingaben werden mit Grund abgelehnt
+- [ ] Die Vorschau schlägt passende Kombis vor (deterministisch, kein LLM); ohne ausdrückliche Wahl ändert sich kein Preis
+- [ ] Gewählt wird nur mit Angebots-ID und Zuordnung der Positionen, nie mit einem Betrag; der Server prüft Bestandteile, Geltung und Bestellart
+- [ ] Die Summe der verteilten Zeilenpreise ist exakt der Kombipreis; Extras, Mehr-Beläge und Ausgleich kommen je Bestandteil dazu
+- [ ] Die Gruppe ist eingefroren (Name, Angebots-ID, Kombipreis, Summe der Kartenpreise); beim Ändern nur als Ganzes übernehmbar oder auflösbar
+- [ ] Vorschau, `createOrder` und `amendOrder` rechnen identisch
+- [ ] Zwei-Tenant-Test je neuer Tabelle, Abfrage und Befehl
+- [ ] `pnpm check` grün; Vorführ-Skript ergänzt
+
+## Team
+
+| Reihenfolge | Agent / Skill | Wofür |
+|---|---|---|
+| 1 | `planner` | Zerlegung in Schritte von PR-Größe |
+| 2 | `tdd-guide` + Skills `fluvo-core-domain`, `fluvo-multi-tenant` | Tests zuerst, Umsetzung — Preise und `createOrder` sind Pflichtbereiche |
+| 3 | `code-reviewer`, `database-reviewer`, `tenant-isolation-guard`, `type-design-analyzer` | Prüfen — Schema, Rechnung, Mandantentrennung, Zod-Typen |
+| 4 | `doc-updater` | ADR 0065 Punkte 6–7 annehmen, Epic nachziehen |
+
+## Schritte
+
+Plan vom `planner` (2026-11-19), je Schritt ein PR. Vorher: Nachtrag zu ADR 0065 (Datenmodell der Gruppe).
+
+1. Datenbank Stammdaten (Migration 0045): Art `combo`, Bestandteile, Auswahl je Bestandteil, inklusive Beläge.
+2. Datenbank Beleg (Migration 0046): Gruppe je Fassung, `order_items.combo_group_no`, Prüfregel für Kombi-Zeilen.
+3. Rechenregel Verteilung und Beläge (rein, eine austauschbare Verteilfunktion).
+4. Rechenregel Zuordnung und Vorschlag (rein).
+5. Befehle Kombi anlegen und ändern.
+6. Vorschlag in der Vorschau.
+7. Wahl in `createOrder` und Vorschau, Einfrieren der Gruppe.
+8. `amendOrder`: Gruppe nur als Ganzes übernehmen oder auflösen.
+9. Lesewege und Protokoll (Detail, Druck-Daten, Notbetrieb, Inhaber-Liste).
+10. Vorführ-Skript.
+
+Schritte 3–4 laufen parallel zu 1–2.
+
+Mitzunehmen aus der Prüfung von Schritt 3:
+
+- Schritt 1: Namensvergleich der inklusiven Beläge (trim, NFC, klein) muss der Eindeutigkeit in der Datenbank entsprechen.
+- Schritt 7: Kennzeichen „inklusive“ über `OptionSnapshot` in `packages/schemas` einfrieren; Gleichstand beim Rundungsrest über Positionen festlegen (Schlüssel mit fester Breite); Summe der Kartenpreise an der Eingabegrenze begrenzen; Test, dass Gratis- und bezahlte Beläge in Belegordnung zurückkommen.
+- `compareText` in eine kleine gemeinsame Datei verschieben.
+
+## Arbeitszyklus
+
+- [x] 1 · Planen — Plan vom `planner`, offene Geschäftsregeln von Sirat am 2026-11-19 beantwortet; Sirat am 2026-11-18: Scheiben ohne Planfreigabe bauen
+- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
+- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
+- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
+- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
+- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+
+## Braucht von Sirat
+
+- Vorführung am Ende des Pakets.

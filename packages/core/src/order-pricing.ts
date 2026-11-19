@@ -71,14 +71,21 @@ export interface FrozenOrderLine extends OrderLineInput {
   readonly credit_cents: Cents;
 }
 
-function surchargeSumCents(options: readonly OrderLineOption[] | undefined): Cents {
+// Was die Stueckpreis-Formel von einer Zeile braucht; auch eine Kombi-Zeile rechnet damit, mit ihrem Anteil als
+// Einzelpreis, damit es nur eine Fassung der Formel gibt.
+export type PricedPiece = Pick<
+  OrderLineInput,
+  'unit_price_cents' | 'choices' | 'options' | 'removals'
+>;
+
+export function surchargeSumCents(options: readonly OrderLineOption[] | undefined): Cents {
   return (options ?? []).reduce((sum, option) => sum + option.surcharge_cents, 0);
 }
 
 // Reines Weglassen macht nicht billiger (Q62, Variante A): Der Ausgleich ist gegen die Aufpreise der gewaehlten
 // Groesse gekappt, der Preis faellt nie unter den der Variante. Der flache Wert kennt keine Groesse; die
 // Abhaengigkeit von ihr entsteht allein ueber diese Kappung (ADR 0049).
-function creditCentsOf(line: OrderLineInput): Cents {
+export function creditCentsOf(line: PricedPiece): Cents {
   const offered = (line.removals ?? []).reduce((sum, removal) => sum + removal.credit_cents, 0);
   return Math.min(offered, surchargeSumCents(line.options));
 }
@@ -89,7 +96,7 @@ function choiceSumCents(choices: readonly ChoiceSnapshot[] | undefined): Cents {
 
 // Grundlage auch fuer die Einzelpreis-Obergrenze, damit sie sich nicht ueber Extras oder die Wahl umgehen laesst.
 // Der Ausgleich mindert nur die Extras, nie die Wahl (ADR 0055).
-function effectiveUnitPriceCents(line: OrderLineInput): Cents {
+export function effectiveUnitPriceCents(line: PricedPiece): Cents {
   return (
     line.unit_price_cents +
     choiceSumCents(line.choices) +

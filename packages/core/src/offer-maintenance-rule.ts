@@ -52,8 +52,8 @@ const lower = (id: string) => id.toLowerCase();
 
 const ORDER_TYPE_RANK = new Map(OrderTypeSchema.options.map((type, rank) => [type, rank]));
 
-// Code-Unit-Ordnung wie `compareOffers`: auf jedem Rechner gleich.
-function compareText(a: string, b: string): number {
+// Code-Unit-Ordnung wie `compareOffers`: auf jedem Rechner gleich. Auch die Kombi-Rechnung ordnet damit.
+export function compareText(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
