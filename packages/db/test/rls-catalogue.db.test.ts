@@ -5,10 +5,11 @@ import { hasTablePrivilege } from './helpers/grants.js';
 
 // Katalog-weiter Waechter (Regel 6/7): JEDE vom Migrator besessene Tabelle im Schema `public` mit
 // Spalte `tenant_id` MUSS RLS ENABLE **und** FORCE tragen, mindestens eine Policy haben und der
-// Laufzeitrolle `fluvo_app` KEIN DELETE geben. Anders als die Tabellen-Einzeltests zaehlt dieser
+// Laufzeitrolle `fluvo_app` KEIN DELETE geben (ausser den Personendaten unten). Anders als die Tabellen-Einzeltests zaehlt dieser
 // Test keine festen Namen auf — er liest den Katalog und deckt damit JEDE kuenftige Tabelle
 // automatisch ab. Faellt eine neue Tabelle ohne tenant_id an, muss sie bewusst in EXCEPTIONS mit
-// Begruendung aufgenommen werden; sonst schlaegt der Strukturtest fehl.
+// Begruendung aufgenommen werden; sonst schlaegt der Strukturtest fehl. Loeschen darf `fluvo_app` nur die
+// Personendaten in DELETABLE_PERSONAL_DATA.
 //
 // Ausnahmen (Tabellen OHNE tenant_id):
 //  - `tenants`: traegt selbst keine `tenant_id` — die Policy laeuft ueber die eigene `id`
@@ -21,6 +22,16 @@ import { hasTablePrivilege } from './helpers/grants.js';
 //    den Import als Migrator-/Importer-Rolle). Jede Lese-Abfrage laeuft weiter INNERHALB `withTenant`
 //    und joint auf die PLZ der `delivery_zones` des Tenants. Separat geprueft (siehe unten + grants-matrix).
 const EXCEPTIONS = new Set<string>(['tenants', 'streets']);
+
+// Tenant-Tabellen, deren Zeilen `fluvo_app` loeschen darf: die Personendaten der Klasse a (ADR 0016 Punkt 3). Der
+// Loeschweg entfernt sie hart als ganze Zeile, waehrend der Beleg bleibt; jede Loeschung steht im selben Schritt im
+// Loeschregister und im Ereignisprotokoll (ADR 0066 Abschnitte 4 und 7, Migration 0048). Belege, Protokolle und
+// Kassendaten bleiben ohne DELETE.
+const DELETABLE_PERSONAL_DATA = new Set<string>([
+  'customers',
+  'order_customer_details',
+  'order_item_notes',
+]);
 
 interface CatalogueRow {
   relname: string;
@@ -93,7 +104,7 @@ describe('RLS catalogue — every tenant table is sealed (fluvo_app)', () => {
 
   // Tabellengetrieben: eine Zusicherung je tenant-tragender Tabelle. Neue Tabellen erscheinen hier
   // automatisch, ohne dass der Test angefasst werden muss.
-  it('every tenant table has RLS enabled, forced, at least one policy, and no DELETE for fluvo_app', async () => {
+  it('every tenant table has RLS enabled, forced, at least one policy, and DELETE for fluvo_app only on personal data', async () => {
     const tenantTables = rows.filter((r) => r.has_tenant_id && !EXCEPTIONS.has(r.relname));
     expect(tenantTables.length).toBeGreaterThan(0);
     for (const row of tenantTables) {
@@ -107,7 +118,7 @@ describe('RLS catalogue — every tenant table is sealed (fluvo_app)', () => {
       expect(
         await hasTablePrivilege(migrator, row.relname, 'DELETE'),
         `${row.relname}: fluvo_app DELETE`,
-      ).toBe(false);
+      ).toBe(DELETABLE_PERSONAL_DATA.has(row.relname));
     }
   });
 

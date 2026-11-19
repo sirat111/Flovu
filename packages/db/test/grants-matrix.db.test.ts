@@ -68,15 +68,18 @@ const TABLE_GRANTS: Record<string, Partial<Record<Priv, boolean>>> = {
   order_items: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
   // Kombi-Gruppe je Fassung (ADR 0065, Nachtrag 2026-11-19): Beleg wie die Positionen, nur lesen und anfuegen.
   order_combo_groups: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
-  order_customer_details: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  // Kundendaten der Bestellung (Klasse a, ADR 0016): der Loeschweg entfernt die ganze Zeile (ADR 0066 Abschnitt 4).
+  order_customer_details: { SELECT: true, INSERT: true, UPDATE: false, DELETE: true },
   order_counters: { SELECT: true, INSERT: true, UPDATE: true, DELETE: false },
-  // Positionsnotiz (Migration 0013): loeschbare Klasse-a-Notiz je Position. fluvo_app darf
-  // sie lesen und anfuegen, aber NICHT aendern oder loeschen (append-only; endgueltiges Loeschen nur
-  // ueber den Betreiber-Pfad als ganze Zeile, wie order_customer_details).
-  order_item_notes: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
-  // Kundeneintrag (ADR 0066, Klasse a): angelegt und spaltenweise aufgefrischt (siehe COLUMN_UPDATE); geloescht wird
-  // erst ueber den Loeschweg mit eigener Migration, bis dahin kein DELETE.
-  customers: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  // Positionsnotiz (Migration 0013): loeschbare Klasse-a-Notiz je Position. fluvo_app darf sie lesen, anfuegen und
+  // ueber den Loeschweg als ganze Zeile entfernen (ADR 0066 Abschnitt 4), aber nie aendern.
+  order_item_notes: { SELECT: true, INSERT: true, UPDATE: false, DELETE: true },
+  // Kundeneintrag (ADR 0066, Klasse a): angelegt und spaltenweise aufgefrischt (siehe COLUMN_UPDATE), entfernt nur ueber
+  // den Loeschweg (Migration 0048).
+  customers: { SELECT: true, INSERT: true, UPDATE: false, DELETE: true },
+  // Loeschregister (ADR 0066 Abschnitt 7): nur anfuegen. Gelesen wird es nur von der Sicherung (pg_read_all_data), so
+  // sieht kein Restaurant die ueber alle Restaurants laufende Nummer.
+  deletion_log: { SELECT: false, INSERT: true, UPDATE: false, DELETE: false },
   // Auth-Tabellen (auth-tables-rls-grants.db.test.ts): UPDATE nur spaltenbeschraenkt → hier nicht auf
   // Tabellenebene geprueft (war es vorher auch nicht).
   users: { SELECT: true, INSERT: true, DELETE: false },

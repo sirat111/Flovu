@@ -16,6 +16,7 @@ import {
   type Classified,
   classifyPage,
   END_TYPES,
+  ERASED_COLUMN,
   hasBrokenDeliveryAddress,
   invalidRow,
   LIST_COLUMNS,
@@ -93,7 +94,7 @@ function dayMembersWhere(day: DayContext) {
 // Endereignis.
 function daySetSql(day: DayContext) {
   return sql`
-    select ${LIST_COLUMNS}, ev.occurred_at as ended_at, ev.reason_code
+    select ${LIST_COLUMNS}, ${ERASED_COLUMN}, ev.occurred_at as ended_at, ev.reason_code
       ${dayMembersFrom(day)}
       left join order_customer_details d on d.order_id = o.id and d.tenant_id = o.tenant_id
       ${dayMembersWhere(day)}

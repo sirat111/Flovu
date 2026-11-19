@@ -6,6 +6,7 @@ import {
   changeOrderNote,
   completeDeliveryAddress,
   createOrder,
+  eraseCustomerData,
 } from '@fluvo/core';
 import { type Tx, withTenant } from '@fluvo/db';
 import { type CreateOrderInput, OrderEventTypeSchema } from '@fluvo/schemas';
@@ -35,7 +36,7 @@ import {
 // ein Personendatum darin liesse sich nie mehr loeschen. Der Test spielt einen breiten Ablauf mit erkennbaren
 // Testdaten durch — Lieferung mit Name, Rufnummer, Luecke in der Adresse, Notiz, Positionsnotiz und „Adresse
 // merken? = Ja", Nachtrag der Adresse, Aendern mit neuer Adresse und neuer Positionsnotiz, neue Notiz, Quittieren,
-// Abschluss, Storno und Ende ohne Zahlung mit Freitext — und prueft danach, dass kein Ereignis des Restaurants
+// Abschluss, Storno und Ende ohne Zahlung mit Freitext, zuletzt die drei Loeschwege — und prueft danach, dass kein Ereignis des Restaurants
 // irgendeine dieser Zeichenfolgen traegt, auch nicht die Ziffernfolge der Rufnummer oder einen Feldnamen, der
 // Personendaten bedeutet.
 //
@@ -380,6 +381,26 @@ describe('order events never carry personal data (gate before real customer data
       ),
       'handed over',
     );
+
+    // Loeschweg: erst nur der Kundeneintrag, dann alles zur Rufnummer, dann die Kundendaten einer Bestellung.
+    expectOk(
+      await run((tx) =>
+        eraseCustomerData(tx, { scope: 'customer_entry', phone: PHONE, actor: OWNER }, deps),
+      ),
+      'customer entry erased',
+    );
+    expectOk(
+      await run((tx) =>
+        eraseCustomerData(tx, { scope: 'all_by_phone', phone: PHONE, actor: OWNER }, deps),
+      ),
+      'everything for the phone number erased',
+    );
+    expectOk(
+      await run((tx) =>
+        eraseCustomerData(tx, { scope: 'order', order_id: declined, actor: OWNER }, deps),
+      ),
+      'customer details of one order erased',
+    );
   }
 
   it('after the whole flow, no event payload of the tenant holds a personal value or field', async () => {
@@ -404,6 +425,8 @@ describe('order events never carry personal data (gate before real customer data
         'order.delivered',
         'order.ended_unpaid',
         'order.handed_over',
+        'consent.revoked',
+        'customer_data.erased',
       ]),
     );
 

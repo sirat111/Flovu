@@ -39,12 +39,17 @@ export const orderCustomerDetails = pgTable(
       foreignColumns: [orders.tenantId, orders.id],
     }),
     unique('order_customer_details_tenant_order_uq').on(t.tenantId, t.orderId),
-    // Ueber `tenant_id` zugleich die Mandanten-Wand: nie ein Kundeneintrag eines anderen Restaurants.
+    // Ueber `tenant_id` zugleich die Mandanten-Wand: nie ein Kundeneintrag eines anderen Restaurants. Wird nur der
+    // Kundeneintrag geloescht, verliert die Bestellung den Verweis und behaelt ihre Daten bis zur Frist (ADR 0066); die
+    // Migration 0048 leert dabei nur `customer_id` (`ON DELETE SET NULL (customer_id)`), nie `tenant_id`.
+    // Drizzle kennt die Spaltenliste nicht: Erzeugt `drizzle-kit generate` fuer diesen Schluessel ein schlichtes
+    // `SET NULL`, wuerde es auch `tenant_id` leeren — von Hand nachziehen. Den Katalog prueft
+    // order-customer-details-customer-fk.db.test.ts.
     foreignKey({
       name: 'order_customer_details_tenant_customer_fk',
       columns: [t.tenantId, t.customerId],
       foreignColumns: [customers.tenantId, customers.id],
-    }),
+    }).onDelete('set null'),
     check(
       'order_customer_details_contact_phone_key_ck',
       sql`contact_phone_key is null or contact_phone_key ~ '^[0-9]{1,20}$'`,

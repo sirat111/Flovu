@@ -31,6 +31,8 @@ import {
   businessDayContext,
   checkedIncompleteOf,
   type Classified,
+  CUSTOMER_DATA_ERASED,
+  ERASED_COLUMN,
   classifyPage,
   END_TYPES,
   hasBrokenDeliveryAddress,
@@ -229,7 +231,7 @@ export async function readTodayOrders(
          and e.type in ${END_TYPES}
        order by e.order_id, e.seq desc
     )
-    select ${LIST_COLUMNS}, latest.occurred_at as ended_at, latest.reason_code
+    select ${LIST_COLUMNS}, ${ERASED_COLUMN}, latest.occurred_at as ended_at, latest.reason_code
       from latest
       join orders o on o.id = latest.order_id and o.tenant_id = ${TENANT}
       left join order_customer_details d on d.order_id = o.id and d.tenant_id = o.tenant_id
@@ -310,6 +312,7 @@ type DetailHeadRow = {
   zone_name: string | null;
   ended_at: Date | string | null;
   reason_code: string | null;
+  customer_data_erased: boolean;
 };
 
 type DetailItemRow = {
@@ -333,9 +336,9 @@ type DetailItemRow = {
 
 // Adresse im Detail. Eine Lieferung MUSS eine PLZ haben; fehlt sie, ist der Beleg inkonsistent → laut
 // (das Detail bleibt 500, Decision D). Strasse und Hausnummer duerfen fehlen (Nachtrag 2026-11-04 in
-// ADR 0040).
+// ADR 0040). Nach geloeschten Kundendaten gibt es keine Adresse mehr, und das ist kein Fehler (Q84).
 function detailAddress(head: DetailHeadRow): OrderDetailAddress | null {
-  if (head.order_type !== 'delivery') return null;
+  if (head.order_type !== 'delivery' || head.customer_data_erased) return null;
   const { delivery_postal_code } = head;
   if (delivery_postal_code === null) {
     throw new Error('readOrderDetail: Lieferung ohne PLZ in der Adresse (Invariante)'); // fluvo-pii-ok: fester Text ohne Werte
@@ -443,7 +446,8 @@ export async function readOrderDetail(tx: Tx, orderId: string): Promise<OrderDet
            d.delivery_street, d.delivery_house_number, d.delivery_postal_code,
            d.delivery_city_district, d.delivery_floor,
            z.name as zone_name,
-           ev.occurred_at as ended_at, ev.reason_code
+           ev.occurred_at as ended_at, ev.reason_code,
+           ${CUSTOMER_DATA_ERASED} as customer_data_erased
       from orders o
       left join order_customer_details d on d.order_id = o.id and d.tenant_id = o.tenant_id
       left join delivery_zones z on z.id = o.delivery_zone_id and z.tenant_id = o.tenant_id
@@ -542,6 +546,7 @@ export async function readOrderDetail(tx: Tx, orderId: string): Promise<OrderDet
     }),
     ended_at: head.ended_at === null ? null : toIso(head.ended_at),
     reason_code: reasonCodeOf(head.reason_code),
+    ...(head.customer_data_erased ? { customer_data_erased: true } : {}),
   };
   return { ok: true, detail };
 }

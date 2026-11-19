@@ -6,8 +6,8 @@ import {
   IncompleteOrderListItemSchema,
   isOpenStatus,
   OrderListBaseShape,
-  refineAddressBinding,
   refineAddressPending,
+  refineListCustomer,
   refineEndState,
 } from './order-reads.js';
 
@@ -26,7 +26,7 @@ export const DayOrderListItemSchema = z
   })
   .strict()
   .superRefine((v, ctx) => {
-    refineAddressBinding(v.order_type, v.delivery_address !== null, ctx, ['delivery_address']);
+    refineListCustomer(v, ctx);
     refineAddressPending(
       isOpenStatus(v.status),
       v.delivery_address,
