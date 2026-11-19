@@ -1,9 +1,11 @@
 // Einstieg des Sicherungs-Containers (ADR 0062): `serve` ist der Zeitplan, `once` die Sicherung vor
-// einem Deploy. Prüft die Umgebung einmal beim Start und verdrahtet die echten Umsetzungen; das
-// Verhalten selbst steckt in service.ts und run-backup.ts und ist dort getestet.
+// einem Deploy, `decrypt <name>` öffnet eine Sicherung im Ernstfall. Prüft die Umgebung einmal beim
+// Start und verdrahtet die echten Umsetzungen; das Verhalten selbst steckt in service.ts,
+// run-backup.ts und decrypt.ts und ist dort getestet.
 import { link, readdir, rm } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
-import { loadConfig, type BackupConfig } from './config.ts';
+import { loadConfig, loadDecryptConfig, type BackupConfig } from './config.ts';
+import { runDecrypt } from './decrypt.ts';
 import { httpHeartbeat, offHeartbeat, type Heartbeat } from './heartbeat.ts';
 import { jsonLog, type Log } from './log.ts';
 import { ageCommand, pgDumpCommand, pgRestoreCommand, runPipeline } from './pipeline.ts';
@@ -15,6 +17,7 @@ import { localOnlyStorage, type BackupStorage } from './storage/storage.ts';
 import { createReadStream } from 'node:fs';
 
 const HEARTBEAT_TIMEOUT_MS = 10_000;
+const EXIT_FAILED = 1;
 const EXIT_BAD_CONFIG = 2;
 
 function storageFor(config: BackupConfig): BackupStorage {
@@ -76,14 +79,51 @@ function deps(config: BackupConfig, log: Log, stop: AbortSignal): ServiceDeps {
   };
 }
 
+function abortOnSignal(): AbortSignal {
+  const controller = new AbortController();
+  for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+    process.once(signal, () => controller.abort());
+  }
+  return controller.signal;
+}
+
+// Öffnen im Ernstfall: stdout trägt nur den Klartext, jede Meldung geht nach stderr. Braucht nur den
+// Ordner, nicht die Zugänge des Sicherungslaufs.
+async function decryptMain(args: readonly string[]): Promise<number> {
+  const log = jsonLog(
+    (line) => process.stderr.write(`${line}\n`),
+    () => new Date(),
+  );
+  const loaded = loadDecryptConfig(process.env);
+  if (!loaded.ok) {
+    for (const problem of loaded.problems) log('config_invalid', { problem });
+    return EXIT_BAD_CONFIG;
+  }
+  const result = await runDecrypt({
+    // Genau ein Name; alles andere lehnt die Namensprüfung ab.
+    name: args.length === 1 ? args[0] : undefined,
+    dir: loaded.dir,
+    stdin: process.stdin,
+    stdout: process.stdout,
+    stdoutIsTerminal: process.stdout.isTTY === true,
+    log,
+    signal: abortOnSignal(),
+  });
+  // Ein nie zu Ende gelesenes stdin hielte den Prozess sonst am Leben.
+  process.stdin.destroy();
+  if (result.ok) return 0;
+  return result.reason === 'name_invalid' ? EXIT_BAD_CONFIG : EXIT_FAILED;
+}
+
 async function main(): Promise<number> {
+  const mode = process.argv[2];
+  if (mode === 'decrypt') return decryptMain(process.argv.slice(3));
   const log = jsonLog(
     (line) => process.stdout.write(`${line}\n`),
     () => new Date(),
   );
-  const mode = process.argv[2];
   if (mode !== 'serve' && mode !== 'once') {
-    log('usage', { expected: 'serve|once' });
+    log('usage', { expected: 'serve|once|decrypt' });
     return EXIT_BAD_CONFIG;
   }
   const loaded = loadConfig(process.env);
@@ -92,12 +132,9 @@ async function main(): Promise<number> {
     for (const problem of loaded.problems) log('config_invalid', { problem });
     return EXIT_BAD_CONFIG;
   }
-  const controller = new AbortController();
-  for (const signal of ['SIGTERM', 'SIGINT'] as const) {
-    process.once(signal, () => controller.abort());
-  }
-  const service = deps(loaded.config, log, controller.signal);
-  return mode === 'serve' ? serve(service, controller.signal) : runOnce(service, controller.signal);
+  const signal = abortOnSignal();
+  const service = deps(loaded.config, log, signal);
+  return mode === 'serve' ? serve(service, signal) : runOnce(service, signal);
 }
 
 process.exitCode = await main();
