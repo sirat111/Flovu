@@ -195,6 +195,10 @@ describe('clientRouteOf', () => {
     expect(clientRouteOf('/api/session')).toBe('/api/session');
   });
 
+  it('kennt die Suche nach einem gemerkten Kunden', () => {
+    expect(clientRouteOf('/api/customers/search')).toBe('/api/customers/search');
+  });
+
   it('setzt für eine Kennung im Pfad das Muster ein', () => {
     expect(clientRouteOf(`/api/orders/${ORDER_ID}`)).toBe('/api/orders/:id');
     expect(clientRouteOf(`/api/orders/${ORDER_ID}/advance`)).toBe('/api/orders/:id/advance');

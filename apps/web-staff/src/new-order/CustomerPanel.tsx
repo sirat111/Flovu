@@ -6,15 +6,18 @@ import {
   type AddressFieldErrors,
   type PlacesState,
 } from './DeliveryFields';
-import type {
-  AddressField,
-  CustomerField,
-  DraftWhen,
-  OrderDraft,
-  PreorderField,
-  StreetPlaceOutcome,
+import {
+  rememberAsked,
+  type AddressField,
+  type CustomerField,
+  type DraftWhen,
+  type OrderDraft,
+  type PreorderField,
+  type RememberChoice,
+  type StreetPlaceOutcome,
 } from './order-draft';
 import type { RequestedText } from './time-text';
+import { RememberSection } from './RememberSection';
 import { TimeSection } from './TimeSection';
 import type { DraftFocus } from './use-draft-focus';
 import type { OrderPreviewState } from './use-order-preview';
@@ -30,6 +33,7 @@ export interface CustomerEdits {
   readonly onMinutes: (minutes: number) => void;
   readonly onPreorderField: (field: PreorderField, value: string) => void;
   readonly onCustomerField: (field: CustomerField, value: string) => void;
+  readonly onRemember: (answer: RememberChoice) => void;
 }
 
 // Was die Zeit-Wahl zeigt; die Texte entstehen beim Zeichnen der Seite.
@@ -48,7 +52,7 @@ function closedFor(when: DraftWhen, preview: OrderPreviewState, closedNow: boole
 }
 
 // Der Schritt „Kunde“ der Seite „Neue Bestellung“: Name, Rufnummer, Notiz, Zeit und bei Lieferung die
-// Adresse mit Zone.
+// Adresse mit Zone und, sobald eine Straße dasteht, „Adresse merken?“.
 export function CustomerPanel({
   api,
   onSessionExpired,
@@ -83,6 +87,7 @@ export function CustomerPanel({
     readonly street: string | null;
     readonly houseNumber: string | null;
     readonly name: string | null;
+    readonly remember: string | null;
   };
   readonly focus: DraftFocus;
   readonly time: CustomerTime;
@@ -118,6 +123,16 @@ export function CustomerPanel({
                 closed={closedFor(when, preview, closedNow)}
               />
             ),
+            remember: rememberAsked(draft) ? (
+              <RememberSection
+                answer={draft.remember}
+                known={draft.knownCustomer}
+                locked={locked}
+                emptyHint={emptyHints.remember}
+                yesRef={focus.rememberRef}
+                onAnswer={edits.onRemember}
+              />
+            ) : null,
           }
         : { orderType: draft.orderType })}
       customer={draft.customer}

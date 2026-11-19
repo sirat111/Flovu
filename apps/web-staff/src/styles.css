@@ -1345,12 +1345,14 @@ html {
   box-shadow: inset 0 0 0 2px var(--color-ink);
 }
 .new-order .menu__chips .btn[aria-pressed='true'],
+.new-order .remember__chips .btn[aria-pressed='true'],
 .sheet--line .chips .btn[aria-pressed='true'],
 .sheet--line .chips .btn[aria-checked='true'],
 .sheet--line .piece[aria-pressed='true'] {
   font-weight: var(--weight-bold);
 }
 .new-order .menu__chips .btn[aria-pressed='true']:not(:focus-visible),
+.new-order .remember__chips .btn[aria-pressed='true']:not(:focus-visible),
 .sheet--line .chips .btn[aria-pressed='true']:not(:focus-visible),
 .sheet--line .chips .btn[aria-checked='true']:not(:focus-visible),
 .sheet--line .piece[aria-pressed='true']:not(:focus-visible) {

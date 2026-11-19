@@ -23,6 +23,7 @@ import {
   setAddressField,
   setCustomerField,
   setPlace,
+  setRemember,
   type DraftEdit,
   type OrderDraft,
 } from './order-draft';
@@ -415,6 +416,8 @@ function deliveryDraft(): OrderDraft {
   draft = ok(setPlace(draft, altdorf()));
   draft = ok(setAddressField(draft, 'street', 'Linienweg (erfunden)'));
   draft = ok(setAddressField(draft, 'houseNumber', '7a'));
+  // Mit Straße gehört die Antwort auf „Adresse merken?“ dazu (FA-05 T3).
+  draft = ok(setRemember(draft, 'no'));
   draft = ok(setCustomerField(draft, 'name', NAME));
   return ok(setCustomerField(draft, 'phone', PHONE));
 }

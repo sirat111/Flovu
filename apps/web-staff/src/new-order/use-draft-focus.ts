@@ -12,6 +12,7 @@ import {
 } from './order-draft';
 import { FIELD_OF_PATH, positionOfPath } from './rejection-paths';
 import type { OrderPreviewState } from './use-order-preview';
+import { isAddressGap, type MissingField } from './create-block';
 
 // Fokus-Steuerung der Seite „Neue Bestellung“: die Elemente, die einen Fokus bekommen, und die Effekte,
 // die ihn setzen. Ein Handgriff meldet nur ein Ziel an (`requestFocus`); gesetzt wird es nach dem
@@ -36,7 +37,9 @@ export type FocusTarget =
   | 'create'
   | 'retry'
   | 'discard'
-  | 'step';
+  | 'step'
+  // „Ja, merken“ unter „Adresse merken?“.
+  | 'remember';
 
 // Die Fokusziele der Seite als Refs zum Binden im JSX. `searchFieldRef`: das Suchfeld der Hülle (nach
 // „+ Neue Bestellung“ setzt sie den Fokus hinein); ohne sie ein eigenes.
@@ -59,6 +62,7 @@ export function useDraftFocusRefs(searchFieldRef: RefObject<HTMLInputElement | n
   const placeReadOnlyRef = useRef<HTMLInputElement>(null);
   const preorderDateRef = useRef<HTMLInputElement>(null);
   const preorderClockRef = useRef<HTMLInputElement>(null);
+  const rememberRef = useRef<HTMLButtonElement>(null);
   const pendingFocusRef = useRef<FocusTarget | null>(null);
   // Nach der Ablehnung einer Position: die neue Vorschau nennt sie, dann geht der Fokus dorthin.
   const awaitLineFocusRef = useRef(false);
@@ -82,6 +86,7 @@ export function useDraftFocusRefs(searchFieldRef: RefObject<HTMLInputElement | n
     placeReadOnlyRef,
     preorderDateRef,
     preorderClockRef,
+    rememberRef,
     searchInputRef: searchFieldRef ?? ownSearchInputRef,
     pendingFocusRef,
     awaitLineFocusRef,
@@ -163,6 +168,8 @@ function namedElementOf(target: Extract<FocusTarget, string>, focus: DraftFocus)
       return focus.stepHeadingRef.current;
     case 'search':
       return focus.searchInputRef.current;
+    case 'remember':
+      return focus.rememberRef.current;
   }
 }
 
@@ -330,4 +337,10 @@ export function useRefocusAfterLoss(focus: DraftFocus, offline: boolean): void {
     // Die Überschriften und der Ort sind Refs aus `useDraftFocusRefs`, beständig für die Lebensdauer
     // der Seite; das Suchfeld kann die Hülle hereinreichen. Auslöser ist der Wechsel der Verbindung.
   }, [offline, searchInputRef, ticketHeadingRef, placeRef, placeReadOnlyRef, menuHeadingRef]);
+}
+
+// Wohin „Zurück zum Ausfüllen“ führt: ins leere Feld, bei der offenen Frage „Adresse merken?“ auf „Ja, merken“.
+export function fillTargetOf(field: MissingField['field']): FocusTarget {
+  if (field === 'remember') return 'remember';
+  return isAddressGap(field) ? { address: field } : { field };
 }
