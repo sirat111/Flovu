@@ -54,7 +54,8 @@
     "serve:e2e": "pnpm seed && pnpm serve",
     "serve:e2e:env": "pnpm seed && pnpm --filter @fluvo/web-staff build && node --import ./apps/api/demo/enable-ts.mjs apps/api/src/server.ts",
     "test:e2e": "playwright test",
-    "test:e2e:throwaway": "node tools/throwaway-db/cli.mjs test:e2e"
+    "test:e2e:throwaway": "node tools/throwaway-db/cli.mjs test:e2e",
+    "serve:throwaway": "node tools/throwaway-db/cli.mjs serve:e2e:env"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",
