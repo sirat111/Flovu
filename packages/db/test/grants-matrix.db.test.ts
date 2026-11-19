@@ -66,6 +66,8 @@ const TABLE_GRANTS: Record<string, Partial<Record<Priv, boolean>>> = {
   // Tabellen-UPDATE (nur spaltenbeschraenkt, siehe COLUMN_UPDATE), order_counters braucht UPDATE.
   orders: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
   order_items: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  // Kombi-Gruppe je Fassung (ADR 0065, Nachtrag 2026-11-19): Beleg wie die Positionen, nur lesen und anfuegen.
+  order_combo_groups: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
   order_customer_details: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
   order_counters: { SELECT: true, INSERT: true, UPDATE: true, DELETE: false },
   // Positionsnotiz (Migration 0013): loeschbare Klasse-a-Notiz je Position. fluvo_app darf
@@ -331,6 +333,26 @@ const COLUMN_UPDATE: Record<
       'offer_id',
       'offer_name_snapshot',
       'list_price_cents',
+      // Die Zugehoerigkeit zu einer Kombi-Gruppe ist eingefroren wie der Angebotsstand; die Art des Angebots einer
+      // Zeile ist immer Tagespreis.
+      'combo_group_no',
+      'offer_kind',
+    ],
+  },
+  // Eine Kombi-Gruppe ist Beleg: keine Spalte aenderbar (Regel 7).
+  order_combo_groups: {
+    updatable: [],
+    notUpdatable: [
+      'id',
+      'tenant_id',
+      'order_id',
+      'revision',
+      'group_no',
+      'offer_id',
+      'offer_kind',
+      'offer_name_snapshot',
+      'combo_price_cents',
+      'list_price_sum_cents',
     ],
   },
   // Fassungen sind nur anzufuegen; auch der gesetzte Gesamtpreis einer Fassung bleibt unveraenderlich.

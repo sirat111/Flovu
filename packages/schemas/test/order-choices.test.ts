@@ -65,6 +65,7 @@ describe('frozen choices', () => {
     offer_id: null,
     offer_name_snapshot: null,
     list_price_cents: null,
+    combo_group_no: null,
   };
 
   it('adds the surcharge of the choice to the line total', () => {
