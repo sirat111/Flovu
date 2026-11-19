@@ -147,6 +147,7 @@ describe('frozen removals', () => {
     offer_id: null,
     offer_name_snapshot: null,
     list_price_cents: null,
+    combo_group_no: null,
   };
 
   it('reads a stored position with removals and credit', () => {

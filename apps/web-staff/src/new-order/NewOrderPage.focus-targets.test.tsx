@@ -147,6 +147,7 @@ function answer(draft: OrderQuoteDraft): PreviewOrderResult {
     quote,
     verdict: { ok: true },
     contact_name_expected: true,
+    combo_suggestions: [],
     manual_total: null,
     time: TIME,
   });

@@ -319,6 +319,7 @@ describe('the sold-out block', () => {
       },
       verdict: { ok: false, error: 'item_unavailable' },
       contact_name_expected: false,
+      combo_suggestions: [],
       time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
       manual_total: null,
     });
@@ -334,6 +335,7 @@ describe('the sold-out block', () => {
       },
       verdict: { ok: true },
       contact_name_expected: false,
+      combo_suggestions: [],
       time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
       manual_total: null,
     });

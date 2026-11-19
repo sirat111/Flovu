@@ -46,8 +46,9 @@ export const OfferOrderTypesSchema = z
 
 // Mit `category_id` gilt das Angebot fuer die Gerichte der Kategorie (mit `size_id` nur deren Groesse) ausser den
 // `exclude`-Zeilen; ohne `category_id` fuer die `include`-Zeilen. Eine Groesse ohne Kategorie hat keine Bedeutung.
-// Die Objektform steht ohne Verfeinerung fuer sich, weil Zod 4 auf einem verfeinerten Objekt kein `.pick` erlaubt.
-const OfferObjectSchema = z
+// Die Objektform steht ohne Verfeinerung fuer sich, weil Zod 4 auf einem verfeinerten Objekt kein `.pick` erlaubt; auch die
+// Lese-Form der Kombi (offer-combo.ts) nimmt ihre Felder daraus.
+export const OfferObjectSchema = z
   .object({
     id: z.uuid(),
     kind: OfferKindSchema,
