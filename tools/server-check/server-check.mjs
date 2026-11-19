@@ -6,6 +6,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { findLegacyEnvNames, newNameOf } from '../legacy-env/legacy-env.mjs';
 import { staticConfigFindings } from '../proxy-check/proxy-check.mjs';
+import { inSubnet } from './stack-plan.mjs';
 
 // Feste Subnetze, damit pg_hba je Netz entscheiden kann. IPv6 nur außen (Absender-Adressen); die inneren
 // Netze bleiben IPv4. Intern heißt ohne Ausgang: Datenbank, Sicherung, Probe und Umbau erreichen nichts
@@ -271,6 +272,39 @@ function networkFindings(networks) {
   return findings;
 }
 
+// Feste Adressen liegen außerhalb des Bereichs, aus dem Docker frei vergibt (ip_range). Nach einem Neustart
+// des Docker-Dienstes oder des Rechners startet Docker alle Container gleichzeitig, ohne die Reihenfolge aus
+// Compose: Bekäme ein anderer Container die feste Adresse zuerst, scheiterte der Start des Dienstes
+// („Address already in use“), und Docker versuchte ihn nicht erneut.
+function staticAddressFindings(services, networks) {
+  const findings = [];
+  for (const [name, service] of Object.entries(services)) {
+    for (const [net, attachment] of Object.entries(service?.networks ?? {})) {
+      const address = attachment?.ipv4_address;
+      if (typeof address !== 'string') continue;
+      // Ohne IPv4-Subnetz meldet networkFindings schon das Netz selbst.
+      const entry = (networks?.[net]?.ipam?.config ?? []).find(
+        (config) => typeof config?.subnet === 'string' && !isIpv6(config.subnet),
+      );
+      if (entry === undefined) continue;
+      const range = entry.ip_range;
+      if (typeof range !== 'string') {
+        findings.push(`Netz ${net}: ohne ip_range, die feste Adresse von ${name} wird auch frei vergeben`);
+      } else if (!rangeInSubnet(range, entry.subnet)) {
+        findings.push(`Netz ${net}: ip_range liegt nicht im Subnetz`);
+      } else if (inSubnet(address, range)) {
+        findings.push(`Netz ${net}: feste Adresse von ${name} liegt in ip_range`);
+      }
+    }
+  }
+  return findings;
+}
+
+function rangeInSubnet(range, subnet) {
+  const [base, bits] = range.split('/');
+  return inSubnet(base ?? '', subnet) && Number(bits) >= Number(subnet.split('/')[1]);
+}
+
 // Einziger erlaubter Eintrag in extra_hosts: der eigene Rechnername des Türstehers auf Loopback, damit der
 // Deploy-Befehl das Lebenszeichen durch ihn mit echtem Namen abfragt. Jeder andere Eintrag könnte Ausgänge
 // des Türstehers (Zertifikatsstelle) umlenken.
@@ -462,6 +496,7 @@ export function composeFindings(config, pins) {
     if (!SERVICES.includes(name)) findings.push(`unbekannter Dienst ${name}`);
   }
   findings.push(...networkFindings(config?.networks));
+  findings.push(...staticAddressFindings(services, config?.networks));
 
   const proxy = services.proxy;
   const trustedProxy = proxy?.networks?.edge?.ipv4_address ?? PROXY_EDGE_ADDRESS;

@@ -80,7 +80,12 @@ function goodCompose() {
         name: 'fluvo_public',
         enable_ipv6: true,
       }),
-      edge: network(['10.157.1.0/24'], { name: 'fluvo_edge' }),
+      edge: {
+        name: 'fluvo_edge',
+        ipam: {
+          config: [{ subnet: '10.157.1.0/24', ip_range: '10.157.1.128/25', gateway: '10.157.1.1' }],
+        },
+      },
       database: network(['10.157.2.0/24'], { name: 'fluvo_database', internal: true }),
       backup: network(['10.157.3.0/24'], { name: 'fluvo_backup', internal: true }),
       probe: network(['10.157.4.0/24'], { name: 'fluvo_probe', internal: true }),
@@ -557,6 +562,49 @@ describe('composeFindings: Netze', () => {
   it('meldet den Türsteher ohne feste Adresse im Netz edge', () => {
     const findings = changed((c) => (c.services.proxy.networks.edge = null));
     expect(findings).toEqual(expect.arrayContaining([naming(NAME.proxy, NAME.edge)]));
+  });
+
+  // Docker startet nach einem Neustart des Dienstes alle Container gleichzeitig. Liegt die feste Adresse im
+  // Bereich, aus dem Docker frei vergibt, kann das Programm sie zuerst bekommen; der Türsteher startet dann
+  // nicht und wird auch nicht erneut versucht.
+  it('meldet die feste Adresse des Türstehers ohne eigenen Bereich für frei vergebene Adressen', () => {
+    expectOnly(
+      changed((c) => delete c.networks.edge.ipam.config[0].ip_range),
+      NAME.edge,
+      'ip_range',
+    );
+  });
+
+  it('meldet die feste Adresse des Türstehers innerhalb des frei vergebenen Bereichs', () => {
+    expectOnly(
+      changed((c) => (c.networks.edge.ipam.config[0].ip_range = '10.157.1.0/25')),
+      NAME.edge,
+      'ip_range',
+    );
+    expectOnly(
+      changed((c) => (c.networks.edge.ipam.config[0].ip_range = '10.157.1.2/32')),
+      NAME.edge,
+      'ip_range',
+    );
+  });
+
+  it('meldet einen frei vergebenen Bereich außerhalb des Subnetzes', () => {
+    expectOnly(
+      changed((c) => (c.networks.edge.ipam.config[0].ip_range = '10.157.9.128/25')),
+      NAME.edge,
+      'ip_range',
+    );
+  });
+
+  it('nimmt eine feste Adresse am Rand des frei vergebenen Bereichs genau', () => {
+    expect(changed((c) => (c.networks.edge.ipam.config[0].ip_range = '10.157.1.4/30'))).toEqual(
+      [],
+    );
+    expectOnly(
+      changed((c) => (c.networks.edge.ipam.config[0].ip_range = '10.157.1.0/30')),
+      NAME.edge,
+      'ip_range',
+    );
   });
 
   it('meldet den Türsteher ohne Gateway-Vorrang im Netz public', () => {
