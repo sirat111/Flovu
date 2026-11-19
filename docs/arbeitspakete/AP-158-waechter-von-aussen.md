@@ -1,7 +1,7 @@
 # AP-158 · Wächter von außen und Notfallplan
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-11-18
+- **Status:** blockiert
+- **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-11-19
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (vor dem Pilot)
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-18 (Plattenwarnung, Probe-Meldung)
@@ -81,3 +81,5 @@ Plan `planner` 2026-11-18. Alles in `apps/api`, `packages/schemas`, `deploy/`, `
 **Folge-Punkt:** Die Wächter-Nachricht (`WatcherMessageSchema`) lässt unmögliche Kombinationen zu (z. B. Probe mit Fehlerart); besser eine Unterscheidung je `message`. Bestand schon vor diesem Paket, berührt ADR 0060 — eigenes Paket.
 
 **Offen bis „fertig“:** AVV mit Healthchecks.io oder Bestätigung des Anwalts (Q90, vor AP-159).
+
+**Blockiert seit 2026-11-19:** Code, Vorführung und Notfallplan sind fertig; es fehlt nur der AVV mit Healthchecks.io oder die Bestätigung des Anwalts, dass keiner nötig ist (Q90).
