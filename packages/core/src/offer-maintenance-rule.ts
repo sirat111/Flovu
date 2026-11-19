@@ -37,7 +37,7 @@ export type OfferDraft = Pick<
   | 'size_id'
 > & { readonly entries: readonly OfferDraftEntry[] };
 
-type ItemsRejection = {
+type EntriesRejection = {
   readonly ok: false;
   readonly error: 'overlapping_sizes' | 'item_duplicate';
   readonly item_ids: readonly string[];
@@ -46,7 +46,7 @@ type ItemsRejection = {
 export type OfferDraftResult =
   | { readonly ok: true; readonly draft: OfferDraft }
   | { readonly ok: false; readonly error: 'no_items' | 'no_days' }
-  | ItemsRejection;
+  | EntriesRejection;
 
 const lower = (id: string) => id.toLowerCase();
 
@@ -58,7 +58,7 @@ export function compareText(a: string, b: string): number {
 }
 
 // Nach Gericht, „jede Groesse“ zuerst, dann nach Groesse.
-function compareEntries(a: OfferDraftEntry, b: OfferDraftEntry): number {
+export function compareEntries(a: OfferDraftEntry, b: OfferDraftEntry): number {
   if (a.item_id !== b.item_id) return compareText(a.item_id, b.item_id);
   if (a.size_id === b.size_id) return 0;
   if (a.size_id === null) return -1;
@@ -101,7 +101,7 @@ function overlappingItems(entries: readonly OfferDraftEntry[]): string[] {
 }
 
 // Doppelte, dann Ueberlappung — dieselbe Reihenfolge beim Anlegen und bei den Zugaengen eines Patches.
-function itemsRejectionOf(sorted: readonly OfferDraftEntry[]): ItemsRejection | null {
+function itemsRejectionOf(sorted: readonly OfferDraftEntry[]): EntriesRejection | null {
   const duplicates = duplicateItems(sorted);
   if (duplicates.length > 0) return { ok: false, error: 'item_duplicate', item_ids: duplicates };
   const overlapping = overlappingItems(sorted);
@@ -111,11 +111,16 @@ function itemsRejectionOf(sorted: readonly OfferDraftEntry[]): ItemsRejection | 
   return null;
 }
 
-export function offerDraftOf(input: OfferDraftInput): OfferDraftResult {
-  const { selection } = input;
-  // Ohne Angabe gilt ein Angebot nicht an Feiertagen.
-  const holidays = input.holidays ?? false;
-  if (!hasSomeDay({ weekdays: input.weekdays, holidays })) return { ok: false, error: 'no_days' };
+// Die Auswahl, wie sie gespeichert wird: Kategorie und Groesse (beide `null` bei einer Liste) und die Eintraege. Dieselbe
+// Form hat die Auswahl eines Kombi-Bestandteils (ADR 0065, Nachtrag 2026-11-19).
+export type SelectionDraft = Pick<OfferDraft, 'category_id' | 'size_id' | 'entries'>;
+
+export type SelectionDraftResult =
+  | { readonly ok: true; readonly selection: SelectionDraft }
+  | { readonly ok: false; readonly error: 'no_items' }
+  | EntriesRejection;
+
+export function selectionDraftOf(selection: OfferDraftInput['selection']): SelectionDraftResult {
   const entries: OfferDraftEntry[] =
     selection.mode === 'category'
       ? selection.excluded_item_ids.map((id) => ({
@@ -136,6 +141,25 @@ export function offerDraftOf(input: OfferDraftInput): OfferDraftResult {
 
   return {
     ok: true,
+    selection: {
+      category_id: selection.mode === 'category' ? lower(selection.category_id) : null,
+      size_id:
+        selection.mode === 'category' && selection.size_id !== null
+          ? lower(selection.size_id)
+          : null,
+      entries,
+    },
+  };
+}
+
+export function offerDraftOf(input: OfferDraftInput): OfferDraftResult {
+  // Ohne Angabe gilt ein Angebot nicht an Feiertagen.
+  const holidays = input.holidays ?? false;
+  if (!hasSomeDay({ weekdays: input.weekdays, holidays })) return { ok: false, error: 'no_days' };
+  const drafted = selectionDraftOf(input.selection);
+  if (!drafted.ok) return drafted;
+  return {
+    ok: true,
     draft: {
       name: input.name,
       price_cents: input.price_cents,
@@ -143,12 +167,7 @@ export function offerDraftOf(input: OfferDraftInput): OfferDraftResult {
       holidays,
       order_types: sortedOrderTypes(input.order_types),
       active: input.active,
-      category_id: selection.mode === 'category' ? lower(selection.category_id) : null,
-      size_id:
-        selection.mode === 'category' && selection.size_id !== null
-          ? lower(selection.size_id)
-          : null,
-      entries,
+      ...drafted.selection,
     },
   };
 }
@@ -174,7 +193,7 @@ export interface OfferEntriesPatch {
 export type OfferEntriesPatchResult =
   | { readonly ok: true; readonly patch: OfferEntriesPatch }
   | { readonly ok: false; readonly error: 'invalid_input' }
-  | ItemsRejection;
+  | EntriesRejection;
 
 type ListEntryInput = { readonly item_id: string; readonly size_id: string | null };
 
@@ -218,7 +237,7 @@ export type StoredOfferEntry = OfferDraftEntry & { readonly id: string };
 export type OfferEntriesAfterResult =
   | { readonly ok: true; readonly archive: readonly string[] }
   | { readonly ok: false; readonly error: 'not_found' | 'no_items' }
-  | ItemsRejection;
+  | EntriesRejection;
 
 // Der Patch gegen den gespeicherten Bestand (nur aktive Eintraege): Ein Abgang muss aktiv dastehen, ein Zugang darf es
 // nicht; danach steht kein neu aufgenommenes Gericht mit „jede Groesse“ neben einer bestimmten, und eine Liste behaelt

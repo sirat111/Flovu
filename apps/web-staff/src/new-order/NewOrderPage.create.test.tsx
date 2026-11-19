@@ -142,6 +142,7 @@ function acceptedPreview(
     },
     verdict: { ok: true },
     contact_name_expected: opts.nameExpected ?? orderType === 'pickup',
+    combo_suggestions: [],
     time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: null,
   });
@@ -159,6 +160,7 @@ function rejectedPosition(itemIndex: number): PreviewOrderResult {
     },
     verdict: { ok: false, error: 'item_unavailable' },
     contact_name_expected: true,
+    combo_suggestions: [],
     time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: null,
   });
@@ -2240,6 +2242,7 @@ describe('NewOrderPage anlegen: Artikel „momentan aus“ sperrt „Bestellung 
       },
       verdict: { ok: false, error: 'item_unavailable' },
       contact_name_expected: nameExpected,
+      combo_suggestions: [],
       time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
       manual_total: null,
     });
@@ -2352,6 +2355,7 @@ describe('NewOrderPage anlegen: Artikel „momentan aus“ sperrt „Bestellung 
         },
         verdict: { ok: false, error },
         contact_name_expected: true,
+        combo_suggestions: [],
         time: {
           now: { open: true },
           raster_minutes: [],

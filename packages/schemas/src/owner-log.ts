@@ -614,6 +614,8 @@ export const OwnerLogChangeSchema = z.discriminatedUnion('type', [
       dishes_resized: CountSchema,
       exceptions_added: CountSchema,
       exceptions_removed: CountSchema,
+      // Nur bei einer Kombi: ob ihre Bestandteile ersetzt wurden; Gerichte und Ausnahmen zaehlen dann 0.
+      components_changed: z.boolean().optional(),
     })
     .strict(),
   z

@@ -183,6 +183,7 @@ function previewFor(
       verdict:
         mode === 'below_minimum' ? { ok: false, error: 'below_minimum_order' } : { ok: true },
       contact_name_expected: true,
+      combo_suggestions: [],
       time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
       manual_total: mode === 'below_minimum' ? null : manualOf(draft, DELIVERY_COMPUTED),
     });
@@ -199,6 +200,7 @@ function previewFor(
       },
       verdict: { ok: false, error: 'item_unavailable' },
       contact_name_expected: true,
+      combo_suggestions: [],
       time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
       manual_total: null,
     });
@@ -220,6 +222,7 @@ function previewFor(
     },
     verdict: exceeds ? { ok: false, error: 'manual_total_exceeds_limit' } : { ok: true },
     contact_name_expected: true,
+    combo_suggestions: [],
     time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: exceeds ? null : manualOf(draft, computed),
   });
@@ -1312,6 +1315,7 @@ describe('Gesamtpreis von Hand: gesetzt, aber keine Summe — nie unsichtbar', (
       },
       verdict: { ok: false, incomplete: 'delivery_place_missing' },
       contact_name_expected: true,
+      combo_suggestions: [],
       time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
       manual_total: null,
     });
@@ -1354,6 +1358,7 @@ describe('Gesamtpreis von Hand: gesetzt, aber keine Summe — nie unsichtbar', (
       },
       verdict: { ok: false, error: 'outside_delivery_area' },
       contact_name_expected: true,
+      combo_suggestions: [],
       time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
       manual_total: null,
     });
