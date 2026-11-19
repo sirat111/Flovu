@@ -440,6 +440,7 @@ describe('POST /api/orders/preview', () => {
         verdict: { ok: false, error: 'not_found' },
         contact_name_expected: true,
         combo_suggestions: [],
+        chosen_combos: { ok: true, groups: [] },
         time: expect.anything(),
         manual_total: null,
       });
@@ -487,6 +488,7 @@ describe('POST /api/orders/preview', () => {
           verdict: { ok: false, incomplete: 'delivery_place_missing' },
           contact_name_expected: true,
           combo_suggestions: [],
+          chosen_combos: { ok: true, groups: [] },
           time: expect.anything(),
           manual_total: null,
         });
@@ -549,6 +551,7 @@ describe('POST /api/orders/preview', () => {
           verdict: { ok: false, error: 'not_found' },
           contact_name_expected: true,
           combo_suggestions: [],
+          chosen_combos: { ok: true, groups: [] },
           time: expect.anything(),
           manual_total: null,
         });
@@ -775,6 +778,7 @@ describe('POST /api/orders/preview', () => {
         verdict: { ok: false, error: 'not_found' },
         contact_name_expected: true,
         combo_suggestions: [],
+        chosen_combos: { ok: true, groups: [] },
         time: expect.anything(),
         manual_total: null,
       });

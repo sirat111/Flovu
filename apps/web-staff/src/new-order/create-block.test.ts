@@ -113,6 +113,7 @@ function pickupAccepted(
     verdict: { ok: true },
     contact_name_expected: opts.nameExpected ?? true,
     combo_suggestions: [],
+    chosen_combos: { ok: true, groups: [] },
     time: TIME,
     manual_total:
       opts.manualCents === undefined
@@ -151,6 +152,7 @@ function deliveryPreview(
     verdict: verdict === 'ok' ? { ok: true } : { ok: false, error: verdict },
     contact_name_expected: true,
     combo_suggestions: [],
+    chosen_combos: { ok: true, groups: [] },
     time: TIME,
     manual_total: null,
   });
@@ -167,6 +169,7 @@ function itemOff(index: number): OrderPreviewState {
     verdict: { ok: false, error: 'item_unavailable' },
     contact_name_expected: true,
     combo_suggestions: [],
+    chosen_combos: { ok: true, groups: [] },
     time: TIME,
     manual_total: null,
   });

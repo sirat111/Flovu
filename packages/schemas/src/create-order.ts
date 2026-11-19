@@ -4,6 +4,7 @@ import { actorKindOf, ActorSchema } from './actor.js';
 import { DeliveryAddressWithGapsSchema } from './delivery-address.js';
 import { IdempotencyKeySchema } from './idempotency-key.js';
 import { NonNegativeCentsSchema, type Cents } from './money.js';
+import { MAX_COMBO_PIECES } from './offer-combo.js';
 import { OrderStatusSchema } from './order-status.js';
 import { ChannelSchema } from './order-type.js';
 import { ConfirmedMinutesSchema, refineOneTime, RequestedTimeSchema } from './order-time.js';
@@ -86,6 +87,72 @@ const CreateOrderItemSchema = z
 export { CreateOrderItemSchema };
 export type CreateOrderItem = z.infer<typeof CreateOrderItemSchema>;
 
+// Stelle (0-basiert) einer Position der Eingabe.
+export const ItemIndexSchema = z
+  .number()
+  .int()
+  .nonnegative()
+  .max(MAX_ORDER_POSITIONS - 1);
+
+// Ausdrueckliche Wahl einer Kombi (ADR 0065 Punkt 6, Nachtrag 2026-11-19): nur das Angebot und je Stueck die Stelle
+// einer Position, nie ein Betrag; den Preis rechnet der Server. Ob die Positionen existieren, passen und Menge 1 haben,
+// prueft der Kern und nennt es typisiert; hier nur die Form. Jede Wahl braucht ein Stueck, und jedes Stueck eine
+// eigene Position, darum gibt es hoechstens so viele Wahlen wie Positionen.
+export const ComboChoiceSchema = z
+  .object({
+    offer_id: z.uuid(),
+    item_indexes: z.array(ItemIndexSchema).min(1).max(MAX_COMBO_PIECES).readonly(),
+  })
+  .strict();
+export type ComboChoice = z.infer<typeof ComboChoiceSchema>;
+export const ComboChoicesSchema = z.array(ComboChoiceSchema).max(MAX_ORDER_POSITIONS).readonly();
+
+// Warum eine Wahl nicht gilt, je Wahl als typisiertes Ergebnis, nie geworfen:
+//  - combo_not_allowed: Waehlen darf vorerst nur das Personal (Akteur-Art `staff`, wie ADR 0048), nie KI, System oder
+//    ein Geraet; unterschieden wird nach dem Akteur, nie nach dem Kanal (Regel 3),
+//  - combo_not_found: Angebot unbekannt, fremd (per RLS wie unbekannt), ausgeschaltet oder entfernt,
+//  - combo_not_valid_today / combo_wrong_order_type: gilt nicht am Geschaeftstag der Bestellung (auch nicht als
+//    eingetragener Feiertag) oder nicht fuer die Bestellart,
+//  - combo_position_unknown: eine Stelle ohne Position in der Bestellung,
+//  - combo_position_carried: beim Aendern eine uebernommene Position; eine Wahl nimmt nur neue,
+//  - combo_position_conflict: dieselbe Position zweimal, in einer Wahl oder in zwei Wahlen,
+//  - combo_position_not_single: eine Position mit Menge ueber 1; sie muss vorher aufgeteilt werden,
+//  - combo_mismatch: die Positionen fuellen die Bestandteile nicht genau,
+//  - combo_not_cheaper: der Kombipreis liegt nicht unter der Summe der Kartenpreise. Ausdruecklich gewaehlt gilt eine
+//    Kombi auch, wenn der Gast ohne sie weniger zahlen wuerde (etwa wegen eines Tagespreises; ADR 0065),
+//  - combo_over_limit: die Kartenpreise der Positionen liegen zusammen ueber der Grenze einer ganzen Bestellung.
+export const ComboChoiceErrorSchema = z.enum([
+  'combo_not_allowed',
+  'combo_not_found',
+  'combo_not_valid_today',
+  'combo_wrong_order_type',
+  'combo_position_unknown',
+  'combo_position_carried',
+  'combo_position_conflict',
+  'combo_position_not_single',
+  'combo_mismatch',
+  'combo_not_cheaper',
+  'combo_over_limit',
+]);
+export type ComboChoiceError = z.infer<typeof ComboChoiceErrorSchema>;
+
+// Eine abgelehnte Wahl nennt nur Codes und Stellen, nie Namen oder Betraege: `combo_index` die Wahl (0-basiert) in
+// `combos`, `item_index` die Position, an der es scheitert, `null`, wenn es an keiner einzelnen liegt.
+export const ComboRejectionSchema = z
+  .object({
+    ok: z.literal(false),
+    error: ComboChoiceErrorSchema,
+    combo_index: z
+      .number()
+      .int()
+      .nonnegative()
+      .max(MAX_ORDER_POSITIONS - 1),
+    item_index: ItemIndexSchema.nullable(),
+  })
+  .strict()
+  .readonly();
+export type ComboRejection = z.infer<typeof ComboRejectionSchema>;
+
 // Diskriminierte Union statt superRefine, damit der Typ je Bestellart genau die erlaubten Felder traegt.
 const CreateOrderBaseShape = {
   channel: ChannelSchema,
@@ -114,6 +181,9 @@ const CreateOrderBaseShape = {
   confirmed_minutes: ConfirmedMinutesSchema.optional(),
   // Wunschzeit einer Vorbestellung (FA-05 1c): Wanduhr des Restaurants; schliesst die Dauer aus.
   requested_time: RequestedTimeSchema.optional(),
+  // Gewaehlte Kombis (ADR 0065 Punkt 6); fehlt das Feld, ist nichts gewaehlt. Waehlen darf vorerst nur das Personal:
+  // Das prueft der Kern nach dem Akteur und lehnt typisiert ab (`combo_not_allowed`), wie die Vorschau.
+  combos: ComboChoicesSchema.optional(),
 } as const;
 
 // `.strict()` lehnt bei Abholen/Mitnehmen ein mitgeschicktes `delivery_address` ab.
@@ -217,6 +287,7 @@ export const CreateOrderErrorSchema = z.enum([
   'choice_conflict',
   // Der Geschaeftstag der Bestellung ist schon abgeschlossen (Q50); derselbe Code wie beim Storno.
   'day_closed',
+  ...ComboChoiceErrorSchema.options,
 ]);
 export type CreateOrderError = z.infer<typeof CreateOrderErrorSchema>;
 
@@ -231,8 +302,15 @@ const CreateOrderOkSchema = z
   .strict()
   .readonly();
 const CreateOrderErrSchema = z
-  .object({ ok: z.literal(false), error: CreateOrderErrorSchema })
+  .object({
+    ok: z.literal(false),
+    error: CreateOrderErrorSchema.exclude(ComboChoiceErrorSchema.options),
+  })
   .strict()
   .readonly();
-export const CreateOrderResultSchema = z.union([CreateOrderOkSchema, CreateOrderErrSchema]);
+export const CreateOrderResultSchema = z.union([
+  CreateOrderOkSchema,
+  CreateOrderErrSchema,
+  ComboRejectionSchema,
+]);
 export type CreateOrderResult = z.infer<typeof CreateOrderResultSchema>;

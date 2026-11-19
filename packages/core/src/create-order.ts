@@ -1,6 +1,7 @@
 import { appendOrderEvent, sql, type Tx } from '@fluvo/db';
 import {
   CreateOrderInputSchema,
+  type ChosenCombos,
   type CreateOrderInput,
   type CreateOrderResult,
   ManualTotalSchema,
@@ -12,9 +13,23 @@ import {
 import { isBusinessDayClosedForNewOrders } from './business-day-gate.js';
 import type { Clock, IdSource } from './deps.js';
 import { positionNotesFromItems } from './order-item-notes.js';
-import { createOrderVerdict, quoteOrderGoods } from './order-quote.js';
-import { isOnRaster, orderBusinessDateOf, rasterOf, requestedScheduleOf } from './order-time.js';
-import { revisionLinesFrom, writeOrderRevision } from './order-revision-write.js';
+import {
+  createOrderVerdict,
+  quoteOrderGoods,
+  type CreateOrderVerdictOptions,
+} from './order-quote.js';
+import {
+  isOnRaster,
+  orderBusinessDateOf,
+  rasterOf,
+  requestedScheduleOf,
+  type RequestedSchedule,
+} from './order-time.js';
+import {
+  revisionGroupsFrom,
+  revisionLinesFrom,
+  writeOrderRevision,
+} from './order-revision-write.js';
 import { assertRecorded, isUniqueViolation, TENANT } from './sql-helpers.js';
 
 // Der eine Eingang fuer Bestellungen: Telefon-KI, Annahme von Hand und Website rufen denselben Befehl.
@@ -83,6 +98,22 @@ async function readTenantSettings(tx: Tx): Promise<TenantSettingsRow> {
   return tenant;
 }
 
+// Die Ausnahmen und Tatsachen, nach denen das Urteil fragt. Ob der Akteur die Ausnahmen geben darf, hat das Schema
+// schon geprueft (nur eine Person).
+function verdictOptionsOf(
+  data: CreateOrderInput,
+  schedule: RequestedSchedule,
+  combos: ChosenCombos,
+): CreateOrderVerdictOptions {
+  const waive = data.order_type === 'delivery' && data.waive_minimum_order === true;
+  return {
+    ...(waive ? { waiveMinimumOrder: true } : {}),
+    ...(data.manual_total_cents === undefined ? {} : { manualTotalCents: data.manual_total_cents }),
+    ...(schedule.kind === 'past' ? { requestedTimePast: true } : {}),
+    ...(combos.ok ? {} : { comboRejection: combos }),
+  };
+}
+
 export async function createOrder(
   tx: Tx,
   input: CreateOrderInput,
@@ -119,15 +150,17 @@ export async function createOrder(
   if (await isBusinessDayClosedForNewOrders(tx, businessDate)) {
     return { ok: false, error: 'day_closed' };
   }
-  // Ob der Akteur die Ausnahmen geben darf, hat das Schema schon geprueft (nur eine Person).
-  const waive = data.order_type === 'delivery' && data.waive_minimum_order === true;
-  // Derselbe Geschaeftstag fuer Tor, Preis und `orders.business_date` (ADR 0065 Punkt 5).
-  const { quote, goods } = await quoteOrderGoods(tx, data, tenant.timezone, now, businessDate);
-  const verdict = createOrderVerdict(quote, {
-    ...(waive ? { waiveMinimumOrder: true } : {}),
-    ...(data.manual_total_cents === undefined ? {} : { manualTotalCents: data.manual_total_cents }),
-    ...(schedule.kind === 'past' ? { requestedTimePast: true } : {}),
-  });
+  // Derselbe Geschaeftstag fuer Tor, Preis und `orders.business_date` (ADR 0065 Punkt 5). Eine Kombi waehlen darf nur
+  // das Personal; das prueft die Rechnung am Akteur, genau wie fuer die Vorschau.
+  const { quote, goods, combos } = await quoteOrderGoods(
+    tx,
+    data,
+    tenant.timezone,
+    now,
+    businessDate,
+    { actor: data.actor },
+  );
+  const verdict = createOrderVerdict(quote, verdictOptionsOf(data, schedule, combos));
   if (!verdict.ok) {
     // Das Schema oben verlangt bei Lieferung die Adresse; dieser Zustand heisst, der Code ist falsch.
     if ('incomplete' in verdict) {
@@ -144,6 +177,8 @@ export async function createOrder(
   // Geschrieben werden die eingefrorenen Waren derselben Rechnung: Nur sie tragen den Angebotsstand je Position
   // (ADR 0065 Punkt 4). Ein angenommenes Urteil ohne bepreiste Waren hiesse, der Code ist falsch.
   if (!goods.ok) throw new Error('createOrder: angenommenes Urteil ohne bepreiste Waren');
+  // Eine abgelehnte Wahl lehnt das Urteil ab; angenommen heisst, die Waren rechnen mit genau diesen Gruppen.
+  if (!combos.ok) throw new Error('createOrder: angenommenes Urteil trotz abgelehnter Kombi-Wahl');
   const terms = verdict.order_type === 'delivery' ? verdict.terms : undefined;
   const address = data.order_type === 'delivery' ? data.delivery_address : undefined;
   // FA-05 Ausnahme 4b: nur im Ereignis protokolliert, nie in `orders`. Person, Uhrzeit und Bestellung
@@ -199,6 +234,7 @@ export async function createOrder(
         orderId,
         revision: 1,
         lines: revisionLinesFrom(goods.order.lines),
+        comboGroups: revisionGroupsFrom(combos.groups),
         positionNotes,
         orderType: data.order_type,
         subtotalCents: frozen.subtotal_cents,

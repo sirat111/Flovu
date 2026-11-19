@@ -3,6 +3,7 @@ import {
   AmendPreviewContextSchema,
   BusinessDateSchema,
   type AmendPreviewContext,
+  type ComboCarryRejection,
   type OrderQuoteDraft,
 } from '@fluvo/schemas';
 import { resolveAmendLines, type AmendLineRequest } from './amend-lines.js';
@@ -18,7 +19,9 @@ import { TENANT } from './sql-helpers.js';
 // `invalid_input`: Ein Verweis nennt eine Position, die es in der Fassung oder in der Eingabe nicht gibt.
 export type AmendmentPreview =
   | { readonly ok: true; readonly preview: OrderPreview }
-  | { readonly ok: false; readonly error: 'not_found' | 'revision_changed' | 'invalid_input' };
+  | { readonly ok: false; readonly error: 'not_found' | 'revision_changed' | 'invalid_input' }
+  // Eine Kombi-Gruppe geht nicht als Ganzes mit (ADR 0065, Nachtrag 2026-11-19), wie beim Speichern.
+  | ComboCarryRejection;
 
 // Nur als einziger Aufruf einer eigenen Transaktion verwenden, wie `previewOrder`: Sie wird auf „nur lesen" gestellt.
 export async function previewAmendment(
@@ -57,17 +60,26 @@ export async function previewAmendment(
   // deshalb nicht; die Quelle unten reicht sie fertig herein. Die Vorschau rechnet mit der Bestellart des Entwurfs;
   // beim Speichern entscheidet der Server mit der dann gesendeten Bestellart.
   const businessDate = BusinessDateSchema.parse(order.business_date);
-  const goods = await resolveAmendLines(tx, orderId, expected, requests, {
-    business_date: businessDate,
-    order_type: draft.order_type,
-  });
-  if (!goods.ok && goods.error === 'carried_position_missing') {
+  // Eine neue Wahl von Kombis nimmt nur neue Positionen, wie beim Speichern; waehlen darf nur das Personal.
+  const resolved = await resolveAmendLines(
+    tx,
+    orderId,
+    expected,
+    { lines: requests, combos: draft.combos ?? [], actor: options.actor },
+    { business_date: businessDate, order_type: draft.order_type },
+  );
+  if (!resolved.ok && resolved.error === 'carried_position_missing') {
     return { ok: false, error: 'invalid_input' };
   }
+  // Eine Gruppe, die nicht als Ganzes mitgeht, lehnt auch das Speichern ab; die Vorschau nennt dieselbe Stelle.
+  if (!resolved.ok && resolved.error === 'combo_partially_carried') return resolved;
   return {
     ok: true,
     preview: await previewOrderWith(tx, draft, now, options, {
-      goods,
+      goods: resolved.ok
+        ? { ok: true, order: resolved.order, is_holiday: resolved.is_holiday }
+        : resolved,
+      combos: resolved.ok ? resolved.combos : { ok: true, groups: [] },
       business_date: businessDate,
     }),
   };

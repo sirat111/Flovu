@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   allocateByListPrice,
   allocateComboPrice,
+  MAX_COMBO_LIST_PRICE_SUM_CENTS,
   priceComboLine,
   splitIncludedToppings,
   type ComboAllocationStrategy,
@@ -196,6 +197,23 @@ describe('allocateComboPrice rejects invalid input', () => {
     expect(allocateComboPrice(1000, [pizzaA, { ...pizzaA }], allocateByListPrice)).toEqual({
       ok: false,
       error: 'duplicate_component',
+    });
+  });
+
+  it('rejects list prices that together exceed what a whole order may cost', () => {
+    const half = MAX_COMBO_LIST_PRICE_SUM_CENTS / 2;
+    const atLimit = [
+      { key: 'a', list_price_cents: half },
+      { key: 'b', list_price_cents: half },
+    ];
+    expect(allocateComboPrice(1000, atLimit, allocateByListPrice)).toMatchObject({
+      ok: true,
+      effect: 'cheaper',
+    });
+    const above = [...atLimit, { key: 'c', list_price_cents: 1 }];
+    expect(allocateComboPrice(1000, above, allocateByListPrice)).toEqual({
+      ok: false,
+      error: 'list_price_sum_over_limit',
     });
   });
 });

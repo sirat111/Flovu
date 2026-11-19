@@ -174,6 +174,20 @@ function rejectionText(rejection: AmendRejection): string {
     // Führt schon im Zettel zu „nicht mehr offen“; hier nur, damit jeder Code einen Text hat.
     case 'not_amendable':
       return 'Die Bestellung ist nicht mehr offen.';
+    // Eine Kombi-Gruppe geht nur als Ganzes mit (ADR 0065); ein Text für alle Gründe einer Kombi.
+    case 'combo_partially_carried':
+    case 'combo_not_allowed':
+    case 'combo_not_found':
+    case 'combo_not_valid_today':
+    case 'combo_wrong_order_type':
+    case 'combo_position_unknown':
+    case 'combo_position_carried':
+    case 'combo_position_conflict':
+    case 'combo_position_not_single':
+    case 'combo_mismatch':
+    case 'combo_not_cheaper':
+    case 'combo_over_limit':
+      return 'Eine Kombi passt so nicht. Alle Teile der Kombi unverändert lassen oder neu aufnehmen.';
     default: {
       const unknown: never = rejection.error;
       return unknown;

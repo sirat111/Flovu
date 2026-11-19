@@ -216,6 +216,7 @@ function accepts(quote: unknown, verdict: unknown): boolean {
     verdict,
     contact_name_expected: true,
     combo_suggestions: [],
+    chosen_combos: { ok: true, groups: [] },
     time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: null,
   }).success;
@@ -690,6 +691,7 @@ describe('OrderPreviewResponseSchema — delivery without a place', () => {
       verdict: INCOMPLETE,
       contact_name_expected: true,
       combo_suggestions: [],
+      chosen_combos: { ok: true, groups: [] },
       time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
       manual_total: { total_cents: 900, computed_total_cents: 1300 },
     });
@@ -721,6 +723,7 @@ describe('OrderPreviewResponseSchema — contact name hint', () => {
           verdict: OK,
           contact_name_expected: expected,
           combo_suggestions: [],
+          chosen_combos: { ok: true, groups: [] },
           time: {
             now: { open: true },
             raster_minutes: [],
@@ -744,6 +747,7 @@ describe('OrderPreviewResponseSchema — contact name hint', () => {
           verdict: OK,
           contact_name_expected: value,
           combo_suggestions: [],
+          chosen_combos: { ok: true, groups: [] },
           time: {
             now: { open: true },
             raster_minutes: [],
@@ -763,6 +767,7 @@ describe('OrderPreviewResponseSchema — contact name hint', () => {
         verdict: fail('name_required'),
         contact_name_expected: true,
         combo_suggestions: [],
+        chosen_combos: { ok: true, groups: [] },
         time: {
           now: { open: true },
           raster_minutes: [],

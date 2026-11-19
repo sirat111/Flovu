@@ -229,6 +229,19 @@ function rejectionReason(rejection: DraftRejection, preorder: boolean): string {
       return 'bei einer Position fehlt die Wahl. Position antippen und wählen.';
     case 'choice_conflict':
       return 'bei einer Position sind zwei Wahlen aus einer Gruppe. Position antippen und eine wählen.';
+    // Eine gewählte Kombi passt nicht (ADR 0065 Punkt 6); ein Text für alle Gründe.
+    case 'combo_not_allowed':
+    case 'combo_not_found':
+    case 'combo_not_valid_today':
+    case 'combo_wrong_order_type':
+    case 'combo_position_unknown':
+    case 'combo_position_carried':
+    case 'combo_position_conflict':
+    case 'combo_position_not_single':
+    case 'combo_mismatch':
+    case 'combo_not_cheaper':
+    case 'combo_over_limit':
+      return 'die gewählte Kombi passt so nicht. Kombi abwählen, dann erneut anlegen.';
     case 'forbidden_origin':
       return 'die Anfrage kam nicht von dieser Seite. Seite neu laden, dann erneut anlegen.';
     case 'unknown':

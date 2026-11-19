@@ -140,6 +140,7 @@ function response(quote: unknown, verdict: unknown, manualTotal: unknown) {
     verdict,
     contact_name_expected: true,
     combo_suggestions: [],
+    chosen_combos: { ok: true, groups: [] },
     manual_total: manualTotal,
     time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
   };
@@ -170,6 +171,7 @@ describe('OrderPreviewResponseSchema — computed total and manual total', () =>
         verdict: OK,
         contact_name_expected: true,
         combo_suggestions: [],
+        chosen_combos: { ok: true, groups: [] },
         time: {
           now: { open: true },
           raster_minutes: [],

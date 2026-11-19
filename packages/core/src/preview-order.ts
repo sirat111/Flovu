@@ -3,6 +3,7 @@ import {
   isAwaitingPlace,
   type Actor,
   type BusinessDate,
+  type ChosenCombos,
   type OrderPreviewResponse,
   type OrderQuote,
   type OrderQuoteDraft,
@@ -103,8 +104,8 @@ async function requestedStateOf(
   );
 }
 
-// `actor`: wer fragt, aus der Sitzung, nie aus dem Body; nur dem Personal schlaegt die Vorschau Kombis vor, ohne
-// Akteur niemandem.
+// `actor`: wer fragt, aus der Sitzung, nie aus dem Body; nur dem Personal schlaegt die Vorschau Kombis vor und nur das
+// Personal darf eine waehlen, ohne Akteur niemand.
 export interface PreviewOptions {
   readonly actor?: Actor;
 }
@@ -113,6 +114,8 @@ export interface PreviewOptions {
 // der Bestellung. Nur innerhalb des Kerns; von aussen gibt es dafuer `previewAmendment`.
 export interface AmendedGoods {
   readonly goods: QuotedGoods;
+  // Die Gruppen der geaenderten Fassung (uebernommene und neu gewaehlte) oder die abgelehnte neue Wahl.
+  readonly combos: ChosenCombos;
   readonly business_date: BusinessDate;
 }
 
@@ -155,13 +158,19 @@ export async function previewOrderWith(
     now,
     tenant.business_day_cutoff,
   );
-  const { quote, goods } = await quoteOrderGoods(
+  // Eine Kombi waehlen darf nur das Personal; die Rechnung prueft das am Akteur wie beim Anlegen.
+  const { quote, goods, combos } = await quoteOrderGoods(
     tx,
     draft,
     tenant.timezone,
     now,
     businessDate,
-    amended === undefined ? undefined : async () => amended.goods,
+    {
+      ...(amended === undefined
+        ? {}
+        : { goodsOf: async () => ({ goods: amended.goods, combos: amended.combos }) }),
+      ...(options.actor === undefined ? {} : { actor: options.actor }),
+    },
   );
   // Wer den Gesamtpreis setzen darf, entscheidet die Route (nur Sitzungen einer Person).
   const verdict = createOrderVerdict(quote, {
@@ -169,6 +178,7 @@ export async function previewOrderWith(
       ? {}
       : { manualTotalCents: draft.manual_total_cents }),
     ...(schedule.kind === 'past' ? { requestedTimePast: true } : {}),
+    ...(combos.ok ? {} : { comboRejection: combos }),
   });
   const raster = rasterOf(draft.order_type, tenant);
   const suggested = suggestedMinutesOf(quote, tenant.pickup_time_minutes);
@@ -190,5 +200,7 @@ export async function previewOrderWith(
       goods,
       on: { business_date: amended?.business_date ?? businessDate, order_type: draft.order_type },
     }),
+    // Dieselben Gruppen, die `createOrder` mit derselben Wahl einfrieren wuerde, oder die abgelehnte Wahl.
+    chosen_combos: combos,
   };
 }
