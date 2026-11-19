@@ -908,6 +908,131 @@ describe('apps/api request logger (no PII)', () => {
     }
   });
 
+  // Die Suche nach einem gemerkten Kunden (`POST /api/customers/search`, ADR 0066 Abschnitt 3a) antwortet mit Name
+  // und Adresse. Weder Rufnummer, Schluessel, Name, Adresse noch Kennung des Treffers stehen im Log; die 400er nennen
+  // nur Feldpfad und Code, auch wenn die Rufnummer in der Query oder der Name in einem Fremdfeld steht. Gebremst
+  // wird ebenso ohne Werte protokolliert.
+  it('loggt die Kundensuche, ihre 400er und 429 ohne Rufnummer, Schluessel, Name oder Adresse', async () => {
+    const session = await seedSignedInSession(migrator, { role: 'annahme', now: FIXED_NOW });
+    const CUSTOMER_PHONE = '+49 30 23125 043';
+    const CUSTOMER_PHONE_NATIONAL = '030 23125 043';
+    const CUSTOMER_KEY = '493023125043';
+    const CUSTOMER_NAME = 'Merkkunde Beispiel (erfunden)';
+    const CUSTOMER_STREET = 'Merkgeheimweg (erfunden)';
+    const CUSTOMER_HOUSE = '43Z';
+    const CUSTOMER_POSTAL = '99Z43';
+    const CUSTOMER_DISTRICT = 'Merkviertel (erfunden)';
+    const customerId = randomUUID();
+    await runAsTenant(migrator, session.tenantId, async () => {
+      await migrator.query(
+        `insert into customers
+           (id, tenant_id, phone_display, phone_key, name, street, house_number, postal_code,
+            city_district, consent_logged_at)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        [
+          customerId,
+          session.tenantId,
+          CUSTOMER_PHONE,
+          CUSTOMER_KEY,
+          CUSTOMER_NAME,
+          CUSTOMER_STREET,
+          CUSTOMER_HOUSE,
+          CUSTOMER_POSTAL,
+          CUSTOMER_DISTRICT,
+          FIXED_NOW,
+        ],
+      );
+    });
+
+    const lines: string[] = [];
+    const app = buildApp({
+      deps: fixedDeps(FIXED_NOW),
+      // Vier Anfragen gehen durch, die fuenfte ist gebremst. Der globale Deckel greift nicht.
+      customerSearchThrottle: { limit: 4, windowMs: 60_000, maxKeys: 1_000, globalLimit: 1_000 },
+      log: collectingLog(lines),
+    });
+    const rejectedBodies: string[] = [];
+    try {
+      const found = await app.inject({
+        method: 'POST',
+        url: '/api/customers/search',
+        headers: { cookie: session.cookie },
+        payload: { phone: CUSTOMER_PHONE_NATIONAL },
+      });
+      expect(found.statusCode).toBe(200);
+      expect(found.json()).toMatchObject({ customer: { id: customerId, name: CUSTOMER_NAME } });
+
+      const foreignField = await app.inject({
+        method: 'POST',
+        url: '/api/customers/search',
+        headers: { cookie: session.cookie },
+        payload: { phone: CUSTOMER_PHONE, contact_name: CUSTOMER_NAME },
+      });
+      expect(foreignField.statusCode).toBe(400);
+      const viaQuery = await app.inject({
+        method: 'POST',
+        url: `/api/customers/search?phone=${encodeURIComponent(CUSTOMER_PHONE)}`,
+        headers: { cookie: session.cookie },
+        payload: {},
+      });
+      expect(viaQuery.statusCode).toBe(400);
+      const tooLong = await app.inject({
+        method: 'POST',
+        url: '/api/customers/search',
+        headers: { cookie: session.cookie },
+        payload: { phone: `${CUSTOMER_PHONE}${' 0'.repeat(25)}` },
+      });
+      expect(tooLong.statusCode).toBe(400);
+      const limited = await app.inject({
+        method: 'POST',
+        url: '/api/customers/search',
+        headers: { cookie: session.cookie },
+        payload: { phone: CUSTOMER_PHONE },
+      });
+      expect(limited.statusCode).toBe(429);
+      rejectedBodies.push(foreignField.body, viaQuery.body, tooLong.body, limited.body);
+    } finally {
+      await app.close();
+    }
+
+    const log = lines
+      .map((line) => line.replace(/"time":\d+,?/, '').replace(/"responseTime":[\d.e+-]+,?/, ''))
+      .join('\n');
+    expect(log).toContain('/api/customers/search');
+    expect(log).toContain('200');
+    expect(log).toContain('400');
+    expect(log).toContain('429');
+    const values = [
+      CUSTOMER_PHONE,
+      CUSTOMER_PHONE_NATIONAL,
+      encodeURIComponent(CUSTOMER_PHONE),
+      CUSTOMER_KEY,
+      '23125 043',
+      CUSTOMER_NAME,
+      CUSTOMER_STREET,
+      CUSTOMER_HOUSE,
+      CUSTOMER_POSTAL,
+      CUSTOMER_DISTRICT,
+    ];
+    for (const forbidden of [
+      ...values,
+      customerId,
+      'phone_display',
+      'contact_name',
+      session.sessionToken,
+    ]) {
+      expect(
+        searchableFor(log, forbidden),
+        `Logzeile enthaelt Verbotenes: ${forbidden}`,
+      ).not.toContain(forbidden);
+    }
+    for (const body of rejectedBodies) {
+      for (const forbidden of values) {
+        expect(body, `Antwort enthaelt Verbotenes: ${forbidden}`).not.toContain(forbidden);
+      }
+    }
+  });
+
   // Die Vorschau traegt PLZ und Ortsteil im Body. Beide stehen weder im Log noch in einer 400-Antwort;
   // ebenso nie eine mitgeschickte Strasse.
   it('loggt die Vorschau und ihren 400er ohne PLZ, Ortsteil oder Strasse', async () => {

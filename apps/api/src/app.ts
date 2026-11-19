@@ -38,6 +38,7 @@ import { deliveryRoutes } from './routes/delivery.js';
 import { healthRoutes } from './routes/health.js';
 import { menuRoutes } from './routes/menu.js';
 import { orderRoutes } from './routes/orders.js';
+import { customerRoutes } from './routes/customers.js';
 import { menuItemRoutes } from './routes/menu-items.js';
 import { ownerMenuRoutes } from './routes/owner-menu.js';
 import { ownerDeliveryZoneRoutes } from './routes/owner-delivery-zones.js';
@@ -103,6 +104,8 @@ export interface BuildAppOptions {
   readonly operatorKeyThrottle?: IpThrottleConfig;
   // Drossel der Rufnummern-Suche (ADR 0036 D2). Ohne Angabe gilt der Standard unten.
   readonly searchThrottle?: KeyedThrottleConfig;
+  // Drossel der Suche nach einem gemerkten Kunden, eigene Instanz neben der Rufnummern-Suche.
+  readonly customerSearchThrottle?: KeyedThrottleConfig;
   // Drossel der Bestell-Vorschau, eigene Instanz neben der Suche. Ohne Angabe gilt der Standard unten.
   readonly previewThrottle?: KeyedThrottleConfig;
   // Drossel des Stands für den Internetausfall; ohne Angabe `DEFAULT_OUTAGE_SNAPSHOT_THROTTLE`.
@@ -210,6 +213,18 @@ const DEFAULT_SEARCH_THROTTLE: KeyedThrottleConfig = {
   windowMs: 60_000,
   maxKeys: 10_000,
   globalLimit: 6_000,
+};
+
+// Standard-Drossel der Suche nach einem gemerkten Kunden (ADR 0066 Abschnitt 3a): Die Annahme fragt einmal je
+// vollstaendiger Rufnummer, nicht bei jedem Tastendruck — 20 je Minute und Geraet lassen Raum fuer Tippfehler und
+// mehrere Anrufe, halten aber das Abfragen des Kundenstamms Nummer fuer Nummer enger als die Suche der Seite „Heute".
+// 200 je Tenant lassen zehn Geraete eines Restaurants voll suchen. Schluessel- und globaler Deckel wie oben.
+const DEFAULT_CUSTOMER_SEARCH_THROTTLE: KeyedThrottleConfig = {
+  limit: 20,
+  tenantLimit: 200,
+  windowMs: 60_000,
+  maxKeys: 10_000,
+  globalLimit: 4_000,
 };
 
 // Standard-Drossel der Bestell-Vorschau: Die Annahme fragt beim Tippen nach (die App entprellt), also
@@ -493,6 +508,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   // Eine Drossel-Instanz je App: ihr Zustand lebt im Prozess und wird von allen Requests geteilt.
   const throttle = createThrottle(options.throttle ?? DEFAULT_THROTTLE);
   const searchThrottle = createKeyedThrottle(options.searchThrottle ?? DEFAULT_SEARCH_THROTTLE);
+  const customerSearchThrottle = createKeyedThrottle(
+    options.customerSearchThrottle ?? DEFAULT_CUSTOMER_SEARCH_THROTTLE,
+  );
   const previewThrottle = createKeyedThrottle(options.previewThrottle ?? DEFAULT_PREVIEW_THROTTLE);
   const outageSnapshotThrottle = createKeyedThrottle(
     options.outageSnapshotThrottle ?? DEFAULT_OUTAGE_SNAPSHOT_THROTTLE,
@@ -597,6 +615,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         noteThrottle,
         readThrottle: orderReadThrottle,
       });
+      api.register(customerRoutes, { deps, searchThrottle: customerSearchThrottle });
       // Schicht- und Abschluss-Routen (routes/shifts.ts, routes/settlements.ts) sind stillgelegt
       // (ADR 0033, fluvo kassiert nicht) und bewusst nicht registriert; Rueckkehr = hier wieder
       // registrieren.

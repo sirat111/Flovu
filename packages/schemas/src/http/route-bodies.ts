@@ -21,6 +21,7 @@ import {
   CreateOrderDeliveryInputSchema,
   CreateOrderPickupInputSchema,
   CreateOrderTakeawayInputSchema,
+  MAX_CONTACT_PHONE_LENGTH,
 } from '../create-order.js';
 import { IdempotencyKeySchema } from '../idempotency-key.js';
 import {
@@ -71,6 +72,7 @@ import {
   RevokeDeviceInputSchema,
   SetStaffPinInputSchema,
 } from '../staff-admin.js';
+import { singleLineText } from '../street.js';
 
 // Route-Bodies der HTTP-Grenze: jeder ist per `.omit()` aus der Kern-Eingabe abgeleitet, nie
 // abgeschrieben. Entfernt werden genau die Felder, die die Route serverseitig aus der Sitzung oder dem
@@ -365,6 +367,14 @@ export type ConfirmSettlementBody = z.infer<typeof ConfirmSettlementBodySchema>;
 export const PhoneSuffixSchema = z.string().regex(/^[0-9]{3,15}$/);
 export const PhoneSuffixSearchBodySchema = z.object({ phone_suffix: PhoneSuffixSchema }).strict();
 export type PhoneSuffixSearchBody = z.infer<typeof PhoneSuffixSearchBodySchema>;
+
+// POST /customers/search: die ganze Rufnummer in beliebiger Schreibweise, begrenzt wie `contact_phone` beim Anlegen.
+// Der Server bildet daraus den Schluessel (`phoneKeyOf`) und sucht nur den genauen Treffer (ADR 0066 Abschnitt 3a).
+// Die Rufnummer steht nur in diesem Body, nie in Pfad oder Query (ADR 0038).
+export const CustomerSearchBodySchema = z
+  .object({ phone: singleLineText(MAX_CONTACT_PHONE_LENGTH) })
+  .strict();
+export type CustomerSearchBody = z.infer<typeof CustomerSearchBodySchema>;
 
 // POST /business-days/close → closeBusinessDay (role/actor/closed_by aus der Sitzung).
 export const CloseBusinessDayBodySchema = CloseBusinessDayInputSchema.omit({

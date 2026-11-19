@@ -1029,6 +1029,9 @@ export {
   PhoneSuffixSchema,
   PhoneSuffixSearchBodySchema,
   type PhoneSuffixSearchBody,
+  // Suche nach einem gemerkten Kunden (ganze Rufnummer)
+  CustomerSearchBodySchema,
+  type CustomerSearchBody,
 } from './http/route-bodies.js';
 
 // HTTP-Grenze: Antwort 400 (Feldpfade und Codes, nie Werte)
@@ -1129,6 +1132,14 @@ export {
   PhoneSuffixSearchResponseSchema,
   type PhoneSuffixSearchResponse,
 } from './http/day-reads.js';
+
+// HTTP-Grenze: Suche nach einem gemerkten Kunden bei der Uebernahme (ADR 0066 Abschnitt 3a)
+export {
+  CustomerSearchResponseSchema,
+  type CustomerSearchResponse,
+  RememberedCustomerSchema,
+  type RememberedCustomer,
+} from './http/customer-reads.js';
 
 // HTTP-Grenze: Tageszahlen mit Summe laut Bons (nur Anzeige, ADR 0033) und Öffnungsstand der Inhaber-Übersicht
 export {
