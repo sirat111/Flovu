@@ -212,7 +212,7 @@ describe('offers and offer_items writes by fluvo_app', () => {
       asApp(() =>
         app.query(
           `insert into offers (tenant_id, kind, name, price_cents, weekdays, order_types)
-           values ($1, 'combo', 'Kombi (erfunden)', 900, '{1}', '{pickup}')`,
+           values ($1, 'bundle', 'Kombi (erfunden)', 900, '{1}', '{pickup}')`,
           [tenant.id],
         ),
       ),
