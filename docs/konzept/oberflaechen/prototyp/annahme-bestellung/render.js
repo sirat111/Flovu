@@ -31,7 +31,7 @@
     ['teilen', '5 × Margherita einzeln'],
     ['ohne', 'Funghi ohne Champignons'],
     ['preis', '2 · Gesamtpreis geändert'],
-    ['bekannt', 'Rufnummer · gemerkte Kunden'],
+    ['bekannt', 'Rufnummer · gemerkter Kunde'],
     ['abholung', 'Abholung · Kunde'],
     ['mitnehmen', 'Mitnehmen · Kunde'],
     ['mitnehmenangelegt', 'Mitnehmen · angelegt'],
@@ -503,7 +503,7 @@
   // Rufnummer zuerst: der Anrufer nennt sie, die Liste zeigt gemerkte Kunden mit passender Nummer.
   if (preset === 'bekannt') {
     fillTicket(first);
-    first.cust.phone = '23125 01';
+    first.cust.phone = '23125 017';
     first.psug = { open: true, active: -1 };
   }
   // Schritt 2 Mitnehmen: Gast am Tresen, ohne Anruf (FA-05 1b).
@@ -1426,7 +1426,7 @@
   };
 
   const rememberBox = (d) => `
-    <p class="form__hint">Den Kunden fragen. ${d.known ? 'Bekannter Kunde, schon gemerkt: Ja aktualisiert den Eintrag, Nein lässt ihn unverändert.' : 'Nur bei Ja werden Rufnummer, Name und Adresse beim Restaurant gespeichert, vorerst 12 Monate.'} ${gapTag('Kundeneintrag und Einwilligungs-Nachweis fehlen im Backend (FA-05 Weg B, ADR 0007).')}</p>
+    <p class="form__hint">Den Kunden fragen. ${d.known ? 'Bekannter Kunde, schon gemerkt: Ja aktualisiert den Eintrag, Nein lässt ihn unverändert.' : 'Nur bei Ja werden Rufnummer, Name und Adresse beim Restaurant gespeichert, vorerst 24 Monate.'} ${gapTag('Kundeneintrag und Einwilligungs-Nachweis fehlen im Backend (FA-05 Weg B, ADR 0007).')}</p>
     <div class="chips" role="group" aria-labelledby="g-merken" aria-describedby="err-remember">
       <button type="button" class="btn" data-act="remember" data-val="ja" data-focus-key="rem-ja" aria-pressed="${d.cust.remember === 'ja'}">Ja, merken</button>
       <button type="button" class="btn" data-act="remember" data-val="nein" data-focus-key="rem-nein" aria-pressed="${d.cust.remember === 'nein'}">Nein</button>
@@ -1949,7 +1949,7 @@
           <label class="field__label" for="t-phone">Rufnummer</label>
           <div class="field__box">
             <input class="field__input" id="t-phone" type="tel" inputmode="tel" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="t-phone-sug" autocomplete="off" data-field="phone" placeholder="ohne Vorwahl, z. B. 23125 017" aria-describedby="known-phone warn-phone" />
-            <ul class="sug sug--stack" id="t-phone-sug" role="listbox" aria-label="Gemerkte Kunden" hidden></ul>
+            <ul class="sug sug--stack" id="t-phone-sug" role="listbox" aria-label="Gemerkter Kunde" hidden></ul>
           </div>
           <p class="field__hint" id="known-phone"></p>
           <p class="warn-note" id="warn-phone"></p>
@@ -1985,8 +1985,9 @@
   input.value = D().q;
   const focusKey = (key) => root.querySelector(`[data-focus-key="${CSS.escape(key)}"]`)?.focus();
   // Eingabefeld, bei dem auf dem Gerät die Bildschirmtastatur offen ist.
-  // Gemerkte Kunden unter der Rufnummer (Sirat 2026-10-18): ab 3 Ziffern, Antippen füllt Name und
-  // Adresse. Wirkt in jedem Schritt, weil die Rufnummer oben im Zettel steht.
+  // Gemerkter Kunde unter der Rufnummer (Sirat 2026-10-18): nur bei genauem Treffer auf die ganze Nummer,
+  // höchstens einer (ADR 0066 F8). Antippen füllt Name und Adresse. Wirkt in jedem Schritt, weil die
+  // Rufnummer oben im Zettel steht.
   const updatePhone = (d) => {
     const phone = $('t-phone');
     const sugs = d.psug.open ? M.customerSuggestions(d.cust.phone) : [];
@@ -2009,8 +2010,10 @@
       d.known
         ? `${I('check')}Bekannter Kunde: ${d.type === 'delivery' ? 'Name und Adresse' : 'Name'} übernommen.`
         : sugs.length
-          ? `Gemerkte Kunden antippen, um ${d.type === 'delivery' ? 'Name und Adresse' : 'den Namen'} zu übernehmen. ${gapTag('Kundeneinträge und die Suche nach Rufnummer fehlen im Backend (FA-02, Weg B).')}`
-          : '',
+          ? `Gemerkten Kunden antippen, um ${d.type === 'delivery' ? 'Name und Adresse' : 'den Namen'} zu übernehmen. ${gapTag('Kundeneinträge und die Suche nach Rufnummer fehlen im Backend (FA-02, Weg B).')}`
+          : d.psug.open && /\d/.test(d.cust.phone)
+            ? 'Ist die Rufnummer vollständig, erscheint ein gemerkter Kunde.'
+            : '',
     );
   };
 

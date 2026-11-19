@@ -367,19 +367,22 @@
       floor: 'EG',
     },
   ];
-  // Nur Ziffern, „0…“ und „+49…“ gleich behandelt: „030 23125“ findet „+49 30 23125 017“.
+  // Rufnummer auf eine Form gebracht: „030 23125 017“, „+49 30 23125 017“ und „23125 017“ (ohne Vorwahl,
+  // Ortsnetz 030 des Restaurants, erfunden) ergeben dieselben Ziffern.
+  const AREA_DIGITS = '4930';
   const phoneDigits = (s) => {
     const x = s.replace(/\D/g, '');
     if (s.trim().startsWith('+')) return x;
     if (x.startsWith('00')) return x.slice(2);
     if (x.startsWith('0')) return `49${x.slice(1)}`;
-    return x;
+    return x ? `${AREA_DIGITS}${x}` : '';
   };
-  // Ab 3 Ziffern; Treffer irgendwo in der Nummer (oft nennt der Kunde nur das Ende).
+  // Nur genauer Treffer auf die ganze Rufnummer, höchstens einer; keine Vorschläge zu Teilnummern, sonst
+  // ließe sich der Kundenstamm Ziffer für Ziffer abfragen (ADR 0066 F8, Sirat 2026-11-19). Im Produkt gedrosselt.
   function customerSuggestions(q) {
     const t = phoneDigits(q);
-    if (t.length < 3) return [];
-    return customers.filter((c) => phoneDigits(c.phone).includes(t)).slice(0, 5);
+    if (!t) return [];
+    return customers.filter((c) => phoneDigits(c.phone) === t).slice(0, 1);
   }
 
   const raster = (step, max) => {
