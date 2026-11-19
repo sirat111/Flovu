@@ -61,6 +61,15 @@ export {
   DeliveryZoneAreaEventPayloadSchema,
   type DeliveryZoneAreaEventPayload,
 } from './order-event.js';
+// „Adresse merken?" und der Einwilligungs-Nachweis (ADR 0066), dazu der Rufnummern-Schluessel.
+export {
+  RememberCustomerAnswerSchema,
+  type RememberCustomerAnswer,
+  REMEMBER_CUSTOMER_QUESTION_VERSION,
+  ConsentRecordedPayloadSchema,
+  type ConsentRecordedPayload,
+} from './consent.js';
+export { DEFAULT_COUNTRY_CALLING_CODE, MAX_PHONE_KEY_DIGITS, phoneKeyOf } from './phone-key.js';
 export {
   EventDispatchStatusSchema,
   type EventDispatchStatus,

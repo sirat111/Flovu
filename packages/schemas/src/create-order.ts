@@ -7,6 +7,7 @@ import { NonNegativeCentsSchema, type Cents } from './money.js';
 import { OrderStatusSchema } from './order-status.js';
 import { ChannelSchema } from './order-type.js';
 import { ConfirmedMinutesSchema, refineOneTime, RequestedTimeSchema } from './order-time.js';
+import { RememberCustomerAnswerSchema } from './consent.js';
 import { multiLineText, singleLineText } from './street.js';
 
 // Alle Kanaele rufen dieselbe Form auf; `channel` ist nur Information fuers Ereignis.
@@ -97,7 +98,7 @@ const CreateOrderBaseShape = {
   items: orderPositionsSchema(CreateOrderItemSchema),
   // Klasse-a-Felder (ADR 0016) — landen nur in order_customer_details, nie im Ereignis. Rand-Leerraum
   // wird abgeschnitten, nur Leerraum ist keine Angabe (wie bei der Positionsnotiz). Die Rufnummer bleibt
-  // sonst wie eingegeben (keine Normalisierung, Q70).
+  // sonst wie eingegeben; daneben speichert der Kern ihren Suchschluessel (ADR 0066, kein E.164, Q70).
   // Steuer- und unsichtbare Zeichen wie bei den Adressfeldern; die Notiz darf Zeilenumbrueche tragen.
   contact_name: singleLineText(MAX_CONTACT_NAME_LENGTH).optional(),
   contact_phone: singleLineText(MAX_CONTACT_PHONE_LENGTH).optional(),
@@ -114,6 +115,9 @@ const CreateOrderBaseShape = {
   confirmed_minutes: ConfirmedMinutesSchema.optional(),
   // Wunschzeit einer Vorbestellung (FA-05 1c): Wanduhr des Restaurants; schliesst die Dauer aus.
   requested_time: RequestedTimeSchema.optional(),
+  // Antwort auf „Adresse merken?" (ADR 0066); fehlend = nicht gefragt. Bei jeder Bestellart erlaubt, damit ein
+  // Wechsel der Bestellart in der Oberflaeche nicht am Eingang scheitert; gemerkt wird nur bei einer Lieferung.
+  remember_customer: RememberCustomerAnswerSchema.optional(),
 } as const;
 
 // `.strict()` lehnt bei Abholen/Mitnehmen ein mitgeschicktes `delivery_address` ab.

@@ -58,10 +58,10 @@ Tests zuerst je Scheibe: FA-05 T1–T3, Zwei-Tenant, `logger-no-pii`, Drossel, P
 ## Arbeitszyklus
 
 - [x] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am 2026-11-19 (alle Empfehlungen aus ADR 0066)
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
+- [x] 2 · Testen zuerst — Scheibe 1: 15 Einheits- und 34 DB-Tests rot (Tabelle, Feld, Funktion fehlten)
+- [x] 3 · Bauen — Scheibe 1: grün, keine Hook-Blockade
+- [x] 4 · Prüfen — Scheibe 1: `code-reviewer`, `database-reviewer`, `tenant-isolation-guard`, `compliance-guard`, `type-design-analyzer`, `security-reviewer`; Blocker: keine (Schlüssellänge und Pflicht-Tor nachgeschärft)
+- [x] 5 · Verifizieren — Scheibe 1: `pnpm check:throwaway` grün, `pnpm audit --prod` ohne Funde
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat

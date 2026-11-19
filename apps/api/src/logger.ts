@@ -77,7 +77,10 @@ const REDACTED_FIELDS = [
   // Personendaten
   'contact_name',
   'contact_phone',
+  'contact_phone_key',
   'phone',
+  'phone_display',
+  'phone_key',
   'name',
   'street',
   'house_number',

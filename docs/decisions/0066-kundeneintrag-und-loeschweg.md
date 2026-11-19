@@ -16,7 +16,7 @@ Alle Empfehlungen angenommen. Wo der Text unten anders lautet, gilt diese Liste:
 - **F5:** zwei Einstellungen je Restaurant: Kundeneintrag 24 Monate ab letzter Bestellung; Kundendaten in Bestellungen 24 Monate ab Bestelldatum — vorläufig, bis der Anwalt antwortet. Auslöser einstellbar.
 - **F6:** **eine** Adresse je Kundeneintrag, als Spalten in `customers`; **keine** Tabelle `customer_addresses`, kein `known_place_id` (FA-24 ist nicht Teil).
 - **F7:** Register-Schieber jede Minute, Alarm bei Stau.
-- **F8:** Vorschläge gemerkter Kunden erst ab **7 Ziffern** Endung, **höchstens 3** Treffer, gedrosselt; der Prototyp wird angepasst.
+- **F8 (nachgeschärft 2026-11-19):** gemerkter Kunde nur bei **genauem Treffer auf die ganze Rufnummer** (gleicher `phone_key`), höchstens ein Treffer, gedrosselt; keine Vorschläge zu Teilnummern. Der Prototyp wird angepasst.
 - **Abholung:** kein „Kunde merken?“, nur bei Lieferung (Prototyp, Sirat 2026-10-18).
 
 ## Anlass

@@ -1,4 +1,6 @@
-import { foreignKey, pgTable, text, unique, uuid } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { check, foreignKey, pgTable, text, unique, uuid } from 'drizzle-orm/pg-core';
+import { customers } from './customers.js';
 import { orders } from './orders.js';
 import { tenants } from './tenants.js';
 
@@ -13,6 +15,11 @@ export const orderCustomerDetails = pgTable(
     tenantId: uuid('tenant_id').notNull(),
     contactName: text('contact_name'),
     contactPhone: text('contact_phone'),
+    // Suchschluessel der Rufnummer nach `phoneKeyOf` (ADR 0066 Abschnitt 2), damit Auskunft und Loeschung auch ohne
+    // Kundeneintrag greifen. Leer, wenn die Rufnummer fehlt oder keine Ziffer hat. Bewusst ohne Index (ADR 0066).
+    contactPhoneKey: text('contact_phone_key'),
+    // Kundeneintrag, wenn der Kunde bei dieser Bestellung „Adresse merken?" mit Ja beantwortet hat (ADR 0066).
+    customerId: uuid('customer_id'),
     note: text('note'),
     // Lieferadresse, gespeichert wie erfasst, nur ohne Rand-Leerraum; gematcht wurde ueber die normalisierte
     // Form. Aendern duerfen sie nur `amendOrder` und der Nachtrag `completeDeliveryAddress` (ADR 0022).
@@ -32,5 +39,15 @@ export const orderCustomerDetails = pgTable(
       foreignColumns: [orders.tenantId, orders.id],
     }),
     unique('order_customer_details_tenant_order_uq').on(t.tenantId, t.orderId),
+    // Ueber `tenant_id` zugleich die Mandanten-Wand: nie ein Kundeneintrag eines anderen Restaurants.
+    foreignKey({
+      name: 'order_customer_details_tenant_customer_fk',
+      columns: [t.tenantId, t.customerId],
+      foreignColumns: [customers.tenantId, customers.id],
+    }),
+    check(
+      'order_customer_details_contact_phone_key_ck',
+      sql`contact_phone_key is null or contact_phone_key ~ '^[0-9]{1,20}$'`,
+    ),
   ],
 );
