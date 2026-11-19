@@ -8,6 +8,7 @@ import {
   type OrderType,
   type UpdateOfferInput,
 } from '@fluvo/schemas';
+import { compareText } from './compare-text.js';
 
 // Reine Pflegeregel der Tagespreis-Angebote (ADR 0065 Punkt 2), ohne DB und ohne Uhr: aus einer schon gepruften
 // Eingabe das, was gespeichert wird. Den Namen hat das Schema schon zugeschnitten (`OfferInputNameSchema`).
@@ -51,11 +52,6 @@ export type OfferDraftResult =
 const lower = (id: string) => id.toLowerCase();
 
 const ORDER_TYPE_RANK = new Map(OrderTypeSchema.options.map((type, rank) => [type, rank]));
-
-// Code-Unit-Ordnung wie `compareOffers`: auf jedem Rechner gleich. Auch die Kombi-Rechnung ordnet damit.
-export function compareText(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
-}
 
 // Nach Gericht, „jede Groesse“ zuerst, dann nach Groesse.
 export function compareEntries(a: OfferDraftEntry, b: OfferDraftEntry): number {

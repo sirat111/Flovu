@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import {
+  ComboChoiceErrorSchema,
+  ComboRejectionSchema,
   CreateOrderDeliveryInputSchema,
   CreateOrderErrorSchema,
   CreateOrderItemSchema,
@@ -16,6 +18,7 @@ import { NonNegativeCentsSchema, PositiveCentsSchema } from '../money.js';
 import { OfferObjectSchema } from '../offer.js';
 import { MAX_COMBO_PIECES, MAX_COMBO_SUGGESTIONS } from '../offer-combo.js';
 import {
+  FrozenComboNameSchema,
   OfferSnapshotSchema,
   OrderItemSchema,
   refineCreditWithinExtras,
@@ -44,7 +47,7 @@ const QuoteAddressSchema = DeliveryAddressSchema.pick({
   city_district: true,
 }).strict();
 
-const QUOTE_FIELDS = { order_type: true, manual_total_cents: true } as const;
+const QUOTE_FIELDS = { order_type: true, manual_total_cents: true, combos: true } as const;
 const QuoteRequestedTime = RequestedTimeDraftSchema.optional();
 
 // Die Wunschzeit einer Vorbestellung rechnet mit (Oeffnungszeit zur Wunschzeit statt jetzt, ADR 0040, Nachtrag
@@ -178,6 +181,7 @@ export const OrderPreviewErrorSchema = CreateOrderErrorSchema.extract([
   'invalid_input',
   'manual_total_exceeds_limit',
   'requested_time_past',
+  ...ComboChoiceErrorSchema.options,
 ]);
 export type OrderPreviewError = z.infer<typeof OrderPreviewErrorSchema>;
 
@@ -572,6 +576,113 @@ function suggestionMismatch(
   return null;
 }
 
+// Ein Stueck einer gewaehlten Kombi auf seiner Position: Kartenpreis der Variante und Anteil am Kombipreis, der auf der
+// Zeile der Rechnung als Einzelpreis steht. Ein Gericht mit Kartenpreis 0 bekommt nie einen Anteil.
+const ChosenComboPieceSchema = z
+  .object({
+    item_index: z
+      .number()
+      .int()
+      .nonnegative()
+      .max(MAX_ORDER_POSITIONS - 1),
+    list_price_cents: NonNegativeCentsSchema,
+    share_cents: NonNegativeCentsSchema,
+  })
+  .strict();
+
+// Eine gewaehlte Kombi, wie `createOrder` sie einfriert (ADR 0065, Nachtrag 2026-11-19): Gruppe je Fassung mit Angebot,
+// Kopie des Namens, Kombipreis und der Summe der Kartenpreise, dazu ihre Stuecke nach Position. Die Anteile ergeben
+// genau den Kombipreis, die Kartenpreise genau die Summe, und der Kombipreis liegt darunter.
+export const ChosenComboGroupSchema = z
+  .object({
+    group_no: z.number().int().positive(),
+    offer_id: OfferObjectSchema.shape.id,
+    name: FrozenComboNameSchema,
+    combo_price_cents: PositiveCentsSchema,
+    list_price_sum_cents: PositiveCentsSchema,
+    pieces: z.array(ChosenComboPieceSchema).min(1).max(MAX_COMBO_PIECES).readonly(),
+  })
+  .strict()
+  .superRefine((group, ctx) => {
+    const issue = (message: string) => ctx.addIssue({ code: 'custom', path: ['pieces'], message });
+    const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
+    if (sum(group.pieces.map((p) => p.share_cents)) !== group.combo_price_cents) {
+      issue('shares do not add up to the combo price');
+    }
+    if (sum(group.pieces.map((p) => p.list_price_cents)) !== group.list_price_sum_cents) {
+      issue('menu prices do not add up to the stored sum');
+    }
+    if (group.pieces.some((p) => p.share_cents > p.list_price_cents)) {
+      issue('share above the menu price');
+    }
+    const indexes = group.pieces.map((p) => p.item_index);
+    if (!isAscending(indexes) || new Set(indexes).size !== indexes.length) {
+      issue('positions out of order or twice');
+    }
+    if (group.combo_price_cents >= group.list_price_sum_cents) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['combo_price_cents'],
+        message: 'combo price not below the sum of menu prices',
+      });
+    }
+  });
+export type ChosenComboGroup = z.infer<typeof ChosenComboGroupSchema>;
+
+// Ergebnis der Wahl: die Gruppen in der Reihenfolge der Wahl (Nummer ab 1), leer ohne Wahl, oder die erste abgelehnte
+// Wahl. Gerechnet wird eine Wahl nur, wenn alle Positionen bepreist sind.
+export const ChosenCombosSchema = z.union([
+  z
+    .object({
+      ok: z.literal(true),
+      groups: z.array(ChosenComboGroupSchema).max(MAX_ORDER_POSITIONS).readonly(),
+    })
+    .strict(),
+  ComboRejectionSchema,
+]);
+export type ChosenCombos = z.infer<typeof ChosenCombosSchema>;
+
+function isComboChoiceError(code: OrderPreviewError): boolean {
+  return ComboChoiceErrorSchema.safeParse(code).success;
+}
+
+// Die gewaehlten Gruppen muessen zu den Zeilen der Rechnung passen und das Urteil zur Wahl: Jedes Stueck liegt auf
+// einer eigenen Zeile mit Menge 1, ohne Tagespreis, mit dem Anteil als Einzelpreis; eine abgelehnte Wahl steht nur
+// neben bepreisten Waren und nie neben einem angenommenen Urteil.
+function chosenMismatch(
+  chosen: ChosenCombos,
+  goods: OrderQuote['goods'],
+  verdict: OrderPreviewVerdict,
+): string | null {
+  if (!chosen.ok) {
+    if (!goods.ok) return 'combo rejection next to a rejected position';
+    if (verdict.ok) return 'combo rejection next to an accepted verdict';
+  }
+  if (!verdict.ok && 'error' in verdict && isComboChoiceError(verdict.error)) {
+    if (chosen.ok || chosen.error !== verdict.error) return 'combo verdict without the rejection';
+  }
+  if (!chosen.ok || chosen.groups.length === 0) return null;
+  if (!goods.ok) return 'combo groups next to a rejected position';
+  const bound = new Set<number>();
+  for (const [at, group] of chosen.groups.entries()) {
+    if (group.group_no !== at + 1) return 'combo groups not numbered in order';
+    for (const piece of group.pieces) {
+      const line = goods.lines[piece.item_index];
+      if (line === undefined) return 'combo piece for an unknown position';
+      if (bound.has(piece.item_index)) return 'position in two combo groups';
+      bound.add(piece.item_index);
+      if (
+        line.quantity !== 1 ||
+        line.offer !== null ||
+        line.unit_price_cents !== piece.share_cents
+      ) {
+        return 'combo piece does not match its line';
+      }
+    }
+  }
+  return null;
+}
+
 // Das Urteil muss zur Rechnung passen, sonst widerspraeche die Antwort sich selbst (z. B. „angenommen"
 // ohne Summe). Geprueft werden nur notwendige Bedingungen — die Rechenregeln selbst stehen allein im
 // Kern (`createOrderVerdict`).
@@ -587,12 +698,21 @@ export const OrderPreviewResponseSchema = z
     manual_total: PreviewManualTotalSchema.nullable(),
     time: OrderTimeChoiceSchema,
     combo_suggestions: z.array(ComboSuggestionSchema).max(MAX_COMBO_SUGGESTIONS).readonly(),
+    // Die ausdrueckliche Wahl (ADR 0065 Punkt 6): die Gruppen, mit denen die Rechnung oben rechnet, oder die abgelehnte
+    // Wahl; dann rechnet die Rechnung ohne Kombi.
+    chosen_combos: ChosenCombosSchema,
   })
   .strict()
   .superRefine(({ quote, combo_suggestions: suggestions }, ctx) => {
     const problem = suggestionMismatch(suggestions, quote.goods);
     if (problem !== null) {
       ctx.addIssue({ code: 'custom', path: ['combo_suggestions'], message: problem });
+    }
+  })
+  .superRefine(({ quote, verdict, chosen_combos: chosen }, ctx) => {
+    const problem = chosenMismatch(chosen, quote.goods, verdict);
+    if (problem !== null) {
+      ctx.addIssue({ code: 'custom', path: ['chosen_combos'], message: problem });
     }
   })
   .superRefine(({ quote, verdict, manual_total: manualTotal }, ctx) => {

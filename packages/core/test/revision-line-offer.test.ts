@@ -13,6 +13,7 @@ const complete: Columns = {
   offer_name_snapshot: 'Pizzatag (erfunden)',
   list_price_cents: 900,
   unit_price_cents: 700,
+  combo_group_no: null,
 };
 
 describe('frozenOfferOf', () => {
@@ -23,6 +24,7 @@ describe('frozenOfferOf', () => {
         offer_name_snapshot: null,
         list_price_cents: null,
         unit_price_cents: 900,
+        combo_group_no: null,
       }),
     ).toBeNull();
   });

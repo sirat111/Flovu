@@ -10,6 +10,7 @@ import {
   type AmendOrderItem,
   type AmendOrderResult,
   type AmendOrderWarning,
+  type ComboRejection,
   type DeliveryAddress,
   type OrderStatus,
   type OrderType,
@@ -19,11 +20,13 @@ import { cashCollectionExists } from './collection-fact.js';
 import { resolveDeliveryTerms } from './delivery-terms.js';
 import type { Clock, IdSource } from './deps.js';
 import { positionNotesFromItems, readPositionNotes } from './order-item-notes.js';
-import { readRevisionLines, resolveAmendLines, type AmendLineRequest } from './amend-lines.js';
+import { readRevision, resolveAmendLines, type AmendLineRequest } from './amend-lines.js';
 import type { OfferDay } from './offer-pricing.js';
 import { computedTotalOf, exceedsOrderLimits, type LimitCheckedOrder } from './order-pricing.js';
 import {
+  type RevisionComboGroup,
   type RevisionLine,
+  revisionGroupsFrom,
   revisionLinesFrom,
   writeOrderRevision,
 } from './order-revision-write.js';
@@ -61,31 +64,42 @@ function requestOf(item: AmendOrderItem): AmendLineRequest {
 // einen sonst gueltigen Abhol-Stand ueber die Gesamtobergrenze schieben kann.
 type ResolvedLines = {
   readonly lines: readonly RevisionLine[];
+  // Alle Kombi-Gruppen der neuen Fassung: im Kopier-Pfad die der gueltigen Fassung, sonst die uebernommenen und die
+  // neu gewaehlten.
+  readonly comboGroups: readonly RevisionComboGroup[];
+  // Eine abgelehnte neue Wahl. Sie zaehlt erst nach dem Liefergebiet, in derselben Reihenfolge wie das Urteil der
+  // Vorschau (`createOrderVerdict`).
+  readonly comboRejection: ComboRejection | null;
   readonly subtotal_cents: number;
   readonly frozen: LimitCheckedOrder;
 };
 async function resolveAmendedLines(
   tx: Tx,
-  orderId: string,
-  items: readonly AmendOrderItem[] | undefined,
+  data: Pick<AmendOrderInput, 'order_id' | 'items' | 'combos' | 'actor'>,
   currentRevision: number,
   on: OfferDay,
 ): Promise<ResolvedLines | Rejected> {
-  if (items !== undefined) {
+  const orderId = data.order_id;
+  if (data.items !== undefined) {
+    // Eine neue Wahl von Kombis nimmt nur neue Positionen; uebernommene Gruppen gehen als Ganzes mit.
     const resolved = await resolveAmendLines(
       tx,
       orderId,
       currentRevision,
-      items.map(requestOf),
+      { lines: data.items.map(requestOf), combos: data.combos ?? [], actor: data.actor },
       on,
     );
     if (!resolved.ok) {
       // Ein Verweis ins Leere ist ein Fehler der Eingabe, keine Auskunft ueber die Karte.
-      const missing = resolved.error === 'carried_position_missing';
-      return { ok: false, error: missing ? 'invalid_input' : resolved.error };
+      if (resolved.error === 'carried_position_missing')
+        return { ok: false, error: 'invalid_input' };
+      if (resolved.error === 'combo_partially_carried') return resolved;
+      return { ok: false, error: resolved.error };
     }
     return {
       lines: revisionLinesFrom(resolved.order.lines),
+      comboGroups: resolved.combos.ok ? revisionGroupsFrom(resolved.combos.groups) : [],
+      comboRejection: resolved.combos.ok ? null : resolved.combos,
       subtotal_cents: resolved.order.subtotal_cents,
       frozen: resolved.order,
     };
@@ -93,7 +107,7 @@ async function resolveAmendedLines(
   // Kopier-Pfad (reiner Bestellartwechsel): die Fassung unveraendert uebernehmen, auch Weglassungen und
   // Ausgleich (ADR 0049). Die Extras werden fuer `frozen` bewusst nicht rekonstruiert: die Einzelpreise stammen aus einer bereits geprueften
   // Fassung, neu zu pruefen ist allein die Gesamtsumme mit Gebuehr.
-  const lines = await readRevisionLines(tx, orderId, currentRevision);
+  const { lines, comboGroups } = await readRevision(tx, orderId, currentRevision);
   const subtotal = lines.reduce((sum, line) => sum + line.line_total_cents, 0);
   const frozen: LimitCheckedOrder = {
     lines: lines.map((l) => ({
@@ -106,7 +120,7 @@ async function resolveAmendedLines(
     })),
     total_cents: computedTotalOf({ subtotal_cents: subtotal, delivery_fee_cents: null }),
   };
-  return { lines, subtotal_cents: subtotal, frozen };
+  return { lines, comboGroups, comboRejection: null, subtotal_cents: subtotal, frozen };
 }
 
 // Beim idempotenten Replay muss dieselbe Warnung zurueckkommen wie beim ersten Lauf, daher aus der
@@ -155,6 +169,26 @@ type DeliveryOutcome = {
   readonly total_cents: number;
   readonly warnings: readonly AmendOrderWarning[];
 };
+
+// Erst das Liefergebiet, dann eine abgelehnte neue Kombi-Wahl: dieselbe Reihenfolge wie das Urteil der Vorschau
+// (`createOrderVerdict`), damit Speichern und Vorschau denselben Code nennen.
+async function deliveryThenCombo(
+  tx: Tx,
+  newType: OrderType,
+  newAddress: DeliveryAddress | undefined,
+  current: OrderRow,
+  lines: ResolvedLines,
+): Promise<DeliveryOutcome | Rejected> {
+  const delivery = await resolveDeliveryForAmend(
+    tx,
+    newType,
+    newAddress,
+    current,
+    lines.subtotal_cents,
+  );
+  if ('ok' in delivery) return delivery;
+  return lines.comboRejection ?? delivery;
+}
 
 async function resolveDeliveryForAmend(
   tx: Tx,
@@ -268,23 +302,11 @@ export async function amendOrder(
     business_date: BusinessDateSchema.parse(order.business_date),
     order_type: newType,
   };
-  const resolvedLines = await resolveAmendedLines(
-    tx,
-    data.order_id,
-    data.items,
-    currentRevision,
-    on,
-  );
+  const resolvedLines = await resolveAmendedLines(tx, data, currentRevision, on);
   if ('ok' in resolvedLines) return resolvedLines;
 
   const now = deps.now();
-  const delivery = await resolveDeliveryForAmend(
-    tx,
-    newType,
-    inputAddress,
-    order,
-    resolvedLines.subtotal_cents,
-  );
+  const delivery = await deliveryThenCombo(tx, newType, inputAddress, order, resolvedLines);
   if ('ok' in delivery) return delivery;
 
   // Obergrenzen erst nach der Gebuehr pruefen: auch ein reiner Wechsel zu Lieferung kann die
@@ -307,6 +329,7 @@ export async function amendOrder(
     orderId: data.order_id,
     revision: newRevision,
     lines: resolvedLines.lines,
+    comboGroups: resolvedLines.comboGroups,
     positionNotes,
     orderType: delivery.order_type,
     subtotalCents: resolvedLines.subtotal_cents,
@@ -349,7 +372,8 @@ export async function amendOrder(
       manual_total_cents = null,
       delivery_fee_cents = ${delivery.delivery_fee_cents},
       delivery_zone_id = ${delivery.delivery_zone_id}
-    where id = ${data.order_id} and status = ${from} and current_revision = ${currentRevision}
+    where tenant_id = ${TENANT} and id = ${data.order_id} and status = ${from}
+      and current_revision = ${currentRevision}
   `);
   assertAffected(upd, 'amendOrder: Kopf-UPDATE ohne Wirkung trotz Sperre (Invariante verletzt)');
 

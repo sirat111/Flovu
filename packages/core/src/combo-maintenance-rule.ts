@@ -8,8 +8,8 @@ import {
   type OfferComboComponent,
 } from '@fluvo/schemas';
 import type { CreateOfferResult } from './offer-commands.js';
+import { compareText } from './compare-text.js';
 import {
-  compareText,
   selectionDraftOf,
   sortedOrderTypes,
   sortedWeekdays,

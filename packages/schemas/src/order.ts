@@ -48,10 +48,20 @@ export const ChoiceSnapshotSchema = z
   .strict();
 export type ChoiceSnapshot = z.infer<typeof ChoiceSnapshotSchema>;
 
-// Gewaehltes Extra mit eingefrorenem Aufpreis, damit `line_total` nachrechenbar bleibt.
+// Gewaehltes Extra mit eingefrorenem Aufpreis, damit `line_total` nachrechenbar bleibt. `included`: ein inklusiver
+// Belag einer Kombi (ADR 0065, Nachtrag 2026-11-19), immer zu 0 €; fehlt das Merkmal (alle aelteren Zeilen), ist das
+// Extra nicht inklusive. Nur `true` oder fehlend, damit es fuer „nicht inklusive“ genau eine Form gibt.
 export const OptionSnapshotSchema = z
-  .object({ name: z.string().min(1), surcharge_cents: NonNegativeCentsSchema })
-  .strict();
+  .object({
+    name: z.string().min(1),
+    surcharge_cents: NonNegativeCentsSchema,
+    included: z.literal(true).optional(),
+  })
+  .strict()
+  .refine((option) => option.included !== true || option.surcharge_cents === 0, {
+    path: ['surcharge_cents'],
+    message: 'included topping with a surcharge',
+  });
 export type OptionSnapshot = z.infer<typeof OptionSnapshotSchema>;
 
 // Weggelassene Zutat mit dem Ausgleich, den der Inhaber fuer sie festgelegt hat (ADR 0049). Der Wert ist
@@ -74,6 +84,11 @@ export const OfferSnapshotSchema = z
 export type OfferSnapshot = z.infer<typeof OfferSnapshotSchema>;
 
 const OFFER = OfferSnapshotSchema.shape;
+
+// Eingefrorener Name einer Kombi-Gruppe: eine Kopie, wie sie gespeichert ist, darum nur die Regel der Spalte
+// (`order_combo_groups_offer_name_ck`: nicht nur Leerzeichen), nie die heutige Pflege-Regel fuer Angebotsnamen. Eine
+// spaetere strengere Pflege darf einen alten Beleg nicht unlesbar machen.
+export const FrozenComboNameSchema = z.string().regex(/[^ ]/, 'name is blank');
 
 // Nummer einer Kombi-Gruppe je Fassung, ab 1 (`order_combo_groups_group_no_ck`).
 const ComboGroupNoSchema = z.number().int().positive();
@@ -220,7 +235,9 @@ export const OrderItemSchema = z
     // Dieselben Feldregeln wie `OfferSnapshotSchema`, flach wie die Spalten.
     offer_id: OFFER.offer_id.nullable(),
     offer_name_snapshot: OFFER.name.nullable(),
-    list_price_cents: OFFER.list_price_cents.nullable(),
+    // Ohne Gruppe liegt ein Angebot unter dem Kartenpreis, der ist also mindestens 1 Cent (`refineFrozenPrice`). Eine
+    // Kombi-Zeile darf ein Gericht mit Kartenpreis 0 tragen; ihr Anteil ist dann 0.
+    list_price_cents: NonNegativeCentsSchema.nullable(),
     // Kombi-Gruppe derselben Fassung (ADR 0065, Nachtrag 2026-11-19): Pflicht ohne Vorgabewert, `null` ohne Kombi.
     // Mit Gruppe ist `unit_price_cents` der Anteil am Kombipreis und `list_price_cents` der Kartenpreis.
     combo_group_no: ComboGroupNoSchema.nullable(),
@@ -244,7 +261,7 @@ export const OrderComboGroupSchema = z
     revision: z.number().int().positive(),
     group_no: ComboGroupNoSchema,
     offer_id: z.uuid(),
-    offer_name_snapshot: OfferNameSchema,
+    offer_name_snapshot: FrozenComboNameSchema,
     combo_price_cents: PositiveCentsSchema,
     list_price_sum_cents: PositiveCentsSchema,
   })
