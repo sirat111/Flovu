@@ -34,6 +34,8 @@ Der Kern kennt Kombi-Angebote: Bestandteile, Gesamtpreis, inklusive Beläge. Die
 - Nimmt der Gast mehr Beläge als inklusive, sind die **billigsten** gratis; die übrigen kosten den Kartenaufpreis. Bei Gleichstand feste Ordnung.
 - Eine Kombi ersetzt den Tagespreis: Gebundene Zeilen rechnen mit dem Kartenpreis. Vorgeschlagen wird eine Kombi nur, wenn sie billiger ist als ohne.
 - Wählen darf vorerst nur das Personal (Annahme, Inhaber); KI und Website erst mit der Voice-Scheibe.
+- Eine Position mit Menge über 1 (z. B. „4 Margherita“) darf Stücke an mehrere Kombi-Vorschläge abgeben; der Vorschlag sagt, dass sie vor der Wahl aufgeteilt werden muss.
+- Passen Positionen auf mehrere Teile einer Kombi mit unterschiedlichen inklusiven Belägen, ordnet der Server so zu, dass der Gast am wenigsten zahlt.
 
 ## Bauannahmen (aus früheren Entscheidungen abgeleitet)
 
@@ -85,6 +87,11 @@ Mitzunehmen aus der Prüfung von Schritt 3:
 - Schritt 1: Namensvergleich der inklusiven Beläge (trim, NFC, klein) muss der Eindeutigkeit in der Datenbank entsprechen.
 - Schritt 7: Kennzeichen „inklusive“ über `OptionSnapshot` in `packages/schemas` einfrieren; Gleichstand beim Rundungsrest über Positionen festlegen (Schlüssel mit fester Breite); Summe der Kartenpreise an der Eingabegrenze begrenzen; Test, dass Gratis- und bezahlte Beläge in Belegordnung zurückkommen.
 - `compareText` in eine kleine gemeinsame Datei verschieben.
+
+Mitzunehmen aus der Prüfung von Schritt 4:
+
+- Schritt 6: Vorschläge nur für Personal rechnen (wählen darf vorerst nur das Personal), nicht für öffentliche Kanäle. Laufzeit begrenzen: im Extremfall (20 Kombis à 20 Stücke, 50 Positionen × Menge 99) dauert der Vorschlag rund 5 s — Zahl der Kombis bzw. Plätze deckeln oder Zeitbudget, mit Test.
+- Schritt 1/5: `MAX_COMBO_PIECES` (20) als gemeinsame Grenze für Schema und Befehle; `ComboPart` aus dem Zod-Schema ableiten.
 
 ## Arbeitszyklus
 
