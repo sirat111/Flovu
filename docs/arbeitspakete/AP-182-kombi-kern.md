@@ -34,6 +34,7 @@ Der Kern kennt Kombi-Angebote: Bestandteile, Gesamtpreis, inklusive Beläge. Die
 - Nimmt der Gast mehr Beläge als inklusive, sind die **billigsten** gratis; die übrigen kosten den Kartenaufpreis. Bei Gleichstand feste Ordnung.
 - Eine Kombi ersetzt den Tagespreis: Gebundene Zeilen rechnen mit dem Kartenpreis. Vorgeschlagen wird eine Kombi nur, wenn sie billiger ist als ohne.
 - Wählen darf vorerst nur das Personal (Annahme, Inhaber); KI und Website erst mit der Voice-Scheibe.
+- Wählt das Personal ausdrücklich eine Kombi, gilt sie auch dann, wenn der Gast damit mehr zahlt als ohne (etwa wegen eines Tagespreises). Abgelehnt wird nur ein Kombipreis, der nicht unter der Summe der Kartenpreise liegt. Vorgeschlagen wird weiter nur, was spart.
 - Eine Position mit Menge über 1 (z. B. „4 Margherita“) darf Stücke an mehrere Kombi-Vorschläge abgeben; der Vorschlag sagt, dass sie vor der Wahl aufgeteilt werden muss.
 - Passen Positionen auf mehrere Teile einer Kombi mit unterschiedlichen inklusiven Belägen, ordnet der Server so zu, dass der Gast am wenigsten zahlt.
 
@@ -93,6 +94,12 @@ Mitzunehmen aus der Prüfung von Schritt 1:
 - Schritt 5: `updateOffer` lehnt Kombis ab (Filter auf `daily_price`, mit Test); bewusst entscheiden, ob An-/Ausschalten und Archivieren für Kombis gelten. Umsortieren der Bestandteile heißt archivieren und neu anlegen. Belag-Namen mit `normalizeToppingName` speichern, Längengrenze an der Eingabe.
 - Kern: `normalizedName` in `combo-pricing.ts` durch `normalizeToppingName` aus `@fluvo/schemas` ersetzen.
 - Betrieb: Nach einem Wechsel des Datenbank-Images `ALTER COLLATION "und-x-icu" REFRESH VERSION` in die Upgrade-Anleitung.
+
+Mitzunehmen aus der Prüfung von Schritt 7 und 8:
+
+- Schritt 9: Kombi-Angaben (Zahl der Gruppen, Angebots-IDs) in `order.created`/`order.amended`; Gruppe in Detail, Bon, Küchenzettel und Notbetrieb anzeigen (inklusive Beläge mit Kennzeichen); Invariante auch in `readOrderDetail`.
+- Annahme-Oberfläche: Bei abgelehnter neuer Wahl zeigt die Ändern-Vorschau nur die Ablehnung, nicht die übernommenen Gruppen; bei Teilübernahme 409 statt Rechnung mit Hinweis — beim Entwurf der Oberfläche entscheiden.
+- Bestand: Positions-Ablehnung gegen Liefergebiet melden `amendOrder` und Vorschau in unterschiedlicher Reihenfolge (vor diesem Paket schon so).
 
 Mitzunehmen aus der Prüfung von Schritt 5:
 

@@ -1,5 +1,6 @@
 import type { Tx } from '@fluvo/db';
-import { actorKindOf, ActorSchema, type Actor, type ComboSuggestion } from '@fluvo/schemas';
+import type { Actor, ComboSuggestion } from '@fluvo/schemas';
+import { mayChooseCombos } from './combo-choice.js';
 import { suggestCombos, type ComboPosition } from './combo-match.js';
 import { allocateByListPrice } from './combo-pricing.js';
 import { readComboOffers } from './combo-reads.js';
@@ -23,22 +24,19 @@ export interface ComboSuggestionRequest {
   readonly on: OfferDay;
 }
 
-// Der Akteur kommt aus der Sitzung; geprueft wird er trotzdem, weil `actorKindOf` nur gepruefte Akteure nimmt.
-function asksStaff(actor: Actor | undefined): boolean {
-  const parsed = ActorSchema.safeParse(actor);
-  return parsed.success && actorKindOf(parsed.data) === 'staff';
-}
-
 export async function comboSuggestionsFor(
   tx: Tx,
   request: ComboSuggestionRequest,
 ): Promise<readonly ComboSuggestion[]> {
   const { goods, on } = request;
-  if (!asksStaff(request.actor) || !goods.ok) return [];
+  if (!mayChooseCombos(request.actor) || !goods.ok) return [];
   // Eine Kombi nimmt nur Positionen mit Kartenbezug: beim Aendern nur neue, nie uebernommene (ADR 0065, Nachtrag
-  // 2026-11-19: `combos` verweist nur auf neue Positionen).
+  // 2026-11-19: `combos` verweist nur auf neue Positionen). Eine schon an eine gewaehlte Kombi gebundene Position ist
+  // vergeben.
   const candidates = goods.order.lines.flatMap((line, itemIndex) =>
-    line.target === undefined ? [] : [{ itemIndex, position: { target: line.target, line } }],
+    line.target === undefined || line.combo !== undefined
+      ? []
+      : [{ itemIndex, position: { target: line.target, line } }],
   );
   if (candidates.length === 0) return [];
   const offers = await readComboOffers(tx);

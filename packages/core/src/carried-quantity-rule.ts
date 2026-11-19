@@ -18,6 +18,14 @@ export interface CarriedQuantityFacts {
 
 export type CarriedQuantityVerdict = 'allowed' | 'item_unavailable';
 
+// Eine Zeile einer Kombi-Gruppe hat Menge 1 und geht nur unveraendert mit ihrer ganzen Gruppe (ADR 0065, Nachtrag
+// 2026-11-19), unabhaengig von der Regel oben und davon, ob das Gericht zu haben ist.
+export function keepsComboQuantity(
+  facts: Pick<CarriedQuantityFacts, 'frozenQuantity' | 'requestedQuantity'>,
+): boolean {
+  return facts.requestedQuantity === facts.frozenQuantity;
+}
+
 // Braucht die Regel ueberhaupt den Stand des Gerichts? Nur dann liest der Aufrufer die Karte.
 export function carriedQuantityNeedsDish(
   facts: Pick<CarriedQuantityFacts, 'frozenQuantity' | 'requestedQuantity'>,

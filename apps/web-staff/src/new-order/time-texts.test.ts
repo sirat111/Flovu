@@ -25,6 +25,7 @@ const ACCEPTED: OrderPreviewState = {
     verdict: { ok: true },
     contact_name_expected: true,
     combo_suggestions: [],
+    chosen_combos: { ok: true, groups: [] },
     time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: null,
   }),

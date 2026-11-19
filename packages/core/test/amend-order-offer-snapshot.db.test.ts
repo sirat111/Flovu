@@ -99,6 +99,7 @@ describe('amendOrder keeps the frozen offer snapshot of a position', () => {
         orderId,
         revision: 1,
         lines: revisionLinesFrom(frozen.lines),
+        comboGroups: [],
         positionNotes: [],
         orderType: 'pickup',
         subtotalCents: frozen.subtotal_cents,

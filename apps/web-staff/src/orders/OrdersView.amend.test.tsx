@@ -273,6 +273,7 @@ function acceptedDelivery(
     verdict,
     contact_name_expected: true,
     combo_suggestions: [],
+    chosen_combos: { ok: true, groups: [] },
     time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: null,
   });
@@ -296,6 +297,7 @@ function acceptedPickup(draft: OrderQuoteDraft): PreviewOrderResult {
     verdict: { ok: true },
     contact_name_expected: true,
     combo_suggestions: [],
+    chosen_combos: { ok: true, groups: [] },
     time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: null,
   });
@@ -320,6 +322,7 @@ function closedDelivery(draft: OrderQuoteDraft): PreviewOrderResult {
     verdict: { ok: false, error: 'closed' },
     contact_name_expected: true,
     combo_suggestions: [],
+    chosen_combos: { ok: true, groups: [] },
     time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: null,
   });
@@ -344,6 +347,7 @@ function outsideDelivery(draft: OrderQuoteDraft): PreviewOrderResult {
     verdict: { ok: false, error: 'outside_delivery_area' },
     contact_name_expected: true,
     combo_suggestions: [],
+    chosen_combos: { ok: true, groups: [] },
     time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: null,
   });

@@ -72,6 +72,7 @@ function response(suggestions: unknown, quote: unknown = QUOTE) {
     time: TIME,
     manual_total: null,
     combo_suggestions: suggestions,
+    chosen_combos: { ok: true, groups: [] },
   };
 }
 
