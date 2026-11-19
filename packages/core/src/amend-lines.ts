@@ -86,8 +86,10 @@ export type AmendLineRequest =
   | { readonly kind: 'priced'; readonly item: CreateOrderItem }
   | { readonly kind: 'carried'; readonly from_position_no: number; readonly quantity: number };
 
+// `is_holiday` wie in der Rechnung: der Feiertag am Geschaeftstag der Bestellung. Ohne neu bepreiste Position wird er
+// nicht gelesen und ist `false`; dann gibt es nichts, worauf er wirkt.
 export type AmendLinesResult =
-  | { readonly ok: true; readonly order: FrozenOrder }
+  | { readonly ok: true; readonly order: FrozenOrder; readonly is_holiday: boolean }
   // Mit Stelle (0-basiert) der ersten abgelehnten Position der Eingabe.
   | RejectedGoods
   // Der Verweis zeigt auf eine Position, die es in der Fassung nicht gibt.
@@ -248,5 +250,6 @@ export async function resolveAmendLines(
       total_cents: computedTotalOf({ subtotal_cents: subtotal, delivery_fee_cents: null }),
       tax_cents: lines.reduce((sum, line) => sum + line.tax_cents, 0),
     },
+    is_holiday: offers.is_holiday,
   };
 }

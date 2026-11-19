@@ -180,6 +180,7 @@ function acceptedPreview(draft: OrderQuoteDraft): PreviewOrderResult {
     },
     verdict: { ok: true },
     contact_name_expected: true,
+    combo_suggestions: [],
     time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: null,
   });
@@ -742,6 +743,7 @@ describe('NewOrderPage ohne Verbindung: Suche, Straßenvorschläge, Orte', () =>
       },
       verdict: { ok: false, incomplete: 'delivery_place_missing' },
       contact_name_expected: true,
+      combo_suggestions: [],
       time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
       manual_total: null,
     });

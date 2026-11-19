@@ -134,6 +134,7 @@ function answerFor(draft: OrderQuoteDraft): PreviewOrderResult {
     },
     verdict: { ok: true },
     contact_name_expected: true,
+    combo_suggestions: [],
     time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: null,
   });
@@ -640,6 +641,7 @@ describe('Zutat, die der Inhaber inzwischen entfernt hat', () => {
         },
         verdict: { ok: false, error: 'not_found' },
         contact_name_expected: true,
+        combo_suggestions: [],
         time: {
           now: { open: true },
           raster_minutes: [],

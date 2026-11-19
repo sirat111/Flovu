@@ -1,5 +1,5 @@
 {
-  "id": "6cbf5e83-9873-40cc-b65e-76351deebd11",
+  "id": "f7414c0c-df6f-4371-b8b0-68e65eb78e16",
   "prevId": "47118233-58be-4c93-a241-24bfc23258c0",
   "version": "7",
   "dialect": "postgresql",
@@ -697,140 +697,6 @@
         "closures_special_times_ck": {
           "name": "closures_special_times_ck",
           "value": "(kind = 'sonderzeit' and special_open is not null and special_close is not null) or (kind <> 'sonderzeit' and special_open is null and special_close is null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.customers": {
-      "name": "customers",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "phone_display": {
-          "name": "phone_display",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "phone_key": {
-          "name": "phone_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "street": {
-          "name": "street",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "house_number": {
-          "name": "house_number",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "postal_code": {
-          "name": "postal_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "city_district": {
-          "name": "city_district",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "floor": {
-          "name": "floor",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "consent_logged_at": {
-          "name": "consent_logged_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "last_order_at": {
-          "name": "last_order_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "last_taken_over_at": {
-          "name": "last_taken_over_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "customers_tenant_id_tenants_id_fk": {
-          "name": "customers_tenant_id_tenants_id_fk",
-          "tableFrom": "customers",
-          "tableTo": "tenants",
-          "columnsFrom": [
-            "tenant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "customers_tenant_phone_key_uq": {
-          "name": "customers_tenant_phone_key_uq",
-          "nullsNotDistinct": false,
-          "columns": [
-            "tenant_id",
-            "phone_key"
-          ]
-        },
-        "customers_tenant_id_uq": {
-          "name": "customers_tenant_id_uq",
-          "nullsNotDistinct": false,
-          "columns": [
-            "tenant_id",
-            "id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "customers_phone_key_ck": {
-          "name": "customers_phone_key_ck",
-          "value": "phone_key ~ '^[0-9]{1,20}$'"
         }
       },
       "isRLSEnabled": false
@@ -4102,6 +3968,163 @@
       },
       "isRLSEnabled": false
     },
+    "public.order_combo_groups": {
+      "name": "order_combo_groups",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "order_id": {
+          "name": "order_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "group_no": {
+          "name": "group_no",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "offer_id": {
+          "name": "offer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "offer_kind": {
+          "name": "offer_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'combo'"
+        },
+        "offer_name_snapshot": {
+          "name": "offer_name_snapshot",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "combo_price_cents": {
+          "name": "combo_price_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "list_price_sum_cents": {
+          "name": "list_price_sum_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "order_combo_groups_tenant_id_tenants_id_fk": {
+          "name": "order_combo_groups_tenant_id_tenants_id_fk",
+          "tableFrom": "order_combo_groups",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "order_combo_groups_tenant_order_fk": {
+          "name": "order_combo_groups_tenant_order_fk",
+          "tableFrom": "order_combo_groups",
+          "tableTo": "orders",
+          "columnsFrom": [
+            "tenant_id",
+            "order_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "order_combo_groups_tenant_offer_fk": {
+          "name": "order_combo_groups_tenant_offer_fk",
+          "tableFrom": "order_combo_groups",
+          "tableTo": "offers",
+          "columnsFrom": [
+            "tenant_id",
+            "offer_id",
+            "offer_kind"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id",
+            "kind"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "order_combo_groups_tenant_order_revision_group_uq": {
+          "name": "order_combo_groups_tenant_order_revision_group_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "order_id",
+            "revision",
+            "group_no"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "order_combo_groups_offer_kind_ck": {
+          "name": "order_combo_groups_offer_kind_ck",
+          "value": "offer_kind = 'combo'"
+        },
+        "order_combo_groups_revision_ck": {
+          "name": "order_combo_groups_revision_ck",
+          "value": "revision > 0"
+        },
+        "order_combo_groups_group_no_ck": {
+          "name": "order_combo_groups_group_no_ck",
+          "value": "group_no > 0"
+        },
+        "order_combo_groups_offer_name_ck": {
+          "name": "order_combo_groups_offer_name_ck",
+          "value": "btrim(offer_name_snapshot) <> ''"
+        },
+        "order_combo_groups_combo_price_cents_ck": {
+          "name": "order_combo_groups_combo_price_cents_ck",
+          "value": "combo_price_cents > 0"
+        },
+        "order_combo_groups_combo_below_list_ck": {
+          "name": "order_combo_groups_combo_below_list_ck",
+          "value": "combo_price_cents < list_price_sum_cents"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.order_counters": {
       "name": "order_counters",
       "schema": "",
@@ -4167,18 +4190,6 @@
         "contact_phone": {
           "name": "contact_phone",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "contact_phone_key": {
-          "name": "contact_phone_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "customer_id": {
-          "name": "customer_id",
-          "type": "uuid",
           "primaryKey": false,
           "notNull": false
         },
@@ -4254,21 +4265,6 @@
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
-        },
-        "order_customer_details_tenant_customer_fk": {
-          "name": "order_customer_details_tenant_customer_fk",
-          "tableFrom": "order_customer_details",
-          "tableTo": "customers",
-          "columnsFrom": [
-            "tenant_id",
-            "customer_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -4283,12 +4279,7 @@
         }
       },
       "policies": {},
-      "checkConstraints": {
-        "order_customer_details_contact_phone_key_ck": {
-          "name": "order_customer_details_contact_phone_key_ck",
-          "value": "contact_phone_key is null or contact_phone_key ~ '^[0-9]{1,20}$'"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.order_events": {
@@ -4748,6 +4739,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "offer_kind": {
+          "name": "offer_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'daily_price'"
+        },
         "offer_name_snapshot": {
           "name": "offer_name_snapshot",
           "type": "text",
@@ -4756,6 +4754,12 @@
         },
         "list_price_cents": {
           "name": "list_price_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "combo_group_no": {
+          "name": "combo_group_no",
           "type": "integer",
           "primaryKey": false,
           "notNull": false
@@ -4819,11 +4823,32 @@
           "tableTo": "offers",
           "columnsFrom": [
             "tenant_id",
-            "offer_id"
+            "offer_id",
+            "offer_kind"
           ],
           "columnsTo": [
             "tenant_id",
-            "id"
+            "id",
+            "kind"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "order_items_tenant_combo_group_fk": {
+          "name": "order_items_tenant_combo_group_fk",
+          "tableFrom": "order_items",
+          "tableTo": "order_combo_groups",
+          "columnsFrom": [
+            "tenant_id",
+            "order_id",
+            "revision",
+            "combo_group_no"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "order_id",
+            "revision",
+            "group_no"
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
@@ -4874,11 +4899,27 @@
         },
         "order_items_offer_snapshot_ck": {
           "name": "order_items_offer_snapshot_ck",
-          "value": "(offer_id is null) = (offer_name_snapshot is null)\n        and (offer_id is null) = (list_price_cents is null)"
+          "value": "combo_group_no is not null\n        or ((offer_id is null) = (offer_name_snapshot is null)\n          and (offer_id is null) = (list_price_cents is null))"
         },
         "order_items_offer_price_ck": {
           "name": "order_items_offer_price_ck",
-          "value": "list_price_cents is null or unit_price_cents < list_price_cents"
+          "value": "combo_group_no is not null or list_price_cents is null or unit_price_cents < list_price_cents"
+        },
+        "order_items_offer_kind_ck": {
+          "name": "order_items_offer_kind_ck",
+          "value": "offer_kind = 'daily_price'"
+        },
+        "order_items_combo_quantity_ck": {
+          "name": "order_items_combo_quantity_ck",
+          "value": "combo_group_no is null or quantity = 1"
+        },
+        "order_items_combo_snapshot_ck": {
+          "name": "order_items_combo_snapshot_ck",
+          "value": "combo_group_no is null\n        or (offer_id is null and offer_name_snapshot is null and list_price_cents is not null)"
+        },
+        "order_items_combo_price_ck": {
+          "name": "order_items_combo_price_ck",
+          "value": "combo_group_no is null or unit_price_cents <= list_price_cents"
         },
         "order_items_offer_name_ck": {
           "name": "order_items_offer_name_ck",
