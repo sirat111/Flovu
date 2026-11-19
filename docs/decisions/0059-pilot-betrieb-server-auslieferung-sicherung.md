@@ -327,3 +327,7 @@ Sirat hat entschieden, dass der Testserver unter einer **Unter-Adresse derselben
 9. **Wächter:** Überwachungsdienst eines EU-Anbieters — Empfehlung ja; Anbieter wählt Sirat.
 10. **Umbauten:** nur außerhalb der Öffnungszeit, mit Sperrfrist (Q66) — Empfehlung ja.
 11. **Zugänge, Härtung, Protokolle:** die Grundsätze aus Frage 11, darunter „Agenten ohne Zugang zur Produktion“ — Empfehlung ja.
+
+## Nachtrag 2026-11-19 · Ernstfall-Übung keine Voraussetzung für den Pilot
+
+Sirat hat entschieden: Die Ernstfall-Übung auf einem eigenen, frischen Server (Frage 8, „einmal vor dem Pilot“) ist **keine Voraussetzung** für den Pilotbetrieb mehr; sie wird später nachgeholt, danach in festem Abstand. Belegt ist bis dahin: Zurückspielen in eine leere Datenbank mit allen Prüfungen bei jedem Lauf von `pnpm check:restore`, Holen vom zweiten Ort und Öffnen mit dem echten Schlüssel auf dem Testserver (AP-157, 2026-11-19); die Reihenfolge steht in `docs/betrieb-ernstfall.md`. In Kauf genommen: Die Einrichtung eines frischen Servers unter Zeitdruck und die Dauer bis zum Wiederanlauf sind ungeübt und ungemessen.
