@@ -36,7 +36,7 @@ $s = 'flovu-uebung'
 2. **Öffentlichen Sicherungsschlüssel** aus KeePassXC lesen (kein Geheimnis):
 
 ```powershell
-& "C:\Program Files\KeePassXC\keepassxc-cli.exe" attachment-export --stdout "C:\Users\sirat\OneDrive\Desktop\Flovu_Keys.kdbx" "flovu Sicherungs-Schlüssel (age)" flovu-age.txt | Select-String "public key"
+& "C:\Program Files\KeePassXC\keepassxc-cli.exe" attachment-export --stdout "C:\Users\sirat\Tresor\Flovu_Keys.kdbx" "flovu Sicherungs-Schlüssel (age)" flovu-age.txt | Select-String "public key"
 ```
 
 3. **Aufstellung:** `prepare-server.sh` wie in „Einmalig …“, Schritt 9, mit dem Rechnernamen der Adresse (`test.flovu.de` bzw. der Produktions-Adresse) und dem öffentlichen Schlüssel. Erwartet: `VORBEREITUNG-FERTIG`. Es erzeugt neue Passwörter; die Rollen der Datenbank entstehen beim ersten Start damit.
@@ -62,7 +62,7 @@ Erwartet: `db` ist `Healthy`. Die Einrichtungs-Skripte legen Rollen und die leer
 Lese-Zugang direkt aus KeePassXC (Hauptpasswort wird abgefragt). `--no-deps`, weil die Datenbank schon läuft und die Probe-Instanz nicht gebraucht wird. **Nach einem Einbruch nicht `--latest`:** dann im OVH-Kundenbereich (Object Storage, Speicher) den Namen einer Sicherung von **vor** dem Einbruch heraussuchen und statt `--latest` diesen Namen angeben.
 
 ```powershell
-& "C:\Program Files\KeePassXC\keepassxc-cli.exe" show -a UserName -a Password "C:\Users\sirat\OneDrive\Desktop\Flovu_Keys.kdbx" "flovu-restore-test OVHcloud" | ssh $s "$dc run --rm --no-deps -T backup fetch --latest"
+& "C:\Program Files\KeePassXC\keepassxc-cli.exe" show -a UserName -a Password "C:\Users\sirat\Tresor\Flovu_Keys.kdbx" "flovu-restore-test OVHcloud" | ssh $s "$dc run --rm --no-deps -T backup fetch --latest"
 ```
 
 Erwartet: `fetch_succeeded` und darunter der Name. Merken:
@@ -74,7 +74,7 @@ $n = '<name aus der Ausgabe>'
 ## 5 · Öffnen und zurückspielen
 
 ```powershell
-& "C:\Program Files\KeePassXC\keepassxc-cli.exe" attachment-export --stdout "C:\Users\sirat\OneDrive\Desktop\Flovu_Keys.kdbx" "flovu Sicherungs-Schlüssel (age)" flovu-age.txt | ssh $s "set -o pipefail; $dc run --rm --no-deps -T backup decrypt $n | $dc exec -T db pg_restore -U postgres -d fluvo --single-transaction --exit-on-error; echo Exit=`$?"
+& "C:\Program Files\KeePassXC\keepassxc-cli.exe" attachment-export --stdout "C:\Users\sirat\Tresor\Flovu_Keys.kdbx" "flovu Sicherungs-Schlüssel (age)" flovu-age.txt | ssh $s "set -o pipefail; $dc run --rm --no-deps -T backup decrypt $n | $dc exec -T db pg_restore -U postgres -d fluvo --single-transaction --exit-on-error; echo Exit=`$?"
 ```
 
 Erwartet: `decrypt_succeeded` und `Exit=0`. Bei jedem anderen Ergebnis ist **nichts** zurückgespielt (alles oder nichts) — anhalten. Der Klartext fließt nur durch die Leitung; eine Auslagerung (swap) ist seit `setup-host.sh` aus, sonst hätte es abgebrochen.
