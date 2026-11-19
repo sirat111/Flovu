@@ -1,4 +1,9 @@
-import { isBelowListPrice, type Cents, type ChoiceSnapshot } from '@fluvo/schemas';
+import {
+  isBelowListPrice,
+  normalizeToppingName,
+  type Cents,
+  type ChoiceSnapshot,
+} from '@fluvo/schemas';
 import { compareText } from './offer-maintenance-rule.js';
 import {
   compareOptions,
@@ -158,14 +163,9 @@ function compareCheapestFirst(a: OrderLineOption, b: OrderLineOption): number {
   );
 }
 
-// `toLowerCase` statt `toLocaleLowerCase`: haengt nicht von der Locale des Rechners ab. NFC, damit ein zerlegtes
-// „ä“ (a + Trema) denselben Belag meint wie ein zusammengesetztes.
-function normalizedName(name: string): string {
-  return name.trim().normalize('NFC').toLowerCase();
-}
-
 // Waehlt der Gast mehr Belaege als inklusive, sind die billigsten gratis (ADR 0065, Nachtrag 2026-11-19); die uebrigen kosten den
-// Kartenaufpreis. Gleichstand nach fester Ordnung, damit dieselbe Wahl immer denselben Beleg ergibt.
+// Kartenaufpreis. Gleichstand nach fester Ordnung, damit dieselbe Wahl immer denselben Beleg ergibt. Namen vergleicht
+// `normalizeToppingName`, dieselbe Regel, nach der die Belaege gespeichert sind.
 export function splitIncludedToppings(
   options: readonly OrderLineOption[],
   included: IncludedToppings,
@@ -174,9 +174,9 @@ export function splitIncludedToppings(
   if (!options.every((option) => isCents(option.surcharge_cents))) {
     return { ok: false, error: 'invalid_amount' };
   }
-  const toppingNames = new Set(included.names.map(normalizedName));
+  const toppingNames = new Set(included.names.map(normalizeToppingName));
   const isTopping = (option: OrderLineOption): boolean =>
-    toppingNames.has(normalizedName(option.name));
+    toppingNames.has(normalizeToppingName(option.name));
   const toppings = options.filter(isTopping).sort(compareCheapestFirst);
   const paidToppings = toppings.slice(included.count).sort(compareOptions);
   const otherExtras = options.filter((option) => !isTopping(option)).sort(compareOptions);

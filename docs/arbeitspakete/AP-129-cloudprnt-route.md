@@ -1,14 +1,14 @@
 # AP-129 · Drucker holt Bons per CloudPRNT ab (Druck-Modul S6)
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-11-12 · **Zuletzt geändert:** 2026-11-14
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-12 · **Zuletzt geändert:** 2026-11-19
 - **Herkunft:** Plan `planner` 2026-11-12 für das Druck-Modul, Scheiben aus AP-087
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-12: Code für die Druck-Kette freigegeben, ohne Ansage je Paket
-- **Phase:** Sichern
+- **Phase:** —
 - **Rang:** 2.936 — Notwendigkeit: letzter Schritt bis zum echten Bon
 - **Epic:** AP-087
-- **In Arbeit seit:** 2026-11-13 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-13 · **Fertig am:** 2026-11-19
 
 ## Ziel
 
@@ -41,7 +41,7 @@
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — `code-reviewer`, `security-reviewer`, `tenant-isolation-guard`, `silent-failure-hunter`, `compliance-guard` (ohne Vorwissen), drei Runden; Blocker: keine offen (zwei behoben), am Code gelesen
 - [x] 5 · Verifizieren — `pnpm check` grün gegen eigene Test-Datenbank, `pnpm demo` zeigt beide Bons als gedruckt; Sicherheit durch `security-reviewer`
-- [ ] 6 · Vorführen und Sichern — Vorführung gesammelt mit dem ersten echten Bon (AP-129)
+- [x] 6 · Vorführen und Sichern — Vorführung mit dem echten Bon am Drucker von Sirat bestätigt (2026-11-19); gemergt #167
 
 ## Braucht von Sirat
 

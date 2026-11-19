@@ -1,14 +1,14 @@
 # AP-157 · Sicherung automatisch, verschlüsselt, zweiter Ort, Alarm
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-11-18
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-11-19
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (vor dem Pilot)
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-15
-- **Phase:** Vorführen und Sichern (läuft auf dem Testserver mit OVH und Wächter; offen S8 Ernstfall-Übung)
+- **Phase:** —
 - **Rang:** 2.9396 — Risiko: die Bestellungen gibt es nur einmal; heute wird nur von Hand und auf dasselbe Laufwerk gesichert
 - **Epic:** AP-151
-- **In Arbeit seit:** 2026-11-16 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-16 · **Fertig am:** 2026-11-19
 
 ## Ziel
 
@@ -71,7 +71,7 @@ Jetzt baubar: S0 bis S6. Neue Abhängigkeiten zur Entscheidung: Programm `age` z
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen; echter Docker-Durchlauf (`once`, öffnen mit Test-Schlüssel, `serve`) grün
 - [x] 4 · Prüfen — `/review` durch code-reviewer, database-reviewer, security-reviewer, tenant-isolation-guard, silent-failure-hunter, compliance-guard (ohne Vorwissen); Blocker: einer (nicht abgelegter Abzug zählte als Sicherung) — behoben
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün (Unit und DB), `pnpm audit --prod` ohne Lücken, keine Geheimnisse im Diff
-- [ ] 6 · Vorführen und Sichern — Vorführung S0–S6 von Sirat bestätigt am 2026-11-16 („passt alles“; `pnpm demo:backup`), gemergt als #180; Vorführung 3 (zweiter Ort, Alarm, Ernstfall mit Stoppuhr) offen
+- [x] 6 · Vorführen und Sichern — S0–S6 vorgeführt 2026-11-16; Übungen 1 und 2 auf dem Testserver von Sirat durchgeführt 2026-11-19; gemergt #180, #195, #218, #220, #221, #223, #225; Ernstfall-Übung auf frischem Server zurückgestellt (ADR 0059 Nachtrag)
 
 ## Braucht von Sirat
 

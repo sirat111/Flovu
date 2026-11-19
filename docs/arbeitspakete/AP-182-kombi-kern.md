@@ -94,6 +94,12 @@ Mitzunehmen aus der Prüfung von Schritt 1:
 - Kern: `normalizedName` in `combo-pricing.ts` durch `normalizeToppingName` aus `@fluvo/schemas` ersetzen.
 - Betrieb: Nach einem Wechsel des Datenbank-Images `ALTER COLLATION "und-x-icu" REFRESH VERSION` in die Upgrade-Anleitung.
 
+Mitzunehmen aus der Prüfung von Schritt 5:
+
+- Inhaber-Pflege: warnen, wenn weniger Belag-Namen als inklusive Zahl hinterlegt sind oder Namen bei Zahl 0 stehen; `components_changed` im Protokoll anzeigen; Kombis in der Inhaber-Liste lesen.
+- Routen: `ComboRejectionResponseSchema` in `packages/schemas`; Kombi-Fehlercodes ausdrücklich listen statt vom Tagespreis abzuleiten.
+- Tests: Nebenläufigkeits-Helfer soll einen frühen Fehler des zweiten Befehls sofort zeigen; „gleiche Belag-Namen anders geschrieben = Wiederholung“ auch beim Ändern.
+
 Mitzunehmen aus der Prüfung von Schritt 2:
 
 - Schritt 7: Gruppen vor den Zeilen schreiben (FK nicht aufschiebbar); `frozenOfferOf` nach `combo_group_no` unterscheiden; Summe der Anteile = Kombipreis und Summe der Kartenpreise = `list_price_sum_cents` per DB-Test nach `createOrder`/`amendOrder` und als Invariante beim Lesen der Fassung (nur im Kern gesichert, kein Trigger).

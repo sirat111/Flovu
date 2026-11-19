@@ -33,7 +33,7 @@ export const OfferInputNameSchema = z
   .transform((raw) => raw.normalize('NFC').trim().replace(/\s+/g, ' '))
   .pipe(OfferNameSchema.min(1).max(MAX_OFFER_NAME_LENGTH));
 
-const OfferPriceSchema = PositiveCentsSchema.max(MAX_ORDER_TOTAL_CENTS);
+export const OfferPriceSchema = PositiveCentsSchema.max(MAX_ORDER_TOTAL_CENTS);
 
 // Kategorie: jedes Gericht der Kategorie, mit `size_id` nur in dieser Groesse, `null` heisst jede Variante (auch eine
 // Kategorie ohne Groessen). Ausgenommen werden ganze Gerichte.
@@ -213,7 +213,7 @@ export const OfferRejectionResponseSchema = z.union([
 export type OfferRejectionResponse = z.infer<typeof OfferRejectionResponseSchema>;
 
 // Ein Eintrag in den Ereignissen: Gericht, Groesse (`null` = jede) und Rolle, nie ein Name.
-const OfferEntryPayloadSchema = z
+export const OfferEntryPayloadSchema = z
   .object({ item_id: z.uuid(), size_id: z.uuid().nullable(), role: OfferItemRoleSchema })
   .strict();
 

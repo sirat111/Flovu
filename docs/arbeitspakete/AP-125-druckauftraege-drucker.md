@@ -1,14 +1,14 @@
 # AP-125 · Druckaufträge und Drucker als Gerät (Druck-Modul S2)
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-11-12 · **Zuletzt geändert:** 2026-11-15
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-12 · **Zuletzt geändert:** 2026-11-19
 - **Herkunft:** Plan `planner` 2026-11-12 für das Druck-Modul, Scheiben aus AP-087
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-12: Code für die Druck-Kette freigegeben, ohne Ansage je Paket
-- **Phase:** Vorführen und Sichern
+- **Phase:** —
 - **Rang:** 2.932 — Notwendigkeit: ohne Warteschlange und Drucker kein Bon
 - **Epic:** AP-087
-- **In Arbeit seit:** 2026-11-12 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-12 · **Fertig am:** 2026-11-19
 
 ## Ziel
 
@@ -41,7 +41,7 @@
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen; gemergt mit PR #134
 - [x] 4 · Prüfen — `database-reviewer`, `security-reviewer` (ohne Vorwissen), Blocker: keine
 - [x] 5 · Verifizieren — `pnpm check` grün lokal und in der CI (PR #134)
-- [ ] 6 · Vorführen und Sichern — Vorführung gesammelt mit dem ersten echten Bon (AP-129)
+- [x] 6 · Vorführen und Sichern — Vorführung mit dem echten Bon am Drucker von Sirat bestätigt (2026-11-19); gemergt #134
 
 ## Braucht von Sirat
 
