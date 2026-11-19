@@ -141,6 +141,7 @@ function closedAnswer(draft: OrderQuoteDraft): PreviewOrderResult {
     verdict: { ok: false, error: 'closed' },
     contact_name_expected: true,
     combo_suggestions: [],
+    chosen_combos: { ok: true, groups: [] },
     time: {
       now: { open: false, reopens_at: OPENS_17 },
       raster_minutes: [],
@@ -171,6 +172,7 @@ function openAnswer(draft: OrderQuoteDraft): PreviewOrderResult {
       verdict: { ok: true },
       contact_name_expected: true,
       combo_suggestions: [],
+      chosen_combos: { ok: true, groups: [] },
       time: OPEN_TIME,
       manual_total: null,
     });
@@ -189,6 +191,7 @@ function openAnswer(draft: OrderQuoteDraft): PreviewOrderResult {
           verdict: { ok: false, incomplete: 'delivery_place_missing' },
           contact_name_expected: true,
           combo_suggestions: [],
+          chosen_combos: { ok: true, groups: [] },
           time: OPEN_TIME,
           manual_total: null,
         }
@@ -217,6 +220,7 @@ function openAnswer(draft: OrderQuoteDraft): PreviewOrderResult {
           verdict: { ok: true },
           contact_name_expected: true,
           combo_suggestions: [],
+          chosen_combos: { ok: true, groups: [] },
           time: OPEN_TIME,
           manual_total: null,
         },

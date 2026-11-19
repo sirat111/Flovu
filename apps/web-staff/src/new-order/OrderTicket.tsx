@@ -82,6 +82,19 @@ export function rejectionText(error: OrderPreviewError): string {
       return 'Gesamtpreis von Hand über der Obergrenze für eine Bestellung.';
     case 'requested_time_past':
       return 'Die Wunschzeit ist schon vorbei.';
+    // Eine gewählte Kombi (ADR 0065 Punkt 6); die Rechnung daneben steht ohne Kombi.
+    case 'combo_not_allowed':
+    case 'combo_not_found':
+    case 'combo_not_valid_today':
+    case 'combo_wrong_order_type':
+    case 'combo_position_unknown':
+    case 'combo_position_carried':
+    case 'combo_position_conflict':
+    case 'combo_position_not_single':
+    case 'combo_mismatch':
+    case 'combo_not_cheaper':
+    case 'combo_over_limit':
+      return 'Die gewählte Kombi passt so nicht.';
     default: {
       const unknown: never = error;
       return unknown;

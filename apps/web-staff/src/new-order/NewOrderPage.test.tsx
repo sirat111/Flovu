@@ -140,6 +140,7 @@ function collectPreview(
     verdict: { ok: true },
     contact_name_expected: orderType === 'pickup',
     combo_suggestions: [],
+    chosen_combos: { ok: true, groups: [] },
     time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: null,
   });
@@ -169,6 +170,7 @@ function rejectedFirstPosition(): PreviewOrderResult {
     verdict: { ok: false, error: 'item_unavailable' },
     contact_name_expected: true,
     combo_suggestions: [],
+    chosen_combos: { ok: true, groups: [] },
     time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: null,
   });
@@ -188,6 +190,7 @@ function awaitingPlace(subtotalCents: number): PreviewOrderResult {
     verdict: { ok: false, incomplete: 'delivery_place_missing' },
     contact_name_expected: true,
     combo_suggestions: [],
+    chosen_combos: { ok: true, groups: [] },
     time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: null,
   });
@@ -1388,6 +1391,7 @@ describe('NewOrderPage: Vorschau nach Fehlern', () => {
       verdict: { ok: false, error: 'invalid_input' },
       contact_name_expected: true,
       combo_suggestions: [],
+      chosen_combos: { ok: true, groups: [] },
       time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
       manual_total: null,
     });

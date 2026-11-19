@@ -203,6 +203,7 @@ function answer(
       verdict,
       contact_name_expected: true,
       combo_suggestions: [],
+      chosen_combos: { ok: true, groups: [] },
       manual_total: null,
       time: {
         now,

@@ -314,6 +314,7 @@ export {
   type CarriedQuantityFacts,
   type CarriedQuantityIncreaseRule,
   type CarriedQuantityVerdict,
+  keepsComboQuantity,
 } from './carried-quantity-rule.js';
 export { recordReprintDecision } from './record-reprint-decision.js';
 

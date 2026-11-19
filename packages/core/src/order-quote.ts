@@ -1,7 +1,11 @@
 import type { Tx } from '@fluvo/db';
 import type {
+  Actor,
   BusinessDate,
+  ChosenCombos,
   CollectCharge,
+  ComboChoiceError,
+  ComboRejection,
   DeliveryCharge,
   OrderPreviewError,
   OrderQuote,
@@ -12,6 +16,7 @@ import type {
   QuoteLine,
   RejectedGoods,
 } from '@fluvo/schemas';
+import { chooseCombosOn } from './combo-choice.js';
 import {
   resolveDeliveryTerms,
   type DeliveryTerms,
@@ -123,22 +128,45 @@ function charge(order: FrozenOrder): Charge {
 export type QuotedGoods =
   { readonly ok: true; readonly order: FrozenOrder; readonly is_holiday: boolean } | RejectedGoods;
 
+// Die Waren einer Rechnung mit der Wahl von Kombis: Gilt die Wahl, rechnen die Waren mit den Anteilen und `combos`
+// nennt alle Gruppen; sonst rechnen sie ohne die neue Wahl, und die Ablehnung steht daneben.
+export type ChosenGoods = { readonly goods: QuotedGoods; readonly combos: ChosenCombos };
+
 // Woher die Waren der Rechnung kommen. Beim Anlegen immer aus der Karte; beim Aendern teils aus den eingefrorenen
 // Zeilen der Bestellung (ADR 0022). Je Position der Eingabe genau eine Zeile in derselben Reihenfolge. `on`: der
-// Geschaeftstag der Bestellung und ihre Bestellart, nach denen ein Tagespreis gilt (ADR 0065 Punkt 5).
+// Geschaeftstag der Bestellung und ihre Bestellart, nach denen ein Tagespreis und eine Kombi gelten (ADR 0065
+// Punkt 5).
 export type QuotedGoodsSource = (
   tx: Tx,
-  items: OrderQuoteDraft['items'],
+  draft: OrderQuoteDraft,
   on: OfferDay,
-) => Promise<QuotedGoods>;
+) => Promise<ChosenGoods>;
 
-const goodsFromMenu: QuotedGoodsSource = async (tx, items, on) => {
-  const offers = await readDailyPriceOffers(tx, on.business_date);
-  const lines = await resolveOrderLines(tx, items, { ...offers, on });
-  return lines.ok
-    ? { ok: true, order: freezeOrderLines(lines.lines), is_holiday: offers.is_holiday }
-    : lines;
-};
+// Ohne Wahl, oder solange eine Position abgelehnt ist: keine Gruppe.
+const NO_COMBOS: ChosenCombos = { ok: true, groups: [] };
+
+// Aus der Karte, dann die ausdrueckliche Wahl von Kombis (ADR 0065 Punkt 6) darauf. Waehlen darf nur das Personal;
+// `actor` kommt aus Sitzung oder Befehl.
+function goodsFromMenu(actor: Actor | undefined): QuotedGoodsSource {
+  return async (tx, draft, on) => {
+    const offers = await readDailyPriceOffers(tx, on.business_date);
+    const lines = await resolveOrderLines(tx, draft.items, { ...offers, on });
+    if (!lines.ok) return { goods: lines, combos: NO_COMBOS };
+    const order = freezeOrderLines(lines.lines);
+    const chosen = await chooseCombosOn(tx, order, {
+      choices: draft.combos ?? [],
+      actor,
+      day: { on, is_holiday: offers.is_holiday },
+      carried: [],
+    });
+    return chosen.ok
+      ? {
+          goods: { ok: true, order: chosen.order, is_holiday: offers.is_holiday },
+          combos: { ok: true, groups: chosen.groups },
+        }
+      : { goods: { ok: true, order, is_holiday: offers.is_holiday }, combos: chosen };
+  };
+}
 
 // Warenteil ohne Summe, wenn die Zone fehlt oder abgelehnt ist.
 function goodsValue(
@@ -186,11 +214,23 @@ function quoteDelivery(
 }
 
 // Die Rechnung und die eingefrorenen Waren, aus denen sie entstand. `createOrder` schreibt die Waren, weil nur sie den
-// Angebotsstand je Position tragen; die Rechnung zeigt die Positionen in Beleg-Form.
-export type QuotedOrder = { readonly quote: OrderQuote; readonly goods: QuotedGoods };
+// Angebotsstand je Position tragen; die Rechnung zeigt die Positionen in Beleg-Form. `combos`: die gewaehlten Gruppen,
+// mit denen die Waren rechnen, oder die abgelehnte Wahl; dann rechnen die Waren ohne Kombi.
+export type QuotedOrder = {
+  readonly quote: OrderQuote;
+  readonly goods: QuotedGoods;
+  readonly combos: ChosenCombos;
+};
 
-// `businessDate`: der Geschaeftstag der Bestellung, nach dem ein Tagespreis gilt (ADR 0065 Punkt 5). Der Aufrufer
-// bestimmt ihn genau einmal und nutzt denselben Wert fuer alles Weitere: `createOrder` fuer das Tor des
+// `goodsOf`: woher die Waren kommen, ohne Angabe aus der Karte. `actor`: wer rechnet, aus der Sitzung oder dem Befehl,
+// nie aus dem Body; nur das Personal darf eine Kombi waehlen.
+export interface QuoteGoodsOptions {
+  readonly goodsOf?: QuotedGoodsSource;
+  readonly actor?: Actor;
+}
+
+// `businessDate`: der Geschaeftstag der Bestellung, nach dem ein Tagespreis und eine Kombi gelten (ADR 0065 Punkt 5).
+// Der Aufrufer bestimmt ihn genau einmal und nutzt denselben Wert fuer alles Weitere: `createOrder` fuer das Tor des
 // Tagesabschlusses und `orders.business_date`, die Vorschau (`previewOrder`) fuer die Kombi-Vorschlaege.
 export async function quoteOrderGoods(
   tx: Tx,
@@ -198,10 +238,13 @@ export async function quoteOrderGoods(
   timezone: string,
   now: Date,
   businessDate: BusinessDate,
-  goodsOf: QuotedGoodsSource = goodsFromMenu,
+  options: QuoteGoodsOptions = {},
 ): Promise<QuotedOrder> {
   const schedule = requestedScheduleOf(draft.requested_time, timezone, now);
   const on: OfferDay = { business_date: businessDate, order_type: draft.order_type };
+  const goodsOf = options.goodsOf ?? goodsFromMenu(options.actor);
+  // Die Waren mit der Wahl, an jeder Stelle unten gleich.
+  const chosenGoods = () => goodsOf(tx, draft, on);
   const opening =
     schedule.kind === 'none'
       ? await resolveOpeningState(tx, timezone, now)
@@ -210,13 +253,18 @@ export async function quoteOrderGoods(
         : ({ open: true } as const);
   // Abholung und Mitnehmen: offen wie geschlossen dieselbe Rechnung, ohne Zone.
   if (draft.order_type !== 'delivery') {
-    const goods = await goodsOf(tx, draft.items, on);
+    const { goods, combos } = await chosenGoods();
     if (!goods.ok) {
-      return { goods, quote: { ...opening, order_type: draft.order_type, goods, charge: null } };
+      return {
+        goods,
+        combos,
+        quote: { ...opening, order_type: draft.order_type, goods, charge: null },
+      };
     }
     const frozen = goods.order;
     return {
       goods,
+      combos,
       quote: {
         ...opening,
         order_type: draft.order_type,
@@ -226,9 +274,10 @@ export async function quoteOrderGoods(
     };
   }
   if (!opening.open) {
-    const goods = await goodsOf(tx, draft.items, on);
+    const { goods, combos } = await chosenGoods();
     return {
       goods,
+      combos,
       quote: {
         ...opening,
         order_type: 'delivery',
@@ -238,9 +287,10 @@ export async function quoteOrderGoods(
     };
   }
   if (draft.delivery_address === undefined) {
-    const goods = await goodsOf(tx, draft.items, on);
+    const { goods, combos } = await chosenGoods();
     return {
       goods,
+      combos,
       quote: {
         open: true,
         order_type: 'delivery',
@@ -252,27 +302,29 @@ export async function quoteOrderGoods(
   }
   // Lieferteil zuerst, wie bisher in `createOrder`.
   const zone = await resolveDeliveryTerms(tx, draft.delivery_address);
-  const goods = await goodsOf(tx, draft.items, on);
-  return { goods, quote: quoteDelivery(zone, goods, draft.items) };
+  const { goods, combos } = await chosenGoods();
+  return { goods, combos, quote: quoteDelivery(zone, goods, draft.items) };
 }
 
 // `cutoff`: die Tagesgrenze des Restaurants. Bestimmt den Geschaeftstag mit derselben Regel wie `orders.business_date`.
+// Ohne Akteur: Eine Wahl von Kombis im Entwurf wird nie angewendet (nur das Personal darf waehlen), die Rechnung
+// rechnet dann ohne sie. Wer eine Kombi gewaehlt rechnen will, geht ueber `quoteOrderGoods` mit Akteur.
 export async function quoteOrder(
   tx: Tx,
   draft: OrderQuoteDraft,
   timezone: string,
   now: Date,
   cutoff: string,
-  goodsOf: QuotedGoodsSource = goodsFromMenu,
 ): Promise<OrderQuote> {
   const schedule = requestedScheduleOf(draft.requested_time, timezone, now);
   const businessDate = orderBusinessDateOf(schedule, timezone, now, cutoff);
-  return (await quoteOrderGoods(tx, draft, timezone, now, businessDate, goodsOf)).quote;
+  return (await quoteOrderGoods(tx, draft, timezone, now, businessDate)).quote;
 }
 
 // Die Codes des Urteils kommen aus dem Schema der Vorschau (eine Definition), einschliesslich des
-// Codes fuer einen gesetzten Gesamtpreis ueber der Summengrenze.
-export type CreateOrderVerdictError = OrderPreviewError;
+// Codes fuer einen gesetzten Gesamtpreis ueber der Summengrenze. Eine abgelehnte Kombi-Wahl kommt mit ihren Stellen
+// als eigene Form (`ComboRejection`).
+export type CreateOrderVerdictError = Exclude<OrderPreviewError, ComboChoiceError>;
 
 // Eingefroren mit Gebuehr, so wie die Bestellung geschrieben wird — die Positionen in Beleg-Form, ohne
 // die aufgeloesten Extras: Grenzen rechnet allein die Rechnung (`exceeds_limits`), nie das Urteil
@@ -310,6 +362,7 @@ export type CreateOrderVerdict =
       readonly order: VerdictOrder;
     } & Payable)
   | { readonly ok: false; readonly error: CreateOrderVerdictError }
+  | ComboRejection
   // Lieferung ohne Ort mit bepreisten Waren: noch nicht beurteilbar, keine Ablehnung. Nur die Vorschau
   // erreicht das; `createOrder` verlangt die Adresse schon im Schema.
   | { readonly ok: false; readonly incomplete: PreviewIncompleteReason };
@@ -336,6 +389,8 @@ export interface CreateOrderVerdictOptions {
   readonly manualTotalCents?: Cents;
   // Die Wunschzeit liegt nicht in der Zukunft (`requestedScheduleOf`).
   readonly requestedTimePast?: true;
+  // Die Wahl einer Kombi ist abgelehnt; die Rechnung rechnet dann ohne Kombi.
+  readonly comboRejection?: ComboRejection;
 }
 
 // Der gesetzte Betrag kommt erst nach allen Pruefungen der berechneten Rechnung: er hebt keine
@@ -353,12 +408,13 @@ function payableOf(computedTotalCents: Cents, manualTotalCents: Cents | undefine
 }
 
 // Erste Ablehnung in fester Reihenfolge: geschlossen → Wunschzeit vorbei → noch kein Ort → Lieferung → Position →
-// Mindestbestellwert → Obergrenzen → gesetzter Betrag. Geschlossen braucht die Zone nicht, und keine
-// Ausnahme hebt es auf (ADR 0040, Nachtrag 2026-11-03). Den Mindestbestellwert prueft das Urteil selbst
-// gegen die Zone (der Fehlbetrag der Rechnung ist nur Anzeige); die Obergrenzen nimmt es aus der
-// Rechnung, damit es genau eine Pruefung gibt. Die Ausnahme hebt nur den Mindestbestellwert auf, nie eine andere Ablehnung. Ohne Ort gibt es
-// nichts weiter zu pruefen: bepreiste Waren sind `incomplete`, nur eine abgelehnte Position bleibt
-// Ablehnung, weil sie nicht am Ort haengt.
+// Kombi-Wahl → Mindestbestellwert → Obergrenzen → gesetzter Betrag. Eine Kombi-Wahl gibt es nur auf bepreisten
+// Waren, und den Mindestbestellwert prueft das Urteil gegen den Warenwert nach Kombipreis (ADR 0065 Punkt 8).
+// Geschlossen braucht die Zone nicht, und keine Ausnahme hebt es auf (ADR 0040, Nachtrag 2026-11-03). Den
+// Mindestbestellwert prueft das Urteil selbst gegen die Zone (der Fehlbetrag der Rechnung ist nur Anzeige); die
+// Obergrenzen nimmt es aus der Rechnung, damit es genau eine Pruefung gibt. Die Ausnahme hebt nur den
+// Mindestbestellwert auf, nie eine andere Ablehnung. Ohne Ort gibt es nichts weiter zu pruefen: bepreiste Waren sind
+// `incomplete`, nur eine abgelehnte Position bleibt Ablehnung, weil sie nicht am Ort haengt.
 export function createOrderVerdict(
   quote: Extract<OrderQuote, { open: false }>,
   options?: CreateOrderVerdictOptions,
@@ -377,6 +433,7 @@ export function createOrderVerdict(
     return { ok: false, incomplete: 'delivery_place_missing' };
   }
   if (quote.charge === null) return { ok: false, error: rejectionOf(quote) };
+  if (options.comboRejection !== undefined) return options.comboRejection;
 
   const order: VerdictOrder = {
     lines: quote.goods.lines,

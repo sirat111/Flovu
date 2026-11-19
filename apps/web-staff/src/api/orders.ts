@@ -14,6 +14,8 @@ import {
   type AdvanceOrderBody,
   type AmendOrderBody,
   type AmendOrderError,
+  type ComboCarryRejection,
+  type ComboChoiceError,
   type AmendOrderWarning,
   type CancelOrderBody,
   type ChangeOrderNoteBody,
@@ -121,7 +123,13 @@ export interface OrdersApi {
 //  - `session_expired`: 401; die Sitzung prüft der Server vor dem Befehl.
 //  - `unclear`: alles andere (Netz, Zeitlimit, 5xx, eine Antwort, die wir nicht verstehen). Ob eine neue
 //    Fassung entstand, ist offen; wiederholt wird nur mit demselben Schlüssel und demselben Body.
-export type AmendRejectionCode = AmendOrderError | 'forbidden_origin' | 'unknown';
+// Dazu die Codes einer Kombi: eine abgelehnte neue Wahl und eine Gruppe, die nicht als Ganzes mitgeht (ADR 0065).
+export type AmendRejectionCode =
+  | AmendOrderError
+  | ComboChoiceError
+  | ComboCarryRejection['error']
+  | 'forbidden_origin'
+  | 'unknown';
 
 export type AmendOrderOutcome =
   | {

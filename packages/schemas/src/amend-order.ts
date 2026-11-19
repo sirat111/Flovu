@@ -1,7 +1,10 @@
 import { z } from 'zod';
 import { ActorSchema } from './actor.js';
 import {
+  ComboChoicesSchema,
+  ComboRejectionSchema,
   CreateOrderItemSchema,
+  ItemIndexSchema,
   MAX_ORDER_POSITIONS,
   orderPositionsSchema,
 } from './create-order.js';
@@ -74,6 +77,16 @@ export function refineCarriedLines(
   });
 }
 
+// Eine Wahl braucht Positionen, aus denen sie waehlt; ein reiner Bestellartwechsel kopiert die Fassung samt Gruppen.
+export function refineAmendCombos(
+  input: { readonly items?: unknown; readonly combos?: unknown },
+  ctx: z.RefinementCtx,
+): void {
+  const combos = z.array(z.unknown()).safeParse(input.combos);
+  if (!combos.success || combos.data.length === 0 || input.items !== undefined) return;
+  ctx.addIssue({ code: 'custom', path: ['combos'], message: 'a combo choice needs positions' });
+}
+
 const AmendOrderBaseShape = {
   order_id: OrderIdSchema,
   // Der Kern wertet `role` fuer die Aenderbarkeit bewusst nicht aus (`mayAmend` kennt keine Rollen).
@@ -88,6 +101,9 @@ const AmendOrderBaseShape = {
   // und die neuen Positionen naehmen dessen Aenderung still zurueck. Fehlt sie, gewinnt die letzte Aenderung;
   // mit einer uebernommenen Position ist sie Pflicht (`refineCarriedLines`).
   expected_revision: z.number().int().positive().optional(),
+  // Neue Wahl von Kombis (ADR 0065, Nachtrag 2026-11-19): wie beim Anlegen, aber nur auf neue Positionen; eine
+  // uebernommene Gruppe geht mit ihren Verweisen mit. Waehlen darf nur das Personal (prueft der Kern).
+  combos: ComboChoicesSchema.optional(),
 } as const;
 
 // Paketintern exportiert (nicht ueber index.ts), damit `http/` die engere Route-Form daraus ableitet
@@ -106,7 +122,10 @@ export const AmendToDeliverySchema = z
 
 export const AmendOrderInputSchema = z
   .union([AmendNoTypeChangeSchema, AmendToPickupLikeSchema, AmendToDeliverySchema])
-  .superRefine(refineCarriedLines);
+  .superRefine((input, ctx) => {
+    refineCarriedLines(input, ctx);
+    refineAmendCombos(input, ctx);
+  });
 export type AmendOrderInput = z.infer<typeof AmendOrderInputSchema>;
 
 // Erwartbare Faelle als typisiertes Ergebnis, nie geworfen; Bedeutung wie bei createOrder. Die
@@ -150,5 +169,24 @@ const AmendOrderErrSchema = z
   .object({ ok: z.literal(false), error: AmendOrderErrorSchema })
   .strict()
   .readonly();
-export const AmendOrderResultSchema = z.union([AmendOrderOkSchema, AmendOrderErrSchema]);
+
+// Eine Kombi-Gruppe geht nur als Ganzes mit (ADR 0065, Nachtrag 2026-11-19): alle ihre Positionen per Verweis, mit
+// unveraenderter Menge 1. Sonst nennt die Ablehnung die Stelle (0-basiert) der Eingabe, deren Verweis auf eine solche
+// Gruppe zeigt: die erste der unvollstaendigen Gruppe oder die mit geaenderter Menge. Nur Codes und Stellen.
+export const ComboCarryRejectionSchema = z
+  .object({
+    ok: z.literal(false),
+    error: z.literal('combo_partially_carried'),
+    item_index: ItemIndexSchema,
+  })
+  .strict()
+  .readonly();
+export type ComboCarryRejection = z.infer<typeof ComboCarryRejectionSchema>;
+
+export const AmendOrderResultSchema = z.union([
+  AmendOrderOkSchema,
+  AmendOrderErrSchema,
+  ComboRejectionSchema,
+  ComboCarryRejectionSchema,
+]);
 export type AmendOrderResult = z.infer<typeof AmendOrderResultSchema>;

@@ -25,6 +25,8 @@ export async function answerOrderPreview(
       ? { ok: true, preview: await previewOrder(tx, draft, now, options) }
       : previewAmendment(tx, draft, amend, now, options),
   );
+  // Eine Kombi-Gruppe, die nicht als Ganzes mitgeht, nennt ihre Stelle wie beim Speichern (409 mit Code und Stelle).
+  if (!result.ok && result.error === 'combo_partially_carried') return reply.code(409).send(result);
   if (!result.ok) return reply.code(statusForRejection(result.error)).send({ error: result.error });
   const checked = OrderPreviewResponseSchema.safeParse(result.preview);
   if (!checked.success) {
