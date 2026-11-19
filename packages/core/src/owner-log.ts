@@ -43,6 +43,7 @@ import {
   MenuChoiceUpdatedPayloadSchema,
   OpeningHoursChangedPayloadSchema,
   OrderAmendedPayloadSchema,
+  OrderCombosPayloadSchema,
   OrderIncompleteReviewedPayloadSchema,
   OrderCancelledPayloadSchema,
   OrderEndedUnpaidPayloadSchema,
@@ -179,6 +180,16 @@ function isOrderLogType(type: OwnerLogEventType): type is OrderLogEventType {
   return type.startsWith('order.');
 }
 
+// Die Kombis einer Fassung als Namen von heute (ADR 0052): gespeichert ist je Gruppe nur die Angebots-ID. Ein
+// Ereignis von vor den Kombis traegt das Feld nicht und nennt keine; ein ungueltiges Feld laesst die Zeile herausfallen.
+function combosOf(payload: unknown, want: Wanted): ((n: Names) => (string | null)[]) | undefined {
+  const parsed = OrderCombosPayloadSchema.safeParse(payload);
+  if (!parsed.success) return undefined;
+  const ids = parsed.data.combo_groups.offer_ids;
+  for (const id of ids) want.offers.add(id);
+  return (n) => ids.map((id) => name(n.offers, id));
+}
+
 function orderPendingOf(
   type: OrderLogEventType,
   payload: unknown,
@@ -206,19 +217,26 @@ function orderPendingOf(
         calm((n) => ({ type, order: order(n), reason: p.reason_code })),
       );
     case 'order.amended':
-      return ofOrder(OrderAmendedPayloadSchema, (p, order) =>
-        calm((n) => ({
-          type,
-          order: order(n),
-          revision: p.to_revision,
-          manual_total_cleared: p.manual_total_cleared,
-        })),
-      );
+      return ofOrder(OrderAmendedPayloadSchema, (p, order) => {
+        const combos = combosOf(payload, want);
+        return combos === undefined
+          ? undefined
+          : calm((n) => ({
+              type,
+              order: order(n),
+              revision: p.to_revision,
+              manual_total_cleared: p.manual_total_cleared,
+              combos: combos(n),
+            }));
+      });
     case 'order.created':
       // Die Abfrage liest nur Anlagen mit Gesamtpreis von Hand; ohne das Merkmal waere die Zeile falsch.
-      return ofOrder(ManualTotalSchema, (p, order) =>
-        p.manual_total ? calm((n) => ({ type, order: order(n) })) : undefined,
-      );
+      return ofOrder(ManualTotalSchema, (p, order) => {
+        const combos = p.manual_total ? combosOf(payload, want) : undefined;
+        return combos === undefined
+          ? undefined
+          : calm((n) => ({ type, order: order(n), combos: combos(n) }));
+      });
     case 'order.incomplete_reviewed':
       // Die Payload ist leer; was die Bestellung unvollständig machte, steht bewusst nicht in der Zeile.
       return ofOrder(OrderIncompleteReviewedPayloadSchema, (_p, order) =>

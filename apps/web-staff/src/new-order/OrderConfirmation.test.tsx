@@ -60,6 +60,7 @@ function detailOf(
     subtotal_cents: delivery ? computed - FEE : computed,
     total_cents: payable,
     manual_total: opts.manualTotal === undefined ? null : { computed_total_cents: computed },
+    combo_groups: [],
     positions: [
       {
         position_no: 1,

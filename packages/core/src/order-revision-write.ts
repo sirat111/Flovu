@@ -2,7 +2,9 @@ import { sql, type Tx } from '@fluvo/db';
 import {
   isBelowListPrice,
   OfferSnapshotSchema,
+  OrderComboEventSchema,
   type ChosenComboGroup,
+  type OrderComboEvent,
   type OrderType,
 } from '@fluvo/schemas';
 import type { IdSource } from './deps.js';
@@ -131,6 +133,17 @@ export function revisionGroupsFrom(
   groups: readonly ChosenComboGroup[],
 ): readonly RevisionComboGroup[] {
   return groups.map(({ pieces: _pieces, ...group }) => group);
+}
+
+// Die Kombi-Gruppen einer Fassung fuer `order.created` und `order.amended`: Zahl und je Gruppe die Angebots-ID in der
+// Reihenfolge der Gruppen, nie Name oder Betrag (ADR 0052). Die Form wird beim Schreiben erzwungen; eine Abweichung ist
+// ein Programmfehler und wirft.
+export function comboEventOf(groups: readonly RevisionComboGroup[]): OrderComboEvent {
+  const ordered = [...groups].sort((left, right) => left.group_no - right.group_no);
+  return OrderComboEventSchema.parse({
+    count: ordered.length,
+    offer_ids: ordered.map((group) => group.offer_id),
+  });
 }
 
 // Die drei Spalten des Angebotsstands einer gespeicherten Zeile als ein Wert (ADR 0065 Punkt 4). Ein nur teilweise

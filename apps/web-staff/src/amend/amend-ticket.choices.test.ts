@@ -88,6 +88,7 @@ function order(positions: readonly OrderDetailPosition[]): OrderDetail {
     subtotal_cents: 1980,
     total_cents: 1980,
     manual_total: null,
+    combo_groups: [],
     positions: [...positions],
     customer: null,
     delivery: null,

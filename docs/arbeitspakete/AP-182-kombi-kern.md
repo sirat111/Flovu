@@ -22,7 +22,7 @@ Der Kern kennt Kombi-Angebote: Bestandteile, Gesamtpreis, inklusive Beläge. Die
 
 - **Berührt:** [FEST] Regel 3 (ein Eingang), Regel 5 (Preise sind Code), Regel 7 (eingefrorene Zeilen) · ADR 0065 Punkte 6–7 · ADR 0022 (Übernahme beim Ändern) · ADR 0049 („Ohne“-Ausgleich) · [OFFEN] Q91 Teil 2 (Aufteilung des Kombipreises, Steuerberaterin), Q92 (Preisangabe, Anwalt)
 - **Business Brain:** kein Bezug geprüft (Angebote stehen nicht im Briefing).
-- **Nicht Teil dieses Pakets:** Inhaber-Oberfläche (S5), Annahme-Oberfläche und Bon-Layout der Gruppe (S6), Kombi über die KI.
+- **Nicht Teil dieses Pakets:** Inhaber-Oberfläche (S5), Annahme-Oberfläche (S6), Kombi über die KI. Die Anzeige der Kombi im Annahme-Detail, in der Notbetrieb-Ansicht und im Text des Inhaber-Protokolls folgt mit der Annahme- und Inhaber-Oberfläche (S5/S6); Lesewege und Bon tragen sie schon.
 
 ## Festgelegt von Sirat (2026-11-19)
 
@@ -117,6 +117,10 @@ Mitzunehmen aus der Prüfung von Schritt 4:
 
 - Schritt 6: Vorschläge nur für Personal rechnen (wählen darf vorerst nur das Personal), nicht für öffentliche Kanäle. Laufzeit begrenzen: im Extremfall (20 Kombis à 20 Stücke, 50 Positionen × Menge 99) dauert der Vorschlag rund 5 s — Zahl der Kombis bzw. Plätze deckeln oder Zeitbudget, mit Test.
 - Schritt 1/5: `MAX_COMBO_PIECES` (20) als gemeinsame Grenze für Schema und Befehle; `ComboPart` aus dem Zod-Schema ableiten.
+
+Mitzunehmen aus der Prüfung von Schritt 9:
+
+- Annahme-Oberfläche: Eine zwischengespeicherte alte App lehnt die neuen Pflichtfelder (`combo_groups` im Detail, Notbetrieb-Stand Version 4, `combos` im Protokoll) bis zum Neuladen ab.
 
 ## Arbeitszyklus
 

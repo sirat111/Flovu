@@ -1,11 +1,19 @@
 import { z } from 'zod';
 import { BusinessDateSchema } from '../business-date.js';
+import { hasNoRepeats, isAscending } from '../combo-group-rule.js';
 import { NonNegativeCentsSchema } from '../money.js';
 import { OfferNameSchema } from '../offer.js';
 import { OrderTypeSchema } from '../order-type.js';
-import { ChoiceSnapshotSchema, OptionSnapshotSchema, RemovalSnapshotSchema } from '../order.js';
+import {
+  ChoiceSnapshotSchema,
+  ComboGroupNoSchema,
+  FrozenComboNameSchema,
+  OptionSnapshotSchema,
+  RemovalSnapshotSchema,
+} from '../order.js';
 import {
   IncompleteOrderListItemSchema,
+  refineComboMembership,
   OrderListAddressSchema,
   refineAddressBinding,
   refineAddressPending,
@@ -18,13 +26,13 @@ import {
 // Sie sind Freitext und können Personenbezug tragen; sie stehen deshalb nie in Logs, Fehlermeldungen oder der
 // Konsole. Jede Form ist strikt, was nicht hierher gehört, wird abgelehnt.
 
-// Version 3: mit dem Namen des Angebots je Position. Ein Stand einer früheren Version wird verworfen, nie falsch
-// gelesen.
-export const OUTAGE_SNAPSHOT_VERSION = 3;
+// Version 4: mit den Kombi-Gruppen (Version 3 brachte den Namen des Angebots je Position). Ein Stand einer früheren
+// Version wird verworfen, nie falsch gelesen.
+export const OUTAGE_SNAPSHOT_VERSION = 4;
 
 // Ein Gericht, wie es in der Bestellung eingefroren ist. Extras und weggelassene Zutaten nur als Namen: ihre
 // Beträge braucht die Küche nicht, und der Stand trägt nur den zahlbaren Gesamtbetrag vom Server.
-export const OutagePositionSchema = z
+const OutagePositionObjectSchema = z
   .object({
     position_no: z.number().int().positive(),
     quantity: z.number().int().positive(),
@@ -34,6 +42,9 @@ export const OutagePositionSchema = z
     // Nur die Namen der Wahl („Rigatoni“). Ein Lesestand von vor der Wahl kennt sie nicht (ADR 0051, 0055).
     choices: z.array(z.string().min(1)).default([]),
     extras: z.array(z.string().min(1)),
+    // Die Extras, die als Belag einer Kombi inklusive sind (ADR 0065, Nachtrag 2026-11-19); jedes steht auch in
+    // `extras`, damit die Küche alle Beläge an einer Stelle liest.
+    included_extras: z.array(z.string().min(1)),
     removals: z.array(z.string().min(1)),
     // Positionsnotiz der aktuellen Fassung, wie im Detail.
     note: z.string().min(1).nullable(),
@@ -42,11 +53,41 @@ export const OutagePositionSchema = z
     offer_name: OfferNameSchema.nullable(),
   })
   .strict();
+
+export const OutagePositionSchema = OutagePositionObjectSchema.refine(
+  (position) => position.included_extras.every((name) => position.extras.includes(name)),
+  {
+    path: ['included_extras'],
+    message: 'included topping is not an extra of the position',
+  },
+);
 export type OutagePosition = z.infer<typeof OutagePositionSchema>;
+
+// Eine Kombi-Gruppe, wie die Küche sie ohne Netz liest: Nummer, eingefrorener Name und ihre Positionen. Wie beim
+// Tagespreis ohne Beträge und ohne Angebots-ID: den zahlbaren Gesamtbetrag trägt die Bestellung.
+export const OutageComboGroupSchema = z
+  .object({
+    group_no: ComboGroupNoSchema,
+    name: FrozenComboNameSchema,
+    position_nos: z
+      .array(z.number().int().positive())
+      .min(1)
+      .refine(
+        (numbers) => isAscending(numbers) && hasNoRepeats(numbers),
+        'positions out of order or twice',
+      ),
+  })
+  .strict();
+export type OutageComboGroup = z.infer<typeof OutageComboGroupSchema>;
 
 // Dieselbe Position, wie der Kern sie aus den eingefrorenen Schnappschüssen liest: mit Beträgen, die hier enden.
 export const OutagePositionRowsSchema = z.array(
-  OutagePositionSchema.omit({ choices: true, extras: true, removals: true })
+  OutagePositionObjectSchema.omit({
+    choices: true,
+    extras: true,
+    included_extras: true,
+    removals: true,
+  })
     .extend({
       choices: z.array(ChoiceSnapshotSchema),
       options: z.array(OptionSnapshotSchema),
@@ -57,6 +98,7 @@ export const OutagePositionRowsSchema = z.array(
       ...position,
       choices: choices.map((choice) => choice.name),
       extras: options.map((option) => option.name),
+      included_extras: options.flatMap((option) => (option.included === true ? [option.name] : [])),
       removals: removals.map((removal) => removal.name),
     })),
 );
@@ -77,11 +119,21 @@ export const OutageOrderSchema = z
     // Bestellnotiz, wie im Detail.
     note: z.string().min(1).nullable(),
     positions: z.array(OutagePositionSchema).min(1),
+    // Kombi-Gruppen der aktuellen Fassung, Pflicht, leer ohne Kombi.
+    combo_groups: z.array(OutageComboGroupSchema),
   })
   .strict()
   .superRefine((v, ctx) => {
     refineAddressBinding(v.order_type, v.delivery_address !== null, ctx, ['delivery_address']);
     refineAddressPending(true, v.delivery_address, v.delivery_address_pending, ctx);
+    refineComboMembership(
+      v.combo_groups.map((group) => group.group_no),
+      v.combo_groups.flatMap((group) =>
+        group.position_nos.map((positionNo) => ({ positionNo, fits: () => true })),
+      ),
+      v.positions,
+      ctx,
+    );
   });
 export type OutageOrder = z.infer<typeof OutageOrderSchema>;
 

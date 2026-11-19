@@ -122,6 +122,7 @@ function order(positions: readonly OrderDetailPosition[] = [position()]): OrderD
     subtotal_cents: 2000,
     total_cents: 2000,
     manual_total: null,
+    combo_groups: [],
     positions: [...positions],
     customer: null,
     delivery: null,

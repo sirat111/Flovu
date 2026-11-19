@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { BusinessDateSchema } from '../business-date.js';
-import { NonNegativeCentsSchema } from '../money.js';
+import { hasNoRepeats, isAscending, refineComboGroupSums } from '../combo-group-rule.js';
+import { NonNegativeCentsSchema, PositiveCentsSchema } from '../money.js';
+import { MAX_COMBO_PIECES } from '../offer-combo.js';
 import {
   CancelReasonSchema,
   EndedUnpaidReasonSchema,
@@ -16,6 +18,8 @@ import {
 import { ChannelSchema, OrderTypeSchema, type OrderType } from '../order-type.js';
 import {
   ChoiceSnapshotSchema,
+  ComboGroupNoSchema,
+  FrozenComboNameSchema,
   OfferSnapshotSchema,
   OptionSnapshotSchema,
   refineCreditWithinExtras,
@@ -296,6 +300,84 @@ export const OrderDetailPositionSchema = z
   });
 export type OrderDetailPosition = z.infer<typeof OrderDetailPositionSchema>;
 
+// Ein Bestandteil einer Kombi-Gruppe (ADR 0065, Nachtrag 2026-11-19): die Position, ihr Anteil am Kombipreis (ihr
+// Einzelpreis), der Kartenpreis ihrer Variante und `on_top_cents`: was ihre Zeile zum Anteil obendrauf traegt (Wahl,
+// bezahlte Belaege und Extras, abzueglich Ausgleich), also `line_total_cents − share_cents` der Position. Der Server
+// nennt es, damit Bon und Oberflaeche nichts rechnen. Ein Anteil kann nach Rundung den Kartenpreis erreichen, nie
+// uebersteigen (Migration 0046).
+export const FrozenComboPartSchema = z
+  .object({
+    position_no: z.number().int().positive(),
+    share_cents: NonNegativeCentsSchema,
+    list_price_cents: NonNegativeCentsSchema,
+    on_top_cents: NonNegativeCentsSchema,
+  })
+  .strict();
+export type FrozenComboPart = z.infer<typeof FrozenComboPartSchema>;
+
+// Eine Kombi-Gruppe der Fassung, wie sie eingefroren ist: Nummer, Angebot, Kopie des Namens, Kombipreis, Summe der
+// Kartenpreise und ihre Positionen in aufsteigender Folge, hoechstens so viele, wie eine Kombi Stuecke hat. Die Summen
+// prueft dieselbe Regel wie bei der gewaehlten Gruppe der Vorschau; das sichert der Kern beim Schreiben und Lesen, die
+// Form haelt einen widerspruechlichen Stand nur vom Client fern.
+export const FrozenComboGroupSchema = z
+  .object({
+    group_no: ComboGroupNoSchema,
+    offer_id: z.uuid(),
+    name: FrozenComboNameSchema,
+    combo_price_cents: PositiveCentsSchema,
+    list_price_sum_cents: PositiveCentsSchema,
+    positions: z.array(FrozenComboPartSchema).min(1).max(MAX_COMBO_PIECES),
+  })
+  .strict()
+  .superRefine((group, ctx) => {
+    refineComboGroupSums(group, group.positions, 'positions', ctx);
+    const numbers = group.positions.map((part) => part.position_no);
+    if (!isAscending(numbers) || !hasNoRepeats(numbers)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['positions'],
+        message: 'positions out of order or twice',
+      });
+    }
+  });
+export type FrozenComboGroup = z.infer<typeof FrozenComboGroupSchema>;
+
+// Ein Platz einer Gruppe, geprueft gegen die Position derselben Form: `fits` sagt, was die Form je Position mehr weiss.
+export interface ComboMember<P> {
+  readonly positionNo: number;
+  readonly fits: (position: P) => boolean;
+}
+
+// Die Gruppen passen zu den Positionen derselben Form: Gruppennummern sind eindeutig, jede Position einer Gruppe steht
+// in der Form, hat Menge 1 und gehoert zu genau einer Gruppe. Paketintern, nicht ueber index.ts exportiert.
+export function refineComboMembership<
+  P extends { readonly position_no: number; readonly quantity: number },
+>(
+  groupNos: readonly number[],
+  members: readonly ComboMember<P>[],
+  positions: readonly P[],
+  ctx: z.core.$RefinementCtx,
+): void {
+  const fail = (message: string): void => {
+    ctx.addIssue({ code: 'custom', path: ['combo_groups'], message });
+  };
+  if (new Set(groupNos).size !== groupNos.length) fail('combo group number twice');
+  const byNo = new Map(positions.map((position) => [position.position_no, position]));
+  const taken = new Set<number>();
+  for (const member of members) {
+    const position = byNo.get(member.positionNo);
+    if (
+      position === undefined ||
+      position.quantity !== 1 ||
+      taken.has(member.positionNo) ||
+      !member.fits(position)
+    ) {
+      fail('combo group does not match its positions');
+    }
+    taken.add(member.positionNo);
+  }
+}
+
 export const OrderDetailCustomerSchema = z
   .object({
     contact_name: z.string().min(1).nullable(),
@@ -341,6 +423,9 @@ export const OrderDetailSchema = z
     // `null`: kein Gesamtpreis von Hand, der zahlbare Betrag ist die berechnete Summe.
     manual_total: OrderDetailManualTotalSchema.nullable(),
     positions: z.array(OrderDetailPositionSchema),
+    // Kombi-Gruppen der aktuellen Fassung (ADR 0065, Nachtrag 2026-11-19), Pflicht ohne Vorgabewert, leer ohne Kombi.
+    // Die Positionen einer Gruppe stehen zusaetzlich in `positions`, mit dem Anteil als Einzelpreis.
+    combo_groups: z.array(FrozenComboGroupSchema),
     // 0..1: Mitnehmen ohne Angaben → keine Kundendaten.
     customer: OrderDetailCustomerSchema.nullable(),
     // Nur bei Lieferung gesetzt.
@@ -365,6 +450,22 @@ export const OrderDetailSchema = z
       ctx,
     );
     refineEndState(v.status, v.ended_at, v.reason_code, ctx);
+    // Eine Kombi-Position traegt den Anteil als Einzelpreis und nie ein Tagespreis-Angebot; obendrauf steht genau, was
+    // ihre Zeile ueber den Anteil hinaus kostet.
+    refineComboMembership(
+      v.combo_groups.map((group) => group.group_no),
+      v.combo_groups.flatMap((group) =>
+        group.positions.map((part) => ({
+          positionNo: part.position_no,
+          fits: (position: OrderDetailPosition) =>
+            position.offer === null &&
+            position.unit_price_cents === part.share_cents &&
+            position.line_total_cents - part.share_cents === part.on_top_cents,
+        })),
+      ),
+      v.positions,
+      ctx,
+    );
     // Summen gegen ihre Bestandteile (ADR 0048): berechnet = Warenwert + Gebuehr. Ohne gesetzten
     // Gesamtpreis ist das der zahlbare Betrag; mit ihm steht es daneben und weicht vom zahlbaren ab.
     const computed = v.subtotal_cents + (v.delivery?.fee_cents ?? 0);

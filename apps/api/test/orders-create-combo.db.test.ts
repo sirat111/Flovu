@@ -4,6 +4,7 @@ import {
   CreateOrderResultSchema,
   OrderDetailSchema,
   OrderPreviewResponseSchema,
+  OutageOrdersResponseSchema,
 } from '@fluvo/schemas';
 import {
   closeQuietly,
@@ -116,6 +117,30 @@ describe('choosing a combo through the order routes', () => {
       expect(read.positions.map((p) => p.unit_price_cents)).toEqual(SHARES);
       expect(read.positions.map((p) => p.offer)).toEqual([null, null, null]);
       expect(read.subtotal_cents).toBe(COMBO_PRICE);
+      expect(read.combo_groups).toEqual([
+        {
+          group_no: 1,
+          offer_id: comboId,
+          name: COMBO_NAME,
+          combo_price_cents: COMBO_PRICE,
+          list_price_sum_cents: 2650,
+          positions: [
+            { position_no: 1, share_cents: SHARES[0], list_price_cents: 1200, on_top_cents: 0 },
+            { position_no: 2, share_cents: SHARES[1], list_price_cents: 1200, on_top_cents: 0 },
+            { position_no: 3, share_cents: SHARES[2], list_price_cents: 250, on_top_cents: 0 },
+          ],
+        },
+      ]);
+
+      const outage = await app.inject({
+        method: 'GET',
+        url: '/api/orders/outage-snapshot',
+        headers: { cookie: a.session.cookie },
+      });
+      const stand = OutageOrdersResponseSchema.parse(outage.json());
+      expect(stand.orders.find((o) => o.id === result.order_id)?.combo_groups).toEqual([
+        { group_no: 1, name: COMBO_NAME, position_nos: [1, 2, 3] },
+      ]);
 
       for (const url of ['/api/orders?view=open', '/api/orders/outage-snapshot']) {
         const listed = await app.inject({
@@ -126,6 +151,30 @@ describe('choosing a combo through the order routes', () => {
         expect(listed.statusCode).toBe(200);
         expect(listed.body).toContain(result.order_id);
       }
+    });
+  });
+
+  it('two-tenant: B reads neither the detail nor the combo group of an order of A', async () => {
+    await withApp(async (app) => {
+      const created = CreateOrderResultSchema.parse((await post(app, a, order(a))).json());
+      if (!created.ok) throw new Error('test: order not created');
+
+      const foreign = await app.inject({
+        method: 'GET',
+        url: `/api/orders/${created.order_id}`,
+        headers: { cookie: b.session.cookie },
+      });
+      const outage = await app.inject({
+        method: 'GET',
+        url: '/api/orders/outage-snapshot',
+        headers: { cookie: b.session.cookie },
+      });
+
+      expect(foreign.statusCode).toBe(404);
+      expect(foreign.body).not.toContain(COMBO_NAME);
+      expect(outage.statusCode).toBe(200);
+      expect(outage.body).not.toContain(COMBO_NAME);
+      expect(outage.body).not.toContain(created.order_id);
     });
   });
 

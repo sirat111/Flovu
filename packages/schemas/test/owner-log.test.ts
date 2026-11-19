@@ -141,9 +141,15 @@ describe('OwnerLogEntrySchema for an order', () => {
   it('accepts cancellation with reason, change, not collected and the price set by hand', () => {
     for (const change of [
       { type: 'order.cancelled', order: ORDER, reason: 'kunde_abgesagt' },
-      { type: 'order.amended', order: ORDER, revision: 2, manual_total_cleared: false },
+      {
+        type: 'order.amended',
+        order: ORDER,
+        revision: 2,
+        manual_total_cleared: false,
+        combos: [],
+      },
       { type: 'order.ended_unpaid', order: ORDER, reason: 'nicht_abgeholt' },
-      { type: 'order.created', order: ORDER },
+      { type: 'order.created', order: ORDER, combos: [] },
     ]) {
       expect(OwnerLogEntrySchema.safeParse(row(change)).success).toBe(true);
     }
@@ -157,7 +163,7 @@ describe('OwnerLogEntrySchema for an order', () => {
     ).toBe(false);
     expect(
       OwnerLogEntrySchema.safeParse({
-        ...row({ type: 'order.created', order: ORDER }),
+        ...row({ type: 'order.created', order: ORDER, combos: [] }),
         area: 'menu',
       }).success,
     ).toBe(false);
@@ -202,6 +208,7 @@ describe('OwnerOrderViewSchema', () => {
     total_cents: 2550,
     manual_total: null,
     positions: [],
+    combo_groups: [],
     customer: null,
     delivery: null,
     delivery_address_pending: false,

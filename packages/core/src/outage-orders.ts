@@ -51,6 +51,7 @@ type OutageRow = {
   delivery_city_district: string | null;
   order_note: string | null;
   positions: unknown;
+  combo_groups: unknown;
 };
 
 // Baut die Zeile aus den Rohwerten; geprüft wird sie als Ganzes gegen die Form des Stands. Ein unlesbarer
@@ -78,6 +79,8 @@ function checkedOrder(
     }),
     note: row.order_note,
     positions: positions.data,
+    // Wie gelesen: Eine Gruppe ohne Zeilen oder mit Zeilen, die nicht passen, macht die Zeile ungueltig, nicht die Liste.
+    combo_groups: row.combo_groups,
   });
   return parsed.success
     ? { ok: true, order: parsed.data }
@@ -103,7 +106,8 @@ export async function readOutageOrders(
            (d.delivery_postal_code is not null) as has_postal_code,
            d.delivery_street, d.delivery_house_number, d.delivery_city_district,
            d.note as order_note,
-           coalesce(lines.positions, '[]'::json) as positions
+           coalesce(lines.positions, '[]'::json) as positions,
+           coalesce(combos.combo_groups, '[]'::json) as combo_groups
       from (
         select o2.*
           from orders o2
@@ -137,6 +141,28 @@ export async function readOutageOrders(
            and i.tenant_id = o.tenant_id
            and i.revision = o.current_revision
       ) lines on true
+      left join lateral (
+        -- Kombi-Gruppen der aktuellen Fassung: nur Nummer, eingefrorener Name und Positionen, keine Betraege.
+        select json_agg(
+                 json_build_object(
+                   'group_no', g.group_no,
+                   'name', g.offer_name_snapshot,
+                   'position_nos', coalesce(
+                     (select json_agg(gi.position_no order by gi.position_no)
+                        from order_items gi
+                       where gi.order_id = g.order_id
+                         and gi.tenant_id = g.tenant_id
+                         and gi.revision = g.revision
+                         and gi.combo_group_no = g.group_no),
+                     '[]'::json)
+                 )
+                 order by g.group_no
+               ) as combo_groups
+          from order_combo_groups g
+         where g.order_id = o.id
+           and g.tenant_id = o.tenant_id
+           and g.revision = o.current_revision
+      ) combos on true
      order by o.business_date desc, o.created_at desc, o.id desc
   `);
 
