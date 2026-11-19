@@ -46,6 +46,7 @@ const ERASED_DETAIL = {
   total_cents: 1750,
   manual_total: null,
   positions: [],
+  combo_groups: [],
   customer: null,
   delivery: { zone_name: 'Zone Loeschweg (erfunden)', fee_cents: 250 },
   delivery_address_pending: false,

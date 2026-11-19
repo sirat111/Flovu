@@ -138,7 +138,7 @@ describe('eraseCustomerData', () => {
         },
       ]);
 
-      const log = await deletionLogOf(reader, shop.tenantId);
+      const log = await deletionLogOf(migrator, shop.tenantId);
       expect(log.map((entry) => `${entry.target_kind}:${entry.target_id}`).sort()).toEqual(
         [
           `customer:${customerId}`,
@@ -157,7 +157,7 @@ describe('eraseCustomerData', () => {
     });
 
     it('finds nothing the second time and writes no second entry or event', async () => {
-      const logBefore = await deletionLogOf(reader, shop.tenantId);
+      const logBefore = await deletionLogOf(migrator, shop.tenantId);
       const eventsBefore = await erasureEventsOf(reader, shop.tenantId);
       const result = await erase({
         scope: 'all_by_phone',
@@ -165,7 +165,7 @@ describe('eraseCustomerData', () => {
         actor: ERASURE_OWNER,
       });
       expect(result).toEqual({ ok: false, error: 'not_found' });
-      expect(await deletionLogOf(reader, shop.tenantId)).toEqual(logBefore);
+      expect(await deletionLogOf(migrator, shop.tenantId)).toEqual(logBefore);
       expect(await erasureEventsOf(reader, shop.tenantId)).toEqual(eventsBefore);
     });
   });
@@ -183,7 +183,7 @@ describe('eraseCustomerData', () => {
       const [customerId] = await customerIdsWithKey(reader, shop.tenantId, keyOf(PHONE));
       const before = await personalDataOf(reader, shop.tenantId, orderId);
       const receiptBefore = await receiptOf(reader, shop.tenantId, orderId);
-      const logBefore = await deletionLogOf(reader, shop.tenantId);
+      const logBefore = await deletionLogOf(migrator, shop.tenantId);
 
       const result = await erase({ scope: 'customer_entry', phone: PHONE, actor: ERASURE_OWNER });
       expect(result).toEqual({ ok: true, customer_entries: 1, orders: 0 });
@@ -202,7 +202,7 @@ describe('eraseCustomerData', () => {
         payload: { customer_id: customerId, scope: 'customer_entry' },
       });
       expect(events.filter((event) => event.order_id === orderId)).toEqual([]);
-      expect((await deletionLogOf(reader, shop.tenantId)).slice(logBefore.length)).toEqual([
+      expect((await deletionLogOf(migrator, shop.tenantId)).slice(logBefore.length)).toEqual([
         expect.objectContaining({ target_kind: 'customer', target_id: customerId }),
       ]);
 
@@ -237,7 +237,7 @@ describe('eraseCustomerData', () => {
       const sibling = await createDelivery(shop, { phone, remember: 'yes' });
       await deliver(shop, sibling);
       const receiptBefore = await receiptOf(reader, shop.tenantId, target);
-      const logBefore = await deletionLogOf(reader, shop.tenantId);
+      const logBefore = await deletionLogOf(migrator, shop.tenantId);
 
       const result = await erase({ scope: 'order', order_id: target, actor: ERASURE_OWNER });
       expect(result).toEqual({ ok: true, customer_entries: 0, orders: 1 });
@@ -260,7 +260,7 @@ describe('eraseCustomerData', () => {
         }),
       ]);
       expect(
-        (await deletionLogOf(reader, shop.tenantId))
+        (await deletionLogOf(migrator, shop.tenantId))
           .slice(logBefore.length)
           .map((entry) => `${entry.target_kind}:${entry.target_id}`)
           .sort(),
@@ -286,14 +286,14 @@ describe('eraseCustomerData', () => {
         positionNote: 'in Scheiben (erfunden)',
       });
       const before = await personalDataOf(reader, shop.tenantId, open);
-      const logBefore = await deletionLogOf(reader, shop.tenantId);
+      const logBefore = await deletionLogOf(migrator, shop.tenantId);
 
       expect(await erase({ scope: 'order', order_id: open, actor: ERASURE_OWNER })).toEqual({
         ok: false,
         error: 'order_open',
       });
       expect(await personalDataOf(reader, shop.tenantId, open)).toEqual(before);
-      expect(await deletionLogOf(reader, shop.tenantId)).toEqual(logBefore);
+      expect(await deletionLogOf(migrator, shop.tenantId)).toEqual(logBefore);
     });
 
     it('erases nothing for a phone number if one of its orders is still open', async () => {
@@ -307,7 +307,7 @@ describe('eraseCustomerData', () => {
       const open = await createDelivery(shop, { phone: '030 23125 342' });
       const doneBefore = await personalDataOf(reader, shop.tenantId, done);
       const openBefore = await personalDataOf(reader, shop.tenantId, open);
-      const logBefore = await deletionLogOf(reader, shop.tenantId);
+      const logBefore = await deletionLogOf(migrator, shop.tenantId);
       const eventsBefore = await erasureEventsOf(reader, shop.tenantId);
 
       expect(await erase({ scope: 'all_by_phone', phone, actor: ERASURE_OWNER })).toEqual({
@@ -317,7 +317,7 @@ describe('eraseCustomerData', () => {
       expect(await personalDataOf(reader, shop.tenantId, done)).toEqual(doneBefore);
       expect(await personalDataOf(reader, shop.tenantId, open)).toEqual(openBefore);
       expect(await customerIdsWithKey(reader, shop.tenantId, keyOf(phone))).toHaveLength(1);
-      expect(await deletionLogOf(reader, shop.tenantId)).toEqual(logBefore);
+      expect(await deletionLogOf(migrator, shop.tenantId)).toEqual(logBefore);
       expect(await erasureEventsOf(reader, shop.tenantId)).toEqual(eventsBefore);
     });
   });
@@ -332,7 +332,7 @@ describe('eraseCustomerData', () => {
       });
       await deliver(shop, orderId);
       const before = await personalDataOf(reader, shop.tenantId, orderId);
-      const logBefore = await deletionLogOf(reader, shop.tenantId);
+      const logBefore = await deletionLogOf(migrator, shop.tenantId);
       const eventsBefore = await erasureEventsOf(reader, shop.tenantId);
 
       const failure = new Error('erzwungener Fehler nach dem Loeschen');
@@ -350,7 +350,7 @@ describe('eraseCustomerData', () => {
 
       expect(await personalDataOf(reader, shop.tenantId, orderId)).toEqual(before);
       expect(await customerIdsWithKey(reader, shop.tenantId, keyOf(phone))).toHaveLength(1);
-      expect(await deletionLogOf(reader, shop.tenantId)).toEqual(logBefore);
+      expect(await deletionLogOf(migrator, shop.tenantId)).toEqual(logBefore);
       expect(await erasureEventsOf(reader, shop.tenantId)).toEqual(eventsBefore);
     });
   });

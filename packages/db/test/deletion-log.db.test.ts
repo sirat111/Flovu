@@ -4,11 +4,14 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closeQuietly, connectApp, connectMigrator, runAsTenant } from './helpers/db-clients.js';
 import { seedTenant, type SeededTenant } from './helpers/seed.js';
 
-// Loeschregister (ADR 0066 Abschnitt 7) gegen echtes PostgreSQL als `fluvo_app`: nur anfuegen und lesen, nie aendern
-// oder loeschen (wie `order_events`, Regel 7); die laufende Nummer vergibt die Datenbank, nie der Aufrufer; nur interne
-// Kennungen, keine Spalte fuer eine Rufnummer oder ihren Hash; jedes Restaurant sieht nur seine Eintraege (Regel 6).
+// Loeschregister (ADR 0066 Abschnitt 7) gegen echtes PostgreSQL als `fluvo_app`: nur anfuegen — nie lesen, aendern oder
+// loeschen. Die laufende Nummer gilt ueber alle Restaurants; kein Restaurant soll sie sehen, deshalb liest nur die
+// Sicherung (pg_read_all_data). Die Nummer vergibt die Datenbank, nie der Aufrufer; nur interne Kennungen, keine Spalte
+// fuer eine Rufnummer oder ihren Hash; ein Eintrag fuer ein anderes Restaurant scheitert an RLS (Regel 6).
 //
-// Der Tabellenname der verbotenen Schreibzugriffe steht in einer Variablen: Die Tests weisen nach, dass UPDATE und
+// Gelesen wird in diesen Tests als Eigentuemer unter gesetztem Restaurant: FORCE RLS gilt auch fuer ihn.
+//
+// Der Tabellenname der verbotenen Zugriffe steht in einer Variablen: Die Tests weisen nach, dass SELECT, UPDATE und
 // DELETE abgelehnt werden.
 const LOG_TABLE = 'deletion_log';
 
@@ -30,38 +33,60 @@ describe('deletion_log is append-only and tenant-bound (fluvo_app)', () => {
     await closeQuietly(migrator);
   });
 
-  async function append(tenantId: string, kind: string, targetId: string): Promise<number> {
-    return runAsTenant(app, tenantId, async () => {
-      const res = await app.query<{ seq: string }>(
+  // Anfuegen wie der Kern: ohne RETURNING, denn `fluvo_app` darf nichts zuruecklesen.
+  async function append(tenantId: string, kind: string, targetId: string): Promise<void> {
+    await runAsTenant(app, tenantId, () =>
+      app.query(
         `insert into ${LOG_TABLE} (tenant_id, target_kind, target_id, occurred_at)
-         values (current_setting('app.tenant_id')::uuid, $1, $2, now())
-         returning seq`,
+         values (current_setting('app.tenant_id')::uuid, $1, $2, now())`,
         [kind, targetId],
-      );
-      return Number(res.rows[0]?.seq);
+      ),
+    );
+  }
+
+  async function entriesSeenByOwner(
+    tenantId: string,
+  ): Promise<{ seq: number; target_kind: string; target_id: string; tenant_id: string }[]> {
+    return runAsTenant(migrator, tenantId, async () => {
+      const res = await migrator.query<{
+        seq: string;
+        target_kind: string;
+        target_id: string;
+        tenant_id: string;
+      }>(`select seq, target_kind, target_id, tenant_id from ${LOG_TABLE} order by seq`);
+      return res.rows.map((row) => ({ ...row, seq: Number(row.seq) }));
     });
   }
 
-  it('lets fluvo_app append an entry and read it back, numbered by the database', async () => {
+  async function seqOf(tenantId: string, targetId: string): Promise<number> {
+    const entry = (await entriesSeenByOwner(tenantId)).find((row) => row.target_id === targetId);
+    if (entry === undefined) throw new Error('Registereintrag fehlt');
+    return entry.seq;
+  }
+
+  it('lets fluvo_app append an entry without RETURNING, numbered by the database', async () => {
     const targetId = randomUUID();
-    const seq = await append(tenantA.id, 'customer', targetId);
-    expect(Number.isInteger(seq) && seq > 0).toBe(true);
-    const rows = await runAsTenant(app, tenantA.id, async () => {
-      const res = await app.query<{ target_kind: string; target_id: string }>(
-        `select target_kind, target_id from ${LOG_TABLE} where seq = $1`,
-        [seq],
-      );
-      return res.rows;
-    });
-    expect(rows).toEqual([{ target_kind: 'customer', target_id: targetId }]);
+    await append(tenantA.id, 'customer', targetId);
+    const entries = (await entriesSeenByOwner(tenantA.id)).filter(
+      (row) => row.target_id === targetId,
+    );
+    expect(entries).toHaveLength(1);
+    expect(entries[0]?.target_kind).toBe('customer');
+    expect(Number.isInteger(entries[0]?.seq) && (entries[0]?.seq ?? 0) > 0).toBe(true);
   });
 
   it('numbers later entries higher, so they can be shipped in order', async () => {
-    const first = await append(tenantA.id, 'order_details', randomUUID());
-    const second = await append(tenantB.id, 'order_notes', randomUUID());
-    const third = await append(tenantA.id, 'order_details', randomUUID());
-    expect(second).toBeGreaterThan(first);
-    expect(third).toBeGreaterThan(second);
+    const first = randomUUID();
+    const second = randomUUID();
+    const third = randomUUID();
+    await append(tenantA.id, 'order_details', first);
+    await append(tenantB.id, 'order_notes', second);
+    await append(tenantA.id, 'order_details', third);
+    const seqFirst = await seqOf(tenantA.id, first);
+    const seqSecond = await seqOf(tenantB.id, second);
+    const seqThird = await seqOf(tenantA.id, third);
+    expect(seqSecond).toBeGreaterThan(seqFirst);
+    expect(seqThird).toBeGreaterThan(seqSecond);
   });
 
   it('does not let fluvo_app choose the number itself', async () => {
@@ -76,33 +101,46 @@ describe('deletion_log is append-only and tenant-bound (fluvo_app)', () => {
     ).rejects.toMatchObject({ code: '428C9' });
   });
 
-  it('denies UPDATE (SQLSTATE 42501)', async () => {
-    const seq = await append(tenantA.id, 'customer', randomUUID());
+  it('denies SELECT, even of its own entries (SQLSTATE 42501)', async () => {
+    await append(tenantA.id, 'customer', randomUUID());
+    await expect(
+      runAsTenant(app, tenantA.id, () => app.query(`select seq from ${LOG_TABLE}`)),
+    ).rejects.toMatchObject({ code: '42501' });
+  });
+
+  it('denies reading the number back through RETURNING (SQLSTATE 42501)', async () => {
     await expect(
       runAsTenant(app, tenantA.id, () =>
-        app.query(`update ${LOG_TABLE} set target_kind = target_kind where seq = $1`, [seq]),
+        app.query(
+          `insert into ${LOG_TABLE} (tenant_id, target_kind, target_id, occurred_at)
+           values (current_setting('app.tenant_id')::uuid, 'customer', $1, now())
+           returning seq`,
+          [randomUUID()],
+        ),
+      ),
+    ).rejects.toMatchObject({ code: '42501' });
+  });
+
+  it('denies UPDATE (SQLSTATE 42501)', async () => {
+    await append(tenantA.id, 'customer', randomUUID());
+    await expect(
+      runAsTenant(app, tenantA.id, () =>
+        app.query(`update ${LOG_TABLE} set target_kind = 'customer'`),
       ),
     ).rejects.toMatchObject({ code: '42501' });
   });
 
   it('denies DELETE (SQLSTATE 42501)', async () => {
-    const seq = await append(tenantA.id, 'customer', randomUUID());
+    await append(tenantA.id, 'customer', randomUUID());
     await expect(
-      runAsTenant(app, tenantA.id, () =>
-        app.query(`delete from ${LOG_TABLE} where seq = $1`, [seq]),
-      ),
+      runAsTenant(app, tenantA.id, () => app.query(`delete from ${LOG_TABLE}`)),
     ).rejects.toMatchObject({ code: '42501' });
   });
 
-  it('shows a tenant only its own entries', async () => {
+  it('keeps the entries of one tenant out of the reads of another (RLS)', async () => {
     const targetOfA = randomUUID();
     await append(tenantA.id, 'customer', targetOfA);
-    const seenByB = await runAsTenant(app, tenantB.id, async () => {
-      const res = await app.query<{ target_id: string; tenant_id: string }>(
-        `select target_id, tenant_id from ${LOG_TABLE}`,
-      );
-      return res.rows;
-    });
+    const seenByB = await entriesSeenByOwner(tenantB.id);
     expect(seenByB.map((row) => row.target_id)).not.toContain(targetOfA);
     expect(seenByB.every((row) => row.tenant_id === tenantB.id)).toBe(true);
   });

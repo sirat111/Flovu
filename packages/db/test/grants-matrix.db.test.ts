@@ -77,8 +77,9 @@ const TABLE_GRANTS: Record<string, Partial<Record<Priv, boolean>>> = {
   // Kundeneintrag (ADR 0066, Klasse a): angelegt und spaltenweise aufgefrischt (siehe COLUMN_UPDATE), entfernt nur ueber
   // den Loeschweg (Migration 0048).
   customers: { SELECT: true, INSERT: true, UPDATE: false, DELETE: true },
-  // Loeschregister (ADR 0066 Abschnitt 7): nur anfuegen und lesen, wie das Ereignisprotokoll.
-  deletion_log: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  // Loeschregister (ADR 0066 Abschnitt 7): nur anfuegen. Gelesen wird es nur von der Sicherung (pg_read_all_data), so
+  // sieht kein Restaurant die ueber alle Restaurants laufende Nummer.
+  deletion_log: { SELECT: false, INSERT: true, UPDATE: false, DELETE: false },
   // Auth-Tabellen (auth-tables-rls-grants.db.test.ts): UPDATE nur spaltenbeschraenkt → hier nicht auf
   // Tabellenebene geprueft (war es vorher auch nicht).
   users: { SELECT: true, INSERT: true, DELETE: false },

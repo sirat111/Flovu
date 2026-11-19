@@ -79,14 +79,14 @@ describe('eraseCustomerData — two tenants', () => {
     expect(await customerIdsWithKey(reader, shopA.tenantId, key)).toEqual([]);
     expect(await customerIdsWithKey(reader, shopB.tenantId, key)).toHaveLength(1);
     expect(await personalDataOf(reader, shopB.tenantId, orderOfB)).toEqual(bBefore);
-    expect(await deletionLogOf(reader, shopB.tenantId)).toEqual([]);
+    expect(await deletionLogOf(migrator, shopB.tenantId)).toEqual([]);
     expect(await erasureEventsOf(reader, shopB.tenantId)).toEqual([]);
-    expect(await deletionLogOf(reader, shopA.tenantId)).not.toEqual([]);
+    expect(await deletionLogOf(migrator, shopA.tenantId)).not.toEqual([]);
   });
 
   it('does not let tenant B erase an order of tenant A and answers as if it did not exist', async () => {
     const aBefore = await personalDataOf(reader, shopA.tenantId, laterOrderOfA);
-    const logOfA = await deletionLogOf(reader, shopA.tenantId);
+    const logOfA = await deletionLogOf(migrator, shopA.tenantId);
 
     const result = await withTenant(shopB.tenantId, (tx) =>
       eraseCustomerData(
@@ -97,7 +97,7 @@ describe('eraseCustomerData — two tenants', () => {
     );
     expect(result).toEqual({ ok: false, error: 'not_found' });
     expect(await personalDataOf(reader, shopA.tenantId, laterOrderOfA)).toEqual(aBefore);
-    expect(await deletionLogOf(reader, shopA.tenantId)).toEqual(logOfA);
-    expect(await deletionLogOf(reader, shopB.tenantId)).toEqual([]);
+    expect(await deletionLogOf(migrator, shopA.tenantId)).toEqual(logOfA);
+    expect(await deletionLogOf(migrator, shopB.tenantId)).toEqual([]);
   });
 });

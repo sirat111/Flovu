@@ -205,9 +205,11 @@ export interface LogEntry {
   readonly target_id: string;
 }
 
-export async function deletionLogOf(reader: DbClient, tenantId: string): Promise<LogEntry[]> {
-  return runAsTenant(reader, tenantId, async () => {
-    const res = await reader.query<LogEntry>(
+// Das Register liest `fluvo_app` nicht (nur anfuegen); hier liest der Eigentuemer, unter gesetztem Restaurant, denn
+// FORCE RLS gilt auch fuer ihn.
+export async function deletionLogOf(owner: DbClient, tenantId: string): Promise<LogEntry[]> {
+  return runAsTenant(owner, tenantId, async () => {
+    const res = await owner.query<LogEntry>(
       `select seq, target_kind, target_id from deletion_log order by seq`,
     );
     return res.rows;

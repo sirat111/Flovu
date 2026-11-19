@@ -18,8 +18,9 @@ ALTER TABLE "order_customer_details" ADD CONSTRAINT "order_customer_details_tena
 -- Kennungen, kein Personendatum und kein Rufnummern-Hash. `seq` vergibt die Datenbank (GENERATED ALWAYS, die
 -- Laufzeitrolle kann sie nicht setzen); in dieser Reihenfolge schiebt der Sicherungs-Container die Eintraege spaeter zum
 -- zweiten Ort. Mandantentrennung wie bei jeder Tenant-Tabelle: RLS mit FORCE, Policy auf `app.tenant_id`. Die
--- Laufzeitrolle darf nur anfuegen und lesen, nie aendern oder loeschen (wie `order_events`, Regel 7). Die Sicherungsrolle
--- liest ueber `pg_read_all_data` und braucht kein eigenes Recht.
+-- Laufzeitrolle darf nur anfuegen (INSERT ohne RETURNING), nie lesen, aendern oder loeschen: Der Kern liest das Register
+-- nicht, und die Nummer laeuft ueber alle Restaurants, ein Restaurant soll an ihr nichts ueber die anderen ablesen. Die
+-- Sicherungsrolle liest ueber `pg_read_all_data` und braucht kein eigenes Recht.
 --
 -- Der Verweis der Bestellung auf den Kundeneintrag wird neu angelegt, damit „nur den Kundeneintrag loeschen" geht: Beim
 -- Loeschen des Eintrags leert er nur `customer_id` (SET NULL mit Spaltenliste, PostgreSQL 15+), nie `tenant_id`; die
@@ -35,7 +36,7 @@ ALTER TABLE "deletion_log" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "tenant_isolation" ON "deletion_log"
 	USING (tenant_id = current_setting('app.tenant_id')::uuid)
 	WITH CHECK (tenant_id = current_setting('app.tenant_id')::uuid);--> statement-breakpoint
-GRANT SELECT, INSERT ON "deletion_log" TO "fluvo_app";--> statement-breakpoint
+GRANT INSERT ON "deletion_log" TO "fluvo_app";--> statement-breakpoint
 GRANT DELETE ON "customers" TO "fluvo_app";--> statement-breakpoint
 GRANT DELETE ON "order_customer_details" TO "fluvo_app";--> statement-breakpoint
 GRANT DELETE ON "order_item_notes" TO "fluvo_app";
