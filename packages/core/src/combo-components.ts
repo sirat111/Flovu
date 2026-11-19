@@ -3,7 +3,8 @@ import type { OfferItemRole } from '@fluvo/schemas';
 import type { Clock, IdSource } from './deps.js';
 import type { ComboComponentDraft, ComboComponentRejection } from './combo-maintenance-rule.js';
 import { lockCategories } from './menu-item-details.js';
-import { compareEntries, compareText } from './offer-maintenance-rule.js';
+import { compareText } from './compare-text.js';
+import { compareEntries } from './offer-maintenance-rule.js';
 import {
   categoriesOfItems,
   exclusionsOutside,

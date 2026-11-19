@@ -25,6 +25,8 @@ export interface OrderLineOption {
   // Letzter Tiebreak fuer eine totale Ordnung bei gleicher sort_order und gleichem Namen; steht nicht
   // im Snapshot.
   readonly id?: string;
+  // Ein inklusiver Belag einer Kombi (ADR 0065, Nachtrag 2026-11-19), dann immer zu 0 €; wird mit eingefroren.
+  readonly included?: true;
 }
 
 // Weggelassene Zutat mit dem Ausgleich, den der Inhaber fuer dieses Gericht festgelegt hat (ADR 0049).
@@ -39,6 +41,14 @@ export interface OrderLineRemoval {
 // Angebotsstand einer Position (ADR 0065 Punkt 4): ein zusammengehoeriger Wert, damit eine Zeile nie nur einen Teil
 // davon traegt. Die Rechnung kennt nur den Einzelpreis; der Stand wird mit eingefroren.
 export type OrderLineOffer = OfferSnapshot;
+
+// Bindung einer Position an eine gewaehlte Kombi (ADR 0065, Nachtrag 2026-11-19): Nummer der Gruppe in der Fassung und
+// der Kartenpreis der Variante. Der Einzelpreis der Zeile ist dann ihr Anteil am Kombipreis; Angebot und Name stehen
+// nur an der Gruppe.
+export interface OrderLineCombo {
+  readonly group_no: number;
+  readonly list_price_cents: Cents;
+}
 
 export interface OrderLineInput {
   readonly item_name: string;
@@ -55,6 +65,8 @@ export interface OrderLineInput {
   readonly options?: readonly OrderLineOption[];
   readonly removals?: readonly OrderLineRemoval[];
   readonly offer?: OrderLineOffer;
+  // Nie zusammen mit `offer`: Auf einer Kombi-Zeile wirkt kein Tagespreis.
+  readonly combo?: OrderLineCombo;
   // Wonach ein Angebot die Position auswaehlt (Gericht, Kategorie, Kategorie-Groesse, Kartenpreis), so wie
   // `resolveOrderLines` die Variante aus der Karte gelesen hat: an jeder Zeile aus der Karte (`ResolvedOrderLine`), nie
   // an uebernommenen. Darum nimmt eine Kombi beim Aendern nur neue Positionen. Wird nie gespeichert und steht in keinem
@@ -129,9 +141,11 @@ export function compareOptions(a: OptionOrder, b: OptionOrder): number {
 function frozenOptionsSnapshot(
   options: readonly OrderLineOption[] | undefined,
 ): readonly OptionSnapshot[] {
-  return [...(options ?? [])]
-    .sort(compareOptions)
-    .map((option) => ({ name: option.name, surcharge_cents: option.surcharge_cents }));
+  return [...(options ?? [])].sort(compareOptions).map((option) => ({
+    name: option.name,
+    surcharge_cents: option.surcharge_cents,
+    ...(option.included === true ? { included: true } : {}),
+  }));
 }
 
 function frozenRemovalsSnapshot(
@@ -210,6 +224,32 @@ export function freezeOrderLines(lines: readonly OrderLineInput[]): FrozenOrder 
     subtotal_cents: subtotal,
     total_cents: computedTotalOf({ subtotal_cents: subtotal, delivery_fee_cents: null }),
     tax_cents: tax,
+  };
+}
+
+// Ersetzt einzelne Zeilen einer schon eingefrorenen Bestellung durch neu eingefrorene (etwa an eine gewaehlte Kombi
+// gebundene) und rechnet die Summen neu; alle anderen bleiben wortgleich. Nie die ganze Bestellung neu einfrieren: Eine
+// beim Aendern uebernommene Zeile traegt ihre Extras nur noch als Beleg, nicht als Eingabe der Formel.
+export function freezeReplacing(
+  order: FrozenOrder,
+  replaced: ReadonlyMap<number, OrderLineInput>,
+): FrozenOrder {
+  const lines = order.lines.map((line, index) => {
+    const input = replaced.get(index);
+    if (input === undefined) return line;
+    const [fresh] = freezeOrderLines([input]).lines;
+    if (fresh === undefined) throw new Error('freezeReplacing: line lost while freezing');
+    return fresh;
+  });
+  if ([...replaced.keys()].some((index) => index >= order.lines.length)) {
+    throw new Error('freezeReplacing: replacement outside the order');
+  }
+  const subtotal = lines.reduce((sum, line) => sum + line.line_total_cents, 0);
+  return {
+    lines,
+    subtotal_cents: subtotal,
+    total_cents: computedTotalOf({ subtotal_cents: subtotal, delivery_fee_cents: null }),
+    tax_cents: lines.reduce((sum, line) => sum + line.tax_cents, 0),
   };
 }
 

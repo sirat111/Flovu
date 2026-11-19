@@ -9,6 +9,7 @@ import {
   AmendNoTypeChangeSchema,
   AmendToDeliverySchema,
   AmendToPickupLikeSchema,
+  refineAmendCombos,
   refineCarriedLines,
 } from '../amend-order.js';
 import { CancelOrderInputSchema } from '../cancel-order.js';
@@ -321,7 +322,10 @@ export const AmendOrderBodySchema = z
     AmendToPickupLikeSchema.omit(AMEND_ORDER_OMIT).strict(),
     AmendToDeliverySchema.omit(AMEND_ORDER_OMIT).strict(),
   ])
-  .superRefine(refineCarriedLines);
+  .superRefine((body, ctx) => {
+    refineCarriedLines(body, ctx);
+    refineAmendCombos(body, ctx);
+  });
 export type AmendOrderBody = z.infer<typeof AmendOrderBodySchema>;
 
 // POST /orders/:id/collect → recordCollection (order_id im Pfad; collected_by/actor aus der Sitzung).

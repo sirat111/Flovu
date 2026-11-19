@@ -17,7 +17,7 @@ import {
   type ComboPricingError,
   type IncludedToppings,
 } from './combo-pricing.js';
-import { compareText } from './offer-maintenance-rule.js';
+import { compareText } from './compare-text.js';
 import {
   offerUnavailability,
   selectionCovers,

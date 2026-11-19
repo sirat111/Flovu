@@ -320,6 +320,7 @@ type DetailItemRow = {
   offer_id: string | null;
   offer_name_snapshot: string | null;
   list_price_cents: Numeric | null;
+  combo_group_no: Numeric | null;
 };
 
 // Adresse im Detail. Eine Lieferung MUSS eine PLZ haben; fehlt sie, ist der Beleg inkonsistent → laut
@@ -422,7 +423,7 @@ export async function readOrderDetail(tx: Tx, orderId: string): Promise<OrderDet
            i.variant_name_snapshot, i.unit_price_cents, i.line_total_cents, i.choices_snapshot,
            i.options_snapshot,
            i.removals_snapshot, i.credit_cents, n.note,
-           i.offer_id, i.offer_name_snapshot, i.list_price_cents
+           i.offer_id, i.offer_name_snapshot, i.list_price_cents, i.combo_group_no
       from order_items i
       left join order_item_notes n
         on n.order_id = i.order_id and n.revision = i.revision and n.position_no = i.position_no
@@ -444,12 +445,14 @@ export async function readOrderDetail(tx: Tx, orderId: string): Promise<OrderDet
     removals: parseRemovals(row.removals_snapshot),
     credit_cents: toCents(row.credit_cents),
     note: row.note,
-    // Die eingefrorene Kopie, nie das heutige Angebot: Umbenennen oder Entfernen erreicht den Beleg nicht.
+    // Die eingefrorene Kopie, nie das heutige Angebot: Umbenennen oder Entfernen erreicht den Beleg nicht. Eine
+    // Kombi-Zeile hat kein Angebot; ihr Einzelpreis ist der Anteil am Kombipreis.
     offer: frozenOfferOf({
       offer_id: row.offer_id,
       offer_name_snapshot: row.offer_name_snapshot,
       list_price_cents: row.list_price_cents,
       unit_price_cents: toCents(row.unit_price_cents),
+      combo_group_no: row.combo_group_no,
     }),
   }));
 

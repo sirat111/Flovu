@@ -225,6 +225,7 @@ function deliveryAccepted(
     verdict: { ok: true },
     contact_name_expected: true,
     combo_suggestions: [],
+    chosen_combos: { ok: true, groups: [] },
     time: {
       now: { open: true },
       raster_minutes: [15, 40],
@@ -258,6 +259,7 @@ function deliveryAwaitingPlace(draft: OrderQuoteDraft): PreviewOrderResult {
     verdict: { ok: false, incomplete: 'delivery_place_missing' },
     contact_name_expected: true,
     combo_suggestions: [],
+    chosen_combos: { ok: true, groups: [] },
     time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: null,
   });
@@ -277,6 +279,7 @@ function deliveryAwaitingItemOff(): PreviewOrderResult {
     verdict: { ok: false, error: 'item_unavailable' },
     contact_name_expected: true,
     combo_suggestions: [],
+    chosen_combos: { ok: true, groups: [] },
     time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: null,
   });
@@ -310,6 +313,7 @@ function deliveryBelowMinimum(draft: OrderQuoteDraft): PreviewOrderResult {
     verdict: { ok: false, error: 'below_minimum_order' },
     contact_name_expected: true,
     combo_suggestions: [],
+    chosen_combos: { ok: true, groups: [] },
     time: {
       now: { open: true },
       raster_minutes: [15, 40],
@@ -340,6 +344,7 @@ function deliveryOutside(draft: OrderQuoteDraft): PreviewOrderResult {
     verdict: { ok: false, error: 'outside_delivery_area' },
     contact_name_expected: true,
     combo_suggestions: [],
+    chosen_combos: { ok: true, groups: [] },
     time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: null,
   });
@@ -363,6 +368,7 @@ function pickupAccepted(draft: OrderQuoteDraft): PreviewOrderResult {
     verdict: { ok: true },
     contact_name_expected: true,
     combo_suggestions: [],
+    chosen_combos: { ok: true, groups: [] },
     time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: null,
   });
@@ -2297,6 +2303,7 @@ function deliveryClosed(draft: OrderQuoteDraft): PreviewOrderResult {
     verdict: { ok: false, error: 'closed' },
     contact_name_expected: true,
     combo_suggestions: [],
+    chosen_combos: { ok: true, groups: [] },
     time: {
       now: { open: false, reopens_at: '2026-10-06T15:00:00.000Z' },
       raster_minutes: [],
@@ -2599,6 +2606,7 @@ function pickupRejected(): PreviewOrderResult {
     verdict: { ok: false, error: 'item_unavailable' },
     contact_name_expected: true,
     combo_suggestions: [],
+    chosen_combos: { ok: true, groups: [] },
     time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: null,
   });
@@ -2921,6 +2929,7 @@ function deliveryOverLimits(draft: OrderQuoteDraft): PreviewOrderResult {
     verdict: { ok: false, error: 'invalid_input' },
     contact_name_expected: true,
     combo_suggestions: [],
+    chosen_combos: { ok: true, groups: [] },
     time: {
       now: { open: true },
       raster_minutes: [15, 40],
@@ -3797,6 +3806,7 @@ function deliveryItemOff(itemIndex: number): PreviewOrderResult {
     verdict: { ok: false, error: 'item_unavailable' },
     contact_name_expected: true,
     combo_suggestions: [],
+    chosen_combos: { ok: true, groups: [] },
     time: {
       now: { open: true },
       raster_minutes: [15, 40],
@@ -3856,6 +3866,7 @@ function deliveryNotSetUp(draft: OrderQuoteDraft): PreviewOrderResult {
     verdict: { ok: false, error: 'delivery_unavailable' },
     contact_name_expected: true,
     combo_suggestions: [],
+    chosen_combos: { ok: true, groups: [] },
     time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: null,
   });

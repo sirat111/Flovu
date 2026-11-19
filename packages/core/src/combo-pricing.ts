@@ -1,10 +1,11 @@
 import {
   isBelowListPrice,
+  MAX_ORDER_TOTAL_CENTS,
   normalizeToppingName,
   type Cents,
   type ChoiceSnapshot,
 } from '@fluvo/schemas';
-import { compareText } from './offer-maintenance-rule.js';
+import { compareText } from './compare-text.js';
 import {
   compareOptions,
   creditCentsOf,
@@ -38,7 +39,15 @@ export type ComboAllocationStrategy = (
   components: readonly ComboComponent[],
 ) => readonly Cents[];
 
-export type ComboAllocationError = 'no_components' | 'invalid_amount' | 'duplicate_component';
+// `list_price_sum_over_limit`: gueltige Betraege, die zusammen ueber `MAX_COMBO_LIST_PRICE_SUM_CENTS` liegen; die
+// anderen Fehler heissen, die Eingabe verletzt den Vertrag.
+export type ComboAllocationError =
+  'no_components' | 'invalid_amount' | 'duplicate_component' | 'list_price_sum_over_limit';
+
+// Hoechstens so viel duerfen die Kartenpreise einer Kombi zusammen ergeben: nicht mehr, als eine ganze Bestellung
+// kosten darf. Die Summe wird eingefroren (`order_combo_groups.list_price_sum_cents`, eine Ganzzahl-Spalte); darueber
+// ist sie kein sinnvoller Wert, sondern ein Pflegefehler der Karte.
+export const MAX_COMBO_LIST_PRICE_SUM_CENTS: Cents = MAX_ORDER_TOTAL_CENTS;
 
 // `not_cheaper`: Der Kombipreis liegt nicht unter der Summe der Kartenpreise und wirkt nicht (wie beim Tagespreis);
 // jede Zeile rechnet dann mit ihrem Kartenpreis. Anteile gibt es nur, wenn die Kombi wirkt.
@@ -114,6 +123,9 @@ export function allocateComboPrice(
     return { ok: false, error: 'duplicate_component' };
   }
   const listSum = components.reduce((sum, component) => sum + component.list_price_cents, 0);
+  if (listSum > MAX_COMBO_LIST_PRICE_SUM_CENTS) {
+    return { ok: false, error: 'list_price_sum_over_limit' };
+  }
   if (!isBelowListPrice(comboPriceCents, listSum)) return { ok: true, effect: 'not_cheaper' };
   const shares = checkedShares(strategy(comboPriceCents, components), comboPriceCents, components);
   // Eine Methode, die ihren Vertrag bricht, ist ein Programmierfehler; ein falscher Anteil darf nie auf den Beleg.
