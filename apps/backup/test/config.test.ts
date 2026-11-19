@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadConfig, type BackupConfig } from '../src/config.ts';
+import { loadConfig, loadDecryptConfig, type BackupConfig } from '../src/config.ts';
 
 // Die Umgebung ist eine Systemgrenze: Fehlt etwas oder passt es nicht, startet der Container nicht
 // und nennt nur Variablennamen und Regel — nie den Wert, denn darunter sind Passwörter und die
@@ -545,5 +545,49 @@ describe('loadConfig: problems never contain values', () => {
       FLOVU_BACKUP_AGE_RECIPIENT: `AGE-SECRET-KEY-1${MARKERS.privateKey}`,
     }).join('\n');
     expect(text).not.toContain(MARKERS.privateKey);
+  });
+});
+
+// Öffnen einer Sicherung im Ernstfall braucht nur den Ordner: Es darf nicht an Zugängen zu Datenbank,
+// Probe oder Speicher scheitern, die es nie benutzt.
+describe('loadDecryptConfig', () => {
+  it('needs nothing but the folder and uses the default folder without any setting', () => {
+    expect(loadDecryptConfig({})).toEqual({ ok: true, dir: '/backups' });
+  });
+
+  it('reads the folder', () => {
+    expect(loadDecryptConfig({ FLOVU_BACKUP_DIR: '/srv/restore' })).toEqual({
+      ok: true,
+      dir: '/srv/restore',
+    });
+  });
+
+  it('ignores invalid settings it does not use', () => {
+    expect(
+      loadDecryptConfig({
+        FLOVU_BACKUP_DB_PORT: 'not-a-port',
+        FLOVU_BACKUP_STORAGE: 'tape',
+        FLOVU_BACKUP_AGE_RECIPIENT: 'not-a-recipient',
+        FLOVU_BACKUP_LOCK_DAYS: '40',
+        FLOVU_BACKUP_DIR: '/backups',
+      }),
+    ).toEqual({ ok: true, dir: '/backups' });
+  });
+
+  it.each(['backups', '/backups/../etc'])(
+    'rejects the folder %j with name and rule only',
+    (value) => {
+      const result = loadDecryptConfig({ FLOVU_BACKUP_DIR: value });
+      expect(result.ok).toBe(false);
+      const problems = result.ok ? [] : result.problems;
+      expect(mentions(problems, 'FLOVU_BACKUP_DIR')).toBe(true);
+      expect(problems.join('\n')).not.toContain(value);
+    },
+  );
+
+  it('stops on an old setting name like every other start', () => {
+    const result = loadDecryptConfig({ FLUVO_BACKUP_DIR: '/backups' });
+    expect(result.ok).toBe(false);
+    expect(result.ok ? [] : result.problems).toEqual([expect.stringContaining('FLUVO_BACKUP_DIR')]);
   });
 });

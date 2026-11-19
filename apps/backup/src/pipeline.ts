@@ -68,6 +68,12 @@ export function ageCommand(recipient: string): Command {
   return { command: 'age', args: ['-r', recipient], env: baseEnv() };
 }
 
+// Öffnen im Ernstfall (ADR 0062 D3): `-i -` liest den privaten Schlüssel von stdin — so steht er nie
+// in einem Argument, in der Umgebung oder auf der Platte. Die Datei hängt der Aufrufer an.
+export function ageDecryptCommand(): Command {
+  return { command: 'age', args: ['-d', '-i', '-'], env: baseEnv() };
+}
+
 export function pgRestoreCommand(probe: BackupConfig['probe']): Command {
   return {
     command: 'pg_restore',

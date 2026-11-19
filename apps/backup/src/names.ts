@@ -54,6 +54,16 @@ export function parseBackupName(name: string, database: string): Date | undefine
   return parseStamp(name.slice(prefix.length, name.length - ENCRYPTED_SUFFIX.length));
 }
 
+// Datenbank-Namen enthalten keinen Bindestrich: Was zwischen `fluvo-` und dem letzten `-` steht, ist
+// eindeutig der Name der Datenbank.
+const ANY_DATABASE = /^fluvo-([a-z_][a-z0-9_]{0,62})-[^-]*$/;
+
+/** Fertige Sicherung irgendeiner Datenbank, nur ein Dateiname: kein Pfad, kein Rest, nichts Fremdes. */
+export function isBackupFileName(name: string): boolean {
+  const database = ANY_DATABASE.exec(name)?.[1];
+  return database !== undefined && parseBackupName(name, database) !== undefined;
+}
+
 /** Zeitpunkt eines Rests `….dump.age.partial` dieser Datenbank, sonst undefined. */
 export function parsePartialName(name: string, database: string): Date | undefined {
   if (!name.endsWith(PARTIAL_SUFFIX)) return undefined;

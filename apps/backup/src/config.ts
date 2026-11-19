@@ -47,6 +47,7 @@ export type ConfigResult = { ok: true; config: BackupConfig } | { ok: false; pro
 
 const HOUR = 3600;
 const DAY = 86_400;
+const DEFAULT_DIR = '/backups';
 
 // Leer gesetzt zählt wie nicht gesetzt: dann gilt der Standard bzw. die Pflicht greift.
 const blankAsMissing = (value: unknown): unknown => (value === '' ? undefined : value);
@@ -291,7 +292,7 @@ function configOf(env: Env): BackupConfig {
       password: env.FLOVU_BACKUP_PROBE_PASSWORD,
     },
     recipient: env.FLOVU_BACKUP_AGE_RECIPIENT,
-    dir: env.FLOVU_BACKUP_DIR ?? '/backups',
+    dir: env.FLOVU_BACKUP_DIR ?? DEFAULT_DIR,
     schedule: {
       intervalSeconds: (env.FLOVU_BACKUP_INTERVAL_HOURS ?? 24) * HOUR,
       anchorSecondsOfDay: secondsOfDay(env.FLOVU_BACKUP_AT ?? '01:00'),
@@ -308,6 +309,22 @@ function configOf(env: Env): BackupConfig {
 }
 
 const isName = (value: unknown): value is Name => typeof value === 'string' && value in RULES;
+
+export type DecryptConfigResult = { ok: true; dir: string } | { ok: false; problems: string[] };
+
+/**
+ * Nur, was das Öffnen einer Sicherung braucht: den Ordner. Zugänge zu Datenbank, Probe und Speicher
+ * nutzt es nicht, also hängt es auch nicht an ihnen — im Ernstfall fehlen sie womöglich.
+ */
+export function loadDecryptConfig(
+  env: Readonly<Record<string, string | undefined>>,
+): DecryptConfigResult {
+  const legacy = findLegacyEnvNames(env);
+  if (legacy.length > 0) return { ok: false, problems: [legacyEnvMessage(legacy)] };
+  const dir = EnvSchema.shape.FLOVU_BACKUP_DIR.safeParse(env.FLOVU_BACKUP_DIR);
+  if (!dir.success) return { ok: false, problems: [problem('FLOVU_BACKUP_DIR')] };
+  return { ok: true, dir: dir.data ?? DEFAULT_DIR };
+}
 
 export function loadConfig(env: Readonly<Record<string, string | undefined>>): ConfigResult {
   // Alte Einstellungsnamen zuerst (ADR 0063): sonst liefen Fristen, Sperre und Zeitplan still mit Vorgaben.

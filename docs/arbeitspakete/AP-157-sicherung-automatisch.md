@@ -62,6 +62,8 @@ Plan des `planner` vom 2026-11-15, von Sirat freigegeben am 2026-11-15 samt `age
 
 Jetzt baubar: S0 bis S6. Neue Abhängigkeiten zur Entscheidung: Programm `age` zum Verschließen, S3-Bibliothek zum Hochladen. Das Löschregister gehört ganz zu AP-088.
 
+**S8 Plan (planner 2026-11-18, Sirat freigegeben 2026-11-18):** S8.1 Befehl `decrypt` (öffnen im Strom, Schlüssel nur über stdin) → S8.2 Befehl `fetch` mit eigenem OVH-Zugang nur zum Lesen (pro Lauf über stdin, Richtlinie als Datei) → S8.3 fester Test des Rückspiel-Wegs mit Docker → S8.4 Anleitung „Rückspielen auf einem neuen Server“, Verweis im Notfallplan. Übung auf einem eigenen Wegwerf-Server bei netcup, danach löschen (Sirat). Lücke/Nummernsprung (AP-165) und Löschregister (AP-088) gehören nicht zur Übung — der Weg ist danach geübt, pilotreif erst mit beiden. Je Schritt Pull Request; grüne PRs merged Jarvis (Sirat 2026-11-18).
+
 ## Arbeitszyklus
 
 - [x] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am 2026-11-15; ADR 0062 angenommen 2026-11-16
