@@ -11,6 +11,7 @@ import { pipeline } from 'node:stream/promises';
 import type { Log } from './log.ts';
 import { isBackupFileName } from './names.ts';
 import { ageDecryptCommand, type Command, type PipelineChild, type Spawn } from './pipeline.ts';
+import { readSecretInput, secretLines } from './secret-input.ts';
 
 export type DecryptReason =
   | 'name_invalid'
@@ -31,8 +32,6 @@ export type ParsedIdentities =
 const SECRET_KEY = /^AGE-SECRET-KEY-1[02-9AC-HJ-NP-Z]{58}$/;
 // Eine Schlüsseldatei von age-keygen hat rund 200 Bytes; mehr als das hier ist kein Schlüssel.
 const MAX_KEY_INPUT = 16 * 1024;
-// Byte-Order-Mark am Anfang, wie sie Werkzeuge unter Windows gern voranstellen.
-const LEADING_BOM = new RegExp(`^${String.fromCodePoint(0xfeff)}`);
 // So lange darf age nach SIGTERM brauchen, dann folgt SIGKILL (wie in der Sicherungs-Pipeline).
 const KILL_GRACE_MS = 5_000;
 
@@ -50,59 +49,17 @@ const realTimer: SetTimer = (ms, run) => {
  */
 export function parseIdentities(input: Buffer): ParsedIdentities {
   if (input.length > MAX_KEY_INPUT) return { ok: false, reason: 'key_invalid' };
-  const lines = input
-    .toString('utf8')
-    .replace(LEADING_BOM, '')
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line !== '' && !line.startsWith('#'));
+  const lines = secretLines(input).filter((line) => !line.startsWith('#'));
   if (lines.length === 0) return { ok: false, reason: 'key_missing' };
   if (!lines.every((line) => SECRET_KEY.test(line))) return { ok: false, reason: 'key_invalid' };
   return { ok: true, identities: lines.map((line) => `${line}\n`).join('') };
 }
 
-type KeyInput = { ok: true; data: Buffer } | { ok: false; reason: DecryptReason };
-
-// Liest stdin bis zum Ende, aber höchstens etwas mehr als ein Schlüssel groß sein kann; ein Abbruch
-// beendet auch ein Warten auf eine Eingabe, die nie kommt.
-function readKeyInput(stream: Readable, signal: AbortSignal | undefined): Promise<KeyInput> {
-  return new Promise((resolve) => {
-    const chunks: Buffer[] = [];
-    let size = 0;
-    const finish = (result: KeyInput): void => {
-      stream.off('data', onData);
-      stream.off('end', onEnd);
-      stream.off('error', onError);
-      signal?.removeEventListener('abort', onAbort);
-      stream.pause();
-      resolve(result);
-    };
-    function onData(chunk: Buffer | string): void {
-      const data = typeof chunk === 'string' ? Buffer.from(chunk) : chunk;
-      size += data.length;
-      if (size > MAX_KEY_INPUT) finish({ ok: false, reason: 'key_invalid' });
-      else chunks.push(data);
-    }
-    function onEnd(): void {
-      finish({ ok: true, data: Buffer.concat(chunks) });
-    }
-    function onError(): void {
-      // Lesefehler eigens benannt: Er deutet auf die Leitung, nicht auf einen fehlenden Schlüssel.
-      finish({ ok: false, reason: 'key_unreadable' });
-    }
-    function onAbort(): void {
-      finish({ ok: false, reason: 'aborted' });
-    }
-    if (signal?.aborted === true) {
-      resolve({ ok: false, reason: 'aborted' });
-      return;
-    }
-    stream.on('data', onData);
-    stream.once('end', onEnd);
-    stream.once('error', onError);
-    signal?.addEventListener('abort', onAbort, { once: true });
-  });
-}
+const KEY_INPUT_FAILURE = {
+  too_large: 'key_invalid',
+  unreadable: 'key_unreadable',
+  aborted: 'aborted',
+} as const satisfies Record<string, DecryptReason>;
 
 // Nur eine reguläre Datei im Ordner selbst; lstat folgt keinem Link aus dem Ordner hinaus.
 async function isFileInFolder(path: string): Promise<boolean> {
@@ -219,8 +176,8 @@ export async function runDecrypt(o: {
   const path = join(o.dir, name);
   if (!(await isFileInFolder(path))) return fail('not_found', { name });
 
-  const input = await readKeyInput(o.stdin, o.signal);
-  if (!input.ok) return fail(input.reason, { name });
+  const input = await readSecretInput(o.stdin, MAX_KEY_INPUT, o.signal);
+  if (!input.ok) return fail(KEY_INPUT_FAILURE[input.reason], { name });
   const parsed = parseIdentities(input.data);
   if (!parsed.ok) return fail(parsed.reason, { name });
   if (o.signal?.aborted === true) return fail('aborted', { name });

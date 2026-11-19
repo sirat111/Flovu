@@ -1,18 +1,19 @@
 // Einstieg des Sicherungs-Containers (ADR 0062): `serve` ist der Zeitplan, `once` die Sicherung vor
-// einem Deploy, `decrypt <name>` öffnet eine Sicherung im Ernstfall. Prüft die Umgebung einmal beim
-// Start und verdrahtet die echten Umsetzungen; das Verhalten selbst steckt in service.ts,
-// run-backup.ts und decrypt.ts und ist dort getestet.
+// einem Deploy, `fetch --latest|<name>` holt im Ernstfall eine Sicherung vom zweiten Ort, `decrypt
+// <name>` öffnet sie. Prüft die Umgebung einmal beim Start und verdrahtet die echten Umsetzungen; das
+// Verhalten selbst steckt in service.ts, run-backup.ts, fetch.ts und decrypt.ts und ist dort getestet.
 import { link, readdir, rm } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
-import { loadConfig, loadDecryptConfig, type BackupConfig } from './config.ts';
+import { loadConfig, loadDecryptConfig, loadFetchConfig, type BackupConfig } from './config.ts';
 import { runDecrypt } from './decrypt.ts';
+import { runFetch } from './fetch.ts';
 import { httpHeartbeat, offHeartbeat, type Heartbeat } from './heartbeat.ts';
 import { jsonLog, type Log } from './log.ts';
 import { ageCommand, pgDumpCommand, pgRestoreCommand, runPipeline } from './pipeline.ts';
 import { connectProbe } from './database/probe.ts';
 import { connectSource } from './database/source.ts';
 import { runOnce, serve, type ServiceDeps } from './service.ts';
-import { createS3Client, s3Storage } from './storage/s3.ts';
+import { createS3Client, createS3ReadClient, s3Reader, s3Storage } from './storage/s3.ts';
 import { localOnlyStorage, type BackupStorage } from './storage/storage.ts';
 import { createReadStream } from 'node:fs';
 
@@ -87,13 +88,23 @@ function abortOnSignal(): AbortSignal {
   return controller.signal;
 }
 
-// Öffnen im Ernstfall: stdout trägt nur den Klartext, jede Meldung geht nach stderr. Braucht nur den
-// Ordner, nicht die Zugänge des Sicherungslaufs.
-async function decryptMain(args: readonly string[]): Promise<number> {
-  const log = jsonLog(
+// Meldungen der Befehle im Ernstfall gehen nach stderr. Ist dieses Rohr gebrochen (EPIPE), gehen sie
+// verloren; ein unbehandelter Fehler ließe sonst den Lauf abstürzen, und der Exit-Code wäre nicht mehr
+// der des Laufs.
+function stderrLog(): Log {
+  process.stderr.on('error', () => {
+    // Nichts zu tun: Es gibt keinen anderen Ort für Meldungen, der Lauf geht weiter.
+  });
+  return jsonLog(
     (line) => process.stderr.write(`${line}\n`),
     () => new Date(),
   );
+}
+
+// Öffnen im Ernstfall: stdout trägt nur den Klartext, jede Meldung geht nach stderr. Braucht nur den
+// Ordner, nicht die Zugänge des Sicherungslaufs.
+async function decryptMain(args: readonly string[]): Promise<number> {
+  const log = stderrLog();
   const loaded = loadDecryptConfig(process.env);
   if (!loaded.ok) {
     for (const problem of loaded.problems) log('config_invalid', { problem });
@@ -115,15 +126,44 @@ async function decryptMain(args: readonly string[]): Promise<number> {
   return result.reason === 'name_invalid' ? EXIT_BAD_CONFIG : EXIT_FAILED;
 }
 
+// Obergrenze für das Holen einer Sicherung: Hängt die Leitung, endet der Lauf, statt still zu warten.
+const FETCH_TIMEOUT_MS = 2 * 3_600_000;
+
+// Holen vom zweiten Ort im Ernstfall: stdout trägt nur den Namen der geholten Sicherung, jede Meldung
+// geht nach stderr. Der Lese-Zugang kommt nur über stdin; den Zugang des Servers nutzt es nie.
+async function fetchMain(args: readonly string[]): Promise<number> {
+  const log = stderrLog();
+  const loaded = loadFetchConfig(process.env);
+  if (!loaded.ok) {
+    for (const problem of loaded.problems) log('config_invalid', { problem });
+    return EXIT_BAD_CONFIG;
+  }
+  const { dir, storage } = loaded.config;
+  const result = await runFetch({
+    args,
+    dir,
+    stdin: process.stdin,
+    stdout: process.stdout,
+    log,
+    openReader: (credentials) => s3Reader(storage, createS3ReadClient(storage, credentials)),
+    signal: AbortSignal.any([abortOnSignal(), AbortSignal.timeout(FETCH_TIMEOUT_MS)]),
+  });
+  // Ein nie zu Ende gelesenes stdin hielte den Prozess sonst am Leben.
+  process.stdin.destroy();
+  if (result.ok) return 0;
+  return result.reason === 'name_invalid' ? EXIT_BAD_CONFIG : EXIT_FAILED;
+}
+
 async function main(): Promise<number> {
   const mode = process.argv[2];
   if (mode === 'decrypt') return decryptMain(process.argv.slice(3));
+  if (mode === 'fetch') return fetchMain(process.argv.slice(3));
   const log = jsonLog(
     (line) => process.stdout.write(`${line}\n`),
     () => new Date(),
   );
   if (mode !== 'serve' && mode !== 'once') {
-    log('usage', { expected: 'serve|once|decrypt' });
+    log('usage', { expected: 'serve|once|decrypt|fetch' });
     return EXIT_BAD_CONFIG;
   }
   const loaded = loadConfig(process.env);

@@ -43,6 +43,12 @@ export type BackupConfig = {
 };
 
 export type S3Settings = Extract<BackupConfig['storage'], { kind: 's3' }>;
+/** Wo die Sicherungen am zweiten Ort liegen, ohne Zugang. */
+export type S3Location = Pick<
+  S3Settings,
+  'endpoint' | 'region' | 'bucket' | 'prefix' | 'forcePathStyle'
+>;
+export type FetchConfig = { dir: string; storage: S3Location };
 export type ConfigResult = { ok: true; config: BackupConfig } | { ok: false; problems: string[] };
 
 const HOUR = 3600;
@@ -324,6 +330,64 @@ export function loadDecryptConfig(
   const dir = EnvSchema.shape.FLOVU_BACKUP_DIR.safeParse(env.FLOVU_BACKUP_DIR);
   if (!dir.success) return { ok: false, problems: [problem('FLOVU_BACKUP_DIR')] };
   return { ok: true, dir: dir.data ?? DEFAULT_DIR };
+}
+
+export type FetchConfigResult =
+  { ok: true; config: FetchConfig } | { ok: false; problems: string[] };
+
+const FETCH_FIELDS = [
+  'FLOVU_BACKUP_DIR',
+  'FLOVU_BACKUP_S3_ENDPOINT',
+  'FLOVU_BACKUP_S3_REGION',
+  'FLOVU_BACKUP_S3_BUCKET',
+  'FLOVU_BACKUP_S3_PREFIX',
+  'FLOVU_BACKUP_S3_PATH_STYLE',
+] as const satisfies readonly Name[];
+const FETCH_REQUIRED: ReadonlySet<Name> = new Set([
+  'FLOVU_BACKUP_S3_ENDPOINT',
+  'FLOVU_BACKUP_S3_REGION',
+  'FLOVU_BACKUP_S3_BUCKET',
+]);
+
+/**
+ * Nur, was das Holen vom zweiten Ort braucht: Ordner und Ort des Speichers. Den Zugang des Servers
+ * nimmt es nie — der darf nur anlegen; der Lese-Zugang kommt allein über stdin (main.ts). Datenbank
+ * und Probe spielen keine Rolle, ebenso wenig, ob der Server selbst am zweiten Ort ablegt.
+ */
+export function loadFetchConfig(
+  env: Readonly<Record<string, string | undefined>>,
+): FetchConfigResult {
+  const legacy = findLegacyEnvNames(env);
+  if (legacy.length > 0) return { ok: false, problems: [legacyEnvMessage(legacy)] };
+  const problems = FETCH_FIELDS.filter((name) => {
+    const missing = blankAsMissing(env[name]) === undefined;
+    if (missing) return FETCH_REQUIRED.has(name);
+    return !EnvSchema.shape[name].safeParse(env[name]).success;
+  }).map(problem);
+  const endpoint = fieldValue(env, 'FLOVU_BACKUP_S3_ENDPOINT');
+  const region = fieldValue(env, 'FLOVU_BACKUP_S3_REGION');
+  const bucket = fieldValue(env, 'FLOVU_BACKUP_S3_BUCKET');
+  if (
+    problems.length > 0 ||
+    endpoint === undefined ||
+    region === undefined ||
+    bucket === undefined
+  ) {
+    return { ok: false, problems };
+  }
+  return {
+    ok: true,
+    config: {
+      dir: fieldValue(env, 'FLOVU_BACKUP_DIR') ?? DEFAULT_DIR,
+      storage: {
+        endpoint,
+        region,
+        bucket,
+        prefix: fieldValue(env, 'FLOVU_BACKUP_S3_PREFIX') ?? '',
+        forcePathStyle: fieldValue(env, 'FLOVU_BACKUP_S3_PATH_STYLE') === 'true',
+      },
+    },
+  };
 }
 
 export function loadConfig(env: Readonly<Record<string, string | undefined>>): ConfigResult {

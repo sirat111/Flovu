@@ -1,11 +1,11 @@
 import { Readable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
 import type { BackupConfig } from '../src/config.ts';
-import { s3Storage, type S3Sender } from '../src/storage/s3.ts';
+import { s3Storage } from '../src/storage/s3.ts';
+import { failingClient, fakeClient, networkError, s3Error } from './helpers/s3-fakes.ts';
 
-// Der zweite Ort wird am Adapter ersetzt: Der Test zeichnet die Befehle an den S3-Client auf. Die
-// S3-Bibliothek selbst bleibt im Adapter (Importregel `s3-only-in-storage-adapter`), deshalb prüft
-// der Test Klassenname und Eingabe des Befehls statt der Klasse.
+// Der zweite Ort wird am Adapter ersetzt: Der Test zeichnet die Befehle an den S3-Client auf
+// (helpers/s3-fakes.ts).
 
 type S3Config = Extract<BackupConfig['storage'], { kind: 's3' }>;
 
@@ -29,51 +29,6 @@ const PUT = {
   bytes: 1234,
   retainUntil: new Date('2026-11-30T01:00:00Z'),
 };
-
-type Sent = { name: string; input: Readonly<Record<string, unknown>> };
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === 'object' && value !== null;
-}
-
-function describeCommand(command: object): Sent {
-  const input: unknown = 'input' in command ? command.input : undefined;
-  if (!isRecord(input)) throw new Error('command without input');
-  return { name: command.constructor.name, input };
-}
-
-function fakeClient(answer: (sent: Sent) => unknown): { sent: Sent[]; client: S3Sender } {
-  const sent: Sent[] = [];
-  const client: S3Sender = {
-    send: async (command) => {
-      const described = describeCommand(command);
-      sent.push(described);
-      return answer(described);
-    },
-  };
-  return { sent, client };
-}
-
-function failingClient(error: unknown): { sent: Sent[]; client: S3Sender } {
-  return fakeClient(() => {
-    throw error;
-  });
-}
-
-/** Fehlerform der S3-Bibliothek: Name und HTTP-Status unter `$metadata`. */
-function s3Error(name: string, httpStatusCode: number): Error {
-  return Object.assign(new Error('example service error'), {
-    name,
-    $metadata: { httpStatusCode },
-  });
-}
-
-function networkError(): Error {
-  return Object.assign(new Error('connect ECONNREFUSED 192.0.2.10:443'), {
-    name: 'Error',
-    code: 'ECONNREFUSED',
-  });
-}
 
 function opener(): { opened: string[]; streams: Readable[]; openFile: (path: string) => Readable } {
   const opened: string[] = [];

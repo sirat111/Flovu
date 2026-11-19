@@ -27,6 +27,7 @@ import {
   subnetsFromCompose,
 } from './server-check.mjs';
 import { diskWatchSetupFindings, diskWatchUnitFindings } from './disk-watch-check.mjs';
+import { backupPolicyFindings, restorePolicyFindings } from './storage-policy-check.mjs';
 import { composeEnvironment } from './stack-plan.mjs';
 import { assertNoLegacyEnv } from '../legacy-env/legacy-env.mjs';
 
@@ -163,6 +164,15 @@ try {
         timer: read('deploy', 'server', 'host', 'flovu-disk-watch.timer'),
       }),
       ...diskWatchSetupFindings(read('deploy', 'server', 'host', 'setup-host.sh')),
+    ],
+  );
+  count += report(
+    'Zweiter Ort: Zugang des Servers legt nur an, Lese-Zugang liest nur',
+    [
+      ...backupPolicyFindings(read('deploy', 'server', 'backup', 'ovh-backup-user-policy.json')),
+      ...restorePolicyFindings(
+        read('deploy', 'server', 'backup', 'ovh-backup-restore-user-policy.json'),
+      ),
     ],
   );
   count += report('Beispiel-Geheimnisdateien: nur Namen', secretsExampleFindings(secretExamples()));
