@@ -97,6 +97,11 @@ export {
 } from './offer-commands.js';
 export { updateOffer, type UpdateOfferResult } from './update-offer.js';
 export { readOwnerOffers } from './offer-owner-reads.js';
+// Kombi-Angebote pflegen und fuer die Rechnung lesen (ADR 0065, Nachtrag 2026-11-19)
+export { createComboOffer, type CreateComboOfferResult } from './combo-commands.js';
+export { updateComboOffer, type UpdateComboOfferResult } from './update-combo-offer.js';
+export type { ComboComponentRejection, ComboOfferRejection } from './combo-maintenance-rule.js';
+export { readComboOffers } from './combo-reads.js';
 // Feiertage fuer Angebote pflegen (ADR 0065, Variante B)
 export {
   addOfferHoliday,

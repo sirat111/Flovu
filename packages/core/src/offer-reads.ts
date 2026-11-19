@@ -20,7 +20,7 @@ export function dailyPriceOffersOf(rows: readonly unknown[]): readonly DailyPric
 // Heute filtert die Abfrage Entferntes aus, die Spalten sind also leer; die Form haelt, falls ein Filter faellt.
 type SqlFragment = ReturnType<typeof sql>;
 
-function utcIso(column: SqlFragment): SqlFragment {
+export function utcIso(column: SqlFragment): SqlFragment {
   return sql`to_char(${column} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
 }
 

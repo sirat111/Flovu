@@ -13,6 +13,8 @@ import {
   MenuImportedPayloadSchema,
   OfferActiveChangedPayloadSchema,
   OfferArchivedPayloadSchema,
+  ComboOfferUpdatedPayloadSchema,
+  type ComboOfferUpdatedPayload,
   OfferCreatedLogPayloadSchema,
   OfferHolidayEventPayloadSchema,
   OfferUpdatedPayloadSchema,
@@ -623,6 +625,26 @@ function dishCounts(p: OfferUpdatedPayload) {
   };
 }
 
+// Was eine Kombi-Aenderung im Protokoll zeigt: wie beim Tagespreis, Gerichte und Ausnahmen als 0, dazu ob die
+// Bestandteile ersetzt wurden.
+function comboChanges(p: ComboOfferUpdatedPayload) {
+  return {
+    name_changed: p.name_changed,
+    ...(p.price_cents === undefined
+      ? {}
+      : { price: { from_cents: p.price_cents.from, to_cents: p.price_cents.to } }),
+    ...(p.weekdays === undefined ? {} : { weekdays: p.weekdays }),
+    ...(p.order_types === undefined ? {} : { order_types: p.order_types }),
+    ...(p.holidays === undefined ? {} : { holidays: p.holidays }),
+    dishes_added: 0,
+    dishes_removed: 0,
+    dishes_resized: 0,
+    exceptions_added: 0,
+    exceptions_removed: 0,
+    components_changed: p.components_replaced,
+  };
+}
+
 function offerPendingOf(
   type: OfferLogEventType,
   payload: unknown,
@@ -639,21 +661,27 @@ function offerPendingOf(
         return calm((n) => ({ type, offer: offerName(n), price_cents: p.price_cents }));
       });
     case 'menu_offer.updated':
-      return read(OfferUpdatedPayloadSchema, payload, (p) => {
-        const offerName = offer(p.offer_id);
-        return calm((n) => ({
-          type,
-          offer: offerName(n),
-          name_changed: p.name_changed,
-          ...(p.price_cents === undefined
-            ? {}
-            : { price: { from_cents: p.price_cents.from, to_cents: p.price_cents.to } }),
-          ...(p.weekdays === undefined ? {} : { weekdays: p.weekdays }),
-          ...(p.order_types === undefined ? {} : { order_types: p.order_types }),
-          ...(p.holidays === undefined ? {} : { holidays: p.holidays }),
-          ...dishCounts(p),
-        }));
-      });
+      return (
+        read(ComboOfferUpdatedPayloadSchema, payload, (p) => {
+          const offerName = offer(p.offer_id);
+          return calm((n) => ({ type, offer: offerName(n), ...comboChanges(p) }));
+        }) ??
+        read(OfferUpdatedPayloadSchema, payload, (p) => {
+          const offerName = offer(p.offer_id);
+          return calm((n) => ({
+            type,
+            offer: offerName(n),
+            name_changed: p.name_changed,
+            ...(p.price_cents === undefined
+              ? {}
+              : { price: { from_cents: p.price_cents.from, to_cents: p.price_cents.to } }),
+            ...(p.weekdays === undefined ? {} : { weekdays: p.weekdays }),
+            ...(p.order_types === undefined ? {} : { order_types: p.order_types }),
+            ...(p.holidays === undefined ? {} : { holidays: p.holidays }),
+            ...dishCounts(p),
+          }));
+        })
+      );
     case 'menu_offer.active_changed':
       return read(OfferActiveChangedPayloadSchema, payload, (p) => {
         const offerName = offer(p.offer_id);

@@ -1,4 +1,4 @@
-import type { Cents, DailyPriceOffer } from '@fluvo/schemas';
+import { MAX_COMBO_PIECES, type Cents, type ComboOffer, type ComboPart } from '@fluvo/schemas';
 import {
   allocateComboPrice,
   isCents,
@@ -15,7 +15,6 @@ import {
   offerUnavailability,
   selectionCovers,
   type OfferPricing,
-  type OfferSelection,
   type OfferTarget,
   type OfferUnavailability,
 } from './offer-pricing.js';
@@ -26,21 +25,13 @@ import { effectiveUnitPriceCents, type OrderLineInput, type PricedPiece } from '
 // eine Kombi nur ausdruecklich; der Vorschlag aendert keinen Preis.
 
 // Ein Bestandteil waehlt seine Gerichte wie ein Tagespreis (Kategorie + Groesse mit Ausnahmen, oder einzelne
-// Gerichte). `count` Stuecke, die inklusiven Belaege gelten je Stueck. Nur nicht entfernte Bestandteile.
-// Kombi und Bestandteil kommen beim Einbau der Stammdaten per `z.infer` aus dem Schema der Kombi in `@fluvo/schemas`;
-// bis dahin leihen sie die Felder vom Tagespreis, damit keine Form doppelt definiert ist.
-export type ComboPart = OfferSelection & {
-  readonly count: number;
-  readonly included_toppings: IncludedToppings;
-};
-
-export type ComboOffer = Pick<
-  DailyPriceOffer,
-  'id' | 'name' | 'price_cents' | 'weekdays' | 'holidays' | 'order_types' | 'active' | 'archived_at'
-> & { readonly parts: readonly ComboPart[] };
-
-// Hoechstens so viele Stuecke hat eine Kombi; jeder Bestandteil mindestens eines. Haelt die Zuordnung klein.
-export const MAX_COMBO_PIECES = 20;
+// Gerichte). `quantity` Stuecke, `included_topping_count` inklusive Belaege je Stueck aus `included_toppings`. Nur nicht
+// entfernte Bestandteile. Die Formen kommen aus dem Schema der Kombi (eine Definition); jeder Bestandteil ist zugleich
+// eine Auswahl im Sinn von `selectionCovers`.
+const includedToppingsOf = (part: ComboPart): IncludedToppings => ({
+  count: part.included_topping_count,
+  names: part.included_toppings,
+});
 
 // Hoechstens so viele Vorschlaege je Bestellung; haelt die Rechnung auch bei grossen Mengen kurz.
 export const MAX_COMBO_SUGGESTIONS = 10;
@@ -129,9 +120,9 @@ type Pieces =
   | { readonly ok: false; readonly error: 'invalid_count' };
 
 function piecesOf(offer: ComboOffer): Pieces {
-  const total = offer.parts.reduce((sum, part) => sum + part.count, 0);
+  const total = offer.parts.reduce((sum, part) => sum + part.quantity, 0);
   if (
-    !offer.parts.every((part) => Number.isSafeInteger(part.count) && part.count >= 1) ||
+    !offer.parts.every((part) => Number.isSafeInteger(part.quantity) && part.quantity >= 1) ||
     total > MAX_COMBO_PIECES
   ) {
     return { ok: false, error: 'invalid_count' };
@@ -139,7 +130,7 @@ function piecesOf(offer: ComboOffer): Pieces {
   return {
     ok: true,
     pieces: offer.parts.flatMap((part, part_index) =>
-      Array.from({ length: part.count }, () => ({ part_index, part })),
+      Array.from({ length: part.quantity }, () => ({ part_index, part })),
     ),
   };
 }
@@ -167,7 +158,7 @@ function comboLineInput(position: ComboPosition, part: ComboPart, share: Cents):
     choices: position.line.choices ?? [],
     options: position.line.options ?? [],
     removals: position.line.removals ?? [],
-    included_toppings: part.included_toppings,
+    included_toppings: includedToppingsOf(part),
   };
 }
 
