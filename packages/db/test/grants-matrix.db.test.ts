@@ -42,6 +42,11 @@ const TABLE_GRANTS: Record<string, Partial<Record<Priv, boolean>>> = {
   offer_items: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
   // Feiertage der Angebote (ADR 0065, Variante B): eingetragen und archiviert, nie geaendert oder geloescht.
   offer_holidays: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  // Kombi-Angebote (ADR 0065, Nachtrag 2026-11-19): Bestandteile, ihre Gerichte und inklusiven Belaege werden angelegt
+  // und nur archiviert (siehe COLUMN_UPDATE), nie geloescht.
+  offer_combo_components: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  offer_combo_component_items: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  offer_combo_included_toppings: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
   // Lieferzonen pflegt der Inhaber (Migration 0024, Q47): Zonen werden archiviert, nie geloescht, und nur
   // spaltenweise geaendert (siehe COLUMN_UPDATE). Die fruehere Ortsliste ist stillgelegt (Migration 0028, ADR 0053):
   // kein Recht fuer fluvo_app, weder lesen noch schreiben.
@@ -243,6 +248,30 @@ const COLUMN_UPDATE: Record<
   offer_holidays: {
     updatable: ['archived_at'],
     notUpdatable: ['id', 'tenant_id', 'holiday_date', 'label', 'created_by', 'created_at'],
+  },
+  // Ein Bestandteil, ein Gericht seiner Auswahl und ein inklusiver Belag aendern sich nie; wer etwas aendert, archiviert
+  // und legt neu an (wie `offer_items`).
+  offer_combo_components: {
+    updatable: ['archived_at'],
+    notUpdatable: [
+      'id',
+      'tenant_id',
+      'offer_id',
+      'offer_kind',
+      'sort_order',
+      'quantity',
+      'included_topping_count',
+      'category_id',
+      'size_id',
+    ],
+  },
+  offer_combo_component_items: {
+    updatable: ['archived_at'],
+    notUpdatable: ['id', 'tenant_id', 'component_id', 'item_id', 'size_id', 'role'],
+  },
+  offer_combo_included_toppings: {
+    updatable: ['archived_at'],
+    notUpdatable: ['id', 'tenant_id', 'component_id', 'name'],
   },
   // Ein Aufpreis aendert nur seinen Betrag, nie Extra, Groesse oder Gericht.
   menu_option_variant_prices: {

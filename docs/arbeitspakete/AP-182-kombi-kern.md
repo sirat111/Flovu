@@ -86,6 +86,12 @@ Mitzunehmen aus der Prüfung von Schritt 3:
 - Schritt 7: Kennzeichen „inklusive“ über `OptionSnapshot` in `packages/schemas` einfrieren; Gleichstand beim Rundungsrest über Positionen festlegen (Schlüssel mit fester Breite); Summe der Kartenpreise an der Eingabegrenze begrenzen; Test, dass Gratis- und bezahlte Beläge in Belegordnung zurückkommen.
 - `compareText` in eine kleine gemeinsame Datei verschieben.
 
+Mitzunehmen aus der Prüfung von Schritt 1:
+
+- Schritt 5: `updateOffer` lehnt Kombis ab (Filter auf `daily_price`, mit Test); bewusst entscheiden, ob An-/Ausschalten und Archivieren für Kombis gelten. Umsortieren der Bestandteile heißt archivieren und neu anlegen. Belag-Namen mit `normalizeToppingName` speichern, Längengrenze an der Eingabe.
+- Kern: `normalizedName` in `combo-pricing.ts` durch `normalizeToppingName` aus `@fluvo/schemas` ersetzen.
+- Betrieb: Nach einem Wechsel des Datenbank-Images `ALTER COLLATION "und-x-icu" REFRESH VERSION` in die Upgrade-Anleitung.
+
 ## Arbeitszyklus
 
 - [x] 1 · Planen — Plan vom `planner`, offene Geschäftsregeln von Sirat am 2026-11-19 beantwortet; Sirat am 2026-11-18: Scheiben ohne Planfreigabe bauen

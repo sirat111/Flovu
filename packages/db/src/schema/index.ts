@@ -13,6 +13,11 @@ export { menuItemIngredients } from './menu-item-ingredients.js';
 export { menuItemChoiceGroups, menuItemChoices } from './menu-item-choices.js';
 export { offers, offerItems } from './offers.js';
 export { offerHolidays } from './offer-holidays.js';
+export {
+  offerComboComponents,
+  offerComboComponentItems,
+  offerComboIncludedToppings,
+} from './offer-combos.js';
 // Bestellung
 export { orders } from './orders.js';
 export { orderItems } from './order-items.js';
