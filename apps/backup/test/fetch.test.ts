@@ -333,26 +333,8 @@ describe('runFetch checksum', () => {
 });
 
 // Zweite, unabhängige Kontrolle: die Länge, die der Speicher nennt, gegen die Datei auf der Platte.
+// Die Obergrenze beim Schreiben prüft fetch-size-limit.test.ts.
 describe('runFetch size', () => {
-  it('stops writing as soon as more arrives than the storage names', async () => {
-    const chunk = Buffer.alloc(1024, 'x');
-    let pulled = 0;
-    // Liefert weit mehr als genannt (begrenzt, damit auch ein Lauf ohne Obergrenze endet).
-    const oversized = (): Readable =>
-      new Readable({
-        read() {
-          pulled += 1;
-          this.push(pulled <= 1024 ? chunk : null);
-        },
-      });
-    const bucket = fakeBucket([stored(OLD, { length: 4096 })], { body: oversized });
-    const run = await fetchBackup({ args: [OLD], bucket });
-    expectFailure(run, 'size_mismatch', OLD);
-    expect(await folder()).toEqual([]);
-    // Abgebrochen kurz nach der genannten Länge, nicht erst am Ende des Stroms.
-    expect(pulled).toBeLessThan(100);
-  });
-
   it('keeps nothing when the file differs in length from what the storage names', async () => {
     const data = content(OLD);
     const bucket = fakeBucket([stored(OLD, { length: data.length + 1 })]);
