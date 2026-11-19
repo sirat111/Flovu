@@ -21,6 +21,7 @@ import {
   type OrderDetailCustomer,
   type OrderDetailDelivery,
   type OrderDetailManualTotal,
+  type FrozenComboGroup,
   type OrderDetailPosition,
   type OrderListProblem,
   type OrderStatus,
@@ -49,7 +50,14 @@ import {
   type Numeric,
 } from './order-list-rows.js';
 import { computedTotalOf } from './order-pricing.js';
-import { frozenOfferOf } from './order-revision-write.js';
+import {
+  checkRevisionCombos,
+  frozenComboOf,
+  frozenOfferOf,
+  type FrozenPriceColumns,
+  type RevisionComboGroup,
+} from './order-revision-write.js';
+import { readRevisionComboGroups } from './revision-combo-groups.js';
 import { dueAtOf } from './order-time.js';
 import { unreviewedIncomplete } from './reviewed-incomplete.js';
 import { TENANT } from './sql-helpers.js';
@@ -379,6 +387,50 @@ function detailCustomer(
   };
 }
 
+function pricesAt(prices: readonly FrozenPriceColumns[], index: number): FrozenPriceColumns {
+  const columns = prices[index];
+  if (columns === undefined) throw new Error('readOrderDetail: price columns missing (invariant)');
+  return columns;
+}
+
+// Die Kombi-Gruppen der Fassung im Detail (ADR 0065, Nachtrag 2026-11-19): je Gruppe ihre Positionen mit Anteil (dem
+// Einzelpreis), Kartenpreis und dem Betrag obendrauf, damit Bon und Oberflaeche nichts rechnen. Die Gruppen muessen zu den Zeilen passen wie beim Aendern (`checkRevisionCombos`);
+// sonst bricht das Detail laut ab, die Meldung nennt keine Inhalte.
+function detailComboGroups(
+  groups: readonly RevisionComboGroup[],
+  positions: readonly OrderDetailPosition[],
+  prices: readonly FrozenPriceColumns[],
+): FrozenComboGroup[] {
+  const bound = positions.map((position, index) => ({
+    position_no: position.position_no,
+    quantity: position.quantity,
+    unit_price_cents: position.unit_price_cents,
+    line_total_cents: position.line_total_cents,
+    combo: frozenComboOf(pricesAt(prices, index)),
+  }));
+  checkRevisionCombos(groups, bound);
+  return groups.map((group) => ({
+    group_no: group.group_no,
+    offer_id: group.offer_id,
+    name: group.name,
+    combo_price_cents: group.combo_price_cents,
+    list_price_sum_cents: group.list_price_sum_cents,
+    positions: bound.flatMap((line) =>
+      line.combo?.group_no === group.group_no
+        ? [
+            {
+              position_no: line.position_no,
+              share_cents: line.unit_price_cents,
+              list_price_cents: line.combo.list_price_cents,
+              // Menge 1 (`checkRevisionCombos`): was die Zeile ueber den Anteil hinaus kostet.
+              on_top_cents: line.line_total_cents - line.unit_price_cents,
+            },
+          ]
+        : [],
+    ),
+  }));
+}
+
 export async function readOrderDetail(tx: Tx, orderId: string): Promise<OrderDetailResult> {
   // Eine ungueltige, fremde oder unbekannte ID gibt dasselbe `not_found` (kein Orakel).
   // Eine fehlerhafte ID erreicht die Abfrage nie: Postgres liest den Parameter als uuid und braeche
@@ -436,7 +488,14 @@ export async function readOrderDetail(tx: Tx, orderId: string): Promise<OrderDet
      order by i.position_no
   `);
 
-  const positions: OrderDetailPosition[] = itemsRes.rows.map((row) => ({
+  const prices = itemsRes.rows.map((row): FrozenPriceColumns => ({
+    offer_id: row.offer_id,
+    offer_name_snapshot: row.offer_name_snapshot,
+    list_price_cents: row.list_price_cents,
+    unit_price_cents: toCents(row.unit_price_cents),
+    combo_group_no: row.combo_group_no,
+  }));
+  const positions: OrderDetailPosition[] = itemsRes.rows.map((row, index) => ({
     position_no: Number(row.position_no),
     quantity: Number(row.quantity),
     item_number: row.item_number_snapshot,
@@ -451,14 +510,13 @@ export async function readOrderDetail(tx: Tx, orderId: string): Promise<OrderDet
     note: row.note,
     // Die eingefrorene Kopie, nie das heutige Angebot: Umbenennen oder Entfernen erreicht den Beleg nicht. Eine
     // Kombi-Zeile hat kein Angebot; ihr Einzelpreis ist der Anteil am Kombipreis.
-    offer: frozenOfferOf({
-      offer_id: row.offer_id,
-      offer_name_snapshot: row.offer_name_snapshot,
-      list_price_cents: row.list_price_cents,
-      unit_price_cents: toCents(row.unit_price_cents),
-      combo_group_no: row.combo_group_no,
-    }),
+    offer: frozenOfferOf(pricesAt(prices, index)),
   }));
+  const comboGroups = detailComboGroups(
+    await readRevisionComboGroups(tx, orderId, currentRevision),
+    positions,
+    prices,
+  );
 
   const detail: OrderDetail = {
     id: head.id,
@@ -478,6 +536,7 @@ export async function readOrderDetail(tx: Tx, orderId: string): Promise<OrderDet
     total_cents: toCents(head.total_cents),
     manual_total: detailManualTotal(head),
     positions,
+    combo_groups: comboGroups,
     customer,
     delivery,
     delivery_address_pending: isDeliveryAddressPending({

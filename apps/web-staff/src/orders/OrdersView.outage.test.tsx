@@ -100,6 +100,7 @@ function detailOf(order: OpenOrderListItem): OrderDetail {
     subtotal_cents: order.total_cents,
     total_cents: order.total_cents,
     manual_total: null,
+    combo_groups: [],
     positions: [
       {
         position_no: 1,

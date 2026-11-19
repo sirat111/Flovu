@@ -397,6 +397,7 @@ function detail(totalCents: number): OrderDetail {
     subtotal_cents: totalCents - NORTH.feeCents,
     total_cents: totalCents,
     manual_total: null,
+    combo_groups: [],
     positions: [
       {
         position_no: 1,

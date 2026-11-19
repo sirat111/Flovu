@@ -26,6 +26,7 @@ import {
   type RequestedSchedule,
 } from './order-time.js';
 import {
+  comboEventOf,
   revisionGroupsFrom,
   revisionLinesFrom,
   writeOrderRevision,
@@ -180,6 +181,7 @@ export async function createOrder(
   if (!goods.ok) throw new Error('createOrder: angenommenes Urteil ohne bepreiste Waren');
   // Eine abgelehnte Wahl lehnt das Urteil ab; angenommen heisst, die Waren rechnen mit genau diesen Gruppen.
   if (!combos.ok) throw new Error('createOrder: angenommenes Urteil trotz abgelehnter Kombi-Wahl');
+  const comboGroups = revisionGroupsFrom(combos.groups);
   const terms = verdict.order_type === 'delivery' ? verdict.terms : undefined;
   // FA-05 Ausnahme 4b: nur im Ereignis protokolliert, nie in `orders`. Person, Uhrzeit und Bestellung
   // stehen in Akteur, `occurred_at` und `order_id` der Ereigniszeile.
@@ -227,7 +229,7 @@ export async function createOrder(
         orderId,
         revision: 1,
         lines: revisionLinesFrom(goods.order.lines),
-        comboGroups: revisionGroupsFrom(combos.groups),
+        comboGroups,
         positionNotes,
         orderType: data.order_type,
         subtotalCents: frozen.subtotal_cents,
@@ -258,6 +260,8 @@ export async function createOrder(
           acknowledged: data.acknowledged ?? false,
           ...waiver,
           ...manualTotal,
+          // Nur Zahl und Angebots-IDs der Kombi-Gruppen, nie Name oder Betrag.
+          combo_groups: comboEventOf(comboGroups),
           // Nur Minuten oder eine Zeit, nie etwas zur Person.
           ...(minutes === undefined ? {} : { confirmed_minutes: minutes }),
           ...(requestedAt === null ? {} : { requested_time: requestedAt.toISOString() }),

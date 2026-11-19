@@ -26,6 +26,7 @@ import { computedTotalOf, exceedsOrderLimits, type LimitCheckedOrder } from './o
 import {
   type RevisionComboGroup,
   type RevisionLine,
+  comboEventOf,
   revisionGroupsFrom,
   revisionLinesFrom,
   writeOrderRevision,
@@ -377,7 +378,7 @@ export async function amendOrder(
   `);
   assertAffected(upd, 'amendOrder: Kopf-UPDATE ohne Wirkung trotz Sperre (Invariante verletzt)');
 
-  // Payload personenfrei: nur Fassungen und Summen. Beide Summen sind zahlbar.
+  // Payload personenfrei: nur Fassungen, Summen und Kombi-Angebote. Beide Summen sind zahlbar.
   const event = await appendOrderEvent(tx, {
     type: 'order.amended',
     order_id: data.order_id,
@@ -390,6 +391,8 @@ export async function amendOrder(
       // Nur die Anzahl, nie der Notiztext (Klasse a).
       positions_with_note: positionNotes.length,
       manual_total_cleared: manualTotalCleared,
+      // Alle Gruppen der neuen Fassung, uebernommene wie neue: nur Zahl und Angebots-IDs.
+      combo_groups: comboEventOf(resolvedLines.comboGroups),
     },
     idempotency_key: data.idempotency_key,
   });

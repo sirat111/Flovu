@@ -25,6 +25,7 @@ const VIEW: OwnerOrderView = {
     subtotal_cents: 2550,
     total_cents: 2550,
     manual_total: null,
+    combo_groups: [],
     positions: [],
     customer: null,
     delivery: null,

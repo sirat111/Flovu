@@ -107,6 +107,19 @@ describe('SnapshotStore', () => {
           })),
         },
       ],
+      [
+        'a snapshot of version 3 without the combo groups',
+        {
+          ...SNAPSHOT,
+          version: 3,
+          orders: SNAPSHOT.orders.map(({ combo_groups: _groups, ...order }) => ({
+            ...order,
+            positions: order.positions.map(
+              ({ included_extras: _included, ...position }) => position,
+            ),
+          })),
+        },
+      ],
     ])('drops and deletes %s without crashing', async (_label, stored) => {
       const { store, storage } = setup(stored);
 

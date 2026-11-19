@@ -43,6 +43,7 @@ import type {
 } from '@fluvo/schemas';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
+import { demoCombos } from './demo-combos.js';
 import type { DemoUi, Migrator } from './demo-fixtures.js';
 
 // Abschnitte „Angebote“ der Vorfuehrung (ADR 0065): Der Inhaber legt Tagespreis-Angebote an, aendert, schaltet und
@@ -1288,4 +1289,5 @@ export async function demoOffers(migrator: Migrator, ui: DemoUi): Promise<void> 
   await demoMaintainOffers(ui, shop, pizzaDayId, monday);
   await demoOfferOnLines(migrator, ui);
   await demoHoliday(migrator, ui);
+  await demoCombos(migrator, ui);
 }

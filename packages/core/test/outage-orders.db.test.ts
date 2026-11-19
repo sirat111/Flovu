@@ -137,6 +137,7 @@ describe('readOutageOrders', () => {
         variant_name: 'groß',
         choices: [],
         extras: ['Extra Käse (erfunden)'],
+        included_extras: [],
         removals: ['Champignons (erfunden)'],
         note: LINE_NOTE,
         offer_name: null,

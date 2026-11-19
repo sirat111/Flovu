@@ -88,6 +88,7 @@ const ORDER: OrderDetail = {
   subtotal_cents: 1400,
   total_cents: 1400,
   manual_total: null,
+  combo_groups: [],
   positions: [OFFERED],
   customer: null,
   delivery: null,

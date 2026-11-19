@@ -93,6 +93,7 @@ describe('OrderDetailSchema — manual total', () => {
     due_at: null,
     subtotal_cents: 2140,
     total_cents: 2340,
+    combo_groups: [],
     positions: [
       {
         position_no: 1,

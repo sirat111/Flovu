@@ -287,6 +287,10 @@ export type OwnerLogOrderRef = z.infer<typeof OwnerLogOrderRefSchema>;
 
 const OrderEntryShape = { order: OwnerLogOrderRefSchema } as const;
 
+// Die Kombis der Fassung (ADR 0065, Nachtrag 2026-11-19): je Gruppe der heutige Name des Angebots aus den Stammdaten,
+// `null`, wenn er nicht mehr lesbar ist; gespeichert ist nur die ID. Leer ohne Kombi, nie ein Betrag.
+const OrderCombosShape = { combos: z.array(NameSchema) } as const;
+
 export const OwnerLogChangeSchema = z.discriminatedUnion('type', [
   z
     .object({ type: z.literal('order.cancelled'), ...OrderEntryShape, reason: CancelReasonSchema })
@@ -305,10 +309,11 @@ export const OwnerLogChangeSchema = z.discriminatedUnion('type', [
       revision: z.number().int().positive(),
       // Die Aenderung hat einen Gesamtpreis von Hand verworfen (ADR 0048); nie ein Betrag.
       manual_total_cleared: z.boolean(),
+      ...OrderCombosShape,
     })
     .strict(),
   // Angelegt mit Gesamtpreis von Hand; der Betrag steht nur in der Lese-Ansicht der Bestellung.
-  z.object({ type: z.literal('order.created'), ...OrderEntryShape }).strict(),
+  z.object({ type: z.literal('order.created'), ...OrderEntryShape, ...OrderCombosShape }).strict(),
   // Als gesehen markiert: nur die Bestellung, nie die Problemart oder Kundendaten.
   z.object({ type: z.literal('order.incomplete_reviewed'), ...OrderEntryShape }).strict(),
   z

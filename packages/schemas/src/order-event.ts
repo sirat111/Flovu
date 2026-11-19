@@ -164,6 +164,28 @@ export const ManualTotalClearedSchema = z.object({
 });
 export type ManualTotalCleared = z.infer<typeof ManualTotalClearedSchema>;
 
+// Kombi-Gruppen der Fassung in der Payload von `order.created` und `order.amended` (ADR 0065, Nachtrag 2026-11-19): die
+// Zahl der Gruppen und je Gruppe die Angebots-ID, in der Reihenfolge der Gruppen. Nie Name, Betrag oder etwas zur
+// Person; den Namen liest ein Leser live aus den Stammdaten (ADR 0052). Der Kern prueft die Form beim Schreiben.
+export const OrderComboEventSchema = z
+  .object({
+    count: z.number().int().nonnegative(),
+    offer_ids: z.array(z.uuid()),
+  })
+  .strict()
+  .refine((combos) => combos.count === combos.offer_ids.length, {
+    path: ['count'],
+    message: 'count differs from the offer ids',
+  });
+export type OrderComboEvent = z.infer<typeof OrderComboEventSchema>;
+
+// Lese-Form: Aeltere Ereignisse ohne das Feld gelten als „keine Kombi“; andere Payload-Felder werden ignoriert. Leser
+// nutzen `safeParse`, das Protokoll ist unveraenderlich.
+export const OrderCombosPayloadSchema = z.object({
+  combo_groups: OrderComboEventSchema.default({ count: 0, offer_ids: [] }),
+});
+export type OrderCombosPayload = z.infer<typeof OrderCombosPayloadSchema>;
+
 // Payload von `delivery_zone.area_added` und `delivery_zone.area_removed` (FA-17): Das Protokoll macht den Ort
 // erkennbar, auch nachdem er entfernt ist. Seit ADR 0053 entstehen diese Ereignisse nicht mehr; die alten bleiben
 // unveraendert lesbar. PLZ und Ortsteil sind hier Stammdaten des Restaurants, keine Adresse

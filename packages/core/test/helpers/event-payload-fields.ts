@@ -38,6 +38,7 @@ export const EVENT_PAYLOAD_FIELDS = {
     'computed_total_cents',
     'confirmed_minutes',
     'requested_time',
+    'combo_groups',
   ],
   'order.delivered': STATE_CHANGE,
   'order.handed_over': [
@@ -57,6 +58,7 @@ export const EVENT_PAYLOAD_FIELDS = {
     'to_total_cents',
     'positions_with_note',
     'manual_total_cleared',
+    'combo_groups',
   ],
   'order.reprint_decision': ['decision', 'from_total_cents', 'to_total_cents'],
   'order.acknowledged': [],

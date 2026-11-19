@@ -20,6 +20,7 @@ function positionOf(position: OutagePosition): OutagePosition {
     variant_name: position.variant_name,
     choices: position.choices,
     extras: position.extras,
+    included_extras: position.included_extras,
     removals: position.removals,
     note: position.note,
     offer_name: position.offer_name,
@@ -39,6 +40,7 @@ function orderOf({
   delivery_address_pending,
   note,
   positions,
+  combo_groups,
 }: OutageOrder): OutageOrder {
   return {
     id,
@@ -60,6 +62,11 @@ function orderOf({
     delivery_address_pending,
     note,
     positions: positions.map(positionOf),
+    combo_groups: combo_groups.map((group) => ({
+      group_no: group.group_no,
+      name: group.name,
+      position_nos: group.position_nos,
+    })),
   };
 }
 

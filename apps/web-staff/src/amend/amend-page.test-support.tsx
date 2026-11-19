@@ -133,6 +133,7 @@ export function detail(overrides: Partial<OrderDetail> = {}): OrderDetail {
     subtotal_cents: 2200,
     total_cents: 2450,
     manual_total: null,
+    combo_groups: [],
     positions: [
       {
         position_no: 1,

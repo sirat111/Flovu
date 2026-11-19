@@ -398,12 +398,24 @@ describe('ownerLogText for an order', () => {
       'Bestellung 0412: Beendet ohne Übergabe',
     );
     expect(
-      sentence({ type: 'order.amended', order, revision: 2, manual_total_cleared: false }),
+      sentence({
+        type: 'order.amended',
+        order,
+        revision: 2,
+        manual_total_cleared: false,
+        combos: [],
+      }),
     ).toBe('Bestellung 0412 geändert (Fassung 2)');
     expect(
-      sentence({ type: 'order.amended', order, revision: 3, manual_total_cleared: true }),
+      sentence({
+        type: 'order.amended',
+        order,
+        revision: 3,
+        manual_total_cleared: true,
+        combos: [],
+      }),
     ).toBe('Bestellung 0412 geändert (Fassung 3), Gesamtpreis von Hand entfallen');
-    expect(sentence({ type: 'order.created', order })).toBe(
+    expect(sentence({ type: 'order.created', order, combos: [] })).toBe(
       'Gesamtpreis von Bestellung 0412 von Hand gesetzt',
     );
   });
@@ -413,13 +425,13 @@ describe('ownerLogText for an order', () => {
     expect(sentence({ type: 'order.cancelled', order: gone, reason: 'fehleingabe' })).toBe(
       'Eine Bestellung storniert: Fehleingabe oder doppelt angelegt',
     );
-    expect(sentence({ type: 'order.created', order: gone })).toBe(
+    expect(sentence({ type: 'order.created', order: gone, combos: [] })).toBe(
       'Gesamtpreis einer Bestellung von Hand gesetzt',
     );
   });
 
   it('gives the order to open only for a row of an order', () => {
-    expect(ownerLogOrderId({ type: 'order.created', order })).toBe(order.id);
+    expect(ownerLogOrderId({ type: 'order.created', order, combos: [] })).toBe(order.id);
     expect(ownerLogOrderId({ type: 'menu_item.archived', item: 'Pizza Hawaii' })).toBeNull();
   });
 });

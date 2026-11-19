@@ -80,6 +80,7 @@ function detail(parts: AddressParts = { street: null, house_number: null }): Ord
     subtotal_cents: 1990,
     total_cents: 2340,
     manual_total: null,
+    combo_groups: [],
     positions: [
       {
         position_no: 1,
