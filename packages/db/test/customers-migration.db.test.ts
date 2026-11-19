@@ -7,15 +7,15 @@ import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closeQuietly, connectMigrator } from './helpers/db-clients.js';
 
-// Migration 0045 (ADR 0066 Abschnitt 2) auf einem Altbestand: Bestehende Kundendaten-Zeilen bekommen den Rufnummern-
+// Migration 0046 (ADR 0066 Abschnitt 2) auf einem Altbestand: Bestehende Kundendaten-Zeilen bekommen den Rufnummern-
 // Schluessel nach derselben Regel wie der Kern beim Schreiben (`phoneKeyOf`, Landesvorwahl 49); ohne Rufnummer oder
 // ohne Ziffer bleibt er leer. Danach gilt FORCE ROW LEVEL SECURITY wieder.
 //
-// Eigener Aufbau wie bei Migration 0028: ein eigenes Schema mit dem Stand vor 0045, darin die Altzeilen als
-// Eigentuemer unter Tenant-Kontext, dann 0045 in einer Transaktion wie beim Runner. Erfundene Rufnummern.
+// Eigener Aufbau wie bei Migration 0028: ein eigenes Schema mit dem Stand vor 0046, darin die Altzeilen als
+// Eigentuemer unter Tenant-Kontext, dann 0046 in einer Transaktion wie beim Runner. Erfundene Rufnummern.
 
 const MIGRATIONS = join(dirname(fileURLToPath(import.meta.url)), '..', 'migrations');
-const TARGET = '0045_';
+const TARGET = '0046_';
 
 const LEGACY_PHONES = [
   '030 23125 301',
@@ -59,7 +59,7 @@ async function inTransaction(client: Client, statements: readonly string[]): Pro
   }
 }
 
-describe('migration 0045 on an old stock of customer details', () => {
+describe('migration 0046 on an old stock of customer details', () => {
   let client: Client;
   let schema: string;
   let tenantId: string;
@@ -97,7 +97,7 @@ describe('migration 0045 on an old stock of customer details', () => {
 
   beforeAll(async () => {
     client = await connectMigrator();
-    schema = `mig0045_${randomUUID().slice(0, 8)}`;
+    schema = `mig0046_${randomUUID().slice(0, 8)}`;
     await client.query(`create schema "${schema}"`);
     await client.query(`set search_path to "${schema}"`);
     const files = migrationFiles();
@@ -105,7 +105,7 @@ describe('migration 0045 on an old stock of customer details', () => {
       await inTransaction(client, statementsOf(file, schema));
     }
     const target = files.find((f) => f.startsWith(TARGET));
-    if (target === undefined) throw new Error('Migration 0045 fehlt');
+    if (target === undefined) throw new Error('Migration 0046 fehlt');
 
     tenantId = randomUUID();
     await asTenant(() =>

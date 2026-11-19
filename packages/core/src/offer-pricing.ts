@@ -18,6 +18,10 @@ import { weekdayOf } from './opening-hours-rule.js';
 export type { DailyPriceOffer };
 type OfferEntry = DailyPriceOffer['items'][number];
 
+// Welche Gerichte ein Angebot meint (Kategorie + Groesse mit Ausnahmen, oder einzelne Gerichte). Dieselbe Form waehlt
+// auch die Gerichte eines Kombi-Bestandteils aus (ADR 0065, Nachtrag 2026-11-19).
+export type OfferSelection = Pick<DailyPriceOffer, 'category_id' | 'size_id' | 'items'>;
+
 // Die Variante, wie die Rechnung sie aus der Karte liest. `size_id` ist die Kategorie-Groesse der Variante, leer bei
 // einem Einheitspreis — dieselbe Bedeutung wie die Groesse an einem Angebotseintrag.
 export type OfferTarget = Pick<MenuItemVariant, 'item_id' | 'price_cents'> &
@@ -56,7 +60,7 @@ function entryCovers(entry: OfferEntry, target: OfferTarget): boolean {
   return entry.size_id === null || entry.size_id === target.size_id;
 }
 
-function selects(offer: DailyPriceOffer, target: OfferTarget): boolean {
+export function selectionCovers(offer: OfferSelection, target: OfferTarget): boolean {
   if (offer.category_id === null) {
     // Eine Groesse ohne Kategorie hat keine Bedeutung; das Schema lehnt sie ab, gelesen wird sie trotzdem nie.
     if (offer.size_id !== null) return false;
@@ -73,7 +77,7 @@ export type OfferEffect = 'not_selected' | 'not_cheaper' | 'cheaper';
 // aber nicht unter dem Kartenpreis, oder guenstiger. Rechnung und Hinweis der Inhaber-Seite fragen beide hier, damit
 // Seite und Bon nie auseinanderlaufen.
 export function offerEffectFor(offer: DailyPriceOffer, target: OfferTarget): OfferEffect {
-  if (!selects(offer, target)) return 'not_selected';
+  if (!selectionCovers(offer, target)) return 'not_selected';
   return isBelowListPrice(offer.price_cents, target.price_cents) ? 'cheaper' : 'not_cheaper';
 }
 
@@ -89,16 +93,25 @@ export function validOnDay(
   );
 }
 
+export type OfferUnavailability = 'inactive' | 'not_valid_today' | 'wrong_order_type';
+
+// Warum ein Angebot an einem Geschaeftstag fuer eine Bestellart nicht gilt, ohne Blick auf die Gerichte; `null`, wenn
+// es gilt. Tagespreis und Kombi fragen beide hier, damit an/aus, Geltung und Bestellart nur einmal stehen.
+export function offerUnavailability(
+  offer: Pick<DailyPriceOffer, 'active' | 'archived_at' | 'weekdays' | 'holidays' | 'order_types'>,
+  day: Pick<OfferPricing, 'on' | 'is_holiday'>,
+): OfferUnavailability | null {
+  if (!offer.active || offer.archived_at !== null) return 'inactive';
+  if (!validOnDay(offer, { business_date: day.on.business_date, is_holiday: day.is_holiday })) {
+    return 'not_valid_today';
+  }
+  if (!offer.order_types.includes(day.on.order_type)) return 'wrong_order_type';
+  return null;
+}
+
 function applies(offer: DailyPriceOffer, target: OfferTarget, pricing: OfferPricing): boolean {
   return (
-    offer.active &&
-    offer.archived_at === null &&
-    validOnDay(offer, {
-      business_date: pricing.on.business_date,
-      is_holiday: pricing.is_holiday,
-    }) &&
-    offer.order_types.includes(pricing.on.order_type) &&
-    offerEffectFor(offer, target) === 'cheaper'
+    offerUnavailability(offer, pricing) === null && offerEffectFor(offer, target) === 'cheaper'
   );
 }
 

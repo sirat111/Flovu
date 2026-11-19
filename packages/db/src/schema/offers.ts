@@ -25,6 +25,11 @@ import { tenants } from './tenants.js';
 // (mit `size_id` nur in dieser Groesse) ausser den `exclude`-Zeilen in `offer_items`, auch fuer spaeter angelegte
 // Gerichte. Ohne `category_id` gilt es nur fuer die `include`-Zeilen. Art und Auswahl-Modus bleiben, wie das Angebot
 // angelegt wurde.
+//
+// Eine Kombi (`kind = 'combo'`, ADR 0065 Nachtrag 2026-11-19) waehlt je Bestandteil aus (offer-combos.ts) und traegt
+// deshalb weder `category_id` noch `size_id`. `price_cents` ist bei ihr der Kombipreis: dieselbe Bedeutung „Preis des
+// Angebots" wie der Tagespreis, mit demselben CHECK (> 0), denselben Rechten und demselben Pflegeweg; eine eigene
+// Spalte haette nur eine der beiden Spalten je Zeile leer gelassen.
 export const offers = pgTable(
   'offers',
   {
@@ -61,11 +66,18 @@ export const offers = pgTable(
       foreignColumns: [menuCategorySizes.tenantId, menuCategorySizes.id],
     }),
     unique('offers_tenant_id_id_uq').on(t.tenantId, t.id),
+    // Ziel des Fremdschluessels der Kombi-Bestandteile: So haengt ein Bestandteil nur an einem Angebot der Art `combo`.
+    unique('offers_tenant_id_id_kind_uq').on(t.tenantId, t.id, t.kind),
     // Die Rechnung liest je Bestellung alle nicht entfernten Angebote des Restaurants.
     index('offers_tenant_current_idx')
       .on(t.tenantId)
       .where(sql`${t.archivedAt} is null`),
-    check('offers_kind_ck', sql`kind = 'daily_price'`),
+    check('offers_kind_ck', sql`kind in ('daily_price', 'combo')`),
+    // Die Kombi waehlt je Bestandteil aus, nie am Angebot.
+    check(
+      'offers_combo_selection_ck',
+      sql`kind <> 'combo' or (category_id is null and size_id is null)`,
+    ),
     check('offers_name_ck', sql`btrim(name) <> ''`),
     check('offers_price_cents_ck', sql`price_cents > 0`),
     // Ohne Unterabfrage (in einem CHECK nicht erlaubt): genau eine Dimension, nur 0–6, kein NULL, jeder Tag hoechstens

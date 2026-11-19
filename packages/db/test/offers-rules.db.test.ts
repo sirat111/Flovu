@@ -122,7 +122,7 @@ describe('offers and offer_items rules', () => {
     ],
     ['price 0', { priceCents: 0 }, 'offers_price_cents_ck'],
     ['a negative price', { priceCents: -100 }, 'offers_price_cents_ck'],
-    ['an unknown kind', { kind: 'combo' }, 'offers_kind_ck'],
+    ['an unknown kind', { kind: 'bundle' }, 'offers_kind_ck'],
     ['a blank name', { name: '   ' }, 'offers_name_ck'],
   ])('rejects an offer with %s (23514)', async (_case, row, constraint) => {
     await expect(insertOffer(row)).rejects.toMatchObject({ code: '23514', constraint });

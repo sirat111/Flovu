@@ -6,7 +6,7 @@ import { tenants } from './tenants.js';
 // „Adresse merken?" mit Ja beantwortet hat, und wird bei der naechsten Bestellung mit Ja aufgefrischt. Eine Adresse je
 // Eintrag, als Spalten wie in `order_customer_details`. Der Nachweis der Einwilligung steht personenfrei im Ereignis
 // `consent.recorded`; hier nur der Zeitpunkt. Die drei Zeitpunkte am Ende halten offen, was die Loeschfrist ausloest
-// (ADR 0066 Abschnitt 6). Nie in Ereignissen, Logs, Fehlermeldungen oder URLs. RLS und Rechte in Migration 0045.
+// (ADR 0066 Abschnitt 6). Nie in Ereignissen, Logs, Fehlermeldungen oder URLs. RLS und Rechte in Migration 0046.
 export const customers = pgTable(
   'customers',
   {

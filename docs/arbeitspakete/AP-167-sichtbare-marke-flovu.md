@@ -1,14 +1,14 @@
 # AP-167 · Sichtbare Marke: App, Prototyp, Design-System
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-11-16 · **Zuletzt geändert:** 2026-11-18
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-16 · **Zuletzt geändert:** 2026-11-19
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** Stufe 3 (vor dem Pilot-Start)
 - **Entsteht Code?** ja — Sirat 2026-11-18
-- **Phase:** 6 · Vorführen und Sichern
+- **Phase:** —
 - **Rang:** 2.939671 — Risiko: nur dieser Teil ist für Restaurant und Personal sichtbar
 - **Epic:** AP-166
-- **In Arbeit seit:** 2026-11-18 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-18 · **Fertig am:** 2026-11-19
 
 ## Ziel
 
@@ -87,7 +87,7 @@ Alles, was Restaurant und Personal in der App sehen, heißt danach „flovu“. 
 - [x] 3 · Bauen — Tests grün (web-staff 5336), keine Hook-Blockade offen
 - [x] 4 · Prüfen — `code-reviewer` + `a11y-architect` (ohne Vorwissen), Blocker: keine; `react-reviewer` ausgelassen (nur Texte, keine Logik)
 - [x] 5 · Verifizieren — `pnpm check:throwaway`: alles grün bis auf die DB-Tests (zweimal Zeitüberschreitung/Verbindung bei drei parallelen Wegwerf-Datenbanken, kein fachlicher Fehler); Sirat 2026-11-18: CI entscheidet
-- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-11-18 (Wortmarke und Titel im Browser, ohne Server); Tablet nach dem Ausliefern offen
+- [x] 6 · Vorführen und Sichern — Vorführung bestätigt 2026-11-18 (Browser) und 2026-11-19 (Tablet auf dem Testserver, Sirat); gemergt #210
 
 ## Braucht von Sirat
 
