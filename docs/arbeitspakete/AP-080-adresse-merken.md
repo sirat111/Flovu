@@ -5,7 +5,7 @@
 - **Herkunft:** Befund Sirat beim Prototyp-Vergleich (2026-11-03)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-19 (zusammen mit AP-088: „von vorne bis hinten, Frontend und Backend, alles getestet“; Bau je Scheibe nach Planfreigabe)
-- **Phase:** 2 · Testen zuerst
+- **Phase:** 6 · Vorführen und Sichern (Scheiben 1–3 vorgeführt; wartet auf AP-088)
 - **Rang:** 2.96 — Nutzen: Stammkunden müssen ihre Adresse nicht jedes Mal nennen; größtes Paket der Liste, neue Personendaten, deshalb vorher rechtlich zu klären
 - **Epic:** AP-060
 - **In Arbeit seit:** 2026-11-19 · **Fertig am:** —
@@ -62,7 +62,7 @@ Tests zuerst je Scheibe: FA-05 T1–T3, Zwei-Tenant, `logger-no-pii`, Drossel, P
 - [x] 3 · Bauen — Scheibe 1: grün, keine Hook-Blockade
 - [x] 4 · Prüfen — Scheibe 1: `code-reviewer`, `database-reviewer`, `tenant-isolation-guard`, `compliance-guard`, `type-design-analyzer`, `security-reviewer`; Blocker: keine (Schlüssellänge und Pflicht-Tor nachgeschärft)
 - [x] 5 · Verifizieren — Scheibe 1: `pnpm check:throwaway` grün, `pnpm audit --prod` ohne Funde
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung der Scheiben 1–3 bestätigt am 2026-11-19 (Pilot-Tablet 1138×712, Prototyp-Abgleich); Sichern folgt mit AP-088
 
 ## Braucht von Sirat
 

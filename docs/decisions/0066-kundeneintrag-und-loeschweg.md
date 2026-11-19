@@ -18,6 +18,9 @@ Alle Empfehlungen angenommen. Wo der Text unten anders lautet, gilt diese Liste:
 - **F7:** Register-Schieber jede Minute, Alarm bei Stau.
 - **F8 (nachgeschärft 2026-11-19):** gemerkter Kunde nur bei **genauem Treffer auf die ganze Rufnummer** (gleicher `phone_key`), höchstens ein Treffer, gedrosselt; keine Vorschläge zu Teilnummern. Der Prototyp wird angepasst.
 - **Abholung:** kein „Kunde merken?“, nur bei Lieferung (Prototyp, Sirat 2026-10-18).
+- **Löschen (Sirat, 2026-11-19, beim Prototyp „Kundendaten“):** zwei Wege je Rufnummer — „Nur den Kundeneintrag löschen“ (Widerruf; Bestellungen behalten ihre Daten bis zur Frist) und „Alles zu dieser Rufnummer löschen“; per Bestellnummer „Kundendaten dieser Bestellung löschen“. **Offene Bestellungen werden nicht gelöscht** (typisiertes Ergebnis, nichts gelöscht), sonst fehlt dem Fahrer die Adresse.
+- **Auskunft:** nur Kundendaten (Name, Rufnummer, Adresse, Notizen, Bestellnummer, Datum, Art), keine Gerichte und Beträge.
+- **Löschfrist im Inhaber-Bereich:** nur die Monate sind einstellbar; der Auslöser bleibt Einstellung im Code.
 
 ## Anlass
 
