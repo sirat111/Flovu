@@ -456,7 +456,9 @@ GitHub und die Zertifikatsstelle sitzen in den USA und sehen keine Kundendaten. 
 ### Q91 · Angebote auf dem Beleg: Einzelpreis oder Nachlass, Aufteilung des Kombi-Preises (Steuerberaterin, zu Q82/Q2)
 [ADR 0065](decisions/0065-angebote-im-kern.md) friert beim Tagespreis den Angebotspreis als Einzelpreis ein, Kartenpreis und Angebotsname stehen daneben. **Beantwortet (F5, Sirat 2026-11-18):** Laut Sirat hat die Steuerberaterin die Darstellung bestätigt — Angebotspreis als Einzelpreis, Kartenpreis als Hinweis. Mündlich über Sirat, schriftlich ausstehend; für TSE und DSFinV-K-Export eigens zu bestätigen. **Offen (F4, vor den Kombi-Angeboten):** Darf ein Kombi-Preis im Verhältnis der Einzelpreise auf Speisen und Getränke verteilt werden, und muss die Verteilung je Beleg gespeichert werden?
 **Wer:** Sirat fragt die Steuerberaterin; `compliance-guard`.
+Dazu: Verteilmethode je Beleg vermerken?
 
 ### Q92 · Kartenpreis neben dem Angebotspreis: Preisangabenrecht (Anwalt)
 Bon, Bestellzettel und Detail nennen beim Tagespreis den Kartenpreis je Stück als Hinweis. **Offen:** Ist das eine Preisermäßigung mit Pflicht zum niedrigsten Preis der letzten 30 Tage, gilt das im Liefergeschäft mit Speisen, und was gilt, wenn der Hinweis später auf Website oder Karte steht? fluvo verhindert nicht, dass der Inhaber den Kartenpreis kurz vor einem Angebot anhebt.
+Dazu: gewählte Kombi teurer als Tagespreis?
 **Wer:** Sirat fragt den Anwalt; `compliance-guard`.

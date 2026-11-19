@@ -1,4 +1,4 @@
-import { readDayOrders, readOrderDetail, readTodayOrders } from '@fluvo/core';
+import { readDayOrders, readOrderDetail, readOutageOrders, readTodayOrders } from '@fluvo/core';
 import { type Tx, withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -128,7 +128,7 @@ describe('order overview reads bind every tenant table to the tenant, not only t
     expect(unboundIn(statements)).toEqual([]);
   });
 
-  it('detail: orders, customer details, zone, end event, positions and position notes are bound to the tenant', async () => {
+  it('detail: orders, customer details, zone, end event, positions, position notes and combo groups are bound to the tenant', async () => {
     const statements = await statementsOf(async (tx) => {
       const result = await readOrderDetail(tx, openOrder);
       if (!result.ok) throw new Error('test: detail not found');
@@ -140,8 +140,23 @@ describe('order overview reads bind every tenant table to the tenant, not only t
     expect(readTablesIn(statements)).toEqual(
       [
         'delivery_zones',
+        'order_combo_groups',
         'order_customer_details',
         'order_events',
+        'order_item_notes',
+        'order_items',
+        'orders',
+      ].sort(),
+    );
+    expect(unboundIn(statements)).toEqual([]);
+  });
+
+  it('outage snapshot: orders, customer details, positions, position notes and combo groups are bound to the tenant', async () => {
+    const statements = await statementsOf((tx) => readOutageOrders(tx, NOW, { limit: 500 }));
+    expect(readTablesIn(statements)).toEqual(
+      [
+        'order_combo_groups',
+        'order_customer_details',
         'order_item_notes',
         'order_items',
         'orders',

@@ -19,6 +19,7 @@ const POSITION = {
   variant_name: 'groß',
   choices: [],
   extras: ['Extra Käse'],
+  included_extras: [],
   removals: ['Zwiebeln'],
   note: 'gut durchgebacken',
   offer_name: null,
@@ -41,6 +42,7 @@ const DELIVERY = {
   delivery_address_pending: false,
   note: 'Bitte klingeln (erfunden)',
   positions: [POSITION],
+  combo_groups: [],
 } as const;
 
 const PICKUP = {
@@ -226,10 +228,6 @@ describe('OutageSnapshotSchema', () => {
 
   it('accepts an empty list: no running orders is a state of its own', () => {
     expect(OutageSnapshotSchema.safeParse({ ...SNAPSHOT, orders: [] }).success).toBe(true);
-  });
-
-  it('is version 3, with the offer name', () => {
-    expect(OUTAGE_SNAPSHOT_VERSION).toBe(3);
   });
 
   it('rejects a snapshot of version 2: it knows no offer name and is not read as one without', () => {

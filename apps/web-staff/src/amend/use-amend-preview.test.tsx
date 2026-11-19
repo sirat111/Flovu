@@ -70,6 +70,7 @@ const ORDER: OrderDetail = {
   subtotal_cents: 1000,
   total_cents: 1000,
   manual_total: null,
+  combo_groups: [],
   positions: [
     {
       position_no: 1,

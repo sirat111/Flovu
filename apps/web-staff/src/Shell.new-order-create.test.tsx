@@ -124,6 +124,7 @@ const DETAIL = OrderDetailSchema.parse({
   subtotal_cents: 1150,
   total_cents: 1150,
   manual_total: null,
+  combo_groups: [],
   positions: [],
   customer: null,
   delivery: null,

@@ -151,6 +151,7 @@ describe('GET /api/orders/outage-snapshot', () => {
           variant_name: expect.any(String) as string,
           choices: [],
           extras: ['Basilikum (erfunden)'],
+          included_extras: [],
           removals: ['Champignons (erfunden)'],
           note: LINE_NOTE,
           offer_name: null,

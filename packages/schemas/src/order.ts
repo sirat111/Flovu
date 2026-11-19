@@ -90,8 +90,9 @@ const OFFER = OfferSnapshotSchema.shape;
 // spaetere strengere Pflege darf einen alten Beleg nicht unlesbar machen.
 export const FrozenComboNameSchema = z.string().regex(/[^ ]/, 'name is blank');
 
-// Nummer einer Kombi-Gruppe je Fassung, ab 1 (`order_combo_groups_group_no_ck`).
-const ComboGroupNoSchema = z.number().int().positive();
+// Nummer einer Kombi-Gruppe je Fassung, ab 1 (`order_combo_groups_group_no_ck`). Paketintern, nicht ueber index.ts
+// exportiert.
+export const ComboGroupNoSchema = z.number().int().positive();
 
 // Ein Ausgleich gleicht nur Extras aus, nie mehr als sie wert sind (Q62, ADR 0049). Geprueft wird die Tatsache,
 // nicht die Rechnung: Die Kappung selbst steht allein im Kern. Paketintern, nicht ueber index.ts exportiert.

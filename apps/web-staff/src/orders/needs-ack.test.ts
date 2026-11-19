@@ -45,6 +45,7 @@ function detail(overrides: Partial<OrderDetail> = {}): OrderDetail {
     subtotal_cents: 895,
     total_cents: 895,
     manual_total: null,
+    combo_groups: [],
     positions: [],
     customer: null,
     delivery: null,

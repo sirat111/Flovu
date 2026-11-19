@@ -188,6 +188,7 @@ function detail(totalCents: number, orderNumber = '0042'): OrderDetail {
     subtotal_cents: totalCents,
     total_cents: totalCents,
     manual_total: null,
+    combo_groups: [],
     positions: [
       {
         position_no: 1,

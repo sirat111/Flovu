@@ -43,6 +43,7 @@ function detail(overrides: Partial<OrderDetail>): OrderDetail {
     subtotal_cents: 1250,
     total_cents: 1250,
     manual_total: null,
+    combo_groups: [],
     positions: [
       {
         position_no: 1,

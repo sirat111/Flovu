@@ -43,6 +43,8 @@ const WIDTH: Record<ReceiptTextSize, number> = { normal: 48, tall: 48, wide_tall
 // Mindestabstand zwischen Text und rechtsbuendigem Betrag, damit beides nicht zusammenlaeuft.
 const AMOUNT_GAP = 2;
 const DETAIL_INDENT = '     ';
+// Bestandteile einer Kombi stehen unter der Kombi-Zeile, um so viel tiefer eingerueckt.
+const COMBO_INDENT = '  ';
 const UNPRINTABLE = '(nicht druckbar)';
 
 // Lieferung: zwei Exemplare (ADR 0008), zuerst das fuer die Station.
@@ -128,34 +130,85 @@ function header(
   return lines;
 }
 
+type Position = OrderDetail['positions'][number];
+type ComboGroup = OrderDetail['combo_groups'][number];
+
+// Positionen in Reihenfolge; eine Kombi steht als Block an der Stelle ihrer ersten Position, ihre uebrigen Positionen
+// erscheinen nur dort.
 function positionLines(order: OrderDetail): ReceiptLine[] {
+  const groupOf = new Map<number, ComboGroup>();
+  for (const group of order.combo_groups) {
+    for (const part of group.positions) groupOf.set(part.position_no, group);
+  }
+  const byNo = new Map(order.positions.map((position) => [position.position_no, position]));
   const lines: ReceiptLine[] = [];
   for (const position of order.positions) {
-    const name =
-      position.variant_name === null
-        ? shown(position.item_name)
-        : `${shown(position.item_name)}, ${shown(position.variant_name)}`;
-    const title = position.item_number === null ? name : `${position.item_number} ${name}`;
-    for (const text of withAmount(
-      `${position.quantity}x `,
-      title,
-      euros(position.line_total_cents),
-    )) {
-      lines.push(textLine(text, 'tall', true));
+    const group = groupOf.get(position.position_no);
+    if (group === undefined) {
+      lines.push(...dishLines(position, '', euros(position.line_total_cents)));
+    } else if (group.positions[0]?.position_no === position.position_no) {
+      lines.push(...comboLines(group, byNo));
     }
-    const details = [
-      ...offerDetail(position),
-      ...position.choices.map((choice) =>
-        hanging(`${DETAIL_INDENT}${shown(choice.group)}: `, shown(choice.name)),
-      ),
-      ...position.options.map((option) => hanging(`${DETAIL_INDENT}+ `, shown(option.name))),
-      ...position.removals.map((removal) =>
-        hanging(`${DETAIL_INDENT}- `, `ohne ${shown(removal.name)}`),
-      ),
-      ...(position.note === null ? [] : [hanging(`${DETAIL_INDENT}Notiz: `, shown(position.note))]),
-    ];
-    for (const text of details.flat()) lines.push(normal(text));
   }
+  return lines;
+}
+
+// Kombi-Zeile mit eingefrorenem Namen und Kombipreis, darunter eingerueckt die Bestandteile. Ein Bestandteil traegt
+// rechts nur `on_top_cents` vom Server (was zum Anteil obendrauf kommt), nichts bei 0. So ergeben die Betraege des Bons
+// zusammen den Warenwert, ohne dass hier gerechnet wird. Der Name bricht um wie ein Angebotsname, der Preis steht in der
+// ersten Zeile.
+function comboLines(group: ComboGroup, byNo: ReadonlyMap<number, Position>): ReceiptLine[] {
+  const lines = withAmount('Kombi ', shown(group.name), euros(group.combo_price_cents)).map(
+    (text) => textLine(text, 'tall', true),
+  );
+  for (const part of group.positions) {
+    const position = byNo.get(part.position_no);
+    // Das Lese-Schema bindet jede Position der Gruppe an eine Position des Details.
+    if (position === undefined) throw new Error('receipt: combo position missing');
+    const onTop = part.on_top_cents > 0 ? `+${euros(part.on_top_cents)}` : null;
+    lines.push(...dishLines(position, COMBO_INDENT, onTop));
+  }
+  return lines;
+}
+
+// Kopf einer Position: Menge, Nummer, Name und Groesse, rechts der Betrag. Die Groesse („32 cm“) bleibt eine Einheit:
+// Passt sie nicht hinter den Namen, steht sie geschlossen in der Folgezeile.
+function dishHead(position: Position, prefix: string, amount: string | null): string[] {
+  const named =
+    position.item_number === null
+      ? shown(position.item_name)
+      : `${position.item_number} ${shown(position.item_name)}`;
+  const lay = (title: string): string[] =>
+    amount === null ? hanging(prefix, title) : withAmount(prefix, title, amount);
+  if (position.variant_name === null) return lay(named);
+  const variant = shown(position.variant_name);
+  const together = lay(`${named}, ${variant}`);
+  const printable = toPrintableText(variant).trim();
+  return together.some((line) => line.includes(printable))
+    ? together
+    : lay(`${named},
+${variant}`);
+}
+
+function dishLines(position: Position, indent: string, amount: string | null): ReceiptLine[] {
+  const prefix = `${indent}${position.quantity}x `;
+  const lines = dishHead(position, prefix, amount).map((text) => textLine(text, 'tall', true));
+  const detail = `${indent}${DETAIL_INDENT}`;
+  const details = [
+    ...offerDetail(position),
+    ...position.choices.map((choice) =>
+      hanging(`${detail}${shown(choice.group)}: `, shown(choice.name)),
+    ),
+    ...position.options.map((option) =>
+      hanging(
+        `${detail}+ `,
+        option.included === true ? `${shown(option.name)} (inkl.)` : shown(option.name),
+      ),
+    ),
+    ...position.removals.map((removal) => hanging(`${detail}- `, `ohne ${shown(removal.name)}`)),
+    ...(position.note === null ? [] : [hanging(`${detail}Notiz: `, shown(position.note))]),
+  ];
+  for (const text of details.flat()) lines.push(normal(text));
   return lines;
 }
 
@@ -164,7 +217,7 @@ function positionLines(order: OrderDetail): ReceiptLine[] {
 // Kartenpreis als Hinweis (ADR 0065 Punkt 4). Ein Wechsel auf eine Nachlasszeile bliebe eine Aenderung nur an dieser
 // Stelle, denn beide Darstellungen lassen sich aus der Position ableiten. Der Kartenpreis wird nie getrennt: Passt die
 // ganze Angabe nicht in eine Zeile, steht er als eigene Folgezeile da.
-function offerDetail(position: OrderDetail['positions'][number]): string[][] {
+function offerDetail(position: Position): string[][] {
   const { offer } = position;
   if (offer === null) return [];
   const prefix = `${DETAIL_INDENT}Angebot `;
