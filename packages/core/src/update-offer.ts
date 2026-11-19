@@ -4,6 +4,7 @@ import {
   OfferUpdatedPayloadSchema,
   UpdateOfferInputSchema,
   type OfferItemRole,
+  type OfferKind,
   type OfferUpdatedPayload,
   type OrderType,
   type UpdateOfferInput,
@@ -71,6 +72,8 @@ export type UpdateOfferResult =
     };
 
 type Rejection = Exclude<UpdateOfferResult, { readonly ok: true }>;
+
+const DAILY_PRICE: OfferKind = 'daily_price';
 
 const NOT_FOUND: Rejection = { ok: false, error: 'not_found' };
 const REUSED: Rejection = { ok: false, error: 'idempotency_key_reused' };
@@ -158,14 +161,16 @@ function repeatAnswer(
 }
 
 // Art der Auswahl ohne Sperre: Kategorie und Groesse aendern sich nie, und ein entferntes Angebot kommt nie zurueck.
-// Gesperrt und erneut geprueft wird nach den Karten-Sperren.
+// Gesperrt und erneut geprueft wird nach den Karten-Sperren. Nur Tagespreise: Eine Kombi hat Bestandteile statt
+// Eintraegen und aendert sich ueber `updateComboOffer`; hier ist sie `not_found`. Die Art aendert sich nie (Migration
+// 0043 erlaubt kein Aendern von `kind`).
 async function selectionOf(
   tx: Tx,
   offerId: string,
 ): Promise<{ readonly category_id: string | null } | undefined> {
   const res = await tx.execute<{ category_id: string | null }>(sql`
     select category_id from offers
-     where tenant_id = ${TENANT} and id = ${offerId} and archived_at is null
+     where tenant_id = ${TENANT} and id = ${offerId} and kind = ${DAILY_PRICE} and archived_at is null
   `);
   return res.rows[0];
 }
@@ -173,7 +178,7 @@ async function selectionOf(
 async function lockOffer(tx: Tx, offerId: string): Promise<LockedOffer | undefined> {
   const res = await tx.execute<LockedOffer>(sql`
     select id, name, price_cents, weekdays, holidays, order_types, archived_at from offers
-     where tenant_id = ${TENANT} and id = ${offerId}
+     where tenant_id = ${TENANT} and id = ${offerId} and kind = ${DAILY_PRICE}
        for no key update
   `);
   return res.rows[0];

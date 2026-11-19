@@ -94,6 +94,12 @@ Mitzunehmen aus der Prüfung von Schritt 1:
 - Kern: `normalizedName` in `combo-pricing.ts` durch `normalizeToppingName` aus `@fluvo/schemas` ersetzen.
 - Betrieb: Nach einem Wechsel des Datenbank-Images `ALTER COLLATION "und-x-icu" REFRESH VERSION` in die Upgrade-Anleitung.
 
+Mitzunehmen aus der Prüfung von Schritt 5:
+
+- Inhaber-Pflege: warnen, wenn weniger Belag-Namen als inklusive Zahl hinterlegt sind oder Namen bei Zahl 0 stehen; `components_changed` im Protokoll anzeigen; Kombis in der Inhaber-Liste lesen.
+- Routen: `ComboRejectionResponseSchema` in `packages/schemas`; Kombi-Fehlercodes ausdrücklich listen statt vom Tagespreis abzuleiten.
+- Tests: Nebenläufigkeits-Helfer soll einen frühen Fehler des zweiten Befehls sofort zeigen; „gleiche Belag-Namen anders geschrieben = Wiederholung“ auch beim Ändern.
+
 Mitzunehmen aus der Prüfung von Schritt 4:
 
 - Schritt 6: Vorschläge nur für Personal rechnen (wählen darf vorerst nur das Personal), nicht für öffentliche Kanäle. Laufzeit begrenzen: im Extremfall (20 Kombis à 20 Stücke, 50 Positionen × Menge 99) dauert der Vorschlag rund 5 s — Zahl der Kombis bzw. Plätze deckeln oder Zeitbudget, mit Test.

@@ -112,7 +112,29 @@ export {
   normalizeToppingName,
   OfferComboIncludedToppingSchema,
   type OfferComboIncludedTopping,
+  MAX_COMBO_PIECES,
+  ComboPartSchema,
+  type ComboPart,
+  ComboOfferSchema,
+  type ComboOffer,
 } from './offer-combo.js';
+// Kombi-Angebote pflegen (ADR 0065, Nachtrag 2026-11-19)
+export {
+  MAX_INCLUDED_TOPPINGS,
+  ComboToppingInputNameSchema,
+  ComboComponentInputSchema,
+  type ComboComponentInput,
+  CreateComboOfferInputSchema,
+  type CreateComboOfferInput,
+  UpdateComboOfferInputSchema,
+  type UpdateComboOfferInput,
+  ComboComponentPayloadSchema,
+  type ComboComponentPayload,
+  ComboOfferCreatedPayloadSchema,
+  type ComboOfferCreatedPayload,
+  ComboOfferUpdatedPayloadSchema,
+  type ComboOfferUpdatedPayload,
+} from './offer-combo-commands.js';
 export {
   // Die Seite „Angebote“ begrenzt das Namensfeld und die Zahl der Einträge und baut die Auswahl in derselben Form.
   MAX_OFFER_NAME_LENGTH,

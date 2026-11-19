@@ -1,3 +1,4 @@
+import type { ComboOffer, ComboPart } from '@fluvo/schemas';
 import { describe, expect, it } from 'vitest';
 // Reine Zuordnung und Vorschlag fuer Kombi-Angebote (ADR 0065 Punkte 5 und 6, Nachtrag 2026-11-19): ob eine gewaehlte
 // Zuordnung von Positionen eine Kombi erfuellt, was die Kombi auf diese Positionen bringt und welche Kombis die
@@ -13,8 +14,6 @@ import {
   priceCombo,
   suggestCombos,
   type ComboDay,
-  type ComboOffer,
-  type ComboPart,
   type ComboPiece,
   type ComboPosition,
 } from '../src/combo-match.js';
@@ -74,8 +73,9 @@ function pizzas(count: number, toppings = NO_TOPPINGS): ComboPart {
     category_id: PIZZA,
     size_id: SIZE_32,
     items: [],
-    count,
-    included_toppings: toppings,
+    quantity: count,
+    included_topping_count: toppings.count,
+    included_toppings: toppings.names,
   };
 }
 
@@ -84,8 +84,9 @@ function dish(target: OfferTarget, count = 1): ComboPart {
     category_id: null,
     size_id: null,
     items: [{ item_id: target.item_id, size_id: null, role: 'include', archived_at: null }],
-    count,
-    included_toppings: NO_TOPPINGS,
+    quantity: count,
+    included_topping_count: NO_TOPPINGS.count,
+    included_toppings: NO_TOPPINGS.names,
   };
 }
 
