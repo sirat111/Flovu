@@ -28,7 +28,7 @@ Bauannahmen aus AP-175, von Sirat nicht widersprochen, aber nicht ausdrücklich 
 
 1. **Angebote gehören dem Kern, nicht einem Modul.** Tabellen in `packages/db`, Schemas in `packages/schemas`, Auflösung und Rechnung in `packages/core`. Begründung: Briefing §3 und §5.1 ordnen Speisekarte und Preise dem Kern zu; Module sind Sichten (§2 [FEST 2]). Ein Modul `promotions` könnte den Preis in `createOrder` nicht synchron bestimmen, ohne dass der Kern ein Modul importiert (Regel 2), und ein Event-Abnehmer käme zu spät. Angebote sind Teil der einen Karte (Regel 9): Annahme, KI und Website lesen sie über dieselbe API, der Voice-Prompt höchstens als Cache.
 
-2. **Stammdaten (Klasse c, je Restaurant, ADR 0019).** Ein Angebot hat Name, Art (`daily_price` | `combo`), Geltung (Wochentage als Menge, dazu „Feiertag“ erst mit S7), erlaubte Bestellarten, aktiv/aus, `archived_at`. Entfernen heißt archivieren, gelöscht wird nichts. Jede neue Tabelle trägt `tenant_id`, RLS mit FORCE und Policy in derselben Migration, zusammengesetzte FKs auf `(tenant_id, …)`, Zwei-Tenant-Test. Schreiben nur Rolle Inhaber; jede Änderung als Protokoll-Ereignis nur mit IDs (Muster `menu_item.*`, ADR 0052).
+2. **Stammdaten (Klasse c, je Restaurant, ADR 0019).** Ein Angebot hat Name, Art (`daily_price` | `combo`), Geltung (Wochentage als Menge, dazu das Merkmal `holidays` für eingetragene Feiertage, siehe „Feiertage“), erlaubte Bestellarten, aktiv/aus, `archived_at`. Entfernen heißt archivieren, gelöscht wird nichts. Jede neue Tabelle trägt `tenant_id`, RLS mit FORCE und Policy in derselben Migration, zusammengesetzte FKs auf `(tenant_id, …)`, Zwei-Tenant-Test. Schreiben nur Rolle Inhaber; jede Änderung als Protokoll-Ereignis nur mit IDs (Muster `menu_item.*`, ADR 0052).
    - **Auswahl beim Tagespreis als Regel, nicht als Liste von Varianten:** Kategorie + Kategorie-Größe (ADR 0054) mit ausgeschlossenen Gerichten, oder einzelne Gerichte (je Gericht dessen Varianten). Folge: Ein später angelegtes Gericht der Kategorie ist automatisch im Angebot. Das muss die Inhaber-Seite sagen.
    - **Einschränkung nur nach Bestellart, nie nach Kanal.** Ein Angebot „nur am Telefon“ oder „nur online“ verstieße gegen Regel 3 (der Kern kennt keine Kanäle) und ist mit diesem ADR nicht möglich.
 
@@ -54,7 +54,7 @@ Bauannahmen aus AP-175, von Sirat nicht widersprochen, aber nicht ausdrücklich 
 
 9. **Keine neuen beweglichen Teile.** Kein Dienst, keine Abhängigkeit, kein Job, kein externer Anbieter. Neu sind Tabellen, Spalten, eine Funktion in der Rechnung und Protokoll-Ereignisse.
 
-## Feiertage — Variante B gewählt, Bau mit S7
+## Feiertage — Variante B gewählt, Form entschieden
 
 „Sonntag“ ist ein Wochentag und braucht nichts Neues. „Feiertag“ braucht eine Quelle. Heute gibt es `closures` mit `kind = 'feiertag'`; dieser Eintrag **schließt** den Tag (FA-18) und taugt nicht für „geöffnet, mit Feiertagspreis“.
 
@@ -65,12 +65,12 @@ Bauannahmen aus AP-175, von Sirat nicht widersprochen, aber nicht ausdrücklich 
 | **C · Liste aus A als Vorschlag, Inhaber bestätigt oder ergänzt je Jahr** | wenig Pflege, trotzdem Kontrolle | zwei Wege, mehr Oberfläche und Tests; trägt die Nachteile von A teilweise mit |
 | ~~D · Externer Feiertags-Dienst~~ | immer aktuell | neuer Unterauftragsverarbeiter und Netzabhängigkeit in der Rechnung; widerspricht Regel 10 und Prüfliste Punkt 8 — verworfen |
 
-Für B und C ist offen, ob ein eigener Datumseintrag „Feiertag (geöffnet)“ neben `closures` entsteht oder `closures` eine geöffnete Art bekommt (eigener Entwurf mit S7). Welcher Tag als Feiertag zählt, folgt Punkt 5 (Geschäftstag).
+**Form (Sirat, 2026-11-18):** eine eigene Tabelle `offer_holidays` je Restaurant (Datum, freiwillige Bezeichnung) neben den Schließtagen; `closures` bedeutet weiter „geschlossen“ und bleibt unverändert. Das Angebot trägt das Merkmal `holidays` und gilt am Wochentag **oder** an einem eingetragenen Feiertag. Ein Feiertag kommt nur dazu und schaltet kein Wochentags-Angebot ab. Feiertage pflegt nur der Inhaber auf der Seite der Angebote. Maßgeblich ist der Geschäftstag der Bestellung (Punkt 5); angelegte Bestellungen bleiben eingefroren (Punkt 4), ein später eingetragener oder entfernter Feiertag erreicht sie nicht. Technische Grenze: Eintrag höchstens zwei Jahre im Voraus.
 
 ## Offen — Fragen an Sirat (S) und die Steuerberaterin (StB)
 
 - **F1:** beantwortet — Geschäftstag (Sirat, 2026-11-17).
-- **F2:** beantwortet — Variante B, der Inhaber trägt die Tage ein (Sirat, 2026-11-17). Offen bleibt für S7 nur die Form des Eintrags.
+- **F2:** beantwortet — Variante B, der Inhaber trägt die Tage ein (Sirat, 2026-11-17); Form des Eintrags entschieden (Sirat, 2026-11-18, siehe „Feiertage“).
 - **F3 (S, vor S4):** Kombi-Details: Welche Beläge zählen zu „höchstens 4“, was kostet der fünfte, kommen weitere Extras auf einen Bestandteil obendrauf, und wirkt der „Ohne“-Ausgleich innerhalb einer Kombi?
 - **F4 (StB, vor S4):** Darf der Kombi-Preis im Verhältnis der Einzelverkaufspreise auf Speisen (7 %/19 % je Bestellart) und Getränke (19 %) verteilt werden, und muss die Verteilung je Beleg gespeichert und ausgewiesen werden?
 - **F5 (StB, zu Q82/Q2):** Genügt beim Tagespreis der Angebotspreis als Einzelpreis, oder ist er in Beleg und DSFinV-K als Kartenpreis mit Nachlasszeile zu führen?
