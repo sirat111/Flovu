@@ -8,7 +8,7 @@ import {
   type OrderLinesError,
   type RejectedGoods,
 } from '@fluvo/schemas';
-import { dailyPriceFor, type OfferPricing } from './offer-pricing.js';
+import { dailyPriceFor, type OfferPricing, type OfferTarget } from './offer-pricing.js';
 import {
   compareOptions,
   type OrderLineInput,
@@ -174,8 +174,13 @@ async function resolveLineRemovals(
   return removals;
 }
 
+// Eine Zeile aus der Karte traegt immer, wonach ein Angebot sie auswaehlt; nur so kann eine Kombi sie nehmen.
+export interface ResolvedOrderLine extends OrderLineInput {
+  readonly target: OfferTarget;
+}
+
 export type OrderLinesResult =
-  | { readonly ok: true; readonly lines: readonly OrderLineInput[] }
+  | { readonly ok: true; readonly lines: readonly ResolvedOrderLine[] }
   // Mit Stelle (0-basiert) der ersten abgelehnten Position, damit die Annahme sie markieren kann.
   | RejectedGoods;
 
@@ -186,7 +191,7 @@ export async function resolveOrderLines(
 ): Promise<OrderLinesResult> {
   // Ueber `v.item_id` gebunden: eine Variante eines anderen Artikels ist wie unbekannt. Fremde IDs sind
   // per RLS unsichtbar, also ebenfalls `not_found`.
-  const lines: OrderLineInput[] = [];
+  const lines: ResolvedOrderLine[] = [];
   // Die aktiven Wahlgruppen aller Gerichte einmal je Bestellung, nicht je Position (ADR 0055).
   const itemIds = [...new Set(items.map((position) => position.item_id))];
   const groupRows =
@@ -256,15 +261,13 @@ export async function resolveOrderLines(
     }
 
     const listPriceCents = Number(row.price_cents);
-    const daily = dailyPriceFor(
-      {
-        item_id: position.item_id,
-        category_id: row.category_id,
-        size_id: row.size_id,
-        price_cents: listPriceCents,
-      },
-      pricing,
-    );
+    const target: OfferTarget = {
+      item_id: position.item_id,
+      category_id: row.category_id,
+      size_id: row.size_id,
+      price_cents: listPriceCents,
+    };
+    const daily = dailyPriceFor(target, pricing);
 
     lines.push({
       item_name: row.item_name,
@@ -278,6 +281,7 @@ export async function resolveOrderLines(
       ...(options !== undefined ? { options } : {}),
       ...(removals !== undefined ? { removals } : {}),
       ...(daily.kind === 'offer' ? { offer: daily.offer } : {}),
+      target,
     });
   }
   return { ok: true, lines };

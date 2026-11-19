@@ -6,7 +6,7 @@ import {
   type OrderQuoteDraft,
 } from '@fluvo/schemas';
 import { resolveAmendLines, type AmendLineRequest } from './amend-lines.js';
-import { previewOrder, type OrderPreview } from './preview-order.js';
+import { previewOrderWith, type OrderPreview, type PreviewOptions } from './preview-order.js';
 import { TENANT } from './sql-helpers.js';
 
 // Vorschau beim Aendern einer Bestellung (ADR 0022, Nachtrag 2026-11-13): dieselbe Rechnung wie die Vorschau der
@@ -26,6 +26,7 @@ export async function previewAmendment(
   draft: OrderQuoteDraft,
   amend: AmendPreviewContext,
   now: Date,
+  options: PreviewOptions = {},
 ): Promise<AmendmentPreview> {
   const context = AmendPreviewContextSchema.safeParse(amend);
   if (!context.success) return { ok: false, error: 'invalid_input' };
@@ -55,12 +56,19 @@ export async function previewAmendment(
   // also die nach der Aenderung (ADR 0065 Punkt 5). Den Tag, den die Rechnung aus der Uhr bestimmt, nutzen die Waren
   // deshalb nicht; die Quelle unten reicht sie fertig herein. Die Vorschau rechnet mit der Bestellart des Entwurfs;
   // beim Speichern entscheidet der Server mit der dann gesendeten Bestellart.
+  const businessDate = BusinessDateSchema.parse(order.business_date);
   const goods = await resolveAmendLines(tx, orderId, expected, requests, {
-    business_date: BusinessDateSchema.parse(order.business_date),
+    business_date: businessDate,
     order_type: draft.order_type,
   });
   if (!goods.ok && goods.error === 'carried_position_missing') {
     return { ok: false, error: 'invalid_input' };
   }
-  return { ok: true, preview: await previewOrder(tx, draft, now, async () => goods) };
+  return {
+    ok: true,
+    preview: await previewOrderWith(tx, draft, now, options, {
+      goods,
+      business_date: businessDate,
+    }),
+  };
 }

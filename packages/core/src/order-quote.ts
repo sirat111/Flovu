@@ -117,8 +117,11 @@ function charge(order: FrozenOrder): Charge {
   return { computed_total_cents: order.total_cents, exceeds_limits: exceedsOrderLimits(order) };
 }
 
-// Die eingefrorenen Waren einer Rechnung oder die erste abgelehnte Position.
-export type QuotedGoods = { readonly ok: true; readonly order: FrozenOrder } | RejectedGoods;
+// Die eingefrorenen Waren einer Rechnung oder die erste abgelehnte Position. `is_holiday`: ob der Geschaeftstag, an dem
+// die Waren bepreist wurden, ein eingetragener Feiertag ist (ADR 0065, Variante B), einmal mit den Tagespreisen
+// gelesen; die Kombi-Vorschlaege der Vorschau nutzen denselben Wert.
+export type QuotedGoods =
+  { readonly ok: true; readonly order: FrozenOrder; readonly is_holiday: boolean } | RejectedGoods;
 
 // Woher die Waren der Rechnung kommen. Beim Anlegen immer aus der Karte; beim Aendern teils aus den eingefrorenen
 // Zeilen der Bestellung (ADR 0022). Je Position der Eingabe genau eine Zeile in derselben Reihenfolge. `on`: der
@@ -132,7 +135,9 @@ export type QuotedGoodsSource = (
 const goodsFromMenu: QuotedGoodsSource = async (tx, items, on) => {
   const offers = await readDailyPriceOffers(tx, on.business_date);
   const lines = await resolveOrderLines(tx, items, { ...offers, on });
-  return lines.ok ? { ok: true, order: freezeOrderLines(lines.lines) } : lines;
+  return lines.ok
+    ? { ok: true, order: freezeOrderLines(lines.lines), is_holiday: offers.is_holiday }
+    : lines;
 };
 
 // Warenteil ohne Summe, wenn die Zone fehlt oder abgelehnt ist.
@@ -186,7 +191,7 @@ export type QuotedOrder = { readonly quote: OrderQuote; readonly goods: QuotedGo
 
 // `businessDate`: der Geschaeftstag der Bestellung, nach dem ein Tagespreis gilt (ADR 0065 Punkt 5). Der Aufrufer
 // bestimmt ihn genau einmal und nutzt denselben Wert fuer alles Weitere: `createOrder` fuer das Tor des
-// Tagesabschlusses und `orders.business_date`, `quoteOrder` fuer die Vorschau.
+// Tagesabschlusses und `orders.business_date`, die Vorschau (`previewOrder`) fuer die Kombi-Vorschlaege.
 export async function quoteOrderGoods(
   tx: Tx,
   draft: OrderQuoteDraft,

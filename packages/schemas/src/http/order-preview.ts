@@ -12,7 +12,9 @@ import {
 import { BusinessDateSchema } from '../business-date.js';
 import { DeliveryAddressSchema } from '../delivery-address.js';
 import { DeliveryZoneSchema } from '../delivery-zone.js';
-import { NonNegativeCentsSchema } from '../money.js';
+import { NonNegativeCentsSchema, PositiveCentsSchema } from '../money.js';
+import { OfferObjectSchema } from '../offer.js';
+import { MAX_COMBO_PIECES, MAX_COMBO_SUGGESTIONS } from '../offer-combo.js';
 import {
   OfferSnapshotSchema,
   OrderItemSchema,
@@ -503,6 +505,73 @@ export const PreviewManualTotalSchema = z
   .strict();
 export type PreviewManualTotal = z.infer<typeof PreviewManualTotalSchema>;
 
+function isAscending(values: readonly number[]): boolean {
+  return values.every((value, at) => {
+    const previous = values[at - 1];
+    return previous === undefined || previous <= value;
+  });
+}
+
+// Ein Kombi-Vorschlag (ADR 0065 Punkt 6): nur ein Hinweis fuer die Annahme, er aendert keinen Preis; gewaehlt wird
+// eine Kombi ausdruecklich. `item_indexes`: je Stueck der Kombi die Stelle (0-basiert) der Position in der Rechnung,
+// aufsteigend; eine Position steht so oft darin, wie die Kombi Stuecke von ihr nimmt. `needs_split`: Eine benutzte
+// Position hat Menge > 1 und muss vor der Wahl aufgeteilt werden. `combo_total_cents`: was diese Stuecke mit Kombi
+// kosten (Kombipreis plus Wahl, bezahlte Belaege und Extras, minus Ausgleich); `regular_total_cents`: was sie ohne
+// Kombi kosten (mit Tagespreis); `saving_cents` die Differenz, immer positiv.
+export const ComboSuggestionSchema = z
+  .object({
+    offer_id: OfferObjectSchema.shape.id,
+    name: OfferObjectSchema.shape.name,
+    item_indexes: z
+      .array(
+        z
+          .number()
+          .int()
+          .nonnegative()
+          .max(MAX_ORDER_POSITIONS - 1),
+      )
+      .min(1)
+      .max(MAX_COMBO_PIECES)
+      .readonly(),
+    needs_split: z.boolean(),
+    combo_total_cents: NonNegativeCentsSchema,
+    regular_total_cents: NonNegativeCentsSchema,
+    saving_cents: PositiveCentsSchema,
+  })
+  .strict()
+  .refine((s) => isAscending(s.item_indexes), {
+    message: 'positions out of order',
+    path: ['item_indexes'],
+  })
+  .refine((s) => s.regular_total_cents - s.combo_total_cents === s.saving_cents, {
+    message: 'saving is not the difference of the totals',
+    path: ['saving_cents'],
+  });
+export type ComboSuggestion = z.infer<typeof ComboSuggestionSchema>;
+
+// Die Vorschlaege muessen zu den Positionen der Rechnung passen: nur bei bepreisten Waren, jede Stelle eine Position,
+// von keiner mehr Stuecke als ihre Menge, und `needs_split` genau dann, wenn eine benutzte Position Menge > 1 hat.
+function suggestionMismatch(
+  suggestions: readonly ComboSuggestion[],
+  goods: OrderQuote['goods'],
+): string | null {
+  if (suggestions.length === 0) return null;
+  if (!goods.ok) return 'combo suggestion next to a rejected position';
+  const used = new Map<number, number>();
+  for (const suggestion of suggestions) {
+    for (const index of suggestion.item_indexes) used.set(index, (used.get(index) ?? 0) + 1);
+    const lines = suggestion.item_indexes.map((index) => goods.lines[index]);
+    if (lines.some((line) => line === undefined)) return 'combo suggestion for an unknown position';
+    if (suggestion.needs_split !== lines.some((line) => line?.quantity !== 1)) {
+      return 'split flag does not match the positions';
+    }
+  }
+  for (const [index, pieces] of used) {
+    if (pieces > (goods.lines[index]?.quantity ?? 0)) return 'more pieces than the position has';
+  }
+  return null;
+}
+
 // Das Urteil muss zur Rechnung passen, sonst widerspraeche die Antwort sich selbst (z. B. „angenommen"
 // ohne Summe). Geprueft werden nur notwendige Bedingungen — die Rechenregeln selbst stehen allein im
 // Kern (`createOrderVerdict`).
@@ -517,8 +586,15 @@ export const OrderPreviewResponseSchema = z
     contact_name_expected: z.boolean(),
     manual_total: PreviewManualTotalSchema.nullable(),
     time: OrderTimeChoiceSchema,
+    combo_suggestions: z.array(ComboSuggestionSchema).max(MAX_COMBO_SUGGESTIONS).readonly(),
   })
   .strict()
+  .superRefine(({ quote, combo_suggestions: suggestions }, ctx) => {
+    const problem = suggestionMismatch(suggestions, quote.goods);
+    if (problem !== null) {
+      ctx.addIssue({ code: 'custom', path: ['combo_suggestions'], message: problem });
+    }
+  })
   .superRefine(({ quote, verdict, manual_total: manualTotal }, ctx) => {
     const mismatch = (message: string) =>
       ctx.addIssue({ code: 'custom', path: ['verdict'], message });

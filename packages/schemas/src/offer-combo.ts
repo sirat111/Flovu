@@ -80,6 +80,10 @@ export type OfferComboIncludedTopping = z.infer<typeof OfferComboIncludedTopping
 // und Zuordnung; sie haelt die Zuordnung klein.
 export const MAX_COMBO_PIECES = 20;
 
+// Hoechstens so viele Kombi-Vorschlaege nennt die Vorschau je Bestellung; haelt die Rechnung auch bei grossen Mengen
+// kurz.
+export const MAX_COMBO_SUGGESTIONS = 10;
+
 // Ein Bestandteil, wie die Rechnung ihn liest: Stueckzahl, inklusive Belaege je Stueck, die Auswahl in der Form des
 // Tagespreises und die Namen der inklusiven Belaege. Nur nicht entfernte Zeilen.
 export const ComboPartSchema = OfferComboComponentObjectSchema.pick({

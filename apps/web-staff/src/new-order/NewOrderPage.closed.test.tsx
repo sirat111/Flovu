@@ -140,6 +140,7 @@ function closedAnswer(
     },
     verdict: { ok: false, error: 'closed' },
     contact_name_expected: true,
+    combo_suggestions: [],
     time: {
       now: { open: false, reopens_at: reopensAt },
       raster_minutes: [],
@@ -162,6 +163,7 @@ function openAnswer(draft: OrderQuoteDraft): PreviewOrderResult {
       },
       verdict: { ok: true },
       contact_name_expected: true,
+      combo_suggestions: [],
       time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
       manual_total: null,
     });
@@ -179,6 +181,7 @@ function openAnswer(draft: OrderQuoteDraft): PreviewOrderResult {
           },
           verdict: { ok: false, incomplete: 'delivery_place_missing' },
           contact_name_expected: true,
+          combo_suggestions: [],
           time: {
             now: { open: true },
             raster_minutes: [],
@@ -211,6 +214,7 @@ function openAnswer(draft: OrderQuoteDraft): PreviewOrderResult {
           },
           verdict: { ok: true },
           contact_name_expected: true,
+          combo_suggestions: [],
           time: {
             now: { open: true },
             raster_minutes: [],

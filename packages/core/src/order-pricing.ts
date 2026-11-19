@@ -9,6 +9,7 @@ import {
   type RemovalSnapshot,
   type TaxRate,
 } from '@fluvo/schemas';
+import type { OfferTarget } from './offer-pricing.js';
 import { includedTax, priceLine } from './price.js';
 
 // Einfrieren der Positionen: Artikeltext, Variante, Einzelpreis und Steuersatz werden zum
@@ -54,6 +55,11 @@ export interface OrderLineInput {
   readonly options?: readonly OrderLineOption[];
   readonly removals?: readonly OrderLineRemoval[];
   readonly offer?: OrderLineOffer;
+  // Wonach ein Angebot die Position auswaehlt (Gericht, Kategorie, Kategorie-Groesse, Kartenpreis), so wie
+  // `resolveOrderLines` die Variante aus der Karte gelesen hat: an jeder Zeile aus der Karte (`ResolvedOrderLine`), nie
+  // an uebernommenen. Darum nimmt eine Kombi beim Aendern nur neue Positionen. Wird nie gespeichert und steht in keinem
+  // Beleg.
+  readonly target?: OfferTarget;
 }
 
 export interface FrozenOrderLine extends OrderLineInput {

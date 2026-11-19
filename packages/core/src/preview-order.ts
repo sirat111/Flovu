@@ -1,20 +1,24 @@
 import { sql, type Tx } from '@fluvo/db';
 import {
   isAwaitingPlace,
+  type Actor,
+  type BusinessDate,
   type OrderPreviewResponse,
   type OrderQuote,
   type OrderQuoteDraft,
 } from '@fluvo/schemas';
+import { comboSuggestionsFor } from './combo-suggestions.js';
 import { expectsContactName } from './contact-name-rule.js';
 import { readOpeningRules, resolveOpeningState } from './opening-state.js';
 import {
   createOrderVerdict,
-  quoteOrder,
+  quoteOrderGoods,
   type CreateOrderVerdict,
-  type QuotedGoodsSource,
+  type QuotedGoods,
 } from './order-quote.js';
 import {
   isOnRaster,
+  orderBusinessDateOf,
   rasterOf,
   rasterValues,
   requestedInstantOf,
@@ -99,15 +103,37 @@ async function requestedStateOf(
   );
 }
 
+// `actor`: wer fragt, aus der Sitzung, nie aus dem Body; nur dem Personal schlaegt die Vorschau Kombis vor, ohne
+// Akteur niemandem.
+export interface PreviewOptions {
+  readonly actor?: Actor;
+}
+
+// Beim Aendern (`previewAmendment`): die Waren aus Karte und eingefrorenen Zeilen und der gespeicherte Geschaeftstag
+// der Bestellung. Nur innerhalb des Kerns; von aussen gibt es dafuer `previewAmendment`.
+export interface AmendedGoods {
+  readonly goods: QuotedGoods;
+  readonly business_date: BusinessDate;
+}
+
 // Nur als einziger Aufruf einer eigenen Transaktion verwenden: sie wird hier auf „nur lesen" gestellt,
 // danach scheitert jedes Schreiben in derselben Transaktion.
-// `goodsOf`: woher die Waren kommen; ohne Angabe aus der Karte. Nur die Vorschau beim Aendern reicht eine eigene
-// Quelle herein (`previewAmendment`).
-export async function previewOrder(
+export function previewOrder(
   tx: Tx,
   draft: OrderQuoteDraft,
   now: Date,
-  goodsOf?: QuotedGoodsSource,
+  options: PreviewOptions = {},
+): Promise<OrderPreview> {
+  return previewOrderWith(tx, draft, now, options);
+}
+
+// Wie `previewOrder`; mit `amended` kommen die Waren nicht aus der Karte.
+export async function previewOrderWith(
+  tx: Tx,
+  draft: OrderQuoteDraft,
+  now: Date,
+  options: PreviewOptions,
+  amended?: AmendedGoods,
 ): Promise<OrderPreview> {
   // Die Datenbank selbst verbietet in dieser Transaktion jedes Schreiben (25006), nicht nur der Code.
   await tx.execute(sql`set transaction read only`);
@@ -121,16 +147,23 @@ export async function previewOrder(
   if (tenant === undefined) {
     throw new Error('previewOrder: Tenant-Einstellungen nicht lesbar (kein Tenant-Kontext?)');
   }
-  const quote = await quoteOrder(
+  // Derselbe Geschaeftstag wie in `quoteOrder` und `createOrder` (ADR 0065 Punkt 5).
+  const schedule = requestedScheduleOf(draft.requested_time, tenant.timezone, now);
+  const businessDate = orderBusinessDateOf(
+    schedule,
+    tenant.timezone,
+    now,
+    tenant.business_day_cutoff,
+  );
+  const { quote, goods } = await quoteOrderGoods(
     tx,
     draft,
     tenant.timezone,
     now,
-    tenant.business_day_cutoff,
-    goodsOf,
+    businessDate,
+    amended === undefined ? undefined : async () => amended.goods,
   );
   // Wer den Gesamtpreis setzen darf, entscheidet die Route (nur Sitzungen einer Person).
-  const schedule = requestedScheduleOf(draft.requested_time, tenant.timezone, now);
   const verdict = createOrderVerdict(quote, {
     ...(draft.manual_total_cents === undefined
       ? {}
@@ -150,5 +183,12 @@ export async function previewOrder(
       preselected_minutes: suggested !== null && isOnRaster(raster, suggested) ? suggested : null,
       requested: await requestedStateOf(tx, draft, tenant, now),
     },
+    // Beim Aendern gilt der gespeicherte Geschaeftstag der Bestellung; uebernommene Positionen haben keinen Kartenbezug
+    // und kommen darum nicht in Frage.
+    combo_suggestions: await comboSuggestionsFor(tx, {
+      actor: options.actor,
+      goods,
+      on: { business_date: amended?.business_date ?? businessDate, order_type: draft.order_type },
+    }),
   };
 }

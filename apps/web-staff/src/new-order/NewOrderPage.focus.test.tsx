@@ -122,6 +122,7 @@ function answer(draft: OrderQuoteDraft): PreviewOrderResult {
       },
       verdict,
       contact_name_expected: true,
+      combo_suggestions: [],
       manual_total: null,
       time: {
         now: { open: true },
