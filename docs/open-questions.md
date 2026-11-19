@@ -460,5 +460,4 @@ Dazu: Verteilmethode je Beleg vermerken?
 
 ### Q92 · Kartenpreis neben dem Angebotspreis: Preisangabenrecht (Anwalt)
 Bon, Bestellzettel und Detail nennen beim Tagespreis den Kartenpreis je Stück als Hinweis. **Offen:** Ist das eine Preisermäßigung mit Pflicht zum niedrigsten Preis der letzten 30 Tage, gilt das im Liefergeschäft mit Speisen, und was gilt, wenn der Hinweis später auf Website oder Karte steht? fluvo verhindert nicht, dass der Inhaber den Kartenpreis kurz vor einem Angebot anhebt.
-Dazu: gewählte Kombi teurer als Tagespreis?
 **Wer:** Sirat fragt den Anwalt; `compliance-guard`.
