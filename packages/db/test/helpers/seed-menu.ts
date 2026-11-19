@@ -491,3 +491,135 @@ export async function seedOfferItem(
   });
   return id;
 }
+
+// Kombi-Angebot (ADR 0065, Nachtrag 2026-11-19): Art `combo`, ohne Kategorie und Groesse; `price_cents` ist der
+// Kombipreis. Ohne Angabe gilt es jeden Tag fuer alle Bestellarten. Bestandteile kommen ueber `seedComboComponent`.
+export async function seedComboOffer(
+  migrator: Client,
+  tenantId: string,
+  overrides: {
+    readonly id?: string;
+    readonly name?: string;
+    readonly priceCents?: number;
+    readonly weekdays?: readonly number[];
+    readonly orderTypes?: readonly OrderType[];
+    readonly active?: boolean;
+    readonly archivedAt?: string | null;
+    readonly holidays?: boolean;
+  } = {},
+): Promise<string> {
+  const id = overrides.id ?? randomUUID();
+  await inTenant(migrator, tenantId, async () => {
+    await migrator.query(
+      `insert into offers (id, tenant_id, kind, name, price_cents, weekdays, order_types, active, archived_at, holidays)
+       values ($1, $2, 'combo', $3, $4, $5::integer[], $6::text[], $7, $8, $9)`,
+      [
+        id,
+        tenantId,
+        overrides.name ?? 'Pizza-Kombi (erfunden)',
+        overrides.priceCents ?? 2800,
+        overrides.weekdays ?? [0, 1, 2, 3, 4, 5, 6],
+        overrides.orderTypes ?? ['delivery', 'pickup', 'takeaway'],
+        overrides.active ?? true,
+        overrides.archivedAt ?? null,
+        overrides.holidays ?? false,
+      ],
+    );
+  });
+  return id;
+}
+
+// Ein Bestandteil einer Kombi: `quantity` Stueck („2 Pizzen" = 2), je Stueck `includedToppingCount` Belaege inklusive.
+// Mit `categoryId` waehlt er die Gerichte der Kategorie (mit `sizeId` nur deren Groesse) ausser den `exclude`-Zeilen,
+// ohne `categoryId` die `include`-Zeilen (`seedComboComponentItem`).
+export async function seedComboComponent(
+  migrator: Client,
+  tenantId: string,
+  params: {
+    readonly offerId: string;
+    readonly id?: string;
+    readonly sortOrder?: number;
+    readonly quantity?: number;
+    readonly includedToppingCount?: number;
+    readonly categoryId?: string | null;
+    readonly sizeId?: string | null;
+    readonly archivedAt?: string | null;
+  },
+): Promise<string> {
+  const id = params.id ?? randomUUID();
+  await inTenant(migrator, tenantId, async () => {
+    await migrator.query(
+      `insert into offer_combo_components
+         (id, tenant_id, offer_id, sort_order, quantity, included_topping_count, category_id, size_id, archived_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [
+        id,
+        tenantId,
+        params.offerId,
+        params.sortOrder ?? 0,
+        params.quantity ?? 1,
+        params.includedToppingCount ?? 0,
+        params.categoryId ?? null,
+        params.sizeId ?? null,
+        params.archivedAt ?? null,
+      ],
+    );
+  });
+  return id;
+}
+
+// Ein Gericht der Auswahl eines Bestandteils: `include` in der Liste, `exclude` als Ausnahme der Kategorie. `sizeId`
+// leer heisst jede Groesse des Gerichts.
+export async function seedComboComponentItem(
+  migrator: Client,
+  tenantId: string,
+  params: {
+    readonly componentId: string;
+    readonly itemId: string;
+    readonly id?: string;
+    readonly sizeId?: string | null;
+    readonly role?: OfferItemRole;
+    readonly archivedAt?: string | null;
+  },
+): Promise<string> {
+  const id = params.id ?? randomUUID();
+  await inTenant(migrator, tenantId, async () => {
+    await migrator.query(
+      `insert into offer_combo_component_items (id, tenant_id, component_id, item_id, size_id, role, archived_at)
+       values ($1, $2, $3, $4, $5, $6, $7)`,
+      [
+        id,
+        tenantId,
+        params.componentId,
+        params.itemId,
+        params.sizeId ?? null,
+        params.role ?? 'include',
+        params.archivedAt ?? null,
+      ],
+    );
+  });
+  return id;
+}
+
+// Ein inklusiver Belag eines Bestandteils, ueber den Namen des Extras. Gespeichert wird der normalisierte Name
+// (`normalizeToppingName`); der Aufrufer reicht ihn so herein.
+export async function seedIncludedTopping(
+  migrator: Client,
+  tenantId: string,
+  params: {
+    readonly componentId: string;
+    readonly name: string;
+    readonly id?: string;
+    readonly archivedAt?: string | null;
+  },
+): Promise<string> {
+  const id = params.id ?? randomUUID();
+  await inTenant(migrator, tenantId, async () => {
+    await migrator.query(
+      `insert into offer_combo_included_toppings (id, tenant_id, component_id, name, archived_at)
+       values ($1, $2, $3, $4, $5)`,
+      [id, tenantId, params.componentId, params.name, params.archivedAt ?? null],
+    );
+  });
+  return id;
+}

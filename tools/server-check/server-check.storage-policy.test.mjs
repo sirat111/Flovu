@@ -2,12 +2,17 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { backupPolicyFindings, restorePolicyFindings } from './storage-policy-check.mjs';
+import {
+  OVH_ACTIONS,
+  backupPolicyFindings,
+  restorePolicyFindings,
+} from './storage-policy-check.mjs';
 import { expectOnly } from './findings.test-support.mjs';
 
 // Nutzer-Richtlinien für den zweiten Sicherungsort (ADR 0062, Nachtrag OVH): Bei OVH greift für den
-// Eigentümer des Speichers kein stilles Verbot, deshalb muss jede Richtlinie ausdrücklich verbieten, was
-// der Zugang nicht darf. Der Zugang des Servers legt nur an; der Lese-Zugang für den Ernstfall liest nur.
+// Eigentümer des Speichers kein stilles Verbot. Deshalb steht jede Aktion aus dem Katalog von OVH in jeder
+// Richtlinie entweder in einem Allow oder in einem Deny — nichts dazwischen, nichts außerhalb des
+// Katalogs, keine Platzhalter. Der Zugang des Servers legt nur an; der Lese-Zugang liest nur.
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (file) => readFileSync(join(ROOT, 'deploy', 'server', 'backup', file), 'utf8');
@@ -15,61 +20,20 @@ const read = (file) => readFileSync(join(ROOT, 'deploy', 'server', 'backup', fil
 const BUCKET = 'arn:aws:s3:::flovu-backup-test';
 const OBJECTS = `${BUCKET}/*`;
 
-const RESTORE_DENY = [
-  's3:PutObject',
-  's3:DeleteObject',
-  's3:DeleteObjectVersion',
-  's3:PutObjectRetention',
-  's3:PutObjectLegalHold',
-  's3:BypassGovernanceRetention',
-  's3:PutBucketVersioning',
-  's3:PutBucketObjectLockConfiguration',
-  's3:PutLifecycleConfiguration',
-  's3:DeleteBucket',
-  's3:PutObjectAcl',
-  's3:PutBucketAcl',
-  's3:PutBucketPolicy',
-  's3:DeleteBucketPolicy',
-  's3:AbortMultipartUpload',
-  's3:RestoreObject',
-  's3:ReplicateObject',
-  's3:PutReplicationConfiguration',
-  's3:PutObjectTagging',
-  's3:PutObjectVersionTagging',
-  's3:DeleteObjectTagging',
-  's3:DeleteObjectVersionTagging',
-  's3:PutBucketTagging',
-  's3:PutObjectVersionAcl',
-  's3:PutBucketOwnershipControls',
-  's3:PutEncryptionConfiguration',
-  's3:PutBucketNotification',
-];
+const RESTORE_ALLOW = ['s3:GetObject', 's3:ListBucket'];
+const RESTORE_DENY = OVH_ACTIONS.filter((action) => !RESTORE_ALLOW.includes(action));
+const BACKUP_ALLOW = ['s3:PutObject', 's3:PutObjectRetention', 's3:GetBucketObjectLockConfiguration'];
+const BACKUP_DENY = OVH_ACTIONS.filter((action) => !BACKUP_ALLOW.includes(action));
 
-// Was der Zugang des Servers über sein ursprüngliches Verbot hinaus nicht darf: alte Fassungen lesen
-// oder löschen, eine Sperre ohne Ablauf setzen, Rechte, Regeln oder Kopien am Speicher ändern.
-const BACKUP_FURTHER_DENY = [
-  's3:DeleteObjectVersion',
-  's3:GetObjectVersion',
-  's3:ListBucketVersions',
-  's3:PutObjectLegalHold',
-  's3:PutObjectAcl',
-  's3:PutBucketAcl',
-  's3:PutBucketPolicy',
-  's3:DeleteBucketPolicy',
-  's3:AbortMultipartUpload',
-  's3:RestoreObject',
-  's3:ReplicateObject',
-  's3:PutReplicationConfiguration',
-  's3:PutObjectTagging',
-  's3:PutObjectVersionTagging',
-  's3:DeleteObjectTagging',
-  's3:DeleteObjectVersionTagging',
-  's3:PutBucketTagging',
-  's3:PutObjectVersionAcl',
-  's3:PutBucketOwnershipControls',
-  's3:PutEncryptionConfiguration',
-  's3:PutBucketNotification',
-];
+const without = (actions, action) => actions.filter((entry) => entry !== action);
+
+describe('OVH_ACTIONS', () => {
+  it('holds the 49 distinct actions of the OVH schema, without placeholders', () => {
+    expect(OVH_ACTIONS).toHaveLength(49);
+    expect(new Set(OVH_ACTIONS).size).toBe(49);
+    for (const action of OVH_ACTIONS) expect(action).toMatch(/^s3:[A-Za-z]+$/);
+  });
+});
 
 function restorePolicy({
   objectActions = ['s3:GetObject'],
@@ -94,11 +58,8 @@ describe('restorePolicyFindings', () => {
     expect(restorePolicyFindings(read('ovh-backup-restore-user-policy.json'))).toEqual([]);
   });
 
-  it('finds nothing in a read-only policy, also with reading older versions', () => {
+  it('finds nothing in a read-only policy that denies every other catalogue action', () => {
     expect(restorePolicyFindings(restorePolicy())).toEqual([]);
-    expect(
-      restorePolicyFindings(restorePolicy({ objectActions: ['s3:GetObject', 's3:GetObjectVersion'] })),
-    ).toEqual([]);
   });
 
   it.each([
@@ -110,6 +71,49 @@ describe('restorePolicyFindings', () => {
     ['\\*', { bucketActions: ['s3:ListBucket', '*'] }],
   ])('refuses an allowed %s', (action, options) => {
     expectOnly(restorePolicyFindings(restorePolicy(options)), action);
+  });
+
+  it('refuses allowing more, even when the action is no longer denied', () => {
+    expectOnly(
+      restorePolicyFindings(
+        restorePolicy({
+          objectActions: ['s3:GetObject', 's3:PutObject'],
+          deny: without(RESTORE_DENY, 's3:PutObject'),
+        }),
+      ),
+      's3:PutObject',
+    );
+  });
+
+  it.each(['s3:GetObjectVersion', 's3:DeleteObjectVersion'])(
+    'refuses %s in an allow, because OVH does not know the action',
+    (action) => {
+      expectOnly(
+        restorePolicyFindings(restorePolicy({ objectActions: ['s3:GetObject', action] })),
+        action,
+      );
+    },
+  );
+
+  it.each(['s3:DeleteObjectVersion', 's3:PutBucketPolicy', 's3:ReplicateObject'])(
+    'refuses %s in a deny, because OVH does not know the action',
+    (action) => {
+      expectOnly(restorePolicyFindings(restorePolicy({ deny: [...RESTORE_DENY, action] })), action);
+    },
+  );
+
+  it.each([
+    ['s3:Delete\\*', 's3:Delete*'],
+    ['s3:\\*', 's3:*'],
+    ['\\*', '*'],
+  ])('refuses the placeholder %s in a deny', (term, action) => {
+    expectOnly(restorePolicyFindings(restorePolicy({ deny: [...RESTORE_DENY, action] })), term);
+  });
+
+  it('refuses a placeholder in place of the listed denies', () => {
+    expect(restorePolicyFindings(restorePolicy({ deny: ['s3:*'] }))).toContainEqual(
+      expect.stringContaining('s3:*'),
+    );
   });
 
   it('refuses an allowed action on a resource beyond the bucket', () => {
@@ -141,22 +145,19 @@ describe('restorePolicyFindings', () => {
     );
   });
 
-  it.each(RESTORE_DENY)('requires an explicit deny of %s', (action) => {
-    const findings = restorePolicyFindings(
-      restorePolicy({ deny: RESTORE_DENY.filter((entry) => entry !== action) }),
+  it.each(RESTORE_DENY)('requires an explicit deny of the catalogue action %s', (action) => {
+    expectOnly(
+      restorePolicyFindings(restorePolicy({ deny: without(RESTORE_DENY, action) })),
+      action,
     );
-    expectOnly(findings, action);
   });
 
   it('requires the deny on the bucket and on its objects', () => {
     expectOnly(restorePolicyFindings(restorePolicy({ denyResources: [OBJECTS] })), BUCKET);
   });
 
-  it('refuses a deny of what fetch needs', () => {
-    expectOnly(
-      restorePolicyFindings(restorePolicy({ deny: [...RESTORE_DENY, 's3:GetObject'] })),
-      's3:GetObject',
-    );
+  it.each(RESTORE_ALLOW)('refuses %s both allowed and denied', (action) => {
+    expectOnly(restorePolicyFindings(restorePolicy({ deny: [...RESTORE_DENY, action] })), action);
   });
 
   it.each([
@@ -176,30 +177,76 @@ describe('restorePolicyFindings', () => {
   });
 });
 
+// Die Richtlinie des Servers aus dem Repository, mit einer Änderung an ihren Allow- oder Deny-Aktionen.
+function backupPolicy(change) {
+  const policy = JSON.parse(read('ovh-backup-user-policy.json'));
+  const allow = policy.Statement.filter((statement) => statement.Effect === 'Allow');
+  const deny = policy.Statement.find((statement) => statement.Effect === 'Deny');
+  change({ allow, deny });
+  return JSON.stringify(policy);
+}
+
 describe('backupPolicyFindings', () => {
   it('finds nothing in the policy of the server access in the repository', () => {
     expect(backupPolicyFindings(read('ovh-backup-user-policy.json'))).toEqual([]);
   });
 
   it('refuses reading with the access of the server', () => {
-    const policy = JSON.parse(read('ovh-backup-user-policy.json'));
-    policy.Statement[0].Action.push('s3:GetObject');
-    expect(backupPolicyFindings(JSON.stringify(policy))).toContainEqual(
-      expect.stringContaining('s3:GetObject'),
+    const findings = backupPolicyFindings(
+      backupPolicy(({ allow }) => allow[0].Action.push('s3:GetObject')),
     );
+    expectOnly(findings, 's3:GetObject');
   });
 
-  it('requires the explicit deny of deleting', () => {
-    const policy = JSON.parse(read('ovh-backup-user-policy.json'));
-    policy.Statement[2].Action = policy.Statement[2].Action.filter(
-      (action) => action !== 's3:DeleteObject',
+  it('refuses allowing more, even when the action is no longer denied', () => {
+    const findings = backupPolicyFindings(
+      backupPolicy(({ allow, deny }) => {
+        allow[0].Action.push('s3:DeleteObject');
+        deny.Action = without(deny.Action, 's3:DeleteObject');
+      }),
     );
-    expectOnly(backupPolicyFindings(JSON.stringify(policy)), 's3:DeleteObject');
+    expectOnly(findings, 's3:DeleteObject');
   });
 
-  it.each(BACKUP_FURTHER_DENY)('requires the explicit deny of %s', (action) => {
-    const policy = JSON.parse(read('ovh-backup-user-policy.json'));
-    policy.Statement[2].Action = policy.Statement[2].Action.filter((entry) => entry !== action);
-    expectOnly(backupPolicyFindings(JSON.stringify(policy)), action);
+  it.each(BACKUP_ALLOW)(
+    'names a missing allowance for %s, without which the upload fails',
+    (action) => {
+      const findings = backupPolicyFindings(
+        backupPolicy(({ allow }) => {
+          for (const statement of allow) statement.Action = without(statement.Action, action);
+        }),
+      );
+      expectOnly(findings, action);
+    },
+  );
+
+  it.each(BACKUP_DENY)('requires an explicit deny of the catalogue action %s', (action) => {
+    const findings = backupPolicyFindings(
+      backupPolicy(({ deny }) => {
+        deny.Action = without(deny.Action, action);
+      }),
+    );
+    expectOnly(findings, action);
+  });
+
+  it.each(['s3:DeleteObjectVersion', 's3:GetObjectVersion', 's3:PutBucketNotification'])(
+    'refuses %s in the deny, because OVH does not know the action',
+    (action) => {
+      expectOnly(
+        backupPolicyFindings(backupPolicy(({ deny }) => deny.Action.push(action))),
+        action,
+      );
+    },
+  );
+
+  it('refuses a placeholder in an allow', () => {
+    const findings = backupPolicyFindings(
+      backupPolicy(({ allow }) => allow[0].Action.push('s3:Put*')),
+    );
+    expectOnly(findings, 's3:Put\\*');
+  });
+
+  it.each(BACKUP_ALLOW)('refuses %s both allowed and denied', (action) => {
+    expectOnly(backupPolicyFindings(backupPolicy(({ deny }) => deny.Action.push(action))), action);
   });
 });

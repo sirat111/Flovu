@@ -8,7 +8,7 @@
 // Wegwerf-Zertifikat statt der Zertifikatsstelle); in der Datenbank nur fluvo_app aus dem Netz database;
 // Anmeldungen aus falschem Netz und postgres über TCP abgelehnt; Name fluvo im Netz edge; Neustart nach Ende
 // des Programm-Prozesses; echte Absender-Adresse am Türsteher und keine Adresse in den Protokollen; Ports nur
-// am Türsteher; ein gelungener Sicherungslauf.
+// am Türsteher; ein gelungener Sicherungslauf; der Türsteher startet auch, wenn das Programm vor ihm startet.
 //
 // Nur für den Linux-Lauf in der CI: `--host-addresses` prüft zusätzlich einen Absender von außerhalb von
 // Docker über die veröffentlichten Ports (IPv4 und IPv6, sudo) und berichtet 127.0.0.1/::1; `--restart-docker` startet den Docker-Dienst neu (sudo) und erwartet
@@ -492,6 +492,31 @@ async function checkRestartAfterExit(httpsPort) {
   return checkHealth(httpsPort);
 }
 
+// Nach einem Neustart des Docker-Dienstes oder des Rechners startet Docker alle Container gleichzeitig, ohne die
+// Reihenfolge aus Compose. Hier ist die ungünstige Reihenfolge erzwungen: das Programm vor dem Türsteher. Ein
+// Start, der dabei scheitert, wird von Docker nicht wiederholt — der Türsteher bliebe bis zum Eingreifen weg.
+async function checkProxyStartsAfterApp(httpsPort) {
+  const proxy = await containerId('proxy');
+  const app = await containerId('app');
+  await run(['stop', '-t', '10', proxy, app]);
+  await run(['start', app]);
+  await until('Programm vor dem Türsteher', 180_000, async () =>
+    (await inspectState(app)).Health?.Status === 'healthy' ? true : undefined,
+  );
+  const started = await run(['start', proxy], { allowFail: true });
+  if (started.code !== 0) {
+    const reason = (await inspectState(proxy)).Error || tail(started.stderr);
+    return [`Türsteher startet nach dem Programm nicht: ${reason}`];
+  }
+  const deadline = Date.now() + 120_000;
+  let health = await checkHealth(httpsPort);
+  while (health.length > 0 && Date.now() < deadline) {
+    await delay(POLL_MS);
+    health = await checkHealth(httpsPort);
+  }
+  return health;
+}
+
 // Ein Absender-Container im Netz public mit fester Adresse fragt über IPv4 und IPv6 an und hält die
 // Verbindungen offen; der Türsteher muss genau diese Adressen als Gegenstelle sehen.
 async function checkClientAddresses() {
@@ -869,6 +894,9 @@ try {
   );
   await step('Ports nur am Türsteher', () => checkPorts());
   await step('Sicherungslauf gelungen (Abzug, Probe)', () => checkBackup());
+  await step('Türsteher startet auch, wenn das Programm vor ihm startet', () =>
+    checkProxyStartsAfterApp(httpsPort),
+  );
   if (RESTART_DOCKER) {
     await step('Nach Neustart des Docker-Dienstes alles wieder da', () =>
       checkDockerRestart(httpsPort),

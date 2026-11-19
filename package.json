@@ -23,6 +23,7 @@
     "check:server": "node tools/server-check/cli.mjs",
     "check:server-stack": "node tools/server-check/stack.mjs",
     "check:deploy": "node tools/deploy-check/stack.mjs",
+    "check:restore": "node tools/restore-check/stack.mjs",
     "env:rename": "node tools/env-rename/cli.mjs",
     "check": "pnpm typecheck && pnpm lint && pnpm check:traces && pnpm check:docs && pnpm depcruise && pnpm format:check && pnpm test && pnpm test:db",
     "db:up": "node --env-file=.env tools/db-guard/cli.mjs up && docker compose up -d --wait",

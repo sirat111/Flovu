@@ -6,8 +6,9 @@ import { OrderTypeSchema } from './order-type.js';
 // Angebote (ADR 0065 Punkt 2), Teil der einen Karte. `tenant_id` ist eine reine DB-Spalte und steht hier nicht. Dieselben
 // Regeln erzwingt die Datenbank per CHECK (Migration 0041).
 
-// Heute nur der Tagespreis; die Kombi folgt mit eigenem Datenmodell.
-export const OfferKindSchema = z.enum(['daily_price']);
+// Tagespreis (ADR 0065 Punkt 3) und Kombi (Punkte 6-7, Nachtrag 2026-11-19). Bei der Kombi ist `price_cents` der
+// Kombipreis; ihre Auswahl steht je Bestandteil (offer-combo.ts), nicht am Angebot.
+export const OfferKindSchema = z.enum(['daily_price', 'combo']);
 export type OfferKind = z.infer<typeof OfferKindSchema>;
 
 // `include` nimmt ein Gericht in die Liste einzelner Gerichte auf, `exclude` nimmt es aus der Kategorie heraus.
@@ -70,6 +71,14 @@ const sizeNeedsCategory = (offer: {
 }): boolean => offer.size_id === null || offer.category_id !== null;
 const SIZE_NEEDS_CATEGORY = { message: 'size needs a category', path: ['size_id'] };
 
+// Eine Kombi waehlt je Bestandteil aus, nie am Angebot, wie `offers_combo_selection_ck`.
+const comboHasNoSelection = (offer: {
+  readonly kind: OfferKind;
+  readonly category_id: string | null;
+  readonly size_id: string | null;
+}): boolean => offer.kind !== 'combo' || (offer.category_id === null && offer.size_id === null);
+const COMBO_HAS_NO_SELECTION = { message: 'combo selects per component', path: ['category_id'] };
+
 // Ein Angebot gilt an mindestens einem Tag: an einem Wochentag oder an Feiertagen, wie `offers_days_ck`. Dieselbe Regel
 // fuer die Lese-Formen und fuer Anlegen und Aendern im Kern.
 export const hasSomeDay = (offer: {
@@ -78,10 +87,9 @@ export const hasSomeDay = (offer: {
 }): boolean => offer.weekdays.length > 0 || offer.holidays;
 const SOME_DAY = { message: 'no weekday and no holidays', path: ['weekdays'] };
 
-export const OfferSchema = OfferObjectSchema.refine(sizeNeedsCategory, SIZE_NEEDS_CATEGORY).refine(
-  hasSomeDay,
-  SOME_DAY,
-);
+export const OfferSchema = OfferObjectSchema.refine(sizeNeedsCategory, SIZE_NEEDS_CATEGORY)
+  .refine(hasSomeDay, SOME_DAY)
+  .refine(comboHasNoSelection, COMBO_HAS_NO_SELECTION);
 export type Offer = z.infer<typeof OfferSchema>;
 
 // Ein Gericht eines Angebots; `size_id` leer heisst: jede Groesse des Gerichts.

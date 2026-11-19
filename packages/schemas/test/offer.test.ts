@@ -61,7 +61,7 @@ describe('OfferSchema', () => {
     ['price 0', { price_cents: 0 }],
     ['a negative price', { price_cents: -1 }],
     ['a price with a fraction of a cent', { price_cents: 699.5 }],
-    ['an unknown kind', { kind: 'combo' }],
+    ['an unknown kind', { kind: 'bundle' }],
     ['a blank name', { name: '  ' }],
     ['a size without a category', { category_id: null }],
     ['an unknown field', { tenant_id: OFFER.id }],

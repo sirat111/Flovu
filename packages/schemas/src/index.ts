@@ -102,6 +102,17 @@ export {
   hasSomeDay,
   isBelowListPrice,
 } from './offer.js';
+// Kombi-Angebote: Bestandteile, Auswahl je Bestandteil, inklusive Belaege (ADR 0065, Nachtrag 2026-11-19)
+export {
+  OfferComboComponentSchema,
+  type OfferComboComponent,
+  OfferComboComponentItemSchema,
+  type OfferComboComponentItem,
+  IncludedToppingNameSchema,
+  normalizeToppingName,
+  OfferComboIncludedToppingSchema,
+  type OfferComboIncludedTopping,
+} from './offer-combo.js';
 export {
   // Die Seite „Angebote“ begrenzt das Namensfeld und die Zahl der Einträge und baut die Auswahl in derselben Form.
   MAX_OFFER_NAME_LENGTH,
