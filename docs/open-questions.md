@@ -74,8 +74,9 @@ Test vom 2026-09-18 ergab 0,13 €/Min bei einer Grenze von 0,15 €. Unklar, ob
 ### Q10 · Löschfristen
 Das Löschkonzept braucht konkrete Fristen für Kundenstamm, Lieferadresse an der Bestellung und `voice_calls`.
 **Stand (Datenklassen entschieden, [ADR 0016](decisions/0016-drei-datenklassen.md)):** Drei Klassen — (a) DSGVO-löschbar, (b) GoBD 10 Jahre, (c) betrieblich ohne Personenbezug/Buchungscharakter. Beschäftigtendaten sind nicht (c) und nicht der Kundenlöschung unterworfen (eigene Frist → A5); Löschjobs tabellen-scharf. Je Restaurant wird ein Kundeneintrag (Rufnummer, Name, Adresse) gespeichert, vorbehaltlich Anwalt.
+**Vorläufig (Anwalt, 2026-11-19):** Kundeneinträge **24 Monate**; als Einstellung gebaut (AP-080/088). **Frage an Sirat:** Auslöser (letzte Bestellung, Anlage)? Gilt sie auch für Kundendaten in Bestellungen?
 **Fragen an den Anwalt (Wortlaut A1–A6 in `docs/konzept/vertraege/datenwoerterbuch.md`):**
-- **A1–A6:** Rechtsgrundlage und Wortlaut der Einwilligungsfrage („Soll ich mir Ihre Adresse merken?", auch bei Handannahme, Nachweis als Protokolleintrag ohne Audio); Löschfrist (vorerst **12 Monate** nach der letzten Bestellung); Zulässigkeit, bei Wiedererkennung die **volle Adresse** vorzulesen (Hausjurist empfiehlt Namensabgleich + Straße ohne Hausnummer); AVV-Formulierung (fluvo bleibt Auftragsverarbeiter); DSFA-/DSB-Pflicht des Restaurants; Identifizierung bei Auskunft/Löschung per Rufnummer.
+- **A1–A6:** Rechtsgrundlage und Wortlaut der Einwilligungsfrage („Soll ich mir Ihre Adresse merken?", auch bei Handannahme, Nachweis als Protokolleintrag ohne Audio); Löschfrist (vorläufig 24 Monate, s. o.); Zulässigkeit, bei Wiedererkennung die **volle Adresse** vorzulesen (Hausjurist empfiehlt Namensabgleich + Straße ohne Hausnummer); AVV-Formulierung (fluvo bleibt Auftragsverarbeiter); DSFA-/DSB-Pflicht des Restaurants; Identifizierung bei Auskunft/Löschung per Rufnummer.
 - Löschfrist für `auth_sessions` (Sitzungen, kurze Frist) und `auth_attempts` (Fehlversuch-/Sperrzähler), mit A5, § 26 BDSG.
 - Ist der **Beschäftigtenbezug** in den unveränderlichen Auth-Ereignissen (`staff.signed_in`/`auth.failed`/`auth.locked`, nur IDs) im 10-Jahre-Trail über 10 Jahre zulässig? Die Anmeldung wird seit [ADR 0036](decisions/0036-anmeldung-ohne-schicht-und-prozesslokale-drossel.md) allein über diese Ereignisse nachvollzogen (keine `staff_shifts`-Zeile mehr; bestehende offene Zeilen bleiben, keine Migration).
 - Frist für **Positionsnotizen** (`order_item_notes`, Klasse a, ≤ 140 Zeichen, können freiwillig Personendaten enthalten): Eine Bestellung mit Notiz, aber ohne Name/Telefon ist über den Rufnummern-Weg nicht auffindbar — reicht eine fristbasierte Löschung aller Notizen, welche Frist? (Löschung über alle Fassungen, `WHERE order_id = …`.)
@@ -198,10 +199,10 @@ Das Event-Log trägt seit AP-018 auch Ereignisse **ohne Bestellbezug** (`menu_it
 **Wer:** Entwicklung, mit der **Onboarding-Scheibe** (FA-20).
 
 ### Q45 · Löschweg Klasse a und Betroffenenrechte als eigene Scheibe
-`order_customer_details` (Klasse a) wird getrennt angelegt, aber der **Löschweg** (ganze Zeile entfernen, Beleg bleibt) und die **Betroffenenrechte** (Auskunft, Löschung per Rufnummer, auch über `known_delivery_places`/`customers`) sind noch nicht gebaut. Gehört in eine **eigene Scheibe**, mit den Löschfristen (Anwalt A1–A6, Q10). Der Löschweg darf nicht nur an der Rufnummer ansetzen (AP-023: Lieferadresse ohne Rufnummer); Positionsnotizen (`order_item_notes`) mit aufnehmen (Löschung über alle Fassungen). Löschkonzept und Löschjob müssen Sicherungen einbeziehen; um Löschanfragen nach einem Rückspielen nachzuholen, braucht es ein personenfreies Löschregister (Q87).
-**Eingeplant: AP-088.**
+`order_customer_details` (Klasse a) wird getrennt angelegt, aber der **Löschweg** (ganze Zeile entfernen, Beleg bleibt) und die **Betroffenenrechte** (Auskunft, Löschung per Rufnummer, auch über `known_delivery_places`/`customers`) sind noch nicht gebaut. Der Löschweg darf nicht nur an der Rufnummer ansetzen (AP-023: Lieferadresse ohne Rufnummer); Positionsnotizen (`order_item_notes`) mit aufnehmen (Löschung über alle Fassungen). Löschkonzept und Löschjob müssen Sicherungen einbeziehen; um Löschanfragen nach einem Rückspielen nachzuholen, braucht es ein personenfreies Löschregister (Q87).
+**Im Bau: AP-088 mit AP-080.**
 **Beide Wege offen halten:** Löschung tabellen-/regelscharf (Klasse a), Beleg (b) bleibt; Fristen als Einstellung.
-**Wer:** Entwicklung / `architect` / Sirat, eigene Scheibe (hängt an Q10/A1–A6).
+**Wer:** Entwicklung / `architect` / Sirat; Fristen Q10.
 
 ### Q46 · Zählt der Zonenbezug im 10-Jahres-Beleg als Personenbezug?
 Eine Lieferbestellung trägt `orders.delivery_zone_id` (Klasse b, 10 Jahre). Nach Löschung der Kundendaten bleibt der Zonenbezug am Beleg. Umfasst eine Zone **nur eine einzige PLZ**, grenzt er den Lieferort so eng ein, dass er faktisch wieder auf einen kleinen Personenkreis zeigen könnte. Ist er dann noch personenbezugsfrei, oder muss er bei der Kundenlöschung entfernt/vergröbert werden?
@@ -296,7 +297,7 @@ Beim Durchgehen des Annahme-Prototyps ([AP-039](arbeitspakete/AP-039-prototyp-be
 **Entschieden und gebaut** (Einzelheiten in den ADRs): Name nur Hinweis ([ADR 0040](decisions/0040-quoteorder-eine-rechnung.md)), Gesamtpreis von Hand ([ADR 0046](decisions/0046-gesamtpreis-von-hand.md)/[ADR 0048](decisions/0048-preis-ausnahme-merkmal-im-anlege-ereignis.md); Steuerfolge → Q82), weiche Adressfelder ([ADR 0040](decisions/0040-quoteorder-eine-rechnung.md)/[ADR 0022](decisions/0022-bestellung-aendern-fassungen-spaltengrant.md)), Preisregel „Ohne“ ([ADR 0049](decisions/0049-ohne-zutaten-ausgleich.md)).
 **Offen:**
 - **Übersteuern des Annahmestopps bei „keine Lieferung mehr":** FA-05 1d nennt bisher nur „gar nichts mehr" als warnend-übersteuerbar. Annahme: auch bei „keine Lieferung mehr" nur gewarnt und übersteuerbar (protokolliert). Gilt das? (Backend fehlt: FA-23.)
-- **„Adresse merken?" nach Übernahme eines gemerkten Kunden:** Annahme: steht auf **Ja** (Eintrag besteht), umstellbar; Nein lässt ihn unverändert. Gilt diese Vorbelegung? (FA-02; Backend fehlt: Kundeneintrag + Rufnummer-Suche je Tenant, Weg B.)
+- **„Adresse merken?" nach Übernahme eines gemerkten Kunden:** Annahme: steht auf **Ja**, umstellbar; Nein lässt ihn unverändert. Gilt das? (FA-02; Bau in AP-080.)
 **Beide Wege offen halten:** Annahmestopp-Übersteuern und Ausgleichsregel als additive Kern-Regeln, nicht in der Oberfläche verdrahten.
 **Wer:** Sirat (Produktregeln), mit `architect` für die Backend-Folgen, beim jeweiligen Code-AP.
 
