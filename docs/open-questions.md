@@ -74,7 +74,7 @@ Test vom 2026-09-18 ergab 0,13 €/Min bei einer Grenze von 0,15 €. Unklar, ob
 ### Q10 · Löschfristen
 Das Löschkonzept braucht konkrete Fristen für Kundenstamm, Lieferadresse an der Bestellung und `voice_calls`.
 **Stand (Datenklassen entschieden, [ADR 0016](decisions/0016-drei-datenklassen.md)):** Drei Klassen — (a) DSGVO-löschbar, (b) GoBD 10 Jahre, (c) betrieblich ohne Personenbezug/Buchungscharakter. Beschäftigtendaten sind nicht (c) und nicht der Kundenlöschung unterworfen (eigene Frist → A5); Löschjobs tabellen-scharf. Je Restaurant wird ein Kundeneintrag (Rufnummer, Name, Adresse) gespeichert, vorbehaltlich Anwalt.
-**Vorläufig (Anwalt, 2026-11-19):** Kundeneinträge **24 Monate**; als Einstellung gebaut (AP-080/088). **Frage an Sirat:** Auslöser (letzte Bestellung, Anlage)? Gilt sie auch für Kundendaten in Bestellungen?
+**Vorläufig (Anwalt, 2026-11-19):** Kundeneinträge **24 Monate**; als Einstellung gebaut (AP-080/088). Sirat (F5): ab letzter Bestellung; Bestelldaten 24 Monate ab Bestelldatum.
 **Fragen an den Anwalt (Wortlaut A1–A6 in `docs/konzept/vertraege/datenwoerterbuch.md`):**
 - **A1–A6:** Rechtsgrundlage und Wortlaut der Einwilligungsfrage („Soll ich mir Ihre Adresse merken?", auch bei Handannahme, Nachweis als Protokolleintrag ohne Audio); Löschfrist (vorläufig 24 Monate, s. o.); Zulässigkeit, bei Wiedererkennung die **volle Adresse** vorzulesen (Hausjurist empfiehlt Namensabgleich + Straße ohne Hausnummer); AVV-Formulierung (fluvo bleibt Auftragsverarbeiter); DSFA-/DSB-Pflicht des Restaurants; Identifizierung bei Auskunft/Löschung per Rufnummer.
 - Löschfrist für `auth_sessions` (Sitzungen, kurze Frist) und `auth_attempts` (Fehlversuch-/Sperrzähler), mit A5, § 26 BDSG.
