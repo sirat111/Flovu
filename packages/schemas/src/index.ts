@@ -448,6 +448,8 @@ export {
   type Order,
   OrderItemSchema,
   type OrderItem,
+  OrderComboGroupSchema,
+  type OrderComboGroup,
   ChoiceSnapshotSchema,
   type ChoiceSnapshot,
   OfferSnapshotSchema,

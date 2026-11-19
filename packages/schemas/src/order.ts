@@ -75,6 +75,9 @@ export type OfferSnapshot = z.infer<typeof OfferSnapshotSchema>;
 
 const OFFER = OfferSnapshotSchema.shape;
 
+// Nummer einer Kombi-Gruppe je Fassung, ab 1 (`order_combo_groups_group_no_ck`).
+const ComboGroupNoSchema = z.number().int().positive();
+
 // Ein Ausgleich gleicht nur Extras aus, nie mehr als sie wert sind (Q62, ADR 0049). Geprueft wird die Tatsache,
 // nicht die Rechnung: Die Kappung selbst steht allein im Kern. Paketintern, nicht ueber index.ts exportiert.
 export function refineCreditWithinExtras(
@@ -113,17 +116,23 @@ export function refineFrozenLineTotal(
   }
 }
 
-// Wie die CHECKs der Zeile (Migration 0042): Angebot, Name und Kartenpreis gemeinsam oder keines, und ein Angebot
-// liegt unter dem Kartenpreis.
-function refineOfferSnapshot(
-  line: {
-    readonly unit_price_cents: number;
-    readonly offer_id: string | null;
-    readonly offer_name_snapshot: string | null;
-    readonly list_price_cents: number | null;
-  },
-  ctx: z.core.$RefinementCtx,
-): void {
+interface FrozenPriceFields {
+  readonly quantity: number;
+  readonly unit_price_cents: number;
+  readonly offer_id: string | null;
+  readonly offer_name_snapshot: string | null;
+  readonly list_price_cents: number | null;
+  readonly combo_group_no: number | null;
+}
+
+// Wie die CHECKs der Zeile (Migration 0046): Ohne Kombi-Gruppe gilt die Regel von Migration 0042 (Angebot, Name und
+// Kartenpreis gemeinsam oder keines, ein Angebot liegt unter dem Kartenpreis), mit Gruppe die Regel der Kombi-Zeile.
+function refineFrozenPrice(line: FrozenPriceFields, ctx: z.core.$RefinementCtx): void {
+  if (line.combo_group_no === null) refineOfferSnapshot(line, ctx);
+  else refineComboLine(line, ctx);
+}
+
+function refineOfferSnapshot(line: FrozenPriceFields, ctx: z.core.$RefinementCtx): void {
   const set = [line.offer_id, line.offer_name_snapshot, line.list_price_cents].filter(
     (value) => value !== null,
   ).length;
@@ -136,6 +145,30 @@ function refineOfferSnapshot(
     ['list_price_cents'],
     ctx,
   );
+}
+
+// Eine Kombi-Zeile (ADR 0065, Nachtrag 2026-11-19): Menge 1, Kartenpreis gesetzt, Angebot und Name nur an der Gruppe;
+// ihr Anteil am Kombipreis kann nach Rundung den Kartenpreis erreichen, nie uebersteigen.
+function refineComboLine(line: FrozenPriceFields, ctx: z.core.$RefinementCtx): void {
+  if (line.quantity !== 1) {
+    ctx.addIssue({ code: 'custom', path: ['quantity'], message: 'combo line quantity is not 1' });
+  }
+  if (line.offer_id !== null || line.offer_name_snapshot !== null) {
+    ctx.addIssue({ code: 'custom', path: ['offer_id'], message: 'combo line carries an offer' });
+  }
+  if (line.list_price_cents === null) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['list_price_cents'],
+      message: 'combo line without menu price',
+    });
+  } else if (line.unit_price_cents > line.list_price_cents) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['unit_price_cents'],
+      message: 'combo share above the menu price',
+    });
+  }
 }
 
 // Ein Angebot liegt unter dem Kartenpreis (`order_items_offer_price_ck`). Eine Regel fuer die gespeicherte Zeile und
@@ -188,14 +221,39 @@ export const OrderItemSchema = z
     offer_id: OFFER.offer_id.nullable(),
     offer_name_snapshot: OFFER.name.nullable(),
     list_price_cents: OFFER.list_price_cents.nullable(),
+    // Kombi-Gruppe derselben Fassung (ADR 0065, Nachtrag 2026-11-19): Pflicht ohne Vorgabewert, `null` ohne Kombi.
+    // Mit Gruppe ist `unit_price_cents` der Anteil am Kombipreis und `list_price_cents` der Kartenpreis.
+    combo_group_no: ComboGroupNoSchema.nullable(),
   })
   .strict()
   .superRefine((line, ctx) => {
     refineCreditWithinExtras(line.options_snapshot, line.credit_cents, ctx);
     refineFrozenLineTotal(line, line.options_snapshot, line.choices_snapshot, ctx);
-    refineOfferSnapshot(line, ctx);
+    refineFrozenPrice(line, ctx);
   });
 export type OrderItem = z.infer<typeof OrderItemSchema>;
+
+// Kombi-Gruppe je Fassung (ADR 0065, Nachtrag 2026-11-19), eingefroren wie die Positionen: Angebot, Kopie seines
+// Namens, Kombipreis und die Summe der Kartenpreise der gebundenen Zeilen (ohne Wahl und Extras). Eine Kombi wirkt nur
+// unter dieser Summe, wie `order_combo_groups_combo_below_list_ck`. Dass die Anteile der Zeilen zusammen den Kombipreis
+// ergeben, sichert der Kern; diese Form sieht nur die Gruppe.
+export const OrderComboGroupSchema = z
+  .object({
+    id: z.uuid(),
+    order_id: z.uuid(),
+    revision: z.number().int().positive(),
+    group_no: ComboGroupNoSchema,
+    offer_id: z.uuid(),
+    offer_name_snapshot: OfferNameSchema,
+    combo_price_cents: PositiveCentsSchema,
+    list_price_sum_cents: PositiveCentsSchema,
+  })
+  .strict()
+  .refine((group) => isBelowListPrice(group.combo_price_cents, group.list_price_sum_cents), {
+    path: ['combo_price_cents'],
+    message: 'combo price not below the sum of menu prices',
+  });
+export type OrderComboGroup = z.infer<typeof OrderComboGroupSchema>;
 
 // Personendaten einer Bestellung (Klasse a, ADR 0016) — 1:0..1 zu `orders`. Die Zeile existiert NUR,
 // wenn irgendein Feld gesetzt ist (Mitnehmen ohne Angaben → keine Zeile, nichts zu loeschen). Alle

@@ -9,6 +9,7 @@ import {
   ChannelSchema,
   OrderCustomerDetailsSchema,
   OfferSnapshotSchema,
+  OrderComboGroupSchema,
   OrderItemSchema,
   OrderSchema,
   OrderTypeSchema,
@@ -90,6 +91,7 @@ describe('OrderItemSchema', () => {
     offer_id: null,
     offer_name_snapshot: null,
     list_price_cents: null,
+    combo_group_no: null,
   };
 
   it('accepts a representative frozen position', () => {
@@ -126,6 +128,7 @@ describe('OrderItemSchema', () => {
       offer_id: null,
       offer_name_snapshot: null,
       list_price_cents: null,
+      combo_group_no: null,
     };
     expect(OrderItemSchema.safeParse(withoutOptions).success).toBe(false);
     expect(OrderItemSchema.safeParse({ ...withoutOptions, options_snapshot: [] }).success).toBe(
@@ -186,6 +189,134 @@ describe('OrderItemSchema', () => {
         false,
       );
     });
+  });
+
+  // Zeile einer Kombi-Gruppe (ADR 0065, Nachtrag 2026-11-19): Menge 1, Kartenpreis gesetzt, Einzelpreis ist der Anteil
+  // am Kombipreis und darf nach Rundung den Kartenpreis erreichen; Angebot und Name stehen nur an der Gruppe. Dieselben
+  // Regeln wie die CHECKs der Zeile (Migration 0046).
+  describe('combo line', () => {
+    const comboLine = {
+      ...valid,
+      quantity: 1,
+      unit_price_cents: 1300,
+      tax_cents: 208,
+      line_total_cents: 1300,
+      list_price_cents: 1500,
+      combo_group_no: 1,
+    };
+
+    it('accepts a line of a group with its share below the menu price', () => {
+      expect(OrderItemSchema.safeParse(comboLine).success).toBe(true);
+    });
+
+    it('accepts a share equal to the menu price', () => {
+      expect(
+        OrderItemSchema.safeParse({ ...comboLine, unit_price_cents: 1500, line_total_cents: 1500 })
+          .success,
+      ).toBe(true);
+    });
+
+    it('rejects a position without combo_group_no (required, no default)', () => {
+      const without = Object.fromEntries(
+        Object.entries(valid).filter(([key]) => key !== 'combo_group_no'),
+      );
+      expect(OrderItemSchema.safeParse(without).success).toBe(false);
+    });
+
+    it.each([0, -1, 1.5])('rejects the group number %d', (groupNo) => {
+      expect(OrderItemSchema.safeParse({ ...comboLine, combo_group_no: groupNo }).success).toBe(
+        false,
+      );
+    });
+
+    it('rejects a share above the menu price', () => {
+      expect(
+        OrderItemSchema.safeParse({ ...comboLine, unit_price_cents: 1501, line_total_cents: 1501 })
+          .success,
+      ).toBe(false);
+    });
+
+    it('rejects a combo line with quantity 2', () => {
+      expect(
+        OrderItemSchema.safeParse({ ...comboLine, quantity: 2, line_total_cents: 2600 }).success,
+      ).toBe(false);
+    });
+
+    it.each<[string, Record<string, string | null>]>([
+      [
+        'an offer id and name',
+        { offer_id: '0ffe0000-0000-4000-8000-000000000001', offer_name_snapshot: 'Tag (erfunden)' },
+      ],
+      ['only an offer id', { offer_id: '0ffe0000-0000-4000-8000-000000000001' }],
+      ['only an offer name', { offer_name_snapshot: 'Tag (erfunden)' }],
+    ])('rejects a combo line with %s', (_case, fields) => {
+      expect(OrderItemSchema.safeParse({ ...comboLine, ...fields }).success).toBe(false);
+    });
+
+    it('rejects a combo line without menu price', () => {
+      expect(OrderItemSchema.safeParse({ ...comboLine, list_price_cents: null }).success).toBe(
+        false,
+      );
+    });
+
+    // Ohne Gruppe bleibt die Regel des Tagespreises streng.
+    it('still rejects a menu price without offer and without group', () => {
+      expect(OrderItemSchema.safeParse({ ...comboLine, combo_group_no: null }).success).toBe(false);
+    });
+  });
+});
+
+// Kombi-Gruppe je Fassung (ADR 0065, Nachtrag 2026-11-19): Angebot, eingefrorener Name, Kombipreis und Summe der
+// Kartenpreise ihrer Zeilen. Dieselben Regeln wie die CHECKs der Tabelle (Migration 0046).
+describe('OrderComboGroupSchema', () => {
+  const group = {
+    id: '55555555-5555-4555-8555-555555555555',
+    order_id: ORDER_ID,
+    revision: 1,
+    group_no: 1,
+    offer_id: '0ffe0000-0000-4000-8000-000000000002',
+    offer_name_snapshot: 'Pizza-Kombi (erfunden)',
+    combo_price_cents: 2800,
+    list_price_sum_cents: 3300,
+  };
+
+  it('accepts a representative frozen group', () => {
+    expect(OrderComboGroupSchema.safeParse(group).success).toBe(true);
+  });
+
+  it('rejects an unknown field (.strict)', () => {
+    expect(OrderComboGroupSchema.safeParse({ ...group, offer_kind: 'combo' }).success).toBe(false);
+  });
+
+  it.each(Object.keys(group))('rejects a group without %s', (field) => {
+    const without = Object.fromEntries(Object.entries(group).filter(([key]) => key !== field));
+    expect(OrderComboGroupSchema.safeParse(without).success).toBe(false);
+  });
+
+  it.each([0, -100, 2800.5])('rejects a combo price of %d', (price) => {
+    expect(OrderComboGroupSchema.safeParse({ ...group, combo_price_cents: price }).success).toBe(
+      false,
+    );
+  });
+
+  it.each([3300, 3000])('rejects a combo price not below the sum %i', (sum) => {
+    expect(
+      OrderComboGroupSchema.safeParse({
+        ...group,
+        combo_price_cents: 3300,
+        list_price_sum_cents: sum,
+      }).success,
+    ).toBe(false);
+  });
+
+  it.each(['', '   '])('rejects a blank combo name %j', (name) => {
+    expect(OrderComboGroupSchema.safeParse({ ...group, offer_name_snapshot: name }).success).toBe(
+      false,
+    );
+  });
+
+  it.each([0, -1])('rejects the group number %i', (groupNo) => {
+    expect(OrderComboGroupSchema.safeParse({ ...group, group_no: groupNo }).success).toBe(false);
   });
 });
 

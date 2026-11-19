@@ -100,6 +100,12 @@ Mitzunehmen aus der Prüfung von Schritt 5:
 - Routen: `ComboRejectionResponseSchema` in `packages/schemas`; Kombi-Fehlercodes ausdrücklich listen statt vom Tagespreis abzuleiten.
 - Tests: Nebenläufigkeits-Helfer soll einen frühen Fehler des zweiten Befehls sofort zeigen; „gleiche Belag-Namen anders geschrieben = Wiederholung“ auch beim Ändern.
 
+Mitzunehmen aus der Prüfung von Schritt 2:
+
+- Schritt 7: Gruppen vor den Zeilen schreiben (FK nicht aufschiebbar); `frozenOfferOf` nach `combo_group_no` unterscheiden; Summe der Anteile = Kombipreis und Summe der Kartenpreise = `list_price_sum_cents` per DB-Test nach `createOrder`/`amendOrder` und als Invariante beim Lesen der Fassung (nur im Kern gesichert, kein Trigger).
+- Schritt 8: Bei Übernahme die Gruppe mitkopieren.
+- Optional: `tools/restore-check/sql/seed.sql` um eine Bestellung mit Kombi-Gruppe ergänzen.
+
 Mitzunehmen aus der Prüfung von Schritt 4:
 
 - Schritt 6: Vorschläge nur für Personal rechnen (wählen darf vorerst nur das Personal), nicht für öffentliche Kanäle. Laufzeit begrenzen: im Extremfall (20 Kombis à 20 Stücke, 50 Positionen × Menge 99) dauert der Vorschlag rund 5 s — Zahl der Kombis bzw. Plätze deckeln oder Zeitbudget, mit Test.
