@@ -355,6 +355,8 @@ export {
   searchOrderIdsByPhoneSuffix,
   type PhoneSuffixSearchResult,
 } from './phone-suffix-search.js';
+// Gemerkter Kunde bei der Uebernahme: nur der genaue Treffer auf die ganze Rufnummer
+export { findRememberedCustomerByPhone } from './find-remembered-customer.js';
 // Verlauf einer Bestellung (Akteur nur als Art)
 export {
   readOrderHistory,
