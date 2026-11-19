@@ -50,7 +50,7 @@ Ein Angebot hat einen Namen, eine Geltung (jeden Tag, bestimmte Wochentage, Sonn
 | S2a | [AP-178](AP-178-angebote-pflegen.md) | Inhaber: Entwurf im Prototyp, Kern-Befehle, Routen | fertig (geprüft) |
 | S2b | [AP-179](AP-179-angebote-oberflaeche.md) | Inhaber: Seite „Angebote“ in der App | fertig (geprüft) |
 | S3 | [AP-180](AP-180-angebot-an-der-position.md) | Annahme: Angebot an der Position in Bestellzettel, Detail, Bon, Notbetrieb | in Arbeit |
-| S4 | [AP-182](AP-182-kombi-kern.md) | Kern: Kombi-Angebote (Bestandteile, Gesamtpreis, inklusive Beläge) | in Arbeit |
+| S4 | [AP-182](AP-182-kombi-kern.md) | Kern: Kombi-Angebote (Bestandteile, Gesamtpreis, inklusive Beläge) | fertig (geprüft) |
 | S5 | — | Inhaber: Kombi anlegen | offen |
 | S6 | — | Annahme: Kombi vorschlagen und direkt wählen | offen |
 | S7 | [AP-181](AP-181-angebote-feiertage.md) | Feiertage als Geltung: Inhaber pflegt die Tage | in Arbeit |
