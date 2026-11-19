@@ -24,7 +24,7 @@ Der Produktions-Server wird nach der Anleitung aus AP-152 aufgesetzt, mit eigene
 
 ## Abnahmekriterien
 
-- [ ] Voraussetzungen erfüllt: AP-152 bis AP-158, [AP-129](AP-129-cloudprnt-route.md), [AP-120](AP-120-onboard-befehl.md), [AP-088](AP-088-loeschweg-betroffenenrechte.md), [AP-089](AP-089-fehler-sichtbarkeit.md) fertig; AVV, Verarbeitungsverzeichnis, DSFA und die Prüfung durch Anwalt und Steuerberaterin liegen vor; für Healthchecks.io ein AVV oder die Bestätigung des Anwalts, dass ohne Personendaten keiner nötig ist (AP-158, Q90)
+- [ ] Voraussetzungen erfüllt: AP-152 bis AP-158 (darin die Ernstfall-Übung aus AP-157 nach [betrieb-ernstfall.md](../betrieb-ernstfall.md), mit Dauer), [AP-129](AP-129-cloudprnt-route.md), [AP-120](AP-120-onboard-befehl.md), [AP-088](AP-088-loeschweg-betroffenenrechte.md), [AP-089](AP-089-fehler-sichtbarkeit.md) fertig; AVV, Verarbeitungsverzeichnis, DSFA und die Prüfung durch Anwalt und Steuerberaterin liegen vor; für Healthchecks.io ein AVV oder die Bestätigung des Anwalts, dass ohne Personendaten keiner nötig ist (AP-158, Q90)
 - [ ] Produktions-Geheimnisse sind neu erzeugt und kommen auf dem Testserver nicht vor
 - [ ] Das Pilot-Restaurant ist über den Einrichtungs-Befehl angelegt, ohne Handeinträge in der Datenbank
 - [ ] Probebestellung am Pilot-Tablet endet als gedruckter Bon; danach als Test markiert oder storniert
