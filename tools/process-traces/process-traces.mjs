@@ -13,7 +13,7 @@ const TRACE = new RegExp(
     /\bPhase \d\b/,
     /\bNachbesserung\b/,
     /[Rr]ot aus dem richtigen Grund/,
-    /\b(?:Sirat|Jarvis)\b/,
+    /\b(?:Sirats?|Jarvis)\b/,
     /\b(?:security-reviewer|code-reviewer|tenant-isolation-guard|database-reviewer|compliance-guard|silent-failure-hunter|type-design-analyzer|react-reviewer|a11y-architect|tdd-guide)\b/,
     /Kreuzverh(?:ö|oe)r/,
     // Offene Fragen eines Arbeitspakets (F1, F12): sie werden entschieden und verschwinden aus der AP-Datei;

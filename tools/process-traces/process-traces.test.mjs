@@ -10,6 +10,7 @@ describe('findProcessTraces', () => {
     ['// Mitnehmen am Tresen (K5/FA-05 Runde 57)', 'Runde 57'],
     ['// Nachgeschärft in Phase 5', 'Phase 5'],
     ['// Sirat, 2026-10-13: genau ein Inhaber je Restaurant', 'Sirat'],
+    ['// die billigsten gratis (Sirats Festlegung)', 'Sirats'],
     ['// Anforderungsklaerung Jarvis', 'Jarvis'],
     ['// security-reviewer SOLLTE: Antwort begrenzen', 'security-reviewer'],
     ['// erst rot aus dem richtigen Grund', 'rot aus dem richtigen Grund'],
