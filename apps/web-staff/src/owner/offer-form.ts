@@ -45,6 +45,8 @@ export interface OfferForm {
   readonly name: string;
   readonly price: string;
   readonly weekdays: readonly number[];
+  // Gilt zusätzlich an den eingetragenen Feiertagen (ADR 0065, Variante B).
+  readonly holidays: boolean;
   readonly orderTypes: readonly OrderType[];
   readonly active: boolean;
   readonly mode: PickMode | null;
@@ -64,6 +66,7 @@ export function emptyForm(): OfferForm {
     name: '',
     price: '',
     weekdays: [],
+    holidays: false,
     orderTypes: OrderTypeSchema.options,
     active: true,
     mode: null,
@@ -95,6 +98,7 @@ export function formOf(offer: OwnerOffer): OfferForm {
     name: offer.name,
     price: euroInputText(offer.price_cents),
     weekdays: [...offer.weekdays],
+    holidays: offer.holidays,
     orderTypes: [...offer.order_types],
     active: offer.active,
     mode: selection.mode,
@@ -152,6 +156,11 @@ export function toggleAllDays(form: OfferForm): OfferForm {
     weekdays: form.weekdays.length === ALL_DAYS.length ? [] : [...ALL_DAYS],
     errors: withoutField(form.errors, 'days'),
   };
+}
+
+// „Feiertag“ an oder ab; zählt wie ein Tag für „mindestens ein Tag“.
+export function toggleHolidays(form: OfferForm): OfferForm {
+  return { ...form, holidays: !form.holidays, errors: withoutField(form.errors, 'days') };
 }
 
 export function toggleType(form: OfferForm, type: OrderType): OfferForm {
@@ -286,6 +295,8 @@ export function createBodyOf(form: OfferForm): Omit<CreateOfferBody, 'idempotenc
     name: cleanName(form.name),
     price_cents: price,
     weekdays: [...form.weekdays],
+    // Ohne Angabe gilt es nicht an Feiertagen; genannt wird es nur, wenn es gilt.
+    ...(form.holidays ? { holidays: true } : {}),
     order_types: [...form.orderTypes],
     active: form.active,
     selection,
@@ -354,6 +365,7 @@ export function patchOf(form: OfferForm, base: OwnerOffer): OfferPatch {
     ...(name === base.name ? {} : { name }),
     ...(price === null || price === base.price_cents ? {} : { price_cents: price }),
     ...(sameSet(form.weekdays, base.weekdays) ? {} : { weekdays: [...form.weekdays] }),
+    ...(form.holidays === base.holidays ? {} : { holidays: form.holidays }),
     ...(sameSet(form.orderTypes, base.order_types) ? {} : { order_types: [...form.orderTypes] }),
     ...(base.selection.mode === 'items' ? itemsPatch(form, base) : exclusionsPatch(form, base)),
   };

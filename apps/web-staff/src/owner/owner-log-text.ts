@@ -150,6 +150,8 @@ function counted(count: number, one: string, many: string): string {
 // Montag zuerst, wie die Woche im Restaurant; alle sieben heißen „täglich“, ein einzelner „nur montags“.
 function offerDaysText(weekdays: readonly number[]): string {
   if (weekdays.length === 7) return 'täglich';
+  // Ein Angebot nur für Feiertage hat keinen Wochentag; das steht als Wort da, nicht als leere Aufzählung.
+  if (weekdays.length === 0) return 'keine Wochentage mehr';
   const names = [...weekdays].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(weekdayName);
   const [only] = names;
   if (names.length === 1 && only !== undefined) return `nur ${only.toLowerCase()}s`;
@@ -172,6 +174,9 @@ function offerChanges(change: OfferUpdated): readonly string[] {
       ? []
       : [`Preis ${formatCents(change.price.from_cents)} → ${formatCents(change.price.to_cents)}`]),
     ...(change.weekdays === undefined ? [] : [offerDaysText(change.weekdays.to)]),
+    ...(change.holidays === undefined
+      ? []
+      : [change.holidays.to ? 'an Feiertagen' : 'nicht mehr an Feiertagen']),
     ...(change.order_types === undefined ? [] : [offerOrderTypesText(change.order_types.to)]),
     ...(change.dishes_added === 0
       ? []
@@ -465,6 +470,12 @@ export function ownerLogText(change: OwnerLogChange): string {
     }
     case 'menu.imported':
       return `Speisekarte importiert: ${importedCounts(change)}`;
+    case 'offer_holiday.added':
+    case 'offer_holiday.removed': {
+      const label = change.label === null ? '' : ` (${change.label})`;
+      const day = daysText(change.holiday_date, change.holiday_date);
+      return `Feiertag ${day}${label} ${change.type === 'offer_holiday.added' ? 'eingetragen' : 'entfernt'}`;
+    }
   }
 }
 

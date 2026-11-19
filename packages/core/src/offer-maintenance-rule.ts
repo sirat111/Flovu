@@ -1,4 +1,5 @@
 import {
+  hasSomeDay,
   OrderTypeSchema,
   type CreateOfferInput,
   type Offer,
@@ -19,14 +20,21 @@ import {
 
 export type OfferDraftInput = Pick<
   CreateOfferInput,
-  'name' | 'price_cents' | 'weekdays' | 'order_types' | 'active' | 'selection'
+  'name' | 'price_cents' | 'weekdays' | 'holidays' | 'order_types' | 'active' | 'selection'
 >;
 
 export type OfferDraftEntry = Pick<OfferItem, 'item_id' | 'size_id' | 'role'>;
 
 export type OfferDraft = Pick<
   Offer,
-  'name' | 'price_cents' | 'weekdays' | 'order_types' | 'active' | 'category_id' | 'size_id'
+  | 'name'
+  | 'price_cents'
+  | 'weekdays'
+  | 'holidays'
+  | 'order_types'
+  | 'active'
+  | 'category_id'
+  | 'size_id'
 > & { readonly entries: readonly OfferDraftEntry[] };
 
 type ItemsRejection = {
@@ -37,7 +45,7 @@ type ItemsRejection = {
 
 export type OfferDraftResult =
   | { readonly ok: true; readonly draft: OfferDraft }
-  | { readonly ok: false; readonly error: 'no_items' }
+  | { readonly ok: false; readonly error: 'no_items' | 'no_days' }
   | ItemsRejection;
 
 const lower = (id: string) => id.toLowerCase();
@@ -105,6 +113,9 @@ function itemsRejectionOf(sorted: readonly OfferDraftEntry[]): ItemsRejection | 
 
 export function offerDraftOf(input: OfferDraftInput): OfferDraftResult {
   const { selection } = input;
+  // Ohne Angabe gilt ein Angebot nicht an Feiertagen.
+  const holidays = input.holidays ?? false;
+  if (!hasSomeDay({ weekdays: input.weekdays, holidays })) return { ok: false, error: 'no_days' };
   const entries: OfferDraftEntry[] =
     selection.mode === 'category'
       ? selection.excluded_item_ids.map((id) => ({
@@ -129,6 +140,7 @@ export function offerDraftOf(input: OfferDraftInput): OfferDraftResult {
       name: input.name,
       price_cents: input.price_cents,
       weekdays: sortedWeekdays(input.weekdays),
+      holidays,
       order_types: sortedOrderTypes(input.order_types),
       active: input.active,
       category_id: selection.mode === 'category' ? lower(selection.category_id) : null,
@@ -243,7 +255,10 @@ export function offerEntriesAfter(
   return { ok: true, archive: archive.sort(compareText) };
 }
 
-export type OfferFields = Pick<Offer, 'name' | 'price_cents' | 'weekdays' | 'order_types'>;
+export type OfferFields = Pick<
+  Offer,
+  'name' | 'price_cents' | 'weekdays' | 'holidays' | 'order_types'
+>;
 
 type FromTo<T> = { readonly from: T; readonly to: T };
 
@@ -252,11 +267,13 @@ export interface OfferFieldsChange {
     readonly name: string;
     readonly price_cents: number;
     readonly weekdays: readonly number[];
+    readonly holidays: boolean;
     readonly order_types: readonly OrderType[];
   };
   readonly name_changed: boolean;
   readonly price_cents?: FromTo<number>;
   readonly weekdays?: FromTo<number[]>;
+  readonly holidays?: FromTo<boolean>;
   readonly order_types?: FromTo<OrderType[]>;
 }
 
@@ -270,6 +287,7 @@ export function offerFieldsChangeOf(
     readonly name?: string | undefined;
     readonly price_cents?: number | undefined;
     readonly weekdays?: readonly number[] | undefined;
+    readonly holidays?: boolean | undefined;
     readonly order_types?: readonly OrderType[] | undefined;
   },
 ): OfferFieldsChange {
@@ -277,10 +295,11 @@ export function offerFieldsChangeOf(
   const price = input.price_cents ?? stored.price_cents;
   const weekdays =
     input.weekdays === undefined ? [...stored.weekdays] : sortedWeekdays(input.weekdays);
+  const holidays = input.holidays ?? stored.holidays;
   const orderTypes =
     input.order_types === undefined ? [...stored.order_types] : sortedOrderTypes(input.order_types);
   return {
-    to: { name, price_cents: price, weekdays, order_types: orderTypes },
+    to: { name, price_cents: price, weekdays, holidays, order_types: orderTypes },
     name_changed: name !== stored.name,
     ...(price === stored.price_cents
       ? {}
@@ -288,6 +307,7 @@ export function offerFieldsChangeOf(
     ...(sameList(weekdays, stored.weekdays)
       ? {}
       : { weekdays: { from: [...stored.weekdays], to: weekdays } }),
+    ...(holidays === stored.holidays ? {} : { holidays: { from: stored.holidays, to: holidays } }),
     ...(sameList(orderTypes, stored.order_types)
       ? {}
       : { order_types: { from: [...stored.order_types], to: orderTypes } }),

@@ -57,7 +57,29 @@
     { id: 'of2', name: 'Nudeltag', price: 890, days: ['di'], types: ['delivery', 'pickup', 'takeaway'], active: true, pick: { kind: 'items', items: [{ id: 'i7', sizes: null }, { id: 'i8', sizes: null }, { id: 'o10', sizes: null }, { id: 'o11', sizes: null }] } },
     { id: 'of3', name: 'Schnitzeltag', price: 990, days: ['mi'], types: ['pickup', 'takeaway'], active: true, pick: { kind: 'items', items: [{ id: 'o61', sizes: null }, { id: 'o62', sizes: null }, { id: 'o63', sizes: null }] } },
     { id: 'of4', name: 'Familientag', price: 990, days: ['do'], types: ['delivery'], active: false, pick: { kind: 'category', cat: 'pizza', size: 'groß', except: [] } },
+    { id: 'of6', name: 'Sonntagspizza', price: 700, days: ['so'], holidays: true, types: ['delivery', 'pickup', 'takeaway'], active: true, pick: { kind: 'category', cat: 'pizza', size: 'klein', except: [] } },
   ];
+
+  // Feiertage, die der Inhaber selbst einträgt (ADR 0065, Variante B): Datum und freiwillige Bezeichnung. An diesen
+  // Betriebstagen gelten zusätzlich die Angebote mit „Feiertag“. Prototyp-Uhr: Fr 16.10.2026; im Produkt liefert der
+  // Server nur die kommenden Einträge.
+  const holidays = [
+    { id: 'h1', date: '2026-12-25', label: '1. Weihnachtstag' },
+    { id: 'h2', date: '2026-12-26', label: '2. Weihnachtstag' },
+    { id: 'h3', date: '2027-01-01', label: null },
+  ];
+  const WEEKDAY_SHORT = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+  const WEEKDAY_LONG = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+  // Für Vorlesetexte ausgeschrieben: „Freitag, 25.12.2026“.
+  const dateSpoken = (iso) => {
+    const [y, m, d] = iso.split('-');
+    return `${WEEKDAY_LONG[new Date(Date.UTC(Number(y), Number(m) - 1, Number(d))).getUTCDay()]}, ${d}.${m}.${y}`;
+  };
+  // „Fr 25.12.2026“ — der Wochentag hilft beim Prüfen, ob das Datum stimmt.
+  const dateText = (iso) => {
+    const [y, m, d] = iso.split('-');
+    return `${WEEKDAY_SHORT[new Date(Date.UTC(Number(y), Number(m) - 1, Number(d))).getUTCDay()]} ${d}.${m}.${y}`;
+  };
 
   // Was das Angebot gerade trifft: je Gericht die Größen, für die es gilt.
   const covered = (pick) => {
@@ -100,8 +122,13 @@
     return null;
   };
 
-  const daysText = (days) =>
+  const weekText = (days) =>
     days.length === 7 ? 'Jeden Tag' : days.length === 1 ? DAYS.find(([k]) => k === days[0])[2] : DAYS.filter(([k]) => days.includes(k)).map(([, s]) => s).join(', ');
+  // „Sonntag, Feiertage“ bzw. „Nur an Feiertagen“; an jedem Tag sind Feiertage ohnehin dabei.
+  const daysText = (days, withHolidays = false) => {
+    if (!withHolidays || days.length === 7) return weekText(days);
+    return days.length === 0 ? 'Nur an Feiertagen' : `${weekText(days)}, Feiertage`;
+  };
   const typesText = (types) => {
     if (types.length === 3) return 'Alle Bestellarten';
     const names = TYPES.filter(([k]) => types.includes(k)).map(([, n]) => n);
@@ -127,6 +154,9 @@
     categories,
     items,
     offers,
+    holidays,
+    dateText,
+    dateSpoken,
     itemById,
     catById,
     sizesOf,

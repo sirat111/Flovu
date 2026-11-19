@@ -41,6 +41,7 @@ function offer(overrides: Partial<DailyPriceOffer> = {}): DailyPriceOffer {
     name: 'Testtag Pizza',
     price_cents: 700,
     weekdays: [1],
+    holidays: false,
     order_types: ['delivery', 'pickup', 'takeaway'],
     active: true,
     category_id: CAT_PIZZA,
@@ -55,7 +56,9 @@ const ARCHIVED = '2026-11-01T10:00:00.000Z';
 
 describe('dailyPriceFor — category mode', () => {
   it('applies a category offer with a size to a variant of that size', () => {
-    expect(dailyPriceFor(pizzaA28, [offer()], ON_MONDAY_PICKUP)).toEqual({
+    expect(
+      dailyPriceFor(pizzaA28, { offers: [offer()], on: ON_MONDAY_PICKUP, is_holiday: false }),
+    ).toEqual({
       kind: 'offer',
       unit_price_cents: 700,
       offer: { offer_id: OFFER_1, name: 'Testtag Pizza', list_price_cents: 950 },
@@ -63,8 +66,16 @@ describe('dailyPriceFor — category mode', () => {
   });
 
   it('does not apply a category offer with a size to another size of the same dish', () => {
-    expect(dailyPriceFor(pizzaA32, [offer()], ON_MONDAY_PICKUP)).toEqual({ kind: 'none' });
-    expect(dailyPriceFor(pizzaA32, [offer({ size_id: SIZE_32 })], ON_MONDAY_PICKUP)).toMatchObject({
+    expect(
+      dailyPriceFor(pizzaA32, { offers: [offer()], on: ON_MONDAY_PICKUP, is_holiday: false }),
+    ).toEqual({ kind: 'none' });
+    expect(
+      dailyPriceFor(pizzaA32, {
+        offers: [offer({ size_id: SIZE_32 })],
+        on: ON_MONDAY_PICKUP,
+        is_holiday: false,
+      }),
+    ).toMatchObject({
       kind: 'offer',
       unit_price_cents: 700,
     });
@@ -72,11 +83,15 @@ describe('dailyPriceFor — category mode', () => {
 
   it('applies a category offer without a size to every variant of the category', () => {
     const anySize = offer({ size_id: null });
-    expect(dailyPriceFor(pizzaA28, [anySize], ON_MONDAY_PICKUP)).toMatchObject({
+    expect(
+      dailyPriceFor(pizzaA28, { offers: [anySize], on: ON_MONDAY_PICKUP, is_holiday: false }),
+    ).toMatchObject({
       kind: 'offer',
       unit_price_cents: 700,
     });
-    expect(dailyPriceFor(pizzaA32, [anySize], ON_MONDAY_PICKUP)).toEqual({
+    expect(
+      dailyPriceFor(pizzaA32, { offers: [anySize], on: ON_MONDAY_PICKUP, is_holiday: false }),
+    ).toEqual({
       kind: 'offer',
       unit_price_cents: 700,
       offer: { offer_id: OFFER_1, name: 'Testtag Pizza', list_price_cents: 1250 },
@@ -85,9 +100,15 @@ describe('dailyPriceFor — category mode', () => {
 
   it('does not apply a category offer to a dish of another category', () => {
     const pastaPrice = offer({ size_id: null, price_cents: 500 });
-    expect(dailyPriceFor(pasta, [pastaPrice], ON_MONDAY_PICKUP)).toEqual({ kind: 'none' });
     expect(
-      dailyPriceFor(pasta, [{ ...pastaPrice, category_id: CAT_PASTA }], ON_MONDAY_PICKUP),
+      dailyPriceFor(pasta, { offers: [pastaPrice], on: ON_MONDAY_PICKUP, is_holiday: false }),
+    ).toEqual({ kind: 'none' });
+    expect(
+      dailyPriceFor(pasta, {
+        offers: [{ ...pastaPrice, category_id: CAT_PASTA }],
+        on: ON_MONDAY_PICKUP,
+        is_holiday: false,
+      }),
     ).toMatchObject({
       kind: 'offer',
       unit_price_cents: 500,
@@ -96,12 +117,20 @@ describe('dailyPriceFor — category mode', () => {
 
   it('applies to a variant with a single price only when the offer has no size', () => {
     const pastaOffer = offer({ category_id: CAT_PASTA, size_id: null, price_cents: 600 });
-    expect(dailyPriceFor(pasta, [pastaOffer], ON_MONDAY_PICKUP)).toEqual({
+    expect(
+      dailyPriceFor(pasta, { offers: [pastaOffer], on: ON_MONDAY_PICKUP, is_holiday: false }),
+    ).toEqual({
       kind: 'offer',
       unit_price_cents: 600,
       offer: { offer_id: OFFER_1, name: 'Testtag Pizza', list_price_cents: 890 },
     });
-    expect(dailyPriceFor(pasta, [{ ...pastaOffer, size_id: SIZE_28 }], ON_MONDAY_PICKUP)).toEqual({
+    expect(
+      dailyPriceFor(pasta, {
+        offers: [{ ...pastaOffer, size_id: SIZE_28 }],
+        on: ON_MONDAY_PICKUP,
+        is_holiday: false,
+      }),
+    ).toEqual({
       kind: 'none',
     });
   });
@@ -111,9 +140,15 @@ describe('dailyPriceFor — category mode', () => {
       size_id: null,
       items: [{ item_id: ITEM_PIZZA_A, size_id: null, role: 'exclude', archived_at: null }],
     });
-    expect(dailyPriceFor(pizzaA28, [withExclusion], ON_MONDAY_PICKUP)).toEqual({ kind: 'none' });
-    expect(dailyPriceFor(pizzaA32, [withExclusion], ON_MONDAY_PICKUP)).toEqual({ kind: 'none' });
-    expect(dailyPriceFor(pizzaB28, [withExclusion], ON_MONDAY_PICKUP)).toMatchObject({
+    expect(
+      dailyPriceFor(pizzaA28, { offers: [withExclusion], on: ON_MONDAY_PICKUP, is_holiday: false }),
+    ).toEqual({ kind: 'none' });
+    expect(
+      dailyPriceFor(pizzaA32, { offers: [withExclusion], on: ON_MONDAY_PICKUP, is_holiday: false }),
+    ).toEqual({ kind: 'none' });
+    expect(
+      dailyPriceFor(pizzaB28, { offers: [withExclusion], on: ON_MONDAY_PICKUP, is_holiday: false }),
+    ).toMatchObject({
       kind: 'offer',
       unit_price_cents: 700,
     });
@@ -124,8 +159,12 @@ describe('dailyPriceFor — category mode', () => {
       size_id: null,
       items: [{ item_id: ITEM_PIZZA_A, size_id: SIZE_28, role: 'exclude', archived_at: null }],
     });
-    expect(dailyPriceFor(pizzaA28, [withExclusion], ON_MONDAY_PICKUP)).toEqual({ kind: 'none' });
-    expect(dailyPriceFor(pizzaA32, [withExclusion], ON_MONDAY_PICKUP)).toMatchObject({
+    expect(
+      dailyPriceFor(pizzaA28, { offers: [withExclusion], on: ON_MONDAY_PICKUP, is_holiday: false }),
+    ).toEqual({ kind: 'none' });
+    expect(
+      dailyPriceFor(pizzaA32, { offers: [withExclusion], on: ON_MONDAY_PICKUP, is_holiday: false }),
+    ).toMatchObject({
       kind: 'offer',
       unit_price_cents: 700,
     });
@@ -135,7 +174,9 @@ describe('dailyPriceFor — category mode', () => {
     const withExclusion = offer({
       items: [{ item_id: ITEM_PIZZA_A, size_id: null, role: 'exclude', archived_at: ARCHIVED }],
     });
-    expect(dailyPriceFor(pizzaA28, [withExclusion], ON_MONDAY_PICKUP)).toMatchObject({
+    expect(
+      dailyPriceFor(pizzaA28, { offers: [withExclusion], on: ON_MONDAY_PICKUP, is_holiday: false }),
+    ).toMatchObject({
       kind: 'offer',
       unit_price_cents: 700,
     });
@@ -145,8 +186,12 @@ describe('dailyPriceFor — category mode', () => {
     const withInclude = offer({
       items: [{ item_id: ITEM_PASTA, size_id: null, role: 'include', archived_at: null }],
     });
-    expect(dailyPriceFor(pasta, [withInclude], ON_MONDAY_PICKUP)).toEqual({ kind: 'none' });
-    expect(dailyPriceFor(pizzaA28, [withInclude], ON_MONDAY_PICKUP)).toMatchObject({
+    expect(
+      dailyPriceFor(pasta, { offers: [withInclude], on: ON_MONDAY_PICKUP, is_holiday: false }),
+    ).toEqual({ kind: 'none' });
+    expect(
+      dailyPriceFor(pizzaA28, { offers: [withInclude], on: ON_MONDAY_PICKUP, is_holiday: false }),
+    ).toMatchObject({
       kind: 'offer',
       unit_price_cents: 700,
     });
@@ -158,16 +203,24 @@ describe('dailyPriceFor — category mode', () => {
       size_id: SIZE_28,
       items: [{ item_id: ITEM_PIZZA_A, size_id: null, role: 'include', archived_at: null }],
     });
-    expect(dailyPriceFor(pizzaA28, [inconsistent], ON_MONDAY_PICKUP)).toEqual({ kind: 'none' });
     expect(
-      dailyPriceFor(pizzaA28, [{ ...inconsistent, size_id: null }], ON_MONDAY_PICKUP),
+      dailyPriceFor(pizzaA28, { offers: [inconsistent], on: ON_MONDAY_PICKUP, is_holiday: false }),
+    ).toEqual({ kind: 'none' });
+    expect(
+      dailyPriceFor(pizzaA28, {
+        offers: [{ ...inconsistent, size_id: null }],
+        on: ON_MONDAY_PICKUP,
+        is_holiday: false,
+      }),
     ).toMatchObject({ kind: 'offer', unit_price_cents: 700 });
   });
   it('keeps a sized category offer when the exclusion names another size of the dish', () => {
     const withExclusion = offer({
       items: [{ item_id: ITEM_PIZZA_A, size_id: SIZE_32, role: 'exclude', archived_at: null }],
     });
-    expect(dailyPriceFor(pizzaA28, [withExclusion], ON_MONDAY_PICKUP)).toEqual({
+    expect(
+      dailyPriceFor(pizzaA28, { offers: [withExclusion], on: ON_MONDAY_PICKUP, is_holiday: false }),
+    ).toEqual({
       kind: 'offer',
       unit_price_cents: 700,
       offer: { offer_id: OFFER_1, name: 'Testtag Pizza', list_price_cents: 950 },
@@ -181,7 +234,9 @@ describe('dailyPriceFor — category mode', () => {
       price_cents: 600,
       items: [{ item_id: ITEM_PASTA, size_id: SIZE_28, role: 'exclude', archived_at: null }],
     });
-    expect(dailyPriceFor(pasta, [pastaOffer], ON_MONDAY_PICKUP)).toEqual({
+    expect(
+      dailyPriceFor(pasta, { offers: [pastaOffer], on: ON_MONDAY_PICKUP, is_holiday: false }),
+    ).toEqual({
       kind: 'offer',
       unit_price_cents: 600,
       offer: { offer_id: OFFER_1, name: 'Testtag Pizza', list_price_cents: 890 },
@@ -195,8 +250,12 @@ describe('dailyPriceFor — category mode', () => {
         { item_id: ITEM_PIZZA_A, size_id: null, role: 'exclude', archived_at: null },
       ],
     });
-    expect(dailyPriceFor(pizzaA28, [mixed], ON_MONDAY_PICKUP)).toEqual({ kind: 'none' });
-    expect(dailyPriceFor(pizzaB28, [mixed], ON_MONDAY_PICKUP)).toEqual({
+    expect(
+      dailyPriceFor(pizzaA28, { offers: [mixed], on: ON_MONDAY_PICKUP, is_holiday: false }),
+    ).toEqual({ kind: 'none' });
+    expect(
+      dailyPriceFor(pizzaB28, { offers: [mixed], on: ON_MONDAY_PICKUP, is_holiday: false }),
+    ).toEqual({
       kind: 'offer',
       unit_price_cents: 700,
       offer: { offer_id: OFFER_1, name: 'Testtag Pizza', list_price_cents: 1050 },
@@ -212,34 +271,46 @@ describe('dailyPriceFor — list mode', () => {
     const offerA = list([
       { item_id: ITEM_PIZZA_A, size_id: null, role: 'include', archived_at: null },
     ]);
-    expect(dailyPriceFor(pizzaA28, [offerA], ON_MONDAY_PICKUP)).toMatchObject({
+    expect(
+      dailyPriceFor(pizzaA28, { offers: [offerA], on: ON_MONDAY_PICKUP, is_holiday: false }),
+    ).toMatchObject({
       kind: 'offer',
       unit_price_cents: 700,
     });
-    expect(dailyPriceFor(pizzaA32, [offerA], ON_MONDAY_PICKUP)).toMatchObject({
+    expect(
+      dailyPriceFor(pizzaA32, { offers: [offerA], on: ON_MONDAY_PICKUP, is_holiday: false }),
+    ).toMatchObject({
       kind: 'offer',
       unit_price_cents: 700,
     });
-    expect(dailyPriceFor(pizzaB28, [offerA], ON_MONDAY_PICKUP)).toEqual({ kind: 'none' });
+    expect(
+      dailyPriceFor(pizzaB28, { offers: [offerA], on: ON_MONDAY_PICKUP, is_holiday: false }),
+    ).toEqual({ kind: 'none' });
   });
 
   it('applies an include entry with size only to that size', () => {
     const offerA = list([
       { item_id: ITEM_PIZZA_A, size_id: SIZE_32, role: 'include', archived_at: null },
     ]);
-    expect(dailyPriceFor(pizzaA32, [offerA], ON_MONDAY_PICKUP)).toEqual({
+    expect(
+      dailyPriceFor(pizzaA32, { offers: [offerA], on: ON_MONDAY_PICKUP, is_holiday: false }),
+    ).toEqual({
       kind: 'offer',
       unit_price_cents: 700,
       offer: { offer_id: OFFER_1, name: 'Testtag Pizza', list_price_cents: 1250 },
     });
-    expect(dailyPriceFor(pizzaA28, [offerA], ON_MONDAY_PICKUP)).toEqual({ kind: 'none' });
+    expect(
+      dailyPriceFor(pizzaA28, { offers: [offerA], on: ON_MONDAY_PICKUP, is_holiday: false }),
+    ).toEqual({ kind: 'none' });
   });
 
   it('applies an include entry without size to a variant with a single price', () => {
     const offerPasta = list([
       { item_id: ITEM_PASTA, size_id: null, role: 'include', archived_at: null },
     ]);
-    expect(dailyPriceFor(pasta, [offerPasta], ON_MONDAY_PICKUP)).toMatchObject({
+    expect(
+      dailyPriceFor(pasta, { offers: [offerPasta], on: ON_MONDAY_PICKUP, is_holiday: false }),
+    ).toMatchObject({
       kind: 'offer',
       unit_price_cents: 700,
     });
@@ -250,12 +321,16 @@ describe('dailyPriceFor — list mode', () => {
       { item_id: ITEM_PIZZA_A, size_id: SIZE_32, role: 'include', archived_at: null },
       { item_id: ITEM_PIZZA_A, size_id: null, role: 'include', archived_at: null },
     ]);
-    expect(dailyPriceFor(pizzaA28, [both], ON_MONDAY_PICKUP)).toEqual({
+    expect(
+      dailyPriceFor(pizzaA28, { offers: [both], on: ON_MONDAY_PICKUP, is_holiday: false }),
+    ).toEqual({
       kind: 'offer',
       unit_price_cents: 700,
       offer: { offer_id: OFFER_1, name: 'Testtag Pizza', list_price_cents: 950 },
     });
-    expect(dailyPriceFor(pizzaA32, [both], ON_MONDAY_PICKUP)).toEqual({
+    expect(
+      dailyPriceFor(pizzaA32, { offers: [both], on: ON_MONDAY_PICKUP, is_holiday: false }),
+    ).toEqual({
       kind: 'offer',
       unit_price_cents: 700,
       offer: { offer_id: OFFER_1, name: 'Testtag Pizza', list_price_cents: 1250 },
@@ -267,46 +342,70 @@ describe('dailyPriceFor — list mode', () => {
       { item_id: ITEM_PIZZA_A, size_id: null, role: 'exclude', archived_at: null },
       { item_id: ITEM_PIZZA_B, size_id: null, role: 'include', archived_at: null },
     ]);
-    expect(dailyPriceFor(pizzaA28, [offerA], ON_MONDAY_PICKUP)).toEqual({ kind: 'none' });
-    expect(dailyPriceFor(pizzaB28, [offerA], ON_MONDAY_PICKUP)).toMatchObject({ kind: 'offer' });
+    expect(
+      dailyPriceFor(pizzaA28, { offers: [offerA], on: ON_MONDAY_PICKUP, is_holiday: false }),
+    ).toEqual({ kind: 'none' });
+    expect(
+      dailyPriceFor(pizzaB28, { offers: [offerA], on: ON_MONDAY_PICKUP, is_holiday: false }),
+    ).toMatchObject({ kind: 'offer' });
   });
 
   it('ignores an archived include entry', () => {
     const archived = list([
       { item_id: ITEM_PIZZA_A, size_id: null, role: 'include', archived_at: ARCHIVED },
     ]);
-    expect(dailyPriceFor(pizzaA28, [archived], ON_MONDAY_PICKUP)).toEqual({ kind: 'none' });
+    expect(
+      dailyPriceFor(pizzaA28, { offers: [archived], on: ON_MONDAY_PICKUP, is_holiday: false }),
+    ).toEqual({ kind: 'none' });
     const current = list([
       { item_id: ITEM_PIZZA_A, size_id: null, role: 'include', archived_at: null },
     ]);
-    expect(dailyPriceFor(pizzaA28, [current], ON_MONDAY_PICKUP)).toMatchObject({ kind: 'offer' });
+    expect(
+      dailyPriceFor(pizzaA28, { offers: [current], on: ON_MONDAY_PICKUP, is_holiday: false }),
+    ).toMatchObject({ kind: 'offer' });
   });
 });
 
 describe('dailyPriceFor — validity', () => {
   it('does not apply on a weekday outside the offer', () => {
     expect(
-      dailyPriceFor(pizzaA28, [offer()], { business_date: TUESDAY, order_type: 'pickup' }),
+      dailyPriceFor(pizzaA28, {
+        offers: [offer()],
+        on: { business_date: TUESDAY, order_type: 'pickup' },
+        is_holiday: false,
+      }),
     ).toEqual({ kind: 'none' });
     expect(
-      dailyPriceFor(pizzaA28, [offer({ weekdays: [2, 5] })], {
-        business_date: TUESDAY,
-        order_type: 'pickup',
+      dailyPriceFor(pizzaA28, {
+        offers: [offer({ weekdays: [2, 5] })],
+        on: {
+          business_date: TUESDAY,
+          order_type: 'pickup',
+        },
+        is_holiday: false,
       }),
     ).toMatchObject({ kind: 'offer', unit_price_cents: 700 });
   });
 
   it('reads Sunday as weekday 0', () => {
     expect(
-      dailyPriceFor(pizzaA28, [offer({ weekdays: [0] })], {
-        business_date: '2026-11-15',
-        order_type: 'pickup',
+      dailyPriceFor(pizzaA28, {
+        offers: [offer({ weekdays: [0] })],
+        on: {
+          business_date: '2026-11-15',
+          order_type: 'pickup',
+        },
+        is_holiday: false,
       }),
     ).toMatchObject({ kind: 'offer', unit_price_cents: 700 });
     expect(
-      dailyPriceFor(pizzaA28, [offer({ weekdays: [6] })], {
-        business_date: '2026-11-15',
-        order_type: 'pickup',
+      dailyPriceFor(pizzaA28, {
+        offers: [offer({ weekdays: [6] })],
+        on: {
+          business_date: '2026-11-15',
+          order_type: 'pickup',
+        },
+        is_holiday: false,
       }),
     ).toEqual({ kind: 'none' });
   });
@@ -314,40 +413,78 @@ describe('dailyPriceFor — validity', () => {
   it('does not apply to an order type outside the offer', () => {
     const pickupOnly = offer({ order_types: ['pickup', 'takeaway'] });
     expect(
-      dailyPriceFor(pizzaA28, [pickupOnly], { business_date: MONDAY, order_type: 'delivery' }),
+      dailyPriceFor(pizzaA28, {
+        offers: [pickupOnly],
+        on: { business_date: MONDAY, order_type: 'delivery' },
+        is_holiday: false,
+      }),
     ).toEqual({ kind: 'none' });
     expect(
-      dailyPriceFor(pizzaA28, [pickupOnly], { business_date: MONDAY, order_type: 'takeaway' }),
+      dailyPriceFor(pizzaA28, {
+        offers: [pickupOnly],
+        on: { business_date: MONDAY, order_type: 'takeaway' },
+        is_holiday: false,
+      }),
     ).toMatchObject({ kind: 'offer' });
   });
 
   it('does not apply when switched off', () => {
-    expect(dailyPriceFor(pizzaA28, [offer({ active: false })], ON_MONDAY_PICKUP)).toEqual({
+    expect(
+      dailyPriceFor(pizzaA28, {
+        offers: [offer({ active: false })],
+        on: ON_MONDAY_PICKUP,
+        is_holiday: false,
+      }),
+    ).toEqual({
       kind: 'none',
     });
-    expect(dailyPriceFor(pizzaA28, [offer({ active: true })], ON_MONDAY_PICKUP)).toMatchObject({
+    expect(
+      dailyPriceFor(pizzaA28, {
+        offers: [offer({ active: true })],
+        on: ON_MONDAY_PICKUP,
+        is_holiday: false,
+      }),
+    ).toMatchObject({
       kind: 'offer',
     });
   });
 
   it('does not apply when archived', () => {
-    expect(dailyPriceFor(pizzaA28, [offer({ archived_at: ARCHIVED })], ON_MONDAY_PICKUP)).toEqual({
+    expect(
+      dailyPriceFor(pizzaA28, {
+        offers: [offer({ archived_at: ARCHIVED })],
+        on: ON_MONDAY_PICKUP,
+        is_holiday: false,
+      }),
+    ).toEqual({
       kind: 'none',
     });
-    expect(dailyPriceFor(pizzaA28, [offer({ archived_at: null })], ON_MONDAY_PICKUP)).toMatchObject(
-      { kind: 'offer' },
-    );
+    expect(
+      dailyPriceFor(pizzaA28, {
+        offers: [offer({ archived_at: null })],
+        on: ON_MONDAY_PICKUP,
+        is_holiday: false,
+      }),
+    ).toMatchObject({ kind: 'offer' });
   });
 
   it('does not apply to a variant with a list price of zero', () => {
     const free: OfferTarget = { ...pizzaA28, price_cents: 0 };
-    expect(dailyPriceFor(free, [offer({ price_cents: 1 })], ON_MONDAY_PICKUP)).toEqual({
+    expect(
+      dailyPriceFor(free, {
+        offers: [offer({ price_cents: 1 })],
+        on: ON_MONDAY_PICKUP,
+        is_holiday: false,
+      }),
+    ).toEqual({
       kind: 'none',
     });
   });
 
   it('does not apply without any offer', () => {
-    expect(dailyPriceFor(pizzaA28, [], ON_MONDAY_PICKUP)).toEqual({ kind: 'none' });
+    expect(
+      dailyPriceFor(pizzaA28, { offers: [], on: ON_MONDAY_PICKUP, is_holiday: false }),
+    ).toEqual({ kind: 'none' });
   });
 });
 
@@ -360,27 +497,53 @@ describe('dailyPriceFor — choosing among offers', () => {
       unit_price_cents: 650,
       offer: { offer_id: OFFER_2, name: 'Zweiter Testtag', list_price_cents: 950 },
     };
-    expect(dailyPriceFor(pizzaA28, [dear, cheap], ON_MONDAY_PICKUP)).toEqual(expected);
-    expect(dailyPriceFor(pizzaA28, [cheap, dear], ON_MONDAY_PICKUP)).toEqual(expected);
+    expect(
+      dailyPriceFor(pizzaA28, { offers: [dear, cheap], on: ON_MONDAY_PICKUP, is_holiday: false }),
+    ).toEqual(expected);
+    expect(
+      dailyPriceFor(pizzaA28, { offers: [cheap, dear], on: ON_MONDAY_PICKUP, is_holiday: false }),
+    ).toEqual(expected);
   });
 
   it('does not apply an offer priced at the list price', () => {
-    expect(dailyPriceFor(pizzaA28, [offer({ price_cents: 950 })], ON_MONDAY_PICKUP)).toEqual({
+    expect(
+      dailyPriceFor(pizzaA28, {
+        offers: [offer({ price_cents: 950 })],
+        on: ON_MONDAY_PICKUP,
+        is_holiday: false,
+      }),
+    ).toEqual({
       kind: 'none',
     });
-    expect(dailyPriceFor(pizzaA28, [offer({ price_cents: 949 })], ON_MONDAY_PICKUP)).toMatchObject({
+    expect(
+      dailyPriceFor(pizzaA28, {
+        offers: [offer({ price_cents: 949 })],
+        on: ON_MONDAY_PICKUP,
+        is_holiday: false,
+      }),
+    ).toMatchObject({
       kind: 'offer',
       unit_price_cents: 949,
     });
   });
 
   it('does not apply an offer priced above the list price', () => {
-    expect(dailyPriceFor(pizzaA28, [offer({ price_cents: 1000 })], ON_MONDAY_PICKUP)).toEqual({
+    expect(
+      dailyPriceFor(pizzaA28, {
+        offers: [offer({ price_cents: 1000 })],
+        on: ON_MONDAY_PICKUP,
+        is_holiday: false,
+      }),
+    ).toEqual({
       kind: 'none',
     });
     // Dasselbe Angebot liegt unter dem Kartenpreis der groesseren Variante und wirkt dort.
     expect(
-      dailyPriceFor(pizzaA32, [offer({ size_id: null, price_cents: 1000 })], ON_MONDAY_PICKUP),
+      dailyPriceFor(pizzaA32, {
+        offers: [offer({ size_id: null, price_cents: 1000 })],
+        on: ON_MONDAY_PICKUP,
+        is_holiday: false,
+      }),
     ).toMatchObject({ kind: 'offer', unit_price_cents: 1000 });
   });
 
@@ -398,8 +561,20 @@ describe('dailyPriceFor — choosing among offers', () => {
       unit_price_cents: 1100,
       offer: { offer_id: OFFER_2, name: 'Zweiter Testtag', list_price_cents: 1250 },
     };
-    expect(dailyPriceFor(pizzaA32, [sized, anySize], ON_MONDAY_PICKUP)).toEqual(expected);
-    expect(dailyPriceFor(pizzaA32, [anySize, sized], ON_MONDAY_PICKUP)).toEqual(expected);
+    expect(
+      dailyPriceFor(pizzaA32, {
+        offers: [sized, anySize],
+        on: ON_MONDAY_PICKUP,
+        is_holiday: false,
+      }),
+    ).toEqual(expected);
+    expect(
+      dailyPriceFor(pizzaA32, {
+        offers: [anySize, sized],
+        on: ON_MONDAY_PICKUP,
+        is_holiday: false,
+      }),
+    ).toEqual(expected);
   });
 
   it('breaks a price tie by name per code unit regardless of input order', () => {
@@ -411,8 +586,12 @@ describe('dailyPriceFor — choosing among offers', () => {
       unit_price_cents: 700,
       offer: { offer_id: OFFER_2, name: 'Zwiebeltag', list_price_cents: 950 },
     };
-    expect(dailyPriceFor(pizzaA28, [lower, upper], ON_MONDAY_PICKUP)).toEqual(expected);
-    expect(dailyPriceFor(pizzaA28, [upper, lower], ON_MONDAY_PICKUP)).toEqual(expected);
+    expect(
+      dailyPriceFor(pizzaA28, { offers: [lower, upper], on: ON_MONDAY_PICKUP, is_holiday: false }),
+    ).toEqual(expected);
+    expect(
+      dailyPriceFor(pizzaA28, { offers: [upper, lower], on: ON_MONDAY_PICKUP, is_holiday: false }),
+    ).toEqual(expected);
   });
 
   it('breaks a tie of price and name by id regardless of input order', () => {
@@ -423,7 +602,79 @@ describe('dailyPriceFor — choosing among offers', () => {
       unit_price_cents: 700,
       offer: { offer_id: OFFER_1, name: 'Gleichtag', list_price_cents: 950 },
     };
-    expect(dailyPriceFor(pizzaA28, [second, first], ON_MONDAY_PICKUP)).toEqual(expected);
-    expect(dailyPriceFor(pizzaA28, [first, second], ON_MONDAY_PICKUP)).toEqual(expected);
+    expect(
+      dailyPriceFor(pizzaA28, { offers: [second, first], on: ON_MONDAY_PICKUP, is_holiday: false }),
+    ).toEqual(expected);
+    expect(
+      dailyPriceFor(pizzaA28, { offers: [first, second], on: ON_MONDAY_PICKUP, is_holiday: false }),
+    ).toEqual(expected);
+  });
+});
+
+// Feiertage (ADR 0065, Variante B): Ein Angebot mit Feiertags-Geltung gilt zusaetzlich an einem Geschaeftstag, den der
+// Inhaber als Feiertag eingetragen hat. Ein Feiertag kommt nur dazu, er schaltet kein Angebot seines Wochentags ab.
+describe('dailyPriceFor — holidays', () => {
+  // 2026-11-18 ist ein Mittwoch (3).
+  const WEDNESDAY = '2026-11-18';
+  const on = (business_date: string, is_holiday: boolean, offers: readonly DailyPriceOffer[]) => ({
+    offers,
+    on: { business_date, order_type: 'pickup' as const },
+    is_holiday,
+  });
+
+  it('applies a "Sunday and holiday" offer on a Wednesday entered as a holiday', () => {
+    const sundayAndHoliday = offer({ weekdays: [0], holidays: true });
+    expect(dailyPriceFor(pizzaA28, on(WEDNESDAY, true, [sundayAndHoliday]))).toEqual({
+      kind: 'offer',
+      unit_price_cents: 700,
+      offer: { offer_id: OFFER_1, name: 'Testtag Pizza', list_price_cents: 950 },
+    });
+    expect(dailyPriceFor(pizzaA28, on(WEDNESDAY, false, [sundayAndHoliday]))).toEqual({
+      kind: 'none',
+    });
+  });
+
+  it('does not apply a "holiday only" offer on an ordinary day', () => {
+    const holidayOnly = offer({ weekdays: [], holidays: true });
+    expect(dailyPriceFor(pizzaA28, on(WEDNESDAY, false, [holidayOnly]))).toEqual({ kind: 'none' });
+    expect(dailyPriceFor(pizzaA28, on(MONDAY, false, [holidayOnly]))).toEqual({ kind: 'none' });
+    expect(dailyPriceFor(pizzaA28, on(WEDNESDAY, true, [holidayOnly]))).toMatchObject({
+      kind: 'offer',
+      unit_price_cents: 700,
+    });
+  });
+
+  it('does not apply an offer without holidays on a holiday outside its weekdays', () => {
+    expect(dailyPriceFor(pizzaA28, on(WEDNESDAY, true, [offer({ weekdays: [0] })]))).toEqual({
+      kind: 'none',
+    });
+  });
+
+  it('keeps a Monday offer on a Monday that is a holiday', () => {
+    expect(dailyPriceFor(pizzaA28, on(MONDAY, true, [offer({ weekdays: [1] })]))).toMatchObject({
+      kind: 'offer',
+      unit_price_cents: 700,
+    });
+  });
+
+  it('takes the cheapest of a weekday offer and a holiday offer on a holiday', () => {
+    const monday = offer({ id: OFFER_1, name: 'Montag', weekdays: [1], price_cents: 800 });
+    const holiday = offer({
+      id: OFFER_2,
+      name: 'Feiertag',
+      weekdays: [],
+      holidays: true,
+      price_cents: 650,
+    });
+    const expected = {
+      kind: 'offer',
+      unit_price_cents: 650,
+      offer: { offer_id: OFFER_2, name: 'Feiertag', list_price_cents: 950 },
+    };
+    expect(dailyPriceFor(pizzaA28, on(MONDAY, true, [monday, holiday]))).toEqual(expected);
+    expect(dailyPriceFor(pizzaA28, on(MONDAY, true, [holiday, monday]))).toEqual(expected);
+    expect(
+      dailyPriceFor(pizzaA28, on(MONDAY, true, [{ ...monday, price_cents: 600 }, holiday])),
+    ).toMatchObject({ unit_price_cents: 600, offer: { offer_id: OFFER_1 } });
   });
 });

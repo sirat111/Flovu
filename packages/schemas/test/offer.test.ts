@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 // Datenform eines Angebots und seiner Gerichte (ADR 0065 Punkt 2). `tenant_id` ist eine reine DB-Spalte und steht hier
 // nicht; `.strict()` lehnt unbekannte Felder ab. Dieselben Regeln erzwingt die Datenbank per CHECK.
 import {
+  DailyPriceOfferSchema,
   isBelowListPrice,
   OfferItemSchema,
   OfferSchema,
@@ -14,6 +15,7 @@ const OFFER = {
   name: 'Pizzatag (erfunden)',
   price_cents: 700,
   weekdays: [1],
+  holidays: false,
   order_types: ['delivery', 'pickup'],
   active: true,
   category_id: '77777777-7777-4777-8777-777777777772',
@@ -79,6 +81,51 @@ describe('OfferSchema', () => {
       field,
       'too_big',
     ]);
+  });
+});
+
+// Ein Angebot gilt an seinen Wochentagen oder, mit `holidays`, zusaetzlich an eingetragenen Feiertagen (ADR 0065,
+// Variante B). Ohne Wochentag nur mit Feiertagen, wie `offers_days_ck`.
+describe('offer days: weekdays or holidays', () => {
+  const RULE = {
+    id: OFFER.id,
+    kind: 'daily_price',
+    name: OFFER.name,
+    price_cents: 700,
+    weekdays: [1],
+    holidays: false,
+    order_types: ['pickup'],
+    active: true,
+    category_id: OFFER.category_id,
+    size_id: OFFER.size_id,
+    archived_at: null,
+    items: [],
+  };
+
+  it.each<[string, { readonly safeParse: (value: unknown) => { success: boolean } }, object]>([
+    ['OfferSchema', OfferSchema, OFFER],
+    ['DailyPriceOfferSchema', DailyPriceOfferSchema, RULE],
+  ])('%s accepts holidays only, weekdays only and both', (_name, schema, base) => {
+    expect(schema.safeParse({ ...base, weekdays: [], holidays: true }).success).toBe(true);
+    expect(schema.safeParse({ ...base, weekdays: [0], holidays: false }).success).toBe(true);
+    expect(schema.safeParse({ ...base, weekdays: [0], holidays: true }).success).toBe(true);
+  });
+
+  it.each<[string, { readonly safeParse: (value: unknown) => { success: boolean } }, object]>([
+    ['OfferSchema', OfferSchema, OFFER],
+    ['DailyPriceOfferSchema', DailyPriceOfferSchema, RULE],
+  ])(
+    '%s rejects neither weekdays nor holidays, and a missing holidays field',
+    (_n, schema, base) => {
+      expect(schema.safeParse({ ...base, weekdays: [], holidays: false }).success).toBe(false);
+      const { holidays: _holidays, ...withoutHolidays } = { ...base, holidays: true };
+      expect(schema.safeParse(withoutHolidays).success).toBe(false);
+    },
+  );
+
+  it('names the weekdays when an offer has no day at all', () => {
+    const parsed = OfferSchema.safeParse({ ...OFFER, weekdays: [], holidays: false });
+    expect(parsed.error?.issues.map((issue) => issue.path.join('.'))).toEqual(['weekdays']);
   });
 });
 

@@ -1,14 +1,16 @@
 import type { ReactNode } from 'react';
 import { OrderTypeSchema } from '@fluvo/schemas';
 import { TickIcon } from '../icons';
-import { toggleAllDays, toggleDay, toggleType, type OfferForm } from './offer-form';
+import { toggleAllDays, toggleDay, toggleHolidays, toggleType, type OfferForm } from './offer-form';
 import type { FieldConflicts } from './offer-merge';
 import type { SheetControls } from './offer-sheet-controls';
 import { KEYS } from './offer-sheet-text';
+import { HOLIDAY_CHIP_HINT } from './offer-holidays-text';
 import { TYPE_NAME, WEEK } from './offers-text';
 
 // „Gilt an“ und „Bestellarten“ im Blatt „Angebot“: Mehrfachwahl mit `aria-pressed`, nie nur über Farbe. „Jeden Tag“
-// schaltet alle sieben und sagt das im Namen. Der Fehler einer Gruppe steht in ihrem Namen; der inzwischen anderswo
+// schaltet alle sieben und sagt das im Namen; „Feiertag“ hinter Sonntag lässt das Angebot zusätzlich an den
+// eingetragenen Feiertagen gelten (ADR 0065, Variante B). Der Fehler einer Gruppe steht in ihrem Namen; der inzwischen anderswo
 // gespeicherte Wert (beide haben dasselbe geändert) steht ebenso darin.
 
 function Chip({
@@ -45,12 +47,15 @@ function Group({
   title,
   error,
   saved,
+  hint,
   children,
 }: {
   readonly id: string;
   readonly title: string;
   readonly error: string | undefined;
   readonly saved: string | undefined;
+  // Erklärsatz unter der Gruppe, als Beschreibung mit ihr verknüpft.
+  readonly hint?: string;
   readonly children: ReactNode;
 }) {
   return (
@@ -64,9 +69,15 @@ function Group({
           ...(error === undefined ? [] : [`${id}-err`]),
           ...(saved === undefined ? [] : [`${id}-saved`]),
         ].join(' ')}
+        aria-describedby={hint === undefined ? undefined : `${id}-hint`}
       >
         {children}
       </div>
+      {hint === undefined ? null : (
+        <p className="field__hint" id={`${id}-hint`}>
+          {hint}
+        </p>
+      )}
       {saved === undefined ? null : (
         <p className="field__hint" id={`${id}-saved`}>
           {saved}
@@ -98,6 +109,7 @@ export function OfferWhenGroups({
         title="Gilt an"
         error={form.errors.fields.days}
         saved={conflicts.days}
+        hint={HOLIDAY_CHIP_HINT}
       >
         <Chip
           on={all}
@@ -120,6 +132,17 @@ export function OfferWhenGroups({
             <span className="visually-hidden">{entry.long}</span>
           </Chip>
         ))}
+        <Chip
+          on={form.holidays}
+          focusKey={KEYS.holidays}
+          counts={c.counts}
+          onPress={() => c.edit(toggleHolidays)}
+        >
+          <span aria-hidden="true">Feiertag</span>
+          <span className="visually-hidden">
+            Feiertag, gilt zusätzlich an den eingetragenen Feiertagen
+          </span>
+        </Chip>
       </Group>
       <Group
         id={`${c.ids}-types`}

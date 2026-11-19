@@ -77,6 +77,7 @@ describe('readOwnerOffers', () => {
             name: 'Lieblinge (erfunden)',
             price_cents: 800,
             weekdays: [1],
+            holidays: false,
             order_types: ['delivery', 'pickup'],
             active: true,
             selection: { mode: 'items' },
@@ -112,6 +113,7 @@ describe('readOwnerOffers', () => {
             name: 'Pizzatag (erfunden)',
             price_cents: 700,
             weekdays: [1],
+            holidays: false,
             order_types: ['delivery', 'pickup'],
             active: true,
             selection: {
@@ -137,6 +139,7 @@ describe('readOwnerOffers', () => {
             applies_today: false,
           },
         ],
+        upcoming_holidays: [],
         incomplete: [],
       });
     });
@@ -469,7 +472,7 @@ describe('readOwnerOffers', () => {
       // Groesse und Preis — gelesen, nicht abgeschrieben.
       const { owner, bill, targets } = await withTenant(shop.tenantId, async (tx) => ({
         owner: await readOwnerOffers(tx, OFFER_CHANGED_AT),
-        bill: await readDailyPriceOffers(tx),
+        bill: (await readDailyPriceOffers(tx, '2026-11-16')).offers,
         targets: (
           await tx.execute<OfferTarget>(sql`
             select v.item_id, i.category_id, v.size_id, v.price_cents::int as price_cents
@@ -491,14 +494,23 @@ describe('readOwnerOffers', () => {
         for (const item of new Set(targets.map((t) => t.item_id))) {
           const variants = targets.filter((t) => t.item_id === item);
           const selected = variants.filter(
-            (t) => dailyPriceFor(t, [cheapRule], monday).kind === 'offer',
+            (t) =>
+              dailyPriceFor(t, { offers: [cheapRule], on: monday, is_holiday: false }).kind ===
+              'offer',
           );
-          const failing = selected.filter((t) => dailyPriceFor(t, [rule], monday).kind === 'none');
+          const failing = selected.filter(
+            (t) =>
+              dailyPriceFor(t, { offers: [rule], on: monday, is_holiday: false }).kind === 'none',
+          );
           expect(offer.not_cheaper_items.some((dish) => dish.id === item)).toBe(failing.length > 0);
         }
         const matched = new Set(
           targets
-            .filter((t) => dailyPriceFor(t, [cheapRule], monday).kind === 'offer')
+            .filter(
+              (t) =>
+                dailyPriceFor(t, { offers: [cheapRule], on: monday, is_holiday: false }).kind ===
+                'offer',
+            )
             .map((t) => t.item_id),
         );
         expect(offer.matched_item_count).toBe(matched.size);

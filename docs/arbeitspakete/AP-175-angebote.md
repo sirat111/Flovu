@@ -53,7 +53,7 @@ Ein Angebot hat einen Namen, eine Geltung (jeden Tag, bestimmte Wochentage, Sonn
 | S4 | — | Kern: Kombi-Angebote (Bestandteile, Gesamtpreis, inklusive Beläge) | offen |
 | S5 | — | Inhaber: Kombi anlegen | offen |
 | S6 | — | Annahme: Kombi vorschlagen und direkt wählen | offen |
-| S7 | — | Feiertage als Geltung: Inhaber pflegt die Tage | offen |
+| S7 | [AP-181](AP-181-angebote-feiertage.md) | Feiertage als Geltung: Inhaber pflegt die Tage | in Arbeit |
 
 ## Mitzunehmen in S2 (aus der Prüfung von AP-176)
 

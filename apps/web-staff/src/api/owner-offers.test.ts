@@ -18,6 +18,7 @@ const READ = {
       name: 'Pizzatag (erfunden)',
       price_cents: 600,
       weekdays: [1],
+      holidays: false,
       order_types: ['delivery', 'pickup', 'takeaway'],
       active: true,
       selection: {
@@ -31,6 +32,7 @@ const READ = {
       applies_today: true,
     },
   ],
+  upcoming_holidays: [],
   incomplete: [],
 };
 
@@ -326,5 +328,63 @@ describe('route patterns', () => {
     expect(clientRouteOf(`/api/offers/${OFFER}/active`)).toBe('/api/offers/:id/active');
     expect(clientRouteOf(`/api/offers/${OFFER}`)).toBe('/api/offers/:id');
     expect(clientRouteOf(`/api/offers/${OFFER}/archive`)).toBe('/api/offers/:id/archive');
+  });
+});
+
+// Feiertage der Angebote (ADR 0065, Variante B): eintragen mit Schlüssel, entfernen ohne. Fachliche Ablehnungen kommen
+// als Code zurück, damit die Seite sie am Feld nennen kann.
+describe('addHoliday', () => {
+  const BODY = {
+    holiday_date: '2026-12-25',
+    label: 'Weihnachten (erfunden)',
+    idempotency_key: KEY,
+  };
+
+  it('posts the body and reports the id', async () => {
+    const fetchImpl = reply(201, { ok: true, holidayId: OFFER });
+    expect(await apiWith(fetchImpl).addHoliday(BODY)).toEqual({ status: 'ok', holidayId: OFFER });
+    const [url, init] = fetchImpl.mock.calls[0] ?? [];
+    expect(url).toBe('/api/offer-holidays');
+    expect(init?.method).toBe('POST');
+    expect(JSON.parse(String(init?.body))).toEqual(BODY);
+  });
+
+  it.each([
+    ['holiday_exists', { status: 'conflict', error: 'holiday_exists' }],
+    ['date_in_past', { status: 'conflict', error: 'date_in_past' }],
+    ['date_too_far', { status: 'conflict', error: 'date_too_far' }],
+    ['idempotency_key_reused', { status: 'key_reused' }],
+  ])('maps 409 %s', async (error, expected) => {
+    expect(await apiWith(reply(409, { ok: false, error })).addHoliday(BODY)).toEqual(expected);
+  });
+
+  it('maps 409 request_in_progress with its wait, a foreign 409 as unclear, 429 and 401', async () => {
+    expect(
+      await apiWith(
+        reply(409, { ok: false, error: 'request_in_progress' }, { 'retry-after': '2' }),
+      ).addHoliday(BODY),
+    ).toEqual({ status: 'in_progress', retryAfterSeconds: 2 });
+    expect(await apiWith(reply(409, { ok: false, error: 'no_items' })).addHoliday(BODY)).toEqual({
+      status: 'unclear',
+    });
+    expect(
+      await apiWith(reply(429, { error: 'x' }, { 'retry-after': '7' })).addHoliday(BODY),
+    ).toEqual({ status: 'rate_limited', retryAfterSeconds: 7 });
+    expect(await apiWith(reply(401, { error: 'x' })).addHoliday(BODY)).toEqual({
+      status: 'session_expired',
+    });
+  });
+});
+
+describe('removeHoliday', () => {
+  it('posts an empty body to the archive path of the holiday', async () => {
+    const fetchImpl = reply(200, { ok: true, changed: true });
+    expect(await apiWith(fetchImpl).removeHoliday(OFFER)).toEqual({ status: 'ok', changed: true });
+    const [url, init] = fetchImpl.mock.calls[0] ?? [];
+    expect(url).toBe(`/api/offer-holidays/${OFFER}/archive`);
+    expect(JSON.parse(String(init?.body))).toEqual({});
+    expect(await apiWith(reply(404, { error: 'not_found' })).removeHoliday(OFFER)).toEqual({
+      status: 'not_found',
+    });
   });
 });

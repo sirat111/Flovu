@@ -263,8 +263,7 @@ export async function resolveOrderLines(
         size_id: row.size_id,
         price_cents: listPriceCents,
       },
-      pricing.offers,
-      pricing.on,
+      pricing,
     );
 
     lines.push({

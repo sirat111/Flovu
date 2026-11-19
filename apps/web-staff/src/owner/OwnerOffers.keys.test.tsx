@@ -40,6 +40,7 @@ const CREATED: OwnerOffer = {
   name: PASTATAG,
   price_cents: 600,
   weekdays: [1],
+  holidays: false,
   order_types: ['delivery', 'pickup', 'takeaway'],
   active: true,
   selection: { mode: 'category', category: ref(PASTA, 'Pasta'), size: null },

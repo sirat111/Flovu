@@ -40,6 +40,8 @@ const TABLE_GRANTS: Record<string, Partial<Record<Priv, boolean>>> = {
   // Entfernen heisst archivieren, nie DELETE.
   offers: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
   offer_items: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  // Feiertage der Angebote (ADR 0065, Variante B): eingetragen und archiviert, nie geaendert oder geloescht.
+  offer_holidays: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
   // Lieferzonen pflegt der Inhaber (Migration 0024, Q47): Zonen werden archiviert, nie geloescht, und nur
   // spaltenweise geaendert (siehe COLUMN_UPDATE). Die fruehere Ortsliste ist stillgelegt (Migration 0028, ADR 0053):
   // kein Recht fuer fluvo_app, weder lesen noch schreiben.
@@ -221,12 +223,26 @@ const COLUMN_UPDATE: Record<
   // Angebote (ADR 0065, Migration 0043): Name, Preis, Geltung, aktiv/aus und Archiv; Art und Auswahl bleiben, wie sie
   // angelegt wurden. Ein Eintrag wird nur archiviert.
   offers: {
-    updatable: ['name', 'price_cents', 'weekdays', 'order_types', 'active', 'archived_at'],
+    updatable: [
+      'name',
+      'price_cents',
+      'weekdays',
+      'order_types',
+      'active',
+      'archived_at',
+      // Geltung an eingetragenen Feiertagen (ADR 0065, Variante B).
+      'holidays',
+    ],
     notUpdatable: ['id', 'tenant_id', 'kind', 'category_id', 'size_id', 'created_at'],
   },
   offer_items: {
     updatable: ['archived_at'],
     notUpdatable: ['id', 'tenant_id', 'offer_id', 'item_id', 'size_id', 'role'],
+  },
+  // Ein Feiertag aendert nie Datum, Bezeichnung oder Person; Entfernen setzt nur `archived_at`.
+  offer_holidays: {
+    updatable: ['archived_at'],
+    notUpdatable: ['id', 'tenant_id', 'holiday_date', 'label', 'created_by', 'created_at'],
   },
   // Ein Aufpreis aendert nur seinen Betrag, nie Extra, Groesse oder Gericht.
   menu_option_variant_prices: {

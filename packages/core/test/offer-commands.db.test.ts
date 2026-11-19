@@ -302,6 +302,7 @@ describe('createOffer', () => {
             size_id: side.s28,
             price_cents: 700,
             weekdays: [1, 3, 5],
+            holidays: false,
             order_types: ['delivery', 'pickup', 'takeaway'],
             active: true,
             items: [{ item_id: side.salami, size_id: null, role: 'exclude' }],
@@ -342,6 +343,7 @@ describe('createOffer', () => {
           size_id: null,
           price_cents: 650,
           weekdays: [MONDAY],
+          holidays: false,
           order_types: ['delivery', 'pickup'],
           active: false,
           items: [],
@@ -390,6 +392,7 @@ describe('createOffer', () => {
           size_id: null,
           price_cents: 800,
           weekdays: [MONDAY],
+          holidays: false,
           order_types: ['delivery', 'pickup'],
           active: true,
           items: expected.map(({ archived_at: _gone, ...entry }) => entry),
@@ -445,9 +448,12 @@ describe('createOffer', () => {
         ok: false,
         error: 'invalid_input',
       });
+    });
+
+    it('an offer without weekdays and without holidays (ADR 0065, Variante B)', async () => {
       expect(await rejected(a, pizzaDay(a, { weekdays: [] }))).toEqual({
         ok: false,
-        error: 'invalid_input',
+        error: 'no_days',
       });
     });
 

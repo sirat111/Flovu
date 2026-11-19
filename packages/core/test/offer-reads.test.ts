@@ -14,6 +14,7 @@ const ROW = {
   name: 'Pizzatag (erfunden)',
   price_cents: 700,
   weekdays: [1],
+  holidays: false,
   order_types: ['delivery', 'pickup', 'takeaway'],
   active: true,
   category_id: CATEGORY,

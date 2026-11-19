@@ -84,6 +84,8 @@ export const OwnerLogEventTypeSchema = OrderEventTypeSchema.extract([
   'menu_offer.updated',
   'menu_offer.active_changed',
   'menu_offer.archived',
+  'offer_holiday.added',
+  'offer_holiday.removed',
 ]);
 export type OwnerLogEventType = z.infer<typeof OwnerLogEventTypeSchema>;
 
@@ -144,6 +146,9 @@ export const OWNER_LOG_AREA: Readonly<Record<OwnerLogEventType, OwnerLogArea>> =
   'menu_offer.updated': 'menu',
   'menu_offer.active_changed': 'menu',
   'menu_offer.archived': 'menu',
+  // Feiertage pflegt der Inhaber auf der Seite der Angebote.
+  'offer_holiday.added': 'menu',
+  'offer_holiday.removed': 'menu',
 };
 
 // Die Arten eines Bereichs; ohne Bereich alle Arten des Protokolls.
@@ -603,6 +608,7 @@ export const OwnerLogChangeSchema = z.discriminatedUnion('type', [
         .object({ from: z.array(OrderTypeSchema), to: z.array(OrderTypeSchema) })
         .strict()
         .optional(),
+      holidays: z.object({ from: z.boolean(), to: z.boolean() }).strict().optional(),
       dishes_added: CountSchema,
       dishes_removed: CountSchema,
       dishes_resized: CountSchema,
@@ -618,6 +624,15 @@ export const OwnerLogChangeSchema = z.discriminatedUnion('type', [
     })
     .strict(),
   z.object({ type: z.literal('menu_offer.archived'), offer: NameSchema }).strict(),
+  // Ein Feiertag der Angebote (ADR 0065, Variante B): Datum aus dem Ereignis, Bezeichnung wie beim Lesen (ADR 0052),
+  // `null` ohne Bezeichnung.
+  z
+    .object({
+      type: z.enum(['offer_holiday.added', 'offer_holiday.removed']),
+      holiday_date: z.iso.date(),
+      label: NameSchema,
+    })
+    .strict(),
 ]);
 export type OwnerLogChange = z.infer<typeof OwnerLogChangeSchema>;
 

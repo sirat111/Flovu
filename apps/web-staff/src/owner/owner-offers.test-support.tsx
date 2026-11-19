@@ -52,6 +52,7 @@ export const PIZZATAG_OFFER: OwnerOffer = {
   name: 'Pizzatag (erfunden)',
   price_cents: 600,
   weekdays: [1],
+  holidays: false,
   order_types: ['delivery', 'pickup', 'takeaway'],
   active: true,
   selection: { mode: 'category', category: ref(PIZZA, 'Pizza'), size: ref(SIZE_28, '28 cm') },
@@ -77,6 +78,7 @@ export const NUDELTAG_OFFER: OwnerOffer = {
   name: 'Nudeltag (erfunden)',
   price_cents: 890,
   weekdays: [2],
+  holidays: false,
   order_types: ['delivery', 'pickup', 'takeaway'],
   active: true,
   selection: { mode: 'items' },
@@ -96,6 +98,7 @@ export const SCHNITZELTAG_OFFER: OwnerOffer = {
   name: 'Schnitzeltag (erfunden)',
   price_cents: 990,
   weekdays: [5, 1, 3],
+  holidays: false,
   order_types: ['takeaway', 'pickup'],
   active: false,
   selection: { mode: 'items' },
@@ -114,6 +117,7 @@ export const FAMILIENTAG_OFFER: OwnerOffer = {
   name: 'Familientag (erfunden)',
   price_cents: 990,
   weekdays: [0, 1, 2, 3, 4, 5, 6],
+  holidays: false,
   order_types: ['delivery'],
   active: false,
   selection: { mode: 'category', category: ref(PIZZA, 'Pizza'), size: null },
@@ -127,6 +131,7 @@ export const FAMILIENTAG_OFFER: OwnerOffer = {
 // Reihenfolge wie vom Server: nach Name.
 export const READ: OwnerOffersResponse = {
   offers: [FAMILIENTAG_OFFER, NUDELTAG_OFFER, PIZZATAG_OFFER, SCHNITZELTAG_OFFER],
+  upcoming_holidays: [],
   incomplete: [],
 };
 
@@ -139,6 +144,7 @@ export const READ_PIZZATAG_OFF: OwnerOffersResponse = {
 export const SWITCH_OFF = 'Ausschalten: Pizzatag (erfunden)';
 
 export const NEW_OFFER = '44444444-4444-4444-8444-000000000009';
+export const NEW_HOLIDAY = '55555555-5555-4555-8555-000000000009';
 
 export type Api = { [K in keyof OwnerOffersApi]: ReturnType<typeof vi.fn<OwnerOffersApi[K]>> };
 
@@ -161,6 +167,12 @@ export function fakeApi(...reads: GetOffersResult[]): Api {
     ),
     update: vi.fn<OwnerOffersApi['update']>(() => Promise.resolve({ status: 'ok', changed: true })),
     archive: vi.fn<OwnerOffersApi['archive']>(() =>
+      Promise.resolve({ status: 'ok', changed: true }),
+    ),
+    addHoliday: vi.fn<OwnerOffersApi['addHoliday']>(() =>
+      Promise.resolve({ status: 'ok', holidayId: NEW_HOLIDAY }),
+    ),
+    removeHoliday: vi.fn<OwnerOffersApi['removeHoliday']>(() =>
       Promise.resolve({ status: 'ok', changed: true }),
     ),
   };
@@ -372,8 +384,9 @@ export function asInput(element: HTMLElement): HTMLInputElement {
 export function readOf(
   offers: readonly OwnerOffer[],
   incomplete: OwnerOffersResponse['incomplete'] = [],
+  upcoming: OwnerOffersResponse['upcoming_holidays'] = [],
 ) {
-  return { status: 'ok', offers: { offers, incomplete } } as const;
+  return { status: 'ok', offers: { offers, upcoming_holidays: upcoming, incomplete } } as const;
 }
 
 // Das Euro-Format trennt mit einem geschützten Leerzeichen.
@@ -540,6 +553,7 @@ function createdOf(id: string, body: CreateOfferBody): OwnerOffer {
     name: body.name,
     price_cents: body.price_cents,
     weekdays: body.weekdays,
+    holidays: false,
     order_types: body.order_types,
     active: body.active,
     selection:
@@ -578,5 +592,32 @@ function withWrites(answer: GetOffersResult, api: Api): GetOffersResult {
     if (!offers.some((offer) => offer.id === offerId))
       offers = [...offers, createdOf(offerId, body)];
   });
-  return { status: 'ok', offers: { ...answer.offers, offers } };
+  return {
+    status: 'ok',
+    offers: { ...answer.offers, offers, upcoming_holidays: holidaysAfter(answer, api) },
+  };
+}
+
+// Eingetragene und entfernte Feiertage stehen wie auf dem Server in jeder späteren Lesung.
+function holidaysAfter(
+  answer: Extract<GetOffersResult, { status: 'ok' }>,
+  api: Api,
+): OwnerOffersResponse['upcoming_holidays'] {
+  let holidays = answer.offers.upcoming_holidays;
+  api.addHoliday.mock.calls.forEach(([body], index) => {
+    const settled = api.addHoliday.mock.settledResults[index];
+    if (settled?.type !== 'fulfilled' || settled.value.status !== 'ok') return;
+    const { holidayId } = settled.value;
+    if (holidays.some((h) => h.id === holidayId)) return;
+    holidays = [
+      ...holidays,
+      { id: holidayId, holiday_date: body.holiday_date, label: body.label ?? null },
+    ];
+  });
+  api.removeHoliday.mock.calls.forEach(([holidayId], index) => {
+    const settled = api.removeHoliday.mock.settledResults[index];
+    if (settled?.type !== 'fulfilled' || settled.value.status !== 'ok') return;
+    holidays = holidays.filter((h) => h.id !== holidayId);
+  });
+  return [...holidays].sort((a, b) => a.holiday_date.localeCompare(b.holiday_date));
 }

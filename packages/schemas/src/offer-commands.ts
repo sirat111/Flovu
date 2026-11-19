@@ -63,11 +63,15 @@ export const OfferSelectionSchema = z.discriminatedUnion('mode', [
 ]);
 export type OfferSelection = z.infer<typeof OfferSelectionSchema>;
 
-// Geltung nur nach Wochentag und Bestellart, nie nach Kanal (Regel 3).
+// Geltung nur nach Wochentag, Feiertag und Bestellart, nie nach Kanal (Regel 3). Die Wochentage duerfen leer sein,
+// wenn das Angebot an Feiertagen gilt; ohne beides lehnt der Befehl typisiert ab (`no_days`), damit die Seite es sagen
+// kann. `holidays` ist freiwillig und heisst ohne Angabe „nicht an Feiertagen“: So bleiben Koerper gueltig, die vor den
+// Feiertagen entstanden, etwa in der Warteschlange eines Geraets ohne Netz.
 const OfferFields = {
   name: OfferInputNameSchema,
   price_cents: OfferPriceSchema,
   weekdays: OfferWeekdaysSchema,
+  holidays: z.boolean().optional(),
   order_types: OfferOrderTypesSchema,
   active: z.boolean(),
   selection: OfferSelectionSchema,
@@ -101,6 +105,7 @@ const OfferChangeShape = {
   name: OfferInputNameSchema.optional(),
   price_cents: OfferPriceSchema.optional(),
   weekdays: OfferWeekdaysSchema.optional(),
+  holidays: z.boolean().optional(),
   order_types: OfferOrderTypesSchema.optional(),
   add_items: OfferListEntriesSchema.optional(),
   remove_items: OfferListEntriesSchema.optional(),
@@ -187,7 +192,8 @@ export const OfferRejectionResponseSchema = z.union([
   z
     .object({
       ok: z.literal(false),
-      error: z.enum(['no_items', 'idempotency_key_reused', 'request_in_progress']),
+      // `no_days`: weder Wochentag noch Feiertag, beim Anlegen oder nach dem Aendern.
+      error: z.enum(['no_items', 'no_days', 'idempotency_key_reused', 'request_in_progress']),
     })
     .strict(),
   z
@@ -221,6 +227,7 @@ const WeekdaysChangeSchema = z
 const OrderTypesChangeSchema = z
   .object({ from: z.array(OrderTypeSchema), to: z.array(OrderTypeSchema) })
   .strict();
+const HolidaysChangeSchema = z.object({ from: z.boolean(), to: z.boolean() }).strict();
 
 // Was die Anfrage verlangte, auch wenn es nichts aenderte: Preis, Wochentage und Bestellarten als Zielwert in
 // gespeicherter Reihenfolge, nur wenn genannt; vom Namen nur, ob einer genannt war (er selbst nie, ADR 0052). Daran
@@ -230,6 +237,7 @@ const OfferUpdateRequestSchema = z
     name: z.boolean(),
     price_cents: PositiveCentsSchema.optional(),
     weekdays: z.array(WeekdaySchema).optional(),
+    holidays: z.boolean().optional(),
     order_types: z.array(OrderTypeSchema).optional(),
   })
   .strict();
@@ -243,6 +251,7 @@ export const OfferUpdatedPayloadSchema = z
     name_changed: z.boolean(),
     price_cents: PriceChangeSchema.optional(),
     weekdays: WeekdaysChangeSchema.optional(),
+    holidays: HolidaysChangeSchema.optional(),
     order_types: OrderTypesChangeSchema.optional(),
     items_added: z.array(OfferEntryPayloadSchema),
     items_removed: z.array(OfferEntryPayloadSchema),
@@ -269,6 +278,9 @@ export const OfferCreatedPayloadSchema = z
     size_id: z.uuid().nullable(),
     price_cents: PositiveCentsSchema,
     weekdays: z.array(WeekdaySchema),
+    // Ein Anfangsstand von vor den Feiertagen nennt sie nicht; er galt nicht an Feiertagen. Mit der Vorgabe vergleicht
+    // eine Wiederholung alte und neue Ereignisse in derselben Form.
+    holidays: z.boolean().default(false),
     order_types: z.array(OrderTypeSchema),
     active: z.boolean(),
     items: z.array(OfferEntryPayloadSchema),

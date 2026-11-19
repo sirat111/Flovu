@@ -8,7 +8,6 @@ import {
   type OfferItem,
   type OfferSnapshot,
   type OrderType,
-  type Weekday,
 } from '@fluvo/schemas';
 import { weekdayOf } from './opening-hours-rule.js';
 
@@ -34,10 +33,21 @@ export type OfferDay = { readonly business_date: BusinessDate; readonly order_ty
 
 // Was die Aufloesung der Positionen fuer den Tagespreis braucht. Ein Pflichtwert ohne Ausweg zum blossen Kartenpreis,
 // damit kein Aufrufer die Angebote still uebergehen kann; ohne geltendes Angebot ist das Ergebnis ohnehin der
-// Kartenpreis.
+// Kartenpreis. `is_holiday`: ob der Geschaeftstag aus `on` ein eingetragener Feiertag des Restaurants ist (ADR 0065,
+// Variante B); Pflicht, damit kein Aufrufer die Feiertage still uebergeht.
 export type OfferPricing = {
   readonly offers: readonly DailyPriceOffer[];
+  readonly is_holiday: boolean;
   readonly on: OfferDay;
+};
+
+// Was die Rechnung aus der Datenbank fuer einen Geschaeftstag liest: die Angebote und ob der Tag ein Feiertag ist.
+export type OffersOnDay = Pick<OfferPricing, 'offers' | 'is_holiday'>;
+
+// Ein Geschaeftstag mit seinem Feiertags-Eintrag, wie ihn auch die Inhaber-Seite fuer „gilt heute“ braucht.
+export type OfferDate = {
+  readonly business_date: BusinessDate;
+  readonly is_holiday: boolean;
 };
 
 // Ein Eintrag ohne Groesse gilt fuer jede Variante des Gerichts, einer mit Groesse nur fuer diese Kategorie-Groesse.
@@ -67,17 +77,27 @@ export function offerEffectFor(offer: DailyPriceOffer, target: OfferTarget): Off
   return isBelowListPrice(offer.price_cents, target.price_cents) ? 'cheaper' : 'not_cheaper';
 }
 
-function applies(
-  offer: DailyPriceOffer,
-  target: OfferTarget,
-  weekday: Weekday,
-  orderType: OrderType,
+// Ob ein Angebot an einem Geschaeftstag gilt, nur nach dem Tag: an seinen Wochentagen oder, wenn es dafuer markiert
+// ist, an einem eingetragenen Feiertag. Ein Feiertag kommt nur dazu; er schaltet kein Angebot seines Wochentags ab.
+// Rechnung und „gilt heute“ der Inhaber-Seite fragen beide hier.
+export function validOnDay(
+  offer: Pick<DailyPriceOffer, 'weekdays' | 'holidays'>,
+  day: OfferDate,
 ): boolean {
+  return (
+    offer.weekdays.includes(weekdayOf(day.business_date)) || (offer.holidays && day.is_holiday)
+  );
+}
+
+function applies(offer: DailyPriceOffer, target: OfferTarget, pricing: OfferPricing): boolean {
   return (
     offer.active &&
     offer.archived_at === null &&
-    offer.weekdays.includes(weekday) &&
-    offer.order_types.includes(orderType) &&
+    validOnDay(offer, {
+      business_date: pricing.on.business_date,
+      is_holiday: pricing.is_holiday,
+    }) &&
+    offer.order_types.includes(pricing.on.order_type) &&
     offerEffectFor(offer, target) === 'cheaper'
   );
 }
@@ -92,14 +112,9 @@ function compareOffers(a: DailyPriceOffer, b: DailyPriceOffer): number {
 }
 
 // Der Tag ist der Geschaeftstag der Bestellung (`orderBusinessDateOf`, ADR 0065 Punkt 5), nicht der Kalendertag.
-export function dailyPriceFor(
-  target: OfferTarget,
-  offers: readonly DailyPriceOffer[],
-  on: OfferDay,
-): DailyPrice {
-  const weekday = weekdayOf(on.business_date);
-  const [best] = offers
-    .filter((offer) => applies(offer, target, weekday, on.order_type))
+export function dailyPriceFor(target: OfferTarget, pricing: OfferPricing): DailyPrice {
+  const [best] = pricing.offers
+    .filter((offer) => applies(offer, target, pricing))
     .sort(compareOffers);
   if (best === undefined) return { kind: 'none' };
   return {

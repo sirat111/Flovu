@@ -25,6 +25,7 @@ import { resolveOrderLines } from '../src/order-lines.js';
 // Tag und Bestellart sind fest, sie wirken ohne Angebot nicht.
 const NO_OFFERS: OfferPricing = {
   offers: [],
+  is_holiday: false,
   on: { business_date: '2026-10-06', order_type: 'pickup' },
 };
 

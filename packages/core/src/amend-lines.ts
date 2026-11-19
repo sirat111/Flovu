@@ -6,7 +6,7 @@ import {
   type RejectedGoods,
 } from '@fluvo/schemas';
 import { carriedQuantityNeedsDish, mayCarryQuantity } from './carried-quantity-rule.js';
-import type { OfferDay } from './offer-pricing.js';
+import type { OfferDay, OffersOnDay } from './offer-pricing.js';
 import { readDailyPriceOffers } from './offer-reads.js';
 import { resolveOrderLines, type OrderLinesResult } from './order-lines.js';
 import {
@@ -224,8 +224,11 @@ export async function resolveAmendLines(
   // Einmal je Rechnung gelesen, nicht je Position, und gar nicht, wenn nichts neu bepreist wird. Uebernommene Zeilen
   // fragen die Angebote nie: Sie behalten ihren eingefrorenen Preis, auch wenn das Angebot inzwischen aus, teurer oder
   // entfernt ist oder die neue Bestellart nicht mehr erlaubt.
-  const offers = pricedItems.length === 0 ? [] : await readDailyPriceOffers(tx);
-  const priced = await resolveOrderLines(tx, pricedItems, { offers, on });
+  const offers: OffersOnDay =
+    pricedItems.length === 0
+      ? { offers: [], is_holiday: false }
+      : await readDailyPriceOffers(tx, on.business_date);
+  const priced = await resolveOrderLines(tx, pricedItems, { ...offers, on });
   const kept = await carryLines(tx, requests, frozen);
 
   if (!priced.ok || !kept.ok) return firstRejectionOf(priced, pricedAt, kept);

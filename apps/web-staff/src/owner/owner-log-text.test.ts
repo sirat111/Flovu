@@ -583,6 +583,36 @@ describe('Speisekarte importiert', () => {
     );
   });
 
+  // Feiertage (ADR 0065, Variante B): an oder ab, und eine leere Tagesliste ohne leere Aufzählung.
+  it('says whether holidays were switched on or off, and an empty set of weekdays in words', () => {
+    expect(
+      sentence({
+        type: 'menu_offer.updated',
+        offer: 'Sonntagspizza (erfunden)',
+        ...unchangedDishes,
+        weekdays: { from: [0], to: [] },
+        holidays: { from: false, to: true },
+      }),
+    ).toBe('Angebot Sonntagspizza (erfunden) geändert: keine Wochentage mehr, an Feiertagen');
+    expect(
+      sentence({
+        type: 'menu_offer.updated',
+        offer: 'Sonntagspizza (erfunden)',
+        ...unchangedDishes,
+        holidays: { from: true, to: false },
+      }),
+    ).toBe('Angebot Sonntagspizza (erfunden) geändert: nicht mehr an Feiertagen');
+  });
+
+  it('names an added and a removed holiday with weekday, date and label of today', () => {
+    expect(
+      sentence({ type: 'offer_holiday.added', holiday_date: '2026-12-25', label: 'Weihnachten' }),
+    ).toBe('Feiertag Fr., 25.12. (Weihnachten) eingetragen');
+    expect(
+      sentence({ type: 'offer_holiday.removed', holiday_date: '2026-12-26', label: null }),
+    ).toBe('Feiertag Sa., 26.12. entfernt');
+  });
+
   it('names a single offer day as the only one', () => {
     expect(
       sentence({

@@ -6,6 +6,7 @@ import { BackIcon } from '../icons';
 import { withoutReload } from '../link-click';
 import { Toast } from '../orders/Toast';
 import { pathForOwnerView } from '../view-url';
+import { OfferHolidaysSection } from './OfferHolidays';
 import { OfferList } from './OfferList';
 import { OfferSheetHost } from './OfferSheetHost';
 import { LoadPanel, OffersNotes } from './OffersNotes';
@@ -27,7 +28,8 @@ export type { OfferMenuApi } from './use-offer-menu';
 // Zustand als Wort, Preis groß, Tagen, Bestellarten und der Auswahl in Kurzform, dazu Ein- und Ausschalten, Anlegen,
 // Ändern und Entfernen im Blatt. Alles, was dasteht, kommt vom Server; ob ein Angebot wirkt, sagt er (Regel 5), die
 // Seite rechnet nichts nach. Pflege nur online (ADR 0013/0051); nach jeder Änderung lädt die Seite neu, auch nach einem
-// unklaren Ausgang. Die Gerichte zur Auswahl kommen über die Lesewege der Speisekarte (Regel 9).
+// unklaren Ausgang. Die Gerichte zur Auswahl kommen über die Lesewege der Speisekarte (Regel 9). Darunter die
+// Feiertage, an denen Angebote mit „Feiertag“ zusätzlich gelten (ADR 0065, Variante B).
 
 const OFFLINE_WHY = 'Keine Verbindung: Ändern geht erst wieder mit Verbindung.';
 const DEGRADED_WHY = 'Server gestört: Ändern geht erst wieder, wenn der Server antwortet.';
@@ -112,6 +114,7 @@ export function OwnerOffers({
     onClosed: () => setQuietUpTo(lastSaidId()),
     isToggling,
   });
+  const holidayInputs = { api, wait, reload, announce, requestFocus, onSessionExpired: expired };
   const toggling = busyId !== null;
   const retryControl = {
     retrying,
@@ -182,6 +185,7 @@ export function OwnerOffers({
             onRemoveUnreadable={sheets.openUnreadable}
           />
         )}
+        <OfferHolidaysSection ids={ids} data={data} why={changeWhy} inputs={holidayInputs} />
       </main>
       <OfferSheetHost
         ids={ids}

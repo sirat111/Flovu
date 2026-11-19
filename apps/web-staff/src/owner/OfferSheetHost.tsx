@@ -110,8 +110,11 @@ export function OfferSheetHost(props: SheetHostProps) {
             c={c}
             sheet={sheet}
             current={current}
+            // Ohne „kein kommender Feiertag“: Das ist kein Mangel, sondern ein Hinweis der Liste.
             problems={(data?.incomplete ?? [])
-              .filter((issue) => issue.offer_id === base?.id)
+              .filter(
+                (issue) => issue.offer_id === base?.id && issue.problem !== 'no_upcoming_holiday',
+              )
               .map((issue) => issue.problem)}
             menuState={props.menuState}
             why={why}

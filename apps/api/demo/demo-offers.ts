@@ -1,4 +1,5 @@
 import {
+  addOfferHoliday,
   amendOrder,
   archiveOffer,
   createOffer,
@@ -9,6 +10,7 @@ import {
   readOwnerOffers,
   readTenantProfile,
   removeCategorySize,
+  removeOfferHoliday,
   setOfferActive,
   updateOffer,
   type CreateOfferResult,
@@ -24,6 +26,7 @@ import {
   seedOption,
   seedOptionVariantPrice,
   seedTenant,
+  seedUser,
   seedVariant,
 } from '@fluvo/db/testing';
 import type {
@@ -300,6 +303,7 @@ const REJECTION_TEXT = {
   overlapping_sizes:
     'ein Gericht steht zugleich mit „jede Größe“ und mit einer bestimmten Größe darin — welcher Preis gälte, wäre unklar',
   item_duplicate: 'ein Gericht steht zweimal darin',
+  no_days: 'es gilt an keinem Tag: weder ein Wochentag noch Feiertage',
 } as const satisfies Record<CreateOfferRejection, string>;
 
 function rejectionText(result: CreateOfferResult): string {
@@ -330,6 +334,7 @@ const PROBLEM_TEXT = {
   never_cheaper: 'es ist für kein Gericht günstiger als die Karte',
   invalid_offer: 'es lässt sich nicht mehr lesen',
   size_not_in_item_category: 'ein Gericht wurde in eine andere Kategorie verschoben',
+  no_upcoming_holiday: 'es gilt nur an Feiertagen, aber es ist keiner mehr eingetragen',
 } as const satisfies Record<OwnerOfferProblem, string>;
 
 // Protokollzeilen im Wortlaut der App (Inhaber-Protokoll), hier nachgebildet, weil die Vorfuehrung die App nicht
@@ -1130,10 +1135,157 @@ async function demoOfferOnLines(migrator: Migrator, ui: DemoUi): Promise<void> {
   );
 }
 
+// Abschnitt 40: Der Inhaber traegt einen Feiertag ein und legt „Sonntag und Feiertag“ an, beides ueber die Befehle des
+// Kerns. Eine Vorbestellung fuer den Feiertag bekommt den Angebotspreis; nach dem Entfernen des Feiertags rechnet eine
+// neue Vorschau wieder zum Kartenpreis, die angelegte Bestellung behaelt ihren. Ein Angebot nur fuer Feiertage ohne
+// kommenden Eintrag nennt die Liste des Inhabers. Uhr: Sonntag 12:00, der Feiertag ist der Mittwoch danach.
+const HOLIDAY_DATE = '2026-11-18';
+const HOLIDAY_PRICE = 800;
+const HOLIDAY_OFFER_NAME = 'Sonntags- und Feiertagspreis (erfunden)';
+const HOLIDAY_ONLY_NAME = 'Nur-Feiertag (erfunden)';
+
+function holidayOfferInput(
+  shop: PizzaShop,
+  owner: string,
+  name: string,
+  weekdays: readonly number[],
+): CreateOfferInput {
+  return {
+    role: 'owner',
+    actor: owner,
+    name,
+    price_cents: HOLIDAY_PRICE,
+    weekdays,
+    holidays: true,
+    order_types: ['delivery', 'pickup', 'takeaway'],
+    active: true,
+    selection: {
+      mode: 'category',
+      category_id: shop.categoryId,
+      size_id: shop.size28,
+      excluded_item_ids: [],
+    },
+    idempotency_key: `demo-feiertag-${randomUUID()}`,
+  };
+}
+
+// Vorschau einer Abholung von einer Pizza Sonnenschein 28 cm fuer den Feiertag 12:00, am Sonntag davor.
+async function holidayPreviewUnit(shop: PizzaShop): Promise<number | undefined> {
+  const preview = await withTenant(shop.id, (tx) =>
+    previewOrder(
+      tx,
+      {
+        order_type: 'pickup',
+        items: [one(shop.sun28)],
+        requested_time: { date: HOLIDAY_DATE, time: '12:00' },
+      },
+      SUNDAY_NOON,
+    ),
+  );
+  return preview.quote.goods.ok ? preview.quote.goods.lines[0]?.unit_price_cents : undefined;
+}
+
+async function demoHoliday(migrator: Migrator, ui: DemoUi): Promise<void> {
+  ui.heading(
+    40,
+    'Feiertag: ein Sonntagsangebot gilt auch am eingetragenen Feiertag',
+    'Der Inhaber trägt Feiertage auf der Seite der Angebote als Datum ein. Ein Angebot für „Sonntag und Feiertag“ gilt dann auch an diesem Tag, gleich welcher Wochentag es ist. Es zählt der Betriebstag der Bestellung, auch bei einer Vorbestellung. Angelegte Bestellungen behalten ihren Preis, wenn der Feiertag später entfernt wird.',
+  );
+  const shop = await seedPizzaShop(migrator, 'Pizzeria Feiertag (erfunden)');
+  // Ein Feiertag nennt, wer ihn eingetragen hat; dafuer braucht der Inhaber hier eine Person im Restaurant.
+  const owner = `user:${await seedUser(migrator, shop.id, { role: 'owner', pinHash: null })}`;
+  const sessionOwner = { role: 'owner', actor: owner } as const;
+  const deps = { now: (): Date => SUNDAY_NOON, newId: (): string => randomUUID() };
+
+  const added = await withTenant(shop.id, (tx) =>
+    addOfferHoliday(
+      tx,
+      {
+        ...sessionOwner,
+        holiday_date: HOLIDAY_DATE,
+        label: 'Feiertag (erfunden)',
+        idempotency_key: `demo-feiertag-${randomUUID()}`,
+      },
+      deps,
+    ),
+  );
+  const created = await withTenant(shop.id, (tx) =>
+    createOffer(tx, holidayOfferInput(shop, owner, HOLIDAY_OFFER_NAME, [0]), deps),
+  );
+  ui.check(
+    added.ok && created.ok,
+    `Feiertag Mittwoch ${germanDate(HOLIDAY_DATE)} eingetragen; „${HOLIDAY_OFFER_NAME}“ (sonntags und an Feiertagen, Pizza 28 cm ${euro(HOLIDAY_PRICE)}) angelegt`,
+  );
+  if (!added.ok) return;
+
+  ui.print(
+    `\n   Sonntag 12:00 — Vorbestellung zum Abholen für Mittwoch ${germanDate(HOLIDAY_DATE)} 12:00:`,
+  );
+  const before = await holidayPreviewUnit(shop);
+  const preorder = await unitPriceOfSingle(ui, shop, SUNDAY_NOON, {
+    date: HOLIDAY_DATE,
+    time: '12:00',
+  });
+  ui.check(
+    before === HOLIDAY_PRICE && preorder.unit === HOLIDAY_PRICE,
+    `Vorschau und Vorbestellung für den Feiertag kosten ${euro(HOLIDAY_PRICE)} statt ${euro(SUN_28)}`,
+  );
+
+  const removed = await withTenant(shop.id, (tx) =>
+    removeOfferHoliday(tx, { ...sessionOwner, holiday_id: added.holidayId }, deps),
+  );
+  const after = await holidayPreviewUnit(shop);
+  const kept = await storedLines(shop, preorder.orderId);
+  ui.print(
+    '\n   Feiertag entfernt — neue Vorschau für denselben Tag, dazu die schon angelegte Bestellung:',
+  );
+  printLines(ui, kept);
+  ui.check(
+    removed.ok &&
+      removed.changed &&
+      after === SUN_28 &&
+      kept[0]?.unit_price_cents === HOLIDAY_PRICE,
+    `Ohne Feiertag rechnet die Vorschau wieder ${euro(SUN_28)}; die angelegte Vorbestellung behält ${euro(HOLIDAY_PRICE)}`,
+  );
+
+  await demoHolidayOnlyHint(ui, shop, owner, deps);
+}
+
+// Ein Angebot nur fuer Feiertage gilt an keinem Tag, solange keiner kommt: Die Liste des Inhabers sagt es.
+async function demoHolidayOnlyHint(
+  ui: DemoUi,
+  shop: PizzaShop,
+  owner: string,
+  deps: { readonly now: () => Date; readonly newId: () => string },
+): Promise<void> {
+  const holidayOnly = await withTenant(shop.id, (tx) =>
+    createOffer(tx, holidayOfferInput(shop, owner, HOLIDAY_ONLY_NAME, []), deps),
+  );
+  const read = await withTenant(shop.id, (tx) => readOwnerOffers(tx, SUNDAY_NOON));
+  const hints = read.incomplete.filter((issue) => issue.problem === 'no_upcoming_holiday');
+  ui.print(
+    `\n   „${HOLIDAY_ONLY_NAME}“ angelegt (nur an Feiertagen); kommende Feiertage: ${read.upcoming_holidays.length}`,
+  );
+  for (const hint of hints) {
+    const offer = read.offers.find((o) => o.id === hint.offer_id);
+    ui.print(`       ${offer?.name ?? '?'}: ${PROBLEM_TEXT[hint.problem]}`);
+  }
+  ui.check(
+    holidayOnly.ok &&
+      read.upcoming_holidays.length === 0 &&
+      isDeepStrictEqual(
+        hints.map((hint) => hint.offer_id),
+        [holidayOnly.offerId],
+      ),
+    'Die Liste nennt nur das Angebot, das allein an Feiertagen gilt und für das keiner mehr eingetragen ist',
+  );
+}
+
 export async function demoOffers(migrator: Migrator, ui: DemoUi): Promise<void> {
   const shop = await seedPizzaShop(migrator, 'Pizzeria Pizzatag (erfunden)');
   const pizzaDayId = await demoCreateOffers(ui, shop);
   const monday = await demoPizzaDay(migrator, ui, shop);
   await demoMaintainOffers(ui, shop, pizzaDayId, monday);
   await demoOfferOnLines(migrator, ui);
+  await demoHoliday(migrator, ui);
 }

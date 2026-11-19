@@ -860,11 +860,16 @@ describe('Seiten des Inhaberbereichs', () => {
 
   it('führt über die Kachel zu den Angeboten und über „Übersicht“ zurück; Adresse und Titel folgen', async () => {
     const ownerOffersApi: OwnerOffersApi = {
-      getOffers: async () => ({ status: 'ok', offers: { offers: [], incomplete: [] } }),
+      getOffers: async () => ({
+        status: 'ok',
+        offers: { offers: [], upcoming_holidays: [], incomplete: [] },
+      }),
       setActive: async () => ({ status: 'unclear' }),
       create: async () => ({ status: 'unclear' }),
       update: async () => ({ status: 'unclear' }),
       archive: async () => ({ status: 'unclear' }),
+      addHoliday: async () => ({ status: 'unclear' }),
+      removeHoliday: async () => ({ status: 'unclear' }),
     };
     renderApp(fakeAuth(), { ownerOffersApi });
     await ownerSignIn();

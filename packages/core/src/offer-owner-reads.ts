@@ -1,21 +1,23 @@
 import { sql, type Tx } from '@fluvo/db';
 import {
-  type BusinessDate,
   DailyPriceOfferSchema,
   fieldIssuesOf,
+  latestOfferHolidayDate,
+  MAX_OFFER_HOLIDAY_YEARS_AHEAD,
+  OwnerOfferHolidaySchema,
   OwnerOfferSchema,
+  type BusinessDate,
   type DailyPriceOffer,
   type FieldIssue,
   type OfferKind,
   type OwnerOffer,
+  type OwnerOfferHoliday,
   type OwnerOfferIssue,
   type OwnerOfferProblem,
   type OwnerOffersResponse,
-  type Weekday,
 } from '@fluvo/schemas';
-import { offerEffectFor, type OfferTarget } from './offer-pricing.js';
-import { weekdayOf } from './opening-hours-rule.js';
-import { businessDayContext } from './order-list-rows.js';
+import { offerEffectFor, validOnDay, type OfferDate, type OfferTarget } from './offer-pricing.js';
+import { dayContextOf } from './order-list-rows.js';
 import { TENANT } from './sql-helpers.js';
 
 // Leseweg der Inhaber-Seite „Angebote“ (ADR 0065 Punkt 2): alle nicht entfernten Tagespreis-Angebote, auch
@@ -23,8 +25,8 @@ import { TENANT } from './sql-helpers.js';
 // derselben Regel wie die Rechnung: Geprueft wird mit dem Schema von `dailyPriceOffersOf`, gewirkt mit `offerEffectFor` gegen
 // dieselben bestellbaren Varianten wie in `resolveOrderLines`. Was nicht mehr stimmt, steht unter `incomplete`, nur mit
 // ID und Art; das Angebot bleibt mit dem, was sich lesen laesst, in der Liste, damit der Inhaber es repariert oder
-// entfernt. Vier Abfragen (eine fuer den Geschaeftstag), egal wie viele Angebote; jede Tabelle zusaetzlich zu RLS am
-// Tenant (Regel 6).
+// entfernt. Dazu die kommenden Feiertage (ADR 0065, Variante B). Vier Abfragen (eine fuer Geschaeftstag und Feiertage),
+// egal wie viele Angebote; jede Tabelle zusaetzlich zu RLS am Tenant (Regel 6).
 
 export interface ReadOwnerOffersOptions {
   // Fuers Log des Aufrufers: je Angebot, das die Pruefung der Rechnung oder die Lese-Form nicht besteht, einmal die
@@ -39,6 +41,7 @@ export type OwnerOfferRow = {
   name: unknown;
   price_cents: unknown;
   weekdays: unknown;
+  holidays: unknown;
   order_types: unknown;
   active: unknown;
   category_id: string | null;
@@ -84,6 +87,7 @@ const PROBLEM_ORDER: readonly OwnerOfferProblem[] = [
   'size_not_in_item_category',
   'no_effective_item',
   'never_cheaper',
+  'no_upcoming_holiday',
 ];
 
 // Per UTF-16-Code-Unit wie `compareOffers`: unabhaengig von der Sortierung der Datenbank und des Rechners.
@@ -127,6 +131,7 @@ function ruleOf(row: OwnerOfferRow, entries: readonly OwnerOfferEntryRow[]): Rul
     name: row.name,
     price_cents: row.price_cents,
     weekdays: row.weekdays,
+    holidays: row.holidays,
     order_types: row.order_types,
     active: row.active,
     category_id: row.category_id,
@@ -233,11 +238,24 @@ function effectProblem(
   return anyCheaper ? undefined : 'never_cheaper';
 }
 
-// Gilt heute nur nach dem Wochentag, wie `dailyPriceFor` ihn prueft; ein Angebot, das die Rechnung nicht lesen kann,
-// gilt an keinem Tag.
-function appliesOn(check: RuleCheck, today: Weekday): boolean {
-  return check.ok && check.rule.weekdays.includes(today);
+// Gilt heute nur nach dem Tag, wie `dailyPriceFor` ihn prueft (`validOnDay`); ein Angebot, das die Rechnung nicht lesen
+// kann, gilt an keinem Tag.
+function appliesOn(check: RuleCheck, today: OfferDate): boolean {
+  return check.ok && validOnDay(check.rule, today);
 }
+
+// Ein Angebot nur fuer Feiertage gilt an keinem Tag mehr, wenn ab heute keiner eingetragen ist.
+function waitsForHoliday(check: RuleCheck, upcoming: readonly OwnerOfferHoliday[]): boolean {
+  return (
+    check.ok && check.rule.weekdays.length === 0 && check.rule.holidays && upcoming.length === 0
+  );
+}
+
+// Der laufende Geschaeftstag des Restaurants (ADR 0065 Punkt 5) und die Feiertage ab ihm, nach Datum.
+export type OwnerOffersDay = {
+  readonly business_date: BusinessDate;
+  readonly upcoming_holidays: readonly OwnerOfferHoliday[];
+};
 
 // Beide Pruefungen koennen denselben Feldpfad nennen (etwa einen fehlenden Namen); ins Log kommt er einmal.
 function addNew(issues: FieldIssue[], more: readonly FieldIssue[]): void {
@@ -252,11 +270,13 @@ export function ownerOffersOf(
   offers: readonly OwnerOfferRow[],
   entries: readonly OwnerOfferEntryRow[],
   targets: readonly OwnerOfferTarget[],
-  // Der laufende Geschaeftstag des Restaurants (ADR 0065 Punkt 5), fuer `applies_today`.
-  businessDate: BusinessDate,
+  day: OwnerOffersDay,
   options: ReadOwnerOffersOptions = {},
 ): OwnerOffersResponse {
-  const today = weekdayOf(businessDate);
+  const today: OfferDate = {
+    business_date: day.business_date,
+    is_holiday: day.upcoming_holidays.some((h) => h.holiday_date === day.business_date),
+  };
   const dishes = new Map<string, DishOfTarget>();
   for (const target of targets) {
     dishes.set(target.item_id, {
@@ -288,12 +308,14 @@ export function ownerOffersOf(
     const issues: FieldIssue[] = check.ok ? [] : [...check.issues];
     const effect = effectProblem(check.ok, matched.size, anyCheaper, problems);
     if (effect !== undefined) problems.add(effect);
+    if (waitsForHoliday(check, day.upcoming_holidays)) problems.add('no_upcoming_holiday');
 
     const checked = OwnerOfferSchema.safeParse({
       id: row.id,
       name: row.name,
       price_cents: row.price_cents,
       weekdays: row.weekdays,
+      holidays: row.holidays,
       order_types: row.order_types,
       active: row.active,
       selection: selectionOf(row),
@@ -318,7 +340,48 @@ export function ownerOffersOf(
       if (problems.has(problem)) incomplete.push({ offer_id: row.id, problem });
     }
   }
-  return { offers: listed, incomplete };
+  return { offers: listed, upcoming_holidays: day.upcoming_holidays, incomplete };
+}
+
+// Vor dem UTC-Datum von `now` liegt der Geschaeftstag eines Restaurants hoechstens zwei Tage: einer durch die Zeitzone
+// (westlich von UTC), einer durch die Tagesgrenze nach Mitternacht. Die Abfrage grenzt damit grob ein, genau filtert
+// danach der Geschaeftstag; so bleibt die Liste klein, auch wenn sich ueber die Jahre Feiertage sammeln. Nach vorn liest
+// sie hoechstens so weit, wie das Eintragen reicht (`MAX_OFFER_HOLIDAY_YEARS_AHEAD`), auch wenn ein Eintrag auf anderem
+// Weg weiter vorn steht: Die Antwort waechst nie unbegrenzt.
+const HOLIDAY_LOOKBACK_DAYS = 2;
+
+type TenantDay = { timezone: string; business_day_cutoff: string; holidays: unknown };
+
+// Geschaeftstag und kommende Feiertage in einer Abfrage. Die Feiertage kommen als JSON und werden mit dem Schema der
+// Antwort geprueft; eine Zeile, die es nicht besteht, ist ein Fehler der Datenbank, kein Pflegefehler.
+async function ownerOffersDay(tx: Tx, now: Date): Promise<OwnerOffersDay> {
+  const res = await tx.execute<TenantDay>(sql`
+    select t.timezone, t.business_day_cutoff,
+           coalesce(
+             (select json_agg(json_build_object(
+                       'id', h.id, 'holiday_date', h.holiday_date::text, 'label', h.label)
+                       order by h.holiday_date, h.id)
+                from offer_holidays h
+               where h.tenant_id = ${TENANT} and h.archived_at is null
+                 and h.holiday_date >= (${now}::timestamptz at time zone 'UTC')::date - ${HOLIDAY_LOOKBACK_DAYS}::int
+                 and h.holiday_date <= (${now}::timestamptz at time zone 'UTC')::date
+                                       + make_interval(years => ${MAX_OFFER_HOLIDAY_YEARS_AHEAD}::int)),
+             '[]'::json
+           ) as holidays
+      from tenants t
+     where t.id = ${TENANT}
+  `);
+  const row = res.rows[0];
+  if (row === undefined) throw new Error('readOwnerOffers: Tenant nicht lesbar');
+  const { businessDate } = dayContextOf(now, row.timezone, row.business_day_cutoff);
+  const holidays = OwnerOfferHolidaySchema.array().parse(row.holidays);
+  return {
+    business_date: businessDate,
+    upcoming_holidays: holidays.filter(
+      (h) =>
+        h.holiday_date >= businessDate && h.holiday_date <= latestOfferHolidayDate(businessDate),
+    ),
+  };
 }
 
 // `now` wird hereingereicht: Daraus folgt mit Zeitzone und Tagesgrenze des Restaurants der Tag fuer `applies_today`.
@@ -327,9 +390,10 @@ export async function readOwnerOffers(
   now: Date,
   options: ReadOwnerOffersOptions = {},
 ): Promise<OwnerOffersResponse> {
-  const { businessDate } = await businessDayContext(tx, now);
+  const day = await ownerOffersDay(tx, now);
   const offers = await tx.execute<OwnerOfferRow>(sql`
-    select o.id, o.kind, o.name, o.price_cents, o.weekdays, o.order_types, o.active, o.category_id, o.size_id,
+    select o.id, o.kind, o.name, o.price_cents, o.weekdays, o.holidays, o.order_types, o.active, o.category_id,
+           o.size_id,
            c.name as category_name, (c.archived_at is not null) as category_archived,
            s.name as size_name, (s.archived_at is not null) as size_archived
       from offers o
@@ -376,5 +440,5 @@ export async function readOwnerOffers(
     item_name: v.item_name,
     item_number: v.item_number,
   }));
-  return ownerOffersOf(offers.rows, entries.rows, targets, businessDate, options);
+  return ownerOffersOf(offers.rows, entries.rows, targets, day, options);
 }

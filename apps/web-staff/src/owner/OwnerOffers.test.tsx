@@ -43,7 +43,11 @@ describe('OwnerOffers: Liste', () => {
     const heading = screen.getByRole('heading', { level: 1, name: 'Angebote' });
     await waitFor(() => expect(document.activeElement).toBe(heading));
     expect(await screen.findByRole('heading', { level: 2, name: 'Tagespreise · 4' })).toBeTruthy();
-    expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(4);
+    expect(
+      within(screen.getByRole('region', { name: /^Tagespreise/ })).getAllByRole('heading', {
+        level: 3,
+      }),
+    ).toHaveLength(4);
     expect(screen.getByText('Fester Preis je Gericht an bestimmten Tagen')).toBeTruthy();
   });
 
@@ -127,7 +131,9 @@ describe('OwnerOffers: Liste', () => {
     renderOffers(fakeApi());
     await card('Pizzatag (erfunden)');
     expect(
-      screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent),
+      within(screen.getByRole('region', { name: /^Tagespreise/ }))
+        .getAllByRole('heading', { level: 3 })
+        .map((heading) => heading.textContent),
     ).toEqual([
       'Familientag (erfunden)',
       'Pizzatag (erfunden)',
@@ -262,7 +268,9 @@ describe('OwnerOffers: unvollständig', () => {
     );
     await card('Pizzatag (erfunden)');
     expect(
-      screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent),
+      within(screen.getByRole('region', { name: /^Tagespreise/ }))
+        .getAllByRole('heading', { level: 3 })
+        .map((heading) => heading.textContent),
     ).toEqual(['Nudeltag (erfunden)', 'Pizzatag (erfunden)']);
   });
 

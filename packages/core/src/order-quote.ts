@@ -130,8 +130,8 @@ export type QuotedGoodsSource = (
 ) => Promise<QuotedGoods>;
 
 const goodsFromMenu: QuotedGoodsSource = async (tx, items, on) => {
-  const offers = await readDailyPriceOffers(tx);
-  const lines = await resolveOrderLines(tx, items, { offers, on });
+  const offers = await readDailyPriceOffers(tx, on.business_date);
+  const lines = await resolveOrderLines(tx, items, { ...offers, on });
   return lines.ok ? { ok: true, order: freezeOrderLines(lines.lines) } : lines;
 };
 

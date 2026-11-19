@@ -2,7 +2,8 @@
 // Wochentagen und für bestimmte Bestellarten. Die Auswahl ist eine Regel — ganze Kategorie in einer Größe mit Ausnahmen,
 // oder einzelne Gerichte mit jeder oder bestimmten Größen. Die Art der Auswahl, Kategorie und Größe stehen nach dem
 // Anlegen fest; Name, Preis, Tage, Bestellarten, Ausnahmen und Gerichte bleiben änderbar. Entfernen heißt archivieren.
-// Der Server rechnet den Preis; ein Angebot wirkt nur, wo es unter dem Kartenpreis liegt. Kombi und Feiertage nicht hier.
+// Der Server rechnet den Preis; ein Angebot wirkt nur, wo es unter dem Kartenpreis liegt. Feiertage trägt der Inhaber
+// unter der Liste selbst ein (ADR 0065, Variante B); ein Angebot mit „Feiertag“ gilt dann zusätzlich an ihnen. Kombi nicht hier.
 (function () {
   const I = window.fluvoIcon;
   const O = window.fluvoOwner;
@@ -24,6 +25,12 @@
     ['nicht-guenstiger', 'Nicht günstiger'],
     ['fehlt', 'Angaben fehlen'],
     ['entfernen', 'Entfernen'],
+    ['nur-feiertag', 'Nur an Feiertagen'],
+    ['feiertage-leer', 'Feiertage: leer'],
+    ['feiertag-eintragen', 'Feiertag eintragen'],
+    ['feiertag-abgelehnt', 'Feiertag: gibt es schon'],
+    ['feiertag-entfernen', 'Feiertag entfernen'],
+    ['feiertag-senden', 'Feiertag wird eingetragen'],
   ];
   const s = O.preset ?? 'normal';
 
@@ -32,6 +39,11 @@
   // Größe „Familie“ wurde in der Speisekarte entfernt; das Angebot zeigt noch darauf.
   if (s === 'unvollstaendig')
     offers.push({ id: 'of5', name: 'Großer Sonntag', price: 1400, days: ['so'], types: ['delivery', 'pickup', 'takeaway'], active: true, pick: { kind: 'category', cat: 'pizza', size: 'Familie', except: [] } });
+
+  // Kommende Feiertage; bei „Nur an Feiertagen“ ist keiner mehr eingetragen, damit der Hinweis am Angebot zu sehen ist.
+  const holidays = s === 'feiertage-leer' || s === 'nur-feiertag' ? [] : F.holidays.map((h) => ({ ...h }));
+  if (s === 'nur-feiertag')
+    offers.push({ id: 'of7', name: 'Feiertagspizza', price: 650, days: [], holidays: true, types: ['delivery', 'pickup', 'takeaway'], active: true, pick: { kind: 'category', cat: 'pizza', size: 'klein', except: [] } });
 
   const ui = {
     sheet: null,
@@ -44,7 +56,7 @@
   const LOCKED = 'Kategorie und Größe lassen sich nach dem Anlegen nicht ändern.';
 
   const ALL_DAYS = F.DAYS.map(([k]) => k);
-  const firstDay = (o) => Math.min(...o.days.map((d) => ALL_DAYS.indexOf(d)));
+  const firstDay = (o) => (o.days.length ? Math.min(...o.days.map((d) => ALL_DAYS.indexOf(d))) : ALL_DAYS.length);
   // Unvollständige zuerst (nur dort ist etwas zu tun), dann nach Wochentag. Nicht nach an/aus, damit eine Karte beim
   // Umschalten nicht springt.
   const sorted = () =>
@@ -62,6 +74,7 @@
       name: o?.name ?? '',
       price: O.euroInput(o?.price),
       days: o ? [...o.days] : [],
+      holidays: o?.holidays ?? false,
       types: o ? [...o.types] : ['delivery', 'pickup', 'takeaway'],
       active: o?.active ?? true,
       mode: p?.kind ?? null,
@@ -149,6 +162,9 @@
   };
 
   // ---------- Liste ----------
+  // Kein Defekt: Das Angebot ist in Ordnung, es fehlt nur ein Eintrag. Deshalb als Info, nicht als Warnung.
+  const waitsForHoliday = (o) => o.holidays && !o.days.length && !holidays.length;
+  const holidayHint = `<div class="note note--info">${I('info')}<div><b>Kein kommender Feiertag eingetragen</b><span>Das Angebot gilt nur an Feiertagen. Unten einen Feiertag eintragen oder Tage wählen.</span></div></div>`;
   const gapNote = (gap) =>
     `<div class="note note--warning">${I('alert')}<div><b>Unvollständig: ${esc(gap.title)}</b><span>Das Angebot wirkt deshalb für kein Gericht. ${esc(gap.fix)}</span></div></div>`;
   const card = (o) => {
@@ -161,11 +177,12 @@
       </div>
       <p class="ocard__price">${M.euro(o.price)}<span> je Gericht</span></p>
       <dl class="ocard__vals">
-        <div><dt>Tage</dt><dd>${esc(F.daysText(o.days))}${notToday(o) ? ' · Gilt heute nicht' : ''}</dd></div>
+        <div><dt>Tage</dt><dd>${esc(F.daysText(o.days, o.holidays))}${notToday(o) ? ' · Gilt heute nicht' : ''}</dd></div>
         <div><dt>Bestellarten</dt><dd>${esc(F.typesText(o.types))}</dd></div>
         <div class="ocard__wide"><dt>Gerichte</dt><dd>${esc(F.pickText(o.pick))}</dd></div>
       </dl>
       ${gap ? gapNote(gap) : ''}
+      ${waitsForHoliday(o) ? holidayHint : ''}
       ${weak.length ? `<div class="note note--warning">${I('alert')}<div><b>Wirkt für Nr. ${esc(weak.join(', '))} nicht</b><span>Dort ist die Karte nicht teurer als ${M.euro(o.price)}.</span></div></div>` : ''}
       <div class="ocard__acts">
         ${O.btn({ label: o.active ? 'Ausschalten' : 'Einschalten', act: 'toggle', data: { id: o.id }, key: `toggle-${o.id}`, why: why(), srLabel: o.name })}
@@ -204,7 +221,9 @@
       <div class="chips" role="group"${labelled(f, 'o-days', 'days')}>
         ${chip({ label: 'Jeden Tag', sr: 'Jeden Tag, schaltet alle sieben Tage', act: 'alldays', key: 'day-all', on: all })}
         ${F.DAYS.map(([k, short, long]) => chip({ label: short, sr: long, act: 'day', data: { day: k }, key: `day-${k}`, on: f.days.includes(k) })).join('')}
+        ${chip({ label: 'Feiertag', sr: 'Feiertage, die unten auf der Seite eingetragen sind', act: 'holidays', key: 'day-holidays', on: f.holidays })}
       </div>
+      <p class="panel__hint">Feiertag: zusätzlich an den eingetragenen Feiertagen. Ein Feiertag schaltet keinen Wochentag ab.</p>
       ${errorText(f, 'days')}
     </div>`;
   };
@@ -410,11 +429,89 @@
     });
   };
 
+  // ---------- Feiertage ----------
+  // Eine einfache Liste wie „Urlaub und einzelne Tage“ auf der Seite der Öffnungszeiten: Datum mit Wochentag,
+  // Bezeichnung, Entfernen mit kurzer Rückfrage. Ob ein Datum vergangen ist, entscheidet im Produkt der Server.
+  // Eintragen steht als Zeile unter der Liste (Datum, freiwillige Bezeichnung), Entfernen fragt in der Zeile nach.
+  const hf = { date: '', label: '', error: null, confirm: null, busy: s === 'feiertag-senden' };
+  if (s === 'feiertag-senden') Object.assign(hf, { date: '2027-04-05', label: 'Ostermontag' });
+  if (s === 'feiertag-eintragen') Object.assign(hf, { date: '2027-04-05', label: 'Ostermontag' });
+  if (s === 'feiertag-abgelehnt') Object.assign(hf, { date: '2026-12-25', error: 'Dieser Tag ist schon als Feiertag eingetragen.' });
+  if (s === 'feiertag-entfernen') hf.confirm = 'h3';
+  const holidayRow = (h) => {
+    const d = F.dateText(h.date);
+    const sd = F.dateSpoken(h.date);
+    const acts =
+      hf.confirm === h.id
+        ? `<span>Feiertag ${esc(d)} entfernen?</span>${O.btn({ label: 'Ja, entfernen', act: 'holidayremove', data: { id: h.id }, key: `hyes-${h.id}`, kind: 'attention', why: why(), srLabel: sd })}${O.btn({ label: 'Abbrechen', act: 'holidaycancel', data: { id: h.id }, key: `hno-${h.id}`, srLabel: sd })}`
+        : O.btn({ label: 'Entfernen', act: 'holidayask', data: { id: h.id }, key: `hremove-${h.id}`, why: why() ?? (hf.busy ? SENDING_WHY : null), srLabel: sd });
+    return `<li class="setrow setrow--icon">
+      <span class="setrow__ic">${I('calendar')}</span>
+      <div class="setrow__main"><b>${esc(d)}</b><span>${esc(h.label ?? 'ohne Bezeichnung')}</span></div>
+      <div class="setrow__acts">${acts}</div>
+    </li>`;
+  };
+  const holidayPanel = () => `<section class="panel" aria-labelledby="h-holidays">
+      <div class="panel__head"><h2 id="h-holidays">Feiertage${holidays.length ? ` · ${holidays.length}` : ''}</h2></div>
+      <p class="panel__hint">An diesen Tagen gelten zusätzlich die Angebote mit „Feiertag“. Es zählt der Tag, an dem das Essen rausgeht.</p>
+      ${holidays.length ? `<ul class="setrows" aria-labelledby="h-holidays">${holidays.map(holidayRow).join('')}</ul>` : '<p class="panel__hint">Noch kein Feiertag eingetragen.</p>'}
+      <form class="sheet__group" aria-labelledby="h-holiday-new" novalidate data-holiday-form>
+        <h3 id="h-holiday-new">Neuer Feiertag</h3>
+        ${O.field({ id: 'h-date', bind: 'hdate', label: 'Datum', type: 'date', value: hf.date, error: hf.error, readonly: hf.busy }).replace('id="h-date"', 'id="h-date" aria-required="true"')}
+        ${O.field({ id: 'h-label', bind: 'hlabel', label: 'Bezeichnung', opt: true, value: hf.label, maxlength: 60, hint: 'Höchstens 60 Zeichen, zum Beispiel Ostermontag.', readonly: hf.busy })}
+        ${why() ? `<p class="blocked">${esc(why())}</p>` : ''}
+        ${hf.busy ? O.btn({ label: 'Wird eingetragen…', act: 'holidaysave', icon: 'plus' }).replace('<button ', '<button aria-busy="true" ') : O.btn({ label: 'Feiertag eintragen', act: 'holidaysave', icon: 'plus', why: why() })}
+      </form>
+      <p class="panel__hint">Geschlossen an einem Feiertag? Das trägst du unter Öffnungszeiten ein.</p>
+    </section>`;
+  const SENDING_WHY = 'Der Feiertag wird gerade gespeichert.';
+  // Eintragen auch per Enter, wie in einem Formular.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || (e.target.id !== 'h-date' && e.target.id !== 'h-label')) return;
+    e.preventDefault();
+    document.querySelector('[data-act="holidaysave"]')?.click();
+  });
+  const holidayActs = () => ({
+    holidaysave() {
+      // Im Produkt prüft der Server: schon eingetragen, vergangen, mehr als zwei Jahre voraus.
+      if (hf.busy) return 'holidaysave';
+      if (!hf.date) hf.error = 'Bitte ein vollständiges Datum wählen.';
+      else if (holidays.some((h) => h.date === hf.date)) hf.error = 'Dieser Tag ist schon als Feiertag eingetragen.';
+      else hf.error = null;
+      if (hf.error) {
+        app.say(hf.error);
+        return 'h-date';
+      }
+      const id = `h${Date.now()}`;
+      holidays.push({ id, date: hf.date, label: hf.label.trim() || null });
+      holidays.sort((a, b) => a.date.localeCompare(b.date));
+      app.toast(`Feiertag ${F.dateSpoken(hf.date)} eingetragen. Angebote mit „Feiertag“ gelten an diesem Tag zusätzlich.`);
+      Object.assign(hf, { date: '', label: '' });
+      return `hremove-${id}`;
+    },
+    holidayask({ id }) {
+      hf.confirm = id;
+      return `hyes-${id}`;
+    },
+    holidaycancel({ id }) {
+      hf.confirm = null;
+      return `hremove-${id}`;
+    },
+    holidayremove({ id }) {
+      const h = holidays.find((x) => x.id === id);
+      holidays.splice(holidays.indexOf(h), 1);
+      hf.confirm = null;
+      app.toast(`Feiertag ${F.dateSpoken(h.date)} entfernt.`);
+      return 'h-date';
+    },
+  });
+
   const render = () => `
     ${O.head({ title: 'Angebote', sub: 'Fester Preis je Gericht an bestimmten Tagen' })}
     <main class="page">
       ${notes()}
       ${listPanel()}
+      ${ui.error ? '' : holidayPanel()}
     </main>
     ${ui.sheet?.kind === 'offer' ? offerSheet() : ''}`;
 
@@ -424,7 +521,7 @@
     if (!f.name.trim()) e.name = 'Bitte einen Namen eingeben, zum Beispiel Pizzatag.';
     const price = O.cents(f.price);
     if (price === null || price === 0) e.price = 'Bitte einen Preis eingeben, zum Beispiel 6,50.';
-    if (!f.days.length) e.days = 'Bitte mindestens einen Tag wählen.';
+    if (!f.days.length && !f.holidays) e.days = 'Bitte mindestens einen Tag oder „Feiertag“ wählen.';
     if (!f.types.length) e.types = 'Bitte mindestens eine Bestellart wählen.';
     if (!f.mode) e.mode = 'Bitte wählen: ganze Kategorie oder einzelne Gerichte.';
     if (f.mode === 'category' && !f.id) {
@@ -477,6 +574,12 @@
     ui,
     render,
     onInput(key, value, input) {
+      // Die Zeile „Neuer Feiertag“ liegt auf der Seite, nicht im Blatt.
+      if (key === 'hdate' || key === 'hlabel') {
+        hf[key === 'hdate' ? 'date' : 'label'] = value;
+        if (key === 'hdate') hf.error = null;
+        return;
+      }
       const f = ui.sheet;
       if (!f) return;
       f[key] = value;
@@ -531,6 +634,13 @@
         app.toast(`${o.name} ist jetzt ${o.active ? 'an' : 'aus'}. Gilt ab der nächsten Bestellung.`);
         return 'sheettoggle';
       },
+      holidays({ focusKey }) {
+        const f = ui.sheet;
+        f.holidays = !f.holidays;
+        delete f.errors.days;
+        return focusKey;
+      },
+      ...holidayActs(),
       alldays() {
         const f = ui.sheet;
         f.days = f.days.length === 7 ? [] : [...ALL_DAYS];
@@ -654,6 +764,7 @@
           name: f.name.trim(),
           price: O.cents(f.price),
           days: [...f.days],
+          holidays: f.holidays,
           types: [...f.types],
           pick: f.mode === 'category' ? { kind: 'category', cat: f.cat, size: f.size, except: [...f.except] } : { kind: 'items', items: f.items.map((x) => ({ id: x.id, sizes: x.sizes })) },
         };
