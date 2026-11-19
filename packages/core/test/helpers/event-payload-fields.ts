@@ -1,5 +1,7 @@
 import {
   ConsentRecordedPayloadSchema,
+  ConsentRevokedPayloadSchema,
+  CustomerDataErasedPayloadSchema,
   DeliveryZoneAreaEventPayloadSchema,
   MenuImportedPayloadSchema,
   OfferActiveChangedPayloadSchema,
@@ -82,8 +84,8 @@ export const EVENT_PAYLOAD_FIELDS = {
   'device.registered': ['device_id', 'kind'],
   'device.revoked': ['device_id'],
   'consent.recorded': Object.keys(ConsentRecordedPayloadSchema.shape),
-  // Noch ohne Schreibstelle; kommt mit dem Loeschweg.
-  'consent.revoked': [],
+  'consent.revoked': Object.keys(ConsentRevokedPayloadSchema.shape),
+  'customer_data.erased': Object.keys(CustomerDataErasedPayloadSchema.shape),
   'menu_item.created': ['item_id', 'variant_ids', 'tax_rate', 'allergens'],
   'menu_item.archived': ['item_id'],
   'menu_item.restored': ['item_id'],

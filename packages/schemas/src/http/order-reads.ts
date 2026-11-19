@@ -142,6 +142,9 @@ export const OrderListBaseShape = {
   delivery_address: OrderListAddressSchema.nullable(),
   // Offene Lieferung, bei der Straße oder Hausnummer noch fehlt. Berechnet nur der Server (ADR 0040).
   delivery_address_pending: z.boolean(),
+  // Die Kundendaten wurden geloescht, der Beleg bleibt (ADR 0066 Abschnitt 4, Q84): keine Adresse, kein Name, und das
+  // ist kein kaputter Beleg. Fehlt das Feld, ist nichts geloescht.
+  customer_data_erased: z.literal(true).optional(),
 } as const;
 
 // Adresse nur bei Lieferung (gilt für Listen und Detail).
@@ -158,6 +161,30 @@ export function refineAddressBinding(
       message: 'Adresse genau dann, wenn order_type === delivery',
     });
   }
+}
+
+// Adresse und Name eines Listeneintrags: Nach geloeschten Kundendaten traegt er keine, auch nicht bei einer Lieferung;
+// sonst gilt die Bindung an die Bestellart.
+export function refineListCustomer(
+  v: {
+    readonly order_type: OrderType;
+    readonly delivery_address: unknown;
+    readonly contact_name: string | null;
+    readonly customer_data_erased?: true | undefined;
+  },
+  ctx: z.core.$RefinementCtx,
+): void {
+  if (v.customer_data_erased === true) {
+    if (v.delivery_address !== null || v.contact_name !== null) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['customer_data_erased'],
+        message: 'geloeschte Kundendaten tragen weder Adresse noch Name',
+      });
+    }
+    return;
+  }
+  refineAddressBinding(v.order_type, v.delivery_address !== null, ctx, ['delivery_address']);
 }
 
 // Das Merkmal muss zur Bestellung passen, in beide Richtungen: wahr genau bei einer offenen Bestellung
@@ -187,7 +214,7 @@ export const OpenOrderListItemSchema = z
   .object({ ...OrderListBaseShape })
   .strict()
   .superRefine((v, ctx) => {
-    refineAddressBinding(v.order_type, v.delivery_address !== null, ctx, ['delivery_address']);
+    refineListCustomer(v, ctx);
     refineAddressPending(true, v.delivery_address, v.delivery_address_pending, ctx);
   });
 export type OpenOrderListItem = z.infer<typeof OpenOrderListItemSchema>;
@@ -204,7 +231,7 @@ export const DoneOrderListItemSchema = z
   })
   .strict()
   .superRefine((v, ctx) => {
-    refineAddressBinding(v.order_type, v.delivery_address !== null, ctx, ['delivery_address']);
+    refineListCustomer(v, ctx);
     refineEndState(v.status, v.ended_at, v.reason_code, ctx);
   });
 export type DoneOrderListItem = z.infer<typeof DoneOrderListItemSchema>;
@@ -350,14 +377,34 @@ export const OrderDetailSchema = z
     // Endzeit und Grund-Code aus dem juengsten Endereignis; null, solange offen.
     ended_at: z.iso.datetime().nullable(),
     reason_code: OrderEndReasonCodeSchema.nullable(),
+    // Wie in den Listen: Die Kundendaten wurden geloescht, Positionen und Summen bleiben (Q84).
+    customer_data_erased: z.literal(true).optional(),
   })
   .strict()
   .superRefine((v, ctx) => {
-    // Lieferung ⇔ Zone/Gebühr vorhanden.
+    // Lieferung ⇔ Zone/Gebühr vorhanden; die Zone gehoert zum Beleg und bleibt auch nach einer Loeschung.
     refineAddressBinding(v.order_type, v.delivery !== null, ctx, ['delivery']);
-    // Lieferung ⇔ Kundenadresse vorhanden.
-    const hasAddress = v.customer !== null && v.customer.address !== null;
-    refineAddressBinding(v.order_type, hasAddress, ctx, ['customer', 'address']);
+    if (v.customer_data_erased === true) {
+      // Nach einer Loeschung traegt die Bestellung keine Personendaten mehr.
+      const c = v.customer;
+      if (
+        c !== null &&
+        (c.contact_name !== null ||
+          c.contact_phone !== null ||
+          c.note !== null ||
+          c.address !== null)
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['customer'],
+          message: 'geloeschte Kundendaten tragen keine Personendaten',
+        });
+      }
+    } else {
+      // Lieferung ⇔ Kundenadresse vorhanden.
+      const hasAddress = v.customer !== null && v.customer.address !== null;
+      refineAddressBinding(v.order_type, hasAddress, ctx, ['customer', 'address']);
+    }
     refineAddressPending(
       isOpenStatus(v.status),
       v.customer?.address ?? null,

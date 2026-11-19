@@ -357,6 +357,8 @@ export {
 } from './phone-suffix-search.js';
 // Gemerkter Kunde bei der Uebernahme: nur der genaue Treffer auf die ganze Rufnummer
 export { findRememberedCustomerByPhone } from './find-remembered-customer.js';
+// Loeschweg fuer Personendaten: jede harte Loeschung samt Loeschregister und Ereignis
+export { eraseCustomerData } from './erase-customer-data.js';
 // Verlauf einer Bestellung (Akteur nur als Art)
 export {
   readOrderHistory,

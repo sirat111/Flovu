@@ -5,7 +5,8 @@ import { IdempotencyKeySchema } from './idempotency-key.js';
 import { NonNegativeCentsSchema } from './money.js';
 
 // Ereignisarten im unveraenderlichen Event-Log; die Union ist der Grenzschutz gegen unbekannte Arten.
-// Nur die `order.*`-Arten und `consent.recorded` tragen einen Bestellbezug, alle anderen haben `order_id`/`seq` null.
+// Nur die `order.*`-Arten, `consent.recorded` und `customer_data.erased` tragen einen Bestellbezug, alle anderen haben
+// `order_id`/`seq` null.
 // Payloads sind immer personenfrei: nur IDs, Rollen, Betraege, Zeiten und feste Kategorien, nie Name,
 // Adresse, E-Mail, Freitext, PIN oder Token. Die enge Payload-Form schreibt der jeweilige Kern-Befehl;
 // hier wird nur ein generisches JSON-Objekt geprueft.
@@ -38,8 +39,12 @@ export const OrderEventTypeSchema = z.enum([
   'device.revoked',
   // Antwort auf „Adresse merken?" (ADR 0066); Payload `ConsentRecordedPayloadSchema`, mit Bestellbezug.
   'consent.recorded',
-  // Widerruf der Einwilligung (ADR 0066 Abschnitt 1); geschrieben erst mit dem Loeschweg.
+  // Widerruf der Einwilligung: Der Kundeneintrag ist geloescht (ADR 0066 Abschnitte 1 und 4); Payload
+  // `ConsentRevokedPayloadSchema`, ohne Bestellbezug.
   'consent.revoked',
+  // Die Kundendaten einer beendeten Bestellung sind geloescht, der Beleg bleibt (ADR 0066 Abschnitt 4, Q84); Payload
+  // `CustomerDataErasedPayloadSchema`, mit Bestellbezug.
+  'customer_data.erased',
   'menu_item.created',
   'menu_item.archived',
   'menu_item.restored',

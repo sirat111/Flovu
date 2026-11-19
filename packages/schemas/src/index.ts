@@ -70,6 +70,23 @@ export {
   type ConsentRecordedPayload,
 } from './consent.js';
 export { DEFAULT_COUNTRY_CALLING_CODE, MAX_PHONE_KEY_DIGITS, phoneKeyOf } from './phone-key.js';
+// Loeschweg fuer Personendaten und Loeschregister (ADR 0066 Abschnitte 4 und 7).
+export {
+  EraseScopeSchema,
+  type EraseScope,
+  EraseCustomerDataInputSchema,
+  type EraseCustomerDataInput,
+  EraseCustomerDataErrorSchema,
+  type EraseCustomerDataError,
+  EraseCustomerDataResultSchema,
+  type EraseCustomerDataResult,
+  DeletionTargetKindSchema,
+  type DeletionTargetKind,
+  CustomerDataErasedPayloadSchema,
+  type CustomerDataErasedPayload,
+  ConsentRevokedPayloadSchema,
+  type ConsentRevokedPayload,
+} from './erase-customer-data.js';
 export {
   EventDispatchStatusSchema,
   type EventDispatchStatus,

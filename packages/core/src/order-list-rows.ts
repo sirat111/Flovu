@@ -75,7 +75,17 @@ export type ListRow = {
   delivery_house_number: string | null;
   has_postal_code: boolean;
   delivery_city_district: string | null;
+  // Die Kundendaten wurden ueber den Loeschweg entfernt (Ereignis `customer_data.erased`, Q84). Nur in den Listen mit
+  // beendeten Bestellungen gelesen (`ERASED_COLUMN`): Offene werden nie geloescht.
+  customer_data_erased?: boolean;
 };
+
+// Ob die Kundendaten der Bestellung `o` geloescht wurden (ADR 0066 Abschnitt 4, Q84): Das Merkmal steht nur im
+// Ereignisprotokoll, der Beleg bleibt unberuehrt. Traegt der Index `order_events_tenant_order_seq_uq`.
+export const CUSTOMER_DATA_ERASED = sql`exists (
+    select 1 from order_events x
+     where x.tenant_id = o.tenant_id and x.order_id = o.id and x.type = 'customer_data.erased'
+  )`;
 
 export const LIST_COLUMNS = sql`
   o.id, o.order_number, o.order_type, o.status, o.channel, o.acknowledged, o.is_preorder,
@@ -85,6 +95,9 @@ export const LIST_COLUMNS = sql`
   (d.delivery_postal_code is not null) as has_postal_code,
   d.contact_name, d.delivery_street, d.delivery_house_number, d.delivery_city_district
 `;
+
+// Das Merkmal als Listenspalte, fuer Listen, die beendete Bestellungen tragen (erledigt, „Heute").
+export const ERASED_COLUMN = sql`${CUSTOMER_DATA_ERASED} as customer_data_erased`;
 
 export function incompleteOf(
   row: Pick<ListRow, 'id' | 'order_number' | 'business_date'>,
@@ -100,11 +113,15 @@ export function incompleteOf(
 
 // Eine Lieferung ohne PLZ ist inkonsistent, denn Zone, Gebuehr und Summe haengen an ihr. Das schliesst
 // die fehlende Kundenzeile ein, weil der Left Join dann ebenfalls NULL liefert. Strasse und Hausnummer
-// duerfen fehlen (Nachtrag 2026-11-04 in ADR 0040); Abholung/Mitnehmen tragen keine Adresse.
+// duerfen fehlen (Nachtrag 2026-11-04 in ADR 0040); Abholung/Mitnehmen tragen keine Adresse. Wurden die
+// Kundendaten geloescht, fehlt die Adresse mit Absicht: kein kaputter Beleg (Q84). Wer nur offene Bestellungen
+// liest, laesst das Merkmal weg, denn offene werden nie geloescht.
 export function hasBrokenDeliveryAddress(
-  row: Pick<ListRow, 'order_type' | 'has_postal_code'>,
+  row: Pick<ListRow, 'order_type' | 'has_postal_code'> & {
+    readonly customer_data_erased?: boolean;
+  },
 ): boolean {
-  return row.order_type === 'delivery' && !row.has_postal_code;
+  return row.order_type === 'delivery' && !row.has_postal_code && row.customer_data_erased !== true;
 }
 
 // Offene Lieferung mit PLZ, bei der Strasse oder Hausnummer fehlt. Eine beendete Bestellung traegt
@@ -125,14 +142,14 @@ export function isDeliveryAddressPending(order: {
 }
 
 // Adresszeile der Liste (nur Lieferung, ohne PLZ), auch mit Luecke. Der Aufrufer hat inkonsistente
-// Lieferungen zuvor als `incomplete` ausgesondert.
+// Lieferungen zuvor als `incomplete` ausgesondert. Nach geloeschten Kundendaten gibt es keine Adresse mehr.
 export function listAddress(
   row: Pick<
     ListRow,
     'order_type' | 'delivery_street' | 'delivery_house_number' | 'delivery_city_district'
-  >,
+  > & { readonly customer_data_erased?: boolean },
 ): OrderListAddress | null {
-  if (row.order_type !== 'delivery') return null;
+  if (row.order_type !== 'delivery' || row.customer_data_erased === true) return null;
   return {
     street: row.delivery_street,
     house_number: row.delivery_house_number,
@@ -158,6 +175,7 @@ export function overviewCandidate(row: ListRow, status: OrderStatus): Record<str
     manual_total: row.manual_total,
     delivery_address: listAddress(row),
     delivery_address_pending: isDeliveryAddressPending({ ...row, status }),
+    ...(row.customer_data_erased === true ? { customer_data_erased: true } : {}),
   };
 }
 
