@@ -157,6 +157,7 @@ const ENTRIES = [
   'tools/pilot-db/cli.mjs',
   'tools/proxy-check/cli.mjs',
   'tools/proxy-check/serve.mjs',
+  'tools/restore-check/stack.mjs',
   'tools/server-check/cli.mjs',
   'tools/server-check/stack.mjs',
   'tools/throwaway-db/cli.mjs',
