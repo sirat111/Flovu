@@ -75,6 +75,8 @@ export default defineConfig({
             'tools/server-check/**/*.test.mjs',
             // Deploy- und Rückroll-Befehl mit falschem docker, swapon und flock, ohne Docker.
             'tools/deploy-check/**/*.test.mjs',
+            // Rückspiel-Weg der Sicherung: Plan, Auswertung und Aufräumen, ohne Docker.
+            'tools/restore-check/**/*.test.mjs',
             // Startsperre gegen alte Einstellungsnamen und das Umbenennungs-Skript für Umgebungsdateien.
             'tools/legacy-env/**/*.test.mjs',
             'tools/env-rename/**/*.test.mjs',
