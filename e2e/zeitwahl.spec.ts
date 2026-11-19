@@ -209,6 +209,11 @@ test.describe('Annahme · Zeitwahl in der Bestellung von Hand', () => {
     await page.getByRole('textbox', { name: 'Hausnummer' }).fill('7');
     await fillName(page);
     await fillPhone(page);
+    // Lieferung mit Straße: „Adresse merken?“ mit Nein beantworten, sonst fragt das Blatt vor dem Anlegen (ADR 0066, FA-05 T3).
+    await page
+      .getByRole('group', { name: 'Adresse merken?' })
+      .getByRole('button', { name: 'Nein' })
+      .click();
     await create(page);
     const number = await orderNumberOnPage(page);
     await expect(page.locator('.done')).toContainText('45 Min');

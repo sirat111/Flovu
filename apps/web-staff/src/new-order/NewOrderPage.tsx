@@ -17,8 +17,6 @@ import {
   type OrderingMenuOption,
   type OrderTimeChoice,
   type OrderType,
-  type DeliveryPlace,
-  type StreetSuggestion,
 } from '@fluvo/schemas';
 import type { CreateOrderOutcome, CreateRejectionCode, NewOrderApi } from '../api/new-order';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
@@ -28,6 +26,7 @@ import type { MenuState } from './MenuPanel';
 import { EXTRAS_LIMIT_TEXT } from './PositionSheet';
 import { REMOVALS_LIMIT_TEXT } from './WithoutSection';
 import { usePositionSheet } from './use-position-sheet';
+import { usePhoneSuggestion } from './use-remembered-customer';
 import {
   CUSTOMER_FIELD_LABEL,
   PhoneField,
@@ -44,7 +43,6 @@ import {
   connectionReasonOf,
   createFactsOf,
   outageTextOf,
-  isAddressGap,
   PLACE_MISSING_TEXT,
   type MissingField,
 } from './create-block';
@@ -73,13 +71,11 @@ import {
   isLocked,
   openPieces,
   setOrderType,
-  setPlace,
   withListedPlace,
   setStep,
   shownPieceOf,
   addressFieldOfPath,
   openRejectionKey,
-  pickStreetSuggestion,
   type AddressErrorField,
   type CustomerField,
   type DraftStep,
@@ -88,10 +84,10 @@ import {
   type DraftRejection,
   type LockReason,
   type OrderDraft,
-  type StreetPlaceOutcome,
 } from './order-draft';
 import { FIELD_OF_PATH, positionOfPath } from './rejection-paths';
 import {
+  fillTargetOf,
   useDraftFocusRefs,
   useFocusAfterOutcome,
   useFocusDispatcher,
@@ -479,6 +475,8 @@ export interface NewOrderPageProps {
   readonly previewDelayMs?: number;
   // Tipp-Pause vor der Artikelsuche; hereingereicht wie die der Vorschau.
   readonly searchDelayMs?: number;
+  // Tipp-Pause vor der Suche nach einem gemerkten Kunden; hereingereicht wie die der Vorschau.
+  readonly customerSearchDelayMs?: number;
   // Suchfeld für die Hülle: nach „+ Neue Bestellung“ setzt sie den Fokus hinein.
   readonly searchFieldRef?: RefObject<HTMLInputElement | null>;
   // Uhr für das Alter gemerkter Vorschauen und den Tag der Öffnung (Millisekunden); hereingereicht, damit
@@ -508,6 +506,7 @@ function DraftPage({
   onNoticeFocused,
   previewDelayMs,
   searchDelayMs,
+  customerSearchDelayMs,
   searchFieldRef,
   menu,
   places,
@@ -524,7 +523,7 @@ function DraftPage({
   const nextWhyId = useId();
   const outageId = useId();
   const { said, setSaid, say } = useAnnouncer();
-  const { placeCheckRef, onRequest: announcePlaceCheck } = usePlaceCheckAnnouncement(setSaid);
+  const { armPlaceCheck, onRequest: announcePlaceCheck } = usePlaceCheckAnnouncement(setSaid);
   const preview = useOrderPreview(
     api,
     draft,
@@ -727,7 +726,7 @@ function DraftPage({
   const [warned, setWarned] = useState(false);
   const backToFill = ({ field }: MissingField) => {
     setWarned(true);
-    requestFocus(isAddressGap(field) ? { address: field } : { field });
+    requestFocus(fillTargetOf(field));
   };
   // Ohne Wirkung schließen (Escape, Schleier, Zurück-Geste): mit unterschrittenem Mindestwert zurück auf
   // „Bestellung anlegen“, sonst wie „Zurück zum Ausfüllen“.
@@ -876,67 +875,51 @@ function DraftPage({
 
   usePlacesFailedAnnouncement(places.state.kind, step, delivery, offline, setSaid);
 
-  const { changeCustomer, changeWhen, changeMinutes, changePreorder, changeAddress, moreItems } =
-    customerEditsOf({
-      draft,
-      locked,
-      lockedText: LIMIT_TEXT.locked,
-      today,
-      say,
-      apply,
-      onDraftChange,
-      requestFocus,
-    });
-
-  // Ein Ort ist gesetzt (gewählt oder aus einem Straßenvorschlag): das Ergebnis wird wieder angesagt,
-  // auch wenn es dasselbe ist wie vorher. Eine Ansage zum alten Ort verschwindet sofort; „wird geprüft“
+  // Ein Ort ist gesetzt (gewählt, aus einem Straßenvorschlag oder einem gemerkten Kunden): das Ergebnis wird wieder
+  // angesagt, auch wenn es dasselbe ist wie vorher. Eine Ansage zum alten Ort verschwindet sofort; „wird geprüft“
   // kommt mit der Anfrage. Ohne Position gibt es keine Vorschau, also nichts anzukündigen; den Wert
   // nennt der Vorleser selbst (Pfeiltasten in der Auswahl lösen so keinen Schwall von Ansagen aus).
   const placeChanged = () => {
     forgetStatus();
     setSaid(null);
     // Ist geschlossen, prüft der Server kein Liefergebiet; bei einer Vorbestellung gilt die Wunschzeit.
-    placeCheckRef.current = draft.lines.length > 0 && (nextOpening === null || when === 'preorder');
+    armPlaceCheck(draft.lines.length > 0 && (nextOpening === null || when === 'preorder'));
   };
 
-  const choosePlace = (place: DeliveryPlace | null) => {
-    if (locked) {
-      say(LIMIT_TEXT.locked);
-      return;
-    }
-    if (apply(setPlace(draft, place)) === null) return;
-    if (place !== null) {
-      placeChanged();
-      return;
-    }
-    forgetStatus();
-    placeCheckRef.current = false;
-    say('Keine Zone gewählt.');
-  };
-
-  // Straßenvorschlag übernehmen: Straße und, wenn eindeutig, der Ort aus der Ortsliste. Ändert sich
-  // der Ort, gilt dasselbe wie bei der Ortswahl; den Ausgang sagt das Straßenfeld selbst an.
-  const pickStreet = (suggestion: StreetSuggestion): StreetPlaceOutcome | null => {
-    if (locked) {
-      say(LIMIT_TEXT.locked);
-      return null;
-    }
-    const listed = places.state.kind === 'ready' ? places.state.places : null;
-    const pick = pickStreetSuggestion(draft, suggestion, listed);
-    if (!pick.ok) {
-      apply(pick);
-      return null;
-    }
-    if (apply({ ok: true, draft: pick.draft }) === null) return null;
-    if (pick.place === 'set' || pick.place === 'changed') placeChanged();
-    return pick.place;
-  };
+  const customerEdits = customerEditsOf({
+    draft,
+    locked,
+    lockedText: LIMIT_TEXT.locked,
+    today,
+    say,
+    apply,
+    onDraftChange,
+    requestFocus,
+    places: listedPlaces,
+    onPlaceChanged: placeChanged,
+    onPlaceCleared: () => {
+      forgetStatus();
+      armPlaceCheck(false);
+    },
+  });
 
   const retryPlaces = () => {
     places.retry();
     // Der Knopf verschwindet beim Laden; die Ortsauswahl bleibt.
     placeRef.current?.focus();
   };
+
+  const phoneSuggestion = usePhoneSuggestion({
+    api,
+    draft,
+    locked,
+    offline,
+    places: listedPlaces,
+    onSessionExpired,
+    delayMs: customerSearchDelayMs,
+    say,
+    onPick: customerEdits.takeOver,
+  });
 
   const { onCreate, retry, sheetActionsOf } = createActionsOf({
     draft,
@@ -955,7 +938,7 @@ function DraftPage({
     setAddressTried,
     setSheet,
     goToStep,
-    moreItems,
+    moreItems: customerEdits.moreItems,
     backToFill,
     dismissCreateSheet,
   });
@@ -999,7 +982,8 @@ function DraftPage({
         error={fieldErrorsOf(rejection).phone}
         emptyHint={emptyHintOf('phone')}
         inputRef={phoneRef}
-        onChange={(value) => changeCustomer('phone', value)}
+        onChange={(value) => customerEdits.changeCustomer('phone', value)}
+        suggestion={phoneSuggestion}
       />
     );
 
@@ -1040,7 +1024,7 @@ function DraftPage({
       return;
     }
     if (!onDraftChange(draft, setOrderType(draft, type))) return;
-    placeCheckRef.current = false;
+    armPlaceCheck(false);
     // Weg von Lieferung: die Meldung am Ort gilt nicht mehr.
     if (delivery) setAddressTried(false);
   };
@@ -1107,6 +1091,7 @@ function DraftPage({
                   street: emptyHintOf('street'),
                   houseNumber: emptyHintOf('houseNumber'),
                   name: emptyHintOf('name'),
+                  remember: emptyHintOf('remember'),
                 }}
                 focus={draftFocus}
                 time={{
@@ -1121,15 +1106,16 @@ function DraftPage({
                 }}
                 nameOptional={!nameExpected}
                 edits={{
-                  onStreetPick: pickStreet,
-                  onAddressField: changeAddress,
-                  onPlaceChange: choosePlace,
+                  onStreetPick: customerEdits.pickStreet,
+                  onAddressField: customerEdits.changeAddress,
+                  onPlaceChange: customerEdits.choosePlace,
                   onRetryPlaces: retryPlaces,
-                  onMoreItems: moreItems,
-                  onWhen: changeWhen,
-                  onMinutes: changeMinutes,
-                  onPreorderField: changePreorder,
-                  onCustomerField: changeCustomer,
+                  onMoreItems: customerEdits.moreItems,
+                  onWhen: customerEdits.changeWhen,
+                  onMinutes: customerEdits.changeMinutes,
+                  onPreorderField: customerEdits.changePreorder,
+                  onCustomerField: customerEdits.changeCustomer,
+                  onRemember: customerEdits.changeRemember,
                 }}
               />
             )}

@@ -16,6 +16,8 @@ import {
   type DeliveryPlace,
   type OrderQuoteDraft,
   type OrderType,
+  type RememberCustomerAnswer,
+  type RememberedCustomer,
   type StreetSuggestion,
 } from '@fluvo/schemas';
 import type { CreateOrderOutcome, CreateRejectionCode } from '../api/new-order';
@@ -175,6 +177,10 @@ export type DraftSubmission =
       readonly phoneTail: string | null;
     };
 
+// Antwort auf „Adresse merken?“ (ADR 0066), so wie die Annahme sie gegeben hat; „nicht gefragt“ ist keine Wahl,
+// sondern das Fehlen einer Antwort.
+export type RememberChoice = Exclude<RememberCustomerAnswer, 'not_asked'>;
+
 // Schritt der Eingabe wie im Prototyp: „Artikel“ (Karte und Zettel) oder „Kunde“ (Name, Zahlung, Notiz,
 // Anlegen). Die Rufnummer steht im Zettel und gehört zu keinem Schritt.
 export type DraftStep = 'items' | 'customer';
@@ -195,6 +201,12 @@ export interface OrderDraft {
   // Server. Bleibt bei Änderungen am Zettel stehen. `null`: nicht gesetzt.
   readonly manualTotalCents: Cents | null;
   readonly time: DraftTime;
+  // Antwort auf „Adresse merken?“; `null`: nicht gefragt. Bleibt beim Wechsel der Bestellart stehen, geht aber nur
+  // mit, solange die Frage dasteht (`rememberAsked`).
+  readonly remember: RememberChoice | null;
+  // Ein gemerkter Kunde ist übernommen; gilt, bis sich die Rufnummer ändert. Nur ein Merker, keine Kennung und
+  // keine Angabe aus dem Eintrag.
+  readonly knownCustomer: boolean;
 }
 
 export type DraftEditFailure =
@@ -227,6 +239,8 @@ export function createDraft(id: string, orderType: OrderType): OrderDraft {
     carriedFrom: null,
     manualTotalCents: null,
     time: EMPTY_TIME,
+    remember: null,
+    knownCustomer: false,
   };
 }
 
@@ -827,8 +841,13 @@ export function setOrderType(draft: OrderDraft, orderType: OrderType): OrderDraf
           submission: { ...submission, rejection: withoutField(submission.rejection, 'phone') },
         }
       : left;
-  if (cleared.customer.phone === '') return { ...cleared, orderType };
-  return { ...cleared, orderType, customer: { ...cleared.customer, phone: '' } };
+  if (cleared.customer.phone === '' && !cleared.knownCustomer) return { ...cleared, orderType };
+  return {
+    ...cleared,
+    orderType,
+    customer: { ...cleared.customer, phone: '' },
+    knownCustomer: false,
+  };
 }
 
 // Kennung einer offenen sicheren Ablehnung (jede bekommt einen neuen Versuch), `null` ohne.
@@ -894,12 +913,16 @@ export function setCustomerField(
   const { submission } = draft;
   if (submission.kind !== 'editing') return LOCKED;
   if (value.length > CUSTOMER_FIELD_LIMIT[field]) return { ok: false, reason: 'field_limit' };
+  // Eine andere Rufnummer ist nicht mehr der übernommene Kunde.
+  const knownCustomer =
+    draft.knownCustomer && (field !== 'phone' || value === draft.customer.phone);
   return {
     ok: true,
     draft: {
       ...draft,
       customer: { ...draft.customer, [field]: value },
       submission: { ...submission, rejection: withoutField(submission.rejection, field) },
+      knownCustomer,
     },
   };
 }
@@ -1074,6 +1097,86 @@ export function pickStreetSuggestion(
   return { ok: true, draft: withPlace.draft, place: current === null ? 'set' : 'changed' };
 }
 
+// --- „Adresse merken?“ und gemerkter Kunde (ADR 0066) ------------------------------------------------
+
+// Steht die Frage da? Nur bei einer Lieferung und nur mit Straße: ohne Straße gibt es nichts zu merken (Prototyp).
+export function rememberAsked(draft: OrderDraft): boolean {
+  return draft.orderType === 'delivery' && draft.address.street.trim() !== '';
+}
+
+export function setRemember(draft: OrderDraft, answer: RememberChoice): DraftEdit {
+  if (isLocked(draft)) return LOCKED;
+  return { ok: true, draft: draft.remember === answer ? draft : { ...draft, remember: answer } };
+}
+
+// Die Zone eines gemerkten Kunden aus der geladenen Ortsliste, so wie ein Straßenvorschlag sie bestimmt: nur eine
+// gelistete, nur eindeutig. Gemerkt sind PLZ und Ortsteil, den die Bestellung mit dem Namen der Zone schickt; unter
+// der PLZ zählt zuerst die Zone mit diesem Namen, sonst die einzige der PLZ (die Zone kann inzwischen anders heißen).
+export function rememberedPlaceOf(
+  customer: RememberedCustomer,
+  places: readonly DeliveryPlace[],
+): DeliveryPlace | null {
+  const onCode = places.filter((place) => place.postal_code === customer.postal_code);
+  const named = onCode.find((place) => place.name === customer.city_district);
+  if (named !== undefined) return named;
+  return onCode.length === 1 ? (onCode[0] ?? null) : null;
+}
+
+// Ausgang der Übernahme; `place` ist bei Abholung `null` (es gibt keine Adresse).
+export type CustomerTakeOver =
+  | { readonly ok: true; readonly draft: OrderDraft; readonly place: StreetPlaceOutcome | null }
+  | { readonly ok: false; readonly reason: DraftEditFailure };
+
+// Übernimmt einen gemerkten Kunden: den Namen (ohne gemerkten Namen bleibt der getippte), bei Lieferung die Adresse
+// als Ganzes und die Zone, die sich daraus eindeutig ergibt — sonst keine, auch keine vorher gewählte, denn sie
+// gehörte zur alten Adresse. Die Lieferzeit wird neu aus der Zone vorausgewählt. „Adresse merken?“ steht danach auf
+// Ja, weil der Eintrag schon besteht (ADR 0066, umstellbar). Die getippte Rufnummer bleibt; sie ergab den Treffer.
+export function takeOverCustomer(
+  draft: OrderDraft,
+  customer: RememberedCustomer,
+  places: readonly DeliveryPlace[] | null,
+): CustomerTakeOver {
+  if (isLocked(draft)) return LOCKED;
+  let next = draft;
+  if (customer.name !== null) {
+    const named = setCustomerField(next, 'name', customer.name);
+    if (!named.ok) return named;
+    next = named.draft;
+  }
+  if (draft.orderType !== 'delivery') {
+    return { ok: true, draft: { ...next, knownCustomer: true }, place: null };
+  }
+  const fields: readonly [AddressField, string | null][] = [
+    ['street', customer.street],
+    ['houseNumber', customer.house_number],
+    ['floor', customer.floor],
+  ];
+  for (const [field, value] of fields) {
+    const edit = setAddressField(next, field, value ?? '');
+    if (!edit.ok) return edit;
+    next = edit.draft;
+  }
+  const current = draft.address.place;
+  const listed = places === null ? null : rememberedPlaceOf(customer, places);
+  const placed = setPlace(next, listed);
+  if (!placed.ok) return placed;
+  const outcome: StreetPlaceOutcome =
+    places === null
+      ? 'places_unavailable'
+      : listed === null
+        ? 'missing'
+        : current === null
+          ? 'set'
+          : current.zone_id === listed.zone_id
+            ? 'kept'
+            : 'changed';
+  return {
+    ok: true,
+    draft: { ...placed.draft, remember: 'yes', knownCustomer: true },
+    place: outcome,
+  };
+}
+
 // --- Gesamtpreis von Hand ----------------------------------------------------------------------------
 
 // Setzen und Zurücknehmen nur am änderbaren Entwurf von heute; gleicher Stand → derselbe Entwurf (keine
@@ -1224,9 +1327,16 @@ function bodyOf(
         order_type: 'delivery',
         delivery_address: address,
         ...(options.waiveMinimumOrder === true ? { waive_minimum_order: true } : {}),
+        remember_customer: rememberAnswerOf(draft),
       };
     }
   }
+}
+
+// Was eine Lieferung auf „Adresse merken?“ schickt: die gegebene Antwort, solange die Frage dasteht, sonst
+// `not_asked`. Abholung und Mitnehmen schicken nichts (fehlend heißt beim Server ebenso „nicht gefragt“).
+function rememberAnswerOf(draft: OrderDraft): RememberCustomerAnswer {
+  return rememberAsked(draft) ? (draft.remember ?? 'not_asked') : 'not_asked';
 }
 
 // Was beim Anlegen fehlen darf; die Bestellung trägt dann „Adresse nachtragen“ (ADR 0040, Nachtrag
@@ -1339,6 +1449,7 @@ function completeSubmission(
     ...draft,
     customer: EMPTY_CUSTOMER,
     address: EMPTY_ADDRESS,
+    knownCustomer: false,
     submission: {
       kind: 'created',
       order,

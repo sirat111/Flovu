@@ -198,6 +198,11 @@ async function fillAddressAndContact(
   await page.getByRole('textbox', { name: /^Name/ }).fill(contact.name);
   await streetBox(page).fill('Linienweg (erfunden)');
   await page.getByRole('textbox', { name: /^Hausnummer/ }).fill('7a');
+  // Lieferung mit Straße: „Adresse merken?“ mit Nein beantworten, sonst fragt das Blatt vor dem Anlegen (ADR 0066, FA-05 T3).
+  await page
+    .getByRole('group', { name: 'Adresse merken?' })
+    .getByRole('button', { name: 'Nein' })
+    .click();
 }
 
 function createButton(page: Page): Locator {

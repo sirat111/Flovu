@@ -31,6 +31,7 @@ import {
   setAddressField,
   setCustomerField,
   setPlace,
+  setRemember,
   setStep,
   submitDraft,
   type DraftEdit,
@@ -734,9 +735,14 @@ async function deliveryAt(fake: FakeApi, place: string): Promise<void> {
   await advance(DELAY_MS);
 }
 
+// Mit Straße steht „Adresse merken?“ da; ausgefüllt heißt dann auch beantwortet (FA-05 T3).
 async function fillAddress(street = STREET, house = HOUSE): Promise<void> {
   typeInto(streetField(), street);
   typeInto(houseField(), house);
+  await advance();
+  if (street.trim() === '') return;
+  const remember = screen.getByRole('group', { name: 'Adresse merken?' });
+  fireEvent.click(within(remember).getByRole('button', { name: 'Nein' }));
   await advance();
 }
 
@@ -2628,6 +2634,7 @@ describe('NewOrderPage Lieferung: Ablehnung nach dem Zurückschalten', () => {
     draft = ok(setAddressField(draft, 'houseNumber', HOUSE));
     draft = ok(setCustomerField(draft, 'name', NAME));
     draft = ok(setCustomerField(draft, 'phone', PHONE));
+    draft = ok(setRemember(draft, 'no'));
     render(
       <SwitchableDrafts
         api={fake.api}
@@ -2895,6 +2902,8 @@ function readyDeliveryDraft(id: string): OrderDraft {
   draft = ok(setAddressField(draft, 'houseNumber', HOUSE));
   draft = ok(setCustomerField(draft, 'name', NAME));
   draft = ok(setCustomerField(draft, 'phone', PHONE));
+  // Mit Straße gehört die Antwort auf „Adresse merken?“ dazu (FA-05 T3).
+  draft = ok(setRemember(draft, 'no'));
   return setStep(draft, 'customer');
 }
 

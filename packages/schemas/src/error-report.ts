@@ -82,6 +82,7 @@ export const CLIENT_API_ROUTES = [
   '/api/business-days/today',
   '/api/closures',
   '/api/closures/:id/remove',
+  '/api/customers/search',
   '/api/delivery-places',
   '/api/delivery-zones',
   '/api/delivery-zones/:id',

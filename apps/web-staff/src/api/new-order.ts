@@ -1,6 +1,8 @@
 import {
   CreateOrderReceiptSchema,
   CreateOrderResultSchema,
+  CustomerSearchBodySchema,
+  CustomerSearchResponseSchema,
   DeliveryPlacesResponseSchema,
   ErrorCodeResponseSchema,
   InvalidInputResponseSchema,
@@ -18,6 +20,7 @@ import {
   type OrderingMenu,
   type OrderPreviewResponse,
   type OrderPreviewBody,
+  type RememberedCustomer,
   type StreetSuggestion,
 } from '@fluvo/schemas';
 import {
@@ -76,6 +79,14 @@ export type SearchStreetsResult =
   | { readonly status: 'aborted' }
   | { readonly status: Failure };
 
+// Gemerkter Kunde zur ganzen Rufnummer (ADR 0066 Abschnitt 3a): `customer` ist `null`, wenn es keinen genauen
+// Treffer gibt. Die Antwort trägt Name und Adresse; sie bleibt im Arbeitsspeicher der Ansicht.
+export type SearchRememberedCustomerResult =
+  | { readonly status: 'ok'; readonly customer: RememberedCustomer | null }
+  | { readonly status: 'rate_limited'; readonly retryAfterSeconds: number }
+  | { readonly status: 'aborted' }
+  | { readonly status: Failure };
+
 // Ausgang des Anlegens. Maßgeblich ist, ob er SICHER ist:
 //  - `created`: 201 mit gültiger Erfolgs-Form.
 //  - `rejected`: der Server hat sicher nicht angelegt — 409 mit bekanntem Code, 404 `not_found`, 400
@@ -110,6 +121,12 @@ export interface NewOrderApi {
   createOrder(body: CreateOrderBody): Promise<CreateOrderOutcome>;
   // Die Antwort auf das Anlegen trägt keine Summe; die Bestätigung liest sie hier.
   getOrderDetail(id: string): Promise<GetOrderDetailResult>;
+  // Fehlt sie (etwa beim Ändern einer Bestellung), schlägt die Rufnummer keinen gemerkten Kunden vor.
+  // Als Feld, nicht als Methode: die Seite reicht die Funktion ungebunden weiter.
+  readonly searchRememberedCustomer?: (
+    phone: string,
+    signal?: AbortSignal,
+  ) => Promise<SearchRememberedCustomerResult>;
 }
 
 const API_BASE = '/api';
@@ -125,6 +142,19 @@ export function createNewOrderApi(
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
   now: () => number = Date.now,
   transport?: TransportSignal,
+): NewOrderApi {
+  return {
+    ...orderingApi(fetchImpl, timeoutMs, now, transport),
+    searchRememberedCustomer: rememberedCustomerSearch(fetchImpl, timeoutMs, now, transport),
+  };
+}
+
+// Karte, Orte, Suchen, Vorschau und Anlegen; die Methoden lesen nur ihre Umgebung, nie `this`.
+function orderingApi(
+  fetchImpl: typeof fetch,
+  timeoutMs: number,
+  now: () => number,
+  transport: TransportSignal | undefined,
 ): NewOrderApi {
   // Ende der Sperrfrist (Millisekunden der Uhr) oder `null`, je für Vorschau, Artikel- und Straßensuche
   // (der Server führt je ein eigenes Budget).
@@ -336,6 +366,59 @@ export function createNewOrderApi(
         transport,
       );
     },
+  };
+}
+
+// Suche nach einem gemerkten Kunden. Die Rufnummer ist Personendatum: nur im Body (ADR 0038), keiner Umleitung
+// folgen. Die Antwort trägt Name und Adresse und wird an der Grenze geprüft. Der Server führt für die Suche ein
+// eigenes Budget, also hält sie ihre eigene Frist nach 429. Wie die Straßensuche lässt sie sich über `signal`
+// abbrechen, wenn die Nummer sich ändert oder die Ansicht verschwindet.
+function rememberedCustomerSearch(
+  fetchImpl: typeof fetch,
+  timeoutMs: number,
+  now: () => number,
+  transport: TransportSignal | undefined,
+): (phone: string, signal?: AbortSignal) => Promise<SearchRememberedCustomerResult> {
+  let blockedUntil: number | null = null;
+  return async (phone, signal) => {
+    const body = CustomerSearchBodySchema.safeParse({ phone });
+    if (!body.success) return { status: 'bad_request' };
+    if (cancelled(signal)) return { status: 'aborted' };
+    if (blockedUntil !== null) {
+      const left = blockedUntil - now();
+      if (left > 0) return { status: 'rate_limited', retryAfterSeconds: Math.ceil(left / 1000) };
+      blockedUntil = null;
+    }
+    const result = await timedRequest(
+      fetchImpl,
+      `${API_BASE}/customers/search`,
+      {
+        method: 'POST',
+        credentials: 'same-origin',
+        redirect: 'error',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body.data),
+      },
+      timeoutMs,
+      async (res): Promise<SearchRememberedCustomerResult> => {
+        if (res.status === 429) {
+          return { status: 'rate_limited', retryAfterSeconds: retryAfterSecondsOf(res) };
+        }
+        if (res.status !== 200) return { status: failureFor(res.status) };
+        const answer = await readParsed(res, CustomerSearchResponseSchema);
+        return answer === undefined
+          ? { status: 'error' }
+          : { status: 'ok', customer: answer.customer };
+      },
+      signal,
+      transport,
+    );
+    if (result.status === 'rate_limited') {
+      blockedUntil = now() + result.retryAfterSeconds * 1000;
+    }
+    // Nach dem Abbruch zählt keine Antwort mehr, auch eine schon gelesene nicht.
+    if (cancelled(signal)) return { status: 'aborted' };
+    return result;
   };
 }
 

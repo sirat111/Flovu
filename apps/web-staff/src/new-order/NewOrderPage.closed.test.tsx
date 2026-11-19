@@ -23,6 +23,7 @@ import {
   setCustomerField,
   setManualTotal,
   setPlace,
+  setRemember,
   setStep,
   type DraftEdit,
   type OrderDraft,
@@ -392,6 +393,8 @@ function deliveryWithPlace(step: 'items' | 'customer' = 'customer'): OrderDraft 
   draft = ok(setPlace(draft, altdorf()));
   draft = ok(setAddressField(draft, 'street', 'Linienweg (erfunden)'));
   draft = ok(setAddressField(draft, 'houseNumber', '7a'));
+  // Mit Straße gehört die Antwort auf „Adresse merken?“ dazu (FA-05 T3).
+  draft = ok(setRemember(draft, 'no'));
   return step === 'items' ? draft : setStep(draft, step);
 }
 

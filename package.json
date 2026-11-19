@@ -40,8 +40,8 @@
     "demo:meldeweg:throwaway": "node tools/throwaway-db/cli.mjs demo:meldeweg",
     "demo:angebote": "node --import ./apps/api/demo/enable-ts.mjs apps/api/demo/demo-angebote.ts",
     "demo:angebote:throwaway": "node tools/throwaway-db/cli.mjs demo:angebote",
-    "seed": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/seed/seed.ts",
-    "seed:closed": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/seed/seed.ts --closed",
+    "seed": "node --env-file-if-exists=.env --import ./apps/api/demo/enable-ts.mjs apps/api/seed/seed.ts",
+    "seed:closed": "node --env-file-if-exists=.env --import ./apps/api/demo/enable-ts.mjs apps/api/seed/seed.ts --closed",
     "tenant:create": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/ops/create-tenant.ts",
     "onboard": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/ops/onboard.ts",
     "dispatch:requeue": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/ops/requeue-dispatch.ts",
@@ -52,7 +52,10 @@
     "proxy:serve": "node --env-file=.env tools/proxy-check/serve.mjs",
     "server:serve": "node tools/server-check/stack.mjs --serve",
     "serve:e2e": "pnpm seed && pnpm serve",
-    "test:e2e": "playwright test"
+    "serve:e2e:env": "pnpm seed && pnpm --filter @fluvo/web-staff build && node --import ./apps/api/demo/enable-ts.mjs apps/api/src/server.ts",
+    "test:e2e": "playwright test",
+    "test:e2e:throwaway": "node tools/throwaway-db/cli.mjs test:e2e",
+    "serve:throwaway": "node tools/throwaway-db/cli.mjs serve:e2e:env"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",

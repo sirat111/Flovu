@@ -6,6 +6,7 @@ import {
   addressGaps,
   canWaiveMinimum,
   hasContent,
+  rememberAsked,
   type AddressGapField,
   type DraftLine,
   type OrderDraft,
@@ -82,14 +83,20 @@ function minimumShortfallOf(preview: OrderPreviewState): MinimumShortfall | null
   };
 }
 
-// Leeres Feld im Blatt; die Reihenfolge ist die, in der „Zurück zum Ausfüllen“ den Fokus setzt.
+// Leeres Feld im Blatt; die Reihenfolge ist die, in der „Zurück zum Ausfüllen“ den Fokus setzt. `remember`: die
+// unbeantwortete Frage „Adresse merken?“ (FA-05 T3).
 export interface MissingField {
-  readonly field: 'name' | 'phone' | AddressGapField;
+  readonly field: 'name' | 'phone' | AddressGapField | 'remember';
   readonly text: string;
 }
 
 const NAME_MISSING: MissingField = { field: 'name', text: 'Name leer.' };
 const PHONE_MISSING: MissingField = { field: 'phone', text: 'Rufnummer leer.' };
+// Wie im Prototyp: „Trotzdem anlegen“ legt dann ohne Kundeneintrag an.
+const REMEMBER_MISSING: MissingField = {
+  field: 'remember',
+  text: 'Nicht gefragt: wird nicht gemerkt.',
+};
 const ADDRESS_GAP_MISSING: Readonly<Record<AddressGapField, MissingField>> = {
   street: { field: 'street', text: 'Straße leer.' },
   houseNumber: { field: 'houseNumber', text: 'Hausnummer leer.' },
@@ -186,7 +193,8 @@ function minimumHintOf(belowMinimum: boolean, shortfall: MinimumShortfall | null
 
 // Wie im Prototyp (`empties`): bei Abholung und Lieferung fehlen Name und Rufnummer, bei
 // Mitnehmen nur ein erwarteter Name (keine Rufnummer am Tresen), bei Lieferung auch Straße und
-// Hausnummer. Nur ein Hinweis — „Trotzdem anlegen“ bleibt möglich.
+// Hausnummer und, sobald eine Straße dasteht, die Antwort auf „Adresse merken?“. Nur ein Hinweis — „Trotzdem
+// anlegen“ bleibt möglich.
 function missingFieldsOf(draft: OrderDraft, nameExpected: boolean): readonly MissingField[] {
   return [
     ...(draft.orderType !== 'takeaway' && draft.customer.phone.trim() === ''
@@ -196,6 +204,7 @@ function missingFieldsOf(draft: OrderDraft, nameExpected: boolean): readonly Mis
     ...(draft.orderType === 'delivery'
       ? addressGaps(draft.address).map((gap) => ADDRESS_GAP_MISSING[gap])
       : []),
+    ...(rememberAsked(draft) && draft.remember === null ? [REMEMBER_MISSING] : []),
   ];
 }
 

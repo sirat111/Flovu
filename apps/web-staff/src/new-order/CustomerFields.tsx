@@ -1,7 +1,8 @@
 import { useId, type ReactNode, type RefObject } from 'react';
 import type { OrderType } from '@fluvo/schemas';
-import { InfoIcon } from '../icons';
+import { InfoIcon, TickIcon } from '../icons';
 import { CUSTOMER_FIELD_LIMIT, type CustomerField, type DraftCustomer } from './order-draft';
+import { usePhoneCombobox, type PhoneSuggestion } from './PhoneSuggestionList';
 
 // Kundenangaben wie im Prototyp annahme-bestellung (Bausteine `.form`, `.field`): Die Rufnummer
 // steht oben im Bestellzettel (bis 760 px über der Karte) — sie kann zuerst, zwischendurch oder
@@ -11,9 +12,9 @@ import { CUSTOMER_FIELD_LIMIT, type CustomerField, type DraftCustomer } from './
 // „Fertig in“) folgt mit dem Zeitraster in einem eigenen Paket und fehlt hier bewusst. Der Name ist
 // ein Hinweis, keine Sperre — fehlt er, fragt „Bestellung anlegen“ nach; deshalb kein `required`.
 // Die Grenzen kommen aus dem Schema. Nach dem Absenden sind die Felder nur lesbar (nicht
-// deaktiviert). Kein Feld schlägt etwas vor, prüft die Rechtschreibung oder merkt sich etwas im
-// Browser. Beanstandet der Server ein Feld, steht die Meldung am Feld (`aria-invalid`,
-// `.field__error`).
+// deaktiviert). Kein Feld lässt den Browser etwas vorschlagen, prüft die Rechtschreibung oder merkt sich
+// etwas im Browser; nur die Rufnummer schlägt einen gemerkten Kunden des Restaurants vor (ADR 0066).
+// Beanstandet der Server ein Feld, steht die Meldung am Feld (`aria-invalid`, `.field__error`).
 
 export const CUSTOMER_FIELD_LABEL: Readonly<Record<CustomerField, string>> = {
   name: 'Name',
@@ -48,7 +49,10 @@ function FieldError({
   );
 }
 
-// Rufnummer oben im Bestellzettel.
+// Rufnummer oben im Bestellzettel. Mit einem gemerkten Kunden steht er als Vorschlag darunter, und das Feld wird zur
+// Combobox (`usePhoneCombobox`); der Satz darunter sagt, was ein Tipp übernimmt oder dass übernommen ist. Er steht
+// an der Stelle des Formathinweises (im Prototyp ist das Beispiel der Platzhalter), damit der Zettel bei fester Höhe
+// nicht wächst; vorgelesen wird der Formathinweis weiter.
 export function PhoneField({
   value,
   locked,
@@ -56,6 +60,7 @@ export function PhoneField({
   emptyHint = null,
   inputRef,
   onChange,
+  suggestion = null,
 }: {
   readonly value: string;
   readonly locked: boolean;
@@ -64,38 +69,56 @@ export function PhoneField({
   readonly emptyHint?: string | null;
   readonly inputRef: RefObject<HTMLInputElement | null>;
   readonly onChange: (value: string) => void;
+  readonly suggestion?: PhoneSuggestion | null;
 }) {
   const id = useId();
   const hintId = useId();
   const errorId = useId();
   const emptyId = useId();
+  const lookupId = useId();
+  const lookupHint = suggestion?.hint ?? null;
+  const combobox = usePhoneCombobox(suggestion);
+
   return (
     <div className="field ticket__phone">
       <label className="field__label" htmlFor={id}>
         Rufnummer <span className="field__opt">(freiwillig)</span>
       </label>
-      <input
-        ref={inputRef}
-        id={id}
-        className="field__input"
-        type="tel"
-        inputMode="tel"
-        autoComplete="off"
-        spellCheck={false}
-        maxLength={CUSTOMER_FIELD_LIMIT.phone}
-        readOnly={locked}
-        aria-invalid={error === undefined ? undefined : true}
-        aria-describedby={describedBy(
-          hintId,
-          emptyHint === null ? null : emptyId,
-          error === undefined ? null : errorId,
-        )}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-      />
-      <p className="field__hint" id={hintId}>
+      <div className="field__box">
+        <input
+          ref={inputRef}
+          id={id}
+          className="field__input"
+          type="tel"
+          inputMode="tel"
+          autoComplete="off"
+          spellCheck={false}
+          maxLength={CUSTOMER_FIELD_LIMIT.phone}
+          readOnly={locked}
+          {...combobox.attributes}
+          aria-invalid={error === undefined ? undefined : true}
+          aria-describedby={describedBy(
+            hintId,
+            lookupHint === null ? null : lookupId,
+            emptyHint === null ? null : emptyId,
+            error === undefined ? null : errorId,
+          )}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          onKeyDown={combobox.onKeyDown}
+          onBlur={combobox.onBlur}
+        />
+        {combobox.list}
+      </div>
+      <p className="field__hint" id={hintId} hidden={lookupHint !== null}>
         ohne Vorwahl, z. B. 23125 017
       </p>
+      {lookupHint === null ? null : (
+        <p className="field__hint" id={lookupId}>
+          {lookupHint.known ? <TickIcon /> : null}
+          {lookupHint.text}
+        </p>
+      )}
       {emptyHint === null ? null : (
         <p className="warn-note" id={emptyId}>
           {emptyHint}
@@ -127,9 +150,14 @@ const NOTE_PLACEHOLDER: Readonly<Record<OrderType, string>> = {
 // Adresse (`address`), dann die Notiz.
 // Bei Lieferung ist der Abschnitt „Adresse“ Pflicht, sonst gibt es ihn nicht. Der Zeit-Abschnitt (`time`) steht nach
 // Name bzw. Adresse wie im Prototyp.
+// Bei Lieferung folgt nach der Zeit „Adresse merken?“ (`remember`, nur mit Straße), wie im Prototyp.
 type CustomerStepProps = (
-  | { readonly orderType: 'delivery'; readonly address: ReactNode }
-  | { readonly orderType: Exclude<OrderType, 'delivery'>; readonly address?: never }
+  | { readonly orderType: 'delivery'; readonly address: ReactNode; readonly remember?: ReactNode }
+  | {
+      readonly orderType: Exclude<OrderType, 'delivery'>;
+      readonly address?: never;
+      readonly remember?: never;
+    }
 ) & {
   readonly customer: DraftCustomer;
   // Der Server erwartet keinen Namen (Mitnehmen beim Restaurant ohne Namenspflicht).
@@ -211,6 +239,7 @@ export function CustomerStep(props: CustomerStepProps) {
       </section>
       {props.orderType === 'delivery' ? props.address : null}
       {props.time}
+      {props.orderType === 'delivery' ? props.remember : null}
       {props.orderType === 'delivery' ? null : (
         <section className="form__group" aria-labelledby={ids.payment}>
           <h2 className="form__title" id={ids.payment}>

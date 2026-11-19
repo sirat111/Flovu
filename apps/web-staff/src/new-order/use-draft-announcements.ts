@@ -45,7 +45,11 @@ export function usePlaceCheckAnnouncement(setSaid: SetSaid) {
     placeCheckRef.current = false;
     setSaid(nextSaid('Liefergebiet wird geprüft …'));
   };
-  return { placeCheckRef, onRequest };
+  // Mit dem nächsten Senden der Vorschau „wird geprüft“ ansagen (`true`) oder nicht.
+  const armPlaceCheck = (armed: boolean) => {
+    placeCheckRef.current = armed;
+  };
+  return { armPlaceCheck, onRequest };
 }
 
 // Wechsel nach geschlossen: einmal mit der Uhrzeit ansagen, gleich bei welcher Bestellart. Was beim
