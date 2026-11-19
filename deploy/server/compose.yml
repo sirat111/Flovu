@@ -297,12 +297,17 @@ networks:
       config:
         - subnet: 10.157.0.0/24
         - subnet: fd57:157::/64
-  # Nicht intern: das Programm braucht Ausgang (Wächter, Mail).
+  # Nicht intern: das Programm braucht Ausgang (Wächter, Mail). Frei vergeben wird nur die obere Hälfte, die
+  # feste Adresse des Türstehers liegt darunter: Nach einem Neustart von Docker oder des Rechners starten alle
+  # Container gleichzeitig, und bekäme das Programm die Adresse zuerst, bliebe der Türsteher liegen. Das
+  # Gateway steht ausdrücklich da, sonst nähme Docker die erste Adresse der oberen Hälfte.
   edge:
     enable_ipv6: false
     ipam:
       config:
         - subnet: 10.157.1.0/24
+          ip_range: 10.157.1.128/25
+          gateway: 10.157.1.1
   database:
     internal: true
     enable_ipv6: false

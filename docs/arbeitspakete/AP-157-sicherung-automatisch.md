@@ -1,14 +1,14 @@
 # AP-157 · Sicherung automatisch, verschlüsselt, zweiter Ort, Alarm
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-11-18
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-11-19
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (vor dem Pilot)
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-15
-- **Phase:** Vorführen und Sichern (läuft auf dem Testserver mit OVH und Wächter; offen S8 Ernstfall-Übung)
+- **Phase:** —
 - **Rang:** 2.9396 — Risiko: die Bestellungen gibt es nur einmal; heute wird nur von Hand und auf dasselbe Laufwerk gesichert
 - **Epic:** AP-151
-- **In Arbeit seit:** 2026-11-16 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-16 · **Fertig am:** 2026-11-19
 
 ## Ziel
 
@@ -31,7 +31,7 @@ Baut auf `pnpm db:backup` und `pnpm db:restore-check` (AP-117) auf: Zeitplan, Ve
 - [x] Die nächtliche Rückspiel-Probe läuft gegen eine leere Datenbank und prüft den Inhalt, nicht nur die Datei — geprüft lokal: Wegwerf-Instanz, 35 Tabellen, Rechte, Restaurant-Kontext, Vergleich mit der Quelle
 - [x] Fehlschlag von Sicherung oder Probe erzeugt eine Nachricht an Sirat; ausbleibende Läufe fallen ebenfalls auf — Testserver 2026-11-18: absichtlicher Fehlschlag → Nachricht nach wenigen Sekunden (laut Sirat); ausbleibende Läufe über Zeitraum 1 Tag + 2 Stunden Nachfrist bei Healthchecks.io
 - [x] Alte Stände werden nach einer einstellbaren Frist entfernt — geprüft: lokal nach Aufbewahrung, jüngste nur bis zur Höchstdauer; am zweiten Ort per Ablaufregel des Anbieters (Sirat)
-- [ ] Ernstfall geübt: neuer Server, letzte Sicherung, App läuft; Dauer und möglicher Datenverlust stehen im Ergebnis — offen (S8, braucht Server und Anbieter)
+- [ ] Ernstfall geübt: neuer Server, letzte Sicherung, App läuft; Dauer und möglicher Datenverlust stehen im Ergebnis — **zurückgestellt (Sirat 2026-11-19), keine Voraussetzung für den Pilot (ADR 0059, Nachtrag 2026-11-19).** Belegt: Zurückspielen in eine leere Datenbank (`pnpm check:restore`, #221), Holen von OVH und Öffnen mit dem echten Schlüssel auf dem Testserver (2026-11-19). Offen: frischer Server, Dauer mit Stoppuhr — Anleitung [betrieb-ernstfall.md](../betrieb-ernstfall.md)
 - [x] Speicher mit Versionen und Sperre gegen Überschreiben; der Server darf nur neu anlegen; Sperrdauer unter der Frist aus Q10 (ADR 0059) — Adapter geprüft am Ersatz; Speicher bei OVHcloud eingerichtet und im Probelauf geprüft (2026-11-17: Versionen, Sperre COMPLIANCE 14 Tage, `IfNoneMatch` → 412 beim zweiten Anlegen, Löschen/Lesen/Auflisten → 403); Lauf aus dem Container auf dem Server 2026-11-18 grün (`run_succeeded`, 35 Tabellen, Datei im Speicher von Sirat gesehen)
 - [ ] Abzug aus eigenem Container ohne Zugriff auf Docker; Klartext nur flüchtig; Rückspiel-Probe nie auf dem Testserver; Öffnungsschlüssel an zwei Orten, geöffnet wird nur auf dem Ziel-Server — Container und „Klartext nur flüchtig“ geprüft; Netze, `pg_hba` und Probe-Container gebaut und lokal geprüft mit AP-155 (#183, `check:server-stack`); Öffnungsschlüssel an zwei Orten laut Sirat 2026-11-18; Rückspiel-Probe läuft im eigenen Probe-Container, nicht in der Datenbank des Testservers
 - [ ] Löschregister am zweiten Ort; nach einem Rückspielen: System-Ereignis mit der Lücke, Nummernsprung, Vorfall-Protokoll (Q87) — nicht hier: Register AP-088, Schritte nach Rückspielen AP-165
@@ -71,7 +71,7 @@ Jetzt baubar: S0 bis S6. Neue Abhängigkeiten zur Entscheidung: Programm `age` z
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen; echter Docker-Durchlauf (`once`, öffnen mit Test-Schlüssel, `serve`) grün
 - [x] 4 · Prüfen — `/review` durch code-reviewer, database-reviewer, security-reviewer, tenant-isolation-guard, silent-failure-hunter, compliance-guard (ohne Vorwissen); Blocker: einer (nicht abgelegter Abzug zählte als Sicherung) — behoben
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün (Unit und DB), `pnpm audit --prod` ohne Lücken, keine Geheimnisse im Diff
-- [ ] 6 · Vorführen und Sichern — Vorführung S0–S6 von Sirat bestätigt am 2026-11-16 („passt alles“; `pnpm demo:backup`), gemergt als #180; Vorführung 3 (zweiter Ort, Alarm, Ernstfall mit Stoppuhr) offen
+- [x] 6 · Vorführen und Sichern — S0–S6 vorgeführt 2026-11-16; Übungen 1 und 2 auf dem Testserver von Sirat durchgeführt 2026-11-19; gemergt #180, #195, #218, #220, #221, #223, #225; Ernstfall-Übung auf frischem Server zurückgestellt (ADR 0059 Nachtrag)
 
 ## Braucht von Sirat
 
@@ -93,6 +93,8 @@ Abweichungen und Funde:
 - `pnpm check:backup` als festes Werkzeug fehlt noch; der Docker-Durchlauf lief von Hand.
 
 **Speicher am zweiten Ort (2026-11-17):** OVHcloud Object Storage, Speicher `flovu-backup-test`, Region `de` (Frankfurt), Endpunkt `https://s3.de.io.cloud.ovh.net`; Versionen an, Standard-Sperre COMPLIANCE 14 Tage, Verschlüsselung beim Anbieter an. Eigener Zugang nur zum Anlegen per Nutzer-Richtlinie [`deploy/server/backup/ovh-backup-user-policy.json`](../../deploy/server/backup/ovh-backup-user-policy.json): erlaubt Anlegen, Sperrfrist setzen, Sperr-Einstellung lesen; ausdrücklich verboten Löschen, Lesen, Auflisten und jede Änderung von Versionen, Sperre, Ablaufregeln und Speicher — bei OVHcloud greift für den Eigentümer kein stilles Verbot. Probelauf mit dem S3-SDK grün: Sperr-Einstellung lesbar (COMPLIANCE/14), Anlegen mit Prüfsumme SHA-256, `IfNoneMatch: *` und Sperre ok, zweites Anlegen → 412, Löschen (auch einer Version), Lesen, Auflisten → 403. Damit sind „`IfNoneMatch` beim Anbieter“ und „Schlüssel nur zum Anlegen“ aus ADR 0062 geklärt.
+
+**Stand 2026-11-19:** S8.1–S8.4 gemergt (#218 `decrypt`, #220 `fetch`, #221 `check:restore`, #223 Richtlinien nach OVH-Katalog, #225 Anleitung). Übungen auf dem Testserver: (1) beide Richtlinien bei OVH eingespielt — der erste Import scheiterte an AWS-Aktionen, die OVH nicht kennt; jetzt regelt jede Richtlinie alle 49 OVH-Aktionen ausdrücklich; (2) `fetch --latest` mit dem Lese-Zugang aus KeePassXC und `decrypt` mit dem echten Schlüssel gelungen. **Fund:** Der Schlüssel-Anhang in KeePassXC war UTF-16 (mit `>` geschrieben) und wäre im Ernstfall abgelehnt worden — bereinigt. Tresor von OneDrive in einen nicht synchronisierten Ordner verschoben (Sirat), zweite Kopie offline. Ernstfall-Übung auf eigenem Server zurückgestellt (Sirat 2026-11-19), keine Voraussetzung für den Pilot (ADR 0059, Nachtrag).
 
 **Stand 2026-11-18:** Auf dem Testserver mit `FLOVU_BACKUP_STORAGE=s3` und Lebenszeichen an Healthchecks.io; erste Sicherung bei OVH abgelegt. Offen nur S8 (Ernstfall-Übung, braucht Lese-Zugang bei Sirat und Anleitung zum Rückspielen auf dem Server).
 

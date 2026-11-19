@@ -1,14 +1,14 @@
 # AP-160 · Prüfkette in jedem Arbeitsordner: Wegwerf-Datenbank je Worktree
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-11-15 · **Zuletzt geändert:** 2026-11-15
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-15 · **Zuletzt geändert:** 2026-11-19
 - **Herkunft:** Vorschlag Jarvis (aus AP-153), Auftrag Sirat 2026-11-15 („parallel bauen“)
 - **Roadmap-Schritt:** — (Werkzeug)
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-15
-- **Phase:** Vorführen und Sichern
+- **Phase:** —
 - **Rang:** 2.9385 — Notwendigkeit: ohne eigene Test-Datenbank je Arbeitsordner können parallele Pakete ihre Prüfkette nicht vollständig lokal fahren
 - **Epic:** —
-- **In Arbeit seit:** 2026-11-15 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-15 · **Fertig am:** 2026-11-15
 
 ## Ziel
 
@@ -60,7 +60,7 @@ Gemeinsam mit parallelen Paketen berührt: `package.json` und `vitest.config.ts`
 - [x] 3 · Bauen — Tests grün; echter Lauf `pnpm check:throwaway` ohne Umgebungsdatei grün (Unit 9023, DB 3548 bestanden), rund 4 Minuten; keine Hook-Blockade
 - [x] 4 · Prüfen — `code-reviewer`, `security-reviewer`, `silent-failure-hunter` (ohne Vorwissen), danach Abschlussprüfung; Blocker: keine. Funde: Datenbank-Tests liefen ohne Datei auch ohne Kennzeichen los; unvollständige Umgebungsdatei führte still zu Standardwerten; Fehlstart der Einrichtung verschluckte die Ursache
 - [x] 5 · Verifizieren — `pnpm check:throwaway` im Arbeitsordner grün (Unit 9048, DB 3548 bestanden; 269 s), Docker-Bestand vorher und nachher gleich, `pnpm audit --prod` ohne Befund; offen: CI im Pull Request und `pnpm check` im Hauptordner mit Sirats Umgebungsdatei
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-11-15 (zwei Läufe gleichzeitig in zwei Arbeitsordnern, beide grün); PR #176 offen; `/handoff` steht aus
+- [x] 6 · Vorführen und Sichern — Vorführung von Sirat bestätigt am 2026-11-15 (zwei Arbeitsordner parallel grün); gemergt #176
 
 ## Braucht von Sirat
 

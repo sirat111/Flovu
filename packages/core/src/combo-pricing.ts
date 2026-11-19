@@ -47,7 +47,7 @@ function isNonNegativeInteger(value: number): boolean {
 }
 
 // Geld ist eine nicht negative Ganzzahl in Cent; eigener Name, damit eine Anzahl nicht als Betrag geprueft wird.
-function isCents(value: number): boolean {
+export function isCents(value: number): boolean {
   return isNonNegativeInteger(value);
 }
 

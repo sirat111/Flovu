@@ -1,14 +1,14 @@
 # AP-150 · Ereignis-Weg: gescheiterte Zustellungen auffindbar machen und wieder anstoßen
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-11-13 · **Zuletzt geändert:** 2026-11-14
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-13 · **Zuletzt geändert:** 2026-11-19
 - **Herkunft:** Vorschlag Jarvis (Qualitätsaudit, Befund E5-02, Workstream WS-08)
 - **Roadmap-Schritt:** 3 (vor dem Pilot)
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-13 (Pakete vor dem Pilot, Plan freigegeben)
-- **Phase:** Vorführen und Sichern
+- **Phase:** —
 - **Rang:** 2.937 — Risiko: scheitert der Druck 50 Sekunden lang, wird für diese Bestellung nie mehr gedruckt, und niemand merkt es
 - **Epic:** —
-- **In Arbeit seit:** 2026-11-13 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-13 · **Fertig am:** 2026-11-19
 
 ## Ziel
 
@@ -59,7 +59,7 @@ Plan des `planner` (2026-11-13). Keine Migration nötig: Spalten, Prüfbedingung
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — `/review` durch `code-reviewer`, `silent-failure-hunter`, `tenant-isolation-guard`, `database-reviewer`, `compliance-guard`, `security-reviewer` (ohne Vorwissen), Blocker: keine (ein Blocker der ersten Runde behoben und erneut geprüft)
 - [x] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung — `pnpm check` grün (2026-11-14), `pnpm audit --prod` ohne Befund
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Vorführung von Sirat bestätigt (2026-11-19); gemergt #164
 
 ## Braucht von Sirat
 
