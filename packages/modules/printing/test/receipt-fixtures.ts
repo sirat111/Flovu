@@ -89,6 +89,7 @@ export const deliveryNow: OrderDetail = OrderDetailSchema.parse({
   subtotal_cents: 2750,
   total_cents: 3000,
   manual_total: null,
+  combo_groups: [],
   positions: [pizzaSalami, tiramisu],
   customer: {
     contact_name: 'Max Mustermann',
@@ -126,6 +127,7 @@ export const pickupPreorder: OrderDetail = OrderDetailSchema.parse({
   subtotal_cents: 4800,
   total_cents: 4800,
   manual_total: null,
+  combo_groups: [],
   positions: [
     positionWith({
       position_no: 1,
@@ -180,6 +182,7 @@ export const takeawayWithoutTime: OrderDetail = OrderDetailSchema.parse({
   subtotal_cents: 450,
   total_cents: 450,
   manual_total: null,
+  combo_groups: [],
   positions: [tiramisu],
   customer: {
     contact_name: null,

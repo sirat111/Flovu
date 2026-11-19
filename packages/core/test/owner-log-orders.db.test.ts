@@ -195,6 +195,7 @@ describe('readOwnerLog with orders', () => {
           order: { id: amended, number: '0398' },
           revision: 2,
           manual_total_cleared: true,
+          combos: [],
         },
       },
       {
@@ -213,7 +214,7 @@ describe('readOwnerLog with orders', () => {
         area: 'orders',
         actor: janaActor,
         warning_confirmed: false,
-        change: { type: 'order.created', order: { id: manual, number: '0371' } },
+        change: { type: 'order.created', order: { id: manual, number: '0371' }, combos: [] },
       },
     ]);
     // Die Zeilen oben sind vollstaendig verglichen: kein Feld fuer Betrag oder Kundendaten. Dazu die Texte selbst;

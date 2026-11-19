@@ -12,6 +12,7 @@ import {
   orderPositionsSchema,
 } from '../create-order.js';
 import { BusinessDateSchema } from '../business-date.js';
+import { hasNoRepeats, isAscending, refineComboGroupSums } from '../combo-group-rule.js';
 import { DeliveryAddressSchema } from '../delivery-address.js';
 import { DeliveryZoneSchema } from '../delivery-zone.js';
 import { NonNegativeCentsSchema, PositiveCentsSchema } from '../money.js';
@@ -509,13 +510,6 @@ export const PreviewManualTotalSchema = z
   .strict();
 export type PreviewManualTotal = z.infer<typeof PreviewManualTotalSchema>;
 
-function isAscending(values: readonly number[]): boolean {
-  return values.every((value, at) => {
-    const previous = values[at - 1];
-    return previous === undefined || previous <= value;
-  });
-}
-
 // Ein Kombi-Vorschlag (ADR 0065 Punkt 6): nur ein Hinweis fuer die Annahme, er aendert keinen Preis; gewaehlt wird
 // eine Kombi ausdruecklich. `item_indexes`: je Stueck der Kombi die Stelle (0-basiert) der Position in der Rechnung,
 // aufsteigend; eine Position steht so oft darin, wie die Kombi Stuecke von ihr nimmt. `needs_split`: Eine benutzte
@@ -604,26 +598,13 @@ export const ChosenComboGroupSchema = z
   })
   .strict()
   .superRefine((group, ctx) => {
-    const issue = (message: string) => ctx.addIssue({ code: 'custom', path: ['pieces'], message });
-    const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
-    if (sum(group.pieces.map((p) => p.share_cents)) !== group.combo_price_cents) {
-      issue('shares do not add up to the combo price');
-    }
-    if (sum(group.pieces.map((p) => p.list_price_cents)) !== group.list_price_sum_cents) {
-      issue('menu prices do not add up to the stored sum');
-    }
-    if (group.pieces.some((p) => p.share_cents > p.list_price_cents)) {
-      issue('share above the menu price');
-    }
+    refineComboGroupSums(group, group.pieces, 'pieces', ctx);
     const indexes = group.pieces.map((p) => p.item_index);
-    if (!isAscending(indexes) || new Set(indexes).size !== indexes.length) {
-      issue('positions out of order or twice');
-    }
-    if (group.combo_price_cents >= group.list_price_sum_cents) {
+    if (!isAscending(indexes) || !hasNoRepeats(indexes)) {
       ctx.addIssue({
         code: 'custom',
-        path: ['combo_price_cents'],
-        message: 'combo price not below the sum of menu prices',
+        path: ['pieces'],
+        message: 'positions out of order or twice',
       });
     }
   });

@@ -237,6 +237,7 @@ function detail(extra: Partial<OrderDetail>): OrderDetail {
     subtotal_cents: AMOUNT,
     total_cents: AMOUNT,
     manual_total: null,
+    combo_groups: [],
     positions: [],
     customer: null,
     delivery: null,

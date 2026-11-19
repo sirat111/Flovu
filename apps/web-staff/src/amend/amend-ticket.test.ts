@@ -155,6 +155,7 @@ function order(overrides: Partial<OrderDetail> = {}): OrderDetail {
     subtotal_cents: 2500,
     total_cents: 2750,
     manual_total: null,
+    combo_groups: [],
     positions: [position()],
     customer: {
       contact_name: 'Erika Beispiel (erfunden)',

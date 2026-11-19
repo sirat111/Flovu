@@ -251,6 +251,7 @@ function detail(totalCents: number): OrderDetail {
     subtotal_cents: COMPUTED,
     total_cents: totalCents,
     manual_total: totalCents === COMPUTED ? null : { computed_total_cents: COMPUTED },
+    combo_groups: [],
     positions: [
       {
         position_no: 1,

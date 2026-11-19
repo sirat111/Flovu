@@ -102,6 +102,7 @@ const DETAIL: OrderDetail = {
   subtotal_cents: 1990,
   total_cents: 2340,
   manual_total: null,
+  combo_groups: [],
   positions: [
     {
       position_no: 1,

@@ -76,6 +76,7 @@ const DETAIL = {
   total_cents: 2340,
   manual_total: null,
   positions: [],
+  combo_groups: [],
   customer: {
     contact_name: 'Testkunde A (erfunden)',
     contact_phone: '+49 30 23125 017',

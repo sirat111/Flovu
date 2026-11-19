@@ -1108,6 +1108,7 @@ describe('App: Bestellung aus dem Protokoll', () => {
           subtotal_cents: 0,
           total_cents: 0,
           manual_total: null,
+          combo_groups: [],
           positions: [],
           customer: null,
           delivery: null,

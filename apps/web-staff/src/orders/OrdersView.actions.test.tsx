@@ -108,6 +108,7 @@ function detailOf(item: OpenOrderListItem, overrides: Partial<OrderDetail> = {})
     subtotal_cents: isDelivery ? item.total_cents - 350 : item.total_cents,
     total_cents: item.total_cents,
     manual_total: null,
+    combo_groups: [],
     positions: [
       {
         position_no: 1,

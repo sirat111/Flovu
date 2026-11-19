@@ -55,11 +55,13 @@ export const DELIVERY: OutageOrder = {
       variant_name: 'groß',
       choices: ['Dünner Teig (erfunden)'],
       extras: ['Extra Käse (erfunden)'],
+      included_extras: [],
       removals: ['Zwiebeln (erfunden)'],
       note: 'gut durchgebacken (erfunden)',
       offer_name: null,
     },
   ],
+  combo_groups: [],
 };
 
 export const PICKUP: OutageOrder = {
@@ -83,11 +85,13 @@ export const PICKUP: OutageOrder = {
       variant_name: null,
       choices: [],
       extras: [],
+      included_extras: [],
       removals: [],
       note: null,
       offer_name: null,
     },
   ],
+  combo_groups: [],
 };
 
 export const UNACKNOWLEDGED: OutageOrder = {
