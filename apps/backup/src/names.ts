@@ -58,10 +58,24 @@ export function parseBackupName(name: string, database: string): Date | undefine
 // eindeutig der Name der Datenbank.
 const ANY_DATABASE = /^fluvo-([a-z_][a-z0-9_]{0,62})-[^-]*$/;
 
+function backupTimeOf(name: string): Date | undefined {
+  const database = ANY_DATABASE.exec(name)?.[1];
+  return database === undefined ? undefined : parseBackupName(name, database);
+}
+
 /** Fertige Sicherung irgendeiner Datenbank, nur ein Dateiname: kein Pfad, kein Rest, nichts Fremdes. */
 export function isBackupFileName(name: string): boolean {
-  const database = ANY_DATABASE.exec(name)?.[1];
-  return database !== undefined && parseBackupName(name, database) !== undefined;
+  return backupTimeOf(name) !== undefined;
+}
+
+/** Jüngste fertige Sicherung nach dem Zeitpunkt im Namen; alles andere zählt nicht. */
+export function newestBackupName(names: readonly string[]): string | undefined {
+  let newest: { name: string; at: Date } | undefined;
+  for (const name of names) {
+    const at = backupTimeOf(name);
+    if (at !== undefined && (newest === undefined || at > newest.at)) newest = { name, at };
+  }
+  return newest?.name;
 }
 
 /** Zeitpunkt eines Rests `….dump.age.partial` dieser Datenbank, sonst undefined. */
