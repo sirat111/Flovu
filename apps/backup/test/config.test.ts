@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { loadConfig, loadDecryptConfig, type BackupConfig } from '../src/config.ts';
+import {
+  loadConfig,
+  loadDecryptConfig,
+  loadFetchConfig,
+  type BackupConfig,
+} from '../src/config.ts';
 
 // Die Umgebung ist eine Systemgrenze: Fehlt etwas oder passt es nicht, startet der Container nicht
 // und nennt nur Variablennamen und Regel — nie den Wert, denn darunter sind Passwörter und die
@@ -589,5 +594,102 @@ describe('loadDecryptConfig', () => {
     const result = loadDecryptConfig({ FLUVO_BACKUP_DIR: '/backups' });
     expect(result.ok).toBe(false);
     expect(result.ok ? [] : result.problems).toEqual([expect.stringContaining('FLUVO_BACKUP_DIR')]);
+  });
+});
+
+// Holen vom zweiten Ort im Ernstfall: Ordner und Ort des Speichers aus der Umgebung, der Lese-Zugang
+// nie — der kommt nur über stdin. Datenbank, Probe und der Zugang des Servers spielen keine Rolle.
+describe('loadFetchConfig', () => {
+  const LOCATION: Env = {
+    FLOVU_BACKUP_S3_ENDPOINT: 'https://s3.example.invalid',
+    FLOVU_BACKUP_S3_REGION: 'eu-test-1',
+    FLOVU_BACKUP_S3_BUCKET: 'fluvo-test-bucket',
+  };
+
+  it('needs only the location of the storage and uses the default folder', () => {
+    expect(loadFetchConfig(LOCATION)).toEqual({
+      ok: true,
+      config: {
+        dir: '/backups',
+        storage: {
+          endpoint: 'https://s3.example.invalid',
+          region: 'eu-test-1',
+          bucket: 'fluvo-test-bucket',
+          prefix: '',
+          forcePathStyle: false,
+        },
+      },
+    });
+  });
+
+  it('reads folder, prefix and path style', () => {
+    const result = loadFetchConfig({
+      ...LOCATION,
+      FLOVU_BACKUP_DIR: '/srv/restore',
+      FLOVU_BACKUP_S3_PREFIX: 'test-server/',
+      FLOVU_BACKUP_S3_PATH_STYLE: 'true',
+    });
+    expect(result).toEqual({
+      ok: true,
+      config: {
+        dir: '/srv/restore',
+        storage: {
+          endpoint: 'https://s3.example.invalid',
+          region: 'eu-test-1',
+          bucket: 'fluvo-test-bucket',
+          prefix: 'test-server/',
+          forcePathStyle: true,
+        },
+      },
+    });
+  });
+
+  it('never takes the access of the server, and ignores settings it does not use', () => {
+    const result = loadFetchConfig({
+      ...LOCATION,
+      FLOVU_BACKUP_S3_ACCESS_KEY_ID: 'SERVERKEYID4716',
+      FLOVU_BACKUP_S3_SECRET_ACCESS_KEY: 'Server-Geheim-4717',
+      FLOVU_BACKUP_STORAGE: 'local-only',
+      FLOVU_BACKUP_DB_PORT: 'not-a-port',
+      FLOVU_BACKUP_AGE_RECIPIENT: 'not-a-recipient',
+      FLOVU_BACKUP_LOCK_DAYS: '40',
+    });
+    expect(result.ok).toBe(true);
+    expect(JSON.stringify(result)).not.toMatch(/SERVERKEYID4716|Server-Geheim-4717/);
+  });
+
+  it('names every missing part of the location at once', () => {
+    const result = loadFetchConfig({});
+    expect(result.ok).toBe(false);
+    const problems = result.ok ? [] : result.problems;
+    for (const name of [
+      'FLOVU_BACKUP_S3_ENDPOINT',
+      'FLOVU_BACKUP_S3_REGION',
+      'FLOVU_BACKUP_S3_BUCKET',
+    ]) {
+      expect(mentions(problems, name)).toBe(true);
+    }
+    expect(problems).toHaveLength(3);
+  });
+
+  it.each([
+    ['FLOVU_BACKUP_S3_ENDPOINT', 'http://s3.example.invalid'],
+    ['FLOVU_BACKUP_S3_PREFIX', '../elsewhere/'],
+    ['FLOVU_BACKUP_S3_PATH_STYLE', 'yes'],
+    ['FLOVU_BACKUP_DIR', 'backups'],
+  ])('rejects %s=%j with name and rule only', (name, value) => {
+    const result = loadFetchConfig({ ...LOCATION, [name]: value });
+    expect(result.ok).toBe(false);
+    const problems = result.ok ? [] : result.problems;
+    expect(mentions(problems, name)).toBe(true);
+    expect(problems.join('\n')).not.toContain(value);
+  });
+
+  it('stops on an old setting name like every other start', () => {
+    const result = loadFetchConfig({ ...LOCATION, FLUVO_BACKUP_S3_BUCKET: 'fluvo-test-bucket' });
+    expect(result.ok).toBe(false);
+    expect(result.ok ? [] : result.problems).toEqual([
+      expect.stringContaining('FLUVO_BACKUP_S3_BUCKET'),
+    ]);
   });
 });

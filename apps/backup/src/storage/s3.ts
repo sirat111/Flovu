@@ -2,12 +2,32 @@
 // (Prüfregel s3-only-in-storage-adapter). Der Zugang des Servers darf nur neu anlegen: Jede Ablage
 // verlangt, dass es den Namen noch nicht gibt, und setzt eine Sperre gegen Löschen bis `retainUntil`.
 // Die Prüfsumme prüft der Speicher beim Annehmen — so ist die Ankunft ohne Leserecht belegt.
-import { GetObjectLockConfigurationCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
-import type { Readable } from 'node:stream';
-import type { S3Settings } from '../config.ts';
-import type { BackupStorage, PutResult, StorageCheck } from './storage.ts';
+// Lesen (`s3Reader`) gibt es nur mit dem Lese-Zugang des Betreibers im Ernstfall.
+import {
+  GetObjectCommand,
+  GetObjectLockConfigurationCommand,
+  HeadObjectCommand,
+  ListObjectsV2Command,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
+import { Readable } from 'node:stream';
+import { z } from 'zod';
+import type { S3Location, S3Settings } from '../config.ts';
+import type {
+  BackupReader,
+  BackupStorage,
+  PutResult,
+  ReadCredentials,
+  ReadFailure,
+  StorageCheck,
+} from './storage.ts';
 
-export type S3Sender = { send(command: object): Promise<unknown> };
+export type SendOptions = { abortSignal?: AbortSignal };
+export type S3Sender = {
+  send(command: object, options?: SendOptions): Promise<unknown>;
+  destroy(): void;
+};
 
 type ServiceError = { name: string; status: number | undefined };
 
@@ -97,6 +117,140 @@ export function s3Storage(
       }
     },
   };
+}
+
+// Name, unter dem der HTTP-Handler der S3-Bibliothek ein Zeitlimit meldet.
+const TIMEOUT_ERROR = 'TimeoutError';
+
+function readFailure(error: unknown): ReadFailure {
+  const { name, status } = serviceError(error);
+  // Ein falsch eingestellter Speicher ist kein fehlendes Objekt.
+  if (name === 'NoSuchBucket') return 'unknown';
+  if (name === 'InvalidAccessKeyId' || name === 'SignatureDoesNotMatch') {
+    return 'credentials_rejected';
+  }
+  if (status === 404) return 'not_found';
+  if (status === 403) return 'denied';
+  // Zeitlimit des HTTP-Handlers (Aufbau oder Stille): erreichbar vielleicht, aber stumm.
+  if (status === undefined && name === TIMEOUT_ERROR) return 'stalled';
+  if (status === undefined) return 'unreachable';
+  return 'unknown';
+}
+
+// Antworten des Speichers sind eine Systemgrenze; geprüft wird nur, was das Lesen braucht.
+const ListAnswer = z.object({
+  Contents: z.array(z.object({ Key: z.string() })).optional(),
+  IsTruncated: z.boolean().optional(),
+  NextContinuationToken: z.string().min(1).optional(),
+});
+const HeadAnswer = z.object({
+  ETag: z.string().min(1).optional(),
+  ChecksumSHA256: z.string().optional(),
+  ContentLength: z.number().int().nonnegative().optional(),
+});
+const GetAnswer = z.object({ Body: z.instanceof(Readable) });
+
+const options = (signal: AbortSignal | undefined): SendOptions =>
+  signal === undefined ? {} : { abortSignal: signal };
+
+export function s3Reader(cfg: S3Location, client: S3Sender): BackupReader {
+  const prefix = cfg.prefix === '' ? {} : { Prefix: cfg.prefix };
+  return {
+    async list(signal) {
+      const names: string[] = [];
+      const seen = new Set<string>();
+      let token: string | undefined;
+      try {
+        for (;;) {
+          const answer = ListAnswer.safeParse(
+            await client.send(
+              new ListObjectsV2Command({
+                Bucket: cfg.bucket,
+                ...prefix,
+                ...(token === undefined ? {} : { ContinuationToken: token }),
+              }),
+              options(signal),
+            ),
+          );
+          if (!answer.success) return { ok: false, reason: 'unknown' };
+          for (const { Key } of answer.data.Contents ?? []) {
+            if (Key.startsWith(cfg.prefix)) names.push(Key.slice(cfg.prefix.length));
+          }
+          if (answer.data.IsTruncated !== true) return { ok: true, names };
+          // Eine unvollständige Liste darf nie entscheiden, welche Sicherung die neueste ist.
+          token = answer.data.NextContinuationToken;
+          if (token === undefined || seen.has(token)) return { ok: false, reason: 'unknown' };
+          seen.add(token);
+        }
+      } catch (error) {
+        return { ok: false, reason: readFailure(error) };
+      }
+    },
+    async open(name, signal) {
+      const key = { Bucket: cfg.bucket, Key: `${cfg.prefix}${name}` };
+      try {
+        const head = HeadAnswer.safeParse(
+          await client.send(
+            new HeadObjectCommand({ ...key, ChecksumMode: 'ENABLED' }),
+            options(signal),
+          ),
+        );
+        if (!head.success) return { ok: false, reason: 'unknown' };
+        // Gelesen wird genau die Fassung, deren Prüfsumme eben genannt wurde.
+        const etag = head.data.ETag;
+        const got = GetAnswer.safeParse(
+          await client.send(
+            new GetObjectCommand({ ...key, ...(etag === undefined ? {} : { IfMatch: etag }) }),
+            options(signal),
+          ),
+        );
+        if (!got.success) return { ok: false, reason: 'unknown' };
+        return {
+          ok: true,
+          body: got.data.Body,
+          sha256Base64: head.data.ChecksumSHA256,
+          bytes: head.data.ContentLength,
+        };
+      } catch (error) {
+        return { ok: false, reason: readFailure(error) };
+      }
+    },
+    close() {
+      // Offene Keep-Alive-Verbindungen hielten den Prozess sonst nach dem Lauf noch am Leben.
+      client.destroy();
+    },
+  };
+}
+
+export type ReadTimeouts = { connectionMs: number; idleMs: number };
+
+// Verbindungsaufbau und Stille je Anfrage, auch mitten im Herunterladen. Ein hängender Speicher endet
+// so nach Sekunden statt erst am Gesamtlimit des Laufs (main.ts), das daneben bestehen bleibt.
+const READ_TIMEOUTS: ReadTimeouts = { connectionMs: 10_000, idleMs: 60_000 };
+
+/** Client mit dem Lese-Zugang des Betreibers; der Zugang lebt nur im Arbeitsspeicher dieses Laufs. */
+export function createS3ReadClient(
+  cfg: S3Location,
+  credentials: ReadCredentials,
+  timeouts: ReadTimeouts = READ_TIMEOUTS,
+): S3Sender {
+  return new S3Client({
+    endpoint: cfg.endpoint,
+    region: cfg.region,
+    forcePathStyle: cfg.forcePathStyle,
+    credentials: {
+      accessKeyId: credentials.accessKeyId,
+      secretAccessKey: credentials.secretAccessKey,
+    },
+    requestHandler: {
+      connectionTimeout: timeouts.connectionMs,
+      socketTimeout: timeouts.idleMs,
+    },
+    requestChecksumCalculation: 'WHEN_REQUIRED',
+    // Die Prüfsumme gleicht das Holen selbst ab, über die ganze Datei auf der Platte; die Bibliothek
+    // soll nicht zusätzlich während des Lesens abbrechen.
+    responseChecksumValidation: 'WHEN_REQUIRED',
+  });
 }
 
 export function createS3Client(cfg: S3Settings): S3Sender {

@@ -4,6 +4,7 @@ import {
   backupName,
   isBackupFileName,
   lastBackupAt,
+  newestBackupName,
   parseBackupName,
   partialName,
 } from '../src/names.ts';
@@ -185,5 +186,48 @@ describe('isBackupFileName', () => {
     ['an empty name', ''],
   ])('refuses %s', (_case, name) => {
     expect(isBackupFileName(name)).toBe(false);
+  });
+});
+
+// Holen der neuesten Sicherung vom zweiten Ort: Dort kann alles Mögliche liegen; maßgeblich ist nur
+// der Zeitpunkt im Namen einer fertigen Sicherung.
+describe('newestBackupName', () => {
+  it('picks the newest finished backup by the time in its name, whatever the order', () => {
+    expect(
+      newestBackupName([
+        'fluvo-fluvo-20261116T010000Z.dump.age',
+        'fluvo-fluvo-20261118T010000Z.dump.age',
+        'fluvo-fluvo-20261117T235959Z.dump.age',
+      ]),
+    ).toBe('fluvo-fluvo-20261118T010000Z.dump.age');
+  });
+
+  it('compares the time, not the name, across databases', () => {
+    expect(
+      newestBackupName([
+        'fluvo-zzz-20261116T010000Z.dump.age',
+        'fluvo-aaa-20261117T010000Z.dump.age',
+      ]),
+    ).toBe('fluvo-aaa-20261117T010000Z.dump.age');
+  });
+
+  it('ignores unfinished, foreign and malformed names even when they look newer', () => {
+    expect(
+      newestBackupName([
+        'fluvo-fluvo-20261116T010000Z.dump.age',
+        'fluvo-fluvo-20271116T010000Z.dump.age.partial',
+        'fluvo-fluvo-20271116T010000Z.dump.age.bak',
+        'fluvo-fluvo-20270230T010000Z.dump.age',
+        'archive/fluvo-fluvo-20271116T010000Z.dump.age',
+        'notes.txt',
+      ]),
+    ).toBe('fluvo-fluvo-20261116T010000Z.dump.age');
+  });
+
+  it('has none without a finished backup', () => {
+    expect(newestBackupName([])).toBeUndefined();
+    expect(
+      newestBackupName(['notes.txt', 'fluvo-fluvo-20261116T010000Z.dump.age.partial']),
+    ).toBeUndefined();
   });
 });
