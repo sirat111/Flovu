@@ -74,6 +74,9 @@ const TABLE_GRANTS: Record<string, Partial<Record<Priv, boolean>>> = {
   // sie lesen und anfuegen, aber NICHT aendern oder loeschen (append-only; endgueltiges Loeschen nur
   // ueber den Betreiber-Pfad als ganze Zeile, wie order_customer_details).
   order_item_notes: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  // Kundeneintrag (ADR 0066, Klasse a): angelegt und spaltenweise aufgefrischt (siehe COLUMN_UPDATE); geloescht wird
+  // erst ueber den Loeschweg mit eigener Migration, bis dahin kein DELETE.
+  customers: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
   // Auth-Tabellen (auth-tables-rls-grants.db.test.ts): UPDATE nur spaltenbeschraenkt → hier nicht auf
   // Tabellenebene geprueft (war es vorher auch nicht).
   users: { SELECT: true, INSERT: true, DELETE: false },
@@ -314,7 +317,24 @@ const COLUMN_UPDATE: Record<
       'delivery_city_district',
       'delivery_floor',
     ],
-    notUpdatable: ['contact_name', 'contact_phone'],
+    // Der Verweis auf den Kundeneintrag und der Rufnummern-Schluessel entstehen mit der Zeile (ADR 0066).
+    notUpdatable: ['contact_name', 'contact_phone', 'customer_id', 'contact_phone_key'],
+  },
+  // Auffrischen bei „Adresse merken? = Ja" (ADR 0066): Anzeige-Rufnummer, Name, Adresse und die Zeitpunkte; Schluessel,
+  // Tenant und Anlage bleiben, wie sie angelegt wurden. Die Uebernahme-Zeit setzt erst die Uebernahme.
+  customers: {
+    updatable: [
+      'phone_display',
+      'name',
+      'street',
+      'house_number',
+      'postal_code',
+      'city_district',
+      'floor',
+      'consent_logged_at',
+      'last_order_at',
+    ],
+    notUpdatable: ['id', 'tenant_id', 'phone_key', 'created_at', 'last_taken_over_at'],
   },
   order_items: {
     updatable: [],

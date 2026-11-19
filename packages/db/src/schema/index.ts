@@ -23,6 +23,7 @@ export { orders } from './orders.js';
 export { orderItems } from './order-items.js';
 export { orderComboGroups } from './order-combo-groups.js';
 export { orderCustomerDetails } from './order-customer-details.js';
+export { customers } from './customers.js';
 export { orderItemNotes } from './order-item-notes.js';
 export { orderCounters } from './order-counters.js';
 export { orderRevisions } from './order-revisions.js';

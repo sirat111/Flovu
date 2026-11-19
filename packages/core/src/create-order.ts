@@ -31,6 +31,7 @@ import {
   revisionLinesFrom,
   writeOrderRevision,
 } from './order-revision-write.js';
+import { recordConsent, writeOrderCustomer } from './remember-customer.js';
 import { assertRecorded, isUniqueViolation, TENANT } from './sql-helpers.js';
 
 // Der eine Eingang fuer Bestellungen: Telefon-KI, Annahme von Hand und Website rufen denselben Befehl.
@@ -182,7 +183,6 @@ export async function createOrder(
   if (!combos.ok) throw new Error('createOrder: angenommenes Urteil trotz abgelehnter Kombi-Wahl');
   const comboGroups = revisionGroupsFrom(combos.groups);
   const terms = verdict.order_type === 'delivery' ? verdict.terms : undefined;
-  const address = data.order_type === 'delivery' ? data.delivery_address : undefined;
   // FA-05 Ausnahme 4b: nur im Ereignis protokolliert, nie in `orders`. Person, Uhrzeit und Bestellung
   // stehen in Akteur, `occurred_at` und `order_id` der Ereigniszeile.
   // Die Form wird beim Schreiben erzwungen; eine Abweichung ist ein Programmfehler und wirft.
@@ -203,13 +203,6 @@ export async function createOrder(
   );
 
   const orderId = deps.newId();
-  // Klasse-a-Zeile nur, wenn eine Personenangabe vorliegt: ohne Angaben gibt es spaeter nichts zu
-  // loeschen (ADR 0016).
-  const hasCustomerDetails =
-    address !== undefined ||
-    data.contact_name !== undefined ||
-    data.contact_phone !== undefined ||
-    data.note !== undefined;
   const positionNotes = positionNotesFromItems(data.items);
 
   // SAVEPOINT: kollidiert der Idempotenz-Schluessel mit einer parallelen Anlage, rollt er alles
@@ -248,19 +241,7 @@ export async function createOrder(
         now,
       });
 
-      if (hasCustomerDetails) {
-        await sp.execute(sql`
-          insert into order_customer_details
-            (order_id, tenant_id, contact_name, contact_phone, note,
-             delivery_street, delivery_house_number, delivery_postal_code,
-             delivery_city_district, delivery_floor)
-          values
-            (${orderId}, ${TENANT}, ${data.contact_name ?? null}, ${data.contact_phone ?? null},
-             ${data.note ?? null}, ${address?.street ?? null}, ${address?.house_number ?? null},
-             ${address?.postal_code ?? null}, ${address?.city_district ?? null},
-             ${address?.floor ?? null})
-        `);
-      }
+      const customer = await writeOrderCustomer(sp, data, { orderId, now, newId: deps.newId });
 
       // Payload personenfrei: nur IDs und betriebliche Werte, nie Name, Telefon, Notiz oder Adresse.
       const event = await appendOrderEvent(sp, {
@@ -290,6 +271,8 @@ export async function createOrder(
       // davor, dass eine kuenftige Idempotenz am Ereignis eine neue Bestellung ohne eigenes
       // `order.created` stillschweigend durchwinkt.
       assertRecorded(event, 'createOrder: order.created wurde nicht neu aufgezeichnet');
+
+      await recordConsent(sp, customer, { orderId, actor: data.actor });
 
       return { ok: true, order_id: orderId, order_number: orderNumber, status: 'received' };
     });

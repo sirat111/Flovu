@@ -1,14 +1,14 @@
 # AP-080 · „Adresse merken?“ und Kundeneintrag
 
-- **Status:** vorgeschlagen
-- **Angelegt:** 2026-11-03 · **Zuletzt geändert:** 2026-11-03
+- **Status:** in Arbeit
+- **Angelegt:** 2026-11-03 · **Zuletzt geändert:** 2026-11-19
 - **Herkunft:** Befund Sirat beim Prototyp-Vergleich (2026-11-03)
 - **Roadmap-Schritt:** 3
-- **Entsteht Code?** ja — Ansage steht aus (Epic AP-060, Bau nach Planfreigabe)
-- **Phase:** —
+- **Entsteht Code?** ja — von Sirat angesagt am 2026-11-19 (zusammen mit AP-088: „von vorne bis hinten, Frontend und Backend, alles getestet“; Bau je Scheibe nach Planfreigabe)
+- **Phase:** 2 · Testen zuerst
 - **Rang:** 2.96 — Nutzen: Stammkunden müssen ihre Adresse nicht jedes Mal nennen; größtes Paket der Liste, neue Personendaten, deshalb vorher rechtlich zu klären
 - **Epic:** AP-060
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-19 · **Fertig am:** —
 
 ## Ziel
 
@@ -45,15 +45,23 @@ Im Prototyp und in FA-05 (Weg B, ADR 0007) vorhanden, in der App und auf dem Ser
 
 ## Schritte
 
-Folgt in Phase 1 (`planner`).
+Plan 2026-11-19 (`planner` + `architect`, Datenmodell in [ADR 0066](../decisions/0066-kundeneintrag-und-loeschweg.md), Entwurf). Je Scheibe eigener Zweig und PR; Mergen durch Sirat. Danach weiter mit [AP-088](AP-088-loeschweg-betroffenenrechte.md).
+
+| # | Scheibe | Story | Vorführung |
+|---|---|---|---|
+| 1 | Kundeneintrag speichern (DB + `createOrder`) | Als Annahme will ich, dass bei „Ja“ ein Kundeneintrag mit Einwilligungs-Nachweis entsteht und bei „Nein“ oder leer nichts, damit nur Erlaubtes gespeichert wird. | Testlauf: Ja legt Eintrag an, Nein nicht; anderes Restaurant sieht ihn nicht |
+| 2 | Gemerkte Kunden suchen (API) | Als Annahme will ich über die Rufnummer gemerkte Kunden finden, damit ich Name und Adresse übernehmen kann. | Suche im Body findet den Eintrag, fremdes Restaurant nichts, Protokoll ohne Nummer |
+| 3 | Annahme-Oberfläche „Adresse merken?“ und Übernahme | Als Annahme will ich am Tablet ankreuzen und einen gemerkten Kunden antippen, damit Stammkunden nichts wiederholen. | Vorführung oben, am Tablet, gegen den Prototyp abgeglichen |
+
+Tests zuerst je Scheibe: FA-05 T1–T3, Zwei-Tenant, `logger-no-pii`, Drossel, Playwright mit axe.
 
 ## Arbeitszyklus
 
-- [ ] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am …
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
+- [x] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am 2026-11-19 (alle Empfehlungen aus ADR 0066)
+- [x] 2 · Testen zuerst — Scheibe 1: 15 Einheits- und 34 DB-Tests rot (Tabelle, Feld, Funktion fehlten)
+- [x] 3 · Bauen — Scheibe 1: grün, keine Hook-Blockade
+- [x] 4 · Prüfen — Scheibe 1: `code-reviewer`, `database-reviewer`, `tenant-isolation-guard`, `compliance-guard`, `type-design-analyzer`, `security-reviewer`; Blocker: keine (Schlüssellänge und Pflicht-Tor nachgeschärft)
+- [x] 5 · Verifizieren — Scheibe 1: `pnpm check:throwaway` grün, `pnpm audit --prod` ohne Funde
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
