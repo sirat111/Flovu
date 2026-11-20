@@ -150,6 +150,8 @@ export const CLIENT_API_ROUTES = [
   '/api/owner-log',
   '/api/owner-log/orders/:id',
   '/api/pickup-time',
+  '/api/privacy/erase',
+  '/api/privacy/search',
   '/api/session',
   '/api/streets/search',
   '/api/tenant-profile',

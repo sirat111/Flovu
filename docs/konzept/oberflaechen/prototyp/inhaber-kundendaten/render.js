@@ -162,7 +162,7 @@
     const phone = ui.mode === 'phone';
     return `
     <section class="panel" aria-labelledby="h-search">
-      <div class="panel__head"><h2 id="h-search">Suchen ${O.gap('Routen fehlen: POST /api/privacy/search, Auskunft, Löschung und die Einstellung der Fristen (ADR 0066).')}</h2></div>
+      <div class="panel__head"><h2 id="h-search">Suchen</h2></div>
       <p class="panel__hint">Wenn ein Kunde fragt, was gespeichert ist, oder um Löschung bittet. Gesucht wird in allen Bestellungen, nicht nur heute.</p>
       <div class="chips" role="group" aria-label="Suchen nach">
         ${O.pick({ label: 'Rufnummer', act: 'mode', data: { key: 'phone' }, key: 'mode-phone', on: phone })}

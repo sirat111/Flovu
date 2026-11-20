@@ -359,6 +359,8 @@ export {
 export { findRememberedCustomerByPhone } from './find-remembered-customer.js';
 // Loeschweg fuer Personendaten: jede harte Loeschung samt Loeschregister und Ereignis
 export { eraseCustomerData } from './erase-customer-data.js';
+// Auskunft fuer den Inhaber: Kundeneintrag und Kundendaten der Bestellungen zu Rufnummer oder Bestellnummer
+export { readCustomerData } from './read-customer-data.js';
 // Verlauf einer Bestellung (Akteur nur als Art)
 export {
   readOrderHistory,

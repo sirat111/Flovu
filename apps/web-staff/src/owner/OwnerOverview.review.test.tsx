@@ -126,6 +126,7 @@ function renderOverview(api: OwnerDayApi) {
       onShowHours={vi.fn()}
       onShowStaff={vi.fn()}
       onShowLog={vi.fn()}
+      onShowCustomers={vi.fn()}
       onShowOrder={vi.fn()}
       returnToOrderId={null}
       onReturnFocusDone={vi.fn()}

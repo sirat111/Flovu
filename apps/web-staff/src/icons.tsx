@@ -200,6 +200,16 @@ export function LogIcon() {
   );
 }
 
+// Schild: Kundendaten und Datenschutz.
+export function ShieldIcon() {
+  return <LineIcon d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6l-8-3Z" />;
+}
+
+// Pfeil in eine Ablage: als Datei speichern.
+export function DownloadIcon() {
+  return <LineIcon d="M12 4v11M7 10l5 5 5-5M5 20h14" />;
+}
+
 // Durchgestrichenes Funksignal: keine Verbindung.
 export function OfflineIcon() {
   return (
