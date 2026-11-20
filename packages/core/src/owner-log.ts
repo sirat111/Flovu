@@ -52,6 +52,7 @@ import {
   ownerLogTypesOf,
   PickupTimePayloadSchema,
   StaffRefPayloadSchema,
+  TenantRetentionChangedPayloadSchema,
   type AnyDeviceKind,
   type OwnerLogActor,
   type OwnerLogArea,
@@ -547,6 +548,14 @@ function pendingOf(
     case 'pickup_time.changed':
       return read(PickupTimePayloadSchema, payload, (p) =>
         calm(() => ({ type, from_minutes: p.from, to_minutes: p.to })),
+      );
+    case 'tenant.retention_changed':
+      return read(TenantRetentionChangedPayloadSchema, payload, (p) =>
+        calm(() => ({
+          type,
+          customer_entry_months: p.customer_entry_months ?? null,
+          order_customer_data_months: p.order_customer_data_months ?? null,
+        })),
       );
     case 'opening_hours.changed':
       return read(OpeningHoursChangedPayloadSchema, payload, (p) =>

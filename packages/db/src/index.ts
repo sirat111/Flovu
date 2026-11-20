@@ -1,6 +1,7 @@
 // Der rohe Pool wird bewusst nicht exportiert: der einzige Weg zu Tabellen ist `withTenant`. Benannte
 // Ausnahmen ohne Tenant-Kontext: die Auth-Resolver (Token → Tenant), `pingDatabase` (ohne Tabelle),
-// der Rundblick des Verteilers (nur Tenant-Kennungen mit offener Outbox-Arbeit, ADR 0056) und der Ausweis
+// der Rundblick des Verteilers (nur Tenant-Kennungen mit offener Outbox-Arbeit, ADR 0056), der Rundblick der
+// Loeschfrist-Durchsicht (nur Tenant-Kennungen, ADR 0066) und der Ausweis
 // eines Druckers (`resolvePrinterByCredentials`, Geraete-ID und Token → Tenant) und die Startpruefung
 // (`checkDatabaseReady`, liest nur das Migrations-Ledger).
 
@@ -27,6 +28,8 @@ export {
 } from './auth-resolvers.js';
 // Rundblick des Verteilers: welche Tenants offene Outbox-Zeilen haben, vor `withTenant`.
 export { listTenantsWithPendingDispatch } from './dispatch-scan.js';
+// Rundblick der Loeschfrist-Durchsicht: welche Restaurants es gibt, nur ihre Kennungen, vor `withTenant`.
+export { listTenantsForRetention } from './retention-scan.js';
 // Erreichbarkeitsprüfung ohne Mandantendaten (keine Tabelle), vor und neben `withTenant`.
 export { pingDatabase } from './ping.js';
 // Startprüfung: Datenbank erreichbar und alle Migrationen angewandt; liest nur das Ledger.

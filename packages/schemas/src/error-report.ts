@@ -10,6 +10,9 @@ export const SERVER_ERROR_KINDS = [
   'server.unexpected',
   'server.db_idle_connection',
   'server.dispatch_failed',
+  // Die taegliche Durchsicht der Loeschfristen ist gescheitert oder hat eine offene Bestellung ueber der Frist behalten
+  // (ADR 0066 Abschnitt 6).
+  'server.retention_failed',
   'server.process_unhandled',
   // Warnungen des Tuerstehers (ADR 0061): Anfrage von einem fremden Socket, unlesbare Absender-Angabe.
   'server.proxy_rejected_socket',
