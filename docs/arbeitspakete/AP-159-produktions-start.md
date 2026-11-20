@@ -1,7 +1,7 @@
 # AP-159 · Produktions-Server und Pilot-Restaurant
 
 - **Status:** vorgeschlagen
-- **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-11-17
+- **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-11-20
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (vor dem Pilot)
 - **Entsteht Code?** nein
@@ -31,7 +31,10 @@ Der Produktions-Server wird nach der Anleitung aus AP-152 aufgesetzt, mit eigene
 - [ ] Sicherung und Wächter laufen auf dem Produktions-Server und haben je einmal gemeldet
 - [ ] Gerätedurchgang am Tablet mit Drucker ist abgehakt; Prüfliste für den ersten Abend liegt vor
 - [ ] Pilot über den Betreiber-Container angelegt, nicht per Tunnel; Agenten ohne Zugang zur Produktion; Anlage „technische und organisatorische Maßnahmen“ zum AVV liegt vor; Löschregister aktiv (ADR 0059)
-- [ ] Server nach `docs/entwicklung.md` „Einmalig auf einem neuen Server“ aufgesetzt, mit neuem Schlüssel und neuen Passwörtern; Betriebs-Nutzer mit einer anderen uid als 1000 (sonst dieselbe wie der Nutzer in den Containern); SSH-Bremse `ufw limit 22/tcp`
+- [ ] Betriebssystem im Hoster-Panel neu installiert, alte Schnappschüsse gelöscht; Server nach `docs/entwicklung.md` „Einmalig auf einem neuen Server“ aufgesetzt, mit neuem Schlüssel und neuen Passwörtern; `id flovu` zeigt eine andere uid als 1000 (sonst dieselbe wie der Nutzer in den Containern); `ufw status` zeigt `22/tcp LIMIT` für IPv4 und IPv6
+- [ ] Der Produktions-Schlüssel liegt nicht im ssh-agent: `ssh-add -l` zeigt ihn nicht, der Eintrag in `.ssh/config` trägt `IdentityAgent none` und `IdentitiesOnly yes`; der Test-Schlüssel wird vom Server abgewiesen
+- [ ] Eigener OVH-Speicher für die Produktion (Versionen, Sperre, Ablaufregel) mit zwei neuen Zugängen und neuem age-Schlüsselpaar; Richtlinien und Prüfregel im Repo nennen seinen Namen; die Zugänge des Test-Speichers sind gelöscht, der Test-Speicher nach Ablauf der Sperre
+- [ ] Vier neue Prüfungen bei Healthchecks.io (Sicherung, Fehler, Platte, Löschregister) mit neuen Melde-Adressen, die alten gelöscht; updown.io prüft die Produktions-Adresse; der DNS-Eintrag der Test-Adresse ist entfernt
 
 ## Team
 
@@ -44,6 +47,9 @@ Der Produktions-Server wird nach der Anleitung aus AP-152 aufgesetzt, mit eigene
 ## Braucht von Sirat
 
 - Ansage für Server, Deployment und Einrichtung; Termin im Restaurant; Bestätigung der Rechtsseite.
+- Entschieden am 2026-11-20: kein zweiter Server; der Testserver wird neu installiert und als Produktions-Server neu aufgesetzt (ADR 0059, Nachtrag 2026-11-20). „Nur umbenennen“ und „umwidmen ohne Neuinstallation“ sind geprüft und verworfen. Vorher läuft die Vorführung von [AP-185](AP-185-kunden-ordner-auf-dem-server.md) noch auf dem Testserver; danach gibt es keinen Probe-Ort mehr. Reihenfolge der Handgriffe: [betrieb-wechsel-produktion.md](../betrieb-wechsel-produktion.md).
+- Produktions-Adresse: `app.flovu.de` (Sirat 2026-11-20). Offen: eigenes Windows-Konto für den Betrieb, in dem kein Agent läuft, ja oder nein.
+- Bewusst ohne die Warnung „Bon nicht gedruckt“ (Sirat 2026-11-20): Ein Druckerausfall fällt am Tablet nicht auf; gehört in die Prüfliste für den ersten Abend.
 
 ## Ergebnis
 

@@ -17,7 +17,7 @@ import { expectOnly } from './findings.test-support.mjs';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (file) => readFileSync(join(ROOT, 'deploy', 'server', 'backup', file), 'utf8');
 
-const BUCKET = 'arn:aws:s3:::flovu-backup-test';
+const BUCKET = 'arn:aws:s3:::flovu-backup-prod';
 const OBJECTS = `${BUCKET}/*`;
 
 const RESTORE_ALLOW = ['s3:GetObject', 's3:ListBucket'];

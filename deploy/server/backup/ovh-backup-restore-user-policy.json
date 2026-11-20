@@ -5,13 +5,13 @@
       "Sid": "RestoreReadOnly",
       "Effect": "Allow",
       "Action": ["s3:GetObject"],
-      "Resource": ["arn:aws:s3:::flovu-backup-test/*"]
+      "Resource": ["arn:aws:s3:::flovu-backup-prod/*"]
     },
     {
       "Sid": "RestoreList",
       "Effect": "Allow",
       "Action": ["s3:ListBucket"],
-      "Resource": ["arn:aws:s3:::flovu-backup-test"]
+      "Resource": ["arn:aws:s3:::flovu-backup-prod"]
     },
     {
       "Sid": "DenyEveryOtherOvhActionBecauseOwnerHasNoImplicitDeny",
@@ -65,7 +65,7 @@
         "s3:PutReplicationConfiguration",
         "s3:RestoreObject"
       ],
-      "Resource": ["arn:aws:s3:::flovu-backup-test", "arn:aws:s3:::flovu-backup-test/*"]
+      "Resource": ["arn:aws:s3:::flovu-backup-prod", "arn:aws:s3:::flovu-backup-prod/*"]
     }
   ]
 }

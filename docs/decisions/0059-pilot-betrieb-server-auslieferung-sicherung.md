@@ -335,3 +335,23 @@ Sirat hat entschieden: Die Ernstfall-Übung auf einem eigenen, frischen Server (
 ## Nachtrag 2026-11-20 · Kunden-Ordner als Strom statt Upload (Frage 7)
 
 Der Satz „Kunden-Ordner werden hochgeladen und danach gelöscht“ unter Frage 7 (Betreiber-Zugang) ist durch [ADR 0057](0057-speisekarte-import.md) Nachtrag 2026-11-20 präzisiert (Sirat, 2026-11-20): Der Ordner wird nicht hochgeladen, sondern als eine Zeile über die Standardeingabe an den Betreiber-Container übergeben und dort nie als Datei abgelegt.
+
+## Nachtrag 2026-11-20 · Testserver wird neu aufgesetzt zum Produktions-Server (Fragen 4, 8, 9, 11) — Entwurf
+
+**Entschieden (Sirat, 2026-11-20):** Es kommt kein zweiter Server. Der bisherige Testserver wird Produktions-Server. Dafür wird sein Betriebssystem neu installiert und er wird nach `docs/entwicklung.md` „Einmalig auf einem neuen Server“ neu aufgesetzt. Verworfen: Umbenennen, denn der OVH-Speicher lässt sich nicht umbenennen und die Geheimnisse und Zugänge der Testphase wären dann die der Produktion. Ebenfalls verworfen: Umwidmen ohne Neuinstallation, denn es lässt Reste, die sich nicht nachweisbar entfernen lassen, und spart keinen Aufwand. Der Betriebs-Nutzer bekommt eine uid ungleich 1000, die Firewall bremst SSH mit `ufw limit 22/tcp` (AP-159). Vor dem Wechsel läuft die Vorführung von AP-185 noch auf dem Testserver, mit erfundenen Daten. Die Produktions-Adresse ist `app.flovu.de`. Reihenfolge der Handgriffe: [betrieb-wechsel-produktion.md](../betrieb-wechsel-produktion.md).
+
+**Frage 8:** Der Sicherungsspeicher bleibt bei OVH, aber als neuer Speicher mit neuen Zugängen und einem neuen age-Schlüsselpaar. Die Zugänge des Test-Speichers werden sofort gelöscht, der Test-Speicher selbst, sobald seine Sperre von 14 Tagen abgelaufen ist.
+
+**Frage 9:** Für Sicherung, Fehler, Platte und Löschregister gibt es neue Prüfungen bei Healthchecks.io mit neuen Melde-Adressen. updown.io wird auf die neue Adresse umgestellt.
+
+**Frage 4:** Ab dem Wechsel gilt Weg C („kein Testserver, nur lokal“). In Kauf genommen: Fehler am Netzrand, beim Zertifikat und beim Hoster zeigen sich zuerst in Produktion; ob ein Umbau spürbar lange sperrt (Frage 10), fällt nur noch lokal oder im Deploy-Protokoll auf.
+
+**Frage 11, „zuerst auf dem Testserver“:** An seine Stelle treten lokale Wegwerf-Aufstellungen (`pnpm check:server-stack`, `pnpm check:deploy`, `pnpm check:restore`). Ein Deploy läuft nur im Wartungsfenster und mit Zurückrollen.
+
+**Frage 11, „Agenten ohne Zugang“:** In der Testphase lag der Server-Schlüssel im ssh-agent von Sirats Windows-Konto und war damit auch für Agenten-Shells erreichbar. Für Produktion gilt deshalb: ein eigener Schlüssel mit Passphrase, nicht im ssh-agent (`IdentityAgent none`, `IdentitiesOnly yes`).
+
+**Offen, entscheidet Sirat:**
+
+- Ein Wegwerf-Server beim Hoster für riskante Änderungen (Hauptversion der Datenbank, Türsteher, Dateien auf dem Server, Firewall, OVH-Richtlinien), nur für die Probe angelegt und danach gelöscht.
+- Ein eigenes Windows-Konto für den Betrieb, in dem kein Agent läuft.
+- Holen vom zweiten Ort und Öffnen sind nur für den Test-Speicher und den alten Schlüssel belegt (Nachtrag 2026-11-19); ob das nach dem Aufsetzen einmal mit erfundenen Daten wiederholt wird.

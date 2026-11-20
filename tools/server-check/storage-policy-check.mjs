@@ -64,7 +64,7 @@ export const OVH_ACTIONS = Object.freeze([
 
 const CATALOGUE = new Set(OVH_ACTIONS);
 
-const BUCKET_NAME = 'flovu-backup-test';
+const BUCKET_NAME = 'flovu-backup-prod';
 const BUCKET = `arn:aws:s3:::${BUCKET_NAME}`;
 const OBJECTS = `${BUCKET}/*`;
 
