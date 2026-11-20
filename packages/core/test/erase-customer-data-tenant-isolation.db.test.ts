@@ -84,6 +84,36 @@ describe('eraseCustomerData — two tenants', () => {
     expect(await deletionLogOf(migrator, shopA.tenantId)).not.toEqual([]);
   });
 
+  it('does not let tenant A erase an expired customer entry of tenant B by its id', async () => {
+    const [entryOfB] = await customerIdsWithKey(reader, shopB.tenantId, key);
+    if (entryOfB === undefined) throw new Error('Kundeneintrag von B fehlt');
+    const logOfA = await deletionLogOf(migrator, shopA.tenantId);
+    const eventsOfA = await erasureEventsOf(reader, shopA.tenantId);
+
+    const result = await withTenant(shopA.tenantId, (tx) =>
+      eraseCustomerData(
+        tx,
+        {
+          scope: 'expired_entry',
+          customer_id: entryOfB,
+          expired_before: new Date('2099-01-01T00:00:00.000Z'),
+          actor: 'system',
+        },
+        erasureDeps,
+      ),
+    );
+    expect(result).toEqual({ ok: false, error: 'not_found' });
+
+    expect(await customerIdsWithKey(reader, shopB.tenantId, key)).toEqual([entryOfB]);
+    expect(await deletionLogOf(migrator, shopA.tenantId)).toEqual(logOfA);
+    expect(await erasureEventsOf(reader, shopA.tenantId)).toEqual(eventsOfA);
+    expect(
+      (await erasureEventsOf(reader, shopB.tenantId)).filter(
+        (event) => event.type === 'consent.revoked',
+      ),
+    ).toEqual([]);
+  });
+
   it('does not let tenant B erase an order of tenant A and answers as if it did not exist', async () => {
     const aBefore = await personalDataOf(reader, shopA.tenantId, laterOrderOfA);
     const logOfA = await deletionLogOf(migrator, shopA.tenantId);

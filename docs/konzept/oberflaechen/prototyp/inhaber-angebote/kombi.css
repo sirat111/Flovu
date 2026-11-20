@@ -1,0 +1,198 @@
+/* Seitenlayout der Kombis im Blatt (AP-183): Bestandteile als aufklappbare Karten, höchstens eine offen. Nur Tokens,
+   nur Farbpaare aus pruefung/kontrast.mjs. Die Liste nutzt die Angebotskarte (.ocard) aus inhaber.css. */
+
+.kparts {
+  display: grid;
+  gap: var(--space-2);
+  list-style: none;
+}
+.kpart {
+  display: grid;
+  gap: var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+}
+/* Fehler nie nur über den Rand: Der Text steht unter dem Kopf bzw. am Feld. */
+.kpart--error {
+  outline: 2px solid var(--color-error);
+  outline-offset: -2px;
+}
+.kpart__h {
+  font: inherit;
+}
+.kpart__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: var(--target-min);
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-ink);
+  text-align: left;
+  cursor: pointer;
+}
+.kpart__head:hover {
+  background: var(--color-surface-3);
+}
+.kpart__head > .icon {
+  flex: none;
+  color: var(--color-ink-2);
+  transform: rotate(90deg);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.kpart__head[aria-expanded='true'] > .icon {
+  transform: rotate(-90deg);
+}
+.kpart__title {
+  display: grid;
+  min-width: 0;
+}
+.kpart__title b {
+  font-weight: var(--weight-bold);
+}
+.kpart__title span {
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+  overflow-wrap: anywhere;
+}
+.kpart > .field__error {
+  padding: 0 var(--space-4) var(--space-3);
+}
+.kpart__body {
+  display: grid;
+  gap: var(--space-4);
+  padding: 0 var(--space-4) var(--space-4);
+}
+.kpart__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+.kpart__label {
+  font-weight: var(--weight-bold);
+}
+.kpart__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Auf der Nebenfläche der Karte tragen Knöpfe, Kacheln, Chips und Zeilen die Zeilenfläche; Knöpfe in einer Zeile wieder
+   die Nebenfläche. Sonst wäre ein Knopf auf gleicher Fläche keiner. */
+.kpart .qty .btn,
+.kpart__acts .btn,
+.kpart .choice,
+.kpart .setrow,
+.sheet .kpart .chips .btn {
+  background: var(--color-surface);
+}
+.kpart .qty .btn:hover,
+.kpart__acts .btn:hover,
+.kpart .choice:hover,
+.sheet .kpart .chips .btn:hover,
+.sheet .kpart .chips .btn[aria-pressed='true'],
+.sheet .kpart .chips .btn[aria-checked='true'] {
+  background: var(--color-surface-3);
+}
+.sheet .kpart .setrow .btn:not(.btn--primary, .btn--attention),
+.sheet .kpart .opick .chips .btn {
+  background: var(--color-surface-2);
+}
+.sheet .kpart .opick .chips .btn:hover,
+.sheet .kpart .opick .chips .btn[aria-pressed='true'] {
+  background: var(--color-surface-3);
+}
+/* Gesperrt (etwa „Ein Stück weniger“ bei 1): Rand statt anderer Fläche, Text gedämpft; der Grund kommt beim Tippen. */
+.kpart .btn[aria-disabled='true'] {
+  color: var(--color-ink-3);
+}
+.kpart .btn[aria-disabled='true']:not(:focus-visible) {
+  outline: 2px solid var(--color-ink-3);
+  outline-offset: -2px;
+}
+.opick__err {
+  grid-column: 1 / -1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kpart__head > .icon {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  .kpart {
+    border: 1px solid CanvasText;
+  }
+  .kpart__head:focus-visible {
+    outline: 3px solid CanvasText;
+  }
+}
+
+/* Liste: Hinweise je Bestandteil als eine Zeile zum Aufklappen, damit die Karte bei 360 px kurz bleibt. Symbol und Text
+   tragen den Zustand, die Fläche nur zusätzlich. */
+.kwarn {
+  border-radius: var(--radius-md);
+  background: var(--color-attention-bg);
+  color: var(--color-attention);
+}
+.kwarn > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--target-min);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  cursor: pointer;
+  list-style: none;
+}
+.kwarn > summary::-webkit-details-marker {
+  display: none;
+}
+.kwarn > summary > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.kwarn > summary > .icon {
+  flex: none;
+}
+.kwarn > summary > .icon:last-child {
+  transform: rotate(90deg);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.kwarn[open] > summary > .icon:last-child {
+  transform: rotate(-90deg);
+}
+.kwarn__list {
+  display: grid;
+  gap: var(--space-2);
+  padding: 0 var(--space-4) var(--space-3);
+  font-size: var(--text-sm);
+  list-style: none;
+}
+.kwarn__list b {
+  display: block;
+}
+@media (prefers-reduced-motion: reduce) {
+  .kwarn > summary > .icon:last-child {
+    transition: none;
+  }
+}
+/* Kontrastdesign: Flächen fallen weg; gesperrt bleibt unterscheidbar, die Hinweiszeile behält einen Rand. */
+@media (forced-colors: active) {
+  .kpart .btn[aria-disabled='true'] {
+    color: GrayText;
+    border-color: GrayText;
+    outline-color: GrayText;
+  }
+  .kwarn {
+    border: 1px solid CanvasText;
+  }
+}

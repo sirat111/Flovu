@@ -1,5 +1,10 @@
 import fastifyStatic from '@fastify/static';
-import { ORDER_LIST_LIMIT, runDispatchPass, type EventRegistry } from '@fluvo/core';
+import {
+  ORDER_LIST_LIMIT,
+  runDispatchPass,
+  runRetentionPass,
+  type EventRegistry,
+} from '@fluvo/core';
 import { setDatabaseErrorLog } from '@fluvo/db';
 import { starCloudPrnt, type PrintProvider } from '@fluvo/module-printing';
 import { NO_ROUTE, UNMATCHED_ROUTE, type ErrorReporter } from '@fluvo/schemas';
@@ -13,6 +18,7 @@ import {
 import { createServer as createHttpsServer } from 'node:https';
 import { defaultDeps, type ApiDeps } from './deps.js';
 import { createDispatchLoop, type Ticker } from './dispatch-loop.js';
+import { createRetentionLoop } from './retention-loop.js';
 import { createLogReporter } from './error-report/log-reporter.js';
 import { createErrorReportPoint, type ErrorReportPoint } from './error-report/point.js';
 import { loggerOptions, type LogTarget } from './logger.js';
@@ -45,6 +51,7 @@ import { ownerMenuRoutes } from './routes/owner-menu.js';
 import { ownerDeliveryZoneRoutes } from './routes/owner-delivery-zones.js';
 import { ownerOfferRoutes } from './routes/owner-offers.js';
 import { ownerTenantProfileRoutes } from './routes/owner-tenant-profile.js';
+import { ownerRetentionRoutes } from './routes/owner-retention.js';
 import { incompleteOrderRoutes } from './routes/incomplete-orders.js';
 import { ownerLogRoutes } from './routes/owner-log.js';
 import { ownerOpeningHoursRoutes } from './routes/owner-opening-hours.js';
@@ -81,6 +88,16 @@ export interface DispatchOptions {
   readonly ticker?: Ticker;
   readonly closeTimeoutMs?: number;
   readonly registry?: EventRegistry;
+  readonly listTenants?: () => Promise<readonly string[]>;
+}
+
+// Takt der Loeschfrist (ADR 0066 Abschnitt 6). `listTenants` ersetzen Tests; ohne Angabe gilt der Rundblick ueber alle
+// Restaurants.
+export interface RetentionOptions {
+  readonly initialDelayMs: number;
+  readonly intervalMs: number;
+  readonly ticker?: Ticker;
+  readonly closeTimeoutMs?: number;
   readonly listTenants?: () => Promise<readonly string[]>;
 }
 
@@ -149,6 +166,8 @@ export interface BuildAppOptions {
   readonly orderListLimit?: number;
   // Ohne Angabe laeuft kein Verteiler-Takt: inject()-Tests ziehen keine Hintergrund-Schleife mit.
   readonly dispatch?: DispatchOptions;
+  // Ohne Angabe laeuft keine Loeschfrist-Durchsicht, aus demselben Grund.
+  readonly retention?: RetentionOptions;
   // Anschlussstelle des Meldewegs (ADR 0060), gebaut am Logger der App. Ohne Angabe „nur Protokoll“.
   readonly errorReporter?: (log: FastifyBaseLogger) => ReportingOutlet;
   // Build-Kennung des Servers und die vorige; nur diese Fassungen nimmt der Meldeweg von Geraeten an.
@@ -670,6 +689,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       });
       api.register(ownerOpeningHoursRoutes, { deps, throttle: ownerMenuThrottle });
       api.register(ownerTenantProfileRoutes, { deps, throttle: ownerMenuThrottle });
+      api.register(ownerRetentionRoutes, { deps, throttle: ownerMenuThrottle });
       api.register(incompleteOrderRoutes, { deps, throttle: ownerMenuThrottle });
       api.register(ownerLogRoutes, { deps, throttle: ownerMenuThrottle });
       api.register(businessDayRoutes, { deps });
@@ -691,11 +711,24 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     { prefix: API_PREFIX },
   );
 
+  registerBackgroundLoops(app, deps, options, errorReport);
+
+  return app;
+}
+
+// Die Hintergrund-Schleifen im Serverprozess, je nur mit ihrer Option: Verteiler und Loeschfrist-Durchsicht.
+function registerBackgroundLoops(
+  app: FastifyInstance,
+  deps: ApiDeps,
+  options: BuildAppOptions,
+  errorReport: ErrorReportPoint,
+): void {
   if (options.dispatch !== undefined) {
     registerDispatchLoop(app, deps, options.dispatch, errorReport);
   }
-
-  return app;
+  if (options.retention !== undefined) {
+    registerRetentionLoop(app, deps, options.retention, errorReport);
+  }
 }
 
 // Startet mit `ready`, nicht beim Bauen, und endet mit `close`; die Uhr ist die der App.
@@ -734,6 +767,44 @@ function registerDispatchLoop(
         errorType: failure.reason,
         ...(failure.reason === 'tenant_failed' ? { tenantId: failure.tenantId } : {}),
         ...(failure.sqlstate === undefined ? {} : { errorCode: failure.sqlstate }),
+      });
+    },
+  });
+  app.addHook('onReady', async () => {
+    loop.start();
+  });
+  app.addHook('onClose', async () => {
+    await loop.stop();
+  });
+}
+
+// Startet mit `ready` und endet mit `close` wie der Verteiler; die Uhr ist die der App.
+function registerRetentionLoop(
+  app: FastifyInstance,
+  deps: ApiDeps,
+  retention: RetentionOptions,
+  errorReport: ErrorReportPoint,
+): void {
+  const listTenants = retention.listTenants;
+  const loop = createRetentionLoop({
+    initialDelayMs: retention.initialDelayMs,
+    intervalMs: retention.intervalMs,
+    log: app.log,
+    runPass: () =>
+      runRetentionPass({
+        now: () => deps.now(),
+        ...(listTenants === undefined ? {} : { listTenants }),
+      }),
+    ...(retention.ticker === undefined ? {} : { ticker: retention.ticker }),
+    ...(retention.closeTimeoutMs === undefined ? {} : { closeTimeoutMs: retention.closeTimeoutMs }),
+    onFailure: (failure) => {
+      errorReport.server('server.retention_failed', null, {
+        route: NO_ROUTE,
+        errorType: failure.reason,
+        ...('tenantId' in failure ? { tenantId: failure.tenantId } : {}),
+        ...('sqlstate' in failure && failure.sqlstate !== undefined
+          ? { errorCode: failure.sqlstate }
+          : {}),
       });
     },
   });

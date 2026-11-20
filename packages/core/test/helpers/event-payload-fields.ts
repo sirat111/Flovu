@@ -12,6 +12,7 @@ import {
   type OrderEventType,
   TenantContactChangedPayloadSchema,
   TenantCreatedPayloadSchema,
+  TenantRetentionChangedPayloadSchema,
 } from '@fluvo/schemas';
 
 // Positivliste der Payload-Felder (oberste Ebene) je Ereignisart, abgelesen an den Schreibstellen im Kern und in
@@ -191,6 +192,7 @@ export const EVENT_PAYLOAD_FIELDS = {
   'menu_item.price_size_assigned': ['item_id', 'variant_id', 'size_from', 'size_to'],
   'tenant.created': Object.keys(TenantCreatedPayloadSchema.shape),
   'tenant.contact_changed': Object.keys(TenantContactChangedPayloadSchema.shape),
+  'tenant.retention_changed': Object.keys(TenantRetentionChangedPayloadSchema.shape),
   'menu.imported': Object.keys(MenuImportedPayloadSchema.shape),
   'menu_offer.created': Object.keys(OfferCreatedPayloadSchema.shape),
   'menu_offer.updated': Object.keys(OfferUpdatedPayloadSchema.shape),

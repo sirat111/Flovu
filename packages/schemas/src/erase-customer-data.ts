@@ -7,8 +7,17 @@ import { singleLineText } from './street.js';
 // harte Loeschung, von Hand ausgeloest wie spaeter vom Frist-Job. Drei Wege: nur den Kundeneintrag zu einer Rufnummer
 // (Widerruf; die Bestellungen behalten ihre Daten bis zur Frist), alles zu einer Rufnummer, oder die Kundendaten einer
 // Bestellung. Geloescht werden nur Daten der Klasse a (ADR 0016); der Beleg bleibt. Akteur setzt die aufrufende Schicht.
+// Der vierte Weg gehoert der Loeschfrist (Abschnitt 6): ein abgelaufener Kundeneintrag ueber seine interne Kennung, ohne
+// Umweg ueber die Rufnummer; die Bestellungen behalten ihre Daten bis zu ihrer eigenen Frist. Geloescht wird nur, wenn
+// der Ausloeser der Frist vor `expired_before` liegt — auch wenn eine gleichzeitige Bestellung den Eintrag gerade
+// aufgefrischt hat. Dieser Weg ist kein Body einer Route.
 
-export const EraseScopeSchema = z.enum(['customer_entry', 'all_by_phone', 'order']);
+export const EraseScopeSchema = z.enum([
+  'customer_entry',
+  'all_by_phone',
+  'order',
+  'expired_entry',
+]);
 export type EraseScope = z.infer<typeof EraseScopeSchema>;
 
 // Die Rufnummer in beliebiger Schreibweise; der Kern bildet daraus den Schluessel (`phoneKeyOf`).
@@ -22,6 +31,14 @@ export const EraseCustomerDataInputSchema = z.discriminatedUnion('scope', [
     .object({ scope: z.literal('all_by_phone'), phone: ErasePhoneSchema, actor: ActorSchema })
     .strict(),
   z.object({ scope: z.literal('order'), order_id: z.uuid(), actor: ActorSchema }).strict(),
+  z
+    .object({
+      scope: z.literal('expired_entry'),
+      customer_id: z.uuid(),
+      expired_before: z.date(),
+      actor: ActorSchema,
+    })
+    .strict(),
 ]);
 export type EraseCustomerDataInput = z.infer<typeof EraseCustomerDataInputSchema>;
 
@@ -49,7 +66,7 @@ export type DeletionTargetKind = z.infer<typeof DeletionTargetKindSchema>;
 // Lesewege erkennen daran, dass einer Bestellung die Kundendaten fehlen, weil sie geloescht wurden (Q84).
 export const CustomerDataErasedPayloadSchema = z
   .object({
-    scope: EraseScopeSchema.exclude(['customer_entry']),
+    scope: EraseScopeSchema.exclude(['customer_entry', 'expired_entry']),
     erased: z.array(DeletionTargetKindSchema.exclude(['customer'])).min(1),
   })
   .strict();

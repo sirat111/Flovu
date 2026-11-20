@@ -72,6 +72,17 @@
     ['vorbestellungangelegt', 'Vorbestellung · Lieferung angelegt'],
     ['vorbestellungabholungangelegt', 'Vorbestellung · Abholung angelegt'],
     ['vorbestellungmitnehmenangelegt', 'Vorbestellung · Mitnehmen angelegt'],
+    ['kombi', 'Kombi · Vorschlag'],
+    ['kombigewaehlt', 'Kombi · gewählt'],
+    ['kombiteilen', 'Kombi · 4 Margherita, Vorschlag'],
+    ['kombigeteilt', 'Kombi · 2 von 4 Margherita gewählt'],
+    ['kombimehr', 'Kombi · mehrere Vorschläge'],
+    ['kombiart', 'Kombi · gilt nicht für Mitnehmen'],
+    ['kombitag', 'Kombi · gilt nicht am Tag'],
+    ['kombipasst', 'Kombi · Teile passen nicht'],
+    ['kombiweg', 'Kombi · gibt es nicht mehr'],
+    ['kombiaendern', 'Ändern · Kombi übernommen'],
+    ['kombiaufgeloest', 'Ändern · Kombi aufgelöst'],
   ];
   const TODAY_ISO = '2026-10-16'; // Prototyp-Uhr wie shared/data.js: Fr 16.10., 19:42
   // Vorführ-Zustände der Zeitwahl: Bestellart, Wahl im Zeit-Abschnitt, Restaurant zu, schon angelegt.
@@ -102,6 +113,9 @@
     aendernzone: '0414',
     aendernwechsel: '0417',
     aendernbon: '0417',
+    // Bestellung mit Kombi: 0415 bekommt unten dieselben erfundenen Positionen wie im Detail der Übersicht.
+    kombiaendern: '0415',
+    kombiaufgeloest: '0415',
   };
   const AMEND = params.get('amend') ?? AMEND_PRESET[preset] ?? null;
 
@@ -179,6 +193,10 @@
     total: null, // { cents, reason }: Gesamtpreis von Hand
     status: 'open', // 'created' nach createOrder
     orderNo: null,
+    // Gewählte Kombis (ADR 0065 Punkt 6): { id, offerId, carried }; die Zeilen tragen die Gruppe in `combo`.
+    combos: [],
+    comboNotice: null, // { name, touched }: beim Ändern aufgelöste Kombi, bleibt sichtbar bis zum Speichern
+    goneOffers: [], // Vorführung: Kombis, die der Inhaber inzwischen ausgeschaltet hat
   });
   const first = newDraft(
     TYPES.some((t) => t.key === params.get('type')) ? params.get('type') : 'delivery',
@@ -196,6 +214,8 @@
     toast: null,
     ki: null, // eingehende KI-Bestellung
     priceDraft: null, // { text, reason, other, error } solange „Gesamtpreis ändern“ offen ist
+    groupCombo: null, // Kombi-Gruppe der Stücke im Blatt „Extras und Notiz“ (null = ungebunden)
+    comboSnap: null, // Stand dieser Stücke beim Öffnen, um eine Berührung beim Ändern zu erkennen
   };
   const D = () => S.drafts.find((d) => d.id === S.active);
   const type = () => typeOf(D().type);
@@ -252,10 +272,12 @@
   // Gleicher Artikel in gleicher Größe ohne Extras und Notiz erhöht die Menge statt einer neuen Zeile.
   const addLine = (d, itemId, variant, { options = [], note = '', qty = 1, choice = {} } = {}) => {
     const plain = !options.length && !note && !(itemById(itemId).choices ?? []).length;
+    // Ein Stück in einer Kombi zählt nie mit: es bleibt eine eigene Zeile mit Menge 1.
     const same =
       plain &&
       d.lines.find(
         (l) =>
+          !l.combo &&
           l.itemId === itemId &&
           l.variant === variant &&
           !l.options.length &&
@@ -313,7 +335,7 @@
   const zoneLost = (d) => (d.amend?.zoneToChoose && !d.cust.place ? d.amend.zoneToChoose : null);
   const ZONE_TO_CHOOSE = 'Bitte zuerst die Zone neu wählen.';
   const lineKey = (l) =>
-    [l.itemId, l.variant, [...l.options].sort().join('+'), [...l.without].sort().join('+'), Object.values(l.choice ?? {}).sort().join('+'), l.note, l.qty].join('|');
+    [l.itemId, l.variant, [...l.options].sort().join('+'), [...l.without].sort().join('+'), Object.values(l.choice ?? {}).sort().join('+'), l.note, l.qty, l.combo ?? ''].join('|');
   const amendSig = (d) =>
     `${d.type}#${d.lines.map(lineKey).sort().join(';')}#${d.type === 'delivery' ? addrOf(d) : ''}`;
   // Wechsel zu Lieferung braucht eine Adresse (AmendToDelivery); sonst genügt Schritt 1.
@@ -623,10 +645,289 @@
     const it = itemById(l.itemId);
     return [`${it.no} ${it.name}`, l.variant, ...chosenNames(l)].filter(Boolean).join(', ');
   };
-  const totals = (d = D()) => ({
-    count: d.lines.reduce((a, l) => a + l.qty, 0),
-    subtotal: d.lines.reduce((a, l) => a + l.qty * unitCents(l), 0),
-  });
+  // ---------- Kombi (ADR 0065 Punkte 6–7, Nachtrag 2026-11-19) ----------
+  // Im Produkt liefert die Vorschau des Servers die Vorschläge (combo_suggestions: Angebot, Stellen, needs_split,
+  // Ersparnis) und die gewählten Gruppen (chosen_combos: Kombipreis, Anteile) oder die erste abgelehnte Wahl mit Code
+  // (combo_*); dann rechnet sie die ganze Bestellung ohne Kombi. Der Prototyp spielt das mit zwei erfundenen Kombis und
+  // einer einfachen Zuordnung nach. Die Seite zeigt nur, was der Server nennt; gewählt wird mit Angebot und Stellen.
+  const isPizza = (l) => itemById(l.itemId).cat === 'pizza';
+  const isDrink = (l) => itemById(l.itemId).cat === 'getraenke';
+  const COMBOS = [
+    {
+      id: 'c-fam',
+      name: 'Familienabend',
+      price: 2050,
+      days: [5, 6, 0],
+      dayText: 'Fr, Sa und So',
+      types: ['delivery', 'pickup'],
+      parts: [
+        // Inklusive Beläge über den Namen des Extras: je Pizza einer, die billigsten zuerst (Sirat 2026-11-19).
+        {
+          label: '2 Pizzen groß',
+          count: 2,
+          incl: 1,
+          inclIds: ['champignons', 'peperoni', 'zwiebeln'],
+          fits: (l) => isPizza(l) && l.variant === 'groß',
+        },
+        { label: 'Salat', count: 1, incl: 0, inclIds: [], fits: (l) => l.itemId === 'i53' },
+        { label: 'Getränk', count: 1, incl: 0, inclIds: [], fits: isDrink },
+      ],
+    },
+    {
+      id: 'c-duo',
+      name: 'Pizza & Getränk',
+      price: 850,
+      days: [0, 1, 2, 3, 4, 5, 6],
+      dayText: 'jeden Tag',
+      types: ['delivery', 'pickup', 'takeaway'],
+      parts: [
+        {
+          label: 'Pizza klein',
+          count: 1,
+          incl: 0,
+          inclIds: [],
+          fits: (l) => isPizza(l) && l.variant === 'klein',
+        },
+        { label: 'Getränk', count: 1, incl: 0, inclIds: [], fits: isDrink },
+      ],
+    },
+  ];
+  const comboById = (id) => COMBOS.find((c) => c.id === id);
+  const comboDesc = (c) => {
+    const incl = c.parts.find((p) => p.incl > 0);
+    return `${c.parts.map((p) => p.label).join(', ')}${incl ? ` · ${incl.incl} Belag je Pizza inklusive` : ''}`;
+  };
+  // Frühere Entwürfe dieser Browser-Sitzung kennen das Feld noch nicht.
+  const combosOf = (d) => (d.combos ??= []);
+  const groupOf = (d, l) => (l.combo ? (combosOf(d).find((g) => g.id === l.combo) ?? null) : null);
+  const groupLines = (d, g) => d.lines.filter((l) => l.combo === g.id);
+  let comboSeq = 0;
+  // Geschäftstag der Bestellung (ADR 0065 Punkt 5): ohne Vorbestellung heute, sonst der gewählte Tag.
+  const orderDay = (d) =>
+    !d.amend && whenOf(d) === 'preorder' && pre(d).date ? pre(d).date : TODAY_ISO;
+  const dayOk = (c, d) => c.days.includes(new Date(utcOf(orderDay(d))).getUTCDay());
+
+  // Stücke (Menge 1) den Bestandteilen zuordnen; der Server ordnet so zu, dass der Gast am wenigsten zahlt.
+  const assignParts = (c, lines) => {
+    const left = [...lines];
+    const out = [];
+    for (const [part, p] of c.parts.entries())
+      for (let k = 0; k < p.count; k++) {
+        const at = left.findIndex((l) => p.fits(l));
+        if (at < 0) return null;
+        out.push({ line: left[at], part });
+        left.splice(at, 1);
+      }
+    return left.length ? null : out;
+  };
+  const optionOf = (l, id) => itemById(l.itemId).options.find((o) => o.id === id);
+  // Von den inklusiv-fähigen Belägen eines Stücks sind die billigsten bis zur inklusiven Zahl gratis.
+  const freeToppings = (c, part, l) => {
+    const p = c.parts[part];
+    const eligible = l.options
+      .filter((id) => p.inclIds.includes(id))
+      .map((id) => optionOf(l, id))
+      .sort(
+        (a, b) =>
+          a.price[l.variant] - b.price[l.variant] || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
+      );
+    return new Set(eligible.slice(0, p.incl).map((o) => o.id));
+  };
+  // Je Stück: Anteil am Kombipreis (Verteilung nach Kartenpreisen, Rest nach größtem Bruchteil) und was obendrauf
+  // kommt (Wahl, bezahlte Beläge und Extras, minus Ausgleich) — wie share_cents und on_top_cents des Servers.
+  const quoteGroup = (c, pieces) => {
+    const rows = pieces.map(({ line, part }) => {
+      const free = freeToppings(c, part, line);
+      const paid = line.options
+        .filter((id) => !free.has(id))
+        .reduce((a, id) => a + optionOf(line, id).price[line.variant], 0);
+      return {
+        line,
+        free,
+        list: listCents(line.itemId, line.variant),
+        onTop: choiceCents(line) + paid - Math.min(paid, withoutCents(line)),
+      };
+    });
+    const listSum = rows.reduce((a, r) => a + r.list, 0);
+    const exact = rows.map((r) => (listSum ? (c.price * r.list) / listSum : 0));
+    const share = exact.map(Math.floor);
+    let rest = c.price - share.reduce((a, x) => a + x, 0);
+    for (const i of exact.map((_, i) => i).sort((a, b) => (exact[b] % 1) - (exact[a] % 1) || a - b)) {
+      if (rest <= 0) break;
+      share[i] += 1;
+      rest -= 1;
+    }
+    rows.forEach((r, i) => (r.share = share[i]));
+    return { rows, listSum, total: c.price + rows.reduce((a, r) => a + r.onTop, 0) };
+  };
+  // Urteil je gewählter Gruppe, wie der Server es nennt. Eine übernommene Gruppe (Ändern) ist eingefroren.
+  const groupVerdict = (d, g) => {
+    const c = comboById(g.offerId);
+    const pieces = assignParts(c, groupLines(d, g));
+    if (g.carried && pieces) return { ok: true, q: quoteGroup(c, pieces) };
+    const error =
+      (d.goneOffers ?? []).includes(c.id)
+        ? 'combo_not_found'
+        : !c.types.includes(d.type)
+          ? 'combo_wrong_order_type'
+          : !dayOk(c, d)
+            ? 'combo_not_valid_today'
+            : !pieces
+              ? 'combo_mismatch'
+              : null;
+    if (error) return { ok: false, error };
+    const q = quoteGroup(c, pieces);
+    return q.listSum > c.price ? { ok: true, q } : { ok: false, error: 'combo_not_cheaper' };
+  };
+  // Lehnt der Server eine Wahl ab, nennt er die erste und rechnet die ganze Bestellung ohne Kombi.
+  const comboStates = (d) => {
+    const verdicts = new Map(combosOf(d).map((g) => [g.id, groupVerdict(d, g)]));
+    const rejected = combosOf(d).find((g) => !verdicts.get(g.id).ok) ?? null;
+    return { verdicts, rejected };
+  };
+  const pieceRow = (d, l, st = comboStates(d)) =>
+    l.combo && !st.rejected
+      ? (st.verdicts.get(l.combo)?.q.rows.find((r) => r.line === l) ?? null)
+      : null;
+  // Stückpreis, wie er auf dem Zettel steht: in einer gültigen Kombi Anteil plus Aufpreise, sonst nach Karte.
+  const shownUnit = (d, l, st) => {
+    const r = pieceRow(d, l, st);
+    return r ? r.share + r.onTop : unitCents(l);
+  };
+
+  // Vorschläge wie combo_suggestions: nur aus ungebundenen Stücken, nur was am Tag und für die Bestellart gilt und
+  // spart; eine Position mit Menge über 1 gibt Stücke an mehrere Vorschläge ab (needs_split). Der größte zuerst.
+  const suggestions = (d) => {
+    if (d.status === 'created' || !d.lines.length) return [];
+    const free = new Map(d.lines.filter((l) => !l.combo).map((l) => [l.id, l.qty]));
+    const usable = (l) => !l.combo && !openGroup(l) && itemById(l.itemId).available;
+    const out = [];
+    for (const c of COMBOS) {
+      if (!c.types.includes(d.type) || !dayOk(c, d) || (d.goneOffers ?? []).includes(c.id)) continue;
+      const need = c.parts.reduce((a, p) => a + p.count, 0);
+      for (;;) {
+        const used = new Map();
+        const pieces = [];
+        for (const [part, p] of c.parts.entries())
+          for (let k = 0; k < p.count; k++) {
+            const cands = d.lines.filter(
+              (l) => usable(l) && p.fits(l) && free.get(l.id) - (used.get(l.id) ?? 0) > 0,
+            );
+            // Erst Positionen mit Menge 1, damit möglichst wenig aufgeteilt wird.
+            const line = cands.find((l) => l.qty === 1) ?? cands[0];
+            if (!line) break;
+            used.set(line.id, (used.get(line.id) ?? 0) + 1);
+            pieces.push({ line, part });
+          }
+        if (pieces.length !== need) break;
+        const q = quoteGroup(c, pieces);
+        const regular = pieces.reduce((a, { line }) => a + unitCents(line), 0);
+        if (q.listSum <= c.price || regular <= q.total) break;
+        for (const [id, n] of used) free.set(id, free.get(id) - n);
+        out.push({ offer: c, used, saving: regular - q.total });
+      }
+    }
+    return out.sort((a, b) => b.saving - a.saving);
+  };
+  // „2 von 4 Margherita“ (Sirat 2026-11-20): nur Positionen, die mehr Stücke haben, als die Kombi nimmt.
+  const splitText = (d, s) =>
+    [...s.used]
+      .map(([id, n]) => [d.lines.find((l) => l.id === id), n])
+      .filter(([l, n]) => l.qty > n)
+      .map(([l, n]) => `${n} von ${l.qty} ${itemById(l.itemId).name.replace(/^Pizza /, '')}`)
+      .join(', ');
+  // „Wählen“ teilt eine Position mit Menge über 1 auf: die Stücke der Kombi werden eigene Zeilen mit Menge 1.
+  const pickCombo = (d, s) => {
+    let gid;
+    do gid = `g${++comboSeq}`;
+    while (S.drafts.some((x) => combosOf(x).some((g) => g.id === gid)));
+    for (const [id, n] of s.used) {
+      const l = d.lines.find((x) => x.id === id);
+      if (l.qty === n && n === 1) {
+        l.combo = gid;
+        continue;
+      }
+      const copies = Array.from({ length: n }, () => ({
+        ...l,
+        id: `p${++lineSeq}`,
+        qty: 1,
+        options: [...l.options],
+        without: [...l.without],
+        choice: { ...l.choice },
+        combo: gid,
+      }));
+      const at = d.lines.indexOf(l);
+      l.qty -= n;
+      if (l.qty) d.lines.splice(at + 1, 0, ...copies);
+      else d.lines.splice(at, 1, ...copies);
+    }
+    combosOf(d).push({ id: gid, offerId: s.offer.id, carried: false });
+    d.comboNotice = null;
+    return gid;
+  };
+  // Gleiche ungebundene Zeilen wieder zusammenlegen, nachdem eine Kombi gelöst ist.
+  const mergeTwins = (d) => {
+    const kept = [];
+    d.lines = d.lines.filter((l) => {
+      if (l.combo) return true;
+      const twin = kept.find((k) => sameLine(k, l));
+      if (!twin) {
+        kept.push(l);
+        return true;
+      }
+      twin.qty = Math.min(MAX_QUANTITY, twin.qty + l.qty);
+      return false;
+    });
+  };
+  // Lösen: die Teile rechnen wieder nach Karte. Beim Ändern bleibt sichtbar, dass die Kombi weg ist (Sirat 2026-11-20).
+  const releaseCombo = (d, gid, { touched = false } = {}) => {
+    const g = combosOf(d).find((x) => x.id === gid);
+    for (const l of d.lines) if (l.combo === gid) l.combo = null;
+    d.combos = combosOf(d).filter((x) => x !== g);
+    mergeTwins(d);
+    const { name } = comboById(g.offerId);
+    d.comboNotice = d.amend ? { name, touched } : null;
+    return name;
+  };
+  // Text je Ablehnung (ComboChoiceError), an der Gruppe: was los ist und was zu tun ist. Codes ohne eigenen Text
+  // (combo_not_allowed, combo_position_unknown, combo_position_conflict) entstehen aus dieser Oberfläche nicht.
+  const COMBO_WHY = {
+    combo_not_found: () =>
+      'Diese Kombi gibt es nicht mehr (ausgeschaltet oder entfernt). Kombi lösen, dann gelten die Kartenpreise.',
+    combo_not_valid_today: (d, c) =>
+      `Gilt nicht am ${dayInfo(orderDay(d)).short}, nur ${c.dayText}. Anderen Tag wählen oder Kombi lösen.`,
+    combo_wrong_order_type: (d) =>
+      `Gilt nicht für ${typeOf(d.type).label}. Bestellart ändern oder Kombi lösen.`,
+    combo_mismatch: () =>
+      'Die Teile passen nicht mehr zur Kombi, etwa nach einer anderen Größe. Zurückändern oder Kombi lösen.',
+    combo_not_cheaper: () =>
+      'Der Kombipreis liegt nicht unter dem Kartenpreis der Teile. Kombi lösen; der Inhaber prüft die Kombi.',
+    combo_position_not_single: () =>
+      'Eine Position hat mehr als ein Stück. Kombi lösen und neu wählen, dann wird aufgeteilt.',
+    combo_position_carried: () =>
+      'Übernommene Positionen gehen nicht in eine neue Kombi. Kombi lösen und neu wählen.',
+    combo_over_limit: () => 'Die Teile sind zusammen zu teuer für eine Bestellung. Kombi lösen.',
+  };
+  const comboWhy = (d, g, code) =>
+    (COMBO_WHY[code] ?? (() => 'Die Kombi lässt sich so nicht wählen. Kombi lösen und neu wählen.'))(
+      d,
+      comboById(g.offerId),
+    );
+  // Mit abgelehnter Wahl legt createOrder nichts an: „Anlegen“ und „Speichern“ nennen den Grund.
+  const comboBlock = (d) => {
+    const { rejected } = comboStates(d);
+    return rejected
+      ? `Kombi ${comboById(rejected.offerId).name} gilt so nicht: anpassen oder „Kombi lösen“.`
+      : null;
+  };
+
+  const totals = (d = D()) => {
+    const st = comboStates(d);
+    return {
+      count: d.lines.reduce((a, l) => a + l.qty, 0),
+      subtotal: d.lines.reduce((a, l) => a + l.qty * shownUnit(d, l, st), 0),
+    };
+  };
   // Gesamtpreis von Hand (Sirat 2026-10-18, Backend fehlt): d.total = { cents, reason } ersetzt den
   // Endbetrag, den der Kunde zahlt (Warenwert plus Liefergebühr). Die Positionen bleiben zum Kartenpreis.
   const feeOf = (d) => {
@@ -693,6 +994,7 @@
     if (timeWhy) return timeWhy;
     if (!d.lines.length) return 'Noch kein Artikel auf dem Zettel.';
     if (openWhy(d)) return openWhy(d);
+    if (comboBlock(d)) return comboBlock(d);
     const t = terms(d);
     if (d.type === 'delivery' && t.state === 'unknown') return PLACE_MISSING;
     if (t.state === 'outside') return 'Außerhalb des Liefergebiets.';
@@ -892,6 +1194,131 @@
       </li>`;
   };
 
+  // Gewählte Kombi als Block an der Stelle ihres ersten Teils (wie auf dem Bon): Name und Kombipreis, darunter die
+  // Teile mit dem, was obendrauf kommt, und inklusive Belägen als „(inkl.)“. Teile antippen öffnet „Extras und
+  // Notiz“; Menge und Entfernen gibt es nur über „Kombi lösen“, weil jedes Teil genau ein Stück ist.
+  // „(inkl.)“ liest ein Vorleser als Abkürzung; er hört „inklusive“.
+  const INKL = ' <span aria-hidden="true">(inkl.)</span><span class="visually-hidden">(inklusive)</span>';
+  const comboPart = (d, l, row) => {
+    const it = itemById(l.itemId);
+    const extras = [
+      ...l.without.map((w) => esc(`− ${it.base.find((b) => b.id === w).name}`)),
+      ...l.options.map((o) => `${esc(`+ ${optionOf(l, o).name}`)}${row?.free.has(o) ? INKL : ''}`),
+    ].join(', ');
+    return `
+      <li class="combo__part">
+        <button type="button" class="cart__what" data-act="edit" data-line="${l.id}" data-focus-key="edit-${l.id}">
+          <span class="cart__name">${esc(lineName(l))}</span>
+          ${it.available ? '' : '<small class="cart__off">momentan aus</small>'}
+          ${extras ? `<small>${extras}</small>` : ''}
+          ${l.note ? `<small class="itemnote">Notiz: ${esc(l.note)}</small>` : ''}
+          <span class="visually-hidden">: Extras und Notiz</span>
+        </button>
+        <span class="cart__sum">${row ? (row.onTop ? `+${M.euro(row.onTop)}` : '<span class="visually-hidden">im Kombipreis</span>') : M.euro(unitCents(l))}</span>
+      </li>`;
+  };
+  const comboGroup = (d, g, st) => {
+    const c = comboById(g.offerId);
+    const applied = !st.rejected;
+    const own = st.rejected === g;
+    const v = st.verdicts.get(g.id);
+    const rows = applied ? v.q.rows : [];
+    return `
+      <li class="cart__combo">
+        <div class="combo${applied ? '' : ' combo--off'}" role="group" aria-labelledby="combo-${g.id}"${own ? ` aria-describedby="combo-why-${g.id}"` : ''}>
+          <div class="combo__head">
+            <h3 class="combo__name" id="combo-${g.id}"><span class="combo__word">Kombi</span> ${esc(c.name)}</h3>
+            <span class="combo__price">${applied ? M.euro(c.price) : 'gilt nicht'}</span>
+          </div>
+          <p class="combo__desc">${esc(comboDesc(c))}${g.carried ? ' · übernommen, Preise wie bestellt' : ''}</p>
+          <ul class="combo__parts" aria-label="Teile der Kombi ${esc(c.name)}">${groupLines(d, g)
+            .map((l) => comboPart(d, l, rows.find((r) => r.line === l) ?? null))
+            .join('')}</ul>
+          ${
+            own
+              ? `<p class="blocked" id="combo-why-${g.id}">${esc(comboWhy(d, g, v.error))}</p>`
+              : applied
+                ? ''
+                : '<p class="combo__wait">Gerade nach Karte gerechnet: erst die andere Kombi klären.</p>'
+          }
+          <button type="button" class="btn" data-act="combo-release" data-combo="${g.id}" data-focus-key="combo-release-${g.id}"${own ? ` aria-describedby="combo-why-${g.id}"` : ''}>Kombi lösen<span class="visually-hidden">: ${esc(c.name)}</span></button>
+        </div>
+      </li>`;
+  };
+  const cartLines = (d) => {
+    const st = comboStates(d);
+    const seen = new Set();
+    return d.lines
+      .map((l) => {
+        if (!l.combo) return cartLine(l);
+        if (seen.has(l.combo)) return '';
+        seen.add(l.combo);
+        return comboGroup(d, groupOf(d, l), st);
+      })
+      .join('');
+  };
+  // Vorschlag als ruhige Hinweiszeile direkt über der Summe, ohne Ton und ohne Unterbrechung; mehrere aufklappbar,
+  // der größte oben (Sirat 2026-11-20). Die Ersparnis nennt der Server (saving_cents).
+  // Schlüssel je Angebot und Vorkommen („c-fam“, „c-fam-2“): Nach „Lösen“ landet der Fokus auf dem „Wählen“ derselben
+  // Kombi, nicht auf dem, was zufällig an erster Stelle steht.
+  const suggestionKeys = (list) => {
+    const seen = new Map();
+    return list.map((s) => {
+      const n = (seen.get(s.offer.id) ?? 0) + 1;
+      seen.set(s.offer.id, n);
+      return { key: n === 1 ? s.offer.id : `${s.offer.id}-${n}`, again: n > 1 };
+    });
+  };
+  // Kurz nach „Wählen“ nimmt die Zeile keinen zweiten Tipp an: Sonst wählte ein Doppel-Tipp den nächsten Vorschlag,
+  // der an dieselbe Stelle rückt.
+  const COMBO_PICK_PAUSE_MS = 700;
+  let comboBusyUntil = 0;
+  const comboHint = (d) => {
+    const list = suggestions(d);
+    if (!list.length) return '';
+    const keys = suggestionKeys(list);
+    const busy = Date.now() < comboBusyUntil;
+    const row = (s, i) => {
+      const split = splitText(d, s);
+      const again = keys[i].again ? ' noch einmal' : '';
+      return `<div class="combo-hint__row">
+          <p class="combo-hint__text"><b>Kombi ${esc(s.offer.name)} passt${again}</b> · spart ${M.euro(s.saving)}${split ? `<small>Teilt auf: ${esc(split)} in der Kombi</small>` : ''}</p>
+          <button type="button" class="btn" data-act="combo-pick" data-sug="${i}" data-focus-key="combo-pick-${keys[i].key}"${busy ? ' aria-disabled="true"' : ''}>Wählen<span class="visually-hidden">: Kombi ${esc(s.offer.name)}${again}</span></button>
+        </div>`;
+    };
+    const [top, ...rest] = list;
+    const more = Boolean(d.comboMore);
+    return `<div class="combo-hint" id="combo-hint" role="group" aria-label="Kombi-Vorschläge"${busy ? ' aria-busy="true"' : ''}>
+        ${row(top, 0)}
+        ${
+          rest.length
+            ? `<button type="button" class="combo-hint__more" data-act="combo-more" data-focus-key="combo-more" aria-expanded="${more}" aria-controls="combo-more">${I('chevron')}${rest.length === 1 ? '1 weitere Kombi passt' : `${rest.length} weitere Kombis passen`}</button>
+              <div class="combo-hint__rest" id="combo-more"${more ? '' : ' hidden'}>${rest.map((s, i) => row(s, i + 1)).join('')}</div>`
+            : ''
+        }
+      </div>`;
+  };
+  // Ansage bei Ablehnung nur der Kern; was zu tun ist, steht an der Gruppe und hängt per aria-describedby an
+  // „Kombi lösen“.
+  const comboCore = (d, g, code) => {
+    const c = comboById(g.offerId);
+    const core = {
+      combo_not_found: 'gibt es nicht mehr',
+      combo_not_valid_today: `gilt nicht am ${dayInfo(orderDay(d)).short}`,
+      combo_wrong_order_type: `gilt nicht für ${typeOf(d.type).label}`,
+      combo_mismatch: 'passt nicht mehr zu den Teilen',
+      combo_not_cheaper: 'ist nicht billiger als nach Karte',
+    }[code];
+    return `Kombi ${c.name} ${core ?? 'gilt so nicht'}.`;
+  };
+  // Beim Ändern: Eine berührte Position löst die Kombi sichtbar auf; gilt sie noch, steht sie wieder als Vorschlag da.
+  const comboNotice = (d) => {
+    const n = d.comboNotice;
+    if (!n) return '';
+    const again = suggestions(d).some((s) => s.offer.name === n.name);
+    return `<div class="note note--info combo-notice">${I('info')}<div><b>Kombi ${esc(n.name)} aufgelöst, Preise nach Karte</b><span>${n.touched ? 'Eine Position der Kombi wurde geändert. ' : ''}${again ? 'Sie passt noch: über der Summe neu wählen.' : 'Neu wählen geht, sobald die Teile wieder passen.'}</span></div></div>`;
+  };
+
   // Schritt 2 Lieferung: Summe mit Gebühr der Zone, Lieferzeit, Anlegen mit Grund, falls es noch nicht geht.
   const deliverySum = (d) => {
     const { subtotal } = totals(d);
@@ -964,6 +1391,7 @@
       (!d.cust.street.trim() || !d.cust.house.trim() || !d.cust.place)
     )
       return 'Für die Lieferung fehlt noch die Adresse (Straße, Hausnummer, Zone).';
+    if (comboBlock(d)) return comboBlock(d);
     if (amendSig(d) === d.amend.base) return 'Noch nichts geändert.';
     return null;
   };
@@ -1007,7 +1435,7 @@
   };
   const amendTicket = (d) => {
     const lines = d.lines.length
-      ? `<ul class="cart" aria-label="Positionen">${d.lines.map(cartLine).join('')}</ul>${d.step === 'items' ? '<p class="cart__hint">Position antippen für Extras und Notiz.</p>' : ''}`
+      ? `${comboNotice(d)}<ul class="cart" aria-label="Positionen">${cartLines(d)}</ul>${d.step === 'items' ? '<p class="cart__hint">Position antippen für Extras und Notiz.</p>' : ''}`
       : '<p class="ticket__empty">Keine Position mehr. Ganz absagen über „Stornieren“ in der Übersicht.</p>';
     const next =
       needsAddress(d) && d.step === 'items'
@@ -1017,6 +1445,7 @@
       ${amendWho(d)}
       ${lines}
       <div class="ticket__foot">
+        ${comboHint(d)}
         <div class="sum">${amendSum(d)}</div>
         ${next}
         <button type="button" class="btn btn--big ticket__cancel" data-act="cancel" data-focus-key="cancel">Abbrechen</button>
@@ -1029,8 +1458,9 @@
     const delivery = D().type === 'delivery';
     if (D().step === 'customer')
       return `
-      ${D().lines.length ? `<ul class="cart" aria-label="Positionen">${D().lines.map(cartLine).join('')}</ul>` : '<p class="ticket__empty">Noch leer. Unter „1 Artikel“ aufnehmen.</p>'}
+      ${D().lines.length ? `<ul class="cart" aria-label="Positionen">${cartLines(D())}</ul>` : '<p class="ticket__empty">Noch leer. Unter „1 Artikel“ aufnehmen.</p>'}
       <div class="ticket__foot">${bigNote(D())}
+        ${comboHint(D())}
         <div class="sum">${delivery ? deliverySum(D()) : pickupSum(D())}</div>
         ${createButton(D())}
         <button type="button" class="btn btn--big ticket__cancel" data-act="cancel" data-focus-key="cancel">Abbrechen</button>
@@ -1038,10 +1468,11 @@
     return `
       ${
         D().lines.length
-          ? `<ul class="cart" aria-label="Positionen">${D().lines.map(cartLine).join('')}</ul><p class="cart__hint">Position antippen für Extras und Notiz.</p>`
+          ? `<ul class="cart" aria-label="Positionen">${cartLines(D())}</ul><p class="cart__hint">Position antippen für Extras und Notiz.</p>`
           : '<p class="ticket__empty">Noch leer. Artikel per Nummer oder Name suchen und die Größe antippen.</p>'
       }
       <div class="ticket__foot">${bigNote(D())}
+        ${comboHint(D())}
         <div class="sum">
           ${delivery ? goodsRows(D(), subtotal) : totalRow(D(), 'Summe', D().total ? D().total.cents : subtotal)}
           ${changedHint(D())}
@@ -1058,21 +1489,30 @@
   };
 
   // Handy: der Zettel steht unter der Liste, diese Leiste hält Stand und Weiter sichtbar.
+  // Passt eine Kombi, zeigt die Leiste einen ruhigen Merker; er springt zur Vorschlagszeile im Zettel (kein Ton, keine
+  // Ansage: die Vorschlagszeile selbst ist der Hinweis).
+  const comboMark = (d) =>
+    suggestions(d).length
+      ? '<button type="button" class="btn mbar__combo" data-act="tocombo" data-focus-key="tocombo">Kombi<span class="visually-hidden"> passt: zum Vorschlag</span></button>'
+      : '';
+  // Neben dem Merker blendet ein schmales Handy die Zahl der Artikel aus (screen.css); der Vorleser hört sie weiter.
+  const ticketLabel = (count, cents) =>
+    `<span class="visually-hidden">Bestellzettel: </span><span class="mbar__count">${articles(count)} · </span>${M.euro(cents)}`;
   const bar = () => {
     const { count, subtotal } = totals();
     if (D().amend) {
       const d = D();
       const why = amendBlock(d);
-      return `
-      <button type="button" class="btn mbar__ticket" data-act="toticket" data-focus-key="toticket">${I('note')}<span><span class="visually-hidden">Bestellzettel: </span>${articles(count)} · ${M.euro(subtotal + feeOf(d))}</span></button>
+      return `${comboMark(d)}
+      <button type="button" class="btn mbar__ticket" data-act="toticket" data-focus-key="toticket">${I('note')}<span>${ticketLabel(count, subtotal + feeOf(d))}</span></button>
       ${
         needsAddress(d) && d.step === 'items'
           ? '<button type="button" class="btn btn--primary" data-act="step" data-step="customer" data-focus-key="bar-next">Weiter</button>'
           : `<button type="button" class="btn btn--primary" data-act="create" data-focus-key="bar-create"${why ? ' aria-disabled="true" aria-describedby="create-why"' : ''}>Speichern</button>`
       }`;
     }
-    return `
-      <button type="button" class="btn mbar__ticket" data-act="toticket" data-focus-key="toticket">${I('note')}<span><span class="visually-hidden">Bestellzettel: </span>${articles(count)} · ${M.euro(D().total ? D().total.cents : subtotal)}</span></button>
+    return `${comboMark(D())}
+      <button type="button" class="btn mbar__ticket" data-act="toticket" data-focus-key="toticket">${I('note')}<span>${ticketLabel(count, D().total ? D().total.cents : subtotal)}</span></button>
       ${D().step === 'items' ? '<button type="button" class="btn btn--primary" data-act="step" data-step="customer" data-focus-key="bar-next">Weiter</button>' : ''}`;
   };
   const barCustomer = () => {
@@ -1643,7 +2083,9 @@
   // das Blatt bearbeitet ein Stück oder „alle“. Beim „Fertig“ fasst groupPieces gleiche Stücke wieder zu
   // einer Position zusammen. Jede Position ist ein CreateOrderItem mit eigenen option_ids und note.
   const editLine = () => D().lines.find((x) => x.id === S.lineId) ?? null;
-  const pieces = () => D().lines.filter((x) => x.itemId === S.group);
+  // Stücke einer Kombi und ungebundene Stücke desselben Gerichts sind getrennte Gruppen im Blatt.
+  const pieces = () =>
+    D().lines.filter((x) => x.itemId === S.group && (x.combo ?? null) === S.groupCombo);
   // Stück, dessen Werte das Blatt zeigt; bei „alle“ das erste.
   const shownPiece = () => (S.lineId === 'all' ? pieces()[0] : editLine());
   const targets = () => (S.lineId === 'all' ? pieces() : [editLine()]);
@@ -1658,9 +2100,11 @@
     choiceGroups(a).every((g) => a.choice?.[g.id] === b.choice?.[g.id]);
   const openPieces = (d, lineId) => {
     const line = d.lines.find((x) => x.id === lineId);
-    const at = d.lines.findIndex((x) => x.itemId === line.itemId);
+    const bind = line.combo ?? null;
+    const same = (x) => x.itemId === line.itemId && (x.combo ?? null) === bind;
+    const at = d.lines.findIndex(same);
     const split = d.lines
-      .filter((x) => x.itemId === line.itemId)
+      .filter(same)
       .flatMap((l) =>
         Array.from({ length: l.qty }, (_, i) => ({
           ...l,
@@ -1671,17 +2115,20 @@
           choice: { ...l.choice },
         })),
       );
-    d.lines = d.lines.filter((x) => x.itemId !== line.itemId);
+    d.lines = d.lines.filter((x) => !same(x));
     d.lines.splice(at, 0, ...split);
     S.group = line.itemId;
+    S.groupCombo = bind;
     S.lineId = lineId;
+    S.comboSnap = bind ? pieces().map(lineKey).join(';') : null;
   };
   const groupPieces = (d) => {
     const kept = [];
     d.lines = d.lines.filter((x) => {
-      if (x.itemId !== S.group) return true;
+      if (x.itemId !== S.group || (x.combo ?? null) !== S.groupCombo) return true;
       x.note = x.note.trim();
-      const twin = kept.find((k) => sameLine(k, x));
+      // Stücke einer Kombi bleiben einzeln.
+      const twin = S.groupCombo ? null : kept.find((k) => sameLine(k, x));
       if (!twin) {
         kept.push(x);
         return true;
@@ -1769,10 +2216,24 @@
     const all = S.lineId === 'all';
     const index = list.indexOf(editLine()) + 1;
     const differ = all && list.some((p) => !sameLine(p, list[0]));
+    // Teil einer Kombi: Menge und Entfernen nur über „Kombi lösen“; beim Ändern löst eine Änderung die Kombi auf.
+    const g = S.groupCombo ? (combosOf(D()).find((x) => x.id === S.groupCombo) ?? null) : null;
+    const gc = g ? comboById(g.offerId) : null;
+    const st = comboStates(D());
+    const inclPart = gc?.parts.find((p) => p.incl > 0 && p.fits(l));
     return `
       <div class="scrim" data-act="lineclose"></div>
-      <aside class="sheet sheet--line" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+      <aside class="sheet sheet--line" role="dialog" aria-modal="true" aria-labelledby="sheet-title"${g ? ' aria-describedby="pos-combo"' : ''}>
         <div class="sheet__head"><h2 id="sheet-title">${esc(it.no)} ${esc(it.name)}</h2></div>
+        ${
+          g
+            ? `<div class="note note--info" id="pos-combo">${I('info')}<div><b>Teil der Kombi ${esc(gc.name)}</b><span>${
+                g.carried
+                  ? 'Eine Änderung hier löst die Kombi auf; die Preise gelten dann nach Karte.'
+                  : `${inclPart ? `Je Pizza ${inclPart.incl} Belag inklusive, die billigsten zuerst; weitere mit Aufpreis. ` : ''}Entfernen geht über „Kombi lösen“ im Zettel.`
+              }</span></div></div>`
+            : ''
+        }
         ${(it.choices ?? [])
           .map(
             (g) => `<section class="pos" aria-labelledby="pos-choice-${g.id}">
@@ -1794,13 +2255,13 @@
             ${list
               .map(
                 (p, i) => `<li class="piece-row">
-                  <button type="button" class="piece" data-act="pos-piece" data-piece="${p.id}" data-focus-key="piece-${p.id}" aria-pressed="${!all && S.lineId === p.id}"><b>${i + 1}</b><span>${esc(pieceLabel(p))}</span><span class="piece__sum">${M.euro(unitCents(p))}</span></button>
-                  ${list.length > 1 ? `<button type="button" class="btn piece__rm" data-act="pos-rm-piece" data-piece="${p.id}" data-focus-key="piece-rm-${p.id}">${I('close')}<span class="visually-hidden">Stück ${i + 1} entfernen</span></button>` : ''}
+                  <button type="button" class="piece" data-act="pos-piece" data-piece="${p.id}" data-focus-key="piece-${p.id}" aria-pressed="${!all && S.lineId === p.id}"><b>${i + 1}</b><span>${esc(pieceLabel(p))}</span><span class="piece__sum">${M.euro(shownUnit(D(), p, st))}</span></button>
+                  ${list.length > 1 && !g ? `<button type="button" class="btn piece__rm" data-act="pos-rm-piece" data-piece="${p.id}" data-focus-key="piece-rm-${p.id}">${I('close')}<span class="visually-hidden">Stück ${i + 1} entfernen</span></button>` : ''}
                 </li>`,
               )
               .join('')}
           </ul>
-          <button type="button" class="btn" data-act="pos-add-piece" data-focus-key="pos-add-piece">${I('plus')}Noch ein Stück</button>
+          ${g ? '' : `<button type="button" class="btn" data-act="pos-add-piece" data-focus-key="pos-add-piece">${I('plus')}Noch ein Stück</button>`}
         </section>
         <p class="pos__for">${all ? `Änderungen gelten für alle ${list.length} Stück${differ ? ', auch wenn sie bisher verschieden sind' : ''}.` : `Änderungen gelten für Stück ${index}.`}</p>
         ${
@@ -1831,7 +2292,7 @@
                     ? `<ul class="pos__extras" aria-label="Gewählte Extras">${chosen
                         .map(
                           (o) =>
-                            `<li><span class="pos__extra-name">+ ${esc(o.name)}</span><span>${M.euro(o.price[l.variant])}</span><button type="button" class="btn" data-act="pos-extra" data-option="${o.id}" data-focus-key="pos-rm-${o.id}">${I('close')}<span class="visually-hidden">${esc(o.name)} entfernen</span></button></li>`,
+                            `<li><span class="pos__extra-name">+ ${esc(o.name)}</span><span>${pieceRow(D(), l, st)?.free.has(o.id) ? '<span aria-hidden="true">inkl.</span><span class="visually-hidden">inklusive</span>' : M.euro(o.price[l.variant])}</span><button type="button" class="btn" data-act="pos-extra" data-option="${o.id}" data-focus-key="pos-rm-${o.id}">${I('close')}<span class="visually-hidden">${esc(o.name)} entfernen</span></button></li>`,
                         )
                         .join('')}</ul>`
                     : ''
@@ -1898,10 +2359,10 @@
           <textarea class="field__input field__input--area" id="pos-note" maxlength="${MAX_NOTE}" rows="2" placeholder="${it.cat === 'pizza' ? 'z. B. halb Salami, halb Funghi' : 'z. B. extra scharf'}" aria-describedby="pos-note-count"></textarea>
           <p class="field__hint" id="pos-note-count"></p>
         </section>
-        <p class="pos__price"><span>${list.length} Stück</span><b>${M.euro(list.reduce((a, p) => a + unitCents(p), 0))}</b></p>
+        <p class="pos__price"><span>${list.length} Stück${g && !st.rejected ? ' in der Kombi' : ''}</span><b>${M.euro(list.reduce((a, p) => a + shownUnit(D(), p, st), 0))}</b></p>
         <div class="sheet__actions">
           <button type="button" class="btn btn--primary btn--big" data-act="lineclose" data-focus-key="pos-done">Fertig</button>
-          <div class="secondary"><button type="button" class="btn" data-act="pos-remove" data-focus-key="pos-remove">${I('trash')}${list.length > 1 ? `Alle ${list.length} entfernen` : 'Position entfernen'}</button></div>
+          ${g ? '' : `<div class="secondary"><button type="button" class="btn" data-act="pos-remove" data-focus-key="pos-remove">${I('trash')}${list.length > 1 ? `Alle ${list.length} entfernen` : 'Position entfernen'}</button></div>`}
         </div>
       </aside>`;
   };
@@ -2061,6 +2522,19 @@
         );
       lastBelow = below;
     }
+    // Lehnt der Server eine Kombi ab (oder gilt sie wieder), einmal beim Wechsel ansagen, nicht bei jedem Zeichnen.
+    if (d.status !== 'created') {
+      const { rejected, verdicts } = comboStates(d);
+      const key = `${d.id}|${rejected ? `${rejected.id}|${verdicts.get(rejected.id).error}` : ''}`;
+      const [prevDraft, prevGroup] = (lastComboErr ?? '').split('|');
+      if (lastComboErr !== null && prevDraft === d.id && key !== lastComboErr) {
+        const back = combosOf(d).find((g) => g.id === prevGroup);
+        if (rejected)
+          announce(comboCore(d, rejected, verdicts.get(rejected.id).error));
+        else if (back) announce(`Kombi ${comboById(back.offerId).name} gilt wieder.`);
+      }
+      lastComboErr = key;
+    }
     $('panel-customer').hidden = d.step !== 'customer';
     const custKey = d.step === 'customer' ? `${d.id}:${d.type}` : null;
     if (custKey !== lastCustKey) {
@@ -2127,6 +2601,7 @@
   let lastCustKey = null;
   let lastOverlay = null;
   let lastBelow = null;
+  let lastComboErr = null;
 
   let toastTimer;
   const toast = (msg) => {
@@ -2321,11 +2796,54 @@
       announce('Bestellart Abholung');
     } else if (act === 'gap') {
       toast(GAPS[el.dataset.gap]);
+    } else if (act === 'combo-pick') {
+      // Eine Ansage je Aktion, ohne Betrag; der Fokus geht auf „Kombi lösen“ der neuen Gruppe (der Knopf „Wählen“
+      // verschwindet mit dem Vorschlag).
+      if (Date.now() < comboBusyUntil) return;
+      const s = suggestions(d)[Number(el.dataset.sug)];
+      if (!s) return;
+      const split = splitText(d, s);
+      const gid = pickCombo(d, s);
+      d.comboMore = false;
+      comboBusyUntil = Date.now() + COMBO_PICK_PAUSE_MS;
+      setTimeout(paint, COMBO_PICK_PAUSE_MS);
+      paint();
+      focusKey(`combo-release-${gid}`);
+      announce(`Kombi ${s.offer.name} gewählt.${split ? ` ${split} in der Kombi.` : ''}`);
+      return;
+    } else if (act === 'combo-release') {
+      const g = combosOf(d).find((x) => x.id === el.dataset.combo);
+      const offerId = g.offerId;
+      const name = releaseCombo(d, g.id);
+      // Gilt die Kombi noch, steht sie wieder als Vorschlag da: Fokus auf das „Wählen“ derselben Kombi (die
+      // weiteren Vorschläge klappen dafür auf), sonst auf den Zettel.
+      const at = suggestions(d).findIndex((s) => s.offer.id === offerId);
+      if (at > 0) d.comboMore = true;
+      paint();
+      if (at >= 0) focusKey(`combo-pick-${offerId}`);
+      else $('ticket-title').focus();
+      announce(`Kombi ${name} gelöst. Preise nach Karte.`);
+      return;
+    } else if (act === 'combo-more') {
+      d.comboMore = !d.comboMore;
+    } else if (act === 'tocombo') {
+      // Merker in der Leiste (Handy): zur Vorschlagszeile, Fokus auf das erste „Wählen“.
+      const hint = $('combo-hint');
+      if (!hint) return;
+      hint.scrollIntoView({ block: 'center' });
+      hint.querySelector('[data-act="combo-pick"]')?.focus({ preventScroll: true });
+      return;
     } else if (act === 'create') {
       const why = blockReason(d);
       if (why) {
         announce(why);
-        if (!d.lines.length) focusKey('tab-items');
+        // Abgelehnte Kombi: dorthin, wo sie sich lösen oder anpassen lässt (wie bei der fehlenden Zone).
+        const rejected = why === comboBlock(d) ? comboStates(d).rejected : null;
+        if (rejected) {
+          const release = root.querySelector(`[data-focus-key="combo-release-${rejected.id}"]`);
+          release?.scrollIntoView({ block: 'center' });
+          release?.focus({ preventScroll: true });
+        } else if (!d.lines.length) focusKey('tab-items');
         else if (why === timeBlock(d)) $('g-zeit').scrollIntoView({ block: 'center' });
         else if (why === PLACE_MISSING) {
           d.warned = true;
@@ -2381,6 +2899,7 @@
         d.lines.length < MAX_POSITIONS ||
         d.lines.some(
           (l) =>
+            !l.combo &&
             l.itemId === it.id &&
             l.variant === variant &&
             !l.options.length &&
@@ -2528,7 +3047,7 @@
       announce(`${itemById(S.group).base.find((b) => b.id === id).name} wieder dabei`);
     } else if (act === 'pos-remove') {
       const gone = pieces();
-      d.lines = d.lines.filter((x) => x.itemId !== S.group);
+      d.lines = d.lines.filter((x) => !gone.includes(x));
       if (!d.lines.some((x) => !itemById(x.itemId).available)) d.serverError = null;
       S.sheet = null;
       paint();
@@ -2583,11 +3102,21 @@
   });
 
   // Position fertig: Notiz trimmen (leer = keine Notiz, wie im Schema), Fokus zurück auf die Zeile.
+  // Beim Ändern löst eine Änderung an einem Teil einer übernommenen Kombi die Kombi auf (Sirat 2026-11-20): eine
+  // Teilübernahme geht nie an den Server, die Teile rechnen dann nach Karte.
   function closeLine() {
     S.sheet = null;
-    const first = groupPieces(D());
+    const d = D();
+    const g = S.groupCombo ? combosOf(d).find((x) => x.id === S.groupCombo) : null;
+    const touched = Boolean(g?.carried) && pieces().map(lineKey).join(';') !== S.comboSnap;
+    const first = groupPieces(d);
+    const gone = touched ? releaseCombo(d, g.id, { touched: true }) : null;
+    S.groupCombo = null;
+    S.comboSnap = null;
     paint();
-    if (first) focusKey(`edit-${first.id}`);
+    if (first && d.lines.includes(first)) focusKey(`edit-${first.id}`);
+    else $('ticket-title').focus();
+    if (gone) announce(`Kombi ${gone} aufgelöst, Preise nach Karte.`);
   }
 
   function closeTotal() {
@@ -2657,6 +3186,12 @@
         d.step = 'customer';
         paint();
         focusKey('f-place');
+      }
+      const rejected = why === comboBlock(d) ? comboStates(d).rejected : null;
+      if (rejected) {
+        const release = root.querySelector(`[data-focus-key="combo-release-${rejected.id}"]`);
+        release?.scrollIntoView({ block: 'center' });
+        release?.focus({ preventScroll: true });
       }
       return;
     }
@@ -2970,6 +3505,69 @@
     setTimeout(syncKeyboard, 120);
   });
   document.addEventListener('focusout', () => setTimeout(syncKeyboard, 0));
+
+  // ---------- Vorführ-Zustände Kombi: „zwei Pizzen, Salat und ein Getränk“ am Telefon, erfundene Daten (Cola ist im Prototyp aus) ----------
+  // Erst hier, weil die Kombi-Rechnung Zeit-Abschnitt und Zettel braucht, die weiter oben definiert sind.
+  const fillCombo = (d) => {
+    addLine(d, 'i23', 'groß', { options: ['champignons', 'zwiebeln'] });
+    addLine(d, 'i23a', 'groß', { options: ['kaese'] });
+    addLine(d, 'i53', '');
+    addLine(d, 'i15', '');
+  };
+  if (['kombi', 'kombigewaehlt', 'kombiart', 'kombitag', 'kombipasst', 'kombiweg'].includes(preset)) {
+    fillCombo(first);
+    if (preset !== 'kombi') pickCombo(first, suggestions(first)[0]);
+    if (preset === 'kombiart') first.type = 'takeaway';
+    // Salami klein statt groß: passt nicht mehr zu „2 Pizzen groß“.
+    if (preset === 'kombipasst') first.lines.find((l) => l.itemId === 'i23a').variant = 'klein';
+    if (preset === 'kombiweg') first.goneOffers = ['c-fam'];
+    // Vorbestellung für Do 22.10.: Die Kombi gilt nur Fr, Sa und So.
+    if (preset === 'kombitag') {
+      first.step = 'customer';
+      Object.assign(first.cust, {
+        phone: '23125 017',
+        name: 'Testkunde A',
+        street: 'Musterstraße',
+        house: '12',
+        place: 'z1',
+        floor: '2. OG',
+        remember: 'ja',
+        when: 'preorder',
+        pre: { date: '2026-10-22', time: '19:00' },
+      });
+    }
+  }
+  if (preset === 'kombiteilen' || preset === 'kombigeteilt') {
+    addLine(first, 'i23', 'groß', { qty: 4 });
+    addLine(first, 'i53', '');
+    addLine(first, 'i15', '');
+    if (preset === 'kombigeteilt') pickCombo(first, suggestions(first)[0]);
+  }
+  if (preset === 'kombimehr') {
+    addLine(first, 'i23', 'groß', { qty: 4 });
+    addLine(first, 'i53', '', { qty: 2 });
+    addLine(first, 'i15', '', { qty: 2 });
+    addLine(first, 'i24', 'klein'); // Tagespreis Pizzatag: die Ersparnis der Kombi rechnet gegen 7,00 €
+    addLine(first, 'i14', '');
+  }
+  // Ändern: 0415 mit Kombi Familienabend und Pizza Tonno zum Tagespreis, wie im Detail der Übersicht.
+  if (preset === 'kombiaendern' || preset === 'kombiaufgeloest') {
+    const d = D();
+    const gid = `g${++comboSeq}`;
+    d.lines = [];
+    fillCombo(d);
+    for (const l of d.lines) l.combo = gid;
+    d.lines.find((l) => l.itemId === 'i23a').note = 'gut durchgebacken';
+    addLine(d, 'i24', 'klein');
+    d.combos = [{ id: gid, offerId: 'c-fam', carried: true }];
+    d.amend.origTotal = totals(d).subtotal + feeOf(d);
+    d.amend.base = amendSig(d);
+    // Salami bekommt Peperoni dazu: die Position ist berührt, die Kombi löst sich auf und passt noch.
+    if (preset === 'kombiaufgeloest') {
+      d.lines.find((l) => l.itemId === 'i23a').options = ['kaese', 'peperoni'];
+      releaseCombo(d, gid, { touched: true });
+    }
+  }
 
   if (openAtStart) {
     S.sheet = 'line';

@@ -17,7 +17,8 @@ function contactCheck(column: 'street_line' | 'postal_code' | 'city' | 'phone', 
 
 // Restaurant (Mandant). `business_day_cutoff` ist die Tagesgrenze in `timezone`: alles davor zaehlt
 // zum Vortag. Zeitraster und Hervorhebung sind Einstellungen je Restaurant, die nur der Inhaber umstellt
-// (ADR 0019); die Laufzeitrolle liest sie nur. Adresse und Telefon (Bon-Fuss) pflegt ebenfalls nur der Inhaber.
+// (ADR 0019); die Laufzeitrolle liest sie nur. Adresse und Telefon (Bon-Fuss) und die Loeschfristen pflegt ebenfalls nur
+// der Inhaber.
 export const tenants = pgTable(
   'tenants',
   {
@@ -38,6 +39,12 @@ export const tenants = pgTable(
     postalCode: text('postal_code'),
     city: text('city'),
     phone: text('phone'),
+    // Loeschfristen in Monaten (ADR 0066 Abschnitt 6): Kundeneintrag ab letzter Bestellung, Kundendaten in Bestellungen
+    // ab Bestelldatum. Nur der Inhaber aendert sie; die Durchsicht liest sie.
+    customerEntryRetentionMonths: integer('customer_entry_retention_months').notNull().default(24),
+    orderCustomerDataRetentionMonths: integer('order_customer_data_retention_months')
+      .notNull()
+      .default(24),
   },
   () => [
     check(
@@ -54,5 +61,14 @@ export const tenants = pgTable(
     contactCheck('postal_code', 20),
     contactCheck('city', 100),
     contactCheck('phone', 50),
+    // Zweites Netz hinter `RetentionMonthsSchema`: 1 bis 24 Monate.
+    check(
+      'tenants_customer_entry_retention_ck',
+      sql`customer_entry_retention_months between 1 and 24`,
+    ),
+    check(
+      'tenants_order_customer_data_retention_ck',
+      sql`order_customer_data_retention_months between 1 and 24`,
+    ),
   ],
 );

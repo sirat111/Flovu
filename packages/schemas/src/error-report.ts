@@ -10,6 +10,10 @@ export const SERVER_ERROR_KINDS = [
   'server.unexpected',
   'server.db_idle_connection',
   'server.dispatch_failed',
+  // Die taegliche Durchsicht der Loeschfristen braucht einen Menschen (ADR 0066 Abschnitt 6): Durchlauf oder Restaurant
+  // gescheitert, offene Bestellung ueber der Frist behalten, kein Restaurant gefunden oder Gefundenes nicht geloescht.
+  // Der Grund steht in `error_type`.
+  'server.retention_failed',
   'server.process_unhandled',
   // Warnungen des Tuerstehers (ADR 0061): Anfrage von einem fremden Socket, unlesbare Absender-Angabe.
   'server.proxy_rejected_socket',
