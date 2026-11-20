@@ -84,6 +84,9 @@ export function createActionsOf(input: CreateActionsInput) {
     if (draft.lines.length === 0 || input.closedReason !== null) return;
     if (input.preorderBlock !== null) {
       requestFocus({ preorder: input.preorderField === 'date' ? 'date' : 'clock' });
+    } else if (facts.comboRelease !== undefined) {
+      // Abgelehnte Kombi: dorthin, wo sie sich lösen lässt; der Grund hängt dort am Knopf.
+      requestFocus({ combo: facts.comboRelease, button: 'release' });
     } else if (facts.placeMissing) {
       input.setAddressTried(true);
       requestFocus({ address: 'place' });

@@ -61,6 +61,9 @@ export interface DraftLine {
 export interface DraftCombo {
   readonly comboId: string;
   readonly offerId: string;
+  // Name des Vorschlags beim Wählen, nur zum Anzeigen, solange der Server die Gruppe nicht nennt (etwa bei einer
+  // abgelehnten Wahl); geht nie hinaus.
+  readonly name?: string;
   // Die gebundenen Zeilen. Ihre Reihenfolge hat keine Bedeutung: Die Stellen entstehen beim Senden aufsteigend.
   readonly lineIds: readonly string[];
 }
@@ -72,6 +75,7 @@ export type ComboDropReason = 'line_removed' | 'quantity_changed';
 export interface DroppedCombo {
   readonly offerId: string;
   readonly reason: ComboDropReason;
+  readonly name?: string;
 }
 
 // Kundenangaben so, wie sie getippt sind; abgeschnitten und weggelassen wird erst im Body.
@@ -725,7 +729,7 @@ function freedGroup(
   const combo = draft.combos.find((candidate) => candidate.comboId === group.comboId);
   if (combo === undefined || !combo.lineIds.includes(lineId)) return null;
   const freed = {
-    ...dropCombo(draft, combo, { offerId: combo.offerId, reason }),
+    ...dropCombo(draft, combo, droppedOf(combo, reason)),
     nextLineNo: Math.max(draft.nextLineNo, group.nextLineNo),
   };
   const opening = openPieces(freed, lineId);
@@ -947,9 +951,17 @@ function dropCombo(draft: OrderDraft, combo: DraftCombo, dropped: DroppedCombo |
   });
 }
 
+function droppedOf(combo: DraftCombo, reason: ComboDropReason): DroppedCombo {
+  return {
+    offerId: combo.offerId,
+    reason,
+    ...(combo.name === undefined ? {} : { name: combo.name }),
+  };
+}
+
 function withoutComboOf(draft: OrderDraft, lineId: string, reason: ComboDropReason): OrderDraft {
   const combo = comboOfLine(draft, lineId);
-  return combo === null ? draft : dropCombo(draft, combo, { offerId: combo.offerId, reason });
+  return combo === null ? draft : dropCombo(draft, combo, droppedOf(combo, reason));
 }
 
 // `stale`: Der Vorschlag gehört nicht (mehr) zu diesem Stand des Zettels.
@@ -987,7 +999,8 @@ function piecesTaken(
 // beim Tippen auf „Wählen“; sonst prüfte der Vergleich nichts.
 export function chooseComboSuggestion(
   draft: OrderDraft,
-  suggestion: Pick<ComboSuggestion, 'offer_id' | 'item_indexes'>,
+  suggestion: Pick<ComboSuggestion, 'offer_id' | 'item_indexes'> &
+    Partial<Pick<ComboSuggestion, 'name'>>,
   basisKey: string,
 ): ComboPick {
   if (isLocked(draft)) return { ok: false, reason: 'locked' };
@@ -1008,7 +1021,12 @@ export function chooseComboSuggestion(
   });
   if (lines.length > MAX_ORDER_POSITIONS) return { ok: false, reason: 'position_limit' };
   const comboId = `k${draft.nextComboNo}`;
-  const combo: DraftCombo = { comboId, offerId: suggestion.offer_id, lineIds: bound };
+  const combo: DraftCombo = {
+    comboId,
+    offerId: suggestion.offer_id,
+    ...(suggestion.name === undefined ? {} : { name: suggestion.name }),
+    lineIds: bound,
+  };
   const moved = withMovedLineList(draft, lines);
   const next = withoutComboRejection({
     ...moved,

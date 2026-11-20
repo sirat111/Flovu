@@ -30,6 +30,9 @@ export type FocusTarget =
   | { readonly address: AddressErrorField }
   | { readonly preorder: PreorderField }
   | { readonly tab: DraftStep }
+  // „Kombi lösen“ einer gewählten Kombi (Kennung der Kombi) oder „Wählen“ eines Vorschlags (Schlüssel aus
+  // `suggestionRowsOf`).
+  | { readonly combo: string; readonly button: 'release' | 'pick' }
   | 'search'
   | 'ticket'
   // Summen-Knopf „Gesamtpreis ändern“ (sonst die Überschrift des Zettels).
@@ -198,13 +201,27 @@ function keyedElementOf(target: Exclude<FocusTarget, string>, focus: DraftFocus)
     return root?.querySelector<HTMLElement>(`[data-category-id="${CSS.escape(target.category)}"]`);
   }
   if ('tab' in target) return focus.tabRefs.current[target.tab];
+  if ('combo' in target) {
+    return (
+      root?.querySelector<HTMLElement>(
+        `[data-combo-${target.button}="${CSS.escape(target.combo)}"]`,
+      ) ?? focus.ticketHeadingRef.current
+    );
+  }
   if ('field' in target) {
     if (target.field === 'name') return focus.nameRef.current;
     return target.field === 'phone' ? focus.phoneRef.current : focus.noteRef.current;
   }
+  return lineElementOf(root, target.line) ?? focus.ticketHeadingRef.current;
+}
+
+// Die Mengenwahl einer Position; ein Teil einer Kombi hat keine, dann sein Knopf „Extras und Notiz“.
+function lineElementOf(root: HTMLElement | null | undefined, lineId: string): HTMLElement | null {
+  const id = CSS.escape(lineId);
   return (
-    root?.querySelector<HTMLElement>(`[data-line-id="${CSS.escape(target.line)}"]`) ??
-    focus.ticketHeadingRef.current
+    root?.querySelector<HTMLElement>(`[data-line-id="${id}"]`) ??
+    root?.querySelector<HTMLElement>(`[data-edit-line-id="${id}"]`) ??
+    null
   );
 }
 
@@ -237,12 +254,7 @@ export function useLineFocusAfterPreview(
     const { goods } = state.preview.quote;
     if (goods.ok) return;
     const line = lines[goods.item_index];
-    const group =
-      line === undefined
-        ? null
-        : rootRef.current?.querySelector<HTMLElement>(
-            `[data-line-id="${CSS.escape(line.lineId)}"]`,
-          );
+    const group = line === undefined ? null : lineElementOf(rootRef.current, line.lineId);
     group?.focus();
     // Die Refs bleiben für die Lebensdauer der Seite dieselben; Auslöser sind Vorschau und Zeilen.
   }, [state, lines, awaitLineFocusRef, rootRef]);

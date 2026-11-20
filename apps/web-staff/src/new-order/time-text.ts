@@ -28,6 +28,18 @@ export function shortDay(date: string): string {
   return `${WEEKDAYS[at.getUTCDay()] ?? ''} ${at.getUTCDate()}.${at.getUTCMonth() + 1}.`;
 }
 
+// Ausgeschrieben für eine Ansage („Donnerstag, 22. Oktober“): Ein Vorleser liest „Do 22.10.“ sonst Zeichen für Zeichen.
+const LONG_DAY = new Intl.DateTimeFormat('de-DE', {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  timeZone: 'UTC',
+});
+
+export function longDay(date: string): string {
+  return LONG_DAY.format(new Date(Date.parse(`${date}T00:00:00.000Z`)));
+}
+
 export function requestedDayName(date: string, today: string): string {
   if (date === '') return 'Kein Datum';
   const offset = Math.round(

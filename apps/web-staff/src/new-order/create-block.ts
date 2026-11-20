@@ -30,6 +30,8 @@ export const PLACE_MISSING_TEXT = 'Erst die Zone wählen: Liefergebühr und Lief
 export interface BlockReason {
   readonly shown: string;
   readonly said: string;
+  // Sperrt eine abgelehnte Kombi: die Kennung ihrer Gruppe.
+  readonly comboRelease?: string;
 }
 
 function blockOf(text: string): BlockReason {
@@ -152,6 +154,7 @@ interface BlockInput {
   readonly choiceBlock: string | null;
   readonly closedReason: string | null;
   readonly preorderBlock: string | null;
+  readonly comboBlock: { readonly comboId: string; readonly text: string } | null;
   readonly placeMissing: boolean;
   readonly unavailableLine: number | null;
   readonly unavailableName: string;
@@ -164,6 +167,9 @@ function createBlockOf(input: BlockInput): BlockReason | null {
   if (input.choiceBlock !== null) return blockOf(input.choiceBlock);
   if (input.closedReason !== null) return blockOf(input.closedReason);
   if (input.preorderBlock !== null) return blockOf(input.preorderBlock);
+  if (input.comboBlock !== null) {
+    return { ...blockOf(input.comboBlock.text), comboRelease: input.comboBlock.comboId };
+  }
   if (input.placeMissing) return blockOf(PLACE_MISSING_TEXT);
   if (input.unavailableLine !== null) {
     return blockOf(`${input.unavailableName} ist inzwischen aus. Entfernen oder ersetzen.`);
@@ -218,6 +224,8 @@ export interface CreateFactsInput {
   readonly preorderBlock: string | null;
   // Name eines Artikels der geladenen Karte zu einer Größe; `undefined`, wenn sie ihn nicht kennt.
   readonly itemNameOf: (variantId: string) => string | undefined;
+  // Eine Kombi, deren Wahl die Vorschau ablehnt (ADR 0065 Punkt 6): Mit ihr legt `createOrder` nichts an.
+  readonly rejectedCombo?: { readonly comboId: string; readonly text: string } | null;
 }
 
 // Was am Knopf „Bestellung anlegen“ steht und was ein Tipp darauf entscheidet.
@@ -227,6 +235,9 @@ export interface CreateFacts {
   readonly unavailableEntry: DraftLine | undefined;
   readonly block: BlockReason | null;
   readonly blockReason: string | null;
+  // Sperrt die abgelehnte Kombi, die Kennung ihrer Gruppe: Der Tipp führt zu ihrem „Kombi lösen“. Fehlt sie, sperrt
+  // keine Kombi.
+  readonly comboRelease?: string;
   readonly shortfall: MinimumShortfall | null;
   readonly belowMinimum: boolean;
   readonly minimumHint: string | null;
@@ -251,6 +262,7 @@ export function createFactsOf(input: CreateFactsInput): CreateFacts {
     choiceBlock: input.choiceBlock,
     closedReason: input.closedReason,
     preorderBlock: input.preorderBlock,
+    comboBlock: input.rejectedCombo ?? null,
     placeMissing,
     unavailableLine,
     unavailableName,
@@ -267,6 +279,7 @@ export function createFactsOf(input: CreateFactsInput): CreateFacts {
     unavailableEntry,
     block,
     blockReason,
+    ...(block?.comboRelease === undefined ? {} : { comboRelease: block.comboRelease }),
     shortfall,
     belowMinimum,
     minimumHint,

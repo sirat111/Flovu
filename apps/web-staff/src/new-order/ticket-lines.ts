@@ -3,7 +3,7 @@ import { choiceNamesOf, openChoiceText, shownVariantName } from './line-choices'
 import type { MenuEntry } from './menu-entries';
 import { itemLabel, type MenuState } from './MenuPanel';
 import type { OrderDraft } from './order-draft';
-import type { TicketLine } from './OrderTicket';
+import type { TicketLine } from './ticket-line';
 import { removalLabels } from './WithoutSection';
 
 // Zeilen des Bestellzettels: Name, Wahl, Weggelassenes, Extras und Notiz je Position, aus der geladenen

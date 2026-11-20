@@ -26,6 +26,7 @@ import {
 } from './order-draft';
 import { describedBy } from './described-by';
 import { StreetField, placeOf } from './StreetField';
+import { isComboError } from './ticket-combos';
 import { previewRejectionOf, type OrderPreviewState } from './use-order-preview';
 
 // Schritt „Kunde und Adresse“ bei Lieferung, Abschnitt „Adresse“ (Prototyp annahme-bestellung,
@@ -112,7 +113,9 @@ export function deliveryStatusText(preview: OrderPreviewState): string | null {
   }
   const { quote } = preview.preview;
   if (!quote.open || quote.order_type !== 'delivery') return null;
-  const rejection = previewRejectionOf(preview.preview);
+  const raw = previewRejectionOf(preview.preview);
+  // Eine abgelehnte Kombi sagt die Seite mit ihrem Namen an; Zone und Summe stehen ohne Kombi da.
+  const rejection = raw !== null && isComboError(raw) ? null : raw;
   if (isAwaitingPlace(quote.delivery)) {
     return rejection === null ? FEE_FOLLOWS_TEXT : rejectionText(rejection);
   }

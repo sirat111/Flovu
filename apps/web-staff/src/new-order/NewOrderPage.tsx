@@ -23,8 +23,7 @@ import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
 import { INVISIBLE_CHAR_TEXT } from '../orders/format';
 import { toLoadFailure } from '../today/load-failure';
 import type { MenuState } from './MenuPanel';
-import { EXTRAS_LIMIT_TEXT } from './PositionSheet';
-import { REMOVALS_LIMIT_TEXT } from './WithoutSection';
+import { LIMIT_TEXT } from './limit-text';
 import { usePositionSheet } from './use-position-sheet';
 import { usePhoneSuggestion } from './use-remembered-customer';
 import {
@@ -64,6 +63,7 @@ import {
 } from './opening-text';
 import { choiceBlockText } from './line-choices';
 import { timeTextsOf, todayIn, whenOf } from './time-text';
+import { useTicketCombos } from './use-ticket-combos';
 import {
   changeQuantity,
   chooseWhen,
@@ -141,15 +141,7 @@ import {
 // das noch nicht bekannt, weil keine Vorschau hinausgeht. Kein Inhalt, auch kein Suchbegriff, geht in
 // Adresse, Konsole oder Browser-Speicher (Regel 8).
 
-export const LIMIT_TEXT: Readonly<Record<DraftEditFailure, string>> = {
-  position_limit: `Höchstens ${MAX_ORDER_POSITIONS} Positionen je Bestellung.`,
-  quantity_limit: `Menge höchstens ${MAX_POSITION_QUANTITY} je Position.`,
-  option_limit: EXTRAS_LIMIT_TEXT,
-  removal_limit: REMOVALS_LIMIT_TEXT,
-  unknown_line: 'Diese Position steht nicht mehr auf dem Zettel.',
-  field_limit: 'Zu lang für dieses Feld.',
-  locked: 'Die Bestellung ist abgeschickt; der Zettel ist bis zum Ergebnis gesperrt.',
-};
+export { LIMIT_TEXT };
 
 // Meldung an den Adressfeldern: nach einem Versuch anzulegen am leeren Ort; nach einer Ablehnung am
 // Ort, wenn sie am Ort hing, sonst je beanstandetem Pfad, nie mit einem Wert.
@@ -225,7 +217,7 @@ function rejectionReason(rejection: DraftRejection, preorder: boolean): string {
       return 'bei einer Position fehlt die Wahl. Position antippen und wählen.';
     case 'choice_conflict':
       return 'bei einer Position sind zwei Wahlen aus einer Gruppe. Position antippen und eine wählen.';
-    // Eine gewählte Kombi passt nicht (ADR 0065 Punkt 6); ein Text für alle Gründe.
+    // Eine gewählte Kombi passt nicht (ADR 0065 Punkt 6); den Grund nennt die Gruppe am Zettel.
     case 'combo_not_allowed':
     case 'combo_not_found':
     case 'combo_not_valid_today':
@@ -237,7 +229,7 @@ function rejectionReason(rejection: DraftRejection, preorder: boolean): string {
     case 'combo_mismatch':
     case 'combo_not_cheaper':
     case 'combo_over_limit':
-      return 'die gewählte Kombi passt so nicht. Kombi abwählen, dann erneut anlegen.';
+      return 'die gewählte Kombi gilt so nicht. Anpassen oder „Kombi lösen“, dann erneut anlegen.';
     case 'forbidden_origin':
       return 'die Anfrage kam nicht von dieser Seite. Seite neu laden, dann erneut anlegen.';
     case 'unknown':
@@ -639,6 +631,8 @@ function DraftPage({
   // Einmal abgeleitet: Zeilen der Rechnung nur, wenn sie zum Zettel passen — für Namen und Beträge.
   const serverLines = matchingServerLines(preview.state, draft);
   const { labelOf, lines } = ticketLinesOf(draft, entries, serverLines, menu.state);
+  const comboFacts = { draft, preview, serverLines, entries, when, today, sheetOpen };
+  const combos = useTicketCombos(comboFacts, { onDraftChange, setSaid, focus: draftFocus });
 
   const apply = (edit: DraftEdit): OrderDraft | null => {
     if (!edit.ok) {
@@ -866,6 +860,7 @@ function DraftPage({
     closedReason,
     preorderBlock,
     itemNameOf: (variantId) => entries.get(variantId)?.item.name,
+    rejectedCombo: combos.rejectedCombo,
   });
   const { placeMissing, nameExpected, missing } = createFacts;
 
@@ -1148,6 +1143,7 @@ function DraftPage({
             step === 'customer' ? 'Noch leer. Unter „1 Artikel“ aufnehmen.' : EMPTY_ITEMS_TEXT
           }
           actions={actions}
+          combos={combos.ticket}
         />
       </div>
       <DraftSheets
@@ -1158,6 +1154,7 @@ function DraftPage({
         notice={notice}
         menuItems={menuItems}
         pieces={{ group: sheetGroup, line: sheetLine, entry: sheetEntry, handlers: positionSheet }}
+        pieceCombo={combos.sheetComboOf(sheetGroup)}
         manualTotal={manualTotal}
         createSheetActionsOf={sheetActionsOf}
         setSheet={setSheet}
