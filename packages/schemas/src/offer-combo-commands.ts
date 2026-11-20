@@ -3,12 +3,12 @@ import { ActorSchema } from './actor.js';
 import { IdempotencyKeySchema } from './idempotency-key.js';
 import { MAX_MENU_OPTION_NAME_LENGTH } from './menu-option-commands.js';
 import {
+  ComboComponentIndexSchema,
   IncludedToppingNameSchema,
   MAX_COMBO_PIECES,
   normalizeToppingName,
 } from './offer-combo.js';
 import {
-  MAX_OFFER_ENTRIES,
   OfferCreatedPayloadSchema,
   OfferEntryPayloadSchema,
   OfferInputNameSchema,
@@ -17,6 +17,7 @@ import {
   OfferUpdatedPayloadSchema,
 } from './offer-commands.js';
 import { OfferKindSchema, OfferOrderTypesSchema, OfferWeekdaysSchema } from './offer.js';
+import { StoredIdSchema } from './http/read-shared.js';
 import { CONTROL_OR_FORMAT } from './text-rules.js';
 import { UserRoleSchema } from './user-role.js';
 
@@ -27,6 +28,8 @@ import { UserRoleSchema } from './user-role.js';
 
 // Mehr inklusive Belaege je Stueck hat keine Pizza; die Grenze haelt die Eingabe klein.
 export const MAX_INCLUDED_TOPPINGS = 20;
+// Mehr Belag-Namen je Bestandteil hat keine Karte; die Grenze haelt Eingabe und Pruefsumme klein.
+export const MAX_INCLUDED_TOPPING_NAMES = 50;
 
 // Ein inklusiver Belag verweist ueber den Namen auf ein Extra der Karte, darum dieselbe Laenge wie dessen Name. Gespeichert
 // wird die Form, in der die Rechnung vergleicht (`normalizeToppingName`); ein Name, der danach leer ist oder Steuer- und
@@ -45,7 +48,10 @@ export const ComboComponentInputSchema = z
   .object({
     quantity: z.number().int().min(1).max(MAX_COMBO_PIECES),
     included_topping_count: z.number().int().min(0).max(MAX_INCLUDED_TOPPINGS),
-    included_toppings: z.array(ComboToppingInputNameSchema).max(MAX_OFFER_ENTRIES).readonly(),
+    included_toppings: z
+      .array(ComboToppingInputNameSchema)
+      .max(MAX_INCLUDED_TOPPING_NAMES)
+      .readonly(),
     selection: OfferSelectionSchema,
   })
   .strict();
@@ -60,21 +66,31 @@ const ComboComponentsInputSchema = z
   .max(MAX_COMBO_PIECES)
   .readonly();
 
+const ComboFields = {
+  name: OfferInputNameSchema,
+  price_cents: OfferPriceSchema,
+  weekdays: OfferWeekdaysSchema,
+  holidays: z.boolean().optional(),
+  order_types: OfferOrderTypesSchema,
+  active: z.boolean(),
+  components: ComboComponentsInputSchema,
+} as const;
+
 export const CreateComboOfferInputSchema = z
   .object({
     role: UserRoleSchema,
     actor: ActorSchema,
-    name: OfferInputNameSchema,
-    price_cents: OfferPriceSchema,
-    weekdays: OfferWeekdaysSchema,
-    holidays: z.boolean().optional(),
-    order_types: OfferOrderTypesSchema,
-    active: z.boolean(),
-    components: ComboComponentsInputSchema,
+    ...ComboFields,
     idempotency_key: IdempotencyKeySchema.optional(),
   })
   .strict();
 export type CreateComboOfferInput = z.infer<typeof CreateComboOfferInputSchema>;
+
+// Route-Body: Anlegen verlangt den Schluessel, eine verlorene Antwort darf beim Wiederholen keine zweite Kombi anlegen.
+export const CreateComboOfferBodySchema = z
+  .object({ ...ComboFields, idempotency_key: IdempotencyKeySchema })
+  .strict();
+export type CreateComboOfferBody = z.infer<typeof CreateComboOfferBodySchema>;
 
 // Aendern: jedes Feld optional, mit denselben Regeln wie beim Anlegen. `components` ersetzt alle Bestandteile als
 // Ganzes, in der neuen Reihenfolge; die alten werden archiviert, nicht ueberschrieben. Ein- und Ausschalten laeuft wie
@@ -90,6 +106,12 @@ const ComboChangeShape = {
 
 const COMBO_CHANGE_FIELDS: readonly string[] = Object.keys(ComboChangeShape);
 
+const changesSomething = (change: Readonly<Record<string, unknown>>): boolean =>
+  Object.entries(change).some(
+    ([field, value]) => COMBO_CHANGE_FIELDS.includes(field) && value !== undefined,
+  );
+const COMBO_CHANGE_REQUIRED = { message: 'at least one value of the combo is required' };
+
 export const UpdateComboOfferInputSchema = z
   .object({
     role: UserRoleSchema,
@@ -99,14 +121,67 @@ export const UpdateComboOfferInputSchema = z
     idempotency_key: IdempotencyKeySchema.optional(),
   })
   .strict()
-  .refine(
-    (change) =>
-      Object.entries(change).some(
-        ([field, value]) => COMBO_CHANGE_FIELDS.includes(field) && value !== undefined,
-      ),
-    { message: 'at least one value of the combo is required' },
-  );
+  .refine(changesSomething, COMBO_CHANGE_REQUIRED);
 export type UpdateComboOfferInput = z.infer<typeof UpdateComboOfferInputSchema>;
+
+// Route-Body: Die ID kommt aus dem Pfad. Der Schluessel ist Pflicht: Eine verlorene Antwort darf beim Wiederholen
+// nicht als andere Aenderung gelten.
+export const UpdateComboOfferBodySchema = z
+  .object({ ...ComboChangeShape, idempotency_key: IdempotencyKeySchema })
+  .strict()
+  .refine(changesSomething, COMBO_CHANGE_REQUIRED);
+export type UpdateComboOfferBody = z.infer<typeof UpdateComboOfferBodySchema>;
+
+// --- Antworten der Routen -------------------------------------------------------------------------------------------
+// Erfolg wie beim Tagespreis (`CreateOfferResponseSchema`, `OfferCommandResponseSchema`). Fachliche Ablehnungen (409),
+// nur Codes, Stellen und IDs, eigens fuer die Kombi gelistet: Eine Ablehnung, die einen Bestandteil betrifft, nennt
+// seine Stelle in der Eingabe (ab 0), eine Regelverletzung der Auswahl dazu die betroffenen Gerichte. Wiederholung und
+// `request_in_progress` wie beim Tagespreis.
+export const ComboRejectionResponseSchema = z.union([
+  z
+    .object({
+      ok: z.literal(false),
+      error: z.enum([
+        // Weder Wochentag noch Feiertag, beim Anlegen oder nach dem Aendern.
+        'no_days',
+        'no_components',
+        // Mehr Stuecke als `MAX_COMBO_PIECES`.
+        'too_many_pieces',
+        'idempotency_key_reused',
+        'request_in_progress',
+      ]),
+    })
+    .strict(),
+  z
+    .object({
+      ok: z.literal(false),
+      error: z.enum([
+        // Liste ohne Gericht.
+        'no_items',
+        // Derselbe Belag-Name zweimal, auch anders geschrieben.
+        'topping_duplicate',
+        // Inklusive Belaege ohne einen Belag-Namen.
+        'toppings_missing',
+      ]),
+      component_index: ComboComponentIndexSchema,
+    })
+    .strict(),
+  z
+    .object({
+      ok: z.literal(false),
+      error: z.enum([
+        'size_not_in_category',
+        'size_not_priced',
+        'exclude_outside_category',
+        'overlapping_sizes',
+        'item_duplicate',
+      ]),
+      component_index: ComboComponentIndexSchema,
+      item_ids: z.array(StoredIdSchema).readonly(),
+    })
+    .strict(),
+]);
+export type ComboRejectionResponse = z.infer<typeof ComboRejectionResponseSchema>;
 
 // --- Ereignisse -----------------------------------------------------------------------------------------------------
 // Dieselben Arten wie beim Tagespreis (`menu_offer.created`, `menu_offer.updated`), unterschieden durch `kind`. Nur IDs

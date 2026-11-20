@@ -116,7 +116,9 @@ export type SelectionDraftResult =
   | { readonly ok: false; readonly error: 'no_items' }
   | EntriesRejection;
 
-export function selectionDraftOf(selection: OfferDraftInput['selection']): SelectionDraftResult {
+// Die Auswahl der Eingabe in der gespeicherten Form, ohne Regelpruefung: IDs klein, Eintraege sortiert. Auch die
+// Belaege zur Auswahl eines noch nicht gespeicherten Kombi-Bestandteils lesen sie so (`readSelectionToppings`).
+export function selectionShapeOf(selection: OfferDraftInput['selection']): SelectionDraft {
   const entries: OfferDraftEntry[] =
     selection.mode === 'category'
       ? selection.excluded_item_ids.map((id) => ({
@@ -129,23 +131,22 @@ export function selectionDraftOf(selection: OfferDraftInput['selection']): Selec
           size_id: entry.size_id === null ? null : lower(entry.size_id),
           role: 'include',
         }));
-  if (selection.mode === 'items' && entries.length === 0) return { ok: false, error: 'no_items' };
-  entries.sort(compareEntries);
-
-  const rejection = itemsRejectionOf(entries);
-  if (rejection !== null) return rejection;
-
   return {
-    ok: true,
-    selection: {
-      category_id: selection.mode === 'category' ? lower(selection.category_id) : null,
-      size_id:
-        selection.mode === 'category' && selection.size_id !== null
-          ? lower(selection.size_id)
-          : null,
-      entries,
-    },
+    category_id: selection.mode === 'category' ? lower(selection.category_id) : null,
+    size_id:
+      selection.mode === 'category' && selection.size_id !== null ? lower(selection.size_id) : null,
+    entries: entries.sort(compareEntries),
   };
+}
+
+export function selectionDraftOf(selection: OfferDraftInput['selection']): SelectionDraftResult {
+  const shape = selectionShapeOf(selection);
+  if (selection.mode === 'items' && shape.entries.length === 0) {
+    return { ok: false, error: 'no_items' };
+  }
+  const rejection = itemsRejectionOf(shape.entries);
+  if (rejection !== null) return rejection;
+  return { ok: true, selection: shape };
 }
 
 export function offerDraftOf(input: OfferDraftInput): OfferDraftResult {

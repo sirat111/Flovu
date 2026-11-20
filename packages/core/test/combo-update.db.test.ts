@@ -530,6 +530,22 @@ describe('updateComboOffer', () => {
       ).toEqual({ ok: false, error: 'idempotency_key_reused' });
     });
 
+    it('the same topping names written differently are a repetition: first answer, nothing written again', async () => {
+      const { shop, offerId } = await shopWithCombo('Kombi Ändern Schlüssel Schreibweise');
+      const input = change(offerId, {
+        components: [twoPizzas(shop, { included_toppings: ['Oliven', 'Pilze'] })],
+      });
+      expect(await update(shop, input)).toEqual({ ok: true, changed: true });
+      const after = await comboFootprint(reader, shop.tenantId);
+      expect(
+        await update(shop, {
+          ...input,
+          components: [twoPizzas(shop, { included_toppings: ['  pilze', 'OLIVEN '] })],
+        }),
+      ).toEqual({ ok: true, changed: true });
+      expect(await comboFootprint(reader, shop.tenantId)).toEqual(after);
+    });
+
     it('the key with another content is refused', async () => {
       const { shop, offerId } = await shopWithCombo('Kombi Ändern Schlüssel');
       const input = change(offerId, { price_cents: 2500 });
