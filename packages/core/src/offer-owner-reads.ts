@@ -109,7 +109,16 @@ function compareDishes(a: DishOfTarget, b: DishOfTarget): number {
   );
 }
 
-function compareEntries(a: OwnerOfferEntryRow, b: OwnerOfferEntryRow): number {
+// Ein Eintrag ohne Bezug zu seinem Angebot: dieselbe Form hat ein Eintrag eines Kombi-Bestandteils.
+type EntryRef = Omit<OwnerOfferEntryRow, 'offer_id'>;
+
+// Was ein Angebot oder ein Kombi-Bestandteil an Kategorie und Groesse nennt.
+type SelectionRef = Pick<
+  OwnerOfferRow,
+  'category_id' | 'size_id' | 'category_name' | 'category_archived' | 'size_name' | 'size_archived'
+>;
+
+export function compareEntries(a: EntryRef, b: EntryRef): number {
   return (
     byCodeUnit(textOf(a.item_name), textOf(b.item_name)) ||
     byCodeUnit(a.item_id, b.item_id) ||
@@ -173,11 +182,15 @@ function coverageOf(rule: DailyPriceOffer, targets: readonly OwnerOfferTarget[])
   return { matched, notCheaper, anyCheaper };
 }
 
-function referenceProblems(
-  row: OwnerOfferRow,
-  entries: readonly OwnerOfferEntryRow[],
-): OwnerOfferProblem[] {
-  const problems: OwnerOfferProblem[] = [];
+// Auch fuer Kombi-Bestandteile (combo-owner-reads.ts): dieselben Verweise, dieselben Arten.
+export function referenceProblems(
+  row: SelectionRef,
+  entries: readonly EntryRef[],
+): Extract<
+  OwnerOfferProblem,
+  'category_archived' | 'size_archived' | 'item_archived' | 'size_not_in_item_category'
+>[] {
+  const problems: ReturnType<typeof referenceProblems> = [];
   if (row.category_id !== null && row.category_archived === true) {
     problems.push('category_archived');
   }
@@ -197,7 +210,7 @@ function referenceProblems(
   return problems;
 }
 
-function selectionOf(row: OwnerOfferRow): unknown {
+export function selectionOf(row: SelectionRef): unknown {
   if (row.category_id === null) return { mode: 'items' };
   return {
     mode: 'category',
@@ -209,7 +222,7 @@ function selectionOf(row: OwnerOfferRow): unknown {
   };
 }
 
-function entryOf(e: OwnerOfferEntryRow): unknown {
+export function entryOf(e: EntryRef): unknown {
   return {
     item: {
       id: e.item_id,
@@ -244,11 +257,12 @@ function appliesOn(check: RuleCheck, today: OfferDate): boolean {
   return check.ok && validOnDay(check.rule, today);
 }
 
-// Ein Angebot nur fuer Feiertage gilt an keinem Tag mehr, wenn ab heute keiner eingetragen ist.
-function waitsForHoliday(check: RuleCheck, upcoming: readonly OwnerOfferHoliday[]): boolean {
-  return (
-    check.ok && check.rule.weekdays.length === 0 && check.rule.holidays && upcoming.length === 0
-  );
+// Ein Angebot nur fuer Feiertage gilt an keinem Tag mehr, wenn ab heute keiner eingetragen ist. Auch fuer Kombis.
+export function waitsForHoliday(
+  rule: Pick<DailyPriceOffer, 'weekdays' | 'holidays'>,
+  upcoming: readonly OwnerOfferHoliday[],
+): boolean {
+  return rule.weekdays.length === 0 && rule.holidays && upcoming.length === 0;
 }
 
 // Der laufende Geschaeftstag des Restaurants (ADR 0065 Punkt 5) und die Feiertage ab ihm, nach Datum.
@@ -266,6 +280,14 @@ function addNew(issues: FieldIssue[], more: readonly FieldIssue[]): void {
   }
 }
 
+// Der Geschaeftstag mit seinem Feiertags-Eintrag, wie `validOnDay` ihn prueft.
+export function todayOf(day: OwnerOffersDay): OfferDate {
+  return {
+    business_date: day.business_date,
+    is_holiday: day.upcoming_holidays.some((h) => h.holiday_date === day.business_date),
+  };
+}
+
 export function ownerOffersOf(
   offers: readonly OwnerOfferRow[],
   entries: readonly OwnerOfferEntryRow[],
@@ -273,10 +295,7 @@ export function ownerOffersOf(
   day: OwnerOffersDay,
   options: ReadOwnerOffersOptions = {},
 ): OwnerOffersResponse {
-  const today: OfferDate = {
-    business_date: day.business_date,
-    is_holiday: day.upcoming_holidays.some((h) => h.holiday_date === day.business_date),
-  };
+  const today = todayOf(day);
   const dishes = new Map<string, DishOfTarget>();
   for (const target of targets) {
     dishes.set(target.item_id, {
@@ -308,7 +327,9 @@ export function ownerOffersOf(
     const issues: FieldIssue[] = check.ok ? [] : [...check.issues];
     const effect = effectProblem(check.ok, matched.size, anyCheaper, problems);
     if (effect !== undefined) problems.add(effect);
-    if (waitsForHoliday(check, day.upcoming_holidays)) problems.add('no_upcoming_holiday');
+    if (check.ok && waitsForHoliday(check.rule, day.upcoming_holidays)) {
+      problems.add('no_upcoming_holiday');
+    }
 
     const checked = OwnerOfferSchema.safeParse({
       id: row.id,
@@ -354,7 +375,8 @@ type TenantDay = { timezone: string; business_day_cutoff: string; holidays: unkn
 
 // Geschaeftstag und kommende Feiertage in einer Abfrage. Die Feiertage kommen als JSON und werden mit dem Schema der
 // Antwort geprueft; eine Zeile, die es nicht besteht, ist ein Fehler der Datenbank, kein Pflegefehler.
-async function ownerOffersDay(tx: Tx, now: Date): Promise<OwnerOffersDay> {
+// Auch fuer die Kombis der Inhaber-Seite (combo-owner-reads.ts).
+export async function ownerOffersDay(tx: Tx, now: Date): Promise<OwnerOffersDay> {
   const res = await tx.execute<TenantDay>(sql`
     select t.timezone, t.business_day_cutoff,
            coalesce(

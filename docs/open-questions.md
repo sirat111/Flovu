@@ -1,6 +1,6 @@
 # Offene Fragen [OFFEN]
 
-Stand: 2026-11-19 · Gepflegt vom Agenten `doc-updater`. (Die Verlaufs-Historie trägt Git.)
+Stand: 2026-11-20 · Gepflegt vom Agenten `doc-updater`. (Die Verlaufs-Historie trägt Git.)
 
 Regel: **Nicht raten.** So bauen, dass beide Antworten möglich bleiben, und Sirat fragen.
 
@@ -198,12 +198,6 @@ Das Event-Log trägt seit AP-018 auch Ereignisse **ohne Bestellbezug** (`menu_it
 **Beide Wege offen halten:** `is_test` als Eingabefeld von `createOrder`, Default `false`; fiskalische Behandlung bleibt Q2/S2.
 **Wer:** Entwicklung, mit der **Onboarding-Scheibe** (FA-20).
 
-### Q45 · Löschweg Klasse a und Betroffenenrechte als eigene Scheibe
-`order_customer_details` (Klasse a) wird getrennt angelegt, aber der **Löschweg** (ganze Zeile entfernen, Beleg bleibt) und die **Betroffenenrechte** (Auskunft, Löschung per Rufnummer, auch über `known_delivery_places`/`customers`) sind noch nicht gebaut. Der Löschweg darf nicht nur an der Rufnummer ansetzen (AP-023: Lieferadresse ohne Rufnummer); Positionsnotizen (`order_item_notes`) mit aufnehmen (Löschung über alle Fassungen). Löschkonzept und Löschjob müssen Sicherungen einbeziehen; um Löschanfragen nach einem Rückspielen nachzuholen, braucht es ein personenfreies Löschregister (Q87).
-**Im Bau: AP-088 mit AP-080.**
-**Beide Wege offen halten:** Löschung tabellen-/regelscharf (Klasse a), Beleg (b) bleibt; Fristen als Einstellung.
-**Wer:** Entwicklung / `architect` / Sirat; Fristen Q10.
-
 ### Q46 · Zählt der Zonenbezug im 10-Jahres-Beleg als Personenbezug?
 Eine Lieferbestellung trägt `orders.delivery_zone_id` (Klasse b, 10 Jahre). Nach Löschung der Kundendaten bleibt der Zonenbezug am Beleg. Umfasst eine Zone **nur eine einzige PLZ**, grenzt er den Lieferort so eng ein, dass er faktisch wieder auf einen kleinen Personenkreis zeigen könnte. Ist er dann noch personenbezugsfrei, oder muss er bei der Kundenlöschung entfernt/vergröbert werden?
 **Beide Wege offen halten:** `delivery_zone_id` ist nullable (Q22-Pfad); ein späterer Löschweg könnte ihn mitnehmen, ohne den Beleg zu brechen.
@@ -292,15 +286,6 @@ Referenz-Screen und Design-System „Fokus" sind gegen Prüfwerkzeuge und WCAG A
 **Beide Wege offen halten:** Maße und Farben über die Tokens justierbar.
 **Wer:** Sirat, beim Piloten (mit Q53).
 
-### Q62 · Handannahme-Prototyp (AP-039): offene Produktregeln vor dem Code-AP
-Beim Durchgehen des Annahme-Prototyps ([AP-039](arbeitspakete/AP-039-prototyp-bestellung-von-hand.md)) hat Sirat Punkte nur als Annahme gebaut; sie müssen vor dem jeweiligen Code-AP entschieden werden (Kern: Preisrechnung, `createOrder`). Entschiedenes steht in [FA-05](konzept/anwendungsfaelle/FA-05-annahme-von-hand.md).
-**Entschieden und gebaut** (Einzelheiten in den ADRs): Name nur Hinweis ([ADR 0040](decisions/0040-quoteorder-eine-rechnung.md)), Gesamtpreis von Hand ([ADR 0046](decisions/0046-gesamtpreis-von-hand.md)/[ADR 0048](decisions/0048-preis-ausnahme-merkmal-im-anlege-ereignis.md); Steuerfolge → Q82), weiche Adressfelder ([ADR 0040](decisions/0040-quoteorder-eine-rechnung.md)/[ADR 0022](decisions/0022-bestellung-aendern-fassungen-spaltengrant.md)), Preisregel „Ohne“ ([ADR 0049](decisions/0049-ohne-zutaten-ausgleich.md)).
-**Offen:**
-- **Übersteuern des Annahmestopps bei „keine Lieferung mehr":** FA-05 1d nennt bisher nur „gar nichts mehr" als warnend-übersteuerbar. Annahme: auch bei „keine Lieferung mehr" nur gewarnt und übersteuerbar (protokolliert). Gilt das? (Backend fehlt: FA-23.)
-- **„Adresse merken?" nach Übernahme eines gemerkten Kunden:** Annahme: steht auf **Ja**, umstellbar; Nein lässt ihn unverändert. Gilt das? (FA-02; Bau in AP-080.)
-**Beide Wege offen halten:** Annahmestopp-Übersteuern und Ausgleichsregel als additive Kern-Regeln, nicht in der Oberfläche verdrahten.
-**Wer:** Sirat (Produktregeln), mit `architect` für die Backend-Folgen, beim jeweiligen Code-AP.
-
 ### Q63 · Aktualisierung der Annahme-App auf dauerhaft laufenden Tablets — **dringend vor dem Piloten**
 Die Annahme-App (`apps/web-staff`) ist eine PWA mit Service Worker (AP-061, [ADR 0034](decisions/0034-werkzeugkette-web-staff-importregel-oberflaechen.md)), der eine neue Fassung erst übernimmt, wenn alle Fenster geschlossen wurden. Auf einem dauerhaft laufenden Tablet (Q53) bliebe die alte Fassung beliebig lange aktiv. Mehrfach eingetreten (AP-064/066/072/070): nach einem Neubau lieferte Chrome weiter die alte Fassung, bis hart neu geladen bzw. alle Tabs geschlossen; zusätzlich merkt sich der Server die ausgelieferten Dateinamen beim Start. Workaround in `docs/entwicklung.md` (Abschnitt 5).
 **Technische Ursache:** `sw.js` ruft `skipWaiting` nur auf eine `SKIP_WAITING`-Nachricht, die `register.ts` nie sendet; die neue Fassung bleibt „wartend", bis **alle** Fenster geschlossen sind — bei der **installierten App** (Q78): aus der Übersicht der letzten Apps wegwischen, nicht Zurück/Home. Der Asset-Hash im Serverlog belegt nur das Vorabladen, **nicht**, dass die App die neue Fassung zeigt — **kein** Nachweis; nötig ist eine sichtbare Fassungskennung oder die Update-Strategie selbst.
@@ -332,11 +317,6 @@ Ein Tablet mit gesperrtem/unbekanntem Geräte-Code zeigt nur die Hinweisfläche 
 `order_counters` vergibt je Restaurant **eine** fortlaufende, nie zurückgesetzte Nummer; nach einem Jahr vier- bis fünfstellig. Restaurants kennen eher „die 12 von heute". Gleichzeitige Bestellungen bekommen sicher verschiedene Nummern (Zeilensperre, Unique `(tenant_id, order_number)`). Das Konzept legt nur „je Restaurant eindeutig" fest (K5, DB 1.2). **Zu klären:** täglich (je `business_date`) ab 1? Dann: Zähler je (Restaurant, Geschäftstag), Eindeutigkeit auf (Restaurant, Geschäftstag, Nummer), Datum bei Rückfragen zu gestern anzeigen; Vorbestellungen zählen zum Geschäftstag der Fälligkeit. Nachvollziehbarkeit bleibt über UUID und Ereignis-Protokoll.
 **Beide Wege offen halten:** Die angezeigte Nummer nirgends als technischen Schlüssel (heute `orders.id`, `?order=<uuid>`); keine Abhängigkeit auf global fortlaufende Nummern.
 **Wer:** Sirat (Produkt), gern nach Rücksprache mit dem Piloten; kleine Scheibe vor der Pilot-Vorführung.
-
-### Q70 · Rufnummern sind nicht normalisiert (kein E.164), obwohl Datenwörterbuch und Skill es verlangen
-`order_customer_details.contact_phone` ist Freitext „wie eingegeben", Datenwörterbuch und Skill `fluvo-compliance` setzen **E.164** voraus. Für die Suche nach dem Rufnummern-Ende (AP-072) umgangen (Vergleich nur über Ziffern). Für **Auskunft/Löschung per Rufnummer** (Q10) bleibt die Lücke: „030 …" und „+49 30 …" passen nicht zusammen, eine Anfrage übersähe Datensätze. **Zu klären:** Normalisierung beim Anlegen (E.164 in eigener Spalte oder als Ersatz), Rückfall bei nicht parsebaren Eingaben (Voice liefert Freitext), ob Altdaten nachgezogen werden.
-**Beide Wege offen halten:** Keine zweite Rufnummern-Spalte und keinen Index mit Personenbezug anlegen, bevor entschieden ist; Suchen nur über die Ziffernfolge innerhalb einer fachlichen Vorauswahl (Geschäftstag), keine Suche über alle Zeiträume ([ADR 0038](decisions/0038-suche-mit-personendaten-nur-post-body.md)).
-**Wer:** `architect` + `compliance-guard` als Vorlage, Sirat entscheidet — **vor der Privacy-Scheibe**.
 
 ### Q71 · Reichweite von AI Act Art. 50: Müssen KI-Bestellungen auch gegenüber Personal und auf Bons gekennzeichnet sein?
 Die Annahme-App zeigt KI-Bestellungen mit der Marke „· KI" (freiwillig, Quittierpflicht). Die Offenlegungspflicht nach Art. 50 Abs. 1 gegenüber dem **Anrufer** erfüllt die Voice-Kette (fester erster Satz, Skill `fluvo-voice`). Offen: ob Belege, Bons oder die Anzeige fürs Personal eine Kennzeichnung brauchen.
@@ -417,11 +397,6 @@ Seit AP-084 ([ADR 0040](decisions/0040-quoteorder-eine-rechnung.md), Nachtrag 20
 **Beide Wege offen halten:** „Geschlossen" sperrt heute hart; so bauen, dass eine protokollierte Ausnahme additiv ergänzbar bleibt. Die KI-Regel bleibt beim deterministischen Code (nicht beim LLM).
 **Wer:** Sirat (Produktregel/Platzierung); KI-Teil mit der Voice-Scheibe und AP-001 (Q15).
 
-### Q84 · Gelöschte Kundendaten sehen aus wie ein kaputter Beleg
-[ADR 0016](decisions/0016-drei-datenklassen.md) Punkt 3 löscht die Zeile mit den Kundendaten hart, der Beleg bleibt. Seit AP-078 (Nachtrag in ADR 0040) gilt eine Lieferung ohne PLZ oder ohne Kundenzeile als kaputt. Eine gelöschte Lieferung erschiene dann in der Annahme als „Eine Bestellung kann nicht angezeigt werden – Inhaber verständigen.“ und beim Inhaber als unvollständig gespeichert, mit Warnung im Log, und ihr Detail antwortete dauerhaft mit einem Fehler. Heute tritt das nicht auf, weil der Löschweg noch nicht gebaut ist. Betroffen ist auch die Lese-Ansicht des Inhabers (`GET /api/owner-log/orders/:id`), die dasselbe Detail liest.
-**Beide Wege offen halten:** Der Löschweg muss „gelöscht" von „kaputt" unterscheiden können (eigenes Merkmal oder Eintrag im Ereignis-Log). Gehört in die Scheibe zum Löschweg (Q10/Q45), nicht in AP-078.
-**Wer:** `architect` beim Bau des Löschwegs; Sirat nur, falls die Anzeige für den Inhaber eine Produktfrage wird.
-
 ### Q85 · Telefon-KI am bekannten Lieferort: ohne Adresse oder volle Adresse?
 [FA-24](konzept/anwendungsfaelle/FA-24-bekannte-lieferorte.md) sagt: Nennt der Anrufer einen bekannten Ort, übernimmt die KI die Zone und braucht „keine Adresse". [ADR 0040](decisions/0040-quoteorder-eine-rechnung.md) (Nachtrag 2026-11-04) und AP-078 verlangen von der KI die volle Adresse; `createOrder` lehnt eine Lücke von jedem Akteur außer einer Person ab. Heute nicht erreichbar (kein KI-Eingang), aber der Bau stößt darauf. Die Regel prüft, ob ein Wert da ist, nicht ob er stimmt (`street: '-'` besteht sie) — das muss der KI-Eingang selbst prüfen; bei einer Person sind solche Werte erlaubt.
 **Beide Wege offen halten:** Die Akteur-Regel sitzt an einer Stelle im Schema. Eine Ausnahme für bekannte Orte käme dort dazu, ohne die Rechnung zu berühren.
@@ -461,3 +436,24 @@ Dazu: Verteilmethode je Beleg vermerken?
 ### Q92 · Kartenpreis neben dem Angebotspreis: Preisangabenrecht (Anwalt)
 Bon, Bestellzettel und Detail nennen beim Tagespreis den Kartenpreis je Stück als Hinweis. **Offen:** Ist das eine Preisermäßigung mit Pflicht zum niedrigsten Preis der letzten 30 Tage, gilt das im Liefergeschäft mit Speisen, und was gilt, wenn der Hinweis später auf Website oder Karte steht? fluvo verhindert nicht, dass der Inhaber den Kartenpreis kurz vor einem Angebot anhebt.
 **Wer:** Sirat fragt den Anwalt; `compliance-guard`.
+
+### Q93 · Ortsvorwahl je Restaurant für den Rufnummern-Abgleich
+Die Annahme tippt die Rufnummer ohne Ortsvorwahl, das KI-Telefon liefert die volle Nummer. Ohne eine Einstellung „Ortsvorwahl je Restaurant" finden „030 23125 077" und „23125 077" über den Ziffernschlüssel (`phone_key`) nicht zusammen, und ein gemerkter Kunde wird nicht erkannt. Vor dem KI-Telefon zu klären und einzubauen.
+**Wer:** Sirat.
+
+### Q94 · Name und Anschrift bei Rechnungen über 250 € im Beleg behalten?
+Müssen Name und Anschrift des Kunden bei Rechnungen über 250 € (Pflichtangaben einer Rechnung) im Beleg erhalten bleiben? Heute löscht die Löschfrist die Kundendaten mit — auch für solche Belege.
+**Wer:** Steuerberaterin; Sirat leitet weiter.
+
+### Q95 · Bekannte Lieferorte (FA-24) in den Löschweg aufnehmen
+`known_delivery_places` tragen Personenbezug (Name, Fahrer-Hinweis, Adresse) ohne Rufnummer. Sobald sie gebaut werden, muss der Löschweg (`eraseCustomerData`, [ADR 0066](decisions/0066-kundeneintrag-und-loeschweg.md)) sie über die Namens-/Freitextsuche mit erfassen — sonst sind Auskunft und Löschung unvollständig.
+**Wer:** Entwicklung / `architect`, mit dem Bau von FA-24.
+
+### Q96 · 24-Monats-Vorgabe als Höchstdauer und Auslöser der Löschfrist
+Darf die Vorgabe von 24 Monaten zugleich die Höchstdauer sein (der Inhaber kann nur verkürzen, [ADR 0066](decisions/0066-kundeneintrag-und-loeschweg.md))? Und ist der Auslöser „letzte Bestellung mit Einwilligung" für den Kundeneintrag richtig? Ergänzt Q10 (A1–A2).
+**Wer:** Anwalt; Sirat leitet weiter.
+
+### Q97 · Übersteuern des Annahmestopps bei „keine Lieferung mehr"
+FA-05 1d nennt bisher nur „gar nichts mehr" als warnend-übersteuerbar (Q23). Annahme: auch bei „keine Lieferung mehr" wird nur gewarnt und ist übersteuerbar (protokolliert). Gilt das? (Backend fehlt: FA-23.) Abgespalten aus dem früheren Q62, dessen übriger Teil beantwortet ist.
+**Beide Wege offen halten:** Annahmestopp-Übersteuern als additive Kern-Regel, nicht in der Oberfläche verdrahten.
+**Wer:** Sirat (Produktregel), mit `architect` für die Backend-Folgen.

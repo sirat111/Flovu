@@ -454,6 +454,48 @@ body:has(.activation) {
   font-size: var(--text-sm);
   overflow-wrap: anywhere;
 }
+/* Kombi im Stand: nur der Name, die Teile eingerückt darunter (Prototyp annahme-uebersicht, „Kombi · Notbetrieb“). */
+.row__dishes .dishes__combo {
+  display: grid;
+  gap: var(--space-1);
+}
+.dishes__combo ul {
+  padding-left: var(--space-4);
+}
+/* Ein langer Kombi-Name bricht um, statt die Zeile zu sprengen. */
+.dishes__combo > b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* Kombi im Detailblatt (ADR 0065): Block mit Name und Kombipreis, darunter eingerückt die Teile mit dem, was
+   obendrauf kommt. Das Wort „Kombi“ und die Einrückung tragen die Bedeutung, nicht die Farbe. */
+.lines .lines__combo {
+  display: grid;
+  gap: var(--space-1);
+}
+.lines__combohead {
+  display: flex;
+  gap: var(--space-2);
+}
+.lines__combohead > span {
+  margin-left: auto;
+  white-space: nowrap;
+}
+/* Ein langer Kombi-Name bricht um, statt den Kombipreis aus dem Blatt zu schieben. */
+.lines__combohead > b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lines__comboword {
+  font-weight: var(--weight-semibold);
+  color: var(--color-ink-2);
+}
+.lines--parts {
+  padding-left: var(--space-4);
+}
+.lines--parts li {
+  font-size: var(--text-sm);
+}
 /* Laden und Fehler: ruhige Karte wie .empty, aber ohne eigene Ränder (die setzt .overview). */
 .overview__state {
   background: var(--color-surface);

@@ -10,7 +10,10 @@ import {
   MAX_POSITION_QUANTITY,
   MAX_POSITION_REMOVALS,
   MAX_STREET_LENGTH,
+  ComboChoiceErrorSchema,
   type Cents,
+  type ComboChoice,
+  type ComboSuggestion,
   type CreateOrderBody,
   type OrderingMenuChoiceGroup,
   type DeliveryPlace,
@@ -48,6 +51,27 @@ export interface DraftLine {
   readonly removedIngredientIds: readonly string[];
   // Positionsnotiz so, wie sie getippt ist; abgeschnitten wird erst im Body.
   readonly note: string;
+}
+
+// Ausdrücklich gewählte Kombi (ADR 0065 Punkt 6, Nachtrag 2026-11-19): nur das Angebot und die gebundenen Zeilen,
+// nie ein Betrag. Die Wahl hängt an Zeilen, nicht an Stellen: Die Stellen der Positionen entstehen erst für Vorschau
+// und Body aus genau dem Stand, der hinausgeht, und folgen so jedem Aufrücken. Jede gebundene Zeile hat Menge 1 und
+// gehört zu genau einer Kombi; dieselbe Kombi darf mehrmals auf getrennten Zeilen stehen. `comboId` ist nur im
+// Entwurf eindeutig und geht nie an den Server.
+export interface DraftCombo {
+  readonly comboId: string;
+  readonly offerId: string;
+  // Die gebundenen Zeilen. Ihre Reihenfolge hat keine Bedeutung: Die Stellen entstehen beim Senden aufsteigend.
+  readonly lineIds: readonly string[];
+}
+
+// Warum eine Wahl ohne „Kombi lösen“ weggefallen ist: Eine gebundene Zeile ist weg, oder ihre Menge hat sich
+// geändert (jeder Bestandteil ist genau ein Stück).
+export type ComboDropReason = 'line_removed' | 'quantity_changed';
+
+export interface DroppedCombo {
+  readonly offerId: string;
+  readonly reason: ComboDropReason;
 }
 
 // Kundenangaben so, wie sie getippt sind; abgeschnitten und weggelassen wird erst im Body.
@@ -207,6 +231,12 @@ export interface OrderDraft {
   // Ein gemerkter Kunde ist übernommen; gilt, bis sich die Rufnummer ändert. Nur ein Merker, keine Kennung und
   // keine Angabe aus dem Eintrag.
   readonly knownCustomer: boolean;
+  // Gewählte Kombis in der Reihenfolge der Wahl; der Server nummeriert seine Gruppen ebenso.
+  readonly combos: readonly DraftCombo[];
+  readonly nextComboNo: number;
+  // Die zuletzt ohne „Kombi lösen“ weggefallene Wahl, für einen Hinweis; die nächste Wahl oder ein Lösen nimmt ihn
+  // zurück. `null`: keine.
+  readonly droppedCombo: DroppedCombo | null;
 }
 
 export type DraftEditFailure =
@@ -241,6 +271,9 @@ export function createDraft(id: string, orderType: OrderType): OrderDraft {
     time: EMPTY_TIME,
     remember: null,
     knownCustomer: false,
+    combos: [],
+    nextComboNo: 1,
+    droppedCombo: null,
   };
 }
 
@@ -338,8 +371,9 @@ export function missingChoiceGroup(
 }
 
 // Gleicher Artikel in gleicher Größe ohne Extras, Weggelassenes und Notiz erhöht die Menge statt einer neuen
-// Zeile (wie im Prototyp); eine Zeile mit einem davon bleibt, wie sie ist. `needsChoice`: Das Gericht hat eine
-// Pflicht-Auswahl; dann entsteht immer eine neue Zeile, deren Wahl im Blatt getroffen wird (ADR 0055).
+// Zeile (wie im Prototyp); eine Zeile mit einem davon bleibt, wie sie ist, ebenso eine Zeile in einer Kombi (sie hat
+// immer Menge 1). `needsChoice`: Das Gericht hat eine Pflicht-Auswahl; dann entsteht immer eine neue Zeile, deren
+// Wahl im Blatt getroffen wird (ADR 0055).
 export function addItem(
   draft: OrderDraft,
   itemId: string,
@@ -350,7 +384,11 @@ export function addItem(
   const same = needsChoice
     ? undefined
     : draft.lines.find(
-        (line) => line.itemId === itemId && line.variantId === variantId && isPlain(line),
+        (line) =>
+          line.itemId === itemId &&
+          line.variantId === variantId &&
+          isPlain(line) &&
+          comboOfLine(draft, line.lineId) === null,
       );
   if (same !== undefined) return changeQuantity(draft, same.lineId, 1);
   if (draft.lines.length >= MAX_ORDER_POSITIONS) return { ok: false, reason: 'position_limit' };
@@ -372,7 +410,8 @@ export function addItem(
   return { ok: true, draft: { ...next, submission: { ...submission, rejection: null } } };
 }
 
-// Unter 1 fällt die Zeile weg (der Minus-Knopf heißt dann „Entfernen“).
+// Unter 1 fällt die Zeile weg (der Minus-Knopf heißt dann „Entfernen“). Eine andere Menge an einer Zeile in einer
+// Kombi lässt die Wahl wegfallen.
 export function changeQuantity(draft: OrderDraft, lineId: string, delta: 1 | -1): DraftEdit {
   if (isLocked(draft)) return LOCKED;
   const line = draft.lines.find((candidate) => candidate.lineId === lineId);
@@ -380,7 +419,7 @@ export function changeQuantity(draft: OrderDraft, lineId: string, delta: 1 | -1)
   const quantity = line.quantity + delta;
   if (quantity > MAX_POSITION_QUANTITY) return { ok: false, reason: 'quantity_limit' };
   if (quantity < 1) return removeLine(draft, lineId);
-  return withLines(
+  const edit = withLines(
     draft,
     draft.lines.map((candidate) =>
       candidate.lineId === lineId ? { ...candidate, quantity } : candidate,
@@ -388,18 +427,23 @@ export function changeQuantity(draft: OrderDraft, lineId: string, delta: 1 | -1)
     draft.lines.indexOf(line),
     false,
   );
+  return edit.ok
+    ? { ok: true, draft: withoutComboOf(edit.draft, lineId, 'quantity_changed') }
+    : edit;
 }
 
+// Ist die Zeile Teil einer Kombi, fällt die Wahl weg; die übrigen Zeilen bleiben, wie sie sind.
 export function removeLine(draft: OrderDraft, lineId: string): DraftEdit {
   if (isLocked(draft)) return LOCKED;
   const index = draft.lines.findIndex((line) => line.lineId === lineId);
   if (index < 0) return { ok: false, reason: 'unknown_line' };
-  return withLines(
+  const edit = withLines(
     draft,
     draft.lines.filter((line) => line.lineId !== lineId),
     index,
     true,
   );
+  return edit.ok ? { ok: true, draft: withoutComboOf(edit.draft, lineId, 'line_removed') } : edit;
 }
 
 // Ein Extra aufnehmen; ein schon gewähltes bleibt einmal (das Schema lehnt Doppelte ab). `cardOrder`:
@@ -500,12 +544,15 @@ export function sameLine(a: DraftLine, b: DraftLine): boolean {
 // viele einzelne Stücke brechen nie die Grenze der Positionen. Die Stücke im Blatt behalten dabei
 // Reihenfolge und Nummer. `pieces` hält die Notiz, wie sie getippt ist; im Entwurf steht sie ohne
 // Rand-Leerraum. `selected`: das gewählte Stück, `null` für „Alle“. `nextLineNo`: nächste freie Kennung; der
-// Entwurf übernimmt sie erst mit einer Änderung, ein Öffnen allein ändert ihn nicht.
+// Entwurf übernimmt sie erst mit einer Änderung, ein Öffnen allein ändert ihn nicht. `comboId`: Die Stücke sind Teil
+// dieser Kombi (wie im Prototyp eine eigene Gruppe neben den freien Stücken desselben Gerichts); fehlt es, sind es
+// die freien Stücke.
 export interface PieceGroup {
   readonly itemId: string;
   readonly pieces: readonly DraftLine[];
   readonly selected: string | null;
   readonly nextLineNo: number;
+  readonly comboId?: string;
 }
 
 // `piece`: Nummer des Stücks, an dem die Änderung scheiterte.
@@ -526,23 +573,39 @@ export type PieceRemoval =
     }
   | { readonly ok: false; readonly reason: DraftEditFailure };
 
+// Die Zeilen der Gruppe: dasselbe Gericht und dieselbe Kombi (oder beide frei).
+function groupLinesOf(
+  draft: OrderDraft,
+  group: Pick<PieceGroup, 'itemId' | 'comboId'>,
+): readonly DraftLine[] {
+  return draft.lines.filter((line) => inGroup(draft, group, line));
+}
+
+function inGroup(
+  draft: OrderDraft,
+  group: Pick<PieceGroup, 'itemId' | 'comboId'>,
+  line: DraftLine,
+): boolean {
+  return line.itemId === group.itemId && comboOfLine(draft, line.lineId)?.comboId === group.comboId;
+}
+
 // Das erste Stück der angetippten Position ist gewählt, auch bei mehreren gleichen (wie im Prototyp).
 export function openPieces(draft: OrderDraft, lineId: string): PieceOpening {
   if (isLocked(draft)) return LOCKED;
   const line = draft.lines.find((candidate) => candidate.lineId === lineId);
   if (line === undefined) return { ok: false, reason: 'unknown_line' };
+  const comboId = comboOfLine(draft, lineId)?.comboId;
+  const bond = comboId === undefined ? {} : { comboId };
   let nextLineNo = draft.nextLineNo;
-  const pieces = draft.lines
-    .filter((candidate) => candidate.itemId === line.itemId)
-    .flatMap((candidate) =>
-      Array.from({ length: candidate.quantity }, (_, index): DraftLine => {
-        const pieceId = index === 0 ? candidate.lineId : `p${nextLineNo++}`;
-        return { ...candidate, lineId: pieceId, quantity: 1 };
-      }),
-    );
+  const pieces = groupLinesOf(draft, { itemId: line.itemId, ...bond }).flatMap((candidate) =>
+    Array.from({ length: candidate.quantity }, (_, index): DraftLine => {
+      const pieceId = index === 0 ? candidate.lineId : `p${nextLineNo++}`;
+      return { ...candidate, lineId: pieceId, quantity: 1 };
+    }),
+  );
   return {
     ok: true,
-    group: { itemId: line.itemId, pieces, selected: lineId, nextLineNo },
+    group: { itemId: line.itemId, pieces, selected: lineId, nextLineNo, ...bond },
   };
 }
 
@@ -564,13 +627,14 @@ export function targetPiecesOf(group: PieceGroup): readonly DraftLine[] {
 }
 
 // Gleiche Stücke werden eine Position in der Reihenfolge ihres ersten Stücks und mit dessen Kennung. Über der
-// Höchstmenge wird nichts abgeschnitten: Der Rest bleibt eine eigene Zeile.
-function bundlePieces(pieces: readonly DraftLine[]): readonly DraftLine[] {
+// Höchstmenge wird nichts abgeschnitten: Der Rest bleibt eine eigene Zeile. Stücke einer Kombi (`bound`) bleiben
+// einzeln: Jeder Bestandteil ist eine eigene Position mit Menge 1.
+function bundlePieces(pieces: readonly DraftLine[], bound: boolean): readonly DraftLine[] {
   const lines: DraftLine[] = [];
   for (const piece of pieces) {
-    const at = lines.findIndex(
-      (line) => sameLine(line, piece) && line.quantity < MAX_POSITION_QUANTITY,
-    );
+    const at = bound
+      ? -1
+      : lines.findIndex((line) => sameLine(line, piece) && line.quantity < MAX_POSITION_QUANTITY);
     const twin = lines[at];
     if (twin === undefined) lines.push({ ...piece, note: piece.note.trim(), quantity: 1 });
     else lines[at] = { ...twin, quantity: twin.quantity + 1 };
@@ -607,44 +671,65 @@ function withMovedLines(
   });
 }
 
-// Die Zeilen eines Gerichts neu: Sie stehen zusammen an der Stelle der ersten (wie im Prototyp), die übrigen
-// Positionen rücken nach. Eine Ablehnung dieses Gerichts ist erledigt, die Pfade der anderen folgen ihnen.
-function withGroupLines(
-  draft: OrderDraft,
-  itemId: string,
-  grouped: readonly DraftLine[],
-  nextLineNo: number,
-): OrderDraft {
-  const at = draft.lines.findIndex((line) => line.itemId === itemId);
-  const before = draft.lines.slice(0, at);
-  const after = draft.lines.slice(at).filter((line) => line.itemId !== itemId);
-  const lines = [...before, ...grouped, ...after];
-  const next = {
-    ...draft,
-    lines,
-    nextLineNo: Math.max(draft.nextLineNo, nextLineNo),
-  };
+// Neue Zeilen mit denselben Kennungen, wo sie bleiben: Die Pfade einer Ablehnung folgen ihnen.
+function withMovedLineList(draft: OrderDraft, lines: readonly DraftLine[]): OrderDraft {
+  const next = { ...draft, lines };
   const { submission } = draft;
   if (submission.kind !== 'editing') return next;
   const rejection = withMovedLines(submission.rejection, draft.lines, lines);
   return { ...next, submission: { ...submission, rejection } };
 }
 
+// Die Zeilen eines Gerichts (frei oder in derselben Kombi) neu: Sie stehen zusammen an der Stelle der ersten (wie im
+// Prototyp), die übrigen Positionen rücken nach. Eine Ablehnung dieses Gerichts ist erledigt, die Pfade der anderen
+// folgen ihnen.
+function withGroupLines(
+  draft: OrderDraft,
+  group: PieceGroup,
+  grouped: readonly DraftLine[],
+  nextLineNo: number,
+): OrderDraft {
+  const at = draft.lines.findIndex((line) => inGroup(draft, group, line));
+  const before = draft.lines.slice(0, at);
+  const after = draft.lines.slice(at).filter((line) => !inGroup(draft, group, line));
+  const moved = withMovedLineList(draft, [...before, ...grouped, ...after]);
+  return { ...moved, nextLineNo: Math.max(draft.nextLineNo, nextLineNo) };
+}
+
 // Neue Stücke schreiben: Der Entwurf bleibt derselbe (keine neue Fassung), solange der Zettel nichts
 // anderes sagt, etwa beim Tippen von Rand-Leerraum.
 function withPieces(draft: OrderDraft, group: PieceGroup, next: PieceGroup): PieceEdit {
   if (isLocked(draft)) return LOCKED;
-  const current = draft.lines.filter((line) => line.itemId === group.itemId);
+  const current = groupLinesOf(draft, group);
   if (current.length === 0) return { ok: false, reason: 'unknown_line' };
-  const grouped = bundlePieces(next.pieces);
+  const grouped = bundlePieces(next.pieces, group.comboId !== undefined);
   if (sameBundle(current, grouped)) return { ok: true, draft, group: next };
   const positions = draft.lines.length - current.length + grouped.length;
   if (positions > MAX_ORDER_POSITIONS) return { ok: false, reason: 'position_limit' };
   return {
     ok: true,
-    draft: withGroupLines(draft, group.itemId, grouped, next.nextLineNo),
+    draft: withGroupLines(draft, group, grouped, next.nextLineNo),
     group: next,
   };
+}
+
+// Ein Stück mehr oder weniger in einer Kombi: Die Wahl fällt weg (jeder Bestandteil ist genau ein Stück), und das
+// Blatt arbeitet mit den nun freien Stücken des Gerichts weiter, gewählt ist `lineId`. `null`: Die Kombi oder das
+// Stück gibt es nicht mehr.
+function freedGroup(
+  draft: OrderDraft,
+  group: PieceGroup,
+  lineId: string,
+  reason: ComboDropReason,
+): { readonly draft: OrderDraft; readonly group: PieceGroup } | null {
+  const combo = draft.combos.find((candidate) => candidate.comboId === group.comboId);
+  if (combo === undefined || !combo.lineIds.includes(lineId)) return null;
+  const freed = {
+    ...dropCombo(draft, combo, { offerId: combo.offerId, reason }),
+    nextLineNo: Math.max(draft.nextLineNo, group.nextLineNo),
+  };
+  const opening = openPieces(freed, lineId);
+  return opening.ok ? { draft: freed, group: opening.group } : null;
 }
 
 // Je Ziel (das gewählte Stück oder alle) eine Änderung, alles oder nichts: Scheitert sie an einem Stück, ändert
@@ -762,12 +847,19 @@ export function setPieceNote(draft: OrderDraft, group: PieceGroup, note: string)
 }
 
 // Neues Stück wie das gezeigte, aber ohne Wahl, Extras, Weggelassenes und Notiz („normal“); es steht hinten und ist gewählt. Die
-// Grenze zählt alle Stücke des Gerichts wie im Prototyp, auch wenn sie auf mehreren Positionen liegen.
+// Grenze zählt alle Stücke des Gerichts wie im Prototyp, auch wenn sie auf mehreren Positionen liegen. In einer Kombi
+// fällt die Wahl weg, und das Stück kommt zu den freien Stücken des Gerichts.
 export function addPiece(draft: OrderDraft, group: PieceGroup): PieceEdit {
   if (isLocked(draft)) return LOCKED;
-  if (group.pieces.length >= MAX_POSITION_QUANTITY) return { ok: false, reason: 'quantity_limit' };
   const shown = shownPieceOf(group);
   if (shown === undefined) return { ok: false, reason: 'unknown_line' };
+  if (group.comboId !== undefined) {
+    const freed = freedGroup(draft, group, shown.lineId, 'quantity_changed');
+    return freed === null
+      ? { ok: false, reason: 'unknown_line' }
+      : addPiece(freed.draft, freed.group);
+  }
+  if (group.pieces.length >= MAX_POSITION_QUANTITY) return { ok: false, reason: 'quantity_limit' };
   const { formerChoiceNames: _former, ...fresh } = shown;
   const piece: DraftLine = {
     ...fresh,
@@ -786,10 +878,16 @@ export function addPiece(draft: OrderDraft, group: PieceGroup): PieceEdit {
   });
 }
 
+// In einer Kombi fällt die Wahl weg, und das Blatt zeigt danach die freien Stücke des Gerichts.
 export function removePiece(draft: OrderDraft, group: PieceGroup, pieceId: string): PieceRemoval {
   if (isLocked(draft)) return LOCKED;
   if (!group.pieces.some((piece) => piece.lineId === pieceId)) {
     return { ok: false, reason: 'unknown_line' };
+  }
+  if (group.comboId !== undefined) {
+    const freed = freedGroup(draft, group, pieceId, 'line_removed');
+    if (freed === null) return { ok: false, reason: 'unknown_line' };
+    return removePiece(freed.draft, freed.group, pieceId);
   }
   const pieces = group.pieces.filter((piece) => piece.lineId !== pieceId);
   const first = pieces[0];
@@ -805,15 +903,13 @@ export function removePiece(draft: OrderDraft, group: PieceGroup, pieceId: strin
   });
 }
 
+// Nur die Stücke der Gruppe; in einer Kombi fällt die Wahl weg.
 export function removeAllPieces(draft: OrderDraft, group: PieceGroup): DraftEdit {
   if (isLocked(draft)) return LOCKED;
-  if (!draft.lines.some((line) => line.itemId === group.itemId)) {
-    return { ok: false, reason: 'unknown_line' };
-  }
-  return {
-    ok: true,
-    draft: withGroupLines(draft, group.itemId, [], group.nextLineNo),
-  };
+  const first = groupLinesOf(draft, group)[0];
+  if (first === undefined) return { ok: false, reason: 'unknown_line' };
+  const removed = withGroupLines(draft, group, [], group.nextLineNo);
+  return { ok: true, draft: withoutComboOf(removed, first.lineId, 'line_removed') };
 }
 
 // Blatt zu: Gleiche Stücke sind gebündelt, auch was beim Öffnen schon gleich dastand. Ohne Änderung derselbe
@@ -822,6 +918,176 @@ export function closePieces(draft: OrderDraft, group: PieceGroup): DraftEdit {
   const edit = withPieces(draft, group, group);
   return edit.ok ? { ok: true, draft: edit.draft } : edit;
 }
+
+// --- Kombi (ADR 0065 Punkt 6, Nachtrag 2026-11-19) -------------------------------------------------------
+
+// `null`: Die Zeile ist frei.
+export function comboOfLine(draft: OrderDraft, lineId: string): DraftCombo | null {
+  return draft.combos.find((combo) => combo.lineIds.includes(lineId)) ?? null;
+}
+
+function isComboError(error: CreateRejectionCode): boolean {
+  return ComboChoiceErrorSchema.safeParse(error).success;
+}
+
+// Eine andere Wahl erledigt eine Ablehnung der Wahl; ob die neue gilt, sagt die Vorschau.
+function withoutComboRejection(draft: OrderDraft): OrderDraft {
+  const { submission } = draft;
+  if (submission.kind !== 'editing' || submission.rejection === null) return draft;
+  if (!isComboError(submission.rejection.error)) return draft;
+  return { ...draft, submission: { ...submission, rejection: null } };
+}
+
+// Die Wahl fällt weg; die Zeilen bleiben, wie sie sind. `dropped`: der Hinweis dazu, `null` beim Lösen.
+function dropCombo(draft: OrderDraft, combo: DraftCombo, dropped: DroppedCombo | null): OrderDraft {
+  return withoutComboRejection({
+    ...draft,
+    combos: draft.combos.filter((candidate) => candidate !== combo),
+    droppedCombo: dropped,
+  });
+}
+
+function withoutComboOf(draft: OrderDraft, lineId: string, reason: ComboDropReason): OrderDraft {
+  const combo = comboOfLine(draft, lineId);
+  return combo === null ? draft : dropCombo(draft, combo, { offerId: combo.offerId, reason });
+}
+
+// `stale`: Der Vorschlag gehört nicht (mehr) zu diesem Stand des Zettels.
+export type ComboPickFailure = 'locked' | 'stale' | 'position_limit';
+
+export type ComboPick =
+  | { readonly ok: true; readonly draft: OrderDraft; readonly comboId: string }
+  | { readonly ok: false; readonly reason: ComboPickFailure };
+
+// Je freie Zeile, wie viele Stücke der Vorschlag von ihr nimmt. Seine Stellen zählen in der Vorschau, deren Fassung
+// `basisKey` ist; sie gelten nur, wenn der Zettel noch genau diese Fassung ergibt. Sonst — auch wenn eine Stelle keine
+// freie Position trifft oder mehr Stücke nimmt, als sie hat — `null`: lieber verworfen als falsch angewendet.
+function piecesTaken(
+  draft: OrderDraft,
+  indexes: readonly number[],
+  basisKey: string,
+): ReadonlyMap<string, number> | null {
+  if (basisKey === '' || quoteKeyOf(draft) !== basisKey) return null;
+  const taken = new Map<string, number>();
+  for (const index of indexes) {
+    const line = draft.lines[index];
+    if (line === undefined || comboOfLine(draft, line.lineId) !== null) return null;
+    const count = (taken.get(line.lineId) ?? 0) + 1;
+    if (count > line.quantity) return null;
+    taken.set(line.lineId, count);
+  }
+  return taken;
+}
+
+// „Wählen“ (wie im Prototyp): Eine Position, von der die Kombi nicht alle Stücke nimmt, behält den
+// Rest an ihrer Stelle; die Stücke der Kombi stehen als eigene Zeilen mit Menge 1 direkt dahinter. Nimmt die Kombi
+// alle Stücke, wird die Position zu diesen Zeilen, die erste behält ihre Kennung. Eine Ablehnung der Wahl ist damit
+// erledigt, ebenso der Hinweis auf eine weggefallene Kombi. `basisKey`: `quoteKeyOf` des Stands, zu dem die Vorschau
+// mit diesem Vorschlag gefragt wurde — der Schlüssel ihrer Fassung im Vorschau-Hook, nie der Schlüssel des Zettels
+// beim Tippen auf „Wählen“; sonst prüfte der Vergleich nichts.
+export function chooseComboSuggestion(
+  draft: OrderDraft,
+  suggestion: Pick<ComboSuggestion, 'offer_id' | 'item_indexes'>,
+  basisKey: string,
+): ComboPick {
+  if (isLocked(draft)) return { ok: false, reason: 'locked' };
+  const taken = piecesTaken(draft, suggestion.item_indexes, basisKey);
+  if (taken === null || taken.size === 0) return { ok: false, reason: 'stale' };
+  let nextLineNo = draft.nextLineNo;
+  const bound: string[] = [];
+  const lines = draft.lines.flatMap((line): DraftLine[] => {
+    const count = taken.get(line.lineId) ?? 0;
+    if (count === 0) return [line];
+    const rest = line.quantity - count;
+    const pieces = Array.from({ length: count }, (_, index): DraftLine => {
+      if (rest === 0 && index === 0) return line.quantity === 1 ? line : { ...line, quantity: 1 };
+      return { ...line, lineId: `p${nextLineNo++}`, quantity: 1 };
+    });
+    bound.push(...pieces.map((piece) => piece.lineId));
+    return rest === 0 ? pieces : [{ ...line, quantity: rest }, ...pieces];
+  });
+  if (lines.length > MAX_ORDER_POSITIONS) return { ok: false, reason: 'position_limit' };
+  const comboId = `k${draft.nextComboNo}`;
+  const combo: DraftCombo = { comboId, offerId: suggestion.offer_id, lineIds: bound };
+  const moved = withMovedLineList(draft, lines);
+  const next = withoutComboRejection({
+    ...moved,
+    nextLineNo,
+    combos: [...draft.combos, combo],
+    nextComboNo: draft.nextComboNo + 1,
+    droppedCombo: null,
+  });
+  return { ok: true, draft: next, comboId };
+}
+
+// Gleiche freie Zeilen gehen zusammen auf die erste (wie `mergeTwins` im Prototyp), sobald eine der beiden gelöst
+// wurde: eine gelöste auf eine gleiche davor, ebenso eine gleiche dahinter auf eine gelöste. Nur ganze Zeilen und nur
+// bis zur Höchstmenge; was nicht mehr passt, bleibt für sich, kein Stück geht verloren. Zeilen, die mit keiner gelösten
+// zu tun haben, bleiben, wie sie stehen.
+function rejoinedLines(draft: OrderDraft, released: readonly string[]): readonly DraftLine[] {
+  const lines: DraftLine[] = [];
+  // Stellen in `lines`, die gelöst sind oder eine gelöste aufgenommen haben.
+  const touched = new Set<number>();
+  for (const line of draft.lines) {
+    const own = released.includes(line.lineId);
+    const free = comboOfLine(draft, line.lineId) === null;
+    const at = free
+      ? lines.findIndex(
+          (twin, index) =>
+            (own || touched.has(index)) &&
+            comboOfLine(draft, twin.lineId) === null &&
+            sameLine(twin, line) &&
+            twin.quantity + line.quantity <= MAX_POSITION_QUANTITY,
+        )
+      : -1;
+    const twin = lines[at];
+    if (twin === undefined) {
+      if (own) touched.add(lines.length);
+      lines.push(line);
+    } else {
+      lines[at] = { ...twin, quantity: twin.quantity + line.quantity };
+      touched.add(at);
+    }
+  }
+  return lines;
+}
+
+// `unknown_combo`: Die Kombi ist nicht (mehr) gewählt.
+export type ComboRelease =
+  | { readonly ok: true; readonly draft: OrderDraft }
+  | { readonly ok: false; readonly reason: 'locked' | 'unknown_combo' };
+
+// „Kombi lösen“: Die Teile rechnen wieder nach Karte. Ohne Hinweis, die Annahme hat es selbst getan.
+export function releaseCombo(draft: OrderDraft, comboId: string): ComboRelease {
+  if (isLocked(draft)) return { ok: false, reason: 'locked' };
+  const combo = draft.combos.find((candidate) => candidate.comboId === comboId);
+  if (combo === undefined) return { ok: false, reason: 'unknown_combo' };
+  const freed = dropCombo(draft, combo, null);
+  return { ok: true, draft: withMovedLineList(freed, rejoinedLines(freed, combo.lineIds)) };
+}
+
+// Die Wahl für Vorschau und Body: je Kombi das Angebot und die Stellen ihrer Zeilen im gesendeten Stand, aufsteigend;
+// nie ein Betrag. Ohne Wahl kein Feld. Fehlt eine gebundene Zeile, ist die Regel verletzt, dass jedes Entfernen die
+// Wahl wegfallen lässt. Das ist ein Fehler im Code, kein erwartbarer Fall: Gekürzt hinausgeschickt rechnete der Server
+// eine andere Kombi, als auf dem Zettel steht, und ganz weggelassen fiele sie unbemerkt weg — darum abbrechen.
+function combosOf(draft: OrderDraft): { readonly combos?: readonly ComboChoice[] } {
+  if (draft.combos.length === 0) return {};
+  const indexOf = new Map(draft.lines.map((line, index) => [line.lineId, index]));
+  const combos = draft.combos.map((combo): ComboChoice => ({
+    offer_id: combo.offerId,
+    item_indexes: combo.lineIds
+      .map((lineId) => {
+        const index = indexOf.get(lineId);
+        if (index === undefined) throw new Error('combosOf: combo line missing from the draft');
+        return index;
+      })
+      .sort((a, b) => a - b),
+  }));
+  return { combos };
+}
+
+// --- Bestellart ----------------------------------------------------------------------------------------
+
 // Gleiche Bestellart oder gesperrter Entwurf: derselbe Entwurf, also keine neue Fassung und keine
 // neue Vorschau. Mitnehmen ist der Gast am Tresen, kein Anruf: eine getippte Rufnummer fällt weg,
 // damit sie weder im Kopf steht noch beim Zurückwechseln unbemerkt wieder mitgeht. Weg von
@@ -1311,6 +1577,7 @@ function bodyOf(
     ...(phone === '' ? {} : { contact_phone: phone }),
     ...(note === '' ? {} : { note }),
     ...manualTotalOf(draft),
+    ...combosOf(draft),
     ...time,
   };
   switch (draft.orderType) {
@@ -1554,6 +1821,7 @@ export function quoteDraftOf(draft: OrderDraft): OrderQuoteDraft | null {
   // Nur eine Vorbestellung mit Datum fragt nach der Wunschzeit. Die Dauer ändert keinen Betrag.
   const manual = {
     ...manualTotalOf(draft),
+    ...combosOf(draft),
     ...(time.when === 'preorder' && time.date !== ''
       ? { requested_time: { date: time.date, time: time.clock === '' ? null : time.clock } }
       : {}),
@@ -1571,6 +1839,14 @@ export function quoteDraftOf(draft: OrderDraft): OrderQuoteDraft | null {
       ...(place.district === null ? {} : { city_district: place.district }),
     },
   };
+}
+
+// Schlüssel der Fassung, zu der die Vorschau rechnet: der Body von `quoteDraftOf` und die Runde (`previewRoundOf`);
+// `''`, wenn es nichts zu rechnen gibt. Der Vorschau-Hook führt seine Fassungen danach, und eine Kombi-Wahl prüft
+// damit, ob ein Vorschlag noch zum Zettel gehört — beide mit demselben Schlüssel.
+export function quoteKeyOf(draft: OrderDraft): string {
+  const body = quoteDraftOf(draft);
+  return body === null ? '' : `${JSON.stringify(body)}|${previewRoundOf(draft)}`;
 }
 
 // --- Mehrere Entwürfe ------------------------------------------------------------------------------

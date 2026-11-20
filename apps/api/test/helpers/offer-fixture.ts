@@ -24,6 +24,7 @@ export interface OfferFixture {
   readonly s32: string;
   readonly sDrink: string;
   readonly margherita: string;
+  readonly margherita32: string;
   readonly salami: string;
   readonly penne: string;
   readonly cola: string;
@@ -47,7 +48,10 @@ export async function seedOfferFixture(
   const sDrink = await seedCategorySize(migrator, t, drinks, { name: '0,5 l' });
   const margherita = await seedItem(migrator, t, pizza, { name: 'Pizza Margherita (erfunden)' });
   await seedVariant(migrator, t, margherita, { name: '28 cm', priceCents: 950 });
-  await seedVariant(migrator, t, margherita, { name: '32 cm', priceCents: 1250 });
+  const margherita32 = await seedVariant(migrator, t, margherita, {
+    name: '32 cm',
+    priceCents: 1250,
+  });
   const salami = await seedItem(migrator, t, pizza, { name: 'Pizza Salami (erfunden)' });
   await seedVariant(migrator, t, salami, { name: '28 cm', priceCents: 1050 });
   const penne = await seedItem(migrator, t, pasta, { name: 'Penne Testfall (erfunden)' });
@@ -67,6 +71,7 @@ export async function seedOfferFixture(
     s32,
     sDrink,
     margherita,
+    margherita32,
     salami,
     penne,
     cola,
@@ -106,4 +111,43 @@ export function pizzaDayBody(f: OfferFixture, change: Record<string, unknown> = 
     },
     ...change,
   });
+}
+
+// „Pizza-Abend“ als Kombi: zwei Pizzen in 32 cm (je zwei Belaege inklusive, Schinken und Pilze), Penne und Cola 0,5 l,
+// montags, 28,00 €. Auf der Karte kostet die guenstigste Wahl 2 × 12,50 + 8,90 + 3,00 = 36,90 €.
+export function pizzaEveningBody(f: OfferFixture, change: Record<string, unknown> = {}) {
+  return {
+    name: 'Pizza-Abend (erfunden)',
+    price_cents: 2800,
+    weekdays: [1],
+    order_types: ['pickup', 'delivery'],
+    active: true,
+    components: [
+      {
+        quantity: 2,
+        included_topping_count: 2,
+        included_toppings: ['Schinken', 'Pilze'],
+        selection: {
+          mode: 'category',
+          category_id: f.pizza,
+          size_id: f.s32,
+          excluded_item_ids: [],
+        },
+      },
+      {
+        quantity: 1,
+        included_topping_count: 0,
+        included_toppings: [],
+        selection: { mode: 'items', items: [{ item_id: f.penne, size_id: null }] },
+      },
+      {
+        quantity: 1,
+        included_topping_count: 0,
+        included_toppings: [],
+        selection: { mode: 'items', items: [{ item_id: f.cola, size_id: f.sDrink }] },
+      },
+    ],
+    idempotency_key: `combo-${randomUUID()}`,
+    ...change,
+  };
 }

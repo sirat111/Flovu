@@ -27,8 +27,8 @@ const OwnerOfferDishSchema = z
   .strict();
 
 // Ein aktiver Eintrag: in der Liste ein aufgenommenes Gericht, in der Kategorie eine Ausnahme. `size` leer heisst
-// jede Groesse.
-const OwnerOfferEntrySchema = z
+// jede Groesse. Dieselbe Form hat ein Eintrag eines Kombi-Bestandteils (offer-combo-reads.ts).
+export const OwnerOfferEntrySchema = z
   .object({
     item: OwnerOfferDishSchema,
     size: OwnerOfferRefSchema.nullable(),
@@ -42,8 +42,9 @@ const OwnerOfferNotCheaperSchema = z
   .object({ id: StoredIdSchema, item_number: z.string().nullable(), name: z.string() })
   .strict();
 
-// Kategorie (mit Groesse oder jeder Variante) oder Liste einzelner Gerichte.
-const OwnerOfferSelectionSchema = z.discriminatedUnion('mode', [
+// Kategorie (mit Groesse oder jeder Variante) oder Liste einzelner Gerichte; ebenso die Auswahl eines
+// Kombi-Bestandteils.
+export const OwnerOfferSelectionSchema = z.discriminatedUnion('mode', [
   z
     .object({
       mode: z.literal('category'),

@@ -80,6 +80,13 @@ export type OfferComboIncludedTopping = z.infer<typeof OfferComboIncludedTopping
 // und Zuordnung; sie haelt die Zuordnung klein.
 export const MAX_COMBO_PIECES = 20;
 
+// Stelle eines Bestandteils in der Kombi, ab 0; jeder hat mindestens ein Stueck.
+export const ComboComponentIndexSchema = z
+  .number()
+  .int()
+  .nonnegative()
+  .max(MAX_COMBO_PIECES - 1);
+
 // Hoechstens so viele Kombi-Vorschlaege nennt die Vorschau je Bestellung; haelt die Rechnung auch bei grossen Mengen
 // kurz.
 export const MAX_COMBO_SUGGESTIONS = 10;
