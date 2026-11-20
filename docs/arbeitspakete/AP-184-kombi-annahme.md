@@ -1,11 +1,11 @@
 # AP-184 · Angebote S6: Kombi in der Annahme vorschlagen und wählen
 
-- **Status:** freigegeben
+- **Status:** in Arbeit
 - **Angelegt:** 2026-11-19 · **Zuletzt geändert:** 2026-11-19
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-18 („mach die anderen Scheiben auch“), Start am 2026-11-19 („weiter mit S5 und S6“)
-- **Phase:** —
+- **Phase:** Testen zuerst
 - **Rang:** 2.939917 — Nutzen: die Annahme nimmt Kombis am Telefon ohne Gesamtpreis von Hand an; hängt an AP-182
 - **Epic:** AP-175
 - **In Arbeit seit:** 2026-11-19 · **Fertig am:** —
@@ -69,8 +69,6 @@ Plan vom `planner` (2026-11-20), je Schritt ein PR:
 - [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
 - [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
-
-Pausiert am 2026-11-20 (WIP-Limit): Entwurf im Prototyp fertig und abgenommen (#242); der Bau beginnt nach AP-183.
 
 ## Braucht von Sirat
 
