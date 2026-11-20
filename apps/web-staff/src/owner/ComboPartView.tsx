@@ -79,7 +79,7 @@ export function ComboPartHead({
             <span className="visually-hidden">: </span>
             <span>{summary}</span>
           </span>
-          <ChevronIcon />
+          <ChevronIcon className="icon" />
         </button>
       </h4>
       {count === 0 ? null : open ? (
