@@ -245,6 +245,59 @@ function comboName(): string {
   return `Familienabend ${randomUUID().slice(0, 6)} (erfunden)`;
 }
 
+// Liegt das fokussierte Element ganz im Bild (WCAG 2.4.11)? Im Fenster und, hat es einen Vorfahren, der in sich
+// scrollt, auch in dessen sichtbarem Ausschnitt. Der Zettel rollt nach, solange er sich nach der Antwort des Servers
+// noch setzt; darum wird darauf gewartet (`expect.poll`), nicht auf eine feste Zeit.
+function focusFullyInView(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const element = document.activeElement;
+    if (!(element instanceof HTMLElement) || element === document.body) return 'kein Fokus';
+    const box = element.getBoundingClientRect();
+    const where = `${Math.round(box.top)}–${Math.round(box.bottom)}`;
+    if (box.top < 0 || box.bottom > window.innerHeight) {
+      return `außerhalb des Fensters (${where}, Höhe ${window.innerHeight})`;
+    }
+    for (let node = element.parentElement; node !== null; node = node.parentElement) {
+      const overflow = getComputedStyle(node).overflowY;
+      if (
+        (overflow === 'auto' || overflow === 'scroll') &&
+        node.scrollHeight > node.clientHeight + 1
+      ) {
+        const area = node.getBoundingClientRect();
+        const top = area.top + node.clientTop;
+        const bottom = top + node.clientHeight;
+        if (box.top < top - 1 || box.bottom > bottom + 1) {
+          return `angeschnitten (${where}, Bereich ${Math.round(top)}–${Math.round(bottom)})`;
+        }
+        break;
+      }
+    }
+    return 'ganz im Bild';
+  });
+}
+
+async function expectFocusFullyInView(page: Page, what: string): Promise<void> {
+  await expect.poll(() => focusFullyInView(page), { message: what }).toBe('ganz im Bild');
+}
+
+function salamiPart(view: Locator): Locator {
+  return view.getByRole('button', {
+    name: new RegExp(`${escapeForRegExp(SALAMI)}.*: Extras und Notiz$`),
+  });
+}
+
+// Ein Teil der übernommenen Kombi berühren: Notiz an der Salami, „Fertig“, neue Rechnung abwarten. Das Blatt sagt, zu
+// welcher Kombi das Teil gehört (`partOf`).
+async function touchSalami(page: Page, view: Locator, partOf: string): Promise<void> {
+  await salamiPart(view).click();
+  const sheet = page.getByRole('dialog', { name: SALAMI });
+  await expect(sheet).toContainText(partOf);
+  await sheet.getByRole('textbox', { name: /^Notiz/ }).fill('gut durchgebacken');
+  const recomputed = page.waitForResponse((res) => isPreview(res.request()));
+  await sheet.getByRole('button', { name: 'Fertig' }).click();
+  expect((await recomputed).status()).toBe(200);
+}
+
 test.describe('Annahme: Kombi vorschlagen, wählen und ändern', () => {
   let seed: Seed;
 
@@ -279,6 +332,7 @@ test.describe('Annahme: Kombi vorschlagen, wählen und ändern', () => {
     await expect(ticket(page)).toContainText(amountPattern(WITH_COMBO_CENTS));
     await expect(suggestions(page)).toHaveCount(0);
     await expect(ticket(page).getByRole('button', { name: `Kombi lösen: ${name}` })).toBeFocused();
+    await expectFocusFullyInView(page, '„Kombi lösen“ nach „Wählen“');
 
     const order = await createPickup(page, '+49 30 23125 791');
 
@@ -300,16 +354,10 @@ test.describe('Annahme: Kombi vorschlagen, wählen und ändern', () => {
     await expect(view).toContainText(amountPattern(WITH_COMBO_CENTS));
 
     // Ein Teil berühren (Notiz an der Salami): Die Kombi löst sich auf, Preise nach Karte.
-    await view
-      .getByRole('button', { name: new RegExp(`${escapeForRegExp(SALAMI)}.*: Extras und Notiz$`) })
-      .click();
-    const sheet = page.getByRole('dialog', { name: SALAMI });
-    await expect(sheet).toContainText(`Teil der Kombi ${name}`);
-    await sheet.getByRole('textbox', { name: /^Notiz/ }).fill('gut durchgebacken');
-    const recomputed = page.waitForResponse((res) => isPreview(res.request()));
-    await sheet.getByRole('button', { name: 'Fertig' }).click();
-    expect((await recomputed).status()).toBe(200);
+    await touchSalami(page, view, `Teil der Kombi ${name}`);
     await expect(view.getByRole('group', { name: `Kombi ${name}` })).toHaveCount(0);
+    await expect(salamiPart(view)).toBeFocused();
+    await expectFocusFullyInView(page, 'Salami nach dem Auflösen');
     await expect(view).toContainText(`Kombi ${name} aufgelöst, Preise nach Karte`);
     await expect(view).toContainText('Sie passt noch: über der Summe neu wählen.');
     await expect(view).toContainText(amountPattern(LIST_CENTS));
@@ -363,6 +411,34 @@ test.describe('Annahme: Kombi vorschlagen, wählen und ändern', () => {
     await expect(comboBlock(page, name)).toContainText(amountPattern(COMBO_CENTS));
     await expect(ticket(page)).toContainText(amountPattern(COMBO_CENTS + 2 * MARGHERITA_32_CENTS));
   });
+
+  // Querformat mit eigenem Scrollbereich der Positionen und Tablet hochkant, in dem die Seite als Ganzes scrollt.
+  for (const size of [
+    { width: 1280, height: 800 },
+    { width: 760, height: 1024 },
+  ]) {
+    test(`Fokus nach „Wählen“ und nach dem Auflösen ganz im Bild (${size.width} × ${size.height})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(size);
+      const name = comboName();
+      const comboId = await prepare(page, seed, name);
+      await familyOrder(page);
+      await choose(page, name);
+      await expect(
+        ticket(page).getByRole('button', { name: `Kombi lösen: ${name}` }),
+      ).toBeFocused();
+      await expect(comboBlock(page, name)).toContainText(amountPattern(COMBO_CENTS));
+      await expectFocusFullyInView(page, '„Kombi lösen“ nach „Wählen“');
+
+      const order = await createComboOrderViaApi(page, comboId);
+      const view = await openAmend(page, order);
+      await touchSalami(page, view, `Teil der Kombi ${name}`);
+      await expect(view).toContainText(`Kombi ${name} aufgelöst, Preise nach Karte`);
+      await expect(salamiPart(view)).toBeFocused();
+      await expectFocusFullyInView(page, 'Salami nach dem Auflösen');
+    });
+  }
 
   for (const colorScheme of ['light', 'dark'] as const) {
     test(`Vorschlag, gewählt und Ändern ohne axe-Befund bei Tablet-Breite und 390 px (${colorScheme})`, async ({
