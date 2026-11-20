@@ -280,6 +280,24 @@ async function expectFocusFullyInView(page: Page, what: string): Promise<void> {
   await expect.poll(() => focusFullyInView(page), { message: what }).toBe('ganz im Bild');
 }
 
+// Im Querformat stehen Summe und Knöpfe des Zettels fest; „Änderung speichern“ muss ohne Scrollen ganz im Fenster
+// liegen, auch wenn über der Liste der Hinweis „aufgelöst“ steht.
+async function expectSaveFullyInWindow(page: Page, view: Locator): Promise<void> {
+  const save = view.getByRole('button', { name: 'Änderung speichern' });
+  await expect
+    .poll(
+      async () => {
+        const box = await save.boundingBox();
+        const height = page.viewportSize()?.height ?? 0;
+        if (box === null) return 'nicht da';
+        const where = `${Math.round(box.y)}–${Math.round(box.y + box.height)}, Fenster ${height}`;
+        return box.y >= 0 && box.y + box.height <= height ? 'ganz im Fenster' : where;
+      },
+      { message: '„Änderung speichern“ nach dem Auflösen' },
+    )
+    .toBe('ganz im Fenster');
+}
+
 function salamiPart(view: Locator): Locator {
   return view.getByRole('button', {
     name: new RegExp(`${escapeForRegExp(SALAMI)}.*: Extras und Notiz$`),
@@ -359,6 +377,7 @@ test.describe('Annahme: Kombi vorschlagen, wählen und ändern', () => {
     await expect(salamiPart(view)).toBeFocused();
     await expectFocusFullyInView(page, 'Salami nach dem Auflösen');
     await expect(view).toContainText(`Kombi ${name} aufgelöst, Preise nach Karte`);
+    await expectSaveFullyInWindow(page, view);
     await expect(view).toContainText('Sie passt noch: über der Summe neu wählen.');
     await expect(view).toContainText(amountPattern(LIST_CENTS));
 
@@ -412,10 +431,11 @@ test.describe('Annahme: Kombi vorschlagen, wählen und ändern', () => {
     await expect(ticket(page)).toContainText(amountPattern(COMBO_CENTS + 2 * MARGHERITA_32_CENTS));
   });
 
-  // Querformat mit eigenem Scrollbereich der Positionen und Tablet hochkant, in dem die Seite als Ganzes scrollt.
-  for (const size of [
-    { width: 1280, height: 800 },
-    { width: 760, height: 1024 },
+  // Querformat mit eigenem Scrollbereich der Positionen und festem Fuß des Zettels; hochkant scrollt die Seite als
+  // Ganzes, dort steht „Änderung speichern“ nicht fest im Fenster.
+  for (const { fixedFooter, ...size } of [
+    { width: 1280, height: 800, fixedFooter: true },
+    { width: 760, height: 1024, fixedFooter: false },
   ]) {
     test(`Fokus nach „Wählen“ und nach dem Auflösen ganz im Bild (${size.width} × ${size.height})`, async ({
       page,
@@ -437,6 +457,7 @@ test.describe('Annahme: Kombi vorschlagen, wählen und ändern', () => {
       await expect(view).toContainText(`Kombi ${name} aufgelöst, Preise nach Karte`);
       await expect(salamiPart(view)).toBeFocused();
       await expectFocusFullyInView(page, 'Salami nach dem Auflösen');
+      if (fixedFooter) await expectSaveFullyInWindow(page, view);
     });
   }
 
