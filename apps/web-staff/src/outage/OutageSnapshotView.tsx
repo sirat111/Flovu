@@ -1,5 +1,5 @@
-import { useId, useState, type ReactNode, type RefObject } from 'react';
-import type { OutageOrder, OutageSnapshot } from '@fluvo/schemas';
+import { Fragment, useId, useState, type ReactNode, type RefObject } from 'react';
+import type { OutageOrder, OutagePosition, OutageSnapshot } from '@fluvo/schemas';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
 import {
   BACK_SAID,
@@ -20,6 +20,7 @@ import {
   ORDER_TYPE_LABEL,
 } from '../orders/format';
 import { shownVariantName } from '../new-order/line-choices';
+import { IncludedMark, withComboGroups } from '../orders/combo-lines';
 import { ManualTotalMark } from '../orders/ManualTotalMark';
 import { needsAcknowledgement } from '../orders/needs-ack';
 import { ListNotes } from '../orders/OverviewNotes';
@@ -101,39 +102,89 @@ function OutageNotice({
   );
 }
 
-// Gerichte und Notizen wie im Detailblatt: die Positionsnotiz unter dem Gericht, die Bestellnotiz darunter.
+// Beläge als Namen; ein inklusiver Belag einer Kombi mit Kennzeichen. Jeder inklusive Name gilt für genau ein Extra,
+// falls derselbe Belag auch bezahlt dabei ist.
+function ExtrasText({ position }: { readonly position: OutagePosition }) {
+  const included = [...position.included_extras];
+  return (
+    <small>
+      {position.extras.map((name, index) => {
+        const at = included.indexOf(name);
+        if (at >= 0) included.splice(at, 1);
+        return (
+          <Fragment key={index}>
+            {index > 0 ? ', ' : null}
+            {name}
+            {at >= 0 ? <IncludedMark /> : null}
+          </Fragment>
+        );
+      })}
+    </small>
+  );
+}
+
+function Dish({ position }: { readonly position: OutagePosition }) {
+  return (
+    <>
+      <span>{`${position.quantity}×`}</span>
+      <span>
+        {[
+          position.item_number === null
+            ? position.item_name
+            : `${position.item_number} ${position.item_name}`,
+          shownVariantName(position.variant_name),
+          // Die Pflicht-Auswahl nur mit ihrem Namen (ADR 0055).
+          ...position.choices,
+        ]
+          .filter((part) => part !== null)
+          .join(', ')}
+        {/* Nur der Name, wie im Stand: Beträge je Position trägt er nicht (ADR 0051). */}
+        {position.offer_name !== null ? <small>{`Angebot ${position.offer_name}`}</small> : null}
+        {position.removals.length > 0 ? (
+          <small>{position.removals.map((name) => `− ${name}`).join(', ')}</small>
+        ) : null}
+        {position.extras.length > 0 ? <ExtrasText position={position} /> : null}
+        {position.note !== null ? <small className="itemnote">Notiz: {position.note}</small> : null}
+      </span>
+    </>
+  );
+}
+
+// Gerichte und Notizen wie im Detailblatt: die Positionsnotiz unter dem Gericht, die Bestellnotiz darunter. Eine Kombi
+// nur mit ihrem Namen, ihre Teile darunter (ADR 0065, Nachtrag 2026-11-19); den Kombipreis trägt der Stand nicht.
 function Dishes({ order }: { readonly order: OutageOrder }) {
+  const entries = withComboGroups(
+    order.positions,
+    order.combo_groups,
+    (group) => group.position_nos,
+  );
   return (
     <div className="row__dishes">
-      <ul aria-label="Gerichte">
-        {order.positions.map((position) => (
-          <li key={position.position_no}>
-            <span>{`${position.quantity}×`}</span>
-            <span>
-              {[
-                position.item_number === null
-                  ? position.item_name
-                  : `${position.item_number} ${position.item_name}`,
-                shownVariantName(position.variant_name),
-                // Die Pflicht-Auswahl nur mit ihrem Namen (ADR 0055).
-                ...position.choices,
-              ]
-                .filter((part) => part !== null)
-                .join(', ')}
-              {/* Nur der Name, wie im Stand: Beträge je Position trägt er nicht (ADR 0051). */}
-              {position.offer_name !== null ? (
-                <small>{`Angebot ${position.offer_name}`}</small>
-              ) : null}
-              {position.removals.length > 0 ? (
-                <small>{position.removals.map((name) => `− ${name}`).join(', ')}</small>
-              ) : null}
-              {position.extras.length > 0 ? <small>{position.extras.join(', ')}</small> : null}
-              {position.note !== null ? (
-                <small className="itemnote">Notiz: {position.note}</small>
-              ) : null}
-            </span>
-          </li>
-        ))}
+      {/* `role="list"`: Safari mit VoiceOver lässt eine Liste mit `list-style: none` sonst als Liste
+          fallen; das Tablet der Annahme kann ein iPad sein. */}
+      {/* eslint-disable-next-line jsx-a11y/no-redundant-roles -- siehe Kommentar oben (Safari/VoiceOver) */}
+      <ul role="list" aria-label="Gerichte">
+        {entries.map((entry) =>
+          entry.kind === 'combo' ? (
+            <li key={`combo-${entry.group.group_no}`} className="dishes__combo">
+              <b>
+                <span className="lines__comboword">Kombi</span> {entry.group.name}
+              </b>
+              {/* eslint-disable-next-line jsx-a11y/no-redundant-roles -- Safari mit VoiceOver lässt Listen mit list-style: none sonst fallen */}
+              <ul role="list" aria-label={`Teile der Kombi ${entry.group.name}`}>
+                {entry.parts.map((position) => (
+                  <li key={position.position_no}>
+                    <Dish position={position} />
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ) : (
+            <li key={entry.position.position_no}>
+              <Dish position={entry.position} />
+            </li>
+          ),
+        )}
       </ul>
       {order.note !== null ? <p className="ordernote">Notiz: {order.note}</p> : null}
     </div>
