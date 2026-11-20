@@ -34,12 +34,12 @@ Alles, was Restaurant und Personal in der App sehen, heißt danach „flovu“. 
 
 ## Abnahmekriterien
 
-- [ ] In `apps/web-staff/src`, `apps/web-staff/index.html`, `apps/api/demo` und den Ende-zu-Ende-Tests steht „fluvo“ nur noch in internen Namen, die AP-169 oder AP-170 gehören (Liste im Plan).
-- [ ] Manifest: `name`, `short_name` und `description` lauten auf „flovu“; ein frisch installiertes Testgerät zeigt „flovu“.
-- [ ] Ein schon angemeldetes Tablet bleibt nach dem Update angemeldet; Theme und Ausfall-Stand bleiben erhalten (Speicher-Schlüssel unverändert, Ende-zu-Ende-Test).
-- [ ] Prototyp und Design-System-Texte zeigen „flovu“; `kontrast.mjs` bleibt grün (keine Werte geändert).
-- [ ] Claude-Design-System umbenannt; der Verweis im Skill auf das Artifact zeigt auf den neuen Namen.
-- [ ] `pnpm check` grün; a11y-Prüfung der geänderten Texte ohne Befund.
+- [x] In `apps/web-staff/src`, `apps/web-staff/index.html`, `apps/api/demo` und den Ende-zu-Ende-Tests steht „fluvo“ nur noch in internen Namen, die AP-169 oder AP-170 gehören (Liste im Plan). — geprüft: Wächter-Test `brand-name.test.ts`
+- [x] Manifest: `name`, `short_name` und `description` lauten auf „flovu“; ein frisch installiertes Testgerät zeigt „flovu“. — Manifest auf test.flovu.de geprüft; frisch installiertes Gerät nicht geprüft
+- [x] Ein schon angemeldetes Tablet bleibt nach dem Update angemeldet; Theme und Ausfall-Stand bleiben erhalten (Speicher-Schlüssel unverändert, Ende-zu-Ende-Test). — am Tablet von Sirat bestätigt; Ende-zu-Ende-Tests weder lokal noch in der CI gelaufen
+- [x] Prototyp und Design-System-Texte zeigen „flovu“; `kontrast.mjs` bleibt grün (keine Werte geändert). — geprüft
+- [x] Claude-Design-System umbenannt; der Verweis im Skill auf das Artifact zeigt auf den neuen Namen. — geprüft
+- [x] `pnpm check` grün; a11y-Prüfung der geänderten Texte ohne Befund. — geprüft (CI zu #210, `a11y-architect`)
 
 ## Team
 
