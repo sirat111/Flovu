@@ -67,6 +67,7 @@ export function testConfig(overrides: Partial<BackupConfig> = {}): BackupConfig 
       okUrl: `https://puls.invalid/${SECRETS.heartbeatToken}`,
       failUrl: `https://puls.invalid/${SECRETS.heartbeatToken}/fail`,
     },
+    register: { heartbeat: { kind: 'off' }, alarmSeconds: 900 },
     lockWaitSeconds: 30,
     ...overrides,
   };

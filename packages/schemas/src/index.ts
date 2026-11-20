@@ -90,6 +90,14 @@ export {
   type CustomerDataErasedPayload,
   ConsentRevokedPayloadSchema,
   type ConsentRevokedPayload,
+  REGISTER_REPLAY_SCOPE,
+  DeletionRegisterEntrySchema,
+  type DeletionRegisterEntry,
+  MAX_REPLAY_TARGETS,
+  ReplayErasuresInputSchema,
+  type ReplayErasuresInput,
+  ReplayErasuresResultSchema,
+  type ReplayErasuresResult,
 } from './erase-customer-data.js';
 // Loeschfristen je Restaurant (ADR 0066 Abschnitt 6).
 export {

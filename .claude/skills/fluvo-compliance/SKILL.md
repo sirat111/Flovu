@@ -33,6 +33,8 @@ Folge für den Entwurf: Tabellen der Klasse (b) enthalten keine Personendaten, n
 
 **Löschjobs laufen tabellen-/regelscharf**, je Tenant, protokolliert (pg-boss) — nie „alle (a)" (sonst würde ein Job `users` fälschlich kundenlöschen). Konkrete Fristen: [OFFEN] (Q10, Anwalt A1–A6).
 
+**Löschkonzept — was eine Löschung erreicht (ADR 0066):** Jede harte Löschung läuft über `eraseCustomerData` (von Hand) bzw. den Frist-Job und schreibt im selben Schritt einen personenfreien Eintrag in `deletion_log`. Der Sicherungs-Container schiebt jeden Eintrag binnen einer Minute verschlüsselt zu OVH; nach einem Rückspielen holt `register-apply` alle Löschungen vor dem Start nach (`replayErasures`). **Fehlerprotokolle auf dem Server werden nicht je Person gelöscht, sondern verfallen nach ihrer Frist** (journald, 14 Tage; ADR 0060 Abschnitt 7) — sie tragen nur Kennungen, und die Löschung trennt die Kennung von der Person. Sicherungen verfallen mit ihrer Aufbewahrung.
+
 ## Betroffenenrechte
 
 Modul `privacy`, im Admin-Bereich des Restaurants: Auskunft, Export (maschinenlesbar) und Löschung **per Rufnummer**. Jede neue Tabelle mit Personenbezug muss dort aufgenommen werden — sonst ist die Auskunft unvollständig. Dafür gibt es einen Test, der alle Tabellen mit Personendaten-Spalten gegen die Liste in `privacy` prüft.

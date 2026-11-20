@@ -24,7 +24,12 @@ export type ServiceDeps = {
   heartbeat: Heartbeat;
   fs: BackupFs;
   log: Log;
+  /** Schieber des Löschregisters; fehlt er, schiebt dieser Container nichts (etwa bei `local-only`). */
+  register?: RegisterLoop;
 };
+
+/** Ein Lauf des Schiebers (ADR 0066 Abschnitt 7) und der Abstand zwischen zwei Läufen. */
+export type RegisterLoop = { tick(): Promise<unknown>; intervalMs: number };
 
 const LOCK_POLL_MS = 5_000;
 const MAX_SLEEP_MS = 3_600_000;
@@ -196,9 +201,38 @@ async function lastSuccess(deps: ServiceDeps): Promise<Date | undefined> {
   }
 }
 
+/**
+ * Schieber des Löschregisters im Takt (ADR 0066: jede Minute), unabhängig von der Sicherung: Ein Lauf, der
+ * scheitert, hält weder die Sicherung noch den nächsten Lauf an. Den Stau meldet der Lauf selbst an den Wächter.
+ */
+export async function registerLoop(
+  register: RegisterLoop,
+  deps: Pick<ServiceDeps, 'sleep' | 'log'>,
+  signal: AbortSignal,
+): Promise<void> {
+  while (!signal.aborted) {
+    try {
+      await register.tick();
+    } catch {
+      // Der Lauf fängt seine Fehler selbst; was hier ankommt, ist unerwartet und darf den Takt nicht beenden.
+      deps.log('register_run_crashed');
+    }
+    if (signal.aborted) return;
+    await deps.sleep(register.intervalMs, signal);
+  }
+}
+
 /** Zeitplan im Container: läuft bis zum Abbruch und holt nach einem Neustart genau einmal nach. */
 export async function serve(deps: ServiceDeps, signal: AbortSignal): Promise<number> {
   if (!(await startupCheck(deps))) return 1;
+  const register =
+    deps.register === undefined ? Promise.resolve() : registerLoop(deps.register, deps, signal);
+  const code = await backupSchedule(deps, signal);
+  await register;
+  return code;
+}
+
+async function backupSchedule(deps: ServiceDeps, signal: AbortSignal): Promise<number> {
   // Damit im Protokoll steht, dass der Zeitplan läuft, auch wenn heute nichts fällig ist.
   deps.log('serve_started', {
     intervalSeconds: deps.config.schedule.intervalSeconds,
