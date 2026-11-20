@@ -45,6 +45,7 @@ import { healthRoutes } from './routes/health.js';
 import { menuRoutes } from './routes/menu.js';
 import { orderRoutes } from './routes/orders.js';
 import { customerRoutes } from './routes/customers.js';
+import { privacyRoutes } from './routes/privacy.js';
 import { menuItemRoutes } from './routes/menu-items.js';
 import { ownerMenuRoutes } from './routes/owner-menu.js';
 import { ownerDeliveryZoneRoutes } from './routes/owner-delivery-zones.js';
@@ -123,6 +124,8 @@ export interface BuildAppOptions {
   readonly searchThrottle?: KeyedThrottleConfig;
   // Drossel der Suche nach einem gemerkten Kunden, eigene Instanz neben der Rufnummern-Suche.
   readonly customerSearchThrottle?: KeyedThrottleConfig;
+  // Drossel von Auskunft und Loeschung des Inhabers, eigene strenge Instanz. Ohne Angabe gilt der Standard unten.
+  readonly privacyThrottle?: KeyedThrottleConfig;
   // Drossel der Bestell-Vorschau, eigene Instanz neben der Suche. Ohne Angabe gilt der Standard unten.
   readonly previewThrottle?: KeyedThrottleConfig;
   // Drossel des Stands für den Internetausfall; ohne Angabe `DEFAULT_OUTAGE_SNAPSHOT_THROTTLE`.
@@ -245,6 +248,22 @@ const DEFAULT_CUSTOMER_SEARCH_THROTTLE: KeyedThrottleConfig = {
   maxKeys: 10_000,
   globalLimit: 4_000,
 };
+
+// Standard-Drossel von Auskunft und Loeschung (ADR 0066 Abschnitt 9): Der Inhaber sucht selten, nur auf Anfrage eines
+// Kunden, und loescht danach. 10 je Minute und Geraet reichen fuer Tippfehler, eine Suche per Bestellnummer und die
+// Loeschung; der Kundenbestand ueber alle Zeitraeume laesst sich so nicht Nummer fuer Nummer abfragen. 20 je Tenant,
+// 1.000 global; Schluessel-Deckel wie oben.
+const DEFAULT_PRIVACY_THROTTLE: KeyedThrottleConfig = {
+  limit: 10,
+  tenantLimit: 20,
+  windowMs: 60_000,
+  maxKeys: 10_000,
+  globalLimit: 1_000,
+};
+
+function createPrivacyThrottle(options: BuildAppOptions) {
+  return createKeyedThrottle(options.privacyThrottle ?? DEFAULT_PRIVACY_THROTTLE);
+}
 
 // Standard-Drossel der Bestell-Vorschau: Die Annahme fragt beim Tippen nach (die App entprellt), also
 // doppelt so viel wie die Suche — 60 je Minute und Geraet, 600 je Tenant. Die Vorschau gibt keine
@@ -530,6 +549,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const customerSearchThrottle = createKeyedThrottle(
     options.customerSearchThrottle ?? DEFAULT_CUSTOMER_SEARCH_THROTTLE,
   );
+  const privacyThrottle = createPrivacyThrottle(options);
   const previewThrottle = createKeyedThrottle(options.previewThrottle ?? DEFAULT_PREVIEW_THROTTLE);
   const outageSnapshotThrottle = createKeyedThrottle(
     options.outageSnapshotThrottle ?? DEFAULT_OUTAGE_SNAPSHOT_THROTTLE,
@@ -635,6 +655,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         readThrottle: orderReadThrottle,
       });
       api.register(customerRoutes, { deps, searchThrottle: customerSearchThrottle });
+      api.register(privacyRoutes, { deps, throttle: privacyThrottle });
       // Schicht- und Abschluss-Routen (routes/shifts.ts, routes/settlements.ts) sind stillgelegt
       // (ADR 0033, fluvo kassiert nicht) und bewusst nicht registriert; Rueckkehr = hier wieder
       // registrieren.

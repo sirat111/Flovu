@@ -1,5 +1,7 @@
 import type { SessionInfo } from '@fluvo/schemas';
 import type { OwnerClosingApi } from '../api/owner-closing';
+import type { OwnerCustomerDataApi } from '../api/owner-customer-data';
+import type { OwnerRetentionApi } from '../api/owner-retention';
 import type { OwnerDayApi } from '../api/owner-day';
 import type { OwnerHoursApi } from '../api/owner-hours';
 import type { OwnerLogApi } from '../api/owner-log';
@@ -13,6 +15,7 @@ import type { ConnectionStatus } from '../connectivity/connectivity';
 import type { OwnerView } from '../view-url';
 import type { OwnerLeave } from './owner-leave';
 import { OwnerClosing } from './OwnerClosing';
+import { OwnerCustomerData } from './OwnerCustomerData';
 import { OwnerHours } from './OwnerHours';
 import { OwnerLog, type OwnerLogAreaChoice } from './OwnerLog';
 import { OwnerOffers } from './OwnerOffers';
@@ -41,6 +44,8 @@ export interface OwnerPagesProps {
   readonly hoursApi: OwnerHoursApi;
   readonly staffApi: OwnerStaffApi;
   readonly logApi: OwnerLogApi;
+  readonly customerDataApi: OwnerCustomerDataApi;
+  readonly retentionApi: OwnerRetentionApi;
   readonly orderApi: OwnerOrderApi;
   // Gezeigte Bestellung der Lese-Ansicht; `null`, solange keine offen ist.
   readonly orderId: string | null;
@@ -77,6 +82,8 @@ export function OwnerPages({
   hoursApi,
   staffApi,
   logApi,
+  customerDataApi,
+  retentionApi,
   orderApi,
   orderId,
   orderBackTo,
@@ -119,6 +126,7 @@ export function OwnerPages({
           onShowHours={() => onNavigate('hours')}
           onShowStaff={() => onNavigate('staff')}
           onShowLog={() => onNavigate('log')}
+          onShowCustomers={() => onNavigate('customers')}
           onShowOrder={(id) => onShowOrder(id, 'overview')}
           returnToOrderId={returnToOrderId}
           onReturnFocusDone={onReturnFocusDone}
@@ -165,6 +173,15 @@ export function OwnerPages({
           onAreaChange={onLogAreaChange}
           returnToOrderId={returnToOrderId}
           onReturnFocusDone={onReturnFocusDone}
+        />
+      );
+    case 'customers':
+      return (
+        <OwnerCustomerData
+          api={customerDataApi}
+          retentionApi={retentionApi}
+          restaurantName={session.restaurant.name}
+          {...settings}
         />
       );
     case 'order':
