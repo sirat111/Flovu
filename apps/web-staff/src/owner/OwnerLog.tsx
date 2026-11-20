@@ -19,6 +19,8 @@ import {
 import { withoutReload } from '../link-click';
 import { formatBusinessDay, formatClock } from '../orders/format';
 import { pathForOwnerOrder, pathForOwnerView } from '../view-url';
+import { useBlockedNotice } from './blocked-notice';
+import { BlockedNoticeArea } from './BlockedNoticeArea';
 import {
   orderFocusKey,
   ownerLogDay,
@@ -116,7 +118,46 @@ function loadedText(count: number): string {
   return count === 1 ? '1 ältere Änderung geladen.' : `${count} ältere Änderungen geladen.`;
 }
 
-export function OwnerLog({
+// „Mehr laden“: gesperrt antippbar; den Grund sagt die Seite an, die Meldung unten zeigt ihn.
+function MoreButton({
+  blockedReason,
+  busy,
+  onPress,
+}: {
+  readonly blockedReason: string | null;
+  readonly busy: boolean;
+  readonly onPress: () => void;
+}) {
+  const notice = useBlockedNotice();
+  return (
+    <div>
+      <button
+        type="button"
+        className="btn"
+        aria-disabled={blockedReason !== null || busy ? true : undefined}
+        onClick={() => {
+          if (blockedReason !== null) notice(blockedReason);
+          onPress();
+        }}
+      >
+        Mehr laden
+        {blockedReason === null ? null : (
+          <span className="visually-hidden">. Gesperrt. {blockedReason}</span>
+        )}
+      </button>
+    </div>
+  );
+}
+
+export function OwnerLog(props: OwnerLogProps) {
+  return (
+    <BlockedNoticeArea>
+      <OwnerLogPage {...props} />
+    </BlockedNoticeArea>
+  );
+}
+
+function OwnerLogPage({
   api,
   connection,
   timezone,
@@ -406,19 +447,11 @@ export function OwnerLog({
                 </div>
               ))}
           {ready !== null && ready.next !== null ? (
-            <div>
-              <button
-                type="button"
-                className="btn"
-                aria-disabled={blockedReason !== null || moreBusy ? true : undefined}
-                onClick={() => void loadMore()}
-              >
-                Mehr laden
-                {blockedReason === null ? null : (
-                  <span className="visually-hidden">. Gesperrt. {blockedReason}</span>
-                )}
-              </button>
-            </div>
+            <MoreButton
+              blockedReason={blockedReason}
+              busy={moreBusy}
+              onPress={() => void loadMore()}
+            />
           ) : null}
           <p className="visually-hidden" role="status">
             {said}

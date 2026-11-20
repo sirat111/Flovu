@@ -29,6 +29,7 @@ export function OfferField({
   inputMode,
   maxLength,
   lockedId,
+  describedBy,
   say,
   onChange,
   onEnter,
@@ -44,6 +45,8 @@ export function OfferField({
   readonly maxLength?: number;
   // ID des Sperrgrunds, solange gesendet wird; `null`: frei.
   readonly lockedId: string | null;
+  // Weiterer Text, der zum Feld gehört (ID), etwa ein Vergleichswert.
+  readonly describedBy?: string;
   readonly say: (text: string) => void;
   readonly onChange: (value: string) => void;
   readonly onEnter: () => void;
@@ -51,6 +54,7 @@ export function OfferField({
   const [cut, setCut] = useState(false);
   const described = [
     `${id}-hint`,
+    ...(describedBy === undefined ? [] : [describedBy]),
     ...(saved === undefined ? [] : [`${id}-saved`]),
     ...(cut ? [`${id}-cut`] : []),
     ...(error === undefined ? [] : [`${id}-err`]),

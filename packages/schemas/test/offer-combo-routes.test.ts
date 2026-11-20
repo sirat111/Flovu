@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CLIENT_API_ROUTES,
   ComboRejectionResponseSchema,
   CreateComboOfferBodySchema,
   MAX_COMBO_PIECES,
@@ -106,5 +107,18 @@ describe('route bodies', () => {
     expect(
       UpdateComboOfferBodySchema.safeParse({ ...key, price_cents: 2500, offer_id: ID }).success,
     ).toBe(false);
+  });
+});
+
+// Fehlermeldungen des Tablets nennen die Route nur als Muster aus der festen Liste (ADR 0060).
+describe('CLIENT_API_ROUTES', () => {
+  it('lists the routes of the combos, so tablet reports name them as patterns', () => {
+    expect(CLIENT_API_ROUTES).toEqual(
+      expect.arrayContaining([
+        '/api/offers/combos',
+        '/api/offers/combos/:id',
+        '/api/offers/combos/toppings',
+      ]),
+    );
   });
 });

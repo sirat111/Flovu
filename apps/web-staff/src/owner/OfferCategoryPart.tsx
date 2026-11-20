@@ -2,9 +2,10 @@ import type { OwnerOffer } from '@fluvo/schemas';
 import { TickIcon } from '../icons';
 import { categoryChoice, chooseCategory, chooseSize, type OfferForm } from './offer-form';
 import type { PickMenu } from './offer-menu';
-import { LOCKED, ONE_SIZE } from './offer-sheet-text';
+import { LOCKED, type PickWording } from './offer-sheet-text';
 import type { SheetControls } from './offer-sheet-controls';
 import { OfferExceptions } from './OfferExceptions';
+import { PickGroupTitle } from './PickGroupTitle';
 import { RadioChips } from './RadioChips';
 
 // „Ganze Kategorie“ im Blatt „Angebot“: beim Anlegen Kategorie und eine Größe wählen (danach fest), dazu die Ausnahmen.
@@ -22,10 +23,12 @@ function CategoryChooser({
   c,
   form,
   menu,
+  wording,
 }: {
   readonly c: SheetControls;
   readonly form: OfferForm;
   readonly menu: PickMenu;
+  readonly wording: PickWording;
 }) {
   const category = menu.categories.find((x) => x.id === form.categoryId);
   const { fields } = form.errors;
@@ -34,7 +37,9 @@ function CategoryChooser({
   return (
     <>
       <div className="sheet__group">
-        <h3 id={head}>Kategorie</h3>
+        <PickGroupTitle as={wording.heading} id={head}>
+          Kategorie
+        </PickGroupTitle>
         <RadioChips
           labelledBy={fields.category === undefined ? head : `${head} ${head}-err`}
           options={menu.categories.map((x) => ({
@@ -64,10 +69,12 @@ function CategoryChooser({
         <GroupError id={`${head}-err`} text={fields.category} />
       </div>
       {category === undefined ? null : category.sizes.length === 0 ? (
-        <p className="panel__hint">{`${category.name} hat keine Größen: Das Angebot gilt für jedes Gericht der Kategorie.`}</p>
+        <p className="panel__hint">{wording.noSizes(category.name)}</p>
       ) : (
         <div className="sheet__group">
-          <h3 id={sizeHead}>Größe</h3>
+          <PickGroupTitle as={wording.heading} id={sizeHead}>
+            Größe
+          </PickGroupTitle>
           <RadioChips
             labelledBy={fields.size === undefined ? sizeHead : `${sizeHead} ${sizeHead}-err`}
             options={category.sizes.map((size) => ({
@@ -85,10 +92,10 @@ function CategoryChooser({
             onChoose={(id) => void c.edit((f) => chooseSize(f, id))}
           />
           <GroupError id={`${sizeHead}-err`} text={fields.size} />
-          <p className="panel__hint">{ONE_SIZE}</p>
+          <p className="panel__hint">{wording.oneSize}</p>
         </div>
       )}
-      <p className="panel__hint">{LOCKED}</p>
+      {wording.locked === null ? null : <p className="panel__hint">{wording.locked}</p>}
     </>
   );
 }
@@ -120,21 +127,23 @@ export function OfferCategoryPart({
   form,
   base,
   menu,
+  wording,
 }: {
   readonly c: SheetControls;
   readonly form: OfferForm;
   readonly base: OwnerOffer | null;
   readonly menu: PickMenu | null;
+  readonly wording: PickWording;
 }) {
   return (
     <>
       {base !== null ? (
         <FixedCategory base={base} />
       ) : menu === null ? null : (
-        <CategoryChooser c={c} form={form} menu={menu} />
+        <CategoryChooser c={c} form={form} menu={menu} wording={wording} />
       )}
       {form.categoryId === null ? null : (
-        <OfferExceptions key={form.categoryId} c={c} form={form} menu={menu} />
+        <OfferExceptions key={form.categoryId} c={c} form={form} menu={menu} wording={wording} />
       )}
     </>
   );

@@ -944,3 +944,16 @@ describe('OwnerClosing: Sperre ohne Verbindung', () => {
     ).toBe(why);
   });
 });
+
+// Ein Tipp auf einen gesperrten Knopf nennt den Grund auch sichtbar als kurze Meldung, für Vorleser ausgeblendet.
+describe('OwnerClosing: Grund eines gesperrten Knopfs als Meldung', () => {
+  it('zeigt den Grund beim Tipp auf „abschließen“ ohne Verbindung', async () => {
+    renderClosing(closingApi([{ status: 'ok', closing: READY_DAY }]).api, {
+      connection: 'offline',
+    });
+    fireEvent.click(await screen.findByRole('button', { name: /abschließen/ }));
+    const toast = document.querySelector('.toast');
+    expect(toast?.textContent).toBe('Abschließen geht erst wieder mit Verbindung.');
+    expect(toast?.closest('[aria-hidden="true"]')).not.toBeNull();
+  });
+});

@@ -26,7 +26,11 @@ export function useAnnouncer() {
     setToast((current) => (current?.id === id ? null : current));
   }, []);
   const lastSaidId = useCallback(() => lastIdRef.current, []);
-  return { said, toast, announce, toastDone, lastSaidId };
+  // Nur sichtbar, etwa der Grund eines gesperrten Knopfs, den `announce` schon ansagt.
+  const notice = useCallback((text: string) => {
+    setToast((current) => ({ id: (current?.id ?? 0) + 1, text }));
+  }, []);
+  return { said, toast, announce, notice, toastDone, lastSaidId };
 }
 
 // Fokus ausdrücklich anfordern: Wer weiß, wohin der Fokus soll, sagt es mit dem Schlüssel des Ziels

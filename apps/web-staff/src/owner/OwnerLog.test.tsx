@@ -359,3 +359,15 @@ describe('OwnerLog', () => {
     await waitFor(() => expect(onSessionExpired).toHaveBeenCalledTimes(1));
   });
 });
+
+// Ein Tipp auf einen gesperrten Knopf nennt den Grund auch sichtbar als kurze Meldung, für Vorleser ausgeblendet.
+describe('OwnerLog: Grund eines gesperrten Knopfs als Meldung', () => {
+  it('zeigt den Grund beim Tipp auf „Mehr laden“ ohne Verbindung', async () => {
+    renderLog(api(ok({ entries: [COLA], next: CURSOR })), 'offline');
+    const more = await screen.findByRole('button', { name: /^Mehr laden/ });
+    fireEvent.click(more);
+    const toast = document.querySelector('.toast');
+    expect(toast?.textContent).toMatch(/Verbindung/);
+    expect(toast?.closest('[aria-hidden="true"]')).not.toBeNull();
+  });
+});

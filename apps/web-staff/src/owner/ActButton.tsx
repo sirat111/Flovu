@@ -1,4 +1,5 @@
 import type { MouseEvent, ReactNode } from 'react';
+import { useBlockedNotice } from './blocked-notice';
 
 // Für Knöpfe auf der Seite selbst: Dort zählt jeder Tipp; der Tipp-Schutz gilt nur in Blättern.
 export const EVERY_TAP = () => true;
@@ -36,6 +37,7 @@ export function ActButton({
   readonly onBlocked: (why: string) => void;
   readonly onPress: () => void;
 }) {
+  const notice = useBlockedNotice();
   return (
     <button
       type="button"
@@ -51,6 +53,7 @@ export function ActButton({
         if (!counts(event)) return;
         if (why !== null) {
           onBlocked(why);
+          notice(why);
           return;
         }
         onPress();

@@ -30,6 +30,7 @@ import {
 import { ORDER_TYPE_LABEL, formatBusinessDay, formatClock } from '../orders/format';
 import { advanceRequest, endRequest, type LayerRequest } from '../orders/layer-requests';
 import { Toast } from '../orders/Toast';
+import { showToast } from './blocked-notice';
 import { pathForOwnerClosing, pathForOwnerView } from '../view-url';
 import { ClosingFigures } from './ClosingFigures';
 import { CloseDaySheet, EndChoiceSheet, type EndChoiceKind } from './ClosingSheets';
@@ -340,21 +341,21 @@ export function OwnerClosing({
             : `Erst die ${openCount} offenen Bestellungen unten beenden.`
           : null;
 
+  // Der Grund eines gesperrten Knopfs: angesagt und sichtbar als Meldung, die Vorleser nicht noch einmal lesen.
+  const sayBlocked = (why: string) => {
+    say(why);
+    showToast(setToast, why);
+  };
+
   const onCloseTap = (event: MouseEvent<HTMLButtonElement>) => {
-    if (closeWhy !== null) {
-      say(closeWhy);
-      return;
-    }
+    if (closeWhy !== null) return sayBlocked(closeWhy);
     triggerRef.current = event.currentTarget;
     setNotice(null);
     setLayer({ kind: 'close', busy: false });
   };
 
   const onEndTap = (order: ClosingOpenOrder, event: MouseEvent<HTMLButtonElement>) => {
-    if (blockedReason !== null) {
-      say(blockedReason);
-      return;
-    }
+    if (blockedReason !== null) return sayBlocked(blockedReason);
     triggerRef.current = event.currentTarget;
     setLayer({ kind: 'choose', order });
   };
@@ -374,6 +375,7 @@ export function OwnerClosing({
   const sayBlockedInLayer = () => {
     if (blockedReason === null) return;
     setBlockedSaid((last) => ({ text: blockedReason, where: 'layer', id: (last?.id ?? 0) + 1 }));
+    showToast(setToast, blockedReason);
   };
 
   // Unvollständig gespeicherte Bestellungen (ADR 0041, Ergänzung 2026-11-10): Eine offene steht gekennzeichnet in der
@@ -648,7 +650,7 @@ export function OwnerClosing({
           onConfirm={() => {
             if (closeWhy !== null) {
               setBlockedSaid(null);
-              say(closeWhy);
+              sayBlocked(closeWhy);
               return;
             }
             void runClose();

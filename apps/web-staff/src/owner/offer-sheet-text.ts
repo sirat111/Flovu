@@ -51,6 +51,22 @@ export const PRICE_HINT = 'Ersetzt den Kartenpreis. Extras kommen obendrauf.';
 export const LOCKED = 'Kategorie und Größe lassen sich nach dem Anlegen nicht ändern.';
 export const ONE_SIZE = 'Eine Größe je Angebot. Für eine zweite Größe ein zweites Angebot anlegen.';
 export const UNCHANGED_WHY = 'Noch nichts geändert.';
+
+// Was die Teile der Auswahl sagen: beim Tagespreis über ein Angebot, dessen Art und Kategorie nach dem Anlegen fest
+// sind; bei einem Kombi-Bestandteil, dessen Auswahl beim Speichern als Ganzes ersetzt wird.
+export interface PickWording {
+  // Wie die Gruppen der Auswahl benannt sind: eigene Überschrift im Blatt oder Beschriftung unter einer Überschrift.
+  readonly heading: 'h3' | 'p';
+  readonly modeHint: string | null;
+  readonly locked: string | null;
+  readonly oneSize: string;
+  readonly noSizes: (category: string) => string;
+  readonly newDishes: { readonly title: string; readonly detail: string };
+  // Status eines Gerichts der Kategorie, das dazugehört.
+  readonly inSelection: string;
+  readonly chosenTitle: string;
+  readonly chosenHint: string | null;
+}
 export const GONE_TEXT = 'Das Angebot gibt es nicht mehr. Die Liste ist neu geladen.';
 export const WAITING = 'Der Server arbeitet noch daran. Es wird kurz gewartet.';
 export const MENU_FAILED =
@@ -286,3 +302,20 @@ function summaryText(count: number, first: string | null, allMissing: boolean): 
         : `${count} Angaben fehlen oder passen nicht`;
   return `${head}. ${first ?? ''}`.trim();
 }
+
+export const OFFER_WORDING: PickWording = {
+  heading: 'h3',
+  modeHint: 'Nur beim Anlegen wählbar, danach fest.',
+  locked: LOCKED,
+  oneSize: ONE_SIZE,
+  noSizes: (category) =>
+    `${category} hat keine Größen: Das Angebot gilt für jedes Gericht der Kategorie.`,
+  newDishes: {
+    title: 'Neue Gerichte sind automatisch dabei',
+    detail:
+      'Gerichte, die später in dieser Kategorie angelegt werden, sind automatisch im Angebot.',
+  },
+  inSelection: 'im Angebot',
+  chosenTitle: 'Gewählte Gerichte',
+  chosenHint: null,
+};
