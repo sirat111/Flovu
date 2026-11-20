@@ -1263,6 +1263,23 @@ export {
   type RememberedCustomer,
 } from './http/customer-reads.js';
 
+// HTTP-Grenze: Auskunft und Loeschung fuer den Inhaber (ADR 0066 Abschnitte 3b, 4, 5)
+export {
+  OrderNumberLookupSchema,
+  CustomerDataLookupBodySchema,
+  type CustomerDataLookupBody,
+  CustomerDataEntrySchema,
+  type CustomerDataEntry,
+  CustomerDataOrderSchema,
+  type CustomerDataOrder,
+  CustomerDataReportSchema,
+  type CustomerDataReport,
+  EraseCustomerDataBodySchema,
+  type EraseCustomerDataBody,
+  EraseCustomerDataResponseSchema,
+  type EraseCustomerDataResponse,
+} from './http/customer-data-report.js';
+
 // HTTP-Grenze: Tageszahlen mit Summe laut Bons (nur Anzeige, ADR 0033) und Öffnungsstand der Inhaber-Übersicht
 export {
   DayCountsSchema,

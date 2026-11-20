@@ -13,6 +13,8 @@ import {
 } from 'react';
 import type { SessionInfo } from '@fluvo/schemas';
 import type { OwnerClosingApi } from '../api/owner-closing';
+import type { OwnerCustomerDataApi } from '../api/owner-customer-data';
+import type { OwnerRetentionApi } from '../api/owner-retention';
 import type { OwnerDayApi } from '../api/owner-day';
 import type { OwnerHoursApi } from '../api/owner-hours';
 import type { OwnerLogApi } from '../api/owner-log';
@@ -68,6 +70,7 @@ const PAGE_TITLE: Readonly<Record<OwnerView, string>> = {
   hours: 'Öffnungszeiten',
   staff: 'Mitarbeiter und Geräte',
   log: 'Protokoll',
+  customers: 'Kundendaten',
   order: 'Bestellung',
   profile: 'Profil',
 };
@@ -150,6 +153,8 @@ export function OwnerArea({
   readonly hoursApi: OwnerHoursApi;
   readonly staffApi: OwnerStaffApi;
   readonly logApi: OwnerLogApi;
+  readonly customerDataApi: OwnerCustomerDataApi;
+  readonly retentionApi: OwnerRetentionApi;
   readonly orderApi: OwnerOrderApi;
   readonly connection: ConnectionStatus;
   readonly onLeave: () => void;

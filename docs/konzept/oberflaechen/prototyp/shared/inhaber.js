@@ -20,7 +20,7 @@
 
   const link = (page) => `../${page}/index.html${keep}`;
 
-  // Die vier meistgenutzten Ansichten plus Person. Lieferzonen, Öffnungszeiten, Mitarbeiter und Protokoll
+  // Die vier meistgenutzten Ansichten plus Person. Lieferzonen, Öffnungszeiten, Mitarbeiter, Protokoll und Kundendaten
   // erreicht man über die Übersicht; mehr als fünf Symbole passen bei 360 px nicht nebeneinander.
   const VIEWS = [
     { key: 'uebersicht', label: 'Übersicht', icon: 'home', page: 'inhaber-uebersicht' },

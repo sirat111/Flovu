@@ -86,6 +86,7 @@ const OWNER_VIEWS: readonly OwnerView[] = [
   'profile',
   'staff',
   'log',
+  'customers',
 ];
 
 describe('view-url: Seiten des Inhaberbereichs', () => {
@@ -96,6 +97,7 @@ describe('view-url: Seiten des Inhaberbereichs', () => {
     expect(pathForOwnerView('profile')).toBe('/inhaber/profil');
     expect(pathForOwnerView('staff')).toBe('/inhaber/mitarbeiter');
     expect(pathForOwnerView('log')).toBe('/inhaber/protokoll');
+    expect(pathForOwnerView('customers')).toBe('/inhaber/kundendaten');
   });
 
   it('findet aus dem Pfad jeder Seite dieselbe Seite wieder, auch mit Schrägstrich am Ende', () => {
