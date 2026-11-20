@@ -161,6 +161,7 @@
       warn: Boolean(st.stop) || st.ki.mode === 'off',
     },
     { page: 'inhaber-protokoll', icon: 'log', title: 'Protokoll', sub: 'wer was wann geändert hat' },
+    { page: 'inhaber-kundendaten', icon: 'shield', title: 'Kundendaten', sub: 'Auskunft, Löschung, Löschfristen' },
   ];
   const areas = () => `
     <section class="panel" aria-labelledby="h-areas">

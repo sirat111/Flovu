@@ -12,6 +12,7 @@ import {
   ChevronIcon,
   ClockIcon,
   LogIcon,
+  ShieldIcon,
   NoteIcon,
   OfflineIcon,
   PhoneIcon,
@@ -57,6 +58,7 @@ export interface OwnerOverviewProps {
   readonly onShowHours: () => void;
   readonly onShowStaff: () => void;
   readonly onShowLog: () => void;
+  readonly onShowCustomers: () => void;
   // Öffnet eine Bestellung aus „Was die Annahme geändert hat“ zum Lesen.
   readonly onShowOrder: (orderId: string) => void;
   // Zurück aus dieser Bestellung: Der Fokus geht auf ihre Zeile im Abschnitt der Annahme, einmal.
@@ -93,7 +95,7 @@ interface MissingArea {
 }
 
 // Reihenfolge wie im Prototyp: Tagesabschluss, Speisekarte, Angebote, Lieferzonen, Öffnungszeiten, Mitarbeiter und Geräte,
-// KI und Annahmestopp, Protokoll.
+// KI und Annahmestopp, Protokoll, Kundendaten.
 const KI_AREA: MissingArea = { title: 'KI und Annahmestopp', icon: <PhoneIcon /> };
 
 // Wenige Zeilen: Die ganze Liste steht im Protokoll.
@@ -227,6 +229,7 @@ export function OwnerOverview({
   onShowHours,
   onShowStaff,
   onShowLog,
+  onShowCustomers,
   onShowOrder,
   returnToOrderId = null,
   onReturnFocusDone,
@@ -556,6 +559,13 @@ export function OwnerOverview({
                 title="Protokoll"
                 sub="wer was wann geändert hat"
                 onShow={onShowLog}
+              />
+              <LinkTile
+                view="customers"
+                icon={<ShieldIcon />}
+                title="Kundendaten"
+                sub="Auskunft und Löschung"
+                onShow={onShowCustomers}
               />
             </div>
           </section>

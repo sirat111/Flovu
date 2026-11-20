@@ -1,0 +1,103 @@
+/* Seite „Kundendaten“ nach dem Prototyp (prototyp/inhaber-kundendaten/screen.css), Handy zuerst, nur Tokens. Die
+   Grundbausteine (.panel__head, .setrows, .setrow, .consequences) kommen aus owner.css und owner-staff.css. */
+
+/* Feld, darunter der Suchknopf: der Feldhinweis steht so nie zwischen Feld und Knopf */
+.owner-customers .search {
+  display: grid;
+  gap: var(--space-3);
+}
+.owner-customers .search > .btn {
+  justify-self: start;
+  min-height: var(--target-min);
+}
+
+/* Gespeicherte Angaben als Begriff und Wert */
+.owner-customers .facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+}
+.owner-customers .facts dt {
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
+.owner-customers .facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 480px) {
+  .owner-customers .facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .owner-customers .facts dd + dt {
+    margin-top: var(--space-2);
+  }
+}
+
+/* Ein Datensatz (Kundeneintrag oder Bestellung) auf der Nebenfläche */
+.owner-customers .record {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+}
+.owner-customers .record h3,
+.owner-customers .record h4 {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+.owner-customers .record__meta {
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
+.owner-customers .records {
+  display: grid;
+  gap: var(--space-2);
+}
+.owner-customers .consequences {
+  display: grid;
+  gap: var(--space-2);
+  padding-left: var(--space-5);
+  list-style: disc;
+}
+
+/* Ergebnis-Überschrift: Fokusziel nach der Suche, ohne eigenen Rahmen */
+.owner-customers .result__title:focus {
+  outline: none;
+}
+.owner-customers .result__title:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 3px;
+  border-radius: var(--radius-sm);
+}
+
+/* Die Lösch-Wege: Text links, Knopf rechts; auf dem Handy untereinander */
+.owner-customers .erase .setrow {
+  padding-block: var(--space-3);
+}
+@media (max-width: 480px) {
+  .owner-customers .erase .setrow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .owner-customers .erase .setrow__acts {
+    justify-content: flex-start;
+  }
+}
+
+/* Gegenlesen im Bestätigungs-Blatt: Rufnummer und Anzahl groß */
+.owner-sheet .erase-check {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+}
+.owner-sheet .erase-check b {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  overflow-wrap: anywhere;
+}

@@ -361,6 +361,8 @@ export {
 export { findRememberedCustomerByPhone } from './find-remembered-customer.js';
 // Loeschweg fuer Personendaten: jede harte Loeschung samt Loeschregister und Ereignis
 export { eraseCustomerData, replayErasures } from './erase-customer-data.js';
+// Auskunft fuer den Inhaber: Kundeneintrag und Kundendaten der Bestellungen zu Rufnummer oder Bestellnummer
+export { readCustomerData } from './read-customer-data.js';
 // Loeschfristen: Einstellung des Inhabers und taegliche Durchsicht (ADR 0066 Abschnitt 6).
 export {
   readRetentionSettings,

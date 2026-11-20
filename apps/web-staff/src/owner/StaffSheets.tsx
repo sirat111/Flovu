@@ -75,7 +75,7 @@ function newKey(): string {
   return crypto.randomUUID();
 }
 
-function SheetButton({
+export function SheetButton({
   label,
   why,
   primary = false,
@@ -117,7 +117,7 @@ function SheetButton({
   );
 }
 
-function SheetFrame({
+export function SheetFrame({
   title,
   sub,
   line = false,
