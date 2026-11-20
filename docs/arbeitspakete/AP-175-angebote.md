@@ -1,14 +1,14 @@
 # AP-175 · Angebote: Tagespreise und Kombi-Angebote
 
-- **Status:** in Arbeit (Epic, belegt keinen WIP-Platz)
-- **Angelegt:** 2026-11-17 · **Zuletzt geändert:** 2026-11-17
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-17 · **Zuletzt geändert:** 2026-11-20
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-17 und 2026-11-18 (alle Scheiben, je Scheibe nach Planfreigabe)
 - **Phase:** —
 - **Rang:** 2.9399 — Notwendigkeit: ohne Angebote rechnet die Annahme an Angebotstagen falsche Preise; heute nur über „Gesamtpreis von Hand“
 - **Epic:** —
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** — · **Fertig am:** 2026-11-20
 
 ## Ziel
 
@@ -49,11 +49,11 @@ Ein Angebot hat einen Namen, eine Geltung (jeden Tag, bestimmte Wochentage, Sonn
 | S1 | [AP-176](AP-176-angebote-tagespreis-kern.md) | Kern: Tagespreis (Tabellen, Preisregel, eingefrorener Angebotsname) | fertig (geprüft) |
 | S2a | [AP-178](AP-178-angebote-pflegen.md) | Inhaber: Entwurf im Prototyp, Kern-Befehle, Routen | fertig (geprüft) |
 | S2b | [AP-179](AP-179-angebote-oberflaeche.md) | Inhaber: Seite „Angebote“ in der App | fertig (geprüft) |
-| S3 | [AP-180](AP-180-angebot-an-der-position.md) | Annahme: Angebot an der Position in Bestellzettel, Detail, Bon, Notbetrieb | in Arbeit |
+| S3 | [AP-180](AP-180-angebot-an-der-position.md) | Annahme: Angebot an der Position in Bestellzettel, Detail, Bon, Notbetrieb | fertig (geprüft) |
 | S4 | [AP-182](AP-182-kombi-kern.md) | Kern: Kombi-Angebote (Bestandteile, Gesamtpreis, inklusive Beläge) | fertig (geprüft) |
-| S5 | [AP-183](AP-183-kombi-inhaber.md) | Inhaber: Kombi anlegen | in Arbeit |
-| S6 | [AP-184](AP-184-kombi-annahme.md) | Annahme: Kombi vorschlagen und direkt wählen | in Arbeit |
-| S7 | [AP-181](AP-181-angebote-feiertage.md) | Feiertage als Geltung: Inhaber pflegt die Tage | in Arbeit |
+| S5 | [AP-183](AP-183-kombi-inhaber.md) | Inhaber: Kombi anlegen | fertig (geprüft) |
+| S6 | [AP-184](AP-184-kombi-annahme.md) | Annahme: Kombi vorschlagen und direkt wählen | fertig (geprüft) |
+| S7 | [AP-181](AP-181-angebote-feiertage.md) | Feiertage als Geltung: Inhaber pflegt die Tage | fertig (geprüft) |
 
 ## Mitzunehmen in S2 (aus der Prüfung von AP-176)
 
@@ -76,10 +76,9 @@ Ein Angebot hat einen Namen, eine Geltung (jeden Tag, bestimmte Wochentage, Sonn
 
 ## Braucht von Sirat
 
-- **Steuerberaterin (Q91):** Tagespreis als Einzelpreis oder Kartenpreis mit Nachlasszeile?
-- **Steuer bei Kombis (vor S4):** Aufteilung des Gesamtpreises auf Essen und Getränk im Verhältnis der Normalpreise — Bestätigung der Steuerberaterin.
-- **Kombi-Details (vor S4):** Was kostet ein Belag über die inklusive Zahl hinaus (normaler Aufpreis?), und wirkt „ohne Zutat“ in der Kombi?
+- **Steuer bei Kombis (Q91, zweiter Teil):** Aufteilung des Gesamtpreises nach Normalpreisen — schriftliche Bestätigung der Steuerberaterin; gebaut ist die Aufteilung austauschbar.
+- **Q92 (Anwalt):** ausdrücklich gewählte Kombi, die teurer ist als mit Tagespreis — zulässig?
 
 ## Ergebnis
 
-—
+Alle Scheiben gebaut, gemergt und von Sirat vorgeführt bestätigt (zuletzt S5 und S6 am 2026-11-20). Tagespreise, Feiertage und Kombis rechnet der Server; Inhaber pflegt sie selbst, die Annahme sieht und wählt sie. Offen bleiben die Steuer-Aufteilung bei Kombis (Q91, zweiter Teil), die teurer gewählte Kombi (Q92) und die drei Folgen außerhalb des Epics.

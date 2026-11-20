@@ -1,14 +1,14 @@
 # AP-183 · Angebote S5: Kombi im Inhaber-Bereich anlegen
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-11-19 · **Zuletzt geändert:** 2026-11-19
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-19 · **Zuletzt geändert:** 2026-11-20
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-18 („mach die anderen Scheiben auch“), Start am 2026-11-19 („weiter mit S5 und S6“)
-- **Phase:** Testen zuerst
+- **Phase:** —
 - **Rang:** 2.939916 — Nutzen: der Inhaber pflegt Kombis selbst; hängt an AP-182
 - **Epic:** AP-175
-- **In Arbeit seit:** 2026-11-19 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-19 · **Fertig am:** 2026-11-20
 
 ## Ziel
 
@@ -31,14 +31,14 @@ Routen für die Kern-Befehle aus AP-182, Entwurf im Prototyp, dann die Seite in 
 
 ## Abnahmekriterien
 
-- [ ] Routen zum Anlegen, Ändern und Lesen von Kombis, nur Inhaber, idempotent, Zwei-Tenant-Tests
-- [ ] Liste zeigt Kombis neben Tagespreisen mit Name, Preis, Tagen, Bestellarten, Bestandteilen in Kurzform und Zustand als Wort
-- [ ] Anlegen und Ändern: Bestandteile mit Anzahl, Auswahl der Gerichte und Größen, inklusive Beläge mit Zahl und Namen; an/aus; Entfernen mit Rückfrage
-- [ ] Warnungen: weniger Belag-Namen als inklusive Zahl, nicht günstiger als die Karte, unvollständig nach Kartenänderung
-- [ ] Inhaber-Protokoll zeigt Änderungen an Bestandteilen und Kombi-Bestellungen als Text
-- [ ] Ablehnungen des Servers stehen am Feld; Zustände laden, Fehler, offline, leer, gespeichert
-- [ ] Prototyp-Abgleich des ganzen Bildschirms; axe ohne Befund; Ende-zu-Ende-Test grün
-- [ ] `pnpm check` grün
+- [x] Routen zum Anlegen, Ändern und Lesen von Kombis, nur Inhaber, idempotent, Zwei-Tenant-Tests
+- [x] Liste zeigt Kombis neben Tagespreisen mit Name, Preis, Tagen, Bestellarten, Bestandteilen in Kurzform und Zustand als Wort
+- [x] Anlegen und Ändern: Bestandteile mit Anzahl, Auswahl der Gerichte und Größen, inklusive Beläge mit Zahl und Namen; an/aus; Entfernen mit Rückfrage
+- [x] Warnungen: weniger Belag-Namen als inklusive Zahl, nicht günstiger als die Karte, unvollständig nach Kartenänderung
+- [x] Inhaber-Protokoll zeigt Änderungen an Bestandteilen und Kombi-Bestellungen als Text
+- [x] Ablehnungen des Servers stehen am Feld; Zustände laden, Fehler, offline, leer, gespeichert
+- [x] Prototyp-Abgleich des ganzen Bildschirms; axe ohne Befund; Ende-zu-Ende-Test grün
+- [x] `pnpm check` grün
 
 ## Team
 
@@ -66,12 +66,12 @@ Plan vom `planner` (2026-11-20), je Schritt ein PR:
 ## Arbeitszyklus
 
 - [x] 1 · Planen — Plan vom `planner`, Bedienfragen von Sirat am 2026-11-20 beantwortet; Sirat am 2026-11-18: Scheiben ohne Planfreigabe bauen
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 2 · Testen zuerst — je Schritt neue Tests zuerst rot aus fachlichem Grund
+- [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
+- [x] 4 · Prüfen — je PR die Prüfer aus „Team“ (ohne Vorwissen), Funde behoben, Blocker: keine
+- [x] 5 · Verifizieren — `pnpm check` je PR grün (lokal und CI), Ende-zu-Ende-Tests mit axe hell/dunkel grün, keine neue Abhängigkeit
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-11-20 (lokal im Browser)
 
-## Braucht von Sirat
+## Ergebnis
 
-- Vorführung am Ende des Pakets.
+Gemergt als #241, #248, #252, Ende-zu-Ende-Test #254. Sirat hat am 2026-11-20 eine Kombi mit zwei Pizzen (vier Beläge inklusive), Salat und Cola angelegt, geändert und aus- und eingeschaltet. Salat und zusätzliche Beläge kamen für die Vorführung über die Pflege-Routen auf die Testkarte; `pnpm seed` kennt sie nicht.

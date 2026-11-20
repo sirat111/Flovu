@@ -1,14 +1,14 @@
 # AP-184 · Angebote S6: Kombi in der Annahme vorschlagen und wählen
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-11-19 · **Zuletzt geändert:** 2026-11-19
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-19 · **Zuletzt geändert:** 2026-11-20
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-18 („mach die anderen Scheiben auch“), Start am 2026-11-19 („weiter mit S5 und S6“)
-- **Phase:** Testen zuerst
+- **Phase:** —
 - **Rang:** 2.939917 — Nutzen: die Annahme nimmt Kombis am Telefon ohne Gesamtpreis von Hand an; hängt an AP-182
 - **Epic:** AP-175
-- **In Arbeit seit:** 2026-11-19 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-19 · **Fertig am:** 2026-11-20
 
 ## Ziel
 
@@ -32,13 +32,13 @@ Die Vorschau liefert Vorschläge und gewählte Gruppen schon (AP-182); hier ents
 
 ## Abnahmekriterien
 
-- [ ] Bestellzettel zeigt Vorschläge mit Ersparnis; Wahl mit einem Tippen, wieder lösen möglich; „muss aufgeteilt werden“ führt sichtbar zum Aufteilen der Position
-- [ ] Gewählte Kombi auf dem Bestellzettel als Gruppe mit Kombipreis, Anteilen und „inkl.“-Belägen; alle Beträge vom Server
-- [ ] Ändern: Kombi bleibt als Ganzes, Teilübernahme mit verständlichem Hinweis statt Fehler, Auflösen möglich
-- [ ] Detail (Annahme, Inhaber, Heute) und Notbetrieb-Ansicht zeigen die Gruppe und „inkl.“
-- [ ] Ablehnungen des Servers (combo_*) mit verständlichem Text an der Stelle
-- [ ] Prototyp-Abgleich des ganzen Bildschirms; axe ohne Befund; Ende-zu-Ende-Test grün
-- [ ] `pnpm check` grün
+- [x] Bestellzettel zeigt Vorschläge mit Ersparnis; Wahl mit einem Tippen, wieder lösen möglich; „muss aufgeteilt werden“ führt sichtbar zum Aufteilen der Position
+- [x] Gewählte Kombi auf dem Bestellzettel als Gruppe mit Kombipreis, Anteilen und „inkl.“-Belägen; alle Beträge vom Server
+- [x] Ändern: Kombi bleibt als Ganzes, Teilübernahme mit verständlichem Hinweis statt Fehler, Auflösen möglich
+- [x] Detail (Annahme, Inhaber, Heute) und Notbetrieb-Ansicht zeigen die Gruppe und „inkl.“
+- [x] Ablehnungen des Servers (combo_*) mit verständlichem Text an der Stelle
+- [x] Prototyp-Abgleich des ganzen Bildschirms; axe ohne Befund; Ende-zu-Ende-Test grün
+- [x] `pnpm check` grün
 
 ## Team
 
@@ -64,14 +64,16 @@ Plan vom `planner` (2026-11-20), je Schritt ein PR:
 ## Arbeitszyklus
 
 - [x] 1 · Planen — Plan vom `planner`, Bedienfragen von Sirat am 2026-11-20 beantwortet; Sirat am 2026-11-18: Scheiben ohne Planfreigabe bauen
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 2 · Testen zuerst — je Schritt neue Tests zuerst rot aus fachlichem Grund
+- [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
+- [x] 4 · Prüfen — je PR die Prüfer aus „Team“ (ohne Vorwissen), Funde behoben, Blocker: keine
+- [x] 5 · Verifizieren — `pnpm check` je PR grün (lokal und CI), Ende-zu-Ende-Tests mit axe hell/dunkel grün, keine neue Abhängigkeit
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-11-20 (lokal im Browser)
 
 ## Braucht von Sirat
 
-- Q92 (Anwalt) mitnehmen: ausdrücklich gewählte Kombi, die teurer ist als mit Tagespreis — zulässig?
+- Q92 (Anwalt): ausdrücklich gewählte Kombi, die teurer ist als mit Tagespreis — zulässig?
 
-- Vorführung am Ende des Pakets.
+## Ergebnis
+
+Gemergt als #242, #246, #247, #251, #253, Ende-zu-Ende-Test #254. Sirat hat am 2026-11-20 am Bestellzettel Vorschlag, Wählen, Lösen, Aufteilen, Detail und Ändern (Kombi bleibt, Auflösen beim Anfassen) bestätigt. Abgesprochene Abweichungen: kein eigener Kombi-Merker am Handy; keine Beschreibungszeile und Tagesliste der Kombi; auf dem kleinen Tablet scrollt der Hinweis „aufgelöst“ mit der Liste weg (wird vorgelesen). Q92 (teurer gewählte Kombi) bleibt beim Anwalt offen.
