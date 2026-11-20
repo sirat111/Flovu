@@ -271,3 +271,12 @@ describe('OwnerOffers: Überschriften im Bestandteil', () => {
     expect(screen.getByRole('dialog')).toBe(sheet);
   });
 });
+
+describe('OwnerOffers: Pfeil am Kopf eines Bestandteils', () => {
+  it('zeigt am Kopf den Auf-/Zu-Pfeil des Abschnitts, nicht den eines Auswahlfelds', async () => {
+    renderOffers(comboApi(comboRead([FAMILIENKOMBI_COMBO])));
+    const sheet = await openComboEdit('Familienkombi (erfunden)');
+    const arrow = partHead(sheet, 1).querySelector('svg');
+    expect(arrow?.getAttribute('class')).toBe('icon');
+  });
+});

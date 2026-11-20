@@ -320,7 +320,7 @@ function IssueLine({
         <span id={id}>
           <b>{`Bestandteil ${index + 1}:`}</b> {what}
         </span>
-        <ChevronIcon />
+        <ChevronIcon className="icon" />
       </summary>
       {/* eslint-disable-next-line jsx-a11y/no-redundant-roles -- `list-style: none` lässt manche Vorleser die Liste sonst fallen */}
       <ul className="kwarn__list" role="list">

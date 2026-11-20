@@ -1753,6 +1753,17 @@ html {
   .app-shell--fixed-height > * {
     flex: none;
   }
+  /* „Bestellung ändern“ trägt dieselbe Klasse wie die Hülle auf „Neue Bestellung“, damit genau dieselben Regeln gelten
+     (Prototyp: der Zettel beim Ändern wie beim Anlegen). Die Ansicht liegt fest über der Übersicht (`.amend`,
+     inset 0): Ihre Höhe kommt aus `inset`, nicht aus `min-content`. Brauchen Kopf, Eingabe und die Untergrenzen der
+     Scrollbereiche mehr als den Bildschirm, rollt die Ansicht selbst als Ganzes (`overflow-y: auto` an `.amend`),
+     wie die Seite auf „Neue Bestellung“. */
+  .amend.app-shell--fixed-height {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    min-height: 0;
+  }
   .app-shell--fixed-height > .new-order {
     flex: 1 1 auto;
     min-height: 0;
@@ -1858,9 +1869,11 @@ html {
   .app-shell--fixed-height .new-order .entry .panel:not(.panel--customer) {
     background: none;
   }
+  /* Der Bereich unter Bestellart und Schritten (`.entry > .panel`), gleich ob er ein Reiter ist: Beim Ändern ohne
+     Schritt „Adresse“ hat er keine Rolle `tabpanel`, scrollt aber genauso. */
   .app-shell--fixed-height .new-order .entry,
-  .app-shell--fixed-height .new-order .entry > [role='tabpanel'],
-  .app-shell--fixed-height .new-order .entry > [role='tabpanel'] > .panel,
+  .app-shell--fixed-height .new-order .entry > .panel,
+  .app-shell--fixed-height .new-order .entry > .panel > .panel,
   .app-shell--fixed-height .new-order .results {
     display: flex;
     flex-direction: column;
@@ -1871,8 +1884,8 @@ html {
   .app-shell--fixed-height .new-order .results > :not(.items, .results) {
     flex: none;
   }
-  .app-shell--fixed-height .new-order .entry > [role='tabpanel'],
-  .app-shell--fixed-height .new-order .entry > [role='tabpanel'] > .panel,
+  .app-shell--fixed-height .new-order .entry > .panel,
+  .app-shell--fixed-height .new-order .entry > .panel > .panel,
   .app-shell--fixed-height .new-order .results {
     flex: 1 1 auto;
   }

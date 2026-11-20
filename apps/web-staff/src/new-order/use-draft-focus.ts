@@ -11,6 +11,7 @@ import {
   type PreorderField,
 } from './order-draft';
 import { FIELD_OF_PATH, positionOfPath } from './rejection-paths';
+import { focusInComboBlock } from './reveal-line';
 import type { OrderPreviewState } from './use-order-preview';
 import { isAddressGap, type MissingField } from './create-block';
 
@@ -235,6 +236,16 @@ export function useFocusDispatcher(focus: DraftFocus): void {
     pendingFocusRef.current = null;
     const element =
       typeof target === 'string' ? namedElementOf(target, focus) : keyedElementOf(target, focus);
+    const root = focus.rootRef.current;
+    if (
+      typeof target !== 'string' &&
+      'combo' in target &&
+      element instanceof HTMLElement &&
+      root !== null
+    ) {
+      focusInComboBlock(element, root);
+      return;
+    }
     element?.focus();
   });
 }

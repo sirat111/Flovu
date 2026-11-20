@@ -88,14 +88,14 @@
    wieder die Nebenfläche. Sonst wäre ein Knopf auf gleicher Fläche keiner. */
 .owner-page .kpart .qty .btn,
 .owner-page .kpart__acts .btn,
-.owner-page .kpart .choice,
+.owner-page .kpart .choice:not([aria-checked='true']),
 .owner-page .kpart .setrow,
 .owner-page .sheet .kpart .chips .btn {
   background: var(--color-surface);
 }
 .owner-page .kpart .qty .btn:hover,
 .owner-page .kpart__acts .btn:hover,
-.owner-page .kpart .choice:hover,
+.owner-page .kpart .choice:not([aria-checked='true']):hover,
 .owner-page .sheet .kpart .chips .btn:hover,
 .owner-page .sheet .kpart .chips .btn[aria-pressed='true'],
 .owner-page .sheet .kpart .chips .btn[aria-checked='true'] {

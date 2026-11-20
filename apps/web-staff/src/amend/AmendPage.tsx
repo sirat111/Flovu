@@ -286,7 +286,9 @@ export function AmendPage(props: AmendPageProps) {
   });
 
   return (
-    <section className="amend" aria-labelledby={titleId}>
+    // Dieselbe Klasse wie die Hülle auf „Neue Bestellung“: Im Querformat gelten so genau dieselben Regeln für feste Höhe
+    // (styles.css), die Positionen scrollen in sich, Summe und „Änderung speichern“ bleiben im Bild.
+    <section className="amend app-shell--fixed-height" aria-labelledby={titleId}>
       <header className="top" inert={covered}>
         <button
           type="button"
