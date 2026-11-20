@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   comboApi,
@@ -23,12 +23,14 @@ import {
   text,
 } from './owner-offers.test-support';
 import type { ComboToppingsResult } from '../api/owner-offers';
+import { TOPPINGS_PAUSE_MS } from './use-combo-toppings';
 
 // Die Beläge zur Auswahl eines Bestandteils (Prototyp kombi.js): Die Seite fragt den Server erst, wenn die Auswahl
 // vollständig ist, einmal je Auswahl und nicht je Tipp; ohne Verbindung wartet sie, bis die Verbindung zurück ist. Ein
 // Fehlschlag lässt sich wiederholen, der Knopf bleibt dabei stehen. Erfundene Testdaten.
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -42,7 +44,7 @@ async function pizzaPart(sheet: HTMLElement) {
 describe('OwnerOffers: Beläge zur Auswahl', () => {
   it('fragt erst, wenn die Größe gewählt ist, und einmal je Auswahl', async () => {
     const api = comboApi(comboRead([]));
-    const { setConnection } = renderOffers(api);
+    renderOffers(api);
     const sheet = await openNewCombo();
     await pizzaPart(sheet);
     press(sheet, /^Ein Belag mehr/);
@@ -51,7 +53,6 @@ describe('OwnerOffers: Beläge zur Auswahl', () => {
     pick(sheet, '32 cm');
     fireEvent.click(await within(sheet).findByRole('button', { name: 'Extra Käse' }));
     press(sheet, 'Peperoni');
-    setConnection('online');
     press(sheet, 'Fertig: Bestandteil 1 zuklappen');
     fireEvent.click(partHead(sheet, 1));
     await within(sheet).findByRole('button', { name: 'Champignons' });
@@ -197,6 +198,63 @@ describe('OwnerOffers: Beläge zur Auswahl', () => {
       ),
     );
     expect(sheetSaid()).toContain('Peperoni abgewählt.');
+  });
+});
+
+describe('OwnerOffers: Pause und Reihenfolge der Belag-Anfragen', () => {
+  it('fragt erst nach der Pause, genau einmal, und nach einer Änderung erneut', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const api = comboApi(comboRead([]));
+    renderOffers(api);
+    const sheet = await openNewCombo();
+    await pizzaPart(sheet);
+    pick(sheet, '32 cm');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(TOPPINGS_PAUSE_MS / 2);
+    });
+    expect(api.comboToppings).not.toHaveBeenCalled();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(TOPPINGS_PAUSE_MS);
+    });
+    expect(api.comboToppings).toHaveBeenCalledTimes(1);
+    pick(sheet, '28 cm');
+    expect(api.comboToppings).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(TOPPINGS_PAUSE_MS + 50);
+    });
+    expect(api.comboToppings).toHaveBeenCalledTimes(2);
+    expect(api.comboToppings).toHaveBeenLastCalledWith({
+      selection: { mode: 'category', category_id: PIZZA, size_id: SIZE_28, excluded_item_ids: [] },
+    });
+  });
+
+  it('lässt nur die neueste Antwort je Auswahl gelten, auch wenn eine ältere später kommt', async () => {
+    const api = comboApi(comboRead([]));
+    const first = deferred<ComboToppingsResult>();
+    const second = deferred<ComboToppingsResult>();
+    api.comboToppings.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    renderOffers(api);
+    let sheet = await openNewCombo();
+    await pizzaPart(sheet);
+    pick(sheet, '32 cm');
+    press(sheet, /^Ein Belag mehr/);
+    await waitFor(() => expect(api.comboToppings).toHaveBeenCalledTimes(1));
+    press(sheet, 'Zurück');
+    // Das neue Blatt lädt die Karte neu; dieselbe Auswahl wird mit ihr neu gefragt.
+    sheet = await openNewCombo();
+    await pizzaPart(sheet);
+    pick(sheet, '32 cm');
+    press(sheet, /^Ein Belag mehr/);
+    await waitFor(() => expect(api.comboToppings).toHaveBeenCalledTimes(2));
+    second.settle(READY);
+    await within(sheet).findByRole('button', { name: 'Extra Käse' });
+    await act(async () => {
+      first.settle({ status: 'failed' });
+      await first.promise;
+    });
+    expect(within(sheet).getByRole('button', { name: 'Extra Käse' })).toBeTruthy();
+    expect(within(sheet).queryByText('Die Beläge werden geladen…')).toBeNull();
+    expect(within(sheet).queryByText('Die Beläge laden gerade nicht.')).toBeNull();
   });
 });
 

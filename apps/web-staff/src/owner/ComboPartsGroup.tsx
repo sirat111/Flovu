@@ -21,8 +21,8 @@ import { ComboPartBody, ComboPartHead, FULL_WHY, type PartControls } from './Com
 import type { SheetControls } from './offer-sheet-controls';
 
 // „Bestandteile“ im Blatt „Kombi“ (Prototyp kombi.js): die Liste der Bestandteile, höchstens einer aufgeklappt,
-// „Rückgängig“ nach dem Entfernen und „Bestandteil hinzufügen“. Auf- und Zuklappen ändert nichts und geht auch, solange
-// gesendet wird.
+// „Rückgängig“ nach dem Entfernen und „Bestandteil hinzufügen“. Auf- und Zuklappen ändert keine Eingabe und geht auch,
+// solange gesendet wird; wie jede Handlung beendet es „Rückgängig“.
 
 // Hinweise des Servers zu einem gespeicherten Bestandteil, solange er im Blatt unverändert ist.
 function savedNotesOf(current: OwnerCombo | null, form: ComboForm, index: number) {

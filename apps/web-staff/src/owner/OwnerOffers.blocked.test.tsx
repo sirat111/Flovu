@@ -29,9 +29,12 @@ describe('OwnerOffers: Grund eines gesperrten Knopfs als Meldung', () => {
   });
 
   it('zeigt den Grund auch im Blatt, etwa bei „Ein Stück weniger“ bei einem Stück', async () => {
+    const said = recordLiveTexts();
     renderOffers(comboApi(comboRead([])));
     const sheet = await openNewCombo();
     press(sheet, /^Ein Stück weniger/);
+    const why = 'Mindestens 1 Stück. Zum Weglassen den Bestandteil entfernen.';
+    await waitFor(() => expect(said().filter((text) => text === why)).toHaveLength(1));
     expect(toastText()).toBe('Mindestens 1 Stück. Zum Weglassen den Bestandteil entfernen.');
     expect(
       within(sheet).queryByText('Mindestens 1 Stück. Zum Weglassen den Bestandteil entfernen.', {

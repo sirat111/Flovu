@@ -20,6 +20,7 @@ import { withoutReload } from '../link-click';
 import { formatBusinessDay, formatClock } from '../orders/format';
 import { pathForOwnerOrder, pathForOwnerView } from '../view-url';
 import { useBlockedNotice } from './blocked-notice';
+import { pushSaid, type Said } from './said';
 import { BlockedNoticeArea } from './BlockedNoticeArea';
 import {
   orderFocusKey,
@@ -179,7 +180,7 @@ function OwnerLogPage({
   // Einmal nach dem ersten Stand: zurück auf die Zeile der Bestellung, aus der man kam.
   const returnFocusRef = useRef(returnToOrderId);
   const [moreBusy, setMoreBusy] = useState(false);
-  const [said, setSaid] = useState('');
+  const [said, setSaid] = useState<Said | null>(null);
   const retryFocusRef = useRef(false);
   // Gesetzt nach einem Bereichswechsel: Das Ergebnis wird angesagt, beim Öffnen nicht.
   const announceRef = useRef(false);
@@ -205,7 +206,7 @@ function OwnerLogPage({
       if (result.status === 'ok') {
         if (announceRef.current) {
           announceRef.current = false;
-          setSaid(areaCountText(result.page.entries.length, choice));
+          pushSaid(setSaid, areaCountText(result.page.entries.length, choice));
         }
         setState({
           kind: 'ready',
@@ -267,11 +268,13 @@ function OwnerLogPage({
     connection === 'offline' ? OFFLINE_WHY : connection === 'degraded' ? DEGRADED_WHY : null;
 
   const loadMore = async () => {
-    if (state.kind !== 'ready' || state.next === null || moreBusy) return;
+    if (state.kind !== 'ready' || state.next === null) return;
+    // Auch während des Ladens: Ist die Verbindung weg, hört der Inhaber, warum nichts geschieht.
     if (blockedReason !== null) {
-      setSaid(blockedReason);
+      pushSaid(setSaid, blockedReason);
       return;
     }
+    if (moreBusy) return;
     const seq = loadSeqRef.current;
     const shown = state;
     const before = state.next;
@@ -290,17 +293,17 @@ function OwnerLogPage({
         entries: [...shown.entries, ...result.page.entries],
         next: result.page.next,
       });
-      setSaid(loadedText(result.page.entries.length));
+      pushSaid(setSaid, loadedText(result.page.entries.length));
     } else if (result.status === 'session_expired') {
       onSessionExpiredRef.current();
     } else {
-      setSaid('Ältere Änderungen laden gerade nicht. Bitte noch einmal versuchen.');
+      pushSaid(setSaid, 'Ältere Änderungen laden gerade nicht. Bitte noch einmal versuchen.');
     }
   };
 
   const chooseArea = (choice: AreaChoice) => {
     if (choice === area) return;
-    setSaid('');
+    setSaid(null);
     announceRef.current = true;
     setArea(choice);
     onAreaChange?.(choice);
@@ -454,7 +457,7 @@ function OwnerLogPage({
             />
           ) : null}
           <p className="visually-hidden" role="status">
-            {said}
+            {said === null ? null : <span key={said.id}>{said.text}</span>}
           </p>
         </section>
       </main>

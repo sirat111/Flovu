@@ -249,8 +249,16 @@ export function ComboToppings({
     if (text !== '') c.say(text);
   };
   const step = (dir: number) => {
-    const next = Math.max(0, Math.min(part.included + dir, MAX_INCLUDED));
-    if (!tc.edit((f) => stepIncluded(f, index, dir))) return;
+    let next = part.included;
+    if (
+      !tc.edit((f) => {
+        const changed = stepIncluded(f, index, dir);
+        next = changed.parts[index]?.included ?? next;
+        return changed;
+      })
+    ) {
+      return;
+    }
     say(
       sentence(
         `Bestandteil ${index + 1}: ${next} ${next === 1 ? 'Belag' : 'Beläge'} inklusive je Stück.`,

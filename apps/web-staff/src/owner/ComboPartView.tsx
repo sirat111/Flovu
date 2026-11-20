@@ -120,8 +120,8 @@ export function ComboPartBody({
   const { c } = pc;
   const pieces = piecesOf(form.parts);
   const step = (dir: number) => {
+    const next = stepQuantity(form, index, dir).parts[index]?.quantity ?? part.quantity;
     if (!pc.edit((f) => stepQuantity(f, index, dir))) return;
-    const next = Math.max(1, Math.min(part.quantity + dir, part.quantity + MAX_PIECES - pieces));
     c.say(`Bestandteil ${index + 1}: ${next} Stück.`);
   };
   return (

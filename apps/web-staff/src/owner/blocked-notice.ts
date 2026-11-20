@@ -1,5 +1,4 @@
-import { createContext, useContext, type Dispatch, type SetStateAction } from 'react';
-import type { Said } from './offers-page-hooks';
+import { createContext, useContext } from 'react';
 
 // Ein Tipp auf einen gesperrten Knopf nennt den Grund auch sichtbar als kurze Meldung unten (Prototyp
 // shared/inhaber.js). Angesagt wird der Grund über den Ansage-Weg der Seite (`onBlocked`); die Meldung ist für Vorleser
@@ -12,9 +11,4 @@ const NONE = () => undefined;
 
 export function useBlockedNotice(): (why: string) => void {
   return useContext(BlockedNoticeContext) ?? NONE;
-}
-
-// Eine neue Meldung unten, auch mit demselben Text wie die letzte.
-export function showToast(set: Dispatch<SetStateAction<Said | null>>, text: string): void {
-  set((current) => ({ id: (current?.id ?? 0) + 1, text }));
 }

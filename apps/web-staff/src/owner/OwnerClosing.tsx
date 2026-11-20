@@ -30,7 +30,7 @@ import {
 import { ORDER_TYPE_LABEL, formatBusinessDay, formatClock } from '../orders/format';
 import { advanceRequest, endRequest, type LayerRequest } from '../orders/layer-requests';
 import { Toast } from '../orders/Toast';
-import { showToast } from './blocked-notice';
+import { pushSaid } from './said';
 import { pathForOwnerClosing, pathForOwnerView } from '../view-url';
 import { ClosingFigures } from './ClosingFigures';
 import { CloseDaySheet, EndChoiceSheet, type EndChoiceKind } from './ClosingSheets';
@@ -344,7 +344,7 @@ export function OwnerClosing({
   // Der Grund eines gesperrten Knopfs: angesagt und sichtbar als Meldung, die Vorleser nicht noch einmal lesen.
   const sayBlocked = (why: string) => {
     say(why);
-    showToast(setToast, why);
+    pushSaid(setToast, why);
   };
 
   const onCloseTap = (event: MouseEvent<HTMLButtonElement>) => {
@@ -375,7 +375,7 @@ export function OwnerClosing({
   const sayBlockedInLayer = () => {
     if (blockedReason === null) return;
     setBlockedSaid((last) => ({ text: blockedReason, where: 'layer', id: (last?.id ?? 0) + 1 }));
-    showToast(setToast, blockedReason);
+    pushSaid(setToast, blockedReason);
   };
 
   // Unvollständig gespeicherte Bestellungen (ADR 0041, Ergänzung 2026-11-10): Eine offene steht gekennzeichnet in der

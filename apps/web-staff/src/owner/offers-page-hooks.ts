@@ -1,16 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { pushSaid, type Said } from './said';
+
+export type { Said } from './said';
 
 // Ansagen, Meldung unten und Fokus der Seite „Angebote“.
 
-// Eine Ansage. Die Nummer macht jede zu einem neuen Knoten, damit derselbe Text zweimal hintereinander auch zweimal
-// angesagt wird.
-export interface Said {
-  readonly id: number;
-  readonly text: string;
-}
-
-// Ansage und Meldung unten getrennt: Eine spätere Ansage (etwa ein Sperrgrund) ersetzt die Ansage, nimmt aber die
-// Meldung nicht weg; die steht ihre Zeit und verschwindet dann von selbst.
+// Ansage und Meldung unten getrennt: Eine spätere Ansage ersetzt die Ansage, nimmt aber die Meldung nicht weg; die steht
+// ihre Zeit und verschwindet dann von selbst. Eine neue Meldung (ein Erfolg oder der Grund eines gesperrten Knopfs)
+// ersetzt die alte.
 export function useAnnouncer() {
   const [said, setSaid] = useState<Said | null>(null);
   const [toast, setToast] = useState<Said | null>(null);
@@ -20,16 +17,14 @@ export function useAnnouncer() {
   const announce = useCallback((text: string, toast = false) => {
     lastIdRef.current += 1;
     setSaid({ id: lastIdRef.current, text });
-    if (toast) setToast((current) => ({ id: (current?.id ?? 0) + 1, text }));
+    if (toast) pushSaid(setToast, text);
   }, []);
   const toastDone = useCallback((id: number) => {
     setToast((current) => (current?.id === id ? null : current));
   }, []);
   const lastSaidId = useCallback(() => lastIdRef.current, []);
   // Nur sichtbar, etwa der Grund eines gesperrten Knopfs, den `announce` schon ansagt.
-  const notice = useCallback((text: string) => {
-    setToast((current) => ({ id: (current?.id ?? 0) + 1, text }));
-  }, []);
+  const notice = useCallback((text: string) => pushSaid(setToast, text), []);
   return { said, toast, announce, notice, toastDone, lastSaidId };
 }
 

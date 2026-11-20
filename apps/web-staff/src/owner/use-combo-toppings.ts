@@ -65,6 +65,8 @@ export function useComboToppings({
   const knownRef = useRef(known);
   const mountedRef = useRef(true);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Je Auswahl die Nummer der neuesten Anfrage: Nur ihre Antwort wird eingetragen.
+  const seqRef = useRef(new Map<string, number>());
   const onSessionExpiredRef = useRef(onSessionExpired);
   const { backCount } = useOutageChanges(connection);
   const offline = isOffline(connection);
@@ -124,9 +126,11 @@ export function useComboToppings({
     async (selection: OfferSelection, retrying: boolean) => {
       const key = keyOf(selection);
       const at = { menu, back: backCount };
+      const seq = (seqRef.current.get(key) ?? 0) + 1;
+      seqRef.current.set(key, seq);
       put(key, { ...at, state: retrying ? { kind: 'failed', retrying: true } : LOADING });
       const result = await api.comboToppings({ selection });
-      if (!mountedRef.current) return null;
+      if (!mountedRef.current || seqRef.current.get(key) !== seq) return null;
       if (result.status === 'session_expired') onSessionExpiredRef.current();
       if (result.status !== 'ok') {
         put(key, { ...at, state: { kind: 'failed', retrying: false } });
