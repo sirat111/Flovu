@@ -47,6 +47,25 @@ export function newMigratorClient(): Client {
   });
 }
 
+// Die nur lesende Sicherungsrolle (ADR 0062 D3), fuer Tests, die lesen wollen wie der Sicherungs-Container. Name und
+// Passwort stehen nur in der Test-Umgebung; fehlen sie, scheitert der Test laut.
+export function newBackupClient(): Client {
+  const e = env();
+  const user = process.env['FLOVU_BACKUP_USER'];
+  const password = process.env['FLOVU_BACKUP_PASSWORD'];
+  if (user === undefined || user === '' || password === undefined || password === '') {
+    throw new Error('FLOVU_BACKUP_USER und FLOVU_BACKUP_PASSWORD fehlen in der Test-Umgebung.');
+  }
+  return new Client({
+    host: e.PGHOST,
+    port: e.PGPORT,
+    database: e.PGDATABASE,
+    user,
+    password,
+    connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
+  });
+}
+
 // Testdateien ausserhalb packages/db importieren `pg` nicht selbst (Regel no-direct-pg); sie
 // typisieren ihre Verbindungen ueber diesen Alias.
 export type DbClient = Client;
@@ -69,6 +88,10 @@ export function connectMigrator(): Promise<Client> {
 
 export function connectApp(): Promise<Client> {
   return connectOrFail(newAppClient());
+}
+
+export function connectBackup(): Promise<Client> {
+  return connectOrFail(newBackupClient());
 }
 
 // Fuer afterAll: schliesst eine Verbindung, falls beforeAll sie aufgebaut hat. Ein Fehler beim

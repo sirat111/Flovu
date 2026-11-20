@@ -38,9 +38,13 @@ export type BackupConfig = {
         forcePathStyle: boolean;
         lockMode: 'GOVERNANCE' | 'COMPLIANCE';
       };
-  heartbeat: { kind: 'off' } | { kind: 'http'; okUrl: string; failUrl: string };
+  heartbeat: HeartbeatSettings;
+  // Schieber des Löschregisters (ADR 0066 Abschnitt 7): eigener Check beim Wächter, Alarm bei Stau.
+  register: { heartbeat: HeartbeatSettings; alarmSeconds: number };
   lockWaitSeconds: number;
 };
+
+export type HeartbeatSettings = { kind: 'off' } | { kind: 'http'; okUrl: string; failUrl: string };
 
 export type S3Settings = Extract<BackupConfig['storage'], { kind: 's3' }>;
 /** Wo die Sicherungen am zweiten Ort liegen, ohne Zugang. */
@@ -111,6 +115,10 @@ const RULES = {
   FLOVU_BACKUP_HEARTBEAT_FAIL_URL:
     'Adresse mit https, Pflicht genau dann, wenn FLOVU_BACKUP_HEARTBEAT_URL gesetzt ist',
   FLOVU_BACKUP_LOCK_WAIT_SECONDS: 'Ganzzahl 1–86400',
+  FLOVU_BACKUP_REGISTER_HEARTBEAT_URL: 'Adresse mit https',
+  FLOVU_BACKUP_REGISTER_HEARTBEAT_FAIL_URL:
+    'Adresse mit https, Pflicht genau dann, wenn FLOVU_BACKUP_REGISTER_HEARTBEAT_URL gesetzt ist',
+  FLOVU_BACKUP_REGISTER_ALARM_MINUTES: 'Ganzzahl 2–1440',
   FLOVU_PG_TLS: 'off oder verify-full',
   FLOVU_PG_TLS_CA_FILE:
     'Pflicht genau dann, wenn FLOVU_PG_TLS verify-full ist; lesbare Zertifikatsdatei der Stelle',
@@ -157,6 +165,9 @@ const EnvSchema = z.object({
   FLOVU_BACKUP_HEARTBEAT_URL: opt(httpsUrl),
   FLOVU_BACKUP_HEARTBEAT_FAIL_URL: opt(httpsUrl),
   FLOVU_BACKUP_LOCK_WAIT_SECONDS: opt(integer(1, 86_400)),
+  FLOVU_BACKUP_REGISTER_HEARTBEAT_URL: opt(httpsUrl),
+  FLOVU_BACKUP_REGISTER_HEARTBEAT_FAIL_URL: opt(httpsUrl),
+  FLOVU_BACKUP_REGISTER_ALARM_MINUTES: opt(integer(2, 1440)),
   // Gleiche Regeln wie `parseDatabaseTlsEnv` in @fluvo/schemas (ADR 0064); eigene Prüfung, weil der
   // Sicherungs-Container kein Repo-Paket lädt (ADR 0062). Kein Modus, der verschlüsselt, ohne zu prüfen.
   FLOVU_PG_TLS: opt(z.enum(['off', 'verify-full'])),
@@ -195,6 +206,10 @@ function crossProblems(raw: Readonly<Record<string, string | undefined>>): strin
     FLOVU_BACKUP_STORAGE: fieldValue(raw, 'FLOVU_BACKUP_STORAGE'),
     FLOVU_BACKUP_HEARTBEAT_URL: blankAsMissing(raw.FLOVU_BACKUP_HEARTBEAT_URL),
     FLOVU_BACKUP_HEARTBEAT_FAIL_URL: blankAsMissing(raw.FLOVU_BACKUP_HEARTBEAT_FAIL_URL),
+    FLOVU_BACKUP_REGISTER_HEARTBEAT_URL: blankAsMissing(raw.FLOVU_BACKUP_REGISTER_HEARTBEAT_URL),
+    FLOVU_BACKUP_REGISTER_HEARTBEAT_FAIL_URL: blankAsMissing(
+      raw.FLOVU_BACKUP_REGISTER_HEARTBEAT_FAIL_URL,
+    ),
   };
   const problems: string[] = [];
   const lock = env.FLOVU_BACKUP_LOCK_DAYS ?? 14;
@@ -218,6 +233,12 @@ function crossProblems(raw: Readonly<Record<string, string | undefined>>): strin
     (env.FLOVU_BACKUP_HEARTBEAT_URL === undefined)
   ) {
     problems.push(problem('FLOVU_BACKUP_HEARTBEAT_FAIL_URL'));
+  }
+  if (
+    (env.FLOVU_BACKUP_REGISTER_HEARTBEAT_FAIL_URL === undefined) !==
+    (env.FLOVU_BACKUP_REGISTER_HEARTBEAT_URL === undefined)
+  ) {
+    problems.push(problem('FLOVU_BACKUP_REGISTER_HEARTBEAT_FAIL_URL'));
   }
   if (tlsProblem(raw)) problems.push(problem('FLOVU_PG_TLS_CA_FILE'));
   return problems;
@@ -273,9 +294,7 @@ function storageOf(env: Env): BackupConfig['storage'] {
   };
 }
 
-function heartbeatOf(env: Env): BackupConfig['heartbeat'] {
-  const okUrl = env.FLOVU_BACKUP_HEARTBEAT_URL;
-  const failUrl = env.FLOVU_BACKUP_HEARTBEAT_FAIL_URL;
+function heartbeatOf(okUrl: string | undefined, failUrl: string | undefined): HeartbeatSettings {
   // Nur eine von beiden gesetzt meldet crossProblems; ohne beide ist das Lebenszeichen aus.
   if (okUrl === undefined || failUrl === undefined) return { kind: 'off' };
   return { kind: 'http', okUrl, failUrl };
@@ -309,7 +328,15 @@ function configOf(env: Env): BackupConfig {
       maxSeconds: (env.FLOVU_BACKUP_MAX_DAYS ?? 30) * DAY,
     },
     storage: storageOf(env),
-    heartbeat: heartbeatOf(env),
+    heartbeat: heartbeatOf(env.FLOVU_BACKUP_HEARTBEAT_URL, env.FLOVU_BACKUP_HEARTBEAT_FAIL_URL),
+    register: {
+      heartbeat: heartbeatOf(
+        env.FLOVU_BACKUP_REGISTER_HEARTBEAT_URL,
+        env.FLOVU_BACKUP_REGISTER_HEARTBEAT_FAIL_URL,
+      ),
+      // Vorgabe 15 Minuten (ADR 0066: Alarm bei Stau).
+      alarmSeconds: (env.FLOVU_BACKUP_REGISTER_ALARM_MINUTES ?? 15) * 60,
+    },
     lockWaitSeconds: env.FLOVU_BACKUP_LOCK_WAIT_SECONDS ?? 1800,
   };
 }
@@ -388,6 +415,15 @@ export function loadFetchConfig(
       },
     },
   };
+}
+
+/**
+ * Was zusätzlich für den Zeitplan (`serve`) gilt: Bei s3 schiebt er das Löschregister, und ohne eigenen Wächter
+ * merkte niemand, wenn eine Löschung den zweiten Ort nie erreicht (ADR 0066 Abschnitt 7).
+ */
+export function serveProblems(config: BackupConfig): string[] {
+  if (config.storage.kind !== 's3' || config.register.heartbeat.kind === 'http') return [];
+  return ['FLOVU_BACKUP_REGISTER_HEARTBEAT_URL: Pflicht bei s3 für den Zeitplan (serve)'];
 }
 
 export function loadConfig(env: Readonly<Record<string, string | undefined>>): ConfigResult {

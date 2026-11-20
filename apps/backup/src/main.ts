@@ -1,19 +1,41 @@
-// Einstieg des Sicherungs-Containers (ADR 0062): `serve` ist der Zeitplan, `once` die Sicherung vor
-// einem Deploy, `fetch --latest|<name>` holt im Ernstfall eine Sicherung vom zweiten Ort, `decrypt
-// <name>` öffnet sie. Prüft die Umgebung einmal beim Start und verdrahtet die echten Umsetzungen; das
+// Einstieg des Sicherungs-Containers (ADR 0062): `serve` ist der Zeitplan (Sicherung und Schieber des
+// Löschregisters), `once` die Sicherung vor einem Deploy, `fetch --latest|<name>` holt im Ernstfall eine
+// Sicherung vom zweiten Ort, `decrypt <name>` öffnet sie; `register-fetch` und `register-decrypt` holen
+// und öffnen das Löschregister (ADR 0066 Abschnitt 7). Prüft die Umgebung einmal beim Start und verdrahtet die echten Umsetzungen; das
 // Verhalten selbst steckt in service.ts, run-backup.ts, fetch.ts und decrypt.ts und ist dort getestet.
 import { link, readdir, rm } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
-import { loadConfig, loadDecryptConfig, loadFetchConfig, type BackupConfig } from './config.ts';
+import {
+  loadConfig,
+  loadDecryptConfig,
+  loadFetchConfig,
+  serveProblems,
+  type BackupConfig,
+} from './config.ts';
 import { runDecrypt } from './decrypt.ts';
 import { runFetch } from './fetch.ts';
 import { httpHeartbeat, offHeartbeat, type Heartbeat } from './heartbeat.ts';
+import type { HeartbeatSettings } from './config.ts';
+import { connectRegisterSource } from './database/register-source.ts';
+import { runAgeBytes } from './register/age.ts';
+import { runRegisterDecrypt } from './register/decrypt.ts';
+import { REGISTER_FOLDER } from './register/entry.ts';
+import { runRegisterFetch } from './register/fetch.ts';
+import { registerPusher } from './register/push.ts';
+import { fileStateStore } from './register/state-file.ts';
 import { jsonLog, type Log } from './log.ts';
 import { ageCommand, pgDumpCommand, pgRestoreCommand, runPipeline } from './pipeline.ts';
 import { connectProbe } from './database/probe.ts';
 import { connectSource } from './database/source.ts';
-import { runOnce, serve, type ServiceDeps } from './service.ts';
-import { createS3Client, createS3ReadClient, s3Reader, s3Storage } from './storage/s3.ts';
+import { runOnce, serve, type RegisterLoop, type ServiceDeps } from './service.ts';
+import {
+  createS3Client,
+  createS3ReadClient,
+  createS3RegisterClient,
+  s3Reader,
+  s3RegisterStorage,
+  s3Storage,
+} from './storage/s3.ts';
 import { localOnlyStorage, type BackupStorage } from './storage/storage.ts';
 import { createReadStream } from 'node:fs';
 
@@ -28,15 +50,44 @@ function storageFor(config: BackupConfig): BackupStorage {
   );
 }
 
-function heartbeatFor(config: BackupConfig, log: Log): Heartbeat {
-  if (config.heartbeat.kind === 'off') return offHeartbeat();
+function heartbeatFor(settings: HeartbeatSettings, log: Log): Heartbeat {
+  if (settings.kind === 'off') return offHeartbeat();
   return httpHeartbeat({
-    okUrl: config.heartbeat.okUrl,
-    failUrl: config.heartbeat.failUrl,
+    okUrl: settings.okUrl,
+    failUrl: settings.failUrl,
     fetch,
     timeoutMs: HEARTBEAT_TIMEOUT_MS,
     log,
   });
+}
+
+// Schieber des Löschregisters (ADR 0066 Abschnitt 7): jede Minute (ADR 0066), nur mit zweitem Ort.
+const REGISTER_INTERVAL_MS = 60_000;
+// Eine verschlossene Zeile ist wenige hundert Bytes.
+const REGISTER_CIPHER_MAX_BYTES = 64 * 1024;
+const REGISTER_AGE_TIMEOUT_MS = 30_000;
+
+function registerFor(config: BackupConfig, log: Log): RegisterLoop | undefined {
+  if (config.storage.kind !== 's3') return undefined;
+  const encrypt = ageCommand(config.recipient);
+  const pusher = registerPusher({
+    now: () => new Date(),
+    openSource: () => connectRegisterSource(config.source),
+    encrypt: (plain) =>
+      runAgeBytes({
+        command: encrypt,
+        input: plain,
+        maxOutputBytes: REGISTER_CIPHER_MAX_BYTES,
+        timeoutMs: REGISTER_AGE_TIMEOUT_MS,
+      }),
+    storage: s3RegisterStorage(config.storage, createS3RegisterClient(config.storage)),
+    state: fileStateStore(config.dir),
+    heartbeat: heartbeatFor(config.register.heartbeat, log),
+    log,
+    lockSeconds: config.retention.lockSeconds,
+    alarmSeconds: config.register.alarmSeconds,
+  });
+  return { tick: () => pusher.tick(), intervalMs: REGISTER_INTERVAL_MS };
 }
 
 async function sleep(ms: number, signal: AbortSignal): Promise<void> {
@@ -70,7 +121,7 @@ function deps(config: BackupConfig, log: Log, stop: AbortSignal): ServiceDeps {
         signal: AbortSignal.any([stop, AbortSignal.timeout(RUN_TIMEOUT_MS)]),
       }),
     storage: storageFor(config),
-    heartbeat: heartbeatFor(config, log),
+    heartbeat: heartbeatFor(config.heartbeat, log),
     fs: {
       list: (dir) => readdir(dir),
       link: (from, to) => link(from, to),
@@ -154,16 +205,67 @@ async function fetchMain(args: readonly string[]): Promise<number> {
   return result.reason === 'name_invalid' ? EXIT_BAD_CONFIG : EXIT_FAILED;
 }
 
+// Holen des Löschregisters im Ernstfall: wie `fetch`, nur alle Register-Objekte. stdout trägt nur ihre Zahl.
+async function registerFetchMain(args: readonly string[]): Promise<number> {
+  const log = stderrLog();
+  if (args.length > 0) {
+    log('usage', { expected: 'register-fetch (ohne Argumente)' });
+    return EXIT_BAD_CONFIG;
+  }
+  const loaded = loadFetchConfig(process.env);
+  if (!loaded.ok) {
+    for (const problem of loaded.problems) log('config_invalid', { problem });
+    return EXIT_BAD_CONFIG;
+  }
+  const { dir, storage } = loaded.config;
+  const location = { ...storage, prefix: `${storage.prefix}${REGISTER_FOLDER}` };
+  const result = await runRegisterFetch({
+    dir,
+    stdin: process.stdin,
+    stdout: process.stdout,
+    log,
+    openReader: (credentials) => s3Reader(location, createS3ReadClient(location, credentials)),
+    signal: AbortSignal.any([abortOnSignal(), AbortSignal.timeout(FETCH_TIMEOUT_MS)]),
+  });
+  process.stdin.destroy();
+  return result.ok ? 0 : EXIT_FAILED;
+}
+
+// Öffnen des Löschregisters im Ernstfall: stdout trägt nur die personenfreie Liste für `register:apply`.
+async function registerDecryptMain(args: readonly string[]): Promise<number> {
+  const log = stderrLog();
+  if (args.length > 0) {
+    log('usage', { expected: 'register-decrypt (ohne Argumente)' });
+    return EXIT_BAD_CONFIG;
+  }
+  const loaded = loadDecryptConfig(process.env);
+  if (!loaded.ok) {
+    for (const problem of loaded.problems) log('config_invalid', { problem });
+    return EXIT_BAD_CONFIG;
+  }
+  const result = await runRegisterDecrypt({
+    dir: loaded.dir,
+    stdin: process.stdin,
+    stdout: process.stdout,
+    log,
+    signal: abortOnSignal(),
+  });
+  process.stdin.destroy();
+  return result.ok ? 0 : EXIT_FAILED;
+}
+
 async function main(): Promise<number> {
   const mode = process.argv[2];
   if (mode === 'decrypt') return decryptMain(process.argv.slice(3));
   if (mode === 'fetch') return fetchMain(process.argv.slice(3));
+  if (mode === 'register-fetch') return registerFetchMain(process.argv.slice(3));
+  if (mode === 'register-decrypt') return registerDecryptMain(process.argv.slice(3));
   const log = jsonLog(
     (line) => process.stdout.write(`${line}\n`),
     () => new Date(),
   );
   if (mode !== 'serve' && mode !== 'once') {
-    log('usage', { expected: 'serve|once|decrypt|fetch' });
+    log('usage', { expected: 'serve|once|decrypt|fetch|register-fetch|register-decrypt' });
     return EXIT_BAD_CONFIG;
   }
   const loaded = loadConfig(process.env);
@@ -172,9 +274,18 @@ async function main(): Promise<number> {
     for (const problem of loaded.problems) log('config_invalid', { problem });
     return EXIT_BAD_CONFIG;
   }
+  if (mode === 'serve') {
+    const problems = serveProblems(loaded.config);
+    for (const problem of problems) log('config_invalid', { problem });
+    if (problems.length > 0) return EXIT_BAD_CONFIG;
+  }
   const signal = abortOnSignal();
   const service = deps(loaded.config, log, signal);
-  return mode === 'serve' ? serve(service, signal) : runOnce(service, signal);
+  if (mode === 'once') return runOnce(service, signal);
+  const register = registerFor(loaded.config, log);
+  // Ohne zweiten Ort gibt es nichts zu schieben; der Wächter des Registers bemerkt das ausbleibende Lebenszeichen.
+  if (register === undefined) log('register_off', { storage: service.storage.kind });
+  return serve(register === undefined ? service : { ...service, register }, signal);
 }
 
 process.exitCode = await main();
