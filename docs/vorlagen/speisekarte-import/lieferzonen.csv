@@ -1,0 +1,4 @@
+﻿Ortsteil;PLZ;Mindestbestellwert;Liefergebühr;Lieferzeit;Hinweis
+Musterdorf;00001;15,00;2,50;45;Erfundene Zeilen. Je Zeile ein Ortsteil mit genau einer PLZ, Beträge in Euro, Lieferzeit in Minuten
+Beispielhausen;00002;20,00;3,50;60;Dieselbe PLZ darf in mehreren Zeilen stehen, der Ortsteil nur einmal
+Probstadt;00002;25,00;4,00;;Lieferzeit leer = keine Lieferzeit gepflegt
