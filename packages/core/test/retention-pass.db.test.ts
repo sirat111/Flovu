@@ -306,6 +306,9 @@ describe('runRetentionPass', () => {
       // Eine zweite Verbindung frischt den Eintrag auf wie eine Bestellung mit „merken = ja" und haelt die Sperre.
       const refresher = await connectApp();
       try {
+        const pidRes = await refresher.query<{ pid: number }>('select pg_backend_pid() as pid');
+        const refresherPid = pidRes.rows[0]?.pid;
+        if (refresherPid === undefined) throw new Error('pg_backend_pid lieferte keine Zeile');
         await refresher.query('begin');
         await refresher.query(`select set_config('app.tenant_id', $1, true)`, [shop.tenantId]);
         await refresher.query(`update customers set last_order_at = $2 where id = $1`, [
@@ -314,7 +317,7 @@ describe('runRetentionPass', () => {
         ]);
 
         const passing = pass([shop.tenantId], AFTER_24_MONTHS);
-        await untilSomeoneWaitsForALock();
+        await untilBlockedBy(refresherPid);
         await refresher.query('commit');
 
         expect(await passing).toMatchObject({ customer_entries: 0 });
@@ -326,13 +329,15 @@ describe('runRetentionPass', () => {
     });
   });
 
-  // Wartet, bis eine Verbindung auf eine Zeilensperre wartet: die Durchsicht steht dann an der gesperrten Zeile.
-  async function untilSomeoneWaitsForALock(): Promise<void> {
+  // Wartet, bis eine Verbindung auf die Sperre von `pid` wartet: Dann steht die Durchsicht an der gesperrten Zeile.
+  // Nur diese eine Verbindung zaehlt; Sperren paralleler Tests bleiben aussen vor.
+  async function untilBlockedBy(pid: number): Promise<void> {
     for (let attempt = 0; attempt < 1000; attempt += 1) {
-      const res = await migrator.query<{ waiting: number }>(
-        `select count(*)::int as waiting from pg_locks where not granted`,
+      const res = await migrator.query<{ blocked: boolean }>(
+        `select exists (select 1 from pg_stat_activity where $1 = any(pg_blocking_pids(pid))) as blocked`,
+        [pid],
       );
-      if ((res.rows[0]?.waiting ?? 0) > 0) return;
+      if (res.rows[0]?.blocked === true) return;
       await new Promise((done) => setTimeout(done, 10));
     }
     throw new Error('Die Durchsicht hat nie auf die Sperre gewartet');
