@@ -30,16 +30,17 @@ export interface VerticalSpan {
 
 // Neuer `scrollTop` eines Bereichs, damit `target` darin ganz zu sehen ist — so wenig wie möglich
 // verschoben (wie `block: 'nearest'`). `area` ist der sichtbare Ausschnitt, beide in
-// Viewport-Koordinaten; `padding` hält Abstand zum Rand. Passt das Ziel nicht ganz hinein, steht sein
-// Anfang oben.
+// Viewport-Koordinaten; `padding` hält Abstand zum Rand, `paddingBottom` unten, wenn er abweicht (oben klebt etwa ein
+// Hinweis). Passt das Ziel nicht ganz hinein, steht sein Anfang oben.
 export function nearestScrollTop(
   scrollTop: number,
   area: VerticalSpan,
   target: VerticalSpan,
   padding = 0,
+  paddingBottom = padding,
 ): number {
   const top = area.top + padding;
-  const bottom = area.bottom - padding;
+  const bottom = area.bottom - paddingBottom;
   if (target.top < top || target.bottom - target.top > bottom - top) {
     return scrollTop - (top - target.top);
   }
@@ -75,13 +76,18 @@ export function revealInOwnArea(element: Element, within: Element): void {
   if (area === null) return;
   const box = area.getBoundingClientRect();
   const clipTop = box.top + area.clientTop;
-  const padding = Number.parseFloat(getComputedStyle(area).scrollPaddingTop);
+  const style = getComputedStyle(area);
+  const lengthOf = (value: string): number => {
+    const parsed = Number.parseFloat(value);
+    return Number.isNaN(parsed) ? 0 : parsed;
+  };
   const rect = element.getBoundingClientRect();
   area.scrollTop = nearestScrollTop(
     area.scrollTop,
     { top: clipTop, bottom: clipTop + area.clientHeight },
     { top: rect.top, bottom: rect.bottom },
-    Number.isNaN(padding) ? 0 : padding,
+    lengthOf(style.scrollPaddingTop),
+    lengthOf(style.scrollPaddingBottom),
   );
 }
 

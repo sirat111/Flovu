@@ -1,4 +1,11 @@
-import { useId, type MouseEvent, type ReactNode, type RefObject } from 'react';
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  type MouseEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import type {
   Cents,
   OrderLinesError,
@@ -218,6 +225,8 @@ export function OrderTicket({
   readonly combos?: TicketCombos;
 }) {
   const titleId = useId();
+  const restRef = useRef<HTMLDivElement>(null);
+  useStickyNoticePadding(restRef, combos?.notice !== null && combos?.notice !== undefined);
   const count = lines.reduce((sum, line) => sum + line.quantity, 0);
   const goods = preview.kind === 'ready' ? preview.preview.quote.goods : null;
   const offerAt = useTicketOffers(draft, pricedLines, preview);
@@ -244,12 +253,12 @@ export function OrderTicket({
         </span>
       </div>
       {phone}
-      {/* Hinweis auf eine aufgelöste Kombi über den Positionen, nicht in ihrem Scrollbereich (Prototyp
-          kombiaufgeloest): Er bleibt ganz zu sehen und schiebt die Position mit dem Fokus nicht aus dem Bild. */}
-      {combos?.notice ?? null}
       {/* Baustein `.ticket__rest`: bei fester Höhe scrollen nur die Positionen in sich; Rufnummer,
           Hinweise und Fuß mit „Weiter“ stehen (styles.css). */}
-      <div className="ticket__rest">
+      <div className="ticket__rest" ref={restRef}>
+        {/* Hinweis auf eine aufgelöste Kombi als Erstes im Positionsbereich: Bei fester Höhe klebt er oben
+            (styles.css) und nimmt dem Fuß keinen festen Platz; Fokus und Nachrollen halten Abstand darunter. */}
+        {combos?.notice ?? null}
         {lines.length === 0 ? (
           <p className="ticket__empty">
             {emptyText ?? 'Noch leer. Artikel per Nummer oder Name suchen und die Größe antippen.'}
@@ -312,6 +321,29 @@ export function OrderTicket({
       </div>
     </aside>
   );
+}
+
+// Klebt oben im Positionsbereich ein Hinweis, gilt seine Höhe als Abstand oben (`scroll-padding-top`): Fokus per
+// Tastatur und `revealInOwnArea` rollen eine Position dann unter den Hinweis statt dahinter (WCAG 2.4.11). Zum
+// Grundabstand des Bereichs (`scroll-padding-block`, unten unverändert) kommt die Höhe hinzu, nachgeführt, wenn sie
+// sich ändert.
+function useStickyNoticePadding(restRef: RefObject<HTMLDivElement | null>, shown: boolean): void {
+  useLayoutEffect(() => {
+    const area = restRef.current;
+    const notice = area?.querySelector<HTMLElement>(':scope > .combo-notice');
+    if (!shown || area === null || notice === null || notice === undefined) return;
+    const base = Number.parseFloat(getComputedStyle(area).scrollPaddingBottom);
+    const apply = () => {
+      area.style.scrollPaddingTop = `${(Number.isNaN(base) ? 0 : base) + notice.offsetHeight}px`;
+    };
+    apply();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(apply);
+    observer?.observe(notice);
+    return () => {
+      observer?.disconnect();
+      area.style.scrollPaddingTop = '';
+    };
+  }, [restRef, shown]);
 }
 
 // Die Teile einer Gruppe in der Reihenfolge des Zettels, je mit der Zeile der Rechnung an ihrer Stelle.

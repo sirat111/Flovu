@@ -553,6 +553,9 @@ describe('Bestellung ändern: berührtes Teil löst die Kombi auf', () => {
     expect(
       readable(within(ticket).getByRole('group', { name: 'Kombi-Vorschläge' }).textContent),
     ).toContain('Nach dem Auflösen: hier neu wählen.');
+    expect(seenText(within(ticket).getByRole('group', { name: 'Kombi-Vorschläge' }))).not.toContain(
+      'Nach dem Auflösen',
+    );
     fireEvent.click(pick);
     const chosen = await within(ticket).findByRole('group', { name: `Kombi ${DUO_NAME}` });
     expect(readable(chosen.textContent)).not.toContain('Übernommen');
@@ -725,17 +728,37 @@ describe('Bestellung ändern: gewählte Kombi im Bild', () => {
 });
 
 describe('Bestellung ändern: nach dem Auflösen', () => {
-  it('steht der Hinweis „aufgelöst“ über den Positionen, nicht in ihrem Scrollbereich', async () => {
+  it('steht der Hinweis „aufgelöst“ als Erstes im Positionsbereich', async () => {
     shown();
     const ticket = await opened();
 
     await noteOnSalami(ticket);
 
-    const notice = await within(ticket).findByText(
-      `Kombi ${DUO_NAME} aufgelöst, Preise nach Karte`,
-    );
-    expect(notice.closest('.ticket__rest')).toBeNull();
-    expect(notice.closest('.ticket')).toBe(ticket);
+    await within(ticket).findByText(`Kombi ${DUO_NAME} aufgelöst, Preise nach Karte`);
+    const area = ticket.querySelector('.ticket__rest');
+    expect(area?.firstElementChild).toBe(droppedNotice(ticket));
+  });
+
+  it('rollt die Position mit dem Fokus unter den oben klebenden Hinweis, nicht dahinter', async () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.classList.contains('combo-notice') ? 100 : 0;
+    });
+    shown();
+    const ticket = await opened();
+    const area = ticket.querySelector<HTMLElement>('.ticket__rest');
+    if (area === null) throw new Error('test: kein Positionsbereich');
+    // Die Salami steht schon oben im sichtbaren Ausschnitt, wo nachher der Hinweis klebt.
+    const stage = stageTicketArea(area, { '[data-edit-line-id="p1"]': [320, 89] });
+    area.scrollTop = 200;
+
+    await noteOnSalami(ticket);
+    await waitFor(() => expect(focused()).toBe(salamiPart(ticket)));
+
+    const box = salamiPart(ticket).getBoundingClientRect();
+    expect(box.top).toBeGreaterThanOrEqual(100 + 100);
+    expect(stage.inView(salamiPart(ticket))).toBe(true);
   });
 
   it('hält die Position mit dem Fokus im Bild, auch wenn sich danach der Zettel in der Höhe ändert', async () => {
