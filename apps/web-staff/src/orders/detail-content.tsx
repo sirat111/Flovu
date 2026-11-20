@@ -1,9 +1,16 @@
-import { useEffect, useId, useRef } from 'react';
-import type { OrderDetail, OrderDetailAddress } from '@fluvo/schemas';
+import { Fragment, useEffect, useId, useRef } from 'react';
+import type {
+  FrozenComboGroup,
+  OrderDetail,
+  OrderDetailAddress,
+  OrderDetailPosition,
+  OptionSnapshot,
+} from '@fluvo/schemas';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { CalendarIcon } from '../icons';
 import { shortDay, todayIn } from '../new-order/time-text';
 import { AddressMark } from './AddressMark';
+import { IncludedMark, withComboGroups } from './combo-lines';
 import {
   CHANNEL_LABEL,
   ORDER_TYPE_LABEL,
@@ -122,51 +129,143 @@ export function DetailStatus({
   );
 }
 
+// Ein Extra wie eingefroren. In einem Teil einer Kombi nur „+ Name“: sein Aufpreis steckt schon im Betrag rechts, der
+// sonst doppelt stünde (Prototyp annahme-uebersicht, „Kombi · Detail“); ein inklusiver Belag trägt sein Kennzeichen.
+// Ohne Kombi wie bisher mit dem Aufpreis am Extra.
+function OptionText({
+  option,
+  inCombo,
+}: {
+  readonly option: OptionSnapshot;
+  readonly inCombo: boolean;
+}) {
+  if (inCombo) {
+    return (
+      <>
+        {`+ ${option.name}`}
+        {option.included === true ? <IncludedMark /> : null}
+      </>
+    );
+  }
+  return option.surcharge_cents > 0 ? (
+    <>{`${option.name} (+${formatCents(option.surcharge_cents)})`}</>
+  ) : (
+    <>{option.name}</>
+  );
+}
+
+// Gericht mit allem, was darunter steht; gleich für eine Position mit und ohne Kombi.
+function PositionText({
+  position,
+  inCombo,
+}: {
+  readonly position: OrderDetailPosition;
+  readonly inCombo: boolean;
+}) {
+  return (
+    <span>
+      {position.item_number !== null ? `${position.item_number} ` : null}
+      {position.item_name}
+      {/* Größe ohne „Standard“, die Pflicht-Auswahl nur mit ihrem Namen, ohne „+“ (ADR 0055). */}
+      {[shownVariantName(position.variant_name), ...position.choices.map((c) => c.name)]
+        .filter((part) => part !== null)
+        .map((part) => `, ${part}`)
+        .join('')}
+      {/* Der eingefrorene Stand, nie das heutige Angebot (ADR 0065 Punkt 4). */}
+      {position.offer !== null ? (
+        <small>{offerLineText(position.offer, position.unit_price_cents)}</small>
+      ) : null}
+      {position.removals.length > 0 ? (
+        <small>{position.removals.map((removal) => `− ${removal.name}`).join(', ')}</small>
+      ) : null}
+      {position.options.length > 0 ? (
+        <small>
+          {position.options.map((option, index) => (
+            <Fragment key={index}>
+              {index > 0 ? ', ' : null}
+              <OptionText option={option} inCombo={inCombo} />
+            </Fragment>
+          ))}
+        </small>
+      ) : null}
+      {position.credit_cents > 0 ? (
+        <small>Ausgleich −{formatCents(position.credit_cents)}</small>
+      ) : null}
+      {position.note !== null ? <small className="itemnote">Notiz: {position.note}</small> : null}
+    </span>
+  );
+}
+
+// Eine Kombi als Block (ADR 0065, Nachtrag 2026-11-19): Name und Kombipreis, darunter ihre Teile mit dem, was ihre
+// Zeile obendrauf trägt, wie der Server es nennt. Ohne Aufpreis bleibt die Betragsspalte leer; ein Vorleser hört dort
+// „im Kombipreis“.
+function ComboBlock({
+  group,
+  parts,
+}: {
+  readonly group: FrozenComboGroup;
+  readonly parts: readonly OrderDetailPosition[];
+}) {
+  const onTop = new Map(group.positions.map((part) => [part.position_no, part.on_top_cents]));
+  return (
+    <li className="lines__combo">
+      <div className="lines__combohead">
+        <b>
+          <span className="lines__comboword">Kombi</span> {group.name}
+        </b>
+        <span>{formatCents(group.combo_price_cents)}</span>
+      </div>
+      {/* eslint-disable-next-line jsx-a11y/no-redundant-roles -- Safari mit VoiceOver lässt Listen mit list-style: none sonst fallen */}
+      <ul className="lines lines--parts" role="list" aria-label={`Teile der Kombi ${group.name}`}>
+        {parts.map((position) => {
+          // Immer gesetzt: die Teile stammen aus genau dieser Gruppe.
+          const onTopCents = onTop.get(position.position_no) ?? 0;
+          return (
+            <li key={position.position_no}>
+              <span>{position.quantity}×</span>
+              <PositionText position={position} inCombo />
+              <span>
+                {onTopCents > 0 ? (
+                  `+${formatCents(onTopCents)}`
+                ) : (
+                  <span className="visually-hidden">im Kombipreis</span>
+                )}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </li>
+  );
+}
+
 // Positionen, Summen und Kunde.
 export function DetailBreakdown({ order }: { readonly order: OrderDetail }) {
   const customer = order.customer;
+  const entries = withComboGroups(order.positions, order.combo_groups, (group) =>
+    group.positions.map((part) => part.position_no),
+  );
   return (
     <>
-      <ul className="lines" aria-label="Positionen">
-        {order.positions.map((position) => (
-          <li key={position.position_no}>
-            <span>{position.quantity}×</span>
-            <span>
-              {position.item_number !== null ? `${position.item_number} ` : null}
-              {position.item_name}
-              {/* Größe ohne „Standard“, die Pflicht-Auswahl nur mit ihrem Namen, ohne „+“ (ADR 0055). */}
-              {[shownVariantName(position.variant_name), ...position.choices.map((c) => c.name)]
-                .filter((part) => part !== null)
-                .map((part) => `, ${part}`)
-                .join('')}
-              {/* Der eingefrorene Stand, nie das heutige Angebot (ADR 0065 Punkt 4). */}
-              {position.offer !== null ? (
-                <small>{offerLineText(position.offer, position.unit_price_cents)}</small>
-              ) : null}
-              {position.removals.length > 0 ? (
-                <small>{position.removals.map((removal) => `− ${removal.name}`).join(', ')}</small>
-              ) : null}
-              {position.options.length > 0 ? (
-                <small>
-                  {position.options
-                    .map((option) =>
-                      option.surcharge_cents > 0
-                        ? `${option.name} (+${formatCents(option.surcharge_cents)})`
-                        : option.name,
-                    )
-                    .join(', ')}
-                </small>
-              ) : null}
-              {position.credit_cents > 0 ? (
-                <small>Ausgleich −{formatCents(position.credit_cents)}</small>
-              ) : null}
-              {position.note !== null ? (
-                <small className="itemnote">Notiz: {position.note}</small>
-              ) : null}
-            </span>
-            <span>{formatCents(position.line_total_cents)}</span>
-          </li>
-        ))}
+      {/* `role="list"`: Safari mit VoiceOver lässt eine Liste mit `list-style: none` sonst als Liste
+          fallen; das Tablet der Annahme kann ein iPad sein. */}
+      {/* eslint-disable-next-line jsx-a11y/no-redundant-roles -- siehe Kommentar oben (Safari/VoiceOver) */}
+      <ul className="lines" role="list" aria-label="Positionen">
+        {entries.map((entry) =>
+          entry.kind === 'combo' ? (
+            <ComboBlock
+              key={`combo-${entry.group.group_no}`}
+              group={entry.group}
+              parts={entry.parts}
+            />
+          ) : (
+            <li key={entry.position.position_no}>
+              <span>{entry.position.quantity}×</span>
+              <PositionText position={entry.position} inCombo={false} />
+              <span>{formatCents(entry.position.line_total_cents)}</span>
+            </li>
+          ),
+        )}
       </ul>
       <div className="sum">
         <span>Zwischensumme</span>
