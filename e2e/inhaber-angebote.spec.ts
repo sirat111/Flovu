@@ -249,7 +249,10 @@ test.describe('Inhaberbereich: Angebote', () => {
     await sheet(page).getByRole('button', { name: otherDayName(), exact: true }).click();
     await sheet(page).getByRole('button', { name: 'Speichern', exact: true }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(card.getByText(otherDayName(), { exact: true })).toBeVisible();
+    // Die Karte sagt zum Tag, ob das Angebot heute gilt; der gewählte Tag ist sicher nicht heute.
+    await expect(
+      card.getByText(`${otherDayName()} · Gilt heute nicht`, { exact: true }),
+    ).toBeVisible();
     await toAreaChoice(page);
     await enterCounter(page, seed);
     expect(await previewAgain(page, first.body)).toContain(`"total_cents":${FUNGHI_SMALL_CENTS}`);
