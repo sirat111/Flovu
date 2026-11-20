@@ -584,10 +584,12 @@ describe('choosing a combo when an order is created', () => {
             name: COMBO_NAME,
             combo_price_cents: COMBO_PRICE,
             list_price_sum_cents: LIST_SUM,
+            // Obendrauf: der bezahlte Schinken der Margherita; extra Kaese der Salami gleicht der Ausgleich aus.
             pieces: SHARES.map((share, index) => ({
               item_index: index,
               list_price_cents: LIST[index],
               share_cents: share,
+              on_top_cents: [150, 0, 0, 0][index],
             })),
           },
         ],

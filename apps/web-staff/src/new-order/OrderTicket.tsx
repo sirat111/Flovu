@@ -16,10 +16,13 @@ import {
   placeSumText,
   previewFailedText,
 } from './delivery-format';
+import { ComboGroup, type ComboPart } from './ComboGroup';
+import type { TicketLine } from './ticket-line';
 import { opensKeyboard } from './keyboard-open';
 import { CLOSED_ON_TICKET_TEXT } from './opening-text';
 import { UNAVAILABLE_TEXT } from './MenuPanel';
 import type { OrderDraft } from './order-draft';
+import { isComboError, type ComboGroupView } from './ticket-combos';
 import { useTicketOffers } from './ticket-offers';
 import { previewRejectionOf, type OrderPreviewState } from './use-order-preview';
 
@@ -82,7 +85,8 @@ export function rejectionText(error: OrderPreviewError): string {
       return 'Gesamtpreis von Hand über der Obergrenze für eine Bestellung.';
     case 'requested_time_past':
       return 'Die Wunschzeit ist schon vorbei.';
-    // Eine gewählte Kombi (ADR 0065 Punkt 6); die Rechnung daneben steht ohne Kombi.
+    // Eine gewählte Kombi (ADR 0065 Punkt 6); die Rechnung daneben steht ohne Kombi. Auf dem Bestellzettel nennt die
+    // Gruppe selbst den Grund.
     case 'combo_not_allowed':
     case 'combo_not_found':
     case 'combo_not_valid_today':
@@ -100,19 +104,6 @@ export function rejectionText(error: OrderPreviewError): string {
       return unknown;
     }
   }
-}
-
-export interface TicketLine {
-  readonly lineId: string;
-  // „23 Pizza Funghi, groß“ aus der Karte oder der Rechnung; sonst ein Platzhalter für den Stand.
-  readonly label: string;
-  readonly quantity: number;
-  // Weggelassenes als „− Name“ vor den Extras als „+ Name“, je in der Reihenfolge der Karte.
-  readonly extras: readonly string[];
-  // Positionsnotiz ohne Rand-Leerraum; '' = keine.
-  readonly note: string;
-  // Offene Pflicht-Auswahl („Nudelsorte wählen“, ADR 0055); `null`: keine.
-  readonly open: string | null;
 }
 
 // Hinweis unter den Positionen, solange man sie antippen kann (Schritt „Artikel“).
@@ -154,6 +145,18 @@ const NO_MANUAL_TOTAL: TicketManualTotal = {
   onRevert: undefined,
 };
 
+// Gewählte Kombis am Zettel (ADR 0065 Punkt 6); die Seite füllt es. `hint`: die Vorschlagszeile über der Summe,
+// `notice`: der Hinweis auf eine weggefallene Kombi über den Positionen.
+export interface TicketCombos {
+  readonly groups: readonly ComboGroupView[];
+  // Grund an der Gruppe, die der Server ablehnt; `null` für jede andere.
+  readonly whyOf: (view: ComboGroupView) => string | null;
+  // „Kombi lösen“; fehlt er (gesperrte Eingabe), gibt es den Knopf nicht.
+  readonly onRelease: ((comboId: string) => void) | undefined;
+  readonly hint: ReactNode;
+  readonly notice: ReactNode;
+}
+
 // Tippen bleibt Tippen (Prototyp): Ein Tipp auf „+“ oder „−“ nimmt dem Eingabefeld den Fokus nicht, die
 // Bildschirmtastatur bleibt offen. Tastatur und Vorleser lösen kein `mousedown` im Feld aus und bleiben
 // unberührt. Knöpfe, die ein Blatt öffnen oder weiterführen, nehmen den Fokus bewusst.
@@ -181,6 +184,7 @@ export function OrderTicket({
   reasonNamedBeside = false,
   totalLabel = 'Summe',
   timeHint,
+  combos,
 }: {
   readonly draft: OrderDraft;
   readonly lines: readonly TicketLine[];
@@ -211,11 +215,23 @@ export function OrderTicket({
   readonly totalLabel?: string;
   // Zeit unter der Summe: beim Anlegen die gewählte, beim Ändern die zugesagte. `null`: keine.
   readonly timeHint: string | null;
+  readonly combos?: TicketCombos;
 }) {
   const titleId = useId();
   const count = lines.reduce((sum, line) => sum + line.quantity, 0);
   const goods = preview.kind === 'ready' ? preview.preview.quote.goods : null;
   const offerAt = useTicketOffers(draft, pricedLines, preview);
+  const groupOfLine = new Map<string, ComboGroupView>();
+  for (const view of combos?.groups ?? []) {
+    for (const lineId of view.lineIds) groupOfLine.set(lineId, view);
+  }
+  // Eine offene Wahl steht schon als „… wählen“ da, nicht noch einmal als Ablehnung (ADR 0055).
+  const rejectedAt = (line: TicketLine, index: number): string | null =>
+    goods?.ok === false &&
+    goods.item_index === index &&
+    !(goods.error === 'choice_missing' && line.open !== null)
+      ? GOODS_ERROR_TEXT[goods.error]
+      : null;
 
   return (
     <aside className="ticket" aria-labelledby={titleId}>
@@ -231,6 +247,7 @@ export function OrderTicket({
       {/* Baustein `.ticket__rest`: bei fester Höhe scrollen nur die Positionen in sich; Rufnummer,
           Hinweise und Fuß mit „Weiter“ stehen (styles.css). */}
       <div className="ticket__rest">
+        {combos?.notice ?? null}
         {lines.length === 0 ? (
           <p className="ticket__empty">
             {emptyText ?? 'Noch leer. Artikel per Nummer oder Name suchen und die Größe antippen.'}
@@ -238,65 +255,32 @@ export function OrderTicket({
         ) : (
           <ul className="cart" aria-label="Positionen">
             {lines.map((line, index) => {
-              const serverLine = pricedLines?.[index];
-              // Eine offene Wahl steht schon als „… wählen“ da, nicht noch einmal als Ablehnung (ADR 0055).
-              const rejected =
-                goods?.ok === false &&
-                goods.item_index === index &&
-                !(goods.error === 'choice_missing' && line.open !== null)
-                  ? GOODS_ERROR_TEXT[goods.error]
-                  : null;
+              const view = groupOfLine.get(line.lineId);
+              if (view === undefined) {
+                return (
+                  <CartLine
+                    key={line.lineId}
+                    line={line}
+                    serverLine={pricedLines?.[index]}
+                    rejected={rejectedAt(line, index)}
+                    offer={offerAt(index)}
+                    onIncrease={onIncrease}
+                    onDecrease={onDecrease}
+                    onEditLine={onEditLine}
+                  />
+                );
+              }
+              // Die Gruppe steht einmal, an der Stelle ihres ersten Teils.
+              if (view.lineIds[0] !== line.lineId) return null;
               return (
-                <li key={line.lineId} className="cart__line">
-                  {/* Fokus-Ziel nach dem Entfernen einer Nachbarzeile: die Gruppe nennt Position und Menge. */}
-                  <div
-                    className="qty"
-                    role="group"
-                    aria-label={`Menge ${line.label}`}
-                    tabIndex={-1}
-                    data-line-id={line.lineId}
-                  >
-                    <button
-                      type="button"
-                      className="btn"
-                      onMouseDown={keepFieldFocus}
-                      onClick={() => onDecrease(line.lineId)}
-                    >
-                      {line.quantity === 1 ? <TrashIcon /> : <MinusIcon />}
-                      <span className="visually-hidden">
-                        {line.quantity === 1 ? 'Entfernen' : 'Eins weniger'}
-                      </span>
-                    </button>
-                    <span className="qty__n">{line.quantity}</span>
-                    <button
-                      type="button"
-                      className="btn"
-                      onMouseDown={keepFieldFocus}
-                      onClick={() => onIncrease(line.lineId)}
-                    >
-                      <PlusIcon />
-                      <span className="visually-hidden">Eins mehr</span>
-                    </button>
-                  </div>
-                  {onEditLine === undefined ? (
-                    <div className="cart__what">
-                      <LineWhat line={line} rejected={rejected} offer={offerAt(index)} />
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      className="cart__what"
-                      data-edit-line-id={line.lineId}
-                      onClick={() => onEditLine(line.lineId)}
-                    >
-                      <LineWhat line={line} rejected={rejected} offer={offerAt(index)} />
-                      <span className="visually-hidden">: Extras und Notiz</span>
-                    </button>
-                  )}
-                  <span className="cart__sum">
-                    {serverLine === undefined ? null : formatCents(serverLine.line_total_cents)}
-                  </span>
-                </li>
+                <ComboGroup
+                  key={view.combo.comboId}
+                  view={view}
+                  parts={comboPartsOf(view, lines, pricedLines, rejectedAt)}
+                  why={combos?.whyOf(view) ?? null}
+                  onEditLine={onEditLine}
+                  onRelease={combos?.onRelease}
+                />
               );
             })}
           </ul>
@@ -309,7 +293,9 @@ export function OrderTicket({
       ) : null}
       {notice === null ? null : <p className="blocked">{notice}</p>}
       <div className="ticket__foot">
+        {combos?.hint ?? null}
         <TicketSum
+          comboAtGroups={combos !== undefined}
           preview={preview}
           orderType={draft.orderType}
           onRetry={onRetryPreview}
@@ -323,6 +309,104 @@ export function OrderTicket({
         {actions}
       </div>
     </aside>
+  );
+}
+
+// Die Teile einer Gruppe in der Reihenfolge des Zettels, je mit der Zeile der Rechnung an ihrer Stelle.
+function comboPartsOf(
+  view: ComboGroupView,
+  lines: readonly TicketLine[],
+  pricedLines: readonly QuoteLine[] | null,
+  rejectedAt: (line: TicketLine, index: number) => string | null,
+): readonly ComboPart[] {
+  const blamed = view.state.kind === 'rejected' ? view.state.itemIndex : null;
+  const pieces = view.state.kind === 'applied' ? view.state.group.pieces : [];
+  const onTopAt = (index: number): number | null =>
+    pieces.find((piece) => piece.item_index === index)?.on_top_cents ?? null;
+  return lines.flatMap((line, index) =>
+    view.lineIds.includes(line.lineId)
+      ? [
+          {
+            line,
+            serverLine: pricedLines?.[index],
+            rejected: rejectedAt(line, index),
+            blamed: blamed === index,
+            onTopCents: onTopAt(index),
+          },
+        ]
+      : [],
+  );
+}
+
+// Eine freie Position mit Mengenwahl; bei Menge 1 wird „Eins weniger“ zu „Entfernen“.
+function CartLine({
+  line,
+  serverLine,
+  rejected,
+  offer,
+  onIncrease,
+  onDecrease,
+  onEditLine,
+}: {
+  readonly line: TicketLine;
+  readonly serverLine: QuoteLine | undefined;
+  readonly rejected: string | null;
+  readonly offer: string | null;
+  readonly onIncrease: (lineId: string) => void;
+  readonly onDecrease: (lineId: string) => void;
+  readonly onEditLine: ((lineId: string) => void) | undefined;
+}) {
+  return (
+    <li className="cart__line">
+      {/* Fokus-Ziel nach dem Entfernen einer Nachbarzeile: die Gruppe nennt Position und Menge. */}
+      <div
+        className="qty"
+        role="group"
+        aria-label={`Menge ${line.label}`}
+        tabIndex={-1}
+        data-line-id={line.lineId}
+      >
+        <button
+          type="button"
+          className="btn"
+          onMouseDown={keepFieldFocus}
+          onClick={() => onDecrease(line.lineId)}
+        >
+          {line.quantity === 1 ? <TrashIcon /> : <MinusIcon />}
+          <span className="visually-hidden">
+            {line.quantity === 1 ? 'Entfernen' : 'Eins weniger'}
+          </span>
+        </button>
+        <span className="qty__n">{line.quantity}</span>
+        <button
+          type="button"
+          className="btn"
+          onMouseDown={keepFieldFocus}
+          onClick={() => onIncrease(line.lineId)}
+        >
+          <PlusIcon />
+          <span className="visually-hidden">Eins mehr</span>
+        </button>
+      </div>
+      {onEditLine === undefined ? (
+        <div className="cart__what">
+          <LineWhat line={line} rejected={rejected} offer={offer} />
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="cart__what"
+          data-edit-line-id={line.lineId}
+          onClick={() => onEditLine(line.lineId)}
+        >
+          <LineWhat line={line} rejected={rejected} offer={offer} />
+          <span className="visually-hidden">: Extras und Notiz</span>
+        </button>
+      )}
+      <span className="cart__sum">
+        {serverLine === undefined ? null : formatCents(serverLine.line_total_cents)}
+      </span>
+    </li>
   );
 }
 
@@ -416,13 +500,18 @@ export function nextSumAnnouncement(last: SumSaid, preview: OrderPreviewState): 
       break;
     case 'ready': {
       const { verdict } = preview.preview;
-      const rejection = previewRejectionOf(preview.preview);
+      const raw = previewRejectionOf(preview.preview);
+      // Eine abgelehnte Kombi sagt die Seite mit ihrem Namen an; die Summe steht dann ohne Kombi da. Kehrt die Summe
+      // damit zurück, sagt das die Ansage der Kombi mit; ein zweites „Summe steht wieder da“ fiele darüber.
+      const comboOnly = raw !== null && isComboError(raw);
+      if (comboOnly && last.problem) return { text: '', problem: false };
+      const rejection = comboOnly ? null : raw;
       // Geschlossen sagt die Seite einmal mit der Uhrzeit an, gleich bei welcher Bestellart; hier zählt es
       // nur als Stand ohne Summe, damit die Rückkehr angesagt wird.
       if (rejection === 'closed') next = { text: '', problem: true };
       else if (rejection !== null) next = { text: rejectionText(rejection), problem: true };
       // Noch keine Summe und keine Ablehnung: Hier gibt es nichts anzusagen.
-      else if (!verdict.ok) next = NOTHING_SAID;
+      else if (!verdict.ok && !comboOnly) next = NOTHING_SAID;
       else if (last.problem) next = { text: 'Summe steht wieder da.', problem: false };
       else return last;
       break;
@@ -489,6 +578,7 @@ function TotalRow({
 }
 
 function TicketSum({
+  comboAtGroups,
   preview,
   orderType,
   onRetry,
@@ -498,6 +588,8 @@ function TicketSum({
   totalLabel,
   timeHint,
 }: {
+  // Den Grund einer abgelehnten Kombi nennt ihre Gruppe am Zettel.
+  readonly comboAtGroups: boolean;
   readonly preview: OrderPreviewState;
   readonly orderType: OrderType;
   readonly onRetry: () => void;
@@ -550,6 +642,7 @@ function TicketSum({
     case 'ready': {
       const { quote, manual_total: manual } = preview.preview;
       const rejection = previewRejectionOf(preview.preview);
+      const named = sumReasonOf(rejection, comboAtGroups);
       // Geschlossen steht im Schritt „Kunde“ schon am Knopf.
       const closedBeside =
         (rejection === 'closed' || rejection === 'requested_time_past') && reasonNamedBeside;
@@ -574,10 +667,10 @@ function TicketSum({
           <div className="sum">
             <span className={goodsClass}>Warenwert</span>
             <span className={goodsClass}>{formatCents(quote.goods.subtotal_cents)}</span>
-            {closedBeside ? null : rejection === null ? (
+            {closedBeside ? null : named === null ? (
               <span className="sum__hint">{FEE_FOLLOWS_TEXT}</span>
             ) : (
-              <p className="blocked sum__hint">{rejectionText(rejection)}</p>
+              <p className="blocked sum__hint">{rejectionText(named)}</p>
             )}
             {timeLine}
           </div>
@@ -610,15 +703,14 @@ function TicketSum({
             <span>Liefergebühr {terms.zone_name}</span>
             <span>{formatCents(terms.delivery_fee_cents)}</span>
             {total}
-            {rejection === null ||
-            (rejection === 'below_minimum_order' && reasonNamedBeside) ? null : (
+            {named === null || (named === 'below_minimum_order' && reasonNamedBeside) ? null : (
               <p className="blocked sum__hint">
-                {rejection === 'below_minimum_order'
+                {named === 'below_minimum_order'
                   ? belowMinimumText(
                       quote.charge.minimum_order_shortfall_cents,
                       terms.min_order_cents,
                     )
-                  : rejectionText(rejection)}
+                  : rejectionText(named)}
               </p>
             )}
             {timeLine}
@@ -628,14 +720,23 @@ function TicketSum({
       return (
         <div className="sum">
           {total}
-          {rejection === null || closedBeside ? null : (
-            <p className="blocked sum__hint">{rejectionText(rejection)}</p>
+          {named === null || closedBeside ? null : (
+            <p className="blocked sum__hint">{rejectionText(named)}</p>
           )}
           {timeLine}
         </div>
       );
     }
   }
+}
+
+// Der Grund, den die Summe nennt. Den Grund einer abgelehnten Kombi nennt am Zettel ihre Gruppe (`comboAtGroups`); die
+// Summe steht dann ohne Kombi da.
+function sumReasonOf(
+  rejection: OrderPreviewError | null,
+  comboAtGroups: boolean,
+): OrderPreviewError | null {
+  return comboAtGroups && rejection !== null && isComboError(rejection) ? null : rejection;
 }
 
 // Beide Beträge aus der Antwort des Servers, als Text (nie nur Farbe).

@@ -18,7 +18,7 @@ import {
 } from '@fluvo/schemas';
 import { movesClosedSelect } from './closed-select';
 import { keepFocusInside } from '../focus-trap';
-import { ChevronIcon, CloseIcon, PlusIcon, TickIcon, TrashIcon } from '../icons';
+import { ChevronIcon, CloseIcon, InfoIcon, PlusIcon, TickIcon, TrashIcon } from '../icons';
 import { formatCents } from '../orders/format';
 import { itemLabel, UNAVAILABLE_TEXT, unavailableHint } from './MenuPanel';
 import {
@@ -31,6 +31,7 @@ import {
 import type { PieceAmounts } from './piece-amounts';
 import type { OrderPreviewState } from './use-order-preview';
 import { useSheetTapGuard } from './use-sheet-tap-guard';
+import { comboTitle } from './ticket-combos';
 import { removalLabels, WithoutSection } from './WithoutSection';
 import { choiceAskText, choiceOpenText, shownVariantName } from './line-choices';
 
@@ -258,6 +259,116 @@ function ChoiceGroupSection({
   );
 }
 
+// Die Kombi der Stücke im Blatt; `null` oder fehlend: frei.
+type SheetCombo = { readonly name: string; readonly applied: boolean } | null | undefined;
+
+function partOfCombo(
+  combo: SheetCombo,
+): combo is { readonly name: string; readonly applied: boolean } {
+  return combo !== null && combo !== undefined;
+}
+
+// Teil einer gewählten Kombi (Prototyp `comboPart`): Entfernen geht nur über „Kombi lösen“ im Zettel.
+function ComboPartNote({ combo, id }: { readonly combo: SheetCombo; readonly id: string }) {
+  if (!partOfCombo(combo)) return null;
+  return (
+    <div className="note note--info" id={id}>
+      <InfoIcon />
+      <div>
+        <b>Teil der {comboTitle(combo.name)}</b>
+        <span>Entfernen geht über „Kombi lösen“ im Zettel.</span>
+      </div>
+    </div>
+  );
+}
+
+// „Noch ein Stück“ mit dem Grund, wenn es nicht geht; in einer Kombi gibt es den Knopf nicht (jedes Teil ist genau ein
+// Stück).
+function AddPieceButton({
+  item,
+  atPieceLimit,
+  hintId,
+  combo,
+  onAdd,
+}: {
+  readonly item: OrderingMenuItem;
+  readonly atPieceLimit: boolean;
+  readonly hintId: string;
+  readonly combo: SheetCombo;
+  readonly onAdd: (event: MouseEvent) => void;
+}) {
+  if (partOfCombo(combo)) return null;
+  const noMorePieces = atPieceLimit || !item.available;
+  return (
+    <>
+      <button
+        type="button"
+        className="btn"
+        aria-disabled={noMorePieces ? true : undefined}
+        aria-describedby={noMorePieces ? hintId : undefined}
+        onClick={onAdd}
+      >
+        <PlusIcon />
+        Noch ein Stück
+      </button>
+      {item.available ? null : (
+        <p className="blocked" id={hintId}>
+          {unavailableHint(item)}
+        </p>
+      )}
+      {item.available && atPieceLimit ? (
+        <p className="form__hint" id={hintId}>
+          {PIECE_LIMIT_TEXT}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+// Preis der Stücke, „Fertig“ und Entfernen; in einer Kombi kein Entfernen.
+function SheetActions({
+  count,
+  combo,
+  amounts,
+  preview,
+  onDone,
+  onRemove,
+}: {
+  readonly count: number;
+  readonly combo: SheetCombo;
+  readonly amounts: PieceAmounts | null;
+  readonly preview: OrderPreviewState;
+  readonly onDone: (event: MouseEvent) => void;
+  readonly onRemove: (event: MouseEvent) => void;
+}) {
+  const bound = partOfCombo(combo);
+  return (
+    <div className="sheet__actions">
+      <p className="pos__price">
+        <span>
+          {count} Stück{bound && combo.applied ? ' in der Kombi' : ''}
+        </span>
+        {amounts === null ? (
+          <span>{priceStatusText(preview)}</span>
+        ) : amounts.totalCents === null ? null : (
+          <b>{formatCents(amounts.totalCents)}</b>
+        )}
+      </p>
+      <button type="button" className="btn btn--primary btn--big" onClick={onDone}>
+        Fertig
+      </button>
+      {bound ? null : (
+        <div className="secondary">
+          <button type="button" className="btn" onClick={onRemove}>
+            <TrashIcon />
+            {count > 1 ? `Alle ${count} entfernen` : 'Position entfernen'}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function PositionSheet({
   item,
   variant,
@@ -279,6 +390,7 @@ export function PositionSheet({
   onNoteChange,
   onDone,
   onRemove,
+  combo,
 }: {
   readonly item: OrderingMenuItem;
   readonly variant: OrderingMenuVariant;
@@ -315,8 +427,12 @@ export function PositionSheet({
   readonly onNoteChange: (note: string) => void;
   readonly onDone: () => void;
   readonly onRemove: () => void;
+  // Die Stücke sind Teil einer gewählten Kombi (Prototyp `comboPart`): nur Extras und Notiz, Menge und Entfernen gibt
+  // es über „Kombi lösen“ im Zettel, weil jedes Teil genau ein Stück ist. `applied`: Der Server rechnet mit ihr.
+  readonly combo?: SheetCombo;
 }) {
   const titleId = useId();
+  const comboNoteId = useId();
   const piecesId = useId();
   const addPieceHintId = useId();
   const sizeId = useId();
@@ -411,7 +527,6 @@ export function PositionSheet({
   const count = pieces.length;
   const allChosen = group.selected === null;
   const atPieceLimit = count >= MAX_POSITION_QUANTITY;
-  const noMorePieces = atPieceLimit || !item.available;
 
   // Hinweise zum vorigen Stück und ein angesteuertes Extra stimmen für das nächste nicht mehr.
   const forgetForNextPiece = () => {
@@ -505,6 +620,7 @@ export function PositionSheet({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        aria-describedby={partOfCombo(combo) ? comboNoteId : undefined}
         onKeyDown={keepFocusInside}
         onPointerDown={tapGuard.onPointerDown}
       >
@@ -513,6 +629,7 @@ export function PositionSheet({
             {itemLabel(item)}
           </h2>
         </div>
+        <ComboPartNote combo={combo} id={comboNoteId} />
         {/* Pflicht-Auswahl oben (ADR 0055): genau eine je Gruppe; der Aufpreis steht nur da, die Summe nennt der Server. */}
         {item.choice_groups.map((choiceGroup) => (
           <ChoiceGroupSection
@@ -562,7 +679,7 @@ export function PositionSheet({
                       {unitCents === undefined ? null : formatCents(unitCents)}
                     </span>
                   </button>
-                  {count > 1 ? (
+                  {count > 1 && !partOfCombo(combo) ? (
                     <button
                       type="button"
                       className="btn piece__rm"
@@ -576,26 +693,13 @@ export function PositionSheet({
               );
             })}
           </ul>
-          <button
-            type="button"
-            className="btn"
-            aria-disabled={noMorePieces ? true : undefined}
-            aria-describedby={noMorePieces ? addPieceHintId : undefined}
-            onClick={addPiece}
-          >
-            <PlusIcon />
-            Noch ein Stück
-          </button>
-          {item.available ? null : (
-            <p className="blocked" id={addPieceHintId}>
-              {unavailableHint(item)}
-            </p>
-          )}
-          {item.available && atPieceLimit ? (
-            <p className="form__hint" id={addPieceHintId}>
-              {PIECE_LIMIT_TEXT}
-            </p>
-          ) : null}
+          <AddPieceButton
+            item={item}
+            atPieceLimit={atPieceLimit}
+            hintId={addPieceHintId}
+            combo={combo}
+            onAdd={addPiece}
+          />
           {notice === null ? null : <p className="blocked">{notice}</p>}
         </section>
         <p className="pos__for">{pieceScopeText(group)}</p>
@@ -759,25 +863,14 @@ export function PositionSheet({
             {line.note.length} von {MAX_POSITION_NOTE_LENGTH} Zeichen
           </p>
         </section>
-        <div className="sheet__actions">
-          <p className="pos__price">
-            <span>{count} Stück</span>
-            {amounts === null ? (
-              <span>{priceStatusText(preview)}</span>
-            ) : (
-              <b>{formatCents(amounts.totalCents)}</b>
-            )}
-          </p>
-          <button type="button" className="btn btn--primary btn--big" onClick={onDoneClick}>
-            Fertig
-          </button>
-          <div className="secondary">
-            <button type="button" className="btn" onClick={onRemoveClick}>
-              <TrashIcon />
-              {count > 1 ? `Alle ${count} entfernen` : 'Position entfernen'}
-            </button>
-          </div>
-        </div>
+        <SheetActions
+          count={count}
+          combo={combo}
+          amounts={amounts}
+          preview={preview}
+          onDone={onDoneClick}
+          onRemove={onRemoveClick}
+        />
       </div>
     </>
   );

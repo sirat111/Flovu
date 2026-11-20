@@ -694,3 +694,25 @@ describe('order-draft: Kombi im Body', () => {
     expect('combos' in quoteOf(fourSingles())).toBe(false);
   });
 });
+
+describe('order-draft: Name der gewählten Kombi', () => {
+  const NAME = 'Duo (erfunden)';
+
+  it('merkt den Namen des Vorschlags an der Wahl und am Hinweis, schickt ihn aber nie', () => {
+    const start = fourSingles();
+    let draft = picked(
+      chooseComboSuggestion(
+        start,
+        { offer_id: OFFER_DUO, item_indexes: [0, 1], name: NAME },
+        quoteKeyOf(start),
+      ),
+    );
+
+    expect(draft.combos[0]?.name).toBe(NAME);
+    expect(JSON.stringify(quoteOf(draft))).not.toContain(NAME);
+
+    draft = ok(removeLine(draft, 'p2'));
+
+    expect(draft.droppedCombo).toEqual({ offerId: OFFER_DUO, reason: 'line_removed', name: NAME });
+  });
+});

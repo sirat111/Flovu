@@ -6,6 +6,7 @@ import {
   type ChosenCombos,
   type OrderPreviewResponse,
   type OrderQuote,
+  type PreviewChosenCombos,
   type OrderQuoteDraft,
 } from '@fluvo/schemas';
 import { comboSuggestionsFor } from './combo-suggestions.js';
@@ -119,6 +120,25 @@ export interface AmendedGoods {
   readonly business_date: BusinessDate;
 }
 
+// Je Stueck einer gewaehlten Kombi, was seine Zeile zum Anteil obendrauf traegt (Wahl, bezahlte Belaege und Extras,
+// abzueglich Ausgleich): `line_total_cents − share_cents` der Zeile, wie im Detail. Der Server nennt es, damit der
+// Zettel nichts rechnet. Eine Gruppe steht nur neben bepreisten Waren (`chosenMismatch` im Schema).
+function previewCombosOf(combos: ChosenCombos, goods: OrderQuote['goods']): PreviewChosenCombos {
+  if (!combos.ok) return combos;
+  return {
+    ok: true,
+    groups: combos.groups.map((group) => ({
+      ...group,
+      pieces: group.pieces.map((piece) => {
+        const line = goods.ok ? goods.lines[piece.item_index] : undefined;
+        if (line === undefined)
+          throw new Error('previewOrder: Kombi-Stueck ohne Zeile (Invariante)');
+        return { ...piece, on_top_cents: line.line_total_cents - piece.share_cents };
+      }),
+    })),
+  };
+}
+
 // Nur als einziger Aufruf einer eigenen Transaktion verwenden: sie wird hier auf „nur lesen" gestellt,
 // danach scheitert jedes Schreiben in derselben Transaktion.
 export function previewOrder(
@@ -201,6 +221,6 @@ export async function previewOrderWith(
       on: { business_date: amended?.business_date ?? businessDate, order_type: draft.order_type },
     }),
     // Dieselben Gruppen, die `createOrder` mit derselben Wahl einfrieren wuerde, oder die abgelehnte Wahl.
-    chosen_combos: combos,
+    chosen_combos: previewCombosOf(combos, quote.goods),
   };
 }

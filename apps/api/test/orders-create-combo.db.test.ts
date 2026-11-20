@@ -197,6 +197,22 @@ describe('choosing a combo through the order routes', () => {
     });
   });
 
+  it('names in the preview what each bound line carries on top of its share', async () => {
+    await withApp(async (app) => {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/orders/preview',
+        headers: { cookie: a.session.cookie },
+        payload: { order_type: 'pickup', items: items(a), combos: combos() },
+      });
+      const preview = OrderPreviewResponseSchema.parse(res.json());
+      if (!preview.chosen_combos.ok) throw new Error('test: choice rejected');
+      expect(preview.chosen_combos.groups[0]?.pieces.map((piece) => piece.on_top_cents)).toEqual([
+        0, 0, 0,
+      ]);
+    });
+  });
+
   it('rejects an amount in the choice before doing anything', async () => {
     await withApp(async (app) => {
       const res = await post(

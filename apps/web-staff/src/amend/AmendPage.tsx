@@ -68,7 +68,8 @@ import {
   type PieceGroup,
   type StreetPlaceOutcome,
 } from '../new-order/order-draft';
-import { OrderTicket, matchingServerLines, type TicketLine } from '../new-order/OrderTicket';
+import { OrderTicket, matchingServerLines } from '../new-order/OrderTicket';
+import type { TicketLine } from '../new-order/ticket-line';
 import { orderTimeHint } from '../new-order/time-text';
 import { PositionSheet } from '../new-order/PositionSheet';
 import { pieceAmountsOf } from '../new-order/piece-amounts';

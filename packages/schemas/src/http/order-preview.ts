@@ -572,46 +572,61 @@ function suggestionMismatch(
 
 // Ein Stueck einer gewaehlten Kombi auf seiner Position: Kartenpreis der Variante und Anteil am Kombipreis, der auf der
 // Zeile der Rechnung als Einzelpreis steht. Ein Gericht mit Kartenpreis 0 bekommt nie einen Anteil.
-const ChosenComboPieceSchema = z
-  .object({
-    item_index: z
-      .number()
-      .int()
-      .nonnegative()
-      .max(MAX_ORDER_POSITIONS - 1),
-    list_price_cents: NonNegativeCentsSchema,
-    share_cents: NonNegativeCentsSchema,
-  })
-  .strict();
+const ChosenComboPieceShape = {
+  item_index: z
+    .number()
+    .int()
+    .nonnegative()
+    .max(MAX_ORDER_POSITIONS - 1),
+  list_price_cents: NonNegativeCentsSchema,
+  share_cents: NonNegativeCentsSchema,
+} as const;
 
-// Eine gewaehlte Kombi, wie `createOrder` sie einfriert (ADR 0065, Nachtrag 2026-11-19): Gruppe je Fassung mit Angebot,
-// Kopie des Namens, Kombipreis und der Summe der Kartenpreise, dazu ihre Stuecke nach Position. Die Anteile ergeben
-// genau den Kombipreis, die Kartenpreise genau die Summe, und der Kombipreis liegt darunter.
+// Kopf einer gewaehlten Kombi: Gruppe je Fassung mit Angebot, Kopie des Namens, Kombipreis und Summe der Kartenpreise.
+const ChosenComboHeadShape = {
+  group_no: z.number().int().positive(),
+  offer_id: OfferObjectSchema.shape.id,
+  name: FrozenComboNameSchema,
+  combo_price_cents: PositiveCentsSchema,
+  list_price_sum_cents: PositiveCentsSchema,
+} as const;
+
+// Die Anteile ergeben genau den Kombipreis, die Kartenpreise genau die Summe, der Kombipreis liegt darunter, und jede
+// Position steht einmal, aufsteigend.
+function refineChosenGroup(
+  group: z.infer<z.ZodObject<typeof ChosenComboHeadShape>> & {
+    readonly pieces: readonly z.infer<z.ZodObject<typeof ChosenComboPieceShape>>[];
+  },
+  ctx: z.core.$RefinementCtx,
+): void {
+  refineComboGroupSums(group, group.pieces, 'pieces', ctx);
+  const indexes = group.pieces.map((p) => p.item_index);
+  if (!isAscending(indexes) || !hasNoRepeats(indexes)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['pieces'],
+      message: 'positions out of order or twice',
+    });
+  }
+}
+
+// Eine gewaehlte Kombi, wie `createOrder` sie einfriert (ADR 0065, Nachtrag 2026-11-19), mit ihren Stuecken nach
+// Position. Die Form des Kerns beim Waehlen und Einfrieren.
 export const ChosenComboGroupSchema = z
   .object({
-    group_no: z.number().int().positive(),
-    offer_id: OfferObjectSchema.shape.id,
-    name: FrozenComboNameSchema,
-    combo_price_cents: PositiveCentsSchema,
-    list_price_sum_cents: PositiveCentsSchema,
-    pieces: z.array(ChosenComboPieceSchema).min(1).max(MAX_COMBO_PIECES).readonly(),
+    ...ChosenComboHeadShape,
+    pieces: z
+      .array(z.object(ChosenComboPieceShape).strict())
+      .min(1)
+      .max(MAX_COMBO_PIECES)
+      .readonly(),
   })
   .strict()
-  .superRefine((group, ctx) => {
-    refineComboGroupSums(group, group.pieces, 'pieces', ctx);
-    const indexes = group.pieces.map((p) => p.item_index);
-    if (!isAscending(indexes) || !hasNoRepeats(indexes)) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['pieces'],
-        message: 'positions out of order or twice',
-      });
-    }
-  });
+  .superRefine(refineChosenGroup);
 export type ChosenComboGroup = z.infer<typeof ChosenComboGroupSchema>;
 
-// Ergebnis der Wahl: die Gruppen in der Reihenfolge der Wahl (Nummer ab 1), leer ohne Wahl, oder die erste abgelehnte
-// Wahl. Gerechnet wird eine Wahl nur, wenn alle Positionen bepreist sind.
+// Ergebnis der Wahl im Kern: die Gruppen in der Reihenfolge der Wahl (Nummer ab 1), leer ohne Wahl, oder die erste
+// abgelehnte Wahl. Gerechnet wird eine Wahl nur, wenn alle Positionen bepreist sind.
 export const ChosenCombosSchema = z.union([
   z
     .object({
@@ -623,6 +638,33 @@ export const ChosenCombosSchema = z.union([
 ]);
 export type ChosenCombos = z.infer<typeof ChosenCombosSchema>;
 
+// Wie die Vorschau eine gewaehlte Kombi nennt: je Stueck dazu `on_top_cents`, was seine Zeile zum Anteil obendrauf
+// traegt (Wahl, bezahlte Belaege und Extras, abzueglich Ausgleich), also `line_total_cents − share_cents` der Zeile —
+// wie das Detail (`FrozenComboPartSchema`). Der Server nennt es, damit der Zettel nichts rechnet.
+export const PreviewComboGroupSchema = z
+  .object({
+    ...ChosenComboHeadShape,
+    pieces: z
+      .array(z.object({ ...ChosenComboPieceShape, on_top_cents: NonNegativeCentsSchema }).strict())
+      .min(1)
+      .max(MAX_COMBO_PIECES)
+      .readonly(),
+  })
+  .strict()
+  .superRefine(refineChosenGroup);
+export type PreviewComboGroup = z.infer<typeof PreviewComboGroupSchema>;
+
+export const PreviewChosenCombosSchema = z.union([
+  z
+    .object({
+      ok: z.literal(true),
+      groups: z.array(PreviewComboGroupSchema).max(MAX_ORDER_POSITIONS).readonly(),
+    })
+    .strict(),
+  ComboRejectionSchema,
+]);
+export type PreviewChosenCombos = z.infer<typeof PreviewChosenCombosSchema>;
+
 function isComboChoiceError(code: OrderPreviewError): boolean {
   return ComboChoiceErrorSchema.safeParse(code).success;
 }
@@ -631,7 +673,7 @@ function isComboChoiceError(code: OrderPreviewError): boolean {
 // einer eigenen Zeile mit Menge 1, ohne Tagespreis, mit dem Anteil als Einzelpreis; eine abgelehnte Wahl steht nur
 // neben bepreisten Waren und nie neben einem angenommenen Urteil.
 function chosenMismatch(
-  chosen: ChosenCombos,
+  chosen: PreviewChosenCombos,
   goods: OrderQuote['goods'],
   verdict: OrderPreviewVerdict,
 ): string | null {
@@ -655,7 +697,8 @@ function chosenMismatch(
       if (
         line.quantity !== 1 ||
         line.offer !== null ||
-        line.unit_price_cents !== piece.share_cents
+        line.unit_price_cents !== piece.share_cents ||
+        line.line_total_cents - piece.share_cents !== piece.on_top_cents
       ) {
         return 'combo piece does not match its line';
       }
@@ -681,7 +724,7 @@ export const OrderPreviewResponseSchema = z
     combo_suggestions: z.array(ComboSuggestionSchema).max(MAX_COMBO_SUGGESTIONS).readonly(),
     // Die ausdrueckliche Wahl (ADR 0065 Punkt 6): die Gruppen, mit denen die Rechnung oben rechnet, oder die abgelehnte
     // Wahl; dann rechnet die Rechnung ohne Kombi.
-    chosen_combos: ChosenCombosSchema,
+    chosen_combos: PreviewChosenCombosSchema,
   })
   .strict()
   .superRefine(({ quote, combo_suggestions: suggestions }, ctx) => {

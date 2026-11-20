@@ -279,8 +279,8 @@ describe('the chosen combos in the preview answer', () => {
     combo_price_cents: 1500,
     list_price_sum_cents: 1800,
     pieces: [
-      { item_index: 0, list_price_cents: 1000, share_cents: 834 },
-      { item_index: 1, list_price_cents: 800, share_cents: 666 },
+      { item_index: 0, list_price_cents: 1000, share_cents: 834, on_top_cents: 0 },
+      { item_index: 1, list_price_cents: 800, share_cents: 666, on_top_cents: 0 },
     ],
   };
   const BOUND = [line(834), line(666), line(300)];
@@ -321,10 +321,32 @@ describe('the chosen combos in the preview answer', () => {
     expect(accepts({ ok: true, groups: [{ ...group, name: '   ' }] })).toBe(false);
   });
 
+  // Was die Zeile ueber den Anteil hinaus kostet (Wahl, bezahlte Belaege und Extras, minus Ausgleich), nennt der Server,
+  // damit der Zettel nichts rechnet.
+  it('names what each line carries on top of its share', () => {
+    const withExtra = { ...line(834), piece_total_cents: 1004, line_total_cents: 1004 };
+    const pieces = [
+      { item_index: 0, list_price_cents: 1000, share_cents: 834, on_top_cents: 170 },
+      { item_index: 1, list_price_cents: 800, share_cents: 666, on_top_cents: 0 },
+    ];
+    const quote = quoteOf([withExtra, line(666), line(300)]);
+    expect(accepts({ ok: true, groups: [{ ...group, pieces }] }, quote)).toBe(true);
+  });
+
+  it('rejects a piece without what it carries on top, or with another amount than its line', () => {
+    const withExtra = { ...line(834), piece_total_cents: 1004, line_total_cents: 1004 };
+    const quote = quoteOf([withExtra, line(666), line(300)]);
+    const without = group.pieces.map(({ on_top_cents: _omitted, ...rest }) => rest);
+    expect(accepts({ ok: true, groups: [{ ...group, pieces: without }] })).toBe(false);
+    expect(accepts({ ok: true, groups: [group] }, quote)).toBe(false);
+    const negative = group.pieces.map((piece) => ({ ...piece, on_top_cents: -1 }));
+    expect(accepts({ ok: true, groups: [{ ...group, pieces: negative }] })).toBe(false);
+  });
+
   it('rejects shares that do not add up to the combo price', () => {
     const pieces = [
-      { item_index: 0, list_price_cents: 1000, share_cents: 835 },
-      { item_index: 1, list_price_cents: 800, share_cents: 666 },
+      { item_index: 0, list_price_cents: 1000, share_cents: 835, on_top_cents: 0 },
+      { item_index: 1, list_price_cents: 800, share_cents: 666, on_top_cents: 0 },
     ];
     expect(
       accepts({ ok: true, groups: [{ ...group, pieces }] }, quoteOf([line(835), line(666)])),
@@ -337,8 +359,8 @@ describe('the chosen combos in the preview answer', () => {
 
   it('rejects a share above its menu price', () => {
     const pieces = [
-      { item_index: 0, list_price_cents: 700, share_cents: 834 },
-      { item_index: 1, list_price_cents: 1100, share_cents: 666 },
+      { item_index: 0, list_price_cents: 700, share_cents: 834, on_top_cents: 0 },
+      { item_index: 1, list_price_cents: 1100, share_cents: 666, on_top_cents: 0 },
     ];
     expect(accepts({ ok: true, groups: [{ ...group, pieces }] })).toBe(false);
   });

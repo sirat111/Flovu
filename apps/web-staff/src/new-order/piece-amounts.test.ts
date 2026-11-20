@@ -5,8 +5,10 @@ import {
   addItem,
   addPieceOption,
   changeQuantity,
+  chooseComboSuggestion,
   createDraft,
   openPieces,
+  quoteKeyOf,
   selectPiece,
   type DraftEdit,
   type OrderDraft,
@@ -149,5 +151,73 @@ describe('pieceAmountsOf', () => {
     if (!edit.ok) throw new Error('test setup: Extra');
 
     expect(pieceAmountsOf(draft, edit.group, [serverLine(1127)], TOTAL_23)).toBeNull();
+  });
+});
+
+// Gleiche Stücke eines Gerichts, eins frei und eins in einer Kombi: Beide Zeilen sehen gleich aus, kosten aber
+// verschieden (Anteil am Kombipreis). Jedes Stück nimmt die Zeile seiner eigenen Gruppe.
+describe('pieceAmountsOf mit einer Kombi', () => {
+  const OFFER = '0f6f0f6f-0f6f-4f6f-8f6f-0000000000b1';
+
+  function lineOf(piece: number, total: number): QuoteLine {
+    return { ...serverLine(piece), options_snapshot: [], line_total_cents: total };
+  }
+
+  // 2 × 23 groß (p1) und 41 (p2); die Kombi nimmt ein Stück 23 und die 41: p1 bleibt mit Menge 1 frei, das gebundene
+  // Stück 23 (p3) steht direkt dahinter.
+  function freeAndBound(): OrderDraft {
+    const start = ok(addItem(ok(changeQuantity(large23(), 'p1', 1)), ITEM_41, ONLY_41));
+    const pick = chooseComboSuggestion(
+      start,
+      { offer_id: OFFER, item_indexes: [0, 1] },
+      quoteKeyOf(start),
+    );
+    if (!pick.ok) throw new Error(`test setup: ${pick.reason}`);
+    return pick.draft;
+  }
+
+  const LINES = [lineOf(1127, 1127), lineOf(653, 653), lineOf(212, 212)];
+
+  it('nimmt für das gebundene Stück die Zeile der Kombi, nicht die gleiche freie davor', () => {
+    const draft = freeAndBound();
+    expect(draft.lines.map((line) => line.lineId)).toEqual(['p1', 'p3', 'p2']);
+
+    const amounts = pieceAmountsOf(draft, opened(draft, 'p3'), LINES, TOTAL_23);
+
+    expect(amounts?.unitCents.get('p3')).toBe(653);
+    expect(amounts?.lines.get('p3')).toBe(LINES[1]);
+  });
+
+  it('nimmt für das freie Stück die freie Zeile', () => {
+    const draft = freeAndBound();
+
+    const amounts = pieceAmountsOf(draft, opened(draft, 'p1'), LINES, TOTAL_23);
+
+    expect(amounts?.unitCents.get('p1')).toBe(1127);
+  });
+
+  it('nennt als Summe der Gruppe den Zeilenbetrag ihrer einen Zeile, nicht die Summe des ganzen Gerichts', () => {
+    const draft = freeAndBound();
+
+    expect(pieceAmountsOf(draft, opened(draft, 'p3'), LINES, TOTAL_23)?.totalCents).toBe(653);
+    expect(pieceAmountsOf(draft, opened(draft, 'p1'), LINES, TOTAL_23)?.totalCents).toBe(1127);
+  });
+
+  // Zwei gleiche Teile in derselben Kombi: Der Server verteilt den krummen Cent, die Anteile weichen um 1 Cent ab.
+  it('nimmt für gleiche Teile derselben Kombi je die eigene Zeile', () => {
+    const start = ok(addItem(ok(changeQuantity(large23(), 'p1', 1)), ITEM_41, ONLY_41));
+    const pick = chooseComboSuggestion(
+      start,
+      { offer_id: OFFER, item_indexes: [0, 0, 1] },
+      quoteKeyOf(start),
+    );
+    if (!pick.ok) throw new Error(`test setup: ${pick.reason}`);
+    const draft = pick.draft;
+    const lines = [lineOf(653, 653), lineOf(652, 652), lineOf(212, 212)];
+    const group = opened(draft, draft.lines[0]?.lineId ?? '');
+
+    const amounts = pieceAmountsOf(draft, group, lines, TOTAL_23);
+
+    expect(group.pieces.map((piece) => amounts?.unitCents.get(piece.lineId))).toEqual([653, 652]);
   });
 });
