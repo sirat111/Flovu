@@ -1,14 +1,14 @@
 # AP-121 · Lieferzonen, Öffnungszeiten und Straßenliste mit importieren
 
-- **Status:** vorgeschlagen
-- **Angelegt:** 2026-11-11 · **Zuletzt geändert:** 2026-11-16
+- **Status:** in Arbeit
+- **Angelegt:** 2026-11-11 · **Zuletzt geändert:** 2026-11-21
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (vor dem Pilot)
-- **Entsteht Code?** ja — Ansage steht aus
-- **Phase:** —
+- **Entsteht Code?** ja — von Sirat angesagt am 2026-11-20
+- **Phase:** Sichern
 - **Rang:** 2.283 — Nutzen: jedes Restaurant hat 10–20 Lieferorte und neue Städte; ohne Import bleibt Handarbeit und die Adressvorschläge fehlen
 - **Epic:** AP-118
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-20 · **Fertig am:** —
 
 ## Ziel
 
@@ -26,9 +26,9 @@ Zwei weitere CSV-Dateien (`lieferzonen.csv`: Ortsteil, PLZ, Mindestbestellwert, 
 
 ## Abnahmekriterien
 
-- [ ] Lieferzonen und Öffnungszeiten werden über dieselben Kern-Befehle wie im Inhaber-Bereich angelegt, alles oder nichts, mit Fehlerliste im Probelauf.
-- [ ] Zwei-Tenant-Test für Zonen und Öffnungszeiten.
-- [ ] `pnpm check` grün.
+- [x] Lieferzonen und Öffnungszeiten werden über dieselben Kern-Befehle wie im Inhaber-Bereich angelegt, alles oder nichts, mit Fehlerliste im Probelauf. — geprüft (DB-Tests, Probelauf mit den Vorlagen über `--dir` und über die Leitung)
+- [x] Zwei-Tenant-Test für Zonen und Öffnungszeiten. — geprüft (Kern und Befehlsebene)
+- [x] `pnpm check` grün. — geprüft als `pnpm check:throwaway` (Arbeitsordner ohne Umgebungsdatei)
 
 ## Team
 
@@ -46,17 +46,28 @@ Zwei weitere CSV-Dateien (`lieferzonen.csv`: Ortsteil, PLZ, Mindestbestellwert, 
 
 ## Arbeitszyklus
 
-- [ ] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am …
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
+- [x] 1 · Planen — Plan des `planner` liegt vor; Freigabe von Sirat an Jarvis übertragen, freigegeben 2026-11-20
+- [x] 2 · Testen zuerst — Tests je Schritt vor dem Code geschrieben, rot belegt (fehlende Exporte bzw. fehlendes Verhalten)
+- [x] 3 · Bauen — `pnpm check:throwaway` grün, keine Hook-Blockade
+- [x] 4 · Prüfen — `code-reviewer`, `database-reviewer`, `tenant-isolation-guard`, `security-reviewer` ohne Vorwissen; Blocker: keine; Kleinigkeiten nachgebessert und erneut geprüft
+- [x] 5 · Verifizieren — `pnpm check:throwaway` grün · `pnpm audit --prod` ohne Fund · keine Geheimnisse, kein Kundenname im Diff
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
 
-- Code-Ansage (angefragt 2026-11-11).
+- Bestätigung der vier Festlegungen (siehe Ergebnis), angefragt 2026-11-20.
 
 ## Ergebnis
 
-—
+`pnpm onboard` liest zusätzlich `lieferzonen.csv` und `oeffnungszeiten.csv` (beide optional) und legt Zonen und Zeiten in derselben Transaktion wie Karte und Kontakt an. Ordner, Leitung (`--stdin`) und Packer tragen sieben Dateien. Formate und Meldungen: `docs/entwicklung.md`, Abschnitt `pnpm onboard`; Entscheidung: ADR 0057, Nachtrag 2026-11-20. Vorlagen mit erfundenen Zeilen: `docs/vorlagen/speisekarte-import/`.
+
+**Vier Festlegungen, von Sirat zu bestätigen** (jede sitzt an einer Stelle im Code):
+
+1. Leere Lieferzeit = keine Angabe, kein Standardwert.
+2. Zeile „Feiertag“ wird nicht übernommen, nur als Hinweis gemeldet; datierte Ausnahmen gehören nicht in die Datei.
+3. Hat das Restaurant schon eine aktive Zone oder ein aktives Öffnungsfenster, bricht der Import ab.
+4. Zonen und Zeiten nur zusammen mit dem Karten-Import in eine leere Karte.
+
+**Ungeprüft:** Lauf gegen den Server (`--stdin` über ssh); Verknüpfungs-Tests laufen nur unter Linux (CI).
+
+**Offene Reste:** Ortsteile, die sich nur durch doppelte Leerzeichen unterscheiden, gelten im Kern als verschieden (Bestand, auch von Hand). Ein älterer Server lehnt eine Zeile mit den zwei neuen Dateien ab: erst ausliefern, dann nutzen.
