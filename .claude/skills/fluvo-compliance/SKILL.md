@@ -23,7 +23,7 @@ Personenbezogen sind hier vor allem: Rufnummer, Name, Adresse, Bestellhinweise i
 
 | Klasse | Inhalt | Regel |
 |---|---|---|
-| (a) löschbar | `customers`, `customer_addresses`, `order_customer_details` (Name, Rufnummer, Adresse, Notiz), `known_delivery_places` | Löschung auf Anfrage und nach Frist |
+| (a) löschbar | `customers` (mit einer Adresse), `order_customer_details` (Name, Rufnummer, Adresse, Notiz), `known_delivery_places` | Löschung auf Anfrage und nach Frist |
 | (b) GoBD, 10 Jahre | `orders`, `order_items`, `order_events`, Zahlungen, Fiskaldaten, Kassensturz | Beleg bleibt; Personenbezug steht nicht hier, nur der Verweis |
 | (c) betrieblich | Speisekarte, Zonen, Öffnungszeiten, Geräte — Stammdaten **ohne** Personenbezug und **ohne** Buchungscharakter | keine Löschfrist der Kundenlöschung; betriebliche Aufbewahrung |
 
@@ -31,7 +31,7 @@ Personenbezogen sind hier vor allem: Rufnummer, Name, Adresse, Bestellhinweise i
 
 Folge für den Entwurf: Tabellen der Klasse (b) enthalten keine Personendaten, nur den Verweis `customer_id`. Die Personendaten einer Bestellung liegen getrennt in `order_customer_details` (a); Löschung = **ganze Zeile löschen** (nicht in-place pseudonymisieren), der Beleg (b) bleibt. `customer_id`-FK auf `ON DELETE SET NULL`. Event-Payloads von Anfang an ohne Personendaten bauen — sie lassen sich später nicht ändern.
 
-**Löschjobs laufen tabellen-/regelscharf**, je Tenant, protokolliert (pg-boss) — nie „alle (a)" (sonst würde ein Job `users` fälschlich kundenlöschen). Konkrete Fristen: [OFFEN] (Q10, Anwalt A1–A6).
+**Löschjobs laufen tabellen-/regelscharf**, je Tenant, protokolliert — als **tägliche Durchsicht im Serverprozess** (kein pg-boss, kein Redis; ADR 0066), nie „alle (a)" (sonst würde ein Job `users` fälschlich kundenlöschen). Konkrete Fristen: [OFFEN] (Q10, Anwalt A1–A6).
 
 **Löschkonzept — was eine Löschung erreicht (ADR 0066):** Jede harte Löschung läuft über `eraseCustomerData` (von Hand) bzw. den Frist-Job und schreibt im selben Schritt einen personenfreien Eintrag in `deletion_log`. Der Sicherungs-Container schiebt jeden Eintrag binnen einer Minute verschlüsselt zu OVH; nach einem Rückspielen holt `register-apply` alle Löschungen vor dem Start nach (`replayErasures`). **Fehlerprotokolle auf dem Server werden nicht je Person gelöscht, sondern verfallen nach ihrer Frist** (journald, 14 Tage; ADR 0060 Abschnitt 7) — sie tragen nur Kennungen, und die Löschung trennt die Kennung von der Person. Sicherungen verfallen mit ihrer Aufbewahrung.
 
@@ -39,8 +39,8 @@ Folge für den Entwurf: Tabellen der Klasse (b) enthalten keine Personendaten, n
 
 Modul `privacy`, im Admin-Bereich des Restaurants: Auskunft, Export (maschinenlesbar) und Löschung **per Rufnummer**. Jede neue Tabelle mit Personenbezug muss dort aufgenommen werden — sonst ist die Auskunft unvollständig. Dafür gibt es einen Test, der alle Tabellen mit Personendaten-Spalten gegen die Liste in `privacy` prüft.
 
-- **Rufnummer als Schlüssel ist E.164-normalisiert** (`customers.phone`, `order_customer_details.contact_phone`) — sonst matchen „030…"/„+49 30…" nicht und die Betroffenenrechte greifen nicht. Vor der ersten Migration festschreiben (Zod).
-- Die Abdeckung reicht **nicht** nur über `customers`: `order_customer_details.contact_phone` kann **ohne** `customers`-Zeile existieren (Kunde sagte „Nein") — Auskunft/Löschung müssen direkt über dieses Feld greifen. `known_delivery_places` hat **keinen** Rufnummern-Bezug (Namens-/Freitextsuche nötig). Beide gehören ausdrücklich in die Vollständigkeitsprüfung.
+- **Rufnummer als Schlüssel ist ein bereinigter Ziffern-Suchschlüssel `phone_key`** (`customers.phone_key`, `order_customer_details.contact_phone_key`; nur Ziffern, Inlandsform je Restaurant, `phoneKeyOf`) — sonst matchen „030…"/„+49 30…" nicht und die Betroffenenrechte greifen nicht (Q70/ADR 0066). Echtes E.164 bleibt zurückgestellt.
+- Die Abdeckung reicht **nicht** nur über `customers`: `order_customer_details` kann **ohne** `customers`-Zeile existieren (Kunde sagte „Nein") — Auskunft/Löschung greifen direkt über `contact_phone_key`. `known_delivery_places` hat **keinen** Rufnummern-Bezug (Namens-/Freitextsuche nötig, noch nicht gebaut → Q95). Beide gehören ausdrücklich in die Vollständigkeitsprüfung.
 
 fluvo ist Auftragsverarbeiter, das Restaurant ist verantwortlich. Jeder neue externe Dienst ist ein Unterauftragsverarbeiter → in `docs/open-questions.md` vermerken, EU-Region bevorzugen.
 

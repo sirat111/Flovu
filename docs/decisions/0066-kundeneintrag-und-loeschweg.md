@@ -20,7 +20,9 @@ Alle Empfehlungen angenommen. Wo der Text unten anders lautet, gilt diese Liste:
 - **Abholung:** kein „Kunde merken?“, nur bei Lieferung (Prototyp, Sirat 2026-10-18).
 - **Löschen (Sirat, 2026-11-19, beim Prototyp „Kundendaten“):** zwei Wege je Rufnummer — „Nur den Kundeneintrag löschen“ (Widerruf; Bestellungen behalten ihre Daten bis zur Frist) und „Alles zu dieser Rufnummer löschen“; per Bestellnummer „Kundendaten dieser Bestellung löschen“. **Offene Bestellungen werden nicht gelöscht** (typisiertes Ergebnis, nichts gelöscht), sonst fehlt dem Fahrer die Adresse.
 - **Auskunft:** nur Kundendaten (Name, Rufnummer, Adresse, Notizen, Bestellnummer, Datum, Art), keine Gerichte und Beträge.
-- **Löschfrist im Inhaber-Bereich:** nur die Monate sind einstellbar; der Auslöser bleibt Einstellung im Code.
+- **Übernahme:** nach dem Antippen eines gemerkten Kunden erscheint der Hinweis „Gemerkter Kunde übernommen.".
+- **Eintrag verlängern:** nur eine Bestellung mit „Ja" frischt den Kundeneintrag auf; „Nein" verlängert nicht.
+- **Löschfrist im Inhaber-Bereich:** nur die Monate sind einstellbar (1–24, Vorgabe und Obergrenze 24); der Inhaber kann nur **verkürzen**, mit ausdrücklicher Bestätigung. Der Auslöser bleibt fest im Code.
 
 ## Anlass
 
@@ -127,13 +129,13 @@ Eine **einzige Kern-Funktion** führt jede harte Löschung aus (von Hand ausgel�
 
 **Inhalt:** der `customers`-Eintrag samt Adressen und alle Personendaten der Bestellungen zur Rufnummer (`order_customer_details`, `order_item_notes`), serverseitig zusammengestellt — plus, soweit zutreffend, bekannte Lieferorte. **Form:** Anzeige im Inhaber-Bereich; zusätzlich ein **maschinenlesbarer Export** (JSON), wie der Skill `fluvo-compliance` ihn verlangt. Kein Personendatum in URL/Log; das Ergebnis wird in der Ansicht dargestellt, nicht protokolliert. Ob zusätzlich ein **Druck/PDF** nötig ist, ist eine Produktfrage → Frage F4.
 
-## 6 · Löschfrist als Job
+## 6 · Löschfrist als tägliche Durchsicht
 
-**Einstellung je Restaurant, Vorgabe 24 Monate** (neue Vorgabe 2026-11-19), als `interval`/Monatszahl in den Tenant-Einstellungen; die Regel beim Start wie bei den Sicherungsfristen (ADR 0062): die Frist liegt innerhalb der zulässigen Höchstdauer (Q10).
+**Gebaut (2026-11-20): Monate je Restaurant einstellbar, Vorgabe 24, Spanne 1–24.** Zwei Werte in `tenants` (`customer_entry_retention_months`, `order_customer_data_retention_months`), beide Vorgabe und Obergrenze 24 (vorläufige Anwalts-Angabe, Q10); der Inhaber kann **nur verkürzen**, nie über 24. Routen `GET`/`PUT /api/owner/retention`, Ereignis `tenant.retention_changed` (nur alte/neue Monate, keine Personendaten).
 
-**Auslöser als Einstellung, nicht fest.** Welcher Zeitpunkt die 24 Monate startet (letzte Bestellung / Anlage / letzte Übernahme) ist offen → Frage F5. Weil `customers` alle drei Zeitpunkte trägt (Abschnitt 1), ist der Auslöser ein Einstellungswert, kein Schema-Umbau.
+**Auslöser fest im Code, nicht einstellbar.** Der Kundeneintrag zählt ab der **letzten Bestellung mit „Ja"** (`last_order_at`; nur eine Bestellung mit „Ja" frischt ihn auf und verlängert ihn), die Kundendaten in Bestellungen (`order_customer_details`, `order_item_notes`) **ab Bestelldatum**. Was auslöst, steht im Code der Durchsicht, nicht beim Inhaber.
 
-**Tabellen-scharf (ADR 0016 Punkt 2), nie „alle a".** Je Tabelle eine eigene Regel: `customers`/`customer_addresses` nach ihrer Frist/Auslöser; `order_customer_details` nach **ihrer eigenen** Frist (am Geschäftstag der Bestellung orientiert) — **ob die 24-Monats-Frist des Kundeneintrags auch für Kundendaten in Bestellungen gilt, ist offen** → Frage F5; `order_item_notes` nach ihrer Frist (Anwalt Q10). Ein pauschaler „Klasse-a-Job" würde Beschäftigtendaten mitreißen und ist verboten.
+**Tabellen-scharf (ADR 0016 Punkt 2), nie „alle a".** Je Tabelle eine eigene Regel; ein pauschaler „Klasse-a-Job" würde Beschäftigtendaten mitreißen und ist verboten.
 
 **Wo der Job läuft.** Heute gibt es im Serverprozess eine Takt-Schleife für den Ereignis-Verteiler (`apps/api/src/dispatch-loop.ts`, ADR 0056) — kein eigener Dienst, kein Redis (Regel 1). Empfehlung: eine **tägliche Durchsicht im selben Prozess** nach demselben Muster (Uhr hereingereicht, testbar). Sie läuft über **alle** Restaurants, aber **je Restaurant in eigenem `withTenant`** (Regel 6). **Idempotent:** eine schon fehlende Zeile zu löschen ist ein Nichts; ein zweiter Lauf ändert nichts. Jede Löschung des Jobs geht durch dieselbe Kern-Funktion wie die Hand-Löschung (Abschnitt 4) und schreibt damit Protokoll **und** Registereintrag.
 

@@ -20,18 +20,19 @@ Im Prototyp und in FA-05 (Weg B, ADR 0007) vorhanden, in der App und auf dem Ser
 
 ## Einordnung
 
-- **Berührt:** [FEST] Regel 6 (Mandantentrennung), Regel 8 (keine Personendaten in Logs) · [STACK] ADR 0007 · [OFFEN] Q10 (Löschfrist, vorbehaltlich Anwalt), Q62 (Vorbelegung nach Übernahme) · FA-02, FA-05 Weg B und T1–T3
+- **Berührt:** [FEST] Regel 6 (Mandantentrennung), Regel 8 (keine Personendaten in Logs) · [STACK] ADR 0007 · [OFFEN] Q10 (Löschfrist, vorbehaltlich Anwalt), Q93 (Ortsvorwahl je Restaurant) · FA-02, FA-05 Weg B und T1–T3
 - **Business Brain:** —
 - **Nicht Teil dieses Pakets:** Bekannte Lieferorte (FA-24), Einwilligungsfrage der KI am Telefon (Voice-Scheibe)
 
 ## Abnahmekriterien
 
-- [ ] Bei Lieferung am Telefon ist „Adresse merken? — Kunde gefragt“ auszufüllen; bei „Nein“ oder leer wird nichts gespeichert (FA-05 T1–T3).
-- [ ] Bei „Ja“ entsteht je Restaurant ein Kundeneintrag; Zwei-Tenant-Test, Migration, RLS.
-- [ ] Beim nächsten Anruf findet die Rufnummer den Eintrag, Daten lassen sich übernehmen; Suchbegriffe nur im POST-Body (ADR 0038).
-- [ ] Löschfrist und Löschen auf Anfrage sind umgesetzt, keine Personendaten in Logs, URLs, Fehlermeldungen.
-- [ ] Ganzer Bildschirm gegen den Prototyp abgeglichen (ADR 0044), Abweichungen benannt.
-- [ ] `pnpm check` grün, `pnpm test:e2e` grün; Sirat hat die Vorführung bestätigt.
+- [x] Bei Lieferung am Telefon ist „Adresse merken? — Kunde gefragt“ auszufüllen; bei „Nein“ oder leer wird nichts gespeichert (FA-05 T1–T3). — geprüft
+- [x] Bei „Ja“ entsteht je Restaurant ein Kundeneintrag; Zwei-Tenant-Test, Migration, RLS. — geprüft (`customers`, Migration 0047)
+- [x] Beim nächsten Anruf findet die Rufnummer den Eintrag, Daten lassen sich übernehmen; Suchbegriffe nur im POST-Body (ADR 0038). — geprüft (`POST /api/customers/search`, genauer Treffer auf die ganze Nummer)
+- [ ] Löschfrist und Löschen auf Anfrage sind umgesetzt, keine Personendaten in Logs, URLs, Fehlermeldungen. — Kern gebaut in AP-088 (Löschweg, Löschfrist); Auskunft-Route und Inhaber-Oberfläche folgen dort.
+- [x] Ganzer Bildschirm gegen den Prototyp abgeglichen (ADR 0044), Abweichungen benannt. — geprüft bei der Vorführung
+- [x] `pnpm check` grün, `pnpm test:e2e` grün; Sirat hat die Vorführung bestätigt (2026-11-19). — geprüft
+- [ ] Durchgang mit Vorleser und 200 % Zoom am echten Tablet. — **nicht geprüft**
 
 ## Team
 
@@ -70,4 +71,4 @@ Angefragt 2026-11-03: Ansage und Rang. Q10 steht unter Vorbehalt des Anwalts; kl
 
 ## Ergebnis
 
-—
+Scheiben 1–3 gebaut und gemergt: Kundeneintrag + `createOrder` (#231), Suche gemerkter Kunden (#232), Annahme-Oberfläche „Adresse merken?“ und Übernahme (#237). Vorführung am Pilot-Tablet 1280 × 755 bestätigt (Sirat 2026-11-19), Prototyp-Abgleich erfolgt. Nicht geprüft: Durchgang mit Vorleser und 200 % Zoom am echten Tablet. Status bleibt `in Arbeit`, Abschluss gemeinsam mit AP-088.
