@@ -85,13 +85,47 @@ export function revealInOwnArea(element: Element, within: Element): void {
   );
 }
 
-// Fokus auf einen Knopf einer Kombi („Kombi lösen“, nach „Wählen“): Kopf mit Kombipreis und Knopf sollen ganz zu sehen
-// sein (WCAG 2.4.11), nicht nur ein Streifen des Knopfs am Rand des Positionsbereichs. Erst der ganze Block, dann der
-// Knopf: Ist der Block höher als der Bereich, bleibt so wenigstens der fokussierte Knopf ganz im Bild. Wie
-// `revealInOwnArea` rollt nur der eigene Bereich, nie die Seite.
-export function focusInComboBlock(button: HTMLElement, within: Element): void {
-  button.focus();
-  const block = button.closest('.cart__combo');
-  if (block !== null) revealInOwnArea(block, within);
-  revealInOwnArea(button, within);
+// Fokus auf ein Ziel im Zettel, das ganz zu sehen sein soll (WCAG 2.4.11), nicht nur als Streifen am Rand des
+// Positionsbereichs. Bei einem Knopf einer Kombi („Kombi lösen“ nach „Wählen“) erst der ganze Block mit Kopf und
+// Kombipreis, dann der Knopf: Ist der Block höher als der Bereich, bleibt so wenigstens der fokussierte Knopf ganz im
+// Bild. Wie `revealInOwnArea` rollt nur der eigene Bereich, nie die Seite.
+//
+// Gesetzt wird der Fokus, bevor die Antwort des Servers da ist; danach ändert sich die Höhe im Zettel noch
+// (Vorschlagszeile weg, Kombipreis da, Hinweis oben). Darum wird bei jeder Größenänderung des Bereichs oder des Ziels
+// nachgerollt — nur für diesen einen Fokus: Es endet, sobald die Annahme selbst rollt, tippt oder eine Taste drückt,
+// der Fokus das Ziel verlässt oder ein neues Ziel kommt.
+let stopKeeping: (() => void) | null = null;
+
+const OWN_INPUT = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
+
+export function focusInOwnArea(element: HTMLElement, within: Element, block: Element | null): void {
+  stopKeeping?.();
+  element.focus();
+  const reveal = () => {
+    if (block?.isConnected === true) revealInOwnArea(block, within);
+    revealInOwnArea(element, within);
+  };
+  reveal();
+  if (typeof ResizeObserver === 'undefined') return;
+  const observer = new ResizeObserver(() => {
+    if (!element.isConnected || document.activeElement !== element) stop();
+    else reveal();
+  });
+  const stop = () => {
+    observer.disconnect();
+    for (const type of OWN_INPUT) within.removeEventListener(type, stop, true);
+    element.removeEventListener('blur', stop);
+    if (stopKeeping === stop) stopKeeping = null;
+  };
+  for (const type of OWN_INPUT)
+    within.addEventListener(type, stop, { capture: true, passive: true });
+  element.addEventListener('blur', stop);
+  const area = element.closest('.ticket__rest');
+  for (const target of [area, block, element]) if (target !== null) observer.observe(target);
+  stopKeeping = stop;
+}
+
+// Beim Verlassen der Seite: kein Nachrollen mehr, Beobachter und Zuhörer weg.
+export function stopKeepingInView(): void {
+  stopKeeping?.();
 }

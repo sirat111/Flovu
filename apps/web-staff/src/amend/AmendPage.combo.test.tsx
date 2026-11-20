@@ -12,7 +12,7 @@ import {
 import type { NewOrderApi, PreviewOrderResult } from '../api/new-order';
 import type { AmendOrderOutcome } from '../api/orders';
 import { historySettled } from '../../test/history-settle';
-import { stageTicketArea } from '../new-order/combo-reveal.test-support';
+import { stageTicketArea, stubResizeObserver } from '../new-order/combo-reveal.test-support';
 import { LINE_WITHOUT_REMOVALS } from '../new-order/preview-fixtures.test-support';
 import { focused, listenToStatus, renderPage, saveButton } from './amend-page.test-support';
 
@@ -437,6 +437,7 @@ async function noteOnSalami(ticket: HTMLElement): Promise<void> {
 
 afterEach(async () => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   cleanup();
   await historySettled();
   window.history.replaceState(null, '', '/');
@@ -715,5 +716,36 @@ describe('Bestellung ändern: gewählte Kombi im Bild', () => {
     if (block === null) throw new Error('test: kein Block');
     expect(inView(block)).toBe(true);
     expect(inView(fresh)).toBe(true);
+  });
+});
+
+describe('Bestellung ändern: nach dem Auflösen', () => {
+  it('steht der Hinweis „aufgelöst“ über den Positionen, nicht in ihrem Scrollbereich', async () => {
+    shown();
+    const ticket = await opened();
+
+    await noteOnSalami(ticket);
+
+    const notice = await within(ticket).findByText(
+      `Kombi ${DUO_NAME} aufgelöst, Preise nach Karte`,
+    );
+    expect(notice.closest('.ticket__rest')).toBeNull();
+    expect(notice.closest('.ticket')).toBe(ticket);
+  });
+
+  it('hält die Position mit dem Fokus im Bild, auch wenn sich danach der Zettel in der Höhe ändert', async () => {
+    const observer = stubResizeObserver();
+    shown();
+    const ticket = await opened();
+    const area = ticket.querySelector<HTMLElement>('.ticket__rest');
+    if (area === null) throw new Error('test: kein Positionsbereich');
+    const stage = stageTicketArea(area, { '[data-edit-line-id="p1"]': [380, 89] });
+
+    await noteOnSalami(ticket);
+    await waitFor(() => expect(focused()).toBe(salamiPart(ticket)));
+    stage.shift(120);
+    observer.resize();
+
+    expect(stage.inView(salamiPart(ticket))).toBe(true);
   });
 });
