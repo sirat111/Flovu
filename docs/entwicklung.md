@@ -340,7 +340,7 @@ Richtet ein echtes Restaurant in einem Ablauf ein: Dateien prüfen, Restaurant a
    pnpm --silent onboard --dir "<Kunden-Ordner>" --tenant <Tenant-ID> --invite
    ```
 
-**Wenn etwas schiefgeht:** Steht eine Tenant-ID auf dem Bildschirm, den Befehl **nie einfach mit `--apply` wiederholen**, sonst entsteht ein zweites Restaurant. Stattdessen die ID mitgeben; dann importiert der Befehl in das schon angelegte, leere Restaurant (`--invite` nach Bedarf):
+**Wenn etwas schiefgeht:** Ein zweites Restaurant entsteht nicht: Gibt es schon eines mit gleichem Namen (Groß- und Kleinschreibung und überzählige Leerzeichen zählen nicht) und gleicher Zeitzone, lehnt `--apply` ohne `--tenant` das Anlegen ab und nennt dessen Tenant-ID. Zwei echte Restaurants gleichen Namens brauchen einen Zusatz im Namen. Mit der ID weitermachen; dann importiert der Befehl in das schon angelegte, leere Restaurant (`--invite` nach Bedarf):
 
 ```bash
 pnpm --silent onboard --dir "<Kunden-Ordner>" --tenant <Tenant-ID> --apply --invite
@@ -351,6 +351,7 @@ Dabei vergleicht er zuerst Name und Zeitzone aus `restaurant.csv` mit dem Restau
 | Meldung | Was tun |
 |---|---|
 | `Fehler  <Datei> · Zeile … · Spalte … · <Grund>`, dann „Nichts angelegt“ (mit `--tenant`: „Nichts geändert“) | Datei berichtigen, Probelauf wiederholen |
+| „Ein Restaurant mit diesem Namen und dieser Zeitzone gibt es schon (Tenant-ID …)“ | Ist es dieses: den genannten Befehl mit `--tenant` ausführen |
 | „Ausgang unklar … Tenant-ID … prüfen“ | Den genannten Befehl mit `--tenant` ausführen. Nur wenn der meldet „gibt es kein Restaurant“, wurde nichts angelegt; erst dann ohne `--tenant` neu starten. Meldet er wieder „Ausgang unklar“: denselben Befehl mit `--tenant` wiederholen |
 | „Karte nicht importiert: <Datei> Zeile …, Grund …“ | Datei berichtigen, dann weiter mit `--tenant`, wie in der Meldung |
 | „Import-Ausgang unklar“ | Mit `--tenant` erneut ausführen; `menu_not_empty` heißt bei einem eben angelegten Restaurant: Die Karte ist vollständig da, die Einladung dann mit dem genannten Befehl |
@@ -361,7 +362,29 @@ Dabei vergleicht er zuerst Name und Zeitzone aus `restaurant.csv` mit dem Restau
 | „Die Karte dieses Restaurants ist leer, keine Einladung ausgestellt“ | Erst die Karte importieren, mit dem genannten Befehl (`--tenant … --apply`) |
 | „restaurant.csv passt nicht zum Restaurant unter dieser Tenant-ID“ | Tenant-ID und Datei prüfen; geändert wurde nichts |
 
-**Grenzen:** Läuft nur gegen eine Datenbank auf diesem Rechner (`PGHOST` lokal), auch beim Probelauf; `--apply` und `--invite` nie unter einer Testkennung (`VITEST`, `NODE_ENV=test`). Lieferzonen, Öffnungszeiten und Straßen gehören noch nicht in den Ordner, die pflegt vorerst der Inhaber-Bereich. Nach dem Import gilt die Datenbank, nicht mehr der Ordner: Änderungen an der Karte laufen über den Inhaber-Bereich. Adresse und Telefon lassen sich über den Ordner nur zusammen mit dem Import setzen, also nicht mehr bei gefüllter Karte.
+**Grenzen:** Läuft nur gegen eine Datenbank auf diesem Rechner (`PGHOST` lokal) oder im Betreiber-Container auf dem Server (unten), auch beim Probelauf; `--apply` und `--invite` nie unter einer Testkennung (`VITEST`, `NODE_ENV=test`). Lieferzonen, Öffnungszeiten und Straßen gehören noch nicht in den Ordner, die pflegt vorerst der Inhaber-Bereich. Nach dem Import gilt die Datenbank, nicht mehr der Ordner: Änderungen an der Karte laufen über den Inhaber-Bereich. Adresse und Telefon lassen sich über den Ordner nur zusammen mit dem Import setzen, also nicht mehr bei gefüllter Karte.
+
+#### Auf dem Server einspielen
+
+Auf dem Server liegt der Kunden-Ordner nie als Datei: `pnpm --silent onboard:pack` packt ihn auf deinem Rechner (im Repo-Ordner) in eine Textzeile, die per ssh in den kurzlebigen Betreiber-Container geht; dort liest `onboard --stdin` sie (`-T`: ohne Terminal, sonst kommt die Leitung nicht an). Drei getrennte Läufe in PowerShell, jeder mit frisch gepackter Zeile:
+
+1. **Probelauf:**
+   ```
+   pnpm --silent onboard:pack --dir "<Kunden-Ordner>" | ssh <kurzname> "docker compose -f /srv/flovu/app/deploy/server/compose.yml --env-file /srv/flovu/server.env --env-file /srv/flovu/state/release.env run --rm -T ops node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/onboard.ts --stdin"
+   ```
+2. **Einrichten**, Tenant-ID notieren:
+   ```
+   pnpm --silent onboard:pack --dir "<Kunden-Ordner>" | ssh <kurzname> "docker compose -f /srv/flovu/app/deploy/server/compose.yml --env-file /srv/flovu/server.env --env-file /srv/flovu/state/release.env run --rm -T ops node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/onboard.ts --stdin --apply"
+   ```
+3. **Inhaber einladen:**
+   ```
+   pnpm --silent onboard:pack --dir "<Kunden-Ordner>" | ssh <kurzname> "docker compose -f /srv/flovu/app/deploy/server/compose.yml --env-file /srv/flovu/server.env --env-file /srv/flovu/state/release.env run --rm -T ops node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/onboard.ts --stdin --tenant <Tenant-ID> --invite"
+   ```
+
+- **Immer `pnpm --silent`.** Sonst schreibt pnpm Kopfzeilen samt Ordnerpfad in die Leitung, und der Server lehnt ab („keine unveränderte Zeile“). Ohne Leitung schreibt `onboard:pack` nichts; `onboard --stdin` wartet höchstens 30 Sekunden auf die Zeile und bricht dann ab.
+- **Verbindung abgerissen:** den Schritt einfach wiederholen. Ein Doppel entsteht nicht: Steht das Restaurant schon, lehnt Schritt 2 ab und nennt die Tenant-ID; weiter mit demselben Befehl, aber hinten statt `--stdin --apply` genau `--stdin --tenant <Tenant-ID> --apply`. Meldet der `menu_not_empty`, war der Import durch: weiter mit Schritt 3.
+- **Die Ausgabe sieht nur der Aufrufer**, auch Link und Tenant-ID; ins Protokoll des Servers geht sie nicht. Den Link nie in eine Agenten-Sitzung einfügen.
+- **Windows PowerShell 5.1** gibt die Zeile als Text weiter und hängt Byte-Order-Mark und Zeilenende an; beides verträgt der Befehl. Kommt trotzdem „keine unveränderte Zeile“, mit PowerShell 7 (`pwsh`) versuchen — noch nicht am Server belegt.
 
 ### Gescheiterte Zustellung wieder anstoßen: `pnpm dispatch:requeue`
 
@@ -504,7 +527,7 @@ Datenbank-Umbauten (Migrationen) und die Betreiber-Skripte laufen in einem **kur
 docker compose run --rm ops node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/migrate.ts
 ```
 
-Die übrigen Betreiber-Befehle (`create-tenant`, `onboard`, `register-printer`, `requeue-dispatch`, `streets-import`) laufen ebenso über `docker compose run --rm ops …`, und die Kennung `FLOVU_OPS_CONTEXT=server-container` muss gesetzt sein (steht in `compose.yml`), sonst lehnt die Schranke den Datenbank-Rechner `db` ab.
+Die übrigen Betreiber-Befehle (`create-tenant`, `onboard`, `register-printer`, `requeue-dispatch`, `streets-import`) laufen ebenso über `docker compose run --rm ops …` (kommt die Eingabe per Leitung, mit `-T`; `onboard` siehe oben). Seine Ausgabe, auch Einladungs-Links und Drucker-Schlüssel, sieht nur der Aufrufer, nie das Protokoll des Servers (`logging: driver: none`, ADR 0064). Die Kennung `FLOVU_OPS_CONTEXT=server-container` muss gesetzt sein (steht in `compose.yml`), sonst lehnt die Schranke den Datenbank-Rechner `db` ab.
 
 > **Der Server startet nur, wenn alle Migrationen gelaufen sind.** Fehlt eine, bricht das Programm ab und Docker versucht es erneut. Nach einem Update deshalb erst den Umbau fahren; lokal heißt das wie bisher: nach einem `git pull` `pnpm db:migrate`.
 
@@ -549,7 +572,7 @@ deploy/server/rollback.sh
    `docker compose -f /srv/flovu/app/deploy/server/compose.yml --env-file /srv/flovu/server.env --env-file /srv/flovu/state/release.env run --rm ops node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/create-tenant.ts --name "Testrestaurant" --timezone Europe/Berlin --cutoff 04:00 --invite`
    > **Die Zeile mit dem Einladungs-Link nie in eine Agenten-Sitzung (Jarvis, Claude) einfügen.** Der Link ist ein Zugang zum Restaurant; alles in einer Agenten-Sitzung geht an den KI-Anbieter.
    >
-   > **Den Link gleich einlösen.** Was der Betreiber-Container ausgibt, steht auch im Protokoll des Servers (journald, 14 Tage). Ein eingelöster Link gilt nicht mehr; ein nicht eingelöster bis zu 7 Tage.
+   > **Den Link gleich einlösen.** Er erscheint nur in deinem Terminal, nicht im Protokoll des Servers. Ein eingelöster Link gilt nicht mehr; ein nicht eingelöster bis zu 7 Tage.
 6. **Kurz von außen prüfen** (vom eigenen Rechner, `curl.exe` gibt es in Windows):
    - Lebenszeichen: `curl.exe -4 https://<rechnername>/api/health` und dasselbe mit `-6` — beide `{"status":"ok"}`.
    - Zertifikat: `curl.exe -vI https://<rechnername>/ 2>&1 | Select-String "issuer|expire"` — ausgestellt von Let's Encrypt, nicht abgelaufen.

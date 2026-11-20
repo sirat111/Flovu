@@ -8,11 +8,13 @@ import {
   type MenuImportPlan,
 } from '@fluvo/schemas';
 import type { ImportMenuOptions } from '@fluvo/core';
+import { readCustomerFolderStream, type CustomerStream } from '../ops/customer-folder-stream.js';
 import { runOnboard, type OnboardPorts } from '../ops/run-onboard.js';
 import {
   bytesOf,
   itemsWith,
   menuFiles,
+  NO_WAIT,
   RESTAURANT_NAME,
   restaurantCsv,
   restaurantCsvWithContact,
@@ -68,6 +70,25 @@ function folder(overrides: Partial<FolderFiles> = {}): Folder {
       ...overrides,
     },
   };
+}
+
+// Derselbe Ordner, wie ihn der Leser aus der Zeile von `pnpm onboard:pack` liefert.
+function streamOf(source: Folder): CustomerStream {
+  if (source.kind !== 'ok') throw new Error('Testaufbau: Ordner fehlt');
+  return { kind: 'ok', files: source.files };
+}
+
+// Die Zeile, wie `pnpm onboard:pack` sie aus diesem Ordner schreibt; fehlende Dateien fehlen in ihr.
+function packedLine(source: Folder): string {
+  if (source.kind !== 'ok') throw new Error('Testaufbau: Ordner fehlt');
+  const files = Object.entries(source.files).flatMap(([name, file]) =>
+    file.kind === 'ok' ? [[name, Buffer.from(file.bytes).toString('base64')] as const] : [],
+  );
+  return JSON.stringify({ v: 1, files: Object.fromEntries(files) });
+}
+
+async function* stdinOf(...parts: string[]): AsyncGenerator<Uint8Array> {
+  for (const part of parts) yield bytesOf(part);
 }
 
 // Jeder Aufruf von newId liefert eine andere ID; die erste wird die Tenant-ID. So fiele auf, wenn der Ablauf für
@@ -141,6 +162,8 @@ async function run(
 
   const fake: OnboardPorts = {
     readFolder: async () => folder(),
+    readStream: async () => streamOf(folder()),
+    stdinIsInteractive: () => false,
     readTenant: async () => ({ name: RESTAURANT_NAME, timezone: 'Europe/Berlin' }),
     assertRuntimeEnv: () => undefined,
     pingRuntime: async () => undefined,
@@ -162,6 +185,7 @@ async function run(
       counts: countMenuImport(plan),
     }),
     menuIsEmpty: async () => false,
+    findSameTenants: async () => [],
     ...overrides,
   };
 
@@ -172,6 +196,12 @@ async function run(
       folders.push(dir);
       return fake.readFolder(dir);
     },
+    readStream: () => {
+      log.push('readStream');
+      return fake.readStream();
+    },
+    // Nur eine Frage an den Prozess, kein Lesen; deshalb nicht im Protokoll.
+    stdinIsInteractive: () => fake.stdinIsInteractive(),
     readTenant: (tenantId) => {
       log.push(`readTenant:${tenantId}`);
       return fake.readTenant(tenantId);
@@ -215,6 +245,8 @@ async function run(
       log.push(`menuIsEmpty:${tenantId}`);
       return fake.menuIsEmpty(tenantId);
     },
+    // Liest nur über die schon offene Wartungsverbindung; in Reihenfolge geprüft wird es eigens.
+    findSameTenants: (client, tenant) => fake.findSameTenants(client, tenant),
   };
 
   const deps = freshDeps();
@@ -257,6 +289,21 @@ function expectNoLeak(r: Run, { link = false }: { link?: boolean } = {}): void {
   }
   expect(r.err).not.toContain(LINK_TOKEN);
   if (!link) expect(r.out).not.toContain(LINK_TOKEN);
+}
+
+// Im Betreiber-Container gibt es `pnpm onboard` nicht; dort läuft der Befehl über einen langen Aufruf (ssh, docker
+// compose, node). Ein Hinweis zum Weitermachen nach `--stdin` nennt deshalb keinen Befehl, sondern die Schalter, und
+// verweist auf denselben Aufruf mit frisch gepackter Zeile.
+function expectStdinHints(err: string, label: string): void {
+  expect(err, label).not.toMatch(/pnpm (--silent )?onboard --/);
+  const hints = err.split('\n').filter((line) => line.includes('--stdin --tenant'));
+  expect(hints.length, label).toBeGreaterThan(0);
+  for (const line of hints) {
+    expect(line, label).toContain('derselbe Aufruf wie eben');
+    expect(line, label).toContain(
+      'frisch gepackter Zeile aus „pnpm --silent onboard:pack“ per Leitung, aber hinten statt der bisherigen Schalter genau: --stdin --tenant',
+    );
+  }
 }
 
 function touchedDatabase(r: Run): readonly string[] {
@@ -1280,5 +1327,297 @@ describe('runOnboard inside the server container', () => {
     expect(r.steps).toEqual([]);
     expect(r.err).toContain('FLOVU_OPS_CONTEXT');
     expect(r.err).not.toContain('server-erfunden');
+  });
+});
+
+// Mit `--stdin` kommt der Ordner als eine Zeile aus `pnpm onboard:pack` (ADR 0057); auf dem Server liegt so nie eine
+// Datei. Danach läuft alles wie mit `--dir`: dieselbe Prüfung, derselbe Probelauf, dasselbe Schreiben.
+describe('runOnboard — the folder from stdin', () => {
+  const STREAM_PROBLEMS = ['empty', 'no_input', 'read_failed', 'too_large', 'malformed'] as const;
+  const STDIN_DRY = ['--stdin'];
+  const STDIN_APPLY = ['--stdin', '--apply'];
+  const STDIN_INVITE = ['--stdin', '--apply', '--invite'];
+
+  it('reads the folder from stdin instead of from disk and gives the same dry run', async () => {
+    const fromDir = await run(DRY);
+    const fromStdin = await run(STDIN_DRY);
+    expect(fromStdin.code).toBe(0);
+    expect(fromStdin.steps).toEqual(['readStream']);
+    expect(fromStdin.folders).toEqual([]);
+    expect(fromStdin.out).toBe(fromDir.out);
+    expect(fromStdin.err).toBe(fromDir.err);
+    expectNoLeak(fromStdin);
+  });
+
+  it('creates, imports and invites exactly as from a folder, with the same source hash', async () => {
+    const fromDir = await run(INVITE);
+    const fromStdin = await run(STDIN_INVITE);
+    expect(fromStdin.code).toBe(0);
+    expect(fromStdin.steps).toEqual(
+      fromDir.steps.map((s) => (s === 'readFolder' ? 'readStream' : s)),
+    );
+    expect(fromStdin.out).toBe(fromDir.out);
+    expect(fromStdin.imports).toEqual(fromDir.imports);
+    expect(fromStdin.created).toEqual(fromDir.created);
+    expectNoLeak(fromStdin, { link: true });
+  });
+
+  it('takes the real line of the packer with BOM and CRLF and imports what the folder holds', async () => {
+    const source = folder({ 'restaurant.csv': ok(restaurantCsvWithContact()) });
+    const fromDir = await run(APPLY, { readFolder: async () => source });
+    const fromStdin = await run(STDIN_APPLY, {
+      readStream: () =>
+        readCustomerFolderStream(stdinOf('\uFEFF', packedLine(source), '\r\n'), NO_WAIT),
+    });
+    expect(fromStdin.code).toBe(0);
+    expect(fromStdin.imports).toEqual(fromDir.imports);
+    expect(fromStdin.imports[0]?.options.sourceSha256).toBe(
+      await menuImportSourceSha256(menuFiles()),
+    );
+    expect(fromStdin.imports[0]?.contact).toEqual(fromDir.imports[0]?.contact);
+  });
+
+  it('reports a missing optional file as from a folder', async () => {
+    const source = folder({ 'extras.csv': { kind: 'missing' } });
+    const fromDir = await run(DRY, { readFolder: async () => source });
+    const fromStdin = await run(STDIN_DRY, {
+      readStream: () => readCustomerFolderStream(stdinOf(packedLine(source), '\n'), NO_WAIT),
+    });
+    expect(fromStdin.code).toBe(fromDir.code);
+    expect(fromStdin.out).toBe(fromDir.out);
+  });
+
+  it('lists a file of the stream that is too large in the grid and creates nothing', async () => {
+    const r = await run(STDIN_APPLY, {
+      readStream: async () => streamOf(folder({ 'gerichte.csv': { kind: 'too_large' } })),
+    });
+    expect(r.code).toBe(1);
+    expect(touchedDatabase(r)).toEqual([]);
+    expect(lineWith(r.out, 'gerichte.csv', IMPORT_ISSUE_TEXT.file_too_large)).toBeDefined();
+    expect(r.out).toMatch(/Nichts angelegt/);
+  });
+
+  it('invites alone into an existing tenant from stdin', async () => {
+    const r = await run(['--stdin', '--tenant', EXISTING_ID, '--invite']);
+    expect(r.code).toBe(0);
+    expect(r.steps).toEqual([
+      'readStream',
+      'assertRuntimeEnv',
+      'pingRuntime',
+      `readTenant:${EXISTING_ID}`,
+      `menuIsEmpty:${EXISTING_ID}`,
+      'createInvitation',
+    ]);
+    expect(r.out.split(LINK_TOKEN)).toHaveLength(2);
+  });
+
+  it('stops at once with a hint when stdin is a terminal instead of a pipe', async () => {
+    const r = await run(STDIN_APPLY, { stdinIsInteractive: () => true });
+    expect(r.code).toBe(2);
+    expect(r.steps).toEqual([]);
+    expect(r.out).toBe('');
+    expect(r.err).toMatch(/Pipe/);
+    expect(r.err).toContain('onboard:pack');
+  });
+
+  it('does not care about a terminal when the folder is named with --dir', async () => {
+    const r = await run(DRY, { stdinIsInteractive: () => true });
+    expect(r.code).toBe(0);
+    expect(r.steps).toEqual(['readFolder']);
+  });
+
+  it('stops on a stream that does not pass, touches no database and creates nothing', async () => {
+    for (const problem of STREAM_PROBLEMS) {
+      const r = await run(STDIN_INVITE, { readStream: async () => ({ kind: 'invalid', problem }) });
+      expect(r.code, problem).toBe(1);
+      expect(r.steps, problem).toEqual(['readStream']);
+      expect(r.err, problem).not.toBe('');
+      expect(r.out, problem).not.toMatch(/Probelauf|Karte importiert/);
+    }
+  });
+
+  it('tells the problems of a stream apart', async () => {
+    const texts = await Promise.all(
+      STREAM_PROBLEMS.map(
+        async (problem) =>
+          (await run(STDIN_DRY, { readStream: async () => ({ kind: 'invalid', problem }) })).err,
+      ),
+    );
+    expect(new Set(texts).size).toBe(STREAM_PROBLEMS.length);
+  });
+
+  const streamError = async (problem: (typeof STREAM_PROBLEMS)[number]): Promise<string> =>
+    (await run(STDIN_DRY, { readStream: async () => ({ kind: 'invalid', problem }) })).err;
+
+  // Ohne `--silent` schreibt pnpm seine Kopfzeilen mit in die Leitung; die Zeile taugt dann nicht.
+  it('reminds of pnpm --silent for the packer when the line does not pass', async () => {
+    expect(await streamError('malformed')).toContain('pnpm --silent onboard:pack');
+    expect(await streamError('malformed')).toMatch(/ohne --silent/);
+  });
+
+  // Über ssh ist stdin nie ein Terminal; ohne Leitung käme nie ein Byte.
+  it('points to the missing pipe when nothing arrived in time', async () => {
+    const text = await streamError('no_input');
+    expect(text).toMatch(/Leitung/);
+    expect(text).toContain('pnpm --silent onboard:pack');
+    expect(text).toMatch(/Nichts geändert/);
+  });
+
+  it('says that stdin broke off and that nothing changed', async () => {
+    const text = await streamError('read_failed');
+    expect(text).toMatch(/stdin brach ab/);
+    expect(text).toMatch(/Nichts geändert; neu packen und erneut übergeben/);
+  });
+
+  // Der Ordner liegt auf dem Server nicht; ein Hinweis auf `--dir` führte dort ins Leere.
+  it('names the switches with --stdin, not --dir, in every hint on how to go on', async () => {
+    const throwing = (): never => {
+      throw Object.assign(new Error('timeout'), { code: '57014' });
+    };
+    const failures: readonly [readonly string[], Partial<OnboardPorts>][] = [
+      [
+        STDIN_INVITE,
+        {
+          importMenu: async () => ({
+            ok: false,
+            error: 'name_taken',
+            source: { sheet: 'gerichte.csv', row: 4 },
+          }),
+        },
+      ],
+      [STDIN_INVITE, { createTenant: async () => throwing() }],
+      [STDIN_INVITE, { importMenu: async () => throwing() }],
+      [STDIN_INVITE, { createInvitation: async () => throwing() }],
+      [STDIN_INVITE, { createInvitation: async () => ({ ok: false, error: 'not_found' }) }],
+      [['--stdin', '--tenant', EXISTING_ID, '--invite'], { menuIsEmpty: async () => true }],
+      [
+        ['--stdin', '--tenant', EXISTING_ID, '--apply'],
+        { importMenu: async () => ({ ok: false, error: 'menu_not_empty' }) },
+      ],
+    ];
+    for (const [argv, overrides] of failures) {
+      const r = await run(argv, overrides);
+      expect(r.code, argv.join(' ')).toBe(1);
+      expect(r.err, argv.join(' ')).toMatch(/Schalter genau: --stdin --tenant [0-9a-f-]{36}/);
+      expect(r.err, argv.join(' ')).not.toContain('--dir');
+      expectStdinHints(r.err, argv.join(' '));
+    }
+  });
+
+  it('never prints anything of a broken stream', async () => {
+    const marker = 'Geheimmarke7e57';
+    for (const text of [
+      marker,
+      `{"v":1,"files":{"${marker}.csv":"QQ=="}}`,
+      `{"v":1,"files":{"../${marker}.csv":"QQ=="}}`,
+      `{"v":"${marker}","files":{}}`,
+      `{"v":1,"files":{"gerichte.csv":"${marker}!"}}`,
+      `{"v":1,"files":"${marker}"}`,
+      `{"v":1,"files":{},"${marker}":1}`,
+    ]) {
+      const r = await run(STDIN_APPLY, {
+        readStream: () => readCustomerFolderStream(stdinOf(text, '\n'), NO_WAIT),
+      });
+      expect(r.code, text).toBe(1);
+      expect(r.out + r.err, text).not.toContain(marker);
+      expect(r.out + r.err, text).not.toContain('QQ==');
+      expect(touchedDatabase(r), text).toEqual([]);
+    }
+  });
+});
+
+// Reißt die Verbindung nach dem Anlegen ab, sieht der Betreiber die Tenant-ID nicht; ein zweiter Lauf legte ein Doppel
+// an. Deshalb sieht `onboard` vor dem Anlegen nach, ob es ein Restaurant mit gleichem Namen und gleicher Zeitzone gibt.
+describe('runOnboard — a restaurant of the same name exists', () => {
+  const OTHER_ID = '7e57e57e-0000-4000-8000-0000000000e2';
+
+  it('creates nothing, names only the existing tenant id and how to go on with --tenant', async () => {
+    const r = await run(INVITE, { findSameTenants: async () => [EXISTING_ID] });
+    expect(r.code).toBe(1);
+    expect(r.created).toEqual([]);
+    expect(r.imports).toEqual([]);
+    expect(r.invitations).toEqual([]);
+    expect(r.steps.some((step) => step.startsWith('createTenant'))).toBe(false);
+    expect(r.steps).toContain('close');
+    expect(r.out).not.toMatch(/Tenant-ID/);
+    expect(r.err).toContain(EXISTING_ID);
+    expect(r.err).toContain(`onboard --dir <Kunden-Ordner> --tenant ${EXISTING_ID} --apply`);
+    expect(r.err).not.toContain(TENANT_ID);
+    expect(r.out + r.err).not.toContain(RESTAURANT_NAME);
+    expectNoLeak(r);
+  });
+
+  it('gives the hint with --stdin and the pipe when the folder came from stdin', async () => {
+    const r = await run(['--stdin', '--apply'], { findSameTenants: async () => [EXISTING_ID] });
+    expect(r.code).toBe(1);
+    expect(r.created).toEqual([]);
+    expect(r.err).toContain(`Schalter genau: --stdin --tenant ${EXISTING_ID} --apply`);
+    expect(r.err).not.toContain('--dir');
+    expectStdinHints(r.err, 'same name');
+  });
+
+  it('names every restaurant of the same name', async () => {
+    const r = await run(APPLY, { findSameTenants: async () => [EXISTING_ID, OTHER_ID] });
+    expect(r.code).toBe(1);
+    expect(r.created).toEqual([]);
+    expect(r.err).toContain(EXISTING_ID);
+    expect(r.err).toContain(OTHER_ID);
+  });
+
+  it('looks on the maintenance connection of the creation, with name and time zone, before creating', async () => {
+    const looked: { client: unknown; name: string; timezone: string; createdBefore: number }[] = [];
+    const clients: unknown[] = [];
+    let created = 0;
+    const r = await run(APPLY, {
+      findSameTenants: async (client, tenant) => {
+        looked.push({
+          client,
+          name: tenant.name,
+          timezone: tenant.timezone,
+          createdBefore: created,
+        });
+        return [];
+      },
+      createTenant: async (client, tenantId) => {
+        clients.push(client);
+        created += 1;
+        return { ok: true, tenantId, menuId: MENU_ID };
+      },
+    });
+    expect(r.code).toBe(0);
+    expect(looked).toEqual([
+      { client: clients[0], name: RESTAURANT_NAME, timezone: 'Europe/Berlin', createdBefore: 0 },
+    ]);
+  });
+
+  it('does not look when nothing is created: dry run and runs with --tenant', async () => {
+    let looked = 0;
+    const findSameTenants = async (): Promise<readonly string[]> => {
+      looked += 1;
+      return [EXISTING_ID];
+    };
+    for (const argv of [
+      DRY,
+      ['--stdin'],
+      ['--dir', DIR, '--tenant', EXISTING_ID, '--apply'],
+      ['--dir', DIR, '--tenant', EXISTING_ID, '--invite'],
+    ]) {
+      expect((await run(argv, { findSameTenants })).code, argv.join(' ')).toBe(0);
+    }
+    expect(looked).toBe(0);
+  });
+
+  it('creates nothing when looking fails, and says it is safe to run again', async () => {
+    const r = await run(APPLY, {
+      findSameTenants: async () => {
+        throw Object.assign(new Error('timeout'), { code: '57014' });
+      },
+    });
+    expect(r.code).toBe(1);
+    expect(r.created).toEqual([]);
+    expect(r.steps).toContain('close');
+    expect(r.out).not.toMatch(/Tenant-ID/);
+    expect(r.err).toMatch(/nichts angelegt/i);
+    expect(r.err).not.toMatch(/Ausgang unklar/);
   });
 });

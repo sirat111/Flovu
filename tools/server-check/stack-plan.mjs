@@ -347,6 +347,15 @@ export function leakFindings(label, text, values) {
     .map(([name]) => `${label} enthält ${name}`);
 }
 
+// Ausgang von `compose run --rm -T ops` mit dem Umbau-Läufer. `deploy/server/deploy.sh` zählt den Umbau nur mit der
+// Zeile „Umbau fertig: N …“ auf stdout; `ops` schreibt kein Protokoll, die Zeile muss also beim Aufrufer ankommen.
+export function migrateOutputFindings({ code, stdout }) {
+  if (code !== 0) return [`Umbau endete mit ${code}`];
+  return /^Umbau fertig: \d+ /m.test(stdout)
+    ? []
+    : ['Ausgabe des Umbaus kam nicht auf stdout an (keine Zeile „Umbau fertig: N …“)'];
+}
+
 const BACKUP_FAILURES = new Set([
   'config_invalid',
   'self_check_failed',

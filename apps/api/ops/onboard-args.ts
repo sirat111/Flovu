@@ -6,16 +6,19 @@ import { checkDatabaseHost } from './local-database.js';
 // liest das Skript den Kunden-Ordner. Unbekannte Schalter, doppelte Angaben und Reste werden abgelehnt statt
 // ignoriert; ein Tippfehler soll nie still ein Restaurant anlegen.
 
+// Woher der Kunden-Ordner kommt: von der Platte, oder bei `--stdin` als Zeile von `pnpm onboard:pack`, damit auf dem
+// Server nie eine Datei liegt (ADR 0057).
+export type OnboardSource = { readonly dir: string } | { readonly stdin: true };
+
 export type ParsedOnboardArgs =
-  | {
+  | (OnboardSource & {
       readonly ok: true;
-      readonly dir: string;
       // false: Es wird nichts angelegt und nichts importiert. Ohne `invite` ist das der Probelauf.
       readonly apply: boolean;
       readonly invite: boolean;
       // Gesetzt: kein neues Restaurant, die Karte geht in dieses schon angelegte.
       readonly tenantId?: string;
-    }
+    })
   | { readonly ok: false; readonly error: 'usage' | 'remote_host' | 'invalid_ops_context' }
   // Welcher Schalter ungueltig ist, nie sein Wert.
   | { readonly ok: false; readonly error: 'invalid_input'; readonly fields: readonly ['tenant'] };
@@ -25,8 +28,10 @@ export type ParsedOnboardArgs =
 export const ONBOARD_COMMAND = 'pnpm --silent onboard';
 
 export const ONBOARD_USAGE = [
-  `Aufruf: ${ONBOARD_COMMAND} --dir <Kunden-Ordner> [--apply] [--invite] [--tenant <Tenant-ID>]`,
+  `Aufruf: ${ONBOARD_COMMAND} (--dir <Kunden-Ordner> | --stdin) [--apply] [--invite] [--tenant <Tenant-ID>]`,
   '  (ohne --apply und ohne --invite: Probelauf, prüft nur die Dateien, schreibt nichts)',
+  '  --stdin        liest den Ordner statt von der Platte als eine Zeile von stdin, erzeugt mit',
+  '                 pnpm --silent onboard:pack --dir <Kunden-Ordner> und per Pipe übergeben',
   '  --apply        legt das Restaurant an und importiert die Karte; setzt Adresse und Telefon,',
   '                 soweit restaurant.csv sie nennt (leere Angaben leeren nichts)',
   '  --invite       stellt die Einladung für den Inhaber aus: mit --apply nach dem Import,',
@@ -34,6 +39,9 @@ export const ONBOARD_USAGE = [
   '                 (seine Karte muss gefüllt sein)',
   '  --tenant <id>  legt kein Restaurant an, sondern arbeitet mit diesem schon angelegten;',
   '                 restaurant.csv muss zu ihm passen (Name, Zeitzone)',
+  `  Im Betreiber-Container gibt es kein pnpm: statt ${ONBOARD_COMMAND} dort`,
+  '  node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/onboard.ts mit denselben Schaltern',
+  '  (vollständiger Aufruf mit ssh und docker compose siehe docs/entwicklung.md)',
 ].join('\n');
 
 const TenantIdSchema = z.uuid();
@@ -44,6 +52,7 @@ function readSwitches(argv: readonly string[]) {
       args: [...argv],
       options: {
         dir: { type: 'string' },
+        stdin: { type: 'boolean' },
         tenant: { type: 'string' },
         apply: { type: 'boolean' },
         invite: { type: 'boolean' },
@@ -71,8 +80,12 @@ export function parseOnboardArgs(
   const seen = read.tokens.filter((token) => token.kind === 'option').map((token) => token.name);
   if (new Set(seen).size !== seen.length) return { ok: false, error: 'usage' };
 
-  const { dir, tenant, apply, invite } = read.values;
-  if (dir === undefined || dir === '') return { ok: false, error: 'usage' };
+  const { dir, stdin, tenant, apply, invite } = read.values;
+  // Genau eine Quelle: Mit beiden bliebe offen, welcher Ordner gemeint ist.
+  if (stdin === true ? dir !== undefined : dir === undefined || dir === '') {
+    return { ok: false, error: 'usage' };
+  }
+  const source: OnboardSource = dir === undefined ? { stdin: true } : { dir };
   // Eine Einladung gibt es im selben Lauf wie der Import, oder nachträglich für ein schon angelegtes Restaurant.
   if (invite === true && apply !== true && tenant === undefined) {
     return { ok: false, error: 'usage' };
@@ -83,12 +96,12 @@ export function parseOnboardArgs(
   if (!host.ok) return { ok: false, error: host.error };
 
   if (tenant === undefined)
-    return { ok: true, dir, apply: apply === true, invite: invite === true };
+    return { ok: true, ...source, apply: apply === true, invite: invite === true };
   const tenantId = TenantIdSchema.safeParse(tenant);
   if (!tenantId.success) return { ok: false, error: 'invalid_input', fields: ['tenant'] };
   return {
     ok: true,
-    dir,
+    ...source,
     apply: apply === true,
     invite: invite === true,
     tenantId: tenantId.data,

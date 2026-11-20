@@ -222,6 +222,8 @@ function goodCompose() {
           FLOVU_MIGRATOR_USER: 'fluvo_migrator',
           FLOVU_MIGRATOR_PASSWORD: '',
         },
+        // Seine Ausgabe kann Einladungs-Links und Drucker-Schlüssel tragen; sie geht nie ins Protokoll.
+        logging: { driver: 'none' },
         networks: { migrate: null },
       }),
     },
@@ -988,4 +990,35 @@ describe('composeFindings: Härtung jedes Dienstes', () => {
       'restart',
     );
   });
+});
+
+// Die Ausgabe des Betreiber-Containers kann Einladungs-Links und Drucker-Schlüssel tragen; sie darf nicht ins
+// journald des Docker-Dienstes (ADR 0057, ADR 0064). Nur er schaltet deshalb sein Protokoll ab; alle anderen
+// Dienste behalten die Einstellung des Docker-Dienstes.
+describe('composeFindings: Protokoll des Betreiber-Containers', () => {
+  it('meldet den Betreiber-Container ohne abgeschaltetes Protokoll', () => {
+    expectOnly(
+      changed((c) => delete c.services.ops.logging),
+      NAME.ops,
+      'logging',
+    );
+    for (const driver of ['json-file', 'journald', 'local', 'syslog']) {
+      expectOnly(
+        changed((c) => (c.services.ops.logging = { driver })),
+        NAME.ops,
+        'logging',
+      );
+    }
+  });
+
+  it.each(SERVICES.filter((service) => service !== 'ops'))(
+    'meldet %s mit eigenem logging-Eintrag, auch mit abgeschaltetem Protokoll',
+    (service) => {
+      expectOnly(
+        changed((c) => (c.services[service].logging = { driver: 'none' })),
+        NAME[service],
+        'logging',
+      );
+    },
+  );
 });

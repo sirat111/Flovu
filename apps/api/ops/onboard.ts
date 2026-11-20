@@ -3,10 +3,12 @@ import { createInvitation, findTenantIdentity, menuIsEmpty } from '@fluvo/core';
 import { pingDatabase, withTenant } from '@fluvo/db';
 import {
   createTenant,
+  findSameTenants,
   isDatabaseRejection,
   openMaintenanceConnection,
   safeFailureSummary,
 } from '@fluvo/db/maintenance';
+import { readCustomerFolderStream } from './customer-folder-stream.js';
 import { importWithContact } from './onboard-write.js';
 import { assertRuntimeEnv, flush, write } from './ops-process.js';
 import { readCustomerFolder } from './read-customer-folder.js';
@@ -28,6 +30,17 @@ try {
     process.env,
     {
       readFolder: readCustomerFolder,
+      readStream: () =>
+        readCustomerFolderStream(process.stdin, {
+          notice: write(process.stderr),
+          startTimer: (ms, onTimeout) => {
+            const timer = setTimeout(onTimeout, ms);
+            return () => {
+              clearTimeout(timer);
+            };
+          },
+        }),
+      stdinIsInteractive: () => process.stdin.isTTY === true,
       assertRuntimeEnv,
       pingRuntime: pingDatabase,
       openConnection: openMaintenanceConnection,
@@ -38,6 +51,7 @@ try {
       readTenant: (tenantId) => withTenant(tenantId, (tx) => findTenantIdentity(tx)),
       importMenu: importWithContact,
       menuIsEmpty: (tenantId) => withTenant(tenantId, (tx) => menuIsEmpty(tx)),
+      findSameTenants,
     },
     {
       now: () => new Date(),

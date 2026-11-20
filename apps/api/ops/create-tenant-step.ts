@@ -36,12 +36,24 @@ export type CreateTenantStepResult =
   // Die Meldung steht schon auf stderr. `unclear`: Ob es das Restaurant unter `tenantId` gibt, ist offen.
   | { readonly ok: false; readonly unclear: boolean; readonly tenantId: string };
 
+// Ein Fehler beim Schliessen verdeckt nie das Ergebnis; er wird danach eigens gemeldet.
+async function closeReporting(connection: MaintenanceConnection, io: OpsIo): Promise<void> {
+  try {
+    await connection.close();
+  } catch (error) {
+    io.err(`Hinweis: Verbindung nicht sauber geschlossen (${safeFailureSummary(error)}).`);
+  }
+}
+
+// `mayCreate` läuft auf derselben Wartungsverbindung unmittelbar vor dem Anlegen; `false` heißt: nichts anlegen, die
+// Meldung steht dann schon auf stderr. Ein Wurf darin gilt ebenso als „nichts angelegt".
 export async function createTenantOnce(
   ports: CreateTenantStepPorts,
   env: Env,
   input: CreateTenantInput,
   deps: OpsDeps,
   io: OpsIo,
+  mayCreate: (client: MaintenanceClient) => Promise<boolean> = async () => true,
 ): Promise<CreateTenantStepResult> {
   // Vor der Transaktion vergeben, damit sie bei unklarem Ausgang genannt werden kann.
   const tenantId = deps.newId();
@@ -51,6 +63,18 @@ export async function createTenantOnce(
     connection = await ports.openConnection(env);
   } catch (error) {
     io.err(`Abbruch: ${safeFailureSummary(error)}`);
+    return { ok: false, unclear: false, tenantId };
+  }
+
+  let allowed: boolean;
+  try {
+    allowed = await mayCreate(connection.client);
+  } catch (error) {
+    io.err(`Abbruch, nichts angelegt: ${safeFailureSummary(error)}`);
+    allowed = false;
+  }
+  if (!allowed) {
+    await closeReporting(connection, io);
     return { ok: false, unclear: false, tenantId };
   }
 
@@ -64,12 +88,7 @@ export async function createTenantOnce(
   // Die id steht auf stdout, bevor irgendetwas anderes (auch das Schliessen) scheitern kann.
   if (created?.ok === true) io.out(`Tenant-ID        ${created.tenantId}`);
 
-  // Ein Fehler beim Schliessen verdeckt nie das Ergebnis; er wird danach eigens gemeldet.
-  try {
-    await connection.close();
-  } catch (error) {
-    io.err(`Hinweis: Verbindung nicht sauber geschlossen (${safeFailureSummary(error)}).`);
-  }
+  await closeReporting(connection, io);
 
   if (created === undefined) {
     const unclear = !ports.isDatabaseRejection(createFailure);

@@ -68,3 +68,20 @@ Jedes neue Restaurant braucht eine vollständige Karte: Kategorien, Größen, Ge
 3. **Die zweite Stufe bleibt im Kern.** `importMenu` mit `apply: false` gibt es weiter; ein Werkzeug, das in ein bestehendes Restaurant importiert, kann sie nutzen.
 4. **Adresse und Telefon im selben Schreibweg.** `restaurant.csv` darf Adresse und Telefon des Restaurants nennen. Der Befehl setzt sie in derselben Transaktion wie die Karte über den Kern-Befehl `setTenantContact`, mit Akteur `system` und fester Rolle `owner` wie beim Import (Punkt 4 der Entscheidung). Er setzt nur genannte Felder und leert keines. Sonst setzt nur der Inhaber diese Angaben.
 5. **Einladung für sich.** `pnpm onboard --tenant <id> --invite` ohne `--apply` stellt nur die Inhaber-Einladung aus, wenn `restaurant.csv` zum Restaurant passt und seine Karte gefüllt ist. So kann erst abgenommen und dann übergeben werden.
+
+## Nachtrag 2026-11-20 · Kunden-Ordner auf dem Server über die Standardeingabe
+
+- **Status des Nachtrags:** angenommen — Sirat 2026-11-20
+- **Stufe:** [STACK] — präzisiert „nur lokal“ in Punkt 1 für den Betreiber-Container ([ADR 0064](0064-server-aufstellung-und-deploy-befehl.md) §7). Respektiert [FEST] Regel 1, 6 und 8. Kein neues bewegliches Teil, keine neue Abhängigkeit, keine Migration.
+
+1. **„Nur lokal“ heißt: nie über ein offenes Netz zur Datenbank.** Erlaubt ist zusätzlich der kurzlebige Betreiber-Container auf dem Server (ADR 0064 §7).
+2. **Der Ordner kommt als eine Textzeile über stdin.** Der Betreiber packt ihn auf seinem Rechner mit `pnpm --silent onboard:pack --dir <Kunden-Ordner>`, mit demselben Leser wie bei `--dir`, und übergibt die Zeile per Pipe an `onboard --stdin`. Im Container liegt der Ordner nur im Arbeitsspeicher, nie als Datei.
+3. **Format:** eine Zeile ASCII-JSON, Version 1, nur die fünf bekannten Dateinamen, Inhalt strenges Base64. Je Datei gilt die bestehende Grenze, für den ganzen Strom eine feste Obergrenze; beim Überschreiten bricht das Lesen ab. Meldungen nennen den Grund, nie Inhalt. ASCII, weil Windows PowerShell 5.1 eine Leitung als Text behandelt.
+4. **`--dir` bleibt unverändert.** Keine neue Abhängigkeit, keine Migration.
+5. **Auf dem Server in getrennten Läufen:** Probelauf, dann `--apply`, danach `--tenant <id> --invite`. Reißt die Verbindung ab, ist höchstens ein Schritt unklar.
+6. **Kein zweites Restaurant gleichen Namens.** Reißt die Verbindung nach dem Anlegen ab, steht die Kennung des Restaurants nirgends auf dem Server (Betreiber-Container ohne Protokoll, ADR 0064 Nachtrag 2026-11-20). Deshalb lehnt `onboard` das Anlegen ab, wenn es schon ein Restaurant mit gleichem Namen (ohne Unterschied in Groß- und Kleinschreibung und in überzähligen Leerzeichen) und gleicher Zeitzone gibt, und nennt nur dessen Kennung; weiter geht es mit `--tenant <id>`. Das gilt für `--dir` und `--stdin`. Es gibt keinen Schalter zum Erzwingen und keinen eindeutigen Index; zwei echte Restaurants gleichen Namens brauchen einen Zusatz im Namen. Die Prüfung läuft wie das Anlegen über die Wartungsverbindung. Die Suche läuft auf der Wartungsverbindung mit dem vorhandenen Lese-Schalter für den Rundblick über alle Restaurants (Migration 0049, `app.retention_scan`); sie liest dafür `id` und `name` der Restaurants einer Zeitzone, heraus gehen nur Kennungen. Der Schalter hat damit einen zweiten Nutzer neben der Durchsicht der Löschfristen. Bekannte Grenzen: Zwischen Nachsehen und Anlegen liegt eine Lücke (zwei gleichzeitige Läufe können beide anlegen), und `pnpm tenant:create` prüft nicht.
+
+| Verworfen | Dagegen |
+|---|---|
+| Ordner per `scp` auf den Server kopieren und in den Container einhängen | Reste auf der Platte, Dateirechte |
+| Archiv hochladen und im Container entpacken | Pfad-Tricks, Größenbomben |
