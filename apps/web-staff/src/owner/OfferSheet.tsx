@@ -123,6 +123,7 @@ export function RemoveAsk({
           kind="primary"
           big
           why={why}
+          describedBy={consequencesId}
           focusKey={KEYS.removeYes}
           counts={counts}
           onBlocked={onBlocked}

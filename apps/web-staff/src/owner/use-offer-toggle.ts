@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { OwnerOffer } from '@fluvo/schemas';
 import type { OwnerOffersApi } from '../api/owner-offers';
 import { useWorkHold } from '../pwa/work-holds';
-import { PAGE_TITLE_KEY, resultOf, toggleKey, type AfterReload } from './offer-toggle-text';
-import type { ReloadOutcome } from './use-offers-load';
+import {
+  PAGE_TITLE_KEY,
+  resultOf,
+  toggleKey,
+  type AfterReload,
+  type Toggleable,
+} from './offer-toggle-text';
+import type { ListReloadOutcome } from './use-offers-load';
 
 // An und aus an der Karte: eins zur Zeit, danach immer neu laden, auch nach einem unklaren Ausgang. Der Knopf bleibt
 // gesperrt, bis der neue Stand da ist; erst dann kommt die Rückmeldung. Was eine Handlung verlangt, bleibt als Hinweis
@@ -34,9 +39,13 @@ export function shownFailure(
   return stale.whenFresh === null ? null : { offerId: failure.offerId, text: stale.whenFresh };
 }
 
-function afterReload(reloaded: ReloadOutcome, offerId: string): AfterReload {
+function afterReload<D>(
+  reloaded: ListReloadOutcome<D>,
+  offerId: string,
+  listed: (data: D, offerId: string) => boolean,
+): AfterReload {
   if (reloaded.kind !== 'ok') return 'stale';
-  return reloaded.data.offers.some((offer) => offer.id === offerId) ? 'fresh' : 'gone';
+  return listed(reloaded.data, offerId) ? 'fresh' : 'gone';
 }
 
 // Wohin der Fokus nach dem Schalten geht, wenn nicht auf den Schalter an der Karte. `success`: nach Erfolg statt des
@@ -49,24 +58,30 @@ export interface ToggleFocus {
 
 function focusAfter(
   resultFocus: string | undefined,
-  offerId: string,
+  cardKey: string,
   focus: ToggleFocus,
 ): string | undefined {
   if (resultFocus === PAGE_TITLE_KEY) return resultFocus;
   if (focus.always !== undefined) return focus.always;
-  if (focus.success !== undefined && resultFocus === toggleKey(offerId)) return focus.success;
+  if (focus.success !== undefined && resultFocus === cardKey) return focus.success;
   return resultFocus;
 }
 
-export function useOfferToggle({
+// Für Tagespreise und Kombis: `reload` lädt die Liste der Art, `listed` sagt, ob das Angebot darin steht; `keyOf` ist
+// der Schalter an seiner Karte.
+export function useOfferToggle<D>({
   api,
   reload,
+  listed,
+  keyOf = toggleKey,
   announce,
   onSessionExpired,
   requestFocus,
 }: {
   readonly api: OwnerOffersApi;
-  readonly reload: () => Promise<ReloadOutcome>;
+  readonly reload: () => Promise<ListReloadOutcome<D>>;
+  readonly listed: (data: D, offerId: string) => boolean;
+  readonly keyOf?: (offerId: string) => string;
   // `toast`: auch als Meldung unten zeigen (nur bei Erfolg).
   readonly announce: (text: string, toast?: boolean) => void;
   readonly onSessionExpired: () => void;
@@ -86,7 +101,7 @@ export function useOfferToggle({
   }, []);
   useWorkHold(busyId !== null);
 
-  const finish = async (offer: OwnerOffer, active: boolean, focus: ToggleFocus) => {
+  const finish = async (offer: Toggleable, active: boolean, focus: ToggleFocus) => {
     const outcome = await api.setActive(offer.id, active);
     if (!mountedRef.current) return;
     // Kein Neuladen: Es fände dieselbe abgelaufene Sitzung und meldete sie ein zweites Mal ab.
@@ -96,7 +111,7 @@ export function useOfferToggle({
     }
     const reloaded = await reload();
     if (!mountedRef.current || reloaded.kind === 'session_expired') return;
-    const result = resultOf(offer, active, outcome, afterReload(reloaded, offer.id));
+    const result = resultOf(offer, active, outcome, afterReload(reloaded, offer.id, listed));
     setFailure(
       result.at === null
         ? null
@@ -109,12 +124,16 @@ export function useOfferToggle({
                 : { version: reloaded.shownVersion, whenFresh: result.whenFresh },
           },
     );
-    const target = focusAfter(result.focus, offer.id, focus);
+    const target = focusAfter(
+      result.focus === toggleKey(offer.id) ? keyOf(offer.id) : result.focus,
+      keyOf(offer.id),
+      focus,
+    );
     if (target !== undefined) requestFocus(target);
     announce(result.text, result.at === null);
   };
 
-  const toggle = async (offer: OwnerOffer, focus: ToggleFocus = {}) => {
+  const toggle = async (offer: Toggleable, focus: ToggleFocus = {}) => {
     if (sendingRef.current) {
       announce(BUSY_WHY);
       return;

@@ -1,13 +1,22 @@
 import {
   AddOfferHolidayResponseSchema,
+  ComboRejectionResponseSchema,
+  ComboToppingsResponseSchema,
   CreateOfferResponseSchema,
+  OwnerCombosResponseSchema,
   OfferHolidayRejectionResponseSchema,
   InvalidInputResponseSchema,
   OfferCommandResponseSchema,
   OfferRejectionResponseSchema,
   OwnerOffersResponseSchema,
   type AddOfferHolidayBody,
+  type ComboRejectionResponse,
+  type ComboToppingsBody,
+  type ComboToppingsResponse,
+  type CreateComboOfferBody,
   type CreateOfferBody,
+  type OwnerCombosResponse,
+  type UpdateComboOfferBody,
   type OfferHolidayRejectionResponse,
   type OfferRejectionResponse,
   type OwnerOffersResponse,
@@ -76,6 +85,41 @@ export type AddHolidayOutcome =
   | { readonly status: 'key_reused' }
   | { readonly status: 'in_progress'; readonly retryAfterSeconds: number };
 
+// Kombis (ADR 0065, Nachtrag 2026-11-19): eine fachliche Ablehnung nennt den Bestandteil (ab 0), wo sie einen betrifft,
+// und die Gerichte, wo es um sie geht; der Rest wie beim Tagespreis.
+export type ComboConflictCode = Exclude<
+  ComboRejectionResponse['error'],
+  'request_in_progress' | 'idempotency_key_reused'
+>;
+
+export type ComboSaveRejection =
+  | OfferRejection
+  | {
+      readonly status: 'conflict';
+      readonly error: ComboConflictCode;
+      readonly componentIndex: number | null;
+      readonly itemIds: readonly string[];
+    }
+  | { readonly status: 'key_reused' }
+  | { readonly status: 'in_progress'; readonly retryAfterSeconds: number };
+
+export type CreateComboOutcome =
+  { readonly status: 'ok'; readonly offerId: string } | ComboSaveRejection;
+export type UpdateComboOutcome =
+  { readonly status: 'ok'; readonly changed: boolean } | ComboSaveRejection;
+
+export type GetCombosResult =
+  | { readonly status: 'ok'; readonly combos: OwnerCombosResponse }
+  | { readonly status: 'session_expired' }
+  | { readonly status: 'failed' };
+
+export type ComboTopping = ComboToppingsResponse['available_toppings'][number];
+
+export type ComboToppingsResult =
+  | { readonly status: 'ok'; readonly toppings: readonly ComboTopping[] }
+  | { readonly status: 'session_expired' }
+  | { readonly status: 'failed' };
+
 export type GetOffersResult =
   | { readonly status: 'ok'; readonly offers: OwnerOffersResponse }
   | { readonly status: 'session_expired' }
@@ -89,6 +133,11 @@ export interface OwnerOffersApi {
   archive(offerId: string): Promise<OfferCommandOutcome>;
   addHoliday(body: AddOfferHolidayBody): Promise<AddHolidayOutcome>;
   removeHoliday(holidayId: string): Promise<OfferCommandOutcome>;
+  // An/aus und Entfernen einer Kombi laufen über `setActive` und `archive`.
+  getCombos(): Promise<GetCombosResult>;
+  createCombo(body: CreateComboOfferBody): Promise<CreateComboOutcome>;
+  updateCombo(offerId: string, body: UpdateComboOfferBody): Promise<UpdateComboOutcome>;
+  comboToppings(body: ComboToppingsBody): Promise<ComboToppingsResult>;
 }
 
 const API_BASE = '/api';
@@ -153,6 +202,29 @@ async function holidayRejectionOf(
   }
   if (body.error === 'idempotency_key_reused') return { status: 'key_reused' };
   return { status: 'conflict', error: body.error };
+}
+
+async function comboRejectionOf(res: Response): Promise<ComboSaveRejection> {
+  if (res.status !== 409) return rejectionOf(res);
+  let raw: unknown;
+  try {
+    raw = await res.json();
+  } catch {
+    return UNCLEAR;
+  }
+  const parsed = ComboRejectionResponseSchema.safeParse(raw);
+  if (!parsed.success) return UNCLEAR;
+  const body = parsed.data;
+  if (body.error === 'request_in_progress') {
+    return { status: 'in_progress', retryAfterSeconds: retryAfterSecondsOf(res) };
+  }
+  if (body.error === 'idempotency_key_reused') return { status: 'key_reused' };
+  return {
+    status: 'conflict',
+    error: body.error,
+    componentIndex: 'component_index' in body ? body.component_index : null,
+    itemIds: 'item_ids' in body ? body.item_ids : [],
+  };
 }
 
 // Eine 409 in fremder Form ist kein sicheres Nein; sie wird nicht gemeldet wie ein kaputter Erfolg.
@@ -260,6 +332,61 @@ export function createOwnerOffersApi(
 
     removeHoliday(holidayId) {
       return command(`/offer-holidays/${encodeURIComponent(holidayId)}/archive`, {});
+    },
+
+    async getCombos() {
+      const result = await timedRequest(
+        fetchImpl,
+        `${API_BASE}/offers/combos`,
+        { method: 'GET', credentials: 'same-origin', redirect: 'error' },
+        timeoutMs,
+        async (res): Promise<GetCombosResult> => {
+          if (res.status === 401) return { status: 'session_expired' };
+          if (res.status !== 200) return FAILED;
+          const combos = await readParsed(res, OwnerCombosResponseSchema);
+          return combos === undefined ? FAILED : { status: 'ok', combos };
+        },
+        undefined,
+        transport,
+      );
+      return isTransportFailure(result) ? FAILED : result;
+    },
+
+    createCombo(body) {
+      return post<CreateComboOutcome>('/offers/combos', body, async (res) => {
+        if (res.status !== 201) return comboRejectionOf(res);
+        const parsed = await readParsed(res, CreateOfferResponseSchema);
+        return parsed === undefined ? UNCLEAR : { status: 'ok', offerId: parsed.offerId };
+      });
+    },
+
+    updateCombo(offerId, body) {
+      return post<UpdateComboOutcome>(
+        `/offers/combos/${encodeURIComponent(offerId)}`,
+        body,
+        async (res) => {
+          if (res.status !== 200) return comboRejectionOf(res);
+          const parsed = await readParsed(res, OfferCommandResponseSchema);
+          return parsed === undefined ? UNCLEAR : { status: 'ok', changed: parsed.changed };
+        },
+      );
+    },
+
+    // Ändert nichts: Was nicht klappt, heißt `failed`, die Seite fragt beim nächsten Mal neu.
+    async comboToppings(body) {
+      const result = await post<ComboToppingsResult>(
+        '/offers/combos/toppings',
+        body,
+        async (res) => {
+          if (res.status === 401) return { status: 'session_expired' };
+          if (res.status !== 200) return FAILED;
+          const parsed = await readParsed(res, ComboToppingsResponseSchema);
+          return parsed === undefined
+            ? FAILED
+            : { status: 'ok', toppings: parsed.available_toppings };
+        },
+      );
+      return result.status === 'unclear' ? FAILED : result;
     },
   };
 }

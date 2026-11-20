@@ -1,6 +1,9 @@
 import type { OwnerOffer } from '@fluvo/schemas';
 import type { OfferCommandOutcome } from '../api/owner-offers';
 
+// Was zum Schalten gebraucht wird: ein Tagespreis oder eine Kombi.
+export type Toggleable = Pick<OwnerOffer, 'id' | 'name' | 'active'>;
+
 // Was die Seite „Angebote“ nach dem Schalten sagt und wo es steht. Drei Lagen nach dem Neuladen: frisch und das Angebot
 // steht in der Liste; frisch, aber das Angebot fehlt (an einem anderen Gerät entfernt oder jetzt nicht lesbar); oder das
 // Neuladen ist gescheitert und die Seite zeigt noch den alten Stand.
@@ -50,13 +53,13 @@ function rejectedText(outcome: Rejected, after: AfterReload): string {
 
 // Erfolg: „ist jetzt aus“ nur, wenn der Server etwas geändert hat; war es schon so, gilt auch nichts Neues ab der
 // nächsten Bestellung.
-function doneText(offer: OwnerOffer, active: boolean, changed: boolean): string {
+function doneText(offer: Toggleable, active: boolean, changed: boolean): string {
   const word = active ? 'an' : 'aus';
   return changed ? `${offer.name} ist jetzt ${word}.` : `${offer.name} war schon ${word}.`;
 }
 
 function okResult(
-  offer: OwnerOffer,
+  offer: Toggleable,
   active: boolean,
   changed: boolean,
   after: AfterReload,
@@ -77,7 +80,7 @@ function okResult(
 }
 
 export function resultOf(
-  offer: OwnerOffer,
+  offer: Toggleable,
   active: boolean,
   outcome: Answered,
   after: AfterReload,

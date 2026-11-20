@@ -1,17 +1,26 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type RefObject } from 'react';
 import type { OwnerOffersResponse } from '@fluvo/schemas';
 import type { OwnerOffersApi } from '../api/owner-offers';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { BackIcon } from '../icons';
+import { BlockedNoticeContext } from './blocked-notice';
 import { withoutReload } from '../link-click';
 import { Toast } from '../orders/Toast';
 import { pathForOwnerView } from '../view-url';
+import { ComboList } from './ComboList';
+import { ComboSheetHost } from './ComboSheetHost';
 import { OfferHolidaysSection } from './OfferHolidays';
 import { OfferList } from './OfferList';
 import { OfferSheetHost } from './OfferSheetHost';
 import { LoadPanel, OffersNotes } from './OffersNotes';
 import { LIST_KEY, PAGE_TITLE_KEY } from './offer-toggle-text';
-import { useAnnouncer, useFocusRequest, useKeepFocusAboveToast } from './offers-page-hooks';
+import {
+  useAnnouncer,
+  useFocusRequest,
+  useKeepFocusAboveToast,
+  type Said,
+} from './offers-page-hooks';
+import { useComboList, useComboSheet } from './use-combo-page';
 import { useOfferEditing } from './use-offer-editing';
 import type { OfferMenuApi } from './use-offer-menu';
 import { defaultWait, type Wait } from './use-offer-send';
@@ -21,6 +30,7 @@ import { LOADING_WHY, useOffersRetry } from './use-offers-retry';
 import './owner.css';
 import './owner-offers.css';
 import './owner-offer-sheet.css';
+import './owner-combos.css';
 
 export type { OfferMenuApi } from './use-offer-menu';
 
@@ -29,7 +39,8 @@ export type { OfferMenuApi } from './use-offer-menu';
 // Ändern und Entfernen im Blatt. Alles, was dasteht, kommt vom Server; ob ein Angebot wirkt, sagt er (Regel 5), die
 // Seite rechnet nichts nach. Pflege nur online (ADR 0013/0051); nach jeder Änderung lädt die Seite neu, auch nach einem
 // unklaren Ausgang. Die Gerichte zur Auswahl kommen über die Lesewege der Speisekarte (Regel 9). Darunter die
-// Feiertage, an denen Angebote mit „Feiertag“ zusätzlich gelten (ADR 0065, Variante B).
+// Kombis, die mehrere Gerichte zu einem Preis bündeln (ADR 0065, Nachtrag 2026-11-19), und die Feiertage, an denen
+// Angebote mit „Feiertag“ zusätzlich gelten (ADR 0065, Variante B).
 
 const OFFLINE_WHY = 'Keine Verbindung: Ändern geht erst wieder mit Verbindung.';
 const DEGRADED_WHY = 'Server gestört: Ändern geht erst wieder, wenn der Server antwortet.';
@@ -52,6 +63,71 @@ export interface OwnerOffersProps {
 function blockedBy(connection: ConnectionStatus): string | null {
   if (connection === 'offline') return OFFLINE_WHY;
   return connection === 'degraded' ? DEGRADED_WHY : null;
+}
+
+// Sperrgründe der Seite: Ändern (ohne Verbindung), Schalten und Erneut laden (solange eins davon läuft).
+function pageWhys(connection: ConnectionStatus, toggling: boolean, retrying: boolean) {
+  const changeWhy = blockedBy(connection);
+  const busy = toggling ? BUSY_WHY : retrying ? LOADING_WHY : null;
+  return {
+    changeWhy,
+    why: changeWhy ?? busy,
+    retryWhy: retrying ? LOADING_WHY : toggling ? BUSY_WHY : null,
+  };
+}
+
+function PageTitle({
+  headingRef,
+  onShowOverview,
+}: {
+  readonly headingRef: RefObject<HTMLHeadingElement | null>;
+  readonly onShowOverview: (() => void) | undefined;
+}) {
+  return (
+    <div className="page__title">
+      {onShowOverview === undefined ? null : (
+        <a
+          className="btn page__back"
+          href={pathForOwnerView('overview')}
+          onClick={withoutReload(onShowOverview)}
+        >
+          <BackIcon />
+          Übersicht
+        </a>
+      )}
+      <h1 ref={headingRef} tabIndex={-1} data-focus-key={PAGE_TITLE_KEY}>
+        Angebote
+      </h1>
+      <p className="page__sub">Tagespreise, Kombis und Feiertage</p>
+    </div>
+  );
+}
+
+// Ansage und Meldung unten. Außerhalb des Blatts spricht die Seite nur, solange keins offen ist: `aria-modal` schirmt
+// sie sonst ab.
+function PageVoice({
+  said,
+  silent,
+  toast,
+  onToastDone,
+}: {
+  readonly said: Said | null;
+  readonly silent: boolean;
+  readonly toast: Said | null;
+  readonly onToastDone: (id: number) => void;
+}) {
+  return (
+    <>
+      <p className="visually-hidden" role="status">
+        {said === null || silent ? null : <span key={said.id}>{said.text}</span>}
+      </p>
+      {toast === null ? null : (
+        <div aria-hidden="true">
+          <Toast key={toast.id} text={toast.text} onDone={() => onToastDone(toast.id)} />
+        </div>
+      )}
+    </>
+  );
 }
 
 // Steht ein Angebot mit Hinweis nicht in der Liste, ließ es sich nicht lesen.
@@ -85,46 +161,42 @@ export function OwnerOffers({
   });
   const expired = useCallback(() => onSessionExpiredRef.current(), []);
   const { load, reload } = useOffersLoad({ api, connection, now, onSessionExpired: expired });
-  const { said, toast, announce, toastDone, lastSaidId } = useAnnouncer();
+  const { said, toast, announce, notice, toastDone, lastSaidId } = useAnnouncer();
   // Was das Blatt zuletzt sagte, liest die Seite nach dem Schließen nicht noch einmal vor.
   const [quietUpTo, setQuietUpTo] = useState(0);
   const requestFocus = useFocusRequest(rootRef);
+  // Was fast jeder Teil der Seite braucht.
+  const shared = { api, announce, requestFocus, onSessionExpired: expired };
   const { busyId, failure, toggle, clearFailure, isToggling } = useOfferToggle({
-    api,
+    ...shared,
     reload,
-    announce,
-    onSessionExpired: expired,
-    requestFocus,
+    listed: (offers, offerId) => offers.offers.some((offer) => offer.id === offerId),
   });
+  const combos = useComboList({ ...shared, connection, now, offersToggling: isToggling });
   const { retrying, retry } = useOffersRetry({
     reload,
     announce,
     onStart: clearFailure,
     requestFocus,
   });
+  const onClosed = () => setQuietUpTo(lastSaidId());
+  const editingInputs = { ...shared, wait, clearFailure, onClosed, isToggling: combos.anyToggling };
   const { menuState, loadMenu, pageNote, sheets, actions } = useOfferEditing({
-    api,
+    ...editingInputs,
     menuApi,
-    wait,
     reload,
-    announce,
-    requestFocus,
-    onSessionExpired: expired,
-    clearFailure,
-    onClosed: () => setQuietUpTo(lastSaidId()),
-    isToggling,
   });
-  const holidayInputs = { api, wait, reload, announce, requestFocus, onSessionExpired: expired };
-  const toggling = busyId !== null;
+  const menu = { menuState, loadMenu };
+  const comboSheet = useComboSheet({ ...editingInputs, ...menu, connection, list: combos });
+  const toggling = busyId !== null || combos.toggle.busyId !== null;
+  const { changeWhy, why, retryWhy } = pageWhys(connection, toggling, retrying);
   const retryControl = {
     retrying,
-    why: retrying ? LOADING_WHY : toggling ? BUSY_WHY : null,
+    why: retryWhy,
     onRetry: () => void retry(),
     onBlocked: announce,
   };
-  const changeWhy = blockedBy(connection);
-  const why = changeWhy ?? (toggling ? BUSY_WHY : retrying ? LOADING_WHY : null);
-  const sheetOpen = sheets.sheet !== null;
+  const sheetOpen = sheets.sheet !== null || comboSheet.editing.sheet !== null;
 
   useEffect(() => {
     headingRef.current?.focus();
@@ -140,79 +212,85 @@ export function OwnerOffers({
   const unreadableIds = unreadableIdsOf(data);
 
   return (
-    <div className="owner-page owner-offers-page" ref={rootRef}>
-      <main className="page" inert={sheetOpen}>
-        <div className="page__title">
-          {onShowOverview === undefined ? null : (
-            <a
-              className="btn page__back"
-              href={pathForOwnerView('overview')}
-              onClick={withoutReload(onShowOverview)}
-            >
-              <BackIcon />
-              Übersicht
-            </a>
-          )}
-          <h1 ref={headingRef} tabIndex={-1} data-focus-key={PAGE_TITLE_KEY}>
-            Angebote
-          </h1>
-          <p className="page__sub">Fester Preis je Gericht an bestimmten Tagen</p>
-        </div>
-        <OffersNotes
-          load={load}
-          connection={connection}
-          timezone={timezone}
-          unreadable={unreadableIds.length}
-          pageFailure={shown?.offerId === null ? shown.text : pageNote}
-          retry={retryControl}
-        />
-        <LoadPanel load={load} connection={connection} retry={retryControl} />
-        {data === null ? null : (
-          <OfferList
-            data={data}
+    <BlockedNoticeContext.Provider value={notice}>
+      <div className="owner-page owner-offers-page" ref={rootRef}>
+        <main className="page" inert={sheetOpen}>
+          <PageTitle headingRef={headingRef} onShowOverview={onShowOverview} />
+          <OffersNotes
+            load={load}
+            connection={connection}
+            timezone={timezone}
             unreadable={unreadableIds.length}
-            unreadableIds={unreadableIds}
+            pageFailure={shown?.offerId === null ? shown.text : pageNote}
+            retry={retryControl}
+          />
+          <LoadPanel load={load} connection={connection} retry={retryControl} />
+          {data === null ? null : (
+            <OfferList
+              data={data}
+              unreadable={unreadableIds.length}
+              unreadableIds={unreadableIds}
+              why={why}
+              newWhy={changeWhy}
+              busyId={busyId}
+              failure={shown}
+              headingId={`${ids}-offers`}
+              headingFocusKey={LIST_KEY}
+              onBlocked={announce}
+              onToggle={(offer) => void toggle(offer)}
+              onNew={sheets.openNew}
+              onEdit={sheets.openEdit}
+              onRemoveUnreadable={sheets.openUnreadable}
+            />
+          )}
+          <ComboList
+            headingId={`${ids}-combos`}
+            list={combos}
+            editing={comboSheet.editing}
+            connection={connection}
             why={why}
             newWhy={changeWhy}
-            busyId={busyId}
-            failure={shown}
-            headingId={`${ids}-offers`}
-            headingFocusKey={LIST_KEY}
             onBlocked={announce}
-            onToggle={(offer) => void toggle(offer)}
-            onNew={sheets.openNew}
-            onEdit={sheets.openEdit}
-            onRemoveUnreadable={sheets.openUnreadable}
           />
-        )}
-        <OfferHolidaysSection ids={ids} data={data} why={changeWhy} inputs={holidayInputs} />
-      </main>
-      <OfferSheetHost
-        ids={ids}
-        sheets={sheets}
-        actions={actions}
-        data={data}
-        menuState={menuState}
-        loadMenu={loadMenu}
-        said={said}
-        changeWhy={changeWhy}
-        busyId={busyId}
-        toggleFailure={shown}
-        announce={announce}
-        requestFocus={requestFocus}
-        toggle={toggle}
-      />
-      {/* Außerhalb des Blatts spricht sie nur, solange keins offen ist: `aria-modal` schirmt sie sonst ab. */}
-      <p className="visually-hidden" role="status">
-        {said === null || sheetOpen || said.id <= quietUpTo ? null : (
-          <span key={said.id}>{said.text}</span>
-        )}
-      </p>
-      {toast === null ? null : (
-        <div aria-hidden="true">
-          <Toast key={toast.id} text={toast.text} onDone={() => toastDone(toast.id)} />
-        </div>
-      )}
-    </div>
+          <OfferHolidaysSection
+            ids={ids}
+            data={data}
+            why={changeWhy}
+            inputs={{ ...shared, wait, reload }}
+          />
+        </main>
+        <OfferSheetHost
+          ids={ids}
+          sheets={sheets}
+          actions={actions}
+          data={data}
+          menuState={menuState}
+          loadMenu={loadMenu}
+          said={said}
+          changeWhy={changeWhy}
+          busyId={busyId}
+          toggleFailure={shown}
+          announce={announce}
+          requestFocus={requestFocus}
+          toggle={toggle}
+        />
+        <ComboSheetHost
+          ids={`${ids}-combo`}
+          list={combos}
+          {...comboSheet}
+          {...menu}
+          said={said}
+          changeWhy={changeWhy}
+          announce={announce}
+          requestFocus={requestFocus}
+        />
+        <PageVoice
+          said={said}
+          silent={sheetOpen || (said !== null && said.id <= quietUpTo)}
+          toast={toast}
+          onToastDone={toastDone}
+        />
+      </div>
+    </BlockedNoticeContext.Provider>
   );
 }

@@ -944,3 +944,54 @@ describe('OwnerClosing: Sperre ohne Verbindung', () => {
     ).toBe(why);
   });
 });
+
+// Ein Tipp auf einen gesperrten Knopf nennt den Grund auch sichtbar als kurze Meldung, für Vorleser ausgeblendet.
+describe('OwnerClosing: Grund eines gesperrten Knopfs als Meldung', () => {
+  it('zeigt den Grund beim Tipp auf „abschließen“ ohne Verbindung', async () => {
+    renderClosing(closingApi([{ status: 'ok', closing: READY_DAY }]).api, {
+      connection: 'offline',
+    });
+    fireEvent.click(await screen.findByRole('button', { name: /abschließen/ }));
+    const toast = document.querySelector('.toast');
+    expect(toast?.textContent).toBe('Abschließen geht erst wieder mit Verbindung.');
+    expect(toast?.closest('[aria-hidden="true"]')).not.toBeNull();
+  });
+});
+
+describe('OwnerClosing: Sperrgrund genau einmal angesagt', () => {
+  it('sagt den Grund beim Abschließen ohne Verbindung einmal an', async () => {
+    const said = recordLiveTexts();
+    renderClosing(closingApi([{ status: 'ok', closing: READY_DAY }]).api, {
+      connection: 'offline',
+    });
+    fireEvent.click(await screen.findByRole('button', { name: /abschließen/ }));
+    const why = 'Abschließen geht erst wieder mit Verbindung.';
+    await waitFor(() => expect(said().filter((text) => text === why)).toHaveLength(1));
+  });
+
+  it('sagt den Grund bei „Beenden“ ohne Verbindung einmal an und zeigt ihn', async () => {
+    const said = recordLiveTexts();
+    renderClosing(closingApi([{ status: 'ok', closing: OPEN_DAY }]).api, {
+      connection: 'offline',
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Beenden: Bestellung 0418' }));
+    const shown = document.querySelector('.toast')?.textContent ?? '';
+    expect(shown).toMatch(/^Offline:/);
+    await waitFor(() => expect(said().filter((text) => text === shown)).toHaveLength(1));
+  });
+
+  it('sagt den Grund in der Rückfrage zum Beenden einmal an und zeigt ihn', async () => {
+    const said = recordLiveTexts();
+    const { rerender } = renderClosing(closingApi([{ status: 'ok', closing: OPEN_DAY }]).api);
+    fireEvent.click(await screen.findByRole('button', { name: 'Beenden: Bestellung 0418' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Geliefert' }));
+    rerender('offline');
+    const confirm = screen.getByRole('alertdialog', {
+      name: 'Bestellung 0418 als geliefert beenden?',
+    });
+    fireEvent.click(within(confirm).getByRole('button', { name: /^Ja, geliefert/ }));
+    const shown = document.querySelector('.toast')?.textContent ?? '';
+    expect(shown).not.toBe('');
+    await waitFor(() => expect(said().filter((text) => text.includes(shown))).toHaveLength(1));
+  });
+});

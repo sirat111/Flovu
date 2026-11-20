@@ -870,6 +870,10 @@ describe('Seiten des Inhaberbereichs', () => {
       archive: async () => ({ status: 'unclear' }),
       addHoliday: async () => ({ status: 'unclear' }),
       removeHoliday: async () => ({ status: 'unclear' }),
+      getCombos: async () => ({ status: 'ok', combos: { combos: [], unreadable: [] } }),
+      createCombo: async () => ({ status: 'unclear' }),
+      updateCombo: async () => ({ status: 'unclear' }),
+      comboToppings: async () => ({ status: 'failed' }),
     };
     renderApp(fakeAuth(), { ownerOffersApi });
     await ownerSignIn();

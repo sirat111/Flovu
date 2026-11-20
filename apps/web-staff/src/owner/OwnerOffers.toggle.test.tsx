@@ -225,7 +225,7 @@ describe('OwnerOffers: an und aus', () => {
     await waitFor(() => expect(document.activeElement).toBe(again));
   });
 
-  it('lässt die Meldung unten ihre Zeit stehen, auch wenn danach etwas anderes angesagt wird', async () => {
+  it('ersetzt die Meldung unten durch den Grund eines gesperrten Knopfs und lässt ihn seine Zeit stehen', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const api = fakeApi({ status: 'ok', offers: READ }, { status: 'ok', offers: OFF });
     const { setConnection } = renderOffers(api);
@@ -235,7 +235,7 @@ describe('OwnerOffers: an und aus', () => {
     setConnection('offline');
     fireEvent.click(screen.getByRole('button', { name: /^Einschalten: Pizzatag \(erfunden\)/ }));
     expect(said()).toBe('Keine Verbindung: Ändern geht erst wieder mit Verbindung.');
-    expect(toastText()).toBe(success);
+    expect(toastText()).toBe('Keine Verbindung: Ändern geht erst wieder mit Verbindung.');
     await act(async () => {
       await vi.advanceTimersByTimeAsync(TOAST_MS + 1000);
     });

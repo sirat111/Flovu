@@ -193,6 +193,7 @@ function offerChanges(change: OfferUpdated): readonly string[] {
     ...(change.exceptions_removed === 0
       ? []
       : [`${counted(change.exceptions_removed, 'Ausnahme', 'Ausnahmen')} zurückgenommen`]),
+    ...(change.components_changed === true ? ['Bestandteile geändert'] : []),
   ];
 }
 
@@ -232,6 +233,16 @@ function isOfferChange(change: OwnerLogChange): change is OfferChange {
   return change.type.startsWith('menu_offer.');
 }
 
+// Die Kombis einer Fassung mit ihrem heutigen Namen, jeder Name einmal; ein nicht mehr lesbarer zählt nur mit. Leer
+// ohne Kombi.
+function combosSuffix(combos: readonly (string | null)[]): string {
+  const [only] = combos;
+  if (only === undefined) return '';
+  if (combos.length === 1) return only === null ? ', mit einer Kombi' : `, mit Kombi ${only}`;
+  const names = [...new Set(combos.flatMap((name) => (name === null ? [] : [name])))];
+  return `, mit ${combos.length} Kombis${names.length === 0 ? '' : ` (${listText(names)})`}`;
+}
+
 // Die Zeilen zu einer Bestellung: nur ihre Nummer, nie Kundendaten.
 function orderLogText(
   change: Extract<OwnerLogChange, { readonly order: OwnerLogOrderRef }>,
@@ -246,12 +257,13 @@ function orderLogText(
       }`;
     case 'order.amended': {
       const amended = `${orderName(change.order)} geändert (Fassung ${change.revision})`;
-      return change.manual_total_cleared ? `${amended}, Gesamtpreis von Hand entfallen` : amended;
+      const cleared = change.manual_total_cleared ? ', Gesamtpreis von Hand entfallen' : '';
+      return `${amended}${cleared}${combosSuffix(change.combos)}`;
     }
     case 'order.created':
       return `Gesamtpreis ${
         change.order.number === null ? GONE.orderOf : `von Bestellung ${change.order.number}`
-      } von Hand gesetzt`;
+      } von Hand gesetzt${combosSuffix(change.combos)}`;
     case 'order.incomplete_reviewed':
       return change.order.number === null
         ? 'Eine unvollständige Bestellung als gesehen markiert'

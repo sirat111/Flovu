@@ -821,3 +821,9 @@
     height: 17px;
   }
 }
+
+/* Die Meldung unten ist nur zum Lesen und steht auch über einem offenen Blatt: Tipps gehen durch sie hindurch, damit
+   sie „Speichern“ unten im Blatt nicht verdeckt. Die Meldung mit „Rückgängig“ bleibt bedienbar. */
+.toast:not(.toast--undo) {
+  pointer-events: none;
+}

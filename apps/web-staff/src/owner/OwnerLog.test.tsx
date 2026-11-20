@@ -4,6 +4,7 @@ import type { OwnerLogEntry, OwnerLogResponse } from '@fluvo/schemas';
 import type { OwnerLogApi, OwnerLogRequest, ReadOwnerLogResult } from '../api/owner-log';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { formatBusinessDay } from '../orders/format';
+import { recordLiveTexts } from '../../test/live-regions';
 import { OwnerLog } from './OwnerLog';
 
 // Protokoll des Inhabers (Prototyp inhaber-protokoll): nur lesen, nach Tag gruppiert, nach Bereich filterbar, ältere
@@ -177,9 +178,9 @@ describe('OwnerLog', () => {
     expect(screen.getByText('Annahme-Tablet „Theke alt“ gesperrt')).toBeTruthy();
     expect(logApi.calls[1]).toEqual({ area: 'people' });
     // Zahl zuerst, dann der Bereich.
-    expect(screen.getByText('1 Änderung. Bereich Personen und Geräte.').getAttribute('role')).toBe(
-      'status',
-    );
+    expect(
+      screen.getByText('1 Änderung. Bereich Personen und Geräte.').closest('[role="status"]'),
+    ).not.toBeNull();
     expect(
       within(chips)
         .getByRole('button', { name: 'Personen und Geräte' })
@@ -317,7 +318,9 @@ describe('OwnerLog', () => {
     expect(logApi.calls[1]).toEqual({ before: CURSOR });
     expect(screen.getByText('Cola 0,33 l auf „momentan aus“ gestellt')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Mehr laden' })).toBeNull();
-    expect(screen.getByText('1 ältere Änderung geladen.').getAttribute('role')).toBe('status');
+    expect(
+      screen.getByText('1 ältere Änderung geladen.').closest('[role="status"]'),
+    ).not.toBeNull();
     // Der Knopf ist weg: Der Fokus landet auf der Überschrift der Liste, nicht im Leeren.
     expect(document.activeElement).toBe(
       screen.getByRole('heading', { level: 2, name: 'Änderungen' }),
@@ -357,5 +360,62 @@ describe('OwnerLog', () => {
   it('leads to the sign-in when the session has expired', async () => {
     const { onSessionExpired } = renderLog(api({ status: 'session_expired' }));
     await waitFor(() => expect(onSessionExpired).toHaveBeenCalledTimes(1));
+  });
+});
+
+// Ein Tipp auf einen gesperrten Knopf nennt den Grund auch sichtbar als kurze Meldung, für Vorleser ausgeblendet.
+describe('OwnerLog: Grund eines gesperrten Knopfs als Meldung', () => {
+  it('zeigt den Grund beim Tipp auf „Mehr laden“ ohne Verbindung', async () => {
+    renderLog(api(ok({ entries: [COLA], next: CURSOR })), 'offline');
+    const more = await screen.findByRole('button', { name: /^Mehr laden/ });
+    fireEvent.click(more);
+    const toast = document.querySelector('.toast');
+    expect(toast?.textContent).toMatch(/Verbindung/);
+    expect(toast?.closest('[aria-hidden="true"]')).not.toBeNull();
+  });
+});
+
+describe('OwnerLog: Sperrgrund bei „Mehr laden“', () => {
+  it('sagt den Grund bei jedem Tipp genau einmal an', async () => {
+    const said = recordLiveTexts();
+    renderLog(api(ok({ entries: [COLA], next: CURSOR })), 'offline');
+    const more = await screen.findByRole('button', { name: /^Mehr laden/ });
+    fireEvent.click(more);
+    const why = document.querySelector('.toast')?.textContent ?? '';
+    expect(why).toMatch(/Verbindung/);
+    await waitFor(() => expect(said().filter((text) => text === why)).toHaveLength(1));
+    fireEvent.click(more);
+    await waitFor(() => expect(said().filter((text) => text === why)).toHaveLength(2));
+  });
+
+  it('sagt den Grund auch an, wenn während des Ladens die Verbindung weggeht', async () => {
+    const said = recordLiveTexts();
+    let release: (result: ReadOwnerLogResult) => void = () => undefined;
+    const pending = new Promise<ReadOwnerLogResult>((resolve) => {
+      release = resolve;
+    });
+    let calls = 0;
+    const logApi: OwnerLogApi = {
+      readLog() {
+        calls += 1;
+        return calls === 1 ? Promise.resolve(ok({ entries: [COLA], next: CURSOR })) : pending;
+      },
+    };
+    const props = {
+      api: logApi,
+      timezone: TZ,
+      now: () => NOW,
+      onSessionExpired: vi.fn(),
+      onShowOverview: vi.fn(),
+      onShowOrder: vi.fn(),
+    };
+    const view = render(<OwnerLog {...props} connection="online" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Mehr laden' }));
+    view.rerender(<OwnerLog {...props} connection="offline" />);
+    fireEvent.click(screen.getByRole('button', { name: /^Mehr laden/ }));
+    const why = document.querySelector('.toast')?.textContent ?? '';
+    expect(why).toMatch(/Verbindung/);
+    await waitFor(() => expect(said().filter((text) => text === why)).toHaveLength(1));
+    release(ok({ entries: [], next: null }));
   });
 });

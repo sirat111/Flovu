@@ -4,9 +4,10 @@ import { ActButton } from './ActButton';
 import { pricesText } from './menu-text';
 import { categoryChoice, exclude, unexclude, type OfferForm } from './offer-form';
 import { byNumber, dishLabel, dishShort, matchesQuery, type PickMenu } from './offer-menu';
-import { itemErrorKey, KEYS, unexcludeKey } from './offer-sheet-text';
+import { itemErrorKey, KEYS, unexcludeKey, type PickWording } from './offer-sheet-text';
 import { neighbourKeys, nextHitKey, type SheetControls } from './offer-sheet-controls';
 import { HitList, OfferSearch } from './OfferSearch';
+import { PickGroupTitle } from './PickGroupTitle';
 
 // Die Ausnahmen einer ganzen Kategorie im Blatt „Angebot“: Gerichte der Kategorie, die nicht dazugehören, nach Nummer;
 // darunter die Suche nach Nummer oder Name in der Kategorie. Ohne geladene Karte stehen die Ausnahmen aus dem Angebot da
@@ -16,10 +17,12 @@ export function OfferExceptions({
   c,
   form,
   menu,
+  wording,
 }: {
   readonly c: SheetControls;
   readonly form: OfferForm;
   readonly menu: PickMenu | null;
+  readonly wording: PickWording;
 }) {
   const [query, setQuery] = useState('');
   const { excluded } = categoryChoice(form);
@@ -54,16 +57,14 @@ export function OfferExceptions({
       <div className="note note--info">
         <InfoIcon />
         <div>
-          <b>Neue Gerichte sind automatisch dabei</b>
-          <span>
-            Gerichte, die später in dieser Kategorie angelegt werden, sind automatisch im Angebot.
-          </span>
+          <b>{wording.newDishes.title}</b>
+          <span>{wording.newDishes.detail}</span>
         </div>
       </div>
       <div className="sheet__group">
-        <h3 id={head} tabIndex={-1} data-focus-key={KEYS.exceptionsHead}>
+        <PickGroupTitle as={wording.heading} id={head} focusKey={KEYS.exceptionsHead}>
           {`Ausnahmen · ${rows.length}`}
-        </h3>
+        </PickGroupTitle>
         <p className="panel__hint">Gerichte der Kategorie, die nicht dazugehören.</p>
         {rows.length === 0 ? (
           <p className="panel__hint">Keine: Jedes Gericht der Kategorie gehört dazu.</p>
@@ -111,7 +112,7 @@ export function OfferExceptions({
                     <span>
                       {out.has(item.id)
                         ? 'ausgenommen'
-                        : `im Angebot · Karte ${pricesText(item.variants)}`}
+                        : `${wording.inSelection} · Karte ${pricesText(item.variants)}`}
                     </span>
                   </div>
                   {out.has(item.id) ? null : (
