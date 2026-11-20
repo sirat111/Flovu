@@ -55,13 +55,13 @@ Zwei weitere CSV-Dateien (`lieferzonen.csv`: Ortsteil, PLZ, Mindestbestellwert, 
 
 ## Braucht von Sirat
 
-- Bestätigung der vier Festlegungen (siehe Ergebnis), angefragt 2026-11-20.
+- Vorführung (lokal, Anleitung im PR-Bericht), angefragt 2026-11-21.
 
 ## Ergebnis
 
 `pnpm onboard` liest zusätzlich `lieferzonen.csv` und `oeffnungszeiten.csv` (beide optional) und legt Zonen und Zeiten in derselben Transaktion wie Karte und Kontakt an. Ordner, Leitung (`--stdin`) und Packer tragen sieben Dateien. Formate und Meldungen: `docs/entwicklung.md`, Abschnitt `pnpm onboard`; Entscheidung: ADR 0057, Nachtrag 2026-11-20. Vorlagen mit erfundenen Zeilen: `docs/vorlagen/speisekarte-import/`.
 
-**Vier Festlegungen, von Sirat zu bestätigen** (jede sitzt an einer Stelle im Code):
+**Vier Festlegungen, von Sirat bestätigt am 2026-11-21** (jede sitzt an einer Stelle im Code):
 
 1. Leere Lieferzeit = keine Angabe, kein Standardwert.
 2. Zeile „Feiertag“ wird nicht übernommen, nur als Hinweis gemeldet; datierte Ausnahmen gehören nicht in die Datei.

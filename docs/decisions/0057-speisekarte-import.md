@@ -88,7 +88,7 @@ Jedes neue Restaurant braucht eine vollständige Karte: Kategorien, Größen, Ge
 
 ## Nachtrag 2026-11-20 · Lieferzonen und Öffnungszeiten mit `pnpm onboard` (AP-121)
 
-- **Status des Nachtrags:** vorgeschlagen — Festlegungen in Punkt 5 von Sirat noch zu bestätigen
+- **Status des Nachtrags:** angenommen — Festlegungen in Punkt 5 von Sirat bestätigt am 2026-11-21
 - **Stufe:** [STACK] — weitet Punkt 1, 2 und 4 auf Zonen ([ADR 0053](0053-lieferzone-benannter-ortsteil.md)) und Wochen-Öffnungszeiten aus. Respektiert [FEST] Regel 5, 6, 7 und 9. Kein neues bewegliches Teil, keine neue Abhängigkeit, keine Migration, kein neuer Ereignistyp.
 
 1. **Zwei weitere freiwillige Dateien im Kunden-Ordner:** `lieferzonen.csv` (Ortsteil, PLZ, Mindestbestellwert, Liefergebühr, optional Lieferzeit) und `oeffnungszeiten.csv` (Tag, Von, Bis; eine Zeile je Fenster). Sie gehören bewusst nicht zu den Blättern der Speisekarte; der Quell-Hash der Karte bleibt unverändert.
