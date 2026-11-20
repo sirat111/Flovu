@@ -7,7 +7,8 @@ import { COMBO_AGAIN_TEXT, comboTitle, type SuggestionRow } from './ticket-combo
 // kein Ton, keine Unterbrechung, der größte Vorschlag oben, weitere aufklappbar. Name und Ersparnis nennt
 // der Server. Kurz nach „Wählen“ (`busy`) nimmt die Zeile keinen Tipp an: Sonst wählte ein Doppel-Tipp den nächsten
 // Vorschlag, der an dieselbe Stelle rückt. „Wählen“ hat die Höhe eines Standardknopfs (52 px). `againOfferId`: Diese
-// Kombi ist eben aufgelöst und passt noch; ihre Zeile sagt dazu, dass hier neu gewählt wird.
+// Kombi ist eben aufgelöst und passt noch. Sehend sagt das die Zeile selbst („passt · spart … · Wählen“); nur für
+// Vorleser steht dazu, dass hier neu gewählt wird. Sichtbar kostete der Satz Zeilen, die dem Fuß fehlten.
 export function ComboSuggestions({
   rows,
   busy,
@@ -45,7 +46,9 @@ export function ComboSuggestions({
           </b>{' '}
           · spart {formatCents(entry.suggestion.saving_cents)}
           {entry.split === null ? null : <small>Teilt auf: {entry.split} in der Kombi</small>}
-          {entry.key === againOfferId ? <small>{COMBO_AGAIN_TEXT}</small> : null}
+          {entry.key === againOfferId ? (
+            <span className="visually-hidden"> {COMBO_AGAIN_TEXT}</span>
+          ) : null}
         </p>
         <GuardedButton
           className="btn"

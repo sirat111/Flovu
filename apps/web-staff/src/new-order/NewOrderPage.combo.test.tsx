@@ -812,6 +812,7 @@ describe('Bestellzettel: weggefallene Kombi', () => {
     expect(seenText(notice)).toBe(`Kombi ${DUO_NAME} aufgelöst, Preise nach Karte`);
     expect(readable(notice.textContent)).toContain('Eine Position der Kombi wurde entfernt.');
     expect(readable(hint().textContent)).toContain('Nach dem Auflösen: hier neu wählen.');
+    expect(seenText(hint())).not.toContain('Nach dem Auflösen');
   });
 
   it('nennt nur für Vorleser, dass Neuwählen erst wieder geht, wenn die Teile passen', async () => {

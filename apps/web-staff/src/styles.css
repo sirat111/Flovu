@@ -2022,11 +2022,11 @@ html {
   .app-shell--fixed-height .new-order .ticket__rest {
     min-height: calc(2 * (var(--target-compact) + 2 * var(--space-2)) + 2 * var(--space-2));
   }
-  /* Steht über den Positionen der knappe Hinweis auf eine aufgelöste Kombi, gilt als Untergrenze eine ganze
-     Position samt Notiz-Zeile statt zwei Positionen: Sonst schöbe der Hinweis Summe, „Änderung speichern“ bzw.
-     „Weiter“ unter den Bildrand (1280 × 800). Name in einer Zeile (--text-md), Notiz (--text-sm), Innenabstand der Zeile
-     und des Bereichs. Der Hinweis bleibt stehen, bis neu gewählt oder gespeichert wird. */
-  .app-shell--fixed-height .new-order .ticket:has(> .combo-notice) .ticket__rest {
+  /* Steht im Positionsbereich der Hinweis auf eine aufgelöste Kombi, gilt als Untergrenze eine ganze Position
+     samt Notiz-Zeile statt zwei Positionen: Der Fuß (Vorschlagszeile, Summe, Knöpfe) fällt nie aus Karte oder
+     Fenster, der Bereich schrumpft. Name in einer Zeile (--text-md), Notiz (--text-sm), Innenabstand der Zeile und
+     des Bereichs. Der Hinweis bleibt stehen, bis neu gewählt oder gespeichert wird. */
+  .app-shell--fixed-height .new-order .ticket__rest:has(> .combo-notice) {
     min-height: calc(
       var(--text-md) * var(--leading-normal) + var(--text-sm) * var(--leading-normal) + 2 *
         var(--space-2) + 2 * var(--space-2)
@@ -2040,7 +2040,7 @@ html {
     );
   }
   /* Mit Hinweis auf eine aufgelöste Kombi eine Position mit Namen in zwei Zeilen und Notiz-Zeile (wie oben). */
-  .app-shell--fixed-height .new-order .ticket:has(> .combo-notice) .ticket__rest {
+  .app-shell--fixed-height .new-order .ticket__rest:has(> .combo-notice) {
     min-height: calc(
       (4 * var(--space-2) + 2 * var(--text-md) * var(--leading-normal)) + var(--text-sm) *
         var(--leading-normal) + 2 * var(--space-2)
@@ -2638,6 +2638,10 @@ html {
 }
 .combo-notice {
   padding: var(--space-3) var(--space-4);
+}
+/* Im Positionsbereich steht der Hinweis als Erstes und rollt mit den Positionen (kein fester Platz über der Liste). */
+.ticket__rest > .combo-notice {
+  margin-bottom: var(--space-3);
 }
 @media (forced-colors: active) {
   .combo,
