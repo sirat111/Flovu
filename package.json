@@ -44,6 +44,7 @@
     "seed:closed": "node --env-file-if-exists=.env --import ./apps/api/demo/enable-ts.mjs apps/api/seed/seed.ts --closed",
     "tenant:create": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/ops/create-tenant.ts",
     "onboard": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/ops/onboard.ts",
+    "onboard:pack": "node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/onboard-pack.ts",
     "dispatch:requeue": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/ops/requeue-dispatch.ts",
     "printer:register": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/ops/register-printer.ts",
     "streets:import": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/ops/streets-import.ts",

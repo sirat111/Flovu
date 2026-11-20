@@ -10,8 +10,9 @@
 #
 # Kein Dienst läuft als root, jeder ohne Linux-Fähigkeiten, ohne neue Rechte, mit nur lesbarem Dateisystem
 # und Speichergrenze. Protokolle: keine eigene Einstellung — es gilt der Docker-Dienst (journald,
-# deploy/server/host). Images nur mit Digest: PostGIS und Traefik wie im Repo festgeschrieben, die drei
-# eigenen Images aus der Registry.
+# deploy/server/host); einzige Ausnahme ist der Betreiber-Container ohne Protokoll, weil seine Ausgabe
+# Einladungs-Links und Drucker-Schlüssel enthalten kann (ADR 0064). Images nur mit Digest: PostGIS und
+# Traefik wie im Repo festgeschrieben, die drei eigenen Images aus der Registry.
 #
 # Umgebung beim Aufruf (nichts davon ist geheim):
 #   FLOVU_APP_IMAGE, FLOVU_BACKUP_IMAGE, FLOVU_OPS_IMAGE   eigene Images mit @sha256-Digest
@@ -287,6 +288,9 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    # Seine Ausgabe kann Einladungs-Links und Drucker-Schlüssel tragen; sie geht nie ins Protokoll (ADR 0064).
+    logging:
+      driver: none
     networks:
       migrate: {}
 

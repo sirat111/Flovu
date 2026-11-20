@@ -21,7 +21,8 @@ import { inMaintenanceTransaction, type MaintenanceClient } from './transaction.
 // auf die NEUE id gesetzt, so erfuellt der `with check` der Policy sich selbst. Mit `fluvo_app` scheitert
 // der Befehl an den Rechten (42501).
 //
-// Doppelte Namen erkennt der Befehl nicht: unter RLS sieht er nur das neue Restaurant.
+// Doppelte Namen erkennt der Befehl nicht: unter RLS sieht er nur das neue Restaurant. `pnpm onboard` sucht
+// vorher eigens danach (`findSameTenants`).
 
 export interface CreateTenantDeps {
   now(): Date;

@@ -457,3 +457,8 @@ Darf die Vorgabe von 24 Monaten zugleich die Höchstdauer sein (der Inhaber kann
 FA-05 1d nennt bisher nur „gar nichts mehr" als warnend-übersteuerbar (Q23). Annahme: auch bei „keine Lieferung mehr" wird nur gewarnt und ist übersteuerbar (protokolliert). Gilt das? (Backend fehlt: FA-23.) Abgespalten aus dem früheren Q62, dessen übriger Teil beantwortet ist.
 **Beide Wege offen halten:** Annahmestopp-Übersteuern als additive Kern-Regel, nicht in der Oberfläche verdrahten.
 **Wer:** Sirat (Produktregel), mit `architect` für die Backend-Folgen.
+
+### Q98 · Restaurant-Namen und Spur der Betreiber-Befehle (Anwalt)
+(a) Gilt der Name eines Restaurants (bei Einzelunternehmern oft der Name des Inhabers) als Personendatum? Der Code behandelt ihn vorsichtshalber so. (b) Was verlangt die Anlage „technische und organisatorische Maßnahmen“ zum AVV bei der Zugriffskontrolle: Reichen SSH-Anmeldung plus Ereignisse in der Datenbank, oder braucht es je Betreiber-Befehl eine Spur (wer, wann, welcher Befehl), auch für lesende Läufe über alle Restaurants, und wie lange? Der Betreiber-Container schreibt kein Protokoll mehr ([ADR 0064](decisions/0064-server-aufstellung-und-deploy-befehl.md) Nachtrag 2026-11-20). (c) Deckt der AVV, dass der Betreiber die Namen aller Restaurants liest, um Doppel zu vermeiden ([ADR 0057](decisions/0057-speisekarte-import.md) Nachtrag 2026-11-20)?
+**Betrifft:** [AP-159](arbeitspakete/AP-159-produktions-start.md) (Produktions-Start).
+**Wer:** Anwalt; Sirat leitet weiter.

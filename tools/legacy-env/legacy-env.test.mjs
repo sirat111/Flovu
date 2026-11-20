@@ -171,6 +171,8 @@ const NO_GUARD_NEEDED = new Set([
   'tools/process-traces/cli.mjs',
   'tools/doc-budget/cli.mjs',
   'tools/env-rename/cli.mjs',
+  // Packt nur den Kunden-Ordner in eine Zeile: keine Einstellung, keine Datenbank, keine Umgebungsdatei.
+  'apps/api/ops/onboard-pack.ts',
 ]);
 
 describe('every entry point', () => {

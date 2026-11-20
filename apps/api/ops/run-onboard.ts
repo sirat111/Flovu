@@ -4,11 +4,12 @@ import {
   type ImportMenuOptions,
   type ImportMenuResult,
 } from '@fluvo/core';
-import { safeFailureSummary } from '@fluvo/db/maintenance';
+import { safeFailureSummary, type MaintenanceClient } from '@fluvo/db/maintenance';
 import {
   countMenuImport,
   IMPORT_ISSUE_TEXT,
   ImportSheetSchema,
+  MAX_IMPORT_CSV_BYTES,
   menuImportSourceSha256,
   TENANT_SHEET,
   TENANT_SHEET_ISSUE_TEXT,
@@ -28,6 +29,7 @@ import {
   parseOnboardArgs,
   type ParsedOnboardArgs,
 } from './onboard-args.js';
+import type { CustomerStream, CustomerStreamProblem } from './customer-folder-stream.js';
 import { DATABASE_HOST_MESSAGES, isTestEnvironment } from './local-database.js';
 import {
   CUSTOMER_FILES,
@@ -42,6 +44,9 @@ import type { CreateTenantPorts } from './run-create-tenant.js';
 // zuletzt auf Wunsch die Einladung. Ist das Restaurant angelegt, steht seine Tenant-ID auf stdout, bevor etwas
 // anderes scheitern kann, und jede spätere Fehlermeldung sagt, wie es ohne zweites Restaurant weitergeht.
 //
+// Mit `--stdin` kommt der Ordner statt von der Platte als eine Zeile von `pnpm onboard:pack` (ADR 0057), damit auf
+// dem Server nie eine Datei liegt; danach läuft alles wie mit `--dir`.
+//
 // Mit `--tenant` geht die Karte in ein schon angelegtes Restaurant. Davor wird `restaurant.csv` mit dem Restaurant
 // unter dieser ID verglichen: Eine vertippte ID soll nie Karte und Einladung in ein fremdes Restaurant lenken.
 // `--tenant` mit `--invite` ohne `--apply` stellt nur die Einladung aus, nach demselben Abgleich und nur, wenn die
@@ -54,6 +59,10 @@ type Env = Readonly<Record<string, string | undefined>>;
 
 export interface OnboardPorts extends CreateTenantPorts {
   readFolder(dir: string): Promise<CustomerFolder>;
+  // Liest den Ordner bei `--stdin` aus der Zeile von `pnpm onboard:pack`.
+  readStream(): Promise<CustomerStream>;
+  // Ist stdin ein Terminal? Dann kommt bei `--stdin` nichts per Pipe, und der Befehl wartete stumm auf Eingabe.
+  stdinIsInteractive(): boolean;
   // Liest als Laufzeitrolle das Restaurant unter dieser ID; `undefined`, wenn es dort keines gibt. Ein Lesefehler
   // wird geworfen und nie als „gibt es nicht" gedeutet.
   readTenant(tenantId: string): Promise<TenantIdentity | undefined>;
@@ -68,6 +77,9 @@ export interface OnboardPorts extends CreateTenantPorts {
   ): Promise<ImportMenuResult>;
   // Hat das Restaurant unter dieser ID noch keine Kategorie und kein Gericht?
   menuIsEmpty(tenantId: string): Promise<boolean>;
+  // Die Tenant-IDs aller Restaurants mit gleichem Namen (ohne Groß/klein und überzählige Leerzeichen) und gleicher
+  // Zeitzone, über die Wartungsverbindung, auf der gleich angelegt würde.
+  findSameTenants(client: MaintenanceClient, tenant: CreateTenantInput): Promise<readonly string[]>;
 }
 
 type Files = Extract<CustomerFolder, { kind: 'ok' }>['files'];
@@ -181,29 +193,44 @@ async function checkFiles(files: Files, io: OpsIo): Promise<Checked | undefined>
   };
 }
 
-// Der Aufruf, der die Karte in das schon angelegte Restaurant nachholt. Der Ordner wird nicht genannt: Sein Pfad
-// kann den Namen des Kunden tragen.
-function resumeCommand(tenantId: string): string {
-  return `${ONBOARD_COMMAND} --dir <Kunden-Ordner> --tenant ${tenantId} --apply [--invite]`;
+// Woher der Ordner in Hinweisen zum Weitermachen kommt: Bei einem Lauf mit `--stdin` liegt er auf dem Server nicht,
+// ein Hinweis auf `--dir` führte dort ins Leere. Der Ordner wird nie genannt: Sein Pfad kann den Namen des Kunden
+// tragen.
+type SourceArg = '--dir <Kunden-Ordner>' | '--stdin';
+
+// Ein Aufruf zum Weitermachen. Bei `--stdin` läuft der Befehl im Betreiber-Container, wo es `pnpm onboard` nicht
+// gibt: Gestartet wird er dort über einen langen Aufruf (ssh, docker compose, node), den nur der Betreiber kennt. Der
+// Hinweis nennt deshalb nur die Schalter für denselben Aufruf; der Ordner liegt nur beim Betreiber, die Zeile muss
+// wieder über die Leitung kommen.
+function commandWith(source: SourceArg, rest: string): string {
+  return source === '--stdin'
+    ? `derselbe Aufruf wie eben mit frisch gepackter Zeile aus „pnpm --silent onboard:pack“ per Leitung, aber hinten statt der bisherigen Schalter genau: ${source} ${rest}`
+    : `${ONBOARD_COMMAND} ${source} ${rest}`;
+}
+
+// Der Aufruf, der die Karte in das schon angelegte Restaurant nachholt.
+function resumeCommand(source: SourceArg, tenantId: string): string {
+  return commandWith(source, `--tenant ${tenantId} --apply [--invite]`);
 }
 
 // Wie es nach einem angelegten Restaurant ohne Karte weitergeht.
-function resume(tenantId: string): string {
-  return `Befehl nicht ohne --tenant wiederholen, sonst entsteht ein zweites Restaurant. Nachholen mit: ${resumeCommand(tenantId)}`;
+function resume(source: SourceArg, tenantId: string): string {
+  return `Befehl nicht ohne --tenant wiederholen, sonst entsteht ein zweites Restaurant. Nachholen mit: ${resumeCommand(source, tenantId)}`;
 }
 
 // Der Aufruf, der für ein eingerichtetes Restaurant nur die Einladung ausstellt.
-function inviteCommand(tenantId: string): string {
-  return `${ONBOARD_COMMAND} --dir <Kunden-Ordner> --tenant ${tenantId} --invite`;
+function inviteCommand(source: SourceArg, tenantId: string): string {
+  return commandWith(source, `--tenant ${tenantId} --invite`);
 }
 
 // Ein Import ist eine einzige Transaktion: Ein zweiter Lauf importiert entweder, oder er meldet eine gefüllte Karte.
 // Bei einem eben angelegten Restaurant hat noch niemand sonst Zugang; dann ging der erste Import durch.
-function secondRun(tenantId: string): string {
-  return `Meldet der zweite Lauf menu_not_empty, ist die Karte schon vollständig importiert; die Einladung dann mit: ${inviteCommand(tenantId)}`;
+function secondRun(source: SourceArg, tenantId: string): string {
+  return `Meldet der zweite Lauf menu_not_empty, ist die Karte schon vollständig importiert; die Einladung dann mit: ${inviteCommand(source, tenantId)}`;
 }
 
 function reportRefusedImport(
+  source: SourceArg,
   result: Extract<ImportMenuResult, { ok: false }>,
   tenantId: string,
   createdNow: boolean,
@@ -213,7 +240,9 @@ function reportRefusedImport(
     const where = `${result.source.sheet} Zeile ${result.source.row}, Grund ${result.error}`;
     if (createdNow) {
       io.err(`Karte nicht importiert: ${where}. Die Karte ist leer geblieben.`);
-      io.err(`Restaurant ${tenantId} ist angelegt. Dateien berichtigen. ${resume(tenantId)}`);
+      io.err(
+        `Restaurant ${tenantId} ist angelegt. Dateien berichtigen. ${resume(source, tenantId)}`,
+      );
     } else {
       io.err(
         `Karte nicht importiert: ${where}. Nichts geändert; Dateien berichtigen und den Befehl erneut ausführen.`,
@@ -226,12 +255,12 @@ function reportRefusedImport(
     io.err(
       `Karte nicht importiert (${result.error}): Das passt nicht zu einem eben angelegten Restaurant; nichts importiert.`,
     );
-    io.err(`Restaurant ${tenantId} ist angelegt. ${resume(tenantId)}`);
+    io.err(`Restaurant ${tenantId} ist angelegt. ${resume(source, tenantId)}`);
     return;
   }
   io.err(
     result.error === 'menu_not_empty'
-      ? `Karte nicht importiert (menu_not_empty): Die Karte dieses Restaurants ist nicht leer. Nichts geändert. Ist sie schon vollständig und fehlt nur die Einladung: ${inviteCommand(tenantId)}`
+      ? `Karte nicht importiert (menu_not_empty): Die Karte dieses Restaurants ist nicht leer. Nichts geändert. Ist sie schon vollständig und fehlt nur die Einladung: ${inviteCommand(source, tenantId)}`
       : 'Karte nicht importiert (menu_not_found): Dieses Restaurant hat keine Karte. Nichts geändert.',
   );
 }
@@ -322,9 +351,37 @@ async function runtimeReady(env: Env, ports: OnboardPorts, io: OpsIo): Promise<b
   return true;
 }
 
+// Reißt die Verbindung nach dem Anlegen ab, sieht der Betreiber die Tenant-ID nicht; ein zweiter Lauf legte ein Doppel
+// an. Deshalb wird nie angelegt, wenn es ein Restaurant mit gleichem Namen und gleicher Zeitzone schon gibt. Die
+// Meldung nennt nur Tenant-IDs, nie den Namen. true: Es gibt keines, anlegen.
+async function noSameTenant(
+  source: SourceArg,
+  client: MaintenanceClient,
+  tenant: CreateTenantInput,
+  ports: OnboardPorts,
+  io: OpsIo,
+): Promise<boolean> {
+  let same: readonly string[];
+  try {
+    same = await ports.findSameTenants(client, tenant);
+  } catch (error) {
+    io.err(
+      `Abbruch, nichts angelegt: Die Suche nach einem Restaurant gleichen Namens scheiterte (${safeFailureSummary(error)}). Den Befehl erneut ausführen.`,
+    );
+    return false;
+  }
+  const [only, ...more] = same;
+  if (only === undefined) return true;
+  io.err(
+    `Abbruch, nichts angelegt: Ein Restaurant mit diesem Namen und dieser Zeitzone gibt es schon (Tenant-ID ${same.join(', ')}). Ist es dieses, weiter mit: ${resumeCommand(source, more.length === 0 ? only : '<Tenant-ID>')}`,
+  );
+  return false;
+}
+
 // Das Restaurant, in das importiert wird: das aus `--tenant` nach dem Abgleich, sonst ein neu angelegtes.
 // `undefined`: Abbruch, die Meldung steht schon auf stderr.
 async function resolveTenant(
+  source: SourceArg,
   existingTenantId: string | undefined,
   checked: Checked,
   env: Env,
@@ -336,12 +393,14 @@ async function resolveTenant(
     const same = await matchesExistingTenant(ports, existingTenantId, checked.tenant, io);
     return same ? existingTenantId : undefined;
   }
-  const created = await createTenantOnce(ports, env, checked.tenant, deps, io);
+  const created = await createTenantOnce(ports, env, checked.tenant, deps, io, (client) =>
+    noSameTenant(source, client, checked.tenant, ports, io),
+  );
   if (created.ok) return created.tenantId;
   if (created.unclear) {
     // Ob es das Restaurant gibt, zeigt der Lauf mit `--tenant`, ohne ein zweites anzulegen.
     io.err(
-      `Prüfen und weiter mit: ${resumeCommand(created.tenantId)} — nur wenn dieser Lauf meldet, dass es unter der Tenant-ID kein Restaurant gibt, wurde nichts angelegt; erst dann ohne --tenant neu starten.`,
+      `Prüfen und weiter mit: ${resumeCommand(source, created.tenantId)} — nur wenn dieser Lauf meldet, dass es unter der Tenant-ID kein Restaurant gibt, wurde nichts angelegt; erst dann ohne --tenant neu starten.`,
     );
   }
   return undefined;
@@ -349,6 +408,7 @@ async function resolveTenant(
 
 // `afterImport`: Die Einladung folgt im selben Lauf auf den Import; sonst steht sie für sich.
 async function invite(
+  source: SourceArg,
   tenantId: string,
   afterImport: boolean,
   ports: OnboardPorts,
@@ -361,7 +421,7 @@ async function invite(
   } catch (error) {
     // Ein Wurf sagt nicht, ob die Einladung entstanden ist: Sie kann gelten, ohne dass ihr Link je ankam.
     io.err(
-      `${afterImport ? 'Karte importiert. ' : ''}Einladung: Ausgang unklar (${safeFailureSummary(error)}).${afterImport ? ' Den Befehl mit --apply nicht wiederholen.' : ''} Erneut versuchen mit: ${inviteCommand(tenantId)}`,
+      `${afterImport ? 'Karte importiert. ' : ''}Einladung: Ausgang unklar (${safeFailureSummary(error)}).${afterImport ? ' Den Befehl mit --apply nicht wiederholen.' : ''} Erneut versuchen mit: ${inviteCommand(source, tenantId)}`,
     );
     io.err(
       'Meldet der erneute Lauf owner_exists, gibt es einen Inhaber. Stammt seine Einladung aus dem Lauf eben, ist ihr Link verloren; sonst gilt der Link, der schon vorliegt.',
@@ -387,7 +447,7 @@ async function invite(
   // Eine Ablehnung des Kerns: Es ist sicher nichts entstanden.
   io.err(
     afterImport
-      ? `Karte importiert, Einladung fehlgeschlagen (${invitation.error}); keine ausgestellt. Den Befehl mit --apply nicht wiederholen; die Einladung nachholen mit: ${inviteCommand(tenantId)}`
+      ? `Karte importiert, Einladung fehlgeschlagen (${invitation.error}); keine ausgestellt. Den Befehl mit --apply nicht wiederholen; die Einladung nachholen mit: ${inviteCommand(source, tenantId)}`
       : `Einladung fehlgeschlagen (${invitation.error}); keine ausgestellt, nichts geändert.`,
   );
   return 1;
@@ -396,6 +456,7 @@ async function invite(
 // Nur die Einladung, für ein schon eingerichtetes Restaurant: `restaurant.csv` muss zu ihm passen, und seine Karte
 // darf nicht mehr leer sein. Angelegt, importiert und an den Stammdaten geändert wird nichts.
 async function inviteAlone(
+  source: SourceArg,
   tenantId: string,
   files: Files,
   env: Env,
@@ -427,11 +488,41 @@ async function inviteAlone(
   }
   if (empty) {
     io.err(
-      `Abbruch: Die Karte dieses Restaurants ist leer, keine Einladung ausgestellt. Erst importieren: ${resumeCommand(tenantId)}`,
+      `Abbruch: Die Karte dieses Restaurants ist leer, keine Einladung ausgestellt. Erst importieren: ${resumeCommand(source, tenantId)}`,
     );
     return 1;
   }
-  return invite(tenantId, false, ports, deps, io);
+  return invite(source, tenantId, false, ports, deps, io);
+}
+
+// Nie ein Inhalt des Stroms: Er trägt Kundendaten.
+const STREAM_MESSAGES: Readonly<Record<CustomerStreamProblem, string>> = {
+  empty:
+    'Abbruch: Auf stdin kam keine Zeile. Den Ordner mit „pnpm --silent onboard:pack --dir <Kunden-Ordner>“ packen und per Pipe übergeben. Nichts geändert.',
+  too_large: `Abbruch: Die Zeile auf stdin ist größer als fünf Dateien zu je ${MAX_IMPORT_CSV_BYTES / 1024 / 1024} MB. Nichts geändert.`,
+  no_input:
+    'Abbruch: Binnen 30 s kam auf stdin kein Byte an; die Leitung fehlt wohl. Den Ordner mit „pnpm --silent onboard:pack --dir <Kunden-Ordner>“ packen und dessen Ausgabe per Leitung (Pipe) an diesen Befehl übergeben. Nichts geändert.',
+  read_failed:
+    'Abbruch: stdin brach ab, bevor die Zeile vollständig ankam (etwa weil die Verbindung riss). Nichts geändert; neu packen und erneut übergeben.',
+  malformed:
+    'Abbruch: Auf stdin steht keine unveränderte Zeile von „pnpm onboard:pack“ (genau eine Zeile, nur die fünf Dateinamen, Base64). Der Packer muss als „pnpm --silent onboard:pack“ laufen; ohne --silent schreibt pnpm Kopfzeilen mit in die Leitung. Neu packen und erneut übergeben. Nichts geändert.',
+};
+
+// `undefined`: Abbruch, die Meldung steht schon auf stderr.
+async function readFolder(dir: string, ports: OnboardPorts, io: OpsIo): Promise<Files | undefined> {
+  const folder = await ports.readFolder(dir);
+  if (folder.kind === 'ok') return folder.files;
+  io.err(
+    'Abbruch: Der Kunden-Ordner aus --dir wurde nicht gefunden oder ist kein gewöhnlicher Ordner.',
+  );
+  return undefined;
+}
+
+async function readStream(ports: OnboardPorts, io: OpsIo): Promise<Files | undefined> {
+  const stream = await ports.readStream();
+  if (stream.kind === 'ok') return stream.files;
+  io.err(STREAM_MESSAGES[stream.problem]);
+  return undefined;
 }
 
 export async function runOnboard(
@@ -447,20 +538,24 @@ export async function runOnboard(
   });
   if (!args.ok) return reportWrongCall(args, io);
   const createdNow = args.tenantId === undefined;
+  const source: SourceArg = 'stdin' in args ? '--stdin' : '--dir <Kunden-Ordner>';
 
-  const folder = await ports.readFolder(args.dir);
-  if (folder.kind === 'dir_missing') {
+  // Ohne Pipe wartete der Befehl stumm auf eine Eingabe von Hand.
+  if ('stdin' in args && ports.stdinIsInteractive()) {
     io.err(
-      'Abbruch: Der Kunden-Ordner aus --dir wurde nicht gefunden oder ist kein gewöhnlicher Ordner.',
+      'Aufruf falsch: --stdin liest den Ordner von stdin, aber es kommt nichts per Pipe. Den Ordner mit „pnpm --silent onboard:pack --dir <Kunden-Ordner>“ packen und dessen Ausgabe per Pipe übergeben.',
     );
-    return 1;
+    return 2;
   }
+  const files =
+    'stdin' in args ? await readStream(ports, io) : await readFolder(args.dir, ports, io);
+  if (files === undefined) return 1;
 
   if (args.tenantId !== undefined && args.invite && !args.apply) {
-    return inviteAlone(args.tenantId, folder.files, env, ports, deps, io);
+    return inviteAlone(source, args.tenantId, files, env, ports, deps, io);
   }
 
-  const checked = await checkFiles(folder.files, io);
+  const checked = await checkFiles(files, io);
   if (checked === undefined) {
     io.out(
       createdNow
@@ -475,7 +570,7 @@ export async function runOnboard(
   }
 
   if (!(await runtimeReady(env, ports, io))) return 1;
-  const tenantId = await resolveTenant(args.tenantId, checked, env, ports, deps, io);
+  const tenantId = await resolveTenant(source, args.tenantId, checked, env, ports, deps, io);
   if (tenantId === undefined) return 1;
 
   let imported: ImportMenuResult;
@@ -490,19 +585,19 @@ export async function runOnboard(
   } catch (error) {
     io.err(`Import-Ausgang unklar (${safeFailureSummary(error)}); Restaurant ${tenantId}.`);
     if (createdNow) {
-      io.err(resume(tenantId));
-      io.err(secondRun(tenantId));
+      io.err(resume(source, tenantId));
+      io.err(secondRun(source, tenantId));
     } else {
       io.err(
-        `Den Befehl erneut ausführen. Meldet er menu_not_empty, ist die Karte nicht leer; ob sie vollständig ist, zeigt der Inhaber-Bereich. Gibt es noch keinen Inhaber, gibt die Einladung den Zugang: ${inviteCommand(tenantId)}`,
+        `Den Befehl erneut ausführen. Meldet er menu_not_empty, ist die Karte nicht leer; ob sie vollständig ist, zeigt der Inhaber-Bereich. Gibt es noch keinen Inhaber, gibt die Einladung den Zugang: ${inviteCommand(source, tenantId)}`,
       );
     }
     return 1;
   }
   if (!imported.ok) {
-    reportRefusedImport(imported, tenantId, createdNow, io);
+    reportRefusedImport(source, imported, tenantId, createdNow, io);
     return 1;
   }
   io.out(`Karte importiert ${countsLine(imported.counts)}`);
-  return args.invite ? invite(tenantId, true, ports, deps, io) : 0;
+  return args.invite ? invite(source, tenantId, true, ports, deps, io) : 0;
 }

@@ -229,3 +229,7 @@ Das Löschkonzept nennt, was mit den Server-Protokollen geschieht, ändert daran
 - Wenn der Bestand so wächst, dass die Privacy-Suche über alle Zeiträume einen eigenen Index braucht.
 - Wenn eine zweite Programm-Instanz entsteht → Frist-Takt und Register-Schieber neu prüfen (wie Drossel/Verteiler).
 - Wenn bekannte Lieferorte (FA-24) rechtlich anders einzuordnen sind (A3) oder der Zonenbezug am Beleg zu entfernen ist (Q46).
+
+## Nachtrag 2026-11-20 · Zweiter Nutzer des Lese-Schalters
+
+Der Lese-Schalter `app.retention_scan` für den Rundblick der Durchsicht (Abschnitt 6, Migration 0049) hat einen zweiten Nutzer: `pnpm onboard` sucht damit auf der Wartungsverbindung nach einem Restaurant gleichen Namens und gleicher Zeitzone, liest dafür `id` und `name` und gibt nur Kennungen heraus. Einzelheiten in [ADR 0057](0057-speisekarte-import.md) Nachtrag 2026-11-20 Punkt 6.

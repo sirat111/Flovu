@@ -164,10 +164,21 @@ function hardeningFindings(name, service) {
     if (service[key] !== undefined && service[key] !== null)
       findings.push(`${name}: ${key} gesetzt`);
   }
-  if (service.logging !== undefined) {
-    findings.push(`${name}: eigener logging-Eintrag (es gilt der Docker-Dienst)`);
-  }
+  findings.push(...loggingFindings(name, service.logging));
   return findings;
+}
+
+// Nur der Betreiber-Container schaltet sein Protokoll ab: Seine Ausgabe kann Einladungs-Links und Drucker-Schlüssel
+// tragen und darf nie ins journald (ADR 0057, ADR 0064). Alle anderen behalten die Einstellung des Docker-Dienstes.
+function loggingFindings(name, logging) {
+  if (name === 'ops') {
+    const keys = logging !== null && typeof logging === 'object' ? Object.keys(logging) : [];
+    const off = logging?.driver === 'none' && keys.length === 1;
+    return off ? [] : [`${name}: logging muss genau driver: none sein (Ausgabe nie ins Protokoll)`];
+  }
+  return logging === undefined
+    ? []
+    : [`${name}: eigener logging-Eintrag (es gilt der Docker-Dienst)`];
 }
 
 function volumeFindings(name, service) {

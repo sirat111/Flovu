@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseOnboardArgs } from '../ops/onboard-args.js';
+import { ONBOARD_USAGE, parseOnboardArgs } from '../ops/onboard-args.js';
 
 // Argumente von `pnpm onboard`. Rein, ohne Datenbank und ohne Dateisystem: Erst wenn diese Pruefung durch ist,
 // liest das Skript den Kunden-Ordner. Unbekannte Schalter, doppelte Angaben und Reste werden abgelehnt statt
@@ -149,6 +149,117 @@ describe('parseOnboardArgs', () => {
     const parsed = parseOnboardArgs(['--dir', DIR, '--apply'], LOCAL);
     if (!parsed.ok) throw new Error('expected valid arguments');
     expect('tenantId' in parsed).toBe(false);
+  });
+});
+
+// `--stdin` liest den Ordner aus der Zeile von `pnpm onboard:pack` statt von der Platte (ADR 0057): Auf dem Server
+// liegt so nie eine Datei. Genau eine der beiden Quellen ist Pflicht; alle übrigen Schalter gelten unverändert.
+describe('parseOnboardArgs with --stdin', () => {
+  it('reads a dry run from stdin, without a folder', () => {
+    const parsed = parseOnboardArgs(['--stdin'], LOCAL);
+    expect(parsed).toEqual({ ok: true, stdin: true, apply: false, invite: false });
+    if (!parsed.ok) throw new Error('expected valid arguments');
+    expect('dir' in parsed).toBe(false);
+  });
+
+  it('keeps --apply, --invite and --tenant as they are', () => {
+    expect(parseOnboardArgs(['--stdin', '--apply', '--invite'], LOCAL)).toEqual({
+      ok: true,
+      stdin: true,
+      apply: true,
+      invite: true,
+    });
+    expect(parseOnboardArgs(['--tenant', TENANT_ID, '--stdin', '--apply'], LOCAL)).toEqual({
+      ok: true,
+      stdin: true,
+      apply: true,
+      invite: false,
+      tenantId: TENANT_ID,
+    });
+    expect(parseOnboardArgs(['--stdin', '--tenant', TENANT_ID, '--invite'], LOCAL)).toEqual({
+      ok: true,
+      stdin: true,
+      apply: false,
+      invite: true,
+      tenantId: TENANT_ID,
+    });
+  });
+
+  // Jeweils neben dem abgelehnten Aufruf der angenommene: Die Ablehnung muss an der Kombination liegen.
+  it('refuses --dir and --stdin together, in either order', () => {
+    expect(parseOnboardArgs(['--stdin', '--apply'], LOCAL)).toMatchObject({ ok: true });
+    expect(parseOnboardArgs(['--dir', DIR, '--apply'], LOCAL)).toMatchObject({ ok: true });
+    expect(parseOnboardArgs(['--dir', DIR, '--stdin'], LOCAL)).toEqual(USAGE);
+    expect(parseOnboardArgs(['--stdin', '--dir', DIR, '--apply'], LOCAL)).toEqual(USAGE);
+    expect(parseOnboardArgs([`--dir=${DIR}`, '--stdin', '--tenant', TENANT_ID], LOCAL)).toEqual(
+      USAGE,
+    );
+  });
+
+  it('asks for the usage when neither --dir nor --stdin is given', () => {
+    expect(parseOnboardArgs(['--stdin', '--apply', '--invite'], LOCAL)).toMatchObject({
+      ok: true,
+    });
+    expect(parseOnboardArgs(['--apply', '--invite'], LOCAL)).toEqual(USAGE);
+    expect(parseOnboardArgs(['--stdin', '--tenant', TENANT_ID, '--invite'], LOCAL)).toMatchObject({
+      ok: true,
+    });
+    expect(parseOnboardArgs(['--tenant', TENANT_ID, '--invite'], LOCAL)).toEqual(USAGE);
+  });
+
+  it('rejects --stdin given twice or with a value', () => {
+    expect(parseOnboardArgs(['--stdin'], LOCAL)).toMatchObject({ ok: true });
+    expect(parseOnboardArgs(['--stdin', '--stdin'], LOCAL)).toEqual(USAGE);
+    expect(parseOnboardArgs(['--stdin=yes'], LOCAL)).toEqual(USAGE);
+    expect(parseOnboardArgs(['--stdin', '-'], LOCAL)).toEqual(USAGE);
+  });
+
+  it('allows --invite without --apply only together with --tenant, as with a folder', () => {
+    expect(parseOnboardArgs(['--stdin', '--tenant', TENANT_ID, '--invite'], LOCAL)).toMatchObject({
+      ok: true,
+    });
+    expect(parseOnboardArgs(['--stdin', '--invite'], LOCAL)).toEqual(USAGE);
+  });
+
+  it('names --tenant as invalid without its value', () => {
+    expect(parseOnboardArgs(['--stdin', '--tenant', 'keine-uuid', '--apply'], LOCAL)).toEqual({
+      ok: false,
+      error: 'invalid_input',
+      fields: ['tenant'],
+    });
+  });
+
+  it('refuses a remote host and accepts db only in the server container', () => {
+    expect(parseOnboardArgs(['--stdin', '--apply'], { PGHOST: 'db.example.invalid' })).toEqual({
+      ok: false,
+      error: 'remote_host',
+    });
+    expect(parseOnboardArgs(['--stdin', '--apply'], { PGHOST: 'db' })).toEqual({
+      ok: false,
+      error: 'remote_host',
+    });
+    expect(
+      parseOnboardArgs(['--stdin', '--apply'], {
+        PGHOST: 'db',
+        FLOVU_OPS_CONTEXT: 'server-container',
+      }),
+    ).toMatchObject({ ok: true, stdin: true });
+  });
+
+  it('names --stdin and the packing command in the usage', () => {
+    expect(ONBOARD_USAGE).toContain('--stdin');
+    expect(ONBOARD_USAGE).toContain('onboard:pack');
+  });
+
+  // Im Betreiber-Container gibt es kein pnpm: Die Hilfe nennt dort den Aufruf über node mit denselben Schaltern.
+  it('names the node call for the operator container in the usage', () => {
+    const line = ONBOARD_USAGE.split('\n').find((text) => text.includes('Betreiber-Container'));
+    expect(line).toBeDefined();
+    expect(ONBOARD_USAGE).toContain(
+      'node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/onboard.ts',
+    );
+    expect(ONBOARD_USAGE).toContain('mit denselben Schaltern');
+    expect(ONBOARD_USAGE.split('\n')[0]).toMatch(/^Aufruf: pnpm --silent onboard \(--dir/);
   });
 });
 

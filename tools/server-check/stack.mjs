@@ -45,6 +45,7 @@ import {
   ephemeralOverride,
   inSubnet,
   leakFindings,
+  migrateOutputFindings,
   overrideYaml,
   publishedPortFindings,
   remoteAddresses,
@@ -867,7 +868,7 @@ try {
     `${migrate.stdout}${migrate.stderr}`,
     secrets,
   );
-  if (migrate.code !== 0) migrateFindings.push(`Umbau endete mit ${migrate.code}`);
+  migrateFindings.push(...migrateOutputFindings(migrate));
   await step('Umbau als fluvo_migrator im Betreiber-Container', () => migrateFindings);
 
   console.log('…      Aufstellung hoch');

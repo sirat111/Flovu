@@ -16,6 +16,8 @@ export {
   type MigrateDatabaseResult,
 } from './migrate.js';
 export { createTenant, type CreateTenantDeps, type CreateTenantResult } from './create-tenant.js';
+// Vor dem Anlegen: Tenant-IDs der Restaurants mit gleichem Namen und gleicher Zeitzone, über alle Restaurants.
+export { findSameTenants } from './find-same-tenants.js';
 export {
   isDatabaseRejection,
   MaintenanceSetupError,

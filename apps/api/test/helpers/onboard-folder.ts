@@ -1,12 +1,19 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { ImportSheetSchema, type ImportSheet, type MenuImportFiles } from '@fluvo/schemas';
+import type { StdinWait } from '../../ops/customer-folder-stream.js';
 
 // Inhalte eines Kunden-Ordners für `pnpm onboard`, im Speicher: die Speisekarten-Vorlage aus dem Repo (eine erfundene
 // „Testpizzeria") und eine erfundene `restaurant.csv`. Die Vorlage plant ohne Fehler und Hinweise und ergibt
 // TEMPLATE_COUNTS.
 
 const TEMPLATE = new URL('../../../../docs/vorlagen/speisekarte-import/', import.meta.url);
+
+// Für den Leser von `onboard --stdin`: ein Zeitlimit, das nie abläuft, und ein Hinweis, der nirgends hingeht.
+export const NO_WAIT: StdinWait = {
+  notice: () => undefined,
+  startTimer: () => () => undefined,
+};
 
 export const RESTAURANT_NAME = 'Testlokal Onboard (erfunden)';
 

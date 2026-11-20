@@ -10,6 +10,7 @@ import {
   ephemeralOverride,
   inSubnet,
   leakFindings,
+  migrateOutputFindings,
   overrideYaml,
   publishedPortFindings,
   remoteAddresses,
@@ -340,6 +341,37 @@ describe('leakFindings', () => {
       EMPTY: '',
     });
     expect(findings).toEqual(['Protokoll app enthält FLOVU_APP_PASSWORD']);
+  });
+});
+
+// `deploy/server/deploy.sh` zählt den Umbau nur mit der Zeile „Umbau fertig: N …“ auf stdout von `compose run -T ops`;
+// `ops` schreibt kein Protokoll, die Zeile muss also über die Ausgabe des Aufrufs ankommen.
+describe('migrateOutputFindings', () => {
+  const DONE = 'Umbau fertig: 3 Migration(en) angewandt.\n';
+
+  it('nimmt einen Umbau mit Exit 0 und der Zeile auf stdout', () => {
+    expect(migrateOutputFindings({ code: 0, stdout: DONE, stderr: '' })).toEqual([]);
+    expect(
+      migrateOutputFindings({ code: 0, stdout: 'Umbau fertig: 0 Migration(en) angewandt.\n', stderr: '' }),
+    ).toEqual([]);
+  });
+
+  it('meldet einen Umbau, dessen Zeile nicht auf stdout ankommt', () => {
+    for (const run of [
+      { code: 0, stdout: '', stderr: '' },
+      { code: 0, stdout: '', stderr: DONE },
+      { code: 0, stdout: 'Umbau fertig: Migration(en) angewandt.\n', stderr: '' },
+    ]) {
+      expect(migrateOutputFindings(run), JSON.stringify(run)).toEqual([
+        expect.stringMatching(/Umbau fertig: N/),
+      ]);
+    }
+  });
+
+  it('meldet einen Exit ungleich 0', () => {
+    expect(migrateOutputFindings({ code: 1, stdout: '', stderr: 'Abbruch: x\n' })).toEqual([
+      'Umbau endete mit 1',
+    ]);
   });
 });
 

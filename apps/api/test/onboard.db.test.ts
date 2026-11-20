@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   createInvitation,
   createMenuCategory,
@@ -8,7 +8,7 @@ import {
   setTenantContact,
 } from '@fluvo/core';
 import { assertDatabaseEnv, pingDatabase, sql, withTenant } from '@fluvo/db';
-import { createTenant, isDatabaseRejection } from '@fluvo/db/maintenance';
+import { createTenant, findSameTenants, isDatabaseRejection } from '@fluvo/db/maintenance';
 import { closeQuietly, connectMigrator, runAsTenant, type DbClient } from '@fluvo/db/testing';
 import { menuImportSourceSha256 } from '@fluvo/schemas';
 import { importWithContact } from '../ops/onboard-write.js';
@@ -51,7 +51,11 @@ const MENU_TABLES = [
 
 type Folder = Awaited<ReturnType<OnboardPorts['readFolder']>>;
 
-function templateFolder(restaurant: Uint8Array | null = restaurantCsv()): Folder {
+// Jeder Test nimmt einen eigenen erfundenen Namen: `onboard` legt kein zweites Restaurant mit gleichem Namen und gleicher
+// Zeitzone an, und die Test-Datenbank behält Restaurants früherer Tests und Läufe.
+let restaurantName = RESTAURANT_NAME;
+
+function templateFolder(restaurant: Uint8Array | null = restaurantCsv(restaurantName)): Folder {
   const menu = menuFiles();
   const entry = (bytes: Uint8Array | undefined) =>
     bytes === undefined ? ({ kind: 'missing' } as const) : ({ kind: 'ok', bytes } as const);
@@ -126,6 +130,10 @@ describe('pnpm onboard against the database', () => {
     await closeQuietly(migrator);
   });
 
+  beforeEach(() => {
+    restaurantName = `${RESTAURANT_NAME} ${randomUUID().slice(0, 8)}`;
+  });
+
   async function onboard(argv: readonly string[], folder: Folder = templateFolder()): Promise<Run> {
     const writes: string[] = [];
     let newIds = 0;
@@ -133,6 +141,8 @@ describe('pnpm onboard against the database', () => {
     const err: string[] = [];
     const ports: OnboardPorts = {
       readFolder: async () => folder,
+      readStream: () => Promise.reject(new Error('dieser Lauf liest den Ordner, nicht stdin')),
+      stdinIsInteractive: () => false,
       readTenant: (tenantId) => withTenant(tenantId, (tx) => findTenantIdentity(tx)),
       assertRuntimeEnv: () => {
         assertDatabaseEnv(process.env);
@@ -156,6 +166,7 @@ describe('pnpm onboard against the database', () => {
         return importWithContact(tenantId, plan, deps, options, contact);
       },
       menuIsEmpty: (tenantId) => withTenant(tenantId, (tx) => menuIsEmpty(tx)),
+      findSameTenants,
     };
     const code = await runOnboard(
       argv,
@@ -247,7 +258,7 @@ describe('pnpm onboard against the database', () => {
         tenantA,
         `select name, timezone, business_day_cutoff::text as cutoff from tenants where id = $1`,
       ),
-    ).toEqual([{ name: RESTAURANT_NAME, timezone: 'Europe/Berlin', cutoff: '04:00:00' }]);
+    ).toEqual([{ name: restaurantName, timezone: 'Europe/Berlin', cutoff: '04:00:00' }]);
     expect(await menuCounts(tenantA)).toEqual({
       menu_categories: TEMPLATE_COUNTS.categories,
       menu_category_sizes: TEMPLATE_COUNTS.sizes,
@@ -399,7 +410,10 @@ describe('pnpm onboard against the database', () => {
   it('writes address and phone of the new restaurant together with its menu, and leaves the other alone', async () => {
     const beforeB = await snapshot(tenantB);
 
-    const r = await onboard(['--dir', DIR, '--apply'], templateFolder(restaurantCsvWithContact()));
+    const r = await onboard(
+      ['--dir', DIR, '--apply'],
+      templateFolder(restaurantCsvWithContact(TEST_CONTACT, restaurantName)),
+    );
     expect(r.code).toBe(0);
     const tenantA = tenantIdIn(r.out);
     for (const value of Object.values(TEST_CONTACT)) {
@@ -446,7 +460,7 @@ describe('pnpm onboard against the database', () => {
     const created = await createTenant(
       migrator,
       randomUUID(),
-      { name: RESTAURANT_NAME, timezone: 'Europe/Berlin', business_day_cutoff: '04:00' },
+      { name: restaurantName, timezone: 'Europe/Berlin', business_day_cutoff: '04:00' },
       { now: () => NOW, newId: () => randomUUID() },
     );
     if (!created.ok) throw new Error(`createTenant: ${created.error}`);
@@ -466,7 +480,7 @@ describe('pnpm onboard against the database', () => {
 
     const r = await onboard(
       ['--dir', DIR, '--tenant', existing, '--apply'],
-      templateFolder(restaurantCsvWithContact({ ...TEST_CONTACT, phone: '' })),
+      templateFolder(restaurantCsvWithContact({ ...TEST_CONTACT, phone: '' }, restaurantName)),
     );
     expect(r.code).toBe(0);
     expect(r.writes).toEqual(['importMenu']);
@@ -486,7 +500,7 @@ describe('pnpm onboard against the database', () => {
     const created = await createTenant(
       migrator,
       randomUUID(),
-      { name: RESTAURANT_NAME, timezone: 'Europe/Berlin', business_day_cutoff: '04:00' },
+      { name: restaurantName, timezone: 'Europe/Berlin', business_day_cutoff: '04:00' },
       { now: () => NOW, newId: () => randomUUID() },
     );
     if (!created.ok) throw new Error(`createTenant: ${created.error}`);
@@ -521,7 +535,7 @@ describe('pnpm onboard against the database', () => {
     let importEnded = false;
     const importing = onboard(
       ['--dir', DIR, '--tenant', existing, '--apply'],
-      templateFolder(restaurantCsvWithContact({ ...TEST_CONTACT, phone: '' })),
+      templateFolder(restaurantCsvWithContact({ ...TEST_CONTACT, phone: '' }, restaurantName)),
     ).finally(() => {
       importEnded = true;
     });
@@ -606,7 +620,7 @@ describe('pnpm onboard against the database', () => {
     const created = await createTenant(
       migrator,
       randomUUID(),
-      { name: RESTAURANT_NAME, timezone: 'Europe/Berlin', business_day_cutoff: '04:00' },
+      { name: restaurantName, timezone: 'Europe/Berlin', business_day_cutoff: '04:00' },
       { now: () => NOW, newId: () => randomUUID() },
     );
     if (!created.ok) throw new Error(`createTenant: ${created.error}`);
