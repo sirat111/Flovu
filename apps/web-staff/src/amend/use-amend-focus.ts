@@ -1,5 +1,6 @@
 import { useEffect, type RefObject } from 'react';
 import type { DraftStep } from '../new-order/order-draft';
+import { focusInComboBlock } from '../new-order/reveal-line';
 
 // Wohin der Fokus nach dem nächsten Zeichnen der Ansicht „Bestellung ändern“ geht.
 export type FocusTarget =
@@ -39,6 +40,19 @@ function selectorOf(
     : `[data-edit-line-id="${CSS.escape(target.edit)}"]`;
 }
 
+// Fokus auf ein Ziel im Zettel; `false`, wenn es nicht (mehr) dasteht. Ein Knopf einer Kombi kommt mit seinem Block ins
+// Bild.
+function focusInTicket(
+  root: HTMLDivElement | null,
+  target: Parameters<typeof selectorOf>[0],
+): boolean {
+  const element = root?.querySelector<HTMLElement>(selectorOf(target));
+  if (root === null || element === null || element === undefined) return false;
+  if ('combo' in target) focusInComboBlock(element, root);
+  else element.focus();
+  return true;
+}
+
 // Nach dem Zeichnen: Fokus auf das gemerkte Ziel.
 export function useAmendFocus({
   pendingFocusRef,
@@ -62,10 +76,6 @@ export function useAmendFocus({
     else if (target === 'search') searchRef.current?.focus();
     else if (target === 'address') (streetRef.current ?? placeRef.current)?.focus();
     else if ('tab' in target) tabRefs.current[target.tab]?.focus();
-    else {
-      const element = root?.querySelector<HTMLElement>(selectorOf(target));
-      if (element === null || element === undefined) ticketHeadingRef.current?.focus();
-      else element.focus();
-    }
+    else if (!focusInTicket(root, target)) ticketHeadingRef.current?.focus();
   });
 }

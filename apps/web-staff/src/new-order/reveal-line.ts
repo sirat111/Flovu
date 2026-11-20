@@ -84,3 +84,14 @@ export function revealInOwnArea(element: Element, within: Element): void {
     Number.isNaN(padding) ? 0 : padding,
   );
 }
+
+// Fokus auf einen Knopf einer Kombi („Kombi lösen“, nach „Wählen“): Kopf mit Kombipreis und Knopf sollen ganz zu sehen
+// sein (WCAG 2.4.11), nicht nur ein Streifen des Knopfs am Rand des Positionsbereichs. Erst der ganze Block, dann der
+// Knopf: Ist der Block höher als der Bereich, bleibt so wenigstens der fokussierte Knopf ganz im Bild. Wie
+// `revealInOwnArea` rollt nur der eigene Bereich, nie die Seite.
+export function focusInComboBlock(button: HTMLElement, within: Element): void {
+  button.focus();
+  const block = button.closest('.cart__combo');
+  if (block !== null) revealInOwnArea(block, within);
+  revealInOwnArea(button, within);
+}

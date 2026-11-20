@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   OrderDetailSchema,
   OrderPreviewResponseSchema,
@@ -12,6 +12,7 @@ import {
 import type { NewOrderApi, PreviewOrderResult } from '../api/new-order';
 import type { AmendOrderOutcome } from '../api/orders';
 import { historySettled } from '../../test/history-settle';
+import { stageTicketArea } from '../new-order/combo-reveal.test-support';
 import { LINE_WITHOUT_REMOVALS } from '../new-order/preview-fixtures.test-support';
 import { focused, listenToStatus, renderPage, saveButton } from './amend-page.test-support';
 
@@ -435,6 +436,7 @@ async function noteOnSalami(ticket: HTMLElement): Promise<void> {
 }
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   cleanup();
   await historySettled();
   window.history.replaceState(null, '', '/');
@@ -686,5 +688,32 @@ describe('Bestellung ändern: übernommene Kombi, weitere Fälle', () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(focused()).toBe(salamiPart(ticket));
+  });
+});
+
+describe('Bestellung ändern: gewählte Kombi im Bild', () => {
+  it('rollt nach „Wählen“ den neuen Block mit Kopf und „Kombi lösen“ ganz in den Positionsbereich', async () => {
+    shown();
+    const ticket = await opened();
+    fireEvent.click(screen.getByRole('button', { name: /^22 Salami \(erfunden\).*aufnehmen$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^90 Cola \(erfunden\).*aufnehmen$/ }));
+    const pick = await within(ticket).findByRole('button', { name: `Wählen: Kombi ${DUO_NAME}` });
+    const area = ticket.querySelector<HTMLElement>('.ticket__rest');
+    if (area === null) throw new Error('test: kein Positionsbereich');
+    const { inView } = stageTicketArea(area);
+
+    fireEvent.click(pick);
+
+    await waitFor(() =>
+      expect(within(ticket).getAllByRole('group', { name: `Kombi ${DUO_NAME}` })).toHaveLength(2),
+    );
+    const releases = within(ticket).getAllByRole('button', { name: `Kombi lösen: ${DUO_NAME}` });
+    const fresh = releases[1];
+    if (fresh === undefined) throw new Error('test: kein neuer Block');
+    await waitFor(() => expect(document.activeElement).toBe(fresh));
+    const block = fresh.closest('.cart__combo');
+    if (block === null) throw new Error('test: kein Block');
+    expect(inView(block)).toBe(true);
+    expect(inView(fresh)).toBe(true);
   });
 });

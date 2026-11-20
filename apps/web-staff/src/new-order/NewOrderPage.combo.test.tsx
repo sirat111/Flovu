@@ -19,6 +19,7 @@ import {
   type DraftEdit,
   type OrderDraft,
 } from './order-draft';
+import { stageTicketArea } from './combo-reveal.test-support';
 import { itemTotalsFor, LINE_WITHOUT_REMOVALS } from './preview-fixtures.test-support';
 
 // Kombi auf dem Bestellzettel (ADR 0065 Punkt 6, Nachtrag 2026-11-19; Prototyp annahme-bestellung, Zustände kombi bis
@@ -930,5 +931,23 @@ describe('Bestellzettel: Fokus auf ein Teil einer Kombi', () => {
 
     const parts = within(group(DUO_NAME)).getAllByRole('button', { name: /: Extras und Notiz$/ });
     expect(document.activeElement).toBe(parts[1]);
+  });
+});
+
+describe('Bestellzettel: gewählte Kombi im Bild', () => {
+  it('rollt nach „Wählen“ den Block mit Kopf, Kombipreis und „Kombi lösen“ ganz in den Positionsbereich', async () => {
+    await shown({ suggest: duoSuggestions }, margheritaAndCola());
+    const area = ticket().querySelector<HTMLElement>('.ticket__rest');
+    if (area === null) throw new Error('test: kein Positionsbereich');
+    const { inView } = stageTicketArea(area);
+
+    fireEvent.click(pick(DUO_NAME));
+    await advance();
+
+    const block = group(DUO_NAME).closest('.cart__combo');
+    if (block === null) throw new Error('test: kein Block');
+    expect(document.activeElement).toBe(release(DUO_NAME));
+    expect(inView(block)).toBe(true);
+    expect(inView(release(DUO_NAME))).toBe(true);
   });
 });
