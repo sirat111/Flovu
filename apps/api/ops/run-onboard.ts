@@ -1,13 +1,20 @@
 import {
+  planDeliveryZonesImport,
   planMenuImport,
+  planOpeningHoursImport,
   planTenantImport,
+  type DeliverySetupImportPlan,
   type ImportMenuOptions,
-  type ImportMenuResult,
 } from '@fluvo/core';
 import { safeFailureSummary, type MaintenanceClient } from '@fluvo/db/maintenance';
 import {
+  countDeliverySetupImport,
   countMenuImport,
+  DELIVERY_SETUP_ISSUE_TEXT,
+  DELIVERY_ZONES_SHEET,
+  DeliverySetupSheetSchema,
   IMPORT_ISSUE_TEXT,
+  OPENING_HOURS_SHEET,
   ImportSheetSchema,
   MAX_IMPORT_CSV_BYTES,
   menuImportSourceSha256,
@@ -15,6 +22,8 @@ import {
   TENANT_SHEET_ISSUE_TEXT,
   type CreateInvitationResult,
   type CreateTenantInput,
+  type DeliverySetupImportCounts,
+  type DeliverySetupSheet,
   type MenuImportCounts,
   type MenuImportFiles,
   type MenuImportPlan,
@@ -31,6 +40,7 @@ import {
 } from './onboard-args.js';
 import type { CustomerStream, CustomerStreamProblem } from './customer-folder-stream.js';
 import { DATABASE_HOST_MESSAGES, isTestEnvironment } from './local-database.js';
+import type { OnboardWriteResult } from './onboard-write.js';
 import {
   CUSTOMER_FILES,
   type CustomerFileName,
@@ -52,6 +62,10 @@ import type { CreateTenantPorts } from './run-create-tenant.js';
 // `--tenant` mit `--invite` ohne `--apply` stellt nur die Einladung aus, nach demselben Abgleich und nur, wenn die
 // Karte schon gefüllt ist.
 //
+// `lieferzonen.csv` und `oeffnungszeiten.csv` sind freiwillig. Sie werden mit Zeitzone und Tagesgrenze aus
+// `restaurant.csv` geprüft wie die Karte und gehen mit `--apply` in dieselbe Transaktion wie Karte und Kontakt: Lehnt
+// der Kern sie ab, bleibt auch die Karte leer. Die Einladung allein setzt sie nie.
+//
 // Name des Restaurants, Adresse, Telefon, Ordnerpfad und Zelleninhalte gehen nie in eine Meldung (Zeitzone und
 // Tagesgrenze der Zusammenfassung sind geprüfte, personenfreie Werte); der Link nur in die Erfolgszeile.
 
@@ -67,14 +81,16 @@ export interface OnboardPorts extends CreateTenantPorts {
   // wird geworfen und nie als „gibt es nicht" gedeutet.
   readTenant(tenantId: string): Promise<TenantIdentity | undefined>;
   // Importiert unter der Laufzeitrolle in genau dieses Restaurant und setzt in derselben Transaktion Adresse und
-  // Telefon, wenn `contact` sie nennt. Lehnt der Import ab, bleibt auch daran alles, wie es war.
+  // Telefon, wenn `contact` sie nennt, und Lieferzonen und Öffnungszeiten aus `deliverySetup`. Lehnt der Kern einen
+  // Teil ab, bleibt an allem alles, wie es war.
   importMenu(
     tenantId: string,
     plan: MenuImportPlan,
     deps: OpsDeps,
     options: ImportMenuOptions,
     contact: TenantContactValues | undefined,
-  ): Promise<ImportMenuResult>;
+    deliverySetup: DeliverySetupImportPlan,
+  ): Promise<OnboardWriteResult>;
   // Hat das Restaurant unter dieser ID noch keine Kategorie und kein Gericht?
   menuIsEmpty(tenantId: string): Promise<boolean>;
   // Die Tenant-IDs aller Restaurants mit gleichem Namen (ohne Groß/klein und überzählige Leerzeichen) und gleicher
@@ -92,25 +108,73 @@ interface CheckedTenant {
 interface Checked extends CheckedTenant {
   readonly plan: MenuImportPlan;
   readonly sourceSha256: string;
+  // `null` je Teil: Die Datei liegt nicht im Ordner.
+  readonly deliverySetup: DeliverySetupImportPlan;
 }
 
 const UNREADABLE =
   'Die Datei lässt sich nicht lesen (kein Zugriff, eine symbolische Verknüpfung, oder es ist keine Datei).';
 
-// Eine Meldung im Raster Datei · Zeile · Spalte · Grund.
+type GridKind = 'Fehler' | 'Hinweis';
+
+// Eine Meldung im Raster Datei · Ort · Spalte · Grund; der Ort ist eine Zeile, die ganze Datei oder ein Wochentag.
+function gridLineAt(
+  kind: GridKind,
+  sheet: string,
+  where: string,
+  column: string | null,
+  text: string,
+): string {
+  return `${kind}  ${sheet} · ${where} · ${column === null ? '–' : `Spalte ${column}`} · ${text}`;
+}
+
 function gridLine(
-  kind: 'Fehler' | 'Hinweis',
+  kind: GridKind,
   sheet: string,
   row: number | null,
   column: string | null,
   text: string,
 ): string {
-  const where = row === null ? 'ganze Datei' : `Zeile ${row}`;
-  return `${kind}  ${sheet} · ${where} · ${column === null ? '–' : `Spalte ${column}`} · ${text}`;
+  return gridLineAt(kind, sheet, row === null ? 'ganze Datei' : `Zeile ${row}`, column, text);
 }
+
+// 0 = Sonntag wie im Kern.
+const WEEKDAY_NAMES: readonly string[] = [
+  'Sonntag',
+  'Montag',
+  'Dienstag',
+  'Mittwoch',
+  'Donnerstag',
+  'Freitag',
+  'Samstag',
+];
+
+// Ohne gültige restaurant.csv fehlen Zeitzone und Tagesgrenze, an denen die Prüfung der zwei Dateien hängt.
+const SETUP_NOT_CHECKED =
+  'nicht geprüft: Die Prüfung braucht Zeitzone und Tagesgrenze aus einer fehlerfreien restaurant.csv; erst sie berichtigen.';
 
 function countsLine(counts: MenuImportCounts): string {
   return `Kategorien ${counts.categories}, Größen ${counts.sizes}, Gerichte ${counts.items}, Zutaten ${counts.ingredients}, Extras ${counts.extras}, Wahlgruppen ${counts.choice_groups}, Auswahlen ${counts.choices}`;
+}
+
+// Zwei Zeilen der Zusammenfassung; „nicht angegeben", wenn die Datei fehlt.
+function deliverySetupLines(
+  setup: DeliverySetupImportPlan,
+  counts: DeliverySetupImportCounts,
+  done: boolean,
+): readonly [string, string] {
+  return [
+    setup.zones === null
+      ? 'Lieferzonen      nicht angegeben'
+      : `Lieferzonen      ${done ? 'angelegt ' : ''}${counts.zones}, davon ohne Lieferzeit ${counts.zones_without_time}`,
+    setup.hours === null
+      ? 'Öffnungszeiten   nicht angegeben'
+      : `Öffnungszeiten   ${done ? 'gesetzt, ' : ''}offene Tage ${counts.open_days}, Fenster ${counts.windows}`,
+  ];
+}
+
+function isDeliverySetupSheet(name: string): name is DeliverySetupSheet {
+  return DeliverySetupSheetSchema.safeParse(name).success;
 }
 
 function bytesOf(files: Files, name: CustomerFileName): Uint8Array | undefined {
@@ -126,7 +190,9 @@ function blockedFiles(files: Files, names: readonly CustomerFileName[]): string[
       const text =
         name === TENANT_SHEET
           ? TENANT_SHEET_ISSUE_TEXT.file_too_large
-          : IMPORT_ISSUE_TEXT.file_too_large;
+          : isDeliverySetupSheet(name)
+            ? DELIVERY_SETUP_ISSUE_TEXT.file_too_large
+            : IMPORT_ISSUE_TEXT.file_too_large;
       return [gridLine('Fehler', name, null, null, text)];
     }
     return kind === 'unreadable' ? [gridLine('Fehler', name, null, null, UNREADABLE)] : [];
@@ -183,14 +249,61 @@ async function checkFiles(files: Files, io: OpsIo): Promise<Checked | undefined>
   for (const h of menu.hints) {
     io.out(gridLine('Hinweis', h.sheet, h.row, h.column, IMPORT_ISSUE_TEXT[h.reason]));
   }
-  if (!tenant.ok || !menu.ok) return undefined;
+  if (!tenant.ok) {
+    for (const sheet of DeliverySetupSheetSchema.options) {
+      if (bytesOf(files, sheet) !== undefined) {
+        io.out(gridLine('Hinweis', sheet, null, null, SETUP_NOT_CHECKED));
+      }
+    }
+    return undefined;
+  }
+  const deliverySetup = checkDeliverySetup(files, tenant.input, io);
+  if (!menu.ok || deliverySetup === undefined) return undefined;
 
   return {
     tenant: tenant.input,
     contact: tenant.contact,
     plan: menu.plan,
+    // Nur die Kartendateien: Der Quell-Hash des Imports bleibt mit und ohne die zwei Dateien derselbe.
     sourceSha256: await menuImportSourceSha256(menuFiles),
+    deliverySetup,
   };
+}
+
+// Prüft Lieferzonen und Öffnungszeiten mit Zeitzone und Tagesgrenze des Restaurants und schreibt Fehler und Hinweise
+// auf stdout. `undefined`: Es gab Fehler.
+function checkDeliverySetup(
+  files: Files,
+  tenant: CreateTenantInput,
+  io: OpsIo,
+): DeliverySetupImportPlan | undefined {
+  const zones = planDeliveryZonesImport(bytesOf(files, DELIVERY_ZONES_SHEET), tenant);
+  const hours = planOpeningHoursImport(bytesOf(files, OPENING_HOURS_SHEET), tenant);
+  for (const e of zones.ok ? [] : zones.errors) {
+    io.out(gridLine('Fehler', e.sheet, e.row, e.column, DELIVERY_SETUP_ISSUE_TEXT[e.reason]));
+  }
+  for (const h of zones.hints) {
+    io.out(gridLine('Hinweis', h.sheet, h.row, h.column, DELIVERY_SETUP_ISSUE_TEXT[h.reason]));
+  }
+  for (const e of hours.ok ? [] : hours.errors) {
+    io.out(gridLine('Fehler', e.sheet, e.row, e.column, DELIVERY_SETUP_ISSUE_TEXT[e.reason]));
+  }
+  for (const h of hours.hints) {
+    // Ein Ruhetag hat keine Zeile; der Hinweis steht beim Wochentag.
+    io.out(
+      h.reason === 'day_closed'
+        ? gridLineAt(
+            'Hinweis',
+            h.sheet,
+            WEEKDAY_NAMES[h.weekday] ?? `Wochentag ${h.weekday}`,
+            null,
+            DELIVERY_SETUP_ISSUE_TEXT.day_closed,
+          )
+        : gridLine('Hinweis', h.sheet, h.row, h.column, DELIVERY_SETUP_ISSUE_TEXT[h.reason]),
+    );
+  }
+  if (!zones.ok || !hours.ok) return undefined;
+  return { zones: zones.plan, hours: hours.plan };
 }
 
 // Woher der Ordner in Hinweisen zum Weitermachen kommt: Bei einem Lauf mit `--stdin` liegt er auf dem Server nicht,
@@ -229,15 +342,96 @@ function secondRun(source: SourceArg, tenantId: string): string {
   return `Meldet der zweite Lauf menu_not_empty, ist die Karte schon vollständig importiert; die Einladung dann mit: ${inviteCommand(source, tenantId)}`;
 }
 
-function reportRefusedImport(
+type WriteRefusal = Extract<OnboardWriteResult, { ok: false }>;
+
+// Gründe, die erst der Kern beim Schreiben findet und der Probelauf deshalb nie zeigt; ohne Zelleninhalt.
+const SETUP_REFUSAL_TEXT: Readonly<Partial<Record<WriteRefusal['error'], string>>> = {
+  off_raster:
+    'Die Lieferzeit passt nicht ins Zeitraster des Restaurants oder liegt über dem Höchstwert',
+  invalid_windows:
+    'Ein Fenster verträgt sich nicht mit der Tagesgrenze oder den übrigen Fenstern, wie sie in der Datenbank für dieses Restaurant gelten; bei --tenant kann die Tagesgrenze von restaurant.csv abweichen',
+  name_taken: 'Diesen Ortsteil gibt es schon, in dieser Datei oder beim Restaurant',
+};
+
+// Der Code bleibt wörtlich stehen, dahinter bei bekannten Gründen ein Satz dazu.
+function refusalReason(error: WriteRefusal['error']): string {
+  const text = SETUP_REFUSAL_TEXT[error];
+  return text === undefined ? `Grund ${error}` : `Grund ${error} (${text})`;
+}
+
+// Ob die Ablehnung Zonen oder Zeiten trifft und nicht die Karte; die Meldung soll nennen, was abgelehnt wurde.
+function setupRefusalLabel(result: WriteRefusal): string | undefined {
+  if (!('source' in result)) return undefined;
+  if (result.source.sheet === DELIVERY_ZONES_SHEET) return 'Lieferzonen';
+  return result.source.sheet === OPENING_HOURS_SHEET ? 'Öffnungszeiten' : undefined;
+}
+
+function reportRefusedSetup(
+  label: string,
+  where: string,
   source: SourceArg,
-  result: Extract<ImportMenuResult, { ok: false }>,
   tenantId: string,
   createdNow: boolean,
   io: OpsIo,
 ): void {
+  if (createdNow) {
+    io.err(
+      `${label} abgelehnt: ${where}. Nichts geschrieben, auch die Karte nicht; sie ist leer geblieben.`,
+    );
+    io.err(`Restaurant ${tenantId} ist angelegt. Dateien berichtigen. ${resume(source, tenantId)}`);
+    return;
+  }
+  io.err(
+    `${label} abgelehnt: ${where}. Nichts geändert, auch die Karte nicht; Dateien berichtigen und den Befehl erneut ausführen.`,
+  );
+}
+
+function reportSetupNotEmpty(
+  source: SourceArg,
+  tenantId: string,
+  createdNow: boolean,
+  io: OpsIo,
+): void {
+  if (createdNow) {
+    // Bei einem eben angelegten Restaurant kann das nicht sein.
+    io.err(
+      'Lieferzonen und Öffnungszeiten abgelehnt (delivery_setup_not_empty): Das passt nicht zu einem eben angelegten Restaurant; nichts geschrieben, auch die Karte nicht.',
+    );
+    io.err(`Restaurant ${tenantId} ist angelegt. ${resume(source, tenantId)}`);
+    return;
+  }
+  const files = `${DELIVERY_ZONES_SHEET} und ${OPENING_HOURS_SHEET}`;
+  const retry =
+    source === '--stdin'
+      ? 'neu packen und den Befehl erneut ausführen'
+      : 'den Befehl erneut ausführen';
+  io.err(
+    'Lieferzonen und Öffnungszeiten abgelehnt (delivery_setup_not_empty): Dieses Restaurant hat schon eine aktive Lieferzone oder ein aktives Öffnungsfenster. Nichts geändert, auch die Karte nicht.',
+  );
+  io.err(
+    `Entweder ${files} aus dem Kunden-Ordner nehmen und ${retry}, oder Lieferzonen und Öffnungszeiten im Inhaber-Bereich pflegen.`,
+  );
+}
+
+function reportRefusedImport(
+  source: SourceArg,
+  result: WriteRefusal,
+  tenantId: string,
+  createdNow: boolean,
+  io: OpsIo,
+): void {
+  if (result.error === 'delivery_setup_not_empty') {
+    reportSetupNotEmpty(source, tenantId, createdNow, io);
+    return;
+  }
   if ('source' in result) {
     const where = `${result.source.sheet} Zeile ${result.source.row}, Grund ${result.error}`;
+    const label = setupRefusalLabel(result);
+    if (label !== undefined) {
+      const explained = `${result.source.sheet} Zeile ${result.source.row}, ${refusalReason(result.error)}`;
+      reportRefusedSetup(label, explained, source, tenantId, createdNow, io);
+      return;
+    }
     if (createdNow) {
       io.err(`Karte nicht importiert: ${where}. Die Karte ist leer geblieben.`);
       io.err(
@@ -319,10 +513,15 @@ function reportDryRun(checked: Checked, createdNow: boolean, io: OpsIo): void {
   // Nur ob, nie was: Adresse und Telefon stehen in keiner Ausgabe.
   io.out(`Adresse, Telefon ${checked.contact === undefined ? 'nicht angegeben' : 'angegeben'}`);
   io.out(`Karte            ${countsLine(countMenuImport(checked.plan))}`);
+  const setup = checked.deliverySetup;
+  // Was der Probelauf schreiben würde; mit --apply meldet der Schreibweg dieselbe Zählung.
+  const counts = countDeliverySetupImport(setup.zones, setup.hours);
+  for (const line of deliverySetupLines(setup, counts, false)) io.out(line);
+  const setupGiven = setup.zones !== null || setup.hours !== null;
   io.out(
     createdNow
       ? 'Probelauf: nichts geschrieben. Was erst der Kern beim Schreiben ablehnt, zeigt sich mit --apply; die Karte bleibt dann leer.'
-      : 'Probelauf: nichts geschrieben, die Datenbank nicht berührt. Ob die Dateien zum Restaurant aus --tenant passen und seine Karte leer ist, zeigt sich mit --apply.',
+      : `Probelauf: nichts geschrieben, die Datenbank nicht berührt. Ob die Dateien zum Restaurant aus --tenant passen und seine Karte leer ist${setupGiven ? ' (und es noch keine Lieferzonen und Öffnungszeiten hat)' : ''}, zeigt sich mit --apply.`,
   );
 }
 
@@ -474,6 +673,15 @@ async function inviteAlone(
       'Hinweis: Adresse und Telefon aus restaurant.csv setzt dieser Lauf nicht; der Befehl setzt sie nur zusammen mit dem Import in eine leere Karte.',
     );
   }
+  // Ungeprüft: Ihre Fehler sollen die Einladung nicht aufhalten.
+  const setupFiles = DeliverySetupSheetSchema.options.filter(
+    (sheet) => files[sheet].kind !== 'missing',
+  );
+  if (setupFiles.length > 0) {
+    io.out(
+      `Hinweis: ${setupFiles.join(' und ')} setzt und prüft dieser Lauf nicht; der Befehl richtet Lieferzonen und Öffnungszeiten nur zusammen mit dem Import in eine leere Karte ein.`,
+    );
+  }
   if (!(await runtimeReady(env, ports, io))) return 1;
   if (!(await matchesExistingTenant(ports, tenantId, checked.tenant, io))) return 1;
 
@@ -499,13 +707,13 @@ async function inviteAlone(
 const STREAM_MESSAGES: Readonly<Record<CustomerStreamProblem, string>> = {
   empty:
     'Abbruch: Auf stdin kam keine Zeile. Den Ordner mit „pnpm --silent onboard:pack --dir <Kunden-Ordner>“ packen und per Pipe übergeben. Nichts geändert.',
-  too_large: `Abbruch: Die Zeile auf stdin ist größer als fünf Dateien zu je ${MAX_IMPORT_CSV_BYTES / 1024 / 1024} MB. Nichts geändert.`,
+  too_large: `Abbruch: Die Zeile auf stdin ist größer als ${CUSTOMER_FILES.length} Dateien zu je ${MAX_IMPORT_CSV_BYTES / 1024 / 1024} MB. Nichts geändert.`,
   no_input:
     'Abbruch: Binnen 30 s kam auf stdin kein Byte an; die Leitung fehlt wohl. Den Ordner mit „pnpm --silent onboard:pack --dir <Kunden-Ordner>“ packen und dessen Ausgabe per Leitung (Pipe) an diesen Befehl übergeben. Nichts geändert.',
   read_failed:
     'Abbruch: stdin brach ab, bevor die Zeile vollständig ankam (etwa weil die Verbindung riss). Nichts geändert; neu packen und erneut übergeben.',
   malformed:
-    'Abbruch: Auf stdin steht keine unveränderte Zeile von „pnpm onboard:pack“ (genau eine Zeile, nur die fünf Dateinamen, Base64). Der Packer muss als „pnpm --silent onboard:pack“ laufen; ohne --silent schreibt pnpm Kopfzeilen mit in die Leitung. Neu packen und erneut übergeben. Nichts geändert.',
+    'Abbruch: Auf stdin steht keine unveränderte Zeile von „pnpm onboard:pack“ (genau eine Zeile, nur die bekannten Dateinamen, Base64). Der Packer muss als „pnpm --silent onboard:pack“ laufen; ohne --silent schreibt pnpm Kopfzeilen mit in die Leitung. Neu packen und erneut übergeben. Nichts geändert.',
 };
 
 // `undefined`: Abbruch, die Meldung steht schon auf stderr.
@@ -573,7 +781,7 @@ export async function runOnboard(
   const tenantId = await resolveTenant(source, args.tenantId, checked, env, ports, deps, io);
   if (tenantId === undefined) return 1;
 
-  let imported: ImportMenuResult;
+  let imported: OnboardWriteResult;
   try {
     imported = await ports.importMenu(
       tenantId,
@@ -581,6 +789,7 @@ export async function runOnboard(
       deps,
       { apply: true, sourceSha256: checked.sourceSha256 },
       checked.contact,
+      checked.deliverySetup,
     );
   } catch (error) {
     io.err(`Import-Ausgang unklar (${safeFailureSummary(error)}); Restaurant ${tenantId}.`);
@@ -599,5 +808,8 @@ export async function runOnboard(
     return 1;
   }
   io.out(`Karte importiert ${countsLine(imported.counts)}`);
+  for (const line of deliverySetupLines(checked.deliverySetup, imported.delivery, true)) {
+    io.out(line);
+  }
   return args.invite ? invite(source, tenantId, true, ports, deps, io) : 0;
 }

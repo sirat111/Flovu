@@ -18,7 +18,8 @@ import { assertNoLegacyEnv } from '@fluvo/schemas/legacy-env';
 // Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
 assertNoLegacyEnv(process.env);
 
-// `pnpm onboard`: richtet ein Restaurant aus einem Kunden-Ordner ein — Stammdaten und Speisekarte prüfen, mit
+// `pnpm onboard`: richtet ein Restaurant aus einem Kunden-Ordner ein — Stammdaten, Speisekarte und auf Wunsch
+// Lieferzonen und Öffnungszeiten prüfen, mit
 // `--apply` anlegen und importieren (ADR 0057), mit `--invite` die erste Inhaber-Einladung ausstellen. Läuft wie
 // `pnpm tenant:create` nur über einen lokalen Host (ADR 0026 Teilentscheidung 6-A). Der Ablauf steht in
 // `run-onboard.ts`; hier werden nur die echten Ports eingesetzt.
