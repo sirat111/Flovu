@@ -7,6 +7,8 @@ import {
   completeDeliveryAddress,
   createOrder,
   eraseCustomerData,
+  runRetentionPass,
+  setRetentionSettings,
 } from '@fluvo/core';
 import { type Tx, withTenant } from '@fluvo/db';
 import { type CreateOrderInput, OrderEventTypeSchema } from '@fluvo/schemas';
@@ -36,7 +38,8 @@ import {
 // ein Personendatum darin liesse sich nie mehr loeschen. Der Test spielt einen breiten Ablauf mit erkennbaren
 // Testdaten durch — Lieferung mit Name, Rufnummer, Luecke in der Adresse, Notiz, Positionsnotiz und „Adresse
 // merken? = Ja", Nachtrag der Adresse, Aendern mit neuer Adresse und neuer Positionsnotiz, neue Notiz, Quittieren,
-// Abschluss, Storno und Ende ohne Zahlung mit Freitext, zuletzt die drei Loeschwege — und prueft danach, dass kein Ereignis des Restaurants
+// Abschluss, Storno und Ende ohne Zahlung mit Freitext, die drei Loeschwege, zuletzt eine verkuerzte Loeschfrist und ihre
+// Durchsicht — und prueft danach, dass kein Ereignis des Restaurants
 // irgendeine dieser Zeichenfolgen traegt, auch nicht die Ziffernfolge der Rufnummer oder einen Feldnamen, der
 // Personendaten bedeutet.
 //
@@ -401,6 +404,24 @@ describe('order events never carry personal data (gate before real customer data
       ),
       'customer details of one order erased',
     );
+
+    // Loeschfrist: der Inhaber verkuerzt sie, dann loescht die Durchsicht, was danach abgelaufen ist.
+    expectOk(
+      await run((tx) =>
+        setRetentionSettings(tx, {
+          customer_entry_months: 1,
+          order_customer_data_months: 1,
+          role: 'owner',
+          actor: OWNER,
+        }),
+      ),
+      'retention shortened',
+    );
+    const summary = await runRetentionPass({
+      now: () => new Date(deps.now().getTime() + 400 * 24 * 60 * 60 * 1000),
+      listTenants: () => Promise.resolve([tenantId]),
+    });
+    expect(summary.orders, 'retention pass erased order data').toBeGreaterThan(0);
   }
 
   it('after the whole flow, no event payload of the tenant holds a personal value or field', async () => {
@@ -427,6 +448,7 @@ describe('order events never carry personal data (gate before real customer data
         'order.handed_over',
         'consent.revoked',
         'customer_data.erased',
+        'tenant.retention_changed',
       ]),
     );
 

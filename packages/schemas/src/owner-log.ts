@@ -15,6 +15,7 @@ import { UserRoleSchema } from './user-role.js';
 import { VariantMovedSchema } from './menu-size-commands.js';
 import { MenuImportCountsSchema } from './menu-import.js';
 import { OrderTypeSchema } from './order-type.js';
+import { RetentionMonthsChangeSchema } from './retention.js';
 
 // Protokoll des Inhabers (FA-12, FA-13, FA-17, FA-18, FA-23): wer wann was an Karte, Zeiten, Zonen und Personen
 // geaendert hat, und was an Bestellungen geschah, das der Inhaber nachsehen will: Storno, Aenderung, „nicht
@@ -86,6 +87,8 @@ export const OwnerLogEventTypeSchema = OrderEventTypeSchema.extract([
   'menu_offer.archived',
   'offer_holiday.added',
   'offer_holiday.removed',
+  // Loeschfristen geaendert (ADR 0066 Abschnitt 6): nur alte und neue Monate.
+  'tenant.retention_changed',
 ]);
 export type OwnerLogEventType = z.infer<typeof OwnerLogEventTypeSchema>;
 
@@ -149,6 +152,8 @@ export const OWNER_LOG_AREA: Readonly<Record<OwnerLogEventType, OwnerLogArea>> =
   // Feiertage pflegt der Inhaber auf der Seite der Angebote.
   'offer_holiday.added': 'menu',
   'offer_holiday.removed': 'menu',
+  // Eine Frist ist eine Zeitangabe wie Abholzeit und Oeffnungszeiten.
+  'tenant.retention_changed': 'hours_zones',
 };
 
 // Die Arten eines Bereichs; ohne Bereich alle Arten des Protokolls.
@@ -544,6 +549,14 @@ export const OwnerLogChangeSchema = z.discriminatedUnion('type', [
       type: z.literal('pickup_time.changed'),
       from_minutes: MinutesSchema,
       to_minutes: MinutesSchema,
+    })
+    .strict(),
+  // Je Loeschfrist alte und neue Monate, `null`, wenn diese Frist unveraendert blieb.
+  z
+    .object({
+      type: z.literal('tenant.retention_changed'),
+      customer_entry_months: RetentionMonthsChangeSchema.nullable(),
+      order_customer_data_months: RetentionMonthsChangeSchema.nullable(),
     })
     .strict(),
   z
