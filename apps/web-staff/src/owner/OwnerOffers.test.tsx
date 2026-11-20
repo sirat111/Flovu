@@ -48,7 +48,7 @@ describe('OwnerOffers: Liste', () => {
         level: 3,
       }),
     ).toHaveLength(4);
-    expect(screen.getByText('Fester Preis je Gericht an bestimmten Tagen')).toBeTruthy();
+    expect(screen.getByText('Tagespreise, Kombis und Feiertage')).toBeTruthy();
   });
 
   it('fasst zusammen, wie viele an sind, und sagt, wann der Preis gilt', async () => {

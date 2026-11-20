@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import type { CreateComboOutcome, UpdateComboOutcome } from '../api/owner-offers';
 import type { SaveOutcome } from './offer-save-result';
 
 // Anlegen und Ändern mit Idempotenz-Schlüssel: ein neuer Schlüssel je Speicher-Absicht, nicht je Tipp. Derselbe Inhalt
@@ -40,7 +41,13 @@ interface Held {
 // Antworten, nach denen der Schlüssel bleibt: Der Ausgang ist offen, oder die Route hat vor dem Befehl abgelehnt
 // (Drossel, Anmeldung, Recht) — dann hat der Server den Schlüssel nicht angesehen, und dieselbe Eingabe danach ist eine
 // echte Wiederholung.
-const KEEPS_KEY: readonly SaveOutcome['status'][] = [
+// Tagespreis und Kombi senden auf dieselbe Weise; jede Seite hält ihre eigenen Schlüssel.
+export type KeyedOutcome = SaveOutcome | CreateComboOutcome | UpdateComboOutcome;
+
+const waitOf = (outcome: KeyedOutcome): number | null =>
+  outcome.status === 'in_progress' ? outcome.retryAfterSeconds : null;
+
+const KEEPS_KEY: readonly KeyedOutcome['status'][] = [
   'unclear',
   'in_progress',
   'rate_limited',
@@ -76,19 +83,21 @@ export function useOfferSend(wait: Wait) {
 
   // `input`: der Inhalt der Absicht (Angebot und Körper ohne Schlüssel). `onWait`: einmal, bevor zum ersten Mal
   // gewartet wird. Nach einem Abbruch kommt der letzte Ausgang zurück, ohne weitere Anfrage.
-  const sendKeyed = async (
+  const sendKeyed = async <O extends KeyedOutcome>(
     kind: SendKind,
     input: string,
-    call: (key: string) => Promise<SaveOutcome>,
+    call: (key: string) => Promise<O>,
     onWait: () => void,
-  ): Promise<SaveOutcome> => {
+  ): Promise<O> => {
     const signal = abortRef.current?.signal;
     const key = keyFor(kind, input);
     let outcome = await call(key);
-    for (let repeat = 0; repeat < MAX_REPEATS && outcome.status === 'in_progress'; repeat += 1) {
+    for (let repeat = 0; repeat < MAX_REPEATS; repeat += 1) {
+      const seconds = waitOf(outcome);
+      if (seconds === null) break;
       if (signal === undefined || signal.aborted) return outcome;
       if (repeat === 0) onWait();
-      await waitRef.current(Math.min(outcome.retryAfterSeconds, MAX_WAIT_SECONDS) * 1000, signal);
+      await waitRef.current(Math.min(seconds, MAX_WAIT_SECONDS) * 1000, signal);
       if (signal.aborted) return outcome;
       outcome = await call(key);
     }

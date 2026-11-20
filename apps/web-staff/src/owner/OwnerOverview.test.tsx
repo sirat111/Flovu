@@ -155,6 +155,7 @@ function renderOverview(
   const onShowHours = vi.fn();
   const onShowStaff = vi.fn();
   const onShowLog = vi.fn();
+  const onShowCustomers = vi.fn();
   const onShowOrder = vi.fn();
   const onReturnFocusDone = vi.fn();
   const onSessionExpired = vi.fn();
@@ -174,6 +175,7 @@ function renderOverview(
       onShowHours={onShowHours}
       onShowStaff={onShowStaff}
       onShowLog={onShowLog}
+      onShowCustomers={onShowCustomers}
       onShowOrder={onShowOrder}
       returnToOrderId={extra.returnToOrderId ?? null}
       onReturnFocusDone={onReturnFocusDone}
@@ -183,6 +185,7 @@ function renderOverview(
   return {
     onReturnFocusDone,
     onShowLog,
+    onShowCustomers,
     onShowOrder,
     onShowMenu,
     onShowClosing,
@@ -342,6 +345,7 @@ describe('OwnerOverview: Tageszahlen', () => {
         onShowHours={() => undefined}
         onShowStaff={() => undefined}
         onShowLog={() => undefined}
+        onShowCustomers={() => undefined}
         onShowOrder={() => undefined}
         onSessionExpired={() => undefined}
       />,
@@ -438,10 +442,21 @@ describe('OwnerOverview: Bereiche', () => {
     expect(onShowLog).toHaveBeenCalledTimes(1);
   });
 
+  it('führt über die Kachel zu den Kundendaten', () => {
+    const { onShowCustomers } = renderOverview(dayApi({ status: 'ok', summary: OPEN_DAY }));
+    const areas = screen.getByRole('region', { name: 'Einstellen' });
+    const tile = within(areas).getByRole('link', { name: /^Kundendaten/ });
+    expect(tile.getAttribute('href')).toBe('/inhaber/kundendaten');
+    expect(tile.textContent).toContain('Auskunft und Löschung');
+
+    fireEvent.click(tile, { button: 0 });
+    expect(onShowCustomers).toHaveBeenCalledTimes(1);
+  });
+
   it('zeigt nur noch KI und Annahmestopp als „Noch nicht da“, ohne Link', () => {
     renderOverview(dayApi({ status: 'ok', summary: OPEN_DAY }));
     const areas = screen.getByRole('region', { name: 'Einstellen' });
-    expect(within(areas).getAllByRole('link')).toHaveLength(7);
+    expect(within(areas).getAllByRole('link')).toHaveLength(8);
     const tile = within(areas).getByText('KI und Annahmestopp').closest('.tile');
     expect(tile?.textContent).toContain('Noch nicht da');
   });

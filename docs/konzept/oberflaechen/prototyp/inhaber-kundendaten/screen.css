@@ -1,0 +1,96 @@
+/* Kundendaten: Suche, Auskunft, Löschen, Fristen. Nur Seitenlayout, alle Werte aus Tokens. */
+
+/* Feld, darunter der Suchknopf: der Feldhinweis steht so nie zwischen Feld und Knopf */
+.search {
+  display: grid;
+  gap: var(--space-3);
+}
+.search > .btn {
+  justify-self: start;
+  min-height: var(--target-min);
+}
+
+/* Gespeicherte Angaben als Begriff und Wert */
+.facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+}
+.facts dt {
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 480px) {
+  .facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .facts dd + dt {
+    margin-top: var(--space-2);
+  }
+}
+
+/* Ein Datensatz (Kundeneintrag oder Bestellung) auf der Nebenfläche */
+.record {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+}
+.record h3,
+.record h4 {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+.record__meta {
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
+.records {
+  display: grid;
+  gap: var(--space-2);
+}
+
+/* Ergebnis-Überschrift: Fokusziel nach der Suche, ohne eigenen Rahmen */
+.result__title:focus {
+  outline: none;
+}
+.result__title:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 3px;
+  border-radius: var(--radius-sm);
+}
+
+/* Die beiden Lösch-Wege: Text links, Knopf rechts; auf dem Handy untereinander */
+.erase .setrow {
+  padding-block: var(--space-3);
+}
+@media (max-width: 480px) {
+  .erase .setrow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .erase .setrow__acts {
+    justify-content: flex-start;
+  }
+}
+
+/* Gegenlesen im Bestätigungs-Blatt: Rufnummer und Anzahl groß */
+.confirm {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+}
+.confirm b {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  overflow-wrap: anywhere;
+}

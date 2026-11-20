@@ -41,6 +41,7 @@ export type OwnerView =
   | 'hours'
   | 'staff'
   | 'log'
+  | 'customers'
   | 'order'
   | 'profile';
 
@@ -53,6 +54,7 @@ const OWNER_VIEW_PATH: Readonly<Record<OwnerView, string>> = {
   hours: `${OWNER_PATH}/oeffnungszeiten`,
   staff: `${OWNER_PATH}/mitarbeiter`,
   log: `${OWNER_PATH}/protokoll`,
+  customers: `${OWNER_PATH}/kundendaten`,
   // Ohne ID gibt es keine Bestellung: Der Pfad führt dann zur Übersicht, nie auf eine leere Seite.
   order: OWNER_PATH,
   profile: `${OWNER_PATH}/profil`,
@@ -107,6 +109,7 @@ export function ownerViewFromPath(pathname: string): OwnerView {
   if (path === OWNER_VIEW_PATH.profile) return 'profile';
   if (path === OWNER_VIEW_PATH.staff) return 'staff';
   if (path === OWNER_VIEW_PATH.log) return 'log';
+  if (path === OWNER_VIEW_PATH.customers) return 'customers';
   if (orderIdFromPath(path) !== null) return 'order';
   if (path === OWNER_VIEW_PATH.closing || closingDayFromPath(path) !== null) return 'closing';
   return 'overview';

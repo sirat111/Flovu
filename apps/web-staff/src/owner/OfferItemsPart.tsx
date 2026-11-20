@@ -5,9 +5,10 @@ import { ActButton } from './ActButton';
 import { pricesText } from './menu-text';
 import { addItem, removeItem, setItemSize, type ChosenItem, type OfferForm } from './offer-form';
 import { dishLabel, dishShort, matchesQuery, type PickItem, type PickMenu } from './offer-menu';
-import { itemErrorKey, itemSizeKey, KEYS, unpickKey } from './offer-sheet-text';
+import { itemErrorKey, itemSizeKey, KEYS, unpickKey, type PickWording } from './offer-sheet-text';
 import { neighbourKeys, nextHitKey, type SheetControls } from './offer-sheet-controls';
 import { HitList, OfferSearch } from './OfferSearch';
+import { PickGroupTitle } from './PickGroupTitle';
 import { RadioChips } from './RadioChips';
 
 // „Einzelne Gerichte“ im Blatt „Angebot“: Suche über die ganze Karte nach Nummer oder Name, eingegrenzt mit einer
@@ -31,12 +32,14 @@ export function OfferItemsPart({
   base,
   menu,
   notes,
+  wording,
 }: {
   readonly c: SheetControls;
   readonly form: OfferForm;
   readonly base: OwnerOffer | null;
   readonly menu: PickMenu | null;
   readonly notes: Readonly<Record<string, string>>;
+  readonly wording: PickWording;
 }) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<string | null>(null);
@@ -59,9 +62,9 @@ export function OfferItemsPart({
   return (
     <>
       <div className="sheet__group">
-        <h3 id={head} tabIndex={-1} data-focus-key={KEYS.chosenHead}>
-          {`Gewählte Gerichte · ${form.items.length}`}
-        </h3>
+        <PickGroupTitle as={wording.heading} id={head} focusKey={KEYS.chosenHead}>
+          {`${wording.chosenTitle} · ${form.items.length}`}
+        </PickGroupTitle>
         {form.items.length === 0 ? (
           <p className="panel__hint">Noch keins gewählt.</p>
         ) : (
@@ -86,6 +89,7 @@ export function OfferItemsPart({
             {itemsError}
           </p>
         )}
+        {wording.chosenHint === null ? null : <p className="panel__hint">{wording.chosenHint}</p>}
       </div>
       {menu === null ? null : (
         <div className="sheet__group">
