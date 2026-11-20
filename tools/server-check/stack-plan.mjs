@@ -71,6 +71,9 @@ export function secretFiles(secrets, ageRecipient) {
       FLOVU_BACKUP_S3_SECRET_ACCESS_KEY: '',
       FLOVU_BACKUP_HEARTBEAT_URL: '',
       FLOVU_BACKUP_HEARTBEAT_FAIL_URL: '',
+      FLOVU_BACKUP_REGISTER_HEARTBEAT_URL: '',
+      FLOVU_BACKUP_REGISTER_HEARTBEAT_FAIL_URL: '',
+      FLOVU_BACKUP_REGISTER_ALARM_MINUTES: '',
     }),
     'backup-probe.env': envText({
       POSTGRES_PASSWORD: secrets.probePostgresPassword,
