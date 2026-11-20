@@ -9,6 +9,7 @@ import {
   chooseComboSuggestion,
   isLocked,
   releaseCombo,
+  type ComboRelease,
   type DraftWhen,
   type OrderDraft,
   type PieceGroup,
@@ -29,7 +30,7 @@ import {
   type SuggestionRow,
 } from './ticket-combos';
 import { LIMIT_TEXT } from './limit-text';
-import type { DraftFocus } from './use-draft-focus';
+import type { DraftFocus, FocusTarget } from './use-draft-focus';
 import type { SetSaid } from './use-draft-announcements';
 import type { OrderPreview } from './use-order-preview';
 
@@ -57,11 +58,17 @@ interface Facts {
   readonly sheetOpen: boolean;
 }
 
-// Womit die Seite antwortet.
+// Die Fokusziele, die die Kombi braucht: „Kombi lösen“, „Wählen“ und die Überschrift des Zettels.
+export type ComboFocusTarget = Extract<FocusTarget, { readonly combo: string }> | 'ticket';
+
+// Womit die Seite antwortet. `releaseOf`: wie „Kombi lösen“ den Entwurf ändert; ohne Angabe `releaseCombo`.
 interface Page {
   readonly onDraftChange: (expected: OrderDraft, next: OrderDraft) => boolean;
   readonly setSaid: SetSaid;
-  readonly focus: DraftFocus;
+  readonly focus: Pick<DraftFocus, 'ticketHeadingRef' | 'rootRef'> & {
+    readonly requestFocus: (target: ComboFocusTarget) => void;
+  };
+  readonly releaseOf?: (draft: OrderDraft, comboId: string) => ComboRelease;
 }
 
 function itemNameAtOf(input: Facts): (index: number) => string {
@@ -84,6 +91,17 @@ function keepsRows(preview: OrderPreview['state']): boolean {
   return (
     preview.kind === 'pending' || preview.kind === 'expired' || preview.kind === 'rate_limited'
   );
+}
+
+function sheetComboIn(groups: readonly ComboGroupView[], group: PieceGroup | null) {
+  if (group?.comboId === undefined) return null;
+  const view = groups.find((candidate) => candidate.combo.comboId === group.comboId);
+  if (view === undefined) return null;
+  return {
+    name: view.name,
+    applied: view.state.kind === 'applied',
+    carried: view.combo.carriedGroupNo !== undefined,
+  };
 }
 
 export function useTicketCombos(input: Facts, page: Page) {
@@ -149,7 +167,7 @@ export function useTicketCombos(input: Facts, page: Page) {
   const release = (comboId: string) => {
     const view = groups.find((candidate) => candidate.combo.comboId === comboId);
     if (view === undefined) return;
-    const result = releaseCombo(draft, comboId);
+    const result = (page.releaseOf ?? releaseCombo)(draft, comboId);
     if (!result.ok) {
       if (result.reason === 'locked') say(LIMIT_TEXT.locked);
       return;
@@ -215,11 +233,7 @@ export function useTicketCombos(input: Facts, page: Page) {
   const dropped = draft.droppedCombo === null ? null : droppedComboTexts(draft.droppedCombo, again);
 
   // Die Gruppe der Stücke im Positionsblatt; `null`: frei.
-  const sheetComboOf = (group: PieceGroup | null) => {
-    if (group?.comboId === undefined) return null;
-    const view = groups.find((candidate) => candidate.combo.comboId === group.comboId);
-    return view === undefined ? null : { name: view.name, applied: view.state.kind === 'applied' };
-  };
+  const sheetComboOf = (group: PieceGroup | null) => sheetComboIn(groups, group);
 
   const ticket: TicketCombos = {
     groups,
@@ -232,6 +246,7 @@ export function useTicketCombos(input: Facts, page: Page) {
         expanded={expanded}
         onToggle={() => setExpanded((open) => !open)}
         onPick={choose}
+        againOfferId={again ? (draft.droppedCombo?.offerId ?? null) : null}
         onFocusLost={() => ticketHeadingRef.current?.focus()}
       />
     ),
@@ -241,7 +256,7 @@ export function useTicketCombos(input: Facts, page: Page) {
           <InfoIcon />
           <div>
             <b>{dropped.title}</b>
-            <span>{dropped.detail}</span>
+            <span className="visually-hidden">{dropped.detail}</span>
           </div>
         </div>
       ),

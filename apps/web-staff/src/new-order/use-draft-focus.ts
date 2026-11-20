@@ -11,6 +11,7 @@ import {
   type PreorderField,
 } from './order-draft';
 import { FIELD_OF_PATH, positionOfPath } from './rejection-paths';
+import { focusInOwnArea, stopKeepingInView } from './reveal-line';
 import type { OrderPreviewState } from './use-order-preview';
 import { isAddressGap, type MissingField } from './create-block';
 
@@ -235,8 +236,24 @@ export function useFocusDispatcher(focus: DraftFocus): void {
     pendingFocusRef.current = null;
     const element =
       typeof target === 'string' ? namedElementOf(target, focus) : keyedElementOf(target, focus);
+    const root = focus.rootRef.current;
+    if (inTicket(target) && element instanceof HTMLElement && root !== null) {
+      focusInOwnArea(element, root, 'combo' in target ? element.closest('.cart__combo') : null);
+      return;
+    }
     element?.focus();
   });
+  useEffect(() => stopKeepingInView, []);
+}
+
+// Ziele im Zettel: Sie sollen im Positionsbereich ganz zu sehen sein und bleiben (`focusInOwnArea`).
+function inTicket(
+  target: FocusTarget,
+): target is Extract<
+  FocusTarget,
+  { readonly combo: string } | { readonly edit: string } | { readonly line: string }
+> {
+  return typeof target !== 'string' && ('combo' in target || 'edit' in target || 'line' in target);
 }
 
 // Nach einer abgelehnten Position: sobald die neue Vorschau sie nennt, Fokus auf ihre Mengenwahl.

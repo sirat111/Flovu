@@ -49,6 +49,7 @@ import {
   type ListRow,
   type Numeric,
 } from './order-list-rows.js';
+import { onTopCentsOf } from './combo-pricing.js';
 import { computedTotalOf } from './order-pricing.js';
 import {
   checkRevisionCombos,
@@ -423,7 +424,10 @@ function detailComboGroups(
               share_cents: line.unit_price_cents,
               list_price_cents: line.combo.list_price_cents,
               // Menge 1 (`checkRevisionCombos`): was die Zeile ueber den Anteil hinaus kostet.
-              on_top_cents: line.line_total_cents - line.unit_price_cents,
+              on_top_cents: onTopCentsOf({
+                line_total_cents: line.line_total_cents,
+                share_cents: line.unit_price_cents,
+              }),
             },
           ]
         : [],

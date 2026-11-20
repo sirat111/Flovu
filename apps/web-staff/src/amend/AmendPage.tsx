@@ -1,8 +1,6 @@
 import {
   choiceAskAfterAdd,
   choiceBlockText,
-  choiceNamesOf,
-  openChoiceText,
   sheetForNewChoice,
   withSize,
 } from '../new-order/line-choices';
@@ -40,10 +38,7 @@ import { MenuPanel, UNAVAILABLE_TEXT, itemLabel } from '../new-order/MenuPanel';
 import {
   LIMIT_TEXT,
   entriesByVariant,
-  extrasOf,
   itemsById,
-  lineLabel,
-  removalsOf,
   type ItemOnMenu,
   type MenuEntry,
   useMenu,
@@ -69,7 +64,7 @@ import {
   type StreetPlaceOutcome,
 } from '../new-order/order-draft';
 import { OrderTicket, matchingServerLines } from '../new-order/OrderTicket';
-import type { TicketLine } from '../new-order/ticket-line';
+import { ticketLinesOf } from '../new-order/ticket-lines';
 import { orderTimeHint } from '../new-order/time-text';
 import { PositionSheet } from '../new-order/PositionSheet';
 import { pieceAmountsOf } from '../new-order/piece-amounts';
@@ -89,6 +84,7 @@ import {
   previewBlockText,
   removeGoneLine,
   saveBlockOf,
+  settleCarriedCombos,
   withDraft,
   type AmendRejection,
   type AmendTicket,
@@ -96,6 +92,7 @@ import {
 } from './amend-ticket';
 import { AmendItemsPanel } from './AmendItemsPanel';
 import { AmendTicketHead } from './AmendTicketHead';
+import { useAmendCombos } from './use-amend-combos';
 import { useAmendFocus, type FocusTarget } from './use-amend-focus';
 import { useAmendPreview } from './use-amend-preview';
 import { useAmendSearchSaid } from './use-amend-search-said';
@@ -175,8 +172,11 @@ function rejectionText(rejection: AmendRejection): string {
     // Führt schon im Zettel zu „nicht mehr offen“; hier nur, damit jeder Code einen Text hat.
     case 'not_amendable':
       return 'Die Bestellung ist nicht mehr offen.';
-    // Eine Kombi-Gruppe geht nur als Ganzes mit (ADR 0065); ein Text für alle Gründe einer Kombi.
+    // Eine Kombi-Gruppe geht nur als Ganzes mit (ADR 0065). Sollte nicht vorkommen: Der Zettel schickt eine Gruppe nur
+    // ganz oder gar nicht als Verweis.
     case 'combo_partially_carried':
+      return 'Eine übernommene Kombi ging nicht als Ganzes mit. Kombi lösen oder ihre Teile unverändert lassen, dann erneut speichern.';
+    // Eine neu gewählte Kombi; den Grund nennt die Gruppe am Zettel, sobald die Vorschau ihn kennt.
     case 'combo_not_allowed':
     case 'combo_not_found':
     case 'combo_not_valid_today':
@@ -188,7 +188,7 @@ function rejectionText(rejection: AmendRejection): string {
     case 'combo_mismatch':
     case 'combo_not_cheaper':
     case 'combo_over_limit':
-      return 'Eine Kombi passt so nicht. Alle Teile der Kombi unverändert lassen oder neu aufnehmen.';
+      return 'Die neu gewählte Kombi passt so nicht. An der Kombi anpassen oder „Kombi lösen“, dann erneut speichern.';
     default: {
       const unknown: never = rejection.error;
       return unknown;
@@ -286,7 +286,9 @@ export function AmendPage(props: AmendPageProps) {
   });
 
   return (
-    <section className="amend" aria-labelledby={titleId}>
+    // Dieselbe Klasse wie die Hülle auf „Neue Bestellung“: Im Querformat gelten so genau dieselben Regeln für feste Höhe
+    // (styles.css), die Positionen scrollen in sich, Summe und „Änderung speichern“ bleiben im Bild.
+    <section className="amend app-shell--fixed-height" aria-labelledby={titleId}>
       <header className="top" inert={covered}>
         <button
           type="button"
@@ -459,18 +461,6 @@ function AmendEditor({
         : new Map<string, MenuEntry>(),
     [menuState.state],
   );
-  // Nach jedem Laden der Karte: eine Wahl, deren Option oder Gruppe es nicht mehr gibt, fällt weg (ADR 0055).
-  useEffect(() => {
-    const current = ticketRef.current;
-    if (isTicketLocked(current)) return;
-    const next = withKnownChoices(current.draft, (line) =>
-      entries
-        .get(line.variantId)
-        ?.item.choice_groups.flatMap((group) => group.choices.map((choice) => choice.id)),
-    );
-    if (next !== current.draft) setTicket(withDraft(current, next));
-    // Nur bei einer neuen Karte; den Zettel liest der Effekt über die Ref.
-  }, [entries]);
   const menuItems = useMemo(
     () =>
       menuState.state.kind === 'ready'
@@ -480,46 +470,12 @@ function AmendEditor({
   );
   // Stand der Summe ansagen, nachgeführt beim Zeichnen wie auf „Neue Bestellung“. Während die Verbindung geprüft
   // wird, schweigt sie: Ein Fehlschlag kann noch zur Störung gehören, die die Hülle ansagt (ADR 0045).
-  const [sumSaid, setSumSaid] = useState(() => firstSumSaid(preview.versionKey));
+  const [sumSaid, setSumSaid] = useState(() => firstSumSaid(preview.sumKey));
   const nextSumSaid =
-    connection === 'checking'
-      ? sumSaid
-      : nextAmendSumSaid(sumSaid, preview.state, preview.versionKey);
+    connection === 'checking' ? sumSaid : nextAmendSumSaid(sumSaid, preview.state, preview.sumKey);
   if (nextSumSaid !== sumSaid) setSumSaid(nextSumSaid);
   const serverLines = matchingServerLines(preview.state, draft);
-  const labelOf = (index: number): string => {
-    const line = draft.lines[index];
-    return lineLabel(
-      line === undefined ? undefined : entries.get(line.variantId),
-      serverLines?.[index],
-      menuState.state,
-    );
-  };
-  const lines: readonly TicketLine[] = draft.lines.map((line, index) => ({
-    lineId: line.lineId,
-    // Die Wahl nur mit ihrem Namen hinter Gericht und Größe (ADR 0055).
-    label: [
-      labelOf(index),
-      ...choiceNamesOf(entries.get(line.variantId)?.item, line.choiceIds, serverLines?.[index]),
-    ].join(', '),
-    quantity: line.quantity,
-    extras: [
-      ...removalsOf(
-        entries.get(line.variantId)?.item,
-        line.removedIngredientIds,
-        serverLines?.[index],
-        menuState.state,
-      ),
-      ...extrasOf(
-        entries.get(line.variantId)?.item,
-        line.optionIds,
-        serverLines?.[index],
-        menuState.state,
-      ),
-    ],
-    note: line.note.trim(),
-    open: openChoiceText(entries.get(line.variantId)?.item, line),
-  }));
+  const { labelOf, lines } = ticketLinesOf(draft, entries, serverLines, menuState.state);
 
   // Der Stand der Suche einmal, nie mit dem Begriff.
   const { lastReady, searchSaidRef } = useAmendSearchSaid(search.state, query, offline, setSaid);
@@ -536,6 +492,30 @@ function AmendEditor({
     placeRef,
     tabRefs,
   });
+  // Nach jedem Laden der Karte: eine Wahl, deren Option oder Gruppe es nicht mehr gibt, fällt weg (ADR 0055). Steht nach
+  // `useAmendFocus`: Ein hier angemeldeter Fokus gilt erst nach dem nächsten Zeichnen, wenn der Zettel neu dasteht.
+  useEffect(() => {
+    const current = ticketRef.current;
+    if (isTicketLocked(current)) return;
+    const next = withKnownChoices(current.draft, (line) =>
+      entries
+        .get(line.variantId)
+        ?.item.choice_groups.flatMap((group) => group.choices.map((choice) => choice.id)),
+    );
+    if (next === current.draft) return;
+    // Fällt dabei eine Wahl an einem Teil einer übernommenen Kombi weg, ist es berührt: Die Kombi löst sich auf. Ein
+    // offenes Blatt ihrer Teile schließt dann, und der Fokus geht auf das Teil.
+    const settled = settleCarriedCombos(withDraft(current, next));
+    setTicket(settled.ticket);
+    const [first] = settled.dissolved;
+    if (first === undefined) return;
+    const ids = settled.dissolved.map((combo) => combo.comboId);
+    setSheet((open) =>
+      typeof open === 'object' && ids.includes(open?.pieces.comboId ?? '') ? null : open,
+    );
+    pendingFocusRef.current = { edit: first.lineId };
+    // Nur bei einer neuen Karte; den Zettel liest der Effekt über die Ref.
+  }, [entries]);
   useLayoutEffect(() => {
     const lineId = revealLineRef.current;
     revealLineRef.current = null;
@@ -561,6 +541,21 @@ function AmendEditor({
     setTicket(withDraft(current, next));
     return true;
   };
+
+  const combos = useAmendCombos(
+    { ticket, preview, serverLines, entries, businessDate: order.business_date, sheetOpen },
+    {
+      onDraftChange,
+      setSaid,
+      ticketRef,
+      setTicket,
+      requestFocus: (target) => {
+        pendingFocusRef.current = target;
+      },
+      ticketHeadingRef,
+      rootRef,
+    },
+  );
 
   const apply = (edit: DraftEdit): OrderDraft | null => {
     if (!edit.ok) {
@@ -680,6 +675,7 @@ function AmendEditor({
     onClosed: (focus) => {
       setSheet(null);
       pendingFocusRef.current = focus;
+      combos.settleAfterSheet();
     },
     say,
     setNotice,
@@ -696,7 +692,9 @@ function AmendEditor({
       ? 'Ein Artikel'
       : (entries.get(line.variantId)?.item.name ?? 'Ein Artikel');
   };
-  const previewReason = answer === null ? null : previewBlockText(answer, nameOfLine);
+  const previewReason = combos.blockOr(() =>
+    answer === null ? null : previewBlockText(answer, nameOfLine),
+  );
   const choiceReason = choiceBlockText(
     linesToCheckOf(ticket),
     (line) => entries.get(line.variantId)?.item,
@@ -1074,6 +1072,7 @@ function AmendEditor({
           timeHint={orderTimeHint(order, draft.orderType, timezone, openedAtMs)}
           emptyText="Keine Position mehr. Ganz absagen über „Stornieren“ in der Übersicht."
           actions={actions}
+          combos={combos.ticket}
         />
       </div>
       {sheetGroup !== null && sheetLine !== undefined && sheetEntry !== undefined ? (
@@ -1094,6 +1093,7 @@ function AmendEditor({
               : [],
           )}
           notice={notice}
+          combo={combos.sheetComboOf(sheetGroup)}
           {...positionSheet}
         />
       ) : sheet === 'discard' ? (
@@ -1123,6 +1123,11 @@ function AmendEditor({
       ) : null}
       <span role="status" className="visually-hidden">
         {said === null ? null : <span key={said.key}>{said.text}</span>}
+      </span>
+      <span role="status" className="visually-hidden">
+        {combos.dissolvedSaid === null ? null : (
+          <span key={combos.dissolvedSaid.key}>{combos.dissolvedSaid.text}</span>
+        )}
       </span>
       {/* Steht von Anfang an im Baum, damit auch die erste Nachricht gehört wird. Nie mit Betrag. */}
       <span role="status" className="visually-hidden">

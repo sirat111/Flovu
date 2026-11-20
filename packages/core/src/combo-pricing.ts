@@ -249,3 +249,15 @@ export function priceComboLine(input: ComboLineInput): ComboLinePrice {
     credit_cents: creditCentsOf(piece),
   };
 }
+
+// Was eine gebundene Zeile (Menge 1) zu ihrem Anteil obendrauf traegt: Wahl, bezahlte Belaege und Extras, abzueglich
+// Ausgleich. Eine Stelle fuer Vorschau und Lesewege, damit Zettel, Detail und Bon denselben Betrag nennen. Der
+// Ausgleich drueckt eine Zeile nie unter ihren Anteil; geschieht es doch, ist das ein Fehler im Code.
+export function onTopCentsOf(line: {
+  readonly line_total_cents: Cents;
+  readonly share_cents: Cents;
+}): Cents {
+  const onTop = line.line_total_cents - line.share_cents;
+  if (onTop < 0) throw new Error('onTopCentsOf: Zeile unter ihrem Anteil (Invariante)');
+  return onTop;
+}

@@ -1,4 +1,4 @@
-import { amendOrder, createOrder, previewAmendment } from '@fluvo/core';
+import { amendOrder, createOrder, previewAmendment, readOrderDetail } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
 import {
   closeQuietly,
@@ -654,6 +654,44 @@ describe('amending an order with a combo', () => {
         credit_cents: line['credit_cents'],
       });
       expect(shown.preview.quote.goods.lines.map(pick)).toEqual(stored.map(pick));
+    });
+
+    it('names in the preview, for the carried and the new group, the on-top amount per piece that the detail reads', async () => {
+      const orderId = await created(shop, dressed(), [choice(combo, [0, 1, 2, 3])]);
+      const carried = [1, 2, 3, 4].map((positionNo, index) => ({
+        item_index: index,
+        from_position_no: positionNo,
+      }));
+      const combos = [choice(combo, [4, 5, 6, 7])];
+
+      const shown = await preview(shop, orderId, [...dressed(), ...dressed()], carried, combos);
+      const result = await amend(
+        shop,
+        orderId,
+        [carry(1), carry(2), carry(3), carry(4), ...dressed()],
+        combos,
+      );
+      expect(result).toMatchObject({ ok: true, revision: 2 });
+      if (!shown.ok || !shown.preview.chosen_combos.ok) throw new Error('test: preview rejected');
+      const read = await withTenant(shop.tenantId, (tx) => readOrderDetail(tx, orderId));
+      if (!read.ok) throw new Error(`test: detail not readable (${read.reason})`);
+
+      const previewed = shown.preview.chosen_combos.groups.map((group) =>
+        group.pieces.map((piece) => ({
+          position_no: piece.item_index + 1,
+          on_top_cents: piece.on_top_cents,
+        })),
+      );
+      const stored = read.detail.combo_groups.map((group) =>
+        group.positions.map((part) => ({
+          position_no: part.position_no,
+          on_top_cents: part.on_top_cents,
+        })),
+      );
+      expect(previewed).toEqual(stored);
+      expect(stored).toHaveLength(2);
+      // Bezahlter Belag und Extra stehen obendrauf; ohne sie prüfte der Vergleich nur Nullen.
+      expect(stored.flat().some((part) => part.on_top_cents > 0)).toBe(true);
     });
   });
 

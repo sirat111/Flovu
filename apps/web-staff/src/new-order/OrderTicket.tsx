@@ -247,6 +247,9 @@ export function OrderTicket({
       {/* Baustein `.ticket__rest`: bei fester Höhe scrollen nur die Positionen in sich; Rufnummer,
           Hinweise und Fuß mit „Weiter“ stehen (styles.css). */}
       <div className="ticket__rest">
+        {/* Hinweis auf eine aufgelöste Kombi als Erstes im Positionsbereich: Er nimmt dem Fuß keinen festen Platz und
+            rollt mit den Positionen; das Nachrollen zur Position mit dem Fokus darf ihn aus dem Bild schieben, er ist
+            angesagt. */}
         {combos?.notice ?? null}
         {lines.length === 0 ? (
           <p className="ticket__empty">

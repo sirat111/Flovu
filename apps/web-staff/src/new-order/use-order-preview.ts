@@ -132,8 +132,12 @@ export function useOrderPreview(
   memo?: PreviewMemo,
   onRequest?: (body: OrderQuoteDraft) => void,
   offline = false,
+  // Was die Antwort außer dem Zettel bestimmt (beim Ändern die übernommenen Positionen): Ändert es sich, gilt die
+  // stehende Antwort nicht mehr, und es wird neu gefragt. Der Schlüssel der Fassung (`versionKey`) bleibt der des
+  // Zettels, damit eine Kombi-Wahl ihn weiter gegen `quoteKeyOf` prüfen kann.
+  contextKey = '',
 ): OrderPreview {
-  const version = useQuoteVersion(draft);
+  const version = useQuoteVersion(draft, contextKey);
   const onRequestRef = useRef(onRequest);
   useEffect(() => {
     onRequestRef.current = onRequest;
@@ -282,13 +286,13 @@ export function useOrderPreview(
 
 // Fassung des Zettels: bleibt dasselbe Objekt, solange Bestellart, Positionen, (bei Lieferung)
 // PLZ und Ortsteil und die Runde (Sendeversuch, `previewRoundOf`) gleich bleiben.
-function useQuoteVersion(draft: OrderDraft): Version {
+function useQuoteVersion(draft: OrderDraft, contextKey: string): Version {
   const body = quoteDraftOf(draft);
   // Derselbe Schlüssel, mit dem eine Kombi-Wahl prüft, ob ein Vorschlag noch zum Zettel gehört.
   const key = quoteKeyOf(draft);
   // `body` gehört zu `key`: gleicher Schlüssel, gleicher Inhalt.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useMemo(() => ({ body, key }), [key]);
+  return useMemo(() => ({ body, key }), [key, contextKey]);
 }
 
 function stateOf(version: Version, answered: Answered | null, limited: boolean): OrderPreviewState {

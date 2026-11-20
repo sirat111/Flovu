@@ -19,6 +19,7 @@ import {
   type DraftEdit,
   type OrderDraft,
 } from './order-draft';
+import { stageTicketArea, stubResizeObserver } from './combo-reveal.test-support';
 import { itemTotalsFor, LINE_WITHOUT_REMOVALS } from './preview-fixtures.test-support';
 
 // Kombi auf dem Bestellzettel (ADR 0065 Punkt 6, Nachtrag 2026-11-19; Prototyp annahme-bestellung, Zustände kombi bis
@@ -491,6 +492,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   window.history.replaceState(null, '', '/');
 });
 
@@ -803,20 +805,22 @@ describe('Bestellzettel: weggefallene Kombi', () => {
     return ok(removeLine(draft, bound.lineId));
   }
 
-  it('nennt sie als aufgelöst und, dass sie noch passt', async () => {
+  it('nennt sie in einer Zeile als aufgelöst, den Grund nur für Vorleser, „neu wählen“ an der Vorschlagszeile', async () => {
     await shown({ suggest: duoSuggestions }, dropped());
 
-    const text = readable(ticket().textContent);
-    expect(text).toContain(`Kombi ${DUO_NAME} aufgelöst, Preise nach Karte`);
-    expect(text).toContain(
-      'Eine Position der Kombi wurde entfernt. Sie passt noch: über der Summe neu wählen.',
-    );
+    const notice = droppedNotice(ticket());
+    expect(seenText(notice)).toBe(`Kombi ${DUO_NAME} aufgelöst, Preise nach Karte`);
+    expect(readable(notice.textContent)).toContain('Eine Position der Kombi wurde entfernt.');
+    expect(readable(hint().textContent)).toContain('Nach dem Auflösen: hier neu wählen.');
+    expect(seenText(hint())).not.toContain('Nach dem Auflösen');
   });
 
-  it('nennt, dass Neuwählen erst wieder geht, wenn die Teile passen', async () => {
+  it('nennt nur für Vorleser, dass Neuwählen erst wieder geht, wenn die Teile passen', async () => {
     await shown({}, dropped());
 
-    expect(readable(ticket().textContent)).toContain(
+    const notice = droppedNotice(ticket());
+    expect(seenText(notice)).toBe(`Kombi ${DUO_NAME} aufgelöst, Preise nach Karte`);
+    expect(readable(notice.textContent)).toContain(
       'Neu wählen geht, sobald die Teile wieder passen.',
     );
   });
@@ -932,3 +936,74 @@ describe('Bestellzettel: Fokus auf ein Teil einer Kombi', () => {
     expect(document.activeElement).toBe(parts[1]);
   });
 });
+
+describe('Bestellzettel: gewählte Kombi im Bild', () => {
+  it('rollt nach „Wählen“ den Block mit Kopf, Kombipreis und „Kombi lösen“ ganz in den Positionsbereich', async () => {
+    await shown({ suggest: duoSuggestions }, margheritaAndCola());
+    const area = ticket().querySelector<HTMLElement>('.ticket__rest');
+    if (area === null) throw new Error('test: kein Positionsbereich');
+    const { inView } = stageTicketArea(area);
+
+    fireEvent.click(pick(DUO_NAME));
+    await advance();
+
+    const block = group(DUO_NAME).closest('.cart__combo');
+    if (block === null) throw new Error('test: kein Block');
+    expect(document.activeElement).toBe(release(DUO_NAME));
+    expect(inView(block)).toBe(true);
+    expect(inView(release(DUO_NAME))).toBe(true);
+  });
+});
+
+describe('Bestellzettel: gewählte Kombi bleibt im Bild, bis die Annahme selbst rollt', () => {
+  it('rollt den Block erneut ins Bild, wenn sich danach der Zettel in der Höhe ändert', async () => {
+    const observer = stubResizeObserver();
+    await shown({ suggest: duoSuggestions }, margheritaAndCola());
+    const area = ticket().querySelector<HTMLElement>('.ticket__rest');
+    if (area === null) throw new Error('test: kein Positionsbereich');
+    const stage = stageTicketArea(area);
+    fireEvent.click(pick(DUO_NAME));
+    await advance();
+
+    // Die Vorschlagszeile verschwindet, der Kombipreis kommt: Der Block rückt nach unten.
+    stage.shift(120);
+    observer.resize();
+
+    const block = group(DUO_NAME).closest('.cart__combo');
+    if (block === null) throw new Error('test: kein Block');
+    expect(stage.inView(block)).toBe(true);
+    expect(stage.inView(release(DUO_NAME))).toBe(true);
+  });
+
+  it('rollt nicht mehr nach, sobald die Annahme selbst im Zettel rollt', async () => {
+    const observer = stubResizeObserver();
+    await shown({ suggest: duoSuggestions }, margheritaAndCola());
+    const area = ticket().querySelector<HTMLElement>('.ticket__rest');
+    if (area === null) throw new Error('test: kein Positionsbereich');
+    const stage = stageTicketArea(area);
+    fireEvent.click(pick(DUO_NAME));
+    await advance();
+    const before = stage.scrollTop();
+
+    fireEvent.wheel(area);
+    stage.shift(120);
+    observer.resize();
+
+    expect(stage.scrollTop()).toBe(before);
+  });
+});
+
+// Was sehend zu lesen ist: ohne Vorlesetexte (`.visually-hidden`).
+function seenText(element: Element): string {
+  const copy = element.cloneNode(true);
+  if (!(copy instanceof Element)) return '';
+  for (const hidden of copy.querySelectorAll('.visually-hidden')) hidden.remove();
+  return (copy.textContent ?? '').replace(/\u00a0/g, ' ').trim();
+}
+
+// Der Hinweis auf eine aufgelöste Kombi über den Positionen.
+function droppedNotice(scope: HTMLElement): HTMLElement {
+  const notice = scope.querySelector<HTMLElement>('.combo-notice');
+  if (notice === null) throw new Error('test: kein Hinweis');
+  return notice;
+}

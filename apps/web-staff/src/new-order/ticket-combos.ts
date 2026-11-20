@@ -88,6 +88,9 @@ export type ComboGroupState =
       readonly itemIndex: number | null;
     }
   | { readonly kind: 'waiting' }
+  // Beim Ändern eine übernommene Gruppe, während der Server eine neue Wahl ablehnt: Sie rechnet weiter mit ihren
+  // eingefrorenen Anteilen, gilt also, nur nennt die Antwort sie nicht.
+  | { readonly kind: 'carried' }
   | { readonly kind: 'open' };
 
 export interface ComboGroupView {
@@ -98,15 +101,19 @@ export interface ComboGroupView {
   readonly state: ComboGroupState;
 }
 
-// Die Gruppen in der Reihenfolge der Wahl; der Server nummeriert ebenso. Eine Gruppe des Servers gilt nur, wenn ihre
-// Stellen genau die der gebundenen Zeilen sind — sonst stünde ein Kombipreis an der falschen Gruppe.
+// Die Gruppen in der Reihenfolge der Wahl. Eine Gruppe des Servers gilt nur, wenn ihre Stellen genau die der gebundenen
+// Zeilen sind — sonst stünde ein Kombipreis an der falschen Gruppe; gesucht wird sie darum nach den Stellen, nicht nach
+// der Nummer. Beim Ändern stehen übernommene Gruppen vorn und zählen nicht als Wahl: Eine Ablehnung nennt die Wahl
+// (`combo_index`) nur unter den neu gewählten.
 export function comboGroupsOf(
   draft: OrderDraft,
   preview: OrderPreviewState,
   serverLines: readonly QuoteLine[] | null,
 ): readonly ComboGroupView[] {
   const chosen = preview.kind === 'ready' ? preview.preview.chosen_combos : null;
-  return draft.combos.map((combo, at) => {
+  let choiceAt = 0;
+  return draft.combos.map((combo) => {
+    const at = combo.carriedGroupNo === undefined ? choiceAt++ : null;
     const indexes = draft.lines.flatMap((line, index) =>
       combo.lineIds.includes(line.lineId) ? [index] : [],
     );
@@ -120,23 +127,26 @@ export function comboGroupsOf(
   });
 }
 
+// `at`: Stelle unter den neu gewählten Kombis; `null` für eine übernommene Gruppe.
 function stateOf(
   chosen: Extract<OrderPreviewState, { kind: 'ready' }>['preview']['chosen_combos'] | null,
-  at: number,
+  at: number | null,
   indexes: readonly number[],
   serverLines: readonly QuoteLine[] | null,
 ): ComboGroupState {
   if (chosen === null) return { kind: 'open' };
   if (!chosen.ok) {
+    if (at === null) return { kind: 'carried' };
     return chosen.combo_index === at
       ? { kind: 'rejected', error: chosen.error, itemIndex: chosen.item_index }
       : { kind: 'waiting' };
   }
-  const group = chosen.groups[at];
-  if (group === undefined || serverLines === null) return { kind: 'open' };
-  const pieces = group.pieces.map((piece) => piece.item_index);
-  const same = pieces.length === indexes.length && pieces.every((index, k) => index === indexes[k]);
-  return same ? { kind: 'applied', group } : { kind: 'open' };
+  if (serverLines === null) return { kind: 'open' };
+  const group = chosen.groups.find((candidate) => {
+    const pieces = candidate.pieces.map((piece) => piece.item_index);
+    return pieces.length === indexes.length && pieces.every((index, k) => index === indexes[k]);
+  });
+  return group === undefined ? { kind: 'open' } : { kind: 'applied', group };
 }
 
 // Die abgelehnte Wahl laut stehender Antwort; `null`: keine.
@@ -237,25 +247,36 @@ export function comboBlockText(name: string): string {
 // An dem Teil, an dem die Wahl scheitert.
 export const COMBO_PART_REJECTED_TEXT = 'passt so nicht in die Kombi';
 
+// Beim Ändern an einer übernommenen Gruppe: Sie geht mit ihren eingefrorenen Preisen mit.
+export const COMBO_CARRIED_TEXT = 'Übernommen, Preise wie bestellt';
+
 // Eine andere Gruppe ist abgelehnt; diese rechnet der Server darum gerade nach Karte.
 export const COMBO_WAITING_TEXT = 'Gerade nach Karte gerechnet: erst die andere Kombi klären.';
 
-const DROP_REASON_TEXT: Readonly<Record<ComboDropReason, string>> = {
+// Beim Lösen tat es die Annahme selbst; der Hinweis nennt dann keinen Grund.
+const DROP_REASON_TEXT: Readonly<Record<ComboDropReason, string | null>> = {
   line_removed: 'Eine Position der Kombi wurde entfernt.',
   quantity_changed: 'Die Menge einer Position der Kombi wurde geändert.',
+  changed: 'Eine Position der Kombi wurde geändert.',
+  released: null,
+  gone: 'Eine Position der Kombi steht nicht mehr auf der Karte.',
 };
 
-// Hinweis auf eine ohne „Kombi lösen“ weggefallene Wahl. `again`: Der Server schlägt dieselbe Kombi wieder vor.
+// Hinweis auf eine weggefallene Wahl über den Positionen: sichtbar nur der Titel in einer Zeile, damit er Summe und
+// Knöpfe nicht unter den Bildrand drückt; Grund und nächster Schritt (`detail`) nur für Vorleser. `again`: Der Server
+// schlägt dieselbe Kombi wieder vor; sichtbar sagt das dann die Vorschlagszeile (`COMBO_AGAIN_TEXT`).
+export const COMBO_AGAIN_TEXT = 'Nach dem Auflösen: hier neu wählen.';
+
 export function droppedComboTexts(
   dropped: NonNullable<OrderDraft['droppedCombo']>,
   again: boolean,
 ): { readonly title: string; readonly detail: string } {
+  const reason = DROP_REASON_TEXT[dropped.reason];
+  const next = again
+    ? 'Sie passt noch: über der Summe neu wählen.'
+    : 'Neu wählen geht, sobald die Teile wieder passen.';
   return {
     title: `${comboTitle(dropped.name ?? '')} aufgelöst, Preise nach Karte`,
-    detail: `${DROP_REASON_TEXT[dropped.reason]} ${
-      again
-        ? 'Sie passt noch: über der Summe neu wählen.'
-        : 'Neu wählen geht, sobald die Teile wieder passen.'
-    }`,
+    detail: reason === null ? next : `${reason} ${next}`,
   };
 }

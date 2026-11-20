@@ -213,6 +213,39 @@ describe('choosing a combo through the order routes', () => {
     });
   });
 
+  it('names a paid extra on a bound line on top of its share, in the preview and in the detail alike', async () => {
+    await withApp(async (app) => {
+      const [first, ...rest] = items(a);
+      if (first === undefined) throw new Error('test: positions missing');
+      // Basilikum kostet 50 Cent; diese Kombi hat keine inklusiven Beläge.
+      const dressed = [{ ...first, option_ids: [a.basil] }, ...rest];
+      const shown = await app.inject({
+        method: 'POST',
+        url: '/api/orders/preview',
+        headers: { cookie: a.session.cookie },
+        payload: { order_type: 'pickup', items: dressed, combos: combos() },
+      });
+      const preview = OrderPreviewResponseSchema.parse(shown.json());
+      if (!preview.chosen_combos.ok) throw new Error('test: choice rejected');
+      expect(preview.chosen_combos.groups[0]?.pieces.map((piece) => piece.on_top_cents)).toEqual([
+        50, 0, 0,
+      ]);
+
+      const created = CreateOrderResultSchema.parse(
+        (await post(app, a, order(a, { items: dressed }))).json(),
+      );
+      if (!created.ok) throw new Error('test: order not created');
+      const detail = await app.inject({
+        method: 'GET',
+        url: `/api/orders/${created.order_id}`,
+        headers: { cookie: a.session.cookie },
+      });
+      const read = OrderDetailSchema.parse(detail.json());
+      expect(read.combo_groups[0]?.positions.map((part) => part.on_top_cents)).toEqual([50, 0, 0]);
+      expect(read.positions[0]?.line_total_cents).toBe((SHARES[0] ?? 0) + 50);
+    });
+  });
+
   it('rejects an amount in the choice before doing anything', async () => {
     await withApp(async (app) => {
       const res = await post(

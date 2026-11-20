@@ -30,16 +30,17 @@ export interface VerticalSpan {
 
 // Neuer `scrollTop` eines Bereichs, damit `target` darin ganz zu sehen ist — so wenig wie möglich
 // verschoben (wie `block: 'nearest'`). `area` ist der sichtbare Ausschnitt, beide in
-// Viewport-Koordinaten; `padding` hält Abstand zum Rand. Passt das Ziel nicht ganz hinein, steht sein
-// Anfang oben.
+// Viewport-Koordinaten; `padding` hält Abstand zum Rand, `paddingBottom` unten, wenn er abweicht (oben klebt etwa ein
+// Hinweis). Passt das Ziel nicht ganz hinein, steht sein Anfang oben.
 export function nearestScrollTop(
   scrollTop: number,
   area: VerticalSpan,
   target: VerticalSpan,
   padding = 0,
+  paddingBottom = padding,
 ): number {
   const top = area.top + padding;
-  const bottom = area.bottom - padding;
+  const bottom = area.bottom - paddingBottom;
   if (target.top < top || target.bottom - target.top > bottom - top) {
     return scrollTop - (top - target.top);
   }
@@ -75,12 +76,62 @@ export function revealInOwnArea(element: Element, within: Element): void {
   if (area === null) return;
   const box = area.getBoundingClientRect();
   const clipTop = box.top + area.clientTop;
-  const padding = Number.parseFloat(getComputedStyle(area).scrollPaddingTop);
+  const style = getComputedStyle(area);
+  const lengthOf = (value: string): number => {
+    const parsed = Number.parseFloat(value);
+    return Number.isNaN(parsed) ? 0 : parsed;
+  };
   const rect = element.getBoundingClientRect();
   area.scrollTop = nearestScrollTop(
     area.scrollTop,
     { top: clipTop, bottom: clipTop + area.clientHeight },
     { top: rect.top, bottom: rect.bottom },
-    Number.isNaN(padding) ? 0 : padding,
+    lengthOf(style.scrollPaddingTop),
+    lengthOf(style.scrollPaddingBottom),
   );
+}
+
+// Fokus auf ein Ziel im Zettel, das ganz zu sehen sein soll (WCAG 2.4.11), nicht nur als Streifen am Rand des
+// Positionsbereichs. Bei einem Knopf einer Kombi („Kombi lösen“ nach „Wählen“) erst der ganze Block mit Kopf und
+// Kombipreis, dann der Knopf: Ist der Block höher als der Bereich, bleibt so wenigstens der fokussierte Knopf ganz im
+// Bild. Wie `revealInOwnArea` rollt nur der eigene Bereich, nie die Seite.
+//
+// Gesetzt wird der Fokus, bevor die Antwort des Servers da ist; danach ändert sich die Höhe im Zettel noch
+// (Vorschlagszeile weg, Kombipreis da, Hinweis oben). Darum wird bei jeder Größenänderung des Bereichs oder des Ziels
+// nachgerollt — nur für diesen einen Fokus: Es endet, sobald die Annahme selbst rollt, tippt oder eine Taste drückt,
+// der Fokus das Ziel verlässt oder ein neues Ziel kommt.
+let stopKeeping: (() => void) | null = null;
+
+const OWN_INPUT = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
+
+export function focusInOwnArea(element: HTMLElement, within: Element, block: Element | null): void {
+  stopKeeping?.();
+  element.focus();
+  const reveal = () => {
+    if (block?.isConnected === true) revealInOwnArea(block, within);
+    revealInOwnArea(element, within);
+  };
+  reveal();
+  if (typeof ResizeObserver === 'undefined') return;
+  const observer = new ResizeObserver(() => {
+    if (!element.isConnected || document.activeElement !== element) stop();
+    else reveal();
+  });
+  const stop = () => {
+    observer.disconnect();
+    for (const type of OWN_INPUT) within.removeEventListener(type, stop, true);
+    element.removeEventListener('blur', stop);
+    if (stopKeeping === stop) stopKeeping = null;
+  };
+  for (const type of OWN_INPUT)
+    within.addEventListener(type, stop, { capture: true, passive: true });
+  element.addEventListener('blur', stop);
+  const area = element.closest('.ticket__rest');
+  for (const target of [area, block, element]) if (target !== null) observer.observe(target);
+  stopKeeping = stop;
+}
+
+// Beim Verlassen der Seite: kein Nachrollen mehr, Beobachter und Zuhörer weg.
+export function stopKeepingInView(): void {
+  stopKeeping?.();
 }

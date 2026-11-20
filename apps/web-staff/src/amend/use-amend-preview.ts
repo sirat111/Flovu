@@ -6,14 +6,16 @@ import { amendPreviewContextOf, type AmendTicket } from './amend-ticket';
 // Vorschau zum Zettel einer Änderung: dieselbe wie auf „Neue Bestellung“, nur sagt der Body dem Server zusätzlich,
 // welche Positionen unberührt sind (ADR 0022). Er rechnet sie aus der eingefrorenen Zeile der Bestellung statt aus
 // der Karte, genau wie beim Speichern; ein Gericht, das inzwischen aus ist, sperrt so nur noch neue und geänderte
-// Positionen. Beträge kommen weiter nur vom Server (Regel 5).
+// Positionen. Ändert sich nur, was übernommen ist (etwa eine Notiz an einem Teil einer übernommenen Kombi), wird
+// ebenso neu gefragt. `sumKey`: Stand von Zettel und Übernahme zusammen, damit auch eine solche neue Summe angesagt
+// wird; eine Kombi-Wahl prüft weiter gegen `versionKey`. Beträge kommen weiter nur vom Server (Regel 5).
 export function useAmendPreview(
   api: NewOrderApi,
   ticket: AmendTicket,
   onSessionExpired: () => void,
   delayMs: number | undefined,
   offline: boolean,
-): OrderPreview {
+): OrderPreview & { readonly sumKey: string } {
   const context = amendPreviewContextOf(ticket);
   const contextKey = context === null ? '' : JSON.stringify(context);
   const amendApi = useMemo<NewOrderApi>(
@@ -25,7 +27,7 @@ export function useAmendPreview(
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [api, contextKey],
   );
-  return useOrderPreview(
+  const preview = useOrderPreview(
     amendApi,
     ticket.draft,
     onSessionExpired,
@@ -33,5 +35,7 @@ export function useAmendPreview(
     undefined,
     undefined,
     offline,
+    contextKey,
   );
+  return { ...preview, sumKey: `${preview.versionKey}|${contextKey}` };
 }
