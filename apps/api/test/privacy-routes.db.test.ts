@@ -220,6 +220,11 @@ describe('privacy routes', () => {
           actor: 'system',
         }),
         await erase(app, owner, { scope: 'order', order_id: 'Testkundin' }),
+        await erase(app, owner, {
+          scope: 'expired_entry',
+          customer_id: randomUUID(),
+          expired_before: '2026-10-06T10:00:00.000Z',
+        }),
       ];
       for (const res of invalid) {
         expect(res.statusCode).toBe(400);

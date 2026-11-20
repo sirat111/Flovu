@@ -9,6 +9,7 @@ import { createOwnerLogApi, type OwnerLogApi } from './api/owner-log';
 import { createOwnerOrderApi, type OwnerOrderApi } from './api/owner-order';
 import { createOwnerStaffApi, type OwnerStaffApi } from './api/owner-staff';
 import { createOwnerCustomerDataApi, type OwnerCustomerDataApi } from './api/owner-customer-data';
+import { createOwnerRetentionApi, type OwnerRetentionApi } from './api/owner-retention';
 import { createOwnerMenuApi, type OwnerMenuApi } from './api/owner-menu';
 import { createOwnerOffersApi, type OwnerOffersApi } from './api/owner-offers';
 import { createOwnerZonesApi, type OwnerZonesApi } from './api/owner-zones';
@@ -340,6 +341,8 @@ export interface AppProps {
   readonly ownerLogApi?: OwnerLogApi;
   // Auskunft und Löschung von Kundendaten.
   readonly ownerCustomerDataApi?: OwnerCustomerDataApi;
+  // Löschfristen des Restaurants.
+  readonly ownerRetentionApi?: OwnerRetentionApi;
   // Lese-Ansicht einer Bestellung aus dem Protokoll.
   readonly ownerOrderApi?: OwnerOrderApi;
   // Uhr der sichtbaren PIN-Sperre.
@@ -392,6 +395,11 @@ const defaultOwnerHoursApi = createOwnerHoursApi(fetch, DEFAULT_TIMEOUT_MS, defa
 const defaultOwnerStaffApi = createOwnerStaffApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 const defaultOwnerLogApi = createOwnerLogApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 const defaultOwnerCustomerDataApi = createOwnerCustomerDataApi(
+  fetch,
+  DEFAULT_TIMEOUT_MS,
+  defaultTransport,
+);
+const defaultOwnerRetentionApi = createOwnerRetentionApi(
   fetch,
   DEFAULT_TIMEOUT_MS,
   defaultTransport,
@@ -479,6 +487,7 @@ function ownerAreaApis(
     | 'ownerStaffApi'
     | 'ownerLogApi'
     | 'ownerCustomerDataApi'
+    | 'ownerRetentionApi'
     | 'ownerOrderApi'
   >,
 ) {
@@ -492,6 +501,7 @@ function ownerAreaApis(
     staffApi: props.ownerStaffApi ?? defaultOwnerStaffApi,
     logApi: props.ownerLogApi ?? defaultOwnerLogApi,
     customerDataApi: props.ownerCustomerDataApi ?? defaultOwnerCustomerDataApi,
+    retentionApi: props.ownerRetentionApi ?? defaultOwnerRetentionApi,
     orderApi: props.ownerOrderApi ?? defaultOwnerOrderApi,
   };
 }

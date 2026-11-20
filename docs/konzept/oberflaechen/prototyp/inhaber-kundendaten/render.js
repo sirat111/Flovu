@@ -392,9 +392,9 @@
       title: customer ? 'Frist für den Kundeneintrag' : 'Frist für Kundendaten in Bestellungen',
       sub: 'Vorläufig, Angabe des Anwalts.',
       body: `
-        ${O.field({ id: 'f-months', bind: 'months', label: 'Monate', value: f.months, inputmode: 'numeric', maxlength: 2, hint: `1 bis ${MAX_MONTHS}. Länger geht nicht: Das ist die Höchstdauer laut Anwalt.`, error: f.error })}
+        ${O.field({ id: 'f-months', bind: 'months', label: 'Monate', value: f.months, inputmode: 'numeric', maxlength: 2, hint: `1 bis ${MAX_MONTHS}. Länger geht nicht: Das ist die vorläufige Höchstdauer laut Anwalt.`, error: f.error })}
         <p class="panel__hint">${customer ? 'Gezählt ab der letzten Bestellung.' : 'Gezählt ab dem Tag der Bestellung.'}</p>
-        <p class="panel__hint">Wird die Frist kürzer, löscht der nächste Lauf alles, was dann älter ist.</p>`,
+        <p class="panel__hint">Wird die Frist kürzer, löscht der nächste Lauf alles, was dann älter ist${customer ? '' : ', außer bei noch offenen Bestellungen'}.</p>`,
       actions: O.btn({ label: 'Speichern', act: 'fristsave', kind: 'primary', big: true, why: why() }),
     });
   };

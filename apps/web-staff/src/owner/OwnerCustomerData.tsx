@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type RefObject } from 'react';
+import type { RetentionSettings } from '@fluvo/schemas';
 import type { OwnerCustomerDataApi } from '../api/owner-customer-data';
+import type { OwnerRetentionApi } from '../api/owner-retention';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { BackIcon } from '../icons';
 import { withoutReload } from '../link-click';
@@ -15,10 +17,18 @@ import {
   SearchPanel,
 } from './CustomerDataPanels';
 import { EraseSheets } from './CustomerDataSheets';
+import {
+  RETENTION_KEY,
+  RetentionPanel,
+  RetentionSheet,
+  type RetentionWhich,
+  savedText,
+} from './CustomerRetention';
 import { exportFileName, exportText, saveFileInBrowser } from './customer-data-text';
 import type { StaffSheetCommon } from './StaffSheets';
 import { useCustomerErase } from './use-customer-erase';
 import { useCustomerSearch } from './use-customer-search';
+import { useRetention } from './use-retention';
 import './owner.css';
 import './owner-staff.css';
 import './owner-customers.css';
@@ -26,16 +36,18 @@ import './owner-customers.css';
 // Kundendaten (Prototyp inhaber-kundendaten, ADR 0066): Auskunft und Löschung per Rufnummer oder Bestellnummer, nur
 // für den Inhaber. Der Suchbegriff lebt nur im Zustand dieser Seite — nicht in der Adresse, nicht im Verlauf, nicht im
 // Speicher — und geht als POST-Body an den Server. Die Auskunft zeigt nur Kundendaten und lässt sich als Datei
-// speichern; gelöscht wird erst nach einem Bestätigungsschritt. Die Löschfristen folgen mit ihrer Einstellung.
+// speichern; gelöscht wird erst nach einem Bestätigungsschritt. Darunter die beiden Löschfristen des Restaurants.
 
 const OFFLINE_WHY = 'Keine Verbindung: Ändern geht erst wieder mit Verbindung.';
 const DEGRADED_WHY = 'Server gestört: Ändern geht erst wieder, wenn der Server antwortet.';
 const SEARCH_OFFLINE_WHY = 'Keine Verbindung: Suchen geht erst wieder mit Verbindung.';
 const SEARCH_DEGRADED_WHY = 'Server gestört: Suchen geht erst wieder, wenn der Server antwortet.';
 const SEARCH_BUSY_WHY = 'Die Suche läuft noch.';
-const BUSY_WHY = 'Wird gerade gelöscht.';
+const BUSY_WHY = 'Es läuft gerade eine Änderung.';
 
-type Sheet = { readonly kind: 'eraseAll' | 'eraseEntry'; readonly back: string };
+type Sheet =
+  | { readonly kind: 'eraseAll' | 'eraseEntry'; readonly back: string }
+  | { readonly kind: 'retention'; readonly which: RetentionWhich; readonly back: string };
 
 interface Said {
   readonly id: number;
@@ -44,6 +56,8 @@ interface Said {
 
 export interface OwnerCustomerDataProps {
   readonly api: OwnerCustomerDataApi;
+  // Löschfristen des Restaurants.
+  readonly retentionApi: OwnerRetentionApi;
   readonly connection: ConnectionStatus;
   readonly timezone: string;
   // Steht in der Datei der Auskunft.
@@ -102,8 +116,62 @@ function LiveRegions({
   );
 }
 
+// Was jedes Blatt der Seite teilt: Sperrgrund, laufende Änderung, Ansage und Schließen (nicht mitten in einer Änderung).
+function sheetCommonOf({
+  why,
+  busy,
+  toast,
+  say,
+  close,
+}: {
+  readonly why: string | null;
+  readonly busy: boolean;
+  readonly toast: Said | null;
+  readonly say: (text: string) => void;
+  readonly close: () => void;
+}): StaffSheetCommon {
+  return {
+    why: why ?? (busy ? BUSY_WHY : null),
+    busy,
+    said: toast,
+    onBlocked: say,
+    onClose: () => {
+      if (busy) say(BUSY_WHY);
+      else close();
+    },
+  };
+}
+
+function PageTitle({
+  headingRef,
+  onShowOverview,
+}: {
+  readonly headingRef: RefObject<HTMLHeadingElement | null>;
+  readonly onShowOverview: (() => void) | undefined;
+}) {
+  return (
+    <div className="page__title">
+      {onShowOverview === undefined ? null : (
+        <a
+          className="btn page__back"
+          href={pathForOwnerView('overview')}
+          onClick={withoutReload(onShowOverview)}
+        >
+          <BackIcon />
+          Übersicht
+        </a>
+      )}
+      <h1 ref={headingRef} tabIndex={-1}>
+        Kundendaten
+      </h1>
+      <p className="page__sub">Auskunft und Löschung · nur Inhaber</p>
+    </div>
+  );
+}
+
 export function OwnerCustomerData({
   api,
+  retentionApi,
   connection,
   timezone,
   restaurantName,
@@ -140,12 +208,14 @@ export function OwnerCustomerData({
     say,
   });
 
+  const retention = useRetention(retentionApi, onSessionExpired);
+  const busy = erase.busy || retention.busy;
   const blockedReason = whyOf(connection, OFFLINE_WHY, DEGRADED_WHY);
   const searchWhy =
     whyOf(connection, SEARCH_OFFLINE_WHY, SEARCH_DEGRADED_WHY) ??
     (result.kind === 'loading' ? SEARCH_BUSY_WHY : null);
 
-  useWorkHold(sheet !== null || erase.busy);
+  useWorkHold(sheet !== null || busy);
 
   useEffect(() => {
     headingRef.current?.focus();
@@ -171,36 +241,21 @@ export function OwnerCustomerData({
     say(`Datei ${name} gespeichert.`);
   };
 
-  const common: StaffSheetCommon = {
-    why: blockedReason ?? (erase.busy ? BUSY_WHY : null),
-    busy: erase.busy,
-    said: toast,
-    onBlocked: say,
-    onClose: () => {
-      if (erase.busy) say(BUSY_WHY);
-      else closeSheet();
-    },
+  const saveRetention = async (next: RetentionSettings) => {
+    const outcome = await retention.save(next);
+    if (outcome?.status === 'ok' && sheet?.kind === 'retention') {
+      closeSheet();
+      say(savedText(sheet.which, next));
+    }
+    return outcome;
   };
+
+  const common = sheetCommonOf({ why: blockedReason, busy, toast, say, close: closeSheet });
 
   return (
     <div className="owner-page owner-staff owner-customers" ref={rootRef}>
       <main className="page" inert={sheetOpen}>
-        <div className="page__title">
-          {onShowOverview === undefined ? null : (
-            <a
-              className="btn page__back"
-              href={pathForOwnerView('overview')}
-              onClick={withoutReload(onShowOverview)}
-            >
-              <BackIcon />
-              Übersicht
-            </a>
-          )}
-          <h1 ref={headingRef} tabIndex={-1}>
-            Kundendaten
-          </h1>
-          <p className="page__sub">Auskunft und Löschung · nur Inhaber</p>
-        </div>
+        <PageTitle headingRef={headingRef} onShowOverview={onShowOverview} />
         <PageNotes
           connection={connection}
           result={result}
@@ -236,8 +291,24 @@ export function OwnerCustomerData({
           onEraseAll={() => setSheet({ kind: 'eraseAll', back: ERASE_ALL_KEY })}
           onBlocked={say}
         />
+        <RetentionPanel
+          headingId={`${ids}-frist`}
+          state={retention.state}
+          why={blockedReason}
+          onChange={(which) => setSheet({ kind: 'retention', which, back: RETENTION_KEY[which] })}
+          onRetry={() => void retention.reload()}
+          onBlocked={say}
+        />
       </main>
-      {sheet === null || found === null ? null : (
+      {sheet?.kind === 'retention' && retention.state.kind === 'ready' ? (
+        <RetentionSheet
+          which={sheet.which}
+          settings={retention.state.settings}
+          common={common}
+          onSave={saveRetention}
+        />
+      ) : null}
+      {sheet === null || sheet.kind === 'retention' || found === null ? null : (
         <EraseSheets
           kind={sheet.kind}
           found={found}

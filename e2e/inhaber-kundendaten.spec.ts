@@ -7,9 +7,9 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 // Seite „Kundendaten“ im echten Browser gegen den echten Server (Prototyp inhaber-kundendaten, ADR 0066): Der Inhaber
 // sucht zu einer Rufnummer alles Gespeicherte, speichert die Auskunft als Datei und löscht nach dem Bestätigungsschritt;
 // danach ist nichts mehr gespeichert. Eine offene Bestellung wird nicht gelöscht. Per Bestellnummer wird genau eine
-// Bestellung gelöscht. Der Suchbegriff steht nie in einer Adresse und nicht im Browser-Speicher. Auf dem Pilot-Tablet
-// (1138 × 712), dazu axe hell und dunkel und kein waagerechter Überlauf. Testdaten aus `pnpm seed`. Keine festen
-// Wartezeiten.
+// Bestellung gelöscht. Eine Löschfrist wird erst nach einer Rückfrage kürzer. Der Suchbegriff steht nie in einer
+// Adresse und nicht im Browser-Speicher. Auf dem Pilot-Tablet (1138 × 712), dazu axe hell und dunkel und kein
+// waagerechter Überlauf. Testdaten aus `pnpm seed`. Keine festen Wartezeiten.
 
 test.use({ serviceWorkers: 'block' });
 
@@ -238,6 +238,37 @@ test.describe('Inhaberbereich: Kundendaten', () => {
       await expectNoAxeViolations(page);
     });
   }
+
+  test('verkürzt eine Löschfrist erst nach der Rückfrage; der Wert gilt auch nach dem Neuladen', async ({
+    page,
+  }) => {
+    await openCustomerData(page, seed);
+    const periods = page.getByRole('region', { name: 'Löschfristen' });
+    await expect(periods.getByText('24 Monate nach der letzten Bestellung')).toBeVisible();
+    await periods.getByRole('button', { name: /Frist Kundeneintrag/ }).click();
+    const edit = page.getByRole('dialog', { name: 'Frist für den Kundeneintrag' });
+    await expect(edit.getByLabel('Monate')).toHaveValue('24');
+    await edit.getByLabel('Monate').fill('12');
+    await edit.getByRole('button', { name: 'Speichern' }).click();
+
+    const confirm = page.getByRole('dialog', { name: 'Frist verkürzen?' });
+    await expect(confirm).toContainText('von 24 auf 12 Monate');
+    await expect(confirm).toContainText('nächste tägliche Lauf');
+    await expect(confirm.getByText('Lässt sich nicht rückgängig machen.')).toBeVisible();
+    await expectNoAxeViolations(page);
+    await confirm.getByRole('button', { name: 'Frist verkürzen' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(periods.getByText('12 Monate nach der letzten Bestellung')).toBeVisible();
+    await expect(periods.getByRole('button', { name: /Frist Kundeneintrag/ })).toBeFocused();
+
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Kundendaten', level: 1 })).toBeVisible();
+    await expect(
+      page
+        .getByRole('region', { name: 'Löschfristen' })
+        .getByText('12 Monate nach der letzten Bestellung'),
+    ).toBeVisible();
+  });
 
   test('läuft ohne waagerechten Überlauf von 360 bis 1280 px', async ({ page }) => {
     await openCustomerData(page, seed);

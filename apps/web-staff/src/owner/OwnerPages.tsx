@@ -1,6 +1,7 @@
 import type { SessionInfo } from '@fluvo/schemas';
 import type { OwnerClosingApi } from '../api/owner-closing';
 import type { OwnerCustomerDataApi } from '../api/owner-customer-data';
+import type { OwnerRetentionApi } from '../api/owner-retention';
 import type { OwnerDayApi } from '../api/owner-day';
 import type { OwnerHoursApi } from '../api/owner-hours';
 import type { OwnerLogApi } from '../api/owner-log';
@@ -44,6 +45,7 @@ export interface OwnerPagesProps {
   readonly staffApi: OwnerStaffApi;
   readonly logApi: OwnerLogApi;
   readonly customerDataApi: OwnerCustomerDataApi;
+  readonly retentionApi: OwnerRetentionApi;
   readonly orderApi: OwnerOrderApi;
   // Gezeigte Bestellung der Lese-Ansicht; `null`, solange keine offen ist.
   readonly orderId: string | null;
@@ -81,6 +83,7 @@ export function OwnerPages({
   staffApi,
   logApi,
   customerDataApi,
+  retentionApi,
   orderApi,
   orderId,
   orderBackTo,
@@ -176,6 +179,7 @@ export function OwnerPages({
       return (
         <OwnerCustomerData
           api={customerDataApi}
+          retentionApi={retentionApi}
           restaurantName={session.restaurant.name}
           {...settings}
         />

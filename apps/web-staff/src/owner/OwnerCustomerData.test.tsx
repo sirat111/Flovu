@@ -7,6 +7,7 @@ import type {
   EraseCustomerDataBody,
 } from '@fluvo/schemas';
 import type { EraseOutcome, OwnerCustomerDataApi, SearchOutcome } from '../api/owner-customer-data';
+import type { OwnerRetentionApi } from '../api/owner-retention';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { createWorkHolds, WorkHoldsProvider } from '../pwa/work-holds';
 import { OwnerCustomerData } from './OwnerCustomerData';
@@ -95,6 +96,15 @@ function fakeApi(options: FakeOptions = {}) {
   return { api, calls };
 }
 
+const retentionApi: OwnerRetentionApi = {
+  read: () =>
+    Promise.resolve({
+      status: 'ok',
+      settings: { customer_entry_months: 24, order_customer_data_months: 24 },
+    }),
+  save: () => Promise.resolve({ status: 'ok', changed: true }),
+};
+
 function renderPage(
   api: OwnerCustomerDataApi,
   extra: {
@@ -108,6 +118,7 @@ function renderPage(
     <WorkHoldsProvider value={createWorkHolds()}>
       <OwnerCustomerData
         api={api}
+        retentionApi={retentionApi}
         connection={extra.connection ?? 'online'}
         timezone={TZ}
         restaurantName="Pizzeria Beispiel (erfunden)"
@@ -423,6 +434,7 @@ describe('OwnerCustomerData', () => {
       <WorkHoldsProvider value={createWorkHolds()}>
         <OwnerCustomerData
           api={api}
+          retentionApi={retentionApi}
           connection="offline"
           timezone={TZ}
           restaurantName="Pizzeria Beispiel (erfunden)"

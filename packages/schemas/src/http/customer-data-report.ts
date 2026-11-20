@@ -68,7 +68,8 @@ export const CustomerDataReportSchema = z
   .strict();
 export type CustomerDataReport = z.infer<typeof CustomerDataReportSchema>;
 
-// POST /privacy/erase: dieselben drei Wege wie der Kern, der Akteur kommt aus der Sitzung.
+// POST /privacy/erase: die drei Wege von Hand, der Akteur kommt aus der Sitzung. Der Weg der Loeschfrist
+// (`expired_entry`) gehoert dem taeglichen Lauf und ist hier kein Body.
 const [eraseEntry, eraseAll, eraseOrder] = EraseCustomerDataInputSchema.options;
 export const EraseCustomerDataBodySchema = z.discriminatedUnion('scope', [
   eraseEntry.omit({ actor: true }).strict(),
