@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PipelineResult } from '../src/pipeline.ts';
 import type { SelfCheck } from '../src/database/source.ts';
-import { runOnce, serve, startupCheck, type ServiceDeps } from '../src/service.ts';
+import { registerLoop, runOnce, serve, startupCheck, type ServiceDeps } from '../src/service.ts';
 import type { StorageCheck } from '../src/storage/storage.ts';
 import {
   PIPELINE_OK,
@@ -251,7 +251,74 @@ describe('runOnce', () => {
   });
 });
 
+// Der Schieber des Löschregisters läuft im selben Zeitplan (ADR 0066 Abschnitt 7: jede Minute),
+// neben der Sicherung und unabhängig von ihr: Ein Lauf, der scheitert, hält weder die Sicherung noch den nächsten an.
+describe('registerLoop', () => {
+  it('ticks, sleeps one interval and ticks again until aborted, also after a crash', async () => {
+    const controller = new AbortController();
+    const ticks: number[] = [];
+    const sleeps: number[] = [];
+    const log = recordingLog();
+    await registerLoop(
+      {
+        intervalMs: 60_000,
+        tick: async () => {
+          ticks.push(ticks.length);
+          if (ticks.length === 2) throw new Error('unexpected');
+          if (ticks.length === 3) controller.abort();
+        },
+      },
+      {
+        sleep: async (ms) => {
+          sleeps.push(ms);
+        },
+        log: log.log,
+      },
+      controller.signal,
+    );
+    expect(ticks).toHaveLength(3);
+    expect(sleeps).toEqual([60_000, 60_000]);
+    expect(log.events()).toContain('register_run_crashed');
+  });
+});
+
 describe('serve', () => {
+  it('runs the register pusher next to the backup schedule', async () => {
+    const h = harness({ stopWhen: (v) => v.sleeps >= 4 });
+    let ticks = 0;
+    const deps: ServiceDeps = {
+      ...h.deps,
+      register: {
+        intervalMs: 60_000,
+        tick: async () => {
+          ticks += 1;
+        },
+      },
+    };
+    expect(await serve(deps, h.signal)).toBe(0);
+    expect(ticks).toBeGreaterThanOrEqual(1);
+    expect(h.sleeps).toContain(60_000);
+    // Beide Schleifen stellen dieselbe Ersatz-Uhr vor; es zählt, dass die Sicherung trotzdem genau einmal lief.
+    expect(h.runs).toHaveLength(1);
+    expect(h.guardTripped()).toBe(false);
+  });
+
+  it('starts no register pusher when the startup check fails', async () => {
+    const h = harness({ selfCheck: { ok: false, problems: ['superuser'] } });
+    let ticks = 0;
+    const deps: ServiceDeps = {
+      ...h.deps,
+      register: {
+        intervalMs: 60_000,
+        tick: async () => {
+          ticks += 1;
+        },
+      },
+    };
+    expect(await serve(deps, h.signal)).toBe(1);
+    expect(ticks).toBe(0);
+  });
+
   it('runs at once when there is no backup yet and returns 0 when aborted', async () => {
     const h = harness({ stopWhen: (v) => v.sleeps >= 1 });
     expect(await serve(h.deps, h.signal)).toBe(0);
