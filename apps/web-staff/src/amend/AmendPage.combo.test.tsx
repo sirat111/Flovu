@@ -739,7 +739,7 @@ describe('Bestellung ändern: nach dem Auflösen', () => {
     expect(area?.firstElementChild).toBe(droppedNotice(ticket));
   });
 
-  it('rollt die Position mit dem Fokus unter den oben klebenden Hinweis, nicht dahinter', async () => {
+  it('rollt die Position mit dem Fokus ganz ins Bild; der mitrollende Hinweis darf dabei hinaus', async () => {
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
       this: HTMLElement,
     ) {
@@ -749,16 +749,16 @@ describe('Bestellung ändern: nach dem Auflösen', () => {
     const ticket = await opened();
     const area = ticket.querySelector<HTMLElement>('.ticket__rest');
     if (area === null) throw new Error('test: kein Positionsbereich');
-    // Die Salami steht schon oben im sichtbaren Ausschnitt, wo nachher der Hinweis klebt.
+    // Die Salami steht schon ganz oben im sichtbaren Ausschnitt.
     const stage = stageTicketArea(area, { '[data-edit-line-id="p1"]': [320, 89] });
     area.scrollTop = 200;
 
     await noteOnSalami(ticket);
     await waitFor(() => expect(focused()).toBe(salamiPart(ticket)));
 
-    const box = salamiPart(ticket).getBoundingClientRect();
-    expect(box.top).toBeGreaterThanOrEqual(100 + 100);
+    expect(area.style.scrollPaddingTop).toBe('');
     expect(stage.inView(salamiPart(ticket))).toBe(true);
+    expect(stage.scrollTop()).toBe(200);
   });
 
   it('hält die Position mit dem Fokus im Bild, auch wenn sich danach der Zettel in der Höhe ändert', async () => {

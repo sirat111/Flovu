@@ -2022,7 +2022,7 @@ html {
   .app-shell--fixed-height .new-order .ticket__rest {
     min-height: calc(2 * (var(--target-compact) + 2 * var(--space-2)) + 2 * var(--space-2));
   }
-  /* Klebt oben im Positionsbereich der Hinweis auf eine aufgelöste Kombi, gilt als Untergrenze eine ganze Position
+  /* Steht im Positionsbereich der Hinweis auf eine aufgelöste Kombi, gilt als Untergrenze eine ganze Position
      samt Notiz-Zeile statt zwei Positionen: Der Fuß (Vorschlagszeile, Summe, Knöpfe) fällt nie aus Karte oder
      Fenster, der Bereich schrumpft. Name in einer Zeile (--text-md), Notiz (--text-sm), Innenabstand der Zeile und
      des Bereichs. Der Hinweis bleibt stehen, bis neu gewählt oder gespeichert wird. */
@@ -2639,16 +2639,9 @@ html {
 .combo-notice {
   padding: var(--space-3) var(--space-4);
 }
-/* Bei fester Höhe klebt der Hinweis oben im Positionsbereich (`.ticket__rest`), statt dem Fuß festen Platz über der
-   Liste zu nehmen; die Positionen rollen unter ihm durch (eigene Fläche, darüber gestapelt). Den Abstand für Fokus und
-   Nachrollen setzt `OrderTicket` als `scroll-padding-top`. Ohne feste Höhe (Hochformat) rollt er mit der Seite. */
-@media (width > 1100px) and (height > 520px) {
-  .app-shell--fixed-height .new-order .ticket__rest > .combo-notice {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    margin-bottom: var(--space-3);
-  }
+/* Im Positionsbereich steht der Hinweis als Erstes und rollt mit den Positionen (kein fester Platz über der Liste). */
+.ticket__rest > .combo-notice {
+  margin-bottom: var(--space-3);
 }
 @media (forced-colors: active) {
   .combo,
