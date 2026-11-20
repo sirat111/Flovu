@@ -175,6 +175,18 @@ export function fakeApi(...reads: GetOffersResult[]): Api {
     removeHoliday: vi.fn<OwnerOffersApi['removeHoliday']>(() =>
       Promise.resolve({ status: 'ok', changed: true }),
     ),
+    getCombos: vi.fn<OwnerOffersApi['getCombos']>(() =>
+      Promise.resolve({ status: 'ok', combos: { combos: [], unreadable: [] } }),
+    ),
+    createCombo: vi.fn<OwnerOffersApi['createCombo']>(() =>
+      Promise.resolve({ status: 'ok', offerId: NEW_OFFER }),
+    ),
+    updateCombo: vi.fn<OwnerOffersApi['updateCombo']>(() =>
+      Promise.resolve({ status: 'ok', changed: true }),
+    ),
+    comboToppings: vi.fn<OwnerOffersApi['comboToppings']>(() =>
+      Promise.resolve({ status: 'ok', toppings: [] }),
+    ),
   };
   return api;
 }

@@ -12,10 +12,23 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2);
 }
-/* Nicht gewählt wie im Prototyp auf eigener Fläche: Auf der Fläche des Blatts hätte die Kachel sonst keine Grenze. */
+/* Nicht gewählt wie im Prototyp auf eigener Fläche: Auf der Fläche des Blatts hätte die Kachel sonst keine Grenze. Im
+   schmalen Blatt kleiner als die Kacheln der Bereichswahl (styles.css): Abstände, Symbol und Name wie im Prototyp
+   (shared/inhaber.css, „Auswahl als Kachel“), der Name in Textgröße, damit kein Wort umbricht. */
 .offer-sheet .choice {
+  gap: var(--space-2);
   min-height: var(--target-big);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
   background: var(--color-surface-2);
+}
+.offer-sheet .choice__ic .icon {
+  width: 28px;
+  height: 28px;
+}
+.offer-sheet .choice__text b {
+  font-size: inherit;
+  line-height: inherit;
 }
 .offer-sheet .choice:not([aria-checked='true']):hover {
   background: var(--color-surface-3);

@@ -19,6 +19,9 @@ import {
 import { withoutReload } from '../link-click';
 import { formatBusinessDay, formatClock } from '../orders/format';
 import { pathForOwnerOrder, pathForOwnerView } from '../view-url';
+import { useBlockedNotice } from './blocked-notice';
+import { pushSaid, type Said } from './said';
+import { BlockedNoticeArea } from './BlockedNoticeArea';
 import {
   orderFocusKey,
   ownerLogDay,
@@ -116,7 +119,46 @@ function loadedText(count: number): string {
   return count === 1 ? '1 ältere Änderung geladen.' : `${count} ältere Änderungen geladen.`;
 }
 
-export function OwnerLog({
+// „Mehr laden“: gesperrt antippbar; den Grund sagt die Seite an, die Meldung unten zeigt ihn.
+function MoreButton({
+  blockedReason,
+  busy,
+  onPress,
+}: {
+  readonly blockedReason: string | null;
+  readonly busy: boolean;
+  readonly onPress: () => void;
+}) {
+  const notice = useBlockedNotice();
+  return (
+    <div>
+      <button
+        type="button"
+        className="btn"
+        aria-disabled={blockedReason !== null || busy ? true : undefined}
+        onClick={() => {
+          if (blockedReason !== null) notice(blockedReason);
+          onPress();
+        }}
+      >
+        Mehr laden
+        {blockedReason === null ? null : (
+          <span className="visually-hidden">. Gesperrt. {blockedReason}</span>
+        )}
+      </button>
+    </div>
+  );
+}
+
+export function OwnerLog(props: OwnerLogProps) {
+  return (
+    <BlockedNoticeArea>
+      <OwnerLogPage {...props} />
+    </BlockedNoticeArea>
+  );
+}
+
+function OwnerLogPage({
   api,
   connection,
   timezone,
@@ -138,7 +180,7 @@ export function OwnerLog({
   // Einmal nach dem ersten Stand: zurück auf die Zeile der Bestellung, aus der man kam.
   const returnFocusRef = useRef(returnToOrderId);
   const [moreBusy, setMoreBusy] = useState(false);
-  const [said, setSaid] = useState('');
+  const [said, setSaid] = useState<Said | null>(null);
   const retryFocusRef = useRef(false);
   // Gesetzt nach einem Bereichswechsel: Das Ergebnis wird angesagt, beim Öffnen nicht.
   const announceRef = useRef(false);
@@ -164,7 +206,7 @@ export function OwnerLog({
       if (result.status === 'ok') {
         if (announceRef.current) {
           announceRef.current = false;
-          setSaid(areaCountText(result.page.entries.length, choice));
+          pushSaid(setSaid, areaCountText(result.page.entries.length, choice));
         }
         setState({
           kind: 'ready',
@@ -226,11 +268,13 @@ export function OwnerLog({
     connection === 'offline' ? OFFLINE_WHY : connection === 'degraded' ? DEGRADED_WHY : null;
 
   const loadMore = async () => {
-    if (state.kind !== 'ready' || state.next === null || moreBusy) return;
+    if (state.kind !== 'ready' || state.next === null) return;
+    // Auch während des Ladens: Ist die Verbindung weg, hört der Inhaber, warum nichts geschieht.
     if (blockedReason !== null) {
-      setSaid(blockedReason);
+      pushSaid(setSaid, blockedReason);
       return;
     }
+    if (moreBusy) return;
     const seq = loadSeqRef.current;
     const shown = state;
     const before = state.next;
@@ -249,17 +293,17 @@ export function OwnerLog({
         entries: [...shown.entries, ...result.page.entries],
         next: result.page.next,
       });
-      setSaid(loadedText(result.page.entries.length));
+      pushSaid(setSaid, loadedText(result.page.entries.length));
     } else if (result.status === 'session_expired') {
       onSessionExpiredRef.current();
     } else {
-      setSaid('Ältere Änderungen laden gerade nicht. Bitte noch einmal versuchen.');
+      pushSaid(setSaid, 'Ältere Änderungen laden gerade nicht. Bitte noch einmal versuchen.');
     }
   };
 
   const chooseArea = (choice: AreaChoice) => {
     if (choice === area) return;
-    setSaid('');
+    setSaid(null);
     announceRef.current = true;
     setArea(choice);
     onAreaChange?.(choice);
@@ -406,22 +450,14 @@ export function OwnerLog({
                 </div>
               ))}
           {ready !== null && ready.next !== null ? (
-            <div>
-              <button
-                type="button"
-                className="btn"
-                aria-disabled={blockedReason !== null || moreBusy ? true : undefined}
-                onClick={() => void loadMore()}
-              >
-                Mehr laden
-                {blockedReason === null ? null : (
-                  <span className="visually-hidden">. Gesperrt. {blockedReason}</span>
-                )}
-              </button>
-            </div>
+            <MoreButton
+              blockedReason={blockedReason}
+              busy={moreBusy}
+              onPress={() => void loadMore()}
+            />
           ) : null}
           <p className="visually-hidden" role="status">
-            {said}
+            {said === null ? null : <span key={said.id}>{said.text}</span>}
           </p>
         </section>
       </main>

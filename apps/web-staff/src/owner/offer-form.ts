@@ -77,8 +77,8 @@ export function emptyForm(): OfferForm {
   };
 }
 
-// Je Gericht ein Eintrag; hat einer „jede Größe“, gilt das für das Gericht.
-export function chosenOf(offer: OwnerOffer): ChosenItem[] {
+// Je Gericht ein Eintrag; hat einer „jede Größe“, gilt das für das Gericht. Ebenso für einen Kombi-Bestandteil.
+export function chosenOf(offer: Pick<OwnerOffer, 'entries'>): ChosenItem[] {
   const byItem = new Map<string, (string | null)[]>();
   for (const entry of offer.entries.filter((e) => e.role === 'include')) {
     byItem.set(entry.item.id, [...(byItem.get(entry.item.id) ?? []), entry.size?.id ?? null]);
@@ -274,7 +274,8 @@ function entriesOf(items: readonly ChosenItem[]): Entry[] {
   );
 }
 
-function selectionOf(form: OfferForm): OfferSelection | null {
+// `null`, solange die Art oder die Kategorie fehlt.
+export function selectionOf(form: OfferForm): OfferSelection | null {
   if (form.mode === 'items') return { mode: 'items', items: entriesOf(form.items) };
   if (form.mode !== 'category' || form.categoryId === null) return null;
   const choice = categoryChoice(form);

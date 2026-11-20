@@ -5,9 +5,16 @@ import { ActButton, EVERY_TAP } from './ActButton';
 import { chooseMode, type OfferForm, type PickMode } from './offer-form';
 import type { PickMenu } from './offer-menu';
 import type { SheetControls } from './offer-sheet-controls';
-import { KEYS, MENU_FAILED, MENU_LOADING_WHY } from './offer-sheet-text';
+import {
+  KEYS,
+  MENU_FAILED,
+  MENU_LOADING_WHY,
+  OFFER_WORDING,
+  type PickWording,
+} from './offer-sheet-text';
 import { OfferCategoryPart } from './OfferCategoryPart';
 import { OfferItemsPart } from './OfferItemsPart';
+import { PickGroupTitle } from './PickGroupTitle';
 import { RadioChips } from './RadioChips';
 import type { OfferMenuState } from './use-offer-menu';
 
@@ -33,12 +40,22 @@ function hasOther(form: OfferForm, mode: PickMode): boolean {
   return form.categoryId !== null;
 }
 
-function ModeChooser({ c, form }: { readonly c: SheetControls; readonly form: OfferForm }) {
+function ModeChooser({
+  c,
+  form,
+  wording,
+}: {
+  readonly c: SheetControls;
+  readonly form: OfferForm;
+  readonly wording: PickWording;
+}) {
   const head = `${c.ids}-mode`;
   const error = form.errors.fields.mode;
   return (
     <div className="sheet__group">
-      <h3 id={head}>Was gehört dazu</h3>
+      <PickGroupTitle as={wording.heading} id={head}>
+        Was gehört dazu
+      </PickGroupTitle>
       <RadioChips
         labelledBy={error === undefined ? head : `${head} ${head}-err`}
         className="choices choices--2"
@@ -71,7 +88,7 @@ function ModeChooser({ c, form }: { readonly c: SheetControls; readonly form: Of
           {error}
         </p>
       )}
-      <p className="panel__hint">Nur beim Anlegen wählbar, danach fest.</p>
+      {wording.modeHint === null ? null : <p className="panel__hint">{wording.modeHint}</p>}
     </div>
   );
 }
@@ -123,10 +140,12 @@ export function OfferPick({
   itemNotes,
   menuState,
   onReloadMenu,
+  wording = OFFER_WORDING,
 }: {
   readonly c: SheetControls;
   readonly form: OfferForm;
   readonly base: OwnerOffer | null;
+  readonly wording?: PickWording;
   // Je Gericht der inzwischen anderswo gespeicherte Stand, wenn der Inhaber es anders geändert hat.
   readonly itemNotes: Readonly<Record<string, string>>;
   readonly menuState: OfferMenuState;
@@ -135,9 +154,16 @@ export function OfferPick({
   const menu = menuState.kind === 'ready' ? menuState.menu : null;
   const part =
     form.mode === 'category' ? (
-      <OfferCategoryPart c={c} form={form} base={base} menu={menu} />
+      <OfferCategoryPart c={c} form={form} base={base} menu={menu} wording={wording} />
     ) : form.mode === 'items' ? (
-      <OfferItemsPart c={c} form={form} base={base} menu={menu} notes={itemNotes} />
+      <OfferItemsPart
+        c={c}
+        form={form}
+        base={base}
+        menu={menu}
+        notes={itemNotes}
+        wording={wording}
+      />
     ) : null;
   const reload = async () => {
     const fresh = await onReloadMenu();
@@ -158,7 +184,7 @@ export function OfferPick({
           </p>
         </div>
       ) : menu === null ? null : (
-        <ModeChooser c={c} form={form} />
+        <ModeChooser c={c} form={form} wording={wording} />
       )}
       {base === null && menu === null ? null : part}
     </>

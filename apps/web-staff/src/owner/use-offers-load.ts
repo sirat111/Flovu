@@ -4,15 +4,17 @@ import type { OwnerOffersApi } from '../api/owner-offers';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { useOutageChanges } from '../connectivity/page-reload';
 
-// Laden der Seite „Angebote“ (`GET /offers`): beim Öffnen, auf Wunsch und bei jeder Rückkehr nach online. Die Gerichte,
-// für die ein Angebot nicht wirkt, nennt der Server mit Nummer und Namen; die Karte lädt die Seite nicht.
+// Laden der Seite „Angebote“ (`GET /offers`, die Kombis über `GET /offers/combos`): beim Öffnen, auf Wunsch und bei
+// jeder Rückkehr nach online. Die Gerichte, für die ein Angebot nicht wirkt, nennt der Server mit Nummer und Namen; die
+// Karte lädt die Seite nicht.
 
-export type OffersLoadState =
+// Stand einer Liste der Seite: Tagespreise (`GET /offers`) oder Kombis (`GET /offers/combos`).
+export type ListLoadState<D> =
   | { readonly kind: 'loading' }
   | { readonly kind: 'failed' }
   | {
       readonly kind: 'ready';
-      readonly data: OwnerOffersResponse;
+      readonly data: D;
       readonly loadedAt: Date;
       // Zählt jedes gelungene Laden: Ein Hinweis zu einem alten Stand erkennt daran, dass der Stand inzwischen frisch ist.
       readonly version: number;
@@ -20,12 +22,21 @@ export type OffersLoadState =
       readonly reloadFailed: boolean;
     };
 
+export type OffersLoadState = ListLoadState<OwnerOffersResponse>;
+
 // Wie das Laden ausging, das zuletzt angestoßen wurde. `ok` bringt den neuen Stand mit, damit der Aufrufer ohne
 // Umweg über das nächste Zeichnen weiß, was jetzt dasteht; `failed` nennt die Fassung, die stehen bleibt.
-export type ReloadOutcome =
-  | { readonly kind: 'ok'; readonly data: OwnerOffersResponse }
+export type ListReloadOutcome<D> =
+  | { readonly kind: 'ok'; readonly data: D }
   | { readonly kind: 'failed'; readonly shownVersion: number }
   | { readonly kind: 'session_expired' };
+
+export type ReloadOutcome = ListReloadOutcome<OwnerOffersResponse>;
+
+export type ListFetchResult<D> =
+  | { readonly status: 'ok'; readonly data: D }
+  | { readonly status: 'session_expired' }
+  | { readonly status: 'failed' };
 
 export interface OffersLoadInputs {
   readonly api: OwnerOffersApi;
@@ -34,21 +45,34 @@ export interface OffersLoadInputs {
   readonly onSessionExpired: () => void;
 }
 
-export interface OffersLoad {
-  readonly load: OffersLoadState;
-  readonly reload: () => Promise<ReloadOutcome>;
+export interface ListLoad<D> {
+  readonly load: ListLoadState<D>;
+  readonly reload: () => Promise<ListReloadOutcome<D>>;
 }
 
-export function useOffersLoad({
-  api,
+export type OffersLoad = ListLoad<OwnerOffersResponse>;
+
+export function useOffersLoad({ api, ...rest }: OffersLoadInputs): OffersLoad {
+  const fetchList = useCallback(async (): Promise<ListFetchResult<OwnerOffersResponse>> => {
+    const result = await api.getOffers();
+    return result.status === 'ok' ? { status: 'ok', data: result.offers } : result;
+  }, [api]);
+  return useListLoad({ fetchList, ...rest });
+}
+
+// `fetchList` bleibt zwischen zwei Zeichnungen dieselbe Funktion (useCallback), sonst lädt die Liste bei jedem Zeichnen.
+export function useListLoad<D>({
+  fetchList,
   connection,
   now,
   onSessionExpired,
-}: OffersLoadInputs): OffersLoad {
-  const [load, setLoad] = useState<OffersLoadState>({ kind: 'loading' });
+}: Omit<OffersLoadInputs, 'api'> & {
+  readonly fetchList: () => Promise<ListFetchResult<D>>;
+}): ListLoad<D> {
+  const [load, setLoad] = useState<ListLoadState<D>>({ kind: 'loading' });
   const loadSeqRef = useRef(0);
   const versionRef = useRef(0);
-  const latestRef = useRef<Promise<ReloadOutcome> | null>(null);
+  const latestRef = useRef<Promise<ListReloadOutcome<D>> | null>(null);
   const mountedRef = useRef(true);
   const nowRef = useRef(now);
   const onSessionExpiredRef = useRef(onSessionExpired);
@@ -68,11 +92,11 @@ export function useOffersLoad({
   // Antwort wird verworfen, auch ein Erfolg — scheitert die neueste, bleibt der ältere Stand stehen und ist als veraltet
   // gekennzeichnet. Wer auf eine überholte Anfrage wartet, bekommt den Ausgang der neuesten — sonst gäbe ein Schalten
   // seinen Knopf frei, bevor der Stand da ist.
-  const reload = useCallback((): Promise<ReloadOutcome> => {
+  const reload = useCallback((): Promise<ListReloadOutcome<D>> => {
     loadSeqRef.current += 1;
     const seq = loadSeqRef.current;
-    const run = (async (): Promise<ReloadOutcome> => {
-      const result = await api.getOffers();
+    const run = (async (): Promise<ListReloadOutcome<D>> => {
+      const result = await fetchList();
       if (seq !== loadSeqRef.current) {
         return (await latestRef.current) ?? { kind: 'failed', shownVersion: versionRef.current };
       }
@@ -82,13 +106,13 @@ export function useOffersLoad({
         if (mountedRef.current) {
           setLoad({
             kind: 'ready',
-            data: result.offers,
+            data: result.data,
             loadedAt: nowRef.current(),
             version,
             reloadFailed: false,
           });
         }
-        return { kind: 'ok', data: result.offers };
+        return { kind: 'ok', data: result.data };
       }
       if (result.status === 'session_expired') {
         if (mountedRef.current) onSessionExpiredRef.current();
@@ -103,7 +127,7 @@ export function useOffersLoad({
     })();
     latestRef.current = run;
     return run;
-  }, [api]);
+  }, [fetchList]);
 
   // Beim Öffnen und bei jeder Rückkehr nach online: Der Stand kann veraltet sein.
   useEffect(() => {
