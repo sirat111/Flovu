@@ -3,7 +3,8 @@
 // oder einzelne Gerichte mit jeder oder bestimmten Größen. Die Art der Auswahl, Kategorie und Größe stehen nach dem
 // Anlegen fest; Name, Preis, Tage, Bestellarten, Ausnahmen und Gerichte bleiben änderbar. Entfernen heißt archivieren.
 // Der Server rechnet den Preis; ein Angebot wirkt nur, wo es unter dem Kartenpreis liegt. Feiertage trägt der Inhaber
-// unter der Liste selbst ein (ADR 0065, Variante B); ein Angebot mit „Feiertag“ gilt dann zusätzlich an ihnen. Kombi nicht hier.
+// unter der Liste selbst ein (ADR 0065, Variante B); ein Angebot mit „Feiertag“ gilt dann zusätzlich an ihnen. Die Kombis
+// stehen in einem eigenen Abschnitt unter den Tagespreisen; ihre Teile liegen in kombi.js.
 (function () {
   const I = window.fluvoIcon;
   const O = window.fluvoOwner;
@@ -31,6 +32,22 @@
     ['feiertag-abgelehnt', 'Feiertag: gibt es schon'],
     ['feiertag-entfernen', 'Feiertag entfernen'],
     ['feiertag-senden', 'Feiertag wird eingetragen'],
+    ['kombi-laden', 'Kombis: laden'],
+    ['kombi-fehler', 'Kombis: Fehler beim Laden'],
+    ['kombi-leer', 'Kombis: leer'],
+    ['kombi-warnungen', 'Kombis: Warnungen'],
+    ['kombi-gespeichert', 'Kombis: gespeichert'],
+    ['kombi-neu', 'Kombi: neu'],
+    ['kombi-bestandteil', 'Kombi: Bestandteil offen'],
+    ['kombi-hinweise', 'Kombi: Hinweise'],
+    ['kombi-fehlt', 'Kombi: Angaben fehlen'],
+    ['kombi-abgelehnt', 'Kombi: vom Server abgelehnt'],
+    ['kombi-senden', 'Kombi: wird gespeichert'],
+    ['kombi-unklar', 'Kombi: unklarer Ausgang'],
+    ['kombi-unklar-aendern', 'Kombi: unklar beim Ändern'],
+    ['kombi-bearbeiten', 'Kombi: bearbeiten'],
+    ['kombi-offline', 'Kombi: offline'],
+    ['kombi-entfernen', 'Kombi: entfernen'],
   ];
   const s = O.preset ?? 'normal';
 
@@ -201,7 +218,7 @@
       return `<section class="panel" aria-labelledby="h-offers">${head('Tagespreise')}<p class="panel__hint">Noch nichts geladen. Oben „Erneut laden“ tippen.</p></section>`;
     if (!offers.length)
       return `<section class="panel" aria-labelledby="h-offers">
-        ${head('Noch keine Angebote')}
+        ${head('Noch keine Tagespreise')}
         <p>Ein Angebot setzt an bestimmten Tagen einen festen Preis je Gericht, zum Beispiel montags jede kleine Pizza für 6,00 €.</p>
         <p class="panel__hint">Annahme und KI rechnen ihn automatisch, wenn Tag und Bestellart passen. Es zählt der Tag, an dem das Essen rausgeht.</p>
       </section>`;
@@ -234,6 +251,9 @@
       </div>
       ${errorText(f, 'types')}
     </div>`;
+
+  // Kombis: eigener Abschnitt und eigenes Blatt; teilen Tage, Bestellarten und die Bausteine dieser Seite.
+  const K = window.fluvoComboPage({ s, ui, why, I, O, M, F, esc, chip, radios, errorText, labelled, pricesOf, itemLabel, daysGroup, typesGroup, TODAY_KEY, app: () => app });
 
   const searchBox = (f, label, hint) => `<div class="search">
       <label class="field__label" for="o-q">${esc(label)}</label>
@@ -507,13 +527,15 @@
   });
 
   const render = () => `
-    ${O.head({ title: 'Angebote', sub: 'Fester Preis je Gericht an bestimmten Tagen' })}
+    ${O.head({ title: 'Angebote', sub: 'Tagespreise, Kombis und Feiertage' })}
     <main class="page">
       ${notes()}
       ${listPanel()}
+      ${K.panel()}
       ${ui.error ? '' : holidayPanel()}
     </main>
-    ${ui.sheet?.kind === 'offer' ? offerSheet() : ''}`;
+    ${ui.sheet?.kind === 'offer' ? offerSheet() : ''}
+    ${ui.sheet?.kind === 'combo' ? K.sheet() : ''}`;
 
   // ---------- Prüfen und Speichern (im Produkt entscheidet der Server) ----------
   const validate = (f) => {
@@ -582,6 +604,7 @@
       }
       const f = ui.sheet;
       if (!f) return;
+      if (f.kind === 'combo') return K.onInput(key, value, input);
       f[key] = value;
       if (key === 'q' || key === 'price') {
         // Neu zeichnen ersetzt das Feld; der Cursor bleibt, wo er war.
@@ -779,8 +802,15 @@
         app.toast(`${next.name} gespeichert. Gilt ab der nächsten Bestellung. Angenommene Bestellungen behalten ihren Preis.`);
         return `edit-${id}`;
       },
+      ...K.acts,
     },
   });
+  // Vorführ-Zustände mit Meldung im Blatt: Fokus auf das Feld bzw. den Hinweis, eine Ansage.
+  const start = K.initialFocus();
+  if (start) {
+    document.querySelector(`[data-focus-key="${start.key}"]`)?.focus();
+    if (start.say) app.say(start.say);
+  }
 
   // Rückfrage beim Entfernen: „Zurück“, Schleier und Escape führen ins Formular zurück, nicht aus dem Blatt. Läuft in
   // der Einfangphase vor dem gemeinsamen Gerüst, das sonst das ganze Blatt schließt.

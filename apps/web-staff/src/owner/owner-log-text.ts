@@ -215,6 +215,19 @@ function offerLogText(change: OfferChange): string {
   }
 }
 
+type RetentionChange = Extract<OwnerLogChange, { readonly type: 'tenant.retention_changed' }>;
+
+// Eine geaenderte Loeschfrist (ADR 0066): je geaenderter Frist neue und alte Monate; eine unveraenderte fehlt.
+function retentionLogText(change: RetentionChange): string {
+  const months = (label: string, value: RetentionChange['customer_entry_months']): string[] =>
+    value === null ? [] : [`${label} ${value.to} statt ${value.from} Monate`];
+  const parts = [
+    ...months('Kundeneintrag', change.customer_entry_months),
+    ...months('Kundendaten in Bestellungen', change.order_customer_data_months),
+  ];
+  return `Löschfrist geändert: ${parts.join(', ')}`;
+}
+
 function isOfferChange(change: OwnerLogChange): change is OfferChange {
   return change.type.startsWith('menu_offer.');
 }
@@ -249,6 +262,7 @@ function orderLogText(
 export function ownerLogText(change: OwnerLogChange): string {
   if ('order' in change) return orderLogText(change);
   if (isOfferChange(change)) return offerLogText(change);
+  if (change.type === 'tenant.retention_changed') return retentionLogText(change);
   switch (change.type) {
     case 'menu_item.created':
       return `${change.item ?? GONE.item} neu auf der Karte`;

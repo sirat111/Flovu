@@ -78,6 +78,9 @@ const PAIRS = [
   ['color-info', 'color-surface-3', 3, 'Auswahl-Umriss Chip im Zonen-Blatt'],
   ['color-info', 'color-primary-soft', 3, 'Umriss der gewählten Auswahl-Kachel im Blatt „Angebot“'],
   ['color-ink-2', 'color-surface', 3, 'Rand nicht gewählter Chip (Inhaber-Bereich)'],
+  // Kombis im Inhaber-Bereich (Blatt „Kombi“, Liste „Angebote“)
+  ['color-info', 'color-surface-2', 3, 'Auswahl-Umriss gewählter Chip auf der Bestandteil-Karte (Blatt „Kombi“)'],
+  ['color-focus', 'color-attention-bg', 3, 'Fokus-Umriss auf der Hinweiszeile einer Kombi-Karte'],
   // Öffnungszeiten (Woche mit Balken, Zeile „heute“)
   ['color-ink-3', 'color-primary-soft', 3, 'Pfeil in der Zeile „heute“'],
   ['color-success', 'color-surface-3', 3, 'Öffnungszeit-Balken auf seiner Spur'],

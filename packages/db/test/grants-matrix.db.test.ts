@@ -191,9 +191,17 @@ const COLUMN_UPDATE: Record<
   },
   // Raster und Hervorhebung stellt nur der Inhaber um; die Laufzeitrolle liest sie heute nur (ADR 0019). Die
   // Abholzeit pflegt der Inhaber auf der Seite der Lieferzonen (Migration 0024), Adresse und Telefon fuer den Bon-Fuss
-  // im Profil.
+  // im Profil, die beiden Loeschfristen in Monaten (Migration 0049).
   tenants: {
-    updatable: ['pickup_time_minutes', 'street_line', 'postal_code', 'city', 'phone'],
+    updatable: [
+      'pickup_time_minutes',
+      'street_line',
+      'postal_code',
+      'city',
+      'phone',
+      'customer_entry_retention_months',
+      'order_customer_data_retention_months',
+    ],
     notUpdatable: [
       'id',
       'name',

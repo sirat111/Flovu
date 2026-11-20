@@ -359,6 +359,24 @@ export {
 export { findRememberedCustomerByPhone } from './find-remembered-customer.js';
 // Loeschweg fuer Personendaten: jede harte Loeschung samt Loeschregister und Ereignis
 export { eraseCustomerData, replayErasures } from './erase-customer-data.js';
+// Loeschfristen: Einstellung des Inhabers und taegliche Durchsicht (ADR 0066 Abschnitt 6).
+export {
+  readRetentionSettings,
+  setRetentionSettings,
+  type SetRetentionSettingsResult,
+} from './retention-settings.js';
+export {
+  CUSTOMER_ENTRY_RETENTION_TRIGGER,
+  type CustomerEntryRetentionTrigger,
+} from './retention-trigger.js';
+export {
+  retentionCutoff,
+  runRetentionPass,
+  RetentionPassError,
+  type RetentionPassDeps,
+  type RetentionPassSummary,
+  type RetentionTenantFailure,
+} from './retention-pass.js';
 // Verlauf einer Bestellung (Akteur nur als Art)
 export {
   readOrderHistory,

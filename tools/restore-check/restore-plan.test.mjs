@@ -255,7 +255,7 @@ describe('catalogueFindings', () => {
     orderEventsColumnPrivileges: '',
     tenantsPrivileges: 'SELECT',
     tenantsColumnPrivileges:
-      'city:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE',
+      'city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE',
     unsealedNames: [],
   };
 

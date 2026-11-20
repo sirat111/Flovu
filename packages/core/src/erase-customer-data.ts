@@ -17,10 +17,11 @@ import {
   type ReplayErasuresResult,
 } from '@fluvo/schemas';
 import type { Clock } from './deps.js';
+import { CUSTOMER_ENTRY_TRIGGER_AT } from './retention-trigger.js';
 import { assertRecorded, TENANT } from './sql-helpers.js';
 
 // Loeschweg fuer Personendaten (ADR 0066 Abschnitt 4 und Entscheidung vom 2026-11-19). Die eine Kern-Funktion fuer jede
-// harte Loeschung, von Hand wie spaeter vom Frist-Job: Sie entfernt nur Klasse a (ADR 0016) — Kundeneintrag,
+// harte Loeschung, von Hand wie von der Loeschfrist-Durchsicht (`retention-pass.ts`): Sie entfernt nur Klasse a (ADR 0016) — Kundeneintrag,
 // Kundendaten der Bestellung, Positionsnotizen aller Fassungen — und laesst den Beleg stehen. Im selben Schritt schreibt
 // sie je geloeschtem Ziel einen Eintrag ins Loeschregister (Abschnitt 7) und die Ereignisse: `customer_data.erased` je
 // Bestellung (daran erkennen die Lesewege „geloescht" statt „kaputt", Q84) und `consent.revoked` je Kundeneintrag. Alles
@@ -44,6 +45,23 @@ interface Plan {
 async function lockCustomer(tx: Tx, phoneKey: string): Promise<string | null> {
   const res = await tx.execute<IdRow>(sql`
     select id from customers where tenant_id = ${TENANT} and phone_key = ${phoneKey} for update
+  `);
+  return res.rows[0]?.id ?? null;
+}
+
+// Ein abgelaufener Kundeneintrag ueber seine Kennung (Loeschfrist), gesperrt wie oben. Die Frist steht in der
+// Bedingung: Wartet die Sperre auf eine gleichzeitige Bestellung, die den Eintrag auffrischt, prueft PostgreSQL die
+// Bedingung danach auf der neuen Zeile, und der Eintrag bleibt.
+async function lockExpiredCustomer(
+  tx: Tx,
+  customerId: string,
+  expiredBefore: Date,
+): Promise<string | null> {
+  const res = await tx.execute<IdRow>(sql`
+    select id from customers
+     where tenant_id = ${TENANT} and id = ${customerId}
+       and ${CUSTOMER_ENTRY_TRIGGER_AT} < ${expiredBefore}
+       for update
   `);
   return res.rows[0]?.id ?? null;
 }
@@ -81,6 +99,12 @@ async function lockOrder(tx: Tx, orderId: string): Promise<readonly OrderRow[]> 
 async function planOf(tx: Tx, input: EraseCustomerDataInput): Promise<Plan | null> {
   if (input.scope === 'order') {
     return { customerId: null, orders: await lockOrder(tx, input.order_id) };
+  }
+  if (input.scope === 'expired_entry') {
+    return {
+      customerId: await lockExpiredCustomer(tx, input.customer_id, input.expired_before),
+      orders: [],
+    };
   }
   const phoneKey = phoneKeyOf(input.phone);
   if (phoneKey === null) return null;

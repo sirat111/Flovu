@@ -99,6 +99,28 @@ export {
   ReplayErasuresResultSchema,
   type ReplayErasuresResult,
 } from './erase-customer-data.js';
+// Loeschfristen je Restaurant (ADR 0066 Abschnitt 6).
+export {
+  RETENTION_MONTHS_MIN,
+  RETENTION_MONTHS_MAX,
+  DEFAULT_RETENTION_MONTHS,
+  RetentionMonthsSchema,
+  RETENTION_SETTING_FIELDS,
+  RetentionSettingFieldSchema,
+  type RetentionSettingField,
+  RetentionSettingsSchema,
+  type RetentionSettings,
+  SetRetentionSettingsBodySchema,
+  type SetRetentionSettingsBody,
+  SetRetentionSettingsInputSchema,
+  type SetRetentionSettingsInput,
+  SetRetentionSettingsResponseSchema,
+  type SetRetentionSettingsResponse,
+  RetentionMonthsChangeSchema,
+  type RetentionMonthsChange,
+  TenantRetentionChangedPayloadSchema,
+  type TenantRetentionChangedPayload,
+} from './retention.js';
 export {
   EventDispatchStatusSchema,
   type EventDispatchStatus,
