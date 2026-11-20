@@ -118,11 +118,23 @@ jobs:
             echo "FLOVU_BACKUP_PASSWORD=$FLOVU_BACKUP_PASSWORD"
           } > .env
 
+      # Größe des Runners im Protokoll: Die Laufzeit hängt fast nur an Kernen und Speicher.
+      - name: Show runner size
+        run: |
+          nproc
+          free -m
+
       # ESLint mit Typinformationen über das ganze Repo braucht mehr als die Standardgrenze von Node
       # (rund 2 GB); ohne Anhebung bricht der Lauf mit „heap out of memory“ ab.
+      #
+      # Vitest startet von sich aus Kerne minus eins Arbeiter. Der Runner eines privaten Repos hat zwei
+      # Kerne, also lief jede Testdatei nacheinander in einem einzigen Arbeiter, und die Prüfung stieß an
+      # ihr Zeitlimit. Viele Tests warten auf PostgreSQL, Dateien oder Kindprozesse statt zu rechnen; drei
+      # Arbeiter füllen diese Wartezeit. Lokal gilt weiter die Vorgabe von Vitest.
       - name: pnpm check
         env:
           NODE_OPTIONS: --max-old-space-size=4096
+          VITEST_MAX_WORKERS: '3'
         run: pnpm check
 
       # Nur der Produktivpfad: Eine Lücke in einem Entwicklungswerkzeug erreicht keinen Kunden. Erst ab
