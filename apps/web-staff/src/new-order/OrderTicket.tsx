@@ -244,10 +244,12 @@ export function OrderTicket({
         </span>
       </div>
       {phone}
+      {/* Hinweis auf eine aufgelöste Kombi über den Positionen, nicht in ihrem Scrollbereich (Prototyp
+          kombiaufgeloest): Er bleibt ganz zu sehen und schiebt die Position mit dem Fokus nicht aus dem Bild. */}
+      {combos?.notice ?? null}
       {/* Baustein `.ticket__rest`: bei fester Höhe scrollen nur die Positionen in sich; Rufnummer,
           Hinweise und Fuß mit „Weiter“ stehen (styles.css). */}
       <div className="ticket__rest">
-        {combos?.notice ?? null}
         {lines.length === 0 ? (
           <p className="ticket__empty">
             {emptyText ?? 'Noch leer. Artikel per Nummer oder Name suchen und die Größe antippen.'}

@@ -1,6 +1,6 @@
 import { useEffect, type RefObject } from 'react';
 import type { DraftStep } from '../new-order/order-draft';
-import { focusInComboBlock } from '../new-order/reveal-line';
+import { focusInOwnArea, stopKeepingInView } from '../new-order/reveal-line';
 
 // Wohin der Fokus nach dem nächsten Zeichnen der Ansicht „Bestellung ändern“ geht.
 export type FocusTarget =
@@ -48,8 +48,7 @@ function focusInTicket(
 ): boolean {
   const element = root?.querySelector<HTMLElement>(selectorOf(target));
   if (root === null || element === null || element === undefined) return false;
-  if ('combo' in target) focusInComboBlock(element, root);
-  else element.focus();
+  focusInOwnArea(element, root, 'combo' in target ? element.closest('.cart__combo') : null);
   return true;
 }
 
@@ -78,4 +77,5 @@ export function useAmendFocus({
     else if ('tab' in target) tabRefs.current[target.tab]?.focus();
     else if (!focusInTicket(root, target)) ticketHeadingRef.current?.focus();
   });
+  useEffect(() => stopKeepingInView, []);
 }
