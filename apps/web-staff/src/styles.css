@@ -2022,12 +2022,15 @@ html {
   .app-shell--fixed-height .new-order .ticket__rest {
     min-height: calc(2 * (var(--target-compact) + 2 * var(--space-2)) + 2 * var(--space-2));
   }
-  /* Steht über den Positionen der Hinweis auf eine aufgelöste Kombi, gilt die Untergrenze für eine Position wie bis
-     760 px Höhe: Sonst schöbe der Hinweis Summe, „Änderung speichern“ bzw. „Weiter“ unter den Bildrand (1280 × 800).
-     Die Positionen scrollen dann in einem kleineren Bereich; der Hinweis bleibt stehen, bis neu gewählt oder
-     gespeichert wird. */
+  /* Steht über den Positionen der knappe Hinweis auf eine aufgelöste Kombi, gilt als Untergrenze eine ganze
+     Position samt Notiz-Zeile statt zwei Positionen: Sonst schöbe der Hinweis Summe, „Änderung speichern“ bzw.
+     „Weiter“ unter den Bildrand (1280 × 800). Name in einer Zeile (--text-md), Notiz (--text-sm), Innenabstand der Zeile
+     und des Bereichs. Der Hinweis bleibt stehen, bis neu gewählt oder gespeichert wird. */
   .app-shell--fixed-height .new-order .ticket:has(> .combo-notice) .ticket__rest {
-    min-height: calc((var(--target-compact) + 2 * var(--space-2)) + 2 * var(--space-2));
+    min-height: calc(
+      var(--text-md) * var(--leading-normal) + var(--text-sm) * var(--leading-normal) + 2 *
+        var(--space-2) + 2 * var(--space-2)
+    );
   }
 }
 @media (1100px < width < 1280px) and (height > 760px) {
@@ -2036,10 +2039,11 @@ html {
       2 * (4 * var(--space-2) + 2 * var(--text-md) * var(--leading-normal)) + 2 * var(--space-2)
     );
   }
-  /* Mit Hinweis auf eine aufgelöste Kombi eine Position mit Namen in zwei Zeilen (wie oben). */
+  /* Mit Hinweis auf eine aufgelöste Kombi eine Position mit Namen in zwei Zeilen und Notiz-Zeile (wie oben). */
   .app-shell--fixed-height .new-order .ticket:has(> .combo-notice) .ticket__rest {
     min-height: calc(
-      (4 * var(--space-2) + 2 * var(--text-md) * var(--leading-normal)) + 2 * var(--space-2)
+      (4 * var(--space-2) + 2 * var(--text-md) * var(--leading-normal)) + var(--text-sm) *
+        var(--leading-normal) + 2 * var(--space-2)
     );
   }
 }

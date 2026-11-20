@@ -498,7 +498,10 @@ describe('Bestellung ändern: berührtes Teil löst die Kombi auf', () => {
     expect(readable(ticket.textContent)).toContain(
       `Kombi ${DUO_NAME} aufgelöst, Preise nach Karte`,
     );
-    expect(readable(ticket.textContent)).toContain('Eine Position der Kombi wurde geändert.');
+    expect(seenText(droppedNotice(ticket))).toBe(`Kombi ${DUO_NAME} aufgelöst, Preise nach Karte`);
+    expect(readable(droppedNotice(ticket).textContent)).toContain(
+      'Eine Position der Kombi wurde geändert.',
+    );
     expect(status.heard()).toContain(`Kombi ${DUO_NAME} aufgelöst, Preise nach Karte.`);
     expect(focused()).toBe(salamiPart(ticket));
     status.stop();
@@ -547,7 +550,9 @@ describe('Bestellung ändern: berührtes Teil löst die Kombi auf', () => {
 
     await noteOnSalami(ticket);
     const pick = await within(ticket).findByRole('button', { name: `Wählen: Kombi ${DUO_NAME}` });
-    expect(readable(ticket.textContent)).toContain('Sie passt noch: über der Summe neu wählen.');
+    expect(
+      readable(within(ticket).getByRole('group', { name: 'Kombi-Vorschläge' }).textContent),
+    ).toContain('Nach dem Auflösen: hier neu wählen.');
     fireEvent.click(pick);
     const chosen = await within(ticket).findByRole('group', { name: `Kombi ${DUO_NAME}` });
     expect(readable(chosen.textContent)).not.toContain('Übernommen');
@@ -749,3 +754,18 @@ describe('Bestellung ändern: nach dem Auflösen', () => {
     expect(stage.inView(salamiPart(ticket))).toBe(true);
   });
 });
+
+// Was sehend zu lesen ist: ohne Vorlesetexte (`.visually-hidden`).
+function seenText(element: Element): string {
+  const copy = element.cloneNode(true);
+  if (!(copy instanceof Element)) return '';
+  for (const hidden of copy.querySelectorAll('.visually-hidden')) hidden.remove();
+  return (copy.textContent ?? '').replace(/\u00a0/g, ' ').trim();
+}
+
+// Der Hinweis auf eine aufgelöste Kombi über den Positionen.
+function droppedNotice(scope: HTMLElement): HTMLElement {
+  const notice = scope.querySelector<HTMLElement>('.combo-notice');
+  if (notice === null) throw new Error('test: kein Hinweis');
+  return notice;
+}

@@ -805,20 +805,21 @@ describe('Bestellzettel: weggefallene Kombi', () => {
     return ok(removeLine(draft, bound.lineId));
   }
 
-  it('nennt sie als aufgelöst und, dass sie noch passt', async () => {
+  it('nennt sie in einer Zeile als aufgelöst, den Grund nur für Vorleser, „neu wählen“ an der Vorschlagszeile', async () => {
     await shown({ suggest: duoSuggestions }, dropped());
 
-    const text = readable(ticket().textContent);
-    expect(text).toContain(`Kombi ${DUO_NAME} aufgelöst, Preise nach Karte`);
-    expect(text).toContain(
-      'Eine Position der Kombi wurde entfernt. Sie passt noch: über der Summe neu wählen.',
-    );
+    const notice = droppedNotice(ticket());
+    expect(seenText(notice)).toBe(`Kombi ${DUO_NAME} aufgelöst, Preise nach Karte`);
+    expect(readable(notice.textContent)).toContain('Eine Position der Kombi wurde entfernt.');
+    expect(readable(hint().textContent)).toContain('Nach dem Auflösen: hier neu wählen.');
   });
 
-  it('nennt, dass Neuwählen erst wieder geht, wenn die Teile passen', async () => {
+  it('nennt nur für Vorleser, dass Neuwählen erst wieder geht, wenn die Teile passen', async () => {
     await shown({}, dropped());
 
-    expect(readable(ticket().textContent)).toContain(
+    const notice = droppedNotice(ticket());
+    expect(seenText(notice)).toBe(`Kombi ${DUO_NAME} aufgelöst, Preise nach Karte`);
+    expect(readable(notice.textContent)).toContain(
       'Neu wählen geht, sobald die Teile wieder passen.',
     );
   });
@@ -990,3 +991,18 @@ describe('Bestellzettel: gewählte Kombi bleibt im Bild, bis die Annahme selbst 
     expect(stage.scrollTop()).toBe(before);
   });
 });
+
+// Was sehend zu lesen ist: ohne Vorlesetexte (`.visually-hidden`).
+function seenText(element: Element): string {
+  const copy = element.cloneNode(true);
+  if (!(copy instanceof Element)) return '';
+  for (const hidden of copy.querySelectorAll('.visually-hidden')) hidden.remove();
+  return (copy.textContent ?? '').replace(/\u00a0/g, ' ').trim();
+}
+
+// Der Hinweis auf eine aufgelöste Kombi über den Positionen.
+function droppedNotice(scope: HTMLElement): HTMLElement {
+  const notice = scope.querySelector<HTMLElement>('.combo-notice');
+  if (notice === null) throw new Error('test: kein Hinweis');
+  return notice;
+}
