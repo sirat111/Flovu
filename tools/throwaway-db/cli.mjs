@@ -11,7 +11,7 @@ import { realpathSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { docker } from '../image-check/docker.mjs';
-import { exitCodeFor, scriptFromArgs, THROWAWAY_SCRIPTS } from './throwaway-db.mjs';
+import { exitCodeFor, invocationFromArgs, THROWAWAY_SCRIPTS } from './throwaway-db.mjs';
 import { runThrowawayCheck } from './workflow.mjs';
 import { assertNoLegacyEnv } from '../legacy-env/legacy-env.mjs';
 
@@ -20,11 +20,14 @@ assertNoLegacyEnv(process.env);
 
 const READY_TIMEOUT_MS = 120_000;
 
-const script = scriptFromArgs(process.argv.slice(2));
-if (script === null) {
-  process.stderr.write(`Erlaubt ist nur eines von: ${THROWAWAY_SCRIPTS.join(', ')}.\n`);
+const invocation = invocationFromArgs(process.argv.slice(2));
+if (invocation === null) {
+  process.stderr.write(
+    `Erlaubt ist nur eines von: ${THROWAWAY_SCRIPTS.join(', ')}; nach test:e2e dürfen Spec-Dateien unter e2e/ folgen.\n`,
+  );
   process.exit(2);
 }
+const { script, extra } = invocation;
 
 const interruptHandlers = new Set();
 let stopping = false;
@@ -98,8 +101,10 @@ function pnpmCommand(env) {
   if (typeof execPath !== 'string' || execPath === '') {
     throw new Error('npm_execpath fehlt — über `pnpm check:throwaway` starten.');
   }
-  if (/\.[cm]?js$/i.test(execPath)) return { command: process.execPath, args: [execPath, script] };
-  return { command: execPath, args: [script] };
+  if (/\.[cm]?js$/i.test(execPath)) {
+    return { command: process.execPath, args: [execPath, script, ...extra] };
+  }
+  return { command: execPath, args: [script, ...extra] };
 }
 
 function runCheck({ env, cwd }) {

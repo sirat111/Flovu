@@ -9,11 +9,30 @@ import { withoutDockerOverrides } from '../image-check/docker.mjs';
 // Testdaten zum Ansehen im Browser (läuft, bis sie beendet wird; danach wird die Datenbank entfernt).
 export const THROWAWAY_SCRIPTS = ['check', 'demo:meldeweg', 'demo:angebote', 'test:e2e', 'serve:e2e:env'];
 
+// Eine Spec-Datei unter `e2e/`, wahlweise mit Zeile (`e2e/heute.spec.ts:42`). Mehr lässt der Aufruf nicht an
+// Playwright durch: pnpm hängt die Argumente an die Befehlszeile des Skripts, die eine Shell ausführt. Darum nur
+// Buchstaben, Ziffern, Punkt, Bindestrich, Unterstrich und Schrägstrich, kein `..`.
+const E2E_SPEC_ARG = /^e2e\/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*\/)*[A-Za-z0-9_-][A-Za-z0-9._-]*\.spec\.ts(?::\d+)?$/;
+
+/**
+ * Skript und durchgereichte Argumente aus den Aufruf-Argumenten. Das Skript muss in der Liste stehen; nur
+ * `test:e2e` nimmt weitere Argumente an, und zwar Spec-Dateien unter `e2e/` (Windows-Trenner werden zu `/`).
+ * Ein führendes `--` (wie bei `pnpm … -- …`) wird übergangen. Sonst `null`.
+ */
+export function invocationFromArgs(args) {
+  if (args.length === 0) return { script: 'check', extra: [] };
+  const [script, ...rest] = args;
+  if (!THROWAWAY_SCRIPTS.includes(script)) return null;
+  const extra = (rest[0] === '--' ? rest.slice(1) : rest).map((arg) => arg.replace(/\\/g, '/'));
+  if (extra.length === 0) return { script, extra };
+  if (script !== 'test:e2e') return null;
+  if (!extra.every((arg) => E2E_SPEC_ARG.test(arg) && !arg.split('/').includes('..'))) return null;
+  return { script, extra };
+}
+
 /** Das pnpm-Skript aus den Aufruf-Argumenten; nur Werte aus der Liste, sonst `null`. */
 export function scriptFromArgs(args) {
-  if (args.length === 0) return 'check';
-  if (args.length > 1) return null;
-  return THROWAWAY_SCRIPTS.includes(args[0]) ? args[0] : null;
+  return invocationFromArgs(args)?.script ?? null;
 }
 
 // Dieselbe Namensregel wie der Lösch-Schutz der DB-Tests: endet auf `_test`, nie mit `pilot`.
