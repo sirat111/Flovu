@@ -277,3 +277,69 @@
     grid-template-areas: 'no who sum' 'sub sub act';
   }
 }
+
+/* Kombi im Detailblatt (ADR 0065): Block mit Name und Kombipreis, darunter eingerückt die Teile mit dem, was
+   obendrauf kommt; inklusive Beläge als Wort „(inkl.)“. Gleich in annahme-heute. */
+.lines .lines__combo {
+  display: grid;
+  gap: var(--space-1);
+}
+.lines__combohead {
+  display: flex;
+  gap: var(--space-2);
+}
+.lines__combohead span {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.lines__comboword {
+  font-weight: var(--weight-semibold);
+  color: var(--color-ink-2);
+}
+.lines--parts {
+  padding-left: var(--space-4);
+}
+.lines--parts li {
+  font-size: var(--text-sm);
+}
+
+/* Notbetrieb (Zustand „Kombi · Notbetrieb“): Gerichte unter der Zeile, nur zum Lesen, wie der Offline-Stand der App */
+.row--stand {
+  grid-template-areas: 'no who sum' 'no sub act' 'dishes dishes dishes';
+}
+.row__dishes {
+  grid-area: dishes;
+  display: grid;
+  gap: var(--space-1);
+  padding-top: var(--space-2);
+  font-size: var(--text-md);
+}
+.row__dishes ul {
+  display: grid;
+  gap: var(--space-1);
+}
+.row__dishes li {
+  display: flex;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.row__dishes li > span:last-child {
+  min-width: 0;
+}
+.row__dishes small {
+  display: block;
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+.row__dishes .itemnote {
+  color: var(--color-attention);
+  font-weight: var(--weight-semibold);
+}
+.row__dishes .dishes__combo {
+  display: grid;
+  gap: var(--space-1);
+}
+.dishes__combo ul {
+  padding-left: var(--space-4);
+}

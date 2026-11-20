@@ -281,3 +281,27 @@ a.btn {
     max-width: 100%;
   }
 }
+
+/* Kombi im Detailblatt (ADR 0065): wie in annahme-uebersicht. */
+.lines .lines__combo {
+  display: grid;
+  gap: var(--space-1);
+}
+.lines__combohead {
+  display: flex;
+  gap: var(--space-2);
+}
+.lines__combohead span {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.lines__comboword {
+  font-weight: var(--weight-semibold);
+  color: var(--color-ink-2);
+}
+.lines--parts {
+  padding-left: var(--space-4);
+}
+.lines--parts li {
+  font-size: var(--text-sm);
+}
