@@ -1,6 +1,6 @@
 # Beantwortete Fragen (Archiv der offenen Fragen)
 
-Stand: 2026-11-12 · Gepflegt vom Agenten `doc-updater`.
+Stand: 2026-11-20 · Gepflegt vom Agenten `doc-updater`.
 
 Hier stehen die Fragen aus [open-questions.md](open-questions.md), die mit ✅ / „erledigt" / „geschlossen" markiert sind — mit Datum und Verweis auf das jeweilige ADR. Sie werden **nicht gelöscht**, nur aus der Liste der offenen Fragen ausgelagert. Die **Nummern Qn bleiben unverändert**; neue Fragen bekommen weiterhin in `open-questions.md` die nächste freie Nummer. Teilweise beantwortete Fragen (z. B. Q1, Q11) bleiben in `open-questions.md`.
 
@@ -144,3 +144,21 @@ Die feste Tablet-Höhe auf „Neue Bestellung" greift nur ab > 1100 × > 520 CSS
 ### Q60 · Markenprüfung — ✅ beantwortet (Sirat, 2026-11-16, ADR 0063)
 „fluvo“ kollidiert mit einer eingetragenen Marke. Das Produkt heißt jetzt **„flovu“**, die Wortmarke wird klein geschrieben. Der Anwalt hat den Namen am 2026-11-16 freigegeben. Die Domain folgt Weg A aus ADR 0059 Frage 5 (AP-152), umbenannt wird nach Epic [AP-166](arbeitspakete/AP-166-umbenennung-flovu.md) ([ADR 0063](decisions/0063-produktname-flovu.md)).
 **Wer:** Sirat — erledigt.
+
+---
+
+### Q45 · Löschweg Klasse a und Betroffenenrechte als eigene Scheibe ✅ beantwortet (Sirat, 2026-11-19, [ADR 0066](decisions/0066-kundeneintrag-und-loeschweg.md); gebaut AP-080/088)
+Löschweg und Betroffenenrechte sind als eigene Scheibe entworfen und gebaut: `eraseCustomerData` löscht tabellen-/regelscharf nur Klasse a (Kundeneintrag, Kundendaten der Bestellung, Positionsnotizen aller Fassungen), der Beleg (b) bleibt; Einstiege Rufnummer und Bestellnummer; offene Bestellungen werden nie gelöscht. Personenfreies Löschregister (`deletion_log`) zum zweiten Ort, nach einem Rückspielen über `register-apply`/`replayErasures` angewandt. Auskunft-Route und Inhaber-Oberfläche „Kundendaten" folgen noch in AP-088; Fristen bleiben beim Anwalt (Q10).
+**Wer:** Entwicklung / `architect` / Sirat — erledigt (Fristen Q10).
+
+### Q62 · Handannahme-Prototyp (AP-039): „Adresse merken?" nach Übernahme ✅ beantwortet (Sirat F1, 2026-11-19, [ADR 0066](decisions/0066-kundeneintrag-und-loeschweg.md))
+Nach Übernahme eines gemerkten Kunden steht „Adresse merken?" auf **Ja**, umstellbar; „Nein" lässt den bestehenden Eintrag unverändert (nur ein Widerruf oder die Löschung entfernt ihn), und nur eine Bestellung mit „Ja" frischt den Eintrag auf. Die übrigen Produktregeln aus dem früheren Q62 sind längst entschieden (Name nur Hinweis, Gesamtpreis von Hand, weiche Adressfelder, Preisregel „Ohne"); der eine noch offene Punkt (Übersteuern des Annahmestopps bei „keine Lieferung mehr") ist nach **Q97** abgespalten.
+**Wer:** Sirat — erledigt.
+
+### Q70 · Rufnummern-Normalisierung (kein E.164) ✅ beantwortet (Sirat F2, 2026-11-19, [ADR 0066](decisions/0066-kundeneintrag-und-loeschweg.md); gebaut AP-080)
+Entschieden: ein bereinigter Ziffern-Suchschlüssel `phone_key` (nur Ziffern, Inlandsform je Restaurant, `phoneKeyOf`) ohne neue Abhängigkeit — `customers.phone_key` mit `unique (tenant_id, phone_key)`, `order_customer_details.contact_phone_key` analog (bewusst ohne Index). Echtes E.164 (`libphonenumber`) bleibt zurückgestellt und wird bei zweitem Land / portierten Nummern neu bewertet (ADR 0066).
+**Wer:** Sirat — erledigt.
+
+### Q84 · Gelöschte Kundendaten sehen aus wie ein kaputter Beleg ✅ beantwortet ([ADR 0066](decisions/0066-kundeneintrag-und-loeschweg.md); gebaut AP-088)
+Der Löschweg unterscheidet „gelöscht" von „kaputt": eine gelöschte Bestellung trägt das Ereignis `customer_data.erased`; die Lesewege (Annahme und `GET /api/owner-log/orders/:id`) zeigen daraufhin „Kundendaten gelöscht" statt „Inhaber verständigen".
+**Wer:** `architect` — erledigt.
