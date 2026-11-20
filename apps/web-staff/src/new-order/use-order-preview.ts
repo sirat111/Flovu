@@ -3,7 +3,7 @@ import type { OrderPreviewError, OrderPreviewResponse, OrderQuoteDraft } from '@
 import type { NewOrderApi } from '../api/new-order';
 import type { LoadFailureKind } from '../orders/OverviewNotes';
 import { toLoadFailure } from '../today/load-failure';
-import { previewRoundOf, quoteDraftOf, type OrderDraft } from './order-draft';
+import { quoteDraftOf, quoteKeyOf, type OrderDraft } from './order-draft';
 
 // Vorschau des Servers zum aktuellen Bestellzettel (ADR 0040). Nach `delayMs` Ruhe geht der Zettel
 // als `POST /api/orders/preview` hinaus. Die Fassung ist der Inhalt dessen, was gerechnet wird
@@ -284,7 +284,8 @@ export function useOrderPreview(
 // PLZ und Ortsteil und die Runde (Sendeversuch, `previewRoundOf`) gleich bleiben.
 function useQuoteVersion(draft: OrderDraft): Version {
   const body = quoteDraftOf(draft);
-  const key = body === null ? '' : `${JSON.stringify(body)}|${previewRoundOf(draft)}`;
+  // Derselbe Schlüssel, mit dem eine Kombi-Wahl prüft, ob ein Vorschlag noch zum Zettel gehört.
+  const key = quoteKeyOf(draft);
   // `body` gehört zu `key`: gleicher Schlüssel, gleicher Inhalt.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   return useMemo(() => ({ body, key }), [key]);
