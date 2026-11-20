@@ -1,7 +1,6 @@
-import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync, FastifyReply } from 'fastify';
 import {
   archiveOffer,
-  ConcurrentKeyUseError,
   createOffer,
   readOwnerOffers,
   setOfferActive,
@@ -15,7 +14,6 @@ import {
   fieldIssuesOf,
   OwnerOffersResponseSchema,
   SetOfferActiveBodySchema,
-  UNMATCHED_ROUTE,
   UpdateOfferBodySchema,
   type CreateOfferResponse,
   type FieldIssue,
@@ -24,12 +22,12 @@ import {
 } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
-import type { ErrorReportPoint } from '../error-report/point.js';
+import { registerOfferComboRoutes, type OfferComboOutcome } from './owner-offer-combos.js';
 import { registerOfferHolidayRoutes, type OfferHolidayOutcome } from './owner-offer-holidays.js';
+import { keyedSender } from './owner-offer-keyed-send.js';
 import {
   createKeyConflictWatch,
   DEFAULT_KEY_CONFLICT_WATCH,
-  type KeyConflictWatch,
   type KeyConflictWatchConfig,
 } from '../key-conflict-watch.js';
 import { createTenantNotes } from '../maintenance-notes.js';
@@ -37,7 +35,8 @@ import { actorOf, authOf, requireOwner } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
 // Tagespreis-Angebote im Inhaberbereich (ADR 0065 Punkt 2): lesen, anlegen, aendern, an/aus, entfernen, dazu ihre
-// Feiertage (owner-offer-holidays.ts). Tenant, Akteur
+// Feiertage (owner-offer-holidays.ts) und die Kombis (owner-offer-combos.ts); an/aus und Entfernen gelten fuer beide
+// Arten. Tenant, Akteur
 // und Rolle kommen nur aus der Sitzung; die strict Bodies kennen diese Felder nicht, ein mitgeschicktes ist 400. Der
 // Kern prueft die Rolle selbst; das Gate hier erspart die Transaktion und laesst die Annahme nichts ueber die Form der
 // Bodies lernen. Fremdes ist per RLS unsichtbar → 404, eine ungueltige ID antwortet genauso. Fachliche Ablehnungen
@@ -59,70 +58,21 @@ interface IdParams {
 
 const OfferIdSchema = ArchiveOfferInputSchema.shape.offer_id;
 
-// Was ein Befehl ergeben darf, abgeleitet aus den Antwort-Schemas: Erfolg, eine Ablehnung mit eigenem Status ohne
-// Details (403, 400, 404, siehe `statusForRejection`) oder eine 409 genau in der Form von `OfferRejectionResponseSchema`.
-// Die Ergebnisse des Kerns werden dagegen geprueft: Bekommt der Kern einen Code, den das Schema nicht kennt, kompiliert
-// die Route nicht, statt still eine Antwort ausserhalb des Schemas zu senden.
+// Was ein Befehl der Tagespreise ergeben darf, abgeleitet aus den Antwort-Schemas: Erfolg, eine Ablehnung mit eigenem
+// Status ohne Details (403, 400, 404, siehe `statusForRejection`) oder eine 409 genau in der Form von
+// `OfferRejectionResponseSchema`. Die Ergebnisse des Kerns werden dagegen geprueft: Bekommt der Kern einen Code, den das
+// Schema nicht kennt, kompiliert die Route nicht, statt still eine Antwort ausserhalb des Schemas zu senden. Feiertage
+// und Kombis haben je ihr eigenes Ergebnis (`OfferHolidayOutcome`, `OfferComboOutcome`).
 type StatusRejection = {
   readonly ok: false;
   readonly error: 'forbidden' | 'invalid_input' | 'not_found';
 };
 type OfferOutcome =
-  | CreateOfferResponse
-  | OfferCommandResponse
-  | StatusRejection
-  | OfferRejectionResponse
-  | OfferHolidayOutcome;
-
-// Derselbe Schluessel lief im selben Augenblick in einer zweiten Anfrage: Der Kern hat zurueckgerollt. Wiederholbar,
-// statt 500: Die Wiederholung wird wie jede Anfrage gegen den dann gespeicherten Stand entschieden.
-const IN_PROGRESS = {
-  ok: false,
-  error: 'request_in_progress',
-} as const satisfies OfferRejectionResponse;
-const RETRY_AFTER_SECONDS = '1';
+  CreateOfferResponse | OfferCommandResponse | StatusRejection | OfferRejectionResponse;
 
 // Befehl ohne Schluessel (an/aus, entfernen); der Typ bindet das Ergebnis an die Antwort-Schemas wie oben.
 async function sendResult(reply: FastifyReply, result: OfferOutcome): Promise<void> {
   await sendOutcome(reply, result);
-}
-
-// Ein Befehl mit Idempotenz-Schluessel. Der Konflikt steht einmal je Tenant und Route im Log; wiederholt er sich in
-// kurzer Folge, geht er zusaetzlich als Unerwartetes auf den Meldeweg — nur mit Tenant und Routen-Muster, nie mit
-// Angebot, Schluessel oder Namen.
-function keyedSender(keyConflicts: KeyConflictWatch, report: ErrorReportPoint, now: () => Date) {
-  return async (
-    request: FastifyRequest,
-    reply: FastifyReply,
-    tenantId: string,
-    run: () => Promise<OfferOutcome>,
-    okStatus: 200 | 201 = 200,
-  ): Promise<void> => {
-    let result: OfferOutcome;
-    try {
-      result = await run();
-    } catch (error) {
-      if (!(error instanceof ConcurrentKeyUseError)) throw error;
-      const route = request.routeOptions.url ?? UNMATCHED_ROUTE;
-      const seen = keyConflicts.conflict(tenantId, route, now());
-      if (seen.warn) {
-        request.log.warn(
-          { tenant_id: tenantId, route },
-          'offers: idempotency key used concurrently',
-        );
-      }
-      if (seen.report) {
-        request.log.error(
-          { tenant_id: tenantId, route },
-          'offers: idempotency key conflict keeps recurring',
-        );
-        report.server('server.unexpected', error, { route, tenantId });
-      }
-      await reply.code(409).header('Retry-After', RETRY_AFTER_SECONDS).send(IN_PROGRESS);
-      return;
-    }
-    await sendOutcome(reply, result, okStatus);
-  };
 }
 
 export const ownerOfferRoutes: FastifyPluginAsync<OwnerOfferRoutesOptions> = async (app, opts) => {
@@ -142,11 +92,15 @@ export const ownerOfferRoutes: FastifyPluginAsync<OwnerOfferRoutesOptions> = asy
   );
   const noteFor = createTenantNotes(opts.notesPerTenant);
 
-  const sendKeyed = keyedSender(
-    createKeyConflictWatch(opts.keyConflictWatch ?? DEFAULT_KEY_CONFLICT_WATCH),
+  // Ein Waechter fuer Schluessel-Konflikte, je Art ein Sender, fest an ihr Antwort-Schema gebunden.
+  const keyConflicts = createKeyConflictWatch(opts.keyConflictWatch ?? DEFAULT_KEY_CONFLICT_WATCH);
+  const sendDaily = keyedSender<OfferOutcome>(keyConflicts, app.errorReport, opts.deps.now);
+  const sendHoliday = keyedSender<OfferHolidayOutcome>(
+    keyConflicts,
     app.errorReport,
     opts.deps.now,
   );
+  const sendCombo = keyedSender<OfferComboOutcome>(keyConflicts, app.errorReport, opts.deps.now);
 
   // Was nicht mehr stimmt, steht einmal je Tenant im Log — mit ID, Art und Feldpfaden, nie mit Werten.
   app.get('/offers', async (request, reply) => {
@@ -192,7 +146,7 @@ export const ownerOfferRoutes: FastifyPluginAsync<OwnerOfferRoutesOptions> = asy
     const auth = authOf(request);
     const body = await parseBody(CreateOfferBodySchema, request.body, reply);
     if (body === undefined) return reply;
-    await sendKeyed(
+    await sendDaily(
       request,
       reply,
       auth.tenantId,
@@ -211,7 +165,7 @@ export const ownerOfferRoutes: FastifyPluginAsync<OwnerOfferRoutesOptions> = asy
     if (body === undefined) return reply;
     const offerId = OfferIdSchema.safeParse(request.params.id);
     if (!offerId.success) return reply.code(404).send({ error: 'not_found' });
-    await sendKeyed(request, reply, auth.tenantId, () =>
+    await sendDaily(request, reply, auth.tenantId, () =>
       withTenant(auth.tenantId, (tx) =>
         updateOffer(
           tx,
@@ -257,6 +211,8 @@ export const ownerOfferRoutes: FastifyPluginAsync<OwnerOfferRoutesOptions> = asy
     return reply;
   });
 
-  // Feiertage pflegt der Inhaber auf der Seite der Angebote; dieselbe Drossel, dasselbe Gate.
-  registerOfferHolidayRoutes(app, opts.deps, sendKeyed);
+  // Feiertage und Kombis pflegt der Inhaber auf der Seite der Angebote; dieselbe Drossel, dasselbe Gate, dieselben
+  // Merker fuer Pflege-Hinweise.
+  registerOfferHolidayRoutes(app, opts.deps, sendHoliday);
+  registerOfferComboRoutes(app, opts.deps, sendCombo, noteFor, opts.notesPerTenant);
 };

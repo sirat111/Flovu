@@ -4,12 +4,13 @@ process.env['FLOVU_PG_POOL_MAX'] = '4';
 
 import { createOffer, updateOffer } from '@fluvo/core';
 import type { LightMyRequestResponse } from 'fastify';
-import { sql, withTenant, type Tx } from '@fluvo/db';
+import { withTenant, type Tx } from '@fluvo/db';
 import { closeQuietly, connectMigrator, runAsTenant, type DbClient } from '@fluvo/db/testing';
 import { CreateOfferBodySchema, CreateOfferResponseSchema, type ErrorReport } from '@fluvo/schemas';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
+import { gate, raceSameKey } from './helpers/key-race.js';
 import { favouritesBody, seedOfferFixture, type OfferFixture } from './helpers/offer-fixture.js';
 
 // Derselbe Idempotenz-Schluessel im selben Augenblick in zwei Anfragen (ADR 0065 Punkt 2): Beide finden ihn frei, die
@@ -17,24 +18,7 @@ import { favouritesBody, seedOfferFixture, type OfferFixture } from './helpers/o
 // (409 `request_in_progress`), nie als Serverfehler — sonst wiederholte die Offline-Warteschlange der App endlos. Die
 // Wiederholung derselben Aktion bekommt danach die Antwort der ersten. Kehrt der Konflikt fuer dasselbe Restaurant und
 // dieselbe Route immer wieder, geht er einmal auf den Meldeweg. Zwei Restaurants teilen sich keinen Schluessel. Die
-// Reihenfolge wird ohne feste Wartezeit erzwungen: Die erste
-// Anfrage haelt ihre Transaktion offen, bis die Route nachweislich an deren Sperre wartet (`pg_blocking_pids`).
-// Erfundene Testdaten.
-
-const LOCK_WAIT_LIMIT_MS = 10_000;
-
-interface Gate {
-  readonly wait: Promise<void>;
-  readonly open: () => void;
-}
-
-function gate(): Gate {
-  let open!: () => void;
-  const wait = new Promise<void>((resolve) => {
-    open = resolve;
-  });
-  return { wait, open };
-}
+// Reihenfolge erzwingt `raceSameKey` ohne feste Wartezeit. Erfundene Testdaten.
 
 const DEPS = { now: () => new Date(), newId: () => randomUUID() };
 
@@ -67,53 +51,13 @@ describe('the same key in two requests at once', () => {
     await closeQuietly(migrator);
   });
 
-  async function pidOf(tx: Tx): Promise<number> {
-    const res = await tx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`);
-    const pid = res.rows[0]?.pid;
-    if (pid === undefined) throw new Error('test: no backend pid');
-    return Number(pid);
-  }
-
-  // Wartet, bis irgendeine Verbindung an einer Sperre der Verbindung `holder` haengt.
-  async function untilBlockedBy(holder: number): Promise<void> {
-    const deadline = Date.now() + LOCK_WAIT_LIMIT_MS;
-    while (Date.now() < deadline) {
-      const res = await migrator.query<{ n: string }>(
-        `select count(*)::text as n from pg_stat_activity where $1 = any(pg_blocking_pids(pid))`,
-        [holder],
-      );
-      if (Number(res.rows[0]?.n ?? '0') > 0) return;
-      await new Promise((resolve) => setImmediate(resolve));
-    }
-    throw new Error(
-      `test: no request waits on connection ${holder} after ${LOCK_WAIT_LIMIT_MS} ms`,
-    );
-  }
-
   // Die erste Anfrage laeuft im Test und haelt ihre Transaktion nach dem Befehl offen; die zweite kommt ueber die Route.
-  async function race<T>(
+  function race<T>(
     first: (tx: Tx) => Promise<T>,
     second: () => Promise<LightMyRequestResponse>,
     shop: OfferFixture = f,
   ) {
-    const holding = gate();
-    const release = gate();
-    let holder = 0;
-    const running = withTenant(shop.tenantId, async (tx) => {
-      holder = await pidOf(tx);
-      const result = await first(tx);
-      holding.open();
-      await release.wait;
-      return result;
-    });
-    await Promise.race([holding.wait, running.then(() => undefined)]);
-    const response = second();
-    try {
-      await untilBlockedBy(holder);
-    } finally {
-      release.open();
-    }
-    return { first: await running, response: await response };
+    return raceSameKey(migrator, shop.tenantId, first, second);
   }
 
   function createAsOwner(tx: Tx, body: Record<string, unknown>, shop: OfferFixture = f) {

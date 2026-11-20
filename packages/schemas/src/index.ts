@@ -170,10 +170,12 @@ export {
   type ComboPart,
   ComboOfferSchema,
   type ComboOffer,
+  ComboComponentIndexSchema,
 } from './offer-combo.js';
 // Kombi-Angebote pflegen (ADR 0065, Nachtrag 2026-11-19)
 export {
   MAX_INCLUDED_TOPPINGS,
+  MAX_INCLUDED_TOPPING_NAMES,
   ComboToppingInputNameSchema,
   ComboComponentInputSchema,
   type ComboComponentInput,
@@ -181,6 +183,12 @@ export {
   type CreateComboOfferInput,
   UpdateComboOfferInputSchema,
   type UpdateComboOfferInput,
+  CreateComboOfferBodySchema,
+  type CreateComboOfferBody,
+  UpdateComboOfferBodySchema,
+  type UpdateComboOfferBody,
+  ComboRejectionResponseSchema,
+  type ComboRejectionResponse,
   ComboComponentPayloadSchema,
   type ComboComponentPayload,
   ComboOfferCreatedPayloadSchema,
@@ -253,6 +261,20 @@ export {
   OwnerOfferHolidaySchema,
   type OwnerOfferHoliday,
 } from './http/offer-reads.js';
+// HTTP-Grenze: Leseweg der Kombis auf der Inhaber-Seite „Angebote“
+export {
+  OwnerComboSchema,
+  type OwnerCombo,
+  type OwnerComboWarning,
+  OwnerCombosResponseSchema,
+  type OwnerCombosResponse,
+  ComboToppingsBodySchema,
+  type ComboToppingsBody,
+  ComboToppingsInputSchema,
+  type ComboToppingsInput,
+  ComboToppingsResponseSchema,
+  type ComboToppingsResponse,
+} from './http/offer-combo-reads.js';
 export { UserRoleSchema, type UserRole } from './user-role.js';
 export { PinSchema, type Pin } from './pin.js';
 export { TaxRateSchema, type TaxRate } from './tax-rate.js';

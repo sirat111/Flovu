@@ -1,4 +1,4 @@
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import { addOfferHoliday, removeOfferHoliday } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
 import {
@@ -12,6 +12,7 @@ import {
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
 import { actorOf, authOf } from '../plugins/auth.js';
+import type { KeyedSend } from './owner-offer-keyed-send.js';
 
 // Feiertage der Angebote (ADR 0065, Variante B): eintragen und entfernen, nur der Inhaber auf der Seite der Angebote.
 // Die Routen haengen im Plugin der Angebote und erben dort Sitzung, Inhaber-Gate und Drossel. Tenant, Akteur und Rolle
@@ -25,16 +26,6 @@ export type OfferHolidayOutcome =
   | OfferHolidayRejectionResponse
   | { readonly ok: false; readonly error: 'forbidden' | 'invalid_input' | 'not_found' };
 
-// Ein Befehl mit Idempotenz-Schluessel; derselbe Sender wie bei den Angeboten (gleichzeitig benutzter Schluessel → 409
-// `request_in_progress`).
-export type KeyedOfferHolidaySend = (
-  request: FastifyRequest,
-  reply: FastifyReply,
-  tenantId: string,
-  run: () => Promise<OfferHolidayOutcome>,
-  okStatus?: 200 | 201,
-) => Promise<void>;
-
 interface IdParams {
   readonly Params: { readonly id: string };
 }
@@ -44,7 +35,7 @@ const HolidayIdSchema = RemoveOfferHolidayInputSchema.shape.holiday_id;
 export function registerOfferHolidayRoutes(
   app: FastifyInstance,
   deps: ApiDeps,
-  sendKeyed: KeyedOfferHolidaySend,
+  sendKeyed: KeyedSend<OfferHolidayOutcome>,
 ): void {
   app.post('/offer-holidays', async (request, reply) => {
     const auth = authOf(request);
