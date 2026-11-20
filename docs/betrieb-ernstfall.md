@@ -13,7 +13,7 @@ Für Sirat als Betreiber, wenn der Server verloren ist (Hardware, Hoster, Einbru
 | Adresse (DNS) | bleibt beim alten Server, Prüfung per `--resolve` | auf den neuen Server umstellen |
 | Nach einem Einbruch | — | neuer SSH-Schlüssel, neue Zugänge, Sicherung von **vor** dem Einbruch (Notfallplan Fall E) |
 
-**Mit echten Kundendaten erst, wenn das Löschregister gebaut ist (AP-088):** Es muss vor dem Start angewandt werden (ADR 0059, ADR 0062). Bis dahin wird der Weg nur mit Testdaten geübt.
+**Löschregister (ADR 0066 Abschnitt 7):** Jede Löschung liegt binnen Minuten verschlüsselt bei OVH und wird in Schritt 6 vor dem Start nachgeholt. Echte Kundendaten erst, wenn auf dem Server `s3` und der Wächter des Registers an sind und dieser Weg einmal geübt wurde.
 
 ## 0 · Stoppuhr und Zeitpunkt
 
@@ -79,9 +79,35 @@ $n = '<name aus der Ausgabe>'
 
 Erwartet: `decrypt_succeeded` und `Exit=0`. Bei jedem anderen Ergebnis ist **nichts** zurückgespielt (alles oder nichts) — anhalten. Der Klartext fließt nur durch die Leitung; eine Auslagerung (swap) ist seit `setup-host.sh` aus, sonst hätte es abgebrochen.
 
-## 6 · Vor dem Start (nur Ernstfall)
+## 6 · Vor dem Start: Löschungen nachholen
 
-**Lücke festhalten:** von der letzten Sicherung (Schritt 0) bis zum Ausfall fehlen Bestellungen im System; sie stehen auf Bon oder Papier. Zeitraum ins Vorfall-Protokoll (außerhalb des Repos). Die festen Schritte (Ereignis mit der Lücke, Nummernsprung) kommen mit AP-165, das Löschregister mit AP-088; Belege aus der Lücke: Steuerberaterin (Q87).
+Der zurückgespielte Stand enthält Kundendaten, die seit der Sicherung gelöscht wurden. Das Löschregister bei OVH kennt jede dieser Löschungen; die drei Befehle holen sie nach, bevor fluvo startet. Gilt auch in der Übung.
+
+1. **Umbau**, damit der Befehl in 3 zur Datenbank passt:
+
+```powershell
+ssh $s "$dc run --rm ops node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/migrate.ts"
+```
+
+   Erwartet: „Umbau fertig: …“.
+
+2. **Register holen** (Lese-Zugang wie in Schritt 4):
+
+```powershell
+& "C:\Program Files\KeePassXC\keepassxc-cli.exe" show -a UserName -a Password "C:\Users\sirat\Tresor\Flovu_Keys.kdbx" "flovu-restore-test OVHcloud" | ssh $s "$dc run --rm --no-deps -T backup register-fetch"
+```
+
+   Erwartet: `register_fetch_succeeded` und darunter eine Zahl (Objekte im Register; `0` heißt: nie etwas gelöscht).
+
+3. **Öffnen und nachholen** (Schlüssel wie in Schritt 5). Die geöffnete Liste enthält nur Kennungen und fließt direkt in den Befehl:
+
+```powershell
+& "C:\Program Files\KeePassXC\keepassxc-cli.exe" attachment-export --stdout "C:\Users\sirat\Tresor\Flovu_Keys.kdbx" "flovu Sicherungs-Schlüssel (age)" flovu-age.txt | ssh $s "set -o pipefail; $dc run --rm --no-deps -T backup register-decrypt | $dc run --rm -T ops node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/register-apply.ts --file -; echo Exit=`$?"
+```
+
+   Erwartet: `register_decrypt_succeeded`, „Nachgeholt: Kundeneinträge …, Bestellungen …“ und `Exit=0`. Sonst anhalten. Der Befehl darf wiederholt werden; was schon weg ist, überspringt er.
+
+**Lücke festhalten (nur Ernstfall):** von der letzten Sicherung (Schritt 0) bis zum Ausfall fehlen Bestellungen im System; sie stehen auf Bon oder Papier. Zeitraum ins Vorfall-Protokoll (außerhalb des Repos). Die festen Schritte (Ereignis mit der Lücke, Nummernsprung) kommen mit AP-165; Belege aus der Lücke: Steuerberaterin (Q87).
 
 ## 7 · fluvo starten
 
@@ -91,12 +117,12 @@ ssh $s "FLOVU_DEPLOY_STATE_DIR=/srv/flovu/state FLOVU_DEPLOY_ENV_FILE=/srv/flovu
 
 Erwartet: „Fertig: … läuft und antwortet durch den Türsteher“. Das Skript sichert dabei zuerst die zurückgespielte Datenbank und baut sie wenn nötig um.
 
-## 7a · Zugänge und Löschungen nachholen (nur Ernstfall, vor dem Umstellen der Adresse)
+## 7a · Zugänge nachholen (nur Ernstfall, vor dem Umstellen der Adresse)
 
-Der zurückgespielte Stand kennt Geräte, Personen und PINs, die seit der Sicherung gesperrt wurden, als gültig, und Kundendaten, die seitdem gelöscht wurden. Das muss erledigt sein, **bevor** die Adresse umgestellt wird — danach verbinden sich Tablets und Drucker von selbst.
+Der zurückgespielte Stand kennt Geräte, Personen und PINs, die seit der Sicherung gesperrt wurden, als gültig. Das bleibt Handarbeit (die Löschungen hat Schritt 6 erledigt) und muss fertig sein, **bevor** die Adresse umgestellt wird — danach verbinden sich Tablets und Drucker von selbst.
 
 1. Auf deinem Rechner die Adresse vorübergehend auf den neuen Server zeigen lassen: Editor **als Administrator** öffnen, `C:\Windows\System32\drivers\etc\hosts`, Zeile `<IPv4 des neuen Servers> <adresse>` anfügen, speichern.
-2. Im Browser als Inhaber anmelden (die Zertifikats-Warnung einmal bestätigen, es gibt noch keins) und wie im Abschnitt „Ernstfall: eine Sicherung in Betrieb nehmen“ in [entwicklung.md](entwicklung.md), Schritte 4 und 5, alles erneut sperren und löschen. Nach einem Einbruch zusätzlich Notfallplan Fall E, Schritt 3.
+2. Im Browser als Inhaber anmelden (die Zertifikats-Warnung einmal bestätigen, es gibt noch keins) und wie im Abschnitt „Ernstfall: eine Sicherung in Betrieb nehmen“ in [entwicklung.md](entwicklung.md), Schritt 5, alles erneut sperren. Nach einem Einbruch zusätzlich Notfallplan Fall E, Schritt 3.
 3. Die Zeile aus der `hosts`-Datei wieder entfernen.
 
 ## 8 · Von außen prüfen

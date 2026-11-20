@@ -47,6 +47,7 @@
     "dispatch:requeue": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/ops/requeue-dispatch.ts",
     "printer:register": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/ops/register-printer.ts",
     "streets:import": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/ops/streets-import.ts",
+    "register:apply": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/ops/register-apply.ts",
     "serve": "pnpm --filter @fluvo/web-staff build && node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/src/server.ts",
     "image:serve": "node --env-file=.env tools/image-check/serve.mjs",
     "proxy:serve": "node --env-file=.env tools/proxy-check/serve.mjs",

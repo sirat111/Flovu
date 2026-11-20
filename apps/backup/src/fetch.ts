@@ -69,7 +69,7 @@ type Credentials =
   { ok: true; value: ReadCredentials } | { ok: false; reason: CredentialFailure | Ended };
 
 /** Zwei Zeilen: Zugangsschlüssel, dann Geheimnis. BOM, Windows-Zeilenenden und Leerzeilen fallen weg. */
-async function readCredentials(
+export async function readCredentials(
   stdin: Readable,
   signal: AbortSignal | undefined,
 ): Promise<Credentials> {
@@ -252,10 +252,11 @@ async function fetchWith(
   return { ok: true, name, bytes: stored.bytes };
 }
 
-type Stored = { ok: true; bytes: number } | { ok: false; reason: FetchReason };
+export type Stored = { ok: true; bytes: number } | { ok: false; reason: FetchReason };
 
-// Legt den geöffneten Inhalt erst unter seinem Namen ab, wenn Prüfsumme und Länge stimmen.
-async function store(o: {
+// Legt den geöffneten Inhalt erst unter seinem Namen ab, wenn Prüfsumme und Länge stimmen. Auch für die
+// Register-Objekte (register/fetch.ts).
+export async function store(o: {
   dir: string;
   name: string;
   opened: Extract<OpenResult, { ok: true }>;
@@ -296,7 +297,7 @@ async function store(o: {
   return { ok: true, bytes: written.onDisk };
 }
 
-function writeLine(out: Writable, line: string): Promise<boolean> {
+export function writeLine(out: Writable, line: string): Promise<boolean> {
   return new Promise((resolve) => {
     // Ein Fehler kommt je nach Strom als Rückmeldung, als Ereignis oder beides — das Ereignis erst nach
     // der Rückmeldung. Der Zuhörer bleibt deshalb stehen; ein unbehandeltes Ereignis beendete sonst den
