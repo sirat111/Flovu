@@ -51,6 +51,10 @@ export interface DraftLine {
   readonly removedIngredientIds: readonly string[];
   // Positionsnotiz so, wie sie getippt ist; abgeschnitten wird erst im Body.
   readonly note: string;
+  // Beim Ändern: Die Zeile stammt aus dieser gespeicherten Kombi-Gruppe (ADR 0065, Nachtrag 2026-11-19), auch wenn die
+  // Kombi inzwischen aufgelöst ist; Stücke daraus erben es. Solche Stücke werden nie mit anderen Zeilen gebündelt, sonst
+  // erbte eines den eingefrorenen Preis einer gleichen übernommenen Position oder nähme ihr den ihren. Geht nie hinaus.
+  readonly comboGroupNo?: number;
 }
 
 // Ausdrücklich gewählte Kombi (ADR 0065 Punkt 6, Nachtrag 2026-11-19): nur das Angebot und die gebundenen Zeilen,
@@ -66,11 +70,16 @@ export interface DraftCombo {
   readonly name?: string;
   // Die gebundenen Zeilen. Ihre Reihenfolge hat keine Bedeutung: Die Stellen entstehen beim Senden aufsteigend.
   readonly lineIds: readonly string[];
+  // Beim Ändern: die gespeicherte Gruppe der Bestellung (ihre Nummer in der Fassung), aus der die Kombi stammt. Sie
+  // geht als Verweise auf ihre Positionen hinaus, nie als neue Wahl in `combos` (ADR 0065, Nachtrag 2026-11-19).
+  readonly carriedGroupNo?: number;
 }
 
-// Warum eine Wahl ohne „Kombi lösen“ weggefallen ist: Eine gebundene Zeile ist weg, oder ihre Menge hat sich
-// geändert (jeder Bestandteil ist genau ein Stück).
-export type ComboDropReason = 'line_removed' | 'quantity_changed';
+// Warum eine Wahl weggefallen ist: Eine gebundene Zeile ist weg, oder ihre Menge hat sich geändert (jeder Bestandteil
+// ist genau ein Stück). Beim Ändern dazu: Eine Position einer übernommenen Gruppe wurde geändert, oder die Annahme hat
+// die Kombi gelöst; der Hinweis bleibt dann stehen, weil die Preise nicht mehr wie bestellt gelten. `gone`: Eine
+// Position der Gruppe steht nicht mehr auf der Karte, die Gruppe geht darum nicht mit.
+export type ComboDropReason = 'line_removed' | 'quantity_changed' | 'changed' | 'released' | 'gone';
 
 export interface DroppedCombo {
   readonly offerId: string;
@@ -534,7 +543,8 @@ export function sameLine(a: DraftLine, b: DraftLine): boolean {
     a.optionIds.length === b.optionIds.length &&
     a.optionIds.every((id) => b.optionIds.includes(id)) &&
     a.removedIngredientIds.length === b.removedIngredientIds.length &&
-    a.removedIngredientIds.every((id) => b.removedIngredientIds.includes(id))
+    a.removedIngredientIds.every((id) => b.removedIngredientIds.includes(id)) &&
+    a.comboGroupNo === b.comboGroupNo
   );
 }
 
@@ -1084,14 +1094,30 @@ export function releaseCombo(draft: OrderDraft, comboId: string): ComboRelease {
   return { ok: true, draft: withMovedLineList(freed, rejoinedLines(freed, combo.lineIds)) };
 }
 
-// Die Wahl für Vorschau und Body: je Kombi das Angebot und die Stellen ihrer Zeilen im gesendeten Stand, aufsteigend;
-// nie ein Betrag. Ohne Wahl kein Feld. Fehlt eine gebundene Zeile, ist die Regel verletzt, dass jedes Entfernen die
-// Wahl wegfallen lässt. Das ist ein Fehler im Code, kein erwartbarer Fall: Gekürzt hinausgeschickt rechnete der Server
+// Die Wahl ohne Zusammenlegen: Die Zeilen bleiben, wie sie stehen, mit dem Hinweis `reason`. Beim Ändern rechnen die
+// Teile einer übernommenen Gruppe so je für sich frisch; zusammengelegt erbte ein Teil sonst womöglich den eingefrorenen
+// Preis einer gleichen übernommenen Position.
+export function dropComboChoice(
+  draft: OrderDraft,
+  comboId: string,
+  reason: ComboDropReason,
+): ComboRelease {
+  if (isLocked(draft)) return { ok: false, reason: 'locked' };
+  const combo = draft.combos.find((candidate) => candidate.comboId === comboId);
+  if (combo === undefined) return { ok: false, reason: 'unknown_combo' };
+  return { ok: true, draft: dropCombo(draft, combo, droppedOf(combo, reason)) };
+}
+
+// Die Wahl für Vorschau und Body: je neu gewählter Kombi das Angebot und die Stellen ihrer Zeilen im gesendeten Stand,
+// aufsteigend; nie ein Betrag. Eine übernommene Gruppe zählt nicht dazu, sie geht über ihre Verweise. Ohne Wahl kein
+// Feld. Fehlt eine gebundene Zeile, ist die Regel verletzt, dass jedes Entfernen die Wahl wegfallen lässt. Das ist ein
+// Fehler im Code, kein erwartbarer Fall: Gekürzt hinausgeschickt rechnete der Server
 // eine andere Kombi, als auf dem Zettel steht, und ganz weggelassen fiele sie unbemerkt weg — darum abbrechen.
-function combosOf(draft: OrderDraft): { readonly combos?: readonly ComboChoice[] } {
-  if (draft.combos.length === 0) return {};
+export function combosOf(draft: OrderDraft): { readonly combos?: readonly ComboChoice[] } {
+  const chosen = draft.combos.filter((combo) => combo.carriedGroupNo === undefined);
+  if (chosen.length === 0) return {};
   const indexOf = new Map(draft.lines.map((line, index) => [line.lineId, index]));
-  const combos = draft.combos.map((combo): ComboChoice => ({
+  const combos = chosen.map((combo): ComboChoice => ({
     offer_id: combo.offerId,
     item_indexes: combo.lineIds
       .map((lineId) => {

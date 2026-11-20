@@ -9,6 +9,7 @@ import {
   type PreviewChosenCombos,
   type OrderQuoteDraft,
 } from '@fluvo/schemas';
+import { onTopCentsOf } from './combo-pricing.js';
 import { comboSuggestionsFor } from './combo-suggestions.js';
 import { expectsContactName } from './contact-name-rule.js';
 import { readOpeningRules, resolveOpeningState } from './opening-state.js';
@@ -133,7 +134,13 @@ function previewCombosOf(combos: ChosenCombos, goods: OrderQuote['goods']): Prev
         const line = goods.ok ? goods.lines[piece.item_index] : undefined;
         if (line === undefined)
           throw new Error('previewOrder: Kombi-Stueck ohne Zeile (Invariante)');
-        return { ...piece, on_top_cents: line.line_total_cents - piece.share_cents };
+        return {
+          ...piece,
+          on_top_cents: onTopCentsOf({
+            line_total_cents: line.line_total_cents,
+            share_cents: piece.share_cents,
+          }),
+        };
       }),
     })),
   };

@@ -3,6 +3,7 @@ import type { QuoteLine } from '@fluvo/schemas';
 import { formatCents } from '../orders/format';
 import type { TicketLine } from './ticket-line';
 import {
+  COMBO_CARRIED_TEXT,
   COMBO_PART_REJECTED_TEXT,
   COMBO_WAITING_TEXT,
   comboPriceOf,
@@ -16,7 +17,8 @@ import {
 // Kombipreis“. Extras stehen nur als „+ Name“ da, ihr Aufpreis steckt schon im Betrag rechts; inklusive Beläge tragen
 // „(inkl.)“. Ein Teil antippen öffnet „Extras und Notiz“; Menge und Entfernen gibt es nur über „Kombi lösen“, weil
 // jedes Teil genau ein Stück ist. Lehnt der Server die Wahl ab, steht der Grund an der Gruppe und hängt an „Kombi
-// lösen“; die Teile stehen dann mit ihrem Kartenpreis da. Hier wird nichts gerechnet (Regel 5).
+// lösen“; die Teile stehen dann mit ihrem Kartenpreis da. Beim Ändern trägt eine übernommene Gruppe unter dem Kopf
+// „Übernommen, Preise wie bestellt“. Hier wird nichts gerechnet (Regel 5).
 
 export interface ComboPart {
   readonly line: TicketLine;
@@ -127,6 +129,9 @@ export function ComboGroup({
             {price !== null ? formatCents(price) : off ? 'gilt nicht' : null}
           </span>
         </div>
+        {view.combo.carriedGroupNo === undefined ? null : (
+          <p className="combo__desc">{COMBO_CARRIED_TEXT}</p>
+        )}
         <ul className="combo__parts" aria-label={`Teile der ${title}`}>
           {parts.map((part) => {
             const content = (

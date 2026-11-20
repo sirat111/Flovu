@@ -6,6 +6,7 @@ import {
   allocateByListPrice,
   allocateComboPrice,
   MAX_COMBO_LIST_PRICE_SUM_CENTS,
+  onTopCentsOf,
   priceComboLine,
   splitIncludedToppings,
   type ComboAllocationStrategy,
@@ -586,5 +587,21 @@ describe('priceComboLine', () => {
     expect(
       priceComboLine(comboLine({ included_toppings: { count: -1, names: toppingNames } })),
     ).toEqual({ ok: false, error: 'invalid_count' });
+  });
+});
+
+// Was eine gebundene Zeile zum Anteil obendrauf traegt, rechnen Vorschau und Lesewege an einer Stelle: Zeilenbetrag
+// minus Anteil (Menge 1). Ein Zeilenbetrag unter dem Anteil ist ein Fehler im Code, kein erwartbarer Fall.
+describe('onTopCentsOf', () => {
+  it('is the line total minus the share', () => {
+    expect(onTopCentsOf({ line_total_cents: 1104, share_cents: 834 })).toBe(270);
+  });
+
+  it('is zero when the line costs exactly its share', () => {
+    expect(onTopCentsOf({ line_total_cents: 922, share_cents: 922 })).toBe(0);
+  });
+
+  it('throws when the line costs less than its share', () => {
+    expect(() => onTopCentsOf({ line_total_cents: 900, share_cents: 922 })).toThrow();
   });
 });

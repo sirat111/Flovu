@@ -66,7 +66,11 @@ export function DraftSheets({
   readonly menuItems: ReadonlyMap<string, ItemOnMenu>;
   readonly pieces: OpenPieces;
   // Die Stücke im Blatt gehören zu einer gewählten Kombi; `null`: frei.
-  readonly pieceCombo?: { readonly name: string; readonly applied: boolean } | null;
+  readonly pieceCombo?: {
+    readonly name: string;
+    readonly applied: boolean;
+    readonly carried?: boolean;
+  } | null;
   readonly manualTotal: ReturnType<typeof useManualTotal>;
   readonly createSheetActionsOf: (sheet: CreateSheet) => {
     readonly onConfirm: () => void;

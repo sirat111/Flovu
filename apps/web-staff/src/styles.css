@@ -2512,6 +2512,7 @@ html {
 .combo--off .combo__price {
   color: var(--color-error);
 }
+.combo__desc,
 .combo__wait {
   font-size: var(--text-sm);
   color: var(--color-ink-2);

@@ -259,16 +259,20 @@ function ChoiceGroupSection({
   );
 }
 
-// Die Kombi der Stücke im Blatt; `null` oder fehlend: frei.
-type SheetCombo = { readonly name: string; readonly applied: boolean } | null | undefined;
+// Die Kombi der Stücke im Blatt; `null` oder fehlend: frei. `carried`: beim Ändern eine übernommene Gruppe.
+interface BoundCombo {
+  readonly name: string;
+  readonly applied: boolean;
+  readonly carried?: boolean;
+}
+type SheetCombo = BoundCombo | null | undefined;
 
-function partOfCombo(
-  combo: SheetCombo,
-): combo is { readonly name: string; readonly applied: boolean } {
+function partOfCombo(combo: SheetCombo): combo is BoundCombo {
   return combo !== null && combo !== undefined;
 }
 
-// Teil einer gewählten Kombi (Prototyp `comboPart`): Entfernen geht nur über „Kombi lösen“ im Zettel.
+// Teil einer gewählten Kombi (Prototyp `comboPart`): Entfernen geht nur über „Kombi lösen“ im Zettel. Beim Ändern löst
+// jede Änderung an einem Teil einer übernommenen Gruppe die Kombi auf; das steht vorher da.
 function ComboPartNote({ combo, id }: { readonly combo: SheetCombo; readonly id: string }) {
   if (!partOfCombo(combo)) return null;
   return (
@@ -276,7 +280,11 @@ function ComboPartNote({ combo, id }: { readonly combo: SheetCombo; readonly id:
       <InfoIcon />
       <div>
         <b>Teil der {comboTitle(combo.name)}</b>
-        <span>Entfernen geht über „Kombi lösen“ im Zettel.</span>
+        <span>
+          {combo.carried === true
+            ? 'Eine Änderung hier löst die Kombi auf; die Preise gelten dann nach Karte.'
+            : 'Entfernen geht über „Kombi lösen“ im Zettel.'}
+        </span>
       </div>
     </div>
   );

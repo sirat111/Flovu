@@ -15,10 +15,15 @@ import {
 } from '@fluvo/schemas';
 import type { AmendOrderOutcome, AmendRejectionCode } from '../api/orders';
 import { withSize } from '../new-order/line-choices';
-import { carriedPositionsOf, carryOriginOf, type CarryOrigin } from './amend-carry';
+import { carriedPositionsOf, carryOriginOf, intactGroupsOf, type CarryOrigin } from './amend-carry';
 import {
+  combosOf,
   createDraft,
+  dropComboChoice,
   draftPlaceOf,
+  type ComboRelease,
+  type DraftCombo,
+  type DroppedCombo,
   type DraftAddress,
   type DraftLine,
   type DraftPlace,
@@ -102,6 +107,8 @@ interface AmendOrigin {
   readonly addressGap: boolean;
   readonly addressKey: string;
   readonly linesKey: string;
+  // Die Kombis beim Öffnen (`combosKeyOf`): Lösen und neu wählen ist eine Änderung, auch bei gleichen Zeilen.
+  readonly combosKey: string;
   // Die Positionen der Bestellung, wie sie beim Öffnen auf dem Zettel stehen: Was davon unberührt bleibt, geht als
   // Verweis hinaus (ADR 0022).
   readonly carry: readonly CarryOrigin[];
@@ -290,6 +297,39 @@ function addressKeyOf(address: DraftAddress): string {
   ]);
 }
 
+// Welche Gruppen übernommen sind und welche Angebote neu gewählt; die Reihenfolge zählt nicht.
+function combosKeyOf(combos: readonly DraftCombo[]): string {
+  return JSON.stringify(
+    combos.map((combo) => combo.carriedGroupNo ?? `new:${combo.offerId}`).sort(),
+  );
+}
+
+// Die gespeicherten Kombi-Gruppen als übernommene Kombis über ihren Zeilen, in der Ordnung ihrer Nummer wie beim
+// Server. Steht eine ihrer Positionen nicht mehr auf der Karte, lässt sich die Gruppe nicht als Ganzes übernehmen: Sie
+// steht dann nicht als Kombi da, ihre übrigen Positionen rechnen frisch, und der Hinweis nennt die erste solche Gruppe.
+function carriedCombosOf(
+  order: OrderDetail,
+  lineIdOf: ReadonlyMap<number, string>,
+): { readonly combos: readonly DraftCombo[]; readonly dropped: DroppedCombo | null } {
+  const combos: DraftCombo[] = [];
+  let dropped: DroppedCombo | null = null;
+  for (const group of [...order.combo_groups].sort((a, b) => a.group_no - b.group_no)) {
+    const lineIds = group.positions.map((part) => lineIdOf.get(part.position_no));
+    if (lineIds.some((lineId) => lineId === undefined)) {
+      dropped ??= { offerId: group.offer_id, name: group.name, reason: 'gone' };
+      continue;
+    }
+    combos.push({
+      comboId: `k${combos.length + 1}`,
+      offerId: group.offer_id,
+      name: group.name,
+      lineIds: lineIds.flatMap((lineId) => (lineId === undefined ? [] : [lineId])),
+      carriedGroupNo: group.group_no,
+    });
+  }
+  return { combos, dropped };
+}
+
 // Die Reihenfolge der Positionen zählt nicht als Änderung, Extras und Weggelassenes sind eine Menge.
 function linesKeyOf(lines: readonly DraftLine[]): string {
   return JSON.stringify(
@@ -318,21 +358,34 @@ export function createAmendTicket(
   const lines: DraftLine[] = [];
   const gone: GoneLine[] = [];
   const carry: CarryOrigin[] = [];
+  const groupOf = new Map(
+    order.combo_groups.flatMap((group) =>
+      group.positions.map((part) => [part.position_no, group.group_no] as const),
+    ),
+  );
+  const lineIdOf = new Map<number, string>();
   order.positions.forEach((position, index) => {
     const resolved = resolveLine(items, position, `p${index + 1}`);
     if (isGone(resolved)) {
       gone.push(resolved);
       return;
     }
-    lines.push(resolved);
-    carry.push(carryOriginOf(resolved, position.position_no));
+    const groupNo = groupOf.get(position.position_no);
+    const line = groupNo === undefined ? resolved : { ...resolved, comboGroupNo: groupNo };
+    lines.push(line);
+    lineIdOf.set(position.position_no, line.lineId);
+    carry.push(carryOriginOf(line, position.position_no, groupNo ?? null));
   });
   const { address, zoneToChoose } = addressOf(order, places);
+  const { combos, dropped } = carriedCombosOf(order, lineIdOf);
   const draft: OrderDraft = {
     ...createDraft(order.id, order.order_type),
     lines,
     nextLineNo: order.positions.length + 1,
     address,
+    combos,
+    nextComboNo: combos.length + 1,
+    droppedCombo: dropped,
   };
   return {
     origin: {
@@ -341,6 +394,7 @@ export function createAmendTicket(
       addressGap: order.delivery_address_pending,
       addressKey: addressKeyOf(address),
       linesKey: linesKeyOf(lines),
+      combosKey: combosKeyOf(combos),
       carry,
       goneCount: gone.length,
       zoneToChoose,
@@ -410,6 +464,7 @@ function differsFromOrigin(ticket: AmendTicket): boolean {
     ticket.draft.orderType !== ticket.origin.orderType ||
     addressChanged(ticket) ||
     linesKeyOf(ticket.draft.lines) !== ticket.origin.linesKey ||
+    combosKeyOf(ticket.draft.combos) !== ticket.origin.combosKey ||
     ticket.gone.length !== ticket.origin.goneCount
   );
 }
@@ -521,12 +576,16 @@ function bodyItemOf(line: DraftLine, carriedFrom: number | null): AmendBodyItem 
   };
 }
 
+function carriedOf(ticket: AmendTicket): readonly (number | null)[] {
+  const { carry } = ticket.origin;
+  return carriedPositionsOf(carry, ticket.draft.lines, ticket.draft.combos);
+}
+
 // Für die Vorschau: welche Zeilen des Zettels unberührt sind und aus welcher Position sie stammen. `null`, wenn
 // keine übernommen wird; dann rechnet die Vorschau wie beim Anlegen.
 export function amendPreviewContextOf(ticket: AmendTicket): AmendPreviewContext | null {
-  const carried = carriedPositionsOf(ticket.origin.carry, ticket.draft.lines).flatMap(
-    (positionNo, index) =>
-      positionNo === null ? [] : [{ item_index: index, from_position_no: positionNo }],
+  const carried = carriedOf(ticket).flatMap((positionNo, index) =>
+    positionNo === null ? [] : [{ item_index: index, from_position_no: positionNo }],
   );
   if (carried.length === 0) return null;
   return { order_id: ticket.draft.id, expected_revision: ticket.origin.revision, carried };
@@ -536,7 +595,7 @@ export function amendPreviewContextOf(ticket: AmendTicket): AmendPreviewContext 
 // vollständige Pflicht-Auswahl; eine übernommene Zeile behält ihre eingefrorene Wahl, auch wenn es sie auf der Karte
 // nicht mehr gibt (ADR 0022, ADR 0055).
 export function linesToCheckOf(ticket: AmendTicket): readonly DraftLine[] {
-  const carried = carriedPositionsOf(ticket.origin.carry, ticket.draft.lines);
+  const carried = carriedOf(ticket);
   return ticket.draft.lines.filter((_, index) => carried[index] === null);
 }
 
@@ -545,11 +604,13 @@ export function linesToCheckOf(ticket: AmendTicket): readonly DraftLine[] {
 // sie bleiben Zone und Gebühr eingefroren.
 export function amendBodyOf(ticket: AmendTicket, idempotencyKey: string): AmendOrderBody {
   const { draft } = ticket;
-  const carried = carriedPositionsOf(ticket.origin.carry, draft.lines);
+  const carried = carriedOf(ticket);
   const common = {
     idempotency_key: idempotencyKey,
     expected_revision: ticket.origin.revision,
     items: draft.lines.map((line, index) => bodyItemOf(line, carried[index] ?? null)),
+    // Nur neu gewählte Kombis auf neuen Positionen; eine übernommene Gruppe geht über ihre Verweise (ADR 0065).
+    ...combosOf(draft),
   };
   if (draft.orderType !== 'delivery') {
     return draft.orderType === ticket.origin.orderType
@@ -570,6 +631,51 @@ export function amendBodyOf(ticket: AmendTicket, idempotencyKey: string): AmendO
       ...(floor === '' ? {} : { floor }),
     },
   };
+}
+
+// --- Kombi beim Ändern (ADR 0065, Nachtrag 2026-11-19) ---------------------------------------------------
+
+export interface CarriedSettle {
+  readonly ticket: AmendTicket;
+  // Die eben aufgelösten Kombis: Kennung, Name für die Ansage und die erste ihrer Zeilen für den Fokus.
+  readonly dissolved: readonly {
+    readonly comboId: string;
+    readonly name: string;
+    readonly lineId: string;
+  }[];
+}
+
+// Eine übernommene Gruppe, deren Zeile berührt ist (Extra, Notiz, Größe, Wahl), löst sich sichtbar auf: Die Wahl fällt
+// weg, die Zeilen bleiben, wie sie stehen, der Hinweis bleibt stehen, und alle ihre Positionen rechnen frisch. Gilt die
+// Kombi noch, schlägt der Server sie wieder vor. Ohne berührte Gruppe derselbe Zettel. Die Seite ruft es, wenn das
+// Positionsblatt schließt: Solange es offen ist, bleibt die Gruppe beisammen, geht aber schon nicht mehr per Verweis.
+export function settleCarriedCombos(ticket: AmendTicket): CarriedSettle {
+  if (isTicketLocked(ticket)) return { ticket, dissolved: [] };
+  const { draft } = ticket;
+  const intact = intactGroupsOf(ticket.origin.carry, draft.lines, draft.combos);
+  const touched = draft.combos.filter(
+    (combo) => combo.carriedGroupNo !== undefined && !intact.has(combo.carriedGroupNo),
+  );
+  if (touched.length === 0) return { ticket, dissolved: [] };
+  let next = draft;
+  for (const combo of touched) {
+    const drop = dropComboChoice(next, combo.comboId, 'changed');
+    if (drop.ok) next = drop.draft;
+  }
+  return {
+    ticket: withDraft(ticket, next),
+    dissolved: touched.map((combo) => ({
+      comboId: combo.comboId,
+      name: combo.name ?? '',
+      lineId: draft.lines.find((line) => combo.lineIds.includes(line.lineId))?.lineId ?? '',
+    })),
+  };
+}
+
+// „Kombi lösen“ beim Ändern: Die Teile rechnen nach Karte, je für sich (nicht zusammengelegt), und der Hinweis bleibt
+// stehen, weil die Preise nicht mehr wie bestellt gelten.
+export function releaseAmendCombo(draft: OrderDraft, comboId: string): ComboRelease {
+  return dropComboChoice(draft, comboId, 'released');
 }
 
 export interface AmendSend {

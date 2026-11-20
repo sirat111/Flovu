@@ -1,4 +1,4 @@
-import { amendOrder, createOrder, previewOrder } from '@fluvo/core';
+import { amendOrder, createOrder, previewOrder, readOrderDetail } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
 import {
   closeQuietly,
@@ -594,6 +594,43 @@ describe('choosing a combo when an order is created', () => {
           },
         ],
       });
+    });
+
+    it('names per piece the same on-top amount that the detail of the created order reads', async () => {
+      const [margherita, salami, penne, cola] = evening(a);
+      if (!margherita || !salami || !penne || !cola) throw new Error('test: positions missing');
+      const items = [
+        {
+          ...margherita,
+          option_ids: [extras.kaese, extras.zwiebeln, extras.schinken, extras.pilze],
+        },
+        { ...salami, option_ids: [extras.salamiKaese] },
+        penne,
+        cola,
+      ];
+      const combos = [choice(comboId, [0, 1, 2, 3])];
+
+      const shown = await preview(a, { order_type: 'pickup', items, combos });
+      const orderId = await created(a, input(items, combos));
+      if (!shown.chosen_combos.ok) throw new Error('test: choice rejected');
+      const read = await withTenant(a.tenantId, (tx) => readOrderDetail(tx, orderId));
+      if (!read.ok) throw new Error(`test: detail not readable (${read.reason})`);
+
+      const previewed = shown.chosen_combos.groups.map((group) =>
+        group.pieces.map((piece) => ({
+          position_no: piece.item_index + 1,
+          on_top_cents: piece.on_top_cents,
+        })),
+      );
+      const stored = read.detail.combo_groups.map((group) =>
+        group.positions.map((part) => ({
+          position_no: part.position_no,
+          on_top_cents: part.on_top_cents,
+        })),
+      );
+      expect(previewed).toEqual(stored);
+      // Margherita: dritter Belag und extra Käse; Salami: extra Käse ohne Ausgleich.
+      expect(stored[0]?.map((part) => part.on_top_cents)).toEqual([270, 120, 0, 0]);
     });
 
     it('suggests no combo on positions already bound to a chosen one', async () => {

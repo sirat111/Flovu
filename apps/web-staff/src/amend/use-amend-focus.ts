@@ -6,6 +6,8 @@ export type FocusTarget =
   | { readonly line: string }
   | { readonly edit: string }
   | { readonly tab: DraftStep }
+  // „Kombi lösen“ einer Kombi oder „Wählen“ eines Vorschlags, wie auf „Neue Bestellung“.
+  | { readonly combo: string; readonly button: 'release' | 'pick' }
   | 'ticket'
   | 'address'
   | 'save'
@@ -22,6 +24,19 @@ export interface AmendFocusRefs {
   readonly streetRef: RefObject<HTMLInputElement | null>;
   readonly placeRef: RefObject<HTMLSelectElement | null>;
   readonly tabRefs: RefObject<Partial<Record<DraftStep, HTMLButtonElement | null>>>;
+}
+
+// Ein Ziel im Zettel: Mengenwahl, „Extras und Notiz“ einer Position oder ein Knopf einer Kombi.
+function selectorOf(
+  target: Extract<
+    FocusTarget,
+    { readonly line: string } | { readonly edit: string } | { readonly combo: string }
+  >,
+): string {
+  if ('combo' in target) return `[data-combo-${target.button}="${CSS.escape(target.combo)}"]`;
+  return 'line' in target
+    ? `[data-line-id="${CSS.escape(target.line)}"]`
+    : `[data-edit-line-id="${CSS.escape(target.edit)}"]`;
 }
 
 // Nach dem Zeichnen: Fokus auf das gemerkte Ziel.
@@ -48,11 +63,7 @@ export function useAmendFocus({
     else if (target === 'address') (streetRef.current ?? placeRef.current)?.focus();
     else if ('tab' in target) tabRefs.current[target.tab]?.focus();
     else {
-      const selector =
-        'line' in target
-          ? `[data-line-id="${CSS.escape(target.line)}"]`
-          : `[data-edit-line-id="${CSS.escape(target.edit)}"]`;
-      const element = root?.querySelector<HTMLElement>(selector);
+      const element = root?.querySelector<HTMLElement>(selectorOf(target));
       if (element === null || element === undefined) ticketHeadingRef.current?.focus();
       else element.focus();
     }
