@@ -30,6 +30,7 @@
     ['druckquitt', 'Drucken · nicht quittiert 0418'],
     ['druckstorno', 'Drucken · storniert 0409'],
     ['druckoffline', 'Drucken · offline'],
+    ['kombi', 'Kombi · Detail 0415'],
   ];
   const params = new URLSearchParams(location.search);
   const preset = params.get('state') || 'normal';
@@ -66,7 +67,79 @@
       : ['leer', 'offline', 'adresseluecken'].includes(preset)
         ? preset
         : 'normal';
-  const v = window.fluvoData.getView(dataState, ov);
+  // Kombi im Detail (ADR 0065, Nachtrag 2026-11-19): Im Zustand „kombi“ bekommt 0415 nur auf dieser Seite erfundene
+  // Positionen mit Kombi-Gruppe, wie das Detail des Servers sie liefert; gleiches Beispiel wie in der Übersicht.
+  const euro = window.fluvoData.euro;
+  const comboItem = (no, item_number, name, variant, unit, options, on_top_cents) => ({
+    position_no: no,
+    quantity: 1,
+    item_number,
+    item_name_snapshot: name,
+    variant_name_snapshot: variant,
+    unit_price_cents: unit,
+    options_snapshot: options.map(([n, c, included]) => ({ name: n, surcharge_cents: c, included })),
+    line_total_cents: unit + on_top_cents,
+    on_top_cents,
+  });
+  const withCombo = (view) => ({
+    ...view,
+    open: view.open.map((o) => {
+      if (o.order_number !== '0415') return o;
+      const items = [
+        comboItem(1, '23', 'Pizza Margherita', 'groß', 755, [['Champignons', 0, true], ['Zwiebeln', 120]], 120),
+        { ...comboItem(2, '23a', 'Pizza Salami', 'groß', 827, [['Extra Käse', 150]], 150), note: 'gut durchgebacken' },
+        comboItem(3, '53', 'Salat gemischt', null, 324, [], 0),
+        comboItem(4, '15', 'Wasser 0,5 l', null, 144, [], 0),
+        comboItem(5, '24', 'Pizza Tonno', 'klein', 700, [], 0),
+      ].map((i) => ({
+        ...i,
+        lineLabel: euro(i.line_total_cents),
+        optionsLabel: i.options_snapshot.map((x) => `+ ${x.name}${x.included ? ' (inkl.)' : ''}`).join(', '),
+      }));
+      const total = items.reduce((a, i) => a + i.line_total_cents, 0) + (o.delivery_fee_cents ?? 0);
+      return {
+        ...o,
+        items,
+        combo_groups: [{ name: 'Familienabend', combo_price_cents: 2050, position_nos: [1, 2, 3, 4] }],
+        total_cents: total,
+        totalLabel: euro(total),
+      };
+    }),
+  });
+  const v =
+    preset === 'kombi'
+      ? withCombo(window.fluvoData.getView(dataState, ov))
+      : window.fluvoData.getView(dataState, ov);
+  // Eine Kombi steht als Block an der Stelle ihrer ersten Position (wie auf dem Bon).
+  // „(inkl.)“ liest ein Vorleser als Abkürzung; er hört „inklusive“.
+  const inklHtml = (s) =>
+    esc(s).replaceAll(' (inkl.)', ' <span aria-hidden="true">(inkl.)</span><span class="visually-hidden">(inklusive)</span>');
+  const IN_PRICE = '<span class="visually-hidden">im Kombipreis</span>';
+  const dishText = (i) =>
+    `${esc(i.item_number)} ${esc(i.item_name_snapshot)}${i.variant_name_snapshot ? `, ${esc(i.variant_name_snapshot)}` : ''}`;
+  const plainLine = (i) =>
+    `<li><span>${i.quantity}×</span><span>${dishText(i)}${i.optionsLabel ? `<small>${esc(i.optionsLabel)}</small>` : ''}${i.note ? `<small class="itemnote">Notiz: ${esc(i.note)}</small>` : ''}</span><span>${i.lineLabel}</span></li>`;
+  const detailLines = (o) => {
+    const groups = o.combo_groups ?? [];
+    return o.items
+      .map((i) => {
+        const g = groups.find((x) => x.position_nos.includes(i.position_no));
+        if (!g) return plainLine(i);
+        if (g.position_nos[0] !== i.position_no) return '';
+        const parts = o.items.filter((x) => g.position_nos.includes(x.position_no));
+        return `
+          <li class="lines__combo">
+            <div class="lines__combohead"><b><span class="lines__comboword">Kombi</span> ${esc(g.name)}</b><span>${euro(g.combo_price_cents)}</span></div>
+            <ul class="lines lines--parts" aria-label="Teile der Kombi ${esc(g.name)}">${parts
+              .map(
+                (x) =>
+                  `<li><span>1×</span><span>${dishText(x)}${x.optionsLabel ? `<small>${inklHtml(x.optionsLabel)}</small>` : ''}${x.note ? `<small class="itemnote">Notiz: ${esc(x.note)}</small>` : ''}</span><span>${x.on_top_cents ? `+${euro(x.on_top_cents)}` : IN_PRICE}</span></li>`,
+              )
+              .join('')}</ul>
+          </li>`;
+      })
+      .join('');
+  };
   const staff = { ...v.staff, ...((live && readJson('fluvo-staff')) || {}) };
 
   // Stand einer Bestellung als Wort (und Klasse nur zusätzlich).
@@ -127,6 +200,7 @@
         druckquitt: '0418',
         druckstorno: '0409',
         druckoffline: '0410',
+        kombi: '0415',
       }[preset] ?? null,
     prints: {},
     printLog: {},
@@ -425,7 +499,7 @@
           <ol class="history">${historyHtml(o)}</ol>
         </section>
         <ul class="lines" aria-label="Positionen">
-          ${o.items.map((i) => `<li><span>${i.quantity}×</span><span>${esc(i.item_number)} ${esc(i.item_name_snapshot)}${i.variant_name_snapshot ? `, ${esc(i.variant_name_snapshot)}` : ''}${i.optionsLabel ? `<small>${esc(i.optionsLabel)}</small>` : ''}${i.note ? `<small class="itemnote">Notiz: ${esc(i.note)}</small>` : ''}</span><span>${i.lineLabel}</span></li>`).join('')}
+          ${detailLines(o)}
         </ul>
         <div class="sum">
           ${o.feeLabel ? `<span>Liefergebühr ${o.zone.name}</span><span>${o.feeLabel}</span>` : ''}

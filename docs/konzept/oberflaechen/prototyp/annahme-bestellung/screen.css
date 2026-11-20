@@ -557,3 +557,173 @@
   display: block;
   font-weight: var(--weight-semibold);
 }
+
+/* Kombi (ADR 0065): gewählte Gruppe im Zettel und ruhige Vorschlagszeile über der Summe. Nur Tokens; wird ein
+   Baustein, sobald das Design-System ihn aufnimmt. Zustände stehen als Wort da („Kombi“, „(inkl.)“, „gilt nicht“). */
+.cart__combo {
+  padding: var(--space-2) 0;
+}
+.cart__combo + .cart__line,
+.cart__line + .cart__combo,
+.cart__combo + .cart__combo {
+  box-shadow: 0 -1px 0 var(--color-line); /* taste-skill-ignore: Positions-Tabelle */
+}
+.combo {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-2);
+}
+.combo__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+}
+.combo__name {
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+}
+.combo__word {
+  font-weight: var(--weight-semibold);
+  color: var(--color-ink-2);
+}
+.combo__price {
+  margin-left: auto;
+  font-weight: var(--weight-bold);
+  white-space: nowrap;
+}
+.combo--off .combo__price {
+  color: var(--color-error);
+}
+.combo__desc,
+.combo__wait {
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+}
+.combo__parts {
+  display: grid;
+}
+.combo__part {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'what sum';
+  gap: var(--space-2);
+  align-items: start;
+}
+.combo__part .cart__what:hover {
+  background: var(--color-surface-3);
+}
+.combo__part .cart__sum {
+  padding-top: var(--space-2);
+}
+/* Knöpfe auf der Fläche mit sichtbarer Kante (ink-2, ≥ 3:1 gegen surface, surface-2 und info-bg). */
+.combo .btn {
+  justify-self: start;
+  min-height: var(--target-compact);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-ink-2);
+  background: var(--color-surface);
+}
+.combo .btn:hover {
+  background: var(--color-surface-3);
+}
+.combo-hint {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-info-bg);
+  color: var(--color-ink);
+}
+.combo-hint__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.combo-hint__text {
+  flex: 1 1 12em;
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+.combo-hint__text small {
+  display: block;
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
+.combo-hint .btn {
+  flex: none;
+  min-height: var(--target-min);
+  padding: 0 var(--space-5);
+  border: 1px solid var(--color-ink-2);
+  background: var(--color-surface);
+}
+.combo-hint .btn:hover {
+  background: var(--color-surface-3);
+}
+.combo-hint__more {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--target-compact);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+.combo-hint__more:hover {
+  background: var(--color-surface);
+}
+.combo-hint__more[aria-expanded='true'] .icon {
+  transform: rotate(90deg);
+}
+.combo-hint__rest {
+  display: grid;
+  gap: var(--space-2);
+}
+.combo-hint__rest[hidden] {
+  display: none;
+}
+.combo-notice {
+  padding: var(--space-3) var(--space-4);
+}
+/* Handy: ruhiger Merker in der festen Leiste, springt zur Vorschlagszeile */
+.mbar__combo {
+  flex: none;
+  padding: 0 var(--space-3);
+  background: var(--color-info-bg);
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+}
+/* Platz für den Betrag: neben dem Merker fällt das Zettel-Symbol weg, auf schmalen Handys auch die sichtbare Zahl
+   der Artikel (für Vorleser bleibt sie). */
+.mbar:has(.mbar__combo) .mbar__ticket .icon {
+  display: none;
+}
+@media (max-width: 480px) {
+  .mbar:has(.mbar__combo) .mbar__count {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
+.mbar__combo:hover {
+  background: var(--color-surface-3);
+}
+@media (forced-colors: active) {
+  .combo,
+  .combo-hint,
+  .combo-hint__more,
+  .mbar__combo {
+    border: 1px solid CanvasText;
+  }
+}
