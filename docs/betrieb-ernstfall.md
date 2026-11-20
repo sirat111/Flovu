@@ -40,7 +40,7 @@ $s = 'flovu-uebung'
 ```
 
 3. **Aufstellung:** `prepare-server.sh` wie in „Einmalig …“, Schritt 9, mit dem Rechnernamen der Adresse (`test.flovu.de` bzw. der Produktions-Adresse) und dem öffentlichen Schlüssel. Erwartet: `VORBEREITUNG-FERTIG`. Es erzeugt neue Passwörter; die Rollen der Datenbank entstehen beim ersten Start damit.
-4. **Ernstfall, nicht in der Übung:** In `/srv/flovu/secrets/backup.env` die S3-Werte, den Server-Zugang (nur anlegen) und die Ping-Adressen setzen, `FLOVU_BACKUP_STORAGE=s3` (Weg wie beim Testserver mit `~/set-secret.sh`, Werte aus KeePassXC). In `app.env` die Adressen des Meldewegs, in `disk-watch.env` die der Plattenwarnung.
+4. **Ernstfall, nicht in der Übung:** In `/srv/flovu/secrets/backup.env` die S3-Werte, den Server-Zugang (nur anlegen) und die Ping-Adressen setzen, `FLOVU_BACKUP_STORAGE=s3` (Weg wie beim Testserver mit `~/set-secret.sh`, Werte aus KeePassXC; Aufruf und Namen in [entwicklung.md](entwicklung.md) „Einmalig auf einem neuen Server“, Schritt 11). In `app.env` die Adressen des Meldewegs, in `disk-watch.env` die der Plattenwarnung.
 5. Release-Datei hochladen und die Abkürzungen setzen. `$dc` nimmt hier die Release-Datei selbst, nicht `state/release.env` wie im Notfallplan — die gibt es erst nach Schritt 7:
 
 ```powershell
