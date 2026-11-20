@@ -14,6 +14,8 @@ import {
 import { Readable } from 'node:stream';
 import { z } from 'zod';
 import type { S3Location, S3Settings } from '../config.ts';
+import { REGISTER_FOLDER } from '../register/entry.ts';
+import type { RegisterStorage } from '../register/push.ts';
 import type {
   BackupReader,
   BackupStorage,
@@ -106,6 +108,36 @@ export function s3Storage(
             ContentType: 'application/octet-stream',
             ChecksumSHA256: input.sha256Base64,
             // Nie überschreiben: Gibt es den Namen schon, lehnt der Speicher ab (412).
+            IfNoneMatch: '*',
+            ObjectLockMode: cfg.lockMode,
+            ObjectLockRetainUntilDate: input.retainUntil,
+          }),
+        );
+        return { ok: true };
+      } catch (error) {
+        return putFailure(error);
+      }
+    },
+  };
+}
+
+/**
+ * Ablage der Register-Objekte (ADR 0066 Abschnitt 7) mit demselben Anlegen-Zugang, unter dem Präfix der Sicherungen im
+ * Ordner `deletion-register/`: So gilt für beide dieselbe Ablaufregel, und kein Register-Objekt verfällt vor der
+ * ältesten Sicherung, auf die es angewandt werden könnte.
+ */
+export function s3RegisterStorage(cfg: S3Settings, client: S3Sender): RegisterStorage {
+  return {
+    async put(input) {
+      try {
+        await client.send(
+          new PutObjectCommand({
+            Bucket: cfg.bucket,
+            Key: `${cfg.prefix}${REGISTER_FOLDER}${input.name}`,
+            Body: input.body,
+            ContentLength: input.body.length,
+            ContentType: 'application/octet-stream',
+            ChecksumSHA256: input.sha256Base64,
             IfNoneMatch: '*',
             ObjectLockMode: cfg.lockMode,
             ObjectLockRetainUntilDate: input.retainUntil,
@@ -250,6 +282,25 @@ export function createS3ReadClient(
     // Die Prüfsumme gleicht das Holen selbst ab, über die ganze Datei auf der Platte; die Bibliothek
     // soll nicht zusätzlich während des Lesens abbrechen.
     responseChecksumValidation: 'WHEN_REQUIRED',
+  });
+}
+
+// Ablage eines Register-Objekts (wenige hundert Bytes): Antwortet der Speicher nicht, gibt der Schieber nach kurzer
+// Zeit auf und meldet es, statt seinen Takt still anzuhalten.
+const REGISTER_TIMEOUTS: ReadTimeouts = { connectionMs: 10_000, idleMs: 30_000 };
+
+/** Client mit dem Anlegen-Zugang des Servers für das Löschregister, mit Zeitlimits je Anfrage. */
+export function createS3RegisterClient(
+  cfg: S3Settings,
+  timeouts: ReadTimeouts = REGISTER_TIMEOUTS,
+): S3Sender {
+  return new S3Client({
+    endpoint: cfg.endpoint,
+    region: cfg.region,
+    forcePathStyle: cfg.forcePathStyle,
+    credentials: { accessKeyId: cfg.accessKeyId, secretAccessKey: cfg.secretAccessKey },
+    requestHandler: { connectionTimeout: timeouts.connectionMs, socketTimeout: timeouts.idleMs },
+    requestChecksumCalculation: 'WHEN_REQUIRED',
   });
 }
 

@@ -3,6 +3,7 @@ import {
   loadConfig,
   loadDecryptConfig,
   loadFetchConfig,
+  serveProblems,
   type BackupConfig,
 } from '../src/config.ts';
 
@@ -89,6 +90,7 @@ describe('loadConfig: defaults', () => {
       retention: { lockSeconds: 14 * DAY, keepSeconds: 30 * DAY, maxSeconds: 30 * DAY },
       storage: { kind: 'local-only' },
       heartbeat: { kind: 'off' },
+      register: { heartbeat: { kind: 'off' }, alarmSeconds: 15 * 60 },
       lockWaitSeconds: 1800,
     } satisfies BackupConfig);
   });
@@ -308,6 +310,84 @@ describe('loadConfig: s3 storage', () => {
 
   it.each(['governance', 'LEGAL_HOLD', 'NONE'])('rejects the lock mode %j', (value) => {
     expectProblemFor({ ...S3, FLOVU_BACKUP_S3_LOCK_MODE: value }, 'FLOVU_BACKUP_S3_LOCK_MODE');
+  });
+});
+
+// Schieber des Löschregisters (ADR 0066 Abschnitt 7): eigener Check beim Wächter, weil er jede Minute meldet und
+// die Sicherung einmal am Tag; Alarm, wenn ein Eintrag länger als die Schwelle nicht abgelegt ist.
+describe('loadConfig: deletion register', () => {
+  const OK_URL = 'https://heartbeat.example.invalid/ping/register-token';
+  const FAIL_URL = 'https://heartbeat.example.invalid/ping/register-token/fail';
+
+  it('takes both register addresses and a threshold in minutes', () => {
+    expect(
+      configOf({
+        ...S3,
+        FLOVU_BACKUP_REGISTER_HEARTBEAT_URL: OK_URL,
+        FLOVU_BACKUP_REGISTER_HEARTBEAT_FAIL_URL: FAIL_URL,
+        FLOVU_BACKUP_REGISTER_ALARM_MINUTES: '30',
+      }).register,
+    ).toEqual({
+      heartbeat: { kind: 'http', okUrl: OK_URL, failUrl: FAIL_URL },
+      alarmSeconds: 1800,
+    });
+  });
+
+  it('requires both register addresses or none, each with https', () => {
+    expectProblemFor(
+      { ...S3, FLOVU_BACKUP_REGISTER_HEARTBEAT_URL: OK_URL },
+      'FLOVU_BACKUP_REGISTER_HEARTBEAT_FAIL_URL',
+    );
+    expectProblemFor(
+      { ...S3, FLOVU_BACKUP_REGISTER_HEARTBEAT_FAIL_URL: FAIL_URL },
+      'FLOVU_BACKUP_REGISTER_HEARTBEAT_FAIL_URL',
+    );
+    expectProblemFor(
+      {
+        ...S3,
+        FLOVU_BACKUP_REGISTER_HEARTBEAT_URL: 'http://heartbeat.example.invalid/x',
+        FLOVU_BACKUP_REGISTER_HEARTBEAT_FAIL_URL: FAIL_URL,
+      },
+      'FLOVU_BACKUP_REGISTER_HEARTBEAT_URL',
+    );
+  });
+
+  it('accepts a threshold between 2 minutes and a day only', () => {
+    for (const bad of ['1', '1441', 'viel', '-5']) {
+      expectProblemFor(
+        { ...S3, FLOVU_BACKUP_REGISTER_ALARM_MINUTES: bad },
+        'FLOVU_BACKUP_REGISTER_ALARM_MINUTES',
+      );
+    }
+    expect(
+      configOf({ ...S3, FLOVU_BACKUP_REGISTER_ALARM_MINUTES: '2' }).register.alarmSeconds,
+    ).toBe(120);
+  });
+
+  // Ohne eigenen Wächter merkte niemand, dass eine Löschung den zweiten Ort nie erreicht: Wer bei s3 den Zeitplan
+  // startet, braucht die Adressen; die Sicherung vor einem Deploy (`once`) und local-only nicht.
+  it('requires the register addresses for serve with s3, and only there', () => {
+    expect(serveProblems(configOf(S3))).toEqual([
+      'FLOVU_BACKUP_REGISTER_HEARTBEAT_URL: Pflicht bei s3 für den Zeitplan (serve)',
+    ]);
+    expect(serveProblems(configOf(LOCAL_ONLY))).toEqual([]);
+    expect(
+      serveProblems(
+        configOf({
+          ...S3,
+          FLOVU_BACKUP_REGISTER_HEARTBEAT_URL: OK_URL,
+          FLOVU_BACKUP_REGISTER_HEARTBEAT_FAIL_URL: FAIL_URL,
+        }),
+      ),
+    ).toEqual([]);
+  });
+
+  it('never repeats a register address in a problem', () => {
+    const text = problemsOf({
+      ...S3,
+      FLOVU_BACKUP_REGISTER_HEARTBEAT_URL: 'http://heartbeat.example.invalid/register-secret-token',
+    }).join(' | ');
+    expect(text).not.toContain('register-secret-token');
   });
 });
 

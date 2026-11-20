@@ -47,9 +47,13 @@ export type DeletionTargetKind = z.infer<typeof DeletionTargetKindSchema>;
 
 // Payload von `customer_data.erased`, je Bestellung mit Bestellbezug: nur der Weg und was entfernt wurde, nie ein Wert.
 // Lesewege erkennen daran, dass einer Bestellung die Kundendaten fehlen, weil sie geloescht wurden (Q84).
+// Nachholen einer Loeschung aus dem Loeschregister nach einem Rueckspielen (ADR 0066 Abschnitt 7): eigener Weg in den
+// Ereignissen, denn welcher der drei Wege damals geloescht hat, steht nicht im Register.
+export const REGISTER_REPLAY_SCOPE = 'register_replay';
+
 export const CustomerDataErasedPayloadSchema = z
   .object({
-    scope: EraseScopeSchema.exclude(['customer_entry']),
+    scope: z.enum([...EraseScopeSchema.exclude(['customer_entry']).options, REGISTER_REPLAY_SCOPE]),
     erased: z.array(DeletionTargetKindSchema.exclude(['customer'])).min(1),
   })
   .strict();
@@ -60,7 +64,46 @@ export type CustomerDataErasedPayload = z.infer<typeof CustomerDataErasedPayload
 export const ConsentRevokedPayloadSchema = z
   .object({
     customer_id: z.uuid(),
-    scope: EraseScopeSchema.exclude(['order']),
+    scope: z.enum([...EraseScopeSchema.exclude(['order']).options, REGISTER_REPLAY_SCOPE]),
   })
   .strict();
 export type ConsentRevokedPayload = z.infer<typeof ConsentRevokedPayloadSchema>;
+
+// Ein Eintrag des Loeschregisters, wie ihn der Sicherungs-Container nach einem Rueckspielen vom zweiten Ort holt und
+// oeffnet (ADR 0066 Abschnitt 7): eine Zeile JSON je Eintrag, nur interne Kennungen. `seq` ist die laufende Nummer aus
+// `deletion_log` als Text (bigint). Der Sicherungs-Container laedt kein Repo-Paket (ADR 0062 D4) und prueft dieselbe
+// Form mit eigener Regel in `apps/backup/src/register/entry.ts`; die gemeinsame Beispielzeile in
+// `apps/backup/test/__fixtures__/register-entry.jsonl` halten beide Seiten gegen ihre Pruefung.
+export const DeletionRegisterEntrySchema = z
+  .object({
+    seq: z.string().regex(/^[1-9]\d{0,18}$/),
+    tenant_id: z.uuid(),
+    target_kind: DeletionTargetKindSchema,
+    target_id: z.uuid(),
+    occurred_at: z.iso.datetime(),
+  })
+  .strict();
+export type DeletionRegisterEntry = z.infer<typeof DeletionRegisterEntrySchema>;
+
+// Hoechstens so viele Ziele je Aufruf: Der Betreiber-Befehl teilt die Liste eines Restaurants in Stuecke dieser Groesse.
+export const MAX_REPLAY_TARGETS = 500;
+
+// Nachholen je Ziel-ID im Restaurant der Transaktion: Was es im zurueckgespielten Stand noch gibt, wird geloescht, was
+// fehlt, uebersprungen. Ohne Pruefung auf offene Bestellungen: Die Loeschung hat schon einmal stattgefunden, damals war
+// die Bestellung beendet.
+export const ReplayErasuresInputSchema = z
+  .object({
+    targets: z
+      .array(z.object({ target_kind: DeletionTargetKindSchema, target_id: z.uuid() }).strict())
+      .min(1)
+      .max(MAX_REPLAY_TARGETS),
+    actor: ActorSchema,
+  })
+  .strict();
+export type ReplayErasuresInput = z.infer<typeof ReplayErasuresInputSchema>;
+
+export const ReplayErasuresResultSchema = z.union([
+  z.object({ ok: z.literal(true), customer_entries: CountSchema, orders: CountSchema }).strict(),
+  z.object({ ok: z.literal(false), error: z.literal('invalid_input') }).strict(),
+]);
+export type ReplayErasuresResult = z.infer<typeof ReplayErasuresResultSchema>;

@@ -11,6 +11,10 @@ import {
   OPEN_STATES,
   OrderStatusSchema,
   phoneKeyOf,
+  REGISTER_REPLAY_SCOPE,
+  type ReplayErasuresInput,
+  ReplayErasuresInputSchema,
+  type ReplayErasuresResult,
 } from '@fluvo/schemas';
 import type { Clock } from './deps.js';
 import { assertRecorded, TENANT } from './sql-helpers.js';
@@ -119,14 +123,16 @@ async function deleteCustomer(tx: Tx, customerId: string | null): Promise<string
 }
 
 interface Erased {
-  readonly customerId: string | null;
+  readonly customerIds: readonly string[];
   // Je Bestellung, was entfernt wurde, in fester Reihenfolge.
   readonly orders: ReadonlyMap<string, readonly Exclude<DeletionTargetKind, 'customer'>[]>;
 }
 
+// Nur nach einer Loeschung in derselben Transaktion aufrufen: Der Schieber des Sicherungs-Containers verlaesst sich
+// darauf, dass eine Transaktion beim Ziehen der Registernummer schon eine Transaktionsnummer hat (ADR 0066 Abschnitt 7).
 async function recordInRegister(tx: Tx, erased: Erased, now: Date): Promise<void> {
   const entries: { kind: DeletionTargetKind; id: string }[] = [];
-  if (erased.customerId !== null) entries.push({ kind: 'customer', id: erased.customerId });
+  for (const id of erased.customerIds) entries.push({ kind: 'customer', id });
   for (const [orderId, kinds] of erased.orders) {
     for (const kind of kinds) entries.push({ kind, id: orderId });
   }
@@ -138,10 +144,12 @@ async function recordInRegister(tx: Tx, erased: Erased, now: Date): Promise<void
   }
 }
 
+type EventScope = EraseScope | typeof REGISTER_REPLAY_SCOPE;
+
 async function recordEvents(
   tx: Tx,
   erased: Erased,
-  scope: EraseScope,
+  scope: EventScope,
   actor: Actor,
 ): Promise<void> {
   for (const [orderId, kinds] of erased.orders) {
@@ -154,11 +162,27 @@ async function recordEvents(
     });
     assertRecorded(event, 'eraseCustomerData: customer_data.erased wurde nicht neu aufgezeichnet');
   }
-  if (erased.customerId !== null) {
-    const payload = ConsentRevokedPayloadSchema.parse({ customer_id: erased.customerId, scope });
+  for (const customerId of erased.customerIds) {
+    const payload = ConsentRevokedPayloadSchema.parse({ customer_id: customerId, scope });
     const event = await appendOrderEvent(tx, { type: 'consent.revoked', actor, payload });
     assertRecorded(event, 'eraseCustomerData: consent.revoked wurde nicht neu aufgezeichnet');
   }
+}
+
+// Je Bestellung, was entfernt wurde, in fester Reihenfolge und nur, wenn etwas entfernt wurde.
+function erasedOrders(
+  orderIds: readonly string[],
+  details: ReadonlySet<string>,
+  notes: ReadonlySet<string>,
+): Map<string, Exclude<DeletionTargetKind, 'customer'>[]> {
+  const orders = new Map<string, Exclude<DeletionTargetKind, 'customer'>[]>();
+  for (const orderId of orderIds) {
+    const kinds: Exclude<DeletionTargetKind, 'customer'>[] = [];
+    if (details.has(orderId)) kinds.push('order_details');
+    if (notes.has(orderId)) kinds.push('order_notes');
+    if (kinds.length > 0) orders.set(orderId, kinds);
+  }
+  return orders;
 }
 
 export async function eraseCustomerData(
@@ -181,17 +205,44 @@ export async function eraseCustomerData(
   const notes = await deleteOrderRows(tx, 'order_item_notes', orderIds);
   const customerId = await deleteCustomer(tx, plan.customerId);
 
-  const orders = new Map<string, Exclude<DeletionTargetKind, 'customer'>[]>();
-  for (const orderId of orderIds) {
-    const kinds: Exclude<DeletionTargetKind, 'customer'>[] = [];
-    if (details.has(orderId)) kinds.push('order_details');
-    if (notes.has(orderId)) kinds.push('order_notes');
-    if (kinds.length > 0) orders.set(orderId, kinds);
-  }
+  const orders = erasedOrders(orderIds, details, notes);
   if (customerId === null && orders.size === 0) return { ok: false, error: 'not_found' };
 
-  const erased: Erased = { customerId, orders };
+  const erased: Erased = { customerIds: customerId === null ? [] : [customerId], orders };
   await recordInRegister(tx, erased, deps.now());
   await recordEvents(tx, erased, data.scope, data.actor);
   return { ok: true, customer_entries: customerId === null ? 0 : 1, orders: orders.size };
+}
+
+// Nachholen nach einem Rueckspielen (ADR 0066 Abschnitt 7): Der Betreiber-Befehl reicht je Restaurant die Ziele aus dem
+// Loeschregister herein. Geloescht wird, was der zurueckgespielte Stand davon noch hat; was fehlt, zaehlt nicht (die
+// Loeschung lag vor diesem Stand, oder der Lauf wiederholt sich). Keine Pruefung auf offene Bestellungen: Laut Register
+// war die Bestellung beim Loeschen beendet, offen ist sie nur im alten Stand. Wie beim Loeschweg stehen danach je
+// Ziel ein neuer Registereintrag und die Ereignisse, mit eigenem Weg `register_replay`; der Beleg bleibt.
+export async function replayErasures(
+  tx: Tx,
+  input: ReplayErasuresInput,
+  deps: Clock,
+): Promise<ReplayErasuresResult> {
+  const parsed = ReplayErasuresInputSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: 'invalid_input' };
+  const idsOf = (kind: DeletionTargetKind): string[] =>
+    [
+      ...new Set(parsed.data.targets.filter((t) => t.target_kind === kind).map((t) => t.target_id)),
+    ].sort();
+
+  const details = await deleteOrderRows(tx, 'order_customer_details', idsOf('order_details'));
+  const notes = await deleteOrderRows(tx, 'order_item_notes', idsOf('order_notes'));
+  const customerIds: string[] = [];
+  for (const id of idsOf('customer')) {
+    const deleted = await deleteCustomer(tx, id);
+    if (deleted !== null) customerIds.push(deleted);
+  }
+
+  const orderIds = [...new Set([...idsOf('order_details'), ...idsOf('order_notes')])].sort();
+  const orders = erasedOrders(orderIds, details, notes);
+  const erased: Erased = { customerIds, orders };
+  await recordInRegister(tx, erased, deps.now());
+  await recordEvents(tx, erased, REGISTER_REPLAY_SCOPE, parsed.data.actor);
+  return { ok: true, customer_entries: customerIds.length, orders: orders.size };
 }

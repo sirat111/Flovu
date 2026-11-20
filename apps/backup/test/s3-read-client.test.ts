@@ -1,7 +1,12 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createS3ReadClient, s3Reader } from '../src/storage/s3.ts';
+import {
+  createS3ReadClient,
+  createS3RegisterClient,
+  s3Reader,
+  s3RegisterStorage,
+} from '../src/storage/s3.ts';
 
 // Der Lese-Client gibt eine hängende Leitung nach kurzer Stille auf, statt bis zum Gesamtlimit des
 // Laufs zu warten. Gegenüber ist ein Server auf dem eigenen Rechner, der antwortet und dann schweigt —
@@ -76,5 +81,32 @@ describe('createS3ReadClient', () => {
         for await (const chunk of opened.body) void chunk;
       })(),
     ).rejects.toThrow();
+  });
+});
+
+// Der Schieber des Löschregisters legt jede Minute ab; eine hängende Leitung darf seinen Takt nicht still anhalten.
+describe('createS3RegisterClient', () => {
+  it('gives up on a storage that accepts the upload and never answers', async () => {
+    const endpoint = await serve((req) => {
+      req.resume();
+      // Nimmt die Ablage an und antwortet nie.
+    });
+    const settings = {
+      ...location(endpoint),
+      kind: 's3' as const,
+      accessKeyId: 'FAKEKEYID4714',
+      secretAccessKey: 'S3-Geheim-4713',
+      lockMode: 'COMPLIANCE' as const,
+    };
+    const storage = s3RegisterStorage(settings, createS3RegisterClient(settings, TIMEOUTS));
+    const started = Date.now();
+    const result = await storage.put({
+      name: '0000000000000000042-0123456789abcdef.age',
+      body: Buffer.from('sealed'),
+      sha256Base64: SHA,
+      retainUntil: new Date('2026-12-04T10:00:00Z'),
+    });
+    expect(result.ok).toBe(false);
+    expect(Date.now() - started).toBeLessThan(10_000);
   });
 });

@@ -31,7 +31,7 @@ export type ParsedIdentities =
 // prüft age selbst; hier geht es nur darum, dass nichts anderes bei age ankommt.
 const SECRET_KEY = /^AGE-SECRET-KEY-1[02-9AC-HJ-NP-Z]{58}$/;
 // Eine Schlüsseldatei von age-keygen hat rund 200 Bytes; mehr als das hier ist kein Schlüssel.
-const MAX_KEY_INPUT = 16 * 1024;
+export const MAX_KEY_INPUT = 16 * 1024;
 // So lange darf age nach SIGTERM brauchen, dann folgt SIGKILL (wie in der Sicherungs-Pipeline).
 const KILL_GRACE_MS = 5_000;
 
@@ -55,7 +55,7 @@ export function parseIdentities(input: Buffer): ParsedIdentities {
   return { ok: true, identities: lines.map((line) => `${line}\n`).join('') };
 }
 
-const KEY_INPUT_FAILURE = {
+export const KEY_INPUT_FAILURE = {
   too_large: 'key_invalid',
   unreadable: 'key_unreadable',
   aborted: 'aborted',
