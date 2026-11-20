@@ -1,12 +1,13 @@
 import { useId, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { DisclosureIcon } from '../icons';
 import { formatCents } from '../orders/format';
-import { comboTitle, type SuggestionRow } from './ticket-combos';
+import { COMBO_AGAIN_TEXT, comboTitle, type SuggestionRow } from './ticket-combos';
 
 // Kombi-Vorschläge als ruhige Hinweiszeile direkt über der Summe (Prototyp annahme-bestellung `comboHint`, ADR 0065):
 // kein Ton, keine Unterbrechung, der größte Vorschlag oben, weitere aufklappbar. Name und Ersparnis nennt
 // der Server. Kurz nach „Wählen“ (`busy`) nimmt die Zeile keinen Tipp an: Sonst wählte ein Doppel-Tipp den nächsten
-// Vorschlag, der an dieselbe Stelle rückt. „Wählen“ hat die Höhe eines Standardknopfs (52 px).
+// Vorschlag, der an dieselbe Stelle rückt. „Wählen“ hat die Höhe eines Standardknopfs (52 px). `againOfferId`: Diese
+// Kombi ist eben aufgelöst und passt noch; ihre Zeile sagt dazu, dass hier neu gewählt wird.
 export function ComboSuggestions({
   rows,
   busy,
@@ -14,6 +15,7 @@ export function ComboSuggestions({
   onToggle,
   onPick,
   onFocusLost,
+  againOfferId = null,
 }: {
   readonly rows: readonly SuggestionRow[];
   // Gesperrt: kurz nach „Wählen“ und solange neu gerechnet wird.
@@ -23,6 +25,7 @@ export function ComboSuggestions({
   readonly onPick: (row: SuggestionRow) => void;
   // Ein Knopf der Zeile verschwindet, während er den Fokus hat (Vorschlag gilt nicht mehr, Fehler): dann zum Zettel.
   readonly onFocusLost: () => void;
+  readonly againOfferId?: string | null;
 }) {
   const restId = useId();
   const lostRef = useRef(onFocusLost);
@@ -42,6 +45,7 @@ export function ComboSuggestions({
           </b>{' '}
           · spart {formatCents(entry.suggestion.saving_cents)}
           {entry.split === null ? null : <small>Teilt auf: {entry.split} in der Kombi</small>}
+          {entry.key === againOfferId ? <small>{COMBO_AGAIN_TEXT}</small> : null}
         </p>
         <GuardedButton
           className="btn"

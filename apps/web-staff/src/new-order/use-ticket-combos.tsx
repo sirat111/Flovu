@@ -246,6 +246,7 @@ export function useTicketCombos(input: Facts, page: Page) {
         expanded={expanded}
         onToggle={() => setExpanded((open) => !open)}
         onPick={choose}
+        againOfferId={again ? (draft.droppedCombo?.offerId ?? null) : null}
         onFocusLost={() => ticketHeadingRef.current?.focus()}
       />
     ),
@@ -255,7 +256,7 @@ export function useTicketCombos(input: Facts, page: Page) {
           <InfoIcon />
           <div>
             <b>{dropped.title}</b>
-            <span>{dropped.detail}</span>
+            <span className="visually-hidden">{dropped.detail}</span>
           </div>
         </div>
       ),

@@ -262,7 +262,11 @@ const DROP_REASON_TEXT: Readonly<Record<ComboDropReason, string | null>> = {
   gone: 'Eine Position der Kombi steht nicht mehr auf der Karte.',
 };
 
-// Hinweis auf eine ohne „Kombi lösen“ weggefallene Wahl. `again`: Der Server schlägt dieselbe Kombi wieder vor.
+// Hinweis auf eine weggefallene Wahl über den Positionen: sichtbar nur der Titel in einer Zeile, damit er Summe und
+// Knöpfe nicht unter den Bildrand drückt; Grund und nächster Schritt (`detail`) nur für Vorleser. `again`: Der Server
+// schlägt dieselbe Kombi wieder vor; sichtbar sagt das dann die Vorschlagszeile (`COMBO_AGAIN_TEXT`).
+export const COMBO_AGAIN_TEXT = 'Nach dem Auflösen: hier neu wählen.';
+
 export function droppedComboTexts(
   dropped: NonNullable<OrderDraft['droppedCombo']>,
   again: boolean,
