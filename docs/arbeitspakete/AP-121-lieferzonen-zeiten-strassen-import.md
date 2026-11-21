@@ -1,6 +1,6 @@
 # AP-121 · Lieferzonen, Öffnungszeiten und Straßenliste mit importieren
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-11-11 · **Zuletzt geändert:** 2026-11-21
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (vor dem Pilot)
@@ -8,7 +8,7 @@
 - **Phase:** Sichern
 - **Rang:** 2.283 — Nutzen: jedes Restaurant hat 10–20 Lieferorte und neue Städte; ohne Import bleibt Handarbeit und die Adressvorschläge fehlen
 - **Epic:** AP-118
-- **In Arbeit seit:** 2026-11-20 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-20 · **Fertig am:** 2026-11-21
 
 ## Ziel
 
@@ -51,11 +51,11 @@ Zwei weitere CSV-Dateien (`lieferzonen.csv`: Ortsteil, PLZ, Mindestbestellwert, 
 - [x] 3 · Bauen — `pnpm check:throwaway` grün, keine Hook-Blockade
 - [x] 4 · Prüfen — `code-reviewer`, `database-reviewer`, `tenant-isolation-guard`, `security-reviewer` ohne Vorwissen; Blocker: keine; Kleinigkeiten nachgebessert und erneut geprüft
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün · `pnpm audit --prod` ohne Fund · keine Geheimnisse, kein Kundenname im Diff
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-11-21 (lokal: Probelauf, Anlegen mit Einladung, Zonen und Zeiten im Inhaber-Bereich); gemergt mit #261
 
 ## Braucht von Sirat
 
-- Vorführung (lokal, Anleitung im PR-Bericht), angefragt 2026-11-21.
+- Nichts mehr.
 
 ## Ergebnis
 
@@ -70,4 +70,4 @@ Zwei weitere CSV-Dateien (`lieferzonen.csv`: Ortsteil, PLZ, Mindestbestellwert, 
 
 **Ungeprüft:** Lauf gegen den Server (`--stdin` über ssh); Verknüpfungs-Tests laufen nur unter Linux (CI).
 
-**Offene Reste:** Ortsteile, die sich nur durch doppelte Leerzeichen unterscheiden, gelten im Kern als verschieden (Bestand, auch von Hand). Ein älterer Server lehnt eine Zeile mit den zwei neuen Dateien ab: erst ausliefern, dann nutzen.
+**Offene Reste:** Ortsteile, die sich nur durch doppelte Leerzeichen unterscheiden, gelten im Kern als verschieden (Bestand, auch von Hand). Ein älterer Server lehnt eine Zeile mit den zwei neuen Dateien ab: erst ausliefern, dann nutzen. Der Probelauf meldet eine Uhrzeit außerhalb des Zeitrasters nicht; das lehnt erst `--apply` ab.
