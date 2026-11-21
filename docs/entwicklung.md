@@ -593,7 +593,7 @@ deploy/server/rollback.sh
    >
    > **Den Link gleich einlösen.** Er erscheint nur in deinem Terminal, nicht im Protokoll des Servers. Ein eingelöster Link gilt nicht mehr; ein nicht eingelöster bis zu 7 Tage.
 6. **Kurz von außen prüfen** (vom eigenen Rechner, `curl.exe` gibt es in Windows):
-   - Lebenszeichen: `curl.exe -4 https://<rechnername>/api/health` und dasselbe mit `-6` — beide `{"status":"ok"}`.
+   - Lebenszeichen: `curl.exe -4 https://<rechnername>/api/health` und dasselbe mit `-6` — beide `{"ok":true}`.
    - Zertifikat: `curl.exe -vI https://<rechnername>/ 2>&1 | Select-String "issuer|expire"` — ausgestellt von Let's Encrypt, nicht abgelaufen.
    - Umleitung: `curl.exe -sI http://<rechnername>/` zeigt eine Umleitung auf `https://`; `curl.exe -sI http://<rechnername>/api/health` wird nicht beantwortet bzw. umgeleitet, nie mit Daten.
    - Ports: nur 22, 80, 443 offen, über IPv4 und IPv6 (z. B. `Test-NetConnection <rechnername> -Port 5432` schlägt fehl). Auf dem Server zeigt `sudo nft list ruleset | grep -E 'dnat|dport'`, welche Ports Docker weiterleitet — nur 80 und 443 zum Türsteher.

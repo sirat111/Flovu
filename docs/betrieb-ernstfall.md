@@ -133,7 +133,7 @@ Der zurückgespielte Stand kennt Geräte, Personen und PINs, die seit der Sicher
 curl.exe -k --resolve test.flovu.de:443:<IPv4 des neuen Servers> https://test.flovu.de/api/health
 ```
 
-  Erwartet: `{"status":"ok"}`. `-k`, weil ohne Adresse kein Zertifikat kommt.
+  Erwartet: `{"ok":true}`. `-k`, weil ohne Adresse kein Zertifikat kommt.
 - **Ernstfall:** beim Domain-Anbieter A- und AAAA-Eintrag auf die neuen Adressen umstellen. Sobald die Umstellung greift, holt der Türsteher selbst ein Zertifikat; dann `curl.exe https://<adresse>/api/health` und updown.io melden „wieder erreichbar“. Tablets und Drucker verbinden sich von selbst, ihre Zugänge stehen in der Datenbank.
 
 **Stoppuhr stoppen.** Dauer und möglichen Verlust (Schritt 0) ins Ergebnis von AP-157 bzw. ins Vorfall-Protokoll.

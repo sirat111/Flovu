@@ -3,6 +3,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { StreetRowSchema, streetRowsToCsv, type StreetRow } from '@fluvo/schemas';
 import { z } from 'zod';
+import { overpassRequestInit } from './overpass-request.js';
 import { evaluateOverpassResponse } from './overpass-response.js';
 import { readJsonWithLimit } from './read-limited-json.js';
 import { overpassElementsToStreetRows, type OverpassElement } from './overpass-to-rows.js';
@@ -52,8 +53,7 @@ async function fetchElements(postalCode: string): Promise<readonly OverpassEleme
     if (endpoint === undefined) break;
     try {
       const response = await fetch(endpoint, {
-        method: 'POST',
-        body: new URLSearchParams({ data: overpassQuery(postalCode) }),
+        ...overpassRequestInit(overpassQuery(postalCode)),
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
       if (response.ok) {
