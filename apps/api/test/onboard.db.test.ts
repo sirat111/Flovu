@@ -67,6 +67,8 @@ function templateFolder(restaurant: Uint8Array | null = restaurantCsv(restaurant
       'gerichte.csv': entry(menu['gerichte.csv']),
       'extras.csv': entry(menu['extras.csv']),
       'pflichtauswahl.csv': entry(menu['pflichtauswahl.csv']),
+      'lieferzonen.csv': { kind: 'missing' },
+      'oeffnungszeiten.csv': { kind: 'missing' },
     },
   };
 }
@@ -161,9 +163,9 @@ describe('pnpm onboard against the database', () => {
         return createInvitation(input, deps);
       },
       isDatabaseRejection,
-      importMenu: (tenantId, plan, deps, options, contact) => {
+      importMenu: (tenantId, plan, deps, options, contact, deliverySetup) => {
         writes.push('importMenu');
-        return importWithContact(tenantId, plan, deps, options, contact);
+        return importWithContact(tenantId, plan, deps, options, contact, deliverySetup);
       },
       menuIsEmpty: (tenantId) => withTenant(tenantId, (tx) => menuIsEmpty(tx)),
       findSameTenants,

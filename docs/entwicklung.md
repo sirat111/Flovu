@@ -304,19 +304,23 @@ Der Befehl zerstört nichts und darf deshalb auch auf der Pilot-Datenbank laufen
 
 Richtet ein echtes Restaurant in einem Ablauf ein: Dateien prüfen, Restaurant anlegen, Speisekarte importieren, auf Wunsch den Inhaber einladen. Anlegen und Einladung funktionieren wie bei `pnpm tenant:create` oben.
 
-**Der Kunden-Ordner** liegt außerhalb des Repos (z. B. `C:\Users\<du>\Kunden\<kunde>\`) und enthält fünf Dateien, in Excel jeweils als „CSV UTF-8“ gespeichert. Eine Vorlage mit erfundenen Zeilen zum Kopieren liegt in `docs/vorlagen/speisekarte-import/`; dort stehen auch die genauen Spalten.
+**Der Kunden-Ordner** liegt außerhalb des Repos (z. B. `C:\Users\<du>\Kunden\<kunde>\`) und enthält bis zu sieben Dateien, in Excel jeweils als „CSV UTF-8“ gespeichert. Eine Vorlage mit erfundenen Zeilen zum Kopieren liegt in `docs/vorlagen/speisekarte-import/`; dort stehen auch die genauen Spalten.
 
 | Datei | Inhalt |
 |---|---|
 | `restaurant.csv` | Kopfzeile `Name;Zeitzone;Tagesgrenze;Straße und Hausnummer;PLZ;Ort;Telefon`, darunter genau eine Zeile; Zeitzone und Tagesgrenze wie bei `tenant:create`. Eine Spalte `Hinweis` ist erlaubt und wird nicht gelesen |
 | `kategorien.csv`, `gerichte.csv` | Kategorien mit Größen; Gerichte mit Preisen, Allergenen, Zutaten |
 | `extras.csv`, `pflichtauswahl.csv` | Extras und Pflicht-Auswahl; dürfen fehlen, solange kein Gericht darauf verweist |
+| `lieferzonen.csv` (darf fehlen) | Kopfzeile `Ortsteil;PLZ;Mindestbestellwert;Liefergebühr;Lieferzeit`, eine Zeile je Lieferort. Beträge wie in der Karte (`12,50`, auch `0`). `Lieferzeit` in Minuten (`45` oder `45 min`) darf leer bleiben: dann hat die Zone keine Angabe. Gleiche PLZ in mehreren Zeilen ist erlaubt, gleicher Ortsteil nicht. **Die Spalte PLZ in Excel als Text formatieren**, sonst streicht Excel die führende Null (`01067` wird `1067`; der Probelauf weist darauf hin) |
+| `oeffnungszeiten.csv` (darf fehlen) | Kopfzeile `Tag;Von;Bis`, eine Zeile je Zeitfenster. Tag: `Mo`…`So`, ausgeschrieben oder als Bereich `Mo-Fr`. Zeit als `HH:MM`; `24:00` nur bei „Bis“. Fenster über Mitternacht (`17:00;01:00`) sind erlaubt. Ein Wochentag ohne Zeile wird Ruhetag (der Probelauf nennt ihn). Feiertage und einzelne geschlossene Tage gehören nicht in die Datei; die trägt der Inhaber-Bereich mit Datum ein |
 
 **Adresse und Telefon** des Restaurants stehen im Fuß des Bons. Eine Seite dafür hat der Inhaber-Bereich noch nicht; der Weg ist `restaurant.csv`. Die vier Spalten `Straße und Hausnummer`, `PLZ`, `Ort`, `Telefon` dürfen einzeln fehlen oder leer bleiben. Gesetzt wird nur, was in der Datei steht; eine leere oder fehlende Angabe lässt stehen, was das Restaurant schon hat, und leert nichts. Gespeichert werden sie mit `--apply` zusammen mit der Karte: entweder beides oder nichts.
 
-**Selbst ausführen, in deinem eigenen Terminal** — nicht über Jarvis oder eine andere Claude-Sitzung: Der Ordner enthält Kundendaten, die Ausgabe den Einladungs-Link. Immer `pnpm --silent onboard` schreiben. Ohne `--silent` zeigt pnpm die ganze Befehlszeile samt Ordnerpfad an, und der Pfad trägt oft den Namen des Kunden.
+**Lieferzonen und Öffnungszeiten** legt der Befehl mit denselben Regeln an wie der Inhaber-Bereich, mit `--apply` zusammen mit Karte und Kontakt: entweder alles oder nichts. Das geht nur beim ersten Einrichten: Hat das Restaurant schon eine Lieferzone oder ein Öffnungsfenster, bricht der Befehl ab und ändert nichts. Fehlt eine der zwei Dateien, bleibt dieser Teil unberührt und der Inhaber pflegt ihn selbst. Die **Straßenliste** (Vorschläge in der Annahme) kommt danach mit `pnpm streets:import` (unten): erst `onboard`, dann `streets:import`.
 
-1. **Probelauf.** Schreibt nichts und verbindet sich mit keiner Datenbank. Er listet Fehler und Hinweise mit Datei, Zeile, Spalte und Grund, nie mit dem Inhalt einer Zelle, und am Ende Zeitzone, Tagesgrenze, ob Adresse und Telefon „angegeben“ sind (nie die Werte) und die Anzahlen der Karte. So oft wiederholen, bis kein Fehler mehr kommt. Manches lehnt erst das Schreiben ab; das zeigt sich mit `--apply`, die Karte bleibt dann leer.
+**Selbst ausführen, in deinem eigenen Terminal** Immer `pnpm --silent onboard` schreiben. Ohne `--silent` zeigt pnpm die ganze Befehlszeile samt Ordnerpfad an, und der Pfad trägt oft den Namen des Kunden.
+
+1. **Probelauf.** Schreibt nichts und verbindet sich mit keiner Datenbank. Er listet Fehler und Hinweise mit Datei, Zeile, Spalte und Grund, nie mit dem Inhalt einer Zelle, und am Ende Zeitzone, Tagesgrenze, ob Adresse und Telefon „angegeben“ sind (nie die Werte) die Anzahlen der Karte, der Lieferzonen (und wie viele ohne Lieferzeit) und der offenen Tage und Fenster. So oft wiederholen, bis kein Fehler mehr kommt. Manches lehnt erst das Schreiben ab (etwa eine Lieferzeit, die nicht ins Zeitraster des Restaurants passt); das zeigt sich mit `--apply`, das Restaurant bleibt dann leer.
 
    ```bash
    pnpm --silent onboard --dir "<Kunden-Ordner>"
@@ -354,6 +358,8 @@ Dabei vergleicht er zuerst Name und Zeitzone aus `restaurant.csv` mit dem Restau
 | „Ein Restaurant mit diesem Namen und dieser Zeitzone gibt es schon (Tenant-ID …)“ | Ist es dieses: den genannten Befehl mit `--tenant` ausführen |
 | „Ausgang unklar … Tenant-ID … prüfen“ | Den genannten Befehl mit `--tenant` ausführen. Nur wenn der meldet „gibt es kein Restaurant“, wurde nichts angelegt; erst dann ohne `--tenant` neu starten. Meldet er wieder „Ausgang unklar“: denselben Befehl mit `--tenant` wiederholen |
 | „Karte nicht importiert: <Datei> Zeile …, Grund …“ | Datei berichtigen, dann weiter mit `--tenant`, wie in der Meldung |
+| „Lieferzonen abgelehnt: …“ oder „Öffnungszeiten abgelehnt: <Datei> Zeile …, Grund …“ | Nichts wurde geschrieben, auch die Karte nicht. Datei berichtigen (`off_raster`: Lieferzeit passt nicht ins Zeitraster, z. B. 37 statt 30 oder 45), dann weiter mit `--tenant`, wie in der Meldung |
+| „… abgelehnt (delivery_setup_not_empty)“ | Das Restaurant hat schon eine Lieferzone oder ein Öffnungsfenster; nichts geändert. Die zwei Dateien aus dem Ordner nehmen und erneut ausführen, oder Zonen und Zeiten im Inhaber-Bereich pflegen |
 | „Import-Ausgang unklar“ | Mit `--tenant` erneut ausführen; `menu_not_empty` heißt bei einem eben angelegten Restaurant: Die Karte ist vollständig da, die Einladung dann mit dem genannten Befehl |
 | „Karte nicht importiert (menu_not_empty)“ | Die Karte ist nicht mehr leer, nichts geändert. Fehlt nur die Einladung: den genannten Befehl mit `--tenant … --invite` ausführen |
 | „Karte importiert, Einladung fehlgeschlagen“ | Den genannten Befehl mit `--tenant … --invite` ausführen, **nicht** mit `--apply` wiederholen |
@@ -362,7 +368,7 @@ Dabei vergleicht er zuerst Name und Zeitzone aus `restaurant.csv` mit dem Restau
 | „Die Karte dieses Restaurants ist leer, keine Einladung ausgestellt“ | Erst die Karte importieren, mit dem genannten Befehl (`--tenant … --apply`) |
 | „restaurant.csv passt nicht zum Restaurant unter dieser Tenant-ID“ | Tenant-ID und Datei prüfen; geändert wurde nichts |
 
-**Grenzen:** Läuft nur gegen eine Datenbank auf diesem Rechner (`PGHOST` lokal) oder im Betreiber-Container auf dem Server (unten), auch beim Probelauf; `--apply` und `--invite` nie unter einer Testkennung (`VITEST`, `NODE_ENV=test`). Lieferzonen, Öffnungszeiten und Straßen gehören noch nicht in den Ordner, die pflegt vorerst der Inhaber-Bereich. Nach dem Import gilt die Datenbank, nicht mehr der Ordner: Änderungen an der Karte laufen über den Inhaber-Bereich. Adresse und Telefon lassen sich über den Ordner nur zusammen mit dem Import setzen, also nicht mehr bei gefüllter Karte.
+**Grenzen:** Läuft nur gegen eine Datenbank auf diesem Rechner (`PGHOST` lokal) oder im Betreiber-Container auf dem Server (unten), auch beim Probelauf; `--apply` und `--invite` nie unter einer Testkennung (`VITEST`, `NODE_ENV=test`). Nach dem Import gilt die Datenbank, nicht mehr der Ordner: Änderungen an Karte, Lieferzonen und Öffnungszeiten laufen über den Inhaber-Bereich. Adresse, Telefon, Lieferzonen und Öffnungszeiten lassen sich über den Ordner nur zusammen mit dem Import setzen, also nicht mehr bei gefüllter Karte.
 
 #### Auf dem Server einspielen
 
@@ -382,6 +388,7 @@ Auf dem Server liegt der Kunden-Ordner nie als Datei: `pnpm --silent onboard:pac
    ```
 
 - **Immer `pnpm --silent`.** Sonst schreibt pnpm Kopfzeilen samt Ordnerpfad in die Leitung, und der Server lehnt ab („keine unveränderte Zeile“). Ohne Leitung schreibt `onboard:pack` nichts; `onboard --stdin` wartet höchstens 30 Sekunden auf die Zeile und bricht dann ab.
+- **Erst ausliefern, dann nutzen.** Ein Server mit älterem Stand kennt `lieferzonen.csv` und `oeffnungszeiten.csv` nicht und lehnt eine Zeile mit ihnen ab („keine unveränderte Zeile“); geschrieben wird dabei nichts.
 - **Verbindung abgerissen:** den Schritt einfach wiederholen. Ein Doppel entsteht nicht: Steht das Restaurant schon, lehnt Schritt 2 ab und nennt die Tenant-ID; weiter mit demselben Befehl, aber hinten statt `--stdin --apply` genau `--stdin --tenant <Tenant-ID> --apply`. Meldet der `menu_not_empty`, war der Import durch: weiter mit Schritt 3.
 - **Die Ausgabe sieht nur der Aufrufer**, auch Link und Tenant-ID; ins Protokoll des Servers geht sie nicht. Den Link nie in eine Agenten-Sitzung einfügen.
 - **Windows PowerShell 5.1** gibt die Zeile als Text weiter und hängt Byte-Order-Mark und Zeilenende an; beides verträgt der Befehl. Kommt trotzdem „keine unveränderte Zeile“, mit PowerShell 7 (`pwsh`) versuchen — noch nicht am Server belegt.

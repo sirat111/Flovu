@@ -1,0 +1,4 @@
+﻿Tag;Von;Bis;Hinweis
+Mo-Fr;11:00;14:30;Erfundene Zeiten. Je Zeile ein Fenster für einen Tag (Mo) oder einen Bereich (Mo-Fr)
+Mo-Fr;17:00;22:00;Bis darf nach Mitternacht liegen (01:00), nicht aber hinter der Tagesgrenze
+Sa;17:00;23:00;Ein Tag ohne Zeile ist Ruhetag, hier der Sonntag. Feiertage kommen nicht in diese Datei

@@ -1,13 +1,23 @@
 import { lstat, open } from 'node:fs/promises';
 import { join } from 'node:path';
-import { ImportSheetSchema, MAX_IMPORT_CSV_BYTES, TENANT_SHEET } from '@fluvo/schemas';
+import {
+  DeliverySetupSheetSchema,
+  ImportSheetSchema,
+  MAX_IMPORT_CSV_BYTES,
+  TENANT_SHEET,
+} from '@fluvo/schemas';
 
-// Liest den Kunden-Ordner von `pnpm onboard`: nur die fünf bekannten Dateinamen, nie eine Auflistung, nie einen
+// Liest den Kunden-Ordner von `pnpm onboard`: nur die bekannten Dateinamen, nie eine Auflistung, nie einen
 // Unterordner; eine symbolische Verknüpfung an der Stelle des Ordners oder einer Datei wird nicht verfolgt. Gelesen wird höchstens ein Byte über die Grenze, damit eine falsch
 // gewählte oder noch wachsende Riesendatei nie ganz in den Speicher kommt. Was in den Dateien steht, prüft erst der
 // Plan; hier entstehen keine Meldungen und nichts wird ausgegeben.
 
-export const CUSTOMER_FILES = [TENANT_SHEET, ...ImportSheetSchema.options] as const;
+// Restaurant und Karte zuerst, dann die optionalen Dateien für Liefergebiet und Öffnungszeiten.
+export const CUSTOMER_FILES = [
+  TENANT_SHEET,
+  ...ImportSheetSchema.options,
+  ...DeliverySetupSheetSchema.options,
+] as const;
 export type CustomerFileName = (typeof CUSTOMER_FILES)[number];
 
 export type CustomerFile =
@@ -17,9 +27,21 @@ export type CustomerFile =
   // Kein Zugriff, eine symbolische Verknüpfung, oder unter dem Namen liegt keine Datei.
   | { readonly kind: 'unreadable' };
 
+export type CustomerFiles = Readonly<Record<CustomerFileName, CustomerFile>>;
+
 export type CustomerFolder =
-  | { readonly kind: 'dir_missing' }
-  | { readonly kind: 'ok'; readonly files: Readonly<Record<CustomerFileName, CustomerFile>> };
+  { readonly kind: 'dir_missing' } | { readonly kind: 'ok'; readonly files: CustomerFiles };
+
+// Baut das Ergebnis aus genau den bekannten Namen, damit Ordner und Zeile von `onboard --stdin` nie auseinanderlaufen.
+export async function customerFilesOf(
+  file: (name: CustomerFileName) => CustomerFile | Promise<CustomerFile>,
+): Promise<CustomerFiles> {
+  const entries = await Promise.all(
+    CUSTOMER_FILES.map(async (name) => [name, await file(name)] as const),
+  );
+  // `Object.fromEntries` kennt die Schlüssel nicht mehr; sie stammen hier genau aus CUSTOMER_FILES, jeder einmal.
+  return Object.fromEntries(entries) as CustomerFiles;
+}
 
 const isNotFound = (error: unknown): boolean =>
   error instanceof Error && 'code' in error && error.code === 'ENOENT';
@@ -69,21 +91,5 @@ export async function readCustomerFolder(dir: string): Promise<CustomerFolder> {
     // Ob er fehlt oder gesperrt ist: Der Ordner ist für den Lauf nicht da.
     return { kind: 'dir_missing' };
   }
-  const [restaurant, categories, items, extras, choices] = await Promise.all([
-    readOne(join(dir, TENANT_SHEET)),
-    readOne(join(dir, 'kategorien.csv')),
-    readOne(join(dir, 'gerichte.csv')),
-    readOne(join(dir, 'extras.csv')),
-    readOne(join(dir, 'pflichtauswahl.csv')),
-  ]);
-  return {
-    kind: 'ok',
-    files: {
-      'restaurant.csv': restaurant,
-      'kategorien.csv': categories,
-      'gerichte.csv': items,
-      'extras.csv': extras,
-      'pflichtauswahl.csv': choices,
-    },
-  };
+  return { kind: 'ok', files: await customerFilesOf((name) => readOne(join(dir, name))) };
 }

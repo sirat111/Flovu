@@ -85,3 +85,19 @@ Jedes neue Restaurant braucht eine vollständige Karte: Kategorien, Größen, Ge
 |---|---|
 | Ordner per `scp` auf den Server kopieren und in den Container einhängen | Reste auf der Platte, Dateirechte |
 | Archiv hochladen und im Container entpacken | Pfad-Tricks, Größenbomben |
+
+## Nachtrag 2026-11-20 · Lieferzonen und Öffnungszeiten mit `pnpm onboard` (AP-121)
+
+- **Status des Nachtrags:** angenommen — Festlegungen in Punkt 5 von Sirat bestätigt am 2026-11-21
+- **Stufe:** [STACK] — weitet Punkt 1, 2 und 4 auf Zonen ([ADR 0053](0053-lieferzone-benannter-ortsteil.md)) und Wochen-Öffnungszeiten aus. Respektiert [FEST] Regel 5, 6, 7 und 9. Kein neues bewegliches Teil, keine neue Abhängigkeit, keine Migration, kein neuer Ereignistyp.
+
+1. **Zwei weitere freiwillige Dateien im Kunden-Ordner:** `lieferzonen.csv` (Ortsteil, PLZ, Mindestbestellwert, Liefergebühr, optional Lieferzeit) und `oeffnungszeiten.csv` (Tag, Von, Bis; eine Zeile je Fenster). Sie gehören bewusst nicht zu den Blättern der Speisekarte; der Quell-Hash der Karte bleibt unverändert.
+2. **Geschrieben über dieselben Kern-Befehle wie im Inhaber-Bereich** (`createDeliveryZone`, `setOpeningDay`), Akteur `system`, Rolle `owner` fest, in derselben Transaktion wie Karte und Kontakt: alles oder nichts.
+3. **Strom von `onboard --stdin`:** sieben bekannte Namen, Version bleibt `v:1`; Obergrenze und Hüllen-Prüfung leiten sich aus der Zahl der Namen ab. Alte Zeilen mit fünf Namen bleiben gültig. Eine neu gepackte Zeile mit den zwei Dateien lehnt ein älterer Server als unlesbar ab: erst ausliefern, dann nutzen.
+4. **Probelauf:** prüft Form und Bereich, die Fensterregeln mit der Kern-Regel und der Tagesgrenze aus `restaurant.csv`. Ob die Lieferzeit auf dem Raster liegt, prüft erst der Kern beim Schreiben (keine zweite Wahrheit).
+5. **Festlegungen (je an einer Stelle im Code):**
+   1. Leere Lieferzeit heißt keine Angabe (`null`), kein Standardwert.
+   2. Eine Zeile „Feiertag“ ohne Datum wird nicht übernommen und als Hinweis gemeldet; datierte Ausnahmen gehören nicht in die Datei.
+   3. Hat das Restaurant schon eine aktive Zone oder ein aktives Öffnungsfenster, bricht der Import ab und schreibt nichts.
+   4. Zonen und Zeiten nur zusammen mit dem Karten-Import in eine leere Karte, kein nachträgliches Einspielen.
+6. **Straßenliste bleibt getrennt:** eigener Befehl `pnpm streets:import` ([ADR 0029](0029-strassenliste-ohne-tenant-id.md)), nach `onboard`.

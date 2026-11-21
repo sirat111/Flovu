@@ -2,9 +2,10 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
+import { MAX_IMPORT_CSV_BYTES } from '@fluvo/schemas';
 import { MAX_CUSTOMER_STREAM_BYTES } from '../ops/customer-folder-stream.js';
 
-// Der Betreiber-Container hat 512 MB. Ein Strom an der Obergrenze, der statt fünf Dateien Millionen von Schlüsseln
+// Der Betreiber-Container hat 512 MB. Ein Strom an der Obergrenze, der statt sieben Dateien Millionen von Schlüsseln
 // oder verschachtelten Listen trägt, muss mit wenig Speicher abgelehnt werden: Erst ein vollständiges Einlesen als
 // JSON brauchte dafür knapp 190 MB (Schlüssel) und fast 800 MB (Listen).
 //
@@ -14,7 +15,7 @@ import { MAX_CUSTOMER_STREAM_BYTES } from '../ops/customer-folder-stream.js';
 
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
 
-// Das Lesen selbst belegt den Strom zweimal (Bytes und Text, je knapp 14 MB); mit Hülle gemessen gut 28 MB. Ohne
+// Das Lesen selbst belegt den Strom zweimal (Bytes und Text, je knapp 20 MB); mit Hülle gemessen knapp 40 MB. Ohne
 // Hüllen-Prüfung lag schon der sparsamere Fall bei knapp 190 MB.
 const MAX_GROWTH_BYTES = 64 * 1024 * 1024;
 
@@ -47,4 +48,16 @@ describe('readCustomerFolderStream — memory on a hostile stream at the limit',
       expect(growth).toBeLessThan(MAX_GROWTH_BYTES);
     }, 60_000);
   }
+
+  // Mit Liefergebiet und Öffnungszeiten trägt die Zeile sieben Dateien; die Grenze wächst mit, und auch an ihr bleibt
+  // das Ablehnen sparsam.
+  it('refuses many keys and nested lists as large as seven files at the import limit with little memory', () => {
+    const sevenFiles = 7 * Math.ceil(MAX_IMPORT_CSV_BYTES / 3) * 4;
+    for (const name of ['many-keys', 'nested-lists']) {
+      const { length, growth, result } = probe(name);
+      expect(length, name).toBeGreaterThan(sevenFiles);
+      expect(result, name).toEqual({ kind: 'invalid', problem: 'malformed' });
+      expect(growth, name).toBeLessThan(MAX_GROWTH_BYTES);
+    }
+  }, 120_000);
 });

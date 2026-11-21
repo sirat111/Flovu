@@ -7,6 +7,7 @@ import {
   type CustomerStream,
   type StdinWait,
 } from '../ops/customer-folder-stream.js';
+import { CUSTOMER_FILES } from '../ops/read-customer-folder.js';
 import { NO_WAIT } from './helpers/onboard-folder.js';
 
 // Liest den Kunden-Ordner von `pnpm onboard --stdin` aus der einen Zeile, die `pnpm onboard:pack` schreibt:
@@ -21,6 +22,14 @@ const FILES = [
   'extras.csv',
   'pflichtauswahl.csv',
 ] as const;
+
+// Liefergebiet und Öffnungszeiten: optional, nach den fünf Dateien von Restaurant und Karte. Eine Zeile ohne sie
+// bleibt gültig.
+const ZONE_FILES = ['lieferzonen.csv', 'oeffnungszeiten.csv'] as const;
+const ALL_FILES = [...FILES, ...ZONE_FILES] as const;
+
+// Sieben Dateien an der Importgrenze, Base64-kodiert, dazu der Platz für Hülle, Zeilenende und Byte-Order-Mark.
+const SEVEN_FILES_LIMIT = 7 * Math.ceil(MAX_IMPORT_CSV_BYTES / 3) * 4 + 1024;
 
 const MALFORMED = { kind: 'invalid', problem: 'malformed' } as const;
 const EMPTY = { kind: 'invalid', problem: 'empty' } as const;
@@ -58,23 +67,63 @@ const CONTENT: Readonly<Record<(typeof FILES)[number], string>> = {
   'pflichtauswahl.csv': 'Gruppe;Auswahl\r\nTestsoße;Grün\r\n',
 };
 
+const ZONE_CONTENT: Readonly<Record<(typeof ZONE_FILES)[number], string>> = {
+  'lieferzonen.csv':
+    'Ortsteil;PLZ;Mindestbestellwert;Gebühr;Lieferzeit\r\nTestviertel (erfunden);99999;15,00;2,50;40\r\n',
+  'oeffnungszeiten.csv': 'Tag;Von;Bis\r\nMontag;11:00;22:00\r\n',
+};
+
+const ALL_CONTENT: Readonly<Record<(typeof ALL_FILES)[number], string>> = {
+  ...CONTENT,
+  ...ZONE_CONTENT,
+};
+
 function okFiles(result: CustomerStream) {
   if (result.kind !== 'ok') throw new Error(`expected ok, got ${result.kind} (${result.problem})`);
   return result.files;
 }
 
 // Bytes als Zahlenliste, damit der Vergleich nicht an der Art der Byte-Ansicht hängt.
-function bytesIn(result: CustomerStream, name: (typeof FILES)[number]): number[] {
+function bytesIn(result: CustomerStream, name: (typeof ALL_FILES)[number]): number[] {
   const file = okFiles(result)[name];
   if (file.kind !== 'ok') throw new Error(`${name}: expected ok, got ${file.kind}`);
   return [...file.bytes];
 }
 
 describe('readCustomerFolderStream — a valid line', () => {
-  it('delivers the bytes of all five files', async () => {
+  it('delivers the bytes of all seven files', async () => {
+    const result = await read(lineOf(ALL_CONTENT), '\n');
+    expect(Object.keys(okFiles(result)).sort()).toEqual([...ALL_FILES].sort());
+    for (const name of ALL_FILES) {
+      expect(bytesIn(result, name)).toEqual([...bytesOf(ALL_CONTENT[name])]);
+    }
+  });
+
+  // So sieht die Zeile eines Ordners ohne Liefergebiet und Öffnungszeiten aus, und so schrieb sie der Packer, bevor er
+  // die beiden Dateien kannte.
+  it('delivers the bytes of the five files of a line without delivery zones and opening hours and marks those two missing', async () => {
     const result = await read(lineOf(CONTENT), '\n');
-    expect(Object.keys(okFiles(result)).sort()).toEqual([...FILES].sort());
+    const files = okFiles(result);
+    expect(Object.keys(files).sort()).toEqual([...ALL_FILES].sort());
     for (const name of FILES) expect(bytesIn(result, name)).toEqual([...bytesOf(CONTENT[name])]);
+    expect(files['lieferzonen.csv']).toEqual({ kind: 'missing' });
+    expect(files['oeffnungszeiten.csv']).toEqual({ kind: 'missing' });
+  });
+
+  it('takes delivery zones or opening hours alone, in any place of the line', async () => {
+    const zones = lineOf({ 'lieferzonen.csv': ZONE_CONTENT['lieferzonen.csv'] });
+    expect(bytesIn(await read(zones), 'lieferzonen.csv')).toEqual([
+      ...bytesOf(ZONE_CONTENT['lieferzonen.csv']),
+    ]);
+    const hoursFirst = lineOf({
+      'oeffnungszeiten.csv': ZONE_CONTENT['oeffnungszeiten.csv'],
+      'restaurant.csv': CONTENT['restaurant.csv'],
+    });
+    const result = await read(hoursFirst, '\r\n');
+    expect(bytesIn(result, 'oeffnungszeiten.csv')).toEqual([
+      ...bytesOf(ZONE_CONTENT['oeffnungszeiten.csv']),
+    ]);
+    expect(okFiles(result)['lieferzonen.csv']).toEqual({ kind: 'missing' });
   });
 
   it('marks a name that is not in the line as missing, as a missing file in a folder', async () => {
@@ -163,6 +212,34 @@ describe('readCustomerFolderStream — file size', () => {
       expect(file.bytes.byteLength).toBe(MAX_IMPORT_CSV_BYTES);
     }
   });
+
+  it('takes all seven files at the import limit at once', async () => {
+    const result = await read(
+      lineOf(
+        Object.fromEntries(ALL_FILES.map((name) => [name, new Uint8Array(MAX_IMPORT_CSV_BYTES)])),
+      ),
+      '\r\n',
+    );
+    const files = okFiles(result);
+    for (const name of ALL_FILES) {
+      const file = files[name];
+      if (file.kind !== 'ok') throw new Error(`${name}: expected ok, got ${file.kind}`);
+      expect(file.bytes.byteLength).toBe(MAX_IMPORT_CSV_BYTES);
+    }
+  });
+
+  it('marks delivery zones one byte above the import limit as too large and keeps the other files', async () => {
+    const result = await read(
+      lineOf({
+        'lieferzonen.csv': new Uint8Array(MAX_IMPORT_CSV_BYTES + 1),
+        'oeffnungszeiten.csv': ZONE_CONTENT['oeffnungszeiten.csv'],
+      }),
+    );
+    expect(okFiles(result)['lieferzonen.csv']).toEqual({ kind: 'too_large' });
+    expect(bytesIn(result, 'oeffnungszeiten.csv')).toEqual([
+      ...bytesOf(ZONE_CONTENT['oeffnungszeiten.csv']),
+    ]);
+  });
 });
 
 // Ein einzelner Wert darf fast den ganzen Strom füllen. Die Prüfung von Hülle und Base64 muss ihn in jeder Länge bis
@@ -235,6 +312,20 @@ describe('readCustomerFolderStream — limit of the whole stream', () => {
 
   it('refuses a stream one byte above the limit', async () => {
     expect(await read(...paddedTo(MAX_CUSTOMER_STREAM_BYTES + 1))).toEqual(TOO_LARGE);
+  });
+
+  it('derives the limit from the seven known files at the import limit', () => {
+    expect(CUSTOMER_FILES).toHaveLength(7);
+    expect(MAX_CUSTOMER_STREAM_BYTES).toBe(
+      CUSTOMER_FILES.length * Math.ceil(MAX_IMPORT_CSV_BYTES / 3) * 4 + 1024,
+    );
+    expect(MAX_CUSTOMER_STREAM_BYTES).toBe(SEVEN_FILES_LIMIT);
+  });
+
+  it('takes a stream as large as seven files at the import limit and refuses one byte more', async () => {
+    const result = await read(...paddedTo(SEVEN_FILES_LIMIT));
+    expect(bytesIn(result, 'gerichte.csv')).toEqual([...bytesOf(CONTENT['gerichte.csv'])]);
+    expect(await read(...paddedTo(SEVEN_FILES_LIMIT + 1))).toEqual(TOO_LARGE);
   });
 
   it('stops reading at once above the limit instead of reading an endless source to its end', async () => {
@@ -325,7 +416,7 @@ describe('readCustomerFolderStream — what does not pass', () => {
     expect(await read('{"v":1}')).toEqual(MALFORMED);
   });
 
-  it('refuses every name that is not one of the five, also one that looks like a path or differs in case', async () => {
+  it('refuses every name that is not one of the seven, also one that looks like a path or differs in case', async () => {
     for (const name of [
       '../x.csv',
       '../restaurant.csv',
@@ -344,6 +435,73 @@ describe('readCustomerFolderStream — what does not pass', () => {
     ]) {
       const text = `{"v":1,"files":{"kategorien.csv":"${base64('a')}","${name}":"${base64('b')}"}}`;
       expect(await read(text), name).toEqual(MALFORMED);
+    }
+  });
+
+  // Die Gegenprobe vorweg: Dieselbe Zeile mit genau den sieben Namen geht durch.
+  const sevenEntries = (): [string, string][] =>
+    ALL_FILES.map((name) => [name, base64(ALL_CONTENT[name])]);
+  const lineFromEntries = (entries: readonly (readonly [string, string])[]): string =>
+    `{"v":1,"files":{${entries.map(([name, value]) => `"${name}":"${value}"`).join(',')}}}`;
+
+  it('takes seven entries and refuses an eighth with a foreign name', async () => {
+    expect(Object.keys(okFiles(await read(lineFromEntries(sevenEntries()))))).toHaveLength(7);
+    for (const name of ['notizen.csv', 'feiertage.csv', 'strassen.csv']) {
+      const eight = [...sevenEntries(), [name, base64('erfunden')] as const];
+      expect(await read(lineFromEntries(eight), '\n'), name).toEqual(MALFORMED);
+    }
+  });
+
+  it('refuses a foreign name in place of delivery zones or opening hours, also one that only resembles them', async () => {
+    expect(okFiles(await read(lineFromEntries(sevenEntries())))['lieferzonen.csv'].kind).toBe('ok');
+    for (const known of ZONE_FILES) {
+      for (const foreign of [
+        'notizen.csv',
+        'Lieferzonen.csv',
+        'LIEFERZONEN.CSV',
+        'lieferzone.csv',
+        'lieferzonen',
+        'Oeffnungszeiten.csv',
+        'offnungszeiten.csv',
+        'oeffnungszeiten.csv ',
+        '../oeffnungszeiten.csv',
+      ]) {
+        const entries = sevenEntries().map(([name, value]): [string, string] => [
+          name === known ? foreign : name,
+          value,
+        ]);
+        expect(await read(lineFromEntries(entries)), `${known} -> ${foreign}`).toEqual(MALFORMED);
+      }
+    }
+  });
+
+  it('refuses delivery zones or opening hours given twice, also with the same content', async () => {
+    for (const name of ZONE_FILES) {
+      const a = base64(ZONE_CONTENT[name]);
+      const b = base64('Tag;Von;Bis\r\n');
+      expect(bytesIn(await read(lineFromEntries([[name, a]])), name), name).toEqual([
+        ...bytesOf(ZONE_CONTENT[name]),
+      ]);
+      expect(
+        await read(
+          lineFromEntries([
+            [name, a],
+            [name, b],
+          ]),
+        ),
+        name,
+      ).toEqual(MALFORMED);
+      expect(
+        await read(
+          lineFromEntries([
+            [name, a],
+            [name, a],
+          ]),
+        ),
+        name,
+      ).toEqual(MALFORMED);
+      // Auch neben allen übrigen Namen: acht Einträge, sieben Namen.
+      expect(await read(lineFromEntries([...sevenEntries(), [name, b]])), name).toEqual(MALFORMED);
     }
   });
 

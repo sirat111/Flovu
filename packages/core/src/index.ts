@@ -18,12 +18,28 @@ export { resolveItemVariants, type VariantDraft, type ResolveVariantsInput } fro
 export { planMenuImport, type MenuImportPlanResult } from './plan-menu-import.js';
 export { planTenantImport, type TenantImportPlanResult } from './plan-tenant-import.js';
 export {
+  planDeliveryZonesImport,
+  type DeliveryZonesImportPlanResult,
+} from './plan-delivery-zones-import.js';
+export {
+  planOpeningHoursImport,
+  type OpeningHoursImportPlanResult,
+} from './plan-opening-hours-import.js';
+export {
   importMenu,
   menuIsEmpty,
   type ImportMenuOptions,
   type ImportMenuResult,
   type ImportStepError,
 } from './import-menu.js';
+export {
+  importDeliverySetup,
+  type DeliverySetupImportPlan,
+  type DeliverySetupSource,
+  type ImportDeliverySetupOptions,
+  type ImportDeliverySetupResult,
+  type ImportDeliverySetupStepError,
+} from './import-delivery-setup.js';
 
 // Kartenpflege
 export {

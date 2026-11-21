@@ -36,6 +36,8 @@ function folderFor(name: string, timezone = 'Europe/Berlin'): Folder {
       'gerichte.csv': entry(menu['gerichte.csv']),
       'extras.csv': entry(menu['extras.csv']),
       'pflichtauswahl.csv': entry(menu['pflichtauswahl.csv']),
+      'lieferzonen.csv': { kind: 'missing' },
+      'oeffnungszeiten.csv': { kind: 'missing' },
     },
   };
 }

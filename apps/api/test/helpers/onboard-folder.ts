@@ -1,6 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { ImportSheetSchema, type ImportSheet, type MenuImportFiles } from '@fluvo/schemas';
+import {
+  ImportSheetSchema,
+  type DeliverySetupSheet,
+  type ImportSheet,
+  type MenuImportFiles,
+} from '@fluvo/schemas';
 import type { StdinWait } from '../../ops/customer-folder-stream.js';
 
 // Inhalte eines Kunden-Ordners für `pnpm onboard`, im Speicher: die Speisekarten-Vorlage aus dem Repo (eine erfundene
@@ -71,7 +76,24 @@ export function restaurantCsvWithContact(
   return bytesOf(`${BOM}${header}\r\n${row}\r\n`);
 }
 
-export function templateText(sheet: ImportSheet): string {
+// Lieferzonen und Öffnungszeiten der Vorlage: drei erfundene Orte (einer ohne Lieferzeit), Montag bis Freitag zwei
+// Fenster, Samstag eines, Sonntag Ruhetag.
+export const TEMPLATE_DELIVERY_COUNTS = {
+  zones: 3,
+  zones_without_time: 1,
+  open_days: 6,
+  windows: 11,
+} as const;
+
+// Die zwei freiwilligen Dateien der Vorlage für Lieferzonen und Öffnungszeiten.
+export function deliverySetupFiles(): Readonly<Record<DeliverySetupSheet, Uint8Array>> {
+  return {
+    'lieferzonen.csv': bytesOf(templateText('lieferzonen.csv')),
+    'oeffnungszeiten.csv': bytesOf(templateText('oeffnungszeiten.csv')),
+  };
+}
+
+export function templateText(sheet: ImportSheet | DeliverySetupSheet): string {
   return readFileSync(fileURLToPath(new URL(sheet, TEMPLATE)), 'utf8');
 }
 

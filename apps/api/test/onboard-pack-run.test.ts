@@ -30,7 +30,11 @@ const ok = (text: string | Uint8Array): CustomerFile => ({
   bytes: typeof text === 'string' ? bytesOf(text) : text,
 });
 
-// Ein Ordner im Speicher; einzelne Dateien ersetzbar.
+const ZONES =
+  'Ortsteil;PLZ;Mindestbestellwert;Gebühr;Lieferzeit\r\nTestviertel (erfunden);99999;15,00;2,50;40\r\n';
+const HOURS = 'Tag;Von;Bis\r\nMontag;11:00;22:00\r\n';
+
+// Ein Ordner im Speicher, ohne Liefergebiet und Öffnungszeiten; einzelne Dateien ersetzbar.
 function folder(overrides: Partial<Files> = {}): CustomerFolder {
   return {
     kind: 'ok',
@@ -42,6 +46,8 @@ function folder(overrides: Partial<Files> = {}): CustomerFolder {
       'gerichte.csv': ok('Kategorie;Name\r\nTestgerichte;Käsespätzle (erfunden)\r\n'),
       'extras.csv': ok('Name;Preis\r\nTestextra;0,50\r\n'),
       'pflichtauswahl.csv': ok('Gruppe;Auswahl\r\nTestsoße;Grün\r\n'),
+      'lieferzonen.csv': { kind: 'missing' },
+      'oeffnungszeiten.csv': { kind: 'missing' },
       ...overrides,
     },
   };
@@ -149,6 +155,41 @@ describe('runOnboardPack — the line', () => {
       'restaurant.csv',
     ]);
   });
+
+  it('carries delivery zones and opening hours as Base64 of their exact bytes and leaves out the one that is missing', async () => {
+    const both = parsedLine(
+      onlyLine(
+        await pack(['--dir', DIR], async () =>
+          folder({ 'lieferzonen.csv': ok(ZONES), 'oeffnungszeiten.csv': ok(HOURS) }),
+        ),
+      ),
+    );
+    expect(both).toMatchObject({
+      v: 1,
+      files: {
+        'lieferzonen.csv': Buffer.from(bytesOf(ZONES)).toString('base64'),
+        'oeffnungszeiten.csv': Buffer.from(bytesOf(HOURS)).toString('base64'),
+      },
+    });
+
+    const hoursOnly = parsedLine(
+      onlyLine(
+        await pack(['--dir', DIR], async () => folder({ 'oeffnungszeiten.csv': ok(HOURS) })),
+      ),
+    );
+    const files =
+      typeof hoursOnly === 'object' && hoursOnly !== null && 'files' in hoursOnly
+        ? hoursOnly.files
+        : undefined;
+    expect(Object.keys(files ?? {}).sort()).toEqual([
+      'extras.csv',
+      'gerichte.csv',
+      'kategorien.csv',
+      'oeffnungszeiten.csv',
+      'pflichtauswahl.csv',
+      'restaurant.csv',
+    ]);
+  });
 });
 
 describe('runOnboardPack — what stops it', () => {
@@ -220,6 +261,26 @@ describe('runOnboardPack — what stops it', () => {
       }
     }
   });
+
+  it('stops at delivery zones or opening hours that are too large or unreadable, names the file and writes no line', async () => {
+    for (const entry of [{ kind: 'too_large' }, { kind: 'unreadable' }] as const) {
+      for (const name of ['lieferzonen.csv', 'oeffnungszeiten.csv'] as const) {
+        const files: Partial<Files> = {
+          'lieferzonen.csv': ok(ZONES),
+          'oeffnungszeiten.csv': ok(HOURS),
+          [name]: entry,
+        };
+        const r = await pack(['--dir', DIR], async () => folder(files));
+        expect(r.code, `${name} ${entry.kind}`).toBe(1);
+        expect(r.outs, `${name} ${entry.kind}`).toEqual([]);
+        expect(r.errs.join('\n'), `${name} ${entry.kind}`).toContain(name);
+        const all = r.errs.join('\n');
+        for (const secret of ['geheimordner', 'Testviertel', '99999', 'Montag']) {
+          expect(all, secret).not.toContain(secret);
+        }
+      }
+    }
+  });
 });
 
 // Der Befehl ist über pnpm erreichbar, zeigt auf das Skript in apps/api/ops und läuft ohne Umgebungsdatei: Er wird
@@ -279,6 +340,33 @@ describe('onboard:pack and onboard --stdin round trip', () => {
     expect(comparable(fromStream)).toEqual(comparable(fromDisk));
     if (fromStream.kind === 'ok')
       expect(fromStream.files['extras.csv']).toEqual({ kind: 'missing' });
+  });
+
+  it('gives the same seven files as on disk, with delivery zones and opening hours', async () => {
+    const bom = [0xef, 0xbb, 0xbf];
+    const written: Readonly<Record<string, Uint8Array>> = {
+      'restaurant.csv': restaurantCsv('Testlokal Sieben (erfunden)'),
+      'kategorien.csv': bytesOf(templateText('kategorien.csv')),
+      'gerichte.csv': bytesOf(templateText('gerichte.csv')),
+      'extras.csv': bytesOf(templateText('extras.csv')),
+      'pflichtauswahl.csv': bytesOf(templateText('pflichtauswahl.csv')),
+      'lieferzonen.csv': new Uint8Array([...bom, ...bytesOf(ZONES)]),
+      'oeffnungszeiten.csv': bytesOf('Tag,Von,Bis\nSamstag,12:00,23:30\n'),
+    };
+    for (const [name, bytes] of Object.entries(written)) await writeFile(join(dir, name), bytes);
+
+    const line = await packed();
+    const whole = new Uint8Array([...bom, ...bytesOf(`${line}\r\n`)]);
+    const parts: Uint8Array[] = [];
+    for (let at = 0; at < whole.byteLength; at += 4096) parts.push(whole.subarray(at, at + 4096));
+    const fromStream = await readCustomerFolderStream(chunks(parts), NO_WAIT);
+
+    expect(comparable(fromStream)).toEqual(
+      Object.fromEntries(
+        Object.entries(written).map(([name, bytes]) => [name, { kind: 'ok', bytes: [...bytes] }]),
+      ),
+    );
+    expect(comparable(fromStream)).toEqual(comparable(await readCustomerFolder(dir)));
   });
 
   it('gives the same folder for the menu template of the repository', async () => {

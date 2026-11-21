@@ -67,6 +67,8 @@ function folder(overrides: Partial<FolderFiles> = {}): Folder {
       'gerichte.csv': ok(menu['gerichte.csv']),
       'extras.csv': ok(menu['extras.csv']),
       'pflichtauswahl.csv': ok(menu['pflichtauswahl.csv']),
+      'lieferzonen.csv': { kind: 'missing' },
+      'oeffnungszeiten.csv': { kind: 'missing' },
       ...overrides,
     },
   };
@@ -183,6 +185,7 @@ async function run(
       ok: true,
       applied: true,
       counts: countMenuImport(plan),
+      delivery: { zones: 0, zones_without_time: 0, open_days: 0, windows: 0 },
     }),
     menuIsEmpty: async () => false,
     findSameTenants: async () => [],
@@ -236,10 +239,10 @@ async function run(
       return fake.createInvitation(input, deps);
     },
     isDatabaseRejection: (error) => fake.isDatabaseRejection(error),
-    importMenu: (tenantId, plan, deps, options, contact) => {
+    importMenu: (tenantId, plan, deps, options, contact, deliverySetup) => {
       log.push(`importMenu:${tenantId}`);
       imports.push({ tenantId, plan, options, contact });
-      return fake.importMenu(tenantId, plan, deps, options, contact);
+      return fake.importMenu(tenantId, plan, deps, options, contact, deliverySetup);
     },
     menuIsEmpty: (tenantId) => {
       log.push(`menuIsEmpty:${tenantId}`);

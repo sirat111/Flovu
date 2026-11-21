@@ -2,8 +2,9 @@ import { z } from 'zod';
 import { MAX_IMPORT_CSV_BYTES } from '@fluvo/schemas';
 import {
   CUSTOMER_FILES,
+  customerFilesOf,
   type CustomerFile,
-  type CustomerFileName,
+  type CustomerFiles,
 } from './read-customer-folder.js';
 
 // Liest den Kunden-Ordner von `onboard --stdin` aus einer einzigen Textzeile, die `pnpm onboard:pack` auf dem
@@ -12,8 +13,9 @@ import {
 // Betreiber-Container, ohne dass dort je eine Datei liegt (ADR 0057). Ergebnis ist derselbe Ordner, den
 // `readCustomerFolder` von der Platte liefert; was in den Dateien steht, prüft erst der Plan.
 
-// Fünf Dateien an der Grenze, Base64-kodiert, dazu Platz für Hülle, Zeilenende und Byte-Order-Mark.
-export const MAX_CUSTOMER_STREAM_BYTES = 5 * Math.ceil(MAX_IMPORT_CSV_BYTES / 3) * 4 + 1024;
+// Alle bekannten Dateien an der Grenze, Base64-kodiert, dazu Platz für Hülle, Zeilenende und Byte-Order-Mark.
+export const MAX_CUSTOMER_STREAM_BYTES =
+  CUSTOMER_FILES.length * Math.ceil(MAX_IMPORT_CSV_BYTES / 3) * 4 + 1024;
 
 // Warum der Strom nicht taugt, nie was darin stand. `no_input`: Bis zum Zeitlimit kam kein Byte, meist fehlt die
 // Leitung. `read_failed`: stdin brach beim Lesen ab, etwa weil die Verbindung riss.
@@ -21,7 +23,7 @@ export type CustomerStreamProblem =
   'empty' | 'no_input' | 'read_failed' | 'too_large' | 'malformed';
 
 export type CustomerStream =
-  | { readonly kind: 'ok'; readonly files: Readonly<Record<CustomerFileName, CustomerFile>> }
+  | { readonly kind: 'ok'; readonly files: CustomerFiles }
   | { readonly kind: 'invalid'; readonly problem: CustomerStreamProblem };
 
 // Über ssh ist stdin im Container nie ein Terminal; ohne Leitung käme nie ein Byte, und der Lauf wartete stumm.
@@ -60,12 +62,12 @@ function isStrictBase64(value: string): boolean {
 }
 
 // Die Hülle der Zeile, wie der Packer sie schreibt, geprüft vor `JSON.parse`: `v` und `files` in beliebiger
-// Reihenfolge, darin höchstens fünf Einträge, Namen ohne Escapes, Werte nur aus dem Base64-Alphabet, kein Leerraum.
-// So kommt eine Zeile mit Millionen von Schlüsseln oder verschachtelten Listen nie bis zum Parser, der dafür Hunderte
+// Reihenfolge, darin höchstens so viele Einträge, wie es bekannte Namen gibt, Namen ohne Escapes, Werte nur aus dem
+// Base64-Alphabet, kein Leerraum. So kommt eine Zeile mit Millionen von Schlüsseln oder verschachtelten Listen nie bis zum Parser, der dafür Hunderte
 // MB bräuchte; die Prüfung selbst liest den Text nur einmal durch. Unbegrenzt wiederholt werden darin nur einzelne
 // Zeichenklassen, nie Gruppen: So hält sie auch einen Namen oder Wert, der den ganzen Strom füllt, ohne Stapelüberlauf.
 const ENTRY = String.raw`"[^"\\]*":"[A-Za-z0-9+/=]*"`;
-const FILES = String.raw`\{(?:${ENTRY}(?:,${ENTRY}){0,4})?\}`;
+const FILES = String.raw`\{(?:${ENTRY}(?:,${ENTRY}){0,${CUSTOMER_FILES.length - 1}})?\}`;
 const VERSION = '[0-9]{1,3}';
 const ENVELOPE = new RegExp(
   String.raw`^\{(?:"v":${VERSION},"files":${FILES}|"files":${FILES},"v":${VERSION})\}$`,
@@ -215,14 +217,5 @@ export async function readCustomerFolderStream(
   const parsed = parseLine(new TextDecoder().decode(line));
   if (parsed === undefined) return INVALID('malformed');
   const { files } = parsed;
-  return {
-    kind: 'ok',
-    files: {
-      'restaurant.csv': fileOf(files['restaurant.csv']),
-      'kategorien.csv': fileOf(files['kategorien.csv']),
-      'gerichte.csv': fileOf(files['gerichte.csv']),
-      'extras.csv': fileOf(files['extras.csv']),
-      'pflichtauswahl.csv': fileOf(files['pflichtauswahl.csv']),
-    },
-  };
+  return { kind: 'ok', files: await customerFilesOf((name) => fileOf(files[name])) };
 }
