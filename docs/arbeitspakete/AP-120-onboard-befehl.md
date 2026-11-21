@@ -71,7 +71,7 @@ Nicht gebaut: Probelauf mit Rückrollen gegen ein bestehendes Restaurant, Import
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — `/review` durch `code-reviewer`, `security-reviewer`, `tenant-isolation-guard` (ohne Vorwissen), Blocker: keine
 - [x] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung (`pnpm check` grün)
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-11-21
 
 ## Braucht von Sirat
 

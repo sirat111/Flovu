@@ -57,6 +57,7 @@ Noch nicht geplant.
 ## Braucht von Sirat
 
 - Code-Ansage; Antwort der Steuerberaterin zur Nacherfassung (Q87); Entscheidung zu Q69.
+- Zurückgestellt (Sirat 2026-11-21): Der Pilot startet ohne dieses Paket, abweichend von ADR 0062. Risiko: Nach einem Rückspielen fehlen Bestellungen ohne Spur, und Bestellnummern können doppelt vergeben werden. Bis dahin gilt: nach einem Rückspielen fluvo nicht starten, sondern erst klären ([betrieb-live-tag.md](../betrieb-live-tag.md), Abschnitt 10).
 
 ## Ergebnis
 
