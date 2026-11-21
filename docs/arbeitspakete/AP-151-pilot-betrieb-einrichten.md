@@ -34,7 +34,7 @@ Dieses Epic sind die Folge-Pakete aus [AP-149](AP-149-pilot-betrieb-server.md). 
 | 2.9396 | [AP-157](AP-157-sicherung-automatisch.md) | Sicherung automatisch, verschlüsselt, zweiter Ort, Alarm | ja — Sirat 2026-11-15 | fertig (geprüft) 2026-11-19 — Übung auf frischem Server zurückgestellt (ADR 0059) |
 | 2.93965 | [AP-165](AP-165-nach-dem-rueckspielen.md) | Schritte nach einem Rückspielen | ja — Ansage steht aus | vorgeschlagen — Pflicht vor dem Pilot-Start (ADR 0062) |
 | 2.9397 | [AP-158](AP-158-waechter-von-aussen.md) | Wächter von außen und Notfallplan | ja — Sirat 2026-11-18 | blockiert — läuft auf dem Testserver; AVV Healthchecks.io offen (Q90) |
-| 2.93975 | [AP-185](AP-185-kunden-ordner-auf-dem-server.md) | Kunden-Ordner auf dem Server einspielen | ja — Sirat 2026-11-20 | vorgeführt und von Sirat bestätigt 2026-11-21; Abschluss im Doku-PR |
+| 2.93975 | [AP-185](AP-185-kunden-ordner-auf-dem-server.md) | Kunden-Ordner auf dem Server einspielen | ja — Sirat 2026-11-20 | fertig (geprüft) 2026-11-21 |
 | 2.9398 | [AP-159](AP-159-produktions-start.md) | Produktions-Server und Pilot-Restaurant | nein | vorgeschlagen — Testserver wird neu installiert und zu `app.flovu.de` (Sirat 2026-11-20) |
 
 Außerhalb des Epics, aber Voraussetzung: [AP-089](AP-089-fehler-sichtbarkeit.md) Meldeweg, [AP-170](AP-170-betriebsnamen-flovu.md) Umgebungsvariablen `FLOVU_*`, [AP-129](AP-129-cloudprnt-route.md) Abhol-Route des Druckers, [AP-088](AP-088-loeschweg-betroffenenrechte.md) Löschweg — alle fertig.
