@@ -44,6 +44,7 @@ import { deliveryRoutes } from './routes/delivery.js';
 import { healthRoutes } from './routes/health.js';
 import { menuRoutes } from './routes/menu.js';
 import { orderRoutes } from './routes/orders.js';
+import { orderReprintRoutes } from './routes/order-reprint.js';
 import { customerRoutes } from './routes/customers.js';
 import { privacyRoutes } from './routes/privacy.js';
 import { menuItemRoutes } from './routes/menu-items.js';
@@ -133,6 +134,8 @@ export interface BuildAppOptions {
   // Drosseln von „Ändern“ und „Notiz“, je eine eigene Instanz; ohne Angabe `DEFAULT_ORDER_WRITE_THROTTLE`.
   readonly amendThrottle?: KeyedThrottleConfig;
   readonly noteThrottle?: KeyedThrottleConfig;
+  // Drossel des Nachdrucks, eigene Instanz neben „Ändern“ und „Notiz“; ohne Angabe `DEFAULT_ORDER_WRITE_THROTTLE`.
+  readonly reprintThrottle?: KeyedThrottleConfig;
   // Drossel der Artikelsuche, eigene Instanz neben Rufnummernsuche und Vorschau. Ohne Angabe gilt der
   // Standard unten.
   readonly menuSearchThrottle?: KeyedThrottleConfig;
@@ -347,6 +350,16 @@ const DEFAULT_MASTER_DATA_THROTTLE: KeyedThrottleConfig = {
 };
 
 // Je Topf eine Instanz, die sich seine Wege teilen.
+// Je schreibender Bestell-Route („Ändern“, „Notiz“, „Nachdruck“) eine eigene Instanz: Ein Geraet, das eine Route
+// ausschoepft, bremst die anderen nicht.
+function createOrderWriteThrottles(options: BuildAppOptions) {
+  return {
+    amendThrottle: createKeyedThrottle(options.amendThrottle ?? DEFAULT_ORDER_WRITE_THROTTLE),
+    noteThrottle: createKeyedThrottle(options.noteThrottle ?? DEFAULT_ORDER_WRITE_THROTTLE),
+    reprintThrottle: createKeyedThrottle(options.reprintThrottle ?? DEFAULT_ORDER_WRITE_THROTTLE),
+  };
+}
+
 function createReadThrottles(options: BuildAppOptions) {
   return {
     orderReadThrottle: createKeyedThrottle(
@@ -554,8 +567,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const outageSnapshotThrottle = createKeyedThrottle(
     options.outageSnapshotThrottle ?? DEFAULT_OUTAGE_SNAPSHOT_THROTTLE,
   );
-  const amendThrottle = createKeyedThrottle(options.amendThrottle ?? DEFAULT_ORDER_WRITE_THROTTLE);
-  const noteThrottle = createKeyedThrottle(options.noteThrottle ?? DEFAULT_ORDER_WRITE_THROTTLE);
+  const { amendThrottle, noteThrottle, reprintThrottle } = createOrderWriteThrottles(options);
   const streetSearchThrottle = createKeyedThrottle(
     options.streetSearchThrottle ?? DEFAULT_STREET_SEARCH_THROTTLE,
   );
@@ -654,6 +666,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         noteThrottle,
         readThrottle: orderReadThrottle,
       });
+      api.register(orderReprintRoutes, { deps, throttle: reprintThrottle });
       api.register(customerRoutes, { deps, searchThrottle: customerSearchThrottle });
       api.register(privacyRoutes, { deps, throttle: privacyThrottle });
       // Schicht- und Abschluss-Routen (routes/shifts.ts, routes/settlements.ts) sind stillgelegt
