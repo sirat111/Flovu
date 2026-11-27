@@ -300,6 +300,26 @@ describe('pnpm onboard:pack', () => {
     expect(script).not.toEqual(expect.stringContaining('--env-file'));
     expect(existsSync(`${root}apps/api/ops/onboard-pack.ts`)).toBe(true);
   });
+
+  // Der Packer braucht keine Datenbank. Lädt er ihr Paket trotzdem, dauert jeder Start mehr als doppelt so lang.
+  it('loads no database package, followed through every file it imports', () => {
+    const ops = `${root}apps/api/ops/`;
+    const seen = new Set<string>();
+    const packages = new Set<string>();
+    const open = ['onboard-pack.ts'];
+    for (let file = open.pop(); file !== undefined; file = open.pop()) {
+      if (seen.has(file)) continue;
+      seen.add(file);
+      const source = readFileSync(`${ops}${file}`, 'utf8');
+      for (const [, target] of source.matchAll(/(?:from|import)\s+'([^']+)'/g)) {
+        if (target === undefined) continue;
+        if (target.startsWith('./')) open.push(target.slice(2).replace(/\.js$/, '.ts'));
+        else packages.add(target);
+      }
+    }
+    expect(seen.size).toBeGreaterThan(1);
+    expect([...packages].filter((name) => name.startsWith('@fluvo/db'))).toEqual([]);
+  });
 });
 
 // Ein Ordner, über Packer und Leser geschickt, ist Byte für Byte derselbe wie von der Platte gelesen.
@@ -437,30 +457,38 @@ describe('onboard:pack and onboard --stdin round trip', () => {
 describe('pnpm onboard:pack when stdout breaks off', () => {
   const root = fileURLToPath(new URL('../../..', import.meta.url));
 
-  it('ends with 1 and its own message when the reader of the pipe is gone', async () => {
-    const child = spawn(
-      process.execPath,
-      [
-        '--import',
-        './apps/api/demo/enable-ts.mjs',
-        'apps/api/ops/onboard-pack.ts',
-        '--dir',
-        'docs/vorlagen/speisekarte-import',
-      ],
-      { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] },
-    );
-    // Wie ein ssh, das vor dem Packer endet: Die Leitung hat keinen Leser mehr.
-    child.stdout.destroy();
-    const errs: Buffer[] = [];
-    child.stderr.on('data', (chunk: Buffer) => {
-      errs.push(chunk);
-    });
-    const code = await new Promise<number | null>((resolve) => {
-      child.on('close', resolve);
-    });
-    const text = Buffer.concat(errs).toString('utf8');
-    expect(code, text).toBe(1);
-    expect(text).toMatch(/Die Zeile kam nicht vollständig auf stdout an/);
-    expect(text).not.toMatch(/Unhandled|at \w+ \(/);
-  });
+  // Der Test startet einen eigenen Prozess, und dessen Start kostet reine Rechenzeit: Läuft die ganze Prüfkette
+  // daneben, dauert er ein Vielfaches. Die Grenze meldet weiterhin einen Packer, der gar nicht endet.
+  const STARTS_OWN_PROCESS_MS = 90_000;
+
+  it(
+    'ends with 1 and its own message when the reader of the pipe is gone',
+    async () => {
+      const child = spawn(
+        process.execPath,
+        [
+          '--import',
+          './apps/api/demo/enable-ts.mjs',
+          'apps/api/ops/onboard-pack.ts',
+          '--dir',
+          'docs/vorlagen/speisekarte-import',
+        ],
+        { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] },
+      );
+      // Wie ein ssh, das vor dem Packer endet: Die Leitung hat keinen Leser mehr.
+      child.stdout.destroy();
+      const errs: Buffer[] = [];
+      child.stderr.on('data', (chunk: Buffer) => {
+        errs.push(chunk);
+      });
+      const code = await new Promise<number | null>((resolve) => {
+        child.on('close', resolve);
+      });
+      const text = Buffer.concat(errs).toString('utf8');
+      expect(code, text).toBe(1);
+      expect(text).toMatch(/Die Zeile kam nicht vollständig auf stdout an/);
+      expect(text).not.toMatch(/Unhandled|at \w+ \(/);
+    },
+    STARTS_OWN_PROCESS_MS,
+  );
 });
