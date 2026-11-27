@@ -1,14 +1,14 @@
 # AP-086 · Nachdruck aus „Heute“: Bon einer Bestellung erneut ausdrucken
 
-- **Status:** vorgeschlagen
-- **Angelegt:** 2026-11-04 · **Zuletzt geändert:** 2026-11-04
+- **Status:** in Arbeit
+- **Angelegt:** 2026-11-04 · **Zuletzt geändert:** 2026-11-26
 - **Herkunft:** Auftrag Sirat (2026-11-04)
 - **Roadmap-Schritt:** 3
-- **Entsteht Code?** ja — Ansage steht aus (Epic AP-060)
-- **Phase:** —
+- **Entsteht Code?** ja — Sirat 2026-11-22 (vorgezogen)
+- **Phase:** 6 · Vorführen und Sichern
 - **Rang:** 2.95 — Nutzen: Ein verlorener oder unleserlicher Bon lässt sich ersetzen; hängt am Druck-Modul, das noch fehlt
 - **Epic:** AP-060
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-22 · **Fertig am:** —
 
 ## Ziel
 
@@ -50,15 +50,23 @@ Auf „Heute“ bekommt eine Bestellung im Detailblatt einen sichtbaren Knopf zu
 
 1. Knopf im Prototyp zeigen (erledigt, von Sirat bestätigt).
 2. Sirat entscheidet den Weg (erledigt, siehe unten).
-3. Bau nach dem Druck-Modul ([AP-087](AP-087-druck-modul.md), Scheiben S4 und S6).
+3. Bau in Scheiben (Plan `planner` 2026-11-22, Freigabe offen):
+   - **S1** Bon-Layout „NACHDRUCK“ (`modules/printing`); heute weist die Warteschlange jeden Nicht-Erstdruck ab.
+   - **S2** Ereignis `order.reprinted`, Kern-Befehl für den Nachdruck, Modul legt den Auftrag an (`schemas`, `core`, `modules/printing`).
+   - **S3** Route `POST /orders/:id/reprint` (`apps/api`).
+   - **S4** Knöpfe im Detailblatt von „Heute“ (`apps/web-staff`).
+   - **S5** Druckzustand und Störungsanzeige in „Heute“ — deckt sich mit AP-087 S7, Zuordnung offen.
+   - **S6** Nachdruck im Verlauf mit Person — berührt Q10, braucht `architect` und Sirats Entscheidung.
+   - **S7** Probe am echten Star TSP143IV.
+   - Keine Migration erwartet; `database-reviewer` bestätigt das in S2.
 
 ## Arbeitszyklus
 
-- [ ] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am …
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
+- [x] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am 2026-11-22 (S1 bis S4)
+- [x] 2 · Testen zuerst — Tests geschrieben, waren rot: je Scheibe S1 bis S4 (siehe „Ergebnis“)
+- [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen (S1 bis S4)
+- [x] 4 · Prüfen — `/review` je Scheibe durch `code-reviewer` und die Wächter aus der Team-Tabelle, S4 dazu `react-reviewer` und `a11y-architect` (ohne Vorwissen), Blocker: keine offen
+- [x] 5 · Verifizieren — `pnpm check:throwaway` grün am 2026-11-26 (13115 Tests, 4879 Datenbank-Tests); e2e und Probe am Gerät stehen aus
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
@@ -72,9 +80,31 @@ Auf „Heute“ bekommt eine Bestellung im Detailblatt einen sichtbaren Knopf zu
 3. Eine stornierte Bestellung lässt sich nicht drucken, der Knopf ist gesperrt und nennt den Grund.
 4. Der Nachdruck-Bon trägt das Wort „NACHDRUCK“, damit die Küche nicht doppelt kocht.
 
-**Offen:** Ansage für den Bau, wenn das Druck-Modul steht.
+**Ansage für den Bau, Sirat 2026-11-22:** vorgezogen, weil im Piloten ein verlorener Bon sonst nicht zu ersetzen ist. Das WIP-Limit ist damit überschritten (vorgeführte Pakete warten noch auf ihren Abschluss); von Sirat so angesagt.
+
+**Plan freigegeben, Sirat 2026-11-22:** S1 bis S4, Zweig `feat/ap-086-nachdruck`. Dazu entschieden:
+
+1. Der Verlauf zeigt den Nachdruck zunächst ohne Namen der Person; der Name folgt mit Q10 (S6).
+2. Die Störungsanzeige (S5) wird als AP-087 S7 gebaut, nach S4. Bis dahin meldet die App nur „angefordert“.
+3. Solange ein Auftrag desselben Exemplars offen ist, wird der Nachdruck mit Grund abgelehnt.
+
+**Ansage Sirat 2026-11-23:** S3 und S4 ohne Zwischenfreigabe durcharbeiten. Commit und Push bleiben auf ausdrückliche Ansage; fachliche Entscheidungen bleiben bei Sirat.
 
 ## Ergebnis
+
+**S1 · Bon „NACHDRUCK“, Stand 2026-11-22 (nicht committet):** Ein Auftrag `reprint` wird gerendert, der Bon trägt den Balken „NACHDRUCK“ weiß auf schwarz im Kopf; `changed` bleibt abgewiesen. Tests waren rot (Balken fehlte), Druck-Paket jetzt 203 von 203 grün; `code-reviewer` ohne Blocker. Zwei Datenbank-Tests der Abholroute sind an die neue Anforderung angepasst, ein neuer kam dazu. `pnpm check:throwaway` grün (zusammen mit AP-187). Offen: Zeitzeile „Nachdruck … · Erstdruck …“ aus dem Bon-Muster fehlt (Entscheidung Sirat); zwei Balken untereinander bei Vorbestellung am Gerät ansehen.
+
+**S2a · Kern-Befehl, Stand 2026-11-22 (nicht committet):** `requestReprint` hängt idempotent `order.reprinted` an (Payload nur das Exemplar) und lehnt mit Grund ab: storniert, nicht quittiert, Exemplar passt nicht, nicht gefunden, Schlüssel anders wiederverwendet. Keine Migration. 22 neue Datenbank-Tests waren rot und sind grün, samt Zwei-Tenant-Test. **Offen:** Ein voller Lauf nach der letzten Korrektur am Personendaten-Tor steht aus; der Akteur ist nicht auf Personen beschränkt; nach dem Notdruck (AP-087 S5) muss „nicht quittiert“ neu betrachtet werden.
+
+**S2b · Druck-Modul, Stand 2026-11-23 (nicht committet):** Auf `order.reprinted` entsteht genau ein Auftrag `reprint` für das gewählte Exemplar, auch bei doppelter Zustellung; ist für das Exemplar noch ein Auftrag offen, entfällt er mit Warnzeile, ohne Fehler (Architekt, im Rahmen von ADR 0056). `hasOpenCopyJob` steht für die Route bereit. Der Bon trägt „Nachdruck HH:MM · Erstdruck HH:MM“, ohne bestätigten Erstdruck nur die Nachdruck-Zeit. Tests waren rot (13 Unit, 11 Datenbank) und sind grün; `pnpm check:throwaway` grün für S2a und S2b (12999 Tests, 4818 Datenbank-Tests). **Offen:** Wächter-Prüfung läuft; Storno zwischen Tipp und Zustellung wird nicht geprüft; „Erstdruck“ kann die Zeit eines früheren Nachdrucks sein, wenn der Erstdruck nie bestätigt wurde; die Warnzeile geht auf stderr, nicht in den Server-Logger.
+
+**S2 · Prüfung, Stand 2026-11-23 (nicht committet):** `code-reviewer`, `database-reviewer` (keine Migration bestätigt), `tenant-isolation-guard`, `compliance-guard`, `type-design-analyzer` ohne Blocker. `silent-failure-hunter` fand zwei: Nachdruck ohne aktiven Drucker verschwand spurlos; ein beim Abholen unbrauchbarer Auftrag stand nur im Log. Behoben: Warnzeile mit Grund (`no_printer`, `order_cancelled`, `open_copy_job`), `hasActivePrinter` für die Route, Meldung `server.print_job_unprintable` im Meldeweg (alle Bon-Arten), stiller No-op bei erneuter Zustellung. `pnpm check:throwaway` grün (13004 Tests, 4828 Datenbank-Tests); Nachprüfung durch `silent-failure-hunter` und `code-reviewer` ohne Blocker. Ein Auftrag, den der Drucker nie abholt, bleibt bis zur Störungsanzeige (S5) unbemerkt. **Offen:** Storno, während ein Auftrag schon wartet, zieht ihn nicht zurück (betrifft auch den Erstdruck, Lesart F5 in den Bon-Inhalten, Entscheidung Sirat); Index für die Erstdruck-Abfrage erst bei Bedarf; neue Fehlerart in ADR 0060 und Betriebsanleitung nachziehen. Für S3: eigene Eingabeform ohne Akteur, Akteur und Restaurant aus der Sitzung.
+
+**S3 · Route, Stand 2026-11-25 (nicht committet):** `POST /api/orders/:id/reprint` nimmt nur Exemplar und Schlüssel an; Person und Restaurant kommen aus der Sitzung. Sie lehnt vorab mit Grund ab (kein Drucker, Exemplar in Arbeit) und reicht die Gründe des Befehls durch; die Wiederholung mit gleichem Schlüssel bekommt dieselbe Antwort „angefordert“. Drossel 60 je Minute und Gerät. Tests waren rot (Route als Rumpf) und sind grün, samt Zwei-Tenant-Test; `pnpm check:throwaway` grün (13020 Tests, 4876 Datenbank-Tests). `code-reviewer`, `security-reviewer`, `tenant-isolation-guard` ohne Blocker. Nachgebessert: Die Abfrage „Tipp schon protokolliert?“ liegt im Kern (`isReprintRequested`); zwei gleichzeitige Anfragen mit gleichem Schlüssel antworten 409 `request_in_progress` mit `Retry-After` statt Serverfehler; Test für unbekannte ID ohne Drucker. Danach `pnpm check:throwaway` grün (13020 Tests, 4879 Datenbank-Tests), Nachprüfung durch `code-reviewer` ohne Blocker. **Offen:** Wiederkehrende Schlüssel-Konflikte werden nicht gezählt oder gemeldet (anders als bei den Angeboten); für die Drossel fehlt der Rot-Beleg aus einem vollen Lauf.
+
+**S4 · Knöpfe, Stand 2026-11-26 (nicht committet):** Abschnitt „Ausdrucken“ im Detailblatt zwischen Stand und Verlauf: Lieferung „Station drucken“ und „Fahrer/Kunde drucken“, sonst „Bon drucken“. Gesperrt mit Grund (keine Verbindung, storniert, nicht quittiert schon vorab); während der Anfrage nur dieser Knopf gesperrt; die App meldet „angefordert“, nie „gedruckt“. Ablehnungen des Servers sichtbar und angesagt. Nach unklarem Ausgang bleibt der Schlüssel je Bestellung und Exemplar erhalten, auch über das Schließen des Blatts, solange „Heute“ offen ist; der Text nennt den Ausgang unklar. Tests waren rot und sind grün; `code-reviewer`, `react-reviewer`, `a11y-architect` ohne Blocker; `pnpm check:throwaway` grün (13115 Tests, 4879 Datenbank-Tests). **Nicht geprüft:** Vorleser, echtes Tablet, 200 % Zoom, Kontrastdesign, e2e; axe ist in der Tablet-App nicht eingerichtet. **Offen:** Der Verlauf zeigt Nachdrucke nicht (S6); bei 429 sperrt der Knopf nicht für die Wartezeit; ein behaltener Schlüssel läuft nie ab, ein später bewusst gewollter Nachdruck kann dadurch einmal ohne Bon bleiben (Frage an Sirat); drei Test-Erwartungen wurden auf den neuen Wortlaut umgestellt (im Commit begründen).
+
+**Vorführung vorbereitet, Stand 2026-11-27 (nicht committet):** `pnpm serve:printer:throwaway` startet die App mit Wegwerf-Datenbank, Testdaten und einem angemeldeten Drucker ohne Gerät (`pnpm seed --printer`); die Testdaten geben ihre Ereignisse vorher weiter, sonst wartet für jede Bestellung ein Erstdruck und jeder Nachdruck wird abgelehnt. Im Browser von Jarvis durchgeklickt: erster Tipp „Station angefordert“ (Server 200), späterer Tipp „wartet schon auf den Drucker“ (409), stornierte Bestellung gesperrt mit Grund. **Sirat hat die Vorführung von S4 am 2026-11-27 bestätigt** („Passt so“). **Beobachtet:** Ein zweiter Tipp innerhalb etwa einer Sekunde meldet noch einmal „angefordert“, weil der Auftrag des ersten erst mit der nächsten Weitergabe entsteht; ein zweiter Bon entsteht nicht (das Druck-Modul verwirft ihn mit Warnzeile), im Protokoll stehen aber zwei Wünsche. **Nicht geprüft:** die zwei neuen Datenbank-Tests waren nicht einzeln rot zu sehen (kein Einzellauf ohne Umgebungsdatei). `pnpm seed` im Hauptordner bricht ab, solange Sirats Umgebungsdatei alte Namen `FLUVO_…` trägt (`pnpm env:rename .env`); `serve:throwaway` ist davon betroffen, der neue Befehl nicht.
 
 **Prototyp, von Sirat bestätigt am 2026-11-04:** `docs/konzept/oberflaechen/prototyp/annahme-heute/`, Zustände „Drucken · …“ in der Leiste oben.
 

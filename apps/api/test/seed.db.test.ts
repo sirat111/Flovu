@@ -6,6 +6,7 @@ import {
   previewOrder,
   readOrderingMenu,
   readTodayOrders,
+  runDispatchPass,
   type OpeningWindow,
 } from '@fluvo/core';
 import { sql, withTenant } from '@fluvo/db';
@@ -25,6 +26,7 @@ import {
   type OrderQuoteDraft,
 } from '@fluvo/schemas';
 import { buildApp } from '../src/app.js';
+import { createModuleRegistry } from '../src/modules.js';
 import { SESSION_COOKIE } from './helpers/auth-fixture.js';
 // ADR 0035 D7: Das Testdaten-Kommando legt wiederholbar ein vorfuehrbares Restaurant an.
 // `runSeed` ist der Kern dieses Kommandos (der Kommando-Wrapper, `pnpm seed`, setzt die DB zuvor
@@ -848,6 +850,44 @@ describe('runSeed (Oeffnungszeiten und Liefer-PLZ)', () => {
     });
     expect(orderPostals.length, 'mindestens eine Lieferung mit PLZ').toBeGreaterThan(0);
     expect(orderPostals.filter((p) => !UNREAL_POSTAL_CODE.test(p))).toEqual([]);
+  });
+});
+
+// Testdaten mit Drucker fuer die Vorfuehrung des Nachdrucks: ein angemeldeter Drucker, aber kein wartender
+// Druckauftrag, sonst lehnte der Server den ersten Nachdruck als „wartet schon“ ab.
+describe('runSeed — printer for the demonstration', () => {
+  let migrator: DbClient;
+
+  beforeAll(async () => {
+    migrator = await connectMigrator();
+  });
+
+  afterAll(async () => {
+    await closeQuietly(migrator);
+  });
+
+  const activePrinters = sql`select count(*)::text as n from devices where kind = 'printer' and revoked_at is null`;
+
+  it('registers no printer unless asked', async () => {
+    const summary = await runSeed(migrator, deps);
+    expect(await countOf(summary.tenantId, activePrinters)).toBe(0);
+  });
+
+  it('registers one active printer and leaves no print job waiting once the server dispatches', async () => {
+    const summary = await runSeed(migrator, deps, { printer: true });
+    expect(await countOf(summary.tenantId, activePrinters)).toBe(1);
+
+    // Was der Server nach dem Start als Erstes tut: wartende Ereignisse an die Module weitergeben.
+    // Die Anmeldung des Druckers ist selbst ein Ereignis; darum zaehlt nur, dass daraus kein Druckauftrag wird.
+    const pass = await runDispatchPass(createModuleRegistry(), {
+      now: () => CLOCK,
+      listTenants: () => Promise.resolve([summary.tenantId]),
+    });
+    expect(pass.errored).toBe(0);
+    expect(await countOf(summary.tenantId, sql`select count(*)::text as n from print_jobs`)).toBe(
+      0,
+    );
+    expect(Object.keys(summary.orderCountByStatus).length).toBeGreaterThanOrEqual(2);
   });
 });
 

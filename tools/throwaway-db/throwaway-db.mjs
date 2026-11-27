@@ -6,8 +6,16 @@ import { withoutDockerOverrides } from '../image-check/docker.mjs';
 // Was gegen die Wegwerf-Datenbank laufen darf: die Prüfkette (Standard), eine Vorführung, die keine
 // Umgebungsdatei liest (Meldeweg, Tagespreis-Angebote), oder die Ende-zu-Ende-Tests (Testdaten und Server
 // ohne Umgebungsdatei, Playwright wählt den Start über FLOVU_TEST_ENV_SOURCE) oder die App mit denselben
-// Testdaten zum Ansehen im Browser (läuft, bis sie beendet wird; danach wird die Datenbank entfernt).
-export const THROWAWAY_SCRIPTS = ['check', 'demo:meldeweg', 'demo:angebote', 'test:e2e', 'serve:e2e:env'];
+// Testdaten zum Ansehen im Browser (läuft, bis sie beendet wird; danach wird die Datenbank entfernt),
+// wahlweise mit einem angemeldeten Drucker.
+export const THROWAWAY_SCRIPTS = [
+  'check',
+  'demo:meldeweg',
+  'demo:angebote',
+  'test:e2e',
+  'serve:e2e:env',
+  'serve:printer:env',
+];
 
 // Eine Spec-Datei unter `e2e/`, wahlweise mit Zeile (`e2e/heute.spec.ts:42`). Mehr lässt der Aufruf nicht an
 // Playwright durch: pnpm hängt die Argumente an die Befehlszeile des Skripts, die eine Shell ausführt. Darum nur
