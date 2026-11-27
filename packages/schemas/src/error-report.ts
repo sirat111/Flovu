@@ -15,6 +15,9 @@ export const SERVER_ERROR_KINDS = [
   // Der Grund steht in `error_type`.
   'server.retention_failed',
   'server.process_unhandled',
+  // Ein Druckauftrag liess sich beim Abholen nicht drucken und ist endgueltig `failed`; der Bon kommt nie. Der Grund
+  // steht als fester Code in `error_type`, nie die Meldung des Renderns (sie kann Bon-Inhalt tragen).
+  'server.print_job_unprintable',
   // Warnungen des Tuerstehers (ADR 0061): Anfrage von einem fremden Socket, unlesbare Absender-Angabe.
   'server.proxy_rejected_socket',
   'server.proxy_unreadable_sender',

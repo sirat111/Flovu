@@ -941,6 +941,17 @@ export {
   ReprintDecisionResultSchema,
   type ReprintDecisionResult,
 } from './reprint-decision.js';
+// Nachdruck eines Bons je Exemplar (FA-06 4d)
+export {
+  RequestReprintInputSchema,
+  type RequestReprintInput,
+  OrderReprintedPayloadSchema,
+  type OrderReprintedPayload,
+  RequestReprintErrorSchema,
+  type RequestReprintError,
+  RequestReprintResultSchema,
+  type RequestReprintResult,
+} from './request-reprint.js';
 
 // Schicht, Kassierung, Abschluss je Mitarbeiter und Tagesabschluss
 export {
@@ -1021,6 +1032,7 @@ export {
   type PrintJobStatus,
   PrintCopyLabelSchema,
   type PrintCopyLabel,
+  printCopiesFor,
   PrintBonTypeSchema,
   type PrintBonType,
   PrintJobTriggerSchema,
@@ -1142,6 +1154,8 @@ export {
   type CancelOrderBody,
   AmendOrderBodySchema,
   type AmendOrderBody,
+  RequestReprintBodySchema,
+  type RequestReprintBody,
   RecordCollectionBodySchema,
   type RecordCollectionBody,
   BeginShiftBodySchema,
@@ -1221,6 +1235,14 @@ export {
 
 // HTTP-Grenze: Lesesicht der Oberfläche auf die Antwort 201 beim Anlegen
 export { CreateOrderReceiptSchema, type CreateOrderReceipt } from './http/create-order-receipt.js';
+// HTTP-Grenze: Antwort des Nachdrucks (FA-06 4d)
+export {
+  RequestReprintRefusalSchema,
+  type RequestReprintRefusal,
+  type RequestReprintRequested,
+  RequestReprintResponseSchema,
+  type RequestReprintResponse,
+} from './http/request-reprint.js';
 
 // HTTP-Grenze: Lesewege der Anmelde-Oberflaeche (Personen je Geraet, „wer ist angemeldet")
 export {

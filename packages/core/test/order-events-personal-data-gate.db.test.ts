@@ -7,6 +7,7 @@ import {
   completeDeliveryAddress,
   createOrder,
   eraseCustomerData,
+  requestReprint,
   runRetentionPass,
   setRetentionSettings,
 } from '@fluvo/core';
@@ -38,7 +39,7 @@ import {
 // ein Personendatum darin liesse sich nie mehr loeschen. Der Test spielt einen breiten Ablauf mit erkennbaren
 // Testdaten durch — Lieferung mit Name, Rufnummer, Luecke in der Adresse, Notiz, Positionsnotiz und „Adresse
 // merken? = Ja", Nachtrag der Adresse, Aendern mit neuer Adresse und neuer Positionsnotiz, neue Notiz, Quittieren,
-// Abschluss, Storno und Ende ohne Zahlung mit Freitext, die drei Loeschwege, zuletzt eine verkuerzte Loeschfrist und ihre
+// Nachdruck, Abschluss, Storno und Ende ohne Zahlung mit Freitext, die drei Loeschwege, zuletzt eine verkuerzte Loeschfrist und ihre
 // Durchsicht — und prueft danach, dass kein Ereignis des Restaurants
 // irgendeine dieser Zeichenfolgen traegt, auch nicht die Ziffernfolge der Rufnummer oder einen Feldnamen, der
 // Personendaten bedeutet.
@@ -276,6 +277,21 @@ describe('order events never carry personal data (gate before real customer data
     );
     expectOk(
       await run((tx) =>
+        requestReprint(
+          tx,
+          {
+            order_id: remembered,
+            actor: STAFF,
+            copy_label: 'fahrer_kunde',
+            idempotency_key: `gate-${randomUUID()}`,
+          },
+          deps,
+        ),
+      ),
+      'reprinted',
+    );
+    expectOk(
+      await run((tx) =>
         cancelOrder(
           tx,
           {
@@ -442,6 +458,7 @@ describe('order events never carry personal data (gate before real customer data
         'order.amended',
         'order.note_changed',
         'order.acknowledged',
+        'order.reprinted',
         'order.cancelled',
         'order.delivered',
         'order.ended_unpaid',

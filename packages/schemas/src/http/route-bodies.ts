@@ -64,6 +64,7 @@ import {
 import { RecordCollectionFieldsSchema } from '../record-collection.js';
 import { RedeemInvitationInputSchema } from '../redeem-invitation.js';
 import { RegisterDeviceInputSchema } from '../register-device.js';
+import { RequestReprintInputSchema } from '../request-reprint.js';
 import { SettleShiftInputSchema } from '../settle-shift.js';
 import { BeginShiftInputSchema } from '../shift.js';
 import { SignInInputSchema } from '../sign-in.js';
@@ -297,6 +298,13 @@ export const ChangeOrderNoteBodySchema = ChangeOrderNoteInputSchema.omit({
   actor: true,
 }).strict();
 export type ChangeOrderNoteBody = z.infer<typeof ChangeOrderNoteBodySchema>;
+
+// POST /orders/:id/reprint → requestReprint (order_id im Pfad; ohne actor). Nur Exemplar und Schluessel des Tipps.
+export const RequestReprintBodySchema = RequestReprintInputSchema.omit({
+  order_id: true,
+  actor: true,
+}).strict();
+export type RequestReprintBody = z.infer<typeof RequestReprintBodySchema>;
 
 // POST /orders/:id/time → rescheduleOrder (order_id im Pfad; ohne role/actor).
 const RESCHEDULE_ORDER_OMIT = { order_id: true, role: true, actor: true } as const;
