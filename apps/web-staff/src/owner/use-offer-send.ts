@@ -1,6 +1,10 @@
 import { useEffect, useRef } from 'react';
 import type { CreateComboOutcome, UpdateComboOutcome } from '../api/owner-offers';
+import { MAX_REPEATS, MAX_WAIT_SECONDS, type Wait } from '../api/repeat-wait';
 import type { SaveOutcome } from './offer-save-result';
+
+// Die Seiten des Inhabers holen die Warte-Helfer weiter von hier.
+export { MAX_REPEATS, MAX_WAIT_SECONDS, defaultWait, type Wait } from '../api/repeat-wait';
 
 // Anlegen und Ändern mit Idempotenz-Schlüssel: ein neuer Schlüssel je Speicher-Absicht, nicht je Tipp. Derselbe Inhalt
 // nach einem offenen Ausgang (Netz, Zeitlimit, ein noch laufender gleicher Auftrag) geht mit demselben Schlüssel
@@ -10,28 +14,7 @@ import type { SaveOutcome } from './offer-save-result';
 // Verlässt der Inhaber die Seite, endet das Warten sofort und es geht keine weitere Anfrage hinaus; eine schon laufende
 // HTTP-Anfrage bricht das nicht ab.
 
-export const MAX_REPEATS = 3;
-export const MAX_WAIT_SECONDS = 5;
-
-export type Wait = (ms: number, signal: AbortSignal) => Promise<void>;
 export type SendKind = 'create' | 'update';
-
-// Endet nach `ms` oder sobald `signal` abbricht; der Zeitgeber wird dann aufgeräumt.
-export function defaultWait(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    if (signal.aborted) {
-      resolve();
-      return;
-    }
-    const done = () => {
-      clearTimeout(timer);
-      signal.removeEventListener('abort', done);
-      resolve();
-    };
-    const timer = setTimeout(done, ms);
-    signal.addEventListener('abort', done);
-  });
-}
 
 interface Held {
   readonly input: string;

@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { recordLiveTexts } from '../../test/live-regions';
 import {
@@ -359,6 +359,24 @@ describe('OwnerOffers: Anlegen „einzelne Gerichte“', () => {
     press(chosen, 'Entfernen: Nr. 125 · Spaghetti Napoli');
     await waitFor(() => expect(sheetSaid()).toBe('Nr. 125 entfernt.'));
     expect(within(sheet).getByText('Noch keins gewählt.')).toBeTruthy();
+  });
+
+  it('sagt die Trefferzahl nicht mehr an, wenn seit dem Tippen schon etwas anderes angesagt wurde', async () => {
+    renderOffers(fakeApi());
+    const sheet = await openNewWithMenu();
+    pick(sheet, /^Einzelne Gerichte/);
+    vi.useFakeTimers();
+    try {
+      search(sheet, '125');
+      press(sheet, 'Hinzufügen: Nr. 125 · Spaghetti Napoli');
+      // Die Pause der Suche läuft ab, nachdem das Hinzufügen schon angesagt ist.
+      act(() => {
+        vi.runOnlyPendingTimers();
+      });
+      expect(sheetSaid()).toBe('Nr. 125 hinzugefügt, jede Größe.');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('nennt ein schon gewähltes Gericht in den Treffern ohne zweiten Knopf', async () => {

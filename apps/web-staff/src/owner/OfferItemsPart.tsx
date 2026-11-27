@@ -102,6 +102,7 @@ export function OfferItemsPart({
             errorId={itemsError === undefined ? null : `${head}-err`}
             onQuery={setQuery}
             say={c.say}
+            lastSaidId={c.lastSaidId}
           />
           <CategoryFilter
             c={c}
