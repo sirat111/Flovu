@@ -17,6 +17,10 @@ const START = new Date('2026-10-06T10:00:00.000Z');
 const DEFAULT_LIMIT = 60;
 const WINDOW_MS = 60_000;
 const PREFIX = 'lindenw';
+// Die volle Minute sind 62 echte Suchen gegen die Datenbank, eine nach der anderen. Allein dauert das rund eine
+// Sekunde; unter voller Last aller DB-Tests neben anderen Läufen wird es ein Vielfaches davon. Diese Grenze lässt
+// dafür Raum und meldet einen Hänger weiterhin.
+const FULL_MINUTE_TIMEOUT_MS = 60_000;
 
 describe('POST /api/streets/search throttle', () => {
   let migrator: DbClient;
@@ -51,25 +55,29 @@ describe('POST /api/streets/search throttle', () => {
     return codes;
   }
 
-  it('allows 60 searches per minute and device; then 429 with Retry-After and no echo', async () => {
-    const s = await signedIn();
-    const clock = movableClock(START);
-    const app = buildApp({ deps: clock.deps });
-    try {
-      expect(await burst(app, s, DEFAULT_LIMIT)).toEqual(
-        Array.from({ length: DEFAULT_LIMIT }, () => 200),
-      );
-      const limited = await search(app, s);
-      expect(limited.statusCode).toBe(429);
-      expect(limited.json()).toEqual({ error: 'too_many_requests' });
-      expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
-      expect(limited.body).not.toContain(PREFIX);
-      clock.advance(WINDOW_MS);
-      expect((await search(app, s)).statusCode).toBe(200);
-    } finally {
-      await app.close();
-    }
-  });
+  it(
+    'allows 60 searches per minute and device; then 429 with Retry-After and no echo',
+    async () => {
+      const s = await signedIn();
+      const clock = movableClock(START);
+      const app = buildApp({ deps: clock.deps });
+      try {
+        expect(await burst(app, s, DEFAULT_LIMIT)).toEqual(
+          Array.from({ length: DEFAULT_LIMIT }, () => 200),
+        );
+        const limited = await search(app, s);
+        expect(limited.statusCode).toBe(429);
+        expect(limited.json()).toEqual({ error: 'too_many_requests' });
+        expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
+        expect(limited.body).not.toContain(PREFIX);
+        clock.advance(WINDOW_MS);
+        expect((await search(app, s)).statusCode).toBe(200);
+      } finally {
+        await app.close();
+      }
+    },
+    FULL_MINUTE_TIMEOUT_MS,
+  );
 
   it('has its own budget, separate from the item search and the places', async () => {
     const s = await signedIn();
