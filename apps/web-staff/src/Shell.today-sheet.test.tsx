@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   OrderDetailSchema,
@@ -17,6 +17,7 @@ import type {
   OrdersApi,
 } from './api/orders';
 import type { NewOrderApi } from './api/new-order';
+import type { OrderReprintApi, ReprintOutcome } from './api/order-reprint';
 import { Shell, type ShellProps } from './Shell';
 import { newDraftId } from './new-order/order-draft';
 import { useDraftsStore } from './new-order/use-drafts-store';
@@ -217,7 +218,7 @@ const offlineNewOrderApi: NewOrderApi = {
   },
 };
 
-function renderShell() {
+function renderShell(orderReprintApi?: OrderReprintApi) {
   const apis = makeApis();
   render(
     <ShellWithDrafts
@@ -228,6 +229,7 @@ function renderShell() {
       newOrderApi={offlineNewOrderApi}
       onSwitchPerson={() => undefined}
       onSessionExpired={() => undefined}
+      {...(orderReprintApi === undefined ? {} : { orderReprintApi })}
     />,
   );
   return apis;
@@ -361,6 +363,188 @@ describe('Shell: „In der Übersicht bearbeiten“', () => {
     expect(url).not.toContain('7106');
     expect(url).not.toContain('Max');
     expect(url).not.toContain('23125');
+  });
+});
+
+describe('Shell: Ausdrucken im Blatt auf „Heute“', () => {
+  it('reicht den Nachdruck bis ins Blatt durch und fordert das Exemplar dieser Bestellung an', async () => {
+    window.history.replaceState(null, '', '/heute');
+    const requestReprint = vi.fn<OrderReprintApi['requestReprint']>(() =>
+      Promise.resolve({ status: 'requested' }),
+    );
+    renderShell({ requestReprint });
+
+    const dialog = await openTodaySheet('7105');
+    const region = within(dialog).getByRole('region', { name: 'Ausdrucken' });
+    fireEvent.click(within(region).getByRole('button', { name: 'Bon drucken' }), { detail: 1 });
+
+    await waitFor(() => expect(requestReprint).toHaveBeenCalledTimes(1));
+    expect(requestReprint.mock.calls[0]?.[0]).toBe(DONE_ID);
+    expect(requestReprint.mock.calls[0]?.[1].copy_label).toBe('single');
+  });
+
+  it('zeigt ohne Nachdruck-Schnittstelle keinen Abschnitt „Ausdrucken“', async () => {
+    window.history.replaceState(null, '', '/heute');
+    renderShell();
+
+    const dialog = await openTodaySheet('7105');
+
+    expect(within(dialog).queryByRole('region', { name: 'Ausdrucken' })).toBeNull();
+  });
+});
+
+// Nachdruck mit erfundenen Antworten der Reihe nach; die letzte gilt für alle weiteren Anfragen.
+function reprintAnswers(...answers: Array<ReprintOutcome | Promise<ReprintOutcome>>) {
+  const queue = [...answers];
+  return vi.fn<OrderReprintApi['requestReprint']>(() => {
+    const next = queue.length > 1 ? queue.shift() : queue[0];
+    return Promise.resolve(next ?? { status: 'requested' });
+  });
+}
+
+function keysOf(requestReprint: ReturnType<typeof reprintAnswers>): string[] {
+  return requestReprint.mock.calls.map(([, body]) => body.idempotency_key);
+}
+
+function printRegionIn(dialog: HTMLElement): HTMLElement {
+  return within(dialog).getByRole('region', { name: 'Ausdrucken' });
+}
+
+function tapPrint(dialog: HTMLElement) {
+  fireEvent.click(within(printRegionIn(dialog)).getByRole('button', { name: 'Bon drucken' }), {
+    detail: 1,
+  });
+}
+
+// Wartet, bis der Abschnitt die Antwort angesagt hat.
+async function answered(dialog: HTMLElement, text: RegExp) {
+  const status = within(printRegionIn(dialog)).getByRole('status');
+  await waitFor(() => expect(status.textContent).toMatch(text));
+}
+
+async function closeSheet(dialog: HTMLElement) {
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Schließen' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  // Schließen geht im Verlauf zurück (asynchron); erst danach öffnet der nächste Tipp sauber.
+  await waitFor(() => expect(window.location.search).toBe(''));
+}
+
+describe('Shell: Nachdruck-Schlüssel über das Blatt hinaus', () => {
+  it('sendet nach unklarem Ausgang, Schließen und erneutem Öffnen derselben Bestellung denselben Schlüssel', async () => {
+    window.history.replaceState(null, '', '/heute');
+    const requestReprint = reprintAnswers(
+      { status: 'unclear', cause: 'server' },
+      { status: 'requested' },
+    );
+    renderShell({ requestReprint });
+
+    const first = await openTodaySheet('7105');
+    tapPrint(first);
+    await answered(first, /Unklar/);
+    await closeSheet(first);
+    const again = await openTodaySheet('7105');
+    tapPrint(again);
+
+    await waitFor(() => expect(requestReprint).toHaveBeenCalledTimes(2));
+    const [kept, sent] = keysOf(requestReprint);
+    expect(sent).toBe(kept);
+    expect(requestReprint.mock.calls[1]?.[0]).toBe(DONE_ID);
+  });
+
+  it('gibt einer anderen Bestellung einen eigenen Schlüssel, der behaltene bleibt stehen', async () => {
+    window.history.replaceState(null, '', '/heute');
+    const requestReprint = reprintAnswers(
+      { status: 'unclear', cause: 'server' },
+      { status: 'unclear', cause: 'server' },
+      { status: 'requested' },
+    );
+    renderShell({ requestReprint });
+
+    const first = await openTodaySheet('7105');
+    tapPrint(first);
+    await answered(first, /Unklar/);
+    await closeSheet(first);
+    const other = await openTodaySheet('7106');
+    tapPrint(other);
+    await answered(other, /Unklar/);
+    await closeSheet(other);
+    const back = await openTodaySheet('7105');
+    tapPrint(back);
+
+    await waitFor(() => expect(requestReprint).toHaveBeenCalledTimes(3));
+    const [done, open, doneAgain] = keysOf(requestReprint);
+    expect(requestReprint.mock.calls.map(([id]) => id)).toEqual([DONE_ID, OPEN_ID, DONE_ID]);
+    expect(open).not.toBe(done);
+    expect(doneAgain).toBe(done);
+  });
+
+  it('verbraucht den behaltenen Schlüssel mit „angefordert“; danach gilt ein neuer', async () => {
+    window.history.replaceState(null, '', '/heute');
+    const requestReprint = reprintAnswers(
+      { status: 'unclear', cause: 'server' },
+      { status: 'requested' },
+      { status: 'requested' },
+    );
+    renderShell({ requestReprint });
+
+    const first = await openTodaySheet('7105');
+    tapPrint(first);
+    await answered(first, /Unklar/);
+    await closeSheet(first);
+    const second = await openTodaySheet('7105');
+    tapPrint(second);
+    await answered(second, /Bon angefordert/);
+    await closeSheet(second);
+    const third = await openTodaySheet('7105');
+    tapPrint(third);
+
+    await waitFor(() => expect(requestReprint).toHaveBeenCalledTimes(3));
+    const [kept, replayed, fresh] = keysOf(requestReprint);
+    expect(replayed).toBe(kept);
+    expect(fresh).not.toBe(kept);
+  });
+
+  it('behält den Schlüssel, wenn das Blatt vor der Antwort geschlossen wird', async () => {
+    window.history.replaceState(null, '', '/heute');
+    const pending = new Promise<ReprintOutcome>(() => undefined);
+    const requestReprint = reprintAnswers(pending, { status: 'requested' });
+    renderShell({ requestReprint });
+
+    const first = await openTodaySheet('7105');
+    tapPrint(first);
+    await waitFor(() => expect(requestReprint).toHaveBeenCalledTimes(1));
+    await closeSheet(first);
+    const again = await openTodaySheet('7105');
+    tapPrint(again);
+
+    await waitFor(() => expect(requestReprint).toHaveBeenCalledTimes(2));
+    const [kept, sent] = keysOf(requestReprint);
+    expect(sent).toBe(kept);
+  });
+
+  it('verbraucht den Schlüssel auch, wenn „angefordert“ erst nach dem Schließen ankommt', async () => {
+    window.history.replaceState(null, '', '/heute');
+    let answer: (outcome: ReprintOutcome) => void = () => undefined;
+    const late = new Promise<ReprintOutcome>((resolve) => {
+      answer = resolve;
+    });
+    const requestReprint = reprintAnswers(late, { status: 'requested' });
+    renderShell({ requestReprint });
+
+    const first = await openTodaySheet('7105');
+    tapPrint(first);
+    await waitFor(() => expect(requestReprint).toHaveBeenCalledTimes(1));
+    await closeSheet(first);
+    await act(async () => {
+      answer({ status: 'requested' });
+      await late;
+    });
+    const again = await openTodaySheet('7105');
+    tapPrint(again);
+
+    await waitFor(() => expect(requestReprint).toHaveBeenCalledTimes(2));
+    const [answeredLate, fresh] = keysOf(requestReprint);
+    expect(fresh).not.toBe(answeredLate);
   });
 });
 

@@ -1,23 +1,21 @@
-import { useCallback, useEffect, useId, useReducer, useRef, type RefObject } from 'react';
+import { useCallback, useEffect, useId, useRef, type RefObject } from 'react';
+import type { OrderReprintApi } from '../api/order-reprint';
 import type { TodaySheetApi } from '../api/orders';
+import type { Wait } from '../api/repeat-wait';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { keepFocusInside } from '../focus-trap';
 import { DetailBreakdown, DetailStatus, SheetError } from '../orders/detail-content';
 import { failureTitle } from '../orders/OverviewNotes';
 import { HistoryList } from './HistoryList';
-import { toLoadFailure } from './load-failure';
-import {
-  ENDED_HINT,
-  detailReducer,
-  historyReducer,
-  isOpen,
-  type DetailState,
-  type HistoryState,
-} from './sheet-state';
+import { PrintSection } from './PrintSection';
+import type { ReprintKeys } from './reprint-keys';
+import { ENDED_HINT, isOpen, type DetailState, type HistoryState } from './sheet-state';
+import { useSheetLoads } from './use-sheet-loads';
 
 // Detailblatt der Seite „Heute“ (Prototyp annahme-heute, `sheetHtml`): modal, Überschrift „Bestellung
-// <Nr>“, darunter Stand, Verlauf, Positionen, Summe, Kunde. Fokus beim Öffnen auf die Überschrift, Tab kreist im Blatt, Escape, Schleier und „Schließen“ schließen. Nur
-// Lesen: eine offene Bestellung wird in der Übersicht bearbeitet, eine beendete bekommt einen Hinweis
+// <Nr>“, darunter Stand, Ausdrucken, Verlauf, Positionen, Summe, Kunde. Fokus beim Öffnen auf die Überschrift, Tab kreist im Blatt, Escape, Schleier und „Schließen“ schließen. Bis
+// auf den Nachdruck eines Bons (`PrintSection`, nur mit `reprintApi`) nur Lesen: eine offene Bestellung wird in der
+// Übersicht bearbeitet, eine beendete bekommt einen Hinweis
 // ohne Aktion (für jede Rolle gleich). Detail und Verlauf werden getrennt geladen; scheitert nur der
 // Verlauf, bleibt das Detail stehen und der Verlauf hat einen eigenen Hinweis mit „Erneut versuchen“.
 // Scheitert das Detail oder fehlt die Bestellung, entfällt der Verlauf. Bei Ausfall hilft ein neuer Versuch
@@ -41,6 +39,12 @@ export interface TodaySheetProps {
   readonly onEditInOverview: (orderId: string) => void;
   // Verbindungszustand der App; ohne Angabe online.
   readonly connection?: ConnectionStatus;
+  // Nachdruck je Bon-Exemplar; ohne sie zeigt das Blatt keinen Abschnitt „Ausdrucken“.
+  readonly reprintApi?: OrderReprintApi | undefined;
+  // Wartezeit vor einer Wiederholung des Nachdrucks; hereingereicht, damit Tests ohne echte Wartezeit auskommen.
+  readonly reprintWait?: Wait | undefined;
+  // Behaltene Nachdruck-Schlüssel der Seite: überstehen Schließen und erneutes Öffnen des Blatts.
+  readonly reprintKeys?: ReprintKeys | undefined;
 }
 
 export function TodaySheet({
@@ -52,16 +56,13 @@ export function TodaySheet({
   onSessionExpired,
   onEditInOverview,
   connection = 'online',
+  reprintApi,
+  reprintWait,
+  reprintKeys,
 }: TodaySheetProps) {
-  const [detail, dispatchDetail] = useReducer(detailReducer, { kind: 'loading' });
-  const [history, dispatchHistory] = useReducer(historyReducer, { kind: 'loading' });
   const titleId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const historyHeadingRef = useRef<HTMLHeadingElement>(null);
-  // Abbau oder neuer Abruf: ältere Antworten zählen nicht mehr.
-  const detailRequestRef = useRef(0);
-  const historyRequestRef = useRef(0);
-  const mountedRef = useRef(true);
   // Detail und Verlauf können dieselbe abgelaufene Sitzung melden; nach oben geht sie nur einmal.
   const expiredRef = useRef(false);
   const onExpiredRef = useRef(onSessionExpired);
@@ -75,52 +76,8 @@ export function TodaySheet({
     expiredRef.current = true;
     onExpiredRef.current();
   }, []);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
-  const loadDetail = useCallback(async () => {
-    detailRequestRef.current += 1;
-    const request = detailRequestRef.current;
-    const current = () => mountedRef.current && request === detailRequestRef.current;
-    try {
-      const result = await api.getOrderDetail(orderId);
-      if (!current()) return;
-      if (result.status === 'ok') dispatchDetail({ type: 'loaded', order: result.order });
-      else if (result.status === 'not_found') dispatchDetail({ type: 'not_found' });
-      else if (result.status === 'session_expired') reportExpired();
-      else dispatchDetail({ type: 'failed', failure: toLoadFailure(result.status) });
-    } catch {
-      // Die API wirft vertragsgemäß nicht; tut sie es doch, bleibt das Blatt nicht im Laden hängen.
-      if (current()) dispatchDetail({ type: 'failed', failure: 'error' });
-    }
-  }, [api, orderId, reportExpired]);
-
-  const loadHistory = useCallback(async () => {
-    historyRequestRef.current += 1;
-    const request = historyRequestRef.current;
-    const current = () => mountedRef.current && request === historyRequestRef.current;
-    try {
-      const result = await api.getOrderHistory(orderId);
-      if (!current()) return;
-      if (result.status === 'ok') dispatchHistory({ type: 'loaded', history: result.history });
-      else if (result.status === 'not_found') {
-        dispatchHistory({ type: 'failed', failure: 'not_found' });
-      } else if (result.status === 'session_expired') reportExpired();
-      else dispatchHistory({ type: 'failed', failure: toLoadFailure(result.status) });
-    } catch {
-      if (current()) dispatchHistory({ type: 'failed', failure: 'error' });
-    }
-  }, [api, orderId, reportExpired]);
-
-  useEffect(() => {
-    void loadDetail();
-    void loadHistory();
-  }, [loadDetail, loadHistory]);
+  const loads = useSheetLoads(api, orderId, reportExpired);
+  const { detail, history, reloadQuietly, markGone } = loads;
 
   // Fokus beim Öffnen auf die Überschrift des Blatts.
   useEffect(() => {
@@ -139,15 +96,20 @@ export function TodaySheet({
   const retryDetail = () => {
     // Der Knopf verschwindet mit dem Laden; der Fokus bleibt im Blatt, auf seiner Überschrift.
     headingRef.current?.focus();
-    dispatchDetail({ type: 'retry' });
-    void loadDetail();
+    loads.retryDetail();
   };
   const retryHistory = () => {
     // Wie oben: der Fokus bleibt im Blatt, auf der Überschrift des Verlaufs.
     historyHeadingRef.current?.focus();
-    dispatchHistory({ type: 'retry' });
-    void loadHistory();
+    loads.retryHistory();
   };
+
+  // Der Nachdruck fand die Bestellung nicht mehr: wie beim Laden „nicht mehr vorhanden“. Der Abschnitt mit dem
+  // getippten Knopf verschwindet dabei; der Fokus bleibt im Blatt, auf seiner Überschrift.
+  const reprintGone = useCallback(() => {
+    headingRef.current?.focus();
+    markGone();
+  }, [markGone]);
 
   const number = detail.kind === 'ready' ? detail.order.order_number : orderNumber;
   const hint = detail.kind === 'ready' ? ENDED_HINT[detail.order.status] : null;
@@ -188,6 +150,21 @@ export function TodaySheet({
           onRetry={retryDetail}
           connection={connection}
         />
+        {/* Nur zur Bestellung dieses Blatts: wechselt sie, baut der Abschnitt ab, und späte Antworten zählen nicht. */}
+        {detail.kind === 'ready' && reprintApi !== undefined && detail.order.id === orderId ? (
+          <PrintSection
+            key={orderId}
+            order={detail.order}
+            connection={connection}
+            api={reprintApi}
+            wait={reprintWait}
+            keys={reprintKeys}
+            onSessionExpired={reportExpired}
+            onGone={reprintGone}
+            // Inzwischen storniert: still neu laden, der Abschnitt mit dem Fokus bleibt stehen und sperrt danach.
+            onCancelled={reloadQuietly}
+          />
+        ) : null}
         {/* Status-Region von Anfang an im Baum (leer); manche Vorleser sagen eine erst mit dem Text
             eingefügte Region nicht an. */}
         <div role="status">
