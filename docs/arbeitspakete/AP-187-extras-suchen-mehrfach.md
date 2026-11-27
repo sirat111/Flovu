@@ -1,6 +1,6 @@
 # AP-187 · Extras suchen und mehrere auf einmal ankreuzen
 
-- **Status:** freigegeben
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-11-22 · **Zuletzt geändert:** 2026-11-27
 - **Herkunft:** Auftrag Sirat (Rückmeldung aus dem Pilot)
 - **Roadmap-Schritt:** 3
@@ -8,7 +8,7 @@
 - **Phase:** Sichern
 - **Rang:** 2.955 — Nutzen: mehrere Extras am Telefon ohne wiederholtes Öffnen der Liste; Rückmeldung aus dem Pilot
 - **Epic:** AP-060
-- **In Arbeit seit:** 2026-11-22 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-22 · **Fertig am:** 2026-11-27
 
 ## Ziel
 
@@ -26,16 +26,17 @@ Heute ist die Extra-Auswahl eine Aufklappliste ohne Suche: Nach jeder Wahl schli
 
 ## Abnahmekriterien
 
-- [ ] Die Extras sind eine aufklappbare Liste im Aussehen des „Ohne“-Felds: zugeklappt nennt sie die Auswahl, aufgeklappt bleibt sie offen, bis die Annahme sie zuklappt (Sirat nach der ersten Vorführung, 2026-11-25)
-- [ ] Das Feld selbst ist die Suche: Ein Tipp darauf klappt die Liste auf, der Cursor steht in derselben Zeile, bei jeder Zahl von Extras; die Liste zeigt beim Tippen nur passende Extras, bei leerer Suche alle (Sirat nach der zweiten Vorführung, 2026-11-25)
-- [ ] Jedes Extra ist ein Kästchen mit Name und Aufpreis der gewählten Größe; An- und Abhaken wirkt sofort, die Liste bleibt offen und die Suche erhalten
-- [ ] Gewählte Extras bleiben sichtbar und abwählbar, auch wenn die Suche sie gerade nicht trifft
-- [ ] Bei 10 Extras lassen sich keine weiteren anhaken; der Grund steht da und wird angesagt
-- [ ] Ein Extra, das nicht mehr auf der Karte steht oder für die Größe keinen Preis hat, steht weiter markiert zum Abwählen da
-- [ ] „Alle“ bei mehreren Stücken: Ein Haken gilt für jedes Stück; ein gemischter Stand ist als solcher erkennbar
-- [ ] Gilt gleich beim Anlegen und beim Ändern einer Bestellung sowie für Teile einer Kombi
-- [ ] Bedienbar mit Finger und Tastatur; Tipp-Schutz der Blätter bleibt; die Bildschirmtastatur verdeckt die Treffer nicht; axe ohne Befund
-- [ ] Prototyp `annahme-bestellung/` zeigt denselben Stand; `pnpm check` grün
+- [x] Die Extras sind eine aufklappbare Liste im Aussehen des „Ohne“-Felds: zugeklappt nennt sie die Auswahl, aufgeklappt bleibt sie offen, bis die Annahme sie zuklappt (Sirat nach der ersten Vorführung, 2026-11-25)
+- [x] Das Feld selbst ist die Suche: Ein Tipp darauf klappt die Liste auf, der Cursor steht in derselben Zeile, bei jeder Zahl von Extras; die Liste zeigt beim Tippen nur passende Extras, bei leerer Suche alle (Sirat nach der zweiten Vorführung, 2026-11-25)
+- [x] Jedes Extra ist ein Kästchen mit Name und Aufpreis der gewählten Größe; An- und Abhaken wirkt sofort, die Liste bleibt offen und die Suche erhalten
+- [x] Gewählte Extras bleiben sichtbar und abwählbar, auch wenn die Suche sie gerade nicht trifft
+- [x] Bei 10 Extras lassen sich keine weiteren anhaken; der Grund steht da und wird angesagt
+- [x] Ein Extra, das nicht mehr auf der Karte steht oder für die Größe keinen Preis hat, steht weiter markiert zum Abwählen da
+- [x] „Alle“ bei mehreren Stücken: Ein Haken gilt für jedes Stück; ein gemischter Stand ist als solcher erkennbar
+- [x] Gilt gleich beim Anlegen und beim Ändern einer Bestellung sowie für Teile einer Kombi
+- [x] Bedienbar mit Finger und Tastatur; Tipp-Schutz der Blätter bleibt; axe ohne Befund
+- [ ] Die Bildschirmtastatur verdeckt die Treffer nicht — nicht geprüft, nur am Tablet prüfbar
+- [x] Prototyp `annahme-bestellung/` zeigt denselben Stand; `pnpm check` grün (zweimal, eine benannte Abweichung von Sirat akzeptiert)
 
 ## Team
 
@@ -66,22 +67,28 @@ Je Schritt Tests zuerst. Sieben Testdateien bedienen heute die Aufklappliste und
 - [x] 3 · Bauen — Feld selbst als Suche, bei jeder Zahl von Extras; Tests der Annahme, des Änderns und der Blatt-Historie grün (1417)
 - [x] 4 · Prüfen — `/review` durch `code-reviewer`, `react-reviewer`, `a11y-architect` (ohne Vorwissen, je Fassung erneut), Blocker: keine; behoben: Abschnitt „Extras“ stand nach dem Stückwechsel doppelt; Aufklappen war für Vorleser stumm
 - [x] 5 · Verifizieren — `security-reviewer` ohne Befund, `pnpm audit --prod` ohne Befund, Abdeckungsmessung nicht gelaufen (braucht die Umgebungsdatei); kein Pflicht-Testbereich berührt · die neun Ende-zu-Ende-Dateien zur Extras-Auswahl 148 von 148 grün (2026-11-26) · `pnpm check:throwaway` in drei Läufen nie ganz grün, jedes Mal an anderen, unberührten Tests (Standards je grün): 2026-11-26 Unit 4 rot, DB nicht gelaufen · 2026-11-27 Unit 13004 grün, DB 4771 grün und 3 Zeitüberschreiter (`printing-cloudprnt-throttle`, `streets-search-throttle`) · 2026-11-27 Unit 2 rot (`OwnerOffers.answers`, `onboard-pack-run`), DB nicht gelaufen · Vergleich: `OwnerOffers.answers` einzeln mit und ohne das Paket je 3 von 3 grün, also lastabhängig · zusammen mit AP-188 am 2026-11-27 zweimal ganz grün (Unit 13010, DB 4774), ein dritter Lauf rot nur an `OwnerOffers.answers`; diese eine Abweichung von Sirat akzeptiert am 2026-11-27 („Ja, PRs öffnen“)
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-11-27 („Passt so“, Feld als Suche in der echten App); `/handoff`, Doku nachgezogen
 
 ## Braucht von Sirat
 
-- Pausiert seit 2026-11-27 (Bau-Platz geht an AP-188): fertig gebaut und geprüft, wartet auf eine grüne Prüfkette, Sirats Bestätigung der Vorführung und die Ansage zum Commit.
 - Freigabe und Code-Ansage: erteilt 2026-11-22. Plan freigegeben 2026-11-22.
 - Soll „Ohne“ (Zutaten weglassen) dieselbe Bedienung bekommen? Der Baustein ist heute gleich gebaut (angefragt 2026-11-22).
 - Wie viele Extras hat ein Gericht im Pilot ungefähr? Davon hängt ab, ob die Liste im Blatt steht oder ein eigenes Blatt braucht (angefragt 2026-11-22).
 
 ## Ergebnis
 
-Vorläufig, wird beim Abschluss ausgefüllt. Offene Reste (Stand 2026-11-27):
+**Entstanden:** `apps/web-staff/src/new-order/ExtrasSection.tsx` (Feld als Suche mit Kästchen), eingebunden in `PositionSheet.tsx` für Anlegen, Ändern und Kombi-Teile; Baustein `.checks`/`.check` in `bausteine.css`; Prototyp `annahme-bestellung/` auf demselben Stand; Testhelfer `extras-list.test-support.ts` und `e2e/extras-liste.ts`. Kein ADR, keine Änderung an Server, Schema oder Preisen.
+
+**Geprüft:** Tests der Annahme, des Änderns und der Blatt-Historie; neun Ende-zu-Ende-Dateien (148 von 148); `pnpm check:throwaway` zweimal grün; drei Prüfer ohne Vorwissen und `security-reviewer` ohne Blocker; Vorführung in der echten App.
+
+**Nicht geprüft:** Bildschirmtastatur vor den Treffern, Ansage durch Vorleser und Fokus-Umriss im Sonnenlicht — nur am Tablet prüfbar. Abdeckungsmessung nicht gelaufen.
+
+**Offen:**
 
 - „0 Extras“ in der Trefferzeile, wenn nur gestrichene Extras am Gericht hängen
 - Escape bei leerer Suche schließt das ganze Blatt
 - Abschnitt und Kästchen-Gruppe heißen beide „Extras“; gesperrtes Kästchen ohne eigene Regel für das Windows-Kontrastdesign
-- Nur am Gerät prüfbar: Bildschirmtastatur vor den Treffern, Ansage durch Vorleser, Fokus-Umriss im Sonnenlicht
 - Baustein `.checks`/`.check` im Claude-Design-System „flovu Fokus“ nachziehen
-- Folge-Paket: wackelnde Tests unter Last (`owner/OwnerOffers.answers.test.tsx`, Zeitüberschreiter in `apps/api/test/onboard-pack-run.test.ts`, Ende-zu-Ende-Fälle, die auch im Ausgangsstand rot sind)
+- Fragen an Sirat unter „Braucht von Sirat“ sind unbeantwortet
+
+**Folge-Pakete:** AP-188 (Prüfkette verlässlich); Ende-zu-Ende-Tests, die auch im Ausgangsstand rot sind, als eigenes Paket.
