@@ -214,6 +214,8 @@
     toast: null,
     ki: null, // eingehende KI-Bestellung
     priceDraft: null, // { text, reason, other, error } solange „Gesamtpreis ändern“ offen ist
+    extraQ: '', // Suchtext in den Extras des offenen Blatts
+    extraOpen: false, // Extras-Liste aufgeklappt
     groupCombo: null, // Kombi-Gruppe der Stücke im Blatt „Extras und Notiz“ (null = ungebunden)
     comboSnap: null, // Stand dieser Stücke beim Öffnen, um eine Berührung beim Ändern zu erkennen
   };
@@ -2099,6 +2101,8 @@
     a.without.every((w) => b.without.includes(w)) &&
     choiceGroups(a).every((g) => a.choice?.[g.id] === b.choice?.[g.id]);
   const openPieces = (d, lineId) => {
+    S.extraQ = '';
+    S.extraOpen = false;
     const line = d.lines.find((x) => x.id === lineId);
     const bind = line.combo ?? null;
     const same = (x) => x.itemId === line.itemId && (x.combo ?? null) === bind;
@@ -2208,6 +2212,85 @@
       </aside>`;
   };
 
+  // Wortanfang wie die Artikelsuche: „sal“ trifft „Scharfe Salami“, „ami“ nicht.
+  const extraHit = (name, q) =>
+    !q ||
+    M.normalizeSearchText(name)
+      .split(/[^\p{L}\p{N}]+/u)
+      .some((w) => w.startsWith(q));
+  // Stand eines Extras über die Ziel-Stücke: bei „Alle“ kann er gemischt sein.
+  const extraState = (id) => {
+    const t = targets();
+    const n = t.filter((p) => p.options.includes(id)).length;
+    return n === 0 ? 'false' : n === t.length ? 'true' : 'mixed';
+  };
+  const extraList = () => {
+    const l = shownPiece();
+    const it = itemById(l.itemId);
+    const st = comboStates(D());
+    const t = targets();
+    const q = M.normalizeSearchText(S.extraQ);
+    // Gesperrt: Ein Ziel-Stück ohne dieses Extra hat schon die Höchstzahl (alles oder nichts wie im Produkt).
+    const stuck = (id) => t.some((p) => !p.options.includes(id) && p.options.length >= MAX_OPTIONS);
+    const full = it.options.some((o) => stuck(o.id));
+    const row = (o) => {
+      const state = extraState(o.id);
+      const blocked = state !== 'true' && stuck(o.id);
+      const have = t.filter((p) => p.options.includes(o.id)).length;
+      return `<li><button type="button" class="check" role="checkbox" aria-checked="${state}"${blocked ? ' aria-disabled="true" aria-describedby="pos-extra-full"' : ''} data-act="pos-extra" data-option="${o.id}" data-focus-key="pos-x-${o.id}"><span class="check__box" aria-hidden="true">${state === 'true' ? I('check') : state === 'mixed' ? I('minus') : ''}</span><span class="check__name">${esc(o.name)}${state === 'mixed' ? ` <span class="check__part">bei ${have} von ${t.length} Stücken</span>` : ''}</span><span class="check__sum">${pieceRow(D(), l, st)?.free.has(o.id) ? '<span aria-hidden="true">inkl.</span><span class="visually-hidden">inklusive</span>' : M.euro(o.price[l.variant])}</span></button></li>`;
+    };
+    const hits = it.options.filter((o) => extraHit(o.name, q));
+    // Gewähltes bleibt sichtbar und abwählbar, auch wenn die Suche es nicht trifft.
+    const kept = q
+      ? it.options.filter((o) => !hits.includes(o) && extraState(o.id) !== 'false')
+      : [];
+    return {
+      full,
+      count: q
+        ? hits.length
+          ? `${hits.length} von ${it.options.length} Extras`
+          : `Kein Extra mit „${esc(S.extraQ.trim())}“.`
+        : // Ohne Suchtext die Gesamtzahl: Das Suchfeld liest sie beim Aufklappen als Beschreibung mit.
+          it.options.length === 1
+          ? '1 Extra'
+          : `${it.options.length} Extras`,
+      html: `${hits.length ? `<ul class="checks" role="group" aria-labelledby="pos-extras">${hits.map(row).join('')}</ul>` : ''}${
+        kept.length
+          ? `<p class="form__hint" id="pos-extra-kept">Schon gewählt</p><ul class="checks" role="group" aria-labelledby="pos-extra-kept">${kept.map(row).join('')}</ul>`
+          : ''
+      }`,
+    };
+  };
+  let lastExtras = null;
+  const paintExtras = () => {
+    const box = $('pos-extra-list');
+    if (!box) return;
+    const x = extraList();
+    if (lastExtras !== x.html || !box.firstChild) {
+      const focused = document.activeElement?.dataset?.focusKey;
+      box.innerHTML = lastExtras = x.html;
+      if (focused?.startsWith('pos-x-')) focusKey(focused);
+    }
+    // Zu zeigt das Feld, was gewählt ist; offen ist es selbst die Suche (Sirat 2026-11-25).
+    const chosen = itemById(shownPiece().itemId)
+      .options.filter((o) => extraState(o.id) !== 'false')
+      .map((o) => o.name);
+    const sum = chosen.length ? `${chosen.length} gewählt: ${chosen.join(', ')}` : '+ Extra hinzufügen';
+    if ($('pos-extra-sum').textContent !== sum) $('pos-extra-sum').textContent = sum;
+    $('pos-extra-toggle').hidden = S.extraOpen;
+    $('pos-extra-open').hidden = !S.extraOpen;
+    $('pos-extra-box').classList.toggle('pos-extra-field', S.extraOpen);
+    $('pos-extra-body').hidden = !S.extraOpen;
+    $('pos-extra-full').hidden = !x.full;
+    if ($('pos-extra-count').innerHTML !== x.count) $('pos-extra-count').innerHTML = x.count;
+    const q = $('pos-extra-q');
+    if (q) {
+      if (document.activeElement !== q) q.value = S.extraQ;
+      root.querySelector('[data-act="pos-extra-clear"]').hidden = !S.extraQ;
+      q.classList.toggle('pos-extra-search--clear', Boolean(S.extraQ));
+    }
+  };
+
   const lineSheet = () => {
     const l = shownPiece();
     if (!l) return '';
@@ -2278,39 +2361,32 @@
             : ''
         }
         ${
-          // Extras als Auswahlliste der festgelegten Extras des Gerichts (Sirat 2026-10-18); Gewähltes
-          // steht darunter mit Preis und ×. Die Liste bietet nur an, was noch nicht gewählt ist.
+          // Extras als Kästchen-Liste mit Suche (Sirat 2026-11-22, Rückmeldung aus dem Pilot): mehrere nacheinander
+          // anhaken, die Liste bleibt offen. Suchfeld und Liste stehen nicht im HTML des Blatts (paint füllt sie),
+          // sonst baute jeder Tastendruck das Blatt neu.
           it.options.length
-            ? (() => {
-                const chosen = it.options.filter((o) => l.options.includes(o.id));
-                const open = it.options.filter((o) => !l.options.includes(o.id));
-                const full = l.options.length >= MAX_OPTIONS;
-                return `<section class="pos" aria-labelledby="pos-extras">
-                <h3 class="form__title" id="pos-extras">Extras</h3>
-                ${
-                  chosen.length
-                    ? `<ul class="pos__extras" aria-label="Gewählte Extras">${chosen
-                        .map(
-                          (o) =>
-                            `<li><span class="pos__extra-name">+ ${esc(o.name)}</span><span>${pieceRow(D(), l, st)?.free.has(o.id) ? '<span aria-hidden="true">inkl.</span><span class="visually-hidden">inklusive</span>' : M.euro(o.price[l.variant])}</span><button type="button" class="btn" data-act="pos-extra" data-option="${o.id}" data-focus-key="pos-rm-${o.id}">${I('close')}<span class="visually-hidden">${esc(o.name)} entfernen</span></button></li>`,
-                        )
-                        .join('')}</ul>`
-                    : ''
-                }
-                ${
-                  open.length && !full
-                    ? `<div class="field__box">
-                        <select class="field__input field__select" id="pos-extra-add" data-focus-key="pos-extra-add" aria-labelledby="pos-extras" aria-describedby="pos-extras-hint">
-                          <option value="" selected>+ Extra hinzufügen</option>
-                          ${open.map((o) => `<option value="${o.id}">${esc(o.name)} · ${M.euro(o.price[l.variant])}</option>`).join('')}
-                        </select>
-                        ${I('chevron', 'icon field__chevron')}
-                      </div>`
-                    : `<p class="form__hint">${full ? `Höchstens ${MAX_OPTIONS} Extras je Position.` : 'Alle Extras gewählt.'}</p>`
-                }
+            ? `<section class="pos" aria-labelledby="pos-extras">
+                <h3 class="form__title" id="pos-extras" tabindex="-1">Extras</h3>
+                <div class="field__box" id="pos-extra-box">
+                  <button type="button" class="field__input field__select pos-extra-toggle" id="pos-extra-toggle" data-act="pos-extra-toggle" data-focus-key="pos-extra-toggle" aria-expanded="false" aria-controls="pos-extra-body" aria-labelledby="pos-extras pos-extra-sum"><span id="pos-extra-sum"></span></button>
+                  ${I('chevron', 'icon field__chevron')}
+                  <span class="pos-extra-open" id="pos-extra-open" hidden>
+                    ${I('search')}
+                    <label class="visually-hidden" for="pos-extra-q">Extra suchen</label>
+                    <input class="field__input pos-extra-search" id="pos-extra-q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Extra suchen, z. B. Sala" data-focus-key="pos-extra-q" aria-describedby="pos-extra-count" aria-controls="pos-extra-body">
+                    <span class="pos-extra-acts">
+                      <button type="button" class="btn pos-extra-act" data-act="pos-extra-clear" data-focus-key="pos-extra-clear" hidden>${I('close')}<span class="visually-hidden">Suche leeren</span></button>
+                      <button type="button" class="btn pos-extra-act pos-extra-close" data-act="pos-extra-toggle" data-focus-key="pos-extra-close" aria-expanded="true" aria-controls="pos-extra-body">${I('chevron', 'icon')}<span class="visually-hidden">Extras zuklappen</span></button>
+                    </span>
+                  </span>
+                </div>
+                <div id="pos-extra-body" hidden>
+                <p class="blocked" id="pos-extra-full" hidden>Höchstens ${MAX_OPTIONS} Extras je Position.</p>
+                <p class="form__hint" id="pos-extra-count" role="status"></p>
+                <div id="pos-extra-list"></div>
                 <p class="form__hint" id="pos-extras-hint">Aufpreis für ${l.variant ? `„${esc(l.variant)}“` : 'dieses Gericht'}.</p>
-              </section>`;
-              })()
+                </div>
+              </section>`
             : ''
         }
         ${
@@ -2570,6 +2646,7 @@
     if (ov !== lastOverlay) $('r-overlay').innerHTML = lastOverlay = ov;
     const line = S.sheet === 'line' ? shownPiece() : null;
     if (line) {
+      paintExtras();
       const note = $('pos-note');
       // Wechselt das gewählte Stück, zeigt die Notiz dessen Text, auch wenn sie den Fokus hat.
       if (document.activeElement !== note || note.dataset.piece !== S.lineId)
@@ -2594,6 +2671,9 @@
     for (const el of [$('r-head'), $('r-notes'), $('r-main'), $('r-done'), $('r-ki'), $('r-bar')])
       el.inert = Boolean(S.sheet);
     if (focused) focusKey(focused);
+    // Ein abgehaktes Extra kann aus der Liste fallen (unter „Schon gewählt“): Der Fokus geht dann auf die Überschrift.
+    if (focused?.startsWith('pos-x-') && document.activeElement?.dataset?.focusKey !== focused)
+      $('pos-extras')?.focus();
     syncSheetHistory();
     // Hat der Server abgelehnt, steht die betroffene Position sichtbar im Zettel, auch wenn er scrollt.
     if (d.serverError) root.querySelector('.cart__off')?.scrollIntoView({ block: 'nearest' });
@@ -3036,11 +3116,51 @@
     } else if (act === 'pos-size') {
       for (const p of targets()) p.variant = el.dataset.variant;
       announce(`Größe ${el.dataset.variant}, ${M.euro(unitCents(shownPiece()))}`);
+    } else if (act === 'pos-extra-toggle') {
+      S.extraOpen = !S.extraOpen;
+      if (!S.extraOpen) S.extraQ = '';
+      paint();
+      // Offen landet der Fokus im Feld: aufklappen und gleich tippen. Zu geht er zurück auf den Knopf.
+      if (S.extraOpen) $('pos-extra-q')?.focus();
+      else {
+        $('pos-extra-q').value = '';
+        $('pos-extra-toggle')?.focus();
+      }
+      return;
+    } else if (act === 'pos-extra-clear') {
+      S.extraQ = '';
+      paint();
+      $('pos-extra-q').value = '';
+      $('pos-extra-q').focus();
+      return;
     } else if (act === 'pos-extra') {
-      // × an einem gewählten Extra; bei „alle“ aus allen Stücken.
+      // Kästchen: anhaken oder abhaken; bei „alle“ gleicht ein Tipp auf einen gemischten Stand alle an.
       const id = el.dataset.option;
-      for (const p of targets()) p.options = p.options.filter((x) => x !== id);
-      announce(`${itemById(S.group).options.find((o) => o.id === id).name} entfernt`);
+      const it = itemById(S.group);
+      const name = it.options.find((o) => o.id === id).name;
+      if (el.getAttribute('aria-disabled') === 'true') {
+        announce(`Höchstens ${MAX_OPTIONS} Extras je Position. ${name} nicht dazu.`);
+        return;
+      }
+      if (extraState(id) === 'true') {
+        for (const p of targets()) p.options = p.options.filter((x) => x !== id);
+        announce(`${name} entfernt`);
+      } else {
+        // Alles oder nichts wie im Produkt: Hat ein Ziel-Stück schon die Höchstzahl, ändert sich keins.
+        const at = pieces().findIndex(
+          (p) => targets().includes(p) && !p.options.includes(id) && p.options.length >= MAX_OPTIONS,
+        );
+        if (at >= 0) {
+          announce(`Stück ${at + 1} hat schon ${MAX_OPTIONS} Extras. Nichts geändert.`);
+          return;
+        }
+        // Reihenfolge wie auf der Karte, damit Bon und Zettel gleich lesen.
+        const order = it.options.map((o) => o.id);
+        for (const p of targets())
+          if (!p.options.includes(id))
+            p.options = [...p.options, id].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+        announce(`${name} dazu`);
+      }
     } else if (act === 'pos-without-rm') {
       const id = el.dataset.base;
       for (const p of targets()) p.without = p.without.filter((x) => x !== id);
@@ -3330,17 +3450,10 @@
       paint();
       return;
     }
-    if (e.target.id === 'pos-extra-add') {
-      const id = e.target.value;
-      if (!id) return;
-      const it = itemById(S.group);
-      // Reihenfolge wie auf der Karte, damit Bon und Zettel gleich lesen.
-      const order = it.options.map((o) => o.id);
-      for (const p of targets())
-        if (!p.options.includes(id) && p.options.length < MAX_OPTIONS)
-          p.options = [...p.options, id].sort((a, b) => order.indexOf(a) - order.indexOf(b));
-      announce(`${it.options.find((o) => o.id === id).name} dazu`);
-      paint();
+    // Suche in den Extras: nur die Liste zeichnet neu, das Feld behält Cursor und Tastatur.
+    if (e.target.id === 'pos-extra-q') {
+      S.extraQ = e.target.value;
+      paintExtras();
       return;
     }
     // Preis von Hand: Text nur merken (das Blatt baut sich dabei nicht neu), Grund zeichnet neu.

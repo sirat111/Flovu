@@ -73,6 +73,7 @@ const PAIRS = [
   ['color-error', 'color-surface-2', 4.5, 'Sperrgrund in Formular-Gruppe'],
   ['color-ink-2', 'color-primary-soft', 4.5, 'Dauer im gewählten Zeit-Knopf, Liefergebiet ok'],
   ['color-ink-2', 'color-surface-3', 4.5, 'Nebentext im gewählten Chip'],
+  ['color-ink-3', 'color-surface-3', 3, 'Rahmen des Kästchens auf gewählter Zeile'],
   ['color-ink-2', 'color-attention-bg', 4.5, 'Nebentext in gelber Fläche'],
   ['color-info', 'color-attention-bg', 4.5, 'Info-Marke („Vortag“, „Vorbestellung“) in gelber Zeile'],
   ['color-info', 'color-surface-3', 3, 'Auswahl-Umriss Chip im Zonen-Blatt'],
