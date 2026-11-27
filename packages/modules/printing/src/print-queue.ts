@@ -3,6 +3,7 @@ import { isDatabaseError, sql, type ResolvedPrinter, type Tx } from '@fluvo/db';
 import {
   PrintBonTypeSchema,
   PrintCopyLabelSchema,
+  type PrintCopyLabel,
   type PrintJobStatus,
   type TenantProfile,
 } from '@fluvo/schemas';
@@ -11,8 +12,9 @@ import { renderReceipt } from './receipt-layout.js';
 
 // Warteschlange eines Druckers (ADR 0056 Punkt 6, ADR 0058). Jede Funktion laeuft in der Tenant-Transaktion des
 // Aufrufers; jede Abfrage bindet zusaetzlich an `tenant_id` UND `device_id` (Regel 6), damit ein Drucker nur die
-// Auftraege sieht, die auf ihn warten. Gedruckt zaehlt erst nach der Bestaetigung; der Bon entsteht beim Abholen aus
-// dem heutigen Stand von Bestellung und Restaurant.
+// Auftraege sieht, die auf ihn warten. Nur was ein Exemplar ueber alle Drucker betrifft (offener Auftrag, erster Druck),
+// bindet an `tenant_id`, Bestellung und Exemplar. Gedruckt zaehlt erst nach der Bestaetigung; der Bon entsteht beim
+// Abholen aus dem heutigen Stand von Bestellung und Restaurant.
 
 // Warum ein Auftrag nicht druckbar war; nur Codes, nie Inhalt (Regel 8).
 export type UnprintableReason =
@@ -22,7 +24,9 @@ export type UnprintableReason =
 type SettableStatus = Exclude<PrintJobStatus, 'withdrawn'>;
 
 // `refetched`: Der Auftrag war schon abgeholt und unbestaetigt (z. B. Stromausfall am Drucker); moeglicher
-// Doppeldruck. `error` traegt bei geworfenem Lesen oder Rendern den Fehler, damit der Aufrufer ihn loggen kann.
+// Doppeldruck. `error` traegt bei geworfenem Lesen oder Rendern den Fehler, damit der Aufrufer ihn loggen kann; er
+// kann Bon-Inhalt tragen und geht deshalb nie in eine Meldung. `orderId` nennt die Bestellung des gescheiterten
+// Auftrags fuer die Meldung.
 export type FetchPrintJobResult =
   | {
       readonly kind: 'job';
@@ -34,6 +38,7 @@ export type FetchPrintJobResult =
   | {
       readonly kind: 'unprintable';
       readonly jobId: string;
+      readonly orderId: string;
       readonly reason: UnprintableReason;
       readonly error: unknown;
     };
@@ -55,12 +60,36 @@ export async function hasOpenPrintJob(tx: Tx, printer: ResolvedPrinter): Promise
   return res.rows[0]?.ready === true;
 }
 
+// Ein Exemplar einer Bestellung, ueber alle Drucker des Restaurants.
+export interface OrderCopy {
+  readonly tenantId: string;
+  readonly orderId: string;
+  readonly copyLabel: PrintCopyLabel;
+}
+
+// Vorab-Pruefung fuer einen Nachdruck: Ist fuer dieses Exemplar schon ein Auftrag offen, gleich welcher Bon-Art und auf
+// welchem Drucker? Dieselbe Bedingung wie der partielle Index `print_jobs_open_copy_uq`.
+export async function hasOpenCopyJob(tx: Tx, copy: OrderCopy): Promise<boolean> {
+  const res = await tx.execute<{ open: boolean }>(sql`
+    select exists (
+      select 1
+        from print_jobs
+       where tenant_id = ${copy.tenantId} and order_id = ${copy.orderId}
+         and copy_label = ${copy.copyLabel}
+         and status in ('queued', 'fetched')
+    ) as open
+  `);
+  return res.rows[0]?.open === true;
+}
+
+// `created_at` als ISO-Text aus `to_json`, damit die Zeit nicht an der Darstellung des Treibers haengt.
 type OpenJobRow = {
   id: string;
   order_id: string;
   copy_label: string;
   bon_type: string;
   status: string;
+  created_at: string;
 };
 
 // Zuerst ein schon abgeholter, unbestaetigter Auftrag (der Drucker hat ihn nach Stromausfall nie gedruckt), sonst
@@ -68,7 +97,7 @@ type OpenJobRow = {
 // Die Zeilensperre haelt eine zweite, gleichzeitige Abholung desselben Druckers an.
 async function lockNextOpenJob(tx: Tx, printer: ResolvedPrinter): Promise<OpenJobRow | undefined> {
   const res = await tx.execute<OpenJobRow>(sql`
-    select id, order_id, copy_label, bon_type, status
+    select id, order_id, copy_label, bon_type, status, to_json(created_at) #>> '{}' as created_at
       from print_jobs
      where tenant_id = ${printer.tenant_id} and device_id = ${printer.device_id}
        and status in ('queued', 'fetched')
@@ -78,6 +107,18 @@ async function lockNextOpenJob(tx: Tx, printer: ResolvedPrinter): Promise<OpenJo
        for update
   `);
   return res.rows[0];
+}
+
+// Wann dasselbe Exemplar zuerst als gedruckt bestaetigt wurde, auf welchem Drucker auch immer; `null`: nie.
+async function firstPrintedAt(tx: Tx, copy: OrderCopy): Promise<string | null> {
+  const res = await tx.execute<{ first_printed_at: string | null }>(sql`
+    select to_json(min(confirmed_at)) #>> '{}' as first_printed_at
+      from print_jobs
+     where tenant_id = ${copy.tenantId} and order_id = ${copy.orderId}
+       and copy_label = ${copy.copyLabel}
+       and status = 'printed'
+  `);
+  return res.rows[0]?.first_printed_at ?? null;
 }
 
 async function setJobStatus(
@@ -110,6 +151,7 @@ type Rendered =
 // bleibt und beim naechsten Abholen wieder kommt.
 async function renderJob(
   tx: Tx,
+  printer: ResolvedPrinter,
   job: OpenJobRow,
   restaurant: TenantProfile,
   provider: Pick<PrintProvider, 'encode'>,
@@ -117,8 +159,8 @@ async function renderJob(
   const bonType = PrintBonTypeSchema.safeParse(job.bon_type);
   const copy = PrintCopyLabelSchema.safeParse(job.copy_label);
   if (!bonType.success || !copy.success) return { reason: 'job_unreadable', error: undefined };
-  // Geaenderter Bon und Nachdruck haben noch kein Layout.
-  if (bonType.data !== 'initial') return { reason: 'bon_type_not_supported', error: undefined };
+  // Der geaenderte Bon hat noch kein Layout (FA-06 4e).
+  if (bonType.data === 'changed') return { reason: 'bon_type_not_supported', error: undefined };
   let detail: OrderDetailResult;
   try {
     detail = await readOrderDetail(tx, job.order_id);
@@ -127,13 +169,25 @@ async function renderJob(
     return { reason: 'order_unreadable', error };
   }
   if (!detail.ok) return { reason: 'order_unreadable', error: undefined };
+  const common = { order: detail.detail, restaurant, copy: copy.data };
+  // Ausserhalb der Fehlerbehandlung des Auftrags: ein Datenbankfehler laeuft durch wie beim Lesen der Bestellung.
+  const reprint =
+    bonType.data === 'reprint'
+      ? {
+          reprinted_at: job.created_at,
+          first_printed_at: await firstPrintedAt(tx, {
+            tenantId: printer.tenant_id,
+            orderId: job.order_id,
+            copyLabel: copy.data,
+          }),
+        }
+      : null;
   try {
-    const lines = renderReceipt({
-      order: detail.detail,
-      restaurant,
-      bon_type: bonType.data,
-      copy: copy.data,
-    });
+    const lines = renderReceipt(
+      reprint === null
+        ? { ...common, bon_type: 'initial' }
+        : { ...common, bon_type: 'reprint', reprint },
+    );
     return { bytes: provider.encode(lines) };
   } catch (error) {
     // Die Meldung kann Bon-Inhalt tragen; geloggt wird nur Typ und Programmstelle (logger.ts).
@@ -152,11 +206,17 @@ export async function fetchNextPrintJob(
   // Ausserhalb der Fehlerbehandlung des Auftrags: Ein unlesbares Profil betrifft das ganze Restaurant und laeuft als
   // Fehler durch; kein Auftrag wird dafuer als fehlgeschlagen markiert.
   const restaurant = await readTenantProfile(tx);
-  const rendered = await renderJob(tx, job, restaurant, provider);
+  const rendered = await renderJob(tx, printer, job, restaurant, provider);
   if ('reason' in rendered) {
     // Ein nicht druckbarer Auftrag blockiert sonst die Warteschlange dieses Druckers.
     await setJobStatus(tx, printer, job.id, 'failed', now);
-    return { kind: 'unprintable', jobId: job.id, reason: rendered.reason, error: rendered.error };
+    return {
+      kind: 'unprintable',
+      jobId: job.id,
+      orderId: job.order_id,
+      reason: rendered.reason,
+      error: rendered.error,
+    };
   }
   await setJobStatus(tx, printer, job.id, 'fetched', now);
   return {

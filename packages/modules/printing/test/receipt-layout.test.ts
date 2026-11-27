@@ -5,6 +5,7 @@ import {
   renderReceipt,
   type ReceiptCopy,
   type ReceiptLine,
+  type ReprintTimes,
 } from '../src/receipt-layout.js';
 import {
   deliveryNow,
@@ -1001,5 +1002,149 @@ describe('renderReceipt: offer on a position', () => {
 
     expect(text(withOffer('Pizzatag'), 'station')).toContain(offerLine);
     expect(text(withOffer('Pizzatag'), 'fahrer_kunde')).toContain(offerLine);
+  });
+});
+
+// Nachdruck (FA-06 4d): derselbe Bon aus dem heutigen Stand der Bestellung, im Kopf deutlich als „NACHDRUCK“
+// gekennzeichnet, damit die Kueche nicht doppelt kocht. Gilt fuer jedes Exemplar einzeln. Unter dem Balken steht, wann
+// nachgedruckt und wann das Exemplar zuerst gedruckt wurde (Bon-Muster Nr. 8), in der Zeitzone des Restaurants.
+describe('renderReceipt: reprint', () => {
+  // Weiss auf schwarz ueber die volle doppelte Breite, wie der Balken der Vorbestellung.
+  const REPRINT_BAR = `WBI${' '.repeat(15)}N A C H D R U C K`;
+  // 20:05 und 19:43 in Berlin, am Abend der erfundenen Lieferung.
+  const REPRINTED_AT = '2026-11-11T19:05:00.000Z';
+  const FIRST_PRINTED_AT = '2026-11-11T18:43:00.000Z';
+  const TIMES = { reprinted_at: REPRINTED_AT, first_printed_at: FIRST_PRINTED_AT };
+  // Mittig in normaler Schrift, 48 Zeichen breit.
+  const TIME_LINE = `...${' '.repeat(8)}Nachdruck 20:05 · Erstdruck 19:43`;
+
+  function reprintText(
+    order: OrderDetail,
+    copy: ReceiptCopy,
+    reprint: ReprintTimes = TIMES,
+    profile: TenantProfile = restaurant,
+  ) {
+    return receiptToText(
+      renderReceipt({ order, restaurant: profile, bon_type: 'reprint', reprint, copy }),
+    );
+  }
+
+  const everyCopy: readonly [string, OrderDetail, ReceiptCopy][] = [
+    ['delivery, station copy', deliveryNow, 'station'],
+    ['delivery, driver/customer copy', deliveryNow, 'fahrer_kunde'],
+    ['pickup preorder, single copy', pickupPreorder, 'single'],
+    ['takeaway without time, single copy', takeawayWithoutTime, 'single'],
+  ];
+
+  it.each(everyCopy)(
+    'adds exactly the "NACHDRUCK" bar and the time line and otherwise prints the initial receipt (%s)',
+    (_label, order, copy) => {
+      const reprint = reprintText(order, copy);
+
+      expect(reprint.filter((line) => line === REPRINT_BAR)).toHaveLength(1);
+      expect(reprint.filter((line) => line === TIME_LINE)).toHaveLength(1);
+      expect(reprint.filter((line) => line !== REPRINT_BAR && line !== TIME_LINE)).toEqual(
+        text(order, copy),
+      );
+    },
+  );
+
+  it.each(everyCopy)(
+    'prints neither "NACHDRUCK" nor a time of reprint or first print on the initial receipt (%s)',
+    (_label, order, copy) => {
+      const squeezed = text(order, copy).map((line) => line.replaceAll(' ', '').toUpperCase());
+
+      expect(squeezed.some((line) => line.includes('NACHDRUCK'))).toBe(false);
+      expect(squeezed.some((line) => line.includes('ERSTDRUCK'))).toBe(false);
+    },
+  );
+
+  it('places the bar in the head, below the order type and the copy line, and the times right below the bar', () => {
+    const expected = [
+      'WB.               L I E F E R U N G',
+      '...         Exemplar Fahrer/Kunde · 2 von 2',
+      REPRINT_BAR,
+      TIME_LINE,
+      'WB. F ü r                         2 0 : 2 7   U h r',
+    ];
+
+    expect(blockStartingWith(reprintText(deliveryNow, 'fahrer_kunde'), expected)).toEqual(expected);
+  });
+
+  it('keeps the preorder bar below the reprint bar and its time line', () => {
+    const expected = [
+      'WB.                 A B H O L U N G',
+      REPRINT_BAR,
+      TIME_LINE,
+      'WBI           V O R B E S T E L L U N G',
+      'WB. F ü r                         1 9 : 0 0   U h r',
+    ];
+
+    expect(blockStartingWith(reprintText(pickupPreorder, 'single'), expected)).toEqual(expected);
+  });
+
+  it('names only the time of the reprint when no first print of the copy was confirmed', () => {
+    const expected = [
+      REPRINT_BAR,
+      `...${' '.repeat(17)}Nachdruck 20:05`,
+      'WB. O h n e   Z e i t a n g a b e',
+    ];
+
+    const reprint = reprintText(takeawayWithoutTime, 'single', {
+      reprinted_at: REPRINTED_AT,
+      first_printed_at: null,
+    });
+
+    expect(blockStartingWith(reprint, expected)).toEqual(expected);
+    expect(reprint.some((line) => line.includes('Erstdruck'))).toBe(false);
+  });
+
+  it('shows both times in the time zone of the restaurant', () => {
+    const london = restaurantWith({ timezone: 'Europe/London' });
+
+    const reprint = reprintText(deliveryNow, 'station', TIMES, london);
+
+    expect(reprint).toContain(`...${' '.repeat(8)}Nachdruck 19:05 · Erstdruck 18:43`);
+    expect(reprint).not.toContain(TIME_LINE);
+  });
+
+  it('prints the time line in plain normal type', () => {
+    const lines = renderReceipt({
+      order: takeawayWithoutTime,
+      restaurant,
+      bon_type: 'reprint',
+      reprint: TIMES,
+      copy: 'single',
+    });
+
+    expect(lines).toContainEqual({
+      kind: 'text',
+      text: `${' '.repeat(7)}Nachdruck 20:05 · Erstdruck 19:43`,
+      size: 'normal',
+      bold: false,
+      invert: false,
+    });
+  });
+
+  it('prints the reprint bar white on black across the full double width', () => {
+    const bars = renderReceipt({
+      order: takeawayWithoutTime,
+      restaurant,
+      bon_type: 'reprint',
+      reprint: TIMES,
+      copy: 'single',
+    }).filter(
+      (line): line is Extract<ReceiptLine, { kind: 'text' }> => line.kind === 'text' && line.invert,
+    );
+
+    expect(bars).toEqual([
+      {
+        kind: 'text',
+        text: '       NACHDRUCK        ',
+        size: 'wide_tall',
+        bold: true,
+        invert: true,
+      },
+    ]);
   });
 });

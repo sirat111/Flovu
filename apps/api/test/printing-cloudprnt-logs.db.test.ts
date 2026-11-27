@@ -105,13 +105,13 @@ describe('CloudPRNT logs and answers carry no credential, device address or rece
     const credentials = await seedPrinterWithKey(migrator, restaurant.tenantId, {
       createdAt: PRINTER_ADDED,
     });
-    // Ein nicht druckbarer Nachdruck vor einer Lieferung mit zwei Exemplaren.
+    // Ein nicht druckbarer geaenderter Bon vor einer Lieferung mit zwei Exemplaren.
     const broken = await placeOrder(restaurant, orderInput(restaurant, 'takeaway'), T0);
     await seedPrintJob(migrator, restaurant.tenantId, {
       orderId: broken,
       deviceId: credentials.deviceId,
       copyLabel: 'single',
-      bonType: 'reprint',
+      bonType: 'changed',
       status: 'queued',
       createdAt: LONG_AGO,
     });
@@ -158,7 +158,7 @@ describe('CloudPRNT logs and answers carry no credential, device address or rece
         }),
       );
       record(await printer.fetchJob('text/plain'));
-      record(await printer.fetchJob()); // Nachdruck: nicht druckbar → 404
+      record(await printer.fetchJob()); // Geaenderter Bon: nicht druckbar → 404
       record(await printer.fetchJob()); // Station
       record(await printer.fetchJob()); // Station noch einmal, unbestaetigt
       record(await printer.confirm('510%20Printer%20error'));
