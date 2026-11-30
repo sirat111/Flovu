@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { normalizeSearchText } from '@fluvo/schemas';
+import type { OrderReprintApi } from '../api/order-reprint';
 import type { DayOrdersApi, DaySearchApi, TodaySheetApi } from '../api/orders';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
 import { pageOutageNoticeOf } from '../connectivity/outage-notice';
@@ -23,6 +24,7 @@ import { DayNotes, ReloadFailedNote } from './DayNotes';
 import { DaySearchField } from './DaySearchField';
 import { useWorkHold } from '../pwa/work-holds';
 import { SearchNotes } from './SearchNotes';
+import { useReprintKeys } from './reprint-keys';
 import { TodaySheet } from './TodaySheet';
 import { useDayOrders } from './use-day-orders';
 import { useDaySearch } from './use-day-search';
@@ -48,6 +50,8 @@ export interface TodayViewProps {
   readonly searchApi?: DaySearchApi | undefined;
   // Ohne sie ist keine Zeile antippbar (kein Detailblatt).
   readonly sheetApi?: TodaySheetApi | undefined;
+  // Nachdruck im Detailblatt; ohne sie zeigt das Blatt keinen Abschnitt „Ausdrucken“.
+  readonly reprintApi?: OrderReprintApi | undefined;
   // Ein Blatt ist offen: die Hülle macht Kopf und Leiste inert.
   readonly onCoverChange?: ((covered: boolean) => void) | undefined;
   // „In der Übersicht bearbeiten“: die Hülle wechselt in die Übersicht mit dieser Bestellung.
@@ -71,6 +75,7 @@ export function TodayView({
   api,
   searchApi,
   sheetApi,
+  reprintApi,
   onCoverChange,
   onEditInOverview,
   timezone,
@@ -96,18 +101,16 @@ export function TodayView({
   // Zurück online nach einem Ausfall: einmal still neu laden (`connectivity/page-reload`).
   const reloadAfterOutage = useCallback(() => reload(false, true), [reload]);
   const returnPending = useReloadOnReturn(state.stamp, changes, reloadAfterOutage);
-  const search = useDaySearch(
-    searchApi,
-    reportExpired,
-    state.kind === 'ready' ? state.generation : 0,
-  );
+  const generation = state.kind === 'ready' ? state.generation : 0;
+  const search = useDaySearch(searchApi, reportExpired, generation);
   const [filters, setFilters] = useState<DayFilters>(ALL);
   const errorHeadingRef = useRef<HTMLHeadingElement>(null);
   const ownHeadingRef = useRef<HTMLHeadingElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const titleRef = headingRef ?? ownHeadingRef;
   const sheet = useTodaySheet(sheetApi !== undefined, onCoverChange, titleRef);
-  const sheetOpen = sheet.selected !== null;
+  // Behaltene Nachdruck-Schlüssel überstehen Schließen und Öffnen der Blätter, solange die Seite steht.
+  const reprintKeys = useReprintKeys();
 
   // Fehlerfläche erscheint statt der Liste: Fokus auf ihre Überschrift, damit sie angesagt wird. Weicht
   // sie („Erneut versuchen“), verschwindet der fokussierte Knopf; der Fokus geht an die Hauptüberschrift.
@@ -168,7 +171,7 @@ export function TodayView({
   return (
     <>
       {/* Mit offenem Blatt ist alles darunter inert: Tastatur und Vorleser bleiben im Blatt. */}
-      <div className="day__content" inert={sheetOpen}>
+      <div className="day__content" inert={sheet.selected !== null}>
         <div className="day__head">
           <div className="day__heading">
             <h1 ref={titleRef} tabIndex={-1} className="day__title">
@@ -277,6 +280,8 @@ export function TodayView({
           onSessionExpired={reportExpired}
           onEditInOverview={onEditInOverview ?? editByNavigation}
           connection={connection}
+          reprintApi={reprintApi}
+          reprintKeys={reprintKeys}
         />
       ) : null}
       <p className="visually-hidden" role="status">

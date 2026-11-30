@@ -157,9 +157,12 @@ describe('OwnerOffers: fachliche Ablehnungen (409)', () => {
 
   it('zeigt „keine Gerichte“ an der Auswahl', async () => {
     const { sheet } = await createWithItems({ status: 'conflict', error: 'no_items', itemIds: [] });
+    const message = 'Bitte mindestens ein Gericht wählen.';
     await waitFor(() =>
-      expect(within(sheet).getByText('Bitte mindestens ein Gericht wählen.')).toBeTruthy(),
+      expect(within(sheet).getByText(message, { selector: '.field__error' })).toBeTruthy(),
     );
+    // Die Ansage bleibt stehen: Die Trefferzahl der Suche von vorhin verdrängt sie nicht.
+    expect(sheetSaid()).toBe(message);
   });
 
   it('zeigt eine Ausnahme außerhalb der Kategorie an der Ausnahme', async () => {

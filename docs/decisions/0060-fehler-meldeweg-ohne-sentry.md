@@ -51,6 +51,8 @@ Die Fehlerart ist eine Kennung aus einer festen Liste (String-Literal-Union im S
 | Tablet | werfender Zuhörer des Transport-Signals (`connectivity/transport-signal.ts`) — kann die Verbindungserkennung lahmlegen (Q76) | `client.transport_listener` |
 | Tablet | Speicherfehler des Lese-Stands für den Ausfall (`outage/snapshot-store.ts`, ADR 0051) — naheliegend, im Plan bestätigen | `client.outage_snapshot` |
 
+*Nachtrag 2026-11-30 (AP-086):* Neue Fehlerart `server.print_job_unprintable` — ein Druckauftrag, den der Drucker beim Abholen nicht drucken kann (kein aktiver Drucker, stornierte Bestellung, Exemplar schon offen), für alle Bon-Arten. Zuvor stand ein unbrauchbarer Auftrag nur im Log und blieb unbemerkt (Fund `silent-failure-hunter`); jetzt meldet ihn der Meldepunkt. Umgesetzt in `packages/modules/printing` / `apps/api`.
+
 **Unbehandelte Fehler im Prozess:** Der Server registriert heute keinen Listener dafür; Node beendet den Prozess. Das bleibt so. Der neue Handler schreibt die Logzeile **synchron**, übergibt die Meldung an den Meldepunkt und beendet den Prozess danach wie bisher mit einem Exit-Code ungleich 0. Er hält den Prozess nie am Leben. Ob die Nachricht noch hinausgeht, ist nicht garantiert; den Neustart meldet dann die Sonde des Wächters (ADR 0059 Frage 9).
 
 **Nicht in der ersten Scheibe:** Zähler verworfener Tipps (Q76: `second_click`, `untouched`, `foreign_row`) und auffällige Idempotenz-Wiederholungen (Q52). Beides sind Zählungen, keine Fehler; als Einzelalarm würden sie den Kanal fluten. Sie passen später als tägliche Summe auf denselben Weg.

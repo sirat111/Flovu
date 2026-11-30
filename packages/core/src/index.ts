@@ -335,6 +335,7 @@ export {
   keepsComboQuantity,
 } from './carried-quantity-rule.js';
 export { recordReprintDecision } from './record-reprint-decision.js';
+export { isReprintRequested, requestReprint, type ReprintRequestKey } from './request-reprint.js';
 
 // Schicht, Kassierung, Abschluss je Mitarbeiter und Tagesabschluss
 export { hasCashDiscrepancy } from './settlement-rules.js';

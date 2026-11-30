@@ -7,7 +7,8 @@ import { withoutDockerOverrides } from '../image-check/docker.mjs';
 // Umgebungsdatei liest (Meldeweg, Tagespreis-Angebote), die Ende-zu-Ende-Tests (Testdaten und Server
 // ohne Umgebungsdatei, Playwright wählt den Start über FLOVU_TEST_ENV_SOURCE), die Datenbank-Tests allein
 // (um einen roten Fall ohne die ganze Kette zu wiederholen) oder die App mit denselben Testdaten zum
-// Ansehen im Browser (läuft, bis sie beendet wird; danach wird die Datenbank entfernt).
+// Ansehen im Browser (läuft, bis sie beendet wird; danach wird die Datenbank entfernt), wahlweise mit einem
+// angemeldeten Drucker.
 export const THROWAWAY_SCRIPTS = [
   'check',
   'demo:meldeweg',
@@ -15,6 +16,7 @@ export const THROWAWAY_SCRIPTS = [
   'test:e2e',
   'test:db',
   'serve:e2e:env',
+  'serve:printer:env',
 ];
 
 // Ein Pfadstück aus Buchstaben, Ziffern, Punkt, Bindestrich und Unterstrich, das nicht mit einem Punkt beginnt.

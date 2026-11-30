@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { OrderType } from './order-type.js';
 
 // Druckauftrag `print_jobs` (ADR 0056 Punkt 6). Zustand und Herkunft sind getrennte Felder: `status` traegt nur den
 // Zustand, `triggered_by` nur den Ausloeser. Die Datenbank prueft dieselben Werte per CHECK (Migration 0037).
@@ -10,6 +11,18 @@ export type PrintJobStatus = z.infer<typeof PrintJobStatusSchema>;
 // Exemplar: bei Lieferung Station und Fahrer/Kunde, sonst ein einzelnes (ADR 0008).
 export const PrintCopyLabelSchema = z.enum(['station', 'fahrer_kunde', 'single']);
 export type PrintCopyLabel = z.infer<typeof PrintCopyLabelSchema>;
+
+// Welche Exemplare eine Bestellart hat, zuerst das fuer die Station. Hier, damit der Kern ein angefragtes Exemplar
+// pruefen kann, ohne das Druck-Modul zu kennen (Regel 2).
+const PRINT_COPIES: Readonly<Record<OrderType, readonly PrintCopyLabel[]>> = {
+  delivery: ['station', 'fahrer_kunde'],
+  pickup: ['single'],
+  takeaway: ['single'],
+};
+
+export function printCopiesFor(orderType: OrderType): readonly PrintCopyLabel[] {
+  return PRINT_COPIES[orderType];
+}
 
 export const PrintBonTypeSchema = z.enum(['initial', 'changed', 'reprint']);
 export type PrintBonType = z.infer<typeof PrintBonTypeSchema>;

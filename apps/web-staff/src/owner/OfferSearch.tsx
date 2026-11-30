@@ -4,7 +4,9 @@ import { MAX_HITS } from './offer-menu';
 import { KEYS } from './offer-sheet-text';
 
 // Suchfeld im Blatt „Angebot“ nach Nummer oder Name. Die Trefferzahl wird erst nach einer kurzen Pause angesagt, nie
-// mit dem Suchbegriff; Escape leert zuerst die Suche, erst das nächste Escape verlässt das Blatt.
+// mit dem Suchbegriff; Escape leert zuerst die Suche, erst das nächste Escape verlässt das Blatt. Wurde in der Pause
+// schon etwas anderes angesagt (hinzugefügt, eine Ablehnung des Servers), entfällt die Trefferzahl: Sie käme sonst
+// verspätet und verdrängte die neuere Ansage.
 
 const HIT_PAUSE_MS = 400;
 
@@ -17,6 +19,7 @@ export function OfferSearch({
   errorId,
   onQuery,
   say,
+  lastSaidId,
 }: {
   readonly id: string;
   readonly label: string;
@@ -28,15 +31,19 @@ export function OfferSearch({
   readonly errorId: string | null;
   readonly onQuery: (query: string) => void;
   readonly say: (text: string) => void;
+  // Nummer der letzten Ansage des Blatts.
+  readonly lastSaidId: () => number;
 }) {
-  const latestRef = useRef({ hits, say });
+  const latestRef = useRef({ hits, say, lastSaidId });
   useEffect(() => {
-    latestRef.current = { hits, say };
+    latestRef.current = { hits, say, lastSaidId };
   });
   useEffect(() => {
     if (query.trim() === '') return undefined;
+    const saidAtQuery = latestRef.current.lastSaidId();
     const timer = setTimeout(() => {
-      const { hits: count, say: tell } = latestRef.current;
+      const { hits: count, say: tell, lastSaidId: saidNow } = latestRef.current;
+      if (saidNow() !== saidAtQuery) return;
       tell(count === 0 ? 'Kein Treffer' : `${count} Treffer`);
     }, HIT_PAUSE_MS);
     return () => clearTimeout(timer);

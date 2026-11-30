@@ -7,7 +7,12 @@ import {
   type EventRegistry,
 } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
-import { encodeStarPrnt, renderReceipt, type ReceiptCopy } from '@fluvo/module-printing';
+import {
+  encodeStarPrnt,
+  renderReceipt,
+  type ReceiptCopy,
+  type ReprintTimes,
+} from '@fluvo/module-printing';
 import {
   freshToken,
   runAsTenant,
@@ -25,6 +30,7 @@ import type {
   CreateOrderInput,
   CreateOrderResult,
   DispatchedEvent,
+  OrderEventType,
   PrintBonType,
   PrintCopyLabel,
   PrintJobStatus,
@@ -107,9 +113,10 @@ export async function seedPrintJob(
     readonly deviceId: string;
     readonly copyLabel: PrintCopyLabel;
     readonly bonType: PrintBonType;
-    readonly status: Extract<PrintJobStatus, 'queued' | 'fetched'>;
+    readonly status: PrintJobStatus;
     readonly createdAt: Date;
     readonly fetchedAt?: Date;
+    readonly confirmedAt?: Date;
   },
 ): Promise<string> {
   const id = randomUUID();
@@ -117,8 +124,8 @@ export async function seedPrintJob(
     await migrator.query(
       `insert into print_jobs
          (id, tenant_id, order_id, device_id, copy_label, bon_type, revision, idempotency_key, status,
-          triggered_by, created_at, fetched_at)
-       values ($1, $2, $3, $4, $5, $6, 1, $7, $8, 'manual', $9, $10)`,
+          triggered_by, created_at, fetched_at, confirmed_at)
+       values ($1, $2, $3, $4, $5, $6, 1, $7, $8, 'manual', $9, $10, $11)`,
       [
         id,
         tenantId,
@@ -130,6 +137,7 @@ export async function seedPrintJob(
         job.status,
         job.createdAt,
         job.fetchedAt ?? null,
+        job.confirmedAt ?? null,
       ],
     );
   });
@@ -245,12 +253,15 @@ export async function printJobStates(
   });
 }
 
-// Die Registry des Servers mit einem Pruef-Modul dahinter, das jedes zugestellte `order.created`
-// festhaelt — so laesst sich genau dieses Ereignis spaeter ein zweites Mal zustellen.
-export function serverRegistryWithProbe(captured: DispatchedEvent[]): EventRegistry {
+// Die Registry des Servers mit einem Pruef-Modul dahinter, das jedes zugestellte Ereignis der Art `type` (Vorgabe
+// `order.created`) festhaelt — so laesst sich genau dieses Ereignis spaeter ein zweites Mal zustellen.
+export function serverRegistryWithProbe(
+  captured: DispatchedEvent[],
+  type: OrderEventType = 'order.created',
+): EventRegistry {
   const registry = createModuleRegistry();
   registry.module('probe', (ctx) => {
-    ctx.events.on('order.created', (_tx, event) => {
+    ctx.events.on(type, (_tx, event) => {
       captured.push(event);
       return Promise.resolve();
     });
@@ -314,18 +325,25 @@ export async function setRestaurantContact(tenantId: string, phone: string): Pro
 }
 
 // Der Bon, wie er aus dem HEUTIGEN Stand von Bestellung und Restaurant entsteht, als StarPRNT-Bytes. Vergleichswert
-// fuer das Abholen: gerendert wird beim Abholen, nicht beim Anlegen des Auftrags.
+// fuer das Abholen: gerendert wird beim Abholen, nicht beim Anlegen des Auftrags. Mit `reprint` der Nachdruck mit
+// seinen Zeiten, sonst der Erstdruck.
 export async function currentReceiptBytes(
   tenantId: string,
   orderId: string,
   copy: ReceiptCopy,
+  reprint?: ReprintTimes,
 ): Promise<Uint8Array> {
   return withTenant(tenantId, async (tx) => {
     const detail = await readOrderDetail(tx, orderId);
     if (!detail.ok) throw new Error('order not readable');
     const restaurant = await readTenantProfile(tx);
+    const common = { order: detail.detail, restaurant, copy };
     return encodeStarPrnt(
-      renderReceipt({ order: detail.detail, restaurant, bon_type: 'initial', copy }),
+      renderReceipt(
+        reprint === undefined
+          ? { ...common, bon_type: 'initial' }
+          : { ...common, bon_type: 'reprint', reprint },
+      ),
     );
   });
 }

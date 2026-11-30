@@ -3,12 +3,14 @@ import {
   confirmPrintJob,
   fetchNextPrintJob,
   hasOpenPrintJob,
+  PRINTING_MODULE_KEY,
   type PrintProvider,
 } from '@fluvo/module-printing';
 import {
   CloudPrntConfirmQuerySchema,
   CloudPrntDeviceIdSchema,
   CloudPrntFetchQuerySchema,
+  UNMATCHED_ROUTE,
 } from '@fluvo/schemas';
 import type {
   FastifyBaseLogger,
@@ -18,6 +20,7 @@ import type {
   preHandlerAsyncHookHandler,
 } from 'fastify';
 import type { ApiDeps } from '../deps.js';
+import type { ErrorReportPoint } from '../error-report/point.js';
 import { parseBody } from '../http-result.js';
 import {
   createIpThrottle,
@@ -184,6 +187,7 @@ function createRejectionLocks(opts: CloudPrntRoutesOptions) {
 interface Context {
   readonly deps: ApiDeps;
   readonly provider: PrintProvider;
+  readonly report: ErrorReportPoint;
   readonly mediaTypeWarning: WindowGate;
   printerOf(request: FastifyRequest): ResolvedPrinter;
 }
@@ -238,6 +242,15 @@ async function fetchJob(ctx: Context, request: FastifyRequest, reply: FastifyRep
       },
       'cloudprnt: print job cannot be printed, marked failed',
     );
+    // Endgueltig: Der Bon kommt nie, deshalb auch an den Meldeweg (ADR 0060). Nur Kennungen und der feste Grund; der
+    // Fehler bleibt draussen, seine Meldung kann Bon-Inhalt tragen. Die Geraete-ID wie bei jeder Servermeldung nicht.
+    ctx.report.server('server.print_job_unprintable', null, {
+      route: request.routeOptions.url ?? UNMATCHED_ROUTE,
+      tenantId: printer.tenant_id,
+      orderId: result.orderId,
+      module: PRINTING_MODULE_KEY,
+      errorType: result.reason,
+    });
   }
   return reply.code(404).send({ error: 'not_found' });
 }
@@ -287,6 +300,7 @@ export const cloudPrntRoutes: FastifyPluginAsync<CloudPrntRoutesOptions> = async
   const ctx: Context = {
     deps,
     provider: opts.provider,
+    report: app.errorReport,
     mediaTypeWarning: createWindowGate(opts.deviceThrottle.windowMs),
     printerOf(request) {
       const printer = printers.get(request);

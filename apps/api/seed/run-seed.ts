@@ -5,6 +5,8 @@ import {
   createInvitation,
   createOrder,
   hashPin,
+  registerPrinter,
+  runDispatchPass,
 } from '@fluvo/core';
 import { sql, withTenant } from '@fluvo/db';
 import { importStreets } from '@fluvo/db/maintenance';
@@ -30,6 +32,7 @@ import {
 } from '@fluvo/db/testing';
 import type { Channel, CreateOrderInput, UserRole } from '@fluvo/schemas';
 import { invitationLink } from '../src/invitation-link.js';
+import { createModuleRegistry } from '../src/modules.js';
 
 // Testdaten fuer die Vorfuehrung am Geraet (ADR 0035 Punkt 7): ein erkennbar erfundenes
 // Restaurant mit Karte, Liefergebiet, Oeffnungszeiten, Personen, einem Geraet und Bestellungen auf dem
@@ -645,6 +648,38 @@ export interface SeedOptions {
   readonly earlierDayOrder?: boolean;
   // Nach dem Anlegen der Bestellungen ab jetzt geschlossen: fuer Vorfuehrung und Ende-zu-Ende-Tests.
   readonly closedNow?: boolean;
+  // Zusaetzlich ein angemeldeter Drucker, damit ein Nachdruck vorfuehrbar ist. Kein Geraet holt die Auftraege ab.
+  readonly printer?: boolean;
+}
+
+const MAX_DRAIN_PASSES = 50;
+
+// Gibt die Ereignisse der Testbestellungen an die Module weiter, solange es noch keinen Drucker gibt. Sonst legte
+// der Server nach dem Start fuer jede Bestellung einen Erstdruck an, den niemand abholt, und jeder Nachdruck
+// wuerde als „wartet schon“ abgelehnt.
+async function drainDispatch(tenantId: string, deps: SeedDeps): Promise<void> {
+  const registry = createModuleRegistry();
+  for (let pass = 0; pass < MAX_DRAIN_PASSES; pass += 1) {
+    const summary = await runDispatchPass(registry, {
+      now: () => deps.now(),
+      listTenants: () => Promise.resolve([tenantId]),
+    });
+    if (summary.dispatched === 0) return;
+  }
+  throw new Error('Testdaten: Ereignisse der Bestellungen nicht vollständig weitergegeben');
+}
+
+// Der Schluessel wird verworfen, weil sich in der Vorfuehrung kein Drucker anmeldet.
+async function seedPrinter(tenantId: string, deps: SeedDeps): Promise<void> {
+  await drainDispatch(tenantId, deps);
+  const registered = await withTenant(tenantId, (tx) =>
+    registerPrinter(
+      tx,
+      { role_of_caller: 'owner', actor: 'system', label: 'Vorführ-Drucker (erfunden)' },
+      deps,
+    ),
+  );
+  if (!registered.ok) throw new Error(`Testdaten: Drucker nicht angemeldet (${registered.error})`);
 }
 
 // Ohne diese Ausnahmen haette das Testrestaurant rund um die Uhr offen. Bis 21 Uhr oeffnet es nach zwei
@@ -753,6 +788,7 @@ export async function runSeed(
     await placeOrder(tenant.id, counter.userId, order, deps);
   }
   if (options.closedNow === true) await closeFromNow(migrator, tenant.id, deps.now());
+  if (options.printer === true) await seedPrinter(tenant.id, deps);
 
   return {
     tenantId: tenant.id,

@@ -1063,6 +1063,29 @@ html {
   padding: 0 var(--space-3);
   background: transparent;
 }
+/* Ausdrucken im Detailblatt (Prototyp .print): Knöpfe je Exemplar nebeneinander, schmal umbrechend. */
+.print {
+  display: grid;
+  gap: var(--space-2);
+}
+.print__copies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.print__copies .btn {
+  flex: 1 1 auto;
+  padding: 0 var(--space-3);
+  white-space: normal;
+  text-align: center;
+}
+.print__notes {
+  display: grid;
+  gap: var(--space-2);
+}
+.print__notes:empty {
+  display: none;
+}
 /* Verlauf im Detailblatt (Prototyp .history): Uhrzeit · Text · Akteur-Art. */
 .sheet__history {
   display: grid;
@@ -1172,6 +1195,11 @@ html {
   .day__search .search__input,
   .new-order .search__input {
     border-color: currentcolor;
+  }
+  /* Ausdrucken: Flächen fallen weg, gesperrt bleibt so unterscheidbar (der Grund steht ohnehin als Text darüber). */
+  .print__copies .btn[aria-disabled='true'] {
+    color: GrayText;
+    border-color: GrayText;
   }
 }
 

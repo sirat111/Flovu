@@ -18,6 +18,9 @@ export const OrderEventTypeSchema = z.enum([
   'order.cancelled',
   'order.amended',
   'order.reprint_decision',
+  // Nachdruck eines Exemplars auf ausdruecklichen Wunsch des Personals (FA-06 4d); Payload
+  // `OrderReprintedPayloadSchema`, nur das Exemplar.
+  'order.reprinted',
   'order.acknowledged',
   'order.delivery_address_completed',
   'order.note_changed',

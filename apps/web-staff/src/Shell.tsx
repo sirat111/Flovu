@@ -10,6 +10,7 @@ import {
 import { flushSync } from 'react-dom';
 import type { OrderType, SessionInfo } from '@fluvo/schemas';
 import type { NewOrderApi } from './api/new-order';
+import type { OrderReprintApi } from './api/order-reprint';
 import type {
   DayOrdersApi,
   DaySearchApi,
@@ -257,6 +258,8 @@ export interface ShellProps {
   readonly newOrderApi: NewOrderApi;
   // Bestellung und Notiz ändern; ohne sie bietet das Detailblatt beides nicht an.
   readonly orderAmendApi?: OrderAmendApi;
+  // Nachdruck eines Bon-Exemplars im Blatt auf „Heute“; ohne sie zeigt das Blatt keinen Abschnitt „Ausdrucken“.
+  readonly orderReprintApi?: OrderReprintApi;
   // Offene Eingaben des Tablets; die App hält sie, damit sie Personenwechsel und neue Anmeldung
   // überstehen.
   readonly drafts: DraftsStore;
@@ -285,6 +288,23 @@ export interface ShellProps {
 
 const NO_AREA_CHOICE = () => undefined;
 
+// Das Lese-Blatt auf „Heute“ braucht vom Übersichts-API nur das Detail.
+function useTodaySheetApi(
+  ordersApi: OrdersApi,
+  orderHistoryApi: OrderHistoryApi | undefined,
+): TodaySheetApi | undefined {
+  return useMemo<TodaySheetApi | undefined>(
+    () =>
+      orderHistoryApi === undefined
+        ? undefined
+        : {
+            getOrderDetail: (id) => ordersApi.getOrderDetail(id),
+            getOrderHistory: (id) => orderHistoryApi.getOrderHistory(id),
+          },
+    [ordersApi, orderHistoryApi],
+  );
+}
+
 export function Shell({
   session,
   ordersApi,
@@ -293,6 +313,7 @@ export function Shell({
   orderHistoryApi,
   newOrderApi,
   orderAmendApi,
+  orderReprintApi,
   drafts,
   connection = 'online',
   outageMarks = NO_OUTAGE_MARKS,
@@ -604,17 +625,7 @@ export function Shell({
     [enter],
   );
 
-  // Das Lese-Blatt auf „Heute“ braucht vom Übersichts-API nur das Detail.
-  const todaySheetApi = useMemo<TodaySheetApi | undefined>(
-    () =>
-      orderHistoryApi === undefined
-        ? undefined
-        : {
-            getOrderDetail: (id) => ordersApi.getOrderDetail(id),
-            getOrderHistory: (id) => orderHistoryApi.getOrderHistory(id),
-          },
-    [ordersApi, orderHistoryApi],
-  );
+  const todaySheetApi = useTodaySheetApi(ordersApi, orderHistoryApi);
 
   useEffect(() => {
     // Bleibt die Ansicht gleich (etwa der Verlaufseintrag eines Blatts auf „Neue Bestellung“), gibt es
@@ -845,6 +856,7 @@ export function Shell({
             api={dayOrdersApi}
             searchApi={daySearchApi}
             sheetApi={todaySheetApi}
+            reprintApi={orderReprintApi}
             onCoverChange={setCovered}
             onEditInOverview={editInOverview}
             timezone={session.timezone}

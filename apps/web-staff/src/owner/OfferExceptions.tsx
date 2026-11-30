@@ -101,6 +101,7 @@ export function OfferExceptions({
               errorId={itemsError === undefined ? null : `${head}-err`}
               onQuery={setQuery}
               say={c.say}
+              lastSaidId={c.lastSaidId}
             />
             <HitList
               label="Gerichte der Kategorie"

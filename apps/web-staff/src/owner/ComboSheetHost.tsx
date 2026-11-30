@@ -164,6 +164,7 @@ export function ComboSheetHost(props: ComboSheetHostProps) {
           ids: props.ids,
           counts,
           say: props.announce,
+          lastSaidId: props.lastSaidId,
           requestFocus: props.requestFocus,
           edit: (change) => editing.edit((f) => editHead(f, change)),
           lockedWhy: editing.busy ? BUSY_WHY : null,

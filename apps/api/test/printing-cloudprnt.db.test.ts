@@ -385,6 +385,38 @@ describe('CloudPRNT: a printer polls, fetches and confirms the print jobs of its
       const jobs = await jobsOf(restaurant);
       expect(jobs.find((job) => job.order_id === queuedOrder)?.status).toBe('queued');
     });
+
+    // Nachdruck (FA-06 4d): derselbe Bon aus dem heutigen Stand, im Kopf als „NACHDRUCK“ gekennzeichnet.
+    it('hands out a reprint job as a receipt marked "NACHDRUCK" and marks it fetched', async () => {
+      const { restaurant, credentials, printer } = await setup('Abholen Nachdruck');
+      // Ohne Quittierung legt das Druck-Modul nichts an; der Nachdruck ist der einzige Auftrag.
+      const orderId = await placeOrder(restaurant, orderInput(restaurant, 'takeaway'), T0);
+      await seedPrintJob(migrator, restaurant.tenantId, {
+        orderId,
+        deviceId: credentials.deviceId,
+        copyLabel: 'single',
+        bonType: 'reprint',
+        status: 'queued',
+        createdAt: LONG_AGO,
+      });
+
+      const res = await printer.fetchJob();
+
+      expect(res.statusCode).toBe(200);
+      expect(res.headers['content-type']).toBe(STAR_MEDIA_TYPE);
+      const printed = new Uint8Array(res.rawPayload);
+      expect(containsBytes(printed, toCp1252('NACHDRUCK'))).toBe(true);
+      // Ohne bestaetigten Erstdruck nennt der Bon nur die Zeit des Nachdruck-Auftrags.
+      const reprint = { reprinted_at: LONG_AGO.toISOString(), first_printed_at: null };
+      expect(Array.from(printed)).toEqual(
+        Array.from(await currentReceiptBytes(restaurant.tenantId, orderId, 'single', reprint)),
+      );
+      expect(await onlyJob(restaurant)).toMatchObject({
+        order_id: orderId,
+        status: 'fetched',
+        confirmed_at: null,
+      });
+    });
   });
 
   describe('rendering when fetched', () => {
@@ -542,7 +574,8 @@ describe('CloudPRNT: a printer polls, fetches and confirms the print jobs of its
   });
 
   describe('a job that cannot be printed', () => {
-    it.each(['reprint', 'changed'] as const)(
+    // Der geaenderte Bon hat noch kein Layout (FA-06 4e).
+    it.each(['changed'] as const)(
       'a %s job fails on fetch with 404, and the next job is fetchable right after',
       async (bonType) => {
         const { restaurant, credentials, printer } = await setup('Nicht druckbar');

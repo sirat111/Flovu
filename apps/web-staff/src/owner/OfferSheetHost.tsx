@@ -28,6 +28,7 @@ export interface SheetHostProps {
   readonly busyId: string | null;
   readonly toggleFailure: ShownFailure | null;
   readonly announce: (text: string) => void;
+  readonly lastSaidId: () => number;
   readonly requestFocus: RequestFocus;
   readonly toggle: (offer: OwnerOffer, focus?: ToggleFocus) => Promise<void>;
 }
@@ -91,6 +92,7 @@ export function OfferSheetHost(props: SheetHostProps) {
           ids: props.ids,
           counts,
           say: props.announce,
+          lastSaidId: props.lastSaidId,
           requestFocus: props.requestFocus,
           edit: (change) => {
             const why = actions.editLockedWhy();

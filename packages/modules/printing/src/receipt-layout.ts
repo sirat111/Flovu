@@ -1,11 +1,12 @@
 import { businessDateFor, clockIn } from '@fluvo/core';
-import type {
-  Cents,
-  OrderDetail,
-  OrderType,
-  PrintBonType,
-  PrintCopyLabel,
-  TenantProfile,
+import {
+  printCopiesFor,
+  type Cents,
+  type OrderDetail,
+  type OrderType,
+  type PrintBonType,
+  type PrintCopyLabel,
+  type TenantProfile,
 } from '@fluvo/schemas';
 import { toPrintableText } from './cp1252.js';
 
@@ -30,13 +31,25 @@ export type ReceiptLine =
   | { readonly kind: 'rule'; readonly char: '-' | '=' }
   | { readonly kind: 'cut' };
 
-export interface ReceiptInput {
+// Zeiten des Nachdrucks als ISO-Text: wann der Nachdruck-Auftrag entstand und wann dasselbe Exemplar zuerst als
+// gedruckt bestaetigt wurde (`null`: nie). Sie kommen herein, damit das Layout ohne Uhr und ohne Datenbank bleibt.
+export interface ReprintTimes {
+  readonly reprinted_at: string;
+  readonly first_printed_at: string | null;
+}
+
+interface ReceiptBase {
   readonly order: OrderDetail;
   readonly restaurant: TenantProfile;
-  // Vorerst nur der Erstdruck; geaenderter Bon und Nachdruck kommen mit eigenen Paketen.
-  readonly bon_type: Extract<PrintBonType, 'initial'>;
   readonly copy: ReceiptCopy;
 }
+
+// Der geaenderte Bon hat noch kein Layout (FA-06 4e). Nur der Nachdruck traegt Zeiten, ohne sie gibt es ihn nicht.
+export type ReceiptInput = ReceiptBase &
+  (
+    | { readonly bon_type: Extract<PrintBonType, 'initial'> }
+    | { readonly bon_type: Extract<PrintBonType, 'reprint'>; readonly reprint: ReprintTimes }
+  );
 
 // 80-mm-Bon: 48 Zeichen je Zeile, doppelt breite Schrift halbiert das.
 const WIDTH: Record<ReceiptTextSize, number> = { normal: 48, tall: 48, wide_tall: 24 };
@@ -46,13 +59,6 @@ const DETAIL_INDENT = '     ';
 // Bestandteile einer Kombi stehen unter der Kombi-Zeile, um so viel tiefer eingerueckt.
 const COMBO_INDENT = '  ';
 const UNPRINTABLE = '(nicht druckbar)';
-
-// Lieferung: zwei Exemplare (ADR 0008), zuerst das fuer die Station.
-const COPIES: Record<OrderType, readonly ReceiptCopy[]> = {
-  delivery: ['station', 'fahrer_kunde'],
-  pickup: ['single'],
-  takeaway: ['single'],
-};
 
 const COPY_LABEL: Record<ReceiptCopy, string> = {
   station: 'Station',
@@ -73,8 +79,10 @@ const CHANNEL_LABEL: Record<OrderDetail['channel'], string> = {
 
 const WEEKDAY = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'] as const;
 
+// Die Exemplare einer Bestellart sind einmal im Schema festgelegt (ADR 0008), damit Kern und Druck-Modul dieselbe
+// Zuordnung nutzen.
 export function receiptCopies(orderType: OrderType): readonly ReceiptCopy[] {
-  return COPIES[orderType];
+  return printCopiesFor(orderType);
 }
 
 export function renderReceipt(input: ReceiptInput): ReceiptLine[] {
@@ -84,8 +92,9 @@ export function renderReceipt(input: ReceiptInput): ReceiptLine[] {
   if (!copies.includes(copy)) {
     throw new Error(`copy ${copy} does not belong to order type ${order.order_type}`);
   }
+  const reprint = input.bon_type === 'reprint' ? input.reprint : null;
   return [
-    ...header(order, restaurant.timezone, copy, copies),
+    ...header(order, restaurant.timezone, reprint, copy, copies),
     ...positionLines(order),
     { kind: 'rule', char: '-' },
     ...amountLines(order),
@@ -97,6 +106,7 @@ export function renderReceipt(input: ReceiptInput): ReceiptLine[] {
 function header(
   order: OrderDetail,
   timezone: string,
+  reprint: ReprintTimes | null,
   copy: ReceiptCopy,
   copies: readonly ReceiptCopy[],
 ): ReceiptLine[] {
@@ -109,10 +119,13 @@ function header(
     const label = `Exemplar ${COPY_LABEL[copy]} · ${copies.indexOf(copy) + 1} von ${copies.length}`;
     lines.push(normal(center(label, WIDTH.normal)));
   }
-  if (order.is_preorder) {
-    const bar = center('VORBESTELLUNG', WIDTH.wide_tall).padEnd(WIDTH.wide_tall);
-    lines.push(textLine(bar, 'wide_tall', true, true));
+  // Ein Nachdruck muss sich auf einen Blick vom Erstdruck unterscheiden, sonst kocht die Kueche doppelt (FA-06 4d).
+  // Die Zeiten darunter zeigen, welcher von zwei Bons der neuere ist (Bon-Muster Nr. 8).
+  if (reprint !== null) {
+    lines.push(bar('NACHDRUCK'));
+    lines.push(normal(center(reprintTimes(reprint, timezone), WIDTH.normal)));
   }
+  if (order.is_preorder) lines.push(bar('VORBESTELLUNG'));
   if (order.due_at === null) {
     lines.push(big('Ohne Zeitangabe'));
   } else {
@@ -308,6 +321,12 @@ function big(text: string): ReceiptLine {
   return textLine(text, 'wide_tall', true);
 }
 
+// Weiss auf schwarz ueber die volle doppelte Breite, damit der Hinweis auffaellt; die Auffuellung rechts haelt den
+// Balken breit.
+function bar(text: string): ReceiptLine {
+  return textLine(center(text, WIDTH.wide_tall).padEnd(WIDTH.wide_tall), 'wide_tall', true, true);
+}
+
 function center(text: string, width: number): string {
   return ' '.repeat(Math.max(0, Math.floor((width - text.length) / 2))) + text;
 }
@@ -385,6 +404,14 @@ function euros(cents: Cents): string {
   if (cents < 0) throw new Error('euros: negative amount');
   const whole = String(Math.floor(cents / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
   return `${whole},${String(cents % 100).padStart(2, '0')} €`;
+}
+
+// „Nachdruck 20:05 · Erstdruck 19:43“ in der Zeitzone des Restaurants; ohne bestaetigten Erstdruck nur die Zeit des
+// Nachdrucks.
+function reprintTimes(reprint: ReprintTimes, timezone: string): string {
+  const reprinted = `Nachdruck ${clockIn(new Date(reprint.reprinted_at), timezone)}`;
+  if (reprint.first_printed_at === null) return reprinted;
+  return `${reprinted} · Erstdruck ${clockIn(new Date(reprint.first_printed_at), timezone)}`;
 }
 
 // Kalenderdatum in der Zeitzone des Restaurants, z. B. „Mi 11.11.2026“. Tagesgrenze 00:00, nicht die des

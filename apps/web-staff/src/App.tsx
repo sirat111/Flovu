@@ -55,6 +55,7 @@ import {
   type OrdersApi,
   type OutageOrdersApi,
 } from './api/orders';
+import { createOrderReprintApi, type OrderReprintApi } from './api/order-reprint';
 import {
   clearDeviceCode,
   readDeviceCode,
@@ -348,6 +349,8 @@ export interface AppProps {
   // Uhr der sichtbaren PIN-Sperre.
   readonly lockClock?: LockClock;
   readonly orderAmendApi?: OrderAmendApi;
+  // Nachdruck eines Bon-Exemplars im Blatt auf „Heute“.
+  readonly orderReprintApi?: OrderReprintApi;
   // Takt der Sitzungsprüfung, solange die Hülle steht: ruft `onTick` regelmäßig, liefert ein Ende.
   // Hereingereicht, damit Tests den Takt selbst schlagen.
   readonly sessionTicker?: SessionTicker;
@@ -385,6 +388,7 @@ const defaultSessionTicker: SessionTicker = (onTick) => {
 const defaultTransport = createTransportSignal();
 const defaultApi = createAuthApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 const defaultOrdersApi = createOrdersApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
+const defaultOrderReprintApi = createOrderReprintApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 const defaultNewOrderApi = createNewOrderApi(fetch, DEFAULT_TIMEOUT_MS, Date.now, defaultTransport);
 const defaultOwnerMenuApi = createOwnerMenuApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 const defaultOwnerDayApi = createOwnerDayApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
@@ -517,6 +521,7 @@ function AppScreens({
   loadOwnerShell = loadOwnerShellChunk,
   lockClock = systemLockClock,
   orderAmendApi = defaultOrdersApi,
+  orderReprintApi = defaultOrderReprintApi,
   sessionTicker = defaultSessionTicker,
   drafts,
   connection,
@@ -1385,6 +1390,7 @@ function AppScreens({
           orderHistoryApi={orderHistoryApi}
           newOrderApi={newOrderApi}
           orderAmendApi={orderAmendApi}
+          orderReprintApi={orderReprintApi}
           drafts={drafts}
           connection={connection}
           outageMarks={outageMarks}

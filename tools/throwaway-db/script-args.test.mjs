@@ -29,6 +29,10 @@ describe('scriptFromArgs', () => {
     expect(scriptFromArgs(['serve:e2e:env'])).toBe('serve:e2e:env');
   });
 
+  it('serves the app with test data and a registered printer when named', () => {
+    expect(scriptFromArgs(['serve:printer:env'])).toBe('serve:printer:env');
+  });
+
   it('refuses any other script and more than one argument', () => {
     expect(scriptFromArgs(['demo'])).toBeNull();
     expect(scriptFromArgs(['seed'])).toBeNull();

@@ -196,6 +196,8 @@ export function OwnerOffers({
     onRetry: () => void retry(),
     onBlocked: announce,
   };
+  // Was beide Blätter zum Ansagen und für den Fokus brauchen.
+  const voice = { said, announce, lastSaidId, requestFocus };
   const sheetOpen = sheets.sheet !== null || comboSheet.editing.sheet !== null;
 
   useEffect(() => {
@@ -266,12 +268,10 @@ export function OwnerOffers({
           data={data}
           menuState={menuState}
           loadMenu={loadMenu}
-          said={said}
+          {...voice}
           changeWhy={changeWhy}
           busyId={busyId}
           toggleFailure={shown}
-          announce={announce}
-          requestFocus={requestFocus}
           toggle={toggle}
         />
         <ComboSheetHost
@@ -279,10 +279,8 @@ export function OwnerOffers({
           list={combos}
           {...comboSheet}
           {...menu}
-          said={said}
+          {...voice}
           changeWhy={changeWhy}
-          announce={announce}
-          requestFocus={requestFocus}
         />
         <PageVoice
           said={said}

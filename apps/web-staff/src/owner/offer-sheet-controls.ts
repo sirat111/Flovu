@@ -17,6 +17,8 @@ export interface SheetControls {
   // Tipp-Schutz des Blatts.
   readonly counts: (event: MouseEvent) => boolean;
   readonly say: (text: string) => void;
+  // Nummer der letzten Ansage: Wer verzögert spricht, erkennt daran, ob inzwischen etwas anderes angesagt wurde.
+  readonly lastSaidId: () => number;
   readonly requestFocus: RequestFocus;
   // Ändert das Formular; `false`: gerade gesperrt (der Grund ist angesagt), nichts geändert.
   readonly edit: (change: (form: OfferForm) => OfferForm) => boolean;

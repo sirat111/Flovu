@@ -300,6 +300,26 @@ describe('pnpm onboard:pack', () => {
     expect(script).not.toEqual(expect.stringContaining('--env-file'));
     expect(existsSync(`${root}apps/api/ops/onboard-pack.ts`)).toBe(true);
   });
+
+  // Der Packer braucht keine Datenbank. Lädt er ihr Paket trotzdem, dauert jeder Start mehr als doppelt so lang.
+  it('loads no database package, followed through every file it imports', () => {
+    const ops = `${root}apps/api/ops/`;
+    const seen = new Set<string>();
+    const packages = new Set<string>();
+    const open = ['onboard-pack.ts'];
+    for (let file = open.pop(); file !== undefined; file = open.pop()) {
+      if (seen.has(file)) continue;
+      seen.add(file);
+      const source = readFileSync(`${ops}${file}`, 'utf8');
+      for (const [, target] of source.matchAll(/(?:from|import)\s+'([^']+)'/g)) {
+        if (target === undefined) continue;
+        if (target.startsWith('./')) open.push(target.slice(2).replace(/\.js$/, '.ts'));
+        else packages.add(target);
+      }
+    }
+    expect(seen.size).toBeGreaterThan(1);
+    expect([...packages].filter((name) => name.startsWith('@fluvo/db'))).toEqual([]);
+  });
 });
 
 // Ein Ordner, über Packer und Leser geschickt, ist Byte für Byte derselbe wie von der Platte gelesen.

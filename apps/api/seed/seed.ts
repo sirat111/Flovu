@@ -23,6 +23,7 @@ const print = (text: string): void => {
 
 assertLocalTestDatabase(process.env);
 const closedNow = process.argv.includes('--closed');
+const printer = process.argv.includes('--printer');
 const migrator = await connectOrFail(newMigratorClient());
 try {
   await resetDatabase(migrator);
@@ -33,7 +34,7 @@ try {
       newId: () => randomUUID(),
       randomBytes: (size) => randomBytes(size),
     },
-    { earlierDayOrder: true, closedNow },
+    { earlierDayOrder: true, closedNow, printer },
   );
 
   const statuses = Object.entries(summary.orderCountByStatus)
@@ -63,6 +64,8 @@ try {
     '  Gerät           ein Annahme-Tablet. Geräte-Token (nur jetzt sichtbar, gespeichert ist der Hash):',
   );
   print(`    ${summary.deviceToken}`);
+  if (printer)
+    print('  Drucker         angemeldet, ohne Gerät: Druckaufträge warten, es druckt nichts');
   print(
     '  Einrichtungs-Link  einmalig, gilt 7 Tage, an die Adresse des Servers anhängen. Setzt die PIN des Inhabers neu:',
   );

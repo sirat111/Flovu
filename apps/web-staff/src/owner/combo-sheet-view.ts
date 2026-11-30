@@ -23,6 +23,7 @@ export interface ComboSheetHostProps {
   // Ändern geht gerade nicht (offline, Server gestört).
   readonly changeWhy: string | null;
   readonly announce: (text: string) => void;
+  readonly lastSaidId: () => number;
   readonly requestFocus: RequestFocus;
 }
 
