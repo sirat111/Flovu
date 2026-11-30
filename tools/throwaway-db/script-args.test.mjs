@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { invocationFromArgs, scriptFromArgs } from './throwaway-db.mjs';
 
 // Gegen die Wegwerf-Datenbank läuft nur, was in der festen Liste steht: ohne Argument die Prüfkette, sonst die
-// Vorführung des Meldewegs oder der Tagespreis-Angebote oder die Ende-zu-Ende-Tests, oder die App mit Testdaten zum Ansehen. Ein anderes Skript — etwa
-// eines, das die Umgebungsdatei liest — wird abgewiesen.
+// Vorführung des Meldewegs oder der Tagespreis-Angebote, die Ende-zu-Ende-Tests, die Datenbank-Tests oder die App
+// mit Testdaten zum Ansehen. Ein anderes Skript — etwa eines, das die Umgebungsdatei liest — wird abgewiesen.
 describe('scriptFromArgs', () => {
   it('runs the check chain without an argument', () => {
     expect(scriptFromArgs([])).toBe('check');
@@ -19,6 +19,10 @@ describe('scriptFromArgs', () => {
 
   it('runs the end-to-end tests when named', () => {
     expect(scriptFromArgs(['test:e2e'])).toBe('test:e2e');
+  });
+
+  it('runs the database tests when named', () => {
+    expect(scriptFromArgs(['test:db'])).toBe('test:db');
   });
 
   it('serves the app with test data for a demo when named', () => {
@@ -75,6 +79,63 @@ describe('invocationFromArgs', () => {
       'e2e/a b.spec.ts',
     ]) {
       expect(invocationFromArgs(['test:e2e', arg]), arg).toBeNull();
+    }
+  });
+});
+
+// Einzelne Datenbank-Testdateien: Nach `test:db` dürfen `.db.test.ts`-Dateien unter `apps/` oder `packages/`
+// folgen, die an Vitest gehen — dieselbe Befehlszeile über eine Shell, darum dieselbe Strenge wie oben.
+describe('invocationFromArgs for database test files', () => {
+  it('passes nothing extra without further arguments', () => {
+    expect(invocationFromArgs(['test:db'])).toEqual({ script: 'test:db', extra: [] });
+  });
+
+  it('passes database test files under apps/ and packages/ to the database tests', () => {
+    expect(
+      invocationFromArgs([
+        'test:db',
+        'apps/api/test/streets-search-throttle.db.test.ts',
+        'packages/db/test/tenant-isolation.db.test.ts',
+      ]),
+    ).toEqual({
+      script: 'test:db',
+      extra: [
+        'apps/api/test/streets-search-throttle.db.test.ts',
+        'packages/db/test/tenant-isolation.db.test.ts',
+      ],
+    });
+  });
+
+  it('skips a leading -- and turns Windows separators into slashes', () => {
+    expect(
+      invocationFromArgs(['test:db', '--', 'apps\\api\\test\\printing-cloudprnt-throttle.db.test.ts']),
+    ).toEqual({
+      script: 'test:db',
+      extra: ['apps/api/test/printing-cloudprnt-throttle.db.test.ts'],
+    });
+  });
+
+  it('refuses database test files for any other script', () => {
+    expect(invocationFromArgs(['check', 'apps/api/test/x.db.test.ts'])).toBeNull();
+    expect(invocationFromArgs(['test:e2e', 'apps/api/test/x.db.test.ts'])).toBeNull();
+  });
+
+  it('refuses anything that is not a database test file under apps/ or packages/', () => {
+    for (const arg of [
+      'apps/api/test/x.db.test.ts; rm -rf .',
+      'apps/api/test/x.db.test.ts && echo',
+      'apps/../package.json',
+      'apps/api/../../tools/x.db.test.ts',
+      'apps/api/test/x.test.ts',
+      'apps/api/test/x.db.test.ts:42',
+      'tools/throwaway-db/x.db.test.ts',
+      'e2e/heute.spec.ts',
+      '/apps/api/test/x.db.test.ts',
+      '--project=unit',
+      'apps/api/test/$(whoami).db.test.ts',
+      'apps/api/test/a b.db.test.ts',
+    ]) {
+      expect(invocationFromArgs(['test:db', arg]), arg).toBeNull();
     }
   });
 });

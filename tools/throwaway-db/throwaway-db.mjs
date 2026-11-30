@@ -4,20 +4,36 @@ import { randomBytes as cryptoRandomBytes } from 'node:crypto';
 import { withoutDockerOverrides } from '../image-check/docker.mjs';
 
 // Was gegen die Wegwerf-Datenbank laufen darf: die Prüfkette (Standard), eine Vorführung, die keine
-// Umgebungsdatei liest (Meldeweg, Tagespreis-Angebote), oder die Ende-zu-Ende-Tests (Testdaten und Server
-// ohne Umgebungsdatei, Playwright wählt den Start über FLOVU_TEST_ENV_SOURCE) oder die App mit denselben
-// Testdaten zum Ansehen im Browser (läuft, bis sie beendet wird; danach wird die Datenbank entfernt).
-export const THROWAWAY_SCRIPTS = ['check', 'demo:meldeweg', 'demo:angebote', 'test:e2e', 'serve:e2e:env'];
+// Umgebungsdatei liest (Meldeweg, Tagespreis-Angebote), die Ende-zu-Ende-Tests (Testdaten und Server
+// ohne Umgebungsdatei, Playwright wählt den Start über FLOVU_TEST_ENV_SOURCE), die Datenbank-Tests allein
+// (um einen roten Fall ohne die ganze Kette zu wiederholen) oder die App mit denselben Testdaten zum
+// Ansehen im Browser (läuft, bis sie beendet wird; danach wird die Datenbank entfernt).
+export const THROWAWAY_SCRIPTS = [
+  'check',
+  'demo:meldeweg',
+  'demo:angebote',
+  'test:e2e',
+  'test:db',
+  'serve:e2e:env',
+];
 
-// Eine Spec-Datei unter `e2e/`, wahlweise mit Zeile (`e2e/heute.spec.ts:42`). Mehr lässt der Aufruf nicht an
-// Playwright durch: pnpm hängt die Argumente an die Befehlszeile des Skripts, die eine Shell ausführt. Darum nur
-// Buchstaben, Ziffern, Punkt, Bindestrich, Unterstrich und Schrägstrich, kein `..`.
-const E2E_SPEC_ARG = /^e2e\/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*\/)*[A-Za-z0-9_-][A-Za-z0-9._-]*\.spec\.ts(?::\d+)?$/;
+// Ein Pfadstück aus Buchstaben, Ziffern, Punkt, Bindestrich und Unterstrich, das nicht mit einem Punkt beginnt.
+// Mehr lässt der Aufruf nicht an den Test-Läufer durch: pnpm hängt die Argumente an die Befehlszeile des
+// Skripts, die eine Shell ausführt. Darum nur diese Zeichen und Schrägstriche, kein `..`.
+const SEGMENT = '[A-Za-z0-9_-][A-Za-z0-9._-]*';
+
+// Je Skript, welche Dateien folgen dürfen: Spec-Dateien unter `e2e/`, wahlweise mit Zeile
+// (`e2e/heute.spec.ts:42`), für Playwright; Datenbank-Testdateien unter `apps/` oder `packages/` für Vitest.
+const FILE_ARGS = {
+  'test:e2e': new RegExp(`^e2e/(?:${SEGMENT}/)*${SEGMENT}\\.spec\\.ts(?::\\d+)?$`),
+  'test:db': new RegExp(`^(?:apps|packages)/(?:${SEGMENT}/)*${SEGMENT}\\.db\\.test\\.ts$`),
+};
 
 /**
  * Skript und durchgereichte Argumente aus den Aufruf-Argumenten. Das Skript muss in der Liste stehen; nur
- * `test:e2e` nimmt weitere Argumente an, und zwar Spec-Dateien unter `e2e/` (Windows-Trenner werden zu `/`).
- * Ein führendes `--` (wie bei `pnpm … -- …`) wird übergangen. Sonst `null`.
+ * `test:e2e` (Spec-Dateien unter `e2e/`) und `test:db` (`.db.test.ts`-Dateien unter `apps/` oder
+ * `packages/`) nehmen weitere Argumente an, Windows-Trenner werden zu `/`. Ein führendes `--` (wie bei
+ * `pnpm … -- …`) wird übergangen. Sonst `null`.
  */
 export function invocationFromArgs(args) {
   if (args.length === 0) return { script: 'check', extra: [] };
@@ -25,8 +41,9 @@ export function invocationFromArgs(args) {
   if (!THROWAWAY_SCRIPTS.includes(script)) return null;
   const extra = (rest[0] === '--' ? rest.slice(1) : rest).map((arg) => arg.replace(/\\/g, '/'));
   if (extra.length === 0) return { script, extra };
-  if (script !== 'test:e2e') return null;
-  if (!extra.every((arg) => E2E_SPEC_ARG.test(arg) && !arg.split('/').includes('..'))) return null;
+  const fileArg = Object.hasOwn(FILE_ARGS, script) ? FILE_ARGS[script] : undefined;
+  if (fileArg === undefined) return null;
+  if (!extra.every((arg) => fileArg.test(arg) && !arg.split('/').includes('..'))) return null;
   return { script, extra };
 }
 

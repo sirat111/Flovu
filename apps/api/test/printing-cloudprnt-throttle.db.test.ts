@@ -48,6 +48,10 @@ const OTHER_IP = '198.51.100.9';
 const ROOMY = { limit: 10_000, windowMs: WINDOW_MS, maxKeys: 1_000 } as const;
 const ROOMY_KEYED = { ...ROOMY, tenantLimit: 10_000, globalLimit: 100_000 } as const;
 const NARROW_KEYED = { windowMs: WINDOW_MS, maxKeys: 100, globalLimit: 1_000 } as const;
+// Zehn Minuten Abholtakt sind 120 Takte mit drei bis vier echten Anfragen gegen die Datenbank, also 360 bis 480
+// Anfragen in einem Test. Allein dauert das wenige Sekunden; unter voller Last aller DB-Tests neben anderen Läufen
+// reicht die allgemeine Grenze von 20 s nicht. Diese Grenze lässt dafür Raum und meldet einen Hänger weiterhin.
+const TEN_MINUTES_OF_POLLING_TIMEOUT_MS = 120_000;
 
 function narrow(limit: number): { limit: number; windowMs: number; maxKeys: number } {
   return { limit, windowMs: WINDOW_MS, maxKeys: 100 };
@@ -308,25 +312,29 @@ describe('CloudPRNT throttles', () => {
       cloudPrntRejectedThrottle: narrow(60),
     } as const;
 
-    it('never locks out three valid printers, polling for ten minutes', async () => {
-      const printers = await restaurantWithPrinters('Drossel falsch eingestellt', 3);
-      const clock = movableClock(T0);
-      const app = appWith(DEFAULT_LIKE, clock);
-      const misconfigured = testPrinter(app, strangerCredentials(), { remoteAddress: SHOP_IP });
-      const devices = printers.map((credentials) =>
-        testPrinter(app, credentials, { remoteAddress: SHOP_IP }),
-      );
-      const valid = new Set<number>();
-      const wrong = new Set<number>();
-      const ticks = (10 * WINDOW_MS) / POLL_INTERVAL_MS;
-      for (let tick = 0; tick < ticks; tick += 1) {
-        wrong.add((await misconfigured.poll()).statusCode);
-        for (const device of devices) valid.add((await device.poll()).statusCode);
-        clock.advance(POLL_INTERVAL_MS);
-      }
-      expect([...valid]).toEqual([200]);
-      expect([...wrong].sort()).toEqual([401, 429]);
-    });
+    it(
+      'never locks out three valid printers, polling for ten minutes',
+      async () => {
+        const printers = await restaurantWithPrinters('Drossel falsch eingestellt', 3);
+        const clock = movableClock(T0);
+        const app = appWith(DEFAULT_LIKE, clock);
+        const misconfigured = testPrinter(app, strangerCredentials(), { remoteAddress: SHOP_IP });
+        const devices = printers.map((credentials) =>
+          testPrinter(app, credentials, { remoteAddress: SHOP_IP }),
+        );
+        const valid = new Set<number>();
+        const wrong = new Set<number>();
+        const ticks = (10 * WINDOW_MS) / POLL_INTERVAL_MS;
+        for (let tick = 0; tick < ticks; tick += 1) {
+          wrong.add((await misconfigured.poll()).statusCode);
+          for (const device of devices) valid.add((await device.poll()).statusCode);
+          clock.advance(POLL_INTERVAL_MS);
+        }
+        expect([...valid]).toEqual([200]);
+        expect([...wrong].sort()).toEqual([401, 429]);
+      },
+      TEN_MINUTES_OF_POLLING_TIMEOUT_MS,
+    );
 
     it('never locks them out right after a restart either (fresh app, no warm-up)', async () => {
       const printers = await restaurantWithPrinters('Drossel Neustart', 3);
@@ -436,28 +444,32 @@ describe('CloudPRNT throttles', () => {
   });
 
   describe('valid credentials never use up the rejection budget', () => {
-    it('three printers behind one address poll for ten minutes under the smallest limits', async () => {
-      const printers = await restaurantWithPrinters('Drossel Dauerbetrieb', 3);
-      const clock = movableClock(T0);
-      const app = appWith(
-        { cloudPrntRejectedPairThrottle: narrow(1), cloudPrntRejectedThrottle: narrow(1) },
-        clock,
-      );
-      const devices = printers.map((credentials) =>
-        testPrinter(app, credentials, { remoteAddress: SHOP_IP }),
-      );
-      const codes = new Set<number>();
-      const ticks = (10 * WINDOW_MS) / POLL_INTERVAL_MS;
-      for (let tick = 0; tick < ticks; tick += 1) {
-        for (const device of devices) codes.add((await device.poll()).statusCode);
-        clock.advance(POLL_INTERVAL_MS);
-      }
-      expect([...codes]).toEqual([200]);
-      // Das eine erlaubte Fehlversuch-Budget ist danach noch frei — und greift dann.
-      const guesser = testPrinter(app, strangerCredentials(), { remoteAddress: SHOP_IP });
-      expect((await guesser.poll()).statusCode).toBe(401);
-      expect((await guesser.poll()).statusCode).toBe(429);
-    });
+    it(
+      'three printers behind one address poll for ten minutes under the smallest limits',
+      async () => {
+        const printers = await restaurantWithPrinters('Drossel Dauerbetrieb', 3);
+        const clock = movableClock(T0);
+        const app = appWith(
+          { cloudPrntRejectedPairThrottle: narrow(1), cloudPrntRejectedThrottle: narrow(1) },
+          clock,
+        );
+        const devices = printers.map((credentials) =>
+          testPrinter(app, credentials, { remoteAddress: SHOP_IP }),
+        );
+        const codes = new Set<number>();
+        const ticks = (10 * WINDOW_MS) / POLL_INTERVAL_MS;
+        for (let tick = 0; tick < ticks; tick += 1) {
+          for (const device of devices) codes.add((await device.poll()).statusCode);
+          clock.advance(POLL_INTERVAL_MS);
+        }
+        expect([...codes]).toEqual([200]);
+        // Das eine erlaubte Fehlversuch-Budget ist danach noch frei — und greift dann.
+        const guesser = testPrinter(app, strangerCredentials(), { remoteAddress: SHOP_IP });
+        expect((await guesser.poll()).statusCode).toBe(401);
+        expect((await guesser.poll()).statusCode).toBe(429);
+      },
+      TEN_MINUTES_OF_POLLING_TIMEOUT_MS,
+    );
   });
 
   describe('per printer and per restaurant', () => {
