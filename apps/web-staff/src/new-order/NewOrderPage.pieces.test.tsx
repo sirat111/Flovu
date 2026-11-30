@@ -24,6 +24,7 @@ import {
 } from './order-draft';
 import { itemTotalsFor } from './preview-fixtures.test-support';
 import { withExtra, withNote } from './draft-lines.test-support';
+import { showExtras } from './extras-list.test-support';
 import { LINE_WITHOUT_REMOVALS } from './preview-fixtures.test-support';
 
 // Stücke im Positionsblatt (Prototyp annahme-bestellung, `lineSheet`): Das Blatt zieht alle Positionen
@@ -327,10 +328,27 @@ function noteBox(): HTMLTextAreaElement {
   return box;
 }
 
+const EXTRA_NAMES: Readonly<Record<string, string>> = {
+  [CHEESE]: CHEESE_NAME,
+  [ONION]: ONION_NAME,
+  [TRUFFLE]: TRUFFLE_NAME,
+};
+
+// Die Kästchen stehen erst in der aufgeklappten Liste; nach einem Stückwechsel ist sie wieder zu.
+function extraBox(name: string): HTMLElement {
+  showExtras(sheet());
+  return within(sheet()).getByRole('checkbox', { name: new RegExp(`^${escape(name)}`) });
+}
+
+// Ein Tipp auf das Kästchen des Extras: hakt an, was nicht angehakt ist, und umgekehrt.
 function chooseExtra(optionId: string): void {
-  fireEvent.change(within(sheet()).getByRole('combobox', { name: 'Extras' }), {
-    target: { value: optionId },
-  });
+  const name = EXTRA_NAMES[optionId];
+  if (name === undefined) throw new Error('test setup: unbekanntes Extra');
+  fireEvent.click(extraBox(name));
+}
+
+function escape(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 function said(): string {
@@ -530,7 +548,7 @@ describe('NewOrderPage: Stück wählen und „Alle“', () => {
     expect(noteBox().value).toBe(NOTE);
   });
 
-  it('nimmt beim Stückwechsel den Satz über entfernte Extras und eine angesteuerte Auswahl weg', async () => {
+  it('nimmt beim Stückwechsel den Satz über entfernte Extras weg', async () => {
     await openAt(fakeApi(), largeTimes(2));
     chooseExtra(TRUFFLE);
     await advance();
@@ -609,7 +627,7 @@ describe('NewOrderPage: Änderungen an einem Stück oder an allen', () => {
       `Stück 2: groß · + ${CHEESE_NAME} 14,32 €`,
     ]);
 
-    fireEvent.click(button(`${CHEESE_NAME} entfernen`));
+    chooseExtra(CHEESE);
     await advance(DELAY_MS);
     expect(pieceRows()).toEqual([
       'Stück 1: groß · normal 13,21 €',
@@ -657,6 +675,13 @@ describe('NewOrderPage: „Alle“ mit Extra an der Grenze', () => {
     await advance(DELAY_MS);
     const asked = fake.previews.length;
     const before = pieceRows();
+    // Gesperrt, weil ein Ziel-Stück voll ist: sichtbar mit Grund, antippbar.
+    const cheese = extraBox(CHEESE_NAME);
+    expect(cheese.getAttribute('aria-disabled')).toBe('true');
+    expect(cheese.hasAttribute('disabled')).toBe(false);
+    expect(
+      document.getElementById(cheese.getAttribute('aria-describedby') ?? '')?.textContent,
+    ).toBe(`Höchstens ${MAX_POSITION_OPTIONS} Extras je Position.`);
 
     chooseExtra(CHEESE);
     await advance(DELAY_MS);
@@ -669,8 +694,96 @@ describe('NewOrderPage: „Alle“ mit Extra an der Grenze', () => {
     expect(fake.previews).toHaveLength(asked);
     expect(pieceRows()).toEqual(before);
     expect(allButton().getAttribute('aria-pressed')).toBe('true');
-    // Der Fokus bleibt in der Auswahl: Das Blatt springt nicht.
-    expect(within(sheet()).queryByRole('list', { name: 'Gewählte Extras' })).toBeNull();
+    // Der Fokus bleibt auf dem Kästchen: Das Blatt springt nicht.
+    expect(extraBox(CHEESE_NAME).getAttribute('aria-checked')).not.toBe('true');
+    expect(document.activeElement).toBe(extraBox(CHEESE_NAME));
+  });
+});
+
+describe('NewOrderPage: Stand der Extras bei „Alle“', () => {
+  const GHOST = '0b8b0b8b-0b8b-4b8b-8b8b-0000000000ff';
+
+  // Zwei Stücke desselben Gerichts: das erste mit `optionId`, das zweite ohne.
+  function firstWith(optionId: string): OrderDraft {
+    return ok(addItem(withExtra(large(), 'p1', optionId), FUNGHI_ID, FUNGHI_LARGE));
+  }
+
+  it('zeigt ein Extra, das nur ein Teil der Stücke hat, als gemischt mit „bei 1 von 2 Stücken“', async () => {
+    await openAt(fakeApi(), firstWith(CHEESE));
+    fireEvent.click(allButton());
+    await advance();
+
+    const cheese = extraBox(CHEESE_NAME);
+    expect(cheese.getAttribute('aria-checked')).toBe('mixed');
+    expect(cheese.textContent ?? '').toContain('bei 1 von 2 Stücken');
+    expect(cheese.querySelector('.check__box svg')).not.toBeNull();
+    expect(extraBox(ONION_NAME).getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('zeigt bei einem gewählten Stück nur dessen Stand, nie gemischt', async () => {
+    await openAt(fakeApi(), firstWith(CHEESE));
+
+    expect(extraBox(CHEESE_NAME).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(pieceButton(2));
+    await advance();
+    expect(extraBox(CHEESE_NAME).getAttribute('aria-checked')).toBe('false');
+    expect(extraBox(CHEESE_NAME).textContent ?? '').not.toContain('von 2 Stücken');
+  });
+
+  it('hakt ein gemischtes Extra mit einem Tipp bei allen Stücken an', async () => {
+    const fake = fakeApi();
+    await openAt(fake, firstWith(CHEESE));
+    fireEvent.click(allButton());
+    await advance();
+
+    chooseExtra(CHEESE);
+    await advance(DELAY_MS);
+
+    expect(extraBox(CHEESE_NAME).getAttribute('aria-checked')).toBe('true');
+    expect(extraBox(CHEESE_NAME).textContent ?? '').not.toContain('von 2 Stücken');
+    expect(pieceRows()).toEqual([
+      `Stück 1: groß · + ${CHEESE_NAME} 14,32 €`,
+      `Stück 2: groß · + ${CHEESE_NAME} 14,32 €`,
+    ]);
+    expect(said()).toContain(`${CHEESE_NAME} dazu`);
+    expect(document.activeElement).toBe(extraBox(CHEESE_NAME));
+  });
+
+  it('nimmt ein gemischtes Extra, das nicht mehr auf der Karte steht, mit einem Tipp überall heraus', async () => {
+    await openAt(fakeApi(), firstWith(GHOST));
+    fireEvent.click(allButton());
+    await advance();
+    const ghost = extraBox('Extra nicht mehr auf der Karte');
+    expect(ghost.getAttribute('aria-checked')).toBe('mixed');
+    expect(ghost.textContent ?? '').toContain('bei 1 von 2 Stücken');
+
+    fireEvent.click(ghost);
+    await advance(DELAY_MS);
+
+    expect(
+      within(sheet()).queryByRole('checkbox', { name: /nicht mehr auf der Karte/ }),
+    ).toBeNull();
+    expect(pieceRows()).toEqual([
+      'Stück 1: groß · normal 13,21 €',
+      'Stück 2: groß · normal 13,21 €',
+    ]);
+    expect(document.activeElement).toBe(within(sheet()).getByRole('heading', { name: 'Extras' }));
+  });
+
+  it('zeigt bei „Alle“ auch ein Extra, das nur ein späteres Stück hat, wenn die Karte für das Gericht keine Extras nennt', async () => {
+    const cola = ok(addItem(createDraft(DRAFT_ID, 'pickup'), COLA_ID, COLA_ONLY));
+    const both = ok(addItem(withExtra(cola, 'p1', GHOST), COLA_ID, COLA_ONLY));
+    const [withGhost, plain] = both.lines;
+    if (withGhost === undefined || plain === undefined) throw new Error('test setup: zwei Zeilen');
+    // Das Stück ohne Extra zuerst: „Alle“ zeigt dessen Werte.
+    await openAt(fakeApi(), { ...both, lines: [plain, withGhost] });
+    expect(within(sheet()).queryByRole('heading', { name: 'Extras' })).toBeNull();
+
+    fireEvent.click(allButton());
+    await advance();
+
+    const ghost = extraBox('Extra nicht mehr auf der Karte');
+    expect(ghost.getAttribute('aria-checked')).toBe('mixed');
   });
 });
 
@@ -1101,7 +1214,7 @@ describe('NewOrderPage: Zettel hinter dem Blatt und Bündeln beim Schließen', (
     await advance(DELAY_MS);
     expect(positionButtons()).toHaveLength(2);
 
-    fireEvent.click(button(`${CHEESE_NAME} entfernen`));
+    chooseExtra(CHEESE);
     await advance(DELAY_MS);
     await close();
     await advance(DELAY_MS);

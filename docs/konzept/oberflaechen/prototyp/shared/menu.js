@@ -23,6 +23,21 @@
     // Gleicher Wert wie Champignons: Sirats Beispiel „ohne Champignons, dafür Zwiebeln“ kostet gleich viel.
     { id: 'zwiebeln', name: 'Zwiebeln', price: { klein: 80, groß: 120 } },
     { id: 'bolognese', name: 'Bolognese-Soße', price: { klein: 150, groß: 200 } },
+    // Lange Liste wie auf einer echten Karte: Ab sieben Extras steht im Positionsblatt die Suche.
+    { id: 'x-salami', name: 'Salami', price: { klein: 100, groß: 150 } },
+    { id: 'x-scharfe-salami', name: 'Scharfe Salami', price: { klein: 100, groß: 150 } },
+    { id: 'x-schinken', name: 'Schinken', price: { klein: 100, groß: 150 } },
+    { id: 'x-thunfisch', name: 'Thunfisch', price: { klein: 150, groß: 200 } },
+    { id: 'x-paprika', name: 'Paprika', price: { klein: 80, groß: 120 } },
+    { id: 'x-oliven', name: 'Oliven', price: { klein: 80, groß: 120 } },
+    { id: 'x-mais', name: 'Mais', price: { klein: 80, groß: 120 } },
+    { id: 'x-ananas', name: 'Ananas', price: { klein: 80, groß: 120 } },
+    { id: 'x-spinat', name: 'Spinat', price: { klein: 80, groß: 120 } },
+    { id: 'x-brokkoli', name: 'Brokkoli', price: { klein: 80, groß: 120 } },
+    { id: 'x-artischocken', name: 'Artischocken', price: { klein: 100, groß: 150 } },
+    { id: 'x-knoblauch', name: 'Knoblauch', price: { klein: 50, groß: 80 } },
+    { id: 'x-mozzarella', name: 'Mozzarella', price: { klein: 100, groß: 150 } },
+    { id: 'x-schafskaese', name: 'Schafskäse', price: { klein: 100, groß: 150 } },
   ];
   // Alle Gerichte haben Extras (Sirat 2026-10-18), Getränke nicht. Ohne Größen hängt der Aufpreis an
   // der einen Standardvariante (Name '').
@@ -399,6 +414,7 @@
 
   window.fluvoMenu = {
     euro,
+    normalizeSearchText,
     categories,
     items,
     zones,

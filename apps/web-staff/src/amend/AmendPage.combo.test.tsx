@@ -13,6 +13,7 @@ import type { NewOrderApi, PreviewOrderResult } from '../api/new-order';
 import type { AmendOrderOutcome } from '../api/orders';
 import { historySettled } from '../../test/history-settle';
 import { stageTicketArea, stubResizeObserver } from '../new-order/combo-reveal.test-support';
+import { expandExtras } from '../new-order/extras-list.test-support';
 import { LINE_WITHOUT_REMOVALS } from '../new-order/preview-fixtures.test-support';
 import { focused, listenToStatus, renderPage, saveButton } from './amend-page.test-support';
 
@@ -534,9 +535,8 @@ describe('Bestellung ändern: berührtes Teil löst die Kombi auf', () => {
 
     fireEvent.click(salamiPart(ticket));
     const sheet = await screen.findByRole('dialog');
-    fireEvent.change(within(sheet).getByRole('combobox', { name: 'Extras' }), {
-      target: { value: CHAMPIGNONS },
-    });
+    expandExtras(sheet);
+    fireEvent.click(within(sheet).getByRole('checkbox', { name: /^Champignons \(erfunden\)/ }));
     fireEvent.click(within(sheet).getByRole('button', { name: 'Fertig' }));
     const body = await save(sent);
 

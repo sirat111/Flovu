@@ -1705,3 +1705,73 @@ body {
 .theme-switching *::after {
   transition: none !important;
 }
+
+/* ---------- Kästchen-Liste: mehrere aus einer Liste an- und abhaken (Extras im Positionsblatt) ----------
+   Jede Zeile ist ein Knopf mit role="checkbox": Kästchen, Name, Aufpreis. Der Stand steht als Haken im
+   Kästchen (Form, nicht nur Farbe); „gemischt“ als Strich und als Wort. Gesperrt bleibt antippbar
+   (aria-disabled), der Grund steht als .blocked über der Liste. Das Kästchen trägt sein Rahmen (ink-3, gewählt ink)
+   und der Haken; die Teal-Füllung allein erreicht hell auf surface-3 keine 3:1 und ist nur Zugabe. */
+.checks {
+  display: grid;
+  gap: var(--space-2);
+}
+.check {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--target-min);
+  padding: var(--space-1) var(--space-4) var(--space-1) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+  color: var(--color-ink);
+  font: inherit;
+  text-align: left;
+}
+.check:hover,
+.check[aria-checked='true'],
+.check[aria-checked='mixed'] {
+  background: var(--color-surface-3);
+}
+.check__box {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--space-6);
+  height: var(--space-6);
+  border: 2px solid var(--color-ink-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+}
+.check__box .icon {
+  width: var(--space-5);
+  height: var(--space-5);
+}
+.check[aria-checked='true'] .check__box,
+.check[aria-checked='mixed'] .check__box {
+  border-color: var(--color-ink);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+.check__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: var(--weight-semibold);
+}
+.check[aria-checked='true'] .check__name {
+  font-weight: var(--weight-bold);
+}
+.check__part {
+  display: block;
+  font-weight: var(--weight-regular);
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+}
+.check__sum {
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+}
+.check[aria-disabled='true'] {
+  color: var(--color-ink-3);
+}

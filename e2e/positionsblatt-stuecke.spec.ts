@@ -10,6 +10,7 @@ import {
   type Request,
   type Response,
 } from '@playwright/test';
+import { expandExtras } from './extras-liste.js';
 
 // Stücke im Positionsblatt im echten Browser gegen den echten Server: Das Blatt zieht alle Positionen eines
 // Gerichts als einzelne Stücke zusammen, jedes Stück bekommt eigene Größe, Extras und Notiz, und beim
@@ -200,14 +201,12 @@ function historyLength(page: Page): Promise<number> {
   return page.evaluate(() => window.history.length);
 }
 
+// Nach dem Öffnen und nach jedem Stückwechsel sind die Extras zu: erst aufklappen, dann anhaken.
 async function chooseExtra(page: Page, name: string): Promise<void> {
-  const select = sheet(page).getByRole('combobox', { name: 'Extras' });
-  const value = await select
-    .locator('option', { hasText: new RegExp(`^${name} · `) })
-    .getAttribute('value');
-  if (value === null) throw new Error(`Extra „${name}“ nicht angeboten`);
-  await select.selectOption(value);
-  await expect(sheet(page).getByRole('list', { name: 'Gewählte Extras' })).toContainText(name);
+  await expandExtras(sheet(page));
+  const box = sheet(page).getByRole('checkbox', { name: new RegExp(`^${name}`) });
+  await box.click();
+  await expect(box).toHaveAttribute('aria-checked', 'true');
 }
 
 // Abholung, Artikel 23 groß `quantity`-mal, die Summe steht; das Blatt ist noch zu.
@@ -338,9 +337,10 @@ test.describe('Annahme · Positionsblatt: Stücke', () => {
       const [first] = items;
       return items.length === 1 && isRecord(first) && first.quantity === 2;
     });
-    await sheet(page)
-      .getByRole('button', { name: /^extra Käse entfernen$/ })
-      .click();
+    await expandExtras(sheet(page));
+    const cheese = sheet(page).getByRole('checkbox', { name: /^extra Käse/ });
+    await cheese.click();
+    await expect(cheese).toHaveAttribute('aria-checked', 'false');
     const merged = await amountsOf(await together);
 
     await done(page).click();

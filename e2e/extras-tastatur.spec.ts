@@ -1,11 +1,12 @@
 import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Locator, type Page, type Request } from '@playwright/test';
+import { collapseExtras, extrasCollapse, extrasSearch, extrasToggle } from './extras-liste.js';
 
-// Extras im Positionsblatt per Tastatur im echten Desktop-Chrome: Pfeiltasten auf der geschlossenen
-// Auswahlliste blättern nur — der Zettel bleibt unverändert, keine Vorschau mit Extra geht an den
-// Server. Erst Enter nimmt das angesteuerte Extra auf; die Summe kommt danach aus der Antwort der
-// Vorschau. Eine Wahl über die Liste selbst (`selectOption`) nimmt sofort auf. Geräte-Code und PIN
+// Extras im Positionsblatt per Tastatur und Zeiger im echten Desktop-Chrome: Enter auf dem Knopf „Extras“
+// klappt die Liste auf, jedes Extra ist ein Kästchen. Tab erreicht es, die Leertaste hakt an und wieder ab; der Fokus bleibt auf dem Kästchen,
+// die Liste bleibt offen. Erst das Anhaken schickt eine Vorschau mit Extra, die Summe kommt aus deren
+// Antwort. Ein Klick hakt sofort an, ein zweites Extra geht ohne erneutes Öffnen. Geräte-Code und PIN
 // kommen aus der Seed-Ausgabe (Extras von Artikel 23: „extra Käse“, „Zwiebeln“). Keine festen
 // Wartezeiten. Rufnummern erfunden.
 
@@ -84,12 +85,14 @@ function ticket(page: Page): Locator {
   return page.getByRole('complementary', { name: 'Bestellzettel' });
 }
 
-function extrasSelect(page: Page): Locator {
-  return page.getByRole('dialog').getByRole('combobox', { name: 'Extras' });
+function extrasGroup(page: Page): Locator {
+  return page.getByRole('dialog').getByRole('group', { name: 'Extras' });
 }
 
-function chosenExtras(page: Page): Locator {
-  return page.getByRole('dialog').getByRole('list', { name: 'Gewählte Extras' });
+function extraBox(page: Page, name: string): Locator {
+  return extrasGroup(page).getByRole('checkbox', {
+    name: new RegExp(`^${name.replace(/[()]/g, '\\$&')}`),
+  });
 }
 
 function isPreview(request: Request): boolean {
@@ -152,7 +155,15 @@ async function openSheetForLargeFunghi(page: Page, phone: string): Promise<numbe
     .getByRole('button', { name: /: Extras und Notiz$/ })
     .first()
     .click();
-  await expect(extrasSelect(page)).toBeVisible();
+  // Die Liste ist zu; Enter auf dem Knopf klappt sie auf, an seiner Stelle steht das Suchfeld mit dem Fokus.
+  const dialog = page.getByRole('dialog');
+  const toggle = extrasToggle(dialog);
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await toggle.focus();
+  await page.keyboard.press('Enter');
+  await expect(extrasCollapse(dialog)).toHaveAttribute('aria-expanded', 'true');
+  await expect(extrasSearch(dialog)).toBeFocused();
+  await expect(extrasGroup(page)).toBeVisible();
   return plain;
 }
 
@@ -160,12 +171,12 @@ let seed: SeedData;
 
 test.describe.configure({ mode: 'serial' });
 
-test.describe('Annahme · Extras per Tastatur im Positionsblatt', () => {
+test.describe('Annahme · Extras per Tastatur und Zeiger im Positionsblatt', () => {
   test.beforeAll(() => {
     seed = seedAndRead();
   });
 
-  test('zweimal Pfeil nach unten nimmt nichts auf; Enter nimmt das angesteuerte Extra auf, die Summe kommt vom Server', async ({
+  test('Tab erreicht das Kästchen, ohne etwas aufzunehmen; die Leertaste hakt an und ab, die Summe kommt vom Server', async ({
     page,
   }) => {
     const withExtras: Request[] = [];
@@ -174,55 +185,95 @@ test.describe('Annahme · Extras per Tastatur im Positionsblatt', () => {
     });
     await signIn(page, seed);
     const plain = await openSheetForLargeFunghi(page, '+49 30 23125 871');
+    const onion = extraBox(page, ONION);
 
-    await extrasSelect(page).focus();
-    await page.keyboard.press('ArrowDown');
-    await page.keyboard.press('ArrowDown');
+    await extraBox(page, CHEESE).focus();
+    await page.keyboard.press('Tab');
 
     // Angesteuert ist das zweite Extra, aufgenommen ist nichts.
-    await expect(extrasSelect(page).locator('option:checked')).toHaveText(
-      new RegExp(`^${ONION} · `),
-    );
-    await expect(chosenExtras(page)).toHaveCount(0);
+    await expect(onion).toBeFocused();
+    await expect(onion).toHaveAttribute('aria-checked', 'false');
     await expect(ticket(page)).not.toContainText(`+ ${ONION}`);
     await expect(ticket(page)).toContainText(amountPattern(plain));
 
     const answered = page.waitForResponse(
       (res) => isPreview(res.request()) && optionIdsOf(res.request()).length > 0,
     );
-    await page.keyboard.press('Enter');
+    await page.keyboard.press('Space');
     const response = await answered;
     expect(response.status()).toBe(200);
     const withOnion = totalCentsOf(await response.json());
 
-    await expect(chosenExtras(page)).toContainText(ONION);
+    await expect(onion).toHaveAttribute('aria-checked', 'true');
+    await expect(onion).toBeFocused();
     await expect(ticket(page)).toContainText(`+ ${ONION}`);
     await expect(ticket(page)).toContainText(amountPattern(withOnion));
     expect(withOnion).toBeGreaterThan(plain);
-    // Das Blättern davor hat keine Vorschau mit Extra ausgelöst: genau eine Anfrage, genau ein Extra.
+    // Das Ansteuern davor hat keine Vorschau mit Extra ausgelöst: genau eine Anfrage, genau ein Extra.
     expect(withExtras).toHaveLength(1);
     expect(optionIdsOf(withExtras[0] ?? response.request())).toHaveLength(1);
+
+    await page.keyboard.press('Space');
+    await expect(onion).toHaveAttribute('aria-checked', 'false');
+    await expect(ticket(page)).not.toContainText(`+ ${ONION}`);
   });
 
-  test('die Wahl über die Liste nimmt das Extra sofort auf', async ({ page }) => {
+  test('ein Klick hakt sofort an; ein zweites Extra geht, ohne die Liste neu zu öffnen', async ({
+    page,
+  }) => {
     await signIn(page, seed);
     const plain = await openSheetForLargeFunghi(page, '+49 30 23125 872');
-    const value = await extrasSelect(page)
-      .locator('option', { hasText: new RegExp(`^${CHEESE} · `) })
-      .getAttribute('value');
-    if (value === null) throw new Error(`Extra „${CHEESE}“ nicht angeboten`);
 
     const answered = page.waitForResponse(
       (res) => isPreview(res.request()) && optionIdsOf(res.request()).length > 0,
     );
-    await extrasSelect(page).selectOption(value);
+    await extraBox(page, CHEESE).click();
     const response = await answered;
     expect(response.status()).toBe(200);
     const withCheese = totalCentsOf(await response.json());
 
-    await expect(chosenExtras(page)).toContainText(CHEESE);
+    await expect(extraBox(page, CHEESE)).toHaveAttribute('aria-checked', 'true');
     await expect(ticket(page)).toContainText(`+ ${CHEESE}`);
     await expect(ticket(page)).toContainText(amountPattern(withCheese));
     expect(withCheese).toBeGreaterThan(plain);
+
+    const both = page.waitForResponse(
+      (res) => isPreview(res.request()) && optionIdsOf(res.request()).length === 2,
+    );
+    await extraBox(page, ONION).click();
+    expect((await both).status()).toBe(200);
+    await expect(extraBox(page, ONION)).toHaveAttribute('aria-checked', 'true');
+    await expect(extraBox(page, CHEESE)).toHaveAttribute('aria-checked', 'true');
+    // Die Liste blieb offen; zugeklappt nennt der Knopf beide, der Fokus steht auf ihm.
+    const dialog = page.getByRole('dialog');
+    await expect(extrasCollapse(dialog)).toHaveAttribute('aria-expanded', 'true');
+    await collapseExtras(dialog);
+    await expect(extrasToggle(dialog)).toHaveText(`2 gewählt: ${CHEESE}, ${ONION}`);
+  });
+
+  test('das Suchfeld filtert; Tab führt vom Pfeil-Knopf zu den Treffern, Enter auf dem Pfeil klappt zu', async ({
+    page,
+  }) => {
+    await signIn(page, seed);
+    await openSheetForLargeFunghi(page, '+49 30 23125 873');
+    const dialog = page.getByRole('dialog');
+
+    await page.keyboard.type('zw');
+    await expect(extrasGroup(page).getByRole('checkbox')).toHaveCount(1);
+    await expect(extraBox(page, ONION)).toBeVisible();
+
+    // Nach dem Suchfeld: „Suche leeren“, der Pfeil-Knopf, dann der Treffer.
+    await page.keyboard.press('Tab');
+    await expect(dialog.getByRole('button', { name: 'Suche leeren' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(extrasCollapse(dialog)).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(extraBox(page, ONION)).toBeFocused();
+
+    await extrasCollapse(dialog).focus();
+    await page.keyboard.press('Enter');
+    await expect(extrasToggle(dialog)).toBeFocused();
+    await expect(extrasToggle(dialog)).toHaveAttribute('aria-expanded', 'false');
+    await expect(extrasSearch(dialog)).toHaveCount(0);
   });
 });

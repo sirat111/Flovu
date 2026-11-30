@@ -4,9 +4,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { OrderingMenuSchema, type OrderingMenu } from '@fluvo/schemas';
 import { PositionSheet } from './PositionSheet';
 import type { DraftLine } from './order-draft';
+import { extrasCollapse, extrasToggle, showExtras } from './extras-list.test-support';
 
 // Tipp-Schutz des Positionsblatts, wie bei der Rückfrage: Ein Klick auf „Fertig“, „Position entfernen“,
-// „… entfernen“ eines Extras, eine Größe, ein Stück, „Alle“, „Noch ein Stück“, „Stück … entfernen“ oder den
+// das Kästchen eines Extras, eine Größe, ein Stück, „Alle“, „Noch ein Stück“, „Stück … entfernen“ oder den
 // Schleier zählt nur, wenn seit dem Einhängen ein
 // `pointerdown` im Blatt kam (gleich welcher Zeiger), und nie als zweiter Klick einer Klickfolge (`detail` > 1). So löst
 // der zweite Tipp eines Doppeltipps auf die Position, die das Blatt öffnet, nichts im Blatt aus. Ein
@@ -18,6 +19,8 @@ const FUNGHI_LARGE = '0a7a0a7a-0a7a-4a7a-8a7a-000000002302';
 const FUNGHI_SMALL = '0a7a0a7a-0a7a-4a7a-8a7a-000000002301';
 const CHEESE = '0b8b0b8b-0b8b-4b8b-8b8b-000000000001';
 const CHEESE_NAME = 'Extra Käse (erfunden)';
+const ONION = '0b8b0b8b-0b8b-4b8b-8b8b-000000000002';
+const ONION_NAME = 'Zwiebeln (erfunden)';
 
 const MENU: OrderingMenu = OrderingMenuSchema.parse({
   categories: [
@@ -40,6 +43,11 @@ const MENU: OrderingMenu = OrderingMenuSchema.parse({
               name: CHEESE_NAME,
               surcharges: [{ variant_id: FUNGHI_LARGE, surcharge_cents: 150 }],
             },
+            {
+              id: ONION,
+              name: ONION_NAME,
+              surcharges: [{ variant_id: FUNGHI_LARGE, surcharge_cents: 80 }],
+            },
           ],
           ingredients: [],
         },
@@ -49,7 +57,7 @@ const MENU: OrderingMenu = OrderingMenuSchema.parse({
   incomplete: [],
 });
 
-// Position mit gewähltem Extra: das Blatt zeigt dazu „Extra Käse (erfunden) entfernen“.
+// Position mit gewähltem Extra: Das Kästchen „Extra Käse (erfunden)“ ist angehakt, „Zwiebeln (erfunden)“ nicht.
 const LINE: DraftLine = {
   lineId: 'line-1',
   itemId: FUNGHI_ID,
@@ -67,6 +75,7 @@ const SECOND_PIECE: DraftLine = { ...LINE, lineId: 'line-2', optionIds: [] };
 function Opener({
   onDone,
   onRemove,
+  onAddOption,
   onRemoveOption,
   onChangeVariant,
   onSelectPiece,
@@ -76,6 +85,7 @@ function Opener({
 }: {
   readonly onDone: () => void;
   readonly onRemove: () => void;
+  readonly onAddOption?: (optionId: string) => void;
   readonly onRemoveOption: (optionId: string) => void;
   readonly onChangeVariant: (variantId: string) => void;
   readonly onSelectPiece?: (pieceId: string | null) => void;
@@ -113,7 +123,10 @@ function Opener({
             onChangeVariant(variantId);
             return true;
           }}
-          onAddOption={() => true}
+          onAddOption={(option) => {
+            onAddOption?.(option.id);
+            return true;
+          }}
           onRemoveOption={(optionId) => onRemoveOption(optionId)}
           onAddRemoval={() => true}
           onRemoveRemoval={() => undefined}
@@ -168,17 +181,19 @@ function removePieceButton(): HTMLElement {
 function setup() {
   const onDone = vi.fn();
   const onRemove = vi.fn();
+  const onAddOption = vi.fn();
   const onRemoveOption = vi.fn();
   const onChangeVariant = vi.fn();
   render(
     <Opener
       onDone={onDone}
       onRemove={onRemove}
+      onAddOption={onAddOption}
       onRemoveOption={onRemoveOption}
       onChangeVariant={onChangeVariant}
     />,
   );
-  return { onDone, onRemove, onRemoveOption, onChangeVariant };
+  return { onDone, onRemove, onAddOption, onRemoveOption, onChangeVariant };
 }
 
 function doneButton(): HTMLElement {
@@ -189,8 +204,33 @@ function removeButton(): HTMLElement {
   return screen.getByRole('button', { name: 'Position entfernen' });
 }
 
+function escape(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// Die Kästchen stehen erst in der aufgeklappten Liste. Aufgeklappt wird über die Tastatur (`detail` 0): Das zählt
+// ohne Berührung und lässt den Stand des Tipp-Schutzes, wie er ist.
+function extraButton(name: string): HTMLElement {
+  showExtras(document.body);
+  return screen.getByRole('checkbox', { name: new RegExp(`^${escape(name)}`) });
+}
+
+// Angehakt: Ein Tipp hakt ab.
 function removeExtraButton(): HTMLElement {
-  return screen.getByRole('button', { name: `${CHEESE_NAME} entfernen` });
+  return extraButton(CHEESE_NAME);
+}
+
+// Nicht angehakt: Ein Tipp hakt an.
+function addExtraButton(): HTMLElement {
+  return extraButton(ONION_NAME);
+}
+
+function extrasToggleButton(): HTMLElement {
+  return extrasToggle(document.body);
+}
+
+function extrasCollapseButton(): HTMLElement {
+  return extrasCollapse(document.body);
 }
 
 function sizeButton(): HTMLElement {
@@ -261,7 +301,7 @@ describe('PositionSheet — Tipp-Schutz', () => {
     expect(onDone).not.toHaveBeenCalled();
   });
 
-  it('der zweite Klick einer Klickfolge auf „… entfernen“ eines Extras entfernt es nicht', () => {
+  it('der zweite Klick einer Klickfolge auf ein angehaktes Extra hakt es nicht ab', () => {
     const { onRemoveOption } = setup();
     openByTap();
 
@@ -271,13 +311,42 @@ describe('PositionSheet — Tipp-Schutz', () => {
     expect(onRemoveOption).not.toHaveBeenCalled();
   });
 
-  it('ein Klick ohne pointerdown im Blatt auf „… entfernen“ eines Extras entfernt es nicht', () => {
+  it('ein Klick ohne pointerdown im Blatt auf ein angehaktes Extra hakt es nicht ab', () => {
     const { onRemoveOption } = setup();
     openByTap();
 
     fireEvent.click(removeExtraButton(), { detail: 1 });
 
     expect(onRemoveOption).not.toHaveBeenCalled();
+  });
+
+  it('der zweite Klick einer Klickfolge auf ein offenes Extra hakt es nicht an', () => {
+    const { onAddOption } = setup();
+    openByTap();
+
+    touchDown(addExtraButton());
+    fireEvent.click(addExtraButton(), { detail: 2 });
+
+    expect(onAddOption).not.toHaveBeenCalled();
+  });
+
+  it('ein Klick ohne pointerdown im Blatt auf ein offenes Extra hakt es nicht an', () => {
+    const { onAddOption } = setup();
+    openByTap();
+
+    fireEvent.click(addExtraButton(), { detail: 1 });
+
+    expect(onAddOption).not.toHaveBeenCalled();
+  });
+
+  it('ein normaler Tipp auf ein offenes Extra hakt es an', () => {
+    const { onAddOption } = setup();
+    openByTap();
+
+    touchDown(addExtraButton());
+    fireEvent.click(addExtraButton(), { detail: 1 });
+
+    expect(onAddOption).toHaveBeenCalledWith(ONION);
   });
 
   it('ein normaler Tipp (pointerdown und click nach dem Öffnen) wirkt auf Extra, „Position entfernen“ und „Fertig“', () => {
@@ -320,7 +389,8 @@ describe('PositionSheet — Tipp-Schutz', () => {
   for (const [label, target, expected] of [
     ['„Fertig“', doneButton, 'done'],
     ['„Position entfernen“', removeButton, 'remove'],
-    ['„… entfernen“ eines Extras', removeExtraButton, 'removeOption'],
+    ['ein angehaktes Extra', removeExtraButton, 'removeOption'],
+    ['ein offenes Extra', addExtraButton, 'addOption'],
     ['den Schleier', scrim, 'done'],
   ] as const) {
     it(`ein Klick einer Bedienhilfe (detail 1, pointerId -1) auf ${label} wirkt ohne pointerdown`, () => {
@@ -332,6 +402,7 @@ describe('PositionSheet — Tipp-Schutz', () => {
       expect(handlers.onDone).toHaveBeenCalledTimes(expected === 'done' ? 1 : 0);
       expect(handlers.onRemove).toHaveBeenCalledTimes(expected === 'remove' ? 1 : 0);
       expect(handlers.onRemoveOption).toHaveBeenCalledTimes(expected === 'removeOption' ? 1 : 0);
+      expect(handlers.onAddOption).toHaveBeenCalledTimes(expected === 'addOption' ? 1 : 0);
     });
   }
 
@@ -356,13 +427,69 @@ describe('PositionSheet — Tipp-Schutz', () => {
     expect(onDone).not.toHaveBeenCalled();
   });
 
-  it('ein Klick über die Tastatur (detail 0) auf „… entfernen“ eines Extras wirkt ohne pointerdown', () => {
-    const { onRemoveOption } = setup();
+  it('ein Klick über die Tastatur (detail 0) auf ein Extra wirkt ohne pointerdown', () => {
+    const { onAddOption, onRemoveOption } = setup();
     openByTap();
 
     fireEvent.click(removeExtraButton(), { detail: 0 });
+    fireEvent.click(addExtraButton(), { detail: 0 });
 
     expect(onRemoveOption).toHaveBeenCalledWith(CHEESE);
+    expect(onAddOption).toHaveBeenCalledWith(ONION);
+  });
+
+  it('ein Klick ohne pointerdown im Blatt auf den Knopf der Extras klappt nicht auf', () => {
+    setup();
+    openByTap();
+
+    fireEvent.click(extrasToggleButton(), { detail: 1 });
+
+    expect(extrasToggleButton().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('der zweite Klick einer Klickfolge auf den Knopf der Extras klappt nicht auf, auch nach pointerdown', () => {
+    setup();
+    openByTap();
+
+    touchDown(extrasToggleButton());
+    fireEvent.click(extrasToggleButton(), { detail: 2 });
+
+    expect(extrasToggleButton().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('ein normaler Tipp auf den Knopf der Extras klappt auf, einer auf den Pfeil-Knopf wieder zu', () => {
+    setup();
+    openByTap();
+
+    touchDown(extrasToggleButton());
+    fireEvent.click(extrasToggleButton(), { detail: 1 });
+    expect(extrasCollapseButton().getAttribute('aria-expanded')).toBe('true');
+
+    touchDown(extrasCollapseButton());
+    fireEvent.click(extrasCollapseButton(), { detail: 1 });
+    expect(extrasToggleButton().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('ein Klick ohne pointerdown im Blatt auf den Pfeil-Knopf klappt nicht zu', () => {
+    setup();
+    openByTap();
+    // Über die Tastatur aufgeklappt: Das zählt ohne Berührung und lässt den Tipp-Schutz, wie er ist.
+    fireEvent.click(extrasToggleButton(), { detail: 0 });
+
+    fireEvent.click(extrasCollapseButton(), { detail: 1 });
+
+    expect(extrasCollapseButton().getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('der zweite Klick einer Klickfolge auf den Pfeil-Knopf klappt nicht zu, auch nach pointerdown', () => {
+    setup();
+    openByTap();
+    fireEvent.click(extrasToggleButton(), { detail: 0 });
+
+    touchDown(extrasCollapseButton());
+    fireEvent.click(extrasCollapseButton(), { detail: 2 });
+
+    expect(extrasCollapseButton().getAttribute('aria-expanded')).toBe('true');
   });
 
   it('ein Klick mit pointerId 0 und detail 1 ohne pointerdown zählt nicht (bewusst: Zeiger ohne Antippen im Blatt)', () => {

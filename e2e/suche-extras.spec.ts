@@ -2,6 +2,13 @@ import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page, type Response } from '@playwright/test';
+import {
+  collapseExtras,
+  expandExtras,
+  extrasCollapse,
+  extrasSearch,
+  extrasToggle,
+} from './extras-liste.js';
 
 // Ende-zu-Ende der Artikelsuche und des Positionsblatts auf „Neue Bestellung“ (Prototyp
 // annahme-bestellung) im echten Browser gegen den echten Server mit Seed-Daten: „23“ ins Suchfeld
@@ -146,14 +153,15 @@ function sentItems(res: Response): unknown {
   return body.items;
 }
 
-// Ein Extra im Blatt wählen: über den Wert der Option, deren Text mit dem Namen beginnt.
+function extraBox(page: Page, name: string): Locator {
+  return page.getByRole('dialog').getByRole('checkbox', {
+    name: new RegExp(`^${name.replace(/[()]/g, '\\$&')}`),
+  });
+}
+
+// Ein Extra im Blatt anhaken: das Kästchen, dessen Name mit dem Namen beginnt.
 async function chooseExtra(page: Page, name: string): Promise<void> {
-  const select = page.getByRole('dialog').getByRole('combobox', { name: 'Extras' });
-  const value = await select
-    .locator('option', { hasText: new RegExp(`^${name} · `) })
-    .getAttribute('value');
-  if (value === null) throw new Error(`Extra „${name}“ nicht angeboten`);
-  await select.selectOption(value);
+  await extraBox(page, name).click();
 }
 
 // Aus den Treffern „23 groß“ aufnehmen; wartet auf die Vorschau und gibt deren Summe zurück.
@@ -232,6 +240,7 @@ test.describe('Annahme · Suche und Extras', () => {
     await expect(searchBox(page)).toBeFocused();
 
     await openPosition(page);
+    await expandExtras(page.getByRole('dialog'));
     const withCheese = await chooseExtraAndWait(page, CHEESE);
     await page.getByRole('dialog').getByRole('button', { name: 'Fertig' }).click();
 
@@ -248,6 +257,7 @@ test.describe('Annahme · Suche und Extras', () => {
     await search(page, '23');
     await addLargeFromHits(page);
     await openPosition(page);
+    await expandExtras(page.getByRole('dialog'));
     await chooseExtraAndWait(page, CHEESE);
     await page
       .getByRole('dialog')
@@ -345,10 +355,13 @@ test.describe('Annahme · Suche und Extras', () => {
 
       await addLargeFromHits(page);
       await openPosition(page);
+      await expandExtras(page.getByRole('dialog'));
       await chooseExtraAndWait(page, CHEESE);
-      await expect(
-        page.getByRole('dialog').getByRole('list', { name: 'Gewählte Extras' }),
-      ).toBeVisible();
+      await expect(extraBox(page, CHEESE)).toHaveAttribute('aria-checked', 'true');
+      await extrasSearch(page.getByRole('dialog')).fill('k');
+      await expectNoAxeViolations(page);
+
+      await collapseExtras(page.getByRole('dialog'));
       await expectNoAxeViolations(page);
     });
   }
@@ -378,20 +391,61 @@ test.describe('Annahme · Suche und Extras', () => {
 
     await addLargeFromHits(page);
     await openPosition(page);
-    await chooseExtraAndWait(page, CHEESE);
     const dialog = page.getByRole('dialog');
+    const closed = await extrasToggle(dialog).boundingBox();
+    if (closed === null) throw new Error('Knopf der Extras nicht sichtbar');
+    expect(closed.height, 'Knopf der Extras hoch >= 52 px').toBeGreaterThanOrEqual(TARGET_MIN);
+    await expandExtras(dialog);
+
+    // Aufgeklappt steht das Suchfeld genau an der Stelle des Knopfs, gleich hoch und gleich breit.
+    const field = extrasSearch(dialog);
+    const open = await field.boundingBox();
+    if (open === null) throw new Error('Suchfeld der Extras nicht sichtbar');
+    expect(Math.round(open.height)).toBe(Math.round(closed.height));
+    expect(Math.round(open.x)).toBe(Math.round(closed.x));
+    expect(Math.round(open.width)).toBe(Math.round(closed.width));
+    await expectTallEnough(extrasCollapse(dialog), 'Extras zuklappen', TARGET_COMPACT);
+    await field.fill('k');
+    const clear = dialog.getByRole('button', { name: 'Suche leeren' });
+    await expectTallEnough(clear, 'Suche leeren im Feld der Extras', TARGET_COMPACT);
+    // Beide Knöpfe liegen im Feld nebeneinander, und der Text läuft nicht unter sie.
+    const [clearBox, collapseBox, textEnd] = await Promise.all([
+      clear.boundingBox(),
+      extrasCollapse(dialog).boundingBox(),
+      field.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        return box.right - parseFloat(getComputedStyle(el).paddingRight);
+      }),
+    ]);
+    if (clearBox === null || collapseBox === null) throw new Error('Knöpfe im Feld nicht sichtbar');
+    expect(clearBox.x + clearBox.width).toBeLessThanOrEqual(collapseBox.x + 1);
+    expect(textEnd).toBeLessThanOrEqual(clearBox.x + 1);
+    expect(collapseBox.x + collapseBox.width).toBeLessThanOrEqual(open.x + open.width);
+    await clear.click();
+    await expect(field).toHaveValue('');
+
+    await chooseExtraAndWait(page, CHEESE);
     await expect
       .poll(() => noHScroll(page), { message: 'kein waagerechtes Scrollen mit Blatt' })
       .toBe(true);
     await expectTallEnough(dialog.getByRole('button', { name: 'Fertig' }), 'Fertig', TARGET_MIN);
-    await expectTallEnough(
-      dialog.getByRole('button', { name: `${CHEESE} entfernen` }),
-      'Extra entfernen',
-      TARGET_COMPACT,
-    );
+    await expectTallEnough(dialog.getByRole('checkbox'), 'Kästchen der Extras', TARGET_COMPACT);
+
+    // Zu: Tippziel wie ein Feld, eine lange Wahl endet mit Auslassung statt zu verbreitern.
+    await collapseExtras(dialog);
+    const toggle = extrasToggle(dialog);
+    await expectTallEnough(toggle, 'Knopf der Extras', TARGET_MIN);
     expect(
-      (await dialog.getByRole('combobox', { name: 'Extras' }).boundingBox())?.height ?? 0,
-    ).toBeGreaterThanOrEqual(TARGET_COMPACT);
+      await toggle.evaluate((el) => {
+        const style = getComputedStyle(el);
+        return [style.textOverflow, style.whiteSpace, style.overflowX];
+      }),
+    ).toEqual(['ellipsis', 'nowrap', 'hidden']);
+    await expect
+      .poll(() => noHScroll(page), {
+        message: 'kein waagerechtes Scrollen mit zugeklappten Extras',
+      })
+      .toBe(true);
   });
 
   test('Kontrastdesign (forced-colors): Suchfeld mit sichtbarem Fokus, Blatt ohne Verstoesse', async ({
@@ -420,9 +474,20 @@ test.describe('Annahme · Suche und Extras', () => {
 
     await addLargeFromHits(page);
     await openPosition(page);
+    await expandExtras(page.getByRole('dialog'));
     await chooseExtraAndWait(page, CHEESE);
     const dialog = page.getByRole('dialog');
     expect(await dialog.evaluate((el) => getComputedStyle(el).borderLeftStyle)).toBe('solid');
+    // Das Feld der Extras trägt offen wie zu einen durchgehenden Rand (Farben prüft zoom-kontrast).
+    const frame = (el: Element) => {
+      const style = getComputedStyle(el);
+      return style.borderTopStyle === 'solid' && parseFloat(style.borderTopWidth) > 0;
+    };
+    expect(await extrasSearch(dialog).evaluate(frame)).toBe(true);
+    await expectNoAxeViolations(page);
+
+    await collapseExtras(dialog);
+    expect(await extrasToggle(dialog).evaluate(frame)).toBe(true);
     await expectNoAxeViolations(page);
   });
 });

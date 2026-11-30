@@ -1,6 +1,6 @@
 import { MAX_ORDER_POSITIONS, MAX_POSITION_QUANTITY } from '@fluvo/schemas';
 import type { DraftEditFailure } from './order-draft';
-import { EXTRAS_LIMIT_TEXT } from './PositionSheet';
+import { EXTRAS_LIMIT_TEXT } from './ExtrasSection';
 import { REMOVALS_LIMIT_TEXT } from './WithoutSection';
 
 // Warum eine Änderung am Entwurf nicht ging, am Zettel und als Ansage.

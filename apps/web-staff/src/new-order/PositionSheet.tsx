@@ -16,10 +16,10 @@ import {
   type OrderingMenuOption,
   type OrderingMenuVariant,
 } from '@fluvo/schemas';
-import { movesClosedSelect } from './closed-select';
 import { keepFocusInside } from '../focus-trap';
-import { ChevronIcon, CloseIcon, InfoIcon, PlusIcon, TickIcon, TrashIcon } from '../icons';
+import { CloseIcon, InfoIcon, PlusIcon, TickIcon, TrashIcon } from '../icons';
 import { formatCents } from '../orders/format';
+import { ExtrasSection, GONE_EXTRA_TEXT, surchargeFor } from './ExtrasSection';
 import { itemLabel, UNAVAILABLE_TEXT, unavailableHint } from './MenuPanel';
 import {
   missingChoiceGroup,
@@ -33,7 +33,7 @@ import type { OrderPreviewState } from './use-order-preview';
 import { useSheetTapGuard } from './use-sheet-tap-guard';
 import { comboTitle } from './ticket-combos';
 import { removalLabels, WithoutSection } from './WithoutSection';
-import { choiceAskText, choiceOpenText, shownVariantName } from './line-choices';
+import { choiceAskText, choiceOpenText } from './line-choices';
 
 // Positionsblatt (Baustein `PositionSheet`, Prototyp annahme-bestellung `lineSheet`): die Stücke aller
 // Positionen eines Gerichts, darunter Größe, Extras der gewählten Größe, „Ohne“ und die Notiz — genau die Felder von
@@ -44,21 +44,19 @@ import { choiceAskText, choiceOpenText, shownVariantName } from './line-choices'
 // hinter den festen Knöpfen liegen. Die Stückliste scrollt mit dem Inhalt. Die Größe steht nur bei mehr als
 // einer da, je Knopf mit dem Preis aus der Karte; ein Artikel „momentan aus“ wechselt sie nicht und bekommt
 // kein weiteres Stück, die Knöpfe sind `aria-disabled` und der Grund steht darunter. Fällt mit der neuen Größe
-// ein Extra weg, nennt ein Satz im Blatt und in der Ansage, welches. Angeboten wird nur ein Extra mit Aufpreis
-// für diese Größe; der Aufpreis steht aus der Karte da, nur zur Anzeige. Das Blatt rechnet nichts (Regel 5):
-// Stückpreise und Summe kommen fertig aus der Antwort des Servers (`PieceAmounts`), ohne passende Antwort steht
-// statt der Summe der Stand da und kein Stückpreis, auch nie der zuletzt berechnete. Ein gewähltes Extra, das
-// nicht mehr auf der Karte steht oder für diese Größe keinen Preis hat, steht markiert zum Abwählen da (der
-// Server lehnte es sonst ab). Änderungen gelten sofort; „Fertig“, Escape und der Schleier schließen. Fokus: beim
-// Öffnen, nach „Noch ein Stück“ und nach „Stück entfernen“ auf dem gewählten Stück, wie im Prototyp; nach einer
-// Größe und einer Stückwahl auf deren Knopf; ist nach einer Wahl nichts mehr wählbar, auf dem Entfernen-Knopf
-// des eben gewählten Extras; nach dem Entfernen eines Extras auf dem nächsten Entfernen-Knopf, sonst dem vorigen,
-// sonst der Auswahl. Tab kreist im Blatt, die Seite dahinter ist inert. „Ohne“ ist ein eigener Baustein
-// (`WithoutSection`). Alle Knöpfe und der Schleier haben den Tipp-Schutz der Blätter (`useSheetTapGuard`).
+// ein Extra weg, nennt ein Satz im Blatt und in der Ansage, welches. Die Extras sind eine aufklappbare Kästchen-
+// Liste mit Suche (`ExtrasSection`), beim Öffnen und nach einem Stückwechsel zu: mehrere nacheinander an- und
+// abhaken, die Liste bleibt offen, bis sie zugeklappt wird; ihr Stand gilt über
+// die Ziel-Stücke, bei „Alle“ also auch gemischt. Das Blatt rechnet nichts (Regel 5): Aufpreise stehen nur aus
+// der Karte da, Stückpreise und Summe kommen fertig aus der Antwort des Servers (`PieceAmounts`), ohne passende
+// Antwort steht statt der Summe der Stand da und kein Stückpreis, auch nie der zuletzt berechnete. Änderungen
+// gelten sofort; „Fertig“, Escape und der Schleier schließen. Fokus: beim Öffnen, nach „Noch ein Stück“ und nach
+// „Stück entfernen“ auf dem gewählten Stück, wie im Prototyp; nach einer Größe und einer Stückwahl auf deren
+// Knopf; nach dem An- oder Abhaken eines Extras auf dessen Zeile, fällt sie weg, auf der Überschrift „Extras“,
+// verschwindet der ganze Abschnitt, auf der Überschrift des Blatts. Tab kreist im Blatt, die Seite dahinter ist
+// inert. „Ohne“ ist ein eigener Baustein (`WithoutSection`). Alle Knöpfe und der Schleier haben den Tipp-Schutz
+// der Blätter (`useSheetTapGuard`).
 
-export const ALL_EXTRAS_TEXT = 'Alle Extras gewählt.';
-export const EXTRAS_LIMIT_TEXT = `Höchstens ${MAX_POSITION_OPTIONS} Extras je Position.`;
-export const GONE_EXTRA_TEXT = 'Extra nicht mehr auf der Karte';
 export const PIECE_LIMIT_TEXT = `Höchstens ${MAX_POSITION_QUANTITY} Stück.`;
 const GONE_VARIANT_TEXT = 'Größe nicht mehr auf der Karte';
 
@@ -127,19 +125,7 @@ function notePlaceholder(categoryName: string): string {
     : 'z. B. extra scharf';
 }
 
-function surchargeFor(option: OrderingMenuOption, variantId: string): number | null {
-  return option.surcharges.find((entry) => entry.variant_id === variantId)?.surcharge_cents ?? null;
-}
-
-interface ChosenExtra {
-  readonly id: string;
-  // `null`: nicht mehr auf der Karte.
-  readonly option: OrderingMenuOption | null;
-  // `null`: kein Aufpreis für diese Größe (oder nicht mehr auf der Karte).
-  readonly surcharge: number | null;
-}
-
-type SheetFocus = { readonly remove: string } | 'select' | 'piece' | 'heading' | 'choice';
+type SheetFocus = 'piece' | 'heading' | 'choice';
 
 // Eine Wahlgruppe als Radiogruppe nach APG: ein Tab-Halt (die gewählte, sonst die erste Option), Pfeile, Pos1 und Ende
 // verschieben Fokus und Wahl, die Leertaste wählt, Enter nicht. Gewählt heißt bei „Alle“: jedes Ziel-Stück hat sie;
@@ -425,7 +411,7 @@ export function PositionSheet({
     pricedOptionIds: readonly string[],
     said: string,
   ) => boolean;
-  // `rest`: Hinweis, wenn danach nichts mehr wählbar ist (für die Ansage), sonst `null`. `false`: nichts
+  // `rest`: Hinweis, wenn danach die Grenze erreicht ist (für die Ansage), sonst `null`. `false`: nichts
   // geändert.
   readonly onAddOption: (option: OrderingMenuOption, rest: string | null) => boolean;
   readonly onRemoveOption: (optionId: string, name: string) => void;
@@ -444,21 +430,15 @@ export function PositionSheet({
   const piecesId = useId();
   const addPieceHintId = useId();
   const sizeId = useId();
-  const extrasId = useId();
-  const extrasHintId = useId();
   const noteId = useId();
   const noteCountId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const selectRef = useRef<HTMLSelectElement>(null);
   const pendingFocusRef = useRef<SheetFocus | null>(
     item.choice_groups.some((g) => missingChoiceGroup(line, [g]) !== null) ? 'choice' : 'piece',
   );
-  // Per Tastatur angesteuert, aber noch nicht gewählt (Enter nimmt es auf); '' = keins.
-  const [pending, setPending] = useState('');
   // Satz über die zuletzt mit einer Größe weggefallenen Extras; `null`: keiner, oder er stimmt nicht mehr.
   const [removedText, setRemovedText] = useState<string | null>(null);
-  const keyboardMoveRef = useRef(false);
   const onDoneRef = useRef(onDone);
   useEffect(() => {
     onDoneRef.current = onDone;
@@ -485,21 +465,10 @@ export function PositionSheet({
       headingRef.current?.focus();
       return;
     }
-    if (target === 'choice') {
-      const heading = rootRef.current?.querySelector<HTMLElement>(
-        '[data-open-choice] [data-choice-heading]',
-      );
-      (heading ?? headingRef.current)?.focus();
-      return;
-    }
-    if (target === 'select') {
-      (selectRef.current ?? headingRef.current)?.focus();
-      return;
-    }
-    const button = rootRef.current?.querySelector<HTMLElement>(
-      `[data-remove-option="${CSS.escape(target.remove)}"]`,
+    const heading = rootRef.current?.querySelector<HTMLElement>(
+      '[data-open-choice] [data-choice-heading]',
     );
-    (button ?? headingRef.current)?.focus();
+    (heading ?? headingRef.current)?.focus();
   });
 
   useEffect(() => {
@@ -512,33 +481,14 @@ export function PositionSheet({
     return () => document.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  // In der Reihenfolge der Karte; was nicht mehr auf der Karte steht, zuletzt.
-  const known = item.options.filter((option) => line.optionIds.includes(option.id));
-  const gone = line.optionIds.filter((id) => !item.options.some((option) => option.id === id));
-  const chosen: readonly ChosenExtra[] = [
-    ...known.map((option) => ({
-      id: option.id,
-      option,
-      surcharge: surchargeFor(option, variant.id),
-    })),
-    ...gone.map((id) => ({ id, option: null, surcharge: null })),
-  ];
-  const open = item.options.flatMap((option) => {
-    if (line.optionIds.includes(option.id)) return [];
-    const surcharge = surchargeFor(option, variant.id);
-    return surcharge === null ? [] : [{ option, surcharge }];
-  });
-  const full = line.optionIds.length >= MAX_POSITION_OPTIONS;
-  const hasExtras = chosen.length > 0 || open.length > 0;
-
   const { pieces } = group;
+  const targets = targetPiecesOf(group);
   const count = pieces.length;
   const allChosen = group.selected === null;
   const atPieceLimit = count >= MAX_POSITION_QUANTITY;
 
-  // Hinweise zum vorigen Stück und ein angesteuertes Extra stimmen für das nächste nicht mehr.
+  // Hinweise zum vorigen Stück stimmen für das nächste nicht mehr.
   const forgetForNextPiece = () => {
-    setPending('');
     setRemovedText(null);
   };
 
@@ -569,7 +519,6 @@ export function PositionSheet({
     if (!tapGuard.counts(event)) return;
     // Beim Tippen setzt nicht jeder Browser den Fokus auf den Knopf.
     event.currentTarget.focus();
-    const targets = targetPiecesOf(group);
     if (targets.every((piece) => piece.variantId === next.id)) return;
     const priced = item.options
       .filter((option) => surchargeFor(option, next.id) !== null)
@@ -589,28 +538,6 @@ export function PositionSheet({
     const sentence = removed.length === 0 ? size : `${size} Entfernt: ${removed.join(', ')}.`;
     if (!onChangeVariant(next.id, priced, sentence)) return;
     setRemovedText(removed.length === 0 ? null : sentence);
-    // Ein angesteuertes Extra stand mit dem Aufpreis der alten Größe da.
-    setPending('');
-  };
-
-  const choose = (optionId: string) => {
-    const picked = open.find((entry) => entry.option.id === optionId);
-    if (picked === undefined) return;
-    const remaining = open.length - 1;
-    const fullAfter = line.optionIds.length + 1 >= MAX_POSITION_OPTIONS;
-    const rest = remaining === 0 ? ALL_EXTRAS_TEXT : fullAfter ? EXTRAS_LIMIT_TEXT : null;
-    if (!onAddOption(picked.option, rest)) return;
-    setRemovedText(null);
-    // Danach gibt es keine Auswahl mehr: der Fokus geht auf das eben gewählte Extra.
-    if (rest !== null) pendingFocusRef.current = { remove: optionId };
-  };
-
-  const remove = (entry: ChosenExtra) => {
-    const at = chosen.findIndex((candidate) => candidate.id === entry.id);
-    const next = chosen[at + 1] ?? chosen[at - 1];
-    pendingFocusRef.current = next === undefined ? 'select' : { remove: next.id };
-    setRemovedText(null);
-    onRemoveOption(entry.id, entry.option?.name ?? GONE_EXTRA_TEXT);
   };
 
   return (
@@ -643,7 +570,7 @@ export function PositionSheet({
           <ChoiceGroupSection
             key={choiceGroup.id}
             group={choiceGroup}
-            targets={targetPiecesOf(group)}
+            targets={targets}
             available={item.available}
             former={line.formerChoiceNames?.[choiceGroup.name] ?? null}
             counts={tapGuard.counts}
@@ -740,105 +667,34 @@ export function PositionSheet({
             {removedText === null ? null : <p className="form__hint">{removedText}</p>}
           </section>
         ) : null}
-        {hasExtras ? (
-          <section className="pos" aria-labelledby={extrasId}>
-            <h3 className="form__title" id={extrasId}>
-              Extras
-            </h3>
-            {chosen.length > 0 ? (
-              <ul className="pos__extras" aria-label="Gewählte Extras">
-                {chosen.map((entry) => {
-                  const name = entry.option?.name ?? GONE_EXTRA_TEXT;
-                  return (
-                    <li key={entry.id}>
-                      <span className="pos__extra-name">
-                        {entry.option === null ? name : `+ ${name}`}
-                      </span>
-                      <span>
-                        {entry.option === null
-                          ? null
-                          : entry.surcharge === null
-                            ? shownVariantName(variant.name) === null
-                              ? 'kein Preis — abwählen'
-                              : `für „${variant.name}“ kein Preis — abwählen`
-                            : formatCents(entry.surcharge)}
-                      </span>
-                      <button
-                        type="button"
-                        className="btn"
-                        data-remove-option={entry.id}
-                        onClick={(event) => {
-                          if (tapGuard.counts(event)) remove(entry);
-                        }}
-                      >
-                        <CloseIcon />
-                        <span className="visually-hidden">{name} entfernen</span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : null}
-            {open.length > 0 && !full ? (
-              <div className="field__box">
-                <select
-                  ref={selectRef}
-                  className="field__input field__select"
-                  aria-labelledby={extrasId}
-                  aria-describedby={extrasHintId}
-                  value={pending}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
-                      if (pending === '') return;
-                      event.preventDefault();
-                      setPending('');
-                      choose(pending);
-                      return;
-                    }
-                    keyboardMoveRef.current = movesClosedSelect(event);
-                  }}
-                  onChange={(event) => {
-                    // Blättern auf der geschlossenen Liste wählt nichts; die Wahl im Popup (Zeiger,
-                    // Finger, Tastatur im Popup) nimmt sofort auf.
-                    if (keyboardMoveRef.current) {
-                      keyboardMoveRef.current = false;
-                      setPending(event.target.value);
-                      return;
-                    }
-                    setPending('');
-                    choose(event.target.value);
-                  }}
-                  onBlur={() => {
-                    keyboardMoveRef.current = false;
-                  }}
-                >
-                  <option value="">+ Extra hinzufügen</option>
-                  {open.map(({ option, surcharge }) => (
-                    <option key={option.id} value={option.id}>
-                      {`${option.name} · ${formatCents(surcharge)}`}
-                    </option>
-                  ))}
-                </select>
-                <ChevronIcon />
-              </div>
-            ) : (
-              <p className="form__hint">{full ? EXTRAS_LIMIT_TEXT : ALL_EXTRAS_TEXT}</p>
-            )}
-            <p className="form__hint" id={extrasHintId}>
-              {shownVariantName(variant.name) === null
-                ? 'Aufpreis je Stück.'
-                : `Aufpreis für „${variant.name}“.`}
-              <span className="visually-hidden">
-                {' '}
-                Mit den Pfeiltasten wählen, mit Enter aufnehmen.
-              </span>
-            </p>
-          </section>
+        {item.options.length > 0 || targets.some((piece) => piece.optionIds.length > 0) ? (
+          <ExtrasSection
+            // Eine Suche gilt nur für das Ziel-Stück, bei dem sie begann. Eigener Namensraum im Schlüssel: Extras
+            // und „Ohne“ stehen als Geschwister im Blatt und dürfen nicht denselben Schlüssel tragen, sonst hängt
+            // ein Stückwechsel beide doppelt ein.
+            key={`extras-${group.selected ?? 'all'}`}
+            item={item}
+            variant={variant}
+            targets={targets}
+            countsTap={tapGuard.counts}
+            onAdd={(option, rest) => {
+              if (onAddOption(option, rest)) setRemovedText(null);
+            }}
+            onRemove={(optionId, name) => {
+              // Mit dem letzten Extra, das nicht mehr auf der Karte steht, verschwindet der Abschnitt samt
+              // Fokus-Ziel.
+              const last = targets.every((piece) => piece.optionIds.every((id) => id === optionId));
+              if (item.options.length === 0 && last) pendingFocusRef.current = 'heading';
+              setRemovedText(null);
+              onRemoveOption(optionId, name);
+            }}
+          />
         ) : null}
         {item.ingredients.length > 0 || line.removedIngredientIds.length > 0 ? (
           <WithoutSection
-            // Eine angesteuerte Zutat gilt nur für dieses Stück.
-            key={group.selected ?? 'all'}
+            // Eine angesteuerte Zutat gilt nur für dieses Stück. Eigener Namensraum im Schlüssel, getrennt von den
+            // Extras (siehe dort).
+            key={`without-${group.selected ?? 'all'}`}
             item={item}
             line={line}
             serverLine={amounts?.lines.get(line.lineId)}

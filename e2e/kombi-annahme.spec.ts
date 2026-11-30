@@ -28,6 +28,7 @@ import {
   type ComboMenu,
   type Seed,
 } from './kombi-testaufbau.js';
+import { expandExtras } from './extras-liste.js';
 
 // Kombi in der Annahme im echten Browser gegen den echten Server (Prototyp annahme-bestellung, Zustände „Kombi ·
 // Vorschlag“, „gewählt“, „4 Margherita“, „Ändern · Kombi übernommen“ und „aufgelöst“; ADR 0065 Nachtrag 2026-11-19,
@@ -116,16 +117,17 @@ async function addExtras(page: Page, dish: string, extras: readonly string[]): P
     .getByRole('button', { name: new RegExp(`${escapeForRegExp(dish)}.*: Extras und Notiz$`) })
     .first()
     .click();
-  const select = page.getByRole('dialog').getByRole('combobox', { name: 'Extras' });
-  await expect(select).toBeVisible();
+  await expandExtras(page.getByRole('dialog'));
+  const extrasGroup = page.getByRole('dialog').getByRole('group', { name: 'Extras' });
+  await expect(extrasGroup).toBeVisible();
   for (const extra of extras) {
-    const value = await select
-      .locator('option', { hasText: new RegExp(`^${escapeForRegExp(extra)} · `) })
-      .getAttribute('value');
-    if (value === null) throw new Error(`Extra ${extra} nicht angeboten`);
+    const box = extrasGroup.getByRole('checkbox', {
+      name: new RegExp(`^${escapeForRegExp(extra)}`),
+    });
     const answered = page.waitForResponse((res) => isPreview(res.request()));
-    await select.selectOption(value);
+    await box.click();
     expect((await answered).status()).toBe(200);
+    await expect(box).toHaveAttribute('aria-checked', 'true');
   }
   await page.getByRole('dialog').getByRole('button', { name: 'Fertig' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
