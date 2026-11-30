@@ -10,6 +10,7 @@ import {
   type Request,
   type Response,
 } from '@playwright/test';
+import { expandExtras } from './extras-liste.js';
 
 // Positionsblatt mit Größe und Preis im echten Browser gegen den echten Server: Eine andere Größe geht
 // durch dieselbe Vorschau, Preis im Blatt und Summe im Zettel kommen neu aus deren Antwort, und bis dahin
@@ -253,6 +254,7 @@ async function twoExtrasAndSentence(page: Page, phone: string): Promise<void> {
   await extraOnlyLarge(page);
   await signIn(page, seed);
   const before = await openFunghiSheet(page, phone);
+  await expandExtras(sheet(page));
   await chooseExtra(page, 'extra Käse', amountPattern(before.total));
   await chooseExtra(page, 'Zwiebeln', amountPattern(before.total));
   await chooseExtra(page, ONLY_LARGE_EXTRA, amountPattern(before.total));
@@ -303,13 +305,11 @@ async function manySizes(page: Page): Promise<void> {
 }
 
 async function chooseExtra(page: Page, name: string, totalBefore: RegExp): Promise<void> {
-  const select = sheet(page).getByRole('combobox', { name: 'Extras' });
-  const value = await select
-    .locator('option', { hasText: new RegExp(`^${name.replace(/[()]/g, '\\$&')} · `) })
-    .getAttribute('value');
-  if (value === null) throw new Error(`Extra „${name}“ nicht angeboten`);
-  await select.selectOption(value);
-  await expect(sheet(page).getByRole('list', { name: 'Gewählte Extras' })).toContainText(name);
+  const box = sheet(page).getByRole('checkbox', {
+    name: new RegExp(`^${name.replace(/[()]/g, '\\$&')}`),
+  });
+  await box.click();
+  await expect(box).toHaveAttribute('aria-checked', 'true');
   await expect(ticket(page)).not.toContainText(totalBefore);
 }
 
@@ -394,6 +394,7 @@ test.describe('Annahme · Positionsblatt: Größe und Preis', () => {
     await onionOnlyLarge(page);
     await signIn(page, seed);
     const before = await openFunghiSheet(page, '+49 30 23125 882');
+    await expandExtras(sheet(page));
     await chooseExtra(page, 'extra Käse', amountPattern(before.total));
     await chooseExtra(page, 'Zwiebeln', amountPattern(before.total));
 
@@ -408,9 +409,11 @@ test.describe('Annahme · Positionsblatt: Größe und Preis', () => {
     const sentence = 'Größe klein. Entfernt: Zwiebeln.';
     await expect(sheet(page).getByText(sentence)).toBeVisible();
     await expect(page.getByRole('status').filter({ hasText: sentence })).toHaveCount(1);
-    const chosen = sheet(page).getByRole('list', { name: 'Gewählte Extras' });
-    await expect(chosen).toContainText('extra Käse');
-    await expect(chosen).not.toContainText('Zwiebeln');
+    await expect(sheet(page).getByRole('checkbox', { name: /^extra Käse/ })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    await expect(sheet(page).getByRole('checkbox', { name: /^Zwiebeln/ })).toHaveCount(0);
     await expect(priceLine(page)).toContainText(amountPattern(after.line));
     await expect(sizeChip(page, 'klein')).toBeFocused();
   });
@@ -630,6 +633,7 @@ test.describe('Annahme · Positionsblatt: Größe und Preis', () => {
       const plain = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
       expect.soft(plain.violations, 'Blatt mit Preis').toEqual([]);
 
+      await expandExtras(sheet(page));
       await chooseExtra(page, 'Zwiebeln', amountPattern(before.total));
       await sizeChip(page, 'klein').click();
       await expect(sheet(page).getByText('Größe klein. Entfernt: Zwiebeln.')).toBeVisible();

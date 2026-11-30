@@ -5,7 +5,9 @@
 // Arbeitsspeicher, Port nur auf 127.0.0.1) mit frisch erzeugten Zugangsdaten, die nur im Arbeitsspeicher
 // dieses Prozesses und in der Umgebung von Docker und der Prüfkette stehen. Danach wird der Container
 // immer entfernt; nach einem harten Abbruch räumt der nächste Lauf ihn ab (Besitzer-Prozess lebt nicht
-// mehr). Nicht abgedeckt: Ende-zu-Ende-Tests, Testdaten und Vorführung — sie brauchen die Umgebungsdatei.
+// mehr). Statt der ganzen Kette läuft auf Wunsch ein Skript aus THROWAWAY_SCRIPTS, etwa
+// `test:db apps/api/test/x.db.test.ts` für einzelne Datenbank-Testdateien. Nicht abgedeckt: die übrige
+// Vorführung — sie braucht die Umgebungsdatei.
 import { spawn } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -23,7 +25,7 @@ const READY_TIMEOUT_MS = 120_000;
 const invocation = invocationFromArgs(process.argv.slice(2));
 if (invocation === null) {
   process.stderr.write(
-    `Erlaubt ist nur eines von: ${THROWAWAY_SCRIPTS.join(', ')}; nach test:e2e dürfen Spec-Dateien unter e2e/ folgen.\n`,
+    `Erlaubt ist nur eines von: ${THROWAWAY_SCRIPTS.join(', ')}; nach test:e2e dürfen Spec-Dateien unter e2e/ folgen, nach test:db .db.test.ts-Dateien unter apps/ oder packages/.\n`,
   );
   process.exit(2);
 }

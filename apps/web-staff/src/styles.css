@@ -1437,6 +1437,61 @@ html {
 .pos__price > span:first-child {
   flex: none;
 }
+/* Extras im Positionsblatt (Prototyp annahme-bestellung): zu ein Knopf im Aussehen der Auswahlliste von „Ohne“.
+   Eine lange Wahl endet sichtbar mit Auslassung; Vorleser hören den vollen Text. */
+.pos-extra-toggle {
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Aufgeklappt ist das Feld selbst die Suche: gleiche Höhe und gleicher Rahmen wie zu, die Lupe links, rechts der
+   Pfeil-Knopf zum Zuklappen (Pfeil nach oben) und bei einem Suchtext davor „Suche leeren“. Der Text läuft nie
+   unter die Knöpfe. */
+.pos-extra-field > .icon {
+  position: absolute;
+  top: 50%;
+  left: var(--space-4);
+  transform: translateY(-50%);
+  color: var(--color-ink-2);
+  pointer-events: none;
+}
+.pos-extra-search {
+  padding-left: var(--space-7);
+  padding-right: calc(var(--target-compact) + var(--space-2));
+  appearance: none;
+}
+.pos-extra-search--clear {
+  padding-right: calc(2 * var(--target-compact) + var(--space-2));
+}
+.pos-extra-search::-webkit-search-cancel-button {
+  appearance: none;
+}
+.pos-extra-acts {
+  position: absolute;
+  top: 50%;
+  right: var(--space-1);
+  display: flex;
+  transform: translateY(-50%);
+}
+.pos-extra-act {
+  width: var(--target-compact);
+  min-height: var(--target-compact);
+  padding: 0;
+  background: transparent;
+}
+.pos-extra-act:hover {
+  background: var(--color-surface-2);
+}
+.pos-extra-close .icon {
+  transform: rotate(-90deg);
+}
+/* Nur offen als Raster: `display` hebt sonst das Verbergen über `hidden` auf. Abstände wie im Abschnitt. */
+.pos-extra-body:not([hidden]) {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
 /* Die Preiszeile steht im festen Bereich des Positionsblatts: Ein Feld, das in Sicht rollt, landet über
    Knöpfen und Preiszeile samt ihrem zweizeiligen Stand ohne Verbindung, und die Notiz behält darunter
    Fokus-Umriss und Zähler im Bild. */

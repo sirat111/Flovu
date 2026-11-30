@@ -727,3 +727,63 @@
     border: 1px solid CanvasText;
   }
 }
+
+/* Extras im Positionsblatt: Knopf im Aussehen der Auswahlliste, klappt die Kästchen-Liste auf. */
+.pos-extra-toggle {
+  width: 100%;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Aufgeklappt ist das Feld selbst die Suche: gleiche Höhe und gleicher Rahmen wie zu, Lupe links, rechts der
+   Pfeil-Knopf zum Zuklappen und bei einem Suchtext davor „Suche leeren“. Der Text läuft nie unter die Knöpfe. */
+.pos-extra-field > .field__chevron,
+.pos-extra-toggle[hidden],
+.pos-extra-open[hidden] {
+  display: none;
+}
+.pos-extra-open > .icon {
+  position: absolute;
+  top: 50%;
+  left: var(--space-4);
+  transform: translateY(-50%);
+  color: var(--color-ink-2);
+  pointer-events: none;
+}
+.pos-extra-search {
+  padding-left: var(--space-7);
+  padding-right: calc(var(--target-compact) + var(--space-2));
+  appearance: none;
+}
+.pos-extra-search--clear {
+  padding-right: calc(2 * var(--target-compact) + var(--space-2));
+}
+.pos-extra-search::-webkit-search-cancel-button {
+  appearance: none;
+}
+.pos-extra-acts {
+  position: absolute;
+  top: 50%;
+  right: var(--space-1);
+  display: flex;
+  transform: translateY(-50%);
+}
+.pos-extra-act {
+  width: var(--target-compact);
+  min-height: var(--target-compact);
+  padding: 0;
+  background: transparent;
+}
+.pos-extra-act[hidden] {
+  display: none;
+}
+.pos-extra-act:hover {
+  background: var(--color-surface-2);
+}
+.pos-extra-close .icon {
+  transform: rotate(-90deg);
+}
+#pos-extra-body {
+  margin-top: var(--space-3);
+}

@@ -20,6 +20,7 @@ import { newDraftId } from './new-order/order-draft';
 import { useDraftsStore } from './new-order/use-drafts-store';
 import { historySettled } from '../test/history-settle';
 import { LINE_WITHOUT_REMOVALS } from './new-order/preview-fixtures.test-support';
+import { expandExtras } from './new-order/extras-list.test-support';
 
 // Zurück-Taste und Zurück-Geste des Tablets (`popstate`) auf „Neue Bestellung“, mit dem echten Verlauf
 // von jsdom (`history.back()`): Jedes offene Blatt — Positionsblatt, Rückfrage „Trotzdem anlegen“,
@@ -54,6 +55,8 @@ const ITEM_ID = '0c9c0c9c-0c9c-4c9c-8c9c-000000000023';
 const VARIANT_ID = '0c9c0c9c-0c9c-4c9c-8c9c-000000002302';
 const CHEESE_ID = '0c9c0c9c-0c9c-4c9c-8c9c-0000000000c1';
 const CHEESE_NAME = 'Extra Käse (erfunden)';
+// Das Kästchen des Extras im Positionsblatt: Name, danach der Aufpreis.
+const CHEESE_BOX = /^Extra Käse \(erfunden\)/;
 
 const PHONE = '+49 30 23125 851';
 const NOTE = 'gut durchgebacken (erfunden)';
@@ -639,9 +642,8 @@ describe('Shell: Zurück bei offenem Positionsblatt', () => {
     renderShell();
     await startPickup();
     const sheet = await openPositionSheet();
-    fireEvent.change(within(sheet).getByRole('combobox', { name: 'Extras' }), {
-      target: { value: CHEESE_ID },
-    });
+    expandExtras(sheet);
+    fireEvent.click(within(sheet).getByRole('checkbox', { name: CHEESE_BOX }));
     await waitFor(() => expect(positionTexts().join(' ')).toContain(`+ ${CHEESE_NAME}`));
     const positionsBefore = positionTexts();
 
@@ -700,9 +702,8 @@ describe('Shell: Zurück bei offenem Positionsblatt', () => {
     renderShell();
     await startPickup();
     const first = await openPositionSheet();
-    fireEvent.change(within(first).getByRole('combobox', { name: 'Extras' }), {
-      target: { value: CHEESE_ID },
-    });
+    expandExtras(first);
+    fireEvent.click(within(first).getByRole('checkbox', { name: CHEESE_BOX }));
     fireEvent.change(within(first).getByRole('textbox', { name: /^Notiz/ }), {
       target: { value: NOTE },
     });

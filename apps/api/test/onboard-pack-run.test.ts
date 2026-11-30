@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { ImportSheetSchema } from '@fluvo/schemas';
 import { readCustomerFolderStream } from '../ops/customer-folder-stream.js';
 import {
@@ -456,10 +456,10 @@ describe('onboard:pack and onboard --stdin round trip', () => {
 // statt an einer unbehandelten Ausnahme zu enden, deren Ausgang vom Zufall abhinge.
 describe('pnpm onboard:pack when stdout breaks off', () => {
   const root = fileURLToPath(new URL('../../..', import.meta.url));
-
-  // Der Test startet einen eigenen Prozess, und dessen Start kostet reine Rechenzeit: Läuft die ganze Prüfkette
-  // daneben, dauert er ein Vielfaches. Die Grenze meldet weiterhin einen Packer, der gar nicht endet.
-  const STARTS_OWN_PROCESS_MS = 90_000;
+  // Der Kindprozess lädt über den TypeScript-Lader einige hundert Module aus den Quellen, bevor er schreibt. Allein
+  // dauert das rund zwei Sekunden, neben den übrigen Tests ein Vielfaches davon; die allgemeine Grenze von 20 s
+  // reichte unter voller Last nicht. Endet der Kindprozess gar nicht, wird der Test an dieser Grenze rot.
+  const CHILD_RUN_TIMEOUT_MS = 60_000;
 
   it(
     'ends with 1 and its own message when the reader of the pipe is gone',
@@ -475,6 +475,10 @@ describe('pnpm onboard:pack when stdout breaks off', () => {
         ],
         { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] },
       );
+      // Ein hängender Kindprozess soll den Lauf nicht überdauern, wenn der Test an der Grenze scheitert.
+      onTestFinished(() => {
+        if (child.exitCode === null && child.signalCode === null) child.kill();
+      });
       // Wie ein ssh, das vor dem Packer endet: Die Leitung hat keinen Leser mehr.
       child.stdout.destroy();
       const errs: Buffer[] = [];
@@ -489,6 +493,6 @@ describe('pnpm onboard:pack when stdout breaks off', () => {
       expect(text).toMatch(/Die Zeile kam nicht vollständig auf stdout an/);
       expect(text).not.toMatch(/Unhandled|at \w+ \(/);
     },
-    STARTS_OWN_PROCESS_MS,
+    CHILD_RUN_TIMEOUT_MS,
   );
 });

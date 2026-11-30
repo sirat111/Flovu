@@ -17,6 +17,7 @@ import {
   type OrderDraft,
 } from './order-draft';
 import { itemTotalsFor } from './preview-fixtures.test-support';
+import { expandExtras } from './extras-list.test-support';
 
 // Baustein „Ohne“ im Positionsblatt (Prototyp annahme-bestellung, ADR 0049): Zutaten als Auswahlliste zwischen
 // Extras und Notiz, Gewähltes darunter zum Zurücknehmen. Am Zettel steht „− Champignons, + Zwiebeln“. Beträge
@@ -235,6 +236,10 @@ function sheet(): HTMLElement {
   return screen.getByRole('dialog');
 }
 
+function escape(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 function positionButton(): HTMLElement {
   return within(ticket()).getByRole('button', { name: /: Extras und Notiz$/ });
 }
@@ -402,9 +407,10 @@ describe('Positionsblatt: Baustein „Ohne“', () => {
     await advance();
     await advance(DELAY_MS);
     await openSheet();
-    fireEvent.change(within(sheet()).getByRole('combobox', { name: 'Extras' }), {
-      target: { value: ONION },
-    });
+    expandExtras(sheet());
+    fireEvent.click(
+      within(sheet()).getByRole('checkbox', { name: new RegExp(`^${escape(ONION_NAME)}`) }),
+    );
     await advance();
     await advance(DELAY_MS);
     await chooseWithout(MUSHROOMS);
@@ -484,7 +490,7 @@ describe('Positionsblatt: Baustein „Ohne“', () => {
     expect(within(removedList()).getByText(`− ${SAUCE_NAME}`)).toBeDefined();
   });
 
-  it('nennt Vorlesern die Bedienung der Liste wie bei den Extras', async () => {
+  it('nennt Vorlesern die Bedienung der Liste', async () => {
     render(<DraftHolder api={fakeApi().api} initialDraft={funghi()} />);
     await advance();
     await openSheet();
@@ -691,6 +697,28 @@ describe('Zutat, die der Inhaber inzwischen entfernt hat', () => {
     await advance(DELAY_MS);
 
     expect(ticket().textContent).not.toContain('nicht mehr auf der Karte');
+  });
+});
+
+describe('Positionsblatt: Stückwechsel mit Extras und „Ohne“', () => {
+  // Extras und „Ohne“ stehen beide im Blatt und hängen sich beim Stückwechsel neu ein. Beide dürfen danach
+  // nur je einmal da stehen; sonst griffe ein Tipp ins Leere (zwei gleiche Kästchen).
+  it('zeigt die Extras nach dem Wechsel auf ein anderes Stück nur einmal', async () => {
+    const twoPieces = ok(changeQuantity(funghi(), 'p1', 1));
+    render(<DraftHolder api={fakeApi().api} initialDraft={twoPieces} />);
+    await advance();
+    await openSheet();
+    expandExtras(sheet());
+
+    fireEvent.click(
+      within(sheet()).getByRole('checkbox', { name: new RegExp(`^${escape(ONION_NAME)}`) }),
+    );
+    await advance();
+    fireEvent.click(within(sheet()).getByRole('button', { name: /^Stück 2:/ }));
+    await advance();
+
+    expect(within(sheet()).getAllByRole('region', { name: 'Extras' })).toHaveLength(1);
+    expect(within(sheet()).getAllByRole('region', { name: 'Ohne' })).toHaveLength(1);
   });
 });
 

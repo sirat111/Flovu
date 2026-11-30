@@ -9,6 +9,7 @@ import {
   type Page,
   type Response,
 } from '@playwright/test';
+import { collapseExtras, expandExtras, extrasSearch, extrasToggle } from './extras-liste.js';
 
 // „Neue Bestellung“ mit vergrößerter Anzeige und im Kontrastmodus: Alles bleibt lesbar und erreichbar,
 // kein Betrag, kein Merkmal und kein Fokus verschwindet.
@@ -627,16 +628,15 @@ async function deliveryWithActiveSuggestion(page: Page): Promise<void> {
   await expect(streetOptions(page).first()).toHaveAttribute('aria-selected', 'true');
 }
 
-// Offenes Blatt der ersten Position mit gewähltem Extra.
+// Offenes Blatt der ersten Position mit gewähltem Extra, die Liste der Extras aufgeklappt.
 async function openPositionSheetWithExtra(page: Page): Promise<Locator> {
   await positionButton(page).click();
   const sheet = page.getByRole('dialog');
   await expect(sheet).toBeVisible();
-  const select = sheet.getByRole('combobox', { name: 'Extras' });
-  const value = await select.locator('option:not([disabled])').nth(1).getAttribute('value');
-  if (value === null) throw new Error('kein Extra angeboten');
-  await select.selectOption(value);
-  await expect(sheet.getByRole('button', { name: /entfernen$/ }).first()).toBeVisible();
+  await expandExtras(sheet);
+  const box = sheet.getByRole('group', { name: 'Extras' }).getByRole('checkbox').first();
+  await box.click();
+  await expect(box).toHaveAttribute('aria-checked', 'true');
   return sheet;
 }
 
@@ -799,13 +799,20 @@ for (const colorScheme of COLOR_SCHEMES) {
       const sheet = await openPositionSheetWithExtra(page);
 
       expect(borderShows(await paintOf(sheet), 'left'), 'Rand zur Seite').toBe(true);
-      await expectAllSidesFramed(sheet.getByRole('combobox', { name: 'Extras' }), 'Extras');
+      // Aufgeklappt ist das Feld der Extras das Suchfeld: umrandet, mit sichtbarem Fokus-Umriss.
+      await expectAllSidesFramed(extrasSearch(sheet), 'Extra suchen');
+      await extrasSearch(sheet).focus();
+      await expectFocusRing(extrasSearch(sheet), 'Extra suchen');
       await expectAllSidesFramed(sheet.getByRole('textbox', { name: /^Notiz/ }), 'Notiz');
       await expectAllSidesFramed(sheet.getByRole('button', { name: 'Fertig' }), 'Fertig');
-      await expectAllSidesFramed(
-        sheet.getByRole('button', { name: /entfernen$/ }).first(),
-        'Extra entfernen',
-      );
+      // Das Kästchen trägt seinen Rand, auch ohne Farben; der Haken darin zeigt „gewählt“.
+      const chosen = sheet.getByRole('checkbox', { checked: true }).first();
+      await expectAllSidesFramed(chosen.locator('.check__box'), 'Kästchen des gewählten Extras');
+      await expect(chosen.locator('.check__box svg')).toBeVisible();
+
+      // Zu: der Knopf mit der Wahl im selben Rahmen.
+      await collapseExtras(sheet);
+      await expectAllSidesFramed(extrasToggle(sheet), 'Extras');
     });
 
     test('Fokus-Umriss sichtbar und nicht angeschnitten: Summen-Knopf und Felder von Zettel und Suche', async ({
@@ -903,8 +910,11 @@ for (const colorScheme of COLOR_SCHEMES) {
       await expect(priceSheet(page)).toHaveCount(0);
 
       const sheet = await openPositionSheetWithExtra(page);
-      await softExpectNoAxeViolationsForcedColors(page, 'Positionsblatt');
-      await softExpectTextsReadable(sheet, 'Positionsblatt');
+      await softExpectNoAxeViolationsForcedColors(page, 'Positionsblatt, Extras aufgeklappt');
+      await softExpectTextsReadable(sheet, 'Positionsblatt, Extras aufgeklappt');
+      await collapseExtras(sheet);
+      await softExpectNoAxeViolationsForcedColors(page, 'Positionsblatt, Extras zugeklappt');
+      await softExpectTextsReadable(sheet, 'Positionsblatt, Extras zugeklappt');
       await sheet.getByRole('button', { name: 'Fertig' }).click();
       await expect(sheet).toBeHidden();
 

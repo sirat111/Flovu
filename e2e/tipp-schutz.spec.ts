@@ -1,6 +1,7 @@
 import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { devices, expect, test, type Locator, type Page, type Response } from '@playwright/test';
+import { extrasCollapse, extrasToggle } from './extras-liste.js';
 
 // Tipp-Schutz auf einem Tablet mit Touchscreen (Galaxy Tab S4, Chromium): Vorschlagskasten, Schleier
 // und Blatt tragen `touch-action: manipulation` (keine Doppeltipp-Lupe, keine Klickverzögerung). Ein
@@ -269,7 +270,15 @@ test.describe('Annahme · Tipp-Schutz auf dem Tablet', () => {
       [x, y],
     );
     expect(['scrim', 'Fertig', 'Position entfernen']).toContain(hit);
-    await expect(sheet.getByRole('list', { name: 'Gewählte Extras' })).toHaveCount(0);
+    // Kein Extra gewählt: Der zugeklappte Knopf nennt jede Wahl; aufgeklappt ist kein Kästchen angehakt.
+    const toggle = extrasToggle(sheet);
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(toggle).toHaveText('+ Extra hinzufügen');
+    await toggle.focus();
+    await page.keyboard.press('Enter');
+    await expect(extrasCollapse(sheet)).toHaveAttribute('aria-expanded', 'true');
+    await expect(sheet.getByRole('checkbox').first()).toBeVisible();
+    await expect(sheet.getByRole('checkbox', { checked: true })).toHaveCount(0);
     await expect(positions).toContainText(`23 ${FUNGHI}, groß`);
   });
 

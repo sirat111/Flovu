@@ -10,6 +10,7 @@ import {
   type Page,
   type Response,
 } from '@playwright/test';
+import { expandExtras } from './extras-liste.js';
 
 // „Ohne“ im echten Browser gegen den echten Server (ADR 0049): „23 klein ohne Champignons, dafür Zwiebeln“ kostet
 // keinen Aufschlag, die Summe kommt vom Server, nach dem Anlegen steht es im Detailblatt und im Verlauf, und Ändern
@@ -127,14 +128,12 @@ async function openFunghi(page: Page, size: 'klein' | 'groß'): Promise<void> {
   await expect(sheet(page)).toBeVisible();
 }
 
+// Nach dem Öffnen und nach jedem Stückwechsel sind die Extras zu: erst aufklappen, dann anhaken.
 async function chooseExtra(page: Page, name: string): Promise<void> {
-  const select = sheet(page).getByRole('combobox', { name: 'Extras' });
-  const value = await select
-    .locator('option', { hasText: new RegExp(`^${name} · `) })
-    .getAttribute('value');
-  if (value === null) throw new Error(`Extra „${name}“ nicht angeboten`);
-  await select.selectOption(value);
-  await expect(sheet(page).getByRole('list', { name: 'Gewählte Extras' })).toContainText(name);
+  await expandExtras(sheet(page));
+  const box = sheet(page).getByRole('checkbox', { name: new RegExp(`^${name}`) });
+  await box.click();
+  await expect(box).toHaveAttribute('aria-checked', 'true');
 }
 
 async function chooseWithout(page: Page, name: string): Promise<void> {

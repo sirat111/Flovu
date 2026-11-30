@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expandExtras } from './extras-liste.js';
 
 // Zutaten und Ausgleich im echten Browser gegen den echten Server (ADR 0049 Punkt 8, ADR 0050): Der Inhaber legt
 // bei der Pizza eine Zutat an und setzt den Ausgleich, die Annahme wählt „ohne …, dafür …“, und die Summe vom
@@ -156,12 +157,10 @@ test.describe('Inhaberbereich: Zutaten und Ausgleich', () => {
     await expect(ticket.getByText('Summe', { exact: true })).toBeVisible();
     await ticket.getByRole('button', { name: /: Extras und Notiz$/ }).click();
 
-    const extras = sheet(page).getByRole('combobox', { name: 'Extras' });
-    const extra = await extras
-      .locator('option', { hasText: new RegExp(`^${ONION} · `) })
-      .getAttribute('value');
-    if (extra === null) throw new Error(`Extra ${ONION} nicht angeboten`);
-    await extras.selectOption(extra);
+    await expandExtras(sheet(page));
+    const extra = sheet(page).getByRole('checkbox', { name: new RegExp(`^${ONION}`) });
+    await extra.click();
+    await expect(extra).toHaveAttribute('aria-checked', 'true');
     const without = sheet(page).getByRole('combobox', { name: 'Ohne' });
     const removal = await without
       .locator('option', { hasText: new RegExp(`^− ${ingredient}`) })
