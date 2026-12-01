@@ -35,7 +35,7 @@ function isNamedZoneWithoutAlias(timeZone: string): boolean {
   return canonicalTimeZone(timeZone).toLowerCase() === timeZone.toLowerCase();
 }
 
-const TimeZoneSchema = z
+export const TimeZoneSchema = z
   .string()
   .min(1)
   .refine(isValidTimeZone, 'timezone must be a valid IANA time zone');

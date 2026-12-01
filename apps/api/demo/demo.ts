@@ -31,6 +31,7 @@ import { demoManualTotal } from './demo-manual-total.js';
 import { demoOrdering } from './demo-ordering.js';
 import { demoMenu } from './demo-menu.js';
 import { demoOffers } from './demo-offers.js';
+import { demoVoiceChecks } from './demo-voice-checks.js';
 import {
   assertLocalTestDatabase,
   connectOrFail,
@@ -1558,6 +1559,7 @@ async function main(): Promise<void> {
     await demoAmendFrozen(migrator, { print, heading, check, expectStatus });
     await demoErrorReport(migrator, { print, heading, check, expectStatus });
     await demoOffers(migrator, { print, heading, check, expectStatus });
+    await demoVoiceChecks(migrator, { print, heading, check, expectStatus });
 
     print(`\n${'='.repeat(78)}\nAlle Schritte wie erwartet.`);
   } finally {

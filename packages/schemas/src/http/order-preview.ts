@@ -59,13 +59,13 @@ const QuoteRequestedTime = RequestedTimeDraftSchema.optional();
 // hat immer eine Sitzung einer Person. Ein kuenftiger Voice-Weg bekommt eine eigene Eingangsform ohne
 // das Feld. Bei Lieferung darf die Adresse fehlen, solange kein Ort gewaehlt ist (ADR 0040, Nachtrag
 // 2026-11-03); `null` ist kein Ort. Anlegen verlangt sie weiter, die volle Eingabe bleibt zuweisbar.
-const QuotePickupDraftSchema = CreateOrderPickupInputSchema.pick(QUOTE_FIELDS)
+export const QuotePickupDraftSchema = CreateOrderPickupInputSchema.pick(QUOTE_FIELDS)
   .extend({ items: QuoteItemsSchema, requested_time: QuoteRequestedTime })
   .strict();
-const QuoteTakeawayDraftSchema = CreateOrderTakeawayInputSchema.pick(QUOTE_FIELDS)
+export const QuoteTakeawayDraftSchema = CreateOrderTakeawayInputSchema.pick(QUOTE_FIELDS)
   .extend({ items: QuoteItemsSchema, requested_time: QuoteRequestedTime })
   .strict();
-const QuoteDeliveryDraftSchema = CreateOrderDeliveryInputSchema.pick(QUOTE_FIELDS)
+export const QuoteDeliveryDraftSchema = CreateOrderDeliveryInputSchema.pick(QUOTE_FIELDS)
   .extend({
     items: QuoteItemsSchema,
     delivery_address: QuoteAddressSchema.optional(),

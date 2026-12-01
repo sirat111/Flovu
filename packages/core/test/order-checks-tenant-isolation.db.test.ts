@@ -1,0 +1,207 @@
+import {
+  checkDeliveryAddress,
+  checkMenuItem,
+  checkOpeningState,
+  checkOrderQuote,
+  findKnownCustomer,
+} from '@fluvo/core';
+import { withTenant } from '@fluvo/db';
+import { importStreets } from '@fluvo/db/maintenance';
+import {
+  buildStreetCsv,
+  closeQuietly,
+  connectMigrator,
+  runAsTenant,
+  seedAlwaysOpen,
+  seedDeliveryZone,
+  seedMenuTree,
+  seedOrderableItem,
+  seedTenant,
+  type DbClient,
+  type OrderableItem,
+} from '@fluvo/db/testing';
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { TUESDAY_NOON_BERLIN } from './helpers/clock.js';
+
+// Mandantentrennung der Pruef-Funktionen: Restaurant B findet nie Artikel, Zone, Strasse oder Kunde von Restaurant A,
+// auch nicht mit dessen IDs. Gelesen wird ueber `withTenant` als `fluvo_app` unter RLS. Erfundene Daten.
+
+const NOW = TUESDAY_NOON_BERLIN;
+const CTX = { now: NOW, callerPhone: null } as const;
+const PHONE_A = '+49 30 23125 051';
+const POSTAL_A = '99191';
+const POSTAL_B = '99192';
+const STREET_A = 'Mandantengasse (erfunden)';
+// Liegt bei A in zwei Orten: ohne PLZ fragt die Pruefung nach dem Ortsteil.
+const STREET_TWO_PLACES = 'Zweiortweg (erfunden)';
+const POSTAL_A2 = '99193';
+
+let migrator: DbClient;
+let a: string;
+let b: string;
+// Ein zweites Restaurant B, rund um die Uhr geoeffnet: Sonst urteilte die Rechnung schon `closed`, bevor sie die
+// Position sucht. B selbst bleibt ohne Zeiten, das braucht der Oeffnungsfall.
+let bOpen: string;
+let itemBOpen: OrderableItem;
+let itemA: OrderableItem;
+let customerA: string;
+
+beforeAll(async () => {
+  migrator = await connectMigrator();
+  await importStreets(
+    migrator,
+    buildStreetCsv([
+      { street: STREET_A, district: 'Viertel A (erfunden)', postalCode: POSTAL_A },
+      { street: STREET_TWO_PLACES, district: 'Viertel A (erfunden)', postalCode: POSTAL_A },
+      { street: STREET_TWO_PLACES, district: 'Viertel A2 (erfunden)', postalCode: POSTAL_A2 },
+    ]),
+  );
+
+  a = (await seedTenant(migrator, { name: 'Restaurant A Prüfung (erfunden)' })).id;
+  b = (await seedTenant(migrator, { name: 'Restaurant B Prüfung (erfunden)' })).id;
+  // A ist rund um die Uhr geoeffnet, B pflegt keine Zeiten.
+  await seedAlwaysOpen(migrator, a);
+
+  const treeA = await seedMenuTree(migrator, a);
+  itemA = await seedOrderableItem(migrator, a, treeA.categoryId, {
+    name: 'Pizza Mandant A',
+    priceCents: 950,
+  });
+  const treeB = await seedMenuTree(migrator, b);
+  await seedOrderableItem(migrator, b, treeB.categoryId, { name: 'Pasta Mandant B' });
+  bOpen = (await seedTenant(migrator, { name: 'Restaurant B Prüfung geöffnet (erfunden)' })).id;
+  await seedAlwaysOpen(migrator, bOpen);
+  const treeBOpen = await seedMenuTree(migrator, bOpen);
+  itemBOpen = await seedOrderableItem(migrator, bOpen, treeBOpen.categoryId, {
+    name: 'Pasta Mandant B',
+  });
+
+  await seedDeliveryZone(migrator, a, { name: 'Viertel A (erfunden)', postalCode: POSTAL_A });
+  await seedDeliveryZone(migrator, a, { name: 'Viertel A2 (erfunden)', postalCode: POSTAL_A2 });
+  await seedDeliveryZone(migrator, b, { name: 'Viertel B (erfunden)', postalCode: POSTAL_B });
+
+  customerA = randomUUID();
+  await runAsTenant(migrator, a, async () => {
+    await migrator.query(
+      `insert into customers
+         (id, tenant_id, phone_display, phone_key, name, street, house_number, postal_code,
+          city_district, floor, consent_logged_at, last_order_at)
+       values ($1, $2, $3, '493023125051', 'Testkunde bei A (erfunden)', $4, '51Z', $5,
+               null, null, now(), now())`,
+      [customerA, a, PHONE_A, STREET_A, POSTAL_A],
+    );
+  });
+});
+
+afterAll(async () => {
+  await closeQuietly(migrator);
+});
+
+describe('order checks between two restaurants', () => {
+  it('checkMenuItem: B never finds an item of A', async () => {
+    const forA = await withTenant(a, (tx) => checkMenuItem(tx, { query: 'Pizza Mandant A' }, CTX));
+    const forB = await withTenant(b, (tx) => checkMenuItem(tx, { query: 'Pizza Mandant A' }, CTX));
+    expect(forA).toMatchObject({ outcome: 'found', item_id: itemA.itemId, price_cents: 950 });
+    expect(forB).toEqual({ outcome: 'not_found', next_step: 'offer_alternative' });
+    const byIdForB = await withTenant(b, (tx) =>
+      checkMenuItem(tx, { item_id: itemA.itemId, variant_id: itemA.variantId }, CTX),
+    );
+    expect(byIdForB).toEqual({ outcome: 'not_found', next_step: 'offer_alternative' });
+  });
+
+  it('checkOrderQuote: an item ID of A is not found for B while B is open', async () => {
+    const args = {
+      order_type: 'pickup',
+      items: [{ item_id: itemA.itemId, variant_id: itemA.variantId, quantity: 1 }],
+    } as const;
+    const forA = await withTenant(a, (tx) => checkOrderQuote(tx, args, CTX));
+    const forB = await withTenant(bOpen, (tx) => checkOrderQuote(tx, args, CTX));
+    expect(forA).toMatchObject({ outcome: 'ok', total_cents: 950 });
+    expect(forB).toEqual({
+      outcome: 'item_rejected',
+      next_step: 'offer_alternative',
+      error: 'not_found',
+      item_index: 0,
+    });
+  });
+
+  it('own item of B with a size ID of A: both checks hand over to a person', async () => {
+    const mixed = { item_id: itemBOpen.itemId, variant_id: itemA.variantId };
+    const item = await withTenant(bOpen, (tx) => checkMenuItem(tx, mixed, CTX));
+    const quote = await withTenant(bOpen, (tx) =>
+      checkOrderQuote(tx, { order_type: 'pickup', items: [{ ...mixed, quantity: 1 }] }, CTX),
+    );
+    expect(item).toEqual({ outcome: 'part_not_on_item', next_step: 'hand_to_human' });
+    expect(quote).toEqual({
+      outcome: 'part_not_on_item',
+      next_step: 'hand_to_human',
+      item_index: 0,
+    });
+  });
+
+  it('checkDeliveryAddress: B never finds a zone or a street of A', async () => {
+    const byPostalA = await withTenant(a, (tx) =>
+      checkDeliveryAddress(tx, { postal_code: POSTAL_A }),
+    );
+    const byPostalB = await withTenant(b, (tx) =>
+      checkDeliveryAddress(tx, { postal_code: POSTAL_A }),
+    );
+    const byStreetA = await withTenant(a, (tx) => checkDeliveryAddress(tx, { street: STREET_A }));
+    const byStreetB = await withTenant(b, (tx) => checkDeliveryAddress(tx, { street: STREET_A }));
+    expect(byPostalA).toMatchObject({ outcome: 'in_area', zone_name: 'Viertel A (erfunden)' });
+    expect(byStreetA).toMatchObject({ outcome: 'in_area', postal_code: POSTAL_A });
+    expect(byPostalB).toEqual({ outcome: 'outside_area', next_step: 'offer_alternative' });
+    expect(byStreetB).toEqual({ outcome: 'street_not_found', next_step: 'ask_postal_code' });
+  });
+
+  it('checkDeliveryAddress: B never sees the places of A for a street without postal code', async () => {
+    const forA = await withTenant(a, (tx) =>
+      checkDeliveryAddress(tx, { street: STREET_TWO_PLACES }),
+    );
+    const forB = await withTenant(b, (tx) =>
+      checkDeliveryAddress(tx, { street: STREET_TWO_PLACES }),
+    );
+    expect(forA).toMatchObject({ outcome: 'ambiguous', next_step: 'ask_district' });
+    expect(forB).toEqual({ outcome: 'street_not_found', next_step: 'ask_postal_code' });
+  });
+
+  it('checkOrderQuote: B never delivers into a zone of A while B is open', async () => {
+    const forB = await withTenant(bOpen, (tx) =>
+      checkOrderQuote(
+        tx,
+        {
+          order_type: 'delivery',
+          items: [{ item_id: itemA.itemId, variant_id: itemA.variantId, quantity: 1 }],
+          delivery_address: { postal_code: POSTAL_A },
+        },
+        CTX,
+      ),
+    );
+    expect(forB).toEqual({ outcome: 'outside_area', next_step: 'offer_alternative' });
+  });
+
+  it('checkOpeningState: each restaurant reads only its own hours', async () => {
+    expect(await withTenant(a, (tx) => checkOpeningState(tx, CTX))).toMatchObject({
+      outcome: 'open',
+    });
+    expect(await withTenant(b, (tx) => checkOpeningState(tx, CTX))).toEqual({
+      outcome: 'closed',
+      next_step: 'inform_closed',
+      reopens_at: null,
+      timezone: 'Europe/Berlin',
+    });
+  });
+
+  it('findKnownCustomer: B never finds a customer of A by the same number', async () => {
+    const ctx = { callerPhone: PHONE_A };
+    expect(await withTenant(a, (tx) => findKnownCustomer(tx, ctx))).toMatchObject({
+      outcome: 'found',
+      customer_id: customerA,
+    });
+    expect(await withTenant(b, (tx) => findKnownCustomer(tx, ctx))).toEqual({
+      outcome: 'not_found',
+      next_step: 'proceed',
+    });
+  });
+});

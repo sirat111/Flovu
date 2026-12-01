@@ -1,0 +1,356 @@
+import {
+  speakAddressCheck,
+  speakCustomerCheck,
+  speakMenuItemCheck,
+  speakOpeningCheck,
+  speakOrderQuoteCheck,
+} from '@fluvo/module-voice';
+import {
+  MAX_SPOKEN_LENGTH,
+  type AddressCheck,
+  type MenuItemCheck,
+  type OpeningCheck,
+  type KnownCustomerCheck,
+  type OrderQuoteCheck,
+} from '@fluvo/schemas';
+import { describe, expect, it } from 'vitest';
+
+// Sprechtexte fuer die KI am Telefon: je Ergebnis-Variante ein kurzer deutscher Satz. Euro im deutschen Format,
+// Uhrzeiten in der Zeitzone des Restaurants, nie eine ID oder Rufnummer, und kein Betrag wird gerechnet: Der Satz
+// nennt nur, was im Ergebnis steht. Erfundene Werte.
+
+const ITEM = '11111111-1111-4111-8111-111111111111';
+const VARIANT = '22222222-2222-4222-8222-222222222222';
+const OTHER_VARIANT = '33333333-3333-4333-8333-333333333333';
+const ZONE = '44444444-4444-4444-8444-444444444444';
+const CUSTOMER = '55555555-5555-4555-8555-555555555555';
+const GROUP = '66666666-6666-4666-8666-666666666666';
+const CHOICE = '77777777-7777-4777-8777-777777777777';
+
+// Je Ergebnis-Variante genau ein Beispiel, mit ihrer eigenen Form.
+type ByOutcome<T extends { readonly outcome: string }> = {
+  readonly [K in T['outcome']]: Extract<T, { readonly outcome: K }>;
+};
+
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+const PHONE_LIKE = /\+?\d[\d ]{7,}\d/;
+
+function expectSpeakable(text: string, label: string): void {
+  expect(text.trim().length, label).toBeGreaterThan(0);
+  expect(text.length, label).toBeLessThanOrEqual(MAX_SPOKEN_LENGTH);
+  expect(text, label).not.toMatch(UUID);
+  expect(text, label).not.toMatch(PHONE_LIKE);
+  expect(text, label).not.toMatch(/undefined|null|NaN|\[object/);
+}
+
+const MENU = {
+  found: {
+    outcome: 'found',
+    next_step: 'proceed',
+    item_id: ITEM,
+    variant_id: VARIANT,
+    item_name: 'Pizza Margherita',
+    variant_name: 'groß (32 cm)',
+    price_cents: 950,
+  },
+  ambiguous: {
+    outcome: 'ambiguous',
+    next_step: 'ask_which_item',
+    candidates: [
+      { item_id: ITEM, name: 'Pizza Margherita' },
+      { item_id: VARIANT, name: 'Pizza Margherita Spezial' },
+    ],
+  },
+  not_found: { outcome: 'not_found', next_step: 'offer_alternative' },
+  indistinguishable: { outcome: 'indistinguishable', next_step: 'hand_to_human' },
+  part_not_on_item: { outcome: 'part_not_on_item', next_step: 'hand_to_human' },
+  unavailable: {
+    outcome: 'unavailable',
+    next_step: 'offer_alternative',
+    item_id: ITEM,
+    item_name: 'Pizza Funghi',
+  },
+  size_unknown: {
+    outcome: 'size_unknown',
+    next_step: 'ask_size',
+    item_id: ITEM,
+    item_name: 'Pizza Margherita',
+    sizes: [
+      { variant_id: VARIANT, name: 'klein (26 cm)' },
+      { variant_id: OTHER_VARIANT, name: 'groß (32 cm)' },
+    ],
+  },
+  choice_needed: {
+    outcome: 'choice_needed',
+    next_step: 'ask_choice',
+    item_id: ITEM,
+    variant_id: VARIANT,
+    item_name: 'Pasta nach Wahl',
+    groups: [
+      {
+        group_id: GROUP,
+        name: 'Nudelsorte',
+        choices: [
+          { choice_id: CHOICE, name: 'Penne' },
+          { choice_id: OTHER_VARIANT, name: 'Rigatoni' },
+        ],
+      },
+    ],
+  },
+} satisfies ByOutcome<MenuItemCheck>;
+
+const QUOTE = {
+  ok: {
+    outcome: 'ok',
+    next_step: 'proceed',
+    order_type: 'delivery',
+    lines: [
+      {
+        item_index: 0,
+        item_name: 'Pizza Margherita',
+        variant_name: 'groß (32 cm)',
+        quantity: 2,
+        line_total_cents: 1900,
+      },
+    ],
+    subtotal_cents: 1900,
+    delivery_fee_cents: 250,
+    // Bewusst nicht Warenwert plus Gebuehr: Der Satz uebernimmt die Summe, er rechnet sie nicht nach.
+    total_cents: 2345,
+  },
+  closed: {
+    outcome: 'closed',
+    next_step: 'inform_closed',
+    reopens_at: '2026-10-06T09:00:00.000Z',
+    timezone: 'Europe/Berlin',
+  },
+  item_rejected: {
+    outcome: 'item_rejected',
+    next_step: 'offer_alternative',
+    error: 'item_unavailable',
+    item_index: 1,
+  },
+  outside_area: { outcome: 'outside_area', next_step: 'offer_alternative' },
+  below_minimum_order: {
+    outcome: 'below_minimum_order',
+    next_step: 'offer_alternative',
+    subtotal_cents: 795,
+    min_order_cents: 1500,
+    shortfall_cents: 705,
+  },
+  zone_unavailable: { outcome: 'zone_unavailable', next_step: 'hand_to_human' },
+  ambiguous: {
+    outcome: 'ambiguous',
+    next_step: 'ask_district',
+    candidates: [
+      { postal_code: '99902', city_district: 'Testviertel-Nord (erfunden)' },
+      { postal_code: '99902', city_district: 'Testviertel-Süd (erfunden)' },
+    ],
+  },
+  part_not_on_item: { outcome: 'part_not_on_item', next_step: 'hand_to_human', item_index: 1 },
+  address_missing: { outcome: 'address_missing', next_step: 'ask_postal_code' },
+  rejected: { outcome: 'rejected', next_step: 'hand_to_human', error: 'invalid_input' },
+} satisfies ByOutcome<OrderQuoteCheck>;
+
+const ADDRESS = {
+  in_area: {
+    outcome: 'in_area',
+    next_step: 'proceed',
+    zone_id: ZONE,
+    zone_name: 'Testviertel-Mitte (erfunden)',
+    delivery_fee_cents: 250,
+    min_order_cents: 1500,
+    delivery_time_minutes: 35,
+    postal_code: '99901',
+    city_district: 'Testviertel-Mitte (erfunden)',
+  },
+  outside_area: { outcome: 'outside_area', next_step: 'offer_alternative' },
+  zone_unavailable: { outcome: 'zone_unavailable', next_step: 'hand_to_human' },
+  ambiguous: {
+    outcome: 'ambiguous',
+    next_step: 'ask_district',
+    candidates: [
+      { postal_code: '99902', city_district: 'Testviertel-Nord (erfunden)' },
+      { postal_code: '99902', city_district: 'Testviertel-Süd (erfunden)' },
+    ],
+  },
+  street_not_found: { outcome: 'street_not_found', next_step: 'ask_postal_code' },
+} satisfies ByOutcome<AddressCheck>;
+
+const OPENING = {
+  open: { outcome: 'open', next_step: 'proceed', open_until: '22:00' },
+  closed: {
+    outcome: 'closed',
+    next_step: 'inform_closed',
+    reopens_at: '2026-10-06T09:00:00.000Z',
+    timezone: 'Europe/Berlin',
+  },
+} satisfies ByOutcome<OpeningCheck>;
+
+const CUSTOMERS = {
+  no_number: { outcome: 'no_number', next_step: 'proceed' },
+  not_found: { outcome: 'not_found', next_step: 'proceed' },
+  found: {
+    outcome: 'found',
+    next_step: 'proceed',
+    customer_id: CUSTOMER,
+    street: 'Teststraße (erfunden)',
+    house_number: '7a',
+    postal_code: '99901',
+    city_district: null,
+  },
+  known_without_address: {
+    outcome: 'known_without_address',
+    next_step: 'proceed',
+    customer_id: CUSTOMER,
+  },
+} satisfies ByOutcome<KnownCustomerCheck>;
+
+describe('every outcome has a short sentence without IDs or numbers', () => {
+  it.each(Object.values(MENU))('check_menu_item $outcome', (result) => {
+    expectSpeakable(speakMenuItemCheck(result), result.outcome);
+  });
+  it.each(Object.values(QUOTE))('quote_order $outcome', (result) => {
+    expectSpeakable(speakOrderQuoteCheck(result), result.outcome);
+  });
+  it.each(Object.values(ADDRESS))('validate_address $outcome', (result) => {
+    expectSpeakable(speakAddressCheck(result), result.outcome);
+  });
+  it.each(Object.values(OPENING))('get_opening_state $outcome', (result) => {
+    expectSpeakable(speakOpeningCheck(result), result.outcome);
+  });
+  it.each([CUSTOMERS.found, CUSTOMERS.known_without_address])(
+    'get_customer_by_phone $outcome',
+    (result) => {
+      expectSpeakable(speakCustomerCheck(result), result.outcome);
+    },
+  );
+
+  it.each([CUSTOMERS.no_number, CUSTOMERS.not_found])(
+    'get_customer_by_phone $outcome says nothing; the AI asks on as usual',
+    (result) => {
+      expect(speakCustomerCheck(result)).toBe('');
+    },
+  );
+});
+
+describe('check_menu_item sentences', () => {
+  it('names item, size and price in euro', () => {
+    const text = speakMenuItemCheck(MENU.found);
+    expect(text).toContain('Pizza Margherita');
+    expect(text).toContain('groß');
+    expect(text).toMatch(/9,50\s?€/);
+  });
+
+  it('names the candidates, sizes and choices to ask for', () => {
+    expect(speakMenuItemCheck(MENU.ambiguous)).toContain('Pizza Margherita Spezial');
+    const sizes = speakMenuItemCheck(MENU.size_unknown);
+    expect(sizes).toContain('klein');
+    expect(sizes).toContain('groß');
+    const choices = speakMenuItemCheck(MENU.choice_needed);
+    expect(choices).toContain('Penne');
+    expect(choices).toContain('Rigatoni');
+  });
+});
+
+describe('quote_order sentences', () => {
+  it('names the total from the result, never a sum of its own', () => {
+    const text = speakOrderQuoteCheck(QUOTE.ok);
+    expect(text).toMatch(/23,45\s?€/);
+    expect(text).not.toMatch(/21,50\s?€/);
+  });
+
+  it('names the reopening in the time zone of the restaurant', () => {
+    const berlin = speakOrderQuoteCheck(QUOTE.closed);
+    expect(berlin).toContain('11:00');
+    expect(berlin).not.toContain('09:00');
+  });
+
+  it('names the choices still open for a position', () => {
+    const text = speakOrderQuoteCheck({
+      outcome: 'item_rejected',
+      next_step: 'ask_choice',
+      error: 'choice_missing',
+      item_index: 0,
+      groups: MENU.choice_needed.groups,
+    });
+    expectSpeakable(text, 'ask_choice');
+    expect(text).toContain('Penne');
+    expect(text).toContain('Rigatoni');
+  });
+
+  it('names the shortfall to the minimum order in euro', () => {
+    expect(speakOrderQuoteCheck(QUOTE.below_minimum_order)).toMatch(/7,05\s?€/);
+  });
+  it('asks for the district when the postal code has several zones', () => {
+    const text = speakOrderQuoteCheck(QUOTE.ambiguous);
+    expect(text).toContain('Testviertel-Nord');
+    expect(text).toContain('Testviertel-Süd');
+  });
+});
+
+// `zone_unavailable` steht auch fuer einen Ort, der sich nicht sicher zuordnen laesst; der Satz darf dem Anrufer
+// deshalb nicht sagen, dass dorthin nicht geliefert wird.
+describe('sentences for a place that cannot be assigned', () => {
+  it('never tells the caller that there is no delivery, only that a person takes over', () => {
+    for (const text of [
+      speakAddressCheck(ADDRESS.zone_unavailable),
+      speakOrderQuoteCheck(QUOTE.zone_unavailable),
+    ]) {
+      expect(text).not.toMatch(/liefern wir .*nicht/);
+      expect(text).toContain('verbinde');
+    }
+  });
+});
+
+describe('validate_address sentences', () => {
+  it('names fee, minimum order and delivery time as stored', () => {
+    const text = speakAddressCheck(ADDRESS.in_area);
+    expect(text).toMatch(/2,50\s?€/);
+    expect(text).toMatch(/15,00\s?€/);
+    expect(text).toContain('35');
+  });
+
+  it('leaves out a delivery time that is not maintained', () => {
+    const text = speakAddressCheck({ ...ADDRESS.in_area, delivery_time_minutes: null });
+    expectSpeakable(text, 'no delivery time');
+    expect(text).not.toContain('Minuten');
+  });
+
+  it('names the districts to choose from', () => {
+    const text = speakAddressCheck(ADDRESS.ambiguous);
+    expect(text).toContain('Testviertel-Nord');
+    expect(text).toContain('Testviertel-Süd');
+  });
+});
+
+describe('get_opening_state sentences', () => {
+  it('names the end of the window', () => {
+    expect(speakOpeningCheck(OPENING.open)).toContain('22:00');
+  });
+
+  it('names the reopening in the time zone of the restaurant', () => {
+    expect(speakOpeningCheck(OPENING.closed)).toContain('11:00');
+    const tokyo = speakOpeningCheck({ ...OPENING.closed, timezone: 'Asia/Tokyo' });
+    expect(tokyo).toContain('18:00');
+    expect(tokyo).not.toContain('11:00');
+  });
+});
+
+describe('get_customer_by_phone sentences', () => {
+  it('confirms only the address of a remembered customer', () => {
+    const text = speakCustomerCheck(CUSTOMERS.found);
+    expect(text).toContain('Teststraße (erfunden)');
+    expect(text).toContain('7a');
+  });
+
+  it('says that no address is stored for a customer known without one', () => {
+    const text = speakCustomerCheck(CUSTOMERS.known_without_address);
+    expect(text).toMatch(/keine.*Adresse/);
+  });
+
+  it('never names the customer, even if a name slips into the result', () => {
+    const withName = { ...CUSTOMERS.found, name: 'Testkunde Geheim (erfunden)' };
+    expect(speakCustomerCheck(withName)).not.toContain('Testkunde Geheim');
+  });
+});

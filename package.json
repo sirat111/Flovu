@@ -40,6 +40,8 @@
     "demo:meldeweg:throwaway": "node tools/throwaway-db/cli.mjs demo:meldeweg",
     "demo:angebote": "node --import ./apps/api/demo/enable-ts.mjs apps/api/demo/demo-angebote.ts",
     "demo:angebote:throwaway": "node tools/throwaway-db/cli.mjs demo:angebote",
+    "demo:voice": "node --import ./apps/api/demo/enable-ts.mjs apps/api/demo/demo-voice.ts",
+    "demo:voice:throwaway": "node tools/throwaway-db/cli.mjs demo:voice",
     "seed": "node --env-file-if-exists=.env --import ./apps/api/demo/enable-ts.mjs apps/api/seed/seed.ts",
     "seed:closed": "node --env-file-if-exists=.env --import ./apps/api/demo/enable-ts.mjs apps/api/seed/seed.ts --closed",
     "tenant:create": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/ops/create-tenant.ts",

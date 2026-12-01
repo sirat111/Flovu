@@ -1,0 +1,111 @@
+import { tenantCheckPort } from '@fluvo/module-voice';
+import {
+  closeQuietly,
+  connectMigrator,
+  runAsTenant,
+  seedAlwaysOpen,
+  seedDeliveryZone,
+  seedMenuTree,
+  seedOrderableItem,
+  seedTenant,
+  type DbClient,
+  type OrderableItem,
+} from '@fluvo/db/testing';
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+// Die Pruef-Funktionen, gebunden an ein Restaurant: Jeder Aufruf laeuft unter dem Tenant, an den der Port gebunden
+// ist, als `fluvo_app` unter RLS. Restaurant B sieht ueber seinen Port nichts von Restaurant A. Erfundene Daten.
+
+const NOW = new Date('2026-10-06T10:00:00.000Z');
+const PHONE_A = '+49 30 23125 061';
+const NAME_A = 'Testkunde Port (erfunden)';
+const POSTAL_A = '99161';
+
+let migrator: DbClient;
+let a: string;
+let b: string;
+// Ein zweites Restaurant B, rund um die Uhr geoeffnet, fuer die Rechnung: Sonst urteilte sie schon `closed`, bevor
+// sie die Position sucht.
+let bOpen: string;
+let itemA: OrderableItem;
+let customerA: string;
+
+beforeAll(async () => {
+  migrator = await connectMigrator();
+  a = (await seedTenant(migrator, { name: 'Restaurant A Port (erfunden)' })).id;
+  b = (await seedTenant(migrator, { name: 'Restaurant B Port (erfunden)' })).id;
+  await seedAlwaysOpen(migrator, a);
+  bOpen = (await seedTenant(migrator, { name: 'Restaurant B Port geöffnet (erfunden)' })).id;
+  await seedAlwaysOpen(migrator, bOpen);
+  const treeBOpen = await seedMenuTree(migrator, bOpen);
+  await seedOrderableItem(migrator, bOpen, treeBOpen.categoryId, { name: 'Pasta Port B' });
+  const tree = await seedMenuTree(migrator, a);
+  itemA = await seedOrderableItem(migrator, a, tree.categoryId, {
+    name: 'Pizza Port A',
+    priceCents: 990,
+  });
+  await seedDeliveryZone(migrator, a, { name: 'Portviertel A (erfunden)', postalCode: POSTAL_A });
+  customerA = randomUUID();
+  await runAsTenant(migrator, a, async () => {
+    await migrator.query(
+      `insert into customers
+         (id, tenant_id, phone_display, phone_key, name, street, house_number, postal_code,
+          city_district, floor, consent_logged_at, last_order_at)
+       values ($1, $2, $3, '493023125061', $4, 'Portweg (erfunden)',
+               '61Z', '99Z61', null, null, now(), now())`,
+      [customerA, a, PHONE_A, NAME_A],
+    );
+  });
+});
+
+afterAll(async () => {
+  await closeQuietly(migrator);
+});
+
+describe('tenantCheckPort', () => {
+  const ctx = { now: NOW, callerPhone: PHONE_A } as const;
+
+  it('reads menu, hours and customers of its own restaurant', async () => {
+    const port = tenantCheckPort(a);
+    expect(await port.checkMenuItem({ query: 'Pizza Port A' }, ctx)).toMatchObject({
+      outcome: 'found',
+      item_id: itemA.itemId,
+      price_cents: 990,
+    });
+    expect(await port.checkOpeningState(ctx)).toMatchObject({ outcome: 'open' });
+    const customer = await port.findKnownCustomer(ctx);
+    expect(customer).toMatchObject({ outcome: 'found', customer_id: customerA });
+    expect(customer).not.toHaveProperty('name');
+    expect(JSON.stringify(customer)).not.toContain(NAME_A);
+    expect(await port.checkDeliveryAddress({ postal_code: POSTAL_A })).toMatchObject({
+      outcome: 'in_area',
+    });
+  });
+
+  it('never reads anything of another restaurant', async () => {
+    const port = tenantCheckPort(b);
+    expect(await port.checkMenuItem({ query: 'Pizza Port A' }, ctx)).toEqual({
+      outcome: 'not_found',
+      next_step: 'offer_alternative',
+    });
+    expect(await port.checkOpeningState(ctx)).toMatchObject({ outcome: 'closed' });
+    expect(await port.checkDeliveryAddress({ postal_code: POSTAL_A })).toEqual({
+      outcome: 'outside_area',
+      next_step: 'offer_alternative',
+    });
+    expect(await port.findKnownCustomer(ctx)).toEqual({
+      outcome: 'not_found',
+      next_step: 'proceed',
+    });
+    expect(
+      await tenantCheckPort(bOpen).checkOrderQuote(
+        {
+          order_type: 'pickup',
+          items: [{ item_id: itemA.itemId, variant_id: itemA.variantId, quantity: 1 }],
+        },
+        ctx,
+      ),
+    ).toMatchObject({ outcome: 'item_rejected', error: 'not_found', item_index: 0 });
+  });
+});

@@ -31,6 +31,7 @@ import {
   type TimeRasterSettings,
 } from './order-time.js';
 import { TENANT } from './sql-helpers.js';
+import { TENANT_CLOCK_COLUMNS, type TenantClock } from './tenant-clock.js';
 
 // Vorschau fuer die Annahme (ADR 0040): dieselbe Rechnung und dasselbe Urteil wie `createOrder`, nur
 // lesend. Die Vorschau ist Hinweis — `createOrder` rechnet beim Anlegen neu. Zeitzone aus dem Tenant,
@@ -64,12 +65,11 @@ function manualTotalOf(verdict: CreateOrderVerdict): OrderPreview['manual_total'
   };
 }
 
-type TenantPreviewRow = TimeRasterSettings & {
+type TenantSettingsRow = TimeRasterSettings & {
   pickup_time_minutes: number;
-  timezone: string;
-  business_day_cutoff: string;
   require_name_takeaway: boolean;
 };
+type TenantPreviewRow = TenantSettingsRow & TenantClock;
 
 // Der Wert zum Vorauswählen: bei Abholung und Mitnehmen der Abhol-Zeitwert des Restaurants, bei einer Lieferung der
 // Wert der bestimmten Zone, sonst keiner.
@@ -167,8 +167,9 @@ export async function previewOrderWith(
 ): Promise<OrderPreview> {
   // Die Datenbank selbst verbietet in dieser Transaktion jedes Schreiben (25006), nicht nur der Code.
   await tx.execute(sql`set transaction read only`);
+  // Eine Abfrage fuer Uhr und Einstellungen des Restaurants.
   const tenantRes = await tx.execute<TenantPreviewRow>(
-    sql`select timezone, business_day_cutoff, require_name_takeaway, delivery_time_step_minutes,
+    sql`select ${TENANT_CLOCK_COLUMNS}, require_name_takeaway, delivery_time_step_minutes,
                delivery_time_max_minutes, pickup_time_step_minutes, pickup_time_max_minutes,
                pickup_time_minutes
           from tenants where id = ${TENANT}`,

@@ -1,0 +1,518 @@
+import { z } from 'zod';
+import { CreateOrderItemSchema, ItemIndexSchema, orderPositionsSchema } from './create-order.js';
+import { DeliveryAddressSchema } from './delivery-address.js';
+import { NonNegativeCentsSchema, PositiveCentsSchema } from './money.js';
+import { TimeOfDaySchema } from './opening-hours.js';
+import { OrderTypeSchema } from './order-type.js';
+import { TimeZoneSchema } from './tenant.js';
+import { singleLineText } from './street.js';
+import { RememberedCustomerSchema } from './http/customer-reads.js';
+import { DeliveryPlaceSchema } from './http/delivery-reads.js';
+import { MAX_MENU_QUERY_LENGTH } from './http/menu-reads.js';
+import {
+  DeliveryTermsSchema,
+  OrderLinesErrorSchema,
+  OrderPreviewErrorSchema,
+  QuoteDeliveryDraftSchema,
+  QuotePickupDraftSchema,
+  QuoteTakeawayDraftSchema,
+} from './http/order-preview.js';
+import { StoredIdSchema, type FieldIssue } from './http/read-shared.js';
+
+// Pruef-Funktionen, die eine KI waehrend eines Gespraechs aufrufen darf: Artikel, Rechnung, Adresse, Oeffnung und
+// gemerkter Kunde. Sie lesen nur. Die Argumente sind Ausgabe eines Sprachmodells und damit Benutzereingabe: strikt
+// geprueft, ohne alles, was der Server setzt (Rufnummer des Anrufers, Uhr, Akteur, Handsumme). Die Ergebnisse sind
+// kanalneutral: nur Codes, IDs, Cents und Zeiten, dazu ein `next_step`, was die KI als Naechstes tun soll. Saetze
+// formuliert erst der Kanal.
+
+export const ORDER_CHECK_NAMES = [
+  'check_menu_item',
+  'quote_order',
+  'validate_address',
+  'get_opening_state',
+  'get_customer_by_phone',
+] as const;
+export const OrderCheckNameSchema = z.enum(ORDER_CHECK_NAMES);
+export type OrderCheckName = z.infer<typeof OrderCheckNameSchema>;
+
+// Was die KI als Naechstes tun soll, ohne Satz. Anweisungen an die KI stehen nur hier; `say` ist immer ein Satz an
+// den Anrufer. `retry_call`: den eigenen Aufruf berichtigen und wiederholen (wie oft, begrenzt der Prompt).
+export const NextStepSchema = z.enum([
+  'proceed',
+  'retry_call',
+  'ask_size',
+  'ask_choice',
+  'ask_which_item',
+  'ask_postal_code',
+  'ask_district',
+  'offer_alternative',
+  'inform_closed',
+  'hand_to_human',
+]);
+export type NextStep = z.infer<typeof NextStepSchema>;
+
+// --- Argumente --------------------------------------------------------------------------------------
+
+// Dieselbe Laenge wie die Artikelsuche der Annahme.
+export const MAX_SIZE_QUERY_LENGTH = 50;
+
+// Ein Name wird nur beim ersten Aufruf zugeordnet (`query`, `size`). Die Antwort auf eine Rueckfrage kommt als ID aus
+// deren Liste (`item_id`, `variant_id`) und wird ohne Namen aufgeloest. Genau eines von `query` und `item_id`; eine
+// Groesse nur entweder per Name oder per ID: Beide zugleich koennten sich widersprechen, dann berichtigt die KI ihren
+// Aufruf, statt dass der Server eine Angabe still uebergeht.
+export const CheckMenuItemArgsSchema = z
+  .object({
+    query: singleLineText(MAX_MENU_QUERY_LENGTH).optional(),
+    item_id: z.uuid().optional(),
+    size: singleLineText(MAX_SIZE_QUERY_LENGTH).optional(),
+    variant_id: z.uuid().optional(),
+    // Antworten auf `choice_needed`, wie beim Anlegen: je Wahlgruppe hoechstens eine, ohne Doppel.
+    choice_ids: CreateOrderItemSchema.shape.choice_ids,
+    order_type: OrderTypeSchema.optional(),
+  })
+  .strict()
+  .refine((args) => (args.query === undefined) !== (args.item_id === undefined), {
+    message: 'exactly one of query and item_id',
+  })
+  .refine((args) => args.size === undefined || args.variant_id === undefined, {
+    message: 'size by name or by ID, not both',
+  });
+export type CheckMenuItemArgs = z.infer<typeof CheckMenuItemArgsSchema>;
+
+// Aus dem Entwurf der Rechnung abgeleitet: Positionen nur als IDs, die Adresse nur als PLZ und Ortsteil. Ohne
+// Handsumme (die darf nur eine Person setzen, ADR 0048), ohne Kombi-Wahl (nur das Personal, ADR 0065) und ohne
+// Wunschzeit (Vorbestellung gehoert nicht zum ersten Gespraechsumfang).
+const PERSON_ONLY = { manual_total_cents: true, combos: true, requested_time: true } as const;
+// Extras und abbestellte Zutaten nennt noch keine Funktion mit IDs; die KI koennte sie nur erfinden. Bis eine Funktion
+// sie als Kandidaten nennt, nimmt die Rechnung sie nicht an. Wahlen kommen als ID aus `choice_needed` bzw. `ask_choice`.
+const NOT_OFFERED_YET = { option_ids: true, removed_ingredient_ids: true, note: true } as const;
+const VoicePositionsSchema = orderPositionsSchema(
+  CreateOrderItemSchema.omit(NOT_OFFERED_YET).strict(),
+);
+export const QuoteOrderArgsSchema = z.discriminatedUnion('order_type', [
+  QuotePickupDraftSchema.omit(PERSON_ONLY).extend({ items: VoicePositionsSchema }).strict(),
+  QuoteTakeawayDraftSchema.omit(PERSON_ONLY).extend({ items: VoicePositionsSchema }).strict(),
+  QuoteDeliveryDraftSchema.omit(PERSON_ONLY).extend({ items: VoicePositionsSchema }).strict(),
+]);
+export type QuoteOrderArgs = z.infer<typeof QuoteOrderArgsSchema>;
+
+// Die Hausnummer wird angenommen, aber nicht geprueft: Ohne Geocoder entscheidet allein PLZ und Ortsteil (Q6).
+export const ValidateAddressArgsSchema = DeliveryAddressSchema.pick({
+  street: true,
+  house_number: true,
+  postal_code: true,
+  city_district: true,
+})
+  .partial()
+  .strict()
+  .refine((args) => args.street !== undefined || args.postal_code !== undefined, {
+    message: 'street or postal_code required',
+  });
+export type ValidateAddressArgs = z.infer<typeof ValidateAddressArgsSchema>;
+
+export const GetOpeningStateArgsSchema = z.object({}).strict();
+export type GetOpeningStateArgs = z.infer<typeof GetOpeningStateArgsSchema>;
+
+// Die Rufnummer des Anrufers setzt der Server; ein Feld dafuer in den Argumenten ist ein Fehler.
+export const GetCustomerByPhoneArgsSchema = z.object({}).strict();
+export type GetCustomerByPhoneArgs = z.infer<typeof GetCustomerByPhoneArgsSchema>;
+
+// --- Ergebnisse --------------------------------------------------------------------------------------
+
+const Name = z.string().min(1);
+const ReopensAt = z.iso.datetime().nullable();
+
+export const MAX_ITEM_CANDIDATES = 5;
+export const MAX_PLACE_CANDIDATES = 5;
+
+const ItemCandidateSchema = z.object({ item_id: StoredIdSchema, name: Name }).strict();
+const SizeCandidateSchema = z.object({ variant_id: StoredIdSchema, name: Name }).strict();
+const ChoiceGroupCandidateSchema = z
+  .object({
+    group_id: StoredIdSchema,
+    name: Name,
+    choices: z
+      .array(z.object({ choice_id: StoredIdSchema, name: Name }).strict())
+      .min(1)
+      .readonly(),
+  })
+  .strict();
+
+// `price_cents`: der Preis eines Stuecks, wie ihn die Rechnung fuer genau diese Position nennt (mit Tagespreis).
+export const MenuItemCheckSchema = z.discriminatedUnion('outcome', [
+  z
+    .object({
+      outcome: z.literal('found'),
+      next_step: z.literal('proceed'),
+      item_id: StoredIdSchema,
+      variant_id: StoredIdSchema,
+      item_name: Name,
+      variant_name: Name.nullable(),
+      price_cents: NonNegativeCentsSchema,
+    })
+    .strict(),
+  z
+    .object({
+      outcome: z.literal('ambiguous'),
+      next_step: z.literal('ask_which_item'),
+      candidates: z.array(ItemCandidateSchema).min(2).max(MAX_ITEM_CANDIDATES).readonly(),
+    })
+    .strict(),
+  z.object({ outcome: z.literal('not_found'), next_step: z.literal('offer_alternative') }).strict(),
+  // Eine Groessen- oder Wahl-ID gehoert nicht zu diesem Artikel (oder zwei Wahlen zu einer Gruppe): nie raten.
+  z
+    .object({ outcome: z.literal('part_not_on_item'), next_step: z.literal('hand_to_human') })
+    .strict(),
+  // Mehrere Treffer, die sich ueber den Namen nicht unterscheiden lassen (gleichnamige Artikel): Eine Rueckfrage nach
+  // dem Namen liefe im Kreis.
+  z
+    .object({ outcome: z.literal('indistinguishable'), next_step: z.literal('hand_to_human') })
+    .strict(),
+  z
+    .object({
+      outcome: z.literal('unavailable'),
+      next_step: z.literal('offer_alternative'),
+      item_id: StoredIdSchema,
+      item_name: Name,
+    })
+    .strict(),
+  z
+    .object({
+      outcome: z.literal('size_unknown'),
+      next_step: z.literal('ask_size'),
+      item_id: StoredIdSchema,
+      item_name: Name,
+      sizes: z.array(SizeCandidateSchema).min(1).readonly(),
+    })
+    .strict(),
+  z
+    .object({
+      outcome: z.literal('choice_needed'),
+      next_step: z.literal('ask_choice'),
+      item_id: StoredIdSchema,
+      variant_id: StoredIdSchema,
+      item_name: Name,
+      groups: z.array(ChoiceGroupCandidateSchema).min(1).readonly(),
+    })
+    .strict(),
+]);
+export type MenuItemCheck = z.infer<typeof MenuItemCheckSchema>;
+
+// Ein Ort zur Auswahl: PLZ und Name der Zone, mit denen die Zuordnung genau diese Zone wieder findet.
+// Dieselben Regeln wie ein Ort der Annahme (keine Steuer- oder Formatzeichen).
+const DELIVERY_PLACE = DeliveryPlaceSchema.shape;
+export const PlaceSchema = z
+  .object({ postal_code: DELIVERY_PLACE.postal_code, city_district: DELIVERY_PLACE.name })
+  .strict();
+export type Place = z.infer<typeof PlaceSchema>;
+
+const AmbiguousPlaceShape = {
+  outcome: z.literal('ambiguous'),
+  next_step: z.literal('ask_district'),
+  candidates: z.array(PlaceSchema).min(2).max(MAX_PLACE_CANDIDATES).readonly(),
+} as const;
+const OutsideAreaShape = {
+  outcome: z.literal('outside_area'),
+  next_step: z.literal('offer_alternative'),
+} as const;
+const ZoneUnavailableShape = {
+  outcome: z.literal('zone_unavailable'),
+  next_step: z.literal('hand_to_human'),
+} as const;
+
+const QuoteCheckLineSchema = z
+  .object({
+    item_index: ItemIndexSchema,
+    item_name: Name,
+    variant_name: Name.nullable(),
+    quantity: z.number().int().positive(),
+    line_total_cents: NonNegativeCentsSchema,
+  })
+  .strict();
+
+// Eine abgelehnte Position: der naechste Schritt haengt am Fehler. Eine Alternative anbieten, die Wahl erfragen oder an
+// eine Person geben (ein Extra ohne Preis ist Fehlpflege).
+function rejectedLine<S extends NextStep, E extends z.ZodType>(next_step: S, error: E) {
+  return z
+    .object({
+      outcome: z.literal('item_rejected'),
+      next_step: z.literal(next_step),
+      error,
+      item_index: ItemIndexSchema,
+    })
+    .strict();
+}
+const RejectedLineSchema = z.discriminatedUnion('error', [
+  rejectedLine(
+    'offer_alternative',
+    OrderLinesErrorSchema.extract(['not_found', 'item_unavailable']),
+  ),
+  // Die Gruppen, die noch keine oder mehr als eine Wahl haben, mit den IDs fuer die Antwort.
+  z
+    .object({
+      outcome: z.literal('item_rejected'),
+      next_step: z.literal('ask_choice'),
+      error: OrderLinesErrorSchema.extract(['choice_missing', 'choice_conflict']),
+      item_index: ItemIndexSchema,
+      groups: z.array(ChoiceGroupCandidateSchema).min(1).readonly(),
+    })
+    .strict(),
+  rejectedLine('hand_to_human', OrderLinesErrorSchema.extract(['price_missing'])),
+]);
+
+// Die Codes des Urteils ohne eigenen Zweig im Angebot: geschlossen, Lieferadresse, Position und Mindestbestellwert
+// haben ihre eigene Antwort.
+export const QuoteRejectionErrorSchema = OrderPreviewErrorSchema.exclude([
+  'closed',
+  'outside_delivery_area',
+  'delivery_unavailable',
+  'below_minimum_order',
+  ...OrderLinesErrorSchema.options,
+]);
+
+const QuoteTotalsShape = {
+  outcome: z.literal('ok'),
+  next_step: z.literal('proceed'),
+  lines: z.array(QuoteCheckLineSchema).min(1).readonly(),
+  subtotal_cents: NonNegativeCentsSchema,
+  total_cents: NonNegativeCentsSchema,
+} as const;
+
+// Liefergebuehr nur bei Lieferung, dort immer; Abholen und Mitnehmen haben keine.
+const QuoteOkSchema = z.discriminatedUnion('order_type', [
+  z
+    .object({
+      ...QuoteTotalsShape,
+      order_type: OrderTypeSchema.extract(['delivery']),
+      delivery_fee_cents: NonNegativeCentsSchema,
+    })
+    .strict(),
+  z
+    .object({
+      ...QuoteTotalsShape,
+      order_type: OrderTypeSchema.exclude(['delivery']),
+      delivery_fee_cents: z.null(),
+    })
+    .strict(),
+]);
+
+// Dieselbe Rechnung und dasselbe Urteil wie die Vorschau der Annahme; `total_cents` ist die berechnete Summe mit
+// Gebuehr, die die KI unveraendert nennt. Eine abgelehnte Lieferadresse unterscheidet die Pruefung wie die
+// Adresspruefung: ausserhalb, mehrdeutig (nach dem Ortsteil fragen) oder eine Zone, die nicht liefert.
+export const OrderQuoteCheckSchema = z.discriminatedUnion('outcome', [
+  QuoteOkSchema,
+  z
+    .object({
+      outcome: z.literal('closed'),
+      next_step: z.literal('inform_closed'),
+      reopens_at: ReopensAt,
+      timezone: TimeZoneSchema,
+    })
+    .strict(),
+  RejectedLineSchema,
+  // Die Position nennt einen Artikel der Karte, aber eine Groessen- oder Wahl-ID, die nicht zu ihm gehoert: dasselbe
+  // Ergebnis wie beim Artikel, nie „gibt es nicht".
+  z
+    .object({
+      outcome: z.literal('part_not_on_item'),
+      next_step: z.literal('hand_to_human'),
+      item_index: ItemIndexSchema,
+    })
+    .strict(),
+  z.object(OutsideAreaShape).strict(),
+  z.object(AmbiguousPlaceShape).strict(),
+  z.object(ZoneUnavailableShape).strict(),
+  z
+    .object({
+      outcome: z.literal('below_minimum_order'),
+      next_step: z.literal('offer_alternative'),
+      subtotal_cents: NonNegativeCentsSchema,
+      min_order_cents: NonNegativeCentsSchema,
+      shortfall_cents: PositiveCentsSchema,
+    })
+    .strict(),
+  z
+    .object({ outcome: z.literal('address_missing'), next_step: z.literal('ask_postal_code') })
+    .strict(),
+  z
+    .object({
+      outcome: z.literal('rejected'),
+      next_step: z.literal('hand_to_human'),
+      error: QuoteRejectionErrorSchema,
+    })
+    .strict(),
+]);
+export type OrderQuoteCheck = z.infer<typeof OrderQuoteCheckSchema>;
+
+const TERMS = DeliveryTermsSchema.shape;
+
+// `postal_code` und `city_district` im Treffer: der Ort, mit dem die Rechnung genau diese Zone wieder findet.
+export const AddressCheckSchema = z.discriminatedUnion('outcome', [
+  z
+    .object({
+      outcome: z.literal('in_area'),
+      next_step: z.literal('proceed'),
+      zone_id: TERMS.zone_id,
+      zone_name: TERMS.zone_name,
+      delivery_fee_cents: TERMS.delivery_fee_cents,
+      min_order_cents: TERMS.min_order_cents,
+      delivery_time_minutes: TERMS.delivery_time_minutes,
+      ...PlaceSchema.shape,
+    })
+    .strict(),
+  z.object(OutsideAreaShape).strict(),
+  z.object(ZoneUnavailableShape).strict(),
+  z.object(AmbiguousPlaceShape).strict(),
+  z
+    .object({ outcome: z.literal('street_not_found'), next_step: z.literal('ask_postal_code') })
+    .strict(),
+]);
+export type AddressCheck = z.infer<typeof AddressCheckSchema>;
+
+// `open_until`: Uhrzeit des Restaurants. `reopens_at`: UTC, gesprochen in `timezone`, der Zeitzone des Restaurants.
+export const OpeningCheckSchema = z.discriminatedUnion('outcome', [
+  z
+    .object({
+      outcome: z.literal('open'),
+      next_step: z.literal('proceed'),
+      open_until: TimeOfDaySchema,
+    })
+    .strict(),
+  z
+    .object({
+      outcome: z.literal('closed'),
+      next_step: z.literal('inform_closed'),
+      reopens_at: ReopensAt,
+      timezone: TimeZoneSchema,
+    })
+    .strict(),
+]);
+export type OpeningCheck = z.infer<typeof OpeningCheckSchema>;
+
+// Ohne Name und ohne die angezeigte Rufnummer: Die KI bestaetigt nur die Adresse, und die Nummer kennt der Server
+// ohnehin. Gefunden heisst: mit vollstaendiger Adresse (Strasse, Hausnummer, PLZ) zum Vorlesen; ein Kunde ohne sie ist
+// nur bekannt.
+const CUSTOMER = RememberedCustomerSchema.shape;
+const FoundCustomerSchema = z
+  .object({
+    outcome: z.literal('found'),
+    next_step: z.literal('proceed'),
+    customer_id: StoredIdSchema,
+    street: CUSTOMER.street.unwrap(),
+    house_number: CUSTOMER.house_number.unwrap(),
+    postal_code: CUSTOMER.postal_code.unwrap(),
+    city_district: CUSTOMER.city_district,
+  })
+  .strict();
+
+// Keine Rufnummer uebermittelt ist ein normaler Fall, kein Fehler (Q1).
+export const KnownCustomerCheckSchema = z.discriminatedUnion('outcome', [
+  z.object({ outcome: z.literal('no_number'), next_step: z.literal('proceed') }).strict(),
+  z.object({ outcome: z.literal('not_found'), next_step: z.literal('proceed') }).strict(),
+  z
+    .object({
+      outcome: z.literal('known_without_address'),
+      next_step: z.literal('proceed'),
+      customer_id: StoredIdSchema,
+    })
+    .strict(),
+  FoundCustomerSchema,
+]);
+export type KnownCustomerCheck = z.infer<typeof KnownCustomerCheckSchema>;
+
+// --- Antwort an die KI und Meldung ------------------------------------------------------------------
+
+// `say` ist immer ein Satz, den die KI dem Anrufer sagen darf, hoechstens so viele Zeichen. Gibt es fuer den Anrufer
+// nichts zu sagen (die KI berichtigt nur ihren Aufruf), ist er leer.
+export const MAX_SPOKEN_LENGTH = 200;
+const SpokenSchema = z.string().min(1).max(MAX_SPOKEN_LENGTH);
+
+// Ein abgelehntes Argument nur mit Pfad und Code, nie mit dem Wert.
+const CheckIssueSchema = z
+  .object({ path: z.string(), code: z.string() })
+  .strict() satisfies z.ZodType<FieldIssue>;
+
+export const MAX_CHECK_ISSUES = 20;
+
+function answered<N extends OrderCheckName, R extends z.ZodType>(
+  tool: N,
+  result: R,
+  say: z.ZodType<string> = SpokenSchema,
+) {
+  return z.object({ ok: z.literal(true), tool: z.literal(tool), result, say }).strict();
+}
+
+export const OrderCheckAnswerSchema = z.union([
+  answered('check_menu_item', MenuItemCheckSchema),
+  answered('quote_order', OrderQuoteCheckSchema),
+  answered('validate_address', AddressCheckSchema),
+  answered('get_opening_state', OpeningCheckSchema),
+  // Ohne Nummer oder ohne gemerkten Kunden gibt es fuer den Anrufer nichts zu sagen.
+  answered('get_customer_by_phone', KnownCustomerCheckSchema, SpokenSchema.or(z.literal(''))),
+  z
+    .object({
+      ok: z.literal(false),
+      error: z.literal('unknown_tool'),
+      next_step: z.literal('hand_to_human'),
+      say: SpokenSchema,
+    })
+    .strict(),
+  z
+    .object({
+      ok: z.literal(false),
+      tool: OrderCheckNameSchema,
+      error: z.literal('invalid_arguments'),
+      next_step: z.literal('retry_call'),
+      issues: z.array(CheckIssueSchema).max(MAX_CHECK_ISSUES).readonly(),
+      say: z.literal(''),
+    })
+    .strict(),
+  z
+    .object({
+      ok: z.literal(false),
+      tool: OrderCheckNameSchema,
+      error: z.literal('check_failed'),
+      next_step: z.literal('hand_to_human'),
+      say: SpokenSchema,
+    })
+    .strict(),
+]);
+export type OrderCheckAnswer = z.infer<typeof OrderCheckAnswerSchema>;
+
+// Jeder Ergebnis-Code, den eine Meldung nennen kann: die Ergebnisse der Funktionen und die Ablehnungen davor.
+const RESULT_OUTCOMES = [
+  ...MenuItemCheckSchema.options.map((o) => o.shape.outcome.value),
+  ...OrderQuoteCheckSchema.options.flatMap((o) =>
+    'options' in o ? o.options.map((ok) => ok.shape.outcome.value) : [o.shape.outcome.value],
+  ),
+  ...AddressCheckSchema.options.map((o) => o.shape.outcome.value),
+  ...OpeningCheckSchema.options.map((o) => o.shape.outcome.value),
+  ...KnownCustomerCheckSchema.options.map((o) => o.shape.outcome.value),
+  'invalid_arguments',
+  'check_failed',
+  'unknown_tool',
+] as const;
+export const OrderCheckOutcomeSchema = z.literal(RESULT_OUTCOMES);
+export type OrderCheckOutcome = z.infer<typeof OrderCheckOutcomeSchema>;
+
+// Die Klasse eines unerwarteten Fehlers (`Error`, `TypeError`, `non_error` fuer einen geworfenen Wert, der kein Fehler
+// ist, `invalid_answer` fuer eine Antwort, die ihre Form verletzt): ein Bezeichner, nie die Meldung.
+export const CheckErrorClassSchema = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,59}$/);
+
+// Meldung je Aufruf fuers Log: welche Funktion, welcher Ergebnis-Code, wie lange, welcher Anruf, bei einem
+// gescheiterten Aufruf die Klasse des Fehlers. Nie Argumente, Rufnummer, Adresse, Name oder Fehlermeldung; ein
+// unbekannter Funktionsname erscheint nicht woertlich.
+export const OrderCheckReportSchema = z
+  .object({
+    tool: z.union([OrderCheckNameSchema, z.literal('unknown')]),
+    outcome: OrderCheckOutcomeSchema,
+    ms: z.number().int().nonnegative(),
+    call_id: z.string().min(1).max(200),
+    error_class: CheckErrorClassSchema.optional(),
+  })
+  .strict()
+  .refine((report) => (report.outcome === 'check_failed') === (report.error_class !== undefined), {
+    message: 'error_class belongs to a failed check only',
+    path: ['error_class'],
+  });
+export type OrderCheckReport = z.infer<typeof OrderCheckReportSchema>;
