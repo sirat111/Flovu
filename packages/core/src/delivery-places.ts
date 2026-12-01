@@ -143,6 +143,8 @@ export async function listDeliveryPlaces(
 export interface SuggestDeliveryStreetsOptions {
   // Fuers Log des Aufrufers: je verworfenem Vorschlag die Feldpfade und Codes (keine Werte).
   readonly onInvalid?: (issues: readonly PlaceIssue[]) => void;
+  // Hoechstens so viele Strassen (`findStreetSuggestions` begrenzt nach oben); ohne Angabe dessen Vorgabe.
+  readonly limit?: number;
 }
 
 // Strassenvorschlaege fuer das Adressfeld (`findStreetSuggestions`, nur PLZ des eigenen Gebiets) mit dem Ort (der
@@ -153,7 +155,7 @@ export async function suggestDeliveryStreets(
   prefix: string,
   settings: SuggestDeliveryStreetsOptions = {},
 ): Promise<readonly StreetSuggestion[]> {
-  const streets = await findStreetSuggestions(tx, prefix);
+  const streets = await findStreetSuggestions(tx, prefix, settings.limit);
   if (streets.length === 0) return [];
   const { zones, statuses } = await readZoneStatuses(tx, {});
   const offered = new Set(statuses.filter((s) => s.offered).map((s) => s.zone.zone_id));

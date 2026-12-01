@@ -243,6 +243,9 @@ importers:
       '@fluvo/module-printing':
         specifier: workspace:*
         version: link:../../packages/modules/printing
+      '@fluvo/module-voice':
+        specifier: workspace:*
+        version: link:../../packages/modules/voice
       '@fluvo/schemas':
         specifier: workspace:*
         version: link:../../packages/schemas
@@ -323,6 +326,18 @@ importers:
         version: 8.23.1
 
   packages/modules/printing:
+    dependencies:
+      '@fluvo/core':
+        specifier: workspace:*
+        version: link:../../core
+      '@fluvo/db':
+        specifier: workspace:*
+        version: link:../../db
+      '@fluvo/schemas':
+        specifier: workspace:*
+        version: link:../../schemas
+
+  packages/modules/voice:
     dependencies:
       '@fluvo/core':
         specifier: workspace:*

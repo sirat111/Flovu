@@ -38,6 +38,7 @@ COPY packages/core/package.json packages/core/
 COPY packages/db/package.json packages/db/
 COPY packages/schemas/package.json packages/schemas/
 COPY packages/modules/printing/package.json packages/modules/printing/
+COPY packages/modules/voice/package.json packages/modules/voice/
 COPY tools/osm-streets/package.json tools/osm-streets/
 
 # --- alle Abhängigkeiten (nur für den Bau der Tablet-App) -------------------------------------------

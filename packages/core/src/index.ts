@@ -431,3 +431,12 @@ export { registerPrinter } from './register-printer.js';
 export { listStaffDevices, listStaffPeople } from './staff-reads.js';
 export { readOwnerLog, type OwnerLogRead, type ReadOwnerLogInput } from './owner-log.js';
 export { readOwnerOrder, type OwnerOrderResult } from './owner-order.js';
+
+// Pruef-Funktionen fuer eine KI im Gespraech: lesen nur, liefern Codes, IDs, Cents und Zeiten
+export { type OrderCheckContext } from './order-check-context.js';
+export { checkMenuItem } from './check-menu-item.js';
+export { checkOrderQuote } from './check-order-quote.js';
+export { checkDeliveryZone, type DeliveryZoneCheck } from './delivery-zone-check.js';
+export { checkDeliveryAddress } from './check-delivery-address.js';
+export { checkOpeningState } from './check-opening-state.js';
+export { findKnownCustomer } from './find-known-customer.js';

@@ -20,6 +20,7 @@ export const WORKSPACE_PACKAGES = [
   'packages/db',
   'packages/schemas',
   'packages/modules/printing',
+  'packages/modules/voice',
 ];
 
 // Entwicklungswerkzeuge gehören in kein Image. Auch das Umbau-Image `ops` hat nur Laufzeit-Pakete: Der

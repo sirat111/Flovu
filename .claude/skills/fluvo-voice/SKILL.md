@@ -30,17 +30,34 @@ Alles Retell-Spezifische liegt in `modules/voice/providers/retell/`. Der Kern un
 
 ## Function Calls
 
-| Function | Zweck | Hinweis |
+| Function | Kern-Abfrage | Zweck |
 |---|---|---|
-| `get_customer_by_phone` | Stammkunde, letzte Adresse | Nur per Rufnummer. Keine Rufnummer übermittelt → normal weiterfragen |
-| `check_menu_item` | Existenz, Verfügbarkeit, Optionen, Preis | Unscharfe Suche serverseitig, deterministisch |
-| `validate_address` | Adresse auflösen, Liefergebiet prüfen | Geocoder mit Zeitlimit und Cache; kritisch für Latenz |
-| `create_order` | Bestellung über den Kern-Befehl `createOrder` | Nur nach ausdrücklicher Bestätigung; Idempotenz-Schlüssel = Anruf-ID |
-| `escalate_to_human` | Übergabe an Menschen | Ziel und Verhalten bei Nichtabnehmen: [OFFEN] |
+| `check_menu_item` | `checkMenuItem` | Artikel, Verfügbarkeit, Größe, Wahlgruppen, Preis |
+| `quote_order` | `checkOrderQuote` | Summe der ganzen Bestellung (eine Rechnung, ADR 0040) |
+| `validate_address` | `checkDeliveryAddress` | Straße/Ort auflösen, Liefergebiet mit Gebühr, Mindestbestellwert, Lieferzeit |
+| `get_opening_state` | `checkOpeningState` | offen bis wann, sonst nächste Öffnung |
+| `get_customer_by_phone` | `findKnownCustomer` | gemerkte Adresse zur Rufnummer des Anrufers |
+| `create_order` | `createOrder` | erst V4: nur nach ausdrücklicher Bestätigung, Idempotenz-Schlüssel = Anruf-ID |
+| `escalate_to_human` | — | erst V5; Ziel und Verhalten bei Nichtabnehmen: [OFFEN] |
 
-Für alle: Argumente mit Zod prüfen (LLM-Ausgabe = Benutzereingabe), Antwort kurz und sprechbar, Fehler als Handlungsanweisung. Es gibt keine Function für Rabatt, Storno oder Preisänderung — die KI kann technisch nichts zusagen, was Geld kostet.
+**Ort:** Die Prüf-Abfragen liegen im Kern unter kanalneutralen Namen (Spalte 2) und lesen nur; Argumente und Ergebnisse stehen in `packages/schemas/src/order-checks.ts`. Sätze und Handler liegen im Modul: `handle-check-call.ts`, `speech/*`, `check-port.ts`. WhatsApp (ADR 0024) nutzt dieselben Kern-Abfragen und baut eigene Texte.
 
-Die Summe liest die KI aus der Serverantwort vor. Sie rechnet nie selbst.
+**Antwortform:**
+- `say` ist immer ein Satz an den Anrufer und darf leer sein.
+- Anweisungen an die KI stehen nur im geschlossenen `next_step`: `proceed`, `ask_size`, `ask_choice`, `ask_which_item`, `ask_postal_code`, `ask_district`, `offer_alternative`, `inform_closed`, `hand_to_human`, `retry_call` (eigenen Aufruf berichtigen).
+- Gleicher Sachverhalt ergibt in allen Funktionen denselben `next_step`.
+- Die Antwort wird vor der Rückgabe gegen das Schema geprüft.
+
+**Rückfragen ohne Kreis:**
+- Eine Rückfrage nennt Kandidaten mit Kennung (`item_id`, `variant_id`, `group_id`/`choice_id`), beim Ort mit Namen.
+- Die Antwort kommt als Kennung aus genau dieser Liste. Nach Namen wird nur beim ersten Aufruf zugeordnet.
+- Was sich nicht eindeutig klären lässt, geht an `hand_to_human`, nie raten.
+- Eine Teil-ID, die nicht zum Artikel gehört, ergibt überall `part_not_on_item`.
+- Extras und abwählbare Zutaten kennt V1 nicht; sie kommen mit Scheibe V8 (`option_ids`, `removed_ingredient_ids`).
+
+Argumente sind LLM-Ausgabe, also Benutzereingabe: strikt mit Zod geprüft, ohne alles, was der Server setzt (Rufnummer, Uhr, Akteur). Es gibt keine Function für Rabatt, Storno oder Preisänderung — die KI kann technisch nichts zusagen, was Geld kostet. Die Summe liest die KI aus der Serverantwort vor, sie rechnet nie selbst.
+
+**Offen für V2/V3:** Der Prompt muss die Antwort per Kennung und eine Grenze für `retry_call` vorgeben. Die Dauer der Abfragen bei großer Karte ist noch nicht gemessen.
 
 ## Budgets
 
@@ -55,7 +72,12 @@ Rohen Body für die Signaturprüfung aufbewahren (Fastify: eigener Content-Type-
 
 ## Datensparsamkeit
 
-In die Voice-/LLM-Kette nur Bestellinhalt und eine pseudonymisierte Kennung. Rufnummer und Adresse nur dort, wo eine Function sie zwingend braucht.
+In die Voice-/LLM-Kette nur Bestellinhalt und eine pseudonymisierte Kennung.
+
+- Die Rufnummer kommt nur aus dem Server-Kontext (`callerPhone: string | null`), nie aus Argumenten. `null` heißt „keine Nummer“ und ist ein normaler Fall.
+- Name, angezeigte Nummer und Etage des Stammkunden werden für die KI gar nicht gelesen; vorgelesen wird nur die Adresse (Sirat 2026-12-01).
+- Gemeldet werden nur Funktion, Ergebnis, Dauer, Anruf-ID und bei unerwarteten Fehlern die Fehlerklasse.
+- [OFFEN] Gefälschte Anrufernummer → fremde Adresse vorgelesen: geht über die Hauptsitzung an Sirat und den Anwalt.
 
 ## Telefonie
 

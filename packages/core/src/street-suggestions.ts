@@ -21,7 +21,7 @@ import { TENANT } from './sql-helpers.js';
 // Klein, weil die Liste unter einem Eingabefeld steht; die Obergrenze schuetzt vor einem
 // versehentlich riesigen Limit.
 const DEFAULT_LIMIT = 10;
-const MAX_LIMIT = 50;
+export const MAX_STREET_SUGGESTIONS = 50;
 
 // Ein SQL-Baustein; `drizzle-orm` importiert der Kern nicht direkt (ADR 0020).
 type SqlFragment = ReturnType<typeof sql>;
@@ -54,7 +54,7 @@ export async function findStreetSuggestions(
   const normalizedPrefix = normalizeStreetName(prefix);
   if (normalizedPrefix.length < MIN_STREET_PREFIX_LENGTH) return [];
   const boundedLimit = Number.isFinite(limit)
-    ? Math.min(Math.max(Math.trunc(limit), 1), MAX_LIMIT)
+    ? Math.min(Math.max(Math.trunc(limit), 1), MAX_STREET_SUGGESTIONS)
     : DEFAULT_LIMIT;
 
   // Semi-Join (`in`) statt Join: haben mehrere Zonen dieselbe PLZ, erscheint eine Strasse trotzdem

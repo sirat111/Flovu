@@ -38,24 +38,23 @@ export function isZoneComplete(zone: {
   return zone.delivery_fee_cents !== null && zone.min_order_cents !== null;
 }
 
-export async function resolveDeliveryTerms(
-  tx: Tx,
-  address: ZoneLookupAddress,
-): Promise<DeliveryTermsResult> {
-  // Kandidaten sind die aktiven Zonen mit PLZ; auch eine ohne Gebuehr oder Mindestwert, damit ihre Adressen nie still
-  // einer Nachbarzone derselben PLZ zufallen (ADR 0053). Trifft die Zuordnung sie, liefert sie nicht.
+// Fest sortiert (PLZ, Name, ID) wie die Ortsliste, damit eine Auswahl daraus bei jedem Aufruf gleich ist.
+// Kandidaten sind die aktiven Zonen mit PLZ; auch eine ohne Gebuehr oder Mindestwert, damit ihre Adressen nie still
+// einer Nachbarzone derselben PLZ zufallen (ADR 0053). Trifft die Zuordnung sie, liefert sie nicht.
+export async function readZoneCandidates(tx: Tx): Promise<readonly ZoneCandidate[]> {
   const zonesRes = await tx.execute<ZoneCandidateRow>(
     sql`select id as zone_id, name, postal_code from delivery_zones
-         where tenant_id = ${TENANT} and archived_at is null and postal_code is not null`,
+         where tenant_id = ${TENANT} and archived_at is null and postal_code is not null
+         order by postal_code, name, id`,
   );
-  const zones: readonly ZoneCandidate[] = zonesRes.rows;
-  const resolution = resolveDeliveryZone(address, zones);
-  // Mehrdeutig heisst fehlerhafte Pflege: nichts raten, gleiche Antwort wie „ausserhalb" (FA-17).
-  if (resolution.kind !== 'zone') return { ok: false, error: 'outside_delivery_area' };
+  return zonesRes.rows;
+}
 
+// Die Werte einer zugeordneten Zone oder `delivery_unavailable`, wenn sie unvollstaendig gepflegt ist.
+export async function termsOfZone(tx: Tx, zoneId: string): Promise<DeliveryTermsResult> {
   const zoneRes = await tx.execute<ZoneRow>(sql`
     select name, delivery_fee_cents, min_order_cents, delivery_time_minutes
-      from delivery_zones where tenant_id = ${TENANT} and id = ${resolution.zone_id}
+      from delivery_zones where tenant_id = ${TENANT} and id = ${zoneId}
   `);
   const zone = zoneRes.rows[0];
   // Die Zone kommt aus derselben Transaktion — fehlt sie, ist das eine verletzte Invariante.
@@ -67,7 +66,7 @@ export async function resolveDeliveryTerms(
   return {
     ok: true,
     terms: {
-      zone_id: resolution.zone_id,
+      zone_id: zoneId,
       zone_name: zone.name,
       delivery_fee_cents: Number(zone.delivery_fee_cents),
       min_order_cents: Number(zone.min_order_cents),
@@ -75,4 +74,14 @@ export async function resolveDeliveryTerms(
         zone.delivery_time_minutes === null ? null : Number(zone.delivery_time_minutes),
     },
   };
+}
+
+export async function resolveDeliveryTerms(
+  tx: Tx,
+  address: ZoneLookupAddress,
+): Promise<DeliveryTermsResult> {
+  const resolution = resolveDeliveryZone(address, await readZoneCandidates(tx));
+  // Mehrdeutig heisst fehlerhafte Pflege: nichts raten, gleiche Antwort wie „ausserhalb" (FA-17).
+  if (resolution.kind !== 'zone') return { ok: false, error: 'outside_delivery_area' };
+  return termsOfZone(tx, resolution.zone_id);
 }
