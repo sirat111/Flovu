@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { readOrderIdFromUrl, urlWithOrder, urlWithoutOrder } from '../orders/order-url';
+import { printNoteButtonsIn } from '../printing/PrintStatusNotes';
 import { viewFromPath } from '../view-url';
 
 // Welches Detailblatt auf „Heute“ offen ist, über die Adresse wie in der Übersicht: `/heute?order=<uuid>`
@@ -7,8 +8,9 @@ import { viewFromPath } from '../view-url';
 // damit die Zurück-Taste das Blatt schließt; ein Neuladen mit der ID öffnet es wieder. Schließen geht
 // zurück, wenn der aktuelle Eintrag dieser Eintrag ist — auch nach Neuladen oder nach „Bearbeiten“ und
 // Zurück —, sonst ersetzt es die Adresse; so entsteht nie ein doppeltes `/heute`. Nach dem Schließen
-// steht der Fokus auf dem Knopf der Zeile dieser Bestellung, fehlt der (Filter, Suche, Liste lädt), auf
-// der Hauptüberschrift. „Verdeckt“ geht nach oben, damit die Hülle Kopf und Leiste inert macht.
+// steht der Fokus auf dem Knopf, der es geöffnet hat (etwa „Ansehen“ im Hinweis zum Druck); fehlt der, nach „Ansehen“
+// auf dem nächsten „Ansehen“, sonst auf dem Knopf der Zeile dieser Bestellung, fehlt auch der (Filter, Suche, Liste
+// lädt), auf der Hauptüberschrift — wie in der Übersicht. „Verdeckt“ geht nach oben, damit die Hülle Kopf und Leiste inert macht.
 
 export interface SheetTarget {
   readonly id: string;
@@ -37,7 +39,7 @@ export function useTodaySheet(
   fallbackFocusRef: RefObject<HTMLElement | null>,
 ): {
   readonly selected: SheetTarget | null;
-  readonly open: (id: string, orderNumber: string) => void;
+  readonly open: (id: string, orderNumber: string, trigger?: HTMLElement) => void;
   readonly close: () => void;
 } {
   const [selected, setSelected] = useState<SheetTarget | null>(() => {
@@ -47,11 +49,18 @@ export function useTodaySheet(
   });
   // Die Bestellung, auf deren Knopf der Fokus nach dem Schließen zurückgeht.
   const returnIdRef = useRef<string | null>(selected?.id ?? null);
+  // Der Knopf, der das Blatt geöffnet hat; `null` beim Öffnen über die Adresse.
+  const triggerRef = useRef<HTMLElement | null>(null);
+  // Stelle des auslösenden „Ansehen“ unter den Hinweisen zum Druck; -1, wenn es keines war.
+  const noteIndexRef = useRef(-1);
 
-  const open = (id: string, orderNumber: string) => {
+  const open = (id: string, orderNumber: string, trigger?: HTMLElement) => {
     // Schon offen (zweiter Tipp): kein zweiter Eintrag im Verlauf.
     if (selected?.id === id) return;
     returnIdRef.current = id;
+    triggerRef.current = trigger ?? null;
+    noteIndexRef.current =
+      trigger === undefined ? -1 : printNoteButtonsIn(document).indexOf(trigger);
     window.history.pushState({ order: id }, '', urlWithOrder(id));
     setSelected({ id, orderNumber });
   };
@@ -75,6 +84,8 @@ export function useTodaySheet(
         return;
       }
       returnIdRef.current = id;
+      triggerRef.current = null;
+      noteIndexRef.current = -1;
       setSelected((prev) => (prev?.id === id ? prev : { id, orderNumber: null }));
     };
     window.addEventListener('popstate', onPopState);
@@ -86,8 +97,17 @@ export function useTodaySheet(
   useEffect(() => {
     if (wasOpenRef.current && !sheetOpen) {
       const id = returnIdRef.current;
-      const trigger = id === null ? null : rowButtonOf(id);
-      (trigger ?? fallbackFocusRef.current)?.focus();
+      const opener = triggerRef.current?.isConnected === true ? triggerRef.current : null;
+      const notes = noteIndexRef.current < 0 ? [] : printNoteButtonsIn(document);
+      const nextNote = notes[noteIndexRef.current] ?? notes[notes.length - 1] ?? null;
+      triggerRef.current = null;
+      noteIndexRef.current = -1;
+      (
+        opener ??
+        nextNote ??
+        (id === null ? null : rowButtonOf(id)) ??
+        fallbackFocusRef.current
+      )?.focus();
     }
     wasOpenRef.current = sheetOpen;
   }, [sheetOpen, fallbackFocusRef]);

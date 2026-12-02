@@ -153,6 +153,40 @@ describe('CloudPRNT reports a job that cannot be printed to the error reporting 
     });
   });
 
+  it('a job the printer reports as failed: one report with ids only, never the code of the printer', async () => {
+    const { restaurant, printer, reports } = await setup('Meldung abgelehnt');
+    const orderId = await placePrintedOrder(restaurant, 'takeaway', T0);
+    expect((await printer.fetchJob()).statusCode).toBe(200);
+
+    const confirmed = await printer.confirm('510%20Printer%20error');
+
+    expect(confirmed.statusCode).toBe(200);
+    expect(reports).toEqual([
+      {
+        report_id: expect.any(String),
+        source: 'server',
+        kind: 'server.print_job_failed',
+        error_type: 'printer_reported_failure',
+        route: '/api/cloudprnt',
+        version: 'dev',
+        at: T0.toISOString(),
+        tenant_id: restaurant.tenantId,
+        order_id: orderId,
+        module: 'printing',
+      },
+    ]);
+  });
+
+  it('a confirmation that only asks to try again reports nothing', async () => {
+    const { restaurant, printer, reports } = await setup('Meldung erneut');
+    await placePrintedOrder(restaurant, 'takeaway', T0);
+    expect((await printer.fetchJob()).statusCode).toBe(200);
+
+    expect((await printer.confirm('410%20Out%20of%20paper')).statusCode).toBe(200);
+
+    expect(reports).toEqual([]);
+  });
+
   it('a printed job and an empty queue report nothing', async () => {
     const { restaurant, printer, reports } = await setup('Meldung keine');
     await placePrintedOrder(restaurant, 'takeaway', T0);

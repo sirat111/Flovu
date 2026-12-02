@@ -1,11 +1,11 @@
 # AP-087 · Druck-Modul: Bon über Star CloudPRNT (packages/modules/printing)
 
 - **Status:** in Arbeit
-- **Angelegt:** 2026-11-04 · **Zuletzt geändert:** 2026-11-15
+- **Angelegt:** 2026-11-04 · **Zuletzt geändert:** 2026-12-02
 - **Herkunft:** Vorschlag Jarvis, Plan `planner` (Anlass: Auftrag Sirat zu [AP-086](AP-086-nachdruck-heute.md))
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-11 (S1, AP-116) und 2026-11-12 (Kette S2–S6, ohne Ansage je Paket)
-- **Phase:** —
+- **Phase:** Vorführen und Sichern
 - **Rang:** 2.94 — Notwendigkeit: ohne Modul kein Durchstich bis zum Bon, und AP-086 (2.95) hängt daran
 - **Epic:** eigenes Epic, belegt keinen WIP-Platz; die Scheiben werden bei Freigabe eigene APs. Nicht Teil von AP-060, das den Druck ausschließt.
 - **In Arbeit seit:** 2026-11-11 · **Fertig am:** —
@@ -99,6 +99,18 @@ Geprüft am Stand dieses Zweigs, mit Fundstelle. Wird beim Start abgearbeitet, S
 10. **Verlauf.** Prototyp und AP-086 zeigen den Nachdruck im Verlauf mit Namen. `packages/schemas/src/http/history-reads.ts` schließt `order.reprint_decision` als „Druckfrage“ aus, und die Einträge tragen nur die Art des Akteurs.
 11. **Veraltete Verweise.** ADR 0039 nennt „Küchen- und Fahrerbon“ gegen „Station / Fahrer-Kunde“. ADR 0010, FA-06, AP-060 und AP-073 verweisen für den Druck auf AP-002, das den Modulbau ausschließt. Das Testprotokoll empfiehlt noch ein anderes Modell.
 
+## Arbeitszyklus
+
+Scheibe A (Drucker-Störung sichtbar), danach Scheibe B im eigenen Durchgang.
+
+- [x] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am 2026-12-02 (beide Scheiben, fünf Vorschläge pauschal)
+- [x] 2 · Testen zuerst — Tests geschrieben, waren rot (Scheibe A): Server 55 Unit und 76 DB, App 75 web-staff und 19 Unit; Grund jeweils fehlendes Verhalten
+- [x] 3 · Bauen — Tests grün (Scheibe A: Unit 9302, web-staff 4227, gezielte DB-Dateien 641), keine Hook-Blockade offen
+- [x] 4 · Prüfen — `/review` durch `code-reviewer`, `react-reviewer`, `database-reviewer`, `tenant-isolation-guard`, `silent-failure-hunter` (ohne Vorwissen), Blocker: keine — erste Runde 2026-12-02 mit acht Prüfern: keine formalen Blocker, aber Pflicht-Nachbesserungen (abgelehnter Bon ungemeldet, veralteter Gerätezustand, Ursache je Bon, „Druckzustand unbekannt“, Fokus und Ansagen); zurück nach 2/3. Zweite Runde mit fünf Prüfern: keine Blocker; hoch: Fehlalarm „unbekannt“ nach „Neue Bestellung“, Ansage bei offenem Blatt stumm, Bons stornierter oder abgeschlossener Bestellungen bleiben stehen; wieder zurück nach 2/3. Dritte Runde (gezielt, dazu `a11y-architect`): keine Blocker, keine hohen Befunde; mittlere Punkte (Entwarnung, Ansagen zu drängend, „N weitere“ ohne Bezugswort, alter Ansagetext bleibt stehen) warten auf Sirats Antworten
+- [x] 5 · Verifizieren — `pnpm check:throwaway` grün am 2026-12-02 (Unit und web-staff 13 640, DB 5 233); keine Geheimnisse im Diff; `pnpm audit --prod`: eine mittlere Meldung in `glob` über `@fastify/static`, nicht durch diese Scheibe; Abgleich mit dem Prototyp (Übersicht, Blatt, „Heute“, hell und dunkel) im Browser mit Wegwerf-Datenbank
+- [x] 6 · Vorführen und Sichern — Scheibe A: Sirat hat die Vorführung bestätigt am 2026-12-02 („Ja, bestätigt“; Browser mit Wegwerf-Datenbank und stummem Drucker); am echten Drucker, mit echtem Vorleser und echtem Tablet ungeprüft. Offen an Sirat: Bündelung der Meldungen über mehrere Restaurants (ADR 0060), Entwarnung „Drucker läuft wieder“, Vorleser im Piloten, „unbekannt“ auch ohne Netz
+- [ ] Scheibe B (Bon passt zum Stand) — eigener Durchgang
+
 ## Braucht von Sirat
 
 Angefragt 2026-11-04, beantwortet 2026-11-11 (Sirat, Gespräch mit Jarvis), außer F4.
@@ -114,6 +126,25 @@ Angefragt 2026-11-04, beantwortet 2026-11-11 (Sirat, Gespräch mit Jarvis), auß
 - **F9 · Mehrere Drucker — entschieden:** Datenmodell für mehrere Drucker je Restaurant, der Pilot nutzt einen.
 - **Ansage** für den Bau, je Scheibe.
 
+**Audit 2026-12-02 (AP-198), Ansage Sirat 2026-12-02:** Zwei Scheiben werden gebaut, Code angesagt, ein Storno zieht wartende Bons zurück. Jede Scheibe eigener Zweig und Pull Request.
+
+- **Scheibe A · Drucker-Störung sichtbar** (S7, AP-086 S5; Befunde E5-01, E2-10): Server merkt sich letzte Abfrage und Zustand des Druckers (neue Migration), Druck-Zustand je Restaurant und je Bestellung als Abfrage und Route, Hinweis oben in Übersicht und „Heute“ (App fragt alle 30 s), Meldung über den Meldeweg (ADR 0060) durch einen Wächter-Takt; die festen Druck-Texte richten sich nach dem Zustand.
+- **Scheibe B · Bon passt zum Stand** (Befunde E1-01, E1-02): Storno zieht wartende Bons zurück (`withdrawn`), Abholen prüft den Bestellstatus erneut; geänderter Bon „GEÄNDERT“ mit „NEU“/„ENTFÄLLT“, bei Lieferung zwei Exemplare; die Bestätigung nach dem Ändern sagt, was aus dem Drucker kommt.
+
+**Von Sirat pauschal freigegeben am 2026-12-02, Vorschlag von Jarvis** (in der Bau-Sitzung bestätigt: „Ja, so bauen“) — bei der Vorführung noch einmal zeigen:
+
+1. **Schwellen:** wartender Bon ist nach 30 s eine Störung (F6); „Drucker meldet sich nicht“ nach 60 s ohne Abfrage; Meldung an Sirat nach 2 min. Anzeige damit nach höchstens rund 90 s (Zielwert 5 min).
+2. **Meldung an Sirat** nur, wenn wirklich ein Bon wartet; ein ausgeschalteter Drucker ohne Auftrag zeigt nur das Tablet, damit nachts kein Alarm kommt.
+3. **Nach der Warnung** druckt ein wartender Bon in Scheibe A weiter von selbst, sobald der Drucker wieder läuft, und der Hinweis sagt das deutlich. Abweichung von F5 („nach der Warnung nur per Tipp“); die Regel F5 wird ein eigenes Stück danach.
+4. **Geänderter Bon** wird angeboten, nicht von selbst gedruckt (FA-11, Prototyp): „Geänderten Bon drucken“ oder „Zettel von Hand ergänzen“. Ist der erste Bon noch nicht gedruckt, kommt er ohnehin mit dem neuen Stand.
+5. **Storno, Bon schon abgeholt oder gedruckt:** nicht zurückholbar; die Storno-Bestätigung sagt „Bon ist schon gedruckt, bitte der Küche Bescheid sagen“. Holt der Drucker einen stornierten Bon nach Stromausfall erneut, bekommt er ihn nicht mehr. Kein Storno-Bon (ADR 0009).
+
+**Plan Scheibe A (`planner`, 2026-12-02):** Migration 0051 (Zustand des Druckers an `devices`), Adapter liest den Status der Abfrage, Abfrage schreibt höchstens alle 10 s, zwei Lese-Routen (`/api/printing/status`, `/api/orders/:id/print-copies`), Wächter-Takt alle 30 s über denselben Restaurant-Scan wie die Löschfrist, Hinweis in Übersicht und „Heute“, feste Texte nach Zustand. Anzeige im ungünstigsten Fall nach rund 100 s. Von Jarvis im Rahmen der Freigabe festgelegt, bei der Vorführung zeigen: Hinweis sagt „druckt dann von selbst“ statt „noch einmal drucken“ (Prototyp); ohne Drucker kein Hinweis oben; in `AmendPage` entfällt in A nur die falsche Behauptung, der Rest kommt mit B; der Hinweis steht nur in Übersicht und „Heute“, nicht auf „Neue Bestellung“.
+
 ## Ergebnis
 
-—
+**Scheibe A, umgestellter Test (2026-12-02, bei der Vorführung nennen):** `apps/api/test/printing-cloudprnt-condition.db.test.ts`, Fall „records the condition, but logs neither the status code nor anything else from the body“. Vorher verbot er das Wort `statusCode` im Protokoll; nachher verbietet er statt dessen den Status-Text des Druckers (`23 86 00`) und den Feldnamen `clientAction`, weiter auch Fehlertext (roh und kodiert), MAC, `printerMAC` und Kontrollwert. Grund: Widerspruch zu `logger-no-pii.db.test.ts`, das `"statusCode":200` (HTTP-Status der Antwort) in jeder Anfragezeile verlangt. In Phase 4 an `silent-failure-hunter` und `compliance-guard`: Verbietet der Test weiter jede Angabe aus der Drucker-Meldung im Protokoll (Regel 8)?
+
+**Scheibe A, zweiter umgestellter Test (2026-12-02):** `apps/web-staff/src/orders/OrdersView.printing.test.tsx`, Fall „nennt nur „Quittiert“, solange der Stand des Bons nicht geladen ist“: Erwartung `/quittiert$/` → `/Quittiert$/`. Grund: Schreibfehler im neuen Test, zwei bestehende Tests verlangen in derselben Stufe „Quittiert“. **Bestandstests mit geänderter Anforderung:** `OrderConfirmation.test.tsx` und `NewOrderPage.create.test.tsx` erwarten statt „Bon-Druck ist noch nicht eingerichtet“ ohne Druckzustand „Bestellung steht in der Übersicht.“.
+
+**Scheibe A, Nachbesserung nach der ersten Prüfrunde (2026-12-02), geänderte Bestandstests:** `printing-cloudprnt.db.test.ts` „Body, der kein JSON ist“: 400 → 200 mit `jobReady`, Auftrag bleibt `queued` (kaputter Body darf den Drucker nicht aussperren; JSON erst nach der Anmeldung lesen). `printing-cloudprnt-logs.db.test.ts`: erwartete Status `[200, 400, …]` → `[200, 200, …]`, gleicher Grund. Der Log-Test oben ist verschärft (Stufe trace, JSON-Zeilen, kein `410`, Fälle kaputtes JSON und zu großer Body; Ausnahme: UUID-förmige Werte bei der Suche nach `410`) — in der zweiten Prüfrunde erneut an `silent-failure-hunter` und `compliance-guard`. App: Texte je Ursache neu („Strom und Netzkabel prüfen, der Bon druckt dann von selbst“ statt „Druckt von selbst …“), Bestätigung ohne „Drucker:“ am Satzanfang, „Ansehen“ mit eindeutigem Namen, Druckzustand als Prop aus der Hülle.

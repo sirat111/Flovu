@@ -1,10 +1,18 @@
-import { useId } from 'react';
-import { printCopiesFor, type OrderDetail, type PrintCopyLabel } from '@fluvo/schemas';
+import { Fragment, useId, useState } from 'react';
+import {
+  printCopiesFor,
+  type OrderDetail,
+  type PrintCopyLabel,
+  type PrintingStatusResponse,
+} from '@fluvo/schemas';
 import type { OrderReprintApi } from '../api/order-reprint';
+import type { OrderPrintCopiesApi } from '../api/printing';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { AlertIcon, TickIcon } from '../icons';
 import type { Wait } from '../api/repeat-wait';
-import { COPY_TEXT, ONE_COPY_HINT, REQUESTED_HINT, printBlockedReason } from './print-texts';
+import { usePrintCopies } from '../printing/use-print-copies';
+import { CopyStateNote } from './CopyStateNote';
+import { COPY_TEXT, ONE_COPY_HINT, printBlockedReason, requestedHint } from './print-texts';
 import type { ReprintKeys } from './reprint-keys';
 import { useReprint, type CopyState } from './use-reprint';
 
@@ -13,7 +21,11 @@ import { useReprint, type CopyState } from './use-reprint';
 // und ohne Rückfrage an. Geht es gerade nicht, bleibt der Knopf fokussierbar und antippbar (`aria-disabled`, nie
 // `disabled`), der Grund steht sichtbar darüber und hängt per `aria-describedby` am Knopf; ein Tipp sagt ihn an. Die
 // Knöpfe bleiben immer im Baum, damit der Fokus nach der Antwort dort bleibt, wo getippt wurde. Notizen stehen sichtbar
-// unter den Knöpfen; angesagt wird über eine eigene Status-Region, die von Anfang an (leer) im Baum steht.
+// unter den Knöpfen; angesagt wird über eine eigene Status-Region, die von Anfang an (leer) im Baum steht. Mit
+// `copiesApi` steht je Exemplar sein Zustand vom Server darüber, geladen beim Öffnen, bei einem neuen Stand der Seite
+// und nach einem angeforderten Nachdruck. Nach dem Nachdruck steht nur „angefordert“, bis ein danach abgefragter Stand
+// vom Server da ist; der ersetzt es. Scheitert der Nachdruck, steht nur der Fehler — je Exemplar steht nur ein
+// Hinweis da.
 
 export interface PrintSectionProps {
   readonly order: OrderDetail;
@@ -25,6 +37,12 @@ export interface PrintSectionProps {
   readonly onCancelled: () => void;
   // Behaltene Schlüssel über dem Blatt; ohne Angabe nur, solange der Abschnitt steht.
   readonly keys?: ReprintKeys | undefined;
+  readonly timezone: string;
+  // Zustand je Exemplar; ohne sie nennt der Abschnitt keinen Druckstand.
+  readonly copiesApi?: OrderPrintCopiesApi | undefined;
+  // Druckzustand der Seite: ein neuer Stand lädt die Exemplare neu, der Drucker bestimmt den Hinweis nach dem
+  // Anfordern.
+  readonly printStatus?: PrintingStatusResponse | null | undefined;
 }
 
 export function PrintSection({
@@ -36,11 +54,24 @@ export function PrintSection({
   onGone,
   onCancelled,
   keys,
+  timezone,
+  copiesApi,
+  printStatus = null,
 }: PrintSectionProps) {
   const titleId = useId();
   const whyId = useId();
   const copies = printCopiesFor(order.order_type);
   const blocked = printBlockedReason(order, connection);
+  const hint = requestedHint(printStatus?.printer ?? null);
+  const states = usePrintCopies(
+    copiesApi,
+    order.id,
+    printStatus?.checked_at ?? null,
+    onSessionExpired,
+  );
+  // Zuletzt gestartetes Laden beim Anfordern je Exemplar: erst ein danach abgefragter Stand sagt mehr als
+  // „angefordert“; bis dahin steht nur „angefordert“, nicht der Stand von davor.
+  const [requestedAt, setRequestedAt] = useState<Partial<Record<PrintCopyLabel, number>>>({});
   const reprint = useReprint({
     api,
     orderId: order.id,
@@ -49,6 +80,11 @@ export function PrintSection({
     onGone,
     onCancelled,
     keys,
+    requestedHint: hint,
+    onRequested: (copy) => {
+      setRequestedAt((now) => ({ ...now, [copy]: states.started() }));
+      states.reload();
+    },
   });
 
   return (
@@ -82,9 +118,28 @@ export function PrintSection({
         })}
       </div>
       <div className="print__notes">
-        {copies.map((copy) => (
-          <CopyNote key={copy} copy={copy} state={reprint.copies[copy]} />
-        ))}
+        {copies.map((copy) => {
+          const state = states.copies?.find((c) => c.copy_label === copy)?.state;
+          const since = requestedAt[copy];
+          const serverNewer =
+            state !== undefined &&
+            state.state !== 'not_requested' &&
+            since !== undefined &&
+            states.version > since;
+          const own = reprint.copies[copy];
+          // Nach einem gescheiterten Nachdruck steht nur sein Fehler da, nicht dazu der Stand von davor.
+          const outdated = (own.kind === 'requested' && !serverNewer) || own.kind === 'failed';
+          return (
+            <Fragment key={copy}>
+              {state === undefined || outdated ? null : (
+                <CopyStateNote copy={copy} state={state} timezone={timezone} />
+              )}
+              {own.kind === 'requested' && serverNewer ? null : (
+                <CopyNote copy={copy} state={own} hint={hint} />
+              )}
+            </Fragment>
+          );
+        })}
       </div>
       <div role="status" aria-atomic="true" className="visually-hidden">
         {reprint.announcement === null ? null : (
@@ -96,14 +151,22 @@ export function PrintSection({
 }
 
 // Was die letzte Antwort zu diesem Exemplar sagte; nichts, solange keine da ist oder es gerade läuft.
-function CopyNote({ copy, state }: { readonly copy: PrintCopyLabel; readonly state: CopyState }) {
+function CopyNote({
+  copy,
+  state,
+  hint,
+}: {
+  readonly copy: PrintCopyLabel;
+  readonly state: CopyState;
+  readonly hint: string;
+}) {
   if (state.kind === 'requested') {
     return (
       <div className="note note--info">
         <TickIcon />
         <div>
           <b>{COPY_TEXT[copy].label} angefordert</b>
-          <span>{REQUESTED_HINT}</span>
+          <span>{hint}</span>
         </div>
       </div>
     );

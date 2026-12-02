@@ -22,6 +22,7 @@ import {
   type OrderingMenuVariant,
   type OrderPreviewResponse,
   type OrderType,
+  type PrinterState,
   type StreetSuggestion,
 } from '@fluvo/schemas';
 import type { NewOrderApi } from '../api/new-order';
@@ -68,7 +69,7 @@ import { ticketLinesOf } from '../new-order/ticket-lines';
 import { orderTimeHint } from '../new-order/time-text';
 import { PositionSheet } from '../new-order/PositionSheet';
 import { pieceAmountsOf } from '../new-order/piece-amounts';
-import { changedLineId, revealInOwnArea } from '../new-order/reveal-line';
+import { changedLineId } from '../new-order/reveal-line';
 import { useMenuSearch } from '../new-order/use-menu-search';
 import { previewRejectionOf } from '../new-order/use-order-preview';
 import { usePositionSheet } from '../new-order/use-position-sheet';
@@ -96,6 +97,7 @@ import { useAmendCombos } from './use-amend-combos';
 import { useAmendFocus, type FocusTarget } from './use-amend-focus';
 import { useAmendPreview } from './use-amend-preview';
 import { useAmendSearchSaid } from './use-amend-search-said';
+import { useRevealLine } from './use-reveal-line';
 import {
   CURRENT_UNREADABLE_TEXT,
   addressErrorsOf,
@@ -223,6 +225,8 @@ export interface AmendPageProps {
   readonly onShowAreaChoice: () => void;
   readonly previewDelayMs?: number;
   readonly searchDelayMs?: number;
+  // Druckerzustand der Seite für den Satz zum Zettel nach dem Speichern; ohne Angabe unbekannt.
+  readonly printer?: PrinterState | null | undefined;
 }
 
 export function AmendPage(props: AmendPageProps) {
@@ -380,6 +384,7 @@ function AmendEditor({
   onShowAreaChoice,
   previewDelayMs,
   searchDelayMs,
+  printer,
   initial,
   menuState,
   places,
@@ -516,18 +521,7 @@ function AmendEditor({
     pendingFocusRef.current = { edit: first.lineId };
     // Nur bei einer neuen Karte; den Zettel liest der Effekt über die Ref.
   }, [entries]);
-  useLayoutEffect(() => {
-    const lineId = revealLineRef.current;
-    revealLineRef.current = null;
-    if (lineId === null) return;
-    const area = rootRef.current?.querySelector('.ticket');
-    const row = area
-      ?.querySelector(`[data-line-id="${CSS.escape(lineId)}"]`)
-      ?.closest('.cart__line');
-    if (area !== null && area !== undefined && row !== null && row !== undefined) {
-      revealInOwnArea(row, area);
-    }
-  });
+  useRevealLine(revealLineRef, rootRef);
 
   const refuseLocked = (): boolean => {
     if (!isTicketLocked(ticketRef.current)) return false;
@@ -751,6 +745,7 @@ function AmendEditor({
         warned={submission.warnings.includes('below_minimum_order')}
         onSessionExpired={onSessionExpired}
         onDone={onDone}
+        printer={printer}
       />
     );
   }
@@ -1145,8 +1140,18 @@ function zoneToChooseText(ticket: AmendTicket): string | null {
     : `Die Zone ${zone} wird nicht mehr angeboten. Bitte die Zone neu wählen.`;
 }
 
+// Ein geänderter Bon druckt nicht von selbst: Was zum Zettel dasteht, richtet sich danach, ob ein Drucker
+// eingerichtet ist; ist der Zustand unbekannt, steht nur der Handgriff da.
+const BY_HAND = 'den Zettel in der Küche von Hand ergänzen.';
+function kitchenNoteSentence(printer: PrinterState | null | undefined): string {
+  if (printer === null || printer === undefined)
+    return 'Den Zettel in der Küche von Hand ergänzen.';
+  if (printer.state === 'none') return `Kein Drucker eingerichtet: ${BY_HAND}`;
+  return `Der geänderte Bon wird nicht von selbst gedruckt: ${BY_HAND}`;
+}
+
 // Nach dem Speichern: alte und neue Summe vom Server. Liest das Detail einmal neu; steht es nicht, sagt die
-// Seite das, statt einen Betrag zu raten. Der geänderte Bon gehört zum Druck-Modul und steht hier nicht.
+// Seite das, statt einen Betrag zu raten. Darunter der Satz zum Küchenzettel nach dem Druckerzustand.
 function AmendDone({
   api,
   order,
@@ -1154,6 +1159,7 @@ function AmendDone({
   warned,
   onSessionExpired,
   onDone,
+  printer,
 }: {
   readonly api: NewOrderApi;
   readonly order: OrderDetail;
@@ -1161,8 +1167,11 @@ function AmendDone({
   readonly warned: boolean;
   readonly onSessionExpired: () => void;
   readonly onDone: () => void;
+  // Ohne Angabe oder `null`: Zustand unbekannt.
+  readonly printer: PrinterState | null | undefined;
 }) {
   const titleId = useId();
+  const kitchenId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [read, setRead] = useState<GetOrderDetailResult | null>(null);
   const onExpiredRef = useRef(onSessionExpired);
@@ -1210,9 +1219,15 @@ function AmendDone({
         {warned ? (
           <p className="warn-note">Unter dem Mindestbestellwert; bei einer Änderung erlaubt.</p>
         ) : null}
-        <p>Der Bon-Druck ist noch nicht eingerichtet: den Zettel in der Küche von Hand ergänzen.</p>
+        <p id={kitchenId}>{kitchenNoteSentence(printer)}</p>
         <div className="done__acts">
-          <button type="button" className="btn btn--primary btn--big" onClick={onDone}>
+          {/* Der Handgriff hängt am Knopf: wer „Fertig“ tippt, hört vorher, was mit dem Zettel zu tun ist. */}
+          <button
+            type="button"
+            className="btn btn--primary btn--big"
+            aria-describedby={kitchenId}
+            onClick={onDone}
+          >
             Fertig
           </button>
         </div>

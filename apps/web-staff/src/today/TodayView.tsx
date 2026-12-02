@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { normalizeSearchText } from '@fluvo/schemas';
 import type { OrderReprintApi } from '../api/order-reprint';
 import type { DayOrdersApi, DaySearchApi, TodaySheetApi } from '../api/orders';
+import type { OrderPrintCopiesApi } from '../api/printing';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
 import { pageOutageNoticeOf } from '../connectivity/outage-notice';
 import { OutageNote } from '../connectivity/OutageNote';
@@ -12,11 +13,14 @@ import {
   useOutageChanges,
   useReloadOnReturn,
 } from '../connectivity/page-reload';
-import { formatBusinessDay, formatClock } from '../orders/format';
+import { formatClock } from '../orders/format';
 import { LoadFailure, LoadingState } from '../orders/OverviewNotes';
 import { urlWithOrderAt } from '../orders/order-url';
+import { PrintStatusNotes } from '../printing/PrintStatusNotes';
+import { knownPrintStatus, type PrintStatusView } from '../printing/use-print-status';
 import { pathForView } from '../view-url';
 import { DayBody } from './DayBody';
+import { DayHead } from './DayHead';
 import { DayFilterBar, activeFilterLabels } from './DayFilterBar';
 import { countText, staleText, viewOf } from './day-view';
 import type { DayFilters } from './day-filters';
@@ -52,6 +56,10 @@ export interface TodayViewProps {
   readonly sheetApi?: TodaySheetApi | undefined;
   // Nachdruck im Detailblatt; ohne sie zeigt das Blatt keinen Abschnitt „Ausdrucken“.
   readonly reprintApi?: OrderReprintApi | undefined;
+  // Stand je Bon-Exemplar im Detailblatt; ohne Angabe nennt das Blatt keinen Druckstand.
+  readonly printingApi?: OrderPrintCopiesApi | undefined;
+  // Druckzustand der Hülle (eine Abfrage für alle Seiten): Hinweis oben; ohne Angabe steht keiner da.
+  readonly printStatus?: PrintStatusView | undefined;
   // Ein Blatt ist offen: die Hülle macht Kopf und Leiste inert.
   readonly onCoverChange?: ((covered: boolean) => void) | undefined;
   // „In der Übersicht bearbeiten“: die Hülle wechselt in die Übersicht mit dieser Bestellung.
@@ -76,6 +84,8 @@ export function TodayView({
   searchApi,
   sheetApi,
   reprintApi,
+  printingApi,
+  printStatus: printView,
   onCoverChange,
   onEditInOverview,
   timezone,
@@ -96,6 +106,9 @@ export function TodayView({
     onExpiredRef.current();
   }, []);
 
+  const printStatus = printView?.status ?? null;
+  // Ist der Druckzustand unbekannt, weiß das Blatt nichts über den Drucker und verspricht nach dem Anfordern nichts.
+  const sheetPrintStatus = knownPrintStatus(printView);
   const changes = useOutageChanges(connection);
   const { state, reload } = useDayOrders(api, reportExpired, now, stampOf(changes));
   // Zurück online nach einem Ausfall: einmal still neu laden (`connectivity/page-reload`).
@@ -172,29 +185,16 @@ export function TodayView({
     <>
       {/* Mit offenem Blatt ist alles darunter inert: Tastatur und Vorleser bleiben im Blatt. */}
       <div className="day__content" inert={sheet.selected !== null}>
-        <div className="day__head">
-          <div className="day__heading">
-            <h1 ref={titleRef} tabIndex={-1} className="day__title">
-              Bestellungen heute
-            </h1>
-            {state.kind === 'ready' ? (
-              <p className="day__date">
-                Geschäftstag {formatBusinessDay(state.list.business_date)}
-              </p>
-            ) : null}
-          </div>
-          {state.kind === 'ready' ? (
-            // Nie stumm deaktiviert: während des Ladens sagt die Beschriftung, was passiert.
-            <button
-              type="button"
-              className="btn day__reload"
-              aria-disabled={state.reloading}
-              onClick={state.reloading ? undefined : reloadByHand}
-            >
-              {state.reloading ? 'Lädt …' : 'Neu laden'}
-            </button>
-          ) : null}
-        </div>
+        <DayHead state={state} titleRef={titleRef} onReload={reloadByHand} />
+        {printView === undefined ? null : (
+          <PrintStatusNotes
+            status={printStatus}
+            unknownSince={printView.unknownSince}
+            timezone={timezone}
+            onOpen={sheet.open}
+            fallbackFocusRef={titleRef}
+          />
+        )}
         {isOffline(connection) ? (
           <div className="notes">
             <OutageNote
@@ -282,6 +282,8 @@ export function TodayView({
           connection={connection}
           reprintApi={reprintApi}
           reprintKeys={reprintKeys}
+          printingApi={printingApi}
+          printStatus={sheetPrintStatus}
         />
       ) : null}
       <p className="visually-hidden" role="status">

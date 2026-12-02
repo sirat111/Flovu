@@ -1,9 +1,11 @@
-import { resolvePrinterByCredentials, withTenant, type ResolvedPrinter } from '@fluvo/db';
+import { resolvePrinterByCredentials, withTenant, type ResolvedPrinter, type Tx } from '@fluvo/db';
 import {
   confirmPrintJob,
   fetchNextPrintJob,
   hasOpenPrintJob,
   PRINTING_MODULE_KEY,
+  recordPrinterPoll,
+  type PollStatus,
   type PrintProvider,
 } from '@fluvo/module-printing';
 import {
@@ -11,6 +13,7 @@ import {
   CloudPrntDeviceIdSchema,
   CloudPrntFetchQuerySchema,
   UNMATCHED_ROUTE,
+  type PrinterCondition,
 } from '@fluvo/schemas';
 import type {
   FastifyBaseLogger,
@@ -22,6 +25,7 @@ import type {
 import type { ApiDeps } from '../deps.js';
 import type { ErrorReportPoint } from '../error-report/point.js';
 import { parseBody } from '../http-result.js';
+import { sqlstateOf } from '../sqlstate.js';
 import {
   createIpThrottle,
   createKeyedThrottle,
@@ -188,15 +192,85 @@ interface Context {
   readonly deps: ApiDeps;
   readonly provider: PrintProvider;
   readonly report: ErrorReportPoint;
+  // Je eine Zeile je Fenster insgesamt: Ein Drucker fragt alle paar Sekunden ab und flutete sonst das Log.
   readonly mediaTypeWarning: WindowGate;
+  readonly pollStatusWarning: WindowGate;
+  readonly pollRecordWarning: WindowGate;
   printerOf(request: FastifyRequest): ResolvedPrinter;
 }
 
-// Abfrage. Der Body (Status des Druckers) wird nicht ausgewertet: Nichts darin darf den Drucker in eine
-// 400-Schleife schicken. Kein `jobToken`: Der Drucker setzte ihn in die URL des Abholens.
+const UNREADABLE: PollStatus = { kind: 'unreadable' };
+
+// Der Body der Abfrage kommt als Text (eigener Parser der Route) und wird erst hier, nach dem Ausweis, als JSON
+// gelesen; den Zustand darin liest der Adapter. Ohne Body ist nichts gemeldet, kaputtes JSON ist unlesbar.
+function pollStatusOf(provider: PrintProvider, body: unknown): PollStatus {
+  if (typeof body !== 'string' || body === '') return provider.readPollStatus(undefined);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    // Die Meldung von `JSON.parse` zitiert den Body; sie wird verworfen, der Drucker bekommt die normale Antwort.
+    return UNREADABLE;
+  }
+  return provider.readPollStatus(parsed);
+}
+
+// Lebenszeichen und Zustand in einem Savepoint: Scheitert das Schreiben, bleibt die Tenant-Transaktion nutzbar und die
+// Abfrage antwortet trotzdem — ein fehlendes Lebenszeichen ist besser als ein Drucker, der nicht mehr abholt. Geloggt
+// und gemeldet werden nur Kennungen und der SQLSTATE, nie Body oder Fehlermeldung.
+async function recordPollSafely(
+  ctx: Context,
+  request: FastifyRequest,
+  tx: Tx,
+  printer: ResolvedPrinter,
+  condition: PrinterCondition | null,
+  now: Date,
+): Promise<void> {
+  try {
+    await tx.transaction((sp) => recordPrinterPoll(sp, printer, condition, now));
+  } catch (error) {
+    const sqlstate = sqlstateOf(error);
+    if (ctx.pollRecordWarning.firstInWindow(now)) {
+      request.log.error(
+        {
+          event: 'cloudprnt.poll_record_failed',
+          ...printerIds(printer),
+          ...(sqlstate === undefined ? {} : { sqlstate }),
+        },
+        'cloudprnt: printer poll could not be recorded',
+      );
+    }
+    // Der Meldeweg buendelt Wiederholungen selbst; jede geht an ihn.
+    ctx.report.server('server.unexpected', error, {
+      route: request.routeOptions.url ?? UNMATCHED_ROUTE,
+      tenantId: printer.tenant_id,
+      module: PRINTING_MODULE_KEY,
+      ...(sqlstate === undefined ? {} : { errorCode: sqlstate }),
+    });
+  }
+}
+
+// Abfrage. Aus dem Body (Status des Druckers) liest nur der Adapter den Zustand; ein unlesbarer Body heisst „Zustand
+// unbekannt“ und schickt den Drucker nie in eine 400-Schleife. Er faellt aber auf: eine Warnzeile je Fenster, nur mit
+// Kennungen — haengt der Zustand nur an ihm, sieht die Annahme sonst nie eine Stoerung. Lebenszeichen und Zustand werden
+// in derselben Tenant-Transaktion gemerkt, in der nach wartenden Auftraegen gefragt wird. Der Body wird nie geloggt,
+// auch nicht der Statuscode oder der gelesene Zustand: nur die Zustandsart landet in der Datenbank. Kein `jobToken`:
+// Der Drucker setzte ihn in die URL des Abholens.
 async function poll(ctx: Context, request: FastifyRequest, reply: FastifyReply) {
   const printer = ctx.printerOf(request);
-  const jobReady = await withTenant(printer.tenant_id, (tx) => hasOpenPrintJob(tx, printer));
+  const status = pollStatusOf(ctx.provider, request.body);
+  const condition = status.kind === 'condition' ? status.condition : null;
+  const now = ctx.deps.now();
+  if (status.kind === 'unreadable' && ctx.pollStatusWarning.firstInWindow(now)) {
+    request.log.warn(
+      { event: 'cloudprnt.poll_status_unreadable', ...printerIds(printer) },
+      'cloudprnt: printer status could not be read',
+    );
+  }
+  const jobReady = await withTenant(printer.tenant_id, async (tx) => {
+    await recordPollSafely(ctx, request, tx, printer, condition, now);
+    return hasOpenPrintJob(tx, printer);
+  });
   return reply.code(200).send({ jobReady, mediaTypes: [ctx.provider.mediaType] });
 }
 
@@ -277,6 +351,15 @@ async function confirm(ctx: Context, request: FastifyRequest, reply: FastifyRepl
       { event: 'cloudprnt.job_failed', job_id: result.jobId, ...ids },
       'cloudprnt: printer reported a failed print job',
     );
+    // Endgueltig: Der Bon kommt nicht von selbst, deshalb an den Meldeweg (ADR 0060). Nur Kennungen und ein fester
+    // Grund, nie der Code oder Text des Druckers; die Geraete-ID wie bei jeder Servermeldung nicht.
+    ctx.report.server('server.print_job_failed', null, {
+      route: request.routeOptions.url ?? UNMATCHED_ROUTE,
+      tenantId: printer.tenant_id,
+      orderId: result.orderId,
+      module: PRINTING_MODULE_KEY,
+      errorType: 'printer_reported_failure',
+    });
   } else if (result.confirmation === 'retry') {
     request.log.warn(
       { event: 'cloudprnt.job_retry', job_id: result.jobId, ...ids },
@@ -302,6 +385,8 @@ export const cloudPrntRoutes: FastifyPluginAsync<CloudPrntRoutesOptions> = async
     provider: opts.provider,
     report: app.errorReport,
     mediaTypeWarning: createWindowGate(opts.deviceThrottle.windowMs),
+    pollStatusWarning: createWindowGate(opts.deviceThrottle.windowMs),
+    pollRecordWarning: createWindowGate(opts.deviceThrottle.windowMs),
     printerOf(request) {
       const printer = printers.get(request);
       // Der Ausweis laeuft als preHandler vor jedem Handler; fehlt der Drucker, ist das ein Programmierfehler.
@@ -368,6 +453,17 @@ export const cloudPrntRoutes: FastifyPluginAsync<CloudPrntRoutesOptions> = async
     keyOf,
     deps.now,
     'throttle.cloudprnt_confirm',
+  );
+
+  // Der Body der Abfrage bleibt bis nach dem Ausweis Text: Ein Unbekannter bringt so keinen JSON-Parser zum Laufen, und
+  // kaputtes JSON eines echten Druckers endet nicht in einer 400 mit Fehlerzeile. Gilt nur in dieser Route (eigener
+  // Kontext); zu grosse Bodies lehnt Fastify vor dem Parser ab (413), ohne den Body zu loggen.
+  app.addContentTypeParser(
+    'application/json',
+    { parseAs: 'string', bodyLimit: BODY_LIMIT_BYTES },
+    (_request, body, done) => {
+      done(null, body);
+    },
   );
 
   const common = { bodyLimit: BODY_LIMIT_BYTES };

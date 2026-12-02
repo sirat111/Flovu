@@ -25,8 +25,8 @@ import {
 // Regel 8 an der CloudPRNT-Route (ADR 0058): Der Drucker schickt bei GET und DELETE `uid`, `mac`, `type` und `code` in
 // der Query, ein falsch eingestelltes Geraet womoeglich auch Zugangsdaten. Keine Logzeile und keine Antwort traegt
 // Schluessel, Basic-Ausweis, `Authorization`, Query-String, MAC oder `uid`, und keine Logzeile Name, Rufnummer, Adresse
-// oder Bon-Inhalt — auch nicht bei 400, 401, 404, 415, 429, einem nicht druckbaren Auftrag, einem Fehlercode des
-// Druckers oder einem Serverfehler. Geloggt werden Routenmuster, Status, Ereignisnamen und IDs.
+// oder Bon-Inhalt — auch nicht bei kaputtem JSON, 401, 404, 415, 429, einem nicht druckbaren Auftrag, einem Fehlercode
+// des Druckers oder einem Serverfehler. Geloggt werden Routenmuster, Status, Ereignisnamen und IDs.
 
 const T0 = new Date('2026-10-06T10:00:00.000Z');
 const PRINTER_ADDED = new Date('2026-09-01T08:00:00.000Z');
@@ -170,7 +170,7 @@ describe('CloudPRNT logs and answers carry no credential, device address or rece
       await app.close();
     }
 
-    expect(statuses).toEqual([200, 400, 415, 404, 200, 200, 200, 200, 200, 401, 429]);
+    expect(statuses).toEqual([200, 200, 415, 404, 200, 200, 200, 200, 200, 401, 429]);
     const log = withoutTime(lines);
     expect(log).toContain('/api/cloudprnt');
     // Was im Betrieb auffallen muss, steht mit Ereignis, Stufe und IDs im Log: nicht druckbar und fehlgeschlagen
@@ -194,7 +194,7 @@ describe('CloudPRNT logs and answers carry no credential, device address or rece
     ]) {
       expect(eventLine(lines, event)?.['job_id'], event).toEqual(expect.any(String));
     }
-    for (const status of [200, 400, 401, 404, 415, 429]) {
+    for (const status of [200, 401, 404, 415, 429]) {
       expect(log).toContain(`"statusCode":${status}`);
     }
     for (const forbidden of [

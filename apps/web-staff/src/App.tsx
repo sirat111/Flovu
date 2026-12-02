@@ -56,6 +56,7 @@ import {
   type OutageOrdersApi,
 } from './api/orders';
 import { createOrderReprintApi, type OrderReprintApi } from './api/order-reprint';
+import { createPrintingApi, type PrintingApi } from './api/printing';
 import {
   clearDeviceCode,
   readDeviceCode,
@@ -351,6 +352,8 @@ export interface AppProps {
   readonly orderAmendApi?: OrderAmendApi;
   // Nachdruck eines Bon-Exemplars im Blatt auf „Heute“.
   readonly orderReprintApi?: OrderReprintApi;
+  // Druckzustand: Hinweis oben auf Übersicht und „Heute“, Stand der Bons im Detailblatt, Satz zum Bon.
+  readonly printingApi?: PrintingApi;
   // Takt der Sitzungsprüfung, solange die Hülle steht: ruft `onTick` regelmäßig, liefert ein Ende.
   // Hereingereicht, damit Tests den Takt selbst schlagen.
   readonly sessionTicker?: SessionTicker;
@@ -389,6 +392,9 @@ const defaultTransport = createTransportSignal();
 const defaultApi = createAuthApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 const defaultOrdersApi = createOrdersApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 const defaultOrderReprintApi = createOrderReprintApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
+// Ohne Meldung an den Verbindungszustand: Der Druckzustand wird im Hintergrund abgefragt; ob die Verbindung trägt,
+// entscheiden die Lesewege und Befehle, die jemand auslöst, und die Gesundheitsprüfung.
+const defaultPrintingApi = createPrintingApi(fetch, DEFAULT_TIMEOUT_MS);
 const defaultNewOrderApi = createNewOrderApi(fetch, DEFAULT_TIMEOUT_MS, Date.now, defaultTransport);
 const defaultOwnerMenuApi = createOwnerMenuApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 const defaultOwnerDayApi = createOwnerDayApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
@@ -522,6 +528,7 @@ function AppScreens({
   lockClock = systemLockClock,
   orderAmendApi = defaultOrdersApi,
   orderReprintApi = defaultOrderReprintApi,
+  printingApi = defaultPrintingApi,
   sessionTicker = defaultSessionTicker,
   drafts,
   connection,
@@ -1391,6 +1398,7 @@ function AppScreens({
           newOrderApi={newOrderApi}
           orderAmendApi={orderAmendApi}
           orderReprintApi={orderReprintApi}
+          printingApi={printingApi}
           drafts={drafts}
           connection={connection}
           outageMarks={outageMarks}

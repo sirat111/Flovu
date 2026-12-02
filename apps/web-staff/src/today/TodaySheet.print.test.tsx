@@ -496,10 +496,12 @@ describe('TodaySheet „Ausdrucken“: Erfolg', () => {
     tap(button(region, name));
 
     await waitFor(() =>
-      expect(statusOf(region).textContent).toBe(`${title}. Kommt gleich aus dem Drucker.`),
+      expect(statusOf(region).textContent).toBe(
+        `${title}. Der Bon druckt, sobald der Drucker ihn abholt.`,
+      ),
     );
     const note = within(region).getByText(title, { selector: 'b' }).closest('.note');
-    expect(note?.textContent).toContain('Kommt gleich aus dem Drucker.');
+    expect(note?.textContent).toContain('Der Bon druckt, sobald der Drucker ihn abholt.');
     expect(statusOf(region).contains(note ?? null)).toBe(false);
   });
 

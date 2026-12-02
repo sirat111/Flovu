@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import type { Cents, OrderDetail } from '@fluvo/schemas';
+import type { Cents, OrderDetail, PrinterState } from '@fluvo/schemas';
 import type { NewOrderApi } from '../api/new-order';
+import type { PrintingStatusApi } from '../api/printing';
 import { CalendarIcon, NoteIcon, PlusIcon } from '../icons';
+import { printerFaultCause } from '../printing/print-status-texts';
+import { usePrinterOnce } from '../printing/use-printer-once';
 import { NO_ADDRESS_TEXT, formatCents, formatClock, formatStreetLine } from '../orders/format';
 import { minutesLabel } from './delivery-format';
 import type { CreatedOrder } from './order-draft';
@@ -15,16 +18,25 @@ import { requestedDayName, todayIn } from './time-text';
 // gesetzten Gesamtpreis, steht die berechnete Summe aus seiner Antwort daneben (ADR 0048 §7). Solange gelesen wird oder wenn
 // das Lesen scheitert, steht kein Betrag da; bei einem Fehler gibt es „Erneut laden“. Findet der Server
 // die eben angelegte Bestellung nicht, ist das ein Widerspruch und steht deutlich da. Eine Status-Region
-// steht ab dem ersten Zeichnen im Baum und sagt jeden Wechsel an — nie mit Betrag. Ohne Drucker sagt
-// sie das. Wurde die Eingabe während einer Störung abgeschickt (ADR 0013), steht da, dass ein schon
+// steht ab dem ersten Zeichnen im Baum und sagt jeden Wechsel an — nie mit Betrag. Der Satz zum Bon richtet sich
+// nach dem Druckerzustand, einmal beim Erscheinen gelesen (die Ursache einer Störung in denselben Worten wie überall);
+// solange er unbekannt ist, steht nur, dass die Bestellung in der Übersicht steht. Trifft er nach dem Erscheinen ein,
+// sagt der Satz selbst (höfliche Live-Region) ihn an. Wurde die Eingabe während einer Störung abgeschickt (ADR 0013), steht da, dass ein schon
 // geschriebener Papierzettel nicht zusätzlich weitergegeben wird; der Satz hängt per aria-describedby an
 // der Überschrift, die den Fokus bekommt. „Nächste Bestellung“ und „Zur
 // Übersicht“ schließen die Eingabe. Fokus beim Erscheinen auf der
 // Überschrift, wenn die Bestellung eben hier angelegt wurde (`focusHeading`); beim Umschalten auf eine
 // angelegte Eingabe bleibt er am Umschalter.
 
-const PRINT_NOT_SET_UP_TEXT =
-  'Bon-Druck ist noch nicht eingerichtet — Bestellung steht in der Übersicht.';
+const IN_OVERVIEW_TEXT = 'Bestellung steht in der Übersicht.';
+function printSentence(printer: PrinterState | null): string {
+  if (printer === null) return IN_OVERVIEW_TEXT;
+  if (printer.state === 'none') return `Kein Drucker eingerichtet — ${IN_OVERVIEW_TEXT}`;
+  const cause = printerFaultCause(printer);
+  if (cause === null) return 'Bon kommt gleich aus dem Drucker.';
+  const when = printer.state === 'silent' ? 'sobald er wieder läuft' : 'sobald das behoben ist';
+  return `${cause} — der Bon druckt von selbst, ${when}.`;
+}
 
 export const CREATED_DURING_OUTAGE_TEXT =
   'Während der Störung angelegt — Papierzettel nicht zusätzlich weitergeben.';
@@ -102,18 +114,7 @@ function announcementOf(total: TotalState, deviates: boolean): string {
   }
 }
 
-export function OrderConfirmation({
-  api,
-  order,
-  previewTotalCents,
-  focusHeading,
-  createdDuringOutage = false,
-  timezone,
-  nowMs,
-  onSessionExpired,
-  onNewOrder,
-  onShowOverview,
-}: {
+export interface OrderConfirmationProps {
   readonly api: NewOrderApi;
   readonly order: CreatedOrder;
   readonly focusHeading: boolean;
@@ -127,7 +128,23 @@ export function OrderConfirmation({
   readonly onSessionExpired: () => void;
   readonly onNewOrder: () => void;
   readonly onShowOverview: () => void;
-}) {
+  // Druckzustand, einmal beim Erscheinen gelesen; ohne sie behauptet die Bestätigung nichts zum Druck.
+  readonly printingApi?: PrintingStatusApi | undefined;
+}
+
+export function OrderConfirmation({
+  api,
+  order,
+  previewTotalCents,
+  focusHeading,
+  createdDuringOutage = false,
+  timezone,
+  nowMs,
+  onSessionExpired,
+  onNewOrder,
+  onShowOverview,
+  printingApi,
+}: OrderConfirmationProps) {
   const titleId = useId();
   const outageId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -137,6 +154,7 @@ export function OrderConfirmation({
   useEffect(() => {
     onExpiredRef.current = onSessionExpired;
   }, [onSessionExpired]);
+  const printer = usePrinterOnce(printingApi, onSessionExpired);
 
   const [focusOnMount] = useState(focusHeading);
   useEffect(() => {
@@ -212,7 +230,9 @@ export function OrderConfirmation({
           </span>
         </p>
       ) : null}
-      <p>{PRINT_NOT_SET_UP_TEXT}</p>
+      <p aria-live="polite" aria-atomic="true">
+        {printSentence(printer)}
+      </p>
       {createdDuringOutage ? (
         <div className="note note--warning">
           <NoteIcon />

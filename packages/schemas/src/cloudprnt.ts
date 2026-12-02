@@ -2,9 +2,18 @@ import { z } from 'zod';
 
 // Eingaben eines CloudPRNT-Druckers (ADR 0058). Gelesen wird nur, was die Route braucht; weitere Felder des Geraets
 // (MAC, eigene Kennung) werden verworfen und nie geloggt. Die Laengengrenzen halten unsinnig grosse Werte an der
-// Grenze auf. Den Body der Abfrage liest die Route nicht: Der Status des Druckers wird nicht ausgewertet.
+// Grenze auf.
 
 const DEVICE_TEXT_MAX = 200;
+
+// Laenger ist kein Statuscode eines Star-Druckers (`410 Out of paper`, auch URL-kodiert).
+const POLL_STATUS_MAX = 64;
+
+// Abfrage (POST): aus dem Status des Geraets nur `statusCode`. Locker, damit weitere Felder des Geraets die Abfrage
+// nicht scheitern lassen; gelesen wird nur per `safeParse`, ein unlesbarer Body heisst „Zustand unbekannt“.
+export const CloudPrntPollBodySchema = z.object({
+  statusCode: z.string().max(POLL_STATUS_MAX).optional(),
+});
 
 // Abholen (GET): der gewuenschte Medientyp; fehlt er, gilt der des Adapters.
 export const CloudPrntFetchQuerySchema = z.object({

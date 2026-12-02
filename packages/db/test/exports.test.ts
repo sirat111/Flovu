@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 // Benannte Ausnahmen ohne Tenant-Kontext: die Auth-Resolver (Token → Tenant), `pingDatabase`
 // (Erreichbarkeitsprüfung ohne Tabelle) und der Scan des Verteilers (`listTenantsWithPendingDispatch`,
 // nur Tenant-Kennungen mit offener Outbox-Arbeit, ADR 0056), der Rundblick der Loeschfrist-Durchsicht
-// (`listTenantsForRetention`, nur Tenant-Kennungen, ADR 0066) und der Ausweis eines Druckers
+// (`listTenantsForRetention`, nur Tenant-Kennungen, ADR 0066, dazu derselbe Rundblick als `listTenantIds`) und der Ausweis eines Druckers
 // (`resolvePrinterByCredentials`, Geraete-ID und Token → Tenant). Jeder weitere Export muss hier bewusst eingetragen werden.
 // Unit-Test (kein Netz): er prueft nur die oeffentliche Oberflaeche des Pakets.
 import { withTenant } from '@fluvo/db';
@@ -21,6 +21,8 @@ const ALLOWED_EXPORTS = [
   'hashAuthToken',
   // Reine Fehlererkennung wie `pgError`, ohne Zugriff auf Tabellen.
   'isDatabaseError',
+  // Neutraler Rundblick ueber dieselbe Freigabe: nur die Kennungen aller Restaurants (Waechter-Takt des Drucks).
+  'listTenantIds',
   // Rundblick der Loeschfrist-Durchsicht: nur die Kennungen aller Restaurants (ADR 0066 Abschnitt 6).
   'listTenantsForRetention',
   'listTenantsWithPendingDispatch',

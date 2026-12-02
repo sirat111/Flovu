@@ -249,6 +249,7 @@ export function RowOpenButton({
       type="button"
       className="row__open"
       aria-haspopup="dialog"
+      data-open-id={id}
       onClick={(event) => onOpen(id, orderNumber, event.currentTarget)}
     >
       <span className="visually-hidden">Bestellung {orderNumber} öffnen</span>

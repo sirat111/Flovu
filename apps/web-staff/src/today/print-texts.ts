@@ -1,10 +1,13 @@
-import type { OrderDetail, PrintCopyLabel } from '@fluvo/schemas';
+import type { OrderDetail, PrintCopyLabel, PrinterState } from '@fluvo/schemas';
 import type { ReprintRefusalCode } from '../api/order-reprint';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
 import { needsAcknowledgement } from '../orders/needs-ack';
+import { COPY_NAME, printerFaultCause } from '../printing/print-status-texts';
 
-// Wortlaute des Abschnitts „Ausdrucken“ im Detailblatt (FA-06 4d, Prototyp annahme-heute `copiesOf`/`printBlocked`).
-// Erfolg heißt nur „angefordert“: Den Druckzustand kennt die App hier nicht, also nie „gedruckt“.
+// Wortlaute des Abschnitts „Ausdrucken“ im Detailblatt (FA-06 4d, Prototyp annahme-heute `copiesOf`/`printBlocked`/
+// `printNotesHtml`). Ein Tipp heißt nur „angefordert“; ob ein Exemplar gedruckt ist, sagt allein sein Zustand vom
+// Server (gedruckt erst mit der Bestätigung des Druckers). Was nach dem Anfordern dasteht, richtet sich nach dem
+// Druckerzustand der Seite.
 
 export interface CopyText {
   // Name des Exemplars in Notiz und Ansage.
@@ -16,17 +19,33 @@ export interface CopyText {
 }
 
 export const COPY_TEXT: Readonly<Record<PrintCopyLabel, CopyText>> = {
-  station: { label: 'Station', action: 'Station drucken', busy: 'Station wird angefordert' },
+  station: {
+    label: COPY_NAME.station,
+    action: 'Station drucken',
+    busy: 'Station wird angefordert',
+  },
   fahrer_kunde: {
-    label: 'Fahrer/Kunde',
+    label: COPY_NAME.fahrer_kunde,
     action: 'Fahrer/Kunde drucken',
     busy: 'Fahrer/Kunde wird angefordert',
   },
-  single: { label: 'Bon', action: 'Bon drucken', busy: 'Bon wird angefordert' },
+  single: { label: COPY_NAME.single, action: 'Bon drucken', busy: 'Bon wird angefordert' },
 };
 
 export const ONE_COPY_HINT = 'Nur das getippte Exemplar kommt aus dem Drucker.';
-export const REQUESTED_HINT = 'Kommt gleich aus dem Drucker.';
+
+// Hinweis nach dem Anfordern: „kommt gleich“ nur bei einem laufenden Drucker. Meldet er eine Störung, steht sie da; ein
+// schweigender meldet nichts, dann heißt es, dass er nicht antwortet. Ohne bekannten Zustand wird nichts versprochen.
+export function requestedHint(printer: PrinterState | null): string {
+  if (printer?.state === 'ok') return 'Kommt gleich aus dem Drucker.';
+  if (printer?.state === 'silent') {
+    return 'Angefordert. Der Drucker antwortet gerade nicht. Der Bon druckt, sobald er wieder läuft.';
+  }
+  const cause = printer === null ? null : printerFaultCause(printer);
+  return cause === null
+    ? 'Der Bon druckt, sobald der Drucker ihn abholt.'
+    : `Angefordert. Der Drucker meldet gerade: ${cause}. Der Bon druckt, sobald das behoben ist.`;
+}
 
 export const PRINT_OFFLINE_TEXT =
   'Keine Verbindung. Drucken geht wieder, sobald die Verbindung zurück ist.';

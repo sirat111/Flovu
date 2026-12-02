@@ -1,8 +1,10 @@
 import { type ReactNode, useCallback, useEffect, useId, useReducer, useRef } from 'react';
-import type { OrderDetail } from '@fluvo/schemas';
+import { OPEN_STATES, type OrderDetail, type PrintingStatusResponse } from '@fluvo/schemas';
 import type { OrdersApi } from '../api/orders';
+import type { OrderPrintCopiesApi } from '../api/printing';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { keepFocusInside } from '../focus-trap';
+import { SheetPrintSaidRegion } from '../printing/print-said';
 import { BlockedSaidRegion } from './BlockedSaidRegion';
 import {
   ADVANCE_ACTION,
@@ -20,6 +22,9 @@ import {
 import { DetailContent, SheetError, type FailureKind } from './detail-content';
 import { CHANNEL_LABEL, formatCents, formatClock, formatDue } from './format';
 import { needsAcknowledgement } from './needs-ack';
+import { CopyStateNote } from '../today/CopyStateNote';
+import { useSheetPrintStage, type SheetPrintStage } from './print-stage';
+import { useSheetEscape } from './use-sheet-escape';
 
 // Detail-Blatt einer Bestellung (Prototyp annahme-uebersicht, Baustein Sheet): modal, mit Überschrift
 // „Bestellung <Nr>", Escape und „Schließen". Lädt das Detail selbst; jeder Fehlerweg hat eine Fläche
@@ -113,6 +118,10 @@ export interface OrderDetailSheetProps {
   readonly connection?: ConnectionStatus;
   // Was die Ansage-Region des Blatts gerade zum Sperr-Grund sagt.
   readonly blockedSaid?: BlockedSaid | null;
+  // Zustand je Bon-Exemplar für die Wellen-Stufen; ohne sie behauptet die Stufe nichts zum Druck.
+  readonly printingApi?: OrderPrintCopiesApi | undefined;
+  // Druckzustand der Seite: ein neuer Stand lädt die Exemplare neu.
+  readonly printStatus?: PrintingStatusResponse | null | undefined;
 }
 
 export function OrderDetailSheet({
@@ -138,6 +147,8 @@ export function OrderDetailSheet({
   lock = UNLOCKED,
   connection = 'online',
   blockedSaid = null,
+  printingApi,
+  printStatus = null,
 }: OrderDetailSheetProps) {
   const [state, dispatch] = useReducer(reducer, { kind: 'loading' });
   const stateRef = useRef(state);
@@ -220,23 +231,17 @@ export function OrderDetailSheet({
     headingRef.current?.focus();
   }, [orderId]);
 
-  // Escape schließt das Blatt, egal welches Element darin den Fokus hat.
-  const onCloseRef = useRef(onClose);
-  useEffect(() => {
-    onCloseRef.current = onClose;
-  }, [onClose]);
-  // Liegt eine Ebene darüber, schließt Escape nur diese, nicht auch das Blatt.
-  const layerRef = useRef(layer);
-  useEffect(() => {
-    layerRef.current = layer;
-  }, [layer]);
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && layerRef.current === 'top') onCloseRef.current();
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, []);
+  useSheetEscape(onClose, layer === 'top');
+  // Den Stand des Bons nur laden, wenn seine Stufe zu sehen ist; verdeckt eine Ebene das Blatt, zählt es als nicht da.
+  const shownOrder = layer !== 'hidden' && state.kind === 'ready' ? state.order : null;
+  const printStage = useSheetPrintStage(
+    printingApi,
+    orderId,
+    printStatus,
+    timezone,
+    onSessionExpired,
+    shownOrder,
+  );
 
   const number = state.kind === 'ready' ? state.order.order_number : orderNumber;
 
@@ -249,7 +254,7 @@ export function OrderDetailSheet({
         aria-hidden="true"
         hidden={layer === 'hidden'}
         onClick={() => {
-          if (layer === 'top') onCloseRef.current();
+          if (layer === 'top') onClose();
         }}
       />
       <aside
@@ -286,8 +291,10 @@ export function OrderDetailSheet({
           acknowledgeFailure={acknowledgeFailure}
           lock={lock}
           connection={connection}
+          printStage={printStage}
         />
         <BlockedSaidRegion said={blockedSaid} />
+        <SheetPrintSaidRegion />
       </aside>
     </>
   );
@@ -308,6 +315,7 @@ function SheetBody({
   acknowledgeFailure,
   lock,
   connection,
+  printStage,
 }: {
   readonly state: SheetState;
   readonly timezone: string;
@@ -323,6 +331,7 @@ function SheetBody({
   readonly acknowledgeFailure: CommandFailure | null;
   readonly lock: CommandLock;
   readonly connection: ConnectionStatus;
+  readonly printStage: SheetPrintStage;
 }) {
   if (state.kind === 'loading') return <p role="status">Bestellung wird geladen…</p>;
   if (state.kind === 'not_found') {
@@ -338,7 +347,10 @@ function SheetBody({
   return (
     <>
       {state.order.status === 'received' ? (
-        <Stages order={state.order} timezone={timezone} />
+        <Stages order={state.order} timezone={timezone} printStage={printStage} />
+      ) : OPEN_STATES.includes(state.order.status) && !needsAcknowledgement(state.order) ? (
+        // Weitere offene Zustände (ADR 0015) haben keine Wellen-Stufen; der Stand der Exemplare steht trotzdem da.
+        <NotPrintedNotes notPrinted={printStage.notPrinted} timezone={timezone} />
       ) : null}
       <DetailContent order={state.order} timezone={timezone} />
       {state.order.status === 'received' ? (
@@ -360,10 +372,19 @@ function SheetBody({
   );
 }
 
-// Wellen-Stufen wie im Prototyp (`stages()`), aber ohne Restzeit und ohne Druck-Behauptung: der
-// Bon-Druck ist noch nicht gebaut, deshalb nach dem Quittieren „Bon noch nicht gedruckt" statt
-// „Bon gedruckt".
-function Stages({ order, timezone }: { readonly order: OrderDetail; readonly timezone: string }) {
+// Wellen-Stufen wie im Prototyp (`stages()`), ohne Restzeit. Nach dem Quittieren nennt die zweite Stufe den Stand des
+// Bons aus dem Zustand der Exemplare (`print-stage`); solange er nicht geladen ist, steht nur „Quittiert“ da — nie eine
+// Druck-Behauptung, die nicht vom Server kommt. Ist ein Exemplar nicht gedruckt, steht darunter je Exemplar Ursache und
+// Handgriff.
+function Stages({
+  order,
+  timezone,
+  printStage,
+}: {
+  readonly order: OrderDetail;
+  readonly timezone: string;
+  readonly printStage: SheetPrintStage;
+}) {
   const needsAck = needsAcknowledgement(order);
   const last = order.order_type === 'delivery' ? 'Geliefert' : 'Übergeben';
   return (
@@ -382,7 +403,7 @@ function Stages({ order, timezone }: { readonly order: OrderDetail; readonly tim
         </li>
         <li>
           <b>{needsAck ? 'Quittieren' : 'Quittiert'}</b>
-          {needsAck ? 'noch offen' : 'Bon noch nicht gedruckt'}
+          {needsAck ? 'noch offen' : printStage.text}
         </li>
         <li>
           <b>{last}</b>
@@ -390,6 +411,31 @@ function Stages({ order, timezone }: { readonly order: OrderDetail; readonly tim
           {order.due_at !== null ? ` · ${formatDue(order.due_at, timezone)}` : null}
         </li>
       </ol>
+      {needsAck ? null : <NotPrintedNotes notPrinted={printStage.notPrinted} timezone={timezone} />}
+    </div>
+  );
+}
+
+// Je nicht gedrucktem Exemplar Ursache und Handgriff; nichts, solange alle gedruckt sind oder nichts geladen ist.
+function NotPrintedNotes({
+  notPrinted,
+  timezone,
+}: {
+  readonly notPrinted: SheetPrintStage['notPrinted'];
+  readonly timezone: string;
+}) {
+  if (notPrinted.length === 0) return null;
+  return (
+    <div className="notes">
+      {notPrinted.map(({ copy, reason }) => (
+        <CopyStateNote
+          key={copy}
+          copy={copy}
+          state={{ state: 'not_printed', reason }}
+          timezone={timezone}
+          page="orders"
+        />
+      ))}
     </div>
   );
 }

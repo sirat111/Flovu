@@ -5,9 +5,11 @@ import {
   PrintCopyLabelSchema,
   type PrintCopyLabel,
   type PrintJobStatus,
+  type PrinterCondition,
   type TenantProfile,
 } from '@fluvo/schemas';
 import type { PrintConfirmation, PrintProvider } from './print-provider.js';
+import { CONDITION_VALID_FOR_MS } from './printer-health.js';
 import { renderReceipt } from './receipt-layout.js';
 
 // Warteschlange eines Druckers (ADR 0056 Punkt 6, ADR 0058). Jede Funktion laeuft in der Tenant-Transaktion des
@@ -43,8 +45,14 @@ export type FetchPrintJobResult =
       readonly error: unknown;
     };
 
+// `orderId` nennt die Bestellung des bestaetigten Auftrags fuer die Meldung eines fehlgeschlagenen Drucks.
 export type ConfirmPrintJobResult =
-  | { readonly kind: 'confirmed'; readonly jobId: string; readonly confirmation: PrintConfirmation }
+  | {
+      readonly kind: 'confirmed';
+      readonly jobId: string;
+      readonly orderId: string;
+      readonly confirmation: PrintConfirmation;
+    }
   | { readonly kind: 'none' };
 
 // Wird je Drucker alle paar Sekunden gefragt: nur ein `exists`, kein Lesen der Zeilen.
@@ -58,6 +66,54 @@ export async function hasOpenPrintJob(tx: Tx, printer: ResolvedPrinter): Promise
     ) as ready
   `);
   return res.rows[0]?.ready === true;
+}
+
+// Seltener muss das Lebenszeichen nicht erneuert werden: Stumm ist ein Drucker erst nach einer Minute.
+const SIGN_OF_LIFE_EVERY = '10 seconds';
+
+// Lebenszeichen und Zustand des Druckers aus seiner Abfrage; `null` laesst den gemerkten Zustand samt Meldezeit stehen.
+// Der Drucker fragt alle paar Sekunden: Ein einziges bedingtes UPDATE ohne Lesen vorher schreibt nur, wenn das
+// Lebenszeichen fehlt oder aelter als zehn Sekunden ist oder ein Zustand neu beginnt — ein Wechsel ist sofort
+// sichtbar. `printer_condition_at` folgt nur dem Wechsel oder einem Zustand, der nach Ablauf des gemerkten wieder
+// gemeldet wird, damit es sagt, seit wann der Zustand gilt;
+// `printer_condition_reported_at` folgt jedem Schreiben mit lesbarem Zustand, damit ein nicht mehr gemeldeter Zustand
+// beim Lesen ablaeuft (`CONDITION_VALID_FOR_MS`). Ein widerrufener Drucker kommt durch den Ausweis nicht bis hier; die
+// Bedingung haelt ihn trotzdem aus der Zeile, falls der Widerruf zwischen Ausweis und Schreiben faellt.
+export async function recordPrinterPoll(
+  tx: Tx,
+  printer: ResolvedPrinter,
+  condition: PrinterCondition | null,
+  now: Date,
+): Promise<void> {
+  const at = now.toISOString();
+  const expiredBefore = new Date(now.getTime() - CONDITION_VALID_FOR_MS).toISOString();
+  // Neu gilt der Zustand auch, wenn der gemerkte schon abgelaufen ist: Sonst nennte ein wiederkehrender Fehler die Zeit
+  // seines laengst behobenen Vorgaengers.
+  const conditionStarts = sql`(${condition}::text is not null and (
+    printer_condition is distinct from ${condition}::text
+    or printer_condition_reported_at is null
+    or printer_condition_reported_at <= ${expiredBefore}::timestamptz
+  ))`;
+  await tx.execute(sql`
+    update devices
+       set last_seen_at = ${at}::timestamptz,
+           printer_condition = coalesce(${condition}::text, printer_condition),
+           printer_condition_at = case
+             when ${conditionStarts} then ${at}::timestamptz
+             else printer_condition_at
+           end,
+           printer_condition_reported_at = case
+             when ${condition}::text is not null then ${at}::timestamptz
+             else printer_condition_reported_at
+           end
+     where tenant_id = ${printer.tenant_id} and id = ${printer.device_id}
+       and revoked_at is null
+       and (
+         last_seen_at is null
+         or last_seen_at < ${at}::timestamptz - ${SIGN_OF_LIFE_EVERY}::interval
+         or ${conditionStarts}
+       )
+  `);
 }
 
 // Ein Exemplar einer Bestellung, ueber alle Drucker des Restaurants.
@@ -241,8 +297,8 @@ export async function confirmPrintJob(
   confirmation: PrintConfirmation,
   now: Date,
 ): Promise<ConfirmPrintJobResult> {
-  const res = await tx.execute<{ id: string }>(sql`
-    select id
+  const res = await tx.execute<{ id: string; order_id: string }>(sql`
+    select id, order_id
       from print_jobs
      where tenant_id = ${printer.tenant_id} and device_id = ${printer.device_id}
        and status = 'fetched'
@@ -253,5 +309,5 @@ export async function confirmPrintJob(
   const job = res.rows[0];
   if (job === undefined) return { kind: 'none' };
   await setJobStatus(tx, printer, job.id, STATUS_AFTER[confirmation], now);
-  return { kind: 'confirmed', jobId: job.id, confirmation };
+  return { kind: 'confirmed', jobId: job.id, orderId: job.order_id, confirmation };
 }
