@@ -9,15 +9,9 @@ Voice wird gekauft, nicht gebaut. Das Modul `voice` ist ein dünner Übersetzer 
 
 ## Adapter
 
-```ts
-interface VoiceProvider {
-  syncAgent(tenant: TenantVoiceConfig, menuPrompt: string): Promise<void>; // Agent anlegen/aktualisieren
-  verifyWebhook(rawBody: Buffer, headers: Headers): boolean;
-  parseEvent(body: unknown): VoiceEvent;   // call_started | function_call | call_ended
-}
-```
+`VoiceProvider` (`packages/modules/voice/src/voice-provider.ts`): `verifyRequest(rawBody, headers, now)`, `readCallEvent(body)`, `parseFunctionCall(body)`. Der Agent-Abgleich (`syncAgent`) kommt erst mit V3.
 
-Alles Retell-Spezifische liegt in `modules/voice/providers/retell/`. Der Kern und die übrigen Dateien des Moduls kennen nur `VoiceEvent`. Vapi dient als Diagnose-Werkzeug und bekommt bei Bedarf einen zweiten Adapter.
+Alles Retell-Spezifische liegt in `packages/modules/voice/src/providers/retell/`. Der Kern und die übrigen Dateien des Moduls kennen nur die neutralen Formen. Vapi dient als Diagnose-Werkzeug und bekommt bei Bedarf einen zweiten Adapter.
 
 **Anbieter-API immer in der aktuellen Doku nachschlagen**, nicht aus dem Gedächtnis — Feldnamen und Webhook-Formate ändern sich.
 
@@ -57,18 +51,37 @@ Alles Retell-Spezifische liegt in `modules/voice/providers/retell/`. Der Kern un
 
 Argumente sind LLM-Ausgabe, also Benutzereingabe: strikt mit Zod geprüft, ohne alles, was der Server setzt (Rufnummer, Uhr, Akteur). Es gibt keine Function für Rabatt, Storno oder Preisänderung — die KI kann technisch nichts zusagen, was Geld kostet. Die Summe liest die KI aus der Serverantwort vor, sie rechnet nie selbst.
 
-**Offen für V2/V3:** Der Prompt muss die Antwort per Kennung und eine Grenze für `retry_call` vorgeben. Die Dauer der Abfragen bei großer Karte ist noch nicht gemessen.
+**Offen für V3:** Der Prompt muss die Antwort per Kennung und eine Grenze für `retry_call` vorgeben. Die Dauer der Abfragen bei großer Karte ist noch nicht gemessen.
 
 ## Budgets
 
 - **Latenz:** Gespräch unter 1 s. Serverseitig je Function Call Ziel unter 150 ms. Messen und je Aufruf protokollieren (ohne Personendaten).
 - **Kosten:** bis 0,15 €/Min tragfähig, über 0,20 €/Min Preismodell anpassen. Kosten je Anruf in `voice_calls` mitschreiben.
 
-## Webhook und Metering
+## Eingang (Webhook)
 
-Rohen Body für die Signaturprüfung aufbewahren (Fastify: eigener Content-Type-Parser für diese Route). Erst prüfen, dann verarbeiten. Tenant über die Zuordnungstabelle Agent-/Nummern-ID → Tenant.
+`POST /api/voice/retell/events` und `POST /api/voice/retell/functions` in `apps/api/src/routes/voice-retell*.ts`. Reihenfolge je Anfrage:
 
-`call_ended` → `voice_calls` (Anruf-ID eindeutig, Dauer in Sekunden, Ergebnis: bestellt / eskaliert / abgebrochen) → Stripe Meter. Doppelte Zustellung ist wirkungslos. Kein Audio, kein dauerhaftes Volltranskript.
+1. **Erlaubnisliste** `FLOVU_RETELL_SOURCE_IPS`: fremde Quelle → 403 in `onRequest`, vor Body und HMAC. Pflicht, sobald `FLOVU_RETELL_API_KEYS` gesetzt ist; Netze weiter als /16 (IPv4) bzw. /32 (IPv6) sind verboten.
+2. **Drossel.**
+3. **Signatur** `X-Retell-Signature: v={ms},d={hex}`: HMAC-SHA256 mit dem API-Key über roher Body + Zeitstempel, ±5 Minuten, gegen eine Schlüsselliste. Fehlschlag → 401.
+4. **Parse** → 400.
+5. **Agent → Tenant** über `voice_agents` (`resolveVoiceAgent`, Lookup ohne BYPASSRLS, Skill `fluvo-multi-tenant`).
+
+**Keine Signatur-Sperre je IP:** Retell sendet für alle Kunden von denselben Adressen. Eine Sperre ließe jeden fremden Retell-Kunden Retell bei uns aussperren.
+
+**Ereignisse:** idempotent über (`call_id`, `event`) in `voice_calls`, ohne Rufnummer und ohne Transkript. Ein Doppel bekommt 2xx, ein unerwarteter Fehler 5xx, damit Retell wiederholt. Dauer und Ergebnis (`ordered` / `escalated` / `no_order`) stehen dort für das spätere Metering.
+
+**Funktionsaufrufe:** Nach gültiger Signatur immer 200, notfalls `hand_to_human` (unbekannter Agent, Drossel, Fehler, unlesbarer oder zu großer Body). Die Frist läuft ab Eingang. Die Rufnummer kommt nur aus `callerPhoneOf`: erst `from_number`, dann `user_number` im signierten Body, sonst `null`.
+
+**Meldeweg:** Signatur abgelehnt, fremde Quelle, unbekannter Agent, unbrauchbares Ereignis, Prüfung gescheitert, Fristablauf — jeweils einmal je Fenster.
+
+**Betrieb:** Agent zuordnen mit `pnpm voice:register-agent`. Ein Widerruf ist endgültig; einen Befehl dafür gibt es noch nicht. Wechselt Retell seine Absender-Adressen, ist die KI aus, bis die Liste gepflegt ist.
+
+**Grundsätze (Sirat, 2026-12-01/02):**
+- Alle Agenten liegen in fluvos eigenem Retell-Konto, je Umgebung ein eigener Workspace mit eigenem Schlüssel. Kein Restaurant bekommt einen eigenen Schlüssel.
+- Der API-Key liegt nur auf dem Server.
+- Das Transkript läuft nur durch, gespeichert wird es nicht. Kein Audio.
 
 ## Datensparsamkeit
 
@@ -77,7 +90,7 @@ In die Voice-/LLM-Kette nur Bestellinhalt und eine pseudonymisierte Kennung.
 - Die Rufnummer kommt nur aus dem Server-Kontext (`callerPhone: string | null`), nie aus Argumenten. `null` heißt „keine Nummer“ und ist ein normaler Fall.
 - Name, angezeigte Nummer und Etage des Stammkunden werden für die KI gar nicht gelesen; vorgelesen wird nur die Adresse (Sirat 2026-12-01).
 - Gemeldet werden nur Funktion, Ergebnis, Dauer, Anruf-ID und bei unerwarteten Fehlern die Fehlerklasse.
-- [OFFEN] Gefälschte Anrufernummer → fremde Adresse vorgelesen: geht über die Hauptsitzung an Sirat und den Anwalt.
+- Die Adresse eines Stammkunden wird vorgelesen (Sirat 2026-12-02); das Risiko einer gefälschten Anrufernummer klärt der Anwalt vor echten Anrufen.
 
 ## Telefonie
 

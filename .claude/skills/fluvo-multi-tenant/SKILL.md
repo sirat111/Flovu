@@ -88,32 +88,32 @@ DB-Tests laufen **nur** über `pnpm test:db` gegen echtes PostgreSQL in Docker, 
 
 Nie aus einem ungeprüften Feld im Request-Body.
 
-**Tenant-agnostischer Lookup vor gesetztem Tenant:** Manche Schlüssel müssen den Tenant erst *ableiten* — `devices.token_hash` (CloudPRNT), `voice_calls.provider_call_id` und die Zuordnung `voice_agents` (Voice-Webhook). Diese Schlüssel sind **global eindeutig** (Ausnahme zur „Eindeutigkeit je Tenant"-Regel), und der Lese-Pfad ist eine **klar benannte, tenant-agnostische Funktion**, die Token/Anbieter-ID → Tenant auflöst und dann `withTenant` betritt — **kein `BYPASSRLS`**.
+**Tenant-agnostischer Lookup vor gesetztem Tenant:** Manche Schlüssel müssen den Tenant erst *ableiten* — `token_hash` von `devices`/`auth_sessions`/`invitations` und die Agent-ID in `voice_agents` (Voice-Webhook). Diese Schlüssel sind **global eindeutig** (Ausnahme zur „Eindeutigkeit je Tenant"-Regel, ebenso `voice_calls.provider_call_id`), und der Lese-Pfad ist eine **klar benannte, tenant-agnostische Funktion** in `packages/db` (`resolveDeviceByToken`, `resolveVoiceAgent`), die Token/Anbieter-ID → Tenant auflöst und dann `withTenant` betritt — **kein `BYPASSRLS`**.
 
-### Gebautes Muster: Lookup-Modus in der Policy (AP-026, `devices`/`auth_sessions`)
+### Gebautes Muster: Lookup-Modus in der Policy
 
-Der tenant-agnostische Nachschlag läuft **nicht** über `BYPASSRLS`, sondern über eine zweite, **engere** Policy-Bedingung an denselben Tabellen: eine **transaktionslokale Variable** `app.auth_token_hash` macht genau die **eine** Zeile mit diesem Hash lesbar — mehr nicht.
+Eine **transaktionslokale Variable** macht genau die **eine** Zeile mit diesem Schlüssel lesbar, und nur, solange **kein** Tenant gesetzt ist. Ist ein Tenant gesetzt, gilt immer `tenant_id = …`; ohne beides scheitert die Policy laut (42704). `nullif(…, '')`, weil der Wert auf einer wiederverwendeten Pool-Verbindung ein leerer String ist.
+
+**Nie zwei permissive Policies für denselben Befehl** (etwa eine für SELECT neben einer für alle Befehle): PostgreSQL verknüpft sie mit OR ohne feste Reihenfolge, der Tenant-Zweig wirft dann ohne Tenant 42704, obwohl der Lookup träfe. Die Reihenfolge erzwingt ein `CASE`.
+
+**Variante A — eine Policy für alle Befehle** (`devices`, `auth_sessions`, `invitations`; Migration 0008, gehärtet in 0010): Lookup-Zweig im `USING`, `WITH CHECK` nur über den Tenant.
 
 ```sql
--- in derselben Migration wie devices (RLS ENABLE+FORCE), zusätzlich zur tenant_isolation-SELECT-Policy:
-create policy token_lookup on devices for select
-  using (token_hash = current_setting('app.auth_token_hash', true));
+create policy tenant_isolation on devices
+  using (case
+    when nullif(current_setting('app.tenant_id', true), '') is null
+     and nullif(current_setting('app.auth_token_hash', true), '') is not null
+      then token_hash = current_setting('app.auth_token_hash', true)
+    else tenant_id = current_setting('app.tenant_id')::uuid end)
+  with check (tenant_id = current_setting('app.tenant_id')::uuid);
 ```
 
-```ts
-// packages/db/src/auth-resolvers.ts — klar benannte, tenant-agnostische Funktion
-export async function resolveDeviceByToken(tokenHash: string): Promise<DeviceRow | null> {
-  return inTokenLookup(tokenHash, async (tx) => {
-    // SET LOCAL app.auth_token_hash; nur SELECT auf die eine Zeile; danach withTenant(row.tenantId, …)
-  });
-}
-```
+**Variante B — je Befehl eine Policy** (`voice_agents`, Migration 0050): `FOR SELECT` mit demselben `CASE` über `app.voice_agent_lookup`; `FOR INSERT` nur über den Tenant; `FOR UPDATE` nur über den Tenant, `USING` sieht nur nicht widerrufene Zeilen, `WITH CHECK` verlangt `revoked_at is not null` (Widerruf endgültig, Zurücksetzen scheitert mit 42501). Keine Policy und kein Recht für DELETE. Nimm B, wenn ein Befehl eigene Bedingungen braucht.
 
-Regeln dieses Musters:
-- **Nur SELECT** über diesen Pfad. Schreiben (INSERT/UPDATE) bleibt an die `tenant_isolation`-Policy mit gesetztem `app.tenant_id` gebunden — der Lookup-Modus schreibt nie (eigener Test: „Lookup-Modus schreibt nicht").
-- `app.auth_token_hash` wird **nie in derselben Transaktion** wie `app.tenant_id` gesetzt — Lookup zuerst (Tenant ableiten), dann in einer **neuen** Transaktion `withTenant`.
-- `current_setting(..., true)` (missing_ok), damit ohne gesetzten Lookup-Wert **keine** Zeile matcht.
-- **Kein `BYPASSRLS`**, keine Eigentümer-Rolle. Von `tenant-isolation-guard` und `database-reviewer` als dicht bestätigt (AP-026).
+Regeln beider Varianten:
+- **Nur SELECT** im Lookup-Modus; Schreiben verlangt den Tenant; ein DB-Test belegt, dass der Lookup-Modus nicht schreiben kann.
+- Lookup zuerst in eigener Transaktion, dann in einer **neuen** Transaktion `withTenant`.
+- **Kein `BYPASSRLS`**, keine Eigentümer-Rolle, keine `SECURITY DEFINER`-Funktion (träfe unter `FORCE` dieselbe Policy).
 
 ### Gebautes Muster: HTTP-Grenze setzt tenant/role/actor (AP-026, `apps/api`)
 
