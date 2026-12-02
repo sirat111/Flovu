@@ -103,3 +103,4 @@ Je Eingang zuerst die Tests: falsche oder fehlende Signatur, abgelaufene Zeit, f
   - Gut lief, dass die Retell-Doku vor dem Bau recherchiert war; Signatur und Ereignisse stimmten auf Anhieb.
   - Gebremst hat meine eigene Vorgabe einer IP-Sperre nach falschen Signaturen. Sie hätte Retell für alle Restaurants aussperren lassen. Zwei unabhängige Prüfer haben das gefunden.
   - Ändern: Bei Schutzregeln gegen Dritte immer fragen, wer sonst noch von derselben Adresse kommt.
+  - Lokal grün, in der CI zuerst rot: Die Prüfung der alten Einstellungsnamen liest nur eingecheckte Dateien. Neue Dateien vor dem letzten lokalen Lauf deshalb mit `git add` vormerken.
