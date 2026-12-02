@@ -29,6 +29,7 @@ Lokale Übersicht (Board, Live, Team, Betrieb): `node tools/cockpit/server.mjs` 
 | [docs/open-questions.md](docs/open-questions.md) | Offene Fragen |
 | [docs/decisions/](docs/decisions/) | Entscheidungen (ADRs), eine Datei je Entscheidung |
 | [docs/konzept/](docs/konzept/README.md) | Konzept-Artefakte K1–K11 |
+| [docs/betrieb-notfallplan.md](docs/betrieb-notfallplan.md) | Notfallplan für den Betrieb: was bei einer Störung zu tun ist, Ernstfall-Weg verlinkt |
 | `.claude/` | Agenten, Skills, Hooks, Regeln, Befehle |
 | `apps/`, `packages/` | Code (Struktur siehe Briefing §5.1) |
 

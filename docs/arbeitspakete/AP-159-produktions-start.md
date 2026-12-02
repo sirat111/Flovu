@@ -47,7 +47,7 @@ Der Produktions-Server wird nach der Anleitung aus AP-152 aufgesetzt, mit eigene
 ## Braucht von Sirat
 
 - Ansage für Server, Deployment und Einrichtung; Termin im Restaurant; Bestätigung der Rechtsseite.
-- Entschieden am 2026-11-20: kein zweiter Server; der Testserver wird neu installiert und als Produktions-Server neu aufgesetzt (ADR 0059, Nachtrag 2026-11-20). „Nur umbenennen“ und „umwidmen ohne Neuinstallation“ sind geprüft und verworfen. Vorher läuft die Vorführung von [AP-185](AP-185-kunden-ordner-auf-dem-server.md) noch auf dem Testserver; danach gibt es keinen Probe-Ort mehr. Reihenfolge der Handgriffe: [betrieb-wechsel-produktion.md](../betrieb-wechsel-produktion.md).
+- Entschieden am 2026-11-20: kein zweiter Server; der Testserver wird neu installiert und als Produktions-Server neu aufgesetzt (ADR 0059, Nachtrag 2026-11-20). „Nur umbenennen“ und „umwidmen ohne Neuinstallation“ sind geprüft und verworfen. Vorher läuft die Vorführung von [AP-185](AP-185-kunden-ordner-auf-dem-server.md) noch auf dem Testserver; danach gibt es keinen Probe-Ort mehr. Reihenfolge der Handgriffe: [betrieb-wechsel-produktion.md](../archiv/betrieb-vor-start/betrieb-wechsel-produktion.md).
 - Produktions-Adresse: `app.flovu.de` (Sirat 2026-11-20). Offen: eigenes Windows-Konto für den Betrieb, in dem kein Agent läuft, ja oder nein.
 - Rechtsseite (AVV, DSFA, Anwalt) liegt vor — von Sirat bestätigt am 2026-11-21; Unterlagen nicht im Repo, von Jarvis nicht eingesehen.
 - Laufzettel für den Tag: [betrieb-live-tag.md](../betrieb-live-tag.md). Start ohne [AP-165](AP-165-nach-dem-rueckspielen.md) (Sirat 2026-11-21, Abkürzung gegenüber ADR 0062; Risiko steht dort).

@@ -14,7 +14,7 @@
 
 > Als Betreiber will ich fluvo auf einem gemieteten Server betreiben — gesichert, überwacht und mit einem einzigen Befehl aktualisierbar —, damit der Pilot mit Tablet und Bon-Drucker starten kann.
 
-Dieses Epic sind die Folge-Pakete aus [AP-149](AP-149-pilot-betrieb-server.md). AP-149 liefert die Entscheidungen (Ort des Servers, Auslieferung, Sicherung), dieses Epic richtet ein. Erklärseite für Sirat: [betrieb-deployment.html](../betrieb-deployment.html).
+Dieses Epic sind die Folge-Pakete aus [AP-149](AP-149-pilot-betrieb-server.md). AP-149 liefert die Entscheidungen (Ort des Servers, Auslieferung, Sicherung), dieses Epic richtet ein. Erklärseite für Sirat: [betrieb-deployment.html](../archiv/betrieb-vor-start/betrieb-deployment.html).
 
 ## Einordnung
 
@@ -39,7 +39,7 @@ Dieses Epic sind die Folge-Pakete aus [AP-149](AP-149-pilot-betrieb-server.md). 
 
 Außerhalb des Epics, aber Voraussetzung: [AP-089](AP-089-fehler-sichtbarkeit.md) Meldeweg, [AP-170](AP-170-betriebsnamen-flovu.md) Umgebungsvariablen `FLOVU_*`, [AP-129](AP-129-cloudprnt-route.md) Abhol-Route des Druckers, [AP-088](AP-088-loeschweg-betroffenenrechte.md) Löschweg — alle fertig.
 
-Der Testserver ist vollständig. Offen bis zum Pilot: AP-165, die Rechtsseite und AP-159. Handgriffe für den Wechsel: [betrieb-wechsel-produktion.md](../betrieb-wechsel-produktion.md).
+Der Testserver ist vollständig. Offen bis zum Pilot: AP-165, die Rechtsseite und AP-159. Handgriffe für den Wechsel: [betrieb-wechsel-produktion.md](../archiv/betrieb-vor-start/betrieb-wechsel-produktion.md).
 
 ## Abnahmekriterien
 

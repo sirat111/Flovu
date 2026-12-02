@@ -1,6 +1,6 @@
 # Notfallplan Betrieb
 
-Für Sirat als Betreiber. Eine Seite: Was kommt als Nachricht, was tut das Restaurant, was tust du. Befehle in PowerShell auf deinem Rechner, zum Kopieren fertig für den Testserver (`flovu-prod`, `app.flovu.de`); für den Produktions-Server beide Namen ersetzen. Grundlage: [ADR 0013](decisions/0013-internetausfall-papier-statt-offline-warteschlange-im-piloten.md) (Papier), [ADR 0059](decisions/0059-pilot-betrieb-server-auslieferung-sicherung.md), [ADR 0060](decisions/0060-fehler-meldeweg-ohne-sentry.md), Server-Befehle in [entwicklung.md](entwicklung.md).
+Für Sirat als Betreiber. Eine Seite: Was kommt als Nachricht, was tut das Restaurant, was tust du. Befehle in PowerShell auf deinem Rechner, zum Kopieren fertig für den Produktions-Server (`flovu-prod`, `app.flovu.de`); einen Testserver gibt es nicht mehr. Grundlage: [ADR 0013](decisions/0013-internetausfall-papier-statt-offline-warteschlange-im-piloten.md) (Papier), [ADR 0059](decisions/0059-pilot-betrieb-server-auslieferung-sicherung.md), [ADR 0060](decisions/0060-fehler-meldeweg-ohne-sentry.md), Server-Befehle in [entwicklung.md](entwicklung.md).
 
 Abkürzung für die Befehle unten — einmal je PowerShell-Fenster:
 
@@ -13,10 +13,11 @@ $dc = 'docker compose -f /srv/flovu/app/deploy/server/compose.yml --env-file /sr
 | Nachricht | Von | Bedeutet |
 |---|---|---|
 | „`app.flovu.de` is down“ | updown.io | Tablet und Drucker erreichen fluvo nicht → **Fall A** |
-| Zertifikat läuft bald ab | updown.io | Noch kein Ausfall. Türsteher erneuert selbst; kommt die Warnung zweimal, Fall A Schritt 2 prüfen |
+| Zertifikat läuft bald ab | updown.io | Noch kein Ausfall, die Erneuerung hakt → **Fall G** |
 | `sicherung-…` „down“ | Healthchecks.io | Sicherung gescheitert oder ausgeblieben → **Fall B** |
 | `fehler-…` „down“ | Healthchecks.io | Die App meldet einen Fehler → **Fall C** |
 | `platte-…` „down“ | Healthchecks.io | Festplatte fast voll → **Fall D** |
+| Anruf: „Es kommt kein Bon“ | Restaurant | Keine Nachricht von außen: Ein Druckerausfall fällt heute nur am fehlenden Bon auf → **Fall F** |
 
 Healthchecks.io meldet nur den Wechsel auf „down“. Nach dem Lesen die Prüfung wieder scharf stellen: Ping-Adresse **ohne** `/fail` einmal im Browser öffnen. Sonst bleibt der nächste Fehler still.
 
@@ -37,7 +38,7 @@ Healthchecks.io meldet nur den Wechsel auf „down“. Nach dem Lesen die Prüfu
 
 **Nach 30 Minuten noch nicht zurück:** Restaurant Bescheid geben, dass der Abend auf Papier läuft. Ist der Server verloren, kommt ein neuer Server aus der letzten Sicherung. Wie, steht Schritt für Schritt in [betrieb-ernstfall.md](betrieb-ernstfall.md). Jarvis hilft nur mit dem Ablauf: Den Rückspiel-Befehl und den Schlüssel zum Öffnen gibst du selbst ein. Schlüssel, Daten und Protokollzeilen mit Kennungen gehen nie in eine Agenten-Sitzung (ADR 0059, ADR 0062).
 
-**Danach:** Restaurant sagen, dass es wieder läuft. Zeit, Ursache und Dauer in dein Vorfall-Protokoll (außerhalb des Repos). Wenn ein Rückspielen nötig war: Bestellungen seit der Sicherung fehlen im System, stehen aber auf Bon oder Papier. Die Lücke (von wann bis wann) ins Vorfall-Protokoll; bis die festen Schritte (AP-165) gebaut sind, gilt „Ernstfall: eine Sicherung in Betrieb nehmen“ in `docs/entwicklung.md`, besonders „Zugänge nachholen“.
+**Danach:** Restaurant sagen, dass es wieder läuft. Zeit, Ursache und Dauer in dein Vorfall-Protokoll (außerhalb des Repos). Wenn ein Rückspielen nötig war: Bestellungen seit der Sicherung fehlen im System, stehen aber auf Bon oder Papier. Die Lücke (von wann bis wann) ins Vorfall-Protokoll; bis die festen Schritte (AP-165) gebaut sind, gilt die Start-Regel in [betrieb-ernstfall.md](betrieb-ernstfall.md): fluvo erst starten, wenn Lücke und Nummern geklärt sind.
 
 ## Fall B · Sicherung gescheitert oder ausgeblieben
 
@@ -68,9 +69,30 @@ Anzeichen: fremde Anmeldungen, unbekannte Geräte im Inhaber-Bereich, Dienste, d
 5. **Stand von vor dem Einbruch:** Ein neuer Server mit neuen Geheimnissen aus einer Sicherung, die älter ist als der Einbruch — nicht der befallene Server. Danach Schritt 3 wiederholen: Der ältere Stand kennt die widerrufenen Geräte noch als gültig.
 6. **Festhalten:** wann bemerkt, was gesehen, wer informiert, was getan — in deinem Vorfall-Protokoll außerhalb des Repos.
 
+## Fall F · Es kommt kein Bon
+
+Kein Alarm kommt von außen; die Annahme zeigt einen Druckerausfall noch nicht an. Was fehlt, merkt die Küche am fehlenden Bon.
+
+**Das Restaurant (sofort):**
+1. Die Bestellung am Tablet ablesen und der Küche einen handgeschriebenen Zettel geben. Die Bestellung ist im System, nur der Bon fehlt.
+2. Am Drucker nachsehen: Papier drin, Klappe zu, Licht an? Papierrolle wechseln, Drucker einmal aus- und einschalten. Er holt sich seine Aufträge selbst über das Internet; der Router muss laufen.
+3. Läuft er wieder: In der Annahme unter **„Heute“** die Bestellung antippen, im Abschnitt **„Ausdrucken“** das fehlende Exemplar tippen („Bon drucken“, „Station drucken“ oder „Fahrer/Kunde drucken“). „Kommt gleich aus dem Drucker“ heißt nur: angefordert, nicht gedruckt. Kommt nichts, nicht mehrmals tippen.
+4. Vorsicht: Aufträge, die liegen geblieben sind, druckt der Drucker alle nach, sobald er wieder erreichbar ist. Diese Bons gegen den Zettel prüfen, nichts doppelt kochen.
+
+**Du:** Erst Fall A Schritt 2 — antwortet fluvo nicht, ist es Fall A. Sonst liegt es am Drucker oder am Internet im Restaurant; aus der Ferne lässt sich daran nichts reparieren. Meldet der Nachdruck „Kein Drucker eingerichtet“, ist der Drucker nicht angemeldet: Weg in `docs/entwicklung.md`, Abschnitt „Einen Bondrucker anmelden“. Ein neuer Drucker bekommt dabei einen neuen Schlüssel (CloudPRNT-Adresse `https://app.flovu.de/api/cloudprnt`).
+
+## Fall G · Zertifikat wird nicht erneuert
+
+Kein Notfall, solange das alte gilt: Der Türsteher erneuert ein Zertifikat von Let's Encrypt selbst, rund 30 Tage vor Ablauf. Warnt updown.io, hat das nicht geklappt. Läuft es ab, erreichen Tablet und Drucker fluvo nicht mehr (Fall A).
+1. Ablaufdatum ansehen: `curl.exe -vI https://app.flovu.de/ 2>&1 | Select-String "expire"`.
+2. Zeigt die Adresse noch auf den Server? `Resolve-DnsName app.flovu.de -Server 1.1.1.1` nennt beide Adressen des Servers. Die Prüfung von Let's Encrypt läuft über Port 80: `curl.exe -sI http://app.flovu.de/` muss eine Umleitung auf `https://` zeigen.
+3. Meldung des Türstehers lesen: `ssh flovu-prod "$dc logs --tail 50 proxy"` (er schreibt nur Fehler, keine Personendaten; die Zeilen darfst du Jarvis zeigen).
+4. Türsteher neu starten, er versucht es dann sofort: `ssh flovu-prod "$dc restart proxy"`, kurze Unterbrechung. Am nächsten Tag Schritt 1 wiederholen.
+5. **Nicht** die Datei `/srv/flovu/acme/acme.json` löschen: Jede Neuausstellung zählt bei Let's Encrypt gegen eine Wochen-Grenze. Hilft Schritt 4 nicht, mit Jarvis klären.
+
 ## Was für diesen Plan noch fehlt
 
-- Einmal durchspielen (Abnahme AP-158), am besten Fall A und Fall B auf dem Testserver.
-- Rückspielen auf einen neuen Server und Ernstfall-Übung (AP-157).
-- Plattenwarnung (AP-158, im Bau).
+- Einmal durchspielen (Abnahme AP-158): Fall A und Fall B in Ruhe außerhalb der Öffnungszeit.
+- Ernstfall-Übung auf einem Wegwerf-Server mit dem Übungs-Blatt aus [betrieb-ernstfall.md](betrieb-ernstfall.md) (AP-157).
+- Eine Anzeige in der Annahme, wenn der Drucker sich nicht mehr meldet (AP-086, Scheibe S5).
 - Telefonnummern von netcup-Support, Anwalt und Restaurant in KeePassXC, nicht hier.
