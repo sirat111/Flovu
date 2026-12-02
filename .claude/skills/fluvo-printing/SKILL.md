@@ -1,37 +1,63 @@
 ---
 name: fluvo-printing
-description: Bon-Druck in fluvo — Star CloudPRNT (Drucker fragt den Server ab), Druckaufträge als Warteschlange, Bon-Layout mit QR für den Fahrer, lokaler Rückfall bei Internetausfall. Laden bei jeder Arbeit in packages/modules/printing.
+description: Bon-Druck in fluvo — Star CloudPRNT (Drucker fragt den Server ab), Druckaufträge als Warteschlange in print_jobs, Bon-Layout als reine Funktion, Nachdruck, lokaler Rückfall bei Internetausfall. Laden bei jeder Arbeit in packages/modules/printing.
 ---
 
 # Bon-Druck
 
-Keine Software im Laden: Der Drucker fragt den fluvo-Server in kurzen Abständen nach Aufträgen (Star CloudPRNT). **Protokolldetails in der aktuellen Star-Dokumentation nachschlagen**, nicht aus dem Gedächtnis.
+Keine Software im Laden: Der Drucker fragt den fluvo-Server in kurzen Abständen nach Aufträgen (Star CloudPRNT). **Protokolldetails in der aktuellen Star-Dokumentation nachschlagen**, nicht aus dem Gedächtnis. Maßgeblich: ADR 0056 Punkt 6, ADR 0058, ADR 0039.
 
-## Ablauf
+Wo der Code liegt: Modul `packages/modules/printing` (Auslöser `handlers.ts`, Warteschlange `print-queue.ts`, Layout `receipt-layout.ts`, Adapter `print-provider.ts`/`starprnt.ts`), Tabelle `packages/db/src/schema/print-jobs.ts` (Migration 0037), Werte in `packages/schemas/src/print-job.ts`, Route `apps/api/src/routes/cloudprnt.ts`, Nachdruck-Route `apps/api/src/routes/order-reprint.ts`.
 
-1. Event `order.created` (und ggf. `order.cancelled`) → Modul `printing` legt einen Eintrag in `print_jobs` an (Tenant, Gerät, Bestellung, Status `pending`). Kein direkter Druckaufruf.
-2. Der Drucker fragt ab (POST mit Gerätestatus). Liegt ein Auftrag vor, meldet der Server „Auftrag bereit".
-3. Der Drucker holt den Auftrag (GET) im ausgehandelten Format.
-4. Der Drucker bestätigt (DELETE bzw. Erfolgs-/Fehlercode) → Status `printed` oder `failed`.
+## Wann ein Auftrag entsteht
 
-Erst die Bestätigung in Schritt 4 zählt als gedruckt. Ein abgeholter, aber nicht bestätigter Auftrag wird nach Zeitlimit erneut angeboten.
+Das Modul meldet sich am Ereignis-Verteiler an (`registerPrintingModule`) und hört auf genau zwei Ereignisse:
+
+- **`order.created` → `queueInitialPrintJobs`:** Erstdruck (`bon_type = 'initial'`, `triggered_by = 'ack'`), aber **nur wenn die Bestellung quittiert ist** (`orders.acknowledged`). Heute ist das die Handanlage am Tablet (ADR 0010). Eine nicht quittierte Bestellung bekommt keinen Auftrag, auch nicht später beim Quittieren. Entschieden wird am Merkmal `acknowledged`, nie am Kanal (Regel 3).
+- **`order.reprinted` → `queueReprintJob`:** Nachdruck eines Exemplars (`bon_type = 'reprint'`, `triggered_by = 'manual'`), ausgelöst von „Ausdrucken“ im Detailblatt von „Heute“ über den Kern-Befehl `requestReprint`. Entfällt der Nachdruck (Bestellung storniert, kein aktiver Drucker, für das Exemplar ist schon ein Auftrag offen), schreibt das Modul eine Warnzeile und wirft nicht.
+
+Exemplare je Bestellart (`printCopiesFor`, ADR 0008): Lieferung `station` + `fahrer_kunde`, Abholung und Mitnehmen `single`. Ziel ist immer **der älteste nicht widerrufene Drucker** des Restaurants. Ohne Drucker entsteht kein Auftrag, die Zustellung gilt trotzdem als erledigt.
+
+## Zustände eines Auftrags
+
+`status` in `print_jobs`: `queued` → `fetched` → `printed` | `failed`, dazu `withdrawn`.
+
+- `queued`: wartet. `fetched`: vom Drucker abgeholt, noch nicht bestätigt. Beide gelten als **offen**.
+- `printed`: der Drucker hat mit 2xx bestätigt; erst das zählt als gedruckt.
+- `failed`: der Drucker meldete einen Fehler, oder der Auftrag ließ sich nicht rendern (`job_unreadable`, `bon_type_not_supported`, `order_unreadable`, `render_failed`) — dann zusätzlich Meldung `server.print_job_unprintable` an den Fehler-Meldeweg (ADR 0060).
+- `withdrawn`: im Schema vorgesehen, **wird heute von keinem Code gesetzt** (kein Rückzug bei Storno).
+
+Herkunft steht getrennt in `triggered_by`: `ack`, `timeout`, `manual`. `timeout` ist vorgesehen, aber nicht gebaut.
+
+## Ablauf mit dem Drucker (alles auf `/api/cloudprnt`)
+
+1. **POST (Abfrage):** Der Server antwortet `jobReady` (ein `exists` auf offene Aufträge dieses Druckers) und den Medientyp. Den Status-Body des Druckers wertet er **nicht** aus.
+2. **GET (Abholen):** Der nächste offene Auftrag wird gesperrt; zuerst ein schon abgeholter, unbestätigter (Stromausfall), sonst der älteste, Station vor Fahrer/Kunde. Der Bon entsteht erst jetzt aus dem heutigen Stand von Bestellung und Restaurant. Status → `fetched`.
+3. **DELETE (Bestätigen):** Der Adapter liest den Statuscode an der Zahl: 2xx → `printed`, 4xx (Papier leer, Deckel offen) → wieder `queued`, sonst → `failed`. Antwort immer 200.
+
+Ein abgeholter, unbestätigter Auftrag wird beim nächsten Abholen erneut ausgegeben (Logzeile `cloudprnt.job_refetched`, möglicher Doppeldruck). Ein festes Zeitlimit dafür gibt es nicht. `GET /cloudprnt-setting.json` an der Wurzel antwortet 404.
 
 ## Regeln
 
-- **Idempotenz:** je Bestellung und Bon-Art genau ein Auftrag (`unique (tenant_id, order_id, kind)`). Ein doppelt verarbeitetes Event erzeugt keinen zweiten Bon. Nachdruck ist eine ausdrückliche Aktion des Personals und wird als solche protokolliert.
-- **Sichtbarkeit:** Ein Auftrag, der nach N Sekunden nicht bestätigt ist, erscheint in der Annahme als Warnung („Bon nicht gedruckt — erneut drucken"). Druckerstatus (Papier leer, Deckel offen, offline) aus der Abfrage auswerten und anzeigen.
-- **Geräte:** Jeder Drucker ist in `devices` registriert und authentifiziert. Er bekommt nur Aufträge seines Tenants. Mehrere Drucker je Tenant (Küche/Theke) einplanen.
-- **Abfrage-Last:** Der Abfrage-Endpunkt wird sehr oft aufgerufen — eine indexierte Abfrage, keine schwere Logik, keine Personendaten im Log.
+- **Idempotenz:** eindeutig ist `print_jobs_tenant_idempotency_uq (tenant_id, idempotency_key)`. Schlüssel beim Erstdruck `initial:<order_id>:<copy>` (unabhängig vom Auslöser), beim Nachdruck `reprint:<event_id>`. Ein doppelt zugestelltes Ereignis erzeugt keinen zweiten Auftrag.
+- **Ein offener Auftrag je Exemplar:** Teil-Index `print_jobs_open_copy_uq (tenant_id, order_id, copy_label) where status in ('queued','fetched')`, über alle Drucker. Ein Nachdruck geht erst, wenn das Exemplar nicht mehr offen ist.
+- **Nur Kennungen:** `print_jobs` speichert keinen gerenderten Bon und keine Personendaten; geloggt werden nur Ereignis und IDs (Regel 8). Geändert werden nur Status, `fetched_at`, `confirmed_at`; gelöscht wird nie.
+- **Geräte:** Jeder Drucker steht in `devices` (`kind = 'printer'`), angelegt per `pnpm printer:register` (Betreiber), widerrufbar auf der Inhaber-Seite „Mitarbeiter und Geräte“. Er weist sich bei jeder Anfrage per HTTP Basic aus (Geräte-ID : Schlüssel, nie in der URL); der Schlüssel gilt bis zum Widerruf (ADR 0058). Abfrage, Abholen und Bestätigen binden an `tenant_id` **und** `device_id`; nur was ein Exemplar über alle Drucker betrifft (offener Auftrag, erster Druck), bindet an `tenant_id`, Bestellung und Exemplar.
+- **Abfrage-Last:** Abfrage und Abholen sind mehrstufig gebremst (je Quelle, je Paar aus Quelle und Geräte-ID, je Drucker); jede Ablehnung sieht gleich aus.
+- **Adapter:** Der Drucker steht hinter `PrintProvider` (Regel 10); heute gibt es nur `starCloudPrnt` (`application/vnd.star.starprnt`).
 
 ## Bon-Inhalt
 
-Bestellnummer groß, Uhrzeit, Kanal, Positionen mit Optionen, Hinweise, Summe und Zahlart (bar/online bezahlt), Lieferadresse, Telefonnummer des Kunden nur wenn für den Fahrer nötig.
+`renderReceipt(input) → ReceiptLine[]` ist eine reine Funktion (Bestelldetail, Restaurant-Profil, Exemplar rein; Zeilen raus), `encodeStarPrnt` macht daraus Druckerbefehle. Inhalt heute: Logo, Bestellnummer und Bestellart groß, bei Lieferung „Exemplar … · n von 2“, beim Nachdruck Balken „NACHDRUCK“ mit Zeiten, Vorbestellung, Zielzeit, Eingang mit Kanal, Positionen mit Wahlgruppen, Extras, Weglassungen, Notizen, Angeboten und Kombis, Liefergebühr, Gesamtpreis von Hand, GESAMT, Zone, Name, Adresse, „ADRESSE NACHTRAGEN“, Telefon und Notiz des Kunden, Fuß mit Restaurant-Daten, Schnitt. 80 mm, 48 Zeichen je Zeile, Codepage 1252.
 
-**QR-Code:** URL der Fahrer-PWA mit Bestell-ID und Token. Der Token ist zufällig, an Tenant und Bestellung gebunden, gültig bis „Geliefert". Er enthält keine Personendaten und steht nicht in Logs.
+Nicht auf dem Bon: Zahlart, QR-Code für den Fahrer (Fahrer-Teil zurückgestellt, ADR 0008), fiskalische Angaben (Modul `fiscal` gibt es noch nicht; das Layout lässt Platz für einen angefügten Block). Ein geänderter Bon (`bon_type = 'changed'`, FA-06 4e) hat noch kein Layout und endet als `failed`.
 
-Fiskalische Pflichtangaben (TSE-Signatur, Seriennummer, Zeitstempel bzw. QR nach DSFinV-K) kommen vom Modul `fiscal` — Layout so bauen, dass dieser Block angefügt werden kann. Wann genau signiert wird: [OFFEN].
+## Noch nicht gebaut (Stand Hauptzweig 2026-12-02)
 
-Das Layout ist eine reine Funktion `renderReceipt(order, options) → Druckdaten` — ohne Drucker testbar, mit Schnappschuss-Tests. Bonbreite (58/80 mm) und Zeichensatz (Umlaute, €) je Gerät berücksichtigen.
+- **Störungsanzeige in der Annahme** („Bon nicht gedruckt“, Papier leer, Drucker antwortet nicht; AP-087 S7, ADR 0056). Die App kennt den Druckzustand nicht und meldet nach einem Nachdruck nur „angefordert“. Drei ihrer Texte sind veraltet: „Bon-Druck ist noch nicht eingerichtet“ (`new-order/OrderConfirmation.tsx`), „Bon noch nicht gedruckt“ nach dem Quittieren (`orders/OrderDetailSheet.tsx`) und „Der Bon druckt von selbst, sobald die Bestellung … quittiert ist“ (`today/print-texts.ts`) — Quittieren löst keinen Druck aus.
+- **Notdruck nach zwei Minuten** für nicht quittierte Bestellungen (`triggered_by = 'timeout'`, AP-087 S5) — ohne ihn druckt eine nicht quittierte Bestellung nie von selbst; nach dem Quittieren geht nur der Nachdruck von Hand (`requestReprint` lehnt vorher mit `not_acknowledged` ab), und der Bon trägt dann „NACHDRUCK“.
+- **Rückzug offener Aufträge bei Storno** (`withdrawn`) und Bon bei Storno.
+- Layout für den geänderten Bon, Auswertung des Druckerstatus aus der Abfrage, Wahl zwischen mehreren Druckern (Küche/Theke), 58 mm.
 
 ## Rückfall ohne Internet
 
@@ -43,5 +69,3 @@ CloudPRNT braucht den Server. Rückfall heute: handgeschriebener Zettel, Nachdru
 - Format `application/vnd.star.starprnt` druckt Umlaute und € mit Codepage 1252 (`ESC GS t 32`); 48 Zeichen je Zeile bei 80 mm.
 - `statusCode` über die Zahl auswerten (`410` Papier leer, `420` Deckel offen). Im Fehlerzustand holt der Drucker nichts ab und holt den wartenden Auftrag danach von selbst.
 - Nach Stromausfall holt er einen unbestätigten Auftrag erneut. Beim Start fragt er zusätzlich `/cloudprnt-setting.json` ab; eine 404 genügt.
-
-Im Rückfall gedruckte Bons tragen einen Hinweis, wenn die TSE-Signatur noch aussteht.
