@@ -1694,6 +1694,8 @@ export {
   type VoiceCallRecordResult,
   RegisterVoiceAgentResultSchema,
   type RegisterVoiceAgentResult,
+  RevokeVoiceAgentResultSchema,
+  type RevokeVoiceAgentResult,
 } from './voice-call.js';
 export {
   RETELL_SIGNATURE_HEADER,

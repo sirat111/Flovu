@@ -8,6 +8,7 @@ import {
 import { OrderCheckAnswerSchema, type OrderCheckAnswer } from '@fluvo/schemas';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { registerVoiceAgentForTenant } from '../ops/register-voice-agent-write.js';
+import { revokeVoiceAgentForTenant } from '../ops/revoke-voice-agent-write.js';
 import { buildApp } from '../src/app.js';
 import { clockAt, type DemoUi, type Migrator } from './demo-fixtures.js';
 
@@ -200,6 +201,37 @@ export async function demoVoiceRetell(migrator: Migrator, ui: DemoUi): Promise<v
     ui.check(
       rows.length === 1 && rows[0]?.duration_seconds === CALL_SECONDS && storedClean,
       `Eine Zeile für den Anruf, Dauer ${rows[0]?.duration_seconds ?? '?'} s, ohne Rufnummer und Gesprächstext`,
+    );
+
+    ui.print(
+      '\n   Der Agent von A wird widerrufen, über den Weg von pnpm voice:revoke-agent. Danach kommt er nicht mehr durch.',
+    );
+    const revoked = await revokeVoiceAgentForTenant(shopA.id, agentA, NOW);
+    ui.check(revoked.ok && revoked.status === 'revoked', 'Agent von A widerrufen');
+    const afterAsk = JSON.stringify({
+      name: 'check_menu_item',
+      args: { query: ITEM_NAME },
+      call: retellCall(demoId('call_demo'), agentA),
+    });
+    const handedOver = await ui.expectStatus('Funktionsaufruf des widerrufenen Agenten', 200, () =>
+      post(app, FUNCTIONS_URL, afterAsk, signature(afterAsk, key, ts)),
+    );
+    const handOver = OrderCheckAnswerSchema.parse(handedOver.json());
+    ui.check(
+      !handOver.ok && handOver.next_step === 'hand_to_human',
+      `Übergabe an einen Menschen → „${handOver.say}“`,
+    );
+    const afterEvent = JSON.stringify({
+      event: 'call_started',
+      call: retellCall(demoId('call_demo'), agentA),
+    });
+    await ui.expectStatus('Anruf-Ereignis des widerrufenen Agenten', 404, () =>
+      post(app, EVENTS_URL, afterEvent, signature(afterEvent, key, ts)),
+    );
+    const again = await revokeVoiceAgentForTenant(shopA.id, agentA, new Date(ts + 60_000));
+    ui.check(
+      again.ok && again.status === 'already_revoked',
+      'Zweiter Widerruf → schon widerrufen, nichts geändert',
     );
   } finally {
     await app.close();

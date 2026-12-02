@@ -33,3 +33,4 @@ export {
 } from './providers/retell/index.js';
 export { recordCallStarted, recordCallEnded } from './call-log.js';
 export { registerVoiceAgent, type RegisterVoiceAgentInput } from './register-agent.js';
+export { revokeVoiceAgent, type RevokeVoiceAgentInput } from './revoke-agent.js';
