@@ -76,7 +76,7 @@ Argumente sind LLM-Ausgabe, also Benutzereingabe: strikt mit Zod geprüft, ohne 
 
 **Meldeweg:** Signatur abgelehnt, fremde Quelle, unbekannter Agent, unbrauchbares Ereignis, Prüfung gescheitert, Fristablauf — jeweils einmal je Fenster.
 
-**Betrieb:** Agent zuordnen mit `pnpm voice:register-agent`. Ein Widerruf ist endgültig; einen Befehl dafür gibt es noch nicht. Wechselt Retell seine Absender-Adressen, ist die KI aus, bis die Liste gepflegt ist.
+**Betrieb:** Agent zuordnen mit `pnpm voice:register-agent`. Lösen mit `pnpm voice:revoke-agent` (endgültig; ein fremder Agent ergibt `not_found`, ohne etwas zu verraten). Wechselt Retell seine Absender-Adressen, ist die KI aus, bis die Liste gepflegt ist.
 
 **Grundsätze (Sirat, 2026-12-01/02):**
 - Alle Agenten liegen in fluvos eigenem Retell-Konto, je Umgebung ein eigener Workspace mit eigenem Schlüssel. Kein Restaurant bekommt einen eigenen Schlüssel.
