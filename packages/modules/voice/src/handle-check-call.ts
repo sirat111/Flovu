@@ -81,18 +81,7 @@ async function handle(
   // Ueber das Schema, nicht ueber einen Objekt-Schluessel: `toString` oder `__proto__` sind keine Funktion. Der Name
   // selbst kommt nie zurueck, er kann alles enthalten.
   const name = OrderCheckNameSchema.safeParse(call.name);
-  if (!name.success) {
-    return {
-      tool: 'unknown',
-      outcome: 'unknown_tool',
-      answer: {
-        ok: false,
-        error: 'unknown_tool',
-        next_step: 'hand_to_human',
-        say: SAY_HANDING_OVER,
-      },
-    };
-  }
+  if (!name.success) return unknownTool();
   const tool = name.data;
   // Genau Uhr und Rufnummer des Servers, sonst nichts aus dem Anruf.
   const checkCtx: OrderCheckContext = { now: ctx.now, callerPhone: ctx.callerPhone };
@@ -112,6 +101,25 @@ async function handle(
   return { tool, outcome: answer.ok ? answer.result.outcome : answer.error, answer };
 }
 
+function unknownTool(): Handled {
+  return {
+    tool: 'unknown',
+    outcome: 'unknown_tool',
+    answer: { ok: false, error: 'unknown_tool', next_step: 'hand_to_human', say: SAY_HANDING_OVER },
+  };
+}
+
+// Die Antwort, wenn ein Aufruf nicht rechtzeitig oder gar nicht beantwortet werden kann (harte Frist, Fehler vor der
+// Pruefung, Agent ohne Restaurant, Drossel): wie ein Fehler im Kern, die KI uebergibt an das Restaurant.
+export function handOverAnswer(call: CheckCall): {
+  readonly tool: OrderCheckName | 'unknown';
+  readonly answer: OrderCheckAnswer;
+} {
+  const name = OrderCheckNameSchema.safeParse(call.name);
+  const handled = name.success ? failed(name.data, 'hand_over') : unknownTool();
+  return { tool: handled.tool, answer: handled.answer };
+}
+
 function failed(tool: OrderCheckName, errorClass: string): Handled {
   return {
     tool,
@@ -128,7 +136,7 @@ function failed(tool: OrderCheckName, errorClass: string): Handled {
 }
 
 // Die Klasse, nie die Meldung; ein Name, der kein schlichter Bezeichner ist, gilt als unbenannt.
-function errorClassOf(error: unknown): string {
+export function errorClassOf(error: unknown): string {
   if (!(error instanceof Error)) return 'non_error';
   return CheckErrorClassSchema.safeParse(error.name).success ? error.name : 'unnamed_error';
 }

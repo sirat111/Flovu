@@ -1,0 +1,116 @@
+import type { VoiceCallEnded, VoiceCallRecordResult, VoiceCallStarted } from '@fluvo/schemas';
+import type { FastifyReply, FastifyRequest } from 'fastify';
+import {
+  noteUnknownAgent,
+  readSignedBody,
+  reject,
+  rejectSignature,
+  routeOf,
+  type VoiceInputs,
+} from './voice-retell-common.js';
+
+// Anruf-Ereignisse von Retell: unlesbarer Body 400, unbekannter oder widerrufener Agent und fremde Anruf-ID 404, ein
+// unerwarteter Fehler 5xx, damit Retell es erneut versucht. Jedes andere Ereignis wird mit 204 angenommen.
+
+// Schreibweg der Anruf-Ereignisse; im Betrieb das Modul `voice`, im Test ersetzbar.
+export interface VoiceCallLog {
+  readonly recordStarted: (
+    tenantId: string,
+    event: VoiceCallStarted,
+  ) => Promise<VoiceCallRecordResult>;
+  readonly recordEnded: (tenantId: string, event: VoiceCallEnded) => Promise<VoiceCallRecordResult>;
+}
+
+async function noContent(reply: FastifyReply): Promise<FastifyReply> {
+  await reply.code(204).send();
+  return reply;
+}
+
+export async function receiveCallEvent(
+  inputs: VoiceInputs,
+  callLog: VoiceCallLog,
+  elapsedMs: () => number,
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<FastifyReply> {
+  const { provider, gates } = inputs;
+  const signed = readSignedBody(inputs, request, inputs.deps.now());
+  if (!signed.ok) {
+    if (signed.reason === 'signature') return rejectSignature(inputs, request, reply);
+    const suppressed = gates.eventUnreadable.pass(inputs.deps.now());
+    if (suppressed !== undefined) {
+      request.log.warn(
+        { event: 'voice.malformed_rejected', route: routeOf(request), suppressed },
+        'voice: signed call event that is no JSON rejected',
+      );
+    }
+    return reject(reply, 400);
+  }
+  const read = provider.readCallEvent(signed.body);
+  if (!read.ok) {
+    // Signiert und damit in der Menge begrenzt: jedes verlorene Ereignis eine eigene Zeile.
+    request.log.warn(
+      { event: 'voice.call_event_unusable', call_id: read.call_id, reason: read.reason },
+      'voice: signed call event cannot be used',
+    );
+    const suppressed = gates.eventUnusable.pass(inputs.deps.now());
+    if (suppressed !== undefined) {
+      inputs.report.server('server.voice_call_event_unusable', null, {
+        route: routeOf(request),
+        errorType: read.reason,
+      });
+    }
+    return reject(reply, 400);
+  }
+  const event = read.event;
+  // Andere Ereignisse sind angenommen; ein Fehler hier liesse Retell sie nur erneut schicken. Ein Name, den der Adapter
+  // nicht kennt, faellt auf: Retell hat etwas Neues eingefuehrt.
+  if (event.kind === 'ignored') {
+    if (read.known) {
+      request.log.debug(
+        { event: 'voice.event_ignored', event_name: read.name },
+        'voice: event ignored',
+      );
+    } else {
+      const suppressed = gates.eventUnknown.pass(inputs.deps.now());
+      if (suppressed !== undefined) {
+        request.log.warn(
+          { event: 'voice.event_unknown', event_name: read.name, suppressed },
+          'voice: event of an unknown kind ignored',
+        );
+      }
+    }
+    return noContent(reply);
+  }
+  const agent = await inputs.resolveAgent(provider.name, event.provider_agent_id);
+  if (agent === null) {
+    noteUnknownAgent(inputs, request, event.provider_call_id);
+    return reject(reply, 404);
+  }
+  const started = elapsedMs();
+  // Ein unerwarteter Fehler steigt bis zum Fehler-Handler auf (5xx): Retell schickt das Ereignis dann erneut.
+  const result =
+    event.kind === 'call_started'
+      ? await callLog.recordStarted(agent.tenant_id, event)
+      : await callLog.recordEnded(agent.tenant_id, event);
+  const fields = {
+    tenant_id: agent.tenant_id,
+    call_id: event.provider_call_id,
+    ms: Math.max(0, Math.round(elapsedMs() - started)),
+  };
+  if (!result.ok) {
+    const suppressed = gates.callForeign.pass(inputs.deps.now());
+    if (suppressed !== undefined) {
+      request.log.warn(
+        { event: 'voice.call_foreign', ...fields, result: result.error, suppressed },
+        'voice: call id belongs to another restaurant',
+      );
+    }
+    return reject(reply, 404);
+  }
+  request.log.info(
+    { event: `voice.${event.kind}`, ...fields, result: result.status },
+    'voice: call event',
+  );
+  return noContent(reply);
+}

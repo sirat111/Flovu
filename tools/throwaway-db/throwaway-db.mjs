@@ -15,6 +15,7 @@ export const THROWAWAY_SCRIPTS = [
   'demo:meldeweg',
   'demo:angebote',
   'demo:voice',
+  'demo:voice-retell',
   'test:e2e',
   'test:db',
   'serve:e2e:env',

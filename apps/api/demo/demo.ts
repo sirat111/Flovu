@@ -32,6 +32,7 @@ import { demoOrdering } from './demo-ordering.js';
 import { demoMenu } from './demo-menu.js';
 import { demoOffers } from './demo-offers.js';
 import { demoVoiceChecks } from './demo-voice-checks.js';
+import { demoVoiceRetell } from './demo-voice-retell-section.js';
 import {
   assertLocalTestDatabase,
   connectOrFail,
@@ -1560,6 +1561,7 @@ async function main(): Promise<void> {
     await demoErrorReport(migrator, { print, heading, check, expectStatus });
     await demoOffers(migrator, { print, heading, check, expectStatus });
     await demoVoiceChecks(migrator, { print, heading, check, expectStatus });
+    await demoVoiceRetell(migrator, { print, heading, check, expectStatus });
 
     print(`\n${'='.repeat(78)}\nAlle Schritte wie erwartet.`);
   } finally {

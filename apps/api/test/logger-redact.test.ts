@@ -106,4 +106,23 @@ describe('apps/api logger redacts personal and auth fields by name', () => {
     for (const secret of SECRETS) expect(log).not.toContain(secret);
     expect(log).not.toContain('Personal im Akteur');
   });
+
+  it('redacts the numbers and the transcript of a phone call, top level and one level deep', async () => {
+    const call = {
+      caller_phone: '+49 30 23125 781',
+      from_number: '+49 30 23125 782',
+      to_number: '+49 30 23125 783',
+      user_number: '+49 30 23125 784',
+      transcript: 'Transkript eines Anrufs (erfunden)',
+      transcript_object: [{ role: 'user', content: 'Wortlaut im Objekt (erfunden)' }],
+    };
+    const log = await loggedLines((logger) =>
+      logger.warn({ call_id: 'call-ref-plain', ...call, call }, 'careless call log'),
+    );
+
+    expect(log).toContain('call-ref-plain');
+    for (const secret of ['23125 78', 'Transkript eines Anrufs', 'Wortlaut im Objekt']) {
+      expect(log).not.toContain(secret);
+    }
+  });
 });

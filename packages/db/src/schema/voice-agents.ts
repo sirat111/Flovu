@@ -1,0 +1,26 @@
+import { sql } from 'drizzle-orm';
+import { check, foreignKey, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import { tenants } from './tenants.js';
+
+// Zuordnung eines Agenten beim Telefon-Anbieter zu einem Restaurant. Die Agent-ID ist global eindeutig, weil der
+// Tenant eines eingehenden Anrufs erst ueber sie abgeleitet wird (Lookup-Modus der Policy, Migration 0050). Ein
+// widerrufener Agent zaehlt wie ein unbekannter und bleibt vergeben.
+export const voiceAgents = pgTable(
+  'voice_agents',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id').notNull(),
+    provider: text('provider').notNull(),
+    providerAgentId: text('provider_agent_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  },
+  (t) => [
+    foreignKey({ columns: [t.tenantId], foreignColumns: [tenants.id] }),
+    unique('voice_agents_tenant_id_id_uq').on(t.tenantId, t.id),
+    // Bewusst ohne tenant_id (tenant-agnostischer Lookup).
+    unique('voice_agents_provider_agent_uq').on(t.provider, t.providerAgentId),
+    check('voice_agents_provider_ck', sql`provider in ('retell')`),
+    check('voice_agents_provider_agent_id_ck', sql`provider_agent_id ~ '^[A-Za-z0-9_-]{1,128}$'`),
+  ],
+);

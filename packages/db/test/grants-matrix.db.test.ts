@@ -100,6 +100,10 @@ const TABLE_GRANTS: Record<string, Partial<Record<Priv, boolean>>> = {
   // Druckauftraege (ADR 0056 Punkt 6): angelegt und gelesen werden sie, geaendert nur ihr Zustand (siehe COLUMN_UPDATE),
   // nie geloescht — ein Auftrag bleibt als Spur, auch wenn er zurueckgezogen wurde.
   print_jobs: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  // Telefon-KI (Migration 0050): Agenten werden angelegt und nur widerrufen, Anrufe angelegt und nur in Zeit und
+  // Ergebnis fortgeschrieben (siehe COLUMN_UPDATE); geloescht wird keines von beiden.
+  voice_agents: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  voice_calls: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
 };
 
 // Spaltenweise UPDATE-Rechte (spaltenbeschraenktes GRANT UPDATE (...)). `updatable` MUSS true sein,
@@ -412,6 +416,16 @@ const COLUMN_UPDATE: Record<
       'triggered_by',
       'created_at',
     ],
+  },
+  // Ein Agent wird nur widerrufen; Restaurant, Anbieter und Agent-ID bleiben, wie er angelegt wurde.
+  voice_agents: {
+    updatable: ['revoked_at'],
+    notUpdatable: ['id', 'tenant_id', 'provider', 'provider_agent_id', 'created_at'],
+  },
+  // Ein Anruf schreibt nur Zeiten, Dauer und Ergebnis fort; Restaurant, Anbieter und Anruf-ID bleiben.
+  voice_calls: {
+    updatable: ['started_at', 'ended_at', 'duration_seconds', 'outcome'],
+    notUpdatable: ['id', 'tenant_id', 'provider', 'provider_call_id', 'created_at'],
   },
 };
 

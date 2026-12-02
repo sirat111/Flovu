@@ -21,6 +21,18 @@ export const SERVER_ERROR_KINDS = [
   // Warnungen des Tuerstehers (ADR 0061): Anfrage von einem fremden Socket, unlesbare Absender-Angabe.
   'server.proxy_rejected_socket',
   'server.proxy_unreadable_sender',
+  // Eingaenge der Telefon-KI: abgewiesene Signatur, Agent ohne Restaurant, signiertes, aber unbrauchbares
+  // Anruf-Ereignis (Grund-Code in `error_type`) und eine Pruefung, die im Kern scheiterte (Fehlerklasse in
+  // `error_type`). Jede einzeln gemeldet; der Meldeweg buendelt Wiederholungen mit ihrer Zahl.
+  'server.voice_signature_rejected',
+  'server.voice_agent_unknown',
+  'server.voice_call_event_unusable',
+  'server.voice_check_failed',
+  // Ein Funktionsaufruf verpasste seine harte Frist und wurde an einen Menschen uebergeben; gedrosselt je Fenster.
+  'server.voice_check_deadline',
+  // Eine Anfrage an die Eingaenge der Telefon-KI kam von ausserhalb der Absender-Liste; gedrosselt je Fenster. Viele
+  // davon heissen womoeglich, dass Retell seine Absender-Adressen geaendert hat.
+  'server.voice_source_foreign',
 ] as const;
 export const CLIENT_ERROR_KINDS = [
   'client.schema_mismatch',

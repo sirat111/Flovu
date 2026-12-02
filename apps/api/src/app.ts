@@ -59,6 +59,13 @@ import { ownerOpeningHoursRoutes } from './routes/owner-opening-hours.js';
 import { sessionRoutes } from './routes/session.js';
 import { staffAdminRoutes } from './routes/staff-admin.js';
 import {
+  DEFAULT_VOICE_IP_THROTTLE,
+  DEFAULT_VOICE_TENANT_THROTTLE,
+  voiceRetellRoutes,
+  type VoiceOptions,
+  type VoiceRetellRoutesOptions,
+} from './routes/voice-retell.js';
+import {
   createIpThrottle,
   createKeyedThrottle,
   createThrottle,
@@ -177,6 +184,12 @@ export interface BuildAppOptions {
   readonly appVersion?: { readonly current: string; readonly previous?: string };
   // Drossel der Fehlermeldungen der Tablet-App, zaehlt Meldungen. Ohne Angabe gilt der Standard unten.
   readonly clientErrorThrottle?: KeyedThrottleConfig;
+  // Eingaenge der Telefon-KI von Retell; ohne Angabe abgeschaltet (404).
+  readonly voice?: VoiceOptions;
+  // Drosseln dieser Eingaenge: je Quell-IP fuer beide, je Anruf und Restaurant fuer die Funktionsaufrufe. Ohne Angabe
+  // gelten die Standards unten.
+  readonly voiceIpThrottle?: IpThrottleConfig;
+  readonly voiceTenantThrottle?: KeyedThrottleConfig;
 }
 
 // Eine Anschlussstelle mit Buendelung braucht einen Takt fuer faellige Sammelnachrichten und wartet beim
@@ -466,6 +479,16 @@ const DEFAULT_CLOUDPRNT_CONFIRM_DEVICE_THROTTLE: KeyedThrottleConfig = {
   globalLimit: 60_000,
 };
 
+// Standards der Eingaenge von Retell und ihre Begruendung stehen bei der Route (`routes/voice-retell.ts`).
+function voiceRoutesOptions(options: BuildAppOptions, deps: ApiDeps): VoiceRetellRoutesOptions {
+  return {
+    deps,
+    voice: options.voice,
+    ipThrottle: options.voiceIpThrottle ?? DEFAULT_VOICE_IP_THROTTLE,
+    tenantThrottle: options.voiceTenantThrottle ?? DEFAULT_VOICE_TENANT_THROTTLE,
+  };
+}
+
 // Standard-Drossel der Fehlermeldungen der Tablet-App (ADR 0060 Abschnitt 4), gezaehlt in Meldungen: Eine App
 // schickt gleiche Fehler gesammelt und begrenzt sich selbst auf 20 je zehn Minuten; 30 je Minute und Geraet
 // liegen darueber, 120 je Tenant lassen vier fehlerhafte Geraete eines Restaurants melden. Mehr ist eine Flut,
@@ -720,6 +743,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         confirmDeviceThrottle:
           options.cloudPrntConfirmDeviceThrottle ?? DEFAULT_CLOUDPRNT_CONFIRM_DEVICE_THROTTLE,
       });
+      api.register(voiceRetellRoutes, voiceRoutesOptions(options, deps));
     },
     { prefix: API_PREFIX },
   );

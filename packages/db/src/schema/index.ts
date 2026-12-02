@@ -48,3 +48,6 @@ export { devices } from './devices.js';
 export { authSessions } from './auth-sessions.js';
 export { authAttempts } from './auth-attempts.js';
 export { invitations } from './invitations.js';
+// Telefon-KI
+export { voiceAgents } from './voice-agents.js';
+export { voiceCalls } from './voice-calls.js';
