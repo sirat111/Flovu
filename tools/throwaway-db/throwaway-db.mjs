@@ -187,6 +187,8 @@ export function dockerProcessEnv(parent, { credentials, database }) {
 // Zugangswerte der Umgebungsdatei, das Compose-Projekt, Docker-Ziele.
 function isDatabaseRelated(name) {
   const upper = name.toUpperCase();
+  // Wählt nur den Port des Ende-zu-Ende-Servers, nicht die Datenbank.
+  if (upper === 'FLOVU_E2E_PORT') return false;
   return (
     upper.startsWith('PG') ||
     upper.startsWith('FLOVU_') ||
