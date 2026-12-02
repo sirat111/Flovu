@@ -108,6 +108,13 @@ const REDACTED_FIELDS = [
   'end_reason_note',
   // Suchbegriff aus einer Rufnummer
   'phone_suffix',
+  // Rufnummern und Gespraechstext eines Anrufs der Telefon-KI (Felder von Retell und die neutrale Form)
+  'caller_phone',
+  'from_number',
+  'to_number',
+  'user_number',
+  'transcript',
+  'transcript_object',
   // Anmeldung, Tokens und ihre Hashes
   'authorization',
   'cookie',

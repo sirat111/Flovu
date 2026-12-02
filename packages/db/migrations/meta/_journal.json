@@ -351,6 +351,13 @@
       "when": 1795132717317,
       "tag": "0049_retention_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1796141727256,
+      "tag": "0050_voice_calls",
+      "breakpoints": true
     }
   ]
 }

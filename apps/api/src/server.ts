@@ -8,6 +8,7 @@ import { warnIfLogOnlyBehindProxy, warnIfWatcherNotRearmed } from './error-repor
 import { createWatcherReporter } from './error-report/watcher-reporter.js';
 import { parseServerEnv } from './server-env.js';
 import { assertBuiltApp } from './static-dir.js';
+import { logVoiceStartup, parseVoiceEnv } from './voice-env.js';
 import { assertNoLegacyEnv } from '@fluvo/schemas/legacy-env';
 
 // Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
@@ -18,6 +19,7 @@ assertNoLegacyEnv(process.env);
 
 const config = parseServerEnv(process.env);
 const errorReportConfig = parseErrorReportEnv(process.env);
+const voiceConfig = parseVoiceEnv(process.env);
 assertDatabaseEnv(process.env);
 assertBuiltApp(config.staticDir);
 
@@ -86,6 +88,8 @@ const app = buildApp({
           }),
       }
     : {}),
+  // Eingaenge der Telefon-KI von Retell: nur mit Schluesseln in der Umgebung, sonst abgeschaltet.
+  ...(voiceConfig === undefined ? {} : { voice: voiceConfig }),
   ...(tls === undefined ? {} : { tls }),
   ...(config.trustedProxy === undefined ? {} : { trustedProxy: config.trustedProxy }),
   ...(config.publicHost === undefined ? {} : { publicHost: config.publicHost }),
@@ -93,6 +97,7 @@ const app = buildApp({
 
 warnIfLogOnlyBehindProxy(config, errorReportConfig, app.log);
 warnIfWatcherNotRearmed(errorReportConfig, app.log);
+logVoiceStartup(voiceConfig, app.log);
 
 // Unbehandelte Fehler: Logzeile, Meldung, danach endet der Prozess wie bisher mit Exit-Code ungleich 0.
 installProcessErrorHandlers({

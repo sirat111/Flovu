@@ -1,0 +1,102 @@
+import { z } from 'zod';
+
+// Anrufe der Telefon-KI, anbieterneutral (Regel 10): Was der Adapter eines Anbieters aus dessen Ereignissen und
+// Funktionsaufrufen liest, steht hier ohne Anbieter-Felder. Ein Anruf-Ereignis traegt bewusst kein Feld fuer eine
+// Rufnummer, kein Transkript und keine Metadaten (Regel 8). Die Rufnummer des Anrufers kennt nur der Funktionsaufruf,
+// und nur aus dem signierten Anruf, nie aus den Argumenten der KI.
+
+export const VOICE_PROVIDERS = ['retell'] as const;
+export const VoiceProviderNameSchema = z.enum(VOICE_PROVIDERS);
+export type VoiceProviderName = z.infer<typeof VoiceProviderNameSchema>;
+
+// Kennungen beim Anbieter; dieselbe Regel wie die CHECKs von `voice_agents` und `voice_calls`. Sie sind keine
+// Personendaten und duerfen in eine Logzeile.
+const PROVIDER_ID = /^[A-Za-z0-9_-]{1,128}$/;
+export const ProviderAgentIdSchema = z.string().regex(PROVIDER_ID);
+export const ProviderCallIdSchema = z.string().regex(PROVIDER_ID);
+
+// Rufnummer im Format E.164 (Plus, Landesvorwahl ohne fuehrende Null, hoechstens 15 Ziffern), wie sie ein Anbieter
+// uebermittelt. Alles andere zaehlt als keine Nummer.
+export const CallerPhoneSchema = z.string().regex(/^\+[1-9]\d{6,14}$/);
+
+export const VoiceCallOutcomeSchema = z.enum(['ordered', 'escalated', 'no_order']);
+export type VoiceCallOutcome = z.infer<typeof VoiceCallOutcomeSchema>;
+
+const DurationSecondsSchema = z.number().int().nonnegative();
+
+const CallStartedSchema = z
+  .object({
+    kind: z.literal('call_started'),
+    provider: VoiceProviderNameSchema,
+    provider_call_id: ProviderCallIdSchema,
+    provider_agent_id: ProviderAgentIdSchema,
+    started_at: z.date(),
+  })
+  .strict();
+
+const CallEndedSchema = z
+  .object({
+    kind: z.literal('call_ended'),
+    provider: VoiceProviderNameSchema,
+    provider_call_id: ProviderCallIdSchema,
+    provider_agent_id: ProviderAgentIdSchema,
+    started_at: z.date().nullable(),
+    ended_at: z.date(),
+    duration_seconds: DurationSecondsSchema,
+  })
+  .strict();
+
+// Jedes andere Ereignis des Anbieters (etwa die Auswertung nach dem Anruf): angenommen, nicht verarbeitet.
+const CallIgnoredSchema = z.object({ kind: z.literal('ignored') }).strict();
+
+export const VoiceCallEventSchema = z.discriminatedUnion('kind', [
+  CallStartedSchema,
+  CallEndedSchema,
+  CallIgnoredSchema,
+]);
+export type VoiceCallEvent = z.infer<typeof VoiceCallEventSchema>;
+
+// Warum ein Anruf-Ereignis unbrauchbar ist, als fester Code fuer die Logzeile. `malformed`: die Form stimmt nicht,
+// es gibt nicht einmal eine gepruefte Anruf-ID. `unknown_duration`: Ende ohne Beginn und ohne Dauer. `invalid_time`:
+// ein Zeitstempel ausserhalb des darstellbaren Datums.
+export const VoiceCallEventRejectionSchema = z.enum([
+  'malformed',
+  'missing_start',
+  'missing_end',
+  'end_before_start',
+  'unknown_duration',
+  'invalid_time',
+]);
+export type VoiceCallEventRejection = z.infer<typeof VoiceCallEventRejectionSchema>;
+export type VoiceCallStarted = z.infer<typeof CallStartedSchema>;
+export type VoiceCallEnded = z.infer<typeof CallEndedSchema>;
+
+// Ein Funktionsaufruf der KI waehrend des Gespraechs. `args` ist Ausgabe eines Sprachmodells und wird erst vom Handler
+// geprueft. `caller_phone` stammt aus dem signierten Anruf; `null` heisst „keine Nummer“ und ist ein normaler Fall.
+export const VoiceFunctionCallSchema = z
+  .object({
+    provider: VoiceProviderNameSchema,
+    provider_call_id: ProviderCallIdSchema,
+    provider_agent_id: ProviderAgentIdSchema,
+    name: z.string(),
+    args: z.unknown(),
+    caller_phone: CallerPhoneSchema.nullable(),
+  })
+  .strict();
+export type VoiceFunctionCall = z.infer<typeof VoiceFunctionCallSchema>;
+
+// Ergebnis beim Festhalten eines Anruf-Ereignisses. `duplicate`: dasselbe Ereignis kam schon einmal, nichts geaendert.
+// `foreign_call`: die Anruf-ID gehoert einem anderen Restaurant, nichts geaendert.
+export const VoiceCallRecordResultSchema = z.union([
+  z.object({ ok: z.literal(true), status: z.enum(['recorded', 'duplicate']) }).strict(),
+  z.object({ ok: z.literal(false), error: z.literal('foreign_call') }).strict(),
+]);
+export type VoiceCallRecordResult = z.infer<typeof VoiceCallRecordResultSchema>;
+
+// Zuordnung eines Agenten beim Anbieter zu einem Restaurant. `agent_taken`: Die Agent-ID ist schon vergeben, bei
+// diesem oder einem anderen Restaurant, auch widerrufen. `invalid_agent_id`: keine Kennung, die ein Anbieter vergibt.
+export const RegisterVoiceAgentResultSchema = z.union([
+  z.object({ ok: z.literal(true), voice_agent_id: z.uuid() }).strict(),
+  z.object({ ok: z.literal(false), error: z.enum(['agent_taken', 'invalid_agent_id']) }).strict(),
+]);
+export type RegisterVoiceAgentResult = z.infer<typeof RegisterVoiceAgentResultSchema>;

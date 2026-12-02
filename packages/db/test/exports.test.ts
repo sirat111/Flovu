@@ -30,6 +30,8 @@ const ALLOWED_EXPORTS = [
   'resolveInvitationByToken',
   'resolvePrinterByCredentials',
   'resolveSession',
+  // Zuordnung eines Anrufs ueber die Agent-ID des Anbieters (Migration 0050): nur die Kennung des Restaurants.
+  'resolveVoiceAgent',
   'setDatabaseErrorLog',
   'sql',
   'withTenant',
