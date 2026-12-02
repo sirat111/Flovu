@@ -141,6 +141,7 @@ const ENTRIES = [
   'apps/api/ops/register-apply.ts',
   'apps/api/ops/register-printer.ts',
   'apps/api/ops/register-voice-agent.ts',
+  'apps/api/ops/revoke-voice-agent.ts',
   'apps/api/ops/requeue-dispatch.ts',
   'apps/api/ops/streets-import.ts',
   'apps/api/demo/demo.ts',

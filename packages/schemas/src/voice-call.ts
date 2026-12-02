@@ -100,3 +100,12 @@ export const RegisterVoiceAgentResultSchema = z.union([
   z.object({ ok: z.literal(false), error: z.enum(['agent_taken', 'invalid_agent_id']) }).strict(),
 ]);
 export type RegisterVoiceAgentResult = z.infer<typeof RegisterVoiceAgentResultSchema>;
+
+// Widerruf eines Agenten beim Restaurant, unter dessen Tenant er laeuft. Endgueltig: `already_revoked` aendert nichts,
+// der erste Zeitpunkt bleibt. `not_found`: kein Agent dieses Restaurants mit dieser ID, auch wenn er einem anderen
+// gehoert — ohne Auskunft, ob es ihn gibt. `invalid_agent_id`: keine Kennung, die ein Anbieter vergibt.
+export const RevokeVoiceAgentResultSchema = z.union([
+  z.object({ ok: z.literal(true), status: z.enum(['revoked', 'already_revoked']) }).strict(),
+  z.object({ ok: z.literal(false), error: z.enum(['not_found', 'invalid_agent_id']) }).strict(),
+]);
+export type RevokeVoiceAgentResult = z.infer<typeof RevokeVoiceAgentResultSchema>;
