@@ -45,15 +45,14 @@ jobs:
   e2e:
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
-    # Ein voller Lauf dauert hier rund 30 Minuten, die Installation wenige. Playwright bricht selbst nach
-    # 40 Minuten ab (globalTimeout); diese Grenze fängt nur noch einen Hänger außerhalb von Playwright.
+    # Ein voller Lauf dauert hier rund 30 Minuten, die Vorbereitung knapp 2. Playwright bricht selbst nach
+    # 40 Minuten ab (globalTimeout); diese Grenze fängt, was danach noch hängt, etwa das Beenden des Servers.
     timeout-minutes: 50
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
 
       # Liest die pnpm-Version aus `packageManager` in package.json.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -72,17 +71,5 @@ jobs:
       - name: Install test browser
         run: pnpm exec playwright install --with-deps --only-shell chromium
 
-      # VORÜBERGEHEND: dritter Probelauf, wird wieder entfernt.
-      - name: 'Probe C2: CI-rote Fälle einzeln, mehrfach'
-        continue-on-error: true
-        run: |
-          set +e
-          for spec in e2e/hoehe-tablet.spec.ts:479 e2e/zurueck-blaetter.spec.ts:226; do
-            for i in 1 2 3 4; do
-              echo "=== $spec Lauf $i"
-              start=$(date +%s)
-              timeout 300 pnpm test:e2e:throwaway "$spec" > run.log 2>&1; code=$?
-              grep -E '✓|✘|Error:|Expected|Received|Timeout:|^ +> [0-9]+ \||passed|failed' run.log | grep -v WebServer | head -20
-              echo "exit=$code dauer=$(( $(date +%s)-start ))s"
-            done
-          done
+      - name: End-to-end tests
+        run: pnpm test:e2e:throwaway

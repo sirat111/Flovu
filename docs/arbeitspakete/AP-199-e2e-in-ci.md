@@ -1,7 +1,7 @@
 # AP-199 · Ende-zu-Ende-Tests laufen automatisch und scheitern schnell
 
 - **Status:** in Arbeit
-- **Angelegt:** 2026-12-02 · **Zuletzt geändert:** 2026-12-02
+- **Angelegt:** 2026-12-02 · **Zuletzt geändert:** 2026-12-04
 - **Herkunft:** Auftrag Sirat (Befunde I3-01 und I3-03 aus dem Qualitätsaudit AP-198)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-02
@@ -78,4 +78,9 @@ Zwischenstand 2026-12-02:
     - `e2e/zoom-kontrast.spec.ts:896`: Kontrastmodus dunkel, axe; endet nach 30 s.
     - `e2e/bestellung-tablet-bedienung.spec.ts:687`: light, „Name leer.“ am Feld.
   - **32 nicht gelaufen:** Die beiden Heute-Dateien laufen im Reihen-Modus (`mode: 'serial'`). Nach dem ersten roten Fall überspringt Playwright den Rest der Datei.
-- **Folge-Paket:** die zwei echten Fehler in „Heute“ beheben und die drei abhängigen Fälle voneinander lösen. Der Bereich liegt außerhalb dieses Pakets. Bis dahin ist der neue Ablauf rot.
+- **Erster CI-Lauf (2026-12-02) hing** nach dem letzten Fall bis zur Job-Grenze von 120 Minuten. **Ursache, belegt:** pnpm 12 startet jedes Skript in einer eigenen Prozessgruppe; Playwright beendet den Server unter Linux nur über seine eigene Gruppe und wartet dann, bis dessen Ausgabe schließt. Der über `pnpm serve:e2e:env` gestartete Server lief weiter. Belege: Nachbau in Docker (alter Start hängt, neuer endet), Prozessliste im CI-Probelauf (Server ohne Elternprozess in eigener Gruppe), CI-Probelauf mit neuem Start endet nach 51 s mit Zusammenfassung. Unter Windows räumt Playwright den ganzen Baum ab, darum lokal kein Hänger.
+- **Behebung 2026-12-04:** Der Server startet direkt aus der Shell von Playwright (`playwright.config.ts`), Testdaten und Build weiter über pnpm. Netz: `globalTimeout` 40 Minuten in der CI, Job-Grenze 50 Minuten. Die drei Probe-Commits sind zurückgenommen.
+- **Nur in der CI rot**, eingeordnet 2026-12-04, nicht angepasst:
+  - `e2e/hoehe-tablet.spec.ts:479`: allein in der CI viermal grün, rot nur im vollen Lauf; Abhängigkeit von früheren Fällen oder wackelig, nicht Linux-bedingt.
+  - `e2e/zurueck-blaetter.spec.ts:226`: allein in der CI viermal grün; als letzter Fall seiner Datei einmal grün, einmal rot (Fokus nicht auf „Eingabe verwerfen“); wackelig.
+- **Folge-Paket:** die zwei echten Fehler in „Heute“ beheben und die fünf abhängigen oder wackeligen Fälle voneinander lösen. Der Bereich liegt außerhalb dieses Pakets. Bis dahin ist der neue Ablauf rot.
