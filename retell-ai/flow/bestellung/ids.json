@@ -1,0 +1,18 @@
+{
+  "A": {
+    "conversation_flow_id": "conversation_flow_4862024fdf7d",
+    "agent_id": "agent_d9363f28cb98331460e5b09ba8"
+  },
+  "B": {
+    "conversation_flow_id": "conversation_flow_1ba9baaf6336",
+    "agent_id": "agent_4afbab8f1559b881c5c11b3fe1"
+  },
+  "N": {
+    "conversation_flow_id": "conversation_flow_40359c383b0a",
+    "agent_id": "agent_b70e4b4106f71a17cf9dbcba30"
+  },
+  "H": {
+    "conversation_flow_id": "conversation_flow_1f31e3c34f67",
+    "agent_id": "agent_3c946bf0c2d65b43022a741d58"
+  }
+}

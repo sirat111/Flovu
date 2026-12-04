@@ -38,3 +38,7 @@ tools/konzept-html/konzept.html
 
 # Lokaler Wissensgraph (Werkzeug graphify), nie einchecken
 graphify-out/
+
+# Retell-Arbeitsbereich: Doku-Spiegel gehört Retell, Gesprächsverläufe können Personendaten enthalten
+retell-ai/doku/
+retell-ai/transkripte/

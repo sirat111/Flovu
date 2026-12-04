@@ -148,6 +148,7 @@ Regeln dazu:
 | `compliance-guard` | rot | Voice, Logs, Personendaten, Kasse/TSE, Löschung, Website-Checkout |
 | `security-reviewer` | rot | Login, Tokens, Webhooks, Zahlung, Uploads, Domains |
 | `voice-integrator` | lila | Anrufmanager KI, Retell, Function Calls, Metering |
+| `retell-architekt` | lila | Retell-Studio (`retell-ai/`): Gesprächsablauf entwerfen, per API bauen, simulieren, Verläufe auswerten — kennt den Doku-Spiegel |
 | `react-reviewer` | gelb | React/PWA-Code in `apps/web-staff`, `apps/site`: Hooks, Rendering, Offline-Muster — ergänzt `code-reviewer` |
 | `a11y-architect` | gelb | Barrierefreiheit (WCAG 2.2 AA) jeder Oberfläche, K10-Wireframes, Website vor Release |
 | `type-design-analyzer` | gelb | Zod-Schemas und Kern-Typen: Kapselung, Invarianten, eine Definition je Datenform (AP-015) |
@@ -166,6 +167,7 @@ Farblogik: **blau** plant · **grün** testet · **gelb** prüft Code · **rot**
 | `fluvo-multi-tenant` | neue Tabellen, Routen, Jobs, Webhooks, WebSockets |
 | `fluvo-offline-pwa` | alles in `apps/web-staff` |
 | `fluvo-voice` | Anrufmanager KI |
+| `retell-studio` | Sirat erarbeitet mit dir Phase für Phase den Retell-Gesprächsablauf (`retell-ai/PHASEN.md`) |
 | `fluvo-printing` | Bon-Druck, CloudPRNT, QR |
 | `fluvo-fiscal` | TSE, DSFinV-K, Kassensturz |
 | `fluvo-compliance` | Personendaten, Logging, Löschung, Website-Pflichten |

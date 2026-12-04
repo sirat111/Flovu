@@ -17,3 +17,6 @@ packages/db/migrations/meta/
 
 # Fixtures bewusst roh halten (absichtlich verbotene Importe)
 packages/modules/__fixtures__/
+
+# Retell-Arbeitsbereich (Doku, Bauplaene, Ergebnisse) nicht umformatieren
+retell-ai/
