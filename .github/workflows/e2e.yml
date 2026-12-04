@@ -72,20 +72,17 @@ jobs:
       - name: Install test browser
         run: pnpm exec playwright install --with-deps --only-shell chromium
 
-      # VORÜBERGEHEND: zweiter Probelauf für den Hänger, wird wieder entfernt.
-      - name: 'Probe B2: neuer Serverstart mit Prozessliste'
+      # VORÜBERGEHEND: dritter Probelauf, wird wieder entfernt.
+      - name: 'Probe C2: CI-rote Fälle einzeln, mehrfach'
         continue-on-error: true
-        env:
-          DEBUG: pw:webserver
         run: |
-          (sleep 110
-           echo '--- Prozesse nach 110 s ---'
-           ps -eo pid,ppid,pgid,sid,etimes,args --forest | grep -vE ' ps -eo|grep|sleep 110|kworker|\[' | cut -c1-220
-           echo '--- Wer hält Pipes als stdout/stderr ---'
-           for d in /proc/[0-9]*; do
-             o=$(readlink $d/fd/1 2>/dev/null); e=$(readlink $d/fd/2 2>/dev/null)
-             case "$o$e" in *pipe*) echo "$(basename $d) pgid=$(ps -o pgid= -p $(basename $d)) out=$o err=$e $(tr '\000' ' ' < $d/cmdline | cut -c1-150)";; esac
-           done) &
-          start=$(date +%s)
-          timeout 200 pnpm test:e2e:throwaway e2e/zurueck-blaetter.spec.ts; echo "exit=$? dauer=$(( $(date +%s)-start ))s"
-          which pnpm; pnpm --version; ls -l $(which pnpm)
+          set +e
+          for spec in e2e/hoehe-tablet.spec.ts:479 e2e/zurueck-blaetter.spec.ts:226; do
+            for i in 1 2 3 4; do
+              echo "=== $spec Lauf $i"
+              start=$(date +%s)
+              timeout 300 pnpm test:e2e:throwaway "$spec" > run.log 2>&1; code=$?
+              grep -E '✓|✘|Error:|Expected|Received|Timeout:|^ +> [0-9]+ \||passed|failed' run.log | grep -v WebServer | head -20
+              echo "exit=$code dauer=$(( $(date +%s)-start ))s"
+            done
+          done
