@@ -83,4 +83,5 @@ Zwischenstand 2026-12-02:
 - **Nur in der CI rot**, eingeordnet 2026-12-04, nicht angepasst:
   - `e2e/hoehe-tablet.spec.ts:479`: allein in der CI viermal grün, rot nur im vollen Lauf; Abhängigkeit von früheren Fällen oder wackelig, nicht Linux-bedingt.
   - `e2e/zurueck-blaetter.spec.ts:226`: allein in der CI viermal grün; als letzter Fall seiner Datei einmal grün, einmal rot (Fokus nicht auf „Eingabe verwerfen“); wackelig.
-- **Folge-Paket:** die zwei echten Fehler in „Heute“ beheben und die fünf abhängigen oder wackeligen Fälle voneinander lösen. Der Bereich liegt außerhalb dieses Pakets. Bis dahin ist der neue Ablauf rot.
+- **Abnahme-Lauf in der CI 2026-12-04** (nach der Behebung, mit dem Hauptzweig): endet von selbst mit Zusammenfassung, Tests 23,3 Minuten, Job 25 Minuten; 598 grün, 8 rot, 48 nicht gelaufen. Die roten Fälle wechseln von Lauf zu Lauf: Diesmal sind `hoehe-tablet.spec.ts:479`, `zurueck-blaetter.spec.ts:226` und `bestellung-aendern.spec.ts:505` grün, neu rot sind `bestellung-aendern.spec.ts:450` und `:623`, `gesamtpreis.spec.ts:890`, `heute.spec.ts:983` und `neue-bestellung.spec.ts:438`. Nicht einzeln nachgefahren; das gehört ins Folge-Paket.
+- **Folge-Paket:** die zwei echten Fehler in „Heute“ beheben und die abhängigen oder wackeligen Fälle voneinander lösen. Der Bereich liegt außerhalb dieses Pakets. Bis dahin ist der neue Ablauf rot.
