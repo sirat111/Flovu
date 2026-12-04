@@ -72,34 +72,20 @@ jobs:
       - name: Install test browser
         run: pnpm exec playwright install --with-deps --only-shell chromium
 
-      # VORÜBERGEHEND: Probelauf für den Hänger, wird wieder entfernt.
-      - name: 'Probe A: alter Serverstart über pnpm'
+      # VORÜBERGEHEND: zweiter Probelauf für den Hänger, wird wieder entfernt.
+      - name: 'Probe B2: neuer Serverstart mit Prozessliste'
         continue-on-error: true
+        env:
+          DEBUG: pw:webserver
         run: |
-          git show 9911ce0c:playwright.config.ts > playwright.config.ts
-          (sleep 200; echo '--- Prozesse nach 200 s ---'; ps -eo pid,ppid,pgid,etimes,args --forest | grep -E 'pnpm|node|sh -c' | grep -v grep | cut -c1-200) &
+          (sleep 110
+           echo '--- Prozesse nach 110 s ---'
+           ps -eo pid,ppid,pgid,sid,etimes,args --forest | grep -vE ' ps -eo|grep|sleep 110|kworker|\[' | cut -c1-220
+           echo '--- Wer hält Pipes als stdout/stderr ---'
+           for d in /proc/[0-9]*; do
+             o=$(readlink $d/fd/1 2>/dev/null); e=$(readlink $d/fd/2 2>/dev/null)
+             case "$o$e" in *pipe*) echo "$(basename $d) pgid=$(ps -o pgid= -p $(basename $d)) out=$o err=$e $(tr '\000' ' ' < $d/cmdline | cut -c1-150)";; esac
+           done) &
           start=$(date +%s)
-          timeout 300 pnpm test:e2e:throwaway e2e/zurueck-blaetter.spec.ts; echo "exit=$? dauer=$(( $(date +%s)-start ))s"
-          git checkout playwright.config.ts
-          pkill -f 'apps/api/src/server.ts' || true
-          docker ps -aq --filter name=fluvo-throwaway | xargs -r docker rm -f
-          sleep 5
-
-      - name: 'Probe B: neuer Serverstart'
-        continue-on-error: true
-        run: |
-          start=$(date +%s)
-          timeout 600 pnpm test:e2e:throwaway e2e/zurueck-blaetter.spec.ts; echo "exit=$? dauer=$(( $(date +%s)-start ))s"
-          echo '--- Prozesse danach ---'; ps -eo pid,ppid,pgid,args --forest | grep -E 'pnpm|server.ts' | grep -v grep | cut -c1-200 || true
-
-      - name: 'Probe C: CI-rote Fälle einzeln, je dreimal'
-        continue-on-error: true
-        run: |
-          for spec in e2e/hoehe-tablet.spec.ts:479 e2e/zurueck-blaetter.spec.ts:226; do
-            for i in 1 2 3; do
-              echo "=== $spec Lauf $i"
-              timeout 600 pnpm test:e2e:throwaway "$spec" 2>&1 | grep -vE '^\[WebServer\]' | tail -40; echo "exit=${PIPESTATUS[0]}"
-            done
-          done
-          echo "=== e2e/hoehe-tablet.spec.ts ganze Datei"
-          timeout 900 pnpm test:e2e:throwaway e2e/hoehe-tablet.spec.ts 2>&1 | grep -vE '^\[WebServer\]' | tail -60; echo "exit=${PIPESTATUS[0]}"
+          timeout 200 pnpm test:e2e:throwaway e2e/zurueck-blaetter.spec.ts; echo "exit=$? dauer=$(( $(date +%s)-start ))s"
+          which pnpm; pnpm --version; ls -l $(which pnpm)
