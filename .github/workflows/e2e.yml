@@ -1,8 +1,8 @@
 # Ende-zu-Ende-Tests (Playwright mit axe) gegen den echten Server und eine echte Datenbank.
 #
 # Nicht in ci.yml: Die Fälle laufen nacheinander gegen eine geteilte Datenbank und kämen auf jeden Pull
-# Request obendrauf, und die Minuten im Gratis-Tarif sind knapp: Ein voller Lauf dauert rund eine Stunde,
-# nächtlich verbrauchte er allein das ganze Kontingent. Deshalb
+# Request obendrauf, und die Minuten im Gratis-Tarif sind knapp: Ein voller Lauf dauert rund eine halbe Stunde,
+# nächtlich verbrauchte er allein den Großteil des Kontingents. Deshalb
 #
 #   wöchentlich   auf main — fängt alles ab, was in der Woche ohne diesen Lauf gemergt wurde;
 #   Pull Request  nur, wenn er Paket-Fassungen, die Specs oder die Playwright-Einstellung ändert — so kommt
@@ -45,8 +45,9 @@ jobs:
   e2e:
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
-    # Lokal braucht der volle Lauf knapp eine Stunde (ein Worker); der Runner hat nur zwei Kerne.
-    timeout-minutes: 120
+    # Ein voller Lauf dauert hier rund 30 Minuten, die Installation wenige. Playwright bricht selbst nach
+    # 40 Minuten ab (globalTimeout); diese Grenze fängt nur noch einen Hänger außerhalb von Playwright.
+    timeout-minutes: 50
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
