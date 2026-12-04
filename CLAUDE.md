@@ -71,6 +71,7 @@ Maßgeblich sind [ADR 0014](docs/decisions/0014-vorgehen-durchstich-spur.md) und
 | `docs/entwicklung.md` | Starten, testen, prüfen: `pnpm check`, `pnpm demo`, Datenbank per Docker |
 | `docs/open-questions-erledigt.md`, `docs/archiv/` | Beantwortetes und Erledigtes: nur Historie, **nicht maßgeblich** |
 | `apps/`, `packages/` | Code (Struktur siehe Briefing §5.1) |
+| `retell-ai/` | Retell-Studio: Werkbank und Prüfstand für den Gesprächsablauf der Telefon-KI (Phasen, Wissen, Baupläne, Simulationen); kein Produktionscode |
 | `tools/cockpit/` | Lokale Übersichtsseite (http://localhost:4777). Liest `docs/arbeitspakete/` und `.claude/state/events.jsonl` — AP-Dateien deshalb exakt im Format der Vorlage halten |
 
 Regeln zum Code: @.claude/rules/typescript.md · @.claude/rules/testing.md · @.claude/rules/security.md · @.claude/rules/git.md
