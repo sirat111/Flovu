@@ -20,7 +20,7 @@ V3 ist in zwei Teile geschnitten (Sirat, 2026-12-04). **Dieser Teil (V3a)** baut
 
 ## Einordnung
 
-- **Berührt:** Regel 9 (eine Speisekarte, Retell nur Cache), Regel 10 (Retell hinter `VoiceProvider`), Regel 8 (keine Personendaten an Retell außer was der Anruf braucht) · Studio-Entscheidungen E1, E2, E3 (entschieden 2026-12-04, ADR 0068), E8, E9 (offen; Modell vorläufig gpt-4.1 als Konstante der Vorlage), E25 · [OFFEN] Q5 (große Karten) · Briefing §5.4 („Speisekarte kompakt im Prompt“) wird per ADR 0068 angepasst (Sirats Ja 2026-12-04)
+- **Berührt:** Regel 9 (eine Speisekarte, Retell nur Cache), Regel 10 (Retell hinter `VoiceProvider`), Regel 8 (keine Personendaten an Retell außer was der Anruf braucht) · Studio-Entscheidungen E1, E2, E3 (entschieden 2026-12-04, ADR 0068), E8, E9 (entschieden 2026-12-04 als Studio-E30: Stimme `cartesia-Lina`, gpt-4.1 `cascading`, Höchstdauer 10 min; die Vorlage setzt genau das), E25 · [OFFEN] Q5 (große Karten) · Briefing §5.4 („Speisekarte kompakt im Prompt“) wird per ADR 0068 angepasst (Sirats Ja 2026-12-04)
 - **Business Brain:** —
 - **Nicht Teil dieses Pakets:** jeder Aufruf bei Retell, Tabelle für den Abgleich-Stand, automatischer Neu-Abgleich (alles V3b, AP-203); Notfall-Agent und Webhook vor dem Abheben (eigene Scheibe, Sirat 2026-12-04); Telefonnummer; `create_order`/Übergabe (V4/V5); Stimme und Sprachmodell endgültig (Studio Phase 7); Straßennamen als Hörhilfe
 
@@ -54,7 +54,7 @@ Plan von `planner`, `architect` und `voice-integrator` (2026-12-04), Teil 1:
 
 **Nur mit Retell zu klären (Studio-Test, bevor V3b etwas Echtes anlegt):** (1) Legt Retell das Antwortfeld `ok` als „true“/„false“ ab, und greift der Vergleich in der Kante? (2) Nimmt Retell einen Endknoten als globalen Knoten an, und springt er ihn an? (3) Schweigt die KI nach `hand_to_human` in Aufnahme und Lieferung (hängt am Prompt), oder sagt sie den Server-Satz „Ich verbinde Sie“? (4) Wechselt sie nach einem Werkzeug-Ergebnis sofort ins Ende, oder erst nach dem nächsten Satz des Gastes? (5) Merkt sich das Modell die Kennungen aus `check_menu_item` und setzt sie in `quote_order` richtig ein? (6) Läuft `invalid_arguments` ohne Grenze im Kreis? (7) Gibt es die Stimme `cartesia-Lina` im Produktions-Workspace?
 
-Annahmen: Modell gpt-4.1 als Konstante (E9 offen); Speicherung `basic_attributes_only`; Funktionsfrist nach R8; kein Retell-SDK. Tests prüfen Regeln, nicht Wortlaute (Ausnahme: KI-Ansage).
+Annahmen: Stimme `cartesia-Lina` und Modell gpt-4.1 nach E9/E30; Speicherung `basic_attributes_only`; Funktionsfrist nach R8; kein Retell-SDK. Tests prüfen Regeln, nicht Wortlaute (Ausnahme: KI-Ansage).
 
 ## Arbeitszyklus
 
@@ -78,6 +78,6 @@ Annahmen: Modell gpt-4.1 als Konstante (E9 offen); Speicherung `basic_attributes
   - Q5-Zahlen der Pilot-Karte.
   - Die sieben Punkte für den Studio-Test (Abschnitt „Schritte“).
   - Kürzungsregel über 100 Namen (heute: die ersten 100 in fester Reihenfolge).
-  - Stimme `cartesia-Lina` und Modell `gpt-4.1` sind Konstanten, bis E9 entschieden ist.
+  - E9 ist entschieden (E30): Stimme, Modell und Höchstdauer der Vorlage entsprechen der Entscheidung; ob die Stimme im Produktions-Workspace existiert, prüft V3b.
   - Fristen für `create_order` gegenüber der Server-Frist, in V4 (K12).
 - **Retrospektive:** Gut lief der Schnitt in einen Teil ohne Retell; die Prüfer konnten sich ganz auf das konzentrieren, was der Gast hört. Gebremst hat, dass meine Vorgabe für den Endsatz („man ruft Sie zurück“) selbst ein falsches Versprechen war; der Bau-Agent hat das zu Recht nicht übernommen. Ändern: Feste Sätze der KI immer gegen das prüfen, was der Ablauf tatsächlich tut.

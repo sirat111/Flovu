@@ -15,7 +15,7 @@ Der Anrufmanager KI (AP-192) braucht je Restaurant eine Retell-Einrichtung: Conv
    - Die Vorlage ist versionierter TypeScript-Code unter `packages/modules/voice/src/providers/retell/template/`.
    - Eine reine Funktion macht aus einer neutralen `AgentSpec` und der Vorlagen-Version die Retell-Einrichtung.
    - Die `AgentSpec` hat ein Zod-Schema in `packages/schemas`. Sie enthält Rolle, Restaurantname, Hörhilfe-Namen, Vorlagen-Version und die Basis-Adresse des Servers. Die zweite Nummer kommt mit dem Notfall-Agenten (V3c) dazu. Die Stufe für die vorgelesene Adresse (E25) gehört nicht hinein; sie wirkt im Server-Satz.
-   - Die festen Sätze (S1, S6, S16, S27, S28) stehen mit Versionskennung in der Vorlage, das Sprachmodell ebenso (E9 ist offen).
+   - Die festen Sätze (S1, S6, S16, S27, S28) stehen mit Versionskennung in der Vorlage, Stimme, Sprachmodell und Höchstdauer ebenso (E9, entschieden im Studio als E30 am 2026-12-04: `cartesia-Lina`, gpt-4.1 `cascading`, 10 min).
    - Modul und Kern kennen nur die `AgentSpec`. Alles Retell-Eigene bleibt im Adapter (Regel 10).
    - **Eine Quelle:** Mit der Übernahme des Studio-Stands in V3a wird das Repo die einzige Quelle der Vorlage.
      - Jede spätere Änderung, auch aus den laufenden Phasen 4, 6 und 7 des Studios, ist ein PR mit neuer Vorlagen-Version.
