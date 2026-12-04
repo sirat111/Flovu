@@ -1,10 +1,21 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type RefObject,
+  type SetStateAction,
+} from 'react';
 import type {
   AmendOrderBody,
   ChangeOrderNoteBody,
   CompleteDeliveryAddressBody,
   OpenOrderListItem,
   OrderDetail,
+  ReprintNotice,
   RescheduleOrderBody,
 } from '@fluvo/schemas';
 import type {
@@ -42,7 +53,8 @@ import {
   type StaleNotice,
   type TimeSaveOutcome,
 } from './end-actions';
-import { advanceRequest, endRequest, type LayerRequest } from './layer-requests';
+import { formatAddressLine } from './format';
+import { advanceRequest, doneOrAlready, endRequest, type LayerRequest } from './layer-requests';
 import { laterInAckLane } from './needs-ack';
 import { useCommandFocus, type ListPhase } from './use-command-focus';
 import { useCommandLock } from './use-command-lock';
@@ -68,7 +80,7 @@ interface CommandSpec {
   readonly orderId: string;
   readonly origin: CommandOrigin;
   readonly orderNumber: string;
-  readonly doneText: string;
+  readonly doneText: string | LayerRequest['doneText'];
   readonly alreadyText: string;
   readonly staleCommand: StaleCommand;
   readonly onFailure: (failure: CommandFailure) => void;
@@ -88,6 +100,12 @@ export interface OrderCommandsOptions {
   readonly connection?: ConnectionStatus;
   // Ändern und Notiz ändern; ohne sie gibt es beides nicht.
   readonly amendApi?: OrderAmendApi;
+  // Kann die Übersicht die Wahl aus dem Pflicht-Hinweis protokollieren? Ohne bleibt es beim Nachtrag wie bisher.
+  readonly reprintNotices?: boolean;
+  // Ein Befehl einer Ebene endete unklar: Was vom Detail gemerkt ist, gilt nicht mehr, bis es neu gelesen ist.
+  readonly onCommandUnclear?: () => void;
+  // Kommt nach dem Schließen einer Ebene der Pflicht-Hinweis dieser Bestellung wieder? Dann setzt er den Fokus.
+  readonly reopensNotice?: (orderId: string) => boolean;
 }
 
 const NOTHING_LEFT = { kind: 'done' } as const satisfies AddressSaveOutcome &
@@ -102,6 +120,42 @@ function detailCloseButton(): HTMLElement | null {
   return document.querySelector<HTMLElement>('[data-detail-close]');
 }
 
+// Fokus nach dem Schließen einer Ebene: ihr Auslöser; ohne ihn (Zurück-Taste) „Schließen“ im Detailblatt, sonst „Neu
+// laden“ — die Zeile ist in diesem Moment noch inert. Kommt der Pflicht-Hinweis womöglich gleich wieder (Zurück aus dem
+// Storno, das er öffnete), wartet das Ziel (`defer`): Geht er auf, fokussiert er seine Frage; sonst gilt das Ziel.
+function focusAfterClosing(
+  shown: Layer | null,
+  options: OrderCommandsOptions,
+  refs: {
+    readonly focusAfterRef: RefObject<HTMLElement | null>;
+    readonly deferFocusRef: RefObject<boolean>;
+  },
+): void {
+  const trigger = shown?.trigger ?? null;
+  const defer =
+    shown !== null &&
+    shown.kind !== 'reprint' &&
+    detailCloseButton() !== null &&
+    options.reopensNotice?.(shown.target.id) === true;
+  const target =
+    trigger?.isConnected === true
+      ? trigger
+      : (detailCloseButton() ?? options.reloadButtonRef.current);
+  refs.focusAfterRef.current = target;
+  refs.deferFocusRef.current = defer;
+}
+
+// Schließt die Ebene und sagt, was geschah.
+function useCloseSaying(showToast: (text: string) => void, closeLayer: () => void) {
+  return useCallback(
+    (text: string) => {
+      showToast(text);
+      closeLayer();
+    },
+    [showToast, closeLayer],
+  );
+}
+
 // Trägt die geltende Adresse schon genau diese Eingabe? Dann war ein Konflikt in Wahrheit die eigene,
 // nur nicht bestätigte Anfrage. Ohne Stockwerk bleibt ein vorhandenes stehen, es widerspricht also nichts.
 function alreadySaved(body: CompleteDeliveryAddressBody, order: OrderDetail): boolean {
@@ -114,10 +168,116 @@ function alreadySaved(body: CompleteDeliveryAddressBody, order: OrderDetail): bo
   );
 }
 
+type AddressLayer = Extract<Layer, { kind: 'address' }>;
+
+// Die Adresse, wie der Server sie hält; nur zum Lesen im Pflicht-Hinweis, nie in einer Ansage.
+function storedAddressLine(order: OrderDetail): string | null {
+  return formatAddressLine(order.customer?.address ?? null);
+}
+
+// Offener Pflicht-Hinweis im Detail (ADR 0022 Punkt 9): Er legt sich über das Blatt, sobald es ihn meldet und keine
+// andere Ebene offen ist — nach Neuladen, abgelaufener Sitzung oder Zurück. `replacing`: Er löst die eben schließende
+// Ebene ab (Nachtrag gespeichert); seine Adresse kommt dann nur vom Server, aus dem Detail der Antwort oder dem neu
+// gelesenen Detail, nie aus der eigenen Eingabe. Ohne Weg, die Wahl zu protokollieren, bleibt es beim Blatt.
+// `updateReprint`: Ein neu gelesenes Detail bringt Stand und Adresse des offenen Hinweises; ein älterer Stand ändert
+// nichts. Läuft ein Befehl, öffnet er nicht (`later`): Dessen Antwort schließt womöglich Blatt oder Ebene. Endet der
+// Befehl, ist `openReprint` ein neuer Handler, und wer ihn anbot, bietet ihn wieder an.
+function useReprintOpener(
+  {
+    layerRef,
+    setLayer,
+    optionsRef,
+    focusAfterRef,
+  }: {
+    readonly layerRef: RefObject<Layer | null>;
+    readonly setLayer: Dispatch<SetStateAction<Layer | null>>;
+    readonly optionsRef: RefObject<OrderCommandsOptions>;
+    readonly focusAfterRef: RefObject<HTMLElement | null>;
+  },
+  isBusy: () => boolean,
+  locked: boolean,
+) {
+  const open = useCallback(
+    (
+      target: OrderTarget,
+      notice: ReprintNotice,
+      address: string | null,
+      replacing = false,
+      intro?: string,
+    ): boolean | 'later' => {
+      if (optionsRef.current.reprintNotices !== true) return false;
+      // `locked` nur, damit der Handler mit dem Ende des Befehls wechselt.
+      if (!replacing && (isBusy() || locked)) return 'later';
+      if (!replacing && layerRef.current !== null) return false;
+      const trigger = detailCloseButton() ?? optionsRef.current.reloadButtonRef.current;
+      if (trigger === null) return false;
+      // Er setzt den Fokus selbst; ein wartendes Ziel einer eben geschlossenen Ebene entfällt.
+      if (!replacing) focusAfterRef.current = null;
+      setLayer({
+        kind: 'reprint',
+        notice,
+        address,
+        ...(intro === undefined ? {} : { intro }),
+        ...newLayer(target, trigger),
+      });
+      return true;
+    },
+    [layerRef, setLayer, optionsRef, focusAfterRef, isBusy, locked],
+  );
+  const update = useCallback(
+    (orderId: string, notice: ReprintNotice, address: string | null) =>
+      setLayer((shown) =>
+        shown?.kind === 'reprint' &&
+        shown.target.id === orderId &&
+        (notice.notice_seq > shown.notice.notice_seq ||
+          (notice.notice_seq === shown.notice.notice_seq &&
+            address !== null &&
+            address !== shown.address))
+          ? { ...shown, notice, address }
+          : shown,
+      ),
+    [setLayer],
+  );
+  return useMemo(() => ({ openReprint: open, updateReprint: update }), [open, update]);
+}
+
+// Ansage des Sperrgrunds in Ebene oder Blatt. Beim Zeichnen statt im Effekt: Toast und Ansage wechseln im selben Bild
+// wie die Knöpfe. Ein schon beim Öffnen geltender Grund steht sichtbar da und wird nicht angesagt.
+function useBlockedSaid(
+  blockedReason: string | null,
+  layerOpen: boolean,
+  openSheetId: string | null,
+  dropStaleBlocked: (reason: string | null) => void,
+) {
+  const [blockedSaid, setBlockedSaid] = useState<BlockedSaid | null>(null);
+  const sayBlocked = useCallback((text: string, where: BlockedSaid['where']) => {
+    setBlockedSaid((last) => ({ text, where, id: (last?.id ?? 0) + 1 }));
+  }, []);
+  const [seenReason, setSeenReason] = useState(blockedReason);
+  if (seenReason !== blockedReason) {
+    setSeenReason(blockedReason);
+    dropStaleBlocked(blockedReason);
+    const where = layerOpen ? 'layer' : openSheetId !== null ? 'sheet' : null;
+    if (blockedReason !== null && where !== null) sayBlocked(blockedReason, where);
+    else setBlockedSaid(null);
+  }
+  // Ein neu geöffnetes Blatt wiederholt nicht, was das vorige angesagt hat.
+  const [seenSheetId, setSeenSheetId] = useState(openSheetId);
+  if (seenSheetId !== openSheetId) {
+    setSeenSheetId(openSheetId);
+    setBlockedSaid(null);
+  }
+  return { blockedSaid, sayBlocked };
+}
+
+type OpeningMode = 'say' | 'silent';
+// Ob eine Ebene aufging: sonst lief gerade ein Befehl, oder die Verbindung sperrt Befehle.
+export type LayerOpening = 'opened' | 'busy' | 'blocked';
+
 export function useOrderCommands(options: OrderCommandsOptions) {
   const {
     lock: running,
-    toast,
+    messages,
     isBusy,
     acquire,
     release,
@@ -125,7 +285,6 @@ export function useOrderCommands(options: OrderCommandsOptions) {
     showToast,
     showBlocked,
     dropStaleBlocked,
-    dismissToast,
   } = useCommandLock();
   const blockedReason = commandBlockedReason(options.connection ?? 'online');
   const lock: CommandLock =
@@ -135,28 +294,15 @@ export function useOrderCommands(options: OrderCommandsOptions) {
   const [stale, setStale] = useState<StaleNotice | null>(null);
   const [ackFailure, setAckFailure] = useState<AcknowledgeFailure | null>(null);
   const [sheetReloadKey, setSheetReloadKey] = useState(0);
-  const { focusAfterRef, laneFocusRef, requestFocus } = useCommandFocus(layer, options);
+  const focus = useCommandFocus(layer, options);
+  const { focusAfterRef, deferFocusRef, focusAfter, laneFocusRef, requestFocus } = focus;
 
-  const [blockedSaid, setBlockedSaid] = useState<BlockedSaid | null>(null);
-  const sayBlocked = useCallback((text: string, where: BlockedSaid['where']) => {
-    setBlockedSaid((last) => ({ text, where, id: (last?.id ?? 0) + 1 }));
-  }, []);
-  // Beim Zeichnen statt im Effekt: Toast und Ansage wechseln im selben Bild wie die Knöpfe. Ein schon beim
-  // Öffnen geltender Grund steht sichtbar da und wird nicht angesagt.
-  const [seenReason, setSeenReason] = useState(blockedReason);
-  if (seenReason !== blockedReason) {
-    setSeenReason(blockedReason);
-    dropStaleBlocked(blockedReason);
-    const where = layer !== null ? 'layer' : options.openSheetId !== null ? 'sheet' : null;
-    if (blockedReason !== null && where !== null) sayBlocked(blockedReason, where);
-    else setBlockedSaid(null);
-  }
-  // Ein neu geöffnetes Blatt wiederholt nicht, was das vorige angesagt hat.
-  const [seenSheetId, setSeenSheetId] = useState(options.openSheetId);
-  if (seenSheetId !== options.openSheetId) {
-    setSeenSheetId(options.openSheetId);
-    setBlockedSaid(null);
-  }
+  const { blockedSaid, sayBlocked } = useBlockedSaid(
+    blockedReason,
+    layer !== null,
+    options.openSheetId,
+    dropStaleBlocked,
+  );
 
   // Die Handler lesen Eingaben und Ebene hier, nicht aus dem Rendern, in dem sie entstanden.
   const optionsRef = useRef(options);
@@ -166,6 +312,8 @@ export function useOrderCommands(options: OrderCommandsOptions) {
     optionsRef.current = options;
     layerRef.current = layer;
   });
+  const openerRefs = { layerRef, setLayer, optionsRef, focusAfterRef };
+  const reprintLayer = useReprintOpener(openerRefs, isBusy, running.locked);
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
@@ -202,16 +350,16 @@ export function useOrderCommands(options: OrderCommandsOptions) {
       const open = current.openSheetId;
       if (open === orderId) {
         current.closeSheetAfterCommand();
-        focusAfterRef.current = current.reloadButtonRef.current;
+        focusAfter(current.reloadButtonRef.current);
       } else if (open === null) {
         if (origin === 'row') laneFocusRef.current = laneFocus;
-        else focusAfterRef.current = current.reloadButtonRef.current;
+        else focusAfter(current.reloadButtonRef.current);
       }
       setLayer((shown) => (shown?.target.id === orderId ? null : shown));
       requestFocus();
       current.reloadAfterCommand();
     },
-    [focusAfterRef, laneFocusRef, requestFocus],
+    [focusAfter, laneFocusRef, requestFocus],
   );
 
   // Gemeinsamer Ablauf aller Befehle; der Aufrufer sagt nur, wie ein Fehler angezeigt wird. Ergebnis:
@@ -231,7 +379,10 @@ export function useOrderCommands(options: OrderCommandsOptions) {
       }
       if (!mountedRef.current) return false;
       if (result.status === 'ok') {
-        showToast(result.changed ? spec.doneText : spec.alreadyText);
+        showToast(
+          doneOrAlready(spec.doneText, result, spec.alreadyText),
+          result.printOutcome === 'already_out',
+        );
         finish(spec.orderId, spec.origin, laneFocus);
         return true;
       }
@@ -312,17 +463,21 @@ export function useOrderCommands(options: OrderCommandsOptions) {
     [acknowledge],
   );
 
-  // Öffnen räumt Hinweis und Quittier-Fehler. Während eines Befehls öffnet nichts: „Bitte warten".
+  // Öffnen räumt Hinweis und Quittier-Fehler. Während eines Befehls öffnet nichts: „Bitte warten". Die Rückgabe sagt
+  // einem Dialog, der die Ebene ablösen will (Pflicht-Hinweis), ob sie aufging.
+  // `silent`: Der Aufrufer sagt „Bitte warten“ selbst (der Pflicht-Hinweis in seiner Region); ein Toast der Seite käme
+  // unter ihm doppelt.
   const openLayer = useCallback(
-    (make: () => Layer) => {
+    (make: () => Layer, mode: OpeningMode = 'say'): LayerOpening => {
       if (isBusy()) {
-        showBusy();
-        return;
+        if (mode === 'say') showBusy();
+        return 'busy';
       }
-      if (sayIfBlocked()) return;
+      if (sayIfBlocked()) return 'blocked';
       setStale(null);
       setAckFailure(null);
       setLayer(make());
+      return 'opened';
     },
     [isBusy, showBusy, sayIfBlocked],
   );
@@ -337,7 +492,8 @@ export function useOrderCommands(options: OrderCommandsOptions) {
       target: OrderTarget,
       trigger: HTMLElement,
       detail: EndSheetDetail | null = null,
-    ) => openLayer(() => ({ kind: 'end', endKind, detail, ...newLayer(target, trigger) })),
+      mode: OpeningMode = 'say',
+    ) => openLayer(() => ({ kind: 'end', endKind, detail, ...newLayer(target, trigger) }), mode),
     [openLayer],
   );
 
@@ -370,15 +526,10 @@ export function useOrderCommands(options: OrderCommandsOptions) {
       showBusy();
       return;
     }
-    const trigger = layerRef.current?.trigger ?? null;
-    // Ohne Detailblatt (Zurück-Taste) bleibt „Neu laden“; die Zeile ist in diesem Moment noch inert.
-    focusAfterRef.current =
-      trigger?.isConnected === true
-        ? trigger
-        : (detailCloseButton() ?? optionsRef.current.reloadButtonRef.current);
+    focusAfterClosing(layerRef.current, optionsRef.current, { focusAfterRef, deferFocusRef });
     setLayer(null);
     requestFocus();
-  }, [isBusy, showBusy, focusAfterRef, requestFocus]);
+  }, [isBusy, showBusy, focusAfterRef, deferFocusRef, requestFocus]);
 
   // Die Ebene bleibt bei einem Fehler offen, mit „Erneut versuchen" (gleicher Schluessel); ist der
   // Ausgang unklar, zeigt die neu geladene Liste dahinter den echten Stand.
@@ -401,25 +552,38 @@ export function useOrderCommands(options: OrderCommandsOptions) {
           setLayer((shown) =>
             shown === null ? null : { ...shown, ...freshKey, busy: false, failure },
           );
-          if (isUnclearFailure(failure)) optionsRef.current.reloadAfterCommand();
+          // Unklar: Der Befehl kann angekommen sein. Liste und Detail lesen neu, damit ein schon erledigter
+          // Pflicht-Hinweis nicht nach „Zurück“ wiederkommt.
+          if (isUnclearFailure(failure)) {
+            optionsRef.current.onCommandUnclear?.();
+            optionsRef.current.reloadAfterCommand();
+            setSheetReloadKey((n) => n + 1);
+          }
         },
       });
     },
     [runCommand, sayIfBlocked],
   );
 
-  // Gespeichert: nur das Nachtrag-Blatt schließt, das Detailblatt lädt neu und zeigt die Adresse. Der Knopf,
-  // der das Blatt öffnete, verschwindet damit; der Fokus geht auf „Schließen“ (Prototyp).
+  // Gespeichert: Nachtrag zu, Detail lädt neu, Fokus auf „Schließen“ (Prototyp) — oder der Pflicht-Hinweis der Antwort.
   const finishAddress = useCallback(
-    (orderNumber: string) => {
-      showToast(`Adresse von Bestellung ${orderNumber} nachgetragen.`);
-      focusAfterRef.current = detailCloseButton() ?? optionsRef.current.reloadButtonRef.current;
+    (shown: AddressLayer, notice?: ReprintNotice, address: string | null = null) => {
+      const done = `Adresse von Bestellung ${shown.target.orderNumber} nachgetragen.`;
+      focusAfter(detailCloseButton() ?? optionsRef.current.reloadButtonRef.current);
       setLayer(null);
-      requestFocus();
+      const opened =
+        notice !== undefined && reprintLayer.openReprint(shown.target, notice, address, true, done);
+      // Öffnet der Pflicht-Hinweis, sagt er es selbst; ein Toast darunter ginge verloren. Das Ziel gilt dann nicht mehr:
+      // Er löst die Ebene ab, ohne dass keine offen wäre.
+      if (opened) focusAfter(null);
+      else {
+        showToast(done);
+        requestFocus();
+      }
       setSheetReloadKey((n) => n + 1);
       optionsRef.current.reloadAfterCommand();
     },
-    [showToast, focusAfterRef, requestFocus],
+    [showToast, focusAfter, requestFocus, reprintLayer],
   );
 
   // Der Schlüssel gehört schon einer anderen Bestellung oder einem anderen Befehl: Das Blatt bleibt offen
@@ -463,7 +627,7 @@ export function useOrderCommands(options: OrderCommandsOptions) {
       const stopBusy = () => setLayer((open) => (open === null ? null : { ...open, busy: false }));
       switch (result.status) {
         case 'ok':
-          finishAddress(target.orderNumber);
+          finishAddress(shown, result.reprintNotice);
           return NOTHING_LEFT;
         case 'not_found':
           setStale({ command: 'address', orderNumber: target.orderNumber });
@@ -489,7 +653,7 @@ export function useOrderCommands(options: OrderCommandsOptions) {
             return NOTHING_LEFT;
           }
           if (current?.status === 'ok' && alreadySaved(body, current.order)) {
-            finishAddress(target.orderNumber);
+            finishAddress(shown, current.order.reprint_notice, storedAddressLine(current.order));
             return NOTHING_LEFT;
           }
           stopBusy();
@@ -565,14 +729,8 @@ export function useOrderCommands(options: OrderCommandsOptions) {
     [isBusy, showBusy, sayIfBlocked, acquire, release],
   );
 
-  // Fertig mit der Ansicht „Ändern“, gespeichert: Das Detailblatt steht wieder da, mit dem neuen Stand.
-  const finishAmend = useCallback(
-    (orderNumber: string) => {
-      showToast(`Bestellung ${orderNumber} geändert.`);
-      closeLayer();
-    },
-    [showToast, closeLayer],
-  );
+  // „Ändern“ gespeichert oder Pflicht-Hinweis gewählt: Detailblatt mit neuem Stand, die Meldung sagt, was geschah.
+  const closeLayerSaying = useCloseSaying(showToast, closeLayer);
 
   const saveNote = useCallback(
     async (body: ChangeOrderNoteBody): Promise<NoteSaveOutcome> => {
@@ -601,7 +759,7 @@ export function useOrderCommands(options: OrderCommandsOptions) {
       switch (result.status) {
         case 'ok':
           showToast(`Notiz von Bestellung ${target.orderNumber} geändert.`);
-          focusAfterRef.current = detailCloseButton() ?? optionsRef.current.reloadButtonRef.current;
+          focusAfter(detailCloseButton() ?? optionsRef.current.reloadButtonRef.current);
           setLayer(null);
           requestFocus();
           setSheetReloadKey((n) => n + 1);
@@ -650,7 +808,7 @@ export function useOrderCommands(options: OrderCommandsOptions) {
       release,
       finish,
       showToast,
-      focusAfterRef,
+      focusAfter,
       requestFocus,
       failKeyReused,
     ],
@@ -689,9 +847,11 @@ export function useOrderCommands(options: OrderCommandsOptions) {
       switch (result.status) {
         case 'ok':
           showToast(`Zeit von Bestellung ${target.orderNumber} geändert.`);
-          focusAfterRef.current = trigger.isConnected
-            ? trigger
-            : (detailCloseButton() ?? optionsRef.current.reloadButtonRef.current);
+          focusAfter(
+            trigger.isConnected
+              ? trigger
+              : (detailCloseButton() ?? optionsRef.current.reloadButtonRef.current),
+          );
           setLayer(null);
           requestFocus();
           setSheetReloadKey((n) => n + 1);
@@ -741,7 +901,7 @@ export function useOrderCommands(options: OrderCommandsOptions) {
       release,
       finish,
       showToast,
-      focusAfterRef,
+      focusAfter,
       requestFocus,
       failKeyReused,
     ],
@@ -768,8 +928,7 @@ export function useOrderCommands(options: OrderCommandsOptions) {
     ackFailure,
     sheetReloadKey,
     lock,
-    toast,
-    dismissToast,
+    ...messages,
     blockedSaid,
     sayIfBlocked,
     onAcknowledgeSlotChange,
@@ -779,7 +938,8 @@ export function useOrderCommands(options: OrderCommandsOptions) {
     saveAddress,
     openAmend,
     sendAmend,
-    finishAmend,
+    closeLayerSaying,
+    ...reprintLayer,
     openNote,
     saveNote,
     openTime,

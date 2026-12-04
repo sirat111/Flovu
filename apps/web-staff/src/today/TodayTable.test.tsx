@@ -1,5 +1,5 @@
-import { render } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import type { DayOrderListItem, OrderListAddress } from '@fluvo/schemas';
 import { TodayTable } from './TodayTable';
 
@@ -130,5 +130,88 @@ describe('TodayTable: Lieferung mit Lücke in der Adresse', () => {
 
     expect(container.querySelector('.who__sub')?.textContent).toBe(expected);
     expect(container.textContent ?? '').not.toMatch(/null|undefined/);
+  });
+});
+
+describe('TodayTable: offener Pflicht-Hinweis', () => {
+  const FULL = { street: 'Musterweg (erfunden)', house_number: '4', city_district: null };
+
+  function renderFlagged(order: DayOrderListItem) {
+    const onOpen = vi.fn();
+    render(
+      <TodayTable
+        orders={[order]}
+        timezone="Europe/Berlin"
+        businessDate="2026-10-06"
+        captionParts={[]}
+        onOpen={onOpen}
+      />,
+    );
+    return onOpen;
+  }
+
+  it('zeigt „Fahrer-Bon prüfen“ als Text mit Warnzeichen in der Zeile', () => {
+    renderFlagged({
+      ...delivery(FULL),
+      delivery_address_pending: false,
+      reprint_notice_open: true,
+    });
+
+    const mark = screen.getByText('Fahrer-Bon prüfen');
+    const note = mark.closest('.warn-note');
+    expect(note).not.toBeNull();
+    expect(note?.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('nennt den Hinweis im Namen der Zeile; ein Tipp auf das Zeichen öffnet das Detail', () => {
+    const onOpen = renderFlagged({
+      ...delivery(FULL),
+      delivery_address_pending: false,
+      reprint_notice_open: true,
+    });
+
+    expect(
+      screen.getByRole('button', { name: 'Bestellung 1071 öffnen, Fahrer-Bon prüfen' }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByText('Fahrer-Bon prüfen'));
+
+    expect(onOpen).toHaveBeenCalledWith('0d1d0d1d-0d1d-4d1d-8d1d-0d1d0d1d0d21', '1071');
+  });
+
+  // Eine Datentabelle liest man Zelle für Zelle: Dort muss das Zeichen hörbar sein, auch wenn der Name der Zeile es trägt.
+  it('steht in der Kundenzelle wie „Adresse nachtragen“ und ist dort für Vorleser hörbar', () => {
+    renderFlagged({
+      ...delivery(FULL),
+      delivery_address_pending: false,
+      reprint_notice_open: true,
+    });
+
+    const mark = screen.getByText('Fahrer-Bon prüfen');
+    expect(mark.closest('th')).toBeNull();
+    expect(mark.closest('td')?.querySelector('.who__name')).not.toBeNull();
+    expect(mark.closest('.who__flag')).not.toBeNull();
+    expect(mark.closest('[aria-hidden="true"]')).toBeNull();
+    expect(screen.getByRole('rowheader').textContent).not.toContain('Fahrer-Bon prüfen');
+  });
+
+  it('ohne Weg ins Detail trägt kein Name das Zeichen: Dann hören Vorleser es in der Zeile', () => {
+    render(
+      <TodayTable
+        orders={[{ ...delivery(FULL), delivery_address_pending: false, reprint_notice_open: true }]}
+        timezone="Europe/Berlin"
+        businessDate="2026-10-06"
+        captionParts={[]}
+      />,
+    );
+
+    const mark = screen.getByText('Fahrer-Bon prüfen');
+    expect(mark.closest('[aria-hidden="true"]')).toBeNull();
+  });
+
+  it('ohne offenen Hinweis steht nichts davon da', () => {
+    renderFlagged({ ...delivery(FULL), delivery_address_pending: false });
+
+    expect(screen.queryByText('Fahrer-Bon prüfen')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Bestellung 1071 öffnen' })).toBeTruthy();
   });
 });

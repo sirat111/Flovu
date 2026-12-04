@@ -57,3 +57,18 @@ const CancelOrderErrSchema = z.discriminatedUnion('error', [
 ]);
 export const CancelOrderResultSchema = z.union([CancelOrderOkSchema, CancelOrderErrSchema]);
 export type CancelOrderResult = z.infer<typeof CancelOrderResultSchema>;
+
+// Was beim Storno mit dem Bon ist (ADR 0009: kein Storno-Bon), damit die Annahme den richtigen Satz sagt:
+//  - none: Es gab keinen Bon (kein Drucker, nicht quittiert, oder er scheiterte).
+//  - withdrawn: Er wartete noch und wird nicht gedruckt.
+//  - already_out: Ein Exemplar ist schon abgeholt oder gedruckt; die Küche muss Bescheid wissen.
+export const CancelPrintOutcomeSchema = z.enum(['none', 'withdrawn', 'already_out']);
+export type CancelPrintOutcome = z.infer<typeof CancelPrintOutcomeSchema>;
+
+// Antwort der Storno-Route: der Ausgang des Kern-Befehls, bei Erfolg mit dem Ausgang des Bons. Ohne das Feld (älterer
+// Server) bleibt die Antwort gültig.
+export const CancelOrderResponseSchema = z.union([
+  CancelOrderOkSchema.extend({ print_outcome: CancelPrintOutcomeSchema.optional() }).strict(),
+  CancelOrderErrSchema,
+]);
+export type CancelOrderResponse = z.infer<typeof CancelOrderResponseSchema>;

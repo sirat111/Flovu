@@ -128,7 +128,25 @@ export async function send(
     try {
       json = res.json();
     } catch {
-      // Eine Antwort ohne JSON bleibt `null`; der Test prueft dann den Status.
+      // Eine Antwort ohne JSON bleibt `null`; der Test prüft dann den Status.
+      json = null;
+    }
+    return { statusCode: res.statusCode, text: res.body, json };
+  } finally {
+    await app.close();
+  }
+}
+
+// Ein Lesezugriff angemeldet als die Person des Restaurants, etwa das Detail einer Bestellung.
+export async function read(url: string, cookie: string): Promise<Answer> {
+  const app = buildApp({ deps });
+  try {
+    const res = await app.inject({ method: 'GET', url, headers: { cookie } });
+    let json: unknown = null;
+    try {
+      json = res.json();
+    } catch {
+      // Eine Antwort ohne JSON bleibt `null`; der Test prüft dann den Status.
       json = null;
     }
     return { statusCode: res.statusCode, text: res.body, json };

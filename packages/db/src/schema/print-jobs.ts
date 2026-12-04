@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  bigint,
   check,
   foreignKey,
   index,
@@ -20,8 +21,8 @@ import { tenants } from './tenants.js';
 // welcher Schluessel, welcher Zustand. Nur Kennungen — keine Personendaten und kein gerenderter Bon, der entsteht erst
 // beim Abholen (Regel 8). Die Werte der CHECKs sind dieselben wie in `@fluvo/schemas` (print-job.ts).
 //
-// Die Laufzeitrolle legt Auftraege an und aendert nur Zustand, Abhol- und Bestaetigungszeit; geloescht wird nie, ein
-// zurueckgezogener Auftrag bleibt als Spur.
+// Die Laufzeitrolle legt Aufträge an und ändert nur Zustand, Abhol- und Bestätigungszeit und die gedruckte Fassung;
+// gelöscht wird nie, ein zurückgezogener Auftrag bleibt als Spur.
 export const printJobs = pgTable(
   'print_jobs',
   {
@@ -33,7 +34,13 @@ export const printJobs = pgTable(
     deviceKind: text('device_kind').notNull().default('printer'),
     copyLabel: text('copy_label').notNull(),
     bonType: text('bon_type').notNull(),
+    // Die Fassung beim Anlegen des Auftrags.
     revision: integer('revision').notNull(),
+    // Die Fassung, aus der der Bon beim Abholen entstand (Migration 0052); leer, solange nichts abgeholt ist. Ein
+    // geänderter Bon markiert gegen sie, nicht gegen die Fassung beim Anlegen.
+    renderedRevision: integer('rendered_revision'),
+    // Bis zu welchem Ereignis der Bestellung der Bon beim Abholen reichte (Migration 0052); leer davor.
+    renderedEventSeq: bigint('rendered_event_seq', { mode: 'number' }),
     idempotencyKey: text('idempotency_key').notNull(),
     status: text('status').notNull().default('queued'),
     triggeredBy: text('triggered_by').notNull(),
@@ -52,6 +59,12 @@ export const printJobs = pgTable(
     foreignKey({
       name: 'print_jobs_tenant_order_revision_fk',
       columns: [t.tenantId, t.orderId, t.revision],
+      foreignColumns: [orderRevisions.tenantId, orderRevisions.orderId, orderRevisions.revision],
+    }),
+    // Gedruckt wurde eine bestehende Fassung DERSELBEN Bestellung.
+    foreignKey({
+      name: 'print_jobs_tenant_order_rendered_revision_fk',
+      columns: [t.tenantId, t.orderId, t.renderedRevision],
       foreignColumns: [orderRevisions.tenantId, orderRevisions.orderId, orderRevisions.revision],
     }),
     foreignKey({

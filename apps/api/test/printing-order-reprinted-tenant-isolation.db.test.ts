@@ -1,7 +1,7 @@
 import { runDispatchPass } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
 import { closeQuietly, connectApp, connectMigrator, type DbClient } from '@fluvo/db/testing';
-import { hasActivePrinter, hasOpenCopyJob } from '@fluvo/module-printing';
+import { hasActivePrinter, isCopyHeld } from '@fluvo/module-printing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createModuleRegistry } from '../src/modules.js';
 import {
@@ -74,11 +74,11 @@ describe('reprint jobs stay in the tenant of the order', () => {
     const asked = { orderId: orderB, copyLabel: 'single' } as const;
 
     const underA = await withTenant(a.tenantId, async (tx) => [
-      await hasOpenCopyJob(tx, { ...asked, tenantId: b.tenantId }),
-      await hasOpenCopyJob(tx, { ...asked, tenantId: a.tenantId }),
+      await isCopyHeld(tx, { ...asked, tenantId: b.tenantId }, T0),
+      await isCopyHeld(tx, { ...asked, tenantId: a.tenantId }, T0),
     ]);
     const underB = await withTenant(b.tenantId, (tx) =>
-      hasOpenCopyJob(tx, { ...asked, tenantId: b.tenantId }),
+      isCopyHeld(tx, { ...asked, tenantId: b.tenantId }, T0),
     );
 
     expect(underA).toEqual([false, false]);

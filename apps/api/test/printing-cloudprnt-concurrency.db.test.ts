@@ -1,20 +1,27 @@
+import { cancelOrder } from '@fluvo/core';
 import { closeQuietly, connectApp, connectMigrator, type DbClient } from '@fluvo/db/testing';
 import type { FastifyInstance } from 'fastify';
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { movableClock } from './helpers/clock.js';
+import { raceSameKey } from './helpers/key-race.js';
 import {
   currentReceiptBytes,
   placePrintedOrder,
   printJobStates,
   seedPrinterWithKey,
   seedPrintingRestaurant,
+  STAFF,
 } from './helpers/printing-fixture.js';
 import { testPrinter } from './helpers/test-printer.js';
 
 // Zwei gleichzeitige Abholungen desselben Druckers (z. B. ein wiederholter Abruf nach einer Zeitueberschreitung):
 // Die Zeilensperre reiht sie hintereinander. Beide bekommen denselben Auftrag; danach gibt es genau einen
 // abgeholten, und der zweite Auftrag wartet unberuehrt.
+//
+// Ein Storno, dessen Transaktion noch offen ist, hält die Bestellzeile: Das Abholen sperrt zuerst den Auftrag und
+// wartet dann an der Bestellzeile, statt den Bon einer Bestellung herauszugeben, die gleich storniert ist.
 
 const T0 = new Date('2026-10-06T10:00:00.000Z');
 
@@ -53,5 +60,37 @@ describe('CloudPRNT: concurrent fetches of one printer', () => {
     const states = await printJobStates(reader, restaurant.tenantId);
     expect(states.map((job) => job.status).sort()).toEqual(['fetched', 'queued']);
     expect(states.find((job) => job.status === 'fetched')?.order_id).toBe(first);
+  });
+
+  it('a cancellation still holding the order makes GET wait; afterwards GET hands out nothing', async () => {
+    const restaurant = await seedPrintingRestaurant(migrator, 'Storno gleichzeitig');
+    const credentials = await seedPrinterWithKey(migrator, restaurant.tenantId, {
+      createdAt: new Date('2026-09-01T08:00:00.000Z'),
+    });
+    const orderId = await placePrintedOrder(restaurant, 'takeaway', T0);
+    const printer = testPrinter(app, credentials);
+
+    const { first, response } = await raceSameKey(
+      migrator,
+      restaurant.tenantId,
+      (tx) =>
+        cancelOrder(
+          tx,
+          {
+            order_id: orderId,
+            role: 'annahme',
+            actor: STAFF,
+            reason: 'kunde_abgesagt',
+            idempotency_key: `cancel-${randomUUID()}`,
+          },
+          { now: () => T0, newId: () => randomUUID() },
+        ),
+      () => printer.fetchJob(),
+    );
+
+    expect(first).toMatchObject({ ok: true, changed: true });
+    expect(response.statusCode).toBe(404);
+    const states = await printJobStates(reader, restaurant.tenantId);
+    expect(states.map((job) => job.status)).toEqual(['withdrawn']);
   });
 });

@@ -46,7 +46,9 @@ import { deliveryRoutes } from './routes/delivery.js';
 import { healthRoutes } from './routes/health.js';
 import { menuRoutes } from './routes/menu.js';
 import { orderRoutes } from './routes/orders.js';
+import { orderChangedBonRoutes } from './routes/order-changed-bon.js';
 import { orderReprintRoutes } from './routes/order-reprint.js';
+import { orderReprintDecisionRoutes } from './routes/order-reprint-decision.js';
 import { printingStatusRoutes } from './routes/printing-status.js';
 import { customerRoutes } from './routes/customers.js';
 import { privacyRoutes } from './routes/privacy.js';
@@ -155,6 +157,10 @@ export interface BuildAppOptions {
   readonly noteThrottle?: KeyedThrottleConfig;
   // Drossel des Nachdrucks, eigene Instanz neben „Ändern“ und „Notiz“; ohne Angabe `DEFAULT_ORDER_WRITE_THROTTLE`.
   readonly reprintThrottle?: KeyedThrottleConfig;
+  // Drossel des geänderten Bons, eigene Instanz neben dem Nachdruck; ohne Angabe `DEFAULT_ORDER_WRITE_THROTTLE`.
+  readonly changedBonThrottle?: KeyedThrottleConfig;
+  // Drossel der Wahl aus dem Pflicht-Hinweis, eigene Instanz; ohne Angabe `DEFAULT_ORDER_WRITE_THROTTLE`.
+  readonly reprintDecisionThrottle?: KeyedThrottleConfig;
   // Drossel der Artikelsuche, eigene Instanz neben Rufnummernsuche und Vorschau. Ohne Angabe gilt der
   // Standard unten.
   readonly menuSearchThrottle?: KeyedThrottleConfig;
@@ -377,14 +383,31 @@ const DEFAULT_MASTER_DATA_THROTTLE: KeyedThrottleConfig = {
 };
 
 // Je Topf eine Instanz, die sich seine Wege teilen.
-// Je schreibender Bestell-Route („Ändern“, „Notiz“, „Nachdruck“) eine eigene Instanz: Ein Geraet, das eine Route
+// Je schreibender Bestell-Route („Ändern“, „Notiz“, „Nachdruck“, „Geänderter Bon“) eine eigene Instanz: Ein Gerät, das eine Route
 // ausschoepft, bremst die anderen nicht.
 function createOrderWriteThrottles(options: BuildAppOptions) {
   return {
     amendThrottle: createKeyedThrottle(options.amendThrottle ?? DEFAULT_ORDER_WRITE_THROTTLE),
     noteThrottle: createKeyedThrottle(options.noteThrottle ?? DEFAULT_ORDER_WRITE_THROTTLE),
     reprintThrottle: createKeyedThrottle(options.reprintThrottle ?? DEFAULT_ORDER_WRITE_THROTTLE),
+    changedBonThrottle: createKeyedThrottle(
+      options.changedBonThrottle ?? DEFAULT_ORDER_WRITE_THROTTLE,
+    ),
+    reprintDecisionThrottle: createKeyedThrottle(
+      options.reprintDecisionThrottle ?? DEFAULT_ORDER_WRITE_THROTTLE,
+    ),
   };
+}
+
+// Wünsche an den Drucker von Hand (Nachdruck, geänderter Bon, Wahl aus dem Pflicht-Hinweis), je mit eigener Drossel.
+function registerBonRequestRoutes(
+  api: FastifyInstance,
+  deps: ApiDeps,
+  throttles: ReturnType<typeof createOrderWriteThrottles>,
+): void {
+  api.register(orderReprintRoutes, { deps, throttle: throttles.reprintThrottle });
+  api.register(orderChangedBonRoutes, { deps, throttle: throttles.changedBonThrottle });
+  api.register(orderReprintDecisionRoutes, { deps, throttle: throttles.reprintDecisionThrottle });
 }
 
 function createReadThrottles(options: BuildAppOptions) {
@@ -604,7 +627,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const outageSnapshotThrottle = createKeyedThrottle(
     options.outageSnapshotThrottle ?? DEFAULT_OUTAGE_SNAPSHOT_THROTTLE,
   );
-  const { amendThrottle, noteThrottle, reprintThrottle } = createOrderWriteThrottles(options);
+  const writeThrottles = createOrderWriteThrottles(options);
   const streetSearchThrottle = createKeyedThrottle(
     options.streetSearchThrottle ?? DEFAULT_STREET_SEARCH_THROTTLE,
   );
@@ -699,11 +722,11 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         searchThrottle,
         previewThrottle,
         outageSnapshotThrottle,
-        amendThrottle,
-        noteThrottle,
+        amendThrottle: writeThrottles.amendThrottle,
+        noteThrottle: writeThrottles.noteThrottle,
         readThrottle: orderReadThrottle,
       });
-      api.register(orderReprintRoutes, { deps, throttle: reprintThrottle });
+      registerBonRequestRoutes(api, deps, writeThrottles);
       // Druckzustand: dieselbe Drossel-Instanz wie die Lesewege der Uebersicht, ein Budget je Geraet.
       api.register(printingStatusRoutes, { deps, throttle: orderReadThrottle });
       api.register(customerRoutes, { deps, searchThrottle: customerSearchThrottle });
@@ -827,7 +850,8 @@ function registerDispatchLoop(
   dispatch: DispatchOptions,
   errorReport: ErrorReportPoint,
 ): void {
-  const registry = dispatch.registry ?? createModuleRegistry();
+  const registry =
+    dispatch.registry ?? createModuleRegistry({ report: errorReport, now: () => deps.now() });
   const listTenants = dispatch.listTenants;
   const loop = createDispatchLoop({
     intervalMs: dispatch.intervalMs,

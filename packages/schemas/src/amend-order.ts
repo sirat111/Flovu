@@ -12,6 +12,8 @@ import { DeliveryAddressSchema } from './delivery-address.js';
 import { IdempotencyKeySchema } from './idempotency-key.js';
 import { OrderIdSchema } from './order-id.js';
 import { OrderStatusSchema } from './order-status.js';
+import { CopyPrintStateSchema } from './print-job.js';
+import { ReprintNoticeSchema } from './reprint-decision.js';
 import { UserRoleSchema } from './user-role.js';
 
 // Eine Aenderung tauscht Positionen und/oder wechselt die Bestellart; der Server rechnet neu und legt
@@ -154,17 +156,15 @@ export const AmendOrderWarningSchema = z.enum(['below_minimum_order']);
 export type AmendOrderWarning = z.infer<typeof AmendOrderWarningSchema>;
 
 // `changed:false`: gleicher Schluessel erneut, keine zweite Fassung und kein zweites Ereignis.
-const AmendOrderOkSchema = z
-  .object({
-    ok: z.literal(true),
-    order_id: OrderIdSchema,
-    revision: z.number().int().positive(),
-    status: OrderStatusSchema,
-    changed: z.boolean(),
-    warnings: z.array(AmendOrderWarningSchema).readonly(),
-  })
-  .strict()
-  .readonly();
+const AmendOrderOkShape = {
+  ok: z.literal(true),
+  order_id: OrderIdSchema,
+  revision: z.number().int().positive(),
+  status: OrderStatusSchema,
+  changed: z.boolean(),
+  warnings: z.array(AmendOrderWarningSchema).readonly(),
+} as const;
+const AmendOrderOkSchema = z.object(AmendOrderOkShape).strict().readonly();
 const AmendOrderErrSchema = z
   .object({ ok: z.literal(false), error: AmendOrderErrorSchema })
   .strict()
@@ -190,3 +190,21 @@ export const AmendOrderResultSchema = z.union([
   ComboCarryRejectionSchema,
 ]);
 export type AmendOrderResult = z.infer<typeof AmendOrderResultSchema>;
+
+// Antwort der Änderungs-Route: der Ausgang des Kern-Befehls, bei Erfolg mit dem Stand des Bons je Exemplar, das einen
+// Druckauftrag hat (FA-11: der geänderte Bon wird nur angeboten). Ohne das Feld (älterer Server) bleibt die Antwort
+// gültig. `reprint_notice` steht nur da, wenn der Pflicht-Hinweis fällig ist (ADR 0022 Punkt 9).
+export const AmendOrderResponseSchema = z.union([
+  z
+    .object({
+      ...AmendOrderOkShape,
+      print_copies: z.array(CopyPrintStateSchema).readonly().optional(),
+      reprint_notice: ReprintNoticeSchema.optional(),
+    })
+    .strict()
+    .readonly(),
+  AmendOrderErrSchema,
+  ComboRejectionSchema,
+  ComboCarryRejectionSchema,
+]);
+export type AmendOrderResponse = z.infer<typeof AmendOrderResponseSchema>;

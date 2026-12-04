@@ -15,6 +15,8 @@ import type {
   TodaySheetApi,
 } from '../api/orders';
 import { TodayView } from './TodayView';
+import { isNewOrderSheetEntry } from '../new-order/use-sheet-history';
+import { historySettled } from '../../test/history-settle';
 import { POSITION_WITHOUT_REMOVALS } from '../new-order/preview-fixtures.test-support';
 
 // Seite „Heute“ mit Detailblatt (Prototyp annahme-heute): die Nummer jeder Zeile ist ein Knopf
@@ -538,6 +540,194 @@ describe('TodayView: Blatt bei Ausfall', () => {
       const dialog = await screen.findByRole('dialog', { name: 'Bestellung 4104' });
       await within(dialog).findByRole('heading', { name: 'Keine Verbindung.' });
       expect(within(dialog).queryByRole('button', { name: 'Erneut versuchen' })).toBeNull();
+    },
+  );
+});
+
+describe('TodayView: Neuladen unter dem Pflicht-Hinweis', () => {
+  it('nach Wahl und „Schließen“ öffnet die Zurück-Taste das Blatt nicht wieder', async () => {
+    // Vor dem Neuladen: das Blatt der Bestellung und darüber der Eintrag des Pflicht-Hinweises.
+    window.history.replaceState(null, '', '/heute');
+    window.history.pushState({ order: OPEN_ID }, '', `/heute?order=${OPEN_ID}`);
+    window.history.pushState({ fluvoSheet: 'before-reload' }, '');
+    const withNotice: OrderDetail = {
+      ...detailOf(ROW_OPEN),
+      reprint_notice: {
+        reason: 'amount',
+        from_total_cents: 1000,
+        to_total_cents: 1250,
+        notice_seq: 3,
+      },
+    };
+    const details: GetOrderDetailResult[] = [
+      { status: 'ok', order: withNotice },
+      { status: 'ok', order: detailOf(ROW_OPEN) },
+    ];
+    const api: TodaySheetApi = {
+      getOrderDetail: async () =>
+        (details.length > 1 ? details.shift() : details[0]) ?? { status: 'not_found' },
+      getOrderHistory: async () => ({ status: 'ok', history: HISTORY }),
+    };
+    render(
+      <TodayView
+        api={dayApi()}
+        sheetApi={api}
+        timezone={TIMEZONE}
+        onSessionExpired={() => undefined}
+        changedBonApi={{
+          requestChangedBon: async () => ({ status: 'requested' }),
+          recordReprintDecision: async () => ({ status: 'recorded' }),
+        }}
+      />,
+    );
+    const notice = await screen.findByRole('alertdialog');
+    fireEvent.click(within(notice).getByRole('button', { name: 'Fahrer anders informiert' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await historySettled();
+    const sheet = await screen.findByRole('dialog', { name: 'Bestellung 4106' });
+
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Schließen' }));
+    await historySettled();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await act(async () => {
+      window.history.back();
+      await historySettled();
+    });
+
+    expect(screen.queryByRole('dialog', { name: 'Bestellung 4106', hidden: true })).toBeNull();
+  });
+});
+
+describe('TodayView: Schließen gleich nach der Wahl', () => {
+  it('der Rücksprung des Hinweises ist noch unterwegs: das Blatt bleibt zu, die Zurück-Taste öffnet nichts', async () => {
+    window.history.replaceState({ below: 1 }, '', '/heute');
+    window.history.pushState({ page: 1 }, '', '/heute');
+    const details: GetOrderDetailResult[] = [
+      {
+        status: 'ok',
+        order: {
+          ...detailOf(ROW_OPEN),
+          reprint_notice: {
+            reason: 'amount',
+            from_total_cents: 1000,
+            to_total_cents: 1250,
+            notice_seq: 3,
+          },
+        },
+      },
+      { status: 'ok', order: detailOf(ROW_OPEN) },
+    ];
+    const api: TodaySheetApi = {
+      getOrderDetail: async () =>
+        (details.length > 1 ? details.shift() : details[0]) ?? { status: 'not_found' },
+      getOrderHistory: async () => ({ status: 'ok', history: HISTORY }),
+    };
+    render(
+      <TodayView
+        api={dayApi()}
+        sheetApi={api}
+        timezone={TIMEZONE}
+        onSessionExpired={() => undefined}
+        changedBonApi={{
+          requestChangedBon: async () => ({ status: 'requested' }),
+          recordReprintDecision: async () => ({ status: 'recorded' }),
+        }}
+      />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /^Bestellung 4106 öffnen/ }));
+    const notice = await screen.findByRole('alertdialog');
+    await historySettled();
+
+    // Der Rücksprung des Hinweises wird festgehalten, bis „Schließen“ getippt ist: So ist er sicher noch unterwegs.
+    const realBack = History.prototype.back;
+    const held: (() => void)[] = [];
+    const back = vi.spyOn(window.history, 'back').mockImplementation(() => {
+      held.push(() => realBack.call(window.history));
+    });
+    fireEvent.click(within(notice).getByRole('button', { name: 'Fahrer anders informiert' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(held).toHaveLength(1);
+    expect(isNewOrderSheetEntry(window.history.state)).toBe(true);
+    const sheet = screen.getByRole('dialog', { name: 'Bestellung 4106', hidden: true });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Schließen' }));
+    back.mockRestore();
+    act(() => held.splice(0).forEach((step) => step()));
+    await historySettled();
+
+    expect(screen.queryByRole('dialog', { name: 'Bestellung 4106', hidden: true })).toBeNull();
+    expect(window.location.search).not.toContain('order=');
+    await act(async () => {
+      window.history.back();
+      await historySettled();
+    });
+    expect(screen.queryByRole('dialog', { name: 'Bestellung 4106', hidden: true })).toBeNull();
+  });
+});
+
+describe('TodayView: nach der Wahl zum Pflicht-Hinweis', () => {
+  const NOTICE = {
+    reason: 'amount',
+    from_total_cents: 1000,
+    to_total_cents: 1250,
+    notice_seq: 3,
+  } as const;
+
+  function flaggedDay() {
+    const lists = [[{ ...ROW_OPEN, reprint_notice_open: true }], [ROW_OPEN]];
+    const calls = { count: 0 };
+    const api: DayOrdersApi = {
+      async listDayOrders() {
+        calls.count += 1;
+        const orders = lists.length > 1 ? lists.shift() : lists[0];
+        const list = DayOrdersResponseSchema.parse({
+          orders: orders ?? [],
+          incomplete: [],
+          truncated: false,
+          business_date: TODAY,
+        });
+        return { status: 'ok', list };
+      },
+    };
+    return { api, calls };
+  }
+
+  it.each([
+    ['recorded', { status: 'recorded' }, false],
+    ['settled elsewhere', { status: 'refused', error: 'nothing_to_decide' }, true],
+  ] as const)(
+    '%s: the day list is read again quietly and the mark goes',
+    async (_name, outcome, onward) => {
+      const day = flaggedDay();
+      const sheet: TodaySheetApi = {
+        getOrderDetail: async () => ({
+          status: 'ok',
+          order: { ...detailOf(ROW_OPEN), reprint_notice: NOTICE },
+        }),
+        getOrderHistory: async () => ({ status: 'ok', history: HISTORY }),
+      };
+      render(
+        <TodayView
+          api={day.api}
+          sheetApi={sheet}
+          timezone={TIMEZONE}
+          onSessionExpired={() => undefined}
+          changedBonApi={{
+            requestChangedBon: async () => ({ status: 'requested' }),
+            recordReprintDecision: async () => outcome,
+          }}
+        />,
+      );
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Bestellung 4106 öffnen, Fahrer-Bon prüfen' }),
+      );
+      const notice = await screen.findByRole('alertdialog');
+
+      fireEvent.click(within(notice).getByRole('button', { name: 'Fahrer anders informiert' }));
+      if (onward) fireEvent.click(await within(notice).findByRole('button', { name: 'Weiter' }));
+
+      await waitFor(() => expect(day.calls.count).toBe(2));
+      await waitFor(() => expect(screen.queryByText('Fahrer-Bon prüfen')).toBeNull());
+      await historySettled();
     },
   );
 });

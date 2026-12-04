@@ -407,10 +407,10 @@ const COLUMN_UPDATE: Record<
     updatable: ['status', 'ended_at'],
     notUpdatable: ['started_at', 'user_id'],
   },
-  // Ein Druckauftrag aendert nur Zustand, Abhol- und Bestaetigungszeit; Ziel, Exemplar, Bon-Art, Fassung, Schluessel und
-  // Ausloeser bleiben, wie er angelegt wurde.
+  // Ein Druckauftrag ändert nur Zustand, Abhol- und Bestätigungszeit und die beim Abholen gedruckte Fassung (Migration
+  // 0052); Ziel, Exemplar, Bon-Art, Fassung beim Anlegen, Schlüssel und Auslöser bleiben, wie er angelegt wurde.
   print_jobs: {
-    updatable: ['status', 'fetched_at', 'confirmed_at'],
+    updatable: ['status', 'fetched_at', 'confirmed_at', 'rendered_revision', 'rendered_event_seq'],
     notUpdatable: [
       'id',
       'tenant_id',

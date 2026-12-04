@@ -1,12 +1,14 @@
 import { useCallback, useRef, useState } from 'react';
 import { useWorkHolds } from '../pwa/work-holds';
 import { BUSY_TEXT, type CommandLock, type StaleCommand } from './end-actions';
+import type { StandingText } from './StandingNote';
 
 // Sperre und Toast der Befehle. Ein laufender Befehl sperrt jeden weiteren (Doppeltipp): der Ref gilt
 // sofort, noch im selben Tipp; der Zustand trägt die Sperre in die Knöpfe. Ein gesperrter Knopf
 // verpufft nicht still, er sagt per Toast, warum nichts geschieht. Ein laufender Befehl hält auch eine neue
 // App-Fassung auf: synchron wie der Ref und ohne Abbau beim Aushängen, denn die Anfrage läuft auch dann weiter,
-// wenn die Ansicht wechselt; erst ihr Ende gibt frei.
+// wenn die Ansicht wechselt; erst ihr Ende gibt frei. Was die Küche wissen muss (Bon schon gedruckt), steht nicht im
+// Toast, sondern als eigene Zeile (`standing`): Spätere Toasts ersetzen sie nicht, sie bleibt bis zum Schließen.
 
 interface PendingCommand {
   readonly orderId: string;
@@ -31,6 +33,7 @@ export function useCommandLock() {
   const [pending, setPending] = useState<PendingCommand | null>(null);
   const toastIdRef = useRef(0);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [standing, setStanding] = useState<StandingText | null>(null);
 
   const isBusy = useCallback(() => busyRef.current, []);
 
@@ -59,7 +62,16 @@ export function useCommandLock() {
   }, []);
 
   const showBusy = useCallback(() => show(BUSY_TEXT, true, false), [show]);
-  const showToast = useCallback((text: string) => show(text, false, false), [show]);
+  // `stays`: Die Meldung bleibt als eigene Zeile stehen, bis sie geschlossen wird.
+  const showToast = useCallback(
+    (text: string, stays = false) => {
+      if (!stays) return show(text, false, false);
+      toastIdRef.current += 1;
+      setStanding({ id: toastIdRef.current, text });
+    },
+    [show],
+  );
+  const dismissStanding = useCallback(() => setStanding(null), []);
   const showBlocked = useCallback((text: string) => show(text, false, true), [show]);
   // Räumt nur einen Sperr-Toast, dessen Grund nicht mehr gilt; andere Toasts bleiben.
   const dropStaleBlocked = useCallback((reason: string | null) => {
@@ -72,9 +84,12 @@ export function useCommandLock() {
     acknowledgingId: pending?.command === 'acknowledge' ? pending.orderId : null,
   };
 
+  // Was die Ansicht zeigt: Toast und stehende Zeile.
+  const messages = { toast, dismissToast, standing, dismissStanding };
   return {
     lock,
-    toast,
+    ...messages,
+    messages,
     isBusy,
     acquire,
     release,
@@ -82,6 +97,5 @@ export function useCommandLock() {
     showToast,
     showBlocked,
     dropStaleBlocked,
-    dismissToast,
   };
 }

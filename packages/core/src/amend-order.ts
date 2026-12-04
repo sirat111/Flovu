@@ -237,6 +237,27 @@ async function resolveDeliveryForAmend(
   };
 }
 
+// Ob die geschickte Adresse von der gespeicherten abweicht, verglichen mit denselben Werten, die das Upsert schreibt.
+// Fehlt die Zeile oder eine Angabe, ist auch das eine Änderung: Auf dem Bon stand dann keine vollständige Adresse.
+// Gelesen unter der Sperre der Bestellung; der Tenant-Filter ist die zweite Sicherung neben RLS (Regel 6).
+async function addressDiffers(
+  tx: Tx,
+  orderId: string,
+  address: DeliveryAddress | undefined,
+): Promise<boolean> {
+  if (address === undefined) return false;
+  const res = await tx.execute<{ same: boolean }>(sql`
+    select (delivery_street, delivery_house_number, delivery_postal_code, delivery_city_district,
+            delivery_floor)
+           is not distinct from
+           (${address.street}::text, ${address.house_number}::text, ${address.postal_code}::text,
+            ${address.city_district ?? null}::text, ${address.floor ?? null}::text) as same
+      from order_customer_details
+     where tenant_id = ${TENANT} and order_id = ${orderId}
+  `);
+  return res.rows[0]?.same !== true;
+}
+
 export async function amendOrder(
   tx: Tx,
   input: AmendOrderInput,
@@ -342,6 +363,7 @@ export async function amendOrder(
     now,
   });
 
+  const addressChanged = await addressDiffers(tx, data.order_id, inputAddress);
   // Upsert, weil die Klasse-a-Zeile bei einer Bestellung ohne Personenangaben noch fehlen kann. Die
   // Adresse steht nur hier, nie im Ereignis.
   if (inputAddress !== undefined) {
@@ -393,6 +415,8 @@ export async function amendOrder(
       manual_total_cleared: manualTotalCleared,
       // Alle Gruppen der neuen Fassung, uebernommene wie neue: nur Zahl und Angebots-IDs.
       combo_groups: comboEventOf(resolvedLines.comboGroups),
+      // Nur das Merkmal, nie die Adresse: Ein Pflicht-Hinweis für den Fahrer-Bon braucht es (ADR 0022 Punkt 9).
+      address_changed: addressChanged,
     },
     idempotency_key: data.idempotency_key,
   });

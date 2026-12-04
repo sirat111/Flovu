@@ -48,10 +48,11 @@ const REQUIRED_COLUMNS = [
   'confirmed_at',
 ] as const;
 
-// Einzige erlaubte Hilfsspalte: eine feste Geraeteart, falls die Bindung an einen Drucker als zusammengesetzter
-// Fremdschluessel auf `devices (tenant_id, id, kind)` gebaut wird. Jede weitere Spalte waere ein Ort fuer Personendaten
-// oder Bon-Inhalt und muss bewusst hier eingetragen werden.
-const OPTIONAL_COLUMNS = ['device_kind'] as const;
+// Erlaubte Hilfsspalten: eine feste Geräteart, falls die Bindung an einen Drucker als zusammengesetzter
+// Fremdschlüssel auf `devices (tenant_id, id, kind)` gebaut wird, und die beim Abholen gedruckte Fassung (Migration
+// 0052, nur eine Zahl). Jede weitere Spalte wäre ein Ort für Personendaten oder Bon-Inhalt und muss bewusst hier
+// eingetragen werden.
+const OPTIONAL_COLUMNS = ['device_kind', 'rendered_revision', 'rendered_event_seq'] as const;
 
 function codeOf(error: unknown): string | undefined {
   return (error as { code?: string }).code;

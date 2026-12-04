@@ -30,3 +30,16 @@ export type PrintBonType = z.infer<typeof PrintBonTypeSchema>;
 // `ack`: Bestaetigung (auch die Handanlage), `timeout`: nach zwei Minuten ohne Bestaetigung, `manual`: bewusster Tipp.
 export const PrintJobTriggerSchema = z.enum(['ack', 'timeout', 'manual']);
 export type PrintJobTrigger = z.infer<typeof PrintJobTriggerSchema>;
+
+// Wo der Bon eines Exemplars steht, für die Annahme nach dem Ändern (FA-11):
+//  - none: es gibt keinen (kein Drucker, nicht quittiert, oder vor dem Abholen zurückgezogen),
+//  - pending: nichts auf Papier, ein Bon wartet an einem aktiven Drucker und druckt beim Abholen schon die neue Fassung,
+//  - out: ein Bon ist auf Papier — abgeholt, auch ohne Bestätigung, aber nicht als gescheitert gemeldet; der alte Bon
+//    kann in der Küche liegen,
+//  - failed: nichts auf Papier, nichts wartet, und der jüngste Auftrag ist gescheitert (vor oder nach dem Abholen).
+export const CopyPrintSchema = z.enum(['none', 'pending', 'out', 'failed']);
+export type CopyPrint = z.infer<typeof CopyPrintSchema>;
+export const CopyPrintStateSchema = z
+  .object({ copy_label: PrintCopyLabelSchema, print: CopyPrintSchema })
+  .strict();
+export type CopyPrintState = z.infer<typeof CopyPrintStateSchema>;

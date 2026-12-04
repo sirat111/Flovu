@@ -55,6 +55,7 @@ import {
   type OrdersApi,
   type OutageOrdersApi,
 } from './api/orders';
+import { createOrderChangedBonApi, type OrderChangedBonApi } from './api/order-changed-bon';
 import { createOrderReprintApi, type OrderReprintApi } from './api/order-reprint';
 import { createPrintingApi, type PrintingApi } from './api/printing';
 import {
@@ -352,6 +353,8 @@ export interface AppProps {
   readonly orderAmendApi?: OrderAmendApi;
   // Nachdruck eines Bon-Exemplars im Blatt auf „Heute“.
   readonly orderReprintApi?: OrderReprintApi;
+  // Geänderter Bon nach dem Ändern einer Bestellung.
+  readonly orderChangedBonApi?: OrderChangedBonApi;
   // Druckzustand: Hinweis oben auf Übersicht und „Heute“, Stand der Bons im Detailblatt, Satz zum Bon.
   readonly printingApi?: PrintingApi;
   // Takt der Sitzungsprüfung, solange die Hülle steht: ruft `onTick` regelmäßig, liefert ein Ende.
@@ -392,6 +395,11 @@ const defaultTransport = createTransportSignal();
 const defaultApi = createAuthApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 const defaultOrdersApi = createOrdersApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 const defaultOrderReprintApi = createOrderReprintApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
+const defaultOrderChangedBonApi = createOrderChangedBonApi(
+  fetch,
+  DEFAULT_TIMEOUT_MS,
+  defaultTransport,
+);
 // Ohne Meldung an den Verbindungszustand: Der Druckzustand wird im Hintergrund abgefragt; ob die Verbindung trägt,
 // entscheiden die Lesewege und Befehle, die jemand auslöst, und die Gesundheitsprüfung.
 const defaultPrintingApi = createPrintingApi(fetch, DEFAULT_TIMEOUT_MS);
@@ -528,6 +536,7 @@ function AppScreens({
   lockClock = systemLockClock,
   orderAmendApi = defaultOrdersApi,
   orderReprintApi = defaultOrderReprintApi,
+  orderChangedBonApi = defaultOrderChangedBonApi,
   printingApi = defaultPrintingApi,
   sessionTicker = defaultSessionTicker,
   drafts,
@@ -1398,6 +1407,7 @@ function AppScreens({
           newOrderApi={newOrderApi}
           orderAmendApi={orderAmendApi}
           orderReprintApi={orderReprintApi}
+          orderChangedBonApi={orderChangedBonApi}
           printingApi={printingApi}
           drafts={drafts}
           connection={connection}

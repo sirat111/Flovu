@@ -352,6 +352,9 @@ describe('printing status reads', () => {
       const failed = await order(s);
       await job(s, failed, deviceId, { status: 'failed', createdAt: ago(80_000) });
       const plans: string[] = [];
+      // Ohne Statistik schätzt der Planer jeden Index gleich teuer und wählt je nach Lauf einen anderen; mit ihr
+      // hängt die Wahl an den Zeilen, nicht an der Reihenfolge der Testdateien. Analysieren darf nur der Eigentümer.
+      await migrator.query('analyze print_jobs');
 
       await withTenant(s.tenantId, async (tx) => {
         // Bei wenigen Zeilen laese die Datenbank sonst einfach alles; so zeigt der Plan, welcher Index traegt.

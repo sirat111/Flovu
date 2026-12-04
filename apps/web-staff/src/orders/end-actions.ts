@@ -1,4 +1,4 @@
-import type { OrderDetail, OrderType } from '@fluvo/schemas';
+import type { OrderDetail, OrderType, ReprintNotice } from '@fluvo/schemas';
 import type { OrderCommandResult } from '../api/orders';
 
 // Wie eine offene Bestellung endet, je Bestellart (K3, Piloten-Schnitt: die Annahme löst die Enden
@@ -212,7 +212,16 @@ export type Layer =
   | (LayerBase & { readonly kind: 'note'; readonly detail: NoteSheetDetail })
   | (LayerBase & { readonly kind: 'time' })
   // Die ganze Ansicht „Bestellung ändern“: braucht Positionen, Kontakt und Adresse aus dem Detail.
-  | (LayerBase & { readonly kind: 'amend'; readonly detail: OrderDetail });
+  | (LayerBase & { readonly kind: 'amend'; readonly detail: OrderDetail })
+  // Offener Pflicht-Hinweis aus dem Detail (ADR 0022 Punkt 9): nicht wegklickbar, schließt nur mit einer Wahl.
+  // `address`: die Adresse, wie der Server sie hält; nur zum Lesen im Dialog, nie in einer Ansage.
+  | (LayerBase & {
+      readonly kind: 'reprint';
+      readonly notice: ReprintNotice;
+      readonly address: string | null;
+      // Was der Befehl davor erledigt hat; der Dialog sagt es an, unter ihm ginge der Toast verloren.
+      readonly intro?: string;
+    });
 
 // Ausgang beim Umstellen der Zeit: Ist die Eingabe beanstandet, bleibt das Blatt offen und nennt den Grund.
 export type TimeSaveOutcome =

@@ -27,6 +27,7 @@ Offen sind Ausfallregeln und der Signaturzeitpunkt (bei Bestellung oder Zahlung 
 6. Muss die `order_number` in DSFinV-K **lückenlos** sein, oder genügt die Lückenlosigkeit von `order_events.seq`? (Bauannahme: Je-Tenant-Zähler `order_counters`, Lücken bei Rollback hinnehmbar, Reihenfolge trägt `order_events.seq`.)
 7. Welcher **Steuersatz gilt für die Liefergebühr** — Nebenleistung der Hauptleistung (bei gemischten Sätzen anteilig)? Muss die enthaltene USt je Beleg gespeichert werden? (Bauannahme: Gebühr als reiner Betrag ohne Steueraufteilung, Steuerspalten später additiv.)
 8. Welcher **Steuersatz gilt für den Aufpreis eines Extras**? (Bauannahme: Aufpreis erbt den Satz der Position — Sirat 2026-10-07, Bauentscheidung, keine steuerliche.)
+9. Der **geänderte Bon** (Aufdruck „GEÄNDERT“, neue Summe, „vorher X €“) geht bei Lieferung als Exemplar Fahrer/Kunde an den Kunden. Ist er ein Korrektur- oder Ausgabebeleg mit eigenen Pflichtangaben oder Aufbewahrung? (Bauannahme: nein, solange fluvo nicht kassiert.)
 **Gegenstandslos, solange nicht kassiert wird (ADR 0033), lebt wieder auf bei Rückkehr des Kassierens:** Barzahlung neben bestehender TSE-Kasse aufzeichnen (oder nur „bezahlt: ja") und ab wann eigene TSE? Zulässig, dass Türbarzahlung einer Lieferung nicht im System steht (nur Papier)? Behandlung der Bar-Aufzeichnungen auf Papier an Ausfalltagen und Dokumentation des Ausfallzeitraums (Variante B, FA-14). Braucht das Kassenbuch einen Wechselgeld-Anfangsbestand (ADR 0012)?
 **Weiter offen (kassier-unabhängig):** TSE-Signaturzeitpunkt (Bestellung vs. Zahlung), `payments`/`fiscal_transactions`, Karte, fiskalischer Storno (Q3).
 **Beide Wege offen halten:** `fiscal_transactions` mit Status `pending/signed/failed_outage`, an ein Event statt an einen festen Status gebunden; Fahrer-Zuordnung und Teilzahlungen je Zahlart im Datenmodell vorsehen.
@@ -141,6 +142,7 @@ Abschluss **je Mitarbeiter** mit eigener Börse und eigenem Wechselgeld; abends 
 ### Q20 · Stations-Exemplar des Liefer-Bons (Papier mit Name, Adresse, Rufnummer)
 Im ersten Piloten druckt fluvo bei Lieferung zwei Bons (ADR 0008); ein Exemplar bleibt an der Station mit **Name, Adresse, Rufnummer** — **außerhalb der Löschfunktion**. Sirat: die Zettel werden abends gesammelt, nicht weggeworfen → wachsender Papierstapel mit Personendaten. Eine **Aufbewahrungs- und Vernichtungsregel** (Frist, Wegschließen, Vernichtungsweg) wird zwingend.
 **Frage an die Steuerberaterin:** Wird die Lieferadresse Teil eines aufbewahrungspflichtigen Belegs, wenn ein Bon mit halber Adresse gedruckt und später ersetzt wird?
+**Frage an den Anwalt (geänderter Bon):** Mit „Geänderten Bon drucken“ entstehen bei Lieferung zwei weitere Zettel mit Personendaten; der ersetzte Bon trägt eventuell eine überholte Adresse. Gilt die Vernichtungsregel auch für ersetzte Bons? Soll das Stations-Exemplar eines geänderten Bons weniger Personendaten tragen (etwa ohne Rufnummer)?
 **Beide Wege offen halten:** Aufbewahrungsfrist und Vernichtungsweg als Vorgabe an das Restaurant, nicht in fluvo verdrahtet.
 **Wer:** Anwalt (mit Q10), Umsetzung in der Einweisung (FA-20).
 

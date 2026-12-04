@@ -1,4 +1,12 @@
-import { type ReactNode, useCallback, useEffect, useId, useReducer, useRef } from 'react';
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useId,
+  useReducer,
+  useRef,
+} from 'react';
 import { OPEN_STATES, type OrderDetail, type PrintingStatusResponse } from '@fluvo/schemas';
 import type { OrdersApi } from '../api/orders';
 import type { OrderPrintCopiesApi } from '../api/printing';
@@ -122,6 +130,39 @@ export interface OrderDetailSheetProps {
   readonly printingApi?: OrderPrintCopiesApi | undefined;
   // Druckzustand der Seite: ein neuer Stand lädt die Exemplare neu.
   readonly printStatus?: PrintingStatusResponse | null | undefined;
+  // Jedes geladene Detail; die Übersicht liest daraus, ob ein Pflicht-Hinweis offen ist (ADR 0022 Punkt 9).
+  readonly onLoaded?: ((order: OrderDetail) => void) | undefined;
+  // Das Detail fand die Bestellung nicht mehr; ein offener Pflicht-Hinweis dazu gilt nicht mehr.
+  readonly onNotFound?: ((orderId: string) => void) | undefined;
+}
+
+// Der jüngste Stand für die Rückrufe des Blatts. Jeden geladenen Stand erfährt die Übersicht einmal — auch einen ohne
+// Pflicht-Hinweis, damit ein erledigter nicht stehen bleibt.
+function useLatestState(
+  state: SheetState,
+  onLoaded: ((order: OrderDetail) => void) | undefined,
+  onNotFound: ((orderId: string) => void) | undefined,
+  orderId: string,
+): RefObject<SheetState> {
+  const stateRef = useRef(state);
+  const onLoadedRef = useRef(onLoaded);
+  const onNotFoundRef = useRef(onNotFound);
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
+  useEffect(() => {
+    onLoadedRef.current = onLoaded;
+    onNotFoundRef.current = onNotFound;
+  }, [onLoaded, onNotFound]);
+  const order = state.kind === 'ready' ? state.order : null;
+  useEffect(() => {
+    if (order !== null) onLoadedRef.current?.(order);
+  }, [order]);
+  const gone = state.kind === 'not_found';
+  useEffect(() => {
+    if (gone) onNotFoundRef.current?.(orderId);
+  }, [gone, orderId]);
+  return stateRef;
 }
 
 export function OrderDetailSheet({
@@ -149,12 +190,11 @@ export function OrderDetailSheet({
   blockedSaid = null,
   printingApi,
   printStatus = null,
+  onLoaded,
+  onNotFound,
 }: OrderDetailSheetProps) {
   const [state, dispatch] = useReducer(reducer, { kind: 'loading' });
-  const stateRef = useRef(state);
-  useEffect(() => {
-    stateRef.current = state;
-  }, [state]);
+  const stateRef = useLatestState(state, onLoaded, onNotFound, orderId);
   const titleId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const onExpiredRef = useRef(onSessionExpired);
@@ -203,7 +243,7 @@ export function OrderDetailSheet({
     // Still nur, wenn schon etwas steht: ersetzt das Nachladen einen laufenden ersten Abruf oder steht
     // eine Fehlerflaeche, braucht ein Scheitern wieder Fehlerflaeche und „Erneut versuchen".
     void fetchDetail(stateRef.current.kind === 'ready');
-  }, [reloadKey, fetchDetail]);
+  }, [reloadKey, fetchDetail, stateRef]);
 
   // Spiegelt die Bedingung, unter der SheetActions den Fehler beim Quittieren zeigt.
   const canShowAckFailure =

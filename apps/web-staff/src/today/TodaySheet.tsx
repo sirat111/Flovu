@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, type RefObject } from 'react';
 import type { PrintingStatusResponse } from '@fluvo/schemas';
+import type { OrderChangedBonApi } from '../api/order-changed-bon';
 import type { OrderReprintApi } from '../api/order-reprint';
 import type { OrderPrintCopiesApi } from '../api/printing';
 import type { TodaySheetApi } from '../api/orders';
@@ -11,6 +12,7 @@ import { failureTitle } from '../orders/OverviewNotes';
 import { HistoryList } from './HistoryList';
 import { SheetPrintSaidRegion } from '../printing/print-said';
 import { PrintSection } from './PrintSection';
+import { SHEET_GONE_TEXT, useTodayReprint } from './TodayReprintNotice';
 import type { ReprintKeys } from './reprint-keys';
 import { ENDED_HINT, isOpen, type DetailState, type HistoryState } from './sheet-state';
 import { useSheetLoads } from './use-sheet-loads';
@@ -52,6 +54,10 @@ export interface TodaySheetProps {
   readonly printingApi?: OrderPrintCopiesApi | undefined;
   // Letzter Druckzustand der Seite; ein neuer `checked_at` lädt die Exemplare neu.
   readonly printStatus?: PrintingStatusResponse | null | undefined;
+  // Wahl im Pflicht-Hinweis protokollieren; ohne sie bleibt es bei der Aufforderung im Blatt.
+  readonly changedBonApi?: OrderChangedBonApi | undefined;
+  // Die Wahl zum Pflicht-Hinweis ist protokolliert oder war schon getroffen.
+  readonly onNoticeSettled?: () => void;
 }
 
 export function TodaySheet({
@@ -68,6 +74,8 @@ export function TodaySheet({
   reprintKeys,
   printingApi,
   printStatus,
+  changedBonApi,
+  onNoticeSettled,
 }: TodaySheetProps) {
   const titleId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -87,6 +95,15 @@ export function TodaySheet({
   }, []);
   const loads = useSheetLoads(api, orderId, reportExpired);
   const { detail, history, reloadQuietly, markGone } = loads;
+  const reprint = useTodayReprint(
+    detail,
+    orderId,
+    changedBonApi,
+    reloadQuietly,
+    reportExpired,
+    headingRef,
+    onNoticeSettled,
+  );
 
   // Fokus beim Öffnen auf die Überschrift des Blatts.
   useEffect(() => {
@@ -141,77 +158,82 @@ export function TodaySheet({
       <div
         className="sheet"
         role="dialog"
-        aria-modal="true"
+        // Steht der Pflicht-Hinweis, ist er der eine modale Dialog.
+        aria-modal={!reprint.inert}
         aria-labelledby={titleId}
         onKeyDown={keepFocusInside}
       >
-        <div className="sheet__head">
-          <h2 id={titleId} ref={headingRef} tabIndex={-1}>
-            {number === null ? 'Bestellung' : `Bestellung ${number}`}
-          </h2>
-          <button type="button" className="btn sheet__close" onClick={onClose}>
-            Schließen
-          </button>
-        </div>
-        <DetailHead
-          state={detail}
-          timezone={timezone}
-          onRetry={retryDetail}
-          connection={connection}
-        />
-        {/* Nur zur Bestellung dieses Blatts: wechselt sie, baut der Abschnitt ab, und späte Antworten zählen nicht. */}
-        {detail.kind === 'ready' && reprintApi !== undefined && detail.order.id === orderId ? (
-          <PrintSection
-            key={orderId}
-            order={detail.order}
-            connection={connection}
-            api={reprintApi}
-            wait={reprintWait}
-            keys={reprintKeys}
+        {/* Außerhalb des inerten Teils, von Anfang an: Die Ansage nach der Wahl kommt im selben Zug, in dem der Rest
+            wieder erreichbar wird. */}
+        {reprint.region}
+        {/* Mit offenem Pflicht-Hinweis ist das Blatt unerreichbar; `display: contents` lässt das Raster des Blatts. */}
+        <div className="sheet__inner" inert={reprint.inert}>
+          <div className="sheet__head">
+            <h2 id={titleId} ref={headingRef} tabIndex={-1}>
+              {number === null ? 'Bestellung' : `Bestellung ${number}`}
+            </h2>
+            <button type="button" className="btn sheet__close" onClick={onClose}>
+              Schließen
+            </button>
+          </div>
+          <DetailHead
+            state={detail}
             timezone={timezone}
-            copiesApi={printingApi}
-            printStatus={printStatus}
-            onSessionExpired={reportExpired}
-            onGone={reprintGone}
-            // Inzwischen storniert: still neu laden, der Abschnitt mit dem Fokus bleibt stehen und sperrt danach.
-            onCancelled={reloadQuietly}
+            onRetry={retryDetail}
+            connection={connection}
           />
-        ) : null}
-        <SheetPrintSaidRegion />
-        {/* Status-Region von Anfang an im Baum (leer); manche Vorleser sagen eine erst mit dem Text
+          {reprint.warning}
+          {/* Nur zur Bestellung dieses Blatts: wechselt sie, baut der Abschnitt ab, und späte Antworten zählen nicht. */}
+          {detail.kind === 'ready' && reprintApi !== undefined && detail.order.id === orderId ? (
+            <PrintSection
+              key={orderId}
+              order={detail.order}
+              connection={connection}
+              api={reprintApi}
+              wait={reprintWait}
+              keys={reprintKeys}
+              timezone={timezone}
+              copiesApi={printingApi}
+              printStatus={printStatus}
+              onSessionExpired={reportExpired}
+              onGone={reprintGone}
+              // Inzwischen storniert: still neu laden, der Abschnitt mit dem Fokus bleibt stehen und sperrt danach.
+              onCancelled={reloadQuietly}
+            />
+          ) : null}
+          <SheetPrintSaidRegion />
+          {/* Status-Region von Anfang an im Baum (leer); manche Vorleser sagen eine erst mit dem Text
             eingefügte Region nicht an. */}
-        <div role="status">
-          {detail.kind === 'not_found' ? (
-            <p className="sheet__hint">
-              Diese Bestellung ist nicht mehr vorhanden. Bitte das Blatt schließen und neu laden.
-            </p>
+          <div role="status">
+            {detail.kind === 'not_found' ? <p className="sheet__hint">{SHEET_GONE_TEXT}</p> : null}
+          </div>
+          {detail.kind === 'ready' || detail.kind === 'loading' ? (
+            <HistorySection
+              state={history}
+              timezone={timezone}
+              headingRef={historyHeadingRef}
+              onRetry={retryHistory}
+              connection={connection}
+            />
+          ) : null}
+          {detail.kind === 'ready' ? <DetailBreakdown order={detail.order} /> : null}
+          {detail.kind === 'ready' ? (
+            <div className="sheet__actions">
+              {isOpen(detail.order.status) ? (
+                <button
+                  type="button"
+                  className="btn btn--primary btn--big"
+                  onClick={() => onEditInOverview(orderId)}
+                >
+                  In der Übersicht bearbeiten
+                </button>
+              ) : null}
+              {hint !== null ? <p className="sheet__hint">{hint}</p> : null}
+            </div>
           ) : null}
         </div>
-        {detail.kind === 'ready' || detail.kind === 'loading' ? (
-          <HistorySection
-            state={history}
-            timezone={timezone}
-            headingRef={historyHeadingRef}
-            onRetry={retryHistory}
-            connection={connection}
-          />
-        ) : null}
-        {detail.kind === 'ready' ? <DetailBreakdown order={detail.order} /> : null}
-        {detail.kind === 'ready' ? (
-          <div className="sheet__actions">
-            {isOpen(detail.order.status) ? (
-              <button
-                type="button"
-                className="btn btn--primary btn--big"
-                onClick={() => onEditInOverview(orderId)}
-              >
-                In der Übersicht bearbeiten
-              </button>
-            ) : null}
-            {hint !== null ? <p className="sheet__hint">{hint}</p> : null}
-          </div>
-        ) : null}
       </div>
+      {reprint.dialog}
     </>
   );
 }

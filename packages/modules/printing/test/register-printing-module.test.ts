@@ -4,8 +4,10 @@ import { PRINTING_MODULE_KEY, registerPrintingModule } from '../src/index.js';
 
 // Geruest des Druck-Moduls (ADR 0056 Punkt 4): Es meldet sich mit seinem Entitlement-Schluessel am
 // Verteiler an. `apps/api` ruft die Anmeldung; das Modul selbst kennt nur `ModuleContext` aus dem Kern.
-// Es hoert auf `order.created` (Druckauftraege beim Anlegen) und `order.reprinted` (Nachdruck eines Exemplars, FA-06
-// 4d); was die Handler anlegen, pruefen die Datenbank-Tests in `apps/api/test/printing-*.db.test.ts`.
+// Es hört auf `order.created` (Druckaufträge beim Anlegen), `order.reprinted` (Nachdruck eines Exemplars, FA-06 4d),
+// `order.amended` (Artwechsel vor dem ersten Druck, ADR 0008), `order.changed_bon_requested` (geänderter Bon auf
+// Wunsch, FA-06 4e) und `order.cancelled` (Rückzug wartender Aufträge, ADR 0009); was die Handler tun, prüfen die Datenbank-Tests in
+// `apps/api/test/printing-*.db.test.ts`.
 
 describe('printing module', () => {
   it('uses the module key printing', () => {
@@ -19,7 +21,7 @@ describe('printing module', () => {
     expect(registry.modules().map((module) => module.key)).toEqual(['printing']);
   });
 
-  it('listens to order.created and order.reprinted with one handler each, and to nothing else', () => {
+  it('listens to order.created, order.reprinted, order.amended, order.changed_bon_requested and order.cancelled with one handler each, and to nothing else', () => {
     const registry = createEventRegistry();
     registry.module(PRINTING_MODULE_KEY, registerPrintingModule);
 
@@ -27,6 +29,9 @@ describe('printing module', () => {
     expect(printing?.handlers.map((registered) => registered.type)).toEqual([
       'order.created',
       'order.reprinted',
+      'order.amended',
+      'order.changed_bon_requested',
+      'order.cancelled',
     ]);
   });
 });
