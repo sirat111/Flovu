@@ -25,6 +25,10 @@ describe('scriptFromArgs', () => {
     expect(scriptFromArgs(['demo:voice-retell'])).toBe('demo:voice-retell');
   });
 
+  it('runs the demo of the voice agent setup when named', () => {
+    expect(scriptFromArgs(['demo:voice-agent'])).toBe('demo:voice-agent');
+  });
+
   it('runs the end-to-end tests when named', () => {
     expect(scriptFromArgs(['test:e2e'])).toBe('test:e2e');
   });
