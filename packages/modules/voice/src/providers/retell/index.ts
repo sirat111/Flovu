@@ -6,9 +6,9 @@ import { verifyRetellSignature } from './signature.js';
 // Adapter fuer Retell hinter `VoiceProvider`. Die API-Schluessel sind Geheimnisse: nur im Speicher des Servers, nie in
 // einer Logzeile, Antwort oder Fehlermeldung.
 
-// So lange wartet Retell auf die Antwort eines Funktionsaufrufs; die Einrichtung des Agenten bei Retell traegt diesen
-// Wert je Funktion ein. Die harte Frist des Servers liegt deutlich darunter, damit die Uebergabe an einen Menschen
-// Retell noch erreicht, bevor Retell selbst aufgibt.
+// Obergrenze dafür, wie lange Retell auf die Antwort eines Funktionsaufrufs warten darf. Die Vorlage trägt je Funktion
+// einen kürzeren Wert ein (`RETELL_SETUP_LIMITS.functionTimeoutMs`, 4 s). Die harte Frist des Servers liegt deutlich
+// darunter, damit die Uebergabe an einen Menschen Retell noch erreicht, bevor Retell selbst aufgibt.
 export const RETELL_FUNCTION_TIMEOUT_MS = 5_000;
 
 export interface RetellProviderConfig {
@@ -33,3 +33,9 @@ export function createRetellProvider(config: RetellProviderConfig): VoiceProvide
 
 export { computeRetellSignature, verifyRetellSignature } from './signature.js';
 export { callerPhoneOf, parseRetellFunctionCall, readRetellCallEvent } from './parse.js';
+export {
+  buildRetellSetup,
+  checkRetellSetup,
+  RETELL_MODEL,
+  TEMPLATE_VERSION as RETELL_TEMPLATE_VERSION,
+} from './template/index.js';

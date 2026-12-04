@@ -62,7 +62,7 @@ export function normalizeLocality(raw: string | null): string {
 // Vorschlagsliste. Ein Kombinationszeichen (M) am Anfang lehnt sich an nichts an; hinter einem Buchstaben
 // ist es gewoehnliche zerlegte Schreibweise und bleibt erlaubt.
 // Die gesperrte Klasse steht einmal; beide Ausdruecke unten setzen sie ein.
-const FORBIDDEN_CHAR_CLASS = String.raw`\p{Cc}\p{Cf}\p{Cs}\p{Noncharacter_Code_Point}\p{Co}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800`;
+export const FORBIDDEN_CHAR_CLASS = String.raw`\p{Cc}\p{Cf}\p{Cs}\p{Noncharacter_Code_Point}\p{Co}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800`;
 
 export const NO_CONTROL_OR_FORMAT_CHARS = new RegExp(
   String.raw`^(?!\p{M})[^${FORBIDDEN_CHAR_CLASS}]*$`,

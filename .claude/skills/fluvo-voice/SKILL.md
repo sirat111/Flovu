@@ -1,6 +1,6 @@
 ---
 name: fluvo-voice
-description: Anrufmanager KI — VoiceProvider-Adapter (Retell), Prompt-Generierung aus der Speisekarte, Function Calls, erzwungene KI-Ansage, Eskalation, Idempotenz je Anruf, Metering, Latenz- und Kostenbudget. Laden bei jeder Arbeit in packages/modules/voice.
+description: Anrufmanager KI — VoiceProvider-Adapter (Retell), Retell-Vorlage als Code mit Prüfliste, Karte per Funktion und Namen als Hörhilfe, Function Calls, erzwungene KI-Ansage, Eskalation, Idempotenz je Anruf, Metering, Latenz- und Kostenbudget. Laden bei jeder Arbeit in packages/modules/voice.
 ---
 
 # Anrufmanager KI
@@ -9,18 +9,36 @@ Voice wird gekauft, nicht gebaut. Das Modul `voice` ist ein dünner Übersetzer 
 
 ## Adapter
 
-`VoiceProvider` (`packages/modules/voice/src/voice-provider.ts`): `verifyRequest(rawBody, headers, now)`, `readCallEvent(body)`, `parseFunctionCall(body)`. Der Agent-Abgleich (`syncAgent`) kommt erst mit V3.
+`VoiceProvider` (`packages/modules/voice/src/voice-provider.ts`): `verifyRequest(rawBody, headers, now)`, `readCallEvent(body)`, `parseFunctionCall(body)`. Der Abgleich mit Retell kommt erst mit V3b (AP-203).
 
 Alles Retell-Spezifische liegt in `packages/modules/voice/src/providers/retell/`. Der Kern und die übrigen Dateien des Moduls kennen nur die neutralen Formen. Vapi dient als Diagnose-Werkzeug und bekommt bei Bedarf einen zweiten Adapter.
 
 **Anbieter-API immer in der aktuellen Doku nachschlagen**, nicht aus dem Gedächtnis — Feldnamen und Webhook-Formate ändern sich.
 
-## Agent-Konfiguration
+## Agent-Einrichtung (ADR 0068)
 
-- **KI-Ansage:** fester Begrüßungssatz in der Agent-Konfiguration (statische Eröffnung), nicht im frei formulierten Prompt. `syncAgent` setzt ihn bei jedem Abgleich neu; ein Test prüft, dass er gesetzt ist.
-- **Aufzeichnung und Speicherung** beim Anbieter in der Konfiguration abschalten; `syncAgent` erzwingt das ebenfalls.
-- **Prompt** wird je Tenant aus der Speisekarte erzeugt (kompakt: Kategorien, Artikel, Optionen, keine Romane). Auslöser: Event `menu.changed`. Mit Versionsnummer der Karte. Schlägt der Abgleich fehl: Wiederholung per Job, Hinweis im Admin-Bereich — der alte Prompt bleibt aktiv, und weil Preise und Verfügbarkeit ohnehin per Function Call geprüft werden, entsteht kein falscher Preis.
-- Der Prompt ist ein **Cache**. Maßgeblich ist immer die API.
+**Karte nur per Funktion.** Die KI erfährt Artikel, Preise und Verfügbarkeit nur aus den Function Calls. Zu Retell gehen nur Namen als Hörhilfe (Boosted Keywords), höchstens 100 je Liste (`RETELL_MAX_BOOSTED_KEYWORDS`, Retell-Grenze). Quelle ist `readMenuNames` im Kern. Nie zu Retell: Preise, Verfügbarkeit, Allergene, Beschreibungen. Die Namensliste ist ein Cache (Regel 9) und nie Grundlage einer Entscheidung.
+
+**`AgentSpec`** (Schema `packages/schemas/src/voice-agent-spec.ts`, Bau in `packages/modules/voice/src/agent-spec.ts`): Rolle, Restaurantname, Namen, Vorlagen-Version, Server-Ursprung. Modul und Kern kennen nur diese neutrale Form. `agentSpecFingerprint` sagt, ob ein Abgleich nötig ist: Umbenennen und Archivieren ändern ihn, „gerade nicht verfügbar“ nicht.
+
+**Vorlage als versionierter Code** in `packages/modules/voice/src/providers/retell/template/`. Das Repo ist die einzige Quelle; jede Textänderung ist ein PR mit neuer `TEMPLATE_VERSION`.
+- `buildRetellSetup(spec)` ist eine reine Funktion: `AgentSpec` → Conversation Flow und Agent-Einstellungen.
+- `checkRetellSetup` prüft die Einrichtung gegen 27 Regeln (`RETELL_SETUP_RULES`); ein Verstoß bricht ab.
+- Grenzwerte, KI-Ansage (`RETELL_GREETING`, wörtlich, nicht unterbrechbar) und Datenschutztexte stehen in `packages/schemas/src/voice-retell-setup.ts` (`RETELL_SETUP_LIMITS` u. a.). Bauer und Prüfliste lesen beide von dort, damit die Prüfliste nicht gegen den Bauer selbst prüft.
+
+**Vorlage v1:**
+- Aufnahme bis zur Summe; angelegt wird noch nichts (V4).
+- Bei `hand_to_human` spricht die KI den Server-Satz nicht, es folgt der ehrliche Endsatz. Kein Versprechen, zu verbinden oder zurückzurufen.
+- Abgebildet werden nur Antwortfelder, die zusammen mit `ok` sicher vorhanden sind.
+- Kein `get_customer_by_phone` in v1.
+
+**Neu-Abgleich (V3b, AP-203):** Kein eigenes Ereignis wie `menu.changed`. Das Modul hört auf die vorhandenen Kartenereignisse der Outbox (`menu_*`, `menu.imported`, `menu_offer.*`) und markiert nur, ohne Netzaufruf. Ein Takt gleicht gebündelt ab, mit vollständigem Soll-Stand und außerhalb jeder DB-Transaktion.
+
+**Notfall-Agent** je Restaurant ist eine eigene Scheibe (V3c), mit dem Webhook vor dem Abheben.
+
+**Messen (Q5):** `pnpm voice:measure-menu --dir <Kundenordner>` zählt die Namen einer Import-Karte (vier CSV-Dateien, ADR 0057), nur Zahlen.
+
+**Offen für den Studio-Test**, bevor V3b etwas Echtes anlegt: die sieben Punkte in [AP-202](../../../docs/arbeitspakete/AP-202-voice-agent-aus-speisekarte.md), Abschnitt „Schritte“.
 
 ## Function Calls
 
@@ -30,7 +48,7 @@ Alles Retell-Spezifische liegt in `packages/modules/voice/src/providers/retell/`
 | `quote_order` | `checkOrderQuote` | Summe der ganzen Bestellung (eine Rechnung, ADR 0040) |
 | `validate_address` | `checkDeliveryAddress` | Straße/Ort auflösen, Liefergebiet mit Gebühr, Mindestbestellwert, Lieferzeit |
 | `get_opening_state` | `checkOpeningState` | offen bis wann, sonst nächste Öffnung |
-| `get_customer_by_phone` | `findKnownCustomer` | gemerkte Adresse zur Rufnummer des Anrufers |
+| `get_customer_by_phone` | `findKnownCustomer` | gemerkte Adresse zur Rufnummer des Anrufers; nicht in Vorlage v1 |
 | `create_order` | `createOrder` | erst V4: nur nach ausdrücklicher Bestätigung, Idempotenz-Schlüssel = Anruf-ID |
 | `escalate_to_human` | — | erst V5; Ziel und Verhalten bei Nichtabnehmen: [OFFEN] |
 
@@ -50,8 +68,6 @@ Alles Retell-Spezifische liegt in `packages/modules/voice/src/providers/retell/`
 - Extras und abwählbare Zutaten kennt V1 nicht; sie kommen mit Scheibe V8 (`option_ids`, `removed_ingredient_ids`).
 
 Argumente sind LLM-Ausgabe, also Benutzereingabe: strikt mit Zod geprüft, ohne alles, was der Server setzt (Rufnummer, Uhr, Akteur). Es gibt keine Function für Rabatt, Storno oder Preisänderung — die KI kann technisch nichts zusagen, was Geld kostet. Die Summe liest die KI aus der Serverantwort vor, sie rechnet nie selbst.
-
-**Offen für V3:** Der Prompt muss die Antwort per Kennung und eine Grenze für `retry_call` vorgeben. Die Dauer der Abfragen bei großer Karte ist noch nicht gemessen.
 
 ## Budgets
 

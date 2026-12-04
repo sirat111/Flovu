@@ -149,6 +149,7 @@ const ENTRIES = [
   'apps/api/demo/demo-angebote.ts',
   'apps/api/demo/demo-voice.ts',
   'apps/api/demo/demo-voice-retell.ts',
+  'apps/api/demo/demo-voice-agent.ts',
   'apps/api/seed/seed.ts',
   'packages/db/drizzle.config.ts',
   'apps/web-staff/vite.config.ts',
@@ -178,6 +179,8 @@ const NO_GUARD_NEEDED = new Set([
   'tools/env-rename/cli.mjs',
   // Packt nur den Kunden-Ordner in eine Zeile: keine Einstellung, keine Datenbank, keine Umgebungsdatei.
   'apps/api/ops/onboard-pack.ts',
+  // Zählt nur die Namen einer Karte im Kunden-Ordner: keine Einstellung, keine Datenbank, keine Umgebungsdatei.
+  'apps/api/ops/measure-menu-names.ts',
 ]);
 
 describe('every entry point', () => {

@@ -282,6 +282,8 @@ export {
   type MenuIssue,
   type ReadOrderingMenuOptions,
 } from './ordering-menu.js';
+// Namensliste der Karte: nur Namen, als Hörhilfe und zum Messen (ADR 0068)
+export { collectMenuNames, importPlanMenuNames, readMenuNames } from './menu-names.js';
 export { applyDeliveryFee, meetsMinimumOrder } from './order-pricing.js';
 
 // Der eine Eingang fuer Bestellungen

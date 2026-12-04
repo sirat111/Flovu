@@ -30,7 +30,18 @@ export {
   parseRetellFunctionCall,
   readRetellCallEvent,
   type RetellProviderConfig,
+  buildRetellSetup,
+  checkRetellSetup,
+  RETELL_MODEL,
+  RETELL_TEMPLATE_VERSION,
 } from './providers/retell/index.js';
 export { recordCallStarted, recordCallEnded } from './call-log.js';
 export { registerVoiceAgent, type RegisterVoiceAgentInput } from './register-agent.js';
 export { revokeVoiceAgent, type RevokeVoiceAgentInput } from './revoke-agent.js';
+export {
+  agentSpecFingerprint,
+  agentSpecOf,
+  readAgentSpec,
+  type AgentSpecInput,
+  type ReadAgentSpecOptions,
+} from './agent-spec.js';
