@@ -1,6 +1,8 @@
 # Live-Tag: vom Testserver zum ersten echten Bon
 
-Laufzettel für Sirat ([AP-159](arbeitspakete/AP-159-produktions-start.md)). Er ordnet die Schritte und nennt die festen Werte; die genauen Befehle der Server-Einrichtung stehen in [entwicklung.md](entwicklung.md) „Einmalig auf einem neuen Server“ (unten kurz **E1 … E11**) und in [betrieb-wechsel-produktion.md](betrieb-wechsel-produktion.md) (Abschnitte **A … E**).
+Laufzettel für Sirat ([AP-159](arbeitspakete/AP-159-produktions-start.md)). Er ordnet die Schritte und nennt die festen Werte; die genauen Befehle der Server-Einrichtung stehen in [entwicklung.md](entwicklung.md) „Einmalig auf einem neuen Server“ (unten kurz **E1 … E11**) und in [betrieb-wechsel-produktion.md](archiv/betrieb-vor-start/betrieb-wechsel-produktion.md) (Abschnitte **A … E**).
+
+> **Der Tag ist gelaufen:** Die Produktion läuft seit 2026-11-21 unter `app.flovu.de`, einen Testserver gibt es nicht mehr. Abschnitte 1 bis 3 (Abbau) und 11 (Aufräumen) sind Geschichte. Gültig bleiben Abschnitt 3 ab den Einstellungen im netcup-Assistenten, 3b, 4, 5 und 8: Nach ihnen baut die [Ernstfall-Anleitung](betrieb-ernstfall.md) einen neuen Server auf. Die Zeitangabe unten ist geschätzt, nicht gemessen; gemessen wird mit dem Übungs-Blatt der Ernstfall-Anleitung.
 
 **Regeln für den ganzen Tag**
 
@@ -177,7 +179,7 @@ $ops = "docker compose -f /srv/flovu/app/deploy/server/compose.yml --env-file /s
 - Der Bon ist die Kontrolle: Ein Druckerausfall fällt am Tablet nicht auf. Nach jeder Bestellung auf den Bon achten; fehlt er, Bestellung vom Tablet ablesen.
 - Fällt das Internet aus: Papier (ADR 0013).
 - Handy laut: Alarme von Healthchecks.io und updown.io kommen dort an. Was dann zu tun ist: [betrieb-notfallplan.md](betrieb-notfallplan.md).
-- Bewusst offen beim Start (Sirat 2026-11-21): Der Befehl für die Schritte nach einem Rückspielen ([AP-165](arbeitspakete/AP-165-nach-dem-rueckspielen.md)) fehlt. Muss eine Sicherung zurückgespielt werden, **fluvo danach nicht starten**, sondern erst mit Jarvis klären, wie Lücke und Bestellnummern behandelt werden.
+- Bewusst offen beim Start (Sirat 2026-11-21): Der Befehl für die Schritte nach einem Rückspielen ([AP-165](arbeitspakete/AP-165-nach-dem-rueckspielen.md)) fehlt. Muss eine Sicherung zurückgespielt werden, **fluvo danach nicht starten**, sondern erst mit Jarvis klären, wie Lücke und Bestellnummern behandelt werden (Start-Regel in der [Ernstfall-Anleitung](betrieb-ernstfall.md)).
 
 ## 11 · Danach aufräumen (Abschnitt E)
 

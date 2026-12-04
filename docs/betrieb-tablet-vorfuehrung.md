@@ -88,7 +88,7 @@ pnpm serve
 
 Beenden mit `Strg+C`.
 
-**Was du heute siehst:** die fluvo-Hülle mit Wortmarke, ausgeliefert vom echten Server. Anmelden (Person antippen, PIN) folgt mit AP-064.
+**Was du siehst:** die Annahme, ausgeliefert vom echten Server. Anmelden mit Person antippen und PIN; die PINs nennt die Ausgabe von `pnpm seed`.
 
 ## 6. Ende-zu-Ende-Tests
 

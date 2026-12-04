@@ -55,6 +55,7 @@ Diese Namen stehen darin:
 | `FLOVU_MIGRATOR_PASSWORD` | Passwort der Eigentümer-Rolle |
 | `FLOVU_BACKUP_USER` | Name der Sicherungsrolle (`fluvo_backup`, siehe Abschnitt 4) |
 | `FLOVU_BACKUP_PASSWORD` | Passwort der Sicherungsrolle |
+| `FLOVU_OPERATOR_KEY` | Betreiber-Schlüssel ([ADR 0026](decisions/0026-inhaber-zugang-einladung.md)): öffnet nur `POST /invitations` mit der Kopfzeile `x-operator-key`, für die erste Einladung eines Restaurants über die Schnittstelle. Leer oder kürzer als 32 Zeichen heißt: der Weg ist zu (401). Auf dem Server ist er nicht gesetzt; Einladungen laufen dort über `onboard … --invite` bzw. `create-tenant … --invite` |
 
 > **Wichtig:** `.env`-Dateien fasst nur du an. Agenten dürfen sie nie lesen oder schreiben.
 
@@ -579,7 +580,7 @@ deploy/server/deploy.sh <release-datei>
 deploy/server/rollback.sh
 ```
 
-**So geht es auf dem Testserver** (Ordner aus `prepare-server.sh`, Befehle in PowerShell auf dem eigenen Rechner):
+**So geht es auf dem Server** (Produktion: Kurzname `flovu-prod`, Adresse `app.flovu.de`; Ordner aus `prepare-server.sh`, Befehle in PowerShell auf dem eigenen Rechner):
 
 1. **Commit wählen:** einen Commit auf `main`, dessen Lauf „Image“ grün ist.
 2. **Release-Datei anlegen** mit den drei Digests aus diesem Lauf — aus der Zusammenfassung des Laufs auf GitHub oder aus seinem Protokoll:
@@ -589,8 +590,8 @@ deploy/server/rollback.sh
 4. **Ausliefern:**
    `ssh <kurzname> "FLOVU_DEPLOY_STATE_DIR=/srv/flovu/state FLOVU_DEPLOY_ENV_FILE=/srv/flovu/server.env /srv/flovu/app/deploy/server/deploy.sh /srv/flovu/releases/<commit>.env"`
    **Zurückrollen** ebenso mit `…/deploy/server/rollback.sh` ohne Release-Datei. Wer per `ssh -t <kurzname>` angemeldet arbeitet, kann die beiden Einstellungen einmal in `~/.profile` von `flovu` eintragen (`export FLOVU_DEPLOY_STATE_DIR=/srv/flovu/state` und `export FLOVU_DEPLOY_ENV_FILE=/srv/flovu/server.env`); ein einzelner Befehl per `ssh <kurzname> "…"` liest `~/.profile` nicht und braucht sie weiter vorn dran.
-5. **Test-Restaurant anlegen** (nur Testserver; Bedeutung der Angaben wie bei `pnpm tenant:create` oben), angemeldet per `ssh -t <kurzname>`:
-   `docker compose -f /srv/flovu/app/deploy/server/compose.yml --env-file /srv/flovu/server.env --env-file /srv/flovu/state/release.env run --rm ops node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/create-tenant.ts --name "Testrestaurant" --timezone Europe/Berlin --cutoff 04:00 --invite`
+5. **Restaurant ohne Kunden-Ordner anlegen** (Ausnahme; der Regelweg ist `onboard`, oben „Auf dem Server einspielen“; Bedeutung der Angaben wie bei `pnpm tenant:create` oben), angemeldet per `ssh -t <kurzname>`:
+   `docker compose -f /srv/flovu/app/deploy/server/compose.yml --env-file /srv/flovu/server.env --env-file /srv/flovu/state/release.env run --rm ops node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/create-tenant.ts --name "<Name>" --timezone Europe/Berlin --cutoff 04:00 --invite`
    > **Die Zeile mit dem Einladungs-Link nie in eine Agenten-Sitzung (Jarvis, Claude) einfügen.** Der Link ist ein Zugang zum Restaurant; alles in einer Agenten-Sitzung geht an den KI-Anbieter.
    >
    > **Den Link gleich einlösen.** Er erscheint nur in deinem Terminal, nicht im Protokoll des Servers. Ein eingelöster Link gilt nicht mehr; ein nicht eingelöster bis zu 7 Tage.
@@ -672,7 +673,7 @@ Der Datenbank-Pool wird in `packages/db/src/pool.ts` erst beim ersten Zugriff ge
 | `packages/core` | der Kern — die Fachlogik (Zustandsmaschine, Regeln) |
 | `packages/schemas` | die Datenformen, einmal zentral definiert (mit Zod, dem Werkzeug zum Prüfen von Eingaben) |
 | `packages/db` | der Datenbank-Zugang |
-| `packages/modules/*` | die Fachmodule (z. B. `intake`, `voice`, `kitchen`). Ein Modul importiert nur `core`, `schemas`, `db` — nie ein anderes Modul (die Grenzregel, geprüft mit `pnpm depcruise`) |
+| `packages/modules/*` | die Fachmodule, heute `printing` (Bon-Druck) und `voice` (Anrufmanager KI). Ein Modul importiert nur `core`, `schemas`, `db` — nie ein anderes Modul (die Grenzregel, geprüft mit `pnpm depcruise`) |
 
 Genaueres zur Struktur steht im Briefing, Abschnitt §5.1 (`docs/briefing.md`).
 
