@@ -1,7 +1,7 @@
 # AP-192 · Anrufmanager KI: Telefonbestellung durch die KI (Epic)
 
 - **Status:** vorgeschlagen
-- **Angelegt:** 2026-12-01 · **Zuletzt geändert:** 2026-12-02
+- **Angelegt:** 2026-12-01 · **Zuletzt geändert:** 2026-12-04
 - **Herkunft:** Auftrag Sirat (2026-12-01: „mit dem KI-Modul weitermachen“), Zuschnitt Jarvis
 - **Roadmap-Schritt:** 2 (Durchstich-Spur: Voice-Adapter, K4 im Bau) und 4 (zehn Testanrufe)
 - **Entsteht Code?** ja — Ansage steht aus (je Scheibe nach Planfreigabe)
@@ -32,7 +32,9 @@ Reihenfolge nach Abhängigkeit. Jede Scheibe durchläuft den vollen Arbeitszyklu
 |---|---|---|---|
 | V1 | Als KI will ich Artikel, Preise, Adresse, Liefergebiet, Öffnungszeit und Stammkunden über feste Regeln im Code abfragen, damit ich nie selbst einen Preis oder eine Zone erfinde. | [AP-193](AP-193-voice-pruef-funktionen.md) — **fertig (geprüft) 2026-12-01**, Vorführung von Sirat bestätigt am 2026-12-01 | — |
 | V2 | Als Betreiber will ich, dass Retell-Ereignisse und Funktionsaufrufe nur mit gültiger Signatur, dem richtigen Restaurant zugeordnet und ohne Doppelzählung ankommen, damit niemand fremde Anrufe einspielen kann. | [AP-196](AP-196-voice-retell-eingang.md) — **fertig (geprüft) 2026-12-02**, Vorführung von Sirat bestätigt am 2026-12-02 | V1; ADR 0067 |
-| V3 | Als Inhaber will ich, dass die KI meine aktuelle Speisekarte kennt, ohne dass ich sie zweimal pflege, damit sie keine gestrichenen Artikel anbietet. | — | V2; Q5 (Messung mit der echten Karte) |
+| V3a | Als Inhaber will ich, dass die KI meine aktuelle Speisekarte kennt, ohne dass ich sie zweimal pflege, damit sie keine gestrichenen Artikel anbietet. | [AP-202](AP-202-voice-agent-aus-speisekarte.md) — **fertig (geprüft) 2026-12-04**, Vorführung von Sirat bestätigt am 2026-12-04 | V2; Q5 (Messung mit der echten Karte) |
+| V3b | Als Inhaber will ich, dass eine Änderung an meiner Speisekarte ohne mein Zutun bei der Telefon-KI ankommt, damit sie keine gestrichenen Artikel anbietet. | [AP-203](AP-203-voice-agent-abgleich.md) | V3a; zweiter Retell-Schlüssel |
+| V3c | Als Anrufer will ich auch dann einen Menschen erreichen, wenn der Server von flovu nicht antwortet, damit kein Anruf verloren geht (Notfall-Agent je Restaurant und Webhook vor dem Abheben, Studio E4, E20, E22). | — | V3b; zweite Nummer (Q4/E6) |
 | V4 | Als Anrufer will ich meine Bestellung erst nach einer Zusammenfassung bestätigen, und als Annahme-Kraft will ich sie sofort sehen, damit nichts ohne mein Ja und nichts unbemerkt angelegt wird. | — | V3; AP-067 (Live-Meldung); Q85, Q93 |
 | V5 | Als Mitarbeiter will ich sehen, wenn die KI nicht weiterkommt, damit ich zurückrufen kann. | — | V4; Q4 |
 | V6 | Als Inhaber will ich die KI ein- und ausschalten, und außerhalb der Öffnungszeit soll sie nicht bestellen lassen, damit sie nur arbeitet, wenn ich will. | — | V2; Q15, Q83 |

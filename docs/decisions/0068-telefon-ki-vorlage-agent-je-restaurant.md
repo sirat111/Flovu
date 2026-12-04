@@ -1,0 +1,104 @@
+# 0068 · Telefon-KI: Conversation Flow aus einer Vorlage, ein Agent je Restaurant, Karte per Funktion, Abgleich bei Kartenänderung
+
+- **Status:** angenommen (2026-12-04)
+- **Datum:** 2026-12-04
+- **Stufe:** [STACK] — innerhalb von [FEST] Regel 1 (Monolith), 2 (Modulgrenze), 5 (Gehirn vs. Hände), 6 (`tenant_id` + RLS), 9 (eine Speisekarte), 10 (Anbieter hinter Adaptern) und Briefing §2 [FEST 3, 8, 14, 21]. **Keine [FEST]-Entscheidung wird neu verhandelt.** Ändert Briefing §5.4 („Speisekarte kompakt im Prompt“) im Sinn von [FEST 3]. Baut auf [ADR 0056](0056-ereignis-weg-zu-modulen.md) (Ereignisweg zu Modulen, Takt) auf.
+- **Entschieden von:** Sirat, 2026-12-04 — E1 (Conversation Flow, 2026-12-02), E2 und E3 wie empfohlen, mit Anpassung von Briefing §5.4; Zuschnitt V3a/V3b/V3c. Entwurf `architect`
+
+## Anlass
+
+Der Anrufmanager KI (AP-192) braucht je Restaurant eine Retell-Einrichtung: Conversation Flow, Agent, Einstellungen. Das Retell-Studio hat dazu E1 (Conversation Flow, entschieden), E2 (eine Vorlage, ein Agent je Restaurant, Konfiguration im Repo) und E3 (Speisekarte per Funktion, im Prompt nur Artikelnamen als Hörhilfe) vorbereitet. Briefing §5.4 sah bisher die Karte „kompakt im Prompt“ vor. Das ist eine zweite, veraltende Kopie der Karte neben der API ([FEST 3], Regel 9). V1 und V2 liefern die Prüf-Funktionen, den signierten Retell-Eingang und `voice_agents`. Kartenänderungen erzeugen schon heute Ereignisse in der Outbox (ADR 0056 F-A). Offen bleibt [Q5](../open-questions.md) (sehr große Karten).
+
+## Entscheidung
+
+1. **Vorlage als Code im Adapter (E1, E2).**
+   - Die Vorlage ist versionierter TypeScript-Code unter `packages/modules/voice/src/providers/retell/template/`.
+   - Eine reine Funktion macht aus einer neutralen `AgentSpec` und der Vorlagen-Version die Retell-Einrichtung.
+   - Die `AgentSpec` hat ein Zod-Schema in `packages/schemas`. Sie enthält Rolle, Restaurantname, Hörhilfe-Namen, Vorlagen-Version und die Basis-Adresse des Servers. Die zweite Nummer kommt mit dem Notfall-Agenten (V3c) dazu. Die Stufe für die vorgelesene Adresse (E25) gehört nicht hinein; sie wirkt im Server-Satz.
+   - Die festen Sätze (S1, S6, S16, S27, S28) stehen mit Versionskennung in der Vorlage, das Sprachmodell ebenso (E9 ist offen).
+   - Modul und Kern kennen nur die `AgentSpec`. Alles Retell-Eigene bleibt im Adapter (Regel 10).
+   - **Eine Quelle:** Mit der Übernahme des Studio-Stands in V3a wird das Repo die einzige Quelle der Vorlage.
+     - Jede spätere Änderung, auch aus den laufenden Phasen 4, 6 und 7 des Studios, ist ein PR mit neuer Vorlagen-Version.
+     - Die Richtung ist ab dann Repo → Studio: Das Studio testet die Einrichtung, die das Repo erzeugt.
+2. **Ein Bestell-Agent und ein Notfall-Agent je Restaurant (E2, E20, E22).**
+   - Jeder Agent steht mit seiner Rolle (`order` / `fallback`) in `voice_agents`.
+   - Je Restaurant und Rolle gibt es höchstens einen nicht widerrufenen Agenten.
+   - Das erste Anlegen ist ein Betreiber-Befehl. Automatisch läuft nur der Abgleich bestehender Agenten.
+3. **Karte per Funktion, Namen nur als Hörhilfe (E3).**
+   - Maßgeblich ist immer die Kern-API über die Prüf-Funktionen.
+   - Zu Retell gehen nur Namen von Artikeln, Größen, Wahlen, Extras und Kombis, auch von gerade nicht verfügbaren Artikeln. Sie stehen in der Liste der Boosted Keywords und, wo nötig, als Namen im Prompt.
+   - **Nie zu Retell:** Preise (Regel 5), Verfügbarkeit, Allergene (nur als Server-Satz `say`, FA-01, K23), Beschreibungen, Zutatenlisten und eine Zuordnung Nummer → Artikel (die macht der Server).
+   - Die Namensliste ist ein Cache im Sinn von Regel 9. Sie wird nur aus der API erzeugt, trägt einen Fingerabdruck, wird nie von Hand in Retell gepflegt und ist nie Grundlage einer Entscheidung.
+   - **Grenze:** Retell erlaubt höchstens **100 Hörhilfe-Wörter je Liste**. Conversation- und Subagent-Knoten können eine eigene Liste haben, die die globale ersetzt; das gilt nur für Agenten mit getrennter Spracherkennung, nicht für Speech-to-Speech (Retell-Doku `reliability/wrong-transcript.md`, Stand Oktober 2026).
+   - Gibt es mehr Namen, kürzt eine **feste, deterministische Regel** die Liste. Welche Regel das ist, entscheidet die Messung zu Q5 in V3a.
+4. **Prüfliste der Einrichtung (K22).**
+   - Ein Test im Repo prüft die erzeugte Einrichtung beider Rollen gegen eine Liste:
+     - Startknoten mit festem S1 bzw. S16 in freigegebener Version ([FEST 14]);
+     - Unterbrechung 0 am Startknoten;
+     - Flex Mode aus;
+     - strengste Speicherstufe (E8);
+     - kein Testname;
+     - Datenschutz-Kurzhinweis leer oder S27;
+     - jedes Durchstellen `cold_transfer` mit `sip_refer`.
+   - Ein Verstoß bricht ab.
+   - Die Adressstufe (E25) gehört nicht in die Vorlage. Sie ist eine Einstellung je Restaurant und wirkt im Server-Satz (Regel 5).
+5. **Stand je Agent in eigener Tabelle `voice_agent_syncs`.**
+   - Felder: `tenant_id`, Verweis auf `voice_agents`, Retell-Kennungen (Flow, Version), Vorlagen-Version, Soll- und Ist-Fingerabdruck, Zeitpunkte von Änderung und Abgleich, Versuche, Fehlercode (nur Code, Regel 8), nächster Versuch, Status.
+   - Die Tabelle hat RLS mit FORCE und `tenant_isolation`. Dazu kommt eine enge Scan-Policy nach dem Muster `app.dispatch_scan` (ADR 0056 Punkt 3), die nur Schlüssel zeigt. Ein Zwei-Tenant-Test ist Pflicht.
+   - `voice_agents` bleibt bis auf `role` unverändert. Seine UPDATE-Regel erlaubt weiter nur den Widerruf.
+6. **Abgleich bei Kartenänderung über bestehende Kern-Ereignisse.**
+   - Es gibt kein neues Ereignis `menu.changed`. Das Modul `voice` hört auf die bestehenden Ereignisse `menu_*`, `menu.imported` und `menu_offer.*` sowie auf Änderungen der Einstellungen, die in der `AgentSpec` stehen.
+   - Der Handler markiert den Agenten nur als zu prüfen, in derselben Transaktion und ohne Netzaufruf. Er ist idempotent (ADR 0056 Punkt 2).
+   - Ein Takt (`ModuleContext.timers`, ADR 0056 Punkt 5, neu im Kern) gleicht gebündelt ab. Ausgangswerte: 2 Minuten ohne Änderung, spätestens nach 15 Minuten.
+   - Ablauf:
+     - Soll-Stand bilden.
+     - Ist der Fingerabdruck gleich, nur die Markierung löschen.
+     - Sonst Retell **außerhalb jeder DB-Transaktion** mit dem **vollständigen** Soll-Stand beschreiben, nie mit Teiländerungen.
+     - Das Ergebnis danach in einer kurzen Transaktion schreiben. Die Markierung wird nur gelöscht, wenn inzwischen nichts Neues kam.
+   - Fehler: Rückzug, sichtbarer Endzustand `failed`, Meldung über den Meldeweg ([ADR 0060](0060-fehler-meldeweg-ohne-sentry.md)).
+   - Ein täglicher Drift-Abgleich (K30) fängt verpasste Ereignisse und Handarbeit im Retell-Dashboard auf.
+7. **Eigener Schlüssel für den Abgleich.**
+   - Der Abgleich nutzt einen eigenen Retell-Schlüssel mit Schreibrecht nur für Agent und Flow. Er ist getrennt vom Prüfschlüssel des Eingangs (`FLOVU_RETELL_API_KEYS`).
+   - Ob Retell Schlüssel so eng begrenzen kann, prüft AP-203 an der Doku. Geht es nicht, Rückfrage an Sirat vor dem Bau.
+8. **Kein automatisches Veröffentlichen.**
+   - Der Abgleich schreibt Entwürfe. Veröffentlicht wird **nie automatisch**, bevor Sirat die Regel dafür festgelegt hat (AP-203).
+   - Der Webhook vor dem Abheben (V3c) nennt später die veröffentlichte Version.
+
+**Zuschnitt:**
+- **V3a = AP-202:** Vorlage als Code, Namensliste, Q5-Messung, Prüfliste (Punkte 1, 3, 4). Ohne Kontakt zu Retell.
+- **V3b = AP-203:** Abgleich mit Retell, `role`, Tabelle `voice_agent_syncs`, Takt, eigener Schlüssel (Punkte 2, 5–8).
+- **V3c (eigene Scheibe):** Notfall-Agent zusammen mit dem Webhook vor dem Abheben (E20, E22, K1, K2, K4). Er nutzt die rollen-neutrale `AgentSpec` und denselben Abgleich.
+
+## Betrachtete Alternativen
+
+| Alternative | Dafür | Dagegen |
+|---|---|---|
+| **Vorlage als Code im Adapter, Namen als Hörhilfe, Abgleich über bestehende Ereignisse und Takt (gewählt)** | eine Quelle, Review und Test über PR, typisiert; kein neues bewegliches Teil | Textänderung braucht einen PR; Kern bekommt `timers` |
+| Vorlage in der Datenbank | zur Laufzeit änderbar | Texte ohne Review und ohne K22-Test änderbar ([FEST 14]); globale Tabelle ohne `tenant_id`; zweite Quelle neben dem Studio |
+| Vorlage als JSON-Datei | Studio könnte sie direkt liefern | keine Typprüfung, Prüfung erst zur Laufzeit |
+| Ganze Karte kompakt im Prompt (bisher Briefing §5.4) | weniger Funktionsaufrufe | zweite, veraltende Kopie der Karte; lädt die KI ein, Preise und Allergene selbst zu nennen; sprengt bei großen Karten Prompt und Kosten (Q5) |
+| Retell-Wissensdatenbank | Retell-Bordmittel | weniger kontrollierbar, wieder eine Kopie der Karte bei Retell |
+| Neues Kern-Ereignis `menu.changed` | ein Auslöser | doppelt zu den bestehenden Einzelereignissen; jeder Kartenbefehl müsste es zusätzlich schreiben |
+| Abgleich direkt im Ereignis-Handler | sofort | Netzaufruf in der DB-Transaktion; bei vielen Änderungen viele Retell-Aufrufe |
+| Nur Abfrage im Takt, ohne Ereignisse | kein Handler | jeder Lauf liest jede Karte; träger |
+| Ein Agent für alle Restaurants | weniger Agenten | Zuordnung über die Agent-ID (E20, Weg 1) und Minuten je Restaurant ([FEST 21]) nicht mehr möglich |
+
+## Folgen
+
+- Briefing §5.4 ist angepasst (Karte per Funktion, Namen als Hörhilfe, Verweis hierher).
+- Der Skill `fluvo-voice` nennt noch „Prompt aus der Speisekarte“ und den Auslöser `menu.changed`. `doc-updater` zieht ihn nach.
+- Q5 bleibt offen, bis die Messung in V3a die Kürzungsregel festlegt.
+- V3b bringt:
+  - eine neue Migration (`role` in `voice_agents`, Tabelle `voice_agent_syncs`) mit Zwei-Tenant-Tests;
+  - `ModuleContext.timers` im Kern;
+  - die Anmeldung des Moduls `voice` in `apps/api/src/modules.ts`;
+  - den Namen des neuen Schlüssels in `.env.example`.
+- Retell ist schon Unterauftragsverarbeiter. Namen aus der Karte sind keine Personendaten.
+- Ein Wechsel der Vorlagen-Version löst den Abgleich bei allen Restaurants aus. Der Takt braucht deshalb eine Drossel je Lauf.
+
+## Wann neu bewerten
+
+- Die Q5-Messung zeigt, dass die Hörhilfe die Erkennung nicht verbessert oder die Kürzung zu viel verliert.
+- Wechsel auf ein Speech-to-Speech-Modell (dort gibt es keine Knoten-Listen).
+- Ein zweiter Voice-Anbieter kommt hinzu.
+- Der Abgleich stößt bei vielen Restaurants an Retells Grenzen.

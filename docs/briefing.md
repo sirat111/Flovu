@@ -167,7 +167,9 @@ nie ein anderes Modul. Module sprechen miteinander ausschließlich über Events 
   geleitet (= Overflow-Modus, keine Hardware).
 - Die KI-Ansage („Sie sprechen mit einem KI-Assistenten …") ist ein **fester erster Satz in der
   Agent-Konfiguration**, nicht Teil des frei formulierten Prompts.
-- Die Speisekarte steht kompakt im Prompt (je Tenant generiert, bei Kartenänderung automatisch neu synchronisiert).
+- Die Speisekarte steht **nicht** im Prompt: Die KI holt sie per Function Call. Zur Voice-Plattform gehen nur die
+  Namen aus der Karte als Hörhilfe (je Tenant erzeugt, bei Kartenänderung automatisch neu abgeglichen; nie Preise,
+  Verfügbarkeit, Allergene oder Beschreibungen) — [ADR 0068](decisions/0068-telefon-ki-vorlage-agent-je-restaurant.md).
   **Preise, Verfügbarkeit, Adresse und Liefergebiet prüft die KI immer per Function Call** gegen die eigene API:
   `check_menu_item`, `validate_address`, `get_customer_by_phone`, `create_order`, `escalate_to_human`.
 - Summen rechnet der Server, nie das LLM.
