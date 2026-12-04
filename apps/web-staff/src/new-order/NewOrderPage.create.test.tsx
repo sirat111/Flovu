@@ -1226,12 +1226,14 @@ describe('NewOrderPage anlegen: Bestätigung', () => {
     expect(text).not.toMatch(/Vorschau/);
   });
 
-  it('sagt, dass der Bon-Druck noch nicht eingerichtet ist', async () => {
+  // Anforderung geändert: Text richtet sich nach dem Druckerzustand. Ohne Druckzustand behauptet die Bestätigung
+  // nichts zum Druck.
+  it('sagt ohne Druckzustand nur, dass die Bestellung in der Übersicht steht', async () => {
     await created(fakeApi());
 
-    expect(confirmation().textContent ?? '').toContain(
-      'Bon-Druck ist noch nicht eingerichtet — Bestellung steht in der Übersicht.',
-    );
+    const text = confirmation().textContent ?? '';
+    expect(text).toContain('Bestellung steht in der Übersicht.');
+    expect(text).not.toMatch(/Bon-Druck|Drucker/);
   });
 
   it('zeigt keinen Euro-Betrag, solange die Bestellung noch gelesen wird', async () => {

@@ -24,13 +24,34 @@ export {
 } from './receipt-layout.js';
 export { toCp1252, toPrintableText } from './cp1252.js';
 export { encodeStarPrnt } from './starprnt.js';
-export { starCloudPrnt, type PrintConfirmation, type PrintProvider } from './print-provider.js';
+export {
+  starCloudPrnt,
+  type PollStatus,
+  type PrintConfirmation,
+  type PrintProvider,
+} from './print-provider.js';
 export {
   confirmPrintJob,
   fetchNextPrintJob,
   hasOpenCopyJob,
   hasOpenPrintJob,
+  recordPrinterPoll,
   type OrderCopy,
 } from './print-queue.js';
+export {
+  CONDITION_VALID_FOR_MS,
+  derivePrinterState,
+  FAILED_JOB_SHOWN_FOR_MS,
+  findOverduePrintJobs,
+  JOB_OVERDUE_REPORT_MS,
+  JOB_WAITING_AFTER_MS,
+  printJobCauseOf,
+  PRINTER_SILENT_AFTER_MS,
+  readOrderPrintCopies,
+  readPrintingStatus,
+  WAITING_LIST_LIMIT,
+  type OverduePrintJob,
+  type PrinterHealthInput,
+} from './printer-health.js';
 // Fuer eine Route, die vorab sagen will, dass ein Nachdruck ohne Drucker nichts druckt.
 export { hasActivePrinter } from './handlers.js';

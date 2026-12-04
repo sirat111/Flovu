@@ -30,8 +30,9 @@ export {
 export { resolveVoiceAgent, type ResolvedVoiceAgent } from './voice-agent-resolver.js';
 // Rundblick des Verteilers: welche Tenants offene Outbox-Zeilen haben, vor `withTenant`.
 export { listTenantsWithPendingDispatch } from './dispatch-scan.js';
-// Rundblick der Loeschfrist-Durchsicht: welche Restaurants es gibt, nur ihre Kennungen, vor `withTenant`.
-export { listTenantsForRetention } from './retention-scan.js';
+// Rundblick der Loeschfrist-Durchsicht: welche Restaurants es gibt, nur ihre Kennungen, vor `withTenant`. Daneben
+// derselbe Rundblick unter neutralem Namen fuer andere Takte (Waechter des Drucks).
+export { listTenantIds, listTenantsForRetention } from './retention-scan.js';
 // Erreichbarkeitsprüfung ohne Mandantendaten (keine Tabelle), vor und neben `withTenant`.
 export { pingDatabase } from './ping.js';
 // Startprüfung: Datenbank erreichbar und alle Migrationen angewandt; liest nur das Ledger.

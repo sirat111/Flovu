@@ -1,4 +1,6 @@
 import {
+  advanceOrder,
+  cancelOrder,
   createOrder,
   readOrderDetail,
   readTenantProfile,
@@ -34,6 +36,7 @@ import type {
   PrintBonType,
   PrintCopyLabel,
   PrintJobStatus,
+  PrinterCondition,
 } from '@fluvo/schemas';
 import { randomUUID } from 'node:crypto';
 import { createModuleRegistry } from '../../src/modules.js';
@@ -253,6 +256,38 @@ export async function printJobStates(
   });
 }
 
+// Fuehrt eine Bestellung ueber die echten Kern-Befehle in einen Endzustand: Storno oder Uebergabe (Abholung/Mitnahme).
+// Ohne Zustellung an die Module: Ihre Druckauftraege bleiben, wie sie sind.
+export async function endOrder(
+  restaurant: PrintingRestaurant,
+  orderId: string,
+  end: 'cancelled' | 'handed_over',
+  at: Date,
+): Promise<void> {
+  const deps = { now: () => at, newId: () => randomUUID() };
+  const ended = await withTenant(restaurant.tenantId, async (tx) => {
+    if (end === 'handed_over') {
+      return advanceOrder(
+        tx,
+        { order_id: orderId, role: 'annahme', actor: STAFF, to: 'handed_over' },
+        deps,
+      );
+    }
+    return cancelOrder(
+      tx,
+      {
+        order_id: orderId,
+        role: 'annahme',
+        actor: STAFF,
+        reason: 'kunde_abgesagt',
+        idempotency_key: `cancel-${randomUUID()}`,
+      },
+      deps,
+    );
+  });
+  if (!ended.ok) throw new Error(`ending the order failed: ${ended.error}`);
+}
+
 // Die Registry des Servers mit einem Pruef-Modul dahinter, das jedes zugestellte Ereignis der Art `type` (Vorgabe
 // `order.created`) festhaelt — so laesst sich genau dieses Ereignis spaeter ein zweites Mal zustellen.
 export function serverRegistryWithProbe(
@@ -344,6 +379,90 @@ export async function currentReceiptBytes(
           ? { ...common, bon_type: 'initial' }
           : { ...common, bon_type: 'reprint', reprint },
       ),
+    );
+  });
+}
+
+// Lebenszeichen und gemeldeter Zustand eines Druckers (Migration 0051). Zeiten als ISO-Text in UTC.
+export interface PrinterHealthRow {
+  readonly last_seen_at: string | null;
+  readonly printer_condition: string | null;
+  readonly printer_condition_at: string | null;
+}
+
+function isoOrNull(value: string | null): string | null {
+  return value === null ? null : new Date(value).toISOString();
+}
+
+// Gelesen als `fluvo_app` unter dem Tenant (RLS greift); `undefined`, wenn der Tenant den Drucker nicht sieht.
+export async function printerHealthOf(
+  reader: DbClient,
+  tenantId: string,
+  deviceId: string,
+): Promise<PrinterHealthRow | undefined> {
+  return runAsTenant(reader, tenantId, async () => {
+    const res = await reader.query<PrinterHealthRow>(
+      `select to_json(last_seen_at) #>> '{}' as last_seen_at,
+              printer_condition,
+              to_json(printer_condition_at) #>> '{}' as printer_condition_at
+         from devices where id = $1`,
+      [deviceId],
+    );
+    const row = res.rows[0];
+    return row === undefined
+      ? undefined
+      : {
+          last_seen_at: isoOrNull(row.last_seen_at),
+          printer_condition: row.printer_condition,
+          printer_condition_at: isoOrNull(row.printer_condition_at),
+        };
+  });
+}
+
+// Wann der Drucker seinen Zustand zuletzt gemeldet hat (Migration 0051), als ISO-Text; `undefined`, wenn der Tenant den
+// Drucker nicht sieht. Gelesen als `fluvo_app` unter dem Tenant.
+export async function conditionReportedAtOf(
+  reader: DbClient,
+  tenantId: string,
+  deviceId: string,
+): Promise<string | null | undefined> {
+  return runAsTenant(reader, tenantId, async () => {
+    const res = await reader.query<{ reported_at: string | null }>(
+      `select to_json(printer_condition_reported_at) #>> '{}' as reported_at
+         from devices where id = $1`,
+      [deviceId],
+    );
+    const row = res.rows[0];
+    return row === undefined ? undefined : isoOrNull(row.reported_at);
+  });
+}
+
+// Setzt Lebenszeichen und Zustand eines Druckers so, wie ihn seine letzte Abfrage hinterlassen haette, als Eigentuemer
+// unter dem Tenant (RLS bleibt aktiv). Ohne Angabe wurde ein Zustand mit dem letzten Lebenszeichen gemeldet.
+export async function setPrinterHealth(
+  migrator: DbClient,
+  tenantId: string,
+  deviceId: string,
+  health: {
+    readonly lastSeenAt: Date | null;
+    readonly condition: PrinterCondition | null;
+    readonly conditionAt: Date | null;
+    readonly conditionReportedAt?: Date | null;
+  },
+): Promise<void> {
+  const reportedAt =
+    health.conditionReportedAt !== undefined
+      ? health.conditionReportedAt
+      : health.condition === null
+        ? null
+        : (health.lastSeenAt ?? health.conditionAt);
+  await runAsTenant(migrator, tenantId, async () => {
+    await migrator.query(
+      `update devices
+          set last_seen_at = $1, printer_condition = $2, printer_condition_at = $3,
+              printer_condition_reported_at = $4
+        where id = $5`,
+      [health.lastSeenAt, health.condition, health.conditionAt, reportedAt, deviceId],
     );
   });
 }

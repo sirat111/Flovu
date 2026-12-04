@@ -67,6 +67,8 @@ const app = buildApp({
   dispatch: { intervalMs: 1_000 },
   // Loeschfrist-Durchsicht (ADR 0066 Abschnitt 6): eine Minute nach dem Start, danach taeglich.
   retention: { initialDelayMs: 60_000, intervalMs: 24 * 60 * 60 * 1_000 },
+  // Waechter-Takt des Drucks (ADR 0060): alle halbe Minute; ein Bon wartet ab zwei Minuten auf eine Meldung.
+  printWatch: { initialDelayMs: 30_000, intervalMs: 30_000 },
   // Fehler-Meldeweg (ADR 0060): „nur Protokoll“ ohne Einstellung, sonst Protokoll plus Nachricht an den Waechter.
   appVersion: {
     current: errorReportConfig.version,

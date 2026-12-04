@@ -632,7 +632,7 @@ describe('Detail-Blatt: Stand der Bestellung', () => {
     expect(stages).toHaveLength(3);
     expect(stages[0]).toContain('Eingegangen');
     expect(stages[0]).toMatch(/18:05\s*·\s*Von Hand/);
-    // Der Eingang legt Bestellungen von Hand quittiert an; einen Druck gibt es noch nicht.
+    // Der Eingang legt Bestellungen von Hand quittiert an; ohne Druckzustand behauptet die Stufe keinen Druck.
     expect(stages[1]).toContain('Quittiert');
     expect(stages[1]).not.toMatch(/Bon gedruckt/);
     expect(stages[2]).toContain('Geliefert');

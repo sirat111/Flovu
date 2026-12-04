@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useId, useRef, type RefObject } from 'react';
+import type { PrintingStatusResponse } from '@fluvo/schemas';
 import type { OrderReprintApi } from '../api/order-reprint';
+import type { OrderPrintCopiesApi } from '../api/printing';
 import type { TodaySheetApi } from '../api/orders';
 import type { Wait } from '../api/repeat-wait';
 import type { ConnectionStatus } from '../connectivity/connectivity';
@@ -7,6 +9,7 @@ import { keepFocusInside } from '../focus-trap';
 import { DetailBreakdown, DetailStatus, SheetError } from '../orders/detail-content';
 import { failureTitle } from '../orders/OverviewNotes';
 import { HistoryList } from './HistoryList';
+import { SheetPrintSaidRegion } from '../printing/print-said';
 import { PrintSection } from './PrintSection';
 import type { ReprintKeys } from './reprint-keys';
 import { ENDED_HINT, isOpen, type DetailState, type HistoryState } from './sheet-state';
@@ -45,6 +48,10 @@ export interface TodaySheetProps {
   readonly reprintWait?: Wait | undefined;
   // Behaltene Nachdruck-Schlüssel der Seite: überstehen Schließen und erneutes Öffnen des Blatts.
   readonly reprintKeys?: ReprintKeys | undefined;
+  // Zustand je Bon-Exemplar; ohne sie nennt der Abschnitt „Ausdrucken“ keinen Druckstand.
+  readonly printingApi?: OrderPrintCopiesApi | undefined;
+  // Letzter Druckzustand der Seite; ein neuer `checked_at` lädt die Exemplare neu.
+  readonly printStatus?: PrintingStatusResponse | null | undefined;
 }
 
 export function TodaySheet({
@@ -59,6 +66,8 @@ export function TodaySheet({
   reprintApi,
   reprintWait,
   reprintKeys,
+  printingApi,
+  printStatus,
 }: TodaySheetProps) {
   const titleId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -159,12 +168,16 @@ export function TodaySheet({
             api={reprintApi}
             wait={reprintWait}
             keys={reprintKeys}
+            timezone={timezone}
+            copiesApi={printingApi}
+            printStatus={printStatus}
             onSessionExpired={reportExpired}
             onGone={reprintGone}
             // Inzwischen storniert: still neu laden, der Abschnitt mit dem Fokus bleibt stehen und sperrt danach.
             onCancelled={reloadQuietly}
           />
         ) : null}
+        <SheetPrintSaidRegion />
         {/* Status-Region von Anfang an im Baum (leer); manche Vorleser sagen eine erst mit dem Text
             eingefügte Region nicht an. */}
         <div role="status">

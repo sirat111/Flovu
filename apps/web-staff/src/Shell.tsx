@@ -11,6 +11,7 @@ import { flushSync } from 'react-dom';
 import type { OrderType, SessionInfo } from '@fluvo/schemas';
 import type { NewOrderApi } from './api/new-order';
 import type { OrderReprintApi } from './api/order-reprint';
+import type { PrintingApi } from './api/printing';
 import type {
   DayOrdersApi,
   DaySearchApi,
@@ -31,6 +32,7 @@ import {
   useOutageAnnouncement,
 } from './connectivity/use-outage-announcement';
 import { BrandButton, NoteIcon, OfflineIcon, PlusIcon } from './icons';
+import { ShellPrintAlert, useShellPrinting } from './printing/use-shell-printing';
 import { NavBar } from './NavBar';
 import { ORDER_TYPE_LABEL, formatBusinessDay, formatClock } from './orders/format';
 import { urlWithOrderAt } from './orders/order-url';
@@ -260,6 +262,8 @@ export interface ShellProps {
   readonly orderAmendApi?: OrderAmendApi;
   // Nachdruck eines Bon-Exemplars im Blatt auf „Heute“; ohne sie zeigt das Blatt keinen Abschnitt „Ausdrucken“.
   readonly orderReprintApi?: OrderReprintApi;
+  // Druckzustand für Übersicht, „Heute“ und die Bestätigung nach dem Anlegen; ohne sie steht nichts zum Druck da.
+  readonly printingApi?: PrintingApi | undefined;
   // Offene Eingaben des Tablets; die App hält sie, damit sie Personenwechsel und neue Anmeldung
   // überstehen.
   readonly drafts: DraftsStore;
@@ -288,6 +292,17 @@ export interface ShellProps {
 
 const NO_AREA_CHOICE = () => undefined;
 
+// Kleiner Status im Kopf, in jeder Ansicht; den Grund nennen die Seiten selbst.
+function OfflineStatus({ connection }: { readonly connection: ConnectionStatus }) {
+  if (!isOffline(connection)) return null;
+  return (
+    <span className="top__status">
+      <OfflineIcon />
+      {connection === 'degraded' ? 'Störung' : 'Offline'}
+    </span>
+  );
+}
+
 // Das Lese-Blatt auf „Heute“ braucht vom Übersichts-API nur das Detail.
 function useTodaySheetApi(
   ordersApi: OrdersApi,
@@ -314,6 +329,7 @@ export function Shell({
   newOrderApi,
   orderAmendApi,
   orderReprintApi,
+  printingApi,
   drafts,
   connection = 'online',
   outageMarks = NO_OUTAGE_MARKS,
@@ -327,13 +343,7 @@ export function Shell({
   onOpenListLoaded,
   snapshotNotSaved = false,
 }: ShellProps) {
-  // Kleiner Status im Kopf, in jeder Ansicht; den Grund nennen die Seiten selbst.
-  const offlineStatus = isOffline(connection) ? (
-    <span className="top__status">
-      <OfflineIcon />
-      {connection === 'degraded' ? 'Störung' : 'Offline'}
-    </span>
-  ) : null;
+  const offlineStatus = <OfflineStatus connection={connection} />;
   // Sichtbar ist der aktive Entwurf; daneben stehen die anderen offenen Eingaben im Kopf.
   const {
     active: draft,
@@ -626,6 +636,7 @@ export function Shell({
   );
 
   const todaySheetApi = useTodaySheetApi(ordersApi, orderHistoryApi);
+  const printing = useShellPrinting(printingApi, connection, view, sessionExpiredWhileShown);
 
   useEffect(() => {
     // Bleibt die Ansicht gleich (etwa der Verlaufseintrag eines Blatts auf „Neue Bestellung“), gibt es
@@ -825,84 +836,92 @@ export function Shell({
       <p role="status" className="visually-hidden shell__sr">
         {spoken === null ? null : <span key={spoken.key}>{spoken.text}</span>}
       </p>
-      {view === 'new' ? (
-        <main className="new-order">
-          <NewOrderPage
-            api={newOrderApi}
-            draft={draft}
-            onDraftChange={replaceDraft}
-            onBeginSend={beginSend}
-            onSessionExpired={sessionExpiredWhileShown}
-            onDraftUpdate={updateDraft}
-            // An die Stelle der eben angelegten tritt eine frische Eingabe mit ihrer Bestellart; die
-            // anderen offenen Eingaben bleiben.
-            onNewOrder={() => replaceWithNew(draft.id, draft.orderType)}
-            // Eine angelegte Eingabe schließt der Wechsel der Ansicht (`enter`).
-            onShowOverview={() => show('orders')}
-            onDiscard={discard}
-            onCoverChange={setCovered}
-            focusNotice={focusNotice}
-            onNoticeFocused={noticeFocused}
-            connection={connection}
-            timezone={session.timezone}
-            openDuringOutage={outageMarks.has(draft.id)}
-            headingRef={activeHeadingRef}
-            searchFieldRef={searchFieldRef}
-          />
-        </main>
-      ) : view === 'today' ? (
-        <main className="day">
-          <TodayView
-            api={dayOrdersApi}
-            searchApi={daySearchApi}
-            sheetApi={todaySheetApi}
-            reprintApi={orderReprintApi}
-            onCoverChange={setCovered}
-            onEditInOverview={editInOverview}
-            timezone={session.timezone}
-            onSessionExpired={onSessionExpired}
-            headingRef={activeHeadingRef}
-            connection={connection}
-          />
-        </main>
-      ) : (
-        <main ref={overviewRef} className="overview">
-          <h1 ref={activeHeadingRef} tabIndex={-1} className="visually-hidden">
-            Offene Bestellungen
-          </h1>
-          <ConnectionNotes
-            connection={connection}
-            reconnected={reconnected}
-            inert={covered}
-            onRecovered={() => {
-              onRecovered?.();
-              speak(RECOVERED_SAID);
-              // Der Knopf verschwindet: Fokus auf ein sichtbares Ziel, das bleibt.
-              focusOverviewTarget();
-            }}
-            onFocusLost={focusOverviewTarget}
-          />
-          {/* Bei Ausfall steht nur die Papier-Meldung: dann ist das Sichern ohnehin kein Thema mehr. */}
-          {snapshotNotSaved && !isOffline(connection) ? (
-            <SnapshotNotSavedNote inert={covered} />
-          ) : null}
-          <OrdersView
-            api={ordersApi}
-            timezone={session.timezone}
-            businessDay={session.business_day}
-            onSessionExpired={onSessionExpired}
-            onCoverChange={setCovered}
-            onShowToday={() => show('today')}
-            connection={connection}
-            headingRef={activeHeadingRef}
-            onShowAreaChoice={onShowAreaChoice}
-            {...(onOpenListLoaded === undefined ? {} : { onOpenListLoaded })}
-            {...(orderAmendApi === undefined
-              ? {}
-              : { amend: { orders: orderAmendApi, ordering: newOrderApi } })}
-          />
-        </main>
-      )}
+      {/* Nie inert; mit offenem Blatt sagt das Blatt die Störung an, damit sie trotz `aria-modal` zu hören ist. */}
+      <ShellPrintAlert printing={printing} timezone={session.timezone}>
+        {view === 'new' ? (
+          <main className="new-order">
+            <NewOrderPage
+              api={newOrderApi}
+              draft={draft}
+              onDraftChange={replaceDraft}
+              onBeginSend={beginSend}
+              onSessionExpired={sessionExpiredWhileShown}
+              onDraftUpdate={updateDraft}
+              // An die Stelle der eben angelegten tritt eine frische Eingabe mit ihrer Bestellart; die
+              // anderen offenen Eingaben bleiben.
+              onNewOrder={() => replaceWithNew(draft.id, draft.orderType)}
+              // Eine angelegte Eingabe schließt der Wechsel der Ansicht (`enter`).
+              onShowOverview={() => show('orders')}
+              onDiscard={discard}
+              onCoverChange={setCovered}
+              focusNotice={focusNotice}
+              onNoticeFocused={noticeFocused}
+              connection={connection}
+              timezone={session.timezone}
+              openDuringOutage={outageMarks.has(draft.id)}
+              headingRef={activeHeadingRef}
+              searchFieldRef={searchFieldRef}
+              printingApi={printingApi}
+            />
+          </main>
+        ) : view === 'today' ? (
+          <main className="day">
+            <TodayView
+              api={dayOrdersApi}
+              searchApi={daySearchApi}
+              sheetApi={todaySheetApi}
+              reprintApi={orderReprintApi}
+              printingApi={printingApi}
+              printStatus={printing.view}
+              onCoverChange={setCovered}
+              onEditInOverview={editInOverview}
+              timezone={session.timezone}
+              onSessionExpired={onSessionExpired}
+              headingRef={activeHeadingRef}
+              connection={connection}
+            />
+          </main>
+        ) : (
+          <main ref={overviewRef} className="overview">
+            <h1 ref={activeHeadingRef} tabIndex={-1} className="visually-hidden">
+              Offene Bestellungen
+            </h1>
+            <ConnectionNotes
+              connection={connection}
+              reconnected={reconnected}
+              inert={covered}
+              onRecovered={() => {
+                onRecovered?.();
+                speak(RECOVERED_SAID);
+                // Der Knopf verschwindet: Fokus auf ein sichtbares Ziel, das bleibt.
+                focusOverviewTarget();
+              }}
+              onFocusLost={focusOverviewTarget}
+            />
+            {/* Bei Ausfall steht nur die Papier-Meldung: dann ist das Sichern ohnehin kein Thema mehr. */}
+            {snapshotNotSaved && !isOffline(connection) ? (
+              <SnapshotNotSavedNote inert={covered} />
+            ) : null}
+            <OrdersView
+              api={ordersApi}
+              timezone={session.timezone}
+              businessDay={session.business_day}
+              onSessionExpired={onSessionExpired}
+              onCoverChange={setCovered}
+              onShowToday={() => show('today')}
+              connection={connection}
+              headingRef={activeHeadingRef}
+              onShowAreaChoice={onShowAreaChoice}
+              printingApi={printingApi}
+              printStatus={printing.view}
+              {...(onOpenListLoaded === undefined ? {} : { onOpenListLoaded })}
+              {...(orderAmendApi === undefined
+                ? {}
+                : { amend: { orders: orderAmendApi, ordering: newOrderApi } })}
+            />
+          </main>
+        )}
+      </ShellPrintAlert>
       {keyboardOpen ? null : (
         <NavBar
           current={view === 'new' ? null : view}

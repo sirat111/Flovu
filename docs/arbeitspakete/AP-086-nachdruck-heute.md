@@ -55,7 +55,7 @@ Auf „Heute“ bekommt eine Bestellung im Detailblatt einen sichtbaren Knopf zu
    - **S2** Ereignis `order.reprinted`, Kern-Befehl für den Nachdruck, Modul legt den Auftrag an (`schemas`, `core`, `modules/printing`).
    - **S3** Route `POST /orders/:id/reprint` (`apps/api`).
    - **S4** Knöpfe im Detailblatt von „Heute“ (`apps/web-staff`).
-   - **S5** Druckzustand und Störungsanzeige in „Heute“ — deckt sich mit AP-087 S7, Zuordnung offen.
+   - **S5** Druckzustand und Störungsanzeige in „Heute“ — gebaut als AP-087 Scheibe A, von Sirat am 2026-12-02 bestätigt.
    - **S6** Nachdruck im Verlauf mit Person — berührt Q10, braucht `architect` und Sirats Entscheidung.
    - **S7** Probe am echten Star TSP143IV.
    - Keine Migration erwartet; `database-reviewer` bestätigt das in S2.
@@ -92,7 +92,7 @@ Auf „Heute“ bekommt eine Bestellung im Detailblatt einen sichtbaren Knopf zu
 
 **Offen, Entscheidung Sirat (noch nicht vorgelegt):**
 
-1. (aus S2, 2026-11-23) Soll ein Storno noch nicht gedruckte Bons zurückziehen? Heute zieht ein Storno einen schon wartenden Auftrag nicht zurück; betrifft auch den Erstdruck (Lesart F5 der Bon-Inhalte). Vorschlag: ja, als eigenes Stück in AP-087.
+1. (aus S2, 2026-11-23) Soll ein Storno noch nicht gedruckte Bons zurückziehen? Heute zieht ein Storno einen schon wartenden Auftrag nicht zurück; betrifft auch den Erstdruck (Lesart F5 der Bon-Inhalte). Vorschlag: ja, als eigenes Stück in AP-087. **Beantwortet 2026-12-02:** ja, als AP-087 Scheibe B (Storno zieht wartende Bons zurück; schon geholte nicht).
 2. (aus S4, 2026-11-26) Soll der in der App nach einem unklaren Ausgang gemerkte Tipp (Schlüssel je Bestellung und Exemplar) nach wenigen Minuten ablaufen? Heute läuft er nie ab; ein später bewusst gewollter Nachdruck kann dadurch einmal ohne Bon bleiben. Vorschlag: ja.
 
 ## Ergebnis

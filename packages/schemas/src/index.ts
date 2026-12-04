@@ -1043,7 +1043,10 @@ export {
   CloudPrntFetchQuerySchema,
   CloudPrntConfirmQuerySchema,
   CloudPrntDeviceIdSchema,
+  CloudPrntPollBodySchema,
 } from './cloudprnt.js';
+// Zustand eines Druckers aus seiner Abfrage (ADR 0058)
+export { PrinterConditionSchema, type PrinterCondition } from './printer-status.js';
 export {
   RegisterDeviceInputSchema,
   type RegisterDeviceInput,
@@ -1243,6 +1246,23 @@ export {
   RequestReprintResponseSchema,
   type RequestReprintResponse,
 } from './http/request-reprint.js';
+// HTTP-Grenze: Druckzustand fuer Annahme und Inhaber
+export {
+  PrinterFaultCauseSchema,
+  type PrinterFaultCause,
+  PrinterStateSchema,
+  type PrinterState,
+  WaitingPrintJobSchema,
+  type WaitingPrintJob,
+  PrintingStatusResponseSchema,
+  type PrintingStatusResponse,
+  NotPrintedReasonSchema,
+  type NotPrintedReason,
+  PrintCopyStateSchema,
+  type PrintCopyState,
+  OrderPrintCopiesResponseSchema,
+  type OrderPrintCopiesResponse,
+} from './http/printing-status.js';
 
 // HTTP-Grenze: Lesewege der Anmelde-Oberflaeche (Personen je Geraet, „wer ist angemeldet")
 export {
@@ -1582,6 +1602,12 @@ export {
   CLIENT_ERROR_KINDS,
   ServerErrorKindSchema,
   type ServerErrorKind,
+  PRINT_JOB_WAITING_TYPES,
+  PrintJobWaitingTypeSchema,
+  type PrintJobWaitingType,
+  PRINT_WATCH_FAILURE_TYPES,
+  PrintWatchFailureTypeSchema,
+  type PrintWatchFailureType,
   ClientErrorKindSchema,
   type ClientErrorKind,
   ErrorKindSchema,

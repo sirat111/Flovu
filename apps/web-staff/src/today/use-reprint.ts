@@ -9,7 +9,7 @@ import {
   PRINT_RATE_LIMITED_TEXT,
   PRINT_UNCLEAR_TEXT,
   REFUSAL_TEXT,
-  REQUESTED_HINT,
+  requestedHint,
 } from './print-texts';
 import { useReprintKeys, type ReprintKeys } from './reprint-keys';
 
@@ -47,6 +47,10 @@ export interface UseReprintOptions {
   readonly onCancelled: () => void;
   // Behaltene Schlüssel über dem Blatt; ohne Angabe nur für die Lebenszeit des Abschnitts.
   readonly keys?: ReprintKeys | undefined;
+  // Hinweis nach dem Anfordern, nach dem Druckerzustand der Seite; ohne Angabe der Satz ohne bekannten Druckerzustand.
+  readonly requestedHint?: string | undefined;
+  // Dieses Exemplar ist angefordert: der Abschnitt lädt den Zustand der Exemplare neu.
+  readonly onRequested?: ((copy: PrintCopyLabel) => void) | undefined;
 }
 
 type Copies = Readonly<Record<PrintCopyLabel, CopyState>>;
@@ -61,8 +65,8 @@ const KEEPS_KEY: readonly ReprintOutcome['status'][] = [
   'session_expired',
 ];
 
-function requestedText(copy: PrintCopyLabel): string {
-  return `${COPY_TEXT[copy].label} angefordert. ${REQUESTED_HINT}`;
+function requestedText(copy: PrintCopyLabel, hint: string): string {
+  return `${COPY_TEXT[copy].label} angefordert. ${hint}`;
 }
 
 // Text einer Antwort, die das Exemplar nicht angefordert hat.
@@ -138,7 +142,7 @@ export function useReprint(options: UseReprintOptions) {
       if (signal.aborted) return;
 
       sendingRef.current = new Set([...sendingRef.current].filter((c) => c !== copy));
-      const { onSessionExpired, onGone, onCancelled } = optionsRef.current;
+      const { onSessionExpired, onGone, onCancelled, onRequested } = optionsRef.current;
       if (outcome.status === 'not_found') {
         onGone();
         return;
@@ -150,7 +154,8 @@ export function useReprint(options: UseReprintOptions) {
       }
       if (outcome.status === 'requested') {
         setCopy(copy, { kind: 'requested' });
-        announce(requestedText(copy));
+        announce(requestedText(copy, optionsRef.current.requestedHint ?? requestedHint(null)));
+        onRequested?.(copy);
         return;
       }
       const text = failureText(outcome);

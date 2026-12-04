@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState, type RefObject } from 'react';
 import type { OpenOrdersResponse } from '@fluvo/schemas';
-import type { NewOrderApi } from '../api/new-order';
-import type { OrderAmendApi, OrdersApi } from '../api/orders';
-import { AmendPage } from '../amend/AmendPage';
+import type { OrdersApi } from '../api/orders';
+import type { OrderPrintCopiesApi } from '../api/printing';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
 import {
   firstLoadFailureView,
@@ -12,16 +11,16 @@ import {
   useReloadOnReturn,
   type ReloadStamp,
 } from '../connectivity/page-reload';
-import { AddressSheet } from './AddressSheet';
-import { CancelSheet } from './CancelSheet';
-import { ConfirmAdvanceDialog } from './ConfirmAdvanceDialog';
+import { PrintStatusNotes, printNoteButtonsIn } from '../printing/PrintStatusNotes';
+import { useHoldPrintSaid } from '../printing/print-said';
+import { knownPrintStatus, type PrintStatusView } from '../printing/use-print-status';
 import { ackFailureOverList } from './needs-ack';
-import { NoteSheet } from './NoteSheet';
 import { cannotShowText } from './cannot-show-text';
 import { NowBar } from './NowBar';
 import { useServerClock } from './order-clock';
 import { OrderColumns } from './OrderColumns';
 import { OrderDetailSheet, type SheetLayer } from './OrderDetailSheet';
+import { OrderLayers, type OrdersViewAmend } from './OrderLayers';
 import {
   DoneFoot,
   LoadFailure,
@@ -34,7 +33,6 @@ import {
   sheetAckNotice,
   type LoadFailureKind,
 } from './OverviewNotes';
-import { TimeSheet } from './TimeSheet';
 import { Toast } from './Toast';
 import type { ListPhase } from './use-command-focus';
 import { useWorkHold } from '../pwa/work-holds';
@@ -187,14 +185,15 @@ interface Selected {
 
 const NO_AREA_CHOICE = () => undefined;
 
-export interface OrdersViewAmend {
-  readonly orders: OrderAmendApi;
-  // Karte, Orte und Vorschau: dieselben Lesewege wie auf „Neue Bestellung“.
-  readonly ordering: NewOrderApi;
-  // Tipp-Pausen; hereingereicht, damit Tests ohne echte Wartezeit prüfen.
-  readonly previewDelayMs?: number;
-  readonly searchDelayMs?: number;
+// Der Knopf der Zeile dieser Bestellung; über `dataset` statt Selektor, damit keine ID maskiert werden muss.
+function rowButtonIn(root: HTMLElement | null, orderId: string): HTMLElement | undefined {
+  if (root === null) return undefined;
+  return [...root.querySelectorAll<HTMLElement>('button[data-open-id]')].find(
+    (button) => button.dataset['openId'] === orderId,
+  );
 }
+
+export type { OrdersViewAmend } from './OrderLayers';
 
 export interface OrdersViewProps {
   readonly api: OrdersApi;
@@ -216,6 +215,10 @@ export interface OrdersViewProps {
   // Die offene Liste wurde geladen. Die App frischt daraufhin den Stand für den Ausfall auf; die Seite wartet nicht
   // darauf.
   readonly onOpenListLoaded?: () => void;
+  // Stand je Bon-Exemplar für das Detailblatt; ohne Angabe nennt das Blatt keinen Druckstand.
+  readonly printingApi?: OrderPrintCopiesApi | undefined;
+  // Druckzustand der Hülle (eine Abfrage für alle Seiten): Hinweis oben; ohne Angabe steht keiner da.
+  readonly printStatus?: PrintStatusView | undefined;
 }
 
 export function OrdersView({
@@ -230,6 +233,8 @@ export function OrdersView({
   amend,
   onShowAreaChoice = NO_AREA_CHOICE,
   onOpenListLoaded,
+  printingApi,
+  printStatus: printView,
 }: OrdersViewProps) {
   const changes = useOutageChanges(connection);
   const [state, dispatch] = useReducer(reducer, stampOf(changes), (stamp): ViewState => ({
@@ -260,6 +265,9 @@ export function OrdersView({
     expiredRef.current = true;
     onExpiredRef.current();
   }, []);
+  const printStatus = printView?.status ?? null;
+  // Blatt und Ebenen bekommen bei unbekanntem Stand keinen alten (wie auf „Heute“).
+  const knownStatus = knownPrintStatus(printView);
   const errorHeadingRef = useRef<HTMLHeadingElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const reloadButtonRef = useRef<HTMLButtonElement>(null);
@@ -279,6 +287,8 @@ export function OrdersView({
   const clearOnPopRef = useRef(false);
   const closeLayerRef = useRef<() => void>(() => undefined);
   const triggerRef = useRef<HTMLElement | null>(null);
+  // Bestellung des Blatts und, wenn „Ansehen“ es öffnete, dessen Stelle unter den Hinweisen.
+  const returnRef = useRef<{ readonly orderId: string; readonly noteIndex: number } | null>(null);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -412,6 +422,10 @@ export function OrdersView({
 
   const openOrder = (id: string, orderNumber: string, trigger: HTMLElement) => {
     triggerRef.current = trigger;
+    returnRef.current = {
+      orderId: id,
+      noteIndex: printNoteButtonsIn(contentRef.current).indexOf(trigger),
+    };
     window.history.pushState(orderEntry(id), '', urlWithOrder(id));
     pushedRef.current = true;
     setSelected({ id, orderNumber });
@@ -434,17 +448,27 @@ export function OrdersView({
     }
   };
 
-  // Nach dem Schließen den Fokus an die Zeile zurückgeben, die das Blatt geöffnet hat.
+  // Nach dem Schließen den Fokus an den Knopf zurückgeben, der das Blatt geöffnet hat. Ist er inzwischen weg (der Bon
+  // ist gedruckt, die Bestellung erledigt): nach „Ansehen“ auf das nächste andere „Ansehen“, sonst auf die Zeile der
+  // Bestellung, sonst auf die Hauptüberschrift — nie ins Leere.
   const sheetOpen = selected !== null;
   const wasOpenRef = useRef(sheetOpen);
   useEffect(() => {
     if (wasOpenRef.current && !sheetOpen) {
       const trigger = triggerRef.current;
+      const back = returnRef.current;
       if (trigger !== null && trigger.isConnected) trigger.focus();
+      else if (trigger !== null && back !== null) {
+        const notes = printNoteButtonsIn(contentRef.current);
+        const next =
+          back.noteIndex < 0 ? undefined : (notes[back.noteIndex] ?? notes[notes.length - 1]);
+        (next ?? rowButtonIn(contentRef.current, back.orderId) ?? headingRef?.current)?.focus();
+      }
       triggerRef.current = null;
+      returnRef.current = null;
     }
     wasOpenRef.current = sheetOpen;
-  }, [sheetOpen]);
+  }, [sheetOpen, headingRef]);
 
   // Erst nach dem Effekt „Blatt zu": schließen Blatt und Ebene zugleich, setzt der Befehl den Fokus
   // zuletzt (auf „Neu laden"), nicht der Auslöser des Blatts.
@@ -504,6 +528,8 @@ export function OrdersView({
   // Das Detailblatt allein liest nur und kommt nach einem Neuladen aus der Adresse wieder; jede Ebene darauf
   // (Rückfrage, Storno mit Freitext, Adresse nachtragen) liegt nur im Arbeitsspeicher.
   useWorkHold(layer !== null);
+  // Jede Ebene ist ein modaler Dialog über Liste und Blatt: Bis sie zu ist, hörte niemand eine Ansage zum Druck.
+  useHoldPrintSaid(layer !== null);
 
   const covered = sheetOpen || layer !== null;
   useEffect(() => {
@@ -572,6 +598,16 @@ export function OrdersView({
             </button>
           ) : null}
         </div>
+        {printView === undefined ? null : (
+          <PrintStatusNotes
+            status={printStatus}
+            unknownSince={printView.unknownSince}
+            timezone={timezone}
+            onOpen={openOrder}
+            fallbackFocusRef={headingRef}
+            page="orders"
+          />
+        )}
         {state.kind === 'loading' || failureView === 'loading' ? <LoadingState /> : null}
         {failure !== null ? (
           <div
@@ -656,91 +692,19 @@ export function OrdersView({
           lock={lock}
           connection={connection}
           blockedSaid={blockedSaid?.where === 'sheet' ? blockedSaid : null}
+          printingApi={printingApi}
+          printStatus={knownStatus}
         />
       ) : null}
-      {layer?.kind === 'end' ? (
-        <CancelSheet
-          kind={layer.endKind}
-          target={layer.target}
-          detail={layer.detail}
-          busy={layer.busy}
-          failure={layer.failure}
-          blockedReason={lock.blockedReason ?? null}
-          blockedSaid={blockedSaid?.where === 'layer' ? blockedSaid : null}
-          onBlockedTap={commands.sayIfBlocked}
-          onBack={commands.closeLayer}
-          onConfirm={commands.confirmEnd}
-        />
-      ) : null}
-      {layer?.kind === 'address' ? (
-        <AddressSheet
-          target={layer.target}
-          detail={layer.detail}
-          busy={layer.busy}
-          failure={layer.failure}
-          blockedReason={lock.blockedReason ?? null}
-          blockedSaid={blockedSaid?.where === 'layer' ? blockedSaid : null}
-          onBlockedTap={commands.sayIfBlocked}
-          onBack={commands.closeLayer}
-          onSave={commands.saveAddress}
-        />
-      ) : null}
-      {layer?.kind === 'note' ? (
-        <NoteSheet
-          target={layer.target}
-          detail={layer.detail}
-          busy={layer.busy}
-          failure={layer.failure}
-          blockedReason={lock.blockedReason ?? null}
-          blockedSaid={blockedSaid?.where === 'layer' ? blockedSaid : null}
-          onBlockedTap={commands.sayIfBlocked}
-          onBack={commands.closeLayer}
-          onSave={commands.saveNote}
-        />
-      ) : null}
-      {layer?.kind === 'time' && amend !== undefined ? (
-        <TimeSheet
-          api={amend.orders}
-          target={layer.target}
-          timezone={timezone}
-          busy={layer.busy}
-          failure={layer.failure}
-          blockedReason={lock.blockedReason ?? null}
-          blockedSaid={blockedSaid?.where === 'layer' ? blockedSaid : null}
-          onBlockedTap={commands.sayIfBlocked}
-          onBack={commands.closeLayer}
-          onSessionExpired={onSessionExpired}
-          onSave={commands.saveTime}
-        />
-      ) : null}
-      {layer?.kind === 'amend' && amend !== undefined ? (
-        <AmendPage
-          key={layer.target.id}
-          api={amend.ordering}
-          order={layer.detail}
-          timezone={timezone}
-          connection={connection}
-          blockedSaid={blockedSaid?.where === 'layer' ? blockedSaid : null}
-          onSessionExpired={onSessionExpired}
-          onSend={commands.sendAmend}
-          onLeave={commands.closeLayer}
-          onDone={() => commands.finishAmend(layer.target.orderNumber)}
-          onShowAreaChoice={onShowAreaChoice}
-          {...(amend.previewDelayMs === undefined ? {} : { previewDelayMs: amend.previewDelayMs })}
-          {...(amend.searchDelayMs === undefined ? {} : { searchDelayMs: amend.searchDelayMs })}
-        />
-      ) : null}
-      {layer?.kind === 'confirm' ? (
-        <ConfirmAdvanceDialog
-          target={layer.target}
-          busy={layer.busy}
-          failure={layer.failure}
-          blockedReason={lock.blockedReason ?? null}
-          blockedSaid={blockedSaid?.where === 'layer' ? blockedSaid : null}
-          onConfirm={commands.confirmAdvance}
-          onCancel={commands.closeLayer}
-        />
-      ) : null}
+      <OrderLayers
+        commands={commands}
+        amend={amend}
+        timezone={timezone}
+        connection={connection}
+        onSessionExpired={onSessionExpired}
+        onShowAreaChoice={onShowAreaChoice}
+        printer={knownStatus?.printer ?? null}
+      />
       <p className="visually-hidden" role="status">
         {nothingToday ? NO_ORDERS_TITLE : null}
       </p>

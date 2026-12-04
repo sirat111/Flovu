@@ -18,6 +18,15 @@ export const SERVER_ERROR_KINDS = [
   // Ein Druckauftrag liess sich beim Abholen nicht drucken und ist endgueltig `failed`; der Bon kommt nie. Der Grund
   // steht als fester Code in `error_type`, nie die Meldung des Renderns (sie kann Bon-Inhalt tragen).
   'server.print_job_unprintable',
+  // Ein Bon wartet zu lange auf den Drucker; die vermutliche Ursache steht in `error_type` (`PRINT_JOB_WAITING_TYPES`).
+  // Jeder Auftrag wird einmal gemeldet.
+  'server.print_job_waiting',
+  // Der Waechter-Takt des Drucks ist gescheitert, ganz oder fuer ein Restaurant, oder hat kein Restaurant gefunden
+  // (`PRINT_WATCH_FAILURE_TYPES`).
+  'server.print_watch_failed',
+  // Der Drucker hat einen abgeholten Bon als fehlgeschlagen bestaetigt; er ist endgueltig `failed`. `error_type` ist
+  // fest (`printer_reported_failure`), nie der Statuscode oder Text des Druckers.
+  'server.print_job_failed',
   // Warnungen des Tuerstehers (ADR 0061): Anfrage von einem fremden Socket, unlesbare Absender-Angabe.
   'server.proxy_rejected_socket',
   'server.proxy_unreadable_sender',
@@ -43,6 +52,24 @@ export const CLIENT_ERROR_KINDS = [
 
 export const ServerErrorKindSchema = z.enum(SERVER_ERROR_KINDS);
 export type ServerErrorKind = z.infer<typeof ServerErrorKindSchema>;
+// Ursache eines zu lange wartenden Bons, aus dem Zustand seines Druckers: `job_waiting` bei einem Drucker ohne Fehler,
+// `printer_revoked` wenn der Drucker inzwischen widerrufen ist.
+export const PRINT_JOB_WAITING_TYPES = [
+  'printer_silent',
+  'paper_out',
+  'cover_open',
+  'printer_fault',
+  'job_waiting',
+  'printer_revoked',
+] as const;
+export const PrintJobWaitingTypeSchema = z.enum(PRINT_JOB_WAITING_TYPES);
+export type PrintJobWaitingType = z.infer<typeof PrintJobWaitingTypeSchema>;
+
+// `no_tenants`: Der Rundblick fand kein Restaurant; dann bewacht der Takt nichts.
+export const PRINT_WATCH_FAILURE_TYPES = ['pass_failed', 'tenant_failed', 'no_tenants'] as const;
+export const PrintWatchFailureTypeSchema = z.enum(PRINT_WATCH_FAILURE_TYPES);
+export type PrintWatchFailureType = z.infer<typeof PrintWatchFailureTypeSchema>;
+
 export const ClientErrorKindSchema = z.enum(CLIENT_ERROR_KINDS);
 export type ClientErrorKind = z.infer<typeof ClientErrorKindSchema>;
 export const ErrorKindSchema = z.enum([...SERVER_ERROR_KINDS, ...CLIENT_ERROR_KINDS]);
@@ -165,6 +192,7 @@ export const CLIENT_API_ROUTES = [
   '/api/orders/:id/delivery-address',
   '/api/orders/:id/history',
   '/api/orders/:id/note',
+  '/api/orders/:id/print-copies',
   '/api/orders/:id/time',
   '/api/orders/outage-snapshot',
   '/api/orders/preview',
@@ -173,6 +201,7 @@ export const CLIENT_API_ROUTES = [
   '/api/owner-log/orders/:id',
   '/api/owner/retention',
   '/api/pickup-time',
+  '/api/printing/status',
   '/api/privacy/erase',
   '/api/privacy/search',
   '/api/session',
