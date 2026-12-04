@@ -309,6 +309,25 @@ describe('checkChainEnv', () => {
     expect(env.HOME).toBe('/erfunden/home');
   });
 
+  it('keeps the end-to-end port, so two runs can share one machine', () => {
+    const withPort = checkChainEnv(
+      {
+        ...parent,
+        FLOVU_E2E_PORT: '4199',
+        FLOVU_E2E_DATABASE: 'fluvo_pilot',
+        FLOVU_PORT: '4178',
+        FLOVU_E2E_PORTX: '1',
+      },
+      { port: 55001, credentials: CREDENTIALS, database: THROWAWAY_DATABASE },
+    );
+    expect(withPort.FLOVU_E2E_PORT).toBe('4199');
+    // Nur genau dieser Name kommt durch, kein anderer FLOVU_E2E_-Wert.
+    expect(withPort).not.toHaveProperty('FLOVU_E2E_DATABASE');
+    expect(withPort).not.toHaveProperty('FLOVU_PORT');
+    expect(withPort).not.toHaveProperty('FLOVU_E2E_PORTX');
+    expect(withPort.PGHOST).toBe('127.0.0.1');
+  });
+
   it('passes the reset guard of the database tests', () => {
     expect(checkResetTarget(env)).toEqual({ ok: true });
     expect(() => assertLocalTestDatabase(env)).not.toThrow();

@@ -56,6 +56,8 @@ export default defineConfig({
             'tools/osm-streets/**/*.test.ts',
             // Hilfen der Ende-zu-Ende-Konfiguration (Port-Auflösung), rein und ohne Netz.
             'tools/e2e/**/*.test.ts',
+            // Startprobe des Test-Browsers vor dem Ende-zu-Ende-Lauf, am Ersatz ohne echten Browser.
+            'tools/e2e/**/*.test.mjs',
             'tools/process-traces/**/*.test.mjs',
             'tools/doc-budget/**/*.test.mjs',
             // Gegenprobe der Größenbremse: lässt ESLint mit der echten Konfiguration laufen.

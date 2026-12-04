@@ -14,11 +14,21 @@ assertNoLegacyEnv(process.env);
 // (`pnpm test:e2e:throwaway`); dann startet Playwright Testdaten und Server ohne `--env-file`.
 // Ohne das Merkmal bleibt alles wie bisher: Start gegen die gemeinsame Datenbank mit `.env`.
 const fromEnvironment = process.env[ENV_SOURCE_FLAG] === ENV_SOURCE_FLAG_VALUE;
-const serveCommand = fromEnvironment ? 'pnpm serve:e2e:env' : 'pnpm serve:e2e';
+// Dieselben Schritte wie `pnpm serve:e2e` bzw. `serve:e2e:env`, aber der Server startet direkt aus der
+// Shell von Playwright, nicht als pnpm-Skript: pnpm startet jedes Skript in einer eigenen
+// Prozessgruppe. Unter Linux beendet Playwright am Ende nur seine Gruppe; ein Server hinter pnpm liefe
+// weiter, und Playwright wartete ohne Ende auf ihn. Testdaten und Build dürfen über pnpm laufen, sie
+// sind vor dem Serverstart fertig.
+const serverEnvFile = fromEnvironment ? '' : ' --env-file=.env';
+const serveCommand = [
+  'pnpm seed',
+  'pnpm --filter @fluvo/web-staff build',
+  `node${serverEnvFile} --import ./apps/api/demo/enable-ts.mjs apps/api/src/server.ts`,
+].join(' && ');
 
 // ADR 0035 D8: Playwright gegen den echten Server ohne TLS auf 127.0.0.1 (Chromium
 // behandelt Loopback als sicheren Kontext -> Secure-Cookie + Service Worker). Nur Chromium.
-// `webServer` setzt die Testdaten neu und startet die Betriebsschale ueber `pnpm serve:e2e`.
+// `webServer` setzt die Testdaten neu und startet die Betriebsschale (siehe serveCommand).
 // Port wählbar über FLOVU_E2E_PORT, damit der Lauf neben einem Vorführ-Server auf 4178 starten kann.
 const PORT = e2ePortFrom(process.env);
 const BASE_URL = `http://127.0.0.1:${PORT}`;
@@ -33,6 +43,9 @@ export default defineConfig({
   // Neuaufbau des Schemas). Darum genau ein Worker — die Dateien laufen nacheinander.
   workers: 1,
   forbidOnly: !!process.env.CI,
+  // Netz in der CI: Ein voller Lauf dauert dort rund 30 Minuten. Hängt er, endet er nach 40 Minuten
+  // rot, statt bis zur Grenze des Jobs Rechenzeit zu verbrauchen. Lokal ohne Grenze (0).
+  globalTimeout: process.env.CI ? 40 * 60_000 : 0,
   retries: 0,
   reporter: 'list',
   use: {

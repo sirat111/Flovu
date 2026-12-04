@@ -1,0 +1,75 @@
+# Ende-zu-Ende-Tests (Playwright mit axe) gegen den echten Server und eine echte Datenbank.
+#
+# Nicht in ci.yml: Die Fälle laufen nacheinander gegen eine geteilte Datenbank und kämen auf jeden Pull
+# Request obendrauf, und die Minuten im Gratis-Tarif sind knapp: Ein voller Lauf dauert rund eine halbe Stunde,
+# nächtlich verbrauchte er allein den Großteil des Kontingents. Deshalb
+#
+#   wöchentlich   auf main — fängt alles ab, was in der Woche ohne diesen Lauf gemergt wurde;
+#   Pull Request  nur, wenn er Paket-Fassungen, die Specs oder die Playwright-Einstellung ändert — so kommt
+#                 eine neue Playwright-Fassung (auch von Dependabot) nie ohne passenden Browser auf main;
+#   von Hand      jederzeit über Actions → E2E → Run workflow.
+#
+# Die Datenbank startet `pnpm test:e2e:throwaway` selbst (Image samt Digest aus docker-compose.yml,
+# Zugangsdaten frisch je Lauf), genau wie lokal in einem Arbeitsordner. Keine Geheimnisse nötig.
+# Actions sind auf Commit-SHA gepinnt (Kommentar = Release-Tag).
+name: E2E
+
+on:
+  schedule:
+    # Sonntag 02:17 UTC, nachts in Berlin; nicht zur vollen Stunde, da drängeln sich die Läufe bei GitHub.
+    - cron: '17 2 * * 0'
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - pnpm-lock.yaml
+      - '**/package.json'
+      - playwright.config.ts
+      - 'e2e/**'
+      - 'tools/e2e/**'
+      # Wovon der Lauf selbst abhängt: Wegwerf-Datenbank, ihr Docker-Aufruf, Image und Rollen.
+      - 'tools/throwaway-db/**'
+      - 'tools/image-check/**'
+      - docker-compose.yml
+      - 'docker/postgres/init/**'
+      - .github/workflows/e2e.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    # Ein voller Lauf dauert hier rund 30 Minuten, die Vorbereitung knapp 2. Playwright bricht selbst nach
+    # 40 Minuten ab (globalTimeout); diese Grenze fängt, was danach noch hängt, etwa das Beenden des Servers.
+    timeout-minutes: 50
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Liest die pnpm-Version aus `packageManager` in package.json.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Der Browser kommt aus der installierten Playwright-Fassung, nie aus einem Cache: So passen beide
+      # bei jedem Lauf zusammen. Nur die Headless-Fassung, die die Tests benutzen; --with-deps holt die
+      # Systembibliotheken, die Chromium unter Linux braucht.
+      - name: Install test browser
+        run: pnpm exec playwright install --with-deps --only-shell chromium
+
+      - name: End-to-end tests
+        run: pnpm test:e2e:throwaway

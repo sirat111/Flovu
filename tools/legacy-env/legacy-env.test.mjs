@@ -166,6 +166,7 @@ const ENTRIES = [
   'tools/server-check/cli.mjs',
   'tools/server-check/stack.mjs',
   'tools/throwaway-db/cli.mjs',
+  'tools/e2e/browser-check-cli.mjs',
 ];
 
 // Werkzeuge, die keine Einstellungen lesen, der TypeScript-Lader und das Umbenennungs-Skript, das
