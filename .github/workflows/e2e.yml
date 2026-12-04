@@ -53,6 +53,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       # Liest die pnpm-Version aus `packageManager` in package.json.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -71,5 +72,34 @@ jobs:
       - name: Install test browser
         run: pnpm exec playwright install --with-deps --only-shell chromium
 
-      - name: End-to-end tests
-        run: pnpm test:e2e:throwaway
+      # VORÜBERGEHEND: Probelauf für den Hänger, wird wieder entfernt.
+      - name: 'Probe A: alter Serverstart über pnpm'
+        continue-on-error: true
+        run: |
+          git show 9911ce0c:playwright.config.ts > playwright.config.ts
+          (sleep 200; echo '--- Prozesse nach 200 s ---'; ps -eo pid,ppid,pgid,etimes,args --forest | grep -E 'pnpm|node|sh -c' | grep -v grep | cut -c1-200) &
+          start=$(date +%s)
+          timeout 300 pnpm test:e2e:throwaway e2e/zurueck-blaetter.spec.ts; echo "exit=$? dauer=$(( $(date +%s)-start ))s"
+          git checkout playwright.config.ts
+          pkill -f 'apps/api/src/server.ts' || true
+          docker ps -aq --filter name=fluvo-throwaway | xargs -r docker rm -f
+          sleep 5
+
+      - name: 'Probe B: neuer Serverstart'
+        continue-on-error: true
+        run: |
+          start=$(date +%s)
+          timeout 600 pnpm test:e2e:throwaway e2e/zurueck-blaetter.spec.ts; echo "exit=$? dauer=$(( $(date +%s)-start ))s"
+          echo '--- Prozesse danach ---'; ps -eo pid,ppid,pgid,args --forest | grep -E 'pnpm|server.ts' | grep -v grep | cut -c1-200 || true
+
+      - name: 'Probe C: CI-rote Fälle einzeln, je dreimal'
+        continue-on-error: true
+        run: |
+          for spec in e2e/hoehe-tablet.spec.ts:479 e2e/zurueck-blaetter.spec.ts:226; do
+            for i in 1 2 3; do
+              echo "=== $spec Lauf $i"
+              timeout 600 pnpm test:e2e:throwaway "$spec" 2>&1 | grep -vE '^\[WebServer\]' | tail -40; echo "exit=${PIPESTATUS[0]}"
+            done
+          done
+          echo "=== e2e/hoehe-tablet.spec.ts ganze Datei"
+          timeout 900 pnpm test:e2e:throwaway e2e/hoehe-tablet.spec.ts 2>&1 | grep -vE '^\[WebServer\]' | tail -60; echo "exit=${PIPESTATUS[0]}"
