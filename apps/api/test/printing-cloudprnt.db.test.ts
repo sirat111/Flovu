@@ -212,7 +212,7 @@ describe('CloudPRNT: a printer polls, fetches and confirms the print jobs of its
       expect((await onlyJob(restaurant)).status).toBe('queued');
     });
 
-    it('answers 400 to a body that is not JSON and changes nothing', async () => {
+    it('answers as usual to a body that is not JSON and leaves the job as it was', async () => {
       const { restaurant, credentials, clock } = await setup('Abfrage kaputt');
       await placePrintedOrder(restaurant, 'takeaway', T0);
       const app = buildApp({ deps: clock.deps });
@@ -228,7 +228,9 @@ describe('CloudPRNT: a printer polls, fetches and confirms the print jobs of its
         payload: '{"status": "23 86',
       });
 
-      expect(res.statusCode).toBe(400);
+      // Kaputtes JSON heisst „Zustand unbekannt“: keine 400-Schleife am Drucker.
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual({ jobReady: true, mediaTypes: [STAR_MEDIA_TYPE] });
       expect((await onlyJob(restaurant)).status).toBe('queued');
     });
   });
@@ -705,6 +707,8 @@ describe('CloudPRNT: a printer polls, fetches and confirms the print jobs of its
           if (code === 'nochmal') return 'retry';
           return 'failed';
         },
+        // Dieser Drucker meldet keinen Zustand.
+        readPollStatus: () => ({ kind: 'absent' }),
         get encoded() {
           return encoded;
         },

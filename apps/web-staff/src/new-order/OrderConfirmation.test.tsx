@@ -319,10 +319,13 @@ describe('OrderConfirmation: Gesamtpreis von Hand und Abweichung bleiben', () =>
     expect(regionText()).toContain(normal(`Vorschau war ${formatCents(900)}`));
   });
 
-  it('nennt den Hinweis zum Bon-Druck weiter und lässt den Fokus auf der Überschrift', async () => {
+  // Anforderung geändert: Text richtet sich nach dem Druckerzustand. Ohne Druckzustand steht nur, wo die Bestellung
+  // steht.
+  it('nennt ohne Druckzustand, wo die Bestellung steht, und lässt den Fokus auf der Überschrift', async () => {
     await renderConfirmation(read(detailOf('pickup', { name: NAME })));
 
-    expect(regionText()).toContain('Bon-Druck ist noch nicht eingerichtet');
+    expect(regionText()).toContain('Bestellung steht in der Übersicht.');
+    expect(regionText()).not.toMatch(/Bon-Druck|Drucker/);
     expect(document.activeElement).toBe(
       screen.getByRole('heading', { name: 'Bestellung 0042 angelegt' }),
     );

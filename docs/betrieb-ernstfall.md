@@ -1,53 +1,136 @@
 # Ernstfall: fluvo auf einem neuen Server aus der Sicherung
 
-Für Sirat als Betreiber, wenn der Server verloren ist (Hardware, Hoster, Einbruch). Eine Reihenfolge zum Abarbeiten; jeder Befehl in PowerShell auf deinem Rechner. Grundlage: [ADR 0059](decisions/0059-pilot-betrieb-server-auslieferung-sicherung.md), [ADR 0062](decisions/0062-sicherung-zugang-ort-zeitplan.md), [Notfallplan](betrieb-notfallplan.md) Fall A und E. Geprüft wird der Weg ohne Server von `pnpm check:restore`.
+Für Sirat als Betreiber, wenn der Produktions-Server (`flovu-prod`, `app.flovu.de`) verloren ist (Hardware, Hoster, Einbruch), und für die Übung dieses Wegs auf einem Wegwerf-Server. Eine Reihenfolge zum Abarbeiten, am Ende ein [Übungs-Blatt](#übungs-blatt) mit Stoppuhr. Grundlage: [ADR 0059](decisions/0059-pilot-betrieb-server-auslieferung-sicherung.md), [ADR 0062](decisions/0062-sicherung-zugang-ort-zeitplan.md), [Notfallplan](betrieb-notfallplan.md) Fall A und E; die Server-Einrichtung folgt dem [Laufzettel des Live-Tags](betrieb-live-tag.md) (unten „Laufzettel“). Automatisch geprüft ist nur Schritt 5, das Zurückspielen samt Prüfung der Kopie (`pnpm check:restore`); die Schritte 4, 6 und 7 prüft erst die Übung.
+
+> **Noch nie geprobt.** Weder Übung noch Ernstfall sind bisher gelaufen. Der Laufzettel schätzt zwei bis vier Stunden für den Server; dein Zielwert ist 60 Minuten. Entschieden 2026-12-02: erst üben, dann über den Zielwert entscheiden.
+
+> **Bekannte Lücken** (lösen lassen sie sich nur mit Code: vorgeschlagenes Paket AP-191)
+> 1. **Klartext im Protokoll (Schritte 5 und 6.3).** Docker schreibt die Ausgabe jedes Containers ins Systemprotokoll des Servers (journald, 14 Tage), auch die von `decrypt` und `register-decrypt`: den geöffneten Datenbankabzug und die Löschliste. In der Übung verschwindet das mit dem Server. Im Ernstfall vor Schritt 5 mit Jarvis klären, wie das Protokoll danach bereinigt wird.
+> 2. **Kein Zertifikat vor dem Umstellen der Adresse (Schritte 6.4, 7, 8).** Der Türsteher nimmt nur Verbindungen für `app.flovu.de` mit passendem Zertifikat an, und ein echtes bekommt er erst, wenn die Adresse auf den neuen Server zeigt. Ohne Behelf endet Schritt 7 mit „nicht gesund“, in der Übung immer. Schritt 6.4 legt dafür ein Wegwerf-Zertifikat an — **ungeprobt; die Übung ist sein erster Test.**
+> 3. **Löschregister nach einem Einbruch (Schritt 6).** Das Register wird ohne Zeitgrenze geholt. Wer den Anlegen-Zugang hatte, konnte Einträge ablegen, die auf dem sauberen Stand echte Daten löschen würden. Nach einem Einbruch 6.2 und 6.3 erst nach Klärung mit Jarvis.
 
 **Alles selbst eingeben.** Schlüssel, Zugangsdaten, Daten und Protokollzeilen mit Kennungen gehen nie in eine Agenten-Sitzung. Jarvis hilft nur mit dem Ablauf. **Hält ein Schritt nicht, was „Erwartet“ sagt: anhalten**, nicht weitermachen.
+
+**Zwei Fenster.** Im Fenster **PowerShell** auf deinem Rechner laufen die Befehle ohne Geheimnis. Im Fenster **Sitzung** bist du auf dem neuen Server angemeldet; dort laufen alle Schritte mit geheimen Werten. Ein Geheimnis nimmt `read -rs` auf (liest eine Zeile, ohne sie anzuzeigen): Wert in KeePassXC kopieren, im Fenster **Rechtsklick ohne Markierung** (fügt ein), Enter. Der Weg über `keepassxc-cli` und eine PowerShell-Leitung zum Server kam ohne ssh-agent leer an und gilt nicht. Der Produktions-Schlüssel liegt bewusst nicht im ssh-agent: Jede `ssh`- und `scp`-Zeile fragt die Passphrase, und die Firewall bremst bei mehr als etwa sechs Anmeldungen in 30 Sekunden — zwischen den Zeilen kurz warten.
 
 | | Übung | Ernstfall |
 |---|---|---|
 | Server | eigener Wegwerf-Server, danach löschen | neuer Server, bleibt |
-| Holen der Sicherung (Schritt 4) | von OVH, mit dem Lese-Zugang | von OVH, mit dem Lese-Zugang |
-| Ablage neuer Sicherungen | `local-only` (nichts wird zu OVH hochgeladen) | `s3` mit dem Server-Zugang |
-| Lebenszeichen an Healthchecks.io | aus | an |
-| Adresse (DNS) | bleibt beim alten Server, Prüfung per `--resolve` | auf den neuen Server umstellen |
+| Kurzname | `flovu-uebung` | `flovu-prod`, siehe Frage 1 |
+| Holen der Sicherung (Schritt 4) | aus `flovu-backup-prod` bei OVH, mit dem Lese-Zugang | ebenso |
+| Ablage neuer Sicherungen | `local-only` (nichts wird zu OVH hochgeladen) | `s3` mit dem Anlegen-Zugang |
+| Lebenszeichen an Healthchecks.io | aus: keine Ping-Adresse auf den Server | an (`sicherung-prod`, `register-prod`, `fehler-prod`, `platte-prod`) |
+| Adresse (DNS) | bleibt bei der Produktion, Prüfung per `--resolve` | auf den neuen Server umstellen |
+| fluvo starten (Schritt 7) | gleich nach Schritt 6 | erst nach der Start-Regel unten |
 | Nach einem Einbruch | — | neuer SSH-Schlüssel, neue Zugänge, Sicherung von **vor** dem Einbruch (Notfallplan Fall E) |
 
-**Löschregister (ADR 0066 Abschnitt 7):** Jede Löschung liegt binnen Minuten verschlüsselt bei OVH und wird in Schritt 6 vor dem Start nachgeholt. Echte Kundendaten erst, wenn auf dem Server `s3` und der Wächter des Registers an sind und dieser Weg einmal geübt wurde.
+**Start-Regel nach dem Rückspielen.** Die festen Schritte für Lücke und Bestellnummern ([AP-165](arbeitspakete/AP-165-nach-dem-rueckspielen.md)) sind nicht gebaut. Bis dahin gilt im Ernstfall, wie am Live-Tag festgelegt: **Vor Schritt 7 anhalten.** fluvo startet erst, wenn die Lücke (letzte Sicherung bis Ausfall) im Vorfall-Protokoll steht und mit Jarvis geklärt ist, wie Lücke und Nummern behandelt werden. Bis dahin arbeitet das Restaurant auf Papier (Notfallplan Fall A). In der Übung gibt es keine Lücke; dort läuft Schritt 7 direkt.
+
+## Fragen an Sirat
+
+Was das Repo nicht belegt; die Anleitung schreibt dafür Platzhalter in spitzen Klammern.
+
+1. > **Frage an Sirat:** Soll der neue Server im Ernstfall den Kurznamen `flovu-prod` übernehmen (in `.ssh/config` nur `HostName` auf die neue IP; dann stimmen die Befehle im Notfallplan weiter), und unter welchem Namen bleibt der alte Server erreichbar, solange er nicht gelöscht ist?
+2. > **Frage an Sirat:** Wie heißen die Produktions-Einträge in KeePassXC genau (age-Schlüssel mit Anhang, OVH Lese-Zugang, OVH Anlegen-Zugang, die vier Ping-Adressen), liegen sie in `Flovu_Keys.kdbx`, und heißt der Anhang weiter `flovu-age.txt`? Im Repo steht nur „mit ‚prod‘ im Namen“. Vorschlag: den öffentlichen Schlüssel und Endpunkt, Region und Präfix des Speichers zusätzlich in die Notizen der Einträge legen; ohne Produktion sind sie sonst nur im OVH-Kundenbereich zu finden.
+3. > **Frage an Sirat:** Die Übung spielt echte Kundendaten auf einen zweiten Server. Ist das mit AVV und Verarbeitungsverzeichnis abgedeckt?
+4. > **Frage an Sirat:** Wie kommt die Zeile `AGE-SECRET-KEY-1…` (Schritte 5 und 6.3) in die Zwischenablage, ohne dass Windows sie im Verlauf behält? Felder kopiert KeePassXC geschützt, einen Anhang nicht. Vorschlag: die Zeile zusätzlich als Passwort-Feld eines eigenen Eintrags ablegen.
+5. > **Frage an Sirat:** Schritt 7a (Zugänge vor dem Umstellen sperren) braucht ein schon angemeldetes Gerät, und dessen Browser hat sich HSTS gemerkt (Vorgabe 1 Tag): Er lässt die Warnung zum Wegwerf-Zertifikat nicht wegklicken. Mit welchem Gerät und Browser machst du diesen Schritt — oder sperrst du erst nach dem Umstellen, mit dem Risiko, dass widerrufene Geräte kurz wieder verbinden?
+6. > **Frage an Sirat:** Was genau heißt im Ernstfall „Lücke und Nummern geklärt“, solange AP-165 fehlt? Ohne Antwort ist die Dauer bis zum Start nicht planbar.
 
 ## 0 · Stoppuhr und Zeitpunkt
 
-1. **Stoppuhr starten.**
-2. Bei Healthchecks.io (`sicherung-…`) den **letzten erfolgreichen Ping** notieren. Was danach bestellt wurde, ist nicht in der Sicherung (möglicher Verlust: bis dahin).
+1. **Stoppuhr starten**, Übungs-Blatt daneben legen.
+2. Bei Healthchecks.io (`sicherung-prod`) den **letzten erfolgreichen Ping** notieren. Was danach bestellt wurde, ist nicht in der Sicherung (möglicher Verlust: bis dahin).
+3. **Nur Ernstfall:** den alten Server im netcup-Panel ausschalten (nicht löschen, keine Neuinstallation) — sonst sichert und pingt er weiter und verdeckt den neuen. Ist er nicht erreichbar: notieren und vor Schritt 2.7 erneut versuchen.
 
 ## 1 · Neuen Server einrichten
 
-1. Server bei netcup bestellen (gleiches Betriebssystem wie bisher), IP-Adressen notieren.
-2. [entwicklung.md](entwicklung.md), Abschnitt „Einmalig auf einem neuen Server“, **Schritte 1 bis 7**: SSH-Schlüssel und Nutzer `flovu`, root aussperren, `setup-host.sh`, Ports prüfen, Firewall, Anmeldung bei ghcr.io. Als `<kurzname>` einen neuen Eintrag nehmen (Übung: `flovu-uebung`), als `<rechnername>` einen neuen Namen.
-3. Kurzname für dieses Fenster setzen:
+1. Server bei netcup bestellen, Abbild „Debian 13 … Minimal“, Einstellungen wie im Laufzettel Abschnitt 3 („Einstellungen im netcup-Assistenten“); Hostname in der Übung `flovu-uebung`, nie `flovu-prod`. IP-Adressen notieren. Vor der ersten Anmeldung den Fingerabdruck aus der Panel-Konsole vergleichen (Laufzettel Abschnitt 3, Schritt 3).
+2. **Grundausstattung** (Docker, Firewall, Updates, Zeitabgleich — das Minimal-Abbild bringt sie nicht mit): Laufzettel Abschnitt 3b als root, mit beiden Haltepunkten.
+3. [entwicklung.md](entwicklung.md), „Einmalig auf einem neuen Server“, **Schritte 1 bis 7**, mit den Produktions-Abweichungen aus Laufzettel Abschnitt 4: kein `ssh-add`, `useradd -u 1001`, `ufw limit 22/tcp`. Schlüssel: der bestehende `flovu_prod_ed25519`; nach einem Einbruch ein neuer, dazu ein neues ghcr-Token und das alte bei GitHub widerrufen (Notfallplan Fall E). Der Eintrag `flovu-uebung` bekommt dieselben Zeilen wie `flovu-prod`. Als `<rechnername>` in Schritt 4 dort `flovu-uebung` (Ernstfall `flovu-prod`).
+4. Kurzname für das PowerShell-Fenster setzen (Ernstfall: `flovu-prod`) und prüfen, dass er auf den neuen Server zeigt:
 
 ```powershell
 $s = 'flovu-uebung'
+ssh $s "hostname; docker ps -q | wc -l"
 ```
 
-## 2 · Fassung und Aufstellung
+   Erwartet: der neue Rechnername und `0`. Sonst anhalten — der Name zeigt auf einen anderen Server.
 
-1. **Fassung wählen:** den letzten Commit auf `main` mit grünem Lauf „Image“ (eine neuere Fassung als die verlorene ist in Ordnung, Umbauten laufen nur vorwärts). Release-Datei und Archiv der Aufstellung wie in [entwicklung.md](entwicklung.md) unter „Ausliefern“, Schritte 1 und 2, und „Einmalig …“, Schritt 9.
-2. **Öffentlichen Sicherungsschlüssel** aus KeePassXC lesen (kein Geheimnis):
+## 2 · Fassung, Aufstellung, Sitzung
+
+1. **Fassung wählen:** den letzten Commit auf `main` mit grünem Lauf „Image“ (eine neuere Fassung als die verlorene ist in Ordnung, Umbauten laufen nur vorwärts). Release-Datei wie in [entwicklung.md](entwicklung.md) unter „Ausliefern und zurückrollen“, Schritte 1 und 2, nach `$env:TEMP\<commit>.env`; Archiv der Aufstellung wie unter „Einmalig …“, Schritt 9.
+2. **Öffentlichen Sicherungsschlüssel** lesen (kein Geheimnis, nur am eigenen Rechner; Eintrag siehe Frage 2):
 
 ```powershell
-& "C:\Program Files\KeePassXC\keepassxc-cli.exe" attachment-export --stdout "C:\Users\sirat\Tresor\Flovu_Keys.kdbx" "flovu Sicherungs-Schlüssel (age)" flovu-age.txt | Select-String "public key"
+& "C:\Program Files\KeePassXC\keepassxc-cli.exe" attachment-export --stdout "C:\Users\sirat\Tresor\Flovu_Keys.kdbx" "<age-Eintrag prod>" flovu-age.txt | Select-String "public key"
 ```
 
-3. **Aufstellung:** `prepare-server.sh` wie in „Einmalig …“, Schritt 9, mit dem Rechnernamen der Adresse (`test.flovu.de` bzw. der Produktions-Adresse) und dem öffentlichen Schlüssel. Erwartet: `VORBEREITUNG-FERTIG`. Es erzeugt neue Passwörter; die Rollen der Datenbank entstehen beim ersten Start damit.
-4. **Ernstfall, nicht in der Übung:** In `/srv/flovu/secrets/backup.env` die S3-Werte, den Server-Zugang (nur anlegen) und die Ping-Adressen setzen, `FLOVU_BACKUP_STORAGE=s3` (Weg wie beim Testserver mit `~/set-secret.sh`, Werte aus KeePassXC; Aufruf und Namen in [entwicklung.md](entwicklung.md) „Einmalig auf einem neuen Server“, Schritt 11). In `app.env` die Adressen des Meldewegs, in `disk-watch.env` die der Plattenwarnung.
-5. Release-Datei hochladen und die Abkürzungen setzen. `$dc` nimmt hier die Release-Datei selbst, nicht `state/release.env` wie im Notfallplan — die gibt es erst nach Schritt 7:
+3. **Aufstellung:** `prepare-server.sh` wie in „Einmalig …“, Schritt 9, mit dem Rechnernamen **`app.flovu.de`** (auch in der Übung: Türsteher und Prüfung in Schritt 8 hängen an diesem Namen) und dem öffentlichen Schlüssel. Erwartet: `VORBEREITUNG-FERTIG`, davor die drei Hinweise „nur Protokoll“, „nur auf dem Server“, „ohne Melde-Adressen“. Es erzeugt neue Passwörter; die Rollen der Datenbank entstehen beim ersten Start damit.
+4. Release-Datei und Hilfsskript hochladen, Abkürzung setzen. `$dc` nimmt hier die Release-Datei selbst, nicht `state/release.env` wie im Notfallplan — die gibt es erst nach Schritt 7:
 
 ```powershell
 $r = '<commit>.env'
-scp <pfad>\$r ${s}:/srv/flovu/releases/
+scp $env:TEMP\$r ${s}:/srv/flovu/releases/
+scp deploy\server\host\set-secret.sh ${s}:
+ssh $s "chmod 700 ~/set-secret.sh"
 $dc = "docker compose -f /srv/flovu/app/deploy/server/compose.yml --env-file /srv/flovu/server.env --env-file /srv/flovu/releases/$r"
 ```
+
+5. **Sitzung öffnen:** zweites PowerShell-Fenster, `ssh flovu-uebung` (Ernstfall `flovu-prod`), dann (`<commit>` wie oben):
+
+```bash
+hostname
+set -o pipefail
+dc="docker compose -f /srv/flovu/app/deploy/server/compose.yml --env-file /srv/flovu/server.env --env-file /srv/flovu/releases/<commit>.env"
+d=/srv/flovu/app/deploy/server/proxy/dynamic
+```
+
+   Erwartet: `hostname` zeigt den neuen Rechnernamen. **Nach jeder neuen Anmeldung diesen Schritt wiederholen** und ab Schritt 4 auch `n=` neu setzen.
+
+6. **Ort der Sicherungen (Übung und Ernstfall).** `fetch` und `register-fetch` brechen ohne Endpunkt, Region und Speicher ab (`apps/backup/src/config.ts`); `prepare-server.sh` setzt nur `local-only`. Die Werte sind nicht geheim. **Übung:** von der laufenden Produktion ablesen (nur lesen), im PowerShell-Fenster:
+
+```powershell
+ssh flovu-prod "grep -E '^FLOVU_BACKUP_S3_(ENDPOINT|REGION|BUCKET|PREFIX)=' /srv/flovu/secrets/backup.env"
+```
+
+   **Ernstfall:** aus dem OVH-Kundenbereich (Object Storage, Speicher `flovu-backup-prod`) oder aus KeePassXC (Frage 2). Dann in der Sitzung, je Zeile den Wert eintragen:
+
+```bash
+printf '%s\n' local-only | ~/set-secret.sh backup FLOVU_BACKUP_STORAGE
+printf '%s\n' '<endpunkt>' | ~/set-secret.sh backup FLOVU_BACKUP_S3_ENDPOINT
+printf '%s\n' '<region>' | ~/set-secret.sh backup FLOVU_BACKUP_S3_REGION
+printf '%s\n' flovu-backup-prod | ~/set-secret.sh backup FLOVU_BACKUP_S3_BUCKET
+```
+
+   Zeigte die Produktion auch `FLOVU_BACKUP_S3_PREFIX`, denselben Wert ebenso setzen — sonst findet `fetch` nichts. Erwartet: zuerst `FLOVU_BACKUP_STORAGE gesetzt (10 Zeichen)` (die Probe), dann je eine Zeile „… gesetzt“. Sonst anhalten.
+
+   **In der Übung nie Zugang, Ping-Adresse oder `s3` setzen** — sonst landen Übungs-Sicherungen gesperrt im Produktions-Speicher, und Pings der Übung verdecken Ausfälle der Produktion. Die Übung springt von hier zu Schritt 3.
+
+7. **Nur Ernstfall — Zugang und Wächter.** Nach einem Einbruch zuerst: bei OVH einen neuen Anlegen-Nutzer mit der Richtlinie `deploy/server/backup/ovh-backup-user-policy.json` anlegen und den alten löschen; die vier Prüfungen bei Healthchecks.io mit neuen Ping-Adressen; alles in KeePassXC ablegen. Dann in der Sitzung — Zugang:
+
+```bash
+read -rs v; printf '%s\n' "$v" | ~/set-secret.sh backup FLOVU_BACKUP_S3_ACCESS_KEY_ID; unset v
+read -rs v; printf '%s\n' "$v" | ~/set-secret.sh backup FLOVU_BACKUP_S3_SECRET_ACCESS_KEY; unset v
+```
+
+   Ping-Adressen je Zeile einmal einfügen, aus dem KeePassXC-Eintrag kopiert, ohne Schrägstrich am Ende: `sicherung-prod`, `register-prod`, `fehler-prod`.
+
+```bash
+read -rs v; printf '%s\n' "$v" | ~/set-secret.sh backup FLOVU_BACKUP_HEARTBEAT_URL; printf '%s/fail\n' "$v" | ~/set-secret.sh backup FLOVU_BACKUP_HEARTBEAT_FAIL_URL; unset v
+read -rs v; printf '%s\n' "$v" | ~/set-secret.sh backup FLOVU_BACKUP_REGISTER_HEARTBEAT_URL; printf '%s/fail\n' "$v" | ~/set-secret.sh backup FLOVU_BACKUP_REGISTER_HEARTBEAT_FAIL_URL; unset v
+read -rs v; printf '%s/fail\n' "$v" | ~/set-secret.sh app FLOVU_ERROR_REPORT_URL; printf '%s\n' "$v" | ~/set-secret.sh app FLOVU_ERROR_REPORT_RESET_URL; unset v
+printf '%s\n' watcher | ~/set-secret.sh app FLOVU_ERROR_REPORT_MODE
+printf '%s\n' s3 | ~/set-secret.sh backup FLOVU_BACKUP_STORAGE
+```
+
+   Plattenwarnung (Adresse von `platte-prod`):
+
+```bash
+read -rs u; (umask 077; printf 'FLOVU_DISK_WATCH_URL=%s\nFLOVU_DISK_WATCH_FAIL_URL=%s/fail\n' "$u" "$u" > /srv/flovu/secrets/disk-watch.env); unset u
+```
+
+   Erwartet: `cut -d= -f1 /srv/flovu/secrets/backup.env /srv/flovu/secrets/app.env /srv/flovu/secrets/disk-watch.env` zeigt alle Namen; `/usr/local/bin/flovu-disk-watch` zeigt „Platte in Ordnung …“.
 
 ## 3 · Datenbank leer starten
 
@@ -57,57 +140,65 @@ ssh $s "$dc up -d --wait db"
 
 Erwartet: `db` ist `Healthy`. Die Einrichtungs-Skripte legen Rollen und die leere Datenbank `fluvo` an. fluvo selbst läuft noch nicht.
 
-## 4 · Sicherung von OVH holen
+## 4 · Sicherung von OVH holen (Sitzung)
 
-Lese-Zugang direkt aus KeePassXC (Hauptpasswort wird abgefragt). `--no-deps`, weil die Datenbank schon läuft und die Probe-Instanz nicht gebraucht wird. **Nach einem Einbruch nicht `--latest`:** dann im OVH-Kundenbereich (Object Storage, Speicher) den Namen einer Sicherung von **vor** dem Einbruch heraussuchen und statt `--latest` diesen Namen angeben.
+Der erste `run` holt die Images `backup` und `ops` von ghcr.io; scheitert das, fehlt die Anmeldung aus Schritt 1.3. Lese-Zugang: erst den Zugangsschlüssel (Benutzername im Eintrag), dann das Geheimnis (Passwort). `--no-deps`, weil die Datenbank schon läuft und die Probe-Instanz nicht gebraucht wird. **Nach einem Einbruch nicht `--latest`:** im OVH-Kundenbereich (Object Storage, `flovu-backup-prod`) den Namen einer Sicherung von **vor** dem Einbruch heraussuchen und statt `--latest` angeben.
 
-```powershell
-& "C:\Program Files\KeePassXC\keepassxc-cli.exe" show -a UserName -a Password "C:\Users\sirat\Tresor\Flovu_Keys.kdbx" "flovu-restore-test OVHcloud" | ssh $s "$dc run --rm --no-deps -T backup fetch --latest"
+```bash
+read -rsp 'Zugangsschlüssel: ' u; echo; read -rsp 'Geheimnis: ' p; echo; n=$(printf '%s\n%s\n' "$u" "$p" | $dc run --rm --no-deps -T backup fetch --latest); unset u p; echo "$n"
 ```
 
-Erwartet: `fetch_succeeded` und darunter der Name. Merken:
+Erwartet: `fetch_succeeded`, darunter der Name der Sicherung (steht jetzt in `n`). `credentials_rejected`: Reihenfolge Benutzername/Passwort prüfen. Nennt die Meldung `FLOVU_BACKUP_S3_…`: Schritt 2.6 fehlt.
 
-```powershell
-$n = '<name aus der Ausgabe>'
+## 5 · Öffnen und zurückspielen (Sitzung)
+
+Erst die Auslagerung prüfen: `cat /proc/swaps` zeigt nur die Kopfzeile. Sonst anhalten. Einzufügen ist dann die Zeile `AGE-SECRET-KEY-1…` aus dem Anhang des age-Eintrags (Frage 4). Im Ernstfall vorher Lücke 1 klären.
+
+```bash
+read -rs k; printf '%s\n' "$k" | $dc run --rm --no-deps -T backup decrypt $n | $dc exec -T db pg_restore -U postgres -d fluvo --single-transaction --exit-on-error; echo Exit=$?; unset k
 ```
 
-## 5 · Öffnen und zurückspielen
-
-```powershell
-& "C:\Program Files\KeePassXC\keepassxc-cli.exe" attachment-export --stdout "C:\Users\sirat\Tresor\Flovu_Keys.kdbx" "flovu Sicherungs-Schlüssel (age)" flovu-age.txt | ssh $s "set -o pipefail; $dc run --rm --no-deps -T backup decrypt $n | $dc exec -T db pg_restore -U postgres -d fluvo --single-transaction --exit-on-error; echo Exit=`$?"
-```
-
-Erwartet: `decrypt_succeeded` und `Exit=0`. Bei jedem anderen Ergebnis ist **nichts** zurückgespielt (alles oder nichts) — anhalten. Der Klartext fließt nur durch die Leitung; eine Auslagerung (swap) ist seit `setup-host.sh` aus, sonst hätte es abgebrochen.
+Erwartet: `decrypt_succeeded` und `Exit=0`. Bei jedem anderen Ergebnis ist **nichts** zurückgespielt (alles oder nichts) — anhalten.
 
 ## 6 · Vor dem Start: Löschungen nachholen
 
-Der zurückgespielte Stand enthält Kundendaten, die seit der Sicherung gelöscht wurden. Das Löschregister bei OVH kennt jede dieser Löschungen; die drei Befehle holen sie nach, bevor fluvo startet. Gilt auch in der Übung.
+Der zurückgespielte Stand enthält Kundendaten, die seit der Sicherung gelöscht wurden. Das Löschregister bei OVH kennt jede dieser Löschungen; die Befehle holen sie nach, bevor fluvo startet. Gilt auch in der Übung. Nach einem Einbruch: Lücke 3.
 
-1. **Umbau**, damit der Befehl in 3 zur Datenbank passt:
+1. **Umbau** (PowerShell), damit der Befehl in 3 zur Datenbank passt:
 
 ```powershell
-ssh $s "$dc run --rm ops node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/migrate.ts"
+ssh $s "$dc run --rm -T ops node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/migrate.ts"
 ```
 
    Erwartet: „Umbau fertig: …“.
 
-2. **Register holen** (Lese-Zugang wie in Schritt 4):
+2. **Register holen** (Sitzung, Lese-Zugang wie in Schritt 4):
 
-```powershell
-& "C:\Program Files\KeePassXC\keepassxc-cli.exe" show -a UserName -a Password "C:\Users\sirat\Tresor\Flovu_Keys.kdbx" "flovu-restore-test OVHcloud" | ssh $s "$dc run --rm --no-deps -T backup register-fetch"
+```bash
+read -rsp 'Zugangsschlüssel: ' u; echo; read -rsp 'Geheimnis: ' p; echo; printf '%s\n%s\n' "$u" "$p" | $dc run --rm --no-deps -T backup register-fetch; unset u p
 ```
 
    Erwartet: `register_fetch_succeeded` und darunter eine Zahl (Objekte im Register; `0` heißt: nie etwas gelöscht).
 
-3. **Öffnen und nachholen** (Schlüssel wie in Schritt 5). Die geöffnete Liste enthält nur Kennungen und fließt direkt in den Befehl:
+3. **Öffnen und nachholen** (Sitzung, Schlüssel wie in Schritt 5; Lücke 1 gilt auch hier). Die geöffnete Liste enthält nur Kennungen und fließt direkt in den Befehl:
 
-```powershell
-& "C:\Program Files\KeePassXC\keepassxc-cli.exe" attachment-export --stdout "C:\Users\sirat\Tresor\Flovu_Keys.kdbx" "flovu Sicherungs-Schlüssel (age)" flovu-age.txt | ssh $s "set -o pipefail; $dc run --rm --no-deps -T backup register-decrypt | $dc run --rm -T ops node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/register-apply.ts --file -; echo Exit=`$?"
+```bash
+read -rs k; printf '%s\n' "$k" | $dc run --rm --no-deps -T backup register-decrypt | $dc run --rm -T ops node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/register-apply.ts --file -; echo Exit=$?; unset k
 ```
 
    Erwartet: `register_decrypt_succeeded`, „Nachgeholt: Kundeneinträge …, Bestellungen …“ und `Exit=0`. Sonst anhalten. Der Befehl darf wiederholt werden; was schon weg ist, überspringt er.
 
-**Lücke festhalten (nur Ernstfall):** von der letzten Sicherung (Schritt 0) bis zum Ausfall fehlen Bestellungen im System; sie stehen auf Bon oder Papier. Zeitraum ins Vorfall-Protokoll (außerhalb des Repos). Die festen Schritte (Ereignis mit der Lücke, Nummernsprung) kommen mit AP-165; Belege aus der Lücke: Steuerberaterin (Q87).
+4. **Wegwerf-Zertifikat (Lücke 2, ungeprobt)** (Sitzung). Legt ein selbst ausgestelltes Zertifikat für `app.flovu.de` neben die Wege des Türstehers. Der Türsteher liest diesen Ordner nur beim Start (`watch: false` in `deploy/server/proxy/traefik.yml`); er startet erst in Schritt 7 und findet es dann vor:
+
+```bash
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj /CN=app.flovu.de -addext subjectAltName=DNS:app.flovu.de -keyout $d/throwaway-key.pem -out $d/throwaway-cert.pem && printf 'tls:\n  certificates:\n    - certFile: /etc/traefik/dynamic/throwaway-cert.pem\n      keyFile: /etc/traefik/dynamic/throwaway-key.pem\n' > $d/throwaway-certificate.yml && chmod 644 $d/throwaway-*
+```
+
+   Erwartet: keine Fehlermeldung, `ls $d` zeigt die drei `throwaway-`Dateien. Meldet die Sitzung, `openssl` gebe es nicht: anhalten. Ein späterer Lauf von `prepare-server.sh` ersetzt den Ordner und nimmt die Dateien mit. In der Übung versucht der Türsteher trotzdem, bei Let's Encrypt ein echtes Zertifikat zu holen; das scheitert, weil die Adresse auf die Produktion zeigt. Die Übung stört das nicht, aber jeder Fehlversuch zählt gegen eine Stunden-Grenze für `app.flovu.de`: Übungen nicht häufen, den Übungs-Server nach Schritt 8 zügig löschen. Im Ernstfall **müssen** sie nach dem Umstellen der Adresse weg (Schritt 8).
+
+5. Sitzung schließen: `unset u p k v; exit`.
+
+**Nur Ernstfall:** Zeitraum der Lücke (Schritt 0 bis Ausfall) ins Vorfall-Protokoll (außerhalb des Repos); Belege aus der Lücke: Steuerberaterin (Q87). Dann die **Start-Regel** oben: vor Schritt 7 anhalten.
 
 ## 7 · fluvo starten
 
@@ -115,30 +206,71 @@ ssh $s "$dc run --rm ops node --import ./apps/api/demo/enable-ts.mjs apps/api/op
 ssh $s "FLOVU_DEPLOY_STATE_DIR=/srv/flovu/state FLOVU_DEPLOY_ENV_FILE=/srv/flovu/server.env /srv/flovu/app/deploy/server/deploy.sh /srv/flovu/releases/$r"
 ```
 
-Erwartet: „Fertig: … läuft und antwortet durch den Türsteher“. Das Skript sichert dabei zuerst die zurückgespielte Datenbank und baut sie wenn nötig um.
+Erwartet: „Sicherung fertig.“, „Umbau fertig: 0 Migration(en) angewandt.“ und „Fertig: … läuft und antwortet durch den Türsteher“. Das Skript sichert zuerst die zurückgespielte Datenbank (in der Übung nur auf dem Server) und prüft das Lebenszeichen durch den Türsteher. Meldet es „Erste Fassung nicht gesund; Dienste angehalten“: Schritt 6.4 hat nicht gegriffen (Lücke 2). Anhalten, das Ergebnis aufs Übungs-Blatt; die Übung endet hier mit Schritt 9.
 
 ## 7a · Zugänge nachholen (nur Ernstfall, vor dem Umstellen der Adresse)
 
-Der zurückgespielte Stand kennt Geräte, Personen und PINs, die seit der Sicherung gesperrt wurden, als gültig. Das bleibt Handarbeit (die Löschungen hat Schritt 6 erledigt) und muss fertig sein, **bevor** die Adresse umgestellt wird — danach verbinden sich Tablets und Drucker von selbst.
+Der zurückgespielte Stand kennt Geräte, Personen und PINs, die seit der Sicherung gesperrt wurden, als gültig. Das bleibt Handarbeit und muss fertig sein, **bevor** die Adresse umgestellt wird — danach verbinden sich Tablets und Drucker von selbst. Gerät und Browser: Frage 5.
 
-1. Auf deinem Rechner die Adresse vorübergehend auf den neuen Server zeigen lassen: Editor **als Administrator** öffnen, `C:\Windows\System32\drivers\etc\hosts`, Zeile `<IPv4 des neuen Servers> <adresse>` anfügen, speichern.
-2. Im Browser als Inhaber anmelden (die Zertifikats-Warnung einmal bestätigen, es gibt noch keins) und wie im Abschnitt „Ernstfall: eine Sicherung in Betrieb nehmen“ in [entwicklung.md](entwicklung.md), Schritt 5, alles erneut sperren. Nach einem Einbruch zusätzlich Notfallplan Fall E, Schritt 3.
-3. Die Zeile aus der `hosts`-Datei wieder entfernen.
+1. Editor **als Administrator** öffnen, `C:\Windows\System32\drivers\etc\hosts`, Zeile `<IPv4 des neuen Servers> app.flovu.de` anfügen, speichern.
+2. Im Browser als Inhaber anmelden und wie in [entwicklung.md](entwicklung.md), „Ernstfall: eine Sicherung in Betrieb nehmen“, Schritt 5, alles erneut sperren. Nach einem Einbruch zusätzlich Notfallplan Fall E, Schritt 3.
+3. Die Zeile aus der `hosts`-Datei wieder entfernen, dann in PowerShell `ipconfig /flushdns`.
 
 ## 8 · Von außen prüfen
 
-- **Übung** (Adresse zeigt weiter auf den alten Server):
+- **Übung** (Adresse zeigt weiter auf die Produktion). Kein Browser, keine Warnung zum Bestätigen: `curl.exe` fragt den neuen Server direkt, `-k` nimmt das Wegwerf-Zertifikat hin.
 
 ```powershell
-curl.exe -k --resolve test.flovu.de:443:<IPv4 des neuen Servers> https://test.flovu.de/api/health
+curl.exe -k --resolve app.flovu.de:443:<IPv4 des neuen Servers> https://app.flovu.de/api/health
 ```
 
-  Erwartet: `{"ok":true}`. `-k`, weil ohne Adresse kein Zertifikat kommt.
-- **Ernstfall:** beim Domain-Anbieter A- und AAAA-Eintrag auf die neuen Adressen umstellen. Sobald die Umstellung greift, holt der Türsteher selbst ein Zertifikat; dann `curl.exe https://<adresse>/api/health` und updown.io melden „wieder erreichbar“. Tablets und Drucker verbinden sich von selbst, ihre Zugänge stehen in der Datenbank.
+  Erwartet: `{"ok":true}`.
+- **Ernstfall:** beim Domain-Anbieter A- und AAAA-Eintrag für `app.flovu.de` auf die neuen Adressen umstellen. Erst danach prüfen, und nur mit `Resolve-DnsName app.flovu.de -Server 1.1.1.1` (nicht bei `root-dns.netcup.net`; eine Abfrage vor dem Eintrag merken sich Router und Anbieter über Stunden). Zeigt es beide Adressen: **Pflicht** — in einer Sitzung (Schritt 2.5 wiederholen) das Wegwerf-Zertifikat entfernen, damit der Türsteher ein echtes holt:
 
-**Stoppuhr stoppen.** Dauer und möglichen Verlust (Schritt 0) ins Ergebnis von AP-157 bzw. ins Vorfall-Protokoll.
+```bash
+rm $d/throwaway-*; $dc up -d --force-recreate proxy
+```
+
+  Dann `curl.exe -4 https://app.flovu.de/api/health` und dasselbe mit `-6`, beide `{"ok":true}` ohne `-k`, und updown.io meldet „wieder erreichbar“. Tablets und Drucker verbinden sich von selbst.
+
+**Stoppuhr stoppen.**
 
 ## 9 · Danach
 
-- **Übung:** Server und Schnappschüsse bei netcup löschen, den Eintrag `flovu-uebung` aus `$HOME\.ssh\config` entfernen. Am Testserver ändert sich nichts.
-- **Ernstfall:** Ist das Lebenszeichen der Sicherung bei Healthchecks wieder grün? Den alten Server **nicht löschen**, solange er Bestellungen enthalten kann, die in der Sicherung fehlen (GoBD, Q87) — nur abschalten. Nach einem Einbruch bleibt er außerdem unverändert für die Aufklärung liegen und gilt als nicht mehr vertrauenswürdig (Notfallplan Fall E, Schritt 1). Restaurant informieren (Notfallplan Fall A, „Danach“).
+- **Übung:** Server und Schnappschüsse bei netcup löschen, den Eintrag `flovu-uebung` aus `$HOME\.ssh\config` entfernen, `ssh-keygen -R <IPv4 des Übungs-Servers>`. An der Produktion ändert sich nichts. Das ausgefüllte Blatt (ohne IP-Adressen und Geheimnisse) Jarvis zeigen; er trägt Dauer und Abweichungen ins Ergebnis von [AP-157](arbeitspakete/AP-157-sicherung-automatisch.md) ein, dann entscheidest du über den Zielwert.
+- **Ernstfall:**
+  - Sind `sicherung-prod`, `register-prod`, `platte-prod` und `fehler-prod` bei Healthchecks.io grün? Probe-Meldung an den Wächter wie in [entwicklung.md](entwicklung.md) „Probe-Meldung an den Wächter“.
+  - Gegenprobe der OVH-Zugänge wie im Laufzettel Abschnitt 8: `fetch --latest` mit dem **Anlegen-Zugang** (Zeile aus Schritt 4) muss mit `fetch_failed` und `denied` scheitern. Ein Erfolg: anhalten, Jarvis Bescheid sagen.
+  - Den alten Server **nicht löschen**, solange er Bestellungen enthalten kann, die in der Sicherung fehlen (GoBD, Q87) — ausgeschaltet lassen. Nach einem Einbruch bleibt er außerdem unverändert für die Aufklärung liegen und gilt als nicht mehr vertrauenswürdig (Notfallplan Fall E, Schritt 1). Restaurant informieren (Notfallplan Fall A, „Danach“).
+  - Dauer und möglichen Verlust (Schritt 0) ins Vorfall-Protokoll.
+
+## Übungs-Blatt
+
+Ausdrucken oder abschreiben. Uhrzeit beim Beginn jedes Schritts eintragen; Dauer ist die Differenz zum nächsten. „Abweichung“: alles, was nicht wie beschrieben lief — Wortlaut der Meldung ohne Werte, Wartezeiten, Rückfragen. Wartezeiten bei netcup zählen mit: Im Ernstfall fallen sie genauso an.
+
+Datum: ________ · Commit: ________ · Sicherung (Name aus Schritt 4): ________
+
+| Schritt | Was | Beginn | Dauer (Min) | Erwartet erreicht? | Abweichung |
+|---|---|---|---|---|---|
+| 0 | Stoppuhr, letzter Ping | | | ja / nein | |
+| 1.1 | Server bestellen bis erste Anmeldung | | | ja / nein | |
+| 1.2 | Grundausstattung (Laufzettel 3b) | | | ja / nein | |
+| 1.3–1.4 | entwicklung.md Schritte 1–7, Kurzname prüfen | | | ja / nein | |
+| 2.1–2.4 | Fassung, Schlüssel, Aufstellung, Hochladen | | | ja / nein | |
+| 2.5–2.6 | Sitzung, Ort der Sicherungen | | | ja / nein | |
+| 3 | Datenbank leer starten | | | ja / nein | |
+| 4 | Sicherung holen | | | ja / nein | |
+| 5 | Öffnen und zurückspielen | | | ja / nein | |
+| 6.1–6.3 | Umbau, Löschregister | | | ja / nein | |
+| 6.4 | Wegwerf-Zertifikat | | | ja / nein | |
+| 7 | fluvo starten | | | ja / nein | |
+| 8 | Von außen prüfen | | | ja / nein | |
+| | **Summe Schritt 0 bis 8** | | | | Zielwert: 60 Min |
+| 9 | Aufräumen (zählt nicht zur Summe) | | | ja / nein | |
+
+Zum Ankreuzen:
+
+- [ ] Schritt 7 lief mit dem Wegwerf-Zertifikat durch (Lücke 2: Behelf trägt)
+- [ ] Schritt 8 zeigte `{"ok":true}`
+- [ ] Kein Schritt brauchte einen Befehl, der hier nicht steht
+- [ ] Größter Zeitfresser: ________

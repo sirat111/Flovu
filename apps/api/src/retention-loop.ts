@@ -1,8 +1,7 @@
 import { RetentionPassError, type RetentionPassSummary } from '@fluvo/core';
-import { pgError } from '@fluvo/db';
-import { SqlStateSchema } from '@fluvo/schemas';
 import type { FastifyBaseLogger } from 'fastify';
 import type { Ticker } from './dispatch-loop.js';
+import { sqlstateOf } from './sqlstate.js';
 
 // Takt der Loeschfrist im Serverprozess (ADR 0066 Abschnitt 6, Regel 1): kein eigener Dienst, eine Schleife neben den
 // Routen wie der Verteiler. Der erste Durchlauf kommt kurz nach dem Start — bei haeufigen Neustarts liefe sonst nie
@@ -50,17 +49,6 @@ const timerTicker: Ticker = {
     return () => clearTimeout(handle);
   },
 };
-
-// Wirft nie: Sie laeuft im Fehlerpfad, und ein Wurf hier liesse den Takt als unbehandelten Fehler enden.
-function sqlstateOf(error: unknown): string | undefined {
-  try {
-    const { code } = pgError(error);
-    return code !== undefined && SqlStateSchema.safeParse(code).success ? code : undefined;
-  } catch {
-    // Ein Getter oder eine Proxy-Falle am Fehlerobjekt hat selbst geworfen; mehr als „kein Code" laesst sich nicht sagen.
-    return undefined;
-  }
-}
 
 // Eine Logzeile oder Meldung, deren Scheitern weder die uebrigen noch den naechsten Takt aufhaelt.
 function safely(log: FastifyBaseLogger, write: () => void): void {

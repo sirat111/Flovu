@@ -128,8 +128,15 @@ const COLUMN_UPDATE: Record<
     updatable: ['pin_hash', 'active'],
     notUpdatable: ['role', 'display_name', 'email', 'id', 'tenant_id', 'created_at'],
   },
+  // Ein Drucker schreibt bei der Abfrage Lebenszeichen und gemeldeten Zustand fort (Migration 0051).
   devices: {
-    updatable: ['revoked_at', 'last_seen_at'],
+    updatable: [
+      'revoked_at',
+      'last_seen_at',
+      'printer_condition',
+      'printer_condition_at',
+      'printer_condition_reported_at',
+    ],
     notUpdatable: ['kind', 'token_hash', 'id', 'tenant_id', 'created_at'],
   },
   auth_sessions: {

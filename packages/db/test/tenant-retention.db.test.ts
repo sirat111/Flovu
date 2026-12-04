@@ -1,4 +1,4 @@
-import { listTenantsForRetention, withTenant } from '@fluvo/db';
+import { listTenantIds, listTenantsForRetention, withTenant } from '@fluvo/db';
 import { sql } from 'drizzle-orm';
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -165,6 +165,19 @@ describe('tenant retention settings and the retention scan', () => {
         (error: unknown) => pgCode(error) ?? 'error',
       );
       expect(code).not.toBe('rows');
+    });
+  });
+
+  describe('listTenantIds', () => {
+    // Nur auf Enthalten geprueft: Parallele Tests legen laufend Restaurants an.
+    it('lists the restaurants without a tenant context and leaves none behind', async () => {
+      const ids = await listTenantIds();
+      expect(ids).toEqual(expect.arrayContaining([tenantA.id, tenantB.id]));
+      const seen = await withTenant(tenantB.id, async (tx) => {
+        const res = await tx.execute<{ id: string }>(sql`select id from tenants`);
+        return res.rows.map((row) => row.id);
+      });
+      expect(seen).toEqual([tenantB.id]);
     });
   });
 

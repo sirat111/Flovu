@@ -41,3 +41,17 @@ export function recordLiveTexts(): () => string[] {
   const entries = recordLiveEntries();
   return () => entries().map((entry) => entry.text);
 }
+
+// Drängende Regionen, die ein Vorleser gerade hören kann: nicht verborgen, nicht inert und, solange ein modaler Dialog
+// offen ist, im obersten davon (`aria-modal` blendet alles außerhalb aus). Oberster ist der letzte nicht verborgene,
+// nicht inerte modale Dialog im Baum.
+export function audibleAlerts(root: ParentNode = document): HTMLElement[] {
+  const shut = '[hidden], [inert], [aria-hidden="true"]';
+  const modals = [...root.querySelectorAll<HTMLElement>('[aria-modal="true"]')].filter(
+    (modal) => modal.closest(shut) === null,
+  );
+  const top = modals[modals.length - 1];
+  return [...root.querySelectorAll<HTMLElement>('[role="alert"], [aria-live="assertive"]')].filter(
+    (region) => region.closest(shut) === null && (top === undefined || top.contains(region)),
+  );
+}

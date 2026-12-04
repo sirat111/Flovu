@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import {
   check,
   foreignKey,
+  index,
   integer,
   pgTable,
   text,
@@ -64,6 +65,19 @@ export const printJobs = pgTable(
     uniqueIndex('print_jobs_open_copy_uq')
       .on(t.tenantId, t.orderId, t.copyLabel)
       .where(sql`status in ('queued', 'fetched')`),
+    // Der neueste Auftrag eines Exemplars, fuer den Druckzustand (Migration 0051).
+    index('print_jobs_copy_newest_idx').on(
+      t.tenantId,
+      t.orderId,
+      t.copyLabel,
+      t.createdAt.desc().nullsFirst(),
+      t.id.desc().nullsFirst(),
+    ),
+    // Die fehlgeschlagenen Auftraege der letzten Stunden fuer den Druckzustand, ohne jeden Auftrag des Restaurants zu
+    // lesen (Migration 0051).
+    index('print_jobs_failed_recent_idx')
+      .on(t.tenantId, t.createdAt)
+      .where(sql`status = 'failed'`),
     check('print_jobs_device_kind_ck', sql`device_kind = 'printer'`),
     check('print_jobs_copy_label_ck', sql`copy_label in ('station', 'fahrer_kunde', 'single')`),
     check('print_jobs_bon_type_ck', sql`bon_type in ('initial', 'changed', 'reprint')`),

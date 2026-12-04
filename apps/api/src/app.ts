@@ -19,6 +19,8 @@ import { createServer as createHttpsServer } from 'node:https';
 import { defaultDeps, type ApiDeps } from './deps.js';
 import { createDispatchLoop, type Ticker } from './dispatch-loop.js';
 import { createRetentionLoop } from './retention-loop.js';
+import { createPrintWatchLoop } from './print-watch-loop.js';
+import { runPrintWatchPass } from './print-watch-pass.js';
 import { createLogReporter } from './error-report/log-reporter.js';
 import { createErrorReportPoint, type ErrorReportPoint } from './error-report/point.js';
 import { loggerOptions, type LogTarget } from './logger.js';
@@ -45,6 +47,7 @@ import { healthRoutes } from './routes/health.js';
 import { menuRoutes } from './routes/menu.js';
 import { orderRoutes } from './routes/orders.js';
 import { orderReprintRoutes } from './routes/order-reprint.js';
+import { printingStatusRoutes } from './routes/printing-status.js';
 import { customerRoutes } from './routes/customers.js';
 import { privacyRoutes } from './routes/privacy.js';
 import { menuItemRoutes } from './routes/menu-items.js';
@@ -102,6 +105,15 @@ export interface DispatchOptions {
 // Takt der Loeschfrist (ADR 0066 Abschnitt 6). `listTenants` ersetzen Tests; ohne Angabe gilt der Rundblick ueber alle
 // Restaurants.
 export interface RetentionOptions {
+  readonly initialDelayMs: number;
+  readonly intervalMs: number;
+  readonly ticker?: Ticker;
+  readonly closeTimeoutMs?: number;
+  readonly listTenants?: () => Promise<readonly string[]>;
+}
+
+// Waechter-Takt des Drucks. `listTenants` ersetzen Tests; ohne Angabe gilt der Rundblick ueber alle Restaurants.
+export interface PrintWatchOptions {
   readonly initialDelayMs: number;
   readonly intervalMs: number;
   readonly ticker?: Ticker;
@@ -178,6 +190,8 @@ export interface BuildAppOptions {
   readonly dispatch?: DispatchOptions;
   // Ohne Angabe laeuft keine Loeschfrist-Durchsicht, aus demselben Grund.
   readonly retention?: RetentionOptions;
+  // Ohne Angabe laeuft kein Waechter-Takt des Drucks, aus demselben Grund.
+  readonly printWatch?: PrintWatchOptions;
   // Anschlussstelle des Meldewegs (ADR 0060), gebaut am Logger der App. Ohne Angabe „nur Protokoll“.
   readonly errorReporter?: (log: FastifyBaseLogger) => ReportingOutlet;
   // Build-Kennung des Servers und die vorige; nur diese Fassungen nimmt der Meldeweg von Geraeten an.
@@ -690,6 +704,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         readThrottle: orderReadThrottle,
       });
       api.register(orderReprintRoutes, { deps, throttle: reprintThrottle });
+      // Druckzustand: dieselbe Drossel-Instanz wie die Lesewege der Uebersicht, ein Budget je Geraet.
+      api.register(printingStatusRoutes, { deps, throttle: orderReadThrottle });
       api.register(customerRoutes, { deps, searchThrottle: customerSearchThrottle });
       api.register(privacyRoutes, { deps, throttle: privacyThrottle });
       // Schicht- und Abschluss-Routen (routes/shifts.ts, routes/settlements.ts) sind stillgelegt
@@ -753,7 +769,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   return app;
 }
 
-// Die Hintergrund-Schleifen im Serverprozess, je nur mit ihrer Option: Verteiler und Loeschfrist-Durchsicht.
+// Die Hintergrund-Schleifen im Serverprozess, je nur mit ihrer Option: Verteiler, Loeschfrist-Durchsicht und
+// Waechter-Takt des Drucks.
 function registerBackgroundLoops(
   app: FastifyInstance,
   deps: ApiDeps,
@@ -766,6 +783,41 @@ function registerBackgroundLoops(
   if (options.retention !== undefined) {
     registerRetentionLoop(app, deps, options.retention, errorReport);
   }
+  if (options.printWatch !== undefined) {
+    registerPrintWatchLoop(app, deps, options.printWatch, errorReport);
+  }
+}
+
+// Startet mit `ready` und endet mit `close` wie der Verteiler; die Uhr ist die der App. Die Meldungen baut der Takt
+// selbst, nur aus IDs und festen Werten.
+function registerPrintWatchLoop(
+  app: FastifyInstance,
+  deps: ApiDeps,
+  printWatch: PrintWatchOptions,
+  errorReport: ErrorReportPoint,
+): void {
+  const listTenants = printWatch.listTenants;
+  const loop = createPrintWatchLoop({
+    initialDelayMs: printWatch.initialDelayMs,
+    intervalMs: printWatch.intervalMs,
+    log: app.log,
+    report: errorReport,
+    runPass: () =>
+      runPrintWatchPass({
+        now: () => deps.now(),
+        ...(listTenants === undefined ? {} : { listTenants }),
+      }),
+    ...(printWatch.ticker === undefined ? {} : { ticker: printWatch.ticker }),
+    ...(printWatch.closeTimeoutMs === undefined
+      ? {}
+      : { closeTimeoutMs: printWatch.closeTimeoutMs }),
+  });
+  app.addHook('onReady', async () => {
+    loop.start();
+  });
+  app.addHook('onClose', async () => {
+    await loop.stop();
+  });
 }
 
 // Startet mit `ready`, nicht beim Bauen, und endet mit `close`; die Uhr ist die der App.

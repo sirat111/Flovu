@@ -19,6 +19,7 @@ import {
   type OrderType,
 } from '@fluvo/schemas';
 import type { CreateOrderOutcome, CreateRejectionCode, NewOrderApi } from '../api/new-order';
+import type { PrintingStatusApi } from '../api/printing';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
 import { INVISIBLE_CHAR_TEXT } from '../orders/format';
 import { toLoadFailure } from '../today/load-failure';
@@ -481,6 +482,8 @@ export interface NewOrderPageProps {
   readonly connection?: ConnectionStatus;
   // Die Eingabe war während einer Störung offen (die App merkt es sich je Eingabe).
   readonly openDuringOutage?: boolean;
+  // Druckzustand für den Satz zum Bon in der Bestätigung; ohne Angabe behauptet sie nichts zum Druck.
+  readonly printingApi?: PrintingStatusApi | undefined;
 }
 
 function DraftPage({
@@ -507,6 +510,7 @@ function DraftPage({
   timezone,
   connection = 'online',
   openDuringOutage = false,
+  printingApi,
 }: DraftPageProps) {
   const offline = isOffline(connection);
   const connectionReason = connectionReasonOf(connection);
@@ -961,6 +965,7 @@ function DraftPage({
           onSessionExpired={onSessionExpired}
           onNewOrder={onNewOrder}
           onShowOverview={onShowOverview}
+          printingApi={printingApi}
         />
       </div>
     );
