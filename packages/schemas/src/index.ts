@@ -973,6 +973,8 @@ export {
 } from './request-reprint.js';
 // Geänderter Bon auf Wunsch des Personals (FA-06 4e, FA-11)
 export {
+  OnlyCopySchema,
+  type OnlyCopy,
   RequestChangedBonInputSchema,
   type RequestChangedBonInput,
   OrderChangedBonRequestedPayloadSchema,

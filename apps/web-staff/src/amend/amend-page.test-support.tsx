@@ -271,6 +271,8 @@ export interface PageOptions {
   readonly order?: OrderDetail;
   // Was das Lesen des Stands liefert, der Reihe nach; das letzte gilt danach weiter.
   readonly reads?: readonly GetOrderDetailResult[];
+  // Hält das n-te Lesen (ab 1) zurück, bis das gelieferte Versprechen erfüllt ist.
+  readonly holdRead?: (count: number) => Promise<void> | undefined;
   // Antworten auf das Speichern, der Reihe nach; das letzte gilt danach weiter.
   readonly answers?: readonly (AmendOrderOutcome | null)[];
   readonly search?: (query: string) => SearchMenuResult | Promise<SearchMenuResult>;
@@ -306,6 +308,7 @@ export function renderPage(options: PageOptions = {}) {
     createOrder: async () => ({ status: 'unclear' }),
     getOrderDetail: async () => {
       reads += 1;
+      await options.holdRead?.(reads);
       return next(readQueue) ?? { status: 'not_found' };
     },
   };

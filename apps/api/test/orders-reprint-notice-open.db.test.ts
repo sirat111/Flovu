@@ -116,6 +116,7 @@ describe('an open reprint notice is derived by the server', () => {
       from_total_cents: ONE,
       to_total_cents: TWO,
       notice_seq: expect.any(Number),
+      copies: 'both',
     });
     expect(json(await decide(f, orderId))).toEqual({ ok: true });
     expect(await detailNotice(f, orderId)).toBeUndefined();
@@ -149,6 +150,7 @@ describe('an open reprint notice is derived by the server', () => {
       from_total_cents: ONE,
       to_total_cents: ONE,
       notice_seq: expect.any(Number),
+      copies: 'driver_only',
     };
     expect(json(second).reprint_notice).toEqual(expected);
     expect(await detailNotice(f, orderId)).toEqual(expected);
@@ -185,6 +187,7 @@ describe('an open reprint notice is derived by the server', () => {
       from_total_cents: ONE,
       to_total_cents: ONE,
       notice_seq: expect.any(Number),
+      copies: 'driver_only',
     });
   });
 
@@ -208,6 +211,7 @@ describe('an open reprint notice is derived by the server', () => {
       from_total_cents: ONE,
       to_total_cents: TWO,
       notice_seq: expect.any(Number),
+      copies: 'both',
     };
     expect(json(amended).reprint_notice).toEqual(notice);
     expect(await detailNotice(f, orderId)).toEqual(notice);
@@ -219,7 +223,7 @@ describe('an open reprint notice is derived by the server', () => {
         idempotency_key: `decide-old-${randomUUID()}`,
       },
     });
-    expect(json(printed)).toEqual({ ok: true });
+    expect(json(printed)).toEqual({ ok: true, copies: 'both' });
     expect(await detailNotice(f, orderId)).toBeUndefined();
   });
 

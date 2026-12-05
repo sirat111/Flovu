@@ -113,6 +113,7 @@ describe('reprint notice after amending or completing the address of a printed d
         from_total_cents: ONE,
         to_total_cents: TWO,
         notice_seq: expect.any(Number),
+        copies: 'both',
       });
     });
 
@@ -125,6 +126,7 @@ describe('reprint notice after amending or completing the address of a printed d
         from_total_cents: ONE,
         to_total_cents: ONE,
         notice_seq: expect.any(Number),
+        copies: 'driver_only',
       });
     });
 
@@ -137,6 +139,7 @@ describe('reprint notice after amending or completing the address of a printed d
         from_total_cents: ONE,
         to_total_cents: TWO,
         notice_seq: expect.any(Number),
+        copies: 'both',
       });
     });
 
@@ -161,6 +164,7 @@ describe('reprint notice after amending or completing the address of a printed d
         from_total_cents: 2000,
         to_total_cents: TWO,
         notice_seq: expect.any(Number),
+        copies: 'both',
       });
     });
 
@@ -221,6 +225,7 @@ describe('reprint notice after amending or completing the address of a printed d
         from_total_cents: ONE,
         to_total_cents: ONE,
         notice_seq: expect.any(Number),
+        copies: 'driver_only',
       });
       expect(res.text).not.toContain(NEW_ADDRESS.street);
     });

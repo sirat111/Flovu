@@ -1,17 +1,19 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import type { OrderType } from '@fluvo/schemas';
+import type { OnlyCopy, OrderType } from '@fluvo/schemas';
 import type { ChangedBonOutcome, OrderChangedBonApi } from '../api/order-changed-bon';
 
 // Angebot nach dem Speichern, wenn der alte Bon schon in der Küche liegt (FA-11, Prototyp annahme-bestellung
-// `amendDoneView`): den geänderten Bon drucken („GEÄNDERT“, bei Lieferung zwei Exemplare) oder den alten Zettel von
+// `amendDoneView`): den geänderten Bon drucken („GEÄNDERT“, bei Lieferung zwei Exemplare, ohne geänderten Betrag nur
+// das des Fahrers — das entscheidet der Server und nennt es in der Antwort) oder den alten Zettel von
 // Hand ergänzen. Gedruckt wird nur auf Tipp. Ein Tipp fordert einmal an; der Schlüssel bleibt für die ganze Ansicht
 // gleich, damit eine Wiederholung nach unklarer Antwort nie einen zweiten Bon ergibt. Während der Anfrage sind beide
 // Knöpfe gesperrt und ein Fortschritt steht da; nennt der Server eine Wartezeit, bleibt der Druck-Knopf so lange
 // gesperrt. Ergebnis und Fehler stehen in einer Status-Region, die von Anfang an im Baum ist; verschwindet der
 // Druck-Knopf, geht der Fokus auf „Fertig“. Das Ergebnis beschreibt „Fertig“ nicht: Die Region hat es schon gesagt.
 
+// Welche Exemplare kommen, weiß erst der Server: Der Satz davor sagt nichts darüber, wo welcher Bon liegt.
 export const CHANGED_BON_OFFER =
-  'Der alte Bon liegt in der Küche. Den geänderten Bon drucken oder den alten Zettel von Hand ergänzen.';
+  'Der alte Bon ist schon gedruckt. Den geänderten Bon drucken oder den alten Zettel von Hand ergänzen.';
 
 type Phase =
   | { readonly kind: 'offer' }
@@ -25,7 +27,11 @@ type Phase =
       readonly waitSeconds?: number;
     };
 
-export function printingText(orderType: OrderType): string {
+// Nennt die Exemplare, die der Server angefordert hat: `onlyCopy`, sonst alle der Bestellart.
+export function printingText(orderType: OrderType, onlyCopy?: OnlyCopy): string {
+  if (onlyCopy === 'fahrer_kunde') {
+    return 'Geänderter Bon ist angefordert, mit „GEÄNDERT“, ein Exemplar: Fahrer.';
+  }
   return orderType === 'delivery'
     ? 'Geänderter Bon ist angefordert, mit „GEÄNDERT“, zwei Exemplare: Küche und Fahrer.'
     : 'Geänderter Bon ist angefordert, mit „GEÄNDERT“.';
@@ -80,7 +86,7 @@ function refusedPhase(
 function phaseAfter(outcome: ChangedBonOutcome, orderType: OrderType): Phase | 'expired' {
   switch (outcome.status) {
     case 'requested':
-      return { kind: 'said', text: printingText(orderType), retry: false };
+      return { kind: 'said', text: printingText(orderType, outcome.onlyCopy), retry: false };
     case 'session_expired':
       return 'expired';
     case 'in_progress':

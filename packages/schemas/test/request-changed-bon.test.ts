@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AmendOrderResponseSchema,
   HISTORY_EXCLUDED_EVENT_TYPES,
+  OnlyCopySchema,
   OrderChangedBonRequestedPayloadSchema,
   OrderEventTypeSchema,
   RequestChangedBonBodySchema,
@@ -168,6 +169,42 @@ describe('RequestChangedBonResultSchema and the answer of the route', () => {
     ).toBe(true);
     expect(
       RequestChangedBonResponseSchema.safeParse({ ok: false, error: 'not_found' }).success,
+    ).toBe(false);
+  });
+
+  it('a request for the driver copy alone says so, in the result and in the answer', () => {
+    expect(
+      RequestChangedBonResultSchema.safeParse({
+        ok: true,
+        changed: false,
+        only_copy: 'fahrer_kunde',
+      }).success,
+    ).toBe(true);
+    expect(
+      RequestChangedBonResponseSchema.safeParse({
+        ok: true,
+        requested: true,
+        only_copy: 'fahrer_kunde',
+      }).success,
+    ).toBe(true);
+  });
+
+  it('one definition of the narrowed copy: only the driver copy', () => {
+    expect(OnlyCopySchema.safeParse('fahrer_kunde').success).toBe(true);
+    expect(OnlyCopySchema.safeParse('station').success).toBe(false);
+  });
+
+  it('never names the kitchen copy alone', () => {
+    expect(
+      RequestChangedBonResultSchema.safeParse({ ok: true, changed: true, only_copy: 'station' })
+        .success,
+    ).toBe(false);
+    expect(
+      RequestChangedBonResponseSchema.safeParse({
+        ok: true,
+        requested: true,
+        only_copy: 'station',
+      }).success,
     ).toBe(false);
   });
 });

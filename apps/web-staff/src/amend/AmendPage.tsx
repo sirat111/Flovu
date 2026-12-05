@@ -5,6 +5,7 @@ import {
   withSize,
 } from '../new-order/line-choices';
 import {
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -29,6 +30,7 @@ import {
   type ReprintDecision,
   type ReprintNotice,
   type StreetSuggestion,
+  isTerminalStatus,
 } from '@fluvo/schemas';
 import type { NewOrderApi } from '../api/new-order';
 import type { OrderChangedBonApi } from '../api/order-changed-bon';
@@ -107,8 +109,10 @@ import {
   ORDER_GONE_TEXT,
   ReprintNoticeDialog,
   reprintDoneText,
+  settledElsewhereClosing,
   type ReprintClosedInfo,
   type ReprintClosing,
+  type SettledClosing,
 } from './ReprintNoticeDialog';
 import { useAmendCombos } from './use-amend-combos';
 import { useAmendFocus, type FocusTarget } from './use-amend-focus';
@@ -1271,11 +1275,27 @@ function initialNotice(
   return changedBon === undefined ? 'unrecordable' : 'open';
 }
 
-// Was die Übersicht nach dem Verlassen wissen muss: Blieb die Wahl ohne sicheres Protokoll, lässt sie die Aufforderung
-// stehen, bis sie das Detail neu gelesen hat.
-function overviewClosing(notice: NoticeState | null): ReprintClosing | undefined {
+// Was die Übersicht nach dem Verlassen wissen muss — aus derselben Quelle wie der Satz der Seite (`endedTextOf`):
+// Storniert oder beendet, ob es der Hinweis sagte oder das gelesene Detail, sagt die Übersicht das statt „geändert“.
+// Sonst: Blieb die Wahl ohne sicheres Protokoll, lässt sie die Aufforderung stehen, bis sie das Detail neu gelesen hat.
+function overviewClosingOf(
+  notice: NoticeState | null,
+  read: GetOrderDetailResult | null,
+): ReprintClosing | undefined {
+  if (notice === 'order_cancelled' || notice === 'order_ended') return notice;
+  if (read?.status === 'ok' && isTerminalStatus(read.order.status)) {
+    return settledElsewhereClosing(read.order.status);
+  }
   if (notice === 'unconfirmed' || notice === 'unconfirmed_print') return 'unconfirmed';
   return notice === 'not_recorded' ? null : undefined;
+}
+
+// Steht die Bestellung nicht mehr offen — so endete der Hinweis, oder das gelesene Detail sagt es —, der Satz dazu;
+// sonst `null`.
+function endedTextOf(notice: NoticeState, read: GetOrderDetailResult | null): string | null {
+  if (notice === 'order_cancelled' || notice === 'order_ended') return reprintDoneText(notice);
+  if (read?.status !== 'ok' || !isTerminalStatus(read.order.status)) return null;
+  return reprintDoneText(settledElsewhereClosing(read.order.status));
 }
 
 // Wie der Pflicht-Hinweis nach dem Speichern endete; solange er steht, verdeckt er den Kopf wie ein Blatt. Offen ist
@@ -1286,12 +1306,13 @@ function useSavedNotice(
   changedBon: OrderChangedBonApi | undefined,
   onDone: (closing?: ReprintClosing) => void,
 ) {
-  const [ended, setEnded] = useState<NoticeState | null>(null);
+  const [ended, setEnded] = useState<{ readonly closing: ReprintClosing | undefined } | null>(null);
   const noticeOpen =
     submission.kind === 'saved' &&
     initialNotice(submission.reprintNotice, changedBon) === 'open' &&
     ended === null;
-  return { noticeOpen, onEnded: setEnded, done: () => onDone(overviewClosing(ended)) };
+  const onEnded = useCallback((closing: ReprintClosing | undefined) => setEnded({ closing }), []);
+  return { noticeOpen, onEnded, done: () => onDone(ended?.closing) };
 }
 
 // Straße, Hausnummer und Ortsteil, wie gespeichert; die alte Adresse hält der Server nicht.
@@ -1424,7 +1445,8 @@ function AmendDone({
   readonly printCopies: readonly CopyPrintState[] | undefined;
   readonly reprintNotice: ReprintNotice | undefined;
   readonly changedBon: OrderChangedBonApi | undefined;
-  readonly onNoticeEnded: (notice: NoticeState) => void;
+  // Der Hinweis ist zu Ende (oder kam nie); mit dem, was die Übersicht danach sagt (`overviewClosingOf`).
+  readonly onNoticeEnded: (closing: ReprintClosing | undefined) => void;
 }) {
   const titleId = useId();
   const printingId = useId();
@@ -1432,9 +1454,10 @@ function AmendDone({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [read, setRead] = useState<GetOrderDetailResult | null>(null);
   const [notice, setNotice] = useState<NoticeState>(() => initialNotice(reprintNotice, changedBon));
+  const closingForOverview = overviewClosingOf(notice, read);
   useEffect(() => {
-    if (notice !== 'open') onNoticeEnded(notice);
-  }, [notice, onNoticeEnded]);
+    if (notice !== 'open') onNoticeEnded(closingForOverview);
+  }, [notice, closingForOverview, onNoticeEnded]);
   const [said, setSaid] = useState('');
   // Ohne Zugang für die Wahl hat kein Dialog die Aufforderung gesagt: einmal ansagen, nach dem Einhängen der Region.
   const unrecordableFromStart = useRef(notice === 'unrecordable');
@@ -1445,11 +1468,12 @@ function AmendDone({
   }, []);
   // Welche Exemplare „Drucken“ angefordert hat; der Satz danach nennt genau diese.
   const [copies, setCopies] = useState<ReprintCopies>('both');
-  // Das neu gelesene Detail trägt keinen Hinweis mehr: Entschieden ist schon, anderswo. Der alte gilt nicht weiter.
-  const [settled, setSettled] = useState<'decided' | 'gone' | null>(null);
+  // Das neu gelesene Detail trägt keinen Hinweis mehr: Entschieden ist schon, anderswo, oder die Bestellung ist dort
+  // storniert (Status des Details). Der alte gilt nicht weiter.
+  const [settled, setSettled] = useState<SettledClosing | 'gone' | null>(null);
   if (settled !== null && notice === 'open') {
-    setNotice(settled === 'gone' ? 'gone' : 'nothing_to_decide');
-    setSaid(settled === 'gone' ? ORDER_GONE_TEXT : reprintDoneText('nothing_to_decide'));
+    setNotice(settled);
+    setSaid(settled === 'gone' ? ORDER_GONE_TEXT : reprintDoneText(settled));
   }
   // Meldet der Dialog einen neueren Stand, liest die Seite das Detail neu: Adresse und Hinweis zum neuen Stand.
   const [reads, setReads] = useState(0);
@@ -1466,8 +1490,16 @@ function AmendDone({
         if (!current) return;
         // Scheitert ein erneutes Lesen, bleibt der zuletzt gelesene Stand stehen.
         setRead((last) => (result.status !== 'ok' && last?.status === 'ok' ? last : result));
-        if (reads > 0 && result.status === 'ok' && result.order.reprint_notice === undefined) {
-          setSettled('decided');
+        // Beendet schon beim ersten Lesen: Zu wählen gibt es nichts mehr, der Hinweis fragt nicht weiter. Sonst schließt
+        // er erst, wenn ein erneutes Lesen keinen mehr trägt.
+        if (result.status === 'ok' && isTerminalStatus(result.order.status)) {
+          setSettled(settledElsewhereClosing(result.order.status));
+        } else if (
+          reads > 0 &&
+          result.status === 'ok' &&
+          result.order.reprint_notice === undefined
+        ) {
+          setSettled(settledElsewhereClosing(result.order.status));
         }
         if (reads > 0 && result.status === 'not_found') setSettled('gone');
         if (result.status === 'session_expired') onExpiredRef.current();
@@ -1493,13 +1525,21 @@ function AmendDone({
     setNotice(unclearPrint ? 'unconfirmed_print' : (closing ?? 'not_recorded'));
     if (info?.said !== true) setSaid(reprintDoneText(closing, info?.copies));
   };
-  const finish = () => onDone(overviewClosing(notice));
+  const finish = () => onDone(closingForOverview);
   const readNotice = read?.status === 'ok' ? read.order.reprint_notice : undefined;
   const shownNotice = readNotice ?? reprintNotice;
 
   const { orderType } = ticket.draft;
   const switched = orderType !== ticket.origin.orderType;
   const bonView = bonViewOf(printCopies, changedBon);
+  const ended = endedTextOf(notice, read);
+  // Zeigt erst das gelesene Detail, dass die Bestellung nicht mehr offen ist, sagt die Seite es einmal an. Endete der
+  // Hinweis selbst so (storniert, abgeschlossen), hat es schon der Dialog oder das Schließen des Hinweises gesagt.
+  const [endSaid, setEndSaid] = useState(false);
+  if (ended !== null && !endSaid && notice !== 'open') {
+    setEndSaid(true);
+    if (notice !== 'order_cancelled' && notice !== 'order_ended') setSaid(ended);
+  }
   return (
     <div className="new-order__page">
       {/* Mit offenem Pflicht-Hinweis ist alles darunter unerreichbar, auch per Tab. */}
@@ -1507,13 +1547,16 @@ function AmendDone({
         <h2 id={titleId} ref={headingRef} tabIndex={-1}>
           Bestellung {order.order_number} geändert
         </h2>
+        {ended === null ? null : <p id={outcomeId}>{ended}</p>}
         <p>
           Neue Fassung gespeichert · {ORDER_TYPE_LABEL[orderType]}
           {switched ? ` statt ${ORDER_TYPE_LABEL[ticket.origin.orderType]}` : ''}
           {read?.status === 'ok'
             ? ` · ${totalLine(order.total_cents, read.order.total_cents)}`
             : ''}
-          . Die Bestellung bleibt offen, Person und Uhrzeit stehen im Protokoll.
+          {ended === null
+            ? '. Die Bestellung bleibt offen, Person und Uhrzeit stehen im Protokoll.'
+            : '.'}
         </p>
         {read === null ? <p>Summe wird geladen …</p> : null}
         {read !== null && read.status !== 'ok' ? (
@@ -1522,7 +1565,8 @@ function AmendDone({
         {warned ? (
           <p className="warn-note">Unter dem Mindestbestellwert; bei einer Änderung erlaubt.</p>
         ) : null}
-        <NoticeOutcome notice={notice} id={outcomeId} />
+        {/* Steht die Bestellung nicht mehr offen, gilt nur dieser Satz: kein zweiter daneben, der anderes sagt. */}
+        {ended === null ? <NoticeOutcome notice={notice} id={outcomeId} /> : null}
         {notice === 'printed' ? (
           <>
             <p id={printingId}>{reprintDoneText('printed', copies)}</p>
@@ -1530,14 +1574,17 @@ function AmendDone({
           </>
         ) : null}
         {/* Kein zweites Angebot: Es hieße, einen vielleicht schon gedruckten Bon noch einmal zu drucken. */}
-        {/* Ohne Bestellung gibt es keinen Bon mehr anzubieten. */}
-        {notice === 'unconfirmed_print' || notice === 'gone' ? (
+        {/* Ohne Bestellung gibt es keinen Bon mehr anzubieten, ein Storno bekommt keinen (ADR 0009). */}
+        {notice === 'unconfirmed_print' ||
+        notice === 'gone' ||
+        (ended !== null && notice !== 'open' && notice !== 'printed') ? (
           <FinishButton describedBy={outcomeId} onDone={finish} />
         ) : null}
         {notice !== 'open' &&
         notice !== 'printed' &&
         notice !== 'unconfirmed_print' &&
-        notice !== 'gone' ? (
+        notice !== 'gone' &&
+        ended === null ? (
           <BonArea
             bonView={bonView}
             failedCopy={failedBesideOffer(bonView, printCopies)}

@@ -104,9 +104,14 @@ export { readCancelPrintOutcome } from './cancel-print-outcome.js';
 export { readChangedBonReadiness, type ChangedBonReadiness } from './changed-bon-readiness.js';
 // Für die Änderungs-Route: wo der Bon jedes Exemplars steht.
 export { readCopyPrintStates } from './copy-print-states.js';
+// Für „Drucken“ und das Angebot nach dem Ändern: welche Exemplare ein geänderter Bon braucht.
+export { readReprintCopies } from './reprint-copies.js';
 export {
+  readChangeSincePaper,
   readReprintNotice,
   readReprintState,
   readReprintStates,
+  type ListedReprintNotice,
+  type ListedReprintState,
   type ReprintState,
 } from './reprint-notice.js';

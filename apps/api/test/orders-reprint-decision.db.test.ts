@@ -11,7 +11,7 @@ import {
 import { fetchNextPrintJob, starCloudPrnt } from '@fluvo/module-printing';
 import { unknownSessionCookie } from './helpers/auth-fixture.js';
 import { amendQuantity } from './helpers/changed-bon-fixture.js';
-import { deliverPendingEvents, placePrintedOrder } from './helpers/printing-fixture.js';
+import { deliverPendingEvents, endOrder, placePrintedOrder } from './helpers/printing-fixture.js';
 import { cancelByStaff, printNextJob } from './helpers/reprint-fixture.js';
 import {
   CUSTOMER_TEXTS,
@@ -36,6 +36,8 @@ import {
 // unter RLS. Erfundene Testdaten.
 
 const OK = { ok: true };
+// „Drucken“: Die Antwort nennt die Exemplare, die der Server angefordert hat.
+const PRINTED_BOTH = { ok: true, copies: 'both' };
 const LATER = new Date(NOW.getTime() + 5 * 60_000);
 // Artikel 15,00 €, Liefergebühr 3,00 €.
 const ONE = 1800;
@@ -160,7 +162,7 @@ describe('POST /api/orders/:id/reprint-decision', () => {
       const res = await decide(f, orderId, body('printed'));
 
       expect(res.statusCode).toBe(200);
-      expect(res.json).toEqual(OK);
+      expect(res.json).toEqual(PRINTED_BOTH);
       expect(await eventsOf(f.tenantId, orderId)).toEqual([
         {
           type: 'order.reprint_decision',
@@ -182,7 +184,7 @@ describe('POST /api/orders/:id/reprint-decision', () => {
       const f = await seedReprintRestaurant(migrator);
       const orderId = await printedAndAmended(f);
       const payload = body('printed');
-      expect((await decide(f, orderId, payload)).json).toEqual(OK);
+      expect((await decide(f, orderId, payload)).json).toEqual(PRINTED_BOTH);
       await deliverPendingEvents(f.tenantId, LATER);
       await printNextJob(f.tenantId, printerOf(f), LATER);
       await printNextJob(f.tenantId, printerOf(f), LATER);
@@ -190,7 +192,7 @@ describe('POST /api/orders/:id/reprint-decision', () => {
       const again = await decide(f, orderId, payload);
 
       expect(again.statusCode).toBe(200);
-      expect(again.json).toEqual(OK);
+      expect(again.json).toEqual(PRINTED_BOTH);
       await deliverPendingEvents(f.tenantId, LATER);
       expect((await eventsOf(f.tenantId, orderId)).map((event) => event.type)).toEqual([
         'order.reprint_decision',
@@ -338,12 +340,52 @@ describe('POST /api/orders/:id/reprint-decision', () => {
       await expectRefused(f, orderId, body('printed'), 'changed_bon_copy_busy');
     });
 
-    it('nothing_to_decide: print chosen for a cancelled order, which has no notice any more', async () => {
+    it('order_cancelled: print chosen for an order cancelled meanwhile, its own refusal', async () => {
       const f = await seedReprintRestaurant(migrator);
       const orderId = await printedAndAmended(f);
+      const seen = await seenSeq(f, orderId);
       await cancelByStaff(f.tenantId, orderId, LATER);
 
-      await expectRefused(f, orderId, body('printed'), 'nothing_to_decide');
+      await expectRefused(f, orderId, { ...body('printed'), notice_seq: seen }, 'order_cancelled');
+    });
+
+    it('order_cancelled: driver informed chosen for an order cancelled meanwhile', async () => {
+      const f = await seedReprintRestaurant(migrator);
+      const orderId = await printedAndAmended(f);
+      const seen = await seenSeq(f, orderId);
+      await cancelByStaff(f.tenantId, orderId, LATER);
+
+      await expectRefused(
+        f,
+        orderId,
+        { ...body('driver_informed'), notice_seq: seen },
+        'order_cancelled',
+      );
+    });
+
+    it.each(['printed', 'driver_informed'] as const)(
+      'order_ended: %s chosen for an order delivered meanwhile, its own refusal before nothing_to_decide',
+      async (decision) => {
+        const f = await seedReprintRestaurant(migrator);
+        const orderId = await printedAndAmended(f);
+        const seen = await seenSeq(f, orderId);
+        await endOrder(f.restaurant, orderId, 'delivered', LATER);
+
+        await expectRefused(f, orderId, { ...body(decision), notice_seq: seen }, 'order_ended');
+      },
+    );
+
+    it('a choice recorded before the cancellation stays idempotent with its key', async () => {
+      const f = await seedReprintRestaurant(migrator);
+      const orderId = await printedAndAmended(f);
+      const payload = { ...body('driver_informed'), notice_seq: await seenSeq(f, orderId) };
+      expect((await decide(f, orderId, payload)).json).toEqual(OK);
+      await cancelByStaff(f.tenantId, orderId, LATER);
+
+      const again = await decide(f, orderId, payload);
+
+      expect(again.statusCode).toBe(200);
+      expect(again.json).toEqual(OK);
     });
 
     it('the client cannot send a total or a reason: 400', async () => {
@@ -385,6 +427,38 @@ describe('POST /api/orders/:id/reprint-decision', () => {
       expect(res.statusCode).toBe(401);
       expect(await eventsOf(f.tenantId, orderId)).toEqual([]);
     });
+  });
+
+  it('two restaurants: B on a cancelled order of A gets the 404 of an unknown id; A gets order_cancelled', async () => {
+    const a = await seedReprintRestaurant(migrator);
+    const b = await seedReprintRestaurant(migrator);
+    const orderA = await printedAndAmended(a);
+    const seen = await seenSeq(a, orderA);
+    await cancelByStaff(a.tenantId, orderA, LATER);
+
+    const foreign = await decide(b, orderA, { ...body('printed'), notice_seq: seen });
+    const unknown = await decide(b, randomUUID(), { ...body('printed'), notice_seq: seen });
+    const own = await decide(a, orderA, { ...body('printed'), notice_seq: seen });
+
+    expect(foreign.statusCode).toBe(404);
+    expect(foreign.json).toEqual(unknown.json);
+    expect(own.json).toEqual({ ok: false, error: 'order_cancelled' });
+  });
+
+  it('two restaurants: B on a delivered order of A gets the 404 of an unknown id; A gets order_ended', async () => {
+    const a = await seedReprintRestaurant(migrator);
+    const b = await seedReprintRestaurant(migrator);
+    const orderA = await printedAndAmended(a);
+    const seen = await seenSeq(a, orderA);
+    await endOrder(a.restaurant, orderA, 'delivered', LATER);
+
+    const foreign = await decide(b, orderA, { ...body('printed'), notice_seq: seen });
+    const unknown = await decide(b, randomUUID(), { ...body('printed'), notice_seq: seen });
+    const own = await decide(a, orderA, { ...body('printed'), notice_seq: seen });
+
+    expect(foreign.statusCode).toBe(404);
+    expect(foreign.json).toEqual(unknown.json);
+    expect(own.json).toEqual({ ok: false, error: 'order_ended' });
   });
 
   it('two restaurants: B on an order of A gets the 404 of an unknown id, A gets no event', async () => {

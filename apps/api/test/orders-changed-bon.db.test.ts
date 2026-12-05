@@ -10,7 +10,7 @@ import {
 } from '@fluvo/db/testing';
 import { fetchNextPrintJob, starCloudPrnt } from '@fluvo/module-printing';
 import { unknownSessionCookie } from './helpers/auth-fixture.js';
-import { amendQuantity } from './helpers/changed-bon-fixture.js';
+import { amendAddress, amendQuantity } from './helpers/changed-bon-fixture.js';
 import { deliverPendingEvents, endOrder, placePrintedOrder } from './helpers/printing-fixture.js';
 import { cancelByStaff } from './helpers/reprint-fixture.js';
 import {
@@ -18,6 +18,7 @@ import {
   eventCountOf,
   NOW,
   printedOrder,
+  read,
   revokePrinter,
   seedReprintRestaurant,
   send,
@@ -141,6 +142,123 @@ describe('POST /api/orders/:id/changed-bon', () => {
       const res = await ask(f, orderId.toUpperCase(), body(2));
 
       expect(res.json).toEqual(REQUESTED);
+    });
+  });
+
+  // Welche Exemplare, entscheidet der Server aus dem, was sich gegenüber dem Papier des Fahrers geändert hat — dieselbe
+  // Regel wie bei „Drucken“ im Pflicht-Hinweis. Eine Wahl „Fahrer anders informiert“ ändert nichts am Papier.
+  describe('which copies', () => {
+    const DRIVER_ONLY = { ...REQUESTED, only_copy: 'fahrer_kunde' };
+
+    async function decideDriverInformed(f: ReprintRestaurant, orderId: string): Promise<void> {
+      const detail = await read(`/api/orders/${orderId}`, f.session.cookie);
+      const notice: unknown =
+        typeof detail.json === 'object' && detail.json !== null
+          ? Reflect.get(detail.json, 'reprint_notice')
+          : undefined;
+      const seq: unknown =
+        typeof notice === 'object' && notice !== null
+          ? Reflect.get(notice, 'notice_seq')
+          : undefined;
+      const res = await send(`/api/orders/${orderId}/reprint-decision`, {
+        headers: { cookie: f.session.cookie },
+        payload: {
+          decision: 'driver_informed',
+          idempotency_key: `changed-route-decision-${randomUUID()}`,
+          notice_seq: seq,
+        },
+      });
+      if (res.statusCode !== 200) throw new Error(`test: decision failed ${res.statusCode}`);
+    }
+
+    it('only the address changed since the paper: the driver copy alone, and the answer says so', async () => {
+      const f = await seedReprintRestaurant(migrator);
+      const orderId = await printedOrder(f, 'delivery');
+      await amendAddress(f.restaurant, orderId, LATER);
+
+      const res = await ask(f, orderId, body(2));
+
+      expect(res.statusCode).toBe(200);
+      expect(res.json).toEqual(DRIVER_ONLY);
+      expect(await requestedEventsOf(f.tenantId, orderId)).toEqual([
+        { actor: f.session.actor, payload: { revision: 2, only_copy: 'fahrer_kunde' } },
+      ]);
+      await deliverPendingEvents(f.tenantId, LATER);
+      expect(await changedJobsOf(f.tenantId, orderId)).toEqual(['fahrer_kunde']);
+    });
+
+    it('after „Fahrer anders informiert“ the paper still counts: an address alone stays the driver copy', async () => {
+      const f = await seedReprintRestaurant(migrator);
+      const orderId = await printedOrder(f, 'delivery');
+      await amendAddress(f.restaurant, orderId, LATER);
+      await decideDriverInformed(f, orderId);
+
+      const res = await ask(f, orderId, body(2));
+
+      expect(res.json).toEqual(DRIVER_ONLY);
+      await deliverPendingEvents(f.tenantId, LATER);
+      expect(await changedJobsOf(f.tenantId, orderId)).toEqual(['fahrer_kunde']);
+    });
+
+    it('after „Fahrer anders informiert“ about an amount, a later address still prints both copies', async () => {
+      const f = await seedReprintRestaurant(migrator);
+      const orderId = await printedOrder(f, 'delivery');
+      await amendQuantity(f.restaurant, orderId, 2, LATER);
+      await decideDriverInformed(f, orderId);
+      await amendAddress(f.restaurant, orderId, LATER);
+
+      const res = await ask(f, orderId, body(3));
+
+      expect(res.json).toEqual(REQUESTED);
+      await deliverPendingEvents(f.tenantId, LATER);
+      expect(await changedJobsOf(f.tenantId, orderId)).toEqual(['fahrer_kunde', 'station']);
+    });
+
+    it('amount and address changed: both copies', async () => {
+      const f = await seedReprintRestaurant(migrator);
+      const orderId = await printedOrder(f, 'delivery');
+      await amendAddress(f.restaurant, orderId, LATER);
+      await amendQuantity(f.restaurant, orderId, 2, LATER);
+
+      const res = await ask(f, orderId, body(3));
+
+      expect(res.json).toEqual(REQUESTED);
+      expect(await requestedEventsOf(f.tenantId, orderId)).toEqual([
+        { actor: f.session.actor, payload: { revision: 3 } },
+      ]);
+    });
+
+    it('a double tap answers the same copies as the first tap, even if the order changed since', async () => {
+      const f = await seedReprintRestaurant(migrator);
+      const orderId = await printedOrder(f, 'delivery');
+      await amendAddress(f.restaurant, orderId, LATER);
+      const payload = body(2);
+      expect((await ask(f, orderId, payload)).json).toEqual(DRIVER_ONLY);
+      await amendQuantity(f.restaurant, orderId, 2, LATER);
+
+      const again = await ask(f, orderId, payload);
+
+      expect(again.statusCode).toBe(200);
+      expect(again.json).toEqual(DRIVER_ONLY);
+      expect(await requestedEventsOf(f.tenantId, orderId)).toHaveLength(1);
+    });
+
+    it('two restaurants: B on the address-only order of A gets the 404 of an unknown id; A gets the driver copy', async () => {
+      const a = await seedReprintRestaurant(migrator);
+      const b = await seedReprintRestaurant(migrator);
+      const orderA = await printedOrder(a, 'delivery');
+      await amendAddress(a.restaurant, orderA, LATER);
+      const orderB = await printedOrder(b, 'delivery');
+      await amendQuantity(b.restaurant, orderB, 2, LATER);
+
+      const foreign = await ask(b, orderA, body(2));
+      const unknown = await ask(b, randomUUID(), body(2));
+
+      expect(foreign.statusCode).toBe(404);
+      expect(foreign.json).toEqual(unknown.json);
+      expect(await requestedEventsOf(a.tenantId, orderA)).toEqual([]);
+      expect((await ask(a, orderA, body(2))).json).toEqual(DRIVER_ONLY);
+      expect((await ask(b, orderB, body(2))).json).toEqual(REQUESTED);
     });
   });
 

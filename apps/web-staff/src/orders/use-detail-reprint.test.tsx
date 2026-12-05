@@ -70,6 +70,7 @@ function order(): OrderDetail {
     reason_code: null,
     reprint_notice: {
       reason: 'amount',
+      copies: 'both',
       from_total_cents: 1250,
       to_total_cents: 1600,
       notice_seq: 4,

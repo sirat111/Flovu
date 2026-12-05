@@ -523,7 +523,7 @@ export function OrdersView({
     openReprint: commands.openReprint,
     updateReprint: commands.updateReprint,
     onSettled: reloadAfterCommand,
-    onSettledElsewhere: () => commands.closeLayerSaying(reprintDoneText('nothing_to_decide')),
+    onSettledElsewhere: (closing) => commands.closeLayerSaying(reprintDoneText(closing)),
     // Die Bestellung ist fort: Das Blatt zeigt „nicht mehr vorhanden“ still, also sagt die Übersicht es an.
     onGoneElsewhere: () => commands.closeLayerSaying(ORDER_GONE_TEXT),
     linkRef: reprintLinks.linkRef,

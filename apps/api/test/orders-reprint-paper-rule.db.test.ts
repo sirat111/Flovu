@@ -121,7 +121,7 @@ describe('one rule for paper and for a bon that blocks', () => {
     const chosen = await decidePrint(f, orderId, notice);
     await deliverPendingEvents(f.tenantId, NOW);
 
-    expect(chosen.json).toEqual({ ok: true });
+    expect(chosen.json).toEqual({ ok: true, copies: 'both' });
     expect(await jobsOf(f, orderId)).toEqual([
       { copy_label: 'fahrer_kunde', bon_type: 'initial', status: 'withdrawn' },
       { copy_label: 'fahrer_kunde', bon_type: 'changed', status: 'queued' },
@@ -150,7 +150,7 @@ describe('one rule for paper and for a bon that blocks', () => {
     await printNextJob(f.tenantId, printerOf(f), EARLY);
     await printNextJob(f.tenantId, printerOf(f), EARLY);
     const notice = json(await amend(f, orderId, 2)).reprint_notice;
-    expect(json(await decidePrint(f, orderId, notice))).toEqual({ ok: true });
+    expect(json(await decidePrint(f, orderId, notice))).toEqual({ ok: true, copies: 'both' });
     await deliverPendingEvents(f.tenantId, NOW);
 
     await fetchThen(f, LATER, 'printed');

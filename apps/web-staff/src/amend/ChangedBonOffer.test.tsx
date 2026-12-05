@@ -3,7 +3,7 @@ import { StrictMode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RequestChangedBonBody } from '@fluvo/schemas';
 import type { ChangedBonOutcome, OrderChangedBonApi } from '../api/order-changed-bon';
-import { ChangedBonOffer, printingText } from './ChangedBonOffer';
+import { CHANGED_BON_OFFER, ChangedBonOffer, printingText } from './ChangedBonOffer';
 
 // Das Angebot „Geänderten Bon drucken“ als Baustein (FA-11): Während der Anfrage ist auch „Zettel von Hand ergänzen“
 // gesperrt und ein Fortschritt steht da; „Fertig“ nennt das Ergebnis; ein wartender Bon und gar keiner haben je einen
@@ -185,11 +185,39 @@ describe('ChangedBonOffer', () => {
 });
 
 // Angefordert, nicht gedruckt: Ob der Drucker druckt, sagt erst sein Zustand.
+describe('the offer before the tap', () => {
+  // Ob die Küche überhaupt einen neuen Bon bekommt, entscheidet erst der Server: Der Satz davor verspricht nichts über
+  // die Küche.
+  it('does not claim which bon is where', () => {
+    expect(CHANGED_BON_OFFER).not.toContain('Küche');
+    expect(CHANGED_BON_OFFER).toContain(
+      'Den geänderten Bon drucken oder den alten Zettel von Hand ergänzen.',
+    );
+  });
+});
+
 describe('the sentence after the request', () => {
   it('says the bon is requested, with the copies of the order type', () => {
     expect(printingText('delivery')).toBe(
       'Geänderter Bon ist angefordert, mit „GEÄNDERT“, zwei Exemplare: Küche und Fahrer.',
     );
     expect(printingText('pickup')).toBe('Geänderter Bon ist angefordert, mit „GEÄNDERT“.');
+  });
+
+  it('names the driver copy alone when the server requested only that one', () => {
+    expect(printingText('delivery', 'fahrer_kunde')).toBe(
+      'Geänderter Bon ist angefordert, mit „GEÄNDERT“, ein Exemplar: Fahrer.',
+    );
+  });
+
+  it('after the tap: the copies the server named, not the copies of the order type', async () => {
+    show(offerApi([{ status: 'requested', onlyCopy: 'fahrer_kunde' }]).api);
+
+    fireEvent.click(screen.getByRole('button', { name: PRINT }));
+
+    await screen.findByRole('button', { name: 'Fertig' });
+    expect(screen.getByRole('status').textContent).toBe(
+      'Geänderter Bon ist angefordert, mit „GEÄNDERT“, ein Exemplar: Fahrer.',
+    );
   });
 });

@@ -1,15 +1,23 @@
 import { z } from 'zod';
-import { ReprintDecisionErrorSchema, ReprintNoticeSchema } from '../reprint-decision.js';
+import {
+  ReprintCopiesSchema,
+  ReprintDecisionErrorSchema,
+  ReprintNoticeSchema,
+} from '../reprint-decision.js';
 import { RequestChangedBonRefusalSchema } from './request-changed-bon.js';
 
 // Antwort von `POST /orders/:id/reprint-decision` (FA-11 3d, ADR 0022 Punkt 9). Erfolg heißt: die Wahl ist
 // protokolliert, bei „Drucken“ zusätzlich der geänderte Bon angefordert. Eine Wiederholung mit demselben Schlüssel
-// bekommt dieselbe Antwort.
-const ReprintDecisionRecordedSchema = z.object({ ok: z.literal(true) }).strict();
+// bekommt dieselbe Antwort. `copies`: bei „Drucken“ die Exemplare, die der Server angefordert hat.
+const ReprintDecisionRecordedSchema = z
+  .object({ ok: z.literal(true), copies: ReprintCopiesSchema.optional() })
+  .strict();
 export type ReprintDecisionRecorded = z.infer<typeof ReprintDecisionRecordedSchema>;
 
 // Ablehnungen mit 409 und dieser Form; geschrieben ist dann nichts:
 //  - nothing_to_decide: kein Hinweis offen — nichts auf Papier, nichts geändert, keine Lieferung, oder schon gewählt.
+//  - order_cancelled: die Bestellung ist inzwischen storniert, bei beiden Wahlen.
+//  - order_ended: die Bestellung ist inzwischen geliefert oder übergeben, bei beiden Wahlen.
 //  - replay_mismatch, idempotency_key_reused: wie beim Kern-Befehl.
 //  - bei „Drucken“ die Ablehnungen des geänderten Bons (no_printer, changed_bon_copy_busy, order_cancelled, …).
 // `not_found` (404) und `invalid_input` (400) behalten die allgemeinen Formen ohne Details.

@@ -158,7 +158,7 @@ export function OrderLayers({
           }}
           onDone={(closing) => {
             onAmendClosed(closing);
-            commands.closeLayerSaying(`Bestellung ${layer.target.orderNumber} geändert.`);
+            commands.closeLayerSaying(amendClosedText(layer.target.orderNumber, closing));
           }}
           onShowAreaChoice={onShowAreaChoice}
           printer={printer}
@@ -212,4 +212,12 @@ export function OrderLayers({
         />
       );
   }
+}
+
+// Was die Übersicht nach „Fertig“ auf der Änderungsseite sagt: Ist die Bestellung inzwischen storniert oder beendet,
+// das statt „geändert“ — mit Nummer, denn die Übersicht zeigt viele Bestellungen.
+function amendClosedText(orderNumber: string, closing: ReprintClosing | undefined): string {
+  if (closing === 'order_cancelled') return `Bestellung ${orderNumber} ist storniert.`;
+  if (closing === 'order_ended') return `Bestellung ${orderNumber} ist abgeschlossen.`;
+  return `Bestellung ${orderNumber} geändert.`;
 }

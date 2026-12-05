@@ -1,10 +1,17 @@
 import { z } from 'zod';
-import { RequestChangedBonErrorSchema } from '../request-changed-bon.js';
+import { OnlyCopySchema, RequestChangedBonErrorSchema } from '../request-changed-bon.js';
 
 // Antwort von `POST /orders/:id/changed-bon` (FA-06 4e). Erfolg heißt nur „angefordert“: Die Aufträge legt das
 // Druck-Modul später selbst an. Eine Wiederholung mit demselben Schlüssel bekommt dieselbe Antwort wie der erste Tipp.
+// `only_copy`: Der Server fordert nur das Fahrer-Exemplar an (für den Fahrer ist nur Adresse oder Bestellart neu, und
+// die Küche kocht, was auf ihrem Papier steht); fehlt es, kommen alle Exemplare der Bestellart. Die App nennt danach
+// genau diese.
 const RequestChangedBonRequestedSchema = z
-  .object({ ok: z.literal(true), requested: z.literal(true) })
+  .object({
+    ok: z.literal(true),
+    requested: z.literal(true),
+    only_copy: OnlyCopySchema.optional(),
+  })
   .strict();
 export type RequestChangedBonRequested = z.infer<typeof RequestChangedBonRequestedSchema>;
 

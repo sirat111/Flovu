@@ -346,6 +346,8 @@ export { isReprintRequested, requestReprint, type ReprintRequestKey } from './re
 // Geänderter Bon auf Wunsch des Personals (FA-06 4e, FA-11): nur das Ereignis, die Aufträge legt das Druck-Modul an.
 export {
   isChangedBonRequested,
+  lockOrderForChangedBon,
+  readChangedBonRequest,
   requestChangedBon,
   type ChangedBonRequestKey,
 } from './request-changed-bon.js';

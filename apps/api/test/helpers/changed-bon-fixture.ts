@@ -78,6 +78,34 @@ export async function amendOrderType(
   return amended.revision;
 }
 
+// Nur die Lieferadresse einer Lieferung wechselt; Positionen und Betrag bleiben.
+export async function amendAddress(
+  restaurant: PrintingRestaurant,
+  orderId: string,
+  at: Date,
+): Promise<number> {
+  const amended = await withTenant(restaurant.tenantId, (tx) =>
+    amendOrder(
+      tx,
+      {
+        order_id: orderId,
+        role: 'annahme',
+        actor: STAFF,
+        idempotency_key: `amend-address-${randomUUID()}`,
+        order_type: 'delivery',
+        delivery_address: {
+          street: 'Umzugsweg (erfunden)',
+          house_number: '7D',
+          postal_code: POSTAL,
+        },
+      },
+      depsAt(at),
+    ),
+  );
+  if (!amended.ok) throw new Error(`amendOrder failed: ${amended.error}`);
+  return amended.revision;
+}
+
 // Der geänderte Bon, wie er aus dem HEUTIGEN Stand entsteht, markiert gegen die Fassung `previousRevision`
 // (`null`: ohne Markierungen), mit der Zeit der heutigen Fassung.
 export async function changedReceiptBytes(

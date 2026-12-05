@@ -21,8 +21,9 @@ export const ReprintReasonSchema = z.enum([
 ]);
 export type ReprintReason = z.infer<typeof ReprintReasonSchema>;
 
-// Welche Exemplare „Drucken“ anfordert, folgt aus dem Grund, nie aus dem Client: Ohne geänderten Betrag braucht nur
-// der Fahrer einen neuen Bon, die Küche hat nichts Neues zu kochen.
+// Welche Exemplare „Drucken“ anfordert, entscheidet der Server, nie der Client. `reprintCopiesOf` ist der Teil, den der
+// Grund allein sagt: Mit geändertem Betrag immer beide. Ohne ihn nur dann allein der Fahrer, wenn die Küche nach der
+// Fassung auf ihrem Papier dasselbe kocht — das prüft der Server zusätzlich (Druck-Modul, `readReprintCopies`).
 export const ReprintCopiesSchema = z.enum(['both', 'driver_only']);
 export type ReprintCopies = z.infer<typeof ReprintCopiesSchema>;
 export function reprintCopiesOf(reason: ReprintReason): ReprintCopies {
@@ -32,7 +33,8 @@ export function reprintCopiesOf(reason: ReprintReason): ReprintCopies {
 // Pflicht-Hinweis, den der Server nach einer Änderung oder einem Adress-Nachtrag einer gedruckten Lieferung meldet.
 // Beide Summen rechnet der Server: `from_total_cents` ist der zahlbare Betrag der zuletzt gedruckten Fassung.
 // `notice_seq` ist die Folgenummer des Ereignisses der letzten Änderung, für die der Hinweis steht; die Wahl nennt sie
-// zurück, damit sie nur dem gesehenen Hinweis gilt.
+// zurück, damit sie nur dem gesehenen Hinweis gilt. `copies`: welche Exemplare „Drucken“ heute anfordern würde; die
+// Annahme nennt sie in der Frage.
 export const NoticeSeqSchema = z.number().int().positive();
 export const ReprintNoticeSchema = z
   .object({
@@ -40,6 +42,7 @@ export const ReprintNoticeSchema = z
     from_total_cents: NonNegativeCentsSchema,
     to_total_cents: NonNegativeCentsSchema,
     notice_seq: NoticeSeqSchema,
+    copies: ReprintCopiesSchema,
   })
   .strict()
   .readonly();

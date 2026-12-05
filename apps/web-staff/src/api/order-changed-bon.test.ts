@@ -36,6 +36,14 @@ describe('requestChangedBon', () => {
     expect(JSON.parse(String(init?.body))).toEqual(BODY);
   });
 
+  it('passes on that the server requested the driver copy alone', async () => {
+    expect(
+      await apiWith(
+        reply(200, { ok: true, requested: true, only_copy: 'fahrer_kunde' }),
+      ).requestChangedBon(ID, BODY),
+    ).toEqual({ status: 'requested', onlyCopy: 'fahrer_kunde' });
+  });
+
   it.each([
     'no_printer',
     'changed_bon_copy_busy',

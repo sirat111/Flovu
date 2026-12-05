@@ -44,6 +44,7 @@ const AMOUNT: ReprintNotice = {
   from_total_cents: 2450,
   to_total_cents: 3961,
   notice_seq: 6,
+  copies: 'both',
 };
 const NEW_STREET = 'Umzugsweg (erfunden)';
 const MOVED = detail({
@@ -62,7 +63,7 @@ const MOVED = detail({
     },
   },
 });
-const AMOUNT_TEXT = `Der Bon für Bestellung ${NUMBER} ist schon gedruckt, der Fahrer kassiert bar nach dem Bon. Fahrer-Bon neu drucken?`;
+const AMOUNT_TEXT = `Der Bon für Bestellung ${NUMBER} ist schon gedruckt, der Fahrer kassiert bar nach dem Bon. Küchen- und Fahrer-Bon neu drucken?`;
 
 function decisionApi(
   answer: (body: ReprintDecisionBody) => Promise<ReprintDecisionOutcome> = async () => ({
@@ -272,7 +273,13 @@ describe('AmendPage: mandatory reprint notice after saving', () => {
 
   it('a changed address: names the new address as stored; the old one is not kept', async () => {
     await saved(
-      { reason: 'address', from_total_cents: 2450, to_total_cents: 2450, notice_seq: 6 },
+      {
+        reason: 'address',
+        copies: 'driver_only',
+        from_total_cents: 2450,
+        to_total_cents: 2450,
+        notice_seq: 6,
+      },
       decisionApi().api,
       MOVED,
     );
@@ -290,7 +297,13 @@ describe('AmendPage: mandatory reprint notice after saving', () => {
   it('a changed address, then „Drucken“: the page says one copy is requested, for the driver', async () => {
     const { api } = decisionApi();
     const { done } = await saved(
-      { reason: 'address', from_total_cents: 2450, to_total_cents: 2450, notice_seq: 6 },
+      {
+        reason: 'address',
+        copies: 'driver_only',
+        from_total_cents: 2450,
+        to_total_cents: 2450,
+        notice_seq: 6,
+      },
       api,
       MOVED,
     );
@@ -309,7 +322,13 @@ describe('AmendPage: mandatory reprint notice after saving', () => {
   it('amount and address: both named, both reasons in the question', async () => {
     const { api } = decisionApi();
     await saved(
-      { reason: 'amount_and_address', from_total_cents: 2450, to_total_cents: 3961, notice_seq: 6 },
+      {
+        reason: 'amount_and_address',
+        copies: 'both',
+        from_total_cents: 2450,
+        to_total_cents: 3961,
+        notice_seq: 6,
+      },
       api,
       MOVED,
     );
@@ -333,6 +352,7 @@ describe('AmendPage: mandatory reprint notice after saving', () => {
   it('a newer address notice while choosing: the page reads the order again and shows the new address', async () => {
     const moved: ReprintNotice = {
       reason: 'address',
+      copies: 'driver_only',
       from_total_cents: 3961,
       to_total_cents: 3961,
       notice_seq: 9,
@@ -375,6 +395,42 @@ describe('AmendPage: mandatory reprint notice after saving', () => {
       expect(status.heard().filter((text) => text.includes(settled))).toHaveLength(1),
     );
     status.stop();
+    expect(document.activeElement).toBe(heading);
+  });
+
+  it('the order read again was cancelled elsewhere: the dialog closes, the page says „Bestellung ist storniert.“ once and offers no bon', async () => {
+    const cancelled = 'Bestellung ist storniert.';
+    const moved: ReprintNotice = { ...AMOUNT, notice_seq: 9 };
+    const { api } = decisionApi(async () => ({ status: 'notice_changed', notice: moved }));
+    const { done, heading } = await saved(
+      AMOUNT,
+      api,
+      detail({ total_cents: 3961, current_revision: 2 }),
+      [
+        detail({
+          total_cents: 3961,
+          current_revision: 2,
+          status: 'cancelled',
+          ended_at: '2026-10-06T16:30:00.000Z',
+          reason_code: 'kunde_abgesagt',
+        }),
+      ],
+    );
+    const dialog = await screen.findByRole('alertdialog');
+    const status = listenToStatus();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Fahrer anders informiert' }));
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(textOf(done)).toContain(cancelled);
+    expect(textOf(done)).not.toContain('schon entschieden');
+    expect(textOf(done)).not.toContain('bleibt offen');
+    expect(heading.nextElementSibling?.textContent).toBe(cancelled);
+    await waitFor(() =>
+      expect(status.heard().filter((text) => text.includes(cancelled))).toHaveLength(1),
+    );
+    status.stop();
+    expect(buttonNames(done)).toEqual(['Fertig']);
     expect(document.activeElement).toBe(heading);
   });
 
@@ -495,6 +551,229 @@ describe('AmendPage: mandatory reprint notice after saving', () => {
     fireEvent.click(within(done).getByRole('button', { name: 'Zettel von Hand ergänzen' }));
 
     expect(page.onDone).toHaveBeenCalledWith(null);
+  });
+
+  it('cancelled meanwhile: after „Weiter“ the page says „Bestellung ist storniert.“ once and offers no changed bon', async () => {
+    const cancelled = 'Bestellung ist storniert.';
+    const { api, requestChangedBon } = decisionApi(async () => ({
+      status: 'refused',
+      error: 'order_cancelled',
+    }));
+    const { page, done, heading } = await saved(AMOUNT, api);
+    const dialog = await screen.findByRole('alertdialog');
+    const status = listenToStatus();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Drucken' }));
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Weiter' }));
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(textOf(done)).toContain(cancelled);
+    expect(textOf(done)).not.toContain('schon entschieden');
+    expect(textOf(done)).not.toContain('bleibt offen');
+    expect(heading.nextElementSibling?.textContent).toBe(cancelled);
+    expect(status.heard().filter((text) => text.includes(cancelled))).toHaveLength(1);
+    status.stop();
+    expect(buttonNames(done)).toEqual(['Fertig']);
+    fireEvent.click(within(done).getByRole('button', { name: 'Fertig' }));
+    expect(requestChangedBon).not.toHaveBeenCalled();
+    expect(page.onDone).toHaveBeenCalled();
+  });
+
+  it('delivered meanwhile: after „Weiter“ the page says „Bestellung ist abgeschlossen.“ and offers no changed bon', async () => {
+    const ended = 'Bestellung ist abgeschlossen.';
+    const { api, requestChangedBon } = decisionApi(async () => ({
+      status: 'refused',
+      error: 'order_ended',
+    }));
+    const { page, done, heading } = await saved(AMOUNT, api);
+    const dialog = await screen.findByRole('alertdialog');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Drucken' }));
+    await within(dialog).findByText(ended);
+    expect(textOf(dialog)).not.toContain('schon entschieden');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Weiter' }));
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(heading.nextElementSibling?.textContent).toBe(ended);
+    expect(textOf(done)).not.toContain('bleibt offen');
+    expect(textOf(done)).not.toContain('schon entschieden');
+    expect(buttonNames(done)).toEqual(['Fertig']);
+    fireEvent.click(within(done).getByRole('button', { name: 'Fertig' }));
+    expect(requestChangedBon).not.toHaveBeenCalled();
+    expect(page.onDone).toHaveBeenCalledWith('order_ended');
+  });
+
+  it('already delivered when the page first reads the order: no question, the page says it is completed', async () => {
+    const ended = 'Bestellung ist abgeschlossen.';
+    const { api, recordReprintDecision } = decisionApi();
+    const { page, done, heading } = await saved(
+      AMOUNT,
+      api,
+      detail({
+        total_cents: 3961,
+        current_revision: 2,
+        status: 'delivered',
+        ended_at: '2026-10-06T17:05:00.000Z',
+      }),
+    );
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(heading.nextElementSibling?.textContent).toBe(ended);
+    expect(textOf(done)).not.toContain('schon entschieden');
+    expect(buttonNames(done)).toEqual(['Fertig']);
+    fireEvent.click(within(done).getByRole('button', { name: 'Fertig' }));
+    expect(recordReprintDecision).not.toHaveBeenCalled();
+    expect(page.onDone).toHaveBeenCalledWith('order_ended');
+  });
+
+  it('unclear, then read as cancelled: one sentence, one id, and the overview hears it is cancelled', async () => {
+    const cancelled = 'Bestellung ist storniert.';
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { api } = decisionApi(async () => ({ status: 'unclear', cause: 'connection' }));
+    const page = renderPage({
+      reads: [
+        {
+          status: 'ok',
+          order: detail({
+            total_cents: 3961,
+            current_revision: 2,
+            status: 'cancelled',
+            ended_at: '2026-10-06T16:30:00.000Z',
+            reason_code: 'kunde_abgesagt',
+          }),
+        },
+      ],
+      holdRead: (count) => (count === 1 ? held : undefined),
+      answers: [
+        {
+          status: 'ok',
+          revision: 2,
+          changed: true,
+          warnings: [],
+          printCopies: OUT,
+          reprintNotice: AMOUNT,
+        },
+      ],
+      props: { printer: { state: 'ok' }, changedBon: api },
+    });
+    const view = await opened();
+    fireEvent.click(moreOf(view));
+    await within(view).findByText(euro(3961));
+    await waitFor(() => expect(saveButton(view).getAttribute('aria-disabled')).toBeNull());
+    fireEvent.click(saveButton(view));
+    const heading = await screen.findByRole('heading', { name: `Bestellung ${NUMBER} geändert` });
+    const done = heading.closest('section');
+    if (done === null) throw new Error('Ergebnis fehlt');
+    const dialog = await screen.findByRole('alertdialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Drucken' }));
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Weiter' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+
+    await act(async () => {
+      release();
+      await held;
+    });
+
+    await waitFor(() => expect(heading.nextElementSibling?.textContent).toBe(cancelled));
+    expect(textOf(done)).not.toContain('Nicht sicher');
+    const ids = [...done.querySelectorAll('[id]')].map((element) => element.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    const finish = within(done).getByRole('button', { name: 'Fertig' });
+    const describedBy = (finish.getAttribute('aria-describedby') ?? '').split(' ');
+    expect(describedBy.map((id) => document.getElementById(id)?.textContent)).toContain(cancelled);
+    fireEvent.click(finish);
+    expect(page.onDone).toHaveBeenCalledWith('order_cancelled');
+  });
+
+  // Das erste Lesen nach dem Speichern zeigt die Bestellung schon beendet; gelesen wird erst, wenn jemand zuhört.
+  async function savedThenEnded(
+    notice: ReprintNotice | undefined,
+    changedBon: OrderChangedBonApi | undefined,
+    ended: OrderDetail,
+  ) {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    renderPage({
+      reads: [{ status: 'ok', order: ended }],
+      holdRead: (count) => (count === 1 ? held : undefined),
+      answers: [
+        {
+          status: 'ok',
+          revision: 2,
+          changed: true,
+          warnings: [],
+          printCopies: OUT,
+          ...(notice === undefined ? {} : { reprintNotice: notice }),
+        },
+      ],
+      props: { printer: { state: 'ok' }, ...(changedBon === undefined ? {} : { changedBon }) },
+    });
+    const view = await opened();
+    fireEvent.click(moreOf(view));
+    await within(view).findByText(euro(3961));
+    await waitFor(() => expect(saveButton(view).getAttribute('aria-disabled')).toBeNull());
+    fireEvent.click(saveButton(view));
+    const heading = await screen.findByRole('heading', { name: `Bestellung ${NUMBER} geändert` });
+    const status = listenToStatus();
+    await act(async () => {
+      release();
+      await held;
+    });
+    return { heading, status };
+  }
+
+  it('no notice, and the first read shows the order delivered: the page says it is completed, once', async () => {
+    const ended = 'Bestellung ist abgeschlossen.';
+    const { heading, status } = await savedThenEnded(
+      undefined,
+      decisionApi().api,
+      detail({
+        total_cents: 3961,
+        current_revision: 2,
+        status: 'delivered',
+        ended_at: '2026-10-06T17:05:00.000Z',
+      }),
+    );
+
+    await waitFor(() => expect(heading.nextElementSibling?.textContent).toBe(ended));
+    await waitFor(() =>
+      expect(status.heard().filter((text) => text.includes(ended))).toHaveLength(1),
+    );
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(status.heard().filter((text) => text.includes(ended))).toHaveLength(1);
+    status.stop();
+  });
+
+  it('a notice the page cannot record, and the first read shows the order cancelled: said once', async () => {
+    const cancelled = 'Bestellung ist storniert.';
+    const { heading, status } = await savedThenEnded(
+      AMOUNT,
+      undefined,
+      detail({
+        total_cents: 3961,
+        current_revision: 2,
+        status: 'cancelled',
+        ended_at: '2026-10-06T16:30:00.000Z',
+        reason_code: 'kunde_abgesagt',
+      }),
+    );
+
+    await waitFor(() => expect(heading.nextElementSibling?.textContent).toBe(cancelled));
+    await waitFor(() =>
+      expect(status.heard().filter((text) => text.includes(cancelled))).toHaveLength(1),
+    );
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(status.heard().filter((text) => text.includes(cancelled))).toHaveLength(1);
+    status.stop();
   });
 
   it('settled elsewhere: after „Weiter“ the page shows it but does not announce it a second time', async () => {

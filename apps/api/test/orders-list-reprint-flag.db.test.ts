@@ -3,7 +3,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql, withTenant, type Tx } from '@fluvo/db';
 import { readReprintStates } from '@fluvo/module-printing';
 import { closeQuietly, connectMigrator, runAsTenant, type DbClient } from '@fluvo/db/testing';
+import { amendAddress } from './helpers/changed-bon-fixture.js';
 import {
+  NOW,
   printedOrder,
   read,
   seedReprintRestaurant,
@@ -17,6 +19,8 @@ import {
 // Zeilen in einer Abfrage. Ohne offenen Hinweis fehlt das Feld. Gelesen als `fluvo_app` unter RLS. Erfundene Testdaten.
 
 type Row = Record<string, unknown>;
+
+const LATER = new Date(NOW.getTime() + 5 * 60_000);
 
 describe('GET /api/orders marks orders with an open reprint notice', () => {
   let migrator: DbClient;
@@ -157,6 +161,53 @@ describe('GET /api/orders marks orders with an open reprint notice', () => {
 
     for (const view of ['open', 'day'] as const) {
       expect((await rows(f, view)).some((row) => row.id === orderId)).toBe(true);
+    }
+  });
+
+  it('many open address notices: the list reads them in one query, without the versions of each order', async () => {
+    const f = await seedReprintRestaurant(migrator);
+    const orderIds: string[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      const orderId = await printedOrder(f, 'delivery');
+      await amendAddress(f.restaurant, orderId, LATER);
+      orderIds.push(orderId);
+    }
+    let queries = 0;
+
+    await withTenant(f.tenantId, async (tx) => {
+      const counting = new Proxy(tx, {
+        get(target, property, receiver): unknown {
+          if (property !== 'execute') return Reflect.get(target, property, receiver);
+          return (query: Parameters<Tx['execute']>[0]) => {
+            queries += 1;
+            return target.execute(query);
+          };
+        },
+      });
+      const states = await readReprintStates(counting, { tenantId: f.tenantId, orderIds });
+      for (const orderId of orderIds) {
+        expect(states.get(orderId)?.notice).toMatchObject({ reason: 'address' });
+      }
+    });
+
+    expect(queries).toBe(1);
+  });
+
+  it('an order whose items cannot be read does not break the list of its open address notice', async () => {
+    const f = await seedReprintRestaurant(migrator);
+    const orderId = await printedOrder(f, 'delivery');
+    await amendAddress(f.restaurant, orderId, LATER);
+    // Die Spalte erlaubt jedes JSON; der Kern verlangt ein Array und bricht beim Lesen der Positionen laut ab.
+    await runAsTenant(migrator, f.tenantId, async () => {
+      await migrator.query(
+        `update order_items set options_snapshot = '{}'::jsonb
+          where tenant_id = $1 and order_id = $2`,
+        [f.tenantId, orderId],
+      );
+    });
+
+    for (const view of ['open', 'day'] as const) {
+      expect(flagOf(await rows(f, view), orderId)).toBe(true);
     }
   });
 

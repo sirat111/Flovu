@@ -1056,6 +1056,7 @@ describe('Ablehnung und Fehler', () => {
 describe('reprint notice of a printed delivery in the detail sheet', () => {
   const NOTICE = {
     reason: 'address',
+    copies: 'driver_only',
     from_total_cents: 2340,
     to_total_cents: 2340,
     notice_seq: 5,
@@ -1237,6 +1238,7 @@ describe('reprint notice of a printed delivery in the detail sheet', () => {
     const changed = {
       ...NOTICE,
       reason: 'amount_and_address',
+      copies: 'both',
       to_total_cents: 2990,
       notice_seq: 9,
     } as const;
@@ -1280,6 +1282,31 @@ describe('reprint notice of a printed delivery in the detail sheet', () => {
       expect(announced()).toContain('Für diese Bestellung ist schon entschieden.'),
     );
     expect(screen.getByRole('dialog', { name: `Bestellung ${NUMBER}` })).toBeTruthy();
+    await historySettled();
+  });
+
+  it('the detail read again shows the order cancelled elsewhere: the notice closes saying „Bestellung ist storniert.“', async () => {
+    const changed = { ...NOTICE, notice_seq: 9 } as const;
+    const { api } = makeApi({
+      details: [
+        withNotice(detail({ street: STREET, house_number: HOUSE })),
+        {
+          ...detail({ street: STREET, house_number: HOUSE }),
+          status: 'cancelled',
+          ended_at: '2026-10-06T16:30:00.000Z',
+          reason_code: 'kunde_abgesagt',
+        },
+      ],
+    });
+    renderWithDecisions(api, decisions({ status: 'notice_changed', notice: changed }).api);
+    await openDetail();
+    const notice = await screen.findByRole('alertdialog');
+
+    fireEvent.click(within(notice).getByRole('button', { name: 'Fahrer anders informiert' }));
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await waitFor(() => expect(announced()).toContain('Bestellung ist storniert.'));
+    expect(announced()).not.toContain('schon entschieden');
     await historySettled();
   });
 

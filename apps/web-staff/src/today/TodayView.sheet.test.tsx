@@ -554,6 +554,7 @@ describe('TodayView: Neuladen unter dem Pflicht-Hinweis', () => {
       ...detailOf(ROW_OPEN),
       reprint_notice: {
         reason: 'amount',
+        copies: 'both',
         from_total_cents: 1000,
         to_total_cents: 1250,
         notice_seq: 3,
@@ -609,6 +610,7 @@ describe('TodayView: Schließen gleich nach der Wahl', () => {
           ...detailOf(ROW_OPEN),
           reprint_notice: {
             reason: 'amount',
+            copies: 'both',
             from_total_cents: 1000,
             to_total_cents: 1250,
             notice_seq: 3,
@@ -667,6 +669,7 @@ describe('TodayView: Schließen gleich nach der Wahl', () => {
 describe('TodayView: nach der Wahl zum Pflicht-Hinweis', () => {
   const NOTICE = {
     reason: 'amount',
+    copies: 'both',
     from_total_cents: 1000,
     to_total_cents: 1250,
     notice_seq: 3,
