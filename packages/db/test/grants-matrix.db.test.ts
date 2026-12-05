@@ -104,6 +104,9 @@ const TABLE_GRANTS: Record<string, Partial<Record<Priv, boolean>>> = {
   // Ergebnis fortgeschrieben (siehe COLUMN_UPDATE); geloescht wird keines von beiden.
   voice_agents: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
   voice_calls: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  // Abgleich-Stand (Migration 0052): angelegt, gelesen und nur in seinen veraenderlichen Spalten fortgeschrieben (siehe
+  // COLUMN_UPDATE); geloescht wird nie, ein widerrufener Agent bleibt als `retired` stehen.
+  voice_agent_syncs: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
 };
 
 // Spaltenweise UPDATE-Rechte (spaltenbeschraenktes GRANT UPDATE (...)). `updatable` MUSS true sein,
@@ -427,7 +430,39 @@ const COLUMN_UPDATE: Record<
   // Ein Agent wird nur widerrufen; Restaurant, Anbieter und Agent-ID bleiben, wie er angelegt wurde.
   voice_agents: {
     updatable: ['revoked_at'],
-    notUpdatable: ['id', 'tenant_id', 'provider', 'provider_agent_id', 'created_at'],
+    notUpdatable: ['id', 'tenant_id', 'provider', 'provider_agent_id', 'role', 'created_at'],
+  },
+  // Der Abgleich schreibt Soll, Ist, Versionen, Status, Versuche und Sperre fort; Restaurant, Agent und Ablauf beim
+  // Anbieter bleiben, wie sie angelegt wurden.
+  voice_agent_syncs: {
+    updatable: [
+      'draft_version',
+      'template_version',
+      'desired_fingerprint',
+      'synced_fingerprint',
+      'published_version',
+      'published_fingerprint',
+      'published_template_version',
+      'published_frame_fingerprint',
+      'published_at',
+      'status',
+      'change_seq',
+      'changed_at',
+      'pending_since',
+      'checked_at',
+      'synced_at',
+      'attempts',
+      'last_error_code',
+      'next_attempt_at',
+      'lease_until',
+      'lease_token',
+      'updated_at',
+      // Wann ein aufgegebener Abgleich zuletzt gemeldet wurde und wie oft ein Lauf ohne Buchung ihn zuletzt
+      // zurueckhielt (Migration 0053).
+      'reported_at',
+      'hold_count',
+    ],
+    notUpdatable: ['id', 'tenant_id', 'voice_agent_id', 'provider_flow_id', 'created_at'],
   },
   // Ein Anruf schreibt nur Zeiten, Dauer und Ergebnis fort; Restaurant, Anbieter und Anruf-ID bleiben.
   voice_calls: {

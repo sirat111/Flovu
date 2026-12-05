@@ -49,6 +49,8 @@ Feld-Ebene (Typ, Pflicht, CHECKs, Unique, Grants, RLS) steht im Schema; hier nur
 | `cash_settlements` | b | Abschluss je Mitarbeiter: `expected_cash_cents` (Soll = Summe `order_collections.cash_cents` der Schicht), Gutschein-Zeile `expected_voucher_cents`/`voucher_count` (getrennt), `reported_cash_cents`/`reported_by`, `comment` (Pflicht bei Abweichung, **keine Personendaten**, C B4, → S3). **Append-only**. Beschäftigtenbezug via `user_id` (A5). Bestätigung ausgelagert in `cash_settlement_confirmations`. **Ruht im Piloten.** **Bewusste Abweichung von Briefing §5.2** („je Fahrer"/Wechselgeld): im Piloten Tresen-Abschluss je Mitarbeiter, nur bar/Gutschein, ohne Wechselgeld (ADR 0012), ohne Fahrer (Fahrer-Kassensturz später mit `driver_shifts`, ADR 0008) — **nicht still an §5.2 angleichen**. Migration 0007. |
 | `cash_settlement_confirmations` | b | Inhaber-Bestätigung eines Abschlusses, **append-only**, `unique (tenant_id, settlement_id)`: `confirmed_by`, `self_confirmed`, `closed_with_discrepancy` + `discrepancy_reason` (Pflicht bei Abweichung, keine Personendaten, C B4 → S3). **Ruht im Piloten.** Migration 0007. |
 | `business_day_closings` | b | Tagesabschluss (FA-16 Schritt b), **append-only**, `unique (tenant_id, business_date)`: `closed_by` (Inhaber), `closed_at`. Nach dem Satz kein Storno aus Endzustand mehr (K3); vergessener Abschluss sperrt den Betrieb nicht. Keine Personendaten. Migration 0005 (SELECT)/0007 (INSERT). |
+| `voice_agents` | c | Zuordnung Retell-Agent → Restaurant (Migration 0050). Keine Personendaten. `provider_agent_id` global eindeutig (Lookup vor gesetztem Tenant, kein `BYPASSRLS`, DB 1.5). Widerruf über `revoked_at` ist endgültig, kein DELETE. `role` (Migration 0052, heute nur `order`): höchstens ein nicht widerrufener Agent je Restaurant und Rolle; die Laufzeitrolle setzt sie beim Anlegen und ändert sie nie. |
+| `voice_agent_syncs` | c | Abgleich-Stand eines Agenten mit Retell, eine Zeile je Agent (ADR 0068, Migrationen 0052/0053). **Keine Personendaten;** Fehler nur als bekannter Code, nie Text des Anbieters. `provider_flow_id` ist **global eindeutig** — bewusste Ausnahme von der Eindeutigkeit je Tenant, weil ein Ablauf bei Retell genau einem Stand gehört. Kein DELETE; `retired` ist endgültig. Rundblick-Policy `voice_sync_scan`: nur SELECT, nur ohne gesetzten Tenant, nie `retired`. |
 | `streets` | c | Gemeinsame **Straßenliste aus OpenStreetMap** (ADR 0029/AP-034) — **keine `tenant_id`**, öffentliche Daten ohne Personenbezug, für alle Tenants identisch (zweite dokumentierte Ausnahme von Regel 6 nach `tenants`). Trennung beim Lesen über Join gegen `delivery_zone_areas` in `withTenant`; `fluvo_app` nur lesen, Schreiben nur per Import. Migration 0011. |
 
 ### Lesewege der Annahme (HTTP) — was sie herausgeben
@@ -70,16 +72,6 @@ Geräte-Ablage: Die Antwort von `GET /api/orders/outage-snapshot` liegt zusätzl
 ## Nicht gebaute Tabellen (Feldbeschreibung)
 
 Diese Tabellen sind **noch nicht** in einer Migration angelegt; hier gilt die Feldbeschreibung.
-
-### `voice_agents` — Zuordnung Voice-Anbieter → Restaurant · Klasse c
-
-> Der eingehende Voice-Webhook muss den Tenant auflösen, **bevor** ein `voice_calls`-Satz existiert (DB 1.5). (Auch als `phone_numbers` denkbar, falls die Rufnummer der Schlüssel ist.)
-
-| Feld | Typ | Pflicht | Klasse | Herkunft | Bemerkung |
-|---|---|---|---|---|---|
-| `id` | Kennung | ja | c | — | — |
-| `provider_agent_id` | Text | ja | c | DB 1.5 | Anbieter-Agent-/Nummern-ID. **Global eindeutig** (tenant-agnostischer Lookup, kein `BYPASSRLS`). |
-| `phone_number` | Text | nein | c | DB 1.5, Briefing §6 | Einlaufende Rufnummer, **E.164-normalisiert**, falls Schlüssel. **Global eindeutig.** |
 
 ### `zone_time_overrides` — Tagesüberschreibung der Zeitwerte · Klasse c
 

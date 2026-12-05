@@ -172,9 +172,15 @@ describe('voice_agents lookup mode (RLS, fluvo_app)', () => {
     expect(res.rows.map((row) => row.cmd).sort()).toEqual(['INSERT', 'SELECT', 'UPDATE']);
   });
 
+  // Je Restaurant und Rolle ist hoechstens ein Agent aktiv (Migration 0052): Tests mit einem weiteren aktiven Agenten
+  // bekommen ein eigenes Restaurant.
+  const freshTenant = async (label: string): Promise<string> =>
+    (await seedTenant(migrator, { name: `Test-Pizzeria Lookup ${label} (erfunden)` })).id;
+
   it('a revocation is final: a tenant can revoke its agent but never undo it', async () => {
-    const agent = (await seedVoiceAgent(migrator, a.id)).providerAgentId;
-    const revoked = await inContext({ tenantId: a.id }, async (c) => {
+    const owner = await freshTenant('Endgueltig');
+    const agent = (await seedVoiceAgent(migrator, owner)).providerAgentId;
+    const revoked = await inContext({ tenantId: owner }, async (c) => {
       const res = await c.query(
         'update voice_agents set revoked_at = now() where provider_agent_id = $1',
         [agent],
@@ -184,7 +190,7 @@ describe('voice_agents lookup mode (RLS, fluvo_app)', () => {
     });
     expect(revoked).toBe(1);
     // Ein widerrufener Agent ist fuer UPDATE unsichtbar: Zuruecksetzen trifft keine Zeile.
-    const undone = await inContext({ tenantId: a.id }, async (c) => {
+    const undone = await inContext({ tenantId: owner }, async (c) => {
       const res = await c.query(
         'update voice_agents set revoked_at = null where provider_agent_id = $1',
         [agent],
@@ -192,13 +198,14 @@ describe('voice_agents lookup mode (RLS, fluvo_app)', () => {
       return res.rowCount;
     });
     expect(undone).toBe(0);
-    expect(await resolveRow(migrator, a.id, agent)).toEqual({ revoked: true });
+    expect(await resolveRow(migrator, owner, agent)).toEqual({ revoked: true });
   });
 
   it('an active agent cannot be set to "not revoked" either: the check fails loudly', async () => {
-    const agent = (await seedVoiceAgent(migrator, a.id)).providerAgentId;
+    const owner = await freshTenant('Aktiv');
+    const agent = (await seedVoiceAgent(migrator, owner)).providerAgentId;
     await expect(
-      inContext({ tenantId: a.id }, (c) =>
+      inContext({ tenantId: owner }, (c) =>
         c.query('update voice_agents set revoked_at = null where provider_agent_id = $1', [agent]),
       ),
     ).rejects.toMatchObject({ code: '42501' });

@@ -40,8 +40,50 @@ export { registerVoiceAgent, type RegisterVoiceAgentInput } from './register-age
 export { revokeVoiceAgent, type RevokeVoiceAgentInput } from './revoke-agent.js';
 export {
   agentSpecFingerprint,
+  agentSpecFrameFingerprint,
   agentSpecOf,
+  AgentSpecInvalidError,
   readAgentSpec,
   type AgentSpecInput,
   type ReadAgentSpecOptions,
 } from './agent-spec.js';
+export type {
+  VoiceAgentAdmin,
+  VoiceAgentAdminFailure,
+  VoiceAgentAdminResult,
+  VoiceAgentLeftovers,
+  VoiceAgentRef,
+  WriteDraftOptions,
+} from './agent-admin.js';
+export {
+  createRetellAgentAdmin,
+  RETELL_ADMIN_BASE_URL,
+  type RetellAgentAdminConfig,
+} from './providers/retell/admin.js';
+export { createVoiceAgent } from './create-agent.js';
+export { shouldAutoPublish, syncVoiceAgent, type AutoPublishInput } from './sync-agent.js';
+export { publishVoiceAgent } from './publish-agent.js';
+export {
+  syncBackoff,
+  syncBackoffAfter,
+  TRANSIENT_READ_ERRORS,
+  type SyncBackoff,
+  type SyncVoiceAgentOptions,
+  type VoiceAgentSyncDeps,
+} from './sync-state.js';
+export {
+  registerVoiceModule,
+  VOICE_MODULE_KEY,
+  type ListDueVoiceSyncTenants,
+  type VoiceModuleOptions,
+  type VoiceSyncTimerOptions,
+} from './register-voice-module.js';
+export {
+  isMenuEventType,
+  markedMenuEventTypes,
+  marksMenuEvent,
+  markVoiceSyncForMenuChange,
+  menuEventEffect,
+  type MenuEventEffect,
+  type MenuEventType,
+} from './sync-events.js';

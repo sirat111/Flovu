@@ -6,9 +6,16 @@ import { installProcessErrorHandlers } from './error-report/process-handlers.js'
 import { createWatcherReset, createWatcherSend } from './error-report/send.js';
 import { warnIfLogOnlyBehindProxy, warnIfWatcherNotRearmed } from './error-report/startup.js';
 import { createWatcherReporter } from './error-report/watcher-reporter.js';
+import { createModuleRegistry } from './modules.js';
 import { parseServerEnv } from './server-env.js';
 import { assertBuiltApp } from './static-dir.js';
-import { logVoiceStartup, parseVoiceEnv } from './voice-env.js';
+import {
+  logVoiceStartup,
+  logVoiceSyncStartup,
+  parseVoiceAdminEnv,
+  parseVoiceEnv,
+} from './voice-env.js';
+import { voiceAgentSyncDepsOf } from './voice-sync-deps.js';
 import { assertNoLegacyEnv } from '@fluvo/schemas/legacy-env';
 
 // Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
@@ -20,6 +27,7 @@ assertNoLegacyEnv(process.env);
 const config = parseServerEnv(process.env);
 const errorReportConfig = parseErrorReportEnv(process.env);
 const voiceConfig = parseVoiceEnv(process.env);
+const voiceAdminConfig = parseVoiceAdminEnv(process.env);
 assertDatabaseEnv(process.env);
 assertBuiltApp(config.staticDir);
 
@@ -54,6 +62,14 @@ if (refusal !== undefined) {
   });
   process.exit(1);
 }
+
+// Das eine Modulverzeichnis für Verteiler und Takte; der Abgleich-Takt der Telefon-KI nur mit Verwaltungs-Schlüssel und
+// Rechnernamen, sonst markiert das Modul nur.
+const registry = createModuleRegistry(
+  voiceAdminConfig === undefined
+    ? {}
+    : { voice: { sync: { deps: voiceAgentSyncDepsOf(voiceAdminConfig) } } },
+);
 
 const tls =
   config.tls === undefined
@@ -92,6 +108,10 @@ const app = buildApp({
     : {}),
   // Eingaenge der Telefon-KI von Retell: nur mit Schluesseln in der Umgebung, sonst abgeschaltet.
   ...(voiceConfig === undefined ? {} : { voice: voiceConfig }),
+  // Takte der Module (ADR 0056 Punkt 5).
+  timers: {},
+  // Das eine Modulverzeichnis fuer Verteiler und Takte.
+  registry,
   ...(tls === undefined ? {} : { tls }),
   ...(config.trustedProxy === undefined ? {} : { trustedProxy: config.trustedProxy }),
   ...(config.publicHost === undefined ? {} : { publicHost: config.publicHost }),
@@ -100,6 +120,14 @@ const app = buildApp({
 warnIfLogOnlyBehindProxy(config, errorReportConfig, app.log);
 warnIfWatcherNotRearmed(errorReportConfig, app.log);
 logVoiceStartup(voiceConfig, app.log);
+logVoiceSyncStartup(
+  registry,
+  {
+    inputsOn: voiceConfig !== undefined,
+    ...(voiceAdminConfig === undefined ? {} : { autoPublish: voiceAdminConfig.autoPublish }),
+  },
+  app.log,
+);
 
 // Unbehandelte Fehler: Logzeile, Meldung, danach endet der Prozess wie bisher mit Exit-Code ungleich 0.
 installProcessErrorHandlers({

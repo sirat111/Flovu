@@ -42,6 +42,10 @@ export const SERVER_ERROR_KINDS = [
   // Eine Anfrage an die Eingaenge der Telefon-KI kam von ausserhalb der Absender-Liste; gedrosselt je Fenster. Viele
   // davon heissen womoeglich, dass Retell seine Absender-Adressen geaendert hat.
   'server.voice_source_foreign',
+  // Der Abgleich-Takt der Telefon-KI braucht einen Menschen: ein Abgleich ist aufgegeben (`failed`, beim Schritt dorthin
+  // und einmal taeglich als Erinnerung), eine Sperre ging verloren, ein Restaurant oder der Rundblick scheiterte. In
+  // `error_type` steht der Code des Anbieters oder der Grund, nie ein Text; der HTTP-Status steht nur in der Logzeile.
+  'server.voice_sync_failed',
 ] as const;
 export const CLIENT_ERROR_KINDS = [
   'client.schema_mismatch',

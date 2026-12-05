@@ -1,5 +1,16 @@
+import { randomUUID } from 'node:crypto';
+import { createEventRegistry, type EventRegistry } from '@fluvo/core';
+import { registerVoiceModule, VOICE_MODULE_KEY } from '@fluvo/module-voice';
+import { createFakeAgentAdmin } from '@fluvo/module-voice/testing';
 import { describe, expect, it } from 'vitest';
-import { logVoiceStartup, parseVoiceEnv, type VoiceStartupLog } from '../src/voice-env.js';
+import {
+  logVoiceStartup,
+  logVoiceSyncStartup,
+  parseVoiceAdminEnv,
+  parseVoiceEnv,
+  type VoiceStartupLog,
+  type VoiceSyncStartupInputs,
+} from '../src/voice-env.js';
 
 // Einstellungen der Telefon-KI beim Start: `FLOVU_RETELL_API_KEYS` ist eine Liste von Schluesseln, durch Komma
 // getrennt. Fehlt sie oder ist sie leer, sind die Eingaenge abgeschaltet, mit einer Startzeile im Log. Eine gesetzte,
@@ -15,7 +26,10 @@ function capture(): { readonly log: VoiceStartupLog; readonly lines: string[] } 
   return {
     log: {
       info: (fields, message) => {
-        lines.push(JSON.stringify({ ...fields, msg: message }));
+        lines.push(JSON.stringify({ ...fields, level: 'info', msg: message }));
+      },
+      warn: (fields, message) => {
+        lines.push(JSON.stringify({ ...fields, level: 'warn', msg: message }));
       },
     },
     lines,
@@ -166,5 +180,212 @@ describe('parseVoiceEnv: the sources Retell sends from', () => {
       source_ips: 2,
     });
     expect(lines.join('\n')).not.toContain('198.51.100.7');
+  });
+});
+
+// Abgleich der Einrichtung mit Retell: eigener Verwaltungs-Schlüssel, Schalter fürs automatische Veröffentlichen und die
+// Adresse des Servers aus `FLOVU_PUBLIC_HOST`. Fehlt Schlüssel oder Rechnername, ist der Abgleich aus; ein gesetzter,
+// aber ungültiger Wert verhindert den Start und nennt nur den Namen der Variable. Erfundene Schlüssel und Namen.
+describe('parseVoiceAdminEnv', () => {
+  const ADMIN_KEY = 'key_unecht_verwaltung_0123456789abcdef';
+  const HOST = 'fluvo-test.invalid';
+
+  function messageOf(env: Readonly<Record<string, string | undefined>>): string {
+    try {
+      parseVoiceAdminEnv(env);
+    } catch (error: unknown) {
+      return error instanceof Error ? error.message : String(error);
+    }
+    return '';
+  }
+
+  it('is switched off without the key or with an empty key', () => {
+    expect(parseVoiceAdminEnv({ FLOVU_PUBLIC_HOST: HOST })).toBeUndefined();
+    expect(
+      parseVoiceAdminEnv({ FLOVU_RETELL_ADMIN_API_KEY: '', FLOVU_PUBLIC_HOST: HOST }),
+    ).toBeUndefined();
+    expect(
+      parseVoiceAdminEnv({ FLOVU_RETELL_ADMIN_API_KEY: '   ', FLOVU_PUBLIC_HOST: HOST }),
+    ).toBeUndefined();
+  });
+
+  it('refuses the admin key without the host name, naming only the variables', () => {
+    for (const host of [undefined, '', '  ']) {
+      const message = messageOf({ FLOVU_RETELL_ADMIN_API_KEY: ADMIN_KEY, FLOVU_PUBLIC_HOST: host });
+      expect(message).toContain('FLOVU_PUBLIC_HOST');
+      expect(message).not.toContain(ADMIN_KEY);
+    }
+  });
+
+  it('the keys of the inputs do not switch the sync on', () => {
+    expect(
+      parseVoiceAdminEnv({ FLOVU_RETELL_API_KEYS: KEY_A, FLOVU_PUBLIC_HOST: HOST }),
+    ).toBeUndefined();
+  });
+
+  it('reads the key and the server address, with automatic publishing off by default', () => {
+    expect(
+      parseVoiceAdminEnv({ FLOVU_RETELL_ADMIN_API_KEY: ADMIN_KEY, FLOVU_PUBLIC_HOST: HOST }),
+    ).toEqual({
+      apiKey: ADMIN_KEY,
+      autoPublish: 'off',
+      serverBaseUrl: 'https://fluvo-test.invalid',
+    });
+  });
+
+  it('reads the switch for automatic publishing', () => {
+    for (const [value, mode] of [
+      ['off', 'off'],
+      ['data_only', 'data_only'],
+      ['', 'off'],
+    ]) {
+      expect(
+        parseVoiceAdminEnv({
+          FLOVU_RETELL_ADMIN_API_KEY: ADMIN_KEY,
+          FLOVU_PUBLIC_HOST: HOST,
+          FLOVU_VOICE_AUTO_PUBLISH: value,
+        }),
+      ).toMatchObject({ autoPublish: mode });
+    }
+  });
+
+  it('refuses an unknown switch value, naming only the variable', () => {
+    for (const value of ['on', 'true', 'all', 'DATA_ONLY']) {
+      const message = messageOf({
+        FLOVU_RETELL_ADMIN_API_KEY: ADMIN_KEY,
+        FLOVU_PUBLIC_HOST: HOST,
+        FLOVU_VOICE_AUTO_PUBLISH: value,
+      });
+      expect(message, value).toContain('FLOVU_VOICE_AUTO_PUBLISH');
+      expect(message).not.toContain(ADMIN_KEY);
+    }
+  });
+
+  it('refuses an unknown switch value also without the admin key, so a typo shows before the key comes', () => {
+    for (const env of [
+      { FLOVU_PUBLIC_HOST: HOST, FLOVU_VOICE_AUTO_PUBLISH: 'on' },
+      { FLOVU_RETELL_ADMIN_API_KEY: '', FLOVU_VOICE_AUTO_PUBLISH: 'DATA_ONLY' },
+    ]) {
+      expect(messageOf(env)).toContain('FLOVU_VOICE_AUTO_PUBLISH');
+    }
+    expect(parseVoiceAdminEnv({ FLOVU_VOICE_AUTO_PUBLISH: 'data_only' })).toBeUndefined();
+  });
+
+  it('refuses a broken key, naming only the variable and never the value', () => {
+    for (const value of [
+      'k3y-unecht',
+      `${ADMIN_KEY} ${ADMIN_KEY}`,
+      `${ADMIN_KEY}
+`,
+      'ä'.repeat(20),
+    ]) {
+      const message = messageOf({ FLOVU_RETELL_ADMIN_API_KEY: value, FLOVU_PUBLIC_HOST: HOST });
+      expect(message, value).toContain('FLOVU_RETELL_ADMIN_API_KEY');
+      expect(message).not.toContain(value.trim());
+    }
+  });
+
+  it('refuses an admin key that is also a key of the inputs, naming only the variables', () => {
+    for (const keys of [ADMIN_KEY, `${KEY_A},${ADMIN_KEY}`, `${KEY_A}, ${ADMIN_KEY} `]) {
+      const message = messageOf({
+        FLOVU_RETELL_ADMIN_API_KEY: ADMIN_KEY,
+        FLOVU_PUBLIC_HOST: HOST,
+        FLOVU_RETELL_API_KEYS: keys,
+      });
+      expect(message, keys).toContain('FLOVU_RETELL_ADMIN_API_KEY');
+      expect(message).toContain('FLOVU_RETELL_API_KEYS');
+      expect(message).not.toContain(ADMIN_KEY);
+      expect(message).not.toContain(KEY_A);
+    }
+    expect(
+      parseVoiceAdminEnv({
+        FLOVU_RETELL_ADMIN_API_KEY: ADMIN_KEY,
+        FLOVU_PUBLIC_HOST: HOST,
+        FLOVU_RETELL_API_KEYS: KEY_A,
+      }),
+    ).toMatchObject({ apiKey: ADMIN_KEY });
+  });
+
+  it('refuses a host name that gives no plain https origin', () => {
+    for (const host of [
+      'https://fluvo-test.invalid',
+      'fluvo-test.invalid/pfad',
+      'mit leerzeichen',
+    ]) {
+      const message = messageOf({ FLOVU_RETELL_ADMIN_API_KEY: ADMIN_KEY, FLOVU_PUBLIC_HOST: host });
+      expect(message, host).toContain('FLOVU_PUBLIC_HOST');
+      expect(message).not.toContain(ADMIN_KEY);
+    }
+  });
+});
+
+// Startzeile des Abgleich-Takts: Sie sagt, ob die App den Takt wirklich angemeldet hat, nicht was die Umgebung
+// verspricht. Ist er an, nennt die Zeile den Schalter fürs Veröffentlichen, nie den Schlüssel oder den Rechnernamen. Ist
+// er aus, steht der Grund da: Der Verwaltungs-Schlüssel fehlt. Sind dabei die Eingänge von Retell an, ist das eine
+// Warnung — Anrufe kommen an, aber die KI erfährt keine Kartenänderung. Markiert wird in jedem Fall weiter.
+describe('logVoiceSyncStartup', () => {
+  const ADMIN_KEY = 'key_unecht_verwaltung_0123456789abcdef';
+
+  function registryWith(sync: boolean) {
+    const registry = createEventRegistry();
+    registry.module(VOICE_MODULE_KEY, (ctx) => {
+      registerVoiceModule(
+        ctx,
+        sync
+          ? {
+              sync: {
+                deps: {
+                  admin: createFakeAgentAdmin(),
+                  serverBaseUrl: 'https://fluvo-test.invalid',
+                  autoPublish: 'data_only',
+                  now: () => new Date('2026-12-04T09:00:00.000Z'),
+                  newLeaseToken: () => randomUUID(),
+                },
+              },
+            }
+          : {},
+      );
+    });
+    return registry;
+  }
+
+  function lineOf(
+    registry: EventRegistry,
+    inputs: VoiceSyncStartupInputs,
+  ): Record<string, unknown> {
+    const { log, lines } = capture();
+    logVoiceSyncStartup(registry, inputs, log);
+    expect(lines).toHaveLength(1);
+    const parsed: unknown = JSON.parse(lines[0] ?? '');
+    if (typeof parsed !== 'object' || parsed === null) throw new Error('keine Zeile');
+    return Object.fromEntries(Object.entries(parsed));
+  }
+
+  it('says the sync is on when the app registered its timer, with the publish switch but never a key', () => {
+    const line = lineOf(registryWith(true), { inputsOn: true, autoPublish: 'data_only' });
+    expect(line).toMatchObject({
+      level: 'info',
+      event: 'voice.sync_on',
+      auto_publish: 'data_only',
+    });
+    expect(JSON.stringify(line)).not.toContain(ADMIN_KEY);
+  });
+
+  it('says the sync is off when no timer is registered, whatever the settings say', () => {
+    expect(
+      lineOf(registryWith(false), { inputsOn: false, autoPublish: 'data_only' }),
+    ).toMatchObject({
+      level: 'info',
+      event: 'voice.sync_off',
+      reason: 'admin_key_missing',
+    });
+  });
+
+  it('warns that the sync is off while the Retell inputs are on', () => {
+    expect(lineOf(registryWith(false), { inputsOn: true })).toMatchObject({
+      level: 'warn',
+      event: 'voice.sync_off',
+      reason: 'admin_key_missing',
+    });
   });
 });

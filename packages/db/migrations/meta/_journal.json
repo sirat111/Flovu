@@ -365,6 +365,20 @@
       "when": 1796229561847,
       "tag": "0051_printer_condition",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1796403909133,
+      "tag": "0052_voice_agent_syncs",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796418378867,
+      "tag": "0053_voice_sync_scan",
+      "breakpoints": true
     }
   ]
 }

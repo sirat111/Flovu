@@ -94,10 +94,16 @@ export const VoiceCallRecordResultSchema = z.union([
 export type VoiceCallRecordResult = z.infer<typeof VoiceCallRecordResultSchema>;
 
 // Zuordnung eines Agenten beim Anbieter zu einem Restaurant. `agent_taken`: Die Agent-ID ist schon vergeben, bei
-// diesem oder einem anderen Restaurant, auch widerrufen. `invalid_agent_id`: keine Kennung, die ein Anbieter vergibt.
+// diesem oder einem anderen Restaurant, auch widerrufen. `agent_exists`: Das Restaurant hat schon einen aktiven Agenten
+// dieser Rolle. `invalid_agent_id`: keine Kennung, die ein Anbieter vergibt.
 export const RegisterVoiceAgentResultSchema = z.union([
   z.object({ ok: z.literal(true), voice_agent_id: z.uuid() }).strict(),
-  z.object({ ok: z.literal(false), error: z.enum(['agent_taken', 'invalid_agent_id']) }).strict(),
+  z
+    .object({
+      ok: z.literal(false),
+      error: z.enum(['agent_taken', 'agent_exists', 'invalid_agent_id']),
+    })
+    .strict(),
 ]);
 export type RegisterVoiceAgentResult = z.infer<typeof RegisterVoiceAgentResultSchema>;
 
