@@ -516,7 +516,10 @@ body:has(.activation) {
    Übersicht im Kontrastdesign in der Systemfarbe für Gesperrtes, wie „Bestellung anlegen“. */
 @media (forced-colors: active) {
   .signin .btn[aria-disabled='true'],
-  .overview .btn[aria-disabled='true'] {
+  .overview .btn[aria-disabled='true'],
+  /* Auch in Dialogen und im Angebot nach dem Ändern, wo immer sie hängen (Übersicht, „Heute“, Ändern). */
+  .confirm .btn[aria-disabled='true'],
+  .done__offer .btn[aria-disabled='true'] {
     color: GrayText;
   }
   /* Die Fläche der Kachel fällt dort weg; der Rand hält sie als Schaltfläche erkennbar. */
@@ -784,10 +787,24 @@ html {
   background: var(--color-surface);
   box-shadow: var(--shadow-float); /* taste-skill-ignore: echtes Overlay */
 }
+/* Im Kontrastdesign fällt der Schatten weg; der Rand hält den Dialog von der Fläche dahinter getrennt (wie .sheet). */
+@media (forced-colors: active) {
+  .confirm {
+    border: 2px solid CanvasText;
+  }
+}
 .confirm h2 {
   font-size: var(--text-lg);
   font-weight: var(--weight-bold);
   line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+}
+/* Pflicht-Hinweis „Fahrer-Bon neu drucken?“: was sich geändert hat, je Angabe eine Zeile (Prototyp
+   annahme-bestellung/screen.css .reprint__what) */
+.reprint__what {
+  display: grid;
+  gap: var(--space-1);
+  font-weight: var(--weight-semibold);
   overflow-wrap: anywhere;
 }
 .confirm__error {
@@ -796,6 +813,24 @@ html {
   justify-items: start;
   color: var(--color-error);
   font-size: var(--text-sm);
+}
+/* Fortschritt, neuer Stand, „schon entschieden“: neutral, kein Fehler. */
+.confirm__note {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
+/* Eine leere Status-Region bleibt im Baum (sonst sagt ein Vorleseprogramm ihre erste Meldung nicht an), nimmt aber
+   keinen Platz im Raster und erzeugt keinen zusätzlichen Abstand. */
+.confirm > [role='status']:empty,
+.done__offer > [role='status']:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 .confirm__acts {
   display: flex;
@@ -1027,6 +1062,15 @@ html {
 /* In der Zeile bricht sie als Ganzes um, nicht mitten im Wort-Paar */
 .row__sub .warn-note {
   white-space: nowrap;
+}
+/* Warnzeichen vor dem Wort (offener Pflicht-Hinweis), so groß wie das Zeichen bei „bald fällig“. Nur in Listenzeilen:
+   Andere Hinweise mit eigenem Zeichen behalten dessen Größe. */
+.row__sub .warn-note .icon,
+.who__flag .icon {
+  width: var(--space-4);
+  height: var(--space-4);
+  margin-right: var(--space-1);
+  vertical-align: text-bottom;
 }
 .who__sub--small {
   display: none;
@@ -1386,6 +1430,12 @@ html {
 }
 .new-order .done .note {
   margin: 0;
+}
+/* Angebot des geänderten Bons: eine Gruppe, die „aria-busy“ tragen kann, mit dem Raster der Bestätigung. */
+.done__offer {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
 }
 @media (max-width: 640px) {
   .new-order .done {
@@ -2732,4 +2782,10 @@ html {
   .combo-hint__more {
     border: 1px solid CanvasText;
   }
+}
+
+/* Inhalt des Blatts „Heute“, der mit offenem Pflicht-Hinweis inert wird; ohne eigenes Kästchen, das Raster des Blatts
+   bleibt. Die Ansage nach der Wahl steht daneben, nie darin. */
+.sheet__inner {
+  display: contents;
 }

@@ -11,7 +11,7 @@ import type { OrderCommandResult, OrdersApi } from '../api/orders';
 import { BUSY_TEXT, type OrderTarget } from './end-actions';
 import { needsAcknowledgement } from './needs-ack';
 import { REASON_LABEL } from './reason-labels';
-import { useOrderCommands } from './use-order-commands';
+import { useOrderCommands, type LayerOpening } from './use-order-commands';
 
 // Befehle der Übersicht: Sperre, Ebene (Rückfrage, Grund-Blatt), Quittieren, Hinweise, Neuladen und
 // Fokus danach. Angenommene Schnittstelle:
@@ -370,6 +370,106 @@ describe('useOrderCommands: Sperre', () => {
 
 // ---------------------------------------------------------------------------------------------------
 
+describe('useOrderCommands: Pflicht-Hinweis und laufender Befehl', () => {
+  it('öffnet den Pflicht-Hinweis nicht, solange ein Befehl läuft, und bietet ihn danach wieder an', async () => {
+    const pending = deferred<OrderCommandResult>();
+    const { api } = makeApi([pending.promise]);
+    const reload = document.createElement('button');
+    const view = setup(api, { reprintNotices: true, reloadButtonRef: { current: reload } });
+    const notice = {
+      reason: 'amount',
+      from_total_cents: 1250,
+      to_total_cents: 1600,
+      notice_seq: 4,
+    } as const;
+    await tap(() => view.result.current.acknowledgeRow(ORDER_A, '0712'));
+    const whileBusy = view.result.current.openReprint;
+
+    let answer: boolean | 'later' = true;
+    await tap(() => {
+      answer = whileBusy(TARGET_A, notice, null);
+    });
+    expect(answer).toBe('later');
+    expect(view.result.current.layer).toBeNull();
+
+    await settle(pending, OK);
+    expect(view.result.current.openReprint).not.toBe(whileBusy);
+    await tap(() => {
+      answer = view.result.current.openReprint(TARGET_A, notice, null);
+    });
+    expect(answer).toBe(true);
+    expect(view.result.current.layer?.kind).toBe('reprint');
+  });
+});
+
+describe('useOrderCommands: Grund-Blatt aus dem Pflicht-Hinweis', () => {
+  it('meldet „busy“, solange ein Befehl läuft; still gerufen ohne Toast der Seite', async () => {
+    const pending = deferred<OrderCommandResult>();
+    const { api } = makeApi([pending.promise]);
+    const view = setup(api);
+    await tap(() => view.result.current.acknowledgeRow(ORDER_A, '0712'));
+
+    let opening: LayerOpening | null = null;
+    await tap(() => {
+      opening = view.result.current.openEnd('cancel', TARGET_A, trigger(), null, 'silent');
+    });
+
+    expect(opening).toBe('busy');
+    expect(view.result.current.layer).toBeNull();
+    expect(view.result.current.toast).toBeNull();
+    await tap(() => {
+      opening = view.result.current.openEnd('cancel', TARGET_A, trigger());
+    });
+    expect(opening).toBe('busy');
+    expect(view.result.current.toast).toMatchObject({ text: BUSY_TEXT, wait: true });
+    await settle(pending, OK);
+  });
+
+  it('meldet „blocked“ ohne Verbindung und öffnet, sobald sie wieder steht', async () => {
+    const { api } = makeApi();
+    const view = setup(api, { connection: 'offline' });
+
+    let opening: LayerOpening | null = null;
+    await tap(() => {
+      opening = view.result.current.openEnd('cancel', TARGET_A, trigger(), null, 'silent');
+    });
+    expect(opening).toBe('blocked');
+    expect(view.result.current.layer).toBeNull();
+
+    view.update({ connection: 'online' });
+    await tap(() => {
+      opening = view.result.current.openEnd('cancel', TARGET_A, trigger(), null, 'silent');
+    });
+    expect(opening).toBe('opened');
+    expect(view.result.current.layer?.kind).toBe('end');
+  });
+});
+
+describe('useOrderCommands: Fokus, wenn der Pflicht-Hinweis wiederkommen sollte', () => {
+  it('kommt er nach „Zurück“ aus dem Storno doch nicht, landet der Fokus auf „Schließen“', async () => {
+    const close = document.createElement('button');
+    close.setAttribute('data-detail-close', '');
+    close.textContent = 'Schließen';
+    document.body.append(close);
+    try {
+      const { api } = makeApi();
+      // Die Übersicht meldet den Hinweis als wiederkehrend, protokollieren kann sie ihn aber nicht: Er öffnet nicht.
+      const view = setup(api, { reopensNotice: () => true, reprintNotices: false });
+      await tap(() => {
+        view.result.current.openEnd('cancel', TARGET_A, trigger(), null, 'silent');
+      });
+      expect(view.result.current.layer?.kind).toBe('end');
+
+      await tap(() => view.result.current.closeLayer());
+
+      expect(view.result.current.layer).toBeNull();
+      expect(document.activeElement).toBe(close);
+    } finally {
+      close.remove();
+    }
+  });
+});
+
 describe('useOrderCommands: Aufrufe und Meldungen', () => {
   it('meldet beim Quittieren „quittiert." bzw. „war bereits quittiert."', async () => {
     const { api, calls } = makeApi([OK, { status: 'ok', changed: false }]);
@@ -420,6 +520,54 @@ describe('useOrderCommands: Aufrufe und Meldungen', () => {
       'Bestellung 0712 storniert. Der Küche Bescheid sagen.',
     );
   });
+
+  it.each([
+    [
+      'already_out',
+      'Bestellung 0712 storniert. Bon ist schon gedruckt, bitte der Küche Bescheid sagen.',
+    ],
+    ['withdrawn', 'Bestellung 0712 storniert. Der Bon wird nicht gedruckt.'],
+    ['none', 'Bestellung 0712 storniert. Der Küche Bescheid sagen.'],
+  ] as const)('sagt nach dem Storno, was mit dem Bon ist: %s', async (outcome, text) => {
+    const { api } = makeApi([{ status: 'ok', changed: true, printOutcome: outcome }]);
+    const view = setup(api);
+
+    await tap(() => view.result.current.openEnd('cancel', TARGET_A, trigger()));
+    await tap(() => view.result.current.confirmEnd({ kind: 'cancel', reason: 'kunde_abgesagt' }));
+
+    // Was die Küche wissen muss, steht als eigene Zeile; der Rest als Toast.
+    expect((view.result.current.standing ?? view.result.current.toast)?.text).toBe(text);
+  });
+
+  it('sagt auch bei einer Wiederholung des Stornos, was mit dem Bon ist', async () => {
+    const { api } = makeApi([{ status: 'ok', changed: false, printOutcome: 'already_out' }]);
+    const view = setup(api);
+
+    await tap(() => view.result.current.openEnd('cancel', TARGET_A, trigger()));
+    await tap(() => view.result.current.confirmEnd({ kind: 'cancel', reason: 'kunde_abgesagt' }));
+
+    expect(view.result.current.standing?.text).toBe(
+      'Bestellung 0712 storniert. Bon ist schon gedruckt, bitte der Küche Bescheid sagen.',
+    );
+  });
+
+  it.each([
+    ['already_out', true],
+    ['withdrawn', false],
+    ['none', false],
+  ] as const)(
+    'die Meldung nach dem Storno bleibt nur stehen, wenn die Küche Bescheid braucht: %s',
+    async (outcome, persistent) => {
+      const { api } = makeApi([{ status: 'ok', changed: true, printOutcome: outcome }]);
+      const view = setup(api);
+
+      await tap(() => view.result.current.openEnd('cancel', TARGET_A, trigger()));
+      await tap(() => view.result.current.confirmEnd({ kind: 'cancel', reason: 'kunde_abgesagt' }));
+
+      expect(view.result.current.standing !== null).toBe(persistent);
+      expect(view.result.current.toast !== null).toBe(!persistent);
+    },
+  );
 
   it('beendet ohne Übergabe mit Grund und Notiz und nennt den Grund im Toast', async () => {
     const { api, calls } = makeApi();

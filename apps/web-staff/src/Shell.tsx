@@ -10,6 +10,7 @@ import {
 import { flushSync } from 'react-dom';
 import type { OrderType, SessionInfo } from '@fluvo/schemas';
 import type { NewOrderApi } from './api/new-order';
+import type { OrderChangedBonApi } from './api/order-changed-bon';
 import type { OrderReprintApi } from './api/order-reprint';
 import type { PrintingApi } from './api/printing';
 import type {
@@ -36,7 +37,7 @@ import { ShellPrintAlert, useShellPrinting } from './printing/use-shell-printing
 import { NavBar } from './NavBar';
 import { ORDER_TYPE_LABEL, formatBusinessDay, formatClock } from './orders/format';
 import { urlWithOrderAt } from './orders/order-url';
-import { OrdersView } from './orders/OrdersView';
+import { OrdersView, type OrdersViewAmend } from './orders/OrdersView';
 import { NewOrderPage } from './new-order/NewOrderPage';
 import { DRAFTS_LIMIT_TEXT, DraftsBar, draftButtonIn } from './new-order/DraftsBar';
 import { draftLabel, draftName } from './new-order/draft-label';
@@ -262,6 +263,8 @@ export interface ShellProps {
   readonly orderAmendApi?: OrderAmendApi;
   // Nachdruck eines Bon-Exemplars im Blatt auf „Heute“; ohne sie zeigt das Blatt keinen Abschnitt „Ausdrucken“.
   readonly orderReprintApi?: OrderReprintApi;
+  // Geänderter Bon nach dem Ändern; ohne sie bietet die Ansicht nach dem Speichern ihn nicht an.
+  readonly orderChangedBonApi?: OrderChangedBonApi | undefined;
   // Druckzustand für Übersicht, „Heute“ und die Bestätigung nach dem Anlegen; ohne sie steht nichts zum Druck da.
   readonly printingApi?: PrintingApi | undefined;
   // Offene Eingaben des Tablets; die App hält sie, damit sie Personenwechsel und neue Anmeldung
@@ -320,6 +323,16 @@ function useTodaySheetApi(
   );
 }
 
+// „Ändern“ gibt es nur mit Änderungs-Zugang; der geänderte Bon nur zusätzlich mit seinem.
+function amendPropsOf(
+  orders: OrderAmendApi | undefined,
+  ordering: NewOrderApi,
+  changedBon: OrderChangedBonApi | undefined,
+): { readonly amend?: OrdersViewAmend } {
+  if (orders === undefined) return {};
+  return { amend: { orders, ordering, ...(changedBon === undefined ? {} : { changedBon }) } };
+}
+
 export function Shell({
   session,
   ordersApi,
@@ -329,6 +342,7 @@ export function Shell({
   newOrderApi,
   orderAmendApi,
   orderReprintApi,
+  orderChangedBonApi,
   printingApi,
   drafts,
   connection = 'online',
@@ -871,6 +885,7 @@ export function Shell({
               searchApi={daySearchApi}
               sheetApi={todaySheetApi}
               reprintApi={orderReprintApi}
+              changedBonApi={orderChangedBonApi}
               printingApi={printingApi}
               printStatus={printing.view}
               onCoverChange={setCovered}
@@ -915,9 +930,7 @@ export function Shell({
               printingApi={printingApi}
               printStatus={printing.view}
               {...(onOpenListLoaded === undefined ? {} : { onOpenListLoaded })}
-              {...(orderAmendApi === undefined
-                ? {}
-                : { amend: { orders: orderAmendApi, ordering: newOrderApi } })}
+              {...amendPropsOf(orderAmendApi, newOrderApi, orderChangedBonApi)}
             />
           </main>
         )}

@@ -208,6 +208,58 @@ describe('recordReprintDecision — logs the choice, personenfrei, no status/hea
     expect(events[0]?.payload).toMatchObject({ decision: 'printed', from_total_cents: 2000 });
   });
 
+  // Grund des Hinweises (ADR 0022 Punkt 9): nur ein Code im Ereignis; ohne Grund bleibt die bisherige Form.
+  it('carries the reason code when given, and leaves it out when not', async () => {
+    const withReason = await makeReceivedOrder();
+    const without = await makeReceivedOrder();
+    const input = (orderId: string) => ({
+      order_id: orderId,
+      actor: ANNAHME,
+      decision: 'printed' as const,
+      from_total_cents: 2000,
+      idempotency_key: `reprint-op-${randomUUID()}`,
+    });
+
+    await withTenant(tenant.id, (tx) =>
+      recordReprintDecision(tx, { ...input(withReason), reason: 'address' }, deps),
+    );
+    await withTenant(tenant.id, (tx) => recordReprintDecision(tx, input(without), deps));
+
+    expect((await reprintEvents(withReason))[0]?.payload).toEqual({
+      decision: 'printed',
+      from_total_cents: 2000,
+      to_total_cents: PRICE,
+      reason: 'address',
+    });
+    expect((await reprintEvents(without))[0]?.payload).toEqual({
+      decision: 'printed',
+      from_total_cents: 2000,
+      to_total_cents: PRICE,
+    });
+  });
+
+  it('the same key with another reason is replay_mismatch', async () => {
+    const orderId = await makeReceivedOrder();
+    const input = {
+      order_id: orderId,
+      actor: ANNAHME,
+      decision: 'printed' as const,
+      from_total_cents: 2000,
+      reason: 'amount' as const,
+      idempotency_key: `reprint-op-${randomUUID()}`,
+    };
+    await withTenant(tenant.id, (tx) => recordReprintDecision(tx, input, deps));
+
+    const same = await withTenant(tenant.id, (tx) => recordReprintDecision(tx, input, deps));
+    const other = await withTenant(tenant.id, (tx) =>
+      recordReprintDecision(tx, { ...input, reason: 'amount_and_address' }, deps),
+    );
+
+    expect(same).toEqual({ ok: true, changed: false });
+    expect(other).toEqual({ ok: false, error: 'replay_mismatch' });
+    expect(await reprintEvents(orderId)).toHaveLength(1);
+  });
+
   it('returns not_found for an unknown order (never silent)', async () => {
     const result = await withTenant(tenant.id, (tx) =>
       recordReprintDecision(

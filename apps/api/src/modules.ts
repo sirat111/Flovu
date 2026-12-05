@@ -1,10 +1,40 @@
 import { createEventRegistry, type EventRegistry } from '@fluvo/core';
-import { PRINTING_MODULE_KEY, registerPrintingModule } from '@fluvo/module-printing';
+import {
+  PRINTING_MODULE_KEY,
+  registerPrintingModule,
+  type PrintSkip,
+} from '@fluvo/module-printing';
+import { NO_ROUTE, type ServerErrorKind } from '@fluvo/schemas';
+import type { ErrorReportPoint } from './error-report/point.js';
+
+export interface ModuleRegistryOptions {
+  // Meldeweg (ADR 0060) für das, was ein Modul nicht still entfallen lassen darf.
+  readonly report?: Pick<ErrorReportPoint, 'server'>;
+  // Uhr des Servers für Entscheidungen der Module, die an der Zeit hängen; ohne Angabe die Systemzeit.
+  readonly now?: () => Date;
+}
 
 // Die eine Stelle, die Fachmodule am Verteiler anmeldet (ADR 0056 Punkt 4, `apps/api` als
 // Verdrahtungsstelle). Je Aufruf ein frisches Verzeichnis, damit zwei Apps nie Handler teilen.
-export function createModuleRegistry(): EventRegistry {
+export function createModuleRegistry(options: ModuleRegistryOptions = {}): EventRegistry {
   const registry = createEventRegistry();
-  registry.module(PRINTING_MODULE_KEY, registerPrintingModule);
+  const { report, now } = options;
+  // Nur Kennungen und der feste Grund, wie bei einem nicht druckbaren Auftrag.
+  const reportAs = (kind: ServerErrorKind) => (skip: PrintSkip) =>
+    report?.server(kind, null, {
+      route: NO_ROUTE,
+      tenantId: skip.tenantId,
+      orderId: skip.orderId,
+      eventId: skip.eventId,
+      module: PRINTING_MODULE_KEY,
+      errorType: skip.reason,
+    });
+  registry.module(PRINTING_MODULE_KEY, (ctx) =>
+    registerPrintingModule(ctx, {
+      onChangedBonSkipped: reportAs('server.print_changed_bon_skipped'),
+      onReprintSkipped: reportAs('server.print_reprint_skipped'),
+      ...(now === undefined ? {} : { now }),
+    }),
+  );
   return registry;
 }

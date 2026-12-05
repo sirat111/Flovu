@@ -64,7 +64,9 @@ import {
 import { RecordCollectionFieldsSchema } from '../record-collection.js';
 import { RedeemInvitationInputSchema } from '../redeem-invitation.js';
 import { RegisterDeviceInputSchema } from '../register-device.js';
+import { RequestChangedBonInputSchema } from '../request-changed-bon.js';
 import { RequestReprintInputSchema } from '../request-reprint.js';
+import { NoticeSeqSchema, ReprintDecisionInputSchema } from '../reprint-decision.js';
 import { SettleShiftInputSchema } from '../settle-shift.js';
 import { BeginShiftInputSchema } from '../shift.js';
 import { SignInInputSchema } from '../sign-in.js';
@@ -305,6 +307,27 @@ export const RequestReprintBodySchema = RequestReprintInputSchema.omit({
   actor: true,
 }).strict();
 export type RequestReprintBody = z.infer<typeof RequestReprintBodySchema>;
+
+// POST /orders/:id/changed-bon → requestChangedBon (order_id im Pfad; ohne actor). Nur Fassung und Schlüssel des Tipps.
+export const RequestChangedBonBodySchema = RequestChangedBonInputSchema.omit({
+  order_id: true,
+  actor: true,
+  only_copy: true,
+}).strict();
+export type RequestChangedBonBody = z.infer<typeof RequestChangedBonBodySchema>;
+
+// POST /orders/:id/reprint-decision → recordReprintDecision (order_id im Pfad; ohne actor). Wahl, Schlüssel und der
+// gesehene Hinweis (`notice_seq` aus `reprint_notice`): Ob ein Hinweis offen ist, den Grund und den gedruckten Betrag
+// leitet der Server ab (ADR 0022 Punkt 9); die Wahl gilt nur, solange er derselbe ist.
+export const ReprintDecisionBodySchema = ReprintDecisionInputSchema.omit({
+  order_id: true,
+  actor: true,
+  from_total_cents: true,
+  reason: true,
+})
+  .extend({ notice_seq: NoticeSeqSchema })
+  .strict();
+export type ReprintDecisionBody = z.infer<typeof ReprintDecisionBodySchema>;
 
 // POST /orders/:id/time → rescheduleOrder (order_id im Pfad; ohne role/actor).
 const RESCHEDULE_ORDER_OMIT = { order_id: true, role: true, actor: true } as const;

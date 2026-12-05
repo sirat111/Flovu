@@ -1,5 +1,5 @@
-import { render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import type { OpenOrderListItem } from '@fluvo/schemas';
 import { OrderColumns } from './OrderColumns';
 
@@ -357,5 +357,56 @@ describe('Zeile: Lieferung mit Lücke in der Adresse', () => {
 
     expect(container.querySelector('.row__addr')?.textContent).toBe(expected);
     expect(container.textContent ?? '').not.toMatch(/null|undefined/);
+  });
+});
+
+describe('Zeile: offener Pflicht-Hinweis', () => {
+  function renderFlagged(fields: Partial<OpenOrderListItem>) {
+    const onOpen = vi.fn();
+    render(
+      <OrderColumns
+        orders={[order(fields)]}
+        timezone="Europe/Berlin"
+        businessDay={BUSINESS_DAY}
+        onOpen={onOpen}
+        onAdvance={() => undefined}
+        onAcknowledge={() => undefined}
+      />,
+    );
+    return onOpen;
+  }
+
+  it('zeigt „Fahrer-Bon prüfen“ als Text mit Warnzeichen, nicht nur als Farbe', () => {
+    renderFlagged({ reprint_notice_open: true });
+
+    const mark = screen.getByText('Fahrer-Bon prüfen');
+    expect(mark.closest('.warn-note')).not.toBeNull();
+    const icon = mark.closest('.warn-note')?.querySelector('svg');
+    expect(icon?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('nennt den Hinweis im Namen der Zeile, und ein Tipp öffnet das Detail', () => {
+    const onOpen = renderFlagged({ reprint_notice_open: true });
+
+    const open = screen.getByRole('button', { name: 'Bestellung 0600 öffnen, Fahrer-Bon prüfen' });
+    fireEvent.click(open);
+
+    expect(onOpen).toHaveBeenCalledWith('0f0f0f0f-0f0f-4f0f-8f0f-000000000600', '0600', open);
+  });
+
+  it('Vorleser hören den Hinweis einmal, im Namen der Zeile: Das sichtbare Zeichen ist für sie verborgen', () => {
+    renderFlagged({ reprint_notice_open: true });
+
+    expect(screen.getByText('Fahrer-Bon prüfen').closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Bestellung 0600 öffnen, Fahrer-Bon prüfen' }),
+    ).toBeTruthy();
+  });
+
+  it('ohne offenen Hinweis steht nichts davon da', () => {
+    renderFlagged({});
+
+    expect(screen.queryByText('Fahrer-Bon prüfen')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Bestellung 0600 öffnen' })).toBeTruthy();
   });
 });

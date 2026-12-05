@@ -12,6 +12,10 @@ import {
   ReprintDecisionInputSchema,
   ReprintDecisionResultSchema,
   ReprintDecisionSchema,
+  OrderReprintDecisionPayloadSchema,
+  ReprintNoticeSchema,
+  ReprintReasonSchema,
+  reprintCopiesOf,
 } from '@fluvo/schemas';
 
 const ORDER_ID = '77777777-7777-4777-8777-777777777777';
@@ -92,5 +96,91 @@ describe('ReprintDecisionErrorSchema / ResultSchema', () => {
     expect(ReprintDecisionResultSchema.safeParse({ ok: false, error: 'not_found' }).success).toBe(
       true,
     );
+  });
+});
+
+// Grund des Pflicht-Hinweises (ADR 0022 Punkt 9): nur ein Code, nie die Adresse selbst. Ältere Ereignisse tragen ihn
+// nicht und bleiben lesbar.
+describe('reprint reason: a person-free code in input and payload', () => {
+  it.each(['amount', 'address', 'amount_and_address', 'order_type', 'order_type_and_amount'])(
+    'accepts the reason %s',
+    (reason) => {
+      expect(ReprintReasonSchema.safeParse(reason).success).toBe(true);
+      expect(ReprintDecisionInputSchema.safeParse({ ...base, reason }).success).toBe(true);
+    },
+  );
+
+  it('rejects free text as reason', () => {
+    expect(
+      ReprintDecisionInputSchema.safeParse({ ...base, reason: 'Musterweg 1 (erfunden)' }).success,
+    ).toBe(false);
+  });
+
+  it('a payload with reason is valid, and so is an older one without it', () => {
+    const older = { decision: 'printed', from_total_cents: 2000, to_total_cents: 2500 };
+    expect(OrderReprintDecisionPayloadSchema.safeParse(older).success).toBe(true);
+    expect(
+      OrderReprintDecisionPayloadSchema.safeParse({ ...older, reason: 'amount_and_address' })
+        .success,
+    ).toBe(true);
+  });
+
+  it('a payload never carries an address field', () => {
+    expect(
+      OrderReprintDecisionPayloadSchema.safeParse({
+        decision: 'driver_informed',
+        from_total_cents: 2000,
+        to_total_cents: 2000,
+        reason: 'address',
+        delivery_street: 'Musterweg',
+      }).success,
+    ).toBe(false);
+  });
+
+  it('the notice of the server carries reason, both totals in whole cents and the position it stands for', () => {
+    expect(
+      ReprintNoticeSchema.safeParse({
+        reason: 'amount',
+        from_total_cents: 2000,
+        to_total_cents: 2500,
+        notice_seq: 8,
+      }).success,
+    ).toBe(true);
+    expect(
+      ReprintNoticeSchema.safeParse({
+        reason: 'amount',
+        from_total_cents: 20.5,
+        to_total_cents: 2500,
+        notice_seq: 8,
+      }).success,
+    ).toBe(false);
+    expect(
+      ReprintNoticeSchema.safeParse({
+        reason: 'amount',
+        from_total_cents: 2000,
+        to_total_cents: 2500,
+      }).success,
+    ).toBe(false);
+    expect(
+      ReprintNoticeSchema.safeParse({
+        reason: 'amount',
+        from_total_cents: 2000,
+        to_total_cents: 2500,
+        notice_seq: 0,
+      }).success,
+    ).toBe(false);
+  });
+});
+
+// Was „Drucken“ anfordert, folgt aus dem Grund: Ohne geänderten Betrag hat die Küche nichts Neues, nur der Fahrer.
+describe('reprintCopiesOf — the copies follow the reason', () => {
+  it.each([
+    ['address', 'driver_only'],
+    ['order_type', 'driver_only'],
+    ['amount', 'both'],
+    ['amount_and_address', 'both'],
+    ['order_type_and_amount', 'both'],
+  ] as const)('%s asks for %s', (reason, copies) => {
+    expect(reprintCopiesOf(reason)).toBe(copies);
   });
 });

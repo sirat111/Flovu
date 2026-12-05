@@ -24,11 +24,23 @@ export function useCommandFocus(layer: Layer | null, { listPhase, orders, conten
   const [focusRequest, setFocusRequest] = useState(0);
   const requestFocus = useCallback(() => setFocusRequest((n) => n + 1), []);
 
+  // Kann im selben Zug der Pflicht-Hinweis aufgehen (`deferFocusRef`), wartet das Ziel bis nach allen Effekten: Geht er
+  // auf, nimmt er es weg (`focusAfterRef` leer) und setzt den Fokus selbst; sonst gilt es wie sonst.
+  const deferFocusRef = useRef(false);
   useEffect(() => {
     if (layer !== null) return;
     const target = focusAfterRef.current;
-    focusAfterRef.current = null;
-    if (target !== null && target.isConnected) target.focus();
+    const focus = () => {
+      if (focusAfterRef.current !== target) return;
+      focusAfterRef.current = null;
+      if (target !== null && target.isConnected) target.focus();
+    };
+    if (!deferFocusRef.current) {
+      focus();
+      return;
+    }
+    deferFocusRef.current = false;
+    queueMicrotask(focus);
   }, [layer, focusRequest]);
 
   // Verschwindet nach einem Befehl die Zeile, in der der Fokus lag, geht er auf den nächsten
@@ -49,5 +61,11 @@ export function useCommandFocus(layer: Layer | null, { listPhase, orders, conten
     next?.focus();
   }, [listPhase, orders, contentRef]);
 
-  return { focusAfterRef, laneFocusRef, requestFocus };
+  // Ein Ziel ohne Warten: Ein früheres Warten auf den Pflicht-Hinweis gilt dafür nicht.
+  const focusAfter = useCallback((target: HTMLElement | null) => {
+    focusAfterRef.current = target;
+    deferFocusRef.current = false;
+  }, []);
+
+  return { focusAfterRef, deferFocusRef, focusAfter, laneFocusRef, requestFocus };
 }

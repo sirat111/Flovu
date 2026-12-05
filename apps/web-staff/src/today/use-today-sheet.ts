@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
+import { isOwnStepBack, whenSettled } from '../new-order/use-sheet-history';
 import { readOrderIdFromUrl, urlWithOrder, urlWithoutOrder } from '../orders/order-url';
 import { printNoteButtonsIn } from '../printing/PrintStatusNotes';
 import { viewFromPath } from '../view-url';
@@ -65,18 +66,28 @@ export function useTodaySheet(
     setSelected({ id, orderNumber });
   };
 
+  // Ist ein eigener Rücksprung noch unterwegs (etwa der Eintrag des Pflicht-Hinweises nach einer Wahl), schließt das
+  // Blatt erst danach: Sonst landete er auf dem Eintrag des Blatts und öffnete es wieder. Ein schon wartendes Schließen
+  // bleibt.
+  const closePendingRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => closePendingRef.current?.(), []);
   const close = () => {
     const id = selected?.id ?? null;
     setSelected(null);
-    if (id !== null && isSheetEntry(window.history.state, id)) window.history.back();
-    else window.history.replaceState(null, '', urlWithoutOrder());
+    if (closePendingRef.current !== null) return;
+    closePendingRef.current = whenSettled(() => {
+      closePendingRef.current = null;
+      if (id !== null && isSheetEntry(window.history.state, id)) window.history.back();
+      else window.history.replaceState(null, '', urlWithoutOrder());
+    });
   };
 
   // Zurück-/Vor-Taste: die Adresse bestimmt, ob und welches Blatt offen ist — nur solange sie zu „Heute“
   // gehört; führt sie in die Übersicht, baut die Hülle diese Seite ab.
   useEffect(() => {
     if (!enabled) return;
-    const onPopState = () => {
+    const onPopState = (event: PopStateEvent) => {
+      if (closePendingRef.current !== null && isOwnStepBack(event)) return;
       if (viewFromPath(window.location.pathname) !== 'today') return;
       const id = readOrderIdFromUrl();
       if (id === null) {

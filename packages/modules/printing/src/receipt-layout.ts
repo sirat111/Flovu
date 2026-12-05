@@ -9,6 +9,7 @@ import {
   type TenantProfile,
 } from '@fluvo/schemas';
 import { toPrintableText } from './cp1252.js';
+import { diffPositions, type PositionDiff, type PreviousRevision } from './receipt-diff.js';
 
 // Bon-Layout als reine Funktion: Bestelldetail, Restaurant-Profil und Exemplar rein, Zeilenmodell raus. Wie eine
 // Zeile auf dem Drucker kodiert wird (Codepage 1252, Befehle fuer Groesse und Fettdruck), entscheidet die Stufe
@@ -38,18 +39,32 @@ export interface ReprintTimes {
   readonly first_printed_at: string | null;
 }
 
+// Angaben des geänderten Bons: wann die gedruckte Fassung entstand (ISO, UTC) und die Fassung, gegen die markiert wird
+// (`null`: keine bekannt, dann nur der Balken ohne Markierungen).
+export interface ChangedBon {
+  readonly changed_at: string;
+  readonly previous: PreviousRevision | null;
+}
+
 interface ReceiptBase {
   readonly order: OrderDetail;
   readonly restaurant: TenantProfile;
   readonly copy: ReceiptCopy;
 }
 
-// Der geaenderte Bon hat noch kein Layout (FA-06 4e). Nur der Nachdruck traegt Zeiten, ohne sie gibt es ihn nicht.
+// Nachdruck und geänderter Bon tragen ihre eigenen Angaben, ohne sie gibt es sie nicht.
 export type ReceiptInput = ReceiptBase &
   (
     | { readonly bon_type: Extract<PrintBonType, 'initial'> }
     | { readonly bon_type: Extract<PrintBonType, 'reprint'>; readonly reprint: ReprintTimes }
+    | { readonly bon_type: Extract<PrintBonType, 'changed'>; readonly changed: ChangedBon }
   );
+
+// Kopfbalken eines Bons, der nicht der Erstdruck ist, mit der Zeile darunter.
+interface Banner {
+  readonly title: string;
+  readonly detail: string;
+}
 
 // 80-mm-Bon: 48 Zeichen je Zeile, doppelt breite Schrift halbiert das.
 const WIDTH: Record<ReceiptTextSize, number> = { normal: 48, tall: 48, wide_tall: 24 };
@@ -59,6 +74,14 @@ const DETAIL_INDENT = '     ';
 // Bestandteile einer Kombi stehen unter der Kombi-Zeile, um so viel tiefer eingerueckt.
 const COMBO_INDENT = '  ';
 const UNPRINTABLE = '(nicht druckbar)';
+// Unter einer neuen Zeile des geänderten Bons, eingerückt wie die Angaben zur Position.
+const NEW_MARK: ReceiptLine = {
+  kind: 'text',
+  text: `${DETAIL_INDENT}NEU`,
+  size: 'tall',
+  bold: true,
+  invert: false,
+};
 
 const COPY_LABEL: Record<ReceiptCopy, string> = {
   station: 'Station',
@@ -92,21 +115,43 @@ export function renderReceipt(input: ReceiptInput): ReceiptLine[] {
   if (!copies.includes(copy)) {
     throw new Error(`copy ${copy} does not belong to order type ${order.order_type}`);
   }
-  const reprint = input.bon_type === 'reprint' ? input.reprint : null;
+  const timezone = restaurant.timezone;
+  const banner = bannerOf(input, timezone);
+  const previous = input.bon_type === 'changed' ? input.changed.previous : null;
+  const diff = previous === null ? null : diffPositions(previous, order);
   return [
-    ...header(order, restaurant.timezone, reprint, copy, copies),
-    ...positionLines(order),
+    ...header(order, timezone, banner, copy, copies),
+    ...positionLines(order, diff),
     { kind: 'rule', char: '-' },
-    ...amountLines(order),
+    ...amountLines(order, previous),
     ...customerLines(order),
     ...footer(restaurant),
   ];
 }
 
+// Ein Nachdruck muss sich auf einen Blick vom Erstdruck unterscheiden, sonst kocht die Küche doppelt (FA-06 4d); die
+// Zeiten darunter zeigen, welcher von zwei Bons der neuere ist (Bon-Muster Nr. 8). Ebenso der geänderte Bon mit
+// Fassung und Uhrzeit der Änderung (FA-06 4e, Bon-Muster Nr. 7).
+function bannerOf(input: ReceiptInput, timezone: string): Banner | null {
+  switch (input.bon_type) {
+    case 'initial':
+      return null;
+    case 'reprint':
+      return { title: 'NACHDRUCK', detail: reprintTimes(input.reprint, timezone) };
+    case 'changed': {
+      const at = clockIn(new Date(input.changed.changed_at), timezone);
+      return {
+        title: 'GEÄNDERT',
+        detail: `Fassung ${input.order.current_revision} · geändert ${at}`,
+      };
+    }
+  }
+}
+
 function header(
   order: OrderDetail,
   timezone: string,
-  reprint: ReprintTimes | null,
+  banner: Banner | null,
   copy: ReceiptCopy,
   copies: readonly ReceiptCopy[],
 ): ReceiptLine[] {
@@ -119,11 +164,9 @@ function header(
     const label = `Exemplar ${COPY_LABEL[copy]} · ${copies.indexOf(copy) + 1} von ${copies.length}`;
     lines.push(normal(center(label, WIDTH.normal)));
   }
-  // Ein Nachdruck muss sich auf einen Blick vom Erstdruck unterscheiden, sonst kocht die Kueche doppelt (FA-06 4d).
-  // Die Zeiten darunter zeigen, welcher von zwei Bons der neuere ist (Bon-Muster Nr. 8).
-  if (reprint !== null) {
-    lines.push(bar('NACHDRUCK'));
-    lines.push(normal(center(reprintTimes(reprint, timezone), WIDTH.normal)));
+  if (banner !== null) {
+    lines.push(bar(banner.title));
+    lines.push(normal(center(banner.detail, WIDTH.normal)));
   }
   if (order.is_preorder) lines.push(bar('VORBESTELLUNG'));
   if (order.due_at === null) {
@@ -147,8 +190,9 @@ type Position = OrderDetail['positions'][number];
 type ComboGroup = OrderDetail['combo_groups'][number];
 
 // Positionen in Reihenfolge; eine Kombi steht als Block an der Stelle ihrer ersten Position, ihre uebrigen Positionen
-// erscheinen nur dort.
-function positionLines(order: OrderDetail): ReceiptLine[] {
+// erscheinen nur dort. Auf dem geänderten Bon steht „NEU“ unter allem, was gegenüber der früheren Fassung neu ist,
+// eine Kombi als Ganzes; Weggefallenes folgt am Ende unter „ENTFAELLT“.
+function positionLines(order: OrderDetail, diff: PositionDiff | null): ReceiptLine[] {
   const groupOf = new Map<number, ComboGroup>();
   for (const group of order.combo_groups) {
     for (const part of group.positions) groupOf.set(part.position_no, group);
@@ -159,9 +203,18 @@ function positionLines(order: OrderDetail): ReceiptLine[] {
     const group = groupOf.get(position.position_no);
     if (group === undefined) {
       lines.push(...dishLines(position, '', euros(position.line_total_cents)));
+      if (diff?.added.positions.includes(position.position_no) === true) lines.push(NEW_MARK);
     } else if (group.positions[0]?.position_no === position.position_no) {
       lines.push(...comboLines(group, byNo));
+      if (diff?.added.combo_groups.includes(group.group_no) === true) lines.push(NEW_MARK);
     }
+  }
+  for (const removed of diff?.removed ?? []) {
+    const texts =
+      removed.kind === 'combo'
+        ? hanging('ENTFÄLLT: Kombi ', shown(removed.group.name))
+        : dishHead(removed.position, `ENTFÄLLT: ${removed.position.quantity}x `, null);
+    for (const text of texts) lines.push(textLine(text, 'tall', true));
   }
   return lines;
 }
@@ -240,7 +293,7 @@ function offerDetail(position: Position): string[][] {
   return [together.length === 1 ? together : hanging(prefix, `${name}\n${price}`)];
 }
 
-function amountLines(order: OrderDetail): ReceiptLine[] {
+function amountLines(order: OrderDetail, previous: PreviousRevision | null): ReceiptLine[] {
   const lines: ReceiptLine[] = [];
   if (order.delivery !== null) {
     const fee = withAmount(
@@ -258,6 +311,10 @@ function amountLines(order: OrderDetail): ReceiptLine[] {
     lines.push(normal(spread(label, amount, WIDTH.normal)));
   }
   lines.push(big(spread('GESAMT', euros(order.total_cents), WIDTH.wide_tall)));
+  // Der frühere Betrag, damit Fahrer und Kasse sehen, dass sich die Summe geändert hat (Bon-Muster Nr. 7).
+  if (previous !== null && previous.total_cents !== order.total_cents) {
+    lines.push(normal(spread('vorher', euros(previous.total_cents), WIDTH.normal)));
+  }
   return lines;
 }
 

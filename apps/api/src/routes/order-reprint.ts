@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { ConcurrentKeyUseError, isReprintRequested, requestReprint } from '@fluvo/core';
 import { withTenant, type Tx } from '@fluvo/db';
-import { hasActivePrinter, hasOpenCopyJob } from '@fluvo/module-printing';
+import { hasActivePrinter, isCopyHeld } from '@fluvo/module-printing';
 import {
   OrderIdSchema,
   RequestReprintBodySchema,
@@ -63,7 +63,7 @@ async function reprintInTenant(
     if (!(await hasActivePrinter(tx, { tenantId: auth.tenantId }))) {
       return { ok: false, error: 'no_printer' };
     }
-    if (await hasOpenCopyJob(tx, { ...order, copyLabel: body.copy_label })) {
+    if (await isCopyHeld(tx, { ...order, copyLabel: body.copy_label }, deps.now())) {
       return { ok: false, error: 'reprint_copy_busy' };
     }
   }

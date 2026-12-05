@@ -1,16 +1,50 @@
 import type { ModuleContext } from '@fluvo/core';
-import { queueInitialPrintJobs, queueReprintJob } from './handlers.js';
+import {
+  followOrderType,
+  queueChangedBonJobs,
+  queueInitialPrintJobs,
+  queueReprintJob,
+  withdrawQueuedPrintJobs,
+  type PrintSkip,
+} from './handlers.js';
 
 // Druck-Modul (ADR 0056 Punkt 4): meldet sich unter seinem Entitlement-Schluessel am Verteiler an. Es
 // importiert nur Kern, Schemas und Datenbank; `apps/api` ruft die Anmeldung.
 
 export const PRINTING_MODULE_KEY = 'printing';
 
-// Druckauftraege entstehen beim Anlegen einer quittierten Bestellung (ADR 0056 Punkt 6) und beim ausdruecklichen
-// Nachdruck eines Exemplars (FA-06 4d).
-export function registerPrintingModule(ctx: ModuleContext): void {
+// Druckaufträge entstehen beim Anlegen einer quittierten Bestellung (ADR 0056 Punkt 6), beim ausdrücklichen Nachdruck
+// eines Exemplars (FA-06 4d) und beim ausdrücklichen Wunsch nach dem geänderten Bon (FA-06 4e); ein Artwechsel vor
+// dem ersten Druck tauscht die Exemplare (ADR 0008), ein Storno zieht die wartenden zurück (ADR 0009).
+// `onChangedBonSkipped` und `onReprintSkipped` erfahren je Ereignis einmal, dass ein geänderter Bon oder ein Nachdruck
+// mangels aktivem Drucker entfiel; der Server meldet es. `now` ist die Uhr des Servers: Sie sagt,
+// ob ein abgeholter Bon noch frisch ist.
+export interface PrintingModuleOptions {
+  readonly onChangedBonSkipped?: (skip: PrintSkip) => void;
+  readonly onReprintSkipped?: (skip: PrintSkip) => void;
+  readonly now?: () => Date;
+}
+
+export function registerPrintingModule(
+  ctx: ModuleContext,
+  options: PrintingModuleOptions = {},
+): void {
+  const { onChangedBonSkipped, onReprintSkipped, now } = options;
   ctx.events.on('order.created', queueInitialPrintJobs);
-  ctx.events.on('order.reprinted', queueReprintJob);
+  ctx.events.on('order.reprinted', (tx, event) =>
+    queueReprintJob(tx, event, {
+      ...(onReprintSkipped === undefined ? {} : { onSkipped: onReprintSkipped }),
+      ...(now === undefined ? {} : { now }),
+    }),
+  );
+  ctx.events.on('order.amended', followOrderType);
+  ctx.events.on('order.changed_bon_requested', (tx, event) =>
+    queueChangedBonJobs(tx, event, {
+      ...(onChangedBonSkipped === undefined ? {} : { onSkipped: onChangedBonSkipped }),
+      ...(now === undefined ? {} : { now }),
+    }),
+  );
+  ctx.events.on('order.cancelled', withdrawQueuedPrintJobs);
 }
 
 export {
@@ -19,9 +53,17 @@ export {
   type ReceiptCopy,
   type ReceiptInput,
   type ReceiptLine,
+  type ChangedBon,
   type ReceiptTextSize,
   type ReprintTimes,
 } from './receipt-layout.js';
+export {
+  diffPositions,
+  type PositionDiff,
+  type PreviousRevision,
+  type RemovedUnit,
+  type RevisionContent,
+} from './receipt-diff.js';
 export { toCp1252, toPrintableText } from './cp1252.js';
 export { encodeStarPrnt } from './starprnt.js';
 export {
@@ -33,10 +75,11 @@ export {
 export {
   confirmPrintJob,
   fetchNextPrintJob,
-  hasOpenCopyJob,
+  isCopyHeld,
   hasOpenPrintJob,
   recordPrinterPoll,
   type OrderCopy,
+  type WithdrawnJob,
 } from './print-queue.js';
 export {
   CONDITION_VALID_FOR_MS,
@@ -54,4 +97,16 @@ export {
   type PrinterHealthInput,
 } from './printer-health.js';
 // Fuer eine Route, die vorab sagen will, dass ein Nachdruck ohne Drucker nichts druckt.
-export { hasActivePrinter } from './handlers.js';
+export { hasActivePrinter, type PrintSkip } from './handlers.js';
+// Für die Storno-Route: was mit dem Bon ist.
+export { readCancelPrintOutcome } from './cancel-print-outcome.js';
+// Für die Route des geänderten Bons: was sie vor dem Kern-Befehl sagen muss.
+export { readChangedBonReadiness, type ChangedBonReadiness } from './changed-bon-readiness.js';
+// Für die Änderungs-Route: wo der Bon jedes Exemplars steht.
+export { readCopyPrintStates } from './copy-print-states.js';
+export {
+  readReprintNotice,
+  readReprintState,
+  readReprintStates,
+  type ReprintState,
+} from './reprint-notice.js';

@@ -1,9 +1,12 @@
 import {
   AcknowledgeOrderResultSchema,
   AdvanceOrderResultSchema,
+  AmendOrderResponseSchema,
   AmendOrderResultSchema,
-  CancelOrderResultSchema,
+  CancelOrderResponseSchema,
+  type CancelPrintOutcome,
   ChangeOrderNoteResultSchema,
+  CompleteDeliveryAddressResponseSchema,
   CompleteDeliveryAddressResultSchema,
   DayOrdersResponseSchema,
   ErrorCodeResponseSchema,
@@ -17,6 +20,8 @@ import {
   type ComboCarryRejection,
   type ComboChoiceError,
   type AmendOrderWarning,
+  type CopyPrintState,
+  type ReprintNotice,
   type CancelOrderBody,
   type ChangeOrderNoteBody,
   type ChangeOrderNoteError,
@@ -91,15 +96,25 @@ export type GetOrderDetailResult =
 // apps/api http-result.ts): die Bestellung steht nicht mehr so, wie die Ansicht sie zeigt. `forbidden`
 // (403) ist eigener Fall, weil ein neuer Versuch nicht hilft. `key_reused`: eine 409, deren Schlüssel schon zu
 // einer anderen Bestellung oder einem anderen Befehl gehört; sie sagt nichts über den Stand der Bestellung.
+// `printOutcome` nur beim Storno: was mit dem Bon ist; fehlt er, sagt die Übersicht den bisherigen Satz.
 export type OrderCommandResult =
-  | { readonly status: 'ok'; readonly changed: boolean }
+  | {
+      readonly status: 'ok';
+      readonly changed: boolean;
+      readonly printOutcome?: CancelPrintOutcome;
+    }
   | { readonly status: Failure | 'not_found' | 'conflict' | 'forbidden' | 'key_reused' };
 
 // Nachtrag der Adresse: Anders als die übrigen Befehle unterscheidet er die 409 (`error`, `null` bei einer
 // unlesbaren Antwort) und nennt bei einer 400 die Feldpfade, nie Werte, damit das Blatt offen bleiben und
 // zum Feld führen kann.
 export type CompleteDeliveryAddressOutcome =
-  | { readonly status: 'ok'; readonly changed: boolean }
+  | {
+      readonly status: 'ok';
+      readonly changed: boolean;
+      // Pflicht-Hinweis (ADR 0022 Punkt 9), nur wenn der Server ihn meldet.
+      readonly reprintNotice?: ReprintNotice;
+    }
   | { readonly status: 'conflict'; readonly error: CompleteDeliveryAddressError | null }
   | { readonly status: 'rejected'; readonly paths: readonly string[] }
   | { readonly status: Exclude<Failure, 'bad_request'> | 'not_found' | 'forbidden' };
@@ -137,6 +152,10 @@ export type AmendOrderOutcome =
       readonly revision: number;
       readonly changed: boolean;
       readonly warnings: readonly AmendOrderWarning[];
+      // Wo der Bon jedes Exemplars steht; fehlt bei einem älteren Server (dann unbekannt).
+      readonly printCopies?: readonly CopyPrintState[];
+      // Pflicht-Hinweis (ADR 0022 Punkt 9), nur wenn der Server ihn meldet.
+      readonly reprintNotice?: ReprintNotice;
     }
   | {
       readonly status: 'rejected';
@@ -212,6 +231,22 @@ function failureFor(status: number): Failure {
   return 'error';
 }
 
+// Was ein Befehl bei 200 antwortet; den Ausgang des Bons kennt nur der Storno.
+interface CommandAnswer {
+  readonly ok: boolean;
+  readonly changed?: boolean;
+  readonly print_outcome?: CancelPrintOutcome | undefined;
+}
+
+function commandDone(
+  changed: boolean,
+  printOutcome: CancelPrintOutcome | undefined,
+): OrderCommandResult {
+  return printOutcome === undefined
+    ? { status: 'ok', changed }
+    : { status: 'ok', changed, printOutcome };
+}
+
 export function createOrdersApi(
   fetchImpl: typeof fetch = fetch,
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
@@ -255,7 +290,7 @@ export function createOrdersApi(
   function command(
     path: string,
     body: unknown,
-    schema: Parser<{ readonly ok: boolean; readonly changed?: boolean }>,
+    schema: Parser<CommandAnswer>,
   ): Promise<OrderCommandResult> {
     return post(path, body, async (res): Promise<OrderCommandResult> => {
       if (res.status === 404) return { status: 'not_found' };
@@ -268,7 +303,7 @@ export function createOrdersApi(
       if (res.status !== 200) return { status: failureFor(res.status) };
       const result = await readParsed(res, schema);
       if (result?.ok !== true || result.changed === undefined) return { status: 'error' };
-      return { status: 'ok', changed: result.changed };
+      return commandDone(result.changed, result.print_outcome);
     });
   }
 
@@ -346,7 +381,7 @@ export function createOrdersApi(
     },
 
     cancelOrder(id, body) {
-      return command(`/orders/${encodeURIComponent(id)}/cancel`, body, CancelOrderResultSchema);
+      return command(`/orders/${encodeURIComponent(id)}/cancel`, body, CancelOrderResponseSchema);
     },
 
     acknowledgeOrder(id, body) {
@@ -377,10 +412,7 @@ export function createOrdersApi(
           }
           if (res.status === 401) return { status: 'session_expired' };
           if (res.status !== 200) return { status: 'error' };
-          const result = await readParsed(res, CompleteDeliveryAddressResultSchema);
-          return result?.ok === true
-            ? { status: 'ok', changed: result.changed }
-            : { status: 'error' };
+          return addressCompletedOf(res);
         },
       );
     },
@@ -468,17 +500,27 @@ function isTransportFailure(
   return result.status === 'network' || result.status === 'timeout' || result.status === 'error';
 }
 
+// 200 des Nachtrags: der Erfolg, mit dem Pflicht-Hinweis, wenn der Server ihn meldet.
+async function addressCompletedOf(res: Response): Promise<CompleteDeliveryAddressOutcome> {
+  const result = await readParsed(res, CompleteDeliveryAddressResponseSchema);
+  if (result?.ok !== true) return { status: 'error' };
+  const { changed, reprint_notice: notice } = result;
+  return { status: 'ok', changed, ...(notice === undefined ? {} : { reprintNotice: notice }) };
+}
+
 // Nur was sicher verstanden ist, gilt als Ausgang; alles andere ist `unclear`.
 async function amendOutcomeOf(res: Response): Promise<AmendOrderOutcome> {
   if (res.status === 401) return { status: 'session_expired' };
   if (res.status === 200) {
-    const result = await readParsed(res, AmendOrderResultSchema);
+    const result = await readParsed(res, AmendOrderResponseSchema);
     if (result?.ok !== true) return { status: 'unclear' };
     return {
       status: 'ok',
       revision: result.revision,
       changed: result.changed,
       warnings: result.warnings,
+      ...(result.print_copies === undefined ? {} : { printCopies: result.print_copies }),
+      ...(result.reprint_notice === undefined ? {} : { reprintNotice: result.reprint_notice }),
     };
   }
   if (res.status === 409) {

@@ -28,6 +28,7 @@ import {
   RemovalSnapshotSchema,
 } from '../order.js';
 import { ComputedTotalShape } from '../order-event.js';
+import { ReprintNoticeSchema } from '../reprint-decision.js';
 
 // Lese-Datenformen der Bestelluebersicht (ADR 0016/0033, K3/K5). Request- UND Response-Formen, weil
 // web-staff die Antwort parst. Felder nach den Prototypen `annahme-uebersicht`/`annahme-heute`. Geld
@@ -149,6 +150,9 @@ export const OrderListBaseShape = {
   // Die Kundendaten wurden geloescht, der Beleg bleibt (ADR 0066 Abschnitt 4, Q84): keine Adresse, kein Name, und das
   // ist kein kaputter Beleg. Fehlt das Feld, ist nichts geloescht.
   customer_data_erased: z.literal(true).optional(),
+  // Ein Pflicht-Hinweis ist offen (ADR 0022 Punkt 9): Der Fahrer-Bon stimmt nicht mehr, die Liste zeigt es schon. Fehlt
+  // das Feld, ist keiner offen. Ob, sagt nur der Server, nach derselben Ableitung wie das Detail.
+  reprint_notice_open: z.literal(true).optional(),
 } as const;
 
 // Adresse nur bei Lieferung (gilt für Listen und Detail).
@@ -464,6 +468,9 @@ export const OrderDetailSchema = z
     reason_code: OrderEndReasonCodeSchema.nullable(),
     // Wie in den Listen: Die Kundendaten wurden geloescht, Positionen und Summen bleiben (Q84).
     customer_data_erased: z.literal(true).optional(),
+    // Pflicht-Hinweis, solange er offen ist (ADR 0022 Punkt 9): So kommt er nach Neuladen oder abgelaufener Sitzung
+    // wieder. Nur Grund-Code und Summen, nie die Adresse.
+    reprint_notice: ReprintNoticeSchema.optional(),
   })
   .strict()
   .superRefine((v, ctx) => {

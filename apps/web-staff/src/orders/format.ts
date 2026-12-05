@@ -64,6 +64,16 @@ export function formatStreetLine(
   return [address.street, address.house_number].filter((part) => part !== null).join(' ');
 }
 
+// Straße, Hausnummer und Ortsteil in einer Zeile, wie der Server sie hält; `null` ohne jede Angabe. Nur zum Lesen,
+// nie in einer Ansage (Regel 8).
+export function formatAddressLine(
+  address: Pick<OrderListAddress, 'street' | 'house_number' | 'city_district'> | null,
+): string | null {
+  if (address === null) return null;
+  const parts = [formatStreetLine(address), address.city_district ?? ''].filter((p) => p !== '');
+  return parts.length === 0 ? null : parts.join(', ');
+}
+
 export const NO_ADDRESS_TEXT = 'ohne Adresse';
 
 // Was der Server an Straße, Hausnummer oder Stockwerk ablehnt, ist fast immer ein eingefügtes unsichtbares

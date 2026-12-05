@@ -27,6 +27,12 @@ export const SERVER_ERROR_KINDS = [
   // Der Drucker hat einen abgeholten Bon als fehlgeschlagen bestaetigt; er ist endgueltig `failed`. `error_type` ist
   // fest (`printer_reported_failure`), nie der Statuscode oder Text des Druckers.
   'server.print_job_failed',
+  // Ein geänderter Bon (FA-06 4e) oder ein Nachdruck (FA-06 4d) entfiel, weil kein aktiver Drucker da ist — je Ereignis
+  // einmal; der Grund steht als fester Code (`no_printer`) in `error_type`. Keine Störung und deshalb nicht gemeldet:
+  // eine stornierte oder beendete Bestellung (nur Warnzeile) und ein schon wartender Auftrag, der den heutigen Stand
+  // ohnehin druckt.
+  'server.print_changed_bon_skipped',
+  'server.print_reprint_skipped',
   // Warnungen des Tuerstehers (ADR 0061): Anfrage von einem fremden Socket, unlesbare Absender-Angabe.
   'server.proxy_rejected_socket',
   'server.proxy_unreadable_sender',

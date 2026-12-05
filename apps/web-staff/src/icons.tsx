@@ -276,6 +276,11 @@ export function CancelledIcon() {
   );
 }
 
+// Drucker, wie im Prototyp (shared/app.js: printer).
+export function PrinterIcon() {
+  return <LineIcon d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z" />;
+}
+
 // Warndreieck: ohne Übergabe beendet.
 export function AlertIcon() {
   return <LineIcon d="M12 3 2 20h20L12 3ZM12 10v4M12 17h.01" />;

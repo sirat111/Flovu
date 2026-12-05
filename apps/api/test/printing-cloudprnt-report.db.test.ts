@@ -131,8 +131,11 @@ describe('CloudPRNT reports a job that cannot be printed to the error reporting 
     expect(JSON.stringify(reports)).not.toContain('GESAMT');
   });
 
-  it('a changed job without layout is reported with its reason', async () => {
-    const { restaurant, credentials, printer, reports } = await setup('Meldung geaendert');
+  it('a changed job whose rendering throws is reported the same way', async () => {
+    const { restaurant, credentials, printer, reports } = await setup(
+      'Meldung geaendert',
+      failingOnCall(1),
+    );
     const orderId = await placeOrder(restaurant, orderInput(restaurant, 'takeaway'), T0);
     await seedPrintJob(migrator, restaurant.tenantId, {
       orderId,
@@ -146,11 +149,7 @@ describe('CloudPRNT reports a job that cannot be printed to the error reporting 
     const failed = await printer.fetchJob();
 
     expect(failed.statusCode).toBe(404);
-    expectOneReport(reports, {
-      tenantId: restaurant.tenantId,
-      orderId,
-      reason: 'bon_type_not_supported',
-    });
+    expectOneReport(reports, { tenantId: restaurant.tenantId, orderId, reason: 'render_failed' });
   });
 
   it('a job the printer reports as failed: one report with ids only, never the code of the printer', async () => {

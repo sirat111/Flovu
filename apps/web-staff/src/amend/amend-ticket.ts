@@ -1,6 +1,8 @@
 import {
   type AmendOrderBody,
   type AmendOrderWarning,
+  type CopyPrintState,
+  type ReprintNotice,
   type AmendPreviewContext,
   type DeliveryPlace,
   type OrderDetail,
@@ -92,6 +94,10 @@ export type AmendSubmission =
       readonly revision: number;
       readonly changed: boolean;
       readonly warnings: readonly AmendOrderWarning[];
+      // Wo der Bon jedes Exemplars steht; fehlt, wenn der Server es nicht sagt.
+      readonly printCopies?: readonly CopyPrintState[];
+      // Pflicht-Hinweis des Servers (ADR 0022 Punkt 9); fehlt, wenn keiner fällig ist.
+      readonly reprintNotice?: ReprintNotice;
     };
 
 // `unclear`: keine sichere Antwort. `replay_rejected`: Die Wiederholung wurde abgelehnt; das sagt nichts
@@ -730,6 +736,8 @@ export function applyAmendOutcome(
           revision: outcome.revision,
           changed: outcome.changed,
           warnings: outcome.warnings,
+          ...(outcome.printCopies === undefined ? {} : { printCopies: outcome.printCopies }),
+          ...(outcome.reprintNotice === undefined ? {} : { reprintNotice: outcome.reprintNotice }),
         },
       };
     case 'unclear':

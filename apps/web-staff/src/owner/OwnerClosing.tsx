@@ -28,7 +28,13 @@ import {
   type OrderTarget,
 } from '../orders/end-actions';
 import { ORDER_TYPE_LABEL, formatBusinessDay, formatClock } from '../orders/format';
-import { advanceRequest, endRequest, type LayerRequest } from '../orders/layer-requests';
+import {
+  advanceRequest,
+  doneOrAlready,
+  endRequest,
+  type LayerRequest,
+} from '../orders/layer-requests';
+import { useStandingNote } from '../orders/StandingNote';
 import { Toast } from '../orders/Toast';
 import { pushSaid } from './said';
 import { pathForOwnerClosing, pathForOwnerView } from '../view-url';
@@ -181,9 +187,8 @@ export function OwnerClosing({
   const offline = isOffline(connection);
   const blockedReason = commandBlockedReason(connection);
 
-  const say = useCallback((text: string) => {
-    setSaid((current) => ({ id: (current?.id ?? 0) + 1, text }));
-  }, []);
+  const say = useCallback((text: string) => pushSaid(setSaid, text), []);
+  const { set: setStanding, note: standingNote } = useStandingNote(headingRef);
 
   // Der neueste Abruf gewinnt; ein Fehler lässt den letzten Stand stehen.
   const reload = useCallback(async () => {
@@ -272,15 +277,16 @@ export function OwnerClosing({
       busyRef.current = false;
       if (!mountedRef.current) return;
       switch (result.status) {
-        case 'ok':
+        case 'ok': {
+          const text = doneOrAlready(request.doneText, result, alreadyEnded(target));
           endLayer('next');
           setNotice(null);
-          setToast((current) => ({
-            id: (current?.id ?? 0) + 1,
-            text: result.changed ? request.doneText : alreadyEnded(target),
-          }));
-          say(result.changed ? request.doneText : alreadyEnded(target));
+          // Verlangt eine Handlung (der Küche Bescheid sagen): eigene Zeile, bis sie geschlossen wird; sie sagt sich an.
+          const stays = result.printOutcome === 'already_out';
+          pushSaid(stays ? setStanding : setToast, text);
+          if (!stays) say(text);
           break;
+        }
         case 'conflict':
         case 'not_found':
           endLayer('state');
@@ -304,7 +310,7 @@ export function OwnerClosing({
       }
       void reload();
     },
-    [endLayer, reload, say],
+    [endLayer, reload, say, setStanding],
   );
 
   const runClose = useCallback(async () => {
@@ -413,6 +419,7 @@ export function OwnerClosing({
             <p className="page__sub">{closing.is_today ? 'Laufender Geschäftstag' : 'Vortag'}</p>
           )}
         </div>
+        {standingNote}
         {offline && closing !== null ? (
           <div className="note note--error" role="status">
             <OfflineIcon />

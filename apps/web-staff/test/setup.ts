@@ -3,6 +3,7 @@
 import { cleanup, configure } from '@testing-library/react';
 import { afterEach } from 'vitest';
 import { flushPendingEffects } from './flush-effects';
+import { resetSheetHistoryState } from '../src/new-order/use-sheet-history';
 import { historySnapshot, waitForHistoryQuiet } from './history-settle';
 
 // Obergrenze fuer findBy/waitFor: Tests, die die ganze App einhaengen, brauchen unter Volllast
@@ -46,18 +47,30 @@ History.prototype.back = noteTraversal(History.prototype.back);
 History.prototype.forward = noteTraversal(History.prototype.forward);
 History.prototype.go = noteTraversal(History.prototype.go);
 
-afterEach(async () => {
-  cleanup();
-  if (!traversalRequested) return;
+// Geprüft wird vor dem Abbau: Ein Schritt, den erst das Aushängen anstößt (etwa ein Blatt, das beim Aushängen seinen
+// Eintrag zurücknimmt), ist nicht Schuld des Tests; er wird danach still abgewartet. Danach gilt auch der gemeinsame
+// Merker „Rücksprung unterwegs“ nicht über den Test hinaus.
+async function openStepOfTest(): Promise<Error | null> {
+  if (!traversalRequested) return null;
   traversalRequested = false;
   const url = window.location.href;
   const state: unknown = window.history.state;
   const before = historySnapshot();
   await waitForHistoryQuiet();
-  if (historySnapshot() !== before) {
-    window.history.replaceState(state, '', url);
-    throw new Error(
-      'Test hat einen offenen Verlaufsschritt hinterlassen — im Test mit historySettled() abwarten',
-    );
+  if (historySnapshot() === before) return null;
+  window.history.replaceState(state, '', url);
+  return new Error(
+    'Test hat einen offenen Verlaufsschritt hinterlassen — im Test mit historySettled() abwarten',
+  );
+}
+
+afterEach(async () => {
+  const left = await openStepOfTest();
+  cleanup();
+  if (traversalRequested) {
+    traversalRequested = false;
+    await waitForHistoryQuiet();
   }
+  resetSheetHistoryState();
+  if (left !== null) throw left;
 });
