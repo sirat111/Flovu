@@ -31,6 +31,7 @@ const OUT: CopyPrintState[] = [
 ];
 const AMOUNT: ReprintNotice = {
   reason: 'amount',
+  copies: 'both',
   from_total_cents: 2450,
   to_total_cents: 3961,
   notice_seq: 4,

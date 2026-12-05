@@ -189,7 +189,7 @@ describe('what the reprint notice stands for', () => {
     expect(answer.statusCode).toBe(400);
   });
 
-  it('a cancelled order has no notice, and a choice has nothing to decide', async () => {
+  it('a cancelled order has no notice, and a choice is refused as order_cancelled', async () => {
     const f = await seedReprintRestaurant(migrator);
     const orderId = await printedOrder(f, 'delivery');
     const seen = json(await amend(f, orderId, { quantity: 2 })).reprint_notice;
@@ -198,7 +198,7 @@ describe('what the reprint notice stands for', () => {
 
     expect(await detailNotice(f, orderId)).toBeUndefined();
     const answer = await decide(f, orderId, seqOf(seen));
-    expect(answer.json).toEqual({ ok: false, error: 'nothing_to_decide' });
+    expect(answer.json).toEqual({ ok: false, error: 'order_cancelled' });
   });
 
   it('two restaurants: the seen notice of A decides nothing for B', async () => {

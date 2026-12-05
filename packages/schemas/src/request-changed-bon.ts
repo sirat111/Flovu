@@ -3,6 +3,11 @@ import { ActorSchema } from './actor.js';
 import { IdempotencyKeySchema } from './idempotency-key.js';
 import { OrderIdSchema } from './order-id.js';
 
+// Ein geänderter Bon nur für ein Exemplar: Es gibt nur das des Fahrers. Fehlt die Angabe, sind alle Exemplare der
+// Bestellart gemeint. Setzt allein der Server.
+export const OnlyCopySchema = z.literal('fahrer_kunde');
+export type OnlyCopy = z.infer<typeof OnlyCopySchema>;
+
 // Geänderter Bon auf Wunsch des Personals (FA-06 4e, FA-11): Nach einer Änderung, deren alter Bon schon in der Küche
 // liegt, wird der geänderte Bon nur angeboten, nie von selbst gedruckt. Der Kern protokolliert den Wunsch als
 // `order.changed_bon_requested`; die Aufträge legt das Druck-Modul an, wenn es das Ereignis erhält (Regel 2, ADR 0056
@@ -15,8 +20,9 @@ export const RequestChangedBonInputSchema = z
     revision: z.number().int().positive(),
     // Pflicht: Ein Doppeltipp muss einmal zählen.
     idempotency_key: IdempotencyKeySchema,
-    // Nur das Fahrer-Exemplar. Setzt allein der Server aus dem Grund des Pflicht-Hinweises; der Body kennt das Feld nicht.
-    only_copy: z.literal('fahrer_kunde').optional(),
+    // Nur das Fahrer-Exemplar. Setzt allein der Server (`readReprintCopies`: Grund und Papier der Küche); der Body kennt
+    // das Feld nicht.
+    only_copy: OnlyCopySchema.optional(),
   })
   .strict();
 export type RequestChangedBonInput = z.infer<typeof RequestChangedBonInputSchema>;
@@ -27,7 +33,7 @@ export type RequestChangedBonInput = z.infer<typeof RequestChangedBonInputSchema
 export const OrderChangedBonRequestedPayloadSchema = z
   .object({
     revision: z.number().int().positive(),
-    only_copy: z.literal('fahrer_kunde').optional(),
+    only_copy: OnlyCopySchema.optional(),
   })
   .strict();
 export type OrderChangedBonRequestedPayload = z.infer<typeof OrderChangedBonRequestedPayloadSchema>;
@@ -51,8 +57,15 @@ export const RequestChangedBonErrorSchema = z.enum([
 ]);
 export type RequestChangedBonError = z.infer<typeof RequestChangedBonErrorSchema>;
 
-// `changed:false`: Wiederholung mit demselben Schlüssel, kein zweites Ereignis.
-const RequestChangedBonOkSchema = z.object({ ok: z.literal(true), changed: z.boolean() }).strict();
+// `changed:false`: Wiederholung mit demselben Schlüssel, kein zweites Ereignis. `only_copy`: Angefordert ist nur das
+// Fahrer-Exemplar; bei einer Wiederholung so, wie das Ereignis es trägt.
+const RequestChangedBonOkSchema = z
+  .object({
+    ok: z.literal(true),
+    changed: z.boolean(),
+    only_copy: OnlyCopySchema.optional(),
+  })
+  .strict();
 const RequestChangedBonErrSchema = z
   .object({ ok: z.literal(false), error: RequestChangedBonErrorSchema })
   .strict();

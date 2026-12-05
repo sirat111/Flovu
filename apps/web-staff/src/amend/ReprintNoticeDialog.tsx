@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import {
-  reprintCopiesOf,
+  isTerminalStatus,
+  type OrderStatus,
   type ReprintCopies,
   type ReprintDecision,
   type ReprintNotice,
@@ -30,9 +31,11 @@ import { NO_PRINTER_TEXT } from './ChangedBonOffer';
 // Ansage ab. Bleibt die Antwort unklar, bietet er den Ausweg an, den Fahrer selbst zu informieren: „Weiter“
 // schließt ohne Protokoll, der Hinweis bleibt beim Server offen und kommt beim nächsten Öffnen wieder.
 
-// Wie der Dialog endet: eine Wahl, schon anderswo entschieden, `unconfirmed` — die Antwort blieb unklar, die Wahl kann
-// angekommen sein oder nicht — oder `null`: sicher nicht protokolliert.
-export type ReprintClosing = ReprintDecision | 'nothing_to_decide' | 'unconfirmed' | null;
+// Ohne Wahl hier geschlossen, weil es nichts mehr zu wählen gibt: anderswo entschieden, storniert oder sonst beendet.
+export type SettledClosing = 'nothing_to_decide' | 'order_cancelled' | 'order_ended';
+// Wie der Dialog endet: eine Wahl, nichts mehr zu wählen (`SettledClosing`, nichts protokolliert), `unconfirmed` — die
+// Antwort blieb unklar, die Wahl kann angekommen sein oder nicht — oder `null`: sicher nicht protokolliert.
+export type ReprintClosing = ReprintDecision | SettledClosing | 'unconfirmed' | null;
 // `said`: Der Dialog hat das Ergebnis schon angesagt; wer ihn öffnete, sagt es nicht noch einmal.
 export interface ReprintClosedInfo {
   readonly said: boolean;
@@ -78,6 +81,7 @@ export interface ReprintNoticeDialogProps {
 export type CancelOpening = 'opened' | 'busy' | 'blocked';
 // Dieselben Worte wie die Übersicht, wenn ein Befehl läuft.
 const CANCEL_BUSY_TEXT = 'Bitte warten, ein Befehl läuft.';
+const CANCEL_NAME = 'Bestellung stornieren';
 
 // `close`: Eine Wahl ist sicher nicht mehr möglich, nur „Weiter“ bleibt. `tone`: Ein neuer Stand oder „schon
 // entschieden“ ist kein Fehler und steht neutral da.
@@ -102,18 +106,41 @@ const REPRINT_REQUESTED_TEXT: Record<ReprintCopies, string> = {
   driver_only: 'Geänderter Bon ist angefordert, ein Exemplar: Fahrer.',
 };
 const SETTLED_TEXT = 'Für diese Bestellung ist schon entschieden.';
+// Inzwischen storniert, etwa an einem anderen Gerät: Zu wählen gibt es nichts mehr.
+const CANCELLED_TEXT = 'Bestellung ist storniert.';
+// Anderswo übergeben oder zugestellt: kein „schon entschieden“, zu wählen gab es dort nichts.
+const ENDED_TEXT = 'Bestellung ist abgeschlossen.';
 // Beim Neulesen war die Bestellung fort: nicht „schon entschieden“, das wäre falsch.
 export const ORDER_GONE_TEXT = 'Bestellung nicht mehr gefunden.';
 // Die Zurück-Geste schließt den Hinweis nicht (Prototyp annahme-bestellung `closeCurrentSheet`).
 // Nennt die Wahl, die gerade dasteht.
-// Nennt genau die Knöpfe, die gerade bedienbar sind; ist es nur „Weiter“, heißt es so. Ist keiner bedienbar (eine Wahl
-// ist unterwegs oder der Server lässt warten), steht kein Knopf im Satz.
-function holdText(choices: readonly string[]): string {
-  const last = choices[choices.length - 1];
-  if (last === undefined) return 'Bitte kurz warten.';
-  if (choices.length === 1 && last === 'Weiter') return 'Erst „Weiter“ wählen.';
-  const head = choices.slice(0, -1).join(', ');
-  return head === '' ? `Erst wählen: ${last}.` : `Erst wählen: ${head} oder ${last}.`;
+// Nennt genau die Knöpfe, die gerade bedienbar sind; ist es nur „Weiter“, heißt es so. Nach einer unklaren Antwort
+// (`again`) steht dieselbe Wahl noch einmal da: „Noch einmal … tippen“. Ist keiner bedienbar (eine Wahl ist unterwegs
+// oder der Server lässt warten), steht kein Knopf im Satz; bleibt beim Warten nur das Stornieren, wird es genannt.
+// `wait`: Der Satz bittet zu warten und gilt nur, bis wieder gewählt werden kann. `unseen`: „Noch einmal … tippen“
+// steht nach der unklaren Antwort schon sichtbar da; der Satz wird nur gehört, nicht zweimal gezeigt.
+interface HoldChoices {
+  readonly usable: readonly string[];
+  readonly again: boolean;
+}
+interface HoldText {
+  readonly text: string;
+  readonly wait: boolean;
+  readonly unseen: boolean;
+}
+function holdText({ usable, again }: HoldChoices): HoldText {
+  const shown = (text: string, wait = false): HoldText => ({ text, wait, unseen: false });
+  const last = usable[usable.length - 1];
+  if (last === undefined) return shown('Bitte kurz warten.', true);
+  if (usable.length === 1 && last === CANCEL_NAME) {
+    return shown(`Bitte kurz warten oder ${CANCEL_NAME}.`, true);
+  }
+  if (usable.length === 1 && last === 'Weiter') return shown('Erst „Weiter“ wählen.');
+  const head = usable.slice(0, -1).join(', ');
+  if (again && usable.length === 2 && last === 'Weiter') {
+    return { text: `Noch einmal „${head}“ tippen oder „Weiter“.`, wait: false, unseen: true };
+  }
+  return shown(head === '' ? `Erst wählen: ${last}.` : `Erst wählen: ${head} oder ${last}.`);
 }
 // Meldet der Server den Pflicht-Hinweis, die Ansicht kann die Wahl aber nicht protokollieren: nicht still verschwinden.
 export const NOTICE_UNRECORDABLE_TEXT =
@@ -130,11 +157,20 @@ const UNCONFIRMED_TEXT =
 const CHANGED_TEXT =
   'Die Bestellung wurde inzwischen noch einmal geändert. Bitte den neuen Stand prüfen und neu wählen.';
 
+// Schließt der Hinweis, weil das neu gelesene Detail keinen mehr trägt, ist anderswo entschieden — oder storniert: Das
+// sagt der Status des gelesenen Details.
+export function settledElsewhereClosing(status: OrderStatus | undefined): SettledClosing {
+  if (status === 'cancelled') return 'order_cancelled';
+  return status !== undefined && isTerminalStatus(status) ? 'order_ended' : 'nothing_to_decide';
+}
+
 // Was nach dem Schließen dasteht und angesagt wird; dieselben Worte an beiden Stellen.
 export function reprintDoneText(closing: ReprintClosing, copies: ReprintCopies = 'both'): string {
   if (closing === 'printed') return REPRINT_REQUESTED_TEXT[copies];
   if (closing === 'driver_informed') return DRIVER_INFORMED_TEXT;
   if (closing === 'unconfirmed') return UNCONFIRMED_TEXT;
+  if (closing === 'order_cancelled') return CANCELLED_TEXT;
+  if (closing === 'order_ended') return ENDED_TEXT;
   return closing === 'nothing_to_decide' ? SETTLED_TEXT : CANNOT_RECORD;
 }
 
@@ -212,9 +248,11 @@ function tooManyText(waitSeconds: number): string {
   return `Gerade zu viele Anfragen. In ${waitSeconds} Sekunden noch einmal.`;
 }
 
+// Die Frage nennt die Bons, die „Drucken“ anfordert — wie der Server sie im Hinweis angibt (`copies`).
 function questionOf(notice: ReprintNotice, orderNumber: string): string {
+  const bons = notice.copies === 'both' ? 'Küchen- und Fahrer-Bon' : 'Fahrer-Bon';
   if (isTypeSwitch(notice)) {
-    return `Der Bon für Bestellung ${orderNumber} ist schon gedruckt, der Fahrer hat noch keinen Bon. Fahrer-Bon drucken?`;
+    return `Der Bon für Bestellung ${orderNumber} ist schon gedruckt, der Fahrer hat noch keinen Bon. ${bons} drucken?`;
   }
   const why = [
     notice.reason === 'address' ? '' : 'der Fahrer kassiert bar nach dem Bon',
@@ -222,12 +260,12 @@ function questionOf(notice: ReprintNotice, orderNumber: string): string {
   ]
     .filter((part) => part !== '')
     .join(', und ');
-  return `Der Bon für Bestellung ${orderNumber} ist schon gedruckt, ${why}. Fahrer-Bon neu drucken?`;
+  return `Der Bon für Bestellung ${orderNumber} ist schon gedruckt, ${why}. ${bons} neu drucken?`;
 }
 
 type After =
   | SaidPhase
-  | { readonly kind: 'decided' }
+  | { readonly kind: 'decided'; readonly copies: ReprintCopies | undefined }
   | { readonly kind: 'changed'; readonly notice: ReprintNotice }
   | { readonly kind: 'expired' }
   | { readonly kind: 'unclear'; readonly waitSeconds: number; readonly cause: UnclearCause }
@@ -237,7 +275,7 @@ type After =
 function afterOutcome(outcome: ReprintDecisionOutcome): After {
   switch (outcome.status) {
     case 'recorded':
-      return { kind: 'decided' };
+      return { kind: 'decided', copies: outcome.copies };
     case 'notice_changed':
       return { kind: 'changed', notice: outcome.notice };
     case 'session_expired':
@@ -256,6 +294,12 @@ function afterOutcome(outcome: ReprintDecisionOutcome): After {
       if (outcome.error === 'no_printer') return { kind: 'no_printer' };
       if (outcome.error === 'nothing_to_decide') {
         return { kind: 'said', text: SETTLED_TEXT, close: 'nothing_to_decide', tone: 'note' };
+      }
+      if (outcome.error === 'order_cancelled') {
+        return { kind: 'said', text: CANCELLED_TEXT, close: 'order_cancelled', tone: 'note' };
+      }
+      if (outcome.error === 'order_ended') {
+        return { kind: 'said', text: ENDED_TEXT, close: 'order_ended', tone: 'note' };
       }
       return { kind: 'said', text: CANNOT_RECORD, close: null };
     case 'not_found':
@@ -432,6 +476,19 @@ function useChoiceFocus(phase: Phase, printOff: boolean, pending: ReprintDecisio
   return { dialogRef, textRef, actsRef, onwardRef };
 }
 
+// Kann wieder gewählt werden — die Wartezeit ist vorbei oder die Antwort auf die gesendete Wahl ist da —, steht
+// „Bitte kurz warten …“ nicht mehr sichtbar da; angesagt wird dabei nichts Neues.
+function useWaitHintEnds(
+  locked: boolean,
+  setHint: React.Dispatch<React.SetStateAction<Hint | null>>,
+): void {
+  const [lockedBefore, setLockedBefore] = useState(locked);
+  if (lockedBefore !== locked) {
+    setLockedBefore(locked);
+    if (!locked) setHint((last) => (last?.wait === true ? null : last));
+  }
+}
+
 // Die Ansage des Öffnenden kommt nach dem Einhängen in die Region: Was beim Einhängen schon dasteht, sagt ein
 // Vorleseprogramm nicht an. Nach der ersten Wahl ist sie vorbei.
 function useIntro(intro: string | undefined) {
@@ -475,7 +532,7 @@ function CancelChoice({
           else if (!locked) onCancel(event.currentTarget);
         }}
       >
-        Bestellung stornieren
+        {CANCEL_NAME}
       </button>
     </>
   );
@@ -556,6 +613,8 @@ interface Hint {
   readonly text: string;
   // Nur für Vorleseprogramme: Was schon sichtbar im Dialog steht, etwa die nachgeladene Adresse, steht nicht zweimal da.
   readonly unseen?: boolean;
+  // „Bitte kurz warten …“: geht still weg, sobald die Wartezeit vorbei ist.
+  readonly wait?: boolean;
 }
 
 function SaidRegion({
@@ -592,14 +651,15 @@ function SaidRegion({
   );
 }
 
-// Protokolliert: Bei „Drucken“ erfährt der Aufrufer, welche Exemplare der Server aus dem Grund anfordert.
+// Protokolliert: Bei „Drucken“ erfährt der Aufrufer, welche Exemplare der Server angefordert hat — aus der Antwort,
+// sonst (ältere Antwort) wie der Hinweis sie nannte.
 function reportDecided(
   onDecided: ReprintNoticeDialogProps['onDecided'],
   decision: ReprintDecision,
-  notice: ReprintNotice,
+  copies: ReprintCopies,
 ): void {
   if (decision === 'printed') {
-    onDecided(decision, { said: false, copies: reprintCopiesOf(notice.reason) });
+    onDecided(decision, { said: false, copies });
     return;
   }
   onDecided(decision);
@@ -624,7 +684,7 @@ function offersOf(
 function useHints(intro: string | undefined, blockedSaid: Hint | null | undefined) {
   // Die Wahl, die gerade dasteht; „Erst wählen“ nach der Zurück-Geste nennt genau sie (`useShownChoices`). `null`: Die
   // Sitzung ist abgelaufen, gewählt wird gerade nicht; die Geste sagt dann nichts.
-  const choicesRef = useRef<readonly string[] | null>([]);
+  const choicesRef = useRef<HoldChoices | null>({ usable: [], again: false });
   const [hint, setHint] = useState<Hint | null>(null);
   const introSaid = useIntro(intro);
   const sayHint = (text: string, unseen = false) =>
@@ -637,7 +697,15 @@ function useHints(intro: string | undefined, blockedSaid: Hint | null | undefine
   }
   useHeldBackSignal(() => {
     introSaid.drop();
-    if (choicesRef.current !== null) sayHint(holdText(choicesRef.current));
+    const choices = choicesRef.current;
+    if (choices === null) return;
+    const { text, wait, unseen } = holdText(choices);
+    setHint((last) => ({
+      id: (last?.id ?? 0) + 1,
+      text,
+      ...(unseen ? { unseen } : {}),
+      ...(wait ? { wait } : {}),
+    }));
   });
   return { introSaid, hint, sayHint, setHint, choicesRef };
 }
@@ -645,7 +713,7 @@ function useHints(intro: string | undefined, blockedSaid: Hint | null | undefine
 // Was „Erst wählen“ nennt: nur bedienbare Knöpfe — kein gesperrter, kein gerade gesperrtes Stornieren, „Weiter“ dann,
 // wenn es dasteht. Vor dem Zeichnen nachgetragen: Eine Zurück-Geste gleich danach liest schon den neuen Stand.
 function useShownChoices(
-  choicesRef: React.RefObject<readonly string[] | null>,
+  choicesRef: React.RefObject<HoldChoices | null>,
   shown: {
     readonly offers: (decision: ReprintDecision) => boolean;
     readonly locked: boolean;
@@ -653,19 +721,19 @@ function useShownChoices(
     readonly expired: boolean;
     readonly cancel: CancelChoiceProps | null;
     readonly leave: ReprintClosing | false;
+    // Die Antwort war unklar: Die gesendete Wahl steht noch einmal da.
+    readonly again: boolean;
   },
 ): void {
-  const { offers, locked, sending, expired, cancel, leave } = shown;
+  const { offers, locked, sending, expired, cancel, leave, again } = shown;
   const usable = [
     ...(offers('printed') && !locked ? ['Drucken'] : []),
     ...(offers('driver_informed') && !locked ? ['Fahrer anders informiert'] : []),
-    ...(cancel !== null && cancel.blockedReason === null && !sending
-      ? ['Bestellung stornieren']
-      : []),
+    ...(cancel !== null && cancel.blockedReason === null && !sending ? [CANCEL_NAME] : []),
     ...(leave === false ? [] : ['Weiter']),
   ];
   useLayoutEffect(() => {
-    choicesRef.current = expired ? null : usable;
+    choicesRef.current = expired ? null : { usable, again };
   });
 }
 
@@ -745,7 +813,9 @@ export function ReprintNoticeDialog({
 
   const settle = (decision: ReprintDecision, outcome: ReprintDecisionOutcome) => {
     const next = afterOutcome(outcome);
-    if (next.kind === 'decided') return reportDecided(onDecided, decision, notice);
+    if (next.kind === 'decided') {
+      return reportDecided(onDecided, decision, next.copies ?? notice.copies);
+    }
     // Nichts ist protokolliert: Jede Wahl steht wieder offen.
     if (next.kind !== 'unclear' && next.kind !== 'expired') setPending(null);
     if (next.kind === 'changed') {
@@ -808,6 +878,7 @@ export function ReprintNoticeDialog({
   };
 
   const locked = phase.kind === 'sending' || waiting;
+  useWaitHintEnds(locked, setHint);
   const closing = phase.kind === 'said' ? phase.close : false;
   // Bleibt die Antwort unklar, steht der Ausweg daneben: Fahrer selbst informieren und ohne Protokoll weiter.
   const wayOut = pending !== null && phase.kind !== 'sending';
@@ -817,7 +888,7 @@ export function ReprintNoticeDialog({
   const cancel = cancelShown(useCancelOnce(rest, sendingRef, sayHint), closing, pending);
   const leave: ReprintClosing | false = wayOut ? 'unconfirmed' : closing;
   const sending = phase.kind === 'sending';
-  useShownChoices(choicesRef, { offers, locked, sending, expired, cancel, leave });
+  useShownChoices(choicesRef, { offers, locked, sending, expired, cancel, leave, again: wayOut });
   return (
     <>
       {/* Ein Tipp auf den Schleier tut nichts: Der Hinweis schließt nur mit einer Wahl. */}

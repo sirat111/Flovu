@@ -27,6 +27,7 @@ const ID = '0a0a0a0a-0a0a-4a0a-8a0a-0000000000d1';
 const STREET = 'Heuteweg (erfunden)';
 const NOTICE: ReprintNotice = {
   reason: 'address',
+  copies: 'driver_only',
   from_total_cents: 1600,
   to_total_cents: 1600,
   notice_seq: 3,
@@ -451,5 +452,46 @@ describe('TodaySheet with an open reprint notice', () => {
       ),
     );
     expect(statusText(sheet())).toContain('Für diese Bestellung ist schon entschieden.');
+  });
+
+  it('the notice vanishes on a re-read because the order was cancelled elsewhere: it says „Bestellung ist storniert.“', async () => {
+    renderSheet(
+      [
+        order(NOTICE),
+        {
+          ...order(undefined),
+          status: 'cancelled',
+          ended_at: '2026-10-06T16:30:00.000Z',
+          reason_code: 'kunde_abgesagt',
+        },
+      ],
+      {
+        status: 'notice_changed',
+        notice: { ...NOTICE, notice_seq: 8 },
+      },
+    );
+    const notice = await screen.findByRole('alertdialog');
+
+    fireEvent.click(within(notice).getByRole('button', { name: 'Fahrer anders informiert' }));
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await waitFor(() => expect(statusText(sheet())).toContain('Bestellung ist storniert.'));
+    expect(statusText(sheet())).not.toContain('schon entschieden');
+  });
+
+  it('delivered meanwhile: a tap on „Drucken“ says „Bestellung ist abgeschlossen.“, not „schon entschieden“', async () => {
+    const view = renderSheet([order(NOTICE), order(undefined)], {
+      status: 'refused',
+      error: 'order_ended',
+    });
+    const notice = await screen.findByRole('alertdialog');
+
+    fireEvent.click(within(notice).getByRole('button', { name: 'Drucken' }));
+
+    await within(notice).findByText('Bestellung ist abgeschlossen.');
+    expect(notice.textContent).not.toContain('schon entschieden');
+    fireEvent.click(within(notice).getByRole('button', { name: 'Weiter' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(view.recordReprintDecision).toHaveBeenCalledTimes(1);
   });
 });

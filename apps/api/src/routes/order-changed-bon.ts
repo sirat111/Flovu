@@ -1,7 +1,17 @@
 import type { FastifyPluginAsync } from 'fastify';
-import { ConcurrentKeyUseError, isChangedBonRequested, requestChangedBon } from '@fluvo/core';
+import {
+  ConcurrentKeyUseError,
+  isChangedBonRequested,
+  lockOrderForChangedBon,
+  requestChangedBon,
+} from '@fluvo/core';
 import { withTenant, type Tx } from '@fluvo/db';
-import { hasActivePrinter, readChangedBonReadiness } from '@fluvo/module-printing';
+import {
+  hasActivePrinter,
+  readChangeSincePaper,
+  readChangedBonReadiness,
+  readReprintCopies,
+} from '@fluvo/module-printing';
 import {
   OrderIdSchema,
   RequestChangedBonBodySchema,
@@ -22,7 +32,11 @@ import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 // still entfiele oder doppelt käme: kein aktiver Drucker, ein Bon der Bestellung gerade abgeholt, noch nichts auf
 // Papier (ein wartender Bon druckt ohnehin die neue Fassung, sonst gibt es keinen). Eine fremde oder unbekannte
 // Bestellung geht an den Kern und antwortet 404 wie eine ungültige ID; ohne aktiven Drucker antworten beide gleich
-// `no_printer`.
+// `no_printer`. Welche Exemplare, entscheidet die Route wie bei „Drucken“ im Pflicht-Hinweis (`readReprintCopies`), aus
+// dem, was sich seit dem Papier des Fahrers geändert hat, und dem, was die Küche nach ihrem Papier kocht: nur das
+// Fahrer-Exemplar, wenn für den Fahrer nur Adresse oder Bestellart neu sind und die Küche dasselbe kocht. Die Antwort
+// nennt das (`only_copy`), eine Wiederholung so, wie es das Ereignis trägt. Zuerst sperrt die Route die Bestellzeile
+// geteilt: Exemplare, Vorab-Prüfungen und Ereignis gelten für denselben Stand.
 
 export interface OrderChangedBonRoutesOptions {
   readonly deps: ApiDeps;
@@ -42,6 +56,7 @@ type ChangedBonOutcome =
     };
 
 const REQUESTED: RequestChangedBonRequested = { ok: true, requested: true };
+const REQUESTED_DRIVER: RequestChangedBonRequested = { ...REQUESTED, only_copy: 'fahrer_kunde' };
 // Derselbe Schlüssel lief im selben Augenblick in einer zweiten Anfrage; wiederholbar wie beim Nachdruck.
 const IN_PROGRESS: {
   readonly ok: false;
@@ -59,24 +74,40 @@ async function changedBonInTenant(
   body: RequestChangedBonBody,
   deps: ApiDeps,
 ): Promise<ChangedBonOutcome> {
+  // Unbekannt oder fremd: weiter an den Kern, der `not_found` sagt.
+  await lockOrderForChangedBon(tx, orderId);
   const repeated = await isChangedBonRequested(tx, {
     orderId,
     idempotencyKey: body.idempotency_key,
   });
+  const scope = { tenantId: auth.tenantId, orderId };
+  let driverOnly = false;
   if (!repeated) {
     if (!(await hasActivePrinter(tx, { tenantId: auth.tenantId }))) {
       return { ok: false, error: 'no_printer' };
     }
+    const change = await readChangeSincePaper(tx, scope);
+    driverOnly = change !== null && (await readReprintCopies(tx, scope, change)) === 'driver_only';
+    // Druckt nur das Fahrer-Exemplar, steht ihm nur ein gerade abgeholter Fahrer-Bon im Weg (wie bei „Drucken“).
     const readiness = await readChangedBonReadiness(
       tx,
-      { tenantId: auth.tenantId, orderId },
+      driverOnly ? { ...scope, onlyCopy: 'fahrer_kunde' } : scope,
       deps.now(),
     );
     if (readiness === 'busy') return { ok: false, error: 'changed_bon_copy_busy' };
     if (readiness === 'waiting') return { ok: false, error: 'bon_waiting' };
     if (readiness === 'nothing_printed') return { ok: false, error: 'nothing_printed' };
   }
-  return requestChangedBon(tx, { ...body, order_id: orderId, actor: actorOf(auth) }, deps);
+  return requestChangedBon(
+    tx,
+    {
+      ...body,
+      order_id: orderId,
+      actor: actorOf(auth),
+      ...(driverOnly ? { only_copy: 'fahrer_kunde' as const } : {}),
+    },
+    deps,
+  );
 }
 
 export const orderChangedBonRoutes: FastifyPluginAsync<OrderChangedBonRoutesOptions> = async (
@@ -117,8 +148,10 @@ export const orderChangedBonRoutes: FastifyPluginAsync<OrderChangedBonRoutesOpti
         );
         throw error;
       }
-      // Nur „angefordert“; eine Wiederholung antwortet gleich.
-      if (result.ok) return reply.code(200).send(REQUESTED);
+      // Nur „angefordert“, mit den Exemplaren; eine Wiederholung antwortet gleich.
+      if (result.ok) {
+        return reply.code(200).send(result.only_copy === undefined ? REQUESTED : REQUESTED_DRIVER);
+      }
       await sendOutcome(reply, result);
       return reply;
     },

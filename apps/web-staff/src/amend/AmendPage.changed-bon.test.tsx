@@ -36,7 +36,7 @@ const PENDING: CopyPrintState[] = [
   { copy_label: 'fahrer_kunde', print: 'pending' },
 ];
 const OFFER =
-  'Der alte Bon liegt in der Küche. Den geänderten Bon drucken oder den alten Zettel von Hand ergänzen.';
+  'Der alte Bon ist schon gedruckt. Den geänderten Bon drucken oder den alten Zettel von Hand ergänzen.';
 const WAITING = 'Der Bon ist noch nicht gedruckt. Er druckt mit der neuen Fassung.';
 const PRINTING =
   'Geänderter Bon ist angefordert, mit „GEÄNDERT“, zwei Exemplare: Küche und Fahrer.';

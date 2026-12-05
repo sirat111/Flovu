@@ -256,22 +256,18 @@ export async function printJobStates(
   });
 }
 
-// Fuehrt eine Bestellung ueber die echten Kern-Befehle in einen Endzustand: Storno oder Uebergabe (Abholung/Mitnahme).
-// Ohne Zustellung an die Module: Ihre Druckauftraege bleiben, wie sie sind.
+// Fuehrt eine Bestellung ueber die echten Kern-Befehle in einen Endzustand: Storno, Uebergabe (Abholung/Mitnahme)
+// oder Lieferung. Ohne Zustellung an die Module: Ihre Druckauftraege bleiben, wie sie sind.
 export async function endOrder(
   restaurant: PrintingRestaurant,
   orderId: string,
-  end: 'cancelled' | 'handed_over',
+  end: 'cancelled' | 'handed_over' | 'delivered',
   at: Date,
 ): Promise<void> {
   const deps = { now: () => at, newId: () => randomUUID() };
   const ended = await withTenant(restaurant.tenantId, async (tx) => {
-    if (end === 'handed_over') {
-      return advanceOrder(
-        tx,
-        { order_id: orderId, role: 'annahme', actor: STAFF, to: 'handed_over' },
-        deps,
-      );
+    if (end === 'handed_over' || end === 'delivered') {
+      return advanceOrder(tx, { order_id: orderId, role: 'annahme', actor: STAFF, to: end }, deps);
     }
     return cancelOrder(
       tx,

@@ -1971,6 +1971,7 @@ describe('a reprint notice left open in „Ändern“', () => {
     from_total_cents: 2450,
     to_total_cents: SERVER_TOTAL,
     notice_seq: 6,
+    copies: 'both',
   };
   const OUT = [
     { copy_label: 'station', print: 'out' },
@@ -2050,6 +2051,34 @@ describe('a reprint notice left open in „Ändern“', () => {
 
     expect(screen.queryByRole('heading', { name: `Bestellung ${NUMBER} geändert` })).toBeNull();
     expect(await screen.findByRole('alertdialog')).toBeTruthy();
+  });
+
+  it('cancelled meanwhile, closed with „Fertig“: the overview says it is cancelled, not „geändert“', async () => {
+    savedWithNotice(
+      { status: 'refused', error: 'order_cancelled' },
+      detail({ total_cents: SERVER_TOTAL }),
+    );
+    await decideInAmend();
+    fireEvent.click(await screen.findByRole('button', { name: 'Weiter' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Fertig' }));
+
+    expect(await screen.findByText(`Bestellung ${NUMBER} ist storniert.`)).toBeTruthy();
+    expect(screen.queryByText(`Bestellung ${NUMBER} geändert.`)).toBeNull();
+  });
+
+  it('delivered meanwhile, closed with „Fertig“: the overview says it is completed, not „geändert“', async () => {
+    savedWithNotice(
+      { status: 'refused', error: 'order_ended' },
+      detail({ total_cents: SERVER_TOTAL }),
+    );
+    await decideInAmend();
+    fireEvent.click(await screen.findByRole('button', { name: 'Weiter' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Fertig' }));
+
+    expect(await screen.findByText(`Bestellung ${NUMBER} ist abgeschlossen.`)).toBeTruthy();
+    expect(screen.queryByText(`Bestellung ${NUMBER} geändert.`)).toBeNull();
   });
 
   it('left by „Übersicht“ after the choice: the detail asks the server again', async () => {

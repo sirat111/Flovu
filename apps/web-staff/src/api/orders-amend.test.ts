@@ -81,6 +81,7 @@ describe('amendOrder', () => {
   it('a 200 with the reprint notice of the server passes it on (ADR 0022 point 9)', async () => {
     const notice = {
       reason: 'amount',
+      copies: 'both',
       from_total_cents: 1800,
       to_total_cents: 3300,
       notice_seq: 4,

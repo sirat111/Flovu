@@ -1,8 +1,8 @@
 import type { FastifyPluginAsync } from 'fastify';
 import {
   ConcurrentKeyUseError,
-  isChangedBonRequested,
   lockOrderForDecision,
+  readChangedBonRequest,
   readRecordedReprintDecision,
   recordReprintDecision,
   requestChangedBon,
@@ -15,15 +15,17 @@ import {
   readReprintState,
 } from '@fluvo/module-printing';
 import {
+  isTerminalStatus,
   OrderIdSchema,
   ReprintDecisionBodySchema,
+  type OnlyCopy,
   type ReprintDecisionBody,
   type ReprintDecisionNoticeChanged,
   type ReprintDecisionRecorded,
   type ReprintDecisionRefusal,
   type ReprintDecisionResult,
+  type ReprintCopies,
   type ReprintReason,
-  reprintCopiesOf,
 } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
@@ -34,8 +36,11 @@ import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 // informiert“. Annahme und Inhaber dürfen beide; Restaurant und Akteur kommen nur aus der Sitzung, der Body ist strict
 // und kennt nur Wahl und Schlüssel. Ob ein Hinweis offen ist, seinen Grund und den gedruckten Betrag leitet die Route
 // aus der Papier-Grundlage ab (`readReprintState`); die neue Summe liest der Kern-Befehl. Gewählt wird je Hinweis
-// einmal: Ist keiner offen — auch weil schon gewählt ist —, antwortet sie `nothing_to_decide`. Die Wahl gilt nur dem
-// gesehenen Hinweis (`notice_seq`); kam seitdem eine Änderung dazu, antwortet sie `notice_changed` mit dem heutigen.
+// einmal: Ist keiner offen — auch weil schon gewählt ist —, antwortet sie `nothing_to_decide`; ist die Bestellung
+// inzwischen storniert, `order_cancelled`, sonst beendet (geliefert, übergeben) `order_ended` (eine Wiederholung einer
+// schon protokollierten Wahl bleibt wirksam). Die
+// Wahl gilt nur dem gesehenen Hinweis (`notice_seq`); kam seitdem eine Änderung dazu, antwortet sie `notice_changed`
+// mit dem heutigen.
 // Vor dem Lesen sperrt sie die Bestellzeile: Eine Änderung oder eine zweite Wahl wartet, bis diese Wahl steht, und
 // die Sperren folgen derselben Reihenfolge wie beim Ändern (Zeile, dann die Sperre des Ereignis-Schreibers). „Drucken“ fordert in
 // derselben Transaktion den geänderten Bon an, mit denselben Vorab-Prüfungen wie `POST /orders/:id/changed-bon`;
@@ -79,6 +84,13 @@ interface Decidable {
   readonly from_total_cents: RecordedReprintDecision['from_total_cents'];
   readonly reason: ReprintReason | undefined;
   readonly revision: number;
+  // Was „Drucken“ anfordert, wie der Hinweis es nennt; bei einer Wiederholung steht es im Ereignis des Bons.
+  readonly copies: ReprintCopies | undefined;
+}
+
+// „Drucken“: Die Antwort nennt die angeforderten Exemplare.
+function printedAnswer(onlyCopy: OnlyCopy | undefined): ReprintDecisionRecorded {
+  return { ok: true, copies: onlyCopy === undefined ? 'both' : 'driver_only' };
 }
 
 // Eine Wiederholung trägt Betrag und Grund des ersten Tipps; sie prüft Hinweis, Drucker und Aufträge nicht noch
@@ -104,8 +116,13 @@ async function decidable(
       from_total_cents: recorded.from_total_cents,
       reason: recorded.reason,
       revision: state.revision,
+      copies: undefined,
     };
   }
+  // Inzwischen storniert oder anderswo geliefert bzw. übergeben: je eine eigene Ablehnung, die die Annahme so nennt —
+  // nicht „schon entschieden“, zu wählen gab es dort nichts.
+  if (state.status === 'cancelled') return { refusal: 'order_cancelled' };
+  if (isTerminalStatus(state.status)) return { refusal: 'order_ended' };
   if (state.notice === null) return { refusal: 'nothing_to_decide' };
   if (state.notice.notice_seq !== body.notice_seq) {
     return { changed: { ok: false, error: 'notice_changed', reprint_notice: state.notice } };
@@ -117,7 +134,7 @@ async function decidable(
     // Ein offener Hinweis heißt: Es liegt ein Bon auf Papier, und für den Fahrer wartet keiner. „Wartet“ und „nichts
     // gedruckt“ kann die Bereitschaft hier also nicht sagen; offen bleibt nur, dass gerade ein Bon abgeholt ist.
     // Druckt nur das Fahrer-Exemplar, steht ihm nur ein gerade abgeholter Fahrer-Bon im Weg.
-    const driverOnly = reprintCopiesOf(state.notice.reason) === 'driver_only';
+    const driverOnly = state.notice.copies === 'driver_only';
     const readiness = await readChangedBonReadiness(
       tx,
       driverOnly ? { ...scope, onlyCopy: 'fahrer_kunde' } : scope,
@@ -129,6 +146,7 @@ async function decidable(
     from_total_cents: state.notice.from_total_cents,
     reason: state.notice.reason,
     revision: state.revision,
+    copies: state.notice.copies,
   };
 }
 
@@ -170,10 +188,10 @@ async function decideInTenant(
   const recorded = await readRecordedReprintDecision(tx, key);
   if (recorded === null) throw new Error('reprint decision vanished inside the transaction');
   const bonKey = changedBonKeyOf(recorded.id);
-  if (await isChangedBonRequested(tx, { orderId, idempotencyKey: bonKey })) return RECORDED;
-  // Welche Exemplare, folgt aus dem Grund des Hinweises; ohne Grund (ältere Wahl) beide wie bisher.
-  const driverOnly =
-    checked.reason !== undefined && reprintCopiesOf(checked.reason) === 'driver_only';
+  const requested = await readChangedBonRequest(tx, { orderId, idempotencyKey: bonKey });
+  if (requested !== null) return printedAnswer(requested.only_copy);
+  // Welche Exemplare, sagt der Hinweis (`readReprintCopies`); ohne ihn beide.
+  const driverOnly = checked.copies === 'driver_only';
   const bon = await requestChangedBon(
     tx,
     {
@@ -186,7 +204,7 @@ async function decideInTenant(
     deps,
   );
   if (!bon.ok) throw new DecisionRolledBack({ ok: false, error: bon.error });
-  return RECORDED;
+  return printedAnswer(bon.only_copy);
 }
 
 export const orderReprintDecisionRoutes: FastifyPluginAsync<
@@ -232,7 +250,7 @@ export const orderReprintDecisionRoutes: FastifyPluginAsync<
           throw error;
         }
       }
-      if (result.ok) return reply.code(200).send(RECORDED);
+      if (result.ok) return reply.code(200).send(result);
       await sendOutcome(reply, result);
       return reply;
     },

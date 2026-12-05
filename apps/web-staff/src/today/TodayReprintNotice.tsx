@@ -4,6 +4,7 @@ import {
   NOTICE_UNRECORDABLE_TEXT,
   ReprintNoticeDialog,
   reprintDoneText,
+  settledElsewhereClosing,
   type ReprintClosedInfo,
   type ReprintClosing,
 } from '../amend/ReprintNoticeDialog';
@@ -55,18 +56,26 @@ function useFocusWhenClosed(open: boolean, headingRef: RefObject<HTMLElement | n
 }
 
 // Verschwindet der Dialog ohne Wahl hier, weil anderswo entschieden ist, sagt das Blatt es mit den Worten von „schon
-// entschieden“. Ist die Bestellung fort (`gone`), sagt es „nicht mehr vorhanden“ — hier, in der Region, die schon
-// erreichbar war: Die des Blatts wird im selben Zug erst erreichbar, ihre Ansage ginge verloren. Nach einer Wahl hier
-// sagt es der Dialog oder `sayOnce`.
+// entschieden“ — oder „storniert“ bzw. „abgeschlossen“, wenn das gelesene Detail (`read`) so steht. Ist die
+// Bestellung fort (`gone`), sagt es „nicht mehr vorhanden“ — hier, in der Region, die schon erreichbar war: Die des
+// Blatts wird im selben Zug erst erreichbar, ihre Ansage ginge verloren. Nach einer Wahl hier sagt es der Dialog oder
+// `sayOnce`.
 export const SHEET_GONE_TEXT =
   'Diese Bestellung ist nicht mehr vorhanden. Bitte das Blatt schließen und neu laden.';
-function useSettledElsewhere(open: boolean, gone: boolean, say: (text: string) => void) {
+function useSettledElsewhere(
+  open: boolean,
+  gone: boolean,
+  read: OrderDetail | null,
+  say: (text: string) => void,
+) {
   const [openBefore, setOpenBefore] = useState(open);
   const [chose, setChose] = useState(false);
   if (openBefore !== open) {
     setOpenBefore(open);
     setChose(false);
-    if (!open && !chose) say(gone ? SHEET_GONE_TEXT : reprintDoneText('nothing_to_decide'));
+    if (!open && !chose) {
+      say(gone ? SHEET_GONE_TEXT : reprintDoneText(settledElsewhereClosing(read?.status)));
+    }
   }
   return () => setChose(true);
 }
@@ -115,7 +124,7 @@ export function useTodayReprint(
   const onExpiredChange = useNoticeHeldBack(open);
   useFocusWhenClosed(open, headingRef);
   const sayText = (text: string) => setSaid((last) => ({ id: (last?.id ?? 0) + 1, text }));
-  const choseHere = useSettledElsewhere(open, detail.kind === 'not_found', sayText);
+  const choseHere = useSettledElsewhere(open, detail.kind === 'not_found', order, sayText);
 
   const text = isUnrecorded
     ? reprintDoneText(unrecorded.closing)

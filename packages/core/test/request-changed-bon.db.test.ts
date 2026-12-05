@@ -5,6 +5,7 @@ import {
   changeOrderNote,
   createOrder,
   isChangedBonRequested,
+  readChangedBonRequest,
   requestChangedBon,
 } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
@@ -186,6 +187,19 @@ describe('requestChangedBon — one event per deliberate tap, typed refusals', (
     expect(await eventsOf(orderId)).toHaveLength(1);
   });
 
+  it('a request for the driver copy alone says so; its repetition reads it from the event', async () => {
+    const orderId = await amendedOrder();
+    const plain = tap(orderId);
+    const input: RequestChangedBonInput = { ...plain, only_copy: 'fahrer_kunde' };
+
+    expect(await request(input)).toEqual({ ok: true, changed: true, only_copy: 'fahrer_kunde' });
+    expect(await request(plain)).toEqual({ ok: true, changed: false, only_copy: 'fahrer_kunde' });
+
+    expect((await eventsOf(orderId)).map((row) => row.payload)).toEqual([
+      { revision: 2, only_copy: 'fahrer_kunde' },
+    ]);
+  });
+
   it('two deliberate taps with their own keys are two events', async () => {
     const orderId = await amendedOrder();
 
@@ -282,6 +296,24 @@ describe('requestChangedBon — one event per deliberate tap, typed refusals', (
       });
       expect(await eventsOf(orderId)).toEqual([]);
     });
+  });
+
+  it('a request stored under the key whose payload cannot be read is an error, never „not requested“', async () => {
+    const orderId = await amendedOrder();
+    const key = `changed-unreadable-${randomUUID()}`;
+    // Ein Ereignis, das der Kern so nie schreibt: ohne Fassung.
+    await runAsTenant(migrator, tenant.id, async () => {
+      await migrator.query(
+        `insert into order_events (tenant_id, seq, order_id, type, payload, actor, occurred_at, idempotency_key)
+         values ($1, (select coalesce(max(seq), 0) + 1 from order_events where tenant_id = $1), $2,
+                 'order.changed_bon_requested', '{}'::jsonb, 'system', now(), $3)`,
+        [tenant.id, orderId, key],
+      );
+    });
+
+    await expect(
+      withTenant(tenant.id, (tx) => readChangedBonRequest(tx, { orderId, idempotencyKey: key })),
+    ).rejects.toThrow();
   });
 
   it('two restaurants: B cannot request a changed bon for the order of A, and sees no event of A', async () => {

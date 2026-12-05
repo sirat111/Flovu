@@ -40,6 +40,15 @@ describe('recordReprintDecision', () => {
     expect(JSON.parse(String(init?.body))).toEqual(BODY);
   });
 
+  it('passes on the copies the server requested for „Drucken“', async () => {
+    expect(
+      await apiWith(reply(200, { ok: true, copies: 'driver_only' })).recordReprintDecision(
+        ID,
+        BODY,
+      ),
+    ).toEqual({ status: 'recorded', copies: 'driver_only' });
+  });
+
   it.each([
     'nothing_to_decide',
     'no_printer',
@@ -57,6 +66,7 @@ describe('recordReprintDecision', () => {
   it('maps 409 notice_changed to the new notice the server sends', async () => {
     const notice = {
       reason: 'amount_and_address',
+      copies: 'both',
       from_total_cents: 2450,
       to_total_cents: 3961,
       notice_seq: 14,

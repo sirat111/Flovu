@@ -62,3 +62,26 @@ export function warnChangedBonSkipped(
   };
   process.stderr.write(`${JSON.stringify(entry)}\n`);
 }
+
+// Eine Fassung, die das Druck-Modul für den Vergleich mit dem Papier der Küche lesen wollte, ist nicht zu lesen. Der
+// geänderte Bon geht dann vorsichtshalber an beide Exemplare; nur Kennungen und die Nummer der Fassung.
+export interface RevisionUnreadableLogEntry {
+  readonly level: 'warn';
+  readonly event: 'print_revision_unreadable';
+  readonly tenant_id: string;
+  readonly order_id: string;
+  readonly revision: number;
+}
+
+export function warnRevisionUnreadable(
+  ids: Pick<RevisionUnreadableLogEntry, 'tenant_id' | 'order_id' | 'revision'>,
+): void {
+  const entry: RevisionUnreadableLogEntry = {
+    level: 'warn',
+    event: 'print_revision_unreadable',
+    tenant_id: ids.tenant_id,
+    order_id: ids.order_id,
+    revision: ids.revision,
+  };
+  process.stderr.write(`${JSON.stringify(entry)}\n`);
+}

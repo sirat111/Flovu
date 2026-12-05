@@ -89,22 +89,42 @@ function isTerminal(status: OrderStatus): boolean {
   return !OPEN_STATES.includes(status);
 }
 
+// Eine eingefrorene Kopie einer Position ist nicht zu lesen: eine verletzte DB-Invariante. Das Detail bricht damit laut
+// ab; wer nur eine ältere Fassung vergleicht (`readRevisionPositions`), bekommt sie als Ergebnis `unreadable`. Die
+// Meldung nennt nur die Spalte, nie Inhalte.
+export class UnreadableRevisionError extends Error {
+  constructor(column: string) {
+    super(`readOrderDetail: ${column} ist nicht lesbar`);
+    this.name = 'UnreadableRevisionError';
+  }
+}
+
+// Die Spalten tragen NOT NULL DEFAULT '[]' (ADR 0055); ein Nicht-Array oder ein Eintrag außerhalb des Schemas wäre
+// eine verletzte DB-Invariante.
+// Nur die Prüfung, die jedes Zod-Schema anbietet; core hängt nicht selbst von Zod ab.
+interface SnapshotSchema<T> {
+  safeParse(input: unknown): { success: true; data: T } | { success: false };
+}
+
+function parseSnapshots<T>(value: unknown, column: string, schema: SnapshotSchema<T>): T[] {
+  if (!Array.isArray(value)) throw new UnreadableRevisionError(column);
+  return value.map((entry: unknown) => {
+    const parsed = schema.safeParse(entry);
+    if (!parsed.success) throw new UnreadableRevisionError(column);
+    return parsed.data;
+  });
+}
+
 function parseChoices(value: unknown): ChoiceSnapshot[] {
-  // Die Spalte traegt NOT NULL DEFAULT '[]' (ADR 0055); ein Nicht-Array waere eine verletzte DB-Invariante.
-  if (!Array.isArray(value)) throw new Error('readOrderDetail: choices_snapshot ist kein Array');
-  return value.map((choice) => ChoiceSnapshotSchema.parse(choice));
+  return parseSnapshots(value, 'choices_snapshot', ChoiceSnapshotSchema);
 }
 
 function parseOptions(value: unknown): OptionSnapshot[] {
-  // Die Spalte traegt NOT NULL DEFAULT '[]'; ein Nicht-Array waere eine verletzte DB-Invariante.
-  if (!Array.isArray(value)) throw new Error('readOrderDetail: options_snapshot ist kein Array');
-  return value.map((option) => OptionSnapshotSchema.parse(option));
+  return parseSnapshots(value, 'options_snapshot', OptionSnapshotSchema);
 }
 
 function parseRemovals(value: unknown): RemovalSnapshot[] {
-  // Dieselbe Invariante wie bei den Extras (Spalte NOT NULL DEFAULT '[]').
-  if (!Array.isArray(value)) throw new Error('readOrderDetail: removals_snapshot ist kein Array');
-  return value.map((removal) => RemovalSnapshotSchema.parse(removal));
+  return parseSnapshots(value, 'removals_snapshot', RemovalSnapshotSchema);
 }
 
 type DoneRow = ListRow & {
@@ -490,11 +510,11 @@ async function readRevisionContent(
 
 // Positionen, Kombi-Gruppen und zahlbarer Betrag EINER Fassung (FA-06 4e): Ein geänderter Bon markiert gegen die
 // Fassung, die schon gedruckt ist. Eine ungültige, fremde oder unbekannte Bestellung und eine unbekannte Fassung geben
-// dasselbe `not_found` (kein Orakel).
+// dasselbe `not_found` (kein Orakel). `unreadable`: Eine eingefrorene Kopie der Fassung ist nicht zu lesen.
 export type RevisionPositions = Pick<OrderDetail, 'positions' | 'combo_groups' | 'total_cents'>;
 export type RevisionPositionsResult =
   | { readonly ok: true; readonly revision: RevisionPositions }
-  | { readonly ok: false; readonly reason: 'not_found' };
+  | { readonly ok: false; readonly reason: 'not_found' | 'unreadable' };
 
 export async function readRevisionPositions(
   tx: Tx,
@@ -510,7 +530,13 @@ export async function readRevisionPositions(
   `);
   const row = res.rows[0];
   if (row === undefined) return { ok: false, reason: 'not_found' };
-  const content = await readRevisionContent(tx, orderId, revision);
+  let content: Pick<OrderDetail, 'positions' | 'combo_groups'>;
+  try {
+    content = await readRevisionContent(tx, orderId, revision);
+  } catch (error) {
+    if (error instanceof UnreadableRevisionError) return { ok: false, reason: 'unreadable' };
+    throw error;
+  }
   return { ok: true, revision: { ...content, total_cents: toCents(row.total_cents) } };
 }
 

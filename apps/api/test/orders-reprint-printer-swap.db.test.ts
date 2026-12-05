@@ -125,7 +125,7 @@ describe('a revoked printer holds nothing, and „Drucken“ holds only with a b
 
     const notice = json(await amend(f, orderId, 2)).reprint_notice;
     expect(notice).toMatchObject({ reason: 'amount', from_total_cents: 1800 });
-    expect(json(await decidePrint(f, orderId, notice))).toEqual({ ok: true });
+    expect(json(await decidePrint(f, orderId, notice))).toEqual({ ok: true, copies: 'both' });
     await deliverPendingEvents(f.tenantId, NOW);
 
     expect(await jobsOf(f, orderId, newPrinter)).toEqual([
@@ -197,7 +197,7 @@ describe('a revoked printer holds nothing, and „Drucken“ holds only with a b
     const f = await seedReprintRestaurant(migrator);
     const orderId = await printedOrder(f, 'delivery');
     const notice = json(await amend(f, orderId, 2)).reprint_notice;
-    expect(json(await decidePrint(f, orderId, notice))).toEqual({ ok: true });
+    expect(json(await decidePrint(f, orderId, notice))).toEqual({ ok: true, copies: 'both' });
 
     await revokePrinter(migrator, f);
     await deliverPendingEvents(f.tenantId, NOW);
@@ -214,7 +214,7 @@ describe('a revoked printer holds nothing, and „Drucken“ holds only with a b
     const orderId = await printedOrder(f, 'delivery');
     const notice = json(await amend(f, orderId, 2)).reprint_notice;
 
-    expect(json(await decidePrint(f, orderId, notice))).toEqual({ ok: true });
+    expect(json(await decidePrint(f, orderId, notice))).toEqual({ ok: true, copies: 'both' });
 
     expect(await detailNotice(f, orderId)).toBeUndefined();
   });
@@ -226,7 +226,7 @@ describe('a revoked printer holds nothing, and „Drucken“ holds only with a b
       const f = await seedReprintRestaurant(migrator);
       const orderId = await printedOrder(f, 'delivery');
       const notice = json(await amend(f, orderId, 2)).reprint_notice;
-      expect(json(await decidePrint(f, orderId, notice))).toEqual({ ok: true });
+      expect(json(await decidePrint(f, orderId, notice))).toEqual({ ok: true, copies: 'both' });
 
       await runAsTenant(migrator, f.tenantId, async () => {
         await migrator.query(
@@ -246,7 +246,7 @@ describe('a revoked printer holds nothing, and „Drucken“ holds only with a b
     const f = await seedReprintRestaurant(migrator);
     const orderId = await printedOrder(f, 'delivery');
     const notice = json(await amend(f, orderId, 2)).reprint_notice;
-    expect(json(await decidePrint(f, orderId, notice))).toEqual({ ok: true });
+    expect(json(await decidePrint(f, orderId, notice))).toEqual({ ok: true, copies: 'both' });
     await deliverPendingEvents(f.tenantId, NOW);
     // Der geänderte Bon für den Fahrer wird zurückgezogen; an seine Stelle tritt ein Nachdruck, der scheitert.
     await runAsTenant(migrator, f.tenantId, async () => {

@@ -3,7 +3,9 @@ import type { OrderDetail, ReprintNotice } from '@fluvo/schemas';
 import {
   NOTICE_UNRECORDABLE_TEXT,
   reprintDoneText,
+  settledElsewhereClosing,
   type ReprintClosing,
+  type SettledClosing,
 } from '../amend/ReprintNoticeDialog';
 import type { Layer, OrderTarget } from './end-actions';
 import { useHeldEntry } from '../new-order/use-sheet-history';
@@ -51,8 +53,9 @@ export interface DetailReprintInput {
   readonly updateReprint?: (orderId: string, notice: ReprintNotice, address: string | null) => void;
   // Entschieden ist (protokolliert oder schon anderswo): Die Liste liest still neu, damit ihr Zeichen geht.
   readonly onSettled?: () => void;
-  // Das neu gelesene Detail trägt keinen Hinweis mehr, während der Dialog steht: anderswo entschieden. Schließt ihn.
-  readonly onSettledElsewhere?: () => void;
+  // Das neu gelesene Detail trägt keinen Hinweis mehr, während der Dialog steht: anderswo entschieden oder storniert
+  // (nach dem Status des Details). Schließt ihn.
+  readonly onSettledElsewhere?: (closing: SettledClosing) => void;
   // Das neu gelesene Detail findet die Bestellung nicht mehr, während der Dialog steht. Schließt ihn.
   readonly onGoneElsewhere?: () => void;
   // Verweis der Befehle auf den Stand hier (`useReprintLinks`). Gilt wieder der Server, ist „kommt gleich wieder“ sofort
@@ -76,7 +79,7 @@ export function useDetailReprint({
   }, [linkRef]);
   const openLayerRef = useRef<{
     readonly layer: Layer | null;
-    readonly close?: () => void;
+    readonly close?: (closing: SettledClosing) => void;
     readonly gone?: () => void;
   }>({ layer });
   useEffect(() => {
@@ -118,7 +121,7 @@ export function useDetailReprint({
       shown.layer?.kind === 'reprint' &&
       shown.layer.target.id === order.id
     ) {
-      shown.close?.();
+      shown.close?.(settledElsewhereClosing(order.status));
     }
     setUnrecorded((last) => (last?.untilRead === true && last.orderId === order.id ? null : last));
   }, []);

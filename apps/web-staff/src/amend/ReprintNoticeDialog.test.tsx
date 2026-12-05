@@ -8,6 +8,7 @@ import { formatCents } from '../orders/format';
 import {
   ReprintNoticeDialog,
   reprintDoneText,
+  settledElsewhereClosing,
   type CancelOpening,
   type ReprintClosing,
 } from './ReprintNoticeDialog';
@@ -29,6 +30,7 @@ const BOTH: ReprintNotice = {
   from_total_cents: 2450,
   to_total_cents: 3961,
   notice_seq: 7,
+  copies: 'both',
 };
 
 function decisionApi(answers: readonly (ReprintDecisionOutcome | 'hold')[]) {
@@ -184,6 +186,7 @@ describe('ReprintNoticeDialog', () => {
   it('a notice changed meanwhile: the dialog shows the new state and asks again', async () => {
     const changed: ReprintNotice = {
       reason: 'amount',
+      copies: 'both',
       from_total_cents: 2450,
       to_total_cents: 4200,
       notice_seq: 9,
@@ -247,6 +250,7 @@ describe('ReprintNoticeDialog', () => {
   it('a notice changed meanwhile: asks for the address of the new state, says the new title, focus stays put', async () => {
     const changed: ReprintNotice = {
       reason: 'amount',
+      copies: 'both',
       from_total_cents: 2450,
       to_total_cents: 4200,
       notice_seq: 9,
@@ -278,7 +282,7 @@ describe('ReprintNoticeDialog', () => {
   });
 
   it('an address that arrives later joins the description and is said in the dialog; focus stays on the question', async () => {
-    const notice: ReprintNotice = { ...BOTH, reason: 'address' };
+    const notice: ReprintNotice = { ...BOTH, reason: 'address', copies: 'driver_only' };
     const props = {
       api: decisionApi([]).api,
       orderId: ORDER_ID,
@@ -357,7 +361,7 @@ describe('ReprintNoticeDialog', () => {
 
   it('describes itself only with parts that are there', () => {
     const { dialog } = show(decisionApi([]).api, {
-      notice: { ...BOTH, reason: 'address' },
+      notice: { ...BOTH, reason: 'address', copies: 'driver_only' },
       newAddress: null,
     });
 
@@ -622,22 +626,127 @@ describe('ReprintNoticeDialog', () => {
     );
   });
 
-  it.each([
-    ['address', 'driver_only'],
-    ['order_type', 'driver_only'],
-    ['amount', 'both'],
-    ['amount_and_address', 'both'],
-    ['order_type_and_amount', 'both'],
-  ] as const)('„Drucken“ for the reason %s tells the caller: %s', async (reason, copies) => {
-    const { dialog, onDecided } = show(decisionApi([]).api, { notice: { ...BOTH, reason } });
+  // Welche Exemplare kamen, sagt die Antwort des Servers; fehlt sie (ältere Antwort), gilt, was der Hinweis nannte.
+  it.each(['driver_only', 'both'] as const)(
+    '„Drucken“ tells the caller the copies of the answer: %s',
+    async (copies) => {
+      const other = copies === 'both' ? 'driver_only' : 'both';
+      const { dialog, onDecided } = show(decisionApi([{ status: 'recorded', copies }]).api, {
+        notice: { ...BOTH, reason: 'address', copies: other },
+      });
+
+      fireEvent.click(button(dialog, 'Drucken'));
+
+      await waitFor(() =>
+        expect(onDecided).toHaveBeenCalledWith('printed', { said: false, copies }),
+      );
+    },
+  );
+
+  it('„Drucken“ without copies in the answer: the copies the notice named', async () => {
+    const { dialog, onDecided } = show(decisionApi([{ status: 'recorded' }]).api, {
+      notice: { ...BOTH, reason: 'address', copies: 'driver_only' },
+    });
 
     fireEvent.click(button(dialog, 'Drucken'));
 
-    await waitFor(() => expect(onDecided).toHaveBeenCalledWith('printed', { said: false, copies }));
+    await waitFor(() =>
+      expect(onDecided).toHaveBeenCalledWith('printed', { said: false, copies: 'driver_only' }),
+    );
+  });
+
+  // Die Frage nennt die Bons, die der Server für „Drucken“ angibt (`copies`), nicht eine Ableitung aus dem Grund.
+  it.each([
+    ['amount', 'both', 'der Fahrer kassiert bar nach dem Bon. Küchen- und Fahrer-Bon neu drucken?'],
+    [
+      'amount_and_address',
+      'both',
+      'der Fahrer kassiert bar nach dem Bon, und auf dem Bon steht noch die alte Adresse. Küchen- und Fahrer-Bon neu drucken?',
+    ],
+    [
+      'order_type_and_amount',
+      'both',
+      'der Fahrer hat noch keinen Bon. Küchen- und Fahrer-Bon drucken?',
+    ],
+    ['address', 'driver_only', 'auf dem Bon steht noch die alte Adresse. Fahrer-Bon neu drucken?'],
+    [
+      'address',
+      'both',
+      'auf dem Bon steht noch die alte Adresse. Küchen- und Fahrer-Bon neu drucken?',
+    ],
+    ['order_type', 'driver_only', 'der Fahrer hat noch keinen Bon. Fahrer-Bon drucken?'],
+    ['order_type', 'both', 'der Fahrer hat noch keinen Bon. Küchen- und Fahrer-Bon drucken?'],
+  ] as const)(
+    'the question for the reason %s with %s names the bons that print',
+    (reason, copies, tail) => {
+      const { dialog } = show(decisionApi([]).api, { notice: { ...BOTH, reason, copies } });
+
+      expect(question(dialog).textContent).toBe(
+        `Der Bon für Bestellung 27 ist schon gedruckt, ${tail}`,
+      );
+    },
+  );
+
+  it.each(['printed', 'driver_informed'] as const)(
+    'the order was cancelled meanwhile: after %s it says so and closes with nothing recorded',
+    async (decision) => {
+      const { dialog, onDecided } = show(
+        decisionApi([{ status: 'refused', error: 'order_cancelled' }]).api,
+      );
+
+      fireEvent.click(
+        button(dialog, decision === 'printed' ? 'Drucken' : 'Fahrer anders informiert'),
+      );
+      await within(dialog).findByText('Bestellung ist storniert.');
+      expect(saidRegion(dialog).className).toBe('confirm__note');
+      expect(buttonNames(dialog)).toEqual(['Weiter']);
+      fireEvent.click(button(dialog, 'Weiter'));
+
+      expect(onDecided).toHaveBeenCalledWith('order_cancelled', { said: true });
+    },
+  );
+
+  it.each(['printed', 'driver_informed'] as const)(
+    'the order was delivered meanwhile: after %s it says it is completed and closes with nothing recorded',
+    async (decision) => {
+      const { dialog, onDecided } = show(
+        decisionApi([{ status: 'refused', error: 'order_ended' }]).api,
+      );
+
+      fireEvent.click(
+        button(dialog, decision === 'printed' ? 'Drucken' : 'Fahrer anders informiert'),
+      );
+      await within(dialog).findByText('Bestellung ist abgeschlossen.');
+      expect(dialog.textContent).not.toContain('schon entschieden');
+      expect(saidRegion(dialog).className).toBe('confirm__note');
+      expect(buttonNames(dialog)).toEqual(['Weiter']);
+      fireEvent.click(button(dialog, 'Weiter'));
+
+      expect(onDecided).toHaveBeenCalledWith('order_ended', { said: true });
+    },
+  );
+
+  it('the sentence after closing for a cancelled order', () => {
+    expect(reprintDoneText('order_cancelled')).toBe('Bestellung ist storniert.');
+  });
+
+  // Schließt der Hinweis, weil das neu gelesene Detail keinen mehr trägt: Was dort steht, nennt der Status.
+  it.each([
+    ['received', 'Für diese Bestellung ist schon entschieden.'],
+    ['cancelled', 'Bestellung ist storniert.'],
+    ['delivered', 'Bestellung ist abgeschlossen.'],
+    ['handed_over', 'Bestellung ist abgeschlossen.'],
+  ] as const)('settled elsewhere with the status %s says: %s', (status, text) => {
+    expect(reprintDoneText(settledElsewhereClosing(status))).toBe(text);
   });
 
   describe('a pickup printed, now a delivery', () => {
-    const TYPE: ReprintNotice = { ...BOTH, reason: 'order_type', to_total_cents: 2450 };
+    const TYPE: ReprintNotice = {
+      ...BOTH,
+      reason: 'order_type',
+      to_total_cents: 2450,
+      copies: 'driver_only',
+    };
 
     it('names the order type, says the driver has no bon yet and lists the new address', () => {
       const { dialog } = show(decisionApi([]).api, { notice: TYPE });
@@ -659,7 +768,7 @@ describe('ReprintNoticeDialog', () => {
 
     it('with a changed amount: names the order type and the amount', () => {
       const { dialog } = show(decisionApi([]).api, {
-        notice: { ...TYPE, reason: 'order_type_and_amount', to_total_cents: 2750 },
+        notice: { ...TYPE, reason: 'order_type_and_amount', to_total_cents: 2750, copies: 'both' },
       });
 
       expect(within(dialog).getByRole('heading').textContent).toBe(
@@ -796,6 +905,7 @@ describe('ReprintNoticeDialog', () => {
     const changed: ReprintNotice = {
       ...BOTH,
       reason: 'amount',
+      copies: 'both',
       to_total_cents: 4200,
       notice_seq: 9,
     };
@@ -929,7 +1039,91 @@ describe('ReprintNoticeDialog', () => {
       expect(onCancelOrder).not.toHaveBeenCalled();
       act(() => signalHeldBack());
       expect(saidRegion(dialog).textContent).toContain(
-        'Erst wählen: Fahrer anders informiert oder Weiter.',
+        'Noch einmal „Fahrer anders informiert“ tippen oder „Weiter“.',
+      );
+      expect(saidRegion(dialog).textContent).not.toContain('Erst wählen');
+    });
+
+    it('after an unclear answer the back gesture is only heard: the same request already stands there', async () => {
+      const decisions = decisionApi([{ status: 'unclear', cause: 'connection' }]);
+      const { dialog } = withCancel(decisions.api);
+      fireEvent.click(button(dialog, 'Drucken'));
+      await within(dialog).findByRole('button', { name: 'Weiter' });
+
+      act(() => signalHeldBack());
+
+      const gesture = within(saidRegion(dialog)).getByText(
+        'Noch einmal „Drucken“ tippen oder „Weiter“.',
+      );
+      expect(gesture.className).toBe('visually-hidden');
+    });
+
+    it('the waiting hint of the back gesture goes away once the wait is over, without a new announcement', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const { dialog } = withCancel(
+        decisionApi([{ status: 'rate_limited', retryAfterSeconds: 1 }]).api,
+      );
+      fireEvent.click(button(dialog, 'Drucken'));
+      await within(dialog).findByText(/Gerade zu viele Anfragen/);
+      const before = saidRegion(dialog).textContent ?? '';
+      act(() => signalHeldBack());
+      expect(saidRegion(dialog).textContent).toContain(
+        'Bitte kurz warten oder Bestellung stornieren.',
+      );
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+
+      expect(button(dialog, 'Drucken').getAttribute('aria-disabled')).toBeNull();
+      expect(saidRegion(dialog).textContent).toBe(before);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+      expect(saidRegion(dialog).textContent).toBe(before);
+    });
+
+    it('the waiting hint of the back gesture goes away once the choice on its way is answered', async () => {
+      const decisions = decisionApi(['hold']);
+      const { dialog } = withCancel(decisions.api);
+      fireEvent.click(button(dialog, 'Drucken'));
+      act(() => signalHeldBack());
+      expect(saidRegion(dialog).textContent).toContain('Bitte kurz warten.');
+
+      await act(async () => {
+        decisions.settle({ status: 'refused', error: 'changed_bon_copy_busy' });
+        await Promise.resolve();
+      });
+
+      await waitFor(() =>
+        expect(button(dialog, 'Drucken').getAttribute('aria-disabled')).toBeNull(),
+      );
+      expect(saidRegion(dialog).textContent).not.toContain('Bitte kurz warten');
+    });
+
+    it('after an unclear answer while the server makes it wait, „Erst „Weiter“ wählen.“ is shown, not only heard', async () => {
+      const { dialog } = withCancel(
+        decisionApi([{ status: 'in_progress', retryAfterSeconds: 7 }]).api,
+      );
+      fireEvent.click(button(dialog, 'Drucken'));
+      await within(dialog).findByRole('button', { name: 'Weiter' });
+
+      act(() => signalHeldBack());
+
+      const gesture = within(saidRegion(dialog)).getByText('Erst „Weiter“ wählen.');
+      expect(gesture.className).not.toBe('visually-hidden');
+    });
+
+    it('after an unclear answer to „Drucken“ the back gesture asks to tap „Drucken“ again or „Weiter“', async () => {
+      const decisions = decisionApi([{ status: 'unclear', cause: 'server' }]);
+      const { dialog } = withCancel(decisions.api);
+
+      fireEvent.click(button(dialog, 'Drucken'));
+      await within(dialog).findByRole('button', { name: 'Weiter' });
+
+      act(() => signalHeldBack());
+      expect(saidRegion(dialog).textContent).toContain(
+        'Noch einmal „Drucken“ tippen oder „Weiter“.',
       );
     });
 
@@ -982,7 +1176,10 @@ describe('ReprintNoticeDialog', () => {
 
       expect(button(dialog, 'Bestellung stornieren').getAttribute('aria-disabled')).toBeNull();
       act(() => signalHeldBack());
-      expect(saidRegion(dialog).textContent).toContain('Erst wählen: Bestellung stornieren.');
+      expect(saidRegion(dialog).textContent).toContain(
+        'Bitte kurz warten oder Bestellung stornieren.',
+      );
+      expect(saidRegion(dialog).textContent).not.toContain('Erst wählen');
       fireEvent.click(button(dialog, 'Bestellung stornieren'));
       expect(onCancelOrder).toHaveBeenCalledTimes(1);
     });

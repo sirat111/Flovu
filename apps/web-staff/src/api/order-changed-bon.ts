@@ -1,5 +1,7 @@
 import {
   ReprintDecisionResponseSchema,
+  type OnlyCopy,
+  type ReprintCopies,
   RequestChangedBonResponseSchema,
   type ReprintDecisionBody,
   type ReprintDecisionRefusal,
@@ -23,8 +25,9 @@ import {
 
 export type ChangedBonRefusalCode = Exclude<RequestChangedBonRefusal, 'request_in_progress'>;
 
+// `onlyCopy`: Der Server fordert nur das Fahrer-Exemplar an; fehlt es, alle Exemplare der Bestellart.
 export type ChangedBonOutcome =
-  | { readonly status: 'requested' }
+  | { readonly status: 'requested'; readonly onlyCopy?: OnlyCopy }
   | { readonly status: 'refused'; readonly error: ChangedBonRefusalCode }
   | { readonly status: 'in_progress'; readonly retryAfterSeconds: number }
   | { readonly status: 'not_found' }
@@ -39,8 +42,9 @@ export type ChangedBonOutcome =
 // ist protokolliert; der Server schickt den heutigen Hinweis mit.
 export type ReprintDecisionRefusalCode = Exclude<ReprintDecisionRefusal, 'request_in_progress'>;
 
+// `copies` nach „Drucken“: die Exemplare, die der Server angefordert hat.
 export type ReprintDecisionOutcome =
-  | { readonly status: 'recorded' }
+  | { readonly status: 'recorded'; readonly copies?: ReprintCopies }
   | { readonly status: 'refused'; readonly error: ReprintDecisionRefusalCode }
   | { readonly status: 'notice_changed'; readonly notice: ReprintNotice }
   | Exclude<ChangedBonOutcome, { readonly status: 'requested' | 'refused' }>;
@@ -87,7 +91,10 @@ async function outcomeOf(res: Response): Promise<ChangedBonOutcome> {
   switch (res.status) {
     case 200: {
       const body = await readParsed(res, RequestChangedBonResponseSchema);
-      return body?.ok === true ? { status: 'requested' } : FROM_SERVER;
+      if (body?.ok !== true) return FROM_SERVER;
+      return body.only_copy === undefined
+        ? { status: 'requested' }
+        : { status: 'requested', onlyCopy: body.only_copy };
     }
     case 409: {
       const body = await readParsed(res, RequestChangedBonResponseSchema);
@@ -106,7 +113,10 @@ async function decisionOutcomeOf(res: Response): Promise<ReprintDecisionOutcome>
   switch (res.status) {
     case 200: {
       const body = await readParsed(res, ReprintDecisionResponseSchema);
-      return body?.ok === true ? { status: 'recorded' } : FROM_SERVER;
+      if (body?.ok !== true) return FROM_SERVER;
+      return body.copies === undefined
+        ? { status: 'recorded' }
+        : { status: 'recorded', copies: body.copies };
     }
     case 409: {
       const body = await readParsed(res, ReprintDecisionResponseSchema);

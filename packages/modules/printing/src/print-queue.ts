@@ -228,8 +228,9 @@ async function changedBonOf(
   let previous: PreviousRevision | null = null;
   if (revision !== null) {
     const read = await readRevisionPositions(tx, copy.orderId, Number(revision));
-    // Der Fremdschlüssel bindet die gemerkte Fassung an die Bestellung; fehlt sie, ist eine Invariante verletzt.
-    if (!read.ok) throw new Error('printing: printed revision not found');
+    // Der Fremdschlüssel bindet die gemerkte Fassung an die Bestellung; fehlt sie oder ist sie nicht zu lesen, ist eine
+    // Invariante verletzt.
+    if (!read.ok) throw new Error(`printing: printed revision ${read.reason}`);
     previous = read.revision;
   }
   const at = await tx.execute<{ created_at: string }>(sql`

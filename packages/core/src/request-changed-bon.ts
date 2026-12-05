@@ -5,6 +5,7 @@ import {
   RequestChangedBonInputSchema,
   isTerminalStatus,
   type OrderStatus,
+  type OrderChangedBonRequestedPayload,
   type RequestChangedBonInput,
   type RequestChangedBonResult,
 } from '@fluvo/schemas';
@@ -44,15 +45,18 @@ export async function requestChangedBon(
   const keyUse = await keyUseOf(tx, data.idempotency_key, 'order.changed_bon_requested', order.id);
   if (keyUse === 'other') return { ok: false, error: 'idempotency_key_reused' };
   if (keyUse === 'same') {
-    // Verglichen wird nur die Fassung: `only_copy` setzt allein der Server, abgeleitet aus dem Grund des Hinweises, und
+    // Verglichen wird nur die Fassung: `only_copy` setzt allein der Server (`readReprintCopies`), und
     // der Schlüssel des Pflicht-Hinweises hängt an der protokollierten Wahl; eine Wiederholung trägt denselben Wert.
-    const stored = await tx.execute<{ revision: string | null }>(sql`
-      select payload->>'revision' as revision from order_events
-       where tenant_id = ${TENANT} and idempotency_key = ${data.idempotency_key}
-    `);
-    return stored.rows[0]?.revision === String(data.revision)
-      ? { ok: true, changed: false }
-      : { ok: false, error: 'replay_mismatch' };
+    // Welche Exemplare angefordert sind, sagt das Ereignis: Die Wiederholung antwortet wie der erste Tipp.
+    const payload = await storedPayloadOf(tx, data.idempotency_key);
+    if (payload === null || payload.revision !== data.revision) {
+      return { ok: false, error: 'replay_mismatch' };
+    }
+    return {
+      ok: true,
+      changed: false,
+      ...(payload.only_copy === undefined ? {} : { only_copy: payload.only_copy }),
+    };
   }
 
   const status = OrderStatusSchema.parse(order.status);
@@ -76,7 +80,44 @@ export async function requestChangedBon(
   });
   assertRecorded(event, 'requestChangedBon: Ereignis wurde nicht neu aufgezeichnet');
 
-  return { ok: true, changed: true };
+  return {
+    ok: true,
+    changed: true,
+    ...(data.only_copy === undefined ? {} : { only_copy: data.only_copy }),
+  };
+}
+
+async function storedPayloadOf(
+  tx: Tx,
+  idempotencyKey: string,
+): Promise<OrderChangedBonRequestedPayload | null> {
+  const stored = await tx.execute<{ payload: unknown }>(sql`
+    select payload from order_events
+     where tenant_id = ${TENANT} and idempotency_key = ${idempotencyKey}
+  `);
+  const payload = OrderChangedBonRequestedPayloadSchema.safeParse(stored.rows[0]?.payload);
+  return payload.success ? payload.data : null;
+}
+
+// Das gespeicherte Ereignis zum Schlüssel, der schon zu diesem Wunsch gehört: Ist es nicht zu lesen, ist eine
+// Invariante verletzt (der Kern schreibt die Payload nur über das Schema) — laut abbrechen, nie „nicht angefordert“.
+async function requiredPayloadOf(
+  tx: Tx,
+  idempotencyKey: string,
+): Promise<OrderChangedBonRequestedPayload> {
+  const payload = await storedPayloadOf(tx, idempotencyKey);
+  if (payload === null) throw new Error('readChangedBonRequest: stored payload is unreadable');
+  return payload;
+}
+
+// Sperrt die Bestellzeile geteilt für den Wunsch nach einem geänderten Bon, bevor die Route Papier und Aufträge liest:
+// Welche Exemplare, die Vorab-Prüfungen und das Ereignis gelten so für einen Stand — eine Änderung wartet, bis der
+// Wunsch geschrieben ist. `for share` wie im Kern-Befehl: Zwei Wünsche blockieren sich nicht. Eine fremde oder
+// unbekannte Bestellung sperrt nichts; das sagt danach der Kern-Befehl (`not_found`).
+export async function lockOrderForChangedBon(tx: Tx, orderId: string): Promise<void> {
+  await tx.execute(
+    sql`select id from orders where tenant_id = ${TENANT} and id = ${orderId} for share`,
+  );
 }
 
 export interface ChangedBonRequestKey {
@@ -98,4 +139,14 @@ export async function isChangedBonRequested(
     request.orderId,
   );
   return keyUse === 'same';
+}
+
+// Der schon protokollierte Wunsch mit diesem Schlüssel, sonst `null`: Für eine Wiederholung, die sagen muss, welche
+// Exemplare der erste Tipp angefordert hat (`only_copy`; fehlt es, alle der Bestellart).
+export async function readChangedBonRequest(
+  tx: Tx,
+  request: ChangedBonRequestKey,
+): Promise<OrderChangedBonRequestedPayload | null> {
+  if (!(await isChangedBonRequested(tx, request))) return null;
+  return requiredPayloadOf(tx, request.idempotencyKey);
 }

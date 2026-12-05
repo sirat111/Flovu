@@ -561,6 +561,7 @@ describe('orders API: completeDeliveryAddress', () => {
   it('reicht den Pflicht-Hinweis des Servers weiter (ADR 0022 Punkt 9)', async () => {
     const notice = {
       reason: 'address',
+      copies: 'driver_only',
       from_total_cents: 1800,
       to_total_cents: 1800,
       notice_seq: 4,

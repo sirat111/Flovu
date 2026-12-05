@@ -13,6 +13,7 @@ import {
   ReprintDecisionResultSchema,
   ReprintDecisionSchema,
   OrderReprintDecisionPayloadSchema,
+  ReprintDecisionResponseSchema,
   ReprintNoticeSchema,
   ReprintReasonSchema,
   reprintCopiesOf,
@@ -144,6 +145,7 @@ describe('reprint reason: a person-free code in input and payload', () => {
         from_total_cents: 2000,
         to_total_cents: 2500,
         notice_seq: 8,
+        copies: 'both',
       }).success,
     ).toBe(true);
     expect(
@@ -172,7 +174,30 @@ describe('reprint reason: a person-free code in input and payload', () => {
   });
 });
 
-// Was „Drucken“ anfordert, folgt aus dem Grund: Ohne geänderten Betrag hat die Küche nichts Neues, nur der Fahrer.
+// Welche Exemplare „Drucken“ anfordert, entscheidet der Server (Grund und Papier der Küche); Hinweis und Antwort nennen sie.
+describe('the notice names the copies „Drucken“ asks for, decided by the server', () => {
+  const notice = { reason: 'address', from_total_cents: 2000, to_total_cents: 2000, notice_seq: 8 };
+
+  it('requires them: the question must say what prints', () => {
+    expect(ReprintNoticeSchema.safeParse(notice).success).toBe(false);
+    expect(ReprintNoticeSchema.safeParse({ ...notice, copies: 'driver_only' }).success).toBe(true);
+    expect(ReprintNoticeSchema.safeParse({ ...notice, copies: 'kitchen_only' }).success).toBe(
+      false,
+    );
+  });
+
+  it('the answer to „Drucken“ names them; the answer to the other choice does not need to', () => {
+    expect(ReprintDecisionResponseSchema.safeParse({ ok: true, copies: 'both' }).success).toBe(
+      true,
+    );
+    expect(ReprintDecisionResponseSchema.safeParse({ ok: true }).success).toBe(true);
+    expect(ReprintDecisionResponseSchema.safeParse({ ok: true, copies: 'all' }).success).toBe(
+      false,
+    );
+  });
+});
+
+// Der Teil, der allein aus dem Grund folgt: Mit geändertem Betrag immer beide; ohne ihn prüft der Server noch die Küche.
 describe('reprintCopiesOf — the copies follow the reason', () => {
   it.each([
     ['address', 'driver_only'],

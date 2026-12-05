@@ -378,6 +378,7 @@ describe('useOrderCommands: Pflicht-Hinweis und laufender Befehl', () => {
     const view = setup(api, { reprintNotices: true, reloadButtonRef: { current: reload } });
     const notice = {
       reason: 'amount',
+      copies: 'both',
       from_total_cents: 1250,
       to_total_cents: 1600,
       notice_seq: 4,
