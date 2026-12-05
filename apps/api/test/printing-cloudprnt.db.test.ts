@@ -576,41 +576,6 @@ describe('CloudPRNT: a printer polls, fetches and confirms the print jobs of its
   });
 
   describe('a job that cannot be printed', () => {
-    // Der geaenderte Bon hat noch kein Layout (FA-06 4e).
-    it.each(['changed'] as const)(
-      'a %s job fails on fetch with 404, and the next job is fetchable right after',
-      async (bonType) => {
-        const { restaurant, credentials, printer } = await setup('Nicht druckbar');
-        const broken = await placeOrder(restaurant, orderInput(restaurant, 'takeaway'), T0);
-        await seedPrintJob(migrator, restaurant.tenantId, {
-          orderId: broken,
-          deviceId: credentials.deviceId,
-          copyLabel: 'single',
-          bonType,
-          status: 'queued',
-          createdAt: LONG_AGO,
-        });
-        const next = await placePrintedOrder(restaurant, 'pickup', T0);
-
-        const failed = await printer.fetchJob();
-
-        expect(failed.statusCode).toBe(404);
-        expect(failed.json()).toEqual({ error: 'not_found' });
-        const jobs = await jobsOf(restaurant);
-        expect(jobs.find((job) => job.order_id === broken)?.status).toBe('failed');
-        expect(jobs.find((job) => job.order_id === next)?.status).toBe('queued');
-
-        expect((await printer.poll()).json()).toEqual({
-          jobReady: true,
-          mediaTypes: [STAR_MEDIA_TYPE],
-        });
-        const printed = await printer.printNext();
-        expect(Array.from(printed ?? [])).toEqual(
-          Array.from(await currentReceiptBytes(restaurant.tenantId, next, 'single')),
-        );
-      },
-    );
-
     it('a job whose rendering throws fails on fetch with 404, and the next job is fetchable', async () => {
       // Ein Adapter, dessen Kodierung beim ersten Bon wirft und danach wie der Star-Adapter arbeitet.
       let calls = 0;

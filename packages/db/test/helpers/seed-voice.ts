@@ -152,7 +152,7 @@ export interface SeedDueVoiceSyncOptions {
   readonly leaseUntil?: Date | null;
   readonly updatedAt?: Date;
   readonly lastErrorCode?: string | null;
-  // Nur gesetzt, wenn angegeben: Die Spalte gibt es erst ab Migration 0053.
+  // Nur gesetzt, wenn angegeben: Die Spalte gibt es erst ab Migration 0054.
   readonly reportedAt?: Date | null;
 }
 

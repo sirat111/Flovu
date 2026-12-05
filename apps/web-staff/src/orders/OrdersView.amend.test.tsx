@@ -12,7 +12,9 @@ import {
   type OrderDetail,
   type OrderListView,
   type OrderQuoteDraft,
+  type ReprintNotice,
 } from '@fluvo/schemas';
+import type { OrderChangedBonApi, ReprintDecisionOutcome } from '../api/order-changed-bon';
 import type {
   AmendOrderOutcome,
   ChangeOrderNoteOutcome,
@@ -1958,5 +1960,144 @@ describe('the note sheet', () => {
     for (const region of screen.getAllByRole('status')) {
       expect(region.textContent).not.toContain('Geheimer Hof');
     }
+  });
+});
+
+// Ein Pflicht-Hinweis, den „Ändern“ nicht protokollieren konnte, verschwindet nicht: Schließt die Ansicht, bietet ihn das
+// Detail wieder an (ADR 0022 Punkt 9). Ist er dort entschieden, kommt er nicht noch einmal.
+describe('a reprint notice left open in „Ändern“', () => {
+  const NOTICE: ReprintNotice = {
+    reason: 'amount',
+    from_total_cents: 2450,
+    to_total_cents: SERVER_TOTAL,
+    notice_seq: 6,
+  };
+  const OUT = [
+    { copy_label: 'station', print: 'out' },
+    { copy_label: 'fahrer_kunde', print: 'out' },
+  ] as const;
+
+  function savedWithNotice(outcome: ReprintDecisionOutcome, afterwards: OrderDetail) {
+    const apis = makeApis({
+      details: [
+        detail(),
+        { ...detail({ total_cents: SERVER_TOTAL }), reprint_notice: NOTICE },
+        afterwards,
+      ],
+      amendAnswers: [
+        {
+          status: 'ok',
+          revision: 2,
+          changed: true,
+          warnings: [],
+          printCopies: [...OUT],
+          reprintNotice: NOTICE,
+        },
+      ],
+    });
+    const changedBon: OrderChangedBonApi = {
+      requestChangedBon: async () => ({ status: 'requested' }),
+      recordReprintDecision: async () => outcome,
+    };
+    renderView(apis, {
+      amend: {
+        orders: apis.orders,
+        ordering: apis.ordering,
+        previewDelayMs: 0,
+        searchDelayMs: 0,
+        changedBon,
+      },
+    });
+    return apis;
+  }
+
+  async function decideInAmend(): Promise<void> {
+    const page = await openAmend();
+    await changeAndWaitForTotal(page);
+    fireEvent.click(saveButton(page));
+    const notice = await screen.findByRole('alertdialog');
+    fireEvent.click(within(notice).getByRole('button', { name: 'Fahrer anders informiert' }));
+  }
+
+  it('two quick back gestures while its notice is open leave the view and the notice in place', async () => {
+    savedWithNotice({ status: 'recorded' }, detail({ total_cents: SERVER_TOTAL }));
+    const page = await openAmend();
+    await changeAndWaitForTotal(page);
+    fireEvent.click(saveButton(page));
+    const notice = await screen.findByRole('alertdialog');
+
+    await act(async () => {
+      window.history.back();
+      window.history.back();
+      await historySettled();
+    });
+
+    expect(screen.getByRole('alertdialog')).toBe(notice);
+    expect(
+      screen.getByRole('heading', { name: `Bestellung ${NUMBER} geändert`, hidden: true }),
+    ).toBeTruthy();
+  });
+
+  it('not recorded there: once the view closes the detail offers it again', async () => {
+    savedWithNotice(
+      { status: 'not_found' },
+      { ...detail({ total_cents: SERVER_TOTAL }), reprint_notice: NOTICE },
+    );
+    await decideInAmend();
+    fireEvent.click(await screen.findByRole('button', { name: 'Weiter' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Zettel von Hand ergänzen' }));
+
+    expect(screen.queryByRole('heading', { name: `Bestellung ${NUMBER} geändert` })).toBeNull();
+    expect(await screen.findByRole('alertdialog')).toBeTruthy();
+  });
+
+  it('left by „Übersicht“ after the choice: the detail asks the server again', async () => {
+    const apis = savedWithNotice({ status: 'recorded' }, detail({ total_cents: SERVER_TOTAL }));
+    await decideInAmend();
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    const reads = apis.detailReads();
+
+    const back = document.querySelector<HTMLElement>('[data-amend-back]');
+    if (back === null) throw new Error('test: no back button');
+    fireEvent.click(back);
+
+    await waitFor(() => expect(apis.detailReads()).toBeGreaterThan(reads));
+  });
+
+  // Das Detail meldete den Hinweis noch, als „Ändern“ offen war; gewählt ist er dort. Der Fokus landet nicht im Leeren.
+  it('printed there and closed with „Fertig“: the focus stays on the page', async () => {
+    savedWithNotice({ status: 'recorded' }, detail({ total_cents: SERVER_TOTAL }));
+    const page = await openAmend();
+    await changeAndWaitForTotal(page);
+    fireEvent.click(saveButton(page));
+    const notice = await screen.findByRole('alertdialog');
+    fireEvent.click(within(notice).getByRole('button', { name: 'Drucken' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Fertig' }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    await waitFor(() =>
+      expect(screen.queryByRole('heading', { name: `Bestellung ${NUMBER} geändert` })).toBeNull(),
+    );
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement?.isConnected).toBe(true);
+  });
+
+  it('recorded there: once the view closes the detail does not ask again', async () => {
+    const apis = savedWithNotice({ status: 'recorded' }, detail({ total_cents: SERVER_TOTAL }));
+    await decideInAmend();
+    const reads = apis.detailReads();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Zettel von Hand ergänzen' }));
+
+    await waitFor(() => expect(apis.detailReads()).toBeGreaterThan(reads));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 });

@@ -9,7 +9,7 @@ import {
   sha256Hex,
   type DbClient,
 } from '@fluvo/db/testing';
-import { hasActivePrinter, hasOpenCopyJob } from '@fluvo/module-printing';
+import { hasActivePrinter, isCopyHeld } from '@fluvo/module-printing';
 import type { DispatchedEvent, PrintBonType, PrintJobStatus } from '@fluvo/schemas';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -364,9 +364,10 @@ describe('hasActivePrinter', () => {
   });
 });
 
-// Vorab-Pruefung fuer den Nachdruck-Wunsch: offen ist ein Auftrag, solange er wartet oder abgeholt und unbestaetigt
-// ist — gleich welcher Bon-Art. Gezaehlt wird nur dasselbe Exemplar derselben Bestellung.
-describe('hasOpenCopyJob', () => {
+// Vorab-Prüfung für den Nachdruck-Wunsch: Ein Auftrag hält das Exemplar, solange er an einem aktiven Drucker wartet
+// oder dort frisch abgeholt und unbestätigt ist — gleich welcher Bon-Art. Gezählt wird nur dasselbe Exemplar derselben
+// Bestellung.
+describe('isCopyHeld', () => {
   let migrator: DbClient;
 
   beforeAll(async () => {
@@ -379,10 +380,18 @@ describe('hasOpenCopyJob', () => {
 
   async function orderWithJob(
     label: string,
-    job: { readonly status: PrintJobStatus; readonly bonType: PrintBonType },
+    job: {
+      readonly status: PrintJobStatus;
+      readonly bonType: PrintBonType;
+      readonly fetchedAt?: Date;
+      readonly revokedAt?: Date;
+    },
   ): Promise<{ readonly restaurant: PrintingRestaurant; readonly orderId: string }> {
     const restaurant = await seedPrintingRestaurant(migrator, label);
-    const deviceId = await seedPrinter(migrator, restaurant.tenantId, { createdAt: PRINTER_ADDED });
+    const deviceId = await seedPrinter(migrator, restaurant.tenantId, {
+      createdAt: PRINTER_ADDED,
+      ...(job.revokedAt === undefined ? {} : { revokedAt: job.revokedAt }),
+    });
     // Ohne Quittierung legt das Druck-Modul nichts an; der gesetzte Auftrag ist der einzige.
     const orderId = await placeOrder(restaurant, orderInput(restaurant, 'delivery'), T0);
     await seedPrintJob(migrator, restaurant.tenantId, {
@@ -392,12 +401,13 @@ describe('hasOpenCopyJob', () => {
       bonType: job.bonType,
       status: job.status,
       createdAt: T0,
+      ...(job.fetchedAt === undefined ? {} : { fetchedAt: job.fetchedAt }),
     });
     return { restaurant, orderId };
   }
 
   function openFor(tenantId: string, orderId: string, copyLabel: 'station' | 'fahrer_kunde') {
-    return withTenant(tenantId, (tx) => hasOpenCopyJob(tx, { tenantId, orderId, copyLabel }));
+    return withTenant(tenantId, (tx) => isCopyHeld(tx, { tenantId, orderId, copyLabel }, T0));
   }
 
   it.each([
@@ -410,6 +420,7 @@ describe('hasOpenCopyJob', () => {
     const { restaurant, orderId } = await orderWithJob(`Offen ${status}`, {
       status,
       bonType: 'initial',
+      fetchedAt: T0,
     });
 
     expect(await openFor(restaurant.tenantId, orderId, 'station')).toBe(open);
@@ -426,6 +437,26 @@ describe('hasOpenCopyJob', () => {
       expect(await openFor(restaurant.tenantId, orderId, 'station')).toBe(true);
     },
   );
+
+  it('a job fetched long ago and never confirmed no longer holds the copy', async () => {
+    const { restaurant, orderId } = await orderWithJob('Offen alt abgeholt', {
+      status: 'fetched',
+      bonType: 'initial',
+      fetchedAt: new Date(T0.getTime() - 60_000),
+    });
+
+    expect(await openFor(restaurant.tenantId, orderId, 'station')).toBe(false);
+  });
+
+  it('a job waiting on a revoked printer does not hold the copy', async () => {
+    const { restaurant, orderId } = await orderWithJob('Offen widerrufen', {
+      status: 'queued',
+      bonType: 'initial',
+      revokedAt: T0,
+    });
+
+    expect(await openFor(restaurant.tenantId, orderId, 'station')).toBe(false);
+  });
 
   it('is false for the other copy and for another order of the same restaurant', async () => {
     const { restaurant, orderId } = await orderWithJob('Offen andere', {

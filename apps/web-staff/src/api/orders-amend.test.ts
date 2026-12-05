@@ -58,6 +58,72 @@ describe('amendOrder', () => {
     );
   });
 
+  it('a 200 with the state of each copy passes it on (FA-11: the changed bon is only offered)', async () => {
+    const printCopies = [
+      { copy_label: 'station', print: 'out' },
+      { copy_label: 'fahrer_kunde', print: 'pending' },
+    ];
+
+    const result = await apiWith(answer(200, { ...OK, print_copies: printCopies })).amendOrder(
+      ID,
+      BODY,
+    );
+
+    expect(result).toEqual({
+      status: 'ok',
+      revision: 2,
+      changed: true,
+      warnings: [],
+      printCopies,
+    });
+  });
+
+  it('a 200 with the reprint notice of the server passes it on (ADR 0022 point 9)', async () => {
+    const notice = {
+      reason: 'amount',
+      from_total_cents: 1800,
+      to_total_cents: 3300,
+      notice_seq: 4,
+    };
+
+    const result = await apiWith(answer(200, { ...OK, reprint_notice: notice })).amendOrder(
+      ID,
+      BODY,
+    );
+
+    expect(result).toEqual({
+      status: 'ok',
+      revision: 2,
+      changed: true,
+      warnings: [],
+      reprintNotice: notice,
+    });
+  });
+
+  it('a 200 with a notice of an unknown reason is unclear, not a guess', async () => {
+    const result = await apiWith(
+      answer(200, {
+        ...OK,
+        reprint_notice: {
+          reason: 'name',
+          from_total_cents: 1800,
+          to_total_cents: 1800,
+          notice_seq: 4,
+        },
+      }),
+    ).amendOrder(ID, BODY);
+
+    expect(result).toEqual({ status: 'unclear' });
+  });
+
+  it('a 200 with an unknown copy state is unclear, not a guess', async () => {
+    const result = await apiWith(
+      answer(200, { ...OK, print_copies: [{ copy_label: 'station', print: 'printed' }] }),
+    ).amendOrder(ID, BODY);
+
+    expect(result).toEqual({ status: 'unclear' });
+  });
+
   it('a 200 with the success form is ok, with revision, change and warnings', async () => {
     const result = await apiWith(
       answer(200, { ...OK, changed: false, warnings: ['below_minimum_order'] }),

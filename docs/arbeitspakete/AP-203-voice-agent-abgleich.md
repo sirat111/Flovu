@@ -26,7 +26,7 @@ Danach gleicht fluvo die Einrichtung aus [AP-202](AP-202-voice-agent-aus-speisek
 
 ## Abnahmekriterien
 
-- [x] Migration 0052: `voice_agents.role` (heute nur `order`, höchstens ein aktiver Agent je Restaurant und Rolle) und Tabelle `voice_agent_syncs` mit RLS, ohne DELETE, `retired` endgültig; Zwei-Tenant-Tests als `fluvo_app`
+- [x] Migration 0053: `voice_agents.role` (heute nur `order`, höchstens ein aktiver Agent je Restaurant und Rolle) und Tabelle `voice_agent_syncs` mit RLS, ohne DELETE, `retired` endgültig; Zwei-Tenant-Tests als `fluvo_app`
 - [x] `pnpm voice:sync-agent --tenant <id> --create` legt Ablauf und Agent bei Retell als Entwurf an, trägt ihn in `voice_agents` ein und speichert den Stand; scheitert der Agent, wird der Ablauf zurückgebaut; ein zweites `--create` meldet `agent_exists`
 - [x] `pnpm voice:sync-agent --tenant <id>` schreibt nur bei geändertem Fingerabdruck, immer den vollständigen Stand und mit ausdrücklicher Version; sonst kein Aufruf bei Retell
 - [x] `pnpm voice:publish-agent --tenant <id>` veröffentlicht nur einen abgeglichenen Entwurf
@@ -51,7 +51,7 @@ Danach gleicht fluvo die Einrichtung aus [AP-202](AP-202-voice-agent-aus-speisek
 
 Plan von `planner` und `voice-integrator` (2026-12-04), zwei PRs in diesem AP, Vorführung am Ende:
 
-1. **PR 1 · Datenmodell, Port, Adapter:** Migration 0052; Port `VoiceAgentAdmin` (anlegen, Entwurf schreiben, veröffentlichen, zurücklesen; typisierte Ergebnisse statt Würfe); Retell-Adapter über `fetch` (`create-conversation-flow`, `create-agent`, `update-*` mit `?version=`, `create-agent-version` nach dem Veröffentlichen, `publish-agent-version`, `get-*`), Frist 10 s je Anfrage, Begrenzer 50 Anfragen je 10 s, Prüfliste vor jedem Senden; Attrappe für Tests.
+1. **PR 1 · Datenmodell, Port, Adapter:** Migration 0053; Port `VoiceAgentAdmin` (anlegen, Entwurf schreiben, veröffentlichen, zurücklesen; typisierte Ergebnisse statt Würfe); Retell-Adapter über `fetch` (`create-conversation-flow`, `create-agent`, `update-*` mit `?version=`, `create-agent-version` nach dem Veröffentlichen, `publish-agent-version`, `get-*`), Frist 10 s je Anfrage, Begrenzer 50 Anfragen je 10 s, Prüfliste vor jedem Senden; Attrappe für Tests.
 2. **PR 1 · Abgleich und Befehle:** `syncVoiceAgent` in drei Teilen (Transaktion: lesen und Sperre mit Ablauf nehmen → Retell ohne Transaktion, dann Gegenprobe → Transaktion: Stand buchen, nur wenn die Sperre noch gilt); Befehle `voice:sync-agent` (`--create`) und `voice:publish-agent`; Variable `FLOVU_RETELL_ADMIN_API_KEY` samt Legacy-Listen; Server-Adresse aus `FLOVU_PUBLIC_HOST`.
 3. **PR 2 · Automatik:** Modul `voice` hört auf die Kartenereignisse und markiert nur (feste, vollständige Einteilung je Ereignisart); `ModuleContext` bekommt Takte; Takt alle 30 s, höchstens 5 Restaurants je Lauf, Ende bei 429; tägliche lokale Prüfung fängt verpasste Ereignisse und Namensänderungen des Restaurants auf. Dazu die Scan-Freigabe über alle Restaurants (nur `tenant_id`, eigene Migration), Beachtung von `next_attempt_at`, die Meldung bei `failed` über den Meldeweg (ADR 0060) samt Erinnerung für liegengebliebene `failed`, und Würfe im Takt je Restaurant melden. Aus der Schlussprüfung von PR 1 mitnehmen: nachgeholtes Veröffentlichen prüft wie `bookWritten`, ob inzwischen eine neue Markierung kam; Versuche nach gelungenem Schreiben neu zählen; vorübergehende Lesefehler in beiden Veröffentlichen-Wegen gleich behandeln; `sync-agent.ts` in Anlegen, Abgleich, Veröffentlichen und Buchung aufteilen; Test, dass der Rahmen-Fingerabdruck alle Felder außer den Gerichtsnamen abdeckt.
 4. **Optional, nur mit Sirats Ja:** ein echter Lauf im Retell-Test-Workspace (anlegen → ändern → veröffentlichen → neuer Entwurf → zurücklesen → aufräumen), getrennt markiert, läuft nicht standardmäßig. Erst danach kommt der Schlüssel auf den Server.
@@ -78,7 +78,7 @@ Bauwerte (änderbar): Sperre 5 min, Schreibfrist 2 min, Rückzug 1/2/4/8/16 min,
 
 ## Ergebnis
 
-- **Datenmodell:** Migrationen 0052 und 0053. `voice_agents.role` (ein aktiver Agent je Restaurant und Rolle) und `voice_agent_syncs` mit RLS, ohne DELETE, `retired` endgültig; Rundblick-Policy nur zum Lesen über alle Restaurants.
+- **Datenmodell:** Migrationen 0053 und 0054. `voice_agents.role` (ein aktiver Agent je Restaurant und Rolle) und `voice_agent_syncs` mit RLS, ohne DELETE, `retired` endgültig; Rundblick-Policy nur zum Lesen über alle Restaurants.
 - **Retell-Verwaltung:** Port `VoiceAgentAdmin` mit Retell-Adapter über `fetch` (Frist, Begrenzer, Gegenprobe, Live-Schutz `live_flow_shared`). Befehle `voice:sync-agent [--create]` und `voice:publish-agent`.
 - **Automatik:** Takte im Kern (`timers.every`). Das Modul `voice` markiert Kartenereignisse, auch den ersten Preis einer neuen Größe. Der Takt läuft alle 30 s mit höchstens 5 Restaurants, 2 min Ruhe, spätestens 15 min, Rückzug 1/2/4/8/16 min, nach 6 Versuchen `failed` und Meldung `server.voice_sync_failed`, tägliche Prüfung und Erinnerung. Schalter `FLOVU_VOICE_AUTO_PUBLISH` steht auf `off`.
 - **Offen:**

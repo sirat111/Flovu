@@ -158,15 +158,18 @@ export async function reprintJobsOf(
   });
 }
 
-// Die Warnzeilen des Druck-Moduls, die waehrend `run` auf stderr gehen, als gelesenes JSON. Andere Zeilen bleiben
-// draussen; geschrieben wird waehrenddessen nichts auf die Konsole.
-export async function printingWarnings(run: () => Promise<void>): Promise<readonly unknown[]> {
+// Die Warnzeilen des Druck-Moduls mit dem Code `event`, die während `run` auf stderr gehen, als gelesenes JSON. Andere
+// Zeilen bleiben draussen; geschrieben wird währenddessen nichts auf die Konsole.
+export async function printingWarnings(
+  run: () => Promise<void>,
+  event = 'print_reprint_skipped',
+): Promise<readonly unknown[]> {
   const write = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
   try {
     await run();
     return write.mock.calls
       .map(([chunk]) => String(chunk))
-      .filter((line) => line.includes('"print_reprint_skipped"'))
+      .filter((line) => line.includes(`"${event}"`))
       .map((line): unknown => JSON.parse(line));
   } finally {
     write.mockRestore();

@@ -8,14 +8,39 @@ import { REASON_LABEL } from './reason-labels';
 
 export interface LayerRequest {
   readonly call: (api: OrdersApi) => Promise<OrderCommandResult>;
-  readonly doneText: string;
+  // Der Satz nach dem Erfolg; der Storno nennt darin, was mit dem Bon ist.
+  readonly doneText: (done: CommandDone) => string;
+}
+
+export type CommandDone = Extract<OrderCommandResult, { readonly status: 'ok' }>;
+
+// Ein wiederholter Storno nennt den Bon wie der erste: Die Küche muss es auch dann wissen. Sonst sagt eine Wiederholung
+// nur, dass schon beendet war. Eine Stelle für Ebenen und Knöpfe der Liste; ein fester Satz gilt wie ein berechneter.
+export function doneOrAlready(
+  doneText: string | LayerRequest['doneText'],
+  done: CommandDone,
+  already: string,
+): string {
+  if (!done.changed && done.printOutcome === undefined) return already;
+  return typeof doneText === 'string' ? doneText : doneText(done);
+}
+
+// Ein Storno bekommt keinen Bon (ADR 0009). Liegt schon ein Exemplar in der Küche, muss sie es wissen; wartete der Bon
+// noch, kommt er nicht mehr. Ohne Angabe des Servers bleibt der vorsichtige Satz.
+function cancelDoneText(orderNumber: string, done: CommandDone): string {
+  const head = `Bestellung ${orderNumber} storniert.`;
+  if (done.printOutcome === 'already_out') {
+    return `${head} Bon ist schon gedruckt, bitte der Küche Bescheid sagen.`;
+  }
+  if (done.printOutcome === 'withdrawn') return `${head} Der Bon wird nicht gedruckt.`;
+  return `${head} Der Küche Bescheid sagen.`;
 }
 
 export function advanceRequest(target: OrderTarget, idempotencyKey: string): LayerRequest {
   const action = ADVANCE_ACTION[target.orderType];
   return {
     call: (api) => api.advanceOrder(target.id, { to: action.to, idempotency_key: idempotencyKey }),
-    doneText: `Bestellung ${target.orderNumber} als ${action.past} beendet.`,
+    doneText: () => `Bestellung ${target.orderNumber} als ${action.past} beendet.`,
   };
 }
 
@@ -33,7 +58,7 @@ export function endRequest(
           ...note,
           idempotency_key: idempotencyKey,
         }),
-      doneText: `Bestellung ${target.orderNumber} storniert. Der Küche Bescheid sagen.`,
+      doneText: (done) => cancelDoneText(target.orderNumber, done),
     };
   }
   return {
@@ -44,6 +69,6 @@ export function endRequest(
         ...note,
         idempotency_key: idempotencyKey,
       }),
-    doneText: `Bestellung ${target.orderNumber} beendet: ${REASON_LABEL[choice.reason]}.`,
+    doneText: () => `Bestellung ${target.orderNumber} beendet: ${REASON_LABEL[choice.reason]}.`,
   };
 }

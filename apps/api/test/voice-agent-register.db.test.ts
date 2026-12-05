@@ -29,7 +29,7 @@ afterAll(async () => {
   await closeQuietly(migrator);
 });
 
-// Je Restaurant und Rolle ist hoechstens ein Agent aktiv (Migration 0052): Jeder Test, der einen aktiven Agenten
+// Je Restaurant und Rolle ist hoechstens ein Agent aktiv (Migration 0053): Jeder Test, der einen aktiven Agenten
 // eintraegt, bekommt ein eigenes Restaurant.
 async function freshTenant(label: string): Promise<string> {
   return (await seedTenant(migrator, { name: `Test-Pizzeria Agent ${label} (erfunden)` })).id;

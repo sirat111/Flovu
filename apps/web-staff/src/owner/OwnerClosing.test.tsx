@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BusinessDayClosingResponse } from '@fluvo/schemas';
 import type { CloseDayResult, GetClosingResult, OwnerClosingApi } from '../api/owner-closing';
@@ -6,6 +6,7 @@ import type { OrderCommandResult, OrdersApi } from '../api/orders';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { recordLiveTexts } from '../../test/live-regions';
 import { BackIcon } from '../icons';
+import { TOAST_MS } from '../orders/Toast';
 import { OwnerClosing } from './OwnerClosing';
 
 // Seite Tagesabschluss (Prototyp inhaber-tagesabschluss, FA-16 Schritt b, ADR 0033 — fluvo kassiert nicht; die Summe
@@ -304,6 +305,77 @@ describe('OwnerClosing: offene Bestellungen', () => {
         idempotency_key: expect.any(String),
       }),
     );
+  });
+
+  it.each([
+    [
+      'already_out',
+      'Bestellung 0417 storniert. Bon ist schon gedruckt, bitte der Küche Bescheid sagen.',
+    ],
+    ['withdrawn', 'Bestellung 0417 storniert. Der Bon wird nicht gedruckt.'],
+    ['none', 'Bestellung 0417 storniert. Der Küche Bescheid sagen.'],
+  ] as const)(
+    'after the cancel it says what became of the bon (%s)',
+    async (printOutcome, text) => {
+      const orders = ordersApi({ status: 'ok', changed: true, printOutcome });
+      renderClosing(closingApi([{ status: 'ok', closing: OPEN_DAY }]).api, { orders });
+      fireEvent.click(await screen.findByRole('button', { name: 'Beenden: Bestellung 0417' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Storniert' }));
+      const sheet = screen.getByRole('dialog', { name: 'Bestellung 0417 stornieren' });
+      fireEvent.click(
+        within(sheet).getByRole('button', { name: 'Fehleingabe oder doppelt angelegt' }),
+      );
+      fireEvent.click(within(sheet).getByRole('button', { name: 'Stornieren' }));
+
+      expect((await screen.findAllByText(text)).length).toBeGreaterThan(0);
+    },
+  );
+
+  async function cancelWith(result: OrderCommandResult): Promise<void> {
+    renderClosing(closingApi([{ status: 'ok', closing: OPEN_DAY }]).api, {
+      orders: ordersApi(result),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Beenden: Bestellung 0417' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Storniert' }));
+    const sheet = screen.getByRole('dialog', { name: 'Bestellung 0417 stornieren' });
+    fireEvent.click(
+      within(sheet).getByRole('button', { name: 'Fehleingabe oder doppelt angelegt' }),
+    );
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Stornieren' }));
+  }
+
+  it('a repeated cancel names the bon like the first one', async () => {
+    await cancelWith({ status: 'ok', changed: false, printOutcome: 'already_out' });
+
+    expect(
+      (
+        await screen.findAllByText(
+          'Bestellung 0417 storniert. Bon ist schon gedruckt, bitte der Küche Bescheid sagen.',
+        )
+      ).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it('a bon already in the kitchen: the message stays until it is closed', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await cancelWith({ status: 'ok', changed: true, printOutcome: 'already_out' });
+      const close = await screen.findByRole('button', { name: 'Meldung schließen' });
+      // Eine eigene Zeile der Seite, kein Toast: Sie liegt nicht über Knöpfen eines Blatts.
+      expect(close.closest('.toast')).toBeNull();
+      expect(close.closest('.note')).not.toBeNull();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(TOAST_MS * 2);
+      });
+      expect(screen.getByRole('button', { name: 'Meldung schließen' })).toBe(close);
+
+      fireEvent.click(close);
+      expect(screen.queryByRole('button', { name: 'Meldung schließen' })).toBeNull();
+      expect(document.activeElement?.tagName).toBe('H1');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('beendet ohne Übergabe über das Grund-Blatt „nie abgeholt“', async () => {

@@ -14,7 +14,7 @@ import { tenants } from './tenants.js';
 // Zuordnung eines Agenten beim Telefon-Anbieter zu einem Restaurant. Die Agent-ID ist global eindeutig, weil der
 // Tenant eines eingehenden Anrufs erst ueber sie abgeleitet wird (Lookup-Modus der Policy, Migration 0050). Ein
 // widerrufener Agent zaehlt wie ein unbekannter und bleibt vergeben. Die Rolle sagt, wofuer der Agent da ist; je
-// Restaurant und Rolle ist hoechstens einer aktiv (Migration 0052).
+// Restaurant und Rolle ist hoechstens einer aktiv (Migration 0053).
 export const voiceAgents = pgTable(
   'voice_agents',
   {

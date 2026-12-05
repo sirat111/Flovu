@@ -3,6 +3,7 @@ import { OrderIdSchema } from './order-id.js';
 import { ActorSchema } from './actor.js';
 import { DeliveryAddressSchema } from './delivery-address.js';
 import { IdempotencyKeySchema } from './idempotency-key.js';
+import { ReprintNoticeSchema } from './reprint-decision.js';
 import { UserRoleSchema } from './user-role.js';
 
 // Nachtrag fehlender Strasse und Hausnummer (ADR 0022, Nachtrag 2026-11-04). PLZ und Ort kommen nicht
@@ -50,3 +51,13 @@ export const CompleteDeliveryAddressResultSchema = z.union([
   CompleteDeliveryAddressErrSchema,
 ]);
 export type CompleteDeliveryAddressResult = z.infer<typeof CompleteDeliveryAddressResultSchema>;
+
+// Antwort der Nachtrags-Route: bei Erfolg, wenn fällig, der Pflicht-Hinweis (ADR 0022 Punkt 9). Er sperrt den Nachtrag
+// nicht, er steht nur neben dem Erfolg. Ohne das Feld (älterer Server) bleibt die Antwort gültig.
+export const CompleteDeliveryAddressResponseSchema = z.union([
+  CompleteDeliveryAddressOkSchema.extend({ reprint_notice: ReprintNoticeSchema.optional() })
+    .strict()
+    .readonly(),
+  CompleteDeliveryAddressErrSchema,
+]);
+export type CompleteDeliveryAddressResponse = z.infer<typeof CompleteDeliveryAddressResponseSchema>;

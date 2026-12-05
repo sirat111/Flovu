@@ -1316,6 +1316,39 @@ describe('Grund-Blatt: Ergebnis', () => {
     expect(window.location.search).toBe('');
   });
 
+  it('Bon schon gedruckt: eine eigene Zeile bleibt stehen, bis sie geschlossen wird, auch nach späteren Meldungen', async () => {
+    const STANDING =
+      'Bestellung 0412 storniert. Bon ist schon gedruckt, bitte der Küche Bescheid sagen.';
+    const { api } = makeApi({
+      cancel: [{ status: 'ok', changed: true, printOutcome: 'already_out' }],
+    });
+    renderView(api);
+    const dialog = await openReasonSheet(CANCEL_DELIVERY);
+    pick(dialog, 'Kunde hat abgesagt');
+    fireEvent.click(confirmButton(dialog, CANCEL_DELIVERY));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const line = (await screen.findByText(STANDING)).closest('.note');
+    if (!(line instanceof HTMLElement)) throw new Error('test: no standing line');
+    expect(line.closest('.toast')).toBeNull();
+
+    // Eine spätere Meldung (Abgeholt in der Zeile) ersetzt sie nicht.
+    const [, pickupKind] = KINDS;
+    if (pickupKind === undefined) throw new Error('test setup: kinds');
+    const confirm = await openConfirmFromRow(pickupKind);
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Ja, abgeholt' }));
+    await waitFor(() =>
+      expect(statusTexts().some((t) => t.includes('Bestellung 0413 als abgeholt beendet.'))).toBe(
+        true,
+      ),
+    );
+    expect(line.isConnected).toBe(true);
+
+    fireEvent.click(within(line).getByRole('button', { name: 'Meldung schließen' }));
+
+    expect(screen.queryByText(STANDING)).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Neu laden' }));
+  });
+
   it('meldet ein Ende ohne Übergabe mit dem Grund als Text', async () => {
     const { api } = makeApi();
     renderView(api);

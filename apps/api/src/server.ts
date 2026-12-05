@@ -64,12 +64,18 @@ if (refusal !== undefined) {
 }
 
 // Das eine Modulverzeichnis für Verteiler und Takte; der Abgleich-Takt der Telefon-KI nur mit Verwaltungs-Schlüssel und
-// Rechnernamen, sonst markiert das Modul nur.
-const registry = createModuleRegistry(
-  voiceAdminConfig === undefined
+// Rechnernamen, sonst markiert das Modul nur. Die Module melden über den Meldeweg der App (ADR 0060); den gibt es erst
+// mit der App, gemeldet wird aber erst, wenn die Schleifen nach `ready` laufen.
+const registry = createModuleRegistry({
+  report: {
+    server: (...args) => {
+      app.errorReport.server(...args);
+    },
+  },
+  ...(voiceAdminConfig === undefined
     ? {}
-    : { voice: { sync: { deps: voiceAgentSyncDepsOf(voiceAdminConfig) } } },
-);
+    : { voice: { sync: { deps: voiceAgentSyncDepsOf(voiceAdminConfig) } } }),
+});
 
 const tls =
   config.tls === undefined

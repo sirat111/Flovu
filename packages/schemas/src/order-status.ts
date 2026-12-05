@@ -28,6 +28,11 @@ export const OPEN_STATES: readonly OrderStatus[] = OrderStatusSchema.options.fil
   (status) => !TERMINAL_STATES_WIDE.includes(status),
 );
 
+// Ist die Bestellung in einem Endzustand? Für Code; SQL nimmt die Liste `TERMINAL_STATES`.
+export function isTerminalStatus(status: OrderStatus): boolean {
+  return TERMINAL_STATES_WIDE.includes(status);
+}
+
 // Die Enden mit Übergabe: geliefert oder übergeben/abgeholt (ADR 0033). Ohne Übergabe enden „nicht abgeholt“ und
 // das Storno. Ausdrücklich aufgezählt, damit ein neues Ende nicht stillschweigend als Übergabe zählt.
 export const COMPLETED_STATES: readonly OrderStatus[] = [

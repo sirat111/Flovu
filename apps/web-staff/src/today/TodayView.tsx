@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { normalizeSearchText } from '@fluvo/schemas';
 import type { OrderReprintApi } from '../api/order-reprint';
+import type { OrderChangedBonApi } from '../api/order-changed-bon';
 import type { DayOrdersApi, DaySearchApi, TodaySheetApi } from '../api/orders';
 import type { OrderPrintCopiesApi } from '../api/printing';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
@@ -56,6 +57,8 @@ export interface TodayViewProps {
   readonly sheetApi?: TodaySheetApi | undefined;
   // Nachdruck im Detailblatt; ohne sie zeigt das Blatt keinen Abschnitt „Ausdrucken“.
   readonly reprintApi?: OrderReprintApi | undefined;
+  // Wahl im Pflicht-Hinweis des Blatts protokollieren (ADR 0022 Punkt 9).
+  readonly changedBonApi?: OrderChangedBonApi | undefined;
   // Stand je Bon-Exemplar im Detailblatt; ohne Angabe nennt das Blatt keinen Druckstand.
   readonly printingApi?: OrderPrintCopiesApi | undefined;
   // Druckzustand der Hülle (eine Abfrage für alle Seiten): Hinweis oben; ohne Angabe steht keiner da.
@@ -84,6 +87,7 @@ export function TodayView({
   searchApi,
   sheetApi,
   reprintApi,
+  changedBonApi,
   printingApi,
   printStatus: printView,
   onCoverChange,
@@ -111,7 +115,8 @@ export function TodayView({
   const sheetPrintStatus = knownPrintStatus(printView);
   const changes = useOutageChanges(connection);
   const { state, reload } = useDayOrders(api, reportExpired, now, stampOf(changes));
-  // Zurück online nach einem Ausfall: einmal still neu laden (`connectivity/page-reload`).
+  // Zurück online nach einem Ausfall und nach einer Wahl zum Pflicht-Hinweis: einmal still neu laden
+  // (`connectivity/page-reload`).
   const reloadAfterOutage = useCallback(() => reload(false, true), [reload]);
   const returnPending = useReloadOnReturn(state.stamp, changes, reloadAfterOutage);
   const generation = state.kind === 'ready' ? state.generation : 0;
@@ -284,6 +289,8 @@ export function TodayView({
           reprintKeys={reprintKeys}
           printingApi={printingApi}
           printStatus={sheetPrintStatus}
+          changedBonApi={changedBonApi}
+          onNoticeSettled={reloadAfterOutage}
         />
       ) : null}
       <p className="visually-hidden" role="status">

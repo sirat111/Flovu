@@ -8,7 +8,7 @@ import {
 // Widerruft einen Agenten des Anbieters beim Restaurant, unter dessen Tenant `tx` laeuft (Migration 0050: Widerruf
 // endgueltig, nur nicht widerrufene Agenten des eigenen Tenants). Die Uhr kommt herein. Ein Agent eines anderen
 // Restaurants ist unter diesem Tenant unsichtbar und ergibt `not_found` wie ein unbekannter. In derselben Transaktion
-// geht der Abgleich-Stand des Agenten auf `retired` (Migration 0052): Danach ruht der Abgleich endgueltig.
+// geht der Abgleich-Stand des Agenten auf `retired` (Migration 0053): Danach ruht der Abgleich endgueltig.
 export interface RevokeVoiceAgentInput {
   readonly provider: VoiceProviderName;
   readonly provider_agent_id: string;

@@ -104,7 +104,7 @@ const TABLE_GRANTS: Record<string, Partial<Record<Priv, boolean>>> = {
   // Ergebnis fortgeschrieben (siehe COLUMN_UPDATE); geloescht wird keines von beiden.
   voice_agents: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
   voice_calls: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
-  // Abgleich-Stand (Migration 0052): angelegt, gelesen und nur in seinen veraenderlichen Spalten fortgeschrieben (siehe
+  // Abgleich-Stand (Migration 0053): angelegt, gelesen und nur in seinen veraenderlichen Spalten fortgeschrieben (siehe
   // COLUMN_UPDATE); geloescht wird nie, ein widerrufener Agent bleibt als `retired` stehen.
   voice_agent_syncs: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
 };
@@ -410,10 +410,10 @@ const COLUMN_UPDATE: Record<
     updatable: ['status', 'ended_at'],
     notUpdatable: ['started_at', 'user_id'],
   },
-  // Ein Druckauftrag aendert nur Zustand, Abhol- und Bestaetigungszeit; Ziel, Exemplar, Bon-Art, Fassung, Schluessel und
-  // Ausloeser bleiben, wie er angelegt wurde.
+  // Ein Druckauftrag ändert nur Zustand, Abhol- und Bestätigungszeit und die beim Abholen gedruckte Fassung (Migration
+  // 0052); Ziel, Exemplar, Bon-Art, Fassung beim Anlegen, Schlüssel und Auslöser bleiben, wie er angelegt wurde.
   print_jobs: {
-    updatable: ['status', 'fetched_at', 'confirmed_at'],
+    updatable: ['status', 'fetched_at', 'confirmed_at', 'rendered_revision', 'rendered_event_seq'],
     notUpdatable: [
       'id',
       'tenant_id',
@@ -458,7 +458,7 @@ const COLUMN_UPDATE: Record<
       'lease_token',
       'updated_at',
       // Wann ein aufgegebener Abgleich zuletzt gemeldet wurde und wie oft ein Lauf ohne Buchung ihn zuletzt
-      // zurueckhielt (Migration 0053).
+      // zurueckhielt (Migration 0054).
       'reported_at',
       'hold_count',
     ],

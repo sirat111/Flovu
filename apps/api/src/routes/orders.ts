@@ -16,16 +16,27 @@ import {
   readTodayOrders,
   searchOrderIdsByPhoneSuffix,
 } from '@fluvo/core';
-import { withTenant } from '@fluvo/db';
+import { withTenant, type Tx } from '@fluvo/db';
+import {
+  readCancelPrintOutcome,
+  readCopyPrintStates,
+  readReprintNotice,
+  readReprintStates,
+} from '@fluvo/module-printing';
 import {
   AcknowledgeOrderBodySchema,
   AdvanceOrderBodySchema,
   AmendOrderBodySchema,
+  type AmendOrderInput,
+  type AmendOrderResponse,
   CancelOrderBodySchema,
+  type CancelOrderInput,
+  type CancelOrderResponse,
   ChangeOrderNoteBodySchema,
   type ChangeOrderNoteResult,
   CompleteDeliveryAddressBodySchema,
-  type CompleteDeliveryAddressResult,
+  type CompleteDeliveryAddressInput,
+  type CompleteDeliveryAddressResponse,
   CreateOrderBodySchema,
   DayOrdersResponseSchema,
   DoneOrdersResponseSchema,
@@ -35,11 +46,15 @@ import {
   OrderHistoryResponseSchema,
   OrderIdSchema,
   OrderListViewSchema,
+  type OrderListView,
   OutageOrdersResponseSchema,
   OrderTimeOptionsSchema,
   PhoneSuffixSearchBodySchema,
   PhoneSuffixSearchResponseSchema,
   RescheduleOrderBodySchema,
+  isTerminalStatus,
+  type OrderStatus,
+  type ReprintNotice,
 } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
@@ -101,6 +116,105 @@ interface OrdersQuery {
   readonly Querystring: { readonly view?: string };
 }
 
+// Storno und, bei Erfolg, was mit dem Bon ist — in einer Transaktion: Die Bestellzeile hält der Kern-Befehl, die
+// Aufträge werden nur gelesen (das Abholen sperrt erst den Auftrag, dann die Bestellung).
+async function cancelWithPrintOutcome(
+  tx: Tx,
+  tenantId: string,
+  input: CancelOrderInput,
+  deps: ApiDeps,
+): Promise<CancelOrderResponse> {
+  const cancelled = await cancelOrder(tx, input, deps);
+  if (!cancelled.ok) return cancelled;
+  const printOutcome = await readCancelPrintOutcome(tx, { tenantId, orderId: input.order_id });
+  return { ...cancelled, print_outcome: printOutcome };
+}
+
+// Ändern und, bei Erfolg, wo der Bon jedes Exemplars steht (FA-11) — in einer Transaktion: Die Bestellzeile hält der
+// Kern-Befehl, die Aufträge werden nur gelesen. Auch eine Wiederholung bekommt den Stand, damit die Annahme dasselbe
+// anbietet.
+async function amendWithPrintCopies(
+  tx: Tx,
+  tenantId: string,
+  input: AmendOrderInput,
+  deps: ApiDeps,
+): Promise<AmendOrderResponse> {
+  const amended = await amendOrder(tx, input, deps);
+  if (!amended.ok) return amended;
+  const scope = { tenantId, orderId: input.order_id };
+  const printCopies = await readCopyPrintStates(tx, scope);
+  return { ...amended, print_copies: printCopies, ...(await openNotice(tx, scope)) };
+}
+
+// Nachtrag und, wenn fällig, der Pflicht-Hinweis; er sperrt den Nachtrag nie.
+async function completeAddressWithNotice(
+  tx: Tx,
+  tenantId: string,
+  input: CompleteDeliveryAddressInput,
+  deps: ApiDeps,
+): Promise<CompleteDeliveryAddressResponse> {
+  const completed = await completeDeliveryAddress(tx, input, deps);
+  if (!completed.ok) return completed;
+  return { ...completed, ...(await openNotice(tx, { tenantId, orderId: input.order_id })) };
+}
+
+// Offener Pflicht-Hinweis je Zeile (ADR 0022 Punkt 9), damit die Liste ihn schon zeigt: dieselbe Ableitung wie das
+// Detail, für alle Lieferungen der Seite in einer Abfrage, in derselben Transaktion. Beendete Bestellungen haben nie
+// einen offenen Hinweis; die Liste „erledigt“ bleibt deshalb ohne, und die Tagesliste fragt nur nach offenen.
+async function markReprintNotices<
+  P extends {
+    readonly orders: readonly {
+      readonly id: string;
+      readonly order_type: string;
+      readonly status?: OrderStatus;
+    }[];
+  },
+>(tx: Tx, tenantId: string, page: P): Promise<P> {
+  const deliveries = page.orders
+    .filter((row) => row.order_type === 'delivery')
+    .filter((row) => row.status === undefined || !isTerminalStatus(row.status))
+    .map((row) => row.id);
+  const states = await readReprintStates(tx, { tenantId, orderIds: deliveries });
+  return {
+    ...page,
+    orders: page.orders.map((row) =>
+      (states.get(row.id)?.notice ?? null) === null ? row : { ...row, reprint_notice_open: true },
+    ),
+  };
+}
+
+// Die Seite einer Liste in einer Transaktion; offene und Tagesliste tragen den offenen Pflicht-Hinweis je Zeile.
+async function readListPage(
+  tx: Tx,
+  tenantId: string,
+  view: OrderListView,
+  now: Date,
+  options: { readonly limit: number; readonly onInvalidRow: OnInvalidRow },
+) {
+  const { limit, onInvalidRow } = options;
+  if (view === 'done') return readTodayOrders(tx, 'done', now, limit, { onInvalidRow });
+  if (view === 'open') {
+    return markReprintNotices(
+      tx,
+      tenantId,
+      await readTodayOrders(tx, 'open', now, limit, { onInvalidRow }),
+    );
+  }
+  return markReprintNotices(tx, tenantId, await readDayOrders(tx, now, options));
+}
+
+type OnInvalidRow = (orderId: string, issues: readonly FieldIssue[]) => void;
+
+// Pflicht-Hinweis, solange er offen ist (ADR 0022 Punkt 9). Der Server leitet ihn aus Papier-Grundlage und Ereignissen
+// ab; eine Wiederholung mit demselben Schlüssel bekommt ihn deshalb ebenso, bis die Wahl protokolliert ist.
+async function openNotice(
+  tx: Tx,
+  scope: { readonly tenantId: string; readonly orderId: string },
+): Promise<{ readonly reprint_notice?: ReprintNotice }> {
+  const notice = await readReprintNotice(tx, scope);
+  return notice === null ? {} : { reprint_notice: notice };
+}
+
 export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, opts) => {
   app.addHook('preHandler', app.requireSession);
   // Je App-Instanz: die Uebersicht wird laufend neu geladen; ein dauerhaft kaputter Beleg oder eine
@@ -129,18 +243,9 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
     const onInvalidRow = (orderId: string, issues: readonly FieldIssue[]): void => {
       rowIssues.set(orderId, issues);
     };
-    const page =
-      view.data === 'open'
-        ? await withTenant(auth.tenantId, (tx) =>
-            readTodayOrders(tx, 'open', now, limit, { onInvalidRow }),
-          )
-        : view.data === 'done'
-          ? await withTenant(auth.tenantId, (tx) =>
-              readTodayOrders(tx, 'done', now, limit, { onInvalidRow }),
-            )
-          : await withTenant(auth.tenantId, (tx) =>
-              readDayOrders(tx, now, { limit, onInvalidRow }),
-            );
+    const page = await withTenant(auth.tenantId, (tx) =>
+      readListPage(tx, auth.tenantId, view.data, now, { limit, onInvalidRow }),
+    );
     // Personenfrei: nur Bestell-ID und Problemart (kein Name/keine Adresse) — IDs duerfen geloggt werden.
     for (const item of page.incomplete) {
       if (!firstTime(`${auth.tenantId}:${item.id}:${item.problem}`)) continue;
@@ -219,10 +324,16 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
   );
 
   // Detail einer Bestellung. Fremd/unbekannt/ungueltige ID → identisches 404 (kein Orakel; RLS macht
-  // fremd == unbekannt, der Leser behandelt eine ungueltige UUID ebenso als `not_found`).
+  // fremd == unbekannt, der Leser behandelt eine ungültige UUID ebenso als `not_found`). Ein offener Pflicht-Hinweis
+  // steht mit darin, damit die Annahme ihn nach Neuladen wieder zeigt.
   app.get<OrderParams>('/orders/:id', throttledRead(opts), async (request, reply) => {
     const auth = authOf(request);
-    const result = await withTenant(auth.tenantId, (tx) => readOrderDetail(tx, request.params.id));
+    const result = await withTenant(auth.tenantId, async (tx) => {
+      const read = await readOrderDetail(tx, request.params.id);
+      if (!read.ok) return read;
+      const scope = { tenantId: auth.tenantId, orderId: read.detail.id };
+      return { ...read, detail: { ...read.detail, ...(await openNotice(tx, scope)) } };
+    });
     if (!result.ok) return reply.code(404).send({ error: 'not_found' });
     const checked = OrderDetailSchema.safeParse(result.detail);
     if (!checked.success) {
@@ -374,11 +485,12 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
     if (body === undefined) return reply;
     const orderId = OrderIdSchema.safeParse(request.params.id);
     if (!orderId.success) return reply.code(404).send({ error: 'not_found' });
-    let result: CompleteDeliveryAddressResult;
+    let result: CompleteDeliveryAddressResponse;
     try {
       result = await withTenant(auth.tenantId, (tx) =>
-        completeDeliveryAddress(
+        completeAddressWithNotice(
           tx,
+          auth.tenantId,
           { ...body, order_id: orderId.data, role: auth.role, actor: actorOf(auth) },
           opts.deps,
         ),
@@ -487,22 +599,22 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
     return reply;
   });
 
+  // Bei Erfolg sagt die Antwort, was mit dem Bon ist (ADR 0009: kein Storno-Bon), gelesen in derselben Transaktion
+  // direkt nach dem Storno. Auch eine Wiederholung bekommt ihn, damit die Annahme denselben Satz sagt.
   app.post<OrderParams>('/orders/:id/cancel', async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(CancelOrderBodySchema, request.body, reply);
     if (body === undefined) return reply;
+    const input = { ...body, order_id: request.params.id, role: auth.role, actor: actorOf(auth) };
     const result = await withTenant(auth.tenantId, (tx) =>
-      cancelOrder(
-        tx,
-        { ...body, order_id: request.params.id, role: auth.role, actor: actorOf(auth) },
-        opts.deps,
-      ),
+      cancelWithPrintOutcome(tx, auth.tenantId, input, opts.deps),
     );
     await sendOutcome(reply, result);
     return reply;
   });
 
-  // Ungueltige ID wie fremd/unbekannt: 404, wie bei Notiz und Quittieren.
+  // Ungültige ID wie fremd/unbekannt: 404, wie bei Notiz und Quittieren. Bei Erfolg sagt die Antwort je Exemplar, wo
+  // sein Bon steht.
   app.post<OrderParams>(
     '/orders/:id/amend',
     { preHandler: throttleAmend },
@@ -512,12 +624,9 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
       if (body === undefined) return reply;
       const orderId = OrderIdSchema.safeParse(request.params.id);
       if (!orderId.success) return reply.code(404).send({ error: 'not_found' });
+      const input = { ...body, order_id: orderId.data, role: auth.role, actor: actorOf(auth) };
       const result = await withTenant(auth.tenantId, (tx) =>
-        amendOrder(
-          tx,
-          { ...body, order_id: orderId.data, role: auth.role, actor: actorOf(auth) },
-          opts.deps,
-        ),
+        amendWithPrintCopies(tx, auth.tenantId, input, opts.deps),
       );
       await sendOutcome(reply, result);
       return reply;

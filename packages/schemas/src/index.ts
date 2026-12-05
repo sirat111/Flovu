@@ -573,6 +573,7 @@ export {
   OPEN_STATES,
   TERMINAL_STATES,
   COMPLETED_STATES,
+  isTerminalStatus,
 } from './order-status.js';
 export { OrderTypeSchema, type OrderType, ChannelSchema, type Channel } from './order-type.js';
 export {
@@ -881,6 +882,8 @@ export {
   type CompleteDeliveryAddressError,
   CompleteDeliveryAddressResultSchema,
   type CompleteDeliveryAddressResult,
+  CompleteDeliveryAddressResponseSchema,
+  type CompleteDeliveryAddressResponse,
 } from './complete-delivery-address.js';
 export {
   MAX_CONFIRMED_MINUTES,
@@ -911,6 +914,10 @@ export {
   type CancelOrderError,
   CancelOrderResultSchema,
   type CancelOrderResult,
+  CancelOrderResponseSchema,
+  type CancelOrderResponse,
+  CancelPrintOutcomeSchema,
+  type CancelPrintOutcome,
 } from './cancel-order.js';
 
 // Bestellung aendern und Nachdruck-Entscheidung
@@ -928,6 +935,8 @@ export {
   type AmendOrderWarning,
   AmendOrderResultSchema,
   type AmendOrderResult,
+  AmendOrderResponseSchema,
+  type AmendOrderResponse,
   ComboCarryRejectionSchema,
   type ComboCarryRejection,
 } from './amend-order.js';
@@ -940,6 +949,16 @@ export {
   type ReprintDecisionError,
   ReprintDecisionResultSchema,
   type ReprintDecisionResult,
+  ReprintReasonSchema,
+  type ReprintReason,
+  ReprintCopiesSchema,
+  type ReprintCopies,
+  reprintCopiesOf,
+  ReprintNoticeSchema,
+  type ReprintNotice,
+  NoticeSeqSchema,
+  OrderReprintDecisionPayloadSchema,
+  type OrderReprintDecisionPayload,
 } from './reprint-decision.js';
 // Nachdruck eines Bons je Exemplar (FA-06 4d)
 export {
@@ -952,6 +971,17 @@ export {
   RequestReprintResultSchema,
   type RequestReprintResult,
 } from './request-reprint.js';
+// Geänderter Bon auf Wunsch des Personals (FA-06 4e, FA-11)
+export {
+  RequestChangedBonInputSchema,
+  type RequestChangedBonInput,
+  OrderChangedBonRequestedPayloadSchema,
+  type OrderChangedBonRequestedPayload,
+  RequestChangedBonErrorSchema,
+  type RequestChangedBonError,
+  RequestChangedBonResultSchema,
+  type RequestChangedBonResult,
+} from './request-changed-bon.js';
 
 // Schicht, Kassierung, Abschluss je Mitarbeiter und Tagesabschluss
 export {
@@ -1037,6 +1067,10 @@ export {
   type PrintBonType,
   PrintJobTriggerSchema,
   type PrintJobTrigger,
+  CopyPrintSchema,
+  type CopyPrint,
+  CopyPrintStateSchema,
+  type CopyPrintState,
 } from './print-job.js';
 // Eingaben eines CloudPRNT-Druckers (ADR 0058)
 export {
@@ -1159,6 +1193,10 @@ export {
   type AmendOrderBody,
   RequestReprintBodySchema,
   type RequestReprintBody,
+  RequestChangedBonBodySchema,
+  type RequestChangedBonBody,
+  ReprintDecisionBodySchema,
+  type ReprintDecisionBody,
   RecordCollectionBodySchema,
   type RecordCollectionBody,
   BeginShiftBodySchema,
@@ -1246,6 +1284,23 @@ export {
   RequestReprintResponseSchema,
   type RequestReprintResponse,
 } from './http/request-reprint.js';
+// HTTP-Grenze: Antwort des geänderten Bons (FA-06 4e)
+export {
+  RequestChangedBonRefusalSchema,
+  type RequestChangedBonRefusal,
+  type RequestChangedBonRequested,
+  RequestChangedBonResponseSchema,
+  type RequestChangedBonResponse,
+} from './http/request-changed-bon.js';
+// HTTP-Grenze: Antwort der Wahl aus dem Pflicht-Hinweis (ADR 0022 Punkt 9)
+export {
+  ReprintDecisionRefusalSchema,
+  type ReprintDecisionRefusal,
+  type ReprintDecisionRecorded,
+  type ReprintDecisionNoticeChanged,
+  ReprintDecisionResponseSchema,
+  type ReprintDecisionResponse,
+} from './http/reprint-decision.js';
 // HTTP-Grenze: Druckzustand fuer Annahme und Inhaber
 export {
   PrinterFaultCauseSchema,

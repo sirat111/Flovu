@@ -435,6 +435,85 @@ function detailComboGroups(
   }));
 }
 
+// Positionen und Kombi-Gruppen einer Fassung, wie Detail und Bon sie zeigen: eingefrorene Kopien, Notizen je Fassung.
+// Gemeinsamer Teil von `readOrderDetail` (heutige Fassung) und `readRevisionPositions` (genannte Fassung).
+async function readRevisionContent(
+  tx: Tx,
+  orderId: string,
+  revision: number,
+): Promise<Pick<OrderDetail, 'positions' | 'combo_groups'>> {
+  const itemsRes = await tx.execute<DetailItemRow>(sql`
+    select i.position_no, i.quantity, i.item_number_snapshot, i.item_name_snapshot,
+           i.variant_name_snapshot, i.unit_price_cents, i.line_total_cents, i.choices_snapshot,
+           i.options_snapshot,
+           i.removals_snapshot, i.credit_cents, n.note,
+           i.offer_id, i.offer_name_snapshot, i.list_price_cents, i.combo_group_no
+      from order_items i
+      left join order_item_notes n
+        on n.order_id = i.order_id and n.revision = i.revision and n.position_no = i.position_no
+       and n.tenant_id = i.tenant_id
+     where i.tenant_id = ${TENANT} and i.order_id = ${orderId} and i.revision = ${revision}
+     order by i.position_no
+  `);
+
+  const prices = itemsRes.rows.map((row): FrozenPriceColumns => ({
+    offer_id: row.offer_id,
+    offer_name_snapshot: row.offer_name_snapshot,
+    list_price_cents: row.list_price_cents,
+    unit_price_cents: toCents(row.unit_price_cents),
+    combo_group_no: row.combo_group_no,
+  }));
+  const positions: OrderDetailPosition[] = itemsRes.rows.map((row, index) => ({
+    position_no: Number(row.position_no),
+    quantity: Number(row.quantity),
+    item_number: row.item_number_snapshot,
+    item_name: row.item_name_snapshot,
+    variant_name: row.variant_name_snapshot,
+    unit_price_cents: toCents(row.unit_price_cents),
+    line_total_cents: toCents(row.line_total_cents),
+    choices: parseChoices(row.choices_snapshot),
+    options: parseOptions(row.options_snapshot),
+    removals: parseRemovals(row.removals_snapshot),
+    credit_cents: toCents(row.credit_cents),
+    note: row.note,
+    // Die eingefrorene Kopie, nie das heutige Angebot: Umbenennen oder Entfernen erreicht den Beleg nicht. Eine
+    // Kombi-Zeile hat kein Angebot; ihr Einzelpreis ist der Anteil am Kombipreis.
+    offer: frozenOfferOf(pricesAt(prices, index)),
+  }));
+  const comboGroups = detailComboGroups(
+    await readRevisionComboGroups(tx, orderId, revision),
+    positions,
+    prices,
+  );
+  return { positions, combo_groups: comboGroups };
+}
+
+// Positionen, Kombi-Gruppen und zahlbarer Betrag EINER Fassung (FA-06 4e): Ein geänderter Bon markiert gegen die
+// Fassung, die schon gedruckt ist. Eine ungültige, fremde oder unbekannte Bestellung und eine unbekannte Fassung geben
+// dasselbe `not_found` (kein Orakel).
+export type RevisionPositions = Pick<OrderDetail, 'positions' | 'combo_groups' | 'total_cents'>;
+export type RevisionPositionsResult =
+  | { readonly ok: true; readonly revision: RevisionPositions }
+  | { readonly ok: false; readonly reason: 'not_found' };
+
+export async function readRevisionPositions(
+  tx: Tx,
+  orderId: string,
+  revision: number,
+): Promise<RevisionPositionsResult> {
+  if (!StoredIdSchema.safeParse(orderId).success) return { ok: false, reason: 'not_found' };
+  if (!Number.isInteger(revision) || revision < 1) return { ok: false, reason: 'not_found' };
+  const res = await tx.execute<{ total_cents: number | string }>(sql`
+    select total_cents
+      from order_revisions
+     where tenant_id = ${TENANT} and order_id = ${orderId} and revision = ${revision}
+  `);
+  const row = res.rows[0];
+  if (row === undefined) return { ok: false, reason: 'not_found' };
+  const content = await readRevisionContent(tx, orderId, revision);
+  return { ok: true, revision: { ...content, total_cents: toCents(row.total_cents) } };
+}
+
 export async function readOrderDetail(tx: Tx, orderId: string): Promise<OrderDetailResult> {
   // Eine ungueltige, fremde oder unbekannte ID gibt dasselbe `not_found` (kein Orakel).
   // Eine fehlerhafte ID erreicht die Abfrage nie: Postgres liest den Parameter als uuid und braeche
@@ -478,48 +557,10 @@ export async function readOrderDetail(tx: Tx, orderId: string): Promise<OrderDet
   const customer = detailCustomer(head, address);
 
   const currentRevision = Number(head.current_revision);
-  const itemsRes = await tx.execute<DetailItemRow>(sql`
-    select i.position_no, i.quantity, i.item_number_snapshot, i.item_name_snapshot,
-           i.variant_name_snapshot, i.unit_price_cents, i.line_total_cents, i.choices_snapshot,
-           i.options_snapshot,
-           i.removals_snapshot, i.credit_cents, n.note,
-           i.offer_id, i.offer_name_snapshot, i.list_price_cents, i.combo_group_no
-      from order_items i
-      left join order_item_notes n
-        on n.order_id = i.order_id and n.revision = i.revision and n.position_no = i.position_no
-       and n.tenant_id = i.tenant_id
-     where i.tenant_id = ${TENANT} and i.order_id = ${orderId} and i.revision = ${currentRevision}
-     order by i.position_no
-  `);
-
-  const prices = itemsRes.rows.map((row): FrozenPriceColumns => ({
-    offer_id: row.offer_id,
-    offer_name_snapshot: row.offer_name_snapshot,
-    list_price_cents: row.list_price_cents,
-    unit_price_cents: toCents(row.unit_price_cents),
-    combo_group_no: row.combo_group_no,
-  }));
-  const positions: OrderDetailPosition[] = itemsRes.rows.map((row, index) => ({
-    position_no: Number(row.position_no),
-    quantity: Number(row.quantity),
-    item_number: row.item_number_snapshot,
-    item_name: row.item_name_snapshot,
-    variant_name: row.variant_name_snapshot,
-    unit_price_cents: toCents(row.unit_price_cents),
-    line_total_cents: toCents(row.line_total_cents),
-    choices: parseChoices(row.choices_snapshot),
-    options: parseOptions(row.options_snapshot),
-    removals: parseRemovals(row.removals_snapshot),
-    credit_cents: toCents(row.credit_cents),
-    note: row.note,
-    // Die eingefrorene Kopie, nie das heutige Angebot: Umbenennen oder Entfernen erreicht den Beleg nicht. Eine
-    // Kombi-Zeile hat kein Angebot; ihr Einzelpreis ist der Anteil am Kombipreis.
-    offer: frozenOfferOf(pricesAt(prices, index)),
-  }));
-  const comboGroups = detailComboGroups(
-    await readRevisionComboGroups(tx, orderId, currentRevision),
-    positions,
-    prices,
+  const { positions, combo_groups: comboGroups } = await readRevisionContent(
+    tx,
+    orderId,
+    currentRevision,
   );
 
   const detail: OrderDetail = {

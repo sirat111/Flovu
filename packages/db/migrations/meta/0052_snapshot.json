@@ -1,5 +1,5 @@
 {
-  "id": "e6c60dd2-aa0c-4bc6-b18e-67cd28c04486",
+  "id": "3c978793-ecaa-4620-9834-5fdda9182a24",
   "prevId": "dd63dded-fcd7-40e9-a279-164c676e4f19",
   "version": "7",
   "dialect": "postgresql",
@@ -5711,6 +5711,18 @@
           "primaryKey": false,
           "notNull": true
         },
+        "rendered_revision": {
+          "name": "rendered_revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rendered_event_seq": {
+          "name": "rendered_event_seq",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
         "idempotency_key": {
           "name": "idempotency_key",
           "type": "text",
@@ -5878,6 +5890,23 @@
             "tenant_id",
             "order_id",
             "revision"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "order_id",
+            "revision"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "print_jobs_tenant_order_rendered_revision_fk": {
+          "name": "print_jobs_tenant_order_rendered_revision_fk",
+          "tableFrom": "print_jobs",
+          "tableTo": "order_revisions",
+          "columnsFrom": [
+            "tenant_id",
+            "order_id",
+            "rendered_revision"
           ],
           "columnsTo": [
             "tenant_id",
@@ -6506,271 +6535,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.voice_agent_syncs": {
-      "name": "voice_agent_syncs",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "voice_agent_id": {
-          "name": "voice_agent_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "provider_flow_id": {
-          "name": "provider_flow_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "draft_version": {
-          "name": "draft_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "template_version": {
-          "name": "template_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "desired_fingerprint": {
-          "name": "desired_fingerprint",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "synced_fingerprint": {
-          "name": "synced_fingerprint",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "published_version": {
-          "name": "published_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "published_fingerprint": {
-          "name": "published_fingerprint",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "published_template_version": {
-          "name": "published_template_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "published_frame_fingerprint": {
-          "name": "published_frame_fingerprint",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "published_at": {
-          "name": "published_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'pending'"
-        },
-        "change_seq": {
-          "name": "change_seq",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "changed_at": {
-          "name": "changed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "pending_since": {
-          "name": "pending_since",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "checked_at": {
-          "name": "checked_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "synced_at": {
-          "name": "synced_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "attempts": {
-          "name": "attempts",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "last_error_code": {
-          "name": "last_error_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "next_attempt_at": {
-          "name": "next_attempt_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "lease_until": {
-          "name": "lease_until",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "lease_token": {
-          "name": "lease_token",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "voice_agent_syncs_tenant_id_tenants_id_fk": {
-          "name": "voice_agent_syncs_tenant_id_tenants_id_fk",
-          "tableFrom": "voice_agent_syncs",
-          "tableTo": "tenants",
-          "columnsFrom": [
-            "tenant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "voice_agent_syncs_tenant_agent_fk": {
-          "name": "voice_agent_syncs_tenant_agent_fk",
-          "tableFrom": "voice_agent_syncs",
-          "tableTo": "voice_agents",
-          "columnsFrom": [
-            "tenant_id",
-            "voice_agent_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "voice_agent_syncs_tenant_id_id_uq": {
-          "name": "voice_agent_syncs_tenant_id_id_uq",
-          "nullsNotDistinct": false,
-          "columns": [
-            "tenant_id",
-            "id"
-          ]
-        },
-        "voice_agent_syncs_tenant_voice_agent_uq": {
-          "name": "voice_agent_syncs_tenant_voice_agent_uq",
-          "nullsNotDistinct": false,
-          "columns": [
-            "tenant_id",
-            "voice_agent_id"
-          ]
-        },
-        "voice_agent_syncs_provider_flow_id_uq": {
-          "name": "voice_agent_syncs_provider_flow_id_uq",
-          "nullsNotDistinct": false,
-          "columns": [
-            "provider_flow_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "voice_agent_syncs_provider_flow_id_ck": {
-          "name": "voice_agent_syncs_provider_flow_id_ck",
-          "value": "provider_flow_id ~ '^[A-Za-z0-9_-]{1,128}$'"
-        },
-        "voice_agent_syncs_status_ck": {
-          "name": "voice_agent_syncs_status_ck",
-          "value": "status in ('pending', 'synced', 'failed', 'retired')"
-        },
-        "voice_agent_syncs_versions_ck": {
-          "name": "voice_agent_syncs_versions_ck",
-          "value": "draft_version >= 0 and template_version >= 1 and (published_version is null or published_version >= 0) and (published_template_version is null or published_template_version >= 1)"
-        },
-        "voice_agent_syncs_fingerprints_ck": {
-          "name": "voice_agent_syncs_fingerprints_ck",
-          "value": "desired_fingerprint ~ '^[0-9a-f]{64}$' and (synced_fingerprint is null or synced_fingerprint ~ '^[0-9a-f]{64}$') and (published_fingerprint is null or published_fingerprint ~ '^[0-9a-f]{64}$') and (published_frame_fingerprint is null or published_frame_fingerprint ~ '^[0-9a-f]{64}$')"
-        },
-        "voice_agent_syncs_published_ck": {
-          "name": "voice_agent_syncs_published_ck",
-          "value": "(published_version is null) = (published_fingerprint is null) and (published_version is null) = (published_frame_fingerprint is null) and (published_version is null) = (published_template_version is null) and (published_version is null) = (published_at is null)"
-        },
-        "voice_agent_syncs_counts_ck": {
-          "name": "voice_agent_syncs_counts_ck",
-          "value": "attempts >= 0 and change_seq >= 0"
-        },
-        "voice_agent_syncs_last_error_code_ck": {
-          "name": "voice_agent_syncs_last_error_code_ck",
-          "value": "last_error_code in ('unauthorized', 'not_found', 'rate_limited', 'invalid_request', 'server_error', 'timeout', 'network', 'unexpected_response', 'setup_rejected', 'verify_mismatch', 'live_flow_shared')"
-        },
-        "voice_agent_syncs_lease_ck": {
-          "name": "voice_agent_syncs_lease_ck",
-          "value": "(lease_until is null) = (lease_token is null)"
-        },
-        "voice_agent_syncs_retired_lease_ck": {
-          "name": "voice_agent_syncs_retired_lease_ck",
-          "value": "status <> 'retired' or lease_token is null"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.voice_agents": {
       "name": "voice_agents",
       "schema": "",
@@ -6800,13 +6564,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "role": {
-          "name": "role",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'order'"
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -6821,30 +6578,7 @@
           "notNull": false
         }
       },
-      "indexes": {
-        "voice_agents_tenant_role_active_uq": {
-          "name": "voice_agents_tenant_role_active_uq",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "role",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "revoked_at is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
         "voice_agents_tenant_id_tenants_id_fk": {
           "name": "voice_agents_tenant_id_tenants_id_fk",
@@ -6888,10 +6622,6 @@
         "voice_agents_provider_agent_id_ck": {
           "name": "voice_agents_provider_agent_id_ck",
           "value": "provider_agent_id ~ '^[A-Za-z0-9_-]{1,128}$'"
-        },
-        "voice_agents_role_ck": {
-          "name": "voice_agents_role_ck",
-          "value": "role in ('order')"
         }
       },
       "isRLSEnabled": false

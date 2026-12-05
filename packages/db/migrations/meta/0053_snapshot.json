@@ -1,6 +1,6 @@
 {
-  "id": "afee79c5-bce6-4829-9953-1194dbe376de",
-  "prevId": "e6c60dd2-aa0c-4bc6-b18e-67cd28c04486",
+  "id": "e6c60dd2-aa0c-4bc6-b18e-67cd28c04486",
+  "prevId": "3c978793-ecaa-4620-9834-5fdda9182a24",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -5711,6 +5711,18 @@
           "primaryKey": false,
           "notNull": true
         },
+        "rendered_revision": {
+          "name": "rendered_revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rendered_event_seq": {
+          "name": "rendered_event_seq",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
         "idempotency_key": {
           "name": "idempotency_key",
           "type": "text",
@@ -5878,6 +5890,23 @@
             "tenant_id",
             "order_id",
             "revision"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "order_id",
+            "revision"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "print_jobs_tenant_order_rendered_revision_fk": {
+          "name": "print_jobs_tenant_order_rendered_revision_fk",
+          "tableFrom": "print_jobs",
+          "tableTo": "order_revisions",
+          "columnsFrom": [
+            "tenant_id",
+            "order_id",
+            "rendered_revision"
           ],
           "columnsTo": [
             "tenant_id",
@@ -6658,19 +6687,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "reported_at": {
-          "name": "reported_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "hold_count": {
-          "name": "hold_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -6767,11 +6783,11 @@
         },
         "voice_agent_syncs_counts_ck": {
           "name": "voice_agent_syncs_counts_ck",
-          "value": "attempts >= 0 and change_seq >= 0 and hold_count >= 0"
+          "value": "attempts >= 0 and change_seq >= 0"
         },
         "voice_agent_syncs_last_error_code_ck": {
           "name": "voice_agent_syncs_last_error_code_ck",
-          "value": "last_error_code in ('unauthorized', 'not_found', 'rate_limited', 'invalid_request', 'server_error', 'timeout', 'network', 'unexpected_response', 'setup_rejected', 'verify_mismatch', 'live_flow_shared', 'spec_invalid', 'no_agent', 'not_managed')"
+          "value": "last_error_code in ('unauthorized', 'not_found', 'rate_limited', 'invalid_request', 'server_error', 'timeout', 'network', 'unexpected_response', 'setup_rejected', 'verify_mismatch', 'live_flow_shared')"
         },
         "voice_agent_syncs_lease_ck": {
           "name": "voice_agent_syncs_lease_ck",

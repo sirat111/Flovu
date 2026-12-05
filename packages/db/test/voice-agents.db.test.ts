@@ -172,7 +172,7 @@ describe('voice_agents lookup mode (RLS, fluvo_app)', () => {
     expect(res.rows.map((row) => row.cmd).sort()).toEqual(['INSERT', 'SELECT', 'UPDATE']);
   });
 
-  // Je Restaurant und Rolle ist hoechstens ein Agent aktiv (Migration 0052): Tests mit einem weiteren aktiven Agenten
+  // Je Restaurant und Rolle ist hoechstens ein Agent aktiv (Migration 0053): Tests mit einem weiteren aktiven Agenten
   // bekommen ein eigenes Restaurant.
   const freshTenant = async (label: string): Promise<string> =>
     (await seedTenant(migrator, { name: `Test-Pizzeria Lookup ${label} (erfunden)` })).id;

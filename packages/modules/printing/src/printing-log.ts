@@ -9,6 +9,8 @@ import type { PrintCopyLabel } from '@fluvo/schemas';
 //  - no_printer: das Restaurant hat keinen aktiven Drucker.
 //  - order_cancelled: die Bestellung wurde nach dem Wunsch storniert; ein Storno bekommt keinen Bon (ADR 0009).
 export type ReprintSkipReason = 'open_copy_job' | 'no_printer' | 'order_cancelled';
+// Ein geänderter Bon entfällt zusätzlich für eine übergebene oder zugestellte Bestellung (nur offene, FA-11).
+export type ChangedBonSkipReason = ReprintSkipReason | 'order_ended';
 
 export interface ReprintSkippedLogEntry {
   readonly level: 'warn';
@@ -27,6 +29,31 @@ export function warnReprintSkipped(
   const entry: ReprintSkippedLogEntry = {
     level: 'warn',
     event: 'print_reprint_skipped',
+    reason,
+    tenant_id: ids.tenant_id,
+    order_id: ids.order_id,
+    event_id: ids.event_id,
+    copy_label: ids.copy_label,
+  };
+  process.stderr.write(`${JSON.stringify(entry)}\n`);
+}
+
+// Ein geänderter Bon, der für ein Exemplar entfiel (FA-06 4e), aus denselben Gründen wie ein Nachdruck.
+export interface ChangedBonSkippedLogEntry extends Omit<
+  ReprintSkippedLogEntry,
+  'event' | 'reason'
+> {
+  readonly event: 'print_changed_bon_skipped';
+  readonly reason: ChangedBonSkipReason;
+}
+
+export function warnChangedBonSkipped(
+  reason: ChangedBonSkipReason,
+  ids: Pick<ChangedBonSkippedLogEntry, 'tenant_id' | 'order_id' | 'event_id' | 'copy_label'>,
+): void {
+  const entry: ChangedBonSkippedLogEntry = {
+    level: 'warn',
+    event: 'print_changed_bon_skipped',
     reason,
     tenant_id: ids.tenant_id,
     order_id: ids.order_id,

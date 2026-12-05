@@ -10,6 +10,7 @@ import {
 } from '../orders/format';
 import { needsAcknowledgement } from '../orders/needs-ack';
 import { REASON_LABEL } from '../orders/reason-labels';
+import { REPRINT_NOTICE_MARK, ReprintNoticeMark } from '../orders/ReprintNoticeMark';
 import { ENDED_WITHOUT_HANDOVER_LABEL, STATUS_LABEL } from '../orders/status-labels';
 import { countWords } from './count-words';
 import { ManualTotalMark } from '../orders/ManualTotalMark';
@@ -97,6 +98,8 @@ function earlierDayMark(orderDay: string, businessDate: string): string | null {
   return orderDay === previousDay(businessDate) ? 'Vortag' : formatBusinessDay(orderDay);
 }
 
+// Das Zeichen bleibt in der Zelle hörbar: Eine Datentabelle liest man Zelle für Zelle, nicht nur über den Namen der
+// Zeile.
 function Customer({
   order,
   timezone,
@@ -114,6 +117,7 @@ function Customer({
         <span className="who__sub">{formatListAddress(order.delivery_address)}</span>
       ) : null}
       <AddressMark pending={order.delivery_address_pending} address={order.delivery_address} />
+      {order.reprint_notice_open === true ? <ReprintNoticeMark block named={false} /> : null}
       {/* Schmal fallen Eingang und Art als Spalten weg und stehen hier. */}
       <span className="who__sub who__sub--small">
         {`${ORDER_TYPE_LABEL[order.order_type]}${CHANNEL_MARK[order.channel]} · ${time}`}
@@ -144,7 +148,7 @@ function Row({
             type="button"
             className="btn day__open"
             aria-haspopup="dialog"
-            aria-label={`Bestellung ${order.order_number} öffnen`}
+            aria-label={`Bestellung ${order.order_number} öffnen${order.reprint_notice_open === true ? `, ${REPRINT_NOTICE_MARK}` : ''}`}
             data-open-id={order.id}
           >
             <span className="day__no">{order.order_number}</span>

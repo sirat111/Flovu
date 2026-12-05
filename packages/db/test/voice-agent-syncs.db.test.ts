@@ -11,7 +11,7 @@ import {
   seedVoiceAgentSync,
 } from './helpers/seed-voice.js';
 
-// Rolle eines Agenten und Abgleich-Stand mit dem Anbieter (Migration 0052), als `fluvo_app` gegen echtes PostgreSQL:
+// Rolle eines Agenten und Abgleich-Stand mit dem Anbieter (Migration 0053), als `fluvo_app` gegen echtes PostgreSQL:
 //  - `voice_agents.role`: heute nur `order`, hoechstens ein aktiver Agent je Restaurant und Rolle.
 //  - `voice_agent_syncs`: ein Stand je Agent, zusammengesetzter Fremdschluessel auf den Agenten desselben Restaurants,
 //    ein Ablauf beim Anbieter gehoert genau einem Stand, nur bekannte Status und Fehlercodes, Sperre nur vollstaendig
@@ -475,7 +475,7 @@ describe('voice_agent_syncs: two restaurants, writes and finality (fluvo_app)', 
     expect(await statusOf(t, id)).toBe('retired');
   });
 
-  // Die Lesefreigabe des Takts (Migration 0053) ist eine eigene Policy nur fuer SELECT; Anlegen und Aendern kennen den
+  // Die Lesefreigabe des Takts (Migration 0054) ist eine eigene Policy nur fuer SELECT; Anlegen und Aendern kennen den
   // Scan nicht und bleiben an den Tenant gebunden.
   it('has one policy each for SELECT, INSERT and UPDATE bound to the tenant, and the scan only for SELECT', async () => {
     const res = await migrator.query<{ policyname: string; cmd: string; uses_scan: boolean }>(

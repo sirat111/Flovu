@@ -293,6 +293,18 @@ async function fetchJob(ctx: Context, request: FastifyRequest, reply: FastifyRep
   const result = await withTenant(printer.tenant_id, (tx) =>
     fetchNextPrintJob(tx, printer, ctx.provider, now),
   );
+  // Zurückgezogen: storniert oder nach einem Artwechsel nicht mehr passend. Nichts ist kaputt, deshalb keine Meldung.
+  for (const withdrawn of result.withdrawn) {
+    request.log.info(
+      {
+        event: 'cloudprnt.job_withdrawn',
+        job_id: withdrawn.jobId,
+        order_id: withdrawn.orderId,
+        ...printerIds(printer),
+      },
+      'cloudprnt: print job no longer wanted, withdrawn',
+    );
+  }
   if (result.kind === 'job') {
     if (result.refetched) {
       request.log.warn(

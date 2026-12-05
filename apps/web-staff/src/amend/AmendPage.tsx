@@ -16,25 +16,32 @@ import {
 import {
   type AmendOrderBody,
   type Cents,
+  type CopyPrintState,
   type DeliveryPlace,
   type OrderDetail,
   type OrderingMenuItem,
   type OrderingMenuVariant,
   type OrderPreviewResponse,
   type OrderType,
+  type PrintCopyLabel,
   type PrinterState,
+  type ReprintCopies,
+  type ReprintDecision,
+  type ReprintNotice,
   type StreetSuggestion,
 } from '@fluvo/schemas';
 import type { NewOrderApi } from '../api/new-order';
+import type { OrderChangedBonApi } from '../api/order-changed-bon';
 import type { AmendOrderOutcome, GetOrderDetailResult } from '../api/orders';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
 import { BackIcon, BrandButton, NoteIcon, OfflineIcon, PenIcon, TickIcon } from '../icons';
 import { BlockedSaidRegion } from '../orders/BlockedSaidRegion';
 import { KEY_REUSED_TEXT, type BlockedSaid } from '../orders/end-actions';
-import { ORDER_TYPE_LABEL, formatCents } from '../orders/format';
+import { ORDER_TYPE_LABEL, formatAddressLine, formatCents } from '../orders/format';
 import { ConfirmSheet } from '../new-order/ConfirmSheet';
 import { DeliveryAddressSection } from '../new-order/DeliveryFields';
 import { PLACE_REJECTION_TEXT, placeSentence } from '../new-order/delivery-format';
+import { COPY_NAME } from '../printing/print-status-texts';
 import { MenuPanel, UNAVAILABLE_TEXT, itemLabel } from '../new-order/MenuPanel';
 import {
   LIMIT_TEXT,
@@ -73,7 +80,7 @@ import { changedLineId } from '../new-order/reveal-line';
 import { useMenuSearch } from '../new-order/use-menu-search';
 import { previewRejectionOf } from '../new-order/use-order-preview';
 import { usePositionSheet } from '../new-order/use-position-sheet';
-import { useSheetHistory } from '../new-order/use-sheet-history';
+import { signalHeldBack, useSheetHistory } from '../new-order/use-sheet-history';
 import { firstSumSaid, nextAmendSumSaid } from './amend-sum-said';
 import {
   REVISION_CHANGED_TEXT,
@@ -88,11 +95,21 @@ import {
   settleCarriedCombos,
   withDraft,
   type AmendRejection,
+  type AmendSubmission,
   type AmendTicket,
   type GoneLine,
 } from './amend-ticket';
 import { AmendItemsPanel } from './AmendItemsPanel';
 import { AmendTicketHead } from './AmendTicketHead';
+import { ChangedBonOffer, WAITING_TEXT } from './ChangedBonOffer';
+import {
+  NOTICE_UNRECORDABLE_TEXT,
+  ORDER_GONE_TEXT,
+  ReprintNoticeDialog,
+  reprintDoneText,
+  type ReprintClosedInfo,
+  type ReprintClosing,
+} from './ReprintNoticeDialog';
 import { useAmendCombos } from './use-amend-combos';
 import { useAmendFocus, type FocusTarget } from './use-amend-focus';
 import { useAmendPreview } from './use-amend-preview';
@@ -220,13 +237,17 @@ export interface AmendPageProps {
   // `null`: Es ging nichts hinaus (ein Befehl läuft, die Verbindung fehlt).
   readonly onSend: (body: AmendOrderBody) => Promise<AmendOrderOutcome | null>;
   readonly onLeave: () => void;
-  readonly onDone: () => void;
+  // `closing`: Blieb der Pflicht-Hinweis der Änderung ohne sicheres Protokoll (`null`, `unconfirmed`), weiß das die
+  // Übersicht und lässt die Aufforderung stehen, bis sie das Detail neu gelesen hat.
+  readonly onDone: (closing?: ReprintClosing) => void;
   // Tipp aufs Logo: zur Bereichswahl (ADR 0050), nach derselben Regel wie jedes andere Verlassen.
   readonly onShowAreaChoice: () => void;
   readonly previewDelayMs?: number;
   readonly searchDelayMs?: number;
   // Druckerzustand der Seite für den Satz zum Zettel nach dem Speichern; ohne Angabe unbekannt.
   readonly printer?: PrinterState | null | undefined;
+  // Geänderten Bon anfordern (FA-06 4e); ohne Angabe bietet die Ansicht ihn nicht an.
+  readonly changedBon?: OrderChangedBonApi | undefined;
 }
 
 export function AmendPage(props: AmendPageProps) {
@@ -284,10 +305,15 @@ export function AmendPage(props: AmendPageProps) {
     // Erst nach diesem Zeichnen: Der Eintrag entsteht, wenn der Hook `armed` einmal als `false` gesehen hat.
     if (!armed) queueMicrotask(() => setArmed(true));
   }, [armed]);
-  useSheetHistory(armed, () => {
-    setArmed(false);
-    backRef.current();
-  });
+  // Steht der Pflicht-Hinweis, bleibt die Ansicht: Der Eintrag kommt im selben Zug wieder, auch bei schnellem Doppel-Zurück.
+  useSheetHistory(
+    armed,
+    () => {
+      setArmed(false);
+      backRef.current();
+    },
+    () => backRef.current === holdBack,
+  );
 
   return (
     // Dieselbe Klasse wie die Hülle auf „Neue Bestellung“: Im Querformat gelten so genau dieselben Regeln für feste Höhe
@@ -369,6 +395,41 @@ function ConnectionNote({ connection }: { readonly connection: ConnectionStatus 
 
 type Sheet = 'discard' | { readonly pieces: PieceGroup };
 
+// Kopf, Zurück und Logo der Ansicht: Ein Blatt oder ein offener Pflicht-Hinweis verdeckt den Kopf. Solange der Hinweis
+// steht, schließen Zurück und Logo nichts; die Zurück-Geste legt ihren Eintrag neu an (`useSheetHistory`).
+function useEditorNavigation({
+  sheetOpen,
+  noticeOpen,
+  backRef,
+  logoRef,
+  onCoverChange,
+  onBack,
+  onLogo,
+}: {
+  readonly sheetOpen: boolean;
+  readonly noticeOpen: boolean;
+  readonly backRef: RefObject<() => void>;
+  readonly logoRef: RefObject<() => void>;
+  readonly onCoverChange: (covered: boolean) => void;
+  readonly onBack: () => void;
+  readonly onLogo: () => void;
+}): void {
+  const covering = sheetOpen || noticeOpen;
+  useEffect(() => {
+    onCoverChange(covering);
+    return () => onCoverChange(false);
+  }, [covering, onCoverChange]);
+  useLayoutEffect(() => {
+    backRef.current = noticeOpen ? holdBack : onBack;
+    logoRef.current = noticeOpen ? holdBack : onLogo;
+  });
+}
+
+// Zurück und Logo, solange der Pflicht-Hinweis steht: schließen nichts, der Hinweis sagt, dass erst gewählt wird.
+function holdBack(): void {
+  signalHeldBack();
+}
+
 const STALE_DETAIL_TEXT =
   'Nicht gespeichert: Auf einem anderen Gerät wurde gespeichert. Dein Zettel bleibt stehen, „Aktuellen Stand laden“ ersetzt ihn; deine Änderung geht dann verloren.';
 
@@ -385,6 +446,7 @@ function AmendEditor({
   previewDelayMs,
   searchDelayMs,
   printer,
+  changedBon,
   initial,
   menuState,
   places,
@@ -431,10 +493,6 @@ function AmendEditor({
   const [notice, setNotice] = useState<string | null>(null);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const sheetOpen = sheet !== null;
-  useEffect(() => {
-    onCoverChange(sheetOpen);
-    return () => onCoverChange(false);
-  }, [sheetOpen, onCoverChange]);
   const [query, setQuery] = useState('');
   const [chosenCategoryId, setChosenCategoryId] = useState<string | null>(null);
   const [blockedItemId, setBlockedItemId] = useState<string | null>(null);
@@ -698,6 +756,7 @@ function AmendEditor({
   const sending = submission.kind === 'sending';
   const step: DraftStep = hasAddressStep(ticket) ? draft.step : 'items';
   const rejection = submission.kind === 'editing' ? submission.rejection : null;
+  const savedNotice = useSavedNotice(submission, changedBon, onDone);
 
   const { loadCurrent, onSave, retry, askDiscard, askLeave, discardToChoiceRef } = useAmendSubmit({
     api,
@@ -720,20 +779,26 @@ function AmendEditor({
     onSessionExpired,
     onSend,
     onLeave,
-    onDone,
+    onDone: savedNotice.done,
     onShowAreaChoice,
   });
+  const { noticeOpen } = savedNotice;
 
   const closeSheetByBack = () => {
     if (sheetGroup !== null) positionSheet.onDone();
     else setSheet(null);
   };
-  useLayoutEffect(() => {
-    backRef.current = () => {
+  useEditorNavigation({
+    sheetOpen,
+    noticeOpen,
+    backRef,
+    logoRef,
+    onCoverChange,
+    onBack: () => {
       if (sheet !== null) closeSheetByBack();
       else askLeave(false);
-    };
-    logoRef.current = () => askLeave(true);
+    },
+    onLogo: () => askLeave(true),
   });
 
   if (submission.kind === 'saved') {
@@ -746,6 +811,11 @@ function AmendEditor({
         onSessionExpired={onSessionExpired}
         onDone={onDone}
         printer={printer}
+        revision={submission.revision}
+        printCopies={submission.printCopies}
+        reprintNotice={submission.reprintNotice}
+        changedBon={changedBon}
+        onNoticeEnded={savedNotice.onEnded}
       />
     );
   }
@@ -1150,8 +1220,184 @@ function kitchenNoteSentence(printer: PrinterState | null | undefined): string {
   return `Der geänderte Bon wird nicht von selbst gedruckt: ${BY_HAND}`;
 }
 
+// Was nach dem Speichern zum Bon dasteht (FA-11): Liegt ein Exemplar schon in der Küche, wird der geänderte Bon
+// angeboten; wartet der Bon noch, druckt er ohnehin die neue Fassung; ist er gescheitert, bevor er je abgeholt wurde,
+// steht das da. Sonst, oder ohne Stand vom Server, bleibt der Satz zum Zettel nach dem Druckerzustand.
+type BonView = 'offer' | 'waiting' | 'failed' | 'sentence';
+
+function bonViewOf(
+  printCopies: readonly CopyPrintState[] | undefined,
+  changedBon: OrderChangedBonApi | undefined,
+): BonView {
+  if (printCopies === undefined) return 'sentence';
+  if (printCopies.some((copy) => copy.print === 'out')) {
+    return changedBon === undefined ? 'sentence' : 'offer';
+  }
+  // Ein gescheitertes Exemplar braucht einen Menschen; es geht einem wartenden vor.
+  if (printCopies.some((copy) => copy.print === 'failed')) return 'failed';
+  return printCopies.some((copy) => copy.print === 'pending') ? 'waiting' : 'sentence';
+}
+
+const FAILED_TAIL =
+  'nicht gedruckt — erneut drucken unter „Heute“, Detailblatt der Bestellung, Abschnitt „Ausdrucken“.';
+const FAILED_TEXT = `Bon ${FAILED_TAIL}`;
+
+// Liegt ein Exemplar draußen und ist ein anderes gescheitert, steht das Angebot da; das gescheiterte wird dazu genannt.
+function failedBesideOffer(
+  bonView: BonView,
+  printCopies: readonly CopyPrintState[] | undefined,
+): PrintCopyLabel | null {
+  if (bonView !== 'offer') return null;
+  return printCopies?.find((copy) => copy.print === 'failed')?.copy_label ?? null;
+}
+
+// Stand des Pflicht-Hinweises (ADR 0022 Punkt 9): offen, wie er endete, nicht protokollierbar oder gar nicht fällig.
+// `unconfirmed_print`: unklar, ob „Drucken“ ankam — der geänderte Bon druckt dann vielleicht schon.
+type NoticeState =
+  | 'open'
+  | Exclude<ReprintClosing, null>
+  | 'unconfirmed_print'
+  | 'not_recorded'
+  | 'unrecordable'
+  // Beim Neulesen war die Bestellung nicht mehr zu finden.
+  | 'gone'
+  | 'none';
+
+function initialNotice(
+  reprintNotice: ReprintNotice | undefined,
+  changedBon: OrderChangedBonApi | undefined,
+): NoticeState {
+  if (reprintNotice === undefined) return 'none';
+  return changedBon === undefined ? 'unrecordable' : 'open';
+}
+
+// Was die Übersicht nach dem Verlassen wissen muss: Blieb die Wahl ohne sicheres Protokoll, lässt sie die Aufforderung
+// stehen, bis sie das Detail neu gelesen hat.
+function overviewClosing(notice: NoticeState | null): ReprintClosing | undefined {
+  if (notice === 'unconfirmed' || notice === 'unconfirmed_print') return 'unconfirmed';
+  return notice === 'not_recorded' ? null : undefined;
+}
+
+// Wie der Pflicht-Hinweis nach dem Speichern endete; solange er steht, verdeckt er den Kopf wie ein Blatt. Offen ist
+// er ab dem Zeichnen, in dem die Antwort des Servers ihn bringt — nicht erst, wenn die Ansicht danach meldet. Wer die
+// Ansicht danach verlässt, sagt der Übersicht, ob die Wahl ohne sicheres Protokoll blieb.
+function useSavedNotice(
+  submission: AmendSubmission,
+  changedBon: OrderChangedBonApi | undefined,
+  onDone: (closing?: ReprintClosing) => void,
+) {
+  const [ended, setEnded] = useState<NoticeState | null>(null);
+  const noticeOpen =
+    submission.kind === 'saved' &&
+    initialNotice(submission.reprintNotice, changedBon) === 'open' &&
+    ended === null;
+  return { noticeOpen, onEnded: setEnded, done: () => onDone(overviewClosing(ended)) };
+}
+
+// Straße, Hausnummer und Ortsteil, wie gespeichert; die alte Adresse hält der Server nicht.
+function storedAddressOf(read: GetOrderDetailResult | null): string | null {
+  return read?.status === 'ok' ? formatAddressLine(read.order.customer?.address ?? null) : null;
+}
+
+// Was über dem Bon-Bereich zum Hinweis steht, sichtbar mit denselben Worten wie angesagt.
+function NoticeOutcome({ notice, id }: { readonly notice: NoticeState; readonly id: string }) {
+  if (notice === 'driver_informed' || notice === 'nothing_to_decide') {
+    return <p>{reprintDoneText(notice)}</p>;
+  }
+  if (notice === 'not_recorded') return <p className="warn-note">{reprintDoneText(null)}</p>;
+  if (notice === 'unconfirmed' || notice === 'unconfirmed_print') {
+    return (
+      <p className="warn-note" id={id}>
+        {reprintDoneText('unconfirmed')}
+      </p>
+    );
+  }
+  if (notice === 'unrecordable') return <p className="warn-note">{NOTICE_UNRECORDABLE_TEXT}</p>;
+  if (notice === 'gone') return <p id={id}>{ORDER_GONE_TEXT}</p>;
+  return null;
+}
+
+// Was nach dem Speichern zum Bon dasteht, ohne Pflicht-Hinweis oder nach dessen Wahl.
+function BonArea({
+  bonView,
+  failedCopy,
+  changedBon,
+  order,
+  revision,
+  orderType,
+  printer,
+  onDone,
+  onSessionExpired,
+}: {
+  readonly bonView: BonView;
+  readonly failedCopy: PrintCopyLabel | null;
+  readonly changedBon: OrderChangedBonApi | undefined;
+  readonly order: OrderDetail;
+  readonly revision: number;
+  readonly orderType: OrderType;
+  readonly printer: PrinterState | null | undefined;
+  readonly onDone: () => void;
+  readonly onSessionExpired: () => void;
+}) {
+  const kitchenId = useId();
+  if (bonView === 'offer' && changedBon !== undefined) {
+    return (
+      <>
+        {failedCopy === null ? null : (
+          <p className="warn-note">{`Bon „${COPY_NAME[failedCopy]}“ ${FAILED_TAIL}`}</p>
+        )}
+        <ChangedBonOffer
+          api={changedBon}
+          orderId={order.id}
+          revision={revision}
+          orderType={orderType}
+          onDone={onDone}
+          onSessionExpired={onSessionExpired}
+        />
+      </>
+    );
+  }
+  return (
+    <>
+      <p id={kitchenId}>
+        {bonView === 'waiting'
+          ? WAITING_TEXT
+          : bonView === 'failed'
+            ? FAILED_TEXT
+            : kitchenNoteSentence(printer)}
+      </p>
+      <FinishButton describedBy={kitchenId} onDone={onDone} />
+    </>
+  );
+}
+
+function FinishButton({
+  describedBy,
+  onDone,
+}: {
+  readonly describedBy: string;
+  readonly onDone: () => void;
+}) {
+  return (
+    <div className="done__acts">
+      {/* Der Handgriff hängt am Knopf: wer „Fertig“ tippt, hört vorher, was mit dem Zettel zu tun ist. */}
+      <button
+        type="button"
+        className="btn btn--primary btn--big"
+        aria-describedby={describedBy}
+        onClick={onDone}
+      >
+        Fertig
+      </button>
+    </div>
+  );
+}
+
 // Nach dem Speichern: alte und neue Summe vom Server. Liest das Detail einmal neu; steht es nicht, sagt die
-// Seite das, statt einen Betrag zu raten. Darunter der Satz zum Küchenzettel nach dem Druckerzustand.
+// Seite das, statt einen Betrag zu raten. Darunter, was mit dem Bon ist; meldet der Server den Pflicht-Hinweis, steht
+// er als Dialog darüber und ersetzt die Ansicht zum Bon, bis eine Wahl protokolliert ist. Solange er steht, meldet die
+// Ansicht das nach oben (`onNoticeOpen`): Kopf, Zurück und Logo schließen dann nichts. Die Ansage nach der Wahl steht
+// außerhalb des inerten Bereichs.
 function AmendDone({
   api,
   order,
@@ -1160,20 +1406,53 @@ function AmendDone({
   onSessionExpired,
   onDone,
   printer,
+  revision,
+  printCopies,
+  reprintNotice,
+  changedBon,
+  onNoticeEnded,
 }: {
   readonly api: NewOrderApi;
   readonly order: OrderDetail;
   readonly ticket: AmendTicket;
   readonly warned: boolean;
   readonly onSessionExpired: () => void;
-  readonly onDone: () => void;
+  readonly onDone: (closing?: ReprintClosing) => void;
   // Ohne Angabe oder `null`: Zustand unbekannt.
   readonly printer: PrinterState | null | undefined;
+  readonly revision: number;
+  readonly printCopies: readonly CopyPrintState[] | undefined;
+  readonly reprintNotice: ReprintNotice | undefined;
+  readonly changedBon: OrderChangedBonApi | undefined;
+  readonly onNoticeEnded: (notice: NoticeState) => void;
 }) {
   const titleId = useId();
-  const kitchenId = useId();
+  const printingId = useId();
+  const outcomeId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [read, setRead] = useState<GetOrderDetailResult | null>(null);
+  const [notice, setNotice] = useState<NoticeState>(() => initialNotice(reprintNotice, changedBon));
+  useEffect(() => {
+    if (notice !== 'open') onNoticeEnded(notice);
+  }, [notice, onNoticeEnded]);
+  const [said, setSaid] = useState('');
+  // Ohne Zugang für die Wahl hat kein Dialog die Aufforderung gesagt: einmal ansagen, nach dem Einhängen der Region.
+  const unrecordableFromStart = useRef(notice === 'unrecordable');
+  useEffect(() => {
+    if (!unrecordableFromStart.current) return;
+    unrecordableFromStart.current = false;
+    queueMicrotask(() => setSaid(NOTICE_UNRECORDABLE_TEXT));
+  }, []);
+  // Welche Exemplare „Drucken“ angefordert hat; der Satz danach nennt genau diese.
+  const [copies, setCopies] = useState<ReprintCopies>('both');
+  // Das neu gelesene Detail trägt keinen Hinweis mehr: Entschieden ist schon, anderswo. Der alte gilt nicht weiter.
+  const [settled, setSettled] = useState<'decided' | 'gone' | null>(null);
+  if (settled !== null && notice === 'open') {
+    setNotice(settled === 'gone' ? 'gone' : 'nothing_to_decide');
+    setSaid(settled === 'gone' ? ORDER_GONE_TEXT : reprintDoneText('nothing_to_decide'));
+  }
+  // Meldet der Dialog einen neueren Stand, liest die Seite das Detail neu: Adresse und Hinweis zum neuen Stand.
+  const [reads, setReads] = useState(0);
   const onExpiredRef = useRef(onSessionExpired);
   useEffect(() => {
     onExpiredRef.current = onSessionExpired;
@@ -1185,22 +1464,46 @@ function AmendDone({
       .catch((): GetOrderDetailResult => ({ status: 'error' }))
       .then((result) => {
         if (!current) return;
+        // Scheitert ein erneutes Lesen, bleibt der zuletzt gelesene Stand stehen.
+        setRead((last) => (result.status !== 'ok' && last?.status === 'ok' ? last : result));
+        if (reads > 0 && result.status === 'ok' && result.order.reprint_notice === undefined) {
+          setSettled('decided');
+        }
+        if (reads > 0 && result.status === 'not_found') setSettled('gone');
         if (result.status === 'session_expired') onExpiredRef.current();
-        setRead(result);
+      })
+      // Scheitert das Verarbeiten, lädt die Seite nicht ewig: Die Summe steht dann im Detailblatt.
+      .catch(() => {
+        if (current) setRead((last) => (last?.status === 'ok' ? last : { status: 'error' }));
       });
     return () => {
       current = false;
     };
-  }, [api, order.id]);
+  }, [api, order.id, reads]);
   useEffect(() => {
+    // Mit offenem Hinweis liegt der Fokus im Dialog.
+    if (notice === 'open') return;
     headingRef.current?.focus();
-  }, []);
+  }, [notice]);
+
+  // Hat der Dialog das Ergebnis schon angesagt, sagt die Seite es nicht noch einmal.
+  const decided = (closing: ReprintClosing, info?: ReprintClosedInfo) => {
+    const unclearPrint = closing === 'unconfirmed' && info?.unclear === 'printed';
+    if (info?.copies !== undefined) setCopies(info.copies);
+    setNotice(unclearPrint ? 'unconfirmed_print' : (closing ?? 'not_recorded'));
+    if (info?.said !== true) setSaid(reprintDoneText(closing, info?.copies));
+  };
+  const finish = () => onDone(overviewClosing(notice));
+  const readNotice = read?.status === 'ok' ? read.order.reprint_notice : undefined;
+  const shownNotice = readNotice ?? reprintNotice;
 
   const { orderType } = ticket.draft;
   const switched = orderType !== ticket.origin.orderType;
+  const bonView = bonViewOf(printCopies, changedBon);
   return (
     <div className="new-order__page">
-      <section className="done" aria-labelledby={titleId}>
+      {/* Mit offenem Pflicht-Hinweis ist alles darunter unerreichbar, auch per Tab. */}
+      <section className="done" aria-labelledby={titleId} inert={notice === 'open'}>
         <h2 id={titleId} ref={headingRef} tabIndex={-1}>
           Bestellung {order.order_number} geändert
         </h2>
@@ -1219,19 +1522,52 @@ function AmendDone({
         {warned ? (
           <p className="warn-note">Unter dem Mindestbestellwert; bei einer Änderung erlaubt.</p>
         ) : null}
-        <p id={kitchenId}>{kitchenNoteSentence(printer)}</p>
-        <div className="done__acts">
-          {/* Der Handgriff hängt am Knopf: wer „Fertig“ tippt, hört vorher, was mit dem Zettel zu tun ist. */}
-          <button
-            type="button"
-            className="btn btn--primary btn--big"
-            aria-describedby={kitchenId}
-            onClick={onDone}
-          >
-            Fertig
-          </button>
-        </div>
+        <NoticeOutcome notice={notice} id={outcomeId} />
+        {notice === 'printed' ? (
+          <>
+            <p id={printingId}>{reprintDoneText('printed', copies)}</p>
+            <FinishButton describedBy={printingId} onDone={finish} />
+          </>
+        ) : null}
+        {/* Kein zweites Angebot: Es hieße, einen vielleicht schon gedruckten Bon noch einmal zu drucken. */}
+        {/* Ohne Bestellung gibt es keinen Bon mehr anzubieten. */}
+        {notice === 'unconfirmed_print' || notice === 'gone' ? (
+          <FinishButton describedBy={outcomeId} onDone={finish} />
+        ) : null}
+        {notice !== 'open' &&
+        notice !== 'printed' &&
+        notice !== 'unconfirmed_print' &&
+        notice !== 'gone' ? (
+          <BonArea
+            bonView={bonView}
+            failedCopy={failedBesideOffer(bonView, printCopies)}
+            changedBon={changedBon}
+            order={order}
+            revision={revision}
+            orderType={orderType}
+            printer={printer}
+            onDone={finish}
+            onSessionExpired={onSessionExpired}
+          />
+        ) : null}
       </section>
+      {/* Nie inert: Die Ansage nach der Wahl kommt im selben Zug, in dem der Bereich darüber wieder erreichbar wird. */}
+      <p role="status" className="visually-hidden">
+        {said === '' ? null : <span key={said}>{said}</span>}
+      </p>
+      {notice === 'open' && shownNotice !== undefined && changedBon !== undefined ? (
+        <ReprintNoticeDialog
+          api={changedBon}
+          orderId={order.id}
+          orderNumber={order.order_number}
+          notice={shownNotice}
+          newAddress={storedAddressOf(read)}
+          addressSeq={shownNotice.notice_seq}
+          onDecided={decided}
+          onSessionExpired={onSessionExpired}
+          onNoticeChanged={() => setReads((count) => count + 1)}
+        />
+      ) : null}
     </div>
   );
 }

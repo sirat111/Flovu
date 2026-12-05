@@ -10,6 +10,41 @@ import { NonNegativeCentsSchema } from './money.js';
 export const ReprintDecisionSchema = z.enum(['printed', 'driver_informed']);
 export type ReprintDecision = z.infer<typeof ReprintDecisionSchema>;
 
+// Warum der Hinweis kam: nur ein Code, nie die Adresse (Klasse a gehört nicht ins Ereignis). `order_type`: Aus einer
+// gedruckten Abholung ist eine Lieferung geworden; der Fahrer hat noch gar keinen Bon.
+export const ReprintReasonSchema = z.enum([
+  'amount',
+  'address',
+  'amount_and_address',
+  'order_type',
+  'order_type_and_amount',
+]);
+export type ReprintReason = z.infer<typeof ReprintReasonSchema>;
+
+// Welche Exemplare „Drucken“ anfordert, folgt aus dem Grund, nie aus dem Client: Ohne geänderten Betrag braucht nur
+// der Fahrer einen neuen Bon, die Küche hat nichts Neues zu kochen.
+export const ReprintCopiesSchema = z.enum(['both', 'driver_only']);
+export type ReprintCopies = z.infer<typeof ReprintCopiesSchema>;
+export function reprintCopiesOf(reason: ReprintReason): ReprintCopies {
+  return reason === 'address' || reason === 'order_type' ? 'driver_only' : 'both';
+}
+
+// Pflicht-Hinweis, den der Server nach einer Änderung oder einem Adress-Nachtrag einer gedruckten Lieferung meldet.
+// Beide Summen rechnet der Server: `from_total_cents` ist der zahlbare Betrag der zuletzt gedruckten Fassung.
+// `notice_seq` ist die Folgenummer des Ereignisses der letzten Änderung, für die der Hinweis steht; die Wahl nennt sie
+// zurück, damit sie nur dem gesehenen Hinweis gilt.
+export const NoticeSeqSchema = z.number().int().positive();
+export const ReprintNoticeSchema = z
+  .object({
+    reason: ReprintReasonSchema,
+    from_total_cents: NonNegativeCentsSchema,
+    to_total_cents: NonNegativeCentsSchema,
+    notice_seq: NoticeSeqSchema,
+  })
+  .strict()
+  .readonly();
+export type ReprintNotice = z.infer<typeof ReprintNoticeSchema>;
+
 export const ReprintDecisionInputSchema = z
   .object({
     order_id: OrderIdSchema,
@@ -19,11 +54,24 @@ export const ReprintDecisionInputSchema = z
     // Papier steht; bis es sie gibt, reicht der Aufrufer ihn herein. Die neue Summe steht bewusst nicht
     // in der Eingabe, der Server liest sie aus dem Bestellkopf.
     from_total_cents: NonNegativeCentsSchema,
+    // Fehlt bei Aufrufern, die den Grund nicht kennen; das Ereignis trägt ihn dann nicht.
+    reason: ReprintReasonSchema.optional(),
     // Pflicht: eine doppelt zugestellte Wahl darf nur ein Ereignis ergeben.
     idempotency_key: IdempotencyKeySchema,
   })
   .strict();
 export type ReprintDecisionInput = z.infer<typeof ReprintDecisionInputSchema>;
+
+// Payload von `order.reprint_decision`. `reason` fehlt in älteren Ereignissen.
+export const OrderReprintDecisionPayloadSchema = z
+  .object({
+    decision: ReprintDecisionSchema,
+    from_total_cents: NonNegativeCentsSchema,
+    to_total_cents: NonNegativeCentsSchema,
+    reason: ReprintReasonSchema.optional(),
+  })
+  .strict();
+export type OrderReprintDecisionPayload = z.infer<typeof OrderReprintDecisionPayloadSchema>;
 
 // `replay_mismatch`: Der Schluessel wurde schon benutzt, aber mit einer anderen Wahl oder einem anderen
 // gedruckten Betrag; ein Erfolg verloere die neue Wahl still. `idempotency_key_reused`: Der Schluessel gehoert

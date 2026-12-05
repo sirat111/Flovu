@@ -1,4 +1,5 @@
 import { closeQuietly, connectMigrator, freshToken, type DbClient } from '@fluvo/db/testing';
+import { encodeStarPrnt, starCloudPrnt, type PrintProvider } from '@fluvo/module-printing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
@@ -88,6 +89,19 @@ function credentialTraces(credentials: PrinterCredentials): readonly string[] {
   ];
 }
 
+// Der Star-Adapter, dessen erstes Kodieren wirft; die Meldung trägt nichts Verbotenes.
+function failingOnFirstEncode(): PrintProvider {
+  let calls = 0;
+  return {
+    ...starCloudPrnt,
+    encode(lines) {
+      calls += 1;
+      if (calls === 1) throw new Error('test: encoding failed');
+      return encodeStarPrnt(lines);
+    },
+  };
+}
+
 describe('CloudPRNT logs and answers carry no credential, device address or receipt content', () => {
   let migrator: DbClient;
 
@@ -105,7 +119,7 @@ describe('CloudPRNT logs and answers carry no credential, device address or rece
     const credentials = await seedPrinterWithKey(migrator, restaurant.tenantId, {
       createdAt: PRINTER_ADDED,
     });
-    // Ein nicht druckbarer geaenderter Bon vor einer Lieferung mit zwei Exemplaren.
+    // Ein geänderter Bon, dessen Kodieren scheitert (nicht druckbar), vor einer Lieferung mit zwei Exemplaren.
     const broken = await placeOrder(restaurant, orderInput(restaurant, 'takeaway'), T0);
     await seedPrintJob(migrator, restaurant.tenantId, {
       orderId: broken,
@@ -120,6 +134,7 @@ describe('CloudPRNT logs and answers carry no credential, device address or rece
     const lines: string[] = [];
     const app: FastifyInstance = buildApp({
       deps: movableClock(T0).deps,
+      printProvider: failingOnFirstEncode(),
       log: collectingLog(lines),
       cloudPrntRejectedThrottle: { limit: 1, windowMs: 60_000, maxKeys: 100 },
     });
@@ -158,7 +173,7 @@ describe('CloudPRNT logs and answers carry no credential, device address or rece
         }),
       );
       record(await printer.fetchJob('text/plain'));
-      record(await printer.fetchJob()); // Geaenderter Bon: nicht druckbar → 404
+      record(await printer.fetchJob()); // Geänderter Bon: Kodieren scheitert → 404
       record(await printer.fetchJob()); // Station
       record(await printer.fetchJob()); // Station noch einmal, unbestaetigt
       record(await printer.confirm('510%20Printer%20error'));
@@ -182,7 +197,7 @@ describe('CloudPRNT logs and answers carry no credential, device address or rece
     expect(eventLine(lines, 'cloudprnt.job_unprintable')).toMatchObject({
       level: 50,
       ...ids,
-      reason: 'bon_type_not_supported',
+      reason: 'render_failed',
     });
     expect(eventLine(lines, 'cloudprnt.job_failed')).toMatchObject({ level: 50, ...ids });
     expect(eventLine(lines, 'cloudprnt.job_refetched')).toMatchObject({ level: 40, ...ids });

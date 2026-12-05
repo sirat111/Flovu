@@ -101,7 +101,7 @@ describe('revokeVoiceAgent', () => {
   });
 });
 
-// Je Restaurant und Rolle ist hoechstens ein Agent aktiv (Migration 0052): Ein Test, der einen aktiven Agenten liegen
+// Je Restaurant und Rolle ist hoechstens ein Agent aktiv (Migration 0053): Ein Test, der einen aktiven Agenten liegen
 // laesst, bekommt ein eigenes Restaurant.
 async function freshTenant(label: string): Promise<string> {
   return (await seedTenant(migrator, { name: `Test-Pizzeria Widerruf ${label} (erfunden)` })).id;

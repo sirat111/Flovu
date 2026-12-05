@@ -1,12 +1,19 @@
-import type { PrinterState } from '@fluvo/schemas';
+import { useEffect } from 'react';
+import type { PrinterState, ReprintNotice } from '@fluvo/schemas';
 import type { NewOrderApi } from '../api/new-order';
 import type { OrderAmendApi } from '../api/orders';
 import { AmendPage } from '../amend/AmendPage';
+import type { OrderChangedBonApi } from '../api/order-changed-bon';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { AddressSheet } from './AddressSheet';
 import { CancelSheet } from './CancelSheet';
 import { ConfirmAdvanceDialog } from './ConfirmAdvanceDialog';
 import { NoteSheet } from './NoteSheet';
+import {
+  ReprintNoticeDialog,
+  reprintDoneText,
+  type ReprintClosing,
+} from '../amend/ReprintNoticeDialog';
 import { TimeSheet } from './TimeSheet';
 import type { useOrderCommands } from './use-order-commands';
 
@@ -21,10 +28,21 @@ export interface OrdersViewAmend {
   // Tipp-Pausen; hereingereicht, damit Tests ohne echte Wartezeit prüfen.
   readonly previewDelayMs?: number;
   readonly searchDelayMs?: number;
+  // Geänderten Bon anfordern; ohne sie bietet die Ansicht nach dem Speichern ihn nicht an.
+  readonly changedBon?: OrderChangedBonApi;
 }
 
 export interface OrderLayersProps {
   readonly commands: ReturnType<typeof useOrderCommands>;
+  // Der Pflicht-Hinweis schloss; `null`: Die Wahl ist sicher nicht protokolliert (`useDetailReprint`).
+  readonly onReprintClosed: (orderId: string, closing: ReprintClosing) => void;
+  // Der Server meldete beim Wählen einen neueren Stand des Pflicht-Hinweises.
+  readonly onNoticeChanged: (orderId: string, notice: ReprintNotice) => void;
+  // Die eigene Wahl im Pflicht-Hinweis ist unterwegs: Bis zur Antwort schließt ihn kein neu gelesenes Detail.
+  readonly onReprintSending?: (sending: boolean) => void;
+  readonly onReprintExpiredChange?: (expired: boolean) => void;
+  // „Ändern“ schloss; dort kann über den Pflicht-Hinweis schon entschieden sein.
+  readonly onAmendClosed: (closing?: ReprintClosing) => void;
   readonly amend: OrdersViewAmend | undefined;
   readonly timezone: string;
   readonly connection: ConnectionStatus;
@@ -34,8 +52,22 @@ export interface OrderLayersProps {
   readonly printer: PrinterState | null;
 }
 
+// Eine Ebene ohne Inhalt (der Weg, die Wahl zu protokollieren, fiel weg) schließt, statt Liste und Blatt unerreichbar
+// zu lassen; das Blatt zeigt dann die Aufforderung (`useDetailReprint`).
+function CloseNow({ onClose }: { readonly onClose: () => void }) {
+  useEffect(() => {
+    onClose();
+  }, [onClose]);
+  return null;
+}
+
 export function OrderLayers({
   commands,
+  onReprintClosed,
+  onNoticeChanged,
+  onReprintSending,
+  onReprintExpiredChange,
+  onAmendClosed,
   amend,
   timezone,
   connection,
@@ -120,12 +152,51 @@ export function OrderLayers({
           blockedSaid={layerSaid}
           onSessionExpired={onSessionExpired}
           onSend={commands.sendAmend}
-          onLeave={commands.closeLayer}
-          onDone={() => commands.finishAmend(layer.target.orderNumber)}
+          onLeave={() => {
+            onAmendClosed();
+            commands.closeLayer();
+          }}
+          onDone={(closing) => {
+            onAmendClosed(closing);
+            commands.closeLayerSaying(`Bestellung ${layer.target.orderNumber} geändert.`);
+          }}
           onShowAreaChoice={onShowAreaChoice}
           printer={printer}
+          changedBon={amend.changedBon}
           {...(amend.previewDelayMs === undefined ? {} : { previewDelayMs: amend.previewDelayMs })}
           {...(amend.searchDelayMs === undefined ? {} : { searchDelayMs: amend.searchDelayMs })}
+        />
+      );
+    case 'reprint':
+      // Nur geöffnet, wenn die Wahl protokolliert werden kann (`reprintNotices`). Die Adresse kommt aus dem Detail des
+      // Servers.
+      if (amend?.changedBon === undefined) return <CloseNow onClose={commands.closeLayer} />;
+      return (
+        <ReprintNoticeDialog
+          api={amend.changedBon}
+          orderId={layer.target.id}
+          orderNumber={layer.target.orderNumber}
+          notice={layer.notice}
+          newAddress={layer.address}
+          {...(layer.intro === undefined ? {} : { intro: layer.intro })}
+          onDecided={(closing, info) => {
+            onReprintClosed(layer.target.id, closing);
+            // Was der Dialog schon angesagt hat, sagt die Übersicht nicht noch einmal.
+            if (info?.said === true) commands.closeLayer();
+            else commands.closeLayerSaying(reprintDoneText(closing, info?.copies));
+          }}
+          onNoticeChanged={(notice) => onNoticeChanged(layer.target.id, notice)}
+          {...(onReprintSending === undefined ? {} : { onSending: onReprintSending })}
+          onExpiredChange={onReprintExpiredChange}
+          // Derselbe Storno wie im Detailblatt: Grund-Blatt, Befehl und Schlüssel. Zurück daraus bringt den Hinweis
+          // wieder, denn der Server meldet ihn weiter. Läuft ein Befehl, sagt der Hinweis „Bitte warten“ selbst.
+          onCancelOrder={(trigger) =>
+            commands.openEnd('cancel', layer.target, trigger, null, 'silent')
+          }
+          cancelBlockedReason={blockedReason}
+          blockedSaid={layerSaid}
+          onBlockedTap={commands.sayIfBlocked}
+          onSessionExpired={onSessionExpired}
         />
       );
     case 'confirm':

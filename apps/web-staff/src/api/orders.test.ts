@@ -487,6 +487,31 @@ describe('orders API: cancelOrder', () => {
     expect(bodyOf(calls[0]?.init)).toEqual({ reason: 'kunde_abgesagt' });
   });
 
+  it.each(['none', 'withdrawn', 'already_out'] as const)(
+    'reicht den Ausgang des Bons %s weiter',
+    async (outcome) => {
+      const { fetchImpl } = stubFetch(() =>
+        jsonResponse(200, { ok: true, status: 'cancelled', changed: true, print_outcome: outcome }),
+      );
+      const api = createOrdersApi(fetchImpl);
+
+      expect(await api.cancelOrder(ORDER_ID, CANCEL)).toEqual({
+        status: 'ok',
+        changed: true,
+        printOutcome: outcome,
+      });
+    },
+  );
+
+  it('liest einen unbekannten Ausgang des Bons als Fehler, nicht als Erfolg', async () => {
+    const { fetchImpl } = stubFetch(() =>
+      jsonResponse(200, { ok: true, status: 'cancelled', changed: true, print_outcome: 'printed' }),
+    );
+    const api = createOrdersApi(fetchImpl);
+
+    expect(await api.cancelOrder(ORDER_ID, CANCEL)).toEqual({ status: 'error' });
+  });
+
   it('schickt genau die Route-Form, die das Schema der Route annimmt', async () => {
     const { fetchImpl, calls } = stubFetch(() => jsonResponse(200, {}));
     const api = createOrdersApi(fetchImpl);
@@ -530,6 +555,22 @@ describe('orders API: completeDeliveryAddress', () => {
     expect(await api.completeDeliveryAddress(ORDER_ID, BODY)).toEqual({
       status: 'ok',
       changed: false,
+    });
+  });
+
+  it('reicht den Pflicht-Hinweis des Servers weiter (ADR 0022 Punkt 9)', async () => {
+    const notice = {
+      reason: 'address',
+      from_total_cents: 1800,
+      to_total_cents: 1800,
+      notice_seq: 4,
+    };
+    const { api } = answer(200, { ok: true, changed: true, reprint_notice: notice });
+
+    expect(await api.completeDeliveryAddress(ORDER_ID, BODY)).toEqual({
+      status: 'ok',
+      changed: true,
+      reprintNotice: notice,
     });
   });
 

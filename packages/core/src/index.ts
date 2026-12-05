@@ -352,8 +352,19 @@ export {
   type CarriedQuantityVerdict,
   keepsComboQuantity,
 } from './carried-quantity-rule.js';
-export { recordReprintDecision } from './record-reprint-decision.js';
+export {
+  lockOrderForDecision,
+  readRecordedReprintDecision,
+  recordReprintDecision,
+  type RecordedReprintDecision,
+} from './record-reprint-decision.js';
 export { isReprintRequested, requestReprint, type ReprintRequestKey } from './request-reprint.js';
+// Geänderter Bon auf Wunsch des Personals (FA-06 4e, FA-11): nur das Ereignis, die Aufträge legt das Druck-Modul an.
+export {
+  isChangedBonRequested,
+  requestChangedBon,
+  type ChangedBonRequestKey,
+} from './request-changed-bon.js';
 
 // Schicht, Kassierung, Abschluss je Mitarbeiter und Tagesabschluss
 export { hasCashDiscrepancy } from './settlement-rules.js';
@@ -377,6 +388,9 @@ export {
   readTodayOrders,
   readOrderDetail,
   type OrderDetailResult,
+  readRevisionPositions,
+  type RevisionPositions,
+  type RevisionPositionsResult,
   type OverviewReadOptions,
 } from './order-reads.js';
 // Leseweg des Stands fuer den Internetausfall: offene Bestellungen mit Gerichten, ohne Personendaten

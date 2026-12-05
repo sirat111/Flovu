@@ -3,6 +3,7 @@ import type { OpenOrdersResponse } from '@fluvo/schemas';
 import type { OrdersApi } from '../api/orders';
 import type { OrderPrintCopiesApi } from '../api/printing';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
+import { ORDER_GONE_TEXT, reprintDoneText } from '../amend/ReprintNoticeDialog';
 import {
   firstLoadFailureView,
   pageSpeaks,
@@ -22,6 +23,12 @@ import { OrderColumns } from './OrderColumns';
 import { OrderDetailSheet, type SheetLayer } from './OrderDetailSheet';
 import { OrderLayers, type OrdersViewAmend } from './OrderLayers';
 import {
+  useDetailReprint,
+  useNoticeHeldBack,
+  useLinkedReprint,
+  useReprintLinks,
+} from './use-detail-reprint';
+import {
   DoneFoot,
   LoadFailure,
   LoadingState,
@@ -33,8 +40,16 @@ import {
   sheetAckNotice,
   type LoadFailureKind,
 } from './OverviewNotes';
+import type { BlockedSaid } from './end-actions';
+import { StandingNote } from './StandingNote';
 import { Toast } from './Toast';
 import type { ListPhase } from './use-command-focus';
+import {
+  isOwnStepBack,
+  pushWhenSettled,
+  stepBackShared,
+  whenSettled,
+} from '../new-order/use-sheet-history';
 import { useWorkHold } from '../pwa/work-holds';
 import { useOrderCommands } from './use-order-commands';
 import {
@@ -282,6 +297,9 @@ export function OrdersView({
   // Das Grund-Blatt hat einen eigenen Eintrag über dem des Detail-Blatts, ohne neue Adresse: Die
   // Zurück-Taste schließt zuerst nur das Grund-Blatt. Steht er oben, gilt das hier.
   const endEntryRef = useRef(false);
+  // Absagen von Verlaufsschritten, die noch auf einen eigenen Rücksprung warten: der Eintrag des Grund-Blatts und der
+  // Schritt zurück beim Schließen (bis dahin öffnet die Ankunft des Rücksprungs das Blatt nicht wieder).
+  const { endPendingRef, closePendingRef, openPendingRef } = usePendingSteps();
   // Ein Schließen ohne eigenen Eintrag des Detail-Blatts (Start aus der Adresse) geht erst auf dessen
   // Eintrag zurück; die Adresse wird danach ohne Bestellung ersetzt.
   const clearOnPopRef = useRef(false);
@@ -396,6 +414,8 @@ export function OrdersView({
   // Zurück-/Vor-Taste: die Adresse bestimmt, ob und welches Blatt offen ist.
   useEffect(() => {
     const onPopState = (event: PopStateEvent) => {
+      // Wartet das Schließen auf diesen Rücksprung, öffnet seine Ankunft das Blatt nicht wieder.
+      if (closePendingRef.current !== null && isOwnStepBack(event)) return;
       if (clearOnPopRef.current) {
         clearOnPopRef.current = false;
         pushedRef.current = false;
@@ -418,7 +438,7 @@ export function OrdersView({
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, []);
+  }, [closePendingRef]);
 
   const openOrder = (id: string, orderNumber: string, trigger: HTMLElement) => {
     triggerRef.current = trigger;
@@ -426,26 +446,29 @@ export function OrdersView({
       orderId: id,
       noteIndex: printNoteButtonsIn(contentRef.current).indexOf(trigger),
     };
-    window.history.pushState(orderEntry(id), '', urlWithOrder(id));
-    pushedRef.current = true;
-    setSelected({ id, orderNumber });
+    // Wartet ein Schließen noch auf einen eigenen Rücksprung, kommt der Eintrag erst nach ihm und dem Schließen.
+    openPendingRef.current?.();
+    openPendingRef.current = stepWhenSettled(() => {
+      window.history.pushState(orderEntry(id), '', urlWithOrder(id));
+      pushedRef.current = true;
+      setSelected({ id, orderNumber });
+    }, openPendingRef);
   };
 
   const closeSheet = () => {
     setSelected(null);
+    // Wartet schon ein Schließen, bleibt es: Es kennt die Einträge (eigener, Grund-Blatt), die ein zweites nicht mehr sähe.
+    if (closePendingRef.current !== null) return;
     // Liegt der Eintrag des Grund-Blatts noch oben, gehen beide in einem Schritt.
     const pushed = pushedRef.current;
     const endEntry = endEntryRef.current;
     pushedRef.current = false;
     endEntryRef.current = false;
-    if (pushed) {
-      window.history.go(endEntry ? -2 : -1);
-    } else if (endEntry) {
-      clearOnPopRef.current = true;
-      window.history.back();
-    } else {
-      window.history.replaceState(null, '', urlWithoutOrder());
-    }
+    endPendingRef.current?.();
+    endPendingRef.current = null;
+    // Jeder Schritt erst nach einem eigenen Rücksprung, der noch unterwegs ist.
+    const step = closeStep(pushed, endEntry, clearOnPopRef);
+    closePendingRef.current = stepWhenSettled(step, closePendingRef);
   };
 
   // Nach dem Schließen den Fokus an den Knopf zurückgeben, der das Blatt geöffnet hat. Ist er inzwischen weg (der Bon
@@ -472,8 +495,10 @@ export function OrdersView({
 
   // Erst nach dem Effekt „Blatt zu": schließen Blatt und Ebene zugleich, setzt der Befehl den Fokus
   // zuletzt (auf „Neu laden"), nicht der Auslöser des Blatts.
+  const reprintLinks = useReprintLinks();
   const commands = useOrderCommands({
     api,
+    ...reprintLinks.options,
     openSheetId: selected?.id ?? null,
     orders: state.kind === 'ready' ? state.list.orders : NO_ORDERS,
     listPhase: listPhaseOf(state),
@@ -488,8 +513,23 @@ export function OrdersView({
     reloadButtonRef,
     connection,
     ...(amend === undefined ? {} : { amendApi: amend.orders }),
+    reprintNotices: amend?.changedBon !== undefined,
   });
   const { layer, stale, ackFailure, lock, toast, dismissToast, blockedSaid } = commands;
+  const reprint = useDetailReprint({
+    layer,
+    selectedId: selected?.id ?? null,
+    canRecord: amend?.changedBon !== undefined,
+    openReprint: commands.openReprint,
+    updateReprint: commands.updateReprint,
+    onSettled: reloadAfterCommand,
+    onSettledElsewhere: () => commands.closeLayerSaying(reprintDoneText('nothing_to_decide')),
+    // Die Bestellung ist fort: Das Blatt zeigt „nicht mehr vorhanden“ still, also sagt die Übersicht es an.
+    onGoneElsewhere: () => commands.closeLayerSaying(ORDER_GONE_TEXT),
+    linkRef: reprintLinks.linkRef,
+  });
+  useLinkedReprint(reprintLinks, reprint);
+  const onNoticeExpired = useNoticeHeldBack(layer?.kind === 'reprint');
 
   // Die Zurück-Taste schließt das Detailblatt über die Adresse. Grund-Blatt, Nachtrag, Notiz und die
   // Ansicht „Ändern“ gehören zu ihm und zeigen Personendaten, sie bleiben deshalb nicht allein stehen.
@@ -513,14 +553,23 @@ export function OrdersView({
   // Schleier), einen Schritt zurück, damit das nächste Zurück nicht ins Leere geht.
   const endOrderId = layer?.kind === 'end' && selected !== null ? layer.target.id : null;
   useEffect(() => {
-    if (endOrderId !== null && !endEntryRef.current) {
-      window.history.pushState(endLayerEntry(endOrderId), '');
-      endEntryRef.current = true;
+    if (endOrderId !== null && !endEntryRef.current && endPendingRef.current === null) {
+      // Löst das Grund-Blatt den Pflicht-Hinweis ab, geht dessen Eintrag gerade zurück: erst danach anlegen.
+      const pending = pushWhenSettled(endLayerEntry(endOrderId), () => {
+        endPendingRef.current = null;
+        endEntryRef.current = true;
+      });
+      endPendingRef.current = pending;
+      if (pending === null) endEntryRef.current = true;
+    } else if (endOrderId === null && endPendingRef.current !== null) {
+      endPendingRef.current();
+      endPendingRef.current = null;
     } else if (endOrderId === null && endEntryRef.current) {
       endEntryRef.current = false;
-      window.history.back();
+      // Über den gemeinsamen Merker: Geht im selben Zug der Pflicht-Hinweis auf, wartet sein Eintrag auf diesen Schritt.
+      stepBackShared();
     }
-  }, [endOrderId]);
+  }, [endOrderId, endPendingRef]);
   useEffect(() => {
     if (addressOrderId !== null && addressOrderId !== selectedId && !addressBusy) closeLayer();
   }, [addressOrderId, addressBusy, selectedId, closeLayer]);
@@ -537,7 +586,11 @@ export function OrdersView({
   }, [covered, onCoverChange]);
 
   const sheetLayer: SheetLayer =
-    layer === null ? 'top' : layer.kind === 'confirm' ? 'covered' : 'hidden';
+    layer === null
+      ? 'top'
+      : layer.kind === 'confirm' || layer.kind === 'reprint'
+        ? 'covered'
+        : 'hidden';
 
   // Fehlerfläche erscheint statt der Liste (nur online; offline/gestört steht die Papier-Meldung der
   // Hülle, während der Prüfung der Ladehinweis): Fokus auf ihre Überschrift, damit sie angesagt wird.
@@ -598,6 +651,11 @@ export function OrdersView({
             </button>
           ) : null}
         </div>
+        <StandingNote
+          message={commands.standing}
+          onClose={commands.dismissStanding}
+          focusAfter={reloadButtonRef}
+        />
         {printView === undefined ? null : (
           <PrintStatusNotes
             status={printStatus}
@@ -686,18 +744,25 @@ export function OrdersView({
           onTime={amend === undefined ? undefined : commands.openTime}
           businessDay={businessDay}
           acknowledgeFailure={ackFailure?.orderId === selected.id ? ackFailure.failure : null}
-          notice={sheetAckNotice(ackFailure, selected.id)}
-          reloadKey={commands.sheetReloadKey}
+          notice={sheetNotice(ackFailure, reprint.warning, selected.id)}
+          onLoaded={reprint.onLoaded}
+          onNotFound={reprint.onNotFound}
+          reloadKey={commands.sheetReloadKey + reprint.reloads}
           onAcknowledgeSlotChange={commands.onAcknowledgeSlotChange}
           lock={lock}
           connection={connection}
-          blockedSaid={blockedSaid?.where === 'sheet' ? blockedSaid : null}
+          blockedSaid={sheetSaid(blockedSaid, reprint.said)}
           printingApi={printingApi}
           printStatus={knownStatus}
         />
       ) : null}
       <OrderLayers
         commands={commands}
+        onReprintClosed={reprint.onReprintClosed}
+        onNoticeChanged={reprint.onNoticeChanged}
+        onReprintSending={reprint.onReprintSending}
+        onReprintExpiredChange={onNoticeExpired}
+        onAmendClosed={reprint.onAmendClosed}
         amend={amend}
         timezone={timezone}
         connection={connection}
@@ -713,4 +778,72 @@ export function OrdersView({
       </div>
     </>
   );
+}
+
+type Cancel = () => void;
+
+// Wartende Verlaufsschritte der Übersicht. Geht sie, legt keiner davon mehr etwas an oder springt zurück.
+function usePendingSteps() {
+  const endPendingRef = useRef<Cancel | null>(null);
+  const closePendingRef = useRef<Cancel | null>(null);
+  const openPendingRef = useRef<Cancel | null>(null);
+  useEffect(
+    () => () => {
+      for (const ref of [endPendingRef, closePendingRef, openPendingRef]) {
+        ref.current?.();
+        ref.current = null;
+      }
+    },
+    [],
+  );
+  return { endPendingRef, closePendingRef, openPendingRef };
+}
+
+// Der Schritt beim Schließen des Detailblatts: über den eigenen Eintrag (und den des Grund-Blatts) zurück, nach einem
+// Start aus der Adresse auf dessen Eintrag zurück, sonst die Adresse ohne Bestellung ersetzen.
+function closeStep(
+  pushed: boolean,
+  endEntry: boolean,
+  clearOnPopRef: RefObject<boolean>,
+): () => void {
+  if (pushed) return () => stepBackShared(endEntry ? -2 : -1);
+  if (endEntry) {
+    return () => {
+      clearOnPopRef.current = true;
+      stepBackShared();
+    };
+  }
+  return () => window.history.replaceState(null, '', urlWithoutOrder());
+}
+
+// Ein Verlaufsschritt der Übersicht, erst wenn ein eigener Rücksprung angekommen ist (`whenSettled`).
+function stepWhenSettled(step: () => void, pendingRef: RefObject<Cancel | null>): Cancel | null {
+  return whenSettled(() => {
+    pendingRef.current = null;
+    step();
+  });
+}
+
+// Hinweise im Detailblatt: der Fehler beim Quittieren und die Aufforderung, den Fahrer selbst zu informieren, wenn der
+// Pflicht-Hinweis nicht protokolliert ist oder werden kann (`useDetailReprint`).
+function sheetNotice(
+  ackFailure: Parameters<typeof sheetAckNotice>[0],
+  warning: string | null,
+  orderId: string,
+) {
+  const ack = sheetAckNotice(ackFailure, orderId);
+  if (warning === null) return ack;
+  return (
+    <>
+      {ack}
+      <p className="warn-note">{warning}</p>
+    </>
+  );
+}
+
+// Was die Status-Region des Blatts sagt: ein gesperrter Befehl, sonst die Aufforderung zum Pflicht-Hinweis, die kein
+// Dialog gesagt hat (`reprintSaid`). Die Region steht von Anfang an im Blatt; ein Vorleser sagt ihre Meldung an.
+function sheetSaid(blocked: BlockedSaid | null, reprintSaid: string | null): BlockedSaid | null {
+  if (blocked?.where === 'sheet') return blocked;
+  return reprintSaid === null ? null : { id: 0, text: reprintSaid, where: 'sheet' };
 }

@@ -322,7 +322,7 @@ export async function redeliverToPrinting(event: DispatchedEvent): Promise<numbe
 // Stellt die offenen Ereignisse genau dieses Tenants an die Module des Servers zu — so entstehen Druckauftraege
 // ueber den echten Weg (`order.created` → Druck-Modul).
 export async function deliverPendingEvents(tenantId: string, now: Date): Promise<void> {
-  const summary = await runDispatchPass(createModuleRegistry(), {
+  const summary = await runDispatchPass(createModuleRegistry({ now: () => now }), {
     now: () => now,
     listTenants: () => Promise.resolve([tenantId]),
   });

@@ -17,7 +17,7 @@ import { voiceAgents } from './voice-agents.js';
 // Fingerabdruck, Entwurfs- und veroeffentlichte Version, Versuche und eine Sperre mit Ablauf. Zum Veroeffentlichten
 // steht neben dem Fingerabdruck der Rahmen (alles ausser den Namen der Karte), damit ein automatisches Veroeffentlichen
 // nur reine Namensaenderungen nachzieht. Keine Personendaten, kein Fehlertext des Anbieters: Fehler stehen nur als
-// bekannter Code (Migration 0052). Den Rundblick des Abgleich-Takts ueber alle Restaurants regelt Migration 0053.
+// bekannter Code (Migration 0053). Den Rundblick des Abgleich-Takts ueber alle Restaurants regelt Migration 0054.
 export const voiceAgentSyncs = pgTable(
   'voice_agent_syncs',
   {

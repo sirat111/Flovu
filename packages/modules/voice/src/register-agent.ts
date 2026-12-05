@@ -8,7 +8,7 @@ import {
 // Ordnet einen Agenten des Anbieters dem Restaurant zu, unter dessen Tenant `tx` laeuft. Die Agent-ID ist ueber alle
 // Restaurants eindeutig, auch widerrufen; ist sie vergeben, entsteht nichts (`agent_taken`), ohne Auskunft, bei wem.
 // Hat das Restaurant schon einen aktiven Agenten der Rolle `order`, entsteht ebenfalls nichts (`agent_exists`,
-// Migration 0052). Eine Kennung, die kein Anbieter vergibt, ergibt `invalid_agent_id`, bevor die Datenbank gefragt wird.
+// Migration 0053). Eine Kennung, die kein Anbieter vergibt, ergibt `invalid_agent_id`, bevor die Datenbank gefragt wird.
 export interface RegisterVoiceAgentInput {
   readonly provider: VoiceProviderName;
   readonly provider_agent_id: string;

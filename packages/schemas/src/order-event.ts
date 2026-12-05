@@ -21,6 +21,9 @@ export const OrderEventTypeSchema = z.enum([
   // Nachdruck eines Exemplars auf ausdruecklichen Wunsch des Personals (FA-06 4d); Payload
   // `OrderReprintedPayloadSchema`, nur das Exemplar.
   'order.reprinted',
+  // Geänderter Bon auf ausdrücklichen Wunsch des Personals (FA-06 4e, FA-11); Payload
+  // `OrderChangedBonRequestedPayloadSchema`, nur die Fassung.
+  'order.changed_bon_requested',
   'order.acknowledged',
   'order.delivery_address_completed',
   'order.note_changed',

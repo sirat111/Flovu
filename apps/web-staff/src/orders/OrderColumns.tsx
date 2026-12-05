@@ -7,6 +7,7 @@ import { ADVANCE_ACTION, UNLOCKED, type CommandLock, type OrderTarget } from './
 import { ORDER_TYPE_LABEL, formatCents, formatClock, formatDue, formatListAddress } from './format';
 import { needsAcknowledgement } from './needs-ack';
 import { ManualTotalMark } from './ManualTotalMark';
+import { REPRINT_NOTICE_MARK, ReprintNoticeMark } from './ReprintNoticeMark';
 import { dueSoonText, timeMarksOf, type OrderClock } from './order-clock';
 
 // Drei Spalten wie im Prototyp: zuerst „Quittieren" für alles, was noch nicht quittiert ist, danach
@@ -234,15 +235,18 @@ function PreorderPart({
   );
 }
 
-// Knopf über der ganzen Zeile (Baustein .row__open); der Name nennt die Bestellung für Vorleser.
+// Knopf über der ganzen Zeile (Baustein .row__open); der Name nennt die Bestellung für Vorleser und einen offenen
+// Pflicht-Hinweis.
 export function RowOpenButton({
   id,
   orderNumber,
   onOpen,
+  noticeOpen = false,
 }: {
   readonly id: string;
   readonly orderNumber: string;
   readonly onOpen: OpenOrderHandler;
+  readonly noticeOpen?: boolean;
 }) {
   return (
     <button
@@ -252,8 +256,30 @@ export function RowOpenButton({
       data-open-id={id}
       onClick={(event) => onOpen(id, orderNumber, event.currentTarget)}
     >
-      <span className="visually-hidden">Bestellung {orderNumber} öffnen</span>
+      <span className="visually-hidden">
+        {`Bestellung ${orderNumber} öffnen${noticeOpen ? `, ${REPRINT_NOTICE_MARK}` : ''}`}
+      </span>
     </button>
+  );
+}
+
+// Aufforderungen in der Zeile, als Wort: Adresse nachtragen, Fahrer-Bon prüfen.
+function RowFlags({ order }: { readonly order: OpenOrderListItem }) {
+  return (
+    <>
+      {order.delivery_address_pending ? (
+        <>
+          {' · '}
+          <span className="warn-note">Adresse nachtragen</span>
+        </>
+      ) : null}
+      {order.reprint_notice_open === true ? (
+        <>
+          {' · '}
+          <ReprintNoticeMark named />
+        </>
+      ) : null}
+    </>
   );
 }
 
@@ -307,7 +333,12 @@ function OrderRow({
       : '';
   return (
     <li className={rowClass(unacknowledged, late, soon)}>
-      <RowOpenButton id={order.id} orderNumber={order.order_number} onOpen={onOpen} />
+      <RowOpenButton
+        id={order.id}
+        orderNumber={order.order_number}
+        onOpen={onOpen}
+        noticeOpen={order.reprint_notice_open === true}
+      />
       <span className="row__no">{order.order_number}</span>
       <span className="row__who">
         {order.contact_name ?? 'Gast ohne Namen'}
@@ -351,12 +382,7 @@ function OrderRow({
           </>
         ) : null}
         {fromEarlierDay ? <span className="is-info"> · Vortag</span> : null}
-        {order.delivery_address_pending ? (
-          <>
-            {' · '}
-            <span className="warn-note">Adresse nachtragen</span>
-          </>
-        ) : null}
+        <RowFlags order={order} />
       </span>
       <span className="row__act">
         {marks.later && !unacknowledged ? (

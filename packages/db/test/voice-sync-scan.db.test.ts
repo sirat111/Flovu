@@ -4,7 +4,7 @@ import { closeQuietly, connectApp, connectMigrator, runAsTenant } from './helper
 import { seedTenant } from './helpers/seed.js';
 import { seedDueVoiceSync } from './helpers/seed-voice.js';
 
-// Lesefreigabe des Abgleich-Takts ueber alle Restaurants (Migration 0053, ADR 0068 Punkt 5, Muster 0035), als
+// Lesefreigabe des Abgleich-Takts ueber alle Restaurants (Migration 0054, ADR 0068 Punkt 5, Muster 0035), als
 // `fluvo_app` gegen echtes PostgreSQL:
 //  - Mit transaktionslokal gesetztem `app.voice_sync_scan = 'on'` und ohne Tenant sind die Abgleich-Staende aller
 //    Restaurants lesbar, nie ein `retired`, und nur per SELECT: Der Scan schreibt nie.
