@@ -303,6 +303,36 @@ describe('ReprintNoticeDialog', () => {
     // Was dazukam, sagt die Status-Region im Dialog; der Fokus bleibt, damit nichts die Ansage abschneidet.
     expect(saidRegion(dialog).textContent).toContain(`neu ${ADDRESS}`);
     expect(document.activeElement).toBe(question(dialog));
+    // Zu sehen ist sie nur einmal: Die Ansage in der Status-Region ist nur für Vorleseprogramme.
+    const shown = [...dialog.querySelectorAll('*')].filter(
+      (element) =>
+        element.children.length === 0 &&
+        element.textContent?.includes(ADDRESS) === true &&
+        element.closest('.visually-hidden') === null,
+    );
+    expect(shown).toHaveLength(1);
+  });
+
+  it('an address that arrives later for a changed amount only is neither shown nor said', async () => {
+    const notice: ReprintNotice = { ...BOTH, reason: 'amount' };
+    const props = {
+      api: decisionApi([]).api,
+      orderId: ORDER_ID,
+      orderNumber: '27',
+      notice,
+      onDecided: () => undefined,
+      onSessionExpired: () => undefined,
+    };
+    const view = render(<ReprintNoticeDialog {...props} newAddress={null} />);
+    const dialog = screen.getByRole('alertdialog');
+    await waitFor(() => expect(document.activeElement).toBe(question(dialog)));
+
+    view.rerender(
+      <ReprintNoticeDialog {...props} newAddress={ADDRESS} addressSeq={notice.notice_seq} />,
+    );
+
+    // Die Adresse hat sich nicht geändert: Eine Ansage „Adresse: neu …“ wäre falsch.
+    expect(dialog.textContent).not.toContain(ADDRESS);
   });
 
   it('an address read for another state of the notice is not shown', () => {

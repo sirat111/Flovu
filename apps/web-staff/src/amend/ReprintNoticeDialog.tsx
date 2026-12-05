@@ -384,7 +384,7 @@ function useShownNotice(
   givenAddress: string | null,
   addressSeq: number | undefined,
   onNewer: (notice: ReprintNotice) => void,
-  say: (text: string) => void,
+  say: (text: string, unseen: boolean) => void,
 ) {
   const [notice, setNotice] = useState(given);
   const [givenSeq, setGivenSeq] = useState(given.notice_seq);
@@ -399,7 +399,9 @@ function useShownNotice(
   const [heard, setHeard] = useState({ seq: notice.notice_seq, address: newAddress });
   if (heard.seq !== notice.notice_seq || heard.address !== newAddress) {
     setHeard({ seq: notice.notice_seq, address: newAddress });
-    if (newAddress !== null && heard.address !== newAddress) say(addressLine(notice, newAddress));
+    // Angesagt wird nur, was der Dialog auch zeigt: Bei reinem Betrag hat sich die Adresse nicht geändert.
+    if (newAddress !== null && heard.address !== newAddress && hasWhatChanged(notice, newAddress))
+      say(addressLine(notice, newAddress), true);
   }
   return { notice, setNotice, newAddress };
 }
@@ -552,6 +554,8 @@ function useCloseOnce(onDecided: ReprintNoticeDialogProps['onDecided']) {
 interface Hint {
   readonly id: number;
   readonly text: string;
+  // Nur für Vorleseprogramme: Was schon sichtbar im Dialog steht, etwa die nachgeladene Adresse, steht nicht zweimal da.
+  readonly unseen?: boolean;
 }
 
 function SaidRegion({
@@ -578,7 +582,12 @@ function SaidRegion({
       {wayOut === null ? null : <span>{WAY_OUT_TEXT[wayOut]} </span>}
       {phase.kind === 'said' ? <span key={phase.text}>{phase.text}</span> : null}
       {phase.kind === 'sending' ? <span>{SENDING_TEXT[phase.decision]}</span> : null}
-      {hint === null ? null : <span key={hint.id}> {hint.text}</span>}
+      {hint === null ? null : (
+        <span key={hint.id} className={hint.unseen === true ? 'visually-hidden' : undefined}>
+          {' '}
+          {hint.text}
+        </span>
+      )}
     </p>
   );
 }
@@ -618,7 +627,8 @@ function useHints(intro: string | undefined, blockedSaid: Hint | null | undefine
   const choicesRef = useRef<readonly string[] | null>([]);
   const [hint, setHint] = useState<Hint | null>(null);
   const introSaid = useIntro(intro);
-  const sayHint = (text: string) => setHint((last) => ({ id: (last?.id ?? 0) + 1, text }));
+  const sayHint = (text: string, unseen = false) =>
+    setHint((last) => ({ id: (last?.id ?? 0) + 1, text, ...(unseen ? { unseen } : {}) }));
   // Was der Aufrufer zu einem gesperrten Tipp sagt, sagt der Dialog in seiner Region: Außerhalb ginge es unter ihm unter.
   const [seenBlocked, setSeenBlocked] = useState(blockedSaid?.id ?? null);
   if ((blockedSaid?.id ?? null) !== seenBlocked) {

@@ -66,6 +66,21 @@ describe('saving', () => {
     expect(page.onLeave).not.toHaveBeenCalled();
   });
 
+  it('an unchanged total is named once, without an arrow', async () => {
+    const changed = detail({ total_cents: 2450, current_revision: 2 });
+    renderPage({ reads: [{ status: 'ok', order: changed }] });
+    const view = await opened();
+    await changeOnce(view);
+
+    fireEvent.click(saveButton(view));
+
+    const done = await screen.findByRole('heading', { name: `Bestellung ${NUMBER} geändert` });
+    const section = done.closest('section');
+    if (section === null) throw new Error('Ergebnis ohne Abschnitt');
+    await within(section).findByText(new RegExp(`Summe ${euro(2450)}\\.`));
+    expect(section.textContent).not.toContain('→');
+  });
+
   it('a double tap sends once', async () => {
     const page = renderPage();
     const view = await opened();
