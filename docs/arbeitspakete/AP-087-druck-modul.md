@@ -1,7 +1,7 @@
 # AP-087 · Druck-Modul: Bon über Star CloudPRNT (packages/modules/printing)
 
 - **Status:** in Arbeit
-- **Angelegt:** 2026-11-04 · **Zuletzt geändert:** 2026-12-02
+- **Angelegt:** 2026-11-04 · **Zuletzt geändert:** 2026-12-05
 - **Herkunft:** Vorschlag Jarvis, Plan `planner` (Anlass: Auftrag Sirat zu [AP-086](AP-086-nachdruck-heute.md))
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-11 (S1, AP-116) und 2026-11-12 (Kette S2–S6, ohne Ansage je Paket)
@@ -109,7 +109,7 @@ Scheibe A (Drucker-Störung sichtbar), danach Scheibe B im eigenen Durchgang.
 - [x] 4 · Prüfen — `/review` durch `code-reviewer`, `react-reviewer`, `database-reviewer`, `tenant-isolation-guard`, `silent-failure-hunter` (ohne Vorwissen), Blocker: keine — erste Runde 2026-12-02 mit acht Prüfern: keine formalen Blocker, aber Pflicht-Nachbesserungen (abgelehnter Bon ungemeldet, veralteter Gerätezustand, Ursache je Bon, „Druckzustand unbekannt“, Fokus und Ansagen); zurück nach 2/3. Zweite Runde mit fünf Prüfern: keine Blocker; hoch: Fehlalarm „unbekannt“ nach „Neue Bestellung“, Ansage bei offenem Blatt stumm, Bons stornierter oder abgeschlossener Bestellungen bleiben stehen; wieder zurück nach 2/3. Dritte Runde (gezielt, dazu `a11y-architect`): keine Blocker, keine hohen Befunde; mittlere Punkte (Entwarnung, Ansagen zu drängend, „N weitere“ ohne Bezugswort, alter Ansagetext bleibt stehen) warten auf Sirats Antworten
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün am 2026-12-02 (Unit und web-staff 13 640, DB 5 233); keine Geheimnisse im Diff; `pnpm audit --prod`: eine mittlere Meldung in `glob` über `@fastify/static`, nicht durch diese Scheibe; Abgleich mit dem Prototyp (Übersicht, Blatt, „Heute“, hell und dunkel) im Browser mit Wegwerf-Datenbank
 - [x] 6 · Vorführen und Sichern — Scheibe A: Sirat hat die Vorführung bestätigt am 2026-12-02 („Ja, bestätigt“; Browser mit Wegwerf-Datenbank und stummem Drucker); am echten Drucker, mit echtem Vorleser und echtem Tablet ungeprüft. Offen an Sirat: Bündelung der Meldungen über mehrere Restaurants (ADR 0060), Entwarnung „Drucker läuft wieder“, Vorleser im Piloten, „unbekannt“ auch ohne Netz
-- [ ] Scheibe B (Bon passt zum Stand) — eigener Durchgang
+- [x] Scheibe B (Bon passt zum Stand) — eigener Durchgang; PR #283 gemergt am 2026-12-05. Sirat hat die Vorführung bestätigt am 2026-12-05 („Ja, bestätigt“; Browser mit Wegwerf-Datenbank, CloudPRNT-Abholen per Skript nachgespielt: Pflicht-Hinweis bei Betrag und Adresse, „GEÄNDERT“-Bon mit NEU und „vorher“, Hinweis nach Neuladen samt Listen-Markierung, Storno nach dem Druck mit Küchen-Hinweis, Storno vor dem Druck zieht den Bon zurück); am echten Drucker und Pilot-Tablet ungeprüft
 
 ## Braucht von Sirat
 
@@ -158,6 +158,7 @@ Angefragt 2026-11-04, beantwortet 2026-11-11 (Sirat, Gespräch mit Jarvis), auß
 - „Bestellung stornieren“ im Pflicht-Hinweis gibt es nur in der Übersicht; „Heute“ und „Ändern“ haben keinen Storno-Weg.
 - Offene Fragen an Sirat: Küchen-Bon bei Wechsel der Bestellart; freiwilliger Knopf „Geänderten Bon drucken“ nur Fahrer bei reiner Adressänderung; Frage nennt Küche und Fahrer bei Betragsänderung; Wartezeit bei abgeholtem Küchen-Bon; Wahl ohne Verbindung; „Bestellung ist storniert.“; zwei Wortlaute der Zurück-Geste; vorläufige Texte „Bestellart geändert“, „Art: jetzt Lieferung“.
 - Ungeprüft: echter Drucker, Zurück-Geste und Fingerbedienung am Pilot-Tablet.
+- Funde bei der Vorführung (2026-12-05): neue Adresse steht doppelt im Hinweis, wenn sie nach dem Öffnen nachgeladen wird (sichtbare Status-Region); „Summe X → X“ nach reiner Adressänderung (schon vor Scheibe B); „Aktualisierung klemmt“ in der lokalen Wegwerf-Umgebung, Ursache ungeprüft. Listen-Markierung `.warn-note` bei der Vorführung gezeigt, nicht ausdrücklich entschieden.
 - Folgearbeit: doppelte Logik um den Hinweis zusammenführen; `ReprintNoticeDialog.tsx`, `AmendPage.tsx`, `OrdersView.tsx` aufteilen; Bestandsgrenze für Altaufträge vor Migration 0052 (zwei Uhren).
 
 ## Ergebnis
