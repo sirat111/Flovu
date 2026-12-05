@@ -823,8 +823,11 @@ html {
   font-size: var(--text-sm);
 }
 /* Eine leere Status-Region bleibt im Baum (sonst sagt ein Vorleseprogramm ihre erste Meldung nicht an), nimmt aber
-   keinen Platz im Raster und erzeugt keinen zusätzlichen Abstand. */
+   keinen Platz im Raster und erzeugt keinen zusätzlichen Abstand. Dasselbe gilt, wenn sie nur eine Ansage für
+   Vorleseprogramme trägt. Text in der Region deshalb immer in ein Element legen: `:has` sieht keinen losen Text, eine
+   Region mit nur losem Text verschwände sonst. */
 .confirm > [role='status']:empty,
+.confirm > [role='status']:not(:has(> :not(.visually-hidden))),
 .done__offer > [role='status']:empty {
   position: absolute;
   width: 1px;

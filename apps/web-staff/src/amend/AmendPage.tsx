@@ -1511,7 +1511,7 @@ function AmendDone({
           Neue Fassung gespeichert · {ORDER_TYPE_LABEL[orderType]}
           {switched ? ` statt ${ORDER_TYPE_LABEL[ticket.origin.orderType]}` : ''}
           {read?.status === 'ok'
-            ? ` · Summe ${formatCents(order.total_cents)} → ${formatCents(read.order.total_cents)}`
+            ? ` · ${totalLine(order.total_cents, read.order.total_cents)}`
             : ''}
           . Die Bestellung bleibt offen, Person und Uhrzeit stehen im Protokoll.
         </p>
@@ -1570,4 +1570,11 @@ function AmendDone({
       ) : null}
     </div>
   );
+}
+
+// Gleicher Betrag ohne Pfeil: Ein „X → X“ läse sich wie eine Änderung, die es nicht gab.
+function totalLine(before: Cents, after: Cents): string {
+  return before === after
+    ? `Summe ${formatCents(after)}`
+    : `Summe ${formatCents(before)} → ${formatCents(after)}`;
 }
