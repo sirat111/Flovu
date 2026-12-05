@@ -81,11 +81,13 @@ import {
   type VoiceOptions,
   type VoiceRetellRoutesOptions,
 } from './routes/voice-retell.js';
+import type { ThrottleProfile } from './server-env.js';
 import {
   createIpThrottle,
   createKeyedThrottle,
   createThrottle,
   createWindowGate,
+  DEFAULT_KEYED_TENANT_LIMIT,
   ipThrottlePreHandler,
   type IpThrottleConfig,
   type KeyedThrottleConfig,
@@ -552,6 +554,79 @@ const DEFAULT_CLIENT_ERROR_THROTTLE: KeyedThrottleConfig = {
   maxKeys: 10_000,
   globalLimit: 1_200,
 };
+
+// Profil `e2e` (`FLOVU_THROTTLE_PROFILE`, nur ohne TLS auf Loopback, siehe server-env.ts): Im Ende-zu-Ende-Lauf
+// laufen Hunderte Faelle nacheinander ueber ein Geraet und eine Adresse; jeder laedt die Seite neu und meldet sich
+// an. So schoepften sie die Budgets eines Tablets in Sekunden aus, und ein Fall scheiterte am Zufall, wie schnell die
+// Faelle davor waren. Hier gelten dieselben Fenster und Speichergrenzen, aber hundertmal so viele Treffer. Was die
+// Bremsen selbst tun, pruefen die Datenbank-Tests mit eigenen Grenzen. Drucker, Telefon-KI und Betreiber-Schluessel
+// bleiben beim Standard: Kein Fall des Laufs spricht sie an. Ohne Profil setzt diese Funktion nichts.
+const E2E_THROTTLE_FACTOR = 100;
+
+function widenIp(config: IpThrottleConfig): IpThrottleConfig {
+  return { ...config, limit: config.limit * E2E_THROTTLE_FACTOR };
+}
+
+function widen(config: ThrottleConfig): ThrottleConfig {
+  return {
+    ...config,
+    limit: config.limit * E2E_THROTTLE_FACTOR,
+    globalLimit: config.globalLimit * E2E_THROTTLE_FACTOR,
+  };
+}
+
+function widenKeyed(config: KeyedThrottleConfig): KeyedThrottleConfig {
+  return {
+    ...widen(config),
+    tenantLimit: (config.tenantLimit ?? DEFAULT_KEYED_TENANT_LIMIT) * E2E_THROTTLE_FACTOR,
+  };
+}
+
+type WidenedThrottles = Pick<
+  BuildAppOptions,
+  | 'throttle'
+  | 'signInIpThrottle'
+  | 'searchThrottle'
+  | 'customerSearchThrottle'
+  | 'privacyThrottle'
+  | 'previewThrottle'
+  | 'outageSnapshotThrottle'
+  | 'amendThrottle'
+  | 'noteThrottle'
+  | 'reprintThrottle'
+  | 'changedBonThrottle'
+  | 'reprintDecisionThrottle'
+  | 'menuSearchThrottle'
+  | 'streetSearchThrottle'
+  | 'orderReadThrottle'
+  | 'masterDataThrottle'
+  | 'ownerMenuThrottle'
+  | 'clientErrorThrottle'
+>;
+
+export function throttleOptionsFor(profile: ThrottleProfile): WidenedThrottles {
+  if (profile === 'standard') return {};
+  return {
+    throttle: widen(DEFAULT_THROTTLE),
+    signInIpThrottle: widenIp(DEFAULT_SIGN_IN_IP_THROTTLE),
+    searchThrottle: widenKeyed(DEFAULT_SEARCH_THROTTLE),
+    customerSearchThrottle: widenKeyed(DEFAULT_CUSTOMER_SEARCH_THROTTLE),
+    privacyThrottle: widenKeyed(DEFAULT_PRIVACY_THROTTLE),
+    previewThrottle: widenKeyed(DEFAULT_PREVIEW_THROTTLE),
+    outageSnapshotThrottle: widenKeyed(DEFAULT_OUTAGE_SNAPSHOT_THROTTLE),
+    amendThrottle: widenKeyed(DEFAULT_ORDER_WRITE_THROTTLE),
+    noteThrottle: widenKeyed(DEFAULT_ORDER_WRITE_THROTTLE),
+    reprintThrottle: widenKeyed(DEFAULT_ORDER_WRITE_THROTTLE),
+    changedBonThrottle: widenKeyed(DEFAULT_ORDER_WRITE_THROTTLE),
+    reprintDecisionThrottle: widenKeyed(DEFAULT_ORDER_WRITE_THROTTLE),
+    menuSearchThrottle: widenKeyed(DEFAULT_MENU_SEARCH_THROTTLE),
+    streetSearchThrottle: widenKeyed(DEFAULT_STREET_SEARCH_THROTTLE),
+    orderReadThrottle: widenKeyed(DEFAULT_ORDER_READ_THROTTLE),
+    masterDataThrottle: widenKeyed(DEFAULT_MASTER_DATA_THROTTLE),
+    ownerMenuThrottle: widenKeyed(DEFAULT_OWNER_MENU_THROTTLE),
+    clientErrorThrottle: widenKeyed(DEFAULT_CLIENT_ERROR_THROTTLE),
+  };
+}
 
 // Takt, in dem faellige Sammelnachrichten und Zeilen „weitere vom Geraet“ geschrieben werden.
 const ERROR_REPORT_FLUSH_MS = 60_000;

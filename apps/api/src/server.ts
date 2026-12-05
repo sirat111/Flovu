@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { assertDatabaseEnv, checkDatabaseReady } from '@fluvo/db';
-import { buildApp } from './app.js';
+import { buildApp, throttleOptionsFor } from './app.js';
 import { parseErrorReportEnv } from './error-report/env.js';
 import { installProcessErrorHandlers } from './error-report/process-handlers.js';
 import { createWatcherReset, createWatcherSend } from './error-report/send.js';
@@ -121,8 +121,17 @@ const app = buildApp({
   ...(tls === undefined ? {} : { tls }),
   ...(config.trustedProxy === undefined ? {} : { trustedProxy: config.trustedProxy }),
   ...(config.publicHost === undefined ? {} : { publicHost: config.publicHost }),
+  // Nur im Ende-zu-Ende-Lauf weitere Grenzen; im Standard setzt das nichts.
+  ...throttleOptionsFor(config.throttleProfile),
 });
 
+// Weite Grenzen fallen im Protokoll auf, auch wenn sie nur auf Loopback gelten.
+if (config.throttleProfile !== 'standard') {
+  app.log.warn(
+    { event: 'throttle_profile', profile: config.throttleProfile },
+    'throttle limits widened',
+  );
+}
 warnIfLogOnlyBehindProxy(config, errorReportConfig, app.log);
 warnIfWatcherNotRearmed(errorReportConfig, app.log);
 logVoiceStartup(voiceConfig, app.log);

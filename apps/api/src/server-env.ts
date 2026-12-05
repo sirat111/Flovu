@@ -22,6 +22,10 @@ const TRANSPORTS = ['direct', 'proxy'] as const;
 
 const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
 
+// Grenzen der Anfragebremsen: `standard` ueberall, `e2e` nur fuer den Ende-zu-Ende-Lauf (siehe `throttleOptionsFor`).
+const THROTTLE_PROFILES = ['standard', 'e2e'] as const;
+export type ThrottleProfile = (typeof THROTTLE_PROFILES)[number];
+
 const ServerEnvSchema = z
   .object({
     FLOVU_HOST: z.string().min(1).default('127.0.0.1'),
@@ -34,6 +38,9 @@ const ServerEnvSchema = z
     FLOVU_TRUSTED_PROXY: optionalPath,
     // Rechnername, unter dem der Tuersteher fluvo erreichbar macht; nur in der Betriebsart `proxy`.
     FLOVU_PUBLIC_HOST: optionalPath,
+    FLOVU_THROTTLE_PROFILE: z.enum(THROTTLE_PROFILES).default('standard'),
+    // Nur gelesen, um das Profil `e2e` im Produktions-Image auszuschliessen (das Image setzt `production`).
+    NODE_ENV: z.string().optional(),
   })
   .superRefine((env, ctx) => {
     const hasCert = env.FLOVU_TLS_CERT_FILE !== undefined;
@@ -102,6 +109,25 @@ const ServerEnvSchema = z
         message: 'ohne TLS nur Loopback',
       });
     }
+  })
+  .superRefine((env, ctx) => {
+    // Die weiten Grenzen nur, wo kein anderer Rechner den Server erreicht: Klartext auf Loopback. Ein Server mit TLS
+    // oder hinter dem Tuersteher startet damit nicht, statt still schwaecher gebremst zu laufen. Das Produktions-Image
+    // ist zusaetzlich ausgeschlossen: Eine Weiterleitung auf Loopback (Tunnel, Proxy auf demselben Rechner) sieht
+    // der Server selbst nicht.
+    const reachable =
+      env.NODE_ENV === 'production' ||
+      env.FLOVU_TRANSPORT === 'proxy' ||
+      env.FLOVU_TLS_CERT_FILE !== undefined ||
+      env.FLOVU_TLS_KEY_FILE !== undefined ||
+      !LOOPBACK_HOSTS.has(env.FLOVU_HOST);
+    if (env.FLOVU_THROTTLE_PROFILE === 'e2e' && reachable) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['FLOVU_THROTTLE_PROFILE'],
+        message: 'e2e nur ohne TLS auf Loopback',
+      });
+    }
   });
 
 export interface ServerConfig {
@@ -114,6 +140,7 @@ export interface ServerConfig {
   readonly trustedProxy?: string;
   // Gesetzt genau in der Betriebsart `proxy`: der eine Rechnername, auf den fluvo antwortet.
   readonly publicHost?: string;
+  readonly throttleProfile: ThrottleProfile;
 }
 
 export function parseServerEnv(env: NodeJS.ProcessEnv): ServerConfig {
@@ -126,7 +153,12 @@ export function parseServerEnv(env: NodeJS.ProcessEnv): ServerConfig {
     );
   }
   const e = parsed.data;
-  const base = { host: e.FLOVU_HOST, port: e.FLOVU_PORT, logLevel: e.FLOVU_LOG_LEVEL };
+  const base = {
+    host: e.FLOVU_HOST,
+    port: e.FLOVU_PORT,
+    logLevel: e.FLOVU_LOG_LEVEL,
+    throttleProfile: e.FLOVU_THROTTLE_PROFILE,
+  };
   const staticDir = e.FLOVU_STATIC_DIR;
   if (
     e.FLOVU_TRANSPORT === 'proxy' &&
