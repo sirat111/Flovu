@@ -63,6 +63,12 @@ Ein Fehler beim Schreiben von Lebenszeichen und Zustand in der Abfrage des Druck
 
 Der Rundblick des Wächter-Takts über alle Restaurants (`listTenantIds` in `packages/db`) nutzt bewusst dieselbe Lese-Policy `retention_scan` wie die Löschfrist-Durchsicht (Migration 0049, ADR 0066): Sie gibt nur die Kennungen der Restaurants frei, nichts sonst. Eine zweite Policy mit gleicher Wirkung brächte nichts; ändert sich diese Freigabe, ändert sie sich für beide Takte.
 
+*Nachtrag 2026-12-05 (AP-203, Abgleich der Telefon-KI mit Retell, ADR 0068):* Neue Fehlerart `server.voice_sync_failed` für den Takt des Moduls `voice`, nur mit Tenant-ID, Modul, festem `error_type` und höchstens SQLSTATE. Das Modul meldet nicht selbst: Es gibt Meldungen an den Takt-Durchlauf im Kern zurück, `apps/api` reicht sie an den Meldepunkt.
+
+- **Aus dem Lauf eines Restaurants:** der Code, mit dem der Abgleich aufgibt (`failed`; ein Fehlercode des Anbieters oder `spec_invalid`, `no_agent`, `not_managed`), eine verlorene Sperre (`lease_lost`) und einmal am Tag die Erinnerung an einen liegengebliebenen `failed` (zuletzt gebuchter Code, sonst `failed_without_code`). Zwischenversuche und ein unveröffentlichter Entwurf stehen nur im Log.
+- **Aus dem Takt selbst:** `tenant_failed` (ein Restaurant-Lauf warf, mit Tenant-ID), `scan_failed` (der Rundblick scheiterte) oder `pass_failed` (der ganze Durchlauf).
+- Der HTTP-Status von Retell steht nur in der Logzeile, nie in der Meldung; Text oder Body von Retell nirgends.
+
 **Unbehandelte Fehler im Prozess:** Der Server registriert heute keinen Listener dafür; Node beendet den Prozess. Das bleibt so. Der neue Handler schreibt die Logzeile **synchron**, übergibt die Meldung an den Meldepunkt und beendet den Prozess danach wie bisher mit einem Exit-Code ungleich 0. Er hält den Prozess nie am Leben. Ob die Nachricht noch hinausgeht, ist nicht garantiert; den Neustart meldet dann die Sonde des Wächters (ADR 0059 Frage 9).
 
 **Nicht in der ersten Scheibe:** Zähler verworfener Tipps (Q76: `second_click`, `untouched`, `foreign_row`) und auffällige Idempotenz-Wiederholungen (Q52). Beides sind Zählungen, keine Fehler; als Einzelalarm würden sie den Kanal fluten. Sie passen später als tägliche Summe auf denselben Weg.

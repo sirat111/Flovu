@@ -93,9 +93,9 @@ async function withDispatchApp<T>(
     dispatch: {
       intervalMs: INTERVAL_MS,
       ticker: ticks.ticker,
-      registry,
       listTenants: () => Promise.resolve([r.id]),
     },
+    registry,
   });
   try {
     await app.ready();

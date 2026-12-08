@@ -1,10 +1,20 @@
 import { assertNoLegacyEnv } from '@fluvo/schemas/legacy-env';
 import { runStandaloneDemo } from './demo-standalone.js';
+import { demoVoiceAgentSync } from './demo-voice-agent-sync-section.js';
 import { demoVoiceAgent } from './demo-voice-agent-section.js';
 
 // Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
 assertNoLegacyEnv(process.env);
 
-// Nur der Abschnitt zur Einrichtung der Telefon-KI aus der Speisekarte, für `pnpm demo:voice-agent:throwaway`: Die
-// volle Vorführung liest die Umgebungsdatei, die es in der Wegwerf-Datenbank nicht gibt.
-runStandaloneDemo('Anrufmanager KI: Einrichtung aus der Speisekarte', demoVoiceAgent);
+// Nur die Abschnitte zur Telefon-KI aus der Speisekarte, für die `…:throwaway`-Skripte: Die volle Vorführung liest die
+// Umgebungsdatei, die es in der Wegwerf-Datenbank nicht gibt. Ohne Argument die Einrichtung aus der Karte
+// (`pnpm demo:voice-agent:throwaway`), mit `--sync` der Abgleich mit Retell (`pnpm demo:voice-agent-sync:throwaway`).
+const args = process.argv.slice(2);
+if (args.length === 1 && args[0] === '--sync') {
+  runStandaloneDemo('Anrufmanager KI: Abgleich mit Retell', demoVoiceAgentSync);
+} else if (args.length === 0) {
+  runStandaloneDemo('Anrufmanager KI: Einrichtung aus der Speisekarte', demoVoiceAgent);
+} else {
+  process.stderr.write('Aufruf: demo-voice-agent.ts [--sync]\n');
+  process.exitCode = 2;
+}

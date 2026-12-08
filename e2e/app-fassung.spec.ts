@@ -2,7 +2,7 @@ import { execSync } from 'node:child_process';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Request } from '@playwright/test';
 
 // Ende-zu-Ende: eine neue App-Fassung kommt auf das laufende Tablet (Q63), mit dem echten Service Worker
 // gegen den echten Server. Die neue Fassung entsteht, indem die gebaute `sw.js` andere Bytes bekommt; nach
@@ -15,8 +15,8 @@ const SW_FILE = fileURLToPath(new URL('../apps/web-staff/dist/sw.js', import.met
 
 const PHONE = '+49 30 23125 781';
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-const CHECK_INTERVAL = '05:00';
-const QUIET_PERIOD = '00:31';
+const CHECK_INTERVAL = 5 * 60_000;
+const QUIET_PERIOD = 31_000;
 const WAITING_NOTE = 'Neue Fassung wartet, bis nichts mehr offen ist.';
 const RELOAD_NOTE = 'Die App lädt gleich neu.';
 const STUCK_NOTE = 'Aktualisierung klemmt, bitte melden.';
@@ -63,6 +63,50 @@ test.beforeAll(() => {
 test.afterEach(() => {
   writeFileSync(SW_FILE, builtWorker);
 });
+
+// Anfragen der App an den Server, auf die noch keine Antwort da ist. Ihr Zeitlimit läuft über die Uhr des Browsers:
+// Überholte ein Sprung der Uhr eine, bräche die App sie ab, hielte das für einen Ausfall und begänne die Ruhefrist
+// von vorn. Auf einem langsamen Rechner ist beim Sprung oft noch eine unterwegs.
+const openRequests = new WeakMap<Page, Set<Request>>();
+
+test.beforeEach(({ page }) => {
+  const open = new Set<Request>();
+  openRequests.set(page, open);
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.startsWith('/api/')) open.add(request);
+  });
+  page.on('response', (response) => open.delete(response.request()));
+  page.on('requestfailed', (request) => open.delete(request));
+});
+
+async function requestsAnswered(page: Page): Promise<void> {
+  const open = openRequests.get(page);
+  if (open === undefined) throw new Error('keine Aufzeichnung der Anfragen für diese Seite');
+  // Mit den Pfaden: Bleibt eine offen, nennt die Meldung sie.
+  await expect.poll(() => [...open].map((request) => new URL(request.url()).pathname)).toEqual([]);
+}
+
+// Zeitlimit einer Anfrage der App (DEFAULT_TIMEOUT_MS in apps/web-staff/src/api/http.ts).
+const REQUEST_TIMEOUT = 10_000;
+// Die Uhr geht in Schritten von höchstens der Hälfte dieses Zeitlimits vor, und vor jedem Schritt sind alle
+// sichtbaren Anfragen beantwortet. Eine Anfrage, die der Test beim Schritt noch nicht sieht (eben erst
+// abgeschickt, oder die nächste einer Kette), sieht er vor dem folgenden; bis dahin ist ihr Zeitlimit nicht
+// abgelaufen. Ein einziger großer Sprung gälte dagegen jeder solchen Anfrage als Ablauf ihres Zeitlimits.
+const CLOCK_STEP = REQUEST_TIMEOUT / 2;
+
+async function advanceClock(page: Page, ms: number): Promise<void> {
+  for (let done = 0; done < ms; done += CLOCK_STEP) {
+    await requestsAnswered(page);
+    await page.clock.fastForward(Math.min(CLOCK_STEP, ms - done));
+  }
+}
+
+// Ein langer Sprung in einem Stück, solange eine Eingabe offen ist: Bricht er dabei eine Anfrage ab, zählt das
+// nicht, denn die Ruhefrist beginnt ohnehin erst mit dem Schließen der Eingabe.
+async function jumpClockOnce(page: Page, ms: number): Promise<void> {
+  await requestsAnswered(page);
+  await page.clock.fastForward(ms);
+}
 
 function deployNewVersion(): void {
   writeFileSync(SW_FILE, `${builtWorker}\n// neue Fassung ${String(Date.now())}\n`);
@@ -132,7 +176,7 @@ async function openPickupWithPhone(page: Page): Promise<void> {
 
 async function versionWaits(page: Page): Promise<void> {
   deployNewVersion();
-  await page.clock.fastForward(CHECK_INTERVAL);
+  await advanceClock(page, CHECK_INTERVAL);
   await expect.poll(() => hasWaitingWorker(page)).toBe(true);
 }
 
@@ -151,7 +195,7 @@ async function failChecks(page: Page, times: number): Promise<void> {
   });
   rmSync(SW_FILE, { force: true });
   for (let round = 1; round <= times; round += 1) {
-    await page.clock.fastForward(CHECK_INTERVAL);
+    await advanceClock(page, CHECK_INTERVAL);
     await expect.poll(() => failed).toBeGreaterThanOrEqual(round);
   }
 }
@@ -227,7 +271,7 @@ test.describe('Neue App-Fassung auf dem laufenden Tablet', () => {
     await expect(page.getByText(WAITING_NOTE)).toBeVisible();
 
     // Beliebig viel Zeit ändert nichts: nie erzwingen, kein Zeitlimit.
-    await page.clock.fastForward('01:00:00');
+    await jumpClockOnce(page, 60 * 60_000);
     await expect.poll(() => hasWaitingWorker(page)).toBe(true);
     expect(await stillSameDocument(page)).toBe(true);
     await expect(page.getByRole('textbox', { name: /^Rufnummer/ })).toHaveValue(PHONE);
@@ -244,7 +288,7 @@ test.describe('Neue App-Fassung auf dem laufenden Tablet', () => {
     await expect(page.locator('.shell__sr')).toHaveText(RELOAD_NOTE);
 
     const reloaded = page.waitForEvent('load');
-    await page.clock.fastForward(QUIET_PERIOD);
+    await advanceClock(page, QUIET_PERIOD);
     await reloaded;
 
     await expect(page.getByRole('heading', { name: 'Lieferungen' })).toBeVisible();
@@ -254,8 +298,8 @@ test.describe('Neue App-Fassung auf dem laufenden Tablet', () => {
     expect(await hasWaitingWorker(page)).toBe(false);
 
     // Kein zweites Neuladen, auch nicht nach dem nächsten Takt (Schleifenschutz).
-    await page.clock.fastForward(CHECK_INTERVAL);
-    await page.clock.fastForward(QUIET_PERIOD);
+    await advanceClock(page, CHECK_INTERVAL);
+    await advanceClock(page, QUIET_PERIOD);
     await expect(page.getByRole('heading', { name: 'Lieferungen' })).toBeVisible();
     expect(loads).toBe(1);
   });
@@ -271,12 +315,12 @@ test.describe('Neue App-Fassung auf dem laufenden Tablet', () => {
 
     // Auch am längst ruhenden Tablet kündigt sich die Fassung erst an.
     deployNewVersion();
-    await page.clock.fastForward(CHECK_INTERVAL);
+    await advanceClock(page, CHECK_INTERVAL);
     await expect(page.locator('.nav__version').getByText(RELOAD_NOTE)).toBeVisible();
     expect(await stillSameDocument(page)).toBe(true);
 
     const reloaded = page.waitForEvent('load');
-    await page.clock.fastForward(QUIET_PERIOD);
+    await advanceClock(page, QUIET_PERIOD);
     await reloaded;
 
     await expect(page.getByRole('heading', { name: 'Lieferungen' })).toBeVisible();
@@ -302,7 +346,7 @@ test.describe('Neue App-Fassung auf dem laufenden Tablet', () => {
     await expect(versionNote(page)).toBeVisible();
 
     writeFileSync(SW_FILE, builtWorker);
-    await page.clock.fastForward(CHECK_INTERVAL);
+    await advanceClock(page, CHECK_INTERVAL);
     await expect(page.getByText(STUCK_NOTE)).toHaveCount(0);
   });
 
@@ -335,7 +379,7 @@ test.describe('Neue App-Fassung auf dem laufenden Tablet', () => {
       expect(results.violations).toEqual([]);
 
       const reloaded = page.waitForEvent('load');
-      await page.clock.fastForward(QUIET_PERIOD);
+      await advanceClock(page, QUIET_PERIOD);
       await reloaded;
       await expect(page.getByRole('heading', { name: 'Wähle deinen Bereich' })).toBeVisible();
       expect(await stillSameDocument(page)).toBe(false);
@@ -356,16 +400,16 @@ test.describe('Neue App-Fassung auf dem laufenden Tablet', () => {
     });
 
     for (let round = 0; round < 3; round += 1) {
-      await page.clock.fastForward('00:20');
+      await advanceClock(page, 20_000);
       await page.getByRole('heading', { name: 'Lieferungen' }).click();
     }
-    await page.clock.fastForward('00:20');
+    await advanceClock(page, 20_000);
     expect(await stillSameDocument(page)).toBe(true);
     expect(await hasWaitingWorker(page)).toBe(true);
     await expect(page.locator('.shell__sr span[data-same-node]')).toHaveText(RELOAD_NOTE);
 
     const reloaded = page.waitForEvent('load');
-    await page.clock.fastForward(QUIET_PERIOD);
+    await advanceClock(page, QUIET_PERIOD);
     await reloaded;
     expect(await stillSameDocument(page)).toBe(false);
   });

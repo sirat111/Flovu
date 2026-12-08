@@ -154,9 +154,25 @@ export {
   type EventRegistry,
   type EventSelector,
   type ModuleContext,
+  type ModuleTimer,
   type RegisteredHandler,
   type RegisteredModule,
+  type RegisteredTimer,
+  type TenantScope,
+  type TimerLogInput,
+  type TimerNoticeInput,
+  type TimerTenantResult,
 } from './event-registry.js';
+export {
+  runTimerPass,
+  tenantScope,
+  type TimerFailure,
+  type TimerLog,
+  type TimerNotice,
+  type TimerPassDeps,
+  type TimerPassSummary,
+  type TimerRun,
+} from './timer-pass.js';
 export { hasEntitlement } from './entitlement.js';
 export {
   DispatchPassError,

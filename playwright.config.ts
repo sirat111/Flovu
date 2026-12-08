@@ -66,6 +66,10 @@ export default defineConfig({
       FLOVU_TLS_CERT_FILE: '',
       FLOVU_TLS_KEY_FILE: '',
       FLOVU_LOG_LEVEL: 'warn',
+      // Hunderte Fälle nacheinander über ein Gerät und eine Adresse schöpften die Anfragebremsen eines Tablets
+      // in Sekunden aus; ob ein Fall dann 429 bekäme, hinge davon ab, wie schnell die Fälle davor liefen. Das Profil
+      // hebt nur die Grenzen an und gilt nur für Klartext auf Loopback (apps/api/src/server-env.ts).
+      FLOVU_THROTTLE_PROFILE: 'e2e',
     },
   },
 });

@@ -29,12 +29,19 @@ afterAll(async () => {
   await closeQuietly(migrator);
 });
 
+// Je Restaurant und Rolle ist hoechstens ein Agent aktiv (Migration 0053): Jeder Test, der einen aktiven Agenten
+// eintraegt, bekommt ein eigenes Restaurant.
+async function freshTenant(label: string): Promise<string> {
+  return (await seedTenant(migrator, { name: `Test-Pizzeria Agent ${label} (erfunden)` })).id;
+}
+
 describe('registerVoiceAgentForTenant', () => {
   it('registers the agent for exactly this restaurant', async () => {
+    const owner = await freshTenant('Eintragen');
     const agentId = fakeProviderId('agent_reg');
-    const result = await registerVoiceAgentForTenant(tenantA, agentId);
+    const result = await registerVoiceAgentForTenant(owner, agentId);
     expect(result).toEqual({ ok: true, voice_agent_id: expect.any(String) });
-    expect(await resolveVoiceAgent('retell', agentId)).toEqual({ tenant_id: tenantA });
+    expect(await resolveVoiceAgent('retell', agentId)).toEqual({ tenant_id: owner });
   });
 
   it('creates nothing for an unknown tenant id', async () => {
@@ -47,21 +54,36 @@ describe('registerVoiceAgentForTenant', () => {
   });
 
   it('an agent id of another restaurant is taken and stays with it', async () => {
-    const agentId = (await seedVoiceAgent(migrator, tenantA)).providerAgentId;
+    const owner = await freshTenant('Vergeben');
+    const agentId = (await seedVoiceAgent(migrator, owner)).providerAgentId;
     expect(await registerVoiceAgentForTenant(tenantB, agentId)).toEqual({
       ok: false,
       error: 'agent_taken',
     });
-    expect(await resolveVoiceAgent('retell', agentId)).toEqual({ tenant_id: tenantA });
+    expect(await resolveVoiceAgent('retell', agentId)).toEqual({ tenant_id: owner });
   });
 
   it('the same agent twice for the same restaurant is taken as well', async () => {
+    const owner = await freshTenant('Doppelt');
     const agentId = fakeProviderId('agent_reg');
-    await registerVoiceAgentForTenant(tenantA, agentId);
-    expect(await registerVoiceAgentForTenant(tenantA, agentId)).toEqual({
+    await registerVoiceAgentForTenant(owner, agentId);
+    expect(await registerVoiceAgentForTenant(owner, agentId)).toEqual({
       ok: false,
       error: 'agent_taken',
     });
+  });
+
+  it('a restaurant with an active agent gets agent_exists for another one, and the first stays', async () => {
+    const owner = await freshTenant('Schon aktiv');
+    const first = fakeProviderId('agent_reg');
+    const second = fakeProviderId('agent_reg');
+    await registerVoiceAgentForTenant(owner, first);
+    expect(await registerVoiceAgentForTenant(owner, second)).toEqual({
+      ok: false,
+      error: 'agent_exists',
+    });
+    expect(await resolveVoiceAgent('retell', first)).toEqual({ tenant_id: owner });
+    expect(await resolveVoiceAgent('retell', second)).toBeNull();
   });
 
   it('a revoked agent id stays taken and is not revived', async () => {
