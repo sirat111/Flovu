@@ -5,8 +5,9 @@
 # nächtlich verbrauchte er allein den Großteil des Kontingents. Deshalb
 #
 #   wöchentlich   auf main — fängt alles ab, was in der Woche ohne diesen Lauf gemergt wurde;
-#   Pull Request  nur, wenn er Paket-Fassungen, die Specs oder die Playwright-Einstellung ändert — so kommt
-#                 eine neue Playwright-Fassung (auch von Dependabot) nie ohne passenden Browser auf main;
+#   Pull Request  nur, wenn er Paket-Fassungen, die Specs, die Playwright-Einstellung oder die Tablet-App
+#                 ändert — so kommt eine neue Playwright-Fassung (auch von Dependabot) nie ohne passenden
+#                 Browser auf main, und eine Änderung an der Tablet-App bricht die Specs nicht erst unbemerkt;
 #   von Hand      jederzeit über Actions → E2E → Run workflow.
 #
 # Die Datenbank startet `pnpm test:e2e:throwaway` selbst (Image samt Digest aus docker-compose.yml,
@@ -26,6 +27,8 @@ on:
       - playwright.config.ts
       - 'e2e/**'
       - 'tools/e2e/**'
+      # Die Oberfläche, die die Specs durchklicken (Sirat 2026-12-08, nach dem Bruch durch die Druck-Merges).
+      - 'apps/web-staff/**'
       # Wovon der Lauf selbst abhängt: Wegwerf-Datenbank, ihr Docker-Aufruf, Image und Rollen.
       - 'tools/throwaway-db/**'
       - 'tools/image-check/**'
