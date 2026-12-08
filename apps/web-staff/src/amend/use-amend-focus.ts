@@ -12,6 +12,7 @@ export type FocusTarget =
   | { readonly combo: string; readonly button: 'release' | 'pick' }
   | 'ticket'
   | 'address'
+  // Der Hauptknopf unten im Zettel: „Änderung speichern“ oder, solange die neue Adresse noch fehlt, „Weiter: Adresse“.
   | 'save'
   | 'retry'
   | 'search';

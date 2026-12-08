@@ -940,7 +940,9 @@ function AmendEditor({
           </p>
         )
       ) : needsNewAddress(ticket) && step === 'items' ? (
+        // Steht hier statt „Änderung speichern“ und nimmt darum auch dessen Fokusziel.
         <button
+          ref={saveRef}
           type="button"
           className="btn btn--primary btn--big ticket__next"
           onClick={() => goToStep('customer', 'address')}

@@ -600,6 +600,25 @@ test.describe('Annahme · Bestellung ändern', () => {
     expect((await detailOf(page, order.id)).current_revision).toBe(1);
   });
 
+  test('Zu Lieferung gewechselt, noch bei den Artikeln: Nach der Rückfrage steht der Fokus auf „Weiter: Adresse“', async ({
+    page,
+  }) => {
+    await signIn(page, seed);
+    const order = await createOrder(page, 'pickup');
+    const view = await openAmend(page, order);
+    await view.getByRole('button', { name: 'Lieferung' }).click();
+    const next = view.getByRole('button', { name: 'Weiter: Adresse' });
+    await expect(next).toBeVisible();
+    await view.getByRole('button', { name: 'Abbrechen' }).click();
+    await expect(page.getByRole('dialog', { name: 'Änderung verwerfen?' })).toBeVisible();
+
+    await page.goBack();
+
+    await expect(page.getByRole('dialog', { name: 'Änderung verwerfen?' })).toHaveCount(0);
+    await expect(next).toBeFocused();
+    expect((await detailOf(page, order.id)).current_revision).toBe(1);
+  });
+
   for (const colorScheme of ['light', 'dark'] as const) {
     test(`axe ohne Verstöße: Karte, Adresse, Bestätigung, Notiz (${colorScheme})`, async ({
       page,

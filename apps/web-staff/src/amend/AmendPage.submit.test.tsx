@@ -503,6 +503,38 @@ describe('leaving', () => {
     expect(page.onLeave).not.toHaveBeenCalled();
   });
 
+  it('switched to delivery on the items step, closing the question focuses „Weiter: Adresse“ in place of saving', async () => {
+    const customer = detail().customer;
+    if (customer === null) throw new Error('Kunde fehlt');
+    renderPage({
+      order: detail({
+        order_type: 'pickup',
+        delivery: null,
+        customer: { ...customer, address: null },
+      }),
+    });
+    const view = await opened();
+    fireEvent.click(
+      within(within(view).getByRole('group', { name: 'Bestellart' })).getByRole('button', {
+        name: /Lieferung/,
+      }),
+    );
+    const next = await within(view).findByRole('button', { name: 'Weiter: Adresse' });
+
+    fireEvent.click(within(view).getByRole('button', { name: 'Abbrechen' }));
+    fireEvent.click(within(await discardSheet()).getByRole('button', { name: 'Weiter ändern' }));
+    await waitFor(() => expect(focused()).toBe(next));
+
+    fireEvent.click(within(view).getByRole('button', { name: 'Abbrechen' }));
+    await discardSheet();
+    act(() => window.history.back());
+    await historySettled();
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Änderung verwerfen?' })).toBeNull(),
+    );
+    await waitFor(() => expect(focused()).toBe(next));
+  });
+
   it('„Abbrechen“ with a change and „Verwerfen“ leaves to the overview, not to the choice', async () => {
     const page = renderPage();
     const view = await opened();
