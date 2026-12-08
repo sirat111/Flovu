@@ -31,6 +31,58 @@ const SURFACE_APP_SRC = [
 const BACKUP_APP = '^apps/backup/';
 const BACKUP_PG_ADAPTER = '^apps/backup/src/database/';
 const BACKUP_S3_ADAPTER = '^apps/backup/src/storage/s3\\.ts$';
+// Betreiber-Bereich (ADR 0069 A): sein Datenbank-Zugang und der Code, der ihn benutzen darf. Die echten Orte
+// stehen in OPERATOR_PLACES (exportiert und in packages/db/test/operator-import-rule.test.ts belegt). Die Regeln
+// zählen zusätzlich Orte unter __fixtures__ dazu, damit derselbe Test sie an Gegenproben nachweisen kann; `pnpm
+// depcruise` schließt __fixtures__ aus, dort wirken sie also nie.
+const OPERATOR_DB = '^packages/db/src/operator/';
+const OPERATOR_FEATURE_CODE = [
+  '^packages/modules/billing/src/operator/',
+  '^packages/core/src/operator-auth/',
+  '^apps/api/src/operator/',
+  '^apps/api/ops/operator-',
+];
+const OPERATOR_PLACES = {
+  // Betreiber-Code: der Zugang selbst und alles, was ihn benutzen soll. Er erreicht den Restaurant-Weg nie.
+  operatorCode: [OPERATOR_DB, ...OPERATOR_FEATURE_CODE],
+  // Wer den Zugang erreichen darf: der Betreiber-Code und die Tests von packages/db, nicht aber deren Helfer,
+  // die als @fluvo/db/testing an Tests anderer Pakete hinausgehen.
+  mayReachOperatorDb: [OPERATOR_DB, '^packages/db/test/(?!helpers/)', ...OPERATOR_FEATURE_CODE],
+};
+const OPERATOR_FIXTURES = {
+  operatorCode: [
+    '^apps/api/__fixtures__/operator-restaurant-path/',
+    '^apps/api/__fixtures__/[^/]+/src/operator/',
+    '^apps/api/__fixtures__/[^/]+/ops/operator-',
+    '^packages/db/__fixtures__/[^/]+/src/operator/',
+  ],
+  mayReachOperatorDb: [
+    '^apps/api/__fixtures__/[^/]+/src/operator/',
+    '^packages/db/__fixtures__/[^/]+/test/(?!helpers/)',
+  ],
+};
+// Positivliste: Was Betreiber-Code (der Zugang selbst eingeschlossen) in packages/db über beliebig viele Schritte
+// erreichen darf. Alles andere dort ist verboten — with-tenant, der Laufzeit-Pool pool.ts, der Restaurant-Eingang
+// index.ts, der Wartungs-Eingang maintenance/ und die Test-Helfer unter test/. Ein neuer Eintrag braucht eine
+// Begründung wie die hier.
+const OPERATOR_DB_REACHABLE = [
+  // Der Betreiber-Eingang @fluvo/db/operator mit seinem eigenen Pool (fluvo_operator) und dem Protokoll-Helfer.
+  OPERATOR_DB,
+  // Pool-Erzeugung, Zeitlimits, Fehlerprotokoll und Transaktion ohne den Laufzeit-Pool; der Betreiber-Pool baut
+  // darauf auf, damit er Verbindungen bei Fehlern genauso verwirft wie der Laufzeit-Pool.
+  '^packages/db/src/pool-core\\.ts$',
+  // TLS zur Datenbank (Q32): Der Betreiber-Pool verbindet sich mit denselben Einstellungen wie jeder andere Weg.
+  '^packages/db/src/database-tls\\.ts$',
+  // Tabellen-Beschreibungen für drizzle und den Typ Tx. Sie öffnen keinen Zugang; was die Rolle lesen darf,
+  // entscheidet die Datenbank.
+  '^packages/db/src/schema/',
+];
+// Ein Paket des Arbeitsbereichs nach pnpm-workspace.yaml: apps/*, packages/modules/*, die übrigen packages/* und
+// tools/osm-streets, das einzige Werkzeug dort und das einzige, das `pnpm depcruise` mitprüft. Die Gruppe ist der
+// Ordner des Pakets. pnpm zählt nur Ordner mit package.json; das Muster nimmt jeden Ordner dieser Ebene (etwa auch
+// packages/modules/test) und grenzt damit eher strenger ab.
+const WORKSPACE_PACKAGE =
+  '^(apps/[^/]+|packages/modules/[^/]+|packages/(?!modules/)[^/]+|tools/osm-streets)/';
 
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
@@ -132,6 +184,63 @@ module.exports = {
       to: { path: '^packages/db/src/maintenance/' },
     },
     {
+      name: 'operator-code-only-via-operator-db',
+      comment:
+        'Betreiber-Code erreicht die Datenbank nur über @fluvo/db/operator (fluvo_operator), nie über den Restaurant-Weg @fluvo/db mit withTenant, getDb und runInTransaction oder einen anderen Eingang von packages/db (ADR 0069 A). Braucht er etwas von dort (etwa sql), reicht es @fluvo/db/operator weiter.',
+      severity: 'error',
+      from: {
+        path: [...OPERATOR_FEATURE_CODE, '^apps/api/__fixtures__/operator-restaurant-path/'],
+      },
+      to: { path: '^packages/db/', pathNot: OPERATOR_DB },
+    },
+    {
+      name: 'operator-db-unreachable-outside-operator-code',
+      comment:
+        'Der Betreiber-Zugang @fluvo/db/operator meldet sich als fluvo_operator an (ADR 0069 A). Erreichen dürfen ihn — unmittelbar oder über beliebig viele Schritte — nur sein eigener Ordner packages/db/src/operator, die Tests von packages/db (nicht deren Helfer, die als @fluvo/db/testing hinausgehen), der Betreiber-Ordner des Abrechnungs-Moduls packages/modules/billing/src/operator, die Betreiber-Anmeldung packages/core/src/operator-auth, der Betreiber-Ordner apps/api/src/operator und die Betreiber-Skripte apps/api/ops/operator-*. Sonst kein Ort, auch nicht über einen Betreiber-Ort oder eine Testdatei, die ihn weiterreicht, und nicht als Weiterreichung an anderer Stelle in packages/db. Die spätere Einhängestelle der Betreiber-Routen kommt mit den Routen.',
+      severity: 'error',
+      from: {
+        pathNot: [
+          ...OPERATOR_PLACES.mayReachOperatorDb,
+          ...OPERATOR_FIXTURES.mayReachOperatorDb,
+          '(?:^|/)node_modules/',
+        ],
+      },
+      to: { path: OPERATOR_DB, reachable: true },
+    },
+    {
+      name: 'operator-code-reaches-only-allowed-db',
+      comment:
+        'Betreiber-Code, auch der Zugang packages/db/src/operator selbst, erreicht in packages/db über beliebig viele Schritte nur die Positivliste: den Betreiber-Eingang, pool-core.ts (ohne Laufzeit-Pool), database-tls.ts und das Schema. Nie with-tenant, pool.ts (getDb, getPool, runInTransaction), den Restaurant-Eingang packages/db/src/index.ts, den Wartungs-Eingang oder die Test-Helfer — auch nicht über ein Hilfsmodul, einen relativen Pfad oder @fluvo/core und ein Modul, die auf dem Restaurant-Eingang aufbauen (ADR 0069 A).',
+      severity: 'error',
+      from: { path: [...OPERATOR_PLACES.operatorCode, ...OPERATOR_FIXTURES.operatorCode] },
+      to: { path: '^packages/db/', pathNot: OPERATOR_DB_REACHABLE, reachable: true },
+    },
+    {
+      name: 'operator-client-stays-out-of-test-helpers',
+      comment:
+        'Die Test-Verbindung als fluvo_operator (packages/db/test/helpers/operator-client.ts) erreicht kein anderer Helfer, auch nicht über Zwischenschritte. Sonst ginge sie über den Index als @fluvo/db/testing an Tests und die Vorführung anderer Pakete hinaus (ADR 0069 A).',
+      severity: 'error',
+      from: {
+        path: ['^packages/db/test/helpers/', '^packages/db/__fixtures__/[^/]+/test/helpers/'],
+        pathNot: '/operator-client\\.ts$',
+      },
+      to: {
+        path: [
+          '^packages/db/test/helpers/operator-client\\.ts$',
+          '^packages/db/__fixtures__/[^/]+/test/helpers/operator-client\\.ts$',
+        ],
+        reachable: true,
+      },
+    },
+    {
+      name: 'no-relative-import-into-other-package',
+      comment:
+        'Ein anderes Paket des Arbeitsbereichs wird nur über seinen Namen importiert (@fluvo/db, @fluvo/db/operator …), nie über einen relativen Pfad in seinen Ordner. Sonst ginge der Import an den Eingängen (exports) des Pakets vorbei, und Regeln, die dort ansetzen, sähen ihn nicht.',
+      severity: 'error',
+      from: { path: WORKSPACE_PACKAGE },
+      to: { dependencyTypes: ['local'], pathNot: ['^$1/', '(?:^|/)node_modules/'] },
+    },
+    {
       name: 'no-circular',
       comment:
         'Keine zyklischen Abhängigkeiten zwischen Paketen/Modulen (ADR 0020: azyklisch core → db → schemas).',
@@ -142,10 +251,15 @@ module.exports = {
     {
       name: 'no-direct-pg',
       comment:
-        'Der pg-Treiber (node-postgres) und verwandte Pakete (pg-pool, pg-native, pg-cursor, postgres) dürfen nur innerhalb packages/db auftauchen (Regel 10: Anbieter hinter Adaptern; einziger DB-Zugang ist withTenant). Direkte Importe außerhalb packages/db sind verboten. Einzige Ausnahme: apps/backup/src/database/, der Adapter des Sicherungs-Containers mit der nur lesenden Rolle fluvo_backup (ADR 0062).',
+        'Der pg-Treiber (node-postgres), verwandte Pakete (pg-pool, pg-native, pg-cursor, postgres) und die Treiber-Eingänge von drizzle (drizzle-orm/node-postgres, postgres-js, pg-proxy, pglite, neon*, vercel-postgres), über die eine Datei eine eigene Verbindung öffnet, dürfen nur innerhalb packages/db auftauchen (Regel 10: Anbieter hinter Adaptern; einziger DB-Zugang ist withTenant). Direkte Importe außerhalb packages/db sind verboten; der Abfrage-Baukasten drizzle-orm selbst öffnet keine Verbindung und bleibt erlaubt. Einzige Ausnahme: apps/backup/src/database/, der Adapter des Sicherungs-Containers mit der nur lesenden Rolle fluvo_backup (ADR 0062).',
       severity: 'error',
       from: { pathNot: ['^packages/db/', BACKUP_PG_ADAPTER, '(?:^|/)node_modules/'] },
-      to: { path: '(?:^|/)(?:pg|pg-pool|pg-native|pg-cursor|postgres)(?:/|$)' },
+      to: {
+        path: [
+          '(?:^|/)(?:pg|pg-pool|pg-native|pg-cursor|postgres)(?:/|$)',
+          '(?:^|/)drizzle-orm/(?:node-postgres|postgres-js|pg-proxy|pglite|neon[^/]*|vercel-postgres)(?:/|$)',
+        ],
+      },
     },
     {
       name: 'no-testing-helpers-in-src',
@@ -168,3 +282,14 @@ module.exports = {
     skipAnalysisNotInRules: true,
   },
 };
+
+// Nicht Teil der Konfiguration von dependency-cruiser (es liest nur `forbidden` und `options`): die echten
+// Betreiber-Orte, für den Mustertest in packages/db/test/operator-import-rule.test.ts.
+Object.defineProperty(module.exports, 'operatorPlaces', {
+  value: OPERATOR_PLACES,
+  enumerable: false,
+});
+Object.defineProperty(module.exports, 'operatorDbReachable', {
+  value: OPERATOR_DB_REACHABLE,
+  enumerable: false,
+});

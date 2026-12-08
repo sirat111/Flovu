@@ -23,7 +23,7 @@ required=(
   deploy/server/deploy.sh deploy/server/rollback.sh deploy/server/lib.sh deploy/server/compose.yml
   deploy/server/legacy-env-names.txt deploy/server/postgres/pg_hba.conf deploy/server/proxy/traefik.yml
   deploy/server/proxy/dynamic/fluvo.yml docker/postgres/init/20-fluvo-roles.sh
-  docker/postgres/init/30-fluvo-backup-role.sh
+  docker/postgres/init/30-fluvo-backup-role.sh docker/postgres/init/40-fluvo-operator-role.sh
 )
 
 usage='Aufruf: sudo bash prepare-server.sh <rechnername> <age-empfänger> <aufstellung.tar.gz>'
@@ -169,17 +169,20 @@ else
   app="$(pw)"
   migrator="$(pw)"
   backup="$(pw)"
+  operator="$(pw)"
   probe_super="$(pw)"
   probe_app="$(pw)"
   probe_migrator="$(pw)"
-  for value in "$db_super" "$app" "$migrator" "$backup" "$probe_super" "$probe_app" "$probe_migrator"; do
+  for value in "$db_super" "$app" "$migrator" "$backup" "$operator" "$probe_super" "$probe_app" \
+    "$probe_migrator"; do
     [[ "$value" =~ ^[0-9a-f]{64}$ ]] || stop "Passwort-Erzeugung gescheitert, nichts geschrieben."
   done
   # Erst vollständig in einen Nebenordner schreiben, dann verschieben. Bricht der Lauf beim Verschieben ab,
   # erkennt ein zweiter Lauf den halben Satz und bricht ab, statt neue Passwörter zu erzeugen.
   draft="$(mktemp -d "$s/.new.XXXXXX")"
   printf '%s\n' "POSTGRES_PASSWORD=$db_super" "FLOVU_APP_PASSWORD=$app" \
-    "FLOVU_MIGRATOR_PASSWORD=$migrator" "FLOVU_BACKUP_PASSWORD=$backup" >"$draft/db.env"
+    "FLOVU_MIGRATOR_PASSWORD=$migrator" "FLOVU_BACKUP_PASSWORD=$backup" \
+    "FLOVU_OPERATOR_PASSWORD=$operator" >"$draft/db.env"
   printf '%s\n' "FLOVU_APP_PASSWORD=$app" "FLOVU_ERROR_REPORT_MODE=" "FLOVU_ERROR_REPORT_URL=" \
     "FLOVU_ERROR_REPORT_CONTENT=" "FLOVU_ERROR_REPORT_RESET_URL=" >"$draft/app.env"
   printf '%s\n' "FLOVU_MIGRATOR_PASSWORD=$migrator" "FLOVU_APP_PASSWORD=$app" >"$draft/ops.env"
@@ -188,7 +191,7 @@ else
   # Zunächst nur auf dem Server sichern; zweiter Speicherort und Lebenszeichen kommen später dazu.
   printf '%s\n' "FLOVU_BACKUP_DB_PASSWORD=$backup" "FLOVU_BACKUP_PROBE_PASSWORD=$probe_super" \
     "FLOVU_BACKUP_AGE_RECIPIENT=$recipient" "FLOVU_BACKUP_STORAGE=local-only" >"$draft/backup.env"
-  unset db_super app migrator backup probe_super probe_app probe_migrator value
+  unset db_super app migrator backup operator probe_super probe_app probe_migrator value
   chown "$op:$op" "$draft"/*.env
   chmod 600 "$draft"/*.env
   for name in "${secret_files[@]}"; do

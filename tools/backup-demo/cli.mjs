@@ -38,7 +38,7 @@ const sourcePort = '55872';
 const secret = () => randomBytes(16).toString('hex');
 // Quelle und Probe teilen sich das Wegwerf-Superuser-Passwort; der Sicherungs-Container kennt es nur
 // für die Probe, an der Quelle meldet er sich als fluvo_backup an.
-const pw = { su: secret(), app: secret(), mig: secret(), bak: secret() };
+const pw = { su: secret(), app: secret(), mig: secret(), bak: secret(), op: secret() };
 const env = {
   ...process.env,
   POSTGRES_PASSWORD: pw.su,
@@ -50,6 +50,8 @@ const env = {
   FLOVU_BACKUP_PASSWORD: pw.bak,
   FLOVU_BACKUP_DB_PASSWORD: pw.bak,
   FLOVU_BACKUP_PROBE_PASSWORD: pw.su,
+  // Betreiber-Rolle (ADR 0069 A) der Quelle; die Probe legt sie ohne Anmeldung und ohne Passwort an.
+  FLOVU_OPERATOR_PASSWORD: pw.op,
   // Für psql als fluvo_backup in Schritt 5; geht per `-e PGPASSWORD` in den Container.
   PGPASSWORD: pw.bak,
 };
@@ -99,7 +101,7 @@ function waitForDatabase(name) {
   throw new Error(`Datenbank ${name} wurde nicht bereit.`);
 }
 
-function startDatabase(name, scripts, extra) {
+function startDatabase(name, scripts, extraNames, extra) {
   const mounts = scripts.flatMap((script) => [
     '--mount',
     `type=bind,source=${join(root, 'docker', 'postgres', 'init', script)},target=/docker-entrypoint-initdb.d/${script},readonly`,
@@ -112,6 +114,7 @@ function startDatabase(name, scripts, extra) {
     'FLOVU_MIGRATOR_USER',
     'FLOVU_MIGRATOR_PASSWORD',
     'FLOVU_BACKUP_PASSWORD',
+    ...extraNames,
   ].flatMap((n) => ['-e', n]);
   must(
     ['run', '-d', '--name', name, '--network', net, '--tmpfs', '/var/lib/postgresql/data:rw',
@@ -183,8 +186,21 @@ function prepare(keyDir) {
   must(['network', 'create', net], 'Anlegen des Netzes');
   must(['volume', 'create', files], 'Anlegen des Sicherungsordners');
   must(['volume', 'create', certs], 'Anlegen des Zertifikat-Ordners');
-  startDatabase(source, ['20-fluvo-roles.sh', '30-fluvo-backup-role.sh'], ['--publish', `127.0.0.1:${sourcePort}:5432`]);
-  startDatabase(probe, ['20-fluvo-roles.sh'], []);
+  // Migration 0053 vergibt der Betreiber-Rolle Rechte und Policies (ADR 0069 A): Ohne sie scheitern das
+  // Migrieren der Quelle und das Einspielen des Abzugs in der Probe. In der Probe meldet sich niemand als
+  // fluvo_operator an; dort entsteht sie wie auf dem Server ohne Anmeldung (FLOVU_OPERATOR_LOGIN=off).
+  startDatabase(
+    source,
+    ['20-fluvo-roles.sh', '30-fluvo-backup-role.sh', '40-fluvo-operator-role.sh'],
+    ['FLOVU_OPERATOR_PASSWORD'],
+    ['--publish', `127.0.0.1:${sourcePort}:5432`],
+  );
+  startDatabase(
+    probe,
+    ['20-fluvo-roles.sh', '40-fluvo-operator-role.sh'],
+    [],
+    ['-e', 'FLOVU_OPERATOR_LOGIN=off'],
+  );
   waitForDatabase(source);
   waitForDatabase(probe);
   const migrate = spawnSync(process.execPath, [join(root, 'node_modules', 'drizzle-kit', 'bin.cjs'), 'migrate'], {

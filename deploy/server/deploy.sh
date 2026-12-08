@@ -15,7 +15,10 @@
 #   3. Sichern mit dem Sicherungs-Image der neuen Fassung; zählt nur mit dem Ereignis `run_succeeded`,
 #      beim ersten Deployment auch mit `run_skipped_empty` (Datenbank noch ohne Umbau).
 #   4. Umbau (Migrationen) mit dem ops-Image der neuen Fassung; zählt nur mit der Zeile „Umbau fertig: N …“.
-#      Fehlt sie, startet keine neue Fassung, und deploy.log nennt `migrations=unbekannt`.
+#      Fehlt sie, startet keine neue Fassung, und deploy.log nennt `migrations=unbekannt`. Fehlt eine Rolle,
+#      die ein Rollen-Skript unter docker/postgres/init/ anlegt (etwa fluvo_operator, ADR 0069 A), bricht der
+#      Umbau vor dem ersten Schritt ab und meldet „Abbruch: Rolle … fehlt …; nichts angewandt.“ (ebenso bei
+#      unzulässigen Eigenschaften der Rolle); dann nennt deploy.log `migrations=0`.
 #   5. Starten und auf gesund warten, dann das Lebenszeichen durch den Türsteher.
 #   6. Scheitert 5: vorige Fassung wieder starten (beim ersten Deployment: neue Dienste anhalten), Exit ≠ 0.
 #      Die Datenbank wird nie zurückgespielt; die Meldung nennt die Zahl der schon angewandten Migrationen.
@@ -154,17 +157,25 @@ migrate_status=0
 migrate_out="$(dc "$next" --profile ops run --rm -T ops node --import ./apps/api/demo/enable-ts.mjs \
   apps/api/ops/migrate.ts 2>&1)" || migrate_status=$?
 abort_line='^Abbruch: .{1,200}$'
+# Die Rollenprüfung läuft vor dem ersten Schritt (ADR 0069 A): Mit ihrer festen Zeile ist sicher nichts angewandt.
+# Wie lang die Liste der Probleme ist, begrenzt nur abort_line.
+role_line='^Abbruch: Rolle [a-z_]+(, [a-z_]+)* (fehlt|hat) .+; nichts angewandt\.'
 counted=''
 reasons=()
+nothing_applied=0
 while IFS= read -r line; do
   line="${line%$'\r'}"
   if [[ "$line" =~ ^Umbau\ fertig:\ ([0-9]{1,6})\ Migration ]]; then
     counted="${BASH_REMATCH[1]}"
   elif [[ "$line" =~ $abort_line ]]; then
     reasons+=("$line")
+    [[ "$line" =~ $role_line ]] && nothing_applied=1
   fi
 done <<<"$migrate_out"
 for line in ${reasons[@]+"${reasons[@]}"}; do say "Umbau meldet: $line"; done
+if ((migrate_status != 0 && nothing_applied)); then
+  fail 'Umbau vor dem ersten Schritt abgebrochen (Rolle); nichts angewandt. Die laufende Fassung bleibt.'
+fi
 # Ohne feste Schlusszeile ist offen, ob und wie viel umgebaut wurde; dann startet keine neue Fassung, und
 # das Protokoll sagt `unbekannt`, damit ein späterer Rückroll vor einer umgebauten Datenbank warnt.
 if ((migrate_status != 0)); then

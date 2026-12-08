@@ -21,7 +21,16 @@ import { hasTablePrivilege } from './helpers/grants.js';
 //    Policy fuer alle lesbar; `fluvo_app` hat nur SELECT (kein INSERT/UPDATE/DELETE — Pflege nur ueber
 //    den Import als Migrator-/Importer-Rolle). Jede Lese-Abfrage laeuft weiter INNERHALB `withTenant`
 //    und joint auf die PLZ der `delivery_zones` des Tenants. Separat geprueft (siehe unten + grants-matrix).
-const EXCEPTIONS = new Set<string>(['tenants', 'streets']);
+//  - `operator_accounts`, `operator_audit_log`: Tabellen des Betreiber-Bereichs (ADR 0069 A, Ausnahme von
+//    Regel 6 zugestimmt). Sie gehören keinem Restaurant; RLS ist ENABLE+FORCE mit Policies nur für die
+//    Rolle `fluvo_operator`, `fluvo_app` hat keinerlei Recht. Separat geprüft in
+//    operator-isolation.db.test.ts.
+const EXCEPTIONS = new Set<string>([
+  'tenants',
+  'streets',
+  'operator_accounts',
+  'operator_audit_log',
+]);
 
 // Tenant-Tabellen, deren Zeilen `fluvo_app` loeschen darf: die Personendaten der Klasse a (ADR 0016 Punkt 3). Der
 // Loeschweg entfernt sie hart als ganze Zeile, waehrend der Beleg bleibt; jede Loeschung steht im selben Schritt im

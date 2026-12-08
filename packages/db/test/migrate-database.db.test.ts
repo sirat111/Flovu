@@ -18,6 +18,8 @@ const MIGRATIONS = fileURLToPath(new URL('../migrations/', import.meta.url));
 const APPLY = { folder: `${FIXTURES}apply`, ledger: 'migrator_fixture_apply_ledger' };
 const LOCK = { folder: `${FIXTURES}lock`, ledger: 'migrator_fixture_lock_ledger' };
 const SLOW = { folder: `${FIXTURES}slow`, ledger: 'migrator_fixture_slow_ledger' };
+// Eigenes Ledger über den Migrationen von APPLY: Bliebe etwas angewandt, stünde es hier.
+const ROLES = { folder: `${FIXTURES}apply`, ledger: 'migrator_fixture_roles_ledger' };
 // Feste Abfragen je Ledger: Schema-Namen werden nie in SQL eingesetzt.
 const LEDGER_ROWS: Readonly<Record<string, string>> = {
   drizzle:
@@ -32,7 +34,8 @@ const LEDGER_ROWS: Readonly<Record<string, string>> = {
 const DROP_FIXTURE_SCHEMAS = `drop schema if exists
   migrator_fixture_apply, migrator_fixture_apply_ledger,
   migrator_fixture_lock, migrator_fixture_lock_ledger,
-  migrator_fixture_slow, migrator_fixture_slow_ledger cascade`;
+  migrator_fixture_slow, migrator_fixture_slow_ledger, migrator_fixture_roles_ledger,
+  migrator_fixture_role_probe cascade`;
 
 function config(overrides: Readonly<Record<string, string>> = {}) {
   return migrationConnectionConfig({ ...process.env, ...overrides });
@@ -108,6 +111,314 @@ describe('migrateDatabase', () => {
     expect(await ledgerCreatedAt(APPLY.ledger)).toEqual(journalWhens(APPLY.folder));
   });
 });
+
+// Migrationen vergeben Rollen Rechte und Policies, die ein Rollen-Skript anlegt (ADR 0069 A:
+// `fluvo_operator`). Fehlt eine solche Rolle, prüft der Läufer das vor dem ersten Schritt und wendet nichts an.
+describe('migrateDatabase: required roles', () => {
+  const MISSING = 'fluvo_erfunden_fehlende_rolle';
+
+  it('applies nothing and names the missing role when a required role does not exist', async () => {
+    await expect(
+      migrateDatabase(config(), {
+        migrationsFolder: ROLES.folder,
+        migrationsSchema: ROLES.ledger,
+        requiredRoles: ['fluvo_operator', MISSING],
+      }),
+    ).resolves.toEqual({ ok: false, error: 'missing_roles', roles: [MISSING] });
+    expect(await exists(`${ROLES.ledger}.__drizzle_migrations`)).toBe(false);
+  });
+
+  // Gibt es die Rolle, aber mit Sonderrechten oder Mitgliedschaften, gälten die Policies der Migrationen nicht so,
+  // wie sie gemeint sind: Ein Superuser oder BYPASSRLS umgeht sie, über Mitgliedschaften käme die Rolle an fremde
+  // Rechte oder andere an ihre. Anmelden darf sie sich oder nicht (die Sicherungs-Probe legt sie ohne Anmeldung
+  // an). Geprüft wird an Rollen, die PostgreSQL selbst mitbringt, damit keine echte Rolle verändert werden muss.
+  // Der Superuser hat alle Sonderrechte und von sich aus jedes Recht auf jede Relation.
+  it.each([
+    [
+      'the bootstrap superuser',
+      'superuser',
+      [
+        'superuser',
+        'bypassrls',
+        'replication',
+        'createrole',
+        'createdb',
+        'relation_rights',
+        'schema_create',
+        'database_create',
+      ],
+    ],
+    ['pg_monitor', 'pg_monitor', ['member_of_roles']],
+    ['pg_read_all_stats', 'pg_read_all_stats', ['has_members']],
+  ] as const)(
+    'applies nothing and names the problems when %s is a required role',
+    async (_label, which, problems) => {
+      const role = which === 'superuser' ? await bootstrapSuperuser() : which;
+      await expect(
+        migrateDatabase(config(), {
+          migrationsFolder: ROLES.folder,
+          migrationsSchema: ROLES.ledger,
+          requiredRoles: ['fluvo_operator', role],
+        }),
+      ).resolves.toEqual({ ok: false, error: 'unsafe_roles', roles: [{ role, problems }] });
+      expect(await exists(`${ROLES.ledger}.__drizzle_migrations`)).toBe(false);
+    },
+  );
+});
+
+// Rechte, die nur die Migrationen vergeben dürfen: Hat die Rolle irgendwo sonst ein Recht auf eine Relation, besitzt
+// sie Objekte oder darf sie eine SECURITY-DEFINER-Funktion ausführen, gälten die Policies nicht so, wie sie gemeint
+// sind. Die Migrator-Rolle darf keine Rolle anlegen; geprüft wird deshalb an `pg_checkpoint`, einer Rolle, die
+// PostgreSQL ohne Mitgliedschaften und ohne Rechte auf Relationen mitbringt, mit Wegwerf-Rechten auf Objekten in
+// einem eigenen Schema, das danach samt Rechten wieder verschwindet. Das Schema ist nie für PUBLIC offen: Die
+// Betreiber-Rolle bekommt in keinem Moment ein Recht darauf, auch nicht für parallel laufende Tests.
+describe('migrateDatabase: rights of a required role', () => {
+  const PROBE_ROLE = 'pg_checkpoint';
+  const PROBE_SCHEMA = 'migrator_fixture_role_probe';
+
+  async function withProbeSchema(grant: string): Promise<void> {
+    await migrator.query('begin');
+    try {
+      await migrator.query(`create schema ${PROBE_SCHEMA}`);
+      await migrator.query(`create table ${PROBE_SCHEMA}.probe (id integer)`);
+      await migrator.query(
+        `create function ${PROBE_SCHEMA}.probe_definer() returns integer
+           language sql security definer as 'select 1'`,
+      );
+      // Funktionen darf PUBLIC von sich aus ausführen; noch vor dem Commit entzogen.
+      await migrator.query(
+        `revoke execute on function ${PROBE_SCHEMA}.probe_definer() from public`,
+      );
+      await migrator.query(grant);
+      await migrator.query('commit');
+    } catch (error) {
+      await migrator.query('rollback');
+      throw error;
+    }
+  }
+
+  afterEach(async () => {
+    await migrator.query(`drop schema if exists ${PROBE_SCHEMA} cascade`);
+  });
+
+  // Gegenprobe: Ohne Wegwerf-Recht hat die Rolle kein Problem — sonst bewiesen die Fälle unten nichts. Gemeldet
+  // wird nur die zweite, unsichere Rolle; deshalb wird auch nichts angewandt.
+  it('finds no problem for the probe role before it gets a right', async () => {
+    await withProbeSchema(`grant usage on schema ${PROBE_SCHEMA} to ${PROBE_ROLE}`);
+    await expect(
+      migrateDatabase(config(), {
+        migrationsFolder: ROLES.folder,
+        migrationsSchema: ROLES.ledger,
+        requiredRoles: [PROBE_ROLE, 'pg_monitor'],
+      }),
+    ).resolves.toEqual({
+      ok: false,
+      error: 'unsafe_roles',
+      roles: [{ role: 'pg_monitor', problems: ['member_of_roles'] }],
+    });
+  });
+
+  it.each([
+    [
+      'a right on a relation outside the positive list',
+      `grant select on ${PROBE_SCHEMA}.probe to ${PROBE_ROLE}`,
+      'relation_rights',
+    ],
+    [
+      'a right on a single column outside the positive list',
+      `grant update (id) on ${PROBE_SCHEMA}.probe to ${PROBE_ROLE}`,
+      'relation_rights',
+    ],
+    [
+      'the right to execute a SECURITY DEFINER function',
+      `grant execute on function ${PROBE_SCHEMA}.probe_definer() to ${PROBE_ROLE}`,
+      'definer_functions',
+    ],
+  ] as const)('applies nothing and names %s', async (_label, grant, problem) => {
+    await withProbeSchema(grant);
+    await expect(
+      migrateDatabase(config(), {
+        migrationsFolder: ROLES.folder,
+        migrationsSchema: ROLES.ledger,
+        requiredRoles: [PROBE_ROLE],
+      }),
+    ).resolves.toEqual({
+      ok: false,
+      error: 'unsafe_roles',
+      roles: [{ role: PROBE_ROLE, problems: [problem] }],
+    });
+    expect(await exists(`${ROLES.ledger}.__drizzle_migrations`)).toBe(false);
+  });
+
+  // Mit CREATE auf einem Schema legte die Rolle Objekte an, die ein anderer später aufruft. Standardrechte für sie
+  // oder für PUBLIC gäben ihr Rechte auf Objekte, die erst noch entstehen, an den Migrationen vorbei.
+  it.each([
+    [
+      'the right to create in a schema',
+      `grant create on schema ${PROBE_SCHEMA} to ${PROBE_ROLE}`,
+      'schema_create',
+    ],
+    [
+      'a default privilege for the role',
+      `alter default privileges in schema ${PROBE_SCHEMA} grant select on tables to ${PROBE_ROLE}`,
+      'default_privileges',
+    ],
+    [
+      'a default privilege for PUBLIC',
+      `alter default privileges in schema ${PROBE_SCHEMA} grant select on tables to public`,
+      'default_privileges',
+    ],
+  ] as const)('applies nothing and names %s', async (_label, grant, problem) => {
+    await withProbeSchema(grant);
+    await expect(
+      migrateDatabase(config(), {
+        migrationsFolder: ROLES.folder,
+        migrationsSchema: ROLES.ledger,
+        requiredRoles: [PROBE_ROLE],
+      }),
+    ).resolves.toEqual({
+      ok: false,
+      error: 'unsafe_roles',
+      roles: [{ role: PROBE_ROLE, problems: [problem] }],
+    });
+    expect(await exists(`${ROLES.ledger}.__drizzle_migrations`)).toBe(false);
+  });
+
+  // Das Rollen-Skript 20 entzieht PUBLIC alle Rechte an der Datenbank; CREATE oder TEMP hätte die Rolle nur von
+  // Hand. Das Wegwerf-Recht gilt der Datenbank selbst, nicht dem Probe-Schema, und wird deshalb einzeln entzogen.
+  it.each(['create', 'temporary'] as const)(
+    'applies nothing and names the right %s on the database',
+    async (right) => {
+      const database = migrator.escapeIdentifier(await currentDatabase());
+      await migrator.query(`grant ${right} on database ${database} to ${PROBE_ROLE}`);
+      try {
+        await expect(
+          migrateDatabase(config(), {
+            migrationsFolder: ROLES.folder,
+            migrationsSchema: ROLES.ledger,
+            requiredRoles: [PROBE_ROLE],
+          }),
+        ).resolves.toEqual({
+          ok: false,
+          error: 'unsafe_roles',
+          roles: [{ role: PROBE_ROLE, problems: ['database_create'] }],
+        });
+        expect(await exists(`${ROLES.ledger}.__drizzle_migrations`)).toBe(false);
+      } finally {
+        await migrator.query(`revoke ${right} on database ${database} from ${PROBE_ROLE}`);
+      }
+    },
+  );
+
+  // Eigentum: Die Migrator-Rolle besitzt die Tabellen und hat als Eigentümerin jedes Recht auf sie.
+  it('applies nothing and names owned objects', async () => {
+    const owner = process.env['FLOVU_MIGRATOR_USER'] ?? 'fluvo_migrator';
+    const result = await migrateDatabase(config(), {
+      migrationsFolder: ROLES.folder,
+      migrationsSchema: ROLES.ledger,
+      requiredRoles: [owner],
+    });
+    expect(result).toMatchObject({ ok: false, error: 'unsafe_roles' });
+    const problems = result.ok || result.error !== 'unsafe_roles' ? [] : result.roles[0]?.problems;
+    expect(problems).toEqual(expect.arrayContaining(['owns_objects', 'relation_rights']));
+    expect(await exists(`${ROLES.ledger}.__drizzle_migrations`)).toBe(false);
+  });
+});
+
+// Die Betreiber-Tabellen sind nicht pauschal nach Namen ausgenommen: Erlaubt sind dort genau die Rechte aus Migration
+// 0053, jedes weitere ist ein Befund. Geprüft an Wegwerf-Rechten für `pg_checkpoint` auf den echten Tabellen, die
+// danach wieder entzogen werden; `fluvo_operator` selbst bleibt unberührt. Gemeldet wird in den erlaubten Fällen nur
+// die zweite, unsichere Rolle; deshalb wird nie etwas angewandt.
+describe('migrateDatabase: rights of a required role on the operator tables', () => {
+  const PROBE_ROLE = 'pg_checkpoint';
+  const UNSAFE_PARTNER = { role: 'pg_monitor', problems: ['member_of_roles'] } as const;
+
+  async function withGrant(grant: string, revoke: string, check: () => Promise<void>) {
+    await migrator.query(grant);
+    try {
+      await check();
+    } finally {
+      await migrator.query(revoke);
+    }
+  }
+
+  it.each([
+    ['the rights of migration 0053 on the accounts', 'operator_accounts', 'select, insert'],
+    [
+      'the rights of migration 0053 on the audit log',
+      'operator_audit_log',
+      'select, insert (action)',
+    ],
+  ])('finds no problem for %s', async (_label, table, rights) => {
+    await withGrant(
+      `grant ${rights} on ${table} to ${PROBE_ROLE}`,
+      `revoke all on ${table} from ${PROBE_ROLE}`,
+      async () => {
+        await expect(
+          migrateDatabase(config(), {
+            migrationsFolder: ROLES.folder,
+            migrationsSchema: ROLES.ledger,
+            requiredRoles: [PROBE_ROLE, UNSAFE_PARTNER.role],
+          }),
+        ).resolves.toEqual({ ok: false, error: 'unsafe_roles', roles: [UNSAFE_PARTNER] });
+      },
+    );
+  });
+
+  it.each([
+    ['operator_accounts', 'update'],
+    ['operator_accounts', 'delete'],
+    ['operator_accounts', 'truncate'],
+    ['operator_accounts', 'references'],
+    ['operator_accounts', 'trigger'],
+    ['operator_accounts', 'maintain'],
+    ['operator_accounts', 'update (created_at)'],
+    ['operator_accounts', 'references (id)'],
+    ['operator_audit_log', 'insert'],
+    ['operator_audit_log', 'insert (occurred_at)'],
+    ['operator_audit_log', 'update (action)'],
+    ['operator_audit_log', 'delete'],
+    ['operator_audit_log', 'truncate'],
+    ['operator_audit_log', 'maintain'],
+  ])('applies nothing and names a right beyond migration 0053 on %s: %s', async (table, right) => {
+    await withGrant(
+      `grant ${right} on ${table} to ${PROBE_ROLE}`,
+      `revoke all on ${table} from ${PROBE_ROLE}`,
+      async () => {
+        await expect(
+          migrateDatabase(config(), {
+            migrationsFolder: ROLES.folder,
+            migrationsSchema: ROLES.ledger,
+            requiredRoles: [PROBE_ROLE],
+          }),
+        ).resolves.toEqual({
+          ok: false,
+          error: 'unsafe_roles',
+          roles: [{ role: PROBE_ROLE, problems: ['relation_rights'] }],
+        });
+        expect(await exists(`${ROLES.ledger}.__drizzle_migrations`)).toBe(false);
+      },
+    );
+  });
+});
+
+async function currentDatabase(): Promise<string> {
+  const result = await migrator.query<{ name: string }>('select current_database() as name');
+  const name = result.rows[0]?.name;
+  if (name === undefined) throw new Error('current database not found');
+  return name;
+}
+
+// Der Superuser, mit dem PostgreSQL das Datenverzeichnis angelegt hat, hat immer die OID 10; sein Name hängt von
+// der Einrichtung ab.
+async function bootstrapSuperuser(): Promise<string> {
+  const result = await migrator.query<{ rolname: string }>(
+    'select rolname from pg_catalog.pg_roles where oid = 10',
+  );
+  const name = result.rows[0]?.rolname;
+  if (name === undefined) throw new Error('bootstrap superuser not found');
+  return name;
+}
 
 describe('migrateDatabase: lock timeout', () => {
   let holder: Client | undefined;

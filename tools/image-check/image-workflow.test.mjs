@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { TARGETS } from './image-check.mjs';
@@ -115,6 +116,35 @@ describe('image-build.yml', () => {
       expect(push).toMatch(/exit 1/);
     });
   });
+});
+
+// Migration 0053 vergibt der Betreiber-Rolle Rechte und Policies, und der Umbau-Läufer bricht ohne sie ab
+// (ADR 0069 A). Jeder Workflow, der eine Datenbank mit Skript 20 einrichtet und danach migriert, legt deshalb
+// auch die Betreiber-Rolle mit Skript 40 an, bevor migriert wird.
+describe('workflows that set up a database', () => {
+  const dir = fileURLToPath(new URL('../../.github/workflows/', import.meta.url));
+  const withRoles = readdirSync(dir)
+    .filter((file) => /\.ya?ml$/.test(file))
+    .map((file) => ({ file, text: readFileSync(join(dir, file), 'utf8') }))
+    .filter(({ text }) => text.includes('20-fluvo-roles.sh'))
+    .map(({ file, text }) => ({ file, steps: steps(text) }));
+
+  it('include the image build', () => {
+    expect(withRoles.map(({ file }) => file)).toContain('image-build.yml');
+  });
+
+  it.each(withRoles.map(({ file, steps: s }) => [file, s]))(
+    '%s creates the operator role after the roles and before migrating',
+    (_file, s) => {
+      const at = (pattern) => s.findIndex((step) => pattern.test(step));
+      const roles = at(/20-fluvo-roles\.sh/);
+      const operator = at(/40-fluvo-operator-role\.sh/);
+      const migrate = at(/tools\/image-check\/cli\.mjs\s+\S+\s+ops(?=\s|$)|\bpnpm (?:check|test:db)\b/m);
+      expect(operator).toBeGreaterThan(roles);
+      expect(migrate).toBeGreaterThan(operator);
+      expect(s[operator]).toMatch(/-e FLOVU_OPERATOR_PASSWORD\b/);
+    },
+  );
 });
 
 describe('image.yml', () => {

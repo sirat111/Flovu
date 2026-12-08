@@ -21,6 +21,8 @@ const complete = (): Record<string, string> => ({
   FLOVU_MIGRATOR_PASSWORD: 'erfunden-migrator-geheimnis-8b1f',
   FLOVU_BACKUP_USER: 'fluvo_backup',
   FLOVU_BACKUP_PASSWORD: 'erfunden-backup-geheimnis-5e0d',
+  FLOVU_OPERATOR_USER: 'fluvo_operator',
+  FLOVU_OPERATOR_PASSWORD: 'erfunden-betreiber-geheimnis-2c6a',
 });
 
 const flagged = (env: Record<string, string | undefined>): Record<string, string | undefined> => ({

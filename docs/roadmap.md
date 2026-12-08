@@ -41,7 +41,7 @@ K2, K8, K9, K10 und K11 bleiben „dünn“ und wachsen mit dem Code. Zurückges
 | 4 | Fahrer-PWA (QR, Geliefert/Zahlart, Kassensturz) | offen — nach dem ersten Piloten als eigene App (ADR 0008) |
 | 5 | Küchendisplay | offen |
 | 6 | Website mit Online-Zahlung und Kundendomains | offen |
-| 7 | Abrechnung der fluvo-Kunden (Stripe Meters), Speisekarten-Digitalisierung | offen |
+| 7 | Betreiber-Bereich: Abrechnung und Marge ([ADR 0069](decisions/0069-betreiber-bereich-abrechnung-und-provision.md)), Speisekarten-Digitalisierung | in Arbeit — Epic [AP-205](arbeitspakete/AP-205-betreiber-bereich-bau.md) |
 
 **Abweichung von Briefing §7:** Der Fahrer-Teil kommt nach dem ersten Piloten als eigene App (ADR 0008, berührt [FEST 17], → Q19). Der erste Pilot läuft Anruf → Bestellung → Bon plus Tresen (Abholung, Mitnehmen); bezahlt wird an der Kasse des Restaurants (ADR 0033), „Hier essen“ läuft über die bestehende Kasse (ADR 0010). Bei Lieferung druckt fluvo zwei Bon-Exemplare; das Tür-Bargeld läuft wie heute auf Papier.
 
