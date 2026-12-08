@@ -70,8 +70,8 @@ familiengeführte Liefer-Restaurants im DACH-Raum. Claim: *„Reibungslos — vo
 19. **Website:** ein Template, gefüllt aus Tenant-Konfiguration + Speisekarte. Bestehende Websites werden
     ersetzt, nicht angebunden. Barrierefrei nach WCAG 2.1 AA.
 20. **Lieferando wird nicht ersetzt**, flovu läuft daneben.
-21. **Preismodell modular + nutzungsbasiert** (Minutenkontingent + Overage, KI wird nie abgeschaltet).
-    → **Minuten-Metering sekundengenau**; Abrechnung ist ein eigenes Teilsystem.
+21. **Preismodell modular: Monats-Abo je Modul plus Provision** laut Preismodell auf den Warenwert der KI-Bestellungen (ohne Liefergebühr). KI wird nie abgeschaltet. (Geändert von Sirat am 2026-12-01, vorher Minutenkontingent + Overage.)
+    → **Sekunden und gebührenpflichtige Nachrichten werden gemessen** — als Kosten und als Grundlage für eine spätere andere Rechenregel; Abrechnung ist ein eigenes Teilsystem.
 
 ---
 
@@ -106,7 +106,7 @@ familiengeführte Liefer-Restaurants im DACH-Raum. Claim: *„Reibungslos — vo
 | Voice | **Retell** hinter einem `VoiceProvider`-Adapter | Anbieterwechsel (Vapi, eigener Stack) ohne Umbau des Kerns. |
 | Bon-Druck | **Star CloudPRNT** (Drucker fragt den Server ab) | Keine Software im Laden. Lokaler Fallback siehe §6. |
 | TSE | **fiskaly SIGN DE** per API (Alternative: Deutsche Fiskal) | Hinter einem `FiscalProvider`-Adapter. |
-| SaaS-Abrechnung | **Stripe Billing** mit Meters (nutzungsbasiert) | Minuten aus dem Call-Ended-Webhook. |
+| SaaS-Abrechnung | **Monatsblatt aus flovu** (Ansicht, PDF, CSV) | Keine Rechnung aus flovu, kein Zahlungsanbieter (ADR 0069, Entwurf). |
 | Hosting | **netcup (Deutschland)**, Docker, Deploy mit Docker Compose und eigenem Befehl ([ADR 0059](decisions/0059-pilot-betrieb-server-auslieferung-sicherung.md), 2026-11-14; vorher Hetzner mit Coolify oder Kamal) | EU-Hosting. DB auf demselben Server, alternativ als Managed-Dienst eines EU-Anbieters. Tägliche, getestete Backups an einen zweiten Ort. |
 | Monitoring | Sentry (EU-Region), strukturierte Logs **ohne** personenbezogene Daten | |
 | Login | Inhaber: E-Mail-Link. Küche/Fahrer: PIN bzw. QR-Token | Kein Passwort-Aufwand für fluktuierendes Personal. |
@@ -135,7 +135,7 @@ flovu/
 │   │   ├── driver/     ← QR-Token, Kassensturz-Ansicht
 │   │   ├── printing/   ← CloudPRNT, Bon-Layout
 │   │   ├── fiscal/     ← FiscalProvider-Adapter (fiskaly), DSFinV-K-Export
-│   │   ├── billing/    ← Stripe Meters, Entitlement-Sync
+│   │   ├── billing/    ← Abrechnungszeilen aus Kern-Ereignissen, Verträge, Monatsblatt
 │   │   └── privacy/    ← Auskunft/Export/Löschung per Rufnummer, Löschfristen
 │   ├── schemas/        ← Zod-Schemas, geteilt
 │   └── db/             ← Drizzle-Schema, Migrationen
@@ -175,7 +175,7 @@ nie ein anderes Modul. Module sprechen miteinander ausschließlich über Events 
 - Summen rechnet der Server, nie das LLM.
 - Aufzeichnung und Speicherung beim Voice-Anbieter **abschalten**.
 - Abgebrochene Gespräche: Bestellung erst mit `create_order` nach ausdrücklicher Bestätigung; vorher kein Datensatz in `orders`.
-- Metering: Dauer in Sekunden aus dem Call-Ended-Webhook → `voice_calls` → Stripe Meter.
+- Metering: Dauer in Sekunden aus dem Call-Ended-Webhook → Anruf-Ereignis → Kosten-Zeile im Modul `billing`.
 - Kostenampel (Vault): bis 0,15 €/Min ist das Preismodell tragfähig, über 0,20 €/Min muss es angepasst werden.
   Latenz-Budget: unter 1 Sekunde.
 
@@ -215,7 +215,7 @@ Ziel ist ein dünner Durchstich für den Piloten: **Anruf → Bestellung → ged
 4. **Fahrer-PWA:** QR-Scan, Geliefert/Zahlart, Kassensturz — der Teil, der flovu vom Wettbewerb abhebt.
 5. **Küchendisplay.**
 6. **Website** mit Online-Zahlung und Kundendomains.
-7. **Abrechnung der flovu-Kunden** (Stripe Meters) und Speisekarten-Digitalisierung als Onboarding-Werkzeug.
+7. **Abrechnung der flovu-Kunden** (Betreiber-Bereich, nach dem Voice-Modul) und Speisekarten-Digitalisierung als Onboarding-Werkzeug.
 
 > **Inzwischen entschieden:** Die gültige Reihenfolge und ihr Stand stehen in [roadmap.md](roadmap.md) — Durchstich-Spur nach [ADR 0014](decisions/0014-vorgehen-durchstich-spur.md), Fahrer-Teil nach dem ersten Piloten ([ADR 0008](decisions/0008-fahrer-teil-spaeter-zwei-bons.md)), Bon-Druck bleibt Star CloudPRNT — Referenzgerät Star TSP143IV, Druck am Android-Handgerät verworfen ([ADR 0039](decisions/0039-druckweg-star-tsp143iv-cloudprnt.md), 2026-10-26; Gerätetest und Q8 in AP-002).
 
@@ -234,7 +234,7 @@ Ziel ist ein dünner Durchstich für den Piloten: **Anruf → Bestellung → ged
 | — | Cloud-Druck und Offline-Druck mit echtem Gerät verifizieren | Früh im Schritt 2. |
 | — | Offline-Pufferdauer und Konfliktregeln der Küche im Detail | Start mit der Regel aus §5.5. |
 | — | Eskalation mitten im Anruf (Weiterleitung an welches Telefon?) | `escalate_to_human` als Function Call, Ziel je Tenant konfigurierbar. |
-| — | Zweite Preis-Staffel im Vault noch nicht konsolidiert | Preise nie im Code fest verdrahten; alles über Entitlements/Stripe-Produkte. |
+| — | Zweite Preis-Staffel im Vault noch nicht konsolidiert | Preise nie im Code fest verdrahten; alles über den Vertrag je Restaurant. |
 | — | Reihenfolge Bau vs. Go-to-Market (siehe §7) | Entschieden: Durchstich-Spur, ADR 0014. |
 | — | Selbst betriebener Server vs. Managed-Dienste | Hängt von Sirats Betriebserfahrung ab; Docker hält beides offen. |
 
