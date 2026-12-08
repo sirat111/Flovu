@@ -469,3 +469,19 @@ FA-05 1d nennt bisher nur „gar nichts mehr" als warnend-übersteuerbar (Q23). 
 `FLOVU_HSTS_SECONDS` steht ohne Angabe auf einem Tag (Vorgabe in `deploy/server/compose.yml`, einstellbar in `server.env`). Soll die Produktion länger stehen (z. B. ein Jahr), und ab wann — gleich beim Start oder erst, wenn `app.flovu.de` eine Weile stabil mit gültigem Zertifikat läuft? Ein langer Wert bleibt in den Browsern stehen; fällt HTTPS aus, ist die Seite dort bis zum Ablauf nicht erreichbar.
 **Betrifft:** [AP-159](arbeitspakete/AP-159-produktions-start.md) (Produktions-Start).
 **Wer:** Sirat.
+
+### Q111 · Startwerte der Kostensätze
+Voice je Minute (Q9), WhatsApp je Nachricht, feste Kosten je Kunde.
+**Wer:** Sirat, aus den Anbieter-Abrechnungen.
+
+### Q112 · Aufbewahrung im Betreiber-Bereich
+Fristen für Monatsblatt, PDF, Verbrauchsdaten; Einzelposten nach Vertragsende verdichten? Ergänzt Q10.
+**Wer:** Steuerberaterin und Anwalt.
+
+### Q113 · Vertragstext zur Provision
+„Provision ab Anlage, auch bei Storno“: Formulierung, Zulässigkeit.
+**Wer:** Anwalt.
+
+### Q114 · Rolle von flovu bei der eigenen Abrechnung
+Abrechnungszeilen sind pseudonyme Gästedaten: Auftragsverarbeiter oder selbst verantwortlich? Details im [Konzept](konzept/betreiber-bereich.md).
+**Wer:** Anwalt.
