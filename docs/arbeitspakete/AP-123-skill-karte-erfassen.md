@@ -1,6 +1,6 @@
 # AP-123 · Skill „Karte erfassen“ und Übergabe-Checkliste
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-11-11 · **Zuletzt geändert:** 2026-12-08
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (vor dem Pilot)
@@ -8,7 +8,7 @@
 - **Phase:** —
 - **Rang:** 2.285 — Nutzen: jeder Kunde wird gleich erfasst und gleich übergeben, unabhängig davon, wer es macht
 - **Epic:** AP-118
-- **In Arbeit seit:** 2026-12-08 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-08 · **Fertig am:** 2026-12-08
 
 ## Ziel
 
@@ -51,4 +51,4 @@ Ein Skill im Operating System beschreibt den festen Ablauf, wie er für den Pilo
 
 ## Ergebnis
 
-—
+Skill `.claude/skills/karte-erfassen/` und Checkliste `docs/onboarding-checkliste.md` mit Bestätigungsvorlage; Probe an einem erfundenen Grill (Erfassen → Vorlage → Umwandeln → Probelauf ohne Fehler). Offen: Q21 (Reihenfolge), Q17 (Bestätigungsvorlage, Anwalt), Q100 (Erfassen über den KI-Anbieter, Anwalt).

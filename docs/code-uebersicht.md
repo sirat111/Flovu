@@ -61,7 +61,7 @@ Gestrichelt heißt geplant oder noch nicht angeschlossen.
 - *Routen:* Bestellungen samt Ausfall-Lesestand; Einrichtungs-Link einlösen; Kundensuche zur Übernahme; hinter der **Inhaber-Sperre** Pflege, Tageszahlen und Löschfristen. `cloudprnt.ts` ist der **Abhol-Weg** des Druckers; dazu **Nachdruck**-Wunsch und Tablet-Fehler für den Meldeweg.
 - *Telefon-Eingang* (`routes/voice-retell*.ts`): je eine Tür für **Anruf-Ereignisse** (Beginn, Ende) und **Funktionsaufrufe** von Retell. Durch kommt nur ein Absender der **Erlaubnisliste** mit gültiger **Signatur** (höchstens 5 Minuten alt); der **Agent** bestimmt das Restaurant. Danach kommt immer eine Antwort, nach einer **Frist** notfalls „ich verbinde Sie". Ohne Retell-Schlüssel und Absenderliste ist der Eingang zu.
 - *Meldeweg* (`error-report/`, [ADR 0060](decisions/0060-fehler-meldeweg-ohne-sentry.md)): Fehler von Server und Tablet laufen an einen **Meldepunkt**; hinaus gehen nur feste Kennungen, nie ein Fehlertext, gebündelt an einen **Wächter**.
-- *Betreiber-Befehle* (`ops/`): Restaurant aus CSV einrichten (`onboard`), Drucker registrieren, Zustellungen neu anstoßen, Löschregister nachspielen (`register:apply`), Retell-Agent zuordnen und lösen (`voice:register-agent`, `voice:revoke-agent`), Kartennamen einer CSV-Karte zählen (`voice:measure-menu`, nur Zahlen; Retell nimmt höchstens 100 Hörhilfe-Wörter), Straßenliste und Migrationen einspielen.
+- *Betreiber-Befehle* (`ops/`): Restaurant aus CSV einrichten (`onboard`; Excel-Umwandler: `tools/onboard-sheet/`), Drucker registrieren, Zustellungen neu anstoßen, Löschregister nachspielen (`register:apply`), Retell-Agent zuordnen und lösen (`voice:register-agent`, `voice:revoke-agent`), Kartennamen einer CSV-Karte zählen (`voice:measure-menu`, nur Zahlen; Retell nimmt höchstens 100 Hörhilfe-Wörter), Straßenliste und Migrationen einspielen.
 - *Regeln:* Regel 3 (eine Tür für alle Kanäle), Regel 6 (Restaurant nur aus der Sitzung), Regel 8 (keine Namen oder Adressen im Protokoll).
 
 ### `apps/web-staff` — Annahme und Inhaberbereich
@@ -123,7 +123,7 @@ Gestrichelt heißt geplant oder noch nicht angeschlossen.
 - **Das Paket (Image):** Das `Dockerfile` packt drei Fassungen — `app` (Server samt Tablet-App), `ops` (dazu Migrationen und Betreiber-Befehle), `backup`; Zugangsdaten erst beim Start. GitHub lädt sie nach jedem Merge in die **private Registry**.
 - **Der Türsteher** (`deploy/proxy/`, Traefik): einziger Eingang von außen; setzt **HSTS**, erzwingt HTTPS, bremst je Absender, protokolliert keine Adressen.
 - **Server und Ausliefern** (`deploy/server/`): `compose.yml` ist der Bauplan aller Container samt **Betreiber-Container** auf Abruf; nur der Türsteher öffnet Ports. `deploy.sh`/`rollback.sh` bringen eine Fassung hoch oder zurück (scheitert etwas, läuft die vorige weiter).
-- **Vorführung:** `pnpm demo` und Varianten (Meldeweg, Sicherung, Angebote, Telefon: `demo:voice:throwaway`, `demo:voice-retell:throwaway`, `demo:voice-agent:throwaway`); `pnpm serve:printer:throwaway` zeigt den Drucker ohne Gerät.
+- **Vorführung:** `pnpm demo` und Varianten (Meldeweg, Sicherung, Angebote, Onboarding, Telefon); `pnpm serve:printer:throwaway` zeigt den Drucker ohne Gerät.
 
 ---
 

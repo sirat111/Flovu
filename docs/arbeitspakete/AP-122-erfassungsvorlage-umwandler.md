@@ -1,14 +1,14 @@
 # AP-122 · Erfassungsvorlage und Umwandler Excel → CSV
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-11-11 · **Zuletzt geändert:** 2026-12-08
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (vor dem Pilot)
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-08 (mit AP-118, ohne Freigaben je Phase)
-- **Phase:** Vorführen und Sichern
+- **Phase:** —
 - **Rang:** 2.284 — Risiko: sechs CSV-Exporte von Hand je Kunde sind fehleranfällig (falsches Blatt, falsche Kodierung)
 - **Epic:** AP-118
-- **In Arbeit seit:** 2026-12-08 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-08 · **Fertig am:** 2026-12-08
 
 ## Ziel
 
@@ -50,14 +50,14 @@ Die Vorlage hat feste Blätter und Spalten (Stammdaten, Kategorien, Gerichte, Ex
 - [x] 3 · Bauen — `tools/onboard-sheet` mit `onboard:template`, `onboard:fill`, `onboard:convert`; Vorlage `docs/vorlagen/erfassung/erfassungsvorlage.xlsx`; Vorführung `pnpm demo:onboarding:throwaway`; Tests grün, keine Hook-Blockade
 - [x] 4 · Prüfen — vier Prüfer ohne Vorwissen, danach Nachprüfung durch `code-reviewer`; behoben: Schreiben in den Ordner jetzt alles oder nichts, Beispielzeilen auch ohne Markierung erkannt, Text, der als Formel liefe, abgelehnt, Grenzen gegen präparierte Dateien (Textlänge, Knoten, Blätter), ausgeblendete Blätter, Zeilen und Spalten sowie verbundene Zellen abgelehnt, Pfade in jedem Git-Repo abgelehnt; Blocker: keine offen
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün (2026-12-08); `pnpm audit --prod`: drei bekannte Meldungen in `@fastify/static` → `glob` der API, nicht aus diesem Paket (es bringt keine fremde Abhängigkeit mit); Abdeckung: Tests für Lesen, Schreiben, Umwandeln, Füllen, Ablauf, Repo-Pfade und den Rundweg bis zu den Prüfregeln des Imports
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-12-08 (`pnpm demo:onboarding:throwaway` und eigene Vorlage in Excel); Code-Übersicht nachgezogen
 
 ## Braucht von Sirat
 
 - ~~Code-Ansage~~ — erteilt 2026-12-08.
 - ~~Werkzeug für den Umwandler~~ — entschieden 2026-12-08: ohne neue Bibliothek.
-- Vorführung: eine Kopie der Vorlage selbst in Excel füllen, umwandeln, Probelauf.
+- ~~Vorführung~~ — bestätigt 2026-12-08.
 
 ## Ergebnis
 
-—
+Werkzeug `tools/onboard-sheet` mit `onboard:template`, `onboard:fill`, `onboard:convert`, ohne fremde Bibliothek; Vorlage unter `docs/vorlagen/erfassung/`. Der Umwandler schreibt alles oder nichts und lehnt Beispielzeilen, formelartigen Text, ausgeblendete oder verbundene Zellen, offene Fragen und Pfade in einem Repo ab. Offen: nichts in diesem Paket.
