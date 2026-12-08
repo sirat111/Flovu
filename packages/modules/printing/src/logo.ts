@@ -1,11 +1,17 @@
-// Logo auf dem Bon: am Geraet bestaetigtes Bild aus der Wellenmarke (apps/web-staff/src/icons.tsx) und dem
-// Schriftzug „fluvo“, 320 x 55 Punkte, 1 Bit je Punkt (gesetztes Bit = schwarzer Punkt), zeilenweise von oben,
-// links das hoechstwertige Bit. Nicht von Hand aendern: ein neues Bild muss erst am Drucker abgenommen werden.
+// Logo auf dem Bon: Wellenmarke (apps/web-staff/src/icons.tsx) und Schriftzug „flovu“, 320 x 55 Punkte, 1 Bit je
+// Punkt (gesetztes Bit = schwarzer Punkt), zeilenweise von oben, links das hoechstwertige Bit.
+//
+// Quelle ist das am Geraet bestaetigte Bild mit dem frueheren Schriftzug „fluvo“ (ADR 0063). Es enthaelt genau die
+// Buchstaben von „flovu“; Welle und Buchstaben werden Punkt fuer Punkt uebernommen und nur neu angeordnet, damit
+// Strichstaerke und Schaerfe die am Drucker erprobten bleiben. Nicht von Hand aendern: ein neues Quellbild oder eine
+// neue Anordnung muss erst am Drucker abgenommen werden.
 
 export const LOGO_WIDTH_DOTS = 320;
 export const LOGO_HEIGHT_DOTS = 55;
 
-const LOGO_BITS_BASE64 = [
+const BYTES_PER_ROW = LOGO_WIDTH_DOTS / 8;
+
+const LOGO_SOURCE_BITS_BASE64 = [
   'AAAAAAAAAAAAAAAAAAAAAAAAAAAP/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
   'AAAAf/wf/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAf/8H/wAAAAAAAAAAAAA',
   'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP//B/8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
@@ -47,10 +53,75 @@ const LOGO_BITS_BASE64 = [
   'AAAAAAAAAAAAAAAAAAAAAAAAAAH8AAAAAAAAAAAAA/8AAA==',
 ].join('');
 
-export const LOGO_BITS: Uint8Array = Uint8Array.from(Buffer.from(LOGO_BITS_BASE64, 'base64'));
+export const LOGO_SOURCE_BITS: Uint8Array = Uint8Array.from(
+  Buffer.from(LOGO_SOURCE_BITS_BASE64, 'base64'),
+);
+
+// Spaltenbereich im Quellbild (einschliesslich) und die Spalte, an der er im Logo beginnt. Jeder Bereich hat im
+// Quellbild leere Nachbarspalten, schneidet also keinen Buchstaben an. Abstaende zwischen den Buchstaben in Punkten:
+// f-l 5 (wie im Quellbild), l-o 6, o-v 3, v-u 5; die Abstaende richten sich nach den Formen (Stamm, Rundung, Schraege).
+export interface LogoPiece {
+  readonly from: number;
+  readonly to: number;
+  readonly at: number;
+}
+
+const LOGO_PIECES: readonly LogoPiece[] = [
+  { from: 0, to: 128, at: 0 }, // Welle, an ihrer Stelle
+  { from: 148, to: 173, at: 148 }, // f
+  { from: 179, to: 189, at: 179 }, // l
+  { from: 280, to: 317, at: 196 }, // o
+  { from: 238, to: 276, at: 237 }, // v
+  { from: 198, to: 232, at: 281 }, // u
+];
+
+function hasDot(bits: Uint8Array, x: number, y: number): boolean {
+  return (((bits[y * BYTES_PER_ROW + (x >> 3)] ?? 0) >> (7 - (x & 7))) & 1) === 1;
+}
+
+// Ein Teil ausserhalb des Bildes liefe still in die naechste Zeile, uebereinanderliegende Teile verschmoelzen
+// Buchstaben. Lieber gar kein Logo als ein falsch gedrucktes.
+function assertLayout(pieces: readonly LogoPiece[]): void {
+  const taken = new Set<number>();
+  for (const { from, to, at } of pieces) {
+    const width = to - from + 1;
+    const inside =
+      Number.isInteger(from) &&
+      Number.isInteger(to) &&
+      Number.isInteger(at) &&
+      from >= 0 &&
+      at >= 0 &&
+      width > 0 &&
+      to < LOGO_WIDTH_DOTS &&
+      at + width <= LOGO_WIDTH_DOTS;
+    if (!inside) throw new Error('logo layout: piece lies outside the picture');
+    for (let x = at; x < at + width; x += 1) {
+      if (taken.has(x)) throw new Error('logo layout: pieces overlap');
+      taken.add(x);
+    }
+  }
+}
+
+export function composeLogo(source: Uint8Array, pieces: readonly LogoPiece[]): Uint8Array {
+  assertLayout(pieces);
+  const logo = new Uint8Array(BYTES_PER_ROW * LOGO_HEIGHT_DOTS);
+  for (const piece of pieces) {
+    for (let y = 0; y < LOGO_HEIGHT_DOTS; y += 1) {
+      for (let x = piece.from; x <= piece.to; x += 1) {
+        if (!hasDot(source, x, y)) continue;
+        const target = piece.at + (x - piece.from);
+        const index = y * BYTES_PER_ROW + (target >> 3);
+        logo[index] = (logo[index] ?? 0) | (0x80 >> (target & 7));
+      }
+    }
+  }
+  return logo;
+}
 
 // Passen Daten und Groesse nicht zusammen, liefe der Rest des Bons als Bilddaten in den Drucker. Lieber gar nicht
 // laden als falsch drucken.
-if (LOGO_BITS.length !== (LOGO_WIDTH_DOTS / 8) * LOGO_HEIGHT_DOTS) {
-  throw new Error('logo: bit data does not match the logo size');
+if (LOGO_SOURCE_BITS.length !== BYTES_PER_ROW * LOGO_HEIGHT_DOTS) {
+  throw new Error('logo: source bit data does not match the logo size');
 }
+
+export const LOGO_BITS: Uint8Array = composeLogo(LOGO_SOURCE_BITS, LOGO_PIECES);

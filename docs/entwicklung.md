@@ -430,6 +430,12 @@ In der Weboberfläche des Druckers (seine IP-Adresse im Browser) unter CloudPRNT
 
 Der Befehl arbeitet wie `dispatch:requeue` als Laufzeitrolle nur gegen eine Datenbank auf diesem Rechner und lehnt unter einer Testkennung (`VITEST`, `NODE_ENV=test`) ab. Gibt es unter der Tenant-ID kein Restaurant, legt er nichts an. Fehlermeldungen nennen nie den Schlüssel; scheitert das Anlegen, wurde kein Schlüssel ausgegeben, und der Befehl kann wiederholt werden.
 
+### Probe-Bon am echten Drucker: `pnpm demo:bon-probe`
+
+Druckt einen erfundenen Lieferbon (Station) mit denselben Funktionen wie im Betrieb, ohne Datenbank, `.env` und Schlüssel. Gedacht für die Abnahme von Logo und Bon-Bild, bevor eine Änderung ausgeliefert wird. Der Befehl zeigt eine oder mehrere Adressen `http://<Rechner-IP>:8787/cloudprnt` (anderer Port mit `--port <Zahl>`); die aus dem Heimnetz nehmen, meist `192.168.…`. In der Weboberfläche des Druckers unter CloudPRNT nur die **Server-URL** kurz auf diese Adresse stellen. Der Bon kommt bei der nächsten Abfrage des Druckers. Danach die Server-URL zurückstellen. Enter bietet den Bon noch einmal an, `q` + Enter beendet. Rechner und Drucker müssen im selben Netz sein; eine Firewall muss den Port im Heimnetz zulassen.
+
+**Vorsicht:** Benutzer und Passwort im Drucker bleiben stehen, und der Drucker kann seinen Schlüssel unverschlüsselt an die eingetragene Adresse mitschicken. Der Probedruck liest und speichert ihn nicht. Trotzdem nur im eigenen Netz und nur die Adresse des eigenen Rechners eintragen; im Zweifel den Schlüssel danach widerrufen und den Drucker neu anmelden. Solange die Adresse umgestellt ist, holt der Drucker keine echten Bons, und die Annahme kann ihn als stumm melden: die Probe nicht während der Öffnungszeit des Restaurants machen, zu dem der Drucker gehört.
+
 ### Straßenliste einspielen: `pnpm streets:import`
 
 Die Annahme schlägt beim Tippen einer Lieferadresse Straßen aus der gemeinsamen Straßenliste vor (ADR 0029), aber nur für PLZ, die eine aktive Lieferzone des Restaurants hat. `pnpm seed` lädt nur erfundene Test-Straßen; für ein echtes Restaurant kommen die Straßen so in die Datenbank:

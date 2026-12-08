@@ -20,9 +20,9 @@ const PREAMBLE = [0x1b, 0x40, 0x1b, 0x1d, 0x74, 0x20, 0x1b, 0x1e, 0x64, 0x03];
 const CUT = [0x1b, 0x64, 0x03];
 const LF = 0x0a;
 const RECEIPT_WIDTH_DOTS = 576;
-// Pruefsumme der 1-Bit-Daten des Logos, das am Geraet bestaetigt ist; aendert sich das Bild, muss es neu am Drucker
-// abgenommen werden.
-const CONFIRMED_LOGO_SHA256 = 'b1b6a204b3fa8ecfa575532bab0029cba8776dfe174f182f6ad385f3a26c584f';
+// Pruefsumme der 1-Bit-Daten des Logos „flovu“, am Geraet bestaetigt am 2026-12-08; aendert sich das Bild, muss es neu
+// am Drucker abgenommen werden.
+const CONFIRMED_LOGO_SHA256 = '29946784dfbafe40bf6130210e6161d5f15f5307072c3b209ac3a5e08e9e9bfa';
 // Grenze, die der Testserver je Druckauftrag annimmt.
 const MAX_JOB_BYTES = 64 * 1024;
 
@@ -235,7 +235,7 @@ describe('encodeStarPrnt: logo', () => {
     expect(encoded([{ kind: 'logo' }])).toEqual(encoded([{ kind: 'logo' }]));
   });
 
-  it('prints the logo confirmed on the printer: wave mark and "fluvo", 320 x 55 dots', () => {
+  it('prints the logo confirmed on the printer: wave mark and "flovu", 320 x 55 dots', () => {
     const encodedLogo = encoded([{ kind: 'logo' }]);
     // xL xH yL yH: 40 Bytes je Zeile (320 Punkte), 55 Zeilen.
     expect(encodedLogo.slice(PREAMBLE.length + 8, PREAMBLE.length + 13)).toEqual([40, 0, 55, 0, 0]);
