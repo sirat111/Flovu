@@ -93,7 +93,7 @@ export async function readOrderingMenu(
     select i.id, i.item_number, i.name, i.available, c.id as category_id, c.name as category_name
       from menu_items i
       join menu_categories c on c.id = i.category_id and c.tenant_id = i.tenant_id
-     where i.archived_at is null
+     where i.tenant_id = ${TENANT} and i.archived_at is null
      order by c.sort_order, c.id, i.sort_order, i.id
   `);
   const variants = await tx.execute<VariantRow>(sql`
@@ -101,7 +101,7 @@ export async function readOrderingMenu(
       from menu_item_variants v
       join menu_items i on i.id = v.item_id and i.tenant_id = v.tenant_id
       left join menu_category_sizes s on s.id = v.size_id and s.tenant_id = v.tenant_id
-     where i.archived_at is null and v.archived_at is null
+     where v.tenant_id = ${TENANT} and i.archived_at is null and v.archived_at is null
        -- Nur eine nicht entfernte Groesse der eigenen Kategorie (ADR 0054 Nachtrag).
        and (v.size_id is null or (s.archived_at is null and s.category_id = i.category_id))
      order by coalesce(s.sort_order, v.sort_order), v.id
@@ -110,7 +110,7 @@ export async function readOrderingMenu(
     select o.id, o.item_id, o.name, o.sort_order
       from menu_options o
       join menu_items i on i.id = o.item_id and i.tenant_id = o.tenant_id
-     where o.archived_at is null and i.archived_at is null
+     where o.tenant_id = ${TENANT} and o.archived_at is null and i.archived_at is null
   `);
   const prices = await tx.execute<PriceRow>(sql`
     select p.option_id, p.variant_id, p.surcharge_cents
@@ -118,13 +118,13 @@ export async function readOrderingMenu(
       join menu_options o
         on o.id = p.option_id and o.item_id = p.item_id and o.tenant_id = p.tenant_id
       join menu_items i on i.id = p.item_id and i.tenant_id = p.tenant_id
-     where o.archived_at is null and i.archived_at is null
+     where p.tenant_id = ${TENANT} and o.archived_at is null and i.archived_at is null
   `);
   const ingredients = await tx.execute<IngredientRow>(sql`
     select g.id, g.item_id, g.name, g.sort_order, g.credit_cents
       from menu_item_ingredients g
       join menu_items i on i.id = g.item_id and i.tenant_id = g.tenant_id
-     where g.archived_at is null and i.archived_at is null
+     where g.tenant_id = ${TENANT} and g.archived_at is null and i.archived_at is null
   `);
 
   // Pflicht-Auswahl (ADR 0055): aktive Gruppen nicht entfernter Gerichte mit ihren aktiven Optionen.

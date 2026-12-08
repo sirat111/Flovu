@@ -1,14 +1,14 @@
 # AP-151 · Pilot-Betrieb einrichten: fluvo ins Internet bringen
 
-- **Status:** in Arbeit (Epic, belegt keinen WIP-Platz)
-- **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-11-21
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-14 · **Zuletzt geändert:** 2026-12-08
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (vor dem Pilot, erster Schritt: Tablet plus Bon)
 - **Entsteht Code?** ja — je Scheibe (siehe Übersicht unten)
 - **Phase:** —
 - **Rang:** 2.939 — Notwendigkeit: ohne Server im Internet erreichen Tablet und Drucker im Restaurant das System nicht
 - **Epic:** —
-- **In Arbeit seit:** 2026-11-14 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-14 · **Fertig am:** 2026-12-08
 
 ## Ziel
 
@@ -32,7 +32,7 @@ Dieses Epic sind die Folge-Pakete aus [AP-149](AP-149-pilot-betrieb-server.md). 
 | 2.9394 | [AP-155](AP-155-server-aufstellung.md) | Aufstellung für den Server und Datenbank im Betrieb | ja — Sirat 2026-11-16 | fertig (geprüft) 2026-11-17 |
 | 2.9395 | [AP-156](AP-156-deploy-befehl.md) | Deploy-Befehl und erstes Deployment auf dem Testserver | ja — Sirat 2026-11-16 | fertig (geprüft) 2026-11-17 |
 | 2.9396 | [AP-157](AP-157-sicherung-automatisch.md) | Sicherung automatisch, verschlüsselt, zweiter Ort, Alarm | ja — Sirat 2026-11-15 | fertig (geprüft) 2026-11-19 — Übung auf frischem Server zurückgestellt (ADR 0059) |
-| 2.93965 | [AP-165](AP-165-nach-dem-rueckspielen.md) | Schritte nach einem Rückspielen | ja — Ansage steht aus | vorgeschlagen — Pflicht vor dem Pilot-Start (ADR 0062) |
+| 2.93965 | [AP-165](AP-165-nach-dem-rueckspielen.md) | Schritte nach einem Rückspielen | ja — Ansage steht aus | verworfen 2026-12-08 (Sirat) |
 | 2.9397 | [AP-158](AP-158-waechter-von-aussen.md) | Wächter von außen und Notfallplan | ja — Sirat 2026-11-18 | blockiert — läuft auf dem Testserver; AVV Healthchecks.io offen (Q90) |
 | 2.93975 | [AP-185](AP-185-kunden-ordner-auf-dem-server.md) | Kunden-Ordner auf dem Server einspielen | ja — Sirat 2026-11-20 | fertig (geprüft) 2026-11-21 |
 | 2.9398 | [AP-159](AP-159-produktions-start.md) | Produktions-Server und Pilot-Restaurant | nein | vorgeschlagen — Testserver wird neu installiert und zu `app.flovu.de` (Sirat 2026-11-20) |
@@ -56,4 +56,6 @@ Der Testserver ist vollständig. Offen bis zum Pilot: AP-165, die Rechtsseite un
 
 ## Ergebnis
 
-—
+Von Sirat am 2026-12-08 abgeschlossen. Server, Auslieferung, Sicherung und Produktion unter app.flovu.de stehen (AP-152 bis AP-157, AP-185). AP-165 ist verworfen.
+
+**Beim Abschluss nicht erfüllt, als eigene Pakete weitergeführt:** Probebestellung am Pilot-Tablet bis zum gedruckten Bon (AP-159); Ernstfall-Übung auf neuem Server (AP-200); Wächter von außen, blockiert durch den AVV mit Healthchecks.io (AP-158, Q90).

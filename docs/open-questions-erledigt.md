@@ -162,3 +162,15 @@ Entschieden: ein bereinigter Ziffern-Suchschlüssel `phone_key` (nur Ziffern, In
 ### Q84 · Gelöschte Kundendaten sehen aus wie ein kaputter Beleg ✅ beantwortet ([ADR 0066](decisions/0066-kundeneintrag-und-loeschweg.md); gebaut AP-088)
 Der Löschweg unterscheidet „gelöscht" von „kaputt": eine gelöschte Bestellung trägt das Ereignis `customer_data.erased`; die Lesewege (Annahme und `GET /api/owner-log/orders/:id`) zeigen daraufhin „Kundendaten gelöscht" statt „Inhaber verständigen".
 **Wer:** `architect` — erledigt.
+
+### Q108 · Minutenkontingent im Briefing gegen Provision ✅ beantwortet (Sirat, 2026-12-01)
+Briefing §2 Nr. 21 lautet jetzt: Monats-Abo je Modul plus Provision auf den Warenwert der KI-Bestellungen; „KI wird nie abgeschaltet“ bleibt. Sekunden und Nachrichten werden weiter gemessen, als Kosten. Nachgezogen: Briefing §4, §5.1, §5.4, §7, §8. Offen: FA-21 nachziehen.
+**Wer:** Sirat — erledigt.
+
+### Q109 · Einzelposten je Bestellung im Betreiber-Bereich ✅ beantwortet (Sirat, 2026-12-01)
+Weg a: Ausnahme nur für die Abrechnung. Der Betreiber sieht je provisionspflichtiger Bestellung Bestellnummer, Zeit, Kanal, Warenwert und Status, nie Inhalt oder Kundendaten. FA-22 trägt den Nachtrag; für Gesundheits-Übersicht und Support gilt FA-22 unverändert.
+**Wer:** Sirat — erledigt.
+
+### Q110 · Warenwert bei Änderung oder Teil-Storno nach der Anlage ✅ beantwortet (Sirat, 2026-12-08)
+Es zählt der Warenwert bei Anlage durch die KI, nach Angebots-Rabatten, ohne Liefergebühr und Zuschläge. Spätere Änderungen, Teil-Storno und eine Hand-Summe ändern die Provision nicht. Der Wert wird bei Anlage fest abgelegt.
+**Wer:** Sirat — erledigt.

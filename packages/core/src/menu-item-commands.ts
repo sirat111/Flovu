@@ -354,7 +354,7 @@ export async function readMenuMaintenance(
 // `undefined` = kein Artikel des eigenen Tenants.
 async function lockArchivedAt(tx: Tx, itemId: string): Promise<Date | null | undefined> {
   const res = await tx.execute<{ archived_at: Date | null }>(
-    sql`select archived_at from menu_items where id = ${itemId} for update`,
+    sql`select archived_at from menu_items where tenant_id = ${TENANT} and id = ${itemId} for update`,
   );
   const row = res.rows[0];
   return row === undefined ? undefined : row.archived_at;
@@ -435,7 +435,7 @@ export async function setMenuItemAvailability(
   if (!guard.ok) return { ok: false, error: 'forbidden' };
 
   const res = await tx.execute<{ available: boolean }>(
-    sql`select available from menu_items where id = ${data.item_id} for update`,
+    sql`select available from menu_items where tenant_id = ${TENANT} and id = ${data.item_id} for update`,
   );
   const row = res.rows[0];
   if (row === undefined) return { ok: false, error: 'not_found' };
@@ -467,7 +467,7 @@ export async function updateMenuItem(
   if (!assertMenuEditRole(data.role, 'change_price').ok) return { ok: false, error: 'forbidden' };
 
   const itemRes = await tx.execute<{ ok: number }>(
-    sql`select 1 as ok from menu_items where id = ${data.item_id} for update`,
+    sql`select 1 as ok from menu_items where tenant_id = ${TENANT} and id = ${data.item_id} for update`,
   );
   if (itemRes.rows[0] === undefined) return { ok: false, error: 'not_found' };
 
@@ -479,7 +479,7 @@ export async function updateMenuItem(
   const priceChanges: { variant_id: string; from: number; to: number }[] = [];
   for (const vp of sorted) {
     const vRes = await tx.execute<{ price_cents: string | number }>(
-      sql`select price_cents from menu_item_variants where id = ${vp.variant_id} and item_id = ${data.item_id} and archived_at is null for update`,
+      sql`select price_cents from menu_item_variants where tenant_id = ${TENANT} and id = ${vp.variant_id} and item_id = ${data.item_id} and archived_at is null for update`,
     );
     const current = vRes.rows[0];
     if (current === undefined) return { ok: false, error: 'not_found' };
@@ -521,7 +521,7 @@ export interface OrderableMenuItem {
 // Archiviertes faellt heraus, „momentan aus" bleibt sichtbar (available=false) (FA-12).
 export async function listMenuForOrdering(tx: Tx): Promise<readonly OrderableMenuItem[]> {
   const res = await tx.execute<{ id: string; name: string; available: boolean }>(
-    sql`select id, name, available from menu_items where archived_at is null order by sort_order, id`,
+    sql`select id, name, available from menu_items where tenant_id = ${TENANT} and archived_at is null order by sort_order, id`,
   );
   return res.rows.map((r) => ({ id: r.id, name: r.name, available: r.available }));
 }

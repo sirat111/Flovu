@@ -995,17 +995,22 @@ test.describe('Annahme · Heute · Detailblatt', () => {
     expect(await page.evaluate(() => history.length)).toBe(before + 1);
   });
 
-  test('Tastatur: Tab und Umschalt+Tab kreisen im Blatt mit zwei Knöpfen', async ({ page }) => {
+  test('Tastatur: Tab und Umschalt+Tab kreisen im Blatt über Schließen, Bon drucken und Bearbeiten', async ({
+    page,
+  }) => {
     await signIn(page, seed);
     await openToday(page);
     const dialog = await openSheetOf(page, OPEN_PICKUP);
     const close = dialog.getByRole('button', { name: 'Schließen' });
+    const print = dialog.getByRole('button', { name: 'Bon drucken' });
     const edit = dialog.getByRole('button', {
       name: 'In der Übersicht bearbeiten',
     });
 
     await page.keyboard.press('Tab');
     await expect(close).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(print).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(edit).toBeFocused();
     await page.keyboard.press('Tab');

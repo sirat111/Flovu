@@ -43,6 +43,7 @@ Es gibt heute keinen Ablauf: Der Pilot ist das erste Restaurant, und eine Überw
 - Eine technische Störung wird **nicht verschluckt**: sie wird **per Push** angezeigt, die Anzeige ist **Pflicht**.
 - Ein Support-Zugriff eröffnet **keinen** Umweg zur Bestell- oder Kundeneinsicht.
 - Der Betreiber sieht **auch keine Bestellnummern** — nicht einmal ausnahmsweise; Support läuft über den Gesundheitszustand und die Absprache mit dem Inhaber (Datensparsamkeit).
+- **Nachtrag (Sirat, 2026-12-01, Q109):** Ausnahme nur für die **Abrechnung** im Betreiber-Bereich ([Konzept](../betreiber-bereich.md), ADR 0069): Dort sieht der Betreiber je provisionspflichtiger Bestellung **Bestellnummer, Zeit, Kanal, Warenwert und Status** sowie die Summen daraus — **nie** Inhalt, Artikel oder Kundendaten. Für die Gesundheits-Übersicht und den Support gelten die Punkte oben unverändert.
 - Eine **Störungs-Benachrichtigung** enthält **keine Kundendaten** und **keine Bestellinhalte** — nur Restaurant, Art und Zeitpunkt der Störung ([FEST] Briefing §6/§8).
 
 ## Regeln und Zahlen

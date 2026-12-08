@@ -366,7 +366,8 @@ test.describe('Annahme · Neue Bestellung', () => {
 // (der Server hat angelegt, der Browser sieht nur einen Abbruch) führt „Erneut versuchen“ mit demselben
 // Body und Schlüssel zu genau einer Bestellung. Namen und Rufnummern erfunden, je Fall eindeutig.
 
-const F4_TEXT = 'Bon-Druck ist noch nicht eingerichtet — Bestellung steht in der Übersicht.';
+// Der Satz zum Bon folgt dem Druckerzustand; die Testdaten melden keinen Drucker an.
+const F4_TEXT = 'Kein Drucker eingerichtet — Bestellung steht in der Übersicht.';
 
 function isCreateRequest(url: URL, method: string): boolean {
   return url.pathname === '/api/orders' && method === 'POST';

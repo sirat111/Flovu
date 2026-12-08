@@ -3,11 +3,17 @@ import {
   ORDER_LIST_LIMIT,
   runDispatchPass,
   runRetentionPass,
+  runTimerPass,
   type EventRegistry,
 } from '@fluvo/core';
 import { setDatabaseErrorLog } from '@fluvo/db';
 import { starCloudPrnt, type PrintProvider } from '@fluvo/module-printing';
-import { NO_ROUTE, UNMATCHED_ROUTE, type ErrorReporter } from '@fluvo/schemas';
+import {
+  NO_ROUTE,
+  UNMATCHED_ROUTE,
+  type ErrorReporter,
+  type ServerErrorKind,
+} from '@fluvo/schemas';
 import {
   fastify,
   type FastifyBaseLogger,
@@ -20,9 +26,14 @@ import { defaultDeps, type ApiDeps } from './deps.js';
 import { createDispatchLoop, type Ticker } from './dispatch-loop.js';
 import { createRetentionLoop } from './retention-loop.js';
 import { createPrintWatchLoop } from './print-watch-loop.js';
+import { createTimerLoop, type TimerOptions } from './timer-loop.js';
 import { runPrintWatchPass } from './print-watch-pass.js';
 import { createLogReporter } from './error-report/log-reporter.js';
-import { createErrorReportPoint, type ErrorReportPoint } from './error-report/point.js';
+import {
+  createErrorReportPoint,
+  type ErrorReportPoint,
+  type ServerErrorContext,
+} from './error-report/point.js';
 import { loggerOptions, type LogTarget } from './logger.js';
 import type { KeyConflictWatchConfig } from './key-conflict-watch.js';
 import { createModuleRegistry } from './modules.js';
@@ -70,11 +81,13 @@ import {
   type VoiceOptions,
   type VoiceRetellRoutesOptions,
 } from './routes/voice-retell.js';
+import type { ThrottleProfile } from './server-env.js';
 import {
   createIpThrottle,
   createKeyedThrottle,
   createThrottle,
   createWindowGate,
+  DEFAULT_KEYED_TENANT_LIMIT,
   ipThrottlePreHandler,
   type IpThrottleConfig,
   type KeyedThrottleConfig,
@@ -94,13 +107,12 @@ function clientError(
   return { status: error.statusCode, code };
 }
 
-// Takt des Outbox-Verteilers (ADR 0056 Punkt 2). `registry` und `listTenants` ersetzen Tests und die
-// Vorfuehrung; ohne Angabe gelten die Module des Servers und der Rundblick ueber alle Tenants.
+// Takt des Outbox-Verteilers (ADR 0056 Punkt 2). `listTenants` ersetzen Tests und die Vorfuehrung; ohne Angabe gilt
+// der Rundblick ueber alle Tenants. Die Module kommen aus dem Modulverzeichnis der App.
 export interface DispatchOptions {
   readonly intervalMs: number;
   readonly ticker?: Ticker;
   readonly closeTimeoutMs?: number;
-  readonly registry?: EventRegistry;
   readonly listTenants?: () => Promise<readonly string[]>;
 }
 
@@ -198,6 +210,11 @@ export interface BuildAppOptions {
   readonly retention?: RetentionOptions;
   // Ohne Angabe laeuft kein Waechter-Takt des Drucks, aus demselben Grund.
   readonly printWatch?: PrintWatchOptions;
+  // Takte der Module (ADR 0056 Punkt 5). Ohne Angabe laeuft keiner, aus demselben Grund.
+  readonly timers?: TimerOptions;
+  // Das eine Modulverzeichnis fuer Verteiler und Takte. Ohne Angabe die Module des Servers ohne Abgleich-Takt der
+  // Telefon-KI, mit dem Meldeweg und der Uhr der App, gebaut nur, wenn eine der beiden Schleifen laeuft.
+  readonly registry?: EventRegistry;
   // Anschlussstelle des Meldewegs (ADR 0060), gebaut am Logger der App. Ohne Angabe „nur Protokoll“.
   readonly errorReporter?: (log: FastifyBaseLogger) => ReportingOutlet;
   // Build-Kennung des Servers und die vorige; nur diese Fassungen nimmt der Meldeweg von Geraeten an.
@@ -538,6 +555,79 @@ const DEFAULT_CLIENT_ERROR_THROTTLE: KeyedThrottleConfig = {
   globalLimit: 1_200,
 };
 
+// Profil `e2e` (`FLOVU_THROTTLE_PROFILE`, nur ohne TLS auf Loopback, siehe server-env.ts): Im Ende-zu-Ende-Lauf
+// laufen Hunderte Faelle nacheinander ueber ein Geraet und eine Adresse; jeder laedt die Seite neu und meldet sich
+// an. So schoepften sie die Budgets eines Tablets in Sekunden aus, und ein Fall scheiterte am Zufall, wie schnell die
+// Faelle davor waren. Hier gelten dieselben Fenster und Speichergrenzen, aber hundertmal so viele Treffer. Was die
+// Bremsen selbst tun, pruefen die Datenbank-Tests mit eigenen Grenzen. Drucker, Telefon-KI und Betreiber-Schluessel
+// bleiben beim Standard: Kein Fall des Laufs spricht sie an. Ohne Profil setzt diese Funktion nichts.
+const E2E_THROTTLE_FACTOR = 100;
+
+function widenIp(config: IpThrottleConfig): IpThrottleConfig {
+  return { ...config, limit: config.limit * E2E_THROTTLE_FACTOR };
+}
+
+function widen(config: ThrottleConfig): ThrottleConfig {
+  return {
+    ...config,
+    limit: config.limit * E2E_THROTTLE_FACTOR,
+    globalLimit: config.globalLimit * E2E_THROTTLE_FACTOR,
+  };
+}
+
+function widenKeyed(config: KeyedThrottleConfig): KeyedThrottleConfig {
+  return {
+    ...widen(config),
+    tenantLimit: (config.tenantLimit ?? DEFAULT_KEYED_TENANT_LIMIT) * E2E_THROTTLE_FACTOR,
+  };
+}
+
+type WidenedThrottles = Pick<
+  BuildAppOptions,
+  | 'throttle'
+  | 'signInIpThrottle'
+  | 'searchThrottle'
+  | 'customerSearchThrottle'
+  | 'privacyThrottle'
+  | 'previewThrottle'
+  | 'outageSnapshotThrottle'
+  | 'amendThrottle'
+  | 'noteThrottle'
+  | 'reprintThrottle'
+  | 'changedBonThrottle'
+  | 'reprintDecisionThrottle'
+  | 'menuSearchThrottle'
+  | 'streetSearchThrottle'
+  | 'orderReadThrottle'
+  | 'masterDataThrottle'
+  | 'ownerMenuThrottle'
+  | 'clientErrorThrottle'
+>;
+
+export function throttleOptionsFor(profile: ThrottleProfile): WidenedThrottles {
+  if (profile === 'standard') return {};
+  return {
+    throttle: widen(DEFAULT_THROTTLE),
+    signInIpThrottle: widenIp(DEFAULT_SIGN_IN_IP_THROTTLE),
+    searchThrottle: widenKeyed(DEFAULT_SEARCH_THROTTLE),
+    customerSearchThrottle: widenKeyed(DEFAULT_CUSTOMER_SEARCH_THROTTLE),
+    privacyThrottle: widenKeyed(DEFAULT_PRIVACY_THROTTLE),
+    previewThrottle: widenKeyed(DEFAULT_PREVIEW_THROTTLE),
+    outageSnapshotThrottle: widenKeyed(DEFAULT_OUTAGE_SNAPSHOT_THROTTLE),
+    amendThrottle: widenKeyed(DEFAULT_ORDER_WRITE_THROTTLE),
+    noteThrottle: widenKeyed(DEFAULT_ORDER_WRITE_THROTTLE),
+    reprintThrottle: widenKeyed(DEFAULT_ORDER_WRITE_THROTTLE),
+    changedBonThrottle: widenKeyed(DEFAULT_ORDER_WRITE_THROTTLE),
+    reprintDecisionThrottle: widenKeyed(DEFAULT_ORDER_WRITE_THROTTLE),
+    menuSearchThrottle: widenKeyed(DEFAULT_MENU_SEARCH_THROTTLE),
+    streetSearchThrottle: widenKeyed(DEFAULT_STREET_SEARCH_THROTTLE),
+    orderReadThrottle: widenKeyed(DEFAULT_ORDER_READ_THROTTLE),
+    masterDataThrottle: widenKeyed(DEFAULT_MASTER_DATA_THROTTLE),
+    ownerMenuThrottle: widenKeyed(DEFAULT_OWNER_MENU_THROTTLE),
+    clientErrorThrottle: widenKeyed(DEFAULT_CLIENT_ERROR_THROTTLE),
+  };
+}
+
 // Takt, in dem faellige Sammelnachrichten und Zeilen „weitere vom Geraet“ geschrieben werden.
 const ERROR_REPORT_FLUSH_MS = 60_000;
 
@@ -792,16 +882,22 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   return app;
 }
 
-// Die Hintergrund-Schleifen im Serverprozess, je nur mit ihrer Option: Verteiler, Loeschfrist-Durchsicht und
-// Waechter-Takt des Drucks.
+// Die Hintergrund-Schleifen im Serverprozess, je nur mit ihrer Option: Verteiler, Loeschfrist-Durchsicht,
+// Waechter-Takt des Drucks und die Takte der Module. Verteiler und Takte teilen sich das Modulverzeichnis der App.
 function registerBackgroundLoops(
   app: FastifyInstance,
   deps: ApiDeps,
   options: BuildAppOptions,
   errorReport: ErrorReportPoint,
 ): void {
+  let shared = options.registry;
+  const registry = (): EventRegistry =>
+    (shared ??= createModuleRegistry({ report: errorReport, now: () => deps.now() }));
   if (options.dispatch !== undefined) {
-    registerDispatchLoop(app, deps, options.dispatch, errorReport);
+    registerDispatchLoop(app, deps, options.dispatch, errorReport, registry());
+  }
+  if (options.timers !== undefined) {
+    registerTimerLoops(app, deps, options.timers, errorReport, registry());
   }
   if (options.retention !== undefined) {
     registerRetentionLoop(app, deps, options.retention, errorReport);
@@ -849,9 +945,8 @@ function registerDispatchLoop(
   deps: ApiDeps,
   dispatch: DispatchOptions,
   errorReport: ErrorReportPoint,
+  registry: EventRegistry,
 ): void {
-  const registry =
-    dispatch.registry ?? createModuleRegistry({ report: errorReport, now: () => deps.now() });
   const listTenants = dispatch.listTenants;
   const loop = createDispatchLoop({
     intervalMs: dispatch.intervalMs,
@@ -888,6 +983,59 @@ function registerDispatchLoop(
   });
   app.addHook('onClose', async () => {
     await loop.stop();
+  });
+}
+
+// Meldungsart je Modul fuer seine Takte; ein Takt ohne eigene Art steht nur im Log.
+const TIMER_REPORT_KINDS: Readonly<Partial<Record<string, ServerErrorKind>>> = {
+  voice: 'server.voice_sync_failed',
+};
+
+// Je Takt eine Schleife in seinem eigenen Abstand; startet mit `ready` und endet mit `close` wie der Verteiler, die Uhr
+// ist die der App. Gemeldet werden nur Restaurant, Modul, Code oder Grund und SQLSTATE; der HTTP-Status steht nur im Log.
+function registerTimerLoops(
+  app: FastifyInstance,
+  deps: ApiDeps,
+  timers: TimerOptions,
+  errorReport: ErrorReportPoint,
+  registry: EventRegistry,
+): void {
+  const loops = registry.timers().map((timer) => {
+    const kind = TIMER_REPORT_KINDS[timer.moduleKey];
+    const report = (context: ServerErrorContext): void => {
+      if (kind === undefined) return;
+      errorReport.server(kind, null, { route: NO_ROUTE, module: timer.moduleKey, ...context });
+    };
+    return createTimerLoop({
+      intervalMs: timer.intervalMs,
+      log: app.log,
+      runPass: (deliver) =>
+        runTimerPass(registry, {
+          now: () => deps.now(),
+          names: [timer.name],
+          onNotice: deliver.notice,
+          onLog: deliver.log,
+          onFailure: deliver.failure,
+        }),
+      ...(timers.ticker === undefined ? {} : { ticker: timers.ticker }),
+      ...(timers.closeTimeoutMs === undefined ? {} : { closeTimeoutMs: timers.closeTimeoutMs }),
+      onNotice: (notice) => {
+        report({ tenantId: notice.tenantId, errorType: notice.code });
+      },
+      onFailure: (failure) => {
+        report({
+          errorType: failure.reason,
+          ...('tenantId' in failure ? { tenantId: failure.tenantId } : {}),
+          ...(failure.sqlstate === undefined ? {} : { errorCode: failure.sqlstate }),
+        });
+      },
+    });
+  });
+  app.addHook('onReady', async () => {
+    for (const loop of loops) loop.start();
+  });
+  app.addHook('onClose', async () => {
+    for (const loop of loops) await loop.stop();
   });
 }
 

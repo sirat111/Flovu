@@ -1,0 +1,91 @@
+# 0069 · Betreiber-Bereich: Abrechnung und Provision je Restaurant
+
+- **Status:** Angenommen (Sirat, 2026-12-08); Q111–Q114 offen
+- **Datum:** 2026-12-01
+- **Stufe:** [STACK] für Bauform und Datenweg. **Berührt [FEST]:** Briefing §2 Nr. 21 (Preismodell), die Auslegung von Regel 6 (Mandantentrennung) und die Festlegung in FA-22 (Betreiber sieht keine Bestellnummern). Diese drei Punkte entscheidet nur Sirat, ausdrücklich (Abschnitt „Was Sirat entscheidet“).
+- **Entschieden von:** Sirat (2026-12-01 und 2026-12-08, siehe „Was Sirat entscheidet“)
+
+## Anlass
+
+Sirat will einen Betreiber-Bereich für Abrechnung und Marge je Restaurant. Die Fachentscheidungen hat er am 2026-12-01 getroffen (Abo plus Provision laut Preismodell auf den Warenwert von KI-Bestellungen, Minuten und Nachrichten nur als Kosten, Monatsblatt statt Rechnung, kein Stripe, nur Sirat mit Passwort und zweitem Faktor, Bau direkt nach dem Voice-Modul). Dieser ADR klärt nur zwei Architekturfragen: **wie der Bereich über alle Restaurants liest, ohne die Mandantentrennung aufzuweichen** (A), und **was im Briefing nicht mehr stimmt** (B). Dazu die Messvorgabe für Voice und WhatsApp.
+
+## A · Wie liest der Betreiber-Bereich über alle Restaurants?
+
+Heute liest das Programm nur je Restaurant (`withTenant`, Rolle `fluvo_app`, RLS auf jeder Tabelle). Rundblicke über alle Restaurants gibt es nur eng: der Verteiler sieht offene Outbox-Zeilen (Migration 0035), die Löschfrist-Durchsicht sieht die Liste der Restaurant-Kennungen (Migration 0049), die Sicherung liest alles nur lesend aus einem eigenen Netz (ADR 0062). `orders.subtotal_cents` darf nach der Anlage noch geändert werden (Migration 0006), dazu gibt es eine Hand-Summe (`manual_total_cents`).
+
+| Weg | Regel 6 (Mandanten) | Regel 2 (Modulgrenze) | Regel 7 (Event-Log) | Regel 8 (Personendaten) |
+|---|---|---|---|---|
+| **(i)** eigene nur lesende Rolle, sieht per Spaltenrechten nur die abrechnungsnahen Spalten von `orders` | neuer Leser fremder Restaurant-Tabellen über alle Mandanten; jede Migration muss die Rechte mitdenken | Betreiber liest Kern-Tabellen am Kern vorbei | nicht berührt | Schutz hängt an Spaltenrechten; Rechenbasis ist änderbar (`subtotal_cents`), kein fester Warenwert; Bestellnummer liegt offen (FA-22) |
+| **(ii)** Betreiber liest nie Restaurant-Tabellen, sondern eigene Abrechnungszeilen, die ein Modul `billing` aus Kern-Ereignissen fortschreibt | Abrechnungszeilen tragen `tenant_id` und RLS; nur eine eigene Rolle darf sie über alle Restaurants lesen — **Auslegung**, wie bei ADR 0062 | sauber: Voice und WhatsApp melden Kern-Ereignisse, `billing` hört zu, keiner kennt den anderen | nicht berührt: `order_events` wird nur gelesen wie heute vom Verteiler; Monatsblätter sind eigene, nur anfügbare Zeilen | Personendaten kommen gar nicht erst in die Zeilen; die Datenbank verhindert den Zugriff, nicht die Disziplin |
+| **(iii)** Schleife über alle Restaurants, je Restaurant `withTenant` | formal eingehalten | Betreiber-Code tritt als jedes Restaurant auf | nicht berührt | Code sieht je Restaurant **alle** Spalten inklusive Gästedaten; Schutz nur durch Sorgfalt — widerspricht Sirats Entscheidung 8 im Kern |
+
+**Empfehlung: (ii), mit einer eigenen Datenbank-Rolle `fluvo_operator`.**
+
+- **Datenweg.** Das Modul `packages/modules/billing` hört auf Kern-Ereignisse (Bestellung angelegt, Anruf beendet, Unterhaltung beendet, Storno als Status-Info) und schreibt je Ereignis eine Abrechnungszeile im Transaktionsschritt des Restaurants, mit `fluvo_app`. Zugestellt wird mindestens einmal, deshalb idempotent über die Ereignis-ID (ADR 0056). Voice und WhatsApp importieren `billing` nie; Anruf-Ende und Unterhaltungs-Ende werden Kern-Ereignisse.
+- **Zwei getrennte Zeilenarten von Anfang an** (Entscheidung 15): „Posten“ (Bestellung, Zeit, Kanal, Warenwert, Provision — darf der Wirt später sehen) und „Kosten“ (Sekunden, Nachrichten, Kontrollzahl des Anbieters — nur intern). Getrennte Tabellen, damit eine spätere Inhaber-Ansicht nur Rechte auf die Posten bekommt.
+- **Rolle `fluvo_operator`.** Anmelden darf sie nur das Programm, mit eigenem Verbindungs-Pool nur für die Betreiber-Routen. Sie hat **keine** Rechte auf Restaurant-Tabellen (`orders`, `customers`, `order_events` …), nur Lesen auf Posten und Kosten, Lesen und Anfügen auf Betreiber-Daten (Verträge, Kostensätze, Monatsblätter, Anmelde-Protokoll). Kein `BYPASSRLS`: RLS bleibt an, eigene Policies gelten nur für diese Rolle. Angelegt per Einrichtungs-Skript wie `fluvo_backup` (ADR 0062 D3 b). So erzwingt die Datenbank, was Sirat entschieden hat: keine Gästedaten lesen (8), nie in Restaurant-Daten schreiben (8).
+- **Verträge und Freischaltung an einer Stelle** (Entscheidung 7). Der Vertrag (Module, Preise, Provisionssatz laut Preismodell, Setup, Mindestbetrag, Gültig-ab) trägt `tenant_id`. `hasEntitlement` im Kern liest ihn je Restaurant mit `fluvo_app` (nur die eigene Zeile, nur lesend); schreiben darf ihn nur `fluvo_operator`. Rechnen und Freischalten lesen dieselbe Zeile.
+- **Kostensätze** gelten für alle Restaurants und haben keine `tenant_id` — das ist eine **Ausnahme von Regel 6** („jede Tabelle hat `tenant_id`“). Alternative ohne Ausnahme: Kostensätze als eingecheckte Datei mit Gültig-ab im Code (Änderung = Deploy). → Frage F3, entschieden: Datei.
+- **Ort des Codes.** Rechenlogik und Ereignis-Hörer in `packages/modules/billing` (im Briefing schon vorgesehen). Routen `/api/operator/*` in `apps/api`, Oberfläche als eigene kleine Browser-App `apps/web-operator` im Design-System „Fokus“, ausgeliefert vom selben Server. Befehle (Konto anlegen, zurücksetzen, Monat prüfen) als Betreiber-Befehle im ops-Container (ADR 0064 Abschnitt 7). **Regel 1 bleibt:** ein Prozess, eine Datenbank, ein Deploy.
+- **Anmeldung.** Eigene Betreiber-Konten-Tabelle, getrennt von `users`; ein Inhaber-Konto kann nie Betreiber werden. Passwort-Hash und TOTP gehen mit `node:crypto` ohne neue Abhängigkeit; braucht der Bau doch eine Bibliothek (TOTP, PDF), dann Rückfrage.
+- **Monatsblatt.** Abschluss schreibt eine nur anfügbare Kopie aller Posten und der damals gültigen Sätze; Korrektur nur als neues Blatt mit Verweis. `fluvo_operator` darf dort nur anfügen, wie bei `order_events`.
+
+**Wird [FEST] berührt? Ja, in der Auslegung von Regel 6** — ein zweiter Lesezugang über alle Restaurants (wenn auch nur auf Abrechnungszeilen ohne direkte Kennungen (pseudonym)) und, je nach F3, eine Tabelle ohne `tenant_id`. Dazu braucht `.claude/rules/security.md` („DB-Zugriff nur über `withTenant`“) eine Ausnahme wie für die Sicherung. **Sirats ausdrückliches Ja liegt für den Lesezugang vor (2026-12-01); F3 ist entschieden (Datei), für die Kostensätze entsteht keine Tabelle ohne `tenant_id`.** **Nachtrag aus dem Gegenlesen (2026-12-08):** Ohne `tenant_id` entstünden dennoch drei Betreiber-Tabellen (Preisliste, Betreiber-Konten, Betreiber-Protokoll); lesen und schreiben dürfte nur `fluvo_operator`, `fluvo_app` hätte keinerlei Rechte darauf. Das ist eine Ausnahme von Regel 6 — **Entschieden: Sirat, 2026-12-08, „Ja, zustimmen“.** Zum Monatsblatt: „Rechnung gestellt“ und „bezahlt“ sind angefügte Ereignisse, kein `UPDATE`. Die Rolle von flovu bei dieser Verarbeitung klärt der Anwalt (Q114). Posten mit Warenwert entstehen nur für KI-Telefon und WhatsApp; für die übrigen Kanäle zählt `billing` nur die Anzahl, ohne Betrag (Sirat, 2026-12-08).
+
+## Messvorgabe für die Kanal-Module
+
+Ohne diese Felder ab dem ersten echten Anruf lässt sich später nichts nachrechnen (Anrufe ohne Bestellung sind sonst verloren). Keine Rufnummer, kein Transkript, kein Audio, kein Nachrichtentext.
+
+**Voice, je Anruf:** interne Anruf-Kennung · Restaurant · Anbieter-Kennung des Anrufs · Anbieter (für den richtigen Kostensatz) · Beginn und Ende (UTC), Dauer in Sekunden · Ausgang: Bestellung angelegt (mit Bestell-ID) / an Mensch übergeben / ohne Bestellung beendet / technisch abgebrochen · Kosten des Anbieters, falls mitgeliefert (nur Kontrollzahl) · Testmarke.
+
+**WhatsApp, je Unterhaltung:** interne Kennung · Restaurant · Anbieter-Kennung · Beginn und Ende · Anzahl Nachrichten ein/aus · Anzahl gebührenpflichtiger Nachrichten nach Anbieter-Kategorie · Ausgang wie oben · Kosten des Anbieters, falls mitgeliefert · Testmarke.
+
+**Warenwert bei Anlage festhalten.** Die Provision rechnet auf den Warenwert **im Moment der Anlage durch die KI**, als fester Wert in der Posten-Zeile (ohne Liefergebühr), nicht auf `orders.subtotal_cents`, das sich später ändern kann. **Testbestellungen** (`is_test`) zählen weder für Provision noch für Kennzahlen (FA-22).
+
+## B · Was im Briefing nicht mehr stimmte (von Sirat am 2026-12-01 angenommen, Briefing nachgezogen)
+
+| Stelle | Heute | Vorschlag |
+|---|---|---|
+| §2 Nr. 21 **[FEST]** | Minutenkontingent + Overage, Minuten-Metering sekundengenau | „Preismodell modular: Monats-Abo je Modul plus Provision laut Preismodell auf den Warenwert der KI-Bestellungen (ohne Liefergebühr). KI wird nie abgeschaltet. Sekunden und gebührenpflichtige Nachrichten werden gemessen — als Kosten und als Grundlage für eine spätere andere Rechenregel.“ |
+| §4 SaaS-Abrechnung [STACK] | Stripe Billing mit Meters | „Monatsblatt aus flovu (Ansicht, PDF, CSV), keine Rechnung aus flovu, kein Zahlungsanbieter ([ADR 0069](0069-betreiber-bereich-abrechnung-und-provision.md)).“ |
+| §5.1 `billing/` | Stripe Meters, Entitlement-Sync | „Abrechnungszeilen aus Kern-Ereignissen, Verträge, Monatsblatt“ |
+| §5.4 Metering | → `voice_calls` → Stripe Meter | „→ Anruf-Ereignis → Kosten-Zeile im Modul `billing`“ |
+| §7 Schritt 7 und §8 „Preis-Staffel“ | Stripe Meters / Stripe-Produkte | „Betreiber-Bereich nach dem Voice-Modul“ / „Preise nie im Code, sondern im Vertrag je Restaurant“ |
+
+Nachzuziehen außerdem: **FA-21** (spricht durchgehend vom Minutenpaket) und **FA-22** Zeile 54 (Minuten aus Metering für [FEST 21]).
+
+## Was Sirat entscheidet
+
+1. **[FEST] Nr. 21 ändern** auf den Text oben (Provision statt Minutenkontingent und Overage; „KI wird nie abgeschaltet“ bleibt). — **Entschieden: Sirat, 2026-12-01, „Ja, ändern“. Briefing §2 Nr. 21, §4, §5.1, §5.4, §7 und §8 sind nachgezogen.**
+2. **Regel 6, Auslegung:** Rolle `fluvo_operator` liest Posten und Kosten aller Restaurants, ohne Rechte auf Restaurant-Tabellen; Ausnahme in `security.md`. — **Entschieden: Sirat, 2026-12-01, „Ja, zustimmen“. Die Ausnahme in `security.md` wird mit dem Bau-Paket eingetragen.**
+3. **F3 · Kostensätze:** Tabelle ohne `tenant_id` (Ausnahme von Regel 6, Pflege per Klick) **oder** eingecheckte Datei (keine Ausnahme, Änderung per Deploy). Empfehlung: Datei — die Sätze ändern sich selten, und der Handabgleich ist ohnehin monatlich. — **Entschieden: Sirat, 2026-12-08, Datei außerhalb des Repos. Sie liegt auf dem Server neben der Umgebungsdatei und wird beim Start gelesen und mit Zod geprüft; im Repo liegt nur ein Muster ohne echte Werte (`git.md`: keine Geschäftszahlen). Die Datei gehört in die Sicherung. Keine Tabelle ohne `tenant_id` für die Sätze.**
+4. **FA-22 gegen Entscheidung 8.** FA-22 [ENTSCHIEDEN 2026-09-18]: Betreiber sieht „auch keine Bestellnummern — nicht einmal ausnahmsweise“. Das Blatt mit Einzelposten widerspricht. — **Entschieden: Sirat, 2026-12-01, Weg a. FA-22 trägt den Nachtrag.**
+   - **a · Ausnahme für Abrechnungsposten:** Nummer, Zeit, Kanal, Warenwert, nie Inhalt. Voll nachprüfbar mit dem Wirt („Bestellung 1234 war storniert“); dafür sieht der Betreiber Einzelbestellungen, FA-22 wird gelockert.
+   - **b · Betreiber sieht nur Summen je Tag, Einzelposten nur der Wirt** (spätere Inhaber-Ansicht). Am sparsamsten; Sirat kann einen Streitfall nur über den Wirt klären, und bis die Inhaber-Ansicht steht, sieht niemand die Einzelposten.
+   - **c · eigene Abrechnungs-Kennung statt Bestellnummer:** Betreiber sieht Posten mit einer Kennung, die nur das Restaurant auf seine Bestellnummer zurückführen kann. Nachprüfbar im Gespräch mit dem Wirt, ohne dass der Betreiber Nummern kennt; ein Feld und eine Zuordnung mehr.
+5. **Offene Fachfragen (nicht hier entschieden):** Teil-Storno oder Änderung nach Anlage; ob der Warenwert vor oder nach Angebots-Rabatten (ADR 0065) zählt; was mit einer Hand-Summe an einer KI-Bestellung geschieht. — **Entschieden: Sirat, 2026-12-08: Warenwert bei Anlage, nach Angebots-Rabatten; spätere Änderungen, Teil-Storno und Hand-Summe ändern die Provision nicht.**
+
+## Prüfung gegen die Prüfliste
+
+| Punkt | Ergebnis |
+|---|---|
+| 1 · Monolith | eingehalten — Modul, Routen und Oberfläche im selben Prozess und Deploy |
+| 2 · nur vom Kern abhängig | eingehalten — `billing` hört auf Kern-Ereignisse; Voice/WhatsApp kennen `billing` nicht |
+| 3 · `createOrder` | unberührt; Provision hängt am gespeicherten Kanal, der Kern verzweigt nicht |
+| 4 · deterministisch | eingehalten — Provision, Kosten, Marge sind Rechenregeln mit Gültig-ab |
+| 5 · Adapter | Anbieter-Kosten kommen über den Voice-/WhatsApp-Adapter; kein neuer Anbieter |
+| 6 · `tenant_id` + RLS | eingehalten: Kostensätze als Datei (F3), keine Tabelle ohne `tenant_id`; Betreiber-Lesezugang von Sirat am 2026-12-01 zugestimmt |
+| 7 · Internetausfall | Küche und Bon unberührt |
+| 8 · bewegliche Teile | neu: ein Modul, eine kleine Browser-App, eine Rolle mit eigenem Pool, einige Tabellen. Weggelassen: Stripe, eigener Dienst, zweite Datenbank |
+
+## Risiken und Folgen
+
+- **Messvorgabe muss ins Voice-Modul, bevor es live geht** — der Betreiber-Bereich kommt erst danach (Entscheidung 13). Fehlt sie, sind die ersten Monate nicht nachrechenbar.
+- `orders.channel` kennt heute nur `voice` und `manual`; WhatsApp braucht einen neuen Wert (Migration).
+- Freischaltung aus dem Vertrag macht `hasEntitlement` echt: Ein falsch gepflegter Vertrag schaltet ein Modul ab. „KI wird nie abgeschaltet“ meint Überverbrauch, nicht Vertragsende — beim Bau so festhalten.
+- Nach Sirats Zustimmung zieht `doc-updater` Briefing (B), FA-21, FA-22, `open-questions.md` und `security.md` nach.
+
+## Wann neu bewerten
+
+- Ein zweites Betreiber-Konto oder eine Inhaber-Ansicht des Blatts kommt dazu.
+- Ein Preiswechsel auf Minuten, oder echte Rechnungen aus flovu werden nötig.

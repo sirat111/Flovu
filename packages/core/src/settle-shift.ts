@@ -33,7 +33,7 @@ export async function settleShift(
 
   // Die Sperre serialisiert gleichzeitige Abschluesse derselben Schicht.
   const shiftRes = await tx.execute<{ user_id: string }>(
-    sql`select user_id from staff_shifts where id = ${data.shift_id} for update`,
+    sql`select user_id from staff_shifts where tenant_id = ${TENANT} and id = ${data.shift_id} for update`,
   );
   const shift = shiftRes.rows[0];
   if (shift === undefined) return { ok: false, error: 'not_found' };
@@ -43,7 +43,7 @@ export async function settleShift(
   const existingRes = await tx.execute<SettlementRow>(sql`
     select id, expected_cash_cents, expected_voucher_cents, voucher_count, reported_cash_cents,
            comment, reported_by
-      from cash_settlements where shift_id = ${data.shift_id}
+      from cash_settlements where tenant_id = ${TENANT} and shift_id = ${data.shift_id}
   `);
   const existing = existingRes.rows[0];
   if (existing !== undefined) {
@@ -81,7 +81,7 @@ export async function settleShift(
     select coalesce(sum(cash_cents), 0) as expected_cash_cents,
            coalesce(sum(voucher_cents), 0) as expected_voucher_cents,
            count(*) filter (where voucher_cents > 0) as voucher_count
-      from order_collections where shift_id = ${data.shift_id}
+      from order_collections where tenant_id = ${TENANT} and shift_id = ${data.shift_id}
   `);
   const soll = sollRes.rows[0];
   if (soll === undefined) throw new Error('settleShift: Soll-Abfrage ohne Zeile');

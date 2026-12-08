@@ -4,6 +4,11 @@ import {
   registerPrintingModule,
   type PrintSkip,
 } from '@fluvo/module-printing';
+import {
+  registerVoiceModule,
+  VOICE_MODULE_KEY,
+  type VoiceModuleOptions,
+} from '@fluvo/module-voice';
 import { NO_ROUTE, type ServerErrorKind } from '@fluvo/schemas';
 import type { ErrorReportPoint } from './error-report/point.js';
 
@@ -12,6 +17,8 @@ export interface ModuleRegistryOptions {
   readonly report?: Pick<ErrorReportPoint, 'server'>;
   // Uhr des Servers für Entscheidungen der Module, die an der Zeit hängen; ohne Angabe die Systemzeit.
   readonly now?: () => Date;
+  // Einstellungen des Moduls `voice`; ohne `sync` gibt es keinen Abgleich-Takt.
+  readonly voice?: VoiceModuleOptions;
 }
 
 // Die eine Stelle, die Fachmodule am Verteiler anmeldet (ADR 0056 Punkt 4, `apps/api` als
@@ -36,5 +43,8 @@ export function createModuleRegistry(options: ModuleRegistryOptions = {}): Event
       ...(now === undefined ? {} : { now }),
     }),
   );
+  registry.module(VOICE_MODULE_KEY, (ctx) => {
+    registerVoiceModule(ctx, options.voice ?? {});
+  });
   return registry;
 }

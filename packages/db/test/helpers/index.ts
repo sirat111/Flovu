@@ -13,5 +13,6 @@ export * from './seed-menu.js';
 export * from './seed-order.js';
 export * from './seed.js';
 export * from './street-csv.js';
+export * from './sql-templates.js';
 export * from './tenant-bound-sql.js';
 export * from './seed-voice.js';

@@ -135,7 +135,7 @@ export async function signIn(input: SignInInput, deps: Clock & RandomBytes): Pro
     // Geraetezeile sperren: Anmeldeversuche am selben Geraet laufen nacheinander (eine aktive Sitzung je
     // Geraet, partieller Unique) — und ein zwischenzeitlicher Widerruf wird noch gesehen.
     const deviceRes = await tx.execute<DeviceRow>(
-      sql`select id from devices where id = ${deviceId} and revoked_at is null for update`,
+      sql`select id from devices where tenant_id = ${TENANT} and id = ${deviceId} and revoked_at is null for update`,
     );
     if (deviceRes.rows[0] === undefined) return { ok: false, reason: 'device_unknown' };
 
@@ -144,7 +144,7 @@ export async function signIn(input: SignInInput, deps: Clock & RandomBytes): Pro
     // hereingereichte `now`, nicht die der Datenbank.
     const lockRes = await tx.execute<LockRow>(sql`
       select subject_kind from auth_attempts
-       where ((subject_kind = 'device' and subject_id = ${deviceId})
+       where tenant_id = ${TENANT} and ((subject_kind = 'device' and subject_id = ${deviceId})
            or (subject_kind = 'user' and subject_id = ${userId}))
          and locked_until is not null and locked_until > ${now}::timestamptz
        limit 1
@@ -159,7 +159,7 @@ export async function signIn(input: SignInInput, deps: Clock & RandomBytes): Pro
     // Person an mehreren Geraeten warten so nicht aufeinander. Reihenfolge der Sperren: Geraet, dann
     // Person, dann Zaehler und Sitzungen — kein Befehl sperrt eine Person und danach ein bestehendes Geraet.
     const userRes = await tx.execute<UserRow>(
-      sql`select role, pin_hash, active from users where id = ${userId} for share`,
+      sql`select role, pin_hash, active from users where tenant_id = ${TENANT} and id = ${userId} for share`,
     );
     const user = userRes.rows[0];
     const usable = user !== undefined && user.active && user.pin_hash !== null;

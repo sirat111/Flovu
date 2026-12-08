@@ -54,7 +54,7 @@ export async function createInvitation(
     let userId: string;
     if (data.userId === undefined) {
       const ownerRes = await tx.execute<{ id: string }>(
-        sql`select id from users where role = 'owner' and active = true`,
+        sql`select id from users where tenant_id = ${TENANT} and role = 'owner' and active = true`,
       );
       if (ownerRes.rows[0] !== undefined) return { ok: false, error: 'owner_exists' };
 
@@ -81,7 +81,7 @@ export async function createInvitation(
       // Eine Inhaber-Einladung gibt es nur fuer den aktiven Inhaber. Fremd, unbekannt, andere Rolle oder
       // deaktiviert sehen gleich aus (`not_found`), ohne Existenz-Auskunft.
       const userRes = await tx.execute<UserRow>(
-        sql`select id, role, active from users where id = ${data.userId}`,
+        sql`select id, role, active from users where tenant_id = ${TENANT} and id = ${data.userId}`,
       );
       const user = userRes.rows[0];
       if (user === undefined || user.role !== 'owner' || !user.active) {

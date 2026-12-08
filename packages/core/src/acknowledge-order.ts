@@ -7,7 +7,7 @@ import {
   type AcknowledgeOrderResult,
 } from '@fluvo/schemas';
 import type { Clock, IdSource } from './deps.js';
-import { assertAffected, assertRecorded, keyUseOf } from './sql-helpers.js';
+import { assertAffected, assertRecorded, keyUseOf, TENANT } from './sql-helpers.js';
 
 // Quittieren setzt ein Merkmal am Kopf, keinen Zustand (ADR 0010, ADR 0015): der Status bleibt, es
 // entsteht genau ein `order.acknowledged`. Der Befehl liest `channel` bewusst nie (Regel 3): ob eine
@@ -26,7 +26,7 @@ export async function acknowledgeOrder(
 
   // Die Zeilensperre serialisiert zwei gleichzeitige Tipps: der zweite sieht das gesetzte Merkmal.
   const res = await tx.execute<{ status: string; acknowledged: boolean }>(
-    sql`select status, acknowledged from orders where id = ${data.order_id} for update`,
+    sql`select status, acknowledged from orders where tenant_id = ${TENANT} and id = ${data.order_id} for update`,
   );
   const row = res.rows[0];
   if (row === undefined) return { ok: false, error: 'not_found' };

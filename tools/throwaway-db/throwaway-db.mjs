@@ -17,6 +17,7 @@ export const THROWAWAY_SCRIPTS = [
   'demo:voice',
   'demo:voice-retell',
   'demo:voice-agent',
+  'demo:voice-agent-sync',
   'test:e2e',
   'test:db',
   'serve:e2e:env',

@@ -1,0 +1,244 @@
+import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+import type { AgentSpec, VoiceAgentAdminError } from '@fluvo/schemas';
+import type { VoiceAgentAdmin, VoiceAgentAdminFailure } from '../agent-admin.js';
+import {
+  buildRetellSetup,
+  checkRetellSetup,
+  TEMPLATE_VERSION,
+} from '../providers/retell/template/index.js';
+
+// Attrappe des Anbieters für Tests und Vorführung: hält dieselben Regeln ein wie der echte Adapter (Prüfliste vor dem
+// Senden, Versionen wie beim Anbieter), schreibt jeden Aufruf mit und kann Fehler je Aufruf einspielen, auch solche,
+// nach denen die Änderung beim Anbieter trotzdem (ganz oder halb) ausgeführt ist. Ohne Netz und ohne Uhr: Eine Frist
+// zum Schreiben nimmt sie an, prüft sie aber nicht.
+
+export type FakeAgentAdminMethod = 'createAgent' | 'writeDraft' | 'publish' | 'readBack';
+
+export interface FakeAgentAdminCall {
+  readonly method: FakeAgentAdminMethod;
+  // Agent beim Anbieter; beim Anlegen erst nach Erfolg bekannt, sonst `null`.
+  readonly agentId: string | null;
+  readonly spec: AgentSpec | null;
+  readonly version: number | null;
+  // Antwort des Prüfers zum Zeitpunkt des Aufrufs; ohne Prüfer `false`.
+  readonly inTransaction: boolean;
+}
+
+// Stand eines Agenten bei der Attrappe.
+export interface FakeAgentState {
+  readonly agentId: string;
+  readonly flowId: string;
+  // Neueste Version des Agenten.
+  readonly latestVersion: number;
+  readonly publishedVersions: readonly number[];
+  // Zuletzt geschriebener Stand je Version: am Agenten und im Ablauf. Nach einem halben Schreiben weichen sie ab.
+  readonly specs: ReadonlyMap<number, AgentSpec>;
+  readonly flowSpecs: ReadonlyMap<number, AgentSpec>;
+}
+
+export interface FakeFailureOptions {
+  readonly httpStatus?: number;
+  // Die Änderung ist beim Anbieter trotz des Fehlers ausgeführt: `true` ganz (Anlegen, Schreiben, Veröffentlichen),
+  // `flow_only` nur der Ablauf eines Entwurfs, nicht der Agent.
+  readonly takesEffect?: true | 'flow_only';
+}
+
+export interface FakeAgentAdminOptions {
+  // Prüfer, ob gerade eine Datenbank-Transaktion offen ist; wird bei jedem Aufruf gefragt.
+  readonly inTransaction?: () => Promise<boolean>;
+}
+
+export interface FakeAgentAdmin extends VoiceAgentAdmin {
+  readonly calls: readonly FakeAgentAdminCall[];
+  // Die Frist jedes Schreibens eines Entwurfs, in Millisekunden seit 1970; ohne Frist `undefined`.
+  readonly deadlines: readonly (number | undefined)[];
+  // Der nächste Aufruf dieser Methode scheitert mit diesem Code; mehrfach aufgerufen, der Reihe nach.
+  failNext(
+    method: FakeAgentAdminMethod,
+    error: VoiceAgentAdminError,
+    options?: FakeFailureOptions,
+  ): void;
+  // Läuft während des nächsten Aufrufs dieser Methode, bevor er antwortet; einmal.
+  duringNext(method: FakeAgentAdminMethod, hook: () => Promise<void>): void;
+  agent(agentId: string): FakeAgentState | undefined;
+}
+
+interface MutableAgent {
+  readonly agentId: string;
+  readonly flowId: string;
+  latestVersion: number;
+  readonly publishedVersions: number[];
+  readonly specs: Map<number, AgentSpec>;
+  readonly flowSpecs: Map<number, AgentSpec>;
+}
+
+interface Failure {
+  readonly error: VoiceAgentAdminError;
+  readonly options: FakeFailureOptions;
+}
+
+const fail = (error: VoiceAgentAdminError): VoiceAgentAdminFailure => ({ ok: false, error });
+
+// Fehler, nach denen der Anbieter eine Änderung trotzdem ausgeführt haben kann.
+const UNCLEAR: ReadonlySet<VoiceAgentAdminError> = new Set([
+  'timeout',
+  'network',
+  'server_error',
+  'unexpected_response',
+]);
+
+// Wie der Adapter: `uncertain` tragen nur Anlegen und Veröffentlichen, nach einem unklaren Fehler oder wenn die Änderung
+// trotzdem ausgeführt ist.
+function failed(failure: Failure, changing = false): VoiceAgentAdminFailure {
+  const { httpStatus, takesEffect } = failure.options;
+  const uncertain = changing && (takesEffect !== undefined || UNCLEAR.has(failure.error));
+  return {
+    ok: false,
+    error: failure.error,
+    ...(httpStatus === undefined ? {} : { httpStatus }),
+    ...(uncertain ? { uncertain: true } : {}),
+  };
+}
+
+// Kennungen im Format des Anbieters, über alle Attrappen eindeutig: Die Agent-ID ist in der Datenbank global eindeutig.
+const newId = (prefix: string): string => `${prefix}_${randomUUID().replaceAll('-', '')}`;
+
+const passesChecklist = (spec: AgentSpec): boolean =>
+  checkRetellSetup(buildRetellSetup(spec)).length === 0;
+
+export function createFakeAgentAdmin(options: FakeAgentAdminOptions = {}): FakeAgentAdmin {
+  const calls: FakeAgentAdminCall[] = [];
+  const deadlines: (number | undefined)[] = [];
+  const failures = new Map<FakeAgentAdminMethod, Failure[]>();
+  const hooks = new Map<FakeAgentAdminMethod, () => Promise<void>>();
+  const agents = new Map<string, MutableAgent>();
+
+  // Gemeinsamer Anfang jedes Aufrufs: Prüfer fragen, Haken laufen lassen, eingespielten Fehler holen.
+  async function begin(method: FakeAgentAdminMethod): Promise<{
+    readonly inTransaction: boolean;
+    readonly failure: Failure | undefined;
+  }> {
+    const inTransaction =
+      options.inTransaction === undefined ? false : await options.inTransaction();
+    const hook = hooks.get(method);
+    if (hook !== undefined) {
+      hooks.delete(method);
+      await hook();
+    }
+    return { inTransaction, failure: failures.get(method)?.shift() };
+  }
+
+  const record = (call: FakeAgentAdminCall): void => {
+    calls.push(call);
+  };
+
+  return {
+    provider: 'retell',
+    templateVersion: TEMPLATE_VERSION,
+    calls,
+    deadlines,
+
+    failNext(method, error, failOptions = {}) {
+      const queue = failures.get(method) ?? [];
+      queue.push({ error, options: failOptions });
+      failures.set(method, queue);
+    },
+
+    duringNext(method, hook) {
+      hooks.set(method, hook);
+    },
+
+    agent(agentId) {
+      const found = agents.get(agentId);
+      if (found === undefined) return undefined;
+      return {
+        agentId: found.agentId,
+        flowId: found.flowId,
+        latestVersion: found.latestVersion,
+        publishedVersions: [...found.publishedVersions],
+        specs: new Map(found.specs),
+        flowSpecs: new Map(found.flowSpecs),
+      };
+    },
+
+    async createAgent(spec) {
+      const { inTransaction, failure } = await begin('createAgent');
+      const created =
+        (failure === undefined || failure.options.takesEffect !== undefined) &&
+        passesChecklist(spec);
+      const agentId = created ? newId('agent') : null;
+      record({
+        method: 'createAgent',
+        agentId: failure === undefined ? agentId : null,
+        spec,
+        version: null,
+        inTransaction,
+      });
+      if (agentId === null)
+        return failure === undefined ? fail('setup_rejected') : failed(failure, true);
+      const flowId = newId('conversation_flow');
+      agents.set(agentId, {
+        agentId,
+        flowId,
+        latestVersion: 0,
+        publishedVersions: [],
+        specs: new Map([[0, spec]]),
+        flowSpecs: new Map([[0, spec]]),
+      });
+      if (failure !== undefined)
+        return { ...failed(failure, true), leftovers: { flowId, agentId } };
+      return { ok: true, agentId, flowId, draftVersion: 0 };
+    },
+
+    async writeDraft(ref, spec, writeOptions = {}) {
+      const { inTransaction, failure } = await begin('writeDraft');
+      deadlines.push(writeOptions.deadlineMs);
+      record({ method: 'writeDraft', agentId: ref.agentId, spec, version: null, inTransaction });
+      if (failure !== undefined && failure.options.takesEffect === undefined)
+        return failed(failure);
+      if (!passesChecklist(spec)) return fail('setup_rejected');
+      const agent = agents.get(ref.agentId);
+      if (agent === undefined) return fail('not_found');
+      // Wie beim Anbieter: Eine veröffentlichte Version bleibt, geschrieben wird in einen neuen Entwurf.
+      if (agent.publishedVersions.includes(agent.latestVersion)) {
+        agent.latestVersion += 1;
+        agent.specs.set(agent.latestVersion, agent.specs.get(agent.latestVersion - 1) ?? spec);
+        agent.flowSpecs.set(
+          agent.latestVersion,
+          agent.flowSpecs.get(agent.latestVersion - 1) ?? spec,
+        );
+      }
+      agent.flowSpecs.set(agent.latestVersion, spec);
+      if (failure?.options.takesEffect === 'flow_only') return failed(failure);
+      agent.specs.set(agent.latestVersion, spec);
+      if (failure !== undefined) return failed(failure);
+      return { ok: true, draftVersion: agent.latestVersion };
+    },
+
+    async publish(ref, version) {
+      const { inTransaction, failure } = await begin('publish');
+      record({ method: 'publish', agentId: ref.agentId, spec: null, version, inTransaction });
+      if (failure !== undefined && failure.options.takesEffect === undefined)
+        return failed(failure, true);
+      const agent = agents.get(ref.agentId);
+      if (agent === undefined || !agent.specs.has(version)) return fail('not_found');
+      if (!agent.publishedVersions.includes(version)) agent.publishedVersions.push(version);
+      if (failure !== undefined) return failed(failure, true);
+      return { ok: true, publishedVersion: version };
+    },
+
+    async readBack(ref, version, spec) {
+      const { inTransaction, failure } = await begin('readBack');
+      record({ method: 'readBack', agentId: ref.agentId, spec, version, inTransaction });
+      if (failure !== undefined) return failed(failure);
+      const agent = agents.get(ref.agentId);
+      const written = agent?.specs.get(version);
+      const flow = agent?.flowSpecs.get(version);
+      if (written === undefined || flow === undefined) return fail('not_found');
+      return isDeepStrictEqual(written, spec) && isDeepStrictEqual(flow, spec)
+        ? { ok: true }
+        : fail('verify_mismatch');
+    },
+  };
+}

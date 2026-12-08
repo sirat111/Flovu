@@ -13,7 +13,7 @@ import { checkEndReason } from './end-reason-rule.js';
 import type { Clock, IdSource } from './deps.js';
 import { writeTransition } from './order-state-write.js';
 import { canTransition } from './order-transitions.js';
-import { keyUseOf } from './sql-helpers.js';
+import { keyUseOf, TENANT } from './sql-helpers.js';
 
 // Storno als eigener, protokollierter Pfad neben der Vorwaerts-Zustandsmaschine (FA-11). Moeglich aus
 // `received` (Annahme, solange keine Zahlung erfasst ist, sonst nur Inhaber) oder aus einem Endzustand
@@ -32,7 +32,7 @@ export async function cancelOrder(
   // business_date als Text lesen: ein pg-`date` verrutscht als JS-Date beim toISOString um einen Tag.
   // So bleibt der Abschluss-Vergleich unten reines SQL date = date.
   const res = await tx.execute<{ status: string; business_date: string }>(
-    sql`select status, business_date::text as business_date from orders where id = ${data.order_id} for update`,
+    sql`select status, business_date::text as business_date from orders where tenant_id = ${TENANT} and id = ${data.order_id} for update`,
   );
   const row = res.rows[0];
   if (row === undefined) return { ok: false, error: 'not_found' };
@@ -81,7 +81,7 @@ export async function cancelOrder(
       sql`select pg_advisory_xact_lock(hashtextextended(${closingLockKey(tid, row.business_date)}, 0))`,
     );
     const closed = await tx.execute(
-      sql`select 1 from business_day_closings where business_date = ${row.business_date}::date`,
+      sql`select 1 from business_day_closings where tenant_id = ${TENANT} and business_date = ${row.business_date}::date`,
     );
     if (closed.rows[0] !== undefined) return { ok: false, error: 'day_closed' };
   }

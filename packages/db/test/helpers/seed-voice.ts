@@ -59,3 +59,142 @@ export async function voiceCallsAsText(migrator: Client, tenantId: string): Prom
     return JSON.stringify(res.rows);
   });
 }
+
+// Ein erfundener Fingerabdruck im Format SHA-256 in Hex.
+export function fakeFingerprint(digit: string): string {
+  return digit.repeat(64);
+}
+
+export interface SeedVoiceAgentSyncOptions {
+  readonly providerFlowId?: string;
+  readonly status?: 'pending' | 'synced' | 'failed' | 'retired';
+  readonly draftVersion?: number;
+  readonly templateVersion?: number;
+  readonly desiredFingerprint?: string;
+  readonly syncedFingerprint?: string | null;
+}
+
+// Ein Abgleich-Stand (`voice_agent_syncs`) zu einem Agenten, als Eigentuemer unter dem Tenant der Zeile.
+export async function seedVoiceAgentSync(
+  migrator: Client,
+  tenantId: string,
+  voiceAgentId: string,
+  opts: SeedVoiceAgentSyncOptions = {},
+): Promise<{ readonly id: string; readonly providerFlowId: string }> {
+  const id = randomUUID();
+  const providerFlowId = opts.providerFlowId ?? fakeProviderId('conversation_flow_test');
+  const desired = opts.desiredFingerprint ?? fakeFingerprint('a');
+  await runAsTenant(migrator, tenantId, async () => {
+    await migrator.query(
+      `insert into voice_agent_syncs
+         (id, tenant_id, voice_agent_id, provider_flow_id, draft_version, template_version,
+          desired_fingerprint, synced_fingerprint, status)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [
+        id,
+        tenantId,
+        voiceAgentId,
+        providerFlowId,
+        opts.draftVersion ?? 0,
+        opts.templateVersion ?? 1,
+        desired,
+        opts.syncedFingerprint === undefined ? desired : opts.syncedFingerprint,
+        opts.status ?? 'synced',
+      ],
+    );
+  });
+  return { id, providerFlowId };
+}
+
+// Jede Spalte des juengsten Abgleich-Stands eines Restaurants, gelesen unter dessen Tenant; `undefined`, wenn es keinen
+// gibt.
+export async function voiceAgentSyncOf(
+  migrator: Client,
+  tenantId: string,
+): Promise<Record<string, unknown> | undefined> {
+  return runAsTenant(migrator, tenantId, async () => {
+    const res = await migrator.query<Record<string, unknown>>(
+      `select * from voice_agent_syncs where tenant_id = $1 order by created_at desc, id limit 1`,
+      [tenantId],
+    );
+    return res.rows[0];
+  });
+}
+
+// Alle Zeilen der Telefon-KI eines Restaurants, gelesen unter dessen Tenant: Agenten und Abgleich-Stände.
+export async function voiceAgentRowsOf(
+  migrator: Client,
+  tenantId: string,
+): Promise<{
+  readonly agents: readonly Record<string, unknown>[];
+  readonly syncs: readonly Record<string, unknown>[];
+}> {
+  return runAsTenant(migrator, tenantId, async () => {
+    const agents = await migrator.query<Record<string, unknown>>(
+      `select * from voice_agents where tenant_id = $1 order by created_at, id`,
+      [tenantId],
+    );
+    const syncs = await migrator.query<Record<string, unknown>>(
+      `select * from voice_agent_syncs where tenant_id = $1 order by created_at, id`,
+      [tenantId],
+    );
+    return { agents: agents.rows, syncs: syncs.rows };
+  });
+}
+
+export interface SeedDueVoiceSyncOptions {
+  readonly status?: 'pending' | 'synced' | 'failed' | 'retired';
+  readonly templateVersion?: number;
+  readonly changedAt?: Date | null;
+  readonly pendingSince?: Date | null;
+  readonly checkedAt?: Date | null;
+  readonly nextAttemptAt?: Date | null;
+  readonly leaseUntil?: Date | null;
+  readonly updatedAt?: Date;
+  readonly lastErrorCode?: string | null;
+  // Nur gesetzt, wenn angegeben: Die Spalte gibt es erst ab Migration 0054.
+  readonly reportedAt?: Date | null;
+}
+
+// Ein Agent mit Abgleich-Stand, dessen Zeiten der Test vollständig bestimmt, als Eigentümer unter dem Tenant der Zeile.
+// Für die Frage, wann ein Abgleich fällig ist; die Fingerabdrücke sind erfunden.
+export async function seedDueVoiceSync(
+  migrator: Client,
+  tenantId: string,
+  opts: SeedDueVoiceSyncOptions = {},
+): Promise<{ readonly id: string; readonly voiceAgentId: string }> {
+  const agent = await seedVoiceAgent(migrator, tenantId);
+  const id = randomUUID();
+  const columns: [string, unknown][] = [
+    ['id', id],
+    ['tenant_id', tenantId],
+    ['voice_agent_id', agent.id],
+    ['provider_flow_id', fakeProviderId('conversation_flow_due')],
+    ['draft_version', 0],
+    ['template_version', opts.templateVersion ?? 1],
+    ['desired_fingerprint', fakeFingerprint('d')],
+    ['synced_fingerprint', opts.status === 'synced' ? fakeFingerprint('d') : null],
+    ['status', opts.status ?? 'pending'],
+    ['changed_at', opts.changedAt ?? null],
+    ['pending_since', opts.pendingSince ?? null],
+    ['checked_at', opts.checkedAt ?? null],
+    ['next_attempt_at', opts.nextAttemptAt ?? null],
+    ['lease_until', opts.leaseUntil ?? null],
+    [
+      'lease_token',
+      opts.leaseUntil === undefined || opts.leaseUntil === null ? null : 'lease_test',
+    ],
+    ['last_error_code', opts.lastErrorCode ?? (opts.status === 'failed' ? 'server_error' : null)],
+    ['updated_at', opts.updatedAt ?? new Date()],
+  ];
+  if (opts.reportedAt !== undefined) columns.push(['reported_at', opts.reportedAt]);
+  const names = columns.map(([name]) => name).join(', ');
+  const params = columns.map((_, i) => `$${i + 1}`).join(', ');
+  await runAsTenant(migrator, tenantId, async () => {
+    await migrator.query(
+      `insert into voice_agent_syncs (${names}) values (${params})`,
+      columns.map(([, value]) => value),
+    );
+  });
+  return { id, voiceAgentId: agent.id };
+}

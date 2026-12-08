@@ -84,7 +84,7 @@ export type ListRow = {
 // Ereignisprotokoll, der Beleg bleibt unberuehrt. Traegt der Index `order_events_tenant_order_seq_uq`.
 export const CUSTOMER_DATA_ERASED = sql`exists (
     select 1 from order_events x
-     where x.tenant_id = o.tenant_id and x.order_id = o.id and x.type = 'customer_data.erased'
+     where x.tenant_id = ${TENANT} and x.order_id = o.id and x.type = 'customer_data.erased'
   )`;
 
 export const LIST_COLUMNS = sql`

@@ -96,7 +96,7 @@ function daySetSql(day: DayContext) {
   return sql`
     select ${LIST_COLUMNS}, ${ERASED_COLUMN}, ev.occurred_at as ended_at, ev.reason_code
       ${dayMembersFrom(day)}
-      left join order_customer_details d on d.order_id = o.id and d.tenant_id = o.tenant_id
+      left join order_customer_details d on d.order_id = o.id and d.tenant_id = ${TENANT}
       ${dayMembersWhere(day)}
   `;
 }
@@ -172,7 +172,7 @@ export async function countDayEndsByActor(
            count(*) filter (where o.status = 'cancelled') as cancelled,
            count(*) filter (where o.status = 'ended_unpaid') as ended_unpaid
       ${dayMembersFrom(day)}
-      left join users u on u.tenant_id = o.tenant_id and ev.actor = 'user:' || u.id::text
+      left join users u on u.tenant_id = ${TENANT} and ev.actor = 'user:' || u.id::text
      where ${dayMembersCondition(day)}
        and o.status in ('cancelled', 'ended_unpaid')
      group by ev.actor, u.display_name
