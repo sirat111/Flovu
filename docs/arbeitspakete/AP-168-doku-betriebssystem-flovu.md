@@ -1,14 +1,14 @@
 # AP-168 · Doku und Betriebssystem: CLAUDE.md, Agenten, Skills, Hooks, Cockpit
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-11-16 · **Zuletzt geändert:** 2026-12-08
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** Stufe 3 (vor dem Pilot-Start)
 - **Entsteht Code?** ja — Sirat 2026-12-08 (nur Hooks, Cockpit, Konzept-HTML)
-- **Phase:** Vorführen und Sichern
+- **Phase:** fertig
 - **Rang:** 2.939672 — Notwendigkeit: Agenten schreiben sonst weiter „fluvo“ in neue Texte
 - **Epic:** AP-166
-- **In Arbeit seit:** 2026-12-08 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-08 · **Fertig am:** 2026-12-08
 
 ## Ziel
 
@@ -37,12 +37,12 @@ Der Produktname in Fließtext und in den Namen der Skills wird „flovu“. Tech
 
 ## Abnahmekriterien
 
-- [ ] `git grep -i fluvo -- CLAUDE.md .claude tools/cockpit docs ':!docs/archiv' ':!docs/handoffs' ':!docs/decisions' ':!docs/briefing.md'` findet nur technische Namen aus Teil C/D, Vault-Seitennamen und fertige APs.
-- [ ] Die 9 Skills heißen `flovu-*` (Ordner und `name:`); jeder Verweis in `CLAUDE.md`, `.claude/` und `docs/` ohne Teil E zeigt auf einen existierenden Skill (Prüfskript, kein toter Name).
-- [ ] `.claude/hooks/test/pilot-guards.test.mjs` ist **unverändert** und grün; die übrigen Hook-Tests sind grün.
-- [ ] Cockpit startet und zeigt die APs wie vorher.
-- [ ] Hinweissätze stehen; der Abschnitt „Namen, die bleiben“ steht in `docs/entwicklung.md`.
-- [ ] `pnpm check` grün, `pnpm check:docs` grün.
+- [ ] (teilweise) `git grep -i fluvo -- CLAUDE.md .claude tools/cockpit docs ':!docs/archiv' ':!docs/handoffs' ':!docs/decisions' ':!docs/briefing.md'` findet nur technische Namen aus Teil C/D, Vault-Seitennamen und fertige APs.
+- [ ] (verschoben zu AP-169, Sirat 2026-12-08) Die 9 Skills heißen `flovu-*` (Ordner und `name:`); jeder Verweis in `CLAUDE.md`, `.claude/` und `docs/` ohne Teil E zeigt auf einen existierenden Skill (Prüfskript, kein toter Name).
+- [x] `.claude/hooks/test/pilot-guards.test.mjs` ist **unverändert** und grün; die übrigen Hook-Tests sind grün.
+- [x] Cockpit startet und zeigt die APs wie vorher.
+- [x] Hinweissätze stehen; der Abschnitt „Namen, die bleiben“ steht in `docs/entwicklung.md`.
+- [x] `pnpm check` grün, `pnpm check:docs` grün.
 
 ## Plan (von Sirat freigegeben 2026-12-08, mit den vier Empfehlungen)
 
@@ -89,7 +89,7 @@ Der Produktname in Fließtext und in den Namen der Skills wird „flovu“. Tech
 - [x] 3 · Bauen — Hooks, Cockpit, Konzept-HTML umgestellt; Doku per Skript (231 Stellen in 73 Dateien, nur Fließtext, ohne Dateien offener Pull Requests) und von Hand; alle Hook-Tests grün
 - [x] 4 · Prüfen — `code-reviewer` und `security-reviewer` ohne Vorwissen: keine Befunde; Wächter-Muster und `pilot-guards.test.mjs` unverändert
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün (5513 Tests), `pnpm check:docs` grün, 231 Hook-Tests grün; Cockpit startet als „flovu Cockpit“ und zeigt die APs
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-12-08 (Hooks direkt ausgelöst: Sitzungstitel, Business-Brain-Sperre, Pilot-Sperre); Epic AP-166 nachgezogen
 
 ## Braucht von Sirat
 
@@ -98,4 +98,6 @@ Der Produktname in Fließtext und in den Namen der Skills wird „flovu“. Tech
 
 ## Ergebnis
 
-Wird beim Abschluss ausgefüllt.
+Pull Request 299. Hooks, Cockpit und Konzept-HTML nennen „flovu“; 231 Stellen Fließtext in 73 Dateien umgestellt, Repo-Adresse `sirat111/Flovu`, Hinweissätze in CLAUDE.md und Archiv. Wächter-Muster unverändert, neuer Test `brand-name.test.mjs`.
+
+**Offene Reste:** Fließtext in Dateien, die beim Bau offene Pull Requests änderten (`docs/open-questions.md`, `docs/code-uebersicht.md`, `er-durchstich.md`, `datenwoerterbuch.md`, `betreiber-bereich.md`, FA-22, Skills `fluvo-multi-tenant` und `fluvo-voice`) — mit AP-169 nachziehen, ebenso Skill-Ordner und Prüfskript gegen tote Skill-Namen.

@@ -68,7 +68,7 @@ Ausgleich: AP-168 setzt je einen Hinweissatz in `docs/archiv/README.md` und `CLA
 | 2.93945 | [AP-170](AP-170-betriebsnamen-flovu.md) | D1 · Umgebungsvariablen mit Startsperre; Liste „bleibt“ | fertig (geprüft) 2026-11-17 |
 | 2.939671 | [AP-167](AP-167-sichtbare-marke-flovu.md) | A1 · Sichtbare Marke: App, Prototyp, Design-System | fertig (geprüft) 2026-11-19 |
 | 2.9396715 | [AP-171](AP-171-bon-logo-flovu.md) | A2 · Bon-Logo mit Schriftzug „flovu“ (Abnahme am Drucker) | fertig (geprüft) 2026-12-08, am Drucker abgenommen; Pull Request 297 |
-| 2.939672 | [AP-168](AP-168-doku-betriebssystem-flovu.md) | B · Doku und Betriebssystem: CLAUDE.md, Agenten, Skills, Hooks, Cockpit | in Arbeit seit 2026-12-08 |
+| 2.939672 | [AP-168](AP-168-doku-betriebssystem-flovu.md) | B · Doku und Betriebssystem: CLAUDE.md, Agenten, Skills, Hooks, Cockpit | fertig (geprüft) 2026-12-08; Reste in Dateien offener Pull Requests gehen mit AP-169 |
 | 2.9396735 | [AP-172](AP-172-images-tuersteher-flovu.md) | D2 · Images, Türsteher, Repo-Name | Ansage steht aus; Repo heißt schon `sirat111/Flovu` |
 | 2.939674 | [AP-169](AP-169-paketnamen-flovu.md) | C · Paketnamen und Code-Bezeichner `@fluvo/*` → `@flovu/*`, dazu die Skill-Ordner `fluvo-*` | Ansage steht aus; erst nach den Merges von AP-177 und AP-118 |
 
