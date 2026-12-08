@@ -1,6 +1,7 @@
 import { useEffect, type RefObject } from 'react';
 import type { DraftStep } from '../new-order/order-draft';
 import { focusInOwnArea, stopKeepingInView } from '../new-order/reveal-line';
+import { isCovered } from '../new-order/use-draft-focus';
 
 // Wohin der Fokus nach dem nächsten Zeichnen der Ansicht „Bestellung ändern“ geht.
 export type FocusTarget =
@@ -52,21 +53,38 @@ function focusInTicket(
   return true;
 }
 
-// Nach dem Zeichnen: Fokus auf das gemerkte Ziel.
-export function useAmendFocus({
-  pendingFocusRef,
-  rootRef,
-  ticketHeadingRef,
-  saveRef,
-  retryRef,
-  searchRef,
-  streetRef,
-  placeRef,
-  tabRefs,
-}: AmendFocusRefs): void {
+// Das Element zu einem Ziel; eine fehlende Position zählt wie die Überschrift des Zettels.
+function elementOf(target: FocusTarget, refs: AmendFocusRefs): HTMLElement | null | undefined {
+  if (target === 'ticket') return refs.ticketHeadingRef.current;
+  if (target === 'save') return refs.saveRef.current;
+  if (target === 'retry') return refs.retryRef.current;
+  if (target === 'search') return refs.searchRef.current;
+  if (target === 'address') return refs.streetRef.current ?? refs.placeRef.current;
+  if ('tab' in target) return refs.tabRefs.current[target.tab];
+  return (
+    refs.rootRef.current?.querySelector<HTMLElement>(selectorOf(target)) ??
+    refs.ticketHeadingRef.current
+  );
+}
+
+// Nach dem Zeichnen: Fokus auf das gemerkte Ziel. Liegt es noch unter dem offenen Blatt (inert), bleibt es gemerkt,
+// bis das Blatt zu ist — wie auf „Neue Bestellung“ (`useFocusDispatcher`).
+export function useAmendFocus(refs: AmendFocusRefs): void {
+  const {
+    pendingFocusRef,
+    rootRef,
+    ticketHeadingRef,
+    saveRef,
+    retryRef,
+    searchRef,
+    streetRef,
+    placeRef,
+    tabRefs,
+  } = refs;
   useEffect(() => {
     const target = pendingFocusRef.current;
     if (target === null) return;
+    if (isCovered(elementOf(target, refs))) return;
     pendingFocusRef.current = null;
     const root = rootRef.current;
     if (target === 'ticket') ticketHeadingRef.current?.focus();
