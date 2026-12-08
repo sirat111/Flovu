@@ -1,5 +1,9 @@
 import { isIP } from 'node:net';
+import type { EventRegistry } from '@fluvo/core';
+import { VOICE_MODULE_KEY } from '@fluvo/module-voice';
+import { VoiceAutoPublishSchema, type VoiceAutoPublish } from '@fluvo/schemas';
 import { z } from 'zod';
+import { isPublicHostName } from './proxy.js';
 
 // Einstellungen der Telefon-KI, einmal beim Start geprueft. `FLOVU_RETELL_API_KEYS` ist eine Liste von API-Schluesseln
 // von Retell, durch Komma getrennt; mehrere waehrend eines Schluesselwechsels. Fehlt sie oder ist sie leer, sind die
@@ -35,9 +39,10 @@ const SourceIpSchema = z.string().refine((entry) => {
 });
 const SourceIpsSchema = z.array(SourceIpSchema).min(1);
 
-// Was die Startzeile braucht; der Logger der App erfuellt es.
+// Was die Startzeilen brauchen; der Logger der App erfuellt es.
 export interface VoiceStartupLog {
   info(fields: Readonly<Record<string, string | number>>, message: string): void;
+  warn(fields: Readonly<Record<string, string | number>>, message: string): void;
 }
 
 export interface VoiceConfig {
@@ -101,4 +106,92 @@ export function logVoiceStartup(config: VoiceConfig | undefined, log: VoiceStart
     },
     'voice: Retell inputs on',
   );
+}
+
+// Abgleich der Einrichtung mit Retell. `FLOVU_RETELL_ADMIN_API_KEY` ist der Verwaltungs-Schlüssel, getrennt von den
+// Schlüsseln der Eingänge; fehlt er oder ist er leer, ist der Abgleich aus. `FLOVU_VOICE_AUTO_PUBLISH` (`off` oder
+// `data_only`, Standard `off`) erlaubt das Veröffentlichen nach Kartenänderungen. Die Adresse des Servers für die KI ist
+// `https://` und `FLOVU_PUBLIC_HOST`; fehlt der Name zum gesetzten Schlüssel, startet der Server nicht.
+export const RETELL_ADMIN_API_KEY_ENV = 'FLOVU_RETELL_ADMIN_API_KEY';
+export const VOICE_AUTO_PUBLISH_ENV = 'FLOVU_VOICE_AUTO_PUBLISH';
+const PUBLIC_HOST_ENV = 'FLOVU_PUBLIC_HOST';
+
+export interface VoiceAdminConfig {
+  readonly apiKey: string;
+  readonly autoPublish: VoiceAutoPublish;
+  readonly serverBaseUrl: string;
+}
+
+// `undefined`: Abgleich aus. Wirft bei gesetzten, aber ungültigen Werten und beim Schlüssel ohne Rechnernamen und nennt
+// dabei nur den Namen der Variable: Wer den Schlüssel setzt, will den Abgleich, und soll nicht still ohne ihn starten.
+// Der Schalter wird immer geprüft, auch ohne Schlüssel: Ein Tippfehler fällt beim Start auf, nicht erst, wenn der
+// Schlüssel dazukommt.
+export function parseVoiceAdminEnv(
+  env: Readonly<Record<string, string | undefined>>,
+): VoiceAdminConfig | undefined {
+  const apiKey = env[RETELL_ADMIN_API_KEY_ENV];
+  const host = env[PUBLIC_HOST_ENV];
+  const mode = env[VOICE_AUTO_PUBLISH_ENV];
+  const autoPublish = VoiceAutoPublishSchema.safeParse(
+    mode === undefined || mode === '' ? 'off' : mode,
+  );
+  if (!autoPublish.success) {
+    throw new Error(`${VOICE_AUTO_PUBLISH_ENV} ist ungültig: erlaubt sind off oder data_only.`);
+  }
+  if (apiKey === undefined || apiKey.trim() === '') return undefined;
+  if (host === undefined || host.trim() === '') {
+    throw new Error(
+      `${PUBLIC_HOST_ENV} fehlt: Mit ${RETELL_ADMIN_API_KEY_ENV} muss auch der Rechnername gesetzt sein, sonst kennt die KI die Adresse des Servers nicht.`,
+    );
+  }
+  // Der Schlüssel wird nicht getrimmt: Ein angehängter Zeilenumbruch ist ein Kopierfehler, kein Teil des Schlüssels.
+  if (!API_KEY.test(apiKey)) {
+    throw new Error(
+      `${RETELL_ADMIN_API_KEY_ENV} ist ungültig: erwartet ist ein Schlüssel aus 16 bis 512 sichtbaren Zeichen ohne Leerzeichen.`,
+    );
+  }
+  // Getrennte Schlüssel je Zweck: Der Server braucht für die Eingänge nur deren Schlüssel; wer an sie kommt, soll damit
+  // nicht zugleich die Agenten bei Retell ändern können.
+  if ((listOf(env[RETELL_API_KEYS_ENV]) ?? []).includes(apiKey)) {
+    throw new Error(
+      `${RETELL_ADMIN_API_KEY_ENV} ist ungültig: Derselbe Schlüssel steht auch in ${RETELL_API_KEYS_ENV}; für die Verwaltung einen eigenen Schlüssel nehmen.`,
+    );
+  }
+  if (!isPublicHostName(host)) {
+    throw new Error(
+      `${PUBLIC_HOST_ENV} ist ungültig: erwartet ist genau ein Rechnername in Kleinschreibung, ohne Schema, Port oder Pfad.`,
+    );
+  }
+  return { apiKey, autoPublish: autoPublish.data, serverBaseUrl: `https://${host}` };
+}
+
+export interface VoiceSyncStartupInputs {
+  // Ob die Eingänge von Retell an sind.
+  readonly inputsOn: boolean;
+  readonly autoPublish?: VoiceAutoPublish;
+}
+
+// Eine Startzeile, ob der Abgleich-Takt läuft, ohne Werte. Maßgeblich ist, ob die App den Takt des Moduls `voice`
+// wirklich angemeldet hat. Aus ist er nur ohne Verwaltungs-Schlüssel (ein Schlüssel ohne Rechnernamen bricht den Start
+// ab); sind dabei die Eingänge von Retell an, ist das eine Warnung, weil die KI dann keine Kartenänderung erfährt.
+// Markiert wird in jedem Fall.
+export function logVoiceSyncStartup(
+  registry: EventRegistry,
+  inputs: VoiceSyncStartupInputs,
+  log: VoiceStartupLog,
+): void {
+  if (registry.timers().some((timer) => timer.moduleKey === VOICE_MODULE_KEY)) {
+    log.info(
+      { event: 'voice.sync_on', auto_publish: inputs.autoPublish ?? 'off' },
+      'voice: sync with Retell on',
+    );
+    return;
+  }
+  const fields = { event: 'voice.sync_off', reason: 'admin_key_missing' };
+  const message = `voice: sync with Retell off (${RETELL_ADMIN_API_KEY_ENV} unset), menu changes are still marked`;
+  if (inputs.inputsOn) {
+    log.warn(fields, `${message}; Retell inputs are on, so the AI hears no menu change`);
+    return;
+  }
+  log.info(fields, message);
 }

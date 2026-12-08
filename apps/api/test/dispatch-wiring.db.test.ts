@@ -140,9 +140,9 @@ describe('dispatch loop in the server delivers events of orders created over the
       dispatch: {
         intervalMs: INTERVAL_MS,
         ticker: ticks.ticker,
-        registry,
         listTenants: () => Promise.resolve(tenantIds),
       },
+      registry,
     });
   }
 

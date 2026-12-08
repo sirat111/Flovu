@@ -6,11 +6,15 @@ import {
   runAsTenant,
   seedTenant,
   seedVoiceAgent,
+  seedVoiceAgentSync,
+  voiceAgentSyncOf,
   type DbClient,
 } from '@fluvo/db/testing';
-import { revokeVoiceAgent } from '@fluvo/module-voice';
+import { publishVoiceAgent, revokeVoiceAgent, syncVoiceAgent } from '@fluvo/module-voice';
+import { createFakeAgentAdmin } from '@fluvo/module-voice/testing';
 import type { RevokeVoiceAgentResult } from '@fluvo/schemas';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { syncDeps } from './helpers/sync-db.js';
 
 // Widerruf eines Agenten (Migration 0050) als `fluvo_app` unter dem Tenant des Restaurants: Danach findet die
 // Zuordnung ihn nicht mehr. Endgueltig, der erste Zeitpunkt bleibt. Ein Agent eines anderen Restaurants ergibt
@@ -97,13 +101,20 @@ describe('revokeVoiceAgent', () => {
   });
 });
 
+// Je Restaurant und Rolle ist hoechstens ein Agent aktiv (Migration 0053): Ein Test, der einen aktiven Agenten liegen
+// laesst, bekommt ein eigenes Restaurant.
+async function freshTenant(label: string): Promise<string> {
+  return (await seedTenant(migrator, { name: `Test-Pizzeria Widerruf ${label} (erfunden)` })).id;
+}
+
 describe('revokeVoiceAgent across two restaurants', () => {
   it('B cannot revoke the agent of A: not found, and the row of A stays as it was', async () => {
-    const agent = (await seedVoiceAgent(migrator, a)).providerAgentId;
+    const owner = await freshTenant('Fremd');
+    const agent = (await seedVoiceAgent(migrator, owner)).providerAgentId;
 
     expect(await revokeAs(b, agent)).toEqual({ ok: false, error: 'not_found' });
-    expect(await revokedAtOf(a, agent)).toBeNull();
-    expect(await resolveVoiceAgent('retell', agent)).toEqual({ tenant_id: a });
+    expect(await revokedAtOf(owner, agent)).toBeNull();
+    expect(await resolveVoiceAgent('retell', agent)).toEqual({ tenant_id: owner });
   });
 
   it('B learns nothing about a revoked agent of A either: the same not found', async () => {
@@ -117,11 +128,73 @@ describe('revokeVoiceAgent across two restaurants', () => {
   });
 
   it('A revoking its own agent leaves the agent of B active', async () => {
-    const agentA = (await seedVoiceAgent(migrator, a)).providerAgentId;
-    const agentB = (await seedVoiceAgent(migrator, b)).providerAgentId;
+    const ownerA = await freshTenant('Eigener A');
+    const ownerB = await freshTenant('Eigener B');
+    const agentA = (await seedVoiceAgent(migrator, ownerA)).providerAgentId;
+    const agentB = (await seedVoiceAgent(migrator, ownerB)).providerAgentId;
 
-    expect(await revokeAs(a, agentA)).toEqual({ ok: true, status: 'revoked' });
-    expect(await revokedAtOf(b, agentB)).toBeNull();
-    expect(await resolveVoiceAgent('retell', agentB)).toEqual({ tenant_id: b });
+    expect(await revokeAs(ownerA, agentA)).toEqual({ ok: true, status: 'revoked' });
+    expect(await revokedAtOf(ownerB, agentB)).toBeNull();
+    expect(await resolveVoiceAgent('retell', agentB)).toEqual({ tenant_id: ownerB });
   });
 });
+
+describe('revokeVoiceAgent and the sync state', () => {
+  async function managed(label: string) {
+    const t = await freshTenant(label);
+    const agent = await seedVoiceAgent(migrator, t);
+    await seedVoiceAgentSync(migrator, t, agent.id, { status: 'synced' });
+    return { t, agent: agent.providerAgentId };
+  }
+
+  it('retires the sync state in the same transaction as the revocation', async () => {
+    const x = await managed('Ruhestand');
+
+    // Bricht die Transaktion nach dem Widerruf ab, bleiben Agent und Stand, wie sie waren.
+    await expect(
+      withTenant(x.t, async (tx) => {
+        await revokeVoiceAgent(tx, { provider: 'retell', provider_agent_id: x.agent }, NOW);
+        throw new Error('abgebrochen');
+      }),
+    ).rejects.toThrow('abgebrochen');
+    expect(await revokedAtOf(x.t, x.agent)).toBeNull();
+    expect(await syncStatusOf(x.t)).toBe('synced');
+
+    expect(await revokeAs(x.t, x.agent)).toEqual({ ok: true, status: 'revoked' });
+    expect(await syncStatusOf(x.t)).toBe('retired');
+  });
+
+  it('B revoking the agent of A leaves the sync state of A and of B alone', async () => {
+    const x = await managed('Stand A');
+    const y = await managed('Stand B');
+    expect(await revokeAs(y.t, x.agent)).toEqual({ ok: false, error: 'not_found' });
+    expect(await syncStatusOf(x.t)).toBe('synced');
+    expect(await syncStatusOf(y.t)).toBe('synced');
+  });
+
+  it('A revoking its own agent retires only its own sync state', async () => {
+    const x = await managed('Nur A');
+    const y = await managed('Nicht B');
+    expect(await revokeAs(x.t, x.agent)).toEqual({ ok: true, status: 'revoked' });
+    expect(await syncStatusOf(x.t)).toBe('retired');
+    expect(await syncStatusOf(y.t)).toBe('synced');
+  });
+
+  it('after the revocation the sync rests: no agent, no call to the provider', async () => {
+    const x = await managed('Ruht');
+    await revokeAs(x.t, x.agent);
+    const admin = createFakeAgentAdmin();
+    const deps = syncDeps(admin, () => NOW);
+    expect(await syncVoiceAgent(deps, x.t, { trigger: 'command' })).toEqual({
+      ok: false,
+      error: 'no_agent',
+    });
+    expect(await publishVoiceAgent(deps, x.t)).toEqual({ ok: false, error: 'no_agent' });
+    expect(admin.calls).toEqual([]);
+    expect(await syncStatusOf(x.t)).toBe('retired');
+  });
+});
+
+async function syncStatusOf(tenantId: string): Promise<unknown> {
+  return (await voiceAgentSyncOf(migrator, tenantId))?.['status'];
+}

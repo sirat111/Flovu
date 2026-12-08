@@ -50,4 +50,5 @@ export { authAttempts } from './auth-attempts.js';
 export { invitations } from './invitations.js';
 // Telefon-KI
 export { voiceAgents } from './voice-agents.js';
+export { voiceAgentSyncs } from './voice-agent-syncs.js';
 export { voiceCalls } from './voice-calls.js';

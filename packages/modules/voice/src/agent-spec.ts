@@ -22,7 +22,13 @@ export interface AgentSpecInput {
   readonly serverBaseUrl: string;
 }
 
-// Prüft gegen `AgentSpecSchema`; eine ungültige Eingabe ist ein Fehler des Aufrufers und wird geworfen, ohne Werte.
+// Aus Profil und Karte lässt sich keine gültige Spezifikation bauen. Eigene Klasse, damit der Abgleich das von jedem
+// anderen Fehler unterscheiden kann; die Meldung nennt nur Felder, nie Werte.
+export class AgentSpecInvalidError extends Error {
+  override readonly name = 'AgentSpecInvalidError';
+}
+
+// Prüft gegen `AgentSpecSchema`; eine ungültige Eingabe wird geworfen, ohne Werte.
 export function agentSpecOf(input: AgentSpecInput): AgentSpec {
   const parsed = AgentSpecSchema.safeParse({
     role: input.role,
@@ -35,7 +41,7 @@ export function agentSpecOf(input: AgentSpecInput): AgentSpec {
   });
   if (!parsed.success) {
     const fields = [...new Set(parsed.error.issues.map((issue) => String(issue.path[0])))];
-    throw new Error(`agentSpecOf: invalid ${fields.join(', ')}`);
+    throw new AgentSpecInvalidError(`agentSpecOf: invalid ${fields.join(', ')}`);
   }
   return parsed.data;
 }
@@ -48,6 +54,19 @@ export function agentSpecFingerprint(spec: AgentSpec): AgentSpecFingerprint {
     spec.role,
     spec.restaurant_name,
     spec.menu_names,
+    spec.template_version,
+    spec.server_base_url,
+  ]);
+  return createHash('sha256').update(canonical, 'utf8').digest('hex');
+}
+
+// Der Rahmen eines Agenten: alles außer den Namen der Karte (Rolle, Restaurantname, Vorlage, Server). Ist er seit der
+// zuletzt veröffentlichten Version gleich, hat sich nur die Karte geändert; nur das darf ohne Befehl live gehen.
+export function agentSpecFrameFingerprint(spec: AgentSpec): AgentSpecFingerprint {
+  const canonical = JSON.stringify([
+    'frame',
+    spec.role,
+    spec.restaurant_name,
     spec.template_version,
     spec.server_base_url,
   ]);

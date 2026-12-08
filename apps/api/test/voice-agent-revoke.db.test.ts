@@ -32,6 +32,12 @@ afterAll(async () => {
   await closeQuietly(migrator);
 });
 
+// Je Restaurant und Rolle ist hoechstens ein Agent aktiv (Migration 0053); ein Test, der einen aktiven Agenten liegen
+// laesst, bekommt deshalb ein eigenes Restaurant.
+async function freshTenant(label: string): Promise<string> {
+  return (await seedTenant(migrator, { name: `Test-Pizzeria Widerruf ${label} (erfunden)` })).id;
+}
+
 describe('revokeVoiceAgentForTenant', () => {
   it('revokes the agent of exactly this restaurant', async () => {
     const agentId = (await seedVoiceAgent(migrator, tenantA)).providerAgentId;
@@ -52,21 +58,23 @@ describe('revokeVoiceAgentForTenant', () => {
   });
 
   it('changes nothing for an unknown tenant id', async () => {
-    const agentId = (await seedVoiceAgent(migrator, tenantA)).providerAgentId;
+    const owner = await freshTenant('Unbekannt');
+    const agentId = (await seedVoiceAgent(migrator, owner)).providerAgentId;
     expect(await revokeVoiceAgentForTenant(randomUUID(), agentId, NOW)).toEqual({
       ok: false,
       error: 'tenant_not_found',
     });
-    expect(await resolveVoiceAgent('retell', agentId)).toEqual({ tenant_id: tenantA });
+    expect(await resolveVoiceAgent('retell', agentId)).toEqual({ tenant_id: owner });
   });
 
   it('the agent of another restaurant is not found and stays active there', async () => {
-    const agentId = (await seedVoiceAgent(migrator, tenantA)).providerAgentId;
+    const owner = await freshTenant('Besitzer');
+    const agentId = (await seedVoiceAgent(migrator, owner)).providerAgentId;
     expect(await revokeVoiceAgentForTenant(tenantB, agentId, NOW)).toEqual({
       ok: false,
       error: 'not_found',
     });
-    expect(await resolveVoiceAgent('retell', agentId)).toEqual({ tenant_id: tenantA });
+    expect(await resolveVoiceAgent('retell', agentId)).toEqual({ tenant_id: owner });
   });
 
   it('an agent id nobody holds is not found', async () => {

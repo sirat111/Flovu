@@ -21,7 +21,7 @@ Der Anrufmanager KI (AP-192) braucht je Restaurant eine Retell-Einrichtung: Conv
      - Jede spätere Änderung, auch aus den laufenden Phasen 4, 6 und 7 des Studios, ist ein PR mit neuer Vorlagen-Version.
      - Die Richtung ist ab dann Repo → Studio: Das Studio testet die Einrichtung, die das Repo erzeugt.
 2. **Ein Bestell-Agent und ein Notfall-Agent je Restaurant (E2, E20, E22).**
-   - Jeder Agent steht mit seiner Rolle (`order` / `fallback`) in `voice_agents`.
+   - Jeder Agent steht mit seiner Rolle in `voice_agents` (heute nur `order`; `fallback` kommt mit V3c).
    - Je Restaurant und Rolle gibt es höchstens einen nicht widerrufenen Agenten.
    - Das erste Anlegen ist ein Betreiber-Befehl. Automatisch läuft nur der Abgleich bestehender Agenten.
 3. **Karte per Funktion, Namen nur als Hörhilfe (E3).**
@@ -43,25 +43,26 @@ Der Anrufmanager KI (AP-192) braucht je Restaurant eine Retell-Einrichtung: Conv
    - Ein Verstoß bricht ab.
    - Die Adressstufe (E25) gehört nicht in die Vorlage. Sie ist eine Einstellung je Restaurant und wirkt im Server-Satz (Regel 5).
 5. **Stand je Agent in eigener Tabelle `voice_agent_syncs`.**
-   - Felder: `tenant_id`, Verweis auf `voice_agents`, Retell-Kennungen (Flow, Version), Vorlagen-Version, Soll- und Ist-Fingerabdruck, Zeitpunkte von Änderung und Abgleich, Versuche, Fehlercode (nur Code, Regel 8), nächster Versuch, Status.
-   - Die Tabelle hat RLS mit FORCE und `tenant_isolation`. Dazu kommt eine enge Scan-Policy nach dem Muster `app.dispatch_scan` (ADR 0056 Punkt 3), die nur Schlüssel zeigt. Ein Zwei-Tenant-Test ist Pflicht.
+   - Felder: `tenant_id`, Verweis auf `voice_agents`, Retell-Kennungen (Flow, Version), Vorlagen-Version, Soll- und Ist-Fingerabdruck, veröffentlichte Fassung samt Rahmen, Änderungszähler, Zeitpunkte von Änderung und Abgleich, Versuche, Fehlercode (nur Code, Regel 8), nächster Versuch, Sperre mit Ablauf, Status (`pending` / `synced` / `failed` / `retired`); für den Takt dazu `reported_at` und `hold_count`.
+   - `provider_flow_id` ist global eindeutig, als bewusste Ausnahme von der Eindeutigkeit je Tenant: Ein Ablauf bei Retell gehört genau einem Stand.
+   - Die Tabelle hat RLS mit FORCE und je Befehl eine Policy, kein DELETE. Die Rundblick-Policy `voice_sync_scan` (Migration 0054, Muster `app.dispatch_scan`, ADR 0056 Punkt 3) gilt nur für SELECT, nur ohne gesetzten Tenant und nie für `retired`. Sie gibt zeilenweise alle Spalten frei; die Abfrage liest nur die Spalten, aus denen sich die Fälligkeit ergibt, und gibt nur `tenant_id` zurück. Ein Zwei-Tenant-Test ist Pflicht.
    - `voice_agents` bleibt bis auf `role` unverändert. Seine UPDATE-Regel erlaubt weiter nur den Widerruf.
 6. **Abgleich bei Kartenänderung über bestehende Kern-Ereignisse.**
-   - Es gibt kein neues Ereignis `menu.changed`. Das Modul `voice` hört auf die bestehenden Ereignisse `menu_*`, `menu.imported` und `menu_offer.*` sowie auf Änderungen der Einstellungen, die in der `AgentSpec` stehen.
+   - Es gibt kein neues Ereignis `menu.changed`. Das Modul `voice` hört nur auf die bestehenden Kartenereignisse (`menu_*`, `menu.imported`, `menu_offer.*`), und von ihnen nur auf die, die Namen ändern können. Für den Restaurantnamen gibt es kein Ereignis; ihn fängt die tägliche Prüfung auf.
    - Der Handler markiert den Agenten nur als zu prüfen, in derselben Transaktion und ohne Netzaufruf. Er ist idempotent (ADR 0056 Punkt 2).
-   - Ein Takt (`ModuleContext.timers`, ADR 0056 Punkt 5, neu im Kern) gleicht gebündelt ab. Ausgangswerte: 2 Minuten ohne Änderung, spätestens nach 15 Minuten.
+   - Ein Takt (`ModuleContext.timers`, ADR 0056 Punkt 5, neu im Kern) gleicht gebündelt ab. Ausgangswerte: alle 30 Sekunden höchstens 5 Restaurants; 2 Minuten ohne Änderung, spätestens nach 15 Minuten.
    - Ablauf:
      - Soll-Stand bilden.
      - Ist der Fingerabdruck gleich, nur die Markierung löschen.
      - Sonst Retell **außerhalb jeder DB-Transaktion** mit dem **vollständigen** Soll-Stand beschreiben, nie mit Teiländerungen.
      - Das Ergebnis danach in einer kurzen Transaktion schreiben. Die Markierung wird nur gelöscht, wenn inzwischen nichts Neues kam.
-   - Fehler: Rückzug, sichtbarer Endzustand `failed`, Meldung über den Meldeweg ([ADR 0060](0060-fehler-meldeweg-ohne-sentry.md)).
-   - Ein täglicher Drift-Abgleich (K30) fängt verpasste Ereignisse und Handarbeit im Retell-Dashboard auf.
+   - Fehler: Rückzug 1/2/4/8/16 Minuten, nach 6 Versuchen sichtbarer Endzustand `failed` (bei Fehlern, die Warten nicht behebt, sofort), Meldung über den Meldeweg ([ADR 0060](0060-fehler-meldeweg-ohne-sentry.md)) und danach täglich eine Erinnerung.
+   - Eine tägliche Prüfung (K30) fängt verpasste Ereignisse und den Restaurantnamen auf. Sie vergleicht nur den lokalen Fingerabdruck und ruft Retell nur, wenn er sich geändert hat; Handarbeit im Retell-Dashboard fängt sie nicht.
 7. **Eigener Schlüssel für den Abgleich.**
    - Der Abgleich nutzt einen eigenen Retell-Schlüssel mit Schreibrecht nur für Agent und Flow. Er ist getrennt vom Prüfschlüssel des Eingangs (`FLOVU_RETELL_API_KEYS`).
-   - Ob Retell Schlüssel so eng begrenzen kann, prüft AP-203 an der Doku. Geht es nicht, Rückfrage an Sirat vor dem Bau.
+   - Retell kann das nicht so eng begrenzen; Umfang siehe Nachtrag 2026-12-04.
 8. **Kein automatisches Veröffentlichen.**
-   - Der Abgleich schreibt Entwürfe. Veröffentlicht wird **nie automatisch**, bevor Sirat die Regel dafür festgelegt hat (AP-203).
+   - Der Abgleich schreibt Entwürfe. Die Regel fürs Veröffentlichen steht im Nachtrag 2026-12-04.
    - Der Webhook vor dem Abheben (V3c) nennt später die veröffentlichte Version.
 
 **Zuschnitt:**
@@ -86,7 +87,6 @@ Der Anrufmanager KI (AP-192) braucht je Restaurant eine Retell-Einrichtung: Conv
 ## Folgen
 
 - Briefing §5.4 ist angepasst (Karte per Funktion, Namen als Hörhilfe, Verweis hierher).
-- Der Skill `fluvo-voice` nennt noch „Prompt aus der Speisekarte“ und den Auslöser `menu.changed`. `doc-updater` zieht ihn nach.
 - Q5 bleibt offen, bis die Messung in V3a die Kürzungsregel festlegt.
 - V3b bringt:
   - eine neue Migration (`role` in `voice_agents`, Tabelle `voice_agent_syncs`) mit Zwei-Tenant-Tests;
@@ -95,6 +95,17 @@ Der Anrufmanager KI (AP-192) braucht je Restaurant eine Retell-Einrichtung: Conv
   - den Namen des neuen Schlüssels in `.env.example`.
 - Retell ist schon Unterauftragsverarbeiter. Namen aus der Karte sind keine Personendaten.
 - Ein Wechsel der Vorlagen-Version löst den Abgleich bei allen Restaurants aus. Der Takt braucht deshalb eine Drossel je Lauf.
+
+## Nachtrag 2026-12-04 · Schlüssel und Veröffentlichen (AP-203)
+
+Entschieden von Sirat am 2026-12-04.
+
+- **Zu Punkt 7:** Enger als die Rechtegruppe „Build → Agent: Edit“ lässt sich ein Retell-Schlüssel nicht begrenzen. Die Gruppe umfasst auch Chat-Agenten, Stimmen und Wissensdatenbanken (Retell-Doku `accounts/manage-api-keys.md`). Der Abgleich-Schlüssel `FLOVU_RETELL_ADMIN_API_KEY` bekommt genau diese Gruppe, alle anderen „No Access“, und er ist nie der Webhook-Schlüssel. Ohne ihn läuft kein Takt, markiert wird trotzdem; ist er gesetzt, fehlt aber `FLOVU_PUBLIC_HOST`, bricht der Start ab. Auf den Server kommt er erst nach einem echten Lauf im Retell-Test-Workspace.
+- **Zu Punkt 8:** Die erste Version eines Agenten und jede neue Vorlagen-Version werden nur per Befehl (`voice:publish-agent`) veröffentlicht. Danach darf der Abgleich automatisch veröffentlichen, wenn
+  - sich nur die Gerichtsnamen geändert haben (Vorlagen-Version, Restaurantname und Server-Adresse gleich der veröffentlichten Fassung; alles andere nur per Befehl) und
+  - Prüfliste und Gegenprobe bei Retell bestanden sind.
+
+  Der Schalter `FLOVU_VOICE_AUTO_PUBLISH` (`off` / `data_only`) steht standardmäßig auf `off`. Er wird erst eingeschaltet, wenn der Studio-Test die offenen Versions-Fragen geklärt hat. Begründung: Ob es ein Gericht gibt und was es kostet, fragt die KI im Gespräch ab. Ein veralteter veröffentlichter Stand verschlechtert nur die Hörhilfe.
 
 ## Wann neu bewerten
 

@@ -372,6 +372,20 @@
       "when": 1796386429353,
       "tag": "0052_rendered_revision",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796403909133,
+      "tag": "0053_voice_agent_syncs",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1796418378867,
+      "tag": "0054_voice_sync_scan",
+      "breakpoints": true
     }
   ]
 }

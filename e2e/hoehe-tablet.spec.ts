@@ -487,6 +487,9 @@ test.describe('Annahme · Neue Bestellung füllt die Höhe des Tablets (Querform
     await nextButton(page).click();
     const panel = page.getByRole('tabpanel');
     await expect(panel.getByRole('combobox', { name: 'Zone' })).toBeAttached();
+    // Die Zeit-Knöpfe kommen mit der verzögerten Vorschau des ersten Artikels. Erst danach steht der Schritt;
+    // kämen sie während der Tab-Runde, schöben sie ein schon fokussiertes Feld nachträglich nach unten.
+    await expect(panel.getByRole('button', { name: '15 Min' })).toBeVisible();
 
     expect(await pageScrolls(page), 'die Seite scrollt nicht als Ganzes').toBe(false);
     expect(await pageFrameOverflows(page), 'der Rahmen der Seite läuft nicht über').toBe(false);

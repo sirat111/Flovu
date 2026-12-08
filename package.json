@@ -48,6 +48,8 @@
     "demo:voice-retell:throwaway": "node tools/throwaway-db/cli.mjs demo:voice-retell",
     "demo:voice-agent": "node --import ./apps/api/demo/enable-ts.mjs apps/api/demo/demo-voice-agent.ts",
     "demo:voice-agent:throwaway": "node tools/throwaway-db/cli.mjs demo:voice-agent",
+    "demo:voice-agent-sync": "node --import ./apps/api/demo/enable-ts.mjs apps/api/demo/demo-voice-agent.ts --sync",
+    "demo:voice-agent-sync:throwaway": "node tools/throwaway-db/cli.mjs demo:voice-agent-sync",
     "seed": "node --env-file-if-exists=.env --import ./apps/api/demo/enable-ts.mjs apps/api/seed/seed.ts",
     "seed:closed": "node --env-file-if-exists=.env --import ./apps/api/demo/enable-ts.mjs apps/api/seed/seed.ts --closed",
     "tenant:create": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/ops/create-tenant.ts",
@@ -61,6 +63,8 @@
     "voice:register-agent": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/ops/register-voice-agent.ts",
     "voice:measure-menu": "node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/measure-menu-names.ts",
     "voice:revoke-agent": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/ops/revoke-voice-agent.ts",
+    "voice:sync-agent": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/ops/sync-voice-agent.ts",
+    "voice:publish-agent": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/ops/publish-voice-agent.ts",
     "streets:import": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/ops/streets-import.ts",
     "register:apply": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/ops/register-apply.ts",
     "serve": "pnpm --filter @fluvo/web-staff build && node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/src/server.ts",
@@ -76,15 +80,15 @@
     "serve:printer:throwaway": "node tools/throwaway-db/cli.mjs serve:printer:env"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.14.0",
+    "@axe-core/playwright": "^4.14.1",
     "@fluvo/core": "workspace:*",
     "@playwright/test": "^1.65.1",
-    "@types/node": "^24.19.2",
+    "@types/node": "^24.19.4",
     "@vitejs/plugin-react": "^5.2.0",
-    "@vitest/coverage-v8": "^5.1.1",
+    "@vitest/coverage-v8": "^5.1.2",
     "dependency-cruiser": "^18.9.0",
     "drizzle-kit": "^0.31.11",
-    "eslint": "10.15.0",
+    "eslint": "10.16.0",
     "eslint-plugin-jsx-a11y": "^6.10.2",
     "eslint-plugin-react": "^7.37.5",
     "eslint-plugin-react-hooks": "^7.1.1",
@@ -93,6 +97,6 @@
     "typescript": "^6.0.3",
     "typescript-eslint": "8.74.0",
     "vite": "^7.3.8",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.2"
   }
 }
