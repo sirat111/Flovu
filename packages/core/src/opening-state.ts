@@ -8,10 +8,11 @@ import {
   type DatedClosure,
   type OpeningWindow,
 } from './opening-hours-rule.js';
+import { TENANT } from './sql-helpers.js';
 
 // Ob gerade geoeffnet ist und, wenn nicht, wann wieder (ADR 0040, Nachtrag 2026-11-03): bestellart- und
 // zonenunabhaengig, eine Lesung von `opening_hours` und `closures`, beide Antworten aus derselben Regel.
-// Mandantengebunden ueber RLS, ohne Personendaten.
+// Mandantengebunden ueber RLS und den Tenant-Filter jeder Abfrage, ohne Personendaten.
 
 // Die Form kommt aus dem Schema der Rechnung (eine Definition).
 export type { OpeningState };
@@ -44,18 +45,20 @@ function localDateMinusOneDay(now: Date, timezone: string): string {
   return new Date(Date.parse(`${localDate}T00:00:00.000Z`) - MS_PER_DAY).toISOString().slice(0, 10);
 }
 
-// Oeffnungszeiten und die Ausnahmen, die ab `at` zaehlen, mandantengebunden ueber RLS. Ersetzte Fenster und entfernte
-// Ausnahmen sind archiviert und zaehlen nie (Migration 0025).
+// Oeffnungszeiten und die Ausnahmen, die ab `at` zaehlen, mandantengebunden ueber RLS und Tenant-Filter. Ersetzte
+// Fenster und entfernte Ausnahmen sind archiviert und zaehlen nie (Migration 0025).
 export async function readOpeningRules(tx: Tx, timezone: string, at: Date): Promise<OpeningRules> {
   const hoursRes = await tx.execute<OpeningHoursRow>(
-    sql`select weekday, open_time, close_time from opening_hours where archived_at is null`,
+    sql`select weekday, open_time, close_time from opening_hours
+         where tenant_id = ${TENANT} and archived_at is null`,
   );
   // `isOpenAt` prueft auch den gestrigen Beginntag (Fenster ueber Mitternacht gehoeren zum Vortag),
   // `nextOpeningAt` die Tage danach: Relevant ist also jede Ausnahme, die nicht VOR gestern endet.
   const closuresRes = await tx.execute<ClosureRow>(sql`
     select kind, date_from, date_to, special_open, special_close
       from closures
-     where date_to >= ${localDateMinusOneDay(at, timezone)}::date
+     where tenant_id = ${TENANT}
+       and date_to >= ${localDateMinusOneDay(at, timezone)}::date
        and archived_at is null
   `);
   const windows: readonly OpeningWindow[] = hoursRes.rows.map((r) => ({

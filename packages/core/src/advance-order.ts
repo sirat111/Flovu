@@ -12,7 +12,7 @@ import { checkEndReason } from './end-reason-rule.js';
 import type { Clock, IdSource } from './deps.js';
 import { canTransition } from './order-transitions.js';
 import { writeTransition } from './order-state-write.js';
-import { keyUseOf } from './sql-helpers.js';
+import { keyUseOf, TENANT } from './sql-helpers.js';
 
 // Fuehrt eine Bestellung aus `received` in einen Endzustand. Der Client sendet nur die Absicht (`to`),
 // der Server entscheidet, ob der Uebergang erlaubt ist. `deps` bleibt der Einheitlichkeit halber in der
@@ -37,7 +37,7 @@ export async function advanceOrder(
   const data = parsed.data;
 
   const res = await tx.execute<{ status: string }>(
-    sql`select status from orders where id = ${data.order_id} for update`,
+    sql`select status from orders where tenant_id = ${TENANT} and id = ${data.order_id} for update`,
   );
   const row = res.rows[0];
   if (row === undefined) return { ok: false, error: 'not_found' };

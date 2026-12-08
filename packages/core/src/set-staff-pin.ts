@@ -7,7 +7,7 @@ import {
 import type { Clock, IdSource, RandomBytes } from './deps.js';
 import { endSessionsAfterPinReset } from './end-user-sessions.js';
 import { hashPin } from './pin-hash.js';
-import { assertAffected } from './sql-helpers.js';
+import { assertAffected, TENANT } from './sql-helpers.js';
 
 // Setzt den PIN einer Person der Annahme neu. Den Inhaber-Code setzt allein das Einloesen einer
 // Betreiber-Einladung `owner_reset`, nie dieser Befehl (ADR 0026). Die Zeile wird zuerst gesperrt,
@@ -26,7 +26,7 @@ export async function setStaffPin(
   const data = parsed.data;
 
   const found = await tx.execute<UserRow>(
-    sql`select id, role from users where id = ${data.userId} for update`,
+    sql`select id, role from users where tenant_id = ${TENANT} and id = ${data.userId} for update`,
   );
   const target = found.rows[0];
   if (target === undefined) return { ok: false, error: 'not_found' };

@@ -8,7 +8,7 @@ import type { Clock, IdSource, RandomBytes } from './deps.js';
 import { endSessionsAfterPinReset } from './end-user-sessions.js';
 import { hashPin } from './pin-hash.js';
 import { insertDevice } from './register-device.js';
-import { assertAffected } from './sql-helpers.js';
+import { assertAffected, TENANT } from './sql-helpers.js';
 
 // Einloesen einer Inhaber-Einladung: Einladung verbrauchen, Geraet des Restaurants registrieren und Code
 // setzen, alles in einer Transaktion. Es entsteht bewusst keine Sitzung; der Inhaber meldet sich danach
@@ -40,7 +40,7 @@ export async function redeemInvitation(
     // Vor dem Verbrauchen pruefen: ein typisiertes Ergebnis committet die Transaktion, eine Ablehnung
     // darf die Einladung also nicht schon verbraucht haben.
     const userRes = await tx.execute<UserRow>(
-      sql`select role, active from users where id = ${found.user_id}`,
+      sql`select role, active from users where tenant_id = ${TENANT} and id = ${found.user_id}`,
     );
     const user = userRes.rows[0];
     if (user === undefined || !user.active || user.role !== 'owner') {
@@ -59,7 +59,8 @@ export async function redeemInvitation(
          and inv.expires_at > ${now}::timestamptz
          and not exists (
            select 1 from invitations newer
-            where newer.user_id = inv.user_id
+            where newer.tenant_id = ${TENANT}
+              and newer.user_id = inv.user_id
               and newer.id <> inv.id
               and newer.used_at is null
               and newer.expires_at > ${now}::timestamptz

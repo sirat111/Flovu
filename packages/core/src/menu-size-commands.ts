@@ -296,7 +296,7 @@ export async function removeCategorySize(
     return { ok: false, error: 'not_found' };
   }
   const locked = await tx.execute<{ archived_at: Date | null }>(sql`
-    select archived_at from menu_category_sizes where id = ${data.size_id} for update
+    select archived_at from menu_category_sizes where tenant_id = ${TENANT} and id = ${data.size_id} for update
   `);
   if (locked.rows[0]?.archived_at !== null) return { ok: true, changed: false };
 

@@ -27,7 +27,7 @@ export async function beginShift(
   const findOpen = async (): Promise<OpenShiftRow | undefined> => {
     const res = await tx.execute<OpenShiftRow>(sql`
       select id, business_date::text as business_date
-        from staff_shifts where user_id = ${data.user_id} and status = 'open' limit 1
+        from staff_shifts where tenant_id = ${TENANT} and user_id = ${data.user_id} and status = 'open' limit 1
     `);
     return res.rows[0];
   };

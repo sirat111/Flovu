@@ -52,7 +52,7 @@ export async function closeBusinessDay(
   );
 
   const existingRes = await tx.execute<{ id: string }>(
-    sql`select id from business_day_closings where business_date = ${data.business_date}::date`,
+    sql`select id from business_day_closings where tenant_id = ${TENANT} and business_date = ${data.business_date}::date`,
   );
   const existing = existingRes.rows[0];
   if (existing !== undefined) {
@@ -66,7 +66,7 @@ export async function closeBusinessDay(
   );
   const openOrdersRes = await tx.execute<{ id: string }>(sql`
     select id from orders
-     where business_date = ${data.business_date}::date and status in (${openStates})
+     where tenant_id = ${TENANT} and business_date = ${data.business_date}::date and status in (${openStates})
      for update
   `);
   const openDueOrders = openOrdersRes.rows.map((r) => r.id);

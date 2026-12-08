@@ -98,7 +98,8 @@ export async function readOutageOrders(
   const { limit, onInvalidRow } = options;
   const day = await businessDayContext(tx, now);
   // Eine Abfrage statt einer je Bestellung: die Obergrenze sitzt in der Unterabfrage, die Gerichte der aktuellen
-  // Fassung hängen je Bestellung daran. Joins sind zusätzlich zur RLS an den Tenant gebunden.
+  // Fassung hängen je Bestellung daran. Joins sind zusätzlich zur RLS an den Tenant der Sitzung gebunden. Gleichwertig
+  // wäre `o.tenant_id`; der direkte Vergleich bleibt aber auch ohne Blick in die Unterabfrage als gebunden lesbar.
   const res = await tx.execute<OutageRow>(sql`
     select o.id, o.order_number, o.order_type, o.status, o.acknowledged,
            o.business_date::text as business_date, o.created_at, o.total_cents,
@@ -116,7 +117,7 @@ export async function readOutageOrders(
          order by o2.business_date desc, o2.created_at desc, o2.id desc
          limit ${limit + 1}
       ) o
-      left join order_customer_details d on d.order_id = o.id and d.tenant_id = o.tenant_id
+      left join order_customer_details d on d.order_id = o.id and d.tenant_id = ${TENANT}
       left join lateral (
         select json_agg(
                  json_build_object(
@@ -138,7 +139,7 @@ export async function readOutageOrders(
             on n.order_id = i.order_id and n.revision = i.revision
            and n.position_no = i.position_no and n.tenant_id = i.tenant_id
          where i.order_id = o.id
-           and i.tenant_id = o.tenant_id
+           and i.tenant_id = ${TENANT}
            and i.revision = o.current_revision
       ) lines on true
       left join lateral (
@@ -160,7 +161,7 @@ export async function readOutageOrders(
                ) as combo_groups
           from order_combo_groups g
          where g.order_id = o.id
-           and g.tenant_id = o.tenant_id
+           and g.tenant_id = ${TENANT}
            and g.revision = o.current_revision
       ) combos on true
      order by o.business_date desc, o.created_at desc, o.id desc
