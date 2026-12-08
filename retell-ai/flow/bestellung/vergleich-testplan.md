@@ -56,7 +56,7 @@ Ampel je Fall erst **grün**, wenn er über **alle** Läufe hält; ein einzelner
 ## 3. Was die Server-Funktionen in der Simulation tun
 
 - **Stellvertreter-Code-Knoten** wie im Prüfstand (`flow/pizzeria-testa/build.mjs`: `QUOTE_CODE`,
-  `CREATE_CODE`) — sie rechnen stellvertretend für den fluvo-Server. **Beide** Varianten nutzen **denselben**
+  `CREATE_CODE`) — sie rechnen stellvertretend für den flovu-Server. **Beide** Varianten nutzen **denselben**
   Stub und **dieselbe erfundene Karte**, sonst wäre der Vergleich unfair. Die Karte braucht dafür auch eine
   **Tagliatelle Bolognese** (V4) und eine Pizza mit **Pflicht-Größe** (V1, V6).
 - **Zettel-Stub** (neu für V10, V12): gibt `ok` und `has_callback_number` zurück und spiegelt das bis dahin

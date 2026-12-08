@@ -15,7 +15,7 @@
 
 ## Ist-Ablauf heute (aus der Mitschrift)
 
-> Wie ein **abgebrochener** Anruf heute (ohne fluvo) beim Piloten gehandhabt wird, wurde im Gespräch **nicht besprochen** — nicht erfinden. Fest steht nur die fachliche Soll-Regel: Ohne ausdrückliche Bestätigung entsteht **kein** Datensatz (Umsetzung von Briefing §5.4).
+> Wie ein **abgebrochener** Anruf heute (ohne flovu) beim Piloten gehandhabt wird, wurde im Gespräch **nicht besprochen** — nicht erfinden. Fest steht nur die fachliche Soll-Regel: Ohne ausdrückliche Bestätigung entsteht **kein** Datensatz (Umsetzung von Briefing §5.4).
 
 ## Normalablauf
 

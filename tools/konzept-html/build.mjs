@@ -26,7 +26,7 @@ const html = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>fluvo Konzept</title>
+<title>flovu Konzept</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
 <style>
@@ -59,7 +59,7 @@ a{color:var(--accent)}
 </head>
 <body>
 <header>
-  <h1>fluvo · Konzept-Artefakte <small>Stand ${new Date().toISOString().slice(0,10)} · nur lokal</small></h1>
+  <h1>flovu · Konzept-Artefakte <small>Stand ${new Date().toISOString().slice(0,10)} · nur lokal</small></h1>
   <nav id="nav"></nav>
 </header>
 <main id="main"></main>

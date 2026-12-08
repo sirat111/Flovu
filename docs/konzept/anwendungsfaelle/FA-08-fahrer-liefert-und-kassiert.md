@@ -100,7 +100,7 @@
 
 ## Offene Fragen
 
-> **Beantwortet (ADR 0008, Mitschrift Runde 24/25):** Die Rückfragen aus Runde 19 und 23 („sehen die Fahrer im Piloten nur, oder erfassen sie Geliefert/Zahlart?"; „ist der Fahrer-Teil aus dem Piloten-Schnitt?"; „wie wird das Liefer-Bargeld kontrolliert?") sind entschieden: **Der Fahrer-Teil ist aus dem ersten Piloten herausgenommen** und wird eine **eigene App**; dieser Fall ist **zurückgestellt** (Entwurf bleibt als Grundlage erhalten). Im ersten Piloten scannt, liefert und kassiert **kein Fahrer im System**. Bei Lieferung druckt fluvo **zwei Bons** — eines bleibt an der Annahmestation, eines geht mit dem Fahrer und danach an den Kunden (FA-06); der Fahrer nimmt sich sein Exemplar an der Station, so weiß die Annahme, wer was gefahren hat. Das **Liefer-Bargeld läuft auf Papier**; es wird **keine Zahlart und kein Zahlungseingang** für Lieferungen im System erfasst ([ENTSCHIEDEN Sirat 2026-09-21], Mitschrift Runde 24/25, ADR 0008).
+> **Beantwortet (ADR 0008, Mitschrift Runde 24/25):** Die Rückfragen aus Runde 19 und 23 („sehen die Fahrer im Piloten nur, oder erfassen sie Geliefert/Zahlart?"; „ist der Fahrer-Teil aus dem Piloten-Schnitt?"; „wie wird das Liefer-Bargeld kontrolliert?") sind entschieden: **Der Fahrer-Teil ist aus dem ersten Piloten herausgenommen** und wird eine **eigene App**; dieser Fall ist **zurückgestellt** (Entwurf bleibt als Grundlage erhalten). Im ersten Piloten scannt, liefert und kassiert **kein Fahrer im System**. Bei Lieferung druckt flovu **zwei Bons** — eines bleibt an der Annahmestation, eines geht mit dem Fahrer und danach an den Kunden (FA-06); der Fahrer nimmt sich sein Exemplar an der Station, so weiß die Annahme, wer was gefahren hat. Das **Liefer-Bargeld läuft auf Papier**; es wird **keine Zahlart und kein Zahlungseingang** für Lieferungen im System erfasst ([ENTSCHIEDEN Sirat 2026-09-21], Mitschrift Runde 24/25, ADR 0008).
 
 > **Frage an Sirat / architect (offen):** Ist „eigene App" eine eigene **PWA** auf dem Privathandy ([FEST 17] bleibt) oder eine **App-Store-App** ([FEST 17] berührt)? Von Sirat noch nicht beantwortet → `architect` und ausdrückliche Entscheidung von Sirat, bevor die Arbeit an der Fahrer-App beginnt (ADR 0008, „Folgen").
 
@@ -110,7 +110,7 @@
 
 > **Frage an Sirat:** Gutscheine — eigene Papier-Gutscheine des Restaurants? Wert- oder Aktionsgutschein? Wie werden sie heute verbucht, und braucht der Kassensturz (FA-10) den vollen Wert oder eine Gutschein-Nummer? (Mitschrift, offene Fragen aus dem Gespräch.)
 
-> **Frage an Sirat:** Bekommt der Kunde mit fluvo weiterhin nur den Bon als Beleg, oder braucht es an der Tür einen TSE-Beleg? → Steuerberaterin (Q2).
+> **Frage an Sirat:** Bekommt der Kunde mit flovu weiterhin nur den Bon als Beleg, oder braucht es an der Tür einen TSE-Beleg? → Steuerberaterin (Q2).
 
 ## Nicht Teil dieses Anwendungsfalls
 

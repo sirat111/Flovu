@@ -8,7 +8,7 @@ Tag: **E6 geändert** (kalt durchstellen per SIP REFER, kein Flüstersatz, Hinwe
 und **E25** (gemerkte Adresse mit Stufe (b), Straße ohne Hausnummer; S2, S18, V16). Offen: Sirats Antworten T1–T3
 (§9), der Anwalt (§12), Sirats Sprachtest.
 
-Belege: Retell-Pfade im Doku-Spiegel `retell-ai/doku/…` (Stand `doku/_stand.txt` 2026-12-02). fluvo: FA, E, L, ADR.
+Belege: Retell-Pfade im Doku-Spiegel `retell-ai/doku/…` (Stand `doku/_stand.txt` 2026-12-02). flovu: FA, E, L, ADR.
 Testwerte sind erfunden (Pizzeria Testa, Teststraße 5, Testkund, +49 30 23125 xxx).
 
 ---
@@ -785,7 +785,7 @@ Hinweise übernommen: „KI"-Aussprache im Sprachtest; KI-Hinweis beim Sprachwec
 | # | Frage | Bezug |
 |---|---|---|
 | A1 | Art. 13 DSGVO: Braucht der Anruf einen Datenschutzhinweis? Wenn ja: an welcher Stelle (nach der KI-Ansage oder nur auf Nachfrage), reicht ein Verweis auf die Webseite des Restaurants, und muss die Übermittlung in die USA (Retell) genannt werden? | S27, S28 |
-| A2 | Art. 50 AI Act: Reicht „KI-Assistent" als Hinweis, oder braucht es „künstliche Intelligenz"? Wer ist Anbieter und wer Betreiber (fluvo, das Restaurant, Retell)? | S1, S16 |
+| A2 | Art. 50 AI Act: Reicht „KI-Assistent" als Hinweis, oder braucht es „künstliche Intelligenz"? Wer ist Anbieter und wer Betreiber (flovu, das Restaurant, Retell)? | S1, S16 |
 | A3 | Rohaufnahme: Bei Retell entsteht trotz strengster Stufe etwa zehn Minuten lang eine Aufnahme. Ist das mit § 201 StGB vereinbar, und was dürfen wir dem Gast darüber sagen? | E8; S27, S28 |
 | A4 | Einwilligung „merken" am Telefon: Trägt der Wortlaut S6, und reicht der Nachweis ohne Audio (Ereignis mit Textversion)? | S6; Q10 A1; ADR 0066 |
 | A5 | Gemerkte Adresse vorlesen, wenn die Anrufernummer gefälscht sein kann: Ist die Vorgabe (b), Straße ohne Hausnummer (E25), vertretbar, und darf ein Restaurant (c) einstellen? | S18; E25; AP-193 |

@@ -3,11 +3,11 @@
 - **Status:** abgenommen (2026-10-06) — mit Vorbehalt **Q2** (Steuerberaterin: TSE-Beleg/Karte am Tresen), der den Bau nicht blockiert.
 - **Stand:** 2026-10-18
 
-> **fluvo kassiert im Piloten nicht ([ADR 0033](../../decisions/0033-fluvo-kassiert-vorerst-nicht.md), [ENTSCHIEDEN Sirat 2026-10-18]):** Bei Abholung und Mitnehmen wird **nicht in fluvo kassiert** — bezahlt wird an der Kasse des Restaurants, außerhalb von fluvo. Die unten beschriebenen Geld-, Zahlart- und Gutschein-Schritte **ruhen im Piloten**; sie bleiben als Entscheidung dokumentiert und im Code hinter AP-040 stillgelegt. **Übergabe bleibt** (`received → handed_over` = „übergeben/abgeholt", ohne Geld), ebenso **`ended_unpaid`** (nie abgeholt, Pflichtgrund).
+> **flovu kassiert im Piloten nicht ([ADR 0033](../../decisions/0033-fluvo-kassiert-vorerst-nicht.md), [ENTSCHIEDEN Sirat 2026-10-18]):** Bei Abholung und Mitnehmen wird **nicht in flovu kassiert** — bezahlt wird an der Kasse des Restaurants, außerhalb von flovu. Die unten beschriebenen Geld-, Zahlart- und Gutschein-Schritte **ruhen im Piloten**; sie bleiben als Entscheidung dokumentiert und im Code hinter AP-040 stillgelegt. **Übergabe bleibt** (`received → handed_over` = „übergeben/abgeholt", ohne Geld), ebenso **`ended_unpaid`** (nie abgeholt, Pflichtgrund).
 
 | | |
 |---|---|
-| **Ziel** | Eine Bestellung ohne Fahrer (Abholung nach Anruf, Mitnehmen ohne Anruf) wird am Tresen/an der Annahme **übergeben**. (Bezahlung erfolgte im Piloten außerhalb von fluvo, ADR 0033; die frühere Barzahlung/Papier-Gutschein-Erfassung ruht.) |
+| **Ziel** | Eine Bestellung ohne Fahrer (Abholung nach Anruf, Mitnehmen ohne Anruf) wird am Tresen/an der Annahme **übergeben**. (Bezahlung erfolgte im Piloten außerhalb von flovu, ADR 0033; die frühere Barzahlung/Papier-Gutschein-Erfassung ruht.) |
 | **Akteur** | Annahme (die zuständige Person am Tresen), Kunde |
 | **Auslöser** | Der Kunde kommt zur Abholung ans Restaurant oder steht zum Mitnehmen am Tresen — die zuständige Person übergibt. |
 | **Vorbedingungen** | Es besteht eine Bestellung im Status **Eingegangen** mit Bestellart **Abholung** oder **Mitnehmen** (FA-01 oder FA-05). Der Bon **ohne Fahrer-QR** ist gedruckt (FA-06). **Die handelnde Person ist angemeldet.** |
@@ -17,20 +17,20 @@
 
 Die Bestellarten Abholung und Mitnehmen laufen **nicht** über einen Fahrer und tragen **keinen** Fahrer-QR auf dem Bon. Im Piloten gibt es **keine** Status-Meldungen aus der Küche: Nach dem Bon-Druck läuft die Küche wie heute auf Papier; das System erfährt erst wieder etwas, **wenn am Tresen übergeben wird**. Genau dieser Wiedereintritt ist FA-15.
 
-> Der Pilot hat für den **Tischbetrieb** („Hier essen" im Gastraum) ein **eigenes Kassensystem**; fluvo läuft im Piloten **daneben** und deckt den Gastraum **nicht** ab ([ENTSCHIEDEN Sirat 2026-09-22]). fluvo kennt im Piloten nur **drei Bestellarten**: Lieferung · Abholung nach Anruf · Mitnehmen ohne Anruf. (Das frühere „Bargeld von Abholung/Mitnehmen wird in fluvo kassiert" ist durch ADR 0033 überholt — es wird nicht mehr in fluvo kassiert.)
+> Der Pilot hat für den **Tischbetrieb** („Hier essen" im Gastraum) ein **eigenes Kassensystem**; flovu läuft im Piloten **daneben** und deckt den Gastraum **nicht** ab ([ENTSCHIEDEN Sirat 2026-09-22]). flovu kennt im Piloten nur **drei Bestellarten**: Lieferung · Abholung nach Anruf · Mitnehmen ohne Anruf. (Das frühere „Bargeld von Abholung/Mitnehmen wird in flovu kassiert" ist durch ADR 0033 überholt — es wird nicht mehr in flovu kassiert.)
 
 ## Normalablauf (Abholung nach Anruf — kommt sehr oft vor)
 
 1. Der Kunde kommt zur Abholung und nennt sich (Name/Bestellung).
 2. Die zuständige Person ruft die Bestellung an der Annahme-Oberfläche auf.
 3. Das System zeigt die Bestellung mit dem vom Server berechneten, auf dem Bon stehenden Betrag ([FEST 8]).
-4. Die Person **übergibt** das Essen; das System hält die Übergabe fest (`handed_over`). *Bezahlung läuft im Piloten außerhalb von fluvo (ADR 0033). **Ruht:** die frühere Erfassung der Barzahlung bei der Übergabe und die Zuordnung zur kassierenden Person ([ENTSCHIEDEN Sirat 2026-09-18]).*
+4. Die Person **übergibt** das Essen; das System hält die Übergabe fest (`handed_over`). *Bezahlung läuft im Piloten außerhalb von flovu (ADR 0033). **Ruht:** die frühere Erfassung der Barzahlung bei der Übergabe und die Zuordnung zur kassierenden Person ([ENTSCHIEDEN Sirat 2026-09-18]).*
 
 ## Ausnahmeabläufe
 
 - **1a. Mitnehmen, Kunde kommt ohne Anruf** (zweigt von Schritt 1 ab): Die Bestellung wird am Tresen von Hand angelegt (FA-05, Bestellart Mitnehmen) und übergeben. *Ruht (ADR 0033): das frühere „bezahlt sofort beim Bestellen bar" ([ENTSCHIEDEN Sirat 2026-09-22]).*
 - **2a. Abhol-Bestellung wird nie abgeholt** (zweigt von Schritt 2 ab): Der Kunde erscheint nicht; es wird nie übergeben. Die Bestellung darf **nicht** lautlos verschwinden — sie wird am Tagesende als **nicht abgeschlossen** sichtbar (FA-16). Dass sie **ohne Bezahlung endet**, bestätigt die **Annahme mit Pflichtgrund** **oder** der **Inhaber** (Grund Pflicht, Protokoll, sichtbar im Inhaber-Log; Muster wie Storno, ADR 0007, ADR 0010) ([ENTSCHIEDEN Sirat 2026-09-22], ändert die frühere Nur-Inhaber-Regel). Der benannte Endzustand ist **`ended_unpaid`** — ein **eigenes** Ende (nicht Storno), mit eigenem Ereignis `order.ended_unpaid`, damit Schwund und Storno getrennt auswertbar sind ([ENTSCHIEDEN Sirat 2026-09-23]; K3, ADR 0015). Fiskalisch offen (Q3). *(`ended_unpaid` bleibt unter ADR 0033 unverändert.)*
-- **4a/4b. Zahlung per Gutschein (ganz oder teilweise)** (zweigt von Schritt 4 ab) — **ruht im Piloten (ADR 0033).** Dokumentierte Entscheidung: Ein Papier-Gutschein des Restaurants konnte als Zahlungsanteil eingelöst werden; die Einlösung wurde am Tresen **bestätigt**, **nicht auf dem Bon** ausgewiesen; deckte er nur einen Teil, wurde der **Rest bar** kassiert (zwei Zahlarten) ([ENTSCHIEDEN Sirat 2026-09-18/2026-09-22]). Gutscheine werden **nicht tief ins System eingebunden** (keine Verwaltung, keine Nummern, keine Entwertung; der Inhaber legt die Handhabung selbst fest). Ohne Zahlung in fluvo entsteht kein Gutschein-Fakt.
+- **4a/4b. Zahlung per Gutschein (ganz oder teilweise)** (zweigt von Schritt 4 ab) — **ruht im Piloten (ADR 0033).** Dokumentierte Entscheidung: Ein Papier-Gutschein des Restaurants konnte als Zahlungsanteil eingelöst werden; die Einlösung wurde am Tresen **bestätigt**, **nicht auf dem Bon** ausgewiesen; deckte er nur einen Teil, wurde der **Rest bar** kassiert (zwei Zahlarten) ([ENTSCHIEDEN Sirat 2026-09-18/2026-09-22]). Gutscheine werden **nicht tief ins System eingebunden** (keine Verwaltung, keine Nummern, keine Entwertung; der Inhaber legt die Handhabung selbst fest). Ohne Zahlung in flovu entsteht kein Gutschein-Fakt.
 - **4c. Kunde will an der Übergabe ändern oder stornieren** (zweigt von Schritt 4 ab): Muss erst mit der Küche abgeklärt werden → **FA-11**. Die Annahme darf **vor** der Übergabe frei ändern und stornieren (protokolliert). Ein Storno verlangt einen **Grund** (FA-11). *(Die frühere Regel „nach erfasster Zahlung storniert nur der Inhaber" bezieht sich auf die ruhende Zahlungserfassung, ADR 0033.)* Endet in: geänderte Bestellung oder Storno-Pfad (Q3).
 - **4d. Internet fällt beim Übergeben aus — kein automatisches Puffern** (zweigt von Schritt 4 ab, [ENTSCHIEDEN Sirat 2026-10-06], ändert frühere „Warteschlange, nachspielen"-Logik): Das Personal steigt sofort auf Papier um (FA-14 / ADR 0013); die Übergabe wird **nicht** still gepuffert. War die Bestellung **schon im System**, wird sie nach dem Ausfall **bewusst nachträglich** auf `handed_over` gesetzt, markiert als **„nachgetragen nach Ausfall"** (`orders.collected_late`, tatsächliche **und** erfasste Zeit), im Abschluss (FA-16) sichtbar. Die **Liste offener Bestellungen** (FA-16) zwingt zum Nachtragen. Neu während des Ausfalls auf Papier angenommene Bestellungen bleiben außerhalb des Systems (FA-14). *Ruht (ADR 0033): die mit dem Nachtrag früher erfasste Barzahlung.* Endet in: bewusst nachgetragen und markiert — oder (neue Papierbestellung) außerhalb des Systems.
 
@@ -51,7 +51,7 @@ Die Bestellarten Abholung und Mitnehmen laufen **nicht** über einen Fahrer und 
 | Bon ohne Fahrer-QR bei Abholung/Mitnehmen | [ENTSCHIEDEN Sirat 2026-09-18] | Mitschrift |
 | Summen rechnet der Server, nicht der Mensch | [FEST 8] | Briefing §2.8 |
 | Im Piloten keine Küchen-Status; System erfährt nach Bon-Druck erst beim Übergeben wieder etwas | [ENTSCHIEDEN Sirat 2026-09-18] | Mitschrift |
-| **fluvo kassiert im Piloten nicht** — keine Barzahlung, Zahlart oder Gutschein-Erfassung in fluvo; bezahlt wird an der Kasse des Restaurants | [ENTSCHIEDEN Sirat 2026-10-18] | ADR 0033 |
+| **flovu kassiert im Piloten nicht** — keine Barzahlung, Zahlart oder Gutschein-Erfassung in flovu; bezahlt wird an der Kasse des Restaurants | [ENTSCHIEDEN Sirat 2026-10-18] | ADR 0033 |
 | Übergabe als reiner Statuswechsel `received → handed_over` („übergeben/abgeholt", ohne Geld) | [ENTSCHIEDEN Sirat 2026-10-18] | ADR 0033, ADR 0015 |
 | Benanntes Ende einer nie abgeholten Bestellung = **`ended_unpaid`** (eigenes Ende, nicht Storno; eigenes Ereignis `order.ended_unpaid`); Pflichtgrund, bestätigt durch Annahme oder Inhaber | [ENTSCHIEDEN Sirat 2026-09-22/2026-09-23] | K3, ADR 0010, ADR 0015 |
 | `ended_unpaid`-Gründe = **feste Kategorie** (nicht abgeholt · nicht zustellbar · Kunde verweigert · Sonstiges), für alle Restaurants gleich; ein Restaurant kann eigene Gründe ergänzen/ausblenden (`tenant_end_reasons`). eigener Text zusätzlich möglich ⇒ Kategorie **Sonstiges**. Im Ereignis (`order_events`) steht nur der **Code**; eigener Freitext getrennt in `order_customer_details.end_reason_note` (≤ 200 Zeichen, Klasse a, „keine Namen/Telefon/Adressen"). Jeder Fall trägt die **actor-ID** (kein Name) | [ENTSCHIEDEN Sirat 2026-10-06] | K3, K5 |
@@ -111,4 +111,4 @@ Die Bestellarten Abholung und Mitnehmen laufen **nicht** über einen Fahrer und 
 - Ändern oder Storno nach dem Anlegen → FA-11.
 - Kundengebundener Gutschein im System (Guthaben je Kunde) → späterer Anwendungsfall, nicht im Piloten-Schnitt.
 - Fiskalische Signatur/DSFinV-K-Export → K5/K6, hängt an Q2.
-- **„Hier essen" (Gastraum/Tischbetrieb)** → im Piloten **nicht** Teil von fluvo, läuft über das bestehende Kassensystem des Piloten ([ENTSCHIEDEN Sirat 2026-09-22]).
+- **„Hier essen" (Gastraum/Tischbetrieb)** → im Piloten **nicht** Teil von flovu, läuft über das bestehende Kassensystem des Piloten ([ENTSCHIEDEN Sirat 2026-09-22]).

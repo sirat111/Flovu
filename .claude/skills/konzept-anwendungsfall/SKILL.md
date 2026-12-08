@@ -1,11 +1,11 @@
 ---
 name: konzept-anwendungsfall
-description: Format und Vorgehen für fachliche (FA-xx) und technische (TU-xx) Anwendungsfälle von fluvo samt Testszenarien, angelehnt an Sirats Advansure-Konzept. Laden, wenn ein Anwendungsfall entworfen, im Dialog geschärft oder geprüft wird.
+description: Format und Vorgehen für fachliche (FA-xx) und technische (TU-xx) Anwendungsfälle von flovu samt Testszenarien, angelehnt an Sirats Advansure-Konzept. Laden, wenn ein Anwendungsfall entworfen, im Dialog geschärft oder geprüft wird.
 ---
 
 # Anwendungsfälle und Testszenarien
 
-Format nach Sirats Advansure-Konzept (Kap. 2.2, 2.4, 2.7), erweitert um das, was fluvo zusätzlich braucht: Ausnahmeabläufe, eine „darf nicht"-Klausel und Rückverfolgbarkeit. Vorlagen: `docs/konzept/anwendungsfaelle/_vorlage-FA.md` und `_vorlage-TU.md`.
+Format nach Sirats Advansure-Konzept (Kap. 2.2, 2.4, 2.7), erweitert um das, was flovu zusätzlich braucht: Ausnahmeabläufe, eine „darf nicht"-Klausel und Rückverfolgbarkeit. Vorlagen: `docs/konzept/anwendungsfaelle/_vorlage-FA.md` und `_vorlage-TU.md`.
 
 ## Zwei Sorten
 
@@ -46,7 +46,7 @@ Mindestens: Standardfall, jeder Ausnahmeablauf, ein Grenzfall (leer, doppelt, zu
 
 Reihenfolge der Fragen, jeweils nur so viele wie nötig:
 
-1. **Erzähl den Normalfall** — „Was passiert heute, Schritt für Schritt, wenn …?" Erst den Ist-Ablauf mit Zetteln, dann den Soll-Ablauf mit fluvo.
+1. **Erzähl den Normalfall** — „Was passiert heute, Schritt für Schritt, wenn …?" Erst den Ist-Ablauf mit Zetteln, dann den Soll-Ablauf mit flovu.
 2. **Wer und womit** — welche Person, welches Gerät, wo steht sie, hat sie die Hände frei?
 3. **Was geht schief** — „Was passiert heute, wenn …?" (Kunde nicht da, falsche Adresse, Artikel aus, Fahrer hat kein Wechselgeld, Internet weg, zwei tippen gleichzeitig).
 4. **Woran merkt man, dass es geklappt hat** — daraus werden Nachbedingungen und erwartete Ergebnisse.

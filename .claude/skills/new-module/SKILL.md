@@ -1,6 +1,6 @@
 ---
 name: new-module
-description: Legt ein neues fluvo-Modul unter packages/modules regelkonform an — Paketgerüst, erlaubte Abhängigkeiten, Anbindung über Kern-Events, Entitlement, Tests. Verwenden, wenn ein Modul erstmals angelegt wird.
+description: Legt ein neues flovu-Modul unter packages/modules regelkonform an — Paketgerüst, erlaubte Abhängigkeiten, Anbindung über Kern-Events, Entitlement, Tests. Verwenden, wenn ein Modul erstmals angelegt wird.
 ---
 
 # Neues Modul anlegen

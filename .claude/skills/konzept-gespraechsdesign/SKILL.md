@@ -1,6 +1,6 @@
 ---
 name: konzept-gespraechsdesign
-description: Gesprächsdesign für den fluvo-Anrufmanager KI in der Konzeptphase — Gesprächsfluss, Pflichtangaben einer Bestellung, Spezifikation der Function Calls, Eskalationsregeln, Verbotsliste, Testanrufe als Abnahme-Satz. Laden, wenn etwas unter docs/konzept/gespraech/ entsteht oder geändert wird.
+description: Gesprächsdesign für den flovu-Anrufmanager KI in der Konzeptphase — Gesprächsfluss, Pflichtangaben einer Bestellung, Spezifikation der Function Calls, Eskalationsregeln, Verbotsliste, Testanrufe als Abnahme-Satz. Laden, wenn etwas unter docs/konzept/gespraech/ entsteht oder geändert wird.
 ---
 
 # Gesprächsdesign

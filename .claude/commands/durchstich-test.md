@@ -2,7 +2,7 @@
 description: Führt alle Prüfungen und den Durchstich-Test Anruf → Bestellung → Bon aus
 ---
 
-Prüfe den Gesamtstand von fluvo.
+Prüfe den Gesamtstand von flovu.
 
 1. Falls noch kein `package.json` im Repo-Wurzelverzeichnis liegt: Sag, dass es noch keinen Code gibt, und höre auf.
 2. Der Reihe nach ausführen und die Ausgabe sammeln: `pnpm check` (ADR 0028, inklusive DB-Tests), danach `pnpm demo` (Durchstich über die Kern-Befehle gegen die lokale DB). Beide nie parallel zu einem anderen DB-Lauf.

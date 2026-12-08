@@ -7,7 +7,7 @@ import { readInput, projectDir } from './lib.mjs';
 
 const root = projectDir(readInput());
 const read = (p) => (existsSync(join(root, p)) ? readFileSync(join(root, p), 'utf8') : '');
-const out = ['# fluvo — Stand zu Sitzungsbeginn', ''];
+const out = ['# flovu — Stand zu Sitzungsbeginn', ''];
 
 out.push(existsSync(join(root, 'package.json'))
   ? 'Arbeitsmodus: Code existiert. Produktionscode trotzdem nur auf ausdrückliche Ansage von Sirat.'

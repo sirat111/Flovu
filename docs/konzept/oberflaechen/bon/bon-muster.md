@@ -19,7 +19,7 @@ Alle Daten sind erfunden. Nach der Abnahme werden die Muster zu Schnappschuss-Te
 
 Das Bild ist 1:1 in Druckpunkten des Star TSP143IV gezeichnet: 80 mm Papier, 72 mm Druckbreite = 576 Punkte, 48 Zeichen je Zeile. Die Schrift im Bild ist ein Ersatz für die Druckerschrift, Breiten und Zeilen stimmen.
 
-1. **fluvo-Logo** oben in der Mitte.
+1. **flovu-Logo** oben in der Mitte.
 2. **Bestellnummer** groß.
 3. **Bestellart** groß; bei Lieferung darunter das Exemplar („Station“ oder „Fahrer/Kunde“, 1 bzw. 2 von 2, ADR 0008).
 4. **Vorbestellung** als schwarzer Balken mit weißer Schrift, damit sie auffällt.

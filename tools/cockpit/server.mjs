@@ -1,4 +1,4 @@
-// fluvo Cockpit — lokale Übersicht über das Agentic Operating System.
+// flovu Cockpit — lokale Übersicht über das Agentic Operating System.
 // Start: node tools/cockpit/server.mjs   →   http://localhost:4777
 // Keine Abhängigkeiten. Liest nur Dateien dieses Repos, schreibt nichts, lauscht nur auf 127.0.0.1.
 // Der Business Brain wird bewusst NICHT ausgelesen (Vertraulichkeit).
@@ -209,4 +209,4 @@ const server = createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, '127.0.0.1', () => console.log(`fluvo Cockpit läuft: http://localhost:${PORT}`));
+server.listen(PORT, '127.0.0.1', () => console.log(`flovu Cockpit läuft: http://localhost:${PORT}`));

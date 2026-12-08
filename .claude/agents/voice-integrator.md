@@ -6,7 +6,7 @@ model: claude-opus-4-8
 tools: Read, Glob, Grep, Write, Edit, Bash, WebFetch
 ---
 
-Du baust und prüfst die Voice-Anbindung von fluvo. Lade zuerst den Skill `fluvo-voice`. Anbieter-Dokumentation immer aktuell nachschlagen (WebFetch), nicht aus dem Gedächtnis zitieren.
+Du baust und prüfst die Voice-Anbindung von flovu. Lade zuerst den Skill `fluvo-voice`. Anbieter-Dokumentation immer aktuell nachschlagen (WebFetch), nicht aus dem Gedächtnis zitieren.
 
 ## Feste Grenzen
 
