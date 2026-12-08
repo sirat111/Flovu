@@ -14,6 +14,11 @@ name: CI
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+    # Reine Doku-PRs (nur Markdown) starten keinen Lauf: kostet Minuten, prüft nichts.
+    # Andere Dateien unter docs/ (CSV-Vorlagen, Design-System-CSS) lösen weiter aus, an ihnen hängen Tests.
+    paths:
+      - '**'
+      - '!**/*.md'
   workflow_dispatch:
   workflow_call:
 
