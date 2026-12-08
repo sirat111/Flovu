@@ -1,14 +1,14 @@
 # AP-060 · Annahme als echte App (apps/web-staff)
 
-- **Status:** in Arbeit (Epic, belegt keinen WIP-Platz)
-- **Angelegt:** 2026-10-19 · **Zuletzt geändert:** 2026-11-05
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-10-19 · **Zuletzt geändert:** 2026-12-08
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (Durchstich-Stufe 3, Bauschritt 2 „Manuelle Annahme")
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-10-19 (je Scheibe erst nach Sirats Freigabe des Plans, Phase 1)
 - **Phase:** —
 - **Rang:** 2 — Notwendigkeit: erste echte Oberfläche am echten Backend; ohne sie keine Vorführung beim Piloten
 - **Epic:** —
-- **In Arbeit seit:** 2026-10-19 · **Fertig am:** —
+- **In Arbeit seit:** 2026-10-19 · **Fertig am:** 2026-12-08
 
 ## Ziel
 
@@ -262,4 +262,6 @@ Später, je Scheibe (mit Empfehlung, keine Antwort jetzt nötig):
 
 ## Ergebnis
 
-Wird beim Abschluss ausgefüllt.
+Von Sirat am 2026-12-08 als fertig abgeschlossen. Die Annahme läuft produktiv unter app.flovu.de; alle gebauten Scheiben sind einzeln vorgeführt und gemergt. Die Abnahmekriterien oben wurden beim Abschluss nicht einzeln neu geprüft.
+
+**Offene Reste, als eigene Pakete weitergeführt:** AP-067 (Live-Meldung, kommt mit der Telefon-KI), AP-096 (Zurück-Taste), AP-097 (doppelte Helfer).
