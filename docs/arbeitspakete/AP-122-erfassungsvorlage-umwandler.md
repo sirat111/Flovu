@@ -1,14 +1,14 @@
 # AP-122 · Erfassungsvorlage und Umwandler Excel → CSV
 
-- **Status:** vorgeschlagen
-- **Angelegt:** 2026-11-11 · **Zuletzt geändert:** 2026-11-11
+- **Status:** in Arbeit
+- **Angelegt:** 2026-11-11 · **Zuletzt geändert:** 2026-12-08
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (vor dem Pilot)
-- **Entsteht Code?** ja — Ansage steht aus
-- **Phase:** —
+- **Entsteht Code?** ja — von Sirat angesagt am 2026-12-08 (mit AP-118, ohne Freigaben je Phase)
+- **Phase:** Vorführen und Sichern
 - **Rang:** 2.284 — Risiko: sechs CSV-Exporte von Hand je Kunde sind fehleranfällig (falsches Blatt, falsche Kodierung)
 - **Epic:** AP-118
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-08 · **Fertig am:** —
 
 ## Ziel
 
@@ -26,9 +26,9 @@ Die Vorlage hat feste Blätter und Spalten (Stammdaten, Kategorien, Gerichte, Ex
 
 ## Abnahmekriterien
 
-- [ ] Vorlage im Repo, nur erfundene Daten, Spalten exakt wie die Importformate.
-- [ ] Umwandler erzeugt alle CSV-Dateien in UTF-8 und prüft vorher die Kopfzeilen.
-- [ ] Der Umwandler läuft nur lokal und gehört nicht zur ausgelieferten App.
+- [x] Vorlage im Repo, nur erfundene Daten, Spalten exakt wie die Importformate (geprüft: Test „uses exactly the columns the import knows“, Vorlage byte-gleich).
+- [x] Umwandler erzeugt alle CSV-Dateien in UTF-8 und prüft vorher die Kopfzeilen (geprüft: Tests und Probe mit erfundenem Imbiss).
+- [x] Der Umwandler läuft nur lokal und gehört nicht zur ausgelieferten App (geprüft: Regel `no-tools-in-runtime` in dependency-cruiser, nicht im Docker-Build).
 
 ## Team
 
@@ -45,17 +45,18 @@ Die Vorlage hat feste Blätter und Spalten (Stammdaten, Kategorien, Gerichte, Ex
 
 ## Arbeitszyklus
 
-- [ ] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am …
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
+- [x] 1 · Planen — Abkürzung: Sirat hat am 2026-12-08 angesagt, AP-118 „ohne meine Freigaben“ fertigzustellen: kein Plan zur Freigabe vorgelegt, Phasen 2–5 laufen trotzdem vollständig. Werkzeug von Sirat entschieden 2026-12-08: ohne neue Bibliothek (eigener ZIP- und XML-Leser auf `node:zlib`)
+- [x] 2 · Testen zuerst — Tests je Baustein (ZIP, XML, Lesen, Vorlage, Umwandeln, Ablauf, Füllen) vor dem Code, rot wegen fehlender Module; der Rundweg-Test Vorlage → CSV → Prüfregeln des Imports entstand erst nach dem Code
+- [x] 3 · Bauen — `tools/onboard-sheet` mit `onboard:template`, `onboard:fill`, `onboard:convert`; Vorlage `docs/vorlagen/erfassung/erfassungsvorlage.xlsx`; Vorführung `pnpm demo:onboarding:throwaway`; Tests grün, keine Hook-Blockade
+- [x] 4 · Prüfen — vier Prüfer ohne Vorwissen, danach Nachprüfung durch `code-reviewer`; behoben: Schreiben in den Ordner jetzt alles oder nichts, Beispielzeilen auch ohne Markierung erkannt, Text, der als Formel liefe, abgelehnt, Grenzen gegen präparierte Dateien (Textlänge, Knoten, Blätter), ausgeblendete Blätter, Zeilen und Spalten sowie verbundene Zellen abgelehnt, Pfade in jedem Git-Repo abgelehnt; Blocker: keine offen
+- [x] 5 · Verifizieren — `pnpm check:throwaway` grün (2026-12-08); `pnpm audit --prod`: drei bekannte Meldungen in `@fastify/static` → `glob` der API, nicht aus diesem Paket (es bringt keine fremde Abhängigkeit mit); Abdeckung: Tests für Lesen, Schreiben, Umwandeln, Füllen, Ablauf, Repo-Pfade und den Rundweg bis zu den Prüfregeln des Imports
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
 
-- Code-Ansage (angefragt 2026-11-11).
-- Werkzeug für den Umwandler: ein lokales Hilfsskript mit einer Bibliothek zum Lesen von Excel (neue Abhängigkeit, nur auf dem Rechner, nicht in der App) oder Jarvis wandelt im Rahmen des Skills um (AP-123), ganz ohne neues Werkzeug.
+- ~~Code-Ansage~~ — erteilt 2026-12-08.
+- ~~Werkzeug für den Umwandler~~ — entschieden 2026-12-08: ohne neue Bibliothek.
+- Vorführung: eine Kopie der Vorlage selbst in Excel füllen, umwandeln, Probelauf.
 
 ## Ergebnis
 

@@ -1,17 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { createInvitation, findTenantIdentity, menuIsEmpty } from '@fluvo/core';
-import { pingDatabase, withTenant } from '@fluvo/db';
-import {
-  createTenant,
-  findSameTenants,
-  isDatabaseRejection,
-  openMaintenanceConnection,
-  safeFailureSummary,
-} from '@fluvo/db/maintenance';
-import { readCustomerFolderStream } from './customer-folder-stream.js';
-import { importWithContact } from './onboard-write.js';
-import { assertRuntimeEnv, flush, write } from './ops-process.js';
-import { readCustomerFolder } from './read-customer-folder.js';
+import { safeFailureSummary } from '@fluvo/db/maintenance';
+import { onboardPorts } from './onboard-ports.js';
+import { flush, write } from './ops-process.js';
 import { runOnboard } from './run-onboard.js';
 import { assertNoLegacyEnv } from '@fluvo/schemas/legacy-env';
 
@@ -29,31 +19,7 @@ try {
   code = await runOnboard(
     process.argv.slice(2),
     process.env,
-    {
-      readFolder: readCustomerFolder,
-      readStream: () =>
-        readCustomerFolderStream(process.stdin, {
-          notice: write(process.stderr),
-          startTimer: (ms, onTimeout) => {
-            const timer = setTimeout(onTimeout, ms);
-            return () => {
-              clearTimeout(timer);
-            };
-          },
-        }),
-      stdinIsInteractive: () => process.stdin.isTTY === true,
-      assertRuntimeEnv,
-      pingRuntime: pingDatabase,
-      openConnection: openMaintenanceConnection,
-      createTenant,
-      createInvitation,
-      isDatabaseRejection,
-      // Die Laufzeitrolle sieht unter `withTenant` nur dieses eine Restaurant.
-      readTenant: (tenantId) => withTenant(tenantId, (tx) => findTenantIdentity(tx)),
-      importMenu: importWithContact,
-      menuIsEmpty: (tenantId) => withTenant(tenantId, (tx) => menuIsEmpty(tx)),
-      findSameTenants,
-    },
+    onboardPorts(),
     {
       now: () => new Date(),
       newId: () => randomUUID(),

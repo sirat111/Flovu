@@ -27,7 +27,7 @@ const TRACE = new RegExp(
 // Migrationen sind nach dem Einchecken unveränderlich (rules/git.md); ihre Alt-Kommentare bleiben.
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'coverage', 'migrations', '__fixtures__']);
 const CODE_FILE = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs|sql)$/;
-export const SCAN_ROOTS = ['apps', 'packages', 'tools/osm-streets', 'tools/e2e'];
+export const SCAN_ROOTS = ['apps', 'packages', 'tools/osm-streets', 'tools/onboard-sheet', 'tools/e2e'];
 
 /** Erster Treffer je Zeile, Zeilen ab 1 gezählt. */
 export function findProcessTraces(text) {

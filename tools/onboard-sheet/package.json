@@ -1,0 +1,13 @@
+{
+  "name": "@fluvo/tool-onboard-sheet",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@fluvo/schemas": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}

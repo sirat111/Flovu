@@ -122,9 +122,9 @@ Der Betreiber sieht je Restaurant nur Gesundheitswerte ohne Personenbezug (KI er
 **Wer:** in K9 mit `tenant-isolation-guard`; Sirat entscheidet den Benachrichtigungsweg.
 
 ### Q17 · Haftung bei selbst gepflegten Allergenen und Steuersatz
-Nur der Inhaber darf Preise, Allergene und Steuersatz ändern (mit Warnung und Protokoll). Offen ist die Haftung bei selbst gepflegten falschen Allergen-/Steuerangaben.
-**Stand:** Die Speisekarte der Annahme (`GET /api/menu`) zeigt vorerst **keine Allergene** (Sirat 2026-10-26); später ohne Umbau ergänzbar. Haftungsfrage bleibt für Telefon-KI, Website und die Pflege durch den Inhaber offen. Anwalt: Reicht ein Klick auf „Änderung bestätigen“ als Bestätigung und das Ereignis mit `warning_confirmed`, Person und Zeit als Nachweis? Steuerberaterin: Braucht eine Neuzuordnung des Steuersatzes eine dokumentierte Begründung?
-**Import ([ADR 0057](decisions/0057-speisekarte-import.md)):** Der Betreiber legt Allergene und Steuersatz im Auftrag an, der Kunde bestätigt schriftlich. Anwalt: Haftung von fluvo? Bestätigung in der App nötig, bevor KI oder Website Allergene nennen? Gruppenbezeichnungen genug? Zusatzstoffe ab wann Pflicht (Q88)? Steuerberaterin: Hash in `menu.imported` als Nachweis genug, Aufbewahrung der Bestätigung? **Fällig:** vor der ersten Allergen-Ausgabe.
+Nur der Inhaber darf Preise, Allergene und Steuersatz ändern (Warnung, Protokoll). Offen: Haftung bei falschen Angaben.
+**Stand:** Die Annahme (`GET /api/menu`) zeigt keine Allergene (Sirat 2026-10-26). Anwalt: Reicht „Änderung bestätigen“ samt Ereignis als Nachweis? Steuerberaterin: Braucht ein neuer Steuersatz eine Begründung?
+**Import ([ADR 0057](decisions/0057-speisekarte-import.md)):** Der Betreiber erfasst, der Kunde bestätigt schriftlich ([Vorlage](onboarding-checkliste.md)). Anwalt: Haftung von flovu, Wirkung der Vorlage (Punkt 7), genügt eine E-Mail, genügen Gruppenbezeichnungen, Bestätigung in der App nötig, bevor KI oder Website Allergene nennen? Steuerberaterin: Darf flovu Steuersätze vorschlagen? Nachweis per Hash in `menu.imported`, Aufbewahrung? **Fällig:** vor dem ersten Kunden über die Vorlage.
 **Wer:** Anwalt; Steuerberaterin für den Import.
 
 ### Q18 · Abschluss je Mitarbeiter am Tresen und mehrere Börsen
@@ -482,3 +482,7 @@ FA-05 1d nennt bisher nur „gar nichts mehr" als warnend-übersteuerbar (Q23). 
 **Wer:** Anwalt.
 
 Wortlaut Q111–Q114: [Konzept](konzept/betreiber-bereich.md) §7.
+
+### Q100 · Speisekarten-Erfassung über den KI-Anbieter
+Skill `karte-erfassen`: Öffentliche Karten künftiger Kunden gehen an den KI-Anbieter (USA). Zulässig ohne AVV? Was gilt für interne Unterlagen (Personendaten: AVV; Geschäftsgeheimnisse: Einverständnis), Lieferportale, Verarbeitungsverzeichnis?
+**Wer:** Anwalt; Sirat leitet weiter.

@@ -17,6 +17,10 @@ describe('scriptFromArgs', () => {
     expect(scriptFromArgs(['demo:angebote'])).toBe('demo:angebote');
   });
 
+  it('runs the demo of the onboarding path when named', () => {
+    expect(scriptFromArgs(['demo:onboarding'])).toBe('demo:onboarding');
+  });
+
   it('runs the demo of the voice checks when named', () => {
     expect(scriptFromArgs(['demo:voice'])).toBe('demo:voice');
   });

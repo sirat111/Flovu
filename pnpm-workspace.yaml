@@ -4,6 +4,8 @@ packages:
   - 'packages/modules/*'
   # Aufbereitungswerkzeug OSM → CSV, laeuft offline vom Betrieb
   - 'tools/osm-streets'
+  # Erfassungsvorlage Excel → CSV fuer `pnpm onboard`, laeuft nur auf dem Rechner des Betreibers
+  - 'tools/onboard-sheet'
 # esbuild-Dev-Lücke: GHSA-67mh-4wv8-2f99 betrifft esbuild <=0.24.2, das über
 # drizzle-kit > @esbuild-kit hereinkommt. Auf eine gepatchte Fassung anheben.
 overrides:

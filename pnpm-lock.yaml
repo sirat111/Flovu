@@ -255,6 +255,10 @@ importers:
       zod:
         specifier: ^4.6.7
         version: 4.6.7
+    devDependencies:
+      '@fluvo/tool-onboard-sheet':
+        specifier: workspace:*
+        version: link:../../tools/onboard-sheet
 
   apps/backup:
     dependencies:
@@ -351,6 +355,15 @@ importers:
 
   packages/schemas:
     dependencies:
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
+  tools/onboard-sheet:
+    dependencies:
+      '@fluvo/schemas':
+        specifier: workspace:*
+        version: link:../../packages/schemas
       zod:
         specifier: ^4.6.7
         version: 4.6.7
