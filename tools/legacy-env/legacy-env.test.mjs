@@ -149,6 +149,7 @@ const ENTRIES = [
   'apps/api/demo/demo.ts',
   'apps/api/demo/demo-meldeweg.ts',
   'apps/api/demo/demo-angebote.ts',
+  'apps/api/demo/demo-onboarding-strecke.ts',
   'apps/api/demo/demo-voice.ts',
   'apps/api/demo/demo-voice-retell.ts',
   'apps/api/demo/demo-voice-agent.ts',
@@ -184,6 +185,10 @@ const NO_GUARD_NEEDED = new Set([
   'apps/api/ops/onboard-pack.ts',
   // Zählt nur die Namen einer Karte im Kunden-Ordner: keine Einstellung, keine Datenbank, keine Umgebungsdatei.
   'apps/api/ops/measure-menu-names.ts',
+  // Vorlage schreiben, füllen und in CSV umwandeln: nur Dateien im Kunden-Ordner, keine Einstellung, keine Datenbank.
+  'tools/onboard-sheet/src/template-cli.ts',
+  'tools/onboard-sheet/src/fill-cli.ts',
+  'tools/onboard-sheet/src/convert-cli.ts',
 ]);
 
 describe('every entry point', () => {

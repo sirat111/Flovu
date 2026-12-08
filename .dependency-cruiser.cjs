@@ -132,6 +132,14 @@ module.exports = {
       to: { path: '^packages/db/src/maintenance/' },
     },
     {
+      name: 'no-tools-in-runtime',
+      comment:
+        'Werkzeuge unter tools/ laufen nur auf dem Rechner des Betreibers und fehlen im Image. Laufzeitcode, Betreiber-Skripte und Pakete importieren sie nie; erlaubt bleiben Vorführung und Tests.',
+      severity: 'error',
+      from: { path: ['^apps/[^/]+/src/', '^apps/api/ops/', '^packages/'] },
+      to: { path: '^tools/' },
+    },
+    {
       name: 'no-circular',
       comment:
         'Keine zyklischen Abhängigkeiten zwischen Paketen/Modulen (ADR 0020: azyklisch core → db → schemas).',

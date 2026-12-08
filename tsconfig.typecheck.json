@@ -11,6 +11,7 @@
     "apps/**/*.ts",
     "packages/**/*.ts",
     "tools/osm-streets/**/*.ts",
+    "tools/onboard-sheet/**/*.ts",
     "tools/e2e/**/*.ts",
     "vitest.config.ts",
     "playwright.config.ts"

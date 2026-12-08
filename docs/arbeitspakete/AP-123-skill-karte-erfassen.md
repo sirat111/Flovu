@@ -1,14 +1,14 @@
 # AP-123 · Skill „Karte erfassen“ und Übergabe-Checkliste
 
-- **Status:** vorgeschlagen
-- **Angelegt:** 2026-11-11 · **Zuletzt geändert:** 2026-11-11
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-11 · **Zuletzt geändert:** 2026-12-08
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (vor dem Pilot)
-- **Entsteht Code?** nein
+- **Entsteht Code?** nein — das Füll-Werkzeug `onboard:fill`, das der Skill braucht, gehört zum Code von AP-122
 - **Phase:** —
 - **Rang:** 2.285 — Nutzen: jeder Kunde wird gleich erfasst und gleich übergeben, unabhängig davon, wer es macht
 - **Epic:** AP-118
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-08 · **Fertig am:** 2026-12-08
 
 ## Ziel
 
@@ -26,9 +26,9 @@ Ein Skill im Operating System beschreibt den festen Ablauf, wie er für den Pilo
 
 ## Abnahmekriterien
 
-- [ ] Skill unter `.claude/skills/` mit Ablauf, Prüfliste und Grenzen (welche Quellen, wohin die Dateien kommen).
-- [ ] Übergabe-Checkliste in `docs/` mit Bestätigungsvorlage für den Kunden (Preise, Allergene).
-- [ ] Gegenlesen durch `compliance-guard`.
+- [x] Skill unter `.claude/skills/` mit Ablauf, Prüfliste und Grenzen (welche Quellen, wohin die Dateien kommen) — `.claude/skills/karte-erfassen/`.
+- [x] Übergabe-Checkliste in `docs/` mit Bestätigungsvorlage für den Kunden (Preise, Allergene) — `docs/onboarding-checkliste.md`.
+- [x] Gegenlesen durch `compliance-guard` — Befunde eingearbeitet (Quellen, Kurzname des Kunden-Ordners, Einladungs-Link nie in einer Agenten-Sitzung, Steuersatz durch die Steuerberatung, Zusatzstoffe getrennt); offen als Rechtsfragen Q17 und Q100.
 
 ## Team
 
@@ -46,8 +46,9 @@ Ein Skill im Operating System beschreibt den festen Ablauf, wie er für den Pilo
 
 ## Braucht von Sirat
 
-- Freigabe (angefragt 2026-11-11).
+- ~~Freigabe~~ — Abkürzung: Sirat hat am 2026-12-08 angesagt, AP-118 „ohne meine Freigaben“ fertigzustellen: kein Plan zur Freigabe vorgelegt, Phasen 2–5 laufen trotzdem vollständig.
+- Bestätigung der Onboarding-Reihenfolge (Q21), Prüfung der Bestätigungsvorlage durch den Anwalt (Q17).
 
 ## Ergebnis
 
-—
+Skill `.claude/skills/karte-erfassen/` und Checkliste `docs/onboarding-checkliste.md` mit Bestätigungsvorlage; Probe an einem erfundenen Grill (Erfassen → Vorlage → Umwandeln → Probelauf ohne Fehler). Offen: Q21 (Reihenfolge), Q17 (Bestätigungsvorlage, Anwalt), Q100 (Erfassen über den KI-Anbieter, Anwalt).

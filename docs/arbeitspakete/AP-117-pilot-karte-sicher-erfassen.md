@@ -1,14 +1,14 @@
 # AP-117 · Pilot-Karte sicher erfassen
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-11-11 · **Zuletzt geändert:** 2026-11-11
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-11 · **Zuletzt geändert:** 2026-12-08
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (vor dem Pilot)
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-11
-- **Phase:** Vorführen und Sichern
+- **Phase:** Sichern
 - **Rang:** 2.27 — Notwendigkeit: ohne eigene Datenbank und ohne Weg zum echten Restaurant geht jede eingetippte Karte bei der nächsten Prüfung verloren
 - **Epic:** —
-- **In Arbeit seit:** 2026-11-11 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-11 · **Fertig am:** 2026-12-08
 
 ## Ziel
 
@@ -74,7 +74,7 @@ Bewusst offen: Q30 (keine Status-Spalte), E-Mail des Inhabers wird nicht gespeic
 - [x] 3 · Bauen — Scheibe A (Lösch-Schutz, Wächter, Pilot-Container, Sichern/Zurückspielen) und B (`pnpm tenant:create`) grün; Hook-Sperre für `drop database` nicht umgangen
 - [x] 4 · Prüfen — `code-reviewer`, `tenant-isolation-guard`, `security-reviewer`, `database-reviewer` ohne Vorwissen, je Scheibe zwei bis drei Runden; Blocker: keine mehr
 - [x] 5 · Verifizieren — `/verify` (Sicherheit, Datenschutz, Mandantentrennung) fand drei Datenverlust-Wege → Phase 3, behoben; dazu `tenant.created` und Hook-Sperre (Sirat 2026-11-11), Nachprüfung ohne Blocker. `pnpm check` grün (Unit 7608, DB 2996), `pnpm audit --prod` ohne Befund, keine Geheimnisse, kein Pilot-Name im Diff; Abdeckung nur Unit-Projekt (Q34)
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat am 2026-12-08 bestätigt, dass das Paket fertig ist
 
 ## Braucht von Sirat
 
@@ -86,7 +86,7 @@ Bewusst offen: Q30 (keine Status-Spalte), E-Mail des Inhabers wird nicht gespeic
 
 ## Ergebnis
 
-Vorläufig, bis zur Vorführung. Entstanden: Lösch-Schutz und Wächter (`tools/db-guard`), Sichern und Prüf-Rückspielen (`tools/pilot-db`), `pnpm tenant:create` mit Ereignis `tenant.created`, Hook-Sperre für Agenten (`.claude/hooks`), Anleitung `docs/entwicklung.md` §9, Nachtrag ADR 0026, Q87 und Ergänzungen in Q10/Q45.
+Fertig, von Sirat bestätigt am 2026-12-08. Entstanden: Lösch-Schutz und Wächter (`tools/db-guard`), Sichern und Prüf-Rückspielen (`tools/pilot-db`), `pnpm tenant:create` mit Ereignis `tenant.created`, Hook-Sperre für Agenten (`.claude/hooks`), Anleitung `docs/entwicklung.md` §9, Nachtrag ADR 0026, Q87 und Ergänzungen in Q10/Q45.
 
 Offene Reste:
 - Der echte `DROP DATABASE` der Prüf-Kopie lief nur mit Ersatz-Docker (Hook-Sperre); er läuft erstmals in der Vorführung.

@@ -172,6 +172,7 @@ Farblogik: **blau** plant · **grün** testet · **gelb** prüft Code · **rot**
 | `fluvo-fiscal` | TSE, DSFinV-K, Kassensturz |
 | `fluvo-compliance` | Personendaten, Logging, Löschung, Website-Pflichten |
 | `new-module` | ein Modul wird erstmals angelegt |
+| `karte-erfassen` | Sirat gibt Karte, Flyer oder Website eines neuen Kunden: Erfassungsvorlage füllen, Lücken gelb, Unmögliches rot, Fragen sammeln; danach `docs/onboarding-checkliste.md` |
 | `fluvo-design-system` | jede Oberfläche: Design-System „Fokus“ (Tokens hell/dunkel, Bausteine, Markenregeln, Prüfung) — ADR 0032 |
 | `fluvo-accessibility` | Barrierefreiheit als Bauvorgabe: Kontrast, Fokus, Labels, axe-Tests; vor Review und Website-Release |
 | `konzept-anwendungsfall` | fachliche/technische Anwendungsfälle und Testszenarien (K1, K7) |
