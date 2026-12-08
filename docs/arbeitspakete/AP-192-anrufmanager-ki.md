@@ -1,14 +1,14 @@
 # AP-192 · Anrufmanager KI: Telefonbestellung durch die KI (Epic)
 
-- **Status:** vorgeschlagen
-- **Angelegt:** 2026-12-01 · **Zuletzt geändert:** 2026-12-04
+- **Status:** in Arbeit (Epic, belegt keinen WIP-Platz)
+- **Angelegt:** 2026-12-01 · **Zuletzt geändert:** 2026-12-08
 - **Herkunft:** Auftrag Sirat (2026-12-01: „mit dem KI-Modul weitermachen“), Zuschnitt Jarvis
 - **Roadmap-Schritt:** 2 (Durchstich-Spur: Voice-Adapter, K4 im Bau) und 4 (zehn Testanrufe)
-- **Entsteht Code?** ja — Ansage steht aus (je Scheibe nach Planfreigabe)
+- **Entsteht Code?** ja — je Scheibe nach Planfreigabe; angesagt für V1 und V2 am 2026-12-01, V3 am 2026-12-04
 - **Phase:** —
 - **Rang:** 2.995 — Notwendigkeit: zweiter Pilot-Schritt (Sirat 2026-11-13) und das Produktversprechen; erster Schritt Tablet plus Bon läuft (AP-159)
 - **Epic:** eigenes Epic, belegt keinen WIP-Platz; jede Scheibe wird bei Freigabe ein eigenes AP
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-01 · **Fertig am:** —
 
 ## Ziel
 
@@ -32,6 +32,7 @@ Reihenfolge nach Abhängigkeit, übernommen aus der Übergabe des Retell-Studios
 |---|---|---|---|
 | V1 | Als KI will ich Artikel, Preise, Adresse, Liefergebiet, Öffnungszeit und Stammkunden über feste Regeln im Code abfragen, damit ich nie selbst einen Preis oder eine Zone erfinde. | [AP-193](AP-193-voice-pruef-funktionen.md) — **fertig (geprüft) 2026-12-01**, Vorführung von Sirat bestätigt am 2026-12-01 | — |
 | V2 | Als Betreiber will ich, dass Retell-Ereignisse und Funktionsaufrufe nur mit gültiger Signatur, dem richtigen Restaurant zugeordnet und ohne Doppelzählung ankommen, damit niemand fremde Anrufe einspielen kann. | [AP-196](AP-196-voice-retell-eingang.md) — **fertig (geprüft) 2026-12-02**, Vorführung von Sirat bestätigt am 2026-12-02 | V1; ADR 0067 |
+| V2b | Als Betreiber will ich einen Retell-Agenten per Befehl von einem Restaurant lösen, damit ein falsch zugeordneter Agent sofort keine Anrufe mehr dorthin bringt. | [AP-197](AP-197-voice-agent-widerrufen.md) — **fertig (geprüft) 2026-12-02** | V2 |
 | V3a | Als Inhaber will ich, dass die KI meine aktuelle Speisekarte kennt, ohne dass ich sie zweimal pflege, damit sie keine gestrichenen Artikel anbietet. | [AP-202](AP-202-voice-agent-aus-speisekarte.md) — **fertig (geprüft) 2026-12-04**, Vorführung von Sirat bestätigt am 2026-12-04 | V2; Q5 (Messung mit der echten Karte) |
 | V3b | Als Inhaber will ich, dass eine Änderung an meiner Speisekarte ohne mein Zutun bei der Telefon-KI ankommt, damit sie keine gestrichenen Artikel anbietet. | [AP-203](AP-203-voice-agent-abgleich.md) | V3a; zweiter Retell-Schlüssel |
 | V4 | Als Anrufer will ich meine Bestellung erst nach einer Zusammenfassung bestätigen, und als Annahme-Kraft will ich sie sofort sehen, damit nichts ohne mein Ja und nichts unbemerkt angelegt wird. | — | V3b; AP-067 (Live-Meldung); Q85, Q93 |
@@ -85,6 +86,11 @@ Erst mit der jeweiligen Scheibe anlegen (`architect`). Nummern: die nächste fre
 - Ansage „Code“ je Scheibe, nach Planfreigabe (angefragt 2026-12-01)
 - Ein Retell-Konto für die Tests (Sandbox, keine echten Kundendaten) — wohl vorhanden aus dem Experiment, bitte bestätigen
 - Entscheidungen aus [AP-194](AP-194-voice-entscheidungen.md), spätestens vor V4/V5
+- Offen aus V1 ([AP-193](AP-193-voice-pruef-funktionen.md), Ergebnis), noch keiner Scheibe zugeordnet:
+  - Prompt-Regel: Die KI beantwortet Rückfragen mit der Kennung, `retry_call` ist begrenzt — in V3b oder V4 aufnehmen.
+  - Antwortzeit der Prüf-Funktionen mit der echten Karte messen (bisher 2–38 ms mit kleiner Karte; Q5).
+  - Gemerkte Adresse trotz möglicherweise gefälschter Anrufernummer vorlesen: Studio E25 (Straße ohne Hausnummer) ist entschieden, die Bestätigung durch den Anwalt steht aus.
+  - Ortsteil fällt bei geteilter PLZ heraus: sofort an einen Menschen übergeben (heute) oder nachfragen? Entscheidung Sirat.
 
 ## Ergebnis
 
