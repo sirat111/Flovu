@@ -299,6 +299,27 @@ describe('an unclear outcome', () => {
     );
     expect(page.onLeave).not.toHaveBeenCalled();
   });
+
+  it('the back gesture on the discard question returns the focus to „Erneut versuchen“, like „Weiter ändern“', async () => {
+    const page = renderPage({ answers: [UNCLEAR] });
+    const view = await opened();
+    await changeOnce(view);
+    fireEvent.click(saveButton(view));
+    await within(view).findByRole('button', { name: 'Erneut versuchen' });
+    fireEvent.click(within(view).getByRole('button', { name: 'Eingabe verwerfen' }));
+    await discardSheet();
+
+    act(() => window.history.back());
+    await historySettled();
+
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Änderung verwerfen?' })).toBeNull(),
+    );
+    await waitFor(() =>
+      expect(focused()).toBe(within(view).getByRole('button', { name: 'Erneut versuchen' })),
+    );
+    expect(page.onLeave).not.toHaveBeenCalled();
+  });
 });
 
 describe('another device saved in between', () => {
@@ -461,6 +482,23 @@ describe('leaving', () => {
     ).toBeTruthy();
     fireEvent.click(within(sheet).getByRole('button', { name: 'Weiter ändern' }));
 
+    await waitFor(() => expect(focused()).toBe(saveButton(view)));
+    expect(page.onLeave).not.toHaveBeenCalled();
+  });
+
+  it('the back gesture on the discard question returns the focus to the save button, like „Weiter ändern“', async () => {
+    const page = renderPage();
+    const view = await opened();
+    await changeOnce(view);
+    fireEvent.click(within(view).getByRole('button', { name: 'Abbrechen' }));
+    await discardSheet();
+
+    act(() => window.history.back());
+    await historySettled();
+
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Änderung verwerfen?' })).toBeNull(),
+    );
     await waitFor(() => expect(focused()).toBe(saveButton(view)));
     expect(page.onLeave).not.toHaveBeenCalled();
   });

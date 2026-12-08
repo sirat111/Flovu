@@ -788,10 +788,12 @@ function AmendEditor({
   });
   const { noticeOpen } = savedNotice;
 
-  const closeSheetByBack = () => {
-    if (sheetGroup !== null) positionSheet.onDone();
-    else setSheet(null);
+  // „Weiter ändern“, Escape und die Zurück-Geste schließen die Rückfrage gleich: Der Fokus geht dorthin, wo es weitergeht.
+  const keepEditing = () => {
+    setSheet(null);
+    pendingFocusRef.current = locked ? 'retry' : 'save';
   };
+  const closeSheetByBack = () => (sheetGroup !== null ? positionSheet.onDone() : keepEditing());
   useEditorNavigation({
     sheetOpen,
     noticeOpen,
@@ -1176,10 +1178,7 @@ function AmendEditor({
             onLeave();
             if (discardToChoiceRef.current) onShowAreaChoice();
           }}
-          onBack={() => {
-            setSheet(null);
-            pendingFocusRef.current = locked ? 'retry' : 'save';
-          }}
+          onBack={keepEditing}
         >
           <p className="sheet__hint">
             {submission.kind === 'locked'

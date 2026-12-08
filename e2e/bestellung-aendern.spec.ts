@@ -583,6 +583,23 @@ test.describe('Annahme · Bestellung ändern', () => {
     expect((await detailOf(page, order.id)).current_revision).toBe(1);
   });
 
+  test('Zurück-Geste auf der Rückfrage: Sie schließt, der Fokus steht wie bei Escape auf „Änderung speichern“', async ({
+    page,
+  }) => {
+    await signIn(page, seed);
+    const order = await createOrder(page, 'delivery');
+    const view = await openAmend(page, order);
+    await view.getByRole('button', { name: 'Eins mehr' }).click();
+    await view.getByRole('button', { name: 'Abbrechen' }).click();
+    await expect(page.getByRole('dialog', { name: 'Änderung verwerfen?' })).toBeVisible();
+
+    await page.goBack();
+
+    await expect(page.getByRole('dialog', { name: 'Änderung verwerfen?' })).toHaveCount(0);
+    await expect(save(view)).toBeFocused();
+    expect((await detailOf(page, order.id)).current_revision).toBe(1);
+  });
+
   for (const colorScheme of ['light', 'dark'] as const) {
     test(`axe ohne Verstöße: Karte, Adresse, Bestätigung, Notiz (${colorScheme})`, async ({
       page,
