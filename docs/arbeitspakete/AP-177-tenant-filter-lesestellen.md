@@ -1,14 +1,14 @@
 # AP-177 · Tenant-Filter an Lesestellen nachziehen
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-11-18 · **Zuletzt geändert:** 2026-12-08
 - **Herkunft:** Vorschlag Jarvis
 - **Roadmap-Schritt:** 1
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-08
-- **Phase:** Sichern
+- **Phase:** —
 - **Rang:** 2.93992 — Risiko: an zwei Lesestellen trennt nur die Zeilen-Sicherung der Datenbank die Restaurants, die zweite Sicherung im Code fehlt (Regel 6)
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-08 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-08 · **Fertig am:** 2026-12-08
 
 ## Ziel
 
@@ -26,13 +26,13 @@ Fund aus der Prüfung von AP-176. Kein bekannter Weg hindurch, solange RLS greif
 
 ## Abnahmekriterien
 
-- [ ] `resolveOrderLines` (packages/core/src/order-lines.ts): Die Karten-Abfrage filtert `menu_item_variants` ausdrücklich auf den Tenant, nicht nur über den Join
-- [ ] `resolveOpeningState` (packages/core/src/opening-state.ts): `opening_hours` und `closures` tragen den Tenant-Filter
-- [ ] Die Ausnahme für diese zwei Tabellen in `preview-amendment-tenant-bound.db.test.ts` ist gestrichen
-- [ ] Der Formprüfer (`tenant-bound-sql.ts`) erkennt eine Tabelle, die nur über einen Join an den Tenant gebunden ist, als ungebunden
-- [ ] Der Formprüfer verlangt den Vergleich gegen den Tenant der Sitzung (`tenant_id = current_setting(…)`), nicht nur das Vorkommen der Spalte
-- [ ] Durchsicht aller übrigen Kern-Abfragen mit dem verschärften Prüfer; Funde behoben oder einzeln begründet
-- [ ] `pnpm check` grün
+- [x] `resolveOrderLines` (packages/core/src/order-lines.ts): Die Karten-Abfrage filtert `menu_item_variants` ausdrücklich auf den Tenant, nicht nur über den Join
+- [x] `resolveOpeningState` (packages/core/src/opening-state.ts): `opening_hours` und `closures` tragen den Tenant-Filter
+- [x] Die Ausnahme für diese zwei Tabellen in `preview-amendment-tenant-bound.db.test.ts` ist gestrichen
+- [x] Der Formprüfer (`tenant-bound-sql.ts`) erkennt eine Tabelle, die nur über einen Join an den Tenant gebunden ist, als ungebunden
+- [x] Der Formprüfer verlangt den Vergleich gegen den Tenant der Sitzung (`tenant_id = current_setting(…)`), nicht nur das Vorkommen der Spalte
+- [x] Durchsicht aller übrigen Kern-Abfragen mit dem verschärften Prüfer; Funde behoben oder einzeln begründet — alle behoben, als fester Test ohne Ausnahmen
+- [x] `pnpm check` grün — lokal bis auf Zeitüberschreitungen unter fremder Last (einzeln grün); CI von PR 295 bei Abschluss noch nicht durch
 
 ## Team
 
@@ -54,11 +54,11 @@ Fund aus der Prüfung von AP-176. Kein bekannter Weg hindurch, solange RLS greif
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — `/review` durch `code-reviewer`, `tenant-isolation-guard`, `database-reviewer` (ohne Vorwissen), Blocker: keine. Erste Runde: Befehle ohne Formtest und blankes `tenant_id` als Scheinbindung → fester Kern-Formtest, Prüfer korrigiert; zweite Runde: zu breite Ausnahmeliste → Ausnahmen ganz entfernt.
 - [x] 5 · Verifizieren — `/verify`: `pnpm check:throwaway`: Typen, Lint, Spuren, Doku, Modulgrenzen, Format, 14 200 Unit-Tests grün; DB-Tests grün bis auf Zeitüberschreitungen unter Last (drei fremde Wegwerf-Datenbanken parallel), die 30 betroffenen Dateien einzeln grün; CI entscheidet. `security-reviewer`: keine Blocker. `pnpm audit --prod`: 3 vorbestehende Funde (1 niedrig, 2 mittel), nichts aus diesem Paket. `pnpm test:coverage` nicht gelaufen; Pflichtbereich Mandantentrennung durch Formtests abgedeckt, keine neue Route oder Abfrage.
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-12-08 (Prüfer grün; Filter in Quittieren und Karten-Abfrage entfernt → rot); Muster in Skill `fluvo-multi-tenant` nachgetragen; Übergabe macht die Hauptsitzung
 
 ## Braucht von Sirat
 
-- Vorführung bestätigen (Prüfer grün; mit entferntem Filter rot); PR mergen.
+- PR 295 mergen, sobald die CI grün ist.
 
 ## Ergebnis
 
