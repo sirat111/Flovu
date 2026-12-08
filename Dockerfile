@@ -40,6 +40,7 @@ COPY packages/schemas/package.json packages/schemas/
 COPY packages/modules/printing/package.json packages/modules/printing/
 COPY packages/modules/voice/package.json packages/modules/voice/
 COPY tools/osm-streets/package.json tools/osm-streets/
+COPY tools/onboard-sheet/package.json tools/onboard-sheet/
 
 # --- alle Abhängigkeiten (nur für den Bau der Tablet-App) -------------------------------------------
 FROM manifests AS deps

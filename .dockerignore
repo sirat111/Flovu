@@ -11,6 +11,7 @@
 !packages/*/package.json
 !packages/modules/*/package.json
 !tools/osm-streets/package.json
+!tools/onboard-sheet/package.json
 
 # Server: TypeScript-Quellen, Lader, Betreiber-Skripte (nur für ops, flach im Ordner).
 !apps/api/src/**/*.ts

@@ -60,9 +60,9 @@ Gestrichelt heißt geplant oder noch nicht angeschlossen.
 - *Wofür:* Der einzige Weg zu den Daten: prüft jede Anfrage, nimmt Restaurant und Rolle aus der Sitzung, reicht an den Kern weiter.
 - *Was drin ist:* Start (`pnpm serve`) mit **Startprüfung**, eigenes HTTPS oder `proxy` hinter dem Türsteher, Sicherheits-Header, **Drosseln**, Verteiler und **Takte** der Module (`timer-loop.ts`).
 - *Routen:* Bestellungen samt Ausfall-Lesestand; Einrichtungs-Link einlösen; Kundensuche zur Übernahme; hinter der **Inhaber-Sperre** Pflege, Tageszahlen und Löschfristen. `cloudprnt.ts` ist der **Abhol-Weg** des Druckers; dazu **Nachdruck**-Wunsch und Tablet-Fehler für den Meldeweg.
-- *Telefon-Eingang* (`routes/voice-retell*.ts`): je eine Tür für **Anruf-Ereignisse** und **Funktionsaufrufe** von Retell, nur für Absender der **Erlaubnisliste** mit gültiger **Signatur**; der **Agent** bestimmt das Restaurant. Antwort kommt immer, nach einer **Frist** notfalls „ich verbinde Sie". Ohne Retell-Schlüssel und Absenderliste ist der Eingang zu.
-- *Meldeweg* (`error-report/`, [ADR 0060](decisions/0060-fehler-meldeweg-ohne-sentry.md)): Fehler von Server und Tablet laufen an einen **Meldepunkt**; hinaus gehen nur feste Kennungen, gebündelt an einen **Wächter**.
-- *Betreiber-Befehle* (`ops/`): Restaurant aus CSV einrichten (`onboard`), Drucker registrieren, Zustellungen neu anstoßen, Löschregister nachspielen (`register:apply`), Telefon-KI verwalten (`voice:register-agent`, `voice:revoke-agent`, `voice:sync-agent [--create]`, `voice:publish-agent`, `voice:measure-menu`), Straßenliste und Migrationen einspielen.
+- *Telefon-Eingang* (`routes/voice-retell*.ts`): je eine Tür für **Anruf-Ereignisse** und **Funktionsaufrufe** von Retell, nur für Absender der **Erlaubnisliste** mit gültiger **Signatur**; der **Agent** bestimmt das Restaurant. Es kommt immer eine Antwort, nach einer **Frist** notfalls „ich verbinde Sie". Ohne Retell-Schlüssel und Absenderliste ist der Eingang zu.
+- *Meldeweg* (`error-report/`, [ADR 0060](decisions/0060-fehler-meldeweg-ohne-sentry.md)): Fehler von Server und Tablet laufen an einen **Meldepunkt**; hinaus gehen nur feste Kennungen, nie ein Fehlertext, gebündelt an einen **Wächter**.
+- *Betreiber-Befehle* (`ops/`): Restaurant aus CSV einrichten (`onboard`; Excel-Umwandler: `tools/onboard-sheet/`), Drucker registrieren, Zustellungen neu anstoßen, Löschregister nachspielen (`register:apply`), Telefon-KI verwalten (`voice:register-agent`, `voice:revoke-agent`, `voice:sync-agent [--create]`, `voice:publish-agent`, `voice:measure-menu`), Straßenliste und Migrationen einspielen.
 - *Regeln:* Regel 3 (eine Tür für alle Kanäle), Regel 6 (Restaurant nur aus der Sitzung), Regel 8 (keine Namen oder Adressen im Protokoll).
 
 ### `apps/web-staff` — Annahme und Inhaberbereich
@@ -126,7 +126,7 @@ Gestrichelt heißt geplant oder noch nicht angeschlossen.
 - **Das Paket (Image):** Das `Dockerfile` packt drei Fassungen — `app` (Server samt Tablet-App), `ops` (dazu Migrationen und Betreiber-Befehle), `backup`; Zugangsdaten erst beim Start. GitHub lädt sie nach jedem Merge in die **private Registry**.
 - **Der Türsteher** (`deploy/proxy/`, Traefik): einziger Eingang von außen; setzt **HSTS**, erzwingt HTTPS, bremst je Absender.
 - **Server und Ausliefern** (`deploy/server/`): `compose.yml` ist der Bauplan aller Container samt **Betreiber-Container** auf Abruf; nur der Türsteher öffnet Ports. `deploy.sh`/`rollback.sh` bringen eine Fassung hoch oder zurück (scheitert etwas, läuft die vorige weiter).
-- **Vorführung:** `pnpm demo` und Varianten (Meldeweg, Sicherung, Angebote, viermal Telefon); `pnpm serve:printer:throwaway` zeigt den Drucker ohne Gerät.
+- **Vorführung:** `pnpm demo` und Varianten (Meldeweg, Sicherung, Angebote, Onboarding, Telefon: `demo:voice:throwaway`, `demo:voice-retell:throwaway`, `demo:voice-agent:throwaway`, `demo:voice-agent-sync:throwaway`); `pnpm serve:printer:throwaway` zeigt den Drucker ohne Gerät.
 
 ---
 

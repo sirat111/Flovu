@@ -14,6 +14,7 @@ export const THROWAWAY_SCRIPTS = [
   'check',
   'demo:meldeweg',
   'demo:angebote',
+  'demo:onboarding',
   'demo:voice',
   'demo:voice-retell',
   'demo:voice-agent',

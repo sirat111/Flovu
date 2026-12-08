@@ -28,6 +28,8 @@ export default defineConfig(
       'tools/*',
       // Das OSM-Werkzeug ist echter TypeScript-Code und laeuft durch dieselben Regeln.
       '!tools/osm-streets/',
+      // Ebenso die Erfassungsvorlage fuer `pnpm onboard`.
+      '!tools/onboard-sheet/',
       '.claude/**',
       'docs/**',
       'packages/db/migrations/meta/**',

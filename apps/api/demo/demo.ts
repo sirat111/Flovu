@@ -31,6 +31,7 @@ import { demoManualTotal } from './demo-manual-total.js';
 import { demoOrdering } from './demo-ordering.js';
 import { demoMenu } from './demo-menu.js';
 import { demoOffers } from './demo-offers.js';
+import { demoOnboarding } from './demo-onboarding.js';
 import { demoVoiceChecks } from './demo-voice-checks.js';
 import { demoVoiceRetell } from './demo-voice-retell-section.js';
 import { demoVoiceAgent } from './demo-voice-agent-section.js';
@@ -1566,6 +1567,7 @@ async function main(): Promise<void> {
     await demoVoiceRetell(migrator, { print, heading, check, expectStatus });
     await demoVoiceAgent(migrator, { print, heading, check, expectStatus });
     await demoVoiceAgentSync(migrator, { print, heading, check, expectStatus });
+    await demoOnboarding(migrator, { print, heading, check, expectStatus });
 
     print(`\n${'='.repeat(78)}\nAlle Schritte wie erwartet.`);
   } finally {

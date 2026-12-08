@@ -3,6 +3,7 @@ docs/
 .claude/
 tools/*
 !tools/osm-streets/
+!tools/onboard-sheet/
 CLAUDE.md
 README.md
 

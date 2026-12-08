@@ -1,10 +1,10 @@
 # AP-188 · Prüfkette verlässlich: Tests, die unter Last kippen
 
 - **Status:** in Arbeit
-- **Angelegt:** 2026-11-27 · **Zuletzt geändert:** 2026-11-27
+- **Angelegt:** 2026-11-27 · **Zuletzt geändert:** 2026-12-08
 - **Herkunft:** Auftrag Sirat („Erst Tests reparieren“, Befund aus AP-187)
 - **Roadmap-Schritt:** 3
-- **Entsteht Code?** ja — von Sirat angesagt am 2026-11-27 (nur Testcode und Test-Einstellungen, kein Produktcode)
+- **Entsteht Code?** ja — von Sirat angesagt am 2026-11-27 (nur Testcode und Test-Einstellungen, kein Produktcode); ab 2026-12-08 auch Produktcode für den Fokus nach der Zurück-Geste (Auftrag Sirat)
 - **Phase:** Sichern
 - **Rang:** 2.954 — Notwendigkeit: ohne grüne Prüfkette lässt sich lokal kein Paket verifizieren; hält AP-187 auf
 - **Epic:** —
@@ -74,3 +74,5 @@ Vorläufig. Offene Reste (Stand 2026-11-27):
 - Laufen zwei Prüfketten gleichzeitig auf einem Rechner, bremsen sie sich gegenseitig
 - `apps/api/test/menu-search-throttle.db.test.ts` hat dasselbe Muster wie die Straßensuche, war aber nie rot und ist unverändert
 - Der Packer lädt beim Start die ganze Datenbank-Schicht (`ops-process`), obwohl er keine Datenbank braucht; Produktcode, hier nicht geändert
+
+Nachtrag 2026-12-08 (Auftrag Sirat „behebe das Problem“, Produktcode): `e2e/zurueck-blaetter.spec.ts:226` (und `:200`) kippten in der CI. Ursache: Die Zurück-Geste meldete das Fokusziel an, während noch Effekte eines älteren Zeichnens mit offenem Blatt ausstanden; der Dispatcher setzte den Fokus auf das noch inerte Element und verbrauchte das Ziel. Behoben in `useFocusDispatcher` und ebenso in `useAmendFocus` („Bestellung ändern“, gleiches Muster): Ein Ziel unter `[inert]` bleibt angemeldet, bis der Bereich frei ist. Lokal mit 6-fach gedrosselter CPU vorher 2 von 40 rot, danach 0 von 60 (dazu 0 von 40 bei 12-fach). Offen, nicht Teil davon: Auf „Bestellung ändern“ setzt die Zurück-Geste bei „Änderung verwerfen?“ gar kein Fokusziel (`AmendPage.tsx` `closeSheetByBack`).
