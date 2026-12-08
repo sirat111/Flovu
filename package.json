@@ -46,6 +46,7 @@
     "demo:voice-retell:throwaway": "node tools/throwaway-db/cli.mjs demo:voice-retell",
     "demo:voice-agent": "node --import ./apps/api/demo/enable-ts.mjs apps/api/demo/demo-voice-agent.ts",
     "demo:voice-agent:throwaway": "node tools/throwaway-db/cli.mjs demo:voice-agent",
+    "demo:bon-probe": "node --import ./apps/api/demo/enable-ts.mjs apps/api/demo/demo-bon-probe.ts",
     "seed": "node --env-file-if-exists=.env --import ./apps/api/demo/enable-ts.mjs apps/api/seed/seed.ts",
     "seed:closed": "node --env-file-if-exists=.env --import ./apps/api/demo/enable-ts.mjs apps/api/seed/seed.ts --closed",
     "tenant:create": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/ops/create-tenant.ts",

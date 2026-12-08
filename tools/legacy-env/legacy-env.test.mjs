@@ -150,6 +150,7 @@ const ENTRIES = [
   'apps/api/demo/demo-voice.ts',
   'apps/api/demo/demo-voice-retell.ts',
   'apps/api/demo/demo-voice-agent.ts',
+  'apps/api/demo/demo-bon-probe.ts',
   'apps/api/seed/seed.ts',
   'packages/db/drizzle.config.ts',
   'apps/web-staff/vite.config.ts',
