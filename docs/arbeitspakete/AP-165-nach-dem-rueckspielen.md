@@ -1,7 +1,7 @@
 # AP-165 · Schritte nach einem Rückspielen: Lücke festhalten, Nummern springen
 
-- **Status:** vorgeschlagen
-- **Angelegt:** 2026-11-16 · **Zuletzt geändert:** 2026-11-16
+- **Status:** verworfen
+- **Angelegt:** 2026-11-16 · **Zuletzt geändert:** 2026-12-08
 - **Herkunft:** Vorschlag Jarvis (aus ADR 0062, Abschnitt A und D7)
 - **Roadmap-Schritt:** 3 (vor dem Pilot)
 - **Entsteht Code?** ja — Ansage steht aus
@@ -61,4 +61,4 @@ Noch nicht geplant.
 
 ## Ergebnis
 
-—
+Verworfen von Sirat am 2026-12-08 („nicht nötig“), abweichend von ADR 0062 D7. Es bleibt die Regel aus [betrieb-live-tag.md](../betrieb-live-tag.md), Abschnitt 10: nach einem Rückspielen flovu nicht starten, sondern erst klären. Q69 und Q87 bleiben offen.
