@@ -1,5 +1,6 @@
 import { sql, type Tx } from '@fluvo/db';
 import { normalizeSearchText, type MenuItemSuggestion } from '@fluvo/schemas';
+import { TENANT } from './sql-helpers.js';
 
 // Treffer ohne Verfuegbarkeit: die steht auf der Karte, `searchOrderingMenu` fuegt sie hinzu.
 type ItemMatch = Omit<MenuItemSuggestion, 'available'>;
@@ -53,7 +54,7 @@ export async function findMenuItemSuggestions(
     : DEFAULT_LIMIT;
 
   const res = await tx.execute<ItemRow>(
-    sql`select id, name, item_number from menu_items where archived_at is null`,
+    sql`select id, name, item_number from menu_items where tenant_id = ${TENANT} and archived_at is null`,
   );
 
   // Nummern-Treffer zuerst (Praefix der Nummer), dann Namens-Treffer am Wortanfang. Ein Artikel, der

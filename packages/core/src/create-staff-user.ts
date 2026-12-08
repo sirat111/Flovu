@@ -36,7 +36,7 @@ async function earlierCreation(tx: Tx, key: string, displayName: string): Promis
   if (row.type !== CREATED) return 'other';
   const { user_id: userId } = StaffCreatedPayloadSchema.parse(row.payload);
   const user = await tx.execute<{ display_name: string }>(
-    sql`select display_name from users where id = ${userId}`,
+    sql`select display_name from users where tenant_id = ${TENANT} and id = ${userId}`,
   );
   return user.rows[0]?.display_name === displayName ? { userId } : 'other';
 }

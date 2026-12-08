@@ -20,13 +20,10 @@ import {
 } from '@fluvo/db/testing';
 
 // Regel 6: Auch die Vorschau beim Aendern bindet jede gelesene Tenant-Tabelle im Text der Abfrage selbst an den
-// Tenant, nicht nur ueber RLS: die Bestellung samt Geschaeftstag (orders), die eingefrorenen Zeilen (order_items) und
-// die Tagespreis-Angebote (offers, offer_items). Die Form wird geprueft, weil RLS fremde Zeilen ohnehin ausblendet und
+// Tenant, nicht nur ueber RLS: die Bestellung samt Geschaeftstag (orders), die eingefrorenen Zeilen (order_items),
+// die Tagespreis-Angebote (offers, offer_items), die Karte (menu_item_variants und was daran haengt) und die
+// Oeffnungszeiten (opening_hours, closures). Die Form wird geprueft, weil RLS fremde Zeilen ohnehin ausblendet und
 // das Verhalten allein die fehlende Bindung nicht zeigt. Erfundene Testdaten.
-
-// Die Oeffnungszeiten liest die gemeinsame Vorschau der Annahme (`resolveOpeningState`), nicht die Aenderung; ihre
-// Abfragen sind heute nur ueber RLS gebunden. Das betrifft jede Vorschau und wird hier nicht mitgeprueft.
-const OPENING_TABLES: ReadonlySet<string> = new Set(['opening_hours', 'closures']);
 
 const deps = fixedDeps(TUESDAY_NOON_BERLIN);
 const STAFF = 'user:0a11ce00-0000-4000-8000-000000000178';
@@ -98,10 +95,17 @@ describe('previewAmendment binds every tenant table it reads, not only through R
     expect(result).toMatchObject({ ok: true });
     const bindings = statements.map((statement) => tenantBindingOf(statement, tenantTables));
     const read = bindings.flatMap((binding) => binding.reads.map((r) => r.table));
-    const unbound = bindings
-      .flatMap((binding) => binding.unbound.map((r) => r.table))
-      .filter((table) => !OPENING_TABLES.has(table));
-    expect(read).toEqual(expect.arrayContaining(['orders', 'order_items', 'offers']));
+    const unbound = bindings.flatMap((binding) => binding.unbound.map((r) => r.table));
+    expect(read).toEqual(
+      expect.arrayContaining([
+        'orders',
+        'order_items',
+        'offers',
+        'menu_item_variants',
+        'opening_hours',
+        'closures',
+      ]),
+    );
     expect(unbound).toEqual([]);
   });
 });

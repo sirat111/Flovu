@@ -187,7 +187,7 @@ export async function changeMenuItemDetails(
     category_id: string;
     archived_at: Date | null;
   }>(
-    sql`select name, item_number, category_id, archived_at from menu_items where id = ${data.item_id} for update`,
+    sql`select name, item_number, category_id, archived_at from menu_items where tenant_id = ${TENANT} and id = ${data.item_id} for update`,
   );
   const current = res.rows[0];
   if (current === undefined) return { ok: false, error: 'not_found' };
@@ -295,7 +295,7 @@ export async function changeMenuItemLegal(
   }
 
   const res = await tx.execute<{ tax_rate: unknown; allergens: unknown }>(
-    sql`select tax_rate, allergens from menu_items where id = ${data.item_id} for update`,
+    sql`select tax_rate, allergens from menu_items where tenant_id = ${TENANT} and id = ${data.item_id} for update`,
   );
   const row = res.rows[0];
   if (row === undefined) return { ok: false, error: 'not_found' };

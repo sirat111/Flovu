@@ -24,7 +24,7 @@ export async function recordCollection(
   const data = parsed.data;
 
   const orderRes = await tx.execute<{ status: string; order_type: string }>(
-    sql`select status, order_type from orders where id = ${data.order_id} for update`,
+    sql`select status, order_type from orders where tenant_id = ${TENANT} and id = ${data.order_id} for update`,
   );
   const orderRow = orderRes.rows[0];
   if (orderRow === undefined) return { ok: false, error: 'not_found' };
@@ -37,7 +37,7 @@ export async function recordCollection(
   // Sperr-Reihenfolge, deadlockfrei: hier erst die Bestellzeile, dann die Schichtzeile; `settleShift`
   // sperrt nur die Schichtzeile. Kein Pfad sperrt Schicht vor Bestellung.
   const shiftRes = await tx.execute<{ user_id: string }>(
-    sql`select user_id from staff_shifts where id = ${data.shift_id} and status = 'open' for update`,
+    sql`select user_id from staff_shifts where tenant_id = ${TENANT} and id = ${data.shift_id} and status = 'open' for update`,
   );
   const shift = shiftRes.rows[0];
   if (shift === undefined) return { ok: false, error: 'no_active_shift' };
