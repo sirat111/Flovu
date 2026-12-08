@@ -12,7 +12,7 @@ $dc = 'docker compose -f /srv/flovu/app/deploy/server/compose.yml --env-file /sr
 
 | Nachricht | Von | Bedeutet |
 |---|---|---|
-| „`app.flovu.de` is down“ | updown.io | Tablet und Drucker erreichen fluvo nicht → **Fall A** |
+| „`app.flovu.de` is down“ | updown.io | Tablet und Drucker erreichen flovu nicht → **Fall A** |
 | Zertifikat läuft bald ab | updown.io | Noch kein Ausfall, die Erneuerung hakt → **Fall G** |
 | `sicherung-…` „down“ | Healthchecks.io | Sicherung gescheitert oder ausgeblieben → **Fall B** |
 | `fehler-…` „down“ | Healthchecks.io | Die App meldet einen Fehler → **Fall C** |
@@ -21,16 +21,16 @@ $dc = 'docker compose -f /srv/flovu/app/deploy/server/compose.yml --env-file /sr
 
 Healthchecks.io meldet nur den Wechsel auf „down“. Nach dem Lesen die Prüfung wieder scharf stellen: Ping-Adresse **ohne** `/fail` einmal im Browser öffnen. Sonst bleibt der nächste Fehler still.
 
-## Fall A · fluvo ist nicht erreichbar
+## Fall A · flovu ist nicht erreichbar
 
 **Das Restaurant (sofort, ohne auf dich zu warten):**
 1. Bestellungen auf Papier aufnehmen, die Küche bekommt einen handgeschriebenen Zettel.
 2. Nichts später ins System nachtragen, auch kein Bargeld (ADR 0013).
-3. Bons, die fehlen, druckt fluvo nach, sobald es wieder läuft. Kein Bon gilt still als gedruckt.
+3. Bons, die fehlen, druckt flovu nach, sobald es wieder läuft. Kein Bon gilt still als gedruckt.
 
 **Du (in den ersten 10 Minuten):**
 1. Restaurant anrufen: „Wir wissen es, bitte auf Papier.“
-2. Prüfen, ob es an uns liegt: `curl.exe https://app.flovu.de/api/health` — kommt `{"ok":true}`, liegt es am Internet im Restaurant, nicht an fluvo.
+2. Prüfen, ob es an uns liegt: `curl.exe https://app.flovu.de/api/health` — kommt `{"ok":true}`, liegt es am Internet im Restaurant, nicht an flovu.
 3. Server erreichbar? `ssh flovu-prod "docker ps --format '{{.Names}} {{.Status}}'"` — alle Dienste müssen `healthy` sein.
 4. **War in der letzten Stunde ein Update?** Dann zurück auf die vorige Fassung: `ssh flovu-prod "FLOVU_DEPLOY_STATE_DIR=/srv/flovu/state FLOVU_DEPLOY_ENV_FILE=/srv/flovu/server.env /srv/flovu/app/deploy/server/rollback.sh"`. Die Datenbank geht dabei nicht zurück.
 5. Sonst die App neu starten: `ssh flovu-prod "$dc restart app"` (bei Bedarf ebenso `proxy` oder `db`). Hilft das nicht: `ssh flovu-prod "sudo reboot"`, nach zwei Minuten Schritt 2 wiederholen.
@@ -38,7 +38,7 @@ Healthchecks.io meldet nur den Wechsel auf „down“. Nach dem Lesen die Prüfu
 
 **Nach 30 Minuten noch nicht zurück:** Restaurant Bescheid geben, dass der Abend auf Papier läuft. Ist der Server verloren, kommt ein neuer Server aus der letzten Sicherung. Wie, steht Schritt für Schritt in [betrieb-ernstfall.md](betrieb-ernstfall.md). Jarvis hilft nur mit dem Ablauf: Den Rückspiel-Befehl und den Schlüssel zum Öffnen gibst du selbst ein. Schlüssel, Daten und Protokollzeilen mit Kennungen gehen nie in eine Agenten-Sitzung (ADR 0059, ADR 0062).
 
-**Danach:** Restaurant sagen, dass es wieder läuft. Zeit, Ursache und Dauer in dein Vorfall-Protokoll (außerhalb des Repos). Wenn ein Rückspielen nötig war: Bestellungen seit der Sicherung fehlen im System, stehen aber auf Bon oder Papier. Die Lücke (von wann bis wann) ins Vorfall-Protokoll; bis die festen Schritte (AP-165) gebaut sind, gilt die Start-Regel in [betrieb-ernstfall.md](betrieb-ernstfall.md): fluvo erst starten, wenn Lücke und Nummern geklärt sind.
+**Danach:** Restaurant sagen, dass es wieder läuft. Zeit, Ursache und Dauer in dein Vorfall-Protokoll (außerhalb des Repos). Wenn ein Rückspielen nötig war: Bestellungen seit der Sicherung fehlen im System, stehen aber auf Bon oder Papier. Die Lücke (von wann bis wann) ins Vorfall-Protokoll; bis die festen Schritte (AP-165) gebaut sind, gilt die Start-Regel in [betrieb-ernstfall.md](betrieb-ernstfall.md): flovu erst starten, wenn Lücke und Nummern geklärt sind.
 
 ## Fall B · Sicherung gescheitert oder ausgeblieben
 
@@ -79,11 +79,11 @@ Kein Alarm kommt von außen; die Annahme zeigt einen Druckerausfall noch nicht a
 3. Läuft er wieder: In der Annahme unter **„Heute“** die Bestellung antippen, im Abschnitt **„Ausdrucken“** das fehlende Exemplar tippen („Bon drucken“, „Station drucken“ oder „Fahrer/Kunde drucken“). „Kommt gleich aus dem Drucker“ heißt nur: angefordert, nicht gedruckt. Kommt nichts, nicht mehrmals tippen.
 4. Vorsicht: Aufträge, die liegen geblieben sind, druckt der Drucker alle nach, sobald er wieder erreichbar ist. Diese Bons gegen den Zettel prüfen, nichts doppelt kochen.
 
-**Du:** Erst Fall A Schritt 2 — antwortet fluvo nicht, ist es Fall A. Sonst liegt es am Drucker oder am Internet im Restaurant; aus der Ferne lässt sich daran nichts reparieren. Meldet der Nachdruck „Kein Drucker eingerichtet“, ist der Drucker nicht angemeldet: Weg in `docs/entwicklung.md`, Abschnitt „Einen Bondrucker anmelden“. Ein neuer Drucker bekommt dabei einen neuen Schlüssel (CloudPRNT-Adresse `https://app.flovu.de/api/cloudprnt`).
+**Du:** Erst Fall A Schritt 2 — antwortet flovu nicht, ist es Fall A. Sonst liegt es am Drucker oder am Internet im Restaurant; aus der Ferne lässt sich daran nichts reparieren. Meldet der Nachdruck „Kein Drucker eingerichtet“, ist der Drucker nicht angemeldet: Weg in `docs/entwicklung.md`, Abschnitt „Einen Bondrucker anmelden“. Ein neuer Drucker bekommt dabei einen neuen Schlüssel (CloudPRNT-Adresse `https://app.flovu.de/api/cloudprnt`).
 
 ## Fall G · Zertifikat wird nicht erneuert
 
-Kein Notfall, solange das alte gilt: Der Türsteher erneuert ein Zertifikat von Let's Encrypt selbst, rund 30 Tage vor Ablauf. Warnt updown.io, hat das nicht geklappt. Läuft es ab, erreichen Tablet und Drucker fluvo nicht mehr (Fall A).
+Kein Notfall, solange das alte gilt: Der Türsteher erneuert ein Zertifikat von Let's Encrypt selbst, rund 30 Tage vor Ablauf. Warnt updown.io, hat das nicht geklappt. Läuft es ab, erreichen Tablet und Drucker flovu nicht mehr (Fall A).
 1. Ablaufdatum ansehen: `curl.exe -vI https://app.flovu.de/ 2>&1 | Select-String "expire"`.
 2. Zeigt die Adresse noch auf den Server? `Resolve-DnsName app.flovu.de -Server 1.1.1.1` nennt beide Adressen des Servers. Die Prüfung von Let's Encrypt läuft über Port 80: `curl.exe -sI http://app.flovu.de/` muss eine Umleitung auf `https://` zeigen.
 3. Meldung des Türstehers lesen: `ssh flovu-prod "$dc logs --tail 50 proxy"` (er schreibt nur Fehler, keine Personendaten; die Zeilen darfst du Jarvis zeigen).

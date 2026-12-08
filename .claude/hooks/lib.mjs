@@ -1,4 +1,4 @@
-// Gemeinsame Helfer für die fluvo-Hooks. Keine Abhängigkeiten außer Node.
+// Gemeinsame Helfer für die flovu-Hooks. Keine Abhängigkeiten außer Node.
 import { readFileSync, existsSync, appendFileSync, mkdirSync, statSync, renameSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 
@@ -66,7 +66,7 @@ export function reject(title, findings) {
     title,
     findings: findings.map((f) => String(f).split('\n')[0].slice(0, 200)),
   });
-  process.stderr.write(`fluvo-Hook: ${title}\n` + findings.map((f) => `  - ${f}`).join('\n') + '\n');
+  process.stderr.write(`flovu-Hook: ${title}\n` + findings.map((f) => `  - ${f}`).join('\n') + '\n');
   process.exit(2);
 }
 

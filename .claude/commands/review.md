@@ -1,5 +1,5 @@
 ---
-description: Prüft die aktuellen Änderungen mit den passenden fluvo-Reviewern
+description: Prüft die aktuellen Änderungen mit den passenden flovu-Reviewern
 argument-hint: [Pfad oder Zweig, optional]
 ---
 

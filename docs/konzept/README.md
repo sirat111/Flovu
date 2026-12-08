@@ -1,8 +1,8 @@
-# Konzept fluvo — Artefakt-Landkarte
+# Konzept flovu — Artefakt-Landkarte
 
-Stand: 2026-10-23 · Gepflegt von **Jarvis** und `requirements-engineer` · Aufbau angelehnt an Sirats Advansure-Konzept, erweitert um das, was fluvo zusätzlich braucht (Zustandsmodell, Gesprächsdesign, Datenklassen, Ausfälle).
+Stand: 2026-10-23 · Gepflegt von **Jarvis** und `requirements-engineer` · Aufbau angelehnt an Sirats Advansure-Konzept, erweitert um das, was flovu zusätzlich braucht (Zustandsmodell, Gesprächsdesign, Datenklassen, Ausfälle).
 
-**Zweck:** Hier steht, *was* gebaut wird — so genau, dass man danach bauen und testen kann. Konzipiert wird zuerst nur der **Piloten-Durchstich**: Anruf → Bestellung → Bon (plus Übergabe am Tresen; fluvo kassiert nicht, ADR [0033](../decisions/0033-fluvo-kassiert-vorerst-nicht.md)). Seit 2026-09-23 (ADR [0014](../decisions/0014-vorgehen-durchstich-spur.md)) entstehen die Artefakte **fallweise nebenbei zum Code** statt K1–K11 vollständig vorab: Architekturbild, K5-Ausschnitt und K3 stehen vor dem ersten Kern-Code, K2/K8/K9/K10/K11 bleiben dünn und wachsen mit dem Code. Der **Fahrer-Teil** kommt nach dem ersten Piloten als eigene App (ADR 0008, 2026-09-21); Küche, Website und Abrechnung folgen, wenn sie dran sind.
+**Zweck:** Hier steht, *was* gebaut wird — so genau, dass man danach bauen und testen kann. Konzipiert wird zuerst nur der **Piloten-Durchstich**: Anruf → Bestellung → Bon (plus Übergabe am Tresen; flovu kassiert nicht, ADR [0033](../decisions/0033-fluvo-kassiert-vorerst-nicht.md)). Seit 2026-09-23 (ADR [0014](../decisions/0014-vorgehen-durchstich-spur.md)) entstehen die Artefakte **fallweise nebenbei zum Code** statt K1–K11 vollständig vorab: Architekturbild, K5-Ausschnitt und K3 stehen vor dem ersten Kern-Code, K2/K8/K9/K10/K11 bleiben dünn und wachsen mit dem Code. Der **Fahrer-Teil** kommt nach dem ersten Piloten als eigene App (ADR 0008, 2026-09-21); Küche, Website und Abrechnung folgen, wenn sie dran sind.
 
 **Arbeiten:** `/konzept` zeigt den Stand und setzt am nächsten Artefakt an. `/council <Frage>` holt vier Stimmen zu einer offenen Entscheidung. Alles entsteht im Gespräch mit Sirat — nichts wird erfunden. Abgenommen werden in der Durchstich-Spur nur die K1-Durchstich-Fälle, K3 und der K5-Ausschnitt.
 
@@ -55,11 +55,11 @@ Drei **Bestellarten**: Lieferung · Abholung nach Anruf · Mitnehmen (Kunde komm
 | FA-12 | Speisekarte und Preise pflegen (Entfernen = Archivieren, „momentan aus", Allergene mit Warnung) | Inhaber, Annahme | **abgenommen** (Sirat, 2026-10-06) |
 | FA-13 | KI-Annahme ein- und ausschalten (Overflow) | Inhaber, Annahme | mit Sirat durchgegangen 2026-09-22 |
 | FA-14 | Internet fällt im Laden aus | Annahme | mit Sirat durchgegangen 2026-09-22 |
-| FA-15 | Bestellung wird abgeholt bzw. vor Ort übergeben | Annahme, Kunde | **abgenommen** (Sirat, 2026-10-06); **Nachtrag ADR 0033 (2026-10-18): fluvo kassiert nicht — Geld/Gutschein raus, Übergabe bleibt als Statuswechsel**; Vorbehalt Q2 |
+| FA-15 | Bestellung wird abgeholt bzw. vor Ort übergeben | Annahme, Kunde | **abgenommen** (Sirat, 2026-10-06); **Nachtrag ADR 0033 (2026-10-18): flovu kassiert nicht — Geld/Gutschein raus, Übergabe bleibt als Statuswechsel**; Vorbehalt Q2 |
 | FA-16 | Abschluss je Mitarbeiter und Tagesabschluss | Annahme, Inhaber | **abgenommen** (Sirat, 2026-10-06); **Nachtrag ADR 0033 (2026-10-18): Abschluss je Mitarbeiter ruht, Tagesabschluss bleibt als Tor ohne Geld**; Vorbehalt Q2 |
 | FA-17 | Lieferzonen mit Lieferzeit einstellen | Inhaber, Annahme | **abgenommen** (Sirat, 2026-10-06) |
 | FA-18 | Öffnungszeiten, Ruhetage und Urlaub pflegen | Inhaber, Annahme | **abgenommen** (Sirat, 2026-10-06) |
-| FA-19 | Schicht beginnen (Annahme-Person meldet sich am Tablet an) | Annahme | mit Sirat durchgegangen 2026-09-22; **Nachtrag ADR 0033 (2026-10-18): Schicht ruht (fluvo kassiert nicht); Geräte-Anmeldung/Personenzuordnung bleibt** |
+| FA-19 | Schicht beginnen (Annahme-Person meldet sich am Tablet an) | Annahme | mit Sirat durchgegangen 2026-09-22; **Nachtrag ADR 0033 (2026-10-18): Schicht ruht (flovu kassiert nicht); Geräte-Anmeldung/Personenzuordnung bleibt** |
 | FA-20 | Restaurant aufnehmen (Onboarding) | Betreiber | mit Sirat durchgegangen 2026-09-22 (Reihenfolge zu bestätigen) |
 | FA-21 | Module und Paket eines Restaurants schalten | Betreiber | mit Sirat durchgegangen 2026-09-22 |
 | FA-22 | Gesundheitszustand der Restaurants überwachen (ohne Einsicht in Bestellungen) | Betreiber | mit Sirat durchgegangen 2026-09-22 |

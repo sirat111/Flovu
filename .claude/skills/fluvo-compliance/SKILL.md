@@ -1,6 +1,6 @@
 ---
 name: fluvo-compliance
-description: Compliance-Bauvorgaben von fluvo als Checkliste für die Umsetzung — kein Audio, KI-Offenlegung, Datensparsamkeit, zwei Datenklassen mit Löschkonzept, Betroffenenrechte per Rufnummer, Logging ohne Personendaten, Website-Pflichten. Laden bei Arbeit an Personendaten, Logging, Voice, modules/privacy oder der Website.
+description: Compliance-Bauvorgaben von flovu als Checkliste für die Umsetzung — kein Audio, KI-Offenlegung, Datensparsamkeit, zwei Datenklassen mit Löschkonzept, Betroffenenrechte per Rufnummer, Logging ohne Personendaten, Website-Pflichten. Laden bei Arbeit an Personendaten, Logging, Voice, modules/privacy oder der Website.
 ---
 
 # Compliance als Bauvorgabe
@@ -42,7 +42,7 @@ Modul `privacy`, im Admin-Bereich des Restaurants: Auskunft, Export (maschinenle
 - **Rufnummer als Schlüssel ist ein bereinigter Ziffern-Suchschlüssel `phone_key`** (`customers.phone_key`, `order_customer_details.contact_phone_key`; nur Ziffern, Inlandsform je Restaurant, `phoneKeyOf`) — sonst matchen „030…"/„+49 30…" nicht und die Betroffenenrechte greifen nicht (Q70/ADR 0066). Echtes E.164 bleibt zurückgestellt.
 - Die Abdeckung reicht **nicht** nur über `customers`: `order_customer_details` kann **ohne** `customers`-Zeile existieren (Kunde sagte „Nein") — Auskunft/Löschung greifen direkt über `contact_phone_key`. `known_delivery_places` hat **keinen** Rufnummern-Bezug (Namens-/Freitextsuche nötig, noch nicht gebaut → Q95). Beide gehören ausdrücklich in die Vollständigkeitsprüfung.
 
-fluvo ist Auftragsverarbeiter, das Restaurant ist verantwortlich. Jeder neue externe Dienst ist ein Unterauftragsverarbeiter → in `docs/open-questions.md` vermerken, EU-Region bevorzugen.
+flovu ist Auftragsverarbeiter, das Restaurant ist verantwortlich. Jeder neue externe Dienst ist ein Unterauftragsverarbeiter → in `docs/open-questions.md` vermerken, EU-Region bevorzugen.
 
 ## Voice
 

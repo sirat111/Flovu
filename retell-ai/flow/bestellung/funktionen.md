@@ -12,7 +12,7 @@ bleibt gleich (`texte.md` §6 „Je Restaurant einstellbar"). Ebenfalls nachgezo
 geändert** (kalt durchstellen per SIP REFER, §2, F6, K26, K27) und **E25** (gemerkte Adresse mit Straße ohne
 Hausnummer, F3, F4).
 
-**Belege.** Retell: Pfade im Doku-Spiegel `retell-ai/doku/…` (Stand `doku/_stand.txt` 2026-12-02). fluvo:
+**Belege.** Retell: Pfade im Doku-Spiegel `retell-ai/doku/…` (Stand `doku/_stand.txt` 2026-12-02). flovu:
 Repo-Pfade. Der Voice-Code liegt an zwei Stellen: **`origin/main`** (AP-193, PR #273: `order-checks.ts`,
 `handle-check-call.ts`) und **Zweig `feat/ap-196-voice-retell-eingang`** (AP-196, PR #274, noch nicht in `main`:
 Routen, Signatur, Zuordnung). Das lokale `main` steht hinter `origin/main`. Die Zeilenangaben gelten für beide

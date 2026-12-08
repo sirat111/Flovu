@@ -1,20 +1,20 @@
 ---
 name: fluvo-accessibility
-description: Barrierefreiheit als Bauvorgabe für fluvo — WCAG 2.2 AA für Website und Staff-PWA, Tablet-Besonderheiten (Sonnenlicht, Touch, Ampel ohne reine Farbcodierung), die häufigsten React-Fehler als Prüfliste, axe als Werkzeug, Muster für Testszenarien. Laden bei jeder Oberfläche, vor Review und vor jedem Release der Website.
+description: Barrierefreiheit als Bauvorgabe für flovu — WCAG 2.2 AA für Website und Staff-PWA, Tablet-Besonderheiten (Sonnenlicht, Touch, Ampel ohne reine Farbcodierung), die häufigsten React-Fehler als Prüfliste, axe als Werkzeug, Muster für Testszenarien. Laden bei jeder Oberfläche, vor Review und vor jedem Release der Website.
 ---
 
 # Barrierefreiheit als Bauvorgabe
 
-> Abgeleitet aus affaan-m/ECC (MIT), `skills/accessibility/SKILL.md` und `skills/frontend-a11y/SKILL.md`, angepasst für fluvo 2026-09-23.
+> Abgeleitet aus affaan-m/ECC (MIT), `skills/accessibility/SKILL.md` und `skills/frontend-a11y/SKILL.md`, angepasst für flovu 2026-09-23.
 
 Maßstab ist **WCAG 2.2 Level AA** — für die Restaurant-Website (Skill `fluvo-compliance` nennt 2.1 AA als Pflicht; 2.2 schließt das ein) **und** für die Staff-PWA. Die PWA ist ein Arbeitsplatz: Wer dort nicht bedienen kann, kann nicht arbeiten. Barrierefreiheit ist deshalb keine Politur am Ende, sondern gilt ab der ersten Komponente.
 
-## Die vier Grundsätze, auf fluvo gewendet
+## Die vier Grundsätze, auf flovu gewendet
 
-| Grundsatz | Bedeutet bei fluvo |
+| Grundsatz | Bedeutet bei flovu |
 |---|---|
 | **Wahrnehmbar** | Text 4,5:1 Kontrast, große Schrift und Bedienelemente 3:1; Zustände nie nur durch Farbe; Alternativtexte für Symbole; Layout überlebt 200 % Zoom und Textvergrößerung |
-| **Bedienbar** | alles per Tastatur erreichbar, sichtbarer Fokus; Tippziele mind. 24 × 24 px (WCAG 2.5.8) — fluvo-Vorgabe **52 px**, in Bestellzeilen mind. **44 px** (Design-System „Fokus“, Skill `fluvo-design-system`); kein Wischen oder Ziehen ohne Tipp-Alternative; keine Tastaturfalle |
+| **Bedienbar** | alles per Tastatur erreichbar, sichtbarer Fokus; Tippziele mind. 24 × 24 px (WCAG 2.5.8) — flovu-Vorgabe **52 px**, in Bestellzeilen mind. **44 px** (Design-System „Fokus“, Skill `fluvo-design-system`); kein Wischen oder Ziehen ohne Tipp-Alternative; keine Tastaturfalle |
 | **Verständlich** | gleiche Elemente an gleicher Stelle; Fehlertexte sagen, was zu tun ist; nichts zweimal abfragen, was schon eingegeben wurde |
 | **Robust** | natives HTML vor ARIA; Name, Rolle, Wert für jedes Bedienelement; Statusmeldungen als Live-Region |
 

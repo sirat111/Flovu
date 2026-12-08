@@ -1,9 +1,9 @@
 ---
 name: fluvo-design-system
-description: Das verbindliche Design-System „Fokus“ von fluvo (ADR 0032) — liegt als Claude-Design-System „flovu Fokus“ (Markenbuch, Bausteine mit Live-Vorschau, Referenz-Screen, Logos); im Repo nur tokens.css als Quelle für den Code plus Kontrastprüfung. Markenregeln (Teal nur mit dunkler Schrift), Seitenmuster, Verbote. Laden bei jeder Arbeit an Oberflächen (apps/web-staff, apps/site, Inhaber-Bereich, K10), vor jedem Entwurf und vor jedem Review von Styling.
+description: Das verbindliche Design-System „Fokus“ von flovu (ADR 0032) — liegt als Claude-Design-System „flovu Fokus“ (Markenbuch, Bausteine mit Live-Vorschau, Referenz-Screen, Logos); im Repo nur tokens.css als Quelle für den Code plus Kontrastprüfung. Markenregeln (Teal nur mit dunkler Schrift), Seitenmuster, Verbote. Laden bei jeder Arbeit an Oberflächen (apps/web-staff, apps/site, Inhaber-Bereich, K10), vor jedem Entwurf und vor jedem Review von Styling.
 ---
 
-# fluvo Design-System „Fokus“
+# flovu Design-System „Fokus“
 
 Gewählt von Sirat am 2026-10-18 als Anker für alle Oberflächen (ADR 0032). Es gibt **zwei Orte**:
 

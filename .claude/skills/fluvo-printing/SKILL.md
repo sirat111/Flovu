@@ -1,11 +1,11 @@
 ---
 name: fluvo-printing
-description: Bon-Druck in fluvo — Star CloudPRNT (Drucker fragt den Server ab), Druckaufträge als Warteschlange in print_jobs, Bon-Layout als reine Funktion, Nachdruck, lokaler Rückfall bei Internetausfall. Laden bei jeder Arbeit in packages/modules/printing.
+description: Bon-Druck in flovu — Star CloudPRNT (Drucker fragt den Server ab), Druckaufträge als Warteschlange in print_jobs, Bon-Layout als reine Funktion, Nachdruck, lokaler Rückfall bei Internetausfall. Laden bei jeder Arbeit in packages/modules/printing.
 ---
 
 # Bon-Druck
 
-Keine Software im Laden: Der Drucker fragt den fluvo-Server in kurzen Abständen nach Aufträgen (Star CloudPRNT). **Protokolldetails in der aktuellen Star-Dokumentation nachschlagen**, nicht aus dem Gedächtnis. Maßgeblich: ADR 0056 Punkt 6, ADR 0058, ADR 0039.
+Keine Software im Laden: Der Drucker fragt den flovu-Server in kurzen Abständen nach Aufträgen (Star CloudPRNT). **Protokolldetails in der aktuellen Star-Dokumentation nachschlagen**, nicht aus dem Gedächtnis. Maßgeblich: ADR 0056 Punkt 6, ADR 0058, ADR 0039.
 
 Wo der Code liegt: Modul `packages/modules/printing` (Auslöser `handlers.ts`, Warteschlange `print-queue.ts`, Layout `receipt-layout.ts`, Adapter `print-provider.ts`/`starprnt.ts`), Tabelle `packages/db/src/schema/print-jobs.ts` (Migration 0037), Werte in `packages/schemas/src/print-job.ts`, Route `apps/api/src/routes/cloudprnt.ts`, Nachdruck-Route `apps/api/src/routes/order-reprint.ts`.
 

@@ -113,7 +113,7 @@
 
 ## Offene Fragen
 
-> **Frage an Sirat / Steuerberaterin (Q2):** Mit fluvo wird jede Bestellung erstmals elektronisch erfasst. Wie wird die Fahrer-Bargeldabrechnung fiskalisch behandelt — wann wird signiert (bei Bestellung oder bei Barzahlung an der Tür), welcher Beleg gilt, wie werden Gutscheine verbucht? → Steuerberaterin **vor** Pilotstart (open-questions.md Q2).
+> **Frage an Sirat / Steuerberaterin (Q2):** Mit flovu wird jede Bestellung erstmals elektronisch erfasst. Wie wird die Fahrer-Bargeldabrechnung fiskalisch behandelt — wann wird signiert (bei Bestellung oder bei Barzahlung an der Tür), welcher Beleg gilt, wie werden Gutscheine verbucht? → Steuerberaterin **vor** Pilotstart (open-questions.md Q2).
 
 > **Beantwortet (Runde 19, ADR 0007):** Der **Kommentar ist Pflicht**, wenn der Fahrer einen abweichenden Betrag (weniger oder mehr) meldet; ohne Kommentar kann er nicht absenden.
 

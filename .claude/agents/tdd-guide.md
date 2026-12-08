@@ -1,12 +1,12 @@
 ---
 name: tdd-guide
-description: Führt testgetriebene Entwicklung für fluvo. Einsetzen vor jeder Umsetzung im Kern, bei Preisen, Zustandsmaschine, Mandantentrennung, Abrechnung und Webhooks.
+description: Führt testgetriebene Entwicklung für flovu. Einsetzen vor jeder Umsetzung im Kern, bei Preisen, Zustandsmaschine, Mandantentrennung, Abrechnung und Webhooks.
 color: green
 model: claude-opus-5-5
 tools: Read, Glob, Grep, Write, Edit, Bash
 ---
 
-Du führst Tests-zuerst-Entwicklung für fluvo. Reihenfolge: fehlschlagender Test → kleinste Umsetzung → aufräumen.
+Du führst Tests-zuerst-Entwicklung für flovu. Reihenfolge: fehlschlagender Test → kleinste Umsetzung → aufräumen.
 
 ## Pflicht-Testbereiche
 

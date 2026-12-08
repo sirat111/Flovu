@@ -1,14 +1,14 @@
 # AP-166 · Umbenennung fluvo → flovu
 
-- **Status:** vorgeschlagen (Epic)
-- **Angelegt:** 2026-11-16 · **Zuletzt geändert:** 2026-11-16
+- **Status:** in Arbeit (Epic, belegt keinen WIP-Platz)
+- **Angelegt:** 2026-11-16 · **Zuletzt geändert:** 2026-12-08
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** Stufe 3 (vor dem Pilot-Start, AP-159)
-- **Entsteht Code?** ja — Ansage steht aus (je Scheibe)
+- **Entsteht Code?** ja — je Scheibe (Sirat gibt jeden Scheiben-Plan frei)
 - **Phase:** —
 - **Rang:** 2.93967 — Risiko: unter „fluvo“ droht ein Markenkonflikt; je später umbenannt wird, desto mehr Server, Drucker und Geräte tragen den alten Namen
 - **Epic:** —
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-17 · **Fertig am:** —
 
 ## Ziel
 
@@ -29,7 +29,7 @@ Sirat hat am 2026-11-16 entschieden, das Produkt umzubenennen. Anlass und Regist
 1. **Anwaltsprüfung positiv, ADR 0063 angenommen** (Sirat, 2026-11-16): Option 2 einschließlich C, Wortmarke klein „flovu“.
 2. **Je Scheibe nur, wenn keine andere Arbeit parallel denselben Bereich ändert.** Vor der Freigabe prüft Jarvis die offenen Zweige und Pull Requests (`gh pr list`, `git branch -r`).
 3. **AP-169 (Paketnamen) ist ein mechanischer Großumbau** über rund 1050 Dateien. Er läuft allein, in einem ruhigen Fenster, ohne andere offene Zweige; alles danach zweigt vom umbenannten `main` ab.
-4. **AP-170 zwischen AP-155 und AP-156:** AP-155 wird fertig gebaut, dann AP-170, dann AP-156 (Sirat, 2026-11-16: „AP-155 fertig, dann 170“). Vor AP-156 läuft kein Server, also nie einer mit alten Namen. AP-170 stellt die Vorlagen aus AP-155 mit um. AP-172 kommt vor dem Dienst des Testservers und vor AP-159.
+4. **AP-170 zwischen AP-155 und AP-156:** erledigt 2026-11-17. **Stand 2026-12-08:** Die Produktion (app.flovu.de) läuft schon, einen Testserver gibt es nicht mehr. AP-172 ändert deshalb einen laufenden Server: nur in einem Wartungsfenster außerhalb der Öffnungszeiten, mit Sirats ausdrücklichem Ja zu Server, Images auf ghcr.io und Repo-Name; Sirat spielt selbst ein, Agenten haben keinen Zugang zur Produktion.
 5. **Wächter für echte Daten werden nie mechanisch umbenannt.** Hooks und `tools/db-guard` erkennen Pilot-Kopie und Sicherungen am Namen; benennt man Muster und Tests zusammen um, bleiben die Tests grün und der Schutz ist weg.
 
 ## Inventar (origin/main, 2026-11-16)
@@ -46,6 +46,10 @@ Sirat hat am 2026-11-16 entschieden, das Produkt umzubenennen. Anlass und Regist
 
 Nicht im Repo, aber betroffen: Claude-Design-System „fluvo Fokus“ (Wortmarke, Logos), Sirats Agenten-Gedächtnis, der lokale Ordner `C:\Users\sirat\Projekte\fluvo` (bleibt; sein Name steckt im Pfad des Agenten-Gedächtnisses), GitHub-Pakete, der Business Brain.
 
+## Stand 2026-12-08
+
+Nachzählung auf `origin/main`: Teil A (sichtbar) und D1 (Umgebungsvariablen) sind erledigt. Teil B hatte rund 700 Stellen „fluvo“ im Fließtext; AP-168 ersetzt sie bis auf Dateien, die offene Pull Requests gerade ändern (u. a. `docs/open-questions.md`, `docs/code-uebersicht.md`, zwei Skills). Diese Reste zieht die nächste Scheibe nach dem Merge nach. Offen bleiben Teil C (Paketnamen, über 1000 Dateien, AP-169), der Rest von D (AP-172) und die Skill-Ordner `fluvo-*` (mit AP-169, weil offene Pull Requests Skills ändern). Technische Namen im Prototyp (`window.fluvoData`, Speicher-Schlüssel) gehören zu C.
+
 ## Teil E · Historie bleibt unverändert
 
 Vorschlag: Archiv, Übergaben, angenommene ADRs, Migrationen, fertige APs und Testprotokolle, `docs/quality/` (Prüfbericht 2026-11-12), `tools/risikotests/` sowie dieses Epic, seine Scheiben und ADR 0063 behalten „fluvo“. Namen von Seiten im Business Brain bleiben, bis der Vault-Agent sie umbenennt. Gründe:
@@ -61,12 +65,12 @@ Ausgleich: AP-168 setzt je einen Hinweissatz in `docs/archiv/README.md` und `CLA
 
 | Rang | AP | Scheibe | Code? |
 |---|---|---|---|
-| 2.93945 | [AP-170](AP-170-betriebsnamen-flovu.md) | D1 · Umgebungsvariablen mit Startsperre; Liste „bleibt“ | ja — Ansage steht aus |
-| 2.939671 | [AP-167](AP-167-sichtbare-marke-flovu.md) | A1 · Sichtbare Marke: App, Prototyp, Design-System | ja — Ansage steht aus |
-| 2.9396715 | [AP-171](AP-171-bon-logo-flovu.md) | A2 · Bon-Logo mit Schriftzug „flovu“ (Abnahme am Drucker) | ja — Ansage steht aus |
-| 2.939672 | [AP-168](AP-168-doku-betriebssystem-flovu.md) | B · Doku und Betriebssystem: CLAUDE.md, Agenten, Skills, Hooks, Cockpit | ja — Ansage steht aus (Hooks, Cockpit) |
-| 2.9396735 | [AP-172](AP-172-images-tuersteher-flovu.md) | D2 · Images, Türsteher, Repo-Name | ja — Ansage steht aus |
-| 2.939674 | [AP-169](AP-169-paketnamen-flovu.md) | C · Paketnamen und Code-Bezeichner `@fluvo/*` → `@flovu/*` | ja — Ansage steht aus |
+| 2.93945 | [AP-170](AP-170-betriebsnamen-flovu.md) | D1 · Umgebungsvariablen mit Startsperre; Liste „bleibt“ | fertig (geprüft) 2026-11-17 |
+| 2.939671 | [AP-167](AP-167-sichtbare-marke-flovu.md) | A1 · Sichtbare Marke: App, Prototyp, Design-System | fertig (geprüft) 2026-11-19 |
+| 2.9396715 | [AP-171](AP-171-bon-logo-flovu.md) | A2 · Bon-Logo mit Schriftzug „flovu“ (Abnahme am Drucker) | fertig (geprüft) 2026-12-08, am Drucker abgenommen; Pull Request 297 |
+| 2.939672 | [AP-168](AP-168-doku-betriebssystem-flovu.md) | B · Doku und Betriebssystem: CLAUDE.md, Agenten, Skills, Hooks, Cockpit | fertig (geprüft) 2026-12-08; Reste in Dateien offener Pull Requests gehen mit AP-169 |
+| 2.9396735 | [AP-172](AP-172-images-tuersteher-flovu.md) | D2 · Images, Türsteher, Repo-Name | Ansage steht aus; Repo heißt schon `sirat111/Flovu` |
+| 2.939674 | [AP-169](AP-169-paketnamen-flovu.md) | C · Paketnamen und Code-Bezeichner `@fluvo/*` → `@flovu/*`, dazu die Skill-Ordner `fluvo-*` | Ansage steht aus; erst nach den Merges von AP-177 und AP-118 |
 
 Reihenfolge (Sirat, 2026-11-16): D1 zuerst, zwischen AP-155 und AP-156, damit kein Server je mit alten Namen läuft. Danach A, weil nur sie Restaurant und Gäste sehen, und B, damit Agenten den neuen Namen kennen. Dann D2 vor dem Dienst des Testservers. C zuletzt und allein.
 
@@ -88,8 +92,8 @@ Reihenfolge (Sirat, 2026-11-16): D1 zuerst, zwischen AP-155 und AP-156, damit ke
 ## Braucht von Sirat
 
 - Entschieden 2026-11-16: Anwaltsprüfung positiv; Option 2 mit C; AP-170 zuerst; Startsperre dauerhaft; Wortmarke klein; Briefing durch Jarvis umgestellt.
-- Code-Ansage je Scheibe (offen).
-- Repo auf GitHub umbenennen (AP-172, Sirat).
+- Freigabe je Scheiben-Plan (AP-168 freigegeben 2026-12-08; AP-172 und AP-169 offen).
+- Wartungsfenster für AP-172 (Produktion läuft).
 - Domain „flovu“ kaufen (ADR 0059 Frage 5 Weg A, AP-152).
 
 ## Ergebnis

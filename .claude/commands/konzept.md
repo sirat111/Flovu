@@ -3,7 +3,7 @@ description: Konzeptarbeit starten oder fortsetzen — Stand zeigen, nächstes A
 argument-hint: [Artefakt-ID wie K1, FA-03 — optional]
 ---
 
-Konzeptarbeit für fluvo ($ARGUMENTS).
+Konzeptarbeit für flovu ($ARGUMENTS).
 
 1. Lies `docs/konzept/README.md` (Artefakt-Landkarte) und die zugehörigen Arbeitspakete.
 2. **Ohne Argument:** Zeig Sirat in höchstens zehn Zeilen den Stand (was ist abgenommen, was im Entwurf, was leer) und schlage das nächste Artefakt vor — in der Reihenfolge der Landkarte, weil jedes auf dem vorigen aufbaut.

@@ -35,7 +35,7 @@ Anzeige im Dashboard (kein Anruf) · **Sim** = Simulation (Phase 6, kostet) · *
 | Denoising | nicht gesetzt (= Remove noise, Standard) | Standard lassen | „Remove noise + background speech" kostet +0,005 $/min und kann leise Antworten schlucken | `doku/build/handle-background-noise.md` | Testanruf |
 | Aussprache (`pronunciation_dictionary`) | nicht gesetzt | leer starten; nur Wörter eintragen, die die Stimme falsch betont | Betonung von Gerichtsnamen (z. B. „Funghi", „Tagliatelle") | `doku/build/add-pronunciation.md` | Hörprobe, Testanruf |
 | Speicherstufe (`data_storage_setting`) | `basic_attributes_only`, Frist 1 Tag | so lassen — **[FEST], nicht neu aufmachen** | strengste Stufe (E8, Briefing §5.4) | R4; `doku/accounts/privacy-disable.md`, `data-retention.md` | Testanruf (G60) |
-| Kontaktgedächtnis (`contact_memory_config`) | Lesen und Schreiben aus; DNC aus | so lassen | gemerkte Gäste kennt nur fluvo | R5 | Testanruf (G60) |
+| Kontaktgedächtnis (`contact_memory_config`) | Lesen und Schreiben aus; DNC aus | so lassen | gemerkte Gäste kennt nur flovu | R5 | Testanruf (G60) |
 | Höchstdauer (`max_call_duration_ms`) | 10 min Bestell / 2 min Notfall | **offen — §4 (LF1)** | Kostendeckel gegen Schleifen | R6; `create-agent.md` | Panel, Web-Call |
 | Stille (`reminder_*`, `end_call_after_silence_ms`) | Erinnerung nach 10 s (2×), Ende nach 30 s | so lassen | „Moment, ich frag meine Frau" braucht Luft | R7 | Testanruf |
 | Funktions-Zeitlimits | F1–F4 4 s, F5 8 s, F6 4 s | so lassen | kurze Pausen am Telefon | R8 | Sim |

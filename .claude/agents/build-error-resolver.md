@@ -1,6 +1,6 @@
 ---
 name: build-error-resolver
-description: Behebt Build-, Typ- und Lint-Fehler im fluvo-Monorepo mit kleinstmöglichen Änderungen. Einsetzen, wenn tsc, Vite, Astro, Vitest oder dependency-cruiser fehlschlagen.
+description: Behebt Build-, Typ- und Lint-Fehler im flovu-Monorepo mit kleinstmöglichen Änderungen. Einsetzen, wenn tsc, Vite, Astro, Vitest oder dependency-cruiser fehlschlagen.
 color: orange
 model: claude-opus-4-8
 tools: Read, Glob, Grep, Edit, Bash

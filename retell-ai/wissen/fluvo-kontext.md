@@ -1,4 +1,4 @@
-# fluvo-Kontext für den Telefon-Ablauf
+# flovu-Kontext für den Telefon-Ablauf
 
 Wegweiser, keine Kopie. Inhalte immer an der Quelle nachlesen. Bei Doku- und Konzeptfragen zuerst `graphify query "<Begriffe>"`.
 

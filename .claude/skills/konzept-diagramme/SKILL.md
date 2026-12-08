@@ -1,6 +1,6 @@
 ---
 name: konzept-diagramme
-description: Diagramme der fluvo-Konzeptphase als versionierbarer Text (Mermaid) — Gesamtprozess und Sub-Prozesse, Zustandsmodell der Bestellung mit Übergangstabelle, Kontext- und Datenflussdiagramm mit Personendaten-Markierung, ER-Diagramm, Abhängigkeiten. Laden, wenn ein Modell unter docs/konzept/modelle/ entsteht oder geändert wird.
+description: Diagramme der flovu-Konzeptphase als versionierbarer Text (Mermaid) — Gesamtprozess und Sub-Prozesse, Zustandsmodell der Bestellung mit Übergangstabelle, Kontext- und Datenflussdiagramm mit Personendaten-Markierung, ER-Diagramm, Abhängigkeiten. Laden, wenn ein Modell unter docs/konzept/modelle/ entsteht oder geändert wird.
 ---
 
 # Diagramme
@@ -13,7 +13,7 @@ Mermaid-Hinweise: Knoten-IDs ohne Umlaute und Leerzeichen (`in_kitchen`), Beschr
 
 ## 1. Prozessmodell (`prozess-gesamt.md`, `prozess-ki-gespraech.md`)
 
-Entspricht Advansure Kap. 2.3. Als `flowchart LR` mit `subgraph` je Beteiligtem (Bahnen): Anrufer · KI-Assistent · Annahme · Küche · Fahrer · fluvo-System. Übergaben zwischen Bahnen sind das Wichtigste — dort passieren heute die Zettel-Fehler.
+Entspricht Advansure Kap. 2.3. Als `flowchart LR` mit `subgraph` je Beteiligtem (Bahnen): Anrufer · KI-Assistent · Annahme · Küche · Fahrer · flovu-System. Übergaben zwischen Bahnen sind das Wichtigste — dort passieren heute die Zettel-Fehler.
 
 - Jeder Schritt trägt eine ID (`P07`) und verweist auf seinen Anwendungsfall.
 - Entscheidungen als Raute mit beschrifteten Ausgängen; jeder Ausgang führt irgendwohin.
@@ -39,7 +39,7 @@ Status-Namen englisch wie im Code (`received`, `in_kitchen`, …), deutsche Beze
 
 ## 3. Kontext- und Datenfluss (`kontext-datenfluss.md`)
 
-Entspricht Advansure Kap. 2.5. `flowchart`: fluvo in der Mitte, außen Menschen und Fremdsysteme (Voice-Plattform, LLM, Zahlungsanbieter, TSE, Drucker, Geocoder, E-Mail, Hosting, Sentry).
+Entspricht Advansure Kap. 2.5. `flowchart`: flovu in der Mitte, außen Menschen und Fremdsysteme (Voice-Plattform, LLM, Zahlungsanbieter, TSE, Drucker, Geocoder, E-Mail, Hosting, Sentry).
 
 Dazu die **Datenfluss-Tabelle** — sie ist zugleich Grundlage für Verarbeitungsverzeichnis, AVV und DSFA:
 

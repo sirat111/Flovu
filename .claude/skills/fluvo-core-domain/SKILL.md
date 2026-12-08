@@ -1,9 +1,9 @@
 ---
 name: fluvo-core-domain
-description: Domänenmodell des fluvo-Kerns — Bestellung als Zustandsmaschine, createOrder, Events und Outbox, Preisberechnung, Entitlements. Laden bei jeder Arbeit in packages/core oder wenn ein Modul mit Bestellungen, Status oder Events umgeht.
+description: Domänenmodell des flovu-Kerns — Bestellung als Zustandsmaschine, createOrder, Events und Outbox, Preisberechnung, Entitlements. Laden bei jeder Arbeit in packages/core oder wenn ein Modul mit Bestellungen, Status oder Events umgeht.
 ---
 
-# fluvo-Kern
+# flovu-Kern
 
 Der Kern ist das einzige, was Bestellungen anlegt und ihren Status ändert. Module sind Sichten darauf.
 

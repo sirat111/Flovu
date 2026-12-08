@@ -1,6 +1,6 @@
 ---
 name: e2e-runner
-description: Schreibt und führt Ende-zu-Ende-Tests für die kritischen fluvo-Abläufe aus (Playwright). Einsetzen nach Abschluss eines Bauschritts und vor jedem Deployment.
+description: Schreibt und führt Ende-zu-Ende-Tests für die kritischen flovu-Abläufe aus (Playwright). Einsetzen nach Abschluss eines Bauschritts und vor jedem Deployment.
 color: green
 model: claude-opus-4-8
 tools: Read, Glob, Grep, Write, Edit, Bash

@@ -1,8 +1,8 @@
-# Architekturbild fluvo — Durchstich für den Piloten
+# Architekturbild flovu — Durchstich für den Piloten
 
 > **Status:** **abgenommen (Sirat, 2026-10-12)** — Entwurf architect 2026-09-23; Durchgang mit Sirat 2026-10-12 (Runde 1), nachgezogen auf Kern-Stand AP-024; Gegenlesen `architect` 2026-10-12 (2 Blocker behoben: Tabellen-Ist-Stand, Entitlements; Kostenampel-Zahlen von Sirat als nicht vertraulich bestätigt). Druckgerät bleibt offen bis AP-002.
 
-**Zweck:** Ein Bild, das ohne Entwicklerausbildung lesbar ist und zeigt, *welche Technik* fluvo benutzt, *wie die Teile zusammenhängen* und *wie das System wächst*. Grundlage: [briefing.md](../../briefing.md) §4 und §5 (nicht geändert), aktualisiert um die Entscheidungen ADR [0008](../../decisions/0008-fahrer-teil-spaeter-zwei-bons.md) bis [0023](../../decisions/0023-tresen-zahlung-und-tagesabschluss-append-only.md) und auf den Stand des gebauten Kerns vom 2026-10-12 (AP-014, AP-017–AP-024). Dieses Bild erfindet nichts Neues; wo etwas offen ist, steht ein Verweis auf eine Q-Nummer in [open-questions.md](../../open-questions.md).
+**Zweck:** Ein Bild, das ohne Entwicklerausbildung lesbar ist und zeigt, *welche Technik* flovu benutzt, *wie die Teile zusammenhängen* und *wie das System wächst*. Grundlage: [briefing.md](../../briefing.md) §4 und §5 (nicht geändert), aktualisiert um die Entscheidungen ADR [0008](../../decisions/0008-fahrer-teil-spaeter-zwei-bons.md) bis [0023](../../decisions/0023-tresen-zahlung-und-tagesabschluss-append-only.md) und auf den Stand des gebauten Kerns vom 2026-10-12 (AP-014, AP-017–AP-024). Dieses Bild erfindet nichts Neues; wo etwas offen ist, steht ein Verweis auf eine Q-Nummer in [open-questions.md](../../open-questions.md).
 
 *Fachbegriffe sind mit einem Halbsatz erklärt. „PD" markiert einen Weg, auf dem **personenbezogene Daten** (Name, Adresse, Rufnummer) fließen — jeder solche Weg braucht später in K9/DSFA eine Begründung.*
 
@@ -17,7 +17,7 @@ flowchart LR
   caller["Anrufer im Telefonnetz"]
   retell["Voice-Anbieter Retell - hinter VoiceProvider-Adapter"]
 
-  subgraph monolith["fluvo-Server - ein Prozess, eine Codebasis, ein Deployment (Fastify)"]
+  subgraph monolith["flovu-Server - ein Prozess, eine Codebasis, ein Deployment (Fastify)"]
     direction TB
     voice["Modul voice - Webhook plus Function Calls"]
     intake["Modul intake - manuelle Annahme"]
@@ -56,10 +56,10 @@ flowchart LR
 | Baustein | Was er ist (Halbsatz) | Verbindet sich mit | PD? |
 |---|---|---|---|
 | Anrufer im Telefonnetz | der Kunde, der anruft | Voice-Anbieter | ja |
-| Voice-Anbieter Retell | fremder Dienst, der den Anruf annimmt und mit der KI spricht; **hinter einem Adapter** (austauschbare Zwischenschicht), damit ein Anbieterwechsel den Kern nicht berührt | fluvo-Server (Modul `voice`) | ja |
-| fluvo-Server (Fastify) | ein einziges dauerlaufendes Programm — der **modulare Monolith**: ein Kern plus Module, die nur vom Kern abhängen | Datenbank, PWA, Drucker | — |
+| Voice-Anbieter Retell | fremder Dienst, der den Anruf annimmt und mit der KI spricht; **hinter einem Adapter** (austauschbare Zwischenschicht), damit ein Anbieterwechsel den Kern nicht berührt | flovu-Server (Modul `voice`) | ja |
+| flovu-Server (Fastify) | ein einziges dauerlaufendes Programm — der **modulare Monolith**: ein Kern plus Module, die nur vom Kern abhängen | Datenbank, PWA, Drucker | — |
 | `core` (Kern) | das Herz: legt jede Bestellung über **einen** Befehl `createOrder` an, schaltet ihren Zustand über eine Zustandsmaschine mit **vier Enden** weiter (geliefert, übergeben, ohne Bezahlung beendet, storniert — ADR 0015), ändert eine offene Bestellung als **neue Fassung** statt sie zu überschreiben (ADR 0022), führt **Kassieren am Tresen, Schicht und Tagesabschluss** als nur anfügbare Kassendaten (ADR 0023), kennt Speisekarte und Preise und schreibt jedes Ereignis unveränderlich ins Event-Log; **Fassungen und Ereignisprotokoll sind unveränderlich** (nur anfügen). Jeder Kern-Befehl läuft in **einer** Datenbank-Transaktion durch die Tür `withTenant` (ADR 0020) — ganz oder gar nicht, immer für genau ein Restaurant | Datenbank, Module | — |
-| Modul `voice` | nimmt die Rückmeldungen des Voice-Anbieters entgegen (Webhook = „der Fremddienst ruft fluvo zurück") und beantwortet dessen Function Calls (die KI fragt Preise/Adresse gegen die echte API ab) | Kern | ja |
+| Modul `voice` | nimmt die Rückmeldungen des Voice-Anbieters entgegen (Webhook = „der Fremddienst ruft flovu zurück") und beantwortet dessen Function Calls (die KI fragt Preise/Adresse gegen die echte API ab) | Kern | ja |
 | Modul `intake` | die manuelle Annahme — ein Mensch tippt eine Bestellung ein, über **denselben** Kern-Befehl wie die KI | Kern | ja |
 | Modul `printing` | baut den Bon und steuert das Druckgerät an; **wie** gedruckt wird, ist bis AP-002 offen (der Pilot hat kein Netzwerk-Drucker, sondern ein Android-Handgerät mit eingebautem Drucker) | Druckgerät | ja |
 | PostgreSQL | **eine** Datenbank für alle Restaurants; jede Zeile trägt `tenant_id`, und die Datenbank selbst sperrt fremde Mandanten aus (**Row-Level-Security**, kurz RLS = „Zeilen-Schutz in der DB") | Kern | ja (gespeichert) |
@@ -86,7 +86,7 @@ Aus Briefing §4 übernommen. Diese Wahl ist **Arbeitsgrundlage [STACK]**, kein 
 | Zustandsmaschine | einfache Übergangstabelle **im Code, nur im Kern** | Der Server entscheidet jeden Schritt selbst; keine Zusatz-Bibliothek, weniger bewegliche Teile. |
 | Oberflächen (Annahme, später Küche/Fahrer/Admin) | **React + Vite** als PWAs, Live per WebSocket | Installierbar ohne App-Store, laufen kurz offline (Service Worker + lokaler Speicher IndexedDB). |
 | Website | **Astro**, ein Template, Domains über **Caddy** (Webserver, holt HTTPS-Zertifikate selbst) | Ein wartbares Muster für alle Restaurant-Websites statt vieler Einzelseiten. |
-| Online-Zahlung | **Mollie** oder **Stripe Checkout** (gehostete Zahlseite) | fluvo berührt nie Kartendaten — die Zahlung läuft auf der Seite des Anbieters (Q7). |
+| Online-Zahlung | **Mollie** oder **Stripe Checkout** (gehostete Zahlseite) | flovu berührt nie Kartendaten — die Zahlung läuft auf der Seite des Anbieters (Q7). |
 | Voice | **Retell** hinter `VoiceProvider`-Adapter | Voice kaufen statt bauen; der Adapter macht einen Anbieterwechsel möglich, ohne den Kern umzubauen. |
 | Bon-Druck | **offen, AP-002** — Star CloudPRNT war die [STACK]-Annahme; der Pilot hat jedoch ein Android-Handgerät mit eingebautem 58-mm-Drucker, nicht den angenommenen Netzwerk-Drucker (AP-002) | Ziel bleibt „keine zu wartende Software im Laden"; welches Gerät und welcher Weg trägt, entscheidet der Test AP-002 (Q8). |
 | TSE (Kassen-Sicherung) | **fiskaly** per API, hinter `FiscalProvider`-Adapter | Cloud-TSE statt eigener Hardware; austauschbar. |
@@ -116,7 +116,7 @@ Gebaut wurde zuerst der **Kern** (ADR [0014](../../decisions/0014-vorgehen-durch
 | `apps/api` | **ja** | Der Fastify-Server, der den Monolithen ausliefert. | **nur `/health`-Platzhalter** (AP-014) — fachlich noch nicht begonnen. |
 | `apps/web-staff` | **ja (minimal)** | Nur die Annahme-Ansicht; Küche/Fahrer/Admin-Ansichten später. | **noch nicht begonnen**. |
 | `modules/fiscal` | **später** | TSE-Anbindung als Code; die *Datenfelder* existieren aber ab Tag 1. Fiskalische Klärung → Q2 (Steuerberaterin, vor Pilotstart). | später (unverändert). |
-| `modules/billing` | **später** | SaaS-Abrechnung der fluvo-Kunden. | später (unverändert). |
+| `modules/billing` | **später** | SaaS-Abrechnung der flovu-Kunden. | später (unverändert). |
 | `modules/driver` | **später** | Fahrer-App, eigene App nach dem Piloten (ADR 0008; berührt [FEST 17] → Q19). | später (unverändert). |
 | `apps/site` (Website) | **später** | Provisionsfreier Bestellkanal. | später (unverändert). |
 | Zahlung (`PaymentProvider`) | **später** | Online-Zahlung (Q7). | später (unverändert). |
@@ -126,7 +126,7 @@ Gebaut wurde zuerst der **Kern** (ADR [0014](../../decisions/0014-vorgehen-durch
 
 ## 4. Wie es skaliert — ehrlich
 
-**Wichtigster Satz zuerst:** fluvo bleibt ein **modularer Monolith [FEST 1]** — eine Codebasis, eine Datenbank, ein Deployment. Skaliert wird durch **einen größeren Server, Lesekopien der Datenbank und mehr Instanzen derselben Codebasis** — **nicht** durch Microservices. Microservices sind für einen Solo-Gründer kein Weg: sie vervielfachen die beweglichen Teile, ohne bei diesem Lastprofil einen Nutzen zu bringen.
+**Wichtigster Satz zuerst:** flovu bleibt ein **modularer Monolith [FEST 1]** — eine Codebasis, eine Datenbank, ein Deployment. Skaliert wird durch **einen größeren Server, Lesekopien der Datenbank und mehr Instanzen derselben Codebasis** — **nicht** durch Microservices. Microservices sind für einen Solo-Gründer kein Weg: sie vervielfachen die beweglichen Teile, ohne bei diesem Lastprofil einen Nutzen zu bringen.
 
 Auch die **Nebenläufigkeit im Kern** (dass zwei Vorgänge sich nicht in die Quere kommen, etwa Storno und Tagesabschluss gleichzeitig) ist mit **Postgres-Bordmitteln** gelöst — Zeilensperren und ein kurzlebiger Advisory-Lock je Restaurant und Geschäftstag (ADR [0023](../../decisions/0023-tresen-zahlung-und-tagesabschluss-append-only.md)). Auch hier gilt: **kein zweites System** (kein Redis, kein Kafka).
 
@@ -146,7 +146,7 @@ Dass **jede Tabelle `tenant_id` trägt und die Datenbank fremde Mandanten per RL
 
 | Grenze (Reihenfolge grob nach Eintritt) | Warum | Erster Schritt, der hilft |
 |---|---|---|
-| **Voice-Anbieter-Kontingent und -Kosten** | Retell begrenzt gleichzeitige Anrufe und rechnet **pro Minute** ab — der Preis (Kostenampel: tragfähig bis 0,15 €/Min, kritisch über 0,20 €) trifft das Geschäftsmodell, **bevor** der Server an eine Grenze kommt. Das ist eine **externe** Grenze, kein fluvo-Server-Problem. | Kontingent beim Anbieter erhöhen; Kosten je Minute beobachten (Q9); der Adapter erlaubt später einen anderen Anbieter oder einen eigenen Voice-Stack (dann ein **getrennter** Dienst, Briefing §4). |
+| **Voice-Anbieter-Kontingent und -Kosten** | Retell begrenzt gleichzeitige Anrufe und rechnet **pro Minute** ab — der Preis (Kostenampel: tragfähig bis 0,15 €/Min, kritisch über 0,20 €) trifft das Geschäftsmodell, **bevor** der Server an eine Grenze kommt. Das ist eine **externe** Grenze, kein flovu-Server-Problem. | Kontingent beim Anbieter erhöhen; Kosten je Minute beobachten (Q9); der Adapter erlaubt später einen anderen Anbieter oder einen eigenen Voice-Stack (dann ein **getrennter** Dienst, Briefing §4). |
 | **PostgreSQL-Verbindungen** | Server, Hintergrund-Jobs (pg-boss) und Live-Verbindungen brauchen je eine DB-Verbindung; Postgres verträgt nicht beliebig viele gleichzeitig. | Einen **Verbindungs-Pooler** davorsetzen (bündelt viele Anfragen auf wenige DB-Verbindungen), dann eine **größere** DB-Maschine. |
 | **WebSockets (Live-Verbindungen)** | Jedes Tablet hält eine dauerhafte Verbindung; mit vielen Restaurants steigt der Speicherbedarf des einen Server-Prozesses. | Zuerst **größerer Server**; dann **mehrere Instanzen derselben Codebasis** hinter einem Lastverteiler (weiter ein Monolith, nur mehrfach gestartet). |
 | **Drucker-Polling-Last** | Jeder Drucker fragt alle paar Sekunden den Server ab; viele Drucker ergeben viele kleine Anfragen. | Abfrage-Intervall maßvoll wählen; die Polling-Last später als **zweiten Prozess derselben Codebasis** abtrennen (siehe unten). |
