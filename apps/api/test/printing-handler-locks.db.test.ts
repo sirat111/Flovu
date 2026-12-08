@@ -31,7 +31,10 @@ const PRINTER_ADDED = new Date('2026-09-01T08:00:00.000Z');
 
 function handlerFor(type: OrderEventType): EventHandler {
   const handlers = new Map<string, EventHandler>();
-  const ctx: ModuleContext = { events: { on: (on, handler) => handlers.set(on, handler) } };
+  const ctx: ModuleContext = {
+    events: { on: (on, handler) => handlers.set(on, handler) },
+    timers: { every: () => undefined },
+  };
   registerPrintingModule(ctx);
   const handler = handlers.get(type);
   if (handler === undefined) throw new Error(`test: no printing handler for ${type}`);

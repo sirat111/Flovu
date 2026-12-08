@@ -1,7 +1,8 @@
 // Der rohe Pool wird bewusst nicht exportiert: der einzige Weg zu Tabellen ist `withTenant`. Benannte
 // Ausnahmen ohne Tenant-Kontext: die Auth-Resolver (Token → Tenant), `pingDatabase` (ohne Tabelle),
 // der Rundblick des Verteilers (nur Tenant-Kennungen mit offener Outbox-Arbeit, ADR 0056), der Rundblick der
-// Loeschfrist-Durchsicht (nur Tenant-Kennungen, ADR 0066) und der Ausweis
+// Loeschfrist-Durchsicht (nur Tenant-Kennungen, ADR 0066), der Rundblick des Abgleich-Takts der Telefon-KI
+// (`listTenantsWithDueVoiceSync`, nur Tenant-Kennungen mit fälligem Abgleich, ADR 0068), der Ausweis
 // eines Druckers (`resolvePrinterByCredentials`, Geraete-ID und Token → Tenant) und die Startpruefung
 // (`checkDatabaseReady`, liest nur das Migrations-Ledger).
 
@@ -30,6 +31,7 @@ export {
 export { resolveVoiceAgent, type ResolvedVoiceAgent } from './voice-agent-resolver.js';
 // Rundblick des Verteilers: welche Tenants offene Outbox-Zeilen haben, vor `withTenant`.
 export { listTenantsWithPendingDispatch } from './dispatch-scan.js';
+export { listTenantsWithDueVoiceSync } from './voice-sync-scan.js';
 // Rundblick der Loeschfrist-Durchsicht: welche Restaurants es gibt, nur ihre Kennungen, vor `withTenant`. Daneben
 // derselbe Rundblick unter neutralem Namen fuer andere Takte (Waechter des Drucks).
 export { listTenantIds, listTenantsForRetention } from './retention-scan.js';

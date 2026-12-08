@@ -442,9 +442,9 @@ describe('WORKSPACE_PACKAGES', () => {
         return readdirSync(join(root, parent)).map((name) => `${parent}/${name}`);
       })
       .filter((dir) => existsSync(join(root, dir, 'package.json')))
-      // Das Aufbereitungswerkzeug läuft offline und wird im Image entfernt; der Sicherungs-Container
-      // hat sein eigenes Ziel (backup-target.test.mjs).
-      .filter((dir) => dir !== 'tools/osm-streets' && dir !== 'apps/backup');
+      // Die Werkzeuge unter tools/ laufen nur auf dem Rechner und werden im Image entfernt; der
+      // Sicherungs-Container hat sein eigenes Ziel (backup-target.test.mjs).
+      .filter((dir) => !dir.startsWith('tools/') && dir !== 'apps/backup');
     expect([...WORKSPACE_PACKAGES].sort()).toEqual(dirs.sort());
   });
 });

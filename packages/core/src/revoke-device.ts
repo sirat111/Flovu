@@ -5,7 +5,7 @@ import {
   type RevokeDeviceResult,
 } from '@fluvo/schemas';
 import type { Clock, IdSource } from './deps.js';
-import { assertAffected } from './sql-helpers.js';
+import { assertAffected, TENANT } from './sql-helpers.js';
 
 // Widerruft ein Geraet. Sitzungen werden nicht angefasst und bleiben als Historie: `resolveSession` und
 // `signIn` pruefen `revoked_at` bei jedem Zugriff, der Widerruf wirkt damit sofort.
@@ -27,7 +27,7 @@ export async function revokeDevice(
   const data = parsed.data;
 
   const found = await tx.execute<DeviceRow>(
-    sql`select id, (revoked_at is not null) as revoked from devices where id = ${data.deviceId} for update`,
+    sql`select id, (revoked_at is not null) as revoked from devices where tenant_id = ${TENANT} and id = ${data.deviceId} for update`,
   );
   const device = found.rows[0];
   if (device === undefined) return { ok: false, error: 'not_found' };

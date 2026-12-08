@@ -61,7 +61,8 @@ async function resolveLineOptions(
       left join menu_option_variant_prices p
         on p.tenant_id = o.tenant_id and p.item_id = o.item_id
        and p.option_id = o.id and p.variant_id = ${variantId}
-     where o.item_id = ${itemId} and o.archived_at is null and o.id in ${optionIds}
+     where o.tenant_id = ${TENANT} and o.item_id = ${itemId} and o.archived_at is null
+       and o.id in ${optionIds}
      order by o.sort_order, o.name, o.id
   `);
   // Der Treffer-Vergleich ist nur korrekt, weil das Eingabeschema Duplikate in `option_ids` ausschliesst
@@ -190,7 +191,7 @@ export async function resolveOrderLines(
   pricing: OfferPricing,
 ): Promise<OrderLinesResult> {
   // Ueber `v.item_id` gebunden: eine Variante eines anderen Artikels ist wie unbekannt. Fremde IDs sind
-  // per RLS unsichtbar, also ebenfalls `not_found`.
+  // per RLS unsichtbar und zusaetzlich ueber den Tenant-Filter ausgeschlossen, also ebenfalls `not_found`.
   const lines: ResolvedOrderLine[] = [];
   // Die aktiven Wahlgruppen aller Gerichte einmal je Bestellung, nicht je Position (ADR 0055).
   const itemIds = [...new Set(items.map((position) => position.item_id))];
@@ -210,7 +211,7 @@ export async function resolveOrderLines(
         from menu_item_variants v
         join menu_items i on i.id = v.item_id and i.tenant_id = v.tenant_id
         left join menu_category_sizes s on s.id = v.size_id and s.tenant_id = v.tenant_id
-       where v.id = ${position.variant_id} and v.item_id = ${position.item_id}
+       where v.tenant_id = ${TENANT} and v.id = ${position.variant_id} and v.item_id = ${position.item_id}
          -- Ein entfernter Preis, eine entfernte Groesse und eine Groesse einer anderen Kategorie sind wie unbekannt
          -- (ADR 0054 und Nachtrag).
          and v.archived_at is null

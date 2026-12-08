@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { findMissingManifestCopies, workspacePatterns } from './dockerfile-manifests.mjs';
+import { isSentToBuild, parseDockerignore } from './dockerignore.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -74,5 +75,16 @@ describe('Dockerfile of this repository', () => {
     expect(
       findMissingManifestCopies(readFileSync(join(root, 'Dockerfile'), 'utf8'), packageDirs),
     ).toEqual([]);
+  });
+
+  // Eine COPY-Zeile allein genügt nicht: Lässt die .dockerignore das Manifest nicht durch, bricht der Bau ab.
+  it('sends the manifest of every workspace package to the build', () => {
+    const patterns = workspacePatterns(readFileSync(join(root, 'pnpm-workspace.yaml'), 'utf8'));
+    const rules = parseDockerignore(readFileSync(join(root, '.dockerignore'), 'utf8'));
+    const manifests = patterns
+      .flatMap(expand)
+      .filter((dir) => existsSync(join(root, dir, 'package.json')))
+      .map((dir) => `${dir}/package.json`);
+    expect(manifests.filter((file) => !isSentToBuild(rules, file))).toEqual([]);
   });
 });

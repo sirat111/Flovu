@@ -1,14 +1,14 @@
 # AP-120 · Befehl `pnpm onboard`: ein Restaurant in einem Ablauf einrichten
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-11-11 · **Zuletzt geändert:** 2026-11-14
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-11 · **Zuletzt geändert:** 2026-12-08
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (vor dem Pilot)
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-11 (als AP-118)
-- **Phase:** 6 · Vorführen und Sichern
+- **Phase:** Sichern
 - **Rang:** 2.282 — Notwendigkeit: ohne Befehl kann Sirat den Import nicht selbst ausführen; braucht AP-117 (PR #128) auf `main`
 - **Epic:** AP-118
-- **In Arbeit seit:** 2026-11-13 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-13 · **Fertig am:** 2026-12-08
 
 ## Ziel
 
@@ -71,7 +71,7 @@ Nicht gebaut: Probelauf mit Rückrollen gegen ein bestehendes Restaurant, Import
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — `/review` durch `code-reviewer`, `security-reviewer`, `tenant-isolation-guard` (ohne Vorwissen), Blocker: keine
 - [x] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung (`pnpm check` grün)
-- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-11-21
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-11-21, Abschluss bestätigt am 2026-12-08
 
 ## Braucht von Sirat
 
@@ -84,7 +84,7 @@ Sirat 2026-11-14: Der Probelauf prüft beim Einrichten nur die Dateien, ohne Dat
 
 ## Ergebnis
 
-Gebaut, Vorführung offen. `pnpm --silent onboard --dir <Ordner>` prüft `restaurant.csv` und die vier Kartendateien ohne Datenbank; `--apply` legt an, importiert die Karte und setzt Adresse und Telefon; `--invite` lädt ein, im selben Lauf oder später mit `--tenant <id> --invite`. Anleitung: `docs/entwicklung.md` Abschnitt 5.
+Fertig, von Sirat bestätigt am 2026-12-08. `pnpm --silent onboard --dir <Ordner>` prüft `restaurant.csv` und die vier Kartendateien ohne Datenbank; `--apply` legt an, importiert die Karte und setzt Adresse und Telefon; `--invite` lädt ein, im selben Lauf oder später mit `--tenant <id> --invite`. Anleitung: `docs/entwicklung.md` Abschnitt 5.
 
 - **Dazugekommen:** `--tenant <id>` holt die Karte in ein schon angelegtes, leeres Restaurant nach (Weg nach gescheitertem Import). Dabei muss `restaurant.csv` zum Restaurant passen (Name, Zeitzone), damit eine vertippte ID nichts in ein fremdes Restaurant lenkt.
 - **Adresse und Telefon:** Gesetzt wird nur, was die Datei nennt; leere Angaben leeren nichts. In der App kann der Inhaber sie noch nicht selbst eintragen, es gibt nur den Weg im Server (`/tenant-profile`).

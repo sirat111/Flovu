@@ -1,6 +1,6 @@
 ---
 name: fluvo-voice
-description: Anrufmanager KI — VoiceProvider-Adapter (Retell), Retell-Vorlage als Code mit Prüfliste, Karte per Funktion und Namen als Hörhilfe, Function Calls, erzwungene KI-Ansage, Eskalation, Idempotenz je Anruf, Metering, Latenz- und Kostenbudget. Laden bei jeder Arbeit in packages/modules/voice.
+description: Anrufmanager KI — VoiceProvider-Adapter (Retell), Retell-Vorlage als Code mit Prüfliste, Abgleich mit Retell (Sperre, Takt, Veröffentlichen), Karte per Funktion und Namen als Hörhilfe, Function Calls, erzwungene KI-Ansage, Eskalation, Idempotenz je Anruf, Metering, Latenz- und Kostenbudget. Laden bei jeder Arbeit in packages/modules/voice.
 ---
 
 # Anrufmanager KI
@@ -9,7 +9,7 @@ Voice wird gekauft, nicht gebaut. Das Modul `voice` ist ein dünner Übersetzer 
 
 ## Adapter
 
-`VoiceProvider` (`packages/modules/voice/src/voice-provider.ts`): `verifyRequest(rawBody, headers, now)`, `readCallEvent(body)`, `parseFunctionCall(body)`. Der Abgleich mit Retell kommt erst mit V3b (AP-203).
+`VoiceProvider` (`packages/modules/voice/src/voice-provider.ts`): `verifyRequest(rawBody, headers, now)`, `readCallEvent(body)`, `parseFunctionCall(body)`. Für die Einrichtung beim Anbieter gibt es den zweiten Port `VoiceAgentAdmin` (`agent-admin.ts`), für Retell über `fetch` in `providers/retell/admin.ts`.
 
 Alles Retell-Spezifische liegt in `packages/modules/voice/src/providers/retell/`. Der Kern und die übrigen Dateien des Moduls kennen nur die neutralen Formen. Vapi dient als Diagnose-Werkzeug und bekommt bei Bedarf einen zweiten Adapter.
 
@@ -32,13 +32,33 @@ Alles Retell-Spezifische liegt in `packages/modules/voice/src/providers/retell/`
 - Abgebildet werden nur Antwortfelder, die zusammen mit `ok` sicher vorhanden sind.
 - Kein `get_customer_by_phone` in v1.
 
-**Neu-Abgleich (V3b, AP-203):** Kein eigenes Ereignis wie `menu.changed`. Das Modul hört auf die vorhandenen Kartenereignisse der Outbox (`menu_*`, `menu.imported`, `menu_offer.*`) und markiert nur, ohne Netzaufruf. Ein Takt gleicht gebündelt ab, mit vollständigem Soll-Stand und außerhalb jeder DB-Transaktion.
-
 **Notfall-Agent** je Restaurant ist eine eigene Scheibe (V3c), mit dem Webhook vor dem Abheben.
 
 **Messen (Q5):** `pnpm voice:measure-menu --dir <Kundenordner>` zählt die Namen einer Import-Karte (vier CSV-Dateien, ADR 0057), nur Zahlen.
 
 **Offen für den Studio-Test**, bevor V3b etwas Echtes anlegt: die sieben Punkte in [AP-202](../../../docs/arbeitspakete/AP-202-voice-agent-aus-speisekarte.md), Abschnitt „Schritte“.
+
+## Abgleich mit Retell (ADR 0068)
+
+Stand je Agent in `voice_agent_syncs`. Code: `sync-state.ts` (Sperre, Buchungen, Rückzug), `sync-agent.ts`, `publish-agent.ts`, `create-agent.ts`, `sync-events.ts`, `register-voice-module.ts`.
+
+- **Drei Teile, nie Netz in einer Transaktion.**
+  1. Transaktion: Stand sperren (`FOR UPDATE SKIP LOCKED`, sonst `busy`, nie warten), Fingerabdruck vergleichen, Sperre mit Zufalls-Token und Ablauf nehmen, `synced_fingerprint` leeren.
+  2. Ohne Transaktion: Der Adapter schreibt den vollständigen Stand, nie Teiländerungen, und liest ihn zurück.
+  3. Transaktion: gebucht wird nur, wenn `reclaim` die Sperre mit dem eigenen Token findet, sonst `lease_lost`. Kam während Teil 2 eine Änderung (`change_seq`), bleibt der Stand `pending`.
+  - Wirft Teil 2, gibt `releasedOnThrow` die Sperre frei.
+- **Live-Schutz:** Teilt der Entwurf die Ablauf-Version einer veröffentlichten Version, schreibt der Adapter nichts (`live_flow_shared`). Wie `unauthorized`, `not_found`, `invalid_request` und `setup_rejected` gibt das sofort `failed`.
+- **Veröffentlichen:**
+  - Die erste Version und jede neue Vorlagen-Version gehen nur per `pnpm voice:publish-agent` live.
+  - Automatisch nur mit `FLOVU_VOICE_AUTO_PUBLISH=data_only`, nur vom Takt und nur bei reiner Namensänderung: Vorlagen-Version und Rahmen (`agentSpecFrameFingerprint`, alles außer den Namen) gleich der veröffentlichten Fassung (`shouldAutoPublish`).
+  - `pnpm voice:sync-agent [--create]` legt an oder gleicht ab, veröffentlicht nie und holt einen `failed` zurück.
+- **Markieren:** `sync-events.ts` teilt jede Kartenart fest ein (`mark` / `ignore` / `mark_new_price`). Eine neue Art im Kern lässt die Typprüfung scheitern, bis sie eingeteilt ist. Der Handler setzt nur `pending` und zählt `change_seq` hoch.
+- **Takt über `ctx.timers.every`** (Kern `timer-pass.ts`):
+  - `listTenants` liest im Rundblick nur Restaurant-Kennungen (`listTenantsWithDueVoiceSync`, Policy `voice_sync_scan`).
+  - `runTenant` bekommt einen `TenantScope` und arbeitet nur über `scope.transaction`, also `withTenant`.
+  - Meldungen gibt der Lauf als `notices` zurück; `reported_at` wird erst in `afterNotices` gebucht. `rate_limited` beendet den Durchlauf (`stopPass`).
+- **Rückzug:** Ein gescheiterter Versuch zählt `attempts` (1/2/4/8/16 min, beim sechsten `failed`). Ein Lauf, der nichts buchen konnte (Wurf, `busy`), ist kein Versuch: `holdBack` hält das Restaurant zurück und verdoppelt die Wartezeit über `hold_count` bis 16 min. Jede Buchung eines Laufs setzt `hold_count` auf 0.
+- **Einstellungen:** `FLOVU_RETELL_ADMIN_API_KEY` ist ein eigener Schlüssel, nie einer aus `FLOVU_RETELL_API_KEYS`. Ohne ihn läuft kein Takt, markiert wird trotzdem. Mit ihm ist `FLOVU_PUBLIC_HOST` Pflicht, sonst bricht der Start ab.
 
 ## Function Calls
 

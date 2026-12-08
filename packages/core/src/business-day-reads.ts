@@ -19,9 +19,11 @@ export async function listUnclosedBusinessDays(
   const res = await tx.execute<{ business_date: string }>(sql`
     select distinct o.business_date::text as business_date
       from orders o
-     where o.business_date < ${today}::date
+     where o.tenant_id = ${TENANT}
+       and o.business_date < ${today}::date
        and not exists (
-         select 1 from business_day_closings c where c.business_date = o.business_date
+         select 1 from business_day_closings c
+          where c.tenant_id = o.tenant_id and c.business_date = o.business_date
        )
      order by o.business_date::text
   `);

@@ -1,14 +1,14 @@
 # AP-119 · Speisekarte importieren (Kern)
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-11-11 · **Zuletzt geändert:** 2026-11-12
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-11 · **Zuletzt geändert:** 2026-12-08
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (vor dem Pilot)
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-11 (als AP-118)
-- **Phase:** Vorführen und Sichern
+- **Phase:** Sichern
 - **Rang:** 2.281 — Notwendigkeit: Kern der Onboarding-Strecke; mit ihm wird die Pilot-Karte eingerichtet
 - **Epic:** AP-118
-- **In Arbeit seit:** 2026-11-11 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-11 · **Fertig am:** 2026-12-08
 
 ## Ziel
 
@@ -64,7 +64,7 @@ Aus dem Plan von `planner` und `architect` (2026-11-11):
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen: `pnpm check` grün am 2026-11-12
 - [x] 4 · Prüfen — `code-reviewer`, `tenant-isolation-guard`, `security-reviewer`, `compliance-guard`, danach Nachprüfung ohne Vorwissen; Blocker (Komma-Zelle als „keine Allergene“, Parameter-Property bricht Node-Loader) behoben; offen keine
 - [x] 5 · Verifizieren — nach Merge von `main` am 2026-11-12 `pnpm check` grün (Unit 7857, DB 3169), `pnpm audit --prod` ohne Befund; Abdeckung nur Unit-Projekt (Q34) — vorher: `pnpm check` grün (Unit 7469, DB 3040), `pnpm audit --prod` ohne Befund, `pnpm demo` und Laden über den Node-Loader belegt; neu `erasableSyntaxOnly` in `tsconfig.base.json`; Abbruch-Test ersetzt einen Kern-Befehl durch einen ablehnenden Ersatz (DB echt)
-- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-11-21
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-11-21, Abschluss bestätigt am 2026-12-08
 
 ## Braucht von Sirat
 
@@ -72,4 +72,4 @@ Aus dem Plan von `planner` und `architect` (2026-11-11):
 
 ## Ergebnis
 
-—
+Fertig, von Sirat bestätigt am 2026-12-08. CSV-Leser, Prüfregeln, Plan und Schreibweg für Karte, Extras und Wahlgruppen; Sammel-Eintrag `menu.imported`; Vorlage mit erfundenen Zeilen in `docs/vorlagen/speisekarte-import/`. Aufgerufen wird der Import über `pnpm onboard` (AP-120).

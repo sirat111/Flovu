@@ -226,16 +226,26 @@ function lineElementOf(root: HTMLElement | null | undefined, lineId: string): HT
   );
 }
 
+// Ob ein Fokusziel unter einem inerten Bereich liegt (offenes Blatt): `focus()` bliebe dort ohne Wirkung. Erkannt wird
+// nur das Attribut `inert`, mit dem die Seiten ihre Blätter abdecken.
+export function isCovered(element: Element | null | undefined): boolean {
+  return element instanceof HTMLElement && element.closest('[inert]') !== null;
+}
+
 // Setzt das angemeldete Ziel nach jedem Zeichnen, also erst, wenn es steht — etwa nach dem Entfernen die
-// neue Zeilenliste.
+// neue Zeilenliste. Ein Ziel unter einem inerten Bereich steht noch nicht: Es bleibt angemeldet, bis das Blatt
+// der Seite darüber zu ist (alle Ziele liegen unter ihrem `.order`, nicht im Kopf der Hülle). Sonst ginge es
+// verloren, wenn die Zurück-Geste das Ziel anmeldet, während noch Effekte eines älteren Zeichnens mit offenem
+// Blatt ausstehen.
 export function useFocusDispatcher(focus: DraftFocus): void {
   const { pendingFocusRef } = focus;
   useEffect(() => {
     const target = pendingFocusRef.current;
     if (target === null) return;
-    pendingFocusRef.current = null;
     const element =
       typeof target === 'string' ? namedElementOf(target, focus) : keyedElementOf(target, focus);
+    if (isCovered(element)) return;
+    pendingFocusRef.current = null;
     const root = focus.rootRef.current;
     if (inTicket(target) && element instanceof HTMLElement && root !== null) {
       focusInOwnArea(element, root, 'combo' in target ? element.closest('.cart__combo') : null);

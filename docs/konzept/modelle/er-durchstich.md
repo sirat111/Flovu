@@ -34,6 +34,7 @@ erDiagram
   DEVICES ||--o{ AUTH_SESSIONS : "Sitzung am Geraet"
   DEVICES ||--o{ AUTH_ATTEMPTS : "Fehlversuche/Sperre"
   TENANTS ||--o{ VOICE_AGENTS : "hat Anbieter-Zuordnung"
+  VOICE_AGENTS ||--o| VOICE_AGENT_SYNCS : "Abgleich-Stand mit Retell"
   TENANTS ||--|| MENUS : "hat eine Karte"
   MENUS ||--o{ MENU_CATEGORIES : "gliedert in"
   MENU_CATEGORIES ||--o{ MENU_ITEMS : "enthaelt"
@@ -120,7 +121,19 @@ erDiagram
     uuid id PK
     uuid tenant_id FK
     text provider_agent_id "GLOBAL-UNIQUE Lookup"
-    text phone_number "E.164, GLOBAL-UNIQUE Lookup"
+    text role "heute nur order, je Restaurant hoechstens ein aktiver"
+    timestamptz revoked_at "Widerruf endgueltig"
+  }
+  VOICE_AGENT_SYNCS {
+    uuid id PK
+    uuid tenant_id FK
+    uuid voice_agent_id FK "unique je Tenant"
+    text provider_flow_id "GLOBAL-UNIQUE (Ausnahme)"
+    text status "pending | synced | failed | retired"
+    text desired_fingerprint "Soll"
+    text synced_fingerprint "Ist"
+    timestamptz lease_until "Sperre mit Ablauf"
+    timestamptz next_attempt_at "Rueckzug"
   }
   MENUS {
     uuid id PK
@@ -453,7 +466,8 @@ Kurz und in Alltagssprache. `K` = Datenklasse (a/b/c, siehe oben). Details je Fe
 | `order_revisions` | **Neu (AP-023, ADR 0022 Punkt 7).** Der **Kopf-Stand je Fassung** einer Bestellung — eine append-only Zeile je Fassung (= ein Bon-Stand): Bestellart, Warenwert, Liefergebühr, Gesamtsumme, Zone und wer sie anlegte (`created_by`, reine ID). Erlaubt die Rekonstruktion der gültigen Fassung **ohne** Ereignis-Replay; der eigentliche Beleg bleibt `order_items` + `order_events` (Punkt 1), deshalb hier **Projektion je Fassung**, personenfrei (keine Adresse/Notiz). Append-only: `fluvo_app` nur `SELECT, INSERT`; zusammengesetzter FK `(tenant_id, order_id) → orders`, `unique (tenant_id, order_id, revision)`. | c | FA-11, K3 |
 | `order_events` | Das unveränderliche Ereignisprotokoll: angelegt, quittiert, geändert, storniert (mit Grund), kassiert, abgeschlossen sowie der **Einwilligungs-Nachweis** (`consent.recorded`/`consent.revoked`, siehe unten). Trägt eine Sequenz `seq` je Bestellung (deterministische Ordnung), einen je Tenant eindeutigen `idempotency_key` (wo gesetzt) und `actor` als reine ID. **Append-only, ohne Personendaten** — der GoBD-Audit-Trail und das Inhaber-Log. Der Verteil-/Dispatch-Zustand liegt getrennt in `event_dispatch`. | b | alle FA, [FEST 7] |
 | `event_dispatch` | Der Verarbeitungs-Zustand des In-Process-Verteilers je Event (pending/dispatched). **Getrennt** von `order_events`, weil `fluvo_app` dort nur INSERT/SELECT darf und die Outbox einen Cursor braucht (DB 2.3). | c | K6, [FEST 7] |
-| `voice_agents` | Zuordnung Voice-Anbieter-ID / Rufnummer → Restaurant. Der eingehende Voice-Webhook löst darüber den Tenant auf, **bevor** ein `voice_calls`-Satz existiert. Lookup-Schlüssel sind **global eindeutig** und werden tenant-agnostisch gelesen (kein `BYPASSRLS`, DB 1.5). | c | FA-01, `fluvo-multi-tenant` |
+| `voice_agents` | Zuordnung Retell-Agent → Restaurant. Der eingehende Voice-Webhook löst darüber den Tenant auf, **bevor** ein `voice_calls`-Satz existiert. Die Agent-ID ist **global eindeutig** und wird tenant-agnostisch gelesen (kein `BYPASSRLS`, DB 1.5). `role` (heute nur `order`): je Restaurant und Rolle höchstens ein nicht widerrufener Agent. Gebaut: `packages/db/src/schema/voice-agents.ts`. | c | FA-01, `fluvo-multi-tenant` |
+| `voice_agent_syncs` | Abgleich-Stand eines Agenten mit Retell (ADR 0068), eine Zeile je Agent: Soll- und Ist-Fingerabdruck, veröffentlichte Fassung, Sperre, Versuche, Rückzug. `provider_flow_id` ist **global eindeutig** (bewusste Ausnahme). Keine Personendaten, kein DELETE. Gebaut: `packages/db/src/schema/voice-agent-syncs.ts`. | c | ADR 0068 |
 | `tenant_health` | Ein Aggregat je Restaurant für die Betreiber-Übersicht (Ampel/Metrik), **ohne** Bestellungen, Kundendaten oder Bestellnummern. Skizze — die Betreiber-Rolle sieht nur diese Projektion, keine Rows aus `orders`/`order_customer_details`/`order_items`/`voice_calls` (C B11, → K9/Q16). | c | FA-22, Briefing §6/§8 |
 | `voice_calls` | Was von einem KI-Anruf bleibt: Dauer in Sekunden (fürs Minuten-Metering), Ausgang, ein **eindeutiger** Schlüssel je Anruf (Idempotenz, 13a), die **global eindeutige** `provider_call_id` (Webhook-Zuordnung vor gesetztem Tenant; nie in URLs/Logs). **Kein Audio, kein Transkript, keine Rufnummer.** Aufbewahrungsfrist der Metadaten offen → Frage A6 (C B12). | b | FA-01 (13a), §5.4 |
 | `print_jobs` | Ein Bon-Druckauftrag: welche Art (Erst-/geänderter/Nachdruck), welches Exemplar (Station / Fahrer-Kunde / einzeln), Status, wodurch ausgelöst (Quittierung / 2-Minuten-Notdruck / Nachdruck von Hand). Trägt den **Ziel-Drucker** `device_id`, damit das CloudPRNT-Polling je Drucker seine offenen Aufträge filtern kann (DB 7.1); Doppel-Aufträge (Quittierung + Timeout, doppelte Quittierung) sind über Eindeutigkeit/Idempotenz ausgeschlossen (DB 3.3). Ein Nachdruck eines Liefer-Bons nach der Löschung zeigt **ohne** Name/Adresse/Telefon (DB 5.3). | c | FA-06 |

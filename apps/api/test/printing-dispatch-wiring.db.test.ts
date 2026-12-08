@@ -9,7 +9,6 @@ import {
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
-import { createModuleRegistry } from '../src/modules.js';
 import { seedSignedInSession, type SessionFixture } from './helpers/auth-fixture.js';
 import { movableClock } from './helpers/clock.js';
 import { manualTicker } from './helpers/manual-ticker.js';
@@ -75,7 +74,6 @@ describe('an order created by hand over the route reaches the print queue', () =
       dispatch: {
         intervalMs: 1_000,
         ticker: ticks.ticker,
-        registry: createModuleRegistry(),
         listTenants: () => Promise.resolve([session.tenantId]),
       },
     });

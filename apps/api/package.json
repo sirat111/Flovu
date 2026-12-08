@@ -5,7 +5,7 @@
   "type": "module",
   "dependencies": {
     "@fastify/cookie": "^11.1.5",
-    "@fastify/static": "^10.1.12",
+    "@fastify/static": "^11.0.0",
     "@fluvo/core": "workspace:*",
     "@fluvo/db": "workspace:*",
     "@fluvo/module-printing": "workspace:*",
@@ -13,5 +13,8 @@
     "@fluvo/schemas": "workspace:*",
     "fastify": "^5.12.8",
     "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@fluvo/tool-onboard-sheet": "workspace:*"
   }
 }

@@ -25,7 +25,7 @@ export async function listPeopleForDevice(deviceToken: string): Promise<ListPeop
     const res = await tx.execute<PersonRow>(sql`
       select id, display_name, role
         from users
-       where active = true
+       where tenant_id = ${TENANT} and active = true
        order by display_name, id
     `);
     const people = res.rows.map((row) => ({

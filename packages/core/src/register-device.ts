@@ -132,7 +132,7 @@ async function earlierRegistration(
   const payload = DeviceRegisteredPayloadSchema.parse(row.payload);
   if (payload.kind !== kind) return 'other';
   const device = await tx.execute<{ label: string | null }>(
-    sql`select label from devices where id = ${payload.device_id}`,
+    sql`select label from devices where tenant_id = ${TENANT} and id = ${payload.device_id}`,
   );
   const stored = device.rows[0];
   return stored !== undefined && stored.label === (label ?? null) ? 'issued' : 'other';

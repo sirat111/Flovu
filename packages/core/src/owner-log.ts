@@ -740,15 +740,14 @@ function idList(ids: ReadonlySet<string>): SqlFragment {
   );
 }
 
+// `select` endet mit seinem eigenen Tenant-Filter (`where tenant_id = TENANT`); angehaengt wird nur die ID-Auswahl.
 async function namesFrom(
   tx: Tx,
   select: SqlFragment,
   ids: ReadonlySet<string>,
 ): Promise<Map<string, string | null>> {
   if (ids.size === 0) return new Map();
-  const res = await tx.execute<NameRow>(
-    sql`${select} where tenant_id = ${TENANT} and id in (${idList(ids)})`,
-  );
+  const res = await tx.execute<NameRow>(sql`${select} and id in (${idList(ids)})`);
   return new Map(res.rows.map((r) => [r.id, r.name]));
 }
 
@@ -771,9 +770,21 @@ async function devicesFrom(
 
 async function namesOf(tx: Tx, want: Wanted): Promise<Names> {
   return {
-    categories: await namesFrom(tx, sql`select id, name from menu_categories`, want.categories),
-    orders: await namesFrom(tx, sql`select id, order_number as name from orders`, want.orders),
-    items: await namesFrom(tx, sql`select id, name from menu_items`, want.items),
+    categories: await namesFrom(
+      tx,
+      sql`select id, name from menu_categories where tenant_id = ${TENANT}`,
+      want.categories,
+    ),
+    orders: await namesFrom(
+      tx,
+      sql`select id, order_number as name from orders where tenant_id = ${TENANT}`,
+      want.orders,
+    ),
+    items: await namesFrom(
+      tx,
+      sql`select id, name from menu_items where tenant_id = ${TENANT}`,
+      want.items,
+    ),
     // Der Name einer Groesse steht an der Kategorie (ADR 0054), der eines Einheitspreises an der Variante.
     variants: await namesFrom(
       tx,
@@ -781,27 +792,57 @@ async function namesOf(tx: Tx, want: Wanted): Promise<Names> {
             select v.id, v.tenant_id, coalesce(s.name, v.name) as name
               from menu_item_variants v
               left join menu_category_sizes s on s.id = v.size_id and s.tenant_id = v.tenant_id
-          ) as named`,
+             where v.tenant_id = ${TENANT}
+          ) as named
+         where tenant_id = ${TENANT}`,
       want.variants,
     ),
-    sizes: await namesFrom(tx, sql`select id, name from menu_category_sizes`, want.sizes),
+    sizes: await namesFrom(
+      tx,
+      sql`select id, name from menu_category_sizes where tenant_id = ${TENANT}`,
+      want.sizes,
+    ),
     ingredients: await namesFrom(
       tx,
-      sql`select id, name from menu_item_ingredients`,
+      sql`select id, name from menu_item_ingredients where tenant_id = ${TENANT}`,
       want.ingredients,
     ),
-    options: await namesFrom(tx, sql`select id, name from menu_options`, want.options),
+    options: await namesFrom(
+      tx,
+      sql`select id, name from menu_options where tenant_id = ${TENANT}`,
+      want.options,
+    ),
     choiceGroups: await namesFrom(
       tx,
-      sql`select id, name from menu_item_choice_groups`,
+      sql`select id, name from menu_item_choice_groups where tenant_id = ${TENANT}`,
       want.choiceGroups,
     ),
-    choices: await namesFrom(tx, sql`select id, name from menu_item_choices`, want.choices),
+    choices: await namesFrom(
+      tx,
+      sql`select id, name from menu_item_choices where tenant_id = ${TENANT}`,
+      want.choices,
+    ),
     // Entfernen heisst archivieren: Auch ein entferntes Angebot behaelt hier seinen Namen.
-    offers: await namesFrom(tx, sql`select id, name from offers`, want.offers),
-    holidays: await namesFrom(tx, sql`select id, label as name from offer_holidays`, want.holidays),
-    zones: await namesFrom(tx, sql`select id, name from delivery_zones`, want.zones),
-    users: await namesFrom(tx, sql`select id, display_name as name from users`, want.users),
+    offers: await namesFrom(
+      tx,
+      sql`select id, name from offers where tenant_id = ${TENANT}`,
+      want.offers,
+    ),
+    holidays: await namesFrom(
+      tx,
+      sql`select id, label as name from offer_holidays where tenant_id = ${TENANT}`,
+      want.holidays,
+    ),
+    zones: await namesFrom(
+      tx,
+      sql`select id, name from delivery_zones where tenant_id = ${TENANT}`,
+      want.zones,
+    ),
+    users: await namesFrom(
+      tx,
+      sql`select id, display_name as name from users where tenant_id = ${TENANT}`,
+      want.users,
+    ),
     devices: await devicesFrom(tx, want.devices),
   };
 }

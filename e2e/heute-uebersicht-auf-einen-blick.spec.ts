@@ -210,8 +210,14 @@ test.describe('Annahme · Heute und Übersicht auf einen Blick', () => {
         const context = document.createElement('canvas').getContext('2d');
         if (context === null) return false;
         context.font = `${shown.fontWeight} ${shown.fontSize} ${shown.fontFamily}`;
+        // Vom Außenmaß aus gerechnet: Was `clientWidth` bei einem Eingabefeld einschließt, ändert sich zwischen
+        // Chromium-Fassungen (mal mit, mal ohne Innenabstand).
         const room =
-          el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+          el.getBoundingClientRect().width -
+          parseFloat(style.borderLeftWidth) -
+          parseFloat(style.borderRightWidth) -
+          parseFloat(style.paddingLeft) -
+          parseFloat(style.paddingRight);
         return context.measureText(el.placeholder).width <= room;
       });
       expect(fits).toBe(true);

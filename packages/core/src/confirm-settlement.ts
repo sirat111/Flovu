@@ -46,7 +46,7 @@ export async function confirmSettlement(
   // Unique-Index auf `cash_settlement_confirmations`.
   const settlementRes = await tx.execute<SettlementRow>(sql`
     select shift_id, user_id, expected_cash_cents, reported_cash_cents
-      from cash_settlements where id = ${data.settlement_id}
+      from cash_settlements where tenant_id = ${TENANT} and id = ${data.settlement_id}
   `);
   const settlement = settlementRes.rows[0];
   if (settlement === undefined) return { ok: false, error: 'not_found' };
@@ -77,7 +77,7 @@ export async function confirmSettlement(
   const findExisting = async (): Promise<ConfirmationRow | undefined> => {
     const res = await tx.execute<ConfirmationRow>(sql`
       select confirmed_by, self_confirmed, closed_with_discrepancy, discrepancy_reason
-        from cash_settlement_confirmations where settlement_id = ${data.settlement_id}
+        from cash_settlement_confirmations where tenant_id = ${TENANT} and settlement_id = ${data.settlement_id}
     `);
     return res.rows[0];
   };

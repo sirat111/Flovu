@@ -53,7 +53,7 @@ export async function createMenuItemIngredient(
 
   // Sperrt das Gericht: Archivieren wartet, und zwei neue Zutaten bekommen nie dieselbe Reihenfolge.
   const item = await tx.execute<{ archived_at: Date | null }>(
-    sql`select archived_at from menu_items where id = ${data.item_id} for update`,
+    sql`select archived_at from menu_items where tenant_id = ${TENANT} and id = ${data.item_id} for update`,
   );
   const row = item.rows[0];
   if (row === undefined || row.archived_at !== null) return { ok: false, error: 'not_found' };
@@ -61,7 +61,7 @@ export async function createMenuItemIngredient(
   const order = await tx.execute<{ next: string | number }>(sql`
     select coalesce(max(sort_order) + 1, 0) as next
       from menu_item_ingredients
-     where item_id = ${data.item_id}
+     where tenant_id = ${TENANT} and item_id = ${data.item_id}
   `);
   const sortOrder = Number(order.rows[0]?.next ?? 0);
 
@@ -110,7 +110,7 @@ async function lockIngredient(tx: Tx, ingredientId: string): Promise<LockedIngre
     select g.item_id, g.name, g.credit_cents, g.archived_at, m.archived_at as item_archived_at
       from menu_item_ingredients g
       join menu_items m on m.id = g.item_id and m.tenant_id = g.tenant_id
-     where g.id = ${ingredientId}
+     where g.tenant_id = ${TENANT} and g.id = ${ingredientId}
        for update of g
   `);
   return res.rows[0];

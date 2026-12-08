@@ -5,7 +5,7 @@ import {
   type DeactivateUserResult,
 } from '@fluvo/schemas';
 import type { Clock, IdSource } from './deps.js';
-import { assertAffected } from './sql-helpers.js';
+import { assertAffected, TENANT } from './sql-helpers.js';
 
 // Deaktiviert eine Person; geloescht wird nie. Der Inhaber kann nie deaktiviert werden (`last_owner`):
 // es gibt genau einen je Restaurant, ohne ihn verloere das Restaurant den einzigen Zugang zu
@@ -31,7 +31,7 @@ export async function deactivateUser(
   const data = parsed.data;
 
   const found = await tx.execute<UserRow>(
-    sql`select id, role, active from users where id = ${data.userId} for update`,
+    sql`select id, role, active from users where tenant_id = ${TENANT} and id = ${data.userId} for update`,
   );
   const user = found.rows[0];
   if (user === undefined) return { ok: false, error: 'not_found' };

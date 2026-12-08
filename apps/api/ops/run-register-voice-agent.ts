@@ -52,6 +52,8 @@ const REGISTER_REFUSALS: Readonly<
     'Abbruch: Unter der Tenant-ID aus --tenant gibt es kein Restaurant. Nichts eingetragen.',
   agent_taken:
     'Abbruch: Die Agent-ID aus --agent ist schon vergeben, bei diesem oder einem anderen Restaurant, auch widerrufen. Nichts eingetragen.',
+  agent_exists:
+    'Abbruch: Dieses Restaurant hat schon einen aktiven Bestell-Agenten. Erst den alten mit pnpm voice:revoke-agent widerrufen. Nichts eingetragen.',
   invalid_agent_id:
     'Abbruch: Die Agent-ID aus --agent ist keine Kennung von Retell. Nichts eingetragen.',
 };
