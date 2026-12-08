@@ -1,10 +1,10 @@
 # Offene Fragen [OFFEN]
 
-Stand: 2026-11-20 · Gepflegt vom Agenten `doc-updater`. (Die Verlaufs-Historie trägt Git.)
+Stand: 2026-12-08 · Gepflegt von `doc-updater`.
 
 Regel: **Nicht raten.** So bauen, dass beide Antworten möglich bleiben, und Sirat fragen.
 
-**Vollständig beantwortete Fragen** stehen in [open-questions-erledigt.md](open-questions-erledigt.md) — mit Datum und ADR-Verweis. Hier bleiben nur die **offenen** und **teilweise beantworteten** Fragen. Die Nummern Qn bleiben unverändert; neue Fragen bekommen die nächste freie Nummer.
+Beantwortetes steht in [open-questions-erledigt.md](open-questions-erledigt.md). Die Nummern Qn bleiben unverändert; neue Fragen bekommen die nächste freie.
 
 ---
 
@@ -118,8 +118,7 @@ Sirat will, dass das Telefon außerhalb der Öffnungszeit **durchklingelt wie he
 **Wer:** mit AP-001 und K4; Sirat + Netzbetreiber des Piloten.
 
 ### Q16 · Betreiber-Zentrale und Mandantentrennung
-Der Betreiber sieht je Restaurant nur personenfreie Gesundheitswerte (KI erreichbar, Drucker online, Fehler, Minuten, Bestellanzahl) — keine Bestellungen, keine Kundendaten fremder Tenants. Gewünscht zusätzlich: aktive Benachrichtigung bei Störung, ohne die doppelte Mandantentrennung (Regel 6) zu umgehen.
-**Beide Wege offen halten:** Gesundheitswerte als getrennte, personenfreie Kennzahlen je Tenant; Benachrichtigungsweg (SMS/Push/E-Mail) und welche Störungen dringend sind offen.
+Der Betreiber sieht je Restaurant nur Gesundheitswerte ohne Personenbezug (KI erreichbar, Drucker online, Fehler, Bestellanzahl), keine Bestellungen oder Kundendaten. Ausnahme nur für die Abrechnung: ADR 0069. Offen: aktive Benachrichtigung bei Störung (Weg, Dringlichkeit), ohne Regel 6 zu umgehen.
 **Wer:** in K9 mit `tenant-isolation-guard`; Sirat entscheidet den Benachrichtigungsweg.
 
 ### Q17 · Haftung bei selbst gepflegten Allergenen und Steuersatz
@@ -471,17 +470,15 @@ FA-05 1d nennt bisher nur „gar nichts mehr" als warnend-übersteuerbar (Q23). 
 **Wer:** Sirat.
 
 ### Q111 · Startwerte der Kostensätze
-Voice je Minute (Q9), WhatsApp je Nachricht, feste Kosten je Kunde.
-**Wer:** Sirat, aus den Anbieter-Abrechnungen.
+**Wer:** Sirat (Q9).
 
 ### Q112 · Aufbewahrung im Betreiber-Bereich
-Fristen für Monatsblatt, PDF, Verbrauchsdaten; Einzelposten nach Vertragsende verdichten? Ergänzt Q10.
-**Wer:** Steuerberaterin und Anwalt.
+**Wer:** Steuerberaterin, Anwalt (Q10).
 
 ### Q113 · Vertragstext zur Provision
-„Provision ab Anlage, auch bei Storno“: Formulierung, Zulässigkeit.
 **Wer:** Anwalt.
 
-### Q114 · Rolle von flovu bei der eigenen Abrechnung
-Abrechnungszeilen sind pseudonyme Gästedaten: Auftragsverarbeiter oder selbst verantwortlich? Details im [Konzept](konzept/betreiber-bereich.md).
+### Q114 · Rolle bei eigener Abrechnung
 **Wer:** Anwalt.
+
+Wortlaut Q111–Q114: [Konzept](konzept/betreiber-bereich.md) §7.
