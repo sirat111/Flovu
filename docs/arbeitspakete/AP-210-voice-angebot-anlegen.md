@@ -5,7 +5,7 @@
 - **Herkunft:** Scheibe V4 aus Epic AP-192; Sirat 2026-12-08: „weiter gehts mit der nächsten Scheibe“, Plan freigegeben: „Ja, alle sieben“
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-08 für V4.1–V4.4 und V4.6; V4.5 berührt Retell und kostet, nur mit eigenem Ja
-- **Phase:** Sichern (V4.3 vorgeführt; als Nächstes V4.4)
+- **Phase:** Planen (V4.4, wartet auf Sirats Freigabe; V4.3 in PR #307)
 - **Rang:** 2.9956 — Notwendigkeit: erster Stand für den Piloten (Web-Call-Bestellung mit „· KI“ und Bon) hängt an V3b und V4
 - **Epic:** [AP-192](AP-192-anrufmanager-ki.md)
 - **In Arbeit seit:** 2026-12-08 · **Fertig am:** —
@@ -93,6 +93,8 @@ Entscheidungen: E1 Kennung `voice_calls.id`, keine Migration · E2 Vorlage bei R
 **Mitnehmen in V4.4** (Prüfung V4.3): `createOrderFromQuote` sperrt zuerst die Anruf-Zeile, dann das Gespräch; Gesprächsende-Frist 3 s gilt je Wartestelle (ungünstig 6–9 s, nah an Retells 10 s) → kleiner oder Gesamtbudget; Angebot erst nach geprüfter Zusammenfassung festschreiben (sonst bleibt es bei Übergabe bis zum Gesprächsende liegen); nach Fristablauf läuft `saveQuote` weiter; Freitext im Meldungstext prüft nur der Hook (Grenze in ADR 0060 nennen); Objektschlüssel unterhalb der obersten Log-Ebene nur gekürzt.
 
 **Mitnehmen in V4.4** (Prüfung V4.1): Das Funktions-Schema von `create_order` nimmt nur `quote_id`, strikt, mit Test, dass `expected_total_cents` und ein Schlüssel abgelehnt werden; `total_changed` ausdrücklich in `statusForRejection`; Zwei-Tenant-Test vom Webhook bis `createOrder`, Tenant nur aus der Zuordnung des Anrufs; bei `total_changed` erst über `quote:<id>` nachsehen, ob die Bestellung inzwischen besteht (gleichzeitige Wiederholung während einer Preisänderung).
+
+**Plan V4.4** (`planner` 2026-12-09, wartet auf Sirats Freigabe): Nach dem Ja ruft die KI `create_order` nur mit `quote_id`; `createOrderFromQuote` → `createOrder` legt genau das Vorgelesene an (`voice`, nicht quittiert, „· KI“); nach dem Quittieren kommt der Bon. Schritte: S1 Migration (`orders.quoted_minutes`, `order_quotes.promised_minutes`, `voice_calls.order_id` mit Fremdschlüssel und eindeutigem Teilindex, Testmarke) · S2 Kern (Präfix `quote:` in `createOrder` gesperrt, vorgelesene Minuten an die Bestellung, `orderForQuote`) · S3 Druck auch auf `order.acknowledged` (AP-087 S4-Rest) · S4 Modul: `create_order` unter Sperre der Anruf-Zeile, Wiederholung liefert dieselbe Bestellung, zweite Bestellung je Anruf → `already_ordered`, Angebot erst nach geprüfter Zusammenfassung festschreiben · S5 Route: Frist je Funktion (Anlegen 6 s, danach 503), Gesprächsende mit kleinerer Frist · S6 Vorführung (Schritte t–z, Bon-Vorschau im Terminal) und Doku. Vorschläge: E1 Testmarke am Restaurant · E2 Preis geändert → sofort neues Angebot und neue Zusammenfassung, neues Ja · E3 keine Bestellnummer im Abschlusssatz · E4 Bon zeigt „ca. 35 Min (KI)“ bis jemand eine Zeit bestätigt · E5 nach Gesprächsende nur noch Wiederholung · E6 800 ms je Wartestelle beim Anlegen, 2 s beim Gesprächsende · E7 Ergebnis `no_order` beim Gesprächsende · E8 Vorlage v2 erst mit V4.5.
 
 ## Braucht von Sirat
 
