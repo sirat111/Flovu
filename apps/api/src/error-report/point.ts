@@ -60,7 +60,7 @@ function uuidOrNothing(value: unknown): string | undefined {
   return UuidSchema.safeParse(value).success && typeof value === 'string' ? value : undefined;
 }
 
-// Klassenname wie `typeName` im Logger: nur der Konstruktorname, nie die Meldung.
+// Klassenname wie `className` in log-sanitize.ts: nur der Konstruktorname, nie die Meldung.
 function constructorName(error: unknown): unknown {
   if (typeof error !== 'object' || error === null) return undefined;
   const ctor: unknown = Reflect.get(error, 'constructor');

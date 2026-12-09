@@ -36,7 +36,12 @@ import {
   type ErrorReportPoint,
   type ServerErrorContext,
 } from './error-report/point.js';
-import { loggerOptions, type LogTarget } from './logger.js';
+import {
+  fastifyChildLoggerFactory,
+  hardenLogger,
+  loggerOptions,
+  type LogTarget,
+} from './logger.js';
 import type { KeyConflictWatchConfig } from './key-conflict-watch.js';
 import { createModuleRegistry } from './modules.js';
 import {
@@ -679,6 +684,7 @@ function serverOptions(
   // Fastifys eigene Antworten auf kaputte URLs: durch die Sperre und ohne Echo des Pfads.
   const base = {
     logger,
+    ...(logger === false ? {} : { childLoggerFactory: fastifyChildLoggerFactory }),
     requestIdHeader: false,
     trustProxy,
     frameworkErrors: frameworkErrors(gate),
@@ -714,6 +720,15 @@ function registerProxyGates(
   if (options.publicHost !== undefined) {
     app.addHook('onRequest', createHostGate(options.publicHost, now).onRequest);
   }
+}
+
+// Die Bindungen von Kind-Loggern (auch `request.log`) laufen am Hook des Loggers vorbei; ohne eingerichteten
+// Logger gibt es nichts zu bereinigen. Fastify legt `request.log` mit `reqId` an; nur diese Bindung darf das
+// Feld setzen, eine gleichnamige Bindung der App wird umbenannt. Die Fabrik, die diese Bindung kennzeichnet,
+// steht deshalb schon in `serverOptions`.
+function withHardenedLogger(app: FastifyInstance, options: BuildAppOptions): FastifyInstance {
+  if (options.log !== undefined) hardenLogger(app.log);
+  return app;
 }
 
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
@@ -759,7 +774,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   // ihr; bis dahin kann keine Anfrage ankommen.
   let reportProxyWarning: ProxyWarningReport = () => undefined;
   const gate = proxyGateFor(options, deps.now, (kind) => reportProxyWarning(kind));
-  const app = fastify(serverOptions(options, gate));
+  const app = withHardenedLogger(fastify(serverOptions(options, gate)), options);
 
   registerProxyGates(app, options, gate, deps.now);
 
@@ -776,7 +791,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       return reply.code(client.status).send({ error: 'bad_request', code: client.code });
     }
     // Ohne diese Zeile bliebe ein Serverfehler im Betrieb unsichtbar; der Serializer kuerzt auf Typ/Code.
-    request.log.error({ err: error }, 'request failed');
+    request.log.error({ event: 'request_failed', err: error }, 'request failed');
     reportUnexpected(errorReport, request, error);
     return reply.code(500).send({ error: 'internal_error' });
   });
@@ -1149,7 +1164,9 @@ function registerErrorReporting(
   registerErrorReportFlush(app, reporter);
   if (options.log !== undefined) {
     setDatabaseErrorLog((entry) => {
-      app.log.error(entry, 'database connection error');
+      // `name` ist die Fehlerklasse, kein Personenname; unter diesem Feldnamen schwaerzte der Logger sie.
+      const { name, ...rest } = entry;
+      app.log.error({ ...rest, error_name: name }, 'database connection error');
       if (entry.event !== 'db_pool_idle_error') return;
       errorReport.server('server.db_idle_connection', null, {
         errorType: entry.name,

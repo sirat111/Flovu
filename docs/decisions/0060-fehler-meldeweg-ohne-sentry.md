@@ -106,6 +106,8 @@ Beide Schemas sind Zod-Objekte im strikten Modus; jedes andere Feld wird abgewie
 | Zeit | erste und letzte Zeit im Bündel, ISO in UTC | Meldepunkt, Uhr hereingereicht |
 | Häufigkeit | Anzahl im Bündel, vom Server gezählt, ganze Zahl, nach oben begrenzt | Meldepunkt |
 
+*Nachtrag 2026-12-09:* Die Zeile „Fehlertyp“ verweist auf `typeName` in `apps/api/src/logger.ts`. Diese Funktion heißt heute `className` und liegt in `apps/api/src/log-sanitize.ts`.
+
 **Was wohin geht:** Die Logzeile trägt alle Felder. Die Nachricht an den Wächter trägt nur Meldungs-Kennung, Quelle, Fehlerart, Fehlertyp, Fehlercode, Route, Fassung, Zeit und Häufigkeit (Abschnitt 8). Tenant-, Bestell-, Ereignis- und Geräte-ID stehen nur im Protokoll und sind dort über die Meldungs-Kennung zu finden.
 
 **Rückführbar für fluvo** (betrifft das Server-Protokoll): Bestell-/Ereignis-ID → Kunde (solange die Kundendaten der Bestellung bestehen); Geräte-ID + Zeit → am Gerät angemeldete Person (Beschäftigte des Restaurants); Tenant-ID → Restaurant bzw. Inhaber.

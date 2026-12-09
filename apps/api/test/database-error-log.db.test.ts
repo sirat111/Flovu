@@ -41,11 +41,14 @@ describe('database errors in the server log', () => {
       expect(lines.join('')).toContain('db_pool_idle_error');
     });
     const line = lines.find((candidate) => candidate.includes('db_pool_idle_error')) ?? '';
+    // Die Fehlerklasse steht unter `error_name`: unter `name` schwaerzte der Logger sie wie einen Personennamen.
     expect(JSON.parse(line)).toMatchObject({
       level: 50,
       event: 'db_pool_idle_error',
       code: '57P01',
+      error_name: expect.stringMatching(/^[A-Za-z][A-Za-z0-9_]*$/),
     });
+    expect(JSON.parse(line)).not.toHaveProperty('name');
     // Der Fehlertext von PostgreSQL bleibt draussen.
     expect(line).not.toContain('terminating connection');
     await app.close();
