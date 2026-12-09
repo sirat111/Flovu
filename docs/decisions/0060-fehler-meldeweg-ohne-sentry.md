@@ -69,7 +69,7 @@ Der Rundblick des Wächter-Takts über alle Restaurants (`listTenantIds` in `pac
 - **Aus dem Takt selbst:** `tenant_failed` (ein Restaurant-Lauf warf, mit Tenant-ID), `scan_failed` (der Rundblick scheiterte) oder `pass_failed` (der ganze Durchlauf).
 - Der HTTP-Status von Retell steht nur in der Logzeile, nie in der Meldung; Text oder Body von Retell nirgends.
 
-*Nachtrag 2026-12-08 (AP-205, Aufräum-Takt der Angebote, [ADR 0070](0070-angebot-mit-nummer.md)):* Neue Fehlerart `server.quote_cleanup_failed` für den Takt, der abgelaufene Angebote aus `order_quotes` löscht. `error_type` ist fest:
+*Nachtrag 2026-12-08 (AP-210, Aufräum-Takt der Angebote, [ADR 0070](0070-angebot-mit-nummer.md)):* Neue Fehlerart `server.quote_cleanup_failed` für den Takt, der abgelaufene Angebote aus `order_quotes` löscht. `error_type` ist fest:
 
 - `pass_failed` — der Durchlauf scheiterte als Ganzes, etwa beim Rundblick über die Restaurants.
 - `tenant_failed` — das Aufräumen eines Restaurants scheiterte; je Restaurant und Durchlauf eine Meldung, die übrigen Restaurants laufen weiter.

@@ -1,12 +1,12 @@
-# AP-207 · Log-Härtung: keine Personendaten in jeder Tiefe, Logger wirft nie
+# AP-211 · Log-Härtung: keine Personendaten in jeder Tiefe, Logger wirft nie
 
 - **Status:** fertig (geprüft)
 - **Angelegt:** 2026-12-08 · **Zuletzt geändert:** 2026-12-09
-- **Herkunft:** Sirat 2026-12-08 „Eigenes Paket“ (Funde der Prüfung von AP-205 V4.2)
+- **Herkunft:** Sirat 2026-12-08 „Eigenes Paket“ (Funde der Prüfung von AP-210 V4.2)
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-09
 - **Phase:** Sichern (Commit und PR warten auf Sirats Ansage)
-- **Rang:** 2.99559 — Notwendigkeit: vor AP-205 V4.3, dort kommen Name und Adresse von der KI
+- **Rang:** 2.99559 — Notwendigkeit: vor AP-210 V4.3, dort kommen Name und Adresse von der KI
 - **Epic:** — (Voraussetzung für AP-192 V4.3)
 - **In Arbeit seit:** 2026-12-09 · **Fertig am:** 2026-12-09
 
@@ -14,7 +14,7 @@
 
 > Als Inhaber will ich, dass keine Rufnummer, kein Name, keine Adresse und kein Bestell-Entwurf je im Log landet und das Log nie selbst einen Fehler auslöst, damit Regel 8 auch bei unvorhergesehenen Logaufrufen hält.
 
-Heute schwärzt der API-Logger bekannte Felder nur bis zur zweiten Ebene. Die Prüfung von AP-205 V4.2 zeigte, dass sich das mit tieferen redact-Pfaden nicht sicher lösen lässt: Wildcards auf jeder Ebene lassen den Logger bei Buffer, URL, Response oder Socket werfen, und Zyklen blähen sich auf. Ziel ist eine Bereinigung jedes Logobjekts vor dem Schreiben.
+Heute schwärzt der API-Logger bekannte Felder nur bis zur zweiten Ebene. Die Prüfung von AP-210 V4.2 zeigte, dass sich das mit tieferen redact-Pfaden nicht sicher lösen lässt: Wildcards auf jeder Ebene lassen den Logger bei Buffer, URL, Response oder Socket werfen, und Zyklen blähen sich auf. Ziel ist eine Bereinigung jedes Logobjekts vor dem Schreiben.
 
 **Vorführung:** Test- und Probelauf zeigt Logzeilen mit tief verschachtelten Personendaten, Fehlerobjekten, Buffer, URL und Zyklen: nichts im Klartext, keine Zeile fehlt, kein Absturz.
 

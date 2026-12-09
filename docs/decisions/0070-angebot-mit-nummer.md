@@ -3,11 +3,11 @@
 - **Status:** angenommen
 - **Datum:** 2026-12-08
 - **Stufe:** [STACK] — innerhalb von [FEST] Regel 3 (ein Eingang), 5 (Gehirn vs. Hände), 6 (Mandantentrennung), 7 (Event-Log), 8 (keine Personendaten in Logs) und 10 (Adapter). Löst Punkt 8 von [ADR 0040](0040-quoteorder-eine-rechnung.md) ab. **Keine [FEST]-Entscheidung wird neu verhandelt.**
-- **Entschieden von:** Sirat, 2026-12-08 (Inhalte, AP-205 „Ja, alle sieben“); Löschweg Weg a: Sirat, 2026-12-08 („Bestätigt, Weg a“); Entwurf `architect`.
+- **Entschieden von:** Sirat, 2026-12-08 (Inhalte, AP-210 „Ja, alle sieben“); Löschweg Weg a: Sirat, 2026-12-08 („Bestätigt, Weg a“); Entwurf `architect`.
 
 ## Anlass
 
-Die Telefon-KI liest dem Gast eine Zusammenfassung mit Summe vor und legt erst nach seinem Ja an (Scheibe V4, AP-205; Studio E7, K10, K11, K12a). Nach ADR 0040 Punkt 8 gibt es kein eingefrorenes Angebot: `createOrder` rechnet beim Anlegen neu. Ohne Angebot könnte nach dem Ja etwas anderes oder zu einem anderen Preis entstehen, als vorgelesen wurde (FA-01 „Darf nicht“, Leitplanke S3). Positionen und Beträge dürfen nach dem Ja nicht mehr beim Sprachmodell liegen (Regel 5).
+Die Telefon-KI liest dem Gast eine Zusammenfassung mit Summe vor und legt erst nach seinem Ja an (Scheibe V4, AP-210; Studio E7, K10, K11, K12a). Nach ADR 0040 Punkt 8 gibt es kein eingefrorenes Angebot: `createOrder` rechnet beim Anlegen neu. Ohne Angebot könnte nach dem Ja etwas anderes oder zu einem anderen Preis entstehen, als vorgelesen wurde (FA-01 „Darf nicht“, Leitplanke S3). Positionen und Beträge dürfen nach dem Ja nicht mehr beim Sprachmodell liegen (Regel 5).
 
 ## Entscheidung
 
