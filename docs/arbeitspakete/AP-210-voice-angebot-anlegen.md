@@ -1,11 +1,11 @@
-# AP-205 · Anrufmanager KI V4: Zusammenfassung, Ja, Bestellung
+# AP-210 · Anrufmanager KI V4: Zusammenfassung, Ja, Bestellung
 
 - **Status:** in Arbeit
 - **Angelegt:** 2026-12-08 · **Zuletzt geändert:** 2026-12-08
 - **Herkunft:** Scheibe V4 aus Epic AP-192; Sirat 2026-12-08: „weiter gehts mit der nächsten Scheibe“, Plan freigegeben: „Ja, alle sieben“
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-08 für V4.1–V4.4 und V4.6; V4.5 berührt Retell und kostet, nur mit eigenem Ja
-- **Phase:** Sichern (V4.2); V4.3 wartet auf AP-207
+- **Phase:** Sichern (V4.2); V4.3 wartet auf AP-211
 - **Rang:** 2.9956 — Notwendigkeit: erster Stand für den Piloten (Web-Call-Bestellung mit „· KI“ und Bon) hängt an V3b und V4
 - **Epic:** [AP-192](AP-192-anrufmanager-ki.md)
 - **In Arbeit seit:** 2026-12-08 · **Fertig am:** —
@@ -40,7 +40,7 @@ Die KI rechnet ein Angebot mit Nummer, liest die Zusammenfassung mit der Summe v
 |---|---|---|---|
 | V4.1 | `createOrder` prüft die vorgelesene Summe (`expected_total_cents`, Ergebnis `total_changed`), K11 Kern-Teil | nein | fertig (vorgeführt 2026-12-08) |
 | V4.2 | Angebot mit Nummer im Kern (`order_quotes`, nur das jüngste je Anruf, Ablauf, Aufräum-Takt, Löschen am Gesprächsende; Weg a, Sirat 2026-12-08), K10, K11 | ja (0055; PR #302 belegt 0055 ebenfalls — wer später merged, nummeriert neu) | fertig (vorgeführt 2026-12-09), nicht committet |
-| V4.3 | `quote_order` legt das Angebot ab und liefert die Zusammenfassung (Name, volle Adresse, zugesagte Zeit), K9-Teil; Gesprächsende ruft `discardConversationQuotes` (Pflicht aus Weg a, vor jedem echten Anruf); setzt [AP-207](AP-207-log-haertung.md) voraus | nein | — |
+| V4.3 | `quote_order` legt das Angebot ab und liefert die Zusammenfassung (Name, volle Adresse, zugesagte Zeit), K9-Teil; Gesprächsende ruft `discardConversationQuotes` (Pflicht aus Weg a, vor jedem echten Anruf); setzt [AP-211](AP-211-log-haertung.md) voraus | nein | — |
 | V4.4 | `create_order` nach dem Ja, Frist je Funktion, 503, Messvorgabe (`voice_calls.order_id`, Testmarke); dazu AP-087 S4-Rest (Bon nach Quittieren; erst nach dem Merge von PR #297, Sirat 2026-12-08), K11, K12, K12a, K17 | ja | — |
 | V4.5 | Vorlage v2 bei Retell und echter Web-Call — **extern, kostet, eigenes Ja** | nein | — |
 | V4.6 | Vor echten Gästen: Großbestellung, Annahme-Gerät erreichbar, Wunschzeit, Zahlweise, K15, K32, K9-Rest, K16 | ja | — |
@@ -71,7 +71,7 @@ Je Teilscheibe; hier der Stand der laufenden.
 - [x] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am 2026-12-08
 - [x] 2 · Testen zuerst — V4.2: 187 Fälle in Schema, DB, Kern und Server; 166 rot (Tabelle, Schemas, Befehle, Option fehlen), 20 übersprungen wegen `beforeAll`, 1 grüne Gegenprobe
 - [x] 3 · Bauen — V4.2 grün, `pnpm check:throwaway` grün; Rechnung vor dem Schreiben als `priceOrderDraft` gemeinsam für `createOrder` und `saveOrderQuote`
-- [ ] 4 · Prüfen — erste Runde: fünf Prüfer; Blocker: Entwurf konnte „quittiert“ mitbringen; Sollte: Gleichzeitigkeit je Gespräch, Präfix `quote:` frei, Takt still ohne Restaurants, Migration (`;;`, Höchstfrist, kein Zurücksetzen); zurück nach 2; 34 neue Fälle, 27 rot aus fachlichem Grund; nachgebaut (Sperre je Gespräch, `acknowledged` raus, Präfix `quote:` gesperrt, Migration ergänzt), `pnpm check:throwaway` grün; zweite Prüfrunde (vier Prüfer): Blocker Groß-/Kleinschreibung der Angebotsnummer ergibt zweite Bestellung; Sollte: Log-Schwärzung lückenhaft, Löschen am Gesprächsende ohne Sperre, fehlerhafter Entwurf lässt altes Angebot gültig, Uhr rückwärts; zurück nach 2; 25 Fälle rot, Anforderung geändert: auch `invalid_input` löst ältere Angebote ab; nachgebaut (Kleinschreibung, pino-Schwärzung statt eigener Rekursion, Sperre beim Verwerfen, `greatest`), `pnpm check:throwaway` grün; dritte Prüfrunde (Code, Sicherheit): keine Blocker; Sollte: `draft` ab Ebene 6 ungeschwärzt im Log → Platzhalter ab Ebene 6; nachgebaut als redact-Pfad `*.*.*.*.*.*`; Prüfung: 2 Blocker (Logger wirft bei Buffer/URL/Response, Zyklen blähen auf), dazu vorbestehende Lücken (Feldnamen nur bis Ebene 2, `err.message` als Meldungstext, Fehler unter anderem Schlüssel) → Sirat 2026-12-08 „Eigenes Paket“: Logger zurück auf `main` plus `draft`/`*.draft`, Härtung in [AP-207](AP-207-log-haertung.md) vor V4.3
+- [ ] 4 · Prüfen — erste Runde: fünf Prüfer; Blocker: Entwurf konnte „quittiert“ mitbringen; Sollte: Gleichzeitigkeit je Gespräch, Präfix `quote:` frei, Takt still ohne Restaurants, Migration (`;;`, Höchstfrist, kein Zurücksetzen); zurück nach 2; 34 neue Fälle, 27 rot aus fachlichem Grund; nachgebaut (Sperre je Gespräch, `acknowledged` raus, Präfix `quote:` gesperrt, Migration ergänzt), `pnpm check:throwaway` grün; zweite Prüfrunde (vier Prüfer): Blocker Groß-/Kleinschreibung der Angebotsnummer ergibt zweite Bestellung; Sollte: Log-Schwärzung lückenhaft, Löschen am Gesprächsende ohne Sperre, fehlerhafter Entwurf lässt altes Angebot gültig, Uhr rückwärts; zurück nach 2; 25 Fälle rot, Anforderung geändert: auch `invalid_input` löst ältere Angebote ab; nachgebaut (Kleinschreibung, pino-Schwärzung statt eigener Rekursion, Sperre beim Verwerfen, `greatest`), `pnpm check:throwaway` grün; dritte Prüfrunde (Code, Sicherheit): keine Blocker; Sollte: `draft` ab Ebene 6 ungeschwärzt im Log → Platzhalter ab Ebene 6; nachgebaut als redact-Pfad `*.*.*.*.*.*`; Prüfung: 2 Blocker (Logger wirft bei Buffer/URL/Response, Zyklen blähen auf), dazu vorbestehende Lücken (Feldnamen nur bis Ebene 2, `err.message` als Meldungstext, Fehler unter anderem Schlüssel) → Sirat 2026-12-08 „Eigenes Paket“: Logger zurück auf `main` plus `draft`/`*.draft`, Härtung in [AP-211](AP-211-log-haertung.md) vor V4.3
 - [ ] 5 · Verifizieren — V4.2: `pnpm check:throwaway` grün (Exit 0; 14 683 Unit-, 5 952 DB-Tests), `pnpm demo:voice-order:throwaway` grün (Schritte a–k), Logger = `main` plus `draft`; Doku Weg a nachgezogen (ADR 0066 §8, Datenwörterbuch, ADR 0060, Skill fluvo-compliance, ADR 0070)
 - [ ] 6 · Vorführen und Sichern — V4.2: Sirat hat die Vorführung bestätigt am 2026-12-09 (Schritte f–k); Doku Weg a und Code-Übersicht nachgezogen
 

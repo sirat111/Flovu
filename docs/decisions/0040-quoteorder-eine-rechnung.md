@@ -135,7 +135,7 @@ Die Rechnung nennt je Zeile `piece_total_cents` (Preis eines Stücks mit Extras,
 - **Regel 5 bleibt:** Zone, Gebühr und Summe kommen weiter nur aus PLZ und Ortsteil. Regel 8 bleibt: Die Adresse steht nur in `order_customer_details`, auch der Name des Merkmals und das Ereignis tragen keinen Wert.
 - **Neu bewerten,** falls die Zone je von der Straße abhängen soll (ADR 0029). Dann trägt diese Entscheidung nicht mehr.
 
-### Nachtrag 2026-12-08 (AP-205, Punkt 8 abgelöst)
+### Nachtrag 2026-12-08 (AP-210, Punkt 8 abgelöst)
 
 Inhalte entschieden von Sirat am 2026-12-08; [ADR 0070](0070-angebot-mit-nummer.md) ist angenommen (Löschweg Weg a, Sirat 2026-12-08).
 
