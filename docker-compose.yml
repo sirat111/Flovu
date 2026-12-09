@@ -16,6 +16,7 @@ services:
       FLOVU_APP_PASSWORD: ${FLOVU_APP_PASSWORD:?FLOVU_APP_PASSWORD fehlt in der lokalen Umgebungsdatei}
       FLOVU_MIGRATOR_USER: ${FLOVU_MIGRATOR_USER:?FLOVU_MIGRATOR_USER fehlt in der lokalen Umgebungsdatei}
       FLOVU_MIGRATOR_PASSWORD: ${FLOVU_MIGRATOR_PASSWORD:?FLOVU_MIGRATOR_PASSWORD fehlt in der lokalen Umgebungsdatei}
+      FLOVU_OPERATOR_PASSWORD: ${FLOVU_OPERATOR_PASSWORD:?FLOVU_OPERATOR_PASSWORD fehlt in der lokalen Umgebungsdatei}
     ports:
       # Nur lokal erreichbar, nie im Netz.
       - '127.0.0.1:${PGPORT:?PGPORT fehlt in der lokalen Umgebungsdatei}:5432'
@@ -24,6 +25,9 @@ services:
       # Einzeldatei statt Ordner: das Image bringt dort sein eigenes PostGIS-Skript mit.
       # Läuft nur beim ersten Start mit leerem Volume.
       - ./docker/postgres/init/20-fluvo-roles.sh:/docker-entrypoint-initdb.d/20-fluvo-roles.sh:ro
+      # Betreiber-Rolle (ADR 0069 A): Migration 0055 vergibt ihr Rechte und bricht ohne sie ab. Eine schon
+      # bestehende Datenbank bekommt sie mit `pnpm db:operator-role`.
+      - ./docker/postgres/init/40-fluvo-operator-role.sh:/docker-entrypoint-initdb.d/40-fluvo-operator-role.sh:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U postgres -d "$${FLOVU_DB_NAME}"']
       interval: 5s

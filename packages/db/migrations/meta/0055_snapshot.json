@@ -1,5 +1,5 @@
 {
-  "id": "1008edf7-3ee1-4e48-abd4-47ed8c2a173b",
+  "id": "1a46b4ce-fcfe-4e51-856b-d6d0008ae09d",
   "prevId": "afee79c5-bce6-4829-9953-1194dbe376de",
   "version": "7",
   "dialect": "postgresql",
@@ -4048,6 +4048,81 @@
       },
       "isRLSEnabled": false
     },
+    "public.operator_accounts": {
+      "name": "operator_accounts",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.operator_audit_log": {
+      "name": "operator_audit_log",
+      "schema": "",
+      "columns": {
+        "seq": {
+          "name": "seq",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "operator_audit_log_seq_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "occurred_at": {
+          "name": "occurred_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "action": {
+          "name": "action",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "operator_audit_log_action_ck": {
+          "name": "operator_audit_log_action_ck",
+          "value": "action ~ '^[a-z][a-z0-9._]{0,63}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.order_collections": {
       "name": "order_collections",
       "schema": "",
@@ -5197,175 +5272,6 @@
         "order_items_offer_name_ck": {
           "name": "order_items_offer_name_ck",
           "value": "offer_name_snapshot is null or btrim(offer_name_snapshot) <> ''"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.order_quotes": {
-      "name": "order_quotes",
-      "schema": "",
-      "columns": {
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "conversation_ref": {
-          "name": "conversation_ref",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "draft": {
-          "name": "draft",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "total_cents": {
-          "name": "total_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "superseded_at": {
-          "name": "superseded_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "order_quotes_tenant_conversation_idx": {
-          "name": "order_quotes_tenant_conversation_idx",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "conversation_ref",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "order_quotes_tenant_conversation_valid_uq": {
-          "name": "order_quotes_tenant_conversation_valid_uq",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "conversation_ref",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "superseded_at is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "order_quotes_tenant_expires_idx": {
-          "name": "order_quotes_tenant_expires_idx",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "expires_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "order_quotes_tenant_id_tenants_id_fk": {
-          "name": "order_quotes_tenant_id_tenants_id_fk",
-          "tableFrom": "order_quotes",
-          "tableTo": "tenants",
-          "columnsFrom": [
-            "tenant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "order_quotes_pk": {
-          "name": "order_quotes_pk",
-          "columns": [
-            "tenant_id",
-            "id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "order_quotes_total_ck": {
-          "name": "order_quotes_total_ck",
-          "value": "total_cents >= 0"
-        },
-        "order_quotes_expiry_ck": {
-          "name": "order_quotes_expiry_ck",
-          "value": "expires_at > created_at"
-        },
-        "order_quotes_validity_ck": {
-          "name": "order_quotes_validity_ck",
-          "value": "expires_at <= created_at + interval '10 minutes'"
-        },
-        "order_quotes_superseded_ck": {
-          "name": "order_quotes_superseded_ck",
-          "value": "superseded_at is null or superseded_at >= created_at"
-        },
-        "order_quotes_draft_ck": {
-          "name": "order_quotes_draft_ck",
-          "value": "jsonb_typeof(draft) = 'object'"
         }
       },
       "isRLSEnabled": false

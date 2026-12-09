@@ -55,7 +55,11 @@ Diese Namen stehen darin:
 | `FLOVU_MIGRATOR_PASSWORD` | Passwort der Eigentümer-Rolle |
 | `FLOVU_BACKUP_USER` | Name der Sicherungsrolle (`fluvo_backup`, siehe Abschnitt 4) |
 | `FLOVU_BACKUP_PASSWORD` | Passwort der Sicherungsrolle |
+| `FLOVU_OPERATOR_USER` | Name der Betreiber-Rolle, muss `fluvo_operator` sein (siehe Abschnitt 4) |
+| `FLOVU_OPERATOR_PASSWORD` | Passwort der Betreiber-Rolle |
 | `FLOVU_OPERATOR_KEY` | Betreiber-Schlüssel ([ADR 0026](decisions/0026-inhaber-zugang-einladung.md)): öffnet nur `POST /invitations` mit der Kopfzeile `x-operator-key`, für die erste Einladung eines Restaurants über die Schnittstelle. Leer oder kürzer als 32 Zeichen heißt: der Weg ist zu (401). Auf dem Server ist er nicht gesetzt; Einladungen laufen dort über `onboard … --invite` bzw. `create-tenant … --invite` |
+
+Ohne `FLOVU_OPERATOR_PASSWORD` in `.env` startet `pnpm db:up` nicht. Eine neue lokale Datenbank (leeres Volume) legt die Rolle `fluvo_operator` beim ersten Start selbst an. Eine schon bestehende braucht einmal `pnpm db:operator-role`; der Befehl legt die Rolle an oder setzt sie neu. Fehlt einer der beiden Namen, bricht `pnpm check` ab und nennt ihn. `pnpm check:throwaway` braucht beide nicht.
 
 > **Wichtig:** `.env`-Dateien fasst nur du an. Agenten dürfen sie nie lesen oder schreiben.
 
@@ -71,7 +75,7 @@ pnpm env:rename .env
 
 Der Befehl benennt nur die Schlüssel um, gibt nur Namen und Anzahl aus und legt vorher `.env.bak-flovu` an (von Git ausgeschlossen, enthält die alten Werte: nach dem Prüfen löschen). Ein zweiter Lauf ändert nichts. Stehen alter und neuer Name einer Einstellung zugleich in der Datei, bricht er ab, und du entscheidest von Hand.
 
-**Bleibt `fluvo`**, weil es gespeichert ist oder Wächter echte Daten daran erkennen: Rollen `fluvo_app`, `fluvo_migrator`, `fluvo_backup`, `fluvo_probe`; Datenbanknamen; Compose-Projekt, Volume und Netz; Ordner der Pilot-Kopie und der Sicherungen samt Hook-Mustern; Cookie `__Host-fluvo_session` (der Präfix ist kein Name, sondern eine Regel des Browsers); Browser-Speicher der Tablets; Namen der Sicherungsdateien; Sperr-Schlüssel der Sicherung; Namen der Wegwerf-Container; `realm="fluvo"` des Druckers; `FLUVO_BUSINESS_BRAIN` (nur der Sitzungs-Hook). Die Begründung je Name steht in [AP-170](arbeitspakete/AP-170-betriebsnamen-flovu.md).
+**Bleibt `fluvo`**, weil es gespeichert ist oder Wächter echte Daten daran erkennen: Rollen `fluvo_app`, `fluvo_migrator`, `fluvo_backup`, `fluvo_probe`, `fluvo_operator`; Datenbanknamen; Compose-Projekt, Volume und Netz; Ordner der Pilot-Kopie und der Sicherungen samt Hook-Mustern; Cookie `__Host-fluvo_session` (der Präfix ist kein Name, sondern eine Regel des Browsers); Browser-Speicher der Tablets; Namen der Sicherungsdateien; Sperr-Schlüssel der Sicherung; Namen der Wegwerf-Container; `realm="fluvo"` des Druckers; `FLUVO_BUSINESS_BRAIN` (nur der Sitzungs-Hook). Die Begründung je Name steht in [AP-170](arbeitspakete/AP-170-betriebsnamen-flovu.md).
 
 ---
 
@@ -212,13 +216,14 @@ Vorher prüft ein Wächter (`tools/db-guard/cli.mjs`), ob überhaupt zurückgese
 
 Zurücksetzen brauchst du, wenn sich das Einrichtungs-Skript `docker/postgres/init/20-fluvo-roles.sh` geändert hat. Dieses Skript läuft nämlich **nur bei einer leeren Datenbank**. Solange alte Daten da sind, greift eine Änderung darin nicht — deshalb der Neuaufbau.
 
-### Drei Rollen (getrennt, mit Absicht)
+### Vier Rollen (getrennt, mit Absicht)
 
 Eine „Rolle" ist ein Datenbank-Benutzer mit bestimmten Rechten.
 
 - **`fluvo_migrator`** — die **Eigentümer-Rolle**. Ihr gehört die Datenbank, sie legt Tabellen an und führt Migrationen aus (Migration = ein Schritt, der die Struktur der Datenbank verändert).
 - **`fluvo_app`** — die **Laufzeitrolle**, mit der die Anwendung im Betrieb arbeitet. Sie hat bewusst keine Sonderrechte und darf die Zeilen-Sicherheit (Row-Level-Security, die jede Zeile einem Tenant zuordnet) **nicht** umgehen. So ist sichergestellt, dass die Mandantentrennung wirklich greift.
 - **`fluvo_backup`** — die **Sicherungsrolle** ([ADR 0062](decisions/0062-sicherung-zugang-ort-zeitplan.md)). Sie darf alles lesen, auch über alle Restaurants hinweg, aber nichts schreiben; nur der Sicherungs-Container meldet sich mit ihr an. Eine Datenbank, die vor ihrer Einführung angelegt wurde, bekommt sie einmal mit `pnpm db:backup-role` (vorher `FLOVU_BACKUP_USER` und `FLOVU_BACKUP_PASSWORD` in `.env` eintragen); ohne sie scheitern die DB-Tests der Sicherung mit einem Hinweis.
+- **`fluvo_operator`** — die **Betreiber-Rolle** ([ADR 0069](decisions/0069-betreiber-bereich-abrechnung-und-provision.md)). Sie hat kein Recht auf Restaurant-Tabellen und darf die Zeilen-Sicherheit nicht umgehen; sie sieht nur die Betreiber-Tabellen. Im Code führt nur `withOperator` zu ihr. Eine Datenbank, die vor ihrer Einführung angelegt wurde (auch die Pilot-Kopie), bekommt sie einmal mit `pnpm db:operator-role`, **vor** `pnpm db:migrate`: Die Migration mit den Betreiber-Tabellen scheitert ohne sie.
 
 PostGIS ist aktiv. Die Datenbank ist nur von deinem eigenen Rechner erreichbar (Adresse `127.0.0.1`), nie aus dem Netz.
 
@@ -587,6 +592,37 @@ Beim Wächter kommt eine Nachricht `probe` an (bei `status_only` nur Status `pro
 
 **Wieder scharf stellen:** Der Wächter benachrichtigt nur beim Wechsel auf „gestört“; weitere Meldungen kommen still an, bis die Prüfung einen Erfolgs-Ping bekommt. Ist `FLOVU_ERROR_REPORT_RESET_URL` gesetzt (die Ping-Adresse **ohne** `/fail`, ebenfalls ein Geheimnis), schickt das Programm nach jeder angenommenen Meldung und nach der Probe selbst einen leeren Erfolgs-Ping dorthin — nie vorher, nie nach einer abgelehnten Meldung, ohne Wiederholung. Scheitert er, steht `error_report_reset_failed` im Protokoll (ohne Adresse), bei jedem weiteren gescheiterten Versuch erneut, und der nächste Takt erinnert einmal mit `error_report_watcher_not_armed`. Ohne Reset-Adresse warnt der Start mit `error_report_reset_url_missing`; dann nach einem Alarm von Hand pingen. Melde- und Reset-Adresse müssen auf `hc-ping.com` liegen (`https`, ohne Port, Name exakt); `FLOVU_ERROR_REPORT_HOSTS` ersetzt die Liste nur für Tests und Attrappen. Startet das Programm hinter dem Türsteher im Modus „nur Protokoll“, schreibt es beim Start die Warnzeile `error_report_log_only_behind_proxy`. Die Türsteher-Warnungen `proxy.rejected_socket` und `proxy.unreadable_sender` gehen gedrosselt (höchstens eine je Minute und Art) auch als `server.proxy_rejected_socket` und `server.proxy_unreadable_sender` an den Wächter, ohne Adresse.
 
+#### Vor dem Einspielen dieser Fassung auf einen bereits laufenden Server
+
+Gilt einmal für einen Server, der vor der Betreiber-Rolle `fluvo_operator` ([ADR 0069](decisions/0069-betreiber-bereich-abrechnung-und-provision.md)) eingerichtet wurde. Ein neuer Server bekommt alles über `prepare-server.sh` und den ersten Start. Angemeldet per `ssh -t <kurzname>` als Betriebs-Nutzer, nie mit `sudo`:
+
+1. **Neue Aufstellung auf den Server bringen** wie unten unter „Ausliefern“, Schritt 3 (`compose.yml`, `deploy.sh`, `lib.sh`, `postgres/pg_hba.conf`, `docker/postgres/init/40-fluvo-operator-role.sh`).
+2. **Ein neues Passwort nur in `db.env`** erzeugen, ohne es anzuzeigen, und als eigene Zeile anhängen (fehlt der Datei der letzte Zeilenumbruch, kommt er zuerst). Besitzer und Rechte 600 bleiben. `backup-probe.env` bekommt keins: Die Probe legt die Rolle ohne Anmeldung an.
+
+   ```bash
+   f=/srv/flovu/secrets/db.env; grep -q '^FLOVU_OPERATOR_PASSWORD=' "$f" || { [ -z "$(tail -c1 "$f")" ] || echo >> "$f"; printf 'FLOVU_OPERATOR_PASSWORD=%s\n' "$(openssl rand -hex 32)" >> "$f"; }
+   cut -d= -f1 /srv/flovu/secrets/db.env; ls -l /srv/flovu/secrets/db.env
+   ```
+
+   Erwartet: `FLOVU_OPERATOR_PASSWORD` steht genau einmal da, die Datei gehört `flovu` mit `-rw-------`.
+3. **Rolle einmal in der laufenden Datenbank anlegen.** Aus `db.env` wird nur diese eine Variable gelesen, nie die ganze Datei geladen; `-e` ohne Wert reicht sie durch. Aufruf aus dem Kopf von Skript 40, im Ordner `/srv/flovu/app` und mit denselben Angaben `-f … --env-file …` wie `deploy.sh`:
+
+   ```bash
+   cd /srv/flovu/app
+   ( export FLOVU_OPERATOR_PASSWORD="$(sed -n 's/^FLOVU_OPERATOR_PASSWORD=//p' /srv/flovu/secrets/db.env)"
+     docker compose -f deploy/server/compose.yml --env-file /srv/flovu/server.env --env-file /srv/flovu/state/release.env exec -T -e FLOVU_OPERATOR_PASSWORD db bash -s < docker/postgres/init/40-fluvo-operator-role.sh )
+   ```
+
+   Wiederholbar: legt die Rolle an oder setzt sie neu und entzieht Mitgliedschaften.
+4. **Eigenschaften kontrollieren:**
+   `docker compose -f deploy/server/compose.yml --env-file /srv/flovu/server.env --env-file /srv/flovu/state/release.env exec -T db psql -U postgres -d postgres -Atc "select rolcanlogin, rolsuper, rolbypassrls, rolreplication, rolcreaterole, rolcreatedb, rolinherit, rolconnlimit, (select count(*) from pg_auth_members m where m.member = r.oid or m.roleid = r.oid) from pg_roles r where rolname = 'fluvo_operator'"`
+   Erwartet: `t|f|f|f|f|f|f|3|0`. Sonst anhalten.
+5. **Dann wie üblich ausliefern** (unten, Schritt 4). Vor der ersten Migration prüft der Umbau die Rolle; bei einem Befund ist nichts angewandt, `deploy.log` nennt `migrations=0`, die laufende Fassung bleibt. Jede Abbruchzeile endet mit dem, was hilft:
+   - „… fehlt in der Datenbank“ oder „… Rollen-Skript unter docker/postgres/init/ erneut ausführen.“ (Eigenschaften, Mitgliedschaften): Schritt 3 wiederholen.
+   - „… Das von Hand entziehen.“ (Eigentum, Rechte auf Objekte, Schema oder Datenbank, Standardrechte): Das Rollen-Skript hilft nicht; die genannten Rechte von Hand entziehen.
+
+Hinweise: Der Datenbank-Container wird beim Start neu erstellt (kurzer Neustart). `fluvo_operator` kann sich bis zu den Betreiber-Routen nicht anmelden; `pg_hba.conf` hat für sie keine Zeile, das ist gewollt.
+
 #### Ausliefern und zurückrollen
 
 Eine neue Fassung spielt ein Bash-Skript auf dem Server auf (nur Docker mit Compose, kein Node):
@@ -631,7 +667,7 @@ deploy/server/rollback.sh
 **Grenze beim Zurückrollen:** „zurück" startet nur die vorige Programmfassung. Die **Datenbank wird nie automatisch zurückgespielt**; sie bleibt umgebaut, und die vorige Fassung muss damit laufen — deshalb bauen Migrationen nur hinzu (ADR 0064). Wurden seit der vorigen Fassung Migrationen angewandt, warnt das Skript mit ihrer Zahl; ist die Zahl eines Laufs unbekannt, warnt es, dass die Datenbank umgebaut sein könnte.
 
 **Eine Sicherung öffnen (Ernstfall, ADR 0062):** `docker compose … run --rm --no-deps -T backup decrypt <name>` öffnet die Sicherung `<name>` aus dem Sicherungsordner und schreibt den Klartext nur nach stdout, zum direkten Weiterleiten in `docker compose … exec -T db pg_restore …` (ganze Reihenfolge auf einem neuen Server: [betrieb-ernstfall.md](betrieb-ernstfall.md)). Geöffnet wird nur eine Sicherung, die frisch vom zweiten Ort (OVH) geholt und gegen deren Prüfsumme abgeglichen wurde (`fetch`, nächster Absatz). Der private age-Schlüssel kommt **nur über stdin**, ohne Zwischenablage direkt aus dem Anhang in KeePassXC, vom eigenen Rechner aus PowerShell:
-`& "C:\Program Files\KeePassXC\keepassxc-cli.exe" attachment-export --stdout <datenbank.kdbx> "<Eintrag>" <anhang> | ssh <kurzname> "set -o pipefail; docker compose -f /srv/flovu/app/deploy/server/compose.yml --env-file /srv/flovu/server.env --env-file /srv/flovu/state/release.env run --rm --no-deps -T backup decrypt <name> | docker compose … exec -T db pg_restore -U postgres -d fluvo --single-transaction --exit-on-error"`. `--no-deps`: sonst startet Compose über `depends_on` auch die Probe und wartet, bis sie gesund ist — Öffnen braucht weder Probe noch Datenbank.
+`& "C:\Program Files\KeePassXC\keepassxc-cli.exe" attachment-export --stdout <datenbank.kdbx> "<Eintrag>" <anhang> | ssh <kurzname> "set -o pipefail; docker compose -f /srv/flovu/app/deploy/server/compose.yml --env-file /srv/flovu/server.env --env-file /srv/flovu/state/release.env run --rm --no-deps -T backup decrypt <name> | docker compose … exec -T db pg_restore -U postgres -d fluvo --single-transaction --exit-on-error"`. `--no-deps`: sonst startet Compose über `depends_on` auch die Probe und wartet, bis sie gesund ist — Öffnen braucht weder Probe noch Datenbank. **Abzüge ab Migration 0055 brauchen die Rolle `fluvo_operator` im Ziel**, sonst bricht das Rückspielen ab: Rolle vorher anlegen (neue Datenbank: Einrichtungs-Skripte beim ersten Start; bestehende: „Vor dem Einspielen dieser Fassung …“, Schritt 3).
 KeePassXC fragt dabei das Hauptpasswort im Terminal ab; Windows-Zeilenenden stören `decrypt` nicht. Der Schlüssel steht so nie in einem Argument, in einer Umgebung, einer Datei oder im Protokoll, der Klartext nie auf der Platte. Ohne `-T` (Terminal an stdout) lehnt `decrypt` ab. **Vor dem Start von flovu den Exit-Code prüfen:** Mit `pipefail` ist er nur 0, wenn `decrypt` und `pg_restore` beide gelungen sind; mit `--single-transaction --exit-on-error` bleibt bei einem Fehler nichts halb zurückgespielt. Meldungen von `decrypt` gehen als eine JSON-Zeile nach stderr: `decrypt_succeeded`, sonst `decrypt_failed` mit Grund (`name_invalid` — nur ein Sicherungsname, kein Pfad —, `not_found`, `key_missing`, `key_invalid`, `key_unreadable`, `age_failed`, `output_failed`, `stdout_is_terminal`, `aborted`). Was age selbst meldet, wird nicht weitergegeben. Reagiert age nach einem Abbruch nicht binnen 5 Sekunden, wird es hart beendet.
 
 **Eine Sicherung vom zweiten Ort holen (Ernstfall, vor `decrypt`):** `docker compose … run --rm -T backup fetch --latest` holt die neueste Sicherung von OVH in den Sicherungsordner, `fetch <name>` eine bestimmte. Neueste heißt: jüngster Zeitpunkt im Namen; was dort sonst liegt, zählt nicht. Die Datei entsteht als `<name>.partial` (nur für den Eigentümer lesbar), dabei wird ihre SHA-256 gebildet; erst wenn sie mit der Prüfsumme übereinstimmt, die OVH beim Anlegen geprüft hat, bekommt sie ihren Namen. Liegt die Sicherung schon im Ordner, wird nichts überschrieben. stdout trägt nur den Namen der geholten Sicherung — den gibt man danach `decrypt`. Der Zugang des Servers (`backup.env`) darf nur anlegen und wird für `fetch` nie benutzt; der Ort (Endpunkt, Region, Speicher, Präfix) kommt aus der Umgebung des Containers.

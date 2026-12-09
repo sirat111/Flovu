@@ -23,6 +23,8 @@ const complete = (): Record<string, string> => ({
   FLOVU_MIGRATOR_PASSWORD: SECRET_MIGRATOR,
   FLOVU_BACKUP_USER: 'fluvo_backup',
   FLOVU_BACKUP_PASSWORD: 'erfunden-backup-geheimnis-5e0d',
+  FLOVU_OPERATOR_USER: 'fluvo_operator',
+  FLOVU_OPERATOR_PASSWORD: 'erfunden-betreiber-geheimnis-2c6a',
 });
 
 const flagged = (env: Record<string, string | undefined>): Record<string, string | undefined> => ({
@@ -31,7 +33,7 @@ const flagged = (env: Record<string, string | undefined>): Record<string, string
 });
 
 describe('resolveTestEnvSource', () => {
-  it('names exactly the nine connection values the database tests need', () => {
+  it('names exactly the eleven connection values the database tests need', () => {
     expect([...REQUIRED_TEST_ENV].sort()).toEqual(
       [
         'PGHOST',
@@ -43,6 +45,9 @@ describe('resolveTestEnvSource', () => {
         'FLOVU_MIGRATOR_PASSWORD',
         'FLOVU_BACKUP_USER',
         'FLOVU_BACKUP_PASSWORD',
+        // Rolle des Betreiber-Bereichs (ADR 0069 A); ihre Tests melden sich mit ihr an.
+        'FLOVU_OPERATOR_USER',
+        'FLOVU_OPERATOR_PASSWORD',
       ].sort(),
     );
   });
@@ -113,7 +118,7 @@ describe('resolveTestEnvSource', () => {
 });
 
 describe('checkLoadedTestEnv', () => {
-  it('accepts an environment file that sets all nine values', () => {
+  it('accepts an environment file that sets all eleven values', () => {
     expect(checkLoadedTestEnv(complete())).toEqual({ ok: true });
   });
 

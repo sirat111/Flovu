@@ -34,6 +34,7 @@
     "db:backup": "node --env-file=.env tools/pilot-db/cli.mjs backup",
     "db:restore-check": "node --env-file=.env tools/pilot-db/cli.mjs restore-check",
     "db:backup-role": "node --env-file=.env tools/db-guard/cli.mjs up && node --env-file=.env tools/db-guard/backup-role.mjs",
+    "db:operator-role": "node --env-file=.env tools/db-guard/cli.mjs up && node --env-file=.env tools/db-guard/operator-role.mjs",
     "demo": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/demo/demo.ts",
     "demo:backup": "node tools/backup-demo/cli.mjs",
     "demo:meldeweg": "node --import ./apps/api/demo/enable-ts.mjs apps/api/demo/demo-meldeweg.ts",
