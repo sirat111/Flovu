@@ -326,9 +326,9 @@ describe('migrateDatabase: rights of a required role', () => {
 });
 
 // Die Betreiber-Tabellen sind nicht pauschal nach Namen ausgenommen: Erlaubt sind dort genau die Rechte aus Migration
-// 0053, jedes weitere ist ein Befund. Geprüft an Wegwerf-Rechten für `pg_checkpoint` auf den echten Tabellen, die
-// danach wieder entzogen werden; `fluvo_operator` selbst bleibt unberührt. Gemeldet wird in den erlaubten Fällen nur
-// die zweite, unsichere Rolle; deshalb wird nie etwas angewandt.
+// 0055 und der Migration der Anmeldung, jedes weitere ist ein Befund. Geprüft an Wegwerf-Rechten für `pg_checkpoint`
+// auf den echten Tabellen, die danach wieder entzogen werden; `fluvo_operator` selbst bleibt unberührt. Gemeldet wird
+// in den erlaubten Fällen nur die zweite, unsichere Rolle; deshalb wird nie etwas angewandt.
 describe('migrateDatabase: rights of a required role on the operator tables', () => {
   const PROBE_ROLE = 'pg_checkpoint';
   const UNSAFE_PARTNER = { role: 'pg_monitor', problems: ['member_of_roles'] } as const;
@@ -342,12 +342,18 @@ describe('migrateDatabase: rights of a required role on the operator tables', ()
     }
   }
 
+  // Mit der Anmeldung (ADR 0070 Punkt 6) darf die Rolle an den Konten die Spalten der Anmeldung ändern und ins
+  // Protokoll Handlung, Konto und Weg einfügen.
   it.each([
-    ['the rights of migration 0053 on the accounts', 'operator_accounts', 'select, insert'],
     [
-      'the rights of migration 0053 on the audit log',
+      'the rights of the sign-in migration on the accounts',
+      'operator_accounts',
+      'select, insert, update (password_hash, totp_secret_enc, totp_last_step, totp_failures, credentials_changed_at, locked_at, disabled_at)',
+    ],
+    [
+      'the rights of the sign-in migration on the audit log',
       'operator_audit_log',
-      'select, insert (action)',
+      'select, insert (action, account_id, via)',
     ],
   ])('finds no problem for %s', async (_label, table, rights) => {
     await withGrant(
@@ -373,6 +379,8 @@ describe('migrateDatabase: rights of a required role on the operator tables', ()
     ['operator_accounts', 'trigger'],
     ['operator_accounts', 'maintain'],
     ['operator_accounts', 'update (created_at)'],
+    ['operator_accounts', 'update (login_name)'],
+    ['operator_accounts', 'update (id)'],
     ['operator_accounts', 'references (id)'],
     ['operator_audit_log', 'insert'],
     ['operator_audit_log', 'insert (occurred_at)'],
@@ -380,26 +388,29 @@ describe('migrateDatabase: rights of a required role on the operator tables', ()
     ['operator_audit_log', 'delete'],
     ['operator_audit_log', 'truncate'],
     ['operator_audit_log', 'maintain'],
-  ])('applies nothing and names a right beyond migration 0053 on %s: %s', async (table, right) => {
-    await withGrant(
-      `grant ${right} on ${table} to ${PROBE_ROLE}`,
-      `revoke all on ${table} from ${PROBE_ROLE}`,
-      async () => {
-        await expect(
-          migrateDatabase(config(), {
-            migrationsFolder: ROLES.folder,
-            migrationsSchema: ROLES.ledger,
-            requiredRoles: [PROBE_ROLE],
-          }),
-        ).resolves.toEqual({
-          ok: false,
-          error: 'unsafe_roles',
-          roles: [{ role: PROBE_ROLE, problems: ['relation_rights'] }],
-        });
-        expect(await exists(`${ROLES.ledger}.__drizzle_migrations`)).toBe(false);
-      },
-    );
-  });
+  ])(
+    'applies nothing and names a right beyond the operator migrations on %s: %s',
+    async (table, right) => {
+      await withGrant(
+        `grant ${right} on ${table} to ${PROBE_ROLE}`,
+        `revoke all on ${table} from ${PROBE_ROLE}`,
+        async () => {
+          await expect(
+            migrateDatabase(config(), {
+              migrationsFolder: ROLES.folder,
+              migrationsSchema: ROLES.ledger,
+              requiredRoles: [PROBE_ROLE],
+            }),
+          ).resolves.toEqual({
+            ok: false,
+            error: 'unsafe_roles',
+            roles: [{ role: PROBE_ROLE, problems: ['relation_rights'] }],
+          });
+          expect(await exists(`${ROLES.ledger}.__drizzle_migrations`)).toBe(false);
+        },
+      );
+    },
+  );
 });
 
 async function currentDatabase(): Promise<string> {

@@ -45,8 +45,18 @@ import {
   type ProxyGate,
   type ProxyWarningReport,
 } from './proxy.js';
+import { createOperatorHostSplit, isOperatorHost } from './operator/host-split.js';
+import { expectedOrigin, operatorRoutes } from './operator/routes.js';
+import {
+  DEFAULT_OPERATOR_SIGN_IN_LIMITS,
+  type OperatorSignInLimits,
+} from './operator/sign-in-limits.js';
 import { authPlugin } from './plugins/auth.js';
-import { corsOriginsFromEnv, securityHeadersPlugin } from './plugins/security-headers.js';
+import {
+  corsOriginsFromEnv,
+  securityHeadersPlugin,
+  type SecurityHeadersOptions,
+} from './plugins/security-headers.js';
 import { nullMailProvider } from './mail/null-mail-provider.js';
 import { authRoutes } from './routes/auth.js';
 import { businessDayRoutes } from './routes/business-days.js';
@@ -227,6 +237,21 @@ export interface BuildAppOptions {
   // gelten die Standards unten.
   readonly voiceIpThrottle?: IpThrottleConfig;
   readonly voiceTenantThrottle?: KeyedThrottleConfig;
+  // Betreiber-Bereich (ADR 0070); ohne Angabe gibt es keine Betreiber-Wege und keinen Betreiber-Pool.
+  readonly operator?: OperatorAreaOptions;
+}
+
+export interface OperatorAreaOptions {
+  // Eigener Rechnername des Betreiber-Bereichs; nur unter ihm antworten `/api/operator/*`.
+  readonly host: string;
+  // HTTPS-Port, unter dem der Browser den Bereich erreicht (hinter dem Tuersteher 443); Teil der erwarteten Herkunft.
+  readonly port: number;
+  // `FLOVU_OPERATOR_TOTP_KEY`, 32 Byte.
+  readonly totpKey: Buffer;
+  // Bremsen vor der Anmeldung; ohne Angabe die Zahlen aus ADR 0070.
+  readonly signInLimits?: Partial<OperatorSignInLimits>;
+  // Ersetzt die Passwortpruefung; nur fuer Tests, die eine laufende Pruefung anhalten.
+  readonly verifyPassword?: (password: string, stored: string) => Promise<boolean>;
 }
 
 // Eine Anschlussstelle mit Buendelung braucht einen Takt fuer faellige Sammelnachrichten und wartet beim
@@ -697,14 +722,50 @@ function registerProxyGates(
   now: () => Date,
 ): void {
   if (gate !== undefined) app.addHook('onRequest', gate.onRequest);
+  const operatorHosts = options.operator === undefined ? [] : [options.operator.host];
   if (options.publicHost !== undefined) {
-    app.addHook('onRequest', createHostGate(options.publicHost, now).onRequest);
+    app.addHook('onRequest', createHostGate(options.publicHost, now, operatorHosts).onRequest);
   }
+  // Danach die Aufteilung der Wege nach Rechnername, noch vor Drosseln und Datenbank.
+  if (options.operator !== undefined) {
+    app.addHook('onRequest', createOperatorHostSplit(options.operator.host));
+  }
+}
+
+// Auf dem Betreiber-Namen gelten eigene Kopfzeilen und kein CORS; das Plugin erfaehrt den Namen nur als Pruefung.
+function securityHeadersOptions(options: BuildAppOptions): SecurityHeadersOptions {
+  const allowedOrigins = options.corsOrigins ?? corsOriginsFromEnv(process.env.FLOVU_CORS_ORIGINS);
+  const operator = options.operator;
+  if (operator === undefined) return { allowedOrigins };
+  return {
+    allowedOrigins,
+    isOperatorRequest: (request: FastifyRequest) => isOperatorHost(request, operator.host),
+  };
+}
+
+// Betreiber-Wege unter `/api/operator`, nur wenn der Bereich an ist (ADR 0070 Punkt 1 „Schalter“).
+function registerOperatorRoutes(
+  api: FastifyInstance,
+  operator: OperatorAreaOptions | undefined,
+  deps: ApiDeps,
+  report: ErrorReportPoint,
+): void {
+  if (operator === undefined) return;
+  api.register(operatorRoutes, {
+    prefix: '/operator',
+    host: operator.host,
+    origin: expectedOrigin(operator.host, operator.port),
+    totpKey: operator.totpKey,
+    now: () => deps.now(),
+    randomBytes: (size) => deps.randomBytes(size),
+    limits: { ...DEFAULT_OPERATOR_SIGN_IN_LIMITS, ...operator.signInLimits },
+    report,
+    ...(operator.verifyPassword === undefined ? {} : { verifyPassword: operator.verifyPassword }),
+  });
 }
 
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const deps = options.deps ?? defaultDeps();
-  const allowedOrigins = options.corsOrigins ?? corsOriginsFromEnv(process.env.FLOVU_CORS_ORIGINS);
   const staticDir = options.staticDir;
   // Eine Drossel-Instanz je App: ihr Zustand lebt im Prozess und wird von allen Requests geteilt.
   const throttle = createThrottle(options.throttle ?? DEFAULT_THROTTLE);
@@ -777,7 +838,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     return reply.code(404).send({ error: 'not_found' });
   });
 
-  app.register(securityHeadersPlugin, { allowedOrigins });
+  app.register(securityHeadersPlugin, securityHeadersOptions(options));
   app.register(authPlugin, { now: deps.now });
 
   if (staticDir !== undefined) {
@@ -873,6 +934,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
           options.cloudPrntConfirmDeviceThrottle ?? DEFAULT_CLOUDPRNT_CONFIRM_DEVICE_THROTTLE,
       });
       api.register(voiceRetellRoutes, voiceRoutesOptions(options, deps));
+      registerOperatorRoutes(api, options.operator, deps, errorReport);
     },
     { prefix: API_PREFIX },
   );

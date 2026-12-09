@@ -13,6 +13,18 @@ import react from '@vitejs/plugin-react';
 // lassen (dependency-cruiser, ESLint). Die höhere Grenze meldet einen echten Hänger weiterhin.
 const LOAD_TOLERANT_TIMEOUTS = { testTimeout: 20_000, hookTimeout: 30_000 };
 
+// Die Betreiber-Tests rechnen den Passwort-Hash mit den echten, absichtlich hohen Kosten (ADR 0070 Punkt 3,
+// rund 128 MiB je Prüfung). Ein Test, der ein Konto anlegt und es mit fünf falschen Codes sperrt, rechnet ihn
+// sechsmal und brauchte unter Last über 20 Sekunden, ohne zu hängen.
+const OPERATOR_HASH_TIMEOUTS = { testTimeout: 90_000, hookTimeout: 90_000 };
+
+// DB-Tests, die sich als `fluvo_operator` anmelden (Projekt `db-operator` unten).
+const OPERATOR_ROLE_DB_TESTS = [
+  'packages/db/test/operator-*.db.test.ts',
+  'packages/core/test/operator-auth/**/*.db.test.ts',
+  'apps/api/test/operator/**/*.db.test.ts',
+];
+
 export default defineConfig({
   test: {
     // Abdeckung über alle drei Projekte (`pnpm test:coverage`, braucht die laufende Datenbank).
@@ -102,13 +114,30 @@ export default defineConfig({
         test: {
           name: 'db',
           include: ['{apps,packages}/**/*.db.test.ts'],
-          exclude: ['**/node_modules/**', '**/dist/**'],
+          exclude: ['**/node_modules/**', '**/dist/**', ...OPERATOR_ROLE_DB_TESTS],
           // Zugangsdaten kommen aus der lokalen Umgebungsdatei, nie aus dem Repo.
           setupFiles: ['packages/db/test/load-env.ts'],
           // Vor dem ersten DB-Test die DB frisch aufbauen und die Migrationen als fluvo_migrator
           // anwenden.
           globalSetup: ['packages/db/test/global-setup.db.ts'],
           ...LOAD_TOLERANT_TIMEOUTS,
+        },
+      },
+      {
+        // Tests, die sich als `fluvo_operator` anmelden. Die Rolle hat `CONNECTION LIMIT 3` (Rollen-Skript,
+        // ADR 0069 A), und eine Datei braucht davon bis zu drei: eine eigene Verbindung und den Pool von
+        // `withOperator` mit zwei. Parallel neben anderen solchen Dateien wiese die Datenbank Anmeldungen mit
+        // SQLSTATE 53300 ab. Deshalb laufen sie nacheinander, nach den übrigen DB-Tests (Vitest stellt Projekte
+        // ohne Datei-Parallelität ans Ende). Läuft nur diese Gruppe, baut ihr globalSetup die DB auf; sonst
+        // überspringt es den zweiten Aufbau im selben Lauf.
+        test: {
+          name: 'db-operator',
+          include: OPERATOR_ROLE_DB_TESTS,
+          exclude: ['**/node_modules/**', '**/dist/**'],
+          fileParallelism: false,
+          setupFiles: ['packages/db/test/load-env.ts'],
+          globalSetup: ['packages/db/test/global-setup.db.ts'],
+          ...OPERATOR_HASH_TIMEOUTS,
         },
       },
       {

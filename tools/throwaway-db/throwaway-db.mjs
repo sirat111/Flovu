@@ -13,6 +13,7 @@ import { withoutDockerOverrides } from '../image-check/docker.mjs';
 export const THROWAWAY_SCRIPTS = [
   'check',
   'demo:meldeweg',
+  'demo:betreiber',
   'demo:angebote',
   'demo:onboarding',
   'demo:voice',

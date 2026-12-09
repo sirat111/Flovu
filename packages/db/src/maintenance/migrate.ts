@@ -30,7 +30,7 @@ export const ROLE_ATTRIBUTE_PROBLEMS = [
 ] as const;
 export type RoleAttributeProblem = (typeof ROLE_ATTRIBUTE_PROBLEMS)[number];
 // Was die Rolle im Katalog an den Migrationen vorbei hat: eigene Objekte, ein Recht auf eine Relation außerhalb der
-// Positivliste oder auf eine Betreiber-Tabelle über Migration 0053 hinaus, das Ausführrecht auf eine
+// Positivliste oder auf eine Betreiber-Tabelle über Migration 0055 hinaus, das Ausführrecht auf eine
 // SECURITY-DEFINER-Funktion (sie liefe mit den Rechten ihres Eigentümers), CREATE auf einem Schema (sie legte Objekte
 // an, die ein anderer später aufruft), CREATE oder TEMP auf der Datenbank, Standardrechte für sie oder PUBLIC (Rechte
 // auf Objekte, die erst noch entstehen). Das Rollen-Skript setzt das nicht zurück; es ist von Hand zu entziehen.
@@ -83,7 +83,7 @@ export const DEFAULT_REQUIRED_ROLES: readonly string[] = ['fluvo_operator'];
 
 // Positivliste der Relationen, auf die eine Pflicht-Rolle ein Recht haben darf, als `schema.name`. Dieselben Listen
 // prueft packages/db/test/operator-isolation.db.test.ts fuer `fluvo_operator`:
-//  - die Tabellen des Betreiber-Bereichs mit genau den Rechten aus Migration 0053, nur als gewoehnliche Tabelle
+//  - die Tabellen des Betreiber-Bereichs mit genau den Rechten aus Migration 0055 und 0056, nur als gewoehnliche Tabelle
 //    (relkind 'r'). Jedes weitere Recht, auch auf einer einzelnen Spalte, zaehlt als Problem. Vor dieser Migration
 //    gibt es sie nicht, und die Rolle hat dann gar kein Tabellenrecht — auch das besteht die Pruefung;
 //  - die Nachschlage-Objekte von PostGIS, die die Erweiterung PUBLIC zum Lesen freigibt. Nur Lesen: Ein Schreibrecht
@@ -106,13 +106,31 @@ export interface OperatorTableGrant {
   readonly table: readonly TablePrivilege[];
   // Spalten, in die ohne Tabellenrecht INSERT eingefuegt werden darf.
   readonly insertColumns: readonly string[];
+  // Spalten, die ohne Tabellenrecht geaendert werden duerfen.
+  readonly updateColumns: readonly string[];
 }
 
 export const OPERATOR_TABLE_GRANTS: Readonly<Record<string, OperatorTableGrant>> = {
-  // Konten: lesen und anlegen.
-  'public.operator_accounts': { table: ['SELECT', 'INSERT'], insertColumns: [] },
-  // Protokoll: lesen und anfuegen, eingefuegt wird nur die Handlung; Zeit und Nummer setzt die Datenbank.
-  'public.operator_audit_log': { table: ['SELECT'], insertColumns: ['action'] },
+  // Konten: lesen, anlegen und nur die Spalten der Anmeldung aendern (Migration 0056).
+  'public.operator_accounts': {
+    table: ['SELECT', 'INSERT'],
+    insertColumns: [],
+    updateColumns: [
+      'password_hash',
+      'totp_secret_enc',
+      'totp_last_step',
+      'totp_failures',
+      'credentials_changed_at',
+      'locked_at',
+      'disabled_at',
+    ],
+  },
+  // Protokoll: lesen und anfuegen, eingefuegt werden Handlung, Konto und Weg; Zeit und Nummer setzt die Datenbank.
+  'public.operator_audit_log': {
+    table: ['SELECT'],
+    insertColumns: ['action', 'account_id', 'via'],
+    updateColumns: [],
+  },
 };
 export const POSTGIS_READ_ONLY_RELATIONS: readonly string[] = [
   'public.geography_columns',
@@ -146,20 +164,27 @@ type GrantRow = z.infer<typeof GrantRowSchema>;
 // und gehen als Parameter an PostgreSQL.
 function beyondOperatorGrant(role: string, name: string, grant: OperatorTableGrant): SQL {
   const table = TABLE_PRIVILEGES.filter((p) => !grant.table.includes(p));
+  const perColumn: readonly (readonly [TablePrivilege, readonly string[]])[] = [
+    ['INSERT', grant.insertColumns],
+    ['UPDATE', grant.updateColumns],
+  ];
   const column = COLUMN_PRIVILEGES.filter(
-    (p) => !grant.table.includes(p) && !(p === 'INSERT' && grant.insertColumns.length > 0),
+    (p) =>
+      !grant.table.includes(p) &&
+      !perColumn.some(([privilege, columns]) => privilege === p && columns.length > 0),
   );
   const checks: SQL[] = [sql`has_table_privilege(${role}, c.oid, ${table.join(', ')})`];
   if (column.length > 0) {
     checks.push(sql`has_any_column_privilege(${role}, c.oid, ${column.join(', ')})`);
   }
-  if (grant.insertColumns.length > 0) {
+  for (const [privilege, columns] of perColumn) {
+    if (columns.length === 0) continue;
     checks.push(sql`exists (
       select 1
         from pg_catalog.pg_attribute a
        where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
-         and a.attname not in ${[...grant.insertColumns]}
-         and has_column_privilege(${role}, c.oid, a.attnum, 'INSERT'))`);
+         and a.attname not in ${[...columns]}
+         and has_column_privilege(${role}, c.oid, a.attnum, ${privilege}))`);
   }
   return sql`((n.nspname || '.' || c.relname) = ${name} and (${sql.join(checks, sql` or `)}))`;
 }

@@ -4,15 +4,18 @@
 // TLS-Einstellung und dem Schema auf, nie auf dem Laufzeit-Pool oder `withTenant` (Regel
 // `operator-code-reaches-only-allowed-db`). Was er darf, entscheidet die Datenbank ueber die Rolle
 // `fluvo_operator`: keine Restaurant-Tabelle, nur die eigenen.
-import { type Tx, runInTransactionOn } from '../pool-core.js';
+import { runInTransactionOn } from '../pool-core.js';
 import { getOperatorPool } from './pool.js';
+import { asOperatorTx, type OperatorTx } from './tx.js';
 
-export { assertOperatorDatabaseEnv } from './pool.js';
+export { assertOperatorDatabaseEnv, limitOperatorPool, operatorPoolMax } from './pool.js';
 export { appendOperatorAudit } from './audit.js';
-// Der Transaktions-Typ fuer Betreiber-Code, damit er ihn nicht aus dem Restaurant-Weg `@fluvo/db` holen muss.
-export type { Tx } from '../pool-core.js';
+// Der Transaktions-Typ und der SQL-Baustein fuer Betreiber-Code, damit er beides nicht aus dem Restaurant-Weg
+// `@fluvo/db` holen muss.
+export type { OperatorQueryResult, OperatorTx } from './tx.js';
+export { sql } from 'drizzle-orm';
 
 // Eine Transaktion als `fluvo_operator`, ohne Restaurant-Kontext: `app.tenant_id` wird nie gesetzt.
-export async function withOperator<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
-  return runInTransactionOn(getOperatorPool(), fn);
+export async function withOperator<T>(fn: (tx: OperatorTx) => Promise<T>): Promise<T> {
+  return runInTransactionOn(getOperatorPool(), (tx) => fn(asOperatorTx(tx)));
 }

@@ -69,6 +69,13 @@ Der Rundblick des Wächter-Takts über alle Restaurants (`listTenantIds` in `pac
 - **Aus dem Takt selbst:** `tenant_failed` (ein Restaurant-Lauf warf, mit Tenant-ID), `scan_failed` (der Rundblick scheiterte) oder `pass_failed` (der ganze Durchlauf).
 - Der HTTP-Status von Retell steht nur in der Logzeile, nie in der Meldung; Text oder Body von Retell nirgends.
 
+*Nachtrag 2026-12-09 (Betreiber-Anmeldung, [ADR 0070](0070-betreiber-zugang.md) Punkt 4):* Zwei neue Fehlerarten, beide nur mit Route und festem `error_type`, nie mit Herkunft, Kontoname oder Konto-ID:
+
+- `server.operator_sign_in_cap` — der gemeinsame Deckel der Fehlversuche ist erreicht; bis zum Ende der Minute bekommen alle 429. `error_type` `failure_cap_reached`.
+- `server.operator_locked` — fünf falsche Codes in Folge haben ein Betreiber-Konto hart gesperrt; je Eintritt einmal. `error_type` `hard_lock_entered`.
+
+Öffnet der eingestellte Schlüssel das Geheimnis eines Betreiber-Kontos nicht, geht das als `server.unexpected` mit der Fehlerklasse `OperatorTotpKeyMismatch` an den Meldepunkt.
+
 **Unbehandelte Fehler im Prozess:** Der Server registriert heute keinen Listener dafür; Node beendet den Prozess. Das bleibt so. Der neue Handler schreibt die Logzeile **synchron**, übergibt die Meldung an den Meldepunkt und beendet den Prozess danach wie bisher mit einem Exit-Code ungleich 0. Er hält den Prozess nie am Leben. Ob die Nachricht noch hinausgeht, ist nicht garantiert; den Neustart meldet dann die Sonde des Wächters (ADR 0059 Frage 9).
 
 **Nicht in der ersten Scheibe:** Zähler verworfener Tipps (Q76: `second_click`, `untouched`, `foreign_row`) und auffällige Idempotenz-Wiederholungen (Q52). Beides sind Zählungen, keine Fehler; als Einzelalarm würden sie den Kanal fluten. Sie passen später als tägliche Summe auf denselben Weg.

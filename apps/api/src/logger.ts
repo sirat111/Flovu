@@ -128,9 +128,22 @@ const REDACTED_FIELDS = [
   'token_hash',
   'auth_token_hash',
   'pin_hash',
+  // Betreiber-Anmeldung (ADR 0070): Passwort, eingetippter Kontoname, gespeicherter Hash und verschluesseltes
+  // Geheimnis. `code` steht bewusst nicht hier: Unter diesem Namen loggen Fehler ihren SQLSTATE und Pruefungen ihren
+  // Code, ohne die ein Fehler nicht auffindbar waere.
+  'password',
+  'login',
+  'password_hash',
+  'totp_secret_enc',
+  // Gesetztes Cookie einer Antwort, darin das Sitzungs-Token.
+  'set-cookie',
 ] as const;
 
-const REDACT_PATHS = REDACTED_FIELDS.flatMap((field) => [field, `*.${field}`]);
+// Ein Name mit Bindestrich braucht in pino die Klammer-Schreibweise.
+const redactPathsOf = (field: string): string[] =>
+  /^[a-z_]+$/.test(field) ? [field, `*.${field}`] : [`["${field}"]`, `*["${field}"]`];
+
+const REDACT_PATHS = REDACTED_FIELDS.flatMap(redactPathsOf);
 
 export function loggerOptions(target: LogTarget): NonNullable<FastifyServerOptions['logger']> {
   return {

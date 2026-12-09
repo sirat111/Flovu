@@ -146,6 +146,8 @@ const ENTRIES = [
   'apps/api/ops/publish-voice-agent.ts',
   'apps/api/ops/requeue-dispatch.ts',
   'apps/api/ops/streets-import.ts',
+  'apps/api/ops/operator-account.ts',
+  'apps/api/demo/demo-betreiber.ts',
   'apps/api/demo/demo.ts',
   'apps/api/demo/demo-meldeweg.ts',
   'apps/api/demo/demo-angebote.ts',

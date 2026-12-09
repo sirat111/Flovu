@@ -57,9 +57,13 @@ Diese Namen stehen darin:
 | `FLOVU_BACKUP_PASSWORD` | Passwort der Sicherungsrolle |
 | `FLOVU_OPERATOR_USER` | Name der Betreiber-Rolle, muss `fluvo_operator` sein (siehe Abschnitt 4) |
 | `FLOVU_OPERATOR_PASSWORD` | Passwort der Betreiber-Rolle |
+| `FLOVU_OPERATOR_HOST` | Rechnername des Betreiber-Bereichs ([ADR 0070](decisions/0070-betreiber-zugang.md)); darf nicht gleich `FLOVU_PUBLIC_HOST` sein |
+| `FLOVU_OPERATOR_TOTP_KEY` | Schlüssel, mit dem das Geheimnis des zweiten Faktors verschlüsselt wird: genau 32 Zufallsbytes in base64url. Nicht in dieselbe Sicherung wie die Datenbank |
 | `FLOVU_OPERATOR_KEY` | Betreiber-Schlüssel ([ADR 0026](decisions/0026-inhaber-zugang-einladung.md)): öffnet nur `POST /invitations` mit der Kopfzeile `x-operator-key`, für die erste Einladung eines Restaurants über die Schnittstelle. Leer oder kürzer als 32 Zeichen heißt: der Weg ist zu (401). Auf dem Server ist er nicht gesetzt; Einladungen laufen dort über `onboard … --invite` bzw. `create-tenant … --invite` |
 
 Ohne `FLOVU_OPERATOR_PASSWORD` in `.env` startet `pnpm db:up` nicht. Eine neue lokale Datenbank (leeres Volume) legt die Rolle `fluvo_operator` beim ersten Start selbst an. Eine schon bestehende braucht einmal `pnpm db:operator-role`; der Befehl legt die Rolle an oder setzt sie neu. Fehlt einer der beiden Namen, bricht `pnpm check` ab und nennt ihn. `pnpm check:throwaway` braucht beide nicht.
+
+Der Betreiber-Bereich ist nur an, wenn `FLOVU_OPERATOR_HOST`, `FLOVU_OPERATOR_USER`, `FLOVU_OPERATOR_PASSWORD` und `FLOVU_OPERATOR_TOTP_KEY` alle gesetzt sind. Fehlen alle, läuft der Server ohne ihn. Ist nur ein Teil gesetzt oder ein Wert ungültig, startet der Server nicht; die Meldung nennt nur Feldnamen.
 
 > **Wichtig:** `.env`-Dateien fasst nur du an. Agenten dürfen sie nie lesen oder schreiben.
 
@@ -255,6 +259,8 @@ drizzle-kit lädt die `.env` **nicht** selbst — es erwartet die Datenbank-Vari
 
 **Migration 0028 (Lieferzonen, ADR 0053) auf einer bestehenden Entwicklungs-DB:** Sie bricht ab, wenn aktive Lieferzonen eines Restaurants denselben Namen tragen; `drizzle-kit migrate` zeigt die Meldung dazu nicht. Scheitert `pnpm db:migrate` nach diesem Stand ohne Meldung, liegen vermutlich doppelte Zonennamen aus alten Testdaten vor — dann die lokale Datenbank neu aufbauen (`pnpm db:reset`, danach `pnpm seed`).
 
+**Migration 0056 (Betreiber-Anmeldung, ADR 0070):** Sie bricht mit eigener Meldung ab, wenn `operator_accounts` oder `operator_audit_log` schon Zeilen enthalten. Lokal dann `pnpm db:reset`.
+
 > **Migrationen nie nachträglich ändern.** Sobald eine Migrationsdatei eingecheckt ist, wird sie nicht mehr bearbeitet (auch nicht der von Hand ergänzte RLS-Teil). Eine Korrektur oder Erweiterung kommt immer als **neue** Migration (`.claude/rules/git.md`).
 
 ## 5. Die Vorführung: `pnpm demo`
@@ -279,6 +285,8 @@ Das Skript (`apps/api/demo/demo.ts`) führt in Abschnitten durch den ganzen Weg 
 
 **Nur die Onboarding-Strecke, ohne `.env` und ohne die eigene Datenbank:** `pnpm demo:onboarding:throwaway` startet eine Wegwerf-Datenbank und zeigt Abschnitt 60 von `pnpm demo`: Eine leere Vorlage und eine unbeantwortete Frage werden abgelehnt; ein erfundenes Restaurant wird aus der gefüllten Vorlage umgewandelt, im Probelauf geprüft und mit `onboard --apply --invite` eingerichtet; der Inhaber löst die Einladung ein und sieht Karte, Lieferzonen und Öffnungszeiten, ohne etwas im Inhaber-Bereich eingetragen zu haben; zuletzt eine Lieferbestellung in eine importierte Zone mit Extra und Liefergebühr. Danach entfernt es die Datenbank.
 
+**Nur die Betreiber-Anmeldung, ohne `.env` und ohne die eigene Datenbank:** `pnpm demo:betreiber:throwaway` startet eine Wegwerf-Datenbank und zeigt den Abschnitt aus `pnpm demo` ([ADR 0070](decisions/0070-betreiber-zugang.md)): Konto per Befehl anlegen, anmelden, falsche Passwörter bis zur Pause je Herkunft, falsche Codes bis zur harten Sperre, Freigabe per Befehl, abmelden, Protokoll. Name, Passwort und Schlüssel sind erfunden.
+
 **Vorführung der Annahme-App im Browser (Stand 2026-10-23):** `pnpm seed` legt erfundene Testdaten an — **Hand-Bestellungen direkt quittiert** (wie die manuelle Route), **zwei KI-Bestellungen unquittiert** (Akteur `voice`), damit Jetzt-Leiste und Spalte „Quittieren" etwas zeigen, dazu Bestellungen in jedem Endzustand (Storno mit Grund, „nicht abgeholt“) für die Seite „Heute“. Nur `pnpm seed` legt zusätzlich eine **am Vortag angenommene, heute übergebene** Bestellung an (Option `earlierDayOrder` in `apps/api/seed/run-seed.ts`, gesetzt in `seed.ts`); der Seed-Test (`apps/api/test/seed.db.test.ts`) prüft die Grundform ganz auf dem heutigen Geschäftstag. Die Ende-zu-Ende-Tests rufen `pnpm seed` und sehen die Vortags-Bestellung also mit. Quittieren verändert die Daten; für eine zweite Vorführung oder einen Ende-zu-Ende-Lauf mit Änderungen deshalb neu seeden. Die Seite „Heute“ liegt unter `/heute`.
 
 > **`pnpm seed:closed`** legt dieselben Testdaten wie `pnpm seed` an, schließt das lokale Testrestaurant aber **ab jetzt** (für Tests und Vorführung der Öffnungszeit außerhalb der Betriebszeiten — AP-084). Zurück zum rund um die Uhr offenen Stand mit `pnpm seed`.
@@ -288,6 +296,14 @@ Das Skript (`apps/api/demo/demo.ts`) führt in Abschnitten durch den ganzen Weg 
 > **`pnpm serve:e2e`** ist `pnpm seed && pnpm serve` in einem: es setzt die Testdaten frisch und startet dann den Server. Weil beim Start `pnpm seed` läuft, wird ein **vorher notierter Geräte-Code ungültig** — nach einem `serve:e2e`-Start das Vorführ-Tablet neu einrichten (neuen Code aus der Seed-Ausgabe nehmen, neu anmelden). **Für die Vorführung:** Der Server merkt sich die ausgelieferten Dateinamen **beim Start**; ein bereits laufender Vorführ-Server (z. B. auf Port 8443) liefert nach einem neuen Build deshalb **weiter die alten Dateinamen** aus, bis er neu gestartet wird (Q63) — unabhängig vom Service-Worker-Cache.
 
 > **Neue App-Fassung aufs Tablet (Q63):** Nach einem neuen Build den Server neu starten; den Rest erledigt die App. Sie fragt alle 5 Minuten und bei jeder Rückkehr ans Tablet nach einer neuen Fassung und übernimmt sie von selbst, sobald nichts offen ist und 30 Sekunden niemand das Tablet berührt hat. Solange etwas offen ist, steht unten rechts „Neue Fassung wartet, bis nichts mehr offen ist.“; erzwungen wird nichts. Während der 30 Sekunden steht dort „Die App lädt gleich neu.“, ein Vorleser hört es einmal. Steht dort „Aktualisierung klemmt, bitte melden.“, kommt keine neue Fassung an: Die Registrierung ist gescheitert, drei Prüfungen nacheinander schlugen fehl (auch bei längerem Ausfall, die nächste gelungene Prüfung nimmt es zurück), oder eine gerufene Fassung wurde binnen 60 Sekunden nicht aktiv; den Grund nennt die Browser-Konsole. Welche Fassung läuft, steht daneben („Fassung 99f03f3“): beim Bauen `FLOVU_APP_VERSION`, sonst der kurze Git-Stand, sonst `dev`. Zwei Bauten desselben Commits unterscheidet nur ein gesetztes `FLOVU_APP_VERSION`. **Einmalig von Hand:** Ein Tablet, das noch eine Fassung ohne diese Übernahme zeigt (keine „Fassung“ in der Leiste), bekommt die erste neue Fassung nur, wenn die App einmal aus der Übersicht der letzten Apps weggewischt wird.
+
+### Betreiber-Konten verwalten: `pnpm operator:account`
+
+```bash
+pnpm operator:account <create|reset-password|reset-totp|unlock|disable|status> --login <name>
+```
+
+Braucht ein Terminal, die laufende Datenbank und in `.env` Betreiber-Zugang und `FLOVU_OPERATOR_TOTP_KEY`. Das Passwort tippst du zweimal verdeckt ein, nie als Argument; den Schlüssel des zweiten Faktors zeigt der Befehl einmal als Text und speichert erst nach einem richtigen Code aus der App. Was jeder Unterbefehl bewirkt: [ADR 0070](decisions/0070-betreiber-zugang.md) Punkt 5. Auf dem Server läuft er im Programm-Container; dort ist er erst mit Scheibe S2c im Image.
 
 ### Ein echtes Restaurant anlegen: `pnpm tenant:create`
 

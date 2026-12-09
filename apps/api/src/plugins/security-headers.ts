@@ -1,4 +1,4 @@
-import type { FastifyPluginAsync } from 'fastify';
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 
 // CORS von Hand und eng: kein `*` und keine Spiegelung beliebiger Origins, weil Cookies mitgehen.
 // Standard ist eine leere Allowlist, denn die Staff-PWA laeuft same-origin. Fremde Herkuenfte bekommen
@@ -6,7 +6,18 @@ import type { FastifyPluginAsync } from 'fastify';
 
 export interface SecurityHeadersOptions {
   readonly allowedOrigins: ReadonlySet<string>;
+  // Anfrage an den Betreiber-Namen (ADR 0070 Punkt 1): dort kein CORS, statt der nachsichtigen Herkunftspruefung die
+  // strenge der Betreiber-Wege, dazu eigene Kopfzeilen. Ohne Angabe gibt es keinen Betreiber-Namen.
+  readonly isOperatorRequest?: (request: FastifyRequest) => boolean;
 }
+
+// Zusaetzliche Kopfzeilen auf dem Betreiber-Namen: Kein fremdes Fenster behaelt einen Griff auf die Seite, keine
+// fremde Seite bettet ihre Antworten ein, und Suchmaschinen nehmen den Namen nicht auf.
+const OPERATOR_HEADERS = {
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+  'X-Robots-Tag': 'noindex',
+} as const;
 
 export function corsOriginsFromEnv(value: string | undefined): ReadonlySet<string> {
   if (value === undefined) return new Set();
@@ -77,8 +88,13 @@ export const securityHeadersPlugin: FastifyPluginAsync<SecurityHeadersOptions> =
   app,
   opts,
 ) => {
-  // CORS-Entscheidung frueh, damit ein Preflight ohne Route nicht in den 404 laeuft.
+  const isOperator = (request: FastifyRequest): boolean =>
+    opts.isOperatorRequest?.(request) === true;
+
+  // CORS-Entscheidung frueh, damit ein Preflight ohne Route nicht in den 404 laeuft. `FLOVU_CORS_ORIGINS` gilt auf dem
+  // Betreiber-Namen nie.
   app.addHook('onRequest', async (request, reply) => {
+    if (isOperator(request)) return;
     const origin = request.headers.origin;
     if (origin === undefined || !opts.allowedOrigins.has(origin)) return;
     reply.header('Access-Control-Allow-Origin', origin);
@@ -95,7 +111,7 @@ export const securityHeadersPlugin: FastifyPluginAsync<SecurityHeadersOptions> =
   // Anfragen werden mit 403 abgelehnt, sobald ein positives Fremdherkunfts-Signal vorliegt — vor jeder
   // Verarbeitung. Fehlendes Signal laesst durch (Server-zu-Server-Bootstrap/Seed senden keinen Origin).
   app.addHook('onRequest', async (request, reply) => {
-    if (!STATE_CHANGING_METHODS.has(request.method)) return;
+    if (!STATE_CHANGING_METHODS.has(request.method) || isOperator(request)) return;
     const foreign = hasForeignOriginSignal(
       {
         origin: firstHeader(request.headers.origin),
@@ -111,12 +127,13 @@ export const securityHeadersPlugin: FastifyPluginAsync<SecurityHeadersOptions> =
   });
 
   // `onSend` laeuft fuer jede Antwort — auch fuer die des Fehlerhandlers und des 404-Handlers.
-  app.addHook('onSend', async (_request, reply, payload) => {
+  app.addHook('onSend', async (request, reply, payload) => {
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('X-Frame-Options', 'DENY');
     reply.header('Referrer-Policy', 'no-referrer');
     reply.header('Cache-Control', 'no-store');
     reply.header('Content-Security-Policy', CONTENT_SECURITY_POLICY);
+    if (isOperator(request)) reply.headers(OPERATOR_HEADERS);
     return payload;
   });
 };
