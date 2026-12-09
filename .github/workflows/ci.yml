@@ -47,6 +47,8 @@ jobs:
       FLOVU_MIGRATOR_PASSWORD: ci-only-not-secret-migrator
       FLOVU_BACKUP_USER: fluvo_backup
       FLOVU_BACKUP_PASSWORD: ci-only-not-secret-backup
+      FLOVU_OPERATOR_USER: fluvo_operator
+      FLOVU_OPERATOR_PASSWORD: ci-only-not-secret-operator
 
     services:
       postgres:
@@ -107,6 +109,17 @@ jobs:
             "${{ job.services.postgres.id }}" \
             bash -s < docker/postgres/init/30-fluvo-backup-role.sh
 
+      # Rolle des Betreiber-Bereichs (ADR 0069 A), mit demselben Einrichtungs-Skript wie auf dem Server.
+      - name: Create operator role
+        run: |
+          docker exec -i \
+            -e POSTGRES_USER=postgres \
+            -e FLOVU_DB_NAME="$PGDATABASE" \
+            -e FLOVU_OPERATOR_USER \
+            -e FLOVU_OPERATOR_PASSWORD \
+            "${{ job.services.postgres.id }}" \
+            bash -s < docker/postgres/init/40-fluvo-operator-role.sh
+
       # Die DB-Tests laden die Umgebungsdatei im Repo-Wurzelordner (packages/db/test/load-env.ts)
       # und brechen ohne sie ab. Sie bekommt dieselben Wegwerf-Werte wie oben.
       - name: Write test environment file
@@ -121,6 +134,8 @@ jobs:
             echo "FLOVU_MIGRATOR_PASSWORD=$FLOVU_MIGRATOR_PASSWORD"
             echo "FLOVU_BACKUP_USER=$FLOVU_BACKUP_USER"
             echo "FLOVU_BACKUP_PASSWORD=$FLOVU_BACKUP_PASSWORD"
+            echo "FLOVU_OPERATOR_USER=$FLOVU_OPERATOR_USER"
+            echo "FLOVU_OPERATOR_PASSWORD=$FLOVU_OPERATOR_PASSWORD"
           } > .env
 
       # Größe des Runners im Protokoll: Die Laufzeit hängt fast nur an Kernen und Speicher.

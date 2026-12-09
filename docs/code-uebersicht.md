@@ -7,7 +7,7 @@
 
 ## 1. In einem Absatz
 
-fluvo kann eine **Speisekarte führen**, **Preise rechnen** samt **Tagespreis-Angeboten** und über den einen Kern-Befehl `createOrder` **Bestellungen annehmen**, für jeden Kanal gleich (Regel 3). Auf Wunsch **merkt** fluvo Kundendaten und **schlägt Stammkunden vor**; **Löschweg** und **Löschfrist** entfernen sie wieder. Der **Bon-Drucker** druckt Quittiertes, auf Wunsch als **Nachdruck**. Die **Telefon-KI** hat einen **Eingang für Retell**, fünf **Prüf-Funktionen**, ein **Anruf-Protokoll** und je Restaurant eine geprüfte **Einrichtung aus der Vorlage**, die fluvo bei Retell anlegt und **abgleicht**. Bestellen kann sie noch nicht; das **Angebot mit Nummer** dafür steht im Kern. Fällt Netz oder Server aus, heißt es **„auf Papier aufnehmen"**; **fluvo kassiert nicht**. Fürs Betreiben gibt es **Paket**, **Türsteher**, Ausliefern, **Meldeweg** und **automatische Sicherung**.
+fluvo kann eine **Speisekarte führen**, **Preise rechnen** samt **Tagespreis-Angeboten** und über den einen Kern-Befehl `createOrder` **Bestellungen annehmen**, für jeden Kanal gleich (Regel 3). Auf Wunsch **merkt** fluvo Kundendaten und **schlägt Stammkunden vor**; **Löschweg** und **Löschfrist** entfernen sie wieder. Der **Bon-Drucker** druckt Quittiertes, auf Wunsch als **Nachdruck**. Die **Telefon-KI** hat einen **Eingang für Retell**, fünf **Prüf-Funktionen**, ein **Anruf-Protokoll** und je Restaurant eine **Einrichtung aus der Vorlage**, die fluvo bei Retell **abgleicht**; bestellen kann sie noch nicht. Fällt Netz oder Server aus, heißt es **„auf Papier aufnehmen"**; **fluvo kassiert nicht**. Fürs Betreiben gibt es **Paket**, **Türsteher**, Ausliefern, **Meldeweg** und **automatische Sicherung**.
 
 ---
 
@@ -58,12 +58,12 @@ Gestrichelt heißt geplant oder noch nicht angeschlossen.
 ### `apps/api` — der Server
 
 - *Wofür:* Der einzige Weg zu den Daten: prüft jede Anfrage, nimmt Restaurant und Rolle aus der Sitzung, reicht an den Kern weiter.
-- *Was drin ist:* Start (`pnpm serve`) mit **Startprüfung**, HTTPS selbst oder hinter dem Türsteher, Sicherheits-Header, **Drosseln**, Verteiler, **Takte** der Module (`timer-loop.ts`) und minütlich das Löschen abgelaufener Angebote mit Nummer (`quote-cleanup-loop.ts`).
+- *Was drin ist:* Start (`pnpm serve`) mit **Startprüfung**, HTTPS selbst oder hinter dem Türsteher, Sicherheits-Header, **Drosseln**, Verteiler, **Takte** der Module (`timer-loop.ts`) und minütlich das Löschen alter Angebote (`quote-cleanup-loop.ts`).
 - *Routen:* Bestellungen samt Ausfall-Lesestand; Einrichtungs-Link einlösen; Kundensuche zur Übernahme; hinter der **Inhaber-Sperre** Pflege, Tageszahlen und Löschfristen. `cloudprnt.ts` ist der **Abhol-Weg** des Druckers; dazu **Nachdruck**-Wunsch und Tablet-Fehler für den Meldeweg.
-- *Telefon-Eingang* (`routes/voice-retell*.ts`): Türen für **Anruf-Ereignisse** und **Funktionsaufrufe** von Retell, nur für Absender der **Erlaubnisliste** mit gültiger **Signatur**; der **Agent** bestimmt das Restaurant. Nach einer **Frist** kommt notfalls „ich verbinde Sie". Ohne Schlüssel und Absenderliste bleibt er zu.
+- *Telefon-Eingang* (`routes/voice-retell*.ts`): je eine Tür für **Anruf-Ereignisse** und **Funktionsaufrufe** von Retell, nur für Absender der **Erlaubnisliste** mit gültiger **Signatur**; der **Agent** bestimmt das Restaurant. Nach einer **Frist** kommt notfalls „ich verbinde Sie". Ohne Schlüssel und Absenderliste bleibt er zu.
 - *Meldeweg* (`error-report/`): Fehler von Server und Tablet laufen an einen **Meldepunkt**; hinaus gehen nur feste Kennungen, gebündelt an einen **Wächter**.
-- *Server-Log* (Tagebuch zur Fehlersuche; `logger.ts`, `log-sanitize.ts`): bereinigt jede Zeile — Personendaten, Freitext und Geheimnisse in jeder Tiefe geschwärzt, Fehler nur mit Typ und Code, höchstens 16 KB. Ein Logfehler stört keine Anfrage.
-- *Betreiber-Befehle* (`ops/`): Restaurant aus CSV einrichten (Excel-Umwandler: `tools/onboard-sheet/`), Drucker registrieren, Zustellungen neu anstoßen, Löschregister nachspielen, Telefon-KI verwalten (`voice:…`), Straßenliste und Migrationen einspielen.
+- *Server-Log* (`logger.ts`, `log-sanitize.ts`): schwärzt Personendaten, Freitext und Geheimnisse in jeder Tiefe; Fehler nur mit Typ und Code; stört nie eine Anfrage.
+- *Betreiber-Befehle* (`ops/`): Restaurant aus CSV einrichten (`onboard`; Excel-Umwandler: `tools/onboard-sheet/`), Drucker registrieren, Zustellungen neu anstoßen, Löschregister nachspielen (`register:apply`), Telefon-KI verwalten (`voice:…`), Straßenliste und Migrationen einspielen.
 - *Regeln:* Regel 3 (eine Tür für alle Kanäle), Regel 6 (Restaurant nur aus der Sitzung), Regel 8 (Server-Log).
 
 ### `apps/web-staff` — Annahme und Inhaberbereich
@@ -77,37 +77,38 @@ Gestrichelt heißt geplant oder noch nicht angeschlossen.
 ### `packages/core` — der Kern
 
 - *Wofür:* Alle fachlichen Entscheidungen — Preise, erlaubte Zustände, wohin und bis wann geliefert wird. Fehlte er, hätte jede Tür eigene Regeln.
-- *Rechnen:* Aufpreise, Liefergebühr, Mindestwert; **die eine Rechnung** `quoteOrder` für Anlegen, Vorschau und Ändern. **Tagespreis-Angebote** ersetzen am **Geschäftstag** den höheren Kartenpreis; das günstigste gewinnt.
-- *Bestellung:* annehmen, auf Wunsch gegen eine vorgelesene Summe geprüft (weicht sie ab: `total_changed`); Zone über PLZ und Zonennamen; ändern als neue Fassung; die **Zustandsmaschine**, nur vorwärts; **Nachdruck** als protokollierter Wunsch.
-- *Pflege:* Karte, Angebote, Zonen, Zeiten, Personen und Geräte. Jeder Befehl prüft die Rolle, protokolliert mit IDs, archiviert statt zu löschen. Der **Karten-Import** füllt eine leere Karte aus CSV-Dateien.
+- *Rechnen:* Aufpreise, Liefergebühr, Mindestwert; **die eine Rechnung** `quoteOrder` für Anlegen, Vorschau und Ändern. **Angebote:** Gilt eines am **Geschäftstag**, ersetzt es den höheren Kartenpreis (das günstigste gewinnt).
+- *Bestellung:* annehmen, auf Wunsch gegen eine vorgelesene Summe geprüft (weicht sie ab: `total_changed`); Zone über PLZ und Zonennamen, nie geraten; ändern als neue Fassung; die **Zustandsmaschine**, nur vorwärts. Der **Nachdruck** protokolliert nur den Wunsch; den Auftrag legt das Druck-Modul an.
+- *Pflege:* Karte, Angebote, Zonen, Zeiten, Personen und Geräte. Jeder Befehl prüft die Rolle, protokolliert mit IDs, archiviert statt zu löschen. Der **Karten-Import** füllt eine leere Karte aus CSV-Dateien ([ADR 0057](decisions/0057-speisekarte-import.md)).
 - *Stammkunden und Löschen:* Bei „Adresse merken? = Ja" entsteht ein Kundeneintrag, gefunden über den **Rufnummern-Schlüssel**. Der **Löschweg** (`erase-customer-data.ts`) entfernt Personendaten, lässt den Beleg stehen und trägt jede Löschung ins **Löschregister** ein; die tägliche **Löschfrist-Durchsicht** (`retention-pass.ts`) löscht Abgelaufenes.
-- *Namensliste* (`menu-names.ts`): die Namen der Karte ohne Preise, auch „gerade aus" — die **Hörhilfe** der Telefon-KI.
-- *Verteilen und Takte:* `dispatch-pass.ts` gibt offene **Postfach**-Einträge an die Module, Gescheitertes erneut; `timer-pass.ts` führt die **Takte** der Module je Restaurant aus.
+- *Namensliste* (`menu-names.ts`): nur die Namen von Gerichten, Größen, Wahlen, Extras und Kombis, ohne Preise — die **Hörhilfe** der Telefon-KI, auch „gerade aus", ohne Archiviertes.
+- *Verteilen und Takte:* `dispatch-pass.ts` gibt offene **Postfach**-Einträge an die Module, Gescheitertes erneut; `timer-pass.ts` lässt die **Takte** der Module je Restaurant getrennt laufen.
 - *Prüf-Fragen fürs Gespräch* (`check-*.ts`, `find-known-customer.ts`): die fünf Prüf-Funktionen, Preise über `quoteOrder`. Sie liefern Codes statt Sätzen und sind kanalneutral.
-- *Angebot mit Nummer* (`saved-quotes.ts`, [ADR 0070](decisions/0070-angebot-mit-nummer.md)): hält die gerechnete Bestellung eines Gesprächs fest, damit nach dem Ja genau das Vorgelesene entsteht; nur das jüngste gilt, höchstens 10 Minuten. Angelegt wird über `createOrder` mit dessen Summe als Prüfwert. Verwerfen am Gesprächsende ist vorbereitet, `order-quote-cleanup.ts` löscht Abgelaufenes.
-- *Lesen und Tag:* Übersicht, „Heute", Verlauf ohne Beträge, Lesestand, Tageszahlen, **Inhaber-Protokoll**; nach dem Tagesabschluss nimmt der Tag nichts mehr an. **Ruht** (ADR 0033): Schicht und Kassensturz.
+- *Angebot mit Nummer* (`saved-quotes.ts`, [ADR 0070](decisions/0070-angebot-mit-nummer.md)): die gerechnete Bestellung eines Gesprächs, damit nach dem Ja genau das Vorgelesene entsteht; nur das jüngste gilt, höchstens 10 Minuten; angelegt über `createOrder` mit dessen Summe als Prüfwert. Noch ohne Aufrufer.
+- *Lesen und Tag:* Übersicht, „Heute", Verlauf ohne Beträge, Lesestand, Tageszahlen, **Inhaber-Protokoll**; nach dem Tagesabschluss ist der Tag zu. **Ruht** (ADR 0033): Schicht und Kassensturz.
 - *Regeln:* Regel 3 (kennt keine Kanäle), Regel 4, Regel 5 (alles Rechnen hier), Regel 7 (Log nur lesen oder anfügen).
 
 ### `packages/schemas` — die Datenformen
 
 - *Wofür:* Die eine Beschreibung jeder Datenform (Zod); Server und App prüfen gegen dieselbe Vorlage. Fehlte sie, würde jeder Teil „Bestellung" anders verstehen.
-- *Was drin ist:* Grundformen (`Cents`, Idempotenz-, **Rufnummern-Schlüssel**), Bestellung und Angebot mit Nummer (die Auswahl, ein Betrag nur als Prüfwert), Karte, Pflege, Druck, alle Routen; zur Telefon-KI die Prüf-Fragen samt **nächstem Schritt** (`order-checks.ts`), Anruf-Ereignisse, **Steckbrief**, Retell-Einrichtung und Abgleich (`voice-*.ts`); die **Fehlermeldung** mit festen Fehlerarten; die **TLS-Einstellung zur Datenbank**.
+- *Was drin ist:* Grundformen (`Cents`, Idempotenz-, **Rufnummern-Schlüssel**), Bestellung und Angebot mit Nummer, Karte, Pflege, Druck, alle Routen; zur Telefon-KI die Prüf-Fragen samt **nächstem Schritt** (`order-checks.ts`), Anruf-Ereignisse, **Steckbrief**, Retell-Einrichtung und Abgleich (`voice-*.ts`); die **Fehlermeldung** mit festen Fehlerarten; die **TLS-Einstellung zur Datenbank**.
 - *Regeln:* „Eine Definition je Datenform" und Regel 8 (keine Personendaten in Listen und Fehlermeldungen).
 
 ### `packages/db` — der Datenbank-Zugang
 
 - *Wofür:* Die einzige Tür zur Datenbank; ohne sie könnte Code an der Mandantentrennung vorbei lesen.
-- *Was drin ist:* `withTenant` — Transaktion öffnen, Restaurant per `SET LOCAL` festlegen, dann arbeiten. Wer ins Ereignis-Log schreibt, legt im selben Schritt die Postfach-Zeile an. `maintenance/` spielt Migrationen und Straßenliste als `fluvo_migrator` ein. `voice-agent-resolver.ts` findet über den Agenten das Restaurant eines Anrufs, `voice-sync-scan.ts` fällige Abgleiche. Jede Tabelle hat Zeilen-Sicherheit und spaltengenaue Rechte; die Laufzeitrolle löscht nur Personendaten und Angebote mit Nummer.
+- *Was drin ist:* `withTenant` — Transaktion öffnen, Restaurant per `SET LOCAL` festlegen, dann arbeiten. Wer ins Ereignis-Log schreibt, legt im selben Schritt die Postfach-Zeile an. `maintenance/` spielt Migrationen und Straßenliste als `fluvo_migrator` ein. `voice-agent-resolver.ts` findet über den Agenten das Restaurant, `voice-sync-scan.ts` fällige Abgleiche. Jede Tabelle hat Zeilen-Sicherheit und spaltengenaue Rechte, kein Löschen für die Laufzeitrolle.
+- *Betreiber-Zugang* (`operator/`, [ADR 0069](decisions/0069-betreiber-bereich-abrechnung-und-provision.md)): eine zweite Tür, `withOperator` mit der Rolle `fluvo_operator`, ohne Recht auf Restaurant-Tabellen. Dahinter Betreiber-Konto und **Betreiber-Protokoll**, noch leer. Fehlt die Rolle oder darf sie zu viel, bricht der Umbau-Läufer ab.
 - *Regeln:* Regel 6 (Mandantentrennung doppelt) und Regel 7 (Log unveränderlich, über Rechte erzwungen).
 
 ### `packages/modules` — die Fachmodule
 
 - *Wofür:* Die Stationen, angehängt über den Kern. Gebaut sind der **Bon-Druck** (`printing/`) und der erste Teil des **Telefons** (`voice/`).
-- *Druck-Modul:* legt Druckaufträge nur für **quittierte** Bestellungen an. Gedruckt zählt erst nach Bestätigung des Druckers. Star steckt hinter dem Adapter `PrintProvider`.
-- *Telefon-Modul:* `handle-check-call.ts` beantwortet einen **Funktionsaufruf** der KI mit kurzem deutschem Satz (`speech/`) und nächstem Schritt. Rufnummer und Name gehen nie an die KI. `call-log.ts` schreibt das **Anruf-Protokoll**; `register-agent.ts` ordnet Agent und Restaurant zu (`voice_agents`). Retell-Eigenes liegt in `providers/retell/` hinter den Adaptern `VoiceProvider` und `VoiceAgentAdmin`.
-- *Einrichtung der Telefon-KI* ([ADR 0068](decisions/0068-telefon-ki-vorlage-agent-je-restaurant.md)): `agent-spec.ts` baut je Restaurant den **Steckbrief** mit **Fingerabdruck**. Daraus und aus der festen **Vorlage** (`providers/retell/template/`) entsteht die Retell-Einrichtung. Vor jedem Senden hakt eine **Prüfliste** sie ab. Version 1 nimmt bis zur Summe auf und sagt dann, dass sie nicht abschließen kann.
-- *Abgleich mit Retell* (`sync-*.ts`, `create-agent.ts`, `publish-agent.ts`): Ein geänderter Kartenname markiert den **Abgleich-Stand**. Ein **Takt** schreibt nach 2 Minuten Ruhe (höchstens 15) die Einrichtung als **Entwurf** zu Retell, mit **Gegenprobe**. Live geht sie per Befehl, von selbst nur bei reiner Namensänderung und erlaubendem Schalter. Nach 6 Fehlversuchen gibt fluvo auf und meldet es.
-- *Regeln:* Regel 2 (nie ein anderes Modul); Regel 5 (Preise und Zone nur aus dem Kern); Regel 8; Regel 9 (zu Retell nur Namen); Regel 10 (Anbieter austauschbar).
+- *Druck-Modul:* legt Druckaufträge nur für **quittierte** Bestellungen an. Gedruckt zählt erst nach Bestätigung des Druckers; ein **Nachdruck** ist gekennzeichnet. Star steckt hinter dem Adapter `PrintProvider`.
+- *Telefon-Modul:* `handle-check-call.ts` beantwortet einen **Funktionsaufruf** der KI über den Kern mit kurzem deutschem Satz (`speech/`) und nächstem Schritt. Rufnummer und Name gehen nie an die KI. `call-log.ts` schreibt das **Anruf-Protokoll** (`voice_calls`); `register-agent.ts` ordnet Agent und Restaurant zu (`voice_agents`). Retell-Eigenes liegt in `providers/retell/` hinter den Adaptern `VoiceProvider` und `VoiceAgentAdmin`.
+- *Einrichtung der Telefon-KI* ([ADR 0068](decisions/0068-telefon-ki-vorlage-agent-je-restaurant.md)): `agent-spec.ts` baut je Restaurant den **Steckbrief** mit **Fingerabdruck**. Daraus und aus der festen **Vorlage** (`providers/retell/template/`) entsteht die Retell-Einrichtung. Vor jedem Senden hakt eine **Prüfliste** sie ab. Version 1 nimmt bis zur Summe auf, schließt aber nicht ab.
+- *Abgleich mit Retell* (`sync-*.ts`, `create-agent.ts`, `publish-agent.ts`): Ein geänderter Kartenname markiert den **Abgleich-Stand** (`voice_agent_syncs`), Preis und Verfügbarkeit nicht. Ein **Takt** (alle 30 Sekunden) schreibt nach 2 Minuten Ruhe (höchstens 15) die Einrichtung als **Entwurf** zu Retell, mit **Gegenprobe**. Live geht sie per Befehl, von selbst nur bei reiner Namensänderung und erlaubendem Schalter. Nach 6 Fehlversuchen meldet fluvo.
+- *Regeln:* Regel 2 (nie ein anderes Modul); Regel 5 (Preise und Zone nur aus dem Kern); Regel 8; Regel 9 (zu Retell nur Namen, die Karte kommt vom Server); Regel 10 (Anbieter austauschbar).
 
 ### `apps/backup` — die Sicherung
 
@@ -122,12 +123,12 @@ Gestrichelt heißt geplant oder noch nicht angeschlossen.
 ## 4. Die Werkzeuge drumherum
 
 - **Datenbank und Tests:** echtes PostgreSQL in Docker (`pnpm db:up`), Tests laufen als `fluvo_app`; Vitest (`pnpm test`, `pnpm test:db`), Playwright, axe für Barrierefreiheit. `…:throwaway`-Befehle nutzen eine Wegwerf-Datenbank.
-- **Prüfregeln:** `pnpm depcruise` meldet verbotene Importe, `check:traces` hält AP-Nummern aus dem Code, eine Größenbremse deckelt Funktionen, `check:docs` die Doku; **Prettier** formatiert. Beim Bearbeiten warnt eine Prüfung vor Personenfeldern in Logaufrufen (`.claude/hooks/lib/pii-names.mjs`). `pnpm check` fährt die ganze Kette.
+- **Prüfregeln:** `pnpm depcruise` meldet verbotene Importe, trennt auch Betreiber- und Restaurant-Code; `check:traces` hält AP-Nummern aus dem Code, eine Größenbremse deckelt Funktionen, `check:docs` die Doku; **Prettier** formatiert. Ein Hook warnt vor Personenfeldern in Logaufrufen. `pnpm check` fährt die ganze Kette.
 - **Pilot- und Ernstfall-Werkzeuge:** `tools/db-guard/` schützt Pilotdaten vor `pnpm db:reset`; die **Ernstfall-Probe** (`pnpm check:restore`) spielt eine Sicherung auf einen frischen Server zurück und vergleicht.
 - **Paket (Image):** Das `Dockerfile` packt `app`, `ops` (mit Betreiber-Befehlen) und `backup`, ohne Zugangsdaten; GitHub legt sie nach jedem Merge in die **private Registry**.
 - **Der Türsteher** (`deploy/proxy/`, Traefik): einziger Eingang von außen; setzt **HSTS**, erzwingt HTTPS, bremst je Absender.
-- **Ausliefern** (`deploy/server/`): `compose.yml` baut alle Container samt **Betreiber-Container**; nur der Türsteher öffnet Ports. `deploy.sh`/`rollback.sh` bringen eine Fassung hoch oder zurück; scheitert etwas, läuft die vorige weiter.
-- **Vorführung:** `pnpm demo` und Varianten (Meldeweg, Sicherung, Angebote, Onboarding, Telefon: `demo:voice…:throwaway`); `pnpm serve:printer:throwaway` zeigt den Drucker ohne Gerät.
+- **Server und Ausliefern** (`deploy/server/`): `compose.yml` ist der Bauplan aller Container samt **Betreiber-Container** auf Abruf; nur der Türsteher öffnet Ports. `deploy.sh`/`rollback.sh` bringen eine Fassung hoch oder zurück.
+- **Vorführung:** `pnpm demo` und Varianten (Meldeweg, Sicherung, Angebote, Onboarding, viermal Telefon); `pnpm serve:printer:throwaway` zeigt Drucker ohne Gerät.
 
 ---
 
@@ -135,9 +136,9 @@ Gestrichelt heißt geplant oder noch nicht angeschlossen.
 
 - **Mandantentrennung:** Zwei-Restaurant-Test je Tabelle, Route und Befehl; Ändern oder Löschen im Ereignis-Log scheitert an den Rechten.
 - **Anmeldung:** PIN-Sperre, Einrichtungs-Link nur einmal, zu viele Versuche 429, Nicht-Inhaber 403.
-- **Keine Personendaten nach außen:** Listen, Verlauf, Lesestand und Fehlermeldungen ohne Rufnummer oder Freitext; Server-Log in jeder Tiefe geschwärzt und ohne Absender-Adresse; Namen sieht nur der Inhaber; gemerkte Daten nur bei „Ja".
+- **Keine Personendaten nach außen:** Listen, Verlauf, Lesestand und Fehlermeldungen ohne Rufnummer oder Freitext; Server-Log geschwärzt, ohne Absender-Adresse; Namen sieht nur der Inhaber; gemerkte Daten nur bei „Ja".
 - **Server entscheidet:** Vorschau, Anlegen und Ändern rechnen gleich, auch mit Tagespreis-Angebot; kein Gericht ohne Preis, keine fehlende Pflicht-Wahl, keine geratene Zone; geschlossen heißt abgelehnt; KI und Gerät setzen keinen Preis; eine abweichende Summe legt nichts an.
-- **Angebot mit Nummer:** nur im eigenen Restaurant und Gespräch; doppeltes Anlegen ergibt eine Bestellung; Entwurf nie im Protokoll.
+- **Angebot mit Nummer:** nur im eigenen Gespräch, nur das jüngste; doppeltes Anlegen ergibt eine Bestellung.
 - **Telefon-KI:** fremder Absender, falsche Signatur oder unbekannter Agent wird abgewiesen; kein Gesprächstext im Protokoll; die Vorlage besteht die Prüfliste; Umbenennen löst einen Abgleich aus, Preis oder „gerade aus" nicht; von zwei gleichzeitigen Abgleichen schreibt einer; live geht nur Zurückgelesenes.
 - **Genau einmal:** derselbe Idempotenz-Schlüssel ergibt höchstens eine Bestellung; bei gleichzeitigem Ändern, Storno und Abschluss gewinnt genau eines.
 - **Netz und Druck:** offline nichts gesendet; kein Bon doppelt; axe ohne Verstoß.
@@ -149,7 +150,7 @@ Bewusst offen: Drosseln je Prozess (Q52), keine TSE (Q2), Rechtsfragen (Q10).
 
 ## 6. Was fehlt
 
-Reihenfolge und Stand stehen in der [Roadmap](roadmap.md) und der [AP-Übersicht](arbeitspakete/README.md). **Noch Platzhalter:** „KI und Annahmestopp" ist nur ein Hinweis; Deaktivierte lassen sich nicht reaktivieren. **Nachdruck:** Störungsanzeige, Verlaufseintrag und Probe am echten Drucker fehlen. **Tagespreis-Angebote:** Der Preis fehlt in der Annahme. Wächter und zweiter Ort (**OVH**) laufen auf dem Testserver; die Produktions-Adresse steht aus. **Telefon:** Anlegen durch die KI (Route), Durchstellen, Notfall-Agent (in Produktion ist der Eingang aus); Löschfrist fürs Anruf-Protokoll; Extras und abgewählte Zutaten in den Prüf-Funktionen. **Nur geplant:** Prüfung von außen, Küche/unterwegs, Mail-Dienst.
+Reihenfolge und Stand: [Roadmap](roadmap.md) und [AP-Übersicht](arbeitspakete/README.md). **Noch Platzhalter:** „KI und Annahmestopp" ist nur ein Hinweis; Deaktivierte lassen sich nicht reaktivieren. **Nachdruck:** Störungsanzeige, Verlaufseintrag und Probe am echten Drucker fehlen. **Angebote:** Der Angebotspreis fehlt in der Annahme. **Telefon:** Bestellung anlegen, Durchstellen, Notfall-Agent (in Produktion ist der Eingang aus); Löschfrist fürs Anruf-Protokoll; Extras in den Prüf-Funktionen. **Betreiber-Bereich:** nur der Datenbank-Zugang; Anmeldung, Oberfläche, Kundenliste, Vertrag, Rechnungsdaten fehlen. **Nur geplant:** Prüfung von außen, Küche/unterwegs, Mail-Dienst.
 
 ---
 
@@ -164,31 +165,32 @@ Reihenfolge und Stand stehen in der [Roadmap](roadmap.md) und der [AP-Übersicht
 - **Ausfall-Lesestand** — Kopie der offenen Bestellungen im Gerät, ohne Namen.
 - **Bereichswahl** — Startbildschirm: Annahme oder Inhaber.
 - **Betreiber-Container** — kurzlebiger Container für Betreiber-Befehle.
+- **Betreiber-Protokoll** — nur anfügbare Liste aller Betreiber-Handgriffe.
 - **Cents** — Geld immer als Ganzzahl in Cent.
-- **Container / Docker** — abgeschlossene Kiste für ein Programm samt Zubehör.
+- **Container / Docker** — Kiste für ein Programm samt Zubehör.
 - **createOrder** — der eine Kern-Befehl für jede Bestellung, gleich welcher Kanal.
-- **Datenbank-Rollen** — `fluvo_app` (Laufzeit), `fluvo_migrator` (Umbau), `fluvo_backup` (nur lesen).
+- **Datenbank-Rollen** — `fluvo_app` (Laufzeit), `fluvo_migrator` (Umbau), `fluvo_backup` (nur lesen), `fluvo_operator` (Betreiber).
 - **Drossel (Rate-Limit)** — bremst zu viele Anfragen (429).
 - **Ereignis-Log (order_events)** — das Bestellbuch: jedes Ereignis eine neue, nie veränderte Zeile.
-- **Entwurf (Retell)** — Fassung der Telefon-KI, die erst durch Veröffentlichen live geht.
+- **Entwurf (Retell)** — Fassung, die erst durch Veröffentlichen live geht.
 - **Erlaubnisliste** — feste Liste erlaubter Absender-Adressen.
 - **Fassung** — ein Stand der Positionen einer Bestellung; Ändern legt eine neue an.
 - **Geschäftstag** — nach Mitternacht zählt bis zur Tagesgrenze noch der Vortag.
-- **Funktionsaufruf** — die KI fragt mitten im Gespräch nach, wie ein Kellner in der Küche.
+- **Funktionsaufruf** — die KI fragt im Gespräch bei fluvo nach, wie ein Kellner in der Küche.
 - **Fingerabdruck** — Prüfsumme über den Steckbrief; ändert sie sich, ist ein Abgleich fällig.
-- **Gegenprobe** — Zurücklesen, ob bei Retell genau steht, was fluvo schickte.
-- **Hörhilfe** — Wörter, auf die die Spracherkennung besonders achtet.
+- **Gegenprobe** — Zurücklesen, ob bei Retell steht, was fluvo schickte.
+- **Hörhilfe** — Kartennamen, auf die die Spracherkennung besonders achtet.
 - **HSTS** — Anweisung an den Browser, die Seite nur verschlüsselt aufzurufen.
 - **Idempotenz-Schlüssel** — Kennung, damit eine doppelte Aktion nur einmal wirkt.
 - **Lebenszeichen** — Nachricht „lebt"; bleibt sie aus, alarmiert der Wächter.
-- **Löschfrist** — Monatszahl des Inhabers; danach löscht fluvo Personendaten von selbst.
-- **Löschregister (deletion_log)** — Verzeichnis jeder Löschung, damit nach einem Zurückspielen erneut gelöscht wird.
+- **Löschfrist** — Monate bis zum selbsttätigen Löschen von Personendaten.
+- **Löschregister (deletion_log)** — Verzeichnis jeder Löschung; am zweiten Ort gespiegelt, damit nach Zurückspielen erneut gelöscht wird.
 - **Mandantentrennung doppelt** — `withTenant` **und** Zeilen-Sicherheit.
 - **Meldeweg / Meldepunkt** — fluvos eigener Weg für Fehlermeldungen, auch der Takte.
 - **Migration** — nummerierter Umbauschritt an der Datenbank.
 - **Nachdruck** — erneuter Bon auf Wunsch des Personals; trägt „NACHDRUCK".
-- **Nächster Schritt** — fester Code für das, was die KI als Nächstes tut.
-- **OVH** — Anbieter des zweiten Orts.
+- **Nächster Schritt** — fester Code für den nächsten Schritt der KI.
+- **OVH** — Anbieter des zweiten Orts (Datei-Speicher).
 - **Postfach / Verteiler** — je Ereignis eine Zeile, die der Verteiler den Modulen bringt.
 - **Prüfliste** — feste Regeln, die jede Retell-Einrichtung erfüllen muss.
 - **Prüf-Funktion** — Frage der KI an den Kern, die nur liest.
@@ -200,16 +202,16 @@ Reihenfolge und Stand stehen in der [Roadmap](roadmap.md) und der [AP-Übersicht
 - **Rufnummern-Schlüssel** — Kennung aus der Rufnummer, damit `030 …` und `+49 30 …` zusammenfinden.
 - **S3** — verbreitete Schnittstelle für Datei-Speicher.
 - **Sitzung** — Nachweis, dass eine Person an einem Gerät angemeldet ist.
-- **Server-Log** — Tagebuch des Servers zur Fehlersuche; nur Kennungen, nie Personendaten.
+- **Server-Log** — Tagebuch des Servers zur Fehlersuche, ohne Personendaten.
 - **Signatur** — Prüfsumme mit geheimem Schlüssel; beweist den Absender.
 - **Startprüfung** — prüft vor dem Start Datenbank und Migrationen.
-- **Steckbrief (AgentSpec)** — Name, Namensliste und Vorlagen-Version der Telefon-KI je Restaurant.
-- **Takt** — Hintergrund-Lauf, der regelmäßig fällige Arbeit je Restaurant erledigt.
+- **Steckbrief (AgentSpec)** — Name, Namensliste und Vorlagen-Version der Telefon-KI eines Restaurants.
+- **Takt** — regelmäßiger Hintergrund-Lauf je Restaurant.
 - **Tagespreis-Angebot** — günstigerer Preis für Gerichte an bestimmten Tagen.
 - **Tenant** — ein Restaurant, das fluvo nutzt.
 - **TLS** — Verschlüsselung einer Verbindung, wie das Schloss im Browser.
 - **TSE** — gesetzliche Signatur jeder Kassenbuchung.
-- **Türsteher (Reverse-Proxy, Traefik)** — nimmt Anfragen von außen an und reicht sie weiter.
+- **Türsteher (Reverse-Proxy, Traefik)** — nimmt Anfragen von außen an, reicht sie weiter.
 - **Verbindungs-Ampel** — zeigt online, offline oder gestört; bei Störung auf Papier.
 - **Vorlage** — der für alle Restaurants gleiche, nummerierte Gesprächsablauf.
 - **Wächter** — Dienst außerhalb des Servers, der bei Fehlern alarmiert.

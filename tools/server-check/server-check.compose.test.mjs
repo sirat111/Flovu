@@ -157,10 +157,12 @@ function goodCompose() {
           FLOVU_APP_USER: 'fluvo_app',
           FLOVU_MIGRATOR_USER: 'fluvo_migrator',
           FLOVU_BACKUP_USER: 'fluvo_backup',
+          FLOVU_OPERATOR_USER: 'fluvo_operator',
           POSTGRES_PASSWORD: '',
           FLOVU_APP_PASSWORD: '',
           FLOVU_MIGRATOR_PASSWORD: '',
           FLOVU_BACKUP_PASSWORD: '',
+          FLOVU_OPERATOR_PASSWORD: '',
         },
         tmpfs: ['/tmp', '/var/run/postgresql'],
         volumes: [
@@ -173,6 +175,10 @@ function goodCompose() {
           configFile(
             'docker/postgres/init/30-fluvo-backup-role.sh',
             '/docker-entrypoint-initdb.d/30-fluvo-backup-role.sh',
+          ),
+          configFile(
+            'docker/postgres/init/40-fluvo-operator-role.sh',
+            '/docker-entrypoint-initdb.d/40-fluvo-operator-role.sh',
           ),
         ],
         healthcheck: {
@@ -201,7 +207,12 @@ function goodCompose() {
       }),
       'backup-probe': hardened('999:999', {
         image: POSTGIS,
-        environment: { POSTGRES_PASSWORD: '', FLOVU_APP_PASSWORD: '', FLOVU_MIGRATOR_PASSWORD: '' },
+        environment: {
+          POSTGRES_PASSWORD: '',
+          FLOVU_APP_PASSWORD: '',
+          FLOVU_MIGRATOR_PASSWORD: '',
+          FLOVU_OPERATOR_LOGIN: 'off',
+        },
         tmpfs: ['/tmp', '/var/run/postgresql', '/var/lib/postgresql/data:size=1g'],
         healthcheck: {
           test: ['CMD-SHELL', 'pg_isready -U postgres'],
@@ -679,11 +690,48 @@ describe('composeFindings: Programm hinter dem Türsteher', () => {
     'FLOVU_BACKUP_DB_PASSWORD',
     'FLOVU_BACKUP_S3_SECRET_ACCESS_KEY',
     'FLOVU_OPERATOR_KEY',
+    // Zugang der Betreiber-Rolle (ADR 0069 A): Solange es keine Betreiber-Routen gibt, braucht das Programm ihn nicht.
+    'FLOVU_OPERATOR_USER',
+    'FLOVU_OPERATOR_PASSWORD',
   ])('meldet %s in der Umgebung des Programms', (name) => {
     expectOnly(
       changed((c) => (c.services.app.environment[name] = '')),
       NAME.app,
       name,
+    );
+  });
+
+  // Die Sicherung meldet sich nur als fluvo_backup an; ein Betreiber-Zugang in ihrer Umgebung wäre ein zweiter Weg.
+  it.each(['FLOVU_OPERATOR_USER', 'FLOVU_OPERATOR_PASSWORD'])(
+    'meldet %s in der Umgebung der Sicherung',
+    (name) => {
+      expectOnly(
+        changed((c) => (c.services.backup.environment[name] = '')),
+        NAME.backup,
+        name,
+      );
+    },
+  );
+
+  // Der Betreiber-Container arbeitet als fluvo_migrator; der Betreiber-Zugang wäre dort ein zweiter Weg.
+  it.each(['FLOVU_OPERATOR_USER', 'FLOVU_OPERATOR_PASSWORD'])(
+    'meldet %s in der Umgebung des Betreiber-Containers',
+    (name) => {
+      expectOnly(
+        changed((c) => (c.services.ops.environment[name] = '')),
+        NAME.ops,
+        name,
+      );
+    },
+  );
+
+  // In der Probe meldet sich niemand als fluvo_operator an (FLOVU_OPERATOR_LOGIN=off); ein Passwort hat dort
+  // nichts zu suchen.
+  it('meldet FLOVU_OPERATOR_PASSWORD in der Umgebung der Probe', () => {
+    expectOnly(
+      changed((c) => (c.services['backup-probe'].environment.FLOVU_OPERATOR_PASSWORD = '')),
+      NAME['backup-probe'],
+      'FLOVU_OPERATOR_PASSWORD',
     );
   });
 
@@ -833,7 +881,8 @@ describe('composeFindings: Datenbank, Betreiber, Probe', () => {
     );
   });
 
-  it.each(['20-fluvo-roles.sh', '30-fluvo-backup-role.sh'])(
+  // 40: Ohne die Betreiber-Rolle (ADR 0069 A) scheitert die Migration, die ihr Rechte und Policies vergibt.
+  it.each(['20-fluvo-roles.sh', '30-fluvo-backup-role.sh', '40-fluvo-operator-role.sh'])(
     'meldet die Datenbank ohne das Rollen-Skript %s',
     (script) => {
       expectOnly(
@@ -883,6 +932,28 @@ describe('composeFindings: Datenbank, Betreiber, Probe', () => {
       changed((c) => (c.services.ops.environment.PGHOST = '10.157.2.10')),
       NAME.ops,
       'PGHOST',
+    );
+  });
+
+  // In der Probe meldet sich niemand als fluvo_operator an: Skript 40 legt die Rolle dort ohne Anmeldung und ohne
+  // Passwort an. Ohne den Schalter bräche die Einrichtung der Probe ab (Passwort fehlt).
+  it.each([
+    ['ohne Schalter', (env) => delete env.FLOVU_OPERATOR_LOGIN],
+    ['mit Anmeldung', (env) => (env.FLOVU_OPERATOR_LOGIN = 'on')],
+  ])('meldet eine Proben-Instanz %s für die Betreiber-Rolle', (_label, mutate) => {
+    expectOnly(
+      changed((c) => mutate(c.services['backup-probe'].environment)),
+      NAME['backup-probe'],
+      'FLOVU_OPERATOR_LOGIN',
+    );
+  });
+
+  // In der Datenbank muss sich die Betreiber-Rolle anmelden können; der Schalter gehört nur in die Probe.
+  it('meldet den Schalter ohne Anmeldung der Betreiber-Rolle in der Umgebung der Datenbank', () => {
+    expectOnly(
+      changed((c) => (c.services.db.environment.FLOVU_OPERATOR_LOGIN = 'off')),
+      NAME.db,
+      'FLOVU_OPERATOR_LOGIN',
     );
   });
 

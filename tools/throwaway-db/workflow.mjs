@@ -57,8 +57,9 @@ function readPinnedImage(repoRoot) {
   return pinned.image;
 }
 
-// Rollen der Anwendung, danach die nur lesende Sicherungsrolle (ADR 0062).
-const SETUP_SCRIPTS = ['20-fluvo-roles.sh', '30-fluvo-backup-role.sh'];
+// Rollen der Anwendung, danach die nur lesende Sicherungsrolle (ADR 0062) und die Rolle des
+// Betreiber-Bereichs (ADR 0069 A).
+const SETUP_SCRIPTS = ['20-fluvo-roles.sh', '30-fluvo-backup-role.sh', '40-fluvo-operator-role.sh'];
 
 function setupScripts(repoRoot) {
   return SETUP_SCRIPTS.map((fileName) => {
@@ -276,6 +277,7 @@ export async function runThrowawayCheck(ctx) {
       credentials.appPassword,
       credentials.migratorPassword,
       credentials.backupPassword,
+      credentials.operatorPassword,
     );
     const startedAt = ctx.now();
     await startContainer(image, initScripts, credentials);

@@ -37,6 +37,7 @@ const CREDENTIALS = {
   appPassword: 'bb22bb22bb22bb22bb22bb22bb22bb22',
   migratorPassword: 'cc33cc33cc33cc33cc33cc33cc33cc33',
   backupPassword: 'dd44dd44dd44dd44dd44dd44dd44dd44',
+  operatorPassword: 'ee55ee55ee55ee55ee55ee55ee55ee55',
 };
 
 // Wert nach einer Option, gleich ob als `--opt wert` oder `--opt=wert`.
@@ -52,19 +53,20 @@ function optionValues(args, ...names) {
 }
 
 describe('createCredentials', () => {
-  it('creates four different hex passwords of at least 128 bit', () => {
+  it('creates five different hex passwords of at least 128 bit', () => {
     const credentials = createCredentials();
     const values = [
       credentials.superuserPassword,
       credentials.appPassword,
       credentials.migratorPassword,
       credentials.backupPassword,
+      credentials.operatorPassword,
     ];
     for (const value of values) {
       expect(value).toMatch(HEX);
       expect(value.length).toBeGreaterThanOrEqual(32);
     }
-    expect(new Set(values).size).toBe(4);
+    expect(new Set(values).size).toBe(5);
   });
 
   it('creates new passwords on every call', () => {
@@ -74,6 +76,7 @@ describe('createCredentials', () => {
     expect(second.appPassword).not.toBe(first.appPassword);
     expect(second.migratorPassword).not.toBe(first.migratorPassword);
     expect(second.backupPassword).not.toBe(first.backupPassword);
+    expect(second.operatorPassword).not.toBe(first.operatorPassword);
   });
 
   it('draws at least 16 random bytes for each password from the given source', () => {
@@ -85,7 +88,7 @@ describe('createCredentials', () => {
       return Buffer.alloc(size, fill);
     };
     const credentials = createCredentials(randomBytes);
-    expect(sizes.length).toBeGreaterThanOrEqual(4);
+    expect(sizes.length).toBeGreaterThanOrEqual(5);
     for (const size of sizes) expect(size).toBeGreaterThanOrEqual(16);
     for (const value of Object.values(credentials)) {
       expect(value).toMatch(HEX);
@@ -193,6 +196,14 @@ describe('dockerRunArgs', () => {
   });
 });
 
+describe('CONTAINER_ENV_NAMES', () => {
+  // Das Einrichtungs-Skript der Betreiber-Rolle (ADR 0069 A) liest Name und Passwort im Container.
+  it('passes the operator role name and password into the container', () => {
+    expect(CONTAINER_ENV_NAMES).toContain('FLOVU_OPERATOR_USER');
+    expect(CONTAINER_ENV_NAMES).toContain('FLOVU_OPERATOR_PASSWORD');
+  });
+});
+
 describe('dockerProcessEnv', () => {
   const parent = {
     PATH: '/erfunden/bin',
@@ -211,6 +222,8 @@ describe('dockerProcessEnv', () => {
       FLOVU_MIGRATOR_PASSWORD: CREDENTIALS.migratorPassword,
       FLOVU_BACKUP_USER: 'fluvo_backup',
       FLOVU_BACKUP_PASSWORD: CREDENTIALS.backupPassword,
+      FLOVU_OPERATOR_USER: 'fluvo_operator',
+      FLOVU_OPERATOR_PASSWORD: CREDENTIALS.operatorPassword,
     });
     for (const name of CONTAINER_ENV_NAMES) expect(env[name]).toBeTruthy();
   });
@@ -249,6 +262,7 @@ describe('checkChainEnv', () => {
     FLOVU_MIGRATOR_PASSWORD: 'erfunden-alt-migrator',
     POSTGRES_PASSWORD: 'erfunden-alt-superuser',
     FLOVU_BACKUP_PASSWORD: 'erfunden-alt-backup',
+    FLOVU_OPERATOR_PASSWORD: 'erfunden-alt-operator',
   };
   const env = checkChainEnv(parent, {
     port: 55001,
@@ -256,7 +270,7 @@ describe('checkChainEnv', () => {
     database: THROWAWAY_DATABASE,
   });
 
-  it('sets the nine connection values to the throwaway database', () => {
+  it('sets the eleven connection values to the throwaway database', () => {
     expect(env).toMatchObject({
       PGHOST: '127.0.0.1',
       PGPORT: '55001',
@@ -267,6 +281,8 @@ describe('checkChainEnv', () => {
       FLOVU_MIGRATOR_PASSWORD: CREDENTIALS.migratorPassword,
       FLOVU_BACKUP_USER: 'fluvo_backup',
       FLOVU_BACKUP_PASSWORD: CREDENTIALS.backupPassword,
+      FLOVU_OPERATOR_USER: 'fluvo_operator',
+      FLOVU_OPERATOR_PASSWORD: CREDENTIALS.operatorPassword,
     });
   });
 
@@ -291,6 +307,7 @@ describe('checkChainEnv', () => {
       'alter_migrator',
       'erfunden-alt-migrator',
       'erfunden-alt-backup',
+      'erfunden-alt-operator',
     ]) {
       expect(Object.values(env)).not.toContain(old);
     }
