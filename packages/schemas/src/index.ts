@@ -623,6 +623,29 @@ export {
   MAX_CONTACT_PHONE_LENGTH,
   MAX_NOTE_LENGTH,
 } from './create-order.js';
+// Angebot mit Nummer (ADR 0070): Entwurf ablegen, aus dem Angebot anlegen, Angebote eines Gespraechs verwerfen
+export {
+  ConversationRefSchema,
+  type ConversationRef,
+  ORDER_QUOTE_VALIDITY_SECONDS,
+  ORDER_QUOTE_KEY_PREFIX,
+  SavedQuoteDraftSchema,
+  type SavedQuoteDraft,
+  SaveOrderQuoteInputSchema,
+  type SaveOrderQuoteInput,
+  SaveOrderQuoteResultSchema,
+  type SaveOrderQuoteResult,
+  CreateOrderFromQuoteInputSchema,
+  type CreateOrderFromQuoteInput,
+  OrderQuoteErrorSchema,
+  type OrderQuoteError,
+  CreateOrderFromQuoteResultSchema,
+  type CreateOrderFromQuoteResult,
+  DiscardConversationQuotesInputSchema,
+  type DiscardConversationQuotesInput,
+  DiscardConversationQuotesResultSchema,
+  type DiscardConversationQuotesResult,
+} from './saved-quote.js';
 
 // Lieferung: Zonen, Oeffnungszeiten, Lieferadresse
 export {

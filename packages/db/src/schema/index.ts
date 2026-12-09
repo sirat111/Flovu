@@ -52,3 +52,5 @@ export { invitations } from './invitations.js';
 export { voiceAgents } from './voice-agents.js';
 export { voiceAgentSyncs } from './voice-agent-syncs.js';
 export { voiceCalls } from './voice-calls.js';
+// Angebot mit Nummer (ADR 0070)
+export { orderQuotes } from './order-quotes.js';

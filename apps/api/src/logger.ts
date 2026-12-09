@@ -115,6 +115,9 @@ const REDACTED_FIELDS = [
   'user_number',
   'transcript',
   'transcript_object',
+  // Der Entwurf eines Angebots (ADR 0070) traegt Name, Rufnummer und Adresse; er wird wie die Personenfelder nach dem
+  // Namen geschwaerzt. Die erste Regel bleibt, keine Entwuerfe zu loggen.
+  'draft',
   // Anmeldung, Tokens und ihre Hashes
   'authorization',
   'cookie',

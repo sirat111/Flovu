@@ -1,0 +1,68 @@
+# 0070 · Angebot mit Nummer und Prüfung der vorgelesenen Summe
+
+- **Status:** angenommen
+- **Datum:** 2026-12-08
+- **Stufe:** [STACK] — innerhalb von [FEST] Regel 3 (ein Eingang), 5 (Gehirn vs. Hände), 6 (Mandantentrennung), 7 (Event-Log), 8 (keine Personendaten in Logs) und 10 (Adapter). Löst Punkt 8 von [ADR 0040](0040-quoteorder-eine-rechnung.md) ab. **Keine [FEST]-Entscheidung wird neu verhandelt.**
+- **Entschieden von:** Sirat, 2026-12-08 (Inhalte, AP-205 „Ja, alle sieben“); Löschweg Weg a: Sirat, 2026-12-08 („Bestätigt, Weg a“); Entwurf `architect`.
+
+## Anlass
+
+Die Telefon-KI liest dem Gast eine Zusammenfassung mit Summe vor und legt erst nach seinem Ja an (Scheibe V4, AP-205; Studio E7, K10, K11, K12a). Nach ADR 0040 Punkt 8 gibt es kein eingefrorenes Angebot: `createOrder` rechnet beim Anlegen neu. Ohne Angebot könnte nach dem Ja etwas anderes oder zu einem anderen Preis entstehen, als vorgelesen wurde (FA-01 „Darf nicht“, Leitplanke S3). Positionen und Beträge dürfen nach dem Ja nicht mehr beim Sprachmodell liegen (Regel 5).
+
+## Entscheidung
+
+1. **`createOrder` prüft die vorgelesene Summe.**
+   - Neues optionales Feld `expected_total_cents`. Weicht die neu gerechnete zahlbare Summe ab, ist das Ergebnis `total_changed`: keine Zeile, kein Ereignis.
+   - Reihenfolge: Schema → Replay → Tagesabschluss → `quoteOrder` → Urteil → **Summenprüfung** → schreiben, in derselben Transaktion. Lehnt schon das Urteil ab, gilt dessen Code. Ein Replay mit demselben Idempotenz-Schlüssel liefert die bestehende Bestellung.
+   - Die Route der Annahme von Hand nimmt das Feld nicht an. Der Kern verzweigt nicht nach Kanal (Regel 3).
+2. **Angebot im Kern, Tabelle `order_quotes`.**
+   - Kanalneutral: Telefon jetzt, WhatsApp später. `wa_quotes` aus [ADR 0024](0024-whatsapp-bestellkanal.md) entfällt; der Nachtrag zu 0024 folgt mit der WhatsApp-Arbeit.
+   - Gebunden an Restaurant und Gespräch (`conversation_ref`, interne Kennung, nie die Rufnummer). Nur das jüngste Angebot je Gespräch gilt.
+   - Gültig bis zum Ende des Gesprächs, höchstens 10 min; die Uhr wird hereingereicht.
+   - Inhalt: der Entwurf in der Form der `createOrder`-Eingabe ohne `actor`, `channel` und `idempotency_key` (Schema daraus abgeleitet, eine Definition), dazu die Summe. Es entsteht nur aus `quoteOrder` und einem angenommenen Urteil (ADR 0040 Punkt 1).
+   - Klasse a (Name, Adresse, Rufnummer, Notizen; [ADR 0016](0016-drei-datenklassen.md)): `tenant_id`, RLS, Zwei-Tenant-Test; nie in `order_events`, Log, Fehlermeldung oder URL.
+   - Abgelaufene Angebote löscht ein Aufräum-Takt (Abschnitt „Löschweg“).
+3. **Anlegen aus dem Angebot.**
+   - Die KI schickt nur die `quote_id`. Der Server setzt Akteur `voice` und Kanal `voice`.
+   - Gibt es zum Schlüssel `quote:<id>` schon eine Bestellung, wird sie geliefert, auch nach Ablauf des Angebots (Wiederholung nach 503).
+   - Sonst typisiert `quote_unknown` (auch fremdes Restaurant oder anderes Gespräch), `quote_superseded` oder `quote_expired`.
+   - Sonst `createOrder` mit dem Entwurf, Schlüssel `quote:<id>` und `expected_total_cents` = Summe des Angebots. `total_changed` heißt: neues Angebot, neue Zusammenfassung, neues Ja.
+   - Je Anruf höchstens eine Bestellung: Hat der Anruf schon eine aus einem anderen Angebot, gilt `already_ordered`. Das ist eine Regel des Moduls `voice`, nicht des Kerns.
+4. **Fristen.** Anlegen 6 s am Server (Retell 8 s, eine Wiederholung). Prüf-Funktionen: Grenzwert bei Retell 4 s statt 5 s, am Server weiter 2 s (Studio K12, K17). Nach Fristablauf beim Anlegen antwortet der Server mit 503 statt mit der Übergabe; die Wiederholung findet die Bestellung über den Schlüssel. Der Endsatz der KI behauptet nie „nicht angelegt“.
+5. **Q85 · volle Adresse.** Die KI verlangt immer die volle Adresse; nennt der Gast nur einen bekannten Ort, übergibt sie an einen Menschen. Die Akteur-Regel in `createOrder` (ADR 0040, Nachtrag 2026-11-04) bleibt unverändert.
+6. **Testmarke je Agent.** Ein Test-Restaurant mit eigenem Agenten; alles dort zählt als Test, nicht für die Provision. Gehört zu [ADR 0069](0069-betreiber-bereich-abrechnung-und-provision.md); der Nachtrag dort folgt mit V4.4.
+7. **Abgrenzung.** Der Rückruf-Zettel (K13, K26) kommt mit V5 in ein eigenes ADR oder einen Nachtrag, die Großbestellung (K15) mit V4.6.
+
+## Löschweg des Angebots (entschieden: Weg a)
+
+- **Weg a · nur Aufräumen (gewählt).** Ein Takt im Serverprozess nach dem Muster der Löschfrist-Durchsicht ([ADR 0066](0066-kundeneintrag-und-loeschweg.md) Abschnitt 6): je Restaurant in `withTenant`, nur diese Tabelle, kurzer Takt (Vorschlag: jede Minute) und einmal beim Start. Zusätzlich löscht das Ende des Gesprächs dessen Angebote sofort über einen Kern-Befehl. Scheitert der Takt, meldet er das über den Meldeweg ([ADR 0060](0060-fehler-meldeweg-ohne-sentry.md)).
+- **Weg b · zusätzlich im Löschweg nach ADR 0066 (verworfen).** Das Angebot bräuchte `contact_phone_key`, eine weitere Zielart in `deletion_log` und Tests in `eraseCustomerData`.
+- **Begründung für a:** Ein Angebot lebt höchstens 10 min. Ein Antrag auf Auskunft oder Löschung trifft praktisch nie ein lebendes Angebot. Das Register braucht es nicht: Es schützt Löschungen vor einem Rückspielen. Ein zurückgespieltes Angebot ist aber immer abgelaufen, wird nie mehr angenommen (`quote_expired`) und beim ersten Takt gelöscht. Weg b brächte Code, einen Index mit Personenbezug und Tests für ein Zeitfenster von Minuten (Prüfliste 8).
+- **Pflicht bei Weg a:** In ADR 0066 Abschnitt 8 und im Verarbeitungsverzeichnis als kurzlebige Kopie benennen; Sicherungen enthalten sie bis zu deren Ablauf.
+
+## Betrachtete Alternativen
+
+| Alternative | Dafür | Dagegen |
+|---|---|---|
+| **Angebot im Kern + Summenprüfung in `createOrder` (gewählt)** | angelegt wird genau das Vorgelesene, eine Rechnung; WhatsApp nutzt dasselbe | eine Tabelle mit Klasse-a-Daten und ein Takt |
+| Kein Angebot, die KI schickt nach dem Ja die Positionen erneut | nichts zu speichern | das Sprachmodell hält Positionen nach dem Ja; Abweichung vom Vorgelesenen möglich (Regel 5) |
+| Summe vor `createOrder` in eigener Transaktion prüfen | `createOrder` bleibt unverändert | dazwischen kann sich die Karte ändern (K11) |
+| Angebot im Modul `voice`, daneben `wa_quotes` | Kern bleibt kleiner | zwei Kopien derselben Form; Rückruf-Zettel und Anlegen brauchen es im Kern |
+| Preis des Angebots garantieren, auch wenn die Karte sich ändert | Gast hört nie „geändert“ | zweite Preiswahrheit neben `createOrder` (Regel 3, 5) |
+
+## Prüfliste
+
+Monolith: eine Tabelle und ein Takt im bestehenden Prozess. Modulgrenze: Angebot und Anlegen im Kern, `voice` ruft nur Kern-Befehle. Ein Eingang: angelegt wird nur über `createOrder`. Deterministisch: Summe, Ablauf und Gültigkeit sind Code, das Sprachmodell liefert nur die `quote_id`. Adapter: Retell-Eigenes bleibt im Adapter. `tenant_id` und RLS: ja. Internetausfall: Küche und Bon unberührt. Neue Teile: ein Feld, eine Tabelle, ein Takt.
+
+## Folgen
+
+- V4.1 ändert `createOrder` ohne Migration; V4.2 bringt `order_quotes` (Migration, Zwei-Tenant-Test).
+- ADR 0040 Punkt 8 ist abgelöst (Nachtrag dort), die Reihenfolge aus Punkt 5 um die Summenprüfung ergänzt.
+- Nachzuziehen durch `doc-updater` nach Sirats Zustimmung: Briefing §5.4 (Anlegen aus dem Angebot), Q85 in `open-questions.md`, Studio K10 (Löschweg: Weg a statt „im Löschweg nach ADR 0066“), ADR 0066 Abschnitt 8 (kurzlebige Kopie). Nachträge zu ADR 0060, 0068 und 0069 kommen mit V4.4 und V4.5.
+- Die Pflicht bei Weg a ist für ADR 0066 (Abschnitt 8, Nachtrag 2026-12-08) und das Datenwörterbuch (`order_quotes`) erledigt. Ein Verarbeitungsverzeichnis gibt es im Repo noch nicht; der Eintrag bleibt offen bis zum Verzeichnis, das nach Briefing §6 vor dem Piloten stehen muss.
+- Die `quote_id` ist kein Inhaber-Token im Sinne von `security.md`: Sie ist an Restaurant und Gespräch gebunden und zufällig (UUID). Eine Wiederholung mit einer schon angelegten Nummer liefert die Bestellung auch an ein anderes Gespräch desselben Restaurants; das ist gewollt (Punkt 3).
+
+## Wann neu bewerten
+
+- Ein Kanal braucht Angebote, die länger als einige Minuten gelten (etwa WhatsApp): dann Weg b und die Frist neu prüfen.
+- Ein Anruf soll mehr als eine Bestellung anlegen dürfen.

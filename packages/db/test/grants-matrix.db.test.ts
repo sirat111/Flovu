@@ -77,6 +77,9 @@ const TABLE_GRANTS: Record<string, Partial<Record<Priv, boolean>>> = {
   // Kundeneintrag (ADR 0066, Klasse a): angelegt und spaltenweise aufgefrischt (siehe COLUMN_UPDATE), entfernt nur ueber
   // den Loeschweg (Migration 0048).
   customers: { SELECT: true, INSERT: true, UPDATE: false, DELETE: true },
+  // Angebot mit Nummer (ADR 0070, Klasse a): angelegt, ungueltig gemacht (siehe COLUMN_UPDATE) und geloescht, am Ende
+  // des Gespraechs oder vom Aufraeum-Takt nach Ablauf.
+  order_quotes: { SELECT: true, INSERT: true, UPDATE: false, DELETE: true },
   // Loeschregister (ADR 0066 Abschnitt 7): nur anfuegen. Gelesen wird es nur von der Sicherung (pg_read_all_data), so
   // sieht kein Restaurant die ueber alle Restaurants laufende Nummer.
   deletion_log: { SELECT: false, INSERT: true, UPDATE: false, DELETE: false },
@@ -360,6 +363,19 @@ const COLUMN_UPDATE: Record<
       'last_order_at',
     ],
     notUpdatable: ['id', 'tenant_id', 'phone_key', 'created_at', 'last_taken_over_at'],
+  },
+  // Ein Angebot wird nur ungueltig gemacht; Entwurf, Summe, Gespraech und Fristen bleiben, wie es gerechnet wurde.
+  order_quotes: {
+    updatable: ['superseded_at'],
+    notUpdatable: [
+      'id',
+      'tenant_id',
+      'conversation_ref',
+      'draft',
+      'total_cents',
+      'created_at',
+      'expires_at',
+    ],
   },
   order_items: {
     updatable: [],

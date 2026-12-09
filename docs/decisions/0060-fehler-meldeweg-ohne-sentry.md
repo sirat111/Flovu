@@ -69,6 +69,14 @@ Der Rundblick des Wächter-Takts über alle Restaurants (`listTenantIds` in `pac
 - **Aus dem Takt selbst:** `tenant_failed` (ein Restaurant-Lauf warf, mit Tenant-ID), `scan_failed` (der Rundblick scheiterte) oder `pass_failed` (der ganze Durchlauf).
 - Der HTTP-Status von Retell steht nur in der Logzeile, nie in der Meldung; Text oder Body von Retell nirgends.
 
+*Nachtrag 2026-12-08 (AP-205, Aufräum-Takt der Angebote, [ADR 0070](0070-angebot-mit-nummer.md)):* Neue Fehlerart `server.quote_cleanup_failed` für den Takt, der abgelaufene Angebote aus `order_quotes` löscht. `error_type` ist fest:
+
+- `pass_failed` — der Durchlauf scheiterte als Ganzes, etwa beim Rundblick über die Restaurants.
+- `tenant_failed` — das Aufräumen eines Restaurants scheiterte; je Restaurant und Durchlauf eine Meldung, die übrigen Restaurants laufen weiter.
+- `no_tenants` — der Rundblick fand kein Restaurant; gemeldet beim Eintritt, wieder erst, nachdem zwischendurch Restaurants gefunden wurden.
+
+Mitgegeben werden nur Route `none`, der feste `error_type`, höchstens ein SQLSTATE als Fehlercode und bei `tenant_failed` die Tenant-ID; die Tenant-ID steht nur in der Logzeile, nie in der Nachricht an den Wächter (Abschnitt 8). Kein Fehlerobjekt, kein Text. Die eigene Logzeile des Takts trägt bei `tenant_failed` zusätzlich die Fehlerklasse aus fester Menge (`database`, `validation`, `other`).
+
 **Unbehandelte Fehler im Prozess:** Der Server registriert heute keinen Listener dafür; Node beendet den Prozess. Das bleibt so. Der neue Handler schreibt die Logzeile **synchron**, übergibt die Meldung an den Meldepunkt und beendet den Prozess danach wie bisher mit einem Exit-Code ungleich 0. Er hält den Prozess nie am Leben. Ob die Nachricht noch hinausgeht, ist nicht garantiert; den Neustart meldet dann die Sonde des Wächters (ADR 0059 Frage 9).
 
 **Nicht in der ersten Scheibe:** Zähler verworfener Tipps (Q76: `second_click`, `untouched`, `foreign_row`) und auffällige Idempotenz-Wiederholungen (Q52). Beides sind Zählungen, keine Fehler; als Einzelalarm würden sie den Kanal fluten. Sie passen später als tägliche Summe auf denselben Weg.

@@ -181,6 +181,13 @@ Das Löschkonzept nennt, was mit den Server-Protokollen geschieht, ändert daran
 
 **Weitere Kopien, die eine Löschung nicht erreicht (bewusst benannt):** der Ausfall-Stand auf dem Tablet (ADR 0051: Adresse ohne PLZ, Notizen) verfällt nur über seine Frist (Geschäftstag bzw. 16 h). **Ohne Personendaten und deshalb nicht im Löschumfang:** `print_jobs` (nur Kennungen, der Bon wird beim Nachdruck neu gerechnet) und `order_revisions` (nur Akteur-ID).
 
+*Nachtrag 2026-12-08 ([ADR 0070](0070-angebot-mit-nummer.md), Löschweg Weg a):* **Angebote in `order_quotes`** sind eine weitere kurzlebige Kopie der Klasse a, die eine Löschung nicht erreicht. Der Entwurf eines Angebots trägt Name, Rufnummer, Lieferadresse, Bestellnotiz, Positionsnotizen und die Antwort auf „Adresse merken?“, auch von Anrufern, die am Ende nicht bestellen.
+
+- **Frist:** gültig bis zum Ende des Gesprächs, höchstens 10 Minuten (in der Datenbank erzwungen). Physisch gelöscht wird ein Angebot am Gesprächsende über den Kern-Befehl `discardConversationQuotes` (sobald das Telefon-Modul ihn aufruft, ab AP-205 V4.3) oder vom Aufräum-Takt im Serverprozess (gleich beim Start, danach jede Minute, je Restaurant in `withTenant`), also spätestens etwa 11 Minuten nach dem Ablegen. Steht der Server still, löscht der Takt die abgelaufenen Angebote beim nächsten Start. Scheitert er, meldet er `server.quote_cleanup_failed` ([ADR 0060](0060-fehler-meldeweg-ohne-sentry.md)).
+- **Nicht im Löschweg:** nicht in `eraseCustomerData`, kein Eintrag in `deletion_log`, nicht in Auskunft oder Export.
+- **Sicherungen und Schnappschüsse** enthalten Angebote bis zu deren Ablauf. Nach einem Rückspielen ist jedes Angebot abgelaufen, wird nie angenommen (`quote_expired`) und vom ersten Takt gelöscht.
+- Rechtsfragen dazu: Q118.
+
 ## 9 · Rollen, Rechte, Bestätigung, Drossel
 
 - **Gemerkte-Kunden-Suche (Übernahme):** Annahme und Inhaber (Abschnitt 3a).

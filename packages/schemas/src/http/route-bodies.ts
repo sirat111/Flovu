@@ -25,6 +25,7 @@ import {
   MAX_CONTACT_PHONE_LENGTH,
 } from '../create-order.js';
 import { IdempotencyKeySchema } from '../idempotency-key.js';
+import { ORDER_QUOTE_KEY_PREFIX } from '../saved-quote.js';
 import {
   changesDetails,
   changesLegal,
@@ -256,14 +257,31 @@ export type SignInBody = z.infer<typeof SignInBodySchema>;
 // POST /orders ist die manuelle Annahme: der Server setzt `channel='manual'` selbst, ein mitgeschicktes
 // `channel` ist ein Fremdfeld. Der Voice-Kanal ruft `createOrder` ueber seinen eigenen Adapter.
 // `acknowledged` setzt ebenfalls der Server: sonst koennte ein Client an der Quittierung vorbei anlegen.
-const CREATE_ORDER_OMIT = { actor: true, channel: true, acknowledged: true } as const;
+// Die erwartete Summe gehoert zum Vorlesen am Telefon; wer von Hand annimmt, sieht die Summe auf dem Bildschirm.
+const CREATE_ORDER_OMIT = {
+  actor: true,
+  channel: true,
+  acknowledged: true,
+  expected_total_cents: true,
+} as const;
 export const CreateOrderBodySchema = z
   .discriminatedUnion('order_type', [
     CreateOrderPickupInputSchema.omit(CREATE_ORDER_OMIT).strict(),
     CreateOrderTakeawayInputSchema.omit(CREATE_ORDER_OMIT).strict(),
     CreateOrderDeliveryInputSchema.omit(CREATE_ORDER_OMIT).strict(),
   ])
-  .superRefine(refineOneTime);
+  .superRefine((body, ctx) => {
+    refineOneTime(body, ctx);
+    // Der Schluessel einer Anlage aus einem Angebot (ADR 0070): Ueber ihn findet eine Wiederholung ihre Bestellung, die
+    // Annahme von Hand darf ihn nicht belegen.
+    if (body.idempotency_key.startsWith(ORDER_QUOTE_KEY_PREFIX)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['idempotency_key'],
+        message: 'the key prefix is reserved for orders from a quote',
+      });
+    }
+  });
 export type CreateOrderBody = z.infer<typeof CreateOrderBodySchema>;
 
 // POST /orders/:id/advance → advanceOrder (order_id im Pfad; ohne role/actor).
