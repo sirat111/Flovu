@@ -162,6 +162,7 @@ const ENTRIES = [
   'tools/deploy-check/stack.mjs',
   'tools/db-guard/cli.mjs',
   'tools/db-guard/backup-role.mjs',
+  'tools/db-guard/operator-role.mjs',
   'tools/image-check/cli.mjs',
   'tools/image-check/serve.mjs',
   'tools/pilot-db/cli.mjs',

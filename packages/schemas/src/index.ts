@@ -866,6 +866,12 @@ export {
   type AdvanceOrderResult,
 } from './advance-order.js';
 export { IdempotencyKeyReusedSchema, type IdempotencyKeyReused } from './idempotency-key.js';
+// Protokoll des Betreiber-Bereichs (ADR 0069 A): Name einer Handlung, kein Freitext.
+export {
+  OPERATOR_AUDIT_ACTION_PATTERN,
+  OperatorAuditActionSchema,
+  type OperatorAuditAction,
+} from './operator-audit-action.js';
 export { OrderIdSchema } from './order-id.js';
 export {
   AcknowledgeOrderInputSchema,

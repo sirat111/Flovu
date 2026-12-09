@@ -33,6 +33,7 @@ jobs:
       FLOVU_APP_PASSWORD: ci-only-not-secret-app
       FLOVU_MIGRATOR_USER: fluvo_migrator
       FLOVU_MIGRATOR_PASSWORD: ci-only-not-secret-migrator
+      FLOVU_OPERATOR_PASSWORD: ci-only-not-secret-operator
 
     services:
       postgres:
@@ -70,6 +71,17 @@ jobs:
             -e FLOVU_MIGRATOR_PASSWORD \
             "${{ job.services.postgres.id }}" \
             bash -s < docker/postgres/init/20-fluvo-roles.sh
+
+      # Rolle des Betreiber-Bereichs (ADR 0069 A): Eine Migration vergibt ihr Rechte und Policies, ohne sie
+      # bricht der Umbau-Läufer im ops-Image ab.
+      - name: Create operator role
+        run: |
+          docker exec -i \
+            -e POSTGRES_USER=postgres \
+            -e FLOVU_DB_NAME="$PGDATABASE" \
+            -e FLOVU_OPERATOR_PASSWORD \
+            "${{ job.services.postgres.id }}" \
+            bash -s < docker/postgres/init/40-fluvo-operator-role.sh
 
       # Die Image-Kennung (`--iidfile`) bindet Prüfung und Hochladen an genau dieses Bau-Ergebnis. Keine
       # Bau-Herkunft als Anhang (`--provenance=false`): Das Image bleibt ein einzelnes Manifest. Die Labels

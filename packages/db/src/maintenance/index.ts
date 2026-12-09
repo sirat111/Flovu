@@ -11,9 +11,19 @@ export {
 } from './connection.js';
 // Umbau-Laeufer: Migrationen auf dem Server, ohne drizzle-kit.
 export {
+  DEFAULT_REQUIRED_ROLES,
   migrateDatabase,
+  OPERATOR_TABLE_GRANTS,
+  POSTGIS_READ_ONLY_RELATIONS,
+  ROLE_ATTRIBUTE_PROBLEMS,
+  ROLE_GRANT_PROBLEMS,
+  ROLE_PROBLEMS,
   type MigrateDatabaseOptions,
   type MigrateDatabaseResult,
+  type OperatorTableGrant,
+  type RoleAttributeProblem,
+  type RoleGrantProblem,
+  type RoleProblem,
 } from './migrate.js';
 export { createTenant, type CreateTenantDeps, type CreateTenantResult } from './create-tenant.js';
 // Vor dem Anlegen: Tenant-IDs der Restaurants mit gleichem Namen und gleicher Zeitzone, über alle Restaurants.

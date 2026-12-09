@@ -161,6 +161,7 @@ services:
       FLOVU_APP_USER: fluvo_app
       FLOVU_MIGRATOR_USER: fluvo_migrator
       FLOVU_BACKUP_USER: fluvo_backup
+      FLOVU_OPERATOR_USER: fluvo_operator
     volumes:
       - type: volume
         source: pgdata
@@ -178,6 +179,12 @@ services:
       - type: bind
         source: ../../docker/postgres/init/30-fluvo-backup-role.sh
         target: /docker-entrypoint-initdb.d/30-fluvo-backup-role.sh
+        read_only: true
+        bind: { create_host_path: false }
+      # Rolle des Betreiber-Bereichs (ADR 0069 A); die Migration mit den Betreiber-Tabellen setzt sie voraus.
+      - type: bind
+        source: ../../docker/postgres/init/40-fluvo-operator-role.sh
+        target: /docker-entrypoint-initdb.d/40-fluvo-operator-role.sh
         read_only: true
         bind: { create_host_path: false }
     # Über den Socket, nie über das Netz. Gesund erst nach der Ersteinrichtung: deren Zwischen-Server lauscht
@@ -249,10 +256,19 @@ services:
       FLOVU_DB_NAME: fluvo
       FLOVU_APP_USER: fluvo_app
       FLOVU_MIGRATOR_USER: fluvo_migrator
+      FLOVU_OPERATOR_USER: fluvo_operator
+      # Hier meldet sich niemand als fluvo_operator an: Skript 40 legt die Rolle ohne Anmeldung und ohne Passwort an.
+      FLOVU_OPERATOR_LOGIN: 'off'
     volumes:
       - type: bind
         source: ../../docker/postgres/init/20-fluvo-roles.sh
         target: /docker-entrypoint-initdb.d/20-fluvo-roles.sh
+        read_only: true
+        bind: { create_host_path: false }
+      # Der Abzug vergibt der Betreiber-Rolle Rechte und Policies; ohne sie bricht das Einspielen ab.
+      - type: bind
+        source: ../../docker/postgres/init/40-fluvo-operator-role.sh
+        target: /docker-entrypoint-initdb.d/40-fluvo-operator-role.sh
         read_only: true
         bind: { create_host_path: false }
     healthcheck:

@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./maintenance": "./src/maintenance/index.ts",
+    "./operator": "./src/operator/index.ts",
     "./testing": "./test/helpers/index.ts"
   },
   "dependencies": {

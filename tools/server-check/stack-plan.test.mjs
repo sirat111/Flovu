@@ -52,6 +52,7 @@ describe('throwawaySecrets', () => {
         'appPassword',
         'backupPassword',
         'migratorPassword',
+        'operatorPassword',
         'postgresPassword',
         'probeAppPassword',
         'probeMigratorPassword',
@@ -86,6 +87,12 @@ describe('secretFiles', () => {
     expect(files['backup.env'].FLOVU_BACKUP_PROBE_PASSWORD).toBe(
       files['backup-probe.env'].POSTGRES_PASSWORD,
     );
+  });
+
+  // In der Probe meldet sich niemand als fluvo_operator an; Skript 40 legt die Rolle dort ohne Anmeldung an.
+  it('gibt der Probe kein Passwort der Betreiber-Rolle', () => {
+    expect(Object.keys(files['backup-probe.env'])).not.toContain('FLOVU_OPERATOR_PASSWORD');
+    expect(Object.keys(files['db.env'])).toContain('FLOVU_OPERATOR_PASSWORD');
   });
 
   it('gibt der Probe eigene Passwörter, nie die der Datenbank', () => {

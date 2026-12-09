@@ -78,6 +78,7 @@ export const CONTAINER_NAME_PREFIX = 'fluvo-throwaway-db-';
 const APP_USER = 'fluvo_app';
 const MIGRATOR_USER = 'fluvo_migrator';
 const BACKUP_USER = 'fluvo_backup';
+const OPERATOR_USER = 'fluvo_operator';
 const DATA_DIR = '/var/lib/postgresql/data';
 // Das Image führt die Skripte in diesem Ordner beim ersten Start in Namensreihenfolge aus.
 const INIT_DIR = '/docker-entrypoint-initdb.d';
@@ -93,6 +94,8 @@ export const CONTAINER_ENV_NAMES = [
   'FLOVU_MIGRATOR_PASSWORD',
   'FLOVU_BACKUP_USER',
   'FLOVU_BACKUP_PASSWORD',
+  'FLOVU_OPERATOR_USER',
+  'FLOVU_OPERATOR_PASSWORD',
 ];
 
 // Eine Wegwerf-Datenbank braucht keine Absturzsicherheit; ohne fsync laufen die DB-Tests schneller.
@@ -105,7 +108,7 @@ const SERVER_OPTIONS = [
   'full_page_writes=off',
 ];
 
-/** Vier verschiedene Passwörter mit je 128 Bit Zufall, nur für diesen Lauf. */
+/** Fünf verschiedene Passwörter mit je 128 Bit Zufall, nur für diesen Lauf. */
 export function createCredentials(randomBytes = cryptoRandomBytes) {
   const password = () => randomBytes(PASSWORD_BYTES).toString('hex');
   return {
@@ -113,6 +116,7 @@ export function createCredentials(randomBytes = cryptoRandomBytes) {
     appPassword: password(),
     migratorPassword: password(),
     backupPassword: password(),
+    operatorPassword: password(),
   };
 }
 
@@ -183,6 +187,8 @@ export function dockerProcessEnv(parent, { credentials, database }) {
     FLOVU_MIGRATOR_PASSWORD: credentials.migratorPassword,
     FLOVU_BACKUP_USER: BACKUP_USER,
     FLOVU_BACKUP_PASSWORD: credentials.backupPassword,
+    FLOVU_OPERATOR_USER: OPERATOR_USER,
+    FLOVU_OPERATOR_PASSWORD: credentials.operatorPassword,
   };
 }
 
@@ -242,6 +248,8 @@ export function checkChainEnv(parent, { port, credentials, database }) {
     FLOVU_MIGRATOR_PASSWORD: credentials.migratorPassword,
     FLOVU_BACKUP_USER: BACKUP_USER,
     FLOVU_BACKUP_PASSWORD: credentials.backupPassword,
+    FLOVU_OPERATOR_USER: OPERATOR_USER,
+    FLOVU_OPERATOR_PASSWORD: credentials.operatorPassword,
     [ENV_SOURCE_FLAG]: ENV_SOURCE_FLAG_VALUE,
   };
 }

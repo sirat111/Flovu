@@ -27,7 +27,7 @@ export async function withTenant<T>(tenantId: string, fn: (tx: Tx) => Promise<T>
 
 Die `tenantId` wird mit `z.uuid()` geprüft, bevor sie gesetzt wird — eine ungültige ID scheitert an der Grenze, statt als Text in die Policy zu gelangen. `runInTransaction` holt die Verbindung selbst und verwirft sie bei jedem Fehler. Der Pool und das drizzle-Handle (`pool.ts`) sind modulintern und werden aus `@fluvo/db` **nicht** exportiert; nach außen gibt es nur `withTenant` und den Event-Writer `appendOrderEvent`.
 
-Kein Code außerhalb von `packages/db` greift direkt auf `db` zu. Alles läuft über `withTenant`. **Ausnahmen ohne Tenant-Kontext** sind nur klar benannte Funktionen in `packages/db`, die keine Mandantendaten lesen oder schreiben: die Auth-Resolver im Lookup-Modus (`auth-resolvers.ts`, siehe unten — leiten den Tenant erst ab) und `pingDatabase` (`ping.ts`, `select 1` ohne Tabelle für `GET /api/health`, ADR 0045). Eine neue Ausnahme braucht dieselbe Begründung im Kommentar und eine Prüfung durch `tenant-isolation-guard`. Tenant-übergreifende Wartung (Löschfristen-Job, Abrechnung) bekommt eine eigene, klar benannte Funktion, die Tenant für Tenant durchläuft — keine Rolle mit `BYPASSRLS` in der Anwendung.
+Kein Code außerhalb von `packages/db` greift direkt auf `db` zu. Alles läuft über `withTenant`. **Ausnahmen ohne Tenant-Kontext** sind nur klar benannte Funktionen in `packages/db`, die keine Mandantendaten lesen oder schreiben: die Auth-Resolver im Lookup-Modus (`auth-resolvers.ts`, siehe unten — leiten den Tenant erst ab) und `pingDatabase` (`ping.ts`, `select 1` ohne Tabelle für `GET /api/health`, ADR 0045). Eine neue Ausnahme braucht dieselbe Begründung im Kommentar und eine Prüfung durch `tenant-isolation-guard`. Tenant-übergreifende Wartung (Löschfristen-Job) bekommt eine eigene, klar benannte Funktion, die Tenant für Tenant durchläuft — keine Rolle mit `BYPASSRLS` in der Anwendung. Die Abrechnung läuft nicht so (ADR 0069): Das Modul `billing` schreibt Abrechnungszeilen je Restaurant mit `fluvo_app`; über alle Restaurants liest nur der Betreiber-Bereich, und zwar über `withOperator` (siehe „Betreiber-Rolle“).
 
 ## Policy je Tabelle
 
@@ -60,6 +60,7 @@ create policy tenant_isolation on tenants
 
 - `fluvo_migrator`: Eigentümer der Tabellen, nur für Migrationen.
 - `fluvo_app`: Laufzeitrolle. Kein `BYPASSRLS`, nicht Eigentümer, auf `order_events` nur `INSERT` und `SELECT`.
+- `fluvo_operator`: Betreiber-Bereich, keine Restaurant-Tabellen (siehe „Betreiber-Rolle“).
 
 ### Rollen-Setup, wie es AP-014 anlegt (`docker/postgres/init/20-fluvo-roles.sh`)
 
@@ -69,6 +70,14 @@ create policy tenant_isolation on tenants
 - **Bewusst keine `DEFAULT PRIVILEGES`.** Jede Migration vergibt die Tabellenrechte für `fluvo_app` selbst und exakt. So bekommt `order_events` nur `SELECT`/`INSERT` (append-only Event-Log, kein `UPDATE`/`DELETE`), statt dass eine Default-Regel pauschal Schreibrechte auf jede neue Tabelle streut.
 - `FORCE ROW LEVEL SECURITY` ist Pflicht, weil `fluvo_migrator` als Eigentümer sonst die Policy umginge (RLS gilt für den Eigentümer ohne `FORCE` nicht).
 - `NO FORCE`/`FORCE` in einer Migration (etwa für eine Datenübernahme über alle Tenants) ist nur innerhalb der Migrator-Transaktion erlaubt und nur mit einem Test, dass `FORCE` danach wieder gilt (Muster: `packages/db/test/delivery-zone-migration.db.test.ts`).
+
+### Betreiber-Rolle (ADR 0069 A)
+
+- **Wann `withOperator`:** nur im Betreiber-Code (`apps/api/src/operator/`, `apps/api/ops/operator-*`, `packages/core/src/operator-auth/`, `packages/modules/billing/src/operator/`). Er importiert `withOperator` aus `@fluvo/db/operator` und nie den Restaurant-Weg (`withTenant`, `@fluvo/db`); umgekehrt darf nur er `@fluvo/db/operator` importieren. Das prüfen die `operator-*`-Regeln in `.dependency-cruiser.cjs`, je mit Gegenbeispiel, auch über Zwischenmodule. `operator-code-reaches-only-allowed-db` lässt in `packages/db/` nur die Positivliste `OPERATOR_DB_REACHABLE` zu: `src/operator/`, `src/pool-core.ts` (gemeinsamer Pool-Kern ohne Laufzeit-Pool), `src/database-tls.ts`, `src/schema/`. Ein neuer Eintrag braucht eine Begründung dort.
+- **Betreiber-Protokoll schreiben:** nur mit `appendOperatorAudit(tx, action)` aus `@fluvo/db/operator`. `action` ist ein `OperatorAuditAction` (`packages/schemas/src/operator-audit-action.ts`): fester technischer Name nach Muster, kein Freitext; die Datenbank prüft dasselbe Muster per CHECK. Ein Insert über den Drizzle-Query-Builder scheitert, weil `fluvo_operator` nur die Spalte `action` einfügen darf.
+- **Was `fluvo_operator` nicht darf:** kein Recht auf Restaurant-Tabellen, kein `BYPASSRLS`, erbt nichts, Mitglied von nichts, Eigentümer von nichts, höchstens 3 Verbindungen. `withOperator` setzt nie `app.tenant_id`. Tabellenrechte vergeben nur Migrationen; Policies gelten genau `TO fluvo_operator`, je Befehl eine.
+- **Betreiber-Tabellen ohne `tenant_id`** (heute `operator_accounts`, `operator_audit_log`) sind eine Ausnahme von Regel 6 und nur mit Sirats ausdrücklicher Zustimmung erlaubt. `fluvo_app` bekommt darauf keinerlei Recht; Protokolle nur lesen und anfügen. Eine neue gehört mit genau ihren Rechten in `OPERATOR_TABLE_GRANTS` (`packages/db/src/maintenance/migrate.ts`, über `@fluvo/db/maintenance`), die einzige Quelle für Umbau-Läufer und `operator-isolation.db.test.ts`; sonst bricht jedes spätere Einspielen vor der ersten Migration ab.
+- **Automatisch erfasst:** `rls-catalogue.db.test.ts` (jede Tabelle ohne `tenant_id` muss in `EXCEPTIONS` stehen) und `operator-isolation.db.test.ts`: `fluvo_operator` hat in keinem Schema ein Recht außer auf diese Tabellen und (nur lesend) die PostGIS-Nachschlage-Objekte; diese Tabellen tragen keine `tenant_id`, geben `fluvo_app` nichts und haben RLS mit `FORCE`.
 
 ### DB-Tests
 
@@ -160,4 +169,4 @@ In späteren Migrationen werden die **direkten** `tenant_id → tenants(id)`-Fre
 
 ## `pg` nur in `packages/db` (dependency-cruiser)
 
-Die Regel `no-direct-pg` in `.dependency-cruiser.cjs` verbietet, dass der Treiber `pg` (node-postgres) **oder verwandte Pakete** (`pg-pool`, `pg-native`, `pg-cursor`, `postgres`) außerhalb von `packages/db` importiert werden — Regel 10 (Anbieter hinter Adaptern), einziger DB-Zugang ist `withTenant`. Eine Gegenprobe-Fixture (`apps/__fixtures__/`, von `pnpm depcruise` per `--exclude __fixtures__` ausgenommen) stellt sicher, dass die Regel wirklich rot wird.
+Die Regel `no-direct-pg` in `.dependency-cruiser.cjs` verbietet außerhalb von `packages/db` den Treiber `pg`, **verwandte Pakete** (`pg-pool`, `pg-native`, `pg-cursor`, `postgres`) und die Treiber-Eingänge von drizzle (`drizzle-orm/node-postgres` u. a.; `drizzle-orm` selbst bleibt erlaubt) — Regel 10 (Anbieter hinter Adaptern), einziger DB-Zugang ist `withTenant`. Eine Gegenprobe-Fixture (`apps/__fixtures__/`, von `pnpm depcruise` per `--exclude __fixtures__` ausgenommen) stellt sicher, dass die Regel wirklich rot wird.

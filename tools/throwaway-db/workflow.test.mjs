@@ -224,6 +224,32 @@ describe('runThrowawayCheck', () => {
     expect(fake.runCall().args).toContain(pinned.image);
   });
 
+  // Rollen der Anwendung, Sicherungsrolle (ADR 0062) und Betreiber-Rolle (ADR 0069 A) — dieselben
+  // Einrichtungs-Skripte wie auf dem Server, in Namensreihenfolge.
+  it('mounts the setup scripts of the application, backup and operator roles', async () => {
+    const fake = fakeDocker();
+    await runThrowawayCheck(context(fake));
+    const { args } = fake.runCall();
+    const targets = args
+      .filter((_arg, index) => args[index - 1] === '--mount')
+      .map((value) => value.split(',').find((part) => part.startsWith('target=')));
+    expect(targets).toEqual([
+      'target=/docker-entrypoint-initdb.d/20-fluvo-roles.sh',
+      'target=/docker-entrypoint-initdb.d/30-fluvo-backup-role.sh',
+      'target=/docker-entrypoint-initdb.d/40-fluvo-operator-role.sh',
+    ]);
+  });
+
+  it('gives docker the operator password only through its environment', async () => {
+    const fake = fakeDocker();
+    await runThrowawayCheck(context(fake));
+    const { args, env } = fake.runCall();
+    expect(env?.FLOVU_OPERATOR_USER).toBe('fluvo_operator');
+    expect(env?.FLOVU_OPERATOR_PASSWORD).toMatch(/^[0-9a-f]{32,}$/);
+    expect(args.join(' ')).not.toContain(env.FLOVU_OPERATOR_PASSWORD);
+    expect(checkRuns[0]?.env.FLOVU_OPERATOR_PASSWORD).toBe(env.FLOVU_OPERATOR_PASSWORD);
+  });
+
   it('stops before any container when docker is not installed', async () => {
     const missing = Object.assign(new Error('spawn docker ENOENT'), { code: 'ENOENT' });
     const fake = fakeDocker({ answers: { probe: { throws: missing } } });
