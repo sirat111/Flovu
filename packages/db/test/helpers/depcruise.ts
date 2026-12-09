@@ -11,6 +11,7 @@ const configPath = fileURLToPath(new URL('../../../../.dependency-cruiser.cjs', 
 
 interface Violation {
   readonly rule: { readonly name: string };
+  readonly from: string;
 }
 interface CruiseOutput {
   readonly summary: { readonly violations: readonly Violation[] };
@@ -21,7 +22,7 @@ function loadConfig(): IConfiguration {
   return require(configPath) as IConfiguration;
 }
 
-export async function violationNamesFor(target: string): Promise<readonly string[]> {
+async function violations(target: string): Promise<readonly Violation[]> {
   const { options, ...ruleSet } = loadConfig();
   const result = await cruise(
     [target],
@@ -32,5 +33,20 @@ export async function violationNamesFor(target: string): Promise<readonly string
   if (typeof output === 'string') {
     throw new Error('unexpected string output from dependency-cruiser');
   }
-  return (output as CruiseOutput).summary.violations.map((v) => v.rule.name);
+  return (output as CruiseOutput).summary.violations;
+}
+
+export async function violationNamesFor(target: string): Promise<readonly string[]> {
+  return (await violations(target)).map((v) => v.rule.name);
+}
+
+// Regel und verletzendes Modul (Pfad ab dem Repo-Wurzelordner, mit Schrägstrich): Bei einer Regel über mehrere
+// Schritte zeigt erst das Modul, ob der Anfang der Kette gemeldet wird und nicht nur ein Glied dazwischen.
+export async function violationsFor(
+  target: string,
+): Promise<readonly { readonly rule: string; readonly from: string }[]> {
+  return (await violations(target)).map((v) => ({
+    rule: v.rule.name,
+    from: v.from.replaceAll('\\', '/'),
+  }));
 }

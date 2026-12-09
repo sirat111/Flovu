@@ -43,7 +43,12 @@ export const PROXY_EDGE_ADDRESS = '10.157.1.2';
 const SERVICES = ['proxy', 'app', 'db', 'backup', 'backup-probe', 'ops'];
 const DATA_DIR = '/var/lib/postgresql/data';
 const HBA_SOURCE = 'deploy/server/postgres/pg_hba.conf';
-const ROLE_SCRIPTS = ['20-fluvo-roles.sh', '30-fluvo-backup-role.sh'];
+// Rollen der Anwendung, Sicherungsrolle (ADR 0062) und Betreiber-Rolle (ADR 0069 A): Fehlt eine, scheitert die
+// Ersteinrichtung oder — bei der Betreiber-Rolle — die Migration, die ihr Rechte und Policies vergibt.
+const ROLE_SCRIPTS = ['20-fluvo-roles.sh', '30-fluvo-backup-role.sh', '40-fluvo-operator-role.sh'];
+// Die Probe braucht keine Sicherungsrolle (der Abzug vergibt ihr nichts), wohl aber die Betreiber-Rolle: Der Abzug
+// trägt Rechte und Policies für sie, ohne sie bricht das Einspielen ab.
+const PROBE_ROLE_SCRIPTS = ['20-fluvo-roles.sh', '40-fluvo-operator-role.sh'];
 const initScript = (script) => [
   `/docker-entrypoint-initdb.d/${script}`,
   `docker/postgres/init/${script}`,
@@ -64,7 +69,7 @@ const CONFIG_MOUNTS = {
     ),
   ),
   'backup-probe': Object.fromEntries(
-    [initScript(ROLE_SCRIPTS[0])].map(([target, source]) => [target, [source]]),
+    PROBE_ROLE_SCRIPTS.map(initScript).map(([target, source]) => [target, [source]]),
   ),
 };
 // Nur diese Dienste halten Daten über einen Neustart: Zertifikate, Datenbank, Sicherungsordner.
@@ -75,18 +80,35 @@ const ACME_DIR = '/acme';
 
 // Zugänge, die nicht in die Umgebung eines Dienstes gehören. Das Programm kennt nur fluvo_app; PGUSER und
 // PGPASSWORD ließen node-pg still auf eine andere Rolle ausweichen.
+// Zugang der Betreiber-Rolle fluvo_operator (ADR 0069 A). Für `app` wird das bewusst gelockert, sobald es
+// Betreiber-Routen gibt — dann braucht das Programm ihn für seinen eigenen Betreiber-Pool.
+const OPERATOR_ROLE_ACCESS = /^FLOVU_OPERATOR_(?:USER|PASSWORD)$/;
 const FOREIGN_TO_APP = [
   /^POSTGRES_/,
   /^FLOVU_MIGRATOR_/,
   /^FLOVU_BACKUP_/,
   /^FLOVU_OPERATOR_KEY$/,
+  OPERATOR_ROLE_ACCESS,
   /^PGUSER$/,
   /^PGPASSWORD$/,
 ];
 const FOREIGN_ENV = {
   app: FOREIGN_TO_APP,
-  backup: [/^POSTGRES_/, /^FLOVU_APP_/, /^FLOVU_MIGRATOR_/, /^FLOVU_OPERATOR_KEY$/, /^PGPASSWORD$/],
+  backup: [
+    /^POSTGRES_/,
+    /^FLOVU_APP_/,
+    /^FLOVU_MIGRATOR_/,
+    /^FLOVU_OPERATOR_KEY$/,
+    OPERATOR_ROLE_ACCESS,
+    /^PGPASSWORD$/,
+  ],
+  ops: [OPERATOR_ROLE_ACCESS],
+  // Name der Rolle und der Schalter FLOVU_OPERATOR_LOGIN braucht Skript 40 dort; ein Passwort nie (ohne Anmeldung).
+  'backup-probe': [/^FLOVU_OPERATOR_PASSWORD$/],
   proxy: [/PASSWORD/, /SECRET/, /_KEY$/, /TOKEN/, /^POSTGRES_/, /^PG/],
+  // Ohne Anmeldung legt Skript 40 die Betreiber-Rolle nur in der Probe an (ADR 0069 A); in der Datenbank muss sie
+  // sich anmelden können.
+  db: [/^FLOVU_OPERATOR_LOGIN$/],
 };
 
 const DIGEST_PINNED = /^[a-z0-9][a-z0-9._/:-]*@sha256:[0-9a-f]{64}$/;
@@ -488,9 +510,14 @@ function opsFindings(ops) {
 }
 
 function probeFindings(probe) {
-  return tmpfsPaths(probe).includes(DATA_DIR)
+  const findings = tmpfsPaths(probe).includes(DATA_DIR)
     ? []
     : ['backup-probe: Datenverzeichnis nicht im Arbeitsspeicher (tmpfs)'];
+  // In der Probe meldet sich niemand als fluvo_operator an; ohne den Schalter verlangte Skript 40 ein Passwort.
+  if (probe.environment?.FLOVU_OPERATOR_LOGIN !== 'off') {
+    findings.push('backup-probe: FLOVU_OPERATOR_LOGIN nicht off (Betreiber-Rolle ohne Anmeldung)');
+  }
+  return findings;
 }
 
 /**

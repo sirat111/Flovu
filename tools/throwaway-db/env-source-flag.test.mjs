@@ -19,6 +19,7 @@ const CREDENTIALS = {
   appPassword: 'bb22bb22bb22bb22bb22bb22bb22bb22',
   migratorPassword: 'cc33cc33cc33cc33cc33cc33cc33cc33',
   backupPassword: 'dd44dd44dd44dd44dd44dd44dd44dd44',
+  operatorPassword: 'ee55ee55ee55ee55ee55ee55ee55ee55',
 };
 
 describe('environment source flag', () => {

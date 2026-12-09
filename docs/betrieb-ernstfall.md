@@ -138,7 +138,7 @@ read -rs u; (umask 077; printf 'FLOVU_DISK_WATCH_URL=%s\nFLOVU_DISK_WATCH_FAIL_U
 ssh $s "$dc up -d --wait db"
 ```
 
-Erwartet: `db` ist `Healthy`. Die Einrichtungs-Skripte legen Rollen und die leere Datenbank `fluvo` an. flovu selbst läuft noch nicht.
+Erwartet: `db` ist `Healthy`. Die Einrichtungs-Skripte legen Rollen (auch `fluvo_operator`) und die leere Datenbank `fluvo` an. flovu selbst läuft noch nicht.
 
 ## 4 · Sicherung von OVH holen (Sitzung)
 
@@ -159,6 +159,8 @@ read -rs k; printf '%s\n' "$k" | $dc run --rm --no-deps -T backup decrypt $n | $
 ```
 
 Erwartet: `decrypt_succeeded` und `Exit=0`. Bei jedem anderen Ergebnis ist **nichts** zurückgespielt (alles oder nichts) — anhalten.
+
+Abzüge ab Migration 0055 brauchen die Rolle `fluvo_operator` im Ziel, sonst bricht das Rückspielen ab. Schritt 3 legt sie mit an (Skript 40). Ziel ist eine ältere Datenbank ohne sie: Rolle vor dem Rückspielen anlegen wie in [entwicklung.md](entwicklung.md), „Vor dem Einspielen dieser Fassung …“, Schritte 2 bis 4.
 
 ## 6 · Vor dem Start: Löschungen nachholen
 

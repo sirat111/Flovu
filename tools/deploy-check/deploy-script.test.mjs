@@ -37,8 +37,44 @@ import {
   SWAPS_HEADER,
   withoutSbin,
 } from './fake-server.test-support.mjs';
+import { runMigrate } from '../../apps/api/ops/run-migrate.ts';
+import {
+  ROLE_ATTRIBUTE_PROBLEMS,
+  ROLE_GRANT_PROBLEMS,
+  ROLE_PROBLEMS,
+} from '../../packages/db/src/maintenance/index.ts';
 
 const MIGRATED = (count) => `Umbau fertig: ${count} Migration(en) angewandt.\n`;
+
+// Was der Umbau-Läufer bei einem Rollenproblem wirklich ausgibt: aus seinem Code, mit dem Umbau als Stellvertreter.
+async function runnerLines(outcome) {
+  const lines = [];
+  const code = await runMigrate(
+    [],
+    { PGHOST: 'db', FLOVU_OPS_CONTEXT: 'server-container' },
+    { migrate: async () => outcome },
+    { out: () => undefined, err: (text) => lines.push(text) },
+  );
+  if (code !== 1 || lines.length === 0) throw new Error('runner did not stop with a role line');
+  return lines;
+}
+const unsafe = (problems) => ({
+  ok: false,
+  error: 'unsafe_roles',
+  roles: [{ role: 'fluvo_operator', problems: [...problems] }],
+});
+const ROLE_ABORTS = [
+  {
+    label: 'a missing role',
+    lines: await runnerLines({ ok: false, error: 'missing_roles', roles: ['fluvo_operator'] }),
+  },
+  { label: 'every attribute', lines: await runnerLines(unsafe(ROLE_ATTRIBUTE_PROBLEMS)) },
+  {
+    label: 'everything revoked by hand',
+    lines: await runnerLines(unsafe(ROLE_GRANT_PROBLEMS)),
+  },
+  { label: 'every problem at once', lines: await runnerLines(unsafe(ROLE_PROBLEMS)) },
+];
 const STEPS = ['pull', 'backup', 'migrate', 'up', 'health'];
 const MARKERS = [ENV_VALUE_MARKER, SECRET_MARKER, LEAK_MARKER];
 const SUITE = { concurrent: true, timeout: 120_000 };
@@ -352,6 +388,37 @@ describe('deploy.sh trusts backup and migration only by their final lines', SUIT
     expect(w.lastLog()).toContain('migrations=unbekannt');
     expect(result.output).toMatch(/unbekannt/);
     expect(server.runningApp()).toBe(release('A').FLOVU_APP_IMAGE);
+  });
+
+  // Die Rollenprüfung des Umbau-Läufers läuft vor dem ersten Schritt (ADR 0069 A): Mit ihrer festen Zeile steht
+  // fest, dass nichts angewandt wurde. Ein späterer Rückroll soll dann nicht vor einer umgebauten Datenbank warnen.
+  // Die Zeilen kommen aus dem Umbau-Läufer selbst, mit allen Problemen auf einmal: die längsten, die er schreibt.
+  it.for(ROLE_ABORTS)(
+    'stops before the start and logs no migration when the runner reports $label',
+    async ({ lines }, { server, w }) => {
+      const before = await running(server, w);
+      server.control('out-migrate', `${lines.join('\n')}\n`);
+      server.control('exit-migrate', '1');
+      const result = await server.deploy([server.releaseFile('B')]);
+      expectStoppedBeforeStart(w, result, before);
+      expect(w.lastLog()).toMatch(/ deploy fehler .* migrations=0$/);
+      for (const line of lines) expect(result.output).toContain(`Umbau meldet: ${line}`);
+      expect(result.output).toMatch(/nichts angewandt/);
+      expect(result.output).not.toMatch(/unbekannt/);
+      expect(server.runningApp()).toBe(release('A').FLOVU_APP_IMAGE);
+    },
+  );
+
+  it('logs an unknown count when the runner fails with a role line that does not say nothing was applied', async ({
+    server,
+    w,
+  }) => {
+    const before = await running(server, w);
+    server.control('out-migrate', 'Abbruch: Rolle fluvo_operator fehlt in der Datenbank.\n');
+    server.control('exit-migrate', '1');
+    const result = await server.deploy([server.releaseFile('B')]);
+    expectStoppedBeforeStart(w, result, before);
+    expect(w.lastLog()).toContain('migrations=unbekannt');
   });
 
   it('shows the fixed failure line of the migration runner and nothing else it printed', async ({

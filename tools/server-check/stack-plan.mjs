@@ -10,6 +10,7 @@ const SECRET_NAMES = [
   'appPassword',
   'migratorPassword',
   'backupPassword',
+  'operatorPassword',
   'probePostgresPassword',
   'probeAppPassword',
   'probeMigratorPassword',
@@ -53,6 +54,7 @@ export function secretFiles(secrets, ageRecipient) {
       FLOVU_APP_PASSWORD: secrets.appPassword,
       FLOVU_MIGRATOR_PASSWORD: secrets.migratorPassword,
       FLOVU_BACKUP_PASSWORD: secrets.backupPassword,
+      FLOVU_OPERATOR_PASSWORD: secrets.operatorPassword,
     }),
     'ops.env': envText({
       FLOVU_MIGRATOR_PASSWORD: secrets.migratorPassword,

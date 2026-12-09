@@ -74,7 +74,7 @@ Nachzuziehen außerdem: **FA-21** (spricht durchgehend vom Minutenpaket) und **F
 | 3 · `createOrder` | unberührt; Provision hängt am gespeicherten Kanal, der Kern verzweigt nicht |
 | 4 · deterministisch | eingehalten — Provision, Kosten, Marge sind Rechenregeln mit Gültig-ab |
 | 5 · Adapter | Anbieter-Kosten kommen über den Voice-/WhatsApp-Adapter; kein neuer Anbieter |
-| 6 · `tenant_id` + RLS | eingehalten: Kostensätze als Datei (F3), keine Tabelle ohne `tenant_id`; Betreiber-Lesezugang von Sirat am 2026-12-01 zugestimmt |
+| 6 · `tenant_id` + RLS | zugestimmte Ausnahmen: Betreiber-Lesezugang (Sirat, 2026-12-01); drei Betreiber-Tabellen ohne `tenant_id` — Preisliste, Konten, Protokoll (Sirat, 2026-12-08). Kostensätze als Datei (F3), dafür keine Tabelle |
 | 7 · Internetausfall | Küche und Bon unberührt |
 | 8 · bewegliche Teile | neu: ein Modul, eine kleine Browser-App, eine Rolle mit eigenem Pool, einige Tabellen. Weggelassen: Stripe, eigener Dienst, zweite Datenbank |
 
