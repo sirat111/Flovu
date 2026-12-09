@@ -4,7 +4,7 @@ Stand 2026-12-01/02, aus der Retell-Doku gelesen und zweimal geprüft. Verweise 
 
 ## Rollen
 
-Retell ist Ohr, Kopf und Mund am Telefon: Spracherkennung, Sprachmodell, Stimme, Gesprächssteuerung. fluvo bleibt Gedächtnis und Kasse: Preise, Summen, Liefergebiet, Öffnungszeit, Verfügbarkeit und das Anlegen der Bestellung entscheidet unser Server (Regel 5). Twilio ist nur Leitung (ADR 0067: Twilio → SIP → Retell, Zuordnung über die Agent-ID).
+Retell ist Ohr, Kopf und Mund am Telefon: Spracherkennung, Sprachmodell, Stimme, Gesprächssteuerung. flovu bleibt Gedächtnis und Kasse: Preise, Summen, Liefergebiet, Öffnungszeit, Verfügbarkeit und das Anlegen der Bestellung entscheidet unser Server (Regel 5). Twilio ist nur Leitung (ADR 0067: Twilio → SIP → Retell, Zuordnung über die Agent-ID).
 
 ## Agent-Typen
 
@@ -64,7 +64,7 @@ Doku: `doku/features/` (Webhooks, Inbound), `doku/build/` (Custom Functions).
 
 - Retell AI, Inc., USA (AWS us-west-2); keine EU-Region. DPA mit Standardvertragsklauseln selbst unterzeichenbar. 34 Unterauftragsverarbeiter (u. a. OpenAI, Anthropic, Google, Deepgram, ElevenLabs, Twilio, AWS).
 - `data_storage_setting`: `everything` (Standard!) · `everything_except_pii` · `basic_attributes_only` (= Zero Data Retention). `data_storage_retention_days` 1–730. Rohdaten werden etwa 10 Minuten nach der Nachverarbeitung gelöscht — es entsteht also kurz eine Aufnahme. Thema für den Anwalt (§ 201 StGB, DSGVO).
-- Kontaktgedächtnis je Rufnummer bei Retell: aus lassen; gemerkte Kunden kennt nur fluvo.
+- Kontaktgedächtnis je Rufnummer bei Retell: aus lassen; gemerkte Kunden kennt nur flovu.
 
 ## Kosten (Retell-Preisliste 2026-12-01, je Minute, sekundengenau)
 

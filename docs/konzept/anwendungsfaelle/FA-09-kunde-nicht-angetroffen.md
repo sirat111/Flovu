@@ -21,7 +21,7 @@
 2. Der Fahrer ruft an und wartet ab.
 3. Im schlimmsten Fall kehrt der Fahrer zurück, und das Essen wird weggeworfen.
 
-> Heute gibt es dafür kein festes Ende und keine Dokumentation. fluvo braucht ein benanntes Ende „nicht zustellbar" (Mitschrift Runde 6). Wie lange gewartet wird, wer die Rückkehr entscheidet und ob es einen zweiten Versuch gibt, ist offen (siehe Offene Fragen).
+> Heute gibt es dafür kein festes Ende und keine Dokumentation. flovu braucht ein benanntes Ende „nicht zustellbar" (Mitschrift Runde 6). Wie lange gewartet wird, wer die Rückkehr entscheidet und ob es einen zweiten Versuch gibt, ist offen (siehe Offene Fragen).
 
 ## Normalablauf
 

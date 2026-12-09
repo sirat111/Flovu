@@ -15,7 +15,7 @@
 
 ## Ist-Ablauf heute
 
-Änderung und Storno nach dem Auflegen müssen heute **immer erst mit der Küche abgeklärt** werden („ist die Pizza schon im Ofen?"). Der Kollege am Telefon entscheidet das nie allein — er gibt das Gespräch an jemanden weiter, der da ist ([ENTSCHIEDEN Sirat 2026-09-18]). Genau dieses „an einen Menschen weitergeben" bildet fluvo hier ab. Das eigentliche Ändern/Stornieren selbst ist **nicht** Teil dieses Falls (→ FA-11).
+Änderung und Storno nach dem Auflegen müssen heute **immer erst mit der Küche abgeklärt** werden („ist die Pizza schon im Ofen?"). Der Kollege am Telefon entscheidet das nie allein — er gibt das Gespräch an jemanden weiter, der da ist ([ENTSCHIEDEN Sirat 2026-09-18]). Genau dieses „an einen Menschen weitergeben" bildet flovu hier ab. Das eigentliche Ändern/Stornieren selbst ist **nicht** Teil dieses Falls (→ FA-11).
 
 ## Eskalationsgründe (Auslöser im Detail)
 

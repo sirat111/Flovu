@@ -27,7 +27,7 @@ Status-Werte: `offen` · `als Nächstes` · `in Arbeit` · `fertig (geprüft)` �
 | 3 | Annahme minimal + Bon-Druck | in Arbeit — Annahme gebaut; Druck mit Abhol-Route, Bon und Nachdruck gebaut; offen: Störungsanzeige, Notdruck für nicht quittierte Bestellungen, geänderter Bon, Probe am echten Drucker |
 | 4 | Zehn Testanrufe, danach Konzept nachziehen | offen |
 
-K2, K8, K9, K10 und K11 bleiben „dünn“ und wachsen mit dem Code. Zurückgestellt: Fahrer-Teil (ADR 0008), FA-24, Großbestellung, weitere Sprachen, Betreiber-Monitoring. fluvo kassiert im Piloten nicht ([ADR 0033](decisions/0033-fluvo-kassiert-vorerst-nicht.md)).
+K2, K8, K9, K10 und K11 bleiben „dünn“ und wachsen mit dem Code. Zurückgestellt: Fahrer-Teil (ADR 0008), FA-24, Großbestellung, weitere Sprachen, Betreiber-Monitoring. flovu kassiert im Piloten nicht ([ADR 0033](decisions/0033-fluvo-kassiert-vorerst-nicht.md)).
 
 ## Bauschritte (Briefing §7, großes Bild)
 
@@ -43,7 +43,7 @@ K2, K8, K9, K10 und K11 bleiben „dünn“ und wachsen mit dem Code. Zurückges
 | 6 | Website mit Online-Zahlung und Kundendomains | offen |
 | 7 | Betreiber-Bereich: Abrechnung und Marge ([ADR 0069](decisions/0069-betreiber-bereich-abrechnung-und-provision.md)), Speisekarten-Digitalisierung | in Arbeit — Epic [AP-205](arbeitspakete/AP-205-betreiber-bereich-bau.md) |
 
-**Abweichung von Briefing §7:** Der Fahrer-Teil kommt nach dem ersten Piloten als eigene App (ADR 0008, berührt [FEST 17], → Q19). Der erste Pilot läuft Anruf → Bestellung → Bon plus Tresen (Abholung, Mitnehmen); bezahlt wird an der Kasse des Restaurants (ADR 0033), „Hier essen“ läuft über die bestehende Kasse (ADR 0010). Bei Lieferung druckt fluvo zwei Bon-Exemplare; das Tür-Bargeld läuft wie heute auf Papier.
+**Abweichung von Briefing §7:** Der Fahrer-Teil kommt nach dem ersten Piloten als eigene App (ADR 0008, berührt [FEST 17], → Q19). Der erste Pilot läuft Anruf → Bestellung → Bon plus Tresen (Abholung, Mitnehmen); bezahlt wird an der Kasse des Restaurants (ADR 0033), „Hier essen“ läuft über die bestehende Kasse (ADR 0010). Bei Lieferung druckt flovu zwei Bon-Exemplare; das Tür-Bargeld läuft wie heute auf Papier.
 
 ## Vor dem Pilot
 

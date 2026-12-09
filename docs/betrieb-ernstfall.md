@@ -1,4 +1,4 @@
-# Ernstfall: fluvo auf einem neuen Server aus der Sicherung
+# Ernstfall: flovu auf einem neuen Server aus der Sicherung
 
 Für Sirat als Betreiber, wenn der Produktions-Server (`flovu-prod`, `app.flovu.de`) verloren ist (Hardware, Hoster, Einbruch), und für die Übung dieses Wegs auf einem Wegwerf-Server. Eine Reihenfolge zum Abarbeiten, am Ende ein [Übungs-Blatt](#übungs-blatt) mit Stoppuhr. Grundlage: [ADR 0059](decisions/0059-pilot-betrieb-server-auslieferung-sicherung.md), [ADR 0062](decisions/0062-sicherung-zugang-ort-zeitplan.md), [Notfallplan](betrieb-notfallplan.md) Fall A und E; die Server-Einrichtung folgt dem [Laufzettel des Live-Tags](betrieb-live-tag.md) (unten „Laufzettel“). Automatisch geprüft ist nur Schritt 5, das Zurückspielen samt Prüfung der Kopie (`pnpm check:restore`); die Schritte 4, 6 und 7 prüft erst die Übung.
 
@@ -21,10 +21,10 @@ Für Sirat als Betreiber, wenn der Produktions-Server (`flovu-prod`, `app.flovu.
 | Ablage neuer Sicherungen | `local-only` (nichts wird zu OVH hochgeladen) | `s3` mit dem Anlegen-Zugang |
 | Lebenszeichen an Healthchecks.io | aus: keine Ping-Adresse auf den Server | an (`sicherung-prod`, `register-prod`, `fehler-prod`, `platte-prod`) |
 | Adresse (DNS) | bleibt bei der Produktion, Prüfung per `--resolve` | auf den neuen Server umstellen |
-| fluvo starten (Schritt 7) | gleich nach Schritt 6 | erst nach der Start-Regel unten |
+| flovu starten (Schritt 7) | gleich nach Schritt 6 | erst nach der Start-Regel unten |
 | Nach einem Einbruch | — | neuer SSH-Schlüssel, neue Zugänge, Sicherung von **vor** dem Einbruch (Notfallplan Fall E) |
 
-**Start-Regel nach dem Rückspielen.** Die festen Schritte für Lücke und Bestellnummern ([AP-165](arbeitspakete/AP-165-nach-dem-rueckspielen.md)) sind nicht gebaut. Bis dahin gilt im Ernstfall, wie am Live-Tag festgelegt: **Vor Schritt 7 anhalten.** fluvo startet erst, wenn die Lücke (letzte Sicherung bis Ausfall) im Vorfall-Protokoll steht und mit Jarvis geklärt ist, wie Lücke und Nummern behandelt werden. Bis dahin arbeitet das Restaurant auf Papier (Notfallplan Fall A). In der Übung gibt es keine Lücke; dort läuft Schritt 7 direkt.
+**Start-Regel nach dem Rückspielen.** Die festen Schritte für Lücke und Bestellnummern ([AP-165](arbeitspakete/AP-165-nach-dem-rueckspielen.md)) sind nicht gebaut. Bis dahin gilt im Ernstfall, wie am Live-Tag festgelegt: **Vor Schritt 7 anhalten.** flovu startet erst, wenn die Lücke (letzte Sicherung bis Ausfall) im Vorfall-Protokoll steht und mit Jarvis geklärt ist, wie Lücke und Nummern behandelt werden. Bis dahin arbeitet das Restaurant auf Papier (Notfallplan Fall A). In der Übung gibt es keine Lücke; dort läuft Schritt 7 direkt.
 
 ## Fragen an Sirat
 
@@ -138,7 +138,7 @@ read -rs u; (umask 077; printf 'FLOVU_DISK_WATCH_URL=%s\nFLOVU_DISK_WATCH_FAIL_U
 ssh $s "$dc up -d --wait db"
 ```
 
-Erwartet: `db` ist `Healthy`. Die Einrichtungs-Skripte legen Rollen (auch `fluvo_operator`) und die leere Datenbank `fluvo` an. fluvo selbst läuft noch nicht.
+Erwartet: `db` ist `Healthy`. Die Einrichtungs-Skripte legen Rollen (auch `fluvo_operator`) und die leere Datenbank `fluvo` an. flovu selbst läuft noch nicht.
 
 ## 4 · Sicherung von OVH holen (Sitzung)
 
@@ -164,7 +164,7 @@ Abzüge ab Migration 0055 brauchen die Rolle `fluvo_operator` im Ziel, sonst bri
 
 ## 6 · Vor dem Start: Löschungen nachholen
 
-Der zurückgespielte Stand enthält Kundendaten, die seit der Sicherung gelöscht wurden. Das Löschregister bei OVH kennt jede dieser Löschungen; die Befehle holen sie nach, bevor fluvo startet. Gilt auch in der Übung. Nach einem Einbruch: Lücke 3.
+Der zurückgespielte Stand enthält Kundendaten, die seit der Sicherung gelöscht wurden. Das Löschregister bei OVH kennt jede dieser Löschungen; die Befehle holen sie nach, bevor flovu startet. Gilt auch in der Übung. Nach einem Einbruch: Lücke 3.
 
 1. **Umbau** (PowerShell), damit der Befehl in 3 zur Datenbank passt:
 
@@ -202,7 +202,7 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 
 
 **Nur Ernstfall:** Zeitraum der Lücke (Schritt 0 bis Ausfall) ins Vorfall-Protokoll (außerhalb des Repos); Belege aus der Lücke: Steuerberaterin (Q87). Dann die **Start-Regel** oben: vor Schritt 7 anhalten.
 
-## 7 · fluvo starten
+## 7 · flovu starten
 
 ```powershell
 ssh $s "FLOVU_DEPLOY_STATE_DIR=/srv/flovu/state FLOVU_DEPLOY_ENV_FILE=/srv/flovu/server.env /srv/flovu/app/deploy/server/deploy.sh /srv/flovu/releases/$r"
@@ -265,7 +265,7 @@ Datum: ________ · Commit: ________ · Sicherung (Name aus Schritt 4): ________
 | 5 | Öffnen und zurückspielen | | | ja / nein | |
 | 6.1–6.3 | Umbau, Löschregister | | | ja / nein | |
 | 6.4 | Wegwerf-Zertifikat | | | ja / nein | |
-| 7 | fluvo starten | | | ja / nein | |
+| 7 | flovu starten | | | ja / nein | |
 | 8 | Von außen prüfen | | | ja / nein | |
 | | **Summe Schritt 0 bis 8** | | | | Zielwert: 60 Min |
 | 9 | Aufräumen (zählt nicht zur Summe) | | | ja / nein | |

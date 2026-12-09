@@ -1,6 +1,6 @@
 ---
 name: fluvo-fiscal
-description: Kassenrecht in fluvo — Cloud-TSE hinter FiscalProvider-Adapter (fiskaly SIGN DE), Zustand "Signatur ausstehend", DSFinV-K-Export, GoBD-Unveränderlichkeit, Fahrer-Kassensturz. Laden bei Arbeit in packages/modules/fiscal und an Kassendaten im Kern.
+description: Kassenrecht in flovu — Cloud-TSE hinter FiscalProvider-Adapter (fiskaly SIGN DE), Zustand "Signatur ausstehend", DSFinV-K-Export, GoBD-Unveränderlichkeit, Fahrer-Kassensturz. Laden bei Arbeit in packages/modules/fiscal und an Kassendaten im Kern.
 ---
 
 # Kasse, TSE, GoBD

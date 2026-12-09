@@ -65,7 +65,7 @@ if (/Business_Brain/i.test(cmd)) {
     /\b(Remove-Item|Move-Item|Copy-Item|Rename-Item|New-Item|Set-Content|Add-Content|Out-File|Clear-Content)\b/i.test(cmd) ||
     /(^|[^0-9&>])>{1,2}\s*["']?[^\s"']*Business_Brain/i.test(cmd) ||
     /\bgit\b[^|;&]*\b(commit|add|reset|checkout|restore|clean|stash|push|merge|rebase)\b/i.test(cmd);
-  if (writes) findings.push('Dieser Befehl würde den Business Brain verändern. Aus dem fluvo-Repo wird er nur gelesen — Änderungen als Auftrag für Sirat formulieren.');
+  if (writes) findings.push('Dieser Befehl würde den Business Brain verändern. Aus dem flovu-Repo wird er nur gelesen — Änderungen als Auftrag für Sirat formulieren.');
 }
 
 // Vor einem Commit: vorgemerkte Änderungen auf Geheimnisse und .env-Dateien prüfen

@@ -17,7 +17,7 @@
 2. Derselbe Kollege rechnet danach von Hand aus, was die Bestellung kostet.
 3. Der Preis wird dem Kunden nur auf Wunsch genannt; nach der Lieferzeit fragen rund 90 % der Anrufer, sie wird geschätzt.
 
-> Beim Piloten wird heute *nach* dem Auflegen gerechnet — der Kunde erfährt den Preis am Telefon in der Regel nicht verbindlich. fluvo dreht das um: Das System rechnet, die KI nennt die Summe **immer** vor der Bestätigung ([ENTSCHIEDEN Sirat 2026-09-18]).
+> Beim Piloten wird heute *nach* dem Auflegen gerechnet — der Kunde erfährt den Preis am Telefon in der Regel nicht verbindlich. flovu dreht das um: Das System rechnet, die KI nennt die Summe **immer** vor der Bestätigung ([ENTSCHIEDEN Sirat 2026-09-18]).
 
 ## Normalablauf (Lieferung)
 

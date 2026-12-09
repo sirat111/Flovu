@@ -1,4 +1,4 @@
-// PreToolUse (Write|Edit|MultiEdit): blockiert Verstöße gegen die nicht verhandelbaren fluvo-Regeln,
+// PreToolUse (Write|Edit|MultiEdit): blockiert Verstöße gegen die nicht verhandelbaren flovu-Regeln,
 // bevor sie in einer Datei landen. Exit 2 = blockieren, Begründung geht an das Modell.
 import { resolve } from 'node:path';
 import {
@@ -22,7 +22,7 @@ const findings = [];
 // 0) Business Brain ist von hier aus nur lesbar — er hat einen eigenen Agenten mit eigener Buchführung.
 if (/Business_Brain/i.test(file) || /Business_Brain/i.test(String((input.tool_input || {}).file_path || ''))) {
   reject(`Schreibzugriff auf den Business Brain blockiert (${file})`, [
-    'Aus dem fluvo-Repo wird der Business Brain nur gelesen. Änderungen dort als fertigen Auftrag für Sirat formulieren; er führt sie im Vault aus (index.md/log.md-Buchführung, raw/ ist unveränderlich).',
+    'Aus dem flovu-Repo wird der Business Brain nur gelesen. Änderungen dort als fertigen Auftrag für Sirat formulieren; er führt sie im Vault aus (index.md/log.md-Buchführung, raw/ ist unveränderlich).',
   ]);
 }
 

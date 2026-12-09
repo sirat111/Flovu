@@ -13,7 +13,7 @@
 
 ## Ist-Ablauf heute (aus der Mitschrift, Runde 51)
 
-Anrufer nennen beim Piloten oft **keinen Straßennamen**, sondern einen Ort, den das Restaurant kennt („Firma Soundso", „am See wie immer", „Baustelle Hauptstraße"). Heute weiß der Kollege am Telefon aus Erfahrung, wo das ist, und schreibt es auf den Zettel. fluvo bildet dieses Erfahrungswissen als **Liste bekannter Lieferorte** ab, damit auch die KI den Ort auflösen kann ([ENTSCHIEDEN Sirat 2026-09-23], Mitschrift Runde 51).
+Anrufer nennen beim Piloten oft **keinen Straßennamen**, sondern einen Ort, den das Restaurant kennt („Firma Soundso", „am See wie immer", „Baustelle Hauptstraße"). Heute weiß der Kollege am Telefon aus Erfahrung, wo das ist, und schreibt es auf den Zettel. flovu bildet dieses Erfahrungswissen als **Liste bekannter Lieferorte** ab, damit auch die KI den Ort auflösen kann ([ENTSCHIEDEN Sirat 2026-09-23], Mitschrift Runde 51).
 
 ## Normalablauf (bekannten Lieferort anlegen)
 

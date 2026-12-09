@@ -179,7 +179,7 @@ $ops = "docker compose -f /srv/flovu/app/deploy/server/compose.yml --env-file /s
 - Der Bon ist die Kontrolle: Ein Druckerausfall fällt am Tablet nicht auf. Nach jeder Bestellung auf den Bon achten; fehlt er, Bestellung vom Tablet ablesen.
 - Fällt das Internet aus: Papier (ADR 0013).
 - Handy laut: Alarme von Healthchecks.io und updown.io kommen dort an. Was dann zu tun ist: [betrieb-notfallplan.md](betrieb-notfallplan.md).
-- Bewusst offen beim Start (Sirat 2026-11-21): Der Befehl für die Schritte nach einem Rückspielen ([AP-165](arbeitspakete/AP-165-nach-dem-rueckspielen.md)) fehlt. Muss eine Sicherung zurückgespielt werden, **fluvo danach nicht starten**, sondern erst mit Jarvis klären, wie Lücke und Bestellnummern behandelt werden (Start-Regel in der [Ernstfall-Anleitung](betrieb-ernstfall.md)).
+- Bewusst offen beim Start (Sirat 2026-11-21): Der Befehl für die Schritte nach einem Rückspielen ([AP-165](arbeitspakete/AP-165-nach-dem-rueckspielen.md)) fehlt. Muss eine Sicherung zurückgespielt werden, **flovu danach nicht starten**, sondern erst mit Jarvis klären, wie Lücke und Bestellnummern behandelt werden (Start-Regel in der [Ernstfall-Anleitung](betrieb-ernstfall.md)).
 
 ## 11 · Danach aufräumen (Abschnitt E)
 

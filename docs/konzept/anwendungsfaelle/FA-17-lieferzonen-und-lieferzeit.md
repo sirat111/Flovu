@@ -16,7 +16,7 @@
 1. Nach der Lieferzeit fragen rund 90 % der Anrufer; sie wird heute von Hand **geschätzt**.
 2. Ein festes Verfahren, wie die Zeit je Ort bestimmt wird, gibt es nicht.
 
-> fluvo ersetzt die Schätzung durch einen vorab eingestellten Wert **je Lieferort/Zone** und einen eigenen Wert für Abholung je Restaurant. Live-Berechnung nach Auslastung ist laut Briefing V2.
+> flovu ersetzt die Schätzung durch einen vorab eingestellten Wert **je Lieferort/Zone** und einen eigenen Wert für Abholung je Restaurant. Live-Berechnung nach Auslastung ist laut Briefing V2.
 
 ## Normalablauf
 

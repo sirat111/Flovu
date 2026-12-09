@@ -1,8 +1,8 @@
-# fluvo
+# flovu
 
-KI-gestützte Bestell- und Betriebsplattform (Cloud-SaaS) für kleine Liefer-Restaurants im DACH-Raum. Die KI nimmt Telefonbestellungen an, ein deterministischer Kern führt jede Bestellung durch Anruf → Küche → Fahrer → Abrechnung. *Reibungslos — vom Anruf bis zum Kunden.* GitHub: https://github.com/sirat111/Fluvo
+KI-gestützte Bestell- und Betriebsplattform (Cloud-SaaS) für kleine Liefer-Restaurants im DACH-Raum. Die KI nimmt Telefonbestellungen an, ein deterministischer Kern führt jede Bestellung durch Anruf → Küche → Fahrer → Abrechnung. *Reibungslos — vom Anruf bis zum Kunden.* GitHub: https://github.com/sirat111/Flovu
 
-Dieses Repo enthält den Code (`apps/`, `packages/`) und das **Agentic Operating System**, mit dem KI-Agenten fluvo bauen. Du redest immer mit **Jarvis**, dem Generalagenten: Claude Code in diesem Ordner öffnen (die Sitzung startet als Jarvis), sagen, was ansteht — er legt ein Arbeitspaket an, wählt Agenten, lässt prüfen und berichtet. Code entsteht nur, wenn du es für ein Paket ausdrücklich ansagst.
+Dieses Repo enthält den Code (`apps/`, `packages/`) und das **Agentic Operating System**, mit dem KI-Agenten flovu bauen. Du redest immer mit **Jarvis**, dem Generalagenten: Claude Code in diesem Ordner öffnen (die Sitzung startet als Jarvis), sagen, was ansteht — er legt ein Arbeitspaket an, wählt Agenten, lässt prüfen und berichtet. Code entsteht nur, wenn du es für ein Paket ausdrücklich ansagst.
 
 ## Starten
 
@@ -33,4 +33,4 @@ Lokale Übersicht (Board, Live, Team, Betrieb): `node tools/cockpit/server.mjs` 
 | `.claude/` | Agenten, Skills, Hooks, Regeln, Befehle |
 | `apps/`, `packages/` | Code (Struktur siehe Briefing §5.1) |
 
-Herkunft des Operating System: angelehnt an [affaan-m/ECC](https://github.com/affaan-m/ECC) (MIT), Inhalte für fluvo neu geschrieben — siehe [ADR 0001](docs/decisions/0001-agentic-operating-system.md).
+Herkunft des Operating System: angelehnt an [affaan-m/ECC](https://github.com/affaan-m/ECC) (MIT), Inhalte für flovu neu geschrieben — siehe [ADR 0001](docs/decisions/0001-agentic-operating-system.md).

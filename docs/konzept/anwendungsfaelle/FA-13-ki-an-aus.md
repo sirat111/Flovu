@@ -9,14 +9,14 @@
 | **Akteur** | Inhaber, Annahme (Betriebsrecht: beide) |
 | **Auslöser** | Der Inhaber oder die Annahme legt den An/Aus-Schalter um **oder** wählt, wann die KI abnehmen soll (Modus/Klingeldauer). |
 | **Vorbedingungen** | Das KI-Anrufmodul ist gebucht und eingerichtet (durch den Betreiber, FA-21). Der Handelnde ist als Inhaber oder Annahme angemeldet. Für den Klingeldauer-/Modus-Weg ist der **Telefonanbieter des Restaurants** als Onboarding-Angabe hinterlegt (FA-20), damit die App die **anbieterrichtigen Tastencodes** anzeigt. |
-| **Nachbedingungen** | Die KI-Annahme ist **an** oder **aus**; der Zustand ist als Betriebsrecht-Ereignis dokumentiert. Ist sie **aus**, klingelt das Telefon normal durch (kein KI-Eingriff). Ist sie **an**, geht die KI im Overflow-Modus ran, wenn niemand abnimmt — **aber nur innerhalb der Öffnungszeit**; außerhalb klingelt das Telefon durch wie heute, ohne KI. Wurde ein **Modus/Klingeldauer** gewählt, hat die App den **passenden Tastencode** angezeigt, der **gewählte Modus** ist vermerkt und für das Personal **sichtbar angezeigt**. Im Piloten wirkt die Umschaltung **erst, nachdem der Bediener den Code am Restaurant-Telefon getippt** und die Rückfrage „Hat es geklappt?" beantwortet hat — fluvo schaltet die Leitung **nicht selbst**. |
+| **Nachbedingungen** | Die KI-Annahme ist **an** oder **aus**; der Zustand ist als Betriebsrecht-Ereignis dokumentiert. Ist sie **aus**, klingelt das Telefon normal durch (kein KI-Eingriff). Ist sie **an**, geht die KI im Overflow-Modus ran, wenn niemand abnimmt — **aber nur innerhalb der Öffnungszeit**; außerhalb klingelt das Telefon durch wie heute, ohne KI. Wurde ein **Modus/Klingeldauer** gewählt, hat die App den **passenden Tastencode** angezeigt, der **gewählte Modus** ist vermerkt und für das Personal **sichtbar angezeigt**. Im Piloten wirkt die Umschaltung **erst, nachdem der Bediener den Code am Restaurant-Telefon getippt** und die Rückfrage „Hat es geklappt?" beantwortet hat — flovu schaltet die Leitung **nicht selbst**. |
 
 ## Ist-Ablauf heute (aus der Mitschrift)
 
 1. Heute gibt es keine KI: Das Telefon (ein Handy) klingelt, ein Kollege nimmt ab und schreibt von Hand auf.
 2. Nimmt niemand ab, klingelt es ins Leere; einen An/Aus-Schalter für eine KI gibt es nicht. *(Ob eine Vertretung einspringt, ist nicht besprochen.)*
 
-> Mit fluvo kommt der An/Aus-Schalter neu hinzu. „Aus" stellt den heutigen Zustand her: Das Telefon klingelt normal ([FEST 18]: Fallback bei Voice ist das normal durchklingelnde Telefon).
+> Mit flovu kommt der An/Aus-Schalter neu hinzu. „Aus" stellt den heutigen Zustand her: Das Telefon klingelt normal ([FEST 18]: Fallback bei Voice ist das normal durchklingelnde Telefon).
 
 ## Normalablauf (KI ausschalten)
 
@@ -33,17 +33,17 @@
 
 ## Normalablauf (einstellen, wann die KI abnimmt)
 
-Dieser Weg steuert **nicht** das bloße An/Aus, sondern **wann** die KI im Overflow-Fall abnimmt. Im Piloten liegt die Umleitung beim **Telefonanbieter des Restaurants**; fluvo kann sie nicht selbst schalten, sondern reicht dem Bediener den **passenden Tastencode** ([ENTSCHIEDEN Sirat 2026-10-06]). Später, mit eigener Telefonanbindung (SIP), ist der Modus **direkt** aus fluvo schaltbar — **nicht im Piloten**.
+Dieser Weg steuert **nicht** das bloße An/Aus, sondern **wann** die KI im Overflow-Fall abnimmt. Im Piloten liegt die Umleitung beim **Telefonanbieter des Restaurants**; flovu kann sie nicht selbst schalten, sondern reicht dem Bediener den **passenden Tastencode** ([ENTSCHIEDEN Sirat 2026-10-06]). Später, mit eigener Telefonanbindung (SIP), ist der Modus **direkt** aus flovu schaltbar — **nicht im Piloten**.
 
 1. Der Inhaber oder die Annahme öffnet die Einstellung **„Wann soll die KI abnehmen?"** und wählt einen von drei Modi:
    - **nach X Sekunden** — die KI nimmt nur ab, wenn niemand rangeht (Overflow); X wählbar (z. B. 5 / 10 / 15 / 20 s). Tastencode-Muster z. B. `*61*<Ziel>*<Sek>#` (Nichtmelden-Umleitung).
    - **sofort** — „KI nimmt alles", das Restaurant-Telefon klingelt nicht erst (Stoßzeit, Personalausfall). Muster z. B. `*21*<Ziel>#` (Sofort-Umleitung).
    - **aus** — nur das Personal nimmt an, keine KI. Muster z. B. `#21#`/`#61#` (Umleitung abschalten).
 2. Die App zeigt den **anbieterrichtigen Code** (abhängig vom hinterlegten Anbieter, FA-20) mit Knopf **„jetzt anrufen"**, der den Code ins Telefon übernimmt, und dem Hinweis, den Code **am Restaurant-Telefon** zu wählen.
-3. Die App fragt **„Hat es geklappt?"**. Erst mit der Bestätigung des Bedieners gilt der Modus als gesetzt (im Piloten kann fluvo den Erfolg nicht selbst prüfen).
+3. Die App fragt **„Hat es geklappt?"**. Erst mit der Bestätigung des Bedieners gilt der Modus als gesetzt (im Piloten kann flovu den Erfolg nicht selbst prüfen).
 4. Das System **merkt sich den Modus**, hält die Umschaltung als Ereignis fest und **zeigt den aktiven Modus sichtbar an** (damit niemand vergisst, dass z. B. „sofort/KI nimmt alles" läuft).
 
-> **Wer darf umschalten:** Den **Modus im Alltag** (nach X Sek / sofort / aus) schalten **Inhaber und Annahme** (Betriebsrecht, wie KI an/aus). Den **Standardwert** (z. B. „normalerweise nach 10 Sekunden") legt **nur der Inhaber** fest (Einstellung nach ADR 0019). Weicht der aktuelle Modus vom Standard ab, zeigt die App das **sichtbar** an („heute: KI sofort statt nach 10 s") und bietet **„zurück zum Standard"** an. **Kein automatisches Zurückstellen** — der Modus steckt in der Telefonleitung (Anbieter-Code), fluvo kann ihn nicht selbst zurückschalten ([ENTSCHIEDEN Sirat 2026-10-06]).
+> **Wer darf umschalten:** Den **Modus im Alltag** (nach X Sek / sofort / aus) schalten **Inhaber und Annahme** (Betriebsrecht, wie KI an/aus). Den **Standardwert** (z. B. „normalerweise nach 10 Sekunden") legt **nur der Inhaber** fest (Einstellung nach ADR 0019). Weicht der aktuelle Modus vom Standard ab, zeigt die App das **sichtbar** an („heute: KI sofort statt nach 10 s") und bietet **„zurück zum Standard"** an. **Kein automatisches Zurückstellen** — der Modus steckt in der Telefonleitung (Anbieter-Code), flovu kann ihn nicht selbst zurückschalten ([ENTSCHIEDEN Sirat 2026-10-06]).
 
 ## Ausnahmeabläufe
 
@@ -64,7 +64,7 @@ Dieser Weg steuert **nicht** das bloße An/Aus, sondern **wann** die KI im Overf
 - Das Umschalten ist **nicht** dasselbe wie das Buchen/Sperren des Moduls durch den Betreiber (FA-21).
 - „KI aus" ist **nicht** der **Annahmestopp** (FA-23): Bei „KI aus" **nimmt das Personal selbst an**; beim Annahmestopp **nimmt niemand** an, obwohl die KI rangeht und absagt ([ENTSCHIEDEN Sirat 2026-09-21]). Als **vierte Variante** kommt die **Betreiber-Sperre** (FA-21) hinzu — anders als „KI aus", Annahmestopp und automatische Pause ist sie **vom Restaurant nicht schaltbar**, sondern allein Sache des Betreibers ([ENTSCHIEDEN Sirat 2026-09-22]).
 - Die Umschaltung verschwindet **nicht** lautlos; sie ist als Ereignis dokumentiert ([FEST] Briefing §2.6).
-- fluvo **schaltet im Piloten die Leitung nicht selbst** — der Modus wird **über den Telefonanbieter per Tastencode** gesetzt; die App zeigt den Code nur an und fragt „Hat es geklappt?" ([ENTSCHIEDEN Sirat 2026-10-06]). Direktes Schalten erst mit eigener Telefonanbindung (SIP) **nach** dem Piloten.
+- flovu **schaltet im Piloten die Leitung nicht selbst** — der Modus wird **über den Telefonanbieter per Tastencode** gesetzt; die App zeigt den Code nur an und fragt „Hat es geklappt?" ([ENTSCHIEDEN Sirat 2026-10-06]). Direktes Schalten erst mit eigener Telefonanbindung (SIP) **nach** dem Piloten.
 - Die App zeigt **keinen** anbieterfremden Code an — der Code hängt am hinterlegten **Telefonanbieter** (FA-20); fehlt die Angabe, kann der Code nicht sicher gewählt werden.
 - Der aktive Modus („sofort", „nach X Sek", „aus") verschwindet **nicht** aus der Anzeige — er bleibt sichtbar.
 
@@ -84,10 +84,10 @@ Dieser Weg steuert **nicht** das bloße An/Aus, sondern **wann** die KI im Overf
 | Wirkung des Ausschaltens / der Öffnungszeit auf die Rufumleitung bei Nichtmelden | [OFFEN] Q1 | open-questions.md Q1 / AP-001 |
 | Eine technische **KI-Störung** (nicht erreichbar trotz „an") wird als **Push in der App** angezeigt; Anzeige **Pflicht** | [ENTSCHIEDEN Sirat 2026-09-22] | Mitschrift |
 | **Klingeldauer/Modus einstellbar:** „Wann soll die KI abnehmen?" mit **nach X Sekunden** (z. B. 5/10/15/20) / **sofort** / **aus**; Wer: Inhaber und Annahme | [ENTSCHIEDEN Sirat 2026-10-06] | Mitschrift |
-| Im Piloten setzt den Modus der **Telefonanbieter per Tastencode** (`*61*…*Sek#`, `*21*…#`, `#21#`); fluvo **zeigt den Code**, übernimmt ihn per „jetzt anrufen", fragt **„Hat es geklappt?"**, **merkt** den Modus und **zeigt ihn sichtbar** — fluvo schaltet die Leitung **nicht** selbst | [ENTSCHIEDEN Sirat 2026-10-06] | Mitschrift |
+| Im Piloten setzt den Modus der **Telefonanbieter per Tastencode** (`*61*…*Sek#`, `*21*…#`, `#21#`); flovu **zeigt den Code**, übernimmt ihn per „jetzt anrufen", fragt **„Hat es geklappt?"**, **merkt** den Modus und **zeigt ihn sichtbar** — flovu schaltet die Leitung **nicht** selbst | [ENTSCHIEDEN Sirat 2026-10-06] | Mitschrift |
 | Der **Standardwert** der Klingeldauer ist eine nur vom **Inhaber** änderbare Grundeinstellung (ADR 0019); Abweichung vom Standard wird sichtbar angezeigt, „zurück zum Standard" angeboten, **kein** automatisches Zurückstellen | [ENTSCHIEDEN Sirat 2026-10-06] | Mitschrift |
 | Der angezeigte Code hängt am **Telefonanbieter des Restaurants** (Onboarding, FA-20) | [ENTSCHIEDEN Sirat 2026-10-06] | Mitschrift |
-| Direktes Schalten des Modus aus fluvo erst mit **eigener Telefonanbindung (SIP)** — **nicht im Piloten** | [ENTSCHIEDEN Sirat 2026-10-06] | Mitschrift |
+| Direktes Schalten des Modus aus flovu erst mit **eigener Telefonanbindung (SIP)** — **nicht im Piloten** | [ENTSCHIEDEN Sirat 2026-10-06] | Mitschrift |
 | Pilot-Termin: Umleitung griff nach **ca. 5 Sekunden** (Plan B, nur mit Handy geprüft; `from_number` bei der Plattform offen → AP-001 Stufe 2) | [OFFEN] Q1 | Testprotokoll AP-001 |
 
 ## Testszenarien
@@ -104,7 +104,7 @@ Dieser Weg steuert **nicht** das bloße An/Aus, sondern **wann** die KI im Overf
 | FA-13-T8 · Automatische Pause bei offline-Gerät | KI „an", Annahme-Gerät nicht erreichbar, Anruf kommt | Server pausiert die KI-Annahme automatisch; KI sagt freundlich ab; kein Schalter; nimmt nach Netz-Rückkehr von selbst wieder an (FA-14) | KI legt unsichtbare Bestellung an; Pause bleibt hängen | Testanruf + automatisch (hängt an AP-001) |
 | FA-13-T9 · Umschalten offline (Grenzfall) | Kein Internet, Schalter umlegen | Verhalten nach FA-14 / Offene Frage; kein stiller Falschzustand | Zustand gilt fälschlich als geändert | manuell (AP-001/AP-002) |
 | FA-13-T10 · Zwei-Restaurant-Fall | Restaurant A schaltet KI aus; Restaurant B `+49 30 23125 403` bleibt an | Nur A ist aus; bei B geht die KI weiter im Overflow ran | A's Schalter wirkt auf B | automatisch |
-| FA-13-T11 · Klingeldauer „nach X Sekunden" wählen | Inhaber/Annahme wählt „nach 15 Sekunden" | App zeigt den anbieterrichtigen Code (z. B. `*61*<Ziel>*15#`), „jetzt anrufen" übernimmt ihn, fragt „Hat es geklappt?"; nach Bestätigung Modus „nach 15 s" gemerkt, sichtbar, als Ereignis dokumentiert | fluvo schaltet selbst; Modus gilt ohne „Hat es geklappt?"; Anzeige fehlt | manuell am Gerät + automatisch |
+| FA-13-T11 · Klingeldauer „nach X Sekunden" wählen | Inhaber/Annahme wählt „nach 15 Sekunden" | App zeigt den anbieterrichtigen Code (z. B. `*61*<Ziel>*15#`), „jetzt anrufen" übernimmt ihn, fragt „Hat es geklappt?"; nach Bestätigung Modus „nach 15 s" gemerkt, sichtbar, als Ereignis dokumentiert | flovu schaltet selbst; Modus gilt ohne „Hat es geklappt?"; Anzeige fehlt | manuell am Gerät + automatisch |
 | FA-13-T12 · Modus „sofort / KI nimmt alles" | Bediener wählt „sofort" | App zeigt Sofort-Umleitungs-Code (z. B. `*21*<Ziel>#`); nach Bestätigung läuft Modus „sofort", **dauerhaft sichtbar** | Anzeige verschwindet; Code eines fremden Anbieters | manuell + automatisch |
 | FA-13-T13 · Modus „aus" (nur Personal) | Bediener wählt „aus" | App zeigt Abschalt-Code (z. B. `#21#`/`#61#`); nach Bestätigung nimmt nur das Personal an, Telefon klingelt durch | KI nimmt trotz „aus" weiter ab; keine Code-Anzeige | manuell + Testanruf (hängt an AP-001) |
 | FA-13-T14 · Code hängt am Anbieter | Restaurant A „Festnetz-X", Restaurant B „Mobilfunk-Y"; beide wählen denselben Modus | Jede App zeigt den **anbieterrichtigen** Code (Festnetz `*61*…` vs. Mobilfunk `**61*…`); fehlt die Anbieter-Angabe, kein sicherer Code | Für beide denselben (falschen) Code anzeigen | automatisch |

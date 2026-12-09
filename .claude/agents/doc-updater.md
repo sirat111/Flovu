@@ -1,6 +1,6 @@
 ---
 name: doc-updater
-description: Hält die fluvo-Dokumentation aktuell. Einsetzen nach jeder abgeschlossenen Aufgabe, nach jeder Entscheidung und wenn eine offene Frage beantwortet wurde.
+description: Hält die flovu-Dokumentation aktuell. Einsetzen nach jeder abgeschlossenen Aufgabe, nach jeder Entscheidung und wenn eine offene Frage beantwortet wurde.
 color: pink
 model: claude-opus-4-8
 tools: Read, Glob, Grep, Write, Edit

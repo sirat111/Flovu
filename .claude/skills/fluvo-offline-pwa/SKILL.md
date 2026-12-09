@@ -1,6 +1,6 @@
 ---
 name: fluvo-offline-pwa
-description: Offline-First für die fluvo-Staff-PWA (Annahme, Küche, Fahrer) — Service Worker, IndexedDB, Aktions-Warteschlange mit Idempotenz-Schlüsseln, Konfliktregel, WebSocket-Abgleich. Laden bei jeder Arbeit in apps/web-staff. Im Piloten gilt ADR 0013 (Internetausfall → Papier); Beträge nur vom Server.
+description: Offline-First für die flovu-Staff-PWA (Annahme, Küche, Fahrer) — Service Worker, IndexedDB, Aktions-Warteschlange mit Idempotenz-Schlüsseln, Konfliktregel, WebSocket-Abgleich. Laden bei jeder Arbeit in apps/web-staff. Im Piloten gilt ADR 0013 (Internetausfall → Papier); Beträge nur vom Server.
 ---
 
 # Offline-First
@@ -80,7 +80,7 @@ Die Annahme legt **keine** Bestellung offline an und rechnet **keinen** Betrag s
 
 ### Verbindungszustand (AP-070 E-b1, [ADR 0045](../../../docs/decisions/0045-verbindungs-und-stoerungserkennung-tablet-app.md))
 
-- **Vier Zustände** als reiner Reducer in `apps/web-staff/src/connectivity/connectivity.ts`: `online` · `checking` (eine Anfrage scheiterte, Prüfung fällig/läuft) · `offline` · `degraded` (fluvo antwortet gestört). `isOffline()` ist für `offline` **und** `degraded` wahr — für die Annahme ist „gestört“ wie offline (Sirat 2026-10-29), nur mit eigenem Text.
+- **Vier Zustände** als reiner Reducer in `apps/web-staff/src/connectivity/connectivity.ts`: `online` · `checking` (eine Anfrage scheiterte, Prüfung fällig/läuft) · `offline` · `degraded` (flovu antwortet gestört). `isOffline()` ist für `offline` **und** `degraded` wahr — für die Annahme ist „gestört“ wie offline (Sirat 2026-10-29), nur mit eigenem Text.
 - **Transport-Signal** (`transport-signal.ts`): Jede Anfrage aus `api/http.ts` meldet `answered` (< 500), `server_error` (5xx) oder `unreachable` (Netzfehler, eigenes Zeitlimit). Ein Abbruch durch den Aufrufer wird nicht gemeldet. Die Meldung trägt nichts aus der Anfrage.
 - **Zurück nach `online` nur über eine gelungene Prüfung** `GET /api/health` mit `200` **und** `{ ok: true }` (`api/health.ts`). Eine beliebige HTTP-Antwort, ein 429 oder eine Anmeldeseite im WLAN zählt nicht. `navigator.onLine === false` darf sofort `offline` setzen, `true` löst nur eine Prüfung aus.
 - **Geprüft wird nur, solange offline/gestört** (Takt `CONNECTIVITY_RETRY_MS` = 10 s, `online`, Fokus, Rückkehr in den Tab, eine HTTP-Antwort), nie regelmäßig im Online-Betrieb. Während `checking` bleibt eine schon fertige Summe stehen (bewusst).

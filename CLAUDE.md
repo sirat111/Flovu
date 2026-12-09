@@ -1,6 +1,6 @@
-# fluvo — Arbeitsanweisung für Agenten
+# flovu — Arbeitsanweisung für Agenten
 
-fluvo ist eine KI-gestützte Bestell- und Betriebsplattform (Cloud-SaaS) für kleine Liefer-Restaurants im DACH-Raum: KI nimmt Telefonbestellungen an, ein Kern führt jede Bestellung durch Anruf → Küche → Fahrer → Abrechnung.
+flovu ist eine KI-gestützte Bestell- und Betriebsplattform (Cloud-SaaS) für kleine Liefer-Restaurants im DACH-Raum: KI nimmt Telefonbestellungen an, ein Kern führt jede Bestellung durch Anruf → Küche → Fahrer → Abrechnung.
 
 **Quelle der Wahrheit:** [docs/briefing.md](docs/briefing.md). Vor jeder nicht-trivialen Aufgabe die betroffenen Abschnitte lesen. Bei Widerspruch zwischen dieser Datei und dem Briefing gilt das Briefing.
 
@@ -9,7 +9,7 @@ fluvo ist eine KI-gestützte Bestell- und Betriebsplattform (Cloud-SaaS) für kl
 - **Jarvis** (`.claude/agents/jarvis.md`) ist der Generalagent und Sirats einziger Ansprechpartner. Die Hauptsitzung läuft als Jarvis (`settings.json` → `"agent": "jarvis"`). Er nimmt Arbeitspakete entgegen oder plant sie ([docs/arbeitspakete/](docs/arbeitspakete/README.md)), wählt Agenten und Skills aus, prüft und berichtet. Fachagenten reden nicht direkt mit Sirat, sie liefern an Jarvis.
 - **Business Brain** (`C:\Users\sirat\Business_Brain\Business_Brain`) ist Sirats Geschäftswissen: Idee, Annahmen mit Status, Preise, Wettbewerb, Recht. Einstieg über `index.md`. Von hier aus **nur lesen** — ein Hook blockiert Schreibzugriffe. Nichts daraus nach außen geben (Websuche, Artifacts, externe Dienste, Commit-Nachrichten).
 
-- **GitHub:** https://github.com/sirat111/Fluvo.git (`origin`, Hauptzweig `main`) ist das zentrale Repo für allen Code, die Doku und dieses Operating System. Commit und Push nur auf Sirats Ansage — siehe `.claude/rules/git.md`.
+- **GitHub:** https://github.com/sirat111/Flovu.git (`origin`, Hauptzweig `main`) ist das zentrale Repo für allen Code, die Doku und dieses Operating System. Commit und Push nur auf Sirats Ansage — siehe `.claude/rules/git.md`.
 
 ## Arbeitsmodus
 
@@ -56,7 +56,7 @@ Maßgeblich sind [ADR 0014](docs/decisions/0014-vorgehen-durchstich-spur.md) und
 | Ort | Inhalt |
 |---|---|
 | `.claude/agents/` | Agenten (Planer, Reviewer, Wächter) |
-| `.claude/skills/` | fluvo-Fachwissen, wird bei Bedarf geladen |
+| `.claude/skills/` | flovu-Fachwissen, wird bei Bedarf geladen |
 | `.claude/hooks/` | Automatische Prüfungen (Node-Skripte) |
 | `.claude/rules/` | Code-Standards — vor dem Schreiben von Code lesen |
 | `.claude/commands/` | Befehle wie `/plan`, `/handoff` |
@@ -65,7 +65,7 @@ Maßgeblich sind [ADR 0014](docs/decisions/0014-vorgehen-durchstich-spur.md) und
 | `docs/open-questions.md` | Was noch nicht entschieden ist |
 | `docs/arbeitspakete/` | Arbeitspakete (Übersicht in `README.md`, Vorlage `_vorlage.md`) |
 | `docs/konzept/` | Konzept-Artefakte K1–K11 (Landkarte in `README.md`) |
-| `docs/decisions/` | ADRs, eine Datei je Entscheidung |
+| `docs/decisions/` | ADRs, eine Datei je Entscheidung; ältere nennen das Produkt noch „fluvo“ (ADR 0063) |
 | `docs/handoffs/` | Die letzten drei Übergabe-Notizen |
 | `docs/code-uebersicht.md` | Der Code in Alltagssprache für Sirat (pflegt `code-erklaerer`) |
 | `docs/entwicklung.md` | Starten, testen, prüfen: `pnpm check`, `pnpm demo`, Datenbank per Docker |

@@ -1,6 +1,6 @@
 ---
 name: compliance-guard
-description: Prüft Änderungen gegen die Compliance-Bauvorgaben von fluvo (DSGVO, §201 StGB, AI Act Art. 50, GoBD, KassenSichV/TSE, LMIV, WCAG). Einsetzen bei Voice, Logging, Personendaten, Kasse/TSE, Löschung, Website-Checkout.
+description: Prüft Änderungen gegen die Compliance-Bauvorgaben von flovu (DSGVO, §201 StGB, AI Act Art. 50, GoBD, KassenSichV/TSE, LMIV, WCAG). Einsetzen bei Voice, Logging, Personendaten, Kasse/TSE, Löschung, Website-Checkout.
 color: red
 model: claude-opus-4-8
 tools: Read, Glob, Grep

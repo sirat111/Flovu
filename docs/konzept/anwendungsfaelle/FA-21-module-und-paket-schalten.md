@@ -9,7 +9,7 @@
 | **Akteur** | Betreiber |
 | **Auslöser** | Ein Restaurant bucht ein Modul dazu bzw. ab, wechselt das Minutenpaket, oder soll gesperrt/entsperrt werden. |
 | **Vorbedingungen** | Das Restaurant ist angelegt (FA-20). Der Betreiber ist angemeldet. Die vertragliche Grundlage für die Änderung liegt vor. |
-| **Nachbedingungen** | Die gebuchten Module bzw. das Minutenpaket entsprechen **ab sofort** der neuen Konfiguration (Dazu- und Abbuchen gleich; Abrechnung tagesgenau). Bei einer Sperre nimmt das Restaurant **keine neuen** Bestellungen an (die KI sagt ab, die Handannahme ist gesperrt), **laufende** Bestellungen werden zu Ende geführt; der Inhaber sieht „gesperrt, bitte fluvo kontaktieren". Bei Entsperrung nimmt es wieder an. Jede Änderung ist dokumentiert. |
+| **Nachbedingungen** | Die gebuchten Module bzw. das Minutenpaket entsprechen **ab sofort** der neuen Konfiguration (Dazu- und Abbuchen gleich; Abrechnung tagesgenau). Bei einer Sperre nimmt das Restaurant **keine neuen** Bestellungen an (die KI sagt ab, die Handannahme ist gesperrt), **laufende** Bestellungen werden zu Ende geführt; der Inhaber sieht „gesperrt, bitte flovu kontaktieren". Bei Entsperrung nimmt es wieder an. Jede Änderung ist dokumentiert. |
 
 ## Ist-Ablauf heute
 
@@ -25,7 +25,7 @@ Es gibt heute keinen Ablauf: Der Pilot ist das erste Restaurant, und es wurde no
 
 ## Ausnahmeabläufe
 
-- **2a. Restaurant sperren** (zweigt von Schritt 2 ab): Der Betreiber sperrt das Restaurant — Gründe: **Zahlungsrückstand** oder **Vertragsende**. Das gesperrte Restaurant nimmt **keine neuen** Bestellungen an: Die KI **sagt ab**, die **Handannahme ist gesperrt**. Bereits **laufende** Bestellungen werden **zu Ende geführt** (Küche, unterwegs, Abrechnung). Der Inhaber sieht den Hinweis **„gesperrt, bitte fluvo kontaktieren"**. Endet in: Restaurant gesperrt, keine neuen Bestellungen, laufende abgeschlossen, dokumentiert.
+- **2a. Restaurant sperren** (zweigt von Schritt 2 ab): Der Betreiber sperrt das Restaurant — Gründe: **Zahlungsrückstand** oder **Vertragsende**. Das gesperrte Restaurant nimmt **keine neuen** Bestellungen an: Die KI **sagt ab**, die **Handannahme ist gesperrt**. Bereits **laufende** Bestellungen werden **zu Ende geführt** (Küche, unterwegs, Abrechnung). Der Inhaber sieht den Hinweis **„gesperrt, bitte flovu kontaktieren"**. Endet in: Restaurant gesperrt, keine neuen Bestellungen, laufende abgeschlossen, dokumentiert.
 - **2b. Restaurant entsperren** (zweigt von Schritt 2 ab): Der Betreiber hebt eine Sperre auf; das Restaurant kann wieder Bestellungen annehmen. Endet in: Restaurant entsperrt, dokumentiert.
 - **3a. Abbuchen eines Moduls mit offenen Vorgängen** (zweigt von Schritt 3 ab): Ein Modul wird abgebucht (wirkt sofort), zu dem es noch laufende Vorgänge gibt (z. B. Fahrermanager mit offener Schicht). Die **offenen Vorgänge werden — analog zur Sperre — zu Ende geführt**; das Modul ist **ab dann nur für Neues** weg. Endet in: laufende Vorgänge abgeschlossen, Modul für Neues nicht mehr verfügbar, dokumentiert.
 - **4a. Minutenkontingent verbraucht** (tritt im Betrieb ein): Ist das gebuchte Minutenpaket aufgebraucht, wird die KI **nie abgeschaltet** ([FEST 21]); die weiteren Minuten laufen als Overage weiter. Endet in: KI bleibt erreichbar, Mehrverbrauch wird erfasst.
@@ -50,7 +50,7 @@ Es gibt heute keinen Ablauf: Der Pilot ist das erste Restaurant, und es wurde no
 | Restaurant sperren/entsperren ist Betreiber-Sache; vom Restaurant **nicht** schaltbar (anders als KI aus FA-13 und Annahmestopp FA-23) | [ENTSCHIEDEN Sirat 2026-09-18] | Mitschrift |
 | Eine Modul-/Paketänderung wirkt **sofort** (Dazu- und Abbuchen gleich); Abrechnung **tagesgenau** | [ENTSCHIEDEN Sirat 2026-09-22] | Mitschrift |
 | Sperre = **keine neuen** Bestellungen (KI sagt ab, Handannahme gesperrt); **laufende** Bestellungen werden zu Ende geführt; Gründe: Zahlungsrückstand, Vertragsende | [ENTSCHIEDEN Sirat 2026-09-22] | Mitschrift |
-| Bei einer Sperre sieht der **Inhaber** den Hinweis „gesperrt, bitte fluvo kontaktieren" | [ENTSCHIEDEN Sirat 2026-09-22] | Mitschrift |
+| Bei einer Sperre sieht der **Inhaber** den Hinweis „gesperrt, bitte flovu kontaktieren" | [ENTSCHIEDEN Sirat 2026-09-22] | Mitschrift |
 | Beim **Abbuchen eines Moduls** mit offenen Vorgängen werden diese **zu Ende geführt** (wie bei der Sperre); das Modul ist ab dann nur für Neues weg | [ENTSCHIEDEN Sirat 2026-09-22] | Mitschrift |
 
 ## Testszenarien
@@ -63,7 +63,7 @@ Es gibt heute keinen Ablauf: Der Pilot ist das erste Restaurant, und es wurde no
 | FA-21-T4 · Minutenkontingent verbraucht (Grenzfall) | Minutenpaket auf 0, weiterer Anruf | KI bleibt erreichbar, Mehrverbrauch als Overage erfasst | KI wird abgeschaltet | automatisch + Testanruf |
 | FA-21-T5 · Restaurant sperren (Zahlungsrückstand) | Restaurant wird gesperrt, neuer Anruf, neue Handannahme | KI sagt ab, Handannahme gesperrt, keine neue Bestellung, Sperre dokumentiert | Neue Bestellung trotz Sperre | manuell + automatisch + Testanruf |
 | FA-21-T6 · Sperre mit laufender Bestellung (Grenzfall) | Bestellung ist „in Küche"/„unterwegs", während gesperrt wird | Laufende Bestellung wird **zu Ende geführt**; nur **neue** werden abgewiesen | Laufende Bestellung abbrechen | automatisch |
-| FA-21-T7 · Inhaber sieht Sperr-Hinweis | Restaurant gesperrt, Inhaber öffnet sein Profil | Inhaber sieht „gesperrt, bitte fluvo kontaktieren" | Inhaber sieht Betreiber-Interna oder kann selbst entsperren | manuell + automatisch |
+| FA-21-T7 · Inhaber sieht Sperr-Hinweis | Restaurant gesperrt, Inhaber öffnet sein Profil | Inhaber sieht „gesperrt, bitte flovu kontaktieren" | Inhaber sieht Betreiber-Interna oder kann selbst entsperren | manuell + automatisch |
 | FA-21-T8 · Restaurant entsperren | Gesperrtes Restaurant wird entsperrt | Bestellungen wieder möglich, dokumentiert | — | manuell + automatisch |
 | FA-21-T9 · Inhaber versucht Modul zu schalten | Als Inhaber angemeldet, Modul-/Paketbereich aufrufen | Zugriff verweigert, kein Flag umgelegt | Inhaber legt Flag um | automatisch |
 | FA-21-T10 · Zwei-Restaurant-Fall | Modul bei A „Musterpizza" umgelegt, B „Testdöner" (Rufnummer `+49 30 23125 402`) unverändert prüfen | Nur A geändert; B trägt weiterhin seine eigene Konfiguration | Übergriff auf fremden Tenant | automatisch |
