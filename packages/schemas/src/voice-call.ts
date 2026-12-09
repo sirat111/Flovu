@@ -93,6 +93,21 @@ export const VoiceCallRecordResultSchema = z.union([
 ]);
 export type VoiceCallRecordResult = z.infer<typeof VoiceCallRecordResultSchema>;
 
+// Ergebnis beim Festhalten eines Anruf-Endes, das zugleich die Angebote des Gespraechs verwirft (ADR 0070, Loeschweg):
+// `discarded` zaehlt die verworfenen Angebote. `busy`: Das Gespraech war gerade gesperrt, nichts geaendert; der
+// Anbieter soll das Ende erneut schicken.
+export const VoiceCallEndResultSchema = z.union([
+  z
+    .object({
+      ok: z.literal(true),
+      status: z.enum(['recorded', 'duplicate']),
+      discarded: z.number().int().nonnegative(),
+    })
+    .strict(),
+  z.object({ ok: z.literal(false), error: z.enum(['foreign_call', 'busy']) }).strict(),
+]);
+export type VoiceCallEndResult = z.infer<typeof VoiceCallEndResultSchema>;
+
 // Zuordnung eines Agenten beim Anbieter zu einem Restaurant. `agent_taken`: Die Agent-ID ist schon vergeben, bei
 // diesem oder einem anderen Restaurant, auch widerrufen. `agent_exists`: Das Restaurant hat schon einen aktiven Agenten
 // dieser Rolle. `invalid_agent_id`: keine Kennung, die ein Anbieter vergibt.

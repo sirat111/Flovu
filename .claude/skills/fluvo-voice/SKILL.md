@@ -1,6 +1,6 @@
 ---
 name: fluvo-voice
-description: Anrufmanager KI — VoiceProvider-Adapter (Retell), Retell-Vorlage als Code mit Prüfliste, Abgleich mit Retell (Sperre, Takt, Veröffentlichen), Karte per Funktion und Namen als Hörhilfe, Function Calls, erzwungene KI-Ansage, Eskalation, Idempotenz je Anruf, Metering, Latenz- und Kostenbudget. Laden bei jeder Arbeit in packages/modules/voice.
+description: Anrufmanager KI — VoiceProvider-Adapter (Retell), Retell-Vorlage als Code mit Prüfliste, Abgleich mit Retell (Sperre, Takt, Veröffentlichen), Karte per Funktion und Namen als Hörhilfe, Function Calls, erzwungene KI-Ansage, Eskalation, Idempotenz je Angebot (quote:<id>), Metering, Latenz- und Kostenbudget. Laden bei jeder Arbeit in packages/modules/voice.
 ---
 
 # Anrufmanager KI
@@ -65,18 +65,19 @@ Stand je Agent in `voice_agent_syncs`. Code: `sync-state.ts` (Sperre, Buchungen,
 | Function | Kern-Abfrage | Zweck |
 |---|---|---|
 | `check_menu_item` | `checkMenuItem` | Artikel, Verfügbarkeit, Größe, Wahlgruppen, Preis |
-| `quote_order` | `checkOrderQuote` | Summe der ganzen Bestellung (eine Rechnung, ADR 0040) |
+| `quote_order` | `saveOrderQuote` | legt das Angebot ab (ADR 0070) und liefert Nummer, Summe und Zusammenfassung zum Vorlesen; das Gesprächsende verwirft die Angebote des Anrufs |
 | `validate_address` | `checkDeliveryAddress` | Straße/Ort auflösen, Liefergebiet mit Gebühr, Mindestbestellwert, Lieferzeit |
 | `get_opening_state` | `checkOpeningState` | offen bis wann, sonst nächste Öffnung |
 | `get_customer_by_phone` | `findKnownCustomer` | gemerkte Adresse zur Rufnummer des Anrufers; nicht in Vorlage v1 |
-| `create_order` | `createOrder` | erst V4: nur nach ausdrücklicher Bestätigung, Idempotenz-Schlüssel = Anruf-ID |
+| `create_order` | `createOrderFromQuote` → `createOrder` | erst V4: nur nach ausdrücklicher Bestätigung, aus dem Angebot (ADR 0070): Schlüssel `quote:<id>`, erwartete Summe = Summe des Angebots |
 | `escalate_to_human` | — | erst V5; Ziel und Verhalten bei Nichtabnehmen: [OFFEN] |
 
-**Ort:** Die Prüf-Abfragen liegen im Kern unter kanalneutralen Namen (Spalte 2) und lesen nur; Argumente und Ergebnisse stehen in `packages/schemas/src/order-checks.ts`. Sätze und Handler liegen im Modul: `handle-check-call.ts`, `speech/*`, `check-port.ts`. WhatsApp (ADR 0024) nutzt dieselben Kern-Abfragen und baut eigene Texte.
+**Ort:** Die Prüf-Abfragen liegen im Kern unter kanalneutralen Namen (Spalte 2) und lesen nur, außer `quote_order`: Es legt die Zeile des Anrufs in `voice_calls` an, legt das Angebot ab und macht ältere Angebote des Gesprächs ungültig. Argumente und Ergebnisse stehen in `packages/schemas/src/order-checks.ts`. Sätze und Handler liegen im Modul: `handle-check-call.ts`, `speech/*`, `check-port.ts`. WhatsApp (ADR 0024) nutzt dieselben Kern-Abfragen und baut eigene Texte.
 
 **Antwortform:**
 - `say` ist immer ein Satz an den Anrufer und darf leer sein.
-- Anweisungen an die KI stehen nur im geschlossenen `next_step`: `proceed`, `ask_size`, `ask_choice`, `ask_which_item`, `ask_postal_code`, `ask_district`, `offer_alternative`, `inform_closed`, `hand_to_human`, `retry_call` (eigenen Aufruf berichtigen).
+- Anweisungen an die KI stehen nur im geschlossenen `next_step`: `proceed`, `ask_size`, `ask_choice`, `ask_which_item`, `ask_postal_code`, `ask_district`, `ask_name`, `ask_street`, `offer_alternative`, `inform_closed`, `hand_to_human`, `retry_call` (eigenen Aufruf berichtigen). Genau dann, wenn ein Ergebnis von `quote_order` an einen Menschen übergibt, steht `next_step` auch oben in der Antwort.
+- `quote_order` ohne neues Angebot: `name_missing` (`ask_name`), `street_missing` (`ask_street`), `quote_limit_reached` und `day_closed` (beide `hand_to_human`), sonst die Ablehnungen der Rechnung.
 - Gleicher Sachverhalt ergibt in allen Funktionen denselben `next_step`.
 - Die Antwort wird vor der Rückgabe gegen das Schema geprüft.
 
@@ -106,11 +107,13 @@ Argumente sind LLM-Ausgabe, also Benutzereingabe: strikt mit Zod geprüft, ohne 
 
 **Keine Signatur-Sperre je IP:** Retell sendet für alle Kunden von denselben Adressen. Eine Sperre ließe jeden fremden Retell-Kunden Retell bei uns aussperren.
 
-**Ereignisse:** idempotent über (`call_id`, `event`) in `voice_calls`, ohne Rufnummer und ohne Transkript. Ein Doppel bekommt 2xx, ein unerwarteter Fehler 5xx, damit Retell wiederholt. Dauer und Ergebnis (`ordered` / `escalated` / `no_order`) stehen dort für das spätere Metering.
+**Ereignisse:** idempotent über (`call_id`, `event`) in `voice_calls`, ohne Rufnummer und ohne Transkript. Ein Doppel bekommt 2xx, ein unerwarteter Fehler 5xx, damit Retell wiederholt: Ohne 2xx binnen 10 s schickt Retell ein Ereignis bis zu dreimal erneut (`retell-ai/doku/features/webhook-overview.md`). Ein Ende auf belegtem Gespräch antwortet deshalb mit eigener kurzer Sperrfrist (3 s) 503 `busy`. Dauer und Ergebnis (`ordered` / `escalated` / `no_order`) stehen dort für das spätere Metering.
 
-**Funktionsaufrufe:** Nach gültiger Signatur immer 200, notfalls `hand_to_human` (unbekannter Agent, Drossel, Fehler, unlesbarer oder zu großer Body). Die Frist läuft ab Eingang. Die Rufnummer kommt nur aus `callerPhoneOf`: erst `from_number`, dann `user_number` im signierten Body, sonst `null`.
+**Funktionsaufrufe:** Nach gültiger Signatur immer 200, notfalls `hand_to_human` (unbekannter Agent, Drossel, Fehler, unlesbarer oder zu großer Body). Retell wiederholt Funktionsaufrufe nicht (`max_retry` 0); ein belegtes Gespräch bei `quote_order` endet deshalb in der Übergabe, nicht in 503. Die Frist läuft ab Eingang. Die Rufnummer kommt nur aus `callerPhoneOf`: erst `from_number`, dann `user_number` im signierten Body, sonst `null`.
 
-**Meldeweg:** Signatur abgelehnt, fremde Quelle, unbekannter Agent, unbrauchbares Ereignis, Prüfung gescheitert, Fristablauf — jeweils einmal je Fenster.
+**Angebote (ADR 0070):** Gesprächskennung ist `voice_calls.id`, vom Server erzeugt, nie die Anruf-ID von Retell und nie ein Argument der KI. Höchstens 10 gespeicherte Angebote je Gespräch. Sperrfrist beim Ablegen 350 ms je Wartestelle (fünf Stellen, zusammen unter der Frist von 2 s), beim Gesprächsende 3 s.
+
+**Meldeweg:** Signatur abgelehnt, fremde Quelle, unbekannter Agent, unbrauchbares Ereignis, Fristablauf — jeweils einmal je Fenster. Belegtes Gesprächsende (`server.voice_call_busy`) und Prüfung gescheitert mit `call_ended` oder `foreign_call` (`server.voice_check_failed`) einmal je Fenster und Restaurant; die Logzeile zur Meldung nennt die Zahl der unterdrückten (`suppressed`). Jede andere gescheiterte Prüfung, auch `conversation_busy`, geht einzeln hinaus.
 
 **Betrieb:** Agent zuordnen mit `pnpm voice:register-agent`. Lösen mit `pnpm voice:revoke-agent` (endgültig; ein fremder Agent ergibt `not_found`, ohne etwas zu verraten). Wechselt Retell seine Absender-Adressen, ist die KI aus, bis die Liste gepflegt ist.
 

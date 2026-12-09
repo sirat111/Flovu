@@ -11,6 +11,7 @@ export {
   appendOrderEvent,
   type AppendOrderEventResult,
   canonicalOrderId,
+  isLockTimeout,
   pgError,
 } from './append-order-event.js';
 // Tenant-agnostische Lookups (Token → Tenant), vor `withTenant`.

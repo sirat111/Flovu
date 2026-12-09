@@ -11,7 +11,7 @@ import {
   seedUser,
   sha256Hex,
 } from '@fluvo/db/testing';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import type { buildApp } from '../src/app.js';
 import { COOKIE_NAME } from '../src/plugins/auth.js';
 
@@ -88,4 +88,24 @@ export function clockAt(at: Date) {
     newId: (): string => randomUUID(),
     randomBytes: (size: number): Buffer => randomBytes(size),
   };
+}
+
+// Signatur einer Anfrage von Retell, nach der Retell-Doku mit `node:crypto` gerechnet, nicht mit dem Code unter
+// Vorfuehrung: HMAC-SHA256 ueber den rohen Body und den Zeitstempel.
+export function retellSignature(raw: string, key: string, timestampMs: number): string {
+  const digest = createHmac('sha256', key)
+    .update(Buffer.from(raw, 'utf8'))
+    .update(Buffer.from(String(timestampMs), 'utf8'))
+    .digest('hex');
+  return `v=${timestampMs},d=${digest}`;
+}
+
+// Ein selbst signierter Aufruf an einen Eingang von Retell.
+export function postRetellSigned(app: App, url: string, raw: string, signed: string) {
+  return app.inject({
+    method: 'POST',
+    url,
+    headers: { 'content-type': 'application/json', 'x-retell-signature': signed },
+    payload: raw,
+  });
 }

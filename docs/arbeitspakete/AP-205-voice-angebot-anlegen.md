@@ -1,11 +1,11 @@
 # AP-205 · Anrufmanager KI V4: Zusammenfassung, Ja, Bestellung
 
 - **Status:** in Arbeit
-- **Angelegt:** 2026-12-08 · **Zuletzt geändert:** 2026-12-08
+- **Angelegt:** 2026-12-08 · **Zuletzt geändert:** 2026-12-09
 - **Herkunft:** Scheibe V4 aus Epic AP-192; Sirat 2026-12-08: „weiter gehts mit der nächsten Scheibe“, Plan freigegeben: „Ja, alle sieben“
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-08 für V4.1–V4.4 und V4.6; V4.5 berührt Retell und kostet, nur mit eigenem Ja
-- **Phase:** Sichern (V4.2); V4.3 wartet auf AP-207
+- **Phase:** Sichern (V4.3 vorgeführt; als Nächstes V4.4)
 - **Rang:** 2.9956 — Notwendigkeit: erster Stand für den Piloten (Web-Call-Bestellung mit „· KI“ und Bon) hängt an V3b und V4
 - **Epic:** [AP-192](AP-192-anrufmanager-ki.md)
 - **In Arbeit seit:** 2026-12-08 · **Fertig am:** —
@@ -72,12 +72,25 @@ Je Teilscheibe; hier der Stand der laufenden.
 - [x] 2 · Testen zuerst — V4.2: 187 Fälle in Schema, DB, Kern und Server; 166 rot (Tabelle, Schemas, Befehle, Option fehlen), 20 übersprungen wegen `beforeAll`, 1 grüne Gegenprobe
 - [x] 3 · Bauen — V4.2 grün, `pnpm check:throwaway` grün; Rechnung vor dem Schreiben als `priceOrderDraft` gemeinsam für `createOrder` und `saveOrderQuote`
 - [ ] 4 · Prüfen — erste Runde: fünf Prüfer; Blocker: Entwurf konnte „quittiert“ mitbringen; Sollte: Gleichzeitigkeit je Gespräch, Präfix `quote:` frei, Takt still ohne Restaurants, Migration (`;;`, Höchstfrist, kein Zurücksetzen); zurück nach 2; 34 neue Fälle, 27 rot aus fachlichem Grund; nachgebaut (Sperre je Gespräch, `acknowledged` raus, Präfix `quote:` gesperrt, Migration ergänzt), `pnpm check:throwaway` grün; zweite Prüfrunde (vier Prüfer): Blocker Groß-/Kleinschreibung der Angebotsnummer ergibt zweite Bestellung; Sollte: Log-Schwärzung lückenhaft, Löschen am Gesprächsende ohne Sperre, fehlerhafter Entwurf lässt altes Angebot gültig, Uhr rückwärts; zurück nach 2; 25 Fälle rot, Anforderung geändert: auch `invalid_input` löst ältere Angebote ab; nachgebaut (Kleinschreibung, pino-Schwärzung statt eigener Rekursion, Sperre beim Verwerfen, `greatest`), `pnpm check:throwaway` grün; dritte Prüfrunde (Code, Sicherheit): keine Blocker; Sollte: `draft` ab Ebene 6 ungeschwärzt im Log → Platzhalter ab Ebene 6; nachgebaut als redact-Pfad `*.*.*.*.*.*`; Prüfung: 2 Blocker (Logger wirft bei Buffer/URL/Response, Zyklen blähen auf), dazu vorbestehende Lücken (Feldnamen nur bis Ebene 2, `err.message` als Meldungstext, Fehler unter anderem Schlüssel) → Sirat 2026-12-08 „Eigenes Paket“: Logger zurück auf `main` plus `draft`/`*.draft`, Härtung in [AP-207](AP-207-log-haertung.md) vor V4.3
-- [ ] 5 · Verifizieren — V4.2: `pnpm check:throwaway` grün (Exit 0; 14 683 Unit-, 5 952 DB-Tests), `pnpm demo:voice-order:throwaway` grün (Schritte a–k), Logger = `main` plus `draft`; Doku Weg a nachgezogen (ADR 0066 §8, Datenwörterbuch, ADR 0060, Skill fluvo-compliance, ADR 0070)
-- [ ] 6 · Vorführen und Sichern — V4.2: Sirat hat die Vorführung bestätigt am 2026-12-09 (Schritte f–k); Doku Weg a und Code-Übersicht nachgezogen
+- [ ] 5 · Verifizieren — AP-207 + V4.3 (2026-12-09): `pnpm check:throwaway` Exit 0 (15 686 Unit-, 6 018 DB-Tests), `security-reviewer` ohne Blocker, `pnpm audit --prod` 3 vorbestehende Funde (glob, minimatch; keine neue Abhängigkeit), vier Telefon-Vorführungen grün; V4.2: `pnpm check:throwaway` grün (Exit 0; 14 683 Unit-, 5 952 DB-Tests), `pnpm demo:voice-order:throwaway` grün (Schritte a–k), Logger = `main` plus `draft`; Doku Weg a nachgezogen (ADR 0066 §8, Datenwörterbuch, ADR 0060, Skill fluvo-compliance, ADR 0070)
+- [ ] 6 · Vorführen und Sichern — V4.2: Sirat hat die Vorführung bestätigt am 2026-12-09 (Schritte f–k); Doku Weg a und Code-Übersicht nachgezogen; V4.3: Sirat hat die Vorführung bestätigt am 2026-12-09 (Schritte l–s, Abweichung E3 „10 gespeicherte Angebote“ und E6 „350 ms“ inbegriffen); Code-Übersicht nachgezogen
 
 V4.1 durchlief alle sechs Phasen: 54 Tests zuerst rot, drei Prüfer ohne Blocker, `pnpm check:throwaway` zweimal grün, Vorführung von Sirat bestätigt am 2026-12-08.
 
 **Mitnehmen in V4.3/V4.4** (Prüfung V4.2): Gesprächskennung erzeugt der Server, nie aus Argumenten der KI oder der Retell-Call-ID; Sperr-Zeitüberschreitung (55P03) beim Ablegen und Anlegen als 503, nicht 500; „höchstens eine Bestellung je Anruf“ unter derselben Gesprächssperre prüfen (Kern-Unterstützung nötig, `lockConversation` ist heute privat); Obergrenze bzw. Rate-Limit für Angebote je Gespräch; Präfix `quote:` auch an künftigen Routen (Website, WhatsApp) sperren oder im Kern reservieren.
+
+**Plan V4.3** (`planner` 2026-12-09; Sirat: „du hast meine Codeansage und Freigabe“, 2026-12-09, Empfehlungen E1–E8 übernommen):
+1. Kern: `supersedeConversationQuotes` als eigener Befehl, Obergrenze je Gespräch (`quote_limit_reached`), `promised_minutes` aus derselben Regel wie die Vorschau
+2. Schemas und Modul: `quote_order` nimmt Name und Adresse (ohne Rufnummer, Beträge, Kennungen), antwortet mit Angebotsnummer und Satz `summary` (Posten → Name bzw. Straße → Summe → Zeit); `ask_name`, `ask_street`; `summary` auf die Schwärz-Liste
+3. Route: Gesprächskennung = `voice_calls.id` (Server, Zeile bei Bedarf angelegt und gesperrt), Rufnummer nur vom Server, Ablehnung mit feiner Antwort, belegte Sperre → Übergabe
+4. `call_ended` verwirft die Angebote im selben `withTenant`; 55P03 → 503
+5. Vorführung im Abschnitt Telefonbestellung von `pnpm demo` (Schritte l–s), Skill `fluvo-voice`, Code-Übersicht
+
+Entscheidungen: E1 Kennung `voice_calls.id`, keine Migration · E2 Vorlage bei Retell erst mit V4.5 · E3 höchstens 10 gespeicherte Angebote je Gespräch (abgelaufene löscht der Aufräum-Takt, sie zählen dann nicht mehr; keine Migration) · E4 auch ungültige Argumente und `ask_*` machen ältere Angebote ungültig · E5 Zone ohne Lieferzeit: Satz ohne Zeit · E6 `lock_timeout` 350 ms je Wartestelle (fünf Wartestellen) (zusammen unter der Frist von 2 s), belegt → Übergabe mit 200; Gesprächsende eigene Frist 3 s, belegt → 503 (Retell wiederholt bis zu dreimal), gedrosselt an den Meldeweg · E7 Präfix `quote:` im Kern reservieren in V4.4 · E8 Rufnummer von der KI erst mit V5. Bleibt in V4.4: `create_order`, höchstens eine Bestellung je Anruf, `quoted_minutes` an der Bestellung, Bon nach Quittieren.
+
+**Stand V4.3** (2026-12-09): 106 Tests zuerst rot; drei Prüfrunden (Code, Mandanten/DB, Sicherheit, Datenschutz), letzte ohne Blocker; behoben u. a. fremder Anruf → immer Übergabe, Namensregel aus dem Kern (`require_name_takeaway`), `day_closed` als Übergabe, Drossel je Restaurant, Gesprächsende 3 s, Vorführ-Abschnitt 48, „Lieferadresse …“ statt „in die …“. `pnpm check:throwaway` Exit 0 (15 686 Unit-, 6 018 DB-Tests), alle vier Telefon-Vorführungen grün. Offen für Sirat: Ausnahme zu Briefing §6 (Satz `summary` wiederholt Name und Straße, die der Anrufer gerade genannt hat) als Nachtrag ADR 0070 und Briefing-Satz; zwei Rechtsfragen (Kopie bei Retell, Retell als Unterauftragsverarbeiter) für die Hauptsitzung. Vor dem ersten echten Agenten muss V4.5 kommen: Vorlage v1 schickt keinen Namen.
+
+**Mitnehmen in V4.4** (Prüfung V4.3): `createOrderFromQuote` sperrt zuerst die Anruf-Zeile, dann das Gespräch; Gesprächsende-Frist 3 s gilt je Wartestelle (ungünstig 6–9 s, nah an Retells 10 s) → kleiner oder Gesamtbudget; Angebot erst nach geprüfter Zusammenfassung festschreiben (sonst bleibt es bei Übergabe bis zum Gesprächsende liegen); nach Fristablauf läuft `saveQuote` weiter; Freitext im Meldungstext prüft nur der Hook (Grenze in ADR 0060 nennen); Objektschlüssel unterhalb der obersten Log-Ebene nur gekürzt.
 
 **Mitnehmen in V4.4** (Prüfung V4.1): Das Funktions-Schema von `create_order` nimmt nur `quote_id`, strikt, mit Test, dass `expected_total_cents` und ein Schlüssel abgelehnt werden; `total_changed` ausdrücklich in `statusForRejection`; Zwei-Tenant-Test vom Webhook bis `createOrder`, Tenant nur aus der Zuordnung des Anrufs; bei `total_changed` erst über `quote:<id>` nachsehen, ob die Bestellung inzwischen besteht (gleichzeitige Wiederholung während einer Preisänderung).
 

@@ -3,16 +3,20 @@ import {
   ConversationRefSchema,
   CreateOrderFromQuoteInputSchema,
   DiscardConversationQuotesInputSchema,
+  MAX_QUOTES_PER_CONVERSATION,
   ORDER_QUOTE_KEY_PREFIX,
   ORDER_QUOTE_VALIDITY_SECONDS,
   SavedQuoteDraftSchema,
   SaveOrderQuoteInputSchema,
+  SupersedeConversationQuotesInputSchema,
   type CreateOrderFromQuoteInput,
   type CreateOrderFromQuoteResult,
   type DiscardConversationQuotesInput,
   type DiscardConversationQuotesResult,
   type SaveOrderQuoteInput,
   type SaveOrderQuoteResult,
+  type SupersedeConversationQuotesInput,
+  type SupersedeConversationQuotesResult,
 } from '@fluvo/schemas';
 import { createOrder, findByIdempotencyKey, priceOrderDraft } from './create-order.js';
 import type { Clock, IdSource } from './deps.js';
@@ -24,7 +28,10 @@ import { rowCountOf, TENANT } from './sql-helpers.js';
 // Nur das juengste Angebot eines Gespraechs gilt: Jedes Ablegen mit lesbarem Gespraech macht die aelteren desselben
 // Gespraechs ungueltig, auch wenn das neue abgelehnt wird — der Gast hat seine Bestellung geaendert. Angelegt
 // wird nur ueber `createOrder` unter dem Schluessel `quote:<id>`, mit der Summe des Angebots als erwarteter Summe.
-// Kein Angebot schreibt ein Ereignis; Fehlermeldungen tragen keine Personendaten. Die Uhr wird hereingereicht.
+// Kein Angebot schreibt ein Ereignis; Fehlermeldungen tragen keine Personendaten. Die Uhr wird hereingereicht. Ein
+// Gespraech hat hoechstens `MAX_QUOTES_PER_CONVERSATION` gueltige bzw. gespeicherte Angebote; das naechste wird
+// abgelehnt und macht wie jede Ablehnung die aelteren ungueltig. Abgelaufene loescht der Aufraeum-Takt
+// (`deleteExpiredOrderQuotes`); sie zaehlen danach nicht mehr, die Grenze gilt also je Gueltigkeitsfenster.
 
 type StoredQuoteRow = {
   draft: unknown;
@@ -54,19 +61,32 @@ function conversationRefOf(input: unknown): unknown {
     : undefined;
 }
 
-async function supersedeConversationQuotes(
+async function markConversationQuotesSuperseded(
   tx: Tx,
   conversationRef: string,
   now: Date,
-): Promise<void> {
+): Promise<number> {
   // Der Tenant-Filter ist die zweite Sicherung neben RLS (Regel 6). Springt die Uhr zurueck, gilt die Anlage des
   // Angebots als Zeitpunkt: ungueltig wird es nie vor seiner Anlage.
-  await tx.execute(sql`
+  const res = await tx.execute(sql`
     update order_quotes set superseded_at = greatest(${now}::timestamptz, created_at)
      where tenant_id = ${TENANT} and conversation_ref = ${conversationRef} and superseded_at is null
   `);
+  return rowCountOf(res);
 }
 
+// Gezaehlt wird jedes gespeicherte Angebot des Gespraechs, auch ein ungueltig gemachtes, aber kein schon geloeschtes;
+// unter der Gespraechssperre, damit zwei gleichzeitige Ablagen an der Grenze nicht beide durchkommen.
+async function quoteCountOf(tx: Tx, conversationRef: string): Promise<number> {
+  const res = await tx.execute<{ n: number }>(sql`
+    select count(*)::int as n from order_quotes
+     where tenant_id = ${TENANT} and conversation_ref = ${conversationRef}
+  `);
+  return res.rows[0]?.n ?? 0;
+}
+
+// Jede Position des Ergebnisses nennt die Namen ihrer gewaehlten Optionen: Ein Kanal, der das Angebot vorliest, nennt
+// sie mit.
 export async function saveOrderQuote(
   tx: Tx,
   input: SaveOrderQuoteInput,
@@ -82,15 +102,19 @@ export async function saveOrderQuote(
 
   const parsed = SaveOrderQuoteInputSchema.safeParse(input);
   if (!parsed.success) {
-    await supersedeConversationQuotes(tx, conversationRef, now);
+    await markConversationQuotesSuperseded(tx, conversationRef, now);
     return { ok: false, error: 'invalid_input' };
+  }
+  if ((await quoteCountOf(tx, conversationRef)) >= MAX_QUOTES_PER_CONVERSATION) {
+    await markConversationQuotesSuperseded(tx, conversationRef, now);
+    return { ok: false, error: 'quote_limit_reached' };
   }
   const { actor, draft } = parsed.data;
   const priced = await priceOrderDraft(tx, { ...draft, actor }, now);
-  await supersedeConversationQuotes(tx, conversationRef, now);
+  await markConversationQuotesSuperseded(tx, conversationRef, now);
   if (!priced.ok) return priced;
 
-  const { verdict } = priced;
+  const { verdict, promisedMinutes } = priced;
   const quoteId = deps.newId();
   const expiresAt = new Date(now.getTime() + ORDER_QUOTE_VALIDITY_SECONDS * 1000);
   await tx.execute(sql`
@@ -111,9 +135,11 @@ export async function saveOrderQuote(
       variant_name: line.variant_name,
       quantity: line.quantity,
       line_total_cents: line.line_total_cents,
+      choice_names: line.choices_snapshot.map((choice) => choice.name),
     })),
     subtotal_cents: verdict.order.subtotal_cents,
     total_cents: verdict.payable_total_cents,
+    promised_minutes: promisedMinutes,
   } as const;
   if (verdict.order_type === 'delivery') {
     return {
@@ -187,6 +213,23 @@ export async function discardConversationQuotes(
      where tenant_id = ${TENANT} and conversation_ref = ${parsed.data.conversation_ref}
   `);
   return { ok: true, discarded: rowCountOf(res) };
+}
+
+// Die gueltigen Angebote eines Gespraechs ungueltig machen, ohne ein neues abzulegen: Der Gast hat seine Bestellung
+// geaendert, bevor ein neues Angebot entstehen konnte (Name oder Strasse fehlen, ungueltige Argumente). Unter der
+// Gespraechssperre, damit es sich mit Ablegen und Anlegen seriell ordnet. Ein schon ungueltiges bleibt bei seinem
+// Zeitpunkt.
+export async function supersedeConversationQuotes(
+  tx: Tx,
+  input: SupersedeConversationQuotesInput,
+  deps: Clock,
+): Promise<SupersedeConversationQuotesResult> {
+  const parsed = SupersedeConversationQuotesInputSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: 'invalid_input' };
+  const conversationRef = parsed.data.conversation_ref;
+  await lockConversation(tx, conversationRef);
+  const superseded = await markConversationQuotesSuperseded(tx, conversationRef, deps.now());
+  return { ok: true, superseded };
 }
 
 // Abgelaufen heisst `expires_at <= now`, wie bei der Anlage.

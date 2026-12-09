@@ -620,6 +620,7 @@ export {
   MAX_CHOICES_PER_GROUP,
   MAX_POSITION_REMOVALS,
   MAX_CONTACT_NAME_LENGTH,
+  ContactNameSchema,
   MAX_CONTACT_PHONE_LENGTH,
   MAX_NOTE_LENGTH,
 } from './create-order.js';
@@ -645,6 +646,11 @@ export {
   type DiscardConversationQuotesInput,
   DiscardConversationQuotesResultSchema,
   type DiscardConversationQuotesResult,
+  MAX_QUOTES_PER_CONVERSATION,
+  SupersedeConversationQuotesInputSchema,
+  type SupersedeConversationQuotesInput,
+  SupersedeConversationQuotesResultSchema,
+  type SupersedeConversationQuotesResult,
 } from './saved-quote.js';
 
 // Lieferung: Zonen, Oeffnungszeiten, Lieferadresse
@@ -1760,6 +1766,9 @@ export {
   type MenuItemCheck,
   OrderQuoteCheckSchema,
   type OrderQuoteCheck,
+  SavedOrderQuoteCheckSchema,
+  type SavedOrderQuoteCheck,
+  MAX_SUMMARY_LENGTH,
   QuoteRejectionErrorSchema,
   AddressCheckSchema,
   type AddressCheck,
@@ -1778,6 +1787,8 @@ export {
   CheckErrorClassSchema,
   OrderCheckReportSchema,
   type OrderCheckReport,
+  PromisedMinutesSchema,
+  SavedQuoteLineSchema,
 } from './order-checks.js';
 export {
   VOICE_PROVIDERS,
@@ -1798,6 +1809,8 @@ export {
   type VoiceFunctionCall,
   VoiceCallRecordResultSchema,
   type VoiceCallRecordResult,
+  VoiceCallEndResultSchema,
+  type VoiceCallEndResult,
   RegisterVoiceAgentResultSchema,
   type RegisterVoiceAgentResult,
   RevokeVoiceAgentResultSchema,

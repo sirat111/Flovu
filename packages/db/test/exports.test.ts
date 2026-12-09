@@ -21,6 +21,8 @@ const ALLOWED_EXPORTS = [
   'hashAuthToken',
   // Reine Fehlererkennung wie `pgError`, ohne Zugriff auf Tabellen.
   'isDatabaseError',
+  // Reine Fehlererkennung wie `pgError`: abgelaufene Sperrfrist (SQLSTATE 55P03).
+  'isLockTimeout',
   // Neutraler Rundblick ueber dieselbe Freigabe: nur die Kennungen aller Restaurants (Waechter-Takt des Drucks).
   'listTenantIds',
   // Rundblick der Loeschfrist-Durchsicht: nur die Kennungen aller Restaurants (ADR 0066 Abschnitt 6).

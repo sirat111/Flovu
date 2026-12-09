@@ -1,11 +1,16 @@
 import { z } from 'zod';
-import { CreateOrderItemSchema, ItemIndexSchema, orderPositionsSchema } from './create-order.js';
-import { DeliveryAddressSchema } from './delivery-address.js';
+import {
+  CreateOrderItemSchema,
+  ItemIndexSchema,
+  MAX_CONTACT_NAME_LENGTH,
+  orderPositionsSchema,
+} from './create-order.js';
+import { DeliveryAddressSchema, DeliveryAddressWithGapsSchema } from './delivery-address.js';
 import { NonNegativeCentsSchema, PositiveCentsSchema } from './money.js';
 import { TimeOfDaySchema } from './opening-hours.js';
 import { OrderTypeSchema } from './order-type.js';
 import { TimeZoneSchema } from './tenant.js';
-import { singleLineText } from './street.js';
+import { NO_CONTROL_OR_FORMAT_CHARS, singleLineText } from './street.js';
 import { RememberedCustomerSchema } from './http/customer-reads.js';
 import { DeliveryPlaceSchema } from './http/delivery-reads.js';
 import { MAX_MENU_QUERY_LENGTH } from './http/menu-reads.js';
@@ -20,7 +25,8 @@ import {
 import { StoredIdSchema, type FieldIssue } from './http/read-shared.js';
 
 // Pruef-Funktionen, die eine KI waehrend eines Gespraechs aufrufen darf: Artikel, Rechnung, Adresse, Oeffnung und
-// gemerkter Kunde. Sie lesen nur. Die Argumente sind Ausgabe eines Sprachmodells und damit Benutzereingabe: strikt
+// gemerkter Kunde. Sie lesen nur, ausser `quote_order`: Es legt ein Angebot ab und macht aeltere Angebote des
+// Gespraechs ungueltig (ADR 0070). Die Argumente sind Ausgabe eines Sprachmodells und damit Benutzereingabe: strikt
 // geprueft, ohne alles, was der Server setzt (Rufnummer des Anrufers, Uhr, Akteur, Handsumme). Die Ergebnisse sind
 // kanalneutral: nur Codes, IDs, Cents und Zeiten, dazu ein `next_step`, was die KI als Naechstes tun soll. Saetze
 // formuliert erst der Kanal.
@@ -45,6 +51,8 @@ export const NextStepSchema = z.enum([
   'ask_which_item',
   'ask_postal_code',
   'ask_district',
+  'ask_name',
+  'ask_street',
   'offer_alternative',
   'inform_closed',
   'hand_to_human',
@@ -79,9 +87,10 @@ export const CheckMenuItemArgsSchema = z
   });
 export type CheckMenuItemArgs = z.infer<typeof CheckMenuItemArgsSchema>;
 
-// Aus dem Entwurf der Rechnung abgeleitet: Positionen nur als IDs, die Adresse nur als PLZ und Ortsteil. Ohne
-// Handsumme (die darf nur eine Person setzen, ADR 0048), ohne Kombi-Wahl (nur das Personal, ADR 0065) und ohne
-// Wunschzeit (Vorbestellung gehoert nicht zum ersten Gespraechsumfang).
+// Aus dem Entwurf der Rechnung abgeleitet: Positionen nur als IDs. Ohne Handsumme (die darf nur eine Person setzen,
+// ADR 0048), ohne Kombi-Wahl (nur das Personal, ADR 0065) und ohne Wunschzeit (Vorbestellung gehoert nicht zum ersten
+// Gespraechsumfang). Das Ablegen eines Angebots (ADR 0070) braucht dazu den Namen und bei Lieferung die volle Adresse;
+// nie die Rufnummer, die setzt der Server, und nie eine Summe oder eine Kennung des Servers.
 const PERSON_ONLY = { manual_total_cents: true, combos: true, requested_time: true } as const;
 // Extras und abbestellte Zutaten nennt noch keine Funktion mit IDs; die KI koennte sie nur erfinden. Bis eine Funktion
 // sie als Kandidaten nennt, nimmt die Rechnung sie nicht an. Wahlen kommen als ID aus `choice_needed` bzw. `ask_choice`.
@@ -89,10 +98,19 @@ const NOT_OFFERED_YET = { option_ids: true, removed_ingredient_ids: true, note: 
 const VoicePositionsSchema = orderPositionsSchema(
   CreateOrderItemSchema.omit(NOT_OFFERED_YET).strict(),
 );
+// Der Name, wie die KI ihn verstanden hat. Leer oder nur ein Punkt ist kein Fehler der KI, sondern eine Rueckfrage an
+// den Anrufer: Der Handler bereinigt ihn und fragt nach, statt den Aufruf abzulehnen. Steuer- und unsichtbare Zeichen
+// scheitern hier schon.
+const SpokenNameSchema = z.string().max(MAX_CONTACT_NAME_LENGTH).regex(NO_CONTROL_OR_FORMAT_CHARS);
+// Die volle Lieferadresse; fehlt Strasse oder Hausnummer, fragt der Handler danach.
+const VoiceAddressSchema = DeliveryAddressWithGapsSchema;
+const VOICE_FIELDS = { items: VoicePositionsSchema, contact_name: SpokenNameSchema.optional() };
 export const QuoteOrderArgsSchema = z.discriminatedUnion('order_type', [
-  QuotePickupDraftSchema.omit(PERSON_ONLY).extend({ items: VoicePositionsSchema }).strict(),
-  QuoteTakeawayDraftSchema.omit(PERSON_ONLY).extend({ items: VoicePositionsSchema }).strict(),
-  QuoteDeliveryDraftSchema.omit(PERSON_ONLY).extend({ items: VoicePositionsSchema }).strict(),
+  QuotePickupDraftSchema.omit(PERSON_ONLY).extend(VOICE_FIELDS).strict(),
+  QuoteTakeawayDraftSchema.omit(PERSON_ONLY).extend(VOICE_FIELDS).strict(),
+  QuoteDeliveryDraftSchema.omit(PERSON_ONLY)
+    .extend({ ...VOICE_FIELDS, delivery_address: VoiceAddressSchema.optional() })
+    .strict(),
 ]);
 export type QuoteOrderArgs = z.infer<typeof QuoteOrderArgsSchema>;
 
@@ -297,11 +315,9 @@ const QuoteOkSchema = z.discriminatedUnion('order_type', [
     .strict(),
 ]);
 
-// Dieselbe Rechnung und dasselbe Urteil wie die Vorschau der Annahme; `total_cents` ist die berechnete Summe mit
-// Gebuehr, die die KI unveraendert nennt. Eine abgelehnte Lieferadresse unterscheidet die Pruefung wie die
-// Adresspruefung: ausserhalb, mehrdeutig (nach dem Ortsteil fragen) oder eine Zone, die nicht liefert.
-export const OrderQuoteCheckSchema = z.discriminatedUnion('outcome', [
-  QuoteOkSchema,
+// Die Ablehnungen der Rechnung. Eine abgelehnte Lieferadresse unterscheidet die Pruefung wie die Adresspruefung:
+// ausserhalb, mehrdeutig (nach dem Ortsteil fragen) oder eine Zone, die nicht liefert.
+const QUOTE_REJECTIONS = [
   z
     .object({
       outcome: z.literal('closed'),
@@ -342,8 +358,64 @@ export const OrderQuoteCheckSchema = z.discriminatedUnion('outcome', [
       error: QuoteRejectionErrorSchema,
     })
     .strict(),
+] as const;
+
+// Dieselbe Rechnung und dasselbe Urteil wie die Vorschau der Annahme; `total_cents` ist die berechnete Summe mit
+// Gebuehr, die die KI unveraendert nennt.
+export const OrderQuoteCheckSchema = z.discriminatedUnion('outcome', [
+  QuoteOkSchema,
+  ...QUOTE_REJECTIONS,
 ]);
 export type OrderQuoteCheck = z.infer<typeof OrderQuoteCheckSchema>;
+
+// Ergebnis von `quote_order`, das ein Angebot ablegt (ADR 0070): die Rechnung mit Nummer des Angebots, den gewaehlten
+// Optionen je Position und der zugesagten Zeit in Minuten (`null`, wenn keine gepflegt ist). Sonst eine Ablehnung wie
+// bei der Rechnung, eine Rueckfrage nach Name oder Strasse (die KI hat sie nicht genannt) oder die Obergrenze je
+// Gespraech bzw. der abgeschlossene Geschaeftstag, die an einen Menschen uebergeben.
+export const SavedQuoteLineSchema = QuoteCheckLineSchema.extend({
+  choice_names: z.array(Name).readonly(),
+}).strict();
+// Die zugesagte Zeit in Minuten nach derselben Regel wie die Vorschau der Annahme (`promisedMinutesOf`): bei Abholen
+// und Mitnehmen die Abholzeit des Restaurants, bei Lieferung die Lieferzeit der Zone; `null`, wenn die Zone keine hat.
+export const PromisedMinutesSchema = z.number().int().positive().nullable();
+const SavedQuoteShape = {
+  ...QuoteTotalsShape,
+  quote_id: z.uuid(),
+  lines: z.array(SavedQuoteLineSchema).min(1).readonly(),
+  promised_minutes: PromisedMinutesSchema,
+} as const;
+const SavedQuoteOkSchema = z.discriminatedUnion('order_type', [
+  z
+    .object({
+      ...SavedQuoteShape,
+      order_type: OrderTypeSchema.extract(['delivery']),
+      delivery_fee_cents: NonNegativeCentsSchema,
+    })
+    .strict(),
+  z
+    .object({
+      ...SavedQuoteShape,
+      order_type: OrderTypeSchema.exclude(['delivery']),
+      delivery_fee_cents: z.null(),
+    })
+    .strict(),
+]);
+const QUOTE_NOT_SAVED = [
+  ...QUOTE_REJECTIONS,
+  z.object({ outcome: z.literal('name_missing'), next_step: z.literal('ask_name') }).strict(),
+  z.object({ outcome: z.literal('street_missing'), next_step: z.literal('ask_street') }).strict(),
+  z
+    .object({ outcome: z.literal('quote_limit_reached'), next_step: z.literal('hand_to_human') })
+    .strict(),
+  // Der Geschaeftstag ist abgeschlossen; eine Bestellung fuer heute nimmt der Kern nicht mehr an (Q50).
+  z.object({ outcome: z.literal('day_closed'), next_step: z.literal('hand_to_human') }).strict(),
+] as const;
+const QuoteNotSavedSchema = z.discriminatedUnion('outcome', [...QUOTE_NOT_SAVED]);
+export const SavedOrderQuoteCheckSchema = z.discriminatedUnion('outcome', [
+  SavedQuoteOkSchema,
+  ...QUOTE_NOT_SAVED,
+]);
+export type SavedOrderQuoteCheck = z.infer<typeof SavedOrderQuoteCheckSchema>;
 
 const TERMS = DeliveryTermsSchema.shape;
 
@@ -428,6 +500,10 @@ export type KnownCustomerCheck = z.infer<typeof KnownCustomerCheckSchema>;
 export const MAX_SPOKEN_LENGTH = 200;
 const SpokenSchema = z.string().min(1).max(MAX_SPOKEN_LENGTH);
 
+// Die Zusammenfassung eines abgelegten Angebots, die die KI vor dem Ja vorliest: hoechstens so viele Zeichen.
+export const MAX_SUMMARY_LENGTH = 600;
+const SummarySchema = z.string().min(1).max(MAX_SUMMARY_LENGTH);
+
 // Ein abgelehntes Argument nur mit Pfad und Code, nie mit dem Wert.
 const CheckIssueSchema = z
   .object({ path: z.string(), code: z.string() })
@@ -445,7 +521,35 @@ function answered<N extends OrderCheckName, R extends z.ZodType>(
 
 export const OrderCheckAnswerSchema = z.union([
   answered('check_menu_item', MenuItemCheckSchema),
-  answered('quote_order', OrderQuoteCheckSchema),
+  // Nur ein abgelegtes Angebot traegt die Zusammenfassung; `say` bleibt ein kurzer Satz.
+  z
+    .object({
+      ok: z.literal(true),
+      tool: z.literal('quote_order'),
+      result: SavedQuoteOkSchema,
+      say: SpokenSchema,
+      summary: SummarySchema,
+    })
+    .strict(),
+  // Genau dann, wenn das Ergebnis an einen Menschen uebergibt (Obergrenze, abgeschlossener Tag, Ablehnung ohne
+  // Rueckfrage), nennt die Antwort `next_step` auch oben, wie jede andere Uebergabe.
+  z
+    .object({
+      ok: z.literal(true),
+      tool: z.literal('quote_order'),
+      result: QuoteNotSavedSchema,
+      next_step: z.literal('hand_to_human').optional(),
+      say: SpokenSchema,
+    })
+    .strict()
+    .refine(
+      (answer) =>
+        (answer.next_step !== undefined) === (answer.result.next_step === 'hand_to_human'),
+      {
+        message: 'next_step at the top belongs to every hand-over and to nothing else',
+        path: ['next_step'],
+      },
+    ),
   answered('validate_address', AddressCheckSchema),
   answered('get_opening_state', OpeningCheckSchema),
   // Ohne Nummer oder ohne gemerkten Kunden gibt es fuer den Anrufer nichts zu sagen.
@@ -483,7 +587,7 @@ export type OrderCheckAnswer = z.infer<typeof OrderCheckAnswerSchema>;
 // Jeder Ergebnis-Code, den eine Meldung nennen kann: die Ergebnisse der Funktionen und die Ablehnungen davor.
 const RESULT_OUTCOMES = [
   ...MenuItemCheckSchema.options.map((o) => o.shape.outcome.value),
-  ...OrderQuoteCheckSchema.options.flatMap((o) =>
+  ...SavedOrderQuoteCheckSchema.options.flatMap((o) =>
     'options' in o ? o.options.map((ok) => ok.shape.outcome.value) : [o.shape.outcome.value],
   ),
   ...AddressCheckSchema.options.map((o) => o.shape.outcome.value),

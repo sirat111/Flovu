@@ -1,6 +1,8 @@
-import { sql, withTenant, type Tx } from '@fluvo/db';
+import { discardConversationQuotes } from '@fluvo/core';
+import { isLockTimeout, sql, withTenant, type Tx } from '@fluvo/db';
 import type {
   VoiceCallEnded,
+  VoiceCallEndResult,
   VoiceCallRecordResult,
   VoiceCallStarted,
   VoiceProviderName,
@@ -9,8 +11,7 @@ import type {
 // Anrufe in `voice_calls` festhalten, je in einer eigenen Transaktion unter dem Tenant, dem der Agent gehoert. Ohne
 // Rufnummer und ohne Transkript. Idempotent: Derselbe Beginn zweimal legt eine Zeile an, dasselbe Ende zweimal aendert
 // nur beim ersten Mal, und ein Ende vor dem Beginn geht auch; fehlte dem Ende der Beginn, traegt ein spaeter Beginn ihn
-// einmal nach. Eine Anruf-ID, die schon einem anderen Restaurant gehoert,
-// ergibt `foreign_call` und aendert nichts.
+// einmal nach. Eine Anruf-ID, die schon einem anderen Restaurant gehoert, ergibt `foreign_call` und aendert nichts.
 //
 // Die Anruf-ID ist ueber alle Restaurants eindeutig (Migration 0050). `on conflict do nothing` legt deshalb nie eine
 // zweite Zeile an, auch nicht neben einer fremden, unsichtbaren; ob die vorhandene Zeile die eigene ist, zeigt danach
@@ -65,31 +66,94 @@ export async function recordCallStarted(
   });
 }
 
-export async function recordCallEnded(
+// Wie lange das Ende eines Anrufs auf eine Sperre wartet, unabhaengig von `FLOVU_LOCK_TIMEOUT_MS`: Retell erwartet die
+// Antwort auf ein Ereignis binnen 10 s und schickt es sonst erneut; ein 503 `busy` muss Retell vorher erreichen.
+const CALL_END_LOCK_TIMEOUT = '3000ms';
+
+// Das Ende festhalten und die Angebote des Gespraechs verwerfen, in einer Transaktion (ADR 0070, Loeschweg): Danach
+// laesst sich aus keinem Angebot des Anrufs mehr anlegen, und ein spaeteres Ablegen findet einen beendeten Anruf. Auch
+// ein zweites Ende verwirft, was noch liegt. Sperr-Reihenfolge wie beim Ablegen: erst die Zeile des Anrufs, dann das
+// Gespraech. Laeuft die Sperrfrist ab, ist das Gespraech gerade belegt (`busy`); nichts ist geaendert.
+export async function recordCallEndedDiscardingQuotes(
   tenantId: string,
   event: VoiceCallEnded,
-): Promise<VoiceCallRecordResult> {
-  return withTenant(tenantId, async (tx) => {
-    const inserted = await tx.execute(
-      sql`insert into voice_calls
-            (tenant_id, provider, provider_call_id, started_at, ended_at, duration_seconds)
-          values (${TENANT}, ${event.provider}, ${event.provider_call_id},
-                  ${timestamp(event.started_at)}::timestamptz, ${timestamp(event.ended_at)}::timestamptz,
-                  ${event.duration_seconds})
-          on conflict (provider, provider_call_id) do nothing
-          returning id`,
-    );
-    if (inserted.rows.length > 0) return RECORDED;
-    // Nur ein noch nicht beendeter eigener Anruf: Ein zweites Ende aendert nichts.
-    const ended = await tx.execute(
-      sql`update voice_calls
-             set ended_at = ${timestamp(event.ended_at)}::timestamptz,
-                 duration_seconds = ${event.duration_seconds}
-           where tenant_id = ${TENANT} and provider = ${event.provider}
-             and provider_call_id = ${event.provider_call_id} and ended_at is null
-          returning id`,
-    );
-    if (ended.rows.length > 0) return RECORDED;
-    return unchanged(tx, event.provider, event.provider_call_id);
-  });
+): Promise<VoiceCallEndResult> {
+  try {
+    return await withTenant(tenantId, async (tx): Promise<VoiceCallEndResult> => {
+      await tx.execute(sql`select set_config('lock_timeout', ${CALL_END_LOCK_TIMEOUT}, true)`);
+      const recorded = await recordEnded(tx, event);
+      if (!recorded.ok) return recorded;
+      const call = await lockOwnCall(tx, event.provider, event.provider_call_id);
+      if (call === undefined)
+        throw new Error('recordCallEndedDiscardingQuotes: eigener Anruf fehlt');
+      const discarded = await discardConversationQuotes(tx, { conversation_ref: call.id });
+      if (!discarded.ok) {
+        throw new Error('recordCallEndedDiscardingQuotes: Kennung des Anrufs unlesbar');
+      }
+      return { ...recorded, discarded: discarded.discarded };
+    });
+  } catch (error: unknown) {
+    if (isLockTimeout(error)) return { ok: false, error: 'busy' };
+    throw error;
+  }
+}
+
+async function recordEnded(tx: Tx, event: VoiceCallEnded): Promise<VoiceCallRecordResult> {
+  const inserted = await tx.execute(
+    sql`insert into voice_calls
+          (tenant_id, provider, provider_call_id, started_at, ended_at, duration_seconds)
+        values (${TENANT}, ${event.provider}, ${event.provider_call_id},
+                ${timestamp(event.started_at)}::timestamptz, ${timestamp(event.ended_at)}::timestamptz,
+                ${event.duration_seconds})
+        on conflict (provider, provider_call_id) do nothing
+        returning id`,
+  );
+  if (inserted.rows.length > 0) return RECORDED;
+  // Nur ein noch nicht beendeter eigener Anruf: Ein zweites Ende aendert nichts. Legte ein Funktionsaufruf die Zeile
+  // ohne Beginn an und ging `call_started` verloren, traegt das Ende den Beginn aus seinem Payload nach; einen
+  // gesetzten Beginn ueberschreibt es nie.
+  const ended = await tx.execute(
+    sql`update voice_calls
+           set ended_at = ${timestamp(event.ended_at)}::timestamptz,
+               duration_seconds = ${event.duration_seconds},
+               started_at = coalesce(started_at, ${timestamp(event.started_at)}::timestamptz)
+         where tenant_id = ${TENANT} and provider = ${event.provider}
+           and provider_call_id = ${event.provider_call_id} and ended_at is null
+        returning id`,
+  );
+  if (ended.rows.length > 0) return RECORDED;
+  return unchanged(tx, event.provider, event.provider_call_id);
+}
+
+// Die eigene Zeile eines Anrufs, gesperrt bis zum Ende der Transaktion; ihre `id` ist die Gespraechs-Kennung der
+// Angebote (ADR 0070), erzeugt vom Server, nie die Anruf-ID des Anbieters. `undefined`: Es gibt keine eigene Zeile,
+// die Anruf-ID ist unbekannt oder gehoert einem anderen Restaurant.
+export type LockedCall = { readonly id: string; readonly ended: boolean };
+
+export async function lockOwnCall(
+  tx: Tx,
+  provider: VoiceProviderName,
+  callId: string,
+): Promise<LockedCall | undefined> {
+  const res = await tx.execute<LockedCall>(
+    sql`select id::text as id, ended_at is not null as ended from voice_calls
+         where tenant_id = ${TENANT} and provider = ${provider} and provider_call_id = ${callId}
+         for update`,
+  );
+  return res.rows[0];
+}
+
+// Wie `lockOwnCall`; fehlt die Zeile, wird sie angelegt (ein Funktionsaufruf kann vor `call_started` kommen). Ein
+// spaeterer Beginn traegt dann `started_at` nach. Eine fremde Anruf-ID legt nichts an.
+export async function lockOrCreateOwnCall(
+  tx: Tx,
+  provider: VoiceProviderName,
+  callId: string,
+): Promise<LockedCall | undefined> {
+  await tx.execute(
+    sql`insert into voice_calls (tenant_id, provider, provider_call_id)
+        values (${TENANT}, ${provider}, ${callId})
+        on conflict (provider, provider_call_id) do nothing`,
+  );
+  return lockOwnCall(tx, provider, callId);
 }

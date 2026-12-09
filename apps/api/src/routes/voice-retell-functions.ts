@@ -14,6 +14,7 @@ import {
   rejectSignature,
   routeOf,
   type Deadline,
+  type KeyedCountingGate,
   type VoiceInputs,
 } from './voice-retell-common.js';
 
@@ -33,14 +34,27 @@ export interface FunctionWork {
   readonly unreadableHandOver: OrderCheckAnswer;
 }
 
+// Erwartbare Uebergaben (der Anruf ist beendet oder gehoert einem anderen Restaurant) gehen nur gedrosselt an den
+// Meldeweg, je Restaurant: Eine KI, die nach dem Ende weiter fragt, flutet ihn sonst. Jede andere Klasse geht einzeln
+// hinaus, auch `conversation_busy`: Ein belegtes Gespraech ist selten und soll auffallen.
+function reportGateOf(inputs: VoiceInputs, errorClass: string): KeyedCountingGate | undefined {
+  if (errorClass === 'call_ended') return inputs.gates.quoteCallEnded;
+  if (errorClass === 'foreign_call') return inputs.gates.quoteCallForeign;
+  return undefined;
+}
+
 // Eine Zeile je Pruefung, nur Kennungen, Funktion, Ergebnis-Code und Dauer; ueber dem Ziel als Warnung. Scheiterte die
-// Pruefung selbst (Fehler im Kern, unbrauchbare Antwort), geht ihre Klasse zusaetzlich an den Meldeweg.
+// Pruefung selbst (Fehler im Kern, unbrauchbare Antwort), geht ihre Klasse zusaetzlich an den Meldeweg. Bei einer
+// gedrosselten Klasse traegt die Zeile, die mit der Meldung hinausgeht, die Zahl der seither unterdrueckten.
 function reportCheck(
   inputs: VoiceInputs,
   request: FastifyRequest,
   tenantId: string,
   entry: OrderCheckReport,
 ): void {
+  const failedClass = entry.outcome === 'check_failed' ? entry.error_class : undefined;
+  const gate = failedClass === undefined ? undefined : reportGateOf(inputs, failedClass);
+  const suppressed = gate?.pass(tenantId, inputs.deps.now());
   const fields = {
     tenant_id: tenantId,
     call_id: entry.call_id,
@@ -48,6 +62,7 @@ function reportCheck(
     outcome: entry.outcome,
     ms: entry.ms,
     ...(entry.error_class === undefined ? {} : { error_class: entry.error_class }),
+    ...(suppressed === undefined ? {} : { suppressed }),
   };
   if (entry.ms > VOICE_SLOW_CHECK_MS) {
     request.log.warn({ event: 'voice.check_slow', ...fields }, 'voice: check slower than target');
@@ -56,13 +71,13 @@ function reportCheck(
   } else {
     request.log.info({ event: 'voice.check', ...fields }, 'voice: check');
   }
-  if (entry.outcome === 'check_failed' && entry.error_class !== undefined) {
-    inputs.report.server('server.voice_check_failed', null, {
-      route: routeOf(request),
-      tenantId,
-      errorType: entry.error_class,
-    });
-  }
+  if (failedClass === undefined) return;
+  if (gate !== undefined && suppressed === undefined) return;
+  inputs.report.server('server.voice_check_failed', null, {
+    route: routeOf(request),
+    tenantId,
+    errorType: failedClass,
+  });
 }
 
 // Agent nachschlagen, drosseln, pruefen. Was nicht beantwortet werden kann, endet in der Uebergabe an einen Menschen.

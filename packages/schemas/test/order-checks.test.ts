@@ -138,7 +138,8 @@ describe('quote_order arguments', () => {
     ).toBe(false);
   });
 
-  it('rejects street, house number or any other part of the address', () => {
+  // Das Ablegen eines Angebots braucht die volle Adresse (ADR 0070); unbekannte Teile bleiben abgelehnt.
+  it('accepts street, house number and floor, but no other part of the address', () => {
     for (const extra of [{ street: STREET }, { house_number: '7a' }, { floor: '2. OG' }]) {
       expect(
         QuoteOrderArgsSchema.safeParse({
@@ -146,8 +147,14 @@ describe('quote_order arguments', () => {
           delivery_address: { ...DELIVERY.delivery_address, ...extra },
         }).success,
         JSON.stringify(extra),
-      ).toBe(false);
+      ).toBe(true);
     }
+    expect(
+      QuoteOrderArgsSchema.safeParse({
+        ...DELIVERY,
+        delivery_address: { ...DELIVERY.delivery_address, note: 'Hinterhaus (erfunden)' },
+      }).success,
+    ).toBe(false);
   });
 
   it('rejects a position given by name or with a price instead of IDs', () => {
@@ -280,6 +287,7 @@ describe('answer to the AI', () => {
     const ok = {
       outcome: 'ok',
       next_step: 'proceed',
+      quote_id: '33333333-3333-4333-8333-333333333333',
       lines: [
         {
           item_index: 0,
@@ -287,15 +295,18 @@ describe('answer to the AI', () => {
           variant_name: null,
           quantity: 1,
           line_total_cents: 950,
+          choice_names: [],
         },
       ],
       subtotal_cents: 950,
+      promised_minutes: 20,
     } as const;
     const answer = (result: object) => ({
       ok: true,
       tool: 'quote_order',
       result,
       say: 'Das macht zusammen 9,50 €.',
+      summary: 'Ich fasse zusammen: 1 Pizza Margherita, zusammen 9,50 €.',
     });
     const pickup = { ...ok, order_type: 'pickup', delivery_fee_cents: null, total_cents: 950 };
     const delivery = { ...ok, order_type: 'delivery', delivery_fee_cents: 250, total_cents: 1200 };
@@ -405,10 +416,14 @@ describe('who the spoken text is for', () => {
 });
 
 describe('quote rejections', () => {
+  // Eine Uebergabe nennt `next_step` auch oben, wie die Antwort des Handlers.
   const answer = (result: object) => ({
     ok: true,
     tool: 'quote_order',
     result,
+    ...('next_step' in result && result.next_step === 'hand_to_human'
+      ? { next_step: 'hand_to_human' }
+      : {}),
     say: 'Ich verbinde Sie mit dem Restaurant.',
   });
 

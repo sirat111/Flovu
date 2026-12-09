@@ -85,11 +85,14 @@ describe('saveOrderQuote', () => {
             variant_name: 'gross',
             quantity: 2,
             line_total_cents: 2400,
+            choice_names: [],
           },
         ],
         subtotal_cents: 2400,
         delivery_fee_cents: null,
         total_cents: 2400,
+        // Die Abholzeit des Restaurants, Standard der Tabelle.
+        promised_minutes: 20,
       });
 
       const quote = savedQuote(result);

@@ -10,7 +10,7 @@ import {
   refinePersonExceptions,
 } from './create-order.js';
 import { NonNegativeCentsSchema } from './money.js';
-import { QuoteCheckLineSchema } from './order-checks.js';
+import { PromisedMinutesSchema, SavedQuoteLineSchema } from './order-checks.js';
 import { refineOneTime } from './order-time.js';
 import { ChannelSchema, OrderTypeSchema } from './order-type.js';
 
@@ -75,14 +75,20 @@ const SavedQuoteTotalsShape = {
   ok: z.literal(true),
   quote_id: z.uuid(),
   expires_at: z.iso.datetime(),
-  lines: z.array(QuoteCheckLineSchema).min(1).readonly(),
+  // Je Position mit den Namen der gewaehlten Optionen: Ein Kanal, der das Angebot vorliest, nennt sie mit.
+  lines: z.array(SavedQuoteLineSchema).min(1).readonly(),
   subtotal_cents: NonNegativeCentsSchema,
   // Der zahlbare Betrag, den die Anlage aus dem Angebot als erwartete Summe prueft.
   total_cents: NonNegativeCentsSchema,
+  promised_minutes: PromisedMinutesSchema,
 } as const;
 
+// Ein Gespraech legt hoechstens so viele Angebote ab; danach lehnt das Ablegen ab und uebergibt.
+export const MAX_QUOTES_PER_CONVERSATION = 10;
+
 // Liefergebuehr nur bei Lieferung, dort immer; Abholen und Mitnehmen haben keine. Ohne erwartete Summe kann sich beim
-// Ablegen keine Summe aendern, `total_changed` gibt es hier nicht.
+// Ablegen keine Summe aendern, `total_changed` gibt es hier nicht. `quote_limit_reached`: Das Gespraech hat schon
+// `MAX_QUOTES_PER_CONVERSATION` Angebote abgelegt.
 export const SaveOrderQuoteResultSchema = z.union([
   z
     .object({
@@ -102,6 +108,10 @@ export const SaveOrderQuoteResultSchema = z.union([
     .readonly(),
   CreateOrderErrSchema,
   ComboRejectionSchema,
+  z
+    .object({ ok: z.literal(false), error: z.literal('quote_limit_reached') })
+    .strict()
+    .readonly(),
 ]);
 export type SaveOrderQuoteResult = z.infer<typeof SaveOrderQuoteResultSchema>;
 
@@ -147,3 +157,25 @@ export const DiscardConversationQuotesResultSchema = z.union([
     .readonly(),
 ]);
 export type DiscardConversationQuotesResult = z.infer<typeof DiscardConversationQuotesResultSchema>;
+
+// Alle noch gueltigen Angebote eines Gespraechs ungueltig machen, ohne ein neues abzulegen.
+export const SupersedeConversationQuotesInputSchema = z
+  .object({ conversation_ref: ConversationRefSchema })
+  .strict();
+export type SupersedeConversationQuotesInput = z.infer<
+  typeof SupersedeConversationQuotesInputSchema
+>;
+
+export const SupersedeConversationQuotesResultSchema = z.union([
+  z
+    .object({ ok: z.literal(true), superseded: z.number().int().nonnegative() })
+    .strict()
+    .readonly(),
+  z
+    .object({ ok: z.literal(false), error: z.literal('invalid_input') })
+    .strict()
+    .readonly(),
+]);
+export type SupersedeConversationQuotesResult = z.infer<
+  typeof SupersedeConversationQuotesResultSchema
+>;

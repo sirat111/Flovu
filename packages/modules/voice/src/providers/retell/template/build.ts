@@ -1,5 +1,4 @@
 import {
-  NextStepSchema,
   RETELL_AGENT_NAME,
   RETELL_EVENTS_PATH,
   RETELL_FUNCTIONS_PATH,
@@ -8,6 +7,7 @@ import {
   RETELL_PRIVACY_TEXT,
   RETELL_SETUP_LIMITS,
   type AgentSpec,
+  type NextStep,
   type RetellAgentSettings,
   type RetellCustomTool,
   type RetellEdge,
@@ -72,11 +72,21 @@ const RESPONSE_VARIABLE_NAMES = [
   'quote_status',
 ];
 
-// Nächste Schritte des Angebots, nach denen die KI den Satz des Servers spricht und in die Aufnahme zurückgeht: alle
-// außer der Zusammenfassung (`proceed`) und der Übergabe (`hand_to_human`).
-const HINT_STEPS = NextStepSchema.options.filter(
-  (step) => step !== 'proceed' && step !== 'hand_to_human',
-);
+// Nächste Schritte des Angebots, nach denen die KI den Satz des Servers spricht und in die Aufnahme zurückgeht: alle,
+// die diese Vorlagen-Version kennt, außer der Zusammenfassung (`proceed`) und der Übergabe (`hand_to_human`). Fest
+// aufgezählt statt aus dem Schema gelesen: Ein neuer Schritt des Servers ändert die Vorlage erst mit einer neuen
+// Version (ADR 0068), sonst schriebe der Abgleich-Takt die Einrichtung bei Retell still um. Einen Schritt, den sie
+// nicht kennt, beendet die Vorlage ohne Satz des Servers.
+const HINT_STEPS = [
+  'retry_call',
+  'ask_size',
+  'ask_choice',
+  'ask_which_item',
+  'ask_postal_code',
+  'ask_district',
+  'offer_alternative',
+  'inform_closed',
+] as const satisfies readonly NextStep[];
 
 const TOOL_IDS = {
   checkMenuItem: 't_check_menu_item',

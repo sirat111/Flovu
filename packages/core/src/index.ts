@@ -199,7 +199,7 @@ export {
   businessDayBoundsUtc,
   shiftBusinessDate,
 } from './business-date.js';
-export { expectsContactName } from './contact-name-rule.js';
+export { expectsContactName, tenantExpectsContactName } from './contact-name-rule.js';
 export {
   freezeOrderLines,
   exceedsOrderLimits,
@@ -309,6 +309,7 @@ export {
   saveOrderQuote,
   createOrderFromQuote,
   discardConversationQuotes,
+  supersedeConversationQuotes,
   deleteExpiredOrderQuotes,
 } from './saved-quotes.js';
 export {
