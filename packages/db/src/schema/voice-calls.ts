@@ -7,13 +7,15 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import { orders } from './orders.js';
 import { tenants } from './tenants.js';
 
-// Ein Anruf der Telefon-KI je Restaurant: Beginn, Ende, Dauer und Ergebnis. Bewusst ohne Rufnummer und ohne
-// Transkript (Regel 8). Die Anruf-ID des Anbieters ist global eindeutig: Ein zweites Ereignis zum selben Anruf aendert
-// dieselbe Zeile, und eine Anruf-ID eines anderen Restaurants laesst sich nicht uebernehmen.
+// Ein Anruf der Telefon-KI je Restaurant: Beginn, Ende, Dauer, Ergebnis und die angelegte Bestellung. Bewusst ohne
+// Rufnummer und ohne Transkript (Regel 8). Die Anruf-ID des Anbieters ist global eindeutig: Ein zweites Ereignis zum
+// selben Anruf aendert dieselbe Zeile, und eine Anruf-ID eines anderen Restaurants laesst sich nicht uebernehmen.
 export const voiceCalls = pgTable(
   'voice_calls',
   {
@@ -25,10 +27,22 @@ export const voiceCalls = pgTable(
     endedAt: timestamp('ended_at', { withTimezone: true }),
     durationSeconds: integer('duration_seconds'),
     outcome: text('outcome'),
+    // Die Bestellung, die der Anruf angelegt hat (Messvorgabe ADR 0069); nur bei `outcome = 'ordered'`.
+    orderId: uuid('order_id'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     foreignKey({ columns: [t.tenantId], foreignColumns: [tenants.id] }),
+    // Zusammengesetzt: Ein Anruf nennt nie die Bestellung eines anderen Restaurants.
+    foreignKey({
+      name: 'voice_calls_tenant_order_fk',
+      columns: [t.tenantId, t.orderId],
+      foreignColumns: [orders.tenantId, orders.id],
+    }),
+    // Eine Bestellung gehoert zu hoechstens einem Anruf.
+    uniqueIndex('voice_calls_tenant_order_uq')
+      .on(t.tenantId, t.orderId)
+      .where(sql`order_id is not null`),
     unique('voice_calls_tenant_id_id_uq').on(t.tenantId, t.id),
     // Bewusst ohne tenant_id: dieselbe Anruf-ID gibt es nur einmal.
     unique('voice_calls_provider_call_uq').on(t.provider, t.providerCallId),
@@ -38,6 +52,10 @@ export const voiceCalls = pgTable(
     check(
       'voice_calls_outcome_ck',
       sql`outcome is null or outcome in ('ordered', 'escalated', 'no_order')`,
+    ),
+    check(
+      'voice_calls_order_outcome_ck',
+      sql`order_id is null or (outcome is not null and outcome = 'ordered')`,
     ),
   ],
 );

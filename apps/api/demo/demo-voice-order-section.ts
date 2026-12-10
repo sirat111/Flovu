@@ -37,6 +37,7 @@ import {
   type DemoUi,
   type Migrator,
 } from './demo-fixtures.js';
+import { demoVoiceOrderCall } from './demo-voice-order-call-section.js';
 
 // Abschnitt „Anrufmanager KI: Bestellung nach dem Ja“ der Vorführung (ADR 0070): Die Telefon-KI liest die Summe vor
 // und legt nach dem Ja mit dieser Summe an. `createOrder` rechnet neu und legt nur an, wenn der zahlbare Betrag gleich
@@ -276,6 +277,7 @@ export async function demoVoiceOrder(migrator: Migrator, ui: DemoUi): Promise<vo
     delivery_address: { street: 'Erfundene Gasse', house_number: '1', postal_code: POSTAL },
   });
   await demoQuoteCall(migrator, ui, tenant.id, now, pizza);
+  await demoVoiceOrderCall(migrator, ui, now);
 }
 
 // Angebot mit Nummer (ADR 0070): Die KI legt den Entwurf ab und bekommt Nummer und Summe vom Server; nach dem Ja

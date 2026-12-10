@@ -75,6 +75,7 @@ const DETAIL = {
   received_at: '2026-11-16T11:00:00.000Z',
   due_at: null,
   confirmed_minutes: null,
+  quoted_minutes: null,
   subtotal_cents: 1840,
   total_cents: 1840,
   manual_total: null,

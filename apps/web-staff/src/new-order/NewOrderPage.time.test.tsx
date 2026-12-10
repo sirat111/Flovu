@@ -231,6 +231,7 @@ function detail(extra: Partial<OrderDetail>): OrderDetail {
     is_preorder: false,
     is_test: false,
     confirmed_minutes: null,
+    quoted_minutes: null,
     current_revision: 1,
     business_date: TODAY,
     received_at: NOW,

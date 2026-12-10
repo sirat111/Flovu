@@ -29,8 +29,14 @@ export type ConversationRef = z.infer<typeof ConversationRefSchema>;
 // Ein Angebot gilt hoechstens zehn Minuten ab dem Ablegen (ADR 0070 Punkt 2).
 export const ORDER_QUOTE_VALIDITY_SECONDS = 600;
 
-// Die Anlage aus einem Angebot legt unter `quote:<Nummer>` an; die Annahme von Hand darf den Praefix nicht nutzen.
+// Die Anlage aus einem Angebot legt unter `quote:<Nummer>` an; kein Kanal darf den Praefix sonst nutzen.
 export const ORDER_QUOTE_KEY_PREFIX = 'quote:';
+
+// Der Praefix gehoert der Anlage aus einem Angebot, in jeder Schreibweise: Sonst belegte ein Kanal den Schluessel, und
+// eine spaetere Anlage aus dem Angebot gaebe dessen Bestellung als ihre eigene zurueck.
+export function isOrderQuoteKey(key: string): boolean {
+  return key.slice(0, ORDER_QUOTE_KEY_PREFIX.length).toLowerCase() === ORDER_QUOTE_KEY_PREFIX;
+}
 
 // Der Entwurf hat die Form der `createOrder`-Eingabe ohne das, was nie der Entwurf bestimmt: wer handelt, ueber welchen
 // Kanal, unter welchem Schluessel, mit welcher erwarteten Summe und ob quittiert ist — quittiert wird nur von der
@@ -125,6 +131,14 @@ export const CreateOrderFromQuoteInputSchema = z
   })
   .strict();
 export type CreateOrderFromQuoteInput = z.infer<typeof CreateOrderFromQuoteInputSchema>;
+
+// Ein Angebot eines Gespraechs nachschlagen: Nummer und Gespraech wie beim Anlegen, in jeder Schreibweise. Der
+// Eingabetyp ist die Form vor der Pruefung (`z.input`), weil der Aufrufer ungepruefte Werte hereinreicht.
+export const QuoteOfConversationInputSchema = CreateOrderFromQuoteInputSchema.pick({
+  quote_id: true,
+  conversation_ref: true,
+});
+export type QuoteOfConversationInput = z.input<typeof QuoteOfConversationInputSchema>;
 
 // `quote_unknown` gilt auch fuer ein Angebot eines anderen Restaurants oder Gespraechs: Die Ablehnung verraet nie, wo
 // oder mit welcher Summe es ein Angebot gibt.

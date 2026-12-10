@@ -115,6 +115,7 @@ function order(positions: readonly OrderDetailPosition[] = [position()]): OrderD
     is_preorder: false,
     is_test: false,
     confirmed_minutes: null,
+    quoted_minutes: null,
     current_revision: 3,
     business_date: '2026-10-06',
     received_at: '2026-10-06T16:05:00.000Z',

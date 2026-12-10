@@ -68,6 +68,7 @@ const DETAIL = {
   is_preorder: false,
   is_test: false,
   confirmed_minutes: null,
+  quoted_minutes: null,
   current_revision: 1,
   business_date: '2026-10-06',
   received_at: '2026-10-06T17:41:00.000Z',

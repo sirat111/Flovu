@@ -10,7 +10,7 @@ import type { OperatorTx } from './tx.js';
 //
 // Eine Zeile, die die Pruefung nicht besteht, macht die Liste nicht unbrauchbar und verschwindet nicht still: Sie
 // steht mit ihrer Kennung, nie mit dem Namen, unter `invalidTenantIds`. Moeglich ist das beim Namen: `tenants.name`
-// traegt keinen CHECK gegen einen leeren Wert, und der Nachtrag der Migration 0058 uebernimmt ihn, wie er ist; der
+// traegt keinen CHECK gegen einen leeren Wert, und der Nachtrag der Migration 0060 uebernimmt ihn, wie er ist; der
 // CHECK des Verzeichnisses prueft solche Bestandszeilen nicht. Ein geleerter Name (NULL) ist dagegen ein gueltiger
 // Eintrag. Eine Kennung, die keine ist, kann die Spalte vom Typ uuid nicht liefern; das waere unerwartet und wirft.
 export interface TenantDirectoryListing {

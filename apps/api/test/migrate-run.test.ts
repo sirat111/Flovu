@@ -73,6 +73,8 @@ describe('runMigrate', () => {
     expect(locked.code).not.toBe(0);
     expect(locked.err).not.toBe('');
     expect(locked.err).not.toBe(thrown.err);
+    // Sperrfrist und Verklemmung enden gleich: Beide heissen, eine Tabelle war belegt.
+    expect(locked.err).toContain('Tabelle belegt oder Verklemmung');
     // Ein Fehlschlag darf nicht nach Erfolg aussehen.
     expect(locked.out).toBe('');
   });

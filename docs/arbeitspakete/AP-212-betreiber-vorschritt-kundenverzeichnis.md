@@ -74,7 +74,7 @@ Danach gibt es ein schmales Verzeichnis (Kennung, Anzeigename, Anlagedatum), das
 
 ## Ergebnis
 
-Entstanden: Migration 0058 (Verzeichnis `tenant_directory`, Kunden-Kennung und drei Handlungen im Protokoll), `createTenant` schreibt die Verzeichniszeile mit, Lesefunktion `listTenantDirectory`, Wartungsfunktion zum Leeren des Namens, allgemeiner Rechte-Wächter für Betreiber-Tabellen mit Restaurant-Kennung, geschützter Unter-Bereich für Betreiber-Wege, Vorführ-Abschnitte 67–72. Nachträge in ADR 0069 und ADR 0071.
+Entstanden: Migration 0060 (Verzeichnis `tenant_directory`, Kunden-Kennung und drei Handlungen im Protokoll), `createTenant` schreibt die Verzeichniszeile mit, Lesefunktion `listTenantDirectory`, Wartungsfunktion zum Leeren des Namens, allgemeiner Rechte-Wächter für Betreiber-Tabellen mit Restaurant-Kennung, geschützter Unter-Bereich für Betreiber-Wege, Vorführ-Abschnitte 67–72. Nachträge in ADR 0069 und ADR 0071.
 
 Geprüft: `pnpm check:throwaway` grün; vier Prüfer in zwei Runden und `security-reviewer`, kein Blocker; Vorführung von Sirat bestätigt.
 

@@ -81,6 +81,7 @@ const ORDER: OrderDetail = {
   is_preorder: false,
   is_test: true,
   confirmed_minutes: null,
+  quoted_minutes: null,
   current_revision: 1,
   business_date: '2026-11-16',
   received_at: '2026-11-16T11:05:00.000Z',
