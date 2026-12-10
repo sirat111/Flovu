@@ -59,7 +59,7 @@ Maßgeblich sind [ADR 0014](docs/decisions/0014-vorgehen-durchstich-spur.md) und
 | `.claude/skills/` | flovu-Fachwissen, wird bei Bedarf geladen |
 | `.claude/hooks/` | Automatische Prüfungen (Node-Skripte) |
 | `.claude/rules/` | Code-Standards — vor dem Schreiben von Code lesen |
-| `.claude/commands/` | Befehle wie `/plan`, `/handoff` |
+| `.claude/commands/` | Befehle |
 | `docs/briefing.md` | Umsetzungs-Briefing, Quelle der Wahrheit für die Technik |
 | `docs/roadmap.md` | Baureihenfolge: nur Stufen mit Status |
 | `docs/open-questions.md` | Was noch nicht entschieden ist |
@@ -67,11 +67,12 @@ Maßgeblich sind [ADR 0014](docs/decisions/0014-vorgehen-durchstich-spur.md) und
 | `docs/konzept/` | Konzept-Artefakte K1–K11 (Landkarte in `README.md`) |
 | `docs/decisions/` | ADRs, eine Datei je Entscheidung; ältere nennen das Produkt noch „fluvo“ (ADR 0063) |
 | `docs/handoffs/` | Die letzten drei Übergabe-Notizen |
-| `docs/code-uebersicht.md` | Der Code in Alltagssprache für Sirat (pflegt `code-erklaerer`) |
-| `docs/entwicklung.md` | Starten, testen, prüfen: `pnpm check`, `pnpm demo`, Datenbank per Docker |
+| `docs/architektur/` | Ist-Architektur (`ist.md`, geprüft durch `pnpm check:architektur`) und Zielarchitektur (`ziel.md`) |
+| `docs/code-uebersicht.md` | Der Code in Alltagssprache für Sirat |
+| `docs/entwicklung.md` | Starten, testen, prüfen |
 | `docs/open-questions-erledigt.md`, `docs/archiv/` | Beantwortetes und Erledigtes: nur Historie, **nicht maßgeblich** |
 | `apps/`, `packages/` | Code (Struktur siehe Briefing §5.1) |
 | `retell-ai/` | Retell-Studio: Werkbank und Prüfstand für den Gesprächsablauf der Telefon-KI (Phasen, Wissen, Baupläne, Simulationen); kein Produktionscode |
-| `tools/cockpit/` | Lokale Übersichtsseite (http://localhost:4777). Liest `docs/arbeitspakete/` und `.claude/state/events.jsonl` — AP-Dateien deshalb exakt im Format der Vorlage halten |
+| `tools/cockpit/` | Lokale Übersichtsseite (http://localhost:4777); liest `docs/arbeitspakete/` — AP-Dateien exakt im Format der Vorlage halten |
 
 Regeln zum Code: @.claude/rules/typescript.md · @.claude/rules/testing.md · @.claude/rules/security.md · @.claude/rules/git.md

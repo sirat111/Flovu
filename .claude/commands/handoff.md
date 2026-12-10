@@ -4,7 +4,7 @@ description: Schreibt die Übergabe-Notiz dieser Sitzung und zieht die Doku nach
 
 Schließe die Sitzung sauber ab.
 
-1. Doku nur nachziehen, wo sich heute wirklich etwas geändert hat: Agent `doc-updater` für offene Fragen und fehlende ADRs, die Roadmap nur bei einem Stufenwechsel. Agent `code-erklaerer` nur, wenn neue Bausteine dazugekommen oder weggefallen sind. Verlauf gehört in Git.
+1. Doku nur nachziehen, wo sich heute wirklich etwas geändert hat: Agent `doc-updater` für offene Fragen und fehlende ADRs, die Roadmap nur bei einem Stufenwechsel. Agent `code-erklaerer` nur, wenn neue Bausteine dazugekommen oder weggefallen sind. Agent `architektur-chronist`, wenn sich ein Baustein, eine Abhängigkeit zwischen Paketen oder einer der Abläufe in `docs/architektur/ist.md` geändert hat oder `pnpm check:architektur` rot ist. Verlauf gehört in Git.
 2. Schreibe `docs/handoffs/JJJJ-MM-TT-kurztitel.md`, höchstens rund 300 Wörter, mit:
    - **Offen / blockiert** und worauf es wartet; was **ungeprüft** ist
    - **Nächster Schritt** — so konkret, dass ein Agent ohne Vorwissen anfangen kann

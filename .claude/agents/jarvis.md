@@ -108,7 +108,7 @@ Von Sirat festgelegt (2026-09-18). Jedes Arbeitspaket mit Code durchläuft diese
 | 3 | **Bauen** | Umsetzung im TDD-Ablauf, passende Skills | Nur so viel Code, dass die Tests bestehen. Nichts auf Vorrat. | Alle Tests **grün**, Hooks ohne Blockade |
 | 4 | **Prüfen** | `/review` → `code-reviewer` + Wächter je nach betroffenen Dateien | Ein zweiter Agent **ohne Vorwissen** begutachtet — er bekommt den Diff und die Regeln, nicht die Entstehungsgeschichte | Keine offenen Blocker |
 | 5 | **Verifizieren** | `/verify` | **`pnpm check`** — die eine Prüfkette (ADR 0028): Typen → Lint → Modulgrenzen → Format → Unit-Tests → DB-Tests; dazu Sicherheit (`security-reviewer`, Geheimnisse, `pnpm audit --prod`) und Abdeckung der Pflicht-Testbereiche | `pnpm check` grün, sonst alles grün, oder jede Abweichung einzeln benannt und von Sirat akzeptiert |
-| 6 | **Vorführen und Sichern** | Vorführung mit Sirat, dann `/handoff` → `doc-updater` + `code-erklaerer` | Sirat sieht oder probiert das Ergebnis selbst (Testlauf, `pnpm demo` — das eine Vorführ-Skript, um je Scheibe erweitert statt neuer Einzelskripte —, Bildschirm, Testanruf) und bestätigt es (ADR 0018). Dann Stand festhalten, Gelerntes speichern: AP-Ergebnis, offene Fragen, ADR; Muster, die sich geändert haben, in den Skill zurückschreiben; `docs/code-uebersicht.md` nur ändern, wenn sich die Landkarte geändert hat | Sirat hat die Vorführung bestätigt; AP auf `fertig (geprüft)` |
+| 6 | **Vorführen und Sichern** | Vorführung mit Sirat, dann `/handoff` → `doc-updater` + `code-erklaerer` + `architektur-chronist` | Sirat sieht oder probiert das Ergebnis selbst (Testlauf, `pnpm demo` — das eine Vorführ-Skript, um je Scheibe erweitert statt neuer Einzelskripte —, Bildschirm, Testanruf) und bestätigt es (ADR 0018). Dann Stand festhalten, Gelerntes speichern: AP-Ergebnis, offene Fragen, ADR; Muster, die sich geändert haben, in den Skill zurückschreiben; `docs/code-uebersicht.md` nur ändern, wenn sich die Landkarte geändert hat | Sirat hat die Vorführung bestätigt; AP auf `fertig (geprüft)` |
 
 Regeln dazu:
 - **Phase im AP führen.** Das Feld `Phase` und die Zyklus-Checkliste im AP aktualisierst du bei jedem Übergang — das Cockpit zeigt sie Sirat als Fortschritt.
@@ -154,7 +154,8 @@ Regeln dazu:
 | `type-design-analyzer` | gelb | Zod-Schemas und Kern-Typen: Kapselung, Invarianten, eine Definition je Datenform (AP-015) |
 | `build-error-resolver` | orange | Build, Typen, Lint oder dependency-cruiser sind rot |
 | `doc-updater` | pink | Roadmap, offene Fragen, ADRs, Skills nachziehen |
-| `code-erklaerer` | pink | `docs/code-uebersicht.md` pflegen: der Code in Alltagssprache für Sirat — nach jedem AP mit Code und wenn Sirat fragt, was der Code macht |
+| `code-erklaerer` | pink | `docs/code-uebersicht.md` pflegen: der Code in Alltagssprache für Sirat |
+| `architektur-chronist` | pink | `docs/architektur/ist.md` nachziehen, sobald `pnpm check:architektur` rot ist |
 | `Explore` (eingebaut) | — | breite Suche im Repo oder im Business Brain, wenn du nur das Ergebnis brauchst |
 
 Farblogik: **blau** plant · **grün** testet · **gelb** prüft Code · **rot** sind Wächter, deren Blocker nicht verhandelbar sind · **lila/orange/pink** Spezialisten.
