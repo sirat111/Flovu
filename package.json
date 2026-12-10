@@ -7,10 +7,10 @@
     "node": ">=24"
   },
   "scripts": {
-    "test": "vitest run --project unit --project web-staff",
+    "test": "vitest run --project unit --project web-staff --project web-operator",
     "test:coverage": "vitest run --coverage",
     "test:db": "vitest run --project db --project db-operator",
-    "typecheck": "tsc -p tsconfig.typecheck.json --noEmit && tsc -p apps/web-staff/tsconfig.json --noEmit && tsc -p e2e/tsconfig.json --noEmit && tsc -p apps/backup/tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.typecheck.json --noEmit && tsc -p apps/web-staff/tsconfig.json --noEmit && tsc -p apps/web-operator/tsconfig.json --noEmit && tsc -p e2e/tsconfig.json --noEmit && tsc -p apps/backup/tsconfig.json --noEmit",
     "lint": "node --max-old-space-size=6144 ./node_modules/eslint/bin/eslint.js .",
     "depcruise": "depcruise apps packages tools/osm-streets tools/onboard-sheet --config .dependency-cruiser.cjs --exclude \"(__fixtures__|/dist/)\"",
     "format": "prettier --write .",
@@ -82,7 +82,9 @@
     "test:e2e:throwaway": "node tools/throwaway-db/cli.mjs test:e2e",
     "serve:throwaway": "node tools/throwaway-db/cli.mjs serve:e2e:env",
     "serve:printer:env": "node --import ./apps/api/demo/enable-ts.mjs apps/api/seed/seed.ts --printer && pnpm --filter @fluvo/web-staff build && node --import ./apps/api/demo/enable-ts.mjs apps/api/src/server.ts",
-    "serve:printer:throwaway": "node tools/throwaway-db/cli.mjs serve:printer:env"
+    "serve:printer:throwaway": "node tools/throwaway-db/cli.mjs serve:printer:env",
+    "serve:betreiber:env": "pnpm seed && pnpm --filter @fluvo/web-staff build && pnpm --filter @fluvo/web-operator build && node --import ./apps/api/demo/enable-ts.mjs apps/api/demo/demo-operator-serve.ts",
+    "serve:betreiber:throwaway": "node tools/throwaway-db/cli.mjs serve:betreiber:env"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

@@ -1,0 +1,16 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    // Browser-Oberflaeche: DOM-Typen statt nur ES2022. Node-Typen zusaetzlich fuer vite.config.ts.
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["node", "vite/client"],
+    // Vite/esbuild buendelt; keine .js-Endungen in Importen, kein NodeNext-Aufloesen.
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "resolveJsonModule": true
+  },
+  "include": ["src", "test", "vite.config.ts"],
+  "exclude": ["**/node_modules/**", "dist", "__fixtures__"]
+}

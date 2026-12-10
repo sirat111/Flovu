@@ -31,20 +31,28 @@ export function corsOriginsFromEnv(value: string | undefined): ReadonlySet<strin
 
 // Nur eigene Quellen (ADR 0035 Punkt 6). Die App hat kein Inline-Skript und keinen Inline-Stil
 // (vite-plugin-pwa mit `injectRegister: false`, ADR 0034); `data:` nur fuer Bilder.
-export const CONTENT_SECURITY_POLICY = [
-  "default-src 'self'",
-  "script-src 'self'",
-  "style-src 'self'",
-  "img-src 'self' data:",
-  "font-src 'self'",
-  "connect-src 'self'",
-  "manifest-src 'self'",
-  "worker-src 'self'",
-  "object-src 'none'",
-  "base-uri 'none'",
-  "frame-ancestors 'none'",
-  "form-action 'self'",
-].join('; ');
+function contentSecurityPolicy(installable: "'self'" | "'none'"): string {
+  return [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self'",
+    "img-src 'self' data:",
+    "font-src 'self'",
+    "connect-src 'self'",
+    `manifest-src ${installable}`,
+    `worker-src ${installable}`,
+    "object-src 'none'",
+    "base-uri 'none'",
+    "frame-ancestors 'none'",
+    "form-action 'self'",
+  ].join('; ');
+}
+
+export const CONTENT_SECURITY_POLICY = contentSecurityPolicy("'self'");
+
+// Die Betreiber-App ist keine installierbare App (ADR 0070 Punkt 1): ohne Service Worker und ohne Manifest, damit
+// nichts von ihr den Browser ueberdauert.
+export const OPERATOR_CONTENT_SECURITY_POLICY = contentSecurityPolicy("'none'");
 
 // Zustandsaendernde Methoden; GET/HEAD/OPTIONS bleiben von der Herkunftspruefung ausgenommen (ADR 0037 D4).
 const STATE_CHANGING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
@@ -132,8 +140,12 @@ export const securityHeadersPlugin: FastifyPluginAsync<SecurityHeadersOptions> =
     reply.header('X-Frame-Options', 'DENY');
     reply.header('Referrer-Policy', 'no-referrer');
     reply.header('Cache-Control', 'no-store');
-    reply.header('Content-Security-Policy', CONTENT_SECURITY_POLICY);
-    if (isOperator(request)) reply.headers(OPERATOR_HEADERS);
+    if (isOperator(request)) {
+      reply.header('Content-Security-Policy', OPERATOR_CONTENT_SECURITY_POLICY);
+      reply.headers(OPERATOR_HEADERS);
+    } else {
+      reply.header('Content-Security-Policy', CONTENT_SECURITY_POLICY);
+    }
     return payload;
   });
 };

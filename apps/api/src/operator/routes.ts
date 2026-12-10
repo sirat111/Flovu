@@ -18,8 +18,8 @@ import {
 } from '@fluvo/schemas';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { ErrorReportPoint } from '../error-report/point.js';
-import { createIpThrottle, ipThrottleKey } from '../throttle.js';
-import { isOperatorHost, sendNotFound } from './host-split.js';
+import { createIpThrottle, createWindowGate, ipThrottleKey } from '../throttle.js';
+import { isLocalOperatorName, isOperatorHost, sendNotFound } from './host-split.js';
 import {
   createCheckSlot,
   createFailureCap,
@@ -45,6 +45,8 @@ const SIGN_IN_FAILED = { error: 'sign_in_failed' } as const;
 const CAP_KIND: ServerErrorKind = 'server.operator_sign_in_cap';
 const LOCKED_KIND: ServerErrorKind = 'server.operator_locked';
 const UNEXPECTED_KIND: ServerErrorKind = 'server.unexpected';
+// Warnzeilen hoechstens einmal je Minute, wie die uebrigen Warnungen am Eingang (`proxy.ts`).
+const FORBIDDEN_ORIGIN_WARNING_WINDOW_MS = 60_000;
 
 export interface OperatorRoutesOptions {
   readonly host: string;
@@ -59,10 +61,31 @@ export interface OperatorRoutesOptions {
   readonly verifyPassword?: (password: string, stored: string) => Promise<boolean>;
 }
 
-// Schema `https`, Betreiber-Name und Port als ein Wert: beim Standard-Port 443 ohne Port, sonst mit, denn dann traegt
-// `Origin` den Port mit (ADR 0070 Punkt 2 „CSRF“).
-export function expectedOrigin(host: string, port: number): string {
-  return port === 443 ? `https://${host}` : `https://${host}:${port}`;
+export interface OriginSetting {
+  readonly host: string;
+  readonly port: number;
+  // Der Server selbst spricht TLS (eigene Zertifikatsdateien); hinter dem Tuersteher nicht.
+  readonly tls: boolean;
+  // Betriebsart `proxy`: Ein vertrauter Tuersteher steht davor (ADR 0061).
+  readonly proxy: boolean;
+  readonly nodeEnv?: string | undefined;
+}
+
+// Schema, Betreiber-Name und Port als ein Wert (ADR 0070 Punkt 2 „CSRF“ mit Nachtrag 2026-12-09): grundsaetzlich
+// `https`. `http` nur, wenn alle vier Bedingungen zugleich gelten: kein eigenes TLS, kein Tuersteher davor, ein lokaler
+// Betreiber-Name und nicht `production`. Beim Standard-Port des Schemas ohne Port, sonst mit, denn dann traegt
+// `Origin` den Port mit.
+export function expectedOrigin(setting: OriginSetting): string {
+  const plain =
+    !setting.tls &&
+    !setting.proxy &&
+    isLocalOperatorName(setting.host) &&
+    setting.nodeEnv !== 'production';
+  const scheme = plain ? 'http' : 'https';
+  const standardPort = plain ? 80 : 443;
+  return setting.port === standardPort
+    ? `${scheme}://${setting.host}`
+    : `${scheme}://${setting.host}:${setting.port}`;
 }
 
 function firstHeader(value: string | string[] | undefined): string | undefined {
@@ -76,7 +99,10 @@ function isJson(contentType: string | undefined): boolean {
 // Strenge Herkunftspruefung (ADR 0070 Punkt 2): Restaurant- und Betreiber-Name sind fuer den Browser dieselbe Site,
 // `SameSite=Strict` schuetzt hier also nicht. Jede Anfrage ausser GET und HEAD braucht genau die erwartete Herkunft,
 // kein `Sec-Fetch-Site` ausser `same-origin` und JSON. Es gibt keinen Aufruf von Server zu Server ohne `Origin`.
-function strictOriginCheck(origin: string) {
+// Eine Ablehnung faellt im Protokoll auf (falsch eingestellter Name oder Port, oder ein Versuch von fremder Seite),
+// hoechstens einmal je Fenster und ohne Herkunft, Rechnername oder Adresse.
+function strictOriginCheck(origin: string, now: () => Date) {
+  const refusedWarning = createWindowGate(FORBIDDEN_ORIGIN_WARNING_WINDOW_MS);
   return async (request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply | void> => {
     if (request.method === 'GET' || request.method === 'HEAD') return undefined;
     const fetchSite = firstHeader(request.headers['sec-fetch-site']);
@@ -84,6 +110,12 @@ function strictOriginCheck(origin: string) {
       firstHeader(request.headers.origin) !== origin ||
       (fetchSite !== undefined && fetchSite !== 'same-origin')
     ) {
+      if (refusedWarning.firstInWindow(now())) {
+        request.log.warn(
+          { event: 'operator.forbidden_origin' },
+          'operator area: write request from a foreign origin refused',
+        );
+      }
       return reply.code(403).send({ error: 'forbidden_origin' });
     }
     if (!isJson(firstHeader(request.headers['content-type']))) {
@@ -131,7 +163,7 @@ export const operatorRoutes: FastifyPluginAsync<OperatorRoutesOptions> = async (
     if (!isOperatorHost(request, opts.host)) return sendNotFound(reply);
     return undefined;
   });
-  app.addHook('onRequest', strictOriginCheck(opts.origin));
+  app.addHook('onRequest', strictOriginCheck(opts.origin, opts.now));
 
   // Die Herkunftspruefung verlangt JSON auch beim Abmelden, das keinen Inhalt braucht. Ein leerer Body gilt hier als
   // „kein Inhalt“ statt als kaputtes JSON (sonst 400 vor dem Abmelden); alles andere liest Fastifys eigener Parser mit

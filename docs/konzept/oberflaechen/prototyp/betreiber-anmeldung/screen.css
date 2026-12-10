@@ -1,0 +1,114 @@
+/* Prototyp K10 · Betreiber · Anmelden und Hülle — nur Seitenlayout.
+   Feld, Formular, Hinweis, Knopf, Leerzustand und Meldung sind Bausteine aus ../../design-system/bausteine.css,
+   Werte aus ../../design-system/tokens.css. */
+
+/* Die Live-Regionen hinter der Seite dürfen den Bildschirm nicht um ein Pixel verlängern */
+#app ~ .visually-hidden {
+  top: 0;
+}
+
+/* Anmelden: eine schmale Spalte in der Mitte, auf allen Breiten gleich (wie „Restaurant einrichten“) */
+.op-signin {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  gap: var(--space-4);
+  max-width: 440px;
+  min-height: calc(100dvh - var(--proto-bar, 0px));
+  margin: 0 auto;
+  padding: var(--space-5);
+}
+.op-signin__head {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  text-align: center;
+}
+.op-signin__head h1 {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+}
+.op-signin__sub {
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
+.op-signin .notes {
+  padding: 0;
+}
+.op-signin .form__group {
+  gap: var(--space-4);
+  padding: var(--space-5);
+}
+.op-error {
+  align-items: flex-start;
+  padding: var(--space-3) var(--space-4);
+}
+.op-submit {
+  width: 100%;
+}
+.op-proto {
+  text-align: center;
+}
+
+/* Hülle nach der Anmeldung: Kopf wie in den übrigen Bereichen, darunter der Leerzustand */
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  padding: var(--space-4) var(--space-6);
+}
+.top__meta {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+.top__right {
+  margin-left: auto;
+  display: flex;
+  gap: var(--space-3);
+}
+.op-main .empty {
+  display: grid;
+  gap: var(--space-2);
+}
+.op-main .empty h2 {
+  margin: 0;
+  font-size: var(--text-xl);
+}
+.empty__ic {
+  width: var(--space-6);
+  height: var(--space-6);
+  color: var(--color-ink-2);
+}
+
+/* Marke „Prototyp“: Prototyp-Hülle wie die Explorations-Leiste, nicht Teil des Designs */
+.gap {
+  display: inline-block;
+  vertical-align: middle;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: #111;
+  color: #eee;
+  font:
+    600 12px/1.4 system-ui,
+    sans-serif;
+} /* taste-skill-ignore: Prototyp-Marke */
+
+@media (max-width: 640px) {
+  .op-signin {
+    padding: var(--space-4) var(--space-3);
+  }
+  .op-signin .form__group {
+    padding: var(--space-4);
+  }
+  .top {
+    padding: var(--space-3);
+  }
+  .op-main .empty {
+    margin: 0 var(--space-3) var(--space-3);
+    padding: var(--space-6) var(--space-4);
+  }
+}

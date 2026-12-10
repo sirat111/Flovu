@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./zod": "./src/zod.ts",
-    "./legacy-env": "./src/legacy-env.ts"
+    "./legacy-env": "./src/legacy-env.ts",
+    "./operator-session": "./src/operator-sign-in.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"

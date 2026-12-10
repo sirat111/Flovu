@@ -42,6 +42,14 @@
 !apps/web-staff/src/**/*.css
 !apps/web-staff/src/**/*.woff2
 !apps/web-staff/public/icons/*.png
+# Betreiber-App (ADR 0070): Quellen und Bau-Einstellungen; kein public/-Ordner, nichts darin wird ausgeliefert.
+!apps/web-operator/index.html
+!apps/web-operator/vite.config.ts
+!apps/web-operator/tsconfig.json
+!apps/web-operator/src/**/*.ts
+!apps/web-operator/src/**/*.tsx
+!apps/web-operator/src/**/*.css
+!apps/web-operator/src/**/*.woff2
 !docs/konzept/oberflaechen/design-system/tokens.css
 !docs/konzept/oberflaechen/design-system/bausteine.css
 

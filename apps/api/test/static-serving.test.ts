@@ -17,9 +17,27 @@ const indexHtml = readFileSync(
   'utf8',
 );
 
-describe('apps/api static app serving', () => {
+// Dieselben Faelle laufen zweimal: ohne und mit eingeschaltetem Betreiber-Bereich (ADR 0070 Punkt 1). Die Anfragen
+// gehen an den Standard-Namen von inject, also an den Restaurant-Namen; dort darf sich mit dem Bereich nichts aendern.
+const operatorDir = fileURLToPath(new URL('./__fixtures__/operator-dist', import.meta.url));
+const AREAS = [
+  ['operator area off', {}],
+  [
+    'operator area on',
+    {
+      operator: {
+        host: 'betrieb.flovu.test',
+        port: 443,
+        totpKey: Buffer.alloc(32, 0x5a),
+        staticDir: operatorDir,
+      },
+    },
+  ],
+] as const;
+
+describe.each(AREAS)('apps/api static app serving (%s)', (_area, area) => {
   it('GET / -> 200 text/html mit dem Inhalt der index.html', async () => {
-    const app = buildApp({ staticDir });
+    const app = buildApp({ staticDir, ...area });
     try {
       const res = await app.inject({ method: 'GET', url: '/' });
       expect(res.statusCode).toBe(200);
@@ -32,7 +50,7 @@ describe('apps/api static app serving', () => {
   });
 
   it('GET /assets/app.js -> 200 JavaScript', async () => {
-    const app = buildApp({ staticDir });
+    const app = buildApp({ staticDir, ...area });
     try {
       const res = await app.inject({ method: 'GET', url: '/assets/app.js' });
       expect(res.statusCode).toBe(200);
@@ -44,7 +62,7 @@ describe('apps/api static app serving', () => {
   });
 
   it('unbekannter GET tief im Pfad -> SPA-Rueckfall auf index.html', async () => {
-    const app = buildApp({ staticDir });
+    const app = buildApp({ staticDir, ...area });
     try {
       const res = await app.inject({ method: 'GET', url: '/irgendwas/tief/drin' });
       expect(res.statusCode).toBe(200);
@@ -56,7 +74,7 @@ describe('apps/api static app serving', () => {
   });
 
   it('GET /api/gibtsnicht -> 404 JSON, NIE die index.html', async () => {
-    const app = buildApp({ staticDir });
+    const app = buildApp({ staticDir, ...area });
     try {
       const res = await app.inject({ method: 'GET', url: '/api/gibtsnicht' });
       expect(res.statusCode).toBe(404);
@@ -68,7 +86,7 @@ describe('apps/api static app serving', () => {
   });
 
   it('POST /gibtsnicht -> 404 JSON (kein SPA-Rueckfall ausserhalb GET/HEAD)', async () => {
-    const app = buildApp({ staticDir });
+    const app = buildApp({ staticDir, ...area });
     try {
       const res = await app.inject({ method: 'POST', url: '/gibtsnicht', payload: {} });
       expect(res.statusCode).toBe(404);
@@ -79,7 +97,7 @@ describe('apps/api static app serving', () => {
   });
 
   it('Auslieferungs-Antworten tragen weiterhin die Sicherheits-Header', async () => {
-    const app = buildApp({ staticDir });
+    const app = buildApp({ staticDir, ...area });
     try {
       const res = await app.inject({ method: 'GET', url: '/' });
       expect(res.headers['x-content-type-options']).toBe('nosniff');
@@ -92,7 +110,7 @@ describe('apps/api static app serving', () => {
   });
 
   it('ohne staticDir bleibt GET / ein 404-JSON wie bisher', async () => {
-    const app = buildApp();
+    const app = buildApp({ ...area });
     try {
       const res = await app.inject({ method: 'GET', url: '/' });
       expect(res.statusCode).toBe(404);

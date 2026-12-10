@@ -16,7 +16,7 @@ import { frozenOverrides, sizeLimitConfig } from './tools/lint-limits/lint-limit
 // bleibt bei der gezielten TypeScript-Liste. Hinweis: eslint-plugin-react und -jsx-a11y nennen
 // ESLint 10 noch nicht in ihrem peer-Bereich (nur bis ^9); sie laufen aber gegen das installierte
 // ESLint 10.12.0 (eine einzige ESLint-Fassung) — bei Unstimmigkeiten anhalten und berichten.
-const APP_FILES = ['apps/web-staff/**/*.{ts,tsx}'];
+const APP_FILES = ['apps/web-staff/**/*.{ts,tsx}', 'apps/web-operator/**/*.{ts,tsx}'];
 
 export default defineConfig(
   {

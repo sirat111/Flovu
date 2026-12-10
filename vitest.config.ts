@@ -5,7 +5,8 @@ import react from '@vitejs/plugin-react';
 //   unit      — schnelle Tests ohne Netz/DB (*.test.ts, aber nicht *.db.test.ts)
 //   db        — Tests gegen echtes PostgreSQL (*.db.test.ts), nur ueber `pnpm test:db`
 //   web-staff — Komponententests der Oberflaeche (*.test.tsx) in jsdom mit React-Plugin
-// `pnpm test` laeuft unit und web-staff (beide ohne DB), `pnpm test:db` nur db.
+//   web-operator — dasselbe fuer die Betreiber-App
+// `pnpm test` laeuft unit, web-staff und web-operator (ohne DB), `pnpm test:db` nur db.
 
 // Mehr Zeit als die 5 Sekunden, die Vitest je Test vorgibt: unter Last (volle Prüfkette,
 // Abdeckungsmessung über alle Projekte) kippten wechselnde Tests in diese Grenze, ohne dass etwas
@@ -150,6 +151,19 @@ export default defineConfig({
           exclude: ['**/node_modules/**', '**/dist/**', '**/__fixtures__/**'],
           // Nach jedem Test den jsdom-Baum leeren (kein @testing-library/jest-dom, Sirat 2026-10-19).
           setupFiles: ['apps/web-staff/test/setup.ts'],
+          ...LOAD_TOLERANT_TIMEOUTS,
+        },
+      },
+      {
+        // Komponententests der Betreiber-App (ADR 0070), getrennt von der Tablet-App: eigenes Setup ohne
+        // die Verlaufs-Helfer der Annahme.
+        plugins: [react()],
+        test: {
+          name: 'web-operator',
+          environment: 'jsdom',
+          include: ['apps/web-operator/**/*.test.tsx'],
+          exclude: ['**/node_modules/**', '**/dist/**', '**/__fixtures__/**'],
+          setupFiles: ['apps/web-operator/test/setup.ts'],
           ...LOAD_TOLERANT_TIMEOUTS,
         },
       },

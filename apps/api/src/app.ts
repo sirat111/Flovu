@@ -45,7 +45,14 @@ import {
   type ProxyGate,
   type ProxyWarningReport,
 } from './proxy.js';
-import { createOperatorHostSplit, isOperatorHost } from './operator/host-split.js';
+import {
+  AREA_CONSTRAINT,
+  areaConstraint,
+  createOperatorHostSplit,
+  isApiPath,
+  isOperatorHost,
+  type Area,
+} from './operator/host-split.js';
 import { expectedOrigin, operatorRoutes } from './operator/routes.js';
 import {
   DEFAULT_OPERATOR_SIGN_IN_LIMITS,
@@ -152,6 +159,8 @@ export interface BuildAppOptions {
   readonly staticDir?: string;
   readonly log?: LogTarget;
   readonly tls?: { readonly key: Buffer; readonly cert: Buffer };
+  // `NODE_ENV` aus der beim Start geprueften Umgebung; in `production` erwartet der Betreiber-Bereich immer `https`.
+  readonly nodeEnv?: string;
   // Betriebsart hinter dem Tuersteher (ADR 0061): seine eine Adresse. Gesetzt glaubt die App die
   // Absender-Angabe nur von ihm und nimmt sonst nur Loopback an; ohne Angabe wie bisher.
   readonly trustedProxy?: string;
@@ -252,6 +261,8 @@ export interface OperatorAreaOptions {
   readonly signInLimits?: Partial<OperatorSignInLimits>;
   // Ersetzt die Passwortpruefung; nur fuer Tests, die eine laufende Pruefung anhalten.
   readonly verifyPassword?: (password: string, stored: string) => Promise<boolean>;
+  // Ordner der gebauten Betreiber-App; gesetzt liefert der Server sie unter dem Betreiber-Namen aus.
+  readonly staticDir?: string;
 }
 
 // Eine Anschlussstelle mit Buendelung braucht einen Takt fuer faellige Sammelnachrichten und wartet beim
@@ -672,12 +683,6 @@ function orderIdOf(request: FastifyRequest): string | undefined {
 // Pflege-Hinweise der Karte je Tenant: genug fuer jede gepflegte Karte, gedeckelt gegen eine Flut.
 const DEFAULT_MAINTENANCE_NOTES_PER_TENANT = 200;
 
-// Unter /api antwortet nie die App: ein Tippfehler im API-Pfad soll ein 404 sein, kein HTML.
-function isApiPath(url: string): boolean {
-  const path = url.split('?', 1)[0] ?? '';
-  return path === API_PREFIX || path.startsWith(`${API_PREFIX}/`);
-}
-
 function serverOptions(
   options: BuildAppOptions,
   gate: ProxyGate | undefined,
@@ -693,6 +698,14 @@ function serverOptions(
     requestIdHeader: false,
     trustProxy,
     frameworkErrors: frameworkErrors(gate),
+    // In den Router-Einstellungen: dieselbe Wirkung wie auf oberster Ebene, die Fastify als veraltet meldet (FSTDEP022).
+    ...(options.operator === undefined
+      ? {}
+      : {
+          routerOptions: {
+            constraints: { [AREA_CONSTRAINT]: areaConstraint(options.operator.host) },
+          },
+        }),
   } as const;
   const tls = options.tls;
   if (tls === undefined) return base;
@@ -746,15 +759,22 @@ function securityHeadersOptions(options: BuildAppOptions): SecurityHeadersOption
 // Betreiber-Wege unter `/api/operator`, nur wenn der Bereich an ist (ADR 0070 Punkt 1 „Schalter“).
 function registerOperatorRoutes(
   api: FastifyInstance,
-  operator: OperatorAreaOptions | undefined,
+  options: BuildAppOptions,
   deps: ApiDeps,
   report: ErrorReportPoint,
 ): void {
+  const operator = options.operator;
   if (operator === undefined) return;
   api.register(operatorRoutes, {
     prefix: '/operator',
     host: operator.host,
-    origin: expectedOrigin(operator.host, operator.port),
+    origin: expectedOrigin({
+      host: operator.host,
+      port: operator.port,
+      tls: options.tls !== undefined,
+      proxy: options.trustedProxy !== undefined,
+      nodeEnv: options.nodeEnv,
+    }),
     totpKey: operator.totpKey,
     now: () => deps.now(),
     randomBytes: (size) => deps.randomBytes(size),
@@ -764,9 +784,59 @@ function registerOperatorRoutes(
   });
 }
 
+// Ist der Betreiber-Bereich an, traegt jede Datei-Route die Bereichs-Bedingung: Beide Apps haben `/`, `/index.html`
+// und `/assets/…`, und jede Datei trifft nur unter ihrem Namen. `wildcard: false`: nur beim Start vorhandene Dateien
+// bekommen eine Route, Dateien mit Punkt am Anfang keine; alles andere landet im 404-Handler. Kein
+// Dateisystem-Zugriff fuer beliebige Pfade.
+function registerStaticApps(app: FastifyInstance, options: BuildAppOptions): void {
+  const operator = options.operator;
+  const area = (value: Area) =>
+    operator === undefined ? {} : { constraints: { [AREA_CONSTRAINT]: value } };
+  if (options.staticDir !== undefined) {
+    app.register(fastifyStatic, {
+      root: options.staticDir,
+      wildcard: false,
+      ...area('restaurant'),
+    });
+  }
+  if (operator?.staticDir !== undefined) {
+    // `sendFile` gibt es nur einmal je App; den Rueckfall bedient es mit ausdruecklichem Ordner.
+    app.register(fastifyStatic, {
+      root: operator.staticDir,
+      wildcard: false,
+      decorateReply: options.staticDir === undefined,
+      ...area('operator'),
+    });
+  }
+}
+
+// Ordner, dessen App-Huelle ein unbekannter Seitenaufruf bekommt, oder `undefined` fuer 404. Der Betreiber-Name bekommt
+// nie die Restaurant-App und nur fuer Pfade ohne Dateiendung die Huelle: eine fehlende Datei bleibt 404, statt als
+// HTML zu antworten. Der Restaurant-Name bekommt nie die Betreiber-App; eine Datei der Betreiber-App ist dort 404,
+// erkannt an ihrer Route, nicht an der Endung.
+function appShellDir(
+  app: FastifyInstance,
+  options: BuildAppOptions,
+  request: FastifyRequest,
+): string | undefined {
+  if ((request.method !== 'GET' && request.method !== 'HEAD') || isApiPath(request.url)) {
+    return undefined;
+  }
+  const operator = options.operator;
+  const path = request.url.split('?', 1)[0] ?? '';
+  if (operator !== undefined && isOperatorHost(request, operator.host)) {
+    const last = path.slice(path.lastIndexOf('/') + 1);
+    return last.includes('.') ? undefined : operator.staticDir;
+  }
+  if (options.staticDir === undefined) return undefined;
+  const operatorFile =
+    operator?.staticDir !== undefined &&
+    app.hasRoute({ method: 'GET', url: path, constraints: { [AREA_CONSTRAINT]: 'operator' } });
+  return operatorFile ? undefined : options.staticDir;
+}
+
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const deps = options.deps ?? defaultDeps();
-  const staticDir = options.staticDir;
   // Eine Drossel-Instanz je App: ihr Zustand lebt im Prozess und wird von allen Requests geteilt.
   const throttle = createThrottle(options.throttle ?? DEFAULT_THROTTLE);
   const searchThrottle = createKeyedThrottle(options.searchThrottle ?? DEFAULT_SEARCH_THROTTLE);
@@ -830,22 +900,15 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   // Der Standard-404 wuerde Methode und Pfad zurueckspiegeln. Mit ausgelieferter App bekommen
   // Seitenaufrufe ausserhalb /api die App-Huelle (SPA-Rueckfall); die App waehlt die Ansicht selbst.
   app.setNotFoundHandler(async (request, reply) => {
-    const wantsApp =
-      staticDir !== undefined &&
-      (request.method === 'GET' || request.method === 'HEAD') &&
-      !isApiPath(request.url);
-    if (wantsApp) return reply.sendFile('index.html');
+    const shell = appShellDir(app, options, request);
+    if (shell !== undefined) return reply.sendFile('index.html', shell);
     return reply.code(404).send({ error: 'not_found' });
   });
 
   app.register(securityHeadersPlugin, securityHeadersOptions(options));
   app.register(authPlugin, { now: deps.now });
 
-  if (staticDir !== undefined) {
-    // `wildcard: false`: nur beim Start vorhandene Dateien bekommen eine Route, alles andere landet
-    // im 404-Handler oben. Kein Dateisystem-Zugriff fuer beliebige Pfade.
-    app.register(fastifyStatic, { root: staticDir, wildcard: false });
-  }
+  registerStaticApps(app, options);
 
   // Ein Star-Drucker fragt beim Start an der Wurzel nach Einstellungen vom Server. fluvo liefert keine; ohne diese
   // Route bekaeme er mit ausgelieferter App den SPA-Rueckfall (index.html) und laese HTML als Einstellungen.
@@ -934,7 +997,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
           options.cloudPrntConfirmDeviceThrottle ?? DEFAULT_CLOUDPRNT_CONFIRM_DEVICE_THROTTLE,
       });
       api.register(voiceRetellRoutes, voiceRoutesOptions(options, deps));
-      registerOperatorRoutes(api, options.operator, deps, errorReport);
+      registerOperatorRoutes(api, options, deps, errorReport);
     },
     { prefix: API_PREFIX },
   );

@@ -51,6 +51,7 @@ FLOVU_TLS_KEY_FILE=C:\Users\<du>\.fluvo-certs\fluvo-key.pem
 | `FLOVU_TLS_CERT_FILE`, `FLOVU_TLS_KEY_FILE` | Zertifikat und Schlüssel aus Schritt 2 — beide oder keiner | — (ohne: Klartext nur auf diesem Rechner) |
 | `FLOVU_LOG_LEVEL` | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent` | `info` |
 | `FLOVU_STATIC_DIR` | Ordner der gebauten App | `apps/web-staff/dist` |
+| `FLOVU_OPERATOR_STATIC_DIR` | Ordner der gebauten Betreiber-App; gebraucht nur, wenn der Betreiber-Bereich an ist ([ADR 0070](decisions/0070-betreiber-zugang.md)) | `apps/web-operator/dist` |
 | `FLOVU_TRANSPORT` | `direct` (wie oben) oder `proxy`: flovu hinter dem Türsteher, Klartext nur im internen Netz ([ADR 0061](decisions/0061-betrieb-hinter-dem-tuersteher.md)). Für die Vorführung am Tablet nicht setzen. | `direct` |
 | `FLOVU_TRUSTED_PROXY` | Nur mit `proxy`: genau eine IP-Adresse des Türstehers. Nur ihm glaubt flovu die Absender-Adresse; außer ihm und Loopback wird jede Anfrage mit 403 abgewiesen. | — |
 | `FLOVU_PUBLIC_HOST` | Nur mit `proxy`, dort Pflicht: der Rechnername des Servers, klein geschrieben, ohne Port und Pfad. Test und Produktion liegen unter derselben Domain; flovu beantwortet nur Anfragen an genau diesen Namen (sonst 421), außer der Sonde `/api/health` über Loopback. | — |
@@ -98,7 +99,7 @@ Einmalig den Test-Browser holen: `pnpm exec playwright install chromium`.
 pnpm test:e2e
 ```
 
-Der Test setzt die Testdaten neu, startet den Server **ohne TLS auf `127.0.0.1:4178`** (anderer Port mit `FLOVU_E2E_PORT`, siehe `docs/entwicklung.md`) und prüft im echten Browser: App lädt, Sicherheitsregeln (CSP) ohne Verstoß, keine Konsolenfehler, Service Worker registriert, Barrierefreiheit nach axe. Er läuft **neben** `pnpm check` und ist vor „fertig“ Pflicht (ADR 0035). Achtung: Auch er setzt die Entwicklungs-Datenbank zurück.
+Der Test setzt die Testdaten neu, startet den Server **ohne TLS auf `127.0.0.1:4178`** (anderer Port mit `FLOVU_E2E_PORT`, siehe `docs/entwicklung.md`) und prüft im echten Browser: App lädt, Sicherheitsregeln (CSP) ohne Verstoß, keine Konsolenfehler, Service Worker registriert, Barrierefreiheit nach axe. Er läuft **neben** `pnpm check` und ist vor „fertig“ Pflicht (ADR 0035). Achtung: Auch er setzt die Entwicklungs-Datenbank zurück. Er läuft immer mit eingeschaltetem Betreiber-Bereich; dafür braucht die `.env` `FLOVU_OPERATOR_USER`, `FLOVU_OPERATOR_PASSWORD` und `FLOVU_OPERATOR_TOTP_KEY` (siehe `docs/entwicklung.md`).
 
 ## 7. Wenn etwas klemmt
 

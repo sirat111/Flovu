@@ -2,6 +2,7 @@ import { parseTotpKey } from '@fluvo/core/operator-auth';
 import { assertOperatorDatabaseEnv } from '@fluvo/db/operator';
 import { z } from 'zod';
 import { isPublicHostName } from '../proxy.js';
+import { isLocalOperatorName } from './host-split.js';
 
 // Schalter des Betreiber-Bereichs (ADR 0070 Punkt 1 „Schalter“), einmal beim Start geprueft. An ist er nur, wenn
 // Rechnername, Datenbank-Zugang und Schluessel des zweiten Faktors vollstaendig sind; fehlen alle, laeuft fluvo wie
@@ -28,11 +29,15 @@ const OperatorAreaEnvSchema = z.object({
 
 // Der oeffentliche Rechnername der Restaurants (Tuersteher-Einstellung des Servers).
 const PUBLIC_HOST = 'FLOVU_PUBLIC_HOST';
+const NODE_ENV = 'NODE_ENV';
 
 export type OperatorArea =
   | { readonly kind: 'off' }
   | { readonly kind: 'on'; readonly host: string; readonly totpKey: Buffer }
-  | { readonly kind: 'invalid'; readonly fields: readonly (Field | typeof PUBLIC_HOST)[] };
+  | {
+      readonly kind: 'invalid';
+      readonly fields: readonly (Field | typeof PUBLIC_HOST | typeof NODE_ENV)[];
+    };
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -60,6 +65,11 @@ export function resolveOperatorArea(env: Env): OperatorArea {
     publicHost.toLowerCase() === parsed.data.FLOVU_OPERATOR_HOST.toLowerCase()
   ) {
     return { kind: 'invalid', fields: ['FLOVU_OPERATOR_HOST', PUBLIC_HOST] };
+  }
+  // Ein lokaler Name taugt nur fuer den lokalen Weg ohne TLS (ADR 0070 Nachtrag 2026-12-09). In `production` gilt
+  // ausnahmslos `https`, und kein Zertifikat traegt diesen Namen: Jede Anmeldung scheiterte erst im Browser.
+  if (env[NODE_ENV] === 'production' && isLocalOperatorName(parsed.data.FLOVU_OPERATOR_HOST)) {
+    return { kind: 'invalid', fields: ['FLOVU_OPERATOR_HOST', NODE_ENV] };
   }
   const totpKey = parseTotpKey(parsed.data.FLOVU_OPERATOR_TOTP_KEY);
   if (totpKey === null) return { kind: 'invalid', fields: ['FLOVU_OPERATOR_TOTP_KEY'] };

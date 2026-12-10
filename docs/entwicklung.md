@@ -153,7 +153,7 @@ pnpm check
 pnpm check:throwaway
 ```
 
-**Ende-zu-Ende-Tests** — Playwright (ein Werkzeug, das einen echten Browser fernsteuert) klickt die Annahme-App gegen den echten Server durch, mit axe-Prüfung der Barrierefreiheit in hell und dunkel. Stand 2026-12-02: **654 Fälle** in 46 Spec-Dateien unter `e2e/` (die aktuelle Zahl zeigt `pnpm exec playwright test --list`). Läuft nicht in `pnpm check`, sondern getrennt; die Testdaten legt der Lauf selbst per `pnpm seed` an:
+**Ende-zu-Ende-Tests** — Playwright (ein Werkzeug, das einen echten Browser fernsteuert) klickt die Annahme-App gegen den echten Server durch, mit axe-Prüfung der Barrierefreiheit in hell und dunkel. Stand 2026-12-10: **662 Fälle** in 47 Spec-Dateien unter `e2e/` (die aktuelle Zahl zeigt `pnpm exec playwright test --list`). Läuft nicht in `pnpm check`, sondern getrennt; die Testdaten legt der Lauf selbst per `pnpm seed` an:
 
 ```bash
 pnpm test:e2e
@@ -292,6 +292,8 @@ Das Skript (`apps/api/demo/demo.ts`) führt in Abschnitten durch den ganzen Weg 
 > **`pnpm seed:closed`** legt dieselben Testdaten wie `pnpm seed` an, schließt das lokale Testrestaurant aber **ab jetzt** (für Tests und Vorführung der Öffnungszeit außerhalb der Betriebszeiten — AP-084). Zurück zum rund um die Uhr offenen Stand mit `pnpm seed`.
 
 > **`pnpm serve:printer:throwaway`** startet die App mit Wegwerf-Datenbank, denselben Testdaten und einem angemeldeten Drucker ohne Gerät (`pnpm seed --printer`), auf `http://127.0.0.1:3000`. Für die Vorführung des Nachdrucks: Der erste Tipp meldet „angefordert“, gedruckt wird nichts. Braucht nur Docker und liest keine `.env`.
+
+> **`pnpm serve:betreiber:throwaway`** startet mit Wegwerf-Datenbank und Testdaten beide gebauten Apps und den Betreiber-Bereich: Restaurant-App unter `http://127.0.0.1:3000`, Betreiber-Bereich unter `http://operator.localhost:3000`. Es legt ein erfundenes Vorführ-Konto an und zeigt Name, Passwort, das Geheimnis als `otpauth://`-Zeile zum Einscannen und laufend den gültigen Code. Nur dieser Weg zeigt Zugangsdaten; er verweigert den Start ohne Wegwerf-Datenbank. Die Browser-Tests laufen immer mit eingeschaltetem Betreiber-Bereich; mit eigener `.env` müssen dort `FLOVU_OPERATOR_USER`, `FLOVU_OPERATOR_PASSWORD` und `FLOVU_OPERATOR_TOTP_KEY` stehen, sonst bricht der Lauf vor den Testdaten mit einer Meldung ab.
 
 > **`pnpm serve:e2e`** ist `pnpm seed && pnpm serve` in einem: es setzt die Testdaten frisch und startet dann den Server. Weil beim Start `pnpm seed` läuft, wird ein **vorher notierter Geräte-Code ungültig** — nach einem `serve:e2e`-Start das Vorführ-Tablet neu einrichten (neuen Code aus der Seed-Ausgabe nehmen, neu anmelden). **Für die Vorführung:** Der Server merkt sich die ausgelieferten Dateinamen **beim Start**; ein bereits laufender Vorführ-Server (z. B. auf Port 8443) liefert nach einem neuen Build deshalb **weiter die alten Dateinamen** aus, bis er neu gestartet wird (Q63) — unabhängig vom Service-Worker-Cache.
 

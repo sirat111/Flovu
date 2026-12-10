@@ -1,0 +1,115 @@
+/* Design-System als einzige Quelle für Farben und Bausteine, direkt aus docs/ per Vite-Alias eingebunden
+   (ADR 0032). Diese Datei enthält sonst nur Seitenlayout und ausschließlich Token-Variablen. */
+@import './fonts/nunito.css';
+@import '@fluvo-ds/tokens.css';
+@import '@fluvo-ds/bausteine.css';
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Farben der Wellen-Wortmarke über CSS statt SVG-Attribute: var() greift so in jedem Browser, und die strenge
+   Content-Security-Policy bleibt unberührt. */
+.brand__mark path {
+  stroke: var(--brand-teal);
+}
+.brand__mark circle {
+  fill: var(--brand-teal-dark);
+}
+
+/* Die dauerhaften Live-Regionen hinter der Seite dürfen den Bildschirm nicht um ein Pixel verlängern */
+#root > .visually-hidden {
+  top: 0;
+}
+
+/* Anmelden: eine schmale Spalte in der Mitte, auf allen Breiten gleich */
+.op-signin {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  gap: var(--space-4);
+  max-width: 440px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: var(--space-5);
+}
+.op-signin__head {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  text-align: center;
+}
+.op-signin__head h1 {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+}
+.op-signin__sub {
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
+.op-signin .notes {
+  padding: 0;
+}
+.op-signin .form__group {
+  gap: var(--space-4);
+  padding: var(--space-5);
+}
+.op-error {
+  align-items: flex-start;
+  padding: var(--space-3) var(--space-4);
+}
+.op-submit {
+  width: 100%;
+}
+
+/* Hülle nach der Anmeldung: Kopf wie in den übrigen Bereichen, darunter der Leerzustand */
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  padding: var(--space-4) var(--space-6);
+}
+.top__meta {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+.top__right {
+  margin-left: auto;
+  display: flex;
+  gap: var(--space-3);
+}
+.op-main .empty {
+  display: grid;
+  gap: var(--space-2);
+}
+.op-main .empty h2 {
+  margin: 0;
+  font-size: var(--text-xl);
+}
+.empty__ic {
+  width: var(--space-6);
+  height: var(--space-6);
+  color: var(--color-ink-2);
+}
+
+@media (max-width: 640px) {
+  .op-signin {
+    padding: var(--space-4) var(--space-3);
+  }
+  .op-signin .form__group {
+    padding: var(--space-4);
+  }
+  .top {
+    padding: var(--space-3);
+  }
+  .op-main .empty {
+    margin: 0 var(--space-3) var(--space-3);
+    padding: var(--space-6) var(--space-4);
+  }
+}
