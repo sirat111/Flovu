@@ -8,10 +8,10 @@ import { z } from 'zod';
 import { inMaintenanceTransaction, type MaintenanceClient } from './transaction.js';
 
 // Legt ein leeres, echtes Restaurant an (ADR 0026 Teilentscheidung 6-A: Tenant-Anlage per
-// Betreiber-Skript, `pnpm tenant:create`): genau eine `tenants`- und eine leere `menus`-Zeile und das
-// Ereignis `tenant.created`, sonst nichts. Die Karte muss es geben, sonst melden die Kartenbefehle
-// `not_found`; alles Weitere (Kategorien, Oeffnungszeiten, Liefergebiet, Personen) pflegt der Inhaber
-// selbst. Das Ereignis haelt im unveraenderlichen Log fest, ab wann und mit welcher Tagesgrenze es das
+// Betreiber-Skript, `pnpm tenant:create`): genau eine `tenants`- und eine leere `menus`-Zeile, das
+// Ereignis `tenant.created` und die Zeile im Verzeichnis des Betreiber-Bereichs, sonst nichts. Die Karte
+// muss es geben, sonst melden die Kartenbefehle `not_found`; alles Weitere (Kategorien,
+// Oeffnungszeiten, Liefergebiet, Personen) pflegt der Inhaber selbst. Das Ereignis haelt im unveraenderlichen Log fest, ab wann und mit welcher Tagesgrenze es das
 // Restaurant gibt (Akteur `system` wie bei `invitation.created` ohne Person; Payload ohne Namen). Es
 // steht in derselben Transaktion wie das Restaurant — alles oder nichts — und vor der Karte, damit ein
 // Fehler danach es mit zuruecknimmt.
@@ -80,6 +80,13 @@ export async function createTenant(
       checkedTenantId,
       now,
     ]);
+    // Verzeichniszeile fuer den Betreiber-Bereich (ADR 0069, Nachtrag 2026-12-10): in derselben Transaktion wie das
+    // Restaurant oder gar nicht. Die Policy laesst nur die Zeile des gesetzten Restaurants zu.
+    await client.query(
+      `insert into tenant_directory (tenant_id, name, created_at)
+       values (current_setting('app.tenant_id')::uuid, $1, $2)`,
+      [data.name, now],
+    );
   });
   return { ok: true, tenantId: checkedTenantId, menuId };
 }

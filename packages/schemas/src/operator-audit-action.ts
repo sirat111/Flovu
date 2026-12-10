@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 // Handlungen im Protokoll des Betreiber-Bereichs (ADR 0071 Punkt 6): eine feste Liste statt eines Namensmusters.
-// Dieselbe Liste steht wörtlich als CHECK auf `operator_audit_log.action` (Migration 0057); eine neue Handlung braucht
+// Dieselbe Liste steht wörtlich als CHECK auf `operator_audit_log.action` (Migration 0058); eine neue Handlung braucht
 // deshalb eine neue Migration, und die Datenbank lässt nichts Unbekanntes zu. Weder ein Name noch ein Satz gelangt so
 // ins Protokoll.
 
@@ -20,6 +20,13 @@ export const OPERATOR_SIGN_IN_FAILURE_ACTIONS = [
 ] as const;
 export type OperatorSignInFailureAction = (typeof OPERATOR_SIGN_IN_FAILURE_ACTIONS)[number];
 
+// Handlungen, die einen Kunden betreffen (ADR 0069, Nachtrag 2026-12-10): Vertrag und Rechnungsdaten gehören je zu
+// einem Restaurant, der Eintrag nennt dessen Kennung. Die Preisliste gilt für alle und nennt keinen.
+export const OPERATOR_CUSTOMER_AUDIT_ACTIONS = [
+  'operator.contract_versioned',
+  'operator.billing_details_changed',
+] as const;
+
 export const OPERATOR_AUDIT_ACTIONS = [
   // Befehle auf dem Server
   'operator.account_created',
@@ -32,6 +39,9 @@ export const OPERATOR_AUDIT_ACTIONS = [
   'operator.signed_out',
   'operator.locked',
   ...OPERATOR_SIGN_IN_FAILURE_ACTIONS,
+  // Abrechnung (Migration 0058)
+  'operator.price_list_versioned',
+  ...OPERATOR_CUSTOMER_AUDIT_ACTIONS,
 ] as const;
 export const OperatorAuditActionSchema = z.enum(OPERATOR_AUDIT_ACTIONS);
 export type OperatorAuditAction = z.infer<typeof OperatorAuditActionSchema>;
@@ -42,12 +52,18 @@ export const OperatorAuditViaSchema = z.enum(OPERATOR_AUDIT_VIAS);
 export type OperatorAuditVia = z.infer<typeof OperatorAuditViaSchema>;
 
 // Ein Eintrag nennt das Konto genau dann nicht, wenn der eingetippte Name unbekannt war. Der Name selbst wird nie
-// gespeichert, er könnte ein vertipptes Passwort sein. Zwei Formen statt einer Zusatzprüfung, damit schon der Typ
-// die beiden Mischformen ausschließt. Die Datenbank prüft dasselbe mit einem CHECK.
+// gespeichert, er könnte ein vertipptes Passwort sein. Den Kunden nennt er genau bei Vertrag und Rechnungsdaten. Drei
+// Formen statt einer Zusatzprüfung, damit schon der Typ die Mischformen ausschließt. Die Datenbank prüft dasselbe mit
+// CHECKs.
 const UNKNOWN_LOGIN = 'operator.sign_in_unknown_login';
-// Jede Handlung ausser dem unbekannten Namen; sie nennt immer ein Konto.
-const OperatorAccountAuditActionSchema = OperatorAuditActionSchema.exclude([UNKNOWN_LOGIN]);
+// Jede Handlung ausser dem unbekannten Namen und denen mit Kunden; sie nennt immer ein Konto und nie einen Kunden.
+const OperatorAccountAuditActionSchema = OperatorAuditActionSchema.exclude([
+  UNKNOWN_LOGIN,
+  ...OPERATOR_CUSTOMER_AUDIT_ACTIONS,
+]);
 export type OperatorAccountAuditAction = z.infer<typeof OperatorAccountAuditActionSchema>;
+const OperatorCustomerAuditActionSchema = z.enum(OPERATOR_CUSTOMER_AUDIT_ACTIONS);
+export type OperatorCustomerAuditAction = z.infer<typeof OperatorCustomerAuditActionSchema>;
 
 export const OperatorAuditEntrySchema = z.union([
   z
@@ -61,6 +77,15 @@ export const OperatorAuditEntrySchema = z.union([
     .object({
       action: OperatorAccountAuditActionSchema,
       accountId: z.uuid(),
+      via: OperatorAuditViaSchema,
+    })
+    .strict(),
+  z
+    .object({
+      action: OperatorCustomerAuditActionSchema,
+      accountId: z.uuid(),
+      // Kennung des Restaurants, dem Vertrag oder Rechnungsdaten gehören; nie ein Name.
+      customerTenantId: z.uuid(),
       via: OperatorAuditViaSchema,
     })
     .strict(),

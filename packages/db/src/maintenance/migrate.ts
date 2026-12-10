@@ -30,7 +30,7 @@ export const ROLE_ATTRIBUTE_PROBLEMS = [
 ] as const;
 export type RoleAttributeProblem = (typeof ROLE_ATTRIBUTE_PROBLEMS)[number];
 // Was die Rolle im Katalog an den Migrationen vorbei hat: eigene Objekte, ein Recht auf eine Relation außerhalb der
-// Positivliste oder auf eine Betreiber-Tabelle über Migration 0055 und 0057 hinaus, das Ausführrecht auf eine
+// Positivliste oder auf eine Betreiber-Tabelle über ihre Migrationen hinaus, das Ausführrecht auf eine
 // SECURITY-DEFINER-Funktion (sie liefe mit den Rechten ihres Eigentümers), CREATE auf einem Schema (sie legte Objekte
 // an, die ein anderer später aufruft), CREATE oder TEMP auf der Datenbank, Standardrechte für sie oder PUBLIC (Rechte
 // auf Objekte, die erst noch entstehen). Das Rollen-Skript setzt das nicht zurück; es ist von Hand zu entziehen.
@@ -81,7 +81,7 @@ export const DEFAULT_REQUIRED_ROLES: readonly string[] = ['fluvo_operator'];
 
 // Positivliste der Relationen, auf die eine Pflicht-Rolle ein Recht haben darf, als `schema.name`. Dieselben Listen
 // prueft packages/db/test/operator-isolation.db.test.ts fuer `fluvo_operator`:
-//  - die Tabellen des Betreiber-Bereichs mit genau den Rechten aus Migration 0055 und 0057, nur als gewoehnliche Tabelle
+//  - die Tabellen des Betreiber-Bereichs mit genau den Rechten aus Migration 0055, 0057 und 0058, nur als gewoehnliche Tabelle
 //    (relkind 'r'). Jedes weitere Recht, auch auf einer einzelnen Spalte, zaehlt als Problem. Vor dieser Migration
 //    gibt es sie nicht, und die Rolle hat dann gar kein Tabellenrecht — auch das besteht die Pruefung;
 //  - die Nachschlage-Objekte von PostGIS, die die Erweiterung PUBLIC zum Lesen freigibt. Nur Lesen: Ein Schreibrecht
@@ -100,6 +100,11 @@ type TablePrivilege = (typeof TABLE_PRIVILEGES)[number];
 const COLUMN_PRIVILEGES: readonly TablePrivilege[] = ['SELECT', 'INSERT', 'UPDATE', 'REFERENCES'];
 
 export interface OperatorTableGrant {
+  // Zwei Sorten Betreiber-Tabellen (ADR 0069, Nachtrag 2026-12-10): `operator_only` gehoert keinem Restaurant und
+  // traegt keine `tenant_id` (Ausnahme von Regel 6); `per_tenant` traegt `tenant_id` mit RLS und wird von
+  // `fluvo_operator` ueber alle Restaurants gelesen. Welche Pruefungen fuer welche Sorte gelten, haelt
+  // packages/db/test/operator-isolation.db.test.ts fest.
+  readonly kind: 'operator_only' | 'per_tenant';
   // Rechte auf die ganze Tabelle.
   readonly table: readonly TablePrivilege[];
   // Spalten, in die ohne Tabellenrecht INSERT eingefuegt werden darf.
@@ -111,6 +116,7 @@ export interface OperatorTableGrant {
 export const OPERATOR_TABLE_GRANTS: Readonly<Record<string, OperatorTableGrant>> = {
   // Konten: lesen, anlegen und nur die Spalten der Anmeldung aendern (Migration 0057).
   'public.operator_accounts': {
+    kind: 'operator_only',
     table: ['SELECT', 'INSERT'],
     insertColumns: [],
     updateColumns: [
@@ -123,10 +129,20 @@ export const OPERATOR_TABLE_GRANTS: Readonly<Record<string, OperatorTableGrant>>
       'disabled_at',
     ],
   },
-  // Protokoll: lesen und anfuegen, eingefuegt werden Handlung, Konto und Weg; Zeit und Nummer setzt die Datenbank.
+  // Protokoll: lesen und anfuegen, eingefuegt werden Handlung, Konto, Weg und Kunde (Migration 0058); Zeit und Nummer
+  // setzt die Datenbank.
   'public.operator_audit_log': {
+    kind: 'operator_only',
     table: ['SELECT'],
-    insertColumns: ['action', 'account_id', 'via'],
+    insertColumns: ['action', 'account_id', 'via', 'customer_tenant_id'],
+    updateColumns: [],
+  },
+  // Verzeichnis der Restaurants: nur lesen, ueber alle Restaurants; geschrieben wird es von der Wartungsrolle beim
+  // Anlegen eines Restaurants (Migration 0058).
+  'public.tenant_directory': {
+    kind: 'per_tenant',
+    table: ['SELECT'],
+    insertColumns: [],
     updateColumns: [],
   },
 };

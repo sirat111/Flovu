@@ -407,6 +407,13 @@
       "when": 1796817397276,
       "tag": "0057_operator_sign_in",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1796902464717,
+      "tag": "0058_tenant_directory",
+      "breakpoints": true
     }
   ]
 }

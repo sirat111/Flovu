@@ -137,7 +137,7 @@ Einfügen weiter nur spaltenweise (`action`, `account_id`, `via`). Zeit und lauf
   - Befehle: `operator.account_created`, `operator.password_reset`, `operator.totp_reset`, `operator.account_unlocked`, `operator.account_disabled`
   - Anmeldung: `operator.signed_in`, `operator.signed_out`, `operator.locked` (harte Sperre tritt ein)
   - Fehlversuche, je Grund eine eigene Handlung: `operator.sign_in_unknown_login` (Name unbekannt, ohne Konto), `operator.sign_in_wrong_password`, `operator.sign_in_wrong_code` (Passwort richtig), `operator.sign_in_paused` (weiche Sperre aktiv), `operator.sign_in_locked` (harte Sperre aktiv), `operator.sign_in_disabled` (Konto abgeschaltet), `operator.sign_in_key_mismatch` (eingestellter Schlüssel öffnet das Geheimnis nicht; zählt und sperrt nicht)
-- Mit späteren Scheiben (Konzept §6, nur als Vorgabe): `operator.price_list_changed`, `operator.contract_version_added`, `operator.billing_details_changed`, `operator.statement_closed`, `operator.statement_corrected`, `operator.statement_exported`, `operator.statement_invoiced`, `operator.statement_paid`
+- Mit späteren Scheiben (Konzept §6, nur als Vorgabe; Namen siehe Nachtrag 2026-12-10): `operator.price_list_changed`, `operator.contract_version_added`, `operator.billing_details_changed`, `operator.statement_closed`, `operator.statement_corrected`, `operator.statement_exported`, `operator.statement_invoiced`, `operator.statement_paid`
 
 Die sieben Fehlversuch-Handlungen werden je Fehlversuch geschrieben, aber nur unterhalb der Bremse aus Punkt 4. Weil der Deckel alle Fehlversuche zusammen auf 30 je Minute begrenzt, wächst das Protokoll durch sie höchstens um rund 43.000 Zeilen am Tag, auch bei einem Dauerangriff. Anfragen mit 429 und abgelaufene Sitzungen protokollieren nichts.
 
@@ -269,3 +269,17 @@ Fehlt eine davon, gilt `https` wie in Punkt 2. Ein lokaler Betreiber-Name wird b
 - **Risiko:** Die Ausnahme darf im Betrieb nie greifen. Gegenmittel: vier Bedingungen zugleich, die Startprüfung, `NODE_ENV=production` im Produktions-Image, Tests für jeden Fall (`apps/api/test/operator/operator-expected-origin.test.ts`, `apps/api/test/operator/operator-local-origin.test.ts`).
 
 **Betreiber-App.** Ergänzt Punkt 1: `apps/web-operator` ist eine eigene Browser-App **ohne Service Worker, ohne Manifest und ohne Browser-Speicher**. Der Server liefert sie nur unter dem Betreiber-Namen aus, aus dem Ordner `FLOVU_OPERATOR_STATIC_DIR` (Standard `apps/web-operator/dist`). Die Restaurant-App liefert er unter diesem Namen nie aus, auch dann nicht, wenn die Betreiber-App fehlt.
+
+## Nachtrag 2026-12-10 (Protokoll mit Kunden-Kennung, Sitzungsprüfung)
+
+Entschieden von Sirat (2026-12-10). Setzt [ADR 0069](0069-betreiber-bereich-abrechnung-und-provision.md) Nachtrag 2026-12-10 um, Migration 0058. Stufe unverändert [STACK].
+
+**Kunden-Kennung.** Ergänzt Punkt 6: `operator_audit_log` bekommt die Spalte `customer_tenant_id` (uuid, leer erlaubt), die Kennung des Kunden-Restaurants. **Kein Fremdschlüssel:** Der Eintrag bleibt, wenn das Restaurant verschwindet. Die Spalte heißt bewusst nicht `tenant_id`, damit die Wächter (RLS-Katalog, Rechte-Matrix) das Protokoll weiter als reine Betreiber-Tabelle behandeln; es bekommt keine Policy nach `app.tenant_id`. Eingefügt wird weiter spaltenweise, jetzt `action`, `account_id`, `via` und `customer_tenant_id`.
+
+**Handlungen.** Die Liste aus Punkt 6 wächst um `operator.price_list_versioned`, `operator.contract_versioned` und `operator.billing_details_changed`. Die beiden ersten **ersetzen** die Vorgabe `operator.price_list_changed` und `operator.contract_version_added` aus Punkt 6: Preisliste und Vertrag werden nie geändert, neue Fassungen werden nur angefügt, daher „versioned“. Die `operator.statement_*`-Handlungen bleiben Vorgabe für spätere Scheiben.
+
+**Regel.** Die Kunden-Kennung ist genau bei `operator.contract_versioned` und `operator.billing_details_changed` Pflicht und bei allen anderen Handlungen verboten; die Preisliste gilt für alle Kunden und nennt keinen. Die Datenbank prüft das mit dem CHECK `operator_audit_log_customer_ck`, das Zod-Schema in `packages/schemas/src/operator-audit-action.ts` mit einer eigenen Form je Fall (Liste `OPERATOR_CUSTOMER_AUDIT_ACTIONS`). Ein Test vergleicht die Liste im CHECK der Handlungen mit der des Schemas; weitere Tests probieren jede Handlung des Schemas in ihrer erlaubten Form gegen die Datenbank.
+
+**Kein Inhalt.** Das Protokoll hält weiter nur fest, **dass** etwas geändert wurde, bei Rechnungsdaten später auch, welche Feldnamen. Nie Inhalte: keine Beträge, Namen, Anschriften oder Bankdaten (Regel 8).
+
+**Sitzungsprüfung.** Ergänzt Punkt 2: Die Prüfung je Anfrage ist ein eigener Baustein (`apps/api/src/operator/session-guard.ts`); jeder Betreiber-Bereich registriert seine Wege in einer eigenen Datei und muss ihn benutzen.

@@ -1,6 +1,6 @@
 # 0069 · Betreiber-Bereich: Abrechnung und Provision je Restaurant
 
-- **Status:** Angenommen (Sirat, 2026-12-08); Q111–Q114 offen
+- **Status:** Angenommen (Sirat, 2026-12-08); Nachtrag Restaurant-Verzeichnis (Sirat, 2026-12-10); Q111–Q114 offen
 - **Datum:** 2026-12-01
 - **Stufe:** [STACK] für Bauform und Datenweg. **Berührt [FEST]:** Briefing §2 Nr. 21 (Preismodell), die Auslegung von Regel 6 (Mandantentrennung) und die Festlegung in FA-22 (Betreiber sieht keine Bestellnummern). Diese drei Punkte entscheidet nur Sirat, ausdrücklich (Abschnitt „Was Sirat entscheidet“).
 - **Entschieden von:** Sirat (2026-12-01 und 2026-12-08, siehe „Was Sirat entscheidet“)
@@ -89,3 +89,33 @@ Nachzuziehen außerdem: **FA-21** (spricht durchgehend vom Minutenpaket) und **F
 
 - Ein zweites Betreiber-Konto oder eine Inhaber-Ansicht des Blatts kommt dazu.
 - Ein Preiswechsel auf Minuten, oder echte Rechnungen aus flovu werden nötig.
+
+## Nachtrag 2026-12-10 (Restaurant-Verzeichnis im Abrechnungsteil)
+
+Entschieden von Sirat (2026-12-10, „Weg C“ und Leeren des Namens). Stufe unverändert [STACK]; Einordnung zu Regel 6 unten.
+
+**Verzeichnis.** Der Betreiber-Bereich kennt die Restaurants aus einer eigenen schmalen Tabelle im Abrechnungsteil, nicht aus `tenants`. Je Restaurant eine Zeile: `tenant_id`, Anzeigename, Anlagedatum. Mehr Spalten nicht, vor allem keine Adresse und kein Telefon.
+
+- **Entstehung.** Die Zeile entsteht in derselben Transaktion wie das Restaurant oder gar nicht. Für bestehende Restaurants trägt sie die Migration einmal nach (Name und `created_at` aus `tenants`). Sonst entsteht keine Zeile: Einen Kunden gibt es erst mit seinem Restaurant.
+- **Wer schreibt.** Die Eigentümerrolle der Tabelle — die Rolle, die die Migration einspielt, im Betrieb die Wartungsrolle `fluvo_migrator` (die Policies stehen deshalb als `TO CURRENT_USER`, der Rechte-Wächter verlangt genau die Eigentümerin) — in `createTenant` (`packages/db/src/maintenance/create-tenant.ts`), in derselben Wartungs-Transaktion mit demselben gesetzten `app.tenant_id` — denn Restaurants entstehen nur dort (`fluvo_app` darf `tenants` nur lesen), und nur dort ist „dieselbe Transaktion“ möglich. Dafür eine Policy `FOR INSERT TO CURRENT_USER` mit `WITH CHECK (tenant_id = current_setting('app.tenant_id')::uuid)`: Geschrieben wird nur die Zeile des gerade angelegten Restaurants. `fluvo_app` bekommt keinerlei Recht.
+- **Lesen.** `fluvo_operator` liest über alle Restaurants (`FOR SELECT TO fluvo_operator USING (true)`), schreibt nie. Auf `tenants` bleibt sie ohne jedes Recht.
+- **Einzige Änderung: Name leeren.** Die einzige erlaubte Änderung an einer Verzeichniszeile ist das Leeren des Anzeigenamens — nur durch `fluvo_migrator` und nur für das Restaurant im gesetzten `app.tenant_id`: Recht nur auf die Namensspalte, eine Policy `FOR UPDATE TO CURRENT_USER`, an `app.tenant_id` gebunden, die als neuen Wert nur einen leeren Namen zulässt. Kennung und Anlagedatum bleiben stehen. Kein Umbenennen, kein Löschen der Zeile, kein `TRUNCATE`, für keine Rolle; `fluvo_operator` liest weiter nur, `fluvo_app` hat weiter kein Recht. Bei einer Umbenennung des Restaurants wird der Name nicht nachgezogen; er dient nur dem Wiedererkennen. Für Rechnungen gilt der Firmenname aus den Rechnungsdaten — deshalb braucht die Abrechnung den Namen nach dem Löschen eines Restaurants nicht mehr, und bis zur Klärung von Q98 gilt er vorsichtshalber als Personendatum.
+- **Grenze dieser Sperren.** Sie schützen vor Versehen und vor den Laufzeitrollen, nicht vor der Eigentümerrolle selbst: Wer als Wartungsrolle arbeitet, kann sich Rechte zurückgeben. Der Schutz davor ist, dass das laufende Programm diese Rolle nie benutzt.
+- **Wann geleert wird,** legt der künftige Löschweg für Restaurants fest (noch nicht gebaut; Frist Q112). Heute gibt es im Betrieb keinen Aufrufer.
+- **Kein Fremdschlüssel auf `tenants`.** Die Zeile überlebt die Löschung des Restaurants als Abrechnungsunterlage. Ihre Frist folgt Q112. Ein späterer Löschweg für Restaurants muss die Zeile ausdrücklich stehen lassen; er darf nur den Namen leeren.
+- **Verworfen.** (A) Leserecht oder Sicht auf `tenants`: widerspricht Entscheidung 2 (keine Rechte auf Restaurant-Tabellen), `tenants` trägt Adresse und Telefon, und ein gelöschtes Restaurant verschwände aus der Liste. (B) Von Hand gepflegter Kundeneintrag: läuft gegen die Restaurants auseinander.
+
+**Zwei Sorten Tabellen im Betreiber-Teil.**
+
+| Sorte | Beispiele | `tenant_id` | Rechte |
+|---|---|---|---|
+| reine Betreiber-Tabellen | Preisliste, Konten, Protokoll | nein (Ausnahme, Sirat 2026-12-08) | nur `fluvo_operator`, `fluvo_app` nichts |
+| Tabellen je Restaurant, über alle gelesen | Verzeichnis; später Vertrag, Rechnungsdaten, Posten | ja, mit RLS | `fluvo_operator` liest über alle; schreiben je Tabelle eigens festgelegt |
+
+**Folge für den Rechte-Wächter.** `OPERATOR_TABLE_GRANTS` (`packages/db/src/maintenance/migrate.ts`) und `packages/db/test/operator-isolation.db.test.ts` müssen beide Sorten kennen: Die Prüfungen „trägt keine `tenant_id`“, „`fluvo_app` hat kein Recht“ und „jede Policy genau für `fluvo_operator`“ gelten nur für die reinen Betreiber-Tabellen. Für die zweite Sorte gilt: trägt `tenant_id`, RLS an und erzwungen, Lese-Policy für `fluvo_operator`, jede schreibende Policy an `app.tenant_id` gebunden. Der Wächter kennt je `per_tenant`-Tabelle die ausdrücklich erlaubten Schreib-Policies (beim Verzeichnis: Anlegen und Name leeren durch `fluvo_migrator`); jede andere schreibende Policy und jedes andere Schreibrecht ist ein Befund. Der Test „Betreiber kann `tenants` nicht lesen“ bleibt unverändert.
+
+**Einordnung zu Regel 6.** Keine neue Ausnahme: Das Verzeichnis trägt `tenant_id` und RLS, und `fluvo_operator` liest es über alle Restaurants. Das ist genau die am 2026-12-01 zugestimmte Auslegung (Entscheidung 2), wie für Posten und Vertrag. Neu gegenüber dem Wortlaut oben ist zweierlei: Der Lesezugang umfasst jetzt einen Namen statt nur pseudonymer Zeilen, und die Zeile schreibt die Wartungsrolle statt `fluvo_app` (Anlegen und Name leeren, je an `app.tenant_id` gebunden). Beides ist von Sirats Entscheidungen vom 2026-12-10 gedeckt. `security.md` („kein Recht auf Restaurant-Tabellen“) bleibt richtig, weil das Verzeichnis eine Betreiber-Tabelle ist; `doc-updater` stellt das dort klar.
+
+**Prüfliste.** 1 eingehalten (keine neuen Teile außer einer Tabelle). 2 unberührt (Wartungsweg und Betreiber-Code, kein Modul). 3 unberührt. 4 eingehalten. 5 kein Anbieter. 6 siehe oben. 7 Küche und Bon unberührt. 8 eine Tabelle, drei Policies (Lesen, Anlegen, Name leeren), eine Zeile im Anlege-Befehl; der Befehl zum Leeren kommt erst mit dem Löschweg.
+
+**Offen.** Q98 (a): Ist der Name eines Restaurants ein Personendatum? Bis zur Antwort gilt er als solches: nie in Logs, Fehlermeldungen oder URLs, und er darf geleert werden. Q112: Frist der Verzeichniszeile nach Löschung des Restaurants, und ob und wann der Name nach der Löschung geleert werden muss.
