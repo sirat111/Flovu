@@ -45,6 +45,10 @@ export const tenants = pgTable(
     orderCustomerDataRetentionMonths: integer('order_customer_data_retention_months')
       .notNull()
       .default(24),
+    // Testmarke (ADR 0069, ADR 0070 Punkt 6): Bestellungen und Anrufe eines Test-Restaurants zaehlen nicht fuer
+    // Provision und Kennzahlen. Gesetzt nur ausserhalb der Laufzeit; die Laufzeitrolle liest sie nur, sonst naehme sich
+    // ein Restaurant selbst aus der Abrechnung.
+    isTest: boolean('is_test').notNull().default(false),
   },
   () => [
     check(

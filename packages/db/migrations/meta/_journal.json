@@ -407,6 +407,20 @@
       "when": 1796817397276,
       "tag": "0057_operator_sign_in",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1796896333215,
+      "tag": "0058_voice_order_link",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1796901459474,
+      "tag": "0059_voice_call_order_fixed",
+      "breakpoints": true
     }
   ]
 }

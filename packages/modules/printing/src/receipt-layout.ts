@@ -169,7 +169,11 @@ function header(
     lines.push(normal(center(banner.detail, WIDTH.normal)));
   }
   if (order.is_preorder) lines.push(bar('VORBESTELLUNG'));
-  if (order.due_at === null) {
+  // Ohne bestaetigte Zeit steht die von der Telefon-KI vorgelesene da, als solche erkennbar (ADR 0070): Die Kueche sieht,
+  // was dem Gast gesagt wurde. Eine bestaetigte Zeit gilt immer vor ihr.
+  if (order.due_at === null && order.quoted_minutes !== null) {
+    lines.push(big(`ca. ${order.quoted_minutes} Min (KI)`));
+  } else if (order.due_at === null) {
     lines.push(big('Ohne Zeitangabe'));
   } else {
     const due = new Date(order.due_at);

@@ -3,22 +3,33 @@ import {
   CheckErrorClassSchema,
   CheckMenuItemArgsSchema,
   ContactNameSchema,
+  CreateOrderArgsSchema,
   fieldIssuesOf,
   GetCustomerByPhoneArgsSchema,
   GetOpeningStateArgsSchema,
   MAX_CHECK_ISSUES,
   OrderCheckAnswerSchema,
-  OrderCheckNameSchema,
   QuoteOrderArgsSchema,
   ValidateAddressArgsSchema,
+  VoiceFunctionNameSchema,
   type OrderCheckAnswer,
   type OrderCheckName,
   type OrderCheckOutcome,
   type OrderCheckReport,
   type QuoteOrderArgs,
   type SavedOrderQuoteCheck,
+  type VoiceFunctionName,
 } from '@fluvo/schemas';
-import type { CheckCallContext, OrderCheckPort, QuoteCallUnavailable } from './check-port.js';
+import type {
+  CallUnavailable,
+  CheckCallContext,
+  OrderCallUnavailable,
+  OrderCheckPort,
+  OrderSeal,
+  OrderSealing,
+  QuoteSeal,
+} from './check-port.js';
+import { speakCreateOrderCheck } from './speech/create-order.js';
 import { speakAddressCheck } from './speech/address.js';
 import { speakCustomerCheck } from './speech/customer.js';
 import { speakMenuItemCheck } from './speech/menu-item.js';
@@ -31,13 +42,35 @@ export interface CheckCall {
   readonly args: unknown;
 }
 
-// `report`: eine Meldung je Aufruf, nur Funktion, Ergebnis-Code, Dauer, Anruf-ID und bei einem Fehler dessen Klasse.
-// Laut Vertrag wirft `report` nicht; tut es doch, geht der Fehler einmal an den Aufrufer, ohne zweite Meldung.
-// `elapsedMs`: eine monotone Uhr in Millisekunden fuer die Dauer.
+// `report`: eine Meldung je Aufruf, nur Funktion, Ergebnis-Code, Dauer, Anruf-ID und bei einem Fehler dessen Klasse;
+// dazu bei einem unerwarteten Fehler von `create_order` das Fehlerobjekt selbst, damit der Meldeweg Klasse und
+// SQLSTATE kennt (nie seine Meldung). Laut Vertrag wirft `report` nicht; tut es doch, geht der Fehler einmal an den
+// Aufrufer, ohne zweite Meldung.
+// `elapsedMs`: eine monotone Uhr in Millisekunden fuer die Dauer; `startedMs` ihr Wert beim Eingang des Aufrufs.
+// `checkAnswer`: prueft eine fertige Antwort gegen ihr Schema und gibt sie zurueck, oder `undefined`, wenn sie ihre
+// Form verletzt (im Betrieb `checkAnswerBySchema`). Dieselbe Pruefung entscheidet, ob ein neues Angebot oder eine neue
+// Bestellung festgeschrieben wird (`QuoteSeal`, `OrderSeal`). Tests reichen hier eine scheiternde herein.
+// `expired`: ob die Frist des Aufrufs um ist; danach schreibt `quote_order` kein Angebot mehr fest, die Antwort erreicht
+// ohnehin niemanden mehr.
 export interface CheckCallDeps {
   readonly checks: OrderCheckPort;
-  readonly report: (entry: OrderCheckReport) => void;
+  readonly report: (entry: OrderCheckReport, error?: unknown) => void;
   readonly elapsedMs: () => number;
+  readonly startedMs: number;
+  readonly checkAnswer: (answer: OrderCheckAnswer) => OrderCheckAnswer | undefined;
+  readonly expired: () => boolean;
+}
+
+export function checkAnswerBySchema(answer: OrderCheckAnswer): OrderCheckAnswer | undefined {
+  const checked = OrderCheckAnswerSchema.safeParse(answer);
+  return checked.success ? checked.data : undefined;
+}
+
+// `create_order` hat keine Antwort, die stimmt: Der Anruf ist belegt (eine Sperrfrist lief ab, vielleicht legt gerade
+// ein anderer Aufruf die Bestellung an), oder das Anlegen scheiterte unerwartet (`failed`) und die Bestellung kann
+// angelegt sein oder nicht. Die Route antwortet 503, und Retell wiederholt.
+export interface OrderCallPending {
+  readonly unavailable: 'conversation_busy' | 'failed';
 }
 
 // `say` ist immer an den Anrufer gerichtet; was die KI tun soll, steht nur in `next_step`.
@@ -46,66 +79,97 @@ const SAY_CHECK_FAILED = 'Das kann ich gerade nicht prüfen. Ich verbinde Sie mi
 
 // Was der Aufruf ergab und was davon in die Meldung geht.
 interface Handled {
-  readonly tool: OrderCheckName | 'unknown';
+  readonly tool: VoiceFunctionName | 'unknown';
   readonly outcome: OrderCheckOutcome;
   readonly errorClass?: string;
-  readonly answer: OrderCheckAnswer;
+  readonly error?: unknown;
+  readonly answer: OrderCheckAnswer | OrderCallPending;
 }
 
 // Zod an der Grenze, dann der Kern, dann der Satz, dann die fertige Antwort noch einmal gegen ihr Schema. Erwartbares
 // (unbekannte Funktion, ungueltige Argumente, ein Fehler im Kern) kommt als typisierte Antwort zurueck, damit die KI
-// weiss, was sie sagen soll. Gemeldet wird genau einmal, nach dem Aufruf.
-export async function handleCheckCall(
+// weiss, was sie sagen soll. Gemeldet wird genau einmal, nach dem Aufruf. Allein `create_order` kann statt einer
+// Antwort `OrderCallPending` ergeben.
+export async function handleFunctionCall(
   call: CheckCall,
   ctx: CheckCallContext,
   deps: CheckCallDeps,
-): Promise<OrderCheckAnswer> {
-  const started = deps.elapsedMs();
-  const handled = await handle(call, ctx, deps.checks);
-  deps.report({
-    tool: handled.tool,
-    outcome: handled.outcome,
-    ms: Math.max(0, Math.round(deps.elapsedMs() - started)),
-    call_id: ctx.callId,
-    ...(handled.errorClass === undefined ? {} : { error_class: handled.errorClass }),
-  });
+): Promise<OrderCheckAnswer | OrderCallPending> {
+  const started = deps.startedMs;
+  const handled = await handle(call, ctx, deps);
+  deps.report(
+    {
+      tool: handled.tool,
+      outcome: handled.outcome,
+      ms: Math.max(0, Math.round(deps.elapsedMs() - started)),
+      call_id: ctx.callId,
+      ...(handled.errorClass === undefined ? {} : { error_class: handled.errorClass }),
+    },
+    handled.error,
+  );
   return handled.answer;
+}
+
+// Warum keine Antwort mit Ergebnis entstand; wird zur Klasse in der Meldung.
+interface Failure {
+  readonly failedAs: string;
 }
 
 async function handle(
   call: CheckCall,
   ctx: CheckCallContext,
-  checks: OrderCheckPort,
+  deps: CheckCallDeps,
 ): Promise<Handled> {
   // Ueber das Schema, nicht ueber einen Objekt-Schluessel: `toString` oder `__proto__` sind keine Funktion. Der Name
   // selbst kommt nie zurueck, er kann alles enthalten.
-  const name = OrderCheckNameSchema.safeParse(call.name);
+  const name = VoiceFunctionNameSchema.safeParse(call.name);
   if (!name.success) return unknownTool();
   const tool = name.data;
+  const { checkAnswer } = deps;
   // Genau Uhr und Rufnummer des Servers, sonst nichts aus dem Anruf.
   const checkCtx: OrderCheckContext = { now: ctx.now, callerPhone: ctx.callerPhone };
+  const callCtx: CheckCallContext = { ...checkCtx, callId: ctx.callId };
   let built: OrderCheckAnswer;
   try {
     const answered =
       tool === 'quote_order'
-        ? await answerQuoteOrder(call.args, { ...checkCtx, callId: ctx.callId }, checks)
-        : await answerOf(tool, call.args, checkCtx, checks);
-    if ('unavailable' in answered) return failed(tool, answered.unavailable);
+        ? await answerQuoteOrder(call.args, callCtx, deps, checkAnswer)
+        : tool === 'create_order'
+          ? await answerCreateOrder(call.args, callCtx, deps, checkAnswer)
+          : await answerOf(tool, call.args, checkCtx, deps.checks);
+    if ('busy' in answered) {
+      return { tool, outcome: 'order_unavailable', answer: { unavailable: 'conversation_busy' } };
+    }
+    if ('failedAs' in answered) return failed(tool, answered.failedAs);
     built = answered;
   } catch (error: unknown) {
     // Die Meldung eines Fehlers im Kern kann Personendaten tragen (etwa eine Zeile aus der Datenbank); sie geht weder
-    // an die KI noch in die Meldung, nur die Klasse des Fehlers. Die KI uebergibt an das Restaurant.
+    // an die KI noch in die Meldezeile, nur die Klasse des Fehlers. Die KI uebergibt an das Restaurant. Bei
+    // `create_order` ist der Ausgang unklar (die Bestellung kann angelegt sein): keine Uebergabe, sondern 503 und eine
+    // Wiederholung; das Fehlerobjekt geht an die Meldung.
+    if (tool === 'create_order') {
+      return {
+        tool,
+        outcome: 'order_unavailable',
+        errorClass: errorClassOf(error),
+        error,
+        answer: { unavailable: 'failed' },
+      };
+    }
     return failed(tool, errorClassOf(error));
   }
   // Nur, was die Antwort kennt, verlaesst den Server: ein Feld zu viel (etwa eine Rufnummer aus dem Kern) oder ein zu
   // langer Satz wird nicht durchgereicht.
-  const checked = OrderCheckAnswerSchema.safeParse(built);
-  if (!checked.success) return failed(tool, 'invalid_answer');
-  const answer = checked.data;
+  const answer = checkAnswer(built);
+  if (answer === undefined) return failed(tool, 'invalid_answer');
+  if (answer.ok && answer.result.outcome === 'order_rejected') {
+    // Erwartbar: Der Code des Kerns steht als Klasse in der Meldezeile.
+    return { tool, outcome: 'order_rejected', errorClass: answer.result.reason, answer };
+  }
   return { tool, outcome: answer.ok ? answer.result.outcome : answer.error, answer };
 }
 
-function unknownTool(): Handled {
+function unknownTool(): Handled & { readonly answer: OrderCheckAnswer } {
   return {
     tool: 'unknown',
     outcome: 'unknown_tool',
@@ -116,15 +180,18 @@ function unknownTool(): Handled {
 // Die Antwort, wenn ein Aufruf nicht rechtzeitig oder gar nicht beantwortet werden kann (harte Frist, Fehler vor der
 // Pruefung, Agent ohne Restaurant, Drossel): wie ein Fehler im Kern, die KI uebergibt an das Restaurant.
 export function handOverAnswer(call: CheckCall): {
-  readonly tool: OrderCheckName | 'unknown';
+  readonly tool: VoiceFunctionName | 'unknown';
   readonly answer: OrderCheckAnswer;
 } {
-  const name = OrderCheckNameSchema.safeParse(call.name);
+  const name = VoiceFunctionNameSchema.safeParse(call.name);
   const handled = name.success ? failed(name.data, 'hand_over') : unknownTool();
   return { tool: handled.tool, answer: handled.answer };
 }
 
-function failed(tool: OrderCheckName, errorClass: string): Handled {
+function failed(
+  tool: VoiceFunctionName,
+  errorClass: string,
+): Handled & { readonly answer: OrderCheckAnswer } {
   return {
     tool,
     outcome: 'check_failed',
@@ -149,7 +216,7 @@ type Answered = Extract<OrderCheckAnswer, { readonly ok: true }>;
 type Rejected = Extract<OrderCheckAnswer, { readonly error: 'invalid_arguments' }>;
 
 // Ein abgelehntes Argument nur mit Pfad und Code, nie mit dem Wert.
-function rejected(tool: OrderCheckName, error: Parameters<typeof fieldIssuesOf>[0]): Rejected {
+function rejected(tool: VoiceFunctionName, error: Parameters<typeof fieldIssuesOf>[0]): Rejected {
   return {
     ok: false,
     tool,
@@ -166,21 +233,30 @@ function rejected(tool: OrderCheckName, error: Parameters<typeof fieldIssuesOf>[
 // aelteren Angebote des Gespraechs ungueltig, bevor er antwortet; dabei steht auch fest, ob der Anruf diesem Restaurant
 // gehoert und noch laeuft. Ist er fremd, beendet oder belegt, uebergibt die KI, statt nachzufragen. Den Namen bereinigt
 // er, wie Sprache ihn liefert; ob einer noetig ist, sagt die Regel des Kerns mit der Einstellung des Restaurants.
+//
+// Ein Angebot wird erst festgeschrieben, wenn seine Antwort mit Zusammenfassung gebaut ist und ihre Pruefung bestanden
+// hat, und nur, solange die Frist laeuft: Der Port ruft dafuer das Siegel in seiner Transaktion auf.
+//
+// Lehnt das Siegel ab oder wirft es, ist nichts Neues festgeschrieben, aber die Bestellung hat sich trotzdem geaendert:
+// Der Port hat die aelteren Angebote in derselben Transaktion schon ungueltig gemacht, `create_order` legt keines davon
+// mehr an. Ein Wurf endet wie jeder Fehler im Kern in der Uebergabe.
 async function answerQuoteOrder(
   raw: unknown,
   ctx: CheckCallContext,
-  checks: OrderCheckPort,
-): Promise<Answered | Rejected | QuoteCallUnavailable> {
+  deps: CheckCallDeps,
+  checkAnswer: (answer: OrderCheckAnswer) => OrderCheckAnswer | undefined,
+): Promise<OrderCheckAnswer | Failure> {
   const tool = 'quote_order';
+  const { checks } = deps;
   const parsed = QuoteOrderArgsSchema.safeParse(raw);
   if (!parsed.success) {
-    return (await checks.supersedeQuotes(ctx)) ?? rejected(tool, parsed.error);
+    return failureOf(await checks.supersedeQuotes(ctx)) ?? rejected(tool, parsed.error);
   }
   const args = withSpokenNameCleaned(parsed.data);
   const missing = await missingOf(args, checks);
   if (missing !== undefined) {
     return (
-      (await checks.supersedeQuotes(ctx)) ?? {
+      failureOf(await checks.supersedeQuotes(ctx)) ?? {
         ok: true,
         tool,
         result: missing,
@@ -188,16 +264,108 @@ async function answerQuoteOrder(
       }
     );
   }
-  const saved = await checks.saveQuote(args, ctx);
-  if ('unavailable' in saved) return saved;
+  let sealedAnswer: OrderCheckAnswer | undefined;
+  let refusal: string | undefined;
+  const seal: QuoteSeal = (saved) => {
+    if (deps.expired()) {
+      refusal = 'deadline_passed';
+      return false;
+    }
+    sealedAnswer = checkAnswer({
+      ok: true,
+      tool,
+      result: saved,
+      say: speakSavedQuoteCheck(saved),
+      summary: speakQuoteSummary(saved, args),
+    });
+    if (sealedAnswer === undefined) refusal = 'invalid_answer';
+    return sealedAnswer !== undefined;
+  };
+  const saved = await checks.saveQuote(args, ctx, seal);
+  if ('unavailable' in saved) {
+    if (saved.unavailable !== 'not_sealed') return { failedAs: saved.unavailable };
+    return { failedAs: refusal ?? 'not_sealed' };
+  }
   const say = speakSavedQuoteCheck(saved);
   if (saved.outcome === 'ok') {
-    return { ok: true, tool, result: saved, say, summary: speakQuoteSummary(saved, args) };
+    // Ein Angebot ohne Siegel ist festgeschrieben, ohne dass seine Antwort geprueft war: ein Fehler des Ports.
+    return sealedAnswer ?? { failedAs: 'not_sealed' };
   }
   if (saved.next_step === 'hand_to_human') {
     return { ok: true, tool, result: saved, next_step: 'hand_to_human', say };
   }
   return { ok: true, tool, result: saved, say };
+}
+
+function failureOf(unavailable: CallUnavailable | undefined): Failure | undefined {
+  return unavailable === undefined ? undefined : { failedAs: unavailable.unavailable };
+}
+
+// `create_order` nach dem Ja (ADR 0070 Punkt 3): nur die Nummer des Angebots aus den Argumenten, alles andere vom Server.
+// Was der Port festschreibt — eine neue Bestellung oder nach einer Preisaenderung ein neues Angebot —, schreibt er erst
+// fest, wenn die Antwort darauf gebaut ist und ihre Pruefung bestanden hat. Ein neues Angebot nur, solange die Frist
+// laeuft; eine Bestellung auch danach, denn die Wiederholung von Retell findet sie ueber die Nummer. Ein belegter Anruf
+// ergibt keine Antwort (`busy`), die Route antwortet dann 503. Eine Ablehnung des Kerns (`order_rejected`) ist eine
+// Antwort mit eigenem Satz und Uebergabe.
+async function answerCreateOrder(
+  raw: unknown,
+  ctx: CheckCallContext,
+  deps: CheckCallDeps,
+  checkAnswer: (answer: OrderCheckAnswer) => OrderCheckAnswer | undefined,
+): Promise<OrderCheckAnswer | Failure | { readonly busy: true }> {
+  const tool = 'create_order';
+  const parsed = CreateOrderArgsSchema.safeParse(raw);
+  if (!parsed.success) return rejected(tool, parsed.error);
+  let sealedAnswer: OrderCheckAnswer | undefined;
+  let refusal: string | undefined;
+  const seal: OrderSeal = (sealing) => {
+    if (sealing.check.outcome === 'total_changed' && deps.expired()) {
+      refusal = 'deadline_passed';
+      return false;
+    }
+    sealedAnswer = checkAnswer(createdAnswerOf(sealing));
+    if (sealedAnswer === undefined) refusal = 'invalid_answer';
+    return sealedAnswer !== undefined;
+  };
+  const result = await deps.checks.createOrder(parsed.data.quote_id, ctx, seal);
+  if ('unavailable' in result) return createFailureOf(result, refusal);
+  // Eine Wiederholung schreibt nichts und kommt ohne Siegel; ihre Antwort prueft der Handler danach wie jede andere.
+  if (result.outcome === 'ordered') return sealedAnswer ?? createdAnswerOf({ check: result });
+  if (result.outcome === 'total_changed') {
+    // Die Zusammenfassung braucht den Entwurf, den nur das Siegel bekommt; ohne Siegel festgeschrieben ist ein Fehler
+    // des Ports.
+    return sealedAnswer ?? { failedAs: 'not_sealed' };
+  }
+  return {
+    ok: true,
+    tool,
+    result,
+    next_step: 'hand_to_human',
+    say: speakCreateOrderCheck(result),
+  };
+}
+
+function createFailureOf(
+  result: OrderCallUnavailable,
+  refusal: string | undefined,
+): Failure | { readonly busy: true } {
+  if (result.unavailable === 'conversation_busy') return { busy: true };
+  if (result.unavailable === 'not_sealed') return { failedAs: refusal ?? 'not_sealed' };
+  return { failedAs: result.unavailable };
+}
+
+function createdAnswerOf(sealing: OrderSealing): OrderCheckAnswer {
+  const tool = 'create_order';
+  if (!('saved' in sealing)) {
+    return { ok: true, tool, result: sealing.check, say: speakCreateOrderCheck(sealing.check) };
+  }
+  return {
+    ok: true,
+    tool,
+    result: sealing.check,
+    say: speakCreateOrderCheck(sealing.check),
+    summary: speakQuoteSummary(sealing.saved, sealing.draft),
+  };
 }
 
 // Ein Punkt oder Leerraum am Rand ist Satzzeichen, kein Teil des Namens. Was danach nicht als Name des Entwurfs taugt

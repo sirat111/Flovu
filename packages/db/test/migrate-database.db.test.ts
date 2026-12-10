@@ -18,6 +18,15 @@ const MIGRATIONS = fileURLToPath(new URL('../migrations/', import.meta.url));
 const APPLY = { folder: `${FIXTURES}apply`, ledger: 'migrator_fixture_apply_ledger' };
 const LOCK = { folder: `${FIXTURES}lock`, ledger: 'migrator_fixture_lock_ledger' };
 const SLOW = { folder: `${FIXTURES}slow`, ledger: 'migrator_fixture_slow_ledger' };
+const DEADLOCK = { folder: `${FIXTURES}deadlock`, ledger: 'migrator_fixture_deadlock_ledger' };
+const LOCAL_LOCK = {
+  folder: `${FIXTURES}local-lock`,
+  ledger: 'migrator_fixture_local_lock_ledger',
+};
+const LOCAL_SCOPE = {
+  folder: `${FIXTURES}local-lock-scope`,
+  ledger: 'migrator_fixture_local_lock_scope_ledger',
+};
 // Eigenes Ledger über den Migrationen von APPLY: Bliebe etwas angewandt, stünde es hier.
 const ROLES = { folder: `${FIXTURES}apply`, ledger: 'migrator_fixture_roles_ledger' };
 // Feste Abfragen je Ledger: Schema-Namen werden nie in SQL eingesetzt.
@@ -30,11 +39,18 @@ const LEDGER_ROWS: Readonly<Record<string, string>> = {
     'select created_at::text as created_at from migrator_fixture_lock_ledger.__drizzle_migrations order by created_at',
   [SLOW.ledger]:
     'select created_at::text as created_at from migrator_fixture_slow_ledger.__drizzle_migrations order by created_at',
+  [DEADLOCK.ledger]:
+    'select created_at::text as created_at from migrator_fixture_deadlock_ledger.__drizzle_migrations order by created_at',
+  [LOCAL_LOCK.ledger]:
+    'select created_at::text as created_at from migrator_fixture_local_lock_ledger.__drizzle_migrations order by created_at',
 };
 const DROP_FIXTURE_SCHEMAS = `drop schema if exists
   migrator_fixture_apply, migrator_fixture_apply_ledger,
   migrator_fixture_lock, migrator_fixture_lock_ledger,
   migrator_fixture_slow, migrator_fixture_slow_ledger, migrator_fixture_roles_ledger,
+  migrator_fixture_deadlock, migrator_fixture_deadlock_ledger,
+  migrator_fixture_local_lock, migrator_fixture_local_lock_ledger,
+  migrator_fixture_local_lock_scope, migrator_fixture_local_lock_scope_ledger,
   migrator_fixture_role_probe cascade`;
 
 function config(overrides: Readonly<Record<string, string>> = {}) {
@@ -460,6 +476,109 @@ describe('migrateDatabase: lock timeout', () => {
     // Auch der erste, für sich unproblematische Schritt ist zurückgerollt.
     expect(await exists('migrator_fixture_lock.created_before_lock')).toBe(false);
     expect(await ledgerCreatedAt(LOCK.ledger)).toEqual([]);
+  });
+});
+
+// Ein Umbau, der mit einer anderen Sitzung in eine Verklemmung geraet, bricht PostgreSQL mit 40P01 ab. Wie nach der
+// Sperrfrist ist die Transaktion zurueckgerollt, ein neuer Versuch gefahrlos.
+describe('migrateDatabase: deadlock', () => {
+  let holder: Client | undefined;
+
+  afterEach(async () => {
+    await holder?.query('rollback').catch(() => undefined);
+    await closeQuietly(holder);
+    holder = undefined;
+  });
+
+  // Bis der Umbau auf die Sperre der zweiten Tabelle wartet; die erste haelt er dann schon.
+  async function untilMigrationWaits(): Promise<void> {
+    for (let attempt = 0; attempt < 200; attempt += 1) {
+      const res = await migrator.query<{ n: number }>(
+        `select count(*)::int as n from pg_stat_activity
+          where wait_event_type = 'Lock' and query like '%migrator_fixture_deadlock"."second%'`,
+      );
+      if ((res.rows[0]?.n ?? 0) > 0) return;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    throw new Error('migration never waited for the lock');
+  }
+
+  it('reports a deadlock like the lock timeout and leaves nothing applied', async () => {
+    await migrator.query('create schema migrator_fixture_deadlock');
+    await migrator.query('create table migrator_fixture_deadlock.first (id integer)');
+    await migrator.query('create table migrator_fixture_deadlock.second (id integer)');
+    holder = await connectMigrator();
+    await holder.query('begin');
+    await holder.query('lock table migrator_fixture_deadlock.second in access share mode');
+
+    // Die Sperrfrist liegt weit ueber der Pruefung auf Verklemmung (1 s): Abgebrochen wird an der Verklemmung.
+    const running = migrateDatabase(config({ FLOVU_MIGRATE_LOCK_TIMEOUT_MS: '20000' }), {
+      migrationsFolder: DEADLOCK.folder,
+      migrationsSchema: DEADLOCK.ledger,
+    });
+    await untilMigrationWaits();
+    // Die zweite Sitzung greift jetzt nach der ersten Tabelle, die der Umbau haelt: eine Verklemmung. Der Umbau wartet
+    // schon laenger und erkennt sie zuerst; danach bekommt die Sitzung ihre Sperre.
+    const holding = holder.query('lock table migrator_fixture_deadlock.first in access share mode');
+
+    expect(await running).toEqual({ ok: false, error: 'lock_timeout' });
+    await holding;
+    expect(await exists('migrator_fixture_deadlock.created_before_deadlock')).toBe(false);
+    expect(await ledgerCreatedAt(DEADLOCK.ledger)).toEqual([]);
+  });
+});
+
+// Eine Migration kann ihre eigene, kuerzere Sperrfrist setzen (`SET LOCAL lock_timeout`), etwa unter der Pruefung auf
+// Verklemmung (1 s), damit sie bei einem Konflikt zuerst nachgibt statt eine Anfrage der Laufzeit abbrechen zu lassen.
+// Der Laeufer wendet alle offenen Migrationen in einer Transaktion an: Die Frist gilt deshalb auch fuer die folgenden,
+// bis eine Migration sie mit `SET LOCAL lock_timeout TO DEFAULT` auf den Wert des Laeufers zuruecksetzt.
+describe('migrateDatabase: a lock timeout set by the migration itself', () => {
+  let holder: Client | undefined;
+
+  afterEach(async () => {
+    await holder?.query('rollback').catch(() => undefined);
+    await closeQuietly(holder);
+    holder = undefined;
+  });
+
+  it('gives up after its own shorter lock timeout, not the one of the runner', async () => {
+    await migrator.query('create schema migrator_fixture_local_lock');
+    await migrator.query('create table migrator_fixture_local_lock.target (id integer)');
+    holder = await connectMigrator();
+    await holder.query('begin');
+    await holder.query('lock table migrator_fixture_local_lock.target in access share mode');
+
+    const started = Date.now();
+    const result = await migrateDatabase(config({ FLOVU_MIGRATE_LOCK_TIMEOUT_MS: '60000' }), {
+      migrationsFolder: LOCAL_LOCK.folder,
+      migrationsSchema: LOCAL_LOCK.ledger,
+    });
+
+    expect(result).toEqual({ ok: false, error: 'lock_timeout' });
+    // Die Sperrfrist des Laeufers (60 s) liegt weit ueber der Testfrist: Abgebrochen hat die der Migration.
+    expect(Date.now() - started).toBeLessThan(5_000);
+    expect(await exists('migrator_fixture_local_lock.created_before_lock')).toBe(false);
+    expect(await ledgerCreatedAt(LOCAL_LOCK.ledger)).toEqual([]);
+  });
+
+  it('holds for the following migrations of the same run until it is set back to the value of the runner', async () => {
+    await migrator.query('create schema migrator_fixture_local_lock_scope');
+
+    await expect(
+      migrateDatabase(config({ FLOVU_MIGRATE_LOCK_TIMEOUT_MS: '20000' }), {
+        migrationsFolder: LOCAL_SCOPE.folder,
+        migrationsSchema: LOCAL_SCOPE.ledger,
+      }),
+    ).resolves.toEqual({ ok: true, applied: 3 });
+
+    const seen = await migrator.query<{ step: string; lock_timeout: string }>(
+      'select step, lock_timeout from migrator_fixture_local_lock_scope.seen order by step',
+    );
+    expect(seen.rows).toEqual([
+      { step: 'after_default', lock_timeout: '20s' },
+      { step: 'inside', lock_timeout: '500ms' },
+      { step: 'next_migration', lock_timeout: '500ms' },
+    ]);
   });
 });
 

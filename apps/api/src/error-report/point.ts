@@ -74,13 +74,23 @@ function errorTypeOf(error: unknown, context: ServerErrorContext): string {
     : UNKNOWN_ERROR_TYPE;
 }
 
-function errorCodeOf(error: unknown, context: ServerErrorContext): string | undefined {
-  const candidate =
-    context.errorCode ??
-    (typeof error === 'object' && error !== null ? Reflect.get(error, 'code') : undefined);
+function ownField(value: unknown, field: 'code' | 'cause'): unknown {
+  return typeof value === 'object' && value !== null ? Reflect.get(value, field) : undefined;
+}
+
+function sqlStateOf(candidate: unknown): string | undefined {
   return SqlStateSchema.safeParse(candidate).success && typeof candidate === 'string'
     ? candidate
     : undefined;
+}
+
+// Der SQLSTATE des Fehlers selbst oder, wie bei `pgError` in @fluvo/db, seiner Ursache: drizzle verpackt den Fehler
+// des Treibers als `DrizzleQueryError` mit `cause`. Gelesen wird nur der Code, nie die Meldung.
+function errorCodeOf(error: unknown, context: ServerErrorContext): string | undefined {
+  if (context.errorCode !== undefined) return sqlStateOf(context.errorCode);
+  return (
+    sqlStateOf(ownField(error, 'code')) ?? sqlStateOf(ownField(ownField(error, 'cause'), 'code'))
+  );
 }
 
 function routeOf(route: string | undefined): string {
