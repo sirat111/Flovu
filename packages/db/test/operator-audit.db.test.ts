@@ -1,110 +1,114 @@
 import { randomUUID } from 'node:crypto';
 import { pgError, sql } from '@fluvo/db';
 import { appendOperatorAudit, withOperator } from '@fluvo/db/operator';
-import {
-  OPERATOR_AUDIT_ACTION_PATTERN,
-  OperatorAuditActionSchema,
-  type OperatorAuditAction,
-} from '@fluvo/schemas';
+import type { OperatorAuditEntry } from '@fluvo/schemas';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { operatorAuditLog } from '../src/schema/index.js';
-import { closeQuietly, connectMigrator, type DbClient } from './helpers/db-clients.js';
+import { closeQuietly, type DbClient } from './helpers/db-clients.js';
 import { connectOperator } from './helpers/operator-client.js';
 
-// Das Protokoll des Betreiber-Bereichs ist nur anfügbar (ADR 0069 A). `fluvo_operator` darf darin nur die Spalte
-// `action` einfügen; laufende Nummer und Zeitpunkt setzt die Datenbank (Migration 0053). `action` ist ein fester
-// Name der Handlung, kein Freitext: Der Helfer und die Datenbank prüfen dasselbe Muster.
+// Das Protokoll des Betreiber-Bereichs ist nur anfügbar (ADR 0069 A). `fluvo_operator` darf darin nur Handlung, Konto
+// und Weg einfügen; laufende Nummer und Zeitpunkt setzt die Datenbank. Die Handlung kommt aus einer festen Liste, das
+// Konto fehlt genau bei einem unbekannten Namen (ADR 0071 Punkt 6). Der Helfer prüft den Eintrag an der Grenze, die
+// Datenbank noch einmal.
 
-// Erfundener, gültiger Name je Fall: die UUID ohne Bindestriche, die das Muster nicht zulässt.
-const probeAction = (): OperatorAuditAction =>
-  OperatorAuditActionSchema.parse(`probe.${randomUUID().replaceAll('-', '')}`);
-
-const INVALID_ACTIONS: ReadonlyArray<readonly [string, string]> = [
-  ['a space', 'operator sign in'],
-  ['an at sign', 'betreiber@example.invalid'],
-  ['upper case letters', 'Operator.SignIn'],
-  ['more than 64 characters', `probe.${'a'.repeat(59)}`],
-];
-
-async function auditRows(action: string): Promise<number> {
-  const result = await withOperator((tx) =>
-    tx.execute(sql`select count(*)::int as n from operator_audit_log where action = ${action}`),
+async function newAccount(operator: DbClient): Promise<string> {
+  const id = randomUUID();
+  await operator.query(
+    `insert into operator_accounts (id, login_name, password_hash, totp_secret_enc, credentials_changed_at)
+     values ($1, $2, 'scrypt$probe', 'v1$probe', now())`,
+    [id, `op.${randomUUID().slice(0, 8)}`],
   );
-  return Number(result.rows[0]?.['n']);
+  return id;
+}
+
+async function rowsOf(accountId: string) {
+  const result = await withOperator((tx) =>
+    tx.execute(
+      sql`select action, via from operator_audit_log where account_id = ${accountId} order by seq`,
+    ),
+  );
+  return result.rows;
 }
 
 describe('appendOperatorAudit', () => {
-  it('appends one entry whose number and time come from the database', async () => {
-    const action = probeAction();
-    const before = await withOperator((tx) => tx.execute(sql`select now() as at`));
-    await withOperator((tx) => appendOperatorAudit(tx, action));
-    const result = await withOperator((tx) =>
-      tx.execute(
-        sql`select seq > 0 as numbered, occurred_at >= ${before.rows[0]?.['at']} as timed
-              from operator_audit_log where action = ${action}`,
-      ),
-    );
-    expect(result.rows).toEqual([{ numbered: true, timed: true }]);
+  let operator: DbClient;
+
+  beforeAll(async () => {
+    operator = await connectOperator();
   });
 
-  // Der Typ lässt nur geprüfte Namen zu; hier wird er absichtlich umgangen, wie es ein Aufrufer mit einem Cast
+  afterAll(async () => {
+    await closeQuietly(operator);
+  });
+
+  it('appends one entry whose number and time come from the database', async () => {
+    const accountId = await newAccount(operator);
+    const before = await withOperator((tx) => tx.execute(sql`select now() as at`));
+    await withOperator((tx) =>
+      appendOperatorAudit(tx, { action: 'operator.signed_in', accountId, via: 'web' }),
+    );
+    const result = await withOperator((tx) =>
+      tx.execute(
+        sql`select action, via, seq > 0 as numbered, occurred_at >= ${before.rows[0]?.['at']} as timed
+              from operator_audit_log where account_id = ${accountId}`,
+      ),
+    );
+    expect(result.rows).toEqual([
+      { action: 'operator.signed_in', via: 'web', numbered: true, timed: true },
+    ]);
+  });
+
+  it('appends an unknown login without an account', async () => {
+    const before = await withOperator((tx) =>
+      tx.execute(sql`select coalesce(max(seq), 0) as seq from operator_audit_log`),
+    );
+    await withOperator((tx) =>
+      appendOperatorAudit(tx, {
+        action: 'operator.sign_in_unknown_login',
+        accountId: null,
+        via: 'web',
+      }),
+    );
+    const result = await withOperator((tx) =>
+      tx.execute(
+        sql`select count(*)::int as n from operator_audit_log
+             where seq > ${before.rows[0]?.['seq']} and action = 'operator.sign_in_unknown_login'
+               and account_id is null`,
+      ),
+    );
+    expect(Number(result.rows[0]?.['n'])).toBeGreaterThanOrEqual(1);
+  });
+
+  // Der Typ lässt nur geprüfte Einträge zu; hier wird er absichtlich umgangen, wie es ein Aufrufer mit einem Cast
   // könnte. Der Helfer prüft an der Grenze trotzdem und schreibt nichts.
-  it.each(INVALID_ACTIONS)('refuses a name with %s and writes nothing', async (_label, value) => {
+  it.each([
+    ['a name outside the list', { action: 'probe.0f3a9c', via: 'web' }],
+    ['an unknown way', { action: 'operator.signed_in', via: 'api' }],
+    [
+      'an unknown login that names an account',
+      { action: 'operator.sign_in_unknown_login', via: 'web' },
+    ],
+  ])('refuses %s and writes nothing', async (_label, partial) => {
+    const accountId = await newAccount(operator);
     // Absichtlich am Typ vorbei: belegt die Prüfung zur Laufzeit.
-    const forged = value as OperatorAuditAction;
+    const forged = { ...partial, accountId } as unknown as OperatorAuditEntry;
     await expect(withOperator((tx) => appendOperatorAudit(tx, forged))).rejects.toThrow();
-    expect(await auditRows(value)).toBe(0);
+    expect(await rowsOf(accountId)).toEqual([]);
   });
 
   // Gegenprobe: Der Insert des Query-Builders schreibt jede Spalte in die Zielliste (mit `default` für die nicht
   // gesetzten) und braucht dafür INSERT auf allen. Deshalb gibt es den Helfer.
   it('is needed because the query builder insert is refused (SQLSTATE 42501)', async () => {
+    const accountId = await newAccount(operator);
     let code: string | undefined;
     try {
-      await withOperator((tx) => tx.insert(operatorAuditLog).values({ action: probeAction() }));
+      await withOperator((tx) =>
+        tx.insert(operatorAuditLog).values({ action: 'operator.signed_in', accountId, via: 'web' }),
+      );
     } catch (error) {
       code = pgError(error).code;
     }
     expect(code).toBe('42501');
-  });
-});
-
-// Auch ohne den Helfer: Die Datenbank lehnt einen Namen außerhalb des Musters ab (CHECK, SQLSTATE 23514), selbst
-// bei direktem SQL als `fluvo_operator`.
-describe('operator_audit_log.action in the database', () => {
-  let operator: DbClient;
-  let migrator: DbClient;
-
-  beforeAll(async () => {
-    operator = await connectOperator();
-    migrator = await connectMigrator();
-  });
-
-  afterAll(async () => {
-    await closeQuietly(operator);
-    await closeQuietly(migrator);
-  });
-
-  it.each(INVALID_ACTIONS)('refuses a name with %s (SQLSTATE 23514)', async (_label, value) => {
-    await expect(
-      operator.query(`insert into operator_audit_log (action) values ($1)`, [value]),
-    ).rejects.toMatchObject({ code: '23514' });
-  });
-
-  it('accepts a name that matches the pattern', async () => {
-    const action = probeAction();
-    await operator.query(`insert into operator_audit_log (action) values ($1)`, [action]);
-    expect(await auditRows(action)).toBe(1);
-  });
-
-  // Eine Definition des Musters: Der CHECK der Datenbank enthält genau das Muster des Schemas.
-  it('checks the same pattern as the schema', async () => {
-    const result = await migrator.query<{ def: string }>(
-      `select pg_get_constraintdef(c.oid) as def
-         from pg_constraint c
-        where c.conrelid = 'public.operator_audit_log'::regclass and c.contype = 'c'`,
-    );
-    expect(result.rows).toHaveLength(1);
-    expect(result.rows[0]?.def).toContain(`'${OPERATOR_AUDIT_ACTION_PATTERN.source}'`);
   });
 });

@@ -16,6 +16,7 @@ export const TARGETS = ['app', 'ops', 'backup'];
 export const WORKSPACE_PACKAGES = [
   'apps/api',
   'apps/web-staff',
+  'apps/web-operator',
   'packages/core',
   'packages/db',
   'packages/schemas',
@@ -106,6 +107,9 @@ const ALLOWED = {
     /^apps\/web-staff\/dist\/(?:index\.html|manifest\.webmanifest|sw\.js|workbox-[0-9a-f]+\.js)$/,
     /^apps\/web-staff\/dist\/assets\/[^/]+\.(?:js|css|woff2)$/,
     /^apps\/web-staff\/dist\/icons\/[^/]+\.png$/,
+    // Die gebaute Betreiber-App (ADR 0071): nur Seite und Bündel, kein Service Worker, kein Manifest.
+    /^apps\/web-operator\/dist\/index\.html$/,
+    /^apps\/web-operator\/dist\/assets\/[^/]+\.(?:js|css|woff2)$/,
     // Das Journal der Migrationen: Der Server vergleicht damit beim Start den Stand der Datenbank.
     /^packages\/db\/migrations\/meta\/_journal\.json$/,
   ],
@@ -194,6 +198,23 @@ export function findForbiddenPaths(paths, target) {
     throw new Error(`Unbekanntes Ziel. Erlaubt: ${TARGETS.join(', ')}.`);
   }
   return paths.filter((path) => isForbidden(path, target));
+}
+
+// Pflichtdateien je Ziel, zusätzlich zur Positivliste: Was erlaubt ist, muss nicht da sein. Ohne die Seite der
+// Betreiber-App startete der Server mit eingeschaltetem Betreiber-Bereich nicht (ADR 0071 Punkt 1).
+const REQUIRED = {
+  app: ['/app/apps/web-operator/dist/index.html'],
+  ops: [],
+  backup: [],
+};
+
+/** Pflichtdateien des Ziels, die in der Dateiliste fehlen; unbekanntes Ziel wirft. */
+export function findMissingRequiredFiles(paths, target) {
+  if (!TARGETS.includes(target)) {
+    throw new Error(`Unbekanntes Ziel. Erlaubt: ${TARGETS.join(', ')}.`);
+  }
+  const present = new Set(paths);
+  return REQUIRED[target].filter((path) => !present.has(path));
 }
 
 const MIGRATIONS_DIR = '/app/packages/db/migrations/';

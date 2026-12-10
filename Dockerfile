@@ -34,6 +34,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/api/package.json apps/api/
 COPY apps/backup/package.json apps/backup/
 COPY apps/web-staff/package.json apps/web-staff/
+COPY apps/web-operator/package.json apps/web-operator/
 COPY packages/core/package.json packages/core/
 COPY packages/db/package.json packages/db/
 COPY packages/schemas/package.json packages/schemas/
@@ -60,6 +61,15 @@ ARG FLOVU_APP_VERSION=
 # Ab hier braucht kein Schritt mehr das Netz: Die Installation ist abgeschlossen.
 RUN --network=none FLOVU_APP_VERSION="${FLOVU_APP_VERSION}" pnpm --filter @fluvo/web-staff build
 
+# --- Betreiber-App bauen (ADR 0071): keine PWA, nur Seite und Bündel; kein Service Worker, kein Manifest ---------
+FROM deps AS web-operator-build
+COPY tsconfig.base.json ./
+COPY packages/schemas/src packages/schemas/src
+COPY apps/web-operator/index.html apps/web-operator/vite.config.ts apps/web-operator/tsconfig.json apps/web-operator/
+COPY apps/web-operator/src apps/web-operator/src
+COPY docs/konzept/oberflaechen/design-system/tokens.css docs/konzept/oberflaechen/design-system/bausteine.css docs/konzept/oberflaechen/design-system/
+RUN --network=none pnpm --filter @fluvo/web-operator build
+
 # --- nur Laufzeit-Abhängigkeiten des Servers -------------------------------------------------------
 FROM manifests AS prod-deps
 RUN --mount=type=cache,id=fluvo-pnpm-store,target=/pnpm/store \
@@ -71,6 +81,8 @@ COPY packages packages
 COPY apps/api/src apps/api/src
 COPY apps/api/demo/enable-ts.mjs apps/api/demo/ts-extension-resolver.mjs apps/api/demo/
 COPY --from=web-build /app/apps/web-staff/dist apps/web-staff/dist
+# Die Betreiber-App liefert nur der laufende Server aus, nicht das Umbau-Image.
+COPY --from=web-operator-build /app/apps/web-operator/dist apps/web-operator/dist
 # Migrationen gehören nur ins Umbau-Image; Werkzeug-Manifeste braucht der Server nicht. Nur das Journal
 # der Migrationen bleibt: Der Server vergleicht damit beim Start den Stand der Datenbank (ADR 0064).
 # Alles gehört root und ist für andere nur lesbar: Der Prozess kann sein eigenes Programm nicht ändern.
@@ -110,7 +122,7 @@ RUN --mount=type=cache,id=fluvo-pnpm-store,target=/pnpm/store \
 FROM backup-deps AS backup-files
 COPY apps/backup/src apps/backup/src
 # Nur das Sicherungsprogramm: keine Manifeste der übrigen Pakete, keine Testordner fremder Pakete.
-RUN --network=none rm -rf packages tools apps/api apps/web-staff \
+RUN --network=none rm -rf packages tools apps/api apps/web-staff apps/web-operator \
     && find /app/node_modules/.pnpm -type d \
         \( -name test -o -name tests -o -name __tests__ -o -name __fixtures__ -o -name fixtures \) \
         -prune -exec rm -rf {} + \

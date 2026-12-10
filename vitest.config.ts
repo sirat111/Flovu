@@ -5,13 +5,33 @@ import react from '@vitejs/plugin-react';
 //   unit      — schnelle Tests ohne Netz/DB (*.test.ts, aber nicht *.db.test.ts)
 //   db        — Tests gegen echtes PostgreSQL (*.db.test.ts), nur ueber `pnpm test:db`
 //   web-staff — Komponententests der Oberflaeche (*.test.tsx) in jsdom mit React-Plugin
-// `pnpm test` laeuft unit und web-staff (beide ohne DB), `pnpm test:db` nur db.
+//   web-operator — dasselbe fuer die Betreiber-App
+// `pnpm test` laeuft unit, web-staff und web-operator (ohne DB), `pnpm test:db` nur db.
 
 // Mehr Zeit als die 5 Sekunden, die Vitest je Test vorgibt: unter Last (volle Prüfkette,
 // Abdeckungsmessung über alle Projekte) kippten wechselnde Tests in diese Grenze, ohne dass etwas
 // hing — in db und web-staff ebenso wie in unit, wo einzelne Tests ein Werkzeug über das Repo laufen
 // lassen (dependency-cruiser, ESLint). Die höhere Grenze meldet einen echten Hänger weiterhin.
 const LOAD_TOLERANT_TIMEOUTS = { testTimeout: 20_000, hookTimeout: 30_000 };
+
+// Die Betreiber-Tests rechnen den Passwort-Hash mit den echten, absichtlich hohen Kosten (ADR 0071 Punkt 3,
+// rund 128 MiB je Prüfung). Ein Test, der ein Konto anlegt und es mit fünf falschen Codes sperrt, rechnet ihn
+// sechsmal und brauchte unter Last über 20 Sekunden, ohne zu hängen.
+const OPERATOR_HASH_TIMEOUTS = { testTimeout: 90_000, hookTimeout: 90_000 };
+
+// Drei Arbeiter in der CI: Der Runner hat wenige Kerne, und viele Tests warten auf PostgreSQL, Dateien oder
+// Kindprozesse statt zu rechnen. Die Zahl steht hier je Projekt und nicht als `VITEST_MAX_WORKERS` im Workflow,
+// weil Vitest diese Variable über jedes Projekt legt, auch über `fileParallelism: false` von `db-operator`;
+// dessen Dateien liefen dann nebeneinander und stießen an das Verbindungslimit der Rolle. Lokal gilt die
+// Vorgabe von Vitest.
+const CI_WORKERS = process.env['CI'] === 'true' ? { maxWorkers: 3 } : {};
+
+// DB-Tests, die sich als `fluvo_operator` anmelden (Projekt `db-operator` unten).
+const OPERATOR_ROLE_DB_TESTS = [
+  'packages/db/test/operator-*.db.test.ts',
+  'packages/core/test/operator-auth/**/*.db.test.ts',
+  'apps/api/test/operator/**/*.db.test.ts',
+];
 
 export default defineConfig({
   test: {
@@ -96,19 +116,38 @@ export default defineConfig({
             'e2e/**',
           ],
           ...LOAD_TOLERANT_TIMEOUTS,
+          ...CI_WORKERS,
         },
       },
       {
         test: {
           name: 'db',
           include: ['{apps,packages}/**/*.db.test.ts'],
-          exclude: ['**/node_modules/**', '**/dist/**'],
+          exclude: ['**/node_modules/**', '**/dist/**', ...OPERATOR_ROLE_DB_TESTS],
           // Zugangsdaten kommen aus der lokalen Umgebungsdatei, nie aus dem Repo.
           setupFiles: ['packages/db/test/load-env.ts'],
           // Vor dem ersten DB-Test die DB frisch aufbauen und die Migrationen als fluvo_migrator
           // anwenden.
           globalSetup: ['packages/db/test/global-setup.db.ts'],
           ...LOAD_TOLERANT_TIMEOUTS,
+          ...CI_WORKERS,
+        },
+      },
+      {
+        // Tests, die sich als `fluvo_operator` anmelden. Die Rolle hat `CONNECTION LIMIT 3` (Rollen-Skript,
+        // ADR 0069 A), und eine Datei braucht davon bis zu drei: eine eigene Verbindung und den Pool von
+        // `withOperator` mit zwei. Parallel neben anderen solchen Dateien wiese die Datenbank Anmeldungen mit
+        // SQLSTATE 53300 ab. Deshalb laufen sie nacheinander, nach den übrigen DB-Tests (Vitest stellt Projekte
+        // ohne Datei-Parallelität ans Ende). Läuft nur diese Gruppe, baut ihr globalSetup die DB auf; sonst
+        // überspringt es den zweiten Aufbau im selben Lauf.
+        test: {
+          name: 'db-operator',
+          include: OPERATOR_ROLE_DB_TESTS,
+          exclude: ['**/node_modules/**', '**/dist/**'],
+          fileParallelism: false,
+          setupFiles: ['packages/db/test/load-env.ts'],
+          globalSetup: ['packages/db/test/global-setup.db.ts'],
+          ...OPERATOR_HASH_TIMEOUTS,
         },
       },
       {
@@ -122,6 +161,21 @@ export default defineConfig({
           // Nach jedem Test den jsdom-Baum leeren (kein @testing-library/jest-dom, Sirat 2026-10-19).
           setupFiles: ['apps/web-staff/test/setup.ts'],
           ...LOAD_TOLERANT_TIMEOUTS,
+          ...CI_WORKERS,
+        },
+      },
+      {
+        // Komponententests der Betreiber-App (ADR 0071), getrennt von der Tablet-App: eigenes Setup ohne
+        // die Verlaufs-Helfer der Annahme.
+        plugins: [react()],
+        test: {
+          name: 'web-operator',
+          environment: 'jsdom',
+          include: ['apps/web-operator/**/*.test.tsx'],
+          exclude: ['**/node_modules/**', '**/dist/**', '**/__fixtures__/**'],
+          setupFiles: ['apps/web-operator/test/setup.ts'],
+          ...LOAD_TOLERANT_TIMEOUTS,
+          ...CI_WORKERS,
         },
       },
     ],

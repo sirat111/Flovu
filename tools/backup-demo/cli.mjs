@@ -186,7 +186,7 @@ function prepare(keyDir) {
   must(['network', 'create', net], 'Anlegen des Netzes');
   must(['volume', 'create', files], 'Anlegen des Sicherungsordners');
   must(['volume', 'create', certs], 'Anlegen des Zertifikat-Ordners');
-  // Migration 0053 vergibt der Betreiber-Rolle Rechte und Policies (ADR 0069 A): Ohne sie scheitern das
+  // Migration 0055 vergibt der Betreiber-Rolle Rechte und Policies (ADR 0069 A): Ohne sie scheitern das
   // Migrieren der Quelle und das Einspielen des Abzugs in der Probe. In der Probe meldet sich niemand als
   // fluvo_operator an; dort entsteht sie wie auf dem Server ohne Anmeldung (FLOVU_OPERATOR_LOGIN=off).
   startDatabase(

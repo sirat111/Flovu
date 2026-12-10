@@ -41,6 +41,7 @@ import {
   checkThrowawayDatabase,
   diffOutsideApp,
   findForbiddenPaths,
+  findMissingRequiredFiles,
   findPackageManagers,
   findMissingMigrations,
   findUnjournaledMigrations,
@@ -336,6 +337,9 @@ async function checkFiles(report, image, target, paths) {
   reportPaths(report, 'Verbotene Datei', forbidden);
   if (forbidden.length === 0)
     report.pass(`Dateiliste: ${paths.length} Einträge unter /app, nichts Verbotenes`);
+  const missingRequired = findMissingRequiredFiles(paths, target);
+  reportPaths(report, 'Pflichtdatei fehlt', missingRequired);
+  if (missingRequired.length === 0) report.pass('Dateiliste: alle Pflichtdateien vorhanden');
 
   // Als der Nutzer des Images. Der Anker ist package.json: entweder als beschreibbar gemeldet oder als
   // Zeichen, dass die Suche bis dorthin kam.

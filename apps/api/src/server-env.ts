@@ -6,6 +6,10 @@ import { isLoopbackHost, isPublicHostName, isSingleProxyAddress } from './proxy.
 // nur Feldnamen, nie Werte: Pfade und Hosts gehoeren nicht in eine Fehlermeldung, die im Log landet.
 
 const DEFAULT_STATIC_DIR = fileURLToPath(new URL('../../web-staff/dist', import.meta.url));
+// Gebraucht nur, wenn der Betreiber-Bereich an ist (ADR 0071 Punkt 1).
+const DEFAULT_OPERATOR_STATIC_DIR = fileURLToPath(
+  new URL('../../web-operator/dist', import.meta.url),
+);
 
 // Klartext verlaesst den Rechner nie: ohne TLS darf der Server nur auf Loopback lauschen. Einzige Ausnahme ist
 // die Betriebsart `proxy` (ADR 0061 Punkt 1): Klartext nur im internen Netz, angenommen nur vom Tuersteher.
@@ -34,12 +38,14 @@ const ServerEnvSchema = z
     FLOVU_TLS_KEY_FILE: optionalPath,
     FLOVU_LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
     FLOVU_STATIC_DIR: z.string().min(1).default(DEFAULT_STATIC_DIR),
+    FLOVU_OPERATOR_STATIC_DIR: z.string().min(1).default(DEFAULT_OPERATOR_STATIC_DIR),
     FLOVU_TRANSPORT: z.enum(TRANSPORTS).default('direct'),
     FLOVU_TRUSTED_PROXY: optionalPath,
     // Rechnername, unter dem der Tuersteher fluvo erreichbar macht; nur in der Betriebsart `proxy`.
     FLOVU_PUBLIC_HOST: optionalPath,
     FLOVU_THROTTLE_PROFILE: z.enum(THROTTLE_PROFILES).default('standard'),
-    // Nur gelesen, um das Profil `e2e` im Produktions-Image auszuschliessen (das Image setzt `production`).
+    // Nur gelesen, um im Produktions-Image (das `production` setzt) das Profil `e2e` und die unverschluesselte Herkunft
+    // des Betreiber-Bereichs auszuschliessen.
     NODE_ENV: z.string().optional(),
   })
   .superRefine((env, ctx) => {
@@ -136,6 +142,9 @@ export interface ServerConfig {
   readonly tls?: { readonly certFile: string; readonly keyFile: string };
   readonly logLevel: (typeof LOG_LEVELS)[number];
   readonly staticDir: string;
+  // Ordner der gebauten Betreiber-App; ausgeliefert nur, wenn der Betreiber-Bereich an ist.
+  readonly operatorStaticDir: string;
+  readonly nodeEnv?: string;
   // Gesetzt genau in der Betriebsart `proxy`: die eine Adresse des Tuerstehers (ADR 0061).
   readonly trustedProxy?: string;
   // Gesetzt genau in der Betriebsart `proxy`: der eine Rechnername, auf den fluvo antwortet.
@@ -158,6 +167,8 @@ export function parseServerEnv(env: NodeJS.ProcessEnv): ServerConfig {
     port: e.FLOVU_PORT,
     logLevel: e.FLOVU_LOG_LEVEL,
     throttleProfile: e.FLOVU_THROTTLE_PROFILE,
+    operatorStaticDir: e.FLOVU_OPERATOR_STATIC_DIR,
+    ...(e.NODE_ENV === undefined ? {} : { nodeEnv: e.NODE_ENV }),
   };
   const staticDir = e.FLOVU_STATIC_DIR;
   if (
