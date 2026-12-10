@@ -7,9 +7,9 @@ flovu ist eine KI-gestützte Bestell- und Betriebsplattform (Cloud-SaaS) für kl
 ## Jarvis und der Business Brain
 
 - **Jarvis** (`.claude/agents/jarvis.md`) ist der Generalagent und Sirats einziger Ansprechpartner. Die Hauptsitzung läuft als Jarvis (`settings.json` → `"agent": "jarvis"`). Er nimmt Arbeitspakete entgegen oder plant sie ([docs/arbeitspakete/](docs/arbeitspakete/README.md)), wählt Agenten und Skills aus, prüft und berichtet. Fachagenten reden nicht direkt mit Sirat, sie liefern an Jarvis.
-- **Business Brain** (`C:\Users\sirat\Business_Brain\Business_Brain`) ist Sirats Geschäftswissen: Idee, Annahmen mit Status, Preise, Wettbewerb, Recht. Einstieg über `index.md`. Von hier aus **nur lesen** — ein Hook blockiert Schreibzugriffe. Nichts daraus nach außen geben (Websuche, Artifacts, externe Dienste, Commit-Nachrichten) — und nichts davon ins Repo, denn das ist öffentlich.
+- **Business Brain** (`C:\Users\sirat\Business_Brain\Business_Brain`) ist Sirats Geschäftswissen: Idee, Annahmen mit Status, Preise, Wettbewerb, Recht. Einstieg über `index.md`. Von hier aus **nur lesen** — ein Hook blockiert Schreibzugriffe. Nichts daraus nach außen geben (Websuche, Artifacts, externe Dienste, Commit-Nachrichten) — und nichts davon ins öffentliche Repo.
 
-- **GitHub:** https://github.com/sirat111/Flovu.git (`origin`, Hauptzweig `main`) ist das zentrale, **öffentliche** Repo für allen Code, die Doku und dieses Operating System. Jeder kann es lesen. Commit und Push nur auf Sirats Ansage — siehe `.claude/rules/git.md`.
+- **GitHub:** https://github.com/sirat111/Flovu.git (`origin`, Hauptzweig `main`) ist das zentrale, **öffentliche** Repo für allen Code, die Doku und dieses Operating System. Commit und Push nur auf Sirats Ansage — siehe `.claude/rules/git.md`.
 
 ## Arbeitsmodus
 
@@ -39,7 +39,7 @@ flovu ist eine KI-gestützte Bestell- und Betriebsplattform (Cloud-SaaS) für kl
 
 ## Arbeitsablauf
 
-Sirat redet mit **Jarvis**. Jarvis legt das Arbeitspaket an, wählt das Team und führt es durch den **Arbeitszyklus**. Sobald Code entsteht, sind die sechs Phasen und ihre Reihenfolge verbindlich: **Planen** (Sirats Freigabe) → **Testen zuerst** (rot) → **Bauen** (grün) → **Prüfen** (`/review`, ein zweiter Agent ohne Vorwissen, keine Blocker) → **Verifizieren** (`/verify`) → **Vorführen und Sichern** (Sirat bestätigt, `/handoff`). Zurückgehen ist erlaubt, vorwärts springen nicht. Ein roter Test wird nie passend gemacht. Commit frühestens nach Phase 5. Einzelheiten stehen nur in `.claude/agents/jarvis.md` §4a.
+**Jarvis** legt das Arbeitspaket an, wählt das Team und führt es durch den **Arbeitszyklus**. Sobald Code entsteht, sind die sechs Phasen und ihre Reihenfolge verbindlich: **Planen** (Sirats Freigabe) → **Testen zuerst** (rot) → **Bauen** (grün) → **Prüfen** (`/review`, ein zweiter Agent ohne Vorwissen, keine Blocker) → **Verifizieren** (`/verify`) → **Vorführen und Sichern** (Sirat bestätigt, `/handoff`). Zurückgehen ist erlaubt, vorwärts springen nicht. Ein roter Test wird nie passend gemacht. Commit frühestens nach Phase 5. Einzelheiten nur in `.claude/agents/jarvis.md` §4a.
 
 **Doku:** Verlauf gehört in Git, nicht in die Doku. Roadmap, Code-Übersicht und offene Fragen tragen nur den heutigen Stand; ihre Größe prüft `pnpm check:docs`.
 
@@ -49,7 +49,7 @@ Befehle: `/plan`, `/review`, `/verify`, `/handoff`, dazu `/durchstich-test`, `/k
 
 ### Konzept und Code — Durchstich-Spur (ADR 0014)
 
-Maßgeblich sind [ADR 0014](docs/decisions/0014-vorgehen-durchstich-spur.md) und `.claude/agents/jarvis.md` §4b (Vorgehen, Abnahme, Konzeptarbeit im Dialog). Die Kurzregel steht im Arbeitsmodus oben.
+Maßgeblich sind [ADR 0014](docs/decisions/0014-vorgehen-durchstich-spur.md) und `.claude/agents/jarvis.md` §4b (Vorgehen, Abnahme, Konzeptarbeit im Dialog).
 
 ## Wo was liegt
 
