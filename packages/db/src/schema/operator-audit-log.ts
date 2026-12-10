@@ -11,9 +11,13 @@ import { operatorAccounts } from './operator-accounts.js';
 // `account_id` das handelnde oder betroffene Konto, leer genau bei einem unbekannten Namen, `via` Oberflaeche oder
 // Befehl auf dem Server.
 //
+// Mit der Abrechnung (ADR 0069, Nachtrag 2026-12-10, Migration 0060): `customer_tenant_id` nennt das Restaurant, dem
+// Vertrag oder Rechnungsdaten gehoeren, genau bei diesen Handlungen. Ohne Fremdschluessel: Das Protokoll bleibt, auch
+// wenn das Restaurant verschwindet. Die Liste der Handlungen nennt nun der CHECK aus Migration 0060.
+//
 // Eintraege nur ueber `appendOperatorAudit` (`@fluvo/db/operator`), nicht ueber `insert(operatorAuditLog)`: Der
 // Query-Builder schreibt jede Spalte in die Zielliste (`default` fuer die nicht gesetzten) und braucht dafuer
-// INSERT auf allen; vergeben ist es nur auf `action`, `account_id` und `via` (42501).
+// INSERT auf allen; vergeben ist es nur auf `action`, `account_id`, `via` und `customer_tenant_id` (42501).
 export const operatorAuditLog = pgTable(
   'operator_audit_log',
   {
@@ -22,13 +26,18 @@ export const operatorAuditLog = pgTable(
     action: text('action').notNull(),
     accountId: uuid('account_id').references(() => operatorAccounts.id),
     via: text('via').notNull(),
+    customerTenantId: uuid('customer_tenant_id'),
   },
   (t) => [
     // Fuer den Befehl `status`: Zeilen eines Kontos je Handlung, neueste zuerst (Migration 0057).
     index('operator_audit_log_account_action_seq_idx').on(t.accountId, t.action, t.seq),
     check(
       'operator_audit_log_action_ck',
-      sql`action in ('operator.account_created', 'operator.password_reset', 'operator.totp_reset', 'operator.account_unlocked', 'operator.account_disabled', 'operator.signed_in', 'operator.signed_out', 'operator.locked', 'operator.sign_in_unknown_login', 'operator.sign_in_wrong_password', 'operator.sign_in_wrong_code', 'operator.sign_in_paused', 'operator.sign_in_locked', 'operator.sign_in_disabled', 'operator.sign_in_key_mismatch')`,
+      sql`action in ('operator.account_created', 'operator.password_reset', 'operator.totp_reset', 'operator.account_unlocked', 'operator.account_disabled', 'operator.signed_in', 'operator.signed_out', 'operator.locked', 'operator.sign_in_unknown_login', 'operator.sign_in_wrong_password', 'operator.sign_in_wrong_code', 'operator.sign_in_paused', 'operator.sign_in_locked', 'operator.sign_in_disabled', 'operator.sign_in_key_mismatch', 'operator.price_list_versioned', 'operator.contract_versioned', 'operator.billing_details_changed')`,
+    ),
+    check(
+      'operator_audit_log_customer_ck',
+      sql`(action in ('operator.contract_versioned', 'operator.billing_details_changed')) = (customer_tenant_id is not null)`,
     ),
     check(
       'operator_audit_log_account_ck',

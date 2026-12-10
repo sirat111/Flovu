@@ -1,9 +1,6 @@
 import {
-  checkOperatorSession,
   createOperatorSessions,
   createPasswordPauses,
-  type OperatorSession,
-  type OperatorSessions,
   OperatorTotpKeyMismatch,
   type OperatorSignInResult,
   signInOperator,
@@ -21,6 +18,11 @@ import type { ErrorReportPoint } from '../error-report/point.js';
 import { createIpThrottle, createWindowGate, ipThrottleKey } from '../throttle.js';
 import { isLocalOperatorName, isOperatorHost, sendNotFound } from './host-split.js';
 import {
+  OPERATOR_COOKIE_NAME,
+  operatorSessionToken,
+  requireOperatorSession,
+} from './session-guard.js';
+import {
   createCheckSlot,
   createFailureCap,
   OPERATOR_SIGN_IN_MAX_SOURCES,
@@ -29,13 +31,12 @@ import {
 
 // Wege des Betreiber-Bereichs unter `/api/operator` (ADR 0071 Punkt 2 bis 4): anmelden in einem Schritt mit Kontoname,
 // Passwort und Code, Sitzung pruefen, abmelden. Die Sitzung ist ein Zufallswert nur im Cookie `__Host-flovu_operator`;
-// der Server haelt nur ihren Hash im Arbeitsspeicher. Jeder Fehlversuch bekommt dieselbe Antwort; den Grund kennt nur
-// das Protokoll. Kontoname, Passwort, Code, Token und Herkunft stehen in keiner Logzeile und keiner Antwort.
+// der Server haelt nur ihren Hash im Arbeitsspeicher. Die Pruefung der Sitzung liegt in `session-guard.ts`. Jeder
+// Fehlversuch bekommt dieselbe Antwort; den Grund kennt nur das Protokoll. Kontoname, Passwort, Code, Token und
+// Herkunft stehen in keiner Logzeile und keiner Antwort.
 //
 // Konten anlegen, freigeben oder Zugaenge neu setzen gibt es hier nicht: Das koennen nur die Befehle auf dem Server
 // (Importregel `operator-account-admin-only-from-commands`).
-
-export const OPERATOR_COOKIE_NAME = '__Host-flovu_operator';
 
 // Reines Sitzungs-Cookie ohne `Domain`, `Max-Age` und `Expires`: Es endet mit dem Browser, und nach jedem Einspielen
 // sind die Sitzungen ohnehin weg. Dieselben Eigenschaften beim Loeschen.
@@ -59,7 +60,17 @@ export interface OperatorRoutesOptions {
   readonly report: ErrorReportPoint;
   // Ersetzbar fuer Tests, die eine laufende Pruefung anhalten; sonst die echte scrypt-Pruefung.
   readonly verifyPassword?: (password: string, stored: string) => Promise<boolean>;
+  // Ersetzt die Bereiche aus `OPERATOR_AREAS`; nur fuer Tests, die einen Probe-Bereich einhaengen.
+  readonly areas?: readonly OperatorArea[];
 }
+
+// Ein Bereich des Betreiber-Teils (Kunden, Abrechnung, ...): ein Fastify-Plugin mit seinen Wegen, in eigener Datei.
+// Er prueft die Sitzung nicht selbst; das Konto der Anfrage liefert `operatorSessionOf`.
+export type OperatorArea = FastifyPluginAsync;
+
+// Hier haengt sich jeder Bereich ein. Seine Wege liegen im geschuetzten Teil unten und bekommen damit Rechnername,
+// Herkunft und Sitzung in dieser Reihenfolge geprueft, ohne eigenes Zutun.
+const OPERATOR_AREAS: readonly OperatorArea[] = [];
 
 export interface OriginSetting {
   readonly host: string;
@@ -123,26 +134,6 @@ function strictOriginCheck(origin: string, now: () => Date) {
     }
     return undefined;
   };
-}
-
-function tokenOf(request: FastifyRequest): string | undefined {
-  const token = request.cookies[OPERATOR_COOKIE_NAME];
-  return token === undefined || token === '' ? undefined : token;
-}
-
-// Sitzung aus dem Arbeitsspeicher, dann die Kontozeile: abgeschaltet, gesperrt oder Zugang neu gesetzt beendet sie.
-// Eine so beendete Sitzung faellt sofort aus dem Speicher, damit sie nichts mehr belegt und nichts sie wiederbelebt.
-async function liveSession(
-  sessions: OperatorSessions,
-  token: string | undefined,
-  now: Date,
-): Promise<OperatorSession | null> {
-  if (token === undefined) return null;
-  const session = sessions.resolve(token, now);
-  if (session === null) return null;
-  if (await checkOperatorSession(session.accountId, session.credentialsMark)) return session;
-  sessions.end(token);
-  return null;
 }
 
 export const operatorRoutes: FastifyPluginAsync<OperatorRoutesOptions> = async (app, opts) => {
@@ -247,28 +238,38 @@ export const operatorRoutes: FastifyPluginAsync<OperatorRoutesOptions> = async (
     }
     // Bringt der Browser schon eine Sitzung mit, endet sie, bevor die neue beginnt: Ein Cookie, das vor der Anmeldung
     // im Browser lag, taugt danach nicht mehr.
-    const previous = tokenOf(request);
+    const previous = operatorSessionToken(request);
     if (previous !== undefined) sessions.end(previous);
     const token = sessions.start(result, opts.now());
     reply.setCookie(OPERATOR_COOKIE_NAME, token, COOKIE_OPTIONS);
     return reply.code(204).send();
   });
 
-  app.get('/session', async (request, reply) => {
-    const session = await liveSession(sessions, tokenOf(request), opts.now());
-    if (session === null) return reply.code(401).send({ error: 'unauthorized' });
-    const state: OperatorSessionState = { signed_in: true };
-    return reply.code(200).send(state);
-  });
-
   // Abmelden nur ueber POST: Ein GET liesse sich von jeder Seite ausloesen.
   app.post('/session/end', async (request, reply) => {
-    const token = tokenOf(request);
+    const token = operatorSessionToken(request);
     const session = token === undefined ? null : sessions.resolve(token, opts.now());
     if (token !== undefined) sessions.end(token);
     reply.clearCookie(OPERATOR_COOKIE_NAME, COOKIE_OPTIONS);
     if (session === null) return reply.code(401).send({ error: 'unauthorized' });
     await signOutOperator(session.accountId);
     return reply.code(204).send();
+  });
+
+  // Geschuetzter Teil: Jeder Weg hier und in jedem eingehaengten Bereich verlangt eine Sitzung. Die beiden Pruefungen
+  // oben (`onRequest`) erbt er und laufen vorher; die Sitzung prueft ein eigener `onRequest` danach, also noch bevor
+  // ein Body gelesen und gegen ein Schema geprueft wird: Ohne Sitzung gibt es 401, nie eine Schema-Meldung mit
+  // Feldnamen. Das Cookie liest `@fastify/cookie` schon in seinem `onRequest` am Wurzel-Server. Nur Anmelden und
+  // Abmelden liegen ausserhalb.
+  const areas = opts.areas ?? OPERATOR_AREAS;
+  app.register(async (guarded) => {
+    guarded.addHook('onRequest', requireOperatorSession({ sessions, now: opts.now }));
+
+    guarded.get('/session', async (_request, reply) => {
+      const state: OperatorSessionState = { signed_in: true };
+      return reply.code(200).send(state);
+    });
+
+    for (const area of areas) await guarded.register(area);
   });
 };

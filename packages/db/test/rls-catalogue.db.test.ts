@@ -1,7 +1,9 @@
+import { OPERATOR_TABLE_GRANTS } from '@fluvo/db/maintenance';
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { connectMigrator, closeQuietly } from './helpers/db-clients.js';
 import { hasTablePrivilege } from './helpers/grants.js';
+import { PER_TENANT_TABLE_RULES, perTenantPolicyProblems } from './helpers/per-tenant-policies.js';
 
 // Katalog-weiter Waechter (Regel 6/7): JEDE vom Migrator besessene Tabelle im Schema `public` mit
 // Spalte `tenant_id` MUSS RLS ENABLE **und** FORCE tragen, mindestens eine Policy haben und der
@@ -25,6 +27,16 @@ import { hasTablePrivilege } from './helpers/grants.js';
 //    Regel 6 zugestimmt). Sie gehören keinem Restaurant; RLS ist ENABLE+FORCE mit Policies nur für die
 //    Rolle `fluvo_operator`, `fluvo_app` hat keinerlei Recht. Separat geprüft in
 //    operator-isolation.db.test.ts.
+//
+// Tabellen je Restaurant, die der Betreiber-Bereich ueber alle Restaurants liest (ADR 0069, Nachtrag 2026-12-10), tragen
+// `tenant_id`, aber ihre Lese-Policy gilt nur `fluvo_operator` und ist bewusst nicht an ein Restaurant gebunden. Fuer
+// sie gilt statt der Zaehlung unten der Waechter `perTenantPolicyProblems` (genaue Ausdruecke und Rollen).
+const OPERATOR_PER_TENANT = new Set<string>(
+  Object.entries(OPERATOR_TABLE_GRANTS)
+    .filter(([, grant]) => grant.kind === 'per_tenant')
+    .map(([name]) => name.replace(/^public\./, '')),
+);
+
 const EXCEPTIONS = new Set<string>([
   'tenants',
   'streets',
@@ -122,15 +134,25 @@ describe('RLS catalogue — every tenant table is sealed (fluvo_app)', () => {
       expect(row.relrowsecurity, `${row.relname}: relrowsecurity`).toBe(true);
       expect(row.relforcerowsecurity, `${row.relname}: relforcerowsecurity`).toBe(true);
       expect(row.policies, `${row.relname}: policy count`).toBeGreaterThanOrEqual(1);
-      expect(
-        row.tenant_scoped_policies,
-        `${row.relname}: policy references tenant_id`,
-      ).toBeGreaterThanOrEqual(1);
+      if (!OPERATOR_PER_TENANT.has(row.relname)) {
+        expect(
+          row.tenant_scoped_policies,
+          `${row.relname}: policy references tenant_id`,
+        ).toBeGreaterThanOrEqual(1);
+      }
       expect(
         await hasTablePrivilege(migrator, row.relname, 'DELETE'),
         `${row.relname}: fluvo_app DELETE`,
       ).toBe(DELETABLE_PERSONAL_DATA.has(row.relname));
     }
+  });
+
+  it('every per-tenant operator table binds its policies to the restaurant and lets only the owner write', async () => {
+    const tables = rows
+      .filter((r) => r.has_tenant_id && OPERATOR_PER_TENANT.has(r.relname))
+      .map((r) => r.relname);
+    expect(tables).toEqual([...OPERATOR_PER_TENANT].sort());
+    expect(await perTenantPolicyProblems(migrator, tables, PER_TENANT_TABLE_RULES)).toEqual([]);
   });
 
   // Ein Eintrag ohne Tabelle waere eine Erlaubnis, die niemand prueft.
