@@ -124,6 +124,7 @@ const ORDER = OrderDetailSchema.parse({
   is_preorder: false,
   is_test: true,
   confirmed_minutes: null,
+  quoted_minutes: null,
   current_revision: 2,
   business_date: '2026-10-22',
   received_at: '2026-10-22T10:00:00.000Z',

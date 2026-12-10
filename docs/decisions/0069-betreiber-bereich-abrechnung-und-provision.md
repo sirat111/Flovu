@@ -42,6 +42,11 @@ Ohne diese Felder ab dem ersten echten Anruf lässt sich später nichts nachrech
 
 **Warenwert bei Anlage festhalten.** Die Provision rechnet auf den Warenwert **im Moment der Anlage durch die KI**, als fester Wert in der Posten-Zeile (ohne Liefergebühr), nicht auf `orders.subtotal_cents`, das sich später ändern kann. **Testbestellungen** (`is_test`) zählen weder für Provision noch für Kennzahlen (FA-22).
 
+*Nachtrag 2026-12-10 (AP-210 V4.4, [ADR 0070](0070-angebot-mit-nummer.md)):* Für Voice ist die Messvorgabe so gebaut:
+
+- **Je Anruf** steht eine Zeile in `voice_calls`: Restaurant, Anbieter, Anbieter-Kennung, Beginn, Ende, Dauer und `outcome`. Legt der Anruf eine Bestellung an, gilt `outcome = 'ordered'`, und `voice_calls.order_id` nennt die Bestellung, in derselben Transaktion. Die Spalte wird einmal gesetzt und nie geändert (Migrationen 0057, 0058). Endet der Anruf ohne Bestellung, setzt das Ende `no_order`. `escalated` ist vorgesehen; heute setzt es kein Code (Übergabe kommt mit V5). Kosten des Anbieters und „technisch abgebrochen“ fehlen noch.
+- **Testmarke:** Sie hängt am Restaurant (`tenants.is_test`), nicht am Agenten. Die Laufzeitrolle darf sie nicht ändern. Beim Anlegen übernimmt der Kern sie in `orders.is_test`; die Bestellung trägt sie danach fest. Anrufe ohne Bestellung haben keine eigene Marke. Sie zählen über die Marke ihres Restaurants zum Zeitpunkt der Auswertung.
+
 ## B · Was im Briefing nicht mehr stimmte (von Sirat am 2026-12-01 angenommen, Briefing nachgezogen)
 
 | Stelle | Heute | Vorschlag |

@@ -13,6 +13,8 @@ const COLUMNS = [
   'duration_seconds',
   'ended_at',
   'id',
+  // Die angelegte Bestellung (Messvorgabe ADR 0069), keine Personendaten.
+  'order_id',
   'outcome',
   'provider',
   'provider_call_id',

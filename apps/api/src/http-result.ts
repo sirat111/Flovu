@@ -61,6 +61,10 @@ export function statusForRejection(code: string): number {
     case 'device_unknown':
     case 'session_unknown':
       return 401;
+    // Die neue Summe (ADR 0070 Punkt 1) muss mit hinaus; nur 409 traegt das typisierte Ergebnis. Bewusst nicht ueber
+    // den Rueckfall, damit eine Aenderung dort diesen Code nicht mitnimmt.
+    case 'total_changed':
+      return 409;
     default:
       return 409;
   }

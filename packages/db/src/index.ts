@@ -11,6 +11,7 @@ export {
   appendOrderEvent,
   type AppendOrderEventResult,
   canonicalOrderId,
+  isLockConflict,
   isLockTimeout,
   pgError,
 } from './append-order-event.js';

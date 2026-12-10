@@ -4,7 +4,7 @@ import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Client } from 'pg';
 import { z } from 'zod';
-import { isLockTimeout } from '../append-order-event.js';
+import { isLockConflict } from '../append-order-event.js';
 import { safeErrorParts } from '../pool.js';
 import type { MigrationConnectionConfig } from './connection.js';
 
@@ -335,8 +335,9 @@ export async function migrateDatabase(
         migrationsSchema: schema,
       });
     } catch (error) {
-      // Die Transaktion ist zurueckgerollt: Kein Schritt ist angewandt, ein neuer Versuch ist gefahrlos.
-      if (isLockTimeout(error)) return { ok: false, error: 'lock_timeout' };
+      // Die Transaktion ist zurueckgerollt: Kein Schritt ist angewandt, ein neuer Versuch ist gefahrlos. Eine
+      // Verklemmung mit einer anderen Sitzung (40P01) gilt wie die abgelaufene Sperrfrist: eine Tabelle war belegt.
+      if (isLockConflict(error)) return { ok: false, error: 'lock_timeout' };
       throw error;
     }
     const after = await ledgerRows(db, schema);

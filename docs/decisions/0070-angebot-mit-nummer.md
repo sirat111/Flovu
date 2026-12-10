@@ -30,7 +30,7 @@ Die Telefon-KI liest dem Gast eine Zusammenfassung mit Summe vor und legt erst n
    - Je Anruf höchstens eine Bestellung: Hat der Anruf schon eine aus einem anderen Angebot, gilt `already_ordered`. Das ist eine Regel des Moduls `voice`, nicht des Kerns.
 4. **Fristen.** Anlegen 6 s am Server (Retell 8 s, eine Wiederholung). Prüf-Funktionen: Grenzwert bei Retell 4 s statt 5 s, am Server weiter 2 s (Studio K12, K17). Nach Fristablauf beim Anlegen antwortet der Server mit 503 statt mit der Übergabe; die Wiederholung findet die Bestellung über den Schlüssel. Der Endsatz der KI behauptet nie „nicht angelegt“.
 5. **Q85 · volle Adresse.** Die KI verlangt immer die volle Adresse; nennt der Gast nur einen bekannten Ort, übergibt sie an einen Menschen. Die Akteur-Regel in `createOrder` (ADR 0040, Nachtrag 2026-11-04) bleibt unverändert.
-6. **Testmarke je Agent.** Ein Test-Restaurant mit eigenem Agenten; alles dort zählt als Test, nicht für die Provision. Gehört zu [ADR 0069](0069-betreiber-bereich-abrechnung-und-provision.md); der Nachtrag dort folgt mit V4.4.
+6. **Testmarke je Agent.** Ein Test-Restaurant mit eigenem Agenten; alles dort zählt als Test, nicht für die Provision. Gehört zu [ADR 0069](0069-betreiber-bereich-abrechnung-und-provision.md); der Nachtrag dort folgt mit V4.4. *(Berichtigt im Nachtrag 2026-12-10: Die Marke hängt am Restaurant.)*
 7. **Abgrenzung.** Der Rückruf-Zettel (K13, K26) kommt mit V5 in ein eigenes ADR oder einen Nachtrag, die Großbestellung (K15) mit V4.6.
 
 ## Löschweg des Angebots (entschieden: Weg a)
@@ -60,7 +60,29 @@ Monolith: eine Tabelle und ein Takt im bestehenden Prozess. Modulgrenze: Angebot
 - ADR 0040 Punkt 8 ist abgelöst (Nachtrag dort), die Reihenfolge aus Punkt 5 um die Summenprüfung ergänzt.
 - Nachzuziehen durch `doc-updater` nach Sirats Zustimmung: Briefing §5.4 (Anlegen aus dem Angebot), Q85 in `open-questions.md`, Studio K10 (Löschweg: Weg a statt „im Löschweg nach ADR 0066“), ADR 0066 Abschnitt 8 (kurzlebige Kopie). Nachträge zu ADR 0060, 0068 und 0069 kommen mit V4.4 und V4.5.
 - Die Pflicht bei Weg a ist für ADR 0066 (Abschnitt 8, Nachtrag 2026-12-08) und das Datenwörterbuch (`order_quotes`) erledigt. Ein Verarbeitungsverzeichnis gibt es im Repo noch nicht; der Eintrag bleibt offen bis zum Verzeichnis, das nach Briefing §6 vor dem Piloten stehen muss.
-- Die `quote_id` ist kein Inhaber-Token im Sinne von `security.md`: Sie ist an Restaurant und Gespräch gebunden und zufällig (UUID). Eine Wiederholung mit einer schon angelegten Nummer liefert die Bestellung auch an ein anderes Gespräch desselben Restaurants; das ist gewollt (Punkt 3).
+- Die `quote_id` ist kein Inhaber-Token im Sinne von `security.md`: Sie ist an Restaurant und Gespräch gebunden und zufällig (UUID). Eine Wiederholung mit einer schon angelegten Nummer liefert die Bestellung auch an ein anderes Gespräch desselben Restaurants; das ist gewollt (Punkt 3). *(Berichtigt im Nachtrag 2026-12-10: Ein anderer Anruf bekommt `quote_unknown`.)*
+
+## Nachtrag 2026-12-10 (V4.4, `create_order`)
+
+**Ergebnisse von `create_order`.** Die KI schickt nur `quote_id` (striktes Schema).
+
+- `ordered`: Aus dem Angebot entsteht genau eine Bestellung, Kanal `voice`, unquittiert, in der Annahme mit „· KI“. Der Abschlusssatz nennt keine Bestellnummer, nur „aufgenommen“ und die vorgelesenen Minuten.
+- `total_changed` mit `next_step` `requote`: Der Preis hat sich geändert. Der Server legt aus demselben Entwurf sofort ein neues Angebot an (neue Nummer, Summe, Zusammenfassung); eine Bestellung entsteht nicht. Die KI liest vor und holt ein neues Ja.
+- Eine Wiederholung mit derselben Nummer im selben Anruf liefert dieselbe Bestellung, auch nach einer Preisänderung. Nach dem Gesprächsende gibt es nur noch diese Wiederholung.
+- `already_ordered`: Der Anruf hat schon eine Bestellung aus einem anderen Angebot. `quote_unknown`, `quote_superseded`, `quote_expired`, `day_closed` wie in Punkt 3. Erwartbare Ablehnungen des Kerns (etwa ein Gericht nicht mehr verfügbar) ergeben `order_rejected` mit dem Code des Kerns. Alle diese Fälle übergeben an einen Menschen; angelegt ist nichts.
+- Der Anruf hält seine Bestellung in `voice_calls.order_id` mit `outcome = 'ordered'`, in derselben Transaktion. Die Spalte wird einmal gesetzt und danach nie geändert (Trigger, Migration 0058). Endet ein Anruf ohne Bestellung, setzt das Ende `no_order`; `ordered` bleibt.
+
+**Siegel.** Eine Antwort, die etwas festschreibt (Bestellung oder neues Angebot), wird erst festgeschrieben, wenn sie ihr Schema bestanden hat. Der Handler reicht die Prüfung als `checkAnswer` in die Transaktion; lehnt sie ab, rollt die Transaktion zurück. Bei `quote_order` macht der Server die älteren Angebote des Gesprächs in derselben Transaktion ungültig. Das neue Angebot liegt in einem Savepoint; eine Ablehnung oder ein Wurf rollt nur diesen zurück. So bleibt kein Angebot liegen, das die KI nie vorlesen konnte, und kein älteres wird wieder gültig.
+
+**Fristen und 503.** `create_order` hat am Server 6 s ab Eingang. Ist der Ausgang unklar, antwortet der Server 503 ohne Satz, nie mit „nicht angelegt“. Unklar heißt: Die Frist ist um, der Anruf ist gesperrt, das Anlegen scheiterte unerwartet, der Agent ist unbekannt oder nicht nachschlagbar, oder die Drossel greift. Die Wiederholung findet die Bestellung über `quote:<id>` oder legt sie an. Prüf-Funktionen und `quote_order` bleiben bei 2 s und antworten immer mit 200. Sperrfristen: beim Anlegen 800 ms je Wartestelle (höchstens sechs, zusammen unter 6 s), beim Gesprächsende 2 s. Eine aufgelöste Verklemmung (40P01) gilt wie die abgelaufene Sperrfrist (55P03) als belegt und gefahrlos wiederholbar.
+
+**Bedingung für V4.5.** Vorlage v2 gibt `create_order` bei Retell 8 s und eine Wiederholung. Heute stehen alle Werkzeuge auf 4 s und 0 Wiederholungen (`voice-retell-setup.ts`, `check.ts`). Sonst kann eine Bestellung doppelt entstehen. Dass Retell nach einem 503 wiederholt, muss vor dem Livegang belegt sein.
+
+**Punkt 3 im Code.** „Sonst `createOrder`“ heißt: derselbe Schreibweg wie `createOrder` (Schema, Rechnung, Urteil, Summenprüfung, Ereignis). Aufgerufen wird er über die paketinterne Variante `createOrderUnderQuoteKey`, die zusätzlich nur die vorgelesene Zeit des Angebots schreibt (`order_quotes.promised_minutes` → `orders.quoted_minutes`). `createOrder` selbst und die Route der Annahme von Hand lehnen jeden Schlüssel mit dem Präfix `quote:` in jeder Schreibweise als ungültig ab. Die Variante wird nicht über `@fluvo/core` exportiert. Regel 3 bleibt gewahrt: Der Kern verzweigt nach der Herkunft des Schlüssels, nie nach dem Kanal.
+
+**Berichtigung zu Punkt 6.** Die Testmarke hängt am Restaurant (`tenants.is_test`), nicht am Agenten. Die Laufzeitrolle darf sie nicht ändern. Beim Anlegen übernimmt der Kern sie in `orders.is_test`. Der Weg bleibt ein Test-Restaurant mit eigenem Agenten; Messvorgabe im Nachtrag zu ADR 0069.
+
+**Berichtigung zu „Folgen“, letzter Punkt.** Eine Wiederholung liefert die Bestellung nur dem Anruf, der sie angelegt hat. Ein anderer Anruf desselben Restaurants bekommt zur selben Nummer `quote_unknown`. Diese Regel hält das Modul `voice` über `voice_calls.order_id`, unter der Sperre der Anruf-Zeile.
 
 ## Wann neu bewerten
 

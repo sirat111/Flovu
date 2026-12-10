@@ -25,7 +25,7 @@ import {
   MAX_CONTACT_PHONE_LENGTH,
 } from '../create-order.js';
 import { IdempotencyKeySchema } from '../idempotency-key.js';
-import { ORDER_QUOTE_KEY_PREFIX } from '../saved-quote.js';
+import { isOrderQuoteKey } from '../saved-quote.js';
 import {
   changesDetails,
   changesLegal,
@@ -274,7 +274,7 @@ export const CreateOrderBodySchema = z
     refineOneTime(body, ctx);
     // Der Schluessel einer Anlage aus einem Angebot (ADR 0070): Ueber ihn findet eine Wiederholung ihre Bestellung, die
     // Annahme von Hand darf ihn nicht belegen.
-    if (body.idempotency_key.startsWith(ORDER_QUOTE_KEY_PREFIX)) {
+    if (isOrderQuoteKey(body.idempotency_key)) {
       ctx.addIssue({
         code: 'custom',
         path: ['idempotency_key'],

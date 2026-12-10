@@ -101,6 +101,7 @@ function order(positions: readonly OrderDetailPosition[]): OrderDetail {
     is_preorder: false,
     is_test: true,
     confirmed_minutes: null,
+    quoted_minutes: null,
     delivery_address_pending: false,
     current_revision: 3,
     business_date: '2026-10-06',

@@ -1,10 +1,12 @@
 import type { ModuleContext } from '@fluvo/core';
 import {
   followOrderType,
+  queueAcknowledgedPrintJobs,
   queueChangedBonJobs,
   queueInitialPrintJobs,
   queueReprintJob,
   withdrawQueuedPrintJobs,
+  type FirstBonSkip,
   type PrintSkip,
 } from './handlers.js';
 
@@ -13,15 +15,18 @@ import {
 
 export const PRINTING_MODULE_KEY = 'printing';
 
-// Druckaufträge entstehen beim Anlegen einer quittierten Bestellung (ADR 0056 Punkt 6), beim ausdrücklichen Nachdruck
-// eines Exemplars (FA-06 4d) und beim ausdrücklichen Wunsch nach dem geänderten Bon (FA-06 4e); ein Artwechsel vor
-// dem ersten Druck tauscht die Exemplare (ADR 0008), ein Storno zieht die wartenden zurück (ADR 0009).
-// `onChangedBonSkipped` und `onReprintSkipped` erfahren je Ereignis einmal, dass ein geänderter Bon oder ein Nachdruck
-// mangels aktivem Drucker entfiel; der Server meldet es. `now` ist die Uhr des Servers: Sie sagt,
+// Druckaufträge entstehen beim Anlegen einer quittierten Bestellung (ADR 0056 Punkt 6), beim Quittieren einer nicht
+// quittiert angelegten (ADR 0010), beim ausdrücklichen Nachdruck eines Exemplars (FA-06 4d) und beim ausdrücklichen
+// Wunsch nach dem geänderten Bon (FA-06 4e); ein Artwechsel vor dem ersten Druck tauscht die Exemplare (ADR 0008), ein
+// Storno zieht die wartenden zurück (ADR 0009).
+// `onChangedBonSkipped`, `onReprintSkipped` und `onFirstBonSkipped` erfahren je Ereignis einmal, dass ein geänderter
+// Bon, ein Nachdruck oder der erste Bon einer quittierten Bestellung mangels aktivem Drucker entfiel; der Server meldet
+// es. `now` ist die Uhr des Servers: Sie sagt,
 // ob ein abgeholter Bon noch frisch ist.
 export interface PrintingModuleOptions {
   readonly onChangedBonSkipped?: (skip: PrintSkip) => void;
   readonly onReprintSkipped?: (skip: PrintSkip) => void;
+  readonly onFirstBonSkipped?: (skip: FirstBonSkip) => void;
   readonly now?: () => Date;
 }
 
@@ -29,8 +34,15 @@ export function registerPrintingModule(
   ctx: ModuleContext,
   options: PrintingModuleOptions = {},
 ): void {
-  const { onChangedBonSkipped, onReprintSkipped, now } = options;
+  const { onChangedBonSkipped, onReprintSkipped, onFirstBonSkipped, now } = options;
   ctx.events.on('order.created', queueInitialPrintJobs);
+  ctx.events.on('order.acknowledged', (tx, event) =>
+    queueAcknowledgedPrintJobs(
+      tx,
+      event,
+      onFirstBonSkipped === undefined ? {} : { onSkipped: onFirstBonSkipped },
+    ),
+  );
   ctx.events.on('order.reprinted', (tx, event) =>
     queueReprintJob(tx, event, {
       ...(onReprintSkipped === undefined ? {} : { onSkipped: onReprintSkipped }),
@@ -97,7 +109,7 @@ export {
   type PrinterHealthInput,
 } from './printer-health.js';
 // Fuer eine Route, die vorab sagen will, dass ein Nachdruck ohne Drucker nichts druckt.
-export { hasActivePrinter, type PrintSkip } from './handlers.js';
+export { hasActivePrinter, type FirstBonSkip, type PrintSkip } from './handlers.js';
 // Für die Storno-Route: was mit dem Bon ist.
 export { readCancelPrintOutcome } from './cancel-print-outcome.js';
 // Für die Route des geänderten Bons: was sie vor dem Kern-Befehl sagen muss.

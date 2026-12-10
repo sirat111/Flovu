@@ -52,6 +52,11 @@ export const VOICE_FUNCTIONS_BODY_LIMIT_BYTES = 1024 * 1024;
 // selbst aufgibt und die KI ohne Antwort dasteht.
 export const DEFAULT_VOICE_FUNCTION_DEADLINE_MS = 2_000;
 
+// Die Frist von `create_order`, ebenfalls ab Eingang (ADR 0070 Punkt 4): Das Anlegen wartet an mehr Stellen als eine
+// Pruefung. Danach antwortet der Server 503, nie „an einen Menschen uebergeben“: Retell wiederholt, und die
+// Wiederholung findet eine inzwischen angelegte Bestellung ueber die Nummer des Angebots.
+export const DEFAULT_VOICE_CREATE_ORDER_DEADLINE_MS = 6_000;
+
 // Je Anruf und Restaurant: Ein Gespraech ruft selten mehr als ein paar Funktionen je Minute auf; ein Agent in einer
 // Schleife soll weder sein Restaurant noch die anderen ausbremsen. Ueber alle Restaurants hoechstens 30 000 je Minute.
 export const DEFAULT_VOICE_TENANT_THROTTLE: KeyedThrottleConfig = {
@@ -87,6 +92,8 @@ export interface VoiceOptions {
   readonly resolveAgent?: ResolveVoiceAgent;
   // Harte Frist je Funktionsaufruf; ohne Angabe `DEFAULT_VOICE_FUNCTION_DEADLINE_MS`.
   readonly functionDeadlineMs?: number;
+  // Harte Frist von `create_order`; ohne Angabe `DEFAULT_VOICE_CREATE_ORDER_DEADLINE_MS`.
+  readonly createOrderDeadlineMs?: number;
   // Wartet die Frist ab und hoert auf, sobald `signal` abbricht; ohne Angabe `sleepUntilAborted`.
   readonly sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
   // Monotone Uhr in Millisekunden fuer die Dauer eines Aufrufs; ohne Angabe `performance.now`.
@@ -130,6 +137,7 @@ export const voiceRetellRoutes: FastifyPluginAsync<VoiceRetellRoutesOptions> = a
     byCall: createKeyedThrottle(opts.tenantThrottle),
     elapsedMs: voice.elapsedMs ?? (() => performance.now()),
     deadlineMs: voice.functionDeadlineMs ?? DEFAULT_VOICE_FUNCTION_DEADLINE_MS,
+    createOrderDeadlineMs: voice.createOrderDeadlineMs ?? DEFAULT_VOICE_CREATE_ORDER_DEADLINE_MS,
     unreadableHandOver: handOverAnswer({ name: '', args: undefined }).answer,
   };
   const sleep = voice.sleep ?? sleepUntilAborted;
@@ -140,10 +148,21 @@ export const voiceRetellRoutes: FastifyPluginAsync<VoiceRetellRoutesOptions> = a
     deps.now,
     'throttle.voice_ip_cap',
   );
-  // Die Frist eines Funktionsaufrufs zaehlt ab Eingang; jede Antwort stoppt ihren Timer.
+  // Die Frist eines Funktionsaufrufs zaehlt ab Eingang; jede Antwort stoppt ihren Timer. Bis der Name der Funktion
+  // gelesen ist, gilt die Frist der Pruefungen; `create_order` ersetzt sie dann durch seine eigene, ebenfalls ab Eingang.
   const deadlines = new WeakMap<FastifyRequest, Deadline>();
+  const arrivals = new WeakMap<FastifyRequest, number>();
   const startFunctionDeadline: onRequestAsyncHookHandler = async (request) => {
+    arrivals.set(request, work.elapsedMs());
     deadlines.set(request, startDeadline(sleep, work.deadlineMs));
+  };
+  const arrivalOf = (request: FastifyRequest): number => arrivals.get(request) ?? work.elapsedMs();
+  const restartDeadline = (request: FastifyRequest, ms: number): Deadline => {
+    deadlines.get(request)?.stop.abort();
+    const spent = work.elapsedMs() - arrivalOf(request);
+    const next = startDeadline(sleep, Math.max(0, ms - spent));
+    deadlines.set(request, next);
+    return next;
   };
   app.addHook('onResponse', async (request) => {
     deadlines.get(request)?.stop.abort();
@@ -194,9 +213,13 @@ export const voiceRetellRoutes: FastifyPluginAsync<VoiceRetellRoutesOptions> = a
       // `startFunctionDeadline` laeuft als onRequest vor jedem Handler; fehlt die Frist, ist das ein Programmierfehler.
       if (deadline === undefined) throw new Error('voice: function call without deadline');
       try {
-        return await receiveFunctionCall(inputs, work, deadline, request, reply);
+        return await receiveFunctionCall(inputs, work, request, reply, {
+          deadline,
+          arrivedMs: arrivalOf(request),
+          restart: (ms) => restartDeadline(request, ms),
+        });
       } finally {
-        deadline.stop.abort();
+        deadlines.get(request)?.stop.abort();
       }
     },
   );

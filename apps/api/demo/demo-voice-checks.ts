@@ -1,5 +1,6 @@
 import {
-  handleCheckCall,
+  checkAnswerBySchema,
+  handleFunctionCall,
   tenantCheckPort,
   type CheckCall,
   type CheckCallContext,
@@ -126,11 +127,16 @@ async function ask(
 ): Promise<Asked> {
   const reports: OrderCheckReport[] = [];
   const ctx: CheckCallContext = { callId: CALL_ID, now: NOW, callerPhone };
-  const answer = await handleCheckCall(call, ctx, {
+  const answer = await handleFunctionCall(call, ctx, {
     checks: tenantCheckPort(tenantId),
     report: (entry) => reports.push(entry),
     elapsedMs: () => performance.now(),
+    startedMs: performance.now(),
+    checkAnswer: checkAnswerBySchema,
+    expired: () => false,
   });
+  // Die Vorfuehrung ruft kein `create_order`; nur dort gibt es statt einer Antwort ein 503.
+  if ('unavailable' in answer) throw new Error('Vorführung: Antwort erwartet');
   const [report] = reports;
   if (report === undefined || reports.length !== 1) {
     throw new Error('Vorführung: genau eine Meldung je Aufruf erwartet');
