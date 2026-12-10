@@ -49,10 +49,10 @@ Nur der Server: Tabelle, Rechte, Lesen und Schreiben, zwei Wege, Protokoll. Übe
 
 1. `architect`: Nachtrag, Sirat stimmt zu. Kein Code davor.
 2. Rechte-Wächter erweitern (Positivliste für Betreiber-Schreiben, Gegenproben).
-3. Datenbank: Migration 0060, Lesen und Schreiben mit Stand-Zähler, Protokoll-Spalte.
+3. Datenbank: Migration 0062 (Nummer beim Bau gegen `main` prüfen), Lesen und Schreiben mit Stand-Zähler, Protokoll-Spalte.
 4. Server: zwei Wege im Bereich Rechnungsdaten, Vorführ-Abschnitt, Doku.
 
-Migration 0060 wird nach 0059 (AP-214) gemergt.
+Migration 0062 wird nach 0061 (AP-214) gemergt.
 
 ## Arbeitszyklus
 

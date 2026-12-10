@@ -5,18 +5,26 @@
 export {
   tenantCheckPort,
   QuoteRejectionMismatchError,
+  type CallUnavailable,
   type CheckCallContext,
+  type OrderCallUnavailable,
   type OrderCheckPort,
+  type OrderSeal,
+  type OrderSealing,
   type QuoteCallUnavailable,
+  type QuoteSeal,
   type TenantCheckPortOptions,
 } from './check-port.js';
 export {
+  checkAnswerBySchema,
   errorClassOf,
   handOverAnswer,
-  handleCheckCall,
+  handleFunctionCall,
   type CheckCall,
   type CheckCallDeps,
+  type OrderCallPending,
 } from './handle-check-call.js';
+export { speakCreateOrderCheck } from './speech/create-order.js';
 export { speakMenuItemCheck } from './speech/menu-item.js';
 export { speakOrderQuoteCheck } from './speech/order-quote.js';
 export { speakQuoteSummary, speakSavedQuoteCheck } from './speech/quote-summary.js';

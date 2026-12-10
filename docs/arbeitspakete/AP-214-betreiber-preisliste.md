@@ -45,12 +45,12 @@ Fassungen werden nur angefügt, nie überschrieben. Zu jedem Stichtag gilt genau
 
 ## Schritte
 
-1. Datenbank: Migration 0059 (zwei Tabellen), Anfügen, Liste, Stichtag-Wahl, Rechte-Tests.
+1. Datenbank: Migration 0061 (zwei Tabellen; Nummer beim Bau gegen `main` prüfen), Anfügen, Liste, Stichtag-Wahl, Rechte-Tests.
 2. Schema und Server: Zod, Umrechnung Euro-Text in Cent, drei Wege im Bereich Preisliste.
 3. Oberfläche: Seite „Preisliste“ in der Bereichsdatei aus AP-213.
 4. Vorführ-Abschnitt und Doku.
 
-Reihenfolge beim Mergen: Migration 0059 vor 0060 (AP-216). Wer später mergt, erzeugt seine Migration neu, sonst überspringt das Einspiel-Werkzeug sie still.
+Reihenfolge beim Mergen: Migration 0061 vor 0062 (AP-216). Wer später mergt, erzeugt seine Migration neu, sonst überspringt das Einspiel-Werkzeug sie still.
 
 ## Arbeitszyklus
 

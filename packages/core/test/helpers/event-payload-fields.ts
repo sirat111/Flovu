@@ -43,6 +43,8 @@ export const EVENT_PAYLOAD_FIELDS = {
     'confirmed_minutes',
     'requested_time',
     'combo_groups',
+    // Die vorgelesene Zeit einer Bestellung aus einem Angebot, nur die Zahl (ADR 0070).
+    'quoted_minutes',
   ],
   'order.delivered': STATE_CHANGE,
   'order.handed_over': [

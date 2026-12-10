@@ -1,4 +1,9 @@
-import { MAX_SUMMARY_LENGTH, type QuoteOrderArgs, type SavedOrderQuoteCheck } from '@fluvo/schemas';
+import {
+  MAX_SUMMARY_LENGTH,
+  type QuoteOrderArgs,
+  type SavedOrderQuoteCheck,
+  type SavedQuoteDraft,
+} from '@fluvo/schemas';
 import { speakOrderQuoteCheck } from './order-quote.js';
 import { euro } from './format.js';
 
@@ -24,8 +29,12 @@ export function speakSavedQuoteCheck(result: SavedOrderQuoteCheck): string {
 // Die Zusammenfassung eines abgelegten Angebots, die die KI vor dem Ja vorliest: erst die Posten mit Groesse und Wahl,
 // dann der Name und bei Lieferung die Lieferadresse mit Strasse und Hausnummer, dann die Summe des Servers, zuletzt die
 // zugesagte Zeit, wenn es eine gibt. Der Satz rechnet nichts nach. Sprengen lange Namen der Karte die Laenge, faellt
-// erst die Wahl, dann die Aufzaehlung der Posten weg.
-export function speakQuoteSummary(quote: SavedQuote, args: QuoteOrderArgs): string {
+// erst die Wahl, dann die Aufzaehlung der Posten weg. Name und Adresse kommen aus den Argumenten von `quote_order` oder,
+// bei einem neuen Angebot nach einer Preisaenderung, aus dem Entwurf des alten.
+export function speakQuoteSummary(
+  quote: SavedQuote,
+  args: QuoteOrderArgs | SavedQuoteDraft,
+): string {
   const rest = [...recipientOf(args), totalOf(quote), ...timeOf(quote)];
   const candidates = [
     quote.lines.map((line) => lineText(line, true)),
@@ -47,7 +56,7 @@ function lineText(line: SavedLine, withChoices: boolean): string {
   return `${line.quantity} ${line.item_name}${variant}${choices}`;
 }
 
-function recipientOf(args: QuoteOrderArgs): string[] {
+function recipientOf(args: QuoteOrderArgs | SavedQuoteDraft): string[] {
   const name = args.contact_name === undefined ? [] : [`auf den Namen ${args.contact_name}`];
   if (args.order_type !== 'delivery') return name;
   const address = args.delivery_address;

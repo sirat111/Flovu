@@ -17,6 +17,8 @@ const COLUMNS = [
   'draft',
   'expires_at',
   'id',
+  // Die vorgelesene Zeit in Minuten; `null`, wenn das Angebot keine Zeit zusagt.
+  'promised_minutes',
   'superseded_at',
   'tenant_id',
   'total_cents',
@@ -102,12 +104,13 @@ describe('order_quotes structure and tenant isolation (fluvo_app)', () => {
     expect(res.rows.map((row) => row.column_name)).toEqual(COLUMNS);
   });
 
-  it('keeps the draft as given and only superseded_at may be empty', async () => {
+  it('keeps the draft as given and only promised_minutes and superseded_at may be empty', async () => {
     const res = await migrator.query<{ column_name: string; is_nullable: string }>(
       `select column_name, is_nullable from information_schema.columns
-        where table_schema = 'public' and table_name = 'order_quotes' and is_nullable = 'YES'`,
+        where table_schema = 'public' and table_name = 'order_quotes' and is_nullable = 'YES'
+        order by column_name`,
     );
-    expect(res.rows.map((row) => row.column_name)).toEqual(['superseded_at']);
+    expect(res.rows.map((row) => row.column_name)).toEqual(['promised_minutes', 'superseded_at']);
 
     const draft = await runAsTenant(app, a.id, async () => {
       const rows = await app.query<{ draft: unknown }>(

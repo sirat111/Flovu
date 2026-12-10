@@ -14,6 +14,7 @@ import {
 import { holdsCopy, onActivePrinter, onPaper } from './paper-rule.js';
 import type { OrderCopy } from './print-queue.js';
 import {
+  logFirstBonSkipped,
   warnChangedBonSkipped,
   warnReprintSkipped,
   type ChangedBonSkipReason,
@@ -22,8 +23,9 @@ import {
 import { receiptCopies } from './receipt-layout.js';
 
 // Druckauftraege beim Anlegen (FA-06, ADR 0056 Punkt 6). Entschieden wird am Merkmal `acknowledged`, nie am Kanal
-// (Regel 3): Die Handanlage ist quittiert (ADR 0010), eine KI-Bestellung ohne Quittierung bekommt hier nichts. Der
-// Handler laeuft in der Tenant-Transaktion des Verteilers; jede Abfrage bindet zusaetzlich an `tenant_id` (Regel 6).
+// (Regel 3): Die Handanlage ist quittiert (ADR 0010), eine KI-Bestellung ohne Quittierung bekommt hier nichts, sondern
+// erst beim Quittieren (`queueAcknowledgedPrintJobs`). Der Handler laeuft in der Tenant-Transaktion des Verteilers;
+// jede Abfrage bindet zusaetzlich an `tenant_id` (Regel 6).
 // Zugestellt wird mindestens einmal, deshalb ist das Anlegen ueber den Idempotenz-Schluessel wiederholbar.
 
 const BON_TYPE: Extract<PrintBonType, 'initial'> = 'initial';
@@ -36,27 +38,72 @@ const UNIQUE_VIOLATION = '23505';
 // Hoechstens ein offener Auftrag je Bestellung und Exemplar (ADR 0056 Punkt 6); pg meldet den Indexnamen.
 const OPEN_COPY_UNIQUE = 'print_jobs_open_copy_uq';
 
-type OrderRow = { order_type: string; current_revision: number; acknowledged: boolean };
+type OrderRow = {
+  order_type: string;
+  current_revision: number;
+  acknowledged: boolean;
+  status: string;
+};
 
-export async function queueInitialPrintJobs(tx: Tx, event: DispatchedEvent): Promise<void> {
+export function queueInitialPrintJobs(tx: Tx, event: DispatchedEvent): Promise<void> {
+  return queueFirstPrints(tx, event, undefined);
+}
+
+// Bon nach dem Quittieren (ADR 0010, ADR 0056 Punkt 6): Eine nicht quittiert angelegte Bestellung — so legt die
+// Telefon-KI an — bekommt ihre Erstdrucke, sobald sie quittiert ist. Derselbe Weg und derselbe Schluessel wie beim
+// Anlegen: Hat schon `order.created` gedruckt (quittiert angelegt, oder vor dessen Zustellung quittiert), entsteht
+// nichts Neues, und eine erneute Zustellung legt nichts doppelt an. Fehlt ein aktiver Drucker, entfaellt der Bon nicht
+// still: eine Warnzeile und `onSkipped`, wie beim Nachdruck.
+export function queueAcknowledgedPrintJobs(
+  tx: Tx,
+  event: DispatchedEvent,
+  hooks: FirstBonHooks = {},
+): Promise<void> {
+  return queueFirstPrints(tx, event, hooks);
+}
+
+// Fuer beide Ausloeser gilt dieselbe Ende-Regel: Eine erst nach dem Anlegen quittierte Bestellung, die beim Zustellen
+// schon storniert oder beendet ist, druckt nicht mehr, der Bon ginge an eine Kueche, die nichts mehr zu tun hat
+// (ADR 0009); eine Info-Zeile nennt die Bestellung. Sonst entschiede die Reihenfolge der Zustellung, ob sie doch noch
+// einen Bon bekommt: Wird vor der Zustellung von `order.created` quittiert, findet schon dieser Handler sie quittiert.
+// Eine quittiert angelegte Bestellung (von Hand) druckt beim Anlegen wie bisher; ein Storno zieht ihren wartenden
+// Auftrag zurueck. `acknowledged`: die Hooks des Quittierens, beim Anlegen `undefined`.
+async function queueFirstPrints(
+  tx: Tx,
+  event: DispatchedEvent,
+  acknowledged: FirstBonHooks | undefined,
+): Promise<void> {
   if (event.order_id === null) return;
   const tenantId = event.tenant_id;
   const orderId = event.order_id;
+  const ids = { tenant_id: tenantId, order_id: orderId, event_id: event.id };
 
   // Der aktuelle Stand, nicht die Payload des Ereignisses: Bei verspaeteter Zustellung zaehlt die heutige Fassung.
   const orders = await tx.execute<OrderRow>(sql`
-    select order_type, current_revision, acknowledged
+    select order_type, current_revision, acknowledged, status
       from orders
      where tenant_id = ${tenantId} and id = ${orderId}
   `);
   const order = orders.rows[0];
   // Das Ereignis verweist per Fremdschluessel auf die Bestellung; fehlt sie, ist eine Invariante verletzt.
-  if (order === undefined) throw new Error('printing: order of order.created not found');
+  if (order === undefined) throw new Error(`printing: order of ${event.type} not found`);
   if (!order.acknowledged) return;
+  if (
+    isTerminalStatus(OrderStatusSchema.parse(order.status)) &&
+    (await acknowledgedAfterCreation(tx, tenantId, orderId))
+  ) {
+    logFirstBonSkipped('order_ended', ids);
+    return;
+  }
 
   const printer = await oldestActivePrinter(tx, tenantId);
   // Ohne Drucker gibt es nichts zu drucken; die Zustellung gilt trotzdem als erledigt.
-  if (printer === undefined) return;
+  if (printer === undefined) {
+    if (acknowledged === undefined) return;
+    logFirstBonSkipped('no_printer', ids);
+    acknowledged.onSkipped?.({ reason: 'no_printer', tenantId, orderId, eventId: event.id });
+    return;
+  }
 
   const orderType = OrderTypeSchema.parse(order.order_type);
   for (const copy of receiptCopies(orderType)) {
@@ -72,6 +119,21 @@ export async function queueInitialPrintJobs(tx: Tx, event: DispatchedEvent): Pro
       on conflict do nothing
     `);
   }
+}
+
+// Eine quittiert angelegte Bestellung hat kein `order.acknowledged`: Ein weiteres Quittieren schreibt nichts.
+async function acknowledgedAfterCreation(
+  tx: Tx,
+  tenantId: string,
+  orderId: string,
+): Promise<boolean> {
+  const res = await tx.execute<{ found: boolean }>(sql`
+    select exists (
+      select 1 from order_events
+       where tenant_id = ${tenantId} and order_id = ${orderId} and type = 'order.acknowledged'
+    ) as found
+  `);
+  return res.rows[0]?.found === true;
 }
 
 // Nachdruck eines Exemplars (FA-06 4d): Das Personal hat ihn ausdruecklich gewuenscht, der Kern hat den Wunsch als
@@ -354,6 +416,13 @@ export async function queueChangedBonJobs(
 export interface PrintHooks {
   readonly onSkipped?: (skip: PrintSkip) => void;
   readonly now?: () => Date;
+}
+
+// Ein erster Bon, der beim Quittieren mangels aktivem Drucker entfiel; ohne Exemplar, weil keines entstand.
+export type FirstBonSkip = Omit<PrintSkip, 'copyLabel'>;
+
+export interface FirstBonHooks {
+  readonly onSkipped?: (skip: FirstBonSkip) => void;
 }
 
 async function changedBonOutcome(

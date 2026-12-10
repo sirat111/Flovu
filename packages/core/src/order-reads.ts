@@ -317,6 +317,7 @@ type DetailHeadRow = {
   created_at: Date | string;
   confirmed_minutes: Numeric | null;
   requested_time: Date | string | null;
+  quoted_minutes: Numeric | null;
   subtotal_cents: Numeric;
   total_cents: Numeric;
   manual_total_cents: Numeric | null;
@@ -549,7 +550,7 @@ export async function readOrderDetail(tx: Tx, orderId: string): Promise<OrderDet
   const headRes = await tx.execute<DetailHeadRow>(sql`
     select o.id, o.order_number, o.order_type, o.status, o.channel, o.acknowledged, o.is_preorder,
            o.is_test, o.current_revision, o.business_date::text as business_date, o.created_at,
-           o.confirmed_minutes, o.requested_time,
+           o.confirmed_minutes, o.requested_time, o.quoted_minutes,
            o.subtotal_cents, o.total_cents, o.manual_total_cents, o.delivery_fee_cents,
            d.order_id as details_order_id, d.contact_name, d.contact_phone, d.note,
            d.delivery_street, d.delivery_house_number, d.delivery_postal_code,
@@ -603,6 +604,7 @@ export async function readOrderDetail(tx: Tx, orderId: string): Promise<OrderDet
     received_at: toIso(head.created_at),
     due_at: dueAtOf(head),
     confirmed_minutes: head.confirmed_minutes === null ? null : Number(head.confirmed_minutes),
+    quoted_minutes: head.quoted_minutes === null ? null : Number(head.quoted_minutes),
     subtotal_cents: toCents(head.subtotal_cents),
     total_cents: toCents(head.total_cents),
     manual_total: detailManualTotal(head),

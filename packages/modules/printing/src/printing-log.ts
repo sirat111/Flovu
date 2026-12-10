@@ -85,3 +85,32 @@ export function warnRevisionUnreadable(
   };
   process.stderr.write(`${JSON.stringify(entry)}\n`);
 }
+
+// Warum der erste Bon einer Bestellung entfiel:
+//  - no_printer: sie wurde quittiert, aber das Restaurant hat keinen aktiven Drucker (Warnung, dazu eine Meldung).
+//  - order_ended: sie war beim Zustellen schon storniert oder beendet (Ende-Regel, ADR 0009); nur eine Info-Zeile.
+export type FirstBonSkipReason = 'no_printer' | 'order_ended';
+
+export interface FirstBonSkippedLogEntry {
+  readonly level: 'warn' | 'info';
+  readonly event: 'print_first_bon_skipped';
+  readonly reason: FirstBonSkipReason;
+  readonly tenant_id: string;
+  readonly order_id: string;
+  readonly event_id: string;
+}
+
+export function logFirstBonSkipped(
+  reason: FirstBonSkipReason,
+  ids: Pick<FirstBonSkippedLogEntry, 'tenant_id' | 'order_id' | 'event_id'>,
+): void {
+  const entry: FirstBonSkippedLogEntry = {
+    level: reason === 'no_printer' ? 'warn' : 'info',
+    event: 'print_first_bon_skipped',
+    reason,
+    tenant_id: ids.tenant_id,
+    order_id: ids.order_id,
+    event_id: ids.event_id,
+  };
+  process.stderr.write(`${JSON.stringify(entry)}\n`);
+}

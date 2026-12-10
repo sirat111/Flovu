@@ -1109,6 +1109,7 @@ describe('App: Bestellung aus dem Protokoll', () => {
           received_at: '2026-10-06T09:02:00.000Z',
           due_at: null,
           confirmed_minutes: null,
+          quoted_minutes: null,
           subtotal_cents: 0,
           total_cents: 0,
           manual_total: null,

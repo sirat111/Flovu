@@ -11,9 +11,9 @@ import { operatorAccounts } from './operator-accounts.js';
 // `account_id` das handelnde oder betroffene Konto, leer genau bei einem unbekannten Namen, `via` Oberflaeche oder
 // Befehl auf dem Server.
 //
-// Mit der Abrechnung (ADR 0069, Nachtrag 2026-12-10, Migration 0058): `customer_tenant_id` nennt das Restaurant, dem
+// Mit der Abrechnung (ADR 0069, Nachtrag 2026-12-10, Migration 0060): `customer_tenant_id` nennt das Restaurant, dem
 // Vertrag oder Rechnungsdaten gehoeren, genau bei diesen Handlungen. Ohne Fremdschluessel: Das Protokoll bleibt, auch
-// wenn das Restaurant verschwindet. Die Liste der Handlungen nennt nun der CHECK aus Migration 0058.
+// wenn das Restaurant verschwindet. Die Liste der Handlungen nennt nun der CHECK aus Migration 0060.
 //
 // Eintraege nur ueber `appendOperatorAudit` (`@fluvo/db/operator`), nicht ueber `insert(operatorAuditLog)`: Der
 // Query-Builder schreibt jede Spalte in die Zielliste (`default` fuer die nicht gesetzten) und braucht dafuer

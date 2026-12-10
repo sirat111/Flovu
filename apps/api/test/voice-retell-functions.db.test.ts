@@ -345,6 +345,7 @@ describe('POST /api/voice/retell/functions — deadline, latency and throttle', 
       findKnownCustomer: () => never,
       saveQuote: () => never,
       supersedeQuotes: () => never,
+      createOrder: () => never,
     };
     const app = buildVoiceApp({}, { checkPortFor: () => hanging, sleep: deadline.sleep });
     try {
@@ -615,6 +616,9 @@ describe('POST /api/voice/retell/functions — the report path', () => {
         throw new TypeError('nicht gebraucht');
       },
       supersedeQuotes: async () => {
+        throw new TypeError('nicht gebraucht');
+      },
+      createOrder: async () => {
         throw new TypeError('nicht gebraucht');
       },
     };

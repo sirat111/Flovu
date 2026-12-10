@@ -1,5 +1,5 @@
 {
-  "id": "c598f440-b3aa-4ac7-9b78-faeadd3e9607",
+  "id": "6b82611d-eae1-45ad-9155-c7f0bb2d28d6",
   "prevId": "386ed393-9971-4cea-957b-df68cda0494b",
   "version": "7",
   "dialect": "postgresql",
@@ -4186,12 +4186,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
-        },
-        "customer_tenant_id": {
-          "name": "customer_tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -4244,11 +4238,7 @@
       "checkConstraints": {
         "operator_audit_log_action_ck": {
           "name": "operator_audit_log_action_ck",
-          "value": "action in ('operator.account_created', 'operator.password_reset', 'operator.totp_reset', 'operator.account_unlocked', 'operator.account_disabled', 'operator.signed_in', 'operator.signed_out', 'operator.locked', 'operator.sign_in_unknown_login', 'operator.sign_in_wrong_password', 'operator.sign_in_wrong_code', 'operator.sign_in_paused', 'operator.sign_in_locked', 'operator.sign_in_disabled', 'operator.sign_in_key_mismatch', 'operator.price_list_versioned', 'operator.contract_versioned', 'operator.billing_details_changed')"
-        },
-        "operator_audit_log_customer_ck": {
-          "name": "operator_audit_log_customer_ck",
-          "value": "(action in ('operator.contract_versioned', 'operator.billing_details_changed')) = (customer_tenant_id is not null)"
+          "value": "action in ('operator.account_created', 'operator.password_reset', 'operator.totp_reset', 'operator.account_unlocked', 'operator.account_disabled', 'operator.signed_in', 'operator.signed_out', 'operator.locked', 'operator.sign_in_unknown_login', 'operator.sign_in_wrong_password', 'operator.sign_in_wrong_code', 'operator.sign_in_paused', 'operator.sign_in_locked', 'operator.sign_in_disabled', 'operator.sign_in_key_mismatch')"
         },
         "operator_audit_log_account_ck": {
           "name": "operator_audit_log_account_ck",
@@ -5465,6 +5455,12 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "promised_minutes": {
+          "name": "promised_minutes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -5563,6 +5559,10 @@
         "order_quotes_total_ck": {
           "name": "order_quotes_total_ck",
           "value": "total_cents >= 0"
+        },
+        "order_quotes_promised_minutes_ck": {
+          "name": "order_quotes_promised_minutes_ck",
+          "value": "promised_minutes > 0"
         },
         "order_quotes_expiry_ck": {
           "name": "order_quotes_expiry_ck",
@@ -5875,6 +5875,12 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "quoted_minutes": {
+          "name": "quoted_minutes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -6027,6 +6033,10 @@
         "orders_confirmed_minutes_ck": {
           "name": "orders_confirmed_minutes_ck",
           "value": "confirmed_minutes > 0"
+        },
+        "orders_quoted_minutes_ck": {
+          "name": "orders_quoted_minutes_ck",
+          "value": "quoted_minutes > 0"
         },
         "orders_preorder_requested_ck": {
           "name": "orders_preorder_requested_ck",
@@ -6634,42 +6644,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.tenant_directory": {
-      "name": "tenant_directory",
-      "schema": "",
-      "columns": {
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "tenant_directory_name_ck": {
-          "name": "tenant_directory_name_ck",
-          "value": "name is null or name <> ''"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.tenants": {
       "name": "tenants",
       "schema": "",
@@ -6793,6 +6767,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": 24
+        },
+        "is_test": {
+          "name": "is_test",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         }
       },
       "indexes": {},
@@ -7409,6 +7390,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "order_id": {
+          "name": "order_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -7417,7 +7404,30 @@
           "default": "now()"
         }
       },
-      "indexes": {},
+      "indexes": {
+        "voice_calls_tenant_order_uq": {
+          "name": "voice_calls_tenant_order_uq",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "order_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "order_id is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "voice_calls_tenant_id_tenants_id_fk": {
           "name": "voice_calls_tenant_id_tenants_id_fk",
@@ -7427,6 +7437,21 @@
             "tenant_id"
           ],
           "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "voice_calls_tenant_order_fk": {
+          "name": "voice_calls_tenant_order_fk",
+          "tableFrom": "voice_calls",
+          "tableTo": "orders",
+          "columnsFrom": [
+            "tenant_id",
+            "order_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
             "id"
           ],
           "onDelete": "no action",
@@ -7469,6 +7494,10 @@
         "voice_calls_outcome_ck": {
           "name": "voice_calls_outcome_ck",
           "value": "outcome is null or outcome in ('ordered', 'escalated', 'no_order')"
+        },
+        "voice_calls_order_outcome_ck": {
+          "name": "voice_calls_order_outcome_ck",
+          "value": "order_id is null or (outcome is not null and outcome = 'ordered')"
         }
       },
       "isRLSEnabled": false

@@ -450,7 +450,7 @@ Produktion: Kurzname `flovu-prod`, Adresse `app.flovu.de`. Befehle in PowerShell
 
 ## 6. Die Datenbank-Tests im Detail
 
-- Vor dem Lauf verwirft `packages/db/test/global-setup.db.ts` die Tabellen samt Ledger und baut sie als `fluvo_migrator` aus den Migrationen neu auf. Die Tests verbinden als `fluvo_app`.
+- Vor dem Lauf verwirft `packages/db/test/global-setup.db.ts` die Tabellen und Funktionen samt Ledger und baut sie als `fluvo_migrator` aus den Migrationen neu auf, zweimal hintereinander: So fällt sofort auf, wenn eine Migration etwas anlegt, das der Neuaufbau nicht verwirft. Die Tests verbinden als `fluvo_app`.
 - **Lösch-Schutz (`assertLocalTestDatabase`):** Verworfen wird nur, wenn `PGHOST` lokal ist **und** `PGDATABASE` `fluvo` heißt oder auf `_test` endet. Ein Name mit `pilot` bricht immer ab. `resetDatabase` fragt zusätzlich die Datenbank selbst, womit es verbunden ist.
 
 ### Woher der Verbindungs-Pool seine Zugangsdaten nimmt

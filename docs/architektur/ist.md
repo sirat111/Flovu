@@ -136,7 +136,7 @@ Routen für Schichten und Abrechnung (`apps/api/src/routes/shifts.ts`, `apps/api
 2. Jede Anfrage: Signatur über den rohen Body (`apps/api/src/routes/voice-retell-common.ts:readSignedBody`), dann Agent → Tenant (`packages/db/src/voice-agent-resolver.ts:resolveVoiceAgent`).
 3. Anrufbeginn: `apps/api/src/routes/voice-retell-events.ts:receiveCallEvent` → `packages/modules/voice/src/call-log.ts:recordCallStarted`.
 4. Funktionsaufruf: `apps/api/src/routes/voice-retell-functions.ts:receiveFunctionCall` mit harter Frist; ohne rechtzeitige Antwort übergibt die KI an einen Menschen.
-5. `packages/modules/voice/src/handle-check-call.ts:handleCheckCall` prüft Artikel, Adresse, Öffnung und bekannte Kunden über `packages/modules/voice/src/check-port.ts:tenantCheckPort` im Kern; den Antwortsatz baut `speech`.
+5. `packages/modules/voice/src/handle-check-call.ts:handleFunctionCall` prüft Artikel, Adresse, Öffnung und bekannte Kunden, legt Angebot und Bestellung an (`quote_order`, `create_order`) über `packages/modules/voice/src/check-port.ts:tenantCheckPort` im Kern; den Antwortsatz baut `speech`.
 6. `quote_order` legt über `packages/core/src/saved-quotes.ts:saveOrderQuote` ein berechnetes Angebot zum Anruf ab.
 7. Anrufende: `recordCallEndedDiscardingQuotes` verwirft die Angebote.
 

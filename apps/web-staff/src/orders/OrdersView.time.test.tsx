@@ -53,6 +53,7 @@ function detail(extra: Partial<OrderDetail> = {}): OrderDetail {
     is_preorder: false,
     is_test: false,
     confirmed_minutes: 20,
+    quoted_minutes: null,
     current_revision: 1,
     business_date: DAY,
     received_at: '2026-11-04T17:28:00.000Z',

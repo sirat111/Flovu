@@ -37,7 +37,7 @@ export interface PerTenantTableRules {
   readonly ownerUpdateColumns: readonly string[];
 }
 
-// Positivliste der Schreibwege je Tabelle. Verzeichnis der Restaurants (Migration 0058): anlegen fuer das Restaurant
+// Positivliste der Schreibwege je Tabelle. Verzeichnis der Restaurants (Migration 0060): anlegen fuer das Restaurant
 // des Kontexts und dessen Namen leeren, nur ueber die Spalte `name`.
 export const PER_TENANT_TABLE_RULES: Readonly<Record<string, PerTenantTableRules>> = {
   tenant_directory: {

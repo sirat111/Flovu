@@ -1,6 +1,7 @@
 import { appendOrderEvent, sql, type Tx } from '@fluvo/db';
 import {
   CreateOrderInputSchema,
+  isOrderQuoteKey,
   type Actor,
   type ChosenCombos,
   type CreateOrderInput,
@@ -216,8 +217,37 @@ export async function createOrder(
 ): Promise<CreateOrderResult> {
   const parsed = CreateOrderInputSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: 'invalid_input' };
-  const data = parsed.data;
+  // Der Praefix `quote:` gehoert der Anlage aus einem Angebot (ADR 0070): Vor jeder Abfrage abgelehnt, damit kein Kanal
+  // den Schluessel belegt und keiner ueber ihn die Bestellung eines Angebots zurueckbekommt.
+  if (isOrderQuoteKey(parsed.data.idempotency_key)) return { ok: false, error: 'invalid_input' };
+  return placeOrder(tx, parsed.data, deps, null);
+}
 
+// Die Anlage aus einem Angebot (ADR 0070): derselbe Weg wie `createOrder`, aber unter dem Schluessel `quote:<Nummer>`
+// und mit der vorgelesenen Zeit. Paketintern, `index.ts` exportiert sie nicht: Nur `createOrderFromQuote` darf den
+// Schluessel belegen, und die vorgelesene Zeit kommt nur aus einem gespeicherten Angebot, nie aus einer Eingabe.
+export async function createOrderUnderQuoteKey(
+  tx: Tx,
+  input: CreateOrderInput,
+  quotedMinutes: number | null,
+  deps: Clock & IdSource,
+): Promise<CreateOrderResult> {
+  const parsed = CreateOrderInputSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: 'invalid_input' };
+  if (!isOrderQuoteKey(parsed.data.idempotency_key)) {
+    throw new Error('createOrderUnderQuoteKey: Schluessel ohne Angebots-Praefix');
+  }
+  return placeOrder(tx, parsed.data, deps, quotedMinutes);
+}
+
+// `quotedMinutes` ist die vorgelesene Zeit eines Angebots (`null` ohne); sie ist keine bestaetigte Zeit und steht
+// getrennt von `confirmed_minutes`.
+async function placeOrder(
+  tx: Tx,
+  data: CreateOrderInput,
+  deps: Clock & IdSource,
+  quotedMinutes: number | null,
+): Promise<CreateOrderResult> {
   const existing = await findByIdempotencyKey(tx, data.idempotency_key);
   if (existing !== undefined) return existing;
 
@@ -264,18 +294,21 @@ export async function createOrder(
     return await tx.transaction(async (sp) => {
       const orderNumber = await nextOrderNumber(sp);
 
+      // Die Testmarke des Restaurants geht an jede Bestellung dort (ADR 0069 Messvorgabe, ADR 0070 Punkt 6): Sie zaehlt
+      // dann nicht fuer Provision und Kennzahlen. Gelesen in derselben Anweisung, nie aus einer Eingabe.
       await sp.execute(sql`
         insert into orders
           (id, tenant_id, order_number, order_type, status, current_revision, business_date,
            is_preorder, is_test, channel, acknowledged, subtotal_cents, total_cents,
            manual_total_cents, delivery_zone_id, delivery_fee_cents, idempotency_key, created_at,
-           confirmed_minutes, requested_time)
+           confirmed_minutes, requested_time, quoted_minutes)
         values
           (${orderId}, ${TENANT}, ${orderNumber}, ${data.order_type}, 'received', 1, ${businessDate},
-           ${requestedAt !== null}, false, ${data.channel}, ${data.acknowledged ?? false},
+           ${requestedAt !== null},
+           (select is_test from tenants where id = ${TENANT}), ${data.channel}, ${data.acknowledged ?? false},
            ${frozen.subtotal_cents}, ${payableTotalCents}, ${manualTotalCents},
            ${terms?.zone_id ?? null}, ${terms?.delivery_fee_cents ?? null},
-           ${data.idempotency_key}, ${now}, ${minutes ?? null}, ${requestedAt})
+           ${data.idempotency_key}, ${now}, ${minutes ?? null}, ${requestedAt}, ${quotedMinutes})
       `);
 
       await writeOrderRevision(sp, deps, {
@@ -318,6 +351,8 @@ export async function createOrder(
           // Nur Minuten oder eine Zeit, nie etwas zur Person.
           ...(minutes === undefined ? {} : { confirmed_minutes: minutes }),
           ...(requestedAt === null ? {} : { requested_time: requestedAt.toISOString() }),
+          // Die vorgelesene Zeit eines Angebots, nur die Zahl (ADR 0070).
+          ...(quotedMinutes === null ? {} : { quoted_minutes: quotedMinutes }),
         },
       });
       // Heute unerreichbar (ohne idempotency_key am Ereignis gibt es kein `already_recorded`); schuetzt

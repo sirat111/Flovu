@@ -1,6 +1,7 @@
 import { expectsContactName } from '@fluvo/core';
 import {
-  handleCheckCall,
+  checkAnswerBySchema,
+  handleFunctionCall,
   type CheckCallContext,
   type CheckCallDeps,
   type OrderCheckPort,
@@ -93,8 +94,9 @@ function unused(): never {
   throw new Error('not used here');
 }
 
-// Ein Testdoppel des Kerns: Ablegen liefert `saved`, Abloesen merkt sich nur den Aufruf.
-function recorder(saved: SavedOrderQuoteCheck = SAVED_PICKUP): Recorder {
+// Ein Testdoppel des Kerns: Ablegen liefert `saved` und ruft wie der echte Port das Siegel, bevor es ein Angebot
+// festschreibt; Abloesen merkt sich nur den Aufruf. `sealing: false` legt ab, ohne das Siegel zu rufen.
+function recorder(saved: SavedOrderQuoteCheck = SAVED_PICKUP, sealing = true): Recorder {
   const reports: OrderCheckReport[] = [];
   const calls: PortCall[] = [];
   const checks: OrderCheckPort = {
@@ -106,22 +108,34 @@ function recorder(saved: SavedOrderQuoteCheck = SAVED_PICKUP): Recorder {
     findKnownCustomer: async () => unused(),
     saveQuote: async (...args) => {
       calls.push({ fn: 'saveQuote', args });
+      const [, , seal] = args;
+      if (sealing && saved.outcome === 'ok' && !seal(saved)) return { unavailable: 'not_sealed' };
       return saved;
     },
     supersedeQuotes: async (...args) => {
       calls.push({ fn: 'supersedeQuotes', args });
     },
+    createOrder: async () => unused(),
   };
   let clock = 1000;
   return {
-    deps: { checks, report: (entry) => reports.push(entry), elapsedMs: () => (clock += 7) },
+    deps: {
+      checks,
+      report: (entry) => reports.push(entry),
+      elapsedMs: () => (clock += 7),
+      startedMs: 1000,
+      checkAnswer: checkAnswerBySchema,
+      expired: () => false,
+    },
     reports,
     calls,
   };
 }
 
-function quote(args: unknown, rec: Recorder): Promise<OrderCheckAnswer> {
-  return handleCheckCall({ name: 'quote_order', args }, CTX, rec.deps);
+async function quote(args: unknown, rec: Recorder): Promise<OrderCheckAnswer> {
+  const answer = await handleFunctionCall({ name: 'quote_order', args }, CTX, rec.deps);
+  if ('unavailable' in answer) throw new Error('quote_order always answers');
+  return answer;
 }
 
 function callsTo(rec: Recorder, fn: keyof OrderCheckPort): readonly PortCall[] {
@@ -342,5 +356,23 @@ describe('quote_order at the limit of the conversation', () => {
     expect(answer).not.toHaveProperty('summary');
     if (answer.ok) expect(answer.say.length).toBeGreaterThan(0);
     expectOneReport(rec, 'quote_limit_reached');
+  });
+});
+
+// Ein Angebot entsteht nur ueber das Siegel: Der Port schreibt es erst fest, wenn die Antwort darauf gebaut ist und ihre
+// Pruefung bestanden hat. Ein Angebot ohne Siegel ist ein Fehler im Port, keine Antwort.
+describe('quote_order only answers with a quote that passed its seal', () => {
+  it('a quote saved without the seal hands over instead of answering', async () => {
+    const rec = recorder(SAVED_PICKUP, false);
+    const answer = await quote(PICKUP, rec);
+
+    expectValidAnswer(answer, 'unsealed');
+    expect(answer).toMatchObject({
+      ok: false,
+      tool: 'quote_order',
+      error: 'check_failed',
+      next_step: 'hand_to_human',
+    });
+    expect(rec.reports[0]).toMatchObject({ outcome: 'check_failed' });
   });
 });

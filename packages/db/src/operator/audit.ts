@@ -8,7 +8,7 @@ import type { OperatorTx } from './tx.js';
 //
 // Der Typ verlangt einen geprueften Eintrag; geprueft wird trotzdem hier an der Grenze, weil ein Cast den Typ umgehen
 // kann. Ein ungueltiger Eintrag ist ein Fehler im Betreiber-Code, kein erwartbarer Fall: Er wirft, bevor etwas
-// geschrieben wird. Die Datenbank prueft Liste, Konto, Weg und Kunde noch einmal (CHECK in Migration 0057 und 0058).
+// geschrieben wird. Die Datenbank prueft Liste, Konto, Weg und Kunde noch einmal (CHECK in Migration 0057 und 0060).
 export async function appendOperatorAudit(
   tx: OperatorTx,
   entry: OperatorAuditEntry,

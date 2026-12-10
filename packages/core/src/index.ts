@@ -308,7 +308,11 @@ export { createOrder } from './create-order.js';
 export {
   saveOrderQuote,
   createOrderFromQuote,
+  orderForQuote,
+  readQuoteDraft,
+  readQuotedTerms,
   discardConversationQuotes,
+  countValidConversationQuotes,
   supersedeConversationQuotes,
   deleteExpiredOrderQuotes,
 } from './saved-quotes.js';

@@ -3,19 +3,25 @@ import {
   checkMenuItem,
   checkOpeningState,
   checkOrderQuote,
+  createOrderFromQuote,
   findKnownCustomer,
+  orderForQuote,
+  readQuoteDraft,
+  readQuotedTerms,
   saveOrderQuote,
   supersedeConversationQuotes,
   tenantExpectsContactName,
   type OrderCheckContext,
 } from '@fluvo/core';
-import { isLockTimeout, sql, withTenant, type Tx } from '@fluvo/db';
+import { isLockConflict, sql, withTenant, type Tx } from '@fluvo/db';
 import type {
   AddressCheck,
   CheckMenuItemArgs,
+  CreateOrderCheck,
   KnownCustomerCheck,
   MenuItemCheck,
   OpeningCheck,
+  OrderRejectionReason,
   OrderType,
   QuoteOrderArgs,
   SavedOrderQuoteCheck,
@@ -25,18 +31,53 @@ import type {
   VoiceProviderName,
 } from '@fluvo/schemas';
 import { randomUUID } from 'node:crypto';
-import { lockOrCreateOwnCall, type LockedCall } from './call-log.js';
+import { linkCallOrder, lockOrCreateOwnCall, type LockedCall } from './call-log.js';
 
 // Was der Server zum Anruf weiss, nie aus den Argumenten: Uhr und uebermittelte Rufnummer (`null`, wenn keine kam) wie
 // fuer den Kern, dazu die Anruf-ID des Anbieters, ueber die der Server das Gespraech findet und die die Meldung nennt.
 export type CheckCallContext = OrderCheckContext & { readonly callId: string };
 
 // Das Gespraech eines Anrufs laesst sich gerade nicht nutzen: Der Anruf ist beendet, die Anruf-ID gehoert einem anderen
-// Restaurant, oder ein anderer Aufruf haelt das Gespraech laenger als die Sperrfrist. Die KI uebergibt dann an einen
-// Menschen; abgelegt oder ungueltig gemacht ist nichts.
-export interface QuoteCallUnavailable {
+// Restaurant, oder ein anderer Aufruf haelt das Gespraech laenger als die Sperrfrist (oder verklemmte sich mit ihm).
+// Die KI uebergibt dann an einen Menschen; abgelegt ist nichts. Ungueltig gemacht ist auch nichts, ausser `quote_order`
+// war schon beim Ablegen des neuen Angebots: Dann sind die aelteren ungueltig, die Bestellung hat sich ja geaendert.
+export interface CallUnavailable {
   readonly unavailable: 'call_ended' | 'foreign_call' | 'conversation_busy';
 }
+
+// Wie `CallUnavailable`, dazu `not_sealed`: Die Antwort mit dem neuen Angebot bestand ihre Pruefung nicht (oder die
+// Frist war um); das neue Angebot ist nicht festgeschrieben. Bei `quote_order` sind die aelteren Angebote des Gespraechs
+// trotzdem ungueltig (`saveQuote`).
+export interface QuoteCallUnavailable {
+  readonly unavailable: CallUnavailable['unavailable'] | 'not_sealed';
+}
+
+// Warum `create_order` keine Antwort mit Ergebnis hat, wie beim Angebot. Ausser `conversation_busy` uebergibt die KI;
+// dabei ist keine Bestellung angelegt. Eine Ablehnung des Kerns ist ein Ergebnis (`order_rejected`), kein Fall hier.
+export type OrderCallUnavailable = QuoteCallUnavailable;
+
+type SavedQuoteOk = Extract<SavedOrderQuoteCheck, { readonly outcome: 'ok' }>;
+
+// Laeuft in der Transaktion, die ein Angebot ablegt, nachdem es gerechnet und gespeichert ist und bevor sie es
+// festschreibt: Der Handler baut daraus seine Antwort und prueft sie. `false` heisst, das neue Angebot wird
+// zurueckgerollt (bei `saveQuote` nur sein Savepoint); ein Angebot, das die KI nie vorlesen kann, bleibt so nicht bis
+// zum Gespraechsende liegen. Das Ungueltigmachen der aelteren Angebote davor wird trotzdem festgeschrieben, denn die
+// Bestellung hat sich geaendert, ob ein neues Angebot entsteht oder nicht.
+export type QuoteSeal = (saved: SavedQuoteOk) => boolean;
+
+// Was `create_order` festschreiben will: eine neue Bestellung (mit dem Ergebnis `ordered`) oder nach einer
+// Preisaenderung ein neues Angebot (`total_changed`, dazu das abgelegte Angebot und sein Entwurf fuer Name und Adresse
+// der Zusammenfassung).
+export type OrderSealing =
+  | { readonly check: Extract<CreateOrderCheck, { readonly outcome: 'ordered' }> }
+  | {
+      readonly check: Extract<CreateOrderCheck, { readonly outcome: 'total_changed' }>;
+      readonly saved: SavedQuoteOk;
+      readonly draft: SavedQuoteDraft;
+    };
+
+// Wie `QuoteSeal` fuer das, was `create_order` schreibt.
+export type OrderSeal = (sealing: OrderSealing) => boolean;
 
 // Die Rechnung nimmt an, was das Ablegen eben ablehnte, etwa weil sich die Pflege dazwischen geaendert hat. Eine eigene
 // Klasse, damit der Meldeweg diesen Fall von anderen Fehlern unterscheidet.
@@ -45,7 +86,8 @@ export class QuoteRejectionMismatchError extends Error {
 }
 
 // Die Pruef-Funktionen des Kerns, gebunden an ein Restaurant: Jeder Aufruf laeuft in einer eigenen Transaktion mit
-// dessen Tenant-Kontext. Der Handler kennt nur diese Form; Tests ersetzen sie, ohne Datenbank.
+// dessen Tenant-Kontext. Der Handler kennt nur diese Form; Tests ersetzen sie, ohne Datenbank. Was festschreibt, ruft
+// vor dem Festschreiben das Siegel in seiner Transaktion; ein Testdoppel ruft es ebenso.
 export interface OrderCheckPort {
   readonly checkMenuItem: (
     args: CheckMenuItemArgs,
@@ -56,14 +98,21 @@ export interface OrderCheckPort {
   readonly findKnownCustomer: (ctx: OrderCheckContext) => Promise<KnownCustomerCheck>;
   // Ob das Restaurant fuer diese Bestellart einen Namen erwartet (`expectsContactName` des Kerns mit seiner Einstellung).
   readonly expectsContactName: (orderType: OrderType) => Promise<boolean>;
-  // Legt ein Angebot unter dem Gespraech des Anrufs ab. Name und Adresse kommen aus den Argumenten, die Rufnummer nur
-  // aus `ctx`.
+  // Legt ein Angebot unter dem Gespraech des Anrufs ab und macht in derselben Transaktion die aelteren ungueltig, auch
+  // wenn das Siegel ablehnt oder wirft. Name und Adresse kommen aus den Argumenten, die Rufnummer nur aus `ctx`.
   readonly saveQuote: (
     args: QuoteOrderArgs,
     ctx: CheckCallContext,
+    seal: QuoteSeal,
   ) => Promise<SavedOrderQuoteCheck | QuoteCallUnavailable>;
   // Macht die Angebote des Gespraechs ungueltig, ohne ein neues abzulegen. `undefined`: erledigt.
-  readonly supersedeQuotes: (ctx: CheckCallContext) => Promise<QuoteCallUnavailable | undefined>;
+  readonly supersedeQuotes: (ctx: CheckCallContext) => Promise<CallUnavailable | undefined>;
+  // Legt nach dem Ja aus dem Angebot die Bestellung an (ADR 0070 Punkt 3) und haelt sie am Anruf fest.
+  readonly createOrder: (
+    quoteId: string,
+    ctx: CheckCallContext,
+    seal: OrderSeal,
+  ) => Promise<CreateOrderCheck | OrderCallUnavailable>;
 }
 
 export interface TenantCheckPortOptions {
@@ -77,13 +126,20 @@ export interface TenantCheckPortOptions {
 // die Frist bleibt unter der harten Frist des Funktionsaufrufs (2 s), damit die Uebergabe den Anrufer noch erreicht.
 const QUOTE_LOCK_TIMEOUT = '350ms';
 
-async function limitLockWait(tx: Tx): Promise<void> {
-  await tx.execute(sql`select set_config('lock_timeout', ${QUOTE_LOCK_TIMEOUT}, true)`);
+// Wie lange das Anlegen auf eine Sperre wartet, je Wartestelle. Eine Transaktion wartet hoechstens an sechs Stellen:
+// Anlegen der Zeile des Anrufs (ein gleichzeitiges Anlegen derselben Anruf-ID), Sperren dieser Zeile (`for update`),
+// Gespraech, Tagesabschluss, Zaehler der Bestellnummern und nach einer Preisaenderung das Ungueltigmachen der Angebote
+// in `order_quotes`. Sechsmal die Frist bleibt unter der Frist von `create_order` (6 s); laeuft eine ab, antwortet die
+// Route 503 und Retell wiederholt.
+const ORDER_LOCK_TIMEOUT = '800ms';
+
+async function limitLockWait(tx: Tx, timeout: string = QUOTE_LOCK_TIMEOUT): Promise<void> {
+  await tx.execute(sql`select set_config('lock_timeout', ${timeout}, true)`);
 }
 
-const FOREIGN: QuoteCallUnavailable = { unavailable: 'foreign_call' };
-const ENDED: QuoteCallUnavailable = { unavailable: 'call_ended' };
-const BUSY: QuoteCallUnavailable = { unavailable: 'conversation_busy' };
+const FOREIGN: CallUnavailable = { unavailable: 'foreign_call' };
+const ENDED: CallUnavailable = { unavailable: 'call_ended' };
+const BUSY: CallUnavailable = { unavailable: 'conversation_busy' };
 
 // Die eigene, nicht beendete Zeile des Anrufs, gesperrt; fehlt sie, wird sie angelegt. Eine fremde Anruf-ID legt nichts
 // an. So steht fest, wem der Anruf gehoert, bevor irgendeine Antwort hinausgeht.
@@ -91,29 +147,66 @@ async function usableCall(
   tx: Tx,
   provider: VoiceProviderName,
   callId: string,
-): Promise<LockedCall | QuoteCallUnavailable> {
-  await limitLockWait(tx);
+  lockTimeout: string,
+): Promise<LockedCall | CallUnavailable> {
+  await limitLockWait(tx, lockTimeout);
   const call = await lockOrCreateOwnCall(tx, provider, callId);
   if (call === undefined) return FOREIGN;
   if (call.ended) return ENDED;
   return call;
 }
 
-// Eine Transaktion unter dem Gespraech des Anrufs; laeuft eine Sperrfrist ab, ist es belegt.
+// Ein Fehler, der nur einen Savepoint zurueckgerollt hat: Die Transaktion darum herum wird trotzdem festgeschrieben, und
+// erst danach geht der Fehler weiter. Er verlaesst diese Datei nie als `AfterCommit`.
+class AfterCommit {
+  readonly error: unknown;
+  constructor(error: unknown) {
+    this.error = error;
+  }
+}
+
+// Eine Transaktion unter dem Gespraech des Anrufs; laeuft eine Sperrfrist ab oder loest PostgreSQL eine Verklemmung
+// auf, ist es belegt. Beides rollt die Transaktion ganz zurueck. Gibt die Arbeit `AfterCommit` zurueck, wird
+// festgeschrieben und dann dessen Fehler geworfen, als waere er in der Transaktion aufgetreten: Ein Sperrkonflikt darin
+// ist ebenso belegt.
 async function withUsableCall<T>(
   tenantId: string,
   provider: VoiceProviderName,
   callId: string,
-  work: (tx: Tx, call: LockedCall) => Promise<T>,
-): Promise<T | QuoteCallUnavailable> {
+  work: (tx: Tx, call: LockedCall) => Promise<T | AfterCommit>,
+  lockTimeout: string = QUOTE_LOCK_TIMEOUT,
+): Promise<T | CallUnavailable> {
   try {
-    return await withTenant(tenantId, async (tx): Promise<T | QuoteCallUnavailable> => {
-      const call = await usableCall(tx, provider, callId);
-      if ('unavailable' in call) return call;
-      return work(tx, call);
-    });
+    const result = await withTenant(
+      tenantId,
+      async (tx): Promise<T | AfterCommit | CallUnavailable> => {
+        const call = await usableCall(tx, provider, callId, lockTimeout);
+        if ('unavailable' in call) return call;
+        return work(tx, call);
+      },
+    );
+    if (result instanceof AfterCommit) throw result.error;
+    return result;
   } catch (error: unknown) {
-    if (isLockTimeout(error)) return BUSY;
+    if (isLockConflict(error)) return BUSY;
+    throw error;
+  }
+}
+
+// Rollt die Transaktion zurueck, wenn ein Siegel (`QuoteSeal`, `OrderSeal`) ablehnt. Ein Wurf, weil nur er die
+// Transaktion (oder den Savepoint) von innen beendet; er verlaesst diese Datei nie, `sealed` und `saveQuote` machen
+// daraus `not_sealed`.
+class NotSealed extends Error {
+  override readonly name = 'NotSealed';
+}
+
+const NOT_SEALED: QuoteCallUnavailable = { unavailable: 'not_sealed' };
+
+async function sealed<T>(work: () => Promise<T>): Promise<T | QuoteCallUnavailable> {
+  try {
+    return await work();
+  } catch (error: unknown) {
+    if (error instanceof NotSealed) return NOT_SEALED;
     throw error;
   }
 }
@@ -132,38 +225,61 @@ export function tenantCheckPort(
     findKnownCustomer: (ctx) => withTenant(tenantId, (tx) => findKnownCustomer(tx, ctx)),
     expectsContactName: (orderType) =>
       withTenant(tenantId, (tx) => tenantExpectsContactName(tx, orderType)),
-    saveQuote: (args, ctx) => saveQuote(tenantId, provider, args, ctx),
+    saveQuote: (args, ctx, seal) => saveQuote(tenantId, provider, args, ctx, seal),
+    createOrder: (quoteId, ctx, seal) => createOrderOfCall(tenantId, provider, quoteId, ctx, seal),
     supersedeQuotes: (ctx) =>
       withUsableCall(tenantId, provider, ctx.callId, async (tx, call) => {
-        const result = await supersedeConversationQuotes(
-          tx,
-          { conversation_ref: call.id },
-          { now: () => ctx.now },
-        );
-        if (!result.ok) throw new Error('supersedeQuotes: Kennung des Anrufs unlesbar');
+        await supersedeQuotesOfCall(tx, call, ctx.now);
         return undefined;
       }),
   };
+}
+
+async function supersedeQuotesOfCall(tx: Tx, call: LockedCall, now: Date): Promise<void> {
+  const result = await supersedeConversationQuotes(
+    tx,
+    { conversation_ref: call.id },
+    { now: () => now },
+  );
+  if (!result.ok) throw new Error('supersedeQuotes: Kennung des Anrufs unlesbar');
 }
 
 // Sperr-Reihenfolge: die Zeile des Anrufs, dann das Gespraech (im Kern), dann der Tagesabschluss. Das Gespraech ist die
 // `id` der Zeile in `voice_calls`, nie die Anruf-ID von Retell und nie ein Argument der KI. Obergrenze und
 // abgeschlossener Tag haben eine eigene Antwort; jede andere Ablehnung der Rechnung beantwortet danach die Pruefung des
 // Kerns so fein wie `checkOrderQuote`, in einer eigenen Transaktion.
+//
+// Die Bestellung hat sich geaendert, ob ein neues Angebot entsteht oder nicht: Zuerst werden die aelteren Angebote des
+// Gespraechs ungueltig, dann entsteht das neue in einem Savepoint. Lehnt das Siegel ab oder wirft es (oder etwas
+// danach), rollt nur der Savepoint zurueck; das Ungueltigmachen wird in derselben Transaktion festgeschrieben. So gibt
+// es keine Luecke, in der `create_order` ein altes Angebot noch anlegt, und kein zweiter Schritt macht ein gleichzeitig
+// abgelegtes neues mit ungueltig. Ein Wurf geht nach dem Festschreiben weiter an den Aufrufer.
 async function saveQuote(
   tenantId: string,
   provider: VoiceProviderName,
   args: QuoteOrderArgs,
   ctx: CheckCallContext,
+  seal: QuoteSeal,
 ): Promise<SavedOrderQuoteCheck | QuoteCallUnavailable> {
   const draft = draftOf(args, ctx.callerPhone);
-  const result = await withUsableCall(tenantId, provider, ctx.callId, (tx, call) =>
-    saveOrderQuote(
-      tx,
-      { conversation_ref: call.id, actor: 'voice', draft },
-      { now: () => ctx.now, newId: randomUUID },
-    ),
-  );
+  type Saved = SaveOrderQuoteResult | QuoteCallUnavailable;
+  const result = await withUsableCall<Saved>(tenantId, provider, ctx.callId, async (tx, call) => {
+    await supersedeQuotesOfCall(tx, call, ctx.now);
+    try {
+      return await tx.transaction(async (sp) => {
+        const saved = await saveOrderQuote(
+          sp,
+          { conversation_ref: call.id, actor: 'voice', draft },
+          { now: () => ctx.now, newId: randomUUID },
+        );
+        if (saved.ok && !seal(savedCheckOf(saved))) throw new NotSealed();
+        return saved;
+      });
+    } catch (error: unknown) {
+      if (error instanceof NotSealed) return NOT_SEALED;
+      return new AfterCommit(error);
+    }
+  });
   if ('unavailable' in result) return result;
   if (result.ok) return savedCheckOf(result);
   if (result.error === 'quote_limit_reached' || result.error === 'day_closed') {
@@ -197,9 +313,7 @@ function draftOf(args: QuoteOrderArgs, callerPhone: string | null): SavedQuoteDr
   };
 }
 
-function savedCheckOf(
-  result: Extract<SaveOrderQuoteResult, { readonly ok: true }>,
-): SavedOrderQuoteCheck {
+function savedCheckOf(result: Extract<SaveOrderQuoteResult, { readonly ok: true }>): SavedQuoteOk {
   const totals = {
     outcome: 'ok',
     next_step: 'proceed',
@@ -212,4 +326,136 @@ function savedCheckOf(
   return result.order_type === 'delivery'
     ? { ...totals, order_type: 'delivery', delivery_fee_cents: result.delivery_fee_cents }
     : { ...totals, order_type: result.order_type, delivery_fee_cents: null };
+}
+
+const ALREADY_ORDERED: CreateOrderCheck = {
+  outcome: 'already_ordered',
+  next_step: 'hand_to_human',
+};
+const QUOTE_UNKNOWN: CreateOrderCheck = { outcome: 'quote_unknown', next_step: 'hand_to_human' };
+
+// `create_order` (ADR 0070 Punkt 3). Sperr-Reihenfolge: die Zeile des Anrufs, dann das Gespraech und der Tagesabschluss
+// (beide in `createOrderFromQuote`). Unter der Sperre der Anruf-Zeile gilt: Eine Wiederholung mit der Nummer, aus der
+// dieser Anruf seine Bestellung angelegt hat, liefert dieselbe Antwort, auch nach dem Gespraechsende und auch, wenn sich
+// der Preis seither geaendert hat. Sonst legt ein beendeter Anruf nichts mehr an, ein Anruf mit Bestellung keine zweite
+// (`already_ordered`), und die Bestellung eines anderen Anrufs zu dieser Nummer bleibt unbekannt. Die neue Bestellung
+// steht in derselben Transaktion am Anruf (`order_id`, `outcome = 'ordered'`). Hat sich der Preis geaendert, legt der
+// Port aus demselben Entwurf sofort ein neues Angebot ab; eine Bestellung entsteht dann nicht.
+async function createOrderOfCall(
+  tenantId: string,
+  provider: VoiceProviderName,
+  quoteId: string,
+  ctx: CheckCallContext,
+  seal: OrderSeal,
+): Promise<CreateOrderCheck | OrderCallUnavailable> {
+  const deps = { now: () => ctx.now, newId: randomUUID };
+  return sealed(() =>
+    withUsableCallOrRepeat(tenantId, provider, ctx.callId, async (tx, call) => {
+      const existing = await orderForQuote(tx, quoteId);
+      if (existing !== undefined && existing.order_id === call.order_id) {
+        return orderedCheckOf(tx, existing.order_id);
+      }
+      if (call.ended) return ENDED;
+      if (call.order_id !== null) return ALREADY_ORDERED;
+      // Die Bestellung eines anderen Anrufs zu dieser Nummer: fuer diesen Anruf ein unbekanntes Angebot.
+      if (existing !== undefined) return QUOTE_UNKNOWN;
+      const created = await createOrderFromQuote(
+        tx,
+        { quote_id: quoteId, conversation_ref: call.id, actor: 'voice', channel: 'voice' },
+        deps,
+      );
+      if (created.ok) {
+        await linkCallOrder(tx, call, created.order_id);
+        const ordered = await orderedCheckOf(tx, created.order_id);
+        if (!seal({ check: ordered })) throw new NotSealed();
+        return ordered;
+      }
+      switch (created.error) {
+        case 'quote_unknown':
+        case 'quote_superseded':
+        case 'quote_expired':
+        case 'day_closed':
+          return { outcome: created.error, next_step: 'hand_to_human' };
+        case 'total_changed':
+          return requote(tx, call, quoteId, deps, seal);
+        default:
+          return rejectedOf(created.error);
+      }
+    }),
+  );
+}
+
+// Eine erwartbare Ablehnung des Kerns (etwa ein Artikel, der seit dem Vorlesen nicht mehr verfuegbar ist): ein Ergebnis
+// mit dem Code des Kerns, keine Bestellung.
+function rejectedOf(reason: OrderRejectionReason): CreateOrderCheck {
+  return { outcome: 'order_rejected', next_step: 'hand_to_human', reason };
+}
+
+// Wie `withUsableCall` mit der Sperrfrist des Anlegens, aber ein beendeter Anruf geht an die Arbeit weiter: Nach dem
+// Gespraechsende gibt es noch die Wiederholung.
+async function withUsableCallOrRepeat<T>(
+  tenantId: string,
+  provider: VoiceProviderName,
+  callId: string,
+  work: (tx: Tx, call: LockedCall) => Promise<T>,
+): Promise<T | CallUnavailable> {
+  try {
+    return await withTenant(tenantId, async (tx): Promise<T | CallUnavailable> => {
+      await limitLockWait(tx, ORDER_LOCK_TIMEOUT);
+      const call = await lockOrCreateOwnCall(tx, provider, callId);
+      if (call === undefined) return FOREIGN;
+      return work(tx, call);
+    });
+  } catch (error: unknown) {
+    if (isLockConflict(error)) return BUSY;
+    throw error;
+  }
+}
+
+// Der Preis hat sich seit dem Vorlesen geaendert (ADR 0070 Punkt 3): aus dem Entwurf des alten Angebots ein neues ablegen,
+// das die KI vorliest und neu bestaetigen laesst. Das Ablegen macht das alte ungueltig. `orderForQuote` hat unter der
+// Sperre der Anruf-Zeile schon gezeigt, dass zur alten Nummer keine Bestellung besteht.
+async function requote(
+  tx: Tx,
+  call: LockedCall,
+  quoteId: string,
+  deps: { readonly now: () => Date; readonly newId: () => string },
+  seal: OrderSeal,
+): Promise<CreateOrderCheck> {
+  const draft = await readQuoteDraft(tx, { quote_id: quoteId, conversation_ref: call.id });
+  if (draft === undefined) throw new Error('requote: Angebot ohne Entwurf');
+  const saved = await saveOrderQuote(
+    tx,
+    { conversation_ref: call.id, actor: 'voice', draft },
+    deps,
+  );
+  if (!saved.ok) {
+    if (saved.error === 'day_closed') return { outcome: 'day_closed', next_step: 'hand_to_human' };
+    return rejectedOf(saved.error);
+  }
+  const check = {
+    outcome: 'total_changed',
+    next_step: 'requote',
+    quote_id: saved.quote_id,
+    total_cents: saved.total_cents,
+  } as const;
+  if (!seal({ check, saved: savedCheckOf(saved), draft })) throw new NotSealed();
+  return check;
+}
+
+// Das Ergebnis einer angelegten Bestellung: Bestellart und vorgelesene Zeit, nie Nummer oder Kennung. Gelesen aus der
+// Bestellung selbst, damit eine Wiederholung nach dem Gespraechsende (die Angebote sind dann verworfen) dasselbe sagt;
+// nur diese beiden Felder, ohne Name, Adresse oder Positionen.
+async function orderedCheckOf(
+  tx: Tx,
+  orderId: string,
+): Promise<Extract<CreateOrderCheck, { readonly outcome: 'ordered' }>> {
+  const terms = await readQuotedTerms(tx, orderId);
+  if (terms === undefined) throw new Error('create_order: angelegte Bestellung nicht lesbar');
+  return {
+    outcome: 'ordered',
+    next_step: 'proceed',
+    order_type: terms.order_type,
+    quoted_minutes: terms.quoted_minutes,
+  };
 }

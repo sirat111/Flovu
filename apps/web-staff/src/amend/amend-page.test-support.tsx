@@ -126,6 +126,7 @@ export function detail(overrides: Partial<OrderDetail> = {}): OrderDetail {
     is_preorder: false,
     is_test: true,
     confirmed_minutes: null,
+    quoted_minutes: null,
     current_revision: 1,
     business_date: '2026-10-06',
     received_at: '2026-10-06T16:05:00.000Z',

@@ -36,6 +36,10 @@ export const SERVER_ERROR_KINDS = [
   // ohnehin druckt.
   'server.print_changed_bon_skipped',
   'server.print_reprint_skipped',
+  // Eine Bestellung wurde quittiert, aber ihr erster Bon entfiel, weil kein aktiver Drucker da ist — je Zustellung von
+  // `order.acknowledged` einmal, `error_type` fest `no_printer`. Haelt die Ende-Regel den Bon zurueck (storniert oder
+  // beendet), gibt es nur eine Info-Zeile.
+  'server.print_first_bon_skipped',
   // Warnungen des Tuerstehers (ADR 0061): Anfrage von einem fremden Socket, unlesbare Absender-Angabe.
   'server.proxy_rejected_socket',
   'server.proxy_unreadable_sender',
@@ -51,6 +55,12 @@ export const SERVER_ERROR_KINDS = [
   // Das Ende eines Anrufs fand das Gespraech gesperrt und wurde mit 503 `busy` abgewiesen, damit Retell es wiederholt;
   // gedrosselt je Fenster. Haeufig heisst: Ablegen und Ende behindern sich, Angebote bleiben womoeglich liegen.
   'server.voice_call_busy',
+  // `create_order` konnte nicht rechtzeitig antworten (Frist abgelaufen oder Anruf gesperrt) und bekam 503, damit Retell
+  // wiederholt; gedrosselt je Fenster und Restaurant. `error_type` ist ein fester Grund, nie ein Text.
+  'server.voice_order_unavailable',
+  // Ein Anruf endete ohne Bestellung und verwarf dabei mindestens ein noch gueltiges Angebot: Womoeglich ging eine
+  // Bestellung verloren. Ungedrosselt, je Anruf einmal; `error_type` ist fest `quote_lost`.
+  'server.voice_quote_lost',
   // Eine Anfrage an die Eingaenge der Telefon-KI kam von ausserhalb der Absender-Liste; gedrosselt je Fenster. Viele
   // davon heissen womoeglich, dass Retell seine Absender-Adressen geaendert hat.
   'server.voice_source_foreign',
