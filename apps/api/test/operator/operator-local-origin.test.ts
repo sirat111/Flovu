@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../../src/app.js';
 
-// Der lokale Weg auf App-Ebene (ADR 0070 Punkt 2 „CSRF“ mit Nachtrag zum lokalen Weg): Die strenge Herkunftspruefung
+// Der lokale Weg auf App-Ebene (ADR 0071 Punkt 2 „CSRF“ mit Nachtrag zum lokalen Weg): Die strenge Herkunftspruefung
 // erwartet die Herkunft, die `buildApp` aus der beim Start geprueften Lage bildet. Ohne TLS, ohne Tuersteher, auf einem
 // Namen unter `.localhost` und ausserhalb von `production` ist das `http`; in `production` bleibt es `https`, und ein
 // `http`-Aufruf faellt mit 403. Den Fall hinter dem Tuersteher prueft `operator-forbidden-origin.test.ts`. Abmelden ohne Cookie endet vor jeder Abfrage mit 401: Kein Weg hier erreicht die Datenbank.

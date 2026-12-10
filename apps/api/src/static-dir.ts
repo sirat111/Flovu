@@ -33,7 +33,7 @@ export function assertBuiltApp(dir: string): void {
   assertBuilt(dir, STAFF_APP);
 }
 
-// Die Betreiber-App wird nur gebraucht, wenn der Betreiber-Bereich an ist (ADR 0070 Punkt 1); sonst bekaeme der
+// Die Betreiber-App wird nur gebraucht, wenn der Betreiber-Bereich an ist (ADR 0071 Punkt 1); sonst bekaeme der
 // Betreiber-Name nur 404, ohne dass klar waere, warum.
 export function assertBuiltApps(dirs: {
   readonly staff: string;

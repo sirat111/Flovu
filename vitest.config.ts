@@ -14,7 +14,7 @@ import react from '@vitejs/plugin-react';
 // lassen (dependency-cruiser, ESLint). Die höhere Grenze meldet einen echten Hänger weiterhin.
 const LOAD_TOLERANT_TIMEOUTS = { testTimeout: 20_000, hookTimeout: 30_000 };
 
-// Die Betreiber-Tests rechnen den Passwort-Hash mit den echten, absichtlich hohen Kosten (ADR 0070 Punkt 3,
+// Die Betreiber-Tests rechnen den Passwort-Hash mit den echten, absichtlich hohen Kosten (ADR 0071 Punkt 3,
 // rund 128 MiB je Prüfung). Ein Test, der ein Konto anlegt und es mit fünf falschen Codes sperrt, rechnet ihn
 // sechsmal und brauchte unter Last über 20 Sekunden, ohne zu hängen.
 const OPERATOR_HASH_TIMEOUTS = { testTimeout: 90_000, hookTimeout: 90_000 };
@@ -155,7 +155,7 @@ export default defineConfig({
         },
       },
       {
-        // Komponententests der Betreiber-App (ADR 0070), getrennt von der Tablet-App: eigenes Setup ohne
+        // Komponententests der Betreiber-App (ADR 0071), getrennt von der Tablet-App: eigenes Setup ohne
         // die Verlaufs-Helfer der Annahme.
         plugins: [react()],
         test: {

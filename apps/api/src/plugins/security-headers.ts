@@ -6,7 +6,7 @@ import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 
 export interface SecurityHeadersOptions {
   readonly allowedOrigins: ReadonlySet<string>;
-  // Anfrage an den Betreiber-Namen (ADR 0070 Punkt 1): dort kein CORS, statt der nachsichtigen Herkunftspruefung die
+  // Anfrage an den Betreiber-Namen (ADR 0071 Punkt 1): dort kein CORS, statt der nachsichtigen Herkunftspruefung die
   // strenge der Betreiber-Wege, dazu eigene Kopfzeilen. Ohne Angabe gibt es keinen Betreiber-Namen.
   readonly isOperatorRequest?: (request: FastifyRequest) => boolean;
 }
@@ -50,7 +50,7 @@ function contentSecurityPolicy(installable: "'self'" | "'none'"): string {
 
 export const CONTENT_SECURITY_POLICY = contentSecurityPolicy("'self'");
 
-// Die Betreiber-App ist keine installierbare App (ADR 0070 Punkt 1): ohne Service Worker und ohne Manifest, damit
+// Die Betreiber-App ist keine installierbare App (ADR 0071 Punkt 1): ohne Service Worker und ohne Manifest, damit
 // nichts von ihr den Browser ueberdauert.
 export const OPERATOR_CONTENT_SECURITY_POLICY = contentSecurityPolicy("'none'");
 

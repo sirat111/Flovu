@@ -15,7 +15,7 @@ import {
   signOutButton,
 } from '../test/operator-screens';
 
-// Hülle nach der Anmeldung und Abmelden (ADR 0070 Punkt 2): Abmelden nur über POST mit JSON, danach die
+// Hülle nach der Anmeldung und Abmelden (ADR 0071 Punkt 2): Abmelden nur über POST mit JSON, danach die
 // Anmelde-Seite. Schlägt es fehl, gilt die Sitzung nicht als beendet, und die Person erfährt es.
 
 async function renderShell(signOut: Reply = 204) {

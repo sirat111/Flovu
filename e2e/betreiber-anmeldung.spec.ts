@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { e2ePortFrom } from '../tools/e2e/e2e-port.js';
 import { createOperatorAccount, type OperatorAccount } from './betreiber-konto.js';
 
-// Betreiber-Bereich im echten Browser gegen den echten Server unter `http://operator.localhost:<port>` (ADR 0070 mit
+// Betreiber-Bereich im echten Browser gegen den echten Server unter `http://operator.localhost:<port>` (ADR 0071 mit
 // Nachtrag zum lokalen Weg). Jede Anmeldung hat ihr eigenes, frisch angelegtes Konto: Ein Code gilt nur einmal. Die
 // Bremse je Herkunft lässt zehn Anmeldeversuche je Minute zu; die Fälle zusammen bleiben darunter. Keine festen
 // Wartezeiten — nur Warten auf Zustand.

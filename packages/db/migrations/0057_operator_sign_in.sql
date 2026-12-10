@@ -1,5 +1,5 @@
 -- ============================================================================
--- Von Hand geschrieben (ADR 0070 Punkt 6): Anmeldung am Betreiber-Bereich.
+-- Von Hand geschrieben (ADR 0071 Punkt 6): Anmeldung am Betreiber-Bereich.
 --
 -- Bestehende Zeilen: Die Pflichtspalten kommen ohne Standardwert, und der CHECK der Handlungen kennt nur noch die feste
 -- Liste. Liegen in einer der beiden Tabellen schon Zeilen (aus Migration 0055 ohne Anmelde-Daten oder mit Namen nach
@@ -17,7 +17,7 @@ BEGIN
 	ALTER TABLE "operator_accounts" NO FORCE ROW LEVEL SECURITY;
 	ALTER TABLE "operator_audit_log" NO FORCE ROW LEVEL SECURITY;
 	IF EXISTS (SELECT 1 FROM "operator_accounts") OR EXISTS (SELECT 1 FROM "operator_audit_log") THEN
-		RAISE EXCEPTION 'Migration 0056: operator_accounts oder operator_audit_log enthaelt schon Zeilen. Die Anmelde-Spalten haben keinen Standardwert, und das Protokoll wird nie umgeschrieben (ADR 0070 Punkt 6). Bestehende Betreiber-Zeilen von Hand klaeren, dann erneut einspielen.';
+		RAISE EXCEPTION 'Migration 0057: operator_accounts oder operator_audit_log enthaelt schon Zeilen. Die Anmelde-Spalten haben keinen Standardwert, und das Protokoll wird nie umgeschrieben (ADR 0071 Punkt 6). Bestehende Betreiber-Zeilen von Hand klaeren, dann erneut einspielen.';
 	END IF;
 	ALTER TABLE "operator_accounts" FORCE ROW LEVEL SECURITY;
 	ALTER TABLE "operator_audit_log" FORCE ROW LEVEL SECURITY;

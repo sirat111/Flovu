@@ -100,7 +100,7 @@ export interface HostGate {
 // — nie aus `X-Forwarded-Host`, dem Fastifys Host-Felder unter `trustProxy` folgen. Einzige Ausnahme ist
 // die Sonde im eigenen Container ueber Loopback, die den Namen nicht kennt (wie die Socket-Sperre, ADR 0061
 // Punkt 3). Antwort 421 mit festem Inhalt, ohne Echo des Namens. Ist der Betreiber-Bereich an, gilt sein eigener
-// Name hier ebenso (ADR 0070 Punkt 1); welche Wege unter welchem Namen antworten, entscheidet danach die Aufteilung
+// Name hier ebenso (ADR 0071 Punkt 1); welche Wege unter welchem Namen antworten, entscheidet danach die Aufteilung
 // in `operator/host-split.ts`.
 export function createHostGate(
   publicHost: string,
@@ -263,7 +263,10 @@ export function frameworkErrors(
       await sendBadRequest(reply, status, code);
     };
     respond().catch((cause: unknown) => {
-      request.log.error({ err: cause }, 'framework error response failed');
+      request.log.error(
+        { event: 'framework_error_response_failed', err: cause },
+        'framework error response failed',
+      );
       // Nie eine offene Antwort zuruecklassen: der Client haenge sonst, bis er selbst aufgibt.
       if (!reply.sent) reply.raw.destroy();
     });

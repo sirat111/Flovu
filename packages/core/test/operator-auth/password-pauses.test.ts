@@ -5,7 +5,7 @@ import {
   OPERATOR_PASSWORD_PAUSE_THRESHOLD,
 } from '@fluvo/core/operator-auth';
 
-// Weiche Sperre (ADR 0070 Punkt 4): 10 falsche Passwörter in Folge je Konto und je Herkunft pausieren genau
+// Weiche Sperre (ADR 0071 Punkt 4): 10 falsche Passwörter in Folge je Konto und je Herkunft pausieren genau
 // diese Herkunft für dieses Konto 15 Minuten. Wer von woanders falsche Passwörter schickt, sperrt nur sich selbst. Der
 // Zähler liegt nur im Arbeitsspeicher; die Herkunft ist dort nur Schlüssel. Die Uhr wird hereingereicht. Den Schlüssel
 // der Herkunft (IPv6 als /64) bildet der Aufrufer; hier ist er ein undurchsichtiger Text.
@@ -26,7 +26,7 @@ function failTimes(
 }
 
 describe('createPasswordPauses', () => {
-  it('uses the numbers of ADR 0070', () => {
+  it('uses the numbers of ADR 0071', () => {
     expect(OPERATOR_PASSWORD_PAUSE_THRESHOLD).toBe(10);
     expect(OPERATOR_PASSWORD_PAUSE_MS).toBe(15 * 60 * 1000);
   });

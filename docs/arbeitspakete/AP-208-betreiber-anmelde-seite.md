@@ -20,7 +20,7 @@ Danach gibt es die App `apps/web-operator` mit Anmelde-Seite und leerer Hülle n
 
 ## Einordnung
 
-- **Berührt:** [FEST] Regel 8 · [STACK] ADR 0070 (Entwurf), ADR 0032 (Design-System) · [OFFEN] nichts
+- **Berührt:** [FEST] Regel 8 · [STACK] ADR 0071 (Entwurf), ADR 0032 (Design-System) · [OFFEN] nichts
 - **Business Brain:** —
 - **Nicht Teil dieses Pakets:** Server-Einrichtung (AP-209), Kundenliste, Startseite mit Kacheln, Passwort ändern über die Oberfläche (gibt es nicht)
 
@@ -32,7 +32,7 @@ Danach gibt es die App `apps/web-operator` mit Anmelde-Seite und leerer Hülle n
 - [x] Test: Unter dem Betreiber-Rechnernamen wird nur die Betreiber-App ausgeliefert, unter jedem anderen nur die Restaurant-App — geprüft, auch bei ausgeschaltetem Bereich und fehlender Betreiber-App
 - [x] Test: Die Annahme am Tablet lädt und arbeitet unverändert — die Browser-Tests der Restaurant-App laufen mit eingeschaltetem Betreiber-Bereich — geprüft: ganze Reihe grün (662 Fälle, 2026-12-10)
 - [x] Test: Unter dem Betreiber-Rechnernamen wird kein Service Worker ausgeliefert oder registriert — geprüft: Server-Test und Browser-Test
-- [x] Test: Unverschlüsselte Herkunft gilt nur lokal (kein TLS, kein Türsteher, Name auf `localhost`, nicht Produktion); ADR 0070 hat den Nachtrag — geprüft
+- [x] Test: Unverschlüsselte Herkunft gilt nur lokal (kein TLS, kein Türsteher, Name auf `localhost`, nicht Produktion); ADR 0071 hat den Nachtrag — geprüft
 - [x] Das Programm-Image baut und enthält die Betreiber-App — geprüft: lokaler Bau, im Image liegen nur `index.html` und `assets/`; nicht geprüft: die volle Image-Prüfung mit Datenbank (läuft in der CI nach dem Merge)
 - [x] Die Seite baut nur auf Bausteinen und Werten des Design-Systems auf; Kontrastprüfung und axe ohne Befund — geprüft: axe im Browser hell und dunkel, `a11y-architect` ohne Blocker
 - [x] Mit Tastatur allein bedienbar; Fehlermeldung wird vorgelesen — geprüft: Browser-Test Tastatur, Ansage über Live-Region im Test; nicht geprüft: echter Screenreader
@@ -78,7 +78,7 @@ Danach gibt es die App `apps/web-operator` mit Anmelde-Seite und leerer Hülle n
 
 ## Ergebnis
 
-Es gibt die Browser-App `apps/web-operator`: anmelden mit Name, Passwort und Code, leere Hülle, abmelden; ohne Service Worker und ohne Browser-Speicher. `apps/api` liefert sie nur unter dem Betreiber-Rechnernamen aus, mit eigenen Sicherheits-Kopfzeilen, die Restaurant-App nur unter den anderen Namen; neue Einstellung `FLOVU_OPERATOR_STATIC_DIR`, lokal gilt `http://operator.localhost:<port>` (ADR 0070, Nachtrag 2026-12-09). Das Programm-Image enthält die App; die Browser-Tests der Restaurant-App laufen mit eingeschaltetem Bereich, dazu `e2e/betreiber-anmeldung.spec.ts`. Vorführung: `pnpm serve:betreiber:throwaway`.
+Es gibt die Browser-App `apps/web-operator`: anmelden mit Name, Passwort und Code, leere Hülle, abmelden; ohne Service Worker und ohne Browser-Speicher. `apps/api` liefert sie nur unter dem Betreiber-Rechnernamen aus, mit eigenen Sicherheits-Kopfzeilen, die Restaurant-App nur unter den anderen Namen; neue Einstellung `FLOVU_OPERATOR_STATIC_DIR`, lokal gilt `http://operator.localhost:<port>` (ADR 0071, Nachtrag 2026-12-09). Das Programm-Image enthält die App; die Browser-Tests der Restaurant-App laufen mit eingeschaltetem Bereich, dazu `e2e/betreiber-anmeldung.spec.ts`. Vorführung: `pnpm serve:betreiber:throwaway`.
 
 Offen:
 

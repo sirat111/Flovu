@@ -27,7 +27,7 @@ import {
   type TestClock,
 } from './operator-test-support.js';
 
-// Anmeldung am Betreiber-Bereich in einem Schritt (ADR 0070 Punkt 2 bis 4): Kontoname, Passwort und Code. Jeder
+// Anmeldung am Betreiber-Bereich in einem Schritt (ADR 0071 Punkt 2 bis 4): Kontoname, Passwort und Code. Jeder
 // Fehlzweig leistet dieselbe Arbeit — genau eine Passwort- und eine Code-Prüfung, bei unbekanntem Namen gegen
 // Platzhalter — und schreibt genau eine Protokollzeile, deren Handlung den Grund nennt, ohne Namen. Die harte Sperre
 // nach 5 falschen Codes liegt in der Datenbank und übersteht einen Neustart; die weiche nach 10 falschen Passwörtern

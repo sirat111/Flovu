@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 // Baut die Betreiber-App wirklich (wie `pnpm build`) in einen Wegwerf-Ordner und prüft das Ergebnis: Was der
 // Bundler erzeugt, sieht eine Prüfung der Quellen nicht. Unter dem Betreiber-Namen wird genau dieser Ordner
-// ausgeliefert; ein Service Worker oder ein Manifest darin wäre eine PWA durch die Hintertür (ADR 0070).
+// ausgeliefert; ein Service Worker oder ein Manifest darin wäre eine PWA durch die Hintertür (ADR 0071).
 
 const appRoot = fileURLToPath(new URL('..', import.meta.url));
 

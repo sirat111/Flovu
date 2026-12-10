@@ -6,7 +6,7 @@ import { totpCodeAt, totpStepAt, verifyOperatorPassword } from '@fluvo/core/oper
 import { buildApp, type BuildAppOptions } from '../../src/app.js';
 import { movableClock, type MovableClock } from '../helpers/clock.js';
 
-// Schutz der Betreiber-Anmeldung jenseits der Bremsen (ADR 0070 Punkt 1 bis 4): hoechstens eine Passwortpruefung
+// Schutz der Betreiber-Anmeldung jenseits der Bremsen (ADR 0071 Punkt 1 bis 4): hoechstens eine Passwortpruefung
 // gleichzeitig, die Sicherheits-Kopfzeilen des Betreiber-Namens ohne CORS, und eine Sitzung, die eine harte Sperre
 // beendet hat, lebt durch das Freigeben nicht wieder auf. Gegen echtes PostgreSQL; Namen unter `.test` und Adressen
 // aus den Dokumentationsbereichen sind erfunden.
@@ -151,7 +151,7 @@ describe('at most one password check at a time', () => {
   });
 });
 
-// ADR 0070 Punkt 1 „Sicherheits-Header auf dem Betreiber-Namen“: dieselbe CSP, dazu COOP, CORP und `X-Robots-Tag`;
+// ADR 0071 Punkt 1 „Sicherheits-Header auf dem Betreiber-Namen“: dieselbe CSP, dazu COOP, CORP und `X-Robots-Tag`;
 // `FLOVU_CORS_ORIGINS` gilt dort nicht, es gibt nie `Access-Control-Allow-*`.
 describe('security headers under the operator host name', () => {
   function expectOperatorHeaders(res: LightMyRequestResponse): void {

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../../src/app.js';
 
-// Die Bereichs-Bedingung der Datei-Routen (ADR 0070 Punkt 1) steht in den Router-Einstellungen von Fastify. Die alte
+// Die Bereichs-Bedingung der Datei-Routen (ADR 0071 Punkt 1) steht in den Router-Einstellungen von Fastify. Die alte
 // Schreibweise auf oberster Ebene meldet Fastify als veraltet (FSTDEP022) und entfernt sie mit Fastify 6; ein Start
 // mit eingeschaltetem Bereich soll keine solche Warnung ausloesen.
 

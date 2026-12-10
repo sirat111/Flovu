@@ -7,7 +7,7 @@ import {
   verifyOperatorPassword,
 } from '@fluvo/core/operator-auth';
 
-// Passwort des Betreiber-Kontos (ADR 0070 Punkt 3): mindestens 16, höchstens 256 Zeichen, nicht gleich dem
+// Passwort des Betreiber-Kontos (ADR 0071 Punkt 3): mindestens 16, höchstens 256 Zeichen, nicht gleich dem
 // Kontonamen, keine Zeichenregeln. Abgelegt nur als scrypt-Hash im Format der PIN-Ablage, aber mit den höheren
 // Betreiber-Kosten. Gezählt werden Zeichen, nicht Bytes.
 

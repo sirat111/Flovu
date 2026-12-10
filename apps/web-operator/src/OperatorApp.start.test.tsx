@@ -31,7 +31,7 @@ const UNCLEAR_START: readonly [string, Reply][] = [
   ['an unexpected failure', 'crash'],
 ];
 
-// Start der Betreiber-App (ADR 0070 Punkt 2): Sie fragt einmal `GET /api/operator/session`. 401 heißt Anmelde-Seite,
+// Start der Betreiber-App (ADR 0071 Punkt 2): Sie fragt einmal `GET /api/operator/session`. 401 heißt Anmelde-Seite,
 // eine gültige Sitzung die Hülle. Die App fragt nie selbsttätig nach, damit eine offene Seite die Sitzung nicht
 // wach hält.
 

@@ -7,7 +7,7 @@ import { OperatorApp } from './OperatorApp';
 import './styles.css';
 
 // Einstieg der Betreiber-App. Bewusst ohne Service Worker und ohne gespeichertes Thema: Die App folgt dem Gerät
-// (tokens.css) und legt nichts im Browser ab (ADR 0070).
+// (tokens.css) und legt nichts im Browser ab (ADR 0071).
 const rootEl = document.getElementById('root');
 if (!rootEl) {
   // Lauter Fehler statt stiller Leere, falls index.html den Wurzelknoten verliert.

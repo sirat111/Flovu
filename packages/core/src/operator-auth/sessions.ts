@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { RandomBytes } from '../deps.js';
 
-// Sitzungen des Betreiber-Bereichs (ADR 0070 Punkt 2): 32 Zufallsbytes als base64url, nur im Arbeitsspeicher und nur
+// Sitzungen des Betreiber-Bereichs (ADR 0071 Punkt 2): 32 Zufallsbytes als base64url, nur im Arbeitsspeicher und nur
 // als SHA-256-Hash. Keine Datenbank-Tabelle: Nach jedem Einspielen und Neustart sind alle Sitzungen weg. Ob das Konto
 // noch gilt (abgeschaltet, gesperrt, Zugang neu gesetzt), prueft je Anfrage `checkOperatorSession` an der Kontozeile
 // mit dem Stand der Zugangsdaten, den sich die Sitzung bei der Anmeldung gemerkt hat;

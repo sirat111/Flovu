@@ -26,7 +26,7 @@ const OperatorEnvSchema = z.object({
 
 // Den Bereich benutzt eine einzelne Person; wenige Verbindungen lassen den Restaurants das Verbindungsbudget der
 // Datenbank. Die Rolle hat `CONNECTION LIMIT 3` (Rollen-Skript): Der Server haelt hoechstens zwei, ein Konto-Befehl,
-// der als eigener Prozess daneben laeuft, stellt sich mit `limitOperatorPool(1)` auf eine (ADR 0070 Punkt 7).
+// der als eigener Prozess daneben laeuft, stellt sich mit `limitOperatorPool(1)` auf eine (ADR 0071 Punkt 7).
 const OPERATOR_POOL_MAX = 2;
 let configuredMax = OPERATOR_POOL_MAX;
 

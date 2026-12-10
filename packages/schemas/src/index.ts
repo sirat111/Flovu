@@ -620,9 +620,38 @@ export {
   MAX_CHOICES_PER_GROUP,
   MAX_POSITION_REMOVALS,
   MAX_CONTACT_NAME_LENGTH,
+  ContactNameSchema,
   MAX_CONTACT_PHONE_LENGTH,
   MAX_NOTE_LENGTH,
 } from './create-order.js';
+// Angebot mit Nummer (ADR 0070): Entwurf ablegen, aus dem Angebot anlegen, Angebote eines Gespraechs verwerfen
+export {
+  ConversationRefSchema,
+  type ConversationRef,
+  ORDER_QUOTE_VALIDITY_SECONDS,
+  ORDER_QUOTE_KEY_PREFIX,
+  SavedQuoteDraftSchema,
+  type SavedQuoteDraft,
+  SaveOrderQuoteInputSchema,
+  type SaveOrderQuoteInput,
+  SaveOrderQuoteResultSchema,
+  type SaveOrderQuoteResult,
+  CreateOrderFromQuoteInputSchema,
+  type CreateOrderFromQuoteInput,
+  OrderQuoteErrorSchema,
+  type OrderQuoteError,
+  CreateOrderFromQuoteResultSchema,
+  type CreateOrderFromQuoteResult,
+  DiscardConversationQuotesInputSchema,
+  type DiscardConversationQuotesInput,
+  DiscardConversationQuotesResultSchema,
+  type DiscardConversationQuotesResult,
+  MAX_QUOTES_PER_CONVERSATION,
+  SupersedeConversationQuotesInputSchema,
+  type SupersedeConversationQuotesInput,
+  SupersedeConversationQuotesResultSchema,
+  type SupersedeConversationQuotesResult,
+} from './saved-quote.js';
 
 // Lieferung: Zonen, Oeffnungszeiten, Lieferadresse
 export {
@@ -866,7 +895,7 @@ export {
   type AdvanceOrderResult,
 } from './advance-order.js';
 export { IdempotencyKeyReusedSchema, type IdempotencyKeyReused } from './idempotency-key.js';
-// Protokoll des Betreiber-Bereichs (ADR 0069 A, ADR 0070 Punkt 6): feste Liste der Handlungen, Konto und Weg.
+// Protokoll des Betreiber-Bereichs (ADR 0069 A, ADR 0071 Punkt 6): feste Liste der Handlungen, Konto und Weg.
 export {
   OPERATOR_AUDIT_ACTIONS,
   OPERATOR_SIGN_IN_FAILURE_ACTIONS,
@@ -880,7 +909,7 @@ export {
   OperatorAuditEntrySchema,
   type OperatorAuditEntry,
 } from './operator-audit-action.js';
-// Anmeldung am Betreiber-Bereich (ADR 0070): Kontoname und Anmelde-Body.
+// Anmeldung am Betreiber-Bereich (ADR 0071): Kontoname und Anmelde-Body.
 export {
   OPERATOR_LOGIN_NAME_PATTERN,
   OperatorLoginNameSchema,
@@ -1761,6 +1790,9 @@ export {
   type MenuItemCheck,
   OrderQuoteCheckSchema,
   type OrderQuoteCheck,
+  SavedOrderQuoteCheckSchema,
+  type SavedOrderQuoteCheck,
+  MAX_SUMMARY_LENGTH,
   QuoteRejectionErrorSchema,
   AddressCheckSchema,
   type AddressCheck,
@@ -1779,6 +1811,8 @@ export {
   CheckErrorClassSchema,
   OrderCheckReportSchema,
   type OrderCheckReport,
+  PromisedMinutesSchema,
+  SavedQuoteLineSchema,
 } from './order-checks.js';
 export {
   VOICE_PROVIDERS,
@@ -1799,6 +1833,8 @@ export {
   type VoiceFunctionCall,
   VoiceCallRecordResultSchema,
   type VoiceCallRecordResult,
+  VoiceCallEndResultSchema,
+  type VoiceCallEndResult,
   RegisterVoiceAgentResultSchema,
   type RegisterVoiceAgentResult,
   RevokeVoiceAgentResultSchema,

@@ -5,7 +5,7 @@ import { bigint, check, pgTable, smallint, text, timestamp, uuid } from 'drizzle
 // Tabelle gehoert keinem Restaurant und traegt deshalb keine `tenant_id` — die vom Inhaber zugestimmte Ausnahme von
 // Regel 6. Lesen und schreiben darf nur `fluvo_operator`, die Laufzeitrolle hat keinerlei Recht (Migration 0055).
 //
-// Anmelde-Spalten (ADR 0070 Punkt 6, Migration 0056). Die `id` erzeugt der Code vor dem Einfuegen, weil das Geheimnis
+// Anmelde-Spalten (ADR 0071 Punkt 6, Migration 0057). Die `id` erzeugt der Code vor dem Einfuegen, weil das Geheimnis
 // des zweiten Faktors an sie gebunden verschluesselt wird. `fluvo_operator` darf nur die Spalten der Anmeldung
 // aendern, nie `id`, `login_name` oder `created_at`. Der CHECK auf `login_name` traegt dasselbe Muster wie
 // `OPERATOR_LOGIN_NAME_PATTERN` in `@fluvo/schemas`.

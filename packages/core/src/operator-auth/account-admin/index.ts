@@ -1,4 +1,4 @@
-// Eingang `@fluvo/core/operator-account-admin` (ADR 0070 Punkt 5 und 6): die Konto-Befehle des Betreiber-Bereichs.
+// Eingang `@fluvo/core/operator-account-admin` (ADR 0071 Punkt 5 und 6): die Konto-Befehle des Betreiber-Bereichs.
 // Importieren duerfen ihn nur die Befehle auf dem Server (`apps/api/ops/operator-*`), nie der Web-Teil
 // `apps/api/src/**` (Regel `operator-account-admin-only-from-commands` in .dependency-cruiser.cjs).
 export {

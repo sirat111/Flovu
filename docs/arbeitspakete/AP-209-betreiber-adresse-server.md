@@ -20,7 +20,7 @@ Danach ist der Betreiber-Bereich auf dem Server unter seiner eigenen Adresse err
 
 ## Einordnung
 
-- **Berührt:** [FEST] Regel 8 · [STACK] ADR 0069, ADR 0070 (Entwurf), ADR 0062 (Rollen auf dem Server) · [OFFEN] nichts
+- **Berührt:** [FEST] Regel 8 · [STACK] ADR 0069, ADR 0071 (Entwurf), ADR 0062 (Rollen auf dem Server) · [OFFEN] nichts
 - **Business Brain:** —
 - **Nicht Teil dieses Pakets:** Kundenliste und Vertrag; Zugang für den Wartungs-Container (bleibt verboten)
 
@@ -41,7 +41,7 @@ Danach ist der Betreiber-Bereich auf dem Server unter seiner eigenen Adresse err
 
 | Reihenfolge | Agent / Skill | Wofür |
 |---|---|---|
-| 1 | `architect` (kurz) | Aufstellung gegen ADR 0062 und 0070 gegenlesen |
+| 1 | `architect` (kurz) | Aufstellung gegen ADR 0062 und 0071 gegenlesen |
 | 2 | `tdd-guide` | Tests zuerst: Server-Check, Aufstellung |
 | 3 | Umsetzung | Image, Türsteher, Aufstellung, Server-Check |
 | 4 | `code-reviewer`, `security-reviewer`, `silent-failure-hunter` | Prüfung ohne Vorwissen |

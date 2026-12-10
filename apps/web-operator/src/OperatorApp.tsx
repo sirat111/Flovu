@@ -5,7 +5,7 @@ import { Shell } from './Shell';
 import { SignInPage } from './SignInPage';
 import { StartStatusPage } from './StartStatusPage';
 
-// Betreiber-App (ADR 0070 Punkt 2): Beim Start eine Sitzungsabfrage; ohne bestätigte Sitzung die Anmeldung, sonst
+// Betreiber-App (ADR 0071 Punkt 2): Beim Start eine Sitzungsabfrage; ohne bestätigte Sitzung die Anmeldung, sonst
 // die Hülle. Sagt der Server beim Start nichts Verlässliches, steht das da, mit einem Knopf zum erneuten Fragen.
 // Erneut gefragt wird sonst nur, wenn die Person zur Seite zurückkehrt — nie nach der Uhr, damit eine offene Seite
 // die Sitzung nicht wach hält.

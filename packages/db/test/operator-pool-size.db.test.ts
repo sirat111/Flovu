@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { limitOperatorPool, operatorPoolMax, sql, withOperator } from '@fluvo/db/operator';
 
 // Groesse des Betreiber-Pools. Die Rolle `fluvo_operator` hat `CONNECTION LIMIT 3` (Rollen-Skript): Der Server haelt
-// hoechstens zwei Verbindungen, ein Konto-Befehl als eigener Prozess daneben hoechstens eine (ADR 0070 Punkt 7).
+// hoechstens zwei Verbindungen, ein Konto-Befehl als eigener Prozess daneben hoechstens eine (ADR 0071 Punkt 7).
 // Vitest gibt jeder Testdatei ein eigenes Modul, der Pool hier ist also noch nicht entstanden.
 
 async function backendPid(): Promise<number> {

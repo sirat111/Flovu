@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { defaultDeps } from '../src/deps.js';
 
-// Zweite Sicherung fuer die Felder der Betreiber-Anmeldung (ADR 0070, Regel 8): Gelangt ein Objekt mit Passwort,
+// Zweite Sicherung fuer die Felder der Betreiber-Anmeldung (ADR 0071, Regel 8): Gelangt ein Objekt mit Passwort,
 // Kontoname, Passwort-Hash, verschluesseltem Geheimnis oder gesetztem Cookie in einen Logaufruf, schwaerzt der Logger
 // es nach dem Feldnamen, oben und eine Ebene tiefer. `code` bleibt lesbar: Unter diesem Namen stehen im Log
 // SQLSTATE und Pruefcodes, die einen Fehler auffindbar machen.

@@ -47,7 +47,7 @@ const OPERATOR_PLACES = {
   operatorCode: [OPERATOR_DB, ...OPERATOR_FEATURE_CODE],
   // Wer den Zugang erreichen darf: der Betreiber-Code und die Tests von packages/db, nicht aber deren Helfer,
   // die als @fluvo/db/testing an Tests anderer Pakete hinausgehen. Dazu die Tests des Betreiber-Codes in Kern und API
-  // (ADR 0070); sie sind selbst kein Betreiber-Code.
+  // (ADR 0071); sie sind selbst kein Betreiber-Code.
   mayReachOperatorDb: [
     OPERATOR_DB,
     '^packages/db/test/(?!helpers/)',
@@ -59,14 +59,14 @@ const OPERATOR_PLACES = {
     '^apps/api/demo/demo-operator-',
   ],
 };
-// Einhängestelle der Betreiber-Wege (ADR 0070): `app.ts` hängt `/api/operator` ein, `server.ts` liest beim Start die
+// Einhängestelle der Betreiber-Wege (ADR 0071): `app.ts` hängt `/api/operator` ein, `server.ts` liest beim Start die
 // Einstellungen des Bereichs. Beide dürfen nur den Betreiber-Ordner der API unmittelbar importieren, nichts anderes
 // vom Betreiber-Code (Regel operator-mount-only-through-api-folder). Wer die App baut — Server, Tests und Vorführung —
 // erreicht den Betreiber-Zugang damit zwangsläufig über app.ts; dieser eine Weg ist erlaubt, jeder andere nicht
 // (Regeln operator-db-unreachable-outside-operator-code und operator-code-imported-only-by-operator-places).
 const OPERATOR_MOUNT = ['^apps/api/src/app\\.ts$', '^apps/api/src/server\\.ts$'];
 const APP_BUILDERS = [...OPERATOR_MOUNT, '^apps/api/test/', '^apps/api/demo/'];
-// Konto-Schreibfunktionen des Betreiber-Bereichs (ADR 0070 Punkt 6): `@fluvo/core/operator-account-admin`. Nur die
+// Konto-Schreibfunktionen des Betreiber-Bereichs (ADR 0071 Punkt 6): `@fluvo/core/operator-account-admin`. Nur die
 // Befehle auf dem Server (apps/api/ops/operator-*) duerfen sie erreichen, nie der Web-Teil.
 const OPERATOR_ACCOUNT_ADMIN = '^packages/core/src/operator-auth/account-admin/';
 const OPERATOR_FIXTURES = {
@@ -239,7 +239,7 @@ module.exports = {
     {
       name: 'operator-code-imported-only-by-operator-places',
       comment:
-        'Ergänzt die Regel über beliebig viele Schritte um die, die die App bauen (app.ts, server.ts, Tests und Vorführung): Sie erreichen den Betreiber-Zugang zwangsläufig über die Einhängestelle app.ts. Unmittelbar importieren darf Betreiber-Code (Zugang, Abrechnung, Anmeldung im Kern, Betreiber-Ordner der API, Betreiber-Befehle) deshalb nur, wer ihn erreichen darf, und die Einhängestelle selbst (ADR 0070). Jede andere Kette in den Betreiber-Code fiele an ihrem letzten Glied auf.',
+        'Ergänzt die Regel über beliebig viele Schritte um die, die die App bauen (app.ts, server.ts, Tests und Vorführung): Sie erreichen den Betreiber-Zugang zwangsläufig über die Einhängestelle app.ts. Unmittelbar importieren darf Betreiber-Code (Zugang, Abrechnung, Anmeldung im Kern, Betreiber-Ordner der API, Betreiber-Befehle) deshalb nur, wer ihn erreichen darf, und die Einhängestelle selbst (ADR 0071). Jede andere Kette in den Betreiber-Code fiele an ihrem letzten Glied auf.',
       severity: 'error',
       from: {
         pathNot: [
@@ -255,7 +255,7 @@ module.exports = {
     {
       name: 'operator-mount-only-through-api-folder',
       comment:
-        'Die Einhängestelle app.ts und der Server-Start server.ts importieren vom Betreiber-Code nur den Betreiber-Ordner der API (apps/api/src/operator), nie den Zugang @fluvo/db/operator, die Anmeldung im Kern oder die Befehle unmittelbar (ADR 0070).',
+        'Die Einhängestelle app.ts und der Server-Start server.ts importieren vom Betreiber-Code nur den Betreiber-Ordner der API (apps/api/src/operator), nie den Zugang @fluvo/db/operator, die Anmeldung im Kern oder die Befehle unmittelbar (ADR 0071).',
       severity: 'error',
       from: { path: OPERATOR_MOUNT },
       to: { path: OPERATOR_PLACES.operatorCode, pathNot: '^apps/api/src/operator/' },
@@ -271,7 +271,7 @@ module.exports = {
     {
       name: 'operator-account-admin-only-from-commands',
       comment:
-        'Server und Befehl melden sich beide als fluvo_operator an; die Datenbank kann sie nicht unterscheiden (ADR 0070 Punkt 6). Konten anlegen, entsperren, abschalten und Passwort oder Code neu setzen gibt es deshalb nur per Befehl auf dem Server: Die Konto-Schreibfunktionen @fluvo/core/operator-account-admin erreicht der Web-Teil apps/api/src über keinen Weg, auch nicht über eine Datei, die sie weiterreicht. Erlaubt sind nur die Befehle apps/api/ops/operator-*.',
+        'Server und Befehl melden sich beide als fluvo_operator an; die Datenbank kann sie nicht unterscheiden (ADR 0071 Punkt 6). Konten anlegen, entsperren, abschalten und Passwort oder Code neu setzen gibt es deshalb nur per Befehl auf dem Server: Die Konto-Schreibfunktionen @fluvo/core/operator-account-admin erreicht der Web-Teil apps/api/src über keinen Weg, auch nicht über eine Datei, die sie weiterreicht. Erlaubt sind nur die Befehle apps/api/ops/operator-*.',
       severity: 'error',
       from: { path: ['^apps/api/src/', '^apps/api/__fixtures__/[^/]+/src/'] },
       to: { path: OPERATOR_ACCOUNT_ADMIN, reachable: true },

@@ -14,6 +14,9 @@ export const SERVER_ERROR_KINDS = [
   // gescheitert, offene Bestellung ueber der Frist behalten, kein Restaurant gefunden oder Gefundenes nicht geloescht.
   // Der Grund steht in `error_type`.
   'server.retention_failed',
+  // Der Aufraeum-Takt der Angebote (ADR 0070) ist gescheitert, ganz oder fuer ein Restaurant, oder fand kein Restaurant;
+  // der Grund steht in `error_type` (`pass_failed`, `tenant_failed`, `no_tenants`).
+  'server.quote_cleanup_failed',
   'server.process_unhandled',
   // Ein Druckauftrag liess sich beim Abholen nicht drucken und ist endgueltig `failed`; der Bon kommt nie. Der Grund
   // steht als fester Code in `error_type`, nie die Meldung des Renderns (sie kann Bon-Inhalt tragen).
@@ -45,6 +48,9 @@ export const SERVER_ERROR_KINDS = [
   'server.voice_check_failed',
   // Ein Funktionsaufruf verpasste seine harte Frist und wurde an einen Menschen uebergeben; gedrosselt je Fenster.
   'server.voice_check_deadline',
+  // Das Ende eines Anrufs fand das Gespraech gesperrt und wurde mit 503 `busy` abgewiesen, damit Retell es wiederholt;
+  // gedrosselt je Fenster. Haeufig heisst: Ablegen und Ende behindern sich, Angebote bleiben womoeglich liegen.
+  'server.voice_call_busy',
   // Eine Anfrage an die Eingaenge der Telefon-KI kam von ausserhalb der Absender-Liste; gedrosselt je Fenster. Viele
   // davon heissen womoeglich, dass Retell seine Absender-Adressen geaendert hat.
   'server.voice_source_foreign',
@@ -52,10 +58,10 @@ export const SERVER_ERROR_KINDS = [
   // und einmal taeglich als Erinnerung), eine Sperre ging verloren, ein Restaurant oder der Rundblick scheiterte. In
   // `error_type` steht der Code des Anbieters oder der Grund, nie ein Text; der HTTP-Status steht nur in der Logzeile.
   'server.voice_sync_failed',
-  // Der gemeinsame Deckel der Fehlversuche an der Betreiber-Anmeldung ist erreicht (ADR 0070 Punkt 4); bis zum Ende
+  // Der gemeinsame Deckel der Fehlversuche an der Betreiber-Anmeldung ist erreicht (ADR 0071 Punkt 4); bis zum Ende
   // der Minute bekommen alle 429. Ohne Herkunft, Kontoname und Konto-ID.
   'server.operator_sign_in_cap',
-  // Fuenf falsche Codes in Folge haben ein Betreiber-Konto hart gesperrt (ADR 0070 Punkt 4); freigeben kann nur der
+  // Fuenf falsche Codes in Folge haben ein Betreiber-Konto hart gesperrt (ADR 0071 Punkt 4); freigeben kann nur der
   // Befehl auf dem Server. Je Eintritt einmal, ohne Herkunft, Kontoname und Konto-ID.
   'server.operator_locked',
 ] as const;

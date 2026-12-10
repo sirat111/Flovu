@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../../src/app.js';
 import { defaultDeps } from '../../src/deps.js';
 
-// Strenge Herkunftspruefung der Betreiber-Wege (ADR 0070 Punkt 2 „CSRF“) in zwei Lagen, die nur die App als Ganzes
+// Strenge Herkunftspruefung der Betreiber-Wege (ADR 0071 Punkt 2 „CSRF“) in zwei Lagen, die nur die App als Ganzes
 // zeigt: Hinter dem Tuersteher gilt der lokale `http`-Weg nie, auch nicht fuer einen Namen unter `.localhost`
 // ausserhalb von `production`. Und jede Ablehnung faellt im Protokoll auf — hoechstens eine Warnzeile je Minute, ohne
 // Herkunft, Rechnername oder Adresse. Abmelden ohne Cookie endet nach der Pruefung mit 401, vor jeder Abfrage: Kein

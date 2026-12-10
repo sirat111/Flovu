@@ -1,7 +1,7 @@
 import type { FastifyReply, FastifyRequest, FastifyServerOptions } from 'fastify';
 import { hostNameOf } from '../proxy.js';
 
-// Harte Aufteilung nach Rechnername (ADR 0070 Punkt 1): Unter dem Betreiber-Namen gibt es nur `/api/operator/*` und die
+// Harte Aufteilung nach Rechnername (ADR 0071 Punkt 1): Unter dem Betreiber-Namen gibt es nur `/api/operator/*` und die
 // gebaute Betreiber-App, unter jedem anderen Namen nie. Gelesen wird die rohe `Host`-Kopfzeile, nie der von Fastify
 // abgeleitete Rechnername, der hinter dem Tuersteher einer mitgeschickten `X-Forwarded-Host`-Angabe folgt (ADR 0061
 // Punkt 7). Beide Richtungen antworten wie ein unbekannter Weg, ohne Hinweis auf den jeweils anderen Bereich.
@@ -24,7 +24,7 @@ export function isApiPath(url: string): boolean {
   return path === API_PREFIX || path.startsWith(`${API_PREFIX}/`);
 }
 
-// Ein Betreiber-Name fuer den lokalen Weg (ADR 0070 Nachtrag 2026-12-09): `localhost` oder ein Name darunter. Browser
+// Ein Betreiber-Name fuer den lokalen Weg (ADR 0071 Nachtrag 2026-12-09): `localhost` oder ein Name darunter. Browser
 // behandeln nur diese Namen ohne HTTPS als sicheren Kontext; eine Loopback-Adresse als Name zaehlt bewusst nicht.
 export function isLocalOperatorName(host: string): boolean {
   const name = host.toLowerCase();

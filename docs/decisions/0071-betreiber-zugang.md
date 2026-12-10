@@ -1,4 +1,4 @@
-# 0070 · Betreiber-Zugang: eigene Adresse, Anmeldung mit Passwort und Code, Sitzungen im Arbeitsspeicher
+# 0071 · Betreiber-Zugang: eigene Adresse, Anmeldung mit Passwort und Code, Sitzungen im Arbeitsspeicher
 
 - **Status:** angenommen (Sirat, 2026-12-09)
 - **Datum:** 2026-12-08

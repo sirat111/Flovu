@@ -30,7 +30,7 @@ const errorReportConfig = parseErrorReportEnv(process.env);
 const voiceConfig = parseVoiceEnv(process.env);
 const voiceAdminConfig = parseVoiceAdminEnv(process.env);
 assertDatabaseEnv(process.env);
-// Betreiber-Bereich (ADR 0070 Punkt 1): hinter dem Tuersteher erreicht der Browser ihn ueber 443, sonst ueber den Port
+// Betreiber-Bereich (ADR 0071 Punkt 1): hinter dem Tuersteher erreicht der Browser ihn ueber 443, sonst ueber den Port
 // dieses Servers. Seine gebaute App braucht der Server nur, wenn der Bereich an ist.
 const operatorArea = operatorAreaFromEnv(
   process.env,
@@ -99,6 +99,8 @@ const app = buildApp({
   dispatch: { intervalMs: 1_000 },
   // Loeschfrist-Durchsicht (ADR 0066 Abschnitt 6): eine Minute nach dem Start, danach taeglich.
   retention: { initialDelayMs: 60_000, intervalMs: 24 * 60 * 60 * 1_000 },
+  // Aufraeum-Takt der Angebote (ADR 0070): gleich nach dem Start, danach jede Minute.
+  quoteCleanup: { initialDelayMs: 0, intervalMs: 60_000 },
   // Waechter-Takt des Drucks (ADR 0060): alle halbe Minute; ein Bon wartet ab zwei Minuten auf eine Meldung.
   printWatch: { initialDelayMs: 30_000, intervalMs: 30_000 },
   // Fehler-Meldeweg (ADR 0060): „nur Protokoll“ ohne Einstellung, sonst Protokoll plus Nachricht an den Waechter.
@@ -181,7 +183,7 @@ function shutdown(): void {
   app.close().then(
     () => process.exit(0),
     (error: unknown) => {
-      app.log.error({ err: error }, 'shutdown failed');
+      app.log.error({ event: 'shutdown_failed', err: error }, 'shutdown failed');
       process.exit(1);
     },
   );

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { operatorAreaFromEnv, resolveOperatorArea } from '../../src/operator/env.js';
 
-// Der Betreiber-Bereich braucht einen eigenen Rechnernamen (ADR 0070 Punkt 1): Unter ihm gibt es nur
+// Der Betreiber-Bereich braucht einen eigenen Rechnernamen (ADR 0071 Punkt 1): Unter ihm gibt es nur
 // `/api/operator/*`. Traegt er den oeffentlichen Namen der Restaurants, bekaeme jeder Restaurant-Weg 404; der Server
 // startet dann nicht. Genannt werden nur die Namen der Felder.
 
@@ -39,7 +39,7 @@ describe('operator host name next to the public host name', () => {
   });
 });
 
-// Ein Name auf dem eigenen Rechner taugt nur fuer den lokalen Weg ohne TLS (ADR 0070 Punkt 2 mit Nachtrag); in
+// Ein Name auf dem eigenen Rechner taugt nur fuer den lokalen Weg ohne TLS (ADR 0071 Punkt 2 mit Nachtrag); in
 // `production` erwartete die Herkunftspruefung `https` auf einem Namen, den kein Zertifikat traegt, und jede Anmeldung
 // scheiterte erst im Browser. Der Start bricht deshalb gleich ab und nennt nur Feldnamen.
 describe('operator host name on the own machine', () => {

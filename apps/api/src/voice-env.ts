@@ -93,12 +93,14 @@ export function parseVoiceEnv(
 export function logVoiceStartup(config: VoiceConfig | undefined, log: VoiceStartupLog): void {
   if (config === undefined) {
     log.info(
+      // fluvo-pii-ok: im Text steht nur der Name der Umgebungsvariable, kein Wert
       { event: 'voice.retell_off' },
       `voice: Retell inputs off (${RETELL_API_KEYS_ENV} unset)`,
     );
     return;
   }
   log.info(
+    // fluvo-pii-ok: nur die Anzahl der Schlüssel und Adressen, keine Werte
     {
       event: 'voice.retell_on',
       keys: config.retellApiKeys.length,
@@ -190,7 +192,11 @@ export function logVoiceSyncStartup(
   const fields = { event: 'voice.sync_off', reason: 'admin_key_missing' };
   const message = `voice: sync with Retell off (${RETELL_ADMIN_API_KEY_ENV} unset), menu changes are still marked`;
   if (inputs.inputsOn) {
-    log.warn(fields, `${message}; Retell inputs are on, so the AI hears no menu change`);
+    log.warn(
+      fields,
+      // fluvo-pii-ok: fester Text mit dem Namen der Umgebungsvariable, kein Wert
+      `${message}; Retell inputs are on, so the AI hears no menu change`,
+    );
     return;
   }
   log.info(fields, message);

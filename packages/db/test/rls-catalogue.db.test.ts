@@ -35,11 +35,13 @@ const EXCEPTIONS = new Set<string>([
 // Tenant-Tabellen, deren Zeilen `fluvo_app` loeschen darf: die Personendaten der Klasse a (ADR 0016 Punkt 3). Der
 // Loeschweg entfernt sie hart als ganze Zeile, waehrend der Beleg bleibt; jede Loeschung steht im selben Schritt im
 // Loeschregister und im Ereignisprotokoll (ADR 0066 Abschnitte 4 und 7, Migration 0048). Belege, Protokolle und
-// Kassendaten bleiben ohne DELETE.
+// Kassendaten bleiben ohne DELETE. Das Angebot mit Nummer (ADR 0070) ist eine kurzlebige Kopie der Klasse a: Es wird am
+// Ende des Gespraechs oder nach Ablauf vom Aufraeum-Takt geloescht, ohne Register (ADR 0070, Abschnitt „Loeschweg“).
 const DELETABLE_PERSONAL_DATA = new Set<string>([
   'customers',
   'order_customer_details',
   'order_item_notes',
+  'order_quotes',
 ]);
 
 interface CatalogueRow {
@@ -129,6 +131,12 @@ describe('RLS catalogue — every tenant table is sealed (fluvo_app)', () => {
         `${row.relname}: fluvo_app DELETE`,
       ).toBe(DELETABLE_PERSONAL_DATA.has(row.relname));
     }
+  });
+
+  // Ein Eintrag ohne Tabelle waere eine Erlaubnis, die niemand prueft.
+  it('every table allowed to delete personal data exists and carries tenant_id', () => {
+    const tenantTables = new Set(rows.filter((r) => r.has_tenant_id).map((r) => r.relname));
+    expect([...DELETABLE_PERSONAL_DATA].filter((table) => !tenantTables.has(table))).toEqual([]);
   });
 
   it('tenants (the documented exception) still has RLS enabled, forced, and a policy', () => {

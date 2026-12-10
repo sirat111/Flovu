@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../../src/app.js';
 import { CONTENT_SECURITY_POLICY } from '../../src/plugins/security-headers.js';
 
-// Auslieferung je Rechnername (ADR 0070 Punkt 1, Tabelle „Anfrage an“): Dasselbe Programm liefert unter dem
+// Auslieferung je Rechnername (ADR 0071 Punkt 1, Tabelle „Anfrage an“): Dasselbe Programm liefert unter dem
 // Betreiber-Namen (rohe `Host`-Kopfzeile) nur die gebaute Betreiber-App und `/api/operator/*` aus, unter jedem anderen
 // Namen nur die Restaurant-App wie bisher. Der Rückfall auf die App-Hülle hängt am Namen: Der Betreiber-Name bekommt
 // nie die Restaurant-App, der Restaurant-Name nie die Betreiber-App. Unter dem Betreiber-Namen gibt es keinen Service

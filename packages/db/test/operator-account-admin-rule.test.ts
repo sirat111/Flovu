@@ -7,7 +7,7 @@ import { violationsFor } from './helpers/depcruise.js';
 
 // Server und Befehl melden sich beide als `fluvo_operator` an; die Datenbank kann sie nicht unterscheiden. Dass Konten
 // nur per Befehl angelegt, entsperrt, abgeschaltet und mit neuem Passwort oder Code versehen werden, ist deshalb eine
-// Regel im Code (ADR 0070 Punkt 6): Die Konto-Schreibfunktionen `@fluvo/core/operator-account-admin` erreicht der
+// Regel im Code (ADR 0071 Punkt 6): Die Konto-Schreibfunktionen `@fluvo/core/operator-account-admin` erreicht der
 // Web-Teil `apps/api/src/**` über keinen Weg, nur die Befehle `apps/api/ops/operator-*`. Gegenprobe: Fixtures unter
 // `apps/api/__fixtures__/operator-account-admin-route/`.
 

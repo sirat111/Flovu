@@ -6,7 +6,7 @@ import {
   OperatorAuditEntrySchema,
 } from '../src/index.js';
 
-// Die Handlungen im Protokoll des Betreiber-Bereichs sind eine feste Liste (ADR 0070 Punkt 6), kein Namensmuster
+// Die Handlungen im Protokoll des Betreiber-Bereichs sind eine feste Liste (ADR 0071 Punkt 6), kein Namensmuster
 // mehr: Dieselbe Liste steht als CHECK in der Datenbank, eine neue Handlung braucht eine neue Migration. So kann
 // weder ein Name noch ein Satz ins Protokoll gelangen, und die Datenbank lässt nichts Unbekanntes zu.
 

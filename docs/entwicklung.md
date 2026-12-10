@@ -57,7 +57,7 @@ Diese Namen stehen darin:
 | `FLOVU_BACKUP_PASSWORD` | Passwort der Sicherungsrolle |
 | `FLOVU_OPERATOR_USER` | Name der Betreiber-Rolle, muss `fluvo_operator` sein (siehe Abschnitt 4) |
 | `FLOVU_OPERATOR_PASSWORD` | Passwort der Betreiber-Rolle |
-| `FLOVU_OPERATOR_HOST` | Rechnername des Betreiber-Bereichs ([ADR 0070](decisions/0070-betreiber-zugang.md)); darf nicht gleich `FLOVU_PUBLIC_HOST` sein |
+| `FLOVU_OPERATOR_HOST` | Rechnername des Betreiber-Bereichs ([ADR 0071](decisions/0071-betreiber-zugang.md)); darf nicht gleich `FLOVU_PUBLIC_HOST` sein |
 | `FLOVU_OPERATOR_TOTP_KEY` | Schlüssel, mit dem das Geheimnis des zweiten Faktors verschlüsselt wird: genau 32 Zufallsbytes in base64url. Nicht in dieselbe Sicherung wie die Datenbank |
 | `FLOVU_OPERATOR_KEY` | Betreiber-Schlüssel ([ADR 0026](decisions/0026-inhaber-zugang-einladung.md)): öffnet nur `POST /invitations` mit der Kopfzeile `x-operator-key`, für die erste Einladung eines Restaurants über die Schnittstelle. Leer oder kürzer als 32 Zeichen heißt: der Weg ist zu (401). Auf dem Server ist er nicht gesetzt; Einladungen laufen dort über `onboard … --invite` bzw. `create-tenant … --invite` |
 
@@ -259,7 +259,7 @@ drizzle-kit lädt die `.env` **nicht** selbst — es erwartet die Datenbank-Vari
 
 **Migration 0028 (Lieferzonen, ADR 0053) auf einer bestehenden Entwicklungs-DB:** Sie bricht ab, wenn aktive Lieferzonen eines Restaurants denselben Namen tragen; `drizzle-kit migrate` zeigt die Meldung dazu nicht. Scheitert `pnpm db:migrate` nach diesem Stand ohne Meldung, liegen vermutlich doppelte Zonennamen aus alten Testdaten vor — dann die lokale Datenbank neu aufbauen (`pnpm db:reset`, danach `pnpm seed`).
 
-**Migration 0056 (Betreiber-Anmeldung, ADR 0070):** Sie bricht mit eigener Meldung ab, wenn `operator_accounts` oder `operator_audit_log` schon Zeilen enthalten. Lokal dann `pnpm db:reset`.
+**Migration 0057 (Betreiber-Anmeldung, ADR 0071):** Sie bricht mit eigener Meldung ab, wenn `operator_accounts` oder `operator_audit_log` schon Zeilen enthalten. Lokal dann `pnpm db:reset`.
 
 > **Migrationen nie nachträglich ändern.** Sobald eine Migrationsdatei eingecheckt ist, wird sie nicht mehr bearbeitet (auch nicht der von Hand ergänzte RLS-Teil). Eine Korrektur oder Erweiterung kommt immer als **neue** Migration (`.claude/rules/git.md`).
 
@@ -285,7 +285,7 @@ Das Skript (`apps/api/demo/demo.ts`) führt in Abschnitten durch den ganzen Weg 
 
 **Nur die Onboarding-Strecke, ohne `.env` und ohne die eigene Datenbank:** `pnpm demo:onboarding:throwaway` startet eine Wegwerf-Datenbank und zeigt Abschnitt 60 von `pnpm demo`: Eine leere Vorlage und eine unbeantwortete Frage werden abgelehnt; ein erfundenes Restaurant wird aus der gefüllten Vorlage umgewandelt, im Probelauf geprüft und mit `onboard --apply --invite` eingerichtet; der Inhaber löst die Einladung ein und sieht Karte, Lieferzonen und Öffnungszeiten, ohne etwas im Inhaber-Bereich eingetragen zu haben; zuletzt eine Lieferbestellung in eine importierte Zone mit Extra und Liefergebühr. Danach entfernt es die Datenbank.
 
-**Nur die Betreiber-Anmeldung, ohne `.env` und ohne die eigene Datenbank:** `pnpm demo:betreiber:throwaway` startet eine Wegwerf-Datenbank und zeigt den Abschnitt aus `pnpm demo` ([ADR 0070](decisions/0070-betreiber-zugang.md)): Konto per Befehl anlegen, anmelden, falsche Passwörter bis zur Pause je Herkunft, falsche Codes bis zur harten Sperre, Freigabe per Befehl, abmelden, Protokoll. Name, Passwort und Schlüssel sind erfunden.
+**Nur die Betreiber-Anmeldung, ohne `.env` und ohne die eigene Datenbank:** `pnpm demo:betreiber:throwaway` startet eine Wegwerf-Datenbank und zeigt den Abschnitt aus `pnpm demo` ([ADR 0071](decisions/0071-betreiber-zugang.md)): Konto per Befehl anlegen, anmelden, falsche Passwörter bis zur Pause je Herkunft, falsche Codes bis zur harten Sperre, Freigabe per Befehl, abmelden, Protokoll. Name, Passwort und Schlüssel sind erfunden.
 
 **Vorführung der Annahme-App im Browser (Stand 2026-10-23):** `pnpm seed` legt erfundene Testdaten an — **Hand-Bestellungen direkt quittiert** (wie die manuelle Route), **zwei KI-Bestellungen unquittiert** (Akteur `voice`), damit Jetzt-Leiste und Spalte „Quittieren" etwas zeigen, dazu Bestellungen in jedem Endzustand (Storno mit Grund, „nicht abgeholt“) für die Seite „Heute“. Nur `pnpm seed` legt zusätzlich eine **am Vortag angenommene, heute übergebene** Bestellung an (Option `earlierDayOrder` in `apps/api/seed/run-seed.ts`, gesetzt in `seed.ts`); der Seed-Test (`apps/api/test/seed.db.test.ts`) prüft die Grundform ganz auf dem heutigen Geschäftstag. Die Ende-zu-Ende-Tests rufen `pnpm seed` und sehen die Vortags-Bestellung also mit. Quittieren verändert die Daten; für eine zweite Vorführung oder einen Ende-zu-Ende-Lauf mit Änderungen deshalb neu seeden. Die Seite „Heute“ liegt unter `/heute`.
 
@@ -305,7 +305,7 @@ Das Skript (`apps/api/demo/demo.ts`) führt in Abschnitten durch den ganzen Weg 
 pnpm operator:account <create|reset-password|reset-totp|unlock|disable|status> --login <name>
 ```
 
-Braucht ein Terminal, die laufende Datenbank und in `.env` Betreiber-Zugang und `FLOVU_OPERATOR_TOTP_KEY`. Das Passwort tippst du zweimal verdeckt ein, nie als Argument; den Schlüssel des zweiten Faktors zeigt der Befehl einmal als Text und speichert erst nach einem richtigen Code aus der App. Was jeder Unterbefehl bewirkt: [ADR 0070](decisions/0070-betreiber-zugang.md) Punkt 5. Auf dem Server läuft er im Programm-Container; dort ist er erst mit Scheibe S2c im Image.
+Braucht ein Terminal, die laufende Datenbank und in `.env` Betreiber-Zugang und `FLOVU_OPERATOR_TOTP_KEY`. Das Passwort tippst du zweimal verdeckt ein, nie als Argument; den Schlüssel des zweiten Faktors zeigt der Befehl einmal als Text und speichert erst nach einem richtigen Code aus der App. Was jeder Unterbefehl bewirkt: [ADR 0071](decisions/0071-betreiber-zugang.md) Punkt 5. Auf dem Server läuft er im Programm-Container; dort ist er erst mit Scheibe S2c im Image.
 
 ### Ein echtes Restaurant anlegen: `pnpm tenant:create`
 

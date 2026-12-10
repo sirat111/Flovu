@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closeQuietly, connectApp, connectMigrator, type DbClient } from './helpers/db-clients.js';
 import { connectOperator } from './helpers/operator-client.js';
 
-// Konto-Spalten und Protokoll der Betreiber-Anmeldung (ADR 0070 Punkt 6, Migration nach 0055). `fluvo_operator` liest
+// Konto-Spalten und Protokoll der Betreiber-Anmeldung (ADR 0071 Punkt 6, Migration nach 0055). `fluvo_operator` liest
 // und legt Konten an (mit `id` aus dem Code) und ändert nur die Spalten der Anmeldung; `login_name` und `id` nie,
 // löschen und leeren nie. Das Protokoll bleibt nur anfügbar; eingefügt werden nur Handlung, Konto und Weg, die
 // Handlung aus einer festen Liste. `fluvo_app` hat weiter keinerlei Recht. Geprüft als Laufzeitrollen; den Katalog

@@ -1,4 +1,4 @@
-import { recordCallEnded, recordCallStarted } from '@fluvo/module-voice';
+import { recordCallEndedDiscardingQuotes, recordCallStarted } from '@fluvo/module-voice';
 import {
   closeQuietly,
   connectMigrator,
@@ -10,7 +10,8 @@ import {
 import type { VoiceCallEnded, VoiceCallStarted } from '@fluvo/schemas';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-// Anrufe festhalten (Migration 0050), als `fluvo_app` unter RLS. Idempotent ueber (Anruf-ID, Ereignis): derselbe
+// Anrufe festhalten (Migration 0050), als `fluvo_app` unter RLS; das Ende auf dem Weg, der die Angebote des Anrufs
+// verwirft (hier gibt es keine). Idempotent ueber (Anruf-ID, Ereignis): derselbe
 // Beginn zweimal ergibt eine Zeile, dasselbe Ende zweimal aendert nur beim ersten Mal, ein Ende vor dem Beginn geht
 // auch. Eine Anruf-ID eines anderen Restaurants ergibt `foreign_call` — ohne Fehler und ohne Aenderung, obwohl die
 // fremde Zeile fuer den Schreibenden unsichtbar ist. Erfundene IDs.
@@ -92,11 +93,15 @@ describe('recordCallStarted', () => {
   });
 });
 
-describe('recordCallEnded', () => {
+describe('recordCallEndedDiscardingQuotes', () => {
   it('sets end and duration on a started call', async () => {
     const callId = fakeProviderId('call_log');
     await recordCallStarted(a, started(callId));
-    expect(await recordCallEnded(a, ended(callId))).toEqual({ ok: true, status: 'recorded' });
+    expect(await recordCallEndedDiscardingQuotes(a, ended(callId))).toEqual({
+      ok: true,
+      status: 'recorded',
+      discarded: 0,
+    });
     expect(await rowsFor(a, callId)).toEqual([
       expect.objectContaining({ started_at: STARTED, ended_at: ENDED, duration_seconds: 754 }),
     ]);
@@ -105,10 +110,16 @@ describe('recordCallEnded', () => {
   it('the same end twice changes the call only the first time', async () => {
     const callId = fakeProviderId('call_log');
     await recordCallStarted(a, started(callId));
-    await recordCallEnded(a, ended(callId));
-    expect(await recordCallEnded(a, ended(callId, { endedAt: LATER_END, seconds: 1200 }))).toEqual({
+    await recordCallEndedDiscardingQuotes(a, ended(callId));
+    expect(
+      await recordCallEndedDiscardingQuotes(
+        a,
+        ended(callId, { endedAt: LATER_END, seconds: 1200 }),
+      ),
+    ).toEqual({
       ok: true,
       status: 'duplicate',
+      discarded: 0,
     });
     expect(await rowsFor(a, callId)).toEqual([
       expect.objectContaining({ ended_at: ENDED, duration_seconds: 754 }),
@@ -117,7 +128,11 @@ describe('recordCallEnded', () => {
 
   it('an end before its start records the call, and the late start changes nothing', async () => {
     const callId = fakeProviderId('call_log');
-    expect(await recordCallEnded(a, ended(callId))).toEqual({ ok: true, status: 'recorded' });
+    expect(await recordCallEndedDiscardingQuotes(a, ended(callId))).toEqual({
+      ok: true,
+      status: 'recorded',
+      discarded: 0,
+    });
     expect(await recordCallStarted(a, started(callId, LATER_END))).toMatchObject({ ok: true });
     expect(await rowsFor(a, callId)).toEqual([
       expect.objectContaining({ started_at: STARTED, ended_at: ENDED, duration_seconds: 754 }),
@@ -125,11 +140,15 @@ describe('recordCallEnded', () => {
   });
 });
 
-describe('recordCallEnded without any start', () => {
+describe('recordCallEndedDiscardingQuotes without any start', () => {
   it('records the call with end and duration, its start unknown', async () => {
     const callId = fakeProviderId('call_log');
     const event: VoiceCallEnded = { ...ended(callId), started_at: null };
-    expect(await recordCallEnded(a, event)).toEqual({ ok: true, status: 'recorded' });
+    expect(await recordCallEndedDiscardingQuotes(a, event)).toEqual({
+      ok: true,
+      status: 'recorded',
+      discarded: 0,
+    });
     expect(await rowsFor(a, callId)).toEqual([
       expect.objectContaining({ started_at: null, ended_at: ENDED, duration_seconds: 754 }),
     ]);
@@ -137,7 +156,7 @@ describe('recordCallEnded without any start', () => {
 
   it('a start arriving afterwards fills the unknown start, and only once', async () => {
     const callId = fakeProviderId('call_log');
-    await recordCallEnded(a, { ...ended(callId), started_at: null });
+    await recordCallEndedDiscardingQuotes(a, { ...ended(callId), started_at: null });
     expect(await recordCallStarted(a, started(callId))).toEqual({ ok: true, status: 'recorded' });
     expect(await recordCallStarted(a, started(callId, LATER_END))).toEqual({
       ok: true,
@@ -150,7 +169,7 @@ describe('recordCallEnded without any start', () => {
 
   it('B cannot fill the unknown start of a call of A', async () => {
     const callId = fakeProviderId('call_log');
-    await recordCallEnded(a, { ...ended(callId), started_at: null });
+    await recordCallEndedDiscardingQuotes(a, { ...ended(callId), started_at: null });
     expect(await recordCallStarted(b, started(callId))).toEqual({
       ok: false,
       error: 'foreign_call',
@@ -163,8 +182,8 @@ describe('the same end arriving twice at the same time', () => {
   it('without a row yet: one is recorded, the other is a duplicate', async () => {
     const callId = fakeProviderId('call_log');
     const results = await Promise.all([
-      recordCallEnded(a, ended(callId)),
-      recordCallEnded(a, ended(callId, { endedAt: LATER_END, seconds: 1200 })),
+      recordCallEndedDiscardingQuotes(a, ended(callId)),
+      recordCallEndedDiscardingQuotes(a, ended(callId, { endedAt: LATER_END, seconds: 1200 })),
     ]);
     expect(results.map((r) => (r.ok ? r.status : r.error)).sort()).toEqual([
       'duplicate',
@@ -177,8 +196,8 @@ describe('the same end arriving twice at the same time', () => {
     const callId = fakeProviderId('call_log');
     await recordCallStarted(a, started(callId));
     const results = await Promise.all([
-      recordCallEnded(a, ended(callId)),
-      recordCallEnded(a, ended(callId, { endedAt: LATER_END, seconds: 1200 })),
+      recordCallEndedDiscardingQuotes(a, ended(callId)),
+      recordCallEndedDiscardingQuotes(a, ended(callId, { endedAt: LATER_END, seconds: 1200 })),
     ]);
     expect(results.map((r) => (r.ok ? r.status : r.error)).sort()).toEqual([
       'duplicate',
@@ -207,7 +226,10 @@ describe('a call id of another restaurant', () => {
   it('B ending a call of A gets foreign_call and does not end it', async () => {
     const callId = fakeProviderId('call_log');
     await recordCallStarted(a, started(callId));
-    expect(await recordCallEnded(b, ended(callId))).toEqual({ ok: false, error: 'foreign_call' });
+    expect(await recordCallEndedDiscardingQuotes(b, ended(callId))).toEqual({
+      ok: false,
+      error: 'foreign_call',
+    });
     expect(await rowsFor(a, callId)).toEqual([
       expect.objectContaining({ ended_at: null, duration_seconds: null }),
     ]);
@@ -216,11 +238,13 @@ describe('a call id of another restaurant', () => {
 
   it('B ending a call that A ended already gets foreign_call as well', async () => {
     const callId = fakeProviderId('call_log');
-    await recordCallEnded(a, ended(callId));
-    expect(await recordCallEnded(b, ended(callId, { endedAt: LATER_END }))).toEqual({
-      ok: false,
-      error: 'foreign_call',
-    });
+    await recordCallEndedDiscardingQuotes(a, ended(callId));
+    expect(await recordCallEndedDiscardingQuotes(b, ended(callId, { endedAt: LATER_END }))).toEqual(
+      {
+        ok: false,
+        error: 'foreign_call',
+      },
+    );
     expect(await rowsFor(a, callId)).toEqual([expect.objectContaining({ ended_at: ENDED })]);
   });
 });
@@ -230,7 +254,7 @@ describe('start and end, or two restaurants, at the same time', () => {
     const callId = fakeProviderId('call_log');
     const results = await Promise.all([
       recordCallStarted(a, started(callId)),
-      recordCallEnded(a, ended(callId)),
+      recordCallEndedDiscardingQuotes(a, ended(callId)),
     ]);
     expect(results.every((r) => r.ok)).toBe(true);
     expect(await rowsFor(a, callId)).toEqual([

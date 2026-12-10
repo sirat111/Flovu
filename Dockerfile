@@ -61,7 +61,7 @@ ARG FLOVU_APP_VERSION=
 # Ab hier braucht kein Schritt mehr das Netz: Die Installation ist abgeschlossen.
 RUN --network=none FLOVU_APP_VERSION="${FLOVU_APP_VERSION}" pnpm --filter @fluvo/web-staff build
 
-# --- Betreiber-App bauen (ADR 0070): keine PWA, nur Seite und Bündel; kein Service Worker, kein Manifest ---------
+# --- Betreiber-App bauen (ADR 0071): keine PWA, nur Seite und Bündel; kein Service Worker, kein Manifest ---------
 FROM deps AS web-operator-build
 COPY tsconfig.base.json ./
 COPY packages/schemas/src packages/schemas/src

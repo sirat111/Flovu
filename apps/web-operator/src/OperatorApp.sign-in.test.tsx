@@ -24,7 +24,7 @@ import {
   TEST_PASSWORD,
 } from '../test/operator-screens';
 
-// Anmeldung in einem Schritt (ADR 0070 Punkt 2 bis 4) nach dem bestätigten Entwurf `prototyp/betreiber-anmeldung`:
+// Anmeldung in einem Schritt (ADR 0071 Punkt 2 bis 4) nach dem bestätigten Entwurf `prototyp/betreiber-anmeldung`:
 // Name, Passwort und Code, ein POST, eine einzige Meldung für jeden Fehlschlag, eine eigene nur für die Bremse.
 
 const FAILED_TITLE = 'Anmeldung nicht möglich.';

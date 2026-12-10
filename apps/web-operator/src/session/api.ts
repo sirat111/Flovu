@@ -3,7 +3,7 @@ import {
   type OperatorSignInBody,
 } from '@fluvo/schemas/operator-session';
 
-// Die drei Wege der Betreiber-Sitzung (ADR 0070 Punkt 2). Die Sitzung steckt allein im HttpOnly-Cookie; `fetch`
+// Die drei Wege der Betreiber-Sitzung (ADR 0071 Punkt 2). Die Sitzung steckt allein im HttpOnly-Cookie; `fetch`
 // schickt es an die eigene Herkunft mit (`same-origin`). Nichts hiervon landet im Browser-Speicher, in der Adresse
 // oder in der Konsole: Fehler werden als Ergebnis zurückgegeben, nie geloggt.
 

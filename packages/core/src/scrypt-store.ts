@@ -2,7 +2,7 @@ import { scrypt, timingSafeEqual } from 'node:crypto';
 import type { RandomBytes } from './deps.js';
 
 // Ablage eines Geheimnisses mit dem eingebauten `crypto.scrypt` statt argon2, um keine Abhaengigkeit aufzunehmen
-// (ADR 0025). Geteilt von PIN-Ablage und Betreiber-Passwort (ADR 0070 Punkt 3): dasselbe Verfahren und dasselbe Format,
+// (ADR 0025). Geteilt von PIN-Ablage und Betreiber-Passwort (ADR 0071 Punkt 3): dasselbe Verfahren und dasselbe Format,
 // aber eigene Kosten je Aufrufer. Der gespeicherte Hash traegt Parameter und Salt in sich; der Klartext wird nie
 // gespeichert oder geloggt.
 

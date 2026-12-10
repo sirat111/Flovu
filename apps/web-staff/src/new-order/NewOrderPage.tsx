@@ -213,6 +213,9 @@ function rejectionReason(rejection: DraftRejection, preorder: boolean): string {
       return `${PLACE_REJECTION_TEXT.delivery_unavailable.inSentence}. ${TO_PICKUP_TEXT}`;
     case 'manual_total_exceeds_limit':
       return 'der Gesamtpreis ist zu hoch. Betrag prüfen, dann erneut anlegen.';
+    // Die Annahme von Hand schickt keine erwartete Summe (ADR 0070); kommt der Code doch an, hat sich die Summe geändert.
+    case 'total_changed':
+      return 'die Summe hat sich geändert. Summe prüfen, dann erneut anlegen.';
     // Die Seite sperrt das Anlegen ohne Wahl schon vorher; kommt es doch an, sagt es dasselbe (ADR 0055).
     case 'choice_missing':
       return 'bei einer Position fehlt die Wahl. Position antippen und wählen.';

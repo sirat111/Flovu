@@ -7,7 +7,7 @@ import { processTerminal } from './operator-account-terminal.js';
 // Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
 assertNoLegacyEnv(process.env);
 
-// `operator-account <Unterbefehl> --login <Kontoname>` (ADR 0070 Punkt 5 und 7): Konten des Betreiber-Bereichs
+// `operator-account <Unterbefehl> --login <Kontoname>` (ADR 0071 Punkt 5 und 7): Konten des Betreiber-Bereichs
 // verwalten, nur im laufenden Programm-Container und nur an einem Terminal:
 //   docker compose … exec app node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/operator-account.ts create --login <name>
 // Lokal: `pnpm operator:account create --login <name>`. Der Ablauf steht in `operator-account-run.ts`.

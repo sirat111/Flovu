@@ -9,7 +9,7 @@ import {
   type FixedOperatorAccountResult,
 } from './demo-operator-fixture.js';
 
-// Lokale Vorfuehrung des Betreiber-Bereichs, nur ueber `pnpm serve:betreiber:throwaway` (ADR 0070): startet den
+// Lokale Vorfuehrung des Betreiber-Bereichs, nur ueber `pnpm serve:betreiber:throwaway` (ADR 0071): startet den
 // Server mit eingeschaltetem Bereich unter `operator.localhost`, legt ein erfundenes Vorfuehr-Konto an und zeigt Name,
 // Passwort, das Geheimnis zum Einscannen und laufend den gueltigen Code. Das gibt es nur hier, gegen eine
 // Wegwerf-Datenbank, deren Inhalt mit dem Ende des Laufs verschwindet; das Programm selbst zeigt nie ein Geheimnis.

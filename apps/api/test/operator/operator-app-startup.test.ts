@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { parseServerEnv } from '../../src/server-env.js';
 import { assertBuiltApps } from '../../src/static-dir.js';
 
-// Startprüfung der gebauten Apps (ADR 0035 D2, ADR 0070 Punkt 1): Ohne gebaute Betreiber-App bekäme der Betreiber-Name
+// Startprüfung der gebauten Apps (ADR 0035 D2, ADR 0071 Punkt 1): Ohne gebaute Betreiber-App bekäme der Betreiber-Name
 // nur 404, und es wäre unklar, warum. Ist der Betreiber-Bereich an, scheitert der Start deshalb laut, mit Hinweis auf
 // den Build. Ist er aus, braucht der Server dieses Verzeichnis nicht. Die Meldung nennt nie einen Pfad.
 

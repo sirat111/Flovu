@@ -1,9 +1,11 @@
 import { appendOrderEvent, sql, type Tx } from '@fluvo/db';
 import {
   CreateOrderInputSchema,
+  type Actor,
   type ChosenCombos,
   type CreateOrderInput,
   type CreateOrderResult,
+  type SavedQuoteDraft,
   ManualTotalSchema,
   type ManualTotal,
   MinimumOrderWaiverSchema,
@@ -16,7 +18,9 @@ import { positionNotesFromItems } from './order-item-notes.js';
 import {
   createOrderVerdict,
   quoteOrderGoods,
+  type CreateOrderVerdict,
   type CreateOrderVerdictOptions,
+  type QuotedGoods,
 } from './order-quote.js';
 import {
   isOnRaster,
@@ -31,6 +35,7 @@ import {
   revisionLinesFrom,
   writeOrderRevision,
 } from './order-revision-write.js';
+import { promisedMinutesOf } from './promised-minutes.js';
 import { recordConsent, writeOrderCustomer } from './remember-customer.js';
 import { assertRecorded, isUniqueViolation, TENANT } from './sql-helpers.js';
 
@@ -52,14 +57,16 @@ type TenantSettingsRow = {
   delivery_time_max_minutes: number;
   pickup_time_step_minutes: number;
   pickup_time_max_minutes: number;
+  pickup_time_minutes: number;
 };
 type CounterRow = { next_order_number: string | number };
 
 type CreatedOrder = Extract<CreateOrderResult, { ok: true }>;
 
 // Ein spaeter Replay (z. B. die Telefon-KI nach einer Stoerung) liefert die bestehende Bestellung mit
-// ihrem aktuellen Status, auch wenn sie laengst weitergelaufen oder storniert ist.
-async function findByIdempotencyKey(tx: Tx, key: string): Promise<CreatedOrder | undefined> {
+// ihrem aktuellen Status, auch wenn sie laengst weitergelaufen oder storniert ist. Auch die Anlage aus einem Angebot
+// sieht hier zuerst nach (ADR 0070 Punkt 3).
+export async function findByIdempotencyKey(tx: Tx, key: string): Promise<CreatedOrder | undefined> {
   const res = await tx.execute<ExistingOrderRow>(
     // Der Tenant-Filter ist die zweite Sicherung neben RLS (Regel 6).
     sql`select id, order_number, status from orders
@@ -90,7 +97,7 @@ async function nextOrderNumber(tx: Tx): Promise<string> {
 async function readTenantSettings(tx: Tx): Promise<TenantSettingsRow> {
   const tenantRes = await tx.execute<TenantSettingsRow>(
     sql`select timezone, business_day_cutoff, delivery_time_step_minutes, delivery_time_max_minutes,
-               pickup_time_step_minutes, pickup_time_max_minutes
+               pickup_time_step_minutes, pickup_time_max_minutes, pickup_time_minutes
           from tenants where id = ${TENANT}`,
   );
   const tenant = tenantRes.rows[0];
@@ -103,7 +110,7 @@ async function readTenantSettings(tx: Tx): Promise<TenantSettingsRow> {
 // Die Ausnahmen und Tatsachen, nach denen das Urteil fragt. Ob der Akteur die Ausnahmen geben darf, hat das Schema
 // schon geprueft (nur eine Person).
 function verdictOptionsOf(
-  data: CreateOrderInput,
+  data: OrderDraft,
   schedule: RequestedSchedule,
   combos: ChosenCombos,
 ): CreateOrderVerdictOptions {
@@ -116,24 +123,37 @@ function verdictOptionsOf(
   };
 }
 
-export async function createOrder(
+// Was gerechnet wird: der Entwurf mit dem Akteur, der ihn verantwortet. Die Eingabe von `createOrder` ist ihm zuweisbar.
+export type OrderDraft = SavedQuoteDraft & { readonly actor: Actor };
+
+// Eine Ablehnung vor dem Schreiben, mit den Codes von `createOrder`; die Summenpruefung kommt erst danach.
+export type OrderDraftRejection = Exclude<
+  CreateOrderResult,
+  { readonly ok: true } | { readonly error: 'total_changed' }
+>;
+
+// Das angenommene Urteil mit allem, was das Schreiben daraus braucht.
+export type PricedOrderDraft = {
+  readonly ok: true;
+  readonly verdict: Extract<CreateOrderVerdict, { ok: true }>;
+  readonly goods: Extract<QuotedGoods, { ok: true }>;
+  readonly combos: Extract<ChosenCombos, { ok: true }>;
+  readonly businessDate: string;
+  readonly requestedAt: Date | null;
+  readonly minutes: number | undefined;
+  // Die Zeit, die ein Angebot zusagt (`promisedMinutesOf`); die Bestellung schreibt sie nicht.
+  readonly promisedMinutes: number | null;
+};
+
+// Rechnung und Urteil eines geprueften Entwurfs, genau wie beim Anlegen: Raster → Tagesabschluss → Rechnung → Urteil.
+// Das Ablegen eines Angebots nutzt dieselbe Stelle (ADR 0070 Punkt 2), damit es keine zweite Preislogik gibt.
+export async function priceOrderDraft(
   tx: Tx,
-  input: CreateOrderInput,
-  deps: Clock & IdSource,
-): Promise<CreateOrderResult> {
-  const parsed = CreateOrderInputSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: 'invalid_input' };
-  const data = parsed.data;
-
-  const existing = await findByIdempotencyKey(tx, data.idempotency_key);
-  if (existing !== undefined) return existing;
-
+  data: OrderDraft,
+  now: Date,
+): Promise<PricedOrderDraft | OrderDraftRejection> {
   const tenant = await readTenantSettings(tx);
 
-  // Erst nach Schema und Replay rechnen: ein spaeter Replay liefert die bestehende Bestellung, auch
-  // wenn die Karte sich inzwischen geaendert hat. Ein fehlender Name wird nicht geprueft, er sperrt nie
-  // (Q62); ob einer erwartet wird, meldet nur die Vorschau.
-  const now = deps.now();
   // Eine Dauer ausserhalb des Rasters wird abgelehnt, nie still gerundet (FA-05-T11).
   const minutes = data.confirmed_minutes;
   if (minutes !== undefined && !isOnRaster(rasterOf(data.order_type, tenant), minutes)) {
@@ -166,21 +186,49 @@ export async function createOrder(
   if (!verdict.ok) {
     // Das Schema oben verlangt bei Lieferung die Adresse; dieser Zustand heisst, der Code ist falsch.
     if ('incomplete' in verdict) {
-      throw new Error('createOrder: unvollstaendiges Urteil trotz Adresse');
+      throw new Error('priceOrderDraft: unvollstaendiges Urteil trotz Adresse');
     }
     return verdict;
   }
   // Die Bestellart steht in Eingabe und Urteil; weichen sie ab, koennte eine Lieferung ohne Zone
   // geschrieben werden.
   if (verdict.order_type !== data.order_type) {
-    throw new Error('createOrder: Bestellart des Urteils weicht von der Eingabe ab');
+    throw new Error('priceOrderDraft: Bestellart des Urteils weicht von der Eingabe ab');
   }
-  const frozen = verdict.order;
   // Geschrieben werden die eingefrorenen Waren derselben Rechnung: Nur sie tragen den Angebotsstand je Position
   // (ADR 0065 Punkt 4). Ein angenommenes Urteil ohne bepreiste Waren hiesse, der Code ist falsch.
-  if (!goods.ok) throw new Error('createOrder: angenommenes Urteil ohne bepreiste Waren');
+  if (!goods.ok) throw new Error('priceOrderDraft: angenommenes Urteil ohne bepreiste Waren');
   // Eine abgelehnte Wahl lehnt das Urteil ab; angenommen heisst, die Waren rechnen mit genau diesen Gruppen.
-  if (!combos.ok) throw new Error('createOrder: angenommenes Urteil trotz abgelehnter Kombi-Wahl');
+  if (!combos.ok)
+    throw new Error('priceOrderDraft: angenommenes Urteil trotz abgelehnter Kombi-Wahl');
+  const promisedMinutes = promisedMinutesOf(
+    verdict.order_type,
+    tenant.pickup_time_minutes,
+    verdict.order_type === 'delivery' ? verdict.terms.delivery_time_minutes : null,
+  );
+  return { ok: true, verdict, goods, combos, businessDate, requestedAt, minutes, promisedMinutes };
+}
+
+export async function createOrder(
+  tx: Tx,
+  input: CreateOrderInput,
+  deps: Clock & IdSource,
+): Promise<CreateOrderResult> {
+  const parsed = CreateOrderInputSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: 'invalid_input' };
+  const data = parsed.data;
+
+  const existing = await findByIdempotencyKey(tx, data.idempotency_key);
+  if (existing !== undefined) return existing;
+
+  // Erst nach Schema und Replay rechnen: ein spaeter Replay liefert die bestehende Bestellung, auch
+  // wenn die Karte sich inzwischen geaendert hat. Ein fehlender Name wird nicht geprueft, er sperrt nie
+  // (Q62); ob einer erwartet wird, meldet nur die Vorschau.
+  const now = deps.now();
+  const priced = await priceOrderDraft(tx, data, now);
+  if (!priced.ok) return priced;
+  const { verdict, goods, combos, businessDate, requestedAt, minutes } = priced;
+  const frozen = verdict.order;
   const comboGroups = revisionGroupsFrom(combos.groups);
   const terms = verdict.order_type === 'delivery' ? verdict.terms : undefined;
   // FA-05 Ausnahme 4b: nur im Ereignis protokolliert, nie in `orders`. Person, Uhrzeit und Bestellung
@@ -195,6 +243,11 @@ export async function createOrder(
   // Betrag; die berechnete Summe steht nur im Ereignis ausdruecklich daneben. Warenwert und Gebuehr
   // bleiben berechnet und eingefroren.
   const payableTotalCents = verdict.payable_total_cents;
+  // Angelegt wird nur, was vorgelesen wurde (ADR 0070): nach dem Urteil, damit dessen Ablehnung gewinnt, und vor dem
+  // Schreiben, damit weder Bestellung noch Ereignis noch Bestellnummer entstehen. Ein Replay kam schon oben zurueck.
+  if (data.expected_total_cents !== undefined && data.expected_total_cents !== payableTotalCents) {
+    return { ok: false, error: 'total_changed', total_cents: payableTotalCents };
+  }
   const manualTotalCents = verdict.manual_total ? verdict.payable_total_cents : null;
   const manualTotal: ManualTotal = ManualTotalSchema.parse(
     verdict.manual_total

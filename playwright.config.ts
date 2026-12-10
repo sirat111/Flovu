@@ -24,7 +24,7 @@ const fromEnvironment = process.env[ENV_SOURCE_FLAG] === ENV_SOURCE_FLAG_VALUE;
 const serverEnvFile = fromEnvironment ? '' : ' --env-file=.env';
 
 // Der Betreiber-Bereich ist in jedem Lauf eingeschaltet: Die Restaurant-App muss neben ihm unverändert arbeiten
-// (ADR 0070 Punkt 1). Sein Rechnername ist immer `operator.localhost`; Chromium löst `*.localhost` auf den eigenen
+// (ADR 0071 Punkt 1). Sein Rechnername ist immer `operator.localhost`; Chromium löst `*.localhost` auf den eigenen
 // Rechner auf. In der Wegwerf-Variante kommen Rolle und Passwort aus dem Werkzeug, den Schlüssel des zweiten Faktors
 // erzeugt dieser Lauf frisch — über `process.env`, damit die Worker ihn erben: Die Testfälle legen Konten an, deren
 // Geheimnis mit genau diesem Schlüssel versiegelt sein muss. Mit Umgebungsdatei kommen Rolle, Passwort und Schlüssel

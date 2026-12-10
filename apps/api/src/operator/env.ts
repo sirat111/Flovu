@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { isPublicHostName } from '../proxy.js';
 import { isLocalOperatorName } from './host-split.js';
 
-// Schalter des Betreiber-Bereichs (ADR 0070 Punkt 1 „Schalter“), einmal beim Start geprueft. An ist er nur, wenn
+// Schalter des Betreiber-Bereichs (ADR 0071 Punkt 1 „Schalter“), einmal beim Start geprueft. An ist er nur, wenn
 // Rechnername, Datenbank-Zugang und Schluessel des zweiten Faktors vollstaendig sind; fehlen alle, laeuft fluvo wie
 // bisher ohne Betreiber-Wege und ohne Betreiber-Pool. Ist nur ein Teil gesetzt oder ein Wert ungueltig, startet der
 // Server nicht. Das Ergebnis nennt nur Feldnamen, nie Werte: darunter sind Rollen-Passwort und Schluessel.
@@ -66,7 +66,7 @@ export function resolveOperatorArea(env: Env): OperatorArea {
   ) {
     return { kind: 'invalid', fields: ['FLOVU_OPERATOR_HOST', PUBLIC_HOST] };
   }
-  // Ein lokaler Name taugt nur fuer den lokalen Weg ohne TLS (ADR 0070 Nachtrag 2026-12-09). In `production` gilt
+  // Ein lokaler Name taugt nur fuer den lokalen Weg ohne TLS (ADR 0071 Nachtrag 2026-12-09). In `production` gilt
   // ausnahmslos `https`, und kein Zertifikat traegt diesen Namen: Jede Anmeldung scheiterte erst im Browser.
   if (env[NODE_ENV] === 'production' && isLocalOperatorName(parsed.data.FLOVU_OPERATOR_HOST)) {
     return { kind: 'invalid', fields: ['FLOVU_OPERATOR_HOST', NODE_ENV] };

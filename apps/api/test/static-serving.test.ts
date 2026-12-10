@@ -17,7 +17,7 @@ const indexHtml = readFileSync(
   'utf8',
 );
 
-// Dieselben Faelle laufen zweimal: ohne und mit eingeschaltetem Betreiber-Bereich (ADR 0070 Punkt 1). Die Anfragen
+// Dieselben Faelle laufen zweimal: ohne und mit eingeschaltetem Betreiber-Bereich (ADR 0071 Punkt 1). Die Anfragen
 // gehen an den Standard-Namen von inject, also an den Restaurant-Namen; dort darf sich mit dem Bereich nichts aendern.
 const operatorDir = fileURLToPath(new URL('./__fixtures__/operator-dist', import.meta.url));
 const AREAS = [

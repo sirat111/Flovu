@@ -5,7 +5,7 @@ import {
   type OperatorAuditEntry,
 } from '../src/index.js';
 
-// Ein Protokolleintrag ist eine von zwei Formen (ADR 0070 Punkt 6): unbekannter Name ohne Konto oder jede andere
+// Ein Protokolleintrag ist eine von zwei Formen (ADR 0071 Punkt 6): unbekannter Name ohne Konto oder jede andere
 // Handlung mit Konto. Schon der Typ schliesst die beiden unmoeglichen Mischformen aus, nicht erst die Pruefung zur
 // Laufzeit. Die Fehlversuche der Anmeldung stehen als eigene Liste neben der Gesamtliste, damit Anmeldung und
 // Befehl `status` sie nicht von Hand wiederholen.

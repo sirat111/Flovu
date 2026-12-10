@@ -51,7 +51,7 @@ FLOVU_TLS_KEY_FILE=C:\Users\<du>\.fluvo-certs\fluvo-key.pem
 | `FLOVU_TLS_CERT_FILE`, `FLOVU_TLS_KEY_FILE` | Zertifikat und Schlüssel aus Schritt 2 — beide oder keiner | — (ohne: Klartext nur auf diesem Rechner) |
 | `FLOVU_LOG_LEVEL` | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent` | `info` |
 | `FLOVU_STATIC_DIR` | Ordner der gebauten App | `apps/web-staff/dist` |
-| `FLOVU_OPERATOR_STATIC_DIR` | Ordner der gebauten Betreiber-App; gebraucht nur, wenn der Betreiber-Bereich an ist ([ADR 0070](decisions/0070-betreiber-zugang.md)) | `apps/web-operator/dist` |
+| `FLOVU_OPERATOR_STATIC_DIR` | Ordner der gebauten Betreiber-App; gebraucht nur, wenn der Betreiber-Bereich an ist ([ADR 0071](decisions/0071-betreiber-zugang.md)) | `apps/web-operator/dist` |
 | `FLOVU_TRANSPORT` | `direct` (wie oben) oder `proxy`: flovu hinter dem Türsteher, Klartext nur im internen Netz ([ADR 0061](decisions/0061-betrieb-hinter-dem-tuersteher.md)). Für die Vorführung am Tablet nicht setzen. | `direct` |
 | `FLOVU_TRUSTED_PROXY` | Nur mit `proxy`: genau eine IP-Adresse des Türstehers. Nur ihm glaubt flovu die Absender-Adresse; außer ihm und Loopback wird jede Anfrage mit 403 abgewiesen. | — |
 | `FLOVU_PUBLIC_HOST` | Nur mit `proxy`, dort Pflicht: der Rechnername des Servers, klein geschrieben, ohne Port und Pfad. Test und Produktion liegen unter derselben Domain; flovu beantwortet nur Anfragen an genau diesen Namen (sonst 421), außer der Sonde `/api/health` über Loopback. | — |

@@ -4,7 +4,7 @@ import { randomBytes as cryptoRandomBytes } from 'node:crypto';
 import { withoutDockerOverrides } from '../image-check/docker.mjs';
 
 // Was gegen die Wegwerf-Datenbank laufen darf: die Prüfkette (Standard), eine Vorführung, die keine
-// Umgebungsdatei liest (Meldeweg, Tagespreis-Angebote, Prüf-Funktionen des Anrufmanagers KI), die
+// Umgebungsdatei liest (Meldeweg, Tagespreis-Angebote, Prüf-Funktionen und Bestellung des Anrufmanagers KI), die
 // Ende-zu-Ende-Tests (Testdaten und Server ohne Umgebungsdatei, Playwright wählt den Start über
 // FLOVU_TEST_ENV_SOURCE), die Datenbank-Tests allein
 // (um einen roten Fall ohne die ganze Kette zu wiederholen) oder die App mit denselben Testdaten zum
@@ -20,6 +20,7 @@ export const THROWAWAY_SCRIPTS = [
   'demo:voice-retell',
   'demo:voice-agent',
   'demo:voice-agent-sync',
+  'demo:voice-order',
   'test:e2e',
   'test:db',
   'serve:e2e:env',

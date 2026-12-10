@@ -36,7 +36,7 @@ import {
   type TestClock,
 } from './operator-test-support.js';
 
-// Anmeldung am Betreiber-Bereich unter gleichzeitigen Aenderungen (ADR 0070 Punkt 3, 4 und 6): ein Neusetzen des
+// Anmeldung am Betreiber-Bereich unter gleichzeitigen Aenderungen (ADR 0071 Punkt 3, 4 und 6): ein Neusetzen des
 // Passworts mitten in der Pruefung, eine fremde Protokollzeile neben der gesperrten Kontozeile, eine Transaktion, die
 // scheitert, nachdem der Versuch entschieden war, ein Schluessel, der das Geheimnis nicht oeffnet, und der Eintritt der
 // harten Sperre im Ergebnis. Gegen echtes PostgreSQL als `fluvo_operator`; die Sperren haelt eine Verbindung der

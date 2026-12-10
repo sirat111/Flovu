@@ -69,7 +69,17 @@ Der Rundblick des Wächter-Takts über alle Restaurants (`listTenantIds` in `pac
 - **Aus dem Takt selbst:** `tenant_failed` (ein Restaurant-Lauf warf, mit Tenant-ID), `scan_failed` (der Rundblick scheiterte) oder `pass_failed` (der ganze Durchlauf).
 - Der HTTP-Status von Retell steht nur in der Logzeile, nie in der Meldung; Text oder Body von Retell nirgends.
 
-*Nachtrag 2026-12-09 (Betreiber-Anmeldung, [ADR 0070](0070-betreiber-zugang.md) Punkt 4):* Zwei neue Fehlerarten, beide nur mit Route und festem `error_type`, nie mit Herkunft, Kontoname oder Konto-ID:
+*Nachtrag 2026-12-08 (AP-210, Aufräum-Takt der Angebote, [ADR 0070](0070-angebot-mit-nummer.md)):* Neue Fehlerart `server.quote_cleanup_failed` für den Takt, der abgelaufene Angebote aus `order_quotes` löscht. `error_type` ist fest:
+
+- `pass_failed` — der Durchlauf scheiterte als Ganzes, etwa beim Rundblick über die Restaurants.
+- `tenant_failed` — das Aufräumen eines Restaurants scheiterte; je Restaurant und Durchlauf eine Meldung, die übrigen Restaurants laufen weiter.
+- `no_tenants` — der Rundblick fand kein Restaurant; gemeldet beim Eintritt, wieder erst, nachdem zwischendurch Restaurants gefunden wurden.
+
+Mitgegeben werden nur Route `none`, der feste `error_type`, höchstens ein SQLSTATE als Fehlercode und bei `tenant_failed` die Tenant-ID; die Tenant-ID steht nur in der Logzeile, nie in der Nachricht an den Wächter (Abschnitt 8). Kein Fehlerobjekt, kein Text. Die eigene Logzeile des Takts trägt bei `tenant_failed` zusätzlich die Fehlerklasse aus fester Menge (`database`, `validation`, `other`).
+
+*Nachtrag 2026-12-09 (AP-210, Ende eines Anrufs, [ADR 0070](0070-angebot-mit-nummer.md)):* Neue Fehlerart `server.voice_call_busy` — das Ende eines Anrufs fand das Gespräch gesperrt und wurde mit 503 abgewiesen, damit Retell es wiederholt; bleibt es belegt, bleiben die Angebote des Anrufs liegen. Gedrosselt einmal je Fenster, nur mit Route, Tenant-ID und festem `error_type` `busy`. Ebenfalls gedrosselt je Fenster und Klasse: `server.voice_check_failed` mit `call_ended` oder `foreign_call` aus `quote_order`, weil das erwartbare Übergaben sind. Diese Tore gelten je Restaurant, damit eines die Meldungen eines anderen nicht verdeckt; die Logzeile zur Meldung nennt die Zahl der unterdrückten. `conversation_busy` bleibt bewusst ungedrosselt: Ein belegtes Gespräch beim Ablegen ist selten und soll einzeln auffallen.
+
+*Nachtrag 2026-12-09 (Betreiber-Anmeldung, [ADR 0071](0071-betreiber-zugang.md) Punkt 4):* Zwei neue Fehlerarten, beide nur mit Route und festem `error_type`, nie mit Herkunft, Kontoname oder Konto-ID:
 
 - `server.operator_sign_in_cap` — der gemeinsame Deckel der Fehlversuche ist erreicht; bis zum Ende der Minute bekommen alle 429. `error_type` `failure_cap_reached`.
 - `server.operator_locked` — fünf falsche Codes in Folge haben ein Betreiber-Konto hart gesperrt; je Eintritt einmal. `error_type` `hard_lock_entered`.
@@ -104,6 +114,8 @@ Beide Schemas sind Zod-Objekte im strikten Modus; jedes andere Feld wird abgewie
 | Geräte-ID | interne ID des angemeldeten Geräts, nie das Geräte-Token | Server, aus der Anmeldung |
 | Zeit | erste und letzte Zeit im Bündel, ISO in UTC | Meldepunkt, Uhr hereingereicht |
 | Häufigkeit | Anzahl im Bündel, vom Server gezählt, ganze Zahl, nach oben begrenzt | Meldepunkt |
+
+*Nachtrag 2026-12-09:* Die Zeile „Fehlertyp“ verweist auf `typeName` in `apps/api/src/logger.ts`. Diese Funktion heißt heute `className` und liegt in `apps/api/src/log-sanitize.ts`.
 
 **Was wohin geht:** Die Logzeile trägt alle Felder. Die Nachricht an den Wächter trägt nur Meldungs-Kennung, Quelle, Fehlerart, Fehlertyp, Fehlercode, Route, Fassung, Zeit und Häufigkeit (Abschnitt 8). Tenant-, Bestell-, Ereignis- und Geräte-ID stehen nur im Protokoll und sind dort über die Meldungs-Kennung zu finden.
 

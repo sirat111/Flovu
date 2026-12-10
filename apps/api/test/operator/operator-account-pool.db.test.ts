@@ -7,7 +7,7 @@ import {
 } from '../../ops/operator-account-ports.js';
 
 // Der Konto-Befehl laeuft als eigener Prozess neben dem Server, der bis zu zwei Verbindungen als `fluvo_operator` haelt.
-// Die Rolle erlaubt drei (`CONNECTION LIMIT 3`); der Befehl haelt deshalb hoechstens eine (ADR 0070 Punkt 7). Vitest
+// Die Rolle erlaubt drei (`CONNECTION LIMIT 3`); der Befehl haelt deshalb hoechstens eine (ADR 0071 Punkt 7). Vitest
 // gibt dieser Datei ein eigenes Modul, der Pool ist hier also noch nicht entstanden.
 
 const TOTP_KEY = Buffer.alloc(32, 0x5a).toString('base64url');

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-// Handlungen im Protokoll des Betreiber-Bereichs (ADR 0070 Punkt 6): eine feste Liste statt eines Namensmusters.
-// Dieselbe Liste steht wörtlich als CHECK auf `operator_audit_log.action` (Migration 0056); eine neue Handlung braucht
+// Handlungen im Protokoll des Betreiber-Bereichs (ADR 0071 Punkt 6): eine feste Liste statt eines Namensmusters.
+// Dieselbe Liste steht wörtlich als CHECK auf `operator_audit_log.action` (Migration 0057); eine neue Handlung braucht
 // deshalb eine neue Migration, und die Datenbank lässt nichts Unbekanntes zu. Weder ein Name noch ein Satz gelangt so
 // ins Protokoll.
 

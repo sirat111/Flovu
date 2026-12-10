@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { resolveOperatorArea } from '../../src/operator/env.js';
 
-// Schalter des Betreiber-Bereichs (ADR 0070 Punkt 1 „Schalter“): an nur, wenn Rechnername, Datenbank-Zugang und
+// Schalter des Betreiber-Bereichs (ADR 0071 Punkt 1 „Schalter“): an nur, wenn Rechnername, Datenbank-Zugang und
 // Schlüssel des zweiten Faktors vollständig sind; fehlen alle, läuft fluvo wie bisher ohne Betreiber-Wege. Ist nur
 // ein Teil gesetzt oder ein Wert ungültig, startet der Server nicht; genannt werden nur die Namen der Felder.
 

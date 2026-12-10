@@ -19,7 +19,7 @@
 
 ## Entscheidungen
 
-[ADR 0070](../decisions/0070-betreiber-zugang.md), Nachtrag 2026-12-09: unverschlüsselte Herkunft nur lokal (`operator.localhost`, kein TLS, kein Türsteher, nicht Produktion).
+[ADR 0071](../decisions/0071-betreiber-zugang.md), Nachtrag 2026-12-09: unverschlüsselte Herkunft nur lokal (`operator.localhost`, kein TLS, kein Türsteher, nicht Produktion).
 
 ## Retrospektive
 

@@ -7,6 +7,7 @@ import {
   QuoteRejectionErrorSchema,
   type OrderLinesError,
   type OrderQuoteCheck,
+  type OrderQuoteDraft,
   type QuoteOrderArgs,
 } from '@fluvo/schemas';
 import { checkChoices, hasForeignPart, orderableItem } from './choice-check.js';
@@ -22,7 +23,7 @@ export async function checkOrderQuote(
   args: QuoteOrderArgs,
   ctx: Pick<OrderCheckContext, 'now'>,
 ): Promise<OrderQuoteCheck> {
-  const preview = await previewOrder(tx, args, ctx.now, { actor: 'voice' });
+  const preview = await previewOrder(tx, quoteDraftOf(args), ctx.now, { actor: 'voice' });
   const { quote, verdict } = preview;
 
   if (verdict.ok) return acceptedOf(preview);
@@ -49,7 +50,13 @@ export async function checkOrderQuote(
     if (args.order_type !== 'delivery' || args.delivery_address === undefined) {
       throw new Error('checkOrderQuote: Lieferablehnung ohne Lieferadresse');
     }
-    return rejectedPlaceOf(await checkDeliveryZone(tx, args.delivery_address));
+    const { postal_code, city_district } = args.delivery_address;
+    return rejectedPlaceOf(
+      await checkDeliveryZone(tx, {
+        postal_code,
+        ...(city_district === undefined ? {} : { city_district }),
+      }),
+    );
   }
   if (OrderLinesErrorSchema.safeParse(error).success) {
     if (quote.goods.ok) throw new Error('checkOrderQuote: Position abgelehnt ohne Stelle');
@@ -60,6 +67,19 @@ export async function checkOrderQuote(
   // Jeder Code ohne eigenen Zweig gehoert hierher; ein neuer Code des Urteils faellt laut auf.
   if (!other.success) throw new Error('checkOrderQuote: Urteil ohne Zweig');
   return { outcome: 'rejected', next_step: 'hand_to_human', error: other.data };
+}
+
+// Die Rechnung braucht weder Name noch Strasse: Von der Adresse zaehlt nur der Ort, der die Zone bestimmt.
+function quoteDraftOf(args: QuoteOrderArgs): OrderQuoteDraft {
+  const { order_type, items } = args;
+  if (order_type !== 'delivery') return { order_type, items };
+  if (args.delivery_address === undefined) return { order_type, items };
+  const { postal_code, city_district } = args.delivery_address;
+  return {
+    order_type,
+    items,
+    delivery_address: { postal_code, ...(city_district === undefined ? {} : { city_district }) },
+  };
 }
 
 // Der naechste Schritt haengt am Fehler: eine Alternative, die Wahl erfragen, oder eine Person (ein Extra ohne Preis

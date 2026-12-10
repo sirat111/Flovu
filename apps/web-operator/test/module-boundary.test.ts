@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { cruise, type IConfiguration } from 'dependency-cruiser';
 import { describe, expect, it } from 'vitest';
 
-// Importgrenze der Betreiber-App (Regel 2 sinngemäß, ADR 0020, ADR 0070): `apps/web-operator` importiert nur
+// Importgrenze der Betreiber-App (Regel 2 sinngemäß, ADR 0020, ADR 0071): `apps/web-operator` importiert nur
 // @fluvo/schemas, npm-Pakete und eigene Dateien. Sie greift weder in die Tablet-App noch umgekehrt, und sie
 // erreicht weder den Kern noch die Datenbank. Die Gegenproben liegen unter __fixtures__; `pnpm depcruise` schließt
 // sie aus, hier läuft die echte Konfiguration gezielt über sie.

@@ -5,7 +5,7 @@ import {
   OPERATOR_SIGN_IN_FAILURE_ACTIONS,
 } from '@fluvo/schemas';
 
-// Befehl `status` (ADR 0070 Punkt 5): harte Sperre, Abschaltung, letzte Anmeldung und die letzten Fehlversuche mit
+// Befehl `status` (ADR 0071 Punkt 5): harte Sperre, Abschaltung, letzte Anmeldung und die letzten Fehlversuche mit
 // ihrer Art aus dem Protokoll. Liest nur und schreibt keine Protokollzeile. Die weiche Sperre liegt im Arbeitsspeicher
 // des Servers und ist hier nicht zu sehen.
 

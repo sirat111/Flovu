@@ -1,7 +1,7 @@
 import type { SQLWrapper } from 'drizzle-orm';
 import type { Tx } from '../pool-core.js';
 
-// Transaktions-Typ des Betreiber-Bereichs (ADR 0070): dieselbe Transaktion wie `Tx`, nur `execute` nimmt als Zeilentyp
+// Transaktions-Typ des Betreiber-Bereichs (ADR 0071): dieselbe Transaktion wie `Tx`, nur `execute` nimmt als Zeilentyp
 // jede Objektform, auch ein `interface`. Drizzle verlangt dort `Record<string, unknown>`, was ein Interface ohne
 // Index-Signatur nicht erfuellt; der Zeilentyp ist ohnehin nur eine Zusage an den Compiler, geprueft wird zur Laufzeit
 // nichts. Text nimmt `execute` nicht an, nur `sql`-Bausteine: Text liesse sich zusammensetzen, ein Baustein bindet jeden

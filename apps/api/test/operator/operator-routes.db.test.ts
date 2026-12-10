@@ -18,7 +18,7 @@ import {
 import { seedSignedInSession } from '../helpers/auth-fixture.js';
 import { movableClock, type MovableClock } from '../helpers/clock.js';
 
-// Wege des Betreiber-Bereichs `/api/operator/*` (ADR 0070 Punkt 1, 2 und 4). Sie antworten nur unter dem
+// Wege des Betreiber-Bereichs `/api/operator/*` (ADR 0071 Punkt 1, 2 und 4). Sie antworten nur unter dem
 // Betreiber-Rechnernamen (rohe `Host`-Kopfzeile), sonst 404 wie ein unbekannter Weg; unter dem Betreiber-Namen gibt
 // es umgekehrt keinen Restaurant-Weg. Ändernde Anfragen brauchen genau die erwartete Herkunft (Schema, Name, Port),
 // kein `Sec-Fetch-Site` außer `same-origin` und JSON. Die Sitzung steckt nur im Cookie `__Host-flovu_operator`.
@@ -282,7 +282,7 @@ describe('operator routes answer only under the operator host name', () => {
     }
   });
 
-  // Hinter dem Türsteher kennt die Prüfung des Rechnernamens zwei Namen (ADR 0064 Nachtrag, ADR 0070 Punkt 1).
+  // Hinter dem Türsteher kennt die Prüfung des Rechnernamens zwei Namen (ADR 0064 Nachtrag, ADR 0071 Punkt 1).
   it('lets the operator host name through the host check behind the proxy', async () => {
     const proxy = '10.154.0.2';
     const h = harness({}, { trustedProxy: proxy, publicHost: RESTAURANT_HOST });
@@ -300,7 +300,7 @@ describe('operator routes answer only under the operator host name', () => {
 });
 
 // Gleiche Site: Eine Seite auf dem Restaurant-Namen könnte Anfragen an den Betreiber-Namen schicken. Die Herkunft
-// wird deshalb streng und als Ganzes verglichen (ADR 0070 Punkt 2 „CSRF“, Risiken „Gleiche Site“).
+// wird deshalb streng und als Ganzes verglichen (ADR 0071 Punkt 2 „CSRF“, Risiken „Gleiche Site“).
 describe('state-changing operator requests need exactly the expected origin', () => {
   it.each([
     ['a missing Origin', { origin: '' }],
@@ -618,7 +618,7 @@ describe('operator and restaurant sessions stay apart', () => {
   });
 });
 
-// Wer von außen probiert, erfährt aus der Antwort nicht, welcher Teil gestimmt hat (ADR 0070 Punkt 4).
+// Wer von außen probiert, erfährt aus der Antwort nicht, welcher Teil gestimmt hat (ADR 0071 Punkt 4).
 describe('every failed operator sign-in gets the same answer', () => {
   it('for unknown name, wrong password, wrong code, disabled, hard lock and pause', async () => {
     const h = harness();
@@ -679,7 +679,7 @@ describe('every failed operator sign-in gets the same answer', () => {
 });
 
 describe('brakes in front of the operator sign-in', () => {
-  it('use the numbers of ADR 0070', () => {
+  it('use the numbers of ADR 0071', () => {
     expect(OPERATOR_SIGN_IN_PER_SOURCE_LIMIT).toBe(10);
     expect(OPERATOR_SIGN_IN_FAILURE_CAP).toBe(30);
   });

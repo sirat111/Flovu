@@ -35,7 +35,7 @@ import {
   type TestClock,
 } from './operator-test-support.js';
 
-// Konto-Befehle des Betreiber-Bereichs (ADR 0070 Punkt 5 und 6): anlegen, Passwort neu, zweiter Faktor neu, freigeben,
+// Konto-Befehle des Betreiber-Bereichs (ADR 0071 Punkt 5 und 6): anlegen, Passwort neu, zweiter Faktor neu, freigeben,
 // abschalten, Status. Jeder ändernde Befehl schreibt genau eine Protokollzeile mit seiner Handlung und `via =
 // server_command`; `status` liest nur. Gegen echtes PostgreSQL als `fluvo_operator`.
 
@@ -352,7 +352,7 @@ describe('readOperatorAccountStatus', () => {
 });
 
 // Ein Befehl auf dem Server erreicht den Arbeitsspeicher des Programms nicht. Er beendet Sitzungen über die
-// Kontozeile, die die Prüfung jeder Anfrage liest (ADR 0070 Punkt 2).
+// Kontozeile, die die Prüfung jeder Anfrage liest (ADR 0071 Punkt 2).
 describe('checkOperatorSession after a command', () => {
   async function signedInAccount() {
     const clock = testClock();

@@ -7,7 +7,7 @@ import { operatorAccountPorts } from '../ops/operator-account-ports.js';
 import { runOperatorAccount, type OperatorTerminal } from '../ops/operator-account-run.js';
 import type { DemoUi, Migrator } from './demo-fixtures.js';
 
-// Vorfuehrung der Betreiber-Anmeldung (ADR 0070): Konto ueber den Befehl anlegen, anmelden, falsche Passwoerter bis zur
+// Vorfuehrung der Betreiber-Anmeldung (ADR 0071): Konto ueber den Befehl anlegen, anmelden, falsche Passwoerter bis zur
 // Pause je Herkunft, falsche Codes bis zur harten Sperre, Sperre per Befehl aufheben, abmelden, Protokoll zeigen. Die
 // App laeuft im Prozess (`inject`), der Befehl mit einem vorgespielten Terminal. Name, Passwort und Schluessel sind
 // erfunden; das Protokoll zeigt nur Handlung, Weg und Konto-Kennung.

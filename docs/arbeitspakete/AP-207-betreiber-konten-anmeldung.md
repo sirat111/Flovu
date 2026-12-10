@@ -20,13 +20,13 @@ Danach gibt es Betreiber-Konten mit Passwort und Code aus der Authenticator-App,
 
 ## Einordnung
 
-- **Berührt:** [FEST] Regel 6 (Ausnahme ADR 0069), Regel 7 (Protokoll nur anfügen), Regel 8 · [STACK] ADR 0069, ADR 0070, ADR 0060 (neue Fehlerart für die Meldung) · [OFFEN] Q112
+- **Berührt:** [FEST] Regel 6 (Ausnahme ADR 0069), Regel 7 (Protokoll nur anfügen), Regel 8 · [STACK] ADR 0069, ADR 0071, ADR 0060 (neue Fehlerart für die Meldung) · [OFFEN] Q112
 - **Business Brain:** —
 - **Nicht Teil dieses Pakets:** Anmelde-Seite (AP-208), eigene Adresse, Zertifikat und Einspielen (AP-209), Kundenliste und Vertrag
 
 ## Abnahmekriterien
 
-- [x] ADR 0070 ist von Sirat angenommen, bevor Phase 2 beginnt — angenommen 2026-12-09
+- [x] ADR 0071 ist von Sirat angenommen, bevor Phase 2 beginnt — angenommen 2026-12-09
 - [x] Neue Migration: Konto-Spalten für Anmeldename, Passwort-Hash, verschlüsseltes Geheimnis des zweiten Faktors, letzter Code-Schritt, Sperre, Abschaltung; Rechte je Spalte; Protokoll mit Konto-Bezug und fester Liste der Handlungen (Schema und Datenbank-Regel)
 - [x] Test: Passwort unter 16 Zeichen wird abgelehnt; es wird nur als Hash gespeichert und nie ausgegeben
 - [x] Test: Der Code gilt nach RFC 6238 mit einem Schritt Spielraum; derselbe Code gilt kein zweites Mal
@@ -67,7 +67,7 @@ Danach gibt es Betreiber-Konten mit Passwort und Code aus der Authenticator-App,
 
 ## Arbeitszyklus
 
-- [x] 1 · Planen — Plan vom `planner` liegt vor, ADR 0070 angenommen, **Sirat hat freigegeben** am 2026-12-09
+- [x] 1 · Planen — Plan vom `planner` liegt vor, ADR 0071 angenommen, **Sirat hat freigegeben** am 2026-12-09
 - [x] 2 · Testen zuerst — Tests geschrieben, waren rot: Migration, Schemas und die Eingänge `@fluvo/core/operator-auth` und `operator-account-admin` fehlen (2026-12-09); fünf bestehende Tests an die feste Handlungsliste und den Konto-Bezug angepasst
 - [x] 3 · Bauen — Tests grün laut Bau-Lauf (Einheit und Datenbank), drei fehlende Tests nachgezogen; ganze Kette steht in Phase 5 aus
 - [x] 4 · Prüfen — `/review` durch `code-reviewer`, `database-reviewer`, `type-design-analyzer`, `security-reviewer`, `tenant-isolation-guard`, `compliance-guard`, `silent-failure-hunter` (ohne Vorwissen), Blocker: keine; Funde behoben und nachgeprüft
@@ -81,7 +81,7 @@ Danach gibt es Betreiber-Konten mit Passwort und Code aus der Authenticator-App,
 
 ## Ergebnis
 
-Konten mit Passwort und Code aus der App, Sperren, Sitzungen, Anmelde-Wege unter eigenem Rechnernamen und die Konto-Befehle stehen (Migration 0056, [ADR 0070](../decisions/0070-betreiber-zugang.md)). Sirat hat die Vorführung am 2026-12-09 bestätigt. Vorgeführt wurde der automatische Demo-Schritt; das Anlegen von Hand geht erst im Hauptordner mit den zwei neuen Einstellungen.
+Konten mit Passwort und Code aus der App, Sperren, Sitzungen, Anmelde-Wege unter eigenem Rechnernamen und die Konto-Befehle stehen (Migration 0057, [ADR 0071](../decisions/0071-betreiber-zugang.md)). Sirat hat die Vorführung am 2026-12-09 bestätigt. Vorgeführt wurde der automatische Demo-Schritt; das Anlegen von Hand geht erst im Hauptordner mit den zwei neuen Einstellungen.
 
 Offen:
 

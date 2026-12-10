@@ -9,7 +9,7 @@ import { buildApp, type BuildAppOptions } from '../../src/app.js';
 import { seedSignedInSession } from '../helpers/auth-fixture.js';
 import { movableClock, type MovableClock } from '../helpers/clock.js';
 
-// Sitzungswechsel, Abmelden und Meldungen der Betreiber-Anmeldung (ADR 0070 Punkt 2 und 4): Eine neue Anmeldung
+// Sitzungswechsel, Abmelden und Meldungen der Betreiber-Anmeldung (ADR 0071 Punkt 2 und 4): Eine neue Anmeldung
 // beendet die Sitzung, die der Browser schon mitbringt; das Abmelden braucht keinen Inhalt; der Eintritt der harten
 // Sperre und ein Schluessel, der das Geheimnis nicht oeffnet, gehen an den Meldepunkt, ohne dass sich die Antwort an
 // den Browser unterscheidet. Gegen echtes PostgreSQL; Namen unter `.test` und Adressen aus den

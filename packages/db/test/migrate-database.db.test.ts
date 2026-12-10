@@ -342,7 +342,7 @@ describe('migrateDatabase: rights of a required role on the operator tables', ()
     }
   }
 
-  // Mit der Anmeldung (ADR 0070 Punkt 6) darf die Rolle an den Konten die Spalten der Anmeldung ändern und ins
+  // Mit der Anmeldung (ADR 0071 Punkt 6) darf die Rolle an den Konten die Spalten der Anmeldung ändern und ins
   // Protokoll Handlung, Konto und Weg einfügen.
   it.each([
     [

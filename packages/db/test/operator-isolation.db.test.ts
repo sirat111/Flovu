@@ -269,7 +269,7 @@ describe('operator tables derived from the rights of fluvo_operator', () => {
     }
   });
 
-  // Eingefügt werden Handlung, Konto und Weg (ADR 0070 Punkt 6); Nummer und Zeitpunkt setzt die Datenbank.
+  // Eingefügt werden Handlung, Konto und Weg (ADR 0071 Punkt 6); Nummer und Zeitpunkt setzt die Datenbank.
   it('let fluvo_operator only read and append to the audit log, and insert only action, account and way', async () => {
     const result = await migrator.query<{
       can_select: boolean;
@@ -305,7 +305,7 @@ describe('operator tables derived from the rights of fluvo_operator', () => {
     ]);
   });
 
-  // Ändern nur die Spalten der Anmeldung (ADR 0070 Punkt 6); `login_name`, `id` und `created_at` nie.
+  // Ändern nur die Spalten der Anmeldung (ADR 0071 Punkt 6); `login_name`, `id` und `created_at` nie.
   it('let fluvo_operator read and create operator accounts and change only the sign-in columns', async () => {
     const result = await migrator.query<{
       can_select: boolean;
@@ -367,7 +367,7 @@ describe('connected as fluvo_operator', () => {
   let operator: DbClient;
   let migrator: DbClient;
   let tenantId: string;
-  // Ein erfundenes Konto, an dem die Protokollzeilen dieses Blocks hängen (ADR 0070 Punkt 6).
+  // Ein erfundenes Konto, an dem die Protokollzeilen dieses Blocks hängen (ADR 0071 Punkt 6).
   const accountId = randomUUID();
   const action = 'operator.signed_in';
 

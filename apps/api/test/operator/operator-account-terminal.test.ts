@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { describeCommandFailure, OperatorCommandAborted } from '../../ops/operator-account-run.js';
 import { processTerminal } from '../../ops/operator-account-terminal.js';
 
-// Das Terminal des Befehls `operator-account` (ADR 0070 Punkt 5 und 7) an einem Ersatz fuer stdin, stdout und die
+// Das Terminal des Befehls `operator-account` (ADR 0071 Punkt 5 und 7) an einem Ersatz fuer stdin, stdout und die
 // Signale des Prozesses: Endet die Eingabe (Ende, Schliessen, Fehler) oder kommt SIGTERM oder SIGHUP, bricht das Lesen
 // ab, der Rohmodus geht aus, und der Befehl endet mit einem eigenen Exit-Code, statt zu haengen. Eine Abbruch-Meldung
 // nennt Fehlerklasse und SQLSTATE, nie Eingaben.

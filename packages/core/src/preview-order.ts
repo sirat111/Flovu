@@ -30,6 +30,7 @@ import {
   type RequestedSchedule,
   type TimeRasterSettings,
 } from './order-time.js';
+import { promisedMinutesOf } from './promised-minutes.js';
 import { TENANT } from './sql-helpers.js';
 import { TENANT_CLOCK_COLUMNS, type TenantClock } from './tenant-clock.js';
 
@@ -71,11 +72,13 @@ type TenantSettingsRow = TimeRasterSettings & {
 };
 type TenantPreviewRow = TenantSettingsRow & TenantClock;
 
-// Der Wert zum Vorauswählen: bei Abholung und Mitnehmen der Abhol-Zeitwert des Restaurants, bei einer Lieferung der
-// Wert der bestimmten Zone, sonst keiner.
+// Der Wert zum Vorauswählen: die Zusage nach `promisedMinutesOf`, bei einer Lieferung mit dem Wert der bestimmten Zone.
 function suggestedMinutesOf(quote: OrderQuote, pickupMinutes: number): number | null {
-  if (quote.order_type !== 'delivery') return pickupMinutes;
-  if (!quote.open) return null;
+  return promisedMinutesOf(quote.order_type, pickupMinutes, zoneMinutesOf(quote));
+}
+
+function zoneMinutesOf(quote: OrderQuote): number | null {
+  if (quote.order_type !== 'delivery' || !quote.open) return null;
   const { delivery } = quote;
   if (isAwaitingPlace(delivery) || !delivery.ok) return null;
   return delivery.terms.delivery_time_minutes;

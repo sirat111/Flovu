@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Brand, ClockIcon, ErrorIcon } from './icons';
 import { signIn, type SignInResult } from './session/api';
 
-// Anmelden in einem Schritt (ADR 0070 Punkt 2 bis 4): Name, Passwort und Code aus der Authenticator-App. Kein
+// Anmelden in einem Schritt (ADR 0071 Punkt 2 bis 4): Name, Passwort und Code aus der Authenticator-App. Kein
 // „Passwort vergessen“, keine Registrierung, kein „angemeldet bleiben“: Konten entstehen nur per Befehl auf dem
 // Server, die Sitzung endet mit dem Browser. Der Server antwortet bei jedem Fehlversuch gleich; die Seite verrät
 // deshalb nicht, was falsch war. Die Bremse (429) hat eine eigene Meldung, ohne Wartezeit, die nennt der Server

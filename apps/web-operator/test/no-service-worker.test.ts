@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-// Die Betreiber-App ist keine PWA (ADR 0070): kein Service Worker, kein Manifest, kein Plugin dafür. Eine
+// Die Betreiber-App ist keine PWA (ADR 0071): kein Service Worker, kein Manifest, kein Plugin dafür. Eine
 // zwischengespeicherte Hülle könnte eine beendete Sitzung überdauern, und unter dem Betreiber-Namen darf nichts
 // registriert werden, das sich in den Browser einnistet. Geprüft werden Paket, Bau-Einstellung, Seite und Quellen;
 // was der Bau tatsächlich erzeugt, prüft build-output.test.ts.

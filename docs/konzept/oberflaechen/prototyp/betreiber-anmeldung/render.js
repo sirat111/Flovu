@@ -1,4 +1,4 @@
-// Prototyp K10 · Betreiber · Anmelden und leere Hülle (ADR 0070 Punkt 2–4). Interner Bereich für den Betreiber,
+// Prototyp K10 · Betreiber · Anmelden und leere Hülle (ADR 0071 Punkt 2–4). Interner Bereich für den Betreiber,
 // Desktop-Browser zuerst, schmal bedienbar.
 // - Ein Formular, ein Schritt: Name, Passwort, Code aus der Authenticator-App. Kein „Passwort vergessen“, keine
 //   Registrierung, kein „angemeldet bleiben“: Konten, Passwörter und Codes entstehen nur per Befehl auf dem Server,

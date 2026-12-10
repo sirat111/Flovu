@@ -1,4 +1,4 @@
-// Weiche Sperre der Betreiber-Anmeldung (ADR 0070 Punkt 4): 10 falsche Passwoerter in Folge je Konto und je Herkunft
+// Weiche Sperre der Betreiber-Anmeldung (ADR 0071 Punkt 4): 10 falsche Passwoerter in Folge je Konto und je Herkunft
 // pausieren genau diese Herkunft fuer dieses Konto 15 Minuten. Wer von woanders falsche Passwoerter schickt, sperrt
 // nur sich selbst. Der Zaehler liegt nur im Arbeitsspeicher des Prozesses: Ein Neustart leert ihn, der Befehl auf dem
 // Server erreicht ihn nicht. Die Herkunft ist hier nur Schluessel und steht nie in Log, Protokoll oder Meldung; den

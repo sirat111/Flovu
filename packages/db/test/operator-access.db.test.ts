@@ -9,7 +9,7 @@ import { seedTenant } from './helpers/seed.js';
 // über einen eigenen Pool, angemeldet als `fluvo_operator`. Was er darf, entscheidet die Datenbank —
 // hier wird belegt, dass der Weg wirklich diese Rolle benutzt und keinen Restaurant-Kontext trägt.
 
-// Ein erfundenes Konto je Fall, an dem seine Protokollzeilen hängen (ADR 0070 Punkt 6).
+// Ein erfundenes Konto je Fall, an dem seine Protokollzeilen hängen (ADR 0071 Punkt 6).
 async function newAccount(): Promise<string> {
   const id = randomUUID();
   await withOperator((tx) =>

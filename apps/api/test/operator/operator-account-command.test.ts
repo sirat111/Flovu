@@ -7,7 +7,7 @@ import {
   type OperatorTerminal,
 } from '../../ops/operator-account-run.js';
 
-// Befehl `operator-account` im Programm-Container (ADR 0070 Punkt 5 und 7): Unterbefehle create, reset-password,
+// Befehl `operator-account` im Programm-Container (ADR 0071 Punkt 5 und 7): Unterbefehle create, reset-password,
 // reset-totp, unlock, disable und status, jeweils mit `--login`. Kein Geheimnis als Argument; das Passwort wird zweimal
 // verdeckt eingetippt, der Server erzeugt keins. Der Schlüssel des zweiten Faktors wird einmal als Text gezeigt
 // (Base32 in Vierergruppen, Aussteller und Kontoname), dann wird ein Code aus der App verlangt und danach der

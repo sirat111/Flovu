@@ -1,7 +1,7 @@
 import type { RandomBytes } from '../deps.js';
 import { hashWithScrypt, type ScryptCost, verifyWithScrypt } from '../scrypt-store.js';
 
-// Passwort des Betreiber-Kontos (ADR 0070 Punkt 3). Dasselbe Verfahren und Format wie die PIN-Ablage, aber deutlich
+// Passwort des Betreiber-Kontos (ADR 0071 Punkt 3). Dasselbe Verfahren und Format wie die PIN-Ablage, aber deutlich
 // hoehere Kosten, weil hier allein das Passwort schuetzt und kein Geraet: N = 2^17, r = 8, p = 1, rund 128 MiB je
 // Pruefung.
 export const OPERATOR_SCRYPT_COST: ScryptCost = { n: 2 ** 17, r: 8, p: 1 };

@@ -6,7 +6,7 @@ import { operatorAccounts } from './operator-accounts.js';
 // einfuegen, nie aendern oder loeschen (Migration 0055). Ohne `tenant_id` wie die Betreiber-Konten (Ausnahme von
 // Regel 6), ohne Personendaten: keine Quell-Adresse, kein eingetippter Name, keine Sitzungs-ID (Regel 8).
 //
-// Mit der Anmeldung (ADR 0070 Punkt 6, Migration 0056): `action` aus der festen Liste `OPERATOR_AUDIT_ACTIONS` in
+// Mit der Anmeldung (ADR 0071 Punkt 6, Migration 0057): `action` aus der festen Liste `OPERATOR_AUDIT_ACTIONS` in
 // `@fluvo/schemas` (dass der CHECK genau diese Liste nennt, belegt packages/db/test/operator-sign-in-columns.db.test.ts),
 // `account_id` das handelnde oder betroffene Konto, leer genau bei einem unbekannten Namen, `via` Oberflaeche oder
 // Befehl auf dem Server.
@@ -24,7 +24,7 @@ export const operatorAuditLog = pgTable(
     via: text('via').notNull(),
   },
   (t) => [
-    // Fuer den Befehl `status`: Zeilen eines Kontos je Handlung, neueste zuerst (Migration 0056).
+    // Fuer den Befehl `status`: Zeilen eines Kontos je Handlung, neueste zuerst (Migration 0057).
     index('operator_audit_log_account_action_seq_idx').on(t.accountId, t.action, t.seq),
     check(
       'operator_audit_log_action_ck',

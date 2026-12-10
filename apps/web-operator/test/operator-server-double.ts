@@ -1,4 +1,4 @@
-// Testhelfer: ersetzt `fetch` durch einen Nachbau der drei Betreiber-Wege (ADR 0070 Punkt 2). Jede Anfrage wird
+// Testhelfer: ersetzt `fetch` durch einen Nachbau der drei Betreiber-Wege (ADR 0071 Punkt 2). Jede Anfrage wird
 // mitgeschrieben; die Antworten stellt der Test je Weg ein. Kein Netz, keine echte Sitzung.
 import { vi } from 'vitest';
 

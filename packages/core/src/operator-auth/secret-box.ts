@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv } from 'node:crypto';
 import type { RandomBytes } from '../deps.js';
 
-// Das Geheimnis des zweiten Faktors liegt verschluesselt in der Datenbank (ADR 0070 Punkt 4): Ein Abzug oder eine
+// Das Geheimnis des zweiten Faktors liegt verschluesselt in der Datenbank (ADR 0071 Punkt 4): Ein Abzug oder eine
 // Sicherung allein erzeugt so keine Codes. AES-256-GCM mit dem Schluessel `FLOVU_OPERATOR_TOTP_KEY` (genau 32 Byte),
 // je Verschluesselung eine neue Zufallszahl von 12 Byte, die Konto-ID als mitgepruefte Zusatzdaten, damit sich ein
 // Geheimnis nicht auf ein anderes Konto umkopieren laesst. Ablage `v1$<nonce>$<chiffre>$<tag>`; `v1` laesst einen

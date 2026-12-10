@@ -40,7 +40,7 @@ Reihenfolge S1 → S2a → S2b → S2c → S3 → S4. S3 und S4 sind nach S2b vo
 ## Abnahmekriterien
 
 - [ ] S1, S2a bis S2c, S3 und S4 sind einzeln vorgeführt und von Sirat bestätigt
-- [x] ADR 0070 „Betreiber-Zugang“ liegt vor und ist angenommen — Sirat, 2026-12-09, nach Gegenlesen durch `security-reviewer` und Rat
+- [x] ADR 0071 „Betreiber-Zugang“ liegt vor und ist angenommen — Sirat, 2026-12-09, nach Gegenlesen durch `security-reviewer` und Rat
 - [ ] Die Annahme am Tablet läuft unverändert
 - [ ] Nichts schaltet ein Modul frei; `hasEntitlement` ist unverändert
 - [ ] Roadmap Schritt 7 nennt den Betreiber-Bereich statt „Stripe Meters“
@@ -67,11 +67,11 @@ Läuft je Scheibe im Scheiben-Paket.
 
 ## Braucht von Sirat
 
-- Erreichbarkeit: entschieden 2026-12-08 — eigene Adresse (eigener Rechnername); Einzelheiten hält ADR 0070 fest
+- Erreichbarkeit: entschieden 2026-12-08 — eigene Adresse (eigener Rechnername); Einzelheiten hält ADR 0071 fest
 - Woher der Bereich die Restaurants kennt: Leserecht auf die Restaurant-Tabelle oder eigener Kundeneintrag — vor S3, angefragt 2026-12-08
 - Sitzungen: entschieden 2026-12-08 — im Arbeitsspeicher, keine weitere Tabelle; nach jedem Einspielen neu anmelden
 - Zweiter Faktor einrichten: entschieden 2026-12-08 — Schlüssel als Text, keine neue Abhängigkeit
-- Sperre und Sitzungsdauer: zugestimmt 2026-12-08 — Zahlen wie in ADR 0070 (zwei Stufen: Pause nach falschen Passwörtern, harte Sperre nach falschen Codes)
+- Sperre und Sitzungsdauer: zugestimmt 2026-12-08 — Zahlen wie in ADR 0071 (zwei Stufen: Pause nach falschen Passwörtern, harte Sperre nach falschen Codes)
 - Passwort-Pause: entschieden 2026-12-09 — zählt je Konto und Herkunft, damit ein Fremder den Betreiber nicht aussperren kann; die harte Sperre nach falschen Codes bleibt je Konto
 - Dauerangriff auf die Anmeldung: entschieden 2026-12-09 — Restrisiko getragen; Notweg ist eine vorübergehende Adress-Freigabe am Türsteher, steht in der Ernstfall-Anleitung (AP-209)
 - Konto-Befehle: entschieden 2026-12-08 — im laufenden Programm-Container, nicht im Wartungs-Container; ADR 0069 Abschnitt A wird nachgezogen

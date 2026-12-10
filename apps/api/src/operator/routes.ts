@@ -27,7 +27,7 @@ import {
   type OperatorSignInLimits,
 } from './sign-in-limits.js';
 
-// Wege des Betreiber-Bereichs unter `/api/operator` (ADR 0070 Punkt 2 bis 4): anmelden in einem Schritt mit Kontoname,
+// Wege des Betreiber-Bereichs unter `/api/operator` (ADR 0071 Punkt 2 bis 4): anmelden in einem Schritt mit Kontoname,
 // Passwort und Code, Sitzung pruefen, abmelden. Die Sitzung ist ein Zufallswert nur im Cookie `__Host-flovu_operator`;
 // der Server haelt nur ihren Hash im Arbeitsspeicher. Jeder Fehlversuch bekommt dieselbe Antwort; den Grund kennt nur
 // das Protokoll. Kontoname, Passwort, Code, Token und Herkunft stehen in keiner Logzeile und keiner Antwort.
@@ -71,7 +71,7 @@ export interface OriginSetting {
   readonly nodeEnv?: string | undefined;
 }
 
-// Schema, Betreiber-Name und Port als ein Wert (ADR 0070 Punkt 2 „CSRF“ mit Nachtrag 2026-12-09): grundsaetzlich
+// Schema, Betreiber-Name und Port als ein Wert (ADR 0071 Punkt 2 „CSRF“ mit Nachtrag 2026-12-09): grundsaetzlich
 // `https`. `http` nur, wenn alle vier Bedingungen zugleich gelten: kein eigenes TLS, kein Tuersteher davor, ein lokaler
 // Betreiber-Name und nicht `production`. Beim Standard-Port des Schemas ohne Port, sonst mit, denn dann traegt
 // `Origin` den Port mit.
@@ -96,7 +96,7 @@ function isJson(contentType: string | undefined): boolean {
   return (contentType ?? '').split(';', 1)[0]?.trim().toLowerCase() === 'application/json';
 }
 
-// Strenge Herkunftspruefung (ADR 0070 Punkt 2): Restaurant- und Betreiber-Name sind fuer den Browser dieselbe Site,
+// Strenge Herkunftspruefung (ADR 0071 Punkt 2): Restaurant- und Betreiber-Name sind fuer den Browser dieselbe Site,
 // `SameSite=Strict` schuetzt hier also nicht. Jede Anfrage ausser GET und HEAD braucht genau die erwartete Herkunft,
 // kein `Sec-Fetch-Site` ausser `same-origin` und JSON. Es gibt keinen Aufruf von Server zu Server ohne `Origin`.
 // Eine Ablehnung faellt im Protokoll auf (falsch eingestellter Name oder Port, oder ein Versuch von fremder Seite),

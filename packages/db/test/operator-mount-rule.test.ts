@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { violationsFor } from './helpers/depcruise.js';
 
-// Einhängestelle der Betreiber-Wege (ADR 0070): `app.ts` hängt `/api/operator` ein, also erreicht jeder, der die App
+// Einhängestelle der Betreiber-Wege (ADR 0071): `app.ts` hängt `/api/operator` ein, also erreicht jeder, der die App
 // baut (Server, Tests, Vorführung), den Betreiber-Zugang über sie. Dieser eine Weg ist erlaubt. Unmittelbar
 // importieren darf Betreiber-Code nur, wer ihn erreichen darf, und die Einhängestelle nur den Betreiber-Ordner der API.
 

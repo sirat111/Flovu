@@ -4,7 +4,7 @@ import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Client } from 'pg';
 import { z } from 'zod';
-import { pgError } from '../append-order-event.js';
+import { isLockTimeout } from '../append-order-event.js';
 import { safeErrorParts } from '../pool.js';
 import type { MigrationConnectionConfig } from './connection.js';
 
@@ -30,7 +30,7 @@ export const ROLE_ATTRIBUTE_PROBLEMS = [
 ] as const;
 export type RoleAttributeProblem = (typeof ROLE_ATTRIBUTE_PROBLEMS)[number];
 // Was die Rolle im Katalog an den Migrationen vorbei hat: eigene Objekte, ein Recht auf eine Relation außerhalb der
-// Positivliste oder auf eine Betreiber-Tabelle über Migration 0055 hinaus, das Ausführrecht auf eine
+// Positivliste oder auf eine Betreiber-Tabelle über Migration 0055 und 0057 hinaus, das Ausführrecht auf eine
 // SECURITY-DEFINER-Funktion (sie liefe mit den Rechten ihres Eigentümers), CREATE auf einem Schema (sie legte Objekte
 // an, die ein anderer später aufruft), CREATE oder TEMP auf der Datenbank, Standardrechte für sie oder PUBLIC (Rechte
 // auf Objekte, die erst noch entstehen). Das Rollen-Skript setzt das nicht zurück; es ist von Hand zu entziehen.
@@ -71,8 +71,6 @@ export interface MigrateDatabaseOptions {
 const MIGRATIONS_FOLDER = fileURLToPath(new URL('../../migrations', import.meta.url));
 const LEDGER_SCHEMA = 'drizzle';
 const LEDGER_TABLE = '__drizzle_migrations';
-// SQLSTATE lock_not_available: Die Sperrfrist (`lock_timeout`) ist abgelaufen.
-const LOCK_NOT_AVAILABLE = '55P03';
 // Rollen, denen Migrationen Rechte und Policies vergeben, die aber ein Rollen-Skript unter docker/postgres/init/
 // anlegt, nicht eine Migration. Auf einem schon laufenden Server muss der Betreiber das Skript einmal von Hand
 // ausfuehren; fehlt die Rolle, bricht der Umbau vor dem ersten Schritt ab statt mitten darin (ADR 0069 A).
@@ -83,7 +81,7 @@ export const DEFAULT_REQUIRED_ROLES: readonly string[] = ['fluvo_operator'];
 
 // Positivliste der Relationen, auf die eine Pflicht-Rolle ein Recht haben darf, als `schema.name`. Dieselben Listen
 // prueft packages/db/test/operator-isolation.db.test.ts fuer `fluvo_operator`:
-//  - die Tabellen des Betreiber-Bereichs mit genau den Rechten aus Migration 0055 und 0056, nur als gewoehnliche Tabelle
+//  - die Tabellen des Betreiber-Bereichs mit genau den Rechten aus Migration 0055 und 0057, nur als gewoehnliche Tabelle
 //    (relkind 'r'). Jedes weitere Recht, auch auf einer einzelnen Spalte, zaehlt als Problem. Vor dieser Migration
 //    gibt es sie nicht, und die Rolle hat dann gar kein Tabellenrecht — auch das besteht die Pruefung;
 //  - die Nachschlage-Objekte von PostGIS, die die Erweiterung PUBLIC zum Lesen freigibt. Nur Lesen: Ein Schreibrecht
@@ -111,7 +109,7 @@ export interface OperatorTableGrant {
 }
 
 export const OPERATOR_TABLE_GRANTS: Readonly<Record<string, OperatorTableGrant>> = {
-  // Konten: lesen, anlegen und nur die Spalten der Anmeldung aendern (Migration 0056).
+  // Konten: lesen, anlegen und nur die Spalten der Anmeldung aendern (Migration 0057).
   'public.operator_accounts': {
     table: ['SELECT', 'INSERT'],
     insertColumns: [],
@@ -363,7 +361,7 @@ export async function migrateDatabase(
       });
     } catch (error) {
       // Die Transaktion ist zurueckgerollt: Kein Schritt ist angewandt, ein neuer Versuch ist gefahrlos.
-      if (pgError(error).code === LOCK_NOT_AVAILABLE) return { ok: false, error: 'lock_timeout' };
+      if (isLockTimeout(error)) return { ok: false, error: 'lock_timeout' };
       throw error;
     }
     const after = await ledgerRows(db, schema);

@@ -6,7 +6,7 @@ import { isLoopbackHost, isPublicHostName, isSingleProxyAddress } from './proxy.
 // nur Feldnamen, nie Werte: Pfade und Hosts gehoeren nicht in eine Fehlermeldung, die im Log landet.
 
 const DEFAULT_STATIC_DIR = fileURLToPath(new URL('../../web-staff/dist', import.meta.url));
-// Gebraucht nur, wenn der Betreiber-Bereich an ist (ADR 0070 Punkt 1).
+// Gebraucht nur, wenn der Betreiber-Bereich an ist (ADR 0071 Punkt 1).
 const DEFAULT_OPERATOR_STATIC_DIR = fileURLToPath(
   new URL('../../web-operator/dist', import.meta.url),
 );

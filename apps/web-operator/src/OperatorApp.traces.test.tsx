@@ -12,7 +12,7 @@ import {
 } from '../test/operator-screens';
 
 // Nichts von Passwort, Code oder Sitzung landet im Browser-Speicher, in der Adresse oder in der Konsole (Regel 8,
-// ADR 0070 Punkt 2). Die Sitzung steckt allein im HttpOnly-Cookie, das die Seite nie sieht.
+// ADR 0071 Punkt 2). Die Sitzung steckt allein im HttpOnly-Cookie, das die Seite nie sieht.
 
 const CONSOLE_METHODS = ['log', 'info', 'warn', 'error', 'debug', 'trace'] as const;
 

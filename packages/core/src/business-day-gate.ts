@@ -15,6 +15,8 @@ import { TENANT } from './sql-helpers.js';
 // `closeBusinessDay` nimmt erst den Advisory-Lock, dann FOR UPDATE auf offene Bestellungen; der Endzustands-
 // Storno erst seine Bestellzeile, dann den Advisory-Lock. Wer hier auf den Lock wartet, haelt also nichts, worauf
 // einer der beiden wartet, und wer ihn hier haelt, wartet auf nichts, was einer der beiden haelt.
+// Ablegen eines Angebots und Anlegen aus ihm (ADR 0070) nehmen vorher die Sperre ihres Gespraechs
+// (`saved-quotes.ts`), nie danach: Die Gespraechssperre kommt immer vor dieser.
 export async function isBusinessDayClosedForNewOrders(
   tx: Tx,
   businessDate: string,

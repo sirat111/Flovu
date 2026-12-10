@@ -10,7 +10,7 @@ import {
 import { sealTotpSecret } from '../secret-box.js';
 import { TOTP_SECRET_BYTES, verifyTotpCode } from '../totp.js';
 
-// Konto-Schreibfunktionen des Betreiber-Bereichs (ADR 0070 Punkt 5 und 6): anlegen, Passwort neu, zweiter Faktor neu,
+// Konto-Schreibfunktionen des Betreiber-Bereichs (ADR 0071 Punkt 5 und 6): anlegen, Passwort neu, zweiter Faktor neu,
 // freigeben, abschalten. Nur die Befehle auf dem Server rufen sie auf; dass der Web-Teil sie nicht erreicht, sichert
 // die Importregel `operator-account-admin-only-from-commands`, denn Server und Befehl melden sich beide als
 // `fluvo_operator` an. Jeder Befehl schreibt genau eine Protokollzeile mit `via = server_command` und nur der Handlung,

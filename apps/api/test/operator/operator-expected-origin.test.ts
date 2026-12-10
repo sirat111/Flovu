@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { expectedOrigin } from '../../src/operator/routes.js';
 
-// Erwartete Herkunft der strengen Herkunftsprüfung auf dem Betreiber-Namen (ADR 0070 Punkt 2 „CSRF“ mit Nachtrag zum
+// Erwartete Herkunft der strengen Herkunftsprüfung auf dem Betreiber-Namen (ADR 0071 Punkt 2 „CSRF“ mit Nachtrag zum
 // lokalen Weg): grundsätzlich `https`, Betreiber-Name und Port. Unverschlüsselt `http` gilt nur, wenn alle vier
 // Bedingungen zugleich stimmen: kein TLS eingerichtet, kein Türsteher davor (Betriebsart direkt), der Name ist
 // `localhost` oder endet auf `.localhost`, und die Umgebung ist nicht `production` (Nachtrag 2026-12-09). Eine

@@ -4,7 +4,7 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildApp, type BuildAppOptions } from '../../src/app.js';
 
-// Randlagen der Aufteilung nach Rechnername (ADR 0070 Punkt 1), die sicher scheitern muessen: Ist der Bereich aus,
+// Randlagen der Aufteilung nach Rechnername (ADR 0071 Punkt 1), die sicher scheitern muessen: Ist der Bereich aus,
 // gibt es unter keinem Namen Betreiber-App oder Betreiber-Wege. Ist er an, aber ohne gebaute App, bekommt der
 // Betreiber-Name 404 und nie die Restaurant-Huelle. Ein Name mit abschliessendem Punkt ist fuer das Programm nicht der
 // Betreiber-Name: Darunter antworten weder Betreiber-App noch Betreiber-Wege. Ueber fastify.inject ohne Netz und ohne

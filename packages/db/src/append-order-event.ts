@@ -63,6 +63,13 @@ export function pgError(error: unknown): {
   };
 }
 
+// SQLSTATE lock_not_available: Die Sperrfrist (`lock_timeout`) ist abgelaufen.
+const LOCK_NOT_AVAILABLE = '55P03';
+
+export function isLockTimeout(error: unknown): boolean {
+  return pgError(error).code === LOCK_NOT_AVAILABLE;
+}
+
 // Die Bestell-ID so, wie die Datenbank sie liefert: klein geschrieben. Die Eingabe darf die UUID gross
 // schreiben; wer sie mit einer gelesenen ID vergleicht oder daraus einen Sperrschluessel bildet, nimmt diese Form.
 export function canonicalOrderId(orderId: string): string {

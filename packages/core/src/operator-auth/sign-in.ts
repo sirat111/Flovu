@@ -6,7 +6,7 @@ import { OPERATOR_PASSWORD_PLACEHOLDER_HASH } from './password.js';
 import { openTotpSecret } from './secret-box.js';
 import type { TotpCheck } from './totp.js';
 
-// Anmeldung am Betreiber-Bereich in einem Schritt (ADR 0070 Punkt 2 bis 4): Kontoname, Passwort und Code.
+// Anmeldung am Betreiber-Bereich in einem Schritt (ADR 0071 Punkt 2 bis 4): Kontoname, Passwort und Code.
 //
 // Gleiche Arbeit in jedem Zweig: genau eine Passwortpruefung (bei unbekanntem Namen gegen einen Platzhalter-Hash),
 // genau eine gesperrte Abfrage der Kontozeile (bei unbekanntem Namen gegen eine ID, die es nie gibt) und genau eine

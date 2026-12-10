@@ -1,7 +1,7 @@
 import { parseArgs } from 'node:util';
 import { OperatorLoginNameSchema } from '@fluvo/schemas';
 
-// Argumente des Befehls `operator-account` (ADR 0070 Punkt 5): ein Unterbefehl und `--login`. Rein und ohne Datenbank.
+// Argumente des Befehls `operator-account` (ADR 0071 Punkt 5): ein Unterbefehl und `--login`. Rein und ohne Datenbank.
 // Ein Geheimnis nimmt der Befehl nie als Argument an — es stuende sonst im Befehlsverlauf und in der Prozessliste.
 // Unbekannte Schalter, doppelte Angaben und Reste werden abgelehnt statt ignoriert.
 

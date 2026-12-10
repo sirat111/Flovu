@@ -9,7 +9,7 @@ import {
   verifyTotpCode,
 } from '@fluvo/core/operator-auth';
 
-// Zweiter Faktor nach RFC 6238 (ADR 0070 Punkt 4): HMAC-SHA1, 6 Ziffern, Abschnitte von 30 Sekunden, ein Abschnitt
+// Zweiter Faktor nach RFC 6238 (ADR 0071 Punkt 4): HMAC-SHA1, 6 Ziffern, Abschnitte von 30 Sekunden, ein Abschnitt
 // Spielraum je Richtung, keine Wiederverwendung eines Abschnitts. Der Schlüssel wird in Base32 nach RFC 4648 gezeigt.
 // Die Uhr wird hereingereicht.
 

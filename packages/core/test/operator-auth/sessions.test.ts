@@ -6,7 +6,7 @@ import {
   OPERATOR_SESSION_IDLE_MS,
 } from '@fluvo/core/operator-auth';
 
-// Sitzungen des Betreiber-Bereichs (ADR 0070 Punkt 2): 32 Zufallsbytes als base64url, nur im Arbeitsspeicher und nur
+// Sitzungen des Betreiber-Bereichs (ADR 0071 Punkt 2): 32 Zufallsbytes als base64url, nur im Arbeitsspeicher und nur
 // als Hash. Leerlauf 30 Minuten, absolut 8 Stunden ab Anmeldung; jede Nutzung verlängert den Leerlauf, nie den Deckel.
 // Höchstens 5 Sitzungen je Konto (die älteste fällt weg), höchstens 50 insgesamt. Die Uhr wird hereingereicht.
 
@@ -21,7 +21,7 @@ const at = (ms: number): Date => new Date(START.getTime() + ms);
 const deps = { randomBytes: (size: number) => randomBytes(size) };
 
 describe('createOperatorSessions', () => {
-  it('uses the times of ADR 0070', () => {
+  it('uses the times of ADR 0071', () => {
     expect(OPERATOR_SESSION_IDLE_MS).toBe(30 * MINUTE);
     expect(OPERATOR_SESSION_ABSOLUTE_MS).toBe(8 * 60 * MINUTE);
   });

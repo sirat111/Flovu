@@ -15,7 +15,7 @@ import {
   parseOperatorAccountArgs,
 } from './operator-account-args.js';
 
-// Ablauf des Befehls `operator-account` (ADR 0070 Punkt 5 und 7). Er laeuft im Programm-Container als eigener, kurzer
+// Ablauf des Befehls `operator-account` (ADR 0071 Punkt 5 und 7). Er laeuft im Programm-Container als eigener, kurzer
 // Prozess und nur an einem Terminal. Das Passwort tippt der Betreiber zweimal verdeckt ein; der Befehl erzeugt und zeigt keins.
 // Der Schluessel des zweiten Faktors erscheint genau einmal als Text, danach wird ein Code aus der App verlangt und der
 // Bildschirm geleert. Gespeichert wird erst, wenn der Code stimmt. Jede Handlung schreibt der Kern als eine

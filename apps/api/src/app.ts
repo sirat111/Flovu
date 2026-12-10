@@ -2,6 +2,7 @@ import fastifyStatic from '@fastify/static';
 import {
   ORDER_LIST_LIMIT,
   runDispatchPass,
+  runOrderQuoteCleanup,
   runRetentionPass,
   runTimerPass,
   type EventRegistry,
@@ -24,6 +25,7 @@ import {
 import { createServer as createHttpsServer } from 'node:https';
 import { defaultDeps, type ApiDeps } from './deps.js';
 import { createDispatchLoop, type Ticker } from './dispatch-loop.js';
+import { createQuoteCleanupLoop } from './quote-cleanup-loop.js';
 import { createRetentionLoop } from './retention-loop.js';
 import { createPrintWatchLoop } from './print-watch-loop.js';
 import { createTimerLoop, type TimerOptions } from './timer-loop.js';
@@ -34,7 +36,12 @@ import {
   type ErrorReportPoint,
   type ServerErrorContext,
 } from './error-report/point.js';
-import { loggerOptions, type LogTarget } from './logger.js';
+import {
+  fastifyChildLoggerFactory,
+  hardenLogger,
+  loggerOptions,
+  type LogTarget,
+} from './logger.js';
 import type { KeyConflictWatchConfig } from './key-conflict-watch.js';
 import { createModuleRegistry } from './modules.js';
 import {
@@ -143,6 +150,16 @@ export interface RetentionOptions {
   readonly listTenants?: () => Promise<readonly string[]>;
 }
 
+// Aufraeum-Takt der Angebote (ADR 0070, Abschnitt „Loeschweg“). `listTenants` ersetzen Tests; ohne Angabe gilt der
+// Rundblick ueber alle Restaurants.
+export interface QuoteCleanupOptions {
+  readonly initialDelayMs: number;
+  readonly intervalMs: number;
+  readonly ticker?: Ticker;
+  readonly closeTimeoutMs?: number;
+  readonly listTenants?: () => Promise<readonly string[]>;
+}
+
 // Waechter-Takt des Drucks. `listTenants` ersetzen Tests; ohne Angabe gilt der Rundblick ueber alle Restaurants.
 export interface PrintWatchOptions {
   readonly initialDelayMs: number;
@@ -227,6 +244,8 @@ export interface BuildAppOptions {
   readonly dispatch?: DispatchOptions;
   // Ohne Angabe laeuft keine Loeschfrist-Durchsicht, aus demselben Grund.
   readonly retention?: RetentionOptions;
+  // Ohne Angabe laeuft kein Aufraeum-Takt der Angebote, aus demselben Grund.
+  readonly quoteCleanup?: QuoteCleanupOptions;
   // Ohne Angabe laeuft kein Waechter-Takt des Drucks, aus demselben Grund.
   readonly printWatch?: PrintWatchOptions;
   // Takte der Module (ADR 0056 Punkt 5). Ohne Angabe laeuft keiner, aus demselben Grund.
@@ -246,7 +265,7 @@ export interface BuildAppOptions {
   // gelten die Standards unten.
   readonly voiceIpThrottle?: IpThrottleConfig;
   readonly voiceTenantThrottle?: KeyedThrottleConfig;
-  // Betreiber-Bereich (ADR 0070); ohne Angabe gibt es keine Betreiber-Wege und keinen Betreiber-Pool.
+  // Betreiber-Bereich (ADR 0071); ohne Angabe gibt es keine Betreiber-Wege und keinen Betreiber-Pool.
   readonly operator?: OperatorAreaOptions;
 }
 
@@ -257,7 +276,7 @@ export interface OperatorAreaOptions {
   readonly port: number;
   // `FLOVU_OPERATOR_TOTP_KEY`, 32 Byte.
   readonly totpKey: Buffer;
-  // Bremsen vor der Anmeldung; ohne Angabe die Zahlen aus ADR 0070.
+  // Bremsen vor der Anmeldung; ohne Angabe die Zahlen aus ADR 0071.
   readonly signInLimits?: Partial<OperatorSignInLimits>;
   // Ersetzt die Passwortpruefung; nur fuer Tests, die eine laufende Pruefung anhalten.
   readonly verifyPassword?: (password: string, stored: string) => Promise<boolean>;
@@ -695,6 +714,7 @@ function serverOptions(
   // Fastifys eigene Antworten auf kaputte URLs: durch die Sperre und ohne Echo des Pfads.
   const base = {
     logger,
+    ...(logger === false ? {} : { childLoggerFactory: fastifyChildLoggerFactory }),
     requestIdHeader: false,
     trustProxy,
     frameworkErrors: frameworkErrors(gate),
@@ -756,7 +776,7 @@ function securityHeadersOptions(options: BuildAppOptions): SecurityHeadersOption
   };
 }
 
-// Betreiber-Wege unter `/api/operator`, nur wenn der Bereich an ist (ADR 0070 Punkt 1 „Schalter“).
+// Betreiber-Wege unter `/api/operator`, nur wenn der Bereich an ist (ADR 0071 Punkt 1 „Schalter“).
 function registerOperatorRoutes(
   api: FastifyInstance,
   options: BuildAppOptions,
@@ -835,6 +855,15 @@ function appShellDir(
   return operatorFile ? undefined : options.staticDir;
 }
 
+// Die Bindungen von Kind-Loggern (auch `request.log`) laufen am Hook des Loggers vorbei; ohne eingerichteten
+// Logger gibt es nichts zu bereinigen. Fastify legt `request.log` mit `reqId` an; nur diese Bindung darf das
+// Feld setzen, eine gleichnamige Bindung der App wird umbenannt. Die Fabrik, die diese Bindung kennzeichnet,
+// steht deshalb schon in `serverOptions`.
+function withHardenedLogger(app: FastifyInstance, options: BuildAppOptions): FastifyInstance {
+  if (options.log !== undefined) hardenLogger(app.log);
+  return app;
+}
+
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const deps = options.deps ?? defaultDeps();
   // Eine Drossel-Instanz je App: ihr Zustand lebt im Prozess und wird von allen Requests geteilt.
@@ -876,7 +905,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   // ihr; bis dahin kann keine Anfrage ankommen.
   let reportProxyWarning: ProxyWarningReport = () => undefined;
   const gate = proxyGateFor(options, deps.now, (kind) => reportProxyWarning(kind));
-  const app = fastify(serverOptions(options, gate));
+  const app = withHardenedLogger(fastify(serverOptions(options, gate)), options);
 
   registerProxyGates(app, options, gate, deps.now);
 
@@ -893,7 +922,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       return reply.code(client.status).send({ error: 'bad_request', code: client.code });
     }
     // Ohne diese Zeile bliebe ein Serverfehler im Betrieb unsichtbar; der Serializer kuerzt auf Typ/Code.
-    request.log.error({ err: error }, 'request failed');
+    request.log.error({ event: 'request_failed', err: error }, 'request failed');
     reportUnexpected(errorReport, request, error);
     return reply.code(500).send({ error: 'internal_error' });
   });
@@ -1008,7 +1037,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
 }
 
 // Die Hintergrund-Schleifen im Serverprozess, je nur mit ihrer Option: Verteiler, Loeschfrist-Durchsicht,
-// Waechter-Takt des Drucks und die Takte der Module. Verteiler und Takte teilen sich das Modulverzeichnis der App.
+// Aufraeum-Takt der Angebote, Waechter-Takt des Drucks und die Takte der Module. Verteiler und Takte teilen sich das
+// Modulverzeichnis der App.
 function registerBackgroundLoops(
   app: FastifyInstance,
   deps: ApiDeps,
@@ -1026,6 +1056,9 @@ function registerBackgroundLoops(
   }
   if (options.retention !== undefined) {
     registerRetentionLoop(app, deps, options.retention, errorReport);
+  }
+  if (options.quoteCleanup !== undefined) {
+    registerQuoteCleanupLoop(app, deps, options.quoteCleanup, errorReport);
   }
   if (options.printWatch !== undefined) {
     registerPrintWatchLoop(app, deps, options.printWatch, errorReport);
@@ -1202,6 +1235,37 @@ function registerRetentionLoop(
   });
 }
 
+// Startet mit `ready` und endet mit `close` wie die Loeschfrist-Durchsicht; die Uhr ist die der App.
+function registerQuoteCleanupLoop(
+  app: FastifyInstance,
+  deps: ApiDeps,
+  quoteCleanup: QuoteCleanupOptions,
+  errorReport: ErrorReportPoint,
+): void {
+  const listTenants = quoteCleanup.listTenants;
+  const loop = createQuoteCleanupLoop({
+    initialDelayMs: quoteCleanup.initialDelayMs,
+    intervalMs: quoteCleanup.intervalMs,
+    log: app.log,
+    report: errorReport,
+    runPass: () =>
+      runOrderQuoteCleanup({
+        now: () => deps.now(),
+        ...(listTenants === undefined ? {} : { listTenants }),
+      }),
+    ...(quoteCleanup.ticker === undefined ? {} : { ticker: quoteCleanup.ticker }),
+    ...(quoteCleanup.closeTimeoutMs === undefined
+      ? {}
+      : { closeTimeoutMs: quoteCleanup.closeTimeoutMs }),
+  });
+  app.addHook('onReady', async () => {
+    loop.start();
+  });
+  app.addHook('onClose', async () => {
+    await loop.stop();
+  });
+}
+
 // Meldeweg (ADR 0060): Anschlussstelle am Logger der App, Meldepunkt als Dekoration, Takt fuer Sammelnachrichten.
 // Faellt eine ruhende Datenbank-Verbindung weg, meldet der Pool das zusaetzlich zur Logzeile. Ohne Logziel bleibt
 // diese Zeile auf stderr, damit der Wegfall einer Verbindung nie unsichtbar ist.
@@ -1225,7 +1289,9 @@ function registerErrorReporting(
   registerErrorReportFlush(app, reporter);
   if (options.log !== undefined) {
     setDatabaseErrorLog((entry) => {
-      app.log.error(entry, 'database connection error');
+      // `name` ist die Fehlerklasse, kein Personenname; unter diesem Feldnamen schwaerzte der Logger sie.
+      const { name, ...rest } = entry;
+      app.log.error({ ...rest, error_name: name }, 'database connection error');
       if (entry.event !== 'db_pool_idle_error') return;
       errorReport.server('server.db_idle_connection', null, {
         errorType: entry.name,

@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { RandomBytes } from '../deps.js';
 
-// Zweiter Faktor nach RFC 6238 (ADR 0070 Punkt 4): HMAC-SHA1, 6 Ziffern, Abschnitte von 30 Sekunden. SHA-1, weil
+// Zweiter Faktor nach RFC 6238 (ADR 0071 Punkt 4): HMAC-SHA1, 6 Ziffern, Abschnitte von 30 Sekunden. SHA-1, weil
 // nicht jede Authenticator-App SHA-256 kann. Die Uhr wird hereingereicht.
 
 const STEP_SECONDS = 30;
@@ -30,7 +30,7 @@ export function totpCodeAt(secret: Buffer, step: number): string {
 export type TotpCheck = { readonly ok: true; readonly step: number } | { readonly ok: false };
 
 // Prueft alle drei Abschnitte in fester Zeit, ohne vorzeitigen Abbruch und mit `timingSafeEqual`, auch bei einem Code
-// in falscher Form: Die Antwortzeit verraet nicht, ob oder wo er stimmte (ADR 0070 Punkt 4). Ein Abschnitt, der nicht
+// in falscher Form: Die Antwortzeit verraet nicht, ob oder wo er stimmte (ADR 0071 Punkt 4). Ein Abschnitt, der nicht
 // nach dem zuletzt angenommenen liegt, gilt nie: So taugt kein Code zweimal.
 export function verifyTotpCode(
   secret: Buffer,

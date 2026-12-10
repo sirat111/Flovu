@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createOperatorAccount, resetOperatorTotp } from '@fluvo/core/operator-account-admin';
 import { totpCodeAt, totpStepAt } from '@fluvo/core/operator-auth';
 
-// Das Geheimnis des zweiten Faktors hat genau 20 Byte (ADR 0070 Punkt 4). Ein anderes, etwa ein leeres, erzeugt mit
+// Das Geheimnis des zweiten Faktors hat genau 20 Byte (ADR 0071 Punkt 4). Ein anderes, etwa ein leeres, erzeugt mit
 // HMAC trotzdem gueltige Codes; die Konto-Befehle lehnen es deshalb ab, bevor sie die Datenbank beruehren.
 
 const NOW = new Date('2026-12-09T10:00:00.000Z');

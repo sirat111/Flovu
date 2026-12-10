@@ -339,10 +339,12 @@ describe('POST /api/voice/retell/functions — deadline, latency and throttle', 
         deadline.expire();
         return never;
       },
-      checkOrderQuote: () => never,
+      expectsContactName: () => never,
       checkDeliveryAddress: () => never,
       checkOpeningState: () => never,
       findKnownCustomer: () => never,
+      saveQuote: () => never,
+      supersedeQuotes: () => never,
     };
     const app = buildVoiceApp({}, { checkPortFor: () => hanging, sleep: deadline.sleep });
     try {
@@ -597,7 +599,7 @@ describe('POST /api/voice/retell/functions — the report path', () => {
       checkMenuItem: async () => {
         throw new TypeError(`Zeile mit ${FAKE_PHONE} (erfunden)`);
       },
-      checkOrderQuote: async () => {
+      expectsContactName: async () => {
         throw new TypeError('nicht gebraucht');
       },
       checkDeliveryAddress: async () => {
@@ -607,6 +609,12 @@ describe('POST /api/voice/retell/functions — the report path', () => {
         throw new TypeError('nicht gebraucht');
       },
       findKnownCustomer: async () => {
+        throw new TypeError('nicht gebraucht');
+      },
+      saveQuote: async () => {
+        throw new TypeError('nicht gebraucht');
+      },
+      supersedeQuotes: async () => {
         throw new TypeError('nicht gebraucht');
       },
     };
@@ -666,6 +674,21 @@ describe('POST /api/voice/retell/functions — no personal data in log or answer
         ['check_menu_item', { query: TRANSCRIPT_MARKER }],
         ['validate_address', { street: TRANSCRIPT_MARKER, postal_code: '99Z42' }],
         ['quote_order', { order_type: 'pickup', items: [], note: FAKE_PHONE_OTHER }],
+        // Name und Adresse sind Argumente von `quote_order` (ADR 0070); die Rufnummer bleibt eins zu viel.
+        [
+          'quote_order',
+          {
+            order_type: 'delivery',
+            items: [],
+            contact_name: TRANSCRIPT_MARKER,
+            contact_phone: FAKE_PHONE_OTHER,
+            delivery_address: {
+              street: TRANSCRIPT_MARKER,
+              house_number: '12',
+              postal_code: '99Z42',
+            },
+          },
+        ],
         [TRANSCRIPT_MARKER, { phone: FAKE_PHONE }],
       ];
       for (const [name, args] of calls) {

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { isSentToBuild, parseDockerignore } from './dockerignore.mjs';
 import { findForbiddenPaths, findMissingRequiredFiles } from './image-check.mjs';
 
-// Das Programm-Image liefert unter dem Betreiber-Namen die Betreiber-App aus (ADR 0070 Punkt 1). Es muss sie
+// Das Programm-Image liefert unter dem Betreiber-Namen die Betreiber-App aus (ADR 0071 Punkt 1). Es muss sie
 // deshalb bauen und enthalten — nur ihren gebauten Ordner, ohne Quellen, ohne Service Worker. Die Dateiliste prüft
 // findForbiddenPaths am gebauten Image; hier stehen die Bauteile davor.
 const read = (path) => readFileSync(fileURLToPath(new URL(`../../${path}`, import.meta.url)), 'utf8');

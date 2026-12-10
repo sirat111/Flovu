@@ -59,3 +59,158 @@ describe('post-edit-checks: Personendaten in Logs', () => {
     expect(result.status).toBe(0);
   });
 });
+
+// Die Bereinigung im Logger sieht nur Feldnamen; Freitext im Meldungstext, Namen in camelCase und Aufrufe über
+// mehrere Zeilen fängt nur dieses Muster.
+const FILE = 'apps/api/src/example.ts';
+
+describe('post-edit-checks: Personendaten in mehrzeiligen Logaufrufen', () => {
+  it('meldet die Zeile des Aufrufs, wenn das Feld erst in der nächsten Zeile steht', () => {
+    const result = checkFile(
+      ['const x = readInput();', 'request.log.warn(', '  { contact_phone: x },', '  "rejected",', ');', ''].join('\n'),
+    );
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('Personendaten');
+    expect(result.stderr).toContain(`${FILE}:2 `);
+    expect(result.stderr).not.toContain(`${FILE}:3 `);
+  });
+
+  it('meldet ein Feld, das bis zu 8 Zeilen nach dem Aufruf vor der schließenden Klammer steht', () => {
+    const result = checkFile(
+      [
+        'logger.info(',
+        '  {',
+        '    order_id: orderId,',
+        '    tenant_id: tenantId,',
+        '    shift_id: shiftId,',
+        '    driver_id: driverId,',
+        '    delivery_street: street,',
+        '  },',
+        ');',
+        '',
+      ].join('\n'),
+    );
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain(`${FILE}:1 `);
+  });
+
+  it('lässt einen mehrzeiligen Aufruf nur mit IDs durch', () => {
+    const result = checkFile(
+      [
+        'request.log.info(',
+        '  { event: "order.created", order_id: orderId, tenant_id: tenantId },',
+        '  "order created",',
+        ');',
+        '',
+      ].join('\n'),
+    );
+    expect(result.stderr).not.toContain('Personendaten');
+    expect(result.status).toBe(0);
+  });
+
+  it('lässt einen mehrzeiligen Aufruf mit Kommentar fluvo-pii-ok in der Aufrufzeile durch', () => {
+    const result = checkFile(
+      ['request.log.warn( // fluvo-pii-ok: Test', '  { contact_phone: x },', '  "rejected",', ');', ''].join('\n'),
+    );
+    expect(result.stderr).not.toContain('Personendaten');
+    expect(result.status).toBe(0);
+  });
+
+  it('schaut nicht über die schließende Klammer hinaus', () => {
+    const result = checkFile(
+      ['logger.info({ order_id: orderId }, "saved");', 'const phone = readPhone();', ''].join('\n'),
+    );
+    expect(result.stderr).not.toContain('Personendaten');
+    expect(result.status).toBe(0);
+  });
+
+  // Ein Logaufruf in Zeile 1, der bis Zeile 15 offen bleibt; nur Zeile `phoneLine` trägt ein Personenfeld.
+  // Gelesen wird die Aufrufzeile und höchstens 8 Zeilen danach, also bis Zeile 9.
+  function longOpenCall(phoneLine) {
+    const fields = Array.from({ length: 10 }, (_, i) =>
+      i + 3 === phoneLine ? '    phone: x,' : `    slot${i + 3}_id: id${i + 3},`,
+    );
+    return ['logger.info(', '  {', ...fields, '  },', '  "saved",', ');', ''].join('\n');
+  }
+
+  it('meldet ein Feld in der letzten Zeile innerhalb der Grenze, 8 Zeilen nach dem Aufruf', () => {
+    const result = checkFile(longOpenCall(9));
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('Personendaten');
+    expect(result.stderr).toContain(`${FILE}:1 `);
+  });
+
+  it('meldet nichts, wenn das Feld eines offenen Aufrufs mehr als 8 Zeilen nach dem Aufruf steht', () => {
+    const result = checkFile(longOpenCall(10));
+    expect(result.stderr).not.toContain('Personendaten');
+    expect(result.status).toBe(0);
+  });
+});
+
+describe('post-edit-checks: Personendaten in camelCase und weiteren Feldnamen', () => {
+  it.each([
+    'log.info({ contactPhone });',
+    'log.info({ deliveryAddress: a });',
+    'log.info({ draft }, "saved");',
+    'log.info({ house_number }, "saved");',
+    'log.info({ driver_hint }, "saved");',
+    'log.info({ floor }, "saved");',
+    'log.info({ comment }, "saved");',
+    'log.info({ display_name }, "saved");',
+    'log.info({ pin }, "saved");',
+    'log.info({ token }, "saved");',
+    'log.info({ to_number }, "saved");',
+    'log.info({ args }, "saved");',
+    'log.info({ say }, "saved");',
+    'log.info({ cookie }, "saved");',
+    'log.info({ password }, "saved");',
+    'log.info({ secret }, "saved");',
+    'log.info({ position_notes }, "saved");',
+    'log.info({ created_by_name }, "saved");',
+  ])('meldet %s', (line) => {
+    const result = checkFile(`${line}\n`);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('Personendaten');
+  });
+
+  it.each([
+    'log.info({ event: "x", order_id, tenant_id });',
+    'log.info({ event: "x" }, "order created");',
+    'log.info({ item_name }, "saved");',
+    'log.info({ error_name }, "saved");',
+    'log.info({ order_number }, "saved");',
+    'log.info({ route }, "saved");',
+    'log.info({ contactPhone }, "checked"); // fluvo-pii-ok: Test',
+  ])('lässt %s durch', (line) => {
+    const result = checkFile(`${line}\n`);
+    expect(result.stderr).not.toContain('Personendaten');
+    expect(result.status).toBe(0);
+  });
+});
+
+describe('post-edit-checks: Freitext im Meldungstext', () => {
+  it.each([
+    'log.error({ err }, err.message);',
+    'log.warn({ event: "x" }, error.message);',
+    'log.info(`call from ${phone}`);',
+    'log.info(`order for ${label}`);',
+    'request.log.warn({ event: "x" }, `rejected ${reason}`);',
+    'log.info("call from %s", phone);',
+    'log.info("order for %s", label);',
+    'log.warn({ event: "x" }, "table %d booked", count);',
+  ])('meldet %s', (line) => {
+    const result = checkFile(`${line}\n`);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('Personendaten');
+  });
+
+  it.each([
+    'log.error({ err }, "payment failed");',
+    'log.error({ err, order_id }, "order rejected");',
+    'log.warn({ event: "x" }, error.message); // fluvo-pii-ok: Test',
+  ])('lässt %s durch', (line) => {
+    const result = checkFile(`${line}\n`);
+    expect(result.stderr).not.toContain('Personendaten');
+    expect(result.status).toBe(0);
+  });
+});

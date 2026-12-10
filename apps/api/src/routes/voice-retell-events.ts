@@ -1,4 +1,9 @@
-import type { VoiceCallEnded, VoiceCallRecordResult, VoiceCallStarted } from '@fluvo/schemas';
+import type {
+  VoiceCallEnded,
+  VoiceCallEndResult,
+  VoiceCallRecordResult,
+  VoiceCallStarted,
+} from '@fluvo/schemas';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import {
   noteUnknownAgent,
@@ -10,7 +15,9 @@ import {
 } from './voice-retell-common.js';
 
 // Anruf-Ereignisse von Retell: unlesbarer Body 400, unbekannter oder widerrufener Agent und fremde Anruf-ID 404, ein
-// unerwarteter Fehler 5xx, damit Retell es erneut versucht. Jedes andere Ereignis wird mit 204 angenommen.
+// gerade gesperrtes Gespraech beim Ende 503 `busy` und ein unerwarteter Fehler 5xx, damit Retell es erneut versucht
+// (ohne 2xx binnen 10 s wiederholt Retell ein Ereignis bis zu dreimal).
+// Jedes andere Ereignis wird mit 204 angenommen. Das Ende verwirft die Angebote des Anrufs (ADR 0070).
 
 // Schreibweg der Anruf-Ereignisse; im Betrieb das Modul `voice`, im Test ersetzbar.
 export interface VoiceCallLog {
@@ -18,7 +25,7 @@ export interface VoiceCallLog {
     tenantId: string,
     event: VoiceCallStarted,
   ) => Promise<VoiceCallRecordResult>;
-  readonly recordEnded: (tenantId: string, event: VoiceCallEnded) => Promise<VoiceCallRecordResult>;
+  readonly recordEnded: (tenantId: string, event: VoiceCallEnded) => Promise<VoiceCallEndResult>;
 }
 
 async function noContent(reply: FastifyReply): Promise<FastifyReply> {
@@ -89,7 +96,7 @@ export async function receiveCallEvent(
   }
   const started = elapsedMs();
   // Ein unerwarteter Fehler steigt bis zum Fehler-Handler auf (5xx): Retell schickt das Ereignis dann erneut.
-  const result =
+  const result: VoiceCallRecordResult | VoiceCallEndResult =
     event.kind === 'call_started'
       ? await callLog.recordStarted(agent.tenant_id, event)
       : await callLog.recordEnded(agent.tenant_id, event);
@@ -98,6 +105,25 @@ export async function receiveCallEvent(
     call_id: event.provider_call_id,
     ms: Math.max(0, Math.round(elapsedMs() - started)),
   };
+  if (!result.ok && result.error === 'busy') {
+    // Nichts geaendert; Retell schickt das Ende erneut, wenn das Gespraech frei ist. Bleibt es belegt, bleiben die
+    // Angebote des Anrufs liegen: Der Meldeweg erfaehrt davon, einmal je Fenster und Restaurant; die Zeile, die mit
+    // der Meldung hinausgeht, nennt die Zahl der seither unterdrueckten.
+    const suppressed = gates.callBusy.pass(agent.tenant_id, inputs.deps.now());
+    request.log.warn(
+      { event: 'voice.call_busy', ...fields, ...(suppressed === undefined ? {} : { suppressed }) },
+      'voice: conversation held, call end refused for a retry',
+    );
+    if (suppressed !== undefined) {
+      inputs.report.server('server.voice_call_busy', null, {
+        route: routeOf(request),
+        tenantId: agent.tenant_id,
+        errorType: 'busy',
+      });
+    }
+    await reply.code(503).send({ error: 'busy' });
+    return reply;
+  }
   if (!result.ok) {
     const suppressed = gates.callForeign.pass(inputs.deps.now());
     if (suppressed !== undefined) {
@@ -109,7 +135,12 @@ export async function receiveCallEvent(
     return reject(reply, 404);
   }
   request.log.info(
-    { event: `voice.${event.kind}`, ...fields, result: result.status },
+    {
+      event: `voice.${event.kind}`,
+      ...fields,
+      result: result.status,
+      ...('discarded' in result ? { discarded: result.discarded } : {}),
+    },
     'voice: call event',
   );
   return noContent(reply);

@@ -604,7 +604,8 @@ describe('GET /api/health: Alter des gemerkten Ergebnisses für gebremste Anfrag
 });
 
 describe('GET /api/health: Fehler beim Loggen', () => {
-  it('startet nach einem werfenden Log bei der nächsten Anfrage eine neue Prüfung statt dauerhaft 500', async () => {
+  // Der Logger wirft nie; scheitert das Log-Ziel, schreibt er eine Ersatzzeile und die Prüfung antwortet regulär.
+  it('antwortet bei scheiterndem Log-Ziel 503 und prüft bei der nächsten Anfrage neu', async () => {
     let t = FIXED_NOW.getTime();
     let calls = 0;
     let failing = true;
@@ -631,7 +632,7 @@ describe('GET /api/health: Fehler beim Loggen', () => {
       (await app.inject({ method: 'GET', url: '/api/health', remoteAddress: '192.0.2.84' }))
         .statusCode;
     try {
-      expect(await get()).toBe(500);
+      expect(await get()).toBe(503);
       failing = false;
       t += 2_000;
       expect(await get()).toBe(200);

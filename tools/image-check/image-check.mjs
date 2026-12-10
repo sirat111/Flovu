@@ -107,7 +107,7 @@ const ALLOWED = {
     /^apps\/web-staff\/dist\/(?:index\.html|manifest\.webmanifest|sw\.js|workbox-[0-9a-f]+\.js)$/,
     /^apps\/web-staff\/dist\/assets\/[^/]+\.(?:js|css|woff2)$/,
     /^apps\/web-staff\/dist\/icons\/[^/]+\.png$/,
-    // Die gebaute Betreiber-App (ADR 0070): nur Seite und Bündel, kein Service Worker, kein Manifest.
+    // Die gebaute Betreiber-App (ADR 0071): nur Seite und Bündel, kein Service Worker, kein Manifest.
     /^apps\/web-operator\/dist\/index\.html$/,
     /^apps\/web-operator\/dist\/assets\/[^/]+\.(?:js|css|woff2)$/,
     // Das Journal der Migrationen: Der Server vergleicht damit beim Start den Stand der Datenbank.
@@ -201,7 +201,7 @@ export function findForbiddenPaths(paths, target) {
 }
 
 // Pflichtdateien je Ziel, zusätzlich zur Positivliste: Was erlaubt ist, muss nicht da sein. Ohne die Seite der
-// Betreiber-App startete der Server mit eingeschaltetem Betreiber-Bereich nicht (ADR 0070 Punkt 1).
+// Betreiber-App startete der Server mit eingeschaltetem Betreiber-Bereich nicht (ADR 0071 Punkt 1).
 const REQUIRED = {
   app: ['/app/apps/web-operator/dist/index.html'],
   ops: [],

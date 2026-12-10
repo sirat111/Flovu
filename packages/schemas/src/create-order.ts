@@ -37,6 +37,9 @@ export const MAX_POSITION_REMOVALS = 20;
 export const MAX_CONTACT_NAME_LENGTH = 100;
 export const MAX_CONTACT_PHONE_LENGTH = 50;
 export const MAX_NOTE_LENGTH = 500;
+// Der Name einer Bestellung bzw. eines Angebots: eine Zeile, ohne Steuer- und unsichtbare Zeichen. Die eine Regel,
+// auch fuer den Namen, den der Eingang der KI bereinigt.
+export const ContactNameSchema = singleLineText(MAX_CONTACT_NAME_LENGTH);
 // Positionsnotiz (Sonderwunsch wie „ohne Zwiebeln"). Klasse a: landet nur in
 // `order_item_notes`, nie im Ereignis.
 export const MAX_POSITION_NOTE_LENGTH = 140;
@@ -167,7 +170,7 @@ const CreateOrderBaseShape = {
   // wird abgeschnitten, nur Leerraum ist keine Angabe (wie bei der Positionsnotiz). Die Rufnummer bleibt
   // sonst wie eingegeben; daneben speichert der Kern ihren Suchschluessel (ADR 0066, kein E.164, Q70).
   // Steuer- und unsichtbare Zeichen wie bei den Adressfeldern; die Notiz darf Zeilenumbrueche tragen.
-  contact_name: singleLineText(MAX_CONTACT_NAME_LENGTH).optional(),
+  contact_name: ContactNameSchema.optional(),
   contact_phone: singleLineText(MAX_CONTACT_PHONE_LENGTH).optional(),
   note: multiLineText(MAX_NOTE_LENGTH).optional(),
   // Tatsache der Eingangsschicht (die manuelle Annahme hat die Bestellung gesehen), nie aus `channel`
@@ -188,6 +191,9 @@ const CreateOrderBaseShape = {
   // Gewaehlte Kombis (ADR 0065 Punkt 6); fehlt das Feld, ist nichts gewaehlt. Waehlen darf vorerst nur das Personal:
   // Das prueft der Kern nach dem Akteur und lehnt typisiert ab (`combo_not_allowed`), wie die Vorschau.
   combos: ComboChoicesSchema.optional(),
+  // Die Summe, die dem Kunden vorgelesen wurde (ADR 0070): Weicht der zahlbare Betrag der Rechnung ab, legt der Kern
+  // nichts an (`total_changed`). Keine Personen-Ausnahme, sie kostet kein Geld; die Annahme von Hand kennt sie nicht.
+  expected_total_cents: NonNegativeCentsSchema.optional(),
 } as const;
 
 // `.strict()` lehnt bei Abholen/Mitnehmen ein mitgeschicktes `delivery_address` ab.
@@ -210,12 +216,70 @@ export const CreateOrderDeliveryInputSchema = z
   })
   .strict();
 
+// Die Felder, nach denen die Akteur-Regel fragt: die Eingabe von `createOrder` und ebenso ein gespeicherter Entwurf.
+type PersonExceptionFields =
+  | Pick<z.infer<typeof CreateOrderPickupInputSchema>, 'order_type' | 'manual_total_cents'>
+  | Pick<z.infer<typeof CreateOrderTakeawayInputSchema>, 'order_type' | 'manual_total_cents'>
+  | Pick<
+      z.infer<typeof CreateOrderDeliveryInputSchema>,
+      'order_type' | 'manual_total_cents' | 'waive_minimum_order' | 'delivery_address'
+    >;
+
 // Die Akteur-Regel steht an der Union, nicht an den Objekten: Zod 4 erlaubt `.omit()` nicht auf
 // verfeinerten Objekten, und der Route-Body leitet per `.omit()` aus den Objekten ab. Geprueft wird
 // der Akteur, nie der Kanal (Regel 3): eine Personen-Ausnahme darf nur eine Person geben, nie die KI,
 // das System oder ein Geraet (FA-01 9a, FA-03, [FEST 11]). Dazu zaehlt, Strasse oder Hausnummer offen zu
 // lassen (ADR 0040, Nachtrag 2026-11-04); ein ausdrueckliches `undefined` zaehlt als fehlend, darum prueft
-// die Regel den Wert, nicht den Schluessel.
+// die Regel den Wert, nicht den Schluessel. Paketintern exportiert, damit das Ablegen eines Angebots (ADR 0070)
+// dieselbe Regel an seinem Entwurf prueft; `path` ist der Ort der Felder in der Eingabe.
+export function refinePersonExceptions(
+  input: PersonExceptionFields,
+  actorInput: unknown,
+  ctx: z.core.$RefinementCtx,
+  path: readonly string[] = [],
+): void {
+  const exceptions: Array<{ readonly path: readonly string[]; readonly message: string }> = [];
+  if (input.order_type === 'delivery' && input.waive_minimum_order === true) {
+    exceptions.push({
+      path: ['waive_minimum_order'],
+      message: 'only a staff member may waive the minimum order value',
+    });
+  }
+  if (input.manual_total_cents !== undefined) {
+    exceptions.push({
+      path: ['manual_total_cents'],
+      message: 'only a staff member may set the total by hand',
+    });
+  }
+  if (input.order_type === 'delivery') {
+    if (input.delivery_address.street === undefined) {
+      exceptions.push({
+        path: ['delivery_address', 'street'],
+        message: 'only a staff member may leave out the street',
+      });
+    }
+    if (input.delivery_address.house_number === undefined) {
+      exceptions.push({
+        path: ['delivery_address', 'house_number'],
+        message: 'only a staff member may leave out the house number',
+      });
+    }
+  }
+  if (exceptions.length === 0) return;
+  // Zod 4 ruft die Verfeinerung auch auf, wenn `actor` schon am Muster gescheitert ist; dann gibt
+  // es dort bereits einen Fehler, und `actorKindOf` darf nur gepruefte Akteure sehen.
+  const actor = ActorSchema.safeParse(actorInput);
+  if (!actor.success) return;
+  if (actorKindOf(actor.data) === 'staff') return;
+  for (const exception of exceptions) {
+    ctx.addIssue({
+      code: 'custom',
+      path: [...path, ...exception.path],
+      message: exception.message,
+    });
+  }
+}
+
 export const CreateOrderInputSchema = z
   .discriminatedUnion('order_type', [
     CreateOrderPickupInputSchema,
@@ -224,42 +288,7 @@ export const CreateOrderInputSchema = z
   ])
   .superRefine((input, ctx) => {
     refineOneTime(input, ctx);
-    const exceptions: Array<{ readonly path: readonly string[]; readonly message: string }> = [];
-    if (input.order_type === 'delivery' && input.waive_minimum_order === true) {
-      exceptions.push({
-        path: ['waive_minimum_order'],
-        message: 'only a staff member may waive the minimum order value',
-      });
-    }
-    if (input.manual_total_cents !== undefined) {
-      exceptions.push({
-        path: ['manual_total_cents'],
-        message: 'only a staff member may set the total by hand',
-      });
-    }
-    if (input.order_type === 'delivery') {
-      if (input.delivery_address.street === undefined) {
-        exceptions.push({
-          path: ['delivery_address', 'street'],
-          message: 'only a staff member may leave out the street',
-        });
-      }
-      if (input.delivery_address.house_number === undefined) {
-        exceptions.push({
-          path: ['delivery_address', 'house_number'],
-          message: 'only a staff member may leave out the house number',
-        });
-      }
-    }
-    if (exceptions.length === 0) return;
-    // Zod 4 ruft die Verfeinerung auch auf, wenn `actor` schon am Muster gescheitert ist; dann gibt
-    // es dort bereits einen Fehler, und `actorKindOf` darf nur gepruefte Akteure sehen.
-    const actor = ActorSchema.safeParse(input.actor);
-    if (!actor.success) return;
-    if (actorKindOf(actor.data) === 'staff') return;
-    for (const exception of exceptions) {
-      ctx.addIssue({ code: 'custom', path: [...exception.path], message: exception.message });
-    }
+    refinePersonExceptions(input, input.actor, ctx);
   });
 export type CreateOrderInput = z.infer<typeof CreateOrderInputSchema>;
 
@@ -291,6 +320,8 @@ export const CreateOrderErrorSchema = z.enum([
   'choice_conflict',
   // Der Geschaeftstag der Bestellung ist schon abgeschlossen (Q50); derselbe Code wie beim Storno.
   'day_closed',
+  // Der zahlbare Betrag weicht von der erwarteten Summe ab; die Ablehnung nennt den neuen (`TotalChangedSchema`).
+  'total_changed',
   ...ComboChoiceErrorSchema.options,
 ]);
 export type CreateOrderError = z.infer<typeof CreateOrderErrorSchema>;
@@ -305,10 +336,22 @@ const CreateOrderOkSchema = z
   })
   .strict()
   .readonly();
-const CreateOrderErrSchema = z
+// Paketintern exportiert: das Ablegen eines Angebots lehnt mit denselben Codes ab (ADR 0070).
+export const CreateOrderErrSchema = z
   .object({
     ok: z.literal(false),
-    error: CreateOrderErrorSchema.exclude(ComboChoiceErrorSchema.options),
+    error: CreateOrderErrorSchema.exclude([...ComboChoiceErrorSchema.options, 'total_changed']),
+  })
+  .strict()
+  .readonly();
+// Die erwartete Summe passt nicht mehr: `total_cents` ist der neu gerechnete zahlbare Betrag, damit der Aufrufer ihn
+// vorlesen und mit demselben Idempotenz-Schluessel erneut anlegen kann. Beim Weg ueber ein Angebot braucht es dafuer ein
+// neues Angebot: Dessen Summe ist die erwartete, und die Anlage aus dem alten traefe wieder dieselbe (ADR 0070 Punkt 3).
+const TotalChangedSchema = z
+  .object({
+    ok: z.literal(false),
+    error: z.literal('total_changed'),
+    total_cents: NonNegativeCentsSchema,
   })
   .strict()
   .readonly();
@@ -316,5 +359,6 @@ export const CreateOrderResultSchema = z.union([
   CreateOrderOkSchema,
   CreateOrderErrSchema,
   ComboRejectionSchema,
+  TotalChangedSchema,
 ]);
 export type CreateOrderResult = z.infer<typeof CreateOrderResultSchema>;

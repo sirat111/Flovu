@@ -1,4 +1,4 @@
-// Bremsen vor der Betreiber-Anmeldung (ADR 0070 Punkt 3 und 4), prozesslokal nach dem Muster aus ADR 0036. Sie
+// Bremsen vor der Betreiber-Anmeldung (ADR 0071 Punkt 3 und 4), prozesslokal nach dem Muster aus ADR 0036. Sie
 // greifen vor scrypt und Datenbank; eine gebremste Anfrage bekommt 429 und schreibt keine Protokollzeile. Die Herkunft
 // ist nur Schluessel im Arbeitsspeicher und steht nie in Log, Protokoll oder Meldung. Die Uhr wird hereingereicht.
 
@@ -49,7 +49,7 @@ export function createFailureCap(cap: number, windowMs: number): FailureCap {
   };
 }
 
-// Hoechstens eine Passwortpruefung gleichzeitig im Prozess (ADR 0070 Punkt 3): Eine Pruefung mit den Betreiber-Kosten
+// Hoechstens eine Passwortpruefung gleichzeitig im Prozess (ADR 0071 Punkt 3): Eine Pruefung mit den Betreiber-Kosten
 // braucht rund 128 MiB, der Programm-Container hat 512 MiB, und darin laufen auch die Anmeldungen der Restaurants. Ist
 // der Platz belegt, wird nicht gewartet: Die zweite Anmeldung bekommt sofort 429. Der Deckel oben begrenzt, wie oft
 // das einen echten Versuch trifft.

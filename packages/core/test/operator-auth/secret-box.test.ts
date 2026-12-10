@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { openTotpSecret, parseTotpKey, sealTotpSecret } from '@fluvo/core/operator-auth';
 
-// Das Geheimnis des zweiten Faktors liegt verschlüsselt in der Datenbank (ADR 0070 Punkt 4): AES-256-GCM mit einem
+// Das Geheimnis des zweiten Faktors liegt verschlüsselt in der Datenbank (ADR 0071 Punkt 4): AES-256-GCM mit einem
 // Schlüssel von genau 32 Byte aus der Umgebung, je Verschlüsselung eine neue Zufallszahl von 12 Byte, die Konto-ID
 // als mitgeprüfte Zusatzdaten, abgelegt als `v1$<nonce>$<chiffre>$<tag>`. Ein Abzug der Datenbank allein erzeugt so
 // keine Codes, und ein Geheimnis lässt sich nicht auf ein anderes Konto umkopieren.

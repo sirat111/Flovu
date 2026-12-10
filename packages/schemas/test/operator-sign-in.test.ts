@@ -7,7 +7,7 @@ import {
   ServerErrorKindSchema,
 } from '../src/index.js';
 
-// Eingaben der Betreiber-Anmeldung (ADR 0070 Punkt 3 bis 5). Der Kontoname ist ein kurzes Kürzel, keine E-Mail-Adresse.
+// Eingaben der Betreiber-Anmeldung (ADR 0071 Punkt 3 bis 5). Der Kontoname ist ein kurzes Kürzel, keine E-Mail-Adresse.
 // Der Anmelde-Body ist streng; ob Name, Passwort und Code stimmen, entscheidet erst der Kern mit gleicher Arbeit in
 // jedem Zweig — das Schema begrenzt nur Form und Länge.
 
@@ -65,7 +65,7 @@ describe('OperatorSignInBodySchema', () => {
   });
 });
 
-// Erreicht der gemeinsame Deckel der Fehlversuche seine Grenze, geht eine Meldung an den Wächter (ADR 0070 Punkt 4,
+// Erreicht der gemeinsame Deckel der Fehlversuche seine Grenze, geht eine Meldung an den Wächter (ADR 0071 Punkt 4,
 // ADR 0060): eine eigene Art in der festen Liste.
 describe('server error kind for the sign-in cap', () => {
   it('is in the fixed list of server error kinds', () => {

@@ -9,7 +9,7 @@ import { connectOperator } from './helpers/operator-client.js';
 
 // Das Protokoll des Betreiber-Bereichs ist nur anfügbar (ADR 0069 A). `fluvo_operator` darf darin nur Handlung, Konto
 // und Weg einfügen; laufende Nummer und Zeitpunkt setzt die Datenbank. Die Handlung kommt aus einer festen Liste, das
-// Konto fehlt genau bei einem unbekannten Namen (ADR 0070 Punkt 6). Der Helfer prüft den Eintrag an der Grenze, die
+// Konto fehlt genau bei einem unbekannten Namen (ADR 0071 Punkt 6). Der Helfer prüft den Eintrag an der Grenze, die
 // Datenbank noch einmal.
 
 async function newAccount(operator: DbClient): Promise<string> {

@@ -1,4 +1,4 @@
-// Eingang `@fluvo/core/operator-auth` (ADR 0070): Bausteine der Betreiber-Anmeldung fuer Web-Routen und Befehle —
+// Eingang `@fluvo/core/operator-auth` (ADR 0071): Bausteine der Betreiber-Anmeldung fuer Web-Routen und Befehle —
 // Passwort, Code, Verschluesselung des Geheimnisses, weiche Sperre, Sitzungen, Anmelden und Abmelden. Die
 // Konto-Schreibfunktionen der Befehle liegen getrennt unter `@fluvo/core/operator-account-admin`; dieser Eingang reicht
 // sie nie weiter, damit der Web-Teil sie ueber keinen Weg erreicht (Regel `operator-account-admin-only-from-commands`).
