@@ -150,11 +150,11 @@ jobs:
       # Vitest startet von sich aus Kerne minus eins Arbeiter. Der Runner eines privaten Repos hat zwei
       # Kerne, also lief jede Testdatei nacheinander in einem einzigen Arbeiter, und die Prüfung stieß an
       # ihr Zeitlimit. Viele Tests warten auf PostgreSQL, Dateien oder Kindprozesse statt zu rechnen; drei
-      # Arbeiter füllen diese Wartezeit. Lokal gilt weiter die Vorgabe von Vitest.
+      # Arbeiter füllen diese Wartezeit. Die Zahl steht in `vitest.config.ts` (`CI_WORKERS`) und gilt, sobald
+      # `CI=true` gesetzt ist; `VITEST_MAX_WORKERS` hier würde auch die Betreiber-Tests parallel schalten.
       - name: pnpm check
         env:
           NODE_OPTIONS: --max-old-space-size=4096
-          VITEST_MAX_WORKERS: '3'
         run: pnpm check
 
       # Nur der Produktivpfad: Eine Lücke in einem Entwicklungswerkzeug erreicht keinen Kunden. Erst ab

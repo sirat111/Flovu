@@ -1,6 +1,6 @@
 # Zielarchitektur flovu
 
-> **Status:** freigegeben (Sirat, 2026-12-10, [ADR 0071](../decisions/0071-zielarchitektur-fuer-agenten.md)), Stufe [STACK]. Freigegeben ist das Ziel, nicht der Umbau: Jeder Punkt, der bestehenden Code bewegt, braucht ein eigenes Arbeitspaket und, wo er eine Regel einführt, ein ADR.
+> **Status:** freigegeben (Sirat, 2026-12-10, [ADR 0073](../decisions/0073-zielarchitektur-fuer-agenten.md)), Stufe [STACK]. Freigegeben ist das Ziel, nicht der Umbau: Jeder Punkt, der bestehenden Code bewegt, braucht ein eigenes Arbeitspaket und, wo er eine Regel einführt, ein ADR.
 
 **Maßstab:** flovu wird von Agenten gebaut. Die Architektur ist gut, wenn ein Agent für eine Aufgabe wenige Dateien lesen muss, das Muster sofort findet und ein Verstoß maschinell auffällt. Den heutigen Stand und die Abweichungen zeigt [ist.md](ist.md).
 
@@ -63,7 +63,7 @@ Dateien, die nur rechnen oder prüfen, enden auf `.rule.ts` und dürfen `@fluvo/
 
 ### Z11 · Module: Kriterium und Lesezugriff
 
-- **Ein Modul entsteht nur**, wenn mindestens eines gilt: eigener Anbieter-Adapter, eigene Tabellen mit eigenem Lebenszyklus, oder getrennt freischaltbar. Sonst ist es ein Fachordner im Kern. Danach bleiben manuelle Annahme und Datenschutz im Kern statt als Module `intake` und `privacy` (ADR 0071).
+- **Ein Modul entsteht nur**, wenn mindestens eines gilt: eigener Anbieter-Adapter, eigene Tabellen mit eigenem Lebenszyklus, oder getrennt freischaltbar. Sonst ist es ein Fachordner im Kern. Danach bleiben manuelle Annahme und Datenschutz im Kern statt als Module `intake` und `privacy` (ADR 0073).
 - **Ein Modul liest Kern-Tabellen über Lesewege des Kerns**, nicht per eigenem SQL; eigene Tabellen liest und schreibt es selbst.
 
 **Erfüllt, wenn** kein Modul SQL auf Tabellen des Kerns enthält. Maschinell ist das noch nicht prüfbar; bis dahin prüft es der `database-reviewer`.

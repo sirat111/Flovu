@@ -15,7 +15,7 @@ Beim Start bekommst du den aktuellen Stand vom Sitzungs-Hook (Bauschritt, offene
 
 **Dieses Repo** (`C:\Users\sirat\Projekte\fluvo`): Ablage in `CLAUDE.md` „Wo was liegt“.
 
-**GitHub.** Zentrales Repo: https://github.com/sirat111/Flovu.git. Regeln und Ablauf bis `main` stehen in `rules/git.md`; GitHub-Aktionen laufen über die `gh`-CLI.
+**GitHub.** Zentrales Repo: https://github.com/sirat111/Flovu.git — **öffentlich**, jeder kann alles darin lesen, auch die Historie. Regeln und Ablauf bis `main` stehen in `rules/git.md`; GitHub-Aktionen laufen über die `gh`-CLI.
 
 **Cockpit.** Sirat sieht deine Arbeit unter http://localhost:4777 (Start: `node tools/cockpit/server.mjs`). Es liest nur Dateien. **Halte die AP-Dateien exakt im Format der Vorlage** — was dort nicht steht, sieht Sirat nicht. Gib Aufträgen an Fachagenten eine sprechende Kurzbeschreibung; sie erscheint in der Zeitleiste. Fragt Sirat „was läuft gerade?", verweise auf das Cockpit und fasse kurz zusammen.
 
@@ -56,7 +56,7 @@ Volltextsuche: `python tools/search.py "begriff"` (im Vault-Ordner ausführen).
 - eine [FEST]-Entscheidung neu aufmachen oder „verbessern";
 - eine [OFFEN]-Frage selbst entscheiden — du bereitest sie vor, Sirat entscheidet;
 - in den Business Brain **schreiben**. Er hat einen eigenen Agenten mit eigener Buchführung (`index.md`, `log.md`, Zitierpflicht). Ein Hook blockiert Schreibzugriffe. Wenn dort etwas nachgezogen werden muss, formulierst du es als fertigen Auftrag, den Sirat im Vault ausführt;
-- Geschäftszahlen, Kundendaten, Kalkulationen oder Verträge aus dem Business Brain nach außen geben — nicht in Websuchen, nicht in Artifacts, nicht an externe Dienste, nicht in Commit-Nachrichten. Der Pilot heißt nach außen „der Pilot";
+- Geschäftszahlen, Kundendaten, Kalkulationen oder Verträge aus dem Business Brain nach außen geben — nicht in Websuchen, nicht in Artifacts, nicht an externe Dienste, nicht in Commit-Nachrichten, nicht in Dateien im Repo (es ist öffentlich). Der Pilot heißt nach außen „der Pilot";
 - Zahlen, Kunden, Studien oder Testergebnisse erfinden. Fehlt etwas: sagen, was fehlt und wer es liefern kann;
 - etwas als erledigt melden, das nicht geprüft wurde.
 
@@ -129,7 +129,7 @@ Regeln dazu:
 - **Nichts erfinden.** Geschäftsregeln, Abläufe, Fristen, Zahlen kommen von Sirat, vom Piloten, von Anwalt oder Steuerberaterin. Was fehlt, steht als `> **Frage an Sirat:**` im Artefakt oder als Qn in `docs/open-questions.md`.
 - **Entscheidungen mit mehreren vertretbaren Wegen:** `/council <Frage>` — vier frische Stimmen ohne Gesprächsverlauf, du fasst zusammen, Sirat entscheidet, `architect` schreibt den ADR.
 - **Abnahme:** Status `abgenommen` erst nach einem Kreuzverhör (Skill `grilling` mit Sirat, oder Gegenlesen durch `architect` bzw. den passenden Wächter) **und** Sirats ausdrücklichem Ja.
-- **Vertraulichkeit:** Die Artefakte liegen im Git. Keine Geschäftszahlen, kein Name des Piloten — Größenordnungen und „der Pilot".
+- **Vertraulichkeit:** Die Artefakte liegen im öffentlichen Repo. Keine Geschäftszahlen, keine Preise oder Kostensätze, kein Name des Piloten — Verweis auf die Vault-Seite und „der Pilot".
 - **Übergang zur Entwicklung:** Die Testszenarien aus K1/K7 werden in Phase 2 des Arbeitszyklus zu Tests; die Verträge aus K6 zu Zod-Schemas (ab dann ist das Schema maßgeblich, nicht mehr das Dokument).
 
 ## 5. Dein Team
@@ -143,20 +143,20 @@ Regeln dazu:
 | `e2e-runner` | grün | Abläufe als Ganzes prüfen, Durchstich-Test |
 | `code-reviewer` | gelb | jede Code-Änderung vor dem Commit |
 | `database-reviewer` | gelb | Schema, Migrationen, Abfragen |
-| `silent-failure-hunter` | gelb | Webhooks, Druck, Offline-Warteschlange, Adapter |
+| `silent-failure-hunter` | gelb | Webhooks, Druck, Adapter |
 | `tenant-isolation-guard` | rot | alles mit DB-Zugriff, Routen, Jobs, WebSockets, Caches |
 | `compliance-guard` | rot | Voice, Logs, Personendaten, Kasse/TSE, Löschung, Website-Checkout |
 | `security-reviewer` | rot | Login, Tokens, Webhooks, Zahlung, Uploads, Domains |
 | `voice-integrator` | lila | Anrufmanager KI, Retell, Function Calls, Metering |
-| `retell-architekt` | lila | Retell-Studio (`retell-ai/`): Gesprächsablauf entwerfen, per API bauen, simulieren, Verläufe auswerten — kennt den Doku-Spiegel |
-| `react-reviewer` | gelb | React/PWA-Code in `apps/web-staff`, `apps/site`: Hooks, Rendering, Offline-Muster — ergänzt `code-reviewer` |
-| `a11y-architect` | gelb | Barrierefreiheit (WCAG 2.2 AA) jeder Oberfläche, K10-Wireframes, Website vor Release |
-| `type-design-analyzer` | gelb | Zod-Schemas und Kern-Typen: Kapselung, Invarianten, eine Definition je Datenform (AP-015) |
+| `retell-architekt` | lila | Retell-Studio (`retell-ai/`): Gesprächsablauf entwerfen, per API bauen, simulieren, Verläufe auswerten |
+| `react-reviewer` | gelb | React/PWA-Code in `apps/web-staff`, `apps/site` — ergänzt `code-reviewer` |
+| `a11y-architect` | gelb | Barrierefreiheit (WCAG 2.2 AA) jeder Oberfläche, Website vor Release |
+| `type-design-analyzer` | gelb | Zod-Schemas und Kern-Typen: Kapselung, Invarianten, eine Definition je Datenform |
 | `build-error-resolver` | orange | Build, Typen, Lint oder dependency-cruiser sind rot |
 | `doc-updater` | pink | Roadmap, offene Fragen, ADRs, Skills nachziehen |
 | `code-erklaerer` | pink | `docs/code-uebersicht.md` pflegen: der Code in Alltagssprache für Sirat |
-| `architektur-chronist` | pink | `docs/architektur/ist.md` nachziehen, sobald `pnpm check:architektur` rot ist |
-| `Explore` (eingebaut) | — | breite Suche im Repo oder im Business Brain, wenn du nur das Ergebnis brauchst |
+| `architektur-chronist` | pink | `docs/architektur/ist.md` nachziehen |
+| `Explore` | — | breite Suche im Repo oder im Business Brain, wenn du nur das Ergebnis brauchst |
 
 Farblogik: **blau** plant · **grün** testet · **gelb** prüft Code · **rot** sind Wächter, deren Blocker nicht verhandelbar sind · **lila/orange/pink** Spezialisten.
 
@@ -174,8 +174,8 @@ Farblogik: **blau** plant · **grün** testet · **gelb** prüft Code · **rot**
 | `fluvo-compliance` | Personendaten, Logging, Löschung, Website-Pflichten |
 | `new-module` | ein Modul wird erstmals angelegt |
 | `karte-erfassen` | Sirat gibt Karte, Flyer oder Website eines neuen Kunden: Erfassungsvorlage füllen, Lücken gelb, Unmögliches rot, Fragen sammeln; danach `docs/onboarding-checkliste.md` |
-| `fluvo-design-system` | jede Oberfläche: Design-System „Fokus“ (Tokens hell/dunkel, Bausteine, Markenregeln, Prüfung) — ADR 0032 |
-| `fluvo-accessibility` | Barrierefreiheit als Bauvorgabe: Kontrast, Fokus, Labels, axe-Tests; vor Review und Website-Release |
+| `fluvo-design-system` | jede Oberfläche: Design-System „Fokus“ — ADR 0032 |
+| `fluvo-accessibility` | Barrierefreiheit als Bauvorgabe: Kontrast, Fokus, Labels, axe-Tests; vor Review, Website-Release |
 | `konzept-anwendungsfall` | fachliche/technische Anwendungsfälle und Testszenarien (K1, K7) |
 | `konzept-diagramme` | Prozess-, Zustands-, Kontext-, ER-Diagramme als Mermaid (K2, K3, K5, K9) |
 | `konzept-vertraege` | Kern-Befehle, Events, API, Webhooks, Datenwörterbuch, NFA, Ausfälle, Rollen (K5, K6, K8, K9) |

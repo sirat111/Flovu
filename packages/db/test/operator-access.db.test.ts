@@ -9,6 +9,18 @@ import { seedTenant } from './helpers/seed.js';
 // über einen eigenen Pool, angemeldet als `fluvo_operator`. Was er darf, entscheidet die Datenbank —
 // hier wird belegt, dass der Weg wirklich diese Rolle benutzt und keinen Restaurant-Kontext trägt.
 
+// Ein erfundenes Konto je Fall, an dem seine Protokollzeilen hängen (ADR 0071 Punkt 6).
+async function newAccount(): Promise<string> {
+  const id = randomUUID();
+  await withOperator((tx) =>
+    tx.execute(
+      sql`insert into operator_accounts (id, login_name, password_hash, totp_secret_enc, credentials_changed_at)
+          values (${id}, ${`op.${id.slice(0, 8)}`}, 'scrypt$probe', 'v1$probe', now())`,
+    ),
+  );
+  return id;
+}
+
 async function failureCode(run: () => Promise<unknown>): Promise<string | undefined> {
   try {
     await run();
@@ -32,12 +44,15 @@ describe('withOperator', () => {
   });
 
   it('appends to the audit log and reads the entry back', async () => {
-    const action = `probe.${randomUUID().replaceAll('-', '')}`;
+    const accountId = await newAccount();
+    const action = 'operator.signed_in';
     await withOperator((tx) =>
-      tx.execute(sql`insert into operator_audit_log (action) values (${action})`),
+      tx.execute(
+        sql`insert into operator_audit_log (action, account_id, via) values (${action}, ${accountId}, 'web')`,
+      ),
     );
     const result = await withOperator((tx) =>
-      tx.execute(sql`select action from operator_audit_log where action = ${action}`),
+      tx.execute(sql`select action from operator_audit_log where account_id = ${accountId}`),
     );
     expect(result.rows).toEqual([{ action }]);
   });
@@ -73,29 +88,33 @@ describe('withOperator', () => {
   });
 
   it('cannot change the audit log (SQLSTATE 42501)', async () => {
-    const action = `probe.${randomUUID().replaceAll('-', '')}`;
+    const accountId = await newAccount();
     await withOperator((tx) =>
-      tx.execute(sql`insert into operator_audit_log (action) values (${action})`),
+      tx.execute(
+        sql`insert into operator_audit_log (action, account_id, via) values ('operator.signed_in', ${accountId}, 'web')`,
+      ),
     );
     expect(
       await failureCode(() =>
         withOperator((tx) =>
-          tx.execute(sql`delete from operator_audit_log where action = ${action}`),
+          tx.execute(sql`delete from operator_audit_log where account_id = ${accountId}`),
         ),
       ),
     ).toBe('42501');
   });
 
   it('rolls back everything when the callback fails', async () => {
-    const action = `probe.${randomUUID().replaceAll('-', '')}`;
+    const accountId = await newAccount();
     await expect(
       withOperator(async (tx) => {
-        await tx.execute(sql`insert into operator_audit_log (action) values (${action})`);
+        await tx.execute(
+          sql`insert into operator_audit_log (action, account_id, via) values ('operator.signed_in', ${accountId}, 'web')`,
+        );
         throw new Error('erfundener Abbruch');
       }),
     ).rejects.toThrow('erfundener Abbruch');
     const result = await withOperator((tx) =>
-      tx.execute(sql`select action from operator_audit_log where action = ${action}`),
+      tx.execute(sql`select action from operator_audit_log where account_id = ${accountId}`),
     );
     expect(result.rows).toEqual([]);
   });

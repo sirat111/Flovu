@@ -126,6 +126,7 @@ flovu/
 ├── apps/
 │   ├── api/            ← gebaut · Fastify-Server (der Monolith)
 │   ├── web-staff/      ← gebaut (Annahme, Inhaber) · PWA; Küche, Fahrer geplant
+│   ├── web-operator/   ← gebaut (Anmeldung) · Oberfläche des Betreiber-Bereichs (ADR 0071)
 │   ├── backup/         ← gebaut · Sicherungs-Container, eigenständig (ADR 0062)
 │   └── site/           ← geplant · Astro-Template der Restaurant-Websites
 ├── packages/
@@ -140,7 +141,7 @@ flovu/
 │   ├── schemas/        ← gebaut · Zod-Schemas, geteilt
 │   └── db/             ← gebaut · Drizzle-Schema, Migrationen
 ```
-Manuelle Annahme und Datenschutz (Auskunft, Export, Löschung per Rufnummer, Löschfristen) liegen im Kern und werden keine eigenen Module ([ADR 0071](decisions/0071-zielarchitektur-fuer-agenten.md)).
+Manuelle Annahme und Datenschutz (Auskunft, Export, Löschung per Rufnummer, Löschfristen) liegen im Kern und werden keine eigenen Module ([ADR 0073](decisions/0073-zielarchitektur-fuer-agenten.md)).
 
 
 **Regel, maschinell geprüft (dependency-cruiser):** `modules/*` darf nur `core`, `schemas`, `db` importieren —

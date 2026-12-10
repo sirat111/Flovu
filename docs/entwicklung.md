@@ -70,6 +70,8 @@ pnpm install
 - Je Rolle aus Abschnitt 4 ein Paar `FLOVU_<APP|MIGRATOR|BACKUP|OPERATOR>_USER` und `…_PASSWORD`. `FLOVU_OPERATOR_USER` muss `fluvo_operator` sein.
 - `FLOVU_OPERATOR_KEY` ([ADR 0026](decisions/0026-inhaber-zugang-einladung.md)): öffnet nur `POST /invitations` mit der Kopfzeile `x-operator-key`. Leer oder kürzer als 32 Zeichen: der Weg ist zu (401). Auf dem Server nicht gesetzt.
 
+- Betreiber-Bereich ([ADR 0071](decisions/0071-betreiber-zugang.md)): `FLOVU_OPERATOR_HOST` (Rechnername, darf nicht gleich `FLOVU_PUBLIC_HOST` sein) und `FLOVU_OPERATOR_TOTP_KEY` (verschlüsselt das Geheimnis des zweiten Faktors: genau 32 Zufallsbytes in base64url, nicht in dieselbe Sicherung wie die Datenbank). Er ist nur an, wenn diese beiden und `FLOVU_OPERATOR_USER`, `FLOVU_OPERATOR_PASSWORD` gesetzt sind. Fehlen alle, läuft der Server ohne ihn; ist nur ein Teil gesetzt oder ein Wert ungültig, startet er nicht und nennt nur Feldnamen.
+
 Ohne `FLOVU_OPERATOR_PASSWORD` startet `pnpm db:up` nicht; fehlt ein Name der Betreiber-Rolle, bricht `pnpm check` ab und nennt ihn.
 
 ### Einstellungsnamen `FLOVU_*` und die Startsperre
@@ -136,6 +138,7 @@ Schema in `packages/db/src/schema/`, Dateien in `packages/db/migrations/`. Nach 
 - **Zeilen-Sicherheit von Hand, in derselben Datei:** drizzle-kit erzeugt nur Tabellen, Indizes und Fremdschlüssel. `ENABLE`/`FORCE ROW LEVEL SECURITY`, Policies über `current_setting('app.tenant_id')` und die `GRANT`s für `fluvo_app` unten an dieselbe Migration anhängen (Muster: `0000_narrow_wolfsbane.sql`). Keine pauschalen `DEFAULT PRIVILEGES`; `order_events` nur `SELECT`/`INSERT`.
 - **Eingecheckte Migrationen nie ändern** (`.claude/rules/git.md`), auch nicht den RLS-Teil. Migrationen bauen nur hinzu (ADR 0064).
 - Scheitert `pnpm db:migrate` auf einer alten Entwicklungs-Datenbank ohne Meldung, liegen meist doppelte Zonennamen aus alten Testdaten vor (Migration 0028): `pnpm db:reset`, danach `pnpm seed`.
+- **Migration 0057 (Betreiber-Anmeldung, ADR 0071)** bricht mit eigener Meldung ab, wenn `operator_accounts` oder `operator_audit_log` schon Zeilen enthalten. Lokal dann `pnpm db:reset`.
 
 ---
 
@@ -146,6 +149,9 @@ Schema in `packages/db/src/schema/`, Dateien in `packages/db/migrations/`. Nach 
 - **Teile ohne `.env`:** `pnpm demo:<teil>:throwaway` mit `meldeweg`, `angebote`, `onboarding`, `voice`, `voice-retell`, `voice-agent`, `voice-agent-sync`, `voice-order`. Ohne `:throwaway` laufen sie gegen die Datenbank aus der Umgebung des Aufrufs und setzen sie zurück.
 - **`pnpm demo:backup`** baut das Sicherungs-Image und zeigt Sicherung, Verschlüsselung und abgelehntes Hochladen mit Wegwerf-Containern.
 - **`pnpm seed`** legt Testdaten für die Annahme-App an, darunter zwei unquittierte KI-Bestellungen und Bestellungen in jedem Endzustand. Quittieren verändert sie: vor einer zweiten Vorführung neu seeden. `pnpm seed:closed` schließt das Testrestaurant ab jetzt.
+- **`pnpm demo:betreiber:throwaway`** zeigt nur die Betreiber-Anmeldung ([ADR 0071](decisions/0071-betreiber-zugang.md)): Konto per Befehl anlegen, anmelden, falsche Passwörter bis zur Pause je Herkunft, falsche Codes bis zur harten Sperre, Freigabe per Befehl, abmelden, Protokoll.
+- **`pnpm serve:betreiber:throwaway`** startet mit Wegwerf-Datenbank und Testdaten beide gebauten Apps: Restaurant-App unter `http://127.0.0.1:3000`, Betreiber-Bereich unter `http://operator.localhost:3000`. Es legt ein erfundenes Vorführ-Konto an und zeigt Name, Passwort, das Geheimnis als `otpauth://`-Zeile und laufend den gültigen Code. Nur dieser Weg zeigt Zugangsdaten; ohne Wegwerf-Datenbank verweigert er den Start.
+- **Browser-Tests** laufen immer mit eingeschaltetem Betreiber-Bereich; mit eigener `.env` müssen dort `FLOVU_OPERATOR_USER`, `FLOVU_OPERATOR_PASSWORD` und `FLOVU_OPERATOR_TOTP_KEY` stehen, sonst bricht der Lauf vor den Testdaten mit einer Meldung ab.
 - **`pnpm serve:printer:throwaway`** startet die App mit einem angemeldeten Drucker ohne Gerät auf `http://127.0.0.1:3000` (Nachdruck vorführen).
 - **Vorführung am Tablet** mit HTTPS: [betrieb-tablet-vorfuehrung.md](betrieb-tablet-vorfuehrung.md).
 - **Neue App-Fassung:** Der Server merkt sich die Dateinamen beim Start; nach einem Build neu starten. Die App übernimmt die neue Fassung selbst, sobald nichts offen ist und 30 Sekunden niemand tippt. Steht unten rechts „Aktualisierung klemmt, bitte melden.“, nennt die Browser-Konsole den Grund. Die Fassung in der Leiste kommt aus `FLOVU_APP_VERSION`, sonst aus dem Git-Stand. Ein Tablet ohne „Fassung“ in der Leiste einmal aus der Liste der letzten Apps wegwischen.
@@ -158,6 +164,14 @@ Gelten für `tenant:create`, `onboard`, `streets:import`, `printer:register`, `d
 - Sie laufen nur gegen eine Datenbank auf diesem Rechner (`PGHOST` lokal, notfalls SSH-Tunnel) oder im Betreiber-Container auf dem Server, nie unter einer Testkennung (`VITEST`, `NODE_ENV=test`). Welche Datenbank gemeint ist, bestimmt allein die `.env`: vorher prüfen. Die Prüfung schützt vor Versehen, sie ist keine Sicherheitsgrenze.
 - Mit Pfaden immer `pnpm --silent …`: Sonst zeigt pnpm die Befehlszeile samt Ordnerpfad, der oft den Kundennamen trägt.
 - Meldet ein Befehl „Ausgang unklar“, nie blind wiederholen: erst mit der genannten Tenant-ID nachsehen.
+
+### Betreiber-Konten verwalten: `pnpm operator:account`
+
+```bash
+pnpm operator:account <create|reset-password|reset-totp|unlock|disable|status> --login <name>
+```
+
+Braucht ein Terminal, die laufende Datenbank und in `.env` Betreiber-Zugang und `FLOVU_OPERATOR_TOTP_KEY`. Das Passwort tippst du zweimal verdeckt ein, nie als Argument; den Schlüssel des zweiten Faktors zeigt der Befehl einmal als Text und speichert erst nach einem richtigen Code aus der App. Was jeder Unterbefehl bewirkt: [ADR 0071](decisions/0071-betreiber-zugang.md) Punkt 5. Auf dem Server läuft er im Programm-Container; dort ist er erst mit Scheibe S2c im Image.
 
 ### Ein echtes Restaurant anlegen: `pnpm tenant:create`
 

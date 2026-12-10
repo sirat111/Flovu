@@ -7,8 +7,9 @@ import { createWatcherReset, createWatcherSend } from './error-report/send.js';
 import { warnIfLogOnlyBehindProxy, warnIfWatcherNotRearmed } from './error-report/startup.js';
 import { createWatcherReporter } from './error-report/watcher-reporter.js';
 import { createModuleRegistry } from './modules.js';
+import { operatorAreaFromEnv } from './operator/env.js';
 import { parseServerEnv } from './server-env.js';
-import { assertBuiltApp } from './static-dir.js';
+import { assertBuiltApps } from './static-dir.js';
 import {
   logVoiceStartup,
   logVoiceSyncStartup,
@@ -29,7 +30,16 @@ const errorReportConfig = parseErrorReportEnv(process.env);
 const voiceConfig = parseVoiceEnv(process.env);
 const voiceAdminConfig = parseVoiceAdminEnv(process.env);
 assertDatabaseEnv(process.env);
-assertBuiltApp(config.staticDir);
+// Betreiber-Bereich (ADR 0071 Punkt 1): hinter dem Tuersteher erreicht der Browser ihn ueber 443, sonst ueber den Port
+// dieses Servers. Seine gebaute App braucht der Server nur, wenn der Bereich an ist.
+const operatorArea = operatorAreaFromEnv(
+  process.env,
+  config.trustedProxy === undefined ? config.port : 443,
+);
+assertBuiltApps({
+  staff: config.staticDir,
+  ...(operatorArea === undefined ? {} : { operator: config.operatorStaticDir }),
+});
 
 // Ohne erreichbare Datenbank oder mit fehlenden Migrationen startet der Server nicht (ADR 0059 Fragen 9
 // und 10): eine feste Logzeile nur mit der Art des Problems (und der Zahl fehlender Migrationen), nie mit
@@ -123,6 +133,10 @@ const app = buildApp({
   ...(tls === undefined ? {} : { tls }),
   ...(config.trustedProxy === undefined ? {} : { trustedProxy: config.trustedProxy }),
   ...(config.publicHost === undefined ? {} : { publicHost: config.publicHost }),
+  ...(operatorArea === undefined
+    ? {}
+    : { operator: { ...operatorArea, staticDir: config.operatorStaticDir } }),
+  ...(config.nodeEnv === undefined ? {} : { nodeEnv: config.nodeEnv }),
   // Nur im Ende-zu-Ende-Lauf weitere Grenzen; im Standard setzt das nichts.
   ...throttleOptionsFor(config.throttleProfile),
 });

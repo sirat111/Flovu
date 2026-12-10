@@ -79,11 +79,12 @@ function serializeReply(reply: unknown): { statusCode?: number } {
 // Bei pino kommt heute nur Bereinigtes an: Logaufrufe ueber `logMethod`, Bindungen ueber `hardenLogger`. Die
 // redact-Pfade bleiben trotzdem bewusst als zweite Sicherung fuer kuenftige Wege, die an der Bereinigung
 // vorbeifuehren koennten: pino schwaerzt dann dieselben Feldnamen nach Pfad, oben und eine Ebene tiefer. `msg`
-// fehlt dort: ein Pfad `msg` schwaerzte bei pino den Meldungstext der Zeile selbst.
-const REDACT_PATHS = REDACTED_FIELDS.filter((field) => field !== 'msg').flatMap((field) => [
-  field,
-  `*.${field}`,
-]);
+// fehlt dort: ein Pfad `msg` schwaerzte bei pino den Meldungstext der Zeile selbst. Ein Name mit Bindestrich
+// (`set-cookie`) braucht in pino die Klammer-Schreibweise.
+const redactPathsOf = (field: string): string[] =>
+  /^[a-z0-9_]+$/.test(field) ? [field, `*.${field}`] : [`["${field}"]`, `*["${field}"]`];
+
+const REDACT_PATHS = REDACTED_FIELDS.filter((field) => field !== 'msg').flatMap(redactPathsOf);
 
 // Statt der Meldung eines Fehlers (pg nennt darin Werte) steht dieser feste Text in der Zeile.
 const WITHHELD_MESSAGE = 'error (message withheld)';

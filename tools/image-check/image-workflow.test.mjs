@@ -118,7 +118,7 @@ describe('image-build.yml', () => {
   });
 });
 
-// Migration 0053 vergibt der Betreiber-Rolle Rechte und Policies, und der Umbau-Läufer bricht ohne sie ab
+// Migration 0055 vergibt der Betreiber-Rolle Rechte und Policies, und der Umbau-Läufer bricht ohne sie ab
 // (ADR 0069 A). Jeder Workflow, der eine Datenbank mit Skript 20 einrichtet und danach migriert, legt deshalb
 // auch die Betreiber-Rolle mit Skript 40 an, bevor migriert wird.
 describe('workflows that set up a database', () => {

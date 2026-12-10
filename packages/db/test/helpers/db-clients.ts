@@ -74,12 +74,20 @@ export async function connectOrFail(client: Client): Promise<Client> {
   try {
     await client.connect();
     return client;
-  } catch {
+  } catch (error: unknown) {
     // Aufraeumen nach fehlgeschlagenem connect(); der folgende throw ist der aussagekraeftige Fehler.
     await client.end().catch(() => {});
-    // Bewusst ohne technische Details / Personendaten (vorhandenes Muster roles.db.test.ts).
-    throw new Error('DB nicht erreichbar — pnpm db:up');
+    // Ohne Meldungstext (er kann Rollen- oder Rechnernamen tragen), aber mit dem SQLSTATE bzw. dem Fehlercode des
+    // Treibers: Eine abgewiesene Anmeldung (etwa 53300, Verbindungsgrenze einer Rolle erreicht) sah sonst aus wie
+    // eine fehlende Datenbank.
+    throw new Error(`DB nicht erreichbar (${connectErrorCode(error)}) — pnpm db:up`);
   }
+}
+
+function connectErrorCode(error: unknown): string {
+  const code: unknown =
+    typeof error === 'object' && error !== null ? Reflect.get(error, 'code') : undefined;
+  return typeof code === 'string' && /^[A-Z0-9_]{1,32}$/.test(code) ? code : 'ohne Code';
 }
 
 export function connectMigrator(): Promise<Client> {

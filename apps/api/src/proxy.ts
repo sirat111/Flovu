@@ -80,7 +80,7 @@ export function isPublicHostName(value: string): boolean {
 
 // Rechnername aus der rohen `Host`-Kopfzeile, ohne Port. `undefined` fuer alles, was kein Name mit hoechstens
 // einem Port ist (auch IPv6-Literale in Klammern und Angaben mit Nutzerteil).
-function hostNameOf(header: string | undefined): string | undefined {
+export function hostNameOf(header: string | undefined): string | undefined {
   if (header === undefined) return undefined;
   const match = /^([^:@[\]\s]+)(?::\d{1,5})?$/.exec(header);
   return match?.[1]?.toLowerCase();
@@ -99,12 +99,19 @@ export interface HostGate {
 // beantwortet hinter dem Tuersteher nur Anfragen an genau seinen Namen, gelesen aus der rohen Kopfzeile `Host`
 // — nie aus `X-Forwarded-Host`, dem Fastifys Host-Felder unter `trustProxy` folgen. Einzige Ausnahme ist
 // die Sonde im eigenen Container ueber Loopback, die den Namen nicht kennt (wie die Socket-Sperre, ADR 0061
-// Punkt 3). Antwort 421 mit festem Inhalt, ohne Echo des Namens.
-export function createHostGate(publicHost: string, now: () => Date): HostGate {
-  if (!isPublicHostName(publicHost)) {
+// Punkt 3). Antwort 421 mit festem Inhalt, ohne Echo des Namens. Ist der Betreiber-Bereich an, gilt sein eigener
+// Name hier ebenso (ADR 0071 Punkt 1); welche Wege unter welchem Namen antworten, entscheidet danach die Aufteilung
+// in `operator/host-split.ts`.
+export function createHostGate(
+  publicHost: string,
+  now: () => Date,
+  otherHosts: readonly string[] = [],
+): HostGate {
+  if (![publicHost, ...otherHosts].every(isPublicHostName)) {
     // Ohne den Wert: die Start-Pruefung nennt das Feld.
     throw new Error('publicHost ist kein Rechnername');
   }
+  const hosts: ReadonlySet<string> = new Set([publicHost, ...otherHosts]);
   const foreignHostWarning = createWindowGate(WARNING_WINDOW_MS);
 
   function isProbe(request: FastifyRequest): boolean {
@@ -120,7 +127,8 @@ export function createHostGate(publicHost: string, now: () => Date): HostGate {
 
   return {
     onRequest: async (request, reply) => {
-      if (hostNameOf(request.raw.headers.host) === publicHost || isProbe(request)) return undefined;
+      const host = hostNameOf(request.raw.headers.host);
+      if ((host !== undefined && hosts.has(host)) || isProbe(request)) return undefined;
       if (foreignHostWarning.firstInWindow(now())) {
         request.log.warn({ event: 'proxy.foreign_host' }, 'proxy: request for a foreign host name');
       }

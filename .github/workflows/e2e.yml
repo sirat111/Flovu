@@ -29,6 +29,10 @@ on:
       - 'tools/e2e/**'
       # Die Oberfläche, die die Specs durchklicken (Sirat 2026-12-08, nach dem Bruch durch die Druck-Merges).
       - 'apps/web-staff/**'
+      # Die Betreiber-App: Der Lauf baut sie und schaltet den Betreiber-Bereich immer ein; ihre Konten legt das
+      # Hilfsskript unter apps/api/demo an.
+      - 'apps/web-operator/**'
+      - 'apps/api/demo/demo-operator-*'
       # Wovon der Lauf selbst abhängt: Wegwerf-Datenbank, ihr Docker-Aufruf, Image und Rollen.
       - 'tools/throwaway-db/**'
       - 'tools/image-check/**'

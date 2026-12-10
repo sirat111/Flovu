@@ -1,5 +1,7 @@
+import { randomBytes } from 'node:crypto';
 import { defineConfig, devices } from '@playwright/test';
 import { e2ePortFrom } from './tools/e2e/e2e-port.js';
+import { OPERATOR_E2E_HOST } from './tools/e2e/operator-env.mjs';
 import { assertNoLegacyEnv } from './tools/legacy-env/legacy-env.mjs';
 // Quelle der Wahrheit für das Merkmal; das Werkzeug (throwaway-db.mjs) hält eine abgeglichene Kopie.
 import {
@@ -20,9 +22,22 @@ const fromEnvironment = process.env[ENV_SOURCE_FLAG] === ENV_SOURCE_FLAG_VALUE;
 // weiter, und Playwright wartete ohne Ende auf ihn. Testdaten und Build dürfen über pnpm laufen, sie
 // sind vor dem Serverstart fertig.
 const serverEnvFile = fromEnvironment ? '' : ' --env-file=.env';
+
+// Der Betreiber-Bereich ist in jedem Lauf eingeschaltet: Die Restaurant-App muss neben ihm unverändert arbeiten
+// (ADR 0071 Punkt 1). Sein Rechnername ist immer `operator.localhost`; Chromium löst `*.localhost` auf den eigenen
+// Rechner auf. In der Wegwerf-Variante kommen Rolle und Passwort aus dem Werkzeug, den Schlüssel des zweiten Faktors
+// erzeugt dieser Lauf frisch — über `process.env`, damit die Worker ihn erben: Die Testfälle legen Konten an, deren
+// Geheimnis mit genau diesem Schlüssel versiegelt sein muss. Mit Umgebungsdatei kommen Rolle, Passwort und Schlüssel
+// aus der Datei; fehlt dort etwas, bricht der erste Schritt mit einer Meldung ab, bevor Testdaten und Builds laufen.
+process.env.FLOVU_OPERATOR_HOST = OPERATOR_E2E_HOST;
+if (fromEnvironment && (process.env.FLOVU_OPERATOR_TOTP_KEY ?? '') === '') {
+  process.env.FLOVU_OPERATOR_TOTP_KEY = randomBytes(32).toString('base64url');
+}
 const serveCommand = [
+  ...(fromEnvironment ? [] : ['node --env-file=.env tools/e2e/operator-env-cli.mjs']),
   'pnpm seed',
   'pnpm --filter @fluvo/web-staff build',
+  'pnpm --filter @fluvo/web-operator build',
   `node${serverEnvFile} --import ./apps/api/demo/enable-ts.mjs apps/api/src/server.ts`,
 ].join(' && ');
 
@@ -32,6 +47,9 @@ const serveCommand = [
 // Port wählbar über FLOVU_E2E_PORT, damit der Lauf neben einem Vorführ-Server auf 4178 starten kann.
 const PORT = e2ePortFrom(process.env);
 const BASE_URL = `http://127.0.0.1:${PORT}`;
+const OPERATOR_BASE_URL = `http://${OPERATOR_E2E_HOST}:${PORT}`;
+// Nur der Dateiname zählt: Playwright vergleicht den ganzen Pfad, und ein Ordner darüber kann selbst „betreiber-“ heißen.
+const OPERATOR_SPECS = /[\\/]betreiber-[^\\/]*\.spec\.ts$/;
 
 export default defineConfig({
   testDir: './e2e',
@@ -52,7 +70,15 @@ export default defineConfig({
     baseURL: BASE_URL,
     trace: 'on-first-retry',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    { name: 'chromium', testIgnore: OPERATOR_SPECS, use: { ...devices['Desktop Chrome'] } },
+    {
+      // Derselbe Server unter dem Betreiber-Namen.
+      name: 'betreiber',
+      testMatch: OPERATOR_SPECS,
+      use: { ...devices['Desktop Chrome'], baseURL: OPERATOR_BASE_URL },
+    },
+  ],
   webServer: {
     command: serveCommand,
     url: BASE_URL,
@@ -70,6 +96,10 @@ export default defineConfig({
       // in Sekunden aus; ob ein Fall dann 429 bekäme, hinge davon ab, wie schnell die Fälle davor liefen. Das Profil
       // hebt nur die Grenzen an und gilt nur für Klartext auf Loopback (apps/api/src/server-env.ts).
       FLOVU_THROTTLE_PROFILE: 'e2e',
+      FLOVU_OPERATOR_HOST: OPERATOR_E2E_HOST,
+      ...(fromEnvironment
+        ? { FLOVU_OPERATOR_TOTP_KEY: process.env.FLOVU_OPERATOR_TOTP_KEY ?? '' }
+        : {}),
     },
   },
 });

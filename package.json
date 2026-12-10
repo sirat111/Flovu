@@ -7,10 +7,10 @@
     "node": ">=24"
   },
   "scripts": {
-    "test": "vitest run --project unit --project web-staff",
+    "test": "vitest run --project unit --project web-staff --project web-operator",
     "test:coverage": "vitest run --coverage",
-    "test:db": "vitest run --project db",
-    "typecheck": "tsc -p tsconfig.typecheck.json --noEmit && tsc -p apps/web-staff/tsconfig.json --noEmit && tsc -p e2e/tsconfig.json --noEmit && tsc -p apps/backup/tsconfig.json --noEmit",
+    "test:db": "vitest run --project db --project db-operator",
+    "typecheck": "tsc -p tsconfig.typecheck.json --noEmit && tsc -p apps/web-staff/tsconfig.json --noEmit && tsc -p apps/web-operator/tsconfig.json --noEmit && tsc -p e2e/tsconfig.json --noEmit && tsc -p apps/backup/tsconfig.json --noEmit",
     "lint": "node --max-old-space-size=6144 ./node_modules/eslint/bin/eslint.js .",
     "depcruise": "depcruise apps packages tools/osm-streets tools/onboard-sheet --config .dependency-cruiser.cjs --exclude \"(__fixtures__|/dist/)\"",
     "format": "prettier --write .",
@@ -41,6 +41,8 @@
     "demo:backup": "node tools/backup-demo/cli.mjs",
     "demo:meldeweg": "node --import ./apps/api/demo/enable-ts.mjs apps/api/demo/demo-meldeweg.ts",
     "demo:meldeweg:throwaway": "node tools/throwaway-db/cli.mjs demo:meldeweg",
+    "demo:betreiber": "node --import ./apps/api/demo/enable-ts.mjs apps/api/demo/demo-betreiber.ts",
+    "demo:betreiber:throwaway": "node tools/throwaway-db/cli.mjs demo:betreiber",
     "demo:angebote": "node --import ./apps/api/demo/enable-ts.mjs apps/api/demo/demo-angebote.ts",
     "demo:angebote:throwaway": "node tools/throwaway-db/cli.mjs demo:angebote",
     "demo:onboarding": "node --import ./apps/api/demo/enable-ts.mjs apps/api/demo/demo-onboarding-strecke.ts",
@@ -58,6 +60,7 @@
     "demo:voice-order:throwaway": "node tools/throwaway-db/cli.mjs demo:voice-order",
     "seed": "node --env-file-if-exists=.env --import ./apps/api/demo/enable-ts.mjs apps/api/seed/seed.ts",
     "seed:closed": "node --env-file-if-exists=.env --import ./apps/api/demo/enable-ts.mjs apps/api/seed/seed.ts --closed",
+    "operator:account": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/ops/operator-account.ts",
     "tenant:create": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/ops/create-tenant.ts",
     "onboard": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/ops/onboard.ts",
     "onboard:pack": "node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/onboard-pack.ts",
@@ -83,7 +86,9 @@
     "test:e2e:throwaway": "node tools/throwaway-db/cli.mjs test:e2e",
     "serve:throwaway": "node tools/throwaway-db/cli.mjs serve:e2e:env",
     "serve:printer:env": "node --import ./apps/api/demo/enable-ts.mjs apps/api/seed/seed.ts --printer && pnpm --filter @fluvo/web-staff build && node --import ./apps/api/demo/enable-ts.mjs apps/api/src/server.ts",
-    "serve:printer:throwaway": "node tools/throwaway-db/cli.mjs serve:printer:env"
+    "serve:printer:throwaway": "node tools/throwaway-db/cli.mjs serve:printer:env",
+    "serve:betreiber:env": "pnpm seed && pnpm --filter @fluvo/web-staff build && pnpm --filter @fluvo/web-operator build && node --import ./apps/api/demo/enable-ts.mjs apps/api/demo/demo-operator-serve.ts",
+    "serve:betreiber:throwaway": "node tools/throwaway-db/cli.mjs serve:betreiber:env"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

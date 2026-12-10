@@ -1,4 +1,4 @@
-import type { FastifyPluginAsync } from 'fastify';
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 
 // CORS von Hand und eng: kein `*` und keine Spiegelung beliebiger Origins, weil Cookies mitgehen.
 // Standard ist eine leere Allowlist, denn die Staff-PWA laeuft same-origin. Fremde Herkuenfte bekommen
@@ -6,7 +6,18 @@ import type { FastifyPluginAsync } from 'fastify';
 
 export interface SecurityHeadersOptions {
   readonly allowedOrigins: ReadonlySet<string>;
+  // Anfrage an den Betreiber-Namen (ADR 0071 Punkt 1): dort kein CORS, statt der nachsichtigen Herkunftspruefung die
+  // strenge der Betreiber-Wege, dazu eigene Kopfzeilen. Ohne Angabe gibt es keinen Betreiber-Namen.
+  readonly isOperatorRequest?: (request: FastifyRequest) => boolean;
 }
+
+// Zusaetzliche Kopfzeilen auf dem Betreiber-Namen: Kein fremdes Fenster behaelt einen Griff auf die Seite, keine
+// fremde Seite bettet ihre Antworten ein, und Suchmaschinen nehmen den Namen nicht auf.
+const OPERATOR_HEADERS = {
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+  'X-Robots-Tag': 'noindex',
+} as const;
 
 export function corsOriginsFromEnv(value: string | undefined): ReadonlySet<string> {
   if (value === undefined) return new Set();
@@ -20,20 +31,28 @@ export function corsOriginsFromEnv(value: string | undefined): ReadonlySet<strin
 
 // Nur eigene Quellen (ADR 0035 Punkt 6). Die App hat kein Inline-Skript und keinen Inline-Stil
 // (vite-plugin-pwa mit `injectRegister: false`, ADR 0034); `data:` nur fuer Bilder.
-export const CONTENT_SECURITY_POLICY = [
-  "default-src 'self'",
-  "script-src 'self'",
-  "style-src 'self'",
-  "img-src 'self' data:",
-  "font-src 'self'",
-  "connect-src 'self'",
-  "manifest-src 'self'",
-  "worker-src 'self'",
-  "object-src 'none'",
-  "base-uri 'none'",
-  "frame-ancestors 'none'",
-  "form-action 'self'",
-].join('; ');
+function contentSecurityPolicy(installable: "'self'" | "'none'"): string {
+  return [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self'",
+    "img-src 'self' data:",
+    "font-src 'self'",
+    "connect-src 'self'",
+    `manifest-src ${installable}`,
+    `worker-src ${installable}`,
+    "object-src 'none'",
+    "base-uri 'none'",
+    "frame-ancestors 'none'",
+    "form-action 'self'",
+  ].join('; ');
+}
+
+export const CONTENT_SECURITY_POLICY = contentSecurityPolicy("'self'");
+
+// Die Betreiber-App ist keine installierbare App (ADR 0071 Punkt 1): ohne Service Worker und ohne Manifest, damit
+// nichts von ihr den Browser ueberdauert.
+export const OPERATOR_CONTENT_SECURITY_POLICY = contentSecurityPolicy("'none'");
 
 // Zustandsaendernde Methoden; GET/HEAD/OPTIONS bleiben von der Herkunftspruefung ausgenommen (ADR 0037 D4).
 const STATE_CHANGING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
@@ -77,8 +96,13 @@ export const securityHeadersPlugin: FastifyPluginAsync<SecurityHeadersOptions> =
   app,
   opts,
 ) => {
-  // CORS-Entscheidung frueh, damit ein Preflight ohne Route nicht in den 404 laeuft.
+  const isOperator = (request: FastifyRequest): boolean =>
+    opts.isOperatorRequest?.(request) === true;
+
+  // CORS-Entscheidung frueh, damit ein Preflight ohne Route nicht in den 404 laeuft. `FLOVU_CORS_ORIGINS` gilt auf dem
+  // Betreiber-Namen nie.
   app.addHook('onRequest', async (request, reply) => {
+    if (isOperator(request)) return;
     const origin = request.headers.origin;
     if (origin === undefined || !opts.allowedOrigins.has(origin)) return;
     reply.header('Access-Control-Allow-Origin', origin);
@@ -95,7 +119,7 @@ export const securityHeadersPlugin: FastifyPluginAsync<SecurityHeadersOptions> =
   // Anfragen werden mit 403 abgelehnt, sobald ein positives Fremdherkunfts-Signal vorliegt — vor jeder
   // Verarbeitung. Fehlendes Signal laesst durch (Server-zu-Server-Bootstrap/Seed senden keinen Origin).
   app.addHook('onRequest', async (request, reply) => {
-    if (!STATE_CHANGING_METHODS.has(request.method)) return;
+    if (!STATE_CHANGING_METHODS.has(request.method) || isOperator(request)) return;
     const foreign = hasForeignOriginSignal(
       {
         origin: firstHeader(request.headers.origin),
@@ -111,12 +135,17 @@ export const securityHeadersPlugin: FastifyPluginAsync<SecurityHeadersOptions> =
   });
 
   // `onSend` laeuft fuer jede Antwort — auch fuer die des Fehlerhandlers und des 404-Handlers.
-  app.addHook('onSend', async (_request, reply, payload) => {
+  app.addHook('onSend', async (request, reply, payload) => {
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('X-Frame-Options', 'DENY');
     reply.header('Referrer-Policy', 'no-referrer');
     reply.header('Cache-Control', 'no-store');
-    reply.header('Content-Security-Policy', CONTENT_SECURITY_POLICY);
+    if (isOperator(request)) {
+      reply.header('Content-Security-Policy', OPERATOR_CONTENT_SECURITY_POLICY);
+      reply.headers(OPERATOR_HEADERS);
+    } else {
+      reply.header('Content-Security-Policy', CONTENT_SECURITY_POLICY);
+    }
     return payload;
   });
 };

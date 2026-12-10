@@ -11,7 +11,7 @@
 
 ## Nächster Schritt
 
-Nach dem Merge: lokales `main` nachziehen, Zweig löschen. Dann mit Sirats Antworten `architect` ADR 0070 „Betreiber-Zugang“ schreiben lassen und S2 planen (`/plan`): Anmeldung mit Passwort und zweitem Faktor, App-Hülle `apps/web-operator`. S2 braucht Sirats Code-Ansage. In S2 zuerst: Handlungen im Protokoll als feste Liste, Spalte für das handelnde Konto.
+Nach dem Merge: lokales `main` nachziehen, Zweig löschen. Dann mit Sirats Antworten `architect` ADR 0071 „Betreiber-Zugang“ schreiben lassen und S2 planen (`/plan`): Anmeldung mit Passwort und zweitem Faktor, App-Hülle `apps/web-operator`. S2 braucht Sirats Code-Ansage. In S2 zuerst: Handlungen im Protokoll als feste Liste, Spalte für das handelnde Konto.
 
 ## Entscheidungen
 

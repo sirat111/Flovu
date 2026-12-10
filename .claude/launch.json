@@ -64,6 +64,15 @@
         "FLOVU_LOG_LEVEL": "warn"
       },
       "port": 4178
+    },
+    {
+      "name": "serve-betreiber",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "serve:betreiber:throwaway"
+      ],
+      "port": 3000,
+      "url": "http://operator.localhost:3000"
     }
   ]
 }

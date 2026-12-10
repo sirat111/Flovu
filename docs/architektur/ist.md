@@ -10,6 +10,7 @@ Wie flovu heute gebaut ist. Gepflegt vom Agenten `architektur-chronist`; `pnpm c
 flowchart TD
   apps_api["apps/api"]
   apps_backup["apps/backup"]
+  apps_web_operator["apps/web-operator"]
   apps_web_staff["apps/web-staff"]
   packages_core["packages/core"]
   packages_db["packages/db"]
@@ -21,6 +22,7 @@ flowchart TD
   apps_api --> packages_modules_printing
   apps_api --> packages_modules_voice
   apps_api --> packages_schemas
+  apps_web_operator --> packages_schemas
   apps_web_staff --> packages_schemas
   packages_core --> packages_db
   packages_core --> packages_schemas
@@ -35,10 +37,11 @@ flowchart TD
 
 | Baustein | Paket | hängt ab von | Ordner unter `src/` |
 |---|---|---|---|
-| `apps/api` | `@fluvo/api` | `packages/core`, `packages/db`, `packages/modules/printing`, `packages/modules/voice`, `packages/schemas` | `error-report`, `mail`, `plugins`, `routes` |
+| `apps/api` | `@fluvo/api` | `packages/core`, `packages/db`, `packages/modules/printing`, `packages/modules/voice`, `packages/schemas` | `error-report`, `mail`, `operator`, `plugins`, `routes` |
 | `apps/backup` | `@fluvo/backup` | – | `database`, `register`, `storage` |
+| `apps/web-operator` | `@fluvo/web-operator` | `packages/schemas` | `fonts`, `session` |
 | `apps/web-staff` | `@fluvo/web-staff` | `packages/schemas` | `activation`, `amend`, `api`, `area`, `connectivity`, `error-report`, `fonts`, `new-order`, `orders`, `outage`, `owner`, `printing`, `pwa`, `screens`, `today` |
-| `packages/core` | `@fluvo/core` | `packages/db`, `packages/schemas` | – |
+| `packages/core` | `@fluvo/core` | `packages/db`, `packages/schemas` | `operator-auth` |
 | `packages/db` | `@fluvo/db` | `packages/schemas` | `maintenance`, `operator`, `schema` |
 | `packages/modules/printing` | `@fluvo/module-printing` | `packages/core`, `packages/db`, `packages/schemas` | – |
 | `packages/modules/voice` | `@fluvo/module-voice` | `packages/core`, `packages/db`, `packages/schemas` | `providers`, `speech`, `testing` |
@@ -58,7 +61,10 @@ Maschinell geprüfte Abhängigkeitsregeln (`.dependency-cruiser.cjs`):
 - `no-tools-in-runtime`
 - `operator-code-only-via-operator-db`
 - `operator-db-unreachable-outside-operator-code`
+- `operator-code-imported-only-by-operator-places`
+- `operator-mount-only-through-api-folder`
 - `operator-code-reaches-only-allowed-db`
+- `operator-account-admin-only-from-commands`
 - `operator-client-stays-out-of-test-helpers`
 - `no-relative-import-into-other-package`
 - `no-circular`
@@ -73,6 +79,7 @@ Maschinell geprüfte Abhängigkeitsregeln (`.dependency-cruiser.cjs`):
 |---|---|---|---|
 | `apps/api` | HTTP-Server: prüft Eingaben, setzt den Tenant, ruft Kern und Module, startet die Hintergrund-Takte | `apps/api/src/server.ts`, `apps/api/src/app.ts:buildApp` | SQL, Fachregeln |
 | `apps/backup` | Eigener Prozess: Datenbank sichern, verschlüsseln, ablegen | `apps/backup/src/main.ts` | Import aus anderen Bausteinen |
+| `apps/web-operator` | Oberfläche des Betreiber-Bereichs: Anmeldung mit zweitem Faktor und Startseite, ausgeliefert unter eigenem Rechnernamen | `apps/web-operator/src/main.tsx` | Import aus `apps/web-staff`, `packages/core` oder `packages/db` |
 | `apps/web-staff` | PWA für Annahme und Inhaber | `apps/web-staff/src/main.tsx` | Beträge oder Rechte berechnen; Netz außerhalb von `apps/web-staff/src/api` |
 | `packages/core` | Fachlogik: Befehle, Lesewege, Regeln, Ereignis-Verteiler | `packages/core/src/index.ts` | Anbieter-Code, HTTP |
 | `packages/db` | Schema, Migrationen, Tenant-Transaktion, Ereignisprotokoll, Token-Auflösung | `packages/db/src/with-tenant.ts:withTenant` | Fachregeln |

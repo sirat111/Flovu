@@ -895,12 +895,30 @@ export {
   type AdvanceOrderResult,
 } from './advance-order.js';
 export { IdempotencyKeyReusedSchema, type IdempotencyKeyReused } from './idempotency-key.js';
-// Protokoll des Betreiber-Bereichs (ADR 0069 A): Name einer Handlung, kein Freitext.
+// Protokoll des Betreiber-Bereichs (ADR 0069 A, ADR 0071 Punkt 6): feste Liste der Handlungen, Konto und Weg.
 export {
-  OPERATOR_AUDIT_ACTION_PATTERN,
+  OPERATOR_AUDIT_ACTIONS,
+  OPERATOR_SIGN_IN_FAILURE_ACTIONS,
+  type OperatorSignInFailureAction,
+  type OperatorAccountAuditAction,
   OperatorAuditActionSchema,
   type OperatorAuditAction,
+  OPERATOR_AUDIT_VIAS,
+  OperatorAuditViaSchema,
+  type OperatorAuditVia,
+  OperatorAuditEntrySchema,
+  type OperatorAuditEntry,
 } from './operator-audit-action.js';
+// Anmeldung am Betreiber-Bereich (ADR 0071): Kontoname und Anmelde-Body.
+export {
+  OPERATOR_LOGIN_NAME_PATTERN,
+  OperatorLoginNameSchema,
+  type OperatorLoginName,
+  OperatorSignInBodySchema,
+  type OperatorSignInBody,
+  OperatorSessionStateSchema,
+  type OperatorSessionState,
+} from './operator-sign-in.js';
 export { OrderIdSchema } from './order-id.js';
 export {
   AcknowledgeOrderInputSchema,

@@ -1,4 +1,4 @@
-# 0071 · Zielarchitektur: Form des Codes für die Arbeit mit Agenten
+# 0073 · Zielarchitektur: Form des Codes für die Arbeit mit Agenten
 
 - **Status:** angenommen
 - **Datum:** 2026-12-10
