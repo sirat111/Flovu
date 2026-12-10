@@ -20,15 +20,19 @@ import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import type { DemoUi, Migrator } from './demo-fixtures.js';
 
-// Abschnitt „Anrufmanager KI: Prüf-Funktionen“ der Vorfuehrung: Die KI am Telefon fragt Artikel, Angebot, Adresse,
-// Oeffnung und gemerkten Kunden ab, so wie sie es im Gespraech tut — ueber den Handler des Moduls `voice` (Zod an der
-// Grenze, dann der Kern, dann der Satz), gebunden an das Restaurant des Anrufs. Preise, Summen, Zone und Oeffnung
-// rechnet allein der Kern. Je Aufruf eine Zeile: Funktion → Sprechtext → Dauer. Alles erfunden: Restaurants, Karte,
-// Orte und die Testnummer aus dem Bereich +49 30 23125 …; die Ausgabe nennt weder IDs noch Rufnummer.
+// Abschnitt „Anrufmanager KI: Prüf-Funktionen“ der Vorfuehrung: Die KI am Telefon fragt Artikel, Adresse, Oeffnung und
+// gemerkten Kunden ab und legt mit `quote_order` ein Angebot ab (Name und volle Adresse, Antwort mit Angebotsnummer und
+// Zusammenfassung, ADR 0070), so wie sie es im Gespraech tut — ueber den Handler des Moduls `voice` (Zod an der Grenze,
+// dann der Kern, dann der Satz), gebunden an das Restaurant des Anrufs. `quote_order` schreibt: Es legt die Zeile des
+// Anrufs in `voice_calls` und das Angebot an. Preise, Summen, Zone und Oeffnung rechnet allein der Kern. Je Aufruf eine
+// Zeile: Funktion → Sprechtext → Dauer. Alles erfunden: Restaurants, Karte, Name, Orte und die Testnummer aus dem
+// Bereich +49 30 23125 …; die Ausgabe nennt weder IDs noch Rufnummer, Name oder Adresse des Angebots.
 
 // Dienstag 2026-10-06, 12:00 in Europe/Berlin.
 const NOW = new Date('2026-10-06T10:00:00.000Z');
-const CALL_ID = 'demo_voice_call';
+// Die Anruf-ID ist ueber alle Restaurants eindeutig (Migration 0050): je Lauf eine eigene, damit sie weder mit einem
+// anderen Abschnitt noch mit einem frueheren Lauf auf derselben Datenbank kollidiert.
+const CALL_ID = `demo_voice_checks_${randomUUID().replaceAll('-', '')}`;
 
 const SMALL = 'klein (26 cm)';
 const LARGE = 'groß (32 cm)';
@@ -44,6 +48,10 @@ const KNOWN_PHONE = '+49 30 23125 077';
 const KNOWN_PHONE_KEY = phoneKeyOf(KNOWN_PHONE);
 const CUSTOMER_NAME = 'Testkunde Telefon (erfunden)';
 const CUSTOMER_STREET = 'Demogasse (erfunden)';
+// Name und Lieferadresse des Angebots, das die KI ablegt.
+const QUOTE_NAME = 'Testkundin Anruf (erfunden)';
+const QUOTE_STREET = 'Probeweg (erfunden)';
+const QUOTE_HOUSE_NUMBER = '5';
 
 interface PhoneShop {
   readonly id: string;
@@ -142,7 +150,7 @@ export async function demoVoiceChecks(migrator: Migrator, ui: DemoUi): Promise<v
   ui.heading(
     48,
     'Anrufmanager KI: was die KI am Telefon nachschlagen darf',
-    'Die KI erfindet keinen Preis, keine Summe und kein Liefergebiet. Sie fragt flovu, und flovu antwortet mit festen Regeln aus der Karte, den Liefergebieten und den Öffnungszeiten — dazu ein kurzer Satz, den die KI vorliest. Bei einem bekannten Anrufer liest sie nur die gespeicherte Adresse zur Bestätigung vor, nie den Namen. Ein zweites Restaurant sieht nichts davon.',
+    'Die KI erfindet keinen Preis, keine Summe und kein Liefergebiet. Sie fragt flovu, und flovu antwortet mit festen Regeln aus der Karte, den Liefergebieten und den Öffnungszeiten — dazu ein kurzer Satz, den die KI vorliest. Das Angebot legt flovu mit Nummer ab und gibt der KI eine Zusammenfassung zum Vorlesen. Bei einem bekannten Anrufer liest sie nur die gespeicherte Adresse zur Bestätigung vor, nie den Namen. Ein zweites Restaurant sieht nichts davon.',
   );
   ui.print(
     '\n   Pizzeria Telefon A (erfunden): Pizza Margherita 7,50 € / 9,50 €, Limonade 2,50 €, geöffnet täglich 11–22 Uhr,\n' +
@@ -171,18 +179,27 @@ export async function demoVoiceChecks(migrator: Migrator, ui: DemoUi): Promise<v
         { item_id: shop.margheritaId, variant_id: shop.margheritaLarge, quantity: 2 },
         { item_id: shop.lemonadeId, variant_id: shop.lemonadeVariant, quantity: 1 },
       ],
-      delivery_address: { postal_code: POSTAL_INSIDE },
+      contact_name: QUOTE_NAME,
+      delivery_address: {
+        street: QUOTE_STREET,
+        house_number: QUOTE_HOUSE_NUMBER,
+        postal_code: POSTAL_INSIDE,
+      },
     },
   });
-  const priced =
-    quote.answer.ok && quote.answer.tool === 'quote_order' ? quote.answer.result : null;
+  const saved = quote.answer.ok && quote.answer.tool === 'quote_order' ? quote.answer : null;
+  const priced = saved?.result;
+  const summary = saved !== null && 'summary' in saved ? saved.summary : '';
   line(
     ui,
     quote,
     priced?.outcome === 'ok' &&
+      priced.quote_id.length > 0 &&
       priced.lines.length === 2 &&
       priced.delivery_fee_cents === FEE &&
-      priced.total_cents === 2 * MARGHERITA_LARGE + LEMONADE + FEE,
+      priced.total_cents === 2 * MARGHERITA_LARGE + LEMONADE + FEE &&
+      summary.includes(QUOTE_NAME) &&
+      summary.includes(`${QUOTE_STREET} ${QUOTE_HOUSE_NUMBER}`),
   );
 
   const outside = await ask(shop.id, {
@@ -272,8 +289,8 @@ export async function demoVoiceChecks(migrator: Migrator, ui: DemoUi): Promise<v
     ),
   );
   ui.check(
-    ![KNOWN_PHONE, '23125', CUSTOMER_NAME, CUSTOMER_STREET].some((secret) =>
-      reports.includes(secret),
+    ![KNOWN_PHONE, '23125', CUSTOMER_NAME, CUSTOMER_STREET, QUOTE_NAME, QUOTE_STREET].some(
+      (secret) => reports.includes(secret),
     ),
     'Die Meldungen nennen nur Funktion, Ergebnis, Dauer und Anruf — keine Rufnummer, keinen Namen, keine Adresse',
   );

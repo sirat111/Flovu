@@ -2,7 +2,7 @@ import { resolveVoiceAgent } from '@fluvo/db';
 import {
   createRetellProvider,
   handOverAnswer,
-  recordCallEnded,
+  recordCallEndedDiscardingQuotes,
   recordCallStarted,
   tenantCheckPort,
   type OrderCheckPort,
@@ -79,7 +79,7 @@ export interface VoiceOptions {
   // Adressen oder Netze, von denen Retell sendet (`FLOVU_RETELL_SOURCE_IPS`, schon geprueft); jede andere Quelle
   // bekommt 403.
   readonly retellSourceIps: readonly string[];
-  // Ohne Angabe das Modul `voice`.
+  // Ohne Angabe das Modul `voice`; das Ende verwirft dort die Angebote des Anrufs.
   readonly callLog?: VoiceCallLog;
   // Ohne Angabe die Pruef-Funktionen des Kerns unter dem Tenant des Agenten.
   readonly checkPortFor?: (tenantId: string) => OrderCheckPort;
@@ -121,10 +121,12 @@ export const voiceRetellRoutes: FastifyPluginAsync<VoiceRetellRoutesOptions> = a
   };
   const callLog: VoiceCallLog = voice.callLog ?? {
     recordStarted: recordCallStarted,
-    recordEnded: recordCallEnded,
+    recordEnded: recordCallEndedDiscardingQuotes,
   };
   const work: FunctionWork = {
-    checkPortFor: voice.checkPortFor ?? tenantCheckPort,
+    checkPortFor:
+      voice.checkPortFor ??
+      ((tenantId) => tenantCheckPort(tenantId, { provider: inputs.provider.name })),
     byCall: createKeyedThrottle(opts.tenantThrottle),
     elapsedMs: voice.elapsedMs ?? (() => performance.now()),
     deadlineMs: voice.functionDeadlineMs ?? DEFAULT_VOICE_FUNCTION_DEADLINE_MS,

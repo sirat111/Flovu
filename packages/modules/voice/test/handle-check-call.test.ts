@@ -1,4 +1,4 @@
-import type { OrderCheckContext } from '@fluvo/core';
+import { expectsContactName, type OrderCheckContext } from '@fluvo/core';
 import {
   handleCheckCall,
   type CheckCallContext,
@@ -41,7 +41,8 @@ const VALID_ARGS: Record<OrderCheckName, unknown> = {
   quote_order: {
     order_type: 'delivery',
     items: [{ item_id: ITEM, variant_id: VARIANT, quantity: 1 }],
-    delivery_address: { postal_code: '99901' },
+    contact_name: 'Testkund',
+    delivery_address: { street: 'Erfundene Gasse', house_number: '12', postal_code: '99901' },
   },
   validate_address: { street: STREET, house_number: '42Z' },
   get_opening_state: {},
@@ -54,7 +55,9 @@ const INVALID_ARGS: Record<OrderCheckName, unknown> = {
   quote_order: {
     order_type: 'delivery',
     items: [{ item_id: ITEM, variant_id: VARIANT, quantity: 1 }],
-    delivery_address: { postal_code: '99901', street: STREET },
+    contact_name: NAME,
+    contact_phone: PHONE,
+    delivery_address: { postal_code: '99901', street: STREET, house_number: '42Z' },
   },
   validate_address: { street: STREET, house_number: 42, name: NAME },
   get_opening_state: { caller: PHONE },
@@ -88,27 +91,8 @@ function recorder(mode: 'answer' | 'throw'): Recorder {
         price_cents: 950,
       };
     },
-    checkOrderQuote: async (...args) => {
-      calls.push({ fn: 'checkOrderQuote', args });
-      if (mode === 'throw') boom();
-      return {
-        outcome: 'ok',
-        next_step: 'proceed',
-        order_type: 'delivery',
-        lines: [
-          {
-            item_index: 0,
-            item_name: 'Pizza Margherita',
-            variant_name: 'groß (32 cm)',
-            quantity: 1,
-            line_total_cents: 950,
-          },
-        ],
-        subtotal_cents: 950,
-        delivery_fee_cents: 250,
-        total_cents: 1200,
-      };
-    },
+    // Die Namensregel des Kerns mit einem Restaurant, das beim Mitnehmen keinen Namen erwartet.
+    expectsContactName: async (orderType) => expectsContactName(orderType, false),
     checkDeliveryAddress: async (...args) => {
       calls.push({ fn: 'checkDeliveryAddress', args });
       if (mode === 'throw') boom();
@@ -141,6 +125,34 @@ function recorder(mode: 'answer' | 'throw'): Recorder {
         postal_code: '99901',
         city_district: null,
       };
+    },
+    saveQuote: async (...args) => {
+      calls.push({ fn: 'saveQuote', args });
+      if (mode === 'throw') boom();
+      return {
+        outcome: 'ok',
+        next_step: 'proceed',
+        order_type: 'delivery',
+        quote_id: '33333333-3333-4333-8333-333333333333',
+        lines: [
+          {
+            item_index: 0,
+            item_name: 'Pizza Margherita',
+            variant_name: 'groß (32 cm)',
+            quantity: 1,
+            line_total_cents: 950,
+            choice_names: [],
+          },
+        ],
+        subtotal_cents: 950,
+        delivery_fee_cents: 250,
+        total_cents: 1200,
+        promised_minutes: 35,
+      };
+    },
+    // Ungueltige Argumente von `quote_order` machen die aelteren Angebote des Gespraechs ungueltig (ADR 0070).
+    supersedeQuotes: async (...args) => {
+      calls.push({ fn: 'supersedeQuotes', args });
     },
   };
   // Monotone Uhr: jeder Aufruf 7 ms spaeter.
@@ -265,14 +277,17 @@ describe('handleCheckCall: remembered customer', () => {
 });
 
 describe('handleCheckCall: invalid arguments', () => {
-  it.each(ORDER_CHECK_NAMES)('%s rejects them without calling the core', async (tool) => {
+  it.each(ORDER_CHECK_NAMES)('%s rejects them without asking the core to check', async (tool) => {
     const rec = recorder('answer');
     const answer = await handleCheckCall({ name: tool, args: INVALID_ARGS[tool] }, CTX, rec.deps);
     expectValidAnswer(answer, tool);
     expect(answer).toMatchObject({ ok: false, tool, error: 'invalid_arguments' });
     // Die KI korrigiert ihren Aufruf; dem Anrufer ist dazu nichts zu sagen.
     expect(answer).toMatchObject({ next_step: 'retry_call', say: '' });
-    expect(rec.calls).toHaveLength(0);
+    // Nur `quote_order` macht dabei die aelteren Angebote des Gespraechs ungueltig; gerechnet wird nichts.
+    expect(rec.calls.map((call) => call.fn)).toEqual(
+      tool === 'quote_order' ? ['supersedeQuotes'] : [],
+    );
     expectOneReport(rec, tool, 'invalid_arguments');
     expectNoSecrets(answer, `${tool} answer`);
     expectNoSecrets(rec.reports, `${tool} report`);

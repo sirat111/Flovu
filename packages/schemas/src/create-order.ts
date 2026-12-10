@@ -37,6 +37,9 @@ export const MAX_POSITION_REMOVALS = 20;
 export const MAX_CONTACT_NAME_LENGTH = 100;
 export const MAX_CONTACT_PHONE_LENGTH = 50;
 export const MAX_NOTE_LENGTH = 500;
+// Der Name einer Bestellung bzw. eines Angebots: eine Zeile, ohne Steuer- und unsichtbare Zeichen. Die eine Regel,
+// auch fuer den Namen, den der Eingang der KI bereinigt.
+export const ContactNameSchema = singleLineText(MAX_CONTACT_NAME_LENGTH);
 // Positionsnotiz (Sonderwunsch wie „ohne Zwiebeln"). Klasse a: landet nur in
 // `order_item_notes`, nie im Ereignis.
 export const MAX_POSITION_NOTE_LENGTH = 140;
@@ -167,7 +170,7 @@ const CreateOrderBaseShape = {
   // wird abgeschnitten, nur Leerraum ist keine Angabe (wie bei der Positionsnotiz). Die Rufnummer bleibt
   // sonst wie eingegeben; daneben speichert der Kern ihren Suchschluessel (ADR 0066, kein E.164, Q70).
   // Steuer- und unsichtbare Zeichen wie bei den Adressfeldern; die Notiz darf Zeilenumbrueche tragen.
-  contact_name: singleLineText(MAX_CONTACT_NAME_LENGTH).optional(),
+  contact_name: ContactNameSchema.optional(),
   contact_phone: singleLineText(MAX_CONTACT_PHONE_LENGTH).optional(),
   note: multiLineText(MAX_NOTE_LENGTH).optional(),
   // Tatsache der Eingangsschicht (die manuelle Annahme hat die Bestellung gesehen), nie aus `channel`

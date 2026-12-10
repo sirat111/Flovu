@@ -2,17 +2,24 @@
 // Modul formuliert die Saetze. Dazu der Adapter des Telefon-Anbieters hinter `VoiceProvider` (Regel 10) und das
 // Festhalten der Anrufe in `voice_calls`. Es importiert nur Kern, Schemas und Datenbank.
 
-export { tenantCheckPort, type OrderCheckPort } from './check-port.js';
+export {
+  tenantCheckPort,
+  QuoteRejectionMismatchError,
+  type CheckCallContext,
+  type OrderCheckPort,
+  type QuoteCallUnavailable,
+  type TenantCheckPortOptions,
+} from './check-port.js';
 export {
   errorClassOf,
   handOverAnswer,
   handleCheckCall,
   type CheckCall,
-  type CheckCallContext,
   type CheckCallDeps,
 } from './handle-check-call.js';
 export { speakMenuItemCheck } from './speech/menu-item.js';
 export { speakOrderQuoteCheck } from './speech/order-quote.js';
+export { speakQuoteSummary, speakSavedQuoteCheck } from './speech/quote-summary.js';
 export { speakAddressCheck } from './speech/address.js';
 export { speakOpeningCheck } from './speech/opening.js';
 export { speakCustomerCheck } from './speech/customer.js';
@@ -35,7 +42,7 @@ export {
   RETELL_MODEL,
   RETELL_TEMPLATE_VERSION,
 } from './providers/retell/index.js';
-export { recordCallStarted, recordCallEnded } from './call-log.js';
+export { recordCallStarted, recordCallEndedDiscardingQuotes } from './call-log.js';
 export { registerVoiceAgent, type RegisterVoiceAgentInput } from './register-agent.js';
 export { revokeVoiceAgent, type RevokeVoiceAgentInput } from './revoke-agent.js';
 export {

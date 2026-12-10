@@ -84,7 +84,7 @@ Gestrichelt heißt geplant oder noch nicht angeschlossen.
 - *Namensliste* (`menu-names.ts`): nur die Namen von Gerichten, Größen, Wahlen, Extras und Kombis, ohne Preise — die **Hörhilfe** der Telefon-KI, auch „gerade aus", ohne Archiviertes.
 - *Verteilen und Takte:* `dispatch-pass.ts` gibt offene **Postfach**-Einträge an die Module, Gescheitertes erneut; `timer-pass.ts` lässt die **Takte** der Module je Restaurant getrennt laufen.
 - *Prüf-Fragen fürs Gespräch* (`check-*.ts`, `find-known-customer.ts`): die fünf Prüf-Funktionen, Preise über `quoteOrder`. Sie liefern Codes statt Sätzen und sind kanalneutral.
-- *Angebot mit Nummer* (`saved-quotes.ts`, [ADR 0070](decisions/0070-angebot-mit-nummer.md)): die gerechnete Bestellung eines Gesprächs, damit nach dem Ja genau das Vorgelesene entsteht; nur das jüngste gilt, höchstens 10 Minuten; angelegt über `createOrder` mit dessen Summe als Prüfwert. Noch ohne Aufrufer.
+- *Angebot mit Nummer* (`saved-quotes.ts`, [ADR 0070](decisions/0070-angebot-mit-nummer.md)): die gerechnete Bestellung eines Gesprächs, damit nach dem Ja genau das Vorgelesene entsteht; nur das jüngste gilt, höchstens 10 Minuten; angelegt über `createOrder` mit dessen Summe als Prüfwert. Das Gesprächsende verwirft sie.
 - *Lesen und Tag:* Übersicht, „Heute", Verlauf ohne Beträge, Lesestand, Tageszahlen, **Inhaber-Protokoll**; nach dem Tagesabschluss ist der Tag zu. **Ruht** (ADR 0033): Schicht und Kassensturz.
 - *Regeln:* Regel 3 (kennt keine Kanäle), Regel 4, Regel 5 (alles Rechnen hier), Regel 7 (Log nur lesen oder anfügen).
 
@@ -104,11 +104,11 @@ Gestrichelt heißt geplant oder noch nicht angeschlossen.
 ### `packages/modules` — die Fachmodule
 
 - *Wofür:* Die Stationen, angehängt über den Kern. Gebaut sind der **Bon-Druck** (`printing/`) und der erste Teil des **Telefons** (`voice/`).
-- *Druck-Modul:* legt Druckaufträge nur für **quittierte** Bestellungen an. Gedruckt zählt erst nach Bestätigung des Druckers; ein **Nachdruck** ist gekennzeichnet. Star steckt hinter dem Adapter `PrintProvider`.
-- *Telefon-Modul:* `handle-check-call.ts` beantwortet einen **Funktionsaufruf** der KI über den Kern mit kurzem deutschem Satz (`speech/`) und nächstem Schritt. Rufnummer und Name gehen nie an die KI. `call-log.ts` schreibt das **Anruf-Protokoll** (`voice_calls`); `register-agent.ts` ordnet Agent und Restaurant zu (`voice_agents`). Retell-Eigenes liegt in `providers/retell/` hinter den Adaptern `VoiceProvider` und `VoiceAgentAdmin`.
+- *Druck-Modul:* legt Druckaufträge nur für **quittierte** Bestellungen an; gedruckt zählt erst nach Bestätigung des Druckers. Star steckt hinter dem Adapter `PrintProvider`.
+- *Telefon-Modul:* `handle-check-call.ts` beantwortet einen **Funktionsaufruf** der KI über den Kern mit kurzem deutschem Satz (`speech/`) und nächstem Schritt; `quote_order` legt das Angebot ab und liefert den Satz dazu; die Rufnummer bekommt die KI nie. `call-log.ts` schreibt das **Anruf-Protokoll** (`voice_calls`); `register-agent.ts` ordnet Agent und Restaurant zu (`voice_agents`). Retell-Eigenes liegt in `providers/retell/` hinter den Adaptern `VoiceProvider` und `VoiceAgentAdmin`.
 - *Einrichtung der Telefon-KI* ([ADR 0068](decisions/0068-telefon-ki-vorlage-agent-je-restaurant.md)): `agent-spec.ts` baut je Restaurant den **Steckbrief** mit **Fingerabdruck**. Daraus und aus der festen **Vorlage** (`providers/retell/template/`) entsteht die Retell-Einrichtung. Vor jedem Senden hakt eine **Prüfliste** sie ab. Version 1 nimmt bis zur Summe auf, schließt aber nicht ab.
-- *Abgleich mit Retell* (`sync-*.ts`, `create-agent.ts`, `publish-agent.ts`): Ein geänderter Kartenname markiert den **Abgleich-Stand** (`voice_agent_syncs`), Preis und Verfügbarkeit nicht. Ein **Takt** (alle 30 Sekunden) schreibt nach 2 Minuten Ruhe (höchstens 15) die Einrichtung als **Entwurf** zu Retell, mit **Gegenprobe**. Live geht sie per Befehl, von selbst nur bei reiner Namensänderung und erlaubendem Schalter. Nach 6 Fehlversuchen meldet fluvo.
-- *Regeln:* Regel 2 (nie ein anderes Modul); Regel 5 (Preise und Zone nur aus dem Kern); Regel 8; Regel 9 (zu Retell nur Namen, die Karte kommt vom Server); Regel 10 (Anbieter austauschbar).
+- *Abgleich mit Retell* (`sync-*.ts`, `create-agent.ts`, `publish-agent.ts`): Ein geänderter Kartenname markiert den **Abgleich-Stand** (`voice_agent_syncs`), Preis und Verfügbarkeit nicht. Ein **Takt** schreibt nach 2 Minuten Ruhe (höchstens 15) die Einrichtung als **Entwurf** zu Retell, mit **Gegenprobe**. Live geht sie per Befehl, von selbst nur bei reiner Namensänderung und erlaubendem Schalter. Nach 6 Fehlversuchen meldet fluvo.
+- *Regeln:* Regel 2 (nie ein anderes Modul); Regel 5 (Preise und Zone nur aus dem Kern); Regel 8; Regel 9 (zu Retell nur Namen); Regel 10 (Anbieter austauschbar).
 
 ### `apps/backup` — die Sicherung
 

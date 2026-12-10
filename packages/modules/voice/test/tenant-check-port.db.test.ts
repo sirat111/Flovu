@@ -1,3 +1,5 @@
+import { checkOrderQuote } from '@fluvo/core';
+import { withTenant } from '@fluvo/db';
 import { tenantCheckPort } from '@fluvo/module-voice';
 import {
   closeQuietly,
@@ -99,12 +101,15 @@ describe('tenantCheckPort', () => {
       next_step: 'proceed',
     });
     expect(
-      await tenantCheckPort(bOpen).checkOrderQuote(
-        {
-          order_type: 'pickup',
-          items: [{ item_id: itemA.itemId, variant_id: itemA.variantId, quantity: 1 }],
-        },
-        ctx,
+      await withTenant(bOpen, (tx) =>
+        checkOrderQuote(
+          tx,
+          {
+            order_type: 'pickup',
+            items: [{ item_id: itemA.itemId, variant_id: itemA.variantId, quantity: 1 }],
+          },
+          ctx,
+        ),
       ),
     ).toMatchObject({ outcome: 'item_rejected', error: 'not_found', item_index: 0 });
   });

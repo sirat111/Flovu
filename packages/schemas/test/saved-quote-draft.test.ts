@@ -187,6 +187,7 @@ describe('SaveOrderQuoteResultSchema', () => {
     variant_name: 'gross',
     quantity: 2,
     line_total_cents: 2400,
+    choice_names: [],
   } as const;
   const okPickup = {
     ok: true,
@@ -197,6 +198,7 @@ describe('SaveOrderQuoteResultSchema', () => {
     subtotal_cents: 2400,
     delivery_fee_cents: null,
     total_cents: 2400,
+    promised_minutes: 20,
   } as const;
   const okDelivery = {
     ...okPickup,

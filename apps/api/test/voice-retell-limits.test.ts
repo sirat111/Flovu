@@ -1,5 +1,6 @@
 import { RETELL_FUNCTION_TIMEOUT_MS } from '@fluvo/module-voice';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createKeyedCountingGate } from '../src/routes/voice-retell-common.js';
 import {
   DEFAULT_VOICE_FUNCTION_DEADLINE_MS,
   sleepUntilAborted,
@@ -51,5 +52,43 @@ describe('the timer of the deadline', () => {
     const done = sleepUntilAborted(1_000, new AbortController().signal);
     await vi.advanceTimersByTimeAsync(1_000);
     await expect(done).resolves.toBeUndefined();
+  });
+});
+
+// Ein Tor je Restaurant, begrenzt auf `maxKeys` Schluessel: Darueber faellt der am laengsten nicht getroffene heraus und
+// mit ihm nur seine Zahl der unterdrueckten. Uhr hereingereicht.
+describe('the throttle gate per restaurant', () => {
+  const WINDOW_MS = 60_000;
+  const T0 = new Date('2026-12-09T10:00:00.000Z');
+  const at = (ms: number): Date => new Date(T0.getTime() + ms);
+
+  it('lets a new key through and reports 0 suppressed', () => {
+    const gate = createKeyedCountingGate(WINDOW_MS, 2);
+    expect(gate.pass('tenant-a', T0)).toBe(0);
+    expect(gate.pass('tenant-b', T0)).toBe(0);
+  });
+
+  it('drops the oldest key beyond maxKeys: it starts again with 0 suppressed', () => {
+    const gate = createKeyedCountingGate(WINDOW_MS, 2);
+    expect(gate.pass('tenant-a', T0)).toBe(0);
+    expect(gate.pass('tenant-a', at(1))).toBeUndefined();
+    expect(gate.pass('tenant-b', at(2))).toBe(0);
+    expect(gate.pass('tenant-c', at(3))).toBe(0);
+
+    // Noch im Fenster, aber herausgefallen: ein frisches Tor, die unterdrueckte Zahl ist weg.
+    expect(gate.pass('tenant-a', at(4))).toBe(0);
+  });
+
+  it('keeps a key that was hit last, with its count', () => {
+    const gate = createKeyedCountingGate(WINDOW_MS, 2);
+    expect(gate.pass('tenant-a', T0)).toBe(0);
+    expect(gate.pass('tenant-b', at(1))).toBe(0);
+    expect(gate.pass('tenant-a', at(2))).toBeUndefined();
+    expect(gate.pass('tenant-c', at(3))).toBe(0);
+
+    expect(gate.pass('tenant-a', at(4))).toBeUndefined();
+    // Herausgefallen ist der am laengsten nicht getroffene: Noch in seinem Fenster geht er wieder durch.
+    expect(gate.pass('tenant-b', at(5))).toBe(0);
+    expect(gate.pass('tenant-a', at(WINDOW_MS + 5))).toBe(2);
   });
 });

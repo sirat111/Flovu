@@ -44,6 +44,33 @@ export function createCountingGate(windowMs: number): CountingGate {
   };
 }
 
+// Ein Tor je Schluessel (dem Restaurant): Ein Restaurant, dessen KI nach dem Ende weiter fragt, verdeckt so nicht die
+// Meldungen eines anderen. Begrenzt wie die Drossel: Ueber `maxKeys` faellt der am laengsten nicht getroffene
+// Schluessel heraus und mit ihm nur seine Zahl der unterdrueckten.
+export interface KeyedCountingGate {
+  pass(key: string, now: Date): number | undefined;
+}
+
+export function createKeyedCountingGate(windowMs: number, maxKeys: number): KeyedCountingGate {
+  const gates = new Map<string, CountingGate>();
+  return {
+    pass(key: string, now: Date): number | undefined {
+      const gate = gates.get(key) ?? createCountingGate(windowMs);
+      gates.delete(key);
+      gates.set(key, gate);
+      while (gates.size > maxKeys) {
+        const oldest = gates.keys().next().value;
+        if (oldest === undefined) break;
+        gates.delete(oldest);
+      }
+      return gate.pass(now);
+    },
+  };
+}
+
+// Hoechstens so viele Restaurants je Tor im Speicher.
+const MAX_GATE_TENANTS = 1_000;
+
 // Je Art ein Tor. Signierte, aber unbrauchbare Anruf-Ereignisse bekommen trotzdem je eine eigene Warnzeile; ihr Tor
 // gilt nur fuer den Meldeweg.
 export interface RejectionGates {
@@ -54,6 +81,12 @@ export interface RejectionGates {
   readonly tooLarge: CountingGate;
   readonly agentUnknown: CountingGate;
   readonly callForeign: CountingGate;
+  // Das Ende eines Anrufs fand das Gespraech belegt (503 `busy`): an den Meldeweg einmal je Fenster und Restaurant.
+  readonly callBusy: KeyedCountingGate;
+  // `quote_order` auf einem beendeten oder fremden Anruf: erwartbar, an den Meldeweg einmal je Fenster, Klasse und
+  // Restaurant.
+  readonly quoteCallEnded: KeyedCountingGate;
+  readonly quoteCallForeign: KeyedCountingGate;
   readonly eventUnknown: CountingGate;
   readonly eventUnusable: CountingGate;
   readonly deadline: CountingGate;
@@ -61,6 +94,7 @@ export interface RejectionGates {
 
 export function createRejectionGates(): RejectionGates {
   const gate = () => createCountingGate(REJECTION_WINDOW_MS);
+  const perTenant = () => createKeyedCountingGate(REJECTION_WINDOW_MS, MAX_GATE_TENANTS);
   return {
     signature: gate(),
     sourceForeign: gate(),
@@ -69,6 +103,9 @@ export function createRejectionGates(): RejectionGates {
     tooLarge: gate(),
     agentUnknown: gate(),
     callForeign: gate(),
+    callBusy: perTenant(),
+    quoteCallEnded: perTenant(),
+    quoteCallForeign: perTenant(),
     eventUnknown: gate(),
     eventUnusable: gate(),
     deadline: gate(),

@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import {
   createOrder,
   createOrderFromQuote,
@@ -8,6 +8,9 @@ import {
 } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
 import {
+  closeQuietly,
+  connectOrFail,
+  newMigratorClient,
   runAsTenant,
   seedAlwaysOpen,
   seedDeliveryZone,
@@ -15,6 +18,7 @@ import {
   seedMenuTree,
   seedOrderableItem,
   seedTenant,
+  type OrderableItem,
 } from '@fluvo/db/testing';
 import type {
   CreateOrderFromQuoteResult,
@@ -23,8 +27,16 @@ import type {
   SavedQuoteDraft,
   SaveOrderQuoteResult,
 } from '@fluvo/schemas';
+import { registerVoiceAgentForTenant } from '../ops/register-voice-agent-write.js';
 import { buildApp } from '../src/app.js';
-import { clockAt, seedAnnahmeCookie, type DemoUi, type Migrator } from './demo-fixtures.js';
+import {
+  clockAt,
+  postRetellSigned,
+  retellSignature,
+  seedAnnahmeCookie,
+  type DemoUi,
+  type Migrator,
+} from './demo-fixtures.js';
 
 // Abschnitt „Anrufmanager KI: Bestellung nach dem Ja“ der Vorführung (ADR 0070): Die Telefon-KI liest die Summe vor
 // und legt nach dem Ja mit dieser Summe an. `createOrder` rechnet neu und legt nur an, wenn der zahlbare Betrag gleich
@@ -36,6 +48,7 @@ const POSTAL = '99952';
 const PIZZA_CENTS = 950;
 const RAISED_PIZZA_CENTS = 1050;
 const FEE_CENTS = 250;
+const DELIVERY_MINUTES = 35;
 const OWNER = 'user:0a11ce00-0000-4000-8000-0000000000e1';
 
 function euro(cents: number): string {
@@ -96,6 +109,7 @@ export async function demoVoiceOrder(migrator: Migrator, ui: DemoUi): Promise<vo
     name: 'Zone Vorgelesen (erfunden)',
     deliveryFeeCents: FEE_CENTS,
     minOrderCents: 0,
+    deliveryTimeMinutes: DELIVERY_MINUTES,
   });
   await seedDeliveryZonePostalCode(migrator, tenant.id, zone, POSTAL);
   await seedAlwaysOpen(migrator, tenant.id);
@@ -261,6 +275,7 @@ export async function demoVoiceOrder(migrator: Migrator, ui: DemoUi): Promise<vo
     contact_phone: '+49 30 23125 052',
     delivery_address: { street: 'Erfundene Gasse', house_number: '1', postal_code: POSTAL },
   });
+  await demoQuoteCall(migrator, ui, tenant.id, now, pizza);
 }
 
 // Angebot mit Nummer (ADR 0070): Die KI legt den Entwurf ab und bekommt Nummer und Summe vom Server; nach dem Ja
@@ -406,4 +421,262 @@ async function demoQuoteNumber(
     afterCleanup.ok && afterCleanup.order_number === created.order_number,
     `Auch nach dem Aufräumen findet eine Wiederholung die Bestellung ${created.order_number}`,
   );
+}
+
+const EVENTS_URL = '/api/voice/retell/events';
+const FUNCTIONS_URL = '/api/voice/retell/functions';
+// Erfundene Testnummer aus dem Bereich +49 30 23125 …; sie erscheint nie in der Ausgabe.
+const CALLER = '+493023125053';
+const CALL_SECONDS = 120;
+
+function demoId(prefix: string): string {
+  return `${prefix}_${randomUUID().replaceAll('-', '')}`;
+}
+
+function objectField(row: unknown, key: string): unknown {
+  return typeof row === 'object' && row !== null ? Reflect.get(row, key) : undefined;
+}
+
+// `quote_order` ueber den Eingang von Retell (ADR 0070): Der Server legt das Angebot unter seiner eigenen Kennung des
+// Gespraechs ab (der Zeile des Anrufs), liest eine Zusammenfassung zum Vorlesen zurueck, macht bei jeder Aenderung das
+// aeltere Angebot ungueltig und verwirft am Ende des Anrufs alle Angebote. Selbst signierte Aufrufe, kein Retell.
+async function demoQuoteCall(
+  migrator: Migrator,
+  ui: DemoUi,
+  tenantId: string,
+  now: Date,
+  pizza: OrderableItem,
+): Promise<void> {
+  ui.print(
+    '\n   Ab hier über den Eingang von Retell, mit selbst signierten Aufrufen: Die KI ruft quote_order mit Name und' +
+      '\n   Adresse auf. flovu legt das Angebot unter seiner eigenen Kennung des Gesprächs ab und gibt den Satz zum' +
+      '\n   Vorlesen zurück. Die Rufnummer kommt nur aus dem Anruf, nie von der KI.',
+  );
+  const key = `key_demo_${randomBytes(24).toString('hex')}`;
+  const agentId = demoId('agent_demo');
+  const registered = await registerVoiceAgentForTenant(tenantId, agentId);
+  if (!registered.ok) throw new Error('Vorführung: Agent nicht eingetragen');
+  const app = buildApp({
+    deps: clockAt(now),
+    // `inject` schickt von Loopback; nur diese Quelle steht in der Liste der Absender.
+    voice: { retellApiKeys: [key], retellSourceIps: ['127.0.0.1'] },
+  });
+  const ts = now.getTime();
+  const call = (callId: string, extra: Record<string, unknown> = {}) => ({
+    call_id: callId,
+    agent_id: agentId,
+    call_type: 'phone_call',
+    from_number: CALLER,
+    start_timestamp: ts - CALL_SECONDS * 1000,
+    ...extra,
+  });
+  const send = (url: string, body: unknown) => {
+    const raw = JSON.stringify(body);
+    return postRetellSigned(app, url, raw, retellSignature(raw, key, ts));
+  };
+  const quoteOrder = async (callId: string, args: unknown): Promise<unknown> => {
+    const res = await send(FUNCTIONS_URL, { name: 'quote_order', args, call: call(callId) });
+    if (res.statusCode !== 200)
+      throw new Error(`Vorführung: quote_order lieferte ${res.statusCode}`);
+    const body: unknown = res.json();
+    return body;
+  };
+  const event = (name: 'call_started' | 'call_ended', callId: string) =>
+    send(EVENTS_URL, {
+      event: name,
+      call: call(
+        callId,
+        name === 'call_ended'
+          ? {
+              end_timestamp: ts,
+              duration_ms: CALL_SECONDS * 1000,
+              disconnection_reason: 'user_hangup',
+            }
+          : {},
+      ),
+    });
+  const callRowId = (callId: string): Promise<string> =>
+    runAsTenant(migrator, tenantId, async () => {
+      const res = await migrator.query(
+        `select id::text as id from voice_calls where provider_call_id = $1`,
+        [callId],
+      );
+      return textField(res.rows[0], 'id');
+    });
+  const quoteState = (quoteId: string): Promise<{ conversation: string; valid: boolean } | null> =>
+    runAsTenant(migrator, tenantId, async () => {
+      const res = await migrator.query(
+        `select conversation_ref::text as conversation, superseded_at is null as valid
+           from order_quotes where id = $1`,
+        [quoteId],
+      );
+      const row: unknown = res.rows[0];
+      if (row === undefined) return null;
+      return {
+        conversation: textField(row, 'conversation'),
+        valid: objectField(row, 'valid') === true,
+      };
+    });
+  const quotesOfCall = async (callId: string): Promise<number | null> => {
+    const conversation = await callRowId(callId);
+    return runAsTenant(migrator, tenantId, async () => {
+      const res = await migrator.query(
+        `select count(*)::int as n from order_quotes where conversation_ref::text = $1`,
+        [conversation],
+      );
+      return numberField(res.rows[0], 'n');
+    });
+  };
+  const resultOf = (answer: unknown): unknown => objectField(answer, 'result');
+  const position = [{ item_id: pizza.itemId, variant_id: pizza.variantId, quantity: 2 }];
+  const name = 'Erika Beispiel (erfunden)';
+  const twoPizzas = 2 * RAISED_PIZZA_CENTS;
+
+  try {
+    const callId = demoId('call_demo');
+    ui.print('\n   (l) Retell meldet den Beginn eines Anrufs.');
+    await ui.expectStatus('call_started', 204, () => event('call_started', callId));
+
+    ui.print(
+      '\n   (m) Der Anrufer will zwei Pizzen abholen, auf den Namen Erika Beispiel (erfunden).',
+    );
+    const pickup = await quoteOrder(callId, {
+      order_type: 'pickup',
+      items: position,
+      contact_name: name,
+    });
+    const pickupId = textField(resultOf(pickup), 'quote_id');
+    ui.print(`       Angebot ${short(pickupId)}, Satz: „${textField(pickup, 'summary')}“`);
+    ui.check(
+      numberField(resultOf(pickup), 'total_cents') === twoPizzas,
+      `Summe vom Server: ${euro(twoPizzas)}`,
+    );
+    const pickupState = await quoteState(pickupId);
+    const conversation = await callRowId(callId);
+    ui.check(
+      pickupState?.conversation === conversation && conversation !== callId,
+      'Abgelegt unter der Kennung des Anrufs bei flovu, nicht unter der Anruf-ID von Retell',
+    );
+
+    ui.print('\n   (n) Er möchte doch liefern lassen; die KI kennt die Hausnummer noch nicht.');
+    const noNumber = await quoteOrder(callId, {
+      order_type: 'delivery',
+      items: position,
+      contact_name: name,
+      delivery_address: { street: 'Erfundene Gasse', postal_code: POSTAL },
+    });
+    ui.print(
+      `       Ergebnis: ${textField(resultOf(noNumber), 'outcome')} → ${textField(resultOf(noNumber), 'next_step')},` +
+        ` Satz: „${textField(noNumber, 'say')}“`,
+    );
+    ui.check(
+      textField(resultOf(noNumber), 'next_step') === 'ask_street' &&
+        !('summary' in Object(noNumber)),
+      'Die KI fragt nach Straße und Hausnummer, ohne Zusammenfassung',
+    );
+    ui.check(
+      (await quoteState(pickupId))?.valid === false,
+      'Das Angebot zum Abholen gilt nicht mehr',
+    );
+
+    ui.print('\n   (o) Mit voller Adresse: Erfundene Gasse 1.');
+    const delivery = await quoteOrder(callId, {
+      order_type: 'delivery',
+      items: position,
+      contact_name: name,
+      delivery_address: { street: 'Erfundene Gasse', house_number: '1', postal_code: POSTAL },
+    });
+    const deliveryId = textField(resultOf(delivery), 'quote_id');
+    const summary = textField(delivery, 'summary');
+    ui.print(`       Angebot ${short(deliveryId)}, Satz: „${summary}“`);
+    ui.check(
+      numberField(resultOf(delivery), 'total_cents') === twoPizzas + FEE_CENTS &&
+        summary.includes('Lieferadresse Erfundene Gasse 1,') &&
+        summary.includes(`in etwa ${DELIVERY_MINUTES} Minuten`),
+      `Summe ${euro(twoPizzas + FEE_CENTS)} mit Liefergebühr, Straße und Lieferzeit im Satz`,
+    );
+
+    ui.print(
+      '\n   (p) Die KI schickt eine Summe bzw. eine Rufnummer mit — beides setzt nur der Server.',
+    );
+    for (const [label, extra] of [
+      ['Summe', { total_cents: 1 }],
+      ['Rufnummer', { contact_phone: '+49 30 23125 054' }],
+    ] as const) {
+      const rejected = await quoteOrder(callId, {
+        order_type: 'delivery',
+        items: position,
+        contact_name: name,
+        delivery_address: { street: 'Erfundene Gasse', house_number: '1', postal_code: POSTAL },
+        ...extra,
+      });
+      const issues = objectField(rejected, 'issues');
+      const codes = Array.isArray(issues)
+        ? issues.map((issue: unknown) => textField(issue, 'code'))
+        : [];
+      ui.print(`       ${label}: ${textField(rejected, 'error')} (${codes.join(', ')})`);
+      ui.check(
+        textField(rejected, 'error') === 'invalid_arguments',
+        `${label} abgelehnt, Wert nicht genannt`,
+      );
+    }
+    ui.check(
+      (await quoteState(deliveryId))?.valid === false,
+      'Das Angebot zum Liefern gilt danach nicht mehr',
+    );
+
+    ui.print('\n   (q) Ein zweiter Anruf legt ein Angebot ab; dann legt der erste Anrufer auf.');
+    const otherCall = demoId('call_demo');
+    const other = await quoteOrder(otherCall, {
+      order_type: 'pickup',
+      items: position,
+      contact_name: name,
+    });
+    ui.check(textField(resultOf(other), 'outcome') === 'ok', 'Angebot des zweiten Anrufs abgelegt');
+    await ui.expectStatus('call_ended des ersten Anrufs', 204, () => event('call_ended', callId));
+    const firstLeft = await quotesOfCall(callId);
+    const otherLeft = await quotesOfCall(otherCall);
+    ui.print(`       Angebote des ersten Anrufs: ${firstLeft}, des zweiten: ${otherLeft}`);
+    ui.check(firstLeft === 0 && otherLeft === 1, 'Nur die Angebote des beendeten Anrufs sind weg');
+
+    ui.print('\n   (r) Ein verspäteter quote_order für den beendeten Anruf.');
+    const late = await quoteOrder(callId, {
+      order_type: 'pickup',
+      items: position,
+      contact_name: name,
+    });
+    ui.print(`       Ergebnis: ${textField(late, 'error')} → ${textField(late, 'next_step')}`);
+    ui.check(
+      textField(late, 'next_step') === 'hand_to_human' && (await quotesOfCall(callId)) === 0,
+      'Übergabe an einen Menschen, kein neues Angebot',
+    );
+
+    ui.print(
+      '\n   (s) Während der zweite Anruf endet, hält gerade eine andere Transaktion seine Zeile gesperrt.' +
+        '\n       flovu wartet die Sperrfrist ab und bittet Retell, das Ende später noch einmal zu schicken.',
+    );
+    const holder = await connectOrFail(newMigratorClient());
+    try {
+      await holder.query('begin');
+      await holder.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+      await holder.query(`select id from voice_calls where provider_call_id = $1 for update`, [
+        otherCall,
+      ]);
+      const busy = await ui.expectStatus('call_ended bei gesperrtem Gespräch', 503, () =>
+        event('call_ended', otherCall),
+      );
+      ui.print(`       Antwort: ${textField(busy.json(), 'error')}`);
+      await holder.query('rollback');
+    } finally {
+      await holder.query('rollback').catch(() => undefined);
+      await closeQuietly(holder);
+    }
+    ui.check((await quotesOfCall(otherCall)) === 1, 'Nichts geändert, das Angebot liegt noch');
+    await ui.expectStatus('call_ended noch einmal, jetzt frei', 204, () =>
+      event('call_ended', otherCall),
+    );
+    ui.check((await quotesOfCall(otherCall)) === 0, 'Jetzt sind auch seine Angebote verworfen');
+  } finally {
+    await app.close();
+  }
 }

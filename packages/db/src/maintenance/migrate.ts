@@ -4,7 +4,7 @@ import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Client } from 'pg';
 import { z } from 'zod';
-import { pgError } from '../append-order-event.js';
+import { isLockTimeout } from '../append-order-event.js';
 import { safeErrorParts } from '../pool.js';
 import type { MigrationConnectionConfig } from './connection.js';
 
@@ -71,8 +71,6 @@ export interface MigrateDatabaseOptions {
 const MIGRATIONS_FOLDER = fileURLToPath(new URL('../../migrations', import.meta.url));
 const LEDGER_SCHEMA = 'drizzle';
 const LEDGER_TABLE = '__drizzle_migrations';
-// SQLSTATE lock_not_available: Die Sperrfrist (`lock_timeout`) ist abgelaufen.
-const LOCK_NOT_AVAILABLE = '55P03';
 // Rollen, denen Migrationen Rechte und Policies vergeben, die aber ein Rollen-Skript unter docker/postgres/init/
 // anlegt, nicht eine Migration. Auf einem schon laufenden Server muss der Betreiber das Skript einmal von Hand
 // ausfuehren; fehlt die Rolle, bricht der Umbau vor dem ersten Schritt ab statt mitten darin (ADR 0069 A).
@@ -338,7 +336,7 @@ export async function migrateDatabase(
       });
     } catch (error) {
       // Die Transaktion ist zurueckgerollt: Kein Schritt ist angewandt, ein neuer Versuch ist gefahrlos.
-      if (pgError(error).code === LOCK_NOT_AVAILABLE) return { ok: false, error: 'lock_timeout' };
+      if (isLockTimeout(error)) return { ok: false, error: 'lock_timeout' };
       throw error;
     }
     const after = await ledgerRows(db, schema);

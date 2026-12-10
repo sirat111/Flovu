@@ -35,6 +35,7 @@ import {
   revisionLinesFrom,
   writeOrderRevision,
 } from './order-revision-write.js';
+import { promisedMinutesOf } from './promised-minutes.js';
 import { recordConsent, writeOrderCustomer } from './remember-customer.js';
 import { assertRecorded, isUniqueViolation, TENANT } from './sql-helpers.js';
 
@@ -56,6 +57,7 @@ type TenantSettingsRow = {
   delivery_time_max_minutes: number;
   pickup_time_step_minutes: number;
   pickup_time_max_minutes: number;
+  pickup_time_minutes: number;
 };
 type CounterRow = { next_order_number: string | number };
 
@@ -95,7 +97,7 @@ async function nextOrderNumber(tx: Tx): Promise<string> {
 async function readTenantSettings(tx: Tx): Promise<TenantSettingsRow> {
   const tenantRes = await tx.execute<TenantSettingsRow>(
     sql`select timezone, business_day_cutoff, delivery_time_step_minutes, delivery_time_max_minutes,
-               pickup_time_step_minutes, pickup_time_max_minutes
+               pickup_time_step_minutes, pickup_time_max_minutes, pickup_time_minutes
           from tenants where id = ${TENANT}`,
   );
   const tenant = tenantRes.rows[0];
@@ -139,6 +141,8 @@ export type PricedOrderDraft = {
   readonly businessDate: string;
   readonly requestedAt: Date | null;
   readonly minutes: number | undefined;
+  // Die Zeit, die ein Angebot zusagt (`promisedMinutesOf`); die Bestellung schreibt sie nicht.
+  readonly promisedMinutes: number | null;
 };
 
 // Rechnung und Urteil eines geprueften Entwurfs, genau wie beim Anlegen: Raster → Tagesabschluss → Rechnung → Urteil.
@@ -197,7 +201,12 @@ export async function priceOrderDraft(
   // Eine abgelehnte Wahl lehnt das Urteil ab; angenommen heisst, die Waren rechnen mit genau diesen Gruppen.
   if (!combos.ok)
     throw new Error('priceOrderDraft: angenommenes Urteil trotz abgelehnter Kombi-Wahl');
-  return { ok: true, verdict, goods, combos, businessDate, requestedAt, minutes };
+  const promisedMinutes = promisedMinutesOf(
+    verdict.order_type,
+    tenant.pickup_time_minutes,
+    verdict.order_type === 'delivery' ? verdict.terms.delivery_time_minutes : null,
+  );
+  return { ok: true, verdict, goods, combos, businessDate, requestedAt, minutes, promisedMinutes };
 }
 
 export async function createOrder(

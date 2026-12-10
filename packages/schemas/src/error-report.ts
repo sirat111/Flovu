@@ -48,6 +48,9 @@ export const SERVER_ERROR_KINDS = [
   'server.voice_check_failed',
   // Ein Funktionsaufruf verpasste seine harte Frist und wurde an einen Menschen uebergeben; gedrosselt je Fenster.
   'server.voice_check_deadline',
+  // Das Ende eines Anrufs fand das Gespraech gesperrt und wurde mit 503 `busy` abgewiesen, damit Retell es wiederholt;
+  // gedrosselt je Fenster. Haeufig heisst: Ablegen und Ende behindern sich, Angebote bleiben womoeglich liegen.
+  'server.voice_call_busy',
   // Eine Anfrage an die Eingaenge der Telefon-KI kam von ausserhalb der Absender-Liste; gedrosselt je Fenster. Viele
   // davon heissen womoeglich, dass Retell seine Absender-Adressen geaendert hat.
   'server.voice_source_foreign',

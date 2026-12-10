@@ -6,11 +6,17 @@ import {
   voiceCallsOf,
 } from '@fluvo/db/testing';
 import { OrderCheckAnswerSchema, type OrderCheckAnswer } from '@fluvo/schemas';
-import { createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { registerVoiceAgentForTenant } from '../ops/register-voice-agent-write.js';
 import { revokeVoiceAgentForTenant } from '../ops/revoke-voice-agent-write.js';
 import { buildApp } from '../src/app.js';
-import { clockAt, type DemoUi, type Migrator } from './demo-fixtures.js';
+import {
+  clockAt,
+  postRetellSigned,
+  retellSignature,
+  type DemoUi,
+  type Migrator,
+} from './demo-fixtures.js';
 
 // Abschnitt „Anrufmanager KI: Retell-Eingang“ der Vorfuehrung, ohne Retell-Konto: Die Vorfuehrung erzeugt einen
 // zufaelligen Testschluessel, legt zwei erfundene Restaurants mit je einem Agenten an (ueber den Schreibweg von
@@ -31,25 +37,6 @@ const TRANSCRIPT_MARKER = 'DEMO-TRANSKRIPT-R4K9';
 const ITEM_NAME = 'Pizza Retell (erfunden)';
 const ITEM_PRICE = 1090;
 const CALL_SECONDS = 312;
-
-type App = ReturnType<typeof buildApp>;
-
-function signature(raw: string, key: string, timestampMs: number): string {
-  const digest = createHmac('sha256', key)
-    .update(Buffer.from(raw, 'utf8'))
-    .update(Buffer.from(String(timestampMs), 'utf8'))
-    .digest('hex');
-  return `v=${timestampMs},d=${digest}`;
-}
-
-function post(app: App, url: string, raw: string, signed: string) {
-  return app.inject({
-    method: 'POST',
-    url,
-    headers: { 'content-type': 'application/json', 'x-retell-signature': signed },
-    payload: raw,
-  });
-}
 
 // Ein Anruf, wie Retell ihn mitschickt: mit Nummern, Transkript und Metadaten, die nie durchkommen duerfen.
 function retellCall(callId: string, agentId: string, extra: Record<string, unknown> = {}) {
@@ -135,7 +122,7 @@ export async function demoVoiceRetell(migrator: Migrator, ui: DemoUi): Promise<v
     const asked = await ui.expectStatus(
       'Funktionsaufruf check_menu_item mit gültiger Unterschrift',
       200,
-      () => post(app, FUNCTIONS_URL, ask, signature(ask, key, ts)),
+      () => postRetellSigned(app, FUNCTIONS_URL, ask, retellSignature(ask, key, ts)),
     );
     const answer = OrderCheckAnswerSchema.parse(asked.json());
     const found = menuItemResult(answer);
@@ -147,12 +134,12 @@ export async function demoVoiceRetell(migrator: Migrator, ui: DemoUi): Promise<v
     );
 
     await ui.expectStatus('Derselbe Aufruf, unterschrieben mit einem fremden Schlüssel', 401, () =>
-      post(app, FUNCTIONS_URL, ask, signature(ask, foreignKey, ts)),
+      postRetellSigned(app, FUNCTIONS_URL, ask, retellSignature(ask, foreignKey, ts)),
     );
     await ui.expectStatus(
       'Derselbe Aufruf mit einer Unterschrift von vor 5 Minuten und 1 ms',
       401,
-      () => post(app, FUNCTIONS_URL, ask, signature(ask, key, ts - SKEW_MS - 1)),
+      () => postRetellSigned(app, FUNCTIONS_URL, ask, retellSignature(ask, key, ts - SKEW_MS - 1)),
     );
 
     const askB = JSON.stringify({
@@ -161,7 +148,7 @@ export async function demoVoiceRetell(migrator: Migrator, ui: DemoUi): Promise<v
       call: retellCall(demoId('call_demo'), agentB),
     });
     const askedB = await ui.expectStatus('Agent von B fragt nach dem Gericht von A', 200, () =>
-      post(app, FUNCTIONS_URL, askB, signature(askB, key, ts)),
+      postRetellSigned(app, FUNCTIONS_URL, askB, retellSignature(askB, key, ts)),
     );
     const answerB = OrderCheckAnswerSchema.parse(askedB.json());
     ui.check(
@@ -189,7 +176,9 @@ export async function demoVoiceRetell(migrator: Migrator, ui: DemoUi): Promise<v
       ['call_ended (Wiederholung)', ended],
     ];
     for (const [label, raw] of deliveries) {
-      await ui.expectStatus(label, 204, () => post(app, EVENTS_URL, raw, signature(raw, key, ts)));
+      await ui.expectStatus(label, 204, () =>
+        postRetellSigned(app, EVENTS_URL, raw, retellSignature(raw, key, ts)),
+      );
     }
     const rows = (await voiceCallsOf(migrator, shopA.id)).filter(
       (row) => row.provider_call_id === callId,
@@ -214,7 +203,7 @@ export async function demoVoiceRetell(migrator: Migrator, ui: DemoUi): Promise<v
       call: retellCall(demoId('call_demo'), agentA),
     });
     const handedOver = await ui.expectStatus('Funktionsaufruf des widerrufenen Agenten', 200, () =>
-      post(app, FUNCTIONS_URL, afterAsk, signature(afterAsk, key, ts)),
+      postRetellSigned(app, FUNCTIONS_URL, afterAsk, retellSignature(afterAsk, key, ts)),
     );
     const handOver = OrderCheckAnswerSchema.parse(handedOver.json());
     ui.check(
@@ -226,7 +215,7 @@ export async function demoVoiceRetell(migrator: Migrator, ui: DemoUi): Promise<v
       call: retellCall(demoId('call_demo'), agentA),
     });
     await ui.expectStatus('Anruf-Ereignis des widerrufenen Agenten', 404, () =>
-      post(app, EVENTS_URL, afterEvent, signature(afterEvent, key, ts)),
+      postRetellSigned(app, EVENTS_URL, afterEvent, retellSignature(afterEvent, key, ts)),
     );
     const again = await revokeVoiceAgentForTenant(shopA.id, agentA, new Date(ts + 60_000));
     ui.check(

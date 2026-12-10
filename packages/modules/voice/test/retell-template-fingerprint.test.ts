@@ -1,0 +1,28 @@
+import { RETELL_TEMPLATE_VERSION } from '@fluvo/module-voice';
+import { createHash } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import { generated } from './helpers/retell-setup.js';
+
+// Der Abgleich mit Retell vergleicht nur den Fingerabdruck der Spezifikation, und darin steht von der Vorlage allein ihre
+// Version (ADR 0068). Aendert sich die erzeugte Einrichtung ohne neue Version, bliebe der Agent bei Retell auf dem alten
+// Stand, ohne dass es jemand merkt. Darum ist die Einrichtung je Version hier festgehalten.
+
+const FROZEN: Readonly<Record<number, { readonly sha256: string; readonly bytes: number }>> = {
+  1: { sha256: '75b6300119b27bbdfb2cd504dbc6f19152086c6701392312578a475e10f61e39', bytes: 18824 },
+};
+
+describe('the Retell template is frozen per version', () => {
+  it('the setup built from the reference spec matches the fingerprint of its version', () => {
+    const json = JSON.stringify(generated());
+    const actual = {
+      sha256: createHash('sha256').update(json, 'utf8').digest('hex'),
+      bytes: Buffer.byteLength(json, 'utf8'),
+    };
+    expect(
+      actual,
+      `The Retell template changed under TEMPLATE_VERSION ${String(RETELL_TEMPLATE_VERSION)}. ` +
+        'Whoever changes the template raises TEMPLATE_VERSION; the sync then updates the agent at Retell. ' +
+        'Then record the new fingerprint here under the new version.',
+    ).toEqual(FROZEN[RETELL_TEMPLATE_VERSION]);
+  });
+});
