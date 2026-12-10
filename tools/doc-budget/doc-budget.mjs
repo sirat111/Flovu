@@ -4,6 +4,8 @@ export const BUDGETS = {
   'docs/roadmap.md': 600,
   'docs/code-uebersicht.md': 2700,
   'docs/open-questions.md': 10000,
+  'docs/architektur/ist.md': 1200,
+  'docs/architektur/ziel.md': 1200,
   'CLAUDE.md': 900,
   '.claude/agents/jarvis.md': 3100,
 };
