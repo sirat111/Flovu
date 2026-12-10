@@ -37,7 +37,7 @@ Folge für den Entwurf: Tabellen der Klasse (b) enthalten keine Personendaten, n
 
 ## Betroffenenrechte
 
-Modul `privacy`, im Admin-Bereich des Restaurants: Auskunft, Export (maschinenlesbar) und Löschung **per Rufnummer**. Jede neue Tabelle mit Personenbezug muss dort aufgenommen werden — sonst ist die Auskunft unvollständig. Dafür gibt es einen Test, der alle Tabellen mit Personendaten-Spalten gegen die Liste in `privacy` prüft.
+Modul `privacy`, im Admin-Bereich des Restaurants: Auskunft, Export (maschinenlesbar) und Löschung **per Rufnummer**. Jede neue Tabelle mit Personenbezug muss dort aufgenommen werden — sonst ist die Auskunft unvollständig. Dafür gibt es einen Test, der alle Tabellen mit Personendaten-Spalten gegen die Liste in `privacy` prüft. **Bewusste Ausnahme:** kurzlebige Kopien mit eigenem Aufräumen nach ADR 0070 Weg a (heute `order_quotes`, höchstens 10 Minuten) gehören nicht in den Löschweg, müssen aber in ADR 0066 Abschnitt 8 und im Datenwörterbuch benannt sein.
 
 - **Rufnummer als Schlüssel ist ein bereinigter Ziffern-Suchschlüssel `phone_key`** (`customers.phone_key`, `order_customer_details.contact_phone_key`; nur Ziffern, Inlandsform je Restaurant, `phoneKeyOf`) — sonst matchen „030…"/„+49 30…" nicht und die Betroffenenrechte greifen nicht (Q70/ADR 0066). Echtes E.164 bleibt zurückgestellt.
 - Die Abdeckung reicht **nicht** nur über `customers`: `order_customer_details` kann **ohne** `customers`-Zeile existieren (Kunde sagte „Nein") — Auskunft/Löschung greifen direkt über `contact_phone_key`. `known_delivery_places` hat **keinen** Rufnummern-Bezug (Namens-/Freitextsuche nötig, noch nicht gebaut → Q95). Beide gehören ausdrücklich in die Vollständigkeitsprüfung.

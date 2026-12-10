@@ -220,7 +220,8 @@ const ZoneUnavailableShape = {
   next_step: z.literal('hand_to_human'),
 } as const;
 
-const QuoteCheckLineSchema = z
+// Paketintern exportiert: ein abgelegtes Angebot nennt seine Positionen in derselben Form (ADR 0070).
+export const QuoteCheckLineSchema = z
   .object({
     item_index: ItemIndexSchema,
     item_name: Name,

@@ -25,7 +25,7 @@ Die Seite „Bestellung von Hand“ muss **vor dem Anlegen** zeigen, ob die Adre
 5. **Reihenfolge in `createOrder`:** Schemaprüfung → Idempotenz-Replay → Namenspflicht → `quoteOrder` → Urteil (Lieferablehnung → Positionsablehnung → Mindestwert → Obergrenzen nach Gebühr) → schreiben.
 6. **Vorschau ist schmaler.** Sie prüft weder Namenspflicht (Q62 offen) noch Idempotenz. Ihre Eingabe ist eine Teilmenge der `createOrder`-Eingabe; von der Adresse genügen PLZ und Ortsteil. Die Zone wird immer über PLZ/Ortsteil bestimmt, nie über eine Ort-Kennung (ADR 0029).
 7. **Geschlossen und Lieferzeit.** „Geschlossen“ bleibt eine Ablehnung ohne Zonenangaben (Sirat 2026-10-26). Eine Lieferzeit darf `null` sein; das ist keine Ablehnung.
-8. **Die Vorschau ist nur ein Hinweis.** `createOrder` rechnet beim Anlegen immer neu. Dieser ADR führt kein eingefrorenes Angebot und kein Quote-Token ein; eine Vorschau löst nie etwas aus, das Geld kostet.
+8. **Die Vorschau ist nur ein Hinweis.** `createOrder` rechnet beim Anlegen immer neu. Dieser ADR führt kein eingefrorenes Angebot und kein Quote-Token ein; eine Vorschau löst nie etwas aus, das Geld kostet. **Abgelöst durch [ADR 0070](0070-angebot-mit-nummer.md)**, siehe Nachtrag 2026-12-08.
 
 ### Nachtrag 2026-10-27 (AP-070 F1, Namens-Teil von Q62 entschieden)
 
@@ -135,6 +135,14 @@ Die Rechnung nennt je Zeile `piece_total_cents` (Preis eines Stücks mit Extras,
 - **Regel 5 bleibt:** Zone, Gebühr und Summe kommen weiter nur aus PLZ und Ortsteil. Regel 8 bleibt: Die Adresse steht nur in `order_customer_details`, auch der Name des Merkmals und das Ereignis tragen keinen Wert.
 - **Neu bewerten,** falls die Zone je von der Straße abhängen soll (ADR 0029). Dann trägt diese Entscheidung nicht mehr.
 
+### Nachtrag 2026-12-08 (AP-210, Punkt 8 abgelöst)
+
+Inhalte entschieden von Sirat am 2026-12-08; [ADR 0070](0070-angebot-mit-nummer.md) ist angenommen (Löschweg Weg a, Sirat 2026-12-08).
+
+- **Punkt 8 gilt nicht mehr.** Es gibt jetzt ein Angebot mit Nummer im Kern (`order_quotes`). Es entsteht aus derselben Rechnung und demselben Urteil wie hier beschrieben, löst selbst nichts aus und wird nur über `createOrder` zur Bestellung.
+- **`createOrder` rechnet weiter immer neu.** Neu ist das optionale Feld `expected_total_cents`: Weicht die neue Summe ab, gibt es `total_changed`, und nichts wird geschrieben. Die Reihenfolge aus Punkt 5 lautet damit: … → Urteil → Summenprüfung → schreiben.
+- Einzelheiten, `wa_quotes` und die Fristen stehen in ADR 0070.
+
 ## Bezug zu ADR 0024 (WhatsApp)
 
 - Der dort vorgeschlagene Kandidat **„schreibfreier Angebotsweg `quoteOrder`“** (ADR 0024 §6, Wiederverwendung von `resolveOrderLines`/`freezeOrderLines`/Lieferbedingungen, kein zweiter Preiscode) ist **mit diesem ADR umgesetzt**. Seine dortige vorläufige Nummer ist keine eingetragene Q-Nummer (siehe Nummern-Hinweis in `open-questions.md`).
@@ -179,6 +187,6 @@ Die Rechnung nennt je Zeile `piece_total_cents` (Preis eines Stücks mit Extras,
 
 ## Wann neu bewerten
 
-- Wenn ein Kanal (etwa WhatsApp, S-W5 `wa_quotes`) ein verbindliches, eingefrorenes Angebot braucht — dann eigener ADR zu Angebot und Token.
+- Wenn ein Kanal (etwa WhatsApp, S-W5 `wa_quotes`) ein verbindliches, eingefrorenes Angebot braucht — dann eigener ADR zu Angebot und Token. — **Eingetreten 2026-12-08** mit der Telefon-KI: [ADR 0070](0070-angebot-mit-nummer.md).
 - Wenn Q62 (Namenspflicht) entschieden ist: prüfen, ob die Vorschau sie anzeigen soll. — **Erledigt 2026-10-27:** Namens-Teil entschieden (Hinweis, keine Sperre); die Vorschau meldet `contact_name_expected`, siehe Nachtrag unter „Entscheidung“.
 - Bei ersten Last-Messwerten: Drossel-Werte der Vorschau und gebündelte Abfragen der Positionen prüfen.

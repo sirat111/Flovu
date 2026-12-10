@@ -2,6 +2,7 @@ import fastifyStatic from '@fastify/static';
 import {
   ORDER_LIST_LIMIT,
   runDispatchPass,
+  runOrderQuoteCleanup,
   runRetentionPass,
   runTimerPass,
   type EventRegistry,
@@ -24,6 +25,7 @@ import {
 import { createServer as createHttpsServer } from 'node:https';
 import { defaultDeps, type ApiDeps } from './deps.js';
 import { createDispatchLoop, type Ticker } from './dispatch-loop.js';
+import { createQuoteCleanupLoop } from './quote-cleanup-loop.js';
 import { createRetentionLoop } from './retention-loop.js';
 import { createPrintWatchLoop } from './print-watch-loop.js';
 import { createTimerLoop, type TimerOptions } from './timer-loop.js';
@@ -126,6 +128,16 @@ export interface RetentionOptions {
   readonly listTenants?: () => Promise<readonly string[]>;
 }
 
+// Aufraeum-Takt der Angebote (ADR 0070, Abschnitt „Loeschweg“). `listTenants` ersetzen Tests; ohne Angabe gilt der
+// Rundblick ueber alle Restaurants.
+export interface QuoteCleanupOptions {
+  readonly initialDelayMs: number;
+  readonly intervalMs: number;
+  readonly ticker?: Ticker;
+  readonly closeTimeoutMs?: number;
+  readonly listTenants?: () => Promise<readonly string[]>;
+}
+
 // Waechter-Takt des Drucks. `listTenants` ersetzen Tests; ohne Angabe gilt der Rundblick ueber alle Restaurants.
 export interface PrintWatchOptions {
   readonly initialDelayMs: number;
@@ -208,6 +220,8 @@ export interface BuildAppOptions {
   readonly dispatch?: DispatchOptions;
   // Ohne Angabe laeuft keine Loeschfrist-Durchsicht, aus demselben Grund.
   readonly retention?: RetentionOptions;
+  // Ohne Angabe laeuft kein Aufraeum-Takt der Angebote, aus demselben Grund.
+  readonly quoteCleanup?: QuoteCleanupOptions;
   // Ohne Angabe laeuft kein Waechter-Takt des Drucks, aus demselben Grund.
   readonly printWatch?: PrintWatchOptions;
   // Takte der Module (ADR 0056 Punkt 5). Ohne Angabe laeuft keiner, aus demselben Grund.
@@ -883,7 +897,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
 }
 
 // Die Hintergrund-Schleifen im Serverprozess, je nur mit ihrer Option: Verteiler, Loeschfrist-Durchsicht,
-// Waechter-Takt des Drucks und die Takte der Module. Verteiler und Takte teilen sich das Modulverzeichnis der App.
+// Aufraeum-Takt der Angebote, Waechter-Takt des Drucks und die Takte der Module. Verteiler und Takte teilen sich das
+// Modulverzeichnis der App.
 function registerBackgroundLoops(
   app: FastifyInstance,
   deps: ApiDeps,
@@ -901,6 +916,9 @@ function registerBackgroundLoops(
   }
   if (options.retention !== undefined) {
     registerRetentionLoop(app, deps, options.retention, errorReport);
+  }
+  if (options.quoteCleanup !== undefined) {
+    registerQuoteCleanupLoop(app, deps, options.quoteCleanup, errorReport);
   }
   if (options.printWatch !== undefined) {
     registerPrintWatchLoop(app, deps, options.printWatch, errorReport);
@@ -1068,6 +1086,37 @@ function registerRetentionLoop(
           : {}),
       });
     },
+  });
+  app.addHook('onReady', async () => {
+    loop.start();
+  });
+  app.addHook('onClose', async () => {
+    await loop.stop();
+  });
+}
+
+// Startet mit `ready` und endet mit `close` wie die Loeschfrist-Durchsicht; die Uhr ist die der App.
+function registerQuoteCleanupLoop(
+  app: FastifyInstance,
+  deps: ApiDeps,
+  quoteCleanup: QuoteCleanupOptions,
+  errorReport: ErrorReportPoint,
+): void {
+  const listTenants = quoteCleanup.listTenants;
+  const loop = createQuoteCleanupLoop({
+    initialDelayMs: quoteCleanup.initialDelayMs,
+    intervalMs: quoteCleanup.intervalMs,
+    log: app.log,
+    report: errorReport,
+    runPass: () =>
+      runOrderQuoteCleanup({
+        now: () => deps.now(),
+        ...(listTenants === undefined ? {} : { listTenants }),
+      }),
+    ...(quoteCleanup.ticker === undefined ? {} : { ticker: quoteCleanup.ticker }),
+    ...(quoteCleanup.closeTimeoutMs === undefined
+      ? {}
+      : { closeTimeoutMs: quoteCleanup.closeTimeoutMs }),
   });
   app.addHook('onReady', async () => {
     loop.start();

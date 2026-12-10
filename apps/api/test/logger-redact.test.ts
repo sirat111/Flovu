@@ -126,3 +126,81 @@ describe('apps/api logger redacts personal and auth fields by name', () => {
     }
   });
 });
+
+// Der Entwurf eines Angebots (ADR 0070) traegt Name, Rufnummer, Adresse und Hinweis des Gastes. Landet er aus Versehen
+// im Log, wird er wie die Personenfelder nach seinem Namen als Ganzes geschwaerzt, oben und eine Ebene tiefer, auch in
+// den Bindungen eines Kind-Loggers; die Kennungen daneben bleiben.
+describe('apps/api logger redacts a quote draft by name', () => {
+  const draft = {
+    order_type: 'delivery',
+    contact_name: 'Quintus Entwurf (erfunden)',
+    contact_phone: '+49 30 23125 391',
+    delivery_address: {
+      street: 'Entwurfgasse (erfunden)',
+      house_number: '9q',
+      postal_code: '99901',
+    },
+    items: [
+      {
+        item_id: 'item-ref-plain',
+        variant_id: 'variant-ref-plain',
+        quantity: 1,
+        note: 'Ohne Zwiebeln (erfunden)',
+      },
+    ],
+  };
+  // Werte, die kein Feldname einzeln schwaerzt: `items` und `order_type` stehen nur im Entwurf.
+  const DRAFT_ONLY = ['variant-ref-plain', 'item-ref-plain', '"delivery"'];
+  const DRAFT_SECRETS = ['Quintus Entwurf', '23125 391', 'Entwurfgasse', '9q', 'Ohne Zwiebeln'];
+
+  it.each([
+    ['at the top level', { quote_id: 'quote-ref-plain', draft }],
+    ['one level deep', { quote_id: 'quote-ref-plain', quote: { draft } }],
+  ] as const)('redacts the whole draft %s', async (_label, payload) => {
+    const log = await loggedLines((logger) => logger.warn(payload, 'careless quote log'));
+
+    expect(log).toContain('quote-ref-plain');
+    expect(log).toContain('careless quote log');
+    for (const value of [...DRAFT_ONLY, ...DRAFT_SECRETS]) expect(log).not.toContain(value);
+  });
+
+  it('redacts a draft bound to a child logger', async () => {
+    const log = await loggedLines((logger) =>
+      logger.child({ quote: { quote_id: 'quote-ref-plain', draft } }).warn('child quote log'),
+    );
+
+    expect(log).toContain('quote-ref-plain');
+    expect(log).toContain('child quote log');
+    for (const value of [...DRAFT_ONLY, ...DRAFT_SECRETS]) expect(log).not.toContain(value);
+  });
+});
+
+// Ein geloggter Fehler behaelt die Form seines Serializers: Typ, Code, Platzhalter statt Meldung, Programmstellen.
+describe('apps/api logger keeps the shape of a logged error', () => {
+  const PHONE = '+49 30 23125 471';
+
+  function lineOf(log: string): Record<string, unknown> {
+    const parsed: unknown = JSON.parse(log);
+    if (typeof parsed !== 'object' || parsed === null) throw new Error('Logzeile ist kein Objekt');
+    return Object.fromEntries(Object.entries(parsed));
+  }
+
+  it('keeps the shape of a logged error: type, code, placeholder message, program frames', async () => {
+    const err = Object.assign(new TypeError(`duplicate near ${PHONE}`), { code: '23505' });
+    const log = await loggedLines((logger) =>
+      logger.error({ event: 'failed_call', err }, 'error log'),
+    );
+
+    const line = lineOf(log);
+    expect(line).toMatchObject({
+      event: 'failed_call',
+      err: {
+        type: 'TypeError',
+        code: '23505',
+        message: '[redacted]',
+        stack: expect.stringMatching(/^at /),
+      },
+    });
+    expect(log).not.toContain('23125 471');
+  });
+});
