@@ -1,14 +1,14 @@
 # AP-215 · Betreiber-Bereich S3c: Kundenliste und Kopf der Kundenseite
 
-- **Status:** vorgeschlagen
+- **Status:** in Arbeit
 - **Angelegt:** 2026-12-10 · **Zuletzt geändert:** 2026-12-10
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 7
-- **Entsteht Code?** ja — von Sirat angesagt am 2026-12-10 für Schritt 1 (Schema und Server); Schritt 2 und 3 stehen aus
-- **Phase:** Prüfen
+- **Entsteht Code?** ja — von Sirat angesagt am 2026-12-10 für Schritt 1 (Schema und Server) und Schritt 2 (Oberfläche)
+- **Phase:** Testen zuerst
 - **Rang:** 5.59 — Notwendigkeit: Vertrag (S3d) und Rechnungsdaten-Block (S4b) hängen sich an die Kundenseite
 - **Epic:** AP-205
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-10 · **Fertig am:** —
 
 ## Ziel
 

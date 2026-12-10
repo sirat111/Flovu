@@ -92,6 +92,23 @@ body {
   margin: 0;
   font-size: var(--text-xl);
 }
+/* Mit sichtbaren Bereichen: Seitenleiste links, Seite rechts (Baustein SideNav, Beispiel betreiber-kunden) */
+.op-body {
+  padding: 0 var(--space-5) var(--space-5);
+}
+.op-content {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.op-content h1 {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+}
+.op-content .empty {
+  margin: 0;
+}
 .empty__ic {
   width: var(--space-6);
   height: var(--space-6);
@@ -107,6 +124,9 @@ body {
   }
   .top {
     padding: var(--space-3);
+  }
+  .op-body {
+    padding: 0 var(--space-3) var(--space-3);
   }
   .op-main .empty {
     margin: 0 var(--space-3) var(--space-3);

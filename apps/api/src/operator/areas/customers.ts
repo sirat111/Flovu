@@ -4,9 +4,9 @@ import type {
   OperatorCustomerResponse,
   OperatorCustomersResponse,
 } from '@fluvo/schemas';
-import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { sendNotFound } from '../host-split.js';
+import type { OperatorAreaPlugin } from './types.js';
 
 // Bereich Kunden des Betreiber-Teils (ADR 0069, Nachtrag 2026-12-10): die Kundenliste und ein einzelner Kunde. Beide
 // Wege lesen nur das Verzeichnis der Restaurants, als `fluvo_operator` über alle Restaurants; eine Restaurant-Tabelle
@@ -57,7 +57,7 @@ async function readCustomers(): Promise<OperatorCustomer[]> {
   return customersOf(await withOperator((tx) => listTenantDirectory(tx)));
 }
 
-export const customersArea: FastifyPluginAsync = async (area) => {
+export const customersArea: OperatorAreaPlugin = async (area) => {
   area.get('/customers', async (_request, reply) => {
     const body: OperatorCustomersResponse = { customers: await readCustomers() };
     return reply.code(200).send(body);
