@@ -4,8 +4,8 @@
 - **Angelegt:** 2026-12-10 · **Zuletzt geändert:** 2026-12-10
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 7
-- **Entsteht Code?** ja — Ansage steht aus
-- **Phase:** Planen
+- **Entsteht Code?** ja — von Sirat angesagt am 2026-12-10 für Schritt 1 (Schema und Server); Schritt 2 und 3 stehen aus
+- **Phase:** Prüfen
 - **Rang:** 5.59 — Notwendigkeit: Vertrag (S3d) und Rechnungsdaten-Block (S4b) hängen sich an die Kundenseite
 - **Epic:** AP-205
 - **In Arbeit seit:** — · **Fertig am:** —
@@ -54,10 +54,10 @@ Vor der Vorführung prüfen, ob die Testdaten Zeilen im Verzeichnis anlegen.
 
 ## Arbeitszyklus
 
-- [ ] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am …
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
+- [x] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am 2026-12-10 (nur Schritt 1)
+- [x] 2 · Testen zuerst — Tests geschrieben, waren rot: Schritt 1, 11 von 25 Datenbank-Tests rot (Wege fehlten), Schema-Test rot (Datei fehlte)
+- [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen (Schritt 1)
+- [x] 4 · Prüfen — `/review` durch `code-reviewer`, `tenant-isolation-guard`, `security-reviewer`, `compliance-guard` (ohne Vorwissen), Blocker: keine (Schritt 1)
 - [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
@@ -75,4 +75,10 @@ Angefragt 2026-12-10. Ohne Antwort wird nach der Empfehlung gebaut.
 
 ## Ergebnis
 
-Offen.
+**Schritt 1 (Schema und Server) gebaut und geprüft, nicht eingecheckt.** `GET /api/operator/customers` und `GET /api/operator/customers/:tenantId` lesen nur das Verzeichnis; Antwortformen in `@fluvo/schemas/operator-customers`. Gebaut nach den Empfehlungen: sortiert nach Name, geleerte Namen danach, unvollständige am Ende; Anlagedatum als UTC-Zeitpunkt.
+
+- Geprüft: gezielte Tests (Schema, Wege gegen PostgreSQL als `fluvo_operator`), Typen, Lint der Dateien, Modulgrenzen, Format, Prozess-Spuren.
+- `pnpm check:throwaway` als Ganzes: grün (2026-12-10).
+- Offene Reste: der einzelne Kunde liest das ganze Verzeichnis (eigene Abfrage, sobald die Liste wächst); kein Test für den Fehlerfall der Datenbank auf diesen Wegen (Schutz kommt aus dem allgemeinen Logger); ob die Sortierung auch bei anderer Sortierfolge der Datenbank belegt ist, zeigt der Test nicht; Q98 um das lesende Einsehen der Kundenliste ergänzen.
+
+Schritt 2 und 3: offen.

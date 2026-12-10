@@ -16,6 +16,7 @@ import {
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { ErrorReportPoint } from '../error-report/point.js';
 import { createIpThrottle, createWindowGate, ipThrottleKey } from '../throttle.js';
+import { customersArea } from './areas/customers.js';
 import { isLocalOperatorName, isOperatorHost, sendNotFound } from './host-split.js';
 import {
   OPERATOR_COOKIE_NAME,
@@ -70,7 +71,7 @@ export type OperatorArea = FastifyPluginAsync;
 
 // Hier haengt sich jeder Bereich ein. Seine Wege liegen im geschuetzten Teil unten und bekommen damit Rechnername,
 // Herkunft und Sitzung in dieser Reihenfolge geprueft, ohne eigenes Zutun.
-const OPERATOR_AREAS: readonly OperatorArea[] = [];
+const OPERATOR_AREAS: readonly OperatorArea[] = [customersArea];
 
 export interface OriginSetting {
   readonly host: string;
