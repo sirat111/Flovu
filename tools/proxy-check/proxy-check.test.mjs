@@ -8,6 +8,7 @@ import {
   forwardingFindings,
   logFindings,
   nodeImageFromDockerfile,
+  operatorPathFindings,
   plaintextFindings,
   staticConfigFindings,
   throttleFindings,
@@ -32,7 +33,7 @@ describe('Einstellungen des Türstehers im Repo', () => {
     ]);
   });
 
-  it('dynamische Einstellungen: zwei Bremsen mit /64, HSTS ohne Unter-Adressen und Vorladeliste', () => {
+  it('dynamische Einstellungen: drei Bremsen mit /64, HSTS ohne Unter-Adressen und Vorladeliste', () => {
     expect(dynamicConfigFindings(read('deploy', 'proxy', 'dynamic', 'fluvo.yml'))).toEqual([]);
   });
 
@@ -87,33 +88,40 @@ describe('dynamicConfigFindings', () => {
     router('plaintext-pages', 'PathPrefix(`/`)', 'to-https', 'noop@internal');
 
   it('meldet eine Bremse ohne /64', () => {
-    expect(dynamicConfigFindings(`${plaintext}${limit(64)}${limit(128)}${hsts}`)).toEqual([
+    expect(dynamicConfigFindings(`${plaintext}${limit(64)}${limit(64)}${limit(128)}${hsts}`)).toEqual([
       'nicht jede Bremse kürzt IPv6 auf /64',
     ]);
   });
 
+  // Drei Töpfe je Absender: Drucker, übriger Verkehr der Restaurants und der Betreiber-Bereich (ADR 0071 Punkt 1).
+  it('meldet eine fehlende Bremse', () => {
+    expect(dynamicConfigFindings(`${plaintext}${limit(64)}${limit(64)}${hsts}`)).toEqual([
+      'erwartet drei Bremsen, gefunden 2',
+    ]);
+  });
+
   it('meldet eine Bremse, die die Absender-Angabe liest', () => {
-    expect(dynamicConfigFindings(`${plaintext}${limit(64)}${limit(64)}            depth: 1\n${hsts}`)).toEqual([
+    expect(dynamicConfigFindings(`${plaintext}${limit(64)}${limit(64)}${limit(64)}            depth: 1\n${hsts}`)).toEqual([
       'Bremse liest die Absender-Angabe statt der Socket-Adresse',
     ]);
   });
 
   it('meldet eine Bremse mit ausgenommenen Adressen', () => {
     expect(
-      dynamicConfigFindings(`${plaintext}${limit(64)}${limit(64)}            excludedIPs: [x]\n${hsts}`),
+      dynamicConfigFindings(`${plaintext}${limit(64)}${limit(64)}${limit(64)}            excludedIPs: [x]\n${hsts}`),
     ).toEqual(['Bremse liest die Absender-Angabe statt der Socket-Adresse']);
   });
 
   it('meldet eine Bremse, deren Schlüssel der Client bestimmt', () => {
     expect(
       dynamicConfigFindings(
-        `${plaintext}${limit(64)}${limit(64)}          requestHeaderName: X-Forwarded-For\n${hsts}`,
+        `${plaintext}${limit(64)}${limit(64)}${limit(64)}          requestHeaderName: X-Forwarded-For\n${hsts}`,
       ),
     ).toEqual(['Bremse liest die Absender-Angabe statt der Socket-Adresse']);
   });
 
   it('meldet Kurzschreibweise und Schlüssel in Anführungszeichen, lässt `tls: {}` zu', () => {
-    const base = `${plaintext}${limit(64)}${limit(64)}${hsts}      tls: {}\n`;
+    const base = `${plaintext}${limit(64)}${limit(64)}${limit(64)}${hsts}      tls: {}\n`;
     expect(dynamicConfigFindings(base)).toEqual([]);
     expect(dynamicConfigFindings(`${base}          ipStrategy: { depth: 1 }\n`)).toEqual([
       'Kurzschreibweise oder Schlüssel in Anführungszeichen',
@@ -129,14 +137,14 @@ describe('dynamicConfigFindings', () => {
     ['Liste in der nächsten Zeile', '    other:\n      entryPoints:\n        [web]\n      service: fluvo\n'],
     ['zwei Eingänge', '    other:\n      entryPoints: [web, websecure]\n      service: fluvo\n'],
   ])('weist entryPoints in anderer Schreibweise ab: %s', (_label, extra) => {
-    expect(dynamicConfigFindings(`${plaintext}${extra}${limit(64)}${limit(64)}${hsts}`)).toContain(
+    expect(dynamicConfigFindings(`${plaintext}${extra}${limit(64)}${limit(64)}${limit(64)}${hsts}`)).toContain(
       'entryPoints nur als [web] oder [websecure]',
     );
   });
 
   it('ein Router mit Punkt im Namen versteckt sich nicht im Block des vorigen', () => {
     const sneaky = '    sneaky.v2:\n      entryPoints: [web]\n      rule: x\n      service: fluvo\n';
-    expect(dynamicConfigFindings(`${plaintext}${sneaky}${limit(64)}${limit(64)}${hsts}`)).toContain(
+    expect(dynamicConfigFindings(`${plaintext}${sneaky}${limit(64)}${limit(64)}${limit(64)}${hsts}`)).toContain(
       'ein Klartext-Weg kann fluvo erreichen',
     );
   });
@@ -147,25 +155,25 @@ describe('dynamicConfigFindings', () => {
     const blockList =
       '    other:\n      entryPoints:\n        - websecure\n        - web\n      service: fluvo\n';
     for (const extra of [twoEntries, blockList]) {
-      expect(dynamicConfigFindings(`${plaintext}${extra}${limit(64)}${limit(64)}${hsts}`)).toContain(
+      expect(dynamicConfigFindings(`${plaintext}${extra}${limit(64)}${limit(64)}${limit(64)}${hsts}`)).toContain(
         'entryPoints nur als [web] oder [websecure]',
       );
     }
     expect(
-      dynamicConfigFindings(`${plaintext}${twoEntries}${limit(64)}${limit(64)}${hsts}`),
+      dynamicConfigFindings(`${plaintext}${twoEntries}${limit(64)}${limit(64)}${limit(64)}${hsts}`),
     ).toContain('ein Klartext-Weg kann fluvo erreichen');
   });
 
   it('meldet einen Klartext-Weg zu fluvo und /api ohne Ablehnung', () => {
     const leaky = router('plaintext-api', 'PathPrefix(`/api/`)', 'to-https', 'fluvo');
-    expect(dynamicConfigFindings(`${leaky}${limit(64)}${limit(64)}${hsts}`)).toEqual([
+    expect(dynamicConfigFindings(`${leaky}${limit(64)}${limit(64)}${limit(64)}${hsts}`)).toEqual([
       'ein Klartext-Weg kann fluvo erreichen',
       '/api ohne HTTPS wird nicht abgelehnt',
     ]);
   });
 
   it('meldet HSTS mit Unter-Adressen oder Vorladeliste', () => {
-    expect(dynamicConfigFindings(`${plaintext}${limit(64)}${limit(64)}`)).toEqual([
+    expect(dynamicConfigFindings(`${plaintext}${limit(64)}${limit(64)}${limit(64)}`)).toEqual([
       'HSTS mit Unter-Adressen',
       'HSTS mit Vorladeliste',
     ]);
@@ -245,6 +253,106 @@ describe('forwardingFindings', () => {
       'IPv4: HSTS fehlt oder falsch',
       'IPv4: Sicherheits-Header des Programms fehlt',
     ]);
+  });
+});
+
+// Betreiber-Bereich (ADR 0071 Punkt 1): Unter seinem eigenen Namen erreicht /api/operator das Programm, unter
+// jedem anderen Namen endet es am Türsteher.
+describe('operatorPathFindings', () => {
+  const HOST = 'betrieb.fluvo-check.test';
+  const reached = (host) => ({
+    status: 200,
+    headers: {},
+    body: JSON.stringify({ host, path: '/api/operator/session' }),
+  });
+  const blocked = { status: 403, headers: {}, body: 'Forbidden' };
+
+  it('bestanden: unter dem Betreiber-Namen beim Programm, sonst 403 am Türsteher', () => {
+    expect(
+      operatorPathFindings({ operator: reached(HOST), elsewhere: blocked }, { operatorHost: HOST }),
+    ).toEqual([]);
+  });
+
+  it('meldet /api/operator, das unter dem Namen der Restaurants das Programm erreicht', () => {
+    expect(
+      operatorPathFindings(
+        { operator: reached(HOST), elsewhere: reached('app.fluvo-check.test') },
+        { operatorHost: HOST },
+      ),
+    ).toEqual([
+      '/api/operator unter fremdem Namen: Status 200',
+      '/api/operator unter fremdem Namen erreicht das Programm',
+    ]);
+  });
+
+  // Gegenproben: andere Schreibweisen von /api/operator enden ebenso am Türsteher (abgelehnt, nie beim Programm);
+  // echte Restaurant-Wege, die ähnlich anfangen, kommen weiter durch.
+  const restaurant = (path) => ({
+    status: 200,
+    headers: {},
+    body: JSON.stringify({ host: 'app.fluvo-check.test', path }),
+  });
+  const rejectedAsMalformed = { status: 400, headers: {}, body: 'Bad Request' };
+
+  it('bestanden: jede Schreibweise abgelehnt, Restaurant-Wege beim Programm', () => {
+    expect(
+      operatorPathFindings(
+        {
+          operator: reached(HOST),
+          elsewhere: blocked,
+          variants: { '/API/operator/session': blocked, '/api/operator%2Fsession': rejectedAsMalformed },
+          restaurant: { '/api/orders': restaurant('/api/orders') },
+        },
+        { operatorHost: HOST },
+      ),
+    ).toEqual([]);
+  });
+
+  it('meldet eine Schreibweise, die das Programm erreicht, mit ihrem Pfad', () => {
+    expect(
+      operatorPathFindings(
+        {
+          operator: reached(HOST),
+          elsewhere: blocked,
+          variants: {
+            '/API/operator/session': blocked,
+            '/api//operator/session': reached('app.fluvo-check.test'),
+            '/api/operator;x': { status: 404, headers: {}, body: JSON.stringify({ host: 'x', path: '/' }) },
+          },
+        },
+        { operatorHost: HOST },
+      ),
+    ).toEqual([
+      '/api//operator/session unter fremdem Namen: Status 200',
+      '/api//operator/session unter fremdem Namen erreicht das Programm',
+      '/api/operator;x unter fremdem Namen: Status 404',
+      '/api/operator;x unter fremdem Namen erreicht das Programm',
+    ]);
+  });
+
+  it('meldet einen Restaurant-Weg, den die Sperre mit trifft', () => {
+    expect(
+      operatorPathFindings(
+        {
+          operator: reached(HOST),
+          elsewhere: blocked,
+          restaurant: { '/api/orders': blocked },
+        },
+        { operatorHost: HOST },
+      ),
+    ).toEqual(['Restaurant-Weg /api/orders erreicht das Programm nicht (Status 403)']);
+  });
+
+  it('meldet einen Betreiber-Namen, der das Programm nicht oder mit anderem Namen erreicht', () => {
+    expect(
+      operatorPathFindings({ operator: blocked, elsewhere: blocked }, { operatorHost: HOST }),
+    ).toEqual(['Betreiber-Name erreicht das Programm nicht (Status 403)']);
+    expect(
+      operatorPathFindings(
+        { operator: reached('anders.fluvo-check.test'), elsewhere: blocked },
+        { operatorHost: HOST },
+      ),
+    ).toEqual(['Betreiber-Name kommt verändert beim Programm an']);
   });
 });
 

@@ -53,6 +53,7 @@ import {
   throwawayCertificate,
   throwawayCertificateYaml,
   throwawaySecrets,
+  throwawayTotpKey,
   withProxyDynamicDir,
 } from './stack-plan.mjs';
 import { assertNoLegacyEnv } from '../legacy-env/legacy-env.mjs';
@@ -77,6 +78,9 @@ const SPOOFED = '203.0.113.66';
 // Rechnername der Wegwerf-Aufstellung (FLOVU_PUBLIC_HOST). Unter `.localhost` erfunden: Browser leiten ihn
 // auf den eigenen Rechner, so ist die Vorführung (`--serve`) ohne Eintrag in der hosts-Datei erreichbar.
 const HOST = 'app.fluvo-check.localhost';
+// Eigener Name des Betreiber-Bereichs (FLOVU_OPERATOR_HOST, ADR 0071 Punkt 1). Nicht unter `.localhost`: Das
+// Programm-Image läuft als Produktion und lehnt einen lokalen Betreiber-Namen dort ab.
+const OPERATOR_HOST = 'betrieb.fluvo-check.test';
 const HTTPS_TARGET_PORT = 8443;
 
 const BUILD_TIMEOUT_MS = 1_800_000;
@@ -205,7 +209,7 @@ async function proxyDynamicDir(postgis) {
   for (const file of readdirSync(SERVER_DYNAMIC_DIR).filter((name) => /\.ya?ml$/.test(name))) {
     copyFileSync(join(SERVER_DYNAMIC_DIR, file), join(dir, file));
   }
-  const { cert, key } = await throwawayCertificate(run, postgis, HOST);
+  const { cert, key } = await throwawayCertificate(run, postgis, [HOST, OPERATOR_HOST]);
   writeFileSync(join(dir, 'throwaway-cert.pem'), cert);
   writeFileSync(join(dir, 'throwaway-key.pem'), key);
   writeFileSync(join(dir, 'throwaway-certificate.yml'), throwawayCertificateYaml());
@@ -224,8 +228,11 @@ async function setUp(postgis) {
   chmodSync(acmeDir, 0o777);
 
   const secrets = throwawaySecrets(randomBytes);
-  secretValues = secrets;
-  for (const [file, text] of Object.entries(secretFiles(secrets, await ageRecipient()))) {
+  const totpKey = throwawayTotpKey(randomBytes);
+  secretValues = { ...secrets, totpKey };
+  for (const [file, text] of Object.entries(
+    secretFiles(secrets, await ageRecipient(), totpKey),
+  )) {
     writeFileSync(join(secretsDir, file), text, { mode: 0o600 });
   }
 
@@ -239,6 +246,7 @@ async function setUp(postgis) {
     FLOVU_PUBLIC_HTTP_PORT: String(httpPort),
     FLOVU_PUBLIC_HTTPS_PORT: String(httpsPort),
     FLOVU_PUBLIC_HOST: HOST,
+    FLOVU_OPERATOR_HOST: OPERATOR_HOST,
   });
 
   const base = JSON.parse((await compose(['config', '--format', 'json'])).stdout);
@@ -266,7 +274,8 @@ async function setUp(postgis) {
     await proxyDynamicDir(postgis),
   );
   writeFileSync(state.override, overrideYaml(override));
-  return { httpsPort, secrets };
+  // Mit dem Schlüssel des zweiten Faktors: Auch er darf in keinem Protokoll stehen.
+  return { httpsPort, secrets: secretValues };
 }
 
 // --- Abfragen --------------------------------------------------------------------------------------
@@ -283,13 +292,17 @@ async function inspectState(id) {
   return { ...JSON.parse(json), restarts: Number(restarts) };
 }
 
-function httpsGet(host, port, { agent, family, hostHeader = HOST, servername } = {}) {
+function httpsGet(
+  host,
+  port,
+  { agent, family, hostHeader = HOST, servername, path = '/api/health' } = {},
+) {
   return new Promise((resolve) => {
     const request = https.request(
       {
         host,
         port,
-        path: '/api/health',
+        path,
         // Der Türsteher zeigt ohne Domain sein eigenes Zertifikat; geprüft wird hier der Weg, nicht TLS.
         rejectUnauthorized: false,
         headers: { host: hostHeader, 'x-forwarded-for': SPOOFED },
@@ -391,6 +404,45 @@ async function checkDomainBinding(httpsPort) {
   return findings;
 }
 
+// Betreiber-Bereich (ADR 0071 Punkt 1): Unter seinem eigenen Namen liefert fluvo die Betreiber-App (200), unter
+// dem Namen der Restaurants endet /api/operator am Türsteher (403; fluvo selbst antwortete 404).
+async function checkOperatorRoutes(httpsPort) {
+  const findings = [];
+  const page = await httpsGet('127.0.0.1', httpsPort, {
+    hostHeader: OPERATOR_HOST,
+    servername: OPERATOR_HOST,
+    path: '/',
+  });
+  if (page !== 200) findings.push(`Betreiber-Name, Seite /: Status ${page}, erwartet 200`);
+  for (const path of [
+    '/api/operator',
+    '/api/operator/session',
+    '/API/Operator/session',
+    '/api//operator/session',
+    '/api/operator;x',
+  ]) {
+    const blocked = await httpsGet('127.0.0.1', httpsPort, { servername: HOST, path });
+    if (blocked !== 403) {
+      findings.push(`Restaurant-Name, ${path}: Status ${blocked}, erwartet 403 vom Türsteher`);
+    }
+  }
+  return findings;
+}
+
+// Die Startzeile des Programms über den Betreiber-Zugang (apps/api/src/operator/db-probe.ts): angenommen, nicht
+// abgelehnt.
+async function checkOperatorDatabaseProbe() {
+  const logs = (await compose(['logs', '--no-color', 'app'])).stdout;
+  const findings = [];
+  if (!logs.includes('server.operator_db_reachable')) {
+    findings.push('Startzeile server.operator_db_reachable fehlt im Protokoll des Programms');
+  }
+  if (logs.includes('server.operator_db_unreachable')) {
+    findings.push('Programm meldet server.operator_db_unreachable');
+  }
+  return findings;
+}
+
 async function checkConnections(httpsPort) {
   const subnets = Object.fromEntries(
     Object.entries(SERVER_NETWORKS).map(([n, p]) => [n, p.subnet]),
@@ -435,6 +487,8 @@ async function checkRejectedLogins(postgis, secrets) {
     ['database', 'fluvo_app', secrets.appPassword],
     ['migrate', 'fluvo_migrator', secrets.migratorPassword],
     ['migrate', 'fluvo_app', secrets.appPassword],
+    // Die Betreiber-Rolle nur aus dem Netz des Programms (ADR 0071 Punkt 1).
+    ['database', 'fluvo_operator', secrets.operatorPassword],
   ];
   for (const [net, role, password] of controls) {
     const control = await psql(postgis, net, role, password, 'fluvo');
@@ -448,6 +502,10 @@ async function checkRejectedLogins(postgis, secrets) {
     ['backup', 'fluvo_migrator', secrets.migratorPassword, 'fluvo'],
     ['database', 'fluvo_backup', secrets.backupPassword, 'fluvo'],
     ['backup', 'fluvo_app', secrets.appPassword, 'fluvo'],
+    ['migrate', 'fluvo_operator', secrets.operatorPassword, 'fluvo'],
+    ['backup', 'fluvo_operator', secrets.operatorPassword, 'fluvo'],
+    // Die Betreiber-Rolle nur für die Datenbank der Anwendung, auch aus ihrem eigenen Netz.
+    ['database', 'fluvo_operator', secrets.operatorPassword, 'postgres'],
     ['database', 'postgres', secrets.postgresPassword, 'postgres'],
     ['backup', 'postgres', secrets.postgresPassword, 'postgres'],
   ];
@@ -879,7 +937,15 @@ try {
   await step('Nur der eigene Rechnername: fremder Host 404, ohne passende SNI kein TLS', () =>
     checkDomainBinding(httpsPort),
   );
-  await step('Datenbank: aus dem Netz database nur fluvo_app', () => checkConnections(httpsPort));
+  await step('Betreiber-Bereich nur unter seinem Namen, /api/operator sonst 403 am Türsteher', () =>
+    checkOperatorRoutes(httpsPort),
+  );
+  await step('Programm meldet beim Start: Betreiber-Zugang zur Datenbank geht', () =>
+    checkOperatorDatabaseProbe(),
+  );
+  await step('Datenbank: aus dem Netz database nur fluvo_app und fluvo_operator', () =>
+    checkConnections(httpsPort),
+  );
   await step('Anmeldung aus falschem Netz und postgres über TCP abgelehnt', () =>
     checkRejectedLogins(postgis, secrets),
   );

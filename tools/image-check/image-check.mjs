@@ -88,6 +88,18 @@ export function caseInsensitiveGlob(name) {
 export const MIGRATION_FILE_GLOB = '[0-9][0-9][0-9][0-9]_*.sql';
 const MIGRATION_FILE = '[0-9]{4}_[^/]*\\.sql';
 
+// Der Befehl `operator-account` und was er aus seinem Ordner lädt (ADR 0071 Punkt 7): Er läuft im laufenden
+// Programm-Container, deshalb liegt er im Programm-Image, als einziger Teil von apps/api/ops. Der Einstieg zuerst.
+// operator-command-image.test.mjs gleicht die Liste mit den Importen und dem Dockerfile ab.
+export const OPERATOR_COMMAND_FILES = [
+  'apps/api/ops/operator-account.ts',
+  'apps/api/ops/operator-account-args.ts',
+  'apps/api/ops/operator-account-ports.ts',
+  'apps/api/ops/operator-account-run.ts',
+  'apps/api/ops/operator-account-terminal.ts',
+  'apps/api/ops/ops-output.ts',
+];
+
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const WORKSPACE = `(?:${WORKSPACE_PACKAGES.map(escape).join('|')})`;
 const SOURCE_PACKAGES = `(?:${WORKSPACE_PACKAGES.filter((d) => d.startsWith('packages/'))
@@ -113,6 +125,8 @@ const ALLOWED = {
     // Das Journal der Migrationen: Der Server vergleicht damit beim Start den Stand der Datenbank.
     /^packages\/db\/migrations\/meta\/_journal\.json$/,
   ],
+  // Nur das Programm-Image: genau die Dateien des Konto-Befehls, kein weiteres Betreiber-Skript.
+  app: [new RegExp(`^(?:${OPERATOR_COMMAND_FILES.map(escape).join('|')})$`)],
   ops: [
     new RegExp(`^packages/db/migrations/${MIGRATION_FILE}$`),
     /^packages\/db\/migrations\/meta\/[0-9]{4}_snapshot\.json$/,
@@ -142,7 +156,7 @@ const allowedFor = (target) =>
     ? ALLOWED.backup
     : target === 'ops'
       ? [...ALLOWED.common, ...ALLOWED.ops]
-      : ALLOWED.common;
+      : [...ALLOWED.common, ...ALLOWED.app];
 
 // Überall verboten, auch in node_modules.
 const BACKUP_FILE = /\.(?:dump|backup|bak|pgdump)(?:\.[^/]*)?$|\.sql\.(?:gz|xz|bz2|zst)$/;
@@ -201,9 +215,13 @@ export function findForbiddenPaths(paths, target) {
 }
 
 // Pflichtdateien je Ziel, zusätzlich zur Positivliste: Was erlaubt ist, muss nicht da sein. Ohne die Seite der
-// Betreiber-App startete der Server mit eingeschaltetem Betreiber-Bereich nicht (ADR 0071 Punkt 1).
+// Betreiber-App startete der Server mit eingeschaltetem Betreiber-Bereich nicht (ADR 0071 Punkt 1); ohne den
+// Konto-Befehl ließe sich auf dem Server kein Konto anlegen (Punkt 7).
 const REQUIRED = {
-  app: ['/app/apps/web-operator/dist/index.html'],
+  app: [
+    '/app/apps/web-operator/dist/index.html',
+    ...OPERATOR_COMMAND_FILES.map((file) => `/app/${file}`),
+  ],
   ops: [],
   backup: [],
 };

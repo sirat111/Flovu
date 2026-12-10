@@ -20,6 +20,8 @@ const BASH = findBash();
 // Erkennbar erfundene Inhalte wie nach prepare-server.sh; keiner davon darf sich durch das Skript ändern.
 export const APP_ENV = [
   `FLOVU_APP_PASSWORD=${'a'.repeat(64)}`,
+  `FLOVU_OPERATOR_PASSWORD=${'c'.repeat(64)}`,
+  `FLOVU_OPERATOR_TOTP_KEY=${'d'.repeat(43)}`,
   'FLOVU_ERROR_REPORT_MODE=',
   'FLOVU_ERROR_REPORT_URL=',
   'FLOVU_ERROR_REPORT_CONTENT=',

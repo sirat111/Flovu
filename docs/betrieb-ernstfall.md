@@ -66,7 +66,18 @@ ssh $s "hostname; docker ps -q | wc -l"
 & "C:\Program Files\KeePassXC\keepassxc-cli.exe" attachment-export --stdout "C:\Users\sirat\Tresor\Flovu_Keys.kdbx" "<age-Eintrag prod>" flovu-age.txt | Select-String "public key"
 ```
 
-3. **Aufstellung:** `prepare-server.sh` wie in „Einmalig …“, Schritt 9, mit dem Rechnernamen **`app.flovu.de`** (auch in der Übung: Türsteher und Prüfung in Schritt 8 hängen an diesem Namen) und dem öffentlichen Schlüssel. Erwartet: `VORBEREITUNG-FERTIG`, davor die drei Hinweise „nur Protokoll“, „nur auf dem Server“, „ohne Melde-Adressen“. Es erzeugt neue Passwörter; die Rollen der Datenbank entstehen beim ersten Start damit.
+3. **Aufstellung:** `prepare-server.sh` wie in „Einmalig …“, Schritt 9, mit dem Rechnernamen **`app.flovu.de`** (auch in der Übung: Türsteher und Prüfung in Schritt 8 hängen an diesem Namen), dem öffentlichen Schlüssel und als **viertem Argument dem Betreiber-Namen** der Produktion (KeePassXC, Eintrag des Betreiber-Bereichs). Ohne ihn bricht es mit `ABBRUCH: Neuer Server: … FLOVU_OPERATOR_HOST …` ab und ändert nichts — ohne den Namen scheitert jeder `$dc`-Befehl dieser Anleitung. Erwartet: `FLOVU_OPERATOR_HOST=<betreiber-name>` in der Ausgabe, `VORBEREITUNG-FERTIG` am Ende, davor die drei Hinweise „nur Protokoll“, „nur auf dem Server“, „ohne Melde-Adressen“ und **kein** Hinweis zu `FLOVU_OPERATOR_…`. Es erzeugt neue Passwörter und einen neuen Schlüssel des Betreiber-Bereichs; die Rollen der Datenbank entstehen beim ersten Start damit. Den Schlüssel danach wie unter 3a behandeln.
+3a. **Schlüssel des Betreiber-Bereichs** (erst nach Schritt 5, in der Sitzung). **Ernstfall:** den alten aus KeePassXC zurückspielen, sonst gehen die Codes der Konten nicht mehr. Der Wert wird verdeckt eingetippt (eingefügt), steht nie im Befehl, im Befehlsverlauf oder in der Prozessliste, und nur in der richtigen Form ersetzt er die Zeile:
+
+```bash
+read -rs -p 'Alter Schlüssel (verdeckt): ' k; echo
+f=/srv/flovu/secrets/app.env
+if [[ "$k" =~ ^[A-Za-z0-9_-]{43}$ ]]; then t="$(mktemp /srv/flovu/secrets/.app.env.XXXXXX)" && { grep -v '^FLOVU_OPERATOR_TOTP_KEY=' "$f" > "$t" || [ $? -eq 1 ]; } && printf 'FLOVU_OPERATOR_TOTP_KEY=%s\n' "$k" >> "$t" && chmod 600 "$t" && mv "$t" "$f" && echo ersetzt; else echo 'Form falsch, nichts geändert'; fi
+unset k t
+grep -c '^FLOVU_OPERATOR_TOTP_KEY=[A-Za-z0-9_-]\{43\}$' "$f"; ls -l "$f"
+```
+
+   Erwartet: `ersetzt`, dann `1` und `-rw-------` für `flovu`. `Form falsch`: den Eintrag in KeePassXC prüfen (43 Zeichen, ohne Leerzeichen) und den Block wiederholen. Fehlt `ersetzt` ohne diese Meldung, ist `app.env` unverändert; eine liegen gebliebene Datei `.app.env.XXXXXX` im Ordner `/srv/flovu/secrets` darf gelöscht werden (`rm /srv/flovu/secrets/.app.env.*`). **Übung:** nichts zurückspielen; den neuen Schlüssel trotzdem wie in [betrieb-betreiber-bereich.md](betrieb-betreiber-bereich.md), Schritt 2.4, einmal anzeigen, im Tresor als Übungs-Eintrag ablegen und das Fenster schließen. Ein Server, dessen Schlüssel nur auf dem Server liegt, verliert mit ihm alle Codes.
 4. Release-Datei und Hilfsskript hochladen, Abkürzung setzen. `$dc` nimmt hier die Release-Datei selbst, nicht `state/release.env` wie im Notfallplan — die gibt es erst nach Schritt 7:
 
 ```powershell
@@ -245,6 +256,68 @@ rm $d/throwaway-*; $dc up -d --force-recreate proxy
   - Gegenprobe der OVH-Zugänge wie im Laufzettel Abschnitt 8: `fetch --latest` mit dem **Anlegen-Zugang** (Zeile aus Schritt 4) muss mit `fetch_failed` und `denied` scheitern. Ein Erfolg: anhalten, Jarvis Bescheid sagen.
   - Den alten Server **nicht löschen**, solange er Bestellungen enthalten kann, die in der Sicherung fehlen (GoBD, Q87) — ausgeschaltet lassen. Nach einem Einbruch bleibt er außerdem unverändert für die Aufklärung liegen und gilt als nicht mehr vertrauenswürdig (Notfallplan Fall E, Schritt 1). Restaurant informieren (Notfallplan Fall A, „Danach“).
   - Dauer und möglichen Verlust (Schritt 0) ins Vorfall-Protokoll.
+  - **Betreiber-Bereich:** Der alte Schlüssel ist seit Schritt 2.3a zurück; fehlte er im Tresor, jedes Konto mit `reset-totp` neu einrichten und den neuen Schlüssel ablegen. A- und AAAA-Eintrag des Betreiber-Namens auf die neuen Adressen umstellen, danach das Zertifikat holen und prüfen wie in [betrieb-betreiber-bereich.md](betrieb-betreiber-bereich.md), Schritt 1 („Eintrag erst später?“) und Schritte 3.4 und 3.5.
+
+## 10 · Notweg bei Dauerangriff auf die Betreiber-Anmeldung
+
+Unabhängig von den Schritten oben. Wann: Der Wächter meldet `server.operator_sign_in_cap` immer wieder, und du kommst selbst nicht mehr in den Betreiber-Bereich ([ADR 0071](decisions/0071-betreiber-zugang.md) Punkt 4). Dann lässt der Türsteher **vorübergehend nur deine eigene Adresse** auf den Betreiber-Namen; die Restaurant-Wege bleiben unberührt. **Ein Neustart des Programms ist kein Notweg:** Er leert die Zähler nur kurz, und die Restaurants wären offline.
+
+1. Im Fenster **Sitzung** (`ssh -t <kurzname>`, `dc=…` wie in [betrieb-betreiber-bereich.md](betrieb-betreiber-bereich.md) Schritt 2) deine Adresse ablesen, so wie der Server sie sieht: `echo "${SSH_CLIENT%% *}"`. Eine IPv4 trägst du als `/32` ein, eine IPv6 als ihr `/64` (die ersten vier Gruppen, dann `::/64`). Der Browser kann den anderen Weg nehmen: Hast du beide, beide eintragen.
+2. Datei neben den Wegen des Servers anlegen (die eigene Adresse statt der Platzhalter):
+
+   ```bash
+   cat > /srv/flovu/app/deploy/server/proxy/dynamic/notweg.yml <<'EOF'
+   http:
+     routers:
+       operator-notweg:
+         entryPoints: [websecure]
+         rule: 'Host(`{{ env "FLOVU_OPERATOR_HOST" }}`) && PathPrefix(`/`)'
+         priority: 2000
+         middlewares: [hsts, notweg-nur-eigene-adresse, limit-operator]
+         service: fluvo
+         tls:
+           certResolver: letsencrypt
+     middlewares:
+       notweg-nur-eigene-adresse:
+         ipAllowList:
+           sourceRange: ['<eigene IPv4>/32', '<eigenes IPv6-Netz>::/64']
+   EOF
+   ```
+
+   Hast du nur eine Adresse, den anderen Eintrag samt Anführungszeichen und Komma löschen.
+3. **Datei prüfen, bevor der Türsteher sie liest:**
+
+   ```bash
+   n=/srv/flovu/app/deploy/server/proxy/dynamic/notweg.yml
+   grep -c '[<>]' "$n"; grep 'sourceRange' "$n"; grep -c 'priority: 2000' "$n"
+   ```
+
+   Erwartet: `0`, dann die Zeile mit **deinen** Adressen (keine Platzhalter, `/32` bzw. `::/64` am Ende), dann `1`. Steht beim ersten Befehl etwas anderes als `0`, ist ein Platzhalter stehen geblieben: Der Türsteher verwirft dann die Erlaubnisliste und damit den ganzen Notweg — der Betreiber-Name bliebe für alle offen, ohne dass etwas auffällt. Datei mit `nano "$n"` berichtigen und neu prüfen.
+4. **Türsteher neu erstellen.** Er liest seine Wege nur beim Start, und nach einem Ordner-Tausch durch `prepare-server.sh` sieht nur ein neu erstellter Türsteher den heutigen Ordner. **Das trennt alle Restaurants für einige Sekunden**; Tablets und Drucker verbinden sich von selbst wieder. Nicht während einer Stoßzeit, wenn es sich vermeiden lässt.
+
+   ```bash
+   $dc up -d --force-recreate proxy
+   ```
+
+5. Prüfen, in PowerShell: `curl.exe -s -o NUL -w "%{http_code}" https://<betreiber-name>/` von deinem Rechner → `200`; dasselbe über einen anderen Anschluss (Handy ohne WLAN) → `403`; `curl.exe https://<restaurant-name>/api/health` → `{"ok":true}`.
+
+   **Rückweg**, wenn die Restaurant-Adresse danach nicht `{"ok":true}` liefert: sofort Datei weg und Türsteher neu erstellen, dann wieder prüfen:
+
+   ```bash
+   rm -f "$n"; $dc up -d --force-recreate proxy
+   $dc logs --no-color --tail 20 proxy
+   ```
+
+   Erwartet: Die Restaurant-Adresse antwortet wieder. Bleibt sie stumm: Jarvis Bescheid sagen, die Zeilen aus `logs` ohne Adressen.
+6. **Danach wieder herausnehmen**, sobald der Angriff aufgehört hat (der Wächter bleibt ruhig). Wieder einige Sekunden Trennung für alle Restaurants:
+
+   ```bash
+   rm /srv/flovu/app/deploy/server/proxy/dynamic/notweg.yml; $dc up -d --force-recreate proxy
+   ```
+
+   Prüfen: Der Betreiber-Name antwortet über den anderen Anschluss wieder mit `200`, die Restaurant-Adresse mit `{"ok":true}`.
+
+**Achtung:** Jeder spätere Lauf von `prepare-server.sh` ersetzt den Ordner und **entfernt den Notweg still** — beim nächsten Neustart des Türstehers ist der Betreiber-Name wieder für alle offen. Läuft der Angriff noch, die Datei danach neu anlegen (Schritte 2 bis 5). `pnpm check:server` kennt sie nicht, sie gehört nie ins Repo.
 
 ## Übungs-Blatt
 

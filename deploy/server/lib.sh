@@ -130,6 +130,96 @@ check_legacy_names() {
   die "Alte Einstellungsnamen gesetzt (${#pairs[@]}): ${joined%, }. In der Umgebungsdatei bzw. der Shell umbenennen, dann neu starten."
 }
 
+# Wert eines Namens aus einer Einstellungs- oder Geheimnisdatei nach FIELD_VALUE, ohne ihn auszugeben; FIELD_COUNT
+# sagt, wie oft der Name dort steht (0: fehlt). Zeilenweise gelesen, nie eingelesen (`source`).
+field_of() {
+  local file="$1" name="$2" line
+  FIELD_VALUE=''
+  FIELD_COUNT=0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    if [[ "$line" == "$name="* ]]; then
+      FIELD_VALUE="${line#*=}"
+      FIELD_COUNT=$((FIELD_COUNT + 1))
+    fi
+  done <"$file"
+}
+
+# Compose-Konfiguration der Fassung prüfen, bevor etwas geholt, gesichert oder gestartet wird. Die Ausgabe von
+# Compose bleibt ungezeigt, weil sie Werte aus den Geheimnisdateien zitieren kann (etwa bei einer kaputten
+# Zeile); genannt werden nur die Namen fehlender Pflicht-Variablen. Alles andere zeigt der Aufruf von Hand.
+check_compose_config() {
+  local out line names=()
+  out="$(dc "$1" --profile ops config -q 2>&1)" && return 0
+  while IFS= read -r line; do
+    if [[ "$line" =~ required\ variable\ ([A-Z_][A-Z0-9_]{0,60})\ is\ missing\ a\ value ]]; then
+      names+=("${BASH_REMATCH[1]}")
+    fi
+  done <<<"$out"
+  if ((${#names[@]} > 0)); then
+    local joined
+    printf -v joined '%s, ' "${names[@]}"
+    die "Compose-Konfiguration ungültig (config -q): ${joined%, } ohne Wert in der Server-Umgebungsdatei (server.env). Eintragen, dann noch einmal; Weg in docs/betrieb-betreiber-bereich.md, Schritt 2."
+  fi
+  die 'Compose-Konfiguration ungültig. Die Meldung von Compose zeigt dieser Befehl nicht (sie kann Werte enthalten); von Hand ansehen mit: docker compose -f <app>/deploy/server/compose.yml --env-file <server.env> --env-file <state>/release.env --profile ops config -q'
+}
+
+# Name, Zugang und Schlüssel des Betreiber-Bereichs (ADR 0071) in Form, bevor eine neue Fassung startet: Ohne sie
+# startet das Programm nicht. Die Meldungen nennen nur Feldnamen und Dateinamen, nie Werte.
+OPERATOR_LABEL='[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?'
+OPERATOR_PASSWORD_PATTERN='^[A-Za-z0-9._~:/?&=%+@,-]{32,200}$'
+OPERATOR_TOTP_KEY_PATTERN='^[A-Za-z0-9_-]{43}$'
+check_operator_settings() {
+  local guide='docs/betrieb-betreiber-bereich.md, Schritt 2' public secrets password
+  field_of "$ENV_FILE" FLOVU_PUBLIC_HOST
+  public="$FIELD_VALUE"
+  field_of "$ENV_FILE" FLOVU_OPERATOR_HOST
+  ((FIELD_COUNT == 1)) && [[ -n "$FIELD_VALUE" ]] ||
+    die "FLOVU_OPERATOR_HOST fehlt in der Server-Umgebungsdatei (server.env) oder steht mehrfach da ($guide)."
+  [[ "$FIELD_VALUE" =~ ^$OPERATOR_LABEL(\.$OPERATOR_LABEL)+$ && ! "$FIELD_VALUE" =~ ^[0-9.]+$ &&
+    "$FIELD_VALUE" != *.localhost && "$FIELD_VALUE" != "$public" ]] ||
+    die "FLOVU_OPERATOR_HOST in server.env ist kein eigener Rechnername (klein, mit Punkt, nicht .localhost, verschieden von FLOVU_PUBLIC_HOST)."
+
+  field_of "$ENV_FILE" FLOVU_SECRETS_DIR
+  secrets="$FIELD_VALUE"
+  [[ -n "$secrets" && -f "$secrets/app.env" && -r "$secrets/app.env" ]] ||
+    die 'app.env im Ordner FLOVU_SECRETS_DIR fehlt oder ist nicht lesbar.'
+  field_of "$secrets/app.env" FLOVU_OPERATOR_PASSWORD
+  ((FIELD_COUNT == 1)) && [[ "$FIELD_VALUE" =~ $OPERATOR_PASSWORD_PATTERN ]] ||
+    die "FLOVU_OPERATOR_PASSWORD in app.env fehlt, ist leer, steht mehrfach da oder hat nicht die Form eines erzeugten Passworts ($guide)."
+  password="$FIELD_VALUE"
+  # Das Programm meldet sich mit dem Passwort aus app.env an; gesetzt wurde die Rolle mit dem aus db.env.
+  # Ohne lesbare db.env ließe sich das nicht prüfen; das soll auffallen, statt den Vergleich still auszulassen.
+  [[ -f "$secrets/db.env" && -r "$secrets/db.env" ]] ||
+    die 'db.env im Ordner FLOVU_SECRETS_DIR fehlt oder ist nicht lesbar; das Passwort der Betreiber-Rolle lässt sich nicht abgleichen.'
+  field_of "$secrets/db.env" FLOVU_OPERATOR_PASSWORD
+  ((FIELD_COUNT == 1)) ||
+    die "FLOVU_OPERATOR_PASSWORD in db.env fehlt oder steht mehrfach da ($guide)."
+  [[ "$FIELD_VALUE" == "$password" ]] ||
+    die "FLOVU_OPERATOR_PASSWORD in app.env stimmt nicht mit dem in db.env überein ($guide)."
+  password=''
+  field_of "$secrets/app.env" FLOVU_OPERATOR_TOTP_KEY
+  ((FIELD_COUNT == 1)) && [[ "$FIELD_VALUE" =~ $OPERATOR_TOTP_KEY_PATTERN ]] ||
+    die "FLOVU_OPERATOR_TOTP_KEY in app.env fehlt, ist leer, steht mehrfach da oder ist nicht 32 Byte in base64url ohne = ($guide)."
+  FIELD_VALUE=''
+}
+
+# pg_hba.conf liest die Datenbank nur beim Start ihres Containers aus der eingebundenen Datei. Hat
+# prepare-server.sh eine neue Aufstellung ausgepackt, sieht ein schon laufender Container noch die alte Datei;
+# neue Zeilen (etwa für fluvo_operator) wirkten dann nicht, und das Programm käme nicht an die Datenbank. Ohne
+# laufende Fassung (erstes Deployment) darf der Container fehlen.
+check_running_hba() {
+  local release="$1" first="$2" live shipped="$DEPLOY_DIR/postgres/pg_hba.conf"
+  [[ -f "$shipped" ]] || die 'postgres/pg_hba.conf fehlt neben dem Skript.'
+  # Der Pfad steht im Befehl der Shell im Container, nicht als eigenes Argument: Git-Bash (Prüfung unter Windows)
+  # schriebe ein Argument mit führendem `/` sonst in einen Windows-Pfad um.
+  if ! live="$(dc "$release" exec -T db sh -c 'exec cat /etc/postgresql/pg_hba.conf' 2>/dev/null)"; then
+    ((first)) && return 0
+    die 'pg_hba.conf des laufenden Datenbank-Containers nicht lesbar (läuft der Dienst db?). Erst klären: docker compose … ps db.'
+  fi
+  [[ "$live" == "$(<"$shipped")" ]] ||
+    die 'pg_hba.conf im laufenden Datenbank-Container ist nicht die ausgelieferte. Erst die Datenbank neu erstellen (kurze Unterbrechung): docker compose … up -d --force-recreate db — dann deploy.sh noch einmal (docs/betrieb-betreiber-bereich.md, Schritt 3).'
+}
+
 # Prüft eine Release-Datei und legt ihre Images in <präfix>_APP, <präfix>_OPS, <präfix>_BACKUP ab. Jede
 # Zeile muss genau `<schlüssel>=<image>` sein, jeder Schlüssel genau einmal; sonst Exit ≠ 0 und eine Zeile
 # in RELEASE_PROBLEM (ohne Inhalt der Datei).

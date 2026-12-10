@@ -78,17 +78,19 @@ const NAMED_VOLUME_SERVICES = new Set(['proxy', 'db', 'backup']);
 // root, und der Türsteher läuft ohne Root.
 const ACME_DIR = '/acme';
 
-// Zugänge, die nicht in die Umgebung eines Dienstes gehören. Das Programm kennt nur fluvo_app; PGUSER und
-// PGPASSWORD ließen node-pg still auf eine andere Rolle ausweichen.
-// Zugang der Betreiber-Rolle fluvo_operator (ADR 0069 A). Für `app` wird das bewusst gelockert, sobald es
-// Betreiber-Routen gibt — dann braucht das Programm ihn für seinen eigenen Betreiber-Pool.
+// Zugänge, die nicht in die Umgebung eines Dienstes gehören. Das Programm meldet sich als fluvo_app an und, für
+// den Betreiber-Bereich, als fluvo_operator — sonst mit keiner Rolle; PGUSER und PGPASSWORD ließen node-pg still
+// auf eine andere Rolle ausweichen.
+// Zugang der Betreiber-Rolle fluvo_operator (ADR 0069 A) und Schlüssel des zweiten Faktors der Betreiber-Konten:
+// Beides hat nur das Programm, das den Betreiber-Bereich ausliefert und dessen Konto-Befehl im laufenden Container
+// läuft (ADR 0071 Punkt 7). Wartung und Sicherung bekommen weder das eine noch das andere.
 const OPERATOR_ROLE_ACCESS = /^FLOVU_OPERATOR_(?:USER|PASSWORD)$/;
+const OPERATOR_TOTP_KEY = /^FLOVU_OPERATOR_TOTP_KEY$/;
 const FOREIGN_TO_APP = [
   /^POSTGRES_/,
   /^FLOVU_MIGRATOR_/,
   /^FLOVU_BACKUP_/,
   /^FLOVU_OPERATOR_KEY$/,
-  OPERATOR_ROLE_ACCESS,
   /^PGUSER$/,
   /^PGPASSWORD$/,
 ];
@@ -100,15 +102,25 @@ const FOREIGN_ENV = {
     /^FLOVU_MIGRATOR_/,
     /^FLOVU_OPERATOR_KEY$/,
     OPERATOR_ROLE_ACCESS,
+    OPERATOR_TOTP_KEY,
     /^PGPASSWORD$/,
   ],
-  ops: [OPERATOR_ROLE_ACCESS],
+  ops: [OPERATOR_ROLE_ACCESS, OPERATOR_TOTP_KEY],
   // Name der Rolle und der Schalter FLOVU_OPERATOR_LOGIN braucht Skript 40 dort; ein Passwort nie (ohne Anmeldung).
-  'backup-probe': [/^FLOVU_OPERATOR_PASSWORD$/],
+  'backup-probe': [/^FLOVU_OPERATOR_PASSWORD$/, OPERATOR_TOTP_KEY],
   proxy: [/PASSWORD/, /SECRET/, /_KEY$/, /TOKEN/, /^POSTGRES_/, /^PG/],
   // Ohne Anmeldung legt Skript 40 die Betreiber-Rolle nur in der Probe an (ADR 0069 A); in der Datenbank muss sie
-  // sich anmelden können.
-  db: [/^FLOVU_OPERATOR_LOGIN$/],
+  // sich anmelden können. Das Passwort braucht Skript 40, den Schlüssel des zweiten Faktors nie.
+  db: [/^FLOVU_OPERATOR_LOGIN$/, OPERATOR_TOTP_KEY],
+};
+
+// Umgebungsdatei unter secrets/ → Dienst, der sie liest (compose.yml, env_file).
+const SECRET_FILE_SERVICE = {
+  'app.env': 'app',
+  'db.env': 'db',
+  'ops.env': 'ops',
+  'backup.env': 'backup',
+  'backup-probe.env': 'backup-probe',
 };
 
 const DIGEST_PINNED = /^[a-z0-9][a-z0-9._/:-]*@sha256:[0-9a-f]{64}$/;
@@ -370,20 +382,37 @@ function extraHostsFindings(name, service) {
 
 // Türsteher und Programm binden sich an denselben Rechnernamen aus der Server-Umgebung. Befunde nennen nur
 // das Feld, nie den Namen.
-function publicHostFindings(services) {
+function hostFieldFindings(services, field) {
   const findings = [];
   const names = [];
   for (const name of ['proxy', 'app']) {
     if (services[name] === undefined) continue;
-    const value = services[name].environment?.FLOVU_PUBLIC_HOST;
+    const value = services[name].environment?.[field];
     if (typeof value !== 'string' || value.trim() === '') {
-      findings.push(`${name}: FLOVU_PUBLIC_HOST fehlt oder ist leer`);
+      findings.push(`${name}: ${field} fehlt oder ist leer`);
     } else {
       names.push(value);
     }
   }
   if (names.length === 2 && names[0] !== names[1]) {
-    findings.push('proxy und app: verschiedene Werte für FLOVU_PUBLIC_HOST');
+    findings.push(`proxy und app: verschiedene Werte für ${field}`);
+  }
+  return { findings, name: names.length === 2 && names[0] === names[1] ? names[0] : undefined };
+}
+
+// Der Betreiber-Bereich hat einen eigenen Rechnernamen (ADR 0071 Punkt 1). Wäre er derselbe wie der der
+// Restaurants, endete die Trennung am Türsteher.
+function hostFindings(services) {
+  const pub = hostFieldFindings(services, 'FLOVU_PUBLIC_HOST');
+  const operator = hostFieldFindings(services, 'FLOVU_OPERATOR_HOST');
+  const findings = [...pub.findings, ...operator.findings];
+  const normalized = (value) => value.trim().replace(/\.$/, '').toLowerCase();
+  if (
+    pub.name !== undefined &&
+    operator.name !== undefined &&
+    normalized(pub.name) === normalized(operator.name)
+  ) {
+    findings.push('proxy und app: FLOVU_OPERATOR_HOST gleich FLOVU_PUBLIC_HOST (eigener Name verlangt)');
   }
   return findings;
 }
@@ -428,6 +457,14 @@ function appFindings(app, trustedProxy) {
   if (env.FLOVU_HOST !== '0.0.0.0') findings.push('app: FLOVU_HOST nicht 0.0.0.0');
   if (env.PGHOST !== 'db') findings.push('app: PGHOST nicht db');
   if (env.FLOVU_APP_USER !== 'fluvo_app') findings.push('app: FLOVU_APP_USER nicht fluvo_app');
+  // Der Betreiber-Bereich startet nur mit allen Feldern (ADR 0071 Punkt 1); Passwort und Schlüssel kommen aus
+  // app.env und stehen in der Ausgabe von `compose config` nur als Name.
+  if (env.FLOVU_OPERATOR_USER !== 'fluvo_operator') {
+    findings.push('app: FLOVU_OPERATOR_USER nicht fluvo_operator');
+  }
+  for (const field of ['FLOVU_OPERATOR_PASSWORD', 'FLOVU_OPERATOR_TOTP_KEY']) {
+    if (!(field in env)) findings.push(`app: ${field} fehlt (aus app.env)`);
+  }
   const test = healthcheckTest(app);
   const port = env.FLOVU_PORT ?? '3000';
   if (
@@ -556,7 +593,7 @@ export function composeFindings(config, pins) {
     }
   }
   if (proxy !== undefined) findings.push(...proxyFindings(proxy));
-  findings.push(...publicHostFindings(services));
+  findings.push(...hostFindings(services));
   if (services.app !== undefined) findings.push(...appFindings(services.app, trustedProxy));
   if (services.db !== undefined) findings.push(...dbFindings(services.db));
   if (services.ops !== undefined) findings.push(...opsFindings(services.ops));
@@ -572,12 +609,17 @@ const HOST_TYPES = new Set(['host', 'hostssl', 'hostnossl', 'hostgssenc', 'hostn
 const ALLOWED_METHODS = new Set(['scram-sha-256', 'peer', 'reject']);
 // Rolle → Netze, aus denen sie sich anmelden darf; jede Kombination braucht ihre Zeile. Der Migrator nur aus
 // seinem eigenen Netz, nie aus dem des Programms. Die Betreiber-Skripte im Umbau-Netz lesen zusätzlich als
-// Laufzeitrolle (withTenant), deshalb fluvo_app auch aus migrate.
+// Laufzeitrolle (withTenant), deshalb fluvo_app auch aus migrate. Die Betreiber-Rolle nur aus dem Netz des
+// Programms, in dem Betreiber-Bereich und Konto-Befehl laufen (ADR 0071 Punkt 1).
 const ROLE_NETWORKS = {
   fluvo_app: ['database', 'migrate'],
   fluvo_migrator: ['migrate'],
   fluvo_backup: ['backup'],
+  fluvo_operator: ['database'],
 };
+// Rollen, die nur die Datenbank der Anwendung erreichen dürfen (compose.yml, PGDATABASE). Die Betreiber-Rolle
+// braucht weder `postgres` noch eine später angelegte Datenbank.
+const ROLE_DATABASES = { fluvo_operator: 'fluvo' };
 
 function hbaEntries(text) {
   return text.split(/\r?\n/).flatMap((raw, index) => {
@@ -647,6 +689,10 @@ export function pgHbaFindings(text, subnets) {
     }
     if (network === undefined) {
       findings.push(`${where}: ${user} nur aus dem Netz ${networks.join(' oder ')}`);
+    }
+    const database = ROLE_DATABASES[user];
+    if (database !== undefined && entry.database !== database) {
+      findings.push(`${where}: ${user} nur für die Datenbank ${database}, nicht ${entry.database}`);
     }
   }
   for (const [role, networks] of Object.entries(ROLE_NETWORKS)) {
@@ -856,14 +902,23 @@ function withoutOuterParens(rule) {
 }
 
 const BOUND_RULE = /^Host\(`\{\{ env "FLOVU_PUBLIC_HOST" \}\}`\)\s*&&\s*(.+)$/;
+// Der Betreiber-Bereich hat einen eigenen Namen (ADR 0071 Punkt 1); seine Wege sind an ihn gebunden, in der
+// geteilten Datei wie auf dem Server.
+const OPERATOR_HOST_TEMPLATE = '{{ env "FLOVU_OPERATOR_HOST" }}';
+const OPERATOR_HOST_RULE = `Host(\`${OPERATOR_HOST_TEMPLATE}\`)`;
+const OPERATOR_BOUND_RULE = /^Host\(`\{\{ env "FLOVU_OPERATOR_HOST" \}\}`\)\s*&&\s*(.+)$/;
+const HOST_TEMPLATES = new Set([PUBLIC_HOST_TEMPLATE, OPERATOR_HOST_TEMPLATE]);
 
-function boundRule(rule) {
+function boundTo(rule, hostRule, pattern) {
   if (typeof rule !== 'string') return false;
   const text = rule.trim();
-  if (text === HOST_RULE) return true;
-  const rest = BOUND_RULE.exec(text)?.[1];
+  if (text === hostRule) return true;
+  const rest = pattern.exec(text)?.[1];
   return rest !== undefined && !hasTopLevelOr(rest);
 }
+
+const boundToOperator = (rule) => boundTo(rule, OPERATOR_HOST_RULE, OPERATOR_BOUND_RULE);
+const boundRule = (rule) => boundTo(rule, HOST_RULE, BOUND_RULE) || boundToOperator(rule);
 
 function sectionsOf(files, read) {
   return Object.values(files).map((text) => read(parseYaml(text)));
@@ -913,10 +968,127 @@ export function domainBindingFindings(files) {
       continue;
     }
     if (!boundRule(router.rule)) {
-      findings.push(`Weg ${name}: Regel ohne Host-Regel aus FLOVU_PUBLIC_HOST (${HOST_RULE} && …)`);
+      findings.push(
+        `Weg ${name}: Regel ohne Host-Regel aus FLOVU_PUBLIC_HOST oder FLOVU_OPERATOR_HOST (${HOST_RULE} && …)`,
+      );
     }
     if (entryPointsOf(router).every((entryPoint) => entryPoint === 'web')) continue;
     findings.push(...tlsFindings(name, router.tls, options));
+  }
+  return findings;
+}
+
+const restOf = (rule, pattern) => {
+  const rest = typeof rule === 'string' ? pattern.exec(rule.trim())?.[1] : undefined;
+  return rest === undefined ? undefined : withoutOuterParens(rest.trim());
+};
+const API_RULE = 'Path(`/api`) || PathPrefix(`/api/`)';
+// Jede Schreibweise, unter der das Programm /api/operator sähe: Groß- und Kleinschreibung, mehrfache Schrägstriche,
+// angehängte Zeichen (`;…`, `…x`). Traefik vergleicht den entschlüsselten Pfad, kodierte Zeichen fallen also mit.
+const OPERATOR_API_RULE = 'PathRegexp(`(?i)^/+api/+operator`)';
+// Eine Erlaubnisliste, auf die kein Absender passt: Traefik antwortet 403.
+const NOBODY = ['255.255.255.255/32'];
+const ALL_PATHS = 'PathPrefix(`/`)';
+const RESTAURANT_LIMITS = ['limit-general', 'limit-printer'];
+
+/**
+ * Wege des Betreiber-Bereichs (ADR 0071 Punkt 1) in den dynamischen Einstellungen des Server-Türstehers: unter
+ * FLOVU_OPERATOR_HOST ein HTTPS-Weg zum Programm mit HSTS und eigenem Bremstopf, auf Port 80 Umleitung und
+ * Ablehnung von /api wie bei den Restaurants; kein Weg der Restaurants im Topf des Betreiber-Bereichs; unter
+ * FLOVU_PUBLIC_HOST endet /api/operator im leeren Dienst des Türstehers.
+ */
+export function operatorRouteFindings(files) {
+  const routers = sectionsOf(files, (doc) => doc.http?.routers)
+    .filter(isObject)
+    .flatMap((routers) => Object.entries(routers))
+    .filter(([, router]) => isObject(router));
+  const middlewares = Object.assign(
+    {},
+    ...sectionsOf(files, (doc) => doc.http?.middlewares).filter(isObject),
+  );
+  const findings = [];
+  const on = (router, entryPoint) => entryPointsOf(router).includes(entryPoint);
+  const uses = (router) => listOf(router.middlewares).map(String);
+  const operatorRouters = routers.filter(([, router]) => boundToOperator(router.rule));
+
+  for (const [name, router] of routers) {
+    if (operatorRouters.some(([other]) => other === name)) continue;
+    if (uses(router).includes('limit-operator')) {
+      findings.push(`Weg ${name}: Bremstopf limit-operator gehört dem Betreiber-Bereich`);
+    }
+  }
+
+  const https = operatorRouters.filter(
+    ([, router]) =>
+      on(router, 'websecure') &&
+      router.service === 'fluvo' &&
+      restOf(router.rule, OPERATOR_BOUND_RULE) === ALL_PATHS,
+  );
+  if (https.length === 0) {
+    findings.push(`kein HTTPS-Weg unter FLOVU_OPERATOR_HOST zum Programm (${ALL_PATHS}, Dienst fluvo)`);
+  }
+  for (const [name, router] of operatorRouters.filter(([, r]) => on(r, 'websecure'))) {
+    const used = uses(router);
+    if (!used.includes('hsts')) findings.push(`Weg ${name}: ohne hsts`);
+    if (!used.includes('limit-operator')) {
+      findings.push(`Weg ${name}: ohne eigenen Bremstopf limit-operator`);
+    }
+    for (const limit of RESTAURANT_LIMITS.filter((l) => used.includes(l))) {
+      findings.push(`Weg ${name}: Bremstopf ${limit} gehört den Restaurants`);
+    }
+  }
+
+  const plain = (rest, middleware) =>
+    operatorRouters.some(
+      ([, router]) =>
+        on(router, 'web') &&
+        router.service === 'noop@internal' &&
+        restOf(router.rule, OPERATOR_BOUND_RULE) === rest &&
+        uses(router).join(',') === middleware,
+    );
+  if (!plain(ALL_PATHS, 'to-https')) {
+    findings.push('Klartext unter FLOVU_OPERATOR_HOST wird nicht auf HTTPS umgeleitet (to-https)');
+  }
+  if (!plain(API_RULE, 'reject-plaintext')) {
+    findings.push('/api ohne HTTPS unter FLOVU_OPERATOR_HOST wird nicht abgelehnt (reject-plaintext)');
+  }
+
+  const limit = middlewares['limit-operator'];
+  if (!isObject(limit) || !isObject(limit.rateLimit)) {
+    findings.push('Bremstopf limit-operator fehlt');
+  } else if (String(limit.rateLimit.sourceCriterion?.ipStrategy?.ipv6Subnet ?? '') !== '64') {
+    findings.push('Bremstopf limit-operator kürzt IPv6 nicht auf /64');
+  }
+
+  const blocks = routers.filter(
+    ([, router]) =>
+      on(router, 'websecure') &&
+      router.service === 'noop@internal' &&
+      restOf(router.rule, BOUND_RULE) === OPERATOR_API_RULE,
+  );
+  if (blocks.length === 0) {
+    findings.push(
+      `unter FLOVU_PUBLIC_HOST endet /api/operator nicht im leeren Dienst des Türstehers (noop@internal, Regel ${OPERATOR_API_RULE})`,
+    );
+  }
+  // Der leere Dienst allein antwortet 418 und verlässt sich darauf, dass nichts weiterreicht; die Sperre lehnt selbst
+  // ab (403).
+  for (const [name, router] of blocks) {
+    if (!uses(router).includes('reject-operator-path')) {
+      findings.push(`Weg ${name}: sperrt /api/operator ohne die Ablehnung reject-operator-path`);
+    }
+  }
+  const reject = middlewares['reject-operator-path'];
+  const range = isObject(reject) && isObject(reject.ipAllowList) ? listOf(reject.ipAllowList.sourceRange) : [];
+  if (range.map(String).join(',') !== NOBODY.join(',')) {
+    findings.push(`Ablehnung reject-operator-path fehlt oder lässt Absender durch (erwartet ipAllowList ${NOBODY.join(', ')})`);
+  }
+  // Ohne Angabe ordnet Traefik nach der Länge der Regel, und die Sperre ist länger als jeder Restaurant-Weg, der ihr
+  // in die Quere käme. Eine ausdrückliche Priorität unter dem Restaurant-Namen könnte sie überstimmen.
+  for (const [name, router] of routers) {
+    if (restOf(router.rule, BOUND_RULE) !== undefined && router.priority !== undefined) {
+      findings.push(`Weg ${name}: ausdrückliche Priorität unter FLOVU_PUBLIC_HOST könnte die Sperre von /api/operator überstimmen`);
+    }
   }
   return findings;
 }
@@ -927,7 +1099,9 @@ export function domainBindingFindings(files) {
 const RULE_HOSTS = /\bHost(?:SNI|Regexp)?\(\s*`([^`]*)`/g;
 const CERT_DOMAIN = /^\s*(?:-\s*)?(?:main|sans)\s*:\s*(.*)$/;
 const LIST_VALUE = /^\s*-\s*\S/;
-const PUBLIC_HOST_VALUE = /^\s*(?:-\s*)?['"]?FLOVU_PUBLIC_HOST['"]?\s*[:=]\s*(.*)$/;
+const PUBLIC_HOST_VALUE =
+  /^\s*(?:-\s*)?['"]?FLOVU_(?:PUBLIC|OPERATOR)_HOST['"]?\s*[:=]\s*(.*)$/;
+const hasTemplate = (text) => [...HOST_TEMPLATES].some((template) => text.includes(template));
 const EXTRA_HOST =
   /^\s*-\s*['"]?([a-z0-9-]+(?:\.[a-z0-9-]+)+)\.?[:=](?:\d{1,3}(?:\.\d{1,3}){3}|\[?[0-9a-f:]+\]?)['"]?\s*$/i;
 
@@ -943,15 +1117,15 @@ export function hostNameFindings(files) {
       const line = withoutComment(raw);
       if (line.trim() === '') continue;
       for (const [, host] of line.matchAll(RULE_HOSTS)) {
-        if (host.trim() !== PUBLIC_HOST_TEMPLATE) found = true;
+        if (!HOST_TEMPLATES.has(host.trim())) found = true;
       }
       const domain = CERT_DOMAIN.exec(line);
       if (domain !== null) {
         const value = domain[1].trim();
         inSans = value === '';
-        if (value !== '' && !value.includes(PUBLIC_HOST_TEMPLATE)) found = true;
+        if (value !== '' && !hasTemplate(value)) found = true;
       } else if (inSans && LIST_VALUE.test(line)) {
-        if (!line.includes(PUBLIC_HOST_TEMPLATE)) found = true;
+        if (!hasTemplate(line)) found = true;
       } else {
         inSans = false;
       }
@@ -959,7 +1133,11 @@ export function hostNameFindings(files) {
       if (value !== undefined && value !== '' && !isReference(value)) found = true;
       if (EXTRA_HOST.test(line)) found = true;
     }
-    if (found) findings.push(`${path}: fest eingetragener Rechnername (nur aus FLOVU_PUBLIC_HOST)`);
+    if (found) {
+      findings.push(
+        `${path}: fest eingetragener Rechnername (nur aus FLOVU_PUBLIC_HOST oder FLOVU_OPERATOR_HOST)`,
+      );
+    }
   }
   return findings;
 }
@@ -1072,7 +1250,7 @@ export function journaldFindings(text) {
 
 const SECRET_FILES = ['app.env', 'db.env', 'ops.env', 'backup.env', 'backup-probe.env'];
 
-/** deploy/server/secrets.example: nur Namen ohne Werte; die Datei des Programms ohne fremde Zugänge. */
+/** deploy/server/secrets.example: nur Namen ohne Werte; jede Datei ohne Zugänge, die ihrem Dienst fremd sind. */
 export function secretsExampleFindings(files) {
   const findings = [];
   for (const file of SECRET_FILES) {
@@ -1089,8 +1267,12 @@ export function secretsExampleFindings(files) {
       }
       const [, name, value] = match;
       if (value !== '') findings.push(`${file}: ${name} hat einen Wert`);
-      if (file === 'app.env' && FOREIGN_TO_APP.some((pattern) => pattern.test(name))) {
+      const service = SECRET_FILE_SERVICE[file];
+      const foreign = FOREIGN_ENV[service] ?? [];
+      if (file === 'app.env' && foreign.some((pattern) => pattern.test(name))) {
         findings.push(`${file}: ${name} gehört nicht zum Programm`);
+      } else if (foreign.some((pattern) => pattern.test(name))) {
+        findings.push(`${file}: ${name} gehört nicht zum Dienst ${service}`);
       }
     });
   }

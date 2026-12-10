@@ -9,8 +9,9 @@
 // Geprüft: Einstellungen (nur Datei-Anbieter, kein Dashboard, keine API, keine Versionsprüfung, Bremsen
 // mit /64), echte Absender-Adresse für IPv4 und IPv6 trotz gefälschter Angabe, Rechnername unverändert,
 // HSTS und Sicherheits-Header, Port 80 (/api → 403, Seiten → HTTPS), getrennte Bremsen je Absender und je
-// /64, getrennte Töpfe für Drucker und übrigen Verkehr, Protokoll des Türstehers ohne Adressen, Rechner-
-// namen, Pfade und Kopfzeilen — auch nach provozierten Fehlern. Alles Angelegte wird wieder entfernt.
+// /64, getrennte Töpfe für Drucker, übrigen Verkehr und Betreiber-Bereich, Betreiber-Wege nur unter dessen
+// Namen, Protokoll des Türstehers ohne Adressen, Rechnernamen, Pfade und Kopfzeilen — auch nach provozierten
+// Fehlern. Alles Angelegte wird wieder entfernt.
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -23,6 +24,7 @@ import {
   forwardingFindings,
   logFindings,
   nodeImageFromDockerfile,
+  operatorPathFindings,
   plaintextFindings,
   staticConfigFindings,
   throttleFindings,
@@ -51,6 +53,10 @@ const CLIENTS = [
   { name: 'c', v4: '10.154.0.52', v6: 'fd00:154:0:2::52' }, // anderes /64
 ];
 const HOST = 'app.fluvo-check.test';
+// Eigener Name des Betreiber-Bereichs (ADR 0071 Punkt 1), ebenso erfunden.
+const OPERATOR_HOST = 'betrieb.fluvo-check.test';
+// Mehr als der Vorrat des Betreiber-Topfs (60).
+const OPERATOR_FLOOD = 150;
 const SPOOFED = '203.0.113.66';
 // Nicht die Vorgabe aus dynamic/fluvo.yml: so belegt die Prüfung auch, dass der Wert aus der Umgebung greift.
 const HSTS_SECONDS = '31536000';
@@ -142,6 +148,8 @@ async function setUp(nodeImage) {
       `FLOVU_PUBLIC_HTTPS_PORT=${HTTPS_PORT}`,
       '-e',
       `FLOVU_HSTS_SECONDS=${HSTS_SECONDS}`,
+      '-e',
+      `FLOVU_OPERATOR_HOST=${OPERATOR_HOST}`,
       ...mount(join(PROXY_DIR, 'traefik.yml'), '/etc/traefik/traefik.yml'),
       ...mount(join(PROXY_DIR, 'dynamic'), '/etc/traefik/dynamic'),
       TRAEFIK_IMAGE,
@@ -252,8 +260,67 @@ async function checks(proxy) {
     ),
   );
 
-  const flood = async (client, address, path, count) =>
-    (await probe(client, { kind: 'burst', url: https(address, path), count })).statuses;
+  const operatorRequest = (host, path = '/api/operator/session') => ({
+    kind: 'request',
+    url: https(PROXY_V4, path),
+    servername: host,
+    headers: { host },
+  });
+  // Gegenproben unter dem Restaurant-Namen: Schreibweisen, unter denen das Programm /api/operator sähe, und echte
+  // Restaurant-Wege, die die Sperre nicht treffen darf.
+  const OPERATOR_VARIANTS = [
+    '/API/operator/session',
+    '/Api/Operator/session',
+    '/api//operator/session',
+    '//api/operator/session',
+    '/api/operator;x/session',
+    '/api/operator;jsessionid=1',
+    '/api/operatorx',
+    '/api/%6Fperator/session',
+    '/api/operator%2Fsession',
+  ];
+  const RESTAURANT_PATHS = ['/api/orders', '/api/operat', '/heute'];
+  const responses = async (host, paths) =>
+    Object.fromEntries(
+      await Promise.all(paths.map(async (path) => [path, await probe(a, operatorRequest(host, path))])),
+    );
+  report(
+    'Betreiber-Bereich: /api/operator nur unter eigenem Namen, sonst 403 am Türsteher (jede Schreibweise)',
+    operatorPathFindings(
+      {
+        operator: await probe(a, operatorRequest(OPERATOR_HOST)),
+        elsewhere: await probe(a, operatorRequest(HOST)),
+        variants: await responses(HOST, OPERATOR_VARIANTS),
+        restaurant: await responses(HOST, RESTAURANT_PATHS),
+      },
+      { operatorHost: OPERATOR_HOST },
+    ),
+  );
+  const operatorPlaintext = (path) => ({
+    kind: 'request',
+    url: `http://${PROXY_V4}:8080${path}`,
+    headers: { host: OPERATOR_HOST },
+  });
+  report(
+    'Betreiber-Name, Port 80: /api abgelehnt, Seiten auf HTTPS umgeleitet',
+    plaintextFindings(
+      {
+        api: await probe(a, operatorPlaintext('/api/operator/session')),
+        page: await probe(a, operatorPlaintext('/konten')),
+      },
+      { pageLocation: `https://${OPERATOR_HOST}:${HTTPS_PORT}/konten` },
+    ),
+  );
+
+  const flood = async (client, address, path, count, host) =>
+    (
+      await probe(client, {
+        kind: 'burst',
+        url: https(address, path),
+        count,
+        ...(host === undefined ? {} : { headers: { host }, servername: host }),
+      })
+    ).statuses;
 
   report(
     'IPv4: Absender a wird gebremst',
@@ -272,6 +339,14 @@ async function checks(proxy) {
     throttleFindings('a Drucker', await flood(a, PROXY_V4, '/api/cloudprnt', 10), {
       expectThrottled: false,
     }),
+  );
+  report(
+    'Betreiber-Topf von a unberührt vom vollen allgemeinen Topf',
+    throttleFindings(
+      'a Betreiber',
+      await flood(a, PROXY_V4, '/api/operator/session', 10, OPERATOR_HOST),
+      { expectThrottled: false },
+    ),
   );
   report(
     'IPv6: Absender a wird gebremst',
@@ -297,6 +372,18 @@ async function checks(proxy) {
   );
   report(
     'allgemeiner Topf von c unberührt vom vollen Drucker-Topf',
+    throttleFindings('c', await flood(c, PROXY_V6, '/api/menu', PROBE), { expectThrottled: false }),
+  );
+  report(
+    'Betreiber-Topf von c wird gebremst',
+    throttleFindings(
+      'c Betreiber',
+      await flood(c, PROXY_V6, '/api/operator/session', OPERATOR_FLOOD, OPERATOR_HOST),
+      { expectThrottled: true },
+    ),
+  );
+  report(
+    'allgemeiner Topf von c unberührt vom vollen Betreiber-Topf',
     throttleFindings('c', await flood(c, PROXY_V6, '/api/menu', PROBE), { expectThrottled: false }),
   );
 
@@ -344,7 +431,12 @@ async function checks(proxy) {
   const logs = await docker(['logs', proxy]);
   if (logs.code !== 0) fail('Protokoll des Türstehers ließ sich nicht lesen.');
   const logText = `${logs.stdout}\n${logs.stderr}`;
-  const secrets = { Rechnername: HOST, 'gefälschte Angabe': SPOOFED, Pfad: '/api/' };
+  const secrets = {
+    Rechnername: HOST,
+    'Betreiber-Name': OPERATOR_HOST,
+    'gefälschte Angabe': SPOOFED,
+    Pfad: '/api/',
+  };
   for (const client of CLIENTS) {
     secrets[`Adresse ${client.name} (IPv4)`] = client.v4;
     secrets[`Adresse ${client.name} (IPv6)`] = client.v6;

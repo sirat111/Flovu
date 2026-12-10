@@ -119,16 +119,20 @@ export function dynamicConfigFindings(text) {
   const findings = [];
   const limits = (plain.match(/^\s*rateLimit\s*:/gm) ?? []).length;
   const subnets = (plain.match(/^\s*ipv6Subnet:\s*64\s*$/gm) ?? []).length;
-  if (limits !== 2) findings.push(`erwartet zwei Bremsen, gefunden ${limits}`);
+  // Drucker, übriger Verkehr der Restaurants, Betreiber-Bereich (ADR 0071 Punkt 1).
+  if (limits !== 3) findings.push(`erwartet drei Bremsen, gefunden ${limits}`);
   if (subnets !== limits) findings.push('nicht jede Bremse kürzt IPv6 auf /64');
   if (/^\s*(?:depth|excludedIPs|requestHeaderName|requestHost)\s*:/m.test(plain)) {
     findings.push('Bremse liest die Absender-Angabe statt der Socket-Adresse');
   }
   // Kurzschreibweise ({ … }) und Schlüssel in Anführungszeichen entgingen der Suche; einzige Ausnahme `tls: {}`.
-  // Vorlagen-Ausdrücke in Anführungszeichen ('{{ env … }}') sind Werte, keine Kurzschreibweise.
+  // Vorlagen-Ausdrücke in Anführungszeichen ('{{ env … }}') sind Werte, keine Kurzschreibweise; ebenso der
+  // Rechnername aus der Umgebung in einer Regel (Host(`{{ env "NAME" }}`)).
   const flow = plain
     .split('\n')
-    .map((line) => line.replace(/'\{\{[^']*\}\}'/g, "''"))
+    .map((line) =>
+      line.replace(/'\{\{[^']*\}\}'/g, "''").replace(/`\{\{ env "[A-Z][A-Z0-9_]*" \}\}`/g, '``'),
+    )
     .filter((line) => /[{}]/.test(line) && !/^\s*tls:\s*\{\}\s*$/.test(line));
   if (flow.length > 0 || /^\s*['"][\w-]+['"]\s*:/m.test(plain)) {
     findings.push('Kurzschreibweise oder Schlüssel in Anführungszeichen');
@@ -191,6 +195,47 @@ export function plaintextFindings({ api, page }, { pageLocation }) {
   if (parseBody(api?.body ?? '') !== undefined) findings.push('/api ohne HTTPS erreicht das Programm');
   if (page?.status !== 301) findings.push(`Seite ohne HTTPS: Status ${page?.status ?? 'keiner'}`);
   if (page?.headers?.location !== pageLocation) findings.push('Seite ohne HTTPS: falsches Ziel');
+  return findings;
+}
+
+/**
+ * Betreiber-Bereich (ADR 0071 Punkt 1): `operator` ist eine Anfrage an /api/operator unter dem Betreiber-Namen,
+ * `elsewhere` dieselbe unter dem Namen der Restaurants. Die erste erreicht das Programm mit unverändertem Namen,
+ * die zweite endet am Türsteher (403).
+ */
+export function operatorPathFindings(
+  { operator, elsewhere, variants = {}, restaurant = {} },
+  { operatorHost },
+) {
+  const findings = [];
+  const seen = parseBody(operator?.body ?? '');
+  if (operator?.status !== 200 || seen === undefined) {
+    findings.push(`Betreiber-Name erreicht das Programm nicht (Status ${operator?.status ?? 'keiner'})`);
+  } else if (seen.host !== operatorHost) {
+    findings.push('Betreiber-Name kommt verändert beim Programm an');
+  }
+  if (elsewhere?.status !== 403) {
+    findings.push(`/api/operator unter fremdem Namen: Status ${elsewhere?.status ?? 'keiner'}`);
+  }
+  if (parseBody(elsewhere?.body ?? '') !== undefined) {
+    findings.push('/api/operator unter fremdem Namen erreicht das Programm');
+  }
+  // Andere Schreibweisen: abgelehnt (403 von der Sperre, oder 400, wenn der Türsteher den Pfad schon als kaputt
+  // verwirft), nie beim Programm.
+  for (const [path, response] of Object.entries(variants)) {
+    const status = response?.status;
+    if (status !== 403 && status !== 400) {
+      findings.push(`${path} unter fremdem Namen: Status ${status ?? 'keiner'}`);
+    }
+    if (parseBody(response?.body ?? '') !== undefined) {
+      findings.push(`${path} unter fremdem Namen erreicht das Programm`);
+    }
+  }
+  for (const [path, response] of Object.entries(restaurant)) {
+    if (response?.status !== 200 || parseBody(response?.body ?? '') === undefined) {
+      findings.push(`Restaurant-Weg ${path} erreicht das Programm nicht (Status ${response?.status ?? 'keiner'})`);
+    }
+  }
   return findings;
 }
 

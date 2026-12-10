@@ -23,6 +23,15 @@ export function throwawaySecrets(randomBytes) {
   );
 }
 
+// Schlüssel des zweiten Faktors der Betreiber-Konten (ADR 0071 Punkt 4): genau 32 Byte, base64url ohne Auffüllung.
+const TOTP_KEY_BYTES = 32;
+const TOTP_KEY = /^[A-Za-z0-9_-]{43}$/;
+
+/** Ein frischer Schlüssel des zweiten Faktors; `randomBytes` wird hereingereicht (testbar). */
+export function throwawayTotpKey(randomBytes) {
+  return randomBytes(TOTP_KEY_BYTES).toString('base64url');
+}
+
 const AGE_RECIPIENT = /^age1[02-9ac-hj-np-z]{58}$/;
 
 /** Nur der öffentliche Schlüssel aus der Ausgabe von age-keygen; der private bleibt außen vor. */
@@ -37,13 +46,17 @@ const envText = (entries) =>
 
 /**
  * Inhalt der Geheimnisdateien wie deploy/server/secrets.example, mit Werten. Zusammengehörige Felder
- * bekommen denselben Wert; die Probe eigene. Gesichert wird nur lokal, ohne Wächter und Lebenszeichen.
+ * bekommen denselben Wert; die Probe eigene. Gesichert wird nur lokal, ohne Wächter und Lebenszeichen. Den
+ * Schlüssel des zweiten Faktors bekommt nur das Programm.
  */
-export function secretFiles(secrets, ageRecipient) {
+export function secretFiles(secrets, ageRecipient, totpKey) {
   if (!AGE_RECIPIENT.test(ageRecipient)) throw new Error('kein öffentlicher age-Schlüssel');
+  if (!TOTP_KEY.test(totpKey)) throw new Error('kein Schlüssel aus 32 Byte (base64url)');
   return {
     'app.env': envText({
       FLOVU_APP_PASSWORD: secrets.appPassword,
+      FLOVU_OPERATOR_PASSWORD: secrets.operatorPassword,
+      FLOVU_OPERATOR_TOTP_KEY: totpKey,
       FLOVU_ERROR_REPORT_MODE: '',
       FLOVU_ERROR_REPORT_URL: '',
       FLOVU_ERROR_REPORT_CONTENT: '',
@@ -185,12 +198,17 @@ export function pemParts(output) {
 }
 
 /**
- * Selbst ausgestelltes Zertifikat nur für `host`, einen Tag gültig, aus openssl in `image` (ein Image mit
+ * Selbst ausgestelltes Zertifikat nur für `host` (ein Name oder eine Liste, etwa Restaurant- und
+ * Betreiber-Name), einen Tag gültig, aus openssl in `image` (ein Image mit
  * openssl, z. B. das Datenbank-Image) ohne Netz. Beide Teile gehen über stdout, damit die Dateien dem Aufrufer
  * gehören und mit seinem Temp-Ordner verschwinden. `run(dockerArgs)` führt die Docker-Kommandozeile aus und
  * liefert { stdout }; ein Fehlschlag wirft dort. Liefert { cert, key } als PEM-Text.
  */
 export async function throwawayCertificate(run, image, host) {
+  const hosts = Array.isArray(host) ? host : [host];
+  if (hosts.length === 0 || hosts.some((name) => !/^[a-z0-9.-]+$/.test(name))) {
+    throw new Error('Wegwerf-Zertifikat: ungültiger Rechnername');
+  }
   const result = await run([
     'run',
     '--rm',
@@ -209,9 +227,9 @@ export async function throwawayCertificate(run, image, host) {
     '-days',
     '1',
     '-subj',
-    `/CN=${host}`,
+    `/CN=${hosts[0]}`,
     '-addext',
-    `subjectAltName=DNS:${host}`,
+    `subjectAltName=${hosts.map((name) => `DNS:${name}`).join(',')}`,
     '-keyout',
     '/dev/stdout',
     '-out',
@@ -298,10 +316,10 @@ export function inSubnet(address, cidr) {
   return Math.floor(toNumber(address) / size) === Math.floor(toNumber(base) / size);
 }
 
-// Rollen je Netz: aus `database` nur das Programm, aus `backup` nur die Sicherung, aus `migrate` Umbau und
-// Betreiber-Skripte (die auch als Laufzeitrolle lesen).
+// Rollen je Netz: aus `database` nur das Programm (samt Betreiber-Bereich, ADR 0071), aus `backup` nur die
+// Sicherung, aus `migrate` Umbau und Betreiber-Skripte (die auch als Laufzeitrolle lesen).
 const ROLES_OF_NETWORK = {
-  database: ['fluvo_app'],
+  database: ['fluvo_app', 'fluvo_operator'],
   backup: ['fluvo_backup'],
   migrate: ['fluvo_migrator', 'fluvo_app'],
 };

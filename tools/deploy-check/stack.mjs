@@ -48,6 +48,7 @@ import {
   throwawayCertificate,
   throwawayCertificateYaml,
   throwawaySecrets,
+  throwawayTotpKey,
 } from '../server-check/stack-plan.mjs';
 import { findBash, posix, scriptSearchPath } from './bash.mjs';
 
@@ -64,6 +65,8 @@ const suffix = randomBytes(4).toString('hex');
 const project = `fluvo-deploy-check-${suffix}`;
 // Erkennbar erfundener Rechnername; der Türsteher zeigt dafür sein eigenes Zertifikat.
 const PUBLIC_HOST = 'app.deploy-check.test';
+// Eigener Name des Betreiber-Bereichs (ADR 0071 Punkt 1), ebenso erfunden.
+const OPERATOR_HOST = 'betrieb.deploy-check.test';
 const VERSIONS = { A: `deploy-check-a-${suffix}`, B: `deploy-check-b-${suffix}` };
 const TAGS = {
   A: 'fluvo-app:deploy-check-a',
@@ -210,7 +213,7 @@ async function serverCopy(postgis) {
   )?.source;
   if (dir === undefined || !existsSync(dir))
     fail(`Dienst proxy: kein Ordner nach ${DYNAMIC_TARGET}`);
-  const { cert, key } = await throwawayCertificate(run, postgis, PUBLIC_HOST);
+  const { cert, key } = await throwawayCertificate(run, postgis, [PUBLIC_HOST, OPERATOR_HOST]);
   writeFileSync(join(dir, 'throwaway-cert.pem'), cert);
   writeFileSync(join(dir, 'throwaway-key.pem'), key);
   writeFileSync(join(dir, 'throwaway-certificate.yml'), throwawayCertificateYaml());
@@ -229,8 +232,11 @@ async function setUp(postgis) {
   chmodSync(acmeDir, 0o777);
 
   const secrets = throwawaySecrets(randomBytes);
-  secretValues = secrets;
-  for (const [file, text] of Object.entries(secretFiles(secrets, await ageRecipient()))) {
+  const totpKey = throwawayTotpKey(randomBytes);
+  secretValues = { ...secrets, totpKey };
+  for (const [file, text] of Object.entries(
+    secretFiles(secrets, await ageRecipient(), totpKey),
+  )) {
     writeFileSync(join(secretsDir, file), text, { mode: 0o600 });
   }
 
@@ -239,6 +245,7 @@ async function setUp(postgis) {
     FLOVU_SECRETS_DIR: posix(secretsDir),
     FLOVU_ACME_DIR: posix(acmeDir),
     FLOVU_PUBLIC_HOST: PUBLIC_HOST,
+    FLOVU_OPERATOR_HOST: OPERATOR_HOST,
     FLOVU_PUBLIC_HTTP_PORT: String(ports[0]),
     FLOVU_PUBLIC_HTTPS_PORT: String(ports[1]),
   };

@@ -579,6 +579,44 @@ function failedStartCases(target, marker) {
       env: [`PGPORT=${marker}`, `FLOVU_APP_PASSWORD=${marker}`],
       expect: ['PGPORT', 'PGHOST'],
     },
+    ...(target === 'app' ? operatorCommandFailedStartCases(marker) : []),
+  ];
+}
+
+// Der Konto-Befehl des Betreiber-Bereichs liegt im Programm-Image (ADR 0071 Punkt 7). Lädt er dort, prüft er seine
+// Umgebung vor jedem Zugriff und nennt nur Feldnamen; so belegt der Fehlstart, dass er samt allem, was er lädt, im
+// Image liegt.
+const OPERATOR_COMMAND = [
+  'node',
+  '--import',
+  './apps/api/demo/enable-ts.mjs',
+  'apps/api/ops/operator-account.ts',
+  'status',
+  '--login',
+  'pruef-konto',
+];
+
+function operatorCommandFailedStartCases(marker) {
+  return [
+    {
+      label: 'Konto-Befehl, leere Umgebung',
+      env: [],
+      command: OPERATOR_COMMAND,
+      expect: ['PGHOST', 'FLOVU_OPERATOR_USER', 'FLOVU_OPERATOR_PASSWORD'],
+    },
+    {
+      label: 'Konto-Befehl, ungültiger Schlüssel des zweiten Faktors',
+      env: [
+        'PGHOST=db',
+        'PGPORT=5432',
+        'PGDATABASE=fluvo',
+        'FLOVU_OPERATOR_USER=fluvo_operator',
+        `FLOVU_OPERATOR_PASSWORD=${marker}`,
+        `FLOVU_OPERATOR_TOTP_KEY=${marker}`,
+      ],
+      command: OPERATOR_COMMAND,
+      expect: ['FLOVU_OPERATOR_TOTP_KEY'],
+    },
   ];
 }
 

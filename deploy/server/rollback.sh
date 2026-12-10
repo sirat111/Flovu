@@ -29,6 +29,10 @@ previous="$STATE_DIR/release.previous.env"
 read_release "$previous" PREV || die "release.previous.env ungültig: $RELEASE_PROBLEM."
 [[ -f "$current" ]] || die 'release.env fehlt im Zustandsordner.'
 read_release "$current" CUR || die "release.env ungültig: $RELEASE_PROBLEM."
+# Fehlt eine Pflicht-Einstellung der Aufstellung (etwa FLOVU_OPERATOR_HOST), scheitert jeder Compose-Aufruf;
+# das soll mit ihrem Namen auffallen, nicht als „vorige Fassung nicht gesund“. Zugang und Schlüssel des
+# Betreiber-Bereichs prüft der Rückroll nicht: Eine vorige Fassung braucht sie nicht unbedingt.
+check_compose_config "$previous"
 
 say "Laufende Fassung: app=$CUR_APP ops=$CUR_OPS backup=$CUR_BACKUP"
 say "Zurück auf: app=$PREV_APP ops=$PREV_OPS backup=$PREV_BACKUP"

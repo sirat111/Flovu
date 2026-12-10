@@ -39,6 +39,7 @@ import {
   leakFindings,
   secretFiles,
   throwawaySecrets,
+  throwawayTotpKey,
 } from '../server-check/stack-plan.mjs';
 import {
   ageIdentityFrom,
@@ -82,6 +83,8 @@ const IMAGES = { backup: 'fluvo-backup:restore-check', ops: 'fluvo-ops:restore-c
 const APP_IMAGE_NEVER_STARTED = 'fluvo-app:restore-check-not-started';
 const MIGRATE = ['node', '--import', './apps/api/demo/enable-ts.mjs', 'apps/api/ops/migrate.ts'];
 const PUBLIC_HOST = 'app.restore-check.test';
+// Compose verlangt ihn; das Programm startet in diesem Lauf nie.
+const OPERATOR_HOST = 'betrieb.restore-check.test';
 
 const BUILD_TIMEOUT_MS = 1_800_000;
 const UP_TIMEOUT_S = 300;
@@ -213,8 +216,13 @@ async function setUpServer(key, recipient) {
   mkdirSync(acmeDir);
   // Je Server eigene Wegwerf-Passwörter, wie auf einem neuen Server; die Sicherung trägt keine.
   const secrets = throwawaySecrets(randomBytes);
-  remember(Object.fromEntries(Object.entries(secrets).map(([n, v]) => [`${key}.${n}`, v])));
-  for (const [file, text] of Object.entries(secretFiles(secrets, recipient))) {
+  const totpKey = throwawayTotpKey(randomBytes);
+  remember(
+    Object.fromEntries(
+      Object.entries({ ...secrets, totpKey }).map(([n, v]) => [`${key}.${n}`, v]),
+    ),
+  );
+  for (const [file, text] of Object.entries(secretFiles(secrets, recipient, totpKey))) {
     writeFileSync(join(secretsDir, file), text, { mode: 0o600 });
   }
   const server = {
@@ -228,6 +236,7 @@ async function setUpServer(key, recipient) {
       FLOVU_SECRETS_DIR: secretsDir,
       FLOVU_ACME_DIR: acmeDir,
       FLOVU_PUBLIC_HOST: PUBLIC_HOST,
+      FLOVU_OPERATOR_HOST: OPERATOR_HOST,
     }),
   };
   const config = JSON.parse((await composeMust(server, ['config', '--format', 'json'], 'compose config')).stdout);

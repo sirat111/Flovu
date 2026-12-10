@@ -1,7 +1,11 @@
 #!/bin/bash
 # Bereitet einen eingerichteten Server (setup-host.sh) auf das erste Ausliefern vor
 # (docs/entwicklung.md, „Einmalig auf einem neuen Server“). Aufruf mit sudo:
-#   sudo bash prepare-server.sh <rechnername> <age-empfänger> <aufstellung.tar.gz>
+#   sudo bash prepare-server.sh <rechnername> <age-empfänger> <aufstellung.tar.gz> [<betreiber-name>]
+# <betreiber-name> ist der eigene Rechnername des Betreiber-Bereichs (ADR 0071). Pflicht auf einem neuen Server
+# (wird in server.env geschrieben); auf einem bestehenden steht er in server.env oder wird so ergänzt. Fehlt er,
+# bricht das Skript ab, bevor es etwas ändert: Die Aufstellung verlangt ihn bei jedem Compose-Aufruf. Fehlen
+# Zugang oder Schlüssel des Betreiber-Bereichs in app.env, nennt ein HINWEIS den Feldnamen; deploy.sh lehnt dann ab.
 # Die Aufstellung entsteht auf dem eigenen Rechner aus einem Commit:
 #   git archive --format=tar.gz -o flovu-deploy.tar.gz <commit> deploy/server docker/postgres/init
 #
@@ -26,20 +30,29 @@ required=(
   docker/postgres/init/30-fluvo-backup-role.sh docker/postgres/init/40-fluvo-operator-role.sh
 )
 
-usage='Aufruf: sudo bash prepare-server.sh <rechnername> <age-empfänger> <aufstellung.tar.gz>'
+usage='Aufruf: sudo bash prepare-server.sh <rechnername> <age-empfänger> <aufstellung.tar.gz> [<betreiber-name>]'
 stop() {
   echo "ABBRUCH: $1"
   exit 1
 }
-(($# == 3)) || { echo "$usage"; exit 2; }
+(($# == 3 || $# == 4)) || { echo "$usage"; exit 2; }
 host="$1"
 recipient="$2"
 bundle="$3"
+operator_host="${4:-}"
 # Wie FLOVU_PUBLIC_HOST im Programm: klein, Labels aus Buchstaben, Ziffern und Bindestrich, mindestens ein
 # Punkt, keine IP, kein Port.
 label='[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?'
-[[ "$host" =~ ^$label(\.$label)+$ && ! "$host" =~ ^[0-9.]+$ ]] ||
-  { echo "Rechnername ungültig (z. B. test.example.de). $usage"; exit 2; }
+host_name_ok() {
+  [[ "$1" =~ ^$label(\.$label)+$ && ! "$1" =~ ^[0-9.]+$ ]]
+}
+host_name_ok "$host" || { echo "Rechnername ungültig (z. B. test.example.de). $usage"; exit 2; }
+# Eigener Rechnername des Betreiber-Bereichs (ADR 0071 Punkt 1): verschieden vom ersten, nicht .localhost.
+operator_name_ok() {
+  host_name_ok "$1" && [[ "$1" != "$host" && "$1" != *.localhost ]]
+}
+[[ -z "$operator_host" ]] || operator_name_ok "$operator_host" ||
+  { echo "Betreiber-Name ungültig (eigener Rechnername, verschieden vom ersten, z. B. betrieb.example.de). $usage"; exit 2; }
 # Öffentlicher Schlüssel von age; der private liegt nie auf dem Server.
 [[ "$recipient" =~ ^age1[02-9ac-hj-np-z]{58}$ ]] ||
   { echo "age-Empfänger ungültig (öffentlicher Schlüssel, beginnt mit age1). $usage"; exit 2; }
@@ -51,7 +64,8 @@ for tool in openssl flock tar; do
 done
 
 s="$base/secrets"
-# Wert eines Schlüssels aus einer vorhandenen Datei (nur für nicht geheime Werte), leer wenn keiner.
+# Wert eines Schlüssels aus einer vorhandenen Datei, leer wenn keiner. Nur für Werte, die nicht geheim sind
+# (Rechnernamen, age-Empfänger, Art der Ablage); geheime Felder prüft field_ok, ohne den Wert herauszugeben.
 value_of() {
   local line
   while IFS= read -r line || [[ -n "$line" ]]; do
@@ -72,6 +86,43 @@ if [[ -f "$s/backup.env" ]]; then
   old="$(value_of "$s/backup.env" FLOVU_BACKUP_AGE_RECIPIENT)"
   [[ "$old" == "$recipient" ]] ||
     stop "backup.env nennt einen anderen age-Empfänger (${old:-keinen}). Schlüsselwechsel von Hand, siehe docs/entwicklung.md."
+fi
+
+# Steht der Name genau einmal da und passt sein Wert auf das Muster? Gibt nichts aus, auch nicht den Wert.
+field_ok() {
+  local file="$1" name="$2" pattern="$3" line count=0 value=''
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    if [[ "$line" == "$name="* ]]; then
+      value="${line#*=}"
+      count=$((count + 1))
+    fi
+  done <"$file"
+  ((count == 1)) && [[ "$value" =~ $pattern ]]
+}
+
+# Die Aufstellung verlangt den Namen des Betreiber-Bereichs (ADR 0071): Ohne ihn scheitert jeder Compose-Aufruf,
+# auch der Lebenszeichen- und Notfall-Befehle. Deshalb vor jeder Änderung prüfen, nicht erst danach melden. Ein
+# neuer Server bekommt ihn als viertes Argument; ein bestehender hat ihn in server.env oder bekommt ihn so dazu.
+guide='docs/betrieb-betreiber-bereich.md'
+add_operator_host=0
+if [[ -f "$base/server.env" ]]; then
+  if grep -q '^FLOVU_OPERATOR_HOST=' "$base/server.env"; then
+    old="$(value_of "$base/server.env" FLOVU_OPERATOR_HOST)"
+    [[ "$(grep -c '^FLOVU_OPERATOR_HOST=' "$base/server.env")" == 1 ]] ||
+      stop "server.env nennt FLOVU_OPERATOR_HOST mehrfach. Eine Zeile behalten, dann noch einmal."
+    operator_name_ok "$old" ||
+      stop "FLOVU_OPERATOR_HOST in server.env ist leer oder kein eigener Rechnername (${old:-leer}). Berichtigen ($guide, Schritt 2), dann noch einmal."
+    [[ -z "$operator_host" || "$operator_host" == "$old" ]] ||
+      stop "server.env nennt den Betreiber-Namen $old, aufgerufen mit $operator_host."
+    operator_host="$old"
+  elif [[ -n "$operator_host" ]]; then
+    add_operator_host=1
+  else
+    stop "FLOVU_OPERATOR_HOST fehlt in server.env. Den Namen des Betreiber-Bereichs in server.env nachtragen ($guide, Schritt 2) oder als viertes Argument <betreiber-name> mitgeben; nichts geändert."
+  fi
+else
+  [[ -n "$operator_host" ]] ||
+    stop "Neuer Server: den Namen des Betreiber-Bereichs als viertes Argument <betreiber-name> mitgeben (wird als FLOVU_OPERATOR_HOST in server.env geschrieben); nichts geändert. $usage"
 fi
 
 # Halbfertiges räumt ein Abbruch weg; die laufende Aufstellung und fertige Geheimnisse bleiben. Bricht der
@@ -173,17 +224,21 @@ else
   probe_super="$(pw)"
   probe_app="$(pw)"
   probe_migrator="$(pw)"
+  # Schlüssel des zweiten Faktors der Betreiber-Konten (ADR 0071): 32 Byte Zufall als base64url, nur in app.env.
+  totp_key="$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\r\n')"
   for value in "$db_super" "$app" "$migrator" "$backup" "$operator" "$probe_super" "$probe_app" \
     "$probe_migrator"; do
     [[ "$value" =~ ^[0-9a-f]{64}$ ]] || stop "Passwort-Erzeugung gescheitert, nichts geschrieben."
   done
+  [[ "$totp_key" =~ ^[A-Za-z0-9_-]{43}$ ]] || stop "Schlüssel-Erzeugung gescheitert, nichts geschrieben."
   # Erst vollständig in einen Nebenordner schreiben, dann verschieben. Bricht der Lauf beim Verschieben ab,
   # erkennt ein zweiter Lauf den halben Satz und bricht ab, statt neue Passwörter zu erzeugen.
   draft="$(mktemp -d "$s/.new.XXXXXX")"
   printf '%s\n' "POSTGRES_PASSWORD=$db_super" "FLOVU_APP_PASSWORD=$app" \
     "FLOVU_MIGRATOR_PASSWORD=$migrator" "FLOVU_BACKUP_PASSWORD=$backup" \
     "FLOVU_OPERATOR_PASSWORD=$operator" >"$draft/db.env"
-  printf '%s\n' "FLOVU_APP_PASSWORD=$app" "FLOVU_ERROR_REPORT_MODE=" "FLOVU_ERROR_REPORT_URL=" \
+  printf '%s\n' "FLOVU_APP_PASSWORD=$app" "FLOVU_OPERATOR_PASSWORD=$operator" \
+    "FLOVU_OPERATOR_TOTP_KEY=$totp_key" "FLOVU_ERROR_REPORT_MODE=" "FLOVU_ERROR_REPORT_URL=" \
     "FLOVU_ERROR_REPORT_CONTENT=" "FLOVU_ERROR_REPORT_RESET_URL=" >"$draft/app.env"
   printf '%s\n' "FLOVU_MIGRATOR_PASSWORD=$migrator" "FLOVU_APP_PASSWORD=$app" >"$draft/ops.env"
   printf '%s\n' "POSTGRES_PASSWORD=$probe_super" "FLOVU_APP_PASSWORD=$probe_app" \
@@ -191,7 +246,7 @@ else
   # Zunächst nur auf dem Server sichern; zweiter Speicherort und Lebenszeichen kommen später dazu.
   printf '%s\n' "FLOVU_BACKUP_DB_PASSWORD=$backup" "FLOVU_BACKUP_PROBE_PASSWORD=$probe_super" \
     "FLOVU_BACKUP_AGE_RECIPIENT=$recipient" "FLOVU_BACKUP_STORAGE=local-only" >"$draft/backup.env"
-  unset db_super app migrator backup operator probe_super probe_app probe_migrator value
+  unset db_super app migrator backup operator totp_key probe_super probe_app probe_migrator value
   chown "$op:$op" "$draft"/*.env
   chmod 600 "$draft"/*.env
   for name in "${secret_files[@]}"; do
@@ -204,12 +259,24 @@ fi
 ls -l "$s"
 
 echo "--- 4 Server-Einstellungsdatei"
-if [[ -e "$base/server.env" ]]; then
+if [[ -e "$base/server.env" ]] && ((add_operator_host)); then
+  # Bisherige Zeilen unverändert, der Name dahinter; wieder erst daneben, dann umbenannt.
+  draft="$(mktemp "$base/.server.env.XXXXXX")"
+  cat -- "$base/server.env" >"$draft"
+  [[ -z "$(tail -c1 "$draft")" ]] || echo >>"$draft"
+  printf '%s\n' "FLOVU_OPERATOR_HOST=$operator_host" >>"$draft"
+  chown "$op:$op" "$draft"
+  chmod 600 "$draft"
+  mv -- "$draft" "$base/server.env"
+  draft=''
+  echo "server.env gibt es schon; FLOVU_OPERATOR_HOST ergänzt, sonst nichts geändert."
+elif [[ -e "$base/server.env" ]]; then
   echo "server.env gibt es schon, nichts überschrieben."
 else
   # Daneben schreiben, dann umbenennen: Eine halbe Datei hielte ein zweiter Lauf sonst für fertig.
   draft="$(mktemp "$base/.server.env.XXXXXX")"
-  printf '%s\n' "FLOVU_PUBLIC_HOST=$host" "FLOVU_SECRETS_DIR=$s" "FLOVU_ACME_DIR=$base/acme" >"$draft"
+  printf '%s\n' "FLOVU_PUBLIC_HOST=$host" "FLOVU_OPERATOR_HOST=$operator_host" "FLOVU_SECRETS_DIR=$s" \
+    "FLOVU_ACME_DIR=$base/acme" >"$draft"
   chown "$op:$op" "$draft"
   chmod 600 "$draft"
   mv -- "$draft" "$base/server.env"
@@ -220,6 +287,7 @@ while IFS= read -r line || [[ -n "$line" ]]; do
   if [[ "$line" =~ ^([A-Za-z_][A-Za-z0-9_]*)= ]]; then echo "${BASH_REMATCH[1]}"; fi
 done <"$base/server.env"
 echo "FLOVU_PUBLIC_HOST=$host"
+echo "FLOVU_OPERATOR_HOST=$operator_host"
 
 # Was vor dem Echtbetrieb noch fehlt, ohne Werte.
 [[ -n "$(value_of "$s/app.env" FLOVU_ERROR_REPORT_MODE)" ]] ||
@@ -228,5 +296,10 @@ echo "FLOVU_PUBLIC_HOST=$host"
   echo "HINWEIS: Sicherungen liegen nur auf dem Server; zweiter Speicherort und Lebenszeichen fehlen noch."
 [[ -s "$s/disk-watch.env" ]] ||
   echo "HINWEIS: Plattenwarnung ohne Melde-Adressen (disk-watch.env fehlt, siehe docs/entwicklung.md)."
-
+# Zugang und Schlüssel des Betreiber-Bereichs in app.env: Die Aufstellung selbst braucht sie nicht, das Programm
+# schon; deploy.sh lehnt eine neue Fassung ohne sie ab, bevor es etwas holt. Nur Feldnamen, nie Werte.
+field_ok "$s/app.env" FLOVU_OPERATOR_PASSWORD '^[A-Za-z0-9._~:/?&=%+@,-]{32,200}$' ||
+  echo "HINWEIS: FLOVU_OPERATOR_PASSWORD in app.env fehlt, ist leer, steht mehrfach da oder hat nicht die erwartete Form; vor dem Ausliefern nachholen ($guide, Schritt 2)."
+field_ok "$s/app.env" FLOVU_OPERATOR_TOTP_KEY '^[A-Za-z0-9_-]{43}$' ||
+  echo "HINWEIS: FLOVU_OPERATOR_TOTP_KEY in app.env fehlt, ist leer, steht mehrfach da oder ist nicht 32 Byte in base64url; vor dem Ausliefern nachholen ($guide, Schritt 2)."
 echo "VORBEREITUNG-FERTIG"

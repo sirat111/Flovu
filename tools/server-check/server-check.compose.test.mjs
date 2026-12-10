@@ -36,6 +36,8 @@ const POSTGIS =
 const PINS = { postgis: POSTGIS, traefik: TRAEFIK_IMAGE };
 // Rechnername aus der Server-Umgebung (erfunden); Compose setzt ihn bei `config` ein.
 const PUBLIC_HOST = 'test.flovu.test';
+// Eigener Rechnername des Betreiber-Bereichs (ADR 0071 Punkt 1), ebenso erfunden.
+const OPERATOR_HOST = 'betrieb.flovu.test';
 const built = (name) => `registry.fluvo.test/${name}:0.0.0-check@sha256:${'a'.repeat(64)}`;
 const SERVICES = ['proxy', 'app', 'db', 'backup', 'backup-probe', 'ops'];
 const NETWORKS = ['public', 'edge', 'database', 'backup', 'probe', 'backup-egress', 'migrate'];
@@ -99,6 +101,7 @@ function goodCompose() {
           FLOVU_HSTS_SECONDS: '86400',
           FLOVU_PUBLIC_HTTPS_PORT: '443',
           FLOVU_PUBLIC_HOST: PUBLIC_HOST,
+          FLOVU_OPERATOR_HOST: OPERATOR_HOST,
         },
         ports: [
           { mode: 'ingress', target: 8080, published: '80', protocol: 'tcp' },
@@ -124,6 +127,10 @@ function goodCompose() {
           PGDATABASE: 'fluvo',
           FLOVU_APP_USER: 'fluvo_app',
           FLOVU_APP_PASSWORD: '',
+          FLOVU_OPERATOR_HOST: OPERATOR_HOST,
+          FLOVU_OPERATOR_USER: 'fluvo_operator',
+          FLOVU_OPERATOR_PASSWORD: '',
+          FLOVU_OPERATOR_TOTP_KEY: '',
         },
         healthcheck: {
           test: [
@@ -690,9 +697,6 @@ describe('composeFindings: Programm hinter dem Türsteher', () => {
     'FLOVU_BACKUP_DB_PASSWORD',
     'FLOVU_BACKUP_S3_SECRET_ACCESS_KEY',
     'FLOVU_OPERATOR_KEY',
-    // Zugang der Betreiber-Rolle (ADR 0069 A): Solange es keine Betreiber-Routen gibt, braucht das Programm ihn nicht.
-    'FLOVU_OPERATOR_USER',
-    'FLOVU_OPERATOR_PASSWORD',
   ])('meldet %s in der Umgebung des Programms', (name) => {
     expectOnly(
       changed((c) => (c.services.app.environment[name] = '')),
@@ -702,7 +706,7 @@ describe('composeFindings: Programm hinter dem Türsteher', () => {
   });
 
   // Die Sicherung meldet sich nur als fluvo_backup an; ein Betreiber-Zugang in ihrer Umgebung wäre ein zweiter Weg.
-  it.each(['FLOVU_OPERATOR_USER', 'FLOVU_OPERATOR_PASSWORD'])(
+  it.each(['FLOVU_OPERATOR_USER', 'FLOVU_OPERATOR_PASSWORD', 'FLOVU_OPERATOR_TOTP_KEY'])(
     'meldet %s in der Umgebung der Sicherung',
     (name) => {
       expectOnly(
@@ -713,8 +717,9 @@ describe('composeFindings: Programm hinter dem Türsteher', () => {
     },
   );
 
-  // Der Betreiber-Container arbeitet als fluvo_migrator; der Betreiber-Zugang wäre dort ein zweiter Weg.
-  it.each(['FLOVU_OPERATOR_USER', 'FLOVU_OPERATOR_PASSWORD'])(
+  // Der Betreiber-Container arbeitet als fluvo_migrator; der Betreiber-Zugang wäre dort ein zweiter Weg. Die
+  // Konto-Befehle laufen im Programm-Container, nie hier (ADR 0071 Punkt 7).
+  it.each(['FLOVU_OPERATOR_USER', 'FLOVU_OPERATOR_PASSWORD', 'FLOVU_OPERATOR_TOTP_KEY'])(
     'meldet %s in der Umgebung des Betreiber-Containers',
     (name) => {
       expectOnly(
@@ -733,6 +738,26 @@ describe('composeFindings: Programm hinter dem Türsteher', () => {
       NAME['backup-probe'],
       'FLOVU_OPERATOR_PASSWORD',
     );
+  });
+
+  // Der Schlüssel des zweiten Faktors liegt nur beim Programm; beim Türsteher fängt ihn das Muster `_KEY$`.
+  it.each(['backup-probe', 'db', 'proxy'])(
+    'meldet FLOVU_OPERATOR_TOTP_KEY in der Umgebung von %s',
+    (service) => {
+      expectOnly(
+        changed((c) => (c.services[service].environment.FLOVU_OPERATOR_TOTP_KEY = '')),
+        NAME[service],
+        'FLOVU_OPERATOR_TOTP_KEY',
+      );
+    },
+  );
+
+  it('nennt den Wert des Schlüssels nie im Befund', () => {
+    const findings = changed(
+      (c) => (c.services.ops.environment.FLOVU_OPERATOR_TOTP_KEY = 'erfunden-schluessel-77'),
+    );
+    expect(findings.length).toBeGreaterThan(0);
+    expect(findings.join('\n')).not.toContain('erfunden-schluessel-77');
   });
 
   it.each(['postgres', 'fluvo_migrator', 'fluvo_backup'])(
@@ -826,6 +851,67 @@ describe('composeFindings: Rechnername', () => {
     expect(findings.join('\n')).not.toContain('app.flovu.test');
     expect(findings.join('\n')).not.toContain(PUBLIC_HOST);
   });
+});
+
+// Der Betreiber-Bereich hat einen eigenen Rechnernamen (ADR 0071 Punkt 1). Türsteher und Programm kennen ihn beide
+// aus der Server-Umgebung; das Programm hat dazu den Zugang der Betreiber-Rolle und den Schlüssel des zweiten Faktors.
+describe('composeFindings: Betreiber-Bereich', () => {
+  it('lässt dem Programm den Betreiber-Zugang und den Schlüssel des zweiten Faktors', () => {
+    expect(composeFindings(fixture(), PINS)).toEqual([]);
+  });
+
+  it.each(['proxy', 'app'])('meldet %s ohne FLOVU_OPERATOR_HOST', (service) => {
+    expectOnly(
+      changed((c) => delete c.services[service].environment.FLOVU_OPERATOR_HOST),
+      NAME[service],
+      'FLOVU_OPERATOR_HOST',
+    );
+    expectOnly(
+      changed((c) => (c.services[service].environment.FLOVU_OPERATOR_HOST = '')),
+      NAME[service],
+      'FLOVU_OPERATOR_HOST',
+    );
+  });
+
+  it('meldet verschiedene Betreiber-Namen an Türsteher und Programm, ohne sie zu nennen', () => {
+    const findings = changed(
+      (c) => (c.services.app.environment.FLOVU_OPERATOR_HOST = 'anders.flovu.test'),
+    );
+    expectOnly(findings, 'FLOVU_OPERATOR_HOST');
+    expect(findings.join('\n')).not.toContain('anders.flovu.test');
+    expect(findings.join('\n')).not.toContain(OPERATOR_HOST);
+  });
+
+  it('meldet einen Betreiber-Namen gleich dem Namen der Restaurants, auch in anderer Schreibweise', () => {
+    const findings = changed((c) => {
+      c.services.proxy.environment.FLOVU_OPERATOR_HOST = PUBLIC_HOST.toUpperCase();
+      c.services.app.environment.FLOVU_OPERATOR_HOST = PUBLIC_HOST.toUpperCase();
+    });
+    expectOnly(findings, 'FLOVU_OPERATOR_HOST', 'FLOVU_PUBLIC_HOST');
+    expect(findings.join('\n')).not.toContain(PUBLIC_HOST);
+  });
+
+  it.each([
+    ['ohne Rolle', (env) => delete env.FLOVU_OPERATOR_USER],
+    ['mit fremder Rolle', (env) => (env.FLOVU_OPERATOR_USER = 'fluvo_app')],
+  ])('meldet das Programm %s für den Betreiber-Zugang', (_label, mutate) => {
+    expectOnly(
+      changed((c) => mutate(c.services.app.environment)),
+      NAME.app,
+      'FLOVU_OPERATOR_USER',
+    );
+  });
+
+  it.each(['FLOVU_OPERATOR_PASSWORD', 'FLOVU_OPERATOR_TOTP_KEY'])(
+    'meldet das Programm ohne %s aus app.env',
+    (name) => {
+      expectOnly(
+        changed((c) => delete c.services.app.environment[name]),
+        NAME.app,
+        name,
+      );
+    },
+  );
 });
 
 describe('composeFindings: Datenbank, Betreiber, Probe', () => {

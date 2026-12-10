@@ -16,6 +16,7 @@ import {
   remoteAddresses,
   secretFiles,
   throwawaySecrets,
+  throwawayTotpKey,
 } from './stack-plan.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -64,11 +65,40 @@ describe('throwawaySecrets', () => {
   });
 });
 
+describe('throwawayTotpKey', () => {
+  // Wie FLOVU_OPERATOR_TOTP_KEY auf dem Server: genau 32 Byte, base64url (ADR 0071 Punkt 4).
+  it('liefert 32 Byte Zufall als base64url', () => {
+    const key = throwawayTotpKey(counterBytes());
+    expect(key).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(Buffer.from(key, 'base64url')).toHaveLength(32);
+  });
+});
+
 describe('secretFiles', () => {
   const secrets = throwawaySecrets(counterBytes());
+  const totpKey = throwawayTotpKey(counterBytes());
   const files = Object.fromEntries(
-    Object.entries(secretFiles(secrets, RECIPIENT)).map(([file, text]) => [file, parseEnv(text)]),
+    Object.entries(secretFiles(secrets, RECIPIENT, totpKey)).map(([file, text]) => [
+      file,
+      parseEnv(text),
+    ]),
   );
+
+  // Das Programm meldet sich als fluvo_operator an (ADR 0071 Punkt 1); den Schlüssel des zweiten Faktors hat nur es.
+  it('gibt dem Programm das Passwort der Betreiber-Rolle und als einzigem den Schlüssel des zweiten Faktors', () => {
+    expect(files['app.env'].FLOVU_OPERATOR_PASSWORD).toBe(files['db.env'].FLOVU_OPERATOR_PASSWORD);
+    expect(files['app.env'].FLOVU_OPERATOR_TOTP_KEY).toBe(totpKey);
+    for (const [file, entries] of Object.entries(files)) {
+      if (file === 'app.env') continue;
+      expect(Object.values(entries)).not.toContain(totpKey);
+      expect(Object.keys(entries)).not.toContain('FLOVU_OPERATOR_TOTP_KEY');
+    }
+  });
+
+  it('nimmt keinen Schlüssel an, der keine 32 Byte base64url sind', () => {
+    expect(() => secretFiles(secrets, RECIPIENT, 'zu-kurz')).toThrow();
+    expect(() => secretFiles(secrets, RECIPIENT, `${totpKey}\nFLOVU_OPERATOR_KEY=x`)).toThrow();
+  });
 
   it('enthält genau die Namen der Beispiel-Dateien', () => {
     const examples = readdirSync(EXAMPLE_DIR).filter((file) => file.endsWith('.env'));
@@ -109,8 +139,8 @@ describe('secretFiles', () => {
   });
 
   it('nimmt keinen Empfänger an, der kein öffentlicher age-Schlüssel ist', () => {
-    expect(() => secretFiles(secrets, 'AGE-SECRET-KEY-1ERFUNDEN')).toThrow();
-    expect(() => secretFiles(secrets, `${RECIPIENT}\nFLOVU_OPERATOR_KEY=x`)).toThrow();
+    expect(() => secretFiles(secrets, 'AGE-SECRET-KEY-1ERFUNDEN', totpKey)).toThrow();
+    expect(() => secretFiles(secrets, `${RECIPIENT}\nFLOVU_OPERATOR_KEY=x`, totpKey)).toThrow();
   });
 });
 
@@ -295,6 +325,19 @@ describe('connectionFindings', () => {
       ),
     ).toEqual([expect.stringMatching(/fluvo_backup.*migrate/)]);
     expect(connectionFindings([], SUBNETS)).toEqual([expect.stringMatching(/fluvo_app/)]);
+  });
+
+  // Die Betreiber-Rolle nur aus dem Netz des Programms (ADR 0071 Punkt 1).
+  it('erlaubt fluvo_operator nur aus dem Netz database', () => {
+    const app = { user: 'fluvo_app', address: '10.157.2.3' };
+    expect(
+      connectionFindings([app, { user: 'fluvo_operator', address: '10.157.2.3' }], SUBNETS),
+    ).toEqual([]);
+    for (const address of ['10.157.6.3', '10.157.3.3']) {
+      expect(
+        connectionFindings([app, { user: 'fluvo_operator', address }], SUBNETS),
+      ).toEqual([expect.stringMatching(/fluvo_operator/)]);
+    }
   });
 
   it('meldet fremde Rollen und Verbindungen aus anderen Netzen, nur mit Rolle und Netz', () => {

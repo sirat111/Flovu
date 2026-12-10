@@ -10,7 +10,10 @@
 # FLOVU_DEPLOY_WAIT_SECONDS (Frist für Start und Lebenszeichen, Vorgabe 180).
 #
 # Ablauf; jeder Schritt bricht bei Fehler ab, bis zum Start läuft die bisherige Fassung unberührt weiter:
-#   1. Vorprüfung: Sperre, Release-Datei, alte Einstellungsnamen, keine Auslagerung (swap).
+#   1. Vorprüfung: Sperre, Release-Datei, alte Einstellungsnamen, keine Auslagerung (swap), Compose-Konfiguration
+#      (`config -q`; genannt werden nur fehlende Pflicht-Variablen), Name des Betreiber-Bereichs in der
+#      Server-Umgebungsdatei und sein Zugang samt Schlüssel in app.env in gültiger Form (nur Feldnamen in der
+#      Meldung), pg_hba.conf im laufenden Datenbank-Container gleich der ausgelieferten.
 #   2. Images nach Digest holen (`--no-pull`: nur lokal vorhandene, für einen Wegwerf-Server).
 #   3. Sichern mit dem Sicherungs-Image der neuen Fassung; zählt nur mit dem Ereignis `run_succeeded`,
 #      beim ersten Deployment auch mit `run_skipped_empty` (Datenbank noch ohne Umbau).
@@ -86,6 +89,22 @@ esac
 # Compose liest die neue Fassung aus einer selbst geschriebenen Datei in fester Form, nie aus der
 # übergebenen.
 write_release "$next" "$NEW_APP" "$NEW_OPS" "$NEW_BACKUP"
+
+# Was die neue Fassung zum Starten braucht, fällt hier auf statt nach Sicherung und Umbau: gültige
+# Compose-Konfiguration, Name, Zugang und Schlüssel des Betreiber-Bereichs, die ausgelieferte pg_hba.conf in der
+# laufenden Datenbank. Die Prüfungen laufen in einer Unter-Shell, damit ihr Abbruch die Datei `next` mitnimmt.
+# Achtung: Links von `||` greift `set -e` in der Unter-Shell nicht — ein scheiternder Befehl liefe still weiter.
+# Jeder Fehlerweg der Prüfungen muss deshalb ausdrücklich über `die` enden.
+first=1
+[[ -f "$current" ]] && first=0
+(
+  check_compose_config "$next"
+  check_operator_settings
+  check_running_hba "$next" "$first"
+) || {
+  rm -f -- "$next"
+  exit 1
+}
 migrations=0
 
 # Protokoll, Meldung, Ende. release.env und release.previous.env bleiben, wie sie waren.

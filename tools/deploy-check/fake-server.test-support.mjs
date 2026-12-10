@@ -11,6 +11,8 @@
 //   backup    `run` … `backup` … `once`
 //   migrate   `run` … `ops` … `migrate.ts`
 //   health    `exec` … `proxy` … `/api/health` (Lebenszeichen durch den Türsteher)
+//   hba       `exec` … `db` … `pg_hba` (pg_hba.conf im laufenden Datenbank-Container lesen)
+//   config    ein Wort `config` (Compose-Konfiguration prüfen)
 //   up        ein Wort `up`
 //   stop      `stop`, `down`, `rm` oder `kill`
 //   other     alles andere: Exit 0, keine Ausgabe
@@ -21,7 +23,10 @@
 // Die Sicherung meldet wie der echte Sicherungs-Container ihr Ergebnis als JSON-Zeile; ohne Steuerdatei
 // `run_succeeded` (BACKUP_SUCCEEDED).
 // ctl/exit-<schritt> setzt den Exit-Code eines Schritts, ctl/out-<schritt> seine Ausgabe, ctl/leak wird
-// bei jedem Aufruf auf stdout und stderr geschrieben (Ausgabe von Docker und Containern mit Geheimnis).
+// bei jedem Aufruf auf stdout und stderr geschrieben (Ausgabe von Docker und Containern mit Geheimnis); beim
+// Schritt `hba` nur auf stderr, denn dort ist stdout genau der Inhalt der Datei.
+// `config` scheitert wie Compose an jeder Pflicht-Variablen `${NAME:?…}` aus deploy/server/compose.yml, die in
+// keiner `--env-file` einen Wert hat. ctl/out-hba enthält anfangs die ausgelieferte pg_hba.conf.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -32,6 +37,17 @@ import { findBash, posix, scriptSearchPath } from './bash.mjs';
 export const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 export const DEPLOY = join(ROOT, 'deploy', 'server', 'deploy.sh');
 export const ROLLBACK = join(ROOT, 'deploy', 'server', 'rollback.sh');
+const HBA = join(ROOT, 'deploy', 'server', 'postgres', 'pg_hba.conf');
+// Pflicht-Variablen der Aufstellung, wie Compose sie mit `${NAME:?…}` verlangt.
+const COMPOSE_REQUIRED = [
+  ...new Set(
+    [
+      ...readFileSync(join(ROOT, 'deploy', 'server', 'compose.yml'), 'utf8').matchAll(
+        /\$\{([A-Z_][A-Z0-9_]*):\?/g,
+      ),
+    ].map((match) => match[1]),
+  ),
+];
 
 export { posix };
 export const BASH = findBash();
@@ -62,6 +78,14 @@ export const ENV_VALUE_MARKER = 'server-env-value-5d2c91';
 export const SECRET_MARKER = 'secret-value-8e41f0';
 export const LEAK_MARKER = 'container-output-3b7a66';
 
+// Zugang und Schlüssel des Betreiber-Bereichs in app.env, in der Form, die prepare-server.sh erzeugt; beide
+// tragen das Geheimnis-Kennzeichen, damit eine Ausgabe auffiele. Dasselbe Passwort steht in db.env.
+export const APP_ENV_VALUES = {
+  PROBE_SECRET: SECRET_MARKER,
+  FLOVU_OPERATOR_PASSWORD: `${SECRET_MARKER}${'p'.repeat(45)}`,
+  FLOVU_OPERATOR_TOTP_KEY: `${SECRET_MARKER}${'k'.repeat(43 - SECRET_MARKER.length)}`,
+};
+
 const FAKE_DOCKER = String.raw`#!/usr/bin/env bash
 ctl="$FAKE_SERVER_CTL"
 args=("$@")
@@ -89,7 +113,13 @@ joined=" $* "
 step=other
 case "$joined" in
   *" pull "*) step=pull ;;
-  *" exec "*) case "$joined" in *" proxy "*"/api/health"*) step=health ;; esac ;;
+  *" exec "*)
+    case "$joined" in
+      *" proxy "*"/api/health"*) step=health ;;
+      *" db "*"pg_hba"*) step=hba ;;
+    esac
+    ;;
+  *" config "*) step=config ;;
   *" run "*)
     case "$joined" in
       *" ops "*"migrate.ts"*) step=migrate ;;
@@ -102,13 +132,21 @@ esac
 printf '%s|app=%s|ops=%s|backup=%s|secrets=%s|%s\n' "$step" "$app" "${'$'}{eff[FLOVU_OPS_IMAGE]:-}" \
   "${'$'}{eff[FLOVU_BACKUP_IMAGE]:-}" "${'$'}{eff[FLOVU_SECRETS_DIR]:-}" "$*" >>"$ctl/calls.log"
 if [ -f "$ctl/leak" ]; then
-  cat "$ctl/leak"
+  [ "$step" = hba ] || cat "$ctl/leak"
   cat "$ctl/leak" >&2
 fi
 [ -f "$ctl/out-$step" ] && cat "$ctl/out-$step"
 code=0
 [ -f "$ctl/exit-$step" ] && code="$(cat "$ctl/exit-$step")"
 case "$step" in
+  config)
+    for k in $FAKE_COMPOSE_REQUIRED; do
+      if [ -z "${'$'}{eff[$k]:-}" ]; then
+        printf 'error while interpolating services: required variable %s is missing a value: %s fehlt\n' "$k" "$k" >&2
+        code=1
+      fi
+    done
+    ;;
   up)
     printf '%s' "$app" >"$ctl/running-app"
     if [ -f "$ctl/up-fails" ] && grep -Fxq -- "$app" "$ctl/up-fails"; then code=1; fi
@@ -187,14 +225,24 @@ export function createServer() {
   writeFileSync(join(ctl, 'calls.log'), '');
   writeFileSync(join(ctl, 'swaps'), SWAPS_HEADER);
   writeFileSync(join(ctl, 'out-backup'), BACKUP_SUCCEEDED);
+  writeFileSync(join(ctl, 'out-hba'), readFileSync(HBA));
   for (const name of ['app', 'db', 'ops', 'backup', 'backup-probe']) {
     writeFileSync(join(secrets, `${name}.env`), `PROBE_SECRET=${SECRET_MARKER}\n`);
   }
+  writeFileSync(join(secrets, 'app.env'), envText(APP_ENV_VALUES));
+  writeFileSync(
+    join(secrets, 'db.env'),
+    envText({
+      PROBE_SECRET: SECRET_MARKER,
+      FLOVU_OPERATOR_PASSWORD: APP_ENV_VALUES.FLOVU_OPERATOR_PASSWORD,
+    }),
+  );
   const serverEnv = join(dir, 'server.env');
   const serverEnvValues = {
     FLOVU_SECRETS_DIR: posix(secrets),
     FLOVU_ACME_DIR: posix(join(dir, `acme-${ENV_VALUE_MARKER}`)),
     FLOVU_PUBLIC_HOST: `${ENV_VALUE_MARKER}.flovu.test`,
+    FLOVU_OPERATOR_HOST: `betrieb-${ENV_VALUE_MARKER}.flovu.test`,
   };
   writeFileSync(serverEnv, envText(serverEnvValues));
   for (const tag of ['A', 'B', 'C']) writeFileSync(join(dir, `release-${tag}.env`), envText(release(tag)));
@@ -206,6 +254,7 @@ export function createServer() {
     ),
     [pathName]: scriptSearchPath({ bash: BASH, first: [bin], base: withoutSbin(process.env[pathName] ?? '') }),
     FAKE_SERVER_CTL: posix(ctl),
+    FAKE_COMPOSE_REQUIRED: COMPOSE_REQUIRED.join(' '),
     FLOVU_DEPLOY_STATE_DIR: posix(state),
     FLOVU_DEPLOY_ENV_FILE: posix(serverEnv),
     // Kurze Fristen, damit ein ausbleibendes Lebenszeichen den Test nicht aufhält.
@@ -230,6 +279,13 @@ export function createServer() {
     },
     setServerEnv(text) {
       writeFileSync(serverEnv, text);
+    },
+    /** Ersetzt eine Geheimnisdatei (`app`, `db`, …) im Ordner FLOVU_SECRETS_DIR. */
+    setSecretFile(name, text) {
+      writeFileSync(join(secrets, `${name}.env`), text);
+    },
+    removeSecretFile(name) {
+      rmSync(join(secrets, `${name}.env`), { force: true });
     },
     exists(name) {
       return existsSync(join(dir, name));

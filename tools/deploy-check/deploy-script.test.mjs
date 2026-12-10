@@ -25,6 +25,7 @@
 //   dem, was Docker oder die Container ausgeben. Zahlen angewandter Migrationen als „<N> Migration(en)“.
 import { test as base, describe, expect } from 'vitest';
 import {
+  APP_ENV_VALUES,
   BACKUP_SKIPPED_EMPTY,
   createServer,
   digest,
@@ -603,6 +604,219 @@ describe('deploy.sh refuses before any step', SUITE, () => {
   });
 });
 
+// Ohne Name, Zugang und Schlüssel des Betreiber-Bereichs startet die neue Aufstellung nicht (ADR 0071). Das soll
+// vor dem Holen, Sichern und Umbauen auffallen, mit den Namen der Felder und ohne ihre Werte.
+describe('deploy.sh checks the operator settings before any step', SUITE, () => {
+  const running = async (server, w) => {
+    await w.deployOk('A');
+    server.resetCalls();
+    return w.snapshot();
+  };
+  function expectRefusedBeforeWork(w, result, before) {
+    expect(result.code).not.toBe(0);
+    for (const step of [...STEPS, 'stop']) expect(w.steps()).not.toContain(step);
+    w.expectUntouched(before);
+    w.expectLeakFree(result.output);
+  }
+  const withoutKey = (values, key) =>
+    Object.fromEntries(Object.entries(values).filter(([name]) => name !== key));
+
+  it('checks the compose configuration with both environment files before the pull', async ({
+    server,
+    w,
+  }) => {
+    await w.deployOk('A');
+    const order = w.steps();
+    expect(order).toContain('config');
+    expect(order.indexOf('config')).toBeLessThan(order.indexOf('pull'));
+    const [config] = w.of('config');
+    expect(config.args).toContain('--env-file');
+    expect(config.app).toBe(release('A').FLOVU_APP_IMAGE);
+  });
+
+  it.for([
+    { label: 'missing', text: (values) => envText(withoutKey(values, 'FLOVU_OPERATOR_HOST')) },
+    { label: 'empty', text: (values) => envText({ ...values, FLOVU_OPERATOR_HOST: '' }) },
+  ])(
+    'refuses with the operator host name $label in the server environment file',
+    async ({ text }, { server, w }) => {
+      const before = await running(server, w);
+      server.setServerEnv(text(server.serverEnvValues));
+      const result = await server.deploy([server.releaseFile('B')]);
+      expectRefusedBeforeWork(w, result, before);
+      expect(result.output).toContain('FLOVU_OPERATOR_HOST');
+      expect(result.output).toMatch(/Server-Umgebungsdatei|server\.env/);
+    },
+  );
+
+  it.for([
+    { label: 'the restaurant host name', host: (values) => values.FLOVU_PUBLIC_HOST },
+    { label: 'no dot', host: () => `betrieb-${ENV_VALUE_MARKER}` },
+    { label: 'upper case', host: () => `Betrieb-${ENV_VALUE_MARKER}.flovu.test` },
+    { label: 'a .localhost name', host: () => `betrieb-${ENV_VALUE_MARKER}.localhost` },
+  ])('refuses an operator host name with $label', async ({ host }, { server, w }) => {
+    const before = await running(server, w);
+    server.setServerEnv(
+      envText({ ...server.serverEnvValues, FLOVU_OPERATOR_HOST: host(server.serverEnvValues) }),
+    );
+    const result = await server.deploy([server.releaseFile('B')]);
+    expectRefusedBeforeWork(w, result, before);
+    expect(result.output).toContain('FLOVU_OPERATOR_HOST');
+  });
+
+  const PASSWORD = 'FLOVU_OPERATOR_PASSWORD';
+  const KEY = 'FLOVU_OPERATOR_TOTP_KEY';
+  it.for([
+    { label: 'an empty password', field: PASSWORD, values: (v) => ({ ...v, [PASSWORD]: '' }) },
+    { label: 'no password', field: PASSWORD, values: (v) => withoutKey(v, PASSWORD) },
+    {
+      label: 'a short password',
+      field: PASSWORD,
+      values: (v) => ({ ...v, [PASSWORD]: `${SECRET_MARKER}x` }),
+    },
+    {
+      label: 'a password with a space',
+      field: PASSWORD,
+      values: (v) => ({ ...v, [PASSWORD]: `${v[PASSWORD]} x` }),
+    },
+    { label: 'no key', field: KEY, values: (v) => withoutKey(v, KEY) },
+    { label: 'an empty key', field: KEY, values: (v) => ({ ...v, [KEY]: '' }) },
+    { label: 'a key one character short', field: KEY, values: (v) => ({ ...v, [KEY]: v[KEY].slice(1) }) },
+    {
+      label: 'a key in plain base64',
+      field: KEY,
+      values: (v) => ({ ...v, [KEY]: `${v[KEY].slice(0, 41)}+/` }),
+    },
+    { label: 'a key with padding', field: KEY, values: (v) => ({ ...v, [KEY]: `${v[KEY]}=` }) },
+  ])('refuses app.env with $label and names only the field', async ({ field, values }, { server, w }) => {
+    const before = await running(server, w);
+    server.setSecretFile('app', envText(values(APP_ENV_VALUES)));
+    const result = await server.deploy([server.releaseFile('B')]);
+    expectRefusedBeforeWork(w, result, before);
+    expect(result.output).toContain(field);
+    expect(result.output).toContain('app.env');
+  });
+
+  it('refuses a field that app.env names twice', async ({ server, w }) => {
+    const before = await running(server, w);
+    server.setSecretFile('app', `${envText(APP_ENV_VALUES)}${KEY}=${APP_ENV_VALUES[KEY]}\n`);
+    const result = await server.deploy([server.releaseFile('B')]);
+    expectRefusedBeforeWork(w, result, before);
+    expect(result.output).toContain(KEY);
+  });
+
+  it('refuses an operator password in app.env that differs from the one in db.env', async ({
+    server,
+    w,
+  }) => {
+    const before = await running(server, w);
+    server.setSecretFile(
+      'db',
+      envText({ PROBE_SECRET: SECRET_MARKER, [PASSWORD]: `${SECRET_MARKER}${'q'.repeat(45)}` }),
+    );
+    const result = await server.deploy([server.releaseFile('B')]);
+    expectRefusedBeforeWork(w, result, before);
+    expect(result.output).toContain(PASSWORD);
+    expect(result.output).toContain('db.env');
+  });
+
+  it('refuses an operator password that db.env names twice', async ({ server, w }) => {
+    const before = await running(server, w);
+    server.setSecretFile(
+      'db',
+      envText({ PROBE_SECRET: SECRET_MARKER, [PASSWORD]: APP_ENV_VALUES[PASSWORD] }) +
+        `${PASSWORD}=${APP_ENV_VALUES[PASSWORD]}\n`,
+    );
+    const result = await server.deploy([server.releaseFile('B')]);
+    expectRefusedBeforeWork(w, result, before);
+    expect(result.output).toContain(PASSWORD);
+    expect(result.output).toContain('db.env');
+  });
+
+  // Ohne db.env lässt sich nicht prüfen, ob die Rolle das Passwort aus app.env kennt; das fällt laut auf.
+  it('refuses when db.env is missing instead of skipping the comparison', async ({ server, w }) => {
+    const before = await running(server, w);
+    server.removeSecretFile('db');
+    const result = await server.deploy([server.releaseFile('B')]);
+    expectRefusedBeforeWork(w, result, before);
+    expect(result.output).toContain('db.env');
+  });
+
+  it('shows which variables compose misses, and nothing else compose printed', async ({
+    server,
+    w,
+  }) => {
+    const before = await running(server, w);
+    server.control('leak', `password=${LEAK_MARKER} ${SECRET_MARKER} ${ENV_VALUE_MARKER}\n`);
+    server.control(
+      'out-config',
+      `required variable FLOVU_EXAMPLE_NAME is missing a value: ${LEAK_MARKER}\n`,
+    );
+    server.control('exit-config', '1');
+    const result = await server.deploy([server.releaseFile('B')]);
+    expectRefusedBeforeWork(w, result, before);
+    expect(result.output).toContain('FLOVU_EXAMPLE_NAME');
+    expect(result.output).toMatch(/config/);
+  });
+
+  it('refuses an invalid compose configuration without a missing variable, pointing to the check by hand', async ({
+    server,
+    w,
+  }) => {
+    const before = await running(server, w);
+    server.control('out-config', `yaml: line 3: ${LEAK_MARKER}\n`);
+    server.control('exit-config', '1');
+    const result = await server.deploy([server.releaseFile('B')]);
+    expectRefusedBeforeWork(w, result, before);
+    expect(result.output).toMatch(/config -q/);
+  });
+
+  // pg_hba.conf liest die Datenbank nur beim Start ihres Containers; eine neue Zeile wirkt erst nach dem Neuerstellen.
+  it('refuses when the pg_hba.conf of the running database differs from the shipped one', async ({
+    server,
+    w,
+  }) => {
+    const before = await running(server, w);
+    server.control('out-hba', 'host all fluvo_app 10.157.2.0/24 scram-sha-256\n');
+    const result = await server.deploy([server.releaseFile('B')]);
+    expectRefusedBeforeWork(w, result, before);
+    expect(result.output).toContain('pg_hba.conf');
+    expect(result.output).toContain('--force-recreate db');
+    expect(server.runningApp()).toBe(release('A').FLOVU_APP_IMAGE);
+  });
+
+  it('reads pg_hba.conf from the running database container', async ({ server, w }) => {
+    await running(server, w);
+    server.control('out-migrate', MIGRATED(0));
+    const result = await server.deploy([server.releaseFile('B')]);
+    expect(result.code, result.output).toBe(0);
+    const [hba] = w.of('hba');
+    expect(hba.args).toMatch(/\bexec -T db\b/);
+    expect(hba.args).toContain('/etc/postgresql/pg_hba.conf');
+  });
+
+  it('goes on when no database container runs yet on the first deployment', async ({
+    server,
+    w,
+  }) => {
+    server.control('exit-hba', '1');
+    server.control('out-hba', '');
+    await w.deployOk('A');
+  });
+
+  it('refuses when the running database cannot be asked once a release was deployed', async ({
+    server,
+    w,
+  }) => {
+    const before = await running(server, w);
+    server.control('exit-hba', '1');
+    server.control('out-hba', '');
+    const result = await server.deploy([server.releaseFile('B')]);
+    expectRefusedBeforeWork(w, result, before);
+    expect(result.output).toContain('pg_hba.conf');
+  });
+});
+
 describe('deploy.sh output', SUITE, () => {
   const leaking = (server) =>
     server.control('leak', `password=${LEAK_MARKER} ${SECRET_MARKER} ${ENV_VALUE_MARKER}\n`);
@@ -695,10 +909,41 @@ describe('rollback.sh', SUITE, () => {
     server.resetCalls();
     await server.rollback();
     expect(server.dockerCalls().length).toBeGreaterThan(0);
+    // Die Prüfung der Compose-Konfiguration (`config`) liest nur und startet nichts.
     for (const call of server.dockerCalls()) {
-      expect(['up', 'health', 'stop', 'other']).toContain(call.step);
+      expect(['config', 'up', 'health', 'stop', 'other']).toContain(call.step);
       expect(call.args).not.toMatch(/restore|pg_restore|psql|migrate|\brun\b/);
     }
+  });
+
+  // Die Aufstellung verlangt den Namen des Betreiber-Bereichs; ohne ihn scheitert jeder Compose-Aufruf. Der
+  // Rückroll sagt das vor dem Start, statt die vorige Fassung für krank zu halten.
+  it('refuses before any start when the operator host name is missing, and says which setting', async ({
+    server,
+    w,
+  }) => {
+    await twoReleases(w);
+    server.resetCalls();
+    const before = w.snapshot();
+    const { FLOVU_OPERATOR_HOST: _dropped, ...rest } = server.serverEnvValues;
+    server.setServerEnv(envText(rest));
+    const result = await server.rollback();
+    expect(result.code).not.toBe(0);
+    expect(w.steps()).not.toContain('up');
+    expect(w.steps()).not.toContain('stop');
+    expect(result.output).toContain('FLOVU_OPERATOR_HOST');
+    expect(result.output).not.toMatch(/nicht gesund/);
+    w.expectUntouched(before);
+    w.expectLeakFree(result.output);
+  });
+
+  // Eine vorige Fassung braucht den Betreiber-Zugang in app.env nicht unbedingt; der Rückroll prüft ihn nicht.
+  it('rolls back even when app.env lacks the operator fields', async ({ server, w }) => {
+    await twoReleases(w);
+    server.setSecretFile('app', `PROBE_SECRET=${SECRET_MARKER}\n`);
+    const result = await server.rollback();
+    expect(result.code, result.output).toBe(0);
+    expect(server.runningApp()).toBe(release('A').FLOVU_APP_IMAGE);
   });
 
   it('warns with the number of migrations applied since the previous release', async ({
