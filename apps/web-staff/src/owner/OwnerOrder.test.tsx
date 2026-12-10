@@ -29,6 +29,7 @@ const VIEW: OwnerOrderView = {
     received_at: '2026-10-16T17:02:00.000Z',
     due_at: null,
     confirmed_minutes: null,
+    quoted_minutes: null,
     subtotal_cents: 2300,
     total_cents: 2300,
     manual_total: null,

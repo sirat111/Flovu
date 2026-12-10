@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 // Handlungen im Protokoll des Betreiber-Bereichs (ADR 0071 Punkt 6): eine feste Liste statt eines Namensmusters.
-// Dieselbe Liste steht wörtlich als CHECK auf `operator_audit_log.action` (Migration 0058); eine neue Handlung braucht
+// Dieselbe Liste steht wörtlich als CHECK auf `operator_audit_log.action` (Migration 0060); eine neue Handlung braucht
 // deshalb eine neue Migration, und die Datenbank lässt nichts Unbekanntes zu. Weder ein Name noch ein Satz gelangt so
 // ins Protokoll.
 
@@ -39,7 +39,7 @@ export const OPERATOR_AUDIT_ACTIONS = [
   'operator.signed_out',
   'operator.locked',
   ...OPERATOR_SIGN_IN_FAILURE_ACTIONS,
-  // Abrechnung (Migration 0058)
+  // Abrechnung (Migration 0060)
   'operator.price_list_versioned',
   ...OPERATOR_CUSTOMER_AUDIT_ACTIONS,
 ] as const;

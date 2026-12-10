@@ -9,7 +9,7 @@ import { inMaintenanceTransaction, type MaintenanceClient } from './transaction.
 //
 // Wie `createTenant` auf einer Migrator-Verbindung, nicht ueber `withTenant` und nicht ueber `withOperator`: Nur die
 // Wartungsrolle darf leeren, und nur unter dem Kontext genau dieses Restaurants (Policy `tenant_clear_name`, Spaltenrecht
-// nur auf `name`, Migration 0058). Ohne Lese-Policy sieht sie die Zeile nicht; die Anweisung traegt deshalb kein WHERE,
+// nur auf `name`, Migration 0060). Ohne Lese-Policy sieht sie die Zeile nicht; die Anweisung traegt deshalb kein WHERE,
 // die Policy waehlt die Zeile des Kontexts. Aus demselben Grund laesst sich ein schon leerer Name nicht von einem eben
 // geleerten unterscheiden: Beides heisst „Name ist leer“, ein zweiter Aufruf ist harmlos.
 

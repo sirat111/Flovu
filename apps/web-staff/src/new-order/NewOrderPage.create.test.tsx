@@ -180,6 +180,7 @@ function detail(totalCents: number, orderNumber = '0042'): OrderDetail {
     is_preorder: false,
     is_test: false,
     confirmed_minutes: null,
+    quoted_minutes: null,
     delivery_address_pending: false,
     current_revision: 1,
     business_date: '2026-10-06',

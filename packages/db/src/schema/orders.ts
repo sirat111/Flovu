@@ -54,6 +54,9 @@ export const orders = pgTable(
     confirmedMinutes: integer('confirmed_minutes'),
     // Wunschzeit einer Vorbestellung (FA-05 1c); genau dann gesetzt, wenn `is_preorder` gilt.
     requestedTime: timestamp('requested_time', { withTimezone: true }),
+    // Die Zeit, die die Telefon-KI aus dem Angebot vorgelesen hat (ADR 0070); NULL ohne Angebot oder ohne Zusage.
+    // Keine bestaetigte Zeit: Sie bleibt, wie sie vorgelesen wurde, umgestellt wird `confirmed_minutes`.
+    quotedMinutes: integer('quoted_minutes'),
   },
   (t) => [
     foreignKey({ columns: [t.tenantId], foreignColumns: [tenants.id] }),
@@ -92,6 +95,7 @@ export const orders = pgTable(
     ),
     check('orders_current_revision_ck', sql`current_revision > 0`),
     check('orders_confirmed_minutes_ck', sql`confirmed_minutes > 0`),
+    check('orders_quoted_minutes_ck', sql`quoted_minutes > 0`),
     // Das Merkmal haengt an der Wunschzeit, und Dauer und Wunschzeit schliessen sich aus (FA-05 1c).
     check('orders_preorder_requested_ck', sql`is_preorder = (requested_time is not null)`),
     check('orders_time_exclusive_ck', sql`confirmed_minutes is null or requested_time is null`),

@@ -10,7 +10,7 @@ import { check, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 // leert den Namen (NULL) für das Restaurant ihres Kontexts, denn nach dem Löschen eines Restaurants braucht die
 // Abrechnung ihn nicht mehr und er gilt vorsichtshalber als Personendatum; Kennung und Anlagedatum bleiben. Leer ist
 // nur NULL, nie ein leerer Text. Bewusst ohne Fremdschlüssel auf `tenants`: Die Zeile bleibt als Abrechnungsunterlage,
-// wenn das Restaurant gelöscht wird (Frist: Q112). Rechte und Policies stehen von Hand in Migration 0058, dort auch,
+// wenn das Restaurant gelöscht wird (Frist: Q112). Rechte und Policies stehen von Hand in Migration 0060, dort auch,
 // warum der CHECK Bestandszeilen nicht prüft.
 export const tenantDirectory = pgTable(
   'tenant_directory',

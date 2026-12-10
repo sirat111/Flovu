@@ -272,7 +272,7 @@ Fehlt eine davon, gilt `https` wie in Punkt 2. Ein lokaler Betreiber-Name wird b
 
 ## Nachtrag 2026-12-10 (Protokoll mit Kunden-Kennung, Sitzungsprüfung)
 
-Entschieden von Sirat (2026-12-10). Setzt [ADR 0069](0069-betreiber-bereich-abrechnung-und-provision.md) Nachtrag 2026-12-10 um, Migration 0058. Stufe unverändert [STACK].
+Entschieden von Sirat (2026-12-10). Setzt [ADR 0069](0069-betreiber-bereich-abrechnung-und-provision.md) Nachtrag 2026-12-10 um, Migration 0060. Stufe unverändert [STACK].
 
 **Kunden-Kennung.** Ergänzt Punkt 6: `operator_audit_log` bekommt die Spalte `customer_tenant_id` (uuid, leer erlaubt), die Kennung des Kunden-Restaurants. **Kein Fremdschlüssel:** Der Eintrag bleibt, wenn das Restaurant verschwindet. Die Spalte heißt bewusst nicht `tenant_id`, damit die Wächter (RLS-Katalog, Rechte-Matrix) das Protokoll weiter als reine Betreiber-Tabelle behandeln; es bekommt keine Policy nach `app.tenant_id`. Eingefügt wird weiter spaltenweise, jetzt `action`, `account_id`, `via` und `customer_tenant_id`.
 

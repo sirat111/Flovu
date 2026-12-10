@@ -83,10 +83,12 @@ export interface RejectionGates {
   readonly callForeign: CountingGate;
   // Das Ende eines Anrufs fand das Gespraech belegt (503 `busy`): an den Meldeweg einmal je Fenster und Restaurant.
   readonly callBusy: KeyedCountingGate;
-  // `quote_order` auf einem beendeten oder fremden Anruf: erwartbar, an den Meldeweg einmal je Fenster, Klasse und
-  // Restaurant.
-  readonly quoteCallEnded: KeyedCountingGate;
-  readonly quoteCallForeign: KeyedCountingGate;
+  // Eine Telefon-Funktion ausser `create_order` auf einem beendeten oder fremden Anruf: erwartbar, an den Meldeweg einmal
+  // je Fenster, Klasse und Restaurant.
+  readonly checkCallEnded: KeyedCountingGate;
+  readonly checkCallForeign: KeyedCountingGate;
+  // `create_order` bekam 503 (Ausgang unklar): an den Meldeweg einmal je Fenster und Restaurant.
+  readonly orderUnavailable: KeyedCountingGate;
   readonly eventUnknown: CountingGate;
   readonly eventUnusable: CountingGate;
   readonly deadline: CountingGate;
@@ -104,8 +106,9 @@ export function createRejectionGates(): RejectionGates {
     agentUnknown: gate(),
     callForeign: gate(),
     callBusy: perTenant(),
-    quoteCallEnded: perTenant(),
-    quoteCallForeign: perTenant(),
+    checkCallEnded: perTenant(),
+    checkCallForeign: perTenant(),
+    orderUnavailable: perTenant(),
     eventUnknown: gate(),
     eventUnusable: gate(),
     deadline: gate(),

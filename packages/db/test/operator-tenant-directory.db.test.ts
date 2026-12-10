@@ -30,7 +30,7 @@ const INPUT = {
 };
 
 const MIGRATION = fileURLToPath(
-  new URL('../migrations/0058_tenant_directory.sql', import.meta.url),
+  new URL('../migrations/0060_tenant_directory.sql', import.meta.url),
 );
 
 // Eine einzelne Anweisung aus der Migration, gefunden über ein Stück ihres Textes.
@@ -38,7 +38,7 @@ function migrationStatement(marker: string): string {
   const statements = readFileSync(MIGRATION, 'utf8').split('--> statement-breakpoint');
   const statement = statements.find((candidate) => candidate.includes(marker));
   if (statement === undefined)
-    throw new Error(`Migration 0058 traegt keine Anweisung zu ${marker}.`);
+    throw new Error(`Migration 0060 traegt keine Anweisung zu ${marker}.`);
   return statement;
 }
 

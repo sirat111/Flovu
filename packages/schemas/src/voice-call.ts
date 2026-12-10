@@ -94,14 +94,16 @@ export const VoiceCallRecordResultSchema = z.union([
 export type VoiceCallRecordResult = z.infer<typeof VoiceCallRecordResultSchema>;
 
 // Ergebnis beim Festhalten eines Anruf-Endes, das zugleich die Angebote des Gespraechs verwirft (ADR 0070, Loeschweg):
-// `discarded` zaehlt die verworfenen Angebote. `busy`: Das Gespraech war gerade gesperrt, nichts geaendert; der
-// Anbieter soll das Ende erneut schicken.
+// `discarded` zaehlt die verworfenen Angebote. `lost_quotes` steht nur, wenn dieses Ende den Anruf ohne Bestellung
+// abschloss und dabei noch gueltige Angebote verwarf: Womoeglich ging eine Bestellung verloren. `busy`: Das Gespraech
+// war gerade gesperrt, nichts geaendert; der Anbieter soll das Ende erneut schicken.
 export const VoiceCallEndResultSchema = z.union([
   z
     .object({
       ok: z.literal(true),
       status: z.enum(['recorded', 'duplicate']),
       discarded: z.number().int().nonnegative(),
+      lost_quotes: z.number().int().positive().optional(),
     })
     .strict(),
   z.object({ ok: z.literal(false), error: z.enum(['foreign_call', 'busy']) }).strict(),

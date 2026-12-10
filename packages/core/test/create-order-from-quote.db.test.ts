@@ -551,9 +551,9 @@ describe('createOrderFromQuote', () => {
     });
   });
 
-  // Der Schluessel `quote:<id>` ist derselbe, den ein direkter Aufruf von `createOrder` belegen wuerde: Eine dort schon
-  // angelegte Bestellung ist die Wiederholung, kein zweiter Weg zu einer zweiten Bestellung.
-  it('returns an order that already holds the key quote:<id>', async () => {
+  // Der Schluessel `quote:<id>` ist reserviert: Ein direkter Aufruf von `createOrder` kann ihn nicht vorab belegen, die
+  // Anlage aus dem Angebot legt danach genau eine Bestellung an.
+  it('creates exactly one order after a direct createOrder under the key quote:<id> was rejected', async () => {
     const conversation = randomUUID();
     const quote = await savePizza(conversation);
     const direct = await withTenant<CreateOrderResult>(a.tenantId, (tx) =>
@@ -568,8 +568,10 @@ describe('createOrderFromQuote', () => {
         fixedDeps(TUESDAY_NOON_BERLIN),
       ),
     );
-    expect(direct).toMatchObject({ ok: true });
-    expect(await orderFromQuote(a.tenantId, quote.quote_id, conversation, at(1))).toEqual(direct);
+    expect(direct).toEqual({ ok: false, error: 'invalid_input' });
+    expect(await ordersWithKey(reader, a.tenantId, quoteKey(quote.quote_id))).toBe(0);
+
+    createdFromQuote(await orderFromQuote(a.tenantId, quote.quote_id, conversation, at(1)));
     expect(await ordersWithKey(reader, a.tenantId, quoteKey(quote.quote_id))).toBe(1);
   });
 });

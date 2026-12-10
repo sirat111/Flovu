@@ -84,6 +84,7 @@ function detail(parts: AddressParts = { street: null, house_number: null }): Ord
     is_preorder: false,
     is_test: true,
     confirmed_minutes: null,
+    quoted_minutes: null,
     delivery_address_pending: pending,
     current_revision: 1,
     business_date: '2026-10-06',

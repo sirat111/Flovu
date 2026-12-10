@@ -107,6 +107,7 @@ function detailOf(item: OpenOrderListItem): OrderDetail {
     is_preorder: false,
     is_test: true,
     confirmed_minutes: null,
+    quoted_minutes: null,
     delivery_address_pending: false,
     current_revision: 1,
     business_date: item.business_date,
