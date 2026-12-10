@@ -59,3 +59,19 @@ export function UsersIcon() {
     </Icon>
   );
 }
+
+export function BuildingIcon() {
+  return (
+    <Icon>
+      <path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M16 9h2a2 2 0 0 1 2 2v10M2 21h20M8 7h4M8 11h4M8 15h4" />
+    </Icon>
+  );
+}
+
+export function TagIcon() {
+  return (
+    <Icon>
+      <path d="M3 12V5a2 2 0 0 1 2-2h7l9 9-9 9-9-9ZM8 8h.01" />
+    </Icon>
+  );
+}
