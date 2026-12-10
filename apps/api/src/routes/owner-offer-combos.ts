@@ -102,6 +102,7 @@ export function registerOfferComboRoutes(
           ? unreadable.get(note.offer_id)
           : undefined;
       request.log.warn(
+        // fluvo-pii-ok: der Wartungshinweis trägt nur Angebots-ID, Problemcode und Stelle
         { tenant_id: auth.tenantId, ...note, ...(issues === undefined ? {} : { issues }) },
         'offers: combo needs maintenance',
       );

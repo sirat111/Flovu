@@ -130,7 +130,10 @@ export function parseErrorReportEnv(env: NodeJS.ProcessEnv): ErrorReportConfig {
     const fieldIssues = parsed.success
       ? []
       : parsed.error.issues.map((i) => i.path.join('.') || '(root)');
-    throw new ErrorReportEnvError([...new Set([...fieldIssues, ...addresses])]);
+    throw new ErrorReportEnvError(
+      // fluvo-pii-ok: nur Namen der Umgebungsvariablen, nie ihre Werte
+      [...new Set([...fieldIssues, ...addresses])],
+    );
   }
   const e = parsed.data;
   const versions = {

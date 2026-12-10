@@ -169,7 +169,7 @@ function shutdown(): void {
   app.close().then(
     () => process.exit(0),
     (error: unknown) => {
-      app.log.error({ err: error }, 'shutdown failed');
+      app.log.error({ event: 'shutdown_failed', err: error }, 'shutdown failed');
       process.exit(1);
     },
   );

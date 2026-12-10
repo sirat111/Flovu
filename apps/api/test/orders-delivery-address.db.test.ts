@@ -21,7 +21,7 @@ import {
 import { sql, withTenant } from '@fluvo/db';
 import { buildApp } from '../src/app.js';
 import type { ApiDeps } from '../src/deps.js';
-import { serializeError } from '../src/logger.js';
+import { serializeError } from '../src/log-sanitize.js';
 import { seedSignedInSession, type SessionFixture } from './helpers/auth-fixture.js';
 
 // `POST /api/orders/:id/delivery-address` → completeDeliveryAddress (ADR 0022, Nachtrag 2026-11-04). Die

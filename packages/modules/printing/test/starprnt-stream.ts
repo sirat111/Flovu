@@ -129,7 +129,12 @@ export function printedLines(tokens: readonly StarPrntToken[]): PrintedLine[] {
     switch (token.cmd) {
       case 'size': {
         const next = SIZES[`${token.height}x${token.width}`];
-        if (next === undefined) throw new Error(`size ${token.height}x${token.width} is not used`);
+        if (next === undefined) {
+          throw new Error(
+            // fluvo-pii-ok: `token` ist ein Befehl des Druckdatenstroms, kein Zugangs-Token
+            `size ${token.height}x${token.width} is not used`,
+          );
+        }
         size = next;
         break;
       }

@@ -116,8 +116,9 @@ export const healthRoutes: FastifyPluginAsync<HealthRoutesOptions> = async (app,
     }
     if (inFlight !== undefined) return inFlight;
     if (isAbandonedBlocking(t)) return Promise.resolve('unavailable');
-    // `finally`: auch wenn die Pruefung unerwartet wirft (etwa das Log), startet die naechste Anfrage neu,
-    // statt fuer immer auf dasselbe gescheiterte Ergebnis zu warten.
+    // `finally`: auch wenn die Pruefung unerwartet wirft, startet die naechste Anfrage neu, statt fuer immer
+    // auf dasselbe gescheiterte Ergebnis zu warten. Das Log wirft dabei nicht: `log` ist `request.log` des
+    // App-Loggers, und der schreibt bei gestoertem Log-Ziel eine Ersatzzeile.
     const running = probeOnce(log)
       .then((outcome) => {
         remembered = { outcome, at: now().getTime() };

@@ -255,7 +255,10 @@ export function frameworkErrors(
       await sendBadRequest(reply, status, code);
     };
     respond().catch((cause: unknown) => {
-      request.log.error({ err: cause }, 'framework error response failed');
+      request.log.error(
+        { event: 'framework_error_response_failed', err: cause },
+        'framework error response failed',
+      );
       // Nie eine offene Antwort zuruecklassen: der Client haenge sonst, bis er selbst aufgibt.
       if (!reply.sent) reply.raw.destroy();
     });
