@@ -68,6 +68,12 @@ export const SERVER_ERROR_KINDS = [
   // und einmal taeglich als Erinnerung), eine Sperre ging verloren, ein Restaurant oder der Rundblick scheiterte. In
   // `error_type` steht der Code des Anbieters oder der Grund, nie ein Text; der HTTP-Status steht nur in der Logzeile.
   'server.voice_sync_failed',
+  // Der gemeinsame Deckel der Fehlversuche an der Betreiber-Anmeldung ist erreicht (ADR 0071 Punkt 4); bis zum Ende
+  // der Minute bekommen alle 429. Ohne Herkunft, Kontoname und Konto-ID.
+  'server.operator_sign_in_cap',
+  // Fuenf falsche Codes in Folge haben ein Betreiber-Konto hart gesperrt (ADR 0071 Punkt 4); freigeben kann nur der
+  // Befehl auf dem Server. Je Eintritt einmal, ohne Herkunft, Kontoname und Konto-ID.
+  'server.operator_locked',
 ] as const;
 export const CLIENT_ERROR_KINDS = [
   'client.schema_mismatch',

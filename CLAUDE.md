@@ -7,9 +7,9 @@ flovu ist eine KI-gestützte Bestell- und Betriebsplattform (Cloud-SaaS) für kl
 ## Jarvis und der Business Brain
 
 - **Jarvis** (`.claude/agents/jarvis.md`) ist der Generalagent und Sirats einziger Ansprechpartner. Die Hauptsitzung läuft als Jarvis (`settings.json` → `"agent": "jarvis"`). Er nimmt Arbeitspakete entgegen oder plant sie ([docs/arbeitspakete/](docs/arbeitspakete/README.md)), wählt Agenten und Skills aus, prüft und berichtet. Fachagenten reden nicht direkt mit Sirat, sie liefern an Jarvis.
-- **Business Brain** (`C:\Users\sirat\Business_Brain\Business_Brain`) ist Sirats Geschäftswissen: Idee, Annahmen mit Status, Preise, Wettbewerb, Recht. Einstieg über `index.md`. Von hier aus **nur lesen** — ein Hook blockiert Schreibzugriffe. Nichts daraus nach außen geben (Websuche, Artifacts, externe Dienste, Commit-Nachrichten).
+- **Business Brain** (`C:\Users\sirat\Business_Brain\Business_Brain`) ist Sirats Geschäftswissen: Idee, Annahmen mit Status, Preise, Wettbewerb, Recht. Einstieg über `index.md`. Von hier aus **nur lesen** — ein Hook blockiert Schreibzugriffe. Nichts daraus nach außen geben (Websuche, Artifacts, externe Dienste, Commit-Nachrichten) — und nichts davon ins Repo, denn das ist öffentlich.
 
-- **GitHub:** https://github.com/sirat111/Flovu.git (`origin`, Hauptzweig `main`) ist das zentrale Repo für allen Code, die Doku und dieses Operating System. Commit und Push nur auf Sirats Ansage — siehe `.claude/rules/git.md`.
+- **GitHub:** https://github.com/sirat111/Flovu.git (`origin`, Hauptzweig `main`) ist das zentrale, **öffentliche** Repo für allen Code, die Doku und dieses Operating System. Jeder kann es lesen. Commit und Push nur auf Sirats Ansage — siehe `.claude/rules/git.md`.
 
 ## Arbeitsmodus
 
@@ -55,11 +55,11 @@ Maßgeblich sind [ADR 0014](docs/decisions/0014-vorgehen-durchstich-spur.md) und
 
 | Ort | Inhalt |
 |---|---|
-| `.claude/agents/` | Agenten (Planer, Reviewer, Wächter) |
+| `.claude/agents/` | Agenten |
 | `.claude/skills/` | flovu-Fachwissen, wird bei Bedarf geladen |
-| `.claude/hooks/` | Automatische Prüfungen (Node-Skripte) |
+| `.claude/hooks/` | Automatische Prüfungen |
 | `.claude/rules/` | Code-Standards — vor dem Schreiben von Code lesen |
-| `.claude/commands/` | Befehle wie `/plan`, `/handoff` |
+| `.claude/commands/` | Befehle |
 | `docs/briefing.md` | Umsetzungs-Briefing, Quelle der Wahrheit für die Technik |
 | `docs/roadmap.md` | Baureihenfolge: nur Stufen mit Status |
 | `docs/open-questions.md` | Was noch nicht entschieden ist |
@@ -67,11 +67,12 @@ Maßgeblich sind [ADR 0014](docs/decisions/0014-vorgehen-durchstich-spur.md) und
 | `docs/konzept/` | Konzept-Artefakte K1–K11 (Landkarte in `README.md`) |
 | `docs/decisions/` | ADRs, eine Datei je Entscheidung; ältere nennen das Produkt noch „fluvo“ (ADR 0063) |
 | `docs/handoffs/` | Die letzten drei Übergabe-Notizen |
-| `docs/code-uebersicht.md` | Der Code in Alltagssprache für Sirat (pflegt `code-erklaerer`) |
-| `docs/entwicklung.md` | Starten, testen, prüfen: `pnpm check`, `pnpm demo`, Datenbank per Docker |
+| `docs/architektur/` | Ist-Architektur (`ist.md`) und Zielarchitektur (`ziel.md`) |
+| `docs/code-uebersicht.md` | Der Code in Alltagssprache für Sirat |
+| `docs/entwicklung.md` | Starten, testen, prüfen |
 | `docs/open-questions-erledigt.md`, `docs/archiv/` | Beantwortetes und Erledigtes: nur Historie, **nicht maßgeblich** |
 | `apps/`, `packages/` | Code (Struktur siehe Briefing §5.1) |
-| `retell-ai/` | Retell-Studio: Werkbank und Prüfstand für den Gesprächsablauf der Telefon-KI (Phasen, Wissen, Baupläne, Simulationen); kein Produktionscode |
-| `tools/cockpit/` | Lokale Übersichtsseite (http://localhost:4777). Liest `docs/arbeitspakete/` und `.claude/state/events.jsonl` — AP-Dateien deshalb exakt im Format der Vorlage halten |
+| `retell-ai/` | Retell-Studio: Werkbank und Prüfstand für den Gesprächsablauf der Telefon-KI; kein Produktionscode |
+| `tools/cockpit/` | Lokale Übersichtsseite (http://localhost:4777); liest `docs/arbeitspakete/` — AP-Dateien exakt im Format der Vorlage halten |
 
 Regeln zum Code: @.claude/rules/typescript.md · @.claude/rules/testing.md · @.claude/rules/security.md · @.claude/rules/git.md

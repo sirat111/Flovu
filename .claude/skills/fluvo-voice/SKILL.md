@@ -93,7 +93,7 @@ Stand je Agent in `voice_agent_syncs`. Code: `sync-state.ts` (Sperre, Buchungen,
 - `total_changed` mit `next_step` `requote`: Der Server legt aus demselben Entwurf sofort ein neues Angebot an (neue Nummer, Summe, Zusammenfassung); eine Bestellung entsteht nicht.
 - Übergabe ohne Bestellung bei `already_ordered` (Anruf hat schon eine), `quote_unknown` (auch die Bestellung eines anderen Anrufs zu dieser Nummer), `quote_superseded`, `quote_expired`, `day_closed` und `order_rejected` (erwartbare Ablehnung des Kerns, mit Code).
 - Eine Wiederholung derselben Nummer im selben Anruf liefert dieselbe Antwort, auch nach dem Gesprächsende. Sonst legt ein beendeter Anruf nichts mehr an.
-- Der Anruf hält die Bestellung in `voice_calls.order_id` (`outcome = 'ordered'`, danach nie geändert, Migration 0058). Endet er ohne Bestellung, setzt das Ende `no_order`; `ordered` bleibt.
+- Der Anruf hält die Bestellung in `voice_calls.order_id` (`outcome = 'ordered'`, danach nie geändert, Migration 0059). Endet er ohne Bestellung, setzt das Ende `no_order`; `ordered` bleibt.
 - `createOrder` lehnt das Präfix `quote:` in jeder Schreibweise ab; der Angebotsweg nutzt das paketinterne `createOrderUnderQuoteKey`, das zusätzlich `orders.quoted_minutes` aus `order_quotes.promised_minutes` schreibt.
 
 **Siegel:** Was eine Antwort festschreibt (Bestellung, Angebot), wird erst nach bestandener Antwortprüfung festgeschrieben. Der Handler reicht `checkAnswer` (im Betrieb `checkAnswerBySchema`) in die Transaktion; lehnt sie ab, rollt sie zurück (`not_sealed`). `quote_order` macht zuerst die älteren Angebote ungültig und legt das neue in einen Savepoint; Ablehnung oder Wurf rollt nur den Savepoint zurück.

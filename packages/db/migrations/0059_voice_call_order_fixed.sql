@@ -4,7 +4,7 @@
 -- `voice_calls.order_id` wird einmal gesetzt, in der Transaktion, die die Bestellung aus dem Angebot anlegt, und danach
 -- nie geaendert: weder geleert noch auf eine andere Bestellung umgehaengt. Die Wiederholung von `create_order` findet
 -- die Bestellung ueber diese Spalte; eine umgehaengte oder geleerte liesse einen zweiten Anruf oder eine zweite
--- Bestellung zu. Das Spaltenrecht aus 0057 erlaubt `fluvo_app` das Fortschreiben, die Datenbank haelt die Regel
+-- Bestellung zu. Das Spaltenrecht aus 0058 erlaubt `fluvo_app` das Fortschreiben, die Datenbank haelt die Regel
 -- deshalb selbst, nicht nur der Code. Derselbe Wert noch einmal und jede Aenderung an anderen Spalten (etwa das Ende
 -- des Anrufs) bleiben erlaubt. Der Trigger laeuft bei jedem UPDATE, ohne Spaltenliste: `BEFORE UPDATE OF order_id`
 -- feuerte nur, wenn die Anweisung `order_id` nennt, und uebersaehe eine Aenderung durch einen anderen Trigger, der

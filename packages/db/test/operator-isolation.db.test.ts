@@ -269,7 +269,8 @@ describe('operator tables derived from the rights of fluvo_operator', () => {
     }
   });
 
-  it('let fluvo_operator only read and append to the audit log, and insert only the action', async () => {
+  // Eingefügt werden Handlung, Konto und Weg (ADR 0071 Punkt 6); Nummer und Zeitpunkt setzt die Datenbank.
+  it('let fluvo_operator only read and append to the audit log, and insert only action, account and way', async () => {
     const result = await migrator.query<{
       can_select: boolean;
       can_insert_table: boolean;
@@ -281,6 +282,8 @@ describe('operator tables derived from the rights of fluvo_operator', () => {
       `select has_table_privilege($1, 'public.operator_audit_log', 'SELECT') as can_select,
               has_table_privilege($1, 'public.operator_audit_log', 'INSERT') as can_insert_table,
               has_column_privilege($1, 'public.operator_audit_log', 'action', 'INSERT')
+                and has_column_privilege($1, 'public.operator_audit_log', 'account_id', 'INSERT')
+                and has_column_privilege($1, 'public.operator_audit_log', 'via', 'INSERT')
                 as can_insert_action,
               has_column_privilege($1, 'public.operator_audit_log', 'seq', 'INSERT')
                 or has_column_privilege($1, 'public.operator_audit_log', 'occurred_at', 'INSERT')
@@ -302,18 +305,25 @@ describe('operator tables derived from the rights of fluvo_operator', () => {
     ]);
   });
 
-  it('let fluvo_operator only read and create operator accounts', async () => {
+  // Ändern nur die Spalten der Anmeldung (ADR 0071 Punkt 6); `login_name`, `id` und `created_at` nie.
+  it('let fluvo_operator read and create operator accounts and change only the sign-in columns', async () => {
     const result = await migrator.query<{
       can_select: boolean;
       can_insert: boolean;
       can_change: boolean;
-      can_change_column: boolean;
+      can_change_fixed_column: boolean;
+      can_change_sign_in_column: boolean;
     }>(
       `select has_table_privilege($1, 'public.operator_accounts', 'SELECT') as can_select,
               has_table_privilege($1, 'public.operator_accounts', 'INSERT') as can_insert,
               has_table_privilege($1, 'public.operator_accounts',
                                   'UPDATE, DELETE, TRUNCATE, TRIGGER, MAINTAIN') as can_change,
-              has_any_column_privilege($1, 'public.operator_accounts', 'UPDATE') as can_change_column`,
+              has_column_privilege($1, 'public.operator_accounts', 'login_name', 'UPDATE')
+                or has_column_privilege($1, 'public.operator_accounts', 'id', 'UPDATE')
+                or has_column_privilege($1, 'public.operator_accounts', 'created_at', 'UPDATE')
+                as can_change_fixed_column,
+              has_column_privilege($1, 'public.operator_accounts', 'locked_at', 'UPDATE')
+                as can_change_sign_in_column`,
       [OPERATOR_ROLE],
     );
     expect(result.rows).toEqual([
@@ -321,7 +331,8 @@ describe('operator tables derived from the rights of fluvo_operator', () => {
         can_select: true,
         can_insert: true,
         can_change: false,
-        can_change_column: false,
+        can_change_fixed_column: false,
+        can_change_sign_in_column: true,
       },
     ]);
   });
@@ -356,13 +367,20 @@ describe('connected as fluvo_operator', () => {
   let operator: DbClient;
   let migrator: DbClient;
   let tenantId: string;
-  const action = `probe.${randomUUID().replaceAll('-', '')}`;
+  // Ein erfundenes Konto, an dem die Protokollzeilen dieses Blocks hängen (ADR 0071 Punkt 6).
+  const accountId = randomUUID();
+  const action = 'operator.signed_in';
 
   beforeAll(async () => {
     operator = await connectOperator();
     migrator = await connectMigrator();
     tenantId = (await seedTenant(migrator, { name: 'Test-Pizzeria Betreiber-Probe (erfunden)' }))
       .id;
+    await operator.query(
+      `insert into operator_accounts (id, login_name, password_hash, totp_secret_enc, credentials_changed_at)
+       values ($1, $2, 'scrypt$probe', 'v1$probe', now())`,
+      [accountId, `op.${accountId.slice(0, 8)}`],
+    );
   });
 
   afterAll(async () => {
@@ -411,26 +429,29 @@ describe('connected as fluvo_operator', () => {
   );
 
   it('appends to the audit log and reads the entry back', async () => {
-    await operator.query(`insert into operator_audit_log (action) values ($1)`, [action]);
+    await operator.query(
+      `insert into operator_audit_log (action, account_id, via) values ($1, $2, 'web')`,
+      [action, accountId],
+    );
     const result = await operator.query<{ action: string }>(
-      `select action from operator_audit_log where action = $1`,
-      [action],
+      `select action from operator_audit_log where account_id = $1`,
+      [accountId],
     );
     expect(result.rows).toEqual([{ action }]);
   });
 
   it('cannot change an audit log entry (SQLSTATE 42501)', async () => {
     await expect(
-      operator.query(`update operator_audit_log set action = $1 where action = $2`, [
-        `${action}.changed`,
-        action,
+      operator.query(`update operator_audit_log set action = $1 where account_id = $2`, [
+        'operator.signed_out',
+        accountId,
       ]),
     ).rejects.toMatchObject({ code: '42501' });
   });
 
   it('cannot delete an audit log entry (SQLSTATE 42501)', async () => {
     await expect(
-      operator.query(`delete from operator_audit_log where action = $1`, [action]),
+      operator.query(`delete from operator_audit_log where account_id = $1`, [accountId]),
     ).rejects.toMatchObject({ code: '42501' });
   });
 
@@ -444,8 +465,9 @@ describe('connected as fluvo_operator', () => {
   it('cannot set its own time on an audit log entry (SQLSTATE 42501)', async () => {
     await expect(
       operator.query(
-        `insert into operator_audit_log (occurred_at, action) values ('2000-01-01T00:00:00Z', $1)`,
-        [`probe.${randomUUID().replaceAll('-', '')}`],
+        `insert into operator_audit_log (occurred_at, action, account_id, via)
+         values ('2000-01-01T00:00:00Z', $1, $2, 'web')`,
+        [action, accountId],
       ),
     ).rejects.toMatchObject({ code: '42501' });
   });
@@ -453,24 +475,27 @@ describe('connected as fluvo_operator', () => {
   it('cannot set its own sequence number on an audit log entry (SQLSTATE 42501)', async () => {
     await expect(
       operator.query(
-        `insert into operator_audit_log (seq, action) overriding system value values (1, $1)`,
-        [`probe.${randomUUID().replaceAll('-', '')}`],
+        `insert into operator_audit_log (seq, action, account_id, via)
+         overriding system value values (1, $1, $2, 'web')`,
+        [action, accountId],
       ),
     ).rejects.toMatchObject({ code: '42501' });
   });
 
-  it('creates an operator account and reads it back', async () => {
-    const created = await operator.query<{ id: string }>(
-      `insert into operator_accounts default values returning id`,
+  it('creates an operator account with the id from the code and reads it back', async () => {
+    const id = randomUUID();
+    await operator.query(
+      `insert into operator_accounts (id, login_name, password_hash, totp_secret_enc, credentials_changed_at)
+       values ($1, $2, 'scrypt$probe', 'v1$probe', now())`,
+      [id, `op.${id.slice(0, 8)}`],
     );
-    const id = created.rows[0]?.id;
-    expect(id).toBeDefined();
     const read = await operator.query(`select 1 from operator_accounts where id = $1`, [id]);
     expect(read.rowCount).toBe(1);
   });
 
   it.each([
-    ['change', `update operator_accounts set created_at = created_at`],
+    ['change the creation time of', `update operator_accounts set created_at = created_at`],
+    ['change the name of', `update operator_accounts set login_name = login_name`],
     ['delete', `delete from operator_accounts`],
     ['empty', `truncate operator_accounts`],
   ])('cannot %s operator accounts (SQLSTATE 42501)', async (_verb, statement) => {
@@ -509,9 +534,10 @@ describe('connected as fluvo_app', () => {
 
   it('cannot write into the operator audit log (SQLSTATE 42501)', async () => {
     await expect(
-      app.query(`insert into operator_audit_log (action) values ($1)`, [
-        `probe.${randomUUID().replaceAll('-', '')}`,
-      ]),
+      app.query(
+        `insert into operator_audit_log (action, account_id, via) values ($1, null, 'web')`,
+        ['operator.sign_in_unknown_login'],
+      ),
     ).rejects.toMatchObject({ code: '42501' });
   });
 });

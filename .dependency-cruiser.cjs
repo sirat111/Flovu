@@ -46,9 +46,29 @@ const OPERATOR_PLACES = {
   // Betreiber-Code: der Zugang selbst und alles, was ihn benutzen soll. Er erreicht den Restaurant-Weg nie.
   operatorCode: [OPERATOR_DB, ...OPERATOR_FEATURE_CODE],
   // Wer den Zugang erreichen darf: der Betreiber-Code und die Tests von packages/db, nicht aber deren Helfer,
-  // die als @fluvo/db/testing an Tests anderer Pakete hinausgehen.
-  mayReachOperatorDb: [OPERATOR_DB, '^packages/db/test/(?!helpers/)', ...OPERATOR_FEATURE_CODE],
+  // die als @fluvo/db/testing an Tests anderer Pakete hinausgehen. Dazu die Tests des Betreiber-Codes in Kern und API
+  // (ADR 0071); sie sind selbst kein Betreiber-Code.
+  mayReachOperatorDb: [
+    OPERATOR_DB,
+    '^packages/db/test/(?!helpers/)',
+    ...OPERATOR_FEATURE_CODE,
+    '^packages/core/test/operator-auth/',
+    '^apps/api/test/operator/',
+    // Der Abschnitt der Vorführung zur Betreiber-Anmeldung: Er legt ein Konto über den Befehl an und zeigt das
+    // Protokoll, wie die Tests oben.
+    '^apps/api/demo/demo-operator-',
+  ],
 };
+// Einhängestelle der Betreiber-Wege (ADR 0071): `app.ts` hängt `/api/operator` ein, `server.ts` liest beim Start die
+// Einstellungen des Bereichs. Beide dürfen nur den Betreiber-Ordner der API unmittelbar importieren, nichts anderes
+// vom Betreiber-Code (Regel operator-mount-only-through-api-folder). Wer die App baut — Server, Tests und Vorführung —
+// erreicht den Betreiber-Zugang damit zwangsläufig über app.ts; dieser eine Weg ist erlaubt, jeder andere nicht
+// (Regeln operator-db-unreachable-outside-operator-code und operator-code-imported-only-by-operator-places).
+const OPERATOR_MOUNT = ['^apps/api/src/app\\.ts$', '^apps/api/src/server\\.ts$'];
+const APP_BUILDERS = [...OPERATOR_MOUNT, '^apps/api/test/', '^apps/api/demo/'];
+// Konto-Schreibfunktionen des Betreiber-Bereichs (ADR 0071 Punkt 6): `@fluvo/core/operator-account-admin`. Nur die
+// Befehle auf dem Server (apps/api/ops/operator-*) duerfen sie erreichen, nie der Web-Teil.
+const OPERATOR_ACCOUNT_ADMIN = '^packages/core/src/operator-auth/account-admin/';
 const OPERATOR_FIXTURES = {
   operatorCode: [
     '^apps/api/__fixtures__/operator-restaurant-path/',
@@ -210,10 +230,35 @@ module.exports = {
         pathNot: [
           ...OPERATOR_PLACES.mayReachOperatorDb,
           ...OPERATOR_FIXTURES.mayReachOperatorDb,
+          ...APP_BUILDERS,
           '(?:^|/)node_modules/',
         ],
       },
       to: { path: OPERATOR_DB, reachable: true },
+    },
+    {
+      name: 'operator-code-imported-only-by-operator-places',
+      comment:
+        'Ergänzt die Regel über beliebig viele Schritte um die, die die App bauen (app.ts, server.ts, Tests und Vorführung): Sie erreichen den Betreiber-Zugang zwangsläufig über die Einhängestelle app.ts. Unmittelbar importieren darf Betreiber-Code (Zugang, Abrechnung, Anmeldung im Kern, Betreiber-Ordner der API, Betreiber-Befehle) deshalb nur, wer ihn erreichen darf, und die Einhängestelle selbst (ADR 0071). Jede andere Kette in den Betreiber-Code fiele an ihrem letzten Glied auf.',
+      severity: 'error',
+      from: {
+        pathNot: [
+          ...OPERATOR_PLACES.mayReachOperatorDb,
+          ...OPERATOR_FIXTURES.mayReachOperatorDb,
+          ...OPERATOR_FIXTURES.operatorCode,
+          ...OPERATOR_MOUNT,
+          '(?:^|/)node_modules/',
+        ],
+      },
+      to: { path: OPERATOR_PLACES.operatorCode },
+    },
+    {
+      name: 'operator-mount-only-through-api-folder',
+      comment:
+        'Die Einhängestelle app.ts und der Server-Start server.ts importieren vom Betreiber-Code nur den Betreiber-Ordner der API (apps/api/src/operator), nie den Zugang @fluvo/db/operator, die Anmeldung im Kern oder die Befehle unmittelbar (ADR 0071).',
+      severity: 'error',
+      from: { path: OPERATOR_MOUNT },
+      to: { path: OPERATOR_PLACES.operatorCode, pathNot: '^apps/api/src/operator/' },
     },
     {
       name: 'operator-code-reaches-only-allowed-db',
@@ -222,6 +267,14 @@ module.exports = {
       severity: 'error',
       from: { path: [...OPERATOR_PLACES.operatorCode, ...OPERATOR_FIXTURES.operatorCode] },
       to: { path: '^packages/db/', pathNot: OPERATOR_DB_REACHABLE, reachable: true },
+    },
+    {
+      name: 'operator-account-admin-only-from-commands',
+      comment:
+        'Server und Befehl melden sich beide als fluvo_operator an; die Datenbank kann sie nicht unterscheiden (ADR 0071 Punkt 6). Konten anlegen, entsperren, abschalten und Passwort oder Code neu setzen gibt es deshalb nur per Befehl auf dem Server: Die Konto-Schreibfunktionen @fluvo/core/operator-account-admin erreicht der Web-Teil apps/api/src über keinen Weg, auch nicht über eine Datei, die sie weiterreicht. Erlaubt sind nur die Befehle apps/api/ops/operator-*.',
+      severity: 'error',
+      from: { path: ['^apps/api/src/', '^apps/api/__fixtures__/[^/]+/src/'] },
+      to: { path: OPERATOR_ACCOUNT_ADMIN, reachable: true },
     },
     {
       name: 'operator-client-stays-out-of-test-helpers',
@@ -299,5 +352,10 @@ Object.defineProperty(module.exports, 'operatorPlaces', {
 });
 Object.defineProperty(module.exports, 'operatorDbReachable', {
   value: OPERATOR_DB_REACHABLE,
+  enumerable: false,
+});
+// Einhängestelle und wer die App baut, für den Mustertest in packages/db/test/operator-mount-rule.test.ts.
+Object.defineProperty(module.exports, 'operatorMount', {
+  value: { mount: OPERATOR_MOUNT, appBuilders: APP_BUILDERS },
   enumerable: false,
 });

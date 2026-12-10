@@ -1,0 +1,61 @@
+// Wortmarke und Symbole der Betreiber-App. Alle dekorativ: Der Zustand steht immer als Wort daneben.
+import type { ReactNode } from 'react';
+
+export function Brand() {
+  return (
+    <div className="brand">
+      <svg className="brand__mark" viewBox="52 77 104 30" aria-hidden="true" focusable="false">
+        <path d="M60 92 Q82 70 104 92 T148 92" fill="none" strokeWidth="6" strokeLinecap="round" />
+        <circle cx="60" cy="92" r="6" />
+        <circle cx="104" cy="92" r="6" />
+        <circle cx="148" cy="92" r="6" />
+      </svg>
+      <span className="brand__word">flovu</span>
+    </div>
+  );
+}
+
+function Icon({ className = 'icon', children }: { className?: string; children: ReactNode }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {children}
+    </svg>
+  );
+}
+
+export function ClockIcon() {
+  return (
+    <Icon>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
+    </Icon>
+  );
+}
+
+export function ErrorIcon() {
+  return (
+    <Icon>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M15 9l-6 6M9 9l6 6" />
+    </Icon>
+  );
+}
+
+export function UsersIcon() {
+  return (
+    <Icon className="icon empty__ic">
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.5a6.5 6.5 0 0 1 3.5 5.5" />
+    </Icon>
+  );
+}

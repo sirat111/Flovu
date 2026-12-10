@@ -49,6 +49,11 @@ describe('scriptFromArgs', () => {
     expect(scriptFromArgs(['serve:printer:env'])).toBe('serve:printer:env');
   });
 
+  it('serves both apps with the operator area and a demo operator account when named', () => {
+    expect(scriptFromArgs(['serve:betreiber:env'])).toBe('serve:betreiber:env');
+    expect(invocationFromArgs(['serve:betreiber:env', 'e2e/x.spec.ts'])).toBeNull();
+  });
+
   it('refuses any other script and more than one argument', () => {
     expect(scriptFromArgs(['demo'])).toBeNull();
     expect(scriptFromArgs(['seed'])).toBeNull();

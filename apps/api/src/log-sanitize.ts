@@ -185,6 +185,14 @@ export const REDACTED_FIELDS = [
   'token_hash',
   'auth_token_hash',
   'pin_hash',
+  // Betreiber-Anmeldung (ADR 0071): eingetippter Kontoname, gespeicherter Hash und verschluesseltes Geheimnis;
+  // `password` steht oben. `code` steht bewusst nicht hier: Unter diesem Namen loggen Fehler ihren SQLSTATE und
+  // Pruefungen ihren Code, ohne die ein Fehler nicht auffindbar waere.
+  'login',
+  'password_hash',
+  'totp_secret_enc',
+  // Gesetztes Cookie einer Antwort, darin das Sitzungs-Token; die Schreibweise mit Bindestrich fuer pino.
+  'set-cookie',
   // Behaelter mit fremdem Inhalt: Kopfzeilen, Rumpf, Argumente, Abfragewerte und Adressen einer Anfrage
   'headers',
   'raw_headers',

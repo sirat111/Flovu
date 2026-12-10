@@ -1,5 +1,5 @@
 {
-  "id": "6b82611d-eae1-45ad-9155-c7f0bb2d28d6",
+  "id": "386ed393-9971-4cea-957b-df68cda0494b",
   "prevId": "1008edf7-3ee1-4e48-abd4-47ed8c2a173b",
   "version": "7",
   "dialect": "postgresql",
@@ -4065,14 +4065,80 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "login_name": {
+          "name": "login_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "password_hash": {
+          "name": "password_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "totp_secret_enc": {
+          "name": "totp_secret_enc",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "totp_last_step": {
+          "name": "totp_last_step",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "totp_failures": {
+          "name": "totp_failures",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "credentials_changed_at": {
+          "name": "credentials_changed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "locked_at": {
+          "name": "locked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "disabled_at": {
+          "name": "disabled_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "operator_accounts_login_name_key": {
+          "name": "operator_accounts_login_name_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "login_name"
+          ]
+        }
+      },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "operator_accounts_login_name_ck": {
+          "name": "operator_accounts_login_name_ck",
+          "value": "login_name ~ '^[a-z0-9._-]{3,32}$'"
+        },
+        "operator_accounts_totp_failures_ck": {
+          "name": "operator_accounts_totp_failures_ck",
+          "value": "totp_failures >= 0"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.operator_audit_log": {
@@ -4108,17 +4174,79 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "via": {
+          "name": "via",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
         }
       },
-      "indexes": {},
-      "foreignKeys": {},
+      "indexes": {
+        "operator_audit_log_account_action_seq_idx": {
+          "name": "operator_audit_log_account_action_seq_idx",
+          "columns": [
+            {
+              "expression": "account_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "action",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "seq",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "operator_audit_log_account_id_operator_accounts_id_fk": {
+          "name": "operator_audit_log_account_id_operator_accounts_id_fk",
+          "tableFrom": "operator_audit_log",
+          "tableTo": "operator_accounts",
+          "columnsFrom": [
+            "account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
         "operator_audit_log_action_ck": {
           "name": "operator_audit_log_action_ck",
-          "value": "action ~ '^[a-z][a-z0-9._]{0,63}$'"
+          "value": "action in ('operator.account_created', 'operator.password_reset', 'operator.totp_reset', 'operator.account_unlocked', 'operator.account_disabled', 'operator.signed_in', 'operator.signed_out', 'operator.locked', 'operator.sign_in_unknown_login', 'operator.sign_in_wrong_password', 'operator.sign_in_wrong_code', 'operator.sign_in_paused', 'operator.sign_in_locked', 'operator.sign_in_disabled', 'operator.sign_in_key_mismatch')"
+        },
+        "operator_audit_log_account_ck": {
+          "name": "operator_audit_log_account_ck",
+          "value": "(action = 'operator.sign_in_unknown_login') = (account_id is null)"
+        },
+        "operator_audit_log_via_ck": {
+          "name": "operator_audit_log_via_ck",
+          "value": "via in ('web', 'server_command')"
         }
       },
       "isRLSEnabled": false
@@ -5327,12 +5455,6 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
-        },
-        "promised_minutes": {
-          "name": "promised_minutes",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -5431,10 +5553,6 @@
         "order_quotes_total_ck": {
           "name": "order_quotes_total_ck",
           "value": "total_cents >= 0"
-        },
-        "order_quotes_promised_minutes_ck": {
-          "name": "order_quotes_promised_minutes_ck",
-          "value": "promised_minutes > 0"
         },
         "order_quotes_expiry_ck": {
           "name": "order_quotes_expiry_ck",
@@ -5747,12 +5865,6 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
-        },
-        "quoted_minutes": {
-          "name": "quoted_minutes",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -5905,10 +6017,6 @@
         "orders_confirmed_minutes_ck": {
           "name": "orders_confirmed_minutes_ck",
           "value": "confirmed_minutes > 0"
-        },
-        "orders_quoted_minutes_ck": {
-          "name": "orders_quoted_minutes_ck",
-          "value": "quoted_minutes > 0"
         },
         "orders_preorder_requested_ck": {
           "name": "orders_preorder_requested_ck",
@@ -6639,13 +6747,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": 24
-        },
-        "is_test": {
-          "name": "is_test",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         }
       },
       "indexes": {},
@@ -7262,12 +7363,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "order_id": {
-          "name": "order_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -7276,30 +7371,7 @@
           "default": "now()"
         }
       },
-      "indexes": {
-        "voice_calls_tenant_order_uq": {
-          "name": "voice_calls_tenant_order_uq",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "order_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "order_id is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
         "voice_calls_tenant_id_tenants_id_fk": {
           "name": "voice_calls_tenant_id_tenants_id_fk",
@@ -7309,21 +7381,6 @@
             "tenant_id"
           ],
           "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "voice_calls_tenant_order_fk": {
-          "name": "voice_calls_tenant_order_fk",
-          "tableFrom": "voice_calls",
-          "tableTo": "orders",
-          "columnsFrom": [
-            "tenant_id",
-            "order_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
             "id"
           ],
           "onDelete": "no action",
@@ -7366,10 +7423,6 @@
         "voice_calls_outcome_ck": {
           "name": "voice_calls_outcome_ck",
           "value": "outcome is null or outcome in ('ordered', 'escalated', 'no_order')"
-        },
-        "voice_calls_order_outcome_ck": {
-          "name": "voice_calls_order_outcome_ck",
-          "value": "order_id is null or (outcome is not null and outcome = 'ordered')"
         }
       },
       "isRLSEnabled": false

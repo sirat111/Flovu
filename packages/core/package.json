@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./operator-auth": "./src/operator-auth/index.ts",
+    "./operator-account-admin": "./src/operator-auth/account-admin/index.ts"
   },
   "dependencies": {
     "@fluvo/db": "workspace:*",

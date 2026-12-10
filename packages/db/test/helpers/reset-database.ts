@@ -7,7 +7,7 @@ import { applyMigrations } from './migrate.js';
 // Schema `public` verwerfen, das Migrations-Ledger `drizzle` verwerfen, dann alle Migrationen frisch anwenden
 // Genutzt von `global-setup.db.ts` und der Vorführung `pnpm demo`.
 //
-// Verworfen werden Tabellen und Funktionen (Trigger-Funktionen, etwa aus 0058). Legt eine Migration
+// Verworfen werden Tabellen und Funktionen (Trigger-Funktionen, etwa aus 0059). Legt eine Migration
 // einmal eigene Typen, Sequenzen, Views oder Aggregate an, muss sie hier ergänzt werden — sonst scheitert der
 // Neuaufbau an „already exists".
 //

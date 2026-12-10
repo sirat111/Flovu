@@ -146,6 +146,10 @@ const ENTRIES = [
   'apps/api/ops/publish-voice-agent.ts',
   'apps/api/ops/requeue-dispatch.ts',
   'apps/api/ops/streets-import.ts',
+  'apps/api/ops/operator-account.ts',
+  'apps/api/demo/demo-betreiber.ts',
+  'apps/api/demo/demo-operator-account.ts',
+  'apps/api/demo/demo-operator-serve.ts',
   'apps/api/demo/demo.ts',
   'apps/api/demo/demo-meldeweg.ts',
   'apps/api/demo/demo-angebote.ts',
@@ -164,6 +168,7 @@ const ENTRIES = [
   'tools/db-guard/cli.mjs',
   'tools/db-guard/backup-role.mjs',
   'tools/db-guard/operator-role.mjs',
+  'tools/e2e/operator-env-cli.mjs',
   'tools/image-check/cli.mjs',
   'tools/image-check/serve.mjs',
   'tools/pilot-db/cli.mjs',
@@ -182,6 +187,8 @@ const NO_GUARD_NEEDED = new Set([
   'apps/api/demo/enable-ts.mjs',
   'tools/process-traces/cli.mjs',
   'tools/doc-budget/cli.mjs',
+  // Liest nur Ordner und package.json-Dateien des Repos: keine Einstellung, keine Datenbank, keine Umgebungsdatei.
+  'tools/architecture-doc/cli.mjs',
   'tools/env-rename/cli.mjs',
   // Packt nur den Kunden-Ordner in eine Zeile: keine Einstellung, keine Datenbank, keine Umgebungsdatei.
   'apps/api/ops/onboard-pack.ts',
