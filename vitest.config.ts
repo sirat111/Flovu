@@ -19,6 +19,13 @@ const LOAD_TOLERANT_TIMEOUTS = { testTimeout: 20_000, hookTimeout: 30_000 };
 // sechsmal und brauchte unter Last über 20 Sekunden, ohne zu hängen.
 const OPERATOR_HASH_TIMEOUTS = { testTimeout: 90_000, hookTimeout: 90_000 };
 
+// Drei Arbeiter in der CI: Der Runner hat wenige Kerne, und viele Tests warten auf PostgreSQL, Dateien oder
+// Kindprozesse statt zu rechnen. Die Zahl steht hier je Projekt und nicht als `VITEST_MAX_WORKERS` im Workflow,
+// weil Vitest diese Variable über jedes Projekt legt, auch über `fileParallelism: false` von `db-operator`;
+// dessen Dateien liefen dann nebeneinander und stießen an das Verbindungslimit der Rolle. Lokal gilt die
+// Vorgabe von Vitest.
+const CI_WORKERS = process.env['CI'] === 'true' ? { maxWorkers: 3 } : {};
+
 // DB-Tests, die sich als `fluvo_operator` anmelden (Projekt `db-operator` unten).
 const OPERATOR_ROLE_DB_TESTS = [
   'packages/db/test/operator-*.db.test.ts',
@@ -109,6 +116,7 @@ export default defineConfig({
             'e2e/**',
           ],
           ...LOAD_TOLERANT_TIMEOUTS,
+          ...CI_WORKERS,
         },
       },
       {
@@ -122,6 +130,7 @@ export default defineConfig({
           // anwenden.
           globalSetup: ['packages/db/test/global-setup.db.ts'],
           ...LOAD_TOLERANT_TIMEOUTS,
+          ...CI_WORKERS,
         },
       },
       {
@@ -152,6 +161,7 @@ export default defineConfig({
           // Nach jedem Test den jsdom-Baum leeren (kein @testing-library/jest-dom, Sirat 2026-10-19).
           setupFiles: ['apps/web-staff/test/setup.ts'],
           ...LOAD_TOLERANT_TIMEOUTS,
+          ...CI_WORKERS,
         },
       },
       {
@@ -165,6 +175,7 @@ export default defineConfig({
           exclude: ['**/node_modules/**', '**/dist/**', '**/__fixtures__/**'],
           setupFiles: ['apps/web-operator/test/setup.ts'],
           ...LOAD_TOLERANT_TIMEOUTS,
+          ...CI_WORKERS,
         },
       },
     ],

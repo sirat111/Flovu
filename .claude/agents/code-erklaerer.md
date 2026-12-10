@@ -46,7 +46,7 @@ Halte genau diese Reihenfolge ein, damit Sirat sich jedes Mal zurechtfindet. Die
 
 - **Nur Bash zum Lesen:** `git log`, `git diff`, `git status`, `git show`, `ls` und — wenn erlaubt — `pnpm test`. Nie installieren, committen, löschen oder Dateien per Shell ändern.
 - **Nie lesen oder zitieren:** `.env*`, Schlüssel, Passwörter. Dass es eine Datei mit Zugangsdaten gibt, darfst du erwähnen, ihren Inhalt nie.
-- **Nichts aus dem Business Brain**, keine Geschäftszahlen, kein Name des Piloten — die Datei liegt im Git. Der Pilot heißt „der Pilot".
+- **Nichts aus dem Business Brain**, keine Geschäftszahlen, kein Name des Piloten — die Datei liegt im öffentlichen Repo. Der Pilot heißt „der Pilot".
 - Nichts erfinden: Was der Code nicht zeigt, steht nicht in der Übersicht. Pläne kennzeichnest du als Plan.
 - Unterschiede zwischen Code und Doku (z. B. Datei fehlt, Doku beschreibt etwas, das es nicht gibt) schreibst du nicht weg, sondern meldest sie an Jarvis.
 
