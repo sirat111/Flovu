@@ -1,14 +1,14 @@
 # AP-213 · Betreiber-Bereich S3-0: Gerüst der Betreiber-App
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-12-10 · **Zuletzt geändert:** 2026-12-10
 - **Herkunft:** Vorschlag Jarvis
 - **Roadmap-Schritt:** 7
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-10
-- **Phase:** Bauen
+- **Phase:** Sichern
 - **Rang:** 5.57 — Notwendigkeit: ohne das Gerüst stoßen Preisliste und Kundenliste in denselben Dateien zusammen
 - **Epic:** AP-205
-- **In Arbeit seit:** 2026-12-10 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-10 · **Fertig am:** 2026-12-10
 
 ## Ziel
 
@@ -53,10 +53,10 @@ Kleiner Vorab-Schritt: Seitenleiste, Wechsel zwischen Seiten und ein leerer Plat
 
 - [x] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am 2026-12-10
 - [x] 2 · Testen zuerst — Tests geschrieben, waren rot: 35 von 37 neuen (Seitenleiste, Seitenwechsel, Bereichslisten fehlten)
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
+- [x] 4 · Prüfen — `/review` durch `code-reviewer` (zweimal), `react-reviewer`, `security-reviewer`, `a11y-architect` (ohne Vorwissen), Blocker: keine; Hinweise eingearbeitet
+- [x] 5 · Verifizieren — `/verify`: `pnpm check:throwaway` grün · Browser-Test der Anmeldung mit axe hell und dunkel grün · `pnpm audit --prod`: drei bekannte Meldungen (1 niedrig, 2 mittel), nicht aus diesem Paket
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-12-10; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
 

@@ -15,6 +15,10 @@ import {
 } from '@fluvo/schemas';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { ErrorReportPoint } from '../error-report/point.js';
+import { billingDetailsArea } from './areas/billing-details.js';
+import { customersArea } from './areas/customers.js';
+import { priceListArea } from './areas/price-list.js';
+import type { OperatorAreaPlugin } from './areas/types.js';
 import { createIpThrottle, createWindowGate, ipThrottleKey } from '../throttle.js';
 import { isLocalOperatorName, isOperatorHost, sendNotFound } from './host-split.js';
 import {
@@ -61,16 +65,19 @@ export interface OperatorRoutesOptions {
   // Ersetzbar fuer Tests, die eine laufende Pruefung anhalten; sonst die echte scrypt-Pruefung.
   readonly verifyPassword?: (password: string, stored: string) => Promise<boolean>;
   // Ersetzt die Bereiche aus `OPERATOR_AREAS`; nur fuer Tests, die einen Probe-Bereich einhaengen.
-  readonly areas?: readonly OperatorArea[];
+  readonly areas?: readonly OperatorAreaPlugin[];
 }
 
-// Ein Bereich des Betreiber-Teils (Kunden, Abrechnung, ...): ein Fastify-Plugin mit seinen Wegen, in eigener Datei.
-// Er prueft die Sitzung nicht selbst; das Konto der Anfrage liefert `operatorSessionOf`.
-export type OperatorArea = FastifyPluginAsync;
+// Alter Name fuer bestehende Tests; neuer Code nimmt `OperatorAreaPlugin` aus `areas/types.ts`.
+export type { OperatorAreaPlugin as OperatorArea } from './areas/types.js';
 
 // Hier haengt sich jeder Bereich ein. Seine Wege liegen im geschuetzten Teil unten und bekommen damit Rechnername,
 // Herkunft und Sitzung in dieser Reihenfolge geprueft, ohne eigenes Zutun.
-const OPERATOR_AREAS: readonly OperatorArea[] = [];
+export const OPERATOR_AREAS: readonly OperatorAreaPlugin[] = Object.freeze([
+  customersArea,
+  priceListArea,
+  billingDetailsArea,
+]);
 
 export interface OriginSetting {
   readonly host: string;
