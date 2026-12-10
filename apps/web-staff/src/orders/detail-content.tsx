@@ -106,9 +106,12 @@ export function formatDetailAddress(address: OrderDetailAddress): string {
 export function DetailStatus({
   order,
   timezone,
+  id,
 }: {
   readonly order: OrderDetail;
   readonly timezone: string;
+  // Damit ein Blatt sich mit dem Stand beschreiben kann (`aria-describedby`).
+  readonly id?: string | undefined;
 }) {
   const facts = [
     ORDER_TYPE_LABEL[order.order_type],
@@ -122,8 +125,9 @@ export function DetailStatus({
   if (order.ended_at !== null) facts.push(`Ende ${formatClock(order.ended_at, timezone)}`);
   if (order.reason_code !== null) facts.push(REASON_LABEL[order.reason_code]);
   return (
-    <p className="st">
+    <p className="st" id={id}>
       {STATUS_LABEL[order.status]}
+      {/* Trennt Stand und Fakten auch im berechneten Text (Beschreibung eines Blatts), unabhängig vom CSS. */}{' '}
       <small>{facts.join(' · ')}</small>
     </p>
   );

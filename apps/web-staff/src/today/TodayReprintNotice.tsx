@@ -31,6 +31,8 @@ export interface TodayReprint {
   // Die Ansage nach einer Wahl: eine Live-Region, die von Anfang an außerhalb jedes inerten Teils steht. Würde sie im
   // selben Zug erreichbar, in dem ihr Text kommt, ließen manche Vorleseprogramme die Ansage fallen.
   readonly region: ReactNode;
+  // „Nicht mehr vorhanden“ ist schon über `region` angesagt: Das Blatt zeigt den Satz dann nur still.
+  readonly saidGone: boolean;
 }
 
 // Die Wahl ist nicht protokolliert (`null`) oder es ist unklar, ob sie ankam (`unconfirmed`).
@@ -78,6 +80,10 @@ function useSettledElsewhere(
     }
   }
   return () => setChose(true);
+}
+
+function isGoneSaid(said: SheetSaid | null): boolean {
+  return said?.text === SHEET_GONE_TEXT;
 }
 
 // Das zuletzt gelesene Detail dieser Bestellung: Lädt das Blatt still neu oder scheitert das, bleibt es stehen. Ist die
@@ -148,9 +154,11 @@ export function useTodayReprint(
   const sayOnce = (closing: ReprintClosing, info: ReprintClosedInfo | undefined) => {
     if (info?.said !== true) sayText(reprintDoneText(closing, info?.copies));
   };
-  if (!open) return { inert: false, dialog: null, warning, region };
+  const saidGone = isGoneSaid(said);
+  if (!open) return { inert: false, dialog: null, warning, region, saidGone };
   return {
     inert: true,
+    saidGone,
     warning,
     region,
     dialog: (
