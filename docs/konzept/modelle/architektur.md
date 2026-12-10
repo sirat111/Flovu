@@ -1,6 +1,6 @@
 # Architekturbild flovu — Durchstich für den Piloten
 
-> **Status:** **abgenommen (Sirat, 2026-10-12)** — Entwurf architect 2026-09-23; Durchgang mit Sirat 2026-10-12 (Runde 1), nachgezogen auf Kern-Stand AP-024; Gegenlesen `architect` 2026-10-12 (2 Blocker behoben: Tabellen-Ist-Stand, Entitlements; Kostenampel-Zahlen von Sirat als nicht vertraulich bestätigt). Druckgerät bleibt offen bis AP-002.
+> **Status:** abgenommen (Sirat, 2026-10-12). Die Tabelle zum Baustand (früher §3) ist gestrichen, weil sie den Stand vom Oktober zeigte; er steht jetzt in `docs/architektur/ist.md`.
 
 **Zweck:** Ein Bild, das ohne Entwicklerausbildung lesbar ist und zeigt, *welche Technik* flovu benutzt, *wie die Teile zusammenhängen* und *wie das System wächst*. Grundlage: [briefing.md](../../briefing.md) §4 und §5 (nicht geändert), aktualisiert um die Entscheidungen ADR [0008](../../decisions/0008-fahrer-teil-spaeter-zwei-bons.md) bis [0023](../../decisions/0023-tresen-zahlung-und-tagesabschluss-append-only.md) und auf den Stand des gebauten Kerns vom 2026-10-12 (AP-014, AP-017–AP-024). Dieses Bild erfindet nichts Neues; wo etwas offen ist, steht ein Verweis auf eine Q-Nummer in [open-questions.md](../../open-questions.md).
 
@@ -9,6 +9,8 @@
 ---
 
 ## 1. Gesamtbild
+
+> Das Bild zeigt den geplanten Zusammenhang samt der Wege personenbezogener Daten. Welche Bausteine heute gebaut sind, steht geprüft in [docs/architektur/ist.md](../../architektur/ist.md), die angestrebte Form des Codes in [docs/architektur/ziel.md](../../architektur/ziel.md).
 
 **Konvention:** Durchgezogene Linie = gehört zum Bauumfang des Piloten (ob schon gebaut, steht in §3, Spalte „Stand“). Gestrichelt = kommt erst nach dem Piloten. Kantenbeschriftung mit **PD** = auf diesem Weg fließen personenbezogene Daten.
 
@@ -99,28 +101,9 @@ Aus Briefing §4 übernommen. Diese Wahl ist **Arbeitsgrundlage [STACK]**, kein 
 
 ---
 
-## 3. Was im ersten Durchstich gebaut wird — und was später
+## 3. Was gebaut ist
 
-Ziel des Durchstichs: **Anruf → Bestellung → gedruckter Bon** (Briefing §7). Der Fahrer-Teil kommt **nach** dem ersten Piloten (ADR [0008](../../decisions/0008-fahrer-teil-spaeter-zwei-bons.md)); der Internetausfall wird im Piloten mit Papier überbrückt, nicht mit der Warteschlange (ADR [0013](../../decisions/0013-internetausfall-papier-statt-offline-warteschlange-im-piloten.md)).
-
-Gebaut wurde zuerst der **Kern** (ADR [0014](../../decisions/0014-vorgehen-durchstich-spur.md)/[0018](../../decisions/0018-agiles-arbeiten-kanban-review.md): in vorführbaren Scheiben), die **Kanäle** (Telefon, Druck, Annahme-Oberfläche) folgen.
-
-| Repo-Baustein (Briefing §5.1) | Im Durchstich? | Rolle im Durchstich | Stand 2026-10-12 |
-|---|---|---|---|
-| `packages/core` | **ja** | Bestellung, Zustandsmaschine, Speisekarte, Preise, Event-Log — die nicht verhandelbare Grundlage; Entitlements (Modul-Freischaltung je Restaurant) folgen später. | **gebaut** (AP-017–AP-024): Preise, Karte, `createOrder`, Zonen/Öffnung, Zustandsmaschine mit vier Enden, Ändern als Fassung, Kassieren/Schicht/Tagesabschluss. |
-| `packages/schemas` | **ja** | Die eine Definition jeder Datenform (Zod), von allen genutzt. | **gebaut** (AP-014, AP-017–AP-024). |
-| `packages/db` | **ja** | Datenbankschema und Migrationen inkl. `tenant_id` + RLS; die Tabellen für später (`fiscal_transactions`, Teilzahlungen, Fahrer-Zuordnung) sind ab K5/ADR 0008 **geplant, aber noch nicht angelegt** (Stand Migration 0007); sie kommen mit ihrer jeweiligen Scheibe. | **gebaut** (AP-017–AP-024): Migrationen 0000–0007, RLS; insgesamt 530 unit + 447 db Tests grün. |
-| `modules/voice` | **ja** | Retell-Adapter, Function Calls, Minuten-Zählung — gegen die Sandbox (Testumgebung des Anbieters). | **noch nicht begonnen** (hängt an AP-001/R1). |
-| `modules/printing` | **ja** | Bon-Druck; bei Lieferung **zwei Exemplare** (ADR 0008); ausgelöst durch die Quittierung an der Annahme (FA-06). | **noch nicht begonnen** (Druckweg offen bis AP-002/R2). |
-| `modules/intake` | **ja (minimal)** | Manuelle Annahme über denselben `createOrder`. | **noch nicht begonnen** (der Kern-Eingang `createOrder` steht). |
-| `apps/api` | **ja** | Der Fastify-Server, der den Monolithen ausliefert. | **nur `/health`-Platzhalter** (AP-014) — fachlich noch nicht begonnen. |
-| `apps/web-staff` | **ja (minimal)** | Nur die Annahme-Ansicht; Küche/Fahrer/Admin-Ansichten später. | **noch nicht begonnen**. |
-| `modules/fiscal` | **später** | TSE-Anbindung als Code; die *Datenfelder* existieren aber ab Tag 1. Fiskalische Klärung → Q2 (Steuerberaterin, vor Pilotstart). | später (unverändert). |
-| `modules/billing` | **später** | SaaS-Abrechnung der flovu-Kunden. | später (unverändert). |
-| `modules/driver` | **später** | Fahrer-App, eigene App nach dem Piloten (ADR 0008; berührt [FEST 17] → Q19). | später (unverändert). |
-| `apps/site` (Website) | **später** | Provisionsfreier Bestellkanal. | später (unverändert). |
-| Zahlung (`PaymentProvider`) | **später** | Online-Zahlung (Q7). | später (unverändert). |
-| `modules/privacy` | **später (Grundlage jetzt)** | Auskunft/Löschung per Rufnummer; die Datenklassen dafür stehen ab K5. | später (unverändert). |
+Der Stand je Baustein steht in [docs/architektur/ist.md](../../architektur/ist.md), die Baureihenfolge in [docs/roadmap.md](../../roadmap.md).
 
 ---
 

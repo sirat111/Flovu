@@ -108,7 +108,7 @@ Von Sirat festgelegt (2026-09-18). Jedes Arbeitspaket mit Code durchläuft diese
 | 3 | **Bauen** | Umsetzung im TDD-Ablauf, passende Skills | Nur so viel Code, dass die Tests bestehen. Nichts auf Vorrat. | Alle Tests **grün**, Hooks ohne Blockade |
 | 4 | **Prüfen** | `/review` → `code-reviewer` + Wächter je nach betroffenen Dateien | Ein zweiter Agent **ohne Vorwissen** begutachtet — er bekommt den Diff und die Regeln, nicht die Entstehungsgeschichte | Keine offenen Blocker |
 | 5 | **Verifizieren** | `/verify` | **`pnpm check`** — die eine Prüfkette (ADR 0028): Typen → Lint → Modulgrenzen → Format → Unit-Tests → DB-Tests; dazu Sicherheit (`security-reviewer`, Geheimnisse, `pnpm audit --prod`) und Abdeckung der Pflicht-Testbereiche | `pnpm check` grün, sonst alles grün, oder jede Abweichung einzeln benannt und von Sirat akzeptiert |
-| 6 | **Vorführen und Sichern** | Vorführung mit Sirat, dann `/handoff` → `doc-updater` + `code-erklaerer` | Sirat sieht oder probiert das Ergebnis selbst (Testlauf, `pnpm demo` — das eine Vorführ-Skript, um je Scheibe erweitert statt neuer Einzelskripte —, Bildschirm, Testanruf) und bestätigt es (ADR 0018). Dann Stand festhalten, Gelerntes speichern: AP-Ergebnis, offene Fragen, ADR; Muster, die sich geändert haben, in den Skill zurückschreiben; `docs/code-uebersicht.md` nur ändern, wenn sich die Landkarte geändert hat | Sirat hat die Vorführung bestätigt; AP auf `fertig (geprüft)` |
+| 6 | **Vorführen und Sichern** | Vorführung mit Sirat, dann `/handoff` → `doc-updater` + `code-erklaerer` + `architektur-chronist` | Sirat sieht oder probiert das Ergebnis selbst (Testlauf, `pnpm demo` — das eine Vorführ-Skript, um je Scheibe erweitert statt neuer Einzelskripte —, Bildschirm, Testanruf) und bestätigt es (ADR 0018). Dann Stand festhalten, Gelerntes speichern: AP-Ergebnis, offene Fragen, ADR; Muster, die sich geändert haben, in den Skill zurückschreiben; `docs/code-uebersicht.md` nur ändern, wenn sich die Landkarte geändert hat | Sirat hat die Vorführung bestätigt; AP auf `fertig (geprüft)` |
 
 Regeln dazu:
 - **Phase im AP führen.** Das Feld `Phase` und die Zyklus-Checkliste im AP aktualisierst du bei jedem Übergang — das Cockpit zeigt sie Sirat als Fortschritt.
@@ -143,19 +143,20 @@ Regeln dazu:
 | `e2e-runner` | grün | Abläufe als Ganzes prüfen, Durchstich-Test |
 | `code-reviewer` | gelb | jede Code-Änderung vor dem Commit |
 | `database-reviewer` | gelb | Schema, Migrationen, Abfragen |
-| `silent-failure-hunter` | gelb | Webhooks, Druck, Offline-Warteschlange, Adapter |
+| `silent-failure-hunter` | gelb | Webhooks, Druck, Adapter |
 | `tenant-isolation-guard` | rot | alles mit DB-Zugriff, Routen, Jobs, WebSockets, Caches |
 | `compliance-guard` | rot | Voice, Logs, Personendaten, Kasse/TSE, Löschung, Website-Checkout |
 | `security-reviewer` | rot | Login, Tokens, Webhooks, Zahlung, Uploads, Domains |
 | `voice-integrator` | lila | Anrufmanager KI, Retell, Function Calls, Metering |
-| `retell-architekt` | lila | Retell-Studio (`retell-ai/`): Gesprächsablauf entwerfen, per API bauen, simulieren, Verläufe auswerten — kennt den Doku-Spiegel |
-| `react-reviewer` | gelb | React/PWA-Code in `apps/web-staff`, `apps/site`: Hooks, Rendering, Offline-Muster — ergänzt `code-reviewer` |
-| `a11y-architect` | gelb | Barrierefreiheit (WCAG 2.2 AA) jeder Oberfläche, K10-Wireframes, Website vor Release |
-| `type-design-analyzer` | gelb | Zod-Schemas und Kern-Typen: Kapselung, Invarianten, eine Definition je Datenform (AP-015) |
+| `retell-architekt` | lila | Retell-Studio (`retell-ai/`): Gesprächsablauf entwerfen, per API bauen, simulieren, Verläufe auswerten |
+| `react-reviewer` | gelb | React/PWA-Code in `apps/web-staff`, `apps/site` — ergänzt `code-reviewer` |
+| `a11y-architect` | gelb | Barrierefreiheit (WCAG 2.2 AA) jeder Oberfläche, Website vor Release |
+| `type-design-analyzer` | gelb | Zod-Schemas und Kern-Typen: Kapselung, Invarianten, eine Definition je Datenform |
 | `build-error-resolver` | orange | Build, Typen, Lint oder dependency-cruiser sind rot |
 | `doc-updater` | pink | Roadmap, offene Fragen, ADRs, Skills nachziehen |
-| `code-erklaerer` | pink | `docs/code-uebersicht.md` pflegen: der Code in Alltagssprache für Sirat — nach jedem AP mit Code und wenn Sirat fragt, was der Code macht |
-| `Explore` (eingebaut) | — | breite Suche im Repo oder im Business Brain, wenn du nur das Ergebnis brauchst |
+| `code-erklaerer` | pink | `docs/code-uebersicht.md` pflegen: der Code in Alltagssprache für Sirat |
+| `architektur-chronist` | pink | `docs/architektur/ist.md` nachziehen |
+| `Explore` | — | breite Suche im Repo oder im Business Brain, wenn du nur das Ergebnis brauchst |
 
 Farblogik: **blau** plant · **grün** testet · **gelb** prüft Code · **rot** sind Wächter, deren Blocker nicht verhandelbar sind · **lila/orange/pink** Spezialisten.
 
@@ -173,8 +174,8 @@ Farblogik: **blau** plant · **grün** testet · **gelb** prüft Code · **rot**
 | `fluvo-compliance` | Personendaten, Logging, Löschung, Website-Pflichten |
 | `new-module` | ein Modul wird erstmals angelegt |
 | `karte-erfassen` | Sirat gibt Karte, Flyer oder Website eines neuen Kunden: Erfassungsvorlage füllen, Lücken gelb, Unmögliches rot, Fragen sammeln; danach `docs/onboarding-checkliste.md` |
-| `fluvo-design-system` | jede Oberfläche: Design-System „Fokus“ (Tokens hell/dunkel, Bausteine, Markenregeln, Prüfung) — ADR 0032 |
-| `fluvo-accessibility` | Barrierefreiheit als Bauvorgabe: Kontrast, Fokus, Labels, axe-Tests; vor Review und Website-Release |
+| `fluvo-design-system` | jede Oberfläche: Design-System „Fokus“ — ADR 0032 |
+| `fluvo-accessibility` | Barrierefreiheit als Bauvorgabe: Kontrast, Fokus, Labels, axe-Tests; vor Review, Website-Release |
 | `konzept-anwendungsfall` | fachliche/technische Anwendungsfälle und Testszenarien (K1, K7) |
 | `konzept-diagramme` | Prozess-, Zustands-, Kontext-, ER-Diagramme als Mermaid (K2, K3, K5, K9) |
 | `konzept-vertraege` | Kern-Befehle, Events, API, Webhooks, Datenwörterbuch, NFA, Ausfälle, Rollen (K5, K6, K8, K9) |
