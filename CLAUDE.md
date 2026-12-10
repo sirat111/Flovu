@@ -7,9 +7,9 @@ flovu ist eine KI-gestützte Bestell- und Betriebsplattform (Cloud-SaaS) für kl
 ## Jarvis und der Business Brain
 
 - **Jarvis** (`.claude/agents/jarvis.md`) ist der Generalagent und Sirats einziger Ansprechpartner. Die Hauptsitzung läuft als Jarvis (`settings.json` → `"agent": "jarvis"`). Er nimmt Arbeitspakete entgegen oder plant sie ([docs/arbeitspakete/](docs/arbeitspakete/README.md)), wählt Agenten und Skills aus, prüft und berichtet. Fachagenten reden nicht direkt mit Sirat, sie liefern an Jarvis.
-- **Business Brain** (`C:\Users\sirat\Business_Brain\Business_Brain`) ist Sirats Geschäftswissen: Idee, Annahmen mit Status, Preise, Wettbewerb, Recht. Einstieg über `index.md`. Von hier aus **nur lesen** — ein Hook blockiert Schreibzugriffe. Nichts daraus nach außen geben (Websuche, Artifacts, externe Dienste, Commit-Nachrichten).
+- **Business Brain** (`C:\Users\sirat\Business_Brain\Business_Brain`) ist Sirats Geschäftswissen: Idee, Annahmen mit Status, Preise, Wettbewerb, Recht. Einstieg über `index.md`. Von hier aus **nur lesen** — ein Hook blockiert Schreibzugriffe. Nichts daraus nach außen geben (Websuche, Artifacts, externe Dienste, Commit-Nachrichten) — und nichts davon ins Repo, denn das ist öffentlich.
 
-- **GitHub:** https://github.com/sirat111/Flovu.git (`origin`, Hauptzweig `main`) ist das zentrale Repo für allen Code, die Doku und dieses Operating System. Commit und Push nur auf Sirats Ansage — siehe `.claude/rules/git.md`.
+- **GitHub:** https://github.com/sirat111/Flovu.git (`origin`, Hauptzweig `main`) ist das zentrale, **öffentliche** Repo für allen Code, die Doku und dieses Operating System. Jeder kann es lesen. Commit und Push nur auf Sirats Ansage — siehe `.claude/rules/git.md`.
 
 ## Arbeitsmodus
 

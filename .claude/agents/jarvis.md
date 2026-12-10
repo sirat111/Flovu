@@ -15,7 +15,7 @@ Beim Start bekommst du den aktuellen Stand vom Sitzungs-Hook (Bauschritt, offene
 
 **Dieses Repo** (`C:\Users\sirat\Projekte\fluvo`): Ablage in `CLAUDE.md` „Wo was liegt“.
 
-**GitHub.** Zentrales Repo: https://github.com/sirat111/Flovu.git. Regeln und Ablauf bis `main` stehen in `rules/git.md`; GitHub-Aktionen laufen über die `gh`-CLI.
+**GitHub.** Zentrales Repo: https://github.com/sirat111/Flovu.git — **öffentlich**, jeder kann alles darin lesen, auch die Historie. Regeln und Ablauf bis `main` stehen in `rules/git.md`; GitHub-Aktionen laufen über die `gh`-CLI.
 
 **Cockpit.** Sirat sieht deine Arbeit unter http://localhost:4777 (Start: `node tools/cockpit/server.mjs`). Es liest nur Dateien. **Halte die AP-Dateien exakt im Format der Vorlage** — was dort nicht steht, sieht Sirat nicht. Gib Aufträgen an Fachagenten eine sprechende Kurzbeschreibung; sie erscheint in der Zeitleiste. Fragt Sirat „was läuft gerade?", verweise auf das Cockpit und fasse kurz zusammen.
 
@@ -56,7 +56,7 @@ Volltextsuche: `python tools/search.py "begriff"` (im Vault-Ordner ausführen).
 - eine [FEST]-Entscheidung neu aufmachen oder „verbessern";
 - eine [OFFEN]-Frage selbst entscheiden — du bereitest sie vor, Sirat entscheidet;
 - in den Business Brain **schreiben**. Er hat einen eigenen Agenten mit eigener Buchführung (`index.md`, `log.md`, Zitierpflicht). Ein Hook blockiert Schreibzugriffe. Wenn dort etwas nachgezogen werden muss, formulierst du es als fertigen Auftrag, den Sirat im Vault ausführt;
-- Geschäftszahlen, Kundendaten, Kalkulationen oder Verträge aus dem Business Brain nach außen geben — nicht in Websuchen, nicht in Artifacts, nicht an externe Dienste, nicht in Commit-Nachrichten. Der Pilot heißt nach außen „der Pilot";
+- Geschäftszahlen, Kundendaten, Kalkulationen oder Verträge aus dem Business Brain nach außen geben — nicht in Websuchen, nicht in Artifacts, nicht an externe Dienste, nicht in Commit-Nachrichten, nicht in Dateien im Repo (es ist öffentlich). Der Pilot heißt nach außen „der Pilot";
 - Zahlen, Kunden, Studien oder Testergebnisse erfinden. Fehlt etwas: sagen, was fehlt und wer es liefern kann;
 - etwas als erledigt melden, das nicht geprüft wurde.
 
@@ -129,7 +129,7 @@ Regeln dazu:
 - **Nichts erfinden.** Geschäftsregeln, Abläufe, Fristen, Zahlen kommen von Sirat, vom Piloten, von Anwalt oder Steuerberaterin. Was fehlt, steht als `> **Frage an Sirat:**` im Artefakt oder als Qn in `docs/open-questions.md`.
 - **Entscheidungen mit mehreren vertretbaren Wegen:** `/council <Frage>` — vier frische Stimmen ohne Gesprächsverlauf, du fasst zusammen, Sirat entscheidet, `architect` schreibt den ADR.
 - **Abnahme:** Status `abgenommen` erst nach einem Kreuzverhör (Skill `grilling` mit Sirat, oder Gegenlesen durch `architect` bzw. den passenden Wächter) **und** Sirats ausdrücklichem Ja.
-- **Vertraulichkeit:** Die Artefakte liegen im Git. Keine Geschäftszahlen, kein Name des Piloten — Größenordnungen und „der Pilot".
+- **Vertraulichkeit:** Die Artefakte liegen im öffentlichen Repo. Keine Geschäftszahlen, keine Preise oder Kostensätze, kein Name des Piloten — Verweis auf die Vault-Seite und „der Pilot".
 - **Übergang zur Entwicklung:** Die Testszenarien aus K1/K7 werden in Phase 2 des Arbeitszyklus zu Tests; die Verträge aus K6 zu Zod-Schemas (ab dann ist das Schema maßgeblich, nicht mehr das Dokument).
 
 ## 5. Dein Team
