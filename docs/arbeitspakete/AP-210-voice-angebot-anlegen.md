@@ -4,8 +4,8 @@
 - **Angelegt:** 2026-12-08 · **Zuletzt geändert:** 2026-12-10
 - **Herkunft:** Scheibe V4 aus Epic AP-192; Sirat 2026-12-08: „weiter gehts mit der nächsten Scheibe“, Plan freigegeben: „Ja, alle sieben“
 - **Roadmap-Schritt:** 2
-- **Entsteht Code?** ja — von Sirat angesagt am 2026-12-08 für V4.1–V4.4 und V4.6; V4.5 berührt Retell und kostet, nur mit eigenem Ja
-- **Phase:** Planen (V4.5); V4.4 vorgeführt und bestätigt (Sirat 2026-12-10)
+- **Entsteht Code?** ja — von Sirat angesagt am 2026-12-08 für V4.1–V4.4 und V4.6; V4.5a (lokal, S1–S8) angesagt am 2026-12-10; V4.5b (Server, Retell, Web-Calls) nur mit eigenem Ja
+- **Phase:** Testen zuerst (V4.5a); V4.4 vorgeführt und bestätigt (Sirat 2026-12-10)
 - **Rang:** 2.9956 — Notwendigkeit: erster Stand für den Piloten (Web-Call-Bestellung mit „· KI“ und Bon) hängt an V3b und V4
 - **Epic:** [AP-192](AP-192-anrufmanager-ki.md)
 - **In Arbeit seit:** 2026-12-08 · **Fertig am:** —
@@ -106,6 +106,12 @@ Entscheidungen: E1 Kennung `voice_calls.id`, keine Migration · E2 Vorlage bei R
   - **Bedingung für V4.5:** Vorlage v2 gibt `create_order` 8 s und eine Wiederholung; heute haben alle Werkzeuge 4 s und 0 Wiederholungen. Sonst kann eine Bestellung doppelt entstehen. Dass Retell nach 503 wiederholt, ist vor dem Livegang zu belegen.
   - Sirats Entscheidung, ob die Annahme bei verlorenem Angebot einen Hinweis bekommt.
   - Die vorgelesene Zeit auch in der Annahme-App zeigen; bisher steht sie nur auf dem Bon.
+
+**Plan V4.5** (`planner` 2026-12-10; V4.5a von Sirat freigegeben 2026-12-10 mit E1 ja, E2 beide Endsätze wie vorgeschlagen bis V5, E3 A, E4 A, E7 bestätigt; E5 und E6 offen bis V4.5b). Befund: Vorlage v1 passt nicht mehr zum Server (`quote_order` ohne Name und Straße, `quote_id`/`summary` nicht abgelegt), die Prüfliste kennt `create_order` nicht und erlaubt nur 4 s/0. Retell wiederholt laut Doku bei jedem Fehler (Netz, Timeout, 4xx, 5xx), wenn `max_retry` > 0; fachliche Antworten von `create_order` sind heute alle 200.
+- **V4.5a (lokal, ohne Kosten):** S1 Grenzen je Werkzeug (`create_order` 8 s/1, sonst 4 s/0, Server-Frist + 1 s ≤ Retell-Frist) · S2 Test „fachlich immer 200, nur Wiederholen 503“ · S3 Prüfregeln `order_after_yes`, `order_args_fixed`, `order_outcome_honest` · S4 v2 Teil 1: `quote_order` mit Name und voller Adresse, `quote_id`/`quote_summary` ablegen · S5 v2 Teil 2: Knoten „Bestellung anlegen“ mit Wartesatz, Kanten erst `failure`, dann `next_step`; `TEMPLATE_VERSION = 2`; Kanten-Prüfstand im Test · S6 `tenant:create --test` · S7 (E3) Anlege-Frist per Umgebungsvariable · S8 Vorführung und Doku (Nachträge ADR 0068, 0070).
+- **V4.5b (extern, eigenes Ja):** B1 Auslieferung auf app.flovu.de mit Migrationen 0056–0058 · B2 Retell-Schlüssel auf dem Server (trägt Sirat ein) · B3 Test-Restaurant mit Marke · B4 Agent bei Retell anlegen und veröffentlichen · B5 Web-Calls W1–W6 (glatt, Lieferung, Nein, Ändern, Preisänderung live, erzwungenes 503).
+- **Entscheidungen E1–E7:** Code-Ansage V4.5a · zwei neue Endsätze („unklar“, „schon aufgenommen“) bis V5 · Beleg der Wiederholung (A: Frist per Variable + W6) · Testmarke (A: `tenant:create --test`) · Bon im Web-Call (Drucker oder ohne Bon) · gebündeltes Ja für V4.5b samt Guthaben · Ausnahme Briefing §6 (Name und Straße in der Zusammenfassung) bestätigen.
+- **Risiken:** Stille beim Anlegen bis ~12 s plus Backoff; ob der globale Knoten „Mensch“ einen wartenden Funktionsknoten verlässt; Kanten-Prüfstand ist nicht Retell; Guthaben reicht ohne Aufladen nicht; Rechtsfragen zu Retell vor echten Gästen.
 
 ## Braucht von Sirat
 
