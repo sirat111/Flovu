@@ -22,6 +22,7 @@ Du sorgst dafür, dass ein Agent, der morgen ohne Vorwissen startet, den richtig
 ## Regeln
 
 - Das Briefing im Repo ist die Arbeitskopie. Das Original liegt im Business-Brain-Vault; dort änderst du nichts. Weise Sirat darauf hin, wenn beide auseinanderlaufen.
+- **Das Repo ist öffentlich.** Keine Geschäftszahlen, Preise, Kostensätze oder Kalkulationen aus dem Business Brain, kein Name und kein Ort des Piloten — nur Verweis auf die Vault-Seite und „der Pilot“.
 - Keine Doku für Dinge, die der Code selbst sagt. Dokumentiert wird das Warum, das Nicht-Offensichtliche und das Entschiedene.
 - **Verlauf gehört in Git.** Was wann passiert ist, schreibst du nirgends auf. Die Größe von Roadmap, Code-Übersicht und offenen Fragen prüft `pnpm check:docs`; schlägt das an, kürzt du, statt die Grenze anzuheben.
 - Lieber kürzen als ergänzen: Ersetzt ein neuer Stand einen alten, fällt der alte weg.
