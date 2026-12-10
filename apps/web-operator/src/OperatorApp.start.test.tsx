@@ -217,13 +217,24 @@ describe('later expiry of the session', () => {
     fireEvent.focus(window);
   }
 
+  // Die Hülle hängt ihre Zuhörer erst in einem Effekt nach dem Zeichnen an; der Abmelde-Knopf steht schon vorher
+  // im Baum. Eine einzelne Rückkehr direkt danach kann deshalb ins Leere gehen — wie lange, hängt an der Last.
+  // Wiederholt wird, bis die App den Server tatsächlich erneut fragt.
+  async function returnUntilAsked(server: ReturnType<typeof stubOperatorServer>): Promise<void> {
+    const before = server.to('GET', SESSION_PATH).length;
+    await waitFor(() => {
+      returnToPage();
+      expect(server.to('GET', SESSION_PATH).length).toBeGreaterThan(before);
+    });
+  }
+
   it('leads to the sign-in page with the expired-session hint once the session query answers 401', async () => {
     const server = stubOperatorServer({ session: 200 });
     render(<OperatorApp />);
     await findSignOutButton();
 
     server.session = 401;
-    returnToPage();
+    await returnUntilAsked(server);
 
     await findSignInForm();
     expect(screen.getAllByText('Bitte neu anmelden.').length).toBeGreaterThan(0);
@@ -316,7 +327,7 @@ describe('later expiry of the session', () => {
     await findSignOutButton();
 
     server.session = 401;
-    returnToPage();
+    await returnUntilAsked(server);
 
     await waitFor(() => {
       const statuses = [...document.querySelectorAll('[role="status"], [aria-live="polite"]')];
