@@ -3,25 +3,28 @@ import { z } from 'zod';
 import { assertLocalTestDatabase } from './assert-local-db.js';
 import { applyMigrations } from './migrate.js';
 
-// Baut die lokale Test-/Demo-DB deterministisch neu auf: alle fluvo-Tabellen im Schema `public`
-// verwerfen, das Migrations-Ledger `drizzle` verwerfen, dann alle Migrationen frisch anwenden
+// Baut die lokale Test-/Demo-DB deterministisch neu auf: alle fluvo-Tabellen und -Funktionen im
+// Schema `public` verwerfen, das Migrations-Ledger `drizzle` verwerfen, dann alle Migrationen frisch anwenden
 // Genutzt von `global-setup.db.ts` und der Vorführung `pnpm demo`.
 //
-// Verworfen werden nur Tabellen. Legt eine Migration einmal eigene Typen, Funktionen, Sequenzen
-// oder Views an, muss sie hier ergänzt werden — sonst scheitert der Neuaufbau an „already exists".
+// Verworfen werden Tabellen und Funktionen (Trigger-Funktionen, etwa aus 0058). Legt eine Migration
+// einmal eigene Typen, Sequenzen, Views oder Aggregate an, muss sie hier ergänzt werden — sonst scheitert der
+// Neuaufbau an „already exists".
 //
 // Die Tabellen kommen aus dem Katalog statt aus einer eingefrorenen Liste — eine neue Migration
 // braucht hier keinen Nachtrag. Verworfen wird nur, was der aufrufenden Rolle (`fluvo_migrator`)
 // gehört und zu keiner Extension gehört: `spatial_ref_sys` von PostGIS bleibt unberührt.
-// `drop ... cascade` löst die Fremdschlüssel auf, die Reihenfolge ist egal. Die Namen werden in
-// der DB per `format('%I')` gequotet — kein im Client zusammengesetzter SQL-String.
+// `drop ... cascade` löst die Fremdschlüssel auf, die Reihenfolge ist egal. Tabellennamen werden in
+// der DB per `format('%I')` gequotet, Funktionen über `regprocedure` (quotet Namen und Typen selbst)
+// — kein im Client zusammengesetzter SQL-String.
 //
 // Aufrufer prüfen vorher mit `assertLocalTestDatabase`, dass nur eine lokale DB betroffen ist;
 // `resetDatabase` prüft vor dem ersten drop zusätzlich selbst die verbundene DB (siehe unten).
-const DROP_OWNED_PUBLIC_TABLES = `
+const DROP_OWNED_PUBLIC_OBJECTS = `
 do $$
 declare
   t record;
+  signature text;
 begin
   for t in
     select c.relname
@@ -36,6 +39,24 @@ begin
       )
   loop
     execute format('drop table if exists public.%I cascade', t.relname);
+  end loop;
+  -- Nach den Tabellen, deren Trigger mit ihnen verschwunden sind. Die Signaturen werden vorher als
+  -- Text gesammelt: Risse ein cascade eine weitere Funktion mit, gäbe deren regprocedure sonst nur
+  -- noch die nackte OID aus. Aggregate ('a') und Fensterfunktionen ('w') lehnt drop routine ab.
+  foreach signature in array coalesce((
+    select array_agg(p.oid::regprocedure::text)
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.prokind in ('f', 'p')
+      and pg_get_userbyid(p.proowner) = current_user
+      and not exists (
+        select 1 from pg_depend d
+        where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e'
+      )
+  ), '{}'::text[])
+  loop
+    execute format('drop routine if exists %s cascade', signature);
   end loop;
 end
 $$`;
@@ -52,7 +73,7 @@ async function assertConnectedToLocalTestDatabase(migrator: Client): Promise<voi
 
 export async function resetDatabase(migrator: Client): Promise<void> {
   await assertConnectedToLocalTestDatabase(migrator);
-  await migrator.query(DROP_OWNED_PUBLIC_TABLES);
+  await migrator.query(DROP_OWNED_PUBLIC_OBJECTS);
   await migrator.query('drop schema if exists drizzle cascade');
   await applyMigrations(migrator);
 }
