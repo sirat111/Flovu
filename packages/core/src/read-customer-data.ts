@@ -8,6 +8,7 @@ import {
   phoneKeyOf,
 } from '@fluvo/schemas';
 import { toIso } from './order-list-rows.js';
+import { readTenantPhoneKeys } from './phone-key-rule.js';
 import { TENANT } from './sql-helpers.js';
 
 // Auskunft fuer den Inhaber (ADR 0066 Abschnitte 3b und 5, Entscheidung vom 2026-11-19): zu einer Rufnummer der
@@ -150,7 +151,8 @@ export async function readCustomerData(
     const rows = withDetails.length > 0 ? withDetails : await orderWithNotesOnly(tx, orderNumber);
     return reportOf(tx, null, rows);
   }
-  const phoneKey = phoneKeyOf(lookup.phone);
+  // Dieselbe Regel wie beim Merken, mit Ortsvorwahl; die eigene Nummer des Restaurants ist hier nicht ausgenommen.
+  const phoneKey = phoneKeyOf(lookup.phone, (await readTenantPhoneKeys(tx)).rule);
   if (phoneKey === null) return EMPTY;
   const customer = await customerOf(tx, phoneKey);
   const rows = await ordersWhere(tx, { phoneKey, customerId: customer?.id ?? null });

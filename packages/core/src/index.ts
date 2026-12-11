@@ -495,3 +495,4 @@ export { checkDeliveryZone, type DeliveryZoneCheck } from './delivery-zone-check
 export { checkDeliveryAddress } from './check-delivery-address.js';
 export { checkOpeningState } from './check-opening-state.js';
 export { findKnownCustomer } from './find-known-customer.js';
+export { setTenantAreaCode } from './tenant-area-code.js';

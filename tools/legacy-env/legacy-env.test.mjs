@@ -140,6 +140,7 @@ const ENTRIES = [
   'apps/api/ops/onboard.ts',
   'apps/api/ops/register-apply.ts',
   'apps/api/ops/register-printer.ts',
+  'apps/api/ops/set-area-code.ts',
   'apps/api/ops/register-voice-agent.ts',
   'apps/api/ops/revoke-voice-agent.ts',
   'apps/api/ops/sync-voice-agent.ts',

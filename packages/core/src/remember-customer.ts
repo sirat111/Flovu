@@ -7,6 +7,7 @@ import {
   phoneKeyOf,
   REMEMBER_CUSTOMER_QUESTION_VERSION,
 } from '@fluvo/schemas';
+import { readTenantPhoneKeys, rememberableKey } from './phone-key-rule.js';
 import { assertRecorded, TENANT } from './sql-helpers.js';
 
 // Kundendaten beim Anlegen und „Adresse merken?" (ADR 0066 Abschnitt 1). Was die Antwort bewirkt, entscheidet allein
@@ -101,7 +102,9 @@ async function insertOrderCustomerDetails(
 
 // Schreibt die Kundendaten der Bestellung und, bei „Ja", vorher den Kundeneintrag, auf den sie verweist. Die Zeile
 // entsteht nur, wenn eine Personenangabe vorliegt: ohne Angaben gibt es spaeter nichts zu loeschen. Neben der
-// Rufnummer steht ihr Suchschluessel, damit Auskunft und Loeschung sie in jeder Schreibweise finden.
+// Rufnummer steht ihr Suchschluessel nach der Regel des Restaurants (mit Ortsvorwahl, E16), damit Auskunft und
+// Loeschung sie in jeder Schreibweise finden. Die eigene Nummer des Restaurants wird nie gemerkt (Q104); ihr Schluessel
+// steht trotzdem an der Bestellung, damit Auskunft und Loeschung sie erreichen.
 export async function writeOrderCustomer(
   tx: Tx,
   data: CreateOrderInput,
@@ -109,13 +112,15 @@ export async function writeOrderCustomer(
 ): Promise<WrittenCustomer> {
   const address = data.order_type === 'delivery' ? data.delivery_address : undefined;
   const phone = data.contact_phone;
-  const phoneKey = phone === undefined ? null : phoneKeyOf(phone);
+  const keys = phone === undefined ? null : await readTenantPhoneKeys(tx, { lock: true });
+  const phoneKey = phone === undefined || keys === null ? null : phoneKeyOf(phone, keys.rule);
   const consentAnswer = consentAnswerOf(data);
+  const customerKey = keys === null ? null : rememberableKey(phoneKey, keys);
   const customerId =
-    consentAnswer === 'yes' && address !== undefined && phone !== undefined && phoneKey !== null
+    consentAnswer === 'yes' && address !== undefined && phone !== undefined && customerKey !== null
       ? await upsertCustomer(tx, {
           newId: order.newId(),
-          phoneKey,
+          phoneKey: customerKey,
           phoneDisplay: phone,
           name: data.contact_name,
           address,
