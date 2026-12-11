@@ -1,0 +1,18 @@
+/* Seitenlayout der Betreiber-Zentrale: Seitenleiste links, Inhalt rechts. Nur Tokens. */
+.page {
+  padding: var(--space-5);
+}
+.content {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.content h1 {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+}
+@media (max-width: 640px) {
+  .page {
+    padding: var(--space-3);
+  }
+}

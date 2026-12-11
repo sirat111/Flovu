@@ -18,7 +18,7 @@ Gewählt von Sirat am 2026-10-18 als Anker für alle Oberflächen (ADR 0032). Es
 Mit dem Artifact-Werkzeug, `action: "read"`, `url` wie oben und `path`:
 
 1. `project/README.md` — immer zuerst (Haltung, Sprache, Farbe, Themen, Schrift, Bedienung, Seitenaufbau, Logo, Verbote).
-2. `components/<Name>/README.md` — je Baustein, den der Screen braucht: `Button`, `Segmented`, `NowBar`, `TimePick`, `Notice`, `Lane`, `OrderRow`, `WaveStatus`, `Sheet`, `Toast`, `EmptyState`; für die Eingabe von Hand (seit 18.10.) `ItemSearch`, `Ticket`, `Field`, `PositionSheet`, `IncomingBar`, `Confirmation`; für Anmelden und Navigation (seit 18.10., AP-041) `NavBar` (Leiste unten, mittig, nur Symbole), `PinPad`, `PersonTile`; `Notice` hat dazu `note--info` für Zustände ohne Fehler.
+2. `components/<Name>/README.md` — je Baustein, den der Screen braucht: `Button`, `Segmented`, `NowBar`, `TimePick`, `Notice`, `Lane`, `OrderRow`, `WaveStatus`, `Sheet`, `Toast`, `EmptyState`; für die Eingabe von Hand (seit 18.10.) `ItemSearch`, `Ticket`, `Field`, `PositionSheet`, `IncomingBar`, `Confirmation`; für Anmelden und Navigation (seit 18.10., AP-041) `NavBar` (Leiste unten, mittig, nur Symbole), `PinPad`, `PersonTile`; `Notice` hat dazu `note--info` für Zustände ohne Fehler; für die Betreiber-Zentrale am Desktop (seit 10.12.) `SideNav` (Seitenleiste links, Symbol und Wort) und `Table` (einziger Ort für Linien).
 3. `components/bundle.css` — die Bausteine als CSS; im Repo identisch als `design-system/bausteine.css` (Q58).
 4. Bei Bedarf `components/AnnahmeUebersicht/preview.html` und `referenz/…` als Beispiel eines fertigen Screens.
 

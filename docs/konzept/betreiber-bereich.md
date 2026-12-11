@@ -60,6 +60,7 @@ Eigene Daten des Betreibers, keine Daten eines Restaurants:
 - **Kostensätze:** je Kostenart (Voice je Minute, WhatsApp je Nachricht, feste Posten je Kunde und Monat) mit Gültig-ab-Datum; feste Posten je Kunde überschreibbar.
 - **Monatsblatt:** je Kunde und Monat; Zustand Vorschau, abgeschlossen oder Korrektur; nach Abschluss unveränderlich und in sich vollständig (alle Posten, Sätze und Rechnungsdaten als Kopie). „Rechnung gestellt“ (mit externer Rechnungsnummer und Datum) und „bezahlt“ (mit Datum) sind angefügte Ereignisse zum Blatt; das eingefrorene Blatt selbst wird nie geändert.
 - **Notizen je Kunde:** Freitext mit Datum.
+- **Verzeichnis der Restaurants** (`tenant_directory`): Kennung, Anzeigename, Anlagedatum. Daraus kennt der Bereich seine Kunden, nicht aus `tenants`. Die Zeile entsteht beim Anlegen des Restaurants, überlebt seine Löschung; ändern lässt sich nur eines: der Name kann geleert werden ([ADR 0069](../decisions/0069-betreiber-bereich-abrechnung-und-provision.md) Nachtrag 2026-12-10).
 
 **Bauregel:** Ein Modul freischalten (Entitlement im Kern) und es berechnen geschieht in einem Vorgang. Es darf kein freigeschaltetes Modul ohne Vertragszeile geben.
 
@@ -73,7 +74,7 @@ Einzelposten je Bestellung sieht der Betreiber nur als Abrechnungsfelder: Bestel
 
 **Einordnung:** Posten- und Kosten-Zeilen tragen keine direkten Kennungen. Über Restaurant, Bestellnummer und Zeit sind sie aber auf einen Gast rückführbar und gelten deshalb als pseudonyme Personendaten. Sie sind eigene Unterlagen von flovu für die Abrechnung mit dem Wirt (eigene Datenklasse „Betreiber-Abrechnung“, Frist nach Q112), keine Daten der Klassen (a), (b) oder (c) des Restaurants. Ob flovu das als Auftragsverarbeiter darf oder dafür selbst verantwortlich wird, klärt der Anwalt (Q114).
 
-**Tabellen ohne Restaurant-Zuordnung:** Preisliste, Betreiber-Konto und Betreiber-Protokoll gehören zu keinem Restaurant. Das ist eine Ausnahme von Regel 6 (Sirat, 2026-12-08). Nur der Betreiber-Zugang darf sie lesen und schreiben; der Restaurant-Zugang hat keinerlei Rechte darauf.
+**Tabellen ohne Restaurant-Zuordnung:** Preisliste, Betreiber-Konto und Betreiber-Protokoll gehören zu keinem Restaurant. Das ist eine Ausnahme von Regel 6 (Sirat, 2026-12-08). Nur der Betreiber-Zugang darf sie lesen und schreiben; der Restaurant-Zugang hat keinerlei Rechte darauf. Daten je Restaurant (Verzeichnis, später Vertrag, Rechnungsdaten, Posten) tragen dagegen `tenant_id` mit RLS; der Betreiber-Zugang liest sie über alle Restaurants.
 
 ## 4. Messvorgabe für Voice und WhatsApp
 
@@ -145,7 +146,7 @@ Aufbau nach einer üblichen Verwaltungs-Vorlage (Seitenleiste, Kopfzeile mit Suc
 - Anmeldung mit Passwort und zweitem Faktor (Code aus einer Authenticator-App).
 - Vollständig getrennt von Inhaber- und Mitarbeiter-Zugängen. Ein Restaurant-Konto kann nie Betreiber werden.
 - Strenge Drossel gegen Durchprobieren.
-- Protokolliert wird nur anfügend und ohne Personendaten außer der Konto-Kennung: Anmeldung und Fehlversuch, Abschluss und Korrektur eines Blatts, jeder Export, jede Vertrags- und Preisänderung, Änderung der Rechnungsdaten, Zurücksetzen von Passwort und zweitem Faktor.
+- Protokolliert wird nur anfügend, als feste Liste von Handlungen ([ADR 0071](../decisions/0071-betreiber-zugang.md) Punkt 6 und Nachtrag 2026-12-10), ohne Personendaten und ohne Inhalte: Anmeldung und Fehlversuche, Konto-Befehle auf dem Server (darunter Zurücksetzen von Passwort und zweitem Faktor), neue Fassung der Preisliste (`operator.price_list_versioned`) und eines Vertrags (`operator.contract_versioned`), Änderung der Rechnungsdaten (`operator.billing_details_changed`); mit den Monatsblättern Abschluss, Korrektur, Export und Merker (`operator.statement_*`). Ein Eintrag nennt das Konto und bei Vertrag und Rechnungsdaten das Restaurant, beide nur als Kennung.
 - Geht das Gerät mit dem zweiten Faktor verloren, wird er nur per Befehl auf dem Server zurückgesetzt.
 - So gebaut, dass ein zweites Konto später möglich ist, ohne heute Rollen zu entwerfen.
 
@@ -159,7 +160,7 @@ Aufbau nach einer üblichen Verwaltungs-Vorlage (Seitenleiste, Kopfzeile mit Suc
 | Kostensätze: Tabelle oder Datei | entschieden 2026-12-08: Datei mit Gültig-ab auf dem Server, außerhalb des Repos; im Repo nur ein Muster ohne echte Werte; die Datei gehört in die Sicherung (ADR 0069 Punkt 3) |
 | Q110 | beantwortet 2026-12-08: es zählt der Warenwert bei Anlage, nach Rabatten; spätere Änderungen zählen nicht |
 | [Q111](../open-questions.md) | Startwerte der Kostensätze |
-| [Q112](../open-questions.md) | Aufbewahrung von Monatsblättern und Verbrauchsdaten |
+| [Q112](../open-questions.md) | Aufbewahrung von Monatsblättern, Verbrauchsdaten, Betreiber-Protokoll und der Verzeichniszeile nach Löschung des Restaurants |
 | [Q113](../open-questions.md) | Vertragstext: Provision bleibt bei Storno |
 | [Q114](../open-questions.md) | Rolle von flovu bei der eigenen Abrechnung mit pseudonymen Bestell- und Anrufdaten, Klausel im Auftragsvertrag, Datenschutzinformation des Restaurants, Verarbeitungsverzeichnis; sind Anrufbeginn und -dauer Verkehrsdaten? Die Vertragsfrage Q113 umfasst auch „keine Provision bei Übergabe an einen Menschen“. Q112 umfasst: Frist für Blatt und versandte PDF, Verbleib der Einzelposten nach Vertragsende |
 | Tabellen ohne Restaurant-Zuordnung | zugestimmt 2026-12-08: Preisliste, Betreiber-Konto, Betreiber-Protokoll als Ausnahme von Regel 6 |

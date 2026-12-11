@@ -367,10 +367,12 @@ describe('migrateDatabase: rights of a required role on the operator tables', ()
       'select, insert, update (password_hash, totp_secret_enc, totp_last_step, totp_failures, credentials_changed_at, locked_at, disabled_at)',
     ],
     [
-      'the rights of the sign-in migration on the audit log',
+      'the rights on the audit log, with the customer',
       'operator_audit_log',
-      'select, insert (action, account_id, via)',
+      'select, insert (action, account_id, via, customer_tenant_id)',
     ],
+    // Das Verzeichnis der Restaurants liest die Rolle nur (ADR 0069, Nachtrag 2026-12-10).
+    ['the read right on the tenant directory', 'tenant_directory', 'select'],
   ])('finds no problem for %s', async (_label, table, rights) => {
     await withGrant(
       `grant ${rights} on ${table} to ${PROBE_ROLE}`,
@@ -404,6 +406,15 @@ describe('migrateDatabase: rights of a required role on the operator tables', ()
     ['operator_audit_log', 'delete'],
     ['operator_audit_log', 'truncate'],
     ['operator_audit_log', 'maintain'],
+    ['tenant_directory', 'insert'],
+    ['tenant_directory', 'insert (tenant_id)'],
+    ['tenant_directory', 'update'],
+    ['tenant_directory', 'update (name)'],
+    ['tenant_directory', 'delete'],
+    ['tenant_directory', 'truncate'],
+    ['tenant_directory', 'references'],
+    ['tenant_directory', 'trigger'],
+    ['tenant_directory', 'maintain'],
   ])(
     'applies nothing and names a right beyond the operator migrations on %s: %s',
     async (table, right) => {

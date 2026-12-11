@@ -80,6 +80,27 @@ describe('appendOperatorAudit', () => {
     expect(Number(result.rows[0]?.['n'])).toBeGreaterThanOrEqual(1);
   });
 
+  it('appends a contract change with the customer it concerns', async () => {
+    const accountId = await newAccount(operator);
+    const customerTenantId = randomUUID();
+    await withOperator((tx) =>
+      appendOperatorAudit(tx, {
+        action: 'operator.contract_versioned',
+        accountId,
+        customerTenantId,
+        via: 'web',
+      }),
+    );
+    const result = await withOperator((tx) =>
+      tx.execute(
+        sql`select action, customer_tenant_id from operator_audit_log where account_id = ${accountId}`,
+      ),
+    );
+    expect(result.rows).toEqual([
+      { action: 'operator.contract_versioned', customer_tenant_id: customerTenantId },
+    ]);
+  });
+
   // Der Typ lässt nur geprüfte Einträge zu; hier wird er absichtlich umgangen, wie es ein Aufrufer mit einem Cast
   // könnte. Der Helfer prüft an der Grenze trotzdem und schreibt nichts.
   it.each([
@@ -89,6 +110,7 @@ describe('appendOperatorAudit', () => {
       'an unknown login that names an account',
       { action: 'operator.sign_in_unknown_login', via: 'web' },
     ],
+    ['a contract change without a customer', { action: 'operator.contract_versioned', via: 'web' }],
   ])('refuses %s and writes nothing', async (_label, partial) => {
     const accountId = await newAccount(operator);
     // Absichtlich am Typ vorbei: belegt die Prüfung zur Laufzeit.

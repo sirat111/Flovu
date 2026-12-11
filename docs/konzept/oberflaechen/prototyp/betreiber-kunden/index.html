@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>flovu · Betreiber · Kunden</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet" /><!-- taste-skill-ignore: Markenschrift laut fluvo-Branding; im Produkt selbst hosten -->
+    <link rel="stylesheet" href="../shared/base.css" />
+    <link rel="stylesheet" href="../../design-system/tokens.css" />
+    <link rel="stylesheet" href="../../design-system/bausteine.css" />
+    <link rel="stylesheet" href="screen.css" />
+  </head>
+  <body>
+    <div class="page with-sidenav">
+      <nav class="sidenav" aria-label="Bereiche">
+        <ul class="sidenav__list">
+          <li>
+            <a class="sidenav__link" href="#" aria-current="page"
+              ><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M16 9h2a2 2 0 0 1 2 2v10M2 21h20M8 7h4M8 11h4M8 15h4" /></svg
+              >Kunden</a
+            >
+          </li>
+          <li>
+            <a class="sidenav__link" href="#"
+              ><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 12V5a2 2 0 0 1 2-2h7l9 9-9 9-9-9ZM8 8h.01" /></svg
+              >Preisliste</a
+            >
+          </li>
+        </ul>
+        <div class="sidenav__foot">
+          <span>Angemeldet als betreiber-test</span>
+          <button type="button" class="btn">Abmelden</button>
+        </div>
+      </nav>
+      <main class="content">
+        <h1>Kunden</h1>
+        <div class="table-wrap">
+          <table class="table" role="table">
+            <caption class="visually-hidden">
+              Alle Restaurants
+            </caption>
+            <thead role="rowgroup">
+              <tr role="row">
+                <th scope="col" role="columnheader">Name</th>
+                <th scope="col" role="columnheader" class="table__num">Kunde seit</th>
+              </tr>
+            </thead>
+            <tbody role="rowgroup">
+              <tr role="row">
+                <th scope="row" role="rowheader"><a class="table__link" href="#">Testrestaurant Alpha</a></th>
+                <td role="cell" class="table__num" data-label="Kunde seit">03.11.2026</td>
+              </tr>
+              <tr role="row">
+                <th scope="row" role="rowheader"><a class="table__link" href="#">Testrestaurant Beta</a></th>
+                <td role="cell" class="table__num" data-label="Kunde seit">24.11.2026</td>
+              </tr>
+              <tr role="row">
+                <th scope="row" role="rowheader"><a class="table__link table__quiet" href="#">Name geleert</a></th>
+                <td role="cell" class="table__num" data-label="Kunde seit">12.10.2026</td>
+              </tr>
+              <tr role="row">
+                <th scope="row" role="rowheader"><a class="table__link table__quiet" href="#">Eintrag unvollständig · Kennung 7f3a…</a></th>
+                <td role="cell" class="table__num table__quiet" data-label="Kunde seit">unbekannt</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </main>
+    </div>
+    <script src="../shared/switcher.js"></script>
+  </body>
+</html>
