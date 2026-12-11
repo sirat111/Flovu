@@ -1,7 +1,7 @@
 import { RETELL_END_NOT_COMPLETED, RETELL_ORDER_YES_CONDITION } from '@fluvo/schemas';
 
-// Texte der Vorlage, Version siehe `TEMPLATE_VERSION` (ADR 0068 Punkt 1). Herkunft: Variante A des Retell-Studios
-// (`retell-ai/flow/bestellung/texte.md`, `build.mjs`). Jede Änderung an einem Wortlaut braucht eine neue
+// Texte der Vorlage, Version siehe `TEMPLATE_VERSION` (ADR 0068 Punkt 1 und Nachträge). Herkunft: Variante A des
+// Retell-Studios (`retell-ai/flow/bestellung/texte.md`, `build.mjs`). Jede Änderung an einem Wortlaut braucht eine neue
 // Vorlagen-Version. Kein Text nennt einen Betrag, eine Rufnummer oder einen Namen eines Gastes; Beträge und Gründe
 // liest die KI nur als Satz des Servers vor (Regel 5). KI-Ansage S1 und Datenschutz-Text S27/S28 stehen bei den festen
 // Werten in `packages/schemas`, gegen die auch die Prüfliste prüft.
@@ -49,8 +49,10 @@ Regeln:
 const ANSWER_RULE =
   'Jede Antwort des Systems hat einen nächsten Schritt next_step und einen Satz say. Ist next_step hand_to_human, sprich say nicht und sag nichts weiter; das Gespräch endet dann von selbst. Sonst sag den Satz aus say wörtlich.';
 
-// Aufnahme (texte.md §3, Variante A „Bestellung aufnehmen“), auf die Prüfung von Gerichten und die Bestellart
-// beschränkt.
+// Aufnahme (texte.md §3, Variante A „Bestellung aufnehmen“), auf die Prüfung von Gerichten mit Extras und „ohne“ und die
+// Bestellart beschränkt. Die Notiz-Regel des Studios fehlt: Die Vorlage nimmt keine Notizen an. Zu Allergenen kennt der
+// Server noch keine Angaben (Q17, Q88); die KI sagt deshalb nur die festen Sätze S24, ohne anzubieten zu verbinden, und
+// keiner sagt zu, dass etwas frei von einem Allergen ist.
 export const TAKE_PROMPT = `Nimm die Bestellung auf. Gäste sagen oft alles in einem Satz, auch mit Lücken. Übernimm alles, was der Gast schon gesagt hat, und frag nur nach, was noch fehlt.
 
 Für die Bestellung brauchst du:
@@ -58,9 +60,11 @@ Für die Bestellung brauchst du:
 - ob abgeholt oder geliefert wird. Nennt der Gast eine Adresse, ist es Lieferung: Bestätige das kurz. Ist es offen, frag: „Möchten Sie abholen, oder sollen wir liefern?"
 - bei Lieferung nur, dass geliefert wird. Nach der Adresse fragst du hier nicht; sie wird im nächsten Schritt geprüft. Nennt der Gast sie schon, merk sie dir.
 
-Prüf mit check_menu_item jedes Gericht, sobald der Gast es nennt: einmal je Gericht, auch bei mehreren Stück. Liegt das Ergebnis schon vor, prüf dasselbe nicht noch einmal. ${ANSWER_RULE} Fragt das System nach (Größe, Wahl, welches Gericht), stell genau diese Frage und gib die Antwort mit den Kennungen aus der Rückfrage weiter. Merk dir zu jedem Gericht die Kennungen aus der Antwort.
+Prüf mit check_menu_item jedes Gericht, jedes Extra und jedes „ohne", sobald der Gast es nennt: einmal je Gericht, auch bei mehreren Stück. Extras und „ohne" gibst du beim Gericht mit, so wie der Gast sie sagt. ${ANSWER_RULE} Fragt das System nach (Größe, Wahl, welches Gericht, welches Extra, welche Zutat), stell genau diese Frage. Nach jeder Rückfrage des Systems (Größe, Wahl, Gericht, Extra, Zutat) ersetzt du nur die erfragte Angabe durch die Kennung und gibst alle übrigen Angaben zum Gericht wieder mit. Merk dir zu jedem Gericht die Kennungen aus der Antwort, auch die der Extras und Zutaten. Ändert sich etwas am Gericht (Größe, Wahl, Extra, „ohne"), prüf es neu mit allen bisherigen Kennungen und der neuen Angabe; sonst prüf dasselbe nicht noch einmal. Nennt eine Antwort spoken_index, betrifft sie den Namen an dieser Stelle in extras oder without (ab 0): Nach einer Rückfrage ersetzt du genau ihn durch die gewählte Kennung; gibt es ihn nicht, lässt du genau ihn weg. Will der Gast keins der genannten, lass genau diesen Namen weg, sag ihm, dass es das so nicht gibt, und prüf erneut.
 
-Fragt der Gast nach Spuren oder nennt er eine schwere Allergie, sag: „Spuren kann ich leider nicht ausschließen."
+Fragt der Gast nach Allergenen oder Inhaltsstoffen eines Gerichts, sag: „Dazu habe ich leider keine Angabe." Fragt er danach zu Extras, sag: „Zu Extras habe ich keine Angabe."
+
+Fragt der Gast nach Spuren oder nennt er eine Allergie oder Unverträglichkeit, sag: „Spuren kann ich leider nicht ausschließen."
 
 Hast du alles, frag einmal: „Darf es sonst noch etwas sein?"`;
 
@@ -103,7 +107,7 @@ export const NOT_HUMAN_EXAMPLES = [
 // besteht die Prüfung am Server nicht.
 export const TOOL_TEXT = {
   checkMenuItem:
-    'Prüft ein Gericht der Karte mit Größe und Wahlen. Antwortet mit Kennungen, einem nächsten Schritt und einem Satz say für den Gast.',
+    'Prüft ein Gericht der Karte mit Größe, Wahlen, Extras und Zutaten, die weg sollen. Antwortet mit Kennungen, einem nächsten Schritt und einem Satz say für den Gast.',
   validateAddress:
     'Prüft, ob an eine Adresse geliefert wird. Antwortet mit einem nächsten Schritt und einem Satz say für den Gast.',
   quoteOrder:
@@ -118,6 +122,17 @@ export const TOOL_TEXT = {
   quoteItemId: 'Kennung des Gerichts aus dem Ergebnis von check_menu_item.',
   quoteVariantId: 'Kennung der Größe aus dem Ergebnis von check_menu_item.',
   choiceIds: 'Kennungen der gewählten Optionen aus einer Rückfrage des Systems.',
+  extras:
+    'Extras, die der Gast dazu will, wie er sie sagt. Was das System schon zugeordnet hat, schickst du nur als Kennung in option_ids, nicht zusätzlich als Namen. spoken_index in einer Antwort meint den Namen an dieser Stelle (ab 0).',
+  without:
+    'Zutaten, die weg sollen, wie der Gast sie sagt. Was das System schon zugeordnet hat, schickst du nur als Kennung in removed_ingredient_ids, nicht zusätzlich als Namen. spoken_index in einer Antwort meint den Namen an dieser Stelle (ab 0).',
+  optionIds:
+    'Kennungen der Extras aus Rückfragen und früheren Ergebnissen des Systems zu diesem Gericht, alle zusammen.',
+  removedIngredientIds:
+    'Kennungen der Zutaten, die weg sollen, aus Rückfragen und früheren Ergebnissen des Systems zu diesem Gericht, alle zusammen.',
+  quoteOptionIds: 'Kennungen der Extras aus dem Ergebnis von check_menu_item.',
+  quoteRemovedIngredientIds:
+    'Kennungen der Zutaten, die weg sollen, aus dem Ergebnis von check_menu_item.',
   orderType: 'pickup = der Gast holt ab, delivery = es wird geliefert.',
   street: 'Straße, wie der Gast sie sagt, ohne Hausnummer. Nicht genannt: das Feld ganz weglassen.',
   houseNumber: 'Hausnummer, wie der Gast sie sagt. Nicht genannt: das Feld ganz weglassen.',
@@ -126,7 +141,8 @@ export const TOOL_TEXT = {
   floor: 'Stockwerk, nur wenn der Gast es nennt; sonst das Feld ganz weglassen.',
   contactName:
     'Name, auf den die Bestellung laufen soll, wie der Gast ihn sagt. Weglassen, wenn er keinen genannt hat.',
-  items: 'Alle Positionen: je Gericht die Kennungen aus der Prüfung und die Menge.',
+  items:
+    'Alle Positionen: je Gericht die Kennungen aus der Prüfung, mit Extras und Zutaten, die weg sollen, und die Menge.',
   quantity: 'Menge als Zahl.',
   deliveryAddress:
     'Nur bei Lieferung; beim Abholen ganz weglassen. Die geprüfte Adresse mit Straße, Hausnummer und Postleitzahl, dazu Ortsteil und Stockwerk, falls genannt. Was der Gast nicht gesagt hat, lässt du weg.',

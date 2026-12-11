@@ -145,6 +145,11 @@ export async function saveOrderQuote(
       quantity: line.quantity,
       line_total_cents: line.line_total_cents,
       choice_names: line.choices_snapshot.map((choice) => choice.name),
+      // Ein inbegriffener Belag ist kein Extra, das der Gast dazu bestellt hat.
+      option_names: line.options_snapshot
+        .filter((option) => option.included !== true)
+        .map((option) => option.name),
+      removed_names: line.removals_snapshot.map((removal) => removal.name),
     })),
     subtotal_cents: verdict.order.subtotal_cents,
     total_cents: verdict.payable_total_cents,

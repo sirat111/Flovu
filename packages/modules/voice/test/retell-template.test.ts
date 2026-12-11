@@ -5,6 +5,7 @@ import {
   RETELL_TEMPLATE_VERSION,
 } from '@fluvo/module-voice';
 import {
+  CheckMenuItemArgsSchema,
   OrderCheckAnswerSchema,
   QuoteOrderArgsSchema,
   RETELL_MAX_BOOSTED_KEYWORDS,
@@ -545,6 +546,86 @@ describe('response variables never carry a stale value', () => {
   });
 });
 
+// Extras und „ohne“ prüft der Server wie ein Gericht; was extra kostet, ist keine Notiz. Zu Allergenen hat die Vorlage nur
+// die festen Sätze ohne Angabe; keiner sagt zu, dass etwas frei von einem Allergen ist, und keiner verspricht ein
+// Verbinden.
+describe('extras, removed ingredients and allergens in the prompt', () => {
+  const prompts = (): string[] => {
+    const { flow } = generated();
+    return [
+      flow.global_prompt,
+      ...flow.nodes.map((node) =>
+        node.instruction?.type === 'prompt' ? node.instruction.text : '',
+      ),
+    ];
+  };
+
+  // Die Vorlage nimmt keine Notizen an; ein Satz ueber Notizen liesse die KI eine suchen.
+  it('checks every extra and every removal with check_menu_item, without speaking of notes', () => {
+    const text = prompts().join('\n');
+    expect(text).toMatch(/check_menu_item jedes Gericht, jedes Extra und jedes „ohne"/);
+    // Ein Satz genuegt; ein zweiter, der dasselbe sagt, ist Ballast.
+    expect(text).not.toContain('prüfst du immer mit check_menu_item');
+    expect(text).not.toMatch(/Notiz/);
+  });
+
+  it('after every question replaces only the asked detail and sends everything else about the dish again', () => {
+    const text = prompts().join('\n');
+    expect(text).toContain(
+      'Nach jeder Rückfrage des Systems (Größe, Wahl, Gericht, Extra, Zutat) ersetzt du nur die erfragte Angabe durch die Kennung und gibst alle übrigen Angaben zum Gericht wieder mit.',
+    );
+    expect(text).toContain(
+      'Ändert sich etwas am Gericht (Größe, Wahl, Extra, „ohne"), prüf es neu mit allen bisherigen Kennungen und der neuen Angabe; sonst prüf dasselbe nicht noch einmal.',
+    );
+    // Eine Regel je Fall: kein zweiter Satz, der dasselbe anders sagt.
+    expect(text).not.toContain('Liegt das Ergebnis schon vor');
+    expect(text).not.toContain('Nennt der Gast zu einem schon geprüften Gericht');
+    expect(text).not.toContain('Nach einer Rückfrage zu einem Extra oder einer Zutat');
+    const { flow } = generated();
+    const check = flow.tools.find((t) => t.name === 'check_menu_item');
+    const words = stringsOf(check?.parameters).join('\n');
+    expect(words).not.toMatch(/statt des Namens/);
+    // Schon Zugeordnetes geht nur noch als Kennung, nie doppelt als Name und Kennung.
+    expect(words).toContain('nur als Kennung in option_ids, nicht zusätzlich als Namen');
+    expect(words).toContain(
+      'nur als Kennung in removed_ingredient_ids, nicht zusätzlich als Namen',
+    );
+  });
+
+  // Der Satz des Servers spricht den gesagten Namen nicht nach; welchen Namen er meint, sagt nur spoken_index.
+  it('explains spoken_index, and drops exactly that name when the guest wants none of the candidates', () => {
+    const text = prompts().join('\n');
+    expect(text).toContain(
+      'Nennt eine Antwort spoken_index, betrifft sie den Namen an dieser Stelle in extras oder without (ab 0): Nach einer Rückfrage ersetzt du genau ihn durch die gewählte Kennung; gibt es ihn nicht, lässt du genau ihn weg.',
+    );
+    expect(text).toContain(
+      'Will der Gast keins der genannten, lass genau diesen Namen weg, sag ihm, dass es das so nicht gibt, und prüf erneut.',
+    );
+    const { flow } = generated();
+    const check = flow.tools.find((t) => t.name === 'check_menu_item');
+    expect(stringsOf(check?.parameters).join('\n')).toContain('spoken_index');
+  });
+
+  it('quotes every sentence the same way as the older ones', () => {
+    const text = prompts().join('\n');
+    expect(text).not.toContain('“');
+  });
+
+  it('answers a question about allergens with the fixed sentences only', () => {
+    const text = prompts().join('\n');
+    expect(text).toContain('„Dazu habe ich leider keine Angabe."');
+    expect(text).toContain('„Zu Extras habe ich keine Angabe."');
+    expect(text).toContain(
+      'Fragt der Gast nach Spuren oder nennt er eine Allergie oder Unverträglichkeit, sag: „Spuren kann ich leider nicht ausschließen."',
+    );
+    const quoted = [...text.matchAll(/„([^“"]*)[“"]/g)].map((m) => m[1] ?? '');
+    for (const sentence of quoted) {
+      expect(sentence).not.toMatch(/frei von|enthält kein/i);
+      expect(sentence).not.toMatch(/verbinde/i);
+    }
+  });
+});
+
 describe('the quote and its arguments', () => {
   const toolNamed = (name: string) => {
     const tool = generated().flow.tools.find((t) => t.name === name);
@@ -666,6 +747,21 @@ describe('the quote and its arguments', () => {
     });
   });
 
+  // Extras und „ohne“ als gesprochene Namen und als Kennungen aus der Rückfrage; die Kennungen gehen an quote_order.
+  it('lets check_menu_item send every argument its schema allows, and nothing else', () => {
+    const tree = parameterTree(toolNamed('check_menu_item').parameters);
+    expect(tree).toEqual(argumentTree(CheckMenuItemArgsSchema));
+    expect(tree).toMatchObject({
+      extras: true,
+      without: true,
+      option_ids: true,
+      removed_ingredient_ids: true,
+    });
+    expect(parameterTree(toolNamed('quote_order').parameters)).toMatchObject({
+      items: { option_ids: true, removed_ingredient_ids: true },
+    });
+  });
+
   it('never asks the model for a phone number, an amount or an identifier of the server', () => {
     const names = (tree: Tree | true): string[] =>
       tree === true ? [] : Object.entries(tree).flatMap(([name, sub]) => [name, ...names(sub)]);
@@ -695,7 +791,7 @@ describe('the order from the quote to create_order', () => {
   };
 
   it('is a new version of the template', () => {
-    expect(RETELL_TEMPLATE_VERSION).toBe(2);
+    expect(RETELL_TEMPLATE_VERSION).toBe(3);
   });
 
   it('passes the setup check with a node that creates the order', () => {

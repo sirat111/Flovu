@@ -35,6 +35,33 @@ export function either(names: readonly string[]): string {
   return `${names.slice(0, -1).join(', ')} oder ${names[names.length - 1] ?? ''}`;
 }
 
+// Wahlen, Extras und weggelassene Zutaten einer Position zum Vorlesen: „mit Vollkornteig, extra Käse und ohne
+// Zwiebeln“, ohne Wahl und Extras nur „ohne Zwiebeln“. Steht „extra“ bzw. „ohne“ schon im Namen der Karte, wird es nicht
+// verdoppelt. Ohne alles leer.
+export function partsText(
+  extras: readonly string[],
+  removed: readonly string[],
+  choices: readonly string[] = [],
+): string {
+  const words = [
+    ...choices,
+    ...extras.map((name) => withLead('extra', name)),
+    ...removed.map((name) => withLead('ohne', name)),
+  ];
+  if (words.length === 0) return '';
+  const list =
+    words.length === 1
+      ? (words[0] ?? '')
+      : `${words.slice(0, -1).join(', ')} und ${words[words.length - 1] ?? ''}`;
+  return choices.length + extras.length > 0 ? `mit ${list}` : list;
+}
+
+// Kartennamen wie „extra Käse“ oder „Extra-Käse“ tragen das Wort schon.
+function withLead(lead: string, name: string): string {
+  const lower = name.toLocaleLowerCase('de-DE');
+  return lower.startsWith(`${lead} `) || lower.startsWith(`${lead}-`) ? name : `${lead} ${name}`;
+}
+
 // Der erste Satz, der in eine Antwort passt: Lange Namen der Karte koennen den ausfuehrlichen sprengen, dann sagt
 // die KI den kuerzeren.
 export function fitting(...sentences: readonly [string, ...string[]]): string {

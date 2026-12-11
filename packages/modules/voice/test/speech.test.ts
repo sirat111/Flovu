@@ -52,6 +52,10 @@ const MENU = {
     item_name: 'Pizza Margherita',
     variant_name: 'groß (32 cm)',
     price_cents: 950,
+    option_ids: [],
+    option_names: [],
+    removed_ingredient_ids: [],
+    removed_names: [],
   },
   ambiguous: {
     outcome: 'ambiguous',
@@ -97,7 +101,58 @@ const MENU = {
       },
     ],
   },
+  extra_unknown: {
+    outcome: 'extra_unknown',
+    next_step: 'ask_extra',
+    item_id: ITEM,
+    variant_id: VARIANT,
+    item_name: 'Pizza Extrawunsch',
+    spoken_index: 0,
+    choice_ids: [],
+    option_ids: [],
+    removed_ingredient_ids: [],
+    candidates: [
+      { option_id: CHOICE, name: 'Schinken roh' },
+      { option_id: OTHER_VARIANT, name: 'Schinken gekocht' },
+    ],
+  },
+  without_unknown: {
+    outcome: 'without_unknown',
+    next_step: 'ask_extra',
+    item_id: ITEM,
+    variant_id: VARIANT,
+    item_name: 'Pizza Extrawunsch',
+    spoken_index: 0,
+    choice_ids: [],
+    option_ids: [],
+    removed_ingredient_ids: [],
+    candidates: [
+      { ingredient_id: CHOICE, name: 'Paprika rot' },
+      { ingredient_id: OTHER_VARIANT, name: 'Paprika gelb' },
+    ],
+  },
+  part_not_offered: {
+    outcome: 'part_not_offered',
+    next_step: 'offer_alternative',
+    part: 'extra',
+    item_id: ITEM,
+    item_name: 'Pizza Extrawunsch',
+    spoken_index: 0,
+    choice_ids: [],
+    option_ids: [],
+    removed_ingredient_ids: [],
+  },
+  price_missing: { outcome: 'price_missing', next_step: 'hand_to_human' },
+  part_indistinguishable: {
+    outcome: 'part_indistinguishable',
+    next_step: 'hand_to_human',
+    part: 'extra',
+    spoken_index: 0,
+  },
 } satisfies ByOutcome<MenuItemCheck>;
+
+// Lange Namen der Karte, bis an die Grenzen der Schemas: Jeder Satz bleibt trotzdem kurz genug.
+const LONG = 'Ü'.repeat(120);
 
 const QUOTE = {
   ok: {
@@ -250,6 +305,114 @@ describe('check_menu_item sentences', () => {
     const choices = speakMenuItemCheck(MENU.choice_needed);
     expect(choices).toContain('Penne');
     expect(choices).toContain('Rigatoni');
+  });
+});
+
+describe('check_menu_item sentences for extras and removed ingredients', () => {
+  const found = {
+    ...MENU.found,
+    option_ids: [CHOICE, GROUP],
+    option_names: ['Käse', 'Schinken roh'],
+    removed_ingredient_ids: [OTHER_VARIANT],
+    removed_names: ['Zwiebeln'],
+    price_cents: 1250,
+  };
+
+  it('names the extras and what is left out together with the price', () => {
+    const text = speakMenuItemCheck(found);
+    expect(text).toContain('extra Käse');
+    expect(text).toContain('Schinken roh');
+    expect(text).toContain('ohne Zwiebeln');
+    expect(text).toMatch(/12,50\s?€/);
+  });
+
+  it('asks yes or no when only one candidate is left', () => {
+    expect(
+      speakMenuItemCheck({
+        ...MENU.extra_unknown,
+        candidates: [{ option_id: OTHER_VARIANT, name: 'Schinken gekocht' }],
+      }),
+    ).toBe('Meinen Sie Schinken gekocht?');
+    expect(
+      speakMenuItemCheck({
+        ...MENU.without_unknown,
+        candidates: [{ ingredient_id: OTHER_VARIANT, name: 'Paprika rot' }],
+      }),
+    ).toBe('Meinen Sie Paprika rot?');
+  });
+
+  it('does not double the lead of a menu name that starts with „extra“', () => {
+    const text = speakMenuItemCheck({ ...found, option_names: ['extra Käse doppelt'] });
+    expect(text).toContain('extra Käse doppelt');
+    expect(text).not.toMatch(/extra extra/i);
+    const hyphen = speakMenuItemCheck({ ...found, option_names: ['Extra-Käse'] });
+    expect(hyphen).toContain('Extra-Käse');
+    expect(hyphen).not.toMatch(/extra Extra/i);
+  });
+
+  // Was der Gast selbst gewaehlt hat, bleibt hoerbar; eher faellt der Preis aus dem Satz.
+  it('keeps the extras and removals in its shortest form rather than the price', () => {
+    // So lang, dass der Satz mit Preis nicht mehr passt, der ohne Preis aber schon.
+    const long = `Belag ${'lang'.repeat(15)}er`;
+    const text = speakMenuItemCheck({
+      ...found,
+      item_name: `Pizza ${'Lang'.repeat(20)}`,
+      option_names: [`${long} eins`, `${long} zwei`],
+      removed_names: ['Zwiebeln'],
+    });
+    expect(text.length).toBeLessThanOrEqual(MAX_SPOKEN_LENGTH);
+    expect(text).toContain(`${long} eins`);
+    expect(text).toContain('ohne Zwiebeln');
+    expect(text).not.toContain('Ihren Wünschen');
+  });
+
+  it('names the candidates of an unclear extra or ingredient', () => {
+    const extra = speakMenuItemCheck(MENU.extra_unknown);
+    expect(extra).toContain('Schinken roh');
+    expect(extra).toContain('Schinken gekocht');
+    const without = speakMenuItemCheck(MENU.without_unknown);
+    expect(without).toContain('Paprika rot');
+    expect(without).toContain('Paprika gelb');
+  });
+
+  // Der Satz sagt nur, was flovu nicht findet, und behauptet nichts über die Karte: „ohne Nüsse“ darf nicht wie eine
+  // Auskunft zu Allergenen klingen.
+  it('says honestly that it does not find such an extra or ingredient', () => {
+    expect(speakMenuItemCheck(MENU.part_not_offered)).toBe(
+      'Das finde ich bei Pizza Extrawunsch nicht als Extra.',
+    );
+    expect(speakMenuItemCheck({ ...MENU.part_not_offered, part: 'without' })).toBe(
+      'Das finde ich bei Pizza Extrawunsch nicht unter den Zutaten, die ich weglassen kann.',
+    );
+  });
+
+  it('names extras or ingredients of the same name, not dishes', () => {
+    const extra = speakMenuItemCheck(MENU.part_indistinguishable);
+    expect(extra).toContain('mehrere gleichnamige Extras');
+    const without = speakMenuItemCheck({ ...MENU.part_indistinguishable, part: 'without' });
+    expect(without).toContain('mehrere gleichnamige Zutaten');
+    expect(`${extra} ${without}`).not.toContain('Gericht');
+  });
+
+  it('stays short with long names and many parts', () => {
+    const many = Array.from({ length: 10 }, () => LONG);
+    for (const result of [
+      { ...found, item_name: LONG, variant_name: LONG, option_names: many, removed_names: many },
+      {
+        ...MENU.extra_unknown,
+        item_name: LONG,
+        candidates: Array.from({ length: 5 }, () => ({ option_id: CHOICE, name: LONG })),
+      },
+      {
+        ...MENU.without_unknown,
+        item_name: LONG,
+        candidates: Array.from({ length: 5 }, () => ({ ingredient_id: CHOICE, name: LONG })),
+      },
+      { ...MENU.part_not_offered, item_name: LONG },
+      { ...MENU.part_not_offered, part: 'without', item_name: LONG },
+    ] as const) {
+      expectSpeakable(speakMenuItemCheck(result), result.outcome);
+    }
   });
 });
 

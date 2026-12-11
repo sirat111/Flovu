@@ -9,9 +9,12 @@ import {
   seedChoice,
   seedChoiceGroup,
   seedDailyPriceOffer,
+  seedIngredient,
   seedItem,
   seedMenu,
   seedOfferItem,
+  seedOption,
+  seedOptionVariantPrice,
   seedTenant,
   seedVariant,
   type DbClient,
@@ -64,6 +67,38 @@ interface Shop {
   };
   readonly archivedName: string;
   readonly sizelessName: string;
+  readonly topped: Topped;
+  readonly manyExtras: {
+    readonly itemId: string;
+    readonly variantId: string;
+    readonly salt: string;
+    readonly chili: string;
+  };
+  // Mehr als fuenf Zutaten, eine davon „Zwiebel“ in der Einzahl.
+  readonly manyIngredients: {
+    readonly itemId: string;
+    readonly onion: string;
+    readonly hamCubes: string;
+    readonly cheeseSauce: string;
+  };
+  // Je zwei Extras und zwei Zutaten, deren Namen die Suche gleich liest.
+  readonly twins: { readonly itemId: string };
+  readonly pastaCheese: string;
+}
+
+// Ein Gericht mit Extras (Aufpreis je Groesse) und Zutaten (Ausgleich beim Weglassen).
+interface Topped extends Sized {
+  readonly cheese: string;
+  readonly cheeseDouble: string;
+  readonly hamRaw: string;
+  readonly hamCooked: string;
+  readonly truffle: string;
+  readonly archivedExtra: string;
+  readonly onions: string;
+  readonly olives: string;
+  readonly pepperRed: string;
+  readonly pepperYellow: string;
+  readonly archivedIngredient: string;
 }
 
 const SMALL = 'klein (26 cm)';
@@ -209,8 +244,154 @@ async function seedShop(): Promise<Shop> {
     sortOrder: 1,
   });
 
+  // Extras: Kaese und Schinken mit Aufpreis je Groesse; Trueffeloel nur fuer klein gepreist (Fehlpflege fuer gross).
+  const topped = await sized('Pizza Extrawunsch', 800, 1000);
+  async function extra(
+    name: string,
+    sortOrder: number,
+    small: number,
+    large: number | null,
+  ): Promise<string> {
+    const optionId = await seedOption(migrator, t, topped.itemId, { name, sortOrder });
+    await seedOptionVariantPrice(migrator, t, {
+      itemId: topped.itemId,
+      optionId,
+      variantId: topped.small,
+      surchargeCents: small,
+    });
+    if (large !== null) {
+      await seedOptionVariantPrice(migrator, t, {
+        itemId: topped.itemId,
+        optionId,
+        variantId: topped.large,
+        surchargeCents: large,
+      });
+    }
+    return optionId;
+  }
+  const cheese = await extra('extra Käse', 0, 100, 150);
+  const cheeseDouble = await extra('extra Käse doppelt', 1, 180, 250);
+  const hamRaw = await extra('Schinken roh', 2, 150, 200);
+  const hamCooked = await extra('Schinken gekocht', 3, 120, 170);
+  const truffle = await extra('Trüffelöl', 4, 300, null);
+  const archivedExtra = await seedOption(migrator, t, topped.itemId, {
+    name: 'Sardellen',
+    archivedAt: '2026-09-01T00:00:00.000Z',
+  });
+  const ingredient = (name: string, creditCents: number, sortOrder: number): Promise<string> =>
+    seedIngredient(migrator, t, topped.itemId, { name, creditCents, sortOrder });
+  const onions = await ingredient('Zwiebeln', 50, 0);
+  const olives = await ingredient('Oliven', 0, 1);
+  const pepperRed = await ingredient('Paprika rot', 30, 2);
+  const pepperYellow = await ingredient('Paprika gelb', 30, 3);
+  const archivedIngredient = await seedIngredient(migrator, t, topped.itemId, {
+    name: 'Mais',
+    archivedAt: '2026-09-01T00:00:00.000Z',
+  });
+
+  // Mehr Extras, als eine Rueckfrage vorlesen kann, und keine Zutaten.
+  const manyId = await seedItem(migrator, t, pizza, { name: 'Pizza Vielextra' });
+  const manyVariant = await seedVariant(migrator, t, manyId, { name: SMALL, priceCents: 900 });
+  let salt = '';
+  let chili = '';
+  for (const [index, name] of ['Salz', 'Pfeffer', 'Chili', 'Basilikum', 'Rucola', 'Ei'].entries()) {
+    const optionId = await seedOption(migrator, t, manyId, { name, sortOrder: index });
+    await seedOptionVariantPrice(migrator, t, {
+      itemId: manyId,
+      optionId,
+      variantId: manyVariant,
+      surchargeCents: 50,
+    });
+    if (name === 'Salz') salt = optionId;
+    if (name === 'Chili') chili = optionId;
+  }
+
+  const manyIngredientsId = await seedItem(migrator, t, pizza, { name: 'Pizza Vielzutat' });
+  const manyIngredientsVariant = await seedVariant(migrator, t, manyIngredientsId, {
+    name: SMALL,
+    priceCents: 900,
+  });
+  // Zusammengesetzte Namen: „Schinken“ steckt in „Schinkenwürfel“, ist aber nicht dasselbe.
+  const compound: string[] = [];
+  for (const name of ['Schinkenwürfel', 'Käsesoße']) {
+    const optionId = await seedOption(migrator, t, manyIngredientsId, { name });
+    await seedOptionVariantPrice(migrator, t, {
+      itemId: manyIngredientsId,
+      optionId,
+      variantId: manyIngredientsVariant,
+      surchargeCents: 90,
+    });
+    compound.push(optionId);
+  }
+  let onion = '';
+  for (const [index, name] of [
+    'Tomate',
+    'Mozzarella',
+    'Zwiebel',
+    'Knoblauch',
+    'Oregano',
+    'Kapern',
+  ].entries()) {
+    const id = await seedIngredient(migrator, t, manyIngredientsId, {
+      name,
+      creditCents: 20,
+      sortOrder: index,
+    });
+    if (name === 'Zwiebel') onion = id;
+  }
+
+  const twinsId = await seedItem(migrator, t, pizza, { name: 'Pizza Doppelname' });
+  const twinsVariant = await seedVariant(migrator, t, twinsId, { name: SMALL, priceCents: 900 });
+  // Die Karte haelt Namen je Gericht ohne Gross- und Kleinschreibung eindeutig; „ß“ und „ss“ fallen erst in der
+  // Suche zusammen.
+  for (const [sortOrder, extraName, ingredientName] of [
+    [0, 'Weißwurst', 'Grieß'],
+    [1, 'Weisswurst', 'Griess'],
+  ] as const) {
+    const optionId = await seedOption(migrator, t, twinsId, { name: extraName, sortOrder });
+    await seedOptionVariantPrice(migrator, t, {
+      itemId: twinsId,
+      optionId,
+      variantId: twinsVariant,
+      surchargeCents: 30,
+    });
+    await seedIngredient(migrator, t, twinsId, { name: ingredientName, sortOrder });
+  }
+
+  // Pflichtwahl und Extra am selben Gericht.
+  const pastaCheese = await seedOption(migrator, t, pastaId, { name: 'Parmesan' });
+  await seedOptionVariantPrice(migrator, t, {
+    itemId: pastaId,
+    optionId: pastaCheese,
+    variantId: pastaVariant,
+    surchargeCents: 80,
+  });
+
   return {
     tenantId: t,
+    topped: {
+      ...topped,
+      cheese,
+      cheeseDouble,
+      hamRaw,
+      hamCooked,
+      truffle,
+      archivedExtra,
+      onions,
+      olives,
+      pepperRed,
+      pepperYellow,
+      archivedIngredient,
+    },
+    manyExtras: { itemId: manyId, variantId: manyVariant, salt, chili },
+    manyIngredients: {
+      itemId: manyIngredientsId,
+      onion,
+      hamCubes: compound[0] ?? '',
+      cheeseSauce: compound[1] ?? '',
+    },
+    twins: { itemId: twinsId },
+    pastaCheese,
     pastaTwo: {
       itemId: pastaTwoId,
       variantId: pastaTwoVariant,
@@ -237,10 +418,25 @@ function check(args: CheckMenuItemArgs, tenantId = shop.tenantId): Promise<MenuI
 
 // Der Preis eines Stuecks, wie ihn die eine Rechnung fuer genau diese Position nennt.
 async function quotedPrice(
-  item: { readonly itemId: string; readonly variantId: string },
+  item: {
+    readonly itemId: string;
+    readonly variantId: string;
+    readonly optionIds?: readonly string[];
+    readonly removedIds?: readonly string[];
+    readonly choiceIds?: readonly string[];
+  },
   orderType: OrderType,
 ): Promise<number> {
-  const items = [{ item_id: item.itemId, variant_id: item.variantId, quantity: 1 }] as const;
+  const items = [
+    {
+      item_id: item.itemId,
+      variant_id: item.variantId,
+      quantity: 1,
+      ...(item.optionIds === undefined ? {} : { option_ids: item.optionIds }),
+      ...(item.removedIds === undefined ? {} : { removed_ingredient_ids: item.removedIds }),
+      ...(item.choiceIds === undefined ? {} : { choice_ids: item.choiceIds }),
+    },
+  ] as const;
   const draft: OrderQuoteDraft =
     orderType === 'delivery' ? { order_type: 'delivery', items } : { order_type: orderType, items };
   const quote = await withTenant(shop.tenantId, (tx) => quoteOrder(tx, draft, TZ, NOW, CUTOFF));
@@ -273,6 +469,10 @@ describe('checkMenuItem: found', () => {
         { itemId: shop.margherita.itemId, variantId: shop.margherita.large },
         'pickup',
       ),
+      option_ids: [],
+      option_names: [],
+      removed_ingredient_ids: [],
+      removed_names: [],
     });
   });
 
@@ -528,5 +728,588 @@ describe('checkMenuItem: choice', () => {
         },
       ],
     });
+  });
+});
+
+describe('checkMenuItem: extras and removed ingredients', () => {
+  it('takes an extra and a removed ingredient by name and names the price of the one quote', async () => {
+    const top = shop.topped;
+    const result = await check({
+      query: 'Pizza Extrawunsch',
+      size: 'groß',
+      extras: ['Käse'],
+      without: ['Zwiebeln'],
+    });
+    expect(result).toEqual({
+      outcome: 'found',
+      next_step: 'proceed',
+      item_id: top.itemId,
+      variant_id: top.large,
+      item_name: 'Pizza Extrawunsch',
+      variant_name: LARGE,
+      price_cents: 1100,
+      option_ids: [top.cheese],
+      option_names: ['extra Käse'],
+      removed_ingredient_ids: [top.onions],
+      removed_names: ['Zwiebeln'],
+    });
+    expect(result).toMatchObject({
+      price_cents: await quotedPrice(
+        {
+          itemId: top.itemId,
+          variantId: top.large,
+          optionIds: [top.cheese],
+          removedIds: [top.onions],
+        },
+        'delivery',
+      ),
+    });
+  });
+
+  it('prices the extra for the chosen size', async () => {
+    expect(
+      await check({ query: 'Pizza Extrawunsch', size: 'klein', extras: ['Käse'] }),
+    ).toMatchObject({ outcome: 'found', variant_id: shop.topped.small, price_cents: 900 });
+  });
+
+  it('matches the spoken words with or without „extra“ and „ohne“, equal before prefix', async () => {
+    const top = shop.topped;
+    for (const [extras, without] of [
+      [['extra Käse'], ['ohne Zwiebeln']],
+      [['EXTRA KÄSE'], ['zwiebeln']],
+    ] as const) {
+      const result = await check({ item_id: top.itemId, variant_id: top.large, extras, without });
+      expect(result, extras[0]).toMatchObject({
+        outcome: 'found',
+        option_ids: [top.cheese],
+        removed_ingredient_ids: [top.onions],
+      });
+    }
+    // Ein abgebrochener Wortanfang ordnet nicht still zu, sondern fragt mit Ja oder Nein nach.
+    expect(
+      await check({
+        item_id: top.itemId,
+        variant_id: top.large,
+        extras: ['Käse'],
+        without: ['Zwieb'],
+      }),
+    ).toMatchObject({
+      outcome: 'without_unknown',
+      option_ids: [top.cheese],
+      candidates: [{ ingredient_id: top.onions, name: 'Zwiebeln' }],
+    });
+  });
+
+  it('joins names and IDs, a part given twice counts once, in the order of the menu', async () => {
+    const top = shop.topped;
+    expect(
+      await check({
+        item_id: top.itemId,
+        variant_id: top.large,
+        extras: ['Schinken roh', 'Käse'],
+        option_ids: [top.cheese, top.hamRaw],
+        removed_ingredient_ids: [top.olives],
+        without: ['Oliven', 'Zwiebeln'],
+      }),
+    ).toMatchObject({
+      outcome: 'found',
+      option_ids: [top.cheese, top.hamRaw],
+      option_names: ['extra Käse', 'Schinken roh'],
+      removed_ingredient_ids: [top.onions, top.olives],
+      removed_names: ['Zwiebeln', 'Oliven'],
+      price_cents: 1000 + 150 + 200 - 50,
+    });
+  });
+
+  it('asks which extra when the name fits several, then takes the answer by ID', async () => {
+    const top = shop.topped;
+    const question = await check({
+      query: 'Pizza Extrawunsch',
+      size: 'groß',
+      extras: ['Käse', 'Schinken'],
+    });
+    expect(question).toEqual({
+      outcome: 'extra_unknown',
+      next_step: 'ask_extra',
+      item_id: top.itemId,
+      variant_id: top.large,
+      item_name: 'Pizza Extrawunsch',
+      spoken_index: 1,
+      choice_ids: [],
+      option_ids: [top.cheese],
+      removed_ingredient_ids: [],
+      candidates: [
+        { option_id: top.hamRaw, name: 'Schinken roh' },
+        { option_id: top.hamCooked, name: 'Schinken gekocht' },
+      ],
+    });
+    expect(
+      await check({
+        item_id: top.itemId,
+        variant_id: top.large,
+        option_ids: [top.cheese, top.hamCooked],
+      }),
+    ).toMatchObject({ outcome: 'found', option_ids: [top.cheese, top.hamCooked] });
+    // Nennt die KI den unklaren Namen noch einmal, fragt die Pruefung nach dem, was davon noch nicht gewaehlt ist: Eine
+    // Kennung beantwortet nur die Liste, die gezeigt wird, und die zeigt nie schon Gewaehltes.
+    expect(
+      await check({
+        item_id: top.itemId,
+        variant_id: top.large,
+        extras: ['Käse', 'Schinken'],
+        option_ids: [top.hamCooked],
+      }),
+    ).toMatchObject({
+      outcome: 'extra_unknown',
+      spoken_index: 1,
+      option_ids: [top.cheese, top.hamCooked],
+      candidates: [{ option_id: top.hamRaw, name: 'Schinken roh' }],
+    });
+  });
+
+  it('offers all extras of the dish when none fits the name and there are at most five', async () => {
+    const top = shop.topped;
+    expect(
+      await check({ item_id: top.itemId, variant_id: top.small, extras: ['Ananas'] }),
+    ).toMatchObject({
+      outcome: 'extra_unknown',
+      next_step: 'ask_extra',
+      candidates: [
+        { option_id: top.cheese, name: 'extra Käse' },
+        { option_id: top.cheeseDouble, name: 'extra Käse doppelt' },
+        { option_id: top.hamRaw, name: 'Schinken roh' },
+        { option_id: top.hamCooked, name: 'Schinken gekocht' },
+        { option_id: top.truffle, name: 'Trüffelöl' },
+      ],
+    });
+  });
+
+  it('says the dish does not have it when none fits and there are more than five extras or none', async () => {
+    const many = shop.manyExtras;
+    expect(await check({ query: 'Pizza Vielextra', extras: ['Ananas'] })).toEqual({
+      outcome: 'part_not_offered',
+      next_step: 'offer_alternative',
+      part: 'extra',
+      item_id: many.itemId,
+      item_name: 'Pizza Vielextra',
+      spoken_index: 0,
+      choice_ids: [],
+      option_ids: [],
+      removed_ingredient_ids: [],
+    });
+    expect(await check({ query: 'Pizza Vielextra', extras: ['Salz'] })).toMatchObject({
+      outcome: 'found',
+      option_ids: [many.salt],
+      price_cents: 950,
+    });
+    expect(await check({ query: 'Limonade', extras: ['Eis'] })).toMatchObject({
+      outcome: 'part_not_offered',
+      part: 'extra',
+    });
+  });
+
+  it('asks which ingredient when the name fits several, and only for ingredients kept on the menu', async () => {
+    const top = shop.topped;
+    expect(
+      await check({ item_id: top.itemId, variant_id: top.large, without: ['Paprika'] }),
+    ).toEqual({
+      outcome: 'without_unknown',
+      next_step: 'ask_extra',
+      item_id: top.itemId,
+      variant_id: top.large,
+      item_name: 'Pizza Extrawunsch',
+      spoken_index: 0,
+      choice_ids: [],
+      option_ids: [],
+      removed_ingredient_ids: [],
+      candidates: [
+        { ingredient_id: top.pepperRed, name: 'Paprika rot' },
+        { ingredient_id: top.pepperYellow, name: 'Paprika gelb' },
+      ],
+    });
+    expect(await check({ query: 'Pizza Vielextra', without: ['Zwiebeln'] })).toEqual({
+      outcome: 'part_not_offered',
+      next_step: 'offer_alternative',
+      part: 'without',
+      item_id: shop.manyExtras.itemId,
+      item_name: 'Pizza Vielextra',
+      spoken_index: 0,
+      choice_ids: [],
+      option_ids: [],
+      removed_ingredient_ids: [],
+    });
+  });
+
+  // Ohne Treffer nennt die Antwort nie die Zutaten des Gerichts: „ohne Nüsse“ beantwortet mit „ich kann Tomaten oder Käse
+  // weglassen“ klänge wie eine Auskunft zu Allergenen.
+  it('never lists the ingredients when no ingredient fits the name, also for an archived one', async () => {
+    const top = shop.topped;
+    for (const name of ['Nüsse', 'Mais']) {
+      expect(
+        await check({ item_id: top.itemId, variant_id: top.large, without: [name] }),
+        name,
+      ).toEqual({
+        outcome: 'part_not_offered',
+        next_step: 'offer_alternative',
+        part: 'without',
+        item_id: top.itemId,
+        item_name: 'Pizza Extrawunsch',
+        spoken_index: 0,
+        choice_ids: [],
+        option_ids: [],
+        removed_ingredient_ids: [],
+      });
+    }
+  });
+
+  // Ein Name ohne Treffer gilt nie durch eine Kennung als beantwortet: Sonst fiele „Ananas“ still weg, sobald irgendein
+  // Extra mitkommt. Wiederholt die KI den Namen, schrumpft die Rueckfrage um das schon Gewaehlte, bis nichts bleibt.
+  it('never answers a name without a match by an ID, and asks a shorter question each time', async () => {
+    const top = shop.topped;
+    const base = { item_id: top.itemId, variant_id: top.small, extras: ['Ananas'] } as const;
+    const all = [top.cheese, top.cheeseDouble, top.hamRaw, top.hamCooked, top.truffle];
+    const first = await check(base);
+    expect(first).toMatchObject({ outcome: 'extra_unknown' });
+    let chosen: string[] = [];
+    for (const id of all) {
+      chosen = [...chosen, id];
+      const again = await check({ ...base, option_ids: chosen });
+      expect(again.outcome).not.toBe('found');
+      if (chosen.length < all.length) {
+        expect(again).toMatchObject({ outcome: 'extra_unknown', option_ids: chosen });
+        if (again.outcome !== 'extra_unknown') return;
+        expect(again.candidates.map((c) => c.option_id)).toEqual(
+          all.filter((x) => !chosen.includes(x)),
+        );
+      } else {
+        expect(again).toMatchObject({ outcome: 'part_not_offered', part: 'extra' });
+      }
+    }
+  });
+
+  it('says which spoken name it means and what is chosen already when a part is not offered', async () => {
+    const top = shop.topped;
+    expect(
+      await check({
+        item_id: top.itemId,
+        variant_id: top.large,
+        extras: ['Käse'],
+        option_ids: [top.hamRaw],
+        without: ['Zwiebeln', 'Nüsse'],
+      }),
+    ).toEqual({
+      outcome: 'part_not_offered',
+      next_step: 'offer_alternative',
+      part: 'without',
+      item_id: top.itemId,
+      item_name: 'Pizza Extrawunsch',
+      spoken_index: 1,
+      choice_ids: [],
+      option_ids: [top.cheese, top.hamRaw],
+      removed_ingredient_ids: [top.onions],
+    });
+  });
+
+  it('answers a name only by an ID from its own question, not from another one', async () => {
+    const top = shop.topped;
+    // „Schinken“ fragt nach roh oder gekocht; eine Kaese-Kennung aus einer anderen Rueckfrage beantwortet das nicht.
+    expect(
+      await check({
+        item_id: top.itemId,
+        variant_id: top.large,
+        extras: ['Schinken'],
+        option_ids: [top.cheeseDouble],
+      }),
+    ).toMatchObject({
+      outcome: 'extra_unknown',
+      option_ids: [top.cheeseDouble],
+      candidates: [
+        { option_id: top.hamRaw, name: 'Schinken roh' },
+        { option_id: top.hamCooked, name: 'Schinken gekocht' },
+      ],
+    });
+    const first = await check({
+      item_id: top.itemId,
+      variant_id: top.large,
+      extras: ['Schinken roh', 'Schinken'],
+    });
+    expect(first).toMatchObject({
+      outcome: 'extra_unknown',
+      option_ids: [top.hamRaw],
+      candidates: [{ option_id: top.hamCooked, name: 'Schinken gekocht' }],
+    });
+    // Die Kennung von „Schinken roh“ beantwortet die Frage nach „Schinken“ nicht: Gezeigt war nur „gekocht“.
+    expect(
+      await check({
+        item_id: top.itemId,
+        variant_id: top.large,
+        extras: ['Schinken'],
+        option_ids: [top.hamRaw],
+      }),
+    ).toMatchObject({
+      outcome: 'extra_unknown',
+      option_ids: [top.hamRaw],
+      candidates: [{ option_id: top.hamCooked, name: 'Schinken gekocht' }],
+    });
+  });
+
+  it('asks only with candidates not chosen already, and not at all when none is left', async () => {
+    const top = shop.topped;
+    expect(
+      await check({
+        item_id: top.itemId,
+        variant_id: top.large,
+        extras: ['Schinken roh', 'Schinken'],
+      }),
+    ).toMatchObject({
+      outcome: 'extra_unknown',
+      option_ids: [top.hamRaw],
+      candidates: [{ option_id: top.hamCooked, name: 'Schinken gekocht' }],
+    });
+    expect(
+      await check({
+        item_id: top.itemId,
+        variant_id: top.large,
+        extras: ['Schinken', 'Schinken roh', 'Schinken gekocht'],
+      }),
+    ).toMatchObject({ outcome: 'found', option_ids: [top.hamRaw, top.hamCooked] });
+  });
+
+  it('hands over to a person when several extras or ingredients share the name', async () => {
+    const twins = shop.twins.itemId;
+    expect(await check({ item_id: twins, extras: ['Weißwurst'] })).toEqual({
+      outcome: 'part_indistinguishable',
+      next_step: 'hand_to_human',
+      part: 'extra',
+      spoken_index: 0,
+    });
+    expect(await check({ item_id: twins, without: ['Griess'] })).toEqual({
+      outcome: 'part_indistinguishable',
+      next_step: 'hand_to_human',
+      part: 'without',
+      spoken_index: 0,
+    });
+  });
+
+  it('cuts filler words, matches singular and plural both ways, but never below three letters', async () => {
+    const many = shop.manyIngredients;
+    for (const without of ['keine Zwiebeln', 'ohne Zwiebel', 'Zwiebeln', 'keinen Zwiebel']) {
+      expect(await check({ item_id: many.itemId, without: [without] }), without).toMatchObject({
+        outcome: 'found',
+        removed_ingredient_ids: [many.onion],
+      });
+    }
+    expect(
+      await check({ item_id: shop.manyExtras.itemId, extras: ['mit Chili', 'extra Salz'] }),
+    ).toMatchObject({
+      outcome: 'found',
+      option_ids: [shop.manyExtras.salt, shop.manyExtras.chili],
+    });
+    // Ein einzelner Buchstabe ordnet nie still zu: ohne Treffer fragt die Pruefung nach oder sagt, dass sie nichts findet.
+    expect(await check({ item_id: many.itemId, without: ['k'] })).toMatchObject({
+      outcome: 'part_not_offered',
+      part: 'without',
+    });
+    const top = shop.topped;
+    expect(
+      await check({ item_id: top.itemId, variant_id: top.small, extras: ['k'] }),
+    ).toMatchObject({ outcome: 'extra_unknown' });
+  });
+
+  // Mengenwoerter tragen Bedeutung: „doppelt Käse“ ist nicht still „extra Käse“.
+  it('keeps words of amount, so that „doppelt Käse“ is never silently the single cheese', async () => {
+    const top = shop.topped;
+    for (const extra of ['doppelt Käse', 'mehr Käse', 'viel Käse', 'noch Käse']) {
+      const result = await check({ item_id: top.itemId, variant_id: top.small, extras: [extra] });
+      expect(result.outcome, extra).not.toBe('found');
+    }
+  });
+
+  // Ein Wortanfang innerhalb eines zusammengesetzten Worts ordnet nie still zu, sondern fragt mit Ja oder Nein nach.
+  it('asks yes or no when the name only starts a compound word of the menu', async () => {
+    const many = shop.manyIngredients;
+    for (const [extra, id, name] of [
+      ['Schinken', many.hamCubes, 'Schinkenwürfel'],
+      ['Käse', many.cheeseSauce, 'Käsesoße'],
+    ] as const) {
+      expect(await check({ item_id: many.itemId, extras: [extra] }), extra).toMatchObject({
+        outcome: 'extra_unknown',
+        candidates: [{ option_id: id, name }],
+      });
+    }
+    expect(await check({ item_id: many.itemId, without: ['Knob'] })).toMatchObject({
+      outcome: 'without_unknown',
+      candidates: [{ name: 'Knoblauch' }],
+    });
+    // An der Wortgrenze oder mit Endung bleibt es ein Treffer.
+    expect(await check({ item_id: many.itemId, extras: ['Schinkenwürfeln'] })).toMatchObject({
+      outcome: 'found',
+      option_ids: [many.hamCubes],
+    });
+  });
+
+  // Der umgekehrte Praefix deckt nur Endungen ab: „Käsesoße“ ist kein Käse, „Maiskolben“ kein Mais.
+  it('matches a longer spoken name only when the rest is an ending', async () => {
+    const many = shop.manyIngredients;
+    for (const without of ['Zwiebeln', 'Zwiebels', 'Kaperne']) {
+      expect((await check({ item_id: many.itemId, without: [without] })).outcome, without).toBe(
+        'found',
+      );
+    }
+    for (const without of ['Zwiebelringe', 'Kapernäpfel']) {
+      expect(await check({ item_id: many.itemId, without: [without] }), without).toMatchObject({
+        outcome: 'part_not_offered',
+      });
+    }
+    const top = shop.topped;
+    expect(
+      await check({ item_id: top.itemId, variant_id: top.small, extras: ['Käsesoße'] }),
+    ).toMatchObject({ outcome: 'extra_unknown' });
+  });
+
+  it('names the choices given so far in a question about an extra', async () => {
+    const pasta = shop.pasta;
+    expect(
+      await check({ item_id: pasta.itemId, choice_ids: [pasta.penne], extras: ['Pecorino'] }),
+    ).toMatchObject({ outcome: 'extra_unknown', choice_ids: [pasta.penne] });
+  });
+
+  it('asks in two rounds about an unclear extra and then an unclear ingredient', async () => {
+    const top = shop.topped;
+    const base = { item_id: top.itemId, variant_id: top.large } as const;
+    const first = await check({ ...base, extras: ['Käse', 'Schinken'], without: ['Paprika'] });
+    expect(first).toMatchObject({
+      outcome: 'extra_unknown',
+      option_ids: [top.cheese],
+      removed_ingredient_ids: [],
+    });
+    // Die KI ersetzt nur den erfragten Namen durch die gewaehlte Kennung und gibt alles andere wieder mit.
+    const second = await check({
+      ...base,
+      extras: ['Käse'],
+      option_ids: [top.hamCooked],
+      without: ['Paprika'],
+    });
+    expect(second).toMatchObject({
+      outcome: 'without_unknown',
+      option_ids: [top.cheese, top.hamCooked],
+      removed_ingredient_ids: [],
+      candidates: [
+        { ingredient_id: top.pepperRed, name: 'Paprika rot' },
+        { ingredient_id: top.pepperYellow, name: 'Paprika gelb' },
+      ],
+    });
+    expect(
+      await check({
+        ...base,
+        extras: ['Käse'],
+        option_ids: [top.hamCooked],
+        removed_ingredient_ids: [top.pepperYellow],
+      }),
+    ).toMatchObject({
+      outcome: 'found',
+      option_ids: [top.cheese, top.hamCooked],
+      removed_ingredient_ids: [top.pepperYellow],
+      price_cents: 1000 + 150 + 170 - 30,
+    });
+  });
+
+  it('asks about an unclear extra before an unclear ingredient', async () => {
+    expect(
+      await check({
+        query: 'Pizza Extrawunsch',
+        size: 'groß',
+        extras: ['Schinken'],
+        without: ['Paprika'],
+      }),
+    ).toMatchObject({ outcome: 'extra_unknown', next_step: 'ask_extra' });
+  });
+
+  it('asks for the size before any extra', async () => {
+    expect(await check({ query: 'Pizza Extrawunsch', extras: ['Schinken'] })).toMatchObject({
+      outcome: 'size_unknown',
+      next_step: 'ask_size',
+    });
+  });
+
+  it('asks for an open choice first, then names the price with the choice and the extra', async () => {
+    const pasta = shop.pasta;
+    expect(await check({ query: 'Pasta nach Wahl', extras: ['Parmesan'] })).toMatchObject({
+      outcome: 'choice_needed',
+      next_step: 'ask_choice',
+    });
+    const found = await check({
+      item_id: pasta.itemId,
+      choice_ids: [pasta.penne],
+      extras: ['Parmesan'],
+    });
+    expect(found).toMatchObject({
+      outcome: 'found',
+      option_ids: [shop.pastaCheese],
+      option_names: ['Parmesan'],
+      price_cents: 980,
+    });
+    expect(found).toMatchObject({
+      price_cents: await quotedPrice(
+        {
+          itemId: pasta.itemId,
+          variantId: pasta.variantId,
+          choiceIds: [pasta.penne],
+          optionIds: [shop.pastaCheese],
+        },
+        'delivery',
+      ),
+    });
+  });
+
+  it('hands over to a person for an extra without a price for the size, never 0 €', async () => {
+    const top = shop.topped;
+    expect(
+      await check({ item_id: top.itemId, variant_id: top.large, extras: ['Trüffelöl'] }),
+    ).toEqual({ outcome: 'price_missing', next_step: 'hand_to_human' });
+    expect(
+      await check({ item_id: top.itemId, variant_id: top.small, extras: ['Trüffelöl'] }),
+    ).toMatchObject({ outcome: 'found', price_cents: 1100 });
+  });
+
+  it('says that the dish is not available before looking at the extras', async () => {
+    expect(await check({ query: 'Pizza Funghi', size: 'groß', extras: ['Ananas'] })).toMatchObject({
+      outcome: 'unavailable',
+      next_step: 'offer_alternative',
+    });
+  });
+});
+
+describe('checkMenuItem: extra or ingredient IDs that are not on the item', () => {
+  it('hands over to a person for an extra or ingredient of another dish, removed ones included', async () => {
+    const top = shop.topped;
+    for (const args of [
+      { item_id: top.itemId, variant_id: top.large, option_ids: [shop.manyExtras.salt] },
+      { item_id: top.itemId, variant_id: top.large, option_ids: [top.archivedExtra] },
+      {
+        item_id: top.itemId,
+        variant_id: top.large,
+        removed_ingredient_ids: [top.archivedIngredient],
+      },
+      { item_id: shop.manyExtras.itemId, removed_ingredient_ids: [top.onions] },
+    ]) {
+      expect(await check(args), JSON.stringify(args)).toEqual({
+        outcome: 'part_not_on_item',
+        next_step: 'hand_to_human',
+      });
+    }
+  });
+
+  it('puts a foreign extra or ingredient before „not available“', async () => {
+    const funghi = shop.funghi;
+    for (const args of [
+      { item_id: funghi.itemId, variant_id: funghi.large, option_ids: [shop.topped.cheese] },
+      { item_id: funghi.itemId, removed_ingredient_ids: [shop.topped.onions] },
+    ]) {
+      expect(await check(args), JSON.stringify(args)).toEqual({
+        outcome: 'part_not_on_item',
+        next_step: 'hand_to_human',
+      });
+    }
   });
 });
