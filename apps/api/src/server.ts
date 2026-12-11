@@ -11,10 +11,12 @@ import { operatorAreaFromEnv } from './operator/env.js';
 import { parseServerEnv } from './server-env.js';
 import { assertBuiltApps } from './static-dir.js';
 import {
+  logVoiceDeadlineStartup,
   logVoiceStartup,
   logVoiceSyncStartup,
   parseVoiceAdminEnv,
   parseVoiceEnv,
+  voiceInputsOf,
 } from './voice-env.js';
 import { voiceAgentSyncDepsOf } from './voice-sync-deps.js';
 import { assertNoLegacyEnv } from '@fluvo/schemas/legacy-env';
@@ -125,7 +127,7 @@ const app = buildApp({
       }
     : {}),
   // Eingaenge der Telefon-KI von Retell: nur mit Schluesseln in der Umgebung, sonst abgeschaltet.
-  ...(voiceConfig === undefined ? {} : { voice: voiceConfig }),
+  ...(voiceConfig === undefined ? {} : { voice: voiceInputsOf(voiceConfig, config) }),
   // Takte der Module (ADR 0056 Punkt 5).
   timers: {},
   // Das eine Modulverzeichnis fuer Verteiler und Takte.
@@ -151,6 +153,7 @@ if (config.throttleProfile !== 'standard') {
 warnIfLogOnlyBehindProxy(config, errorReportConfig, app.log);
 warnIfWatcherNotRearmed(errorReportConfig, app.log);
 logVoiceStartup(voiceConfig, app.log);
+logVoiceDeadlineStartup(voiceConfig, config, app.log);
 logVoiceSyncStartup(
   registry,
   {

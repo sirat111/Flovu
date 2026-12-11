@@ -107,6 +107,15 @@ Entschieden von Sirat am 2026-12-04.
 
   Der Schalter `FLOVU_VOICE_AUTO_PUBLISH` (`off` / `data_only`) steht standardmäßig auf `off`. Er wird erst eingeschaltet, wenn der Studio-Test die offenen Versions-Fragen geklärt hat. Begründung: Ob es ein Gericht gibt und was es kostet, fragt die KI im Gespräch ab. Ein veralteter veröffentlichter Stand verschlechtert nur die Hörhilfe.
 
+## Nachtrag 2026-12-10 (Vorlage v2)
+
+Gilt ab `TEMPLATE_VERSION = 2` (AP-210, V4.5a); bei Retell noch nicht veröffentlicht.
+
+- **Zu Punkt 1 · Umfang:** v2 führt das Gespräch bis zur Bestellung: KI-Ansage → Aufnahme → bei Lieferung Adresse → `quote_order` mit Name und voller Adresse → Zusammenfassung des Servers (fester Text, nicht unterbrechbar) → nach dem Ja `create_order` → genau ein fester Endsatz („aufgenommen“, „unklar“, „schon aufgenommen“). Dazu die Rückfrage `quote_ask`, die neue Zusammenfassung `requote` und der globale Knoten „Mensch“; kein `get_customer_by_phone`. Regeln zum Anlegen: [ADR 0070](0070-angebot-mit-nummer.md), Nachtrag 2026-12-10 (Vorlage v2).
+- **Grenzen je Werkzeug:** `create_order` wartet bei Retell 8 s und wird genau einmal wiederholt; die Prüf-Funktionen und `quote_order` 4 s ohne Wiederholung. Die Fristen des Servers (2 s, `create_order` 6 s) und der Abstand von 1 s stehen in `packages/schemas`; die Wartezeit bei Retell liegt mindestens um diesen Abstand über der Frist des Servers.
+- **Zu Punkt 4 · Prüfliste:** 34 Regeln. Neu sind sieben Bestellregeln (`check-order.ts`): Anlegen nur nach dem Ja, Argument fest, ehrlicher Endsatz, Endsätze nur nach dem Anlegen, Angebots- und Ergebnisvariablen nur vom Server, Zusammenfassung nur nach gelungenem Angebot. Dazu prüft sie die Grenzen je Werkzeug (`create_order` 7–8 s und eine Wiederholung, sonst 3–4 s ohne). Sie fängt plausible Baufehler des Bauers ab, keine absichtlich bösartige Einrichtung, und beurteilt keine freie Sprache des Modells.
+- Ob Retell sich so verhält (Wiederholung nach 503, fest eingesetzte Nummer, Unterbrechung 0), belegt erst der Web-Call (V4.5b).
+
 ## Wann neu bewerten
 
 - Die Q5-Messung zeigt, dass die Hörhilfe die Erkennung nicht verbessert oder die Kürzung zu viel verliert.

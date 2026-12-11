@@ -20,13 +20,14 @@ import {
 } from '@fluvo/module-voice';
 import { RETELL_SETUP_RULES, type AgentSpec, type RetellSetupRule } from '@fluvo/schemas';
 import type { DemoUi, Migrator } from './demo-fixtures.js';
+import { demoVoiceFlow } from './demo-voice-flow-section.js';
 
 // Abschnitt „Anrufmanager KI: Einrichtung aus der Speisekarte“ der Vorführung (ADR 0068): Aus der Karte eines
 // Restaurants entsteht die vollständige Einrichtung bei Retell als Daten — Gesprächsablauf aus der Vorlage, dazu nur
 // die Namen der Karte als Hörhilfe, nie Preise oder Verfügbarkeit. Die Prüfliste hakt jede Leitplanke einzeln ab. Ein
 // umbenanntes oder entferntes Gericht ändert Hörhilfe und Fingerabdruck, „gerade nicht verfügbar“ ändert nichts, und
-// ein zweites Restaurant bleibt unberührt. Kein Aufruf bei Retell, kein Netz. Alles erfunden; der Server liegt unter
-// `.invalid`.
+// ein zweites Restaurant bleibt unberührt. Danach Gänge durch den Gesprächsablauf von A im eigenen Prüfstand. Kein
+// Aufruf bei Retell, kein Netz. Alles erfunden; der Server liegt unter `.invalid`.
 
 const SERVER = 'https://flovu-demo.invalid';
 const SHORT_FINGERPRINT = 12;
@@ -45,7 +46,7 @@ const RULE_LABELS: Readonly<Record<RetellSetupRule, string>> = {
   silence: 'Erinnerung und Ende bei Stille',
   function_endpoint: 'ein Eingang für alle Funktionen, mit signiertem Anruf',
   function_unknown: 'nur Funktionen, die der Server beantwortet',
-  function_timeout: 'Frist und keine Wiederholung je Funktion',
+  function_timeout: 'Frist und Wiederholung je Funktion',
   guardrails: 'Schutzregeln an',
   webhook: 'nur das Ereignis „Anruf beendet“ an eine feste Adresse',
   transfer_number_scope: 'Durchstell-Nummer nur im Durchstell-Knoten',
@@ -57,8 +58,15 @@ const RULE_LABELS: Readonly<Record<RetellSetupRule, string>> = {
   test_value: 'kein Testwert des Studios',
   phone_number: 'keine Rufnummer in der Einrichtung',
   code_node: 'keine Code-Knoten',
-  dangling_reference: 'Startknoten, Kanten und Werkzeuge zeigen auf Vorhandenes',
+  dangling_reference: 'Startknoten, Kanten und Werkzeuge zeigen eindeutig auf Vorhandenes',
   agent_name: 'Agent-Name ohne Restaurantnamen',
+  order_after_yes: 'Bestellung erst nach dem Ja auf die Zusammenfassung',
+  order_summary_after_quote: 'Zusammenfassung nur direkt nach einem gelungenen Angebot',
+  order_args_fixed: 'Bestellung nur mit der festen Nummer des Angebots',
+  order_outcome_honest: 'nach dem Anlegen nur freigegebene Sätze, dann Ende',
+  order_sentences_after_order: 'Sätze nach dem Anlegen nur hinter dem Anlegen',
+  quote_variables_from_server: 'Nummer und Zusammenfassung des Angebots nur zusammen vom Server',
+  order_variables_from_server: 'Ergebnis der Bestellung nur aus der Antwort des Servers',
 };
 
 async function seedShopA(migrator: Migrator): Promise<string> {
@@ -208,4 +216,6 @@ export async function demoVoiceAgent(migrator: Migrator, ui: DemoUi): Promise<vo
       !specB.restaurant_name.includes('Pizzeria'),
     `B unverändert (Fingerabdruck ${short(fingerprintB)}), nur seine eigene Karte`,
   );
+
+  await demoVoiceFlow(migrator, ui, a, setup.flow, { query: 'Pizza Margherita', size: 'groß' });
 }

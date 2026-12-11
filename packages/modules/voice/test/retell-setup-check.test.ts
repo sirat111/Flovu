@@ -81,6 +81,18 @@ describe('checkRetellSetup', () => {
       ).toEqual([]);
     });
 
+    // Eine Prüfung wartet bei Retell mindestens die Frist des Servers (2 s) plus 1 s, damit dessen Übergabe Retell noch
+    // erreicht, und höchstens 4 s.
+    it.each([3_000, 4_000])('with checks waiting %i ms', (timeoutMs) => {
+      expect(
+        findings((s) => {
+          for (const name of ['check_menu_item', 'validate_address', 'quote_order']) {
+            toolNamed(s, name).timeout_ms = timeoutMs;
+          }
+        }),
+      ).toEqual([]);
+    });
+
     it.each(['Euro-Döner (erfunden)', 'Bestellung', 'Vorlage', '1'])(
       'for a restaurant named %s',
       (restaurantName) => {
@@ -367,6 +379,18 @@ describe('checkRetellSetup', () => {
           toolNamed(s, 'validate_address').max_retry = 2;
         },
       ],
+      [
+        'a check giving up before the deadline of the server plus 1 s',
+        (s) => {
+          toolNamed(s, 'check_menu_item').timeout_ms = 2_999;
+        },
+      ],
+      [
+        'a check giving up after 1 s',
+        (s) => {
+          toolNamed(s, 'validate_address').timeout_ms = 1_000;
+        },
+      ],
     ])('function_timeout — %s', (_label, mutate) => {
       expect(findings(mutate)).toEqual(['function_timeout']);
     });
@@ -554,6 +578,24 @@ describe('checkRetellSetup', () => {
           s.flow.nodes.push({ ...structuredClone(start), name: 'Kopie (Probe)' });
         },
       ],
+      // Unter einer Kennung zweier Werkzeuge stünde nicht fest, welches ein Knoten ruft; die Prüfliste sähe womöglich ein
+      // anderes als Retell.
+      [
+        'a tool id twice',
+        (s) => {
+          s.flow.tools.push(structuredClone(toolNamed(s, 'check_menu_item')));
+        },
+      ],
+      [
+        'two different tools under one id',
+        (s) => {
+          const check = toolNamed(s, 'check_menu_item');
+          toolNamed(s, 'validate_address').tool_id = check.tool_id;
+          for (const node of s.flow.nodes) {
+            if (node.tool_ids !== undefined) node.tool_ids = [check.tool_id];
+          }
+        },
+      ],
     ])('dangling_reference — %s', (_label, mutate) => {
       expect(findings(mutate)).toEqual(['dangling_reference']);
     });
@@ -564,6 +606,57 @@ describe('checkRetellSetup', () => {
           s.agent.agent_name = 'Trattoria Probe (erfunden) Bestellung';
         }),
       ).toEqual(['agent_name']);
+    });
+  });
+
+  // `create_order` legt die Bestellung an und braucht mehr Zeit als eine Prüfung. Bei unklarem Ausgang antwortet der
+  // Server 503; genau eine Wiederholung bei Retell holt dann die Bestellung oder legt sie an (ADR 0070 Punkt 4). Retell
+  // wiederholt nur mit `max_retry` > 0, und die Wartezeit gilt je Versuch. Die Prüf-Funktionen bleiben bei 4 s ohne
+  // Wiederholung. Die Vorlage bringt `create_order` mit; geändert werden nur seine Grenzen.
+  describe('limits per function', () => {
+    const createOrderLimits =
+      (timeoutMs: number, maxRetry: number): Mutation =>
+      (s) => {
+        const tool = toolNamed(s, 'create_order');
+        tool.timeout_ms = timeoutMs;
+        tool.max_retry = maxRetry;
+      };
+
+    it('passes create_order with 8 s and exactly one retry', () => {
+      expect(findings(createOrderLimits(8_000, 1))).toEqual([]);
+    });
+
+    it.each<[string, number, number]>([
+      ['the 4 s of a check, without retry', 4_000, 0],
+      ['8 s without retry', 8_000, 0],
+      ['8 s with two retries', 8_000, 2],
+      ['9 s with one retry', 9_000, 1],
+      ['just over 8 s with one retry', 8_001, 1],
+    ])('rejects create_order with %s as function_timeout only', (_label, timeoutMs, maxRetry) => {
+      expect(findings(createOrderLimits(timeoutMs, maxRetry))).toEqual(['function_timeout']);
+    });
+
+    it.each(['check_menu_item', 'validate_address', 'quote_order'])(
+      'rejects %s with the 8 s and the retry of create_order',
+      (name) => {
+        expect(
+          findings((s) => {
+            createOrderLimits(8_000, 1)(s);
+            const check = toolNamed(s, name);
+            check.timeout_ms = 8_000;
+            check.max_retry = 1;
+          }),
+        ).toEqual(['function_timeout']);
+      },
+    );
+
+    it('rejects a check with one retry even within 4 s', () => {
+      expect(
+        findings((s) => {
+          createOrderLimits(8_000, 1)(s);
+          toolNamed(s, 'check_menu_item').max_retry = 1;
+        }),
+      ).toEqual(['function_timeout']);
     });
   });
 });

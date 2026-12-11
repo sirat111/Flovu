@@ -77,6 +77,28 @@ describe('createTenant', () => {
     ]);
   });
 
+  // Testmarke (ADR 0069, ADR 0070 Punkt 6): nur auf ausdruecklichen Wunsch, sonst ein echtes Restaurant.
+  it('sets the test mark when asked and leaves a real restaurant otherwise', async () => {
+    const marked = await createTenant(migrator, randomUUID(), { ...VALID, is_test: true }, deps);
+    const unmarked = await createTenant(migrator, randomUUID(), VALID, deps);
+    const explicit = await createTenant(migrator, randomUUID(), { ...VALID, is_test: false }, deps);
+    if (!marked.ok || !unmarked.ok || !explicit.ok) throw new Error('createTenant failed');
+
+    const markOf = async (tenantId: string) =>
+      rowsAs(tenantId, sql`select is_test from tenants where id = ${tenantId}`);
+    expect(await markOf(marked.tenantId)).toEqual([{ is_test: true }]);
+    expect(await markOf(unmarked.tenantId)).toEqual([{ is_test: false }]);
+    expect(await markOf(explicit.tenantId)).toEqual([{ is_test: false }]);
+  });
+
+  it('keeps tenant.created free of the test mark', async () => {
+    const result = await createTenant(migrator, randomUUID(), { ...VALID, is_test: true }, deps);
+    if (!result.ok) throw new Error(result.error);
+    expect(await rowsAs(result.tenantId, sql`select payload from order_events`)).toEqual([
+      { payload: { timezone: 'Europe/Berlin', business_day_cutoff: '05:30' } },
+    ]);
+  });
+
   it('creates exactly one empty menu for the tenant', async () => {
     const result = await createTenant(migrator, randomUUID(), VALID, deps);
     if (!result.ok) throw new Error(result.error);
@@ -308,6 +330,27 @@ describe('createTenant — two tenants stay apart', () => {
     expect(await countIn(tenantB)).toBe(0);
     const eventsB = await rowsAs(tenantB, sql`select type from order_events`);
     expect(eventsB).toEqual([{ type: 'tenant.created' }]);
+  });
+
+  it('a test tenant next to a real one: each sees only its own mark, never the other', async () => {
+    const testTenant = await createTenant(
+      migrator,
+      randomUUID(),
+      { ...VALID, name: 'Testlokal Probe (erfunden)', is_test: true },
+      deps,
+    );
+    if (!testTenant.ok) throw new Error(testTenant.error);
+    const marks = async (asTenant: string) =>
+      rowsAs(asTenant, sql`select id, is_test from tenants order by id`);
+
+    expect(await marks(testTenant.tenantId)).toEqual([{ id: testTenant.tenantId, is_test: true }]);
+    expect(await marks(tenantA)).toEqual([{ id: tenantA, is_test: false }]);
+    expect(
+      await rowsAs(tenantA, sql`select is_test from tenants where id = ${testTenant.tenantId}`),
+    ).toEqual([]);
+    expect(
+      await rowsAs(testTenant.tenantId, sql`select is_test from tenants where id = ${tenantA}`),
+    ).toEqual([]);
   });
 
   it('each tenant sees only its own tenant.created event', async () => {

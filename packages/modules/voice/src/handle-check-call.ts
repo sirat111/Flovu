@@ -9,6 +9,7 @@ import {
   GetOpeningStateArgsSchema,
   MAX_CHECK_ISSUES,
   OrderCheckAnswerSchema,
+  OrderTypeSchema,
   QuoteOrderArgsSchema,
   ValidateAddressArgsSchema,
   VoiceFunctionNameSchema,
@@ -29,6 +30,7 @@ import type {
   OrderSealing,
   QuoteSeal,
 } from './check-port.js';
+import { ownField } from './own-field.js';
 import { speakCreateOrderCheck } from './speech/create-order.js';
 import { speakAddressCheck } from './speech/address.js';
 import { speakCustomerCheck } from './speech/customer.js';
@@ -232,7 +234,8 @@ function rejected(tool: VoiceFunctionName, error: Parameters<typeof fieldIssuesO
 // geaendert: ungueltige Argumente, ein fehlender Name, eine fehlende Strasse oder Postleitzahl. Dann macht der Handler die
 // aelteren Angebote des Gespraechs ungueltig, bevor er antwortet; dabei steht auch fest, ob der Anruf diesem Restaurant
 // gehoert und noch laeuft. Ist er fremd, beendet oder belegt, uebergibt die KI, statt nachzufragen. Den Namen bereinigt
-// er, wie Sprache ihn liefert; ob einer noetig ist, sagt die Regel des Kerns mit der Einstellung des Restaurants.
+// er, wie Sprache ihn liefert; ob einer noetig ist, sagt die Regel des Kerns mit der Einstellung des Restaurants. Leere
+// Felder der Adresse und eine Adresse bei Abholung entfernt er schon vor der Schemapruefung (`withSpokenGapsDropped`).
 //
 // Ein Angebot wird erst festgeschrieben, wenn seine Antwort mit Zusammenfassung gebaut ist und ihre Pruefung bestanden
 // hat, und nur, solange die Frist laeuft: Der Port ruft dafuer das Siegel in seiner Transaktion auf.
@@ -248,7 +251,7 @@ async function answerQuoteOrder(
 ): Promise<OrderCheckAnswer | Failure> {
   const tool = 'quote_order';
   const { checks } = deps;
-  const parsed = QuoteOrderArgsSchema.safeParse(raw);
+  const parsed = QuoteOrderArgsSchema.safeParse(withSpokenGapsDropped(raw));
   if (!parsed.success) {
     return failureOf(await checks.supersedeQuotes(ctx)) ?? rejected(tool, parsed.error);
   }
@@ -366,6 +369,75 @@ function createdAnswerOf(sealing: OrderSealing): OrderCheckAnswer {
     say: speakCreateOrderCheck(sealing.check),
     summary: speakQuoteSummary(sealing.saved, sealing.draft),
   };
+}
+
+// Optionale Felder der Adresse, die ein Sprachmodell gern leer schickt, statt sie wegzulassen.
+const OPTIONAL_ADDRESS_FIELDS: ReadonlySet<string> = new Set([
+  'street',
+  'house_number',
+  'city_district',
+  'floor',
+]);
+// Bestellarten ohne Lieferadresse (Abholung, Mitnahme): alle des Schemas ausser der Lieferung.
+const DELIVERY = OrderTypeSchema.enum.delivery;
+const ORDER_TYPES_WITHOUT_ADDRESS: ReadonlySet<unknown> = new Set(
+  OrderTypeSchema.exclude([DELIVERY]).options,
+);
+
+// Vor der Schemapruefung, auf den rohen Argumenten: Was der Gast nicht gesagt hat, fehlt. Gelesen werden nur eigene
+// Felder (`ownField`); eine Bestellart aus der Prototyp-Kette loest nichts aus. Ein leeres, nur aus Leerraum
+// bestehendes oder `null` gesetztes optionales Feld der Adresse gilt als nicht genannt; fehlt damit Strasse oder
+// Hausnummer, fragt der Handler danach (`street_missing`). Ein Name `null` gilt ebenso als nicht genannt, wie ein leerer
+// (`withSpokenNameCleaned`). Ist bei einer Lieferung die Adresse `null` oder ihre Postleitzahl fehlend, leer, Leerraum
+// oder `null`, faellt die ganze Adresse weg: Ohne Postleitzahl ist nichts zu pruefen, und der Handler fragt nach ihr
+// (`address_missing`). Mit ihr fallen auch ungueltige Felder der Adresse weg (ein unsichtbares Zeichen, ein unbekanntes
+// Feld): Das Ergebnis ist dann `address_missing`, nicht `invalid_arguments`. Bei Abholung faellt eine mitgeschickte
+// Adresse ganz weg, etwa nach dem Wechsel von Lieferung auf Abholen; das Angebot braucht sie nicht, und so geht sie
+// nirgends hin. Alles andere bleibt, wie es kam, und das strikte Schema entscheidet: ein unsichtbares Zeichen, ein
+// unbekanntes Feld, ein falscher Typ oder eine Adresse ohne bekannte Bestellart bleiben ungueltige Argumente. Neue
+// Objekte ueber `Object.fromEntries`, das auch einen Schluessel `__proto__` nur als Feld anlegt; das Schema lehnt ihn
+// dann ab.
+function withSpokenGapsDropped(raw: unknown): unknown {
+  if (!isRecord(raw)) return raw;
+  const args = withoutNullName(raw);
+  if (!Object.hasOwn(args, 'delivery_address')) return args;
+  const orderType = ownField(args, 'order_type');
+  const address = ownField(args, 'delivery_address');
+  const dropAddress = (): object =>
+    Object.fromEntries(entriesOf(args).filter(([key]) => key !== 'delivery_address'));
+  if (ORDER_TYPES_WITHOUT_ADDRESS.has(orderType)) return dropAddress();
+  if (orderType !== DELIVERY) return args;
+  if (address === null) return dropAddress();
+  if (!isRecord(address)) return args;
+  const postalCode = ownField(address, 'postal_code');
+  if (postalCode === undefined || isUnspoken(postalCode)) return dropAddress();
+  const cleaned = Object.fromEntries(
+    entriesOf(address).filter(
+      ([key, value]) => !(OPTIONAL_ADDRESS_FIELDS.has(key) && isUnspoken(value)),
+    ),
+  );
+  return Object.fromEntries(
+    entriesOf(args).map(([key, value]) => [key, key === 'delivery_address' ? cleaned : value]),
+  );
+}
+
+function withoutNullName(raw: object): object {
+  if (ownField(raw, 'contact_name') !== null) return raw;
+  return Object.fromEntries(entriesOf(raw).filter(([key]) => key !== 'contact_name'));
+}
+
+function isRecord(value: unknown): value is object {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function entriesOf(value: object): [string, unknown][] {
+  return Object.entries(value);
+}
+
+// Dieselbe Kuerzung wie im Schema (`singleLineText`, dort `trim` von Zod, das auch U+FEFF abschneidet): Was danach
+// leer ist, ist keine Angabe, ebenso `null`.
+function isUnspoken(value: unknown): boolean {
+  return value === null || (typeof value === 'string' && value.trim() === '');
 }
 
 // Ein Punkt oder Leerraum am Rand ist Satzzeichen, kein Teil des Namens. Was danach nicht als Name des Entwurfs taugt

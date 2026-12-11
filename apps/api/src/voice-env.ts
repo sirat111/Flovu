@@ -1,9 +1,15 @@
 import { isIP } from 'node:net';
 import type { EventRegistry } from '@fluvo/core';
 import { VOICE_MODULE_KEY } from '@fluvo/module-voice';
-import { VoiceAutoPublishSchema, type VoiceAutoPublish } from '@fluvo/schemas';
+import {
+  VOICE_CREATE_ORDER_DEADLINE_MS,
+  VoiceAutoPublishSchema,
+  type VoiceAutoPublish,
+} from '@fluvo/schemas';
 import { z } from 'zod';
 import { isPublicHostName } from './proxy.js';
+import type { VoiceOptions } from './routes/voice-retell.js';
+import type { ServerConfig } from './server-env.js';
 
 // Einstellungen der Telefon-KI, einmal beim Start geprueft. `FLOVU_RETELL_API_KEYS` ist eine Liste von API-Schluesseln
 // von Retell, durch Komma getrennt; mehrere waehrend eines Schluesselwechsels. Fehlt sie oder ist sie leer, sind die
@@ -87,6 +93,38 @@ export function parseVoiceEnv(
     );
   }
   return { retellApiKeys: keys, retellSourceIps: checked.data };
+}
+
+// Was die Eingaenge von Retell beim Start bekommen: Schluessel und Absender aus dieser Datei, dazu eine abweichende Frist
+// von `create_order` aus der Server-Umgebung (`FLOVU_VOICE_CREATE_ORDER_DEADLINE_MS`). Sie gilt nur fuer
+// Test-Restaurants: Auf dem einen Produktionsserver liesse eine versehentlich gesetzte kurze Frist sonst echte
+// Bestellungen mit 503 enden. Alle anderen Restaurants behalten immer den Standard.
+export function voiceInputsOf(
+  config: VoiceConfig,
+  server: Pick<ServerConfig, 'voiceCreateOrderDeadlineMs'>,
+): VoiceOptions {
+  if (server.voiceCreateOrderDeadlineMs === VOICE_CREATE_ORDER_DEADLINE_MS) return { ...config };
+  return { ...config, testCreateOrderDeadlineMs: server.voiceCreateOrderDeadlineMs };
+}
+
+// Eine abweichende Frist ist nur zur Probe gedacht und trifft nur Test-Restaurants; sie soll trotzdem im Protokoll
+// auffallen. Darum eine Warnung beim Start, nur mit der Zahl, und nur, wenn die Telefon-KI an ist: Ohne sie gilt die
+// Frist fuer niemanden.
+export function logVoiceDeadlineStartup(
+  voice: VoiceConfig | undefined,
+  server: Pick<ServerConfig, 'voiceCreateOrderDeadlineMs'>,
+  log: VoiceStartupLog,
+): void {
+  if (voice === undefined) return;
+  if (server.voiceCreateOrderDeadlineMs === VOICE_CREATE_ORDER_DEADLINE_MS) return;
+  log.warn(
+    {
+      event: 'voice.create_order_deadline',
+      deadline_ms: server.voiceCreateOrderDeadlineMs,
+      applies_to: 'test_tenants',
+    },
+    'voice: create_order deadline differs from the default, for test restaurants only',
+  );
 }
 
 // Eine Startzeile, ob die Eingaenge von Retell an sind, ohne Schluessel und ohne Adressen.

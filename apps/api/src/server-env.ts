@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url';
+import { VOICE_CREATE_ORDER_DEADLINE_MS } from '@fluvo/schemas';
 import { z } from 'zod';
 import { isLoopbackHost, isPublicHostName, isSingleProxyAddress } from './proxy.js';
 
@@ -20,6 +21,21 @@ const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['127.0.0.1', '::1', 'localh
 const optionalPath = z.preprocess(
   (value) => (value === '' ? undefined : value),
   z.string().min(1).optional(),
+);
+
+// Frist des Servers fuer `create_order`, nur fuer Test-Restaurants (`tenants.is_test`): 1 bis 6000 ms. Gesetzt nur zur
+// Probe, etwa um mit einem Test-Restaurant zu belegen, dass Retell nach einem 503 wiederholt; darum ist auch 1 ms
+// erlaubt. Sie darf die Standardfrist nur verkuerzen, nie verlaengern: Die Pruefliste nimmt eine Wartezeit bei Retell
+// schon ab Standardfrist plus Abstand an, mit einer laengeren Frist gaebe Retell womoeglich auf, bevor das 503 ankommt.
+const LONGEST_CREATE_ORDER_DEADLINE_MS = VOICE_CREATE_ORDER_DEADLINE_MS;
+const createOrderDeadlineMs = z.preprocess(
+  (value) => (value === '' ? undefined : value),
+  z
+    .string()
+    .regex(/^[0-9]+$/)
+    .transform(Number)
+    .pipe(z.number().int().min(1).max(LONGEST_CREATE_ORDER_DEADLINE_MS))
+    .default(VOICE_CREATE_ORDER_DEADLINE_MS),
 );
 
 const TRANSPORTS = ['direct', 'proxy'] as const;
@@ -44,6 +60,7 @@ const ServerEnvSchema = z
     // Rechnername, unter dem der Tuersteher fluvo erreichbar macht; nur in der Betriebsart `proxy`.
     FLOVU_PUBLIC_HOST: optionalPath,
     FLOVU_THROTTLE_PROFILE: z.enum(THROTTLE_PROFILES).default('standard'),
+    FLOVU_VOICE_CREATE_ORDER_DEADLINE_MS: createOrderDeadlineMs,
     // Nur gelesen, um im Produktions-Image (das `production` setzt) das Profil `e2e` und die unverschluesselte Herkunft
     // des Betreiber-Bereichs auszuschliessen.
     NODE_ENV: z.string().optional(),
@@ -150,6 +167,9 @@ export interface ServerConfig {
   // Gesetzt genau in der Betriebsart `proxy`: der eine Rechnername, auf den fluvo antwortet.
   readonly publicHost?: string;
   readonly throttleProfile: ThrottleProfile;
+  // Frist des Servers fuer `create_order` in Millisekunden, nur fuer Test-Restaurants; ohne Einstellung der Standard
+  // aus `@fluvo/schemas`.
+  readonly voiceCreateOrderDeadlineMs: number;
 }
 
 export function parseServerEnv(env: NodeJS.ProcessEnv): ServerConfig {
@@ -168,6 +188,7 @@ export function parseServerEnv(env: NodeJS.ProcessEnv): ServerConfig {
     logLevel: e.FLOVU_LOG_LEVEL,
     throttleProfile: e.FLOVU_THROTTLE_PROFILE,
     operatorStaticDir: e.FLOVU_OPERATOR_STATIC_DIR,
+    voiceCreateOrderDeadlineMs: e.FLOVU_VOICE_CREATE_ORDER_DEADLINE_MS,
     ...(e.NODE_ENV === undefined ? {} : { nodeEnv: e.NODE_ENV }),
   };
   const staticDir = e.FLOVU_STATIC_DIR;

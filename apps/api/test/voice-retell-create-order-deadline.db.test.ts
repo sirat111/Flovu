@@ -23,6 +23,8 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp, type BuildAppOptions } from '../src/app.js';
 import { sleepUntilAborted, type VoiceOptions } from '../src/routes/voice-retell.js';
+import { parseServerEnv } from '../src/server-env.js';
+import { voiceInputsOf } from '../src/voice-env.js';
 import { movableClock } from './helpers/clock.js';
 import {
   RETELL_EVENTS_URL,
@@ -61,6 +63,8 @@ interface Shop {
 
 let shopA: Shop;
 let shopB: Shop;
+// Ein Test-Restaurant (`tenants.is_test`): Nur fuer es gilt eine Frist aus der Umgebung.
+let shopTest: Shop;
 
 function buildVoiceApp(
   overrides: Partial<BuildAppOptions> = {},
@@ -238,6 +242,10 @@ beforeAll(async () => {
   migrator = await connectMigrator();
   shopA = await seedShop('A');
   shopB = await seedShop('B');
+  shopTest = await seedShop('Test');
+  await runAsTenant(migrator, shopTest.tenantId, () =>
+    migrator.query('update tenants set is_test = true where id = $1', [shopTest.tenantId]),
+  );
 });
 
 afterAll(async () => {
@@ -297,6 +305,127 @@ describe('POST /api/voice/retell/functions — the deadline of create_order is 6
       const retry = await order(setup, callId, quoteId);
       expectOrdered(retry);
       expect(await ordersWithKey(shopA.tenantId, quoteId)).toBe(1);
+    } finally {
+      await setup.close();
+      await app.close();
+    }
+  });
+});
+
+// Wie beim Start: Frist aus der Umgebung (`FLOVU_VOICE_CREATE_ORDER_DEADLINE_MS`) ueber `voiceInputsOf` an die Route.
+// Sie gilt nur fuer ein Test-Restaurant (`tenants.is_test`), gelesen in der Transaktion des Anlegens; jedes andere
+// Restaurant behaelt die Frist von 6 s, auch wenn die Variable versehentlich im Betrieb gesetzt ist.
+describe('POST /api/voice/retell/functions — the deadline of create_order from the environment', () => {
+  const SHORT_MS = 1;
+
+  function appWithEnv(
+    env: NodeJS.ProcessEnv,
+    overrides: Partial<BuildAppOptions> = {},
+    voice: Partial<VoiceOptions> = {},
+  ): FastifyInstance {
+    const inputs = voiceInputsOf(
+      { retellApiKeys: RETELL_KEYS, retellSourceIps: RETELL_SOURCE_IPS },
+      parseServerEnv(env),
+    );
+    return buildVoiceApp(overrides, { ...inputs, sleep: endingAtMost(SHORT_MS), ...voice });
+  }
+
+  function unavailableLines(lines: readonly string[], callId: string) {
+    return logEntries(lines).filter(
+      (entry) => entry['event'] === 'voice.order_unavailable' && entry['call_id'] === callId,
+    );
+  }
+
+  it('a short deadline set in the environment answers 503 for a test restaurant; a real one orders normally', async () => {
+    const setup = buildVoiceApp();
+    const lines: string[] = [];
+    // Das Anlegen laeuft nach dem 503 im Hintergrund zu Ende und haelt bis dahin die Zeile des Anrufs gesperrt. Die
+    // Wiederholung wartet darauf, sonst liefe sie womoeglich in die Sperrfrist statt auf die Bestellung.
+    const finished: Promise<unknown>[] = [];
+    const app = appWithEnv(
+      { FLOVU_VOICE_CREATE_ORDER_DEADLINE_MS: String(SHORT_MS) },
+      { log: collectingLog(lines) },
+      {
+        checkPortFor: (tenantId, hooks): OrderCheckPort => {
+          const real = tenantCheckPort(tenantId, hooks);
+          return {
+            ...real,
+            createOrder: (...args: Parameters<OrderCheckPort['createOrder']>) => {
+              const running = real.createOrder(...args);
+              finished.push(running.catch(() => undefined));
+              return running;
+            },
+          };
+        },
+      },
+    );
+    try {
+      const testCall = fakeProviderId('call_deadline_env_test');
+      const testQuote = await quoted(setup, testCall, shopTest);
+      const realCall = fakeProviderId('call_deadline_env_real');
+      const realQuote = await quoted(setup, realCall, shopA);
+
+      expectUnavailable(await order(app, testCall, testQuote, shopTest));
+      expectOrdered(await order(app, realCall, realQuote, shopA));
+
+      expect(await ordersWithKey(shopA.tenantId, realQuote)).toBe(1);
+      expect(unavailableLines(lines, realCall)).toEqual([]);
+      const [line] = unavailableLines(lines, testCall);
+      expect(line).toMatchObject({
+        tenant_id: shopTest.tenantId,
+        reason: 'deadline',
+        deadline_ms: SHORT_MS,
+      });
+
+      // Die Wiederholung ohne kurze Frist findet die eine Bestellung oder legt sie an.
+      expect(finished).toHaveLength(2);
+      await Promise.all(finished);
+      expectOrdered(await order(setup, testCall, testQuote, shopTest));
+      expect(await ordersWithKey(shopTest.tenantId, testQuote)).toBe(1);
+    } finally {
+      await setup.close();
+      await app.close();
+    }
+  });
+
+  it('without the variable a test restaurant keeps the deadline of 6 s', async () => {
+    const setup = buildVoiceApp();
+    const app = appWithEnv({});
+    try {
+      const callId = fakeProviderId('call_deadline_env_default');
+      const quoteId = await quoted(setup, callId, shopTest);
+
+      expectOrdered(await order(app, callId, quoteId, shopTest));
+    } finally {
+      await setup.close();
+      await app.close();
+    }
+  });
+
+  // Ohne gelesene Marke gilt die Frist von 6 s, nie die kurze: Scheitert das Anlegen, bevor die Marke gelesen ist,
+  // endet der Aufruf als Fehler (`failed`), nicht als abgelaufene Frist.
+  it('a test restaurant whose mark was not read keeps the deadline of 6 s', async () => {
+    const setup = buildVoiceApp();
+    const lines: string[] = [];
+    const app = appWithEnv(
+      { FLOVU_VOICE_CREATE_ORDER_DEADLINE_MS: String(SHORT_MS) },
+      { log: collectingLog(lines) },
+      {
+        checkPortFor: (tenantId): OrderCheckPort => ({
+          ...tenantCheckPort(tenantId),
+          createOrder: async () => {
+            await settle();
+            throw new Error('Testfall: Anlegen scheitert vor der Marke');
+          },
+        }),
+      },
+    );
+    try {
+      const callId = fakeProviderId('call_deadline_env_unread');
+      const quoteId = await quoted(setup, callId, shopTest);
+
+      expectUnavailable(await order(app, callId, quoteId, shopTest));
+      expect(unavailableLines(lines, callId).map((entry) => entry['reason'])).toEqual(['failed']);
     } finally {
       await setup.close();
       await app.close();

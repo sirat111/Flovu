@@ -1,31 +1,30 @@
+import { RETELL_END_NOT_COMPLETED, RETELL_ORDER_YES_CONDITION } from '@fluvo/schemas';
+
 // Texte der Vorlage, Version siehe `TEMPLATE_VERSION` (ADR 0068 Punkt 1). Herkunft: Variante A des Retell-Studios
 // (`retell-ai/flow/bestellung/texte.md`, `build.mjs`). Jede Änderung an einem Wortlaut braucht eine neue
 // Vorlagen-Version. Kein Text nennt einen Betrag, eine Rufnummer oder einen Namen eines Gastes; Beträge und Gründe
 // liest die KI nur als Satz des Servers vor (Regel 5). KI-Ansage S1 und Datenschutz-Text S27/S28 stehen bei den festen
 // Werten in `packages/schemas`, gegen die auch die Prüfliste prüft.
 //
-// Diese Vorlage legt keine Bestellung an, legt keinen Rückruf-Zettel an und stellt nicht durch. Kein Text verspricht
-// deshalb, zu verbinden oder zurückzurufen. Will der Server übergeben (`hand_to_human`), spricht die KI seinen Satz
-// nicht, denn er kündigt ein Verbinden an; das Gespräch endet mit dem ehrlichen Endsatz.
+// Die Vorlage legt Bestellungen an, aber keinen Rückruf-Zettel, und sie stellt nicht durch. Kein Text verspricht deshalb,
+// zu verbinden oder zurückzurufen. Will der Server übergeben (`hand_to_human`), spricht die KI seinen Satz nicht, denn
+// er kündigt ein Verbinden an; das Gespräch endet mit dem ehrlichen Endsatz. Zusammenfassung, Wartesatz beim Anlegen
+// und die Sätze danach stehen bei den festen Werten in `packages/schemas`, gegen die die Prüfliste prüft.
 
 // S7, Warten beim Angebot.
 export const QUOTE_WAIT = 'Einen Moment, ich prüfe das kurz.';
 
-// Zusammenfassung: der Satz des Servers mit der Summe, dann die Bestätigungsfrage (S2 in der Form, die der Server
-// heute liefert).
-export const SUMMARY = '{{quote_say}} Soll ich das so bestellen?';
-
-// S5, ein Hinweis des Servers, wörtlich; nur, wenn der Server nicht übergeben will.
+// S5, ein Hinweis oder eine Rückfrage des Servers, wörtlich; nur, wenn der Server nicht übergeben will.
 export const SERVER_HINT = '{{quote_say}}';
 
 // S10, Abschied ohne Bestellung.
 export const END_WITHOUT_ORDER = 'In Ordnung, dann nehme ich nichts auf. Auf Wiederhören!';
 
-// Ende nach dem Ja des Gastes und auf jedem Weg zum Menschen. Die Werkzeuge zum Anlegen und Übergeben und die zweite
-// Nummer des Restaurants gibt es noch nicht. Der Satz behauptet deshalb weder, dass eine Bestellung aufgenommen ist,
-// noch, dass jemand zurückruft oder verbindet; sein Schluss ist der von S15.
-export const END_NOT_COMPLETED =
-  'Ihre Bestellung kann ich am Telefon leider nicht abschließen. Bitte rufen Sie später noch einmal an. Auf Wiederhören!';
+// Ende auf jedem Weg zum Menschen, auch wenn der Server beim Anlegen übergibt. Das Werkzeug zum Übergeben und die
+// zweite Nummer des Restaurants gibt es noch nicht. Der Satz behauptet deshalb weder, dass eine Bestellung aufgenommen
+// ist, noch, dass jemand zurückruft oder verbindet; sein Schluss ist der von S15.
+// Wortlaut in `packages/schemas`, weil die Prüfliste ihn als Ziel der Übergabe nach `create_order` verlangt.
+export const END_NOT_COMPLETED = RETELL_END_NOT_COMPLETED;
 
 // Globaler Prompt (texte.md §2), ohne die Werte, die erst der Webhook vor dem Abheben liefert (Öffnung, Zahlweise,
 // übermittelte Rufnummer), und ohne Wunschzeit, die das Angebot noch nicht annimmt.
@@ -39,6 +38,7 @@ Regeln:
 - Du versprichst nie, den Gast mit jemandem zu verbinden oder dass jemand zurückruft.
 - Du bietest nichts von dir aus an. Du nimmst auf, was der Gast nennt.
 - Sprich den Gast nicht mit Namen an.
+- Kennungen aus den Antworten des Systems sprichst du nie aus; sie sind nur für die Funktionen.
 - Nach Allergien oder Gesundheit fragst du nie von dir aus.
 - Rate nie. Ist etwas unklar, frag gezielt nach.
 - Fragt der Gast nach Datenschutz oder ob aufgezeichnet wird, sag wörtlich: „{{privacy_answer}}"
@@ -64,8 +64,8 @@ Fragt der Gast nach Spuren oder nennt er eine schwere Allergie, sag: „Spuren k
 
 Hast du alles, frag einmal: „Darf es sonst noch etwas sein?"`;
 
-// Liefer-Schritt (texte.md §3, Variante A „Lieferung“), ohne gemerkte Adresse: Solange die Vorlage nichts anlegt, wird
-// keine gemerkte Adresse vorgelesen.
+// Liefer-Schritt (texte.md §3, Variante A „Lieferung“), ohne gemerkte Adresse: Die Vorlage bietet `get_customer_by_phone`
+// nicht an.
 export const DELIVERY_PROMPT = `Es wird geliefert. Prüf mit validate_address die Adresse oder den Ort, den der Gast schon genannt hat, oder frag nach Straße, Hausnummer und Postleitzahl. ${ANSWER_RULE} Fragt das System nach (Postleitzahl, Ortsteil), stell genau diese Frage.`;
 
 // Bedingungen der Kanten (Studio `BED`).
@@ -77,7 +77,8 @@ export const CONDITIONS = {
     'Der Gast hat seine Gerichte genannt und gesagt, dass das alles ist, und es wird geliefert.',
   deliveryDone: 'Die Adresse ist vom System geprüft und liegt im Liefergebiet.',
   deliverySwitch: 'Der Gast will doch abholen.',
-  yes: 'Der Gast stimmt der Zusammenfassung ausdrücklich zu und will nichts ändern, zum Beispiel „ja", „passt", „genau so", „bitte bestellen".',
+  // Wortlaut in `packages/schemas`: Die Prüfliste verlangt genau diese Bedingung vor `create_order`.
+  yes: RETELL_ORDER_YES_CONDITION,
   change: 'Der Gast möchte etwas ändern, ergänzen oder korrigieren.',
   no: 'Der Gast möchte doch nicht bestellen.',
 } as const;
@@ -106,19 +107,27 @@ export const TOOL_TEXT = {
   validateAddress:
     'Prüft, ob an eine Adresse geliefert wird. Antwortet mit einem nächsten Schritt und einem Satz say für den Gast.',
   quoteOrder:
-    'Rechnet die ganze Bestellung aus den Kennungen der geprüften Gerichte. Antwortet mit einem nächsten Schritt und einem Satz say für den Gast.',
+    'Legt aus den Kennungen der geprüften Gerichte ein Angebot für die ganze Bestellung an, mit dem Namen des Gastes und bei Lieferung der vollen Adresse. Antwortet mit einem nächsten Schritt und einem Satz say für den Gast.',
+  // Ohne Beschreibung des einzigen Arguments: Die Nummer setzt Retell ein, das Sprachmodell füllt nichts aus.
+  createOrder: 'Legt die Bestellung aus dem vorgelesenen Angebot an.',
   query: 'Name des Gerichts, wie der Gast ihn sagt. Nur beim ersten Aufruf.',
   itemId: 'Kennung des Gerichts aus einer Rückfrage des Systems. Statt query.',
   size: 'Größe, wie der Gast sie sagt. Weglassen, wenn er keine genannt hat.',
   variantId: 'Kennung der Größe aus einer Rückfrage des Systems. Statt size.',
+  // Bei `quote_order` kommen die Kennungen aus jedem Ergebnis von `check_menu_item`, auch aus einem direkten Treffer.
+  quoteItemId: 'Kennung des Gerichts aus dem Ergebnis von check_menu_item.',
+  quoteVariantId: 'Kennung der Größe aus dem Ergebnis von check_menu_item.',
   choiceIds: 'Kennungen der gewählten Optionen aus einer Rückfrage des Systems.',
   orderType: 'pickup = der Gast holt ab, delivery = es wird geliefert.',
-  street: 'Straße, wie der Gast sie sagt, ohne Hausnummer.',
-  houseNumber: 'Hausnummer, wie der Gast sie sagt.',
+  street: 'Straße, wie der Gast sie sagt, ohne Hausnummer. Nicht genannt: das Feld ganz weglassen.',
+  houseNumber: 'Hausnummer, wie der Gast sie sagt. Nicht genannt: das Feld ganz weglassen.',
   postalCode: 'Postleitzahl, wie der Gast sie sagt.',
-  cityDistrict: 'Ortsteil, nur wenn das System danach gefragt hat; sonst weglassen.',
+  cityDistrict: 'Ortsteil, nur wenn das System danach gefragt hat; sonst das Feld ganz weglassen.',
+  floor: 'Stockwerk, nur wenn der Gast es nennt; sonst das Feld ganz weglassen.',
+  contactName:
+    'Name, auf den die Bestellung laufen soll, wie der Gast ihn sagt. Weglassen, wenn er keinen genannt hat.',
   items: 'Alle Positionen: je Gericht die Kennungen aus der Prüfung und die Menge.',
   quantity: 'Menge als Zahl.',
   deliveryAddress:
-    'Bei Lieferung: Postleitzahl und, falls gefragt, Ortsteil der geprüften Adresse.',
+    'Nur bei Lieferung; beim Abholen ganz weglassen. Die geprüfte Adresse mit Straße, Hausnummer und Postleitzahl, dazu Ortsteil und Stockwerk, falls genannt. Was der Gast nicht gesagt hat, lässt du weg.',
 } as const;

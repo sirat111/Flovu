@@ -8,7 +8,7 @@ import { generated } from './helpers/retell-setup.js';
 // Stand, ohne dass es jemand merkt. Darum ist die Einrichtung je Version hier festgehalten.
 
 const FROZEN: Readonly<Record<number, { readonly sha256: string; readonly bytes: number }>> = {
-  1: { sha256: '75b6300119b27bbdfb2cd504dbc6f19152086c6701392312578a475e10f61e39', bytes: 18824 },
+  2: { sha256: 'bb225f05e63feaa04f8f3c060b6056ddc113365f88fa0b7ff2bcd69da612356a', bytes: 25068 },
 };
 
 describe('the Retell template is frozen per version', () => {

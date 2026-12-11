@@ -72,6 +72,8 @@ pnpm install
 
 - Betreiber-Bereich ([ADR 0071](decisions/0071-betreiber-zugang.md)): `FLOVU_OPERATOR_HOST` (Rechnername, darf nicht gleich `FLOVU_PUBLIC_HOST` sein) und `FLOVU_OPERATOR_TOTP_KEY` (verschlüsselt das Geheimnis des zweiten Faktors: genau 32 Zufallsbytes in base64url, nicht in dieselbe Sicherung wie die Datenbank). Er ist nur an, wenn diese beiden und `FLOVU_OPERATOR_USER`, `FLOVU_OPERATOR_PASSWORD` gesetzt sind. Fehlen alle, läuft der Server ohne ihn; ist nur ein Teil gesetzt oder ein Wert ungültig, startet er nicht und nennt nur Feldnamen.
 
+- `FLOVU_VOICE_CREATE_ORDER_DEADLINE_MS`: Frist des Servers für `create_order` der Telefon-KI in Millisekunden, nur für Test-Restaurants (`tenants.is_test`) und nur zur Probe (etwa 1, um mit einem Test-Restaurant zu belegen, dass Retell nach einem 503 wiederholt); alle anderen Restaurants behalten immer 6000. Erlaubt 1 bis 6000 ms (nur kürzer als der Standard oder gleich, nie länger), sonst startet der Server nicht, leer gilt der Standard 6000. Weicht sie davon ab, warnt der Server beim Start, wenn die Telefon-KI an ist. Nach der Probe wieder leeren.
+
 Ohne `FLOVU_OPERATOR_PASSWORD` startet `pnpm db:up` nicht; fehlt ein Name der Betreiber-Rolle, bricht `pnpm check` ab und nennt ihn.
 
 ### Einstellungsnamen `FLOVU_*` und die Startsperre
@@ -183,6 +185,7 @@ pnpm tenant:create --name "Name des Restaurants" --timezone Europe/Berlin --cuto
 
 - `--timezone` als Gebiet/Ort; Kürzel wie `CET` werden abgelehnt. `--cutoff` ist die Tagesgrenze, nicht zwischen `02:00` und `02:59` (Zeitumstellung).
 - `--invite` stellt den Einladungs-Link aus: beginnt mit `/einladung#t=…`, wird an die Server-Adresse gehängt, gilt 7 Tage und einmal.
+- `--test` legt ein Test-Restaurant an (`tenants.is_test`, auch mit `--invite`): seine Bestellungen erben die Testmarke (`orders.is_test`); Anrufe und Bestellungen dort zählen nicht für Provision und Kennzahlen; die Ausgabe nennt es ausdrücklich. Die Marke lässt sich danach in der App nicht ändern.
 - **Nur einmal ausführen.** Jeder Aufruf legt ein neues Restaurant an; doppelte Namen erkennt dieser Befehl nicht. Scheitert die Einladung nach dem Anlegen, sie über `POST /invitations` mit Betreiber-Schlüssel nachholen.
 
 ### Ein Restaurant aus einem Kunden-Ordner einrichten: `pnpm onboard`

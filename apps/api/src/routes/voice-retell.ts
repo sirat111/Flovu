@@ -7,6 +7,7 @@ import {
   tenantCheckPort,
   type OrderCheckPort,
 } from '@fluvo/module-voice';
+import { VOICE_CREATE_ORDER_DEADLINE_MS, VOICE_FUNCTION_DEADLINE_MS } from '@fluvo/schemas';
 import type { FastifyPluginAsync, FastifyRequest, onRequestAsyncHookHandler } from 'fastify';
 import { performance } from 'node:perf_hooks';
 import type { ApiDeps } from '../deps.js';
@@ -28,7 +29,11 @@ import {
   type VoiceInputs,
 } from './voice-retell-common.js';
 import { receiveCallEvent, type VoiceCallLog } from './voice-retell-events.js';
-import { receiveFunctionCall, type FunctionWork } from './voice-retell-functions.js';
+import {
+  receiveFunctionCall,
+  type CheckPortHooks,
+  type FunctionWork,
+} from './voice-retell-functions.js';
 
 // Eingaenge der Telefon-KI von Retell, ohne Anmeldung: Anruf-Ereignisse und Funktionsaufrufe. Reihenfolge je Anfrage,
 // noch vor dem Lesen des Bodys: Liste der Absender (403), Drossel je Quell-IP (429). Danach Signatur ueber den rohen Body (401, jede Ablehnung byte-gleich) → JSON und Form →
@@ -46,16 +51,10 @@ export const RETELL_FUNCTIONS_PATH = '/voice/retell/functions';
 export const VOICE_EVENTS_BODY_LIMIT_BYTES = 2 * 1024 * 1024;
 export const VOICE_FUNCTIONS_BODY_LIMIT_BYTES = 1024 * 1024;
 
-// Harte Frist je Funktionsaufruf ab Eingang der Anfrage, Lesen des Bodys und Nachschlagen des Agenten eingeschlossen:
-// Danach antwortet der Server „an einen Menschen uebergeben“. Sie liegt unter `RETELL_FUNCTION_TIMEOUT_MS`, der
-// Wartezeit, die die Einrichtung des Agenten bei Retell eintraegt: Die Antwort muss Retell noch erreichen, bevor Retell
-// selbst aufgibt und die KI ohne Antwort dasteht.
-export const DEFAULT_VOICE_FUNCTION_DEADLINE_MS = 2_000;
-
-// Die Frist von `create_order`, ebenfalls ab Eingang (ADR 0070 Punkt 4): Das Anlegen wartet an mehr Stellen als eine
-// Pruefung. Danach antwortet der Server 503, nie „an einen Menschen uebergeben“: Retell wiederholt, und die
-// Wiederholung findet eine inzwischen angelegte Bestellung ueber die Nummer des Angebots.
-export const DEFAULT_VOICE_CREATE_ORDER_DEADLINE_MS = 6_000;
+// Harte Fristen je Funktionsaufruf ab Eingang der Anfrage. Sie stehen in `@fluvo/schemas` neben den Wartezeiten der
+// Einrichtung bei Retell, gegen die die Pruefliste sie haelt (Begruendung dort).
+export const DEFAULT_VOICE_FUNCTION_DEADLINE_MS = VOICE_FUNCTION_DEADLINE_MS;
+export const DEFAULT_VOICE_CREATE_ORDER_DEADLINE_MS = VOICE_CREATE_ORDER_DEADLINE_MS;
 
 // Je Anruf und Restaurant: Ein Gespraech ruft selten mehr als ein paar Funktionen je Minute auf; ein Agent in einer
 // Schleife soll weder sein Restaurant noch die anderen ausbremsen. Ueber alle Restaurants hoechstens 30 000 je Minute.
@@ -86,14 +85,19 @@ export interface VoiceOptions {
   readonly retellSourceIps: readonly string[];
   // Ohne Angabe das Modul `voice`; das Ende verwirft dort die Angebote des Anrufs.
   readonly callLog?: VoiceCallLog;
-  // Ohne Angabe die Pruef-Funktionen des Kerns unter dem Tenant des Agenten.
-  readonly checkPortFor?: (tenantId: string) => OrderCheckPort;
+  // Ohne Angabe die Pruef-Funktionen des Kerns unter dem Tenant des Agenten; `hooks` reicht bei `create_order` den
+  // Empfaenger der Testmarke herein.
+  readonly checkPortFor?: (tenantId: string, hooks: CheckPortHooks) => OrderCheckPort;
   // Zuordnung Agent → Restaurant; ohne Angabe `resolveVoiceAgent` der Datenbank.
   readonly resolveAgent?: ResolveVoiceAgent;
   // Harte Frist je Funktionsaufruf; ohne Angabe `DEFAULT_VOICE_FUNCTION_DEADLINE_MS`.
   readonly functionDeadlineMs?: number;
   // Harte Frist von `create_order`; ohne Angabe `DEFAULT_VOICE_CREATE_ORDER_DEADLINE_MS`.
   readonly createOrderDeadlineMs?: number;
+  // Harte Frist von `create_order` nur fuer Test-Restaurants (`tenants.is_test`, gelesen in der Transaktion des
+  // Anlegens), zur Probe aus `FLOVU_VOICE_CREATE_ORDER_DEADLINE_MS`; ohne Angabe gilt auch fuer sie
+  // `createOrderDeadlineMs`.
+  readonly testCreateOrderDeadlineMs?: number;
   // Wartet die Frist ab und hoert auf, sobald `signal` abbricht; ohne Angabe `sleepUntilAborted`.
   readonly sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
   // Monotone Uhr in Millisekunden fuer die Dauer eines Aufrufs; ohne Angabe `performance.now`.
@@ -133,11 +137,13 @@ export const voiceRetellRoutes: FastifyPluginAsync<VoiceRetellRoutesOptions> = a
   const work: FunctionWork = {
     checkPortFor:
       voice.checkPortFor ??
-      ((tenantId) => tenantCheckPort(tenantId, { provider: inputs.provider.name })),
+      ((tenantId, hooks) =>
+        tenantCheckPort(tenantId, { provider: inputs.provider.name, ...hooks })),
     byCall: createKeyedThrottle(opts.tenantThrottle),
     elapsedMs: voice.elapsedMs ?? (() => performance.now()),
     deadlineMs: voice.functionDeadlineMs ?? DEFAULT_VOICE_FUNCTION_DEADLINE_MS,
     createOrderDeadlineMs: voice.createOrderDeadlineMs ?? DEFAULT_VOICE_CREATE_ORDER_DEADLINE_MS,
+    testCreateOrderDeadlineMs: voice.testCreateOrderDeadlineMs,
     unreadableHandOver: handOverAnswer({ name: '', args: undefined }).answer,
   };
   const sleep = voice.sleep ?? sleepUntilAborted;

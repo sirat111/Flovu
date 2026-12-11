@@ -5,7 +5,7 @@
 - **Herkunft:** Scheibe V4 aus Epic AP-192; Sirat 2026-12-08: „weiter gehts mit der nächsten Scheibe“, Plan freigegeben: „Ja, alle sieben“
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-08 für V4.1–V4.4 und V4.6; V4.5a (lokal, S1–S8) angesagt am 2026-12-10; V4.5b (Server, Retell, Web-Calls) nur mit eigenem Ja
-- **Phase:** Testen zuerst (V4.5a); V4.4 vorgeführt und bestätigt (Sirat 2026-12-10)
+- **Phase:** V4.5a vorgeführt und bestätigt (Sirat 2026-12-10); V4.5b wartet auf eigenes Ja
 - **Rang:** 2.9956 — Notwendigkeit: erster Stand für den Piloten (Web-Call-Bestellung mit „· KI“ und Bon) hängt an V3b und V4
 - **Epic:** [AP-192](AP-192-anrufmanager-ki.md)
 - **In Arbeit seit:** 2026-12-08 · **Fertig am:** —
@@ -42,7 +42,8 @@ Die KI rechnet ein Angebot mit Nummer, liest die Zusammenfassung mit der Summe v
 | V4.2 | Angebot mit Nummer im Kern (`order_quotes`, nur das jüngste je Anruf, Ablauf, Aufräum-Takt, Löschen am Gesprächsende; Weg a, Sirat 2026-12-08), K10, K11 | ja (0056) | fertig (vorgeführt 2026-12-09, gemergt) |
 | V4.3 | `quote_order` legt das Angebot ab und liefert die Zusammenfassung (Name, volle Adresse, zugesagte Zeit), K9-Teil; Gesprächsende ruft `discardConversationQuotes` (Pflicht aus Weg a, vor jedem echten Anruf); setzt [AP-211](AP-211-log-haertung.md) voraus | nein | fertig (vorgeführt 2026-12-09, gemergt) |
 | V4.4 | `create_order` nach dem Ja, Frist je Funktion, 503, Messvorgabe (`voice_calls.order_id`, Testmarke); dazu AP-087 S4-Rest (Bon nach Quittieren), K11, K12, K12a, K17 | ja (0058, 0059) | vorgeführt, bestätigt (Sirat 2026-12-10) |
-| V4.5 | Vorlage v2 bei Retell und echter Web-Call — **extern, kostet, eigenes Ja** | nein | — |
+| V4.5a | Vorlage v2 lokal: Grenzen je Werkzeug, Prüfregeln zur Bestellung, Kanten-Prüfstand, Bereinigung der KI-Angaben, `tenant:create --test`, Probe-Frist nur für Test-Restaurants | nein | vorgeführt, bestätigt (Sirat 2026-12-10) |
+| V4.5b | Vorlage v2 bei Retell und echter Web-Call — **extern, kostet, eigenes Ja** | nein | — |
 | V4.6 | Vor echten Gästen: Großbestellung, Annahme-Gerät erreichbar, Wunschzeit, Zahlweise, K15, K32, K9-Rest, K16 | ja | — |
 
 ## Abnahmekriterien
@@ -68,14 +69,14 @@ Die KI rechnet ein Angebot mit Nummer, liest die Zusammenfassung mit der Summe v
 
 Je Teilscheibe; hier der Stand der laufenden.
 
-- [x] 1 · Planen — Plan V4.4 liegt vor, **Sirat hat freigegeben** am 2026-12-10
-- [x] 2 · Testen zuerst — V4.4: Tests je Runde zuerst rot (Migration, Kern, Druck, Testmarke; `create_order`, `requote`, Fristen, `no_order`; Siegel)
-- [x] 3 · Bauen — V4.4 grün, `pnpm check:throwaway` und vier Telefon-Vorführungen grün
-- [x] 4 · Prüfen — V4.4: Prüfung ohne Vorwissen (Code, DB, Mandanten, Sicherheit, Compliance, stille Fehler) und unabhängige Sperrprüfung zu 0058; Funde behoben, keine Blocker offen (siehe Stand V4.4)
-- [x] 5 · Verifizieren — V4.4: `pnpm check:throwaway` grün nach den Nachbesserungen
-- [x] 6 · Vorführen und Sichern — V4.4: Vorführung (Schritte t–z, Bon-Vorschau im Terminal) von Sirat bestätigt 2026-12-10; Doku nachgezogen (ADR 0060, 0069, 0070, Skill `fluvo-voice`, Datenwörterbuch, ER-Modell)
+- [x] 1 · Planen — Plan V4.5 liegt vor, **Sirat hat V4.5a freigegeben** am 2026-12-10 (E1–E4, E7)
+- [x] 2 · Testen zuerst — V4.5a: Tests je Schritt zuerst rot (Grenzen, Prüfregeln, Vorlage v2 und Kanten-Prüfstand, Bereinigung, Testmarke, Frist)
+- [x] 3 · Bauen — V4.5a S1–S8 grün (Vorführung: Gang durch Vorlage v2 in `demo:voice-agent`)
+- [x] 4 · Prüfen — V4.5a: Prüfung ohne Vorwissen (Code, DB, Mandanten, Sicherheit, Compliance); Funde behoben, keine Blocker offen
+- [x] 5 · Verifizieren — V4.5a: `pnpm check:throwaway` grün, vier Telefon-Vorführungen grün
+- [x] 6 · Vorführen und Sichern — V4.5a: Gang durch Vorlage v2 im Prüfstand von Sirat bestätigt 2026-12-10; Doku nachgezogen (ADR 0068, 0070, Skill `fluvo-voice`, Code-Übersicht)
 
-V4.1 bis V4.3 durchliefen alle sechs Phasen; Sirat hat die Vorführungen am 2026-12-08 (V4.1) und 2026-12-09 (V4.2, V4.3) bestätigt.
+V4.1 bis V4.4 durchliefen alle sechs Phasen; Sirat hat die Vorführungen am 2026-12-08 (V4.1), 2026-12-09 (V4.2, V4.3) und 2026-12-10 (V4.4) bestätigt.
 
 **Plan V4.3** (`planner` 2026-12-09; Sirat: „du hast meine Codeansage und Freigabe“, 2026-12-09, Empfehlungen E1–E8 übernommen):
 1. Kern: `supersedeConversationQuotes` als eigener Befehl, Obergrenze je Gespräch (`quote_limit_reached`), `promised_minutes` aus derselben Regel wie die Vorschau
@@ -103,7 +104,7 @@ Entscheidungen: E1 Kennung `voice_calls.id`, keine Migration · E2 Vorlage bei R
   - verlorenes Angebot am Gesprächsende und entfallener erster Bon ohne Drucker blieben stumm → `server.voice_quote_lost`, `server.print_first_bon_skipped`.
 - **Bewusst hingenommen:** Eine ältere Mitarbeiter-App zeigt bis zu ca. 5 Minuten lang einen Fehler in der Bestell-Detailansicht, bis sie sich neu lädt. Vorbild ist `combo_groups` (AP-182).
 - **Offen:**
-  - **Bedingung für V4.5:** Vorlage v2 gibt `create_order` 8 s und eine Wiederholung; heute haben alle Werkzeuge 4 s und 0 Wiederholungen. Sonst kann eine Bestellung doppelt entstehen. Dass Retell nach 503 wiederholt, ist vor dem Livegang zu belegen.
+  - **Bedingung für V4.5:** `create_order` mit 8 s und einer Wiederholung steht in Vorlage v2 (V4.5a S1); dass Retell nach 503 wiederholt, ist vor dem Livegang zu belegen (W6).
   - Sirats Entscheidung, ob die Annahme bei verlorenem Angebot einen Hinweis bekommt.
   - Die vorgelesene Zeit auch in der Annahme-App zeigen; bisher steht sie nur auf dem Bon.
 
@@ -112,6 +113,45 @@ Entscheidungen: E1 Kennung `voice_calls.id`, keine Migration · E2 Vorlage bei R
 - **V4.5b (extern, eigenes Ja):** B1 Auslieferung auf app.flovu.de mit Migrationen 0056–0059 · B2 Retell-Schlüssel auf dem Server (trägt Sirat ein) · B3 Test-Restaurant mit Marke · B4 Agent bei Retell anlegen und veröffentlichen · B5 Web-Calls W1–W6 (glatt, Lieferung, Nein, Ändern, Preisänderung live, erzwungenes 503).
 - **Entscheidungen E1–E7:** Code-Ansage V4.5a · zwei neue Endsätze („unklar“, „schon aufgenommen“) bis V5 · Beleg der Wiederholung (A: Frist per Variable + W6) · Testmarke (A: `tenant:create --test`) · Bon im Web-Call (Drucker oder ohne Bon) · gebündeltes Ja für V4.5b samt Guthaben · Ausnahme Briefing §6 (Name und Straße in der Zusammenfassung) bestätigen.
 - **Risiken:** Stille beim Anlegen bis ~12 s plus Backoff; ob der globale Knoten „Mensch“ einen wartenden Funktionsknoten verlässt; Kanten-Prüfstand ist nicht Retell; Guthaben reicht ohne Aufladen nicht; Rechtsfragen zu Retell vor echten Gästen.
+
+**Stand V4.5a** (2026-12-10): S1–S7 gebaut und geprüft; Unit- und DB-Tests der berührten Bereiche grün. S8 (Vorführung, Doku) in Arbeit.
+- **S1:** Grenzen je Werkzeug: `create_order` 8 s und eine Wiederholung, Prüfungen 3–4 s ohne Wiederholung; die Fristen des Servers stehen in `@fluvo/schemas` (`VOICE_FUNCTION_DEADLINE_MS` 2000, `VOICE_CREATE_ORDER_DEADLINE_MS` 6000, Abstand 1000), `RETELL_FUNCTION_TIMEOUT_MS` entfällt.
+- **S2:** Vertragstest „fachlich immer 200, nur Wiederholen 503“; hält das Verhalten aus V4.4 fest.
+- **S3:** sieben Bestellregeln in `check-order.ts` (`order_after_yes`, `order_args_fixed`, `order_outcome_honest`, `order_sentences_after_order`, `order_variables_from_server`, `order_summary_after_quote`, `quote_variables_from_server`), feste Form statt Wortlisten; Prüfliste insgesamt 34 Regeln.
+- **S4/S5 · Vorlage v2** (`TEMPLATE_VERSION = 2`): start → take → delivery → quote (`quote_order` mit Name und voller Adresse; Nummer und Zusammenfassung vom Server) → summary (nicht unterbrechbar) → nach dem Ja `create_order` nur mit `quote_id` → genau ein fester Endsatz („aufgenommen“, „unklar“, „schon aufgenommen“). Dazu `quote_ask` (Rückfrage mit dem Satz des Servers), `requote` nach Preisänderung, globaler Knoten „Mensch“; kein `get_customer_by_phone`. Kanten-Prüfstand im Test mit dem echten `handleFunctionCall`.
+- **Bereinigung an der Grenze** (`withSpokenGapsDropped` in `handle-check-call.ts`): leere, nur aus Leerzeichen bestehende oder `null`-Felder gelten als nicht genannt; eine Adresse bei Abholung fällt weg; fehlt bei Lieferung die PLZ oder ist die Adresse `null`, fragt der Server nach der PLZ (`address_missing`); gelesen werden nur eigene Felder; sonst Ungültiges bleibt `invalid_arguments`.
+- **S6:** `pnpm tenant:create --test` setzt `tenants.is_test` (Migration 0058); Bestellungen erben die Marke (`orders.is_test`). Gesetzt nur über die Wartung, `fluvo_app` darf sie nicht ändern.
+- **S7:** `FLOVU_VOICE_CREATE_ORDER_DEADLINE_MS` (1–6000 ms) verkürzt die Anlege-Frist nur für Test-Restaurants. Die Marke liest der Kern über `tenantIsTest(tx)` in der Anlege-Transaktion nach der Sperrfrist; bei Lesefehler gilt der Standard. Startwarnung nur mit eingeschalteter Telefon-KI; `voice.order_unavailable` nennt `deadline_ms`. Zweck: Wiederholung nach 503 im Web-Call belegen (W6).
+- **Prüfmaßstab:** Die Prüfliste fängt plausible Baufehler unseres Bauers ab, keine absichtlich bösartige Einrichtung; freie Sprache des Modells beurteilt sie nicht.
+- **Offen für den Web-Call (V4.5b):**
+  - Springt der globale Knoten „Mensch“ während des Anlegens an?
+  - Spricht Retell bei Stille eine Erinnerung?
+  - Stimmt die Reihenfolge der Kantenauswertung?
+  - Wiederholt Retell nach 503 genau einmal?
+  - Wirkt `const '{{quote_id}}'`?
+  - Wirkt `interruption_sensitivity: 0`?
+  - Füllt das Modell Name und Adresse?
+  - Bleiben alte Werte bei fehlenden Feldern stehen?
+  - Wie klingt die Zusammenfassung?
+- **Offen für Sirat bzw. Anwalt:**
+  - Reicht der Satz „unklar“ bis V5 im Verbraucherschutz (Bestätigung, Haftung bei abgelehnter Lieferung)?
+  - Reicht „schon aufgenommen … keine Änderungen“ ohne Weg zum Storno?
+  - `already_ordered` gilt auch für eine inzwischen stornierte Bestellung (selten).
+  - `ok == false` führt zu „unklar“, auch wenn sicher nichts angelegt ist.
+  - Text bzw. Bedingung des globalen Knotens „Mensch“ in v2 (Frage nach einer bestehenden Bestellung).
+  - Name und Adresse ungefiltert in der Zusammenfassung (eigenes Paket?).
+  - Gemerkte Adresse (`get_customer_by_phone`) in v2 weglassen?
+  - Zusammenfassung nennt bei zu langem Text nur „2 Positionen“.
+  - `day_closed` → „später noch einmal anrufen“.
+  - Testmarke steht nicht im Ereignis-Log.
+  - `pnpm onboard` kennt kein `--test`.
+  - Rückfrage-Schleifen sind unbegrenzt (`quote_ask`, `invalid_arguments` → `take`).
+  - Nach 503 beim Test-Restaurant entsteht die Bestellung meist trotzdem; die Logzeile `voice.check` steht dann mit einem Ergebnis, das der Anrufer nie hörte.
+- **Nicht beauftragt, notiert:**
+  - `quote_error`/`quote_say` ohne eigenen Schutz; `tool_type` am Knoten untypisiert.
+  - `retell-ai/` nennt noch `RETELL_FUNCTION_TIMEOUT_MS`.
+  - Die Fehlermeldung von `parseServerEnv` verweist auf `docs/betrieb-tablet-vorfuehrung.md`; dort fehlt `FLOVU_VOICE_CREATE_ORDER_DEADLINE_MS`.
+  - `core-queries-tenant-bound` prüft Abfragen auf `tenants` nicht.
 
 ## Braucht von Sirat
 
