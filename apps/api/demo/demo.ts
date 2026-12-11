@@ -36,6 +36,7 @@ import { demoVoiceChecks } from './demo-voice-checks.js';
 import { demoVoiceRetell } from './demo-voice-retell-section.js';
 import { demoVoiceAgent } from './demo-voice-agent-section.js';
 import { demoVoiceAgentSync } from './demo-voice-agent-sync-section.js';
+import { demoVoiceAfterCall } from './demo-voice-after-call-section.js';
 import { demoOperatorDirectory } from './demo-operator-directory.js';
 import { demoOperatorSignIn } from './demo-operator-sign-in.js';
 import { demoVoiceOrder } from './demo-voice-order-section.js';
@@ -1574,6 +1575,7 @@ async function main(): Promise<void> {
     await demoOperatorSignIn(migrator, { print, heading, check, expectStatus });
     await demoOperatorDirectory(migrator, { print, heading, check, expectStatus });
     await demoVoiceOrder(migrator, { print, heading, check, expectStatus });
+    await demoVoiceAfterCall(migrator, { print, heading, check, expectStatus });
 
     print(`\n${'='.repeat(78)}\nAlle Schritte wie erwartet.`);
   } finally {

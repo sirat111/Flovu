@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type { AgentSpec, VoiceAgentAdminError } from '@fluvo/schemas';
-import type { VoiceAgentAdmin, VoiceAgentAdminFailure } from '../agent-admin.js';
+import type {
+  VoiceAgentAdmin,
+  VoiceAgentAdminFailure,
+  VoiceAgentAdminResult,
+  VoiceAgentLiveResult,
+} from '../agent-admin.js';
 import {
   buildRetellSetup,
   checkRetellSetup,
@@ -13,7 +18,8 @@ import {
 // nach denen die Änderung beim Anbieter trotzdem (ganz oder halb) ausgeführt ist. Ohne Netz und ohne Uhr: Eine Frist
 // zum Schreiben nimmt sie an, prüft sie aber nicht.
 
-export type FakeAgentAdminMethod = 'createAgent' | 'writeDraft' | 'publish' | 'readBack';
+export type FakeAgentAdminMethod =
+  'createAgent' | 'writeDraft' | 'publish' | 'readBack' | 'checkLive';
 
 export interface FakeAgentAdminCall {
   readonly method: FakeAgentAdminMethod;
@@ -62,6 +68,10 @@ export interface FakeAgentAdmin extends VoiceAgentAdmin {
   // Läuft während des nächsten Aufrufs dieser Methode, bevor er antwortet; einmal.
   duringNext(method: FakeAgentAdminMethod, hook: () => Promise<void>): void;
   agent(agentId: string): FakeAgentState | undefined;
+  // Ändert eine Version von außen, wie eine Hand im Dashboard: Agent und Ablauf tragen danach diesen Stand. Kein Aufruf.
+  tamper(agentId: string, version: number, spec: AgentSpec): void;
+  // Veröffentlicht außerhalb von fluvo eine neue Version mit dem Stand der neuesten. Kein Aufruf.
+  publishForeign(agentId: string): void;
 }
 
 interface MutableAgent {
@@ -106,6 +116,55 @@ const newId = (prefix: string): string => `${prefix}_${randomUUID().replaceAll('
 
 const passesChecklist = (spec: AgentSpec): boolean =>
   checkRetellSetup(buildRetellSetup(spec)).length === 0;
+
+// Gegenprobe gegen den geschriebenen Stand: Agent und Ablauf müssen beide dem Soll entsprechen.
+function compare(
+  agent: MutableAgent | undefined,
+  version: number,
+  spec: AgentSpec,
+): VoiceAgentAdminResult<Record<never, never>> {
+  const written = agent?.specs.get(version);
+  const flow = agent?.flowSpecs.get(version);
+  if (written === undefined || flow === undefined) return fail('not_found');
+  return isDeepStrictEqual(written, spec) && isDeepStrictEqual(flow, spec)
+    ? { ok: true }
+    : fail('verify_mismatch');
+}
+
+// Was live ist, wie der Adapter: unbekannte Version `not_found`, eine neuere oder keine veröffentlicht
+// `foreign_publish`, sonst die Gegenprobe.
+function liveOf(
+  agent: MutableAgent | undefined,
+  version: number,
+  spec: AgentSpec,
+): VoiceAgentLiveResult {
+  if (agent === undefined || !agent.specs.has(version)) return fail('not_found');
+  const newer = agent.publishedVersions.some((v) => v > version);
+  if (newer || !agent.publishedVersions.includes(version)) {
+    return { ok: false, error: 'foreign_publish' };
+  }
+  return compare(agent, version, spec);
+}
+
+function tamperWith(agent: MutableAgent | undefined, version: number, spec: AgentSpec): void {
+  if (agent === undefined || !agent.specs.has(version)) {
+    throw new Error('tamper: Agent oder Version unbekannt');
+  }
+  agent.specs.set(version, spec);
+  agent.flowSpecs.set(version, spec);
+}
+
+function publishForeignOn(agent: MutableAgent | undefined): void {
+  const latest = agent?.specs.get(agent.latestVersion);
+  const latestFlow = agent?.flowSpecs.get(agent.latestVersion);
+  if (agent === undefined || latest === undefined || latestFlow === undefined) {
+    throw new Error('publishForeign: Agent unbekannt');
+  }
+  agent.latestVersion += 1;
+  agent.specs.set(agent.latestVersion, latest);
+  agent.flowSpecs.set(agent.latestVersion, latestFlow);
+  agent.publishedVersions.push(agent.latestVersion);
+}
 
 export function createFakeAgentAdmin(options: FakeAgentAdminOptions = {}): FakeAgentAdmin {
   const calls: FakeAgentAdminCall[] = [];
@@ -232,13 +291,22 @@ export function createFakeAgentAdmin(options: FakeAgentAdminOptions = {}): FakeA
       const { inTransaction, failure } = await begin('readBack');
       record({ method: 'readBack', agentId: ref.agentId, spec, version, inTransaction });
       if (failure !== undefined) return failed(failure);
-      const agent = agents.get(ref.agentId);
-      const written = agent?.specs.get(version);
-      const flow = agent?.flowSpecs.get(version);
-      if (written === undefined || flow === undefined) return fail('not_found');
-      return isDeepStrictEqual(written, spec) && isDeepStrictEqual(flow, spec)
-        ? { ok: true }
-        : fail('verify_mismatch');
+      return compare(agents.get(ref.agentId), version, spec);
+    },
+
+    async checkLive(ref, version, spec) {
+      const { inTransaction, failure } = await begin('checkLive');
+      record({ method: 'checkLive', agentId: ref.agentId, spec, version, inTransaction });
+      if (failure !== undefined) return failed(failure);
+      return liveOf(agents.get(ref.agentId), version, spec);
+    },
+
+    tamper(agentId, version, spec) {
+      tamperWith(agents.get(agentId), version, spec);
+    },
+
+    publishForeign(agentId) {
+      publishForeignOn(agents.get(agentId));
     },
   };
 }

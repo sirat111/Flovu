@@ -33,7 +33,8 @@ export {
 export { resolveVoiceAgent, type ResolvedVoiceAgent } from './voice-agent-resolver.js';
 // Rundblick des Verteilers: welche Tenants offene Outbox-Zeilen haben, vor `withTenant`.
 export { listTenantsWithPendingDispatch } from './dispatch-scan.js';
-export { listTenantsWithDueVoiceSync } from './voice-sync-scan.js';
+export { listTenantsWithDueVoiceDrift, listTenantsWithDueVoiceSync } from './voice-sync-scan.js';
+export { listTenantsWithDueVoiceCallAudit } from './voice-call-audit-scan.js';
 // Rundblick der Loeschfrist-Durchsicht: welche Restaurants es gibt, nur ihre Kennungen, vor `withTenant`. Daneben
 // derselbe Rundblick unter neutralem Namen fuer andere Takte (Waechter des Drucks).
 export { listTenantIds, listTenantsForRetention } from './retention-scan.js';

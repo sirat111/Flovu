@@ -74,6 +74,24 @@ export const SERVER_ERROR_KINDS = [
   // Fuenf falsche Codes in Folge haben ein Betreiber-Konto hart gesperrt (ADR 0071 Punkt 4); freigeben kann nur der
   // Befehl auf dem Server. Je Eintritt einmal, ohne Herkunft, Kontoname und Konto-ID.
   'server.operator_locked',
+  // Ein Anruf wurde von der Hoechstdauer beim Anbieter abgebrochen; je Anruf einmal, beim ersten festgehaltenen Ende.
+  // `error_type` ist fest `max_duration`.
+  'server.voice_max_duration',
+  // Ein Fehler beim Anbieter oder seiner Telefonie hat einen Anruf beendet oder verhindert; je Anruf einmal, beim
+  // ersten festgehaltenen Ende. `error_type` ist der feste neutrale Code (`VOICE_PROVIDER_ERROR_CODES`), nie ein Text.
+  'server.voice_provider_error',
+  // Der Abgleich der Anrufe mit der Liste des Anbieters fand eine Luecke in der Abrechnung, eine Luecke in seiner
+  // eigenen Pruefung, oder er ist gescheitert. `error_type` ist ein fester Grund (`end_missing`, `call_missing`,
+  // `end_unknown`, `entry_incomplete`, `entry_invalid`, `foreign_call`, `book_failed`; zu einem nachgetragenen Ende wie
+  // beim Ende-Ereignis `quote_lost`, `max_duration`, `provider_error`; zur Pruefung `window_gap`, `audit_stale`,
+  // `no_progress`) oder der Code des Anbieters bzw. der Grund, aus dem der Takt scheiterte. Je Restaurant-Lauf jeder
+  // Grund hoechstens einmal; wie oft er vorkam, steht nur im Log.
+  'server.voice_metering_gap',
+  // Die veroeffentlichte Einrichtung eines Agenten beim Anbieter weicht vom Soll-Stand ab, ihre Pruefung bleibt aus,
+  // oder ihr Abgleich scheiterte. `error_type` ist ein fester Grund (`verify_mismatch`, `foreign_publish`, `not_found`;
+  // `drift_overdue`, `publish_pending_stale`) oder der Code des Anbieters bzw. der Grund, aus dem der Takt scheiterte.
+  // Nur gemeldet, nicht repariert.
+  'server.voice_config_drift',
 ] as const;
 export const CLIENT_ERROR_KINDS = [
   'client.schema_mismatch',

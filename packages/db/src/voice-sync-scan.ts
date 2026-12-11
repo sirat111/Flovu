@@ -62,3 +62,31 @@ export async function listTenantsWithDueVoiceSync(
     return res.rows.map((row) => row.tenant_id);
   });
 }
+
+// Die veroeffentlichte Einrichtung wird taeglich beim Anbieter gegen den Soll-Stand geprueft.
+const LIVE_CHECK = '24 hours';
+
+// Rundblick des Drift-Abgleichs ueber dieselbe Lesefreigabe (`app.voice_sync_scan`): Restaurants mit einem Stand
+// `synced`, dessen Fassung veroeffentlicht ist und dessen letzte Pruefung beim Anbieter fehlt oder einen Tag her ist,
+// ohne gueltige Sperre und nicht nach einem Fehler bis `live_retry_at` zurueckgehalten. Hoechstens `limit`, das am
+// laengsten faellige zuerst, bei gleicher Faelligkeit nach Kennung.
+export async function listTenantsWithDueVoiceDrift(
+  now: Date,
+  limit: number,
+): Promise<readonly string[]> {
+  const at = sql`${now.toISOString()}::timestamptz`;
+  return runInTransaction(async (tx) => {
+    await tx.execute(sql`select set_config('app.voice_sync_scan', 'on', true)`);
+    const res = await tx.execute<TenantRow>(sql`
+      select tenant_id from voice_agent_syncs
+       where status = 'synced' and published_version is not null
+         and (live_checked_at is null or live_checked_at + ${LIVE_CHECK}::interval <= ${at})
+         and (lease_until is null or lease_until <= ${at})
+         and (live_retry_at is null or live_retry_at <= ${at})
+       group by tenant_id
+       order by min(coalesce(live_checked_at, '-infinity'::timestamptz)), tenant_id
+       limit ${limit}
+    `);
+    return res.rows.map((row) => row.tenant_id);
+  });
+}

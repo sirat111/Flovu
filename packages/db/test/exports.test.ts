@@ -28,6 +28,10 @@ const ALLOWED_EXPORTS = [
   'listTenantIds',
   // Rundblick der Loeschfrist-Durchsicht: nur die Kennungen aller Restaurants (ADR 0066 Abschnitt 6).
   'listTenantsForRetention',
+  // Rundblicke der Nachkontrolle der Telefon-KI: nur die Kennungen der Restaurants mit fälligem Abgleich der Anrufe
+  // (Migration 0062) bzw. fälligem Drift-Abgleich (über die Freigabe des Abgleich-Takts).
+  'listTenantsWithDueVoiceCallAudit',
+  'listTenantsWithDueVoiceDrift',
   // Rundblick des Abgleich-Takts der Telefon-KI: nur die Kennungen der Restaurants mit fälligem Abgleich (ADR 0068).
   'listTenantsWithDueVoiceSync',
   'listTenantsWithPendingDispatch',

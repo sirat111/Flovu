@@ -388,4 +388,12 @@ describe('logVoiceSyncStartup', () => {
       reason: 'admin_key_missing',
     });
   });
+
+  it('names what else stays off without the admin key: the call audit and the drift check', () => {
+    for (const inputsOn of [true, false]) {
+      const message = String(lineOf(registryWith(false), { inputsOn })['msg']);
+      expect(message).toContain('call audit');
+      expect(message).toContain('drift check');
+    }
+  });
 });

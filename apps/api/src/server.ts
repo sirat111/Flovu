@@ -18,7 +18,7 @@ import {
   parseVoiceEnv,
   voiceInputsOf,
 } from './voice-env.js';
-import { voiceAgentSyncDepsOf } from './voice-sync-deps.js';
+import { voiceModuleOptionsOf } from './voice-sync-deps.js';
 import { assertNoLegacyEnv } from '@fluvo/schemas/legacy-env';
 
 // Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
@@ -75,18 +75,17 @@ if (refusal !== undefined) {
   process.exit(1);
 }
 
-// Das eine Modulverzeichnis für Verteiler und Takte; der Abgleich-Takt der Telefon-KI nur mit Verwaltungs-Schlüssel und
-// Rechnernamen, sonst markiert das Modul nur. Die Module melden über den Meldeweg der App (ADR 0060); den gibt es erst
-// mit der App, gemeldet wird aber erst, wenn die Schleifen nach `ready` laufen.
+// Das eine Modulverzeichnis für Verteiler und Takte; die Takte der Telefon-KI (Abgleich, Drift-Abgleich, Abgleich der
+// Anrufe) nur mit Verwaltungs-Schlüssel und Rechnernamen, sonst markiert das Modul nur. Die Module melden über den
+// Meldeweg der App (ADR 0060); den gibt es erst mit der App, gemeldet wird aber erst, wenn die Schleifen nach `ready`
+// laufen.
 const registry = createModuleRegistry({
   report: {
     server: (...args) => {
       app.errorReport.server(...args);
     },
   },
-  ...(voiceAdminConfig === undefined
-    ? {}
-    : { voice: { sync: { deps: voiceAgentSyncDepsOf(voiceAdminConfig) } } }),
+  ...(voiceAdminConfig === undefined ? {} : { voice: voiceModuleOptionsOf(voiceAdminConfig) }),
 });
 
 const tls =

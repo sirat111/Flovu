@@ -95,7 +95,7 @@ function logNotice(log: FastifyBaseLogger, notice: TimerNotice): void {
   );
 }
 
-// Eine Logzeile eines Restaurant-Laufs in ihrer Stufe, nur mit Kennungen, Code und HTTP-Status.
+// Eine Logzeile eines Restaurant-Laufs in ihrer Stufe, nur mit Kennungen, Code, HTTP-Status und Zahl gleicher Faelle.
 function logNote(log: FastifyBaseLogger, note: TimerLog): void {
   const fields = {
     event: 'timer_tenant_note',
@@ -104,6 +104,7 @@ function logNote(log: FastifyBaseLogger, note: TimerLog): void {
     tenant_id: note.tenantId,
     code: note.code,
     ...(note.httpStatus === undefined ? {} : { http_status: note.httpStatus }),
+    ...(note.count === undefined ? {} : { count: note.count }),
   };
   if (note.level === 'warn') log.warn(fields, 'timer note for a tenant');
   else log.info(fields, 'timer note for a tenant');

@@ -231,6 +231,7 @@ describe('timer loop', () => {
           tenantId: TENANT_B,
           level: 'info',
           code: 'retired',
+          count: 3,
         },
       ],
     };
@@ -264,6 +265,7 @@ describe('timer loop', () => {
         timer: 'voice_sync',
         tenant_id: TENANT_B,
         code: 'retired',
+        count: 3,
       }),
     ]);
   });

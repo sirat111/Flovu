@@ -87,28 +87,14 @@ export async function recordCallEndedDiscardingQuotes(
 ): Promise<VoiceCallEndResult> {
   try {
     return await withTenant(tenantId, async (tx): Promise<VoiceCallEndResult> => {
-      await tx.execute(sql`select set_config('lock_timeout', ${CALL_END_LOCK_TIMEOUT}, true)`);
-      const recorded = await recordEnded(tx, event);
-      if (!recorded.ok) return recorded;
-      const call = await lockOwnCall(tx, event.provider, event.provider_call_id);
-      if (call === undefined)
-        throw new Error('recordCallEndedDiscardingQuotes: eigener Anruf fehlt');
-      const lost =
-        recorded.status === 'recorded' && call.order_id === null
-          ? await countValidConversationQuotes(
-              tx,
-              { conversation_ref: call.id },
-              { now: () => event.ended_at },
-            )
-          : 0;
-      const discarded = await discardConversationQuotes(tx, { conversation_ref: call.id });
-      if (!discarded.ok) {
-        throw new Error('recordCallEndedDiscardingQuotes: Kennung des Anrufs unlesbar');
-      }
+      await limitCallEndLockWait(tx);
+      const ending = await endCallDiscardingQuotes(tx, event);
+      if (!ending.ok) return ending;
       return {
-        ...recorded,
-        discarded: discarded.discarded,
-        ...(lost > 0 ? { lost_quotes: lost } : {}),
+        ok: true,
+        status: ending.recorded === 'duplicate' ? 'duplicate' : 'recorded',
+        discarded: ending.discarded,
+        ...(ending.lost_quotes > 0 ? { lost_quotes: ending.lost_quotes } : {}),
       };
     });
   } catch (error: unknown) {
@@ -117,7 +103,49 @@ export async function recordCallEndedDiscardingQuotes(
   }
 }
 
-async function recordEnded(tx: Tx, event: VoiceCallEnded): Promise<VoiceCallRecordResult> {
+// Die Sperrfrist des Anruf-Endes fuer den Rest dieser Transaktion.
+export async function limitCallEndLockWait(tx: Tx): Promise<void> {
+  await tx.execute(sql`select set_config('lock_timeout', ${CALL_END_LOCK_TIMEOUT}, true)`);
+}
+
+// Wie ein Ende festgehalten wurde. `inserted`: Es gab noch keine Zeile, der Anruf ist mit Ende angelegt. `ended`: Eine
+// eigene Zeile ohne Ende hat es bekommen. `duplicate`: Sie war schon beendet, nichts geaendert.
+export type CallEnding =
+  | {
+      readonly ok: true;
+      readonly recorded: 'inserted' | 'ended' | 'duplicate';
+      readonly discarded: number;
+      readonly lost_quotes: number;
+    }
+  | { readonly ok: false; readonly error: 'foreign_call' };
+
+// Das Ende eines Anrufs in der Transaktion des Restaurants festhalten und die Angebote des Gespraechs verwerfen, wie
+// oben beschrieben; geteilt vom Ende-Ereignis und vom Abgleich der Anrufe mit der Liste des Anbieters. Eine Sperre, die
+// nicht frei wird, wirft (`isLockConflict`); der Aufrufer setzt die Sperrfrist.
+export async function endCallDiscardingQuotes(tx: Tx, event: VoiceCallEnded): Promise<CallEnding> {
+  const recorded = await recordEnded(tx, event);
+  if (recorded === 'foreign_call') return { ok: false, error: 'foreign_call' };
+  const call = await lockOwnCall(tx, event.provider, event.provider_call_id);
+  if (call === undefined) throw new Error('endCallDiscardingQuotes: eigener Anruf fehlt');
+  const lost =
+    recorded !== 'duplicate' && call.order_id === null
+      ? await countValidConversationQuotes(
+          tx,
+          { conversation_ref: call.id },
+          { now: () => event.ended_at },
+        )
+      : 0;
+  const discarded = await discardConversationQuotes(tx, { conversation_ref: call.id });
+  if (!discarded.ok) {
+    throw new Error('endCallDiscardingQuotes: Kennung des Anrufs unlesbar');
+  }
+  return { ok: true, recorded, discarded: discarded.discarded, lost_quotes: lost };
+}
+
+async function recordEnded(
+  tx: Tx,
+  event: VoiceCallEnded,
+): Promise<'inserted' | 'ended' | 'duplicate' | 'foreign_call'> {
   const inserted = await tx.execute(
     sql`insert into voice_calls
           (tenant_id, provider, provider_call_id, started_at, ended_at, duration_seconds, outcome)
@@ -127,7 +155,7 @@ async function recordEnded(tx: Tx, event: VoiceCallEnded): Promise<VoiceCallReco
         on conflict (provider, provider_call_id) do nothing
         returning id`,
   );
-  if (inserted.rows.length > 0) return RECORDED;
+  if (inserted.rows.length > 0) return 'inserted';
   // Nur ein noch nicht beendeter eigener Anruf: Ein zweites Ende aendert nichts. Legte ein Funktionsaufruf die Zeile
   // ohne Beginn an und ging `call_started` verloren, traegt das Ende den Beginn aus seinem Payload nach; einen
   // gesetzten Beginn ueberschreibt es nie. Ein gesetztes Ergebnis bleibt: `ordered` steht nur mit Bestellung, und die
@@ -142,8 +170,9 @@ async function recordEnded(tx: Tx, event: VoiceCallEnded): Promise<VoiceCallReco
            and provider_call_id = ${event.provider_call_id} and ended_at is null
         returning id`,
   );
-  if (ended.rows.length > 0) return RECORDED;
-  return unchanged(tx, event.provider, event.provider_call_id);
+  if (ended.rows.length > 0) return 'ended';
+  const result = await unchanged(tx, event.provider, event.provider_call_id);
+  return result.ok ? 'duplicate' : 'foreign_call';
 }
 
 // Die eigene Zeile eines Anrufs, gesperrt bis zum Ende der Transaktion; ihre `id` ist die Gespraechs-Kennung der

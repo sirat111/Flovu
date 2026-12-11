@@ -227,3 +227,75 @@ describe('createFakeAgentAdmin', () => {
     ]);
   });
 });
+
+describe('createFakeAgentAdmin: live check', () => {
+  async function published(admin: FakeAgentAdmin): Promise<VoiceAgentRef> {
+    const ref = await created(admin);
+    await admin.publish(ref, 0);
+    return ref;
+  }
+
+  it('the published version as written is ok and recorded as checkLive', async () => {
+    const admin = createFakeAgentAdmin();
+    const ref = await published(admin);
+    expect(await admin.checkLive(ref, 0, specWith())).toEqual({ ok: true });
+    expect(admin.calls.at(-1)).toEqual({
+      method: 'checkLive',
+      agentId: ref.agentId,
+      spec: specWith(),
+      version: 0,
+      inTransaction: false,
+    });
+  });
+
+  it('a version changed by hand is a mismatch', async () => {
+    const admin = createFakeAgentAdmin();
+    const ref = await published(admin);
+    admin.tamper(ref.agentId, 0, RENAMED);
+    expect(await admin.checkLive(ref, 0, specWith())).toEqual({
+      ok: false,
+      error: 'verify_mismatch',
+    });
+  });
+
+  it('a newer version published past fluvo is foreign_publish', async () => {
+    const admin = createFakeAgentAdmin();
+    const ref = await published(admin);
+    admin.publishForeign(ref.agentId);
+    expect(admin.agent(ref.agentId)?.publishedVersions).toEqual([0, 1]);
+    expect(await admin.checkLive(ref, 0, specWith())).toEqual({
+      ok: false,
+      error: 'foreign_publish',
+    });
+  });
+
+  it('an unpublished version is foreign_publish, an unknown agent not_found', async () => {
+    const admin = createFakeAgentAdmin();
+    const ref = await created(admin);
+    expect(await admin.checkLive(ref, 0, specWith())).toEqual({
+      ok: false,
+      error: 'foreign_publish',
+    });
+    expect(await admin.checkLive({ ...ref, agentId: 'agent_unbekannt' }, 0, specWith())).toEqual({
+      ok: false,
+      error: 'not_found',
+    });
+  });
+
+  it('plays in a failure and runs a hook during the check', async () => {
+    const admin = createFakeAgentAdmin();
+    const ref = await published(admin);
+    let ran = false;
+    admin.duringNext('checkLive', async () => {
+      ran = true;
+    });
+    admin.failNext('checkLive', 'rate_limited', { httpStatus: 429 });
+    expect(await admin.checkLive(ref, 0, specWith())).toEqual({
+      ok: false,
+      error: 'rate_limited',
+      httpStatus: 429,
+    });
+    expect(ran).toBe(true);
+    expect(await admin.checkLive(ref, 0, specWith())).toEqual({ ok: true });
+  });
+});

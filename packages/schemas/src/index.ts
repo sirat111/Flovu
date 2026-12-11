@@ -1983,3 +1983,26 @@ export {
   RetellErrorBodySchema,
   RETELL_ASSET_NOT_FOUND_MESSAGE,
 } from './voice-retell-admin.js';
+export {
+  VOICE_PROVIDER_ERROR_CODES,
+  VoiceProviderErrorCodeSchema,
+  type VoiceProviderErrorCode,
+  VoiceCallEndReasonSchema,
+  type VoiceCallEndReason,
+} from './voice-call.js';
+export {
+  VOICE_CALL_HISTORY_STATUSES,
+  VoiceCallHistoryStatusSchema,
+  type VoiceCallHistoryStatus,
+  VoiceCallHistoryEntrySchema,
+  type VoiceCallHistoryEntry,
+  VOICE_CALL_HISTORY_ERRORS,
+  VoiceCallHistoryErrorSchema,
+  type VoiceCallHistoryError,
+} from './voice-call-history.js';
+export {
+  RetellListCallsItemSchema,
+  RetellListCallsPageSchema,
+  type RetellListCallsItem,
+  type RetellListCallsPage,
+} from './voice-retell.js';
