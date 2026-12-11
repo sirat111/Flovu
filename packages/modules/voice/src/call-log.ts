@@ -1,5 +1,5 @@
-import { discardConversationQuotes } from '@fluvo/core';
-import { isLockTimeout, sql, withTenant, type Tx } from '@fluvo/db';
+import { countValidConversationQuotes, discardConversationQuotes } from '@fluvo/core';
+import { isLockConflict, sql, withTenant, type Tx } from '@fluvo/db';
 import type {
   VoiceCallEnded,
   VoiceCallEndResult,
@@ -66,14 +66,21 @@ export async function recordCallStarted(
   });
 }
 
-// Wie lange das Ende eines Anrufs auf eine Sperre wartet, unabhaengig von `FLOVU_LOCK_TIMEOUT_MS`: Retell erwartet die
-// Antwort auf ein Ereignis binnen 10 s und schickt es sonst erneut; ein 503 `busy` muss Retell vorher erreichen.
-const CALL_END_LOCK_TIMEOUT = '3000ms';
+// Wie lange das Ende eines Anrufs auf eine Sperre wartet, je Wartestelle und unabhaengig von `FLOVU_LOCK_TIMEOUT_MS`:
+// Retell erwartet die Antwort auf ein Ereignis binnen 10 s und schickt es sonst erneut; ein 503 `busy` muss Retell
+// vorher erreichen, auch wenn mehrere Wartestellen nacheinander warten.
+const CALL_END_LOCK_TIMEOUT = '2000ms';
 
-// Das Ende festhalten und die Angebote des Gespraechs verwerfen, in einer Transaktion (ADR 0070, Loeschweg): Danach
+// Das Ende festhalten und die Angebote des Gespraechs verwerfen, in einer Transaktion (ADR 0070, Loeschweg). Ein Anruf
+// ohne Bestellung bekommt dabei das Ergebnis `no_order`; einer mit Bestellung behaelt `ordered` und seine Bestellung,
+// gleich mit welchem Grund er endet (ADR 0069 Messvorgabe). Danach
 // laesst sich aus keinem Angebot des Anrufs mehr anlegen, und ein spaeteres Ablegen findet einen beendeten Anruf. Auch
 // ein zweites Ende verwirft, was noch liegt. Sperr-Reihenfolge wie beim Ablegen: erst die Zeile des Anrufs, dann das
-// Gespraech. Laeuft die Sperrfrist ab, ist das Gespraech gerade belegt (`busy`); nichts ist geaendert.
+// Gespraech. Laeuft die Sperrfrist ab oder loest PostgreSQL eine Verklemmung auf, ist das Gespraech gerade belegt
+// (`busy`); nichts ist geaendert.
+// Schliesst dieses Ende einen Anruf ohne Bestellung ab und verwirft dabei noch gueltige Angebote, ging womoeglich eine
+// Bestellung verloren: `lost_quotes` nennt ihre Zahl. Gueltig heisst nicht ungueltig gemacht und zum Ende des Anrufs
+// (`ended_at` des Anbieters) nicht abgelaufen.
 export async function recordCallEndedDiscardingQuotes(
   tenantId: string,
   event: VoiceCallEnded,
@@ -86,14 +93,26 @@ export async function recordCallEndedDiscardingQuotes(
       const call = await lockOwnCall(tx, event.provider, event.provider_call_id);
       if (call === undefined)
         throw new Error('recordCallEndedDiscardingQuotes: eigener Anruf fehlt');
+      const lost =
+        recorded.status === 'recorded' && call.order_id === null
+          ? await countValidConversationQuotes(
+              tx,
+              { conversation_ref: call.id },
+              { now: () => event.ended_at },
+            )
+          : 0;
       const discarded = await discardConversationQuotes(tx, { conversation_ref: call.id });
       if (!discarded.ok) {
         throw new Error('recordCallEndedDiscardingQuotes: Kennung des Anrufs unlesbar');
       }
-      return { ...recorded, discarded: discarded.discarded };
+      return {
+        ...recorded,
+        discarded: discarded.discarded,
+        ...(lost > 0 ? { lost_quotes: lost } : {}),
+      };
     });
   } catch (error: unknown) {
-    if (isLockTimeout(error)) return { ok: false, error: 'busy' };
+    if (isLockConflict(error)) return { ok: false, error: 'busy' };
     throw error;
   }
 }
@@ -101,22 +120,24 @@ export async function recordCallEndedDiscardingQuotes(
 async function recordEnded(tx: Tx, event: VoiceCallEnded): Promise<VoiceCallRecordResult> {
   const inserted = await tx.execute(
     sql`insert into voice_calls
-          (tenant_id, provider, provider_call_id, started_at, ended_at, duration_seconds)
+          (tenant_id, provider, provider_call_id, started_at, ended_at, duration_seconds, outcome)
         values (${TENANT}, ${event.provider}, ${event.provider_call_id},
                 ${timestamp(event.started_at)}::timestamptz, ${timestamp(event.ended_at)}::timestamptz,
-                ${event.duration_seconds})
+                ${event.duration_seconds}, 'no_order')
         on conflict (provider, provider_call_id) do nothing
         returning id`,
   );
   if (inserted.rows.length > 0) return RECORDED;
   // Nur ein noch nicht beendeter eigener Anruf: Ein zweites Ende aendert nichts. Legte ein Funktionsaufruf die Zeile
   // ohne Beginn an und ging `call_started` verloren, traegt das Ende den Beginn aus seinem Payload nach; einen
-  // gesetzten Beginn ueberschreibt es nie.
+  // gesetzten Beginn ueberschreibt es nie. Ein gesetztes Ergebnis bleibt: `ordered` steht nur mit Bestellung, und die
+  // Bedingung der Tabelle verlangt es dort.
   const ended = await tx.execute(
     sql`update voice_calls
            set ended_at = ${timestamp(event.ended_at)}::timestamptz,
                duration_seconds = ${event.duration_seconds},
-               started_at = coalesce(started_at, ${timestamp(event.started_at)}::timestamptz)
+               started_at = coalesce(started_at, ${timestamp(event.started_at)}::timestamptz),
+               outcome = coalesce(outcome, 'no_order')
          where tenant_id = ${TENANT} and provider = ${event.provider}
            and provider_call_id = ${event.provider_call_id} and ended_at is null
         returning id`,
@@ -126,9 +147,14 @@ async function recordEnded(tx: Tx, event: VoiceCallEnded): Promise<VoiceCallReco
 }
 
 // Die eigene Zeile eines Anrufs, gesperrt bis zum Ende der Transaktion; ihre `id` ist die Gespraechs-Kennung der
-// Angebote (ADR 0070), erzeugt vom Server, nie die Anruf-ID des Anbieters. `undefined`: Es gibt keine eigene Zeile,
-// die Anruf-ID ist unbekannt oder gehoert einem anderen Restaurant.
-export type LockedCall = { readonly id: string; readonly ended: boolean };
+// Angebote (ADR 0070), erzeugt vom Server, nie die Anruf-ID des Anbieters. `order_id`: die Bestellung, die der Anruf
+// angelegt hat, sonst `null`. `undefined`: Es gibt keine eigene Zeile, die Anruf-ID ist unbekannt oder gehoert einem
+// anderen Restaurant.
+export type LockedCall = {
+  readonly id: string;
+  readonly ended: boolean;
+  readonly order_id: string | null;
+};
 
 export async function lockOwnCall(
   tx: Tx,
@@ -136,7 +162,7 @@ export async function lockOwnCall(
   callId: string,
 ): Promise<LockedCall | undefined> {
   const res = await tx.execute<LockedCall>(
-    sql`select id::text as id, ended_at is not null as ended from voice_calls
+    sql`select id::text as id, ended_at is not null as ended, order_id::text as order_id from voice_calls
          where tenant_id = ${TENANT} and provider = ${provider} and provider_call_id = ${callId}
          for update`,
   );
@@ -156,4 +182,15 @@ export async function lockOrCreateOwnCall(
         on conflict (provider, provider_call_id) do nothing`,
   );
   return lockOwnCall(tx, provider, callId);
+}
+
+// Haelt die Bestellung am Anruf fest, zusammen mit dem Ergebnis `ordered` (ADR 0069 Messvorgabe), in der Transaktion,
+// die sie angelegt hat. Nur an einem Anruf ohne Bestellung: `order_id` wird nie umgehaengt oder geleert.
+export async function linkCallOrder(tx: Tx, call: LockedCall, orderId: string): Promise<void> {
+  const res = await tx.execute(
+    sql`update voice_calls set order_id = ${orderId}::uuid, outcome = 'ordered'
+         where tenant_id = ${TENANT} and id = ${call.id}::uuid and order_id is null
+        returning id`,
+  );
+  if (res.rows.length !== 1) throw new Error('linkCallOrder: Anruf ohne freie Bestellung');
 }

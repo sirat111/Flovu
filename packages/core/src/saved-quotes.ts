@@ -5,7 +5,11 @@ import {
   DiscardConversationQuotesInputSchema,
   MAX_QUOTES_PER_CONVERSATION,
   ORDER_QUOTE_KEY_PREFIX,
+  OrderIdSchema,
+  PromisedMinutesSchema,
   ORDER_QUOTE_VALIDITY_SECONDS,
+  QuoteOfConversationInputSchema,
+  QuotedTermsSchema,
   SavedQuoteDraftSchema,
   SaveOrderQuoteInputSchema,
   SupersedeConversationQuotesInputSchema,
@@ -13,12 +17,15 @@ import {
   type CreateOrderFromQuoteResult,
   type DiscardConversationQuotesInput,
   type DiscardConversationQuotesResult,
+  type QuoteOfConversationInput,
+  type QuotedTerms,
+  type SavedQuoteDraft,
   type SaveOrderQuoteInput,
   type SaveOrderQuoteResult,
   type SupersedeConversationQuotesInput,
   type SupersedeConversationQuotesResult,
 } from '@fluvo/schemas';
-import { createOrder, findByIdempotencyKey, priceOrderDraft } from './create-order.js';
+import { createOrderUnderQuoteKey, findByIdempotencyKey, priceOrderDraft } from './create-order.js';
 import type { Clock, IdSource } from './deps.js';
 import { LOCK_TENANT_ID } from './closing-lock.js';
 import { rowCountOf, TENANT } from './sql-helpers.js';
@@ -27,7 +34,8 @@ import { rowCountOf, TENANT } from './sql-helpers.js';
 // `createOrder` (`priceOrderDraft`) und speichert ihn nur bei angenommenem Urteil, mit dem zahlbaren Betrag als Summe.
 // Nur das juengste Angebot eines Gespraechs gilt: Jedes Ablegen mit lesbarem Gespraech macht die aelteren desselben
 // Gespraechs ungueltig, auch wenn das neue abgelehnt wird — der Gast hat seine Bestellung geaendert. Angelegt
-// wird nur ueber `createOrder` unter dem Schluessel `quote:<id>`, mit der Summe des Angebots als erwarteter Summe.
+// wird nur ueber den Weg von `createOrder` unter dem Schluessel `quote:<id>`, mit der Summe des Angebots als erwarteter
+// Summe und seiner zugesagten Zeit als vorgelesener.
 // Kein Angebot schreibt ein Ereignis; Fehlermeldungen tragen keine Personendaten. Die Uhr wird hereingereicht. Ein
 // Gespraech hat hoechstens `MAX_QUOTES_PER_CONVERSATION` gueltige bzw. gespeicherte Angebote; das naechste wird
 // abgelehnt und macht wie jede Ablehnung die aelteren ungueltig. Abgelaufene loescht der Aufraeum-Takt
@@ -36,6 +44,7 @@ import { rowCountOf, TENANT } from './sql-helpers.js';
 type StoredQuoteRow = {
   draft: unknown;
   total_cents: number;
+  promised_minutes: number | null;
   superseded: boolean;
   expired: boolean;
 };
@@ -119,10 +128,10 @@ export async function saveOrderQuote(
   const expiresAt = new Date(now.getTime() + ORDER_QUOTE_VALIDITY_SECONDS * 1000);
   await tx.execute(sql`
     insert into order_quotes
-      (tenant_id, id, conversation_ref, draft, total_cents, created_at, expires_at)
+      (tenant_id, id, conversation_ref, draft, total_cents, created_at, expires_at, promised_minutes)
     values
       (${TENANT}, ${quoteId}, ${conversationRef}, ${JSON.stringify(draft)}::jsonb,
-       ${verdict.payable_total_cents}, ${now}, ${expiresAt})
+       ${verdict.payable_total_cents}, ${now}, ${expiresAt}, ${promisedMinutes})
   `);
 
   const totals = {
@@ -152,8 +161,9 @@ export async function saveOrderQuote(
 }
 
 // Reihenfolge nach ADR 0070 Punkt 3: bestehende Bestellung zum Schluessel → unbekannt → ungueltig gemacht → abgelaufen →
-// `createOrder`. Ein Angebot eines anderen Restaurants oder Gespraechs ist wie unbekannt. Gleichzeitige Aufrufe mit
-// demselben Angebot treffen sich in der Idempotenz von `createOrder`: genau eine Bestellung.
+// Anlegen ueber `createOrderUnderQuoteKey`, den Weg von `createOrder` unter dem Schluessel des Angebots. Ein Angebot
+// eines anderen Restaurants oder Gespraechs ist wie unbekannt. Gleichzeitige Aufrufe mit demselben Angebot treffen sich
+// in dessen Idempotenz: genau eine Bestellung.
 export async function createOrderFromQuote(
   tx: Tx,
   input: CreateOrderFromQuoteInput,
@@ -173,7 +183,7 @@ export async function createOrderFromQuote(
 
   // Abgelaufen heisst `now >= expires_at`; verglichen wird in der Datenbank mit der hereingereichten Uhr.
   const res = await tx.execute<StoredQuoteRow>(sql`
-    select draft, total_cents, superseded_at is not null as superseded,
+    select draft, total_cents, promised_minutes, superseded_at is not null as superseded,
            expires_at <= ${deps.now()} as expired
       from order_quotes
      where tenant_id = ${TENANT} and id = ${quoteId} and conversation_ref = ${conversationRef}
@@ -184,10 +194,13 @@ export async function createOrderFromQuote(
   if (quote.expired) return { ok: false, error: 'quote_expired' };
 
   // Gespeichert wurde nur ein gepruefter Entwurf; eine andere Form, auch ein Merkmal `acknowledged`, hiesse, die Zeile
-  // ist beschaedigt. Quittiert wird nur von der Annahme (ADR 0010), nie aus einem Angebot.
+  // ist beschaedigt. Quittiert wird nur von der Annahme (ADR 0010), nie aus einem Angebot. Die vorgelesene Zeit ist die
+  // des Angebots, auch wenn Zone oder Abholzeit sich seither geaendert haben: Der Gast hat sie so gehoert.
   const draft = SavedQuoteDraftSchema.safeParse(quote.draft);
   if (!draft.success) throw new Error('createOrderFromQuote: gespeicherter Entwurf unlesbar');
-  return createOrder(
+  const quoted = PromisedMinutesSchema.safeParse(quote.promised_minutes);
+  if (!quoted.success) throw new Error('createOrderFromQuote: gespeicherte Zeit unlesbar');
+  return createOrderUnderQuoteKey(
     tx,
     {
       ...draft.data,
@@ -197,8 +210,78 @@ export async function createOrderFromQuote(
       expected_total_cents: quote.total_cents,
       acknowledged: false,
     },
+    quoted.data,
     deps,
   );
+}
+
+// Die schon angelegte Bestellung zu einer Angebotsnummer mit ihrem heutigen Status, oder `undefined` (ADR 0070 Punkt 3).
+// Schreibt nichts. Eine Nummer, die keine uuid ist, wurde nie vergeben und erreicht die Abfrage nicht; jede Schreibweise
+// derselben uuid findet denselben Schluessel. Fremd ist wie unbekannt (RLS und Tenant-Filter).
+export async function orderForQuote(
+  tx: Tx,
+  quoteId: string,
+): Promise<Extract<CreateOrderFromQuoteResult, { ok: true }> | undefined> {
+  const parsed = CreateOrderFromQuoteInputSchema.shape.quote_id.safeParse(quoteId);
+  if (!parsed.success) return undefined;
+  return findByIdempotencyKey(tx, quoteKeyOf(parsed.data));
+}
+
+// Der Entwurf eines Angebots dieses Gespraechs, auch wenn es inzwischen ungueltig gemacht oder abgelaufen ist; sonst
+// `undefined` (ADR 0070 Punkt 3). Hat sich der Preis seit dem Vorlesen geaendert, legt der Kanal daraus ein neues
+// Angebot ab und liest Name und Adresse vor. Schreibt nichts. Ein Angebot eines anderen Gespraechs oder Restaurants ist
+// wie unbekannt. Der Entwurf traegt Personendaten (Klasse a): Er gehoert in kein Log und in keine Antwort nach aussen,
+// mit einer gewollten Ausnahme: Die Zusammenfassung des neuen Angebots liest Name und Adresse demselben Anrufer vor, der
+// sie eben genannt hat.
+export async function readQuoteDraft(
+  tx: Tx,
+  input: QuoteOfConversationInput,
+): Promise<SavedQuoteDraft | undefined> {
+  const parsed = QuoteOfConversationInputSchema.safeParse(input);
+  if (!parsed.success) return undefined;
+  const res = await tx.execute<{ draft: unknown }>(sql`
+    select draft from order_quotes
+     where tenant_id = ${TENANT} and id = ${parsed.data.quote_id}
+       and conversation_ref = ${parsed.data.conversation_ref}
+  `);
+  const row = res.rows[0];
+  if (row === undefined) return undefined;
+  const draft = SavedQuoteDraftSchema.safeParse(row.draft);
+  if (!draft.success) throw new Error('readQuoteDraft: gespeicherter Entwurf unlesbar');
+  return draft.data;
+}
+
+// Was ein Kanal nach dem Anlegen aus einem Angebot vorliest: Bestellart und vorgelesene Zeit, aus der Bestellung selbst
+// gelesen, ohne Name, Adresse oder Rufnummer (ADR 0070 Punkt 3). `undefined`: keine Bestellung dieses Restaurants mit
+// dieser ID (RLS und Tenant-Filter). Schreibt nichts.
+export async function readQuotedTerms(tx: Tx, orderId: string): Promise<QuotedTerms | undefined> {
+  const id = OrderIdSchema.safeParse(orderId);
+  if (!id.success) return undefined;
+  const res = await tx.execute<{ order_type: unknown; quoted_minutes: unknown }>(sql`
+    select order_type, quoted_minutes from orders where tenant_id = ${TENANT} and id = ${id.data}
+  `);
+  const row = res.rows[0];
+  if (row === undefined) return undefined;
+  return QuotedTermsSchema.parse(row);
+}
+
+// Wie viele Angebote eines Gespraechs noch gelten: nicht ungueltig gemacht und nach der hereingereichten Uhr nicht
+// abgelaufen. Ein Gespraech, das mit einem solchen Angebot und ohne Bestellung endet, hat womoeglich eine Bestellung
+// verloren. Unter der Gespraechssperre, damit es sich mit Ablegen, Anlegen und Verwerfen seriell ordnet. Schreibt nichts.
+export async function countValidConversationQuotes(
+  tx: Tx,
+  input: DiscardConversationQuotesInput,
+  deps: Clock,
+): Promise<number> {
+  // Die Kennung stammt vom Server; eine unlesbare ist ein Programmierfehler, kein erwartbarer Fall.
+  const parsed = DiscardConversationQuotesInputSchema.parse(input);
+  await lockConversation(tx, parsed.conversation_ref);
+  const res = await tx.execute<{ n: number }>(sql`
+    select count(*)::int as n from order_quotes
+     where tenant_id = ${TENANT} and conversation_ref = ${parsed.conversation_ref}
+       and superseded_at is null and expires_at > ${deps.now()}
+  `);
+  return res.rows[0]?.n ?? 0;
 }
 
 export async function discardConversationQuotes(
@@ -216,7 +299,9 @@ export async function discardConversationQuotes(
 }
 
 // Die gueltigen Angebote eines Gespraechs ungueltig machen, ohne ein neues abzulegen: Der Gast hat seine Bestellung
-// geaendert, bevor ein neues Angebot entstehen konnte (Name oder Strasse fehlen, ungueltige Argumente). Unter der
+// geaendert, bevor ein neues Angebot entstehen konnte (Name oder Strasse fehlen, ungueltige Argumente). Ein Kanal, der
+// ein neues Angebot erst nach einer eigenen Pruefung festschreibt, ruft es vorher in derselben Transaktion und legt das
+// neue in einem Savepoint ab: Scheitert seine Pruefung, bleiben die aelteren trotzdem ungueltig. Unter der
 // Gespraechssperre, damit es sich mit Ablegen und Anlegen seriell ordnet. Ein schon ungueltiges bleibt bei seinem
 // Zeitpunkt.
 export async function supersedeConversationQuotes(

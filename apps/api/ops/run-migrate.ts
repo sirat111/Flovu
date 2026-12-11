@@ -95,9 +95,10 @@ export async function runMigrate(
     return 1;
   }
   if (!result.ok) {
-    // Der ganze Umbau läuft in einer Transaktion: Nach der Sperrfrist ist kein Schritt angewandt.
+    // Der ganze Umbau läuft in einer Transaktion: Nach der Sperrfrist (des Läufers oder einer Migration) oder einer
+    // Verklemmung ist kein Schritt angewandt.
     io.err(
-      'Abbruch: Sperrfrist überschritten, eine Tabelle war belegt. Der Umbau ist ganz zurückgerollt, nichts angewandt; später erneut starten.',
+      'Abbruch: Tabelle belegt oder Verklemmung. Der Umbau ist ganz zurückgerollt, nichts angewandt; später erneut starten.',
     );
     return 1;
   }

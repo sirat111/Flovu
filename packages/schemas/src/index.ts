@@ -630,6 +630,7 @@ export {
   type ConversationRef,
   ORDER_QUOTE_VALIDITY_SECONDS,
   ORDER_QUOTE_KEY_PREFIX,
+  isOrderQuoteKey,
   SavedQuoteDraftSchema,
   type SavedQuoteDraft,
   SaveOrderQuoteInputSchema,
@@ -638,6 +639,8 @@ export {
   type SaveOrderQuoteResult,
   CreateOrderFromQuoteInputSchema,
   type CreateOrderFromQuoteInput,
+  QuoteOfConversationInputSchema,
+  type QuoteOfConversationInput,
   OrderQuoteErrorSchema,
   type OrderQuoteError,
   CreateOrderFromQuoteResultSchema,
@@ -898,9 +901,11 @@ export { IdempotencyKeyReusedSchema, type IdempotencyKeyReused } from './idempot
 // Protokoll des Betreiber-Bereichs (ADR 0069 A, ADR 0071 Punkt 6): feste Liste der Handlungen, Konto und Weg.
 export {
   OPERATOR_AUDIT_ACTIONS,
+  OPERATOR_CUSTOMER_AUDIT_ACTIONS,
   OPERATOR_SIGN_IN_FAILURE_ACTIONS,
   type OperatorSignInFailureAction,
   type OperatorAccountAuditAction,
+  type OperatorCustomerAuditAction,
   OperatorAuditActionSchema,
   type OperatorAuditAction,
   OPERATOR_AUDIT_VIAS,
@@ -909,6 +914,8 @@ export {
   OperatorAuditEntrySchema,
   type OperatorAuditEntry,
 } from './operator-audit-action.js';
+// Verzeichnis der Restaurants im Betreiber-Teil (ADR 0069, Nachtrag 2026-12-10).
+export { TenantDirectoryEntrySchema, type TenantDirectoryEntry } from './tenant-directory.js';
 // Anmeldung am Betreiber-Bereich (ADR 0071): Kontoname und Anmelde-Body.
 export {
   OPERATOR_LOGIN_NAME_PATTERN,
@@ -1771,6 +1778,9 @@ export {
   ORDER_CHECK_NAMES,
   OrderCheckNameSchema,
   type OrderCheckName,
+  VOICE_FUNCTION_NAMES,
+  VoiceFunctionNameSchema,
+  type VoiceFunctionName,
   NextStepSchema,
   type NextStep,
   MAX_SIZE_QUERY_LENGTH,
@@ -1778,6 +1788,8 @@ export {
   type CheckMenuItemArgs,
   QuoteOrderArgsSchema,
   type QuoteOrderArgs,
+  CreateOrderArgsSchema,
+  type CreateOrderArgs,
   ValidateAddressArgsSchema,
   type ValidateAddressArgs,
   GetOpeningStateArgsSchema,
@@ -1792,6 +1804,14 @@ export {
   type OrderQuoteCheck,
   SavedOrderQuoteCheckSchema,
   type SavedOrderQuoteCheck,
+  ORDER_NOT_CREATED_OUTCOMES,
+  ORDER_REJECTION_REASONS,
+  OrderRejectionReasonSchema,
+  type OrderRejectionReason,
+  CreateOrderCheckSchema,
+  type CreateOrderCheck,
+  QuotedTermsSchema,
+  type QuotedTerms,
   MAX_SUMMARY_LENGTH,
   QuoteRejectionErrorSchema,
   AddressCheckSchema,

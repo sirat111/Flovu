@@ -1,5 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { OPERATOR_AUDIT_ACTIONS, OPERATOR_LOGIN_NAME_PATTERN } from '@fluvo/schemas';
+import {
+  OPERATOR_AUDIT_ACTIONS,
+  OPERATOR_CUSTOMER_AUDIT_ACTIONS,
+  OPERATOR_LOGIN_NAME_PATTERN,
+} from '@fluvo/schemas';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closeQuietly, connectApp, connectMigrator, type DbClient } from './helpers/db-clients.js';
 import { connectOperator } from './helpers/operator-client.js';
@@ -212,12 +216,14 @@ describe('operator_audit_log with account and way', () => {
       via,
     ]);
 
-  it.each(OPERATOR_AUDIT_ACTIONS.filter((a) => a !== 'operator.sign_in_unknown_login'))(
-    'accepts %s with an account',
-    async (action) => {
-      await append(action, accountId, 'web');
-    },
-  );
+  const customerActions = new Set<string>(OPERATOR_CUSTOMER_AUDIT_ACTIONS);
+  it.each(
+    OPERATOR_AUDIT_ACTIONS.filter(
+      (a) => a !== 'operator.sign_in_unknown_login' && !customerActions.has(a),
+    ),
+  )('accepts %s with an account', async (action) => {
+    await append(action, accountId, 'web');
+  });
 
   it('accepts an unknown login without an account', async () => {
     await append('operator.sign_in_unknown_login', null, 'web');
@@ -288,7 +294,7 @@ describe('operator_audit_log with account and way', () => {
     expect([...new Set(listed)].sort()).toEqual([...OPERATOR_AUDIT_ACTIONS].sort());
   });
 
-  it('lets fluvo_operator insert only action, account and way', async () => {
+  it('lets fluvo_operator insert only action, account, way and customer', async () => {
     const result = await migrator.query<{ column_name: string }>(
       `select a.attname as column_name
          from pg_attribute a
@@ -297,7 +303,85 @@ describe('operator_audit_log with account and way', () => {
         order by 1`,
       [OPERATOR],
     );
-    expect(result.rows.map((row) => row.column_name)).toEqual(['account_id', 'action', 'via']);
+    expect(result.rows.map((row) => row.column_name)).toEqual([
+      'account_id',
+      'action',
+      'customer_tenant_id',
+      'via',
+    ]);
+  });
+});
+
+// Vertrag und Rechnungsdaten nennen den Kunden, die Kennung seines Restaurants (ADR 0069, Nachtrag 2026-12-10); alle
+// übrigen Handlungen nie. Kein Fremdschlüssel: Das Protokoll bleibt, auch wenn das Restaurant verschwindet.
+describe('operator_audit_log with a customer', () => {
+  let operator: DbClient;
+  let migrator: DbClient;
+  let accountId: string;
+  const customer = randomUUID();
+
+  beforeAll(async () => {
+    operator = await connectOperator();
+    migrator = await connectMigrator();
+    accountId = await insertAccount(operator);
+  });
+
+  afterAll(async () => {
+    await closeQuietly(operator);
+    await closeQuietly(migrator);
+  });
+
+  const append = (action: string, customerTenantId: string | null) =>
+    operator.query(
+      `insert into operator_audit_log (action, account_id, via, customer_tenant_id)
+       values ($1, $2, 'web', $3)`,
+      [action, accountId, customerTenantId],
+    );
+
+  it.each(OPERATOR_CUSTOMER_AUDIT_ACTIONS)(
+    'accepts %s with a customer and reads it back',
+    async (action) => {
+      await append(action, customer);
+      const read = await operator.query<{ customer_tenant_id: string }>(
+        `select customer_tenant_id from operator_audit_log
+          where account_id = $1 and action = $2`,
+        [accountId, action],
+      );
+      expect(read.rows).toEqual([{ customer_tenant_id: customer }]);
+    },
+  );
+
+  it('accepts the price list change without a customer', async () => {
+    await append('operator.price_list_versioned', null);
+  });
+
+  it.each(OPERATOR_CUSTOMER_AUDIT_ACTIONS)(
+    'refuses %s without a customer (SQLSTATE 23514)',
+    async (action) => {
+      await expect(append(action, null)).rejects.toMatchObject({ code: '23514' });
+    },
+  );
+
+  it.each(['operator.price_list_versioned', 'operator.signed_in'])(
+    'refuses %s with a customer (SQLSTATE 23514)',
+    async (action) => {
+      await expect(append(action, customer)).rejects.toMatchObject({ code: '23514' });
+    },
+  );
+
+  it('refuses a handling outside the list (SQLSTATE 23514)', async () => {
+    await expect(append('operator.contract_changed', customer)).rejects.toMatchObject({
+      code: '23514',
+    });
+  });
+
+  it('has no foreign key on the customer', async () => {
+    const result = await migrator.query<{ def: string }>(
+      `select pg_get_constraintdef(c.oid) as def
+         from pg_constraint c
+        where c.conrelid = 'public.operator_audit_log'::regclass and c.contype = 'f'`,
+    );
+    expect(result.rows.map((row) => row.def).join('\n')).not.toContain('customer_tenant_id');
   });
 });
 

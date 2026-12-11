@@ -1,6 +1,7 @@
 # 0013 · Internetausfall im Piloten — Papier statt Offline-Warteschlange, KI-Annahme pausiert automatisch
 
 - **Status:** entschieden (Sirat, im Gespräch) — dokumentierte Abweichung vom Briefing für den ersten Piloten; **keine** Änderung des [FEST]-Punkts selbst. Gleiches Muster wie ADR 0008 (Fahrer-Teil): das Briefing gilt, der Pilot nutzt eine Teilmenge.
+- **Ergänzt durch:** [ADR 0072](0072-offline-warteschlange-geplant-nicht-gebaut.md) — die Offline-Warteschlange aus Punkt 2 ist geplant, nicht gebaut.
 - **Datum:** 2026-09-22
 - **Stufe:** [ENTSCHIEDEN Sirat] (fachlich, K1 / AP-003) — nicht [FEST]. Berührt Briefing [FEST 18] und §5.5 (Offline-First, Warteschlange, Nachspielen) sowie §5.4 (Voice-Fallback); [FEST 18] wird **nicht** geändert, siehe unten.
 - **Entschieden von:** Sirat

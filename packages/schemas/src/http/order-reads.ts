@@ -16,6 +16,7 @@ import {
   type OrderStatus,
 } from '../order-status.js';
 import { ChannelSchema, OrderTypeSchema, type OrderType } from '../order-type.js';
+import { PromisedMinutesSchema } from '../order-checks.js';
 import {
   ChoiceSnapshotSchema,
   ComboGroupNoSchema,
@@ -448,6 +449,9 @@ export const OrderDetailSchema = z
     // Faelligkeit vom Server wie in den Listen; dazu die zugesagte Dauer, sonst `null`.
     due_at: z.iso.datetime().nullable(),
     confirmed_minutes: z.number().int().positive().nullable(),
+    // Die Zeit, die die Telefon-KI aus dem Angebot vorgelesen hat (ADR 0070), keine bestaetigte; `null` ohne. Dieselbe
+    // Form wie die Zusage des Angebots, aus der sie stammt.
+    quoted_minutes: PromisedMinutesSchema,
     subtotal_cents: NonNegativeCentsSchema,
     // Zahlbarer Betrag (ADR 0048).
     total_cents: NonNegativeCentsSchema,

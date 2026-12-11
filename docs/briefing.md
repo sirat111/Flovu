@@ -120,26 +120,30 @@ Python/FastAPI (nur sinnvoll für einen späteren eigenen Voice-Stack, der ohneh
 ## 5. Architektur
 
 ### 5.1 Repo-Struktur
+Was heute gebaut ist und wie die Bausteine voneinander abhängen, steht geprüft in [architektur/ist.md](architektur/ist.md); die angestrebte Form des Codes in [architektur/ziel.md](architektur/ziel.md). Hier steht der Plan: **gebaut** oder **geplant** je Baustein.
 ```
 flovu/
 ├── apps/
-│   ├── api/            ← Fastify-Server (der Monolith)
-│   ├── web-staff/      ← PWA: Annahme, Küche, Fahrer, Admin (Rollen-Ansichten)
-│   └── site/           ← Astro-Template der Restaurant-Websites
+│   ├── api/            ← gebaut · Fastify-Server (der Monolith)
+│   ├── web-staff/      ← gebaut (Annahme, Inhaber) · PWA; Küche, Fahrer geplant
+│   ├── web-operator/   ← gebaut (Anmeldung) · Oberfläche des Betreiber-Bereichs (ADR 0071)
+│   ├── backup/         ← gebaut · Sicherungs-Container, eigenständig (ADR 0062)
+│   └── site/           ← geplant · Astro-Template der Restaurant-Websites
 ├── packages/
-│   ├── core/           ← Domänenlogik: Bestellung, Zustandsmaschine, Speisekarte, Preise, Entitlements, Events
+│   ├── core/           ← gebaut · Domänenlogik: Bestellung, Zustandsmaschine, Speisekarte, Preise, Entitlements, Events
 │   ├── modules/
-│   │   ├── intake/     ← manuelle Annahme
-│   │   ├── voice/      ← VoiceProvider-Adapter (Retell), Function-Call-Handler, Metering
-│   │   ├── kitchen/
-│   │   ├── driver/     ← QR-Token, Kassensturz-Ansicht
-│   │   ├── printing/   ← CloudPRNT, Bon-Layout
-│   │   ├── fiscal/     ← FiscalProvider-Adapter (fiskaly), DSFinV-K-Export
-│   │   ├── billing/    ← Abrechnungszeilen aus Kern-Ereignissen, Verträge, Monatsblatt
-│   │   └── privacy/    ← Auskunft/Export/Löschung per Rufnummer, Löschfristen
-│   ├── schemas/        ← Zod-Schemas, geteilt
-│   └── db/             ← Drizzle-Schema, Migrationen
+│   │   ├── printing/   ← gebaut · CloudPRNT, Bon-Layout
+│   │   ├── voice/      ← gebaut · VoiceProvider-Adapter (Retell), Function-Call-Handler, Metering
+│   │   ├── kitchen/    ← geplant
+│   │   ├── driver/     ← geplant · QR-Token, Kassensturz-Ansicht
+│   │   ├── fiscal/     ← geplant · FiscalProvider-Adapter (fiskaly), DSFinV-K-Export
+│   │   └── billing/    ← geplant · Abrechnungszeilen aus Kern-Ereignissen, Verträge, Monatsblatt
+│   ├── schemas/        ← gebaut · Zod-Schemas, geteilt
+│   └── db/             ← gebaut · Drizzle-Schema, Migrationen
 ```
+Manuelle Annahme und Datenschutz (Auskunft, Export, Löschung per Rufnummer, Löschfristen) liegen im Kern und werden keine eigenen Module ([ADR 0073](decisions/0073-zielarchitektur-fuer-agenten.md)).
+
+
 **Regel, maschinell geprüft (dependency-cruiser):** `modules/*` darf nur `core`, `schemas`, `db` importieren —
 nie ein anderes Modul. Module sprechen miteinander ausschließlich über Events des Kerns.
 
@@ -180,6 +184,8 @@ nie ein anderes Modul. Module sprechen miteinander ausschließlich über Events 
   Latenz-Budget: unter 1 Sekunde.
 
 ### 5.5 Offline-Strategie
+> **Gebauter Stand:** Die Warteschlange ist geplant, nicht gebaut ([ADR 0072](decisions/0072-offline-warteschlange-geplant-nicht-gebaut.md)). Im Piloten gilt bei Ausfall Papier ([ADR 0013](decisions/0013-internetausfall-papier-statt-offline-warteschlange-im-piloten.md)); das Tablet zeigt nur den letzten Stand der offenen Bestellungen. Die Punkte unten sind das Ziel.
+
 - Küchen- und Annahme-PWA halten offene Bestellungen und die Speisekarte in IndexedDB.
 - Aktionen (Status weiter, neue manuelle Bestellung) landen in einer Warteschlange mit Idempotenz-Schlüssel
   und werden bei Verbindung nachgespielt. Konfliktregel: Der Server wendet nur gültige Vorwärts-Übergänge an,

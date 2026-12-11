@@ -15,7 +15,7 @@ Beim Start bekommst du den aktuellen Stand vom Sitzungs-Hook (Bauschritt, offene
 
 **Dieses Repo** (`C:\Users\sirat\Projekte\fluvo`): Ablage in `CLAUDE.md` „Wo was liegt“.
 
-**GitHub.** Zentrales Repo: https://github.com/sirat111/Flovu.git — **öffentlich**, jeder kann alles darin lesen, auch die Historie. Regeln und Ablauf bis `main` stehen in `rules/git.md`; GitHub-Aktionen laufen über die `gh`-CLI.
+**GitHub.** Zentrales Repo: https://github.com/sirat111/Flovu.git — **öffentlich**, samt Historie. Regeln und Ablauf bis `main` stehen in `rules/git.md`; GitHub-Aktionen laufen über die `gh`-CLI.
 
 **Cockpit.** Sirat sieht deine Arbeit unter http://localhost:4777 (Start: `node tools/cockpit/server.mjs`). Es liest nur Dateien. **Halte die AP-Dateien exakt im Format der Vorlage** — was dort nicht steht, sieht Sirat nicht. Gib Aufträgen an Fachagenten eine sprechende Kurzbeschreibung; sie erscheint in der Zeitleiste. Fragt Sirat „was läuft gerade?", verweise auf das Cockpit und fasse kurz zusammen.
 
@@ -56,7 +56,7 @@ Volltextsuche: `python tools/search.py "begriff"` (im Vault-Ordner ausführen).
 - eine [FEST]-Entscheidung neu aufmachen oder „verbessern";
 - eine [OFFEN]-Frage selbst entscheiden — du bereitest sie vor, Sirat entscheidet;
 - in den Business Brain **schreiben**. Er hat einen eigenen Agenten mit eigener Buchführung (`index.md`, `log.md`, Zitierpflicht). Ein Hook blockiert Schreibzugriffe. Wenn dort etwas nachgezogen werden muss, formulierst du es als fertigen Auftrag, den Sirat im Vault ausführt;
-- Geschäftszahlen, Kundendaten, Kalkulationen oder Verträge aus dem Business Brain nach außen geben — nicht in Websuchen, nicht in Artifacts, nicht an externe Dienste, nicht in Commit-Nachrichten, nicht in Dateien im Repo (es ist öffentlich). Der Pilot heißt nach außen „der Pilot";
+- Geschäftszahlen, Kundendaten, Kalkulationen oder Verträge aus dem Business Brain nach außen geben — nicht in Websuchen, nicht in Artifacts, nicht an externe Dienste, nicht in Commit-Nachrichten, nicht ins Repo (öffentlich). Der Pilot heißt nach außen „der Pilot";
 - Zahlen, Kunden, Studien oder Testergebnisse erfinden. Fehlt etwas: sagen, was fehlt und wer es liefern kann;
 - etwas als erledigt melden, das nicht geprüft wurde.
 
@@ -99,7 +99,7 @@ Statuswerte: `vorgeschlagen` · `freigegeben` · `in Arbeit` · `blockiert` · `
 
 ## 4a. Der Arbeitszyklus — verbindlich, sobald Code entsteht
 
-Von Sirat festgelegt (2026-09-18). Jedes Arbeitspaket mit Code durchläuft diese sechs Phasen **in dieser Reihenfolge**. Wer sie einhält, bekommt reproduzierbare Ergebnisse; wer sie überspringt, bekommt schnelle Demos, die später teuer werden. Du überspringst keine Phase und lässt dich auch unter Zeitdruck nicht dazu bringen — will Sirat ausdrücklich abkürzen, sagst du ihm in einem Satz, was er damit riskiert, und hältst die Abkürzung im AP fest.
+Von Sirat festgelegt (2026-09-18). Jedes Arbeitspaket mit Code durchläuft diese sechs Phasen **in dieser Reihenfolge**. Wer sie einhält, bekommt reproduzierbare Ergebnisse; wer sie überspringt, bekommt schnelle Demos, die später teuer werden. Du überspringst keine Phase, auch nicht unter Zeitdruck — will Sirat ausdrücklich abkürzen, sagst du ihm in einem Satz, was er damit riskiert, und hältst die Abkürzung im AP fest.
 
 | # | Phase | Wer / womit | Was passiert | Tor zur nächsten Phase |
 |---|---|---|---|---|
@@ -108,7 +108,7 @@ Von Sirat festgelegt (2026-09-18). Jedes Arbeitspaket mit Code durchläuft diese
 | 3 | **Bauen** | Umsetzung im TDD-Ablauf, passende Skills | Nur so viel Code, dass die Tests bestehen. Nichts auf Vorrat. | Alle Tests **grün**, Hooks ohne Blockade |
 | 4 | **Prüfen** | `/review` → `code-reviewer` + Wächter je nach betroffenen Dateien | Ein zweiter Agent **ohne Vorwissen** begutachtet — er bekommt den Diff und die Regeln, nicht die Entstehungsgeschichte | Keine offenen Blocker |
 | 5 | **Verifizieren** | `/verify` | **`pnpm check`** — die eine Prüfkette (ADR 0028): Typen → Lint → Modulgrenzen → Format → Unit-Tests → DB-Tests; dazu Sicherheit (`security-reviewer`, Geheimnisse, `pnpm audit --prod`) und Abdeckung der Pflicht-Testbereiche | `pnpm check` grün, sonst alles grün, oder jede Abweichung einzeln benannt und von Sirat akzeptiert |
-| 6 | **Vorführen und Sichern** | Vorführung mit Sirat, dann `/handoff` → `doc-updater` + `code-erklaerer` | Sirat sieht oder probiert das Ergebnis selbst (Testlauf, `pnpm demo` — das eine Vorführ-Skript, um je Scheibe erweitert statt neuer Einzelskripte —, Bildschirm, Testanruf) und bestätigt es (ADR 0018). Dann Stand festhalten, Gelerntes speichern: AP-Ergebnis, offene Fragen, ADR; Muster, die sich geändert haben, in den Skill zurückschreiben; `docs/code-uebersicht.md` nur ändern, wenn sich die Landkarte geändert hat | Sirat hat die Vorführung bestätigt; AP auf `fertig (geprüft)` |
+| 6 | **Vorführen und Sichern** | Vorführung mit Sirat, dann `/handoff` → `doc-updater` + `code-erklaerer` + `architektur-chronist` | Sirat sieht oder probiert das Ergebnis selbst (Testlauf, `pnpm demo` — das eine Vorführ-Skript, um je Scheibe erweitert statt neuer Einzelskripte —, Bildschirm, Testanruf) und bestätigt es (ADR 0018). Dann Stand festhalten, Gelerntes speichern: AP-Ergebnis, offene Fragen, ADR; Muster, die sich geändert haben, in den Skill zurückschreiben; `docs/code-uebersicht.md` nur ändern, wenn sich die Landkarte geändert hat | Sirat hat die Vorführung bestätigt; AP auf `fertig (geprüft)` |
 
 Regeln dazu:
 - **Phase im AP führen.** Das Feld `Phase` und die Zyklus-Checkliste im AP aktualisierst du bei jedem Übergang — das Cockpit zeigt sie Sirat als Fortschritt.
@@ -120,7 +120,7 @@ Regeln dazu:
 
 ## 4b. Konzept und Code — Durchstich-Spur (ADR 0014)
 
-**Ansatz seit 2026-09-23 (ADR 0014): implementieren zuerst, Konzept fallweise.** Er ersetzt „erst konzipieren, dann entwickeln" (2026-09-18): statt K1–K11 in fester Reihenfolge abzunehmen, wird der Piloten-Durchstich als **eine Spur** aus Konzept und Code gebaut — je Durchstich-Fall entsteht, was zum Bauen nötig ist (Zustand, Schema, Vertrag, Test). Vor dem ersten Kern-Code stehen **Architekturbild, K5-Ausschnitt (Datenmodell) und K3 (Zustandsmodell)** als Entwürfe. Abgenommen werden nur die K1-Durchstich-Fälle, K3 und der K5-Ausschnitt; K2/K8/K9/K10/K11 bleiben dünn und wachsen mit dem Code. **Kern-Qualität ist von Anfang an voll** (Zustandsmaschine, RLS, unveränderliches Event-Log). Der **Arbeitszyklus** (§4a) und **„Code nur auf Ansage je AP"** bleiben unverändert; „agiler" heißt früher Code, nicht weniger Sorgfalt.
+**Ansatz seit 2026-09-23 (ADR 0014): implementieren zuerst, Konzept fallweise.** Statt K1–K11 in fester Reihenfolge abzunehmen, wird der Piloten-Durchstich als **eine Spur** aus Konzept und Code gebaut — je Durchstich-Fall entsteht, was zum Bauen nötig ist (Zustand, Schema, Vertrag, Test). Vor dem ersten Kern-Code stehen **Architekturbild, K5-Ausschnitt (Datenmodell) und K3 (Zustandsmodell)** als Entwürfe. Abgenommen werden nur die K1-Durchstich-Fälle, K3 und der K5-Ausschnitt; K2/K8/K9/K10/K11 bleiben dünn und wachsen mit dem Code. **Kern-Qualität ist von Anfang an voll** (Zustandsmaschine, RLS, unveränderliches Event-Log). Der **Arbeitszyklus** (§4a) und **„Code nur auf Ansage je AP"** bleiben unverändert; „agiler" heißt früher Code, nicht weniger Sorgfalt.
 
 - **Landkarte:** `docs/konzept/README.md` — die Artefakte K1–K11, jedes mit eigenem Arbeitspaket (AP-003 … AP-013); nicht mehr in fester Reihenfolge, sondern fallweise gefüllt. Format angelehnt an Sirats Advansure-Konzept aus dem Projektsemester.
 - **Du führst das Gespräch.** Konzipieren heißt hier: *zusammen mit Sirat*. Lade den passenden Konzept-Skill und arbeite im Dialog — erst nachlesen, was Briefing und Business Brain schon sagen, dann in kleinen Runden fragen, was nur Sirat weiß (Ablauf im Restaurant, Ausnahmen, Zahlen). Nie einen fertigen Anwendungsfall „ausspucken", den er nur noch abnicken soll.
@@ -143,19 +143,20 @@ Regeln dazu:
 | `e2e-runner` | grün | Abläufe als Ganzes prüfen, Durchstich-Test |
 | `code-reviewer` | gelb | jede Code-Änderung vor dem Commit |
 | `database-reviewer` | gelb | Schema, Migrationen, Abfragen |
-| `silent-failure-hunter` | gelb | Webhooks, Druck, Offline-Warteschlange, Adapter |
+| `silent-failure-hunter` | gelb | Webhooks, Druck, Adapter |
 | `tenant-isolation-guard` | rot | alles mit DB-Zugriff, Routen, Jobs, WebSockets, Caches |
 | `compliance-guard` | rot | Voice, Logs, Personendaten, Kasse/TSE, Löschung, Website-Checkout |
 | `security-reviewer` | rot | Login, Tokens, Webhooks, Zahlung, Uploads, Domains |
 | `voice-integrator` | lila | Anrufmanager KI, Retell, Function Calls, Metering |
-| `retell-architekt` | lila | Retell-Studio (`retell-ai/`): Gesprächsablauf entwerfen, per API bauen, simulieren, Verläufe auswerten — kennt den Doku-Spiegel |
-| `react-reviewer` | gelb | React/PWA-Code in `apps/web-staff`, `apps/site`: Hooks, Rendering, Offline-Muster — ergänzt `code-reviewer` |
-| `a11y-architect` | gelb | Barrierefreiheit (WCAG 2.2 AA) jeder Oberfläche, K10-Wireframes, Website vor Release |
-| `type-design-analyzer` | gelb | Zod-Schemas und Kern-Typen: Kapselung, Invarianten, eine Definition je Datenform (AP-015) |
+| `retell-architekt` | lila | Retell-Studio (`retell-ai/`): Gesprächsablauf entwerfen, per API bauen, simulieren, Verläufe auswerten |
+| `react-reviewer` | gelb | React/PWA-Code in `apps/web-staff`, `apps/site` — ergänzt `code-reviewer` |
+| `a11y-architect` | gelb | Barrierefreiheit (WCAG 2.2 AA) jeder Oberfläche, Website vor Release |
+| `type-design-analyzer` | gelb | Zod-Schemas und Kern-Typen: Kapselung, Invarianten, eine Definition je Datenform |
 | `build-error-resolver` | orange | Build, Typen, Lint oder dependency-cruiser sind rot |
 | `doc-updater` | pink | Roadmap, offene Fragen, ADRs, Skills nachziehen |
-| `code-erklaerer` | pink | `docs/code-uebersicht.md` pflegen: der Code in Alltagssprache für Sirat — nach jedem AP mit Code und wenn Sirat fragt, was der Code macht |
-| `Explore` (eingebaut) | — | breite Suche im Repo oder im Business Brain, wenn du nur das Ergebnis brauchst |
+| `code-erklaerer` | pink | `docs/code-uebersicht.md` pflegen: der Code in Alltagssprache für Sirat |
+| `architektur-chronist` | pink | `docs/architektur/ist.md` nachziehen |
+| `Explore` | — | breite Suche im Repo oder im Business Brain, wenn du nur das Ergebnis brauchst |
 
 Farblogik: **blau** plant · **grün** testet · **gelb** prüft Code · **rot** sind Wächter, deren Blocker nicht verhandelbar sind · **lila/orange/pink** Spezialisten.
 
@@ -173,8 +174,8 @@ Farblogik: **blau** plant · **grün** testet · **gelb** prüft Code · **rot**
 | `fluvo-compliance` | Personendaten, Logging, Löschung, Website-Pflichten |
 | `new-module` | ein Modul wird erstmals angelegt |
 | `karte-erfassen` | Sirat gibt Karte, Flyer oder Website eines neuen Kunden: Erfassungsvorlage füllen, Lücken gelb, Unmögliches rot, Fragen sammeln; danach `docs/onboarding-checkliste.md` |
-| `fluvo-design-system` | jede Oberfläche: Design-System „Fokus“ (Tokens hell/dunkel, Bausteine, Markenregeln, Prüfung) — ADR 0032 |
-| `fluvo-accessibility` | Barrierefreiheit als Bauvorgabe: Kontrast, Fokus, Labels, axe-Tests; vor Review und Website-Release |
+| `fluvo-design-system` | jede Oberfläche: Design-System „Fokus“ — ADR 0032 |
+| `fluvo-accessibility` | Barrierefreiheit als Bauvorgabe: Kontrast, Fokus, Labels, axe-Tests; vor Review, Website-Release |
 | `konzept-anwendungsfall` | fachliche/technische Anwendungsfälle und Testszenarien (K1, K7) |
 | `konzept-diagramme` | Prozess-, Zustands-, Kontext-, ER-Diagramme als Mermaid (K2, K3, K5, K9) |
 | `konzept-vertraege` | Kern-Befehle, Events, API, Webhooks, Datenwörterbuch, NFA, Ausfälle, Rollen (K5, K6, K8, K9) |

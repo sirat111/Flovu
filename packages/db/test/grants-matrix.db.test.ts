@@ -110,6 +110,9 @@ const TABLE_GRANTS: Record<string, Partial<Record<Priv, boolean>>> = {
   // Abgleich-Stand (Migration 0053): angelegt, gelesen und nur in seinen veraenderlichen Spalten fortgeschrieben (siehe
   // COLUMN_UPDATE); geloescht wird nie, ein widerrufener Agent bleibt als `retired` stehen.
   voice_agent_syncs: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  // Verzeichnis der Restaurants im Betreiber-Teil (ADR 0069, Nachtrag 2026-12-10): kein Recht fuer fluvo_app; es
+  // liest nur `fluvo_operator`, und nur die Wartungsrolle schreibt es beim Anlegen eines Restaurants.
+  tenant_directory: { SELECT: false, INSERT: false, UPDATE: false, DELETE: false },
 };
 
 // Spaltenweise UPDATE-Rechte (spaltenbeschraenktes GRANT UPDATE (...)). `updatable` MUSS true sein,
@@ -202,6 +205,8 @@ const COLUMN_UPDATE: Record<
       'is_test',
       // Vorbestellung bleibt Vorbestellung; umgestellt wird nur ihre Uhrzeit.
       'is_preorder',
+      // Die vorgelesene Zeit bleibt, wie sie vorgelesen wurde (ADR 0070); umgestellt wird `confirmed_minutes`.
+      'quoted_minutes',
       'id',
       'tenant_id',
     ],
@@ -229,6 +234,8 @@ const COLUMN_UPDATE: Record<
       'pickup_time_step_minutes',
       'pickup_time_max_minutes',
       'preorder_highlight_minutes',
+      // Testmarke (ADR 0069): Ein Restaurant nimmt sich nie selbst aus Provision und Kennzahlen.
+      'is_test',
     ],
   },
   delivery_zones: {
@@ -375,6 +382,7 @@ const COLUMN_UPDATE: Record<
       'total_cents',
       'created_at',
       'expires_at',
+      'promised_minutes',
     ],
   },
   order_items: {
@@ -480,9 +488,10 @@ const COLUMN_UPDATE: Record<
     ],
     notUpdatable: ['id', 'tenant_id', 'voice_agent_id', 'provider_flow_id', 'created_at'],
   },
-  // Ein Anruf schreibt nur Zeiten, Dauer und Ergebnis fort; Restaurant, Anbieter und Anruf-ID bleiben.
+  // Ein Anruf schreibt nur Zeiten, Dauer, Ergebnis und die angelegte Bestellung fort (Messvorgabe ADR 0069);
+  // Restaurant, Anbieter und Anruf-ID bleiben.
   voice_calls: {
-    updatable: ['started_at', 'ended_at', 'duration_seconds', 'outcome'],
+    updatable: ['started_at', 'ended_at', 'duration_seconds', 'outcome', 'order_id'],
     notUpdatable: ['id', 'tenant_id', 'provider', 'provider_call_id', 'created_at'],
   },
 };

@@ -70,6 +70,16 @@ export function isLockTimeout(error: unknown): boolean {
   return pgError(error).code === LOCK_NOT_AVAILABLE;
 }
 
+// SQLSTATE deadlock_detected: PostgreSQL hat eine Verklemmung aufgeloest und diese Transaktion abgebrochen.
+const DEADLOCK_DETECTED = '40P01';
+
+// Ein Sperrkonflikt: abgelaufene Sperrfrist oder aufgeloeste Verklemmung. In beiden Faellen ist die Transaktion ganz
+// zurueckgerollt; ein neuer Versuch ist gefahrlos.
+export function isLockConflict(error: unknown): boolean {
+  const { code } = pgError(error);
+  return code === LOCK_NOT_AVAILABLE || code === DEADLOCK_DETECTED;
+}
+
 // Die Bestell-ID so, wie die Datenbank sie liefert: klein geschrieben. Die Eingabe darf die UUID gross
 // schreiben; wer sie mit einer gelesenen ID vergleicht oder daraus einen Sperrschluessel bildet, nimmt diese Form.
 export function canonicalOrderId(orderId: string): string {

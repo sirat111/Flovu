@@ -42,6 +42,7 @@ const order = OrderDetailSchema.parse({
   received_at: '2026-12-08T17:42:00.000Z',
   due_at: '2026-12-08T18:27:00.000Z',
   confirmed_minutes: 45,
+  quoted_minutes: null,
   subtotal_cents: 2550,
   total_cents: 2800,
   manual_total: null,

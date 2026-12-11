@@ -187,6 +187,8 @@ const NO_GUARD_NEEDED = new Set([
   'apps/api/demo/enable-ts.mjs',
   'tools/process-traces/cli.mjs',
   'tools/doc-budget/cli.mjs',
+  // Liest nur Ordner und package.json-Dateien des Repos: keine Einstellung, keine Datenbank, keine Umgebungsdatei.
+  'tools/architecture-doc/cli.mjs',
   'tools/env-rename/cli.mjs',
   // Packt nur den Kunden-Ordner in eine Zeile: keine Einstellung, keine Datenbank, keine Umgebungsdatei.
   'apps/api/ops/onboard-pack.ts',

@@ -1,6 +1,8 @@
 import { expectsContactName, type OrderCheckContext } from '@fluvo/core';
 import {
-  handleCheckCall,
+  checkAnswerBySchema,
+  handleFunctionCall,
+  type CheckCall,
   type CheckCallContext,
   type CheckCallDeps,
   type OrderCheckPort,
@@ -129,7 +131,9 @@ function recorder(mode: 'answer' | 'throw'): Recorder {
     saveQuote: async (...args) => {
       calls.push({ fn: 'saveQuote', args });
       if (mode === 'throw') boom();
-      return {
+      // Wie der echte Port: festgeschrieben wird erst, wenn das Siegel die Antwort angenommen hat.
+      const [, , seal] = args;
+      const saved = {
         outcome: 'ok',
         next_step: 'proceed',
         order_type: 'delivery',
@@ -148,20 +152,43 @@ function recorder(mode: 'answer' | 'throw'): Recorder {
         delivery_fee_cents: 250,
         total_cents: 1200,
         promised_minutes: 35,
-      };
+      } as const;
+      return seal(saved) ? saved : { unavailable: 'not_sealed' };
     },
     // Ungueltige Argumente von `quote_order` machen die aelteren Angebote des Gespraechs ungueltig (ADR 0070).
     supersedeQuotes: async (...args) => {
       calls.push({ fn: 'supersedeQuotes', args });
     },
+    createOrder: async (...args) => {
+      calls.push({ fn: 'createOrder', args });
+      throw new Error('createOrder not expected here');
+    },
   };
   // Monotone Uhr: jeder Aufruf 7 ms spaeter.
   let clock = 1000;
   return {
-    deps: { checks, report: (entry) => reports.push(entry), elapsedMs: () => (clock += 7) },
+    deps: {
+      checks,
+      report: (entry) => reports.push(entry),
+      elapsedMs: () => (clock += 7),
+      startedMs: 1000,
+      checkAnswer: checkAnswerBySchema,
+      expired: () => false,
+    },
     reports,
     calls,
   };
+}
+
+// Die Pruef-Funktionen und `quote_order` antworten immer; nur `create_order` kann ohne Antwort enden.
+async function handleCheckCall(
+  call: CheckCall,
+  ctx: CheckCallContext,
+  deps: CheckCallDeps,
+): Promise<OrderCheckAnswer> {
+  const answer = await handleFunctionCall(call, ctx, deps);
+  if ('unavailable' in answer) throw new Error('a check always answers');
+  return answer;
 }
 
 function expectNoSecrets(value: unknown, label: string): void {

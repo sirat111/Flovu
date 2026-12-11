@@ -17,7 +17,8 @@ import {
 // Anruf-Ereignisse von Retell: unlesbarer Body 400, unbekannter oder widerrufener Agent und fremde Anruf-ID 404, ein
 // gerade gesperrtes Gespraech beim Ende 503 `busy` und ein unerwarteter Fehler 5xx, damit Retell es erneut versucht
 // (ohne 2xx binnen 10 s wiederholt Retell ein Ereignis bis zu dreimal).
-// Jedes andere Ereignis wird mit 204 angenommen. Das Ende verwirft die Angebote des Anrufs (ADR 0070).
+// Jedes andere Ereignis wird mit 204 angenommen. Das Ende verwirft die Angebote des Anrufs (ADR 0070); verwirft es dabei
+// ein noch gueltiges Angebot eines Anrufs ohne Bestellung, geht das an den Meldeweg.
 
 // Schreibweg der Anruf-Ereignisse; im Betrieb das Modul `voice`, im Test ersetzbar.
 export interface VoiceCallLog {
@@ -143,5 +144,18 @@ export async function receiveCallEvent(
     },
     'voice: call event',
   );
+  if ('lost_quotes' in result && result.lost_quotes !== undefined) {
+    // Der Anruf endete ohne Bestellung, obwohl noch ein gueltiges Angebot vorlag: Womoeglich ging eine Bestellung
+    // verloren. Jedes Mal an den Meldeweg, ungedrosselt; das Ende ist je Anruf nur einmal `recorded`.
+    request.log.warn(
+      { event: 'voice.quote_lost', ...fields, lost_quotes: result.lost_quotes },
+      'voice: call ended without an order while a quote was still valid',
+    );
+    inputs.report.server('server.voice_quote_lost', null, {
+      route: routeOf(request),
+      tenantId: agent.tenant_id,
+      errorType: 'quote_lost',
+    });
+  }
   return noContent(reply);
 }

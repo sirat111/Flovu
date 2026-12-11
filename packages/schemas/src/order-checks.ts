@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  CreateOrderErrorSchema,
   CreateOrderItemSchema,
   ItemIndexSchema,
   MAX_CONTACT_NAME_LENGTH,
@@ -41,6 +42,13 @@ export const ORDER_CHECK_NAMES = [
 export const OrderCheckNameSchema = z.enum(ORDER_CHECK_NAMES);
 export type OrderCheckName = z.infer<typeof OrderCheckNameSchema>;
 
+// Alle Funktionen, die eine KI waehrend eines Gespraechs aufrufen darf: die Pruef-Funktionen und `create_order`, das nach
+// dem Ja aus einem Angebot eine Bestellung anlegt (ADR 0070 Punkt 3). Getrennt von `ORDER_CHECK_NAMES`, weil die
+// Vorlage v1 bei Retell `create_order` noch nicht kennt.
+export const VOICE_FUNCTION_NAMES = [...ORDER_CHECK_NAMES, 'create_order'] as const;
+export const VoiceFunctionNameSchema = z.enum(VOICE_FUNCTION_NAMES);
+export type VoiceFunctionName = z.infer<typeof VoiceFunctionNameSchema>;
+
 // Was die KI als Naechstes tun soll, ohne Satz. Anweisungen an die KI stehen nur hier; `say` ist immer ein Satz an
 // den Anrufer. `retry_call`: den eigenen Aufruf berichtigen und wiederholen (wie oft, begrenzt der Prompt).
 export const NextStepSchema = z.enum([
@@ -55,6 +63,8 @@ export const NextStepSchema = z.enum([
   'ask_street',
   'offer_alternative',
   'inform_closed',
+  // Der Preis hat sich seit dem Vorlesen geaendert: die neue Zusammenfassung vorlesen und neu bestaetigen lassen.
+  'requote',
   'hand_to_human',
 ]);
 export type NextStep = z.infer<typeof NextStepSchema>;
@@ -113,6 +123,11 @@ export const QuoteOrderArgsSchema = z.discriminatedUnion('order_type', [
     .strict(),
 ]);
 export type QuoteOrderArgs = z.infer<typeof QuoteOrderArgsSchema>;
+
+// Nach dem Ja nennt die KI nur die Nummer des Angebots (ADR 0070 Punkt 3), in jeder Schreibweise. Summe, Schluessel,
+// Gespraech, Akteur, Kanal und Positionen setzt der Server oder stehen im Angebot; ein Feld dafuer ist ein Fehler der KI.
+export const CreateOrderArgsSchema = z.object({ quote_id: z.uuid() }).strict();
+export type CreateOrderArgs = z.infer<typeof CreateOrderArgsSchema>;
 
 // Die Hausnummer wird angenommen, aber nicht geprueft: Ohne Geocoder entscheidet allein PLZ und Ortsteil (Q6).
 export const ValidateAddressArgsSchema = DeliveryAddressSchema.pick({
@@ -417,6 +432,71 @@ export const SavedOrderQuoteCheckSchema = z.discriminatedUnion('outcome', [
 ]);
 export type SavedOrderQuoteCheck = z.infer<typeof SavedOrderQuoteCheckSchema>;
 
+// Ergebnis von `create_order` (ADR 0070 Punkt 3). `ordered`: die Bestellung ist angelegt oder war es schon (eine
+// Wiederholung), mit Bestellart und vorgelesener Zeit, ohne Nummer und ohne Kennung der Bestellung. `total_changed`: der
+// Preis hat sich seit dem Vorlesen geaendert; der Server hat schon ein neues Angebot abgelegt, das die KI vorliest und
+// neu bestaetigen laesst. Sonst eine Uebergabe: schon bestellt (ein Anruf legt hoechstens eine Bestellung an), das
+// Angebot gilt nicht mehr oder ist unbekannt, oder der Tag ist abgeschlossen.
+const OrderedCheckSchema = z
+  .object({
+    outcome: z.literal('ordered'),
+    next_step: z.literal('proceed'),
+    order_type: OrderTypeSchema,
+    quoted_minutes: PromisedMinutesSchema,
+  })
+  .strict();
+// Was ein Kanal nach dem Anlegen aus einem Angebot vorliest, gelesen aus der Bestellung selbst: dieselben Felder wie im
+// Ergebnis `ordered`, eine Definition.
+export const QuotedTermsSchema = OrderedCheckSchema.pick({
+  order_type: true,
+  quoted_minutes: true,
+});
+export type QuotedTerms = z.infer<typeof QuotedTermsSchema>;
+const RequoteCheckSchema = z
+  .object({
+    outcome: z.literal('total_changed'),
+    next_step: z.literal('requote'),
+    quote_id: z.uuid(),
+    total_cents: NonNegativeCentsSchema,
+  })
+  .strict();
+export const ORDER_NOT_CREATED_OUTCOMES = [
+  'already_ordered',
+  'quote_superseded',
+  'quote_unknown',
+  'quote_expired',
+  'day_closed',
+] as const;
+const OrderNotCreatedSchema = z
+  .object({
+    outcome: z.enum(ORDER_NOT_CREATED_OUTCOMES),
+    next_step: z.literal('hand_to_human'),
+  })
+  .strict();
+// Der Kern lehnte das Anlegen aus dem Angebot ab, oder nach einer Preisaenderung das neue Angebot: ein Artikel ist seit
+// dem Vorlesen nicht mehr verfuegbar, die Zone der Adresse passt nicht mehr, die Grenze der Angebote des Gespraechs ist
+// erreicht und Aehnliches. `reason` ist der Code des Kerns; `total_changed` und `day_closed` haben eigene Ergebnisse.
+export const ORDER_REJECTION_REASONS = [
+  ...CreateOrderErrorSchema.exclude(['total_changed', 'day_closed']).options,
+  'quote_limit_reached',
+] as const;
+export const OrderRejectionReasonSchema = z.enum(ORDER_REJECTION_REASONS);
+export type OrderRejectionReason = z.infer<typeof OrderRejectionReasonSchema>;
+const OrderRejectedSchema = z
+  .object({
+    outcome: z.literal('order_rejected'),
+    next_step: z.literal('hand_to_human'),
+    reason: OrderRejectionReasonSchema,
+  })
+  .strict();
+export const CreateOrderCheckSchema = z.union([
+  OrderedCheckSchema,
+  RequoteCheckSchema,
+  OrderNotCreatedSchema,
+  OrderRejectedSchema,
+]);
+export type CreateOrderCheck = z.infer<typeof CreateOrderCheckSchema>;
+
 const TERMS = DeliveryTermsSchema.shape;
 
 // `postal_code` und `city_district` im Treffer: der Ort, mit dem die Rechnung genau diese Zone wieder findet.
@@ -550,6 +630,34 @@ export const OrderCheckAnswerSchema = z.union([
         path: ['next_step'],
       },
     ),
+  // `create_order`: der Abschlusssatz; nach einer Preisaenderung mit der Zusammenfassung des neuen Angebots; sonst die
+  // Uebergabe mit `next_step` auch oben.
+  z
+    .object({
+      ok: z.literal(true),
+      tool: z.literal('create_order'),
+      result: OrderedCheckSchema,
+      say: SpokenSchema,
+    })
+    .strict(),
+  z
+    .object({
+      ok: z.literal(true),
+      tool: z.literal('create_order'),
+      result: RequoteCheckSchema,
+      say: SpokenSchema,
+      summary: SummarySchema,
+    })
+    .strict(),
+  z
+    .object({
+      ok: z.literal(true),
+      tool: z.literal('create_order'),
+      result: z.union([OrderNotCreatedSchema, OrderRejectedSchema]),
+      next_step: z.literal('hand_to_human'),
+      say: SpokenSchema,
+    })
+    .strict(),
   answered('validate_address', AddressCheckSchema),
   answered('get_opening_state', OpeningCheckSchema),
   // Ohne Nummer oder ohne gemerkten Kunden gibt es fuer den Anrufer nichts zu sagen.
@@ -565,7 +673,7 @@ export const OrderCheckAnswerSchema = z.union([
   z
     .object({
       ok: z.literal(false),
-      tool: OrderCheckNameSchema,
+      tool: VoiceFunctionNameSchema,
       error: z.literal('invalid_arguments'),
       next_step: z.literal('retry_call'),
       issues: z.array(CheckIssueSchema).max(MAX_CHECK_ISSUES).readonly(),
@@ -575,7 +683,7 @@ export const OrderCheckAnswerSchema = z.union([
   z
     .object({
       ok: z.literal(false),
-      tool: OrderCheckNameSchema,
+      tool: VoiceFunctionNameSchema,
       error: z.literal('check_failed'),
       next_step: z.literal('hand_to_human'),
       say: SpokenSchema,
@@ -593,9 +701,16 @@ const RESULT_OUTCOMES = [
   ...AddressCheckSchema.options.map((o) => o.shape.outcome.value),
   ...OpeningCheckSchema.options.map((o) => o.shape.outcome.value),
   ...KnownCustomerCheckSchema.options.map((o) => o.shape.outcome.value),
+  'ordered',
+  'total_changed',
+  ...ORDER_NOT_CREATED_OUTCOMES,
+  'order_rejected',
   'invalid_arguments',
   'check_failed',
   'unknown_tool',
+  // `create_order` fand den Anruf belegt oder endete mit unklarem Ausgang (ein unerwarteter Fehler); die Route antwortet
+  // 503, damit Retell wiederholt.
+  'order_unavailable',
 ] as const;
 export const OrderCheckOutcomeSchema = z.literal(RESULT_OUTCOMES);
 export type OrderCheckOutcome = z.infer<typeof OrderCheckOutcomeSchema>;
@@ -605,19 +720,23 @@ export type OrderCheckOutcome = z.infer<typeof OrderCheckOutcomeSchema>;
 export const CheckErrorClassSchema = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,59}$/);
 
 // Meldung je Aufruf fuers Log: welche Funktion, welcher Ergebnis-Code, wie lange, welcher Anruf, bei einem
-// gescheiterten Aufruf die Klasse des Fehlers. Nie Argumente, Rufnummer, Adresse, Name oder Fehlermeldung; ein
-// unbekannter Funktionsname erscheint nicht woertlich.
+// gescheiterten Aufruf die Klasse des Fehlers, bei einer Ablehnung des Kerns (`order_rejected`) dessen Code, bei einem
+// 503 von `create_order` nach einem unerwarteten Fehler dessen Klasse. Nie Argumente, Rufnummer, Adresse, Name oder
+// Fehlermeldung; ein unbekannter Funktionsname erscheint nicht woertlich.
 export const OrderCheckReportSchema = z
   .object({
-    tool: z.union([OrderCheckNameSchema, z.literal('unknown')]),
+    tool: z.union([VoiceFunctionNameSchema, z.literal('unknown')]),
     outcome: OrderCheckOutcomeSchema,
     ms: z.number().int().nonnegative(),
     call_id: z.string().min(1).max(200),
     error_class: CheckErrorClassSchema.optional(),
   })
   .strict()
-  .refine((report) => (report.outcome === 'check_failed') === (report.error_class !== undefined), {
-    message: 'error_class belongs to a failed check only',
-    path: ['error_class'],
-  });
+  .refine(
+    (report) =>
+      report.outcome === 'order_unavailable' ||
+      (report.outcome === 'check_failed' || report.outcome === 'order_rejected') ===
+        (report.error_class !== undefined),
+    { message: 'error_class belongs to a failed or rejected check only', path: ['error_class'] },
+  );
 export type OrderCheckReport = z.infer<typeof OrderCheckReportSchema>;

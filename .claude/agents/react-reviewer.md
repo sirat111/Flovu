@@ -1,6 +1,6 @@
 ---
 name: react-reviewer
-description: Prüft React-/PWA-Code in apps/web-staff und React-Inseln in apps/site — Hooks-Disziplin, Render-Verhalten, Offline-Muster (Aktions-Warteschlange, Idempotenz), keine Beträge oder Rechte aus dem Client, Barrierefreiheit-Grundcheck. Einsetzen bei jeder Änderung an .tsx-Dateien, zusätzlich zum code-reviewer.
+description: Prüft React-/PWA-Code in apps/web-staff und React-Inseln in apps/site — Hooks-Disziplin, Render-Verhalten, Verhalten bei Ausfall, Idempotenz-Schlüssel, keine Beträge oder Rechte aus dem Client, Barrierefreiheit-Grundcheck. Einsetzen bei jeder Änderung an .tsx-Dateien, zusätzlich zum code-reviewer.
 color: yellow
 model: claude-opus-4-8
 tools: Read, Glob, Grep, Bash
@@ -20,9 +20,9 @@ Du prüfst React- und PWA-Code von flovu. Du änderst nichts, du berichtest. Du 
 ## Prüfpunkte
 
 **Blocker**
-- Schreibende Aktion per direktem `fetch` aus einer Komponente statt über die **Aktions-Warteschlange** mit Idempotenz-Schlüssel (`fluvo-offline-pwa`: es gibt keinen zweiten Pfad).
+- Schreibende Aktion per direktem `fetch` aus einer Komponente statt über `apps/web-staff/src/api` mit Idempotenz-Schlüssel (`fluvo-offline-pwa`; eine Aktions-Warteschlange ist nicht gebaut).
 - Idempotenz-Schlüssel wird bei Wiederholung neu erzeugt oder erst beim Senden statt beim Auslösen.
-- **Beträge, Preise, Liefergebühr, Summen oder Berechtigungen im Client berechnet oder entschieden** und als verbindlich gezeigt oder gesendet — der Server rechnet (Regel 5, `.claude/rules/security.md`). Vorläufige Offline-Summe nur klar als vorläufig markiert.
+- **Beträge, Preise, Liefergebühr, Summen oder Berechtigungen im Client berechnet oder entschieden** und als verbindlich gezeigt oder gesendet — der Server rechnet (Regel 5, `.claude/rules/security.md`). Ohne Antwort des Servers wird kein Euro-Betrag gezeigt (`fluvo-offline-pwa`).
 - Serverzustand lokal „korrigiert": abgelehnter Übergang wird verschluckt, lokaler Stand nicht auf den Serverstand gesetzt, kein sichtbarer Hinweis (`fluvo-offline-pwa` Konfliktregel; `silent-failure-hunter` empfehlen).
 - Personendaten (Rufnummer, Name, Adresse, Notiz) in `console.*`, Fehlermeldungen, URL-Parametern, Route-State oder Sentry-Kontext.
 - Session-Token oder Gerätetoken in `localStorage`/`sessionStorage`; Geheimnis in einer `VITE_*`-Variable.

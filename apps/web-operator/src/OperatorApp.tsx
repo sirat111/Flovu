@@ -4,6 +4,7 @@ import { checkSession, type SessionCheck } from './session/api';
 import { Shell } from './Shell';
 import { SignInPage } from './SignInPage';
 import { StartStatusPage } from './StartStatusPage';
+import { useDocumentTitle } from './title';
 
 // Betreiber-App (ADR 0071 Punkt 2): Beim Start eine Sitzungsabfrage; ohne bestätigte Sitzung die Anmeldung, sonst
 // die Hülle. Sagt der Server beim Start nichts Verlässliches, steht das da, mit einem Knopf zum erneuten Fragen.
@@ -20,11 +21,11 @@ const TOAST_MS = 4000;
 const EXPIRED_TEXT = 'Bitte neu anmelden. Deine Sitzung ist abgelaufen oder wurde beendet.';
 const UNREACHABLE_TEXT = 'Server nicht erreichbar. Bitte später erneut versuchen.';
 
-const TITLES: Readonly<Record<View['kind'], string>> = {
+// Den Titel der Hülle bestimmt ihre aktuelle Seite.
+const TITLES: Readonly<Record<Exclude<View['kind'], 'shell'>, string>> = {
   checking: 'flovu · Betreiber',
   unreachable: 'flovu · Betreiber · Server nicht erreichbar',
   'sign-in': 'flovu · Betreiber · Anmelden',
-  shell: 'flovu · Betreiber-Bereich',
 };
 
 // Ein unerwarteter Fehler der Abfrage sagt so wenig wie ein Netzfehler.
@@ -95,9 +96,7 @@ export function OperatorApp() {
     };
   }, [inShell, say]);
 
-  useEffect(() => {
-    document.title = TITLES[view.kind];
-  }, [view.kind]);
+  useDocumentTitle(view.kind === 'shell' ? null : TITLES[view.kind]);
 
   useEffect(() => {
     if (toast === null) return undefined;
@@ -107,7 +106,7 @@ export function OperatorApp() {
 
   const onSignedIn = useCallback(() => {
     setView({ kind: 'shell', focusHeading: true });
-    say('Angemeldet. Betreiber-Bereich.');
+    say('Angemeldet.');
   }, [say]);
 
   const onSignedOut = useCallback(() => {

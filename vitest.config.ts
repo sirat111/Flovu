@@ -82,6 +82,7 @@ export default defineConfig({
             'tools/e2e/**/*.test.mjs',
             'tools/process-traces/**/*.test.mjs',
             'tools/doc-budget/**/*.test.mjs',
+            'tools/architecture-doc/**/*.test.mjs',
             // Gegenprobe der Größenbremse: lässt ESLint mit der echten Konfiguration laufen.
             'tools/lint-limits/**/*.test.mjs',
             // Lösch-Schutz und Sicherung der Pilot-Datenbank; ohne Docker und ohne Netz.

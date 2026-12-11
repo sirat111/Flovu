@@ -273,6 +273,7 @@ describe('OrderDetailSchema', () => {
     is_preorder: false,
     is_test: false,
     confirmed_minutes: null,
+    quoted_minutes: null,
     delivery_address_pending: false,
     current_revision: 2,
     business_date: '2026-10-06',
@@ -352,6 +353,15 @@ describe('OrderDetailSchema', () => {
 
   it('rejects an unknown field (.strict)', () => {
     expect(OrderDetailSchema.safeParse({ ...DETAIL, surprise: 1 }).success).toBe(false);
+  });
+
+  // Die vorgelesene Zeit (ADR 0070) liefert der Server immer: eine positive ganze Zahl oder `null`, nie fehlend.
+  it('requires quoted_minutes: a positive whole number or null', () => {
+    const { quoted_minutes: _omitted, ...withoutQuoted } = DETAIL;
+    expect(OrderDetailSchema.safeParse(withoutQuoted).success).toBe(false);
+    expect(OrderDetailSchema.safeParse({ ...DETAIL, quoted_minutes: 35 }).success).toBe(true);
+    expect(OrderDetailSchema.safeParse({ ...DETAIL, quoted_minutes: 0 }).success).toBe(false);
+    expect(OrderDetailSchema.safeParse({ ...DETAIL, quoted_minutes: 2.5 }).success).toBe(false);
   });
 
   it('rejects a fractional fee and a non-integer line total', () => {

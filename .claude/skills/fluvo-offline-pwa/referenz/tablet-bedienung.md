@@ -1,0 +1,44 @@
+# Bedienung am Tablet: Tipp-Schutz, Zurück-Taste, Bildschirmtastatur
+
+Pfade meinen `apps/web-staff/src/`. Zielgerät: Android-Tablet quer (gemessen 1280 × 800 CSS-Pixel, `devicePixelRatio` 1,5), Chrome, installierte App, TalkBack. iPad/Safari ist nicht Ziel. Tippziele und Bausteine: Skill `fluvo-design-system`.
+
+## Tipp-Schutz für Blätter (`new-order/use-sheet-tap-guard.ts`)
+
+Ein Blatt erscheint, während der Finger noch liegt; der zweite Tipp eines Doppeltipps träfe sonst einen Knopf, den niemand gesehen hat. Der Hook wird von den Blättern in `new-order/`, `amend/` und `owner/` genutzt.
+
+- **Modale Blätter nutzen `useSheetTapGuard`:** `onPointerDown` an Schleier **und** Blatt; jeder Klick-Handler (auch Schleier und kleine Knöpfe wie „× entfernen“) fragt zuerst `counts(event)`.
+- **Regel der Reihe nach:** (1) der zweite Klick einer Folge (`detail > 1`) zählt nie, vor allen Ausnahmen; (2) Tastatur (`detail 0`) zählt; (3) `pointerId < 0` zählt — Klick einer Bedienhilfe ohne Antippen; (4) `detail 1` zählt nur, wenn seit dem Einhängen ein `pointerdown` im Blatt kam. Keine Zeitsperre. Regeln 1–3 gibt es als `countsWithoutTap` — wiederverwenden, nicht nachbauen.
+- **Bewusst kein `isPrimary`-Filter und kein Abgleich der Zeiger-ID** zwischen `pointerdown` und `click`: liegt der Handballen zuerst auf oder liefert der Browser beim Klick eine andere ID, wären alle Knöpfe still tot. Dieses Aussperren wiegt schwerer als der Grenzfall „zweiter Finger berührt das Blatt“.
+
+## Vorschlagslisten (`new-order/use-box-tap.ts`)
+
+- Beim `pointerdown` Marke je Zeile plus Zeiger-ID; ein Klick übernimmt nur die markierte Zeile. Ohne Marke zählt ein Klick nur nach `countsWithoutTap` — sonst übernimmt ein Tipp neben den Kasten eine Zeile, die bis zum Klick unter den Finger gewachsen ist (falsche Adresse).
+- Vom Ansetzen bis zum Klick (`holding`) wird keine neue Liste eingesetzt und der Kasten bleibt stehen.
+- Die Zeiger-ID dient nur dazu, dass fremdes Loslassen den Tipp nicht beendet. Bleibt der Klick aus, verfällt die Marke nach `TAP_CLICK_GRACE_MS` (500 ms); ein Rückfall darf nie sperren.
+
+## `touch-action` und Zoom
+
+`touch-action: manipulation` an Knöpfen, Listen, Zeilen, Schleier und Blatt (in `docs/konzept/oberflaechen/design-system/bausteine.css`; erbt nicht, jede Zeile trägt es selbst): kein Doppeltipp-Zoom. Zwei-Finger-Zoom bleibt — nie `user-scalable=no` (`test/viewport-meta.test.ts`).
+
+## Zurück-Taste bei Blättern (`new-order/use-sheet-history.ts`)
+
+Am Android-Tablet schließt Zurück zuerst das Blatt, erst das nächste Zurück verlässt die Seite; die Eingabe bleibt im Arbeitsspeicher (ADR 0042). Genutzt auf `/neu` und in „Bestellung ändern“; der Pflicht-Hinweis im Detailblatt hält seinen Eintrag über `useHeldEntry`.
+
+- **`useSheetHistory(open, onPopClose)`:** beim Öffnen genau ein Verlaufseintrag ohne neue Adresse, Zustand `{ fluvoSheet: <zufällige Kennung je Öffnung> }`. **Nie** Daten der Eingabe im `history.state`. Zufällig statt gezählt, damit ein Eintrag von vor einem Neuladen nie als eigener gilt.
+- **Zurück = Schließen ohne Wirkung:** ein `popstate`, dessen `event.state` nicht die eigene Kennung trägt, ruft `onPopClose` — nie anlegen, nie verwerfen (ADR 0043). Geprüft wird `event.state`, nicht `history.state`.
+- **Kein Zurück ins Leere:** Schließen per Knopf, Escape oder Schleier und Aushängen mit offenem Blatt springen per `history.back()` zurück, solange der eigene Eintrag oben steht; das ausgelöste `popstate` wird übergangen. Solange ein Rücksprung unterwegs ist, wird **nicht** gepusht — der Merker gilt modulweit; ein neuer Eintrag entsteht erst im `popstate` und nur, wenn die Adresse dann noch passt. Ein fremder Blatt-Eintrag oben beim Einhängen (Neuladen) wird neutralisiert.
+- **`Shell.show()` ersetzt einen Blatt-Eintrag per `replaceState`** (`isNewOrderSheetEntry`), statt eine neue Adresse darauf zu pushen.
+- **Blatt, das bleiben muss** (`keep`): `onPopClose` wird nicht gerufen, der Eintrag im selben Zug neu angelegt.
+- **Bekannte Grenzen** stehen im Kopfkommentar des Hooks (Ansichtswechsel wenige Millisekunden nach einem Knopf-Schließen; Chrome kann Einträge ohne Nutzeraktivierung überspringen). Vor Änderungen dort lesen.
+- Andere Mechanik für Detailblätter mit `?order=<uuid>`: `heute-und-suche.md`.
+
+## Bildschirmtastatur öffnen
+
+Chrome auf Android öffnet die Tastatur nur, wenn `focus()` noch synchron in der Nutzeraktion läuft: im Klick-Handler erst die neue Seite per `flushSync` zeichnen, dann gleich `focus()` aufs Feld (Vorbild `startNewOrder` in `Shell.tsx`). Fokus in einem Effekt reicht nur, wenn die Seite schon steht. Kein verstecktes Ersatzfeld, um die Tastatur vorab zu öffnen.
+
+## Tests
+
+- **jsdom** setzt `isPrimary` standardmäßig `false` und `pointerId` 0 — Zeiger-Ereignisse ausdrücklich mit Werten senden, Produktivcode nicht um jsdom biegen. Doppeltipp als `click` mit `detail 2`; Bedienhilfe als `click` mit `detail 1`, `pointerId -1` ohne vorheriges `pointerdown`; `pointerId 0` ohne Berührung muss verworfen werden.
+- **Verlauf:** jsdom führt `back()` in eingereihten Aufgaben aus. Mit gefälschter Uhr liefert erst ein Uhrschritt von mindestens 1 ms (`vi.advanceTimersByTimeAsync(1)`) sie aus, 0 ms nicht. Mit echter Uhr `historySettled()` aus `apps/web-staff/test/history-settle.ts` abwarten. `test/setup.ts` meldet einen offenen Verlaufsschritt nach einem Test als Fehler — im Test abwarten, nie still heilen.
+- **Ende-zu-Ende:** `e2e/tipp-schutz.spec.ts`, `e2e/zurueck-blaetter.spec.ts`, `e2e/fokus-suchfeld.spec.ts`.
+- **Nur am Gerät belegbar:** TalkBack, Schaltersteuerung, Voice Access, echtes Tipp-Timing. Ein verworfener Tipp ist still; schnelles Nachtippen auf einen nachrückenden Knopf verpufft (hingenommen).

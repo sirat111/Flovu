@@ -81,6 +81,9 @@ dc="docker compose -f /srv/flovu/app/deploy/server/compose.yml --env-file /srv/f
 
    Vergessen? `deploy.sh` bricht dann vor allem anderen ab mit „pg_hba.conf im laufenden Datenbank-Container ist nicht die ausgelieferte“. Dasselbe gilt später für jede neue Aufstellung, die nur die Wege des Türstehers (`proxy/dynamic/fluvo.yml`) ändert: Nach dem Ordner-Tausch durch `prepare-server.sh` kann der laufende Türsteher noch die alte Datei sehen; die Änderung greift erst nach `$dc up -d --force-recreate proxy` (einige Sekunden Trennung für alle Restaurants).
 3. **Ausliefern** wie in [entwicklung.md](entwicklung.md), „Ausliefern“, Schritt 4. Erwartet: „Fertig: … läuft und antwortet durch den Türsteher“. Bricht es mit `Abbruch:` ab, nennt die Zeile das Feld (etwa `FLOVU_OPERATOR_TOTP_KEY in app.env …`): Schritt 2 dazu wiederholen; es hat nichts geholt, gesichert oder umgebaut.
+   - `deploy.sh` prüft vorher: die Compose-Konfiguration (`config -q`, genannt werden nur fehlende Einstellungen), `FLOVU_OPERATOR_HOST` als eigener Rechnername, Passwort und Schlüssel je genau einmal und in der erzeugten Form in `app.env`, das Passwort gleich dem in `db.env`, und dass der laufende Datenbank-Container die ausgelieferte `pg_hba.conf` hat. Sie lässt `fluvo_operator` nur aus dem Netz des Programms und nur auf die Datenbank `fluvo` zu.
+   - `rollback.sh` prüft nur die Compose-Konfiguration und nennt eine fehlende Einstellung; Passwort und Schlüssel verlangt es nicht.
+   - Von Hand gestartete `$dc …`-Befehle scheitern ohne den Namen mit `required variable FLOVU_OPERATOR_HOST is missing a value`: Schritt 2.1.
 4. **Datenbank-Zugang des Betreiber-Bereichs**, gleich danach:
 
    ```bash

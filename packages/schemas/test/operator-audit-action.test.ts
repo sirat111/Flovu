@@ -3,6 +3,7 @@ import {
   OPERATOR_AUDIT_ACTIONS,
   OPERATOR_AUDIT_VIAS,
   OperatorAuditActionSchema,
+  OPERATOR_CUSTOMER_AUDIT_ACTIONS,
   OperatorAuditEntrySchema,
 } from '../src/index.js';
 
@@ -28,16 +29,27 @@ const SIGN_IN_SLICE_ACTIONS = [
   'operator.sign_in_key_mismatch',
 ];
 
+// Abrechnung (ADR 0069, Nachtrag 2026-12-10): Die Preisliste gilt für alle Restaurants und nennt keinen Kunden; Vertrag
+// und Rechnungsdaten gehören je zu einem Restaurant und nennen es immer.
+const PRICE_LIST_ACTION = 'operator.price_list_versioned';
+const CUSTOMER_ACTIONS = ['operator.contract_versioned', 'operator.billing_details_changed'];
+const ALL_ACTIONS = [...SIGN_IN_SLICE_ACTIONS, PRICE_LIST_ACTION, ...CUSTOMER_ACTIONS];
+
 const ACCOUNT_ID = '7e57e57e-0000-4000-8000-000000000001';
+const CUSTOMER_ID = '7e57e57e-0000-4000-8000-0000000000c1';
 
 describe('OPERATOR_AUDIT_ACTIONS', () => {
-  it('is exactly the fixed list for accounts, commands and sign-in', () => {
-    expect([...OPERATOR_AUDIT_ACTIONS].sort()).toEqual([...SIGN_IN_SLICE_ACTIONS].sort());
+  it('is exactly the fixed list for accounts, commands, sign-in and billing', () => {
+    expect([...OPERATOR_AUDIT_ACTIONS].sort()).toEqual([...ALL_ACTIONS].sort());
+  });
+
+  it('names exactly the customer actions as such', () => {
+    expect([...OPERATOR_CUSTOMER_AUDIT_ACTIONS].sort()).toEqual([...CUSTOMER_ACTIONS].sort());
   });
 });
 
 describe('OperatorAuditActionSchema', () => {
-  it.each(SIGN_IN_SLICE_ACTIONS)('accepts %s', (action) => {
+  it.each(ALL_ACTIONS)('accepts %s', (action) => {
     expect(OperatorAuditActionSchema.safeParse(action).success).toBe(true);
   });
 
@@ -118,5 +130,79 @@ describe('OperatorAuditEntrySchema', () => {
     ],
   ])('rejects %s', (_label, value) => {
     expect(OperatorAuditEntrySchema.safeParse(value).success).toBe(false);
+  });
+});
+
+// Vertrag und Rechnungsdaten nennen den Kunden (die Kennung des Restaurants), alle anderen Handlungen nie.
+describe('OperatorAuditEntrySchema with a customer', () => {
+  it.each(CUSTOMER_ACTIONS)('accepts %s with account and customer', (action) => {
+    expect(
+      OperatorAuditEntrySchema.safeParse({
+        action,
+        accountId: ACCOUNT_ID,
+        customerTenantId: CUSTOMER_ID,
+        via: 'web',
+      }).success,
+    ).toBe(true);
+  });
+
+  it.each(CUSTOMER_ACTIONS)('rejects %s without a customer', (action) => {
+    expect(
+      OperatorAuditEntrySchema.safeParse({ action, accountId: ACCOUNT_ID, via: 'web' }).success,
+    ).toBe(false);
+  });
+
+  it.each(CUSTOMER_ACTIONS)('rejects %s without an account', (action) => {
+    expect(
+      OperatorAuditEntrySchema.safeParse({
+        action,
+        accountId: null,
+        customerTenantId: CUSTOMER_ID,
+        via: 'web',
+      }).success,
+    ).toBe(false);
+  });
+
+  it('rejects a customer id that is no uuid', () => {
+    expect(
+      OperatorAuditEntrySchema.safeParse({
+        action: 'operator.contract_versioned',
+        accountId: ACCOUNT_ID,
+        customerTenantId: 'pizzeria-test',
+        via: 'web',
+      }).success,
+    ).toBe(false);
+  });
+
+  it('accepts the price list change with an account and without a customer', () => {
+    expect(
+      OperatorAuditEntrySchema.safeParse({
+        action: PRICE_LIST_ACTION,
+        accountId: ACCOUNT_ID,
+        via: 'web',
+      }).success,
+    ).toBe(true);
+  });
+
+  it.each([PRICE_LIST_ACTION, 'operator.signed_in'])('rejects %s with a customer', (action) => {
+    expect(
+      OperatorAuditEntrySchema.safeParse({
+        action,
+        accountId: ACCOUNT_ID,
+        customerTenantId: CUSTOMER_ID,
+        via: 'web',
+      }).success,
+    ).toBe(false);
+  });
+
+  it('rejects an unknown login with a customer', () => {
+    expect(
+      OperatorAuditEntrySchema.safeParse({
+        action: 'operator.sign_in_unknown_login',
+        accountId: null,
+        customerTenantId: CUSTOMER_ID,
+        via: 'web',
+      }).success,
+    ).toBe(false);
   });
 });
