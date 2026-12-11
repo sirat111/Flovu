@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseCreateTenantArgs } from '../ops/create-tenant-args.js';
+import { CREATE_TENANT_USAGE, parseCreateTenantArgs } from '../ops/create-tenant-args.js';
 
 // Argumente von `pnpm tenant:create` (ADR 0026 Teilentscheidung 6-A). Rein, ohne Datenbank: erst wenn
 // diese Pruefung durch ist, verbindet sich das Skript. Erfundene Namen.
@@ -30,6 +30,52 @@ describe('parseCreateTenantArgs', () => {
   it('asks for the first owner invitation with --invite', () => {
     const parsed = parseCreateTenantArgs([...BASE, '--invite'], LOCAL);
     expect(parsed.ok && parsed.invite).toBe(true);
+  });
+
+  it('marks the tenant as a test tenant with --test', () => {
+    const parsed = parseCreateTenantArgs([...BASE, '--test'], LOCAL);
+    expect(parsed).toEqual({
+      ok: true,
+      input: {
+        name: 'Testlokal Beispiel (erfunden)',
+        timezone: 'Europe/Berlin',
+        business_day_cutoff: '04:00',
+        is_test: true,
+      },
+      invite: false,
+    });
+  });
+
+  it('leaves the test mark out without --test', () => {
+    const parsed = parseCreateTenantArgs(BASE, LOCAL);
+    expect(parsed.ok && parsed.input).not.toHaveProperty('is_test');
+  });
+
+  it('combines --test with --invite in either order', () => {
+    for (const argv of [
+      [...BASE, '--test', '--invite'],
+      ['--invite', ...BASE, '--test'],
+    ]) {
+      const parsed = parseCreateTenantArgs(argv, LOCAL);
+      expect(parsed).toMatchObject({ ok: true, input: { is_test: true }, invite: true });
+    }
+  });
+
+  it('names --test in the usage', () => {
+    expect(CREATE_TENANT_USAGE).toContain('[--test]');
+  });
+
+  it('rejects a value on --test and --test given twice', () => {
+    for (const argv of [
+      [...BASE, '--test=true'],
+      [...BASE, '--test=false'],
+      [...BASE, '--test', '--test'],
+    ]) {
+      expect(parseCreateTenantArgs(argv, LOCAL), argv.join(' ')).toEqual({
+        ok: false,
+        error: 'usage',
+      });
+    }
   });
 
   it('accepts the equals form and every local host name', () => {

@@ -273,6 +273,8 @@ export {
   setTenantContact,
   type SetTenantContactResult,
 } from './tenant-profile.js';
+// Testmarke des Restaurants der Sitzung
+export { tenantIsTest } from './tenant-test-mark.js';
 // Pflege der Oeffnungszeiten und der datierten Ausnahmen (FA-18, Q47)
 export {
   openingWindowIssues,

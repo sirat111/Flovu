@@ -4,6 +4,7 @@ import {
   handleFunctionCall,
   handOverAnswer,
   type OrderCheckPort,
+  type TenantCheckPortOptions,
 } from '@fluvo/module-voice';
 import type { OrderCheckAnswer, OrderCheckReport, VoiceFunctionCall } from '@fluvo/schemas';
 import type { FastifyReply, FastifyRequest } from 'fastify';
@@ -25,17 +26,24 @@ import {
 // 503 ohne Satz — die eigene, laengere Frist ist um, der Anruf gesperrt, das Anlegen scheiterte unerwartet, oder der
 // Aufruf kam gar nicht bis zum Anlegen (Agent unbekannt oder nicht nachschlagbar, Drossel). Eine Uebergabe hiesse
 // dort womoeglich „nicht angelegt“, obwohl die Bestellung gerade entsteht; Retell wiederholt, und die Wiederholung
-// findet sie oder legt sie an.
+// findet sie oder legt sie an. Eine Frist fuer Test-Restaurants (`FLOVU_VOICE_CREATE_ORDER_DEADLINE_MS`) gilt nur, wenn
+// das Anlegen das Restaurant des Anrufs als Test-Restaurant gelesen hat.
 
 // Ziel je Funktionsaufruf; was laenger dauert, bekommt eine Logzeile.
 export const VOICE_SLOW_CHECK_MS = 150;
 
+// Was die Route dem Port eines Aufrufs mitgibt: bei `create_order` den Empfaenger der Testmarke.
+export type CheckPortHooks = Pick<TenantCheckPortOptions, 'onTestMark'>;
+
 export interface FunctionWork {
-  readonly checkPortFor: (tenantId: string) => OrderCheckPort;
+  readonly checkPortFor: (tenantId: string, hooks: CheckPortHooks) => OrderCheckPort;
   readonly byCall: KeyedThrottle;
   readonly elapsedMs: () => number;
   readonly deadlineMs: number;
   readonly createOrderDeadlineMs: number;
+  // Frist von `create_order` nur fuer Test-Restaurants (`tenants.is_test`); ohne Angabe gilt fuer alle
+  // `createOrderDeadlineMs`.
+  readonly testCreateOrderDeadlineMs: number | undefined;
   // Antwort auf einen signierten, aber unlesbaren Funktionsaufruf: ohne Funktionsnamen, darum immer dieselbe.
   readonly unreadableHandOver: OrderCheckAnswer;
 }
@@ -136,6 +144,7 @@ async function answerFunctionCall(
   now: Date,
   progress: CallProgress,
   arrivedMs: number,
+  hooks: CheckPortHooks,
 ): Promise<OrderCheckAnswer | RetryLater> {
   const agent = await inputs.resolveAgent(inputs.provider.name, call.provider_agent_id);
   if (agent === null) {
@@ -160,7 +169,7 @@ async function answerFunctionCall(
     { name: call.name, args: call.args },
     { callId: call.provider_call_id, now, callerPhone: call.caller_phone },
     {
-      checks: work.checkPortFor(agent.tenant_id),
+      checks: work.checkPortFor(agent.tenant_id, hooks),
       report: (entry, error) => {
         reportCheck(inputs, request, agent.tenant_id, entry, error);
       },
@@ -184,7 +193,8 @@ type Settled =
 const UNASSIGNED_TENANT_KEY = 'unassigned';
 
 // `create_order` ohne rechtzeitige oder eindeutige Antwort: 503 ohne Satz, eine Warnzeile je Fall und an den Meldeweg
-// einmal je Fenster und Restaurant, nur mit Kennungen und festem Grund.
+// einmal je Fenster und Restaurant, nur mit Kennungen und festem Grund; die Warnzeile nach Fristablauf dazu mit der
+// Frist in Millisekunden.
 async function replyOrderUnavailable(
   inputs: VoiceInputs,
   request: FastifyRequest,
@@ -193,6 +203,8 @@ async function replyOrderUnavailable(
     readonly tenantId: string | undefined;
     readonly callId: string;
     readonly reason: UnavailableReason;
+    // Die Frist, die zuletzt galt; die Logzeile nennt sie nur beim Grund `deadline`.
+    readonly deadlineMs: number;
   },
 ): Promise<FastifyReply> {
   const suppressed = inputs.gates.orderUnavailable.pass(
@@ -205,6 +217,7 @@ async function replyOrderUnavailable(
       ...(fields.tenantId === undefined ? {} : { tenant_id: fields.tenantId }),
       call_id: fields.callId,
       reason: fields.reason,
+      ...(fields.reason === 'deadline' ? { deadline_ms: fields.deadlineMs } : {}),
       ...(suppressed === undefined ? {} : { suppressed }),
     },
     'voice: create_order answered 503 for a retry',
@@ -226,6 +239,54 @@ export interface FunctionDeadline {
   readonly deadline: Deadline;
   readonly arrivedMs: number;
   readonly restart: (ms: number) => Deadline;
+}
+
+// Die laufende Frist eines Aufrufs. `create_order` beginnt mit seiner eigenen; meldet das Anlegen ein Test-Restaurant
+// und ist dafuer eine Frist gesetzt, ersetzt `replace` sie, wie jede Frist ab Eingang. Die Gesamtzeit bleibt so unter
+// der eigenen Frist von `create_order`: Die Frist fuer Test-Restaurants ist nie laenger (`parseServerEnv`).
+// Nach Ablauf oder nach `close` (die Antwort steht fest) ersetzt nichts mehr eine Frist: Ein Zeitgeber nach der Antwort
+// wuerde nie gestoppt.
+interface RunningDeadline {
+  readonly expired: Promise<typeof DEADLINE>;
+  readonly hasPassed: () => boolean;
+  readonly ms: () => number;
+  readonly replace: (ms: number) => void;
+  readonly close: () => void;
+}
+
+function runningDeadline(
+  timing: FunctionDeadline,
+  first: Deadline,
+  firstMs: number,
+): RunningDeadline {
+  let current = first;
+  let currentMs = firstMs;
+  let closed = false;
+  let expire: (value: typeof DEADLINE) => void = () => undefined;
+  const expired = new Promise<typeof DEADLINE>((resolve) => {
+    expire = resolve;
+  });
+  // Nur die geltende Frist beendet den Aufruf; eine ersetzte, die trotzdem ablaeuft, zaehlt nicht mehr.
+  const follow = (deadline: Deadline): void => {
+    void deadline.expired.then(() => {
+      if (current === deadline) expire(DEADLINE);
+    });
+  };
+  follow(first);
+  return {
+    expired,
+    hasPassed: () => current.hasPassed(),
+    ms: () => currentMs,
+    replace: (ms) => {
+      if (closed || current.hasPassed()) return;
+      current = timing.restart(ms);
+      currentMs = ms;
+      follow(current);
+    },
+    close: () => {
+      closed = true;
+    },
+  };
 }
 
 // Fristablauf: eine Warnzeile je Anruf, an den Meldeweg einmal je Fenster.
@@ -290,12 +351,34 @@ export async function receiveFunctionCall(
   const handOver = handOverAnswer({ name: call.name, args: call.args });
   const callId = call.provider_call_id;
   const ordering = handOver.tool === 'create_order';
-  const deadline = ordering ? timing.restart(work.createOrderDeadlineMs) : timing.deadline;
+  const deadline = ordering
+    ? runningDeadline(
+        timing,
+        timing.restart(work.createOrderDeadlineMs),
+        work.createOrderDeadlineMs,
+      )
+    : runningDeadline(timing, timing.deadline, work.deadlineMs);
+  const testMs = work.testCreateOrderDeadlineMs;
+  // Die Marke liest das Anlegen in seiner eigenen Transaktion unter dem Tenant des Agenten, nie aus dem Anruf.
+  const hooks: CheckPortHooks =
+    ordering && testMs !== undefined
+      ? {
+          onTestMark: (isTest) => {
+            if (isTest) deadline.replace(testMs);
+          },
+        }
+      : {};
   const progress: CallProgress = { tenantId: undefined, expired: () => deadline.hasPassed() };
   const unavailable = (reason: UnavailableReason) =>
-    replyOrderUnavailable(inputs, request, reply, { tenantId: progress.tenantId, callId, reason });
+    replyOrderUnavailable(inputs, request, reply, {
+      tenantId: progress.tenantId,
+      callId,
+      reason,
+      deadlineMs: deadline.ms(),
+    });
   // Nach einem langsamen Upload ist die Frist womoeglich schon vorbei: Dann beginnt keine Arbeit mehr.
   if (deadline.hasPassed()) {
+    deadline.close();
     if (ordering) return unavailable('deadline');
     noteDeadline(inputs, work, request, callId, handOver.tool);
     await reply.code(200).send(handOver.answer);
@@ -312,11 +395,13 @@ export async function receiveFunctionCall(
     now,
     progress,
     timing.arrivedMs,
+    hooks,
   ).then(
     (answer): Settled => ({ kind: 'answer', answer }),
     (error: unknown): Settled => ({ kind: 'failed', error }),
   );
   const first = await Promise.race([settled, deadline.expired]);
+  deadline.close();
   if (first === DEADLINE) {
     // `settled` weist nie ab; ein spaeter Fehler bleibt so nicht stumm. Scheitert selbst das Melden, bleibt eine
     // Zeile ohne Personendaten, statt einer unbehandelten Abweisung.

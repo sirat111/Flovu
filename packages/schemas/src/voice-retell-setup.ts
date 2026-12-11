@@ -27,6 +27,105 @@ export const RETELL_AGENT_NAME = 'fluvo Bestellung';
 export const RETELL_FUNCTIONS_PATH = '/api/voice/retell/functions';
 export const RETELL_EVENTS_PATH = '/api/voice/retell/events';
 
+// Harte Fristen des Servers ab Eingang eines Funktionsaufrufs, Lesen des Bodys und Nachschlagen des Agenten
+// eingeschlossen. Sie stehen hier, weil die Prüfliste sie mit der Wartezeit bei Retell vergleicht: Retell wartet je
+// Versuch mindestens 1 s länger, damit die Antwort des Servers (Übergabe bzw. 503) Retell noch erreicht.
+// Eine Prüfung antwortet nach der Frist „an einen Menschen übergeben“.
+export const VOICE_FUNCTION_DEADLINE_MS = 2_000;
+// `create_order` wartet an mehr Stellen als eine Prüfung (ADR 0070 Punkt 4). Nach der Frist antwortet der Server 503,
+// Retell wiederholt, und die Wiederholung findet eine inzwischen angelegte Bestellung über die Nummer des Angebots.
+export const VOICE_CREATE_ORDER_DEADLINE_MS = 6_000;
+// Abstand zwischen der Frist des Servers und der Wartezeit bei Retell.
+export const RETELL_FUNCTION_TIMEOUT_MARGIN_MS = 1_000;
+
+// `create_order` in der Vorlage (ADR 0070): Die Vorlage kommt vom Server, deshalb schreibt die Prüfliste ihre Form fest,
+// statt Sätze nach Wörtern zu beurteilen. Nach dem Ja auf einen der beiden Zusammenfassungs-Sätze ruft genau ein
+// Funktionsknoten `create_order`; danach spricht nur noch einer der freigegebenen Sätze unten.
+
+// Die Variablen, in die Retell die Antwort von `create_order` ablegt, und die des Ausführungsstatus. Feste Namen, damit
+// die Kanten des Funktionsknotens und die Sätze genau diese Werte lesen.
+export const RETELL_ORDER_VARIABLES = {
+  ok: 'create_ok',
+  next: 'create_next',
+  outcome: 'create_outcome',
+  say: 'create_say',
+  status: 'create_status',
+} as const;
+
+// Die Variablen, in die Retell die Antwort von `quote_order` und dessen Ausführungsstatus ablegt. Die Vorlage verzweigt
+// danach; die Prüfliste verlangt, dass die Zusammenfassung nur auf `ok == true` und `next == proceed` folgt und ein
+// `status == failure` vorher abgefangen ist.
+export const RETELL_QUOTE_VARIABLES = {
+  ok: 'quote_ok',
+  next: 'quote_next',
+  error: 'quote_error',
+  say: 'quote_say',
+  status: 'quote_status',
+} as const;
+
+// Woher Nummer und Zusammenfassung des Angebots kommen: genau aus diesen Feldern der Antwort des Servers, bei
+// `quote_order` wie bei `create_order` (ADR 0070). Ein Werkzeug setzt beide oder keine.
+export const RETELL_QUOTE_VARIABLE_FIELDS = {
+  quote_id: 'result.quote_id',
+  quote_summary: 'summary',
+} as const;
+
+// Woher Erfolg und nächster Schritt des Angebots kommen: genau aus diesen Feldern der Antwort von `quote_order`. Die
+// Kanten nach dem Angebot verzweigen danach; kein anderes Werkzeug, kein Sprachmodell und kein Standardwert setzt sie.
+export const RETELL_QUOTE_OUTCOME_FIELDS = {
+  [RETELL_QUOTE_VARIABLES.ok]: 'ok',
+  [RETELL_QUOTE_VARIABLES.next]: 'result.next_step',
+} as const;
+
+// Was `create_order` aus seiner Antwort ablegt, vollständig: Variable und Feld der Antwort. Die festen Variablen lesen
+// die Kanten und Sätze nach dem Anlegen; dazu das neue Angebot für `requote`.
+export const RETELL_ORDER_RESPONSE_VARIABLES = {
+  [RETELL_ORDER_VARIABLES.ok]: 'ok',
+  [RETELL_ORDER_VARIABLES.next]: 'result.next_step',
+  [RETELL_ORDER_VARIABLES.outcome]: 'result.outcome',
+  [RETELL_ORDER_VARIABLES.say]: 'say',
+  ...RETELL_QUOTE_VARIABLE_FIELDS,
+} as const;
+
+const ORDER_SAY = `{{${RETELL_ORDER_VARIABLES.say}}}`;
+
+// Bedingung der Ja-Kante nach der Zusammenfassung, wörtlich dieselbe wie in Vorlage v1: Nur dieses Ja legt an.
+export const RETELL_ORDER_YES_CONDITION =
+  'Der Gast stimmt der Zusammenfassung ausdrücklich zu und will nichts ändern, zum Beispiel „ja", „passt", „genau so", „bitte bestellen".';
+
+// S2, die Zusammenfassung des Servers mit der Bestätigungsfrage. Der Satz des Servers beginnt selbst mit „Ich fasse
+// zusammen:“ und nennt die Summe.
+export const RETELL_ORDER_SUMMARY_TEXT = '{{quote_summary}} Soll ich das so bestellen?';
+
+// S3, die neue Zusammenfassung nach einer Preisänderung (`requote`): erst der Satz des Servers, dass sich etwas geändert
+// hat, dann wie S2. Der Gast muss noch einmal ausdrücklich Ja sagen.
+export const RETELL_ORDER_REQUOTE_TEXT = `${ORDER_SAY} {{quote_summary}} Soll ich das so bestellen?`;
+
+// S8, Warten beim Anlegen. Er sagt nichts über den Ausgang, denn der steht beim Sprechen noch nicht fest.
+export const RETELL_ORDER_WAIT_TEXT = 'Einen Moment, ich gebe die Bestellung durch.';
+
+// S9, Abschluss: Der Satz des Servers sagt, dass die Bestellung aufgenommen ist, und nennt die vorgelesene Zeit.
+export const RETELL_END_ORDERED = `${ORDER_SAY} Auf Wiederhören!`;
+
+// Ende ohne Bestellung, wenn der Server übergeben will, und Ende auf jedem Weg zum Menschen (globaler Knoten). Es gibt
+// noch keine Übergabe; der Satz behauptet weder, dass eine Bestellung aufgenommen ist, noch, dass jemand verbindet oder
+// zurückruft. Wörtlich derselbe wie in Vorlage v1.
+export const RETELL_END_NOT_COMPLETED =
+  'Ihre Bestellung kann ich am Telefon leider nicht abschließen. Bitte rufen Sie später noch einmal an. Auf Wiederhören!';
+
+// Die beiden folgenden Endsätze sind fachlich freigegeben; sie gelten, bis eine Weiterleitung an einen Menschen den
+// Anruf übernimmt. Erst dann darf ein Satz an dieser Stelle verbinden.
+//
+// Ausgang unklar (Ausführungsstatus `failure`, `ok == false`, jede unerwartete Antwort): Die Bestellung kann angelegt
+// sein oder nicht. Der Satz sagt keins von beiden; ein Gast, dem „nicht angelegt“ gesagt wird, bestellt sonst ein
+// zweites Mal.
+export const RETELL_END_ORDER_UNCLEAR =
+  'Die Bestätigung kommt gerade nicht durch. Ob Ihre Bestellung angekommen ist, kann ich Ihnen leider nicht sagen. Auf Wiederhören!';
+
+// Der Anruf hat schon eine Bestellung (`already_ordered`); ändern darf nur ein Mensch.
+export const RETELL_END_ALREADY_ORDERED =
+  'Ihre Bestellung ist bereits aufgenommen. Änderungen kann ich am Telefon leider nicht annehmen. Auf Wiederhören!';
+
 // Leitplanken R4–R8, R11, R12 (`leitplanken.md`, `funktionen.md` §1) und das Sprachmodell (E9 offen; bis dahin das
 // Modell des Prüfstands).
 export const RETELL_SETUP_LIMITS = {
@@ -41,6 +140,10 @@ export const RETELL_SETUP_LIMITS = {
   // Prüf-Funktionen lesen nur: 4 s je Versuch, ohne Wiederholung.
   functionTimeoutMs: 4_000,
   functionMaxRetry: 0,
+  // `create_order` legt an: höchstens 8 s je Versuch und genau eine Wiederholung. Retell wiederholt bei jedem Fehler,
+  // auch bei 503 (Doku-Spiegel `custom-function.md` §Retries); die Wiederholung entdoppelt der Server über das Angebot.
+  createOrderTimeoutMs: 8_000,
+  createOrderMaxRetry: 1,
   webhookEvents: ['call_ended'],
   guardrailInputTopics: ['platform_integrity_jailbreaking'],
   guardrailOutputTopics: [
@@ -78,8 +181,15 @@ export const RETELL_SETUP_RULES = [
   'test_value', // kein Testwert des Studios
   'phone_number', // Regel 8: keine Rufnummer in der Einrichtung
   'code_node', // Regel 9: keine Code-Knoten (keine zweite Karte, kein Stellvertreter)
-  'dangling_reference', // Startknoten, Kanten und Werkzeuge zeigen auf Vorhandenes
+  'dangling_reference', // Startknoten, Kanten und Werkzeuge zeigen eindeutig auf Vorhandenes
   'agent_name', // Agent-Name ohne Restaurantnamen (Warnmails von Retell ohne Bezug zum Restaurant)
+  'order_after_yes', // ADR 0070, `funktionen.md` §`create_order`: `create_order` nur im Funktionsknoten nach dem Ja auf die Zusammenfassung; beide Zusammenfassungen antworten gleich
+  'order_summary_after_quote', // ADR 0070: die Zusammenfassung nur direkt nach einem gelungenen Angebot; nach dem Angebot spricht das Modell nicht selbst
+  'order_args_fixed', // ADR 0070, `funktionen.md` §`create_order`: einziges Argument die Nummer des Angebots, von Retell eingesetzt
+  'order_outcome_honest', // ADR 0070, `funktionen.md` §`create_order`: feste Form des Funktionsknotens, danach nur freigegebene Endsätze
+  'order_sentences_after_order', // ADR 0070: die Sätze nach dem Anlegen nur hinter dem Funktionsknoten mit `create_order`
+  'quote_variables_from_server', // ADR 0070: Nummer und Zusammenfassung des Angebots setzt nur die Antwort des Servers, beide zusammen, abgewartet; Erfolg, nächsten Schritt und Status nur `quote_order`
+  'order_variables_from_server', // ADR 0070: das Ergebnis von `create_order` setzt nur dessen Antwort
 ] as const;
 export const RetellSetupRuleSchema = z.enum(RETELL_SETUP_RULES);
 export type RetellSetupRule = z.infer<typeof RetellSetupRuleSchema>;
@@ -169,6 +279,24 @@ export const RetellCustomToolSchema = z.looseObject({
   args_at_root: z.boolean().optional(),
 });
 export type RetellCustomTool = z.infer<typeof RetellCustomToolSchema>;
+
+// Die einzig zulässigen Parameter von `create_order` (ADR 0070; `retell-ai/flow/bestellung/funktionen.md`
+// §`create_order`): nur die Nummer des vorgelesenen Angebots, und die setzt Retell aus der Variable ein (`const`). So
+// wählt das Sprachmodell weder ein anderes Angebot noch gibt es etwas dazu; eine Beschreibung würde es zum Ausfüllen
+// einladen.
+export const RetellCreateOrderParametersSchema = z
+  .object({
+    type: z.literal('object'),
+    properties: z
+      .object({
+        quote_id: z
+          .object({ type: z.literal('string'), const: z.literal('{{quote_id}}') })
+          .strict(),
+      })
+      .strict(),
+    required: z.tuple([z.literal('quote_id')]),
+  })
+  .strict();
 
 export const RetellFlowSchema = z.looseObject({
   start_speaker: z.enum(['agent', 'user']),

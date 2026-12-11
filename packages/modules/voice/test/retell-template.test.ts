@@ -1,12 +1,20 @@
 import {
   buildRetellSetup,
-  RETELL_FUNCTION_TIMEOUT_MS,
+  checkRetellSetup,
   RETELL_MODEL,
   RETELL_TEMPLATE_VERSION,
 } from '@fluvo/module-voice';
 import {
   OrderCheckAnswerSchema,
+  QuoteOrderArgsSchema,
   RETELL_MAX_BOOSTED_KEYWORDS,
+  RETELL_ORDER_RESPONSE_VARIABLES,
+  RETELL_ORDER_VARIABLES,
+  RETELL_QUOTE_OUTCOME_FIELDS,
+  RETELL_QUOTE_VARIABLE_FIELDS,
+  RETELL_QUOTE_VARIABLES,
+  RETELL_SETUP_LIMITS,
+  RetellCreateOrderParametersSchema,
   RetellSetupSchema,
   type RetellFlow,
   type RetellNode,
@@ -30,13 +38,14 @@ import {
 // Satz kommt ([FEST 14]). Herkunft der Werte: Leitplanken R1–R14 (`retell-ai/flow/bestellung/leitplanken.md`),
 // Fristen aus `funktionen.md` §1, Modell nach E27. Erfundene Namen, Server unter `.invalid`.
 
-// R8 und `funktionen.md` §1: die drei Prüf-Funktionen mit 4 s und ohne Wiederholung. Weitere Funktionen (Anlegen,
-// Übergabe) beantwortet der Server heute nicht. Die gemerkte Adresse (`get_customer_by_phone`) fehlt, solange die
-// Vorlage keine Bestellung anlegt: Ohne Anlegen soll keine gemerkte Adresse vorgelesen werden (Datensparsamkeit).
+// R8 und `funktionen.md` §1: die drei Prüf-Funktionen mit 4 s und ohne Wiederholung, `create_order` mit 8 s und genau
+// einer Wiederholung (ADR 0070 Punkt 4). Die Übergabe an einen Menschen beantwortet der Server heute nicht. Die gemerkte
+// Adresse (`get_customer_by_phone`) bietet die Vorlage nicht an.
 const FUNCTION_LIMITS: Readonly<Record<string, { timeout_ms: number; max_retry: number }>> = {
   check_menu_item: { timeout_ms: 4000, max_retry: 0 },
   validate_address: { timeout_ms: 4000, max_retry: 0 },
   quote_order: { timeout_ms: 4000, max_retry: 0 },
+  create_order: { timeout_ms: 8000, max_retry: 1 },
 };
 
 const VARIABLE = /\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g;
@@ -146,7 +155,7 @@ describe('buildRetellSetup', () => {
   });
 
   describe('functions', () => {
-    it('offers the three checks of the server, each at the one functions address', () => {
+    it('offers the three checks of the server and create_order, each at the one functions address', () => {
       const { tools } = generated().flow;
       expect(tools.map((tool) => tool.name).sort()).toEqual(Object.keys(FUNCTION_LIMITS).sort());
       for (const tool of tools) {
@@ -158,12 +167,11 @@ describe('buildRetellSetup', () => {
       }
     });
 
-    it('waits as long as R8 says and never longer than the adapter tells Retell', () => {
+    it('waits as long as R8 says', () => {
       for (const tool of generated().flow.tools) {
         const limits = FUNCTION_LIMITS[tool.name];
         expect(limits).toBeDefined();
         expect({ timeout_ms: tool.timeout_ms, max_retry: tool.max_retry }).toEqual(limits);
-        expect(tool.timeout_ms).toBeLessThanOrEqual(RETELL_FUNCTION_TIMEOUT_MS);
       }
     });
 
@@ -251,8 +259,8 @@ describe('buildRetellSetup', () => {
   });
 });
 
-// Diese Vorlage legt keine Bestellung an, legt keinen Rückruf-Zettel an und stellt nicht durch. Jeder Weg zum Menschen
-// endet deshalb im ehrlichen Endsatz, ohne vorher einen Satz des Servers zu sprechen, der ein Verbinden verspricht.
+// Die Vorlage legt keinen Rückruf-Zettel an und stellt nicht durch. Jeder Weg zum Menschen endet deshalb im ehrlichen
+// Endsatz, ohne vorher einen Satz des Servers zu sprechen, der ein Verbinden verspricht.
 describe('handing over without a broken promise', () => {
   const PROMISE = /verbinde|verbunden|zurückruf|ruft sie[^.]*zurück/i;
   const HANDOVER = new Set(['hand_to_human', 'check_failed', 'unknown_tool']);
@@ -306,7 +314,9 @@ describe('handing over without a broken promise', () => {
 // Retell legt Felder einer Antwort in Variablen ab. Fehlt ein Feld in einer Antwort, bleibt vermutlich der alte Wert
 // stehen. Darum liest der Ablauf ein Feld nur, wenn es in jeder Antwortform des Servers steht, die an dieser Stelle
 // möglich ist: entweder in jeder Form überhaupt (`ok`, `say`), oder in jeder Form mit demselben `ok`, und dann nur mit
-// einer Bedingung auf dieses `ok` in derselben Kante.
+// einer Bedingung auf dieses `ok` in derselben Kante. Nummer und Zusammenfassung des Angebots stehen nur in den
+// Antworten mit einem neuen Angebot; der Ablauf liest sie nur hinter einer Kante, die genau diesen nächsten Schritt
+// ihrer Funktion verlangt.
 describe('response variables never carry a stale value', () => {
   // Zod-Schemas, nur so weit gelesen, wie der Test sie braucht: Objekt (`shape`), Vereinigung (`options`), Art
   // (`def.type`) und Wert eines Literals (`def.values`).
@@ -317,6 +327,26 @@ describe('response variables never carry a stale value', () => {
   };
   const asSchema = (value: unknown): Schema =>
     typeof value === 'object' && value !== null ? value : {};
+
+  // Der Wert eines Literals, sonst `undefined`.
+  const literalOf = (schema: unknown): string | undefined => {
+    const def = asSchema(schema).def;
+    return def?.type === 'literal' && def.values?.length === 1 ? String(def.values[0]) : undefined;
+  };
+
+  // Eine Vereinigung in ihre Formen zerlegt, verschachtelte eingeschlossen.
+  const formsOf = (schema: unknown): unknown[] => {
+    const options = asSchema(schema).options;
+    return Array.isArray(options) ? options.flatMap(formsOf) : [schema];
+  };
+
+  // Gilt die Antwortform für diese Funktion? Eine Form ohne festen Namen (`unknown_tool`) gilt für keine.
+  const answersFor = (variant: unknown, tool: string): boolean => {
+    const name = asSchema(variant).shape?.['tool'];
+    const options = asSchema(name).options;
+    if (Array.isArray(options)) return options.includes(tool);
+    return literalOf(name) === tool;
+  };
 
   // Steht der Pfad in jeder Variante dieses Schemas, und nicht nur wahlweise?
   function alwaysHas(schema: unknown, path: readonly string[]): boolean {
@@ -348,11 +378,94 @@ describe('response variables never carry a stale value', () => {
     return undefined;
   }
 
-  it('maps only paths that every answer of the server carries, or every answer with the same ok', () => {
+  // Die nächsten Schritte dieser Funktion, bei denen jede Antwort mit `ok` true den Pfad trägt.
+  function stepsOf(tool: string, path: string): string[] {
+    const [head, ...rest] = path.split('.');
+    const steps = new Map<string, boolean>();
+    for (const variant of variants.filter((v) => okOf(v) === 'true' && answersFor(v, tool))) {
+      for (const result of formsOf(asSchema(variant).shape?.['result'])) {
+        const step = literalOf(asSchema(result).shape?.['next_step']);
+        if (step === undefined)
+          throw new Error('Testaufbau: Ergebnis ohne festen nächsten Schritt');
+        const carried =
+          head === 'result' ? alwaysHas(result, rest) : alwaysHas(variant, path.split('.'));
+        steps.set(step, (steps.get(step) ?? true) && carried);
+      }
+    }
+    return [...steps].filter(([, carried]) => carried).map(([step]) => step);
+  }
+
+  it('maps only paths that every answer of the server carries, or every answer with the same ok and next step', () => {
     for (const tool of generated().flow.tools) {
       const paths = Object.values(tool.response_variables ?? {});
       expect(paths).toContain('ok');
-      for (const path of paths) expect(gateOf(path)).toBeDefined();
+      for (const path of paths) {
+        if (gateOf(path) !== undefined) continue;
+        expect(stepsOf(tool.name, path), `${tool.name} ${path}`).not.toEqual([]);
+      }
+    }
+  });
+
+  // Nur die Nummer und die Zusammenfassung des Angebots hängen am nächsten Schritt: bei `quote_order` am neuen Angebot
+  // (`proceed`), bei `create_order` am neuen Angebot nach einer Preisänderung (`requote`). Ein Knoten, der eine davon
+  // spricht, wird nur über eine Kante erreicht, die `ok == true` und genau diesen Schritt der setzenden Funktion
+  // verlangt.
+  it('reads the quote only behind the next step on which every answer carries it', () => {
+    const { flow } = generated();
+    const gates = new Map<string, { ok: string; next: string; steps: string[] }[]>();
+    for (const tool of flow.tools) {
+      const entries = Object.entries(tool.response_variables ?? {});
+      const ok = entries.find(([, path]) => path === 'ok')?.[0];
+      const next = entries.find(([, path]) => path === 'result.next_step')?.[0];
+      for (const [variable, path] of entries) {
+        if (gateOf(path) !== undefined) continue;
+        if (ok === undefined || next === undefined)
+          throw new Error('Testaufbau: ok oder next fehlt');
+        gates.set(variable, [
+          ...(gates.get(variable) ?? []),
+          { ok, next, steps: stepsOf(tool.name, path) },
+        ]);
+      }
+    }
+    expect([...gates.keys()].sort()).toEqual(Object.keys(RETELL_QUOTE_VARIABLE_FIELDS).sort());
+    expect(
+      Object.fromEntries(
+        [...gates].map(([variable, list]) => [variable, list.map((gate) => gate.steps)]),
+      ),
+    ).toEqual({ quote_id: [['proceed'], ['requote']], quote_summary: [['proceed'], ['requote']] });
+
+    const readers = flow.nodes.filter((node) =>
+      [...gates.keys()].some((variable) =>
+        (node.instruction?.text ?? '').includes(`{{${variable}}}`),
+      ),
+    );
+    expect(readers.length).toBeGreaterThanOrEqual(2);
+    for (const reader of readers) {
+      const variables = [...gates.keys()].filter((variable) =>
+        (reader.instruction?.text ?? '').includes(`{{${variable}}}`),
+      );
+      const incoming = flow.nodes
+        .flatMap(edgesOf)
+        .filter((edge) => edge.destination_node_id === reader.id);
+      expect(incoming.length).toBeGreaterThan(0);
+      for (const edge of incoming) {
+        const condition = edge.transition_condition;
+        expect(condition.type).toBe('equation');
+        if (condition.type !== 'equation') continue;
+        expect(condition.operator).toBe('&&');
+        const asks = (left: string, right: string) =>
+          condition.equations.some(
+            (eq) => eq.left === `{{${left}}}` && eq.operator === '==' && eq.right === right,
+          );
+        for (const variable of variables) {
+          expect(
+            (gates.get(variable) ?? []).some(
+              (gate) => asks(gate.ok, 'true') && gate.steps.some((step) => asks(gate.next, step)),
+            ),
+            `${reader.id} ${variable} ${edge.id}`,
+          ).toBe(true);
+        }
+      }
     }
   });
 
@@ -454,7 +567,213 @@ describe('the quote and its arguments', () => {
     }
   });
 
-  it('does not offer the remembered address while nothing is ordered', () => {
+  // Die Kennungen kommen bei `quote_order` aus dem Ergebnis von `check_menu_item`, auch aus einem direkten Treffer.
+  // `quote_order` kennt weder `query` noch `size`; ein Verweis darauf führte das Modell in die Irre.
+  it('describes the identifiers of quote_order without pointing to arguments it does not have', () => {
+    const texts = stringsOf(toolNamed('quote_order').parameters);
+    for (const text of texts) expect(text).not.toMatch(/\b(query|size)\b/);
+    const position = JSON.stringify(toolNamed('quote_order').parameters['properties']);
+    expect(position).toMatch(/"item_id":\{[^}]*check_menu_item/);
+    expect(position).toMatch(/"variant_id":\{[^}]*check_menu_item/);
+  });
+
+  // Optionale Felder der Adresse lässt das Modell weg, wenn der Gast sie nicht genannt hat, und die Adresse schickt es
+  // nur bei Lieferung.
+  it('tells the model to leave out unspoken address fields and to send the address only for a delivery', () => {
+    // Ein Wert im JSON-Schema der Parameter, `undefined`, wenn der Pfad fehlt.
+    const at = (value: unknown, ...path: string[]): unknown =>
+      path.reduce<unknown>(
+        (current, key) =>
+          typeof current === 'object' && current !== null ? Reflect.get(current, key) : undefined,
+        value,
+      );
+    const address = at(toolNamed('quote_order').parameters, 'properties', 'delivery_address');
+    expect(String(at(address, 'description'))).toMatch(/nur bei Lieferung/i);
+    for (const field of ['street', 'house_number', 'city_district', 'floor']) {
+      const text = String(at(address, 'properties', field, 'description'));
+      expect(text, field).toMatch(/weglassen|lässt du weg/i);
+    }
+  });
+
+  it('tells the model never to speak an identifier', () => {
+    const { flow } = generated();
+    const prompts = [
+      flow.global_prompt,
+      ...flow.nodes.map((node) =>
+        node.instruction?.type === 'prompt' ? node.instruction.text : '',
+      ),
+    ];
+    expect(prompts.some((text) => /Kennungen[^.]*nie aus/.test(text))).toBe(true);
+  });
+
+  it('does not offer the remembered address', () => {
     expect(generated().flow.tools.map((tool) => tool.name)).not.toContain('get_customer_by_phone');
   });
+
+  // Die Argumente als Baum ihrer Namen: ein Name mit seinen Unterargumenten (Objekt, Liste von Objekten) oder `true`.
+  type Tree = { readonly [name: string]: Tree | true };
+
+  // Aus den Parametern des Werkzeugs (JSON-Schema, wie Retell es dem Sprachmodell gibt).
+  function parameterTree(schema: unknown): Tree | true {
+    if (typeof schema !== 'object' || schema === null) return true;
+    const properties: unknown = Reflect.get(schema, 'properties');
+    const items: unknown = Reflect.get(schema, 'items');
+    if (typeof properties === 'object' && properties !== null) {
+      return Object.fromEntries(
+        Object.entries(properties).map(([name, value]) => [name, parameterTree(value)]),
+      );
+    }
+    return Reflect.get(schema, 'type') === 'array' ? parameterTree(items) : true;
+  }
+
+  // Aus dem Zod-Schema der Argumente, wie der Server sie prüft: alle Formen einer Vereinigung zusammen, Hüllen
+  // (optional, nur lesbar) ausgepackt, bei Listen die Einträge.
+  function argumentTree(schema: unknown): Tree | true {
+    if (typeof schema !== 'object' || schema === null) return true;
+    // Auch eine Aufzählung hat `options`, aber aus Werten statt Formen; sie ist ein einzelnes Argument.
+    const options: unknown = Reflect.get(schema, 'options');
+    if (Array.isArray(options) && options.every((o) => typeof o === 'object' && o !== null)) {
+      const merged: Record<string, Tree | true> = {};
+      for (const option of options) {
+        const tree = argumentTree(option);
+        if (tree !== true) Object.assign(merged, tree);
+      }
+      return merged;
+    }
+    const shape: unknown = Reflect.get(schema, 'shape');
+    if (typeof shape === 'object' && shape !== null) {
+      return Object.fromEntries(
+        Object.entries(shape).map(([name, value]) => [name, argumentTree(value)]),
+      );
+    }
+    const def: unknown = Reflect.get(schema, 'def');
+    if (typeof def !== 'object' || def === null) return true;
+    const type: unknown = Reflect.get(def, 'type');
+    if (type === 'optional' || type === 'readonly' || type === 'nullable') {
+      return argumentTree(Reflect.get(def, 'innerType'));
+    }
+    if (type === 'array') return argumentTree(Reflect.get(def, 'element'));
+    return true;
+  }
+
+  // Name und Lieferadresse kommen mit dem Angebot (ADR 0070); was der Server setzt, nie.
+  it('lets quote_order send every argument its schema allows, and nothing else', () => {
+    const tree = parameterTree(toolNamed('quote_order').parameters);
+    expect(tree).toEqual(argumentTree(QuoteOrderArgsSchema));
+    expect(tree).toMatchObject({
+      contact_name: true,
+      delivery_address: { street: true, house_number: true, postal_code: true },
+    });
+  });
+
+  it('never asks the model for a phone number, an amount or an identifier of the server', () => {
+    const names = (tree: Tree | true): string[] =>
+      tree === true ? [] : Object.entries(tree).flatMap(([name, sub]) => [name, ...names(sub)]);
+    for (const tool of generated().flow.tools) {
+      for (const name of names(parameterTree(tool.parameters))) {
+        expect(name, `${tool.name}.${name}`).not.toMatch(
+          /phone|cents|total|price|amount|tenant|call_id|conversation|idempotency|actor|channel/i,
+        );
+        if (tool.name !== 'create_order') expect(name).not.toBe('quote_id');
+      }
+    }
+  });
+});
+
+// Die Vorlage nimmt die Bestellung vollständig auf (ADR 0070): Angebot mit Name und Adresse, die Zusammenfassung des
+// Servers, auf das ausdrückliche Ja `create_order` mit der Nummer des Angebots, danach genau ein freigegebener Endsatz.
+describe('the order from the quote to create_order', () => {
+  const toolNamed = (name: string) => {
+    const tool = generated().flow.tools.find((t) => t.name === name);
+    if (tool === undefined) throw new Error(`Testaufbau: Werkzeug ${name} fehlt`);
+    return tool;
+  };
+  const nodeById = (flow: RetellFlow, id: string): RetellNode => {
+    const node = flow.nodes.find((n) => n.id === id);
+    if (node === undefined) throw new Error(`Testaufbau: Knoten ${id} fehlt`);
+    return node;
+  };
+
+  it('is a new version of the template', () => {
+    expect(RETELL_TEMPLATE_VERSION).toBe(2);
+  });
+
+  it('passes the setup check with a node that creates the order', () => {
+    const setup = generated();
+    expect(checkRetellSetup(setup)).toEqual([]);
+    const createOrder = toolNamed('create_order');
+    const callers = setup.flow.nodes.filter(
+      (node) =>
+        node.tool_id === createOrder.tool_id || node.tool_ids?.includes(createOrder.tool_id),
+    );
+    expect(callers.map((node) => node.type)).toEqual(['function']);
+  });
+
+  it('lets create_order send only the number of the quote, filled in by Retell', () => {
+    const tool = toolNamed('create_order');
+    expect(RetellCreateOrderParametersSchema.safeParse(tool.parameters).success).toBe(true);
+    expect({ timeout_ms: tool.timeout_ms, max_retry: tool.max_retry }).toEqual({
+      timeout_ms: RETELL_SETUP_LIMITS.createOrderTimeoutMs,
+      max_retry: RETELL_SETUP_LIMITS.createOrderMaxRetry,
+    });
+    expect(tool.speak_during_execution).toBe(false);
+    expect(tool.speak_after_execution).toBe(false);
+    expect(tool.response_variables).toEqual(RETELL_ORDER_RESPONSE_VARIABLES);
+    expect(tool.execution_status_variable).toBe(RETELL_ORDER_VARIABLES.status);
+  });
+
+  it('lets quote_order keep the number, the summary and the outcome of the quote from the answer', () => {
+    const tool = toolNamed('quote_order');
+    expect(tool.response_variables).toMatchObject({
+      ...RETELL_QUOTE_VARIABLE_FIELDS,
+      ...RETELL_QUOTE_OUTCOME_FIELDS,
+    });
+    expect(tool.execution_status_variable).toBe(RETELL_QUOTE_VARIABLES.status);
+    expect(tool.speak_during_execution).toBe(false);
+    expect(tool.speak_after_execution).toBe(false);
+  });
+
+  it('starts every variable of the quote and of create_order empty', () => {
+    const defaults = generated().flow.default_dynamic_variables;
+    for (const name of [
+      ...Object.keys(RETELL_QUOTE_VARIABLE_FIELDS),
+      ...Object.values(RETELL_QUOTE_VARIABLES),
+      ...Object.values(RETELL_ORDER_VARIABLES),
+    ]) {
+      expect(defaults[name], name).toBe('');
+    }
+  });
+
+  // Fehlt dem Angebot der Name oder die Straße, fragt die KI mit dem Satz des Servers danach und legt das Angebot
+  // nach der Antwort neu an. Will der Gast doch nichts bestellen, endet das Gespräch ohne Bestellung.
+  it.each(['ask_name', 'ask_street'])(
+    'asks with the sentence of the server on %s and quotes again',
+    (step) => {
+      const { flow } = generated();
+      const quote = flow.nodes.find(
+        (node) => node.type === 'function' && node.tool_id === toolNamed('quote_order').tool_id,
+      );
+      const edges = flow.nodes.flatMap(edgesOf).filter((edge) => {
+        const condition = edge.transition_condition;
+        return (
+          condition.type === 'equation' &&
+          condition.equations.some(
+            (eq) => eq.left === `{{${RETELL_QUOTE_VARIABLES.next}}}` && eq.right === step,
+          )
+        );
+      });
+      expect(edges).toHaveLength(1);
+      const ask = nodeById(flow, edges[0]?.destination_node_id ?? '');
+      expect(ask.type).toBe('conversation');
+      expect(ask.instruction).toEqual({
+        type: 'static_text',
+        text: `{{${RETELL_QUOTE_VARIABLES.say}}}`,
+      });
+      expect(ask.always_edge).toBeUndefined();
+      expect(ask.else_edge?.destination_node_id).toBe(quote?.id);
+      const cancel = (ask.edges ?? []).map((edge) => nodeById(flow, edge.destination_node_id));
+      expect(cancel.map((node) => node.type)).toEqual(['end']);
+      expect(cancel[0]?.instruction?.text ?? '').not.toMatch(/aufgenommen/);
+    },
+  );
 });

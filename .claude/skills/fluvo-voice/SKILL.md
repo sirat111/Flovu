@@ -23,14 +23,17 @@ Alles Retell-Spezifische liegt in `packages/modules/voice/src/providers/retell/`
 
 **Vorlage als versionierter Code** in `packages/modules/voice/src/providers/retell/template/`. Das Repo ist die einzige Quelle; jede Textänderung ist ein PR mit neuer `TEMPLATE_VERSION`.
 - `buildRetellSetup(spec)` ist eine reine Funktion: `AgentSpec` → Conversation Flow und Agent-Einstellungen.
-- `checkRetellSetup` prüft die Einrichtung gegen 27 Regeln (`RETELL_SETUP_RULES`); ein Verstoß bricht ab.
+- `checkRetellSetup` prüft die Einrichtung gegen 34 Regeln (`RETELL_SETUP_RULES`); ein Verstoß bricht ab.
 - Grenzwerte, KI-Ansage (`RETELL_GREETING`, wörtlich, nicht unterbrechbar) und Datenschutztexte stehen in `packages/schemas/src/voice-retell-setup.ts` (`RETELL_SETUP_LIMITS` u. a.). Bauer und Prüfliste lesen beide von dort, damit die Prüfliste nicht gegen den Bauer selbst prüft.
 
-**Vorlage v1:**
-- Aufnahme bis zur Summe; angelegt wird noch nichts (`create_order` kommt mit Vorlage v2, V4.5).
-- Bei `hand_to_human` spricht die KI den Server-Satz nicht, es folgt der ehrliche Endsatz. Kein Versprechen, zu verbinden oder zurückzurufen.
+**Vorlage v2** (`TEMPLATE_VERSION = 2`, ADR 0070):
+- Ablauf: KI-Ansage → Aufnahme (`check_menu_item`) → bei Lieferung Adresse (`validate_address`) → `quote_order` mit Name und voller Adresse → Zusammenfassung des Servers (fester Text, nicht unterbrechbar) → nur auf das ausdrückliche Ja `create_order` mit `quote_id` (über `const` aus der Variable, nie vom Modell) → genau ein fester Endsatz („aufgenommen“, „unklar“, „schon aufgenommen“). Ändern führt zurück in die Aufnahme, Nein ins Ende ohne Bestellung.
+- `quote_ask` spricht die Rückfrage des Servers (Name, Straße) und legt danach neu an; `requote` liest nach `total_changed` die neue Zusammenfassung und holt ein neues Ja.
+- Nach dem Anlegen erst Ausführungsstatus `failure`, dann `ok == false`, dann die Ergebnisse; jeder unklare Ausgang endet in „unklar“, nie in „nicht angelegt“.
+- Globaler Knoten „Mensch“ ist das Ende „nicht abgeschlossen“. Bei `hand_to_human` spricht die KI den Server-Satz nicht. Kein Versprechen, zu verbinden oder zurückzurufen.
 - Abgebildet werden nur Antwortfelder, die zusammen mit `ok` sicher vorhanden sind.
-- Kein `get_customer_by_phone` in v1.
+- Kein `get_customer_by_phone` in v2.
+- Ein Kanten-Prüfstand im Test fährt den Ablauf mit dem echten `handleFunctionCall`; er ersetzt den Web-Call bei Retell nicht.
 
 **Notfall-Agent** je Restaurant ist eine eigene Scheibe (V3c), mit dem Webhook vor dem Abheben.
 
@@ -68,7 +71,7 @@ Stand je Agent in `voice_agent_syncs`. Code: `sync-state.ts` (Sperre, Buchungen,
 | `quote_order` | `saveOrderQuote` | legt das Angebot ab (ADR 0070) und liefert Nummer, Summe und Zusammenfassung zum Vorlesen; das Gesprächsende verwirft die Angebote des Anrufs |
 | `validate_address` | `checkDeliveryAddress` | Straße/Ort auflösen, Liefergebiet mit Gebühr, Mindestbestellwert, Lieferzeit |
 | `get_opening_state` | `checkOpeningState` | offen bis wann, sonst nächste Öffnung |
-| `get_customer_by_phone` | `findKnownCustomer` | gemerkte Adresse zur Rufnummer des Anrufers; nicht in Vorlage v1 |
+| `get_customer_by_phone` | `findKnownCustomer` | gemerkte Adresse zur Rufnummer des Anrufers; nicht in Vorlage v2 |
 | `create_order` | `createOrderFromQuote` → Schreibweg von `createOrder` | nur nach dem Ja, Argument nur `quote_id` (ADR 0070): Schlüssel `quote:<id>`, erwartete Summe = Summe des Angebots; Ergebnisse unten |
 | `escalate_to_human` | — | erst V5; Ziel und Verhalten bei Nichtabnehmen: [OFFEN] |
 
@@ -77,9 +80,11 @@ Stand je Agent in `voice_agent_syncs`. Code: `sync-state.ts` (Sperre, Buchungen,
 **Antwortform:**
 - `say` ist immer ein Satz an den Anrufer und darf leer sein.
 - Anweisungen an die KI stehen nur im geschlossenen `next_step`: `proceed`, `ask_size`, `ask_choice`, `ask_which_item`, `ask_postal_code`, `ask_district`, `ask_name`, `ask_street`, `offer_alternative`, `inform_closed`, `hand_to_human`, `retry_call` (eigenen Aufruf berichtigen). Genau dann, wenn ein Ergebnis von `quote_order` an einen Menschen übergibt, steht `next_step` auch oben in der Antwort.
-- `quote_order` ohne neues Angebot: `name_missing` (`ask_name`), `street_missing` (`ask_street`), `quote_limit_reached` und `day_closed` (beide `hand_to_human`), sonst die Ablehnungen der Rechnung.
+- `quote_order` ohne neues Angebot: `name_missing` (`ask_name`), `street_missing` (`ask_street`), `address_missing` (`ask_postal_code`; auch bei fehlender, leerer oder `null`-Postleitzahl und bei Adresse `null`), `quote_limit_reached` und `day_closed` (beide `hand_to_human`), sonst die Ablehnungen der Rechnung.
 - Gleicher Sachverhalt ergibt in allen Funktionen denselben `next_step`.
 - Die Antwort wird vor der Rückgabe gegen das Schema geprüft.
+
+**Bereinigung an der Grenze** (`withSpokenGapsDropped` in `handle-check-call.ts`, nur `quote_order`, vor dem Schema): Was der Gast nicht gesagt hat, fehlt. Leere, nur aus Leerzeichen bestehende oder `null`-Felder (Name, optionale Adressfelder) gelten als nicht genannt. Eine Adresse bei Abholung fällt weg. Fehlt bei Lieferung die PLZ (leer, `null` oder ganz weg) oder ist die Adresse `null`, fällt die Adresse weg und der Server fragt nach der PLZ (`address_missing`). Gelesen werden nur eigene Felder. Alles andere entscheidet das strikte Schema: unsichtbare Zeichen, unbekannte Felder, falsche Typen bleiben `invalid_arguments`.
 
 **Rückfragen ohne Kreis:**
 - Eine Rückfrage nennt Kandidaten mit Kennung (`item_id`, `variant_id`, `group_id`/`choice_id`), beim Ort mit Namen.
@@ -121,9 +126,9 @@ Argumente sind LLM-Ausgabe, also Benutzereingabe: strikt mit Zod geprüft, ohne 
 
 **Funktionsaufrufe:** Frist 2 s ab Eingang. Nach gültiger Signatur 200, notfalls `hand_to_human` (unbekannter Agent, Drossel, Fehler, Fristablauf, unlesbarer oder zu großer Body). Diese Werkzeuge wiederholt Retell nicht (`max_retry` 0); ein belegtes Gespräch bei `quote_order` endet deshalb in der Übergabe, nicht in 503. Die Rufnummer kommt nur aus `callerPhoneOf`: erst `from_number`, dann `user_number` im signierten Body, sonst `null`.
 
-**Ausnahme `create_order`:** Frist 6 s ab Eingang. Ist der Ausgang unklar, antwortet der Server 503 ohne Satz, nie „nicht angelegt“. Unklar heißt: Frist um, Anruf gesperrt, unerwarteter Fehler, Agent unbekannt oder nicht nachschlagbar, Drossel. Retell wiederholt, und die Wiederholung findet die Bestellung über `quote:<id>` oder legt sie an. Das setzt Vorlage v2 voraus: `create_order` mit 8 s und einer Wiederholung (V4.5), sonst kann eine Bestellung doppelt entstehen. Vorlage v1 kennt `create_order` noch nicht und gibt allen Werkzeugen 4 s und 0 Wiederholungen. Dass Retell nach 503 wiederholt, ist vor dem Livegang zu belegen.
+**Ausnahme `create_order`:** Frist 6 s ab Eingang; nur für Test-Restaurants (`tenants.is_test`) und nur zur Probe per `FLOVU_VOICE_CREATE_ORDER_DEADLINE_MS` änderbar (1 bis 6000 ms, also nie länger als der Standard; Warnung beim Start nur mit eingeschalteter Telefon-KI). Die Marke liest das Anlegen in seiner Transaktion unter RLS über `tenantIsTest` des Kerns, als eigene Anweisung gleich nach dem Setzen der Sperrfrist (`onTestMark`); dann ersetzt die Route die Frist, wie jede ab Eingang. Ohne gelesene Marke gilt immer 6 s. Die Logzeile `voice.order_unavailable` nennt beim Grund `deadline` die Frist (`deadline_ms`). Ist der Ausgang unklar, antwortet der Server 503 ohne Satz, nie „nicht angelegt“. Unklar heißt: Frist um, Anruf gesperrt, unerwarteter Fehler, Agent unbekannt oder nicht nachschlagbar, Drossel. Retell wiederholt, und die Wiederholung findet die Bestellung über `quote:<id>` oder legt sie an. Deshalb gibt Vorlage v2 `create_order` 8 s und genau eine Wiederholung (Prüfliste: 7–8 s, die übrigen Werkzeuge 3–4 s ohne Wiederholung). Dass Retell nach 503 wiederholt, ist vor dem Livegang im Web-Call zu belegen, mit einem Test-Restaurant aus `pnpm tenant:create --test` und kurzer Frist.
 
-**Angebote (ADR 0070):** Gesprächskennung ist `voice_calls.id`, vom Server erzeugt, nie die Anruf-ID von Retell und nie ein Argument der KI. Höchstens 10 gespeicherte Angebote je Gespräch. Sperrfrist beim Ablegen 350 ms je Wartestelle (fünf Stellen, zusammen unter der Frist von 2 s), beim Anlegen 800 ms je Wartestelle (sechs Stellen, unter der Frist von 6 s), beim Gesprächsende 2 s. Eine aufgelöste Verklemmung (40P01) gilt wie die abgelaufene Sperrfrist (55P03) als belegt (`isLockConflict`).
+**Angebote (ADR 0070):** Gesprächskennung ist `voice_calls.id`, vom Server erzeugt, nie die Anruf-ID von Retell und nie ein Argument der KI. Höchstens 10 gespeicherte Angebote je Gespräch. Sperrfrist beim Ablegen 350 ms je Wartestelle (fünf Stellen, zusammen unter der Frist von 2 s), beim Anlegen 800 ms je Wartestelle (sieben Stellen, unter der Frist von 6 s), beim Gesprächsende 2 s. Eine aufgelöste Verklemmung (40P01) gilt wie die abgelaufene Sperrfrist (55P03) als belegt (`isLockConflict`).
 
 **Meldeweg:** Signatur abgelehnt, fremde Quelle, unbekannter Agent, unbrauchbares Ereignis, Fristablauf — jeweils einmal je Fenster. Belegtes Gesprächsende (`server.voice_call_busy`) und Prüfung gescheitert mit `call_ended` oder `foreign_call` (`server.voice_check_failed`) einmal je Fenster und Restaurant; die Logzeile zur Meldung nennt die Zahl der unterdrückten (`suppressed`). Jede andere gescheiterte Prüfung, auch `conversation_busy`, geht einzeln hinaus.
 - `create_order` mit 503: `server.voice_order_unavailable` (Grund `deadline`, `call_busy`, `failed`, `unknown_agent`, `throttled`), einmal je Fenster und Restaurant. Ein unerwarteter Fehler beim Anlegen geht zusätzlich ungedrosselt als `server.voice_check_failed` hinaus.

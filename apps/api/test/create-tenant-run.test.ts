@@ -288,6 +288,71 @@ describe('runCreateTenant', () => {
   });
 });
 
+// Testmarke (ADR 0069, ADR 0070 Punkt 6): `--test` legt ein Test-Restaurant an; seine Bestellungen tragen die Marke.
+describe('runCreateTenant with --test', () => {
+  function capturingCreate(inputs: unknown[]): Partial<CreateTenantPorts> {
+    return {
+      createTenant: async (_client, tenantId, input) => {
+        inputs.push(input);
+        return { ok: true, tenantId, menuId: MENU_ID };
+      },
+    };
+  }
+
+  it('hands the test mark to createTenant and says plainly that a test restaurant was created', async () => {
+    const inputs: unknown[] = [];
+    const r = await run([...ARGS, '--test'], capturingCreate(inputs));
+    expect(r.code).toBe(0);
+    expect(inputs).toEqual([expect.objectContaining({ is_test: true })]);
+    const lines = r.out.split('\n');
+    expect(lines[0]).toContain(TENANT_ID);
+    expect(lines.some((l) => l.includes('TEST-Restaurant'))).toBe(true);
+    expect(r.out).not.toContain(NAME);
+    expect(r.err).toBe('');
+  });
+
+  it('creates a real restaurant without --test and says nothing about a test', async () => {
+    const inputs: unknown[] = [];
+    const r = await run(ARGS, capturingCreate(inputs));
+    expect(r.code).toBe(0);
+    expect(inputs).toHaveLength(1);
+    expect(inputs[0]).not.toHaveProperty('is_test');
+    expect(r.out).not.toMatch(/test/i);
+  });
+
+  it('combines with --invite: id, test notice, then the link for the same tenant', async () => {
+    const inputs: unknown[] = [];
+    const r = await run([...ARGS, '--test', '--invite'], capturingCreate(inputs));
+    expect(r.code).toBe(0);
+    expect(inputs).toEqual([expect.objectContaining({ is_test: true })]);
+    expect(r.invitations).toEqual([{ tenantId: TENANT_ID, purpose: 'owner_setup' }]);
+    const lines = r.out.split('\n');
+    const idLine = lines.findIndex((l) => l.includes(TENANT_ID));
+    const testLine = lines.findIndex((l) => l.includes('TEST-Restaurant'));
+    const linkLine = lines.findIndex((l) => l.includes(`/einladung#t=${LINK_TOKEN}`));
+    expect(idLine).toBe(0);
+    expect(testLine).toBeGreaterThan(idLine);
+    expect(linkLine).toBeGreaterThan(testLine);
+  });
+
+  it('claims no test restaurant when nothing was created', async () => {
+    const r = await run([...ARGS, '--test'], {
+      createTenant: async () => {
+        throw new FakeServerRejection('duplicate');
+      },
+    });
+    expect(r.code).toBe(1);
+    expect(r.out).toBe('');
+  });
+
+  it('answers a value on --test with the usage, which names --test, and touches nothing', async () => {
+    const r = await run([...ARGS, '--test=ja']);
+    expect(r.code).toBe(2);
+    expect(r.err).toContain('--test');
+    expect(r.steps).toEqual([]);
+  });
+});
+
 // Im Betreiber-Container der Server-Aufstellung arbeitet das Skript gegen den Rechner `db`.
 describe('runCreateTenant inside the server container', () => {
   it('runs against the host db when the server-container context is set', async () => {

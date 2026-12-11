@@ -70,6 +70,9 @@ export const CreateTenantInputSchema = z
       (time) => !time.startsWith('02:'),
       'business_day_cutoff must not fall into the daylight saving changeover hour 02:00–02:59',
     ),
+    // Testmarke (ADR 0069, ADR 0070 Punkt 6): nur auf ausdruecklichen Wunsch des Betreibers. Fehlt sie, entsteht ein
+    // echtes Restaurant; deshalb ohne Vorgabewert, damit kein Aufrufer sie still mitschickt.
+    is_test: z.boolean().optional(),
   })
   .strict();
 export type CreateTenantInput = z.input<typeof CreateTenantInputSchema>;

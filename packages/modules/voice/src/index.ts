@@ -38,7 +38,6 @@ export type {
 } from './voice-provider.js';
 export {
   createRetellProvider,
-  RETELL_FUNCTION_TIMEOUT_MS,
   computeRetellSignature,
   verifyRetellSignature,
   callerPhoneOf,

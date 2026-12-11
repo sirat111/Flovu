@@ -9,6 +9,7 @@ import {
   type VoiceFunctionCall,
   type VoiceProviderName,
 } from '@fluvo/schemas';
+import { ownField } from '../../own-field.js';
 import type { VoiceCallEventReading } from '../../voice-provider.js';
 
 // Retell-Bodies in die neutralen Formen. Gelesen werden nur die benoetigten Felder; Transkript, `transcript_object`,
@@ -103,12 +104,6 @@ export function parseRetellFunctionCall(body: unknown): VoiceFunctionCall | unde
     caller_phone: callerPhoneOf(ownField(body, 'call')),
   });
   return neutral.success ? neutral.data : undefined;
-}
-
-// Ein eigenes Feld eines schlichten Objekts; nichts aus der Prototyp-Kette und nichts aus einem Array.
-function ownField(value: unknown, key: string): unknown {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
-  return Object.hasOwn(value, key) ? Reflect.get(value, key) : undefined;
 }
 
 function phoneOrNull(value: unknown): string | null {

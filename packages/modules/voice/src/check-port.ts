@@ -11,6 +11,7 @@ import {
   saveOrderQuote,
   supersedeConversationQuotes,
   tenantExpectsContactName,
+  tenantIsTest,
   type OrderCheckContext,
 } from '@fluvo/core';
 import { isLockConflict, sql, withTenant, type Tx } from '@fluvo/db';
@@ -118,6 +119,11 @@ export interface OrderCheckPort {
 export interface TenantCheckPortOptions {
   // Der Anbieter des Anrufs; heute gibt es nur Retell.
   readonly provider?: VoiceProviderName;
+  // Nur beim Anlegen (`createOrder`): bekommt die Testmarke des Restaurants (`tenants.is_test`), sobald die Transaktion
+  // des Anlegens sie gelesen hat, gleich nach dem Setzen ihrer Sperrfrist und vor dem Sperren der Zeile des Anrufs. Die
+  // Route verkuerzt damit die Frist nur fuer Test-Restaurants. Scheitert das Lesen, wird nichts gemeldet und die
+  // Transaktion scheitert mit ihm.
+  readonly onTestMark?: (isTest: boolean) => void;
 }
 
 // Wie lange das Ablegen auf eine Sperre wartet, je Wartestelle. Eine Transaktion wartet hoechstens an fuenf Stellen:
@@ -126,10 +132,11 @@ export interface TenantCheckPortOptions {
 // die Frist bleibt unter der harten Frist des Funktionsaufrufs (2 s), damit die Uebergabe den Anrufer noch erreicht.
 const QUOTE_LOCK_TIMEOUT = '350ms';
 
-// Wie lange das Anlegen auf eine Sperre wartet, je Wartestelle. Eine Transaktion wartet hoechstens an sechs Stellen:
-// Anlegen der Zeile des Anrufs (ein gleichzeitiges Anlegen derselben Anruf-ID), Sperren dieser Zeile (`for update`),
-// Gespraech, Tagesabschluss, Zaehler der Bestellnummern und nach einer Preisaenderung das Ungueltigmachen der Angebote
-// in `order_quotes`. Sechsmal die Frist bleibt unter der Frist von `create_order` (6 s); laeuft eine ab, antwortet die
+// Wie lange das Anlegen auf eine Sperre wartet, je Wartestelle. Eine Transaktion wartet hoechstens an sieben Stellen:
+// Lesen der Testmarke in `tenants` (nur hinter einer Sperre der ganzen Tabelle, etwa durch eine Migration), Anlegen der
+// Zeile des Anrufs (ein gleichzeitiges Anlegen derselben Anruf-ID), Sperren dieser Zeile (`for update`), Gespraech,
+// Tagesabschluss, Zaehler der Bestellnummern und nach einer Preisaenderung das Ungueltigmachen der Angebote in
+// `order_quotes`. Siebenmal die Frist bleibt unter der Frist von `create_order` (6 s); laeuft eine ab, antwortet die
 // Route 503 und Retell wiederholt.
 const ORDER_LOCK_TIMEOUT = '800ms';
 
@@ -226,7 +233,8 @@ export function tenantCheckPort(
     expectsContactName: (orderType) =>
       withTenant(tenantId, (tx) => tenantExpectsContactName(tx, orderType)),
     saveQuote: (args, ctx, seal) => saveQuote(tenantId, provider, args, ctx, seal),
-    createOrder: (quoteId, ctx, seal) => createOrderOfCall(tenantId, provider, quoteId, ctx, seal),
+    createOrder: (quoteId, ctx, seal) =>
+      createOrderOfCall(tenantId, provider, quoteId, ctx, seal, options.onTestMark),
     supersedeQuotes: (ctx) =>
       withUsableCall(tenantId, provider, ctx.callId, async (tx, call) => {
         await supersedeQuotesOfCall(tx, call, ctx.now);
@@ -347,10 +355,11 @@ async function createOrderOfCall(
   quoteId: string,
   ctx: CheckCallContext,
   seal: OrderSeal,
+  onTestMark: ((isTest: boolean) => void) | undefined,
 ): Promise<CreateOrderCheck | OrderCallUnavailable> {
   const deps = { now: () => ctx.now, newId: randomUUID };
   return sealed(() =>
-    withUsableCallOrRepeat(tenantId, provider, ctx.callId, async (tx, call) => {
+    withUsableCallOrRepeat(tenantId, provider, ctx.callId, onTestMark, async (tx, call) => {
       const existing = await orderForQuote(tx, quoteId);
       if (existing !== undefined && existing.order_id === call.order_id) {
         return orderedCheckOf(tx, existing.order_id);
@@ -392,16 +401,20 @@ function rejectedOf(reason: OrderRejectionReason): CreateOrderCheck {
 }
 
 // Wie `withUsableCall` mit der Sperrfrist des Anlegens, aber ein beendeter Anruf geht an die Arbeit weiter: Nach dem
-// Gespraechsende gibt es noch die Wiederholung.
+// Gespraechsende gibt es noch die Wiederholung. Die Testmarke des Restaurants liest der Kern (`tenantIsTest`) erst nach
+// dem Setzen der Sperrfrist, als eigene Anweisung: So gilt die Frist auch fuer ein Warten auf `tenants`. Die Marke geht
+// an `onTestMark`, bevor die Zeile des Anrufs gesperrt wird.
 async function withUsableCallOrRepeat<T>(
   tenantId: string,
   provider: VoiceProviderName,
   callId: string,
+  onTestMark: ((isTest: boolean) => void) | undefined,
   work: (tx: Tx, call: LockedCall) => Promise<T>,
 ): Promise<T | CallUnavailable> {
   try {
     return await withTenant(tenantId, async (tx): Promise<T | CallUnavailable> => {
       await limitLockWait(tx, ORDER_LOCK_TIMEOUT);
+      onTestMark?.(await tenantIsTest(tx));
       const call = await lockOrCreateOwnCall(tx, provider, callId);
       if (call === undefined) return FOREIGN;
       return work(tx, call);
