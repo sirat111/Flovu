@@ -46,6 +46,7 @@ function ended(
     started_at: STARTED,
     ended_at: opts.endedAt ?? ENDED,
     duration_seconds: opts.seconds ?? 754,
+    end_reason: { kind: 'normal', code: 'caller_hangup' },
   };
 }
 

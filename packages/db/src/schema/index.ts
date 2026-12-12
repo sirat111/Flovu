@@ -52,6 +52,7 @@ export { invitations } from './invitations.js';
 export { voiceAgents } from './voice-agents.js';
 export { voiceAgentSyncs } from './voice-agent-syncs.js';
 export { voiceCalls } from './voice-calls.js';
+export { voiceCallAudits } from './voice-call-audits.js';
 // Angebot mit Nummer (ADR 0070)
 export { orderQuotes } from './order-quotes.js';
 // Betreiber-Bereich (ADR 0069 A): ohne tenant_id, nur fuer die Rolle fluvo_operator

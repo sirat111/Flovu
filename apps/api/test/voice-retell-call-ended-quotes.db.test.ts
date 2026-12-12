@@ -61,6 +61,8 @@ const LOG_KEYS = new Set([
   'ms',
   'result',
   'discarded',
+  // Grund des Endes, nur als fester Code.
+  'end_code',
 ]);
 
 let migrator: DbClient;

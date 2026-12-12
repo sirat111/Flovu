@@ -1,5 +1,7 @@
 import type { ModuleContext, TenantScope, TimerTenantResult } from '@fluvo/core';
 import { listTenantsWithDueVoiceSync } from '@fluvo/db';
+import { callAuditTimer, type VoiceCallAuditOptions } from './call-audit.js';
+import { driftTimer, type VoiceDriftTimerOptions } from './drift-check.js';
 import { markedMenuEventTypes, markVoiceSyncForMenuChange } from './sync-events.js';
 import { syncInScope } from './sync-agent.js';
 import {
@@ -12,7 +14,9 @@ import {
 
 // Modul `voice` am Verteiler (ADR 0056 Punkt 4, ADR 0068 Punkt 6): Es markiert den Abgleich-Stand bei Kartenereignissen
 // und gleicht im Takt gebündelt mit dem Anbieter ab. Ohne Einstellungen für den Abgleich (kein Verwaltungs-Schlüssel
-// oder keine Server-Adresse) gibt es keinen Takt; markiert wird trotzdem. `apps/api` ruft die Anmeldung.
+// oder keine Server-Adresse) gibt es keinen Takt; markiert wird trotzdem. Dazu zwei Nachkontrollen, je nur mit ihren
+// Einstellungen: der Abgleich der Anrufe mit der Anrufliste des Anbieters (`call-audit.ts`) und der tägliche
+// Drift-Abgleich der veröffentlichten Einrichtung (`drift-check.ts`). `apps/api` ruft die Anmeldung.
 
 export const VOICE_MODULE_KEY = 'voice';
 
@@ -37,12 +41,21 @@ export interface VoiceSyncTimerOptions {
 
 export interface VoiceModuleOptions {
   readonly sync?: VoiceSyncTimerOptions;
+  // Ohne Anrufliste kein Abgleich der Anrufe.
+  readonly callAudit?: VoiceCallAuditOptions;
+  // Ohne Einstellungen kein Drift-Abgleich.
+  readonly drift?: VoiceDriftTimerOptions;
 }
 
 export function registerVoiceModule(ctx: ModuleContext, options: VoiceModuleOptions): void {
   for (const type of markedMenuEventTypes()) ctx.events.on(type, markVoiceSyncForMenuChange);
 
-  const { sync } = options;
+  registerSyncTimer(ctx, options.sync);
+  if (options.callAudit !== undefined) ctx.timers.every(callAuditTimer(options.callAudit));
+  if (options.drift !== undefined) ctx.timers.every(driftTimer(options.drift));
+}
+
+function registerSyncTimer(ctx: ModuleContext, sync: VoiceSyncTimerOptions | undefined): void {
   if (sync === undefined) return;
   const listDue = sync.listDueTenants ?? listTenantsWithDueVoiceSync;
   ctx.timers.every({

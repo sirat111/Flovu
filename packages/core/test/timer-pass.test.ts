@@ -413,7 +413,7 @@ describe('runTimerPass', () => {
     expect(JSON.stringify(summary)).not.toContain(FAKE_NAME);
   });
 
-  it('passes on the log lines of a restaurant with its id, level, code and HTTP status, nothing else', async () => {
+  it('passes on the log lines of a restaurant with its id, level, code, HTTP status and count, nothing else', async () => {
     const summary = await runTimerPass(
       registryWith([
         'alpha',
@@ -423,7 +423,12 @@ describe('runTimerPass', () => {
             Promise.resolve(
               scope.tenantId === A
                 ? { logs: [{ level: 'warn', code: 'server_error', httpStatus: 503 }] }
-                : { logs: [{ level: 'info', code: 'retired' }] },
+                : {
+                    logs: [
+                      { level: 'info', code: 'retired' },
+                      { level: 'info', code: 'end_missing', count: 5 },
+                    ],
+                  },
             ),
         }),
       ]),
@@ -440,6 +445,14 @@ describe('runTimerPass', () => {
         httpStatus: 503,
       },
       { moduleKey: 'alpha', timer: 'alpha_sync', tenantId: B, level: 'info', code: 'retired' },
+      {
+        moduleKey: 'alpha',
+        timer: 'alpha_sync',
+        tenantId: B,
+        level: 'info',
+        code: 'end_missing',
+        count: 5,
+      },
     ]);
     expect(summary.notices).toEqual([]);
   });

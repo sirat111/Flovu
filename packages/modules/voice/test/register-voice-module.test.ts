@@ -6,7 +6,7 @@ import {
   VOICE_MODULE_KEY,
   type VoiceAgentSyncDeps,
 } from '@fluvo/module-voice';
-import { createFakeAgentAdmin } from '@fluvo/module-voice/testing';
+import { createFakeAgentAdmin, createFakeCallHistory } from '@fluvo/module-voice/testing';
 import { describe, expect, it } from 'vitest';
 
 // Modul `voice` am Verteiler (ADR 0056 Punkt 4, ADR 0068 Punkt 6): Es meldet sich unter seinem Schluessel an und hoert
@@ -56,5 +56,31 @@ describe('voice module', () => {
     expect(
       registry.timers().map((t) => ({ module: t.moduleKey, name: t.name, every: t.intervalMs })),
     ).toEqual([{ module: 'voice', name: 'voice_sync', every: 30_000 }]);
+  });
+
+  it('with a call history it adds the call audit, and with drift settings the drift check, each every 60 seconds', () => {
+    const registry = createEventRegistry();
+    registry.module(VOICE_MODULE_KEY, (ctx) => {
+      registerVoiceModule(ctx, {
+        sync: { deps: syncDeps() },
+        callAudit: { history: createFakeCallHistory() },
+        drift: { deps: syncDeps() },
+      });
+    });
+    expect(
+      registry.timers().map((t) => ({ module: t.moduleKey, name: t.name, every: t.intervalMs })),
+    ).toEqual([
+      { module: 'voice', name: 'voice_sync', every: 30_000 },
+      { module: 'voice', name: 'voice_call_audit', every: 60_000 },
+      { module: 'voice', name: 'voice_drift', every: 60_000 },
+    ]);
+  });
+
+  it('without a call history there is no call audit, without drift settings no drift check', () => {
+    const registry = createEventRegistry();
+    registry.module(VOICE_MODULE_KEY, (ctx) => {
+      registerVoiceModule(ctx, { sync: { deps: syncDeps() } });
+    });
+    expect(registry.timers().map((t) => t.name)).toEqual(['voice_sync']);
   });
 });

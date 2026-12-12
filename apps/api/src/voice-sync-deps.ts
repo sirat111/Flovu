@@ -1,19 +1,46 @@
 import { randomUUID } from 'node:crypto';
-import { createRetellAgentAdmin, type VoiceAgentSyncDeps } from '@fluvo/module-voice';
+import {
+  createRetellAgentAdmin,
+  createRetellCallHistory,
+  createRetellClient,
+  type RetellClient,
+  type VoiceAgentSyncDeps,
+  type VoiceModuleOptions,
+} from '@fluvo/module-voice';
 import type { VoiceAdminConfig } from './voice-env.js';
 
-// Die echten Ports des Abgleichs für den Takt im Server und die Betreiber-Befehle: Retell über das `fetch` der Plattform,
-// Uhr und Zufall des Prozesses.
-export function voiceAgentSyncDepsOf(config: VoiceAdminConfig): VoiceAgentSyncDeps {
+// Die Verbindung zu Retell mit dem Verwaltungs-Schlüssel: über das `fetch` der Plattform und die Uhr des Prozesses.
+function retellClientOf(config: VoiceAdminConfig): RetellClient {
+  return createRetellClient({
+    apiKey: config.apiKey,
+    fetch: globalThis.fetch,
+    now: () => Date.now(),
+  });
+}
+
+// Die echten Ports des Abgleichs für den Takt im Server und die Betreiber-Befehle: Retell über die hereingereichte
+// Verbindung (ohne Angabe eine eigene), Uhr und Zufall des Prozesses.
+export function voiceAgentSyncDepsOf(
+  config: VoiceAdminConfig,
+  client: RetellClient = retellClientOf(config),
+): VoiceAgentSyncDeps {
   return {
-    admin: createRetellAgentAdmin({
-      apiKey: config.apiKey,
-      fetch: globalThis.fetch,
-      now: () => Date.now(),
-    }),
+    admin: createRetellAgentAdmin(client),
     serverBaseUrl: config.serverBaseUrl,
     autoPublish: config.autoPublish,
     now: () => new Date(),
     newLeaseToken: () => randomUUID(),
+  };
+}
+
+// Die Takte des Moduls `voice` im Server: Abgleich, Drift-Abgleich und der Abgleich der Anrufe mit der Anrufliste, alle
+// über eine Verbindung und damit einen Begrenzer, denn Retell begrenzt je Konto.
+export function voiceModuleOptionsOf(config: VoiceAdminConfig): VoiceModuleOptions {
+  const client = retellClientOf(config);
+  const deps = voiceAgentSyncDepsOf(config, client);
+  return {
+    sync: { deps },
+    drift: { deps },
+    callAudit: { history: createRetellCallHistory(client) },
   };
 }
