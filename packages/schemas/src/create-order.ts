@@ -112,8 +112,8 @@ export type ComboChoice = z.infer<typeof ComboChoiceSchema>;
 export const ComboChoicesSchema = z.array(ComboChoiceSchema).max(MAX_ORDER_POSITIONS).readonly();
 
 // Warum eine Wahl nicht gilt, je Wahl als typisiertes Ergebnis, nie geworfen:
-//  - combo_not_allowed: Waehlen darf vorerst nur das Personal (Akteur-Art `staff`, wie ADR 0048), nie KI, System oder
-//    ein Geraet; unterschieden wird nach dem Akteur, nie nach dem Kanal (Regel 3),
+//  - combo_not_allowed: Waehlen duerfen Personal und Telefon-KI (Akteur-Arten `staff` und `voice`), nie System oder ein
+//    Geraet; unterschieden wird nach dem Akteur, nie nach dem Kanal (Regel 3),
 //  - combo_not_found: Angebot unbekannt, fremd (per RLS wie unbekannt), ausgeschaltet oder entfernt,
 //  - combo_not_valid_today / combo_wrong_order_type: gilt nicht am Geschaeftstag der Bestellung (auch nicht als
 //    eingetragener Feiertag) oder nicht fuer die Bestellart,
@@ -188,8 +188,8 @@ const CreateOrderBaseShape = {
   // Antwort auf „Adresse merken?" (ADR 0066); fehlend = nicht gefragt. Bei jeder Bestellart erlaubt, damit ein
   // Wechsel der Bestellart in der Oberflaeche nicht am Eingang scheitert; gemerkt wird nur bei einer Lieferung.
   remember_customer: RememberCustomerAnswerSchema.optional(),
-  // Gewaehlte Kombis (ADR 0065 Punkt 6); fehlt das Feld, ist nichts gewaehlt. Waehlen darf vorerst nur das Personal:
-  // Das prueft der Kern nach dem Akteur und lehnt typisiert ab (`combo_not_allowed`), wie die Vorschau.
+  // Gewaehlte Kombis (ADR 0065 Punkt 6); fehlt das Feld, ist nichts gewaehlt. Wer waehlen darf,
+  // prueft der Kern nach dem Akteur und lehnt typisiert ab (`combo_not_allowed`), wie die Vorschau.
   combos: ComboChoicesSchema.optional(),
   // Die Summe, die dem Kunden vorgelesen wurde (ADR 0070): Weicht der zahlbare Betrag der Rechnung ab, legt der Kern
   // nichts an (`total_changed`). Keine Personen-Ausnahme, sie kostet kein Geld; die Annahme von Hand kennt sie nicht.

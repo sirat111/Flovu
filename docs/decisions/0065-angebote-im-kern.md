@@ -158,6 +158,19 @@ Bauannahmen aus AP-175, von Sirat nicht widersprochen, aber nicht ausdrücklich 
 
 **Prüfung gegen die Regeln.** 3: ein Eingang, Berechtigung über den Akteur, keine Kanalweiche · 5: kein Betrag im Eingang; Zuordnung, Belag-Regel und Verteilung sind deterministischer Code, Uhr hereingereicht · 6: neue Tabellen mit `tenant_id`, RLS mit FORCE, Zwei-Tenant-Test · 7: Gruppe und Zeilen nur anfügen, Name und Preise als Kopie; eine spätere Änderung der Kombi oder der Verteilregel erreicht keinen Beleg · 9: inklusive Beläge verweisen auf Extras der einen Karte, kein zweiter Preis. Küche und Bon drucken weiter aus eingefrorenen Zeilen und überstehen einen Internetausfall unverändert.
 
+## Nachtrag 2026-12-12: Kombis am Telefon (AP-220, V12)
+
+Löst „Eingänge für KI und Website entstehen ohne das Feld, bis Sirat mit der Voice-Scheibe entscheidet“ für die KI ab; Grundlage sind die Studio-Entscheidungen E13 und E23 (`retell-ai/wissen/entscheidungen.md`). Für die Website gilt der Satz weiter.
+
+- **Wer:** Die Kombi-Wahl ist für die Akteur-Arten `staff` und `voice` erlaubt, denn eine Kombi ist ein Kartenpreis, kein Rabatt. System, Gerät und ein fehlender Akteur bekommen weiter `combo_not_allowed`. Gesamtpreis von Hand und Mindestwert-Ausnahme bleiben nur beim Personal.
+- **Was die KI nennt:** nur `offer_id` je gewünschtem Stück oder „ja“/„nein“ auf einen Hinweis, nie Betrag, Ersparnis oder Positionen. Der Server ordnet die Positionen zu, teilt Mengen auf und rechnet mit derselben Zuordnung und derselben Rechnung wie die Annahme (`saveConversationQuote`, `combo-assign.ts`).
+- **Gewünschte Kombi:** Gilt sie heute oder für die Bestellart nicht, oder kennt das Restaurant sie nicht, kommt `combo_unavailable` (fremd und unbekannt gleich). Fehlt ein Gericht, kommt `combo_incomplete`. Beides legt kein Angebot ab und macht ältere ungültig. Kostet die Kombi nicht weniger als die Kartenpreise, rechnet der Server ohne sie. Ist sie nur teurer als ein gerade geltender Tagespreis, gilt sie wie bei der Annahme, weil der Gast sie ausdrücklich genannt hat.
+- **Hinweis:** höchstens einmal je Gespräch und nur, wenn der Vorschlag der Annahme (`suggestCombos`) etwas spart. Gemerkt wird er in `order_quotes` als sofort ungültiges Angebot unter der Kennung des Gesprächs, also ohne neue Tabelle und mit demselben Löschweg (ADR 0070). Ein Hinweis, den die KI nicht sagen konnte, zählt nicht. Nach „ja“ gilt die Kombi so oft, wie sie passt, auch wenn der Gast sie zusätzlich beim Namen nennt.
+- **Grenzen des Hinweises:** Das Gedächtnis hält so lange wie ein Angebot (10 Minuten, ADR 0070). Danach kann der Hinweis noch einmal kommen, und ein sehr spätes „ja“ wirkt nicht mehr; die Zusammenfassung nennt dann keine Kombi und den Kartenpreis. Legt der Gast direkt beim Hinweis auf, zählt das nicht als verlorenes Angebot, weil noch keines gültig war.
+- **Änderung zwischen Vorlesen und Ja:** Kostet die Kombi einen anderen Betrag, kommt eine neue Zusammenfassung. Ist sie abgeschaltet oder nicht mehr günstiger, lehnt der Server ab (`order_rejected`) und es entsteht keine Bestellung, wie beim Anlegen durch die Annahme.
+- **Zusammenfassung:** Beläge, die in der Kombi inklusive sind, hört der Gast mit, ohne „extra“.
+- **Artikelprüfung:** Nennt der Gast ein Angebot, antwortet `check_menu_item` mit Kennung und Bestandteilen, ohne Preis. Ein gleichnamiges Gericht geht vor.
+
 ## Wann neu bewerten
 
 - Wenn die Steuerberaterin eine Nachlasszeile oder eine andere Verteilung verlangt (F4, F5).

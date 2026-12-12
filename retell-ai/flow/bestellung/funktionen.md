@@ -71,6 +71,10 @@ signierten Body. **Voraussetzung:** „Payload: args only" bleibt aus (`args_at_
 | `remember_customer` | `{{remember_answer}}` | F5 | Extract nach „Merken?" (S6): `ja` / `nein` / `unklar`; Grundwert `""` (V5) |
 | `consent_text_version` | feste Versionsnummer von S6 aus dem Bauplan | F5 | `syncAgent` schreibt sie mit dem Wortlaut (V5; ADR 0066 `consent.recorded`) |
 
+**Gebaut abweichend (Vorlage v4, ADR 0068 Nachtrag 2026-12-12):** Statt `accepted_offer_id` geht `combo_answer` (`ja`/`nein`,
+von einem Extraktionsknoten abgelegt) an F4; welche Kombi gemeint war, weiß der Server aus dem Gespräch. `combo_say` ist
+das `say` der Antwort.
+
 Ob die Kombi angenommen ist und ob der Gast dem Merken zugestimmt hat, entscheidet damit eine **Kante** bzw. ein
 **Extract-Knoten mit fester Liste**, nicht die freie Argument-Erzeugung im Funktionsknoten.
 

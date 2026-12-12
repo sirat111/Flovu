@@ -24,7 +24,7 @@ import {
 } from '@fluvo/schemas';
 import { describe, expect, it } from 'vitest';
 import { NODE } from './helpers/retell-create-order.js';
-import { generated } from './helpers/retell-setup.js';
+import { edgesOf, generated } from './helpers/retell-setup.js';
 
 // Prüfstand der Kanten: Wohin führt jede mögliche Antwort des Servers nach `quote_order` und nach `create_order`, und
 // was hört der Gast dort? Die Antworten baut der echte Handler (`handleFunctionCall`) mit einem Testdoppel des Kerns; so
@@ -94,6 +94,9 @@ const SAVED_DELIVERY: SavedQuoteOk = {
 };
 const DRAFT: SavedQuoteDraft = { order_type: 'pickup', items: [POSITION], contact_name: NAME };
 
+const OFFER = '88888888-8888-4888-8888-888888888888';
+const COMBO_NAME = 'Duo (erfunden)';
+
 const GROUP = {
   group_id: '55555555-5555-4555-8555-555555555555',
   name: 'Sorte',
@@ -139,7 +142,11 @@ function portWith(options: PortOptions): OrderCheckPort {
     saveQuote: async (_args, _ctx, seal) => {
       const saved = options.saved;
       if (saved === undefined) return unused();
-      if ('outcome' in saved && saved.outcome === 'ok' && !seal(saved)) {
+      if (
+        'outcome' in saved &&
+        (saved.outcome === 'ok' || saved.outcome === 'combo_hint') &&
+        !seal(saved)
+      ) {
         return { unavailable: 'not_sealed' };
       }
       return saved;
@@ -352,6 +359,21 @@ describe('the edges after check_menu_item', () => {
       removed_ingredient_ids: [],
       removed_names: [],
     },
+    {
+      outcome: 'combo_found',
+      next_step: 'proceed',
+      offer_id: OFFER,
+      name: COMBO_NAME,
+      parts: [
+        { quantity: 2, included_topping_count: 0, choices: ['Pizza'], exceptions: [], more: false },
+      ],
+    },
+    {
+      outcome: 'combo_ambiguous',
+      next_step: 'ask_which_item',
+      names: [COMBO_NAME, 'Duo groß (erfunden)'],
+    },
+    { outcome: 'combo_unavailable', next_step: 'offer_alternative', name: COMBO_NAME },
   ] as const)(' stays in the order and asks the question of the server', async (checked) => {
     const answer = await answerOf('check_menu_item', { query: 'Pizza Probe' }, { checked });
     expect(fieldOf(answer, 'result.next_step')).toBe(checked.next_step);
@@ -664,6 +686,55 @@ const QUOTE_CASES: readonly QuoteCase[] = [
       NODE.endNotCompleted,
     ),
   },
+  // Der Hinweis auf eine Kombi, wörtlich mit dem Satz des Servers. Angelegt wird hier nichts.
+  {
+    label: 'a combo that saves money',
+    args: PICKUP,
+    options: {
+      saved: {
+        outcome: 'combo_hint',
+        next_step: 'offer_combo',
+        name: COMBO_NAME,
+        saving_cents: 300,
+      },
+    },
+    expected: {
+      node: NODE.comboHint,
+      hears: (answer) =>
+        `Übrigens: ${String(fieldOf(answer, 'say'))} Möchten Sie das Angebot nehmen?`,
+    },
+  },
+  {
+    label: 'a wished combo, spoken in the summary',
+    args: { ...PICKUP, combos: [{ offer_id: OFFER }], combo_answer: '' },
+    options: {
+      saved: {
+        ...SAVED_PICKUP,
+        lines: [
+          { ...LINE, quantity: 1, line_total_cents: 900 },
+          { ...LINE, item_index: 1, quantity: 1, line_total_cents: 900 },
+        ],
+        subtotal_cents: 1800,
+        total_cents: 1800,
+        combos: [{ name: COMBO_NAME, item_indexes: [0, 1] }],
+      },
+    },
+    expected: {
+      node: NODE.summary,
+      hears: (answer) => `${String(fieldOf(answer, 'summary'))} Soll ich das so bestellen?`,
+    },
+  },
+  {
+    label: 'a wished combo that is not offered now',
+    ...quoteRejected(
+      { outcome: 'combo_unavailable', next_step: 'offer_alternative', combo_index: 0 },
+      NODE.hintBack,
+    ),
+  },
+  {
+    label: 'a wished combo without its dishes',
+    ...quoteRejected({ outcome: 'combo_incomplete', next_step: 'ask_choice' }, NODE.hintBack),
+  },
   {
     label: 'the business day closed',
     ...quoteRejected({ outcome: 'day_closed', next_step: 'hand_to_human' }, NODE.endNotCompleted),
@@ -732,6 +803,49 @@ describe('the edges after quote_order', () => {
     expect([...seen].sort()).toEqual(
       [...new Set([...outcomes, 'invalid_arguments', 'check_failed'])].sort(),
     );
+  });
+});
+
+// ---------- nach dem Kombi-Hinweis ----------
+
+// Welche Antwort der Gast gab, wägt bei Retell das Sprachmodell ab; hier steht fest, wohin jede Wahl führt und was
+// `quote_order` danach bekommt.
+describe('the edges after the combo hint', () => {
+  const hint = nodeById(flow, NODE.comboHint);
+  const answer = nodeById(flow, NODE.comboAnswer);
+
+  it('keeps the answer first, and creates nothing from the hint', () => {
+    const destinations = edgesOf(hint).map((edge) => edge.destination_node_id);
+    expect(destinations).toEqual([NODE.endCancel, NODE.comboAnswer, NODE.take]);
+    expect(heard(answer, DEFAULTS)).toBeUndefined();
+  });
+
+  it('lets the server count again after the answer, or goes on taking the order', () => {
+    expect((answer.edges ?? []).map((edge) => edge.destination_node_id)).toEqual([NODE.take]);
+    expect(answer.else_edge?.destination_node_id).toBe(NODE.quote);
+  });
+
+  it('sends the kept answer with every later quote, and nothing before there was one', async () => {
+    const properties = QUOTE_TOOL.parameters['properties'];
+    const sent = (vars: Variables): string =>
+      valueOf(vars, String(fieldOf(properties, 'combo_answer.const')));
+    expect(sent(DEFAULTS)).toBe('');
+    expect(sent({ ...DEFAULTS, combo_answer: 'ja' })).toBe('ja');
+    // Leer heißt am Server: noch keine Antwort.
+    const first = await answerOf(
+      'quote_order',
+      { ...PICKUP, combo_answer: sent(DEFAULTS) },
+      { saved: SAVED_PICKUP },
+    );
+    expect(fieldOf(first, 'result.outcome')).toBe('ok');
+  });
+
+  // „Ohne das Angebot, und noch eine Cola“ klingt auch nach einer Änderung; die Ablehnung steht deshalb davor.
+  it('takes the combo out of either summary without a new order round, before any change', () => {
+    for (const id of [NODE.summary, NODE.requote]) {
+      const destinations = edgesOf(nodeById(flow, id)).map((edge) => edge.destination_node_id);
+      expect(destinations, id).toEqual([NODE.order, NODE.comboAnswer, NODE.take, NODE.endCancel]);
+    }
   });
 });
 

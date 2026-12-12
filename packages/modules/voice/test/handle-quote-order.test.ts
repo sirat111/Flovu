@@ -111,7 +111,9 @@ function recorder(saved: SavedOrderQuoteCheck = SAVED_PICKUP, sealing = true): R
     saveQuote: async (...args) => {
       calls.push({ fn: 'saveQuote', args });
       const [, , seal] = args;
-      if (sealing && saved.outcome === 'ok' && !seal(saved)) return { unavailable: 'not_sealed' };
+      if (sealing && (saved.outcome === 'ok' || saved.outcome === 'combo_hint') && !seal(saved)) {
+        return { unavailable: 'not_sealed' };
+      }
       return saved;
     },
     supersedeQuotes: async (...args) => {
@@ -693,6 +695,65 @@ describe('quote_order with extras and removed ingredients', () => {
 });
 
 describe('quote_order at the limit of the conversation', () => {
+  describe('combos', () => {
+    const HINT: SavedOrderQuoteCheck = {
+      outcome: 'combo_hint',
+      next_step: 'offer_combo',
+      name: 'Abendrunde (erfunden)',
+      saving_cents: 250,
+    };
+
+    it('says the hint of the server with name and saving, without a summary or a number', async () => {
+      const answer = await quote(PICKUP, recorder(HINT));
+      expectValidAnswer(answer, 'combo_hint');
+      expect(answer).toEqual({
+        ok: true,
+        tool: 'quote_order',
+        result: HINT,
+        say: `Als Angebot Abendrunde (erfunden) kostet das zusammen ${euro(250)} weniger.`,
+      });
+    });
+
+    it('hands over when a hint comes without the seal', async () => {
+      const answer = await quote(PICKUP, recorder(HINT, false));
+      expect(answer).toMatchObject({ ok: false, error: 'check_failed' });
+    });
+
+    it('hands the wished combos and the answer to the port', async () => {
+      const rec = recorder();
+      const combos = [{ offer_id: OTHER_ID }];
+      await quote({ ...PICKUP, combos, combo_answer: 'nein' }, rec);
+      expect(callsTo(rec, 'saveQuote')[0]?.args[0]).toMatchObject({
+        combos,
+        combo_answer: 'nein',
+      });
+    });
+
+    // Die Vorlage setzt die Antwort als Variable ein; ohne Hinweis ist sie leer.
+    it.each([
+      { label: 'an empty answer', extra: { combo_answer: '' } },
+      { label: 'an answer of blanks', extra: { combo_answer: '  ' } },
+      { label: 'an answer that is null', extra: { combo_answer: null } },
+      { label: 'combos that are null', extra: { combos: null } },
+    ])('$label counts as not said', async ({ extra }) => {
+      const rec = recorder();
+      const answer = await quote({ ...PICKUP, ...extra }, rec);
+      expect(answer).toMatchObject({ ok: true, result: { outcome: 'ok' } });
+      const [args] = callsTo(rec, 'saveQuote')[0]?.args ?? [];
+      expect(args).not.toHaveProperty('combos');
+      expect(args).not.toHaveProperty('combo_answer');
+    });
+
+    it('any other answer is an invalid argument, named by its path only', async () => {
+      const rec = recorder();
+      const answer = await quote({ ...PICKUP, combo_answer: 'vielleicht später' }, rec);
+      expect(answer).toMatchObject({ ok: false, error: 'invalid_arguments' });
+      expect(JSON.stringify(answer)).toContain('combo_answer');
+      expect(JSON.stringify(answer)).not.toContain('vielleicht');
+      expectSupersededOnly(rec);
+    });
+  });
+
   it('quote_limit_reached hands over to a human, without a summary', async () => {
     const rec = recorder({ outcome: 'quote_limit_reached', next_step: 'hand_to_human' });
     const answer = await quote(PICKUP, rec);

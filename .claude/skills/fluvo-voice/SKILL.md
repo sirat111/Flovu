@@ -23,17 +23,18 @@ Alles Retell-Spezifische liegt in `packages/modules/voice/src/providers/retell/`
 
 **Vorlage als versionierter Code** in `packages/modules/voice/src/providers/retell/template/`. Das Repo ist die einzige Quelle; jede Textänderung ist ein PR mit neuer `TEMPLATE_VERSION`.
 - `buildRetellSetup(spec)` ist eine reine Funktion: `AgentSpec` → Conversation Flow und Agent-Einstellungen.
-- `checkRetellSetup` prüft die Einrichtung gegen 34 Regeln (`RETELL_SETUP_RULES`); ein Verstoß bricht ab.
+- `checkRetellSetup` prüft die Einrichtung gegen 37 Regeln (`RETELL_SETUP_RULES`); ein Verstoß bricht ab.
 - Grenzwerte, KI-Ansage (`RETELL_GREETING`, wörtlich, nicht unterbrechbar) und Datenschutztexte stehen in `packages/schemas/src/voice-retell-setup.ts` (`RETELL_SETUP_LIMITS` u. a.). Bauer und Prüfliste lesen beide von dort, damit die Prüfliste nicht gegen den Bauer selbst prüft.
 
-**Vorlage v3** (`TEMPLATE_VERSION = 3`, ADR 0070, ADR 0068 Nachtrag 2026-12-11):
+**Vorlage v4** (`TEMPLATE_VERSION = 4`, ADR 0070, ADR 0068 Nachtrag 2026-12-12):
 - Ablauf: KI-Ansage → Aufnahme (`check_menu_item`) → bei Lieferung Adresse (`validate_address`) → `quote_order` mit Name und voller Adresse → Zusammenfassung des Servers (fester Text, nicht unterbrechbar) → nur auf das ausdrückliche Ja `create_order` mit `quote_id` (über `const` aus der Variable, nie vom Modell) → genau ein fester Endsatz („aufgenommen“, „unklar“, „schon aufgenommen“). Ändern führt zurück in die Aufnahme, Nein ins Ende ohne Bestellung.
 - `quote_ask` spricht die Rückfrage des Servers (Name, Straße) und legt danach neu an; `requote` liest nach `total_changed` die neue Zusammenfassung und holt ein neues Ja.
 - Nach dem Anlegen erst Ausführungsstatus `failure`, dann `ok == false`, dann die Ergebnisse; jeder unklare Ausgang endet in „unklar“, nie in „nicht angelegt“.
 - Globaler Knoten „Mensch“ ist das Ende „nicht abgeschlossen“. Bei `hand_to_human` spricht die KI den Server-Satz nicht. Kein Versprechen, zu verbinden oder zurückzurufen.
 - Abgebildet werden nur Antwortfelder, die zusammen mit `ok` sicher vorhanden sind.
-- Kein `get_customer_by_phone` in v3.
+- Kein `get_customer_by_phone` in v4.
 - Seit v3: `check_menu_item` nimmt `extras`/`without` (Namen) und `option_ids`/`removed_ingredient_ids` (Kennungen), `quote_order` die Kennungen je Position. Allergen-Fragen beantwortet der Prompt fest mit „Dazu habe ich leider keine Angabe.“ bzw. „Zu Extras habe ich keine Angabe.“ (K23, bis Q17/Q88), nie „frei von“. Notizen (`note`) nimmt die Vorlage nicht an.
+- Seit v4 (Kombis, ADR 0065 Nachtrag 2026-12-12): `quote_order` nimmt `combos: [{ offer_id }]` (nur vom Gast genannte) und `combo_answer` (`ja`/`nein`, als `const` eingesetzt, vom Extraktionsknoten nach dem Kombi-Hinweis S4 abgelegt). Vom Hinweis führt kein Weg zum Anlegen; die KI nennt nie Betrag, Ersparnis oder Positionen.
 - Ein Kanten-Prüfstand im Test fährt den Ablauf mit dem echten `handleFunctionCall`; er ersetzt den Web-Call bei Retell nicht.
 
 **Notfall-Agent** je Restaurant ist eine eigene Scheibe (V3c), mit dem Webhook vor dem Abheben.
@@ -68,11 +69,11 @@ Stand je Agent in `voice_agent_syncs`. Code: `sync-state.ts` (Sperre, Buchungen,
 
 | Function | Kern-Abfrage | Zweck |
 |---|---|---|
-| `check_menu_item` | `checkMenuItem` | Artikel, Verfügbarkeit, Größe, Wahlgruppen, Preis |
-| `quote_order` | `saveOrderQuote` | legt das Angebot ab (ADR 0070) und liefert Nummer, Summe und Zusammenfassung zum Vorlesen; das Gesprächsende verwirft die Angebote des Anrufs |
+| `check_menu_item` | `checkMenuItem` | Artikel, Verfügbarkeit, Größe, Wahlgruppen, Preis; ein Angebot per Namen mit Kennung und Bestandteilen, ohne Preis |
+| `quote_order` | `saveConversationQuote` → `saveOrderQuote` | legt das Angebot ab (ADR 0070) und liefert Nummer, Summe und Zusammenfassung zum Vorlesen; das Gesprächsende verwirft die Angebote des Anrufs |
 | `validate_address` | `checkDeliveryAddress` | Straße/Ort auflösen, Liefergebiet mit Gebühr, Mindestbestellwert, Lieferzeit |
 | `get_opening_state` | `checkOpeningState` | offen bis wann, sonst nächste Öffnung |
-| `get_customer_by_phone` | `findKnownCustomer` | gemerkte Adresse zur Rufnummer des Anrufers; nicht in Vorlage v2 |
+| `get_customer_by_phone` | `findKnownCustomer` | gemerkte Adresse zur Rufnummer des Anrufers; nicht in der Vorlage |
 | `create_order` | `createOrderFromQuote` → Schreibweg von `createOrder` | nur nach dem Ja, Argument nur `quote_id` (ADR 0070): Schlüssel `quote:<id>`, erwartete Summe = Summe des Angebots; Ergebnisse unten |
 | `escalate_to_human` | — | erst V5; Ziel und Verhalten bei Nichtabnehmen: [OFFEN] |
 
@@ -80,8 +81,9 @@ Stand je Agent in `voice_agent_syncs`. Code: `sync-state.ts` (Sperre, Buchungen,
 
 **Antwortform:**
 - `say` ist immer ein Satz an den Anrufer und darf leer sein.
-- Anweisungen an die KI stehen nur im geschlossenen `next_step`: `proceed`, `ask_size`, `ask_choice`, `ask_which_item`, `ask_extra`, `ask_postal_code`, `ask_district`, `ask_name`, `ask_street`, `offer_alternative`, `inform_closed`, `hand_to_human`, `retry_call` (eigenen Aufruf berichtigen). Genau dann, wenn ein Ergebnis von `quote_order` an einen Menschen übergibt, steht `next_step` auch oben in der Antwort.
+- Anweisungen an die KI stehen nur im geschlossenen `next_step`: `proceed`, `ask_size`, `ask_choice`, `ask_which_item`, `ask_extra`, `ask_postal_code`, `ask_district`, `ask_name`, `ask_street`, `offer_alternative`, `offer_combo`, `inform_closed`, `hand_to_human`, `retry_call` (eigenen Aufruf berichtigen). Genau dann, wenn ein Ergebnis von `quote_order` an einen Menschen übergibt, steht `next_step` auch oben in der Antwort.
 - `quote_order` ohne neues Angebot: `name_missing` (`ask_name`), `street_missing` (`ask_street`), `address_missing` (`ask_postal_code`; auch bei fehlender, leerer oder `null`-Postleitzahl und bei Adresse `null`), `quote_limit_reached` und `day_closed` (beide `hand_to_human`), sonst die Ablehnungen der Rechnung.
+- Kombis in `quote_order`: `combo_hint` (`offer_combo`, höchstens einmal je Gespräch, gemerkt in `order_quotes` als sofort ungültiges Angebot), `combo_unavailable` (unbekannt, fremd oder heute nicht gültig, ohne Unterschied), `combo_incomplete`. Alle drei ohne Angebotsnummer.
 - Gleicher Sachverhalt ergibt in allen Funktionen denselben `next_step`.
 - Die Antwort wird vor der Rückgabe gegen das Schema geprüft.
 

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ComboAnswerSchema } from './order-checks.js';
 
 // Die Einrichtung eines Agenten bei Retell als Daten (Doku-Spiegel des Studios, Stand 2026-12-02): Gesprächsablauf
 // (`create-conversation-flow`) und Agent-Einstellungen (`create-agent`). Erzeugt wird sie im Retell-Adapter aus einer
@@ -101,6 +102,18 @@ export const RETELL_ORDER_SUMMARY_TEXT = '{{quote_summary}} Soll ich das so best
 // hat, dann wie S2. Der Gast muss noch einmal ausdrücklich Ja sagen.
 export const RETELL_ORDER_REQUOTE_TEXT = `${ORDER_SAY} {{quote_summary}} Soll ich das so bestellen?`;
 
+// S4, der Hinweis auf eine günstigere Kombi: der Satz des Servers mit Name und Ersparnis, dann die Frage. Der Server sagt
+// ihn höchstens einmal je Gespräch (ADR 0065, Nachtrag zur Telefon-KI).
+export const RETELL_COMBO_HINT_TEXT = `Übrigens: {{${RETELL_QUOTE_VARIABLES.say}}} Möchten Sie das Angebot nehmen?`;
+
+// Die Antwort des Gastes auf S4. Ein Extraktionsknoten legt sie ab, `quote_order` bekommt sie fest eingesetzt; welche
+// Kombi gemeint ist, weiß nur der Server. Leer, solange es keinen Hinweis gab.
+export const RETELL_COMBO_ANSWER_VARIABLE = 'combo_answer';
+// Wonach das Modell „ja“ oder „nein“ ablegt, im festen Wortlaut. Gelesen wird das ganze Gespraech; zaehlen darf nur die
+// letzte Aussage, sonst bliebe ein „ja“ stehen, das der Gast zurueckgenommen hat.
+export const RETELL_COMBO_ANSWER_DESCRIPTION =
+  'Es zählt nur, was der Gast zuletzt zum Angebot gesagt hat: ja, wenn er es nehmen will; nein, wenn er es nicht oder nicht mehr will oder es unklar ist.';
+
 // S8, Warten beim Anlegen. Er sagt nichts über den Ausgang, denn der steht beim Sprechen noch nicht fest.
 export const RETELL_ORDER_WAIT_TEXT = 'Einen Moment, ich gebe die Bestellung durch.';
 
@@ -190,6 +203,9 @@ export const RETELL_SETUP_RULES = [
   'order_sentences_after_order', // ADR 0070: die Sätze nach dem Anlegen nur hinter dem Funktionsknoten mit `create_order`
   'quote_variables_from_server', // ADR 0070: Nummer und Zusammenfassung des Angebots setzt nur die Antwort des Servers, beide zusammen, abgewartet; Erfolg, nächsten Schritt und Status nur `quote_order`
   'order_variables_from_server', // ADR 0070: das Ergebnis von `create_order` setzt nur dessen Antwort
+  'combo_hint_after_quote', // ADR 0065, `funktionen.md` §`quote_order`: der Kombi-Hinweis nur direkt nach einer Antwort des Servers mit diesem Schritt
+  'combo_args_fixed', // Regel 5: `quote_order` nennt eine Kombi nur mit ihrer Kennung; die Antwort auf den Hinweis setzt Retell ein
+  'combo_answer_from_guest', // ADR 0065: die Antwort auf den Kombi-Hinweis legt nur ein Extraktionsknoten ab, als „ja“ oder „nein“
 ] as const;
 export const RetellSetupRuleSchema = z.enum(RETELL_SETUP_RULES);
 export type RetellSetupRule = z.infer<typeof RetellSetupRuleSchema>;
@@ -295,6 +311,44 @@ export const RetellCreateOrderParametersSchema = z
       })
       .strict(),
     required: z.tuple([z.literal('quote_id')]),
+  })
+  .strict();
+
+// Wie `quote_order` Kombis bekommt: gewünschte nur als Kennung des Angebots (das Modell nennt weder Betrag noch
+// Positionen), die Antwort auf den Hinweis nur als fest eingesetzte Variable.
+export const RetellQuoteCombosParameterSchema = z
+  .object({
+    type: z.literal('array'),
+    description: z.string(),
+    items: z
+      .object({
+        type: z.literal('object'),
+        properties: z
+          .object({
+            offer_id: z.object({ type: z.literal('string'), description: z.string() }).strict(),
+          })
+          .strict(),
+        required: z.tuple([z.literal('offer_id')]),
+      })
+      .strict(),
+  })
+  .strict();
+export const RetellComboAnswerParameterSchema = z
+  .object({
+    type: z.literal('string'),
+    const: z.literal(`{{${RETELL_COMBO_ANSWER_VARIABLE}}}`),
+  })
+  .strict();
+// Die eine Variable eines Extraktionsknotens, der die Antwort auf den Hinweis ablegt.
+export const RetellComboAnswerVariableSchema = z
+  .object({
+    type: z.literal('enum'),
+    name: z.literal(RETELL_COMBO_ANSWER_VARIABLE),
+    description: z.literal(RETELL_COMBO_ANSWER_DESCRIPTION),
+    choices: z.tuple([
+      z.literal(ComboAnswerSchema.enum.ja),
+      z.literal(ComboAnswerSchema.enum.nein),
+    ]),
   })
   .strict();
 

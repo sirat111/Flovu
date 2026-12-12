@@ -9,6 +9,7 @@ import {
   type OrderQuoteCheck,
   type OrderQuoteDraft,
   type QuoteOrderArgs,
+  type SavedQuoteDraft,
 } from '@fluvo/schemas';
 import { checkChoices, hasForeignPart, orderableItem } from './choice-check.js';
 import { checkDeliveryZone, type DeliveryZoneCheck } from './delivery-zone-check.js';
@@ -17,13 +18,16 @@ import { previewOrder, type OrderPreview } from './preview-order.js';
 import { readTenantClock } from './tenant-clock.js';
 
 // Angebot rechnen: dieselbe Rechnung und dasselbe Urteil wie die Vorschau (`previewOrder`) mit dem Akteur `voice`.
-// Nur als einziger Aufruf einer eigenen Transaktion verwenden, wie `previewOrder`.
+// `combos`: die Kombis, die der Server den Positionen in `args` zugeordnet hat; was `args` selbst wuenscht, zaehlt hier
+// nicht. Nur als einziger Aufruf einer eigenen Transaktion verwenden, wie `previewOrder`.
 export async function checkOrderQuote(
   tx: Tx,
   args: QuoteOrderArgs,
   ctx: Pick<OrderCheckContext, 'now'>,
+  combos?: SavedQuoteDraft['combos'],
 ): Promise<OrderQuoteCheck> {
-  const preview = await previewOrder(tx, quoteDraftOf(args), ctx.now, { actor: 'voice' });
+  const draft = { ...quoteDraftOf(args), ...(combos === undefined ? {} : { combos }) };
+  const preview = await previewOrder(tx, draft, ctx.now, { actor: 'voice', suggestCombos: false });
   const { quote, verdict } = preview;
 
   if (verdict.ok) return acceptedOf(preview);
