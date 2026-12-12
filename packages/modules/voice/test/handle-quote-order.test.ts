@@ -56,6 +56,8 @@ const LINE = {
   quantity: 2,
   line_total_cents: 2400,
   choice_names: [],
+  option_names: [],
+  removed_names: [],
 } as const;
 
 const SAVED_PICKUP: SavedOrderQuoteCheck = {
@@ -641,6 +643,53 @@ describe('quote_order rejects what the server sets', () => {
     expect(answer).toMatchObject({ ok: false, error: 'invalid_arguments' });
     expectSupersededOnly(rec);
   });
+});
+
+describe('quote_order with extras and removed ingredients', () => {
+  const EXTRA = '55555555-5555-4555-8555-555555555555';
+  const INGREDIENT = '66666666-6666-4666-8666-666666666666';
+  const WITH_PARTS = {
+    ...PICKUP,
+    items: [{ ...POSITION, option_ids: [EXTRA], removed_ingredient_ids: [INGREDIENT] }],
+  } as const;
+
+  it('hands the IDs of extras and removed ingredients to the port and reads them in the summary', async () => {
+    const rec = recorder({
+      ...SAVED_PICKUP,
+      lines: [
+        { ...LINE, option_names: ['Käse (erfunden)'], removed_names: ['Zwiebeln (erfunden)'] },
+      ],
+    });
+    const answer = await quote(WITH_PARTS, rec);
+
+    expectValidAnswer(answer, 'with parts');
+    expect(answer).toMatchObject({ ok: true, result: { outcome: 'ok', total_cents: 2400 } });
+    expect(callsTo(rec, 'saveQuote')[0]?.args[0]).toMatchObject({
+      items: [{ option_ids: [EXTRA], removed_ingredient_ids: [INGREDIENT] }],
+    });
+    const summary = summaryOf(answer);
+    expect(summary).toContain('extra Käse (erfunden)');
+    expect(summary).toContain('ohne Zwiebeln (erfunden)');
+  });
+
+  it.each([
+    ['line_total_cents', 2400],
+    ['surcharge_cents', 150],
+    ['unit_price_cents', 1200],
+    ['extras', ['Käse']],
+  ] as const)(
+    'a position with %s is invalid_arguments: amounts come only from the server',
+    async (field, value) => {
+      const rec = recorder();
+      const answer = await quote(
+        { ...WITH_PARTS, items: [{ ...WITH_PARTS.items[0], [field]: value }] },
+        rec,
+      );
+      expectValidAnswer(answer, field);
+      expect(answer).toMatchObject({ ok: false, error: 'invalid_arguments' });
+      expectSupersededOnly(rec);
+    },
+  );
 });
 
 describe('quote_order at the limit of the conversation', () => {

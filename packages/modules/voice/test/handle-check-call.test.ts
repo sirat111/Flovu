@@ -91,6 +91,10 @@ function recorder(mode: 'answer' | 'throw'): Recorder {
         item_name: 'Pizza Margherita',
         variant_name: 'groß (32 cm)',
         price_cents: 950,
+        option_ids: [],
+        option_names: [],
+        removed_ingredient_ids: [],
+        removed_names: [],
       };
     },
     // Die Namensregel des Kerns mit einem Restaurant, das beim Mitnehmen keinen Namen erwartet.
@@ -146,6 +150,8 @@ function recorder(mode: 'answer' | 'throw'): Recorder {
             quantity: 1,
             line_total_cents: 950,
             choice_names: [],
+            option_names: [],
+            removed_names: [],
           },
         ],
         subtotal_cents: 950,
@@ -318,6 +324,22 @@ describe('handleCheckCall: invalid arguments', () => {
     expectOneReport(rec, tool, 'invalid_arguments');
     expectNoSecrets(answer, `${tool} answer`);
     expectNoSecrets(rec.reports, `${tool} report`);
+  });
+
+  // Derselbe Name zweimal fiele sonst still auf ein Extra zusammen.
+  it('lets the AI correct an extra said twice instead of checking it', async () => {
+    const rec = recorder('answer');
+    const answer = await handleCheckCall(
+      { name: 'check_menu_item', args: { query: 'Pizza Probe', extras: ['Käse', 'Käse'] } },
+      CTX,
+      rec.deps,
+    );
+    expect(answer).toMatchObject({
+      ok: false,
+      error: 'invalid_arguments',
+      next_step: 'retry_call',
+    });
+    expect(rec.calls).toEqual([]);
   });
 
   it('names a rejected argument only by path and code', async () => {

@@ -32,6 +32,8 @@ const PIZZA = {
   quantity: 2,
   line_total_cents: 2400,
   choice_names: ['Salami (erfunden)'],
+  option_names: [],
+  removed_names: [],
 } as const;
 const LEMONADE = {
   item_index: 1,
@@ -40,6 +42,8 @@ const LEMONADE = {
   quantity: 1,
   line_total_cents: 250,
   choice_names: [],
+  option_names: [],
+  removed_names: [],
 } as const;
 
 const PICKUP_QUOTE: SavedQuote = {
@@ -102,6 +106,29 @@ function expectInOrder(text: string, parts: readonly string[]): void {
   }
   expect([...positions].sort((x, y) => x - y)).toEqual(positions);
 }
+
+describe('speakQuoteSummary with extras and removed ingredients', () => {
+  it('names the choice with „mit“, extras as „extra …“ and removed ingredients as „ohne …“', () => {
+    const quote: SavedQuote = {
+      ...PICKUP_QUOTE,
+      lines: [
+        {
+          ...PIZZA,
+          choice_names: ['Vollkornteig (erfunden)'],
+          option_names: ['Käse (erfunden)', 'extra Oliven (erfunden)'],
+          removed_names: ['Zwiebeln (erfunden)'],
+        },
+        { ...LEMONADE, removed_names: ['Eis (erfunden)'] },
+      ],
+    };
+    const summary = speakQuoteSummary(quote, pickupArgs());
+    expect(summary).toContain(
+      '2 Pizza Testfall (erfunden) groß mit Vollkornteig (erfunden), extra Käse (erfunden), extra Oliven (erfunden) und ohne Zwiebeln (erfunden)',
+    );
+    expect(summary).toContain('1 Limonade (erfunden) ohne Eis (erfunden)');
+    expect(summary).not.toContain('extra extra');
+  });
+});
 
 describe('speakQuoteSummary', () => {
   it('a pickup: items, then the name, then the total, then the time', () => {
@@ -195,7 +222,12 @@ describe('speakQuoteSummary', () => {
 // Lange Namen der Karte: Passt der Satz nicht, faellt zuerst die Wahl weg, und alle Posten bleiben genannt. Reicht das
 // nicht, nennt der Satz nur noch die Zahl der Positionen, aber weiter Name bzw. Adresse, Summe und Zeit.
 describe('speakQuoteSummary — shortening for long menu names', () => {
-  function longLine(index: number, nameLength: number, choices: readonly string[]) {
+  function longLine(
+    index: number,
+    nameLength: number,
+    choices: readonly string[],
+    extras: readonly string[] = [],
+  ) {
     const label = `Pizza Langname ${String(index + 1).padStart(2, '0')} `;
     return {
       item_index: index,
@@ -204,6 +236,8 @@ describe('speakQuoteSummary — shortening for long menu names', () => {
       quantity: 1,
       line_total_cents: 1000,
       choice_names: choices,
+      option_names: extras,
+      removed_names: extras.length > 0 ? ['Zwiebeln (erfunden)'] : [],
     };
   }
 
@@ -248,6 +282,44 @@ describe('speakQuoteSummary — shortening for long menu names', () => {
       euro(quote.total_cents),
       'in etwa 20 Minuten',
     ]);
+  });
+
+  it('drops the choices before the extras and what is left out', () => {
+    const lines = Array.from({ length: 3 }, (_, index) =>
+      longLine(index, 40, choicesOf(index), ['Käse (erfunden)']),
+    );
+    // Mit den Wahlen passt der Satz nicht, ohne sie schon.
+    expect(lines.flatMap((line) => line.choice_names).join('').length).toBeGreaterThan(
+      MAX_SUMMARY_LENGTH / 2,
+    );
+    const quote = quoteOf(PICKUP_QUOTE, lines);
+
+    const summary = speakQuoteSummary(quote, argsFor(pickupArgs(), lines.length));
+
+    expect(summary.length).toBeLessThanOrEqual(MAX_SUMMARY_LENGTH);
+    for (const choice of lines.flatMap((line) => line.choice_names)) {
+      expect(summary).not.toContain(choice);
+    }
+    expect(summary).toContain('mit extra Käse (erfunden) und ohne Zwiebeln (erfunden)');
+    for (const line of lines) expect(summary).toContain(line.item_name);
+  });
+
+  // Aufpreise, die der Gast selbst gewaehlt hat, bleiben hoerbar: Extras und „ohne“ fallen nur zusammen mit der
+  // Aufzaehlung der Posten weg, nie allein.
+  it('drops the extras and what is left out only together with the list of items', () => {
+    const extras = ['A', 'B', 'C'].map((x) => `Extra ${x} mit langem Beschreibungstext (erfunden)`);
+    const lines = Array.from({ length: 5 }, (_, index) => longLine(index, 40, [], extras));
+    // Ohne Extras passten alle Posten; mit ihnen nicht.
+    expect(lines.map((line) => line.item_name).join(', ').length).toBeLessThan(
+      MAX_SUMMARY_LENGTH / 2,
+    );
+    const quote = quoteOf(PICKUP_QUOTE, lines);
+
+    const summary = speakQuoteSummary(quote, argsFor(pickupArgs(), lines.length));
+
+    expect(summary.length).toBeLessThanOrEqual(MAX_SUMMARY_LENGTH);
+    expect(summary).toContain(`${lines.length} Positionen`);
+    for (const line of lines) expect(summary).not.toContain(line.item_name);
   });
 
   it('then names only the number of items, but still the address, the total and the time', () => {

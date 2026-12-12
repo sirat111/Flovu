@@ -1,5 +1,6 @@
 import type { Tx } from '@fluvo/db';
 import {
+  MAX_EXTRA_CANDIDATES,
   MAX_ITEM_CANDIDATES,
   normalizeSearchText,
   type CheckMenuItemArgs,
@@ -7,16 +8,18 @@ import {
   type OrderingMenuItem,
   type OrderingMenuVariant,
   type OrderQuoteDraft,
+  type OrderType,
 } from '@fluvo/schemas';
-import { checkChoices } from './choice-check.js';
+import { checkChoices, hasForeignPart } from './choice-check.js';
 import { findMenuItemSuggestions } from './menu-item-suggestions.js';
 import type { OrderCheckContext } from './order-check-context.js';
 import { quoteOrder } from './order-quote.js';
 import { readOrderingMenu } from './ordering-menu.js';
 import { readTenantClock } from './tenant-clock.js';
 
-// Artikel pruefen: nur bestellbare Artikel der Karte, die Groesse per Namen zugeordnet (normalisiert, gleich oder
-// Praefix, nie geraten), der Preis aus der einen Rechnung (`quoteOrder`) fuer genau diese eine Position. Liest nur.
+// Artikel pruefen: nur bestellbare Artikel der Karte, Groesse, Extras und Zutaten, die weg sollen, per Namen zugeordnet
+// (normalisiert, gleich oder Praefix, nie geraten), der Preis aus der einen Rechnung (`quoteOrder`) fuer genau diese
+// eine Position. Liest nur.
 
 // Die Obergrenze der Suche, damit nach dem Aussortieren (nicht auf der Karte) noch genug Treffer bleiben.
 const MAX_MATCHES = 50;
@@ -37,15 +40,16 @@ export async function checkMenuItem(
   } as const;
 
   // Die Antwort auf `ask_size` kommt als ID aus deren Liste; sie wird nie ueber den Namen aufgeloest. Eine fremde
-  // Groessen- oder Wahl-ID hat Vorrang vor allem anderen, auch vor „aus“, wie in der Angebotspruefung.
+  // Groessen-, Wahl-, Extra- oder Zutaten-ID hat Vorrang vor allem anderen, auch vor „aus“, wie in der Angebotspruefung.
   const variant =
     args.variant_id === undefined
       ? pickVariant(item.variants, args.size)
       : (item.variants.find((v) => v.id === args.variant_id) ?? 'not_on_item');
-  if (variant === 'not_on_item') return PART_NOT_ON_ITEM;
   const choiceIds = args.choice_ids ?? [];
   const choices = checkChoices(item.choice_groups, choiceIds);
-  if (choices.foreign) return PART_NOT_ON_ITEM;
+  if (variant === 'not_on_item' || choices.foreign || hasForeignPart(item, args)) {
+    return PART_NOT_ON_ITEM;
+  }
   if (!item.available) return notAvailable;
   if (variant === null) {
     return {
@@ -69,28 +73,163 @@ export async function checkMenuItem(
     };
   }
 
-  // Ohne Bestellart gilt die Lieferung, der haeufigste Fall am Telefon; ein Tagespreis kann je Bestellart abweichen.
-  // Die Wahlen rechnen mit, ihr Aufpreis eingeschlossen.
+  const parts = checkParts(item, variant.id, args);
+  if ('result' in parts) return parts.result;
+  return pricedItem(
+    tx,
+    { item, variant, choiceIds, parts },
+    args.order_type ?? 'delivery',
+    ctx.now,
+    notAvailable,
+  );
+}
+
+// Die Extras und Zutaten der Anfrage gegen das Gericht: erst die Extras, dann die Zutaten, die weg sollen; gefragt wird
+// nur nach dem ersten unklaren Teil. Sonst die zugeordneten Teile.
+function checkParts(
+  item: OrderingMenuItem,
+  variantId: string,
+  args: CheckMenuItemArgs,
+): { readonly result: MenuItemCheck } | PickedPositionParts {
+  const extras = pickParts(
+    item.options.map((o) => ({ id: o.id, name: o.name })),
+    args.extras ?? [],
+    args.option_ids ?? [],
+    'list_all',
+  );
+  const removals = pickParts(
+    item.ingredients.map((i) => ({ id: i.id, name: i.name })),
+    args.without ?? [],
+    args.removed_ingredient_ids ?? [],
+    'never_list',
+  );
+  // Was schon zugeordnet ist; jede Antwort zu einem unklaren Namen nennt es, damit die KI nur diesen einen ersetzt oder
+  // weglaesst.
+  const chosen = {
+    choice_ids: args.choice_ids ?? [],
+    option_ids: extras.picked.map((p) => p.id),
+    removed_ingredient_ids: removals.picked.map((p) => p.id),
+  } as const;
+  const question = {
+    next_step: 'ask_extra',
+    item_id: item.id,
+    variant_id: variantId,
+    item_name: item.name,
+    ...chosen,
+  } as const;
+  const notOffered = (part: 'extra' | 'without', index: number): MenuItemCheck => ({
+    outcome: 'part_not_offered',
+    next_step: 'offer_alternative',
+    part,
+    item_id: item.id,
+    item_name: item.name,
+    spoken_index: index,
+    ...chosen,
+  });
+  const open = extras.open;
+  if (open !== undefined) {
+    switch (open.kind) {
+      case 'ask': {
+        const candidates = open.candidates.map((c) => ({ option_id: c.id, name: c.name }));
+        const result = {
+          outcome: 'extra_unknown',
+          ...question,
+          spoken_index: open.index,
+          candidates,
+        } as const;
+        return { result };
+      }
+      case 'not_offered':
+        return { result: notOffered('extra', open.index) };
+      case 'indistinguishable':
+        return { result: indistinguishable('extra', open.index) };
+    }
+  }
+  const removal = removals.open;
+  if (removal === undefined) return { extras: extras.picked, removals: removals.picked };
+  switch (removal.kind) {
+    case 'ask': {
+      const candidates = removal.candidates.map((c) => ({ ingredient_id: c.id, name: c.name }));
+      const result = {
+        outcome: 'without_unknown',
+        ...question,
+        spoken_index: removal.index,
+        candidates,
+      } as const;
+      return { result };
+    }
+    case 'not_offered':
+      return { result: notOffered('without', removal.index) };
+    case 'indistinguishable':
+      return { result: indistinguishable('without', removal.index) };
+  }
+}
+
+function indistinguishable(part: 'extra' | 'without', index: number): MenuItemCheck {
+  return {
+    outcome: 'part_indistinguishable',
+    next_step: 'hand_to_human',
+    part,
+    spoken_index: index,
+  };
+}
+
+interface PickedPositionParts {
+  readonly extras: readonly Part[];
+  readonly removals: readonly Part[];
+}
+
+interface CheckedPosition {
+  readonly item: OrderingMenuItem;
+  readonly variant: OrderingMenuVariant;
+  readonly choiceIds: readonly string[];
+  readonly parts: PickedPositionParts;
+}
+
+// Der Preis eines Stuecks aus der einen Rechnung. Ohne Bestellart gilt die Lieferung, der haeufigste Fall am Telefon;
+// ein Tagespreis kann je Bestellart abweichen. Wahl, Extras und weggelassene Zutaten rechnen mit, Aufpreis und Ausgleich
+// eingeschlossen.
+async function pricedItem(
+  tx: Tx,
+  { item, variant, choiceIds, parts }: CheckedPosition,
+  orderType: OrderType,
+  now: Date,
+  notAvailable: MenuItemCheck,
+): Promise<MenuItemCheck> {
+  const optionIds = parts.extras.map((p) => p.id);
+  const removedIds = parts.removals.map((p) => p.id);
   const position = [
-    { item_id: item.id, variant_id: variant.id, quantity: 1, choice_ids: choiceIds },
+    {
+      item_id: item.id,
+      variant_id: variant.id,
+      quantity: 1,
+      choice_ids: choiceIds,
+      option_ids: optionIds,
+      removed_ingredient_ids: removedIds,
+    },
   ] as const;
-  const orderType = args.order_type ?? 'delivery';
   const draft: OrderQuoteDraft =
     orderType === 'delivery'
       ? { order_type: 'delivery', items: position }
       : { order_type: orderType, items: position };
   const { timezone, business_day_cutoff } = await readTenantClock(tx);
-  const quote = await quoteOrder(tx, draft, timezone, ctx.now, business_day_cutoff);
+  const quote = await quoteOrder(tx, draft, timezone, now, business_day_cutoff);
   if (!quote.goods.ok) {
-    // Zwischen Karte und Rechnung ausgeschaltet oder entfernt: wie oben.
-    if (quote.goods.error === 'item_unavailable') return notAvailable;
-    // Der Artikel steht auf der Karte; lehnt die Rechnung ihn trotzdem als unbekannt ab (Fehlpflege oder eine Aenderung
-    // dazwischen), passt ein Teil nicht, wie in der Angebotspruefung.
-    if (quote.goods.error === 'not_found') return PART_NOT_ON_ITEM;
-    // Ein fehlender Preis entsteht nur an einem Extra, eine fehlende Wahl ist oben schon gefragt: Fuer eine Position
-    // ohne Extras ist beides eine verletzte Invariante. Der Handler uebergibt dann an eine Person, wie das Angebot bei
-    // `price_missing`.
-    throw new Error('checkMenuItem: Rechnung lehnt eine Position ohne Extras ab');
+    switch (quote.goods.error) {
+      // Zwischen Karte und Rechnung ausgeschaltet oder entfernt: wie bei der Karte.
+      case 'item_unavailable':
+        return notAvailable;
+      // Der Artikel steht auf der Karte; lehnt die Rechnung ihn trotzdem als unbekannt ab (Fehlpflege oder eine
+      // Aenderung dazwischen), passt ein Teil nicht, wie in der Angebotspruefung.
+      case 'not_found':
+        return PART_NOT_ON_ITEM;
+      // Ein Extra ohne Aufpreis fuer diese Groesse ist Fehlpflege: an eine Person, wie das Angebot, nie still 0 EUR.
+      case 'price_missing':
+        return { outcome: 'price_missing', next_step: 'hand_to_human' };
+      // Eine fehlende Wahl ist vorher schon gefragt: hier eine verletzte Invariante.
+      default:
+        throw new Error('checkMenuItem: Rechnung lehnt eine Position mit vollstaendiger Wahl ab');
+    }
   }
   const [line] = quote.goods.lines;
   if (line === undefined) throw new Error('checkMenuItem: Rechnung ohne Zeile');
@@ -103,6 +242,10 @@ export async function checkMenuItem(
     // Eine einzige Groesse ist keine Wahl und wird nicht genannt.
     variant_name: item.variants.length > 1 ? variant.name : null,
     price_cents: line.line_total_cents,
+    option_ids: optionIds,
+    option_names: parts.extras.map((p) => p.name),
+    removed_ingredient_ids: removedIds,
+    removed_names: parts.removals.map((p) => p.name),
   };
 }
 
@@ -169,7 +312,7 @@ function pickItem(items: readonly OrderingMenuItem[], query: string): OrderingMe
 // Nur Artikel, deren Name auf der Liste einmalig ist: Wer einen von zwei gleichnamigen nennt, landete wieder bei
 // derselben Rueckfrage (dieselbe Regel wie bei gleichnamigen Zonen). Artikelnummern unterscheiden sie nicht, weil
 // die Karte sie nicht immer fuehrt und die KI sie nicht vorliest.
-function distinctByName(items: readonly OrderingMenuItem[]): readonly OrderingMenuItem[] {
+function distinctByName<T extends { readonly name: string }>(items: readonly T[]): readonly T[] {
   const count = new Map<string, number>();
   for (const item of items) {
     const key = normalizeSearchText(item.name);
@@ -195,4 +338,153 @@ function pickVariant(
   if (equal.length > 0) return equal.length === 1 ? (equal[0]?.v ?? null) : null;
   const prefixed = names.filter((n) => n.name.startsWith(wanted));
   return prefixed.length === 1 ? (prefixed[0]?.v ?? null) : null;
+}
+
+// Ein Extra oder eine Zutat des Gerichts, in der Reihenfolge der Karte.
+interface Part {
+  readonly id: string;
+  readonly name: string;
+}
+
+// Was ein unklarer Name verlangt: unter Kandidaten waehlen lassen, sagen, dass es ihn am Gericht nicht gibt, oder eine
+// Person (mehrere Teile gleichen Namens; eine Rueckfrage liefe im Kreis).
+type OpenPart =
+  | { readonly kind: 'ask'; readonly candidates: readonly Part[] }
+  | { readonly kind: 'not_offered' }
+  | { readonly kind: 'indistinguishable' };
+
+interface PickedParts {
+  // Was zugeordnet ist, per ID oder eindeutigem Namen, ohne Doppel, in der Reihenfolge der Karte.
+  readonly picked: readonly Part[];
+  // Der erste Name, der sich nicht eindeutig zuordnen laesst, mit seiner Stelle in der Anfrage.
+  readonly open: (OpenPart & { readonly index: number }) | undefined;
+}
+
+// Ohne jeden Treffer: Bei Extras stehen alle Extras des Gerichts zur Wahl, wenn es wenige sind. Zutaten werden dann nie
+// aufgezaehlt: „ohne Nuesse“ beantwortet mit „ich kann Tomaten oder Kaese weglassen“ klaenge wie eine Auskunft zu
+// Allergenen.
+type NoMatch = 'list_all' | 'never_list';
+
+// Namen und IDs der Extras bzw. Zutaten zusammen: Die IDs sind schon geprueft (`hasForeignPart`), jeder Name wird
+// zugeordnet (gleich, an der Wortgrenze oder mit Endung, nie geraten). Ein unklarer Name ist nie durch eine Kennung
+// beantwortet: Seine Rueckfrage zeigt nur, was noch nicht gewaehlt ist, also nie die Kennung, die mitkommt; die KI
+// ersetzt den Namen durch die gewaehlte Kennung. Bleibt nichts zu zeigen, ist ein Name mit Treffern beantwortet (alle
+// gewaehlt), einen ohne Treffer gibt es nicht. Gefiltert wird erst nach allen Namen. Treffen zwei Schreibweisen
+// dasselbe Teil („Zwiebel“, „Zwiebeln“), ist es ein Wunsch: Das Teil steht einmal in der Position.
+function pickParts(
+  offered: readonly Part[],
+  spoken: readonly string[],
+  ids: readonly string[],
+  noMatch: NoMatch,
+): PickedParts {
+  const chosen = new Set(ids);
+  const unclear: Unclear[] = [];
+  for (const [index, name] of spoken.entries()) {
+    const { parts, sure } = matchingParts(offered, name);
+    const [only, second] = parts;
+    if (sure && only !== undefined && second === undefined) {
+      chosen.add(only.id);
+      continue;
+    }
+    unclear.push({ open: openPart(offered, parts, noMatch), matched: parts.length > 0, index });
+  }
+  return { picked: offered.filter((p) => chosen.has(p.id)), open: firstOpen(unclear, chosen) };
+}
+
+// Ein unklarer Name mit seiner Rueckfrage und Stelle; `matched`: ob der Name auf Teile des Gerichts passt.
+interface Unclear {
+  readonly open: OpenPart;
+  readonly matched: boolean;
+  readonly index: number;
+}
+
+// Was ein unklarer Name verlangt. Kandidaten nur mit eindeutigem Namen (dieselbe Regel wie bei Artikeln); tragen alle
+// Treffer denselben Namen, liefe jede Rueckfrage im Kreis.
+function openPart(offered: readonly Part[], matches: readonly Part[], noMatch: NoMatch): OpenPart {
+  if (matches.length > 0) {
+    const distinct = distinctByName(matches);
+    // Mehr Praefix-Treffer als `MAX_EXTRA_CANDIDATES` liest die Rueckfrage nicht vor; die ersten in der Reihenfolge
+    // der Karte reichen, der Gast kann genauer werden.
+    return distinct.length === 0
+      ? { kind: 'indistinguishable' }
+      : { kind: 'ask', candidates: distinct.slice(0, MAX_EXTRA_CANDIDATES) };
+  }
+  if (noMatch === 'never_list') return { kind: 'not_offered' };
+  const distinct = distinctByName(offered);
+  return distinct.length > 0 && distinct.length <= MAX_EXTRA_CANDIDATES
+    ? { kind: 'ask', candidates: distinct }
+    : { kind: 'not_offered' };
+}
+
+// Die erste offene Rueckfrage, ohne schon Gewaehltes.
+function firstOpen(
+  unclear: readonly Unclear[],
+  chosen: ReadonlySet<string>,
+): (OpenPart & { readonly index: number }) | undefined {
+  for (const { open, matched, index } of unclear) {
+    if (open.kind !== 'ask') return { ...open, index };
+    const candidates = open.candidates.filter((p) => !chosen.has(p.id));
+    if (candidates.length > 0) return { kind: 'ask', candidates, index };
+    if (!matched) return { kind: 'not_offered', index };
+  }
+  return undefined;
+}
+
+// Woerter, mit denen Gaeste ein Extra oder eine Zutat einleiten und Karten Extras benennen („extra Kaese“, „keine
+// Zwiebeln“). Sie werden vorn abgeschnitten, solange danach noch etwas bleibt. Mengenwoerter („doppelt“, „mehr“)
+// bleiben: „doppelt Kaese“ ist nicht „extra Kaese“.
+const FILLER_WORDS: ReadonlySet<string> = new Set([
+  'extra',
+  'mit',
+  'ohne',
+  'kein',
+  'keine',
+  'keinen',
+]);
+
+// Was hinter dem kuerzeren Namen stehen darf, damit beide dasselbe meinen: eine Endung („Zwiebeln“ zu „Zwiebel“) oder
+// ein weiteres Wort („Schinken“ zu „Schinken roh“), nie ein Wortteil („Kaesesosse“ ist kein Kaese).
+const ENDINGS: ReadonlySet<string> = new Set(['n', 'e', 's', 'en', 'es']);
+
+// Ab dieser Laenge (nach dem Normalisieren) zaehlt auch ein Praefix; kuerzer nur der gleiche Name, sonst ordnete „k“
+// still einem Teil zu.
+const MIN_PREFIX_LENGTH = 3;
+
+// Die Teile gleichen Namens; sonst die, bei denen der eine Name mit dem anderen beginnt und nur eine Endung oder (bei
+// der Karte) ein weiteres Wort folgt. `sure`: ein Treffer darf still zugeordnet werden. Beginnt ein Kartenname nur mit
+// der Angabe, mitten in einem zusammengesetzten Wort („Schinken“ in „Schinkenwuerfel“), sind das Kandidaten fuer eine
+// Rueckfrage, nie ein stiller Treffer.
+function matchingParts(
+  offered: readonly Part[],
+  spoken: string,
+): { readonly parts: readonly Part[]; readonly sure: boolean } {
+  const none = { parts: [], sure: false } as const;
+  const wanted = withoutFillers(normalizeSearchText(spoken));
+  if (wanted.length === 0) return none;
+  const names = offered.map((p) => ({ p, name: withoutFillers(normalizeSearchText(p.name)) }));
+  const equal = names.filter((n) => n.name === wanted);
+  if (equal.length > 0) return { parts: equal.map((n) => n.p), sure: true };
+  if (wanted.length < MIN_PREFIX_LENGTH) return none;
+  const close = names.filter(
+    (n) =>
+      n.name.length >= MIN_PREFIX_LENGTH &&
+      (continues(n.name, wanted, true) || continues(wanted, n.name, false)),
+  );
+  if (close.length > 0) return { parts: close.map((n) => n.p), sure: true };
+  const inWord = names.filter((n) => n.name.startsWith(wanted));
+  return { parts: inWord.map((n) => n.p), sure: false };
+}
+
+// Ob `longer` mit `shorter` beginnt und danach nur eine Endung oder, wenn `word`, ein weiteres Wort folgt.
+function continues(longer: string, shorter: string, word: boolean): boolean {
+  if (!longer.startsWith(shorter)) return false;
+  const rest = longer.slice(shorter.length);
+  return ENDINGS.has(rest) || (word && rest.startsWith(' '));
+}
+
+function withoutFillers(name: string): string {
+  const words = name.split(' ');
+  let first = 0;
+  while (first < words.length - 1 && FILLER_WORDS.has(words[first] ?? '')) first += 1;
+  return words.slice(first).join(' ');
 }

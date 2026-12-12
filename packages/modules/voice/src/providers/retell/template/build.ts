@@ -48,11 +48,12 @@ import { RETELL_MODEL, TEMPLATE_VERSION } from './version.js';
 // (Grenzen, KI-Ansage, Pfade, die Sätze rund um das Anlegen) kommen aus `packages/schemas`, gegen die auch die
 // Prüfliste prüft.
 //
-// Umfang dieser Version (ADR 0070): Aufnahme mit den Prüf-Funktionen des Servers, Angebot mit Name und Adresse, die
-// Zusammenfassung des Servers, auf das ausdrückliche Ja `create_order` mit der Nummer des Angebots, danach genau ein
-// freigegebener Endsatz. Rückruf-Zettel und Durchstellen an die zweite Nummer gibt es noch nicht. Auf jedem Weg zum
-// Menschen und über den globalen Ausweg endet das Gespräch deshalb in einem Endknoten mit einem festen Satz, der kein
-// Verbinden ankündigt. Will der Server übergeben, wird sein Satz nicht gesprochen, denn er kündigt ein Verbinden an.
+// Umfang dieser Version (ADR 0070): Aufnahme mit den Prüf-Funktionen des Servers, Extras und „ohne“ eingeschlossen,
+// Angebot mit Name und Adresse, die Zusammenfassung des Servers, auf das ausdrückliche Ja `create_order` mit der
+// Nummer des Angebots, danach genau ein freigegebener Endsatz. Rückruf-Zettel und Durchstellen an die zweite Nummer gibt
+// es noch nicht. Auf jedem Weg zum Menschen und über den globalen Ausweg endet das Gespräch deshalb in einem Endknoten
+// mit einem festen Satz, der kein Verbinden ankündigt. Will der Server übergeben, wird sein Satz nicht gesprochen, denn
+// er kündigt ein Verbinden an.
 //
 // Die gemerkte Adresse (`get_customer_by_phone`) bietet diese Version nicht an.
 
@@ -130,6 +131,12 @@ const ids = (description: string) => ({
   items: { type: 'string' },
   description,
 });
+// Namen, wie der Gast sie sagt; im Schema dieselbe Form wie Kennungen, aber fuer den Leser getrennt.
+const texts = (description: string) => ({
+  type: 'array',
+  items: { type: 'string' },
+  description,
+});
 const ORDER_TYPE = {
   type: 'string',
   enum: ['pickup', 'delivery'],
@@ -186,6 +193,10 @@ function toolsOf(spec: AgentSpec): RetellCustomTool[] {
         size: text(TOOL_TEXT.size),
         variant_id: text(TOOL_TEXT.variantId),
         choice_ids: ids(TOOL_TEXT.choiceIds),
+        extras: texts(TOOL_TEXT.extras),
+        without: texts(TOOL_TEXT.without),
+        option_ids: ids(TOOL_TEXT.optionIds),
+        removed_ingredient_ids: ids(TOOL_TEXT.removedIngredientIds),
         order_type: ORDER_TYPE,
       },
       required: [],
@@ -226,6 +237,8 @@ function toolsOf(spec: AgentSpec): RetellCustomTool[] {
               variant_id: text(TOOL_TEXT.quoteVariantId),
               quantity: { type: 'integer', description: TOOL_TEXT.quantity },
               choice_ids: ids(TOOL_TEXT.choiceIds),
+              option_ids: ids(TOOL_TEXT.quoteOptionIds),
+              removed_ingredient_ids: ids(TOOL_TEXT.quoteRemovedIngredientIds),
             },
             required: ['item_id', 'variant_id', 'quantity'],
           },

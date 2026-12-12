@@ -9,6 +9,7 @@ import { generated } from './helpers/retell-setup.js';
 
 const FROZEN: Readonly<Record<number, { readonly sha256: string; readonly bytes: number }>> = {
   2: { sha256: 'bb225f05e63feaa04f8f3c060b6056ddc113365f88fa0b7ff2bcd69da612356a', bytes: 25068 },
+  3: { sha256: '09ff2c3caada30e0a7e77e7b1a13e4c2f343c63c1c7ff6564baf28b53108d86f', bytes: 27365 },
 };
 
 describe('the Retell template is frozen per version', () => {

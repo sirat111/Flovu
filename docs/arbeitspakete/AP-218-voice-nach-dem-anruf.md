@@ -32,7 +32,7 @@ Danach ist jedes Anruf-Ende auf eine feste Feldliste beschränkt, ein täglicher
 - [x] K30: Takt `voice_drift` liest die veröffentlichte Version täglich zurück und meldet Abweichungen, repariert nie — geprüft
 - [ ] K34: Fehlerarten mit heutigem Auslöser gebaut und in ADR 0060 nachgetragen — geprüft; **Tagessummen nicht gebaut** (Frage 1 an Sirat)
 - [x] Kein Aufruf bei Retell in Tests, nur über die Ersätze in `testing/` — geprüft
-- [x] `pnpm check:throwaway` grün — geprüft am 2026-12-12 mit Migration 0062, nach dem Einmischen von AP-217 (Migration 0061)
+- [x] `pnpm check:throwaway` grün — geprüft am 2026-12-12 mit Migration 0062, nach dem Einmischen von AP-217 (Migration 0061) und AP-219
 
 ## Team
 
@@ -64,7 +64,7 @@ Plan von `planner` (2026-12-11). K14 steht seit V4.3/V4.4 (`call-log.ts`, `serve
 - [x] 2 · Testen zuerst — je Schritt zuerst rot (fehlendes `end_reason`, fehlende Takte, Tabelle und Adapter)
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — `code-reviewer`, `tenant-isolation-guard`, `compliance-guard`, `security-reviewer`, `silent-failure-hunter`, `database-reviewer` ohne Vorwissen; ein Blocker (still entstehende Prüflücke) und die „sollte“-Funde in zwei Runden behoben, Nachprüfung ohne Blocker
-- [x] 5 · Verifizieren — `pnpm check:throwaway` grün am 2026-12-12 mit Migration 0062 (16 957 Einheits-, 6 713 DB-Tests); drizzle-kit findet keine Schema-Abweichung
+- [x] 5 · Verifizieren — `pnpm check:throwaway` grün am 2026-12-12 mit Migration 0062 (17 007 Einheits-, 6 749 DB-Tests); drizzle-kit findet keine Schema-Abweichung
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
