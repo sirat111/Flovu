@@ -55,8 +55,8 @@ function quoteKeyOf(quoteId: string): string {
 
 // Ablegen und Anlegen desselben Gespraechs laufen nacheinander (ADR 0070 Punkt 2, nur das juengste Angebot gilt): Jeder
 // Befehl nimmt zuerst diese Transaktionssperre je (Restaurant, Gespraech). Sperr-Reihenfolge: sie kommt immer vor der
-// Sperre des Tagesabschlusses (`business-day-gate.ts`). Der Marker `order_quote:` trennt diesen Lock-Raum von anderen.
-async function lockConversation(tx: Tx, conversationRef: string): Promise<void> {
+// Sperre des Tagesabschlusses (`business-day-gate.ts`). Der Rueckruf-Zettel nimmt dieselbe (`callback-tickets.ts`). Der Marker `order_quote:` trennt diesen Lock-Raum von anderen.
+export async function lockConversation(tx: Tx, conversationRef: string): Promise<void> {
   await tx.execute(sql`
     select pg_advisory_xact_lock(hashtextextended(
       'order_quote:' || ${LOCK_TENANT_ID} || ':' || ${conversationRef}::uuid::text, 0))
@@ -177,6 +177,7 @@ export async function createOrderFromQuote(
   const parsed = CreateOrderFromQuoteInputSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: 'invalid_input' };
   const { quote_id: quoteId, conversation_ref: conversationRef, actor, channel } = parsed.data;
+  const consent = parsed.data.remember_customer;
   const key = quoteKeyOf(quoteId);
   await lockConversation(tx, conversationRef);
 
@@ -214,6 +215,13 @@ export async function createOrderFromQuote(
       idempotency_key: key,
       expected_total_cents: quote.total_cents,
       acknowledged: false,
+      // Gefragt wird erst nach dem Vorlesen: Die Antwort steht nie im Angebot, sondern kommt mit dem Anlegen.
+      ...(consent === undefined
+        ? {}
+        : {
+            remember_customer: consent.answer,
+            remember_customer_question_version: consent.question_version,
+          }),
     },
     quoted.data,
     deps,

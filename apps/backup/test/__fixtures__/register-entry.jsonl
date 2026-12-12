@@ -1,3 +1,4 @@
 {"seq":"42","tenant_id":"7e57e57e-0000-4000-8000-0000000000a1","target_kind":"order_details","target_id":"7e57e57e-0000-4000-8000-0000000000b1","occurred_at":"2026-11-20T10:00:00.123Z"}
 {"seq":"43","tenant_id":"7e57e57e-0000-4000-8000-0000000000a1","target_kind":"order_notes","target_id":"7e57e57e-0000-4000-8000-0000000000b1","occurred_at":"2026-11-20T10:00:00.123Z"}
 {"seq":"44","tenant_id":"7e57e57e-0000-4000-8000-0000000000a1","target_kind":"customer","target_id":"7e57e57e-0000-4000-8000-0000000000c1","occurred_at":"2026-11-20T10:00:00.123Z"}
+{"seq":"45","tenant_id":"7e57e57e-0000-4000-8000-0000000000a1","target_kind":"callback_ticket","target_id":"7e57e57e-0000-4000-8000-0000000000d1","occurred_at":"2026-11-20T10:00:00.123Z"}

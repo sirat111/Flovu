@@ -13,6 +13,7 @@ import { NonNegativeCentsSchema } from './money.js';
 import { PromisedMinutesSchema, SavedQuoteLineSchema } from './order-checks.js';
 import { refineOneTime } from './order-time.js';
 import { ChannelSchema, OrderTypeSchema } from './order-type.js';
+import { RememberCustomerConsentSchema } from './consent.js';
 
 // Angebot mit Nummer (ADR 0070): Ein Gespraech legt einen Entwurf ab, der Server rechnet ihn mit derselben Rechnung
 // wie `createOrder` und gibt eine Nummer zurueck; angelegt wird spaeter nur ueber diese Nummer. Der Entwurf traegt Name,
@@ -48,6 +49,7 @@ const DRAFT_OMIT = {
   idempotency_key: true,
   expected_total_cents: true,
   acknowledged: true,
+  remember_customer_question_version: true,
 } as const;
 
 export const SavedQuoteDraftSchema = z
@@ -121,13 +123,15 @@ export const SaveOrderQuoteResultSchema = z.union([
 ]);
 export type SaveOrderQuoteResult = z.infer<typeof SaveOrderQuoteResultSchema>;
 
-// Angelegt wird nur ueber die Nummer; Akteur und Kanal setzt der Aufrufer, nie der Entwurf.
+// Angelegt wird nur ueber die Nummer; Akteur und Kanal setzt der Aufrufer, nie der Entwurf. `remember_customer`: die
+// Antwort auf „Adresse merken?", wenn nach dem Vorlesen gefragt wurde (ADR 0066); fehlt sie, wurde nicht gefragt.
 export const CreateOrderFromQuoteInputSchema = z
   .object({
     quote_id: LowerUuidSchema,
     conversation_ref: ConversationRefSchema,
     actor: ActorSchema,
     channel: ChannelSchema,
+    remember_customer: RememberCustomerConsentSchema.optional(),
   })
   .strict();
 export type CreateOrderFromQuoteInput = z.infer<typeof CreateOrderFromQuoteInputSchema>;

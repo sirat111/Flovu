@@ -4,6 +4,7 @@ import {
   ConsentRevokedPayloadSchema,
   CustomerDataErasedPayloadSchema,
   type DeletionTargetKind,
+  type ErasedOrderPart,
   type EraseCustomerDataInput,
   EraseCustomerDataInputSchema,
   type EraseCustomerDataResult,
@@ -24,9 +25,10 @@ import { assertRecorded, TENANT } from './sql-helpers.js';
 
 // Loeschweg fuer Personendaten (ADR 0066 Abschnitt 4 und Entscheidung vom 2026-11-19). Die eine Kern-Funktion fuer jede
 // harte Loeschung, von Hand wie von der Loeschfrist-Durchsicht (`retention-pass.ts`): Sie entfernt nur Klasse a (ADR 0016) — Kundeneintrag,
-// Kundendaten der Bestellung, Positionsnotizen aller Fassungen — und laesst den Beleg stehen. Im selben Schritt schreibt
+// Kundendaten der Bestellung, Positionsnotizen aller Fassungen, Rueckruf-Zettel (ADR 0074) — und laesst den Beleg stehen. Im selben Schritt schreibt
 // sie je geloeschtem Ziel einen Eintrag ins Loeschregister (Abschnitt 7) und die Ereignisse: `customer_data.erased` je
-// Bestellung (daran erkennen die Lesewege „geloescht" statt „kaputt", Q84) und `consent.revoked` je Kundeneintrag. Alles
+// Bestellung (daran erkennen die Lesewege „geloescht" statt „kaputt", Q84) und `consent.revoked` je Kundeneintrag; ein Zettel
+// steht nur im Register. Alles
 // personenfrei; die Rufnummer verlaesst die Funktion nie.
 //
 // Alles oder nichts: Ist eine betroffene Bestellung noch offen, wird nichts geloescht (dem Fahrer fehlte sonst die
@@ -41,6 +43,8 @@ type ErasedOrderRow = { order_id: string };
 interface Plan {
   readonly customerId: string | null;
   readonly orders: readonly OrderRow[];
+  // Auch die Rueckruf-Zettel mit dieser Nummer; die an den Bestellungen gehen immer mit.
+  readonly ticketPhoneKey: string | null;
 }
 
 // Der Kundeneintrag zur Rufnummer, gesperrt: Zwei Loeschungen derselben Nummer laufen nacheinander.
@@ -68,7 +72,8 @@ async function lockExpiredCustomer(
   return res.rows[0]?.id ?? null;
 }
 
-// Alle Bestellungen mit Kundendaten zu dieser Rufnummer, ueber den Schluessel oder den Verweis auf den Eintrag,
+// Alle Bestellungen mit Kundendaten zu dieser Rufnummer, ueber den Schluessel, den Verweis auf den Eintrag oder einen
+// Rueckruf-Zettel mit dieser Nummer (ein Anruf ohne uebermittelte Nummer, der sie erst bei der Uebergabe nannte),
 // sortiert gesperrt, damit sich zwei Loeschungen nicht gegenseitig festhalten.
 async function lockOrdersOfPhone(
   tx: Tx,
@@ -84,6 +89,10 @@ async function lockOrdersOfPhone(
            from order_customer_details d
           where d.tenant_id = ${TENANT}
             and (d.contact_phone_key = ${phoneKey} or d.customer_id = ${customerId}::uuid)
+         union
+         select t.order_id
+           from callback_tickets t
+          where t.tenant_id = ${TENANT} and t.callback_phone_key = ${phoneKey} and t.order_id is not null
        )
      order by o.id
        for update
@@ -100,20 +109,31 @@ async function lockOrder(tx: Tx, orderId: string): Promise<readonly OrderRow[]> 
 
 async function planOf(tx: Tx, input: EraseCustomerDataInput): Promise<Plan | null> {
   if (input.scope === 'order') {
-    return { customerId: null, orders: await lockOrder(tx, input.order_id) };
+    return {
+      customerId: null,
+      orders: await lockOrder(tx, input.order_id),
+      ticketPhoneKey: null,
+    };
   }
   if (input.scope === 'expired_entry') {
     return {
       customerId: await lockExpiredCustomer(tx, input.customer_id, input.expired_before),
       orders: [],
+      ticketPhoneKey: null,
     };
   }
   // Dieselbe Regel wie beim Merken, mit Ortsvorwahl; die eigene Nummer des Restaurants ist hier nicht ausgenommen.
   const phoneKey = phoneKeyOf(input.phone, (await readTenantPhoneKeys(tx, { lock: true })).rule);
   if (phoneKey === null) return null;
   const customerId = await lockCustomer(tx, phoneKey);
-  if (input.scope === 'customer_entry') return { customerId, orders: [] };
-  return { customerId, orders: await lockOrdersOfPhone(tx, phoneKey, customerId) };
+  if (input.scope === 'customer_entry') {
+    return { customerId, orders: [], ticketPhoneKey: null };
+  }
+  return {
+    customerId,
+    orders: await lockOrdersOfPhone(tx, phoneKey, customerId),
+    ticketPhoneKey: phoneKey,
+  };
 }
 
 function isOpen(row: OrderRow): boolean {
@@ -149,10 +169,46 @@ async function deleteCustomer(tx: Tx, customerId: string | null): Promise<string
   return res.rows[0]?.id ?? null;
 }
 
+// Die ganze Zeile, offen wie erledigt: Ohne Nummer, Name und Adresse sagt ein Zettel nichts mehr. Sperr-Reihenfolge:
+// Kundeneintrag, Bestellungen, dann die Zettel. Zwei Loeschungen verschiedener Nummern koennen dieselben Zettel treffen;
+// verklemmen sie sich, rollt PostgreSQL eine ganz zurueck.
+async function deleteTickets(
+  tx: Tx,
+  match: { readonly phoneKey: string | null; readonly orderIds: readonly string[] },
+): Promise<readonly string[]> {
+  if (match.phoneKey === null && match.orderIds.length === 0) return [];
+  const ofOrders =
+    match.orderIds.length === 0 ? sql`false` : sql`order_id in ${[...match.orderIds]}`;
+  const res = await tx.execute<IdRow & { order_id: string | null }>(sql`
+    delete from callback_tickets
+     where tenant_id = ${TENANT} and (callback_phone_key = ${match.phoneKey} or ${ofOrders})
+    returning id, order_id
+  `);
+  // Die Bestellung kam erst waehrend dieser Loeschung auf den Zettel: Ihre Kundendaten blieben stehen, und nichts fuehrte
+  // mehr von der Nummer zu ihr. Alles zurueck; der naechste Versuch sieht sie.
+  if (res.rows.some((row) => row.order_id !== null && !match.orderIds.includes(row.order_id))) {
+    throw new Error('eraseCustomerData: waehrend der Loeschung kam eine Bestellung hinzu');
+  }
+  return res.rows.map((row) => row.id).sort();
+}
+
+async function deleteTicketsById(tx: Tx, ids: readonly string[]): Promise<readonly string[]> {
+  if (ids.length === 0) return [];
+  const res = await tx.execute<IdRow>(sql`
+    delete from callback_tickets where tenant_id = ${TENANT} and id in ${[...ids]} returning id
+  `);
+  return res.rows.map((row) => row.id).sort();
+}
+
+function ticketCountOf(ids: readonly string[]): { readonly callback_tickets?: number } {
+  return ids.length === 0 ? {} : { callback_tickets: ids.length };
+}
+
 interface Erased {
   readonly customerIds: readonly string[];
   // Je Bestellung, was entfernt wurde, in fester Reihenfolge.
-  readonly orders: ReadonlyMap<string, readonly Exclude<DeletionTargetKind, 'customer'>[]>;
+  readonly orders: ReadonlyMap<string, readonly ErasedOrderPart[]>;
+  readonly ticketIds: readonly string[];
 }
 
 // Nur nach einer Loeschung in derselben Transaktion aufrufen: Der Schieber des Sicherungs-Containers verlaesst sich
@@ -163,6 +219,7 @@ async function recordInRegister(tx: Tx, erased: Erased, now: Date): Promise<void
   for (const [orderId, kinds] of erased.orders) {
     for (const kind of kinds) entries.push({ kind, id: orderId });
   }
+  for (const id of erased.ticketIds) entries.push({ kind: 'callback_ticket', id });
   for (const entry of entries) {
     await tx.execute(sql`
       insert into deletion_log (tenant_id, target_kind, target_id, occurred_at)
@@ -201,10 +258,10 @@ function erasedOrders(
   orderIds: readonly string[],
   details: ReadonlySet<string>,
   notes: ReadonlySet<string>,
-): Map<string, Exclude<DeletionTargetKind, 'customer'>[]> {
-  const orders = new Map<string, Exclude<DeletionTargetKind, 'customer'>[]>();
+): Map<string, ErasedOrderPart[]> {
+  const orders = new Map<string, ErasedOrderPart[]>();
   for (const orderId of orderIds) {
-    const kinds: Exclude<DeletionTargetKind, 'customer'>[] = [];
+    const kinds: ErasedOrderPart[] = [];
     if (details.has(orderId)) kinds.push('order_details');
     if (notes.has(orderId)) kinds.push('order_notes');
     if (kinds.length > 0) orders.set(orderId, kinds);
@@ -232,13 +289,26 @@ export async function eraseCustomerData(
   const notes = await deleteOrderRows(tx, 'order_item_notes', orderIds);
   const customerId = await deleteCustomer(tx, plan.customerId);
 
-  const orders = erasedOrders(orderIds, details, notes);
-  if (customerId === null && orders.size === 0) return { ok: false, error: 'not_found' };
+  const ticketIds = await deleteTickets(tx, { phoneKey: plan.ticketPhoneKey, orderIds });
 
-  const erased: Erased = { customerIds: customerId === null ? [] : [customerId], orders };
+  const orders = erasedOrders(orderIds, details, notes);
+  if (customerId === null && orders.size === 0 && ticketIds.length === 0) {
+    return { ok: false, error: 'not_found' };
+  }
+
+  const erased: Erased = {
+    customerIds: customerId === null ? [] : [customerId],
+    orders,
+    ticketIds,
+  };
   await recordInRegister(tx, erased, deps.now());
   await recordEvents(tx, erased, data.scope, data.actor);
-  return { ok: true, customer_entries: customerId === null ? 0 : 1, orders: orders.size };
+  return {
+    ok: true,
+    customer_entries: customerId === null ? 0 : 1,
+    orders: orders.size,
+    ...ticketCountOf(ticketIds),
+  };
 }
 
 // Zusammenfuehren nach dem Setzen der Ortsvorwahl (`setTenantAreaCode`, E16): Die Bestellungen verweisen schon auf den
@@ -258,7 +328,7 @@ export async function eraseMergedCustomers(
       throw new Error('eraseMergedCustomers: Kundeneintrag trotz Sperre nicht geloescht');
     erasedIds.push(deleted);
   }
-  const erased: Erased = { customerIds: erasedIds, orders: new Map() };
+  const erased: Erased = { customerIds: erasedIds, orders: new Map(), ticketIds: [] };
   await recordInRegister(tx, erased, context.now);
   await recordEvents(tx, erased, AREA_CODE_MERGE_SCOPE, context.actor);
 }
@@ -288,10 +358,17 @@ export async function replayErasures(
     if (deleted !== null) customerIds.push(deleted);
   }
 
+  const ticketIds = await deleteTicketsById(tx, idsOf('callback_ticket'));
+
   const orderIds = [...new Set([...idsOf('order_details'), ...idsOf('order_notes')])].sort();
   const orders = erasedOrders(orderIds, details, notes);
-  const erased: Erased = { customerIds, orders };
+  const erased: Erased = { customerIds, orders, ticketIds };
   await recordInRegister(tx, erased, deps.now());
   await recordEvents(tx, erased, REGISTER_REPLAY_SCOPE, parsed.data.actor);
-  return { ok: true, customer_entries: customerIds.length, orders: orders.size };
+  return {
+    ok: true,
+    customer_entries: customerIds.length,
+    orders: orders.size,
+    ...ticketCountOf(ticketIds),
+  };
 }

@@ -264,6 +264,7 @@ erDiagram
   ORDERS ||--o{ PRINT_JOBS : "loest Bon aus"
   DEVICES ||--o{ PRINT_JOBS : "druckt auf Ziel-Drucker"
   ORDERS |o--o| VOICE_CALLS : "aus Anruf"
+  ORDERS |o--o{ CALLBACK_TICKETS : "Bestellung desselben Gespraechs"
   ORDER_QUOTES |o--o| ORDERS : "angelegt unter Angebots-Schluessel (kein FK)"
   DELIVERY_ZONES |o--o{ ORDERS : "Zone der Lieferung"
   ORDERS ||--o| ORDER_COLLECTIONS : "wird kassiert (0..1, append-only; Migration 0007)"
@@ -390,6 +391,16 @@ erDiagram
     timestamptz expires_at "hoechstens 10 min"
     timestamptz superseded_at
   }
+  CALLBACK_TICKETS {
+    uuid id PK
+    uuid tenant_id FK
+    uuid conversation_ref "Gespraech, hoechstens ein Zettel"
+    text reason "feste Liste, nie Freitext"
+    text callback_phone "Klasse a, mit Suchschluessel"
+    jsonb draft "Entwurf ohne Notizen, Klasse a"
+    uuid order_id FK "statt Entwurf"
+    timestamptz resolved_at "nur durch einen Menschen"
+  }
   PRINT_JOBS {
     uuid id PK
     uuid tenant_id FK
@@ -483,6 +494,7 @@ Kurz und in Alltagssprache. `K` = Datenklasse (a/b/c, siehe oben). Details je Fe
 | `tenant_health` | Ein Aggregat je Restaurant für die Betreiber-Übersicht (Ampel/Metrik), **ohne** Bestellungen, Kundendaten oder Bestellnummern. Skizze — die Betreiber-Rolle sieht nur diese Projektion, keine Rows aus `orders`/`order_customer_details`/`order_items`/`voice_calls` (C B11, → K9/Q16). | c | FA-22, Briefing §6/§8 |
 | `voice_calls` | Was von einem KI-Anruf bleibt: Dauer in Sekunden, Ausgang (`ordered` \| `escalated` \| `no_order`), die angelegte Bestellung (`order_id`, nur bei `ordered`, einmal gesetzt und nie geändert; Migrationen 0058/0059) und die **global eindeutige** `provider_call_id` (Webhook-Zuordnung vor gesetztem Tenant; nie in URLs, zu Logs siehe Frage im Datenwörterbuch). Kein eigener Idempotenz-Schlüssel: Die Wiederholung läuft über `quote:<id>` an `orders`. **Kein Audio, kein Transkript, keine Rufnummer.** Aufbewahrungsfrist der Metadaten offen → Frage A6 (C B12). Gebaut: `packages/db/src/schema/voice-calls.ts`. | b | FA-01 (13a), §5.4, ADR 0069 |
 | `order_quotes` | Ein Angebot mit Nummer ([ADR 0070](../../decisions/0070-angebot-mit-nummer.md)): der Entwurf einer Bestellung mit Summe und zugesagter Zeit (`promised_minutes`, Migration 0058), gebunden an ein Gespräch, gültig bis zum Gesprächsende, höchstens 10 min. Kurzlebige Kopie mit Personendaten, gelöscht am Gesprächsende oder vom Aufräum-Takt. Kein FK zur Bestellung; sie entsteht unter dem Schlüssel `quote:<id>`. Gebaut: Migration 0056. | a | FA-01, ADR 0070 |
+| `callback_tickets` | Ein Rückruf-Zettel ([ADR 0074](../../decisions/0074-rueckruf-zettel-im-kern.md), vorgeschlagen): Ein Gespräch kommt nicht weiter, ein Mensch ruft zurück. Höchstens einer je Gespräch, mit Grund, Nummer und dem bisher Aufgenommenen oder der Bestellung. Keine Bestellung, kein Beleg, außerhalb der Zustandsmaschine. Kein FK zum Anruf: Der Kern kennt keine Kanäle. |
 | `print_jobs` | Ein Bon-Druckauftrag: welche Art (Erst-/geänderter/Nachdruck), welches Exemplar (Station / Fahrer-Kunde / einzeln), Status, wodurch ausgelöst (Quittierung / 2-Minuten-Notdruck / Nachdruck von Hand). Trägt den **Ziel-Drucker** `device_id`, damit das CloudPRNT-Polling je Drucker seine offenen Aufträge filtern kann (DB 7.1); Doppel-Aufträge (Quittierung + Timeout, doppelte Quittierung) sind über Eindeutigkeit/Idempotenz ausgeschlossen (DB 3.3). Ein Nachdruck eines Liefer-Bons nach der Löschung zeigt **ohne** Name/Adresse/Telefon (DB 5.3). | c | FA-06 |
 | `staff_shifts` | Die Tresen-Schicht einer Person: Anmeldung am Gerät, offen/geschlossen. Grundlage dafür, dass jedes Kassieren einer Person zugeordnet ist. **Kein Wechselgeld-Start** (ADR 0012). Trägt über `user_id` **Beschäftigtendaten** (Arbeitszeit) — eigene Aufbewahrung, nicht der Kundenlöschung unterworfen (C B3, Frist → Anwalt A5). | c | FA-19 |
 | `cash_settlements` | Der Abschluss **je Mitarbeiter** am Tresen (FA-16 Schritt a): der vom Server gerechnete **Bargeld-Soll** (`expected_cash_cents`, Summe des bar Kassierten), daneben die **Gutschein-Zeile** `expected_voucher_cents`/`voucher_count` (Summe und Anzahl eingelöster Papier-Gutscheine dieser Person, **getrennt** vom Bargeld), der gemeldete Betrag (`reported_cash_cents`, `reported_by`) mit Pflicht-Kommentar bei Abweichung. **Die Inhaber-Bestätigung ist ausgelagert** in `cash_settlement_confirmations` (Migration 0007). **Kein Wechselgeld** (ADR 0012). Append-only (`fluvo_app` nur `SELECT, INSERT`). `comment` ist Belegfreitext ohne Personenbezug (C B4); über `user_id` Beschäftigtenbezug (C B3). **Ruht im Piloten** (ADR 0033). Gebaut: `packages/db/src/schema/cash-settlements.ts`. | b | FA-16 |

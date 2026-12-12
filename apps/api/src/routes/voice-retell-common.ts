@@ -89,6 +89,8 @@ export interface RejectionGates {
   readonly checkCallForeign: KeyedCountingGate;
   // `create_order` bekam 503 (Ausgang unklar): an den Meldeweg einmal je Fenster und Restaurant.
   readonly orderUnavailable: KeyedCountingGate;
+  // `escalate_to_human` bekam 503: eigenes Tor, damit es eine verlorene Bestellung nicht verdeckt und umgekehrt.
+  readonly ticketUnavailable: KeyedCountingGate;
   readonly eventUnknown: CountingGate;
   readonly eventUnusable: CountingGate;
   readonly deadline: CountingGate;
@@ -109,6 +111,7 @@ export function createRejectionGates(): RejectionGates {
     checkCallEnded: perTenant(),
     checkCallForeign: perTenant(),
     orderUnavailable: perTenant(),
+    ticketUnavailable: perTenant(),
     eventUnknown: gate(),
     eventUnusable: gate(),
     deadline: gate(),

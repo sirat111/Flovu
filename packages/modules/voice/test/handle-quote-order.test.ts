@@ -114,6 +114,7 @@ function recorder(saved: SavedOrderQuoteCheck = SAVED_PICKUP, sealing = true): R
       if (sealing && saved.outcome === 'ok' && !seal(saved)) return { unavailable: 'not_sealed' };
       return saved;
     },
+    openCallbackTicket: async () => unused(),
     supersedeQuotes: async (...args) => {
       calls.push({ fn: 'supersedeQuotes', args });
     },

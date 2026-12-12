@@ -194,3 +194,13 @@ export async function linkCallOrder(tx: Tx, call: LockedCall, orderId: string): 
   );
   if (res.rows.length !== 1) throw new Error('linkCallOrder: Anruf ohne freie Bestellung');
 }
+
+// Haelt die Uebergabe an einen Menschen am Anruf fest (ADR 0069 Messvorgabe), solange keine Bestellung an ihm haengt:
+// `ordered` geht vor, auch wenn danach uebergeben wird. Auch ein schon beendeter Anruf wird zu `escalated`.
+export async function markCallEscalated(tx: Tx, call: LockedCall): Promise<void> {
+  if (call.order_id !== null) return;
+  await tx.execute(
+    sql`update voice_calls set outcome = 'escalated'
+         where tenant_id = ${TENANT} and id = ${call.id}::uuid and order_id is null`,
+  );
+}

@@ -80,6 +80,9 @@ const TABLE_GRANTS: Record<string, Partial<Record<Priv, boolean>>> = {
   // Angebot mit Nummer (ADR 0070, Klasse a): angelegt, ungueltig gemacht (siehe COLUMN_UPDATE) und geloescht, am Ende
   // des Gespraechs oder vom Aufraeum-Takt nach Ablauf.
   order_quotes: { SELECT: true, INSERT: true, UPDATE: false, DELETE: true },
+  // Rueckruf-Zettel (ADR 0074, Klasse a): angelegt, spaltenweise fortgeschrieben (siehe COLUMN_UPDATE), entfernt nur
+  // ueber den Loeschweg.
+  callback_tickets: { SELECT: true, INSERT: true, UPDATE: false, DELETE: true },
   // Loeschregister (ADR 0066 Abschnitt 7): nur anfuegen. Gelesen wird es nur von der Sicherung (pg_read_all_data), so
   // sieht kein Restaurant die ueber alle Restaurants laufende Nummer.
   deletion_log: { SELECT: false, INSERT: true, UPDATE: false, DELETE: false },
@@ -390,6 +393,20 @@ const COLUMN_UPDATE: Record<
       'created_at',
       'expires_at',
       'promised_minutes',
+    ],
+  },
+  // Ein Zettel bekommt hoechstens seine Bestellung (dann ohne Entwurf), den Zeitpunkt „erledigt" und mit einer neuen
+  // Ortsvorwahl einen neuen Suchschluessel.
+  callback_tickets: {
+    updatable: ['order_id', 'draft', 'resolved_at', 'callback_phone_key'],
+    notUpdatable: [
+      'id',
+      'tenant_id',
+      'conversation_ref',
+      'reason',
+      'callback_phone',
+      'incomplete',
+      'created_at',
     ],
   },
   order_items: {

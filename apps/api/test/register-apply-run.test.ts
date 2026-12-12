@@ -19,7 +19,7 @@ const ARGS = ['--file', '-'];
 function line(
   seq: number,
   tenant: string,
-  kind: 'customer' | 'order_details' | 'order_notes',
+  kind: 'customer' | 'order_details' | 'order_notes' | 'callback_ticket',
   target: string,
 ): string {
   return JSON.stringify({
@@ -65,9 +65,15 @@ async function run(
       );
       const customers = input.targets.filter((t) => t.target_kind === 'customer').length;
       const orders = new Set(
-        input.targets.filter((t) => t.target_kind !== 'customer').map((t) => t.target_id),
+        input.targets.filter((t) => t.target_kind.startsWith('order_')).map((t) => t.target_id),
       ).size;
-      return { ok: true, customer_entries: customers, orders };
+      const tickets = input.targets.filter((t) => t.target_kind === 'callback_ticket').length;
+      return {
+        ok: true,
+        customer_entries: customers,
+        orders,
+        ...(tickets === 0 ? {} : { callback_tickets: tickets }),
+      };
     },
     ...overrides,
   };
@@ -89,6 +95,7 @@ describe('runRegisterApply', () => {
       line(4, TENANT_A, 'order_notes', ORDER_1),
       line(5, TENANT_A, 'customer', CUSTOMER_1),
       line(9, TENANT_B, 'customer', CUSTOMER_1),
+      line(10, TENANT_B, 'callback_ticket', ORDER_1),
       '',
     ].join('\n');
     const r = await run(text);
@@ -98,11 +105,11 @@ describe('runRegisterApply', () => {
       'assertRuntimeEnv',
       'pingRuntime',
       `replay:${TENANT_A}:system:order_details/${ORDER_1},order_notes/${ORDER_1},customer/${CUSTOMER_1}`,
-      `replay:${TENANT_B}:system:customer/${CUSTOMER_1}`,
+      `replay:${TENANT_B}:system:customer/${CUSTOMER_1},callback_ticket/${ORDER_1}`,
     ]);
-    expect(r.out).toContain('Einträge im Register  4');
-    expect(r.out).toContain(`${TENANT_A}  Kundeneinträge 1  Bestellungen 1`);
-    expect(r.out).toContain(`${TENANT_B}  Kundeneinträge 1  Bestellungen 0`);
+    expect(r.out).toContain('Einträge im Register  5');
+    expect(r.out).toContain(`${TENANT_A}  Kundeneinträge 1  Bestellungen 1  Rückruf-Zettel 0`);
+    expect(r.out).toContain(`${TENANT_B}  Kundeneinträge 1  Bestellungen 0  Rückruf-Zettel 1`);
     expect(r.err).toBe('');
   });
 

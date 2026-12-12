@@ -144,6 +144,7 @@ function portWith(options: PortOptions): OrderCheckPort {
       }
       return saved;
     },
+    openCallbackTicket: async () => unused(),
     supersedeQuotes: async () => undefined,
     createOrder: async (_quoteId, _ctx, seal) => {
       const created = options.created;

@@ -1,10 +1,12 @@
 import {
+  attachOrderToCallbackTicket,
   checkDeliveryAddress,
   checkMenuItem,
   checkOpeningState,
   checkOrderQuote,
   createOrderFromQuote,
   findKnownCustomer,
+  openCallbackTicket,
   orderForQuote,
   readQuoteDraft,
   readQuotedTerms,
@@ -25,6 +27,7 @@ import type {
   OrderRejectionReason,
   OrderType,
   QuoteOrderArgs,
+  RememberCustomerConsent,
   SavedOrderQuoteCheck,
   SavedQuoteDraft,
   SaveOrderQuoteResult,
@@ -32,7 +35,13 @@ import type {
   VoiceProviderName,
 } from '@fluvo/schemas';
 import { randomUUID } from 'node:crypto';
-import { linkCallOrder, lockOrCreateOwnCall, type LockedCall } from './call-log.js';
+import {
+  linkCallOrder,
+  lockOrCreateOwnCall,
+  markCallEscalated,
+  type LockedCall,
+} from './call-log.js';
+import type { EscalationRequest } from './escalation-args.js';
 
 // Was der Server zum Anruf weiss, nie aus den Argumenten: Uhr und uebermittelte Rufnummer (`null`, wenn keine kam) wie
 // fuer den Kern, dazu die Anruf-ID des Anbieters, ueber die der Server das Gespraech findet und die die Meldung nennt.
@@ -56,6 +65,20 @@ export interface QuoteCallUnavailable {
 // Warum `create_order` keine Antwort mit Ergebnis hat, wie beim Angebot. Ausser `conversation_busy` uebergibt die KI;
 // dabei ist keine Bestellung angelegt. Eine Ablehnung des Kerns ist ein Ergebnis (`order_rejected`), kein Fall hier.
 export type OrderCallUnavailable = QuoteCallUnavailable;
+
+// Der Rueckruf-Zettel des Anrufs steht, neu oder von einem frueheren Aufruf. `dropped_count` wie im Kern.
+export interface CallbackTicketOpened {
+  readonly outcome: 'ticket_opened';
+  readonly has_callback_number: boolean;
+  // `false`: Der Anruf hatte schon einen Zettel, der blieb, wie er war.
+  readonly created: boolean;
+  readonly dropped_count: number;
+}
+
+// Ein beendeter Anruf ist hier kein Hindernis: Der Zettel entsteht auch, wenn der Anrufer schon aufgelegt hat.
+export interface TicketCallUnavailable {
+  readonly unavailable: Exclude<CallUnavailable['unavailable'], 'call_ended'>;
+}
 
 type SavedQuoteOk = Extract<SavedOrderQuoteCheck, { readonly outcome: 'ok' }>;
 
@@ -108,12 +131,20 @@ export interface OrderCheckPort {
   ) => Promise<SavedOrderQuoteCheck | QuoteCallUnavailable>;
   // Macht die Angebote des Gespraechs ungueltig, ohne ein neues abzulegen. `undefined`: erledigt.
   readonly supersedeQuotes: (ctx: CheckCallContext) => Promise<CallUnavailable | undefined>;
-  // Legt nach dem Ja aus dem Angebot die Bestellung an (ADR 0070 Punkt 3) und haelt sie am Anruf fest.
+  // Legt nach dem Ja aus dem Angebot die Bestellung an (ADR 0070 Punkt 3) und haelt sie am Anruf fest. `consent`: die
+  // Antwort auf „Adresse merken?“, nur wenn sie zaehlt; `undefined` heisst nicht gefragt.
   readonly createOrder: (
     quoteId: string,
     ctx: CheckCallContext,
     seal: OrderSeal,
+    consent: RememberCustomerConsent | undefined,
   ) => Promise<CreateOrderCheck | OrderCallUnavailable>;
+  // Legt den Rueckruf-Zettel des Anrufs an (ADR 0074), hoechstens einen. Die genannte Rufnummer gilt nur, wenn keine
+  // uebermittelt ist oder sich diese nicht zurueckrufen laesst.
+  readonly openCallbackTicket: (
+    request: EscalationRequest,
+    ctx: CheckCallContext,
+  ) => Promise<CallbackTicketOpened | TicketCallUnavailable>;
 }
 
 export interface TenantCheckPortOptions {
@@ -132,13 +163,15 @@ export interface TenantCheckPortOptions {
 // die Frist bleibt unter der harten Frist des Funktionsaufrufs (2 s), damit die Uebergabe den Anrufer noch erreicht.
 const QUOTE_LOCK_TIMEOUT = '350ms';
 
-// Wie lange das Anlegen auf eine Sperre wartet, je Wartestelle. Eine Transaktion wartet hoechstens an sieben Stellen:
+// Wie lange das Anlegen auf eine Sperre wartet, je Wartestelle. Eine Transaktion wartet hoechstens an neun Stellen:
 // Lesen der Testmarke in `tenants` (nur hinter einer Sperre der ganzen Tabelle, etwa durch eine Migration), Anlegen der
 // Zeile des Anrufs (ein gleichzeitiges Anlegen derselben Anruf-ID), Sperren dieser Zeile (`for update`), Gespraech,
-// Tagesabschluss, Zaehler der Bestellnummern und nach einer Preisaenderung das Ungueltigmachen der Angebote in
-// `order_quotes`. Siebenmal die Frist bleibt unter der Frist von `create_order` (6 s); laeuft eine ab, antwortet die
+// Tagesabschluss, Rufnummern-Regel in `tenants` (hinter dem Setzen der Ortsvorwahl), Kundeneintrag (hinter einer
+// Loeschung derselben Nummer), Zaehler der Bestellnummern und
+// Rueckruf-Zettel; nach einer Preisaenderung statt der letzten vier das Ungueltigmachen der Angebote in `order_quotes`.
+// Neunmal die Frist bleibt unter der Frist von `create_order` (6 s); laeuft eine ab, antwortet die
 // Route 503 und Retell wiederholt.
-const ORDER_LOCK_TIMEOUT = '800ms';
+const ORDER_LOCK_TIMEOUT = '650ms';
 
 async function limitLockWait(tx: Tx, timeout: string = QUOTE_LOCK_TIMEOUT): Promise<void> {
   await tx.execute(sql`select set_config('lock_timeout', ${timeout}, true)`);
@@ -233,8 +266,9 @@ export function tenantCheckPort(
     expectsContactName: (orderType) =>
       withTenant(tenantId, (tx) => tenantExpectsContactName(tx, orderType)),
     saveQuote: (args, ctx, seal) => saveQuote(tenantId, provider, args, ctx, seal),
-    createOrder: (quoteId, ctx, seal) =>
-      createOrderOfCall(tenantId, provider, quoteId, ctx, seal, options.onTestMark),
+    createOrder: (quoteId, ctx, seal, consent) =>
+      createOrderOfCall(tenantId, provider, quoteId, ctx, seal, consent, options.onTestMark),
+    openCallbackTicket: (request, ctx) => openTicketOfCall(tenantId, provider, request, ctx),
     supersedeQuotes: (ctx) =>
       withUsableCall(tenantId, provider, ctx.callId, async (tx, call) => {
         await supersedeQuotesOfCall(tx, call, ctx.now);
@@ -347,7 +381,8 @@ const QUOTE_UNKNOWN: CreateOrderCheck = { outcome: 'quote_unknown', next_step: '
 // dieser Anruf seine Bestellung angelegt hat, liefert dieselbe Antwort, auch nach dem Gespraechsende und auch, wenn sich
 // der Preis seither geaendert hat. Sonst legt ein beendeter Anruf nichts mehr an, ein Anruf mit Bestellung keine zweite
 // (`already_ordered`), und die Bestellung eines anderen Anrufs zu dieser Nummer bleibt unbekannt. Die neue Bestellung
-// steht in derselben Transaktion am Anruf (`order_id`, `outcome = 'ordered'`). Hat sich der Preis geaendert, legt der
+// steht in derselben Transaktion am Anruf (`order_id`, `outcome = 'ordered'`) und an seinem Rueckruf-Zettel, falls es
+// einen gibt. Hat sich der Preis geaendert, legt der
 // Port aus demselben Entwurf sofort ein neues Angebot ab; eine Bestellung entsteht dann nicht.
 async function createOrderOfCall(
   tenantId: string,
@@ -355,6 +390,7 @@ async function createOrderOfCall(
   quoteId: string,
   ctx: CheckCallContext,
   seal: OrderSeal,
+  consent: RememberCustomerConsent | undefined,
   onTestMark: ((isTest: boolean) => void) | undefined,
 ): Promise<CreateOrderCheck | OrderCallUnavailable> {
   const deps = { now: () => ctx.now, newId: randomUUID };
@@ -370,11 +406,21 @@ async function createOrderOfCall(
       if (existing !== undefined) return QUOTE_UNKNOWN;
       const created = await createOrderFromQuote(
         tx,
-        { quote_id: quoteId, conversation_ref: call.id, actor: 'voice', channel: 'voice' },
+        {
+          quote_id: quoteId,
+          conversation_ref: call.id,
+          actor: 'voice',
+          channel: 'voice',
+          ...(consent === undefined ? {} : { remember_customer: consent }),
+        },
         deps,
       );
       if (created.ok) {
         await linkCallOrder(tx, call, created.order_id);
+        await attachOrderToCallbackTicket(tx, {
+          conversation_ref: call.id,
+          order_id: created.order_id,
+        });
         const ordered = await orderedCheckOf(tx, created.order_id);
         if (!seal({ check: ordered })) throw new NotSealed();
         return ordered;
@@ -392,6 +438,55 @@ async function createOrderOfCall(
       }
     }),
   );
+}
+
+// `escalate_to_human` (ADR 0074). Sperr-Reihenfolge wie beim Ablegen: die Zeile des Anrufs, dann das Gespraech (im Kern),
+// dann der Zettel. Auch fuer einen beendeten Anruf: Der Anrufer hat womoeglich aufgelegt, waehrend die KI uebergab, und
+// wartet auf den Rueckruf. Die Bestellung nennt der Anruf, nie die KI. Zettel und `outcome = 'escalated'` entstehen
+// gemeinsam. Laeuft eine Sperrfrist ab, ist das Gespraech belegt, und nichts ist angelegt.
+async function openTicketOfCall(
+  tenantId: string,
+  provider: VoiceProviderName,
+  request: EscalationRequest,
+  ctx: CheckCallContext,
+): Promise<CallbackTicketOpened | TicketCallUnavailable> {
+  try {
+    return await withTenant(
+      tenantId,
+      async (tx): Promise<CallbackTicketOpened | TicketCallUnavailable> => {
+        await limitLockWait(tx);
+        const call = await lockOrCreateOwnCall(tx, provider, ctx.callId);
+        if (call === undefined) return { unavailable: 'foreign_call' };
+        const opened = await openCallbackTicket(
+          tx,
+          {
+            conversation_ref: call.id,
+            reason: request.reason,
+            // Die uebermittelte Nummer geht vor; ob sie sich zurueckrufen laesst, prueft der Kern.
+            ...(ctx.callerPhone === null ? {} : { callback_phone: ctx.callerPhone }),
+            ...(request.callback_phone === undefined
+              ? {}
+              : { callback_phone_fallback: request.callback_phone }),
+            ...(request.draft === undefined ? {} : { draft: request.draft }),
+            ...(call.order_id === null ? {} : { order_id: call.order_id }),
+            ...(request.incomplete === undefined ? {} : { incomplete: request.incomplete }),
+          },
+          { now: () => ctx.now, newId: randomUUID },
+        );
+        if (!opened.ok) throw new Error('openCallbackTicket: gepruefte Eingabe abgelehnt');
+        await markCallEscalated(tx, call);
+        return {
+          outcome: 'ticket_opened',
+          has_callback_number: opened.has_callback_number,
+          created: opened.created,
+          dropped_count: opened.dropped_count,
+        };
+      },
+    );
+  } catch (error: unknown) {
+    if (isLockConflict(error)) return { unavailable: 'conversation_busy' };
+    throw error;
+  }
 }
 
 // Eine erwartbare Ablehnung des Kerns (etwa ein Artikel, der seit dem Vorlesen nicht mehr verfuegbar ist): ein Ergebnis

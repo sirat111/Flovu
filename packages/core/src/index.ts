@@ -431,6 +431,12 @@ export {
 } from './phone-suffix-search.js';
 // Gemerkter Kunde bei der Uebernahme: nur der genaue Treffer auf die ganze Rufnummer
 export { findRememberedCustomerByPhone } from './find-remembered-customer.js';
+// Rueckruf-Zettel: ein Gespraech braucht einen Menschen (ADR 0074)
+export {
+  attachOrderToCallbackTicket,
+  openCallbackTicket,
+  resolveCallbackTicket,
+} from './callback-tickets.js';
 // Loeschweg fuer Personendaten: jede harte Loeschung samt Loeschregister und Ereignis
 export { eraseCustomerData, replayErasures } from './erase-customer-data.js';
 // Auskunft fuer den Inhaber: Kundeneintrag und Kundendaten der Bestellungen zu Rufnummer oder Bestellnummer

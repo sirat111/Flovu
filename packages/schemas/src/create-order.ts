@@ -8,7 +8,7 @@ import { MAX_COMBO_PIECES } from './offer-combo.js';
 import { OrderStatusSchema } from './order-status.js';
 import { ChannelSchema } from './order-type.js';
 import { ConfirmedMinutesSchema, refineOneTime, RequestedTimeSchema } from './order-time.js';
-import { RememberCustomerAnswerSchema } from './consent.js';
+import { RememberCustomerAnswerSchema, RememberCustomerQuestionVersionSchema } from './consent.js';
 import { multiLineText, singleLineText } from './street.js';
 
 // Alle Kanaele rufen dieselbe Form auf; `channel` ist nur Information fuers Ereignis.
@@ -188,6 +188,8 @@ const CreateOrderBaseShape = {
   // Antwort auf „Adresse merken?" (ADR 0066); fehlend = nicht gefragt. Bei jeder Bestellart erlaubt, damit ein
   // Wechsel der Bestellart in der Oberflaeche nicht am Eingang scheitert; gemerkt wird nur bei einer Lieferung.
   remember_customer: RememberCustomerAnswerSchema.optional(),
+  // Fassung der gestellten Frage fuer den Nachweis; ohne Angabe die der Annahme. Setzt die aufrufende Schicht.
+  remember_customer_question_version: RememberCustomerQuestionVersionSchema.optional(),
   // Gewaehlte Kombis (ADR 0065 Punkt 6); fehlt das Feld, ist nichts gewaehlt. Waehlen darf vorerst nur das Personal:
   // Das prueft der Kern nach dem Akteur und lehnt typisiert ab (`combo_not_allowed`), wie die Vorschau.
   combos: ComboChoicesSchema.optional(),
