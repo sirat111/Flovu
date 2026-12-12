@@ -1,5 +1,6 @@
 import { appendOrderEvent, sql, type Tx } from '@fluvo/db';
 import {
+  AREA_CODE_MERGE_SCOPE,
   ConsentRevokedPayloadSchema,
   CustomerDataErasedPayloadSchema,
   type DeletionTargetKind,
@@ -17,6 +18,7 @@ import {
   type ReplayErasuresResult,
 } from '@fluvo/schemas';
 import type { Clock } from './deps.js';
+import { readTenantPhoneKeys } from './phone-key-rule.js';
 import { CUSTOMER_ENTRY_TRIGGER_AT } from './retention-trigger.js';
 import { assertRecorded, TENANT } from './sql-helpers.js';
 
@@ -106,7 +108,8 @@ async function planOf(tx: Tx, input: EraseCustomerDataInput): Promise<Plan | nul
       orders: [],
     };
   }
-  const phoneKey = phoneKeyOf(input.phone);
+  // Dieselbe Regel wie beim Merken, mit Ortsvorwahl; die eigene Nummer des Restaurants ist hier nicht ausgenommen.
+  const phoneKey = phoneKeyOf(input.phone, (await readTenantPhoneKeys(tx, { lock: true })).rule);
   if (phoneKey === null) return null;
   const customerId = await lockCustomer(tx, phoneKey);
   if (input.scope === 'customer_entry') return { customerId, orders: [] };
@@ -168,7 +171,7 @@ async function recordInRegister(tx: Tx, erased: Erased, now: Date): Promise<void
   }
 }
 
-type EventScope = EraseScope | typeof REGISTER_REPLAY_SCOPE;
+type EventScope = EraseScope | typeof REGISTER_REPLAY_SCOPE | typeof AREA_CODE_MERGE_SCOPE;
 
 async function recordEvents(
   tx: Tx,
@@ -236,6 +239,28 @@ export async function eraseCustomerData(
   await recordInRegister(tx, erased, deps.now());
   await recordEvents(tx, erased, data.scope, data.actor);
   return { ok: true, customer_entries: customerId === null ? 0 : 1, orders: orders.size };
+}
+
+// Zusammenfuehren nach dem Setzen der Ortsvorwahl (`setTenantAreaCode`, E16): Die Bestellungen verweisen schon auf den
+// bleibenden Eintrag; die aelteren Eintraege gehen hier ueber den Loeschweg, mit Registereintrag und `consent.revoked`
+// unter eigenem Weg. Nur in der Transaktion des Setzens aufrufen.
+export async function eraseMergedCustomers(
+  tx: Tx,
+  customerIds: readonly string[],
+  context: { readonly actor: Actor; readonly now: Date },
+): Promise<void> {
+  if (customerIds.length === 0) return;
+  const erasedIds: string[] = [];
+  for (const id of [...customerIds].sort()) {
+    const deleted = await deleteCustomer(tx, id);
+    // Unter der Sperre des Setzens verschwindet kein Eintrag; fehlt er doch, lieber laut als ein Loch im Register.
+    if (deleted === null)
+      throw new Error('eraseMergedCustomers: Kundeneintrag trotz Sperre nicht geloescht');
+    erasedIds.push(deleted);
+  }
+  const erased: Erased = { customerIds: erasedIds, orders: new Map() };
+  await recordInRegister(tx, erased, context.now);
+  await recordEvents(tx, erased, AREA_CODE_MERGE_SCOPE, context.actor);
 }
 
 // Nachholen nach einem Rueckspielen (ADR 0066 Abschnitt 7): Der Betreiber-Befehl reicht je Restaurant die Ziele aus dem
