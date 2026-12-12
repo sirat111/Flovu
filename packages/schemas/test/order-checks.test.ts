@@ -4,9 +4,17 @@ import {
   GetCustomerByPhoneArgsSchema,
   GetOpeningStateArgsSchema,
   KnownCustomerCheckSchema,
+  MAX_CHOICE_GROUPS,
+  MAX_EXTRA_CANDIDATES,
+  MAX_POSITION_OPTIONS,
+  MAX_POSITION_REMOVALS,
+  MAX_SIZE_QUERY_LENGTH,
+  MenuItemCheckSchema,
+  NextStepSchema,
   OrderCheckAnswerSchema,
   OrderCheckReportSchema,
   QuoteOrderArgsSchema,
+  SavedQuoteLineSchema,
   ValidateAddressArgsSchema,
   type OrderQuoteDraft,
   type QuoteOrderArgs,
@@ -77,16 +85,360 @@ describe('check_menu_item arguments', () => {
   });
 });
 
-describe('quote_order arguments in the first scope', () => {
-  it('takes choices by ID but no extras and no removed ingredients', () => {
-    const position = (more: object) => ({ order_type: 'pickup', items: [{ ...ITEM, ...more }] });
-    expect(QuoteOrderArgsSchema.safeParse(position({ choice_ids: [OFFER_ID] })).success).toBe(true);
-    expect(QuoteOrderArgsSchema.safeParse(position({ option_ids: [OFFER_ID] })).success).toBe(
-      false,
+describe('check_menu_item arguments for extras and removed ingredients', () => {
+  const ids = (count: number) =>
+    Array.from(
+      { length: count },
+      (_, i) => `${String(i).padStart(8, '0')}-1111-4111-8111-111111111111`,
     );
+  const names = (count: number) => Array.from({ length: count }, (_, i) => `Belag ${i}`);
+
+  it('takes extras and removed ingredients by spoken name and by ID from a question', () => {
+    for (const args of [
+      { query: 'Pizza Margherita', extras: ['Käse'], without: ['Zwiebeln'] },
+      { item_id: ITEM_ID, variant_id: VARIANT_ID, option_ids: [OFFER_ID] },
+      { item_id: ITEM_ID, removed_ingredient_ids: [OFFER_ID], without: ['Oliven'] },
+      { item_id: ITEM_ID, extras: ['Käse'], option_ids: [OFFER_ID], choice_ids: [CUSTOMER_ID] },
+    ]) {
+      expect(CheckMenuItemArgsSchema.safeParse(args).success, JSON.stringify(args)).toBe(true);
+    }
+  });
+
+  it('bounds names and IDs together by the limits of a position', () => {
+    const atLimit = {
+      query: 'Pizza',
+      extras: names(MAX_POSITION_OPTIONS - 2),
+      option_ids: ids(2),
+      without: names(MAX_POSITION_REMOVALS - 3),
+      removed_ingredient_ids: ids(3),
+    };
+    expect(CheckMenuItemArgsSchema.safeParse(atLimit).success).toBe(true);
+    for (const args of [
+      { ...atLimit, extras: names(MAX_POSITION_OPTIONS - 1) },
+      { ...atLimit, removed_ingredient_ids: ids(4) },
+      { query: 'Pizza', extras: names(MAX_POSITION_OPTIONS + 1) },
+      { query: 'Pizza', without: names(MAX_POSITION_REMOVALS + 1) },
+    ]) {
+      expect(CheckMenuItemArgsSchema.safeParse(args).success).toBe(false);
+    }
+  });
+
+  // Ein doppelt genannter Name fiele sonst still auf ein Extra zusammen; die KI soll den Aufruf berichtigen.
+  it('rejects a name said twice for extras or for removed ingredients', () => {
+    for (const args of [
+      { query: 'Pizza', extras: ['Käse', 'Käse'] },
+      { query: 'Pizza', without: ['Zwiebeln', 'Zwiebeln'] },
+      // Gleich nach dem Normalisieren der Suche.
+      { query: 'Pizza', extras: ['Käse', 'KÄSE'] },
+      { query: 'Pizza', without: ['Weißwurst', 'Weisswurst'] },
+    ]) {
+      expect(CheckMenuItemArgsSchema.safeParse(args).success, JSON.stringify(args)).toBe(false);
+    }
     expect(
-      QuoteOrderArgsSchema.safeParse(position({ removed_ingredient_ids: [OFFER_ID] })).success,
+      CheckMenuItemArgsSchema.safeParse({ query: 'Pizza', extras: ['Käse'], without: ['Käse'] })
+        .success,
+    ).toBe(true);
+  });
+
+  it('rejects doubled IDs, IDs that are no IDs, empty or invisible names and prices', () => {
+    for (const args of [
+      { item_id: ITEM_ID, option_ids: [OFFER_ID, OFFER_ID] },
+      { item_id: ITEM_ID, removed_ingredient_ids: [OFFER_ID, OFFER_ID] },
+      { item_id: ITEM_ID, option_ids: ['extra Käse'] },
+      { query: 'Pizza', extras: [''] },
+      { query: 'Pizza', extras: ['   '] },
+      { query: 'Pizza', without: ['Zwie\u0000beln'] },
+      { query: 'Pizza', extras: ['Kä​se'] },
+      { query: 'Pizza', extras: ['x'.repeat(MAX_SIZE_QUERY_LENGTH + 1)] },
+      { query: 'Pizza', extras: 'Käse' },
+      { query: 'Pizza', option_ids: [OFFER_ID], surcharge_cents: 100 },
+      { query: 'Pizza', note: 'ohne Zwiebeln' },
+    ]) {
+      expect(CheckMenuItemArgsSchema.safeParse(args).success, JSON.stringify(args)).toBe(false);
+    }
+  });
+});
+
+describe('check_menu_item results for extras and removed ingredients', () => {
+  const question = {
+    item_id: ITEM_ID,
+    variant_id: VARIANT_ID,
+    item_name: 'Pizza Margherita',
+    spoken_index: 0,
+    choice_ids: [],
+    option_ids: [],
+    removed_ingredient_ids: [],
+  } as const;
+  const chosen = { choice_ids: [], option_ids: [], removed_ingredient_ids: [] } as const;
+  const extra = (n: number) => ({ option_id: ids1(n), name: `extra Belag ${n}` });
+  const ingredient = (n: number) => ({ ingredient_id: ids1(n), name: `Zutat ${n}` });
+  function ids1(n: number): string {
+    return `${String(n).padStart(8, '0')}-2222-4222-8222-222222222222`;
+  }
+
+  it('names the chosen extras and removed ingredients with the price of the position', () => {
+    expect(
+      MenuItemCheckSchema.safeParse({
+        outcome: 'found',
+        next_step: 'proceed',
+        item_id: ITEM_ID,
+        variant_id: VARIANT_ID,
+        item_name: 'Pizza Margherita',
+        variant_name: null,
+        price_cents: 1050,
+        option_ids: [ids1(1)],
+        option_names: ['extra Käse'],
+        removed_ingredient_ids: [ids1(2)],
+        removed_names: ['Zwiebeln'],
+      }).success,
+    ).toBe(true);
+  });
+
+  const found = {
+    outcome: 'found',
+    next_step: 'proceed',
+    item_id: ITEM_ID,
+    variant_id: VARIANT_ID,
+    item_name: 'Pizza Margherita',
+    variant_name: null,
+    price_cents: 1050,
+    option_ids: [ids1(1)],
+    option_names: ['extra Käse'],
+    removed_ingredient_ids: [ids1(2)],
+    removed_names: ['Zwiebeln'],
+  } as const;
+
+  it('pairs every ID of an extra or ingredient with exactly one name, without doubles', () => {
+    for (const broken of [
+      { option_names: [] },
+      { option_names: ['extra Käse', 'Schinken'] },
+      { removed_names: [] },
+      { option_ids: [ids1(1), ids1(1)], option_names: ['extra Käse', 'extra Käse'] },
+      { removed_ingredient_ids: [ids1(2), ids1(2)], removed_names: ['Zwiebeln', 'Zwiebeln'] },
+    ]) {
+      expect(
+        MenuItemCheckSchema.safeParse({ ...found, ...broken }).success,
+        JSON.stringify(broken),
+      ).toBe(false);
+    }
+  });
+
+  it('asks only with distinct candidates that are not chosen already', () => {
+    const ask = (more: object) =>
+      MenuItemCheckSchema.safeParse({
+        ...question,
+        outcome: 'extra_unknown',
+        next_step: 'ask_extra',
+        candidates: [extra(1), extra(2)],
+        ...more,
+      }).success;
+    expect(ask({})).toBe(true);
+    expect(ask({ candidates: [extra(1), extra(1)] })).toBe(false);
+    expect(ask({ candidates: [extra(1), { ...extra(2), name: extra(1).name }] })).toBe(false);
+    expect(ask({ option_ids: [ids1(2)] })).toBe(false);
+    expect(
+      MenuItemCheckSchema.safeParse({
+        ...question,
+        outcome: 'without_unknown',
+        next_step: 'ask_extra',
+        removed_ingredient_ids: [ids1(1)],
+        candidates: [ingredient(1), ingredient(2)],
+      }).success,
     ).toBe(false);
+  });
+
+  // Die KI gibt nach der Rueckfrage alles zum Gericht wieder mit, auch die schon gewaehlten Wahlen.
+  it('names the choices given so far in a question about an extra', () => {
+    const ask = (more: object) =>
+      MenuItemCheckSchema.safeParse({
+        ...question,
+        outcome: 'extra_unknown',
+        next_step: 'ask_extra',
+        candidates: [extra(1)],
+        ...more,
+      }).success;
+    expect(ask({ choice_ids: [ids1(7)] })).toBe(true);
+    expect(ask({ choice_ids: undefined })).toBe(false);
+  });
+
+  // Die KI weiss nur ueber die Stelle, welchen gesagten Namen eine Antwort meint; der Satz spricht ihn nicht nach.
+  it('points to the spoken name by its place, and says what is chosen when a part is not offered', () => {
+    const notOffered = {
+      outcome: 'part_not_offered',
+      next_step: 'offer_alternative',
+      part: 'extra',
+      item_id: ITEM_ID,
+      item_name: 'Pizza Margherita',
+      spoken_index: 2,
+      ...chosen,
+      option_ids: [ids1(1)],
+    };
+    expect(MenuItemCheckSchema.safeParse(notOffered).success).toBe(true);
+    for (const broken of [
+      { spoken_index: undefined },
+      { spoken_index: -1 },
+      { spoken_index: 1.5 },
+      { spoken_index: MAX_POSITION_OPTIONS },
+      { option_ids: undefined },
+      { choice_ids: undefined },
+    ]) {
+      expect(
+        MenuItemCheckSchema.safeParse({ ...notOffered, ...broken }).success,
+        JSON.stringify(broken),
+      ).toBe(false);
+      expect(
+        MenuItemCheckSchema.safeParse({
+          ...question,
+          outcome: 'extra_unknown',
+          next_step: 'ask_extra',
+          candidates: [extra(1)],
+          ...broken,
+        }).success,
+      ).toBe(false);
+    }
+    expect(
+      MenuItemCheckSchema.safeParse({
+        outcome: 'part_indistinguishable',
+        next_step: 'hand_to_human',
+        part: 'without',
+      }).success,
+    ).toBe(false);
+  });
+
+  it('hands parts of the same name over to a person', () => {
+    for (const part of ['extra', 'without']) {
+      expect(
+        MenuItemCheckSchema.safeParse({
+          outcome: 'part_indistinguishable',
+          next_step: 'hand_to_human',
+          part,
+          spoken_index: 1,
+        }).success,
+      ).toBe(true);
+    }
+    expect(
+      MenuItemCheckSchema.safeParse({
+        outcome: 'part_indistinguishable',
+        next_step: 'ask_extra',
+        part: 'extra',
+        spoken_index: 1,
+      }).success,
+    ).toBe(false);
+  });
+
+  it('asks about an extra or an ingredient with one to five candidates', () => {
+    expect(NextStepSchema.options).toContain('ask_extra');
+    for (const count of [1, MAX_EXTRA_CANDIDATES]) {
+      expect(
+        MenuItemCheckSchema.safeParse({
+          ...question,
+          outcome: 'extra_unknown',
+          next_step: 'ask_extra',
+          candidates: Array.from({ length: count }, (_, i) => extra(i)),
+        }).success,
+      ).toBe(true);
+      expect(
+        MenuItemCheckSchema.safeParse({
+          ...question,
+          outcome: 'without_unknown',
+          next_step: 'ask_extra',
+          candidates: Array.from({ length: count }, (_, i) => ingredient(i)),
+        }).success,
+      ).toBe(true);
+    }
+    for (const count of [0, MAX_EXTRA_CANDIDATES + 1]) {
+      expect(
+        MenuItemCheckSchema.safeParse({
+          ...question,
+          outcome: 'extra_unknown',
+          next_step: 'ask_extra',
+          candidates: Array.from({ length: count }, (_, i) => extra(i)),
+        }).success,
+      ).toBe(false);
+    }
+    // Eine Zutat ist kein Extra: Die Kandidaten tragen die Kennung ihrer eigenen Art.
+    expect(
+      MenuItemCheckSchema.safeParse({
+        ...question,
+        outcome: 'without_unknown',
+        next_step: 'ask_extra',
+        candidates: [extra(1)],
+      }).success,
+    ).toBe(false);
+  });
+
+  it('offers an alternative for a part the dish does not have and hands a missing price over', () => {
+    for (const part of ['extra', 'without']) {
+      expect(
+        MenuItemCheckSchema.safeParse({
+          outcome: 'part_not_offered',
+          next_step: 'offer_alternative',
+          part,
+          item_id: ITEM_ID,
+          item_name: 'Pizza Margherita',
+          spoken_index: 0,
+          ...chosen,
+        }).success,
+      ).toBe(true);
+    }
+    expect(
+      MenuItemCheckSchema.safeParse({
+        outcome: 'part_not_offered',
+        next_step: 'offer_alternative',
+        part: 'note',
+        item_id: ITEM_ID,
+        item_name: 'Pizza Margherita',
+        spoken_index: 0,
+        ...chosen,
+      }).success,
+    ).toBe(false);
+    expect(
+      MenuItemCheckSchema.safeParse({ outcome: 'price_missing', next_step: 'hand_to_human' })
+        .success,
+    ).toBe(true);
+    expect(
+      MenuItemCheckSchema.safeParse({ outcome: 'price_missing', next_step: 'offer_alternative' })
+        .success,
+    ).toBe(false);
+  });
+});
+
+describe('quote_order arguments for extras and removed ingredients', () => {
+  const position = (more: object) => ({ order_type: 'pickup', items: [{ ...ITEM, ...more }] });
+  const ids = (count: number) =>
+    Array.from(
+      { length: count },
+      (_, i) => `${String(i).padStart(8, '0')}-3333-4333-8333-333333333333`,
+    );
+
+  it('takes choices, extras and removed ingredients by ID', () => {
+    for (const more of [
+      { choice_ids: [OFFER_ID] },
+      { option_ids: [OFFER_ID] },
+      { removed_ingredient_ids: [OFFER_ID] },
+      { option_ids: ids(MAX_POSITION_OPTIONS), removed_ingredient_ids: ids(MAX_POSITION_REMOVALS) },
+    ]) {
+      expect(QuoteOrderArgsSchema.safeParse(position(more)).success, JSON.stringify(more)).toBe(
+        true,
+      );
+    }
+  });
+
+  it('rejects more than a position takes, doubles, names and prices of extras', () => {
+    for (const more of [
+      { option_ids: ids(MAX_POSITION_OPTIONS + 1) },
+      { removed_ingredient_ids: ids(MAX_POSITION_REMOVALS + 1) },
+      { option_ids: [OFFER_ID, OFFER_ID] },
+      { option_ids: ['extra Käse'] },
+      { extras: ['Käse'] },
+      { without: ['Zwiebeln'] },
+      { option_ids: [OFFER_ID], surcharge_cents: 100 },
+      { line_total_cents: 1200 },
+    ]) {
+      expect(QuoteOrderArgsSchema.safeParse(position(more)).success, JSON.stringify(more)).toBe(
+        false,
+      );
+    }
   });
 });
 
@@ -234,6 +586,38 @@ describe('get_customer_by_phone arguments', () => {
   });
 });
 
+describe('a line of a saved quote', () => {
+  const line = {
+    item_index: 0,
+    item_name: 'Pizza Margherita',
+    variant_name: null,
+    quantity: 1,
+    line_total_cents: 950,
+    choice_names: [],
+    option_names: [],
+    removed_names: [],
+  } as const;
+  const names = (count: number) => Array.from({ length: count }, (_, i) => `Teil ${i}`);
+
+  it('names at most as many choices, extras and removals as a position takes', () => {
+    expect(
+      SavedQuoteLineSchema.safeParse({
+        ...line,
+        choice_names: names(MAX_CHOICE_GROUPS),
+        option_names: names(MAX_POSITION_OPTIONS),
+        removed_names: names(MAX_POSITION_REMOVALS),
+      }).success,
+    ).toBe(true);
+    for (const more of [
+      { choice_names: names(MAX_CHOICE_GROUPS + 1) },
+      { option_names: names(MAX_POSITION_OPTIONS + 1) },
+      { removed_names: names(MAX_POSITION_REMOVALS + 1) },
+    ]) {
+      expect(SavedQuoteLineSchema.safeParse({ ...line, ...more }).success).toBe(false);
+    }
+  });
+});
+
 describe('answer to the AI', () => {
   const FOUND = {
     outcome: 'found',
@@ -296,6 +680,8 @@ describe('answer to the AI', () => {
           quantity: 1,
           line_total_cents: 950,
           choice_names: [],
+          option_names: [],
+          removed_names: [],
         },
       ],
       subtotal_cents: 950,

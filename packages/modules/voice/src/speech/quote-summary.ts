@@ -5,7 +5,7 @@ import {
   type SavedQuoteDraft,
 } from '@fluvo/schemas';
 import { speakOrderQuoteCheck } from './order-quote.js';
-import { euro } from './format.js';
+import { euro, partsText } from './format.js';
 
 type SavedQuote = Extract<SavedOrderQuoteCheck, { readonly quote_id: string }>;
 type SavedLine = SavedQuote['lines'][number];
@@ -29,8 +29,9 @@ export function speakSavedQuoteCheck(result: SavedOrderQuoteCheck): string {
 // Die Zusammenfassung eines abgelegten Angebots, die die KI vor dem Ja vorliest: erst die Posten mit Groesse und Wahl,
 // dann der Name und bei Lieferung die Lieferadresse mit Strasse und Hausnummer, dann die Summe des Servers, zuletzt die
 // zugesagte Zeit, wenn es eine gibt. Der Satz rechnet nichts nach. Sprengen lange Namen der Karte die Laenge, faellt
-// erst die Wahl, dann die Aufzaehlung der Posten weg. Name und Adresse kommen aus den Argumenten von `quote_order` oder,
-// bei einem neuen Angebot nach einer Preisaenderung, aus dem Entwurf des alten.
+// erst die Wahl, dann die Aufzaehlung der Posten weg; Extras und „ohne“ nur mit ihr, damit ein selbst gewaehlter
+// Aufpreis hoerbar bleibt. Name und Adresse kommen aus den Argumenten von `quote_order` oder, bei einem neuen Angebot
+// nach einer Preisaenderung, aus dem Entwurf des alten.
 export function speakQuoteSummary(
   quote: SavedQuote,
   args: QuoteOrderArgs | SavedQuoteDraft,
@@ -49,11 +50,15 @@ export function speakQuoteSummary(
   throw new Error('speakQuoteSummary: Zusammenfassung zu lang');
 }
 
+// Menge, Gericht, Groesse, Extras und „ohne“, mit `withChoices` auch die Wahl.
 function lineText(line: SavedLine, withChoices: boolean): string {
   const variant = line.variant_name === null ? '' : ` ${line.variant_name}`;
-  const choices =
-    withChoices && line.choice_names.length > 0 ? ` mit ${listOf(line.choice_names)}` : '';
-  return `${line.quantity} ${line.item_name}${variant}${choices}`;
+  const parts = partsText(
+    line.option_names,
+    line.removed_names,
+    withChoices ? line.choice_names : [],
+  );
+  return `${line.quantity} ${line.item_name}${variant}${parts === '' ? '' : ` ${parts}`}`;
 }
 
 function recipientOf(args: QuoteOrderArgs | SavedQuoteDraft): string[] {

@@ -68,6 +68,8 @@ const LINE = {
   quantity: 2,
   line_total_cents: 2400,
   choice_names: [],
+  option_names: [],
+  removed_names: [],
 } as const;
 
 type SavedQuoteOk = Extract<SavedOrderQuoteCheck, { readonly outcome: 'ok' }>;
@@ -120,6 +122,7 @@ function unused(): never {
 
 // Ein Testdoppel des Kerns. Was festschreibt, ruft wie der echte Port vorher das Siegel.
 interface PortOptions {
+  readonly checked?: Awaited<ReturnType<OrderCheckPort['checkMenuItem']>>;
   readonly saved?: Awaited<ReturnType<OrderCheckPort['saveQuote']>>;
   readonly expectsName?: boolean;
   readonly created?: Awaited<ReturnType<OrderCheckPort['createOrder']>> | 'throws';
@@ -127,7 +130,7 @@ interface PortOptions {
 
 function portWith(options: PortOptions): OrderCheckPort {
   return {
-    checkMenuItem: async () => unused(),
+    checkMenuItem: async () => options.checked ?? unused(),
     expectsContactName: async (orderType) =>
       options.expectsName === true ? true : expectsContactName(orderType, false),
     checkDeliveryAddress: async () => unused(),
@@ -275,6 +278,114 @@ interface Expected {
 }
 const endWith = (node: string, text: string): Expected => ({ node, hears: () => text });
 const serverSay: Expected['hears'] = (answer) => String(fieldOf(answer, 'say'));
+
+// ---------- nach `check_menu_item` ----------
+
+// In der Aufnahme entscheiden die Gleichungen nur über das Ende; sonst bleibt die KI in der Aufnahme, spricht den Satz
+// des Servers und stellt seine Rückfrage. Die Bedingungen in Worten (fertig, abbrechen) wägt das Sprachmodell ab.
+function afterCheck(node: RetellNode, vars: Variables): string {
+  for (const edge of node.edges ?? []) {
+    if (edge.transition_condition.type !== 'equation') continue;
+    if (holds(edge.transition_condition, vars)) return edge.destination_node_id;
+  }
+  return node.id;
+}
+
+const QUESTION = {
+  next_step: 'ask_extra',
+  item_id: ITEM,
+  variant_id: VARIANT,
+  item_name: 'Pizza Probe (erfunden)',
+  spoken_index: 0,
+  choice_ids: [],
+  option_ids: [],
+  removed_ingredient_ids: [],
+} as const;
+
+describe('the edges after check_menu_item', () => {
+  const checkTool = toolNamed('check_menu_item');
+  const take = nodeById(flow, NODE.take);
+
+  it.each([
+    {
+      outcome: 'extra_unknown',
+      ...QUESTION,
+      candidates: [{ option_id: QUOTE_ID, name: 'Käse (erfunden)' }],
+    },
+    {
+      outcome: 'without_unknown',
+      ...QUESTION,
+      candidates: [{ ingredient_id: QUOTE_ID, name: 'Zwiebeln (erfunden)' }],
+    },
+    {
+      outcome: 'part_not_offered',
+      next_step: 'offer_alternative',
+      part: 'extra',
+      item_id: ITEM,
+      item_name: 'Pizza Probe (erfunden)',
+      spoken_index: 0,
+      choice_ids: [],
+      option_ids: [],
+      removed_ingredient_ids: [],
+    },
+    {
+      outcome: 'part_not_offered',
+      next_step: 'offer_alternative',
+      part: 'without',
+      item_id: ITEM,
+      item_name: 'Pizza Probe (erfunden)',
+      spoken_index: 0,
+      choice_ids: [],
+      option_ids: [],
+      removed_ingredient_ids: [],
+    },
+    {
+      outcome: 'found',
+      next_step: 'proceed',
+      item_id: ITEM,
+      variant_id: VARIANT,
+      item_name: 'Pizza Probe (erfunden)',
+      variant_name: null,
+      price_cents: 1050,
+      option_ids: [QUOTE_ID],
+      option_names: ['extra Käse (erfunden)'],
+      removed_ingredient_ids: [],
+      removed_names: [],
+    },
+  ] as const)(' stays in the order and asks the question of the server', async (checked) => {
+    const answer = await answerOf('check_menu_item', { query: 'Pizza Probe' }, { checked });
+    expect(fieldOf(answer, 'result.next_step')).toBe(checked.next_step);
+    const vars = afterAnswer(DEFAULTS, checkTool, answer);
+    expect(afterCheck(take, vars)).toBe(NODE.take);
+    expect(String(fieldOf(answer, 'say'))).not.toMatch(PROMISE);
+  });
+
+  it.each([
+    { outcome: 'price_missing', next_step: 'hand_to_human' },
+    {
+      outcome: 'part_indistinguishable',
+      next_step: 'hand_to_human',
+      part: 'extra',
+      spoken_index: 0,
+    },
+    {
+      outcome: 'part_indistinguishable',
+      next_step: 'hand_to_human',
+      part: 'without',
+      spoken_index: 1,
+    },
+  ] as const)('%o ends the call without the sentence of the server', async (checked) => {
+    const answer = await answerOf(
+      'check_menu_item',
+      { query: 'Pizza Probe', extras: ['Trüffel'] },
+      { checked },
+    );
+    const vars = afterAnswer(DEFAULTS, checkTool, answer);
+    const end = nodeById(flow, afterCheck(take, vars));
+    expect(end.id).toBe(NODE.endNotCompleted);
+    expect(heard(end, vars)).toBe(RETELL_END_NOT_COMPLETED);
+  });
+});
 
 // ---------- nach `quote_order` ----------
 

@@ -188,6 +188,8 @@ describe('SaveOrderQuoteResultSchema', () => {
     quantity: 2,
     line_total_cents: 2400,
     choice_names: [],
+    option_names: [],
+    removed_names: [],
   } as const;
   const okPickup = {
     ok: true,

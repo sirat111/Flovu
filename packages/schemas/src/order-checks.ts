@@ -3,7 +3,10 @@ import {
   CreateOrderErrorSchema,
   CreateOrderItemSchema,
   ItemIndexSchema,
+  MAX_CHOICE_GROUPS,
   MAX_CONTACT_NAME_LENGTH,
+  MAX_POSITION_OPTIONS,
+  MAX_POSITION_REMOVALS,
   orderPositionsSchema,
 } from './create-order.js';
 import { DeliveryAddressSchema, DeliveryAddressWithGapsSchema } from './delivery-address.js';
@@ -11,6 +14,7 @@ import { NonNegativeCentsSchema, PositiveCentsSchema } from './money.js';
 import { TimeOfDaySchema } from './opening-hours.js';
 import { OrderTypeSchema } from './order-type.js';
 import { TimeZoneSchema } from './tenant.js';
+import { normalizeSearchText } from './search-normalize.js';
 import { NO_CONTROL_OR_FORMAT_CHARS, singleLineText } from './street.js';
 import { RememberedCustomerSchema } from './http/customer-reads.js';
 import { DeliveryPlaceSchema } from './http/delivery-reads.js';
@@ -56,6 +60,8 @@ export const NextStepSchema = z.enum([
   'retry_call',
   'ask_size',
   'ask_choice',
+  // Ein Extra oder eine Zutat, die weg soll, ist unklar: unter den Kandidaten waehlen lassen.
+  'ask_extra',
   'ask_which_item',
   'ask_postal_code',
   'ask_district',
@@ -78,6 +84,23 @@ export const MAX_SIZE_QUERY_LENGTH = 50;
 // deren Liste (`item_id`, `variant_id`) und wird ohne Namen aufgeloest. Genau eines von `query` und `item_id`; eine
 // Groesse nur entweder per Name oder per ID: Beide zugleich koennten sich widersprechen, dann berichtigt die KI ihren
 // Aufruf, statt dass der Server eine Angabe still uebergeht.
+//
+// Extras und Zutaten, die weg sollen, kommen als gesprochene Namen (`extras`, `without`) und als IDs aus einer
+// Rueckfrage (`option_ids`, `removed_ingredient_ids`). Beides zusammen wird vereinigt, nicht gegeneinander
+// abgewogen: Ein Name kann mehrere Teile meinen, eine ID genau einen. Zusammen nie mehr als eine Position tragen darf.
+// Derselbe Name zweimal fiele still auf ein Teil zusammen: Die KI berichtigt den Aufruf.
+const SpokenPartSchema = singleLineText(MAX_SIZE_QUERY_LENGTH);
+const spokenParts = (max: number) =>
+  z
+    .array(SpokenPartSchema)
+    .max(max)
+    .readonly()
+    // Gleich ist, was die Suche gleich liest; verschiedene Schreibweisen, die dasselbe Teil treffen („Zwiebel“,
+    // „Zwiebeln“), legt der Kern zusammen.
+    .refine((names) => new Set(names.map(normalizeSearchText)).size === names.length, {
+      message: 'name said twice',
+    })
+    .optional();
 export const CheckMenuItemArgsSchema = z
   .object({
     query: singleLineText(MAX_MENU_QUERY_LENGTH).optional(),
@@ -86,9 +109,23 @@ export const CheckMenuItemArgsSchema = z
     variant_id: z.uuid().optional(),
     // Antworten auf `choice_needed`, wie beim Anlegen: je Wahlgruppe hoechstens eine, ohne Doppel.
     choice_ids: CreateOrderItemSchema.shape.choice_ids,
+    extras: spokenParts(MAX_POSITION_OPTIONS),
+    without: spokenParts(MAX_POSITION_REMOVALS),
+    option_ids: CreateOrderItemSchema.shape.option_ids,
+    removed_ingredient_ids: CreateOrderItemSchema.shape.removed_ingredient_ids,
     order_type: OrderTypeSchema.optional(),
   })
   .strict()
+  .refine(
+    (args) => (args.extras?.length ?? 0) + (args.option_ids?.length ?? 0) <= MAX_POSITION_OPTIONS,
+    { message: 'too many extras for one position' },
+  )
+  .refine(
+    (args) =>
+      (args.without?.length ?? 0) + (args.removed_ingredient_ids?.length ?? 0) <=
+      MAX_POSITION_REMOVALS,
+    { message: 'too many removed ingredients for one position' },
+  )
   .refine((args) => (args.query === undefined) !== (args.item_id === undefined), {
     message: 'exactly one of query and item_id',
   })
@@ -102,9 +139,9 @@ export type CheckMenuItemArgs = z.infer<typeof CheckMenuItemArgsSchema>;
 // Gespraechsumfang). Das Ablegen eines Angebots (ADR 0070) braucht dazu den Namen und bei Lieferung die volle Adresse;
 // nie die Rufnummer, die setzt der Server, und nie eine Summe oder eine Kennung des Servers.
 const PERSON_ONLY = { manual_total_cents: true, combos: true, requested_time: true } as const;
-// Extras und abbestellte Zutaten nennt noch keine Funktion mit IDs; die KI koennte sie nur erfinden. Bis eine Funktion
-// sie als Kandidaten nennt, nimmt die Rechnung sie nicht an. Wahlen kommen als ID aus `choice_needed` bzw. `ask_choice`.
-const NOT_OFFERED_YET = { option_ids: true, removed_ingredient_ids: true, note: true } as const;
+// Wahlen, Extras und Zutaten, die weg sollen, kommen als ID aus `check_menu_item` (Treffer oder Rueckfrage) bzw.
+// `ask_choice`. Notizen sind nicht Teil dieser Stufe: Freitext an der Position nimmt die Rechnung von der KI nicht an.
+const NOT_OFFERED_YET = { note: true } as const;
 const VoicePositionsSchema = orderPositionsSchema(
   CreateOrderItemSchema.omit(NOT_OFFERED_YET).strict(),
 );
@@ -157,6 +194,8 @@ const ReopensAt = z.iso.datetime().nullable();
 
 export const MAX_ITEM_CANDIDATES = 5;
 export const MAX_PLACE_CANDIDATES = 5;
+// Mehr Extras oder Zutaten, als die KI am Telefon sinnvoll vorlesen kann, nennt eine Rueckfrage nicht.
+export const MAX_EXTRA_CANDIDATES = 5;
 
 const ItemCandidateSchema = z.object({ item_id: StoredIdSchema, name: Name }).strict();
 const SizeCandidateSchema = z.object({ variant_id: StoredIdSchema, name: Name }).strict();
@@ -171,7 +210,71 @@ const ChoiceGroupCandidateSchema = z
   })
   .strict();
 
-// `price_cents`: der Preis eines Stuecks, wie ihn die Rechnung fuer genau diese Position nennt (mit Tagespreis).
+const ExtraCandidateSchema = z.object({ option_id: StoredIdSchema, name: Name }).strict();
+const IngredientCandidateSchema = z.object({ ingredient_id: StoredIdSchema, name: Name }).strict();
+const OptionIdsSchema = z.array(StoredIdSchema).max(MAX_POSITION_OPTIONS).readonly();
+const RemovedIdsSchema = z.array(StoredIdSchema).max(MAX_POSITION_REMOVALS).readonly();
+
+const hasDoubles = (values: readonly string[]): boolean => new Set(values).size !== values.length;
+
+// Eine Rueckfrage zu einem Extra oder einer Zutat nennt das Gericht mit Groesse, Wahlen und, was schon zugeordnet ist: Die KI
+// gibt beim naechsten Aufruf diese IDs und die gewaehlte weiter. Die Kandidaten sind eindeutig, auch im Namen (sonst
+// liefe die Rueckfrage im Kreis), und keiner ist schon gewaehlt.
+function checkQuestion(
+  question: {
+    readonly option_ids: readonly string[];
+    readonly removed_ingredient_ids: readonly string[];
+  },
+  candidates: readonly { readonly id: string; readonly name: string }[],
+  chosen: readonly string[],
+  ctx: z.RefinementCtx,
+): void {
+  const ids = candidates.map((c) => c.id);
+  if (hasDoubles(ids))
+    ctx.addIssue({ code: 'custom', path: ['candidates'], message: 'candidate listed twice' });
+  if (hasDoubles(candidates.map((c) => normalizeSearchText(c.name)))) {
+    ctx.addIssue({ code: 'custom', path: ['candidates'], message: 'candidates of the same name' });
+  }
+  if (ids.some((id) => chosen.includes(id))) {
+    ctx.addIssue({ code: 'custom', path: ['candidates'], message: 'candidate chosen already' });
+  }
+  if (hasDoubles(question.option_ids) || hasDoubles(question.removed_ingredient_ids)) {
+    ctx.addIssue({ code: 'custom', path: ['option_ids'], message: 'part listed twice' });
+  }
+}
+
+// Die Stelle des gesagten Namens in `extras` bzw. `without`, um den es geht. Der Satz spricht den Namen nicht nach
+// (Freitext des Gastes); die KI weiss ueber die Stelle, welchen sie ersetzt oder weglaesst.
+const spokenIndex = (count: number) =>
+  z
+    .number()
+    .int()
+    .min(0)
+    .max(count - 1);
+const PartKindSchema = z.enum(['extra', 'without']);
+// Fuer Ergebnisse, die beide Arten tragen: Bei einem Extra reicht die Stelle nur bis zur Grenze der Extras.
+function checkIndexOfPart(
+  result: { readonly part: 'extra' | 'without'; readonly spoken_index: number },
+  ctx: z.RefinementCtx,
+): void {
+  if (result.part === 'extra' && result.spoken_index >= MAX_POSITION_OPTIONS) {
+    ctx.addIssue({ code: 'custom', path: ['spoken_index'], message: 'beyond the extras' });
+  }
+}
+
+const PartQuestionShape = {
+  next_step: z.literal('ask_extra'),
+  item_id: StoredIdSchema,
+  variant_id: StoredIdSchema,
+  item_name: Name,
+  choice_ids: z.array(StoredIdSchema).max(MAX_CHOICE_GROUPS).readonly(),
+  option_ids: OptionIdsSchema,
+  removed_ingredient_ids: RemovedIdsSchema,
+} as const;
+
+// `price_cents`: der Preis eines Stuecks, wie ihn die Rechnung fuer genau diese Position nennt (mit Tagespreis, Wahl,
+// Aufpreis der Extras und Ausgleich der weggelassenen Zutaten). Die IDs der Extras und Zutaten gibt die KI an
+// `quote_order` weiter, die Namen liest der Satz vor.
 export const MenuItemCheckSchema = z.discriminatedUnion('outcome', [
   z
     .object({
@@ -182,8 +285,82 @@ export const MenuItemCheckSchema = z.discriminatedUnion('outcome', [
       item_name: Name,
       variant_name: Name.nullable(),
       price_cents: NonNegativeCentsSchema,
+      option_ids: OptionIdsSchema,
+      option_names: z.array(Name).max(MAX_POSITION_OPTIONS).readonly(),
+      removed_ingredient_ids: RemovedIdsSchema,
+      removed_names: z.array(Name).max(MAX_POSITION_REMOVALS).readonly(),
     })
-    .strict(),
+    .strict()
+    // Je ID genau ein Name, in derselben Reihenfolge; jedes Teil hoechstens einmal.
+    .superRefine((found, ctx) => {
+      if (found.option_ids.length !== found.option_names.length || hasDoubles(found.option_ids)) {
+        ctx.addIssue({ code: 'custom', path: ['option_names'], message: 'one name per extra' });
+      }
+      if (
+        found.removed_ingredient_ids.length !== found.removed_names.length ||
+        hasDoubles(found.removed_ingredient_ids)
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['removed_names'],
+          message: 'one name per ingredient',
+        });
+      }
+    }),
+  z
+    .object({
+      outcome: z.literal('extra_unknown'),
+      ...PartQuestionShape,
+      spoken_index: spokenIndex(MAX_POSITION_OPTIONS),
+      candidates: z.array(ExtraCandidateSchema).min(1).max(MAX_EXTRA_CANDIDATES).readonly(),
+    })
+    .strict()
+    .superRefine((question, ctx) => {
+      const candidates = question.candidates.map((c) => ({ id: c.option_id, name: c.name }));
+      checkQuestion(question, candidates, question.option_ids, ctx);
+    }),
+  z
+    .object({
+      outcome: z.literal('without_unknown'),
+      ...PartQuestionShape,
+      spoken_index: spokenIndex(MAX_POSITION_REMOVALS),
+      candidates: z.array(IngredientCandidateSchema).min(1).max(MAX_EXTRA_CANDIDATES).readonly(),
+    })
+    .strict()
+    .superRefine((question, ctx) => {
+      const candidates = question.candidates.map((c) => ({ id: c.ingredient_id, name: c.name }));
+      checkQuestion(question, candidates, question.removed_ingredient_ids, ctx);
+    }),
+  // Mehrere Extras bzw. Zutaten tragen den genannten Namen: Eine Rueckfrage liefe im Kreis.
+  z
+    .object({
+      outcome: z.literal('part_indistinguishable'),
+      next_step: z.literal('hand_to_human'),
+      part: PartKindSchema,
+      spoken_index: spokenIndex(MAX_POSITION_REMOVALS),
+    })
+    .strict()
+    .superRefine(checkIndexOfPart),
+  // Kein Extra bzw. keine Zutat des Gerichts passt zum Namen (bei Extras: und es sind zu viele, um alle vorzulesen):
+  // nie raten.
+  z
+    .object({
+      outcome: z.literal('part_not_offered'),
+      next_step: z.literal('offer_alternative'),
+      part: PartKindSchema,
+      item_id: StoredIdSchema,
+      item_name: Name,
+      spoken_index: spokenIndex(MAX_POSITION_REMOVALS),
+      // Was schon zugeordnet ist, wie bei einer Rueckfrage: Die KI laesst nur den einen Namen weg und gibt das uebrige
+      // wieder mit.
+      choice_ids: PartQuestionShape.choice_ids,
+      option_ids: OptionIdsSchema,
+      removed_ingredient_ids: RemovedIdsSchema,
+    })
+    .strict()
+    .superRefine(checkIndexOfPart),
+  // Ein Extra hat fuer die gewaehlte Groesse keinen Aufpreis (Fehlpflege): nie still 0 EUR.
+  z.object({ outcome: z.literal('price_missing'), next_step: z.literal('hand_to_human') }).strict(),
   z
     .object({
       outcome: z.literal('ambiguous'),
@@ -192,7 +369,8 @@ export const MenuItemCheckSchema = z.discriminatedUnion('outcome', [
     })
     .strict(),
   z.object({ outcome: z.literal('not_found'), next_step: z.literal('offer_alternative') }).strict(),
-  // Eine Groessen- oder Wahl-ID gehoert nicht zu diesem Artikel (oder zwei Wahlen zu einer Gruppe): nie raten.
+  // Eine Groessen-, Wahl-, Extra- oder Zutaten-ID gehoert nicht zu diesem Artikel (oder zwei Wahlen zu einer Gruppe): nie
+  // raten.
   z
     .object({ outcome: z.literal('part_not_on_item'), next_step: z.literal('hand_to_human') })
     .strict(),
@@ -387,8 +565,11 @@ export type OrderQuoteCheck = z.infer<typeof OrderQuoteCheckSchema>;
 // Optionen je Position und der zugesagten Zeit in Minuten (`null`, wenn keine gepflegt ist). Sonst eine Ablehnung wie
 // bei der Rechnung, eine Rueckfrage nach Name oder Strasse (die KI hat sie nicht genannt) oder die Obergrenze je
 // Gespraech bzw. der abgeschlossene Geschaeftstag, die an einen Menschen uebergeben.
+// Wahlen, Extras und weggelassene Zutaten einer Zeile mit dem Namen ihres eingefrorenen Stands, zum Vorlesen.
 export const SavedQuoteLineSchema = QuoteCheckLineSchema.extend({
-  choice_names: z.array(Name).readonly(),
+  choice_names: z.array(Name).max(MAX_CHOICE_GROUPS).readonly(),
+  option_names: z.array(Name).max(MAX_POSITION_OPTIONS).readonly(),
+  removed_names: z.array(Name).max(MAX_POSITION_REMOVALS).readonly(),
 }).strict();
 // Die zugesagte Zeit in Minuten nach derselben Regel wie die Vorschau der Annahme (`promisedMinutesOf`): bei Abholen
 // und Mitnehmen die Abholzeit des Restaurants, bei Lieferung die Lieferzeit der Zone; `null`, wenn die Zone keine hat.

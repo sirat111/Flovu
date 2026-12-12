@@ -1816,6 +1816,7 @@ export {
   type GetCustomerByPhoneArgs,
   MAX_ITEM_CANDIDATES,
   MAX_PLACE_CANDIDATES,
+  MAX_EXTRA_CANDIDATES,
   MenuItemCheckSchema,
   type MenuItemCheck,
   OrderQuoteCheckSchema,

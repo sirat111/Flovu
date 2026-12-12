@@ -6,6 +6,9 @@ import {
   seedChoice,
   seedChoiceGroup,
   seedDeliveryZone,
+  seedIngredient,
+  seedOption,
+  seedOptionVariantPrice,
   seedOrderableItem,
   type DbClient,
   type OrderableItem,
@@ -38,6 +41,9 @@ let withChoice: OrderableItem & {
   readonly second: string;
 };
 let f: QuoteFixture;
+// Zutat der Pizza mit Ausgleich und ein Extra am Gericht mit Pflichtwahl.
+let pizzaOlives: string;
+let bowlExtra: string;
 
 function one(item: { itemId: string; variantId: string }, quantity = 1) {
   return { item_id: item.itemId, variant_id: item.variantId, quantity };
@@ -75,6 +81,17 @@ beforeAll(async () => {
     sortOrder: 1,
   });
   withChoice = { ...dish, groupId, first, second };
+  pizzaOlives = await seedIngredient(migrator, f.tenantId, f.pizza.itemId, {
+    name: 'Oliven (erfunden)',
+    creditCents: 40,
+  });
+  bowlExtra = await seedOption(migrator, f.tenantId, dish.itemId, { name: 'Avocado (erfunden)' });
+  await seedOptionVariantPrice(migrator, f.tenantId, {
+    itemId: dish.itemId,
+    optionId: bowlExtra,
+    variantId: dish.variantId,
+    surchargeCents: 200,
+  });
   // Zwei Zonen auf einer PLZ: ohne Ortsteil ist die Zone nicht bestimmt.
   // Zwei Zonen gleichen Namens (nur die Unicode-Form unterscheidet sich) neben zwei anderen.
   for (const name of [TWIN_BRIDGE, TWIN_BRIDGE.normalize('NFD'), SHARED_NORTH, SHARED_SOUTH]) {
@@ -336,6 +353,74 @@ describe('checkOrderQuote: same verdict as the preview', () => {
       next_step: 'hand_to_human',
       error: 'invalid_input',
     });
+  });
+});
+
+describe('checkOrderQuote: extras and removed ingredients', () => {
+  it('names the total with extras and removed ingredients, the same as the preview', async () => {
+    const { basil, onion } = f.pizzaOptions;
+    const { check, preview } = await both({
+      order_type: 'pickup',
+      items: [
+        { ...one(f.pizza, 2), option_ids: [basil, onion], removed_ingredient_ids: [pizzaOlives] },
+      ],
+    });
+    expect(preview.verdict).toEqual({ ok: true });
+    if (preview.quote.charge === null) throw new Error('no charge');
+    // Zwei Pizzen zu 1200 mit Basilikum 50 und Zwiebeln 150, ohne Oliven 40.
+    expect(check).toMatchObject({
+      outcome: 'ok',
+      lines: [{ item_index: 0, quantity: 2, line_total_cents: 2 * (1200 + 50 + 150 - 40) }],
+      total_cents: preview.quote.charge.computed_total_cents,
+    });
+    expect(check).toMatchObject({ total_cents: 2720 });
+  });
+
+  it('hands over to a person for an extra or ingredient of another dish, before „not available“', async () => {
+    for (const position of [
+      { ...one(f.pizza), option_ids: [f.pricelessOption] },
+      { ...one(f.pizza), removed_ingredient_ids: ['00000000-0000-4000-8000-000000000000'] },
+      { ...one(f.drink), removed_ingredient_ids: [pizzaOlives] },
+      { ...one(f.soldOut), option_ids: [f.pizzaOptions.basil] },
+      { ...one(f.soldOut), removed_ingredient_ids: [pizzaOlives] },
+    ]) {
+      const { check } = await both({ order_type: 'pickup', items: [one(f.drink), position] });
+      expect(check, JSON.stringify(position)).toEqual({
+        outcome: 'part_not_on_item',
+        next_step: 'hand_to_human',
+        item_index: 1,
+      });
+    }
+  });
+
+  it('hands over to a person for an extra without a price for the size', async () => {
+    const { check } = await both({
+      order_type: 'pickup',
+      items: [{ ...one(f.priceless), option_ids: [f.pricelessOption] }],
+    });
+    expect(check).toEqual({
+      outcome: 'item_rejected',
+      next_step: 'hand_to_human',
+      error: 'price_missing',
+      item_index: 0,
+    });
+  });
+
+  it('asks for a missing choice first when the position also has an extra', async () => {
+    const { check } = await both({
+      order_type: 'pickup',
+      items: [{ ...one(withChoice), option_ids: [bowlExtra] }],
+    });
+    expect(check).toMatchObject({
+      outcome: 'item_rejected',
+      next_step: 'ask_choice',
+      error: 'choice_missing',
+    });
+    const answered = await both({
+      order_type: 'pickup',
+      items: [{ ...one(withChoice), choice_ids: [withChoice.first], option_ids: [bowlExtra] }],
+    });
+    expect(answered.check).toMatchObject({ outcome: 'ok', total_cents: 1300 });
   });
 });
 
