@@ -1,6 +1,6 @@
 {
-  "id": "b9e26996-d0d3-4b6d-abdd-021b03151ba8",
-  "prevId": "4e2042ea-ba54-4195-8cb0-c0c2817c6816",
+  "id": "2140edd1-b055-41ab-9ef2-8784e012267b",
+  "prevId": "f1308a3d-7f71-4bbf-9616-38f2ebe30c45",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -6800,6 +6800,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "area_code": {
+          "name": "area_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "customer_entry_retention_months": {
           "name": "customer_entry_retention_months",
           "type": "integer",
@@ -6859,6 +6865,10 @@
         "tenants_phone_ck": {
           "name": "tenants_phone_ck",
           "value": "phone is null or (phone ~ '[^\\s\\u00a0\\u1680\\u2000-\\u200b\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]' and length(phone) <= 50)"
+        },
+        "tenants_area_code_ck": {
+          "name": "tenants_area_code_ck",
+          "value": "area_code is null or area_code ~ '^[2-9][0-9]{1,4}$'"
         },
         "tenants_customer_entry_retention_ck": {
           "name": "tenants_customer_entry_retention_ck",

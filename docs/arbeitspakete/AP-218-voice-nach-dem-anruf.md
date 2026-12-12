@@ -1,11 +1,11 @@
 # AP-218 · Anrufmanager KI V11: nach dem Anruf aufräumen und täglich nachkontrollieren
 
 - **Status:** in Arbeit
-- **Angelegt:** 2026-12-11 · **Zuletzt geändert:** 2026-12-11
+- **Angelegt:** 2026-12-11 · **Zuletzt geändert:** 2026-12-12
 - **Herkunft:** Scheibe V11 aus Epic AP-192; Inhalt aus der Studio-Übergabe (`retell-ai/flow/bestellung/uebergabe.md`, freigegeben 2026-12-04), Kern-Punkte K14, K29, K30, K33, K34 aus `retell-ai/flow/bestellung/funktionen.md` §6
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-11 („mach weiter mit den anderen Paketen soweit wie möglich mit mehreren Sitzungen und Agenten, die parallel laufen“)
-- **Phase:** Vorführen und Sichern (wartet auf Sirat; PR als Entwurf, hängt an V9 / Migration 0061)
+- **Phase:** Vorführen und Sichern (wartet auf Sirat; PR 317 offen)
 - **Rang:** 2.9959 — Notwendigkeit: Pflicht vor echten Anrufen; ohne Nachkontrolle fallen fehlende Minuten und Abweichungen bei Retell niemandem auf
 - **Epic:** [AP-192](AP-192-anrufmanager-ki.md)
 - **In Arbeit seit:** 2026-12-11 · **Fertig am:** —
@@ -32,7 +32,7 @@ Danach ist jedes Anruf-Ende auf eine feste Feldliste beschränkt, ein täglicher
 - [x] K30: Takt `voice_drift` liest die veröffentlichte Version täglich zurück und meldet Abweichungen, repariert nie — geprüft
 - [ ] K34: Fehlerarten mit heutigem Auslöser gebaut und in ADR 0060 nachgetragen — geprüft; **Tagessummen nicht gebaut** (Frage 1 an Sirat)
 - [x] Kein Aufruf bei Retell in Tests, nur über die Ersätze in `testing/` — geprüft
-- [ ] `pnpm check:throwaway` grün — grün mit der Migration vorübergehend als 0061; mit der endgültigen Nummer 0062 erst nach dem Merge von V9 (AP-217) möglich
+- [x] `pnpm check:throwaway` grün — geprüft am 2026-12-12 mit Migration 0062, nach dem Einmischen von AP-217 (Migration 0061)
 
 ## Team
 
@@ -51,7 +51,7 @@ Plan von `planner` (2026-12-11). K14 steht seit V4.3/V4.4 (`call-log.ts`, `serve
 2. **S2 · Meldeart je Takt:** `TIMER_REPORT_KINDS` nach Takt statt nach Modul.
 3. **S3 · Anrufliste hinter dem Adapter:** `listCalls` für die eigenen Agenten (`/v3/list-calls`, nur lesend), Ersatz unter `testing/`.
 4. **S4 · Abgleich der Anrufe (K29), Migration 0062:** Takt `voice_call_audit` je Restaurant; fehlendes Ende oder fehlender Anruf wird nachgetragen, `server.voice_metering_gap`.
-5. **S5 · Drift-Abgleich (K30), Migration 0064:** täglich die veröffentlichte Version zurücklesen; Abweichung oder fremd veröffentlichte Version → `server.voice_config_drift`. Nur melden, nicht reparieren.
+5. **S5 · Drift-Abgleich (K30), ebenfalls in Migration 0062:** täglich die veröffentlichte Version zurücklesen; Abweichung oder fremd veröffentlichte Version → `server.voice_config_drift`. Nur melden, nicht reparieren.
 6. **S6 · Nachtrag ADR 0060, Abschnitt in `pnpm demo`, Code-Übersicht.**
 
 `voice.create_failed` ist durch `server.voice_order_unavailable` und `server.voice_quote_lost` schon abgedeckt. Anbieternamen stehen in keiner Fehlerart (`provider_error` statt `retell_error`).
@@ -64,7 +64,7 @@ Plan von `planner` (2026-12-11). K14 steht seit V4.3/V4.4 (`call-log.ts`, `serve
 - [x] 2 · Testen zuerst — je Schritt zuerst rot (fehlendes `end_reason`, fehlende Takte, Tabelle und Adapter)
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — `code-reviewer`, `tenant-isolation-guard`, `compliance-guard`, `security-reviewer`, `silent-failure-hunter`, `database-reviewer` ohne Vorwissen; ein Blocker (still entstehende Prüflücke) und die „sollte“-Funde in zwei Runden behoben, Nachprüfung ohne Blocker
-- [x] 5 · Verifizieren — `pnpm check:throwaway` grün (16 941 Einheits-, 6 685 DB-Tests), Migration dabei vorübergehend als 0061; drizzle-kit findet keine Schema-Abweichung
+- [x] 5 · Verifizieren — `pnpm check:throwaway` grün am 2026-12-12 mit Migration 0062 (16 957 Einheits-, 6 713 DB-Tests); drizzle-kit findet keine Schema-Abweichung
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
@@ -79,13 +79,13 @@ Angefragt 2026-12-11; die betroffenen Teile sind nicht gebaut:
 
 ## Ergebnis
 
-Stand 2026-12-11, PR als Entwurf, nicht gemergt.
+Stand 2026-12-12: PR 317 offen, nicht gemergt.
 
 - **Anruf-Ende:** liest nur feste Felder plus `disconnection_reason` als festen Code (`end-reason.ts`); Höchstdauer und Fehler beim Anbieter (auch Kontogrenzen) gehen als `server.voice_max_duration` und `server.voice_provider_error` an den Meldeweg, je Anruf einmal.
 - **Anrufliste:** `VoiceCallHistory` hinter dem Adapter (`/v3/list-calls`, nur lesend, nur die eigenen Agenten, Seiten zu 100, unlesbare Einträge einzeln übersprungen), ein gemeinsamer Client und Begrenzer mit der Verwaltung.
 - **Takt `voice_call_audit`:** alle 6 h je Restaurant; trägt fehlende Enden und Anrufe nach, meldet `end_missing`, `call_missing`, `end_unknown`, `quote_lost`, `foreign_call`, `entry_invalid`, `book_failed`, `window_gap`, `audit_stale`, `no_progress` als `server.voice_metering_gap` — jeder Code höchstens einmal je Lauf.
 - **Takt `voice_drift`:** täglich je Restaurant; meldet `verify_mismatch`, `foreign_publish`, `not_found`, `publish_pending_stale`, `drift_overdue` als `server.voice_config_drift`; repariert nie.
-- **Migration 0062** (eine statt 0062 und 0064, weil das Journal keine Lücke erlaubt): Tabelle `voice_call_audits` (RLS, Rundblick-Policy), drei Zeitspalten an `voice_agent_syncs`, Teilindex für offene Anrufe. Hängt an 0061 aus AP-217: nach deren Merge `origin/main` einmischen und `prevId` im Snapshot nachziehen.
+- **Migration 0062** (eine statt 0062 und 0064, weil das Journal keine Lücke erlaubt): Tabelle `voice_call_audits` (RLS, Rundblick-Policy), drei Zeitspalten an `voice_agent_syncs`, Teilindex für offene Anrufe.
 - **Meldeart je Takt** statt je Modul (`apps/api/src/app.ts`); Kern-Logzeilen der Takte haben ein Feld `count`.
 - **ADR 0060** nachgetragen; Vorführung `pnpm demo:voice-after-call:throwaway` (auch als Schritt in `pnpm demo`).
 

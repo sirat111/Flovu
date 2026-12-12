@@ -122,7 +122,24 @@ export {
   ConsentRecordedPayloadSchema,
   type ConsentRecordedPayload,
 } from './consent.js';
-export { DEFAULT_COUNTRY_CALLING_CODE, MAX_PHONE_KEY_DIGITS, phoneKeyOf } from './phone-key.js';
+export {
+  type AreaCode,
+  AreaCodeSchema,
+  DEFAULT_COUNTRY_CALLING_CODE,
+  MAX_PHONE_KEY_DIGITS,
+  phoneKeyOf,
+  type PhoneKeyRule,
+} from './phone-key.js';
+export {
+  type AreaCodeRekeyCounts,
+  AreaCodeRekeyCountsSchema,
+  type SetTenantAreaCodeInput,
+  SetTenantAreaCodeInputSchema,
+  type SetTenantAreaCodeResult,
+  SetTenantAreaCodeResultSchema,
+  type TenantAreaCodeChangedPayload,
+  TenantAreaCodeChangedPayloadSchema,
+} from './tenant-area-code.js';
 // Loeschweg fuer Personendaten und Loeschregister (ADR 0066 Abschnitte 4 und 7).
 export {
   EraseScopeSchema,
@@ -139,6 +156,7 @@ export {
   type CustomerDataErasedPayload,
   ConsentRevokedPayloadSchema,
   type ConsentRevokedPayload,
+  AREA_CODE_MERGE_SCOPE,
   REGISTER_REPLAY_SCOPE,
   DeletionRegisterEntrySchema,
   type DeletionRegisterEntry,

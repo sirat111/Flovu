@@ -226,6 +226,8 @@ const COLUMN_UPDATE: Record<
       'phone',
       'customer_entry_retention_months',
       'order_customer_data_retention_months',
+      // Ortsvorwahl (E16, Migration 0061): gesetzt nur mit dem Umstellen der Schluessel in `setTenantAreaCode`.
+      'area_code',
     ],
     notUpdatable: [
       'id',
@@ -354,9 +356,12 @@ const COLUMN_UPDATE: Record<
       'delivery_postal_code',
       'delivery_city_district',
       'delivery_floor',
+      // Schluessel und Verweis stellt nur das Setzen der Ortsvorwahl um, samt Zusammenfuehren zweier Eintraege derselben
+      // Nummer (E16, Migration 0061); Name und Rufnummer bleiben, wie sie angelegt wurden.
+      'contact_phone_key',
+      'customer_id',
     ],
-    // Der Verweis auf den Kundeneintrag und der Rufnummern-Schluessel entstehen mit der Zeile (ADR 0066).
-    notUpdatable: ['contact_name', 'contact_phone', 'customer_id', 'contact_phone_key'],
+    notUpdatable: ['contact_name', 'contact_phone'],
   },
   // Auffrischen bei „Adresse merken? = Ja" (ADR 0066): Anzeige-Rufnummer, Name, Adresse und die Zeitpunkte; Schluessel,
   // Tenant und Anlage bleiben, wie sie angelegt wurden. Die Uebernahme-Zeit setzt erst die Uebernahme.
@@ -371,8 +376,10 @@ const COLUMN_UPDATE: Record<
       'floor',
       'consent_logged_at',
       'last_order_at',
+      // Nur beim Setzen der Ortsvorwahl umgestellt (E16, Migration 0061).
+      'phone_key',
     ],
-    notUpdatable: ['id', 'tenant_id', 'phone_key', 'created_at', 'last_taken_over_at'],
+    notUpdatable: ['id', 'tenant_id', 'created_at', 'last_taken_over_at'],
   },
   // Ein Angebot wird nur ungueltig gemacht; Entwurf, Summe, Gespraech und Fristen bleiben, wie es gerechnet wurde.
   order_quotes: {

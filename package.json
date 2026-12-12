@@ -70,6 +70,7 @@
     "onboard:convert": "node --import ./apps/api/demo/enable-ts.mjs tools/onboard-sheet/src/convert-cli.ts",
     "onboard:fill": "node --import ./apps/api/demo/enable-ts.mjs tools/onboard-sheet/src/fill-cli.ts",
     "dispatch:requeue": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/ops/requeue-dispatch.ts",
+    "tenant:area-code": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/ops/set-area-code.ts",
     "printer:register": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/ops/register-printer.ts",
     "voice:register-agent": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/ops/register-voice-agent.ts",
     "voice:measure-menu": "node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/measure-menu-names.ts",
