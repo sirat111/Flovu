@@ -27,7 +27,8 @@ import {
 // Aufruf kam gar nicht bis zum Anlegen (Agent unbekannt oder nicht nachschlagbar, Drossel). Eine Uebergabe hiesse
 // dort womoeglich „nicht angelegt“, obwohl die Bestellung gerade entsteht; Retell wiederholt, und die Wiederholung
 // findet sie oder legt sie an. Eine Frist fuer Test-Restaurants (`FLOVU_VOICE_CREATE_ORDER_DEADLINE_MS`) gilt nur, wenn
-// das Anlegen das Restaurant des Anrufs als Test-Restaurant gelesen hat.
+// das Anlegen das Restaurant des Anrufs als Test-Restaurant gelesen hat. `escalate_to_human` (ADR 0074) antwortet aus
+// denselben Gruenden 503, mit der Frist der Pruefungen: Eine 200 hiesse bei Retell „Zettel da“.
 
 // Ziel je Funktionsaufruf; was laenger dauert, bekommt eine Logzeile.
 export const VOICE_SLOW_CHECK_MS = 150;
@@ -51,13 +52,14 @@ export interface FunctionWork {
 // Erwartbare Uebergaben (der Anruf ist beendet oder gehoert einem anderen Restaurant) gehen nur gedrosselt an den
 // Meldeweg, je Restaurant: Eine KI, die nach dem Ende weiter fragt, flutet ihn sonst. Jede andere Klasse geht einzeln
 // hinaus, auch `conversation_busy`: Ein belegtes Gespraech ist selten und soll auffallen. Ausnahme `create_order`: Auf
-// einem beendeten Anruf ohne Bestellung ging womoeglich eine Bestellung verloren; das geht jedes Mal hinaus.
+// einem beendeten Anruf ohne Bestellung ging womoeglich eine Bestellung verloren; das geht jedes Mal hinaus,
+// ebenso ein `escalate_to_human` mit fremdem Anruf: Dann gibt es keinen Rueckruf-Zettel.
 function reportGateOf(
   inputs: VoiceInputs,
   entry: OrderCheckReport,
   errorClass: string,
 ): KeyedCountingGate | undefined {
-  if (entry.tool === 'create_order') return undefined;
+  if (entry.tool === 'create_order' || entry.tool === 'escalate_to_human') return undefined;
   if (errorClass === 'call_ended') return inputs.gates.checkCallEnded;
   if (errorClass === 'foreign_call') return inputs.gates.checkCallForeign;
   return undefined;
@@ -69,6 +71,8 @@ function failedCheckMessage(outcome: OrderCheckReport['outcome']): string {
   if (outcome === 'order_rejected') return 'voice: order rejected by the core, handed to a human';
   if (outcome === 'order_unavailable')
     return 'voice: create_order failed, answered 503 for a retry';
+  if (outcome === 'ticket_unavailable')
+    return 'voice: escalate_to_human failed, answered 503 for a retry';
   return 'voice: check failed, handed to a human';
 }
 
@@ -93,6 +97,7 @@ function reportCheck(
     outcome: entry.outcome,
     ms: entry.ms,
     ...(entry.error_class === undefined ? {} : { error_class: entry.error_class }),
+    ...(entry.flag === undefined ? {} : { flag: entry.flag }),
     ...(suppressed === undefined ? {} : { suppressed }),
   };
   if (entry.ms > VOICE_SLOW_CHECK_MS) {
@@ -124,7 +129,28 @@ interface CallProgress {
   readonly expired: () => boolean;
 }
 
-// Statt einer Antwort ein 503 fuer `create_order`, mit dem festen Grund fuer Logzeile und Meldung.
+// Die Funktionen, deren unklarer Ausgang ein 503 ist, mit Logzeile, Meldeart und eigenem Tor.
+const RETRIED_FUNCTIONS = {
+  create_order: {
+    event: 'voice.order_unavailable',
+    message: 'voice: create_order answered 503 for a retry',
+    kind: 'server.voice_order_unavailable',
+    gate: 'orderUnavailable',
+  },
+  escalate_to_human: {
+    event: 'voice.ticket_unavailable',
+    message: 'voice: escalate_to_human answered 503 for a retry',
+    kind: 'server.voice_ticket_unavailable',
+    gate: 'ticketUnavailable',
+  },
+} as const;
+type RetriedFunction = keyof typeof RETRIED_FUNCTIONS;
+
+function retriedFunctionOf(tool: string): RetriedFunction | undefined {
+  return tool === 'create_order' || tool === 'escalate_to_human' ? tool : undefined;
+}
+
+// Statt einer Antwort ein 503 fuer eine dieser Funktionen, mit dem festen Grund fuer Logzeile und Meldung.
 interface RetryLater {
   readonly retry: 'unknown_agent' | 'throttled' | 'call_busy' | 'failed';
 }
@@ -133,14 +159,14 @@ interface RetryLater {
 type UnavailableReason = RetryLater['retry'] | 'deadline';
 
 // Agent nachschlagen, drosseln, pruefen. Was nicht beantwortet werden kann, endet in der Uebergabe an einen Menschen;
-// bei `create_order` (`ordering`) statt dessen in einem 503.
+// bei `create_order` und `escalate_to_human` (`retried`) statt dessen in einem 503.
 async function answerFunctionCall(
   inputs: VoiceInputs,
   work: FunctionWork,
   request: FastifyRequest,
   call: VoiceFunctionCall,
   handOver: OrderCheckAnswer,
-  ordering: boolean,
+  retried: boolean,
   now: Date,
   progress: CallProgress,
   arrivedMs: number,
@@ -149,7 +175,7 @@ async function answerFunctionCall(
   const agent = await inputs.resolveAgent(inputs.provider.name, call.provider_agent_id);
   if (agent === null) {
     noteUnknownAgent(inputs, request, call.provider_call_id);
-    return ordering ? { retry: 'unknown_agent' } : handOver;
+    return retried ? { retry: 'unknown_agent' } : handOver;
   }
   progress.tenantId = agent.tenant_id;
   const decision = work.byCall.hit(
@@ -163,7 +189,7 @@ async function answerFunctionCall(
         'throttle: voice function limit reached, handed to a human',
       );
     }
-    return ordering ? { retry: 'throttled' } : handOver;
+    return retried ? { retry: 'throttled' } : handOver;
   }
   const answer = await handleFunctionCall(
     { name: call.name, args: call.args },
@@ -192,11 +218,12 @@ type Settled =
 // Agent unbekannt oder nicht nachschlagbar): alle solchen Faelle teilen sich ein Fenster.
 const UNASSIGNED_TENANT_KEY = 'unassigned';
 
-// `create_order` ohne rechtzeitige oder eindeutige Antwort: 503 ohne Satz, eine Warnzeile je Fall und an den Meldeweg
+// `create_order` oder `escalate_to_human` ohne rechtzeitige oder eindeutige Antwort: 503 ohne Satz, eine Warnzeile je Fall und an den Meldeweg
 // einmal je Fenster und Restaurant, nur mit Kennungen und festem Grund; die Warnzeile nach Fristablauf dazu mit der
 // Frist in Millisekunden.
-async function replyOrderUnavailable(
+async function replyUnavailable(
   inputs: VoiceInputs,
+  tool: RetriedFunction,
   request: FastifyRequest,
   reply: FastifyReply,
   fields: {
@@ -207,23 +234,24 @@ async function replyOrderUnavailable(
     readonly deadlineMs: number;
   },
 ): Promise<FastifyReply> {
-  const suppressed = inputs.gates.orderUnavailable.pass(
+  const retried = RETRIED_FUNCTIONS[tool];
+  const suppressed = inputs.gates[retried.gate].pass(
     fields.tenantId ?? UNASSIGNED_TENANT_KEY,
     inputs.deps.now(),
   );
   request.log.warn(
     {
-      event: 'voice.order_unavailable',
+      event: retried.event,
       ...(fields.tenantId === undefined ? {} : { tenant_id: fields.tenantId }),
       call_id: fields.callId,
       reason: fields.reason,
       ...(fields.reason === 'deadline' ? { deadline_ms: fields.deadlineMs } : {}),
       ...(suppressed === undefined ? {} : { suppressed }),
     },
-    'voice: create_order answered 503 for a retry',
+    retried.message,
   );
   if (suppressed !== undefined) {
-    inputs.report.server('server.voice_order_unavailable', null, {
+    inputs.report.server(retried.kind, null, {
       route: routeOf(request),
       errorType: fields.reason,
       ...(fields.tenantId === undefined ? {} : { tenantId: fields.tenantId }),
@@ -330,8 +358,8 @@ function noteFailure(
   inputs.report.server('server.unexpected', error, { route: routeOf(request) });
 }
 
-// Ein Funktionsaufruf: nach gueltiger Signatur 200, notfalls mit der Uebergabe an einen Menschen; `create_order` mit
-// unklarem Ausgang 503.
+// Ein Funktionsaufruf: nach gueltiger Signatur 200, notfalls mit der Uebergabe an einen Menschen; `create_order` und
+// `escalate_to_human` mit unklarem Ausgang 503.
 export async function receiveFunctionCall(
   inputs: VoiceInputs,
   work: FunctionWork,
@@ -351,6 +379,7 @@ export async function receiveFunctionCall(
   const handOver = handOverAnswer({ name: call.name, args: call.args });
   const callId = call.provider_call_id;
   const ordering = handOver.tool === 'create_order';
+  const retried = retriedFunctionOf(handOver.tool);
   const deadline = ordering
     ? runningDeadline(
         timing,
@@ -369,17 +398,20 @@ export async function receiveFunctionCall(
         }
       : {};
   const progress: CallProgress = { tenantId: undefined, expired: () => deadline.hasPassed() };
-  const unavailable = (reason: UnavailableReason) =>
-    replyOrderUnavailable(inputs, request, reply, {
-      tenantId: progress.tenantId,
-      callId,
-      reason,
-      deadlineMs: deadline.ms(),
-    });
+  const replyFailed = (reason: UnavailableReason): Promise<FastifyReply> | undefined =>
+    retried === undefined
+      ? undefined
+      : replyUnavailable(inputs, retried, request, reply, {
+          tenantId: progress.tenantId,
+          callId,
+          reason,
+          deadlineMs: deadline.ms(),
+        });
   // Nach einem langsamen Upload ist die Frist womoeglich schon vorbei: Dann beginnt keine Arbeit mehr.
   if (deadline.hasPassed()) {
     deadline.close();
-    if (ordering) return unavailable('deadline');
+    const late = replyFailed('deadline');
+    if (late !== undefined) return late;
     noteDeadline(inputs, work, request, callId, handOver.tool);
     await reply.code(200).send(handOver.answer);
     return reply;
@@ -391,7 +423,7 @@ export async function receiveFunctionCall(
     request,
     call,
     handOver.answer,
-    ordering,
+    retried !== undefined,
     now,
     progress,
     timing.arrivedMs,
@@ -415,18 +447,24 @@ export async function receiveFunctionCall(
           'voice: reporting a late function call failure failed',
         );
       });
-    if (ordering) return unavailable('deadline');
+    const late = replyFailed('deadline');
+    if (late !== undefined) return late;
     noteDeadline(inputs, work, request, callId, handOver.tool);
     await reply.code(200).send(handOver.answer);
     return reply;
   }
   if (first.kind === 'failed') {
     noteFailure(inputs, request, callId, first.error, false);
-    if (ordering) return unavailable('failed');
+    const failed = replyFailed('failed');
+    if (failed !== undefined) return failed;
     await reply.code(200).send(handOver.answer);
     return reply;
   }
-  if ('retry' in first.answer) return unavailable(first.answer.retry);
+  if ('retry' in first.answer) {
+    const pending = replyFailed(first.answer.retry);
+    if (pending === undefined) throw new Error('voice: 503 ohne wiederholte Funktion');
+    return pending;
+  }
   await reply.code(200).send(first.answer);
   return reply;
 }

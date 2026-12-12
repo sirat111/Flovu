@@ -15,6 +15,7 @@ export {
   type QuoteSeal,
   type TenantCheckPortOptions,
 } from './check-port.js';
+export type { EscalationRequest } from './escalation-args.js';
 export {
   checkAnswerBySchema,
   errorClassOf,

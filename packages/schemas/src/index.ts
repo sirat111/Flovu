@@ -121,6 +121,11 @@ export {
   REMEMBER_CUSTOMER_QUESTION_VERSION,
   ConsentRecordedPayloadSchema,
   type ConsentRecordedPayload,
+  REMEMBER_CUSTOMER_PHONE_QUESTION_VERSION,
+  RememberCustomerQuestionVersionSchema,
+  type RememberCustomerQuestionVersion,
+  RememberCustomerConsentSchema,
+  type RememberCustomerConsent,
 } from './consent.js';
 export {
   type AreaCode,
@@ -152,6 +157,8 @@ export {
   type EraseCustomerDataResult,
   DeletionTargetKindSchema,
   type DeletionTargetKind,
+  ErasedOrderPartSchema,
+  type ErasedOrderPart,
   CustomerDataErasedPayloadSchema,
   type CustomerDataErasedPayload,
   ConsentRevokedPayloadSchema,
@@ -673,6 +680,29 @@ export {
   SupersedeConversationQuotesResultSchema,
   type SupersedeConversationQuotesResult,
 } from './saved-quote.js';
+// Rueckruf-Zettel (ADR 0074).
+export {
+  CALLBACK_REASONS,
+  CallbackReasonSchema,
+  type CallbackReason,
+  CallbackDraftItemSchema,
+  type CallbackDraftItem,
+  CallbackDraftAddressSchema,
+  CallbackDraftSchema,
+  type CallbackDraft,
+  CallbackPhoneSchema,
+  dialablePhoneKeyOf,
+  OpenCallbackTicketInputSchema,
+  type OpenCallbackTicketInput,
+  OpenCallbackTicketResultSchema,
+  type OpenCallbackTicketResult,
+  AttachOrderToCallbackTicketInputSchema,
+  type AttachOrderToCallbackTicketInput,
+  ResolveCallbackTicketInputSchema,
+  type ResolveCallbackTicketInput,
+  ResolveCallbackTicketResultSchema,
+  type ResolveCallbackTicketResult,
+} from './callback-ticket.js';
 
 // Lieferung: Zonen, Oeffnungszeiten, Lieferadresse
 export {
@@ -1498,6 +1528,8 @@ export {
   type CustomerDataEntry,
   CustomerDataOrderSchema,
   type CustomerDataOrder,
+  CustomerDataCallbackTicketSchema,
+  type CustomerDataCallbackTicket,
   CustomerDataReportSchema,
   type CustomerDataReport,
   EraseCustomerDataBodySchema,
@@ -1796,6 +1828,9 @@ export {
   ORDER_CHECK_NAMES,
   OrderCheckNameSchema,
   type OrderCheckName,
+  SpokenConsentSchema,
+  CheckFlagSchema,
+  type CheckFlag,
   VOICE_FUNCTION_NAMES,
   VoiceFunctionNameSchema,
   type VoiceFunctionName,

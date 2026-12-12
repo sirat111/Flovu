@@ -27,7 +27,7 @@ describe('register entry', () => {
       new URL('./__fixtures__/register-entry.jsonl', import.meta.url),
       'utf8',
     );
-    // Alle drei Arten: Kommt eine dazu, muss sie auf beiden Seiten und in der Datenbank-Prüfung stehen (Migration 0048).
+    // Alle vier Arten: Kommt eine dazu, muss sie auf beiden Seiten und in der Datenbank-Prüfung stehen (Migration 0063).
     const entries: RegisterEntry[] = [
       ENTRY,
       { ...ENTRY, seq: '43', target_kind: 'order_notes' },
@@ -36,6 +36,12 @@ describe('register entry', () => {
         seq: '44',
         target_kind: 'customer',
         target_id: '7e57e57e-0000-4000-8000-0000000000c1',
+      },
+      {
+        ...ENTRY,
+        seq: '45',
+        target_kind: 'callback_ticket',
+        target_id: '7e57e57e-0000-4000-8000-0000000000d1',
       },
     ];
     expect(entries.map((e) => `${entryLine(e)}\n`).join('')).toBe(fixture);

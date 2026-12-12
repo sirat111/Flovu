@@ -40,7 +40,7 @@ import {
 // Frist je Funktion (ADR 0070 Punkt 4, Studio K12, K17): `create_order` hat 6 s ab Eingang, die Pruef-Funktionen und
 // `quote_order` 2 s. Verpasst `create_order` seine Frist oder findet es die Anruf-Zeile gesperrt (55P03), antwortet der
 // Server 503 — nie „an einen Menschen uebergeben" und nie „nicht angelegt": Retell wiederholt, und die Wiederholung
-// findet die Bestellung ueber die Nummer des Angebots. Beim Anlegen wartet der Server je Wartestelle hoechstens 800 ms.
+// findet die Bestellung ueber die Nummer des Angebots. Beim Anlegen wartet der Server je Wartestelle hoechstens 650 ms.
 // Jedes 503 beim Anlegen geht an den Meldeweg, gedrosselt je Fenster und Restaurant, ohne Personendaten. Nach Ablauf
 // seiner Frist schreibt `quote_order` kein Angebot mehr fest. Die Frist reicht der Test ueber `sleep` herein: Sie
 // endet sofort oder nie, ohne Uhr und ohne Wartezeit. Selbst signierte Aufrufe, erfundene Daten.
