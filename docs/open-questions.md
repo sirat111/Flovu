@@ -43,7 +43,8 @@ Unklar bleibt die **fiskalische** Seite des Storno.
 ### Q4 · Eskalation, wenn niemand abnimmt
 Die KI geht ran, *weil* niemand abnimmt; eine Weiterleitung läuft dann oft ins Leere — die ≈ 15 % Eskalationen wären verloren.
 **Stand:** Sechs Eskalationsgründe entschieden, zuletzt „Frage zu einer laufenden Bestellung" → KI gibt an einen Mitarbeiter weiter (ADR 0007). Änderungs-/Stornowünsche nach dem Auflegen gibt die KI immer an einen Menschen vor Ort (K1). Umleitung bei Nichtmelden funktioniert grundsätzlich (Plan B, ca. 5 s, nur Handy → Q1).
-**Offen:** der **Weg** (Rückruf-Ticket vs. direkte Weiterleitung; FA-03 enthält beide; MVP vermutlich Rückruf-Ticket) und ob die **Allergen-Auskunft am Telefon eskaliert**. Schleifen-Test D4 wurde nicht berichtet.
+**Weg (Studio E6, E14):** erst Rückruf-Zettel (Server-Teil: AP-221), dann Durchstellen.
+**Offen:** ADR 0074 B1–B7, zweite Nummer und ob die **Allergen-Auskunft am Telefon eskaliert**. Schleifen-Test D4 fehlt.
 **Wer:** Sirat, mit dem Piloten besprechen.
 
 ### Q5 · Sehr große Speisekarten im Voice-Prompt

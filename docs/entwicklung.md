@@ -433,7 +433,7 @@ Produktion: Kurzname `flovu-prod`, Adresse `app.flovu.de`. Befehle in PowerShell
 
 - Die Sicherung muss `run_succeeded` melden (nur beim ersten Deployment genügt `run_skipped_empty`), der Umbau mit „Umbau fertig: N …“ enden. Sonst startet keine neue Fassung.
 - Vorab abgelehnt: alte Einstellungsnamen und aktiver swap.
-- **Zurückrollen spielt die Datenbank nie zurück.** Die vorige Fassung muss mit der umgebauten Datenbank laufen; das Skript warnt mit der Zahl der Migrationen.
+- **Zurückrollen spielt die Datenbank nie zurück.** Die vorige Fassung muss mit der umgebauten Datenbank laufen; das Skript warnt mit der Zahl der Migrationen. Sobald es Rückruf-Zettel gibt, nicht mehr vor AP-221 zurückrollen ([ADR 0074](decisions/0074-rueckruf-zettel-im-kern.md), „Ausrollen“).
 - **`COMPOSE_PROJECT_NAME` in der Betreiber-Shell nie setzen:** Die Fassung landete in einem fremden Projekt neben der laufenden.
 - `FLOVU_CORS_ORIGINS` nennt nur die Adresse der eigenen Umgebung.
 - `--no-pull` und `--allow-swap` sind nur für Wegwerf-Server.
