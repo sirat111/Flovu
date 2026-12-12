@@ -1,5 +1,9 @@
 import {
+  ComboAnswerSchema,
   RETELL_AGENT_NAME,
+  RETELL_COMBO_ANSWER_DESCRIPTION,
+  RETELL_COMBO_ANSWER_VARIABLE,
+  RETELL_COMBO_HINT_TEXT,
   RETELL_END_ALREADY_ORDERED,
   RETELL_END_ORDER_UNCLEAR,
   RETELL_END_ORDERED,
@@ -50,7 +54,8 @@ import { RETELL_MODEL, TEMPLATE_VERSION } from './version.js';
 //
 // Umfang dieser Version (ADR 0070): Aufnahme mit den Prüf-Funktionen des Servers, Extras und „ohne“ eingeschlossen,
 // Angebot mit Name und Adresse, die Zusammenfassung des Servers, auf das ausdrückliche Ja `create_order` mit der
-// Nummer des Angebots, danach genau ein freigegebener Endsatz. Rückruf-Zettel und Durchstellen an die zweite Nummer gibt
+// Nummer des Angebots, danach genau ein freigegebener Endsatz. Kombis (ADR 0065): Die KI nennt nur die Kennung eines
+// Angebots, das der Gast will; den Hinweis auf eine günstigere Kombi gibt der Server. Rückruf-Zettel und Durchstellen an die zweite Nummer gibt
 // es noch nicht. Auf jedem Weg zum Menschen und über den globalen Ausweg endet das Gespräch deshalb in einem Endknoten
 // mit einem festen Satz, der kein Verbinden ankündigt. Will der Server übergeben, wird sein Satz nicht gesprochen, denn
 // er kündigt ein Verbinden an.
@@ -97,13 +102,16 @@ const RESPONSE_VARIABLE_NAMES = [
 // Die Variable mit der Nummer des Angebots; `create_order` bekommt sie fest eingesetzt, nie vom Sprachmodell.
 const QUOTE_ID_VARIABLE: keyof typeof RETELL_QUOTE_VARIABLE_FIELDS = 'quote_id';
 
+// Der Server gibt statt des Angebots einen Kombi-Hinweis.
+const COMBO_HINT_STEP: NextStep = 'offer_combo';
+
 // Rückfragen des Angebots nach Name oder Straße: Die KI spricht den Satz des Servers und legt das Angebot gleich nach
 // der Antwort des Gastes neu an.
 const ASK_STEPS = ['ask_name', 'ask_street'] as const satisfies readonly NextStep[];
 
 // Nächste Schritte des Angebots, nach denen die KI den Satz des Servers spricht und in die Aufnahme zurückgeht: alle,
-// die diese Vorlagen-Version kennt, außer der Zusammenfassung (`proceed`), den Rückfragen nach Name und Straße
-// (`ASK_STEPS`), der Übergabe (`hand_to_human`) und dem neuen Angebot nach einer Preisänderung (`requote`, nur bei
+// die diese Vorlagen-Version kennt, außer der Zusammenfassung (`proceed`), dem Kombi-Hinweis (`offer_combo`), den
+// Rückfragen nach Name und Straße (`ASK_STEPS`), der Übergabe (`hand_to_human`) und dem neuen Angebot nach einer Preisänderung (`requote`, nur bei
 // `create_order`). Fest aufgezählt statt aus dem Schema gelesen: Ein neuer Schritt des Servers ändert die Vorlage erst
 // mit einer neuen Version (ADR 0068), sonst schriebe der Abgleich-Takt die Einrichtung bei Retell still um. Einen
 // Schritt, den sie nicht kennt, beendet die Vorlage ohne Satz des Servers.
@@ -243,6 +251,20 @@ function toolsOf(spec: AgentSpec): RetellCustomTool[] {
             required: ['item_id', 'variant_id', 'quantity'],
           },
         },
+        combos: {
+          type: 'array',
+          description: TOOL_TEXT.combos,
+          items: {
+            type: 'object',
+            properties: { offer_id: text(TOOL_TEXT.offerId) },
+            required: ['offer_id'],
+          },
+        },
+        // Fest eingesetzt wie die Nummer des Angebots, ohne Beschreibung: Das Modell füllt die Antwort nicht aus.
+        [RETELL_COMBO_ANSWER_VARIABLE]: {
+          type: 'string',
+          const: `{{${RETELL_COMBO_ANSWER_VARIABLE}}}`,
+        },
         contact_name: text(TOOL_TEXT.contactName),
         delivery_address: {
           type: 'object',
@@ -257,7 +279,7 @@ function toolsOf(spec: AgentSpec): RetellCustomTool[] {
           required: ['postal_code'],
         },
       },
-      required: ['order_type', 'items'],
+      required: ['order_type', 'items', RETELL_COMBO_ANSWER_VARIABLE],
       variables: QUOTE_RESPONSE_VARIABLES,
       statusVariable: QUOTE.status,
       speakAfter: false,
@@ -294,6 +316,8 @@ const NODE = {
   quoteCheck: 'quote_check',
   quoteAsk: 'quote_ask',
   hintBack: 'hint_back',
+  comboHint: 'combo_hint',
+  comboAnswer: 'combo_answer',
   summary: 'summary',
   order: 'order',
   requote: 'requote',
@@ -359,9 +383,11 @@ const toEnd = (prefix: string): RetellEdge[] => [
 ];
 
 // Auf die Zusammenfassung und auf die neue Zusammenfassung nach einer Preisänderung antwortet der Gast gleich: Nur das
-// ausdrückliche Ja legt an, Ändern geht zurück in die Aufnahme, Nein endet ohne Bestellung.
+// ausdrückliche Ja legt an, Ändern geht zurück in die Aufnahme, Nein endet ohne Bestellung. Will der Gast nur das
+// Angebot nicht mehr, gilt das wie ein Nein auf den Hinweis, und der Server rechnet neu.
 const yesChangeNo = (prefix: string): RetellEdge[] => [
   byPrompt(`e_${prefix}_yes`, CONDITIONS.yes, NODE.order),
+  byPrompt(`e_${prefix}_combo_off`, CONDITIONS.comboOff, NODE.comboAnswer),
   byPrompt(`e_${prefix}_change`, CONDITIONS.change, NODE.take),
   byPrompt(`e_${prefix}_no`, CONDITIONS.no, NODE.endCancel),
 ];
@@ -430,6 +456,42 @@ const endNode = (id: string, name: string, sentence: string): RetellNode => ({
   speak_during_execution: true,
   instruction: fixed(sentence),
 });
+
+// Der Kombi-Hinweis und die Antwort des Gastes darauf.
+function comboNodes(): RetellNode[] {
+  return [
+    {
+      // Höchstens einmal je Gespräch; das merkt der Server. Angelegt wird hier nichts: Nach der Antwort rechnet der
+      // Server neu, und der Gast hört die Zusammenfassung.
+      id: NODE.comboHint,
+      name: 'Kombi-Hinweis S4',
+      type: 'conversation',
+      instruction: fixed(RETELL_COMBO_HINT_TEXT),
+      edges: [
+        byPrompt('e_combo_cancel', CONDITIONS.cancel, NODE.endCancel),
+        byPrompt('e_combo_answered', CONDITIONS.comboAnswered, NODE.comboAnswer),
+        byPrompt('e_combo_neither', CONDITIONS.comboChangeOnly, NODE.take),
+      ],
+    },
+    {
+      // Die API kennt an einer Kante keine Zuweisung; deshalb ein eigener Knoten, der nicht spricht. „Ja, und noch eine
+      // Cola“ geht mit festgehaltenem Ja zurück in die Aufnahme.
+      id: NODE.comboAnswer,
+      name: 'Kombi-Antwort festhalten',
+      type: 'extract_dynamic_variables',
+      variables: [
+        {
+          type: 'enum',
+          name: RETELL_COMBO_ANSWER_VARIABLE,
+          description: RETELL_COMBO_ANSWER_DESCRIPTION,
+          choices: [ComboAnswerSchema.enum.ja, ComboAnswerSchema.enum.nein],
+        },
+      ],
+      edges: [byPrompt('e_combo_change', CONDITIONS.comboAnsweredAndChange, NODE.take)],
+      else_edge: otherwise('e_combo_else', NODE.quote),
+    },
+  ];
+}
 
 // Von der KI-Ansage bis zur Zusammenfassung, dazu die Enden ohne Bestellung.
 function takingNodes(): RetellNode[] {
@@ -511,6 +573,14 @@ function takingNodes(): RetellNode[] {
           ],
           NODE.summary,
         ),
+        byValues(
+          'e_qc_combo',
+          [
+            [QUOTE.ok, 'true'],
+            [QUOTE.next, COMBO_HINT_STEP],
+          ],
+          NODE.comboHint,
+        ),
         ...ASK_STEPS.map((step) =>
           byValues(
             `e_qc_${step}`,
@@ -555,6 +625,7 @@ function takingNodes(): RetellNode[] {
       instruction: fixed(SERVER_HINT),
       always_edge: always('e_hint_back', NODE.take),
     },
+    ...comboNodes(),
     {
       // Nicht unterbrechbar: Ein „ja, ja“ mitten im Vorlesen legte sonst an, bevor der Gast die Summe gehört hat.
       id: NODE.summary,
@@ -639,6 +710,7 @@ function flowOf(spec: AgentSpec): RetellFlow {
       privacy_notice: '',
       privacy_answer: withRestaurantName(RETELL_PRIVACY_TEXT, spec.restaurant_name),
       ...Object.fromEntries(RESPONSE_VARIABLE_NAMES.map((name) => [name, ''])),
+      [RETELL_COMBO_ANSWER_VARIABLE]: '',
     },
     nodes: nodes(),
   };

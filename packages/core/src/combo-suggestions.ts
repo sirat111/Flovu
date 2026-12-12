@@ -12,8 +12,8 @@ import type { QuotedGoods } from './order-quote.js';
 // der Tag ein Feiertag ist, steht schon in den Waren der Rechnung; die Karte wird dafuer nicht noch einmal gelesen.
 // Nur lesend und nur ein Hinweis; die Rechnung bleibt die ohne Kombi.
 //
-// Vorgeschlagen wird nur dem Personal (Akteur-Art `staff`), weil vorerst nur das Personal eine Kombi waehlen darf;
-// KI, System und Geraete bekommen eine leere Liste. Unterschieden wird nach dem Akteur wie beim Gesamtpreis von Hand
+// Vorgeschlagen wird nur dem, der eine Kombi auch waehlen darf (`mayChooseCombos`: Personal und Telefon-KI); System
+// und Geraete bekommen eine leere Liste. Unterschieden wird nach dem Akteur wie beim Gesamtpreis von Hand
 // (ADR 0048), nie nach dem Kanal (Regel 3).
 
 export interface ComboSuggestionRequest {

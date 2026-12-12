@@ -9,6 +9,7 @@ import {
   MAX_POSITION_OPTIONS,
   MAX_POSITION_REMOVALS,
   MAX_SIZE_QUERY_LENGTH,
+  MAX_WISHED_COMBOS,
   MenuItemCheckSchema,
   NextStepSchema,
   OrderCheckAnswerSchema,
@@ -530,10 +531,51 @@ describe('quote_order arguments', () => {
     }
   });
 
-  it('is a draft the one quote of the core accepts unchanged', () => {
-    const args: QuoteOrderArgs = QuoteOrderArgsSchema.parse(DELIVERY);
-    const draft: OrderQuoteDraft = args;
+  // Gewünschte Kombis ordnet der Server erst Positionen zu; alles andere ist schon der Entwurf.
+  it('is, apart from the wished combos, a draft the one quote of the core accepts unchanged', () => {
+    const { combos, combo_answer, ...rest }: QuoteOrderArgs = QuoteOrderArgsSchema.parse(DELIVERY);
+    const draft: OrderQuoteDraft = rest;
     expect(draft.order_type).toBe('delivery');
+    expect([combos, combo_answer]).toEqual([undefined, undefined]);
+  });
+
+  describe('combos', () => {
+    const OFFER = 'aaaaaaaa-1111-4111-8111-111111111111';
+    const withCombos = (extra: object) =>
+      QuoteOrderArgsSchema.safeParse({ ...DELIVERY, ...extra }).success;
+
+    it('names a combo only by the identifier of its offer, the same one twice for two pieces', () => {
+      expect(withCombos({ combos: [{ offer_id: OFFER }, { offer_id: OFFER }] })).toBe(true);
+      expect(withCombos({ combos: [] })).toBe(true);
+      expect(withCombos({ combos: [{ offer_id: 'Duo' }] })).toBe(false);
+    });
+
+    it('takes no price, saving, name or position from the AI', () => {
+      for (const extra of [
+        { combo_price_cents: 900 },
+        { saving_cents: 300 },
+        { name: 'Duo' },
+        { item_indexes: [0] },
+        { picks: [] },
+      ]) {
+        const combos = [{ offer_id: OFFER, ...extra }];
+        expect(withCombos({ combos }), JSON.stringify(extra)).toBe(false);
+      }
+    });
+
+    it('limits the number of wished combos', () => {
+      const of = (n: number) => Array.from({ length: n }, () => ({ offer_id: OFFER }));
+      expect(withCombos({ combos: of(MAX_WISHED_COMBOS) })).toBe(true);
+      expect(withCombos({ combos: of(MAX_WISHED_COMBOS + 1) })).toBe(false);
+    });
+
+    it('answers the hint only with „ja“ or „nein“, without naming an offer', () => {
+      expect(withCombos({ combo_answer: 'ja' })).toBe(true);
+      expect(withCombos({ combo_answer: 'nein' })).toBe(true);
+      for (const answer of ['', 'vielleicht', true, OFFER, { offer_id: OFFER }]) {
+        expect(withCombos({ combo_answer: answer }), JSON.stringify(answer)).toBe(false);
+      }
+    });
   });
 });
 

@@ -173,8 +173,8 @@ export async function priceOrderDraft(
   if (await isBusinessDayClosedForNewOrders(tx, businessDate)) {
     return { ok: false, error: 'day_closed' };
   }
-  // Derselbe Geschaeftstag fuer Tor, Preis und `orders.business_date` (ADR 0065 Punkt 5). Eine Kombi waehlen darf nur
-  // das Personal; das prueft die Rechnung am Akteur, genau wie fuer die Vorschau.
+  // Derselbe Geschaeftstag fuer Tor, Preis und `orders.business_date` (ADR 0065 Punkt 5). Wer eine Kombi waehlen
+  // darf, prueft die Rechnung am Akteur, genau wie fuer die Vorschau.
   const { quote, goods, combos } = await quoteOrderGoods(
     tx,
     data,

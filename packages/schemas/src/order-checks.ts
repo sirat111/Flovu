@@ -5,12 +5,14 @@ import {
   ItemIndexSchema,
   MAX_CHOICE_GROUPS,
   MAX_CONTACT_NAME_LENGTH,
+  MAX_ORDER_POSITIONS,
   MAX_POSITION_OPTIONS,
   MAX_POSITION_REMOVALS,
   orderPositionsSchema,
 } from './create-order.js';
 import { DeliveryAddressSchema, DeliveryAddressWithGapsSchema } from './delivery-address.js';
 import { NonNegativeCentsSchema, PositiveCentsSchema } from './money.js';
+import { MAX_COMBO_PIECES } from './offer-combo.js';
 import { TimeOfDaySchema } from './opening-hours.js';
 import { OrderTypeSchema } from './order-type.js';
 import { TimeZoneSchema } from './tenant.js';
@@ -67,6 +69,8 @@ export const NextStepSchema = z.enum([
   'ask_district',
   'ask_name',
   'ask_street',
+  // Die Bestellung waere als Kombi guenstiger: den Hinweis sagen und fragen, ob der Gast das Angebot nimmt.
+  'offer_combo',
   'offer_alternative',
   'inform_closed',
   // Der Preis hat sich seit dem Vorlesen geaendert: die neue Zusammenfassung vorlesen und neu bestaetigen lassen.
@@ -135,7 +139,7 @@ export const CheckMenuItemArgsSchema = z
 export type CheckMenuItemArgs = z.infer<typeof CheckMenuItemArgsSchema>;
 
 // Aus dem Entwurf der Rechnung abgeleitet: Positionen nur als IDs. Ohne Handsumme (die darf nur eine Person setzen,
-// ADR 0048), ohne Kombi-Wahl (nur das Personal, ADR 0065) und ohne Wunschzeit (Vorbestellung gehoert nicht zum ersten
+// ADR 0048), ohne Positionen einer Kombi (die ordnet der Server zu, ADR 0065) und ohne Wunschzeit (Vorbestellung gehoert nicht zum ersten
 // Gespraechsumfang). Das Ablegen eines Angebots (ADR 0070) braucht dazu den Namen und bei Lieferung die volle Adresse;
 // nie die Rufnummer, die setzt der Server, und nie eine Summe oder eine Kennung des Servers.
 const PERSON_ONLY = { manual_total_cents: true, combos: true, requested_time: true } as const;
@@ -151,7 +155,21 @@ const VoicePositionsSchema = orderPositionsSchema(
 const SpokenNameSchema = z.string().max(MAX_CONTACT_NAME_LENGTH).regex(NO_CONTROL_OR_FORMAT_CHARS);
 // Die volle Lieferadresse; fehlt Strasse oder Hausnummer, fragt der Handler danach.
 const VoiceAddressSchema = DeliveryAddressWithGapsSchema;
-const VOICE_FIELDS = { items: VoicePositionsSchema, contact_name: SpokenNameSchema.optional() };
+// Hoechstens so viele Kombis nennt ein Aufruf.
+export const MAX_WISHED_COMBOS = 10;
+// Eine Kombi, die der Gast will: nur das Angebot, ein Eintrag je Stueck der Kombi. Welche Positionen dazugehoeren und was
+// das kostet, bestimmt der Server; eine Stelle oder ein Betrag dazu ist ein Fehler der KI.
+const WishedComboSchema = z.object({ offer_id: z.uuid() }).strict();
+// Die Antwort des Gastes auf den Kombi-Hinweis. Welche Kombi der Hinweis meinte, weiss der Server. Fehlt das Feld, gab es
+// in diesem Gespraech noch keinen.
+export const ComboAnswerSchema = z.enum(['ja', 'nein']);
+export type ComboAnswer = z.infer<typeof ComboAnswerSchema>;
+const VOICE_FIELDS = {
+  items: VoicePositionsSchema,
+  contact_name: SpokenNameSchema.optional(),
+  combos: z.array(WishedComboSchema).max(MAX_WISHED_COMBOS).readonly().optional(),
+  combo_answer: ComboAnswerSchema.optional(),
+};
 export const QuoteOrderArgsSchema = z.discriminatedUnion('order_type', [
   QuotePickupDraftSchema.omit(PERSON_ONLY).extend(VOICE_FIELDS).strict(),
   QuoteTakeawayDraftSchema.omit(PERSON_ONLY).extend(VOICE_FIELDS).strict(),
@@ -262,6 +280,22 @@ function checkIndexOfPart(
   }
 }
 
+// So viele Gerichte je Bestandteil einer Kombi nennt die Pruefung hoechstens.
+export const MAX_COMBO_PART_NAMES = 10;
+// Ein Bestandteil einer Kombi zum Nachfragen: wie viele Stueck und woraus der Gast waehlt, eine Kategorie („Pizza 28 cm“)
+// oder einzelne Gerichte. `exceptions`: Gerichte der Kategorie, die nicht dazugehoeren. `more`: Es gibt noch mehr Namen,
+// als hier stehen. `included_topping_count`: so viele Belaege je Stueck sind inklusive. Ohne ein Gericht zur Auswahl gibt
+// es keinen Bestandteil; die Kombi ist dann nicht bestellbar.
+const ComboPartNameSchema = z
+  .object({
+    quantity: z.number().int().min(1).max(MAX_COMBO_PIECES),
+    included_topping_count: z.number().int().nonnegative(),
+    choices: z.array(Name).min(1).max(MAX_COMBO_PART_NAMES).readonly(),
+    exceptions: z.array(Name).max(MAX_COMBO_PART_NAMES).readonly(),
+    more: z.boolean(),
+  })
+  .strict();
+
 const PartQuestionShape = {
   next_step: z.literal('ask_extra'),
   item_id: StoredIdSchema,
@@ -361,6 +395,33 @@ export const MenuItemCheckSchema = z.discriminatedUnion('outcome', [
     .superRefine(checkIndexOfPart),
   // Ein Extra hat fuer die gewaehlte Groesse keinen Aufpreis (Fehlpflege): nie still 0 EUR.
   z.object({ outcome: z.literal('price_missing'), next_step: z.literal('hand_to_human') }).strict(),
+  // Eine Kombi der Karte, die heute und fuer die Bestellart gilt: mit welchen Bestandteilen, ohne Preis. Die KI prueft
+  // jeden Bestandteil wie ein Gericht und nennt beim Angebot nur die `offer_id`.
+  z
+    .object({
+      outcome: z.literal('combo_found'),
+      next_step: z.literal('proceed'),
+      offer_id: StoredIdSchema,
+      name: Name,
+      parts: z.array(ComboPartNameSchema).min(1).max(MAX_COMBO_PIECES).readonly(),
+    })
+    .strict(),
+  // Der Name passt auf mehrere Kombis; die KI fragt und prueft dann den vollen Namen.
+  z
+    .object({
+      outcome: z.literal('combo_ambiguous'),
+      next_step: z.literal('ask_which_item'),
+      names: z.array(Name).min(2).max(MAX_ITEM_CANDIDATES).readonly(),
+    })
+    .strict(),
+  // Die Kombi gibt es, sie gilt aber heute oder fuer die Bestellart nicht.
+  z
+    .object({
+      outcome: z.literal('combo_unavailable'),
+      next_step: z.literal('offer_alternative'),
+      name: Name,
+    })
+    .strict(),
   z
     .object({
       outcome: z.literal('ambiguous'),
@@ -569,15 +630,52 @@ export type OrderQuoteCheck = z.infer<typeof OrderQuoteCheckSchema>;
 export const SavedQuoteLineSchema = QuoteCheckLineSchema.extend({
   choice_names: z.array(Name).max(MAX_CHOICE_GROUPS).readonly(),
   option_names: z.array(Name).max(MAX_POSITION_OPTIONS).readonly(),
+  // Belaege, die in der Kombi inklusive sind; fehlt ohne solche.
+  included_names: z.array(Name).min(1).max(MAX_POSITION_OPTIONS).readonly().optional(),
   removed_names: z.array(Name).max(MAX_POSITION_REMOVALS).readonly(),
 }).strict();
 // Die zugesagte Zeit in Minuten nach derselben Regel wie die Vorschau der Annahme (`promisedMinutesOf`): bei Abholen
 // und Mitnehmen die Abholzeit des Restaurants, bei Lieferung die Lieferzeit der Zone; `null`, wenn die Zone keine hat.
 export const PromisedMinutesSchema = z.number().int().positive().nullable();
+// Die Kombis eines Angebots zum Vorlesen: der Name und die Stellen der Zeilen, die dazugehoeren. Ohne Kombi fehlt das
+// Feld, nie eine leere Liste.
+export const SavedQuoteCombosSchema = z
+  .array(
+    z
+      .object({
+        name: Name,
+        item_indexes: z.array(ItemIndexSchema).min(1).max(MAX_COMBO_PIECES).readonly(),
+      })
+      .strict(),
+  )
+  .min(1)
+  .max(MAX_ORDER_POSITIONS)
+  .readonly();
+// Jede Stelle zeigt auf eine Zeile mit Menge 1 und gehoert zu hoechstens einer Kombi. Gelesen wird nach der Stelle im
+// Feld; deshalb steht jede Zeile dort, wo ihr `item_index` sagt.
+export function refineQuoteCombos(
+  quote: {
+    readonly lines: readonly { readonly item_index: number; readonly quantity: number }[];
+    readonly combos?: z.infer<typeof SavedQuoteCombosSchema> | undefined;
+  },
+  ctx: z.RefinementCtx,
+): void {
+  const indexes = (quote.combos ?? []).flatMap((combo) => combo.item_indexes);
+  if (new Set(indexes).size !== indexes.length) {
+    ctx.addIssue({ code: 'custom', path: ['combos'], message: 'line in two combos' });
+  }
+  if (indexes.some((index) => quote.lines[index]?.item_index !== index)) {
+    ctx.addIssue({ code: 'custom', path: ['combos'], message: 'lines out of order' });
+  }
+  if (indexes.some((index) => quote.lines[index]?.quantity !== 1)) {
+    ctx.addIssue({ code: 'custom', path: ['combos'], message: 'combo without a single line' });
+  }
+}
 const SavedQuoteShape = {
   ...QuoteTotalsShape,
   quote_id: z.uuid(),
   lines: z.array(SavedQuoteLineSchema).min(1).readonly(),
+  combos: SavedQuoteCombosSchema.optional(),
   promised_minutes: PromisedMinutesSchema,
 } as const;
 const SavedQuoteOkSchema = z.discriminatedUnion('order_type', [
@@ -587,19 +685,47 @@ const SavedQuoteOkSchema = z.discriminatedUnion('order_type', [
       order_type: OrderTypeSchema.extract(['delivery']),
       delivery_fee_cents: NonNegativeCentsSchema,
     })
-    .strict(),
+    .strict()
+    .superRefine(refineQuoteCombos),
   z
     .object({
       ...SavedQuoteShape,
       order_type: OrderTypeSchema.exclude(['delivery']),
       delivery_fee_cents: z.null(),
     })
-    .strict(),
+    .strict()
+    .superRefine(refineQuoteCombos),
 ]);
+const ComboIndexSchema = z
+  .number()
+  .int()
+  .min(0)
+  .max(MAX_WISHED_COMBOS - 1);
 const QUOTE_NOT_SAVED = [
   ...QUOTE_REJECTIONS,
   z.object({ outcome: z.literal('name_missing'), next_step: z.literal('ask_name') }).strict(),
   z.object({ outcome: z.literal('street_missing'), next_step: z.literal('ask_street') }).strict(),
+  // Statt des Angebots, hoechstens einmal je Gespraech: Als Kombi kosteten dieselben Gerichte `saving_cents` weniger.
+  // Bestellen laesst sich daraus nichts; nach der Antwort des Gastes ruft die KI `quote_order` noch einmal auf.
+  z
+    .object({
+      outcome: z.literal('combo_hint'),
+      next_step: z.literal('offer_combo'),
+      name: Name,
+      saving_cents: PositiveCentsSchema,
+    })
+    .strict(),
+  // Eine gewuenschte Kombi gibt es nicht (unbekannt, fremd, ausgeschaltet oder entfernt), oder sie gilt heute oder fuer
+  // diese Bestellart nicht. `combo_index`: die Stelle in `combos`.
+  z
+    .object({
+      outcome: z.literal('combo_unavailable'),
+      next_step: z.literal('offer_alternative'),
+      combo_index: ComboIndexSchema,
+    })
+    .strict(),
+  // Fuer die gewuenschten Kombis fehlt mindestens ein Gericht.
+  z.object({ outcome: z.literal('combo_incomplete'), next_step: z.literal('ask_choice') }).strict(),
   z
     .object({ outcome: z.literal('quote_limit_reached'), next_step: z.literal('hand_to_human') })
     .strict(),
@@ -781,7 +907,11 @@ function answered<N extends OrderCheckName, R extends z.ZodType>(
 }
 
 export const OrderCheckAnswerSchema = z.union([
-  answered('check_menu_item', MenuItemCheckSchema),
+  // Zu einer gefundenen Kombi gibt es noch nichts zu sagen: Die KI fragt die Gerichte dazu selbst ab.
+  answered('check_menu_item', MenuItemCheckSchema, SpokenSchema.or(z.literal(''))).refine(
+    (answer) => (answer.say === '') === (answer.result.outcome === 'combo_found'),
+    { message: 'only a combo found has nothing to say', path: ['say'] },
+  ),
   // Nur ein abgelegtes Angebot traegt die Zusammenfassung; `say` bleibt ein kurzer Satz.
   z
     .object({

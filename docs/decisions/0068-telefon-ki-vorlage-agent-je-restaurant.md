@@ -126,6 +126,17 @@ Gilt ab `TEMPLATE_VERSION = 3` (AP-219, V8); bei Retell noch nicht veröffentlic
 - Die Aufnahme prüft jedes Extra und jedes „ohne“ mit `check_menu_item`; nach einer Rückfrage ersetzt die KI nur den erfragten Namen durch die Kennung und gibt alles Übrige zum Gericht wieder mit. Zu Allergenen sagt die KI nur die festen Sätze S24 ohne Angebot zu verbinden („Dazu habe ich leider keine Angabe.“, „Zu Extras habe ich keine Angabe.“); kein Satz sagt zu, dass etwas frei von einem Allergen ist.
 - **Abweichung vom Studio-Fall K23:** Die Allergen-Sätze stehen in Version 3 als feste Sätze im Prompt statt als `say` des Servers, und ohne Angebot zu verbinden. So bleibt es, bis es ein Werkzeug zum Durchstellen gibt und Q17 (Allergene) beantwortet ist.
 
+## Nachtrag 2026-12-12: Version 4 — Kombis
+
+Gilt ab `TEMPLATE_VERSION = 4` (AP-220, V12); bei Retell noch nicht veröffentlicht. Regeln und Rechnung: ADR 0065, Nachtrag 2026-12-12.
+
+- `quote_order` nimmt `combos` (nur `offer_id`, nur vom Gast genannte Angebote) und `combo_answer`, von Retell als `const` eingesetzt; leer heißt: noch kein Hinweis.
+- Neuer Knoten „Kombi-Hinweis S4“ mit festem Text um den Satz des Servers, erreichbar nur nach `ok == true` und `offer_combo`. Ein Extraktionsknoten legt danach „ja“ oder „nein“ ab, dann rechnet der Server neu; vom Hinweis führt kein Weg zum Anlegen. Aus beiden Zusammenfassungen kann der Gast das Angebot wieder ablehnen.
+- Drei neue Regeln der Prüfliste: `combo_hint_after_quote`, `combo_args_fixed`, `combo_answer_from_guest`.
+- **Abweichung vom Studio** (`funktionen.md` §`quote_order`): `combo_answer` statt `combo_offer_id`/`accepted_offer_id`. Welche Kombi gemeint war, weiß der Server aus dem Gespräch; so läuft keine Kennung durch das Sprachmodell. Die Antwort legt ein Extraktionsknoten ab, weil die Schnittstelle von Retell keine Zuweisung an einer Kante kennt.
+- **Bekannte Grenze:** Sagt der Gast Ja zum Hinweis, bestellt weiter und nimmt das Angebot noch in der Aufnahme zurück, bleibt das festgehaltene „ja“ stehen. Die Zusammenfassung nennt die Kombi dann, und dort kann er sie ablehnen.
+- **Erst im Web-Call prüfbar:** ob Retell am Extraktionsknoten die Kante in Worten so wertet wie dokumentiert, und wie das Modell ein genanntes Angebot abfragt.
+
 ## Wann neu bewerten
 
 - Die Q5-Messung zeigt, dass die Hörhilfe die Erkennung nicht verbessert oder die Kürzung zu viel verliert.

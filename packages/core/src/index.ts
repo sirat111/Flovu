@@ -118,6 +118,12 @@ export { createComboOffer, type CreateComboOfferResult } from './combo-commands.
 export { updateComboOffer, type UpdateComboOfferResult } from './update-combo-offer.js';
 export type { ComboComponentRejection, ComboOfferRejection } from './combo-maintenance-rule.js';
 export { readComboOffers } from './combo-reads.js';
+export {
+  saveConversationQuote,
+  type ConversationDraft,
+  type ConversationQuote,
+  type SaveConversationQuoteInput,
+} from './combo-quote.js';
 export { readOwnerCombos } from './combo-owner-reads.js';
 export { readSelectionToppings, type SelectionToppingsResult } from './combo-selection-toppings.js';
 // Feiertage fuer Angebote pflegen (ADR 0065, Variante B)

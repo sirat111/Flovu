@@ -13,7 +13,7 @@ import {
   type DbClient,
   type OrderableItem,
 } from '@fluvo/db/testing';
-import type { OrderQuoteCheck, QuoteOrderArgs } from '@fluvo/schemas';
+import type { OrderQuoteCheck, OrderQuoteDraft } from '@fluvo/schemas';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TUESDAY_NOON_BERLIN } from './helpers/clock.js';
 import {
@@ -50,7 +50,7 @@ function one(item: { itemId: string; variantId: string }, quantity = 1) {
 }
 
 async function both(
-  args: QuoteOrderArgs,
+  args: OrderQuoteDraft,
   now: Date = TUESDAY_NOON_BERLIN,
 ): Promise<{ readonly check: OrderQuoteCheck; readonly preview: OrderPreview }> {
   const check = await withTenant(f.tenantId, (tx) => checkOrderQuote(tx, args, { now }));

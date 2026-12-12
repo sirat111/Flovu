@@ -109,10 +109,12 @@ async function requestedStateOf(
   );
 }
 
-// `actor`: wer fragt, aus der Sitzung, nie aus dem Body; nur dem Personal schlaegt die Vorschau Kombis vor und nur das
-// Personal darf eine waehlen, ohne Akteur niemand.
+// `actor`: wer fragt, aus der Sitzung, nie aus dem Body; Kombis schlaegt die Vorschau nur dem vor, der eine
+// waehlen darf (`mayChooseCombos`), ohne Akteur niemandem.
 export interface PreviewOptions {
   readonly actor?: Actor;
+  // `false`: keine Kombi-Vorschlaege rechnen, wenn der Aufrufer sie nicht zeigt.
+  readonly suggestCombos?: boolean;
 }
 
 // Beim Aendern (`previewAmendment`): die Waren aus Karte und eingefrorenen Zeilen und der gespeicherte Geschaeftstag
@@ -189,7 +191,7 @@ export async function previewOrderWith(
     now,
     tenant.business_day_cutoff,
   );
-  // Eine Kombi waehlen darf nur das Personal; die Rechnung prueft das am Akteur wie beim Anlegen.
+  // Wer eine Kombi waehlen darf, prueft die Rechnung am Akteur wie beim Anlegen.
   const { quote, goods, combos } = await quoteOrderGoods(
     tx,
     draft,
@@ -226,11 +228,17 @@ export async function previewOrderWith(
     },
     // Beim Aendern gilt der gespeicherte Geschaeftstag der Bestellung; uebernommene Positionen haben keinen Kartenbezug
     // und kommen darum nicht in Frage.
-    combo_suggestions: await comboSuggestionsFor(tx, {
-      actor: options.actor,
-      goods,
-      on: { business_date: amended?.business_date ?? businessDate, order_type: draft.order_type },
-    }),
+    combo_suggestions:
+      options.suggestCombos === false
+        ? []
+        : await comboSuggestionsFor(tx, {
+            actor: options.actor,
+            goods,
+            on: {
+              business_date: amended?.business_date ?? businessDate,
+              order_type: draft.order_type,
+            },
+          }),
     // Dieselben Gruppen, die `createOrder` mit derselben Wahl einfrieren wuerde, oder die abgelehnte Wahl.
     chosen_combos: previewCombosOf(combos, quote.goods),
   };

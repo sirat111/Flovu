@@ -60,7 +60,7 @@ export async function previewAmendment(
   // deshalb nicht; die Quelle unten reicht sie fertig herein. Die Vorschau rechnet mit der Bestellart des Entwurfs;
   // beim Speichern entscheidet der Server mit der dann gesendeten Bestellart.
   const businessDate = BusinessDateSchema.parse(order.business_date);
-  // Eine neue Wahl von Kombis nimmt nur neue Positionen, wie beim Speichern; waehlen darf nur das Personal.
+  // Eine neue Wahl von Kombis nimmt nur neue Positionen, wie beim Speichern; den Akteur prueft die Rechnung.
   const resolved = await resolveAmendLines(
     tx,
     orderId,

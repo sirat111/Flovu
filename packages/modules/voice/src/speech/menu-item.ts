@@ -3,12 +3,33 @@ import { choiceGroupsText } from './choice-groups.js';
 import { either, euro, fitting, partsText } from './format.js';
 
 type Found = Extract<MenuItemCheck, { readonly outcome: 'found' }>;
+type ComboCheck = Extract<
+  MenuItemCheck,
+  { readonly outcome: 'combo_found' | 'combo_ambiguous' | 'combo_unavailable' }
+>;
 
-// Der Preis steht im Ergebnis, wie ihn die Rechnung nennt; der Satz rechnet nichts.
-export function speakMenuItemCheck(result: MenuItemCheck): string {
+function comboText(result: ComboCheck): string {
   switch (result.outcome) {
-    case 'found':
-      return foundText(result);
+    // Nichts zu sagen: Die KI fragt die Gerichte dazu selbst ab.
+    case 'combo_found':
+      return '';
+    case 'combo_ambiguous':
+      return fitting(
+        `Meinen Sie ${either(result.names)}?`,
+        'Dazu gibt es mehrere Angebote. Welches genau?',
+      );
+    case 'combo_unavailable':
+      return fitting(
+        `${result.name} ist gerade leider nicht verfügbar.`,
+        'Das ist gerade leider nicht verfügbar.',
+      );
+  }
+}
+
+function whichPartText(
+  result: Extract<MenuItemCheck, { readonly outcome: 'extra_unknown' | 'without_unknown' }>,
+): string {
+  switch (result.outcome) {
     case 'extra_unknown': {
       const [only, second] = result.candidates;
       if (only !== undefined && second === undefined) return yesOrNo(only.name);
@@ -29,6 +50,17 @@ export function speakMenuItemCheck(result: MenuItemCheck): string {
         'Was genau soll weggelassen werden?',
       );
     }
+  }
+}
+
+// Der Preis steht im Ergebnis, wie ihn die Rechnung nennt; der Satz rechnet nichts.
+export function speakMenuItemCheck(result: MenuItemCheck): string {
+  switch (result.outcome) {
+    case 'found':
+      return foundText(result);
+    case 'extra_unknown':
+    case 'without_unknown':
+      return whichPartText(result);
     // Nur, was flovu nicht findet; nie eine Aussage darüber, was in einem Gericht steckt.
     case 'part_not_offered':
       return result.part === 'extra'
@@ -51,6 +83,10 @@ export function speakMenuItemCheck(result: MenuItemCheck): string {
         `Meinen Sie ${either(result.candidates.map((c) => c.name))}?`,
         'Dazu gibt es mehrere Gerichte. Welches genau?',
       );
+    case 'combo_found':
+    case 'combo_ambiguous':
+    case 'combo_unavailable':
+      return comboText(result);
     case 'not_found':
       return 'Das habe ich auf der Karte nicht gefunden.';
     case 'part_not_on_item':
