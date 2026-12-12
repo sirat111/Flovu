@@ -594,6 +594,98 @@ describe('TodaySheet: Detail scheitert', () => {
     expect(await within(dialog).findByRole('list', { name: 'Positionen' })).toBeDefined();
     expect(within(dialog).queryByText(/Bestellung wird geladen/)).toBeNull();
   });
+
+  it('lässt den Fokus im Blatt, wenn das Detail nach „Erneut versuchen“ im Verlauf als nicht vorhanden kommt', async () => {
+    const detailAnswer = deferred<GetOrderDetailResult>();
+    renderSheet({
+      answers: { detail: [detailAnswer.promise], history: [{ status: 'network' }] },
+    });
+    const dialog = await screen.findByRole('dialog', { name: 'Bestellung 3105' });
+    const heading = within(dialog).getByRole('heading', { level: 2, name: 'Bestellung 3105' });
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Erneut versuchen' }));
+    expect(document.activeElement).toBe(within(dialog).getByRole('heading', { name: 'Verlauf' }));
+    // Steht der Hinweis schon, wenn der Fokus wechselt, bricht der Fokuswechsel seine Ansage ab.
+    const shownAtFocus: boolean[] = [];
+    heading.addEventListener('focus', () => {
+      shownAtFocus.push(/nicht mehr vorhanden/.test(dialog.textContent ?? ''));
+    });
+
+    await act(async () => {
+      detailAnswer.resolve({ status: 'not_found' });
+      await detailAnswer.promise;
+    });
+    // Der Hinweis steht in einer Status-Region des Blatts.
+    await waitFor(() => {
+      const region = within(dialog)
+        .getAllByRole('status')
+        .find((candidate) => /nicht mehr vorhanden/.test(candidate.textContent ?? ''));
+      expect(region).toBeDefined();
+    });
+
+    expect(within(dialog).queryByRole('region', { name: 'Verlauf' })).toBeNull();
+    expect(document.activeElement).toBe(heading);
+    expect(shownAtFocus).toEqual([false]);
+  });
+
+  it('nimmt den Fokus nicht weg, wenn er beim Eintreffen von „nicht vorhanden“ im Blatt bleibt', async () => {
+    const detailAnswer = deferred<GetOrderDetailResult>();
+    renderSheet({ answers: { detail: [detailAnswer.promise] } });
+    const dialog = await screen.findByRole('dialog', { name: 'Bestellung 3105' });
+    const close = within(dialog).getByRole('button', { name: 'Schließen' });
+    close.focus();
+
+    await act(async () => {
+      detailAnswer.resolve({ status: 'not_found' });
+      await detailAnswer.promise;
+    });
+
+    expect(await within(dialog).findByText(/nicht mehr vorhanden/)).toBeDefined();
+    expect(document.activeElement).toBe(close);
+  });
+});
+
+describe('TodaySheet: Beschreibung des Dialogs für Vorleser', () => {
+  it('beschreibt das Blatt beim Öffnen mit der Ladezeile, danach mit dem Stand', async () => {
+    const pending = deferred<GetOrderDetailResult>();
+    renderSheet({ answers: { detail: [pending.promise] } });
+
+    expect(
+      await screen.findByRole('dialog', { description: 'Bestellung wird geladen…' }),
+    ).toBeDefined();
+
+    await act(async () => {
+      pending.resolve({ status: 'ok', order: CANCELLED });
+      await pending.promise;
+    });
+
+    const dialog = await screen.findByRole('dialog', {
+      description: /^Storniert Abholung · .*Eingang 17:40/,
+    });
+    expect(dialog.getAttribute('aria-describedby')).not.toBeNull();
+    const description = document.getElementById(dialog.getAttribute('aria-describedby') ?? '');
+    expect(description?.textContent ?? '').not.toMatch(/Max Muster|23125/);
+  });
+
+  it('beschreibt das Blatt nach „Erneut versuchen“ wieder mit der Ladezeile', async () => {
+    const pending = deferred<GetOrderDetailResult>();
+    renderSheet({ answers: { detail: [{ status: 'timeout' }, pending.promise] } });
+    const dialog = await screen.findByRole('dialog', { name: 'Bestellung 3105' });
+
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Erneut versuchen' }));
+
+    expect(screen.getByRole('dialog', { description: 'Bestellung wird geladen…' })).toBe(dialog);
+  });
+
+  it.each([
+    ['nicht vorhanden', { status: 'not_found' }],
+    ['gescheitert', { status: 'network' }],
+  ] as const)('hat keine Beschreibung, wenn das Detail %s ist', async (_label, answer) => {
+    renderSheet({ answers: { detail: [answer] } });
+    const dialog = await screen.findByRole('dialog', { name: 'Bestellung 3105' });
+    await waitFor(() => expect(within(dialog).queryByText('Bestellung wird geladen…')).toBeNull());
+
+    expect(dialog.hasAttribute('aria-describedby')).toBe(false);
+  });
 });
 
 describe('TodaySheet: abgelaufene Sitzung', () => {

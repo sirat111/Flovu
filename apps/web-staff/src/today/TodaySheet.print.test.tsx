@@ -731,6 +731,25 @@ describe('TodaySheet „Ausdrucken“: Ablehnungen', () => {
     await waitFor(() => expect(document.activeElement).toBe(failure));
   });
 
+  it('lässt den Fokus im Blatt, wenn das Neuladen nach order_cancelled „nicht vorhanden“ meldet', async () => {
+    renderSheet({
+      answers: [{ status: 'refused', error: 'order_cancelled' }],
+      detailAnswers: [{ status: 'ok', order: PICKUP }, { status: 'not_found' }],
+    });
+    const region = await printRegion();
+    const dialog = screen.getByRole('dialog');
+    const print = button(region, 'Bon drucken');
+    print.focus();
+
+    tap(print);
+
+    expect(await within(dialog).findByText(/nicht mehr vorhanden/)).toBeDefined();
+    expect(within(dialog).queryByRole('region', { name: 'Ausdrucken' })).toBeNull();
+    expect(document.activeElement).toBe(
+      within(dialog).getByRole('heading', { level: 2, name: 'Bestellung 8601' }),
+    );
+  });
+
   it('zeigt bei 404 „nicht mehr vorhanden“ wie das Blatt und lässt den Fokus im Blatt', async () => {
     renderSheet({ answers: [{ status: 'not_found' }] });
     const region = await printRegion();

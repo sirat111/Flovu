@@ -197,6 +197,28 @@ describe('TodaySheet with an open reprint notice', () => {
     );
   });
 
+  it('the order is gone on the re-read: said once, shown in the sheet, focus on its heading', async () => {
+    renderSheet([order(NOTICE), { status: 'not_found' }], {
+      status: 'notice_changed',
+      notice: { ...NOTICE, notice_seq: 8 },
+    });
+    const notice = await screen.findByRole('alertdialog');
+
+    fireEvent.click(within(notice).getByRole('button', { name: 'Fahrer anders informiert' }));
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await waitFor(() => expect(statusText(sheet())).toContain('nicht mehr vorhanden'));
+    const announcing = [...sheet().querySelectorAll('[role="status"]')].filter((region) =>
+      (region.textContent ?? '').includes('nicht mehr vorhanden'),
+    );
+    expect(announcing).toHaveLength(1);
+    const shown = within(sheet()).getAllByText(/nicht mehr vorhanden/);
+    expect(shown.some((line) => line.closest('.visually-hidden') === null)).toBe(true);
+    expect(document.activeElement).toBe(
+      within(sheet()).getByRole('heading', { level: 2, name: 'Bestellung 3201' }),
+    );
+  });
+
   it('a recorded choice closes it and the sheet loads anew', async () => {
     const view = renderSheet([order(NOTICE), order(undefined)]);
     const notice = await screen.findByRole('alertdialog');
