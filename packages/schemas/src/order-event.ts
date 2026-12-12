@@ -98,6 +98,9 @@ export const OrderEventTypeSchema = z.enum([
   // Loeschfristen des Restaurants geaendert (ADR 0066 Abschnitt 6); Payload `TenantRetentionChangedPayloadSchema`, nur
   // alte und neue Monate.
   'tenant.retention_changed',
+  // Ortsvorwahl des Restaurants gesetzt oder zurueckgenommen (E16, ADR 0066 Nachtrag 2026-12-11); Payload
+  // `TenantAreaCodeChangedPayloadSchema`, nur ob gesetzt und Anzahlen.
+  'tenant.area_code_changed',
   // Sammel-Eintrag eines Speisekarten-Imports (ADR 0057), nur Anzahlen; die Einzelereignisse stehen daneben.
   'menu.imported',
   // Tagespreis-Angebot angelegt (ADR 0065); Payload `OfferCreatedPayloadSchema`, nur IDs und Preis.

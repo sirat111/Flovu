@@ -68,6 +68,11 @@ export type DeletionTargetKind = z.infer<typeof DeletionTargetKindSchema>;
 // Ereignissen, denn welcher der drei Wege damals geloescht hat, steht nicht im Register.
 export const REGISTER_REPLAY_SCOPE = 'register_replay';
 
+// Zusammenfuehren nach dem Setzen der Ortsvorwahl (E16, ADR 0066 Nachtrag 2026-12-11): Fallen zwei Kundeneintraege auf
+// denselben Schluessel, bleibt der mit der juengeren Einwilligung; der aeltere wird ueber den Loeschweg entfernt und
+// steht mit diesem Weg in `consent.revoked`.
+export const AREA_CODE_MERGE_SCOPE = 'area_code_merge';
+
 export const CustomerDataErasedPayloadSchema = z
   .object({
     scope: z.enum([
@@ -84,7 +89,11 @@ export type CustomerDataErasedPayload = z.infer<typeof CustomerDataErasedPayload
 export const ConsentRevokedPayloadSchema = z
   .object({
     customer_id: z.uuid(),
-    scope: z.enum([...EraseScopeSchema.exclude(['order']).options, REGISTER_REPLAY_SCOPE]),
+    scope: z.enum([
+      ...EraseScopeSchema.exclude(['order']).options,
+      REGISTER_REPLAY_SCOPE,
+      AREA_CODE_MERGE_SCOPE,
+    ]),
   })
   .strict();
 export type ConsentRevokedPayload = z.infer<typeof ConsentRevokedPayloadSchema>;
