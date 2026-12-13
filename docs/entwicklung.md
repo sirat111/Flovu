@@ -148,7 +148,7 @@ Schema in `packages/db/src/schema/`, Dateien in `packages/db/migrations/`. Nach 
 
 `pnpm demo` (`apps/api/demo/demo.ts`) zeigt den Gesamtablauf auf der Konsole, prüft jeden Schritt selbst (Abweichung: Exit 1) und **setzt die lokale Datenbank zu Beginn zurück**. Alle Daten sind erfunden.
 
-- **Teile ohne `.env`:** `pnpm demo:<teil>:throwaway` mit `meldeweg`, `angebote`, `onboarding`, `voice`, `voice-retell`, `voice-agent`, `voice-agent-sync`, `voice-order`. Ohne `:throwaway` laufen sie gegen die Datenbank aus der Umgebung des Aufrufs und setzen sie zurück.
+- **Teile ohne `.env`:** `pnpm demo:<teil>:throwaway` mit `meldeweg`, `angebote`, `onboarding`, `voice`, `voice-retell`, `voice-agent`, `voice-agent-sync`, `voice-after-call`, `voice-order`. Ohne `:throwaway` laufen sie gegen die Datenbank aus der Umgebung des Aufrufs und setzen sie zurück.
 - **`pnpm demo:backup`** baut das Sicherungs-Image und zeigt Sicherung, Verschlüsselung und abgelehntes Hochladen mit Wegwerf-Containern.
 - **`pnpm seed`** legt Testdaten für die Annahme-App an, darunter zwei unquittierte KI-Bestellungen und Bestellungen in jedem Endzustand. Quittieren verändert sie: vor einer zweiten Vorführung neu seeden. `pnpm seed:closed` schließt das Testrestaurant ab jetzt.
 - **`pnpm demo:betreiber:throwaway`** zeigt nur den Betreiber-Bereich ([ADR 0071](decisions/0071-betreiber-zugang.md)): Konto per Befehl anlegen, anmelden, falsche Passwörter bis zur Pause je Herkunft, falsche Codes bis zur harten Sperre, Freigabe per Befehl, abmelden, Protokoll; danach das Verzeichnis der Restaurants.

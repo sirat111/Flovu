@@ -34,7 +34,7 @@ export interface TimerNotice {
   readonly httpStatus?: number;
 }
 
-// Eine Logzeile eines Restaurant-Laufs, nur mit Kennungen, Stufe, Code und HTTP-Status.
+// Eine Logzeile eines Restaurant-Laufs, nur mit Kennungen, Stufe, Code, HTTP-Status und Zahl gleicher Faelle.
 export interface TimerLog {
   readonly moduleKey: string;
   readonly timer: string;
@@ -42,6 +42,7 @@ export interface TimerLog {
   readonly level: 'info' | 'warn';
   readonly code: string;
   readonly httpStatus?: number;
+  readonly count?: number;
 }
 
 export type TimerFailure =
@@ -112,7 +113,13 @@ async function runOne(
   try {
     const result = await timer.runTenant(scope, now);
     for (const log of result.logs ?? []) {
-      addLog(ctx, { ...where, level: log.level, code: log.code, ...statusOf(log.httpStatus) });
+      addLog(ctx, {
+        ...where,
+        level: log.level,
+        code: log.code,
+        ...statusOf(log.httpStatus),
+        ...(log.count === undefined ? {} : { count: log.count }),
+      });
     }
     for (const input of result.notices ?? []) {
       const notice: TimerNotice = { ...where, code: input.code, ...statusOf(input.httpStatus) };

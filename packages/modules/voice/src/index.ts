@@ -66,13 +66,16 @@ export type {
   VoiceAgentAdminFailure,
   VoiceAgentAdminResult,
   VoiceAgentLeftovers,
+  VoiceAgentLiveResult,
   VoiceAgentRef,
   WriteDraftOptions,
 } from './agent-admin.js';
 export {
   createRetellAgentAdmin,
+  createRetellClient,
   RETELL_ADMIN_BASE_URL,
   type RetellAgentAdminConfig,
+  type RetellClient,
 } from './providers/retell/admin.js';
 export { createVoiceAgent } from './create-agent.js';
 export { shouldAutoPublish, syncVoiceAgent, type AutoPublishInput } from './sync-agent.js';
@@ -101,3 +104,17 @@ export {
   type MenuEventEffect,
   type MenuEventType,
 } from './sync-events.js';
+export type { ListCallsInput, VoiceCallHistory, VoiceCallHistoryResult } from './call-history.js';
+export {
+  auditCallsInScope,
+  CALL_AUDIT_TIMER,
+  type ListDueVoiceCallAuditTenants,
+  type VoiceCallAuditOptions,
+} from './call-audit.js';
+export {
+  checkDriftInScope,
+  DRIFT_TIMER,
+  type ListDueVoiceDriftTenants,
+  type VoiceDriftTimerOptions,
+} from './drift-check.js';
+export { createRetellCallHistory } from './providers/retell/call-history.js';

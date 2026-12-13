@@ -169,7 +169,9 @@ describe('voice_agents lookup mode (RLS, fluvo_app)', () => {
     );
     const withLookup = res.rows.filter((row) => row.uses_lookup).map((row) => row.cmd);
     expect(withLookup).toEqual(['SELECT']);
-    expect(res.rows.map((row) => row.cmd).sort()).toEqual(['INSERT', 'SELECT', 'UPDATE']);
+    // Zwei fuer SELECT: der Tenant mit dem Lookup-Zweig und der Rundblick des Abgleichs der Anrufe (Migration 0062).
+    // Fuer DELETE gibt es keine.
+    expect(res.rows.map((row) => row.cmd).sort()).toEqual(['INSERT', 'SELECT', 'SELECT', 'UPDATE']);
   });
 
   // Je Restaurant und Rolle ist hoechstens ein Agent aktiv (Migration 0053): Tests mit einem weiteren aktiven Agenten

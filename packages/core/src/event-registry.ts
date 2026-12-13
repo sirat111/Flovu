@@ -26,11 +26,13 @@ export interface TimerNoticeInput {
   readonly httpStatus?: number;
 }
 
-// Eine Logzeile eines Restaurant-Laufs, ohne Meldung: nur Stufe, Code und, wenn es eine Antwort gab, deren HTTP-Status.
+// Eine Logzeile eines Restaurant-Laufs, ohne Meldung: nur Stufe, Code und, wenn es eine Antwort gab, deren HTTP-Status;
+// fasst sie mehrere gleiche Faelle zusammen, deren Zahl.
 export interface TimerLogInput {
   readonly level: 'info' | 'warn';
   readonly code: string;
   readonly httpStatus?: number;
+  readonly count?: number;
 }
 
 export interface TimerTenantResult {

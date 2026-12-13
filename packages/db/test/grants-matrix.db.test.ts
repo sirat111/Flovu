@@ -110,6 +110,9 @@ const TABLE_GRANTS: Record<string, Partial<Record<Priv, boolean>>> = {
   // Abgleich-Stand (Migration 0053): angelegt, gelesen und nur in seinen veraenderlichen Spalten fortgeschrieben (siehe
   // COLUMN_UPDATE); geloescht wird nie, ein widerrufener Agent bleibt als `retired` stehen.
   voice_agent_syncs: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  // Stand des Abgleichs der Anrufe je Restaurant: angelegt, gelesen und nur in seinen Zeiten fortgeschrieben (siehe
+  // COLUMN_UPDATE); geloescht wird nie.
+  voice_call_audits: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
   // Verzeichnis der Restaurants im Betreiber-Teil (ADR 0069, Nachtrag 2026-12-10): kein Recht fuer fluvo_app; es
   // liest nur `fluvo_operator`, und nur die Wartungsrolle schreibt es beim Anlegen eines Restaurants.
   tenant_directory: { SELECT: false, INSERT: false, UPDATE: false, DELETE: false },
@@ -492,6 +495,10 @@ const COLUMN_UPDATE: Record<
       // zurueckhielt (Migration 0054).
       'reported_at',
       'hold_count',
+      // Zeiten des taeglichen Drift-Abgleichs: zuletzt geprueft, nach einem Fehler wieder dran, unveroeffentlicht seit.
+      'live_checked_at',
+      'live_retry_at',
+      'live_pending_since',
     ],
     notUpdatable: ['id', 'tenant_id', 'voice_agent_id', 'provider_flow_id', 'created_at'],
   },
@@ -500,6 +507,11 @@ const COLUMN_UPDATE: Record<
   voice_calls: {
     updatable: ['started_at', 'ended_at', 'duration_seconds', 'outcome', 'order_id'],
     notUpdatable: ['id', 'tenant_id', 'provider', 'provider_call_id', 'created_at'],
+  },
+  // Der Abgleich der Anrufe schreibt nur fort, bis wann geprueft ist und wann er wieder faellig ist; das Restaurant bleibt.
+  voice_call_audits: {
+    updatable: ['checked_until', 'due_at', 'updated_at'],
+    notUpdatable: ['tenant_id', 'created_at'],
   },
 };
 
