@@ -3,6 +3,7 @@
 #   FLOVU_HSTS_SECONDS        HSTS-Dauer; Testserver 1 Tag, Produktion 1 Jahr, sobald die Domain fest ist
 #   FLOVU_PUBLIC_HTTPS_PORT   Port in der Umleitung auf HTTPS (Vorgabe 443)
 #   FLOVU_OPERATOR_HOST       eigener Rechnername des Betreiber-Bereichs (ADR 0071 Punkt 1), ohne Vorgabe
+#   FLOVU_OPERATOR_ALLOW      Erlaubnisliste des Betreiber-Namens, ohne Vorgabe (ADR 0071 Nachtrag 2026-12-11)
 
 http:
   routers:
@@ -24,16 +25,19 @@ http:
       entryPoints: [websecure]
       rule: 'Host(`{{ env "FLOVU_OPERATOR_HOST" }}`) && PathPrefix(`/`)'
       priority: 1000
-      middlewares: [hsts, limit-operator]
+      middlewares: [hsts, operator-allow, limit-operator]
       service: fluvo
       tls: {}
     # Unter jedem anderen Namen endet der Betreiber-Bereich hier, bevor er fluvo erreicht (403): in jeder
     # Schreibweise (Groß- und Kleinschreibung, mehrfache Schrägstriche, angehängte Zeichen wie `;`); Traefik
-    # vergleicht den entschlüsselten Pfad. Kein Restaurant-Weg beginnt so. Ohne ausdrückliche Priorität: Die lange
-    # Regel geht jedem Restaurant-Weg vor, der ihr in die Quere käme.
+    # vergleicht den entschlüsselten Pfad. Kein Restaurant-Weg beginnt so. Die feste Priorität 999 liegt über jedem
+    # Restaurant-Weg (die tragen keine und gelten mit der Länge ihrer Regel) und unter den Betreiber-Wegen (1000):
+    # Ohne sie gewönne die Sperre nur über die Länge ihrer Regel, und ein späterer allgemeiner Weg ginge ihr vor.
+    # tools/server-check verlangt sie.
     operator-api-elsewhere:
       entryPoints: [websecure]
       rule: 'PathRegexp(`(?i)^/+api/+operator`)'
+      priority: 999
       middlewares: [hsts, reject-operator-path]
       service: noop@internal
       tls: {}
@@ -105,6 +109,22 @@ http:
         sourceCriterion:
           ipStrategy:
             ipv6Subnet: 64
+    # Erlaubnisliste des Betreiber-Namens, dauerhaft vor seinem Bremstopf (ADR 0071 Nachtrag 2026-12-11). Die Einträge
+    # kommen nur aus FLOVU_OPERATOR_ALLOW (CIDR, durch Kommas getrennt); fehlt die Zeile in server.env, setzt Compose
+    # „alle erlaubt“. Bewusst ohne Vorgabe hier: Ein leerer oder ungültiger Wert legt den Betreiber-Weg still, statt ihn
+    # zu öffnen; die Restaurant-Wege bleiben. Ein Eintrag mit anderen Zeichen als denen einer CIDR (Anführungszeichen,
+    # Raute, Leerzeichen, leer) wird durch 255.255.255.255/32 ersetzt, auf den kein Absender passt: Er bricht die Datei
+    # nie, auch wenn er an den Skripten vorbeikommt; zu ist nur sein Platz, die übrigen Einträge gelten weiter. Ein zu
+    # weiter Eintrag mit gültigen Zeichen geht hier durch, ihn halten nur die Skripte auf. Notweg:
+    # docs/betrieb-ernstfall.md, Abschnitt 10.
+    # Die beiden Zeilen mit Raute davor sind Template-Befehle: Die Raute hält die Datei vor dem Einsetzen gültiges YAML,
+    # danach bleiben nur leere Kommentare. Kein Template-Zeichen in einen Kommentar schreiben: Traefik setzt auch dort ein.
+    operator-allow:
+      ipAllowList:
+        sourceRange:
+          #{{ range splitList "," (env "FLOVU_OPERATOR_ALLOW") }}
+          - '{{ if regexMatch "^[0-9a-fA-F.:/]+$" . }}{{ . }}{{ else }}255.255.255.255/32{{ end }}'
+          #{{ end }}
     # Eigener Topf des Betreiber-Bereichs (ADR 0071 Punkt 1): ein Angriff auf die Anmeldung bremst nie die
     # Restaurants hinter derselben Adresse, und ein Restaurant-Tablet nie den Betreiber.
     limit-operator:

@@ -30,9 +30,16 @@ read_release "$previous" PREV || die "release.previous.env ungültig: $RELEASE_P
 [[ -f "$current" ]] || die 'release.env fehlt im Zustandsordner.'
 read_release "$current" CUR || die "release.env ungültig: $RELEASE_PROBLEM."
 # Fehlt eine Pflicht-Einstellung der Aufstellung (etwa FLOVU_OPERATOR_HOST), scheitert jeder Compose-Aufruf;
-# das soll mit ihrem Namen auffallen, nicht als „vorige Fassung nicht gesund“. Zugang und Schlüssel des
-# Betreiber-Bereichs prüft der Rückroll nicht: Eine vorige Fassung braucht sie nicht unbedingt.
+# das soll mit ihrem Namen auffallen, nicht als „vorige Fassung nicht gesund“. Ebenso Zugang und Schlüssel des
+# Betreiber-Bereichs: Die Aufstellung gibt dem Programm immer Betreiber-Name und -Rolle mit, und eine vorige Fassung,
+# die den Betreiber-Bereich schon kennt, startet dann ohne Passwort und Schlüssel nicht (nur Feldnamen, nie Werte).
+# Die Erlaubnisliste FLOVU_OPERATOR_ALLOW ist hart wie in deploy.sh: `up` kann den Türsteher mit der geänderten
+# server.env neu erstellen. Nur der Abgleich des Passworts mit db.env trifft allein den Betreiber-Bereich: Da warnt der
+# Rückroll laut und bringt die Restaurants trotzdem zurück.
 check_compose_config "$previous"
+check_operator_settings_for_rollback
+# Was Compose dem Türsteher mit der vorigen Fassung gäbe, muss der geprüfte Wert sein (lib.sh).
+check_operator_allow_compose "$previous"
 
 say "Laufende Fassung: app=$CUR_APP ops=$CUR_OPS backup=$CUR_BACKUP"
 say "Zurück auf: app=$PREV_APP ops=$PREV_OPS backup=$PREV_BACKUP"
@@ -55,4 +62,9 @@ fi
 write_release "$current" "$PREV_APP" "$PREV_OPS" "$PREV_BACKUP"
 write_release "$previous" "$CUR_APP" "$CUR_OPS" "$CUR_BACKUP"
 log_line rollback ok "$PREV_APP" "$PREV_OPS" "$PREV_BACKUP" 0
-say "Fertig: app=$PREV_APP läuft und antwortet durch den Türsteher."
+say_operator_allow_state
+if ((OPERATOR_WARNINGS > 0)); then
+  say "Fertig mit Warnung: app=$PREV_APP läuft und antwortet durch den Türsteher. Betreiber-Bereich prüfen (WARNUNG oben)."
+else
+  say "Fertig: app=$PREV_APP läuft und antwortet durch den Türsteher."
+fi

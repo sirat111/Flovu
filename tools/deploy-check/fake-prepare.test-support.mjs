@@ -3,6 +3,8 @@
 // Tests laufen nie mit sudo). Vorn im Suchpfad stehen falsche Programme `id` (Betriebs-Nutzer mit uid 1001),
 // `install` (legt Ordner und Dateien an, ohne Eigentümer zu setzen), `chown` (tut nichts) und `flock` (Sperre
 // frei). Alles andere — openssl, tar, mktemp, chmod — ist echt. Kein root, kein Netz, nichts unter /srv.
+// Ein falsches `ls` reicht an das echte weiter; ist FAKE_LS_FAILS_ON gesetzt, scheitert es bei einem Argument, das auf
+// diesen Text endet. So bricht ein Lauf an einer gewählten Stelle ab, wie bei einem Fehler mitten im Skript.
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -47,11 +49,23 @@ if [ "$dir" = 1 ]; then exec mkdir -p -- "${'$'}{args[@]}"; fi
 exec cp -- "${'$'}{args[0]}" "${'$'}{args[1]}"
 `;
 const FAKE_NOOP = '#!/usr/bin/env bash\nexit 0\n';
+const FAKE_LS = String.raw`#!/usr/bin/env bash
+if [ -n "${'$'}{FAKE_LS_FAILS_ON:-}" ]; then
+  for arg in "$@"; do
+    case "$arg" in *"$FAKE_LS_FAILS_ON") echo "ls: erzwungener Abbruch" >&2; exit 2 ;; esac
+  done
+fi
+for real in /usr/bin/ls /bin/ls; do
+  [ -x "$real" ] && exec "$real" "$@"
+done
+exit 127
+`;
 
 // Dateien, ohne die prepare-server.sh die Aufstellung ablehnt; Inhalt egal.
-const BUNDLE_FILES = [
+export const BUNDLE_FILES = [
   'deploy/server/deploy.sh',
   'deploy/server/rollback.sh',
+  'deploy/server/recreate-proxy.sh',
   'deploy/server/lib.sh',
   'deploy/server/compose.yml',
   'deploy/server/legacy-env-names.txt',
@@ -77,6 +91,7 @@ export function createPrepareHost() {
   writeFileSync(join(bin, 'install'), FAKE_INSTALL, { mode: 0o755 });
   writeFileSync(join(bin, 'chown'), FAKE_NOOP, { mode: 0o755 });
   writeFileSync(join(bin, 'flock'), FAKE_NOOP, { mode: 0o755 });
+  writeFileSync(join(bin, 'ls'), FAKE_LS, { mode: 0o755 });
 
   let script = readFileSync(PREPARE, 'utf8');
   for (const [from, to] of REPLACED) {
@@ -86,12 +101,14 @@ export function createPrepareHost() {
   const copy = join(dir, 'prepare-server.sh');
   writeFileSync(copy, script);
 
-  const bundle = (marker = 'eins') => {
+  // `without`: eine Datei der Liste, die im Bündel fehlen soll.
+  const bundle = (marker = 'eins', { without } = {}) => {
     for (const file of BUNDLE_FILES) {
       mkdirSync(join(source, dirname(file)), { recursive: true });
-      writeFileSync(join(source, file), `# ${marker}\n`);
+      if (file === without) rmSync(join(source, file), { force: true });
+      else writeFileSync(join(source, file), `# ${marker}\n`);
     }
-    const target = join(dir, `bundle-${marker}.tar.gz`);
+    const target = join(dir, `bundle-${marker}${without === undefined ? '' : '-ohne'}.tar.gz`);
     const packed = spawnSync(BASH, ['-c', 'tar -czf "$1" deploy docker', 'tar', bashPath(target)], {
       cwd: source,
       env,
@@ -117,9 +134,9 @@ export function createPrepareHost() {
     base,
     bundle,
     /** Startet die Kopie unter Bash; liefert { code, output } mit stdout und stderr zusammen. */
-    run(args) {
+    run(args, { env: extra = {} } = {}) {
       return new Promise((resolvePromise, reject) => {
-        const child = spawn(BASH, [posix(copy), ...args], { cwd: dir, env });
+        const child = spawn(BASH, [posix(copy), ...args], { cwd: dir, env: { ...env, ...extra } });
         let output = '';
         child.stdout.setEncoding('utf8').on('data', (chunk) => (output += chunk));
         child.stderr.setEncoding('utf8').on('data', (chunk) => (output += chunk));

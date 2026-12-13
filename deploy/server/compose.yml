@@ -25,6 +25,9 @@
 #   FLOVU_OPERATOR_HOST eigener Rechnername des Betreiber-Bereichs (ADR 0071 Punkt 1), verschieden vom ersten;
 #                       nur unter ihm erreicht man die Betreiber-Wege
 #   FLOVU_PUBLIC_HTTP_PORT, FLOVU_PUBLIC_HTTPS_PORT, FLOVU_HSTS_SECONDS   optional, Vorgaben 80, 443, 1 Tag
+#   FLOVU_OPERATOR_ALLOW optional: CIDR-Einträge, durch Kommas getrennt, die den Betreiber-Namen erreichen dürfen
+#                       (Notweg, docs/betrieb-ernstfall.md Abschnitt 10). Ohne Zeile alle. Eine leere Zeile verweigern
+#                       die Skripte; käme sie an ihnen vorbei, schließt der Türsteher den Betreiber-Namen.
 #
 # Einmalig auf einem neuen Server (die Skripte host/setup-host.sh und host/prepare-server.sh erledigen das,
 # docs/entwicklung.md):
@@ -66,6 +69,10 @@ services:
       FLOVU_PUBLIC_HTTPS_PORT: ${FLOVU_PUBLIC_HTTPS_PORT:-443}
       FLOVU_PUBLIC_HOST: ${FLOVU_PUBLIC_HOST:?FLOVU_PUBLIC_HOST fehlt}
       FLOVU_OPERATOR_HOST: ${FLOVU_OPERATOR_HOST:?FLOVU_OPERATOR_HOST fehlt}
+      # Erlaubnisliste des Betreiber-Namens (ADR 0071 Nachtrag 2026-12-11). Die Vorgabe „alle erlaubt“ gilt nur, wenn die
+      # Zeile in server.env fehlt (`-` ohne Doppelpunkt). Eine leere Zeile verweigern die Skripte; käme sie an ihnen
+      # vorbei, bliebe der Wert leer, und der Türsteher schlösse den Betreiber-Namen.
+      FLOVU_OPERATOR_ALLOW: '${FLOVU_OPERATOR_ALLOW-0.0.0.0/0,::/0}'
     # Der eigene Name zeigt im Türsteher auf ihn selbst: So fragt der Deploy-Befehl das Lebenszeichen durch den
     # Türsteher mit echtem Namen (SNI, Host-Regel) ab, ohne das Netz zu verlassen. Sonst kein Eintrag.
     extra_hosts:

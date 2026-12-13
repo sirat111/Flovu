@@ -12,6 +12,18 @@ import {
   OPERATOR_HOST,
   RECIPIENT,
 } from './fake-prepare.test-support.mjs';
+import {
+  ALLOW,
+  ALLOW_INVALID,
+  ALLOW_LINE_FORMS,
+  ALLOW_MAPPED,
+  ALLOW_NARROW,
+  ALLOW_TOO_WIDE,
+  ALLOW_VALID,
+  expectAllowNamedNotShown,
+  expectMappedNamed,
+  expectTooWideNamed,
+} from './operator-allow-cases.test-support.mjs';
 
 const SUITE = { concurrent: true, timeout: 120_000 };
 const DONE = 'VORBEREITUNG-FERTIG';
@@ -93,6 +105,23 @@ describe('prepare-server.sh on a new server', SUITE, () => {
     expect(host.read('secrets/app.env')).toBe(before);
     expect(host.read('secrets/db.env')).toBe(dbBefore);
     expect(host.read('app/deploy/server/compose.yml')).toBe('# zwei\n');
+  });
+
+  // Ohne den Notweg-Befehl (docs/betrieb-ernstfall.md Abschnitt 10) gäbe es auf dem Server keinen geprüften Weg, den
+  // Türsteher neu zu erstellen.
+  it('refuses a bundle without the command that recreates the proxy, and changes nothing', async ({
+    host,
+  }) => {
+    const result = await host.run([
+      HOST,
+      RECIPIENT,
+      host.bundle('eins', { without: 'deploy/server/recreate-proxy.sh' }),
+      OPERATOR_HOST,
+    ]);
+    expect(result.code).not.toBe(0);
+    expect(result.output).toContain('deploy/server/recreate-proxy.sh fehlt');
+    expect(result.output).not.toContain(DONE);
+    expect(host.exists('app/deploy/server/compose.yml')).toBe(false);
   });
 
   it.for([
@@ -201,5 +230,138 @@ describe('prepare-server.sh on a server that already runs', SUITE, () => {
     expect(result.code, result.output).toBe(0);
     expect(result.output).not.toMatch(/HINWEIS: FLOVU_OPERATOR/);
     expect(host.read('secrets/app.env')).toBe(before);
+  });
+});
+
+// Die neue Aufstellung verlangt FLOVU_OPERATOR_HOST bei jedem Compose-Aufruf. Bricht der Lauf nach dem Tausch ab, muss
+// server.env den Namen schon tragen; sonst scheiterte jeder Befehl, auch Lebenszeichen und Rückroll.
+describe('prepare-server.sh aborted after the exchange', SUITE, () => {
+  it('leaves server.env with the operator host name when it stops right after the exchange', async ({
+    host,
+  }) => {
+    const before = serverEnvWith();
+    existing(host, { serverEnv: before });
+    const result = await host.run([HOST, RECIPIENT, host.bundle(), OPERATOR_HOST], {
+      env: { FAKE_LS_FAILS_ON: 'app/deploy/server' },
+    });
+    expect(result.code).not.toBe(0);
+    expect(result.output).not.toContain(DONE);
+    expect(host.read('app/deploy/server/compose.yml')).toBe('# eins\n');
+    expect(host.read('server.env')).toBe(`${before}FLOVU_OPERATOR_HOST=${OPERATOR_HOST}\n`);
+  });
+});
+
+// Von Hand angelegte Dateien im laufenden proxy/dynamic (etwa das Wegwerf-Zertifikat aus docs/betrieb-ernstfall.md) verschwänden
+// beim Tausch der Aufstellung still. Das Skript bricht vorher ab und nennt die Datei, nie ihren Inhalt; ein
+// ausdrücklicher Schalter tauscht trotzdem.
+const EXTRA = 'app/deploy/server/proxy/dynamic/von-hand.yml';
+const EXTRA_CONTENT = 'inhalt-von-hand-4f19c2';
+describe('prepare-server.sh and files by hand in the running proxy folder', SUITE, () => {
+  const withExtra = (host, serverEnv) => {
+    existing(host, { serverEnv });
+    host.write('app/deploy/server/proxy/dynamic/fluvo.yml', '# alt\n');
+    host.write(EXTRA, `# ${EXTRA_CONTENT}\n`);
+  };
+
+  it('refuses to exchange the setup and names the file without its content', async ({ host }) => {
+    const before = serverEnvWith([`FLOVU_OPERATOR_HOST=${OPERATOR_HOST}`]);
+    withExtra(host, before);
+    const result = await host.run([HOST, RECIPIENT, host.bundle()]);
+    expect(result.code).not.toBe(0);
+    expect(result.output).toContain('von-hand.yml');
+    expect(result.output).toContain('--drop-proxy-files');
+    expect(result.output).not.toContain(EXTRA_CONTENT);
+    expect(result.output).not.toContain(DONE);
+    expect(host.exists(OLD_APP_MARKER)).toBe(true);
+    expect(host.read(EXTRA)).toBe(`# ${EXTRA_CONTENT}\n`);
+    expect(host.read('app/deploy/server/proxy/dynamic/fluvo.yml')).toBe('# alt\n');
+    expect(host.read('server.env')).toBe(before);
+  });
+
+  it('changes nothing in server.env when it refuses, even with a name to add', async ({ host }) => {
+    const before = serverEnvWith();
+    withExtra(host, before);
+    const result = await host.run([HOST, RECIPIENT, host.bundle(), OPERATOR_HOST]);
+    expect(result.code).not.toBe(0);
+    expect(host.read('server.env')).toBe(before);
+    expect(host.exists(OLD_APP_MARKER)).toBe(true);
+  });
+
+  it('exchanges the setup with the switch and names the dropped file', async ({ host }) => {
+    withExtra(host, serverEnvWith([`FLOVU_OPERATOR_HOST=${OPERATOR_HOST}`]));
+    const result = await host.run(['--drop-proxy-files', HOST, RECIPIENT, host.bundle()]);
+    expect(result.code, result.output).toBe(0);
+    expect(result.output).toContain(DONE);
+    expect(result.output).toContain('von-hand.yml');
+    expect(result.output).not.toContain(EXTRA_CONTENT);
+    expect(host.exists(EXTRA)).toBe(false);
+    expect(host.read('app/deploy/server/proxy/dynamic/fluvo.yml')).toBe('# eins\n');
+  });
+
+  it('exchanges without the switch when every file of the running folder is in the setup', async ({
+    host,
+  }) => {
+    existing(host, { serverEnv: serverEnvWith([`FLOVU_OPERATOR_HOST=${OPERATOR_HOST}`]) });
+    host.write('app/deploy/server/proxy/dynamic/fluvo.yml', '# alt\n');
+    const result = await host.run([HOST, RECIPIENT, host.bundle()]);
+    expect(result.code, result.output).toBe(0);
+    expect(host.read('app/deploy/server/proxy/dynamic/fluvo.yml')).toBe('# eins\n');
+  });
+});
+
+// Erlaubnisliste des Betreiber-Namens in server.env (ADR 0071 Nachtrag 2026-12-11): Nach dem Tausch der Aufstellung
+// wird der Türsteher neu erstellt, und der Wert landet in seiner YAML-Datei. Dieselben Fälle wie für deploy/server/lib.sh
+// (operator-allow-cases.test-support.mjs): Das Skript bricht vorher ab, nennt das Feld und nie den Wert.
+describe('prepare-server.sh and the operator allow list in server.env', SUITE, () => {
+  it.for(ALLOW_VALID)('keeps a list $label and finishes', async ({ value }, { host }) => {
+    const before = serverEnvWith([`FLOVU_OPERATOR_HOST=${OPERATOR_HOST}`, `${ALLOW}=${value}`]);
+    existing(host, { serverEnv: before });
+    const result = await host.run([HOST, RECIPIENT, host.bundle()]);
+    expect(result.code, result.output).toBe(0);
+    expect(result.output).toContain(DONE);
+    expect(result.output).not.toContain(value);
+    expect(host.read('server.env')).toBe(before);
+  });
+
+  it.for(ALLOW_INVALID)('stops before the exchange with a list $label, naming only the field', async ({ value }, { host }) => {
+    const before = serverEnvWith([`FLOVU_OPERATOR_HOST=${OPERATOR_HOST}`, `${ALLOW}=${value}`]);
+    existing(host, { serverEnv: before });
+    const result = await host.run([HOST, RECIPIENT, host.bundle()]);
+    expectStoppedBeforeExchange(host, result);
+    expectAllowNamedNotShown(result.output, value);
+    expect(host.read('server.env')).toBe(before);
+  });
+
+  it.for(ALLOW_TOO_WIDE)('says the prefix is too wide for a list $label', async ({ value }, { host }) => {
+    existing(host, { serverEnv: serverEnvWith([`FLOVU_OPERATOR_HOST=${OPERATOR_HOST}`, `${ALLOW}=${value}`]) });
+    const result = await host.run([HOST, RECIPIENT, host.bundle()]);
+    expectStoppedBeforeExchange(host, result);
+    expectTooWideNamed(result.output);
+  });
+
+  it.for(ALLOW_MAPPED)('says to enter IPv4 directly for a list $label', async ({ value }, { host }) => {
+    existing(host, { serverEnv: serverEnvWith([`FLOVU_OPERATOR_HOST=${OPERATOR_HOST}`, `${ALLOW}=${value}`]) });
+    const result = await host.run([HOST, RECIPIENT, host.bundle()]);
+    expectStoppedBeforeExchange(host, result);
+    expectMappedNamed(result.output);
+    expectAllowNamedNotShown(result.output, value);
+  });
+
+  it.for(ALLOW_LINE_FORMS)('stops before the exchange when server.env names the list $label', async ({ lines }, { host }) => {
+    const before = serverEnvWith([`FLOVU_OPERATOR_HOST=${OPERATOR_HOST}`, ...lines]);
+    existing(host, { serverEnv: before });
+    const result = await host.run([HOST, RECIPIENT, host.bundle()]);
+    expectStoppedBeforeExchange(host, result);
+    expectAllowNamedNotShown(result.output, '');
+    expect(host.read('server.env')).toBe(before);
+  });
+
+  it('names the Windows line end when the allow line carries one', async ({ host }) => {
+    const before = serverEnvWith([`FLOVU_OPERATOR_HOST=${OPERATOR_HOST}`, `${ALLOW}=${ALLOW_NARROW}\r`]);
+    existing(host, { serverEnv: before });
+    const result = await host.run([HOST, RECIPIENT, host.bundle()]);
+    expectStoppedBeforeExchange(host, result);
+    expect(result.output).toMatch(/FLOVU_OPERATOR_ALLOW.*Windows-Zeilenende/);
+    expectAllowNamedNotShown(result.output, ALLOW_NARROW);
   });
 });

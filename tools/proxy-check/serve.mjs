@@ -228,6 +228,8 @@ async function startProxy(certMounts) {
     // Die Vorführung startet den Betreiber-Bereich nicht; der Name hält nur seine Wege vom Restaurant-Namen fern.
     '-e',
     `FLOVU_OPERATOR_HOST=${OPERATOR_HOST}`,
+    '-e',
+    'FLOVU_OPERATOR_ALLOW=0.0.0.0/0,::/0',
     '--mount',
     `type=bind,source=${join(PROXY_DIR, 'traefik.yml')},target=/etc/traefik/traefik.yml,readonly`,
     '--mount',

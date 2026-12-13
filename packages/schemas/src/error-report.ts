@@ -74,6 +74,9 @@ export const SERVER_ERROR_KINDS = [
   // Fuenf falsche Codes in Folge haben ein Betreiber-Konto hart gesperrt (ADR 0071 Punkt 4); freigeben kann nur der
   // Befehl auf dem Server. Je Eintritt einmal, ohne Herkunft, Kontoname und Konto-ID.
   'server.operator_locked',
+  // Die Startprobe des Betreiber-Zugangs (fluvo_operator) fand die Datenbank abweisend oder stumm; der Server laeuft
+  // fuer die Restaurants weiter, der Betreiber-Bereich nicht. Nur der SQLSTATE in `error_code`, nie der Fehlertext.
+  'server.operator_db_unreachable',
 ] as const;
 export const CLIENT_ERROR_KINDS = [
   'client.schema_mismatch',

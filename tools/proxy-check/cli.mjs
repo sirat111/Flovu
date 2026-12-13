@@ -150,6 +150,9 @@ async function setUp(nodeImage) {
       `FLOVU_HSTS_SECONDS=${HSTS_SECONDS}`,
       '-e',
       `FLOVU_OPERATOR_HOST=${OPERATOR_HOST}`,
+      // Wie Compose ohne Zeile in server.env: alle erlaubt (ADR 0071 Nachtrag 2026-12-11).
+      '-e',
+      'FLOVU_OPERATOR_ALLOW=0.0.0.0/0,::/0',
       ...mount(join(PROXY_DIR, 'traefik.yml'), '/etc/traefik/traefik.yml'),
       ...mount(join(PROXY_DIR, 'dynamic'), '/etc/traefik/dynamic'),
       TRAEFIK_IMAGE,

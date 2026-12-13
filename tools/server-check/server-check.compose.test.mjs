@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -7,6 +7,7 @@ import {
   PROXY_EDGE_ADDRESS,
   SERVER_NETWORKS,
   composeFindings,
+  composeSourceEnvFindings,
   postgisImageFromDockerfile,
   subnetsFromCompose,
 } from './server-check.mjs';
@@ -102,6 +103,7 @@ function goodCompose() {
           FLOVU_PUBLIC_HTTPS_PORT: '443',
           FLOVU_PUBLIC_HOST: PUBLIC_HOST,
           FLOVU_OPERATOR_HOST: OPERATOR_HOST,
+          FLOVU_OPERATOR_ALLOW: '0.0.0.0/0,::/0',
         },
         ports: [
           { mode: 'ingress', target: 8080, published: '80', protocol: 'tcp' },
@@ -914,6 +916,53 @@ describe('composeFindings: Betreiber-Bereich', () => {
   );
 });
 
+// Erlaubnisliste des Betreiber-Namens (ADR 0071 Nachtrag 2026-12-11): Der Türsteher bekommt sie als Liste von
+// CIDR-Einträgen, nur aus den Zeichen, mit denen die YAML-Datei nicht brechen kann. Befunde nennen nie den Wert.
+describe('composeFindings: Erlaubnisliste des Betreiber-Namens', () => {
+  it.each([
+    ['eine IPv4-Adresse', '192.0.2.10/32'],
+    ['IPv4 und ein IPv6-Netz', '192.0.2.10/32,2001:db8:1:2::/64'],
+    ['ein volles IPv6-Netz in Großbuchstaben', '2001:DB8:0:0:0:0:0:0/32'],
+    // Aufgelöst steht hier die Vorgabe aus compose.yml für eine fehlende Zeile; das Mindest-Präfix gilt nur für server.env.
+    ['die Vorgabe für eine fehlende Zeile', '0.0.0.0/0,::/0'],
+  ])('nimmt %s an', (_label, value) => {
+    expect(changed((c) => (c.services.proxy.environment.FLOVU_OPERATOR_ALLOW = value))).toEqual([]);
+  });
+
+  it('meldet den Türsteher ohne FLOVU_OPERATOR_ALLOW', () => {
+    expectOnly(
+      changed((c) => delete c.services.proxy.environment.FLOVU_OPERATOR_ALLOW),
+      NAME.proxy,
+      'FLOVU_OPERATOR_ALLOW',
+    );
+  });
+
+  it.each([
+    ['leer', ''],
+    ['ohne Präfix', '192.0.2.10'],
+    ['mit Präfix über 32', '192.0.2.10/33'],
+    ['mit IPv6-Präfix über 128', '2001:db8::/129'],
+    ['mit Oktett über 255', '192.0.2.300/32'],
+    ['mit Leerzeichen', '192.0.2.10/32, 198.51.100.0/24'],
+    ['mit leerem Eintrag', '192.0.2.10/32,,198.51.100.0/24'],
+    ['mit Anführungszeichen', "192.0.2.10/32'"],
+    ['mit Zeilenumbruch', '192.0.2.10/32\n- x'],
+    ['mit zweimal ::', '2001:db8::1::/64'],
+  ])('meldet einen Wert %s, ohne ihn zu nennen', (_label, value) => {
+    const findings = changed((c) => (c.services.proxy.environment.FLOVU_OPERATOR_ALLOW = value));
+    expectOnly(findings, NAME.proxy, 'FLOVU_OPERATOR_ALLOW');
+    if (value !== '') expect(findings.join('\n')).not.toContain(value);
+  });
+
+  it('meldet FLOVU_OPERATOR_ALLOW in der Umgebung des Programms', () => {
+    expectOnly(
+      changed((c) => (c.services.app.environment.FLOVU_OPERATOR_ALLOW = '0.0.0.0/0,::/0')),
+      NAME.app,
+      'FLOVU_OPERATOR_ALLOW',
+    );
+  });
+});
+
 describe('composeFindings: Datenbank, Betreiber, Probe', () => {
   it('meldet die Datenbank ohne eigene pg_hba-Datei', () => {
     expectOnly(
@@ -1178,4 +1227,107 @@ describe('composeFindings: Protokoll des Betreiber-Containers', () => {
       );
     },
   );
+});
+
+// Wer welchen Namen in seine Umgebung bekommt, prüft `check:server` an der Ausgabe von `docker compose config`; das
+// braucht Docker und läuft nicht in `pnpm check`. Dieselbe Regel hier ohne Docker an der ausgelieferten compose.yml:
+// die Namen unter `environment` und die der Umgebungsdatei aus `env_file`, gelesen aus deploy/server/secrets.example.
+const SECRET_EXAMPLES = Object.fromEntries(
+  readdirSync(join(ROOT, 'deploy', 'server', 'secrets.example'))
+    .filter((file) => file.endsWith('.env'))
+    .map((file) => [file, read('deploy', 'server', 'secrets.example', file)]),
+);
+const SHIPPED_COMPOSE = read('deploy', 'server', 'compose.yml');
+
+// Eine Zeile unter `environment:` des Dienstes einfügen.
+function withEnvironmentLine(text, service, line) {
+  const pattern = new RegExp(`(^  ${service}:\\n(?:(?!^  \\S).*\\n)*?    environment:\\n)`, 'm');
+  if (!pattern.test(text)) throw new Error(`kein environment-Block für ${service}`);
+  return text.replace(pattern, `$1      ${line}\n`);
+}
+
+function sourceCompose(services) {
+  return [
+    'services:',
+    ...Object.entries(services).flatMap(([name, { envFile, environment = [] }]) => [
+      `  ${name}:`,
+      '    <<: *hardening',
+      ...(envFile === undefined ? [] : [`    env_file: \${FLOVU_SECRETS_DIR:?FLOVU_SECRETS_DIR fehlt}/${envFile}`]),
+      ...(environment.length === 0 ? [] : ['    environment:', ...environment.map((line) => `      ${line}`)]),
+    ]),
+    '',
+  ].join('\n');
+}
+const ALL_SERVICES = {
+  proxy: { environment: ['FLOVU_OPERATOR_HOST: ${FLOVU_OPERATOR_HOST:?FLOVU_OPERATOR_HOST fehlt}'] },
+  app: { envFile: 'app.env', environment: ['FLOVU_OPERATOR_USER: fluvo_operator'] },
+  db: { envFile: 'db.env' },
+  backup: { envFile: 'backup.env' },
+  'backup-probe': { envFile: 'backup-probe.env', environment: ["FLOVU_OPERATOR_LOGIN: 'off'"] },
+  ops: { envFile: 'ops.env', environment: ['FLOVU_OPS_CONTEXT: server-container'] },
+};
+
+describe('composeSourceEnvFindings: Umgebung je Dienst ohne Docker', () => {
+  it('ergibt keinen Befund für den Betreiber-Zugang nur im Programm', () => {
+    expect(composeSourceEnvFindings(sourceCompose(ALL_SERVICES), SECRET_EXAMPLES)).toEqual([]);
+  });
+
+  it('meldet den Schlüssel des zweiten Faktors unter environment eines anderen Dienstes', () => {
+    for (const service of ['ops', 'backup-probe', 'proxy']) {
+      const services = {
+        ...ALL_SERVICES,
+        [service]: {
+          ...ALL_SERVICES[service],
+          environment: [...(ALL_SERVICES[service].environment ?? []), 'FLOVU_OPERATOR_TOTP_KEY: x'],
+        },
+      };
+      expectOnly(
+        composeSourceEnvFindings(sourceCompose(services), SECRET_EXAMPLES),
+        NAME[service],
+        'FLOVU_OPERATOR_TOTP_KEY',
+      );
+    }
+  });
+
+  it('meldet einen Dienst, der die Umgebungsdatei des Programms liest', () => {
+    const services = { ...ALL_SERVICES, ops: { ...ALL_SERVICES.ops, envFile: 'app.env' } };
+    const findings = composeSourceEnvFindings(sourceCompose(services), SECRET_EXAMPLES);
+    expect(findings).toEqual(expect.arrayContaining([naming(NAME.ops, 'FLOVU_OPERATOR_TOTP_KEY')]));
+    expect(findings).toEqual(expect.arrayContaining([naming(NAME.ops, 'FLOVU_OPERATOR_PASSWORD')]));
+    expect(findings.every((finding) => new RegExp(NAME.ops).test(finding))).toBe(true);
+  });
+
+  it('meldet eine Umgebungsdatei, die es unter secrets.example nicht gibt, und einen fehlenden Dienst', () => {
+    const unknown = { ...ALL_SERVICES, ops: { ...ALL_SERVICES.ops, envFile: 'fremd.env' } };
+    expectOnly(composeSourceEnvFindings(sourceCompose(unknown), SECRET_EXAMPLES), NAME.ops, 'fremd\\.env');
+    const { ops: _dropped, ...withoutOps } = ALL_SERVICES;
+    expectOnly(composeSourceEnvFindings(sourceCompose(withoutOps), SECRET_EXAMPLES), NAME.ops);
+  });
+
+  it('nennt im Befund nie einen Wert', () => {
+    const services = {
+      ...ALL_SERVICES,
+      ops: { ...ALL_SERVICES.ops, environment: ['FLOVU_OPERATOR_TOTP_KEY: erfunden-schluessel-31'] },
+    };
+    const findings = composeSourceEnvFindings(sourceCompose(services), SECRET_EXAMPLES);
+    expect(findings.join('\n')).not.toContain('erfunden-schluessel-31');
+  });
+});
+
+describe('Umgebung je Dienst in der ausgelieferten compose.yml', () => {
+  it('Betreiber-Zugang und Schlüssel des zweiten Faktors nur im Programm', () => {
+    expect(composeSourceEnvFindings(SHIPPED_COMPOSE, SECRET_EXAMPLES)).toEqual([]);
+  });
+
+  // Ohne diesen Gegentest bliebe die Prüfung oben auch grün, wenn sie die Datei gar nicht verstünde.
+  it('erkennt an der ausgelieferten Datei den Schlüssel im Dienst ops', () => {
+    expectOnly(
+      composeSourceEnvFindings(
+        withEnvironmentLine(SHIPPED_COMPOSE, 'ops', 'FLOVU_OPERATOR_TOTP_KEY: x'),
+        SECRET_EXAMPLES,
+      ),
+      NAME.ops,
+      'FLOVU_OPERATOR_TOTP_KEY',
+    );
+  });
 });

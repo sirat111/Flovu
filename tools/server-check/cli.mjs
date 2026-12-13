@@ -19,6 +19,7 @@ import {
   hostNameFindings,
   journaldFindings,
   legacyNameFindings,
+  operatorAllowComposeFindings,
   operatorRouteFindings,
   pgHbaFindings,
   postgisImageFromDockerfile,
@@ -26,6 +27,7 @@ import {
   serverDynamicFindings,
   serverTraefikFindings,
   subnetsFromCompose,
+  templateCommentFindings,
 } from './server-check.mjs';
 import { diskWatchSetupFindings, diskWatchUnitFindings } from './disk-watch-check.mjs';
 import { backupPolicyFindings, restorePolicyFindings } from './storage-policy-check.mjs';
@@ -144,8 +146,12 @@ try {
     domainBindingFindings(boundDynamicFiles(config)),
   );
   count += report(
-    'Türsteher: Betreiber-Bereich nur unter eigenem Namen, eigener Bremstopf, sonst /api/operator am Türsteher',
+    'Türsteher: Betreiber-Bereich nur unter eigenem Namen, Erlaubnisliste vor eigenem Bremstopf, sonst /api/operator am Türsteher',
     operatorRouteFindings(boundDynamicFiles(config)),
+  );
+  count += report(
+    'Compose: Erlaubnisliste des Betreiber-Namens nur am Türsteher, Vorgabe nur für eine fehlende Zeile',
+    operatorAllowComposeFindings(read('deploy', 'server', 'compose.yml')),
   );
   count += report(
     'Türsteher: Wege des Servers wie die geteilten, bis auf die Bindung an die Domain',
@@ -153,6 +159,13 @@ try {
       read('deploy', 'server', 'proxy', 'dynamic', 'fluvo.yml'),
       read('deploy', 'proxy', 'dynamic', 'fluvo.yml'),
     ),
+  );
+  count += report(
+    'Türsteher: kein Template-Befehl in einem Kommentar der Wege',
+    templateCommentFindings({
+      ...boundDynamicFiles(config),
+      'deploy/proxy/dynamic/fluvo.yml': read('deploy', 'proxy', 'dynamic', 'fluvo.yml'),
+    }),
   );
   count += report('deploy/: kein fest eingetragener Rechnername', hostNameFindings(deployFiles(ROOT)));
   count += report(

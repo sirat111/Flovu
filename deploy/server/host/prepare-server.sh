@@ -1,11 +1,14 @@
 #!/bin/bash
 # Bereitet einen eingerichteten Server (setup-host.sh) auf das erste Ausliefern vor
 # (docs/entwicklung.md, „Einmalig auf einem neuen Server“). Aufruf mit sudo:
-#   sudo bash prepare-server.sh <rechnername> <age-empfänger> <aufstellung.tar.gz> [<betreiber-name>]
+#   sudo bash prepare-server.sh [--drop-proxy-files] <rechnername> <age-empfänger> <aufstellung.tar.gz> [<betreiber-name>]
 # <betreiber-name> ist der eigene Rechnername des Betreiber-Bereichs (ADR 0071). Pflicht auf einem neuen Server
 # (wird in server.env geschrieben); auf einem bestehenden steht er in server.env oder wird so ergänzt. Fehlt er,
 # bricht das Skript ab, bevor es etwas ändert: Die Aufstellung verlangt ihn bei jedem Compose-Aufruf. Fehlen
 # Zugang oder Schlüssel des Betreiber-Bereichs in app.env, nennt ein HINWEIS den Feldnamen; deploy.sh lehnt dann ab.
+# Steht die Erlaubnisliste FLOVU_OPERATOR_ALLOW in server.env nicht in Form, bricht es vor jeder Änderung ab.
+# Liegen im laufenden proxy/dynamic Dateien, die nicht in der Aufstellung sind (etwa ein Wegwerf-Zertifikat), bricht es vor
+# dem Tausch ab und nennt sie; `--drop-proxy-files` tauscht bewusst trotzdem, die Dateien sind danach weg.
 # Die Aufstellung entsteht auf dem eigenen Rechner aus einem Commit:
 #   git archive --format=tar.gz -o flovu-deploy.tar.gz <commit> deploy/server docker/postgres/init
 #
@@ -24,17 +27,23 @@ acme_uid=65532
 secret_files=(db.env app.env ops.env backup.env backup-probe.env)
 # Ohne diese Dateien startet die Aufstellung nicht; geprüft vor dem Tausch.
 required=(
-  deploy/server/deploy.sh deploy/server/rollback.sh deploy/server/lib.sh deploy/server/compose.yml
+  deploy/server/deploy.sh deploy/server/rollback.sh deploy/server/recreate-proxy.sh deploy/server/lib.sh
+  deploy/server/compose.yml
   deploy/server/legacy-env-names.txt deploy/server/postgres/pg_hba.conf deploy/server/proxy/traefik.yml
   deploy/server/proxy/dynamic/fluvo.yml docker/postgres/init/20-fluvo-roles.sh
   docker/postgres/init/30-fluvo-backup-role.sh docker/postgres/init/40-fluvo-operator-role.sh
 )
 
-usage='Aufruf: sudo bash prepare-server.sh <rechnername> <age-empfänger> <aufstellung.tar.gz> [<betreiber-name>]'
+usage='Aufruf: sudo bash prepare-server.sh [--drop-proxy-files] <rechnername> <age-empfänger> <aufstellung.tar.gz> [<betreiber-name>]'
 stop() {
   echo "ABBRUCH: $1"
   exit 1
 }
+drop_proxy_files=0
+if [[ "${1:-}" == --drop-proxy-files ]]; then
+  drop_proxy_files=1
+  shift
+fi
 (($# == 3 || $# == 4)) || { echo "$usage"; exit 2; }
 host="$1"
 recipient="$2"
@@ -125,6 +134,111 @@ else
     stop "Neuer Server: den Namen des Betreiber-Bereichs als viertes Argument <betreiber-name> mitgeben (wird als FLOVU_OPERATOR_HOST in server.env geschrieben); nichts geändert. $usage"
 fi
 
+# Erlaubnisliste des Betreiber-Namens (ADR 0071 Nachtrag 2026-12-11): Nach dem Tausch wird der Türsteher neu erstellt,
+# und der Wert landet in seiner YAML-Datei. Fehlt die Zeile, lässt Compose alle zu; steht sie da, nur CIDR-Einträge aus
+# 0-9, a-f, A-F, `.`, `:`, `/` und `,`, IPv4 ab /24 und IPv6 ab /48 — ein `/0` oder ein vertipptes `/3` öffnete still.
+# Dieselbe Regel wie check_operator_allow in deploy/server/lib.sh (das Skript läuft ohne lib.sh); beide prüft dieselbe
+# Fall-Tabelle in tools/deploy-check. Rückgabe 0: gut, 1: keine CIDR, 2: Präfix zu weit, 3: IPv4 in IPv6-Schreibweise
+# (80 Null-Bits und `ffff`, auch mit IPv4 in Punktschreibweise am Ende: Der Türsteher wertet sie als IPv4,
+# `::ffff:0:0/96` wäre `0.0.0.0/0`). Der Wert wird nie gezeigt. Den Abgleich mit dem Wert, den Compose dem Türsteher
+# gäbe (check_operator_allow_compose in lib.sh), macht dieses Skript nicht: Es läuft vor dem Tausch, ohne lib.sh und auf
+# einem neuen Server ohne Release-Datei, ohne die Compose die Aufstellung nicht auflöst; den Türsteher erstellt es nicht.
+# Neu erstellen ihn nur deploy.sh, rollback.sh und recreate-proxy.sh, und die gleichen vorher ab.
+allow_octet='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])'
+allow_v4="^$allow_octet(\\.$allow_octet){3}/(3[0-2]|[12][0-9]|[0-9])\$"
+allow_v6_prefix='/(12[0-8]|1[01][0-9]|[1-9][0-9]|[0-9])$'
+allow_v6="^([0-9a-fA-F:]+)$allow_v6_prefix"
+allow_v6_dotted="^([0-9a-fA-F:]*:)$allow_octet(\\.$allow_octet){3}$allow_v6_prefix"
+allow_entry_ok() {
+  local entry="$1" address dotted=0 left right group zero=1 i
+  local -a groups=() head=() tail=()
+  if [[ "$entry" =~ $allow_v4 ]]; then
+    ((${entry##*/} >= 24)) || return 2
+    return 0
+  fi
+  if [[ "$entry" =~ $allow_v6_dotted ]]; then
+    address="${BASH_REMATCH[1]}0:0"
+    dotted=1
+  elif [[ "$entry" =~ $allow_v6 ]]; then
+    address="${BASH_REMATCH[1]}"
+  else
+    return 1
+  fi
+  [[ "$address" == *:* ]] || return 1
+  local IFS=:
+  if [[ "$address" == *::* ]]; then
+    left="${address%%::*}"
+    right="${address#*::}"
+    [[ "$right" != *::* && "$right" != :* && "$right" != *: && "$left" != :* && "$left" != *: ]] || return 1
+    [[ -z "$left" ]] || head=($left)
+    [[ -z "$right" ]] || tail=($right)
+    ((${#head[@]} + ${#tail[@]} <= 7)) || return 1
+    groups=("${head[@]}")
+    for ((i = ${#head[@]} + ${#tail[@]}; i < 8; i++)); do groups+=(0); done
+    groups+=("${tail[@]}")
+  else
+    [[ "$address" != :* && "$address" != *: ]] || return 1
+    groups=($address)
+    ((${#groups[@]} == 8)) || return 1
+  fi
+  for group in "${groups[@]}"; do
+    [[ "$group" =~ ^[0-9a-fA-F]{1,4}$ ]] || return 1
+  done
+  for i in 0 1 2 3 4; do
+    ((16#${groups[i]} == 0)) || zero=0
+  done
+  if ((zero && 16#${groups[5]} == 0xffff)); then return 3; fi
+  ((dotted == 0)) || return 1
+  ((${entry##*/} >= 48)) || return 2
+}
+allow_list_ok() {
+  local value="$1" entry result
+  [[ "$value" =~ ^[0-9a-fA-F.:/,]+$ && "$value" != ,* && "$value" != *, && "$value" != *,,* ]] || return 1
+  local IFS=,
+  for entry in $value; do
+    result=0
+    allow_entry_ok "$entry" || result=$?
+    ((result == 0)) || return "$result"
+  done
+}
+# Ein Wert in Anführungszeichen über mehrere Zeilen: Compose läse eine Zeile darin als Teil dieses Werts, nicht als
+# eigene Zeile, und sähe dann womöglich keine Erlaubnisliste.
+allow_span="^[[:space:]]*(export[[:space:]]+)?[A-Za-z_][A-Za-z0-9_.-]*[[:space:]]*[=:][[:space:]]*([\"'])(.*)\$"
+allow_dq_closed='^([^"\\]|\\.)*"'
+if [[ -f "$base/server.env" ]]; then
+  allow_lines=0
+  allow_mentions=0
+  allow_value=''
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    [[ "$line" =~ ^[[:space:]]*# ]] && continue
+    if [[ "$line" =~ $allow_span ]]; then
+      if [[ "${BASH_REMATCH[2]}" == "'" && "${BASH_REMATCH[3]}" != *"'"* ]] ||
+        [[ "${BASH_REMATCH[2]}" == '"' && ! "${BASH_REMATCH[3]}" =~ $allow_dq_closed ]]; then
+        stop "FLOVU_OPERATOR_ALLOW: server.env trägt einen Wert in Anführungszeichen über mehrere Zeilen; Compose liest die Datei dann anders als dieses Skript (docs/betrieb-ernstfall.md, Abschnitt 10). Wert nicht gezeigt; nichts geändert."
+      fi
+    fi
+    [[ "$line" == *FLOVU_OPERATOR_ALLOW* ]] && allow_mentions=$((allow_mentions + 1))
+    if [[ "$line" == FLOVU_OPERATOR_ALLOW=* ]]; then
+      allow_lines=$((allow_lines + 1))
+      allow_value="${line#*=}"
+    fi
+  done <"$base/server.env"
+  allow_guide='docs/betrieb-ernstfall.md, Abschnitt 10'
+  ((allow_mentions == allow_lines && allow_lines <= 1)) ||
+    stop "FLOVU_OPERATOR_ALLOW steht in server.env mehrfach oder nicht in der Form FLOVU_OPERATOR_ALLOW=<Liste> ($allow_guide). Wert nicht gezeigt; nichts geändert."
+  [[ "$allow_value" != *$'\r'* ]] ||
+    stop "FLOVU_OPERATOR_ALLOW in server.env: die Zeile endet mit einem Windows-Zeilenende (Zeichen CR); server.env mit Unix-Zeilenenden speichern ($allow_guide). Wert nicht gezeigt; nichts geändert."
+  allow_result=0
+  ((allow_lines == 0)) || allow_list_ok "$allow_value" || allow_result=$?
+  allow_value=''
+  ((allow_result != 3)) ||
+    stop "FLOVU_OPERATOR_ALLOW in server.env: IPv4 in IPv6-Schreibweise nicht erlaubt, IPv4 direkt eintragen ($allow_guide). Wert nicht gezeigt; nichts geändert."
+  ((allow_result != 2)) ||
+    stop "FLOVU_OPERATOR_ALLOW in server.env: Präfix zu weit (erlaubt IPv4 ab /24, IPv6 ab /48; alle Adressen nur ohne die Zeile) ($allow_guide). Wert nicht gezeigt; nichts geändert."
+  ((allow_result == 0)) ||
+    stop "FLOVU_OPERATOR_ALLOW in server.env ist leer oder keine Liste von CIDR-Einträgen (nur 0-9, a-f, A-F, Punkt, Doppelpunkt, Schrägstrich, Komma; jeder Eintrag mit Präfix) ($allow_guide). Wert nicht gezeigt; nichts geändert."
+fi
+
 # Halbfertiges räumt ein Abbruch weg; die laufende Aufstellung und fertige Geheimnisse bleiben. Bricht der
 # Lauf zwischen den beiden Umbenennungen der Aufstellung ab, kommt die bisherige zurück.
 work=''
@@ -204,6 +318,34 @@ tar -xzf "$work/bundle.tar.gz" -C "$fresh" --no-same-owner --no-same-permissions
 chmod -R u+rwX,go+rX,go-w,a-st "$fresh"
 chown -R "$op:$op" "$fresh"
 chmod 755 "$fresh"
+# Der Tausch nimmt alles mit, was im laufenden proxy/dynamic liegt. Eine Datei, die nicht in der Aufstellung ist, hat
+# jemand von Hand angelegt (etwa das Wegwerf-Zertifikat der Übung); sie verschwände still, und mit ihr ihr Weg am Türsteher. Genannt wird
+# nur der Dateiname, nie der Inhalt.
+live_dynamic="$base/app/deploy/server/proxy/dynamic"
+extra=()
+shopt -s nullglob dotglob
+for path in "$live_dynamic"/*; do
+  [[ -e "$fresh/deploy/server/proxy/dynamic/${path##*/}" ]] || extra+=("${path##*/}")
+done
+shopt -u nullglob dotglob
+if ((${#extra[@]} > 0)); then
+  ((drop_proxy_files)) ||
+    stop "Im laufenden proxy/dynamic liegen Dateien, die nicht in der Aufstellung sind: ${extra[*]}. Der Tausch entfernte sie samt ihrer Wege am Türsteher. Erst klären (etwa Wegwerf-Zertifikat wie in docs/betrieb-ernstfall.md, Schritt 8, löschen); bewusst ohne sie weiter mit --drop-proxy-files als erstem Argument. Nichts getauscht."
+  echo "WARNUNG: --drop-proxy-files: entfernt aus proxy/dynamic: ${extra[*]}"
+fi
+# Erst den Namen in server.env, dann der Tausch: Die neue Aufstellung verlangt ihn bei jedem Compose-Aufruf. Bricht
+# der Lauf nach dem Tausch ab, trägt server.env ihn schon; die bisherige Aufstellung übergeht ihn.
+if ((add_operator_host)); then
+  # Bisherige Zeilen unverändert, der Name dahinter; erst daneben, dann umbenannt.
+  draft="$(mktemp "$base/.server.env.XXXXXX")"
+  cat -- "$base/server.env" >"$draft"
+  [[ -z "$(tail -c1 "$draft")" ]] || echo >>"$draft"
+  printf '%s\n' "FLOVU_OPERATOR_HOST=$operator_host" >>"$draft"
+  chown "$op:$op" "$draft"
+  chmod 600 "$draft"
+  mv -- "$draft" "$base/server.env"
+  draft=''
+fi
 rm -rf -- "$base/app.old"
 mv -- "$base/app" "$base/app.old"
 mv -- "$fresh" "$base/app"
@@ -259,16 +401,8 @@ fi
 ls -l "$s"
 
 echo "--- 4 Server-Einstellungsdatei"
-if [[ -e "$base/server.env" ]] && ((add_operator_host)); then
-  # Bisherige Zeilen unverändert, der Name dahinter; wieder erst daneben, dann umbenannt.
-  draft="$(mktemp "$base/.server.env.XXXXXX")"
-  cat -- "$base/server.env" >"$draft"
-  [[ -z "$(tail -c1 "$draft")" ]] || echo >>"$draft"
-  printf '%s\n' "FLOVU_OPERATOR_HOST=$operator_host" >>"$draft"
-  chown "$op:$op" "$draft"
-  chmod 600 "$draft"
-  mv -- "$draft" "$base/server.env"
-  draft=''
+if ((add_operator_host)); then
+  # Schon vor dem Tausch der Aufstellung ergänzt (Schritt 2).
   echo "server.env gibt es schon; FLOVU_OPERATOR_HOST ergänzt, sonst nichts geändert."
 elif [[ -e "$base/server.env" ]]; then
   echo "server.env gibt es schon, nichts überschrieben."

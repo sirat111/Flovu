@@ -3,6 +3,7 @@
 // heißt bestanden. Befunde nennen Dienste, Netze, Schlüssel und Variablennamen, nie den Wert einer Variablen:
 // in der Compose-Ausgabe stehen auf dem Server die Geheimnisse.
 import { readFileSync, readdirSync } from 'node:fs';
+import { isIPv4, isIPv6 } from 'node:net';
 import { join } from 'node:path';
 import { findLegacyEnvNames, newNameOf } from '../legacy-env/legacy-env.mjs';
 import { staticConfigFindings } from '../proxy-check/proxy-check.mjs';
@@ -434,6 +435,40 @@ function proxyFindings(proxy) {
   return findings;
 }
 
+// Erlaubnisliste des Betreiber-Namens (ADR 0071 Nachtrag 2026-12-11): CIDR-Einträge, durch Kommas getrennt, nur aus
+// Zeichen, mit denen die YAML-Datei des Türstehers nicht brechen kann. Dieselbe Regel prüfen deploy/server/lib.sh und
+// host/prepare-server.sh, bevor der Türsteher neu entsteht.
+const OPERATOR_ALLOW_ENV = 'FLOVU_OPERATOR_ALLOW';
+const OPERATOR_ALLOW_CHARS = /^[0-9a-fA-F.:/,]+$/;
+
+function cidrOk(entry) {
+  const match = /^([^/]+)\/(\d{1,3})$/.exec(entry);
+  if (match === null) return false;
+  const [, address, prefix] = match;
+  if (isIPv4(address)) return Number(prefix) <= 32 && !/(^|\.)0\d/.test(address);
+  return address.includes(':') && isIPv6(address) && Number(prefix) <= 128;
+}
+
+/**
+ * Ist der aufgelöste Wert eine gültige Erlaubnisliste? Leer zählt nicht. Ohne Mindest-Präfix: Aufgelöst steht hier auch
+ * die Compose-Vorgabe `0.0.0.0/0,::/0` für eine fehlende Zeile; das Mindest-Präfix prüfen die Skripte an server.env.
+ */
+export function operatorAllowOk(value) {
+  return (
+    typeof value === 'string' &&
+    OPERATOR_ALLOW_CHARS.test(value) &&
+    value.split(',').every(cidrOk)
+  );
+}
+
+function operatorAllowEnvFindings(proxy) {
+  const value = proxy.environment?.[OPERATOR_ALLOW_ENV];
+  if (value === undefined) return [`proxy: ${OPERATOR_ALLOW_ENV} fehlt (Erlaubnisliste des Betreiber-Namens)`];
+  return operatorAllowOk(value)
+    ? []
+    : [`proxy: ${OPERATOR_ALLOW_ENV} ist leer oder keine Liste von CIDR-Einträgen (Wert nicht gezeigt)`];
+}
+
 function foreignEnvFindings(name, environment) {
   const patterns = FOREIGN_ENV[name] ?? [];
   return Object.keys(environment ?? {})
@@ -592,13 +627,87 @@ export function composeFindings(config, pins) {
       findings.push(`${name}: Profil gesetzt, startet sonst nicht mit up`);
     }
   }
-  if (proxy !== undefined) findings.push(...proxyFindings(proxy));
+  if (proxy !== undefined) findings.push(...proxyFindings(proxy), ...operatorAllowEnvFindings(proxy));
+  for (const name of SERVICES.filter((service) => service !== 'proxy')) {
+    if (services[name]?.environment?.[OPERATOR_ALLOW_ENV] !== undefined) {
+      findings.push(`${name}: ${OPERATOR_ALLOW_ENV} gehört nur in die Umgebung des Türstehers`);
+    }
+  }
   findings.push(...hostFindings(services));
   if (services.app !== undefined) findings.push(...appFindings(services.app, trustedProxy));
   if (services.db !== undefined) findings.push(...dbFindings(services.db));
   if (services.ops !== undefined) findings.push(...opsFindings(services.ops));
   if (services['backup-probe'] !== undefined)
     findings.push(...probeFindings(services['backup-probe']));
+  return findings;
+}
+
+const ENV_FILE_NAME = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/;
+
+/**
+ * Die Regel, wer welchen Namen in seine Umgebung bekommt (FOREIGN_ENV), ohne Docker an der Quelle von compose.yml:
+ * je Dienst die Namen unter `environment` und die Namen der Umgebungsdatei aus `env_file`, gelesen aus den
+ * Beispiel-Geheimnisdateien ({ Dateiname: Text }). So läuft sie in `pnpm check`; `check:server` prüft dasselbe an der
+ * Ausgabe von `docker compose config`. Werte werden nie gelesen und nie genannt.
+ */
+export function composeSourceEnvFindings(composeText, secretFiles) {
+  const services = parseYaml(composeText).services;
+  const findings = [];
+  for (const name of SERVICES) {
+    const service = isObject(services) ? services[name] : undefined;
+    if (!isObject(service)) {
+      findings.push(`Dienst ${name} fehlt`);
+      continue;
+    }
+    const environment = isObject(service.environment) ? { ...service.environment } : {};
+    // Compose nimmt eine Datei, eine Liste von Dateien oder Einträge mit `path`.
+    const envFiles = Array.isArray(service.env_file)
+      ? service.env_file
+      : typeof service.env_file === 'string'
+        ? [service.env_file]
+        : [];
+    for (const entry of envFiles) {
+      const path = isObject(entry) ? entry.path : entry;
+      const file = String(path ?? '').split('/').at(-1) ?? '';
+      const text = secretFiles[file];
+      if (text === undefined) {
+        findings.push(`${name}: Umgebungsdatei ${file} gibt es unter secrets.example nicht`);
+        continue;
+      }
+      for (const line of text.split(/\r?\n/)) {
+        const key = ENV_FILE_NAME.exec(line)?.[1];
+        if (key !== undefined) environment[key] = '';
+      }
+    }
+    findings.push(...foreignEnvFindings(name, environment));
+  }
+  return findings;
+}
+
+// Compose gibt nur einer fehlenden Zeile in server.env die Vorgabe „alle erlaubt“; eine leere Zeile bleibt leer und
+// schließt den Betreiber-Namen (`-` ohne Doppelpunkt). Geprüft an der Quelle, denn `compose config` setzt den Wert
+// schon ein.
+const OPERATOR_ALLOW_SOURCE = `\${${OPERATOR_ALLOW_ENV}-0.0.0.0/0,::/0}`;
+
+/** compose.yml: FLOVU_OPERATOR_ALLOW nur beim Türsteher, genau mit der Vorgabe für eine fehlende Zeile. */
+export function operatorAllowComposeFindings(composeText) {
+  const services = parseYaml(composeText).services;
+  if (!isObject(services)) return ['Dienste fehlen'];
+  const findings = [];
+  for (const [name, service] of Object.entries(services)) {
+    const environment = isObject(service) && isObject(service.environment) ? service.environment : {};
+    const value = environment[OPERATOR_ALLOW_ENV];
+    if (name === 'proxy') {
+      if (value !== OPERATOR_ALLOW_SOURCE) {
+        findings.push(
+          `proxy: ${OPERATOR_ALLOW_ENV} nicht genau ${OPERATOR_ALLOW_SOURCE} (Vorgabe nur für eine fehlende Zeile, keine feste Adresse)`,
+        );
+      }
+    } else if (value !== undefined) {
+      findings.push(`${name}: ${OPERATOR_ALLOW_ENV} gehört nur in die Umgebung des Türstehers`);
+    }
+  }
+  if (!('proxy' in services)) findings.push(`proxy: Dienst fehlt, ${OPERATOR_ALLOW_ENV} nicht durchgereicht`);
   return findings;
 }
 
@@ -787,7 +896,8 @@ const HOST_RULE = `Host(\`${PUBLIC_HOST_TEMPLATE}\`)`;
 const CERT_RESOLVER = 'letsencrypt';
 const TLS_MIN_VERSIONS = new Set(['VersionTLS12', 'VersionTLS13']);
 
-const withoutComment = (line) => line.replace(/(^|\s)#.*$/, '').trimEnd();
+// `#{{` leitet keinen Kommentar ein, sondern einen Template-Befehl, der hinter dem `#` gültiges YAML bleibt.
+const withoutComment = (line) => line.replace(/(^|\s)#(?!\{\{).*$/, '').trimEnd();
 
 function unquote(value) {
   const text = value.trim();
@@ -1083,15 +1193,166 @@ export function operatorRouteFindings(files) {
   if (range.map(String).join(',') !== NOBODY.join(',')) {
     findings.push(`Ablehnung reject-operator-path fehlt oder lässt Absender durch (erwartet ipAllowList ${NOBODY.join(', ')})`);
   }
-  // Ohne Angabe ordnet Traefik nach der Länge der Regel, und die Sperre ist länger als jeder Restaurant-Weg, der ihr
-  // in die Quere käme. Eine ausdrückliche Priorität unter dem Restaurant-Namen könnte sie überstimmen.
+  // Ohne Angabe ordnet Traefik nach der Länge der Regel. Hinge die Sperre daran, ginge ihr ein späterer allgemeiner Weg
+  // mit längerer Regel vor. Deshalb trägt die Sperre als einziger Weg unter dem Restaurant-Namen eine feste Priorität:
+  // über jedem Restaurant-Weg und unter den Betreiber-Wegen, denn in der geteilten Datei fehlt ihr die Host-Regel, und
+  // dort sperrte sie sonst auch den Betreiber-Namen.
+  const blockNames = new Set(blocks.map(([name]) => name));
   for (const [name, router] of routers) {
+    if (blockNames.has(name)) continue;
     if (restOf(router.rule, BOUND_RULE) !== undefined && router.priority !== undefined) {
       findings.push(`Weg ${name}: ausdrückliche Priorität unter FLOVU_PUBLIC_HOST könnte die Sperre von /api/operator überstimmen`);
     }
   }
+  const restaurantRouters = routers.filter(
+    ([name, router]) =>
+      !blockNames.has(name) && on(router, 'websecure') && restOf(router.rule, BOUND_RULE) !== undefined,
+  );
+  const operatorHttps = operatorRouters.filter(([, router]) => on(router, 'websecure'));
+  for (const [name, router] of blocks) {
+    const own = explicitPriority(router);
+    if (own === undefined) {
+      findings.push(`Weg ${name}: ohne feste Priorität; die Sperre von /api/operator hinge an der Länge ihrer Regel`);
+      continue;
+    }
+    for (const [other, restaurant] of restaurantRouters) {
+      const theirs = effectivePriority(restaurant);
+      if (!(own > theirs)) {
+        findings.push(`Weg ${name}: Priorität ${own} nicht über Weg ${other} (${theirs})`);
+      }
+    }
+    for (const [other, operator] of operatorHttps) {
+      const theirs = effectivePriority(operator);
+      if (!(own < theirs)) {
+        findings.push(`Weg ${name}: Priorität ${own} nicht unter Betreiber-Weg ${other} (${theirs})`);
+      }
+    }
+  }
+  findings.push(...operatorAllowFindings(files, routers, middlewares));
   return findings;
 }
+
+// Erlaubnisliste des Betreiber-Namens (ADR 0071 Nachtrag 2026-12-11), Text der Definition ohne die Einrückung ihres
+// Namens. Die Einträge kommen nur aus FLOVU_OPERATOR_ALLOW, jeder in Anführungszeichen, ohne Vorgabe im Template: Ein
+// leerer oder ungültiger Wert legt den Weg still, statt ihn zu öffnen. Ein Eintrag mit anderen Zeichen als denen einer
+// CIDR wird im Template durch 255.255.255.255/32 ersetzt, auf den kein Absender passt — der einzige feste Eintrag: So
+// bricht ein Wert, der an den Skripten vorbeikommt, nie die YAML-Datei; zu ist nur der Platz des ersetzten Eintrags,
+// die übrigen gelten weiter. Kein ipStrategy, es zählt die Socket-Adresse.
+const OPERATOR_ALLOW = 'operator-allow';
+const OPERATOR_ALLOW_TEMPLATE = [
+  'operator-allow:',
+  '  ipAllowList:',
+  '    sourceRange:',
+  '      #{{ range splitList "," (env "FLOVU_OPERATOR_ALLOW") }}',
+  `      - '{{ if regexMatch "^[0-9a-fA-F.:/]+$" . }}{{ . }}{{ else }}255.255.255.255/32{{ end }}'`,
+  '      #{{ end }}',
+];
+
+function operatorAllowDefinitions(files) {
+  const blocks = [];
+  for (const text of Object.values(files)) {
+    const lines = text
+      .split(/\r?\n/)
+      .map(withoutComment)
+      .filter((line) => line.trim() !== '');
+    lines.forEach((line, index) => {
+      const head = /^(\s*)operator-allow\s*:\s*$/.exec(line);
+      if (head === null) return;
+      const indent = head[1].length;
+      const block = [line.slice(indent)];
+      for (const next of lines.slice(index + 1)) {
+        if (next.length - next.trimStart().length <= indent) break;
+        block.push(next.slice(indent));
+      }
+      blocks.push(block);
+    });
+  }
+  return blocks;
+}
+
+function operatorAllowFindings(files, routers, middlewares) {
+  const findings = [];
+  const uses = (router) => listOf(router.middlewares).map(String);
+  // Ohne Angabe gilt ein Weg auf allen Eingängen, also auch auf HTTPS.
+  const https = (router) =>
+    router.entryPoints === undefined || router.entryPoints === null || entryPointsOf(router).includes('websecure');
+  const onOperatorName = (router) => typeof router.rule === 'string' && router.rule.includes('FLOVU_OPERATOR_HOST');
+  const guarded = routers.filter(([, router]) => https(router) && onOperatorName(router));
+
+  for (const [name, router] of routers) {
+    const used = uses(router);
+    if (guarded.some(([other]) => other === name)) {
+      if (!used.includes(OPERATOR_ALLOW)) {
+        findings.push(`Weg ${name}: HTTPS unter FLOVU_OPERATOR_HOST ohne Erlaubnisliste ${OPERATOR_ALLOW}`);
+      } else if (used.includes('limit-operator') && used.indexOf(OPERATOR_ALLOW) > used.indexOf('limit-operator')) {
+        findings.push(`Weg ${name}: ${OPERATOR_ALLOW} erst nach limit-operator; die Liste gehört davor`);
+      }
+    } else if (used.includes(OPERATOR_ALLOW)) {
+      findings.push(`Weg ${name}: trägt ${OPERATOR_ALLOW}, die gehört nur an die HTTPS-Wege unter FLOVU_OPERATOR_HOST`);
+    }
+  }
+
+  // Ein HTTPS-Weg ohne Bindung an den Restaurant-Namen trifft auch den Betreiber-Namen; mit höherer Priorität ginge er
+  // dem Betreiber-Weg und damit der Liste vor.
+  const lowest = Math.min(...guarded.map(([, router]) => effectivePriority(router)));
+  for (const [name, router] of routers) {
+    if (!https(router) || onOperatorName(router) || boundTo(router.rule, HOST_RULE, BOUND_RULE)) continue;
+    if (effectivePriority(router) >= lowest) {
+      findings.push(
+        `Weg ${name}: ohne Host-Regel und mit Priorität ab ${lowest}; träfe den Namen aus FLOVU_OPERATOR_HOST ohne ${OPERATOR_ALLOW}`,
+      );
+    }
+  }
+
+  const definitions = operatorAllowDefinitions(files);
+  if (definitions.length !== 1 || !isObject(middlewares[OPERATOR_ALLOW])) {
+    findings.push(
+      `Erlaubnisliste ${OPERATOR_ALLOW}: ${definitions.length === 0 ? 'fehlt' : `${definitions.length}-mal definiert, erwartet genau einmal`} (unter http.middlewares)`,
+    );
+  }
+  for (const block of definitions) {
+    const text = block.join('\n');
+    if (/\bipStrategy\b/.test(text)) {
+      findings.push(`Erlaubnisliste ${OPERATOR_ALLOW}: ipStrategy gesetzt; es zählt nur die Socket-Adresse (ADR 0061 Punkt 2)`);
+    }
+    if (text !== OPERATOR_ALLOW_TEMPLATE.join('\n')) {
+      findings.push(
+        `Erlaubnisliste ${OPERATOR_ALLOW}: Einträge nicht genau aus FLOVU_OPERATOR_ALLOW per Template (keine feste Adresse, keine Vorgabe, jeder Eintrag in Anführungszeichen, Zeichenprüfung mit Ersatz 255.255.255.255/32)`,
+      );
+    }
+  }
+  return findings;
+}
+
+/**
+ * Traefik setzt Templates in der ganzen Datei ein, auch in Kommentaren: Ein `{{` im Kommentar wäre ein Befehl, und ein
+ * ungültiger verwirft die ganze Datei samt den Wegen der Restaurants. Erlaubt ist `{{` nur in Werten und als
+ * Template-Befehl direkt hinter einem `#` am Zeilenanfang. Der Befund nennt nur die Datei.
+ */
+export function templateCommentFindings(files) {
+  const findings = [];
+  for (const [path, text] of Object.entries(files)) {
+    const bad = text.split(/\r?\n/).some((line) => {
+      const comment = /(^|\s)#(.*)$/.exec(line);
+      if (comment === null) return false;
+      if (/^\s*#\{\{/.test(line)) return false;
+      return comment[2].includes('{{');
+    });
+    if (bad) findings.push(`${path}: {{ in einem Kommentar (Traefik setzt dort ein)`);
+  }
+  return findings;
+}
+
+// Eine Priorität, die Traefik als ganze Zahl annimmt; alles andere zählt als fehlend.
+function explicitPriority(router) {
+  if (router.priority === undefined || router.priority === null) return undefined;
+  const text = String(router.priority).trim();
+  return /^\d{1,9}$/.test(text) ? Number(text) : undefined;
+}
+
+// Ohne Angabe die Länge der Regel (Traefik v3).
+const effectivePriority = (router) =>
+  explicitPriority(router) ?? (typeof router.rule === 'string' ? router.rule.length : 0);
 
 // Fest eingetragene Rechnernamen: in Host-, HostSNI- und HostRegexp-Regeln, in Zertifikats-Domains, als Wert
 // von FLOVU_PUBLIC_HOST (Compose oder Umgebungsdatei) und in extra_hosts. Erlaubt sind nur Verweise auf die
