@@ -105,4 +105,4 @@ Entsteht mit dem Abschluss. Für das Zusammenführen gilt:
 - **Mit AP-217 verbunden:** Der Suchschlüssel trägt die Ortsvorwahl, `setTenantAreaCode` stellt auch Zettel um, und die eigene Nummer des Restaurants ist keine Rückrufnummer.
 - **Offen für V5.5b:** Bricht eine Löschung ab, weil gerade eine Bestellung auf den Zettel kam, sieht der Inhaber heute einen Serverfehler; ein neuer Versuch klappt.
 - **Folgen für V5.6:** eigene Drossel für `escalate_to_human`, Meldung beim zweiten gescheiterten Versuch, Form des Entwurfs in der Vorlage; Einzelheiten in ADR 0074 „Folgen“.
-- **Nach AP-220 anzupassen:** Eine Kombi aus dem Angebot fehlt auf dem Zettel; die Logzeile trägt dann `ticket_incomplete`.
+- **Offen seit AP-220:** Von einer Kombi stehen die Gerichte auf dem Zettel, nicht die Kombi selbst; Zettel und Logzeile sagen dann, dass etwas fehlt (`incomplete`, `ticket_incomplete`).

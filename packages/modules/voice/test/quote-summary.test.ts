@@ -130,6 +130,105 @@ describe('speakQuoteSummary with extras and removed ingredients', () => {
   });
 });
 
+// Eine Kombi hoert der Gast als „Angebot“ mit ihren Gerichten, alles andere dahinter mit „dazu“. Einzelne Preise nennt der
+// Satz nicht; die Summe enthaelt den Preis der Kombi schon.
+describe('speakQuoteSummary with combos', () => {
+  const DUO = 'Abendrunde (erfunden)';
+  const ONE_PIZZA = { ...PIZZA, quantity: 1, line_total_cents: 900, choice_names: [] };
+  const comboQuote = (
+    lines: SavedQuote['lines'],
+    combos: NonNullable<SavedQuote['combos']>,
+  ): SavedQuote => ({
+    ...PICKUP_QUOTE,
+    lines: lines.map((line, index) => ({ ...line, item_index: index })),
+    combos,
+  });
+
+  it('names the combo with its dishes', () => {
+    const quote = comboQuote([ONE_PIZZA, LEMONADE], [{ name: DUO, item_indexes: [0, 1] }]);
+    const summary = speakQuoteSummary(quote, pickupArgs());
+    expect(summary).toContain(
+      `Ich fasse zusammen: Angebot ${DUO} mit 1 Pizza Testfall (erfunden) groß und 1 Limonade (erfunden), auf den Namen`,
+    );
+    expect(summary).toContain(euro(PICKUP_QUOTE.total_cents));
+  });
+
+  it('separates what does not belong to the combo with „dazu“', () => {
+    const quote = comboQuote(
+      [LEMONADE, ONE_PIZZA, LEMONADE, LEMONADE],
+      [{ name: DUO, item_indexes: [1, 2] }],
+    );
+    expect(speakQuoteSummary(quote, pickupArgs())).toContain(
+      `Angebot ${DUO} mit 1 Pizza Testfall (erfunden) groß und 1 Limonade (erfunden), dazu 2 Limonade (erfunden), auf`,
+    );
+  });
+
+  it('says the same dish of a combo as one and equal combos together', () => {
+    const pair = comboQuote([ONE_PIZZA, ONE_PIZZA], [{ name: DUO, item_indexes: [0, 1] }]);
+    expect(speakQuoteSummary(pair, pickupArgs())).toContain(
+      `Angebot ${DUO} mit 2 Pizza Testfall (erfunden) groß, auf`,
+    );
+    const twice = comboQuote(
+      [ONE_PIZZA, LEMONADE, ONE_PIZZA, LEMONADE],
+      [
+        { name: DUO, item_indexes: [0, 1] },
+        { name: DUO, item_indexes: [2, 3] },
+      ],
+    );
+    expect(speakQuoteSummary(twice, pickupArgs())).toContain(
+      `2 mal Angebot ${DUO} mit 1 Pizza Testfall (erfunden) groß und 1 Limonade (erfunden), auf`,
+    );
+  });
+
+  it('names the toppings included in the combo, so that two pizzas do not sound alike', () => {
+    const quote = comboQuote(
+      [
+        { ...ONE_PIZZA, included_names: ['Salami', 'Pilze'], option_names: ['Käse'] },
+        { ...ONE_PIZZA, included_names: ['Schinken'] },
+      ],
+      [{ name: DUO, item_indexes: [0, 1] }],
+    );
+    expect(speakQuoteSummary(quote, pickupArgs())).toContain(
+      `Angebot ${DUO} mit 1 Pizza Testfall (erfunden) groß mit Salami, Pilze und extra Käse und 1 Pizza Testfall (erfunden) groß mit Schinken, auf`,
+    );
+  });
+
+  it('does not say „Angebot“ twice', () => {
+    const quote = comboQuote(
+      [ONE_PIZZA, LEMONADE],
+      [{ name: 'Angebot der Woche (erfunden)', item_indexes: [0, 1] }],
+    );
+    expect(speakQuoteSummary(quote, pickupArgs())).toContain(
+      'Ich fasse zusammen: Angebot der Woche (erfunden) mit 1',
+    );
+  });
+
+  it('keeps the combo in the sentence, however long the names are', () => {
+    const lines = Array.from({ length: 10 }, (_line, index) => ({
+      ...ONE_PIZZA,
+      item_name: `${String(index)} ${'Ü'.repeat(117)}`,
+    }));
+    const named = speakQuoteSummary(
+      comboQuote(lines, [{ name: DUO, item_indexes: [0, 1] }]),
+      pickupArgs(),
+    );
+    expect(named.length).toBeLessThanOrEqual(MAX_SUMMARY_LENGTH);
+    expect(named).toContain(`mit Angebot ${DUO}`);
+    const unnamed = speakQuoteSummary(
+      comboQuote(
+        lines,
+        [0, 2, 4, 6, 8].map((i) => ({
+          name: `${String(i)} ${'Ö'.repeat(117)}`,
+          item_indexes: [i, i + 1],
+        })),
+      ),
+      pickupArgs(),
+    );
+    expect(unnamed.length).toBeLessThanOrEqual(MAX_SUMMARY_LENGTH);
+    expect(unnamed).toContain('mit 5 Angeboten');
+  });
+});
+
 describe('speakQuoteSummary', () => {
   it('a pickup: items, then the name, then the total, then the time', () => {
     const summary = speakQuoteSummary(PICKUP_QUOTE, pickupArgs());

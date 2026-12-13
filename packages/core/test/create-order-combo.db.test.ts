@@ -274,6 +274,14 @@ describe('choosing a combo when an order is created', () => {
   }
 
   describe('a valid choice', () => {
+    it('of the voice agent costs the same as one of the staff', async () => {
+      const combos = [choice(comboId, [0, 1, 2, 3])];
+      const byVoice = await created(a, input(evening(a), combos, VOICE));
+      const byStaff = await created(a, input(evening(a), combos));
+      expect(await storedGroups(a, byVoice)).toEqual(await storedGroups(a, byStaff));
+      expect(await storedLines(a, byVoice)).toEqual(await storedLines(a, byStaff));
+    });
+
     it('freezes the group and its lines; the shares add up to the combo price exactly', async () => {
       const orderId = await created(a, input(evening(a), [choice(comboId, [0, 1, 2, 3])]));
 
@@ -665,14 +673,28 @@ describe('choosing a combo when an order is created', () => {
       );
     });
 
-    it('rejects a choice of anyone but the staff', async () => {
+    it.each([
+      ['the system', SYSTEM],
+      ['a device', DEVICE],
+    ])('rejects a choice of %s', async (_name, actor) => {
       const shown = await preview(
         a,
         { order_type: 'pickup', items: evening(a), combos: [choice(comboId, [0, 1, 2, 3])] },
         MONDAY_NOON,
-        VOICE,
+        actor,
       );
       expect(shown.verdict).toEqual({ ok: false, error: 'combo_not_allowed' });
+    });
+
+    it('prices a choice of the voice agent like one of the staff', async () => {
+      const draft: OrderQuoteDraft = {
+        order_type: 'pickup',
+        items: evening(a),
+        combos: [choice(comboId, [0, 1, 2, 3])],
+      };
+      const voice = await preview(a, draft, MONDAY_NOON, VOICE);
+      expect(voice.verdict).toMatchObject({ ok: true });
+      expect(voice).toEqual(await preview(a, draft, MONDAY_NOON, OFFER_DESK));
     });
   });
 
@@ -839,7 +861,6 @@ describe('choosing a combo when an order is created', () => {
     });
 
     it.each([
-      ['the voice agent', VOICE],
       ['the system', SYSTEM],
       ['a device', DEVICE],
     ])('for %s, who may not choose a combo', async (_name, actor) => {
