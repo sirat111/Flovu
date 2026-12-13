@@ -86,15 +86,15 @@ export const ALLOW_LINE_FORMS = [
   { label: 'in single quotes', lines: [`${ALLOW}='${ALLOW_ADDRESS}/32'`] },
   {
     label: 'inside a double-quoted value of another line',
-    lines: ['FLOVU_NOTE="x', `${ALLOW}=${ALLOW_ADDRESS}/32`, '"'],
+    lines: ['DEPLOY_CHECK_NOTE="x', `${ALLOW}=${ALLOW_ADDRESS}/32`, '"'],
   },
   {
     label: 'inside a single-quoted value of another line',
-    lines: ["FLOVU_NOTE='x", `${ALLOW}=${ALLOW_ADDRESS}/32`, "'"],
+    lines: ["DEPLOY_CHECK_NOTE='x", `${ALLOW}=${ALLOW_ADDRESS}/32`, "'"],
   },
   {
     label: 'inside a double-quoted value that ends in an escaped quote',
-    lines: ['FLOVU_NOTE="x\\"', `${ALLOW}=${ALLOW_ADDRESS}/32`, '"'],
+    lines: ['DEPLOY_CHECK_NOTE="x\\"', `${ALLOW}=${ALLOW_ADDRESS}/32`, '"'],
   },
 ];
 
@@ -111,23 +111,23 @@ export const ALLOW_NARROW = `${ALLOW_ADDRESS}/32`;
 export const ALLOW_READ_BY_COMPOSE = [
   {
     label: 'after a single-quoted value that ends in a backslash',
-    lines: ["FLOVU_NOTE='abc\\'", `${ALLOW}=${ALLOW_NARROW}`, "#'"],
+    lines: ["DEPLOY_CHECK_NOTE='abc\\'", `${ALLOW}=${ALLOW_NARROW}`, "#'"],
     compose: ALLOW_DEFAULT,
   },
   {
     label: 'inside a double-quoted value behind a byte order mark',
-    lines: ['\uFEFFFLOVU_NOTE="abc', `${ALLOW}=${ALLOW_NARROW}`, '"'],
+    lines: ['\uFEFFDEPLOY_CHECK_NOTE="abc', `${ALLOW}=${ALLOW_NARROW}`, '"'],
     first: true,
     compose: ALLOW_DEFAULT,
   },
   {
     label: 'after a single-quoted value that ends in two backslashes',
-    lines: ["FLOVU_NOTE='abc\\\\'", `${ALLOW}=${ALLOW_NARROW}`, "#'"],
+    lines: ["DEPLOY_CHECK_NOTE='abc\\\\'", `${ALLOW}=${ALLOW_NARROW}`, "#'"],
     compose: ALLOW_NARROW,
   },
   {
     label: 'after a double-quoted value that ends in two backslashes',
-    lines: ['FLOVU_NOTE="abc\\\\"', `${ALLOW}=${ALLOW_NARROW}`, '#"'],
+    lines: ['DEPLOY_CHECK_NOTE="abc\\\\"', `${ALLOW}=${ALLOW_NARROW}`, '#"'],
     compose: ALLOW_NARROW,
   },
 ];
