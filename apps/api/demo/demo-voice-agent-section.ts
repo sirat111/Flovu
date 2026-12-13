@@ -67,6 +67,9 @@ const RULE_LABELS: Readonly<Record<RetellSetupRule, string>> = {
   order_sentences_after_order: 'Sätze nach dem Anlegen nur hinter dem Anlegen',
   quote_variables_from_server: 'Nummer und Zusammenfassung des Angebots nur zusammen vom Server',
   order_variables_from_server: 'Ergebnis der Bestellung nur aus der Antwort des Servers',
+  combo_hint_after_quote: 'Kombi-Hinweis nur direkt nach dem Server, wörtlich',
+  combo_args_fixed: 'Kombi nur mit ihrer Kennung, Antwort auf den Hinweis fest eingesetzt',
+  combo_answer_from_guest: 'Antwort auf den Kombi-Hinweis nur vom Gast, „ja“ oder „nein“',
 };
 
 async function seedShopA(migrator: Migrator): Promise<string> {

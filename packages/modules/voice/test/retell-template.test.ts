@@ -626,6 +626,31 @@ describe('extras, removed ingredients and allergens in the prompt', () => {
   });
 });
 
+// Kombis (ADR 0065): Die KI prüft ein genanntes Angebot wie ein Gericht und nennt danach nur seine Kennung. Zum Preis sagt
+// sie nichts, und von sich aus bietet sie keines an; den einen Hinweis gibt der Server.
+describe('combos in the prompt', () => {
+  const take = () => {
+    const { flow } = generated();
+    const node = flow.nodes.find((n) => n.type === 'subagent');
+    return node?.instruction?.text ?? '';
+  };
+
+  it('checks a named combo, keeps its identifier and treats its price like any other', () => {
+    const text = take();
+    expect(text).toContain('prüf dessen Namen ebenso mit check_menu_item');
+    expect(text).toContain('merk dir offer_id');
+    expect(text).toContain('Für den Preis des Angebots gilt dieselbe Regel wie für jeden Preis.');
+  });
+
+  it('never brings up a combo on its own', () => {
+    expect(take()).toContain('Ein Angebot, das der Gast nicht nennt, erwähnst du nicht.');
+  });
+
+  it('says nothing when the server has nothing to say', () => {
+    expect(take()).toContain('Ist say leer, mach einfach weiter.');
+  });
+});
+
 describe('the quote and its arguments', () => {
   const toolNamed = (name: string) => {
     const tool = generated().flow.tools.find((t) => t.name === name);
@@ -791,7 +816,7 @@ describe('the order from the quote to create_order', () => {
   };
 
   it('is a new version of the template', () => {
-    expect(RETELL_TEMPLATE_VERSION).toBe(3);
+    expect(RETELL_TEMPLATE_VERSION).toBe(4);
   });
 
   it('passes the setup check with a node that creates the order', () => {

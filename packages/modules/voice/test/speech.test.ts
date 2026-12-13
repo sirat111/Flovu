@@ -142,6 +142,25 @@ const MENU = {
     option_ids: [],
     removed_ingredient_ids: [],
   },
+  combo_found: {
+    outcome: 'combo_found',
+    next_step: 'proceed',
+    offer_id: ITEM,
+    name: 'Duo-Angebot (erfunden)',
+    parts: [
+      { quantity: 2, included_topping_count: 0, choices: ['Pizza'], exceptions: [], more: false },
+    ],
+  },
+  combo_ambiguous: {
+    outcome: 'combo_ambiguous',
+    next_step: 'ask_which_item',
+    names: ['Duo-Angebot (erfunden)', 'Duo-Angebot groß (erfunden)'],
+  },
+  combo_unavailable: {
+    outcome: 'combo_unavailable',
+    next_step: 'offer_alternative',
+    name: 'Duo-Angebot (erfunden)',
+  },
   price_missing: { outcome: 'price_missing', next_step: 'hand_to_human' },
   part_indistinguishable: {
     outcome: 'part_indistinguishable',
@@ -262,8 +281,14 @@ const CUSTOMERS = {
 } satisfies ByOutcome<KnownCustomerCheck>;
 
 describe('every outcome has a short sentence without IDs or numbers', () => {
-  it.each(Object.values(MENU))('check_menu_item $outcome', (result) => {
-    expectSpeakable(speakMenuItemCheck(result), result.outcome);
+  it.each(Object.values(MENU).filter((result) => result.outcome !== 'combo_found'))(
+    'check_menu_item $outcome',
+    (result) => {
+      expectSpeakable(speakMenuItemCheck(result), result.outcome);
+    },
+  );
+  it('check_menu_item combo_found says nothing; the AI asks for the dishes itself', () => {
+    expect(speakMenuItemCheck(MENU.combo_found)).toBe('');
   });
   it.each(Object.values(QUOTE))('quote_order $outcome', (result) => {
     expectSpeakable(speakOrderQuoteCheck(result), result.outcome);

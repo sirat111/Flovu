@@ -24,6 +24,8 @@ export const NODE = {
   quoteCheck: 'quote_check',
   quoteAsk: 'quote_ask',
   hintBack: 'hint_back',
+  comboHint: 'combo_hint',
+  comboAnswer: 'combo_answer',
   summary: 'summary',
   endCancel: 'end_cancel',
   endNotCompleted: 'end_not_completed',
@@ -59,6 +61,7 @@ export const ORDER_EDGE = {
 export const QUOTE_CHECK_EDGE = {
   status: 'e_qc_status',
   ok: 'e_qc_ok',
+  combo: 'e_qc_combo',
   otherwise: 'e_qc_else',
 } as const;
 

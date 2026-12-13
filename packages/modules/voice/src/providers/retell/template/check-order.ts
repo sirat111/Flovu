@@ -1,6 +1,8 @@
 import {
   type NextStep,
   ORDER_NOT_CREATED_OUTCOMES,
+  RETELL_COMBO_ANSWER_VARIABLE,
+  RETELL_COMBO_HINT_TEXT,
   RETELL_END_ALREADY_ORDERED,
   RETELL_END_NOT_COMPLETED,
   RETELL_END_ORDER_UNCLEAR,
@@ -14,7 +16,10 @@ import {
   RETELL_QUOTE_OUTCOME_FIELDS,
   RETELL_QUOTE_VARIABLE_FIELDS,
   RETELL_QUOTE_VARIABLES,
+  RetellComboAnswerParameterSchema,
+  RetellComboAnswerVariableSchema,
   RetellCreateOrderParametersSchema,
+  RetellQuoteCombosParameterSchema,
   type RetellCustomTool,
   type RetellEdge,
   type RetellFlow,
@@ -41,6 +46,7 @@ const QUOTE_OUTCOME_FIELDS: Readonly<Record<string, string>> = RETELL_QUOTE_OUTC
 
 const proceed: NextStep = 'proceed';
 const requote: NextStep = 'requote';
+const offerCombo: NextStep = 'offer_combo';
 const handToHuman: NextStep = 'hand_to_human';
 const alreadyOrdered: (typeof ORDER_NOT_CREATED_OUTCOMES)[number] = 'already_ordered';
 
@@ -372,24 +378,34 @@ const QUOTE_SUCCEEDED: readonly Equation[] = [
   [QUOTE.ok, 'true'],
   [QUOTE.next, proceed],
 ];
+// Der Server gibt statt des Angebots einen Kombi-Hinweis (in der Vorlage die Kante `e_qc_combo`).
+const COMBO_HINTED: readonly Equation[] = [
+  [QUOTE.ok, 'true'],
+  [QUOTE.next, offerCombo],
+];
 // Der Ausführungsstatus des Angebots ist `failure`: Retell legt dann keine Antwortfelder ab, `ok` und `next` eines
 // früheren Angebots blieben stehen (in der Vorlage die Kante `e_qc_status`).
 const QUOTE_FAILED: readonly Equation[] = [[QUOTE.status, 'failure']];
 
-// Eine Kante zur Zusammenfassung verlangt das gelungene Angebot und steht in der Liste ihres Knotens hinter einer Kante,
+// Eine Kante zu einem der Knoten `targetIds` (Zusammenfassung bzw. Kombi-Hinweis) verlangt genau `when` und steht in der Liste ihres Knotens hinter einer Kante,
 // die `failure` abfängt und woandershin führt. Retell prüft der Reihe nach; davor rutschte ein gescheitertes Angebot mit
 // alten Werten durch.
-function afterQuote(from: RetellNode, edge: RetellEdge, summaryIds: ReadonlySet<string>): boolean {
+function afterQuote(
+  from: RetellNode,
+  edge: RetellEdge,
+  targetIds: ReadonlySet<string>,
+  when: readonly Equation[],
+): boolean {
   const listed = from.edges ?? [];
   const index = listed.indexOf(edge);
   return (
     index >= 0 &&
-    asksExactly(edge, QUOTE_SUCCEEDED) &&
+    asksExactly(edge, when) &&
     listed
       .slice(0, index)
       .some(
         (earlier) =>
-          asksExactly(earlier, QUOTE_FAILED) && !summaryIds.has(earlier.destination_node_id),
+          asksExactly(earlier, QUOTE_FAILED) && !targetIds.has(earlier.destination_node_id),
       )
   );
 }
@@ -517,6 +533,40 @@ const quoteSpeaksNothingItself = (flow: RetellFlow): boolean => {
   );
 };
 
+// ---------- Kombis ----------
+
+const isComboAnswer = (name: string): boolean => name === RETELL_COMBO_ANSWER_VARIABLE;
+
+function asksFor(edge: RetellEdge, variable: string, value: string): boolean {
+  const condition = edge.transition_condition;
+  return (
+    condition.type === 'equation' &&
+    condition.equations.some((eq) => eq.left === `{{${variable}}}` && eq.right === value)
+  );
+}
+
+function propertiesOf(tool: RetellCustomTool): Readonly<Record<string, unknown>> {
+  const properties = tool.parameters['properties'];
+  return typeof properties === 'object' && properties !== null ? { ...properties } : {};
+}
+
+const callsQuoteOrder = (flow: RetellFlow, nodeId: string): boolean => {
+  const node = nodeOf(flow, nodeId);
+  return (
+    node !== undefined && quoteOrderToolsOf(flow).some((t) => toolRefsOf(node).includes(t.tool_id))
+  );
+};
+
+// Ein Extraktionsknoten, der die Antwort auf den Hinweis nennt, legt nur sie ab, als „ja“ oder „nein“.
+function extractsOnlyTheAnswer(node: RetellNode): boolean {
+  const variables = node['variables'];
+  return (
+    Array.isArray(variables) &&
+    variables.length === 1 &&
+    RetellComboAnswerVariableSchema.safeParse(variables[0]).success
+  );
+}
+
 // ---------- Die Regeln ----------
 
 type OrderRule = Extract<
@@ -528,6 +578,9 @@ type OrderRule = Extract<
   | 'order_sentences_after_order'
   | 'quote_variables_from_server'
   | 'order_variables_from_server'
+  | 'combo_hint_after_quote'
+  | 'combo_args_fixed'
+  | 'combo_answer_from_guest'
 >;
 
 // Je Regel zu Angebot und Anlegen: Ist sie eingehalten?
@@ -587,7 +640,7 @@ export const ORDER_RULES: Readonly<Record<OrderRule, Check>> = {
       flow.nodes.every((from) =>
         edgesOf(from)
           .filter((edge) => summaryIds.has(edge.destination_node_id))
-          .every((edge) => afterQuote(from, edge, summaryIds)),
+          .every((edge) => afterQuote(from, edge, summaryIds, QUOTE_SUCCEEDED)),
       )
     );
   },
@@ -662,4 +715,72 @@ export const ORDER_RULES: Readonly<Record<OrderRule, Check>> = {
       .filter((node) => node.type === 'extract_dynamic_variables')
       .every((node) => !stringsOf(node['variables']).some(isOrderVariable)) &&
     [...ORDER_VARIABLE_NAMES].every((name) => (flow.default_dynamic_variables[name] ?? '') === ''),
+  // Den Kombi-Hinweis hört der Gast nur direkt nach einer Antwort des Servers, die ihn gibt (`afterQuote`), wörtlich und
+  // fest: Die Ersparnis ist ein Betrag (Regel 5), und der Server zählt, dass es nur einen gibt. Er ist kein globaler und
+  // nicht der Startknoten. Dass aus dem Hinweis nichts angelegt wird, prüft `order_after_yes`. Ruft ein Knoten
+  // `create_order`, gibt es ihn: Der Server gibt den Hinweis auch dann, wenn die Vorlage ihn nicht kennt.
+  combo_hint_after_quote: ({ flow }) => {
+    // Auch der Knoten, zu dem eine Kante mit diesem Schritt führt: Dort spräche sonst ein anderer Satz.
+    const offered = new Set(
+      flow.nodes
+        .flatMap(edgesOf)
+        .filter((edge) => asksFor(edge, QUOTE.next, offerCombo))
+        .map((edge) => edge.destination_node_id),
+    );
+    const hints = flow.nodes.filter(
+      (node) => carriesText(node, RETELL_COMBO_HINT_TEXT) || offered.has(node.id),
+    );
+    const hintIds: ReadonlySet<string> = new Set(hints.map((node) => node.id));
+    return (
+      (!createsOrder(flow) || offered.size > 0) &&
+      hints.every(
+        (node) =>
+          speaksFixed(node, RETELL_COMBO_HINT_TEXT) &&
+          node['global_node_setting'] === undefined &&
+          node.id !== flow.start_node_id,
+      ) &&
+      flow.nodes.every((from) =>
+        edgesOf(from)
+          .filter((edge) => hintIds.has(edge.destination_node_id))
+          .every((edge) => afterQuote(from, edge, hintIds, COMBO_HINTED)),
+      )
+    );
+  },
+  // Gibt es die Argumente, dann in dieser Form; kein anderes Werkzeug nimmt sie. Spricht ein Knoten den Hinweis, hat
+  // `quote_order` die Antwort darauf: Sonst bliebe ein Ja des Gastes ohne Wirkung.
+  combo_args_fixed: ({ flow }) =>
+    flow.tools.every((tool) => {
+      const { combos, [RETELL_COMBO_ANSWER_VARIABLE]: answer } = propertiesOf(tool);
+      if (tool.name !== 'quote_order') return combos === undefined && answer === undefined;
+      return (
+        (combos === undefined || RetellQuoteCombosParameterSchema.safeParse(combos).success) &&
+        (answer === undefined
+          ? !flow.nodes.some((node) => carriesText(node, RETELL_COMBO_HINT_TEXT))
+          : RetellComboAnswerParameterSchema.safeParse(answer).success)
+      );
+    }),
+  // Ein Standardwert „ja“ nähme eine Kombi ohne den Gast; ein Werkzeug als Quelle ebenso. Vom Hinweis führt eine
+  // Kante zur Extraktion und keine an ihr vorbei zu `quote_order`: Das Ja ginge sonst verloren.
+  combo_answer_from_guest: ({ flow }) =>
+    (flow.default_dynamic_variables[RETELL_COMBO_ANSWER_VARIABLE] ?? '') === '' &&
+    flow.tools.every(
+      (tool) =>
+        !isComboAnswer(tool.execution_status_variable ?? '') &&
+        !Object.keys(tool.response_variables ?? {}).some(isComboAnswer),
+    ) &&
+    flow.nodes
+      .filter((node) => node.type === 'extract_dynamic_variables')
+      .filter((node) => stringsOf(node['variables']).some(isComboAnswer))
+      .every(extractsOnlyTheAnswer) &&
+    flow.nodes
+      .filter((node) => carriesText(node, RETELL_COMBO_HINT_TEXT))
+      .every((hint) => {
+        const next = edgesOf(hint).map((edge) => edge.destination_node_id);
+        return (
+          next.some((id) => {
+            const node = nodeOf(flow, id);
+            return node?.type === 'extract_dynamic_variables' && extractsOnlyTheAnswer(node);
+          }) && next.every((id) => !callsQuoteOrder(flow, id))
+        );
+      }),
 };

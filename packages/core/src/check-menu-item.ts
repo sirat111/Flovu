@@ -11,6 +11,7 @@ import {
   type OrderType,
 } from '@fluvo/schemas';
 import { checkChoices, hasForeignPart } from './choice-check.js';
+import { comboCheckOf, findCombosByName } from './combo-lookup.js';
 import { findMenuItemSuggestions } from './menu-item-suggestions.js';
 import type { OrderCheckContext } from './order-check-context.js';
 import { quoteOrder } from './order-quote.js';
@@ -19,7 +20,7 @@ import { readTenantClock } from './tenant-clock.js';
 
 // Artikel pruefen: nur bestellbare Artikel der Karte, Groesse, Extras und Zutaten, die weg sollen, per Namen zugeordnet
 // (normalisiert, gleich oder Praefix, nie geraten), der Preis aus der einen Rechnung (`quoteOrder`) fuer genau diese
-// eine Position. Liest nur.
+// eine Position. Nennt der Gast eine Kombi der Karte, kommt deren Kennung mit ihren Bestandteilen, ohne Preis. Liest nur.
 
 // Die Obergrenze der Suche, damit nach dem Aussortieren (nicht auf der Karte) noch genug Treffer bleiben.
 const MAX_MATCHES = 50;
@@ -29,7 +30,7 @@ export async function checkMenuItem(
   args: CheckMenuItemArgs,
   ctx: Pick<OrderCheckContext, 'now'>,
 ): Promise<MenuItemCheck> {
-  const picked = await pickedItem(tx, args);
+  const picked = await pickedItem(tx, args, ctx.now);
   if ('result' in picked) return picked.result;
   const { item } = picked;
   const notAvailable = {
@@ -257,7 +258,7 @@ type Picked = { readonly item: OrderingMenuItem } | { readonly result: MenuItemC
 // Der Artikel der Anfrage oder schon die Antwort. Per ID nur ein bestellbarer Artikel der eigenen Karte; per Namen die
 // Treffer der Suche, nur Artikel, die auf der Karte stehen (wie `searchOrderingMenu`), in der Reihenfolge der Suche.
 // Die Karte wird dafuer einmal gelesen, weil die Groessen und Wahlgruppen ohnehin gebraucht werden.
-async function pickedItem(tx: Tx, args: CheckMenuItemArgs): Promise<Picked> {
+async function pickedItem(tx: Tx, args: CheckMenuItemArgs, now: Date): Promise<Picked> {
   const menu = await readOrderingMenu(tx);
   const onMenu = new Map(menu.categories.flatMap((c) => c.items.map((i) => [i.id, i] as const)));
   if (args.item_id !== undefined) {
@@ -271,6 +272,19 @@ async function pickedItem(tx: Tx, args: CheckMenuItemArgs): Promise<Picked> {
     const item = onMenu.get(match.item_id);
     return item === undefined ? [] : [item];
   });
+  // Der ganze Name entscheidet, ein Gericht vor einer Kombi. Auf einen Teil des Namens hin gilt eine Kombi nur, wenn kein
+  // Gericht passt: „Pizza“ fragt nach der Pizza, nicht nach dem Angebot.
+  if (exactItems(items, args.query).length === 0) {
+    const { exact, close, dishName } = await findCombosByName(tx, args.query);
+    // „die Margherita“: Mit dem Artikel findet die Suche das Gericht nicht; heisst eines genau so, geht es trotzdem vor.
+    const dishes = dishName === undefined ? [] : exactItems([...onMenu.values()], dishName);
+    const [dish] = dishes;
+    if (exact.length > 0 && dish !== undefined && dishName !== undefined) {
+      return dishes.length === 1 ? { item: dish } : { result: questionFor(dishes, dishName) };
+    }
+    const combos = exact.length > 0 ? exact : items.length === 0 ? close : [];
+    if (combos.length > 0) return { result: await comboCheckOf(tx, combos, args.order_type, now) };
+  }
   const item = pickItem(items, args.query);
   return item === null ? { result: questionFor(items, args.query) } : { item };
 }
@@ -299,14 +313,21 @@ function questionFor(items: readonly OrderingMenuItem[], query: string): MenuIte
 function pickItem(items: readonly OrderingMenuItem[], query: string): OrderingMenuItem | null {
   const [only, second] = items;
   if (only !== undefined && second === undefined) return only;
+  const [hit, other] = exactItems(items, query);
+  return hit !== undefined && other === undefined ? hit : null;
+}
+
+// Die Artikel, deren ganzer Name oder ganze Nummer der Anfrage gleicht.
+function exactItems(
+  items: readonly OrderingMenuItem[],
+  query: string,
+): readonly OrderingMenuItem[] {
   const wanted = normalizeSearchText(query);
-  const exact = items.filter(
+  return items.filter(
     (item) =>
       normalizeSearchText(item.name) === wanted ||
       (item.item_number !== null && normalizeSearchText(item.item_number) === wanted),
   );
-  const [hit, other] = exact;
-  return hit !== undefined && other === undefined ? hit : null;
 }
 
 // Nur Artikel, deren Name auf der Liste einmalig ist: Wer einen von zwei gleichnamigen nennt, landete wieder bei

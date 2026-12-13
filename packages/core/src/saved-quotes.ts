@@ -94,6 +94,33 @@ async function quoteCountOf(tx: Tx, conversationRef: string): Promise<number> {
   return res.rows[0]?.n ?? 0;
 }
 
+// Was ein Gespraech bisher abgelegt hat: wie viele Angebote, ob eines davon eine Kombi hatte, und welche Kombi der
+// Hinweis nannte (`saveConversationQuote`). Das Angebot eines Hinweises ist an seiner Form erkennbar: ungueltig gemacht
+// im selben Augenblick, in dem es entstand. Nur unter der Gespraechssperre aussagekraeftig; die Kennung des Gespraechs
+// ist geprueft. Schreibt nichts.
+export async function readQuoteMemory(
+  tx: Tx,
+  conversationRef: string,
+): Promise<{
+  readonly count: number;
+  readonly hasCombo: boolean;
+  readonly hintedOfferId: string | undefined;
+}> {
+  const res = await tx.execute<{ offer_id: string | null; hint: boolean }>(sql`
+    select draft -> 'combos' -> 0 ->> 'offer_id' as offer_id,
+           superseded_at is not distinct from created_at as hint
+      from order_quotes
+     where tenant_id = ${TENANT} and conversation_ref = ${conversationRef}
+     order by created_at, id
+  `);
+  const withCombo = res.rows.filter((row) => row.offer_id !== null);
+  return {
+    count: res.rows.length,
+    hasCombo: withCombo.length > 0,
+    hintedOfferId: withCombo.find((row) => row.hint)?.offer_id ?? undefined,
+  };
+}
+
 // Jede Position des Ergebnisses nennt die Namen ihrer gewaehlten Optionen: Ein Kanal, der das Angebot vorliest, nennt
 // sie mit.
 export async function saveOrderQuote(
@@ -123,7 +150,7 @@ export async function saveOrderQuote(
   await markConversationQuotesSuperseded(tx, conversationRef, now);
   if (!priced.ok) return priced;
 
-  const { verdict, promisedMinutes } = priced;
+  const { verdict, promisedMinutes, combos } = priced;
   const quoteId = deps.newId();
   const expiresAt = new Date(now.getTime() + ORDER_QUOTE_VALIDITY_SECONDS * 1000);
   await tx.execute(sql`
@@ -138,19 +165,31 @@ export async function saveOrderQuote(
     ok: true,
     quote_id: quoteId,
     expires_at: expiresAt.toISOString(),
-    lines: verdict.order.lines.map((line, index) => ({
-      item_index: index,
-      item_name: line.item_name,
-      variant_name: line.variant_name,
-      quantity: line.quantity,
-      line_total_cents: line.line_total_cents,
-      choice_names: line.choices_snapshot.map((choice) => choice.name),
-      // Ein inbegriffener Belag ist kein Extra, das der Gast dazu bestellt hat.
-      option_names: line.options_snapshot
-        .filter((option) => option.included !== true)
-        .map((option) => option.name),
-      removed_names: line.removals_snapshot.map((removal) => removal.name),
-    })),
+    lines: verdict.order.lines.map((line, index) => {
+      const included = line.options_snapshot.filter((option) => option.included === true);
+      return {
+        item_index: index,
+        item_name: line.item_name,
+        variant_name: line.variant_name,
+        quantity: line.quantity,
+        line_total_cents: line.line_total_cents,
+        choice_names: line.choices_snapshot.map((choice) => choice.name),
+        // Ein inbegriffener Belag ist kein Extra, das der Gast dazu bestellt hat; hoeren soll er ihn trotzdem.
+        ...(included.length === 0 ? {} : { included_names: included.map((option) => option.name) }),
+        option_names: line.options_snapshot
+          .filter((option) => option.included !== true)
+          .map((option) => option.name),
+        removed_names: line.removals_snapshot.map((removal) => removal.name),
+      };
+    }),
+    ...(combos.groups.length === 0
+      ? {}
+      : {
+          combos: combos.groups.map((group) => ({
+            name: group.name,
+            item_indexes: group.pieces.map((piece) => piece.item_index),
+          })),
+        }),
     subtotal_cents: verdict.order.subtotal_cents,
     total_cents: verdict.payable_total_cents,
     promised_minutes: promisedMinutes,

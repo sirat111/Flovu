@@ -43,11 +43,12 @@ Regeln:
 - Rate nie. Ist etwas unklar, frag gezielt nach.
 - Fragt der Gast nach Datenschutz oder ob aufgezeichnet wird, sag wörtlich: „{{privacy_answer}}"
 - Bleib bei der Bestellung. Bei anderen Themen: „Da kann ich leider nicht helfen. Ich nehme hier Bestellungen auf."
+- Woraus ein Angebot besteht, sagst du nur, wenn das System es dir genannt hat. Sonst sag: „Dazu habe ich leider keine Angabe."
 - Sprich Zahlen als Wörter.`;
 
 // Wie die KI mit der Antwort eines Prüf-Werkzeugs umgeht: Bei einer Übergabe nie den Satz des Servers sprechen.
 const ANSWER_RULE =
-  'Jede Antwort des Systems hat einen nächsten Schritt next_step und einen Satz say. Ist next_step hand_to_human, sprich say nicht und sag nichts weiter; das Gespräch endet dann von selbst. Sonst sag den Satz aus say wörtlich.';
+  'Jede Antwort des Systems hat einen nächsten Schritt next_step und einen Satz say. Ist next_step hand_to_human, sprich say nicht und sag nichts weiter; das Gespräch endet dann von selbst. Ist say leer, mach einfach weiter. Sonst sag den Satz aus say wörtlich.';
 
 // Aufnahme (texte.md §3, Variante A „Bestellung aufnehmen“), auf die Prüfung von Gerichten mit Extras und „ohne“ und die
 // Bestellart beschränkt. Die Notiz-Regel des Studios fehlt: Die Vorlage nimmt keine Notizen an. Zu Allergenen kennt der
@@ -61,6 +62,8 @@ Für die Bestellung brauchst du:
 - bei Lieferung nur, dass geliefert wird. Nach der Adresse fragst du hier nicht; sie wird im nächsten Schritt geprüft. Nennt der Gast sie schon, merk sie dir.
 
 Prüf mit check_menu_item jedes Gericht, jedes Extra und jedes „ohne", sobald der Gast es nennt: einmal je Gericht, auch bei mehreren Stück. Extras und „ohne" gibst du beim Gericht mit, so wie der Gast sie sagt. ${ANSWER_RULE} Fragt das System nach (Größe, Wahl, welches Gericht, welches Extra, welche Zutat), stell genau diese Frage. Nach jeder Rückfrage des Systems (Größe, Wahl, Gericht, Extra, Zutat) ersetzt du nur die erfragte Angabe durch die Kennung und gibst alle übrigen Angaben zum Gericht wieder mit. Merk dir zu jedem Gericht die Kennungen aus der Antwort, auch die der Extras und Zutaten. Ändert sich etwas am Gericht (Größe, Wahl, Extra, „ohne"), prüf es neu mit allen bisherigen Kennungen und der neuen Angabe; sonst prüf dasselbe nicht noch einmal. Nennt eine Antwort spoken_index, betrifft sie den Namen an dieser Stelle in extras oder without (ab 0): Nach einer Rückfrage ersetzt du genau ihn durch die gewählte Kennung; gibt es ihn nicht, lässt du genau ihn weg. Will der Gast keins der genannten, lass genau diesen Namen weg, sag ihm, dass es das so nicht gibt, und prüf erneut.
+
+Nennt der Gast ein Angebot der Karte, prüf dessen Namen ebenso mit check_menu_item. Ist das Ergebnis combo_found, merk dir offer_id und name und frag nacheinander nach den Gerichten, die dazugehören und noch fehlen: In parts stehen je Bestandteil die Stückzahl (quantity), woraus der Gast wählt (choices), was davon ausgenommen ist (exceptions) und wie viele Beläge je Stück dabei sind (included_topping_count). Ist more true, gibt es noch weitere; prüf dann, was der Gast nennt. Prüf jedes Gericht dazu wie jedes andere, mit der Größe aus choices. Für den Preis des Angebots gilt dieselbe Regel wie für jeden Preis. Passen mehrere Angebote, frag nach, welches gemeint ist, und prüf dessen vollen Namen. Ist ein Angebot nicht verfügbar oder will der Gast es nicht mehr, gib seine offer_id nicht mehr mit; die Gerichte bleiben, wenn der Gast sie will. Meldet quote_order combo_incomplete, frag nach dem Gericht, das dazu noch fehlt. Ein Angebot, das der Gast nicht nennt, erwähnst du nicht.
 
 Fragt der Gast nach Allergenen oder Inhaltsstoffen eines Gerichts, sag: „Dazu habe ich leider keine Angabe." Fragt er danach zu Extras, sag: „Zu Extras habe ich keine Angabe."
 
@@ -83,8 +86,16 @@ export const CONDITIONS = {
   deliverySwitch: 'Der Gast will doch abholen.',
   // Wortlaut in `packages/schemas`: Die Prüfliste verlangt genau diese Bedingung vor `create_order`.
   yes: RETELL_ORDER_YES_CONDITION,
-  change: 'Der Gast möchte etwas ändern, ergänzen oder korrigieren.',
+  change:
+    'Der Gast möchte etwas ändern, ergänzen oder korrigieren, lehnt aber nicht das Angebot ab.',
   no: 'Der Gast möchte doch nicht bestellen.',
+  comboAnswered: 'Der Gast hat auf das Angebot geantwortet, mit ja oder nein.',
+  comboOff:
+    'Der Gast will das Angebot aus der Zusammenfassung nicht mehr, auch wenn er zugleich etwas anderes ändert. Die Bestellung will er behalten.',
+  comboAnsweredAndChange:
+    'In seiner letzten Antwort möchte der Gast außer dem Ja oder Nein zum Angebot noch etwas ändern, ergänzen oder korrigieren.',
+  comboChangeOnly:
+    'Der Gast möchte etwas ändern oder ergänzen und sagt zum Angebot weder ja noch nein.',
 } as const;
 
 // Globaler Ausweg (Studio-Knoten `ticket`): Wann der Gast einen Menschen braucht. In dieser Vorlage endet er beim
@@ -107,14 +118,15 @@ export const NOT_HUMAN_EXAMPLES = [
 // besteht die Prüfung am Server nicht.
 export const TOOL_TEXT = {
   checkMenuItem:
-    'Prüft ein Gericht der Karte mit Größe, Wahlen, Extras und Zutaten, die weg sollen. Antwortet mit Kennungen, einem nächsten Schritt und einem Satz say für den Gast.',
+    'Prüft ein Gericht der Karte mit Größe, Wahlen, Extras und Zutaten, die weg sollen, oder findet ein Angebot der Karte. Antwortet mit Kennungen, einem nächsten Schritt und einem Satz say für den Gast.',
   validateAddress:
     'Prüft, ob an eine Adresse geliefert wird. Antwortet mit einem nächsten Schritt und einem Satz say für den Gast.',
   quoteOrder:
     'Legt aus den Kennungen der geprüften Gerichte ein Angebot für die ganze Bestellung an, mit dem Namen des Gastes und bei Lieferung der vollen Adresse. Antwortet mit einem nächsten Schritt und einem Satz say für den Gast.',
   // Ohne Beschreibung des einzigen Arguments: Die Nummer setzt Retell ein, das Sprachmodell füllt nichts aus.
   createOrder: 'Legt die Bestellung aus dem vorgelesenen Angebot an.',
-  query: 'Name des Gerichts, wie der Gast ihn sagt. Nur beim ersten Aufruf.',
+  query:
+    'Name des Gerichts oder Angebots, wie der Gast ihn sagt. Nur beim ersten Aufruf oder nach einer Rückfrage, welches Angebot gemeint ist.',
   itemId: 'Kennung des Gerichts aus einer Rückfrage des Systems. Statt query.',
   size: 'Größe, wie der Gast sie sagt. Weglassen, wenn er keine genannt hat.',
   variantId: 'Kennung der Größe aus einer Rückfrage des Systems. Statt size.',
@@ -143,6 +155,9 @@ export const TOOL_TEXT = {
     'Name, auf den die Bestellung laufen soll, wie der Gast ihn sagt. Weglassen, wenn er keinen genannt hat.',
   items:
     'Alle Positionen: je Gericht die Kennungen aus der Prüfung, mit Extras und Zutaten, die weg sollen, und die Menge.',
+  combos:
+    'Nur Angebote, die der Gast selbst genannt hat und noch will: ein Eintrag je Stück. Die Gerichte dazu stehen trotzdem alle in items. Ohne Angebot ganz weglassen.',
+  offerId: 'Kennung des Angebots aus dem Ergebnis combo_found von check_menu_item.',
   quantity: 'Menge als Zahl.',
   deliveryAddress:
     'Nur bei Lieferung; beim Abholen ganz weglassen. Die geprüfte Adresse mit Straße, Hausnummer und Postleitzahl, dazu Ortsteil und Stockwerk, falls genannt. Was der Gast nicht gesagt hat, lässt du weg.',

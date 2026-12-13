@@ -274,13 +274,12 @@ async function answerQuoteOrder(
       refusal = 'deadline_passed';
       return false;
     }
-    sealedAnswer = checkAnswer({
-      ok: true,
-      tool,
-      result: saved,
-      say: speakSavedQuoteCheck(saved),
-      summary: speakQuoteSummary(saved, args),
-    });
+    const said = { ok: true, tool, say: speakSavedQuoteCheck(saved) } as const;
+    sealedAnswer = checkAnswer(
+      saved.outcome === 'ok'
+        ? { ...said, result: saved, summary: speakQuoteSummary(saved, args) }
+        : { ...said, result: saved },
+    );
     if (sealedAnswer === undefined) refusal = 'invalid_answer';
     return sealedAnswer !== undefined;
   };
@@ -290,8 +289,8 @@ async function answerQuoteOrder(
     return { failedAs: refusal ?? 'not_sealed' };
   }
   const say = speakSavedQuoteCheck(saved);
-  if (saved.outcome === 'ok') {
-    // Ein Angebot ohne Siegel ist festgeschrieben, ohne dass seine Antwort geprueft war: ein Fehler des Ports.
+  if (saved.outcome === 'ok' || saved.outcome === 'combo_hint') {
+    // Ein Angebot oder ein Hinweis ohne Siegel ist festgeschrieben, ohne dass seine Antwort geprueft war: ein Fehler des Ports.
     return sealedAnswer ?? { failedAs: 'not_sealed' };
   }
   if (saved.next_step === 'hand_to_human') {
@@ -388,7 +387,7 @@ const ORDER_TYPES_WITHOUT_ADDRESS: ReadonlySet<unknown> = new Set(
 // Felder (`ownField`); eine Bestellart aus der Prototyp-Kette loest nichts aus. Ein leeres, nur aus Leerraum
 // bestehendes oder `null` gesetztes optionales Feld der Adresse gilt als nicht genannt; fehlt damit Strasse oder
 // Hausnummer, fragt der Handler danach (`street_missing`). Ein Name `null` gilt ebenso als nicht genannt, wie ein leerer
-// (`withSpokenNameCleaned`). Ist bei einer Lieferung die Adresse `null` oder ihre Postleitzahl fehlend, leer, Leerraum
+// (`withSpokenNameCleaned`). Kombis `null` und eine leere Antwort auf den Kombi-Hinweis fehlen ebenso. Ist bei einer Lieferung die Adresse `null` oder ihre Postleitzahl fehlend, leer, Leerraum
 // oder `null`, faellt die ganze Adresse weg: Ohne Postleitzahl ist nichts zu pruefen, und der Handler fragt nach ihr
 // (`address_missing`). Mit ihr fallen auch ungueltige Felder der Adresse weg (ein unsichtbares Zeichen, ein unbekanntes
 // Feld): Das Ergebnis ist dann `address_missing`, nicht `invalid_arguments`. Bei Abholung faellt eine mitgeschickte
@@ -399,7 +398,7 @@ const ORDER_TYPES_WITHOUT_ADDRESS: ReadonlySet<unknown> = new Set(
 // dann ab.
 function withSpokenGapsDropped(raw: unknown): unknown {
   if (!isRecord(raw)) return raw;
-  const args = withoutNullName(raw);
+  const args = withoutUnspokenCombos(withoutNullName(raw));
   if (!Object.hasOwn(args, 'delivery_address')) return args;
   const orderType = ownField(args, 'order_type');
   const address = ownField(args, 'delivery_address');
@@ -424,6 +423,16 @@ function withSpokenGapsDropped(raw: unknown): unknown {
 function withoutNullName(raw: object): object {
   if (ownField(raw, 'contact_name') !== null) return raw;
   return Object.fromEntries(entriesOf(raw).filter(([key]) => key !== 'contact_name'));
+}
+
+// Ohne Kombi schickt das Modell eine leere Liste oder `null`, ohne Hinweis die Vorlage eine leere Antwort.
+function withoutUnspokenCombos(raw: object): object {
+  const unspoken = (key: string, value: unknown): boolean =>
+    (key === 'combos' && value === null) || (key === 'combo_answer' && isUnspoken(value));
+  const entries = entriesOf(raw);
+  return entries.some(([key, value]) => unspoken(key, value))
+    ? Object.fromEntries(entries.filter(([key, value]) => !unspoken(key, value)))
+    : raw;
 }
 
 function isRecord(value: unknown): value is object {

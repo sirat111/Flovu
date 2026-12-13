@@ -28,7 +28,7 @@ geschlossen (`closed`) → Wunschzeit vorbei (`requested_time_past`) → noch ke
 
 ## Personen-Ausnahmen
 
-Mindestwert-Ausnahme, Gesamtpreis von Hand, fehlende Straße oder Hausnummer und die Kombi-Wahl sind nur bei Akteur-Art `staff` (`user:<uuid>`) erlaubt; das prüft die Verfeinerung im Eingabe-Schema, sonst `invalid_input`. Keine Rollenprüfung im Kern. Eingangsformen für KI und Website lassen diese Felder weg; das Function-Call-Schema der KI kennt sie nie.
+Mindestwert-Ausnahme, Gesamtpreis von Hand und fehlende Straße oder Hausnummer sind nur bei Akteur-Art `staff` (`user:<uuid>`) erlaubt; das prüft die Verfeinerung im Eingabe-Schema, sonst `invalid_input`. Keine Rollenprüfung im Kern. Eingangsformen für KI und Website lassen diese Felder weg; das Function-Call-Schema der KI kennt sie nie. Eine Kombi wählen dürfen `staff` und `voice`, sonst `combo_not_allowed`; die KI nennt nur die `offer_id`, die Positionen ordnet `saveConversationQuote` zu (ADR 0065, Nachtrag 2026-12-12).
 
 ## Preisformeln
 

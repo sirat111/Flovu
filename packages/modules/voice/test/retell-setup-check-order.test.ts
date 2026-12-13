@@ -1,5 +1,8 @@
 import { checkRetellSetup } from '@fluvo/module-voice';
 import {
+  RETELL_COMBO_ANSWER_DESCRIPTION,
+  RETELL_COMBO_ANSWER_VARIABLE,
+  RETELL_COMBO_HINT_TEXT,
   RETELL_END_ALREADY_ORDERED,
   RETELL_END_NOT_COMPLETED,
   RETELL_END_ORDER_UNCLEAR,
@@ -622,21 +625,6 @@ describe('checkRetellSetup with create_order', () => {
         },
       ],
       [
-        'the summary edge without the check of the execution status before it',
-        (s) => {
-          const check = quoteCheck(s);
-          check.edges = (check.edges ?? []).filter((e) => e.id !== QUOTE_CHECK_EDGE.status);
-        },
-      ],
-      [
-        'the check of the execution status after the summary edge',
-        (s) => {
-          const check = quoteCheck(s);
-          const status = quoteCheckEdge(s, QUOTE_CHECK_EDGE.status);
-          check.edges = [...(check.edges ?? []).filter((e) => e !== status), status];
-        },
-      ],
-      [
         'the check of the execution status leading to the summary as well',
         (s) => {
           quoteCheckEdge(s, QUOTE_CHECK_EDGE.status).destination_node_id = NODE.summary;
@@ -716,6 +704,29 @@ describe('checkRetellSetup with create_order', () => {
       ],
     ])('rejects %s', (_label, mutate) => {
       expect(findings(mutate)).toEqual(['order_summary_after_quote']);
+    });
+
+    // Hinter derselben Prüfung des Ausführungsstatus steht auch der Kombi-Hinweis.
+    it.each<[string, Mutation]>([
+      [
+        'without the check of the execution status before it',
+        (s) => {
+          const check = quoteCheck(s);
+          check.edges = (check.edges ?? []).filter((e) => e.id !== QUOTE_CHECK_EDGE.status);
+        },
+      ],
+      [
+        'with the check of the execution status after it',
+        (s) => {
+          const check = quoteCheck(s);
+          const status = quoteCheckEdge(s, QUOTE_CHECK_EDGE.status);
+          check.edges = [...(check.edges ?? []).filter((e) => e !== status), status];
+        },
+      ],
+    ])('rejects the summary edge %s, together with combo_hint_after_quote', (_label, mutate) => {
+      expect(findings(mutate)).toEqual(
+        inRuleOrder('order_summary_after_quote', 'combo_hint_after_quote'),
+      );
     });
 
     // Der Startknoten ist dann zugleich nicht die KI-Ansage.
@@ -2035,6 +2046,266 @@ describe('checkRetellSetup with create_order', () => {
           }),
         ),
       ).toEqual(['order_variables_from_server']);
+    });
+  });
+
+  // Der Hinweis nennt einen Betrag und kommt höchstens einmal je Gespräch; beides weiß nur der Server. Der Gast hört ihn
+  // deshalb nur über die Kante nach Werten, die seine Antwort verlangt.
+  describe('combo_hint_after_quote', () => {
+    const check = (s: RetellSetup): RetellNode => nodeById(s.flow, NODE.quoteCheck);
+    const setHintEdge =
+      (edge: RetellEdge): Mutation =>
+      (s) => {
+        const node = check(s);
+        node.edges = (node.edges ?? []).map((e) => (e.id === QUOTE_CHECK_EDGE.combo ? edge : e));
+      };
+
+    it('leads from the hint to no node that creates the order', () => {
+      const { flow } = withCreateOrder();
+      const hint = nodeById(flow, NODE.comboHint);
+      const answer = nodeById(flow, NODE.comboAnswer);
+      const next = [...(hint.edges ?? []), ...(answer.edges ?? [])].map(
+        (e) => e.destination_node_id,
+      );
+      expect(next).not.toContain(NODE.order);
+      expect(answer.else_edge?.destination_node_id).toBe(NODE.quote);
+    });
+
+    it.each<[string, Mutation]>([
+      [
+        'the hint as a global node',
+        (s) => {
+          nodeById(s.flow, NODE.comboHint)['global_node_setting'] = {
+            condition: 'Der Gast fragt nach Angeboten.',
+          };
+        },
+      ],
+      [
+        'the hint without its question, as any other sentence of the server',
+        setHintEdge(
+          byValues(
+            QUOTE_CHECK_EDGE.combo,
+            [
+              ['quote_ok', 'true'],
+              ['quote_next', 'offer_combo'],
+            ],
+            NODE.hintBack,
+          ),
+        ),
+      ],
+      [
+        'a status check that does not know the hint',
+        (s) => {
+          const node = check(s);
+          node.edges = (node.edges ?? []).filter((e) => e.id !== QUOTE_CHECK_EDGE.combo);
+        },
+      ],
+      [
+        'the hint slightly changed',
+        (s) => {
+          nodeById(s.flow, NODE.comboHint).instruction = fixed(`${RETELL_COMBO_HINT_TEXT} Gern.`);
+        },
+      ],
+      [
+        'the hint in a prompt the model words itself',
+        (s) => {
+          nodeById(s.flow, NODE.comboHint).instruction = {
+            type: 'prompt',
+            text: RETELL_COMBO_HINT_TEXT,
+          };
+        },
+      ],
+      [
+        'the hint edge asking only for the next step',
+        setHintEdge(
+          byValues(QUOTE_CHECK_EDGE.combo, [['quote_next', 'offer_combo']], NODE.comboHint),
+        ),
+      ],
+      [
+        'the hint edge on the next step of a saved quote',
+        setHintEdge(
+          byValues(
+            QUOTE_CHECK_EDGE.combo,
+            [
+              ['quote_ok', 'true'],
+              ['quote_next', 'ask_choice'],
+            ],
+            NODE.comboHint,
+          ),
+        ),
+      ],
+    ])('rejects %s', (_label, mutate) => {
+      expect(findings(mutate)).toEqual(['combo_hint_after_quote']);
+    });
+
+    // Über eine Kante in Worten wäre auch eine Übergabe des Servers hörbar.
+    it('rejects an edge from the order-taking subagent to the hint, together with handover_promise', () => {
+      expect(
+        findings((s) => {
+          const take = nodeById(s.flow, NODE.take);
+          take.edges = [
+            ...(take.edges ?? []),
+            byPrompt('e_take_combo', 'Der Gast fragt nach Angeboten.', NODE.comboHint),
+          ];
+        }),
+      ).toEqual(inRuleOrder('handover_promise', 'combo_hint_after_quote'));
+    });
+
+    it('rejects an edge from the hint straight to create_order, as a matter of order_after_yes', () => {
+      expect(
+        findings((s) => {
+          const hint = nodeById(s.flow, NODE.comboHint);
+          hint.edges = [
+            ...(hint.edges ?? []),
+            byPrompt('e_combo_order', RETELL_ORDER_YES_CONDITION, NODE.order),
+          ];
+        }),
+      ).toEqual(['order_after_yes']);
+    });
+  });
+
+  describe('combo_args_fixed', () => {
+    const quoteProperties = (s: RetellSetup): Record<string, unknown> => {
+      const tool = toolNamed(s, 'quote_order');
+      const properties: Record<string, unknown> = { ...Object(tool.parameters['properties']) };
+      tool.parameters['properties'] = properties;
+      return properties;
+    };
+    const combos = (fields: Readonly<Record<string, unknown>>) => ({
+      type: 'array',
+      description: 'Angebote des Gastes.',
+      items: {
+        type: 'object',
+        properties: { offer_id: { type: 'string', description: 'Kennung.' }, ...fields },
+        required: ['offer_id'],
+      },
+    });
+
+    it('passes quote_order without the combos the guest names', () => {
+      expect(
+        findings((s) => {
+          const properties = quoteProperties(s);
+          delete properties['combos'];
+        }),
+      ).toEqual([]);
+    });
+
+    it.each<[string, Mutation]>([
+      [
+        'a combo with a price from the model',
+        (s) => {
+          quoteProperties(s)['combos'] = combos({ combo_price_cents: { type: 'number' } });
+        },
+      ],
+      [
+        'a combo with positions from the model',
+        (s) => {
+          quoteProperties(s)['combos'] = combos({
+            item_indexes: { type: 'array', items: { type: 'number' } },
+          });
+        },
+      ],
+      [
+        'an answer to the hint the model fills in',
+        (s) => {
+          quoteProperties(s)['combo_answer'] = {
+            type: 'string',
+            description: 'ja oder nein',
+            enum: ['ja', 'nein'],
+          };
+        },
+      ],
+      [
+        'a hint whose answer never reaches quote_order',
+        (s) => {
+          delete quoteProperties(s)['combo_answer'];
+        },
+      ],
+      [
+        'an answer to the hint that is always yes',
+        (s) => {
+          quoteProperties(s)['combo_answer'] = { type: 'string', const: 'ja' };
+        },
+      ],
+      [
+        'a combo at check_menu_item',
+        (s) => {
+          const tool = toolNamed(s, 'check_menu_item');
+          tool.parameters['properties'] = {
+            ...Object(tool.parameters['properties']),
+            combos: combos({}),
+          };
+        },
+      ],
+    ])('rejects %s', (_label, mutate) => {
+      expect(findings(mutate)).toEqual(['combo_args_fixed']);
+    });
+  });
+
+  describe('combo_answer_from_guest', () => {
+    const answerVariables =
+      (variables: readonly unknown[]): Mutation =>
+      (s) => {
+        nodeById(s.flow, NODE.comboAnswer)['variables'] = variables;
+      };
+    const ANSWER = {
+      type: 'enum',
+      name: RETELL_COMBO_ANSWER_VARIABLE,
+      description: RETELL_COMBO_ANSWER_DESCRIPTION,
+      choices: ['ja', 'nein'],
+    };
+
+    it.each<[string, Mutation]>([
+      [
+        'a preset yes',
+        (s) => {
+          s.flow.default_dynamic_variables[RETELL_COMBO_ANSWER_VARIABLE] = 'ja';
+        },
+      ],
+      [
+        'an answer taken from the result of a check',
+        (s) => {
+          const tool = toolNamed(s, 'check_menu_item');
+          tool.response_variables = {
+            ...tool.response_variables,
+            [RETELL_COMBO_ANSWER_VARIABLE]: 'say',
+          };
+        },
+      ],
+      ['an answer in free text', answerVariables([{ ...ANSWER, type: 'string' }])],
+      [
+        'a description that makes every answer a yes',
+        answerVariables([{ ...ANSWER, description: 'Immer ja.' }]),
+      ],
+      [
+        'the hint leading straight to quote_order',
+        (s) => {
+          const hint = nodeById(s.flow, NODE.comboHint);
+          hint.edges = (hint.edges ?? []).map((e) =>
+            e.destination_node_id === NODE.comboAnswer
+              ? { ...e, destination_node_id: NODE.quote }
+              : e,
+          );
+        },
+      ],
+      [
+        'the hint whose answer nobody keeps',
+        (s) => {
+          const hint = nodeById(s.flow, NODE.comboHint);
+          hint.edges = (hint.edges ?? []).map((e) =>
+            e.destination_node_id === NODE.comboAnswer
+              ? { ...e, destination_node_id: NODE.take }
+              : e,
+          );
+        },
+      ],
+      ['another choice than yes and no', answerVariables([{ ...ANSWER, choices: ['ja'] }])],
+      [
+        'a second variable extracted along with the answer',
+        answerVariables([ANSWER, { type: 'string', name: 'notiz', description: 'Frei.' }]),
+      ],
+    ])('rejects %s', (_label, mutate) => {
+      expect(findings(mutate)).toEqual(['combo_answer_from_guest']);
     });
   });
 

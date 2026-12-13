@@ -57,9 +57,10 @@ export function partsText(
 }
 
 // Kartennamen wie „extra Käse“ oder „Extra-Käse“ tragen das Wort schon.
-function withLead(lead: string, name: string): string {
+export function withLead(lead: string, name: string): string {
   const lower = name.toLocaleLowerCase('de-DE');
-  return lower.startsWith(`${lead} `) || lower.startsWith(`${lead}-`) ? name : `${lead} ${name}`;
+  const word = lead.toLocaleLowerCase('de-DE');
+  return lower.startsWith(`${word} `) || lower.startsWith(`${word}-`) ? name : `${lead} ${name}`;
 }
 
 // Der erste Satz, der in eine Antwort passt: Lange Namen der Karte koennen den ausfuehrlichen sprengen, dann sagt

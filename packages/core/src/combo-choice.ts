@@ -36,13 +36,15 @@ import {
 // Tagespreis, mit den inklusiven Belaegen zu 0 € und allen anderen Aufpreisen obendrauf; das Einfrieren rechnet sie
 // danach mit der einen Formel wie jede Zeile. Anlegen, Aendern und beide Vorschauen rufen das hier.
 
-// Waehlen darf vorerst nur das Personal (Akteur-Art `staff`), nie KI, System oder ein Geraet; unterschieden wird
-// nach dem Akteur wie beim Gesamtpreis von Hand (ADR 0048), nie nach dem Kanal (Regel 3). Ohne Akteur niemand.
+// Waehlen duerfen das Personal und die Telefon-KI (Akteur-Arten `staff` und `voice`), nie System oder ein Geraet: Eine
+// Kombi ist ein Preis der Karte, kein Rabatt. Unterschieden wird nach dem Akteur wie beim Gesamtpreis von Hand (ADR
+// 0048, der bleibt beim Personal), nie nach dem Kanal (Regel 3). Ohne Akteur niemand.
 // Geprueft wird der Akteur trotzdem, weil `actorKindOf` nur gepruefte Akteure nimmt. Auch die Vorschlaege der
 // Vorschau fragen hier, damit beide dieselbe Regel haben.
+const COMBO_ACTOR_KINDS: ReadonlySet<ReturnType<typeof actorKindOf>> = new Set(['staff', 'voice']);
 export function mayChooseCombos(actor: Actor | undefined): boolean {
   const parsed = ActorSchema.safeParse(actor);
-  return parsed.success && actorKindOf(parsed.data) === 'staff';
+  return parsed.success && COMBO_ACTOR_KINDS.has(actorKindOf(parsed.data));
 }
 
 export type ChosenLines =
@@ -222,8 +224,8 @@ export type ChosenOrder =
   | ComboRejection;
 
 // Die Wahl auf einer schon eingefrorenen Bestellung: nur die gebundenen Zeilen werden neu eingefroren
-// (`freezeReplacing`), alle anderen bleiben wortgleich. Ohne Wahl wird keine Kombi gelesen. Nur das Personal darf
-// waehlen (`mayChooseCombos`); verteilt wird mit der einen Methode `allocateByListPrice`.
+// (`freezeReplacing`), alle anderen bleiben wortgleich. Ohne Wahl wird keine Kombi gelesen. Wer waehlen
+// darf, sagt `mayChooseCombos`; verteilt wird mit der einen Methode `allocateByListPrice`.
 export async function chooseCombosOn(
   tx: Tx,
   order: FrozenOrder,
