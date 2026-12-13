@@ -1,7 +1,7 @@
 # AP-221 · Anrufmanager KI V5: Rückruf-Zettel, Einwilligung, gemerkte Adresse
 
 - **Status:** in Arbeit
-- **Angelegt:** 2026-12-12 · **Zuletzt geändert:** 2026-12-12
+- **Angelegt:** 2026-12-12 · **Zuletzt geändert:** 2026-12-13
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-11 und 2026-12-12, für die Teile ohne neue Entscheidung
@@ -49,7 +49,7 @@ Diese Runde baut nur den Server (V5.1 bis V5.3): Die KI kann einen Rückruf-Zett
 - [x] Löschen und Auskunft per Rufnummer oder Bestellung erfassen den Zettel; das Löschregister kennt ihn bis zum zweiten Ort
 - [x] Am Telefon merkt sich flovu eine Adresse nur bei klarem Ja, Lieferung, übermittelter Nummer und bekannter Fassung der Frage; die Bestellung entsteht immer
 - [x] Zwei Restaurants sehen nichts voneinander; kein Personendatum in Log oder Meldung
-- [ ] `pnpm check:throwaway` grün mit der endgültigen Migrationsnummer 0063 (erst möglich, wenn 0062 aus AP-218 auf `main` liegt)
+- [x] `pnpm check:throwaway` grün mit der endgültigen Migrationsnummer 0063
 - [ ] Sirat hat ADR 0074 entschieden
 
 ## Team
@@ -74,7 +74,7 @@ Diese Runde baut nur den Server (V5.1 bis V5.3): Die KI kann einen Rückruf-Zett
 - [x] 2 · Testen zuerst — Tests geschrieben, waren rot: 46 Datenbank-, 30 Unit-Tests, weil die Befehle fehlten
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — sechs Prüfer ohne Vorwissen, dazu Nachprüfungen nach den Korrekturen und nach dem Zusammenführen mit `main`; kein Blocker, wichtige Funde mit Test behoben
-- [x] 5 · Verifizieren — `pnpm check:throwaway` grün mit vorläufiger Migrationsnummer 0062 (17.003 Unit-, 6.756 Datenbank-Tests); mit 0063 noch nicht möglich. `pnpm audit --prod`: drei bekannte Meldungen (zwei mittel, eine niedrig) in `@fastify/static`, unverändert zu `main`
+- [x] 5 · Verifizieren — `pnpm check:throwaway` grün mit Migration 0063 auf dem Stand von `main` samt AP-217, AP-218 und AP-219 (2026-12-13: 17.045 Unit-, 6.850 Datenbank-Tests). `pnpm audit --prod`: drei bekannte Meldungen (zwei mittel, eine niedrig) in `@fastify/static`, unverändert zu `main`
 - [ ] 6 · Vorführen und Sichern — mit V5.5 am Tablet
 
 ## Braucht von Sirat
@@ -100,7 +100,7 @@ Angefragt am 2026-12-12; Begründungen in [ADR 0074](../decisions/0074-rueckruf-
 
 Entsteht mit dem Abschluss. Für das Zusammenführen gilt:
 
-- **Migration 0063** darf erst nach 0062 (AP-218) nach `main`; 0061 (AP-217) liegt schon dort. Geprüft wurde sie lokal vorübergehend als 0062; bis dahin kann die CI im Zweig nicht grün sein. Danach Snapshot 0063 auf den von 0062 stellen (`prevId` und Inhalt).
+- **Migration 0063** folgt lückenlos auf 0062 (AP-218), die auf `main` liegt.
 - **Ausrollen:** Programm, Betreiber-Image und Sicherungs-Container gemeinsam ausliefern, bevor der erste Zettel entsteht; danach nicht auf eine Fassung davor zurückrollen (ADR 0074).
 - **Mit AP-217 verbunden:** Der Suchschlüssel trägt die Ortsvorwahl, `setTenantAreaCode` stellt auch Zettel um, und die eigene Nummer des Restaurants ist keine Rückrufnummer.
 - **Offen für V5.5b:** Bricht eine Löschung ab, weil gerade eine Bestellung auf den Zettel kam, sieht der Inhaber heute einen Serverfehler; ein neuer Versuch klappt.
