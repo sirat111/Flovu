@@ -207,7 +207,7 @@ read -rs k; printf '%s\n' "$k" | $dc run --rm --no-deps -T backup register-decry
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj /CN=app.flovu.de -addext subjectAltName=DNS:app.flovu.de -keyout $d/throwaway-key.pem -out $d/throwaway-cert.pem && printf 'tls:\n  certificates:\n    - certFile: /etc/traefik/dynamic/throwaway-cert.pem\n      keyFile: /etc/traefik/dynamic/throwaway-key.pem\n' > $d/throwaway-certificate.yml && chmod 644 $d/throwaway-*
 ```
 
-   Erwartet: keine Fehlermeldung, `ls $d` zeigt die drei `throwaway-`Dateien. Meldet die Sitzung, `openssl` gebe es nicht: anhalten. Ein späterer Lauf von `prepare-server.sh` ersetzt den Ordner und nimmt die Dateien mit. In der Übung versucht der Türsteher trotzdem, bei Let's Encrypt ein echtes Zertifikat zu holen; das scheitert, weil die Adresse auf die Produktion zeigt. Die Übung stört das nicht, aber jeder Fehlversuch zählt gegen eine Stunden-Grenze für `app.flovu.de`: Übungen nicht häufen, den Übungs-Server nach Schritt 8 zügig löschen. Im Ernstfall **müssen** sie nach dem Umstellen der Adresse weg (Schritt 8).
+   Erwartet: keine Fehlermeldung, `ls $d` zeigt die drei `throwaway-`Dateien. Meldet die Sitzung, `openssl` gebe es nicht: anhalten. Solange sie dort liegen, bricht ein späterer Lauf von `prepare-server.sh` vor dem Tausch ab und nennt sie; vorher löschen wie in Schritt 8, oder sie bewusst mit `--drop-proxy-files` als erstem Argument verwerfen. In der Übung versucht der Türsteher trotzdem, bei Let's Encrypt ein echtes Zertifikat zu holen; das scheitert, weil die Adresse auf die Produktion zeigt. Die Übung stört das nicht, aber jeder Fehlversuch zählt gegen eine Stunden-Grenze für `app.flovu.de`: Übungen nicht häufen, den Übungs-Server nach Schritt 8 zügig löschen. Im Ernstfall **müssen** sie nach dem Umstellen der Adresse weg (Schritt 8).
 
 5. Sitzung schließen: `unset u p k v; exit`.
 
@@ -241,7 +241,7 @@ curl.exe -k --resolve app.flovu.de:443:<IPv4 des neuen Servers> https://app.flov
 - **Ernstfall:** beim Domain-Anbieter A- und AAAA-Eintrag für `app.flovu.de` auf die neuen Adressen umstellen. Erst danach prüfen, und nur mit `Resolve-DnsName app.flovu.de -Server 1.1.1.1` (nicht bei `root-dns.netcup.net`; eine Abfrage vor dem Eintrag merken sich Router und Anbieter über Stunden). Zeigt es beide Adressen: **Pflicht** — in einer Sitzung (Schritt 2.5 wiederholen) das Wegwerf-Zertifikat entfernen, damit der Türsteher ein echtes holt:
 
 ```bash
-rm $d/throwaway-*; $dc up -d --force-recreate proxy
+rm $d/throwaway-*; FLOVU_DEPLOY_STATE_DIR=/srv/flovu/state FLOVU_DEPLOY_ENV_FILE=/srv/flovu/server.env bash /srv/flovu/app/deploy/server/recreate-proxy.sh
 ```
 
   Dann `curl.exe -4 https://app.flovu.de/api/health` und dasselbe mit `-6`, beide `{"ok":true}` ohne `-k`, und updown.io meldet „wieder erreichbar“. Tablets und Drucker verbinden sich von selbst.
@@ -260,64 +260,29 @@ rm $d/throwaway-*; $dc up -d --force-recreate proxy
 
 ## 10 · Notweg bei Dauerangriff auf die Betreiber-Anmeldung
 
-Unabhängig von den Schritten oben. Wann: Der Wächter meldet `server.operator_sign_in_cap` immer wieder, und du kommst selbst nicht mehr in den Betreiber-Bereich ([ADR 0071](decisions/0071-betreiber-zugang.md) Punkt 4). Dann lässt der Türsteher **vorübergehend nur deine eigene Adresse** auf den Betreiber-Namen; die Restaurant-Wege bleiben unberührt. **Ein Neustart des Programms ist kein Notweg:** Er leert die Zähler nur kurz, und die Restaurants wären offline.
+Unabhängig von den Schritten oben. Wann: Der Wächter meldet `server.operator_sign_in_cap` immer wieder, und du kommst selbst nicht mehr in den Betreiber-Bereich ([ADR 0071](decisions/0071-betreiber-zugang.md) Punkt 4 und Nachtrag 2026-12-11). Dann lässt der Türsteher **vorübergehend nur deine eigene Adresse** auf den Betreiber-Namen; die Restaurant-Wege bleiben unberührt. **Ein Neustart des Programms ist kein Notweg:** Er leert die Zähler nur kurz, und die Restaurants wären offline.
 
-1. Im Fenster **Sitzung** (`ssh -t <kurzname>`, `dc=…` wie in [betrieb-betreiber-bereich.md](betrieb-betreiber-bereich.md) Schritt 2) deine Adresse ablesen, so wie der Server sie sieht: `echo "${SSH_CLIENT%% *}"`. Eine IPv4 trägst du als `/32` ein, eine IPv6 als ihr `/64` (die ersten vier Gruppen, dann `::/64`). Der Browser kann den anderen Weg nehmen: Hast du beide, beide eintragen.
-2. Datei neben den Wegen des Servers anlegen (die eigene Adresse statt der Platzhalter):
+1. Im Fenster **Sitzung** (`ssh -t <kurzname>`) deine Adresse ablesen, so wie der Server sie sieht: `echo "${SSH_CLIENT%% *}"`. Eine IPv4 trägst du als `/32` ein, eine IPv6 als ihr `/64` (die ersten vier Gruppen, dann `::/64`). Hast du beide, beide eintragen: Der Browser kann den anderen Weg nehmen. IPv4 immer direkt eintragen, nie in IPv6-Schreibweise: Steht `::ffff:` davor, nur die IPv4 dahinter nehmen.
+2. **Zeile setzen:** `nano /srv/flovu/server.env`, am Ende genau eine Zeile, ohne Leerzeichen, mehrere Einträge durch Komma getrennt:
 
-   ```bash
-   cat > /srv/flovu/app/deploy/server/proxy/dynamic/notweg.yml <<'EOF'
-   http:
-     routers:
-       operator-notweg:
-         entryPoints: [websecure]
-         rule: 'Host(`{{ env "FLOVU_OPERATOR_HOST" }}`) && PathPrefix(`/`)'
-         priority: 2000
-         middlewares: [hsts, notweg-nur-eigene-adresse, limit-operator]
-         service: fluvo
-         tls:
-           certResolver: letsencrypt
-     middlewares:
-       notweg-nur-eigene-adresse:
-         ipAllowList:
-           sourceRange: ['<eigene IPv4>/32', '<eigenes IPv6-Netz>::/64']
-   EOF
+   ```text
+   FLOVU_OPERATOR_ALLOW=<eigene IPv4>/32,<eigenes IPv6-Netz>::/64
    ```
 
-   Hast du nur eine Adresse, den anderen Eintrag samt Anführungszeichen und Komma löschen.
-3. **Datei prüfen, bevor der Türsteher sie liest:**
+3. **Prüfen und Türsteher neu erstellen.** Der Befehl prüft die Zeile zuerst und ändert bei einem Fehler nichts. Das Neuerstellen **trennt alle Restaurants für einige Sekunden**; nicht während einer Stoßzeit, wenn es sich vermeiden lässt.
 
    ```bash
-   n=/srv/flovu/app/deploy/server/proxy/dynamic/notweg.yml
-   grep -c '[<>]' "$n"; grep 'sourceRange' "$n"; grep -c 'priority: 2000' "$n"
+   export FLOVU_DEPLOY_STATE_DIR=/srv/flovu/state FLOVU_DEPLOY_ENV_FILE=/srv/flovu/server.env
+   bash /srv/flovu/app/deploy/server/recreate-proxy.sh
    ```
 
-   Erwartet: `0`, dann die Zeile mit **deinen** Adressen (keine Platzhalter, `/32` bzw. `::/64` am Ende), dann `1`. Steht beim ersten Befehl etwas anderes als `0`, ist ein Platzhalter stehen geblieben: Der Türsteher verwirft dann die Erlaubnisliste und damit den ganzen Notweg — der Betreiber-Name bliebe für alle offen, ohne dass etwas auffällt. Datei mit `nano "$n"` berichtigen und neu prüfen.
-4. **Türsteher neu erstellen.** Er liest seine Wege nur beim Start, und nach einem Ordner-Tausch durch `prepare-server.sh` sieht nur ein neu erstellter Türsteher den heutigen Ordner. **Das trennt alle Restaurants für einige Sekunden**; Tablets und Drucker verbinden sich von selbst wieder. Nicht während einer Stoßzeit, wenn es sich vermeiden lässt.
+   Erwartet: die Zahl deiner Einträge, dann `Fertig: Türsteher neu`. `Abbruch: FLOVU_OPERATOR_ALLOW …`: Zeile berichtigen (Platzhalter, Leerzeichen, Präfix vergessen oder zu weit), Befehl wiederholen.
+4. **Von einem anderen Anschluss prüfen** (Rechner am Hotspot des Handys, nicht im eigenen WLAN), in PowerShell: `curl.exe -s -o NUL -w "%{http_code}" https://<betreiber-name>/` → **`403`** erwartet. **`200` heißt: Notweg wirkt nicht — anhalten und Rückweg.** Von deinem Rechner → `200`; `curl.exe https://<restaurant-name>/api/health` → `{"ok":true}`.
 
-   ```bash
-   $dc up -d --force-recreate proxy
-   ```
+   **Rückweg**, wenn etwas davon nicht stimmt: Zeile mit `nano` löschen, Befehl aus Schritt 3 wiederholen. Erwartet: `nicht gesetzt, alle Adressen erlaubt` und `Fertig`. Bleibt die Restaurant-Adresse stumm: Jarvis Bescheid sagen, mit den Zeilen aus `$dc logs --no-color --tail 20 proxy` (`dc=…` wie in [betrieb-betreiber-bereich.md](betrieb-betreiber-bereich.md) Schritt 2) ohne Adressen.
+5. **Danach wieder herausnehmen**, sobald der Angriff aufgehört hat (der Wächter bleibt ruhig): wie der Rückweg. Prüfen: Der Betreiber-Name antwortet über den anderen Anschluss wieder mit `200`.
 
-5. Prüfen, in PowerShell: `curl.exe -s -o NUL -w "%{http_code}" https://<betreiber-name>/` von deinem Rechner → `200`; dasselbe über einen anderen Anschluss (Handy ohne WLAN) → `403`; `curl.exe https://<restaurant-name>/api/health` → `{"ok":true}`.
-
-   **Rückweg**, wenn die Restaurant-Adresse danach nicht `{"ok":true}` liefert: sofort Datei weg und Türsteher neu erstellen, dann wieder prüfen:
-
-   ```bash
-   rm -f "$n"; $dc up -d --force-recreate proxy
-   $dc logs --no-color --tail 20 proxy
-   ```
-
-   Erwartet: Die Restaurant-Adresse antwortet wieder. Bleibt sie stumm: Jarvis Bescheid sagen, die Zeilen aus `logs` ohne Adressen.
-6. **Danach wieder herausnehmen**, sobald der Angriff aufgehört hat (der Wächter bleibt ruhig). Wieder einige Sekunden Trennung für alle Restaurants:
-
-   ```bash
-   rm /srv/flovu/app/deploy/server/proxy/dynamic/notweg.yml; $dc up -d --force-recreate proxy
-   ```
-
-   Prüfen: Der Betreiber-Name antwortet über den anderen Anschluss wieder mit `200`, die Restaurant-Adresse mit `{"ok":true}`.
-
-**Achtung:** Jeder spätere Lauf von `prepare-server.sh` ersetzt den Ordner und **entfernt den Notweg still** — beim nächsten Neustart des Türstehers ist der Betreiber-Name wieder für alle offen. Läuft der Angriff noch, die Datei danach neu anlegen (Schritte 2 bis 5). `pnpm check:server` kennt sie nicht, sie gehört nie ins Repo.
+Die Zeile bleibt über Einspielen und `prepare-server.sh` hinweg stehen; `deploy.sh`, `rollback.sh` und `prepare-server.sh` prüfen sie ebenso. `deploy.sh` und `rollback.sh` nennen am Ende den Stand der Liste (`nicht gesetzt, alle Adressen erlaubt` bzw. `gesetzt, N Einträge`): nach dem Ein- und Ausschalten des Notwegs die Kontrolle, dass die Zeile wirkt; ein vertippter Feldname zeigt sich als „nicht gesetzt“. Die Skripte verweigern eine leere Zeile, einen ungültigen Eintrag, IPv4 in IPv6-Schreibweise und ein zu weites Präfix (IPv4 unter `/24`, IPv6 unter `/48`); einen Eintrag mit fremden Zeichen, der an ihnen vorbeikäme, schließt der Türsteher selbst, ein zu weiter ginge durch. Teilst du die IPv4 deines Anschlusses mit anderen (Hotel, Mobilfunk), lässt dein Eintrag auch sie herein. Die Erreichbarkeits-Prüfung des Betreiber-Namens bei updown.io meldet während des Notwegs einen Ausfall: erwartet.
 
 ## Übungs-Blatt
 

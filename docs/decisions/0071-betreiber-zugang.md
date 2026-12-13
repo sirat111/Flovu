@@ -283,3 +283,36 @@ Entschieden von Sirat (2026-12-10). Setzt [ADR 0069](0069-betreiber-bereich-abre
 **Kein Inhalt.** Das Protokoll hält weiter nur fest, **dass** etwas geändert wurde, bei Rechnungsdaten später auch, welche Feldnamen. Nie Inhalte: keine Beträge, Namen, Anschriften oder Bankdaten (Regel 8).
 
 **Sitzungsprüfung.** Ergänzt Punkt 2: Die Prüfung je Anfrage ist ein eigener Baustein (`apps/api/src/operator/session-guard.ts`); jeder Betreiber-Bereich registriert seine Wege in einer eigenen Datei und muss ihn benutzen.
+
+## Nachtrag 2026-12-11 (Notweg als Einstellung)
+
+Entschieden von Sirat (2026-12-11). Legt die Form des Notwegs F4 aus Punkt 4 fest. Stufe unverändert [STACK].
+
+**Entscheidung.** Der HTTPS-Weg des Betreiber-Namens läuft dauerhaft über eine eigene Erlaubnisliste `operator-allow` (Traefik `ipAllowList`), vor dem Bremstopf `limit-operator`. Vorgabe: alle Adressen erlaubt (`0.0.0.0/0`, `::/0`). Der Wert kommt als `FLOVU_OPERATOR_ALLOW` (CIDR-Einträge, durch Kommas getrennt) aus `server.env` und geht über Compose in die Umgebung des Türstehers; `fluvo.yml` setzt ihn per Template ein, jeden Eintrag in Anführungszeichen. Im Notfall trägt Sirat dort die eigene Adresse ein und erstellt den Türsteher neu, danach nimmt er die Zeile wieder heraus. Eine von Hand geschriebene Datei im Ordner der Wege gibt es nicht.
+
+- **Nur eine fehlende Zeile bekommt die Vorgabe, eine leere nicht.** Compose mit `${FLOVU_OPERATOR_ALLOW-…}` ohne Doppelpunkt, im Template kein `default`. Die Skripte verweigern eine leere Zeile; käme sie an ihnen vorbei, schließt der Türsteher den Betreiber-Namen und öffnet ihn nie.
+- **Zeichen- und Formprüfung im Skript** vor jedem Neuerstellen des Türstehers (Notweg-Handgriff, `deploy.sh`, `prepare-server.sh`): nur Ziffern, `a`–`f`, `A`–`F`, `.`, `:`, `/` und `,`; jeder Eintrag eine CIDR. Mit diesen Zeichen kann die YAML-Datei nicht brechen.
+- **Mindest-Präfix in `server.env`:** IPv4 ab `/24`, IPv6 ab `/48`; ein `/0` oder ein vertipptes `/3` lehnen die Skripte ab, „alle erlaubt“ gibt es nur über die fehlende Zeile.
+- **Kein IPv4 in IPv6-Schreibweise:** Einträge, die mit 80 Null-Bits und `ffff` beginnen (`::ffff:…` in jeder Schreibweise), wertet der Türsteher als IPv4 — `::ffff:0:0/96` wäre `0.0.0.0/0`. Die Skripte lehnen sie ab; IPv4 wird direkt eingetragen.
+- **Abgleich mit Compose:** `deploy.sh`, `rollback.sh` und `recreate-proxy.sh` gleichen den geprüften Wert mit dem ab, den Compose dem Türsteher gäbe (`config --format json proxy`, ohne Zeile die Vorgabe), und brechen bei Abweichung ab, ohne Werte zu nennen. So zählt, was Compose liest, nicht ein Nachbau seines Parsers.
+- **Rückroll prüft die Liste hart** wie `deploy.sh` (Form der Zeile, Zeichen, Präfix): `up` kann den Türsteher mit der geänderten `server.env` neu erstellen. Nur der Abgleich des Betreiber-Passworts mit `db.env` warnt dort, statt abzubrechen.
+- **Prüfung im Template:** `fluvo.yml` ersetzt per `regexMatch` jeden Eintrag mit anderen Zeichen durch `255.255.255.255/32`, auf den kein Absender passt; so bricht auch ein Wert, der an den Skripten vorbeikommt, die YAML-Datei nicht und schließt.
+- **Die Liste hängt nie an einem Restaurant-Weg.**
+
+**Begründung.** Eine eigene Datei mit einem zusätzlichen Weg höherer Priorität öffnet bei Fehler: Ist ein Eintrag ungültig, verwirft Traefik Erlaubnisliste und Zusatzweg, der normale Betreiber-Weg bleibt, und der Betreiber-Name ist weiter für alle offen. Außerdem entfernt jeder Lauf von `prepare-server.sh` eine solche Datei still. Die dauerhafte Liste schließt bei Fehler: Ein ungültiger Eintrag legt den einzigen Betreiber-Weg still, die Restaurant-Wege bleiben. `server.env` übersteht den Tausch der Aufstellung. Bewegliche Teile: eine Middleware und eine Einstellung mehr, eine von Hand geschriebene Datei weniger.
+
+**Verhältnis zu Punkt 4 und F4.** Der Notweg bleibt ein Handgriff ohne Code, vorübergehend und nur für den Betreiber-Namen. Die dauerhafte Liste schaltet ihn nicht dauerhaft ein, denn die Vorgabe lässt alle zu; die verworfene Alternative „feste Adress-Freigabe am Türsteher“ bleibt verworfen. Das Neuerstellen des Türstehers trennt die Restaurants wie bisher für einige Sekunden, weil er seine Wege nur beim Start liest. Zu „Was nicht geklärt ist“: Die genaue Zeile des Notwegs ist damit festgelegt; das einmalige Ausprobieren bleibt Abnahmekriterium von S2c.
+
+**Server-Check.** `tools/server-check` erzwingt:
+
+- Jeder HTTPS-Weg unter `FLOVU_OPERATOR_HOST` trägt `operator-allow`, vor `limit-operator`.
+- Kein anderer Weg trägt `operator-allow`.
+- `operator-allow` gibt es genau einmal; die Liste kommt nur aus dem Template, keine feste Adresse im Repo.
+- Kein `ipStrategy` mit `depth` oder `excludedIPs` an der Liste: Es zählt die Socket-Adresse, nie eine mitgeschickte Angabe (ADR 0061 Punkt 2).
+- Compose reicht `FLOVU_OPERATOR_ALLOW` an den Türsteher durch, mit der Vorgabe „alle erlaubt“ nur für eine fehlende Zeile.
+- Kein zweiter HTTPS-Weg auf dem Betreiber-Namen ohne `operator-allow`, der den ersten über die Priorität umgehen könnte.
+- `deploy/proxy/dynamic/fluvo.yml` gleicht der Server-Datei weiter bis auf die Bindung an die Domain.
+
+**Am laufenden Türsteher belegt** (2026-12-11, Prüfaufbau `check:server-stack`): Ein Weg mit ungültiger CIDR wird verworfen (404), ein leerer Wert schließt ebenso, `splitList` zerlegt den Wert, und ein zeichengültiger falscher Eintrag trifft nur den Betreiber-Namen; die Restaurant-Adresse liefert weiter `{"ok":true}`.
+
+**Am Testaufbau `check:server-stack` belegt (2026-12-12):** Traefik kennt `regexMatch` im Template; ein ungültiger, leerer oder mit YAML-Zeichen versehener Wert schließt den Betreiber-Namen (403 oder 404), eine fremde Adresse bekommt 403, die Restaurants antworten immer.
