@@ -756,3 +756,182 @@ describe('POST /api/voice/retell/events — the report path counts what it holds
     ]);
   });
 });
+
+// Alles, was Retell nach dem Gespraech mitschickt und was nie durchkommen darf: Transkript mit Werkzeug-Ergebnissen,
+// Variablen, Kosten, Auswertung und Nummern, jedes Feld mit Marker oder erfundener Nummer.
+function fullEndExtra(reason: unknown): Record<string, unknown> {
+  return {
+    end_timestamp: END_MS,
+    duration_ms: 754_000,
+    disconnection_reason: reason,
+    transcript_object: [{ role: 'user', content: `${TRANSCRIPT_MARKER} ${FAKE_PHONE}`, words: [] }],
+    transcript_with_tool_calls: [
+      {
+        role: 'tool_call_invocation',
+        tool_call_id: 'tool_unecht_ende',
+        name: 'quote_order',
+        arguments: JSON.stringify({ phone: FAKE_PHONE, note: TRANSCRIPT_MARKER }),
+      },
+      {
+        role: 'tool_call_result',
+        tool_call_id: 'tool_unecht_ende',
+        content: JSON.stringify({ note: TRANSCRIPT_MARKER, phone: FAKE_PHONE_OTHER }),
+      },
+    ],
+    retell_llm_dynamic_variables: { user_number: FAKE_PHONE, note: TRANSCRIPT_MARKER },
+    collected_dynamic_variables: { last_node_name: TRANSCRIPT_MARKER, phone: FAKE_PHONE_OTHER },
+    metadata: { marker: TRANSCRIPT_MARKER, phone: FAKE_PHONE },
+    call_cost: {
+      product_costs: [{ product: TRANSCRIPT_MARKER, unit_price: 1, cost: 70 }],
+      total_duration_seconds: 754,
+      total_duration_unit_price: 1,
+      combined_cost: 70,
+    },
+    call_analysis: { call_summary: `${TRANSCRIPT_MARKER} ${FAKE_PHONE}` },
+  };
+}
+
+describe('POST /api/voice/retell/events — why the call ended', () => {
+  function reportingApp(): {
+    readonly app: FastifyInstance;
+    readonly reports: ErrorReport[];
+    readonly lines: string[];
+  } {
+    const reports: ErrorReport[] = [];
+    const lines: string[] = [];
+    const app = buildVoiceApp({
+      log: collectingLog(lines),
+      errorReporter: () => ({ report: (report) => void reports.push(report) }),
+    });
+    return { app, reports, lines };
+  }
+
+  const VOICE_END_KINDS = ['server.voice_max_duration', 'server.voice_provider_error'];
+
+  it('a full end body leaves nothing foreign in the table, the log, the answer or the reports', async () => {
+    const { app, reports, lines } = reportingApp();
+    const answers: string[] = [];
+    const callIds: string[] = [];
+    try {
+      for (const reason of ['user_hangup', 'max_duration_reached', 'error_asr', 'erfunden']) {
+        const callId = fakeProviderId('call_full_end');
+        callIds.push(callId);
+        const raw = eventBody('call_ended', callId, agentA, fullEndExtra(reason));
+        const res = await postRetell(app, RETELL_EVENTS_URL, { raw, ts: TS });
+        expectNoContent(res);
+        answers.push(res.body, JSON.stringify(res.headers));
+      }
+    } finally {
+      await app.close();
+    }
+    const stored = await voiceCallsAsText(migrator, tenantA);
+    for (const callId of callIds) expect(stored).toContain(callId);
+    const ends = logEntries(lines).filter((entry) => entry['event'] === 'voice.call_ended');
+    expect(ends.map((entry) => entry['end_code'])).toEqual([
+      'caller_hangup',
+      'max_duration',
+      'speech_recognition',
+      'unknown',
+    ]);
+    expect(reports.filter((r) => VOICE_END_KINDS.includes(r.kind))).toHaveLength(2);
+    const log = lines.join('\n');
+    for (const haystack of [log, answers.join('\n'), stored, JSON.stringify(reports)]) {
+      expect(haystack).not.toContain(TRANSCRIPT_MARKER);
+      expect(haystack).not.toContain('tool_unecht_ende');
+      for (const spelling of [...phoneSpellings(FAKE_PHONE), ...phoneSpellings(FAKE_PHONE_OTHER)]) {
+        expect(haystack).not.toContain(spelling);
+      }
+    }
+  });
+
+  it('logs an end reason it does not know, that is no error, as a warning without a report', async () => {
+    // Ein neuer Grund von Retell soll auffallen; ein Fehler-Grund (`error_`) geht ohnehin an den Meldeweg.
+    const { app, reports, lines } = reportingApp();
+    try {
+      for (const reason of ['user_hangup', 'erfunden_neu']) {
+        const raw = eventBody(
+          'call_ended',
+          fakeProviderId('call_end_level'),
+          agentA,
+          fullEndExtra(reason),
+        );
+        expectNoContent(await postRetell(app, RETELL_EVENTS_URL, { raw, ts: TS }));
+      }
+    } finally {
+      await app.close();
+    }
+    const ends = logEntries(lines).filter((entry) => entry['event'] === 'voice.call_ended');
+    expect(ends.map((entry) => [entry['end_code'], entry['level']])).toEqual([
+      ['caller_hangup', 30],
+      ['unknown', 40],
+    ]);
+    expect(reports.filter((r) => VOICE_END_KINDS.includes(r.kind))).toEqual([]);
+  });
+
+  it('reports a call at its maximum duration once, the second end of the same call reports nothing', async () => {
+    const { app, reports } = reportingApp();
+    const callId = fakeProviderId('call_max');
+    try {
+      const raw = eventBody('call_ended', callId, agentA, fullEndExtra('max_duration_reached'));
+      expectNoContent(await postRetell(app, RETELL_EVENTS_URL, { raw, ts: TS }));
+      expectNoContent(await postRetell(app, RETELL_EVENTS_URL, { raw, ts: TS }));
+    } finally {
+      await app.close();
+    }
+    expect(reports.filter((r) => VOICE_END_KINDS.includes(r.kind))).toEqual([
+      expect.objectContaining({
+        kind: 'server.voice_max_duration',
+        error_type: 'max_duration',
+        tenant_id: tenantA,
+        route: RETELL_EVENTS_URL,
+      }),
+    ]);
+    expect(await callsFor(tenantA, callId)).toEqual([
+      expect.objectContaining({ duration_seconds: 754 }),
+    ]);
+  });
+
+  it('reports an error of the provider with its fixed code, a hangup reports nothing', async () => {
+    const { app, reports } = reportingApp();
+    try {
+      for (const reason of ['error_llm_websocket_lost_connection', 'user_hangup', 'agent_hangup']) {
+        const raw = eventBody(
+          'call_ended',
+          fakeProviderId('call_err'),
+          agentA,
+          fullEndExtra(reason),
+        );
+        expectNoContent(await postRetell(app, RETELL_EVENTS_URL, { raw, ts: TS }));
+      }
+    } finally {
+      await app.close();
+    }
+    expect(reports.filter((r) => VOICE_END_KINDS.includes(r.kind))).toEqual([
+      expect.objectContaining({
+        kind: 'server.voice_provider_error',
+        error_type: 'llm_connection',
+        tenant_id: tenantA,
+      }),
+    ]);
+  });
+
+  it('the report carries the restaurant of the agent', async () => {
+    const { app, reports } = reportingApp();
+    try {
+      for (const agent of [agentB, agentA]) {
+        const raw = eventBody(
+          'call_ended',
+          fakeProviderId('call_two'),
+          agent,
+          fullEndExtra('max_duration_reached'),
+        );
+        expectNoContent(await postRetell(app, RETELL_EVENTS_URL, { raw, ts: TS }));
+      }
+    } finally {
+      await app.close();
+    }
+    expect(
+      reports.filter((r) => r.kind === 'server.voice_max_duration').map((r) => r.tenant_id),
+    ).toEqual([tenantB, tenantA]);
+  });
+});

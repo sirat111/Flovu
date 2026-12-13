@@ -1144,9 +1144,13 @@ function registerDispatchLoop(
   });
 }
 
-// Meldungsart je Modul fuer seine Takte; ein Takt ohne eigene Art steht nur im Log.
+// Meldungsart je Takt (Takt-Namen sind ueber alle Module eindeutig): Mehrere Takte eines Moduls melden so getrennt.
+// Meldungen, gescheiterte Restaurants und gescheiterte Durchlaeufe eines Takts gehen unter derselben Art; ein Takt ohne
+// eigene Art steht nur im Log.
 const TIMER_REPORT_KINDS: Readonly<Partial<Record<string, ServerErrorKind>>> = {
-  voice: 'server.voice_sync_failed',
+  voice_sync: 'server.voice_sync_failed',
+  voice_call_audit: 'server.voice_metering_gap',
+  voice_drift: 'server.voice_config_drift',
 };
 
 // Je Takt eine Schleife in seinem eigenen Abstand; startet mit `ready` und endet mit `close` wie der Verteiler, die Uhr
@@ -1159,7 +1163,7 @@ function registerTimerLoops(
   registry: EventRegistry,
 ): void {
   const loops = registry.timers().map((timer) => {
-    const kind = TIMER_REPORT_KINDS[timer.moduleKey];
+    const kind = TIMER_REPORT_KINDS[timer.name];
     const report = (context: ServerErrorContext): void => {
       if (kind === undefined) return;
       errorReport.server(kind, null, { route: NO_ROUTE, module: timer.moduleKey, ...context });

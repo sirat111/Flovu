@@ -322,9 +322,9 @@ export function parseSecurityCatalogue(stdout) {
 
 export const ORDER_EVENTS_PRIVILEGES = 'INSERT,SELECT';
 // Soll-Stand aus den Migrationen: lesen (0000), nur die Abholzeit (0024), Adresse und Telefon (0036) sowie
-// die beiden Löschfristen (0049) setzen. Ein Restaurant anlegen darf nur der Eigentümer.
+// die beiden Löschfristen (0049) und die Ortsvorwahl (0061) setzen. Ein Restaurant anlegen darf nur der Eigentümer.
 export const TENANTS_PRIVILEGES = 'SELECT';
-export const TENANTS_COLUMN_PRIVILEGES = 'city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE';
+export const TENANTS_COLUMN_PRIVILEGES = 'area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE';
 
 // Fehlertexte der Werkzeuge können Datenwerte enthalten (DETAIL: Key (…)=(…), CONTEXT: COPY …, Zeile).
 // Ausgegeben wird nur die erste Fehlerzeile, Werte in Anführungszeichen ersetzt.

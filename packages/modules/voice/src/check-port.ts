@@ -8,9 +8,13 @@ import {
   orderForQuote,
   readQuoteDraft,
   readQuotedTerms,
+  saveConversationQuote,
   saveOrderQuote,
   supersedeConversationQuotes,
   tenantExpectsContactName,
+  tenantIsTest,
+  type ConversationDraft,
+  type ConversationQuote,
   type OrderCheckContext,
 } from '@fluvo/core';
 import { isLockConflict, sql, withTenant, type Tx } from '@fluvo/db';
@@ -57,13 +61,15 @@ export interface QuoteCallUnavailable {
 export type OrderCallUnavailable = QuoteCallUnavailable;
 
 type SavedQuoteOk = Extract<SavedOrderQuoteCheck, { readonly outcome: 'ok' }>;
+type ComboHint = Extract<SavedOrderQuoteCheck, { readonly outcome: 'combo_hint' }>;
 
 // Laeuft in der Transaktion, die ein Angebot ablegt, nachdem es gerechnet und gespeichert ist und bevor sie es
 // festschreibt: Der Handler baut daraus seine Antwort und prueft sie. `false` heisst, das neue Angebot wird
 // zurueckgerollt (bei `saveQuote` nur sein Savepoint); ein Angebot, das die KI nie vorlesen kann, bleibt so nicht bis
 // zum Gespraechsende liegen. Das Ungueltigmachen der aelteren Angebote davor wird trotzdem festgeschrieben, denn die
-// Bestellung hat sich geaendert, ob ein neues Angebot entsteht oder nicht.
-export type QuoteSeal = (saved: SavedQuoteOk) => boolean;
+// Bestellung hat sich geaendert, ob ein neues Angebot entsteht oder nicht. Ebenso ein Kombi-Hinweis: Kann die KI ihn nicht
+// sagen, ist er nicht gemerkt.
+export type QuoteSeal = (saved: SavedQuoteOk | ComboHint) => boolean;
 
 // Was `create_order` festschreiben will: eine neue Bestellung (mit dem Ergebnis `ordered`) oder nach einer
 // Preisaenderung ein neues Angebot (`total_changed`, dazu das abgelegte Angebot und sein Entwurf fuer Name und Adresse
@@ -118,6 +124,11 @@ export interface OrderCheckPort {
 export interface TenantCheckPortOptions {
   // Der Anbieter des Anrufs; heute gibt es nur Retell.
   readonly provider?: VoiceProviderName;
+  // Nur beim Anlegen (`createOrder`): bekommt die Testmarke des Restaurants (`tenants.is_test`), sobald die Transaktion
+  // des Anlegens sie gelesen hat, gleich nach dem Setzen ihrer Sperrfrist und vor dem Sperren der Zeile des Anrufs. Die
+  // Route verkuerzt damit die Frist nur fuer Test-Restaurants. Scheitert das Lesen, wird nichts gemeldet und die
+  // Transaktion scheitert mit ihm.
+  readonly onTestMark?: (isTest: boolean) => void;
 }
 
 // Wie lange das Ablegen auf eine Sperre wartet, je Wartestelle. Eine Transaktion wartet hoechstens an fuenf Stellen:
@@ -126,10 +137,11 @@ export interface TenantCheckPortOptions {
 // die Frist bleibt unter der harten Frist des Funktionsaufrufs (2 s), damit die Uebergabe den Anrufer noch erreicht.
 const QUOTE_LOCK_TIMEOUT = '350ms';
 
-// Wie lange das Anlegen auf eine Sperre wartet, je Wartestelle. Eine Transaktion wartet hoechstens an sechs Stellen:
-// Anlegen der Zeile des Anrufs (ein gleichzeitiges Anlegen derselben Anruf-ID), Sperren dieser Zeile (`for update`),
-// Gespraech, Tagesabschluss, Zaehler der Bestellnummern und nach einer Preisaenderung das Ungueltigmachen der Angebote
-// in `order_quotes`. Sechsmal die Frist bleibt unter der Frist von `create_order` (6 s); laeuft eine ab, antwortet die
+// Wie lange das Anlegen auf eine Sperre wartet, je Wartestelle. Eine Transaktion wartet hoechstens an sieben Stellen:
+// Lesen der Testmarke in `tenants` (nur hinter einer Sperre der ganzen Tabelle, etwa durch eine Migration), Anlegen der
+// Zeile des Anrufs (ein gleichzeitiges Anlegen derselben Anruf-ID), Sperren dieser Zeile (`for update`), Gespraech,
+// Tagesabschluss, Zaehler der Bestellnummern und nach einer Preisaenderung das Ungueltigmachen der Angebote in
+// `order_quotes`. Siebenmal die Frist bleibt unter der Frist von `create_order` (6 s); laeuft eine ab, antwortet die
 // Route 503 und Retell wiederholt.
 const ORDER_LOCK_TIMEOUT = '800ms';
 
@@ -226,7 +238,8 @@ export function tenantCheckPort(
     expectsContactName: (orderType) =>
       withTenant(tenantId, (tx) => tenantExpectsContactName(tx, orderType)),
     saveQuote: (args, ctx, seal) => saveQuote(tenantId, provider, args, ctx, seal),
-    createOrder: (quoteId, ctx, seal) => createOrderOfCall(tenantId, provider, quoteId, ctx, seal),
+    createOrder: (quoteId, ctx, seal) =>
+      createOrderOfCall(tenantId, provider, quoteId, ctx, seal, options.onTestMark),
     supersedeQuotes: (ctx) =>
       withUsableCall(tenantId, provider, ctx.callId, async (tx, call) => {
         await supersedeQuotesOfCall(tx, call, ctx.now);
@@ -262,17 +275,24 @@ async function saveQuote(
   seal: QuoteSeal,
 ): Promise<SavedOrderQuoteCheck | QuoteCallUnavailable> {
   const draft = draftOf(args, ctx.callerPhone);
-  type Saved = SaveOrderQuoteResult | QuoteCallUnavailable;
+  type Saved = ConversationQuote | QuoteCallUnavailable;
   const result = await withUsableCall<Saved>(tenantId, provider, ctx.callId, async (tx, call) => {
     await supersedeQuotesOfCall(tx, call, ctx.now);
     try {
       return await tx.transaction(async (sp) => {
-        const saved = await saveOrderQuote(
+        const saved = await saveConversationQuote(
           sp,
-          { conversation_ref: call.id, actor: 'voice', draft },
+          {
+            conversation_ref: call.id,
+            actor: 'voice',
+            draft,
+            wished_offer_ids: (args.combos ?? []).map((combo) => combo.offer_id),
+            ...(args.combo_answer === undefined ? {} : { combo_answer: args.combo_answer }),
+          },
           { now: () => ctx.now, newId: randomUUID },
         );
-        if (saved.ok && !seal(savedCheckOf(saved))) throw new NotSealed();
+        const sealing = sealingOf(saved);
+        if (sealing !== undefined && !seal(sealing)) throw new NotSealed();
         return saved;
       });
     } catch (error: unknown) {
@@ -281,20 +301,62 @@ async function saveQuote(
     }
   });
   if ('unavailable' in result) return result;
-  if (result.ok) return savedCheckOf(result);
-  if (result.error === 'quote_limit_reached' || result.error === 'day_closed') {
-    return { outcome: result.error, next_step: 'hand_to_human' };
+  if (result.kind === 'combo_hint') return hintCheckOf(result);
+  if (result.kind === 'combo_refused') return comboRefusalOf(result);
+  const { result: saved, draft: resolved } = result;
+  if (saved.ok) return savedCheckOf(saved);
+  if (saved.error === 'quote_limit_reached' || saved.error === 'day_closed') {
+    return { outcome: saved.error, next_step: 'hand_to_human' };
   }
-  const fine = await withTenant(tenantId, (tx) => checkOrderQuote(tx, args, ctx));
+  // Mit den Positionen und Kombis, die abgelehnt wurden: Ohne die Kombi kann dieselbe Bestellung angenommen sein.
+  const fine = await withTenant(tenantId, (tx) =>
+    checkOrderQuote(tx, { ...args, items: resolved.items }, ctx, resolved.combos),
+  );
   if (fine.outcome !== 'ok') return fine;
   // Kein Satz trifft das; die KI uebergibt. Seit der Handler den Namen mit der Regel des Entwurfs prueft, fuehrt hierher
   // nur noch eine Aenderung der Pflege zwischen beiden Transaktionen; der Wurf bleibt als Absicherung.
   throw new QuoteRejectionMismatchError('saveQuote: Ablehnung ohne Gegenstueck in der Rechnung');
 }
 
+// Was der Handler vor dem Festschreiben prueft: ein neues Angebot oder ein Kombi-Hinweis.
+function sealingOf(saved: ConversationQuote): SavedQuoteOk | ComboHint | undefined {
+  switch (saved.kind) {
+    case 'combo_hint':
+      return hintCheckOf(saved);
+    case 'quote':
+      return saved.result.ok ? savedCheckOf(saved.result) : undefined;
+    case 'combo_refused':
+      return undefined;
+  }
+}
+
+function hintCheckOf({
+  hint,
+}: Extract<ConversationQuote, { readonly kind: 'combo_hint' }>): ComboHint {
+  return { outcome: 'combo_hint', next_step: 'offer_combo', ...hint };
+}
+
+function comboRefusalOf(
+  refused: Extract<ConversationQuote, { readonly kind: 'combo_refused' }>,
+): SavedOrderQuoteCheck {
+  switch (refused.error) {
+    case 'unavailable':
+      return {
+        outcome: 'combo_unavailable',
+        next_step: 'offer_alternative',
+        combo_index: refused.combo_index,
+      };
+    case 'incomplete':
+      return { outcome: 'combo_incomplete', next_step: 'ask_choice' };
+    case 'over_limit':
+      return { outcome: 'rejected', next_step: 'hand_to_human', error: 'combo_over_limit' };
+  }
+}
+
 // Der Entwurf des Angebots: Positionen, Name und Adresse aus den Argumenten, die Rufnummer nur vom Server. Eine
-// Lieferung ohne Strasse oder Hausnummer kommt hier nicht an; der Handler fragt vorher nach.
-function draftOf(args: QuoteOrderArgs, callerPhone: string | null): SavedQuoteDraft {
+// Lieferung ohne Strasse oder Hausnummer kommt hier nicht an; der Handler fragt vorher nach. Gewuenschte Kombis stehen
+// nicht darin, der Kern ordnet sie zu.
+function draftOf(args: QuoteOrderArgs, callerPhone: string | null): ConversationDraft {
   const contact = {
     ...(args.contact_name === undefined ? {} : { contact_name: args.contact_name }),
     ...(callerPhone === null ? {} : { contact_phone: callerPhone }),
@@ -319,6 +381,7 @@ function savedCheckOf(result: Extract<SaveOrderQuoteResult, { readonly ok: true 
     next_step: 'proceed',
     quote_id: result.quote_id,
     lines: result.lines,
+    ...(result.combos === undefined ? {} : { combos: result.combos }),
     subtotal_cents: result.subtotal_cents,
     total_cents: result.total_cents,
     promised_minutes: result.promised_minutes,
@@ -347,10 +410,11 @@ async function createOrderOfCall(
   quoteId: string,
   ctx: CheckCallContext,
   seal: OrderSeal,
+  onTestMark: ((isTest: boolean) => void) | undefined,
 ): Promise<CreateOrderCheck | OrderCallUnavailable> {
   const deps = { now: () => ctx.now, newId: randomUUID };
   return sealed(() =>
-    withUsableCallOrRepeat(tenantId, provider, ctx.callId, async (tx, call) => {
+    withUsableCallOrRepeat(tenantId, provider, ctx.callId, onTestMark, async (tx, call) => {
       const existing = await orderForQuote(tx, quoteId);
       if (existing !== undefined && existing.order_id === call.order_id) {
         return orderedCheckOf(tx, existing.order_id);
@@ -392,16 +456,20 @@ function rejectedOf(reason: OrderRejectionReason): CreateOrderCheck {
 }
 
 // Wie `withUsableCall` mit der Sperrfrist des Anlegens, aber ein beendeter Anruf geht an die Arbeit weiter: Nach dem
-// Gespraechsende gibt es noch die Wiederholung.
+// Gespraechsende gibt es noch die Wiederholung. Die Testmarke des Restaurants liest der Kern (`tenantIsTest`) erst nach
+// dem Setzen der Sperrfrist, als eigene Anweisung: So gilt die Frist auch fuer ein Warten auf `tenants`. Die Marke geht
+// an `onTestMark`, bevor die Zeile des Anrufs gesperrt wird.
 async function withUsableCallOrRepeat<T>(
   tenantId: string,
   provider: VoiceProviderName,
   callId: string,
+  onTestMark: ((isTest: boolean) => void) | undefined,
   work: (tx: Tx, call: LockedCall) => Promise<T>,
 ): Promise<T | CallUnavailable> {
   try {
     return await withTenant(tenantId, async (tx): Promise<T | CallUnavailable> => {
       await limitLockWait(tx, ORDER_LOCK_TIMEOUT);
+      onTestMark?.(await tenantIsTest(tx));
       const call = await lockOrCreateOwnCall(tx, provider, callId);
       if (call === undefined) return FOREIGN;
       return work(tx, call);

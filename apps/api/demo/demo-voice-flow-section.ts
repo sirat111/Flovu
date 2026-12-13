@@ -1,0 +1,213 @@
+import { randomUUID } from 'node:crypto';
+import { runAsTenant, seedAlwaysOpen } from '@fluvo/db/testing';
+import {
+  checkAnswerBySchema,
+  handleFunctionCall,
+  tenantCheckPort,
+  type CheckCallContext,
+} from '@fluvo/module-voice';
+import { RETELL_END_ORDER_UNCLEAR, type RetellFlow } from '@fluvo/schemas';
+import type { DemoUi, Migrator } from './demo-fixtures.js';
+import {
+  fieldOf,
+  NO_ANSWER,
+  walkFlow,
+  type Delivered,
+  type FlowWalk,
+} from './demo-voice-flow-walk.js';
+
+// Teil „Gesprächsablauf im Prüfstand“ der Einrichtung aus der Karte: Vier Gänge durch den Gesprächsablauf, den die
+// Vorlage für Restaurant A gebaut hat. Die Werkzeuge beantwortet der echte Handler des Moduls `voice` gegen die
+// Wegwerf-Datenbank; im glatten Fall entsteht eine echte Bestellung im erfundenen Restaurant. Der Gast antwortet fest
+// vorgegeben, die freie Sprache des Modells spielt die Vorführung nicht nach. Kein Retell, kein Netz.
+
+const NAME = 'Erika Beispiel (erfunden)';
+// Erfundene Testnummer aus dem Bereich +49 30 23125 …; sie erscheint nie in der Ausgabe.
+const CALLER = '+49 30 23125 061';
+const ADDRESS_WITHOUT_POSTAL_CODE = { street: 'Erfundene Gasse', house_number: '7' };
+
+export interface FlowDish {
+  readonly query: string;
+  readonly size: string;
+}
+
+const callId = (): string => `demo_flow_${randomUUID().replaceAll('-', '')}`;
+
+export async function demoVoiceFlow(
+  migrator: Migrator,
+  ui: DemoUi,
+  tenantId: string,
+  flow: RetellFlow,
+  dish: FlowDish,
+): Promise<void> {
+  await seedAlwaysOpen(migrator, tenantId);
+  const now = new Date();
+
+  // Ein Aufruf wie von Retell: über den Handler, gebunden an A. Ein 503 wiederholt Retell einmal; scheitert auch die
+  // Wiederholung, bekommt Retell keine Antwort.
+  const deliverFor =
+    (call: string) =>
+    (name: string) =>
+    async (args: unknown): Promise<Delivered> => {
+      const ctx: CheckCallContext = { callId: call, now, callerPhone: CALLER };
+      for (const attempt of ['Erster Versuch', 'Wiederholung durch Retell']) {
+        const answer = await handleFunctionCall({ name, args }, ctx, {
+          checks: tenantCheckPort(tenantId),
+          report: () => undefined,
+          elapsedMs: () => 0,
+          startedMs: 0,
+          checkAnswer: checkAnswerBySchema,
+          expired: () => false,
+        });
+        if (!('unavailable' in answer)) {
+          const outcome = fieldOf(answer, 'result.outcome') ?? fieldOf(answer, 'error');
+          const next = fieldOf(answer, 'result.next_step') ?? fieldOf(answer, 'next_step');
+          ui.print(
+            `        flovu antwortet: ${String(outcome)} → nächster Schritt ${String(next)}`,
+          );
+          return answer;
+        }
+        ui.print(
+          `        ${attempt}: flovu antwortet 503 (${answer.unavailable === 'conversation_busy' ? 'Gespräch gerade belegt' : 'Ausgang unklar'})`,
+        );
+      }
+      ui.print('        Retell bekommt keine Antwort');
+      return NO_ANSWER;
+    };
+
+  const orderOfCall = (call: string): Promise<string> =>
+    runAsTenant(migrator, tenantId, async () => {
+      const res = await migrator.query(
+        `select coalesce(order_id::text, '') as order_id from voice_calls where provider_call_id = $1`,
+        [call],
+      );
+      const value: unknown = fieldOf(res.rows[0], 'order_id');
+      return typeof value === 'string' ? value : '';
+    });
+
+  // Offene Angebote des Anrufs: abgelegt und noch nicht ungültig.
+  const openQuotes = (call: string): Promise<number> =>
+    runAsTenant(migrator, tenantId, async () => {
+      const res = await migrator.query(
+        `select count(*)::int as n
+           from order_quotes q join voice_calls c on q.conversation_ref::text = c.id::text
+          where c.provider_call_id = $1 and q.superseded_at is null`,
+        [call],
+      );
+      const value: unknown = fieldOf(res.rows[0], 'n');
+      return typeof value === 'number' ? value : -1;
+    });
+
+  ui.print(
+    '\n   Gesprächsablauf im Prüfstand: vier Gänge durch den Ablauf, den die Vorlage für A gebaut hat.\n' +
+      '   Das ist unser eigener Prüfstand, nicht Retell. Die Antworten von flovu sind echt, die des Gasts fest\n' +
+      '   vorgegeben; was das Sprachmodell frei sagt, spielt er nicht nach. Was Retell wirklich tut, zeigt erst\n' +
+      '   ein Probeanruf bei Retell im Browser (Web-Call).',
+  );
+
+  // Gang 1: der glatte Fall, von der KI-Ansage bis zum Ende.
+  ui.print('\n   (1) Glatter Fall: eine Pizza zum Abholen.');
+  const smooth = callId();
+  const deliverSmooth = deliverFor(smooth);
+  const walk = walkFlow(flow, ui.print);
+  walk.enter(flow.start_node_id);
+  ui.print(`        Gast (fest vorgegeben): „Zwei ${dish.query} ${dish.size}, bitte.“`);
+  const checked = await walk.call(deliverSmooth('check_menu_item'), {
+    query: dish.query,
+    size: dish.size,
+  });
+  const itemId = fieldOf(checked, 'result.item_id');
+  const variantId = fieldOf(checked, 'result.variant_id');
+  if (typeof itemId !== 'string' || typeof variantId !== 'string') {
+    throw new Error('Vorführung: Gericht nicht gefunden');
+  }
+  const pickup = {
+    order_type: 'pickup',
+    items: [{ item_id: itemId, variant_id: variantId, quantity: 2 }],
+    contact_name: NAME,
+  };
+  walk.guest(`Das ist alles, ich hole ab. Auf den Namen ${NAME}.`, 'e_take_done');
+  await walk.call(deliverSmooth('quote_order'), pickup);
+  walk.guest('Ja, genau so.', 'e_summary_yes');
+  await walk.call(deliverSmooth('create_order'));
+  const smoothOrder = await orderOfCall(smooth);
+  ui.check(
+    walk.at().id === 'end_ordered' && (walk.lastSaid() ?? '').includes('aufgenommen'),
+    'Endet mit dem festen Satz „aufgenommen“, danach Auf Wiederhören',
+  );
+  ui.check(smoothOrder !== '', 'Die Bestellung steht in der Datenbank, am Anruf vermerkt');
+
+  // Die übrigen Gänge beginnen beim Angebot; die Aufnahme davor verläuft wie im glatten Fall.
+  const fromQuote = (): { readonly call: string; readonly walk: FlowWalk } => {
+    const call = callId();
+    const walk = walkFlow(flow, ui.print);
+    ui.print('        (Einstieg beim Angebot; die Aufnahme davor wie in (1))');
+    walk.enter('quote');
+    return { call, walk };
+  };
+  const nothingOrdered = async (call: string): Promise<boolean> => (await orderOfCall(call)) === '';
+
+  ui.print(
+    '\n   (2) Lieferung ohne Postleitzahl: Die KI schickt die Adresse ohne Postleitzahl ab.',
+  );
+  const noPostal = fromQuote();
+  await noPostal.walk.call(deliverFor(noPostal.call)('quote_order'), {
+    ...pickup,
+    order_type: 'delivery',
+    delivery_address: ADDRESS_WITHOUT_POSTAL_CODE,
+  });
+  ui.check(
+    noPostal.walk.at().id === 'take' &&
+      noPostal.walk.lastSaid() === 'Für die Lieferung brauche ich noch die Postleitzahl.',
+    'Die KI fragt mit dem Satz von flovu nach der Postleitzahl und ist zurück in der Aufnahme',
+  );
+  ui.check(
+    (await nothingOrdered(noPostal.call)) && (await openQuotes(noPostal.call)) === 0,
+    'Kein Angebot, keine Bestellung',
+  );
+
+  ui.print('\n   (3a) Der Gast ändert etwas nach der Zusammenfassung.');
+  const change = fromQuote();
+  await change.walk.call(deliverFor(change.call)('quote_order'), pickup);
+  change.walk.guest('Moment, lieber drei statt zwei.', 'e_summary_change');
+  ui.check(
+    change.walk.at().id === 'take' && (await nothingOrdered(change.call)),
+    'Nichts bestellt, zurück in der Aufnahme',
+  );
+
+  ui.print('\n   (3b) Der Gast sagt Nein.');
+  const no = fromQuote();
+  await no.walk.call(deliverFor(no.call)('quote_order'), pickup);
+  no.walk.guest('Nein, doch nicht.', 'e_summary_no');
+  ui.check(
+    no.walk.at().id === 'end_cancel' &&
+      (no.walk.lastSaid() ?? '').includes('nehme ich nichts auf') &&
+      (await nothingOrdered(no.call)),
+    'Nichts bestellt, Ende mit dem festen Satz „nehme ich nichts auf“',
+  );
+
+  ui.print(
+    '\n   (4) flovu antwortet beim Anlegen nicht: Eine andere Verbindung hält das Gespräch gesperrt,\n' +
+      '       flovu wartet die Sperrfrist ab und antwortet 503.',
+  );
+  const silent = fromQuote();
+  await silent.walk.call(deliverFor(silent.call)('quote_order'), pickup);
+  silent.walk.guest('Ja, bitte.', 'e_summary_yes');
+  await migrator.query('begin');
+  try {
+    await migrator.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    const locked = await migrator.query(
+      `select id from voice_calls where provider_call_id = $1 for update`,
+      [silent.call],
+    );
+    if (locked.rowCount !== 1) throw new Error('Vorführung: Anruf nicht gesperrt');
+    await silent.walk.call(deliverFor(silent.call)('create_order'));
+  } finally {
+    await migrator.query('rollback');
+  }
+  ui.check(
+    silent.walk.at().id === 'end_unclear' && silent.walk.lastSaid() === RETELL_END_ORDER_UNCLEAR,
+    'Ende mit dem festen Satz „unklar“: Die KI behauptet weder angelegt noch nicht angelegt',
+  );
+  ui.check(await nothingOrdered(silent.call), 'Tatsächlich nichts angelegt');
+}

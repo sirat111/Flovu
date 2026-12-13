@@ -10,7 +10,12 @@ import {
   refinePersonExceptions,
 } from './create-order.js';
 import { NonNegativeCentsSchema } from './money.js';
-import { PromisedMinutesSchema, SavedQuoteLineSchema } from './order-checks.js';
+import {
+  PromisedMinutesSchema,
+  refineQuoteCombos,
+  SavedQuoteCombosSchema,
+  SavedQuoteLineSchema,
+} from './order-checks.js';
 import { refineOneTime } from './order-time.js';
 import { ChannelSchema, OrderTypeSchema } from './order-type.js';
 
@@ -83,6 +88,8 @@ const SavedQuoteTotalsShape = {
   expires_at: z.iso.datetime(),
   // Je Position mit den Namen der gewaehlten Optionen: Ein Kanal, der das Angebot vorliest, nennt sie mit.
   lines: z.array(SavedQuoteLineSchema).min(1).readonly(),
+  // Die Kombis, mit denen das Angebot rechnet, mit den Stellen ihrer Zeilen; ohne Kombi fehlt das Feld.
+  combos: SavedQuoteCombosSchema.optional(),
   subtotal_cents: NonNegativeCentsSchema,
   // Der zahlbare Betrag, den die Anlage aus dem Angebot als erwartete Summe prueft.
   total_cents: NonNegativeCentsSchema,
@@ -103,6 +110,7 @@ export const SaveOrderQuoteResultSchema = z.union([
       delivery_fee_cents: NonNegativeCentsSchema,
     })
     .strict()
+    .superRefine(refineQuoteCombos)
     .readonly(),
   z
     .object({
@@ -111,6 +119,7 @@ export const SaveOrderQuoteResultSchema = z.union([
       delivery_fee_cents: z.null(),
     })
     .strict()
+    .superRefine(refineQuoteCombos)
     .readonly(),
   CreateOrderErrSchema,
   ComboRejectionSchema,

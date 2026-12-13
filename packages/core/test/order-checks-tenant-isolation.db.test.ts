@@ -14,6 +14,9 @@ import {
   runAsTenant,
   seedAlwaysOpen,
   seedDeliveryZone,
+  seedIngredient,
+  seedOption,
+  seedOptionVariantPrice,
   seedMenuTree,
   seedOrderableItem,
   seedTenant,
@@ -44,8 +47,14 @@ let b: string;
 // Position sucht. B selbst bleibt ohne Zeiten, das braucht der Oeffnungsfall.
 let bOpen: string;
 let itemBOpen: OrderableItem;
+// Ein eigenes Extra von B und ein ausgeschaltetes Gericht von B.
+let extraB: string;
+let itemBOff: OrderableItem;
 let itemA: OrderableItem;
 let customerA: string;
+// Extra und Zutat an der Pizza von A.
+let extraA: string;
+let ingredientA: string;
 
 beforeAll(async () => {
   migrator = await connectMigrator();
@@ -75,6 +84,29 @@ beforeAll(async () => {
   const treeBOpen = await seedMenuTree(migrator, bOpen);
   itemBOpen = await seedOrderableItem(migrator, bOpen, treeBOpen.categoryId, {
     name: 'Pasta Mandant B',
+  });
+  extraB = await seedOption(migrator, bOpen, itemBOpen.itemId, { name: 'Hauskäse B' });
+  await seedOptionVariantPrice(migrator, bOpen, {
+    itemId: itemBOpen.itemId,
+    optionId: extraB,
+    variantId: itemBOpen.variantId,
+    surchargeCents: 90,
+  });
+  itemBOff = await seedOrderableItem(migrator, bOpen, treeBOpen.categoryId, {
+    name: 'Pasta Mandant B aus',
+    available: false,
+  });
+
+  extraA = await seedOption(migrator, a, itemA.itemId, { name: 'Mandantenkäse A' });
+  await seedOptionVariantPrice(migrator, a, {
+    itemId: itemA.itemId,
+    optionId: extraA,
+    variantId: itemA.variantId,
+    surchargeCents: 120,
+  });
+  ingredientA = await seedIngredient(migrator, a, itemA.itemId, {
+    name: 'Mandantenzwiebel A',
+    creditCents: 40,
   });
 
   await seedDeliveryZone(migrator, a, { name: 'Viertel A (erfunden)', postalCode: POSTAL_A });
@@ -138,6 +170,85 @@ describe('order checks between two restaurants', () => {
       next_step: 'hand_to_human',
       item_index: 0,
     });
+  });
+
+  it('checkMenuItem: B never takes an extra or an ingredient of A, neither by ID nor by name', async () => {
+    const byNameForA = await withTenant(a, (tx) =>
+      checkMenuItem(
+        tx,
+        { query: 'Pizza Mandant A', extras: ['Mandantenkäse A'], without: ['Mandantenzwiebel A'] },
+        CTX,
+      ),
+    );
+    expect(byNameForA).toMatchObject({
+      outcome: 'found',
+      option_ids: [extraA],
+      removed_ingredient_ids: [ingredientA],
+      price_cents: 950 + 120 - 40,
+    });
+    const own = { item_id: itemBOpen.itemId, variant_id: itemBOpen.variantId };
+    for (const args of [
+      { ...own, option_ids: [extraA] },
+      { ...own, removed_ingredient_ids: [ingredientA] },
+    ]) {
+      expect(await withTenant(bOpen, (tx) => checkMenuItem(tx, args, CTX))).toEqual({
+        outcome: 'part_not_on_item',
+        next_step: 'hand_to_human',
+      });
+    }
+    // Der Name eines Extras von A fuehrt bei B nur zu den Extras von B.
+    expect(
+      await withTenant(bOpen, (tx) =>
+        checkMenuItem(tx, { ...own, extras: ['Mandantenkäse A'] }, CTX),
+      ),
+    ).toMatchObject({
+      outcome: 'extra_unknown',
+      candidates: [{ option_id: extraB, name: 'Hauskäse B' }],
+    });
+    expect(
+      await withTenant(bOpen, (tx) =>
+        checkMenuItem(tx, { ...own, without: ['Mandantenzwiebel A'] }, CTX),
+      ),
+    ).toMatchObject({ outcome: 'part_not_offered', part: 'without' });
+  });
+
+  it('checkOrderQuote: an extra or an ingredient of A on an item of B hands over to a person', async () => {
+    const forA = await withTenant(a, (tx) =>
+      checkOrderQuote(
+        tx,
+        {
+          order_type: 'pickup',
+          items: [
+            {
+              item_id: itemA.itemId,
+              variant_id: itemA.variantId,
+              quantity: 1,
+              option_ids: [extraA],
+              removed_ingredient_ids: [ingredientA],
+            },
+          ],
+        },
+        CTX,
+      ),
+    );
+    expect(forA).toMatchObject({ outcome: 'ok', total_cents: 950 + 120 - 40 });
+    const own = { item_id: itemBOpen.itemId, variant_id: itemBOpen.variantId, quantity: 1 };
+    // Auch ein ausgeschaltetes Gericht von B: Die fremde Kennung hat Vorrang vor „aus“.
+    const off = { item_id: itemBOff.itemId, variant_id: itemBOff.variantId, quantity: 1 };
+    for (const position of [
+      { ...own, option_ids: [extraA] },
+      { ...own, removed_ingredient_ids: [ingredientA] },
+      { ...off, option_ids: [extraA] },
+    ]) {
+      const forB = await withTenant(bOpen, (tx) =>
+        checkOrderQuote(tx, { order_type: 'pickup', items: [position] }, CTX),
+      );
+      expect(forB).toEqual({
+        outcome: 'part_not_on_item',
+        next_step: 'hand_to_human',
+        item_index: 0,
+      });
+    }
   });
 
   it('checkDeliveryAddress: B never finds a zone or a street of A', async () => {

@@ -163,6 +163,10 @@ Entschieden: ein bereinigter Ziffern-Suchschlüssel `phone_key` (nur Ziffern, In
 Der Löschweg unterscheidet „gelöscht" von „kaputt": eine gelöschte Bestellung trägt das Ereignis `customer_data.erased`; die Lesewege (Annahme und `GET /api/owner-log/orders/:id`) zeigen daraufhin „Kundendaten gelöscht" statt „Inhaber verständigen".
 **Wer:** `architect` — erledigt.
 
+### Q93 · Ortsvorwahl je Restaurant für den Rufnummern-Abgleich ✅ beantwortet (Sirat, 2026-12-02 E16 und 2026-12-11; gebaut AP-217)
+Der Suchschlüssel ergänzt beim Schreiben die Ortsvorwahl des Restaurants, wenn die Nummer weder mit 0 noch mit + beginnt; nur genauer Treffer. Die Vorwahl ist eine Einstellung je Restaurant, vorerst gesetzt per Befehl `pnpm tenant:area-code`, der den Bestand umstellt ([ADR 0066](decisions/0066-kundeneintrag-und-loeschweg.md) Nachtrag 2026-12-11).
+**Wer:** Sirat — erledigt.
+
 ### Q108 · Minutenkontingent im Briefing gegen Provision ✅ beantwortet (Sirat, 2026-12-01)
 Briefing §2 Nr. 21 lautet jetzt: Monats-Abo je Modul plus Provision auf den Warenwert der KI-Bestellungen; „KI wird nie abgeschaltet“ bleibt. Sekunden und Nachrichten werden weiter gemessen, als Kosten. Nachgezogen: Briefing §4, §5.1, §5.4, §7, §8. Offen: FA-21 nachziehen.
 **Wer:** Sirat — erledigt.

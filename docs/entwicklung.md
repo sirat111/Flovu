@@ -72,6 +72,8 @@ pnpm install
 
 - Betreiber-Bereich ([ADR 0071](decisions/0071-betreiber-zugang.md)): `FLOVU_OPERATOR_HOST` (Rechnername, darf nicht gleich `FLOVU_PUBLIC_HOST` sein) und `FLOVU_OPERATOR_TOTP_KEY` (verschlüsselt das Geheimnis des zweiten Faktors: genau 32 Zufallsbytes in base64url, nicht in dieselbe Sicherung wie die Datenbank). Er ist nur an, wenn diese beiden und `FLOVU_OPERATOR_USER`, `FLOVU_OPERATOR_PASSWORD` gesetzt sind. Fehlen alle, läuft der Server ohne ihn; ist nur ein Teil gesetzt oder ein Wert ungültig, startet er nicht und nennt nur Feldnamen.
 
+- `FLOVU_VOICE_CREATE_ORDER_DEADLINE_MS`: Frist des Servers für `create_order` der Telefon-KI in Millisekunden, nur für Test-Restaurants (`tenants.is_test`) und nur zur Probe (etwa 1, um mit einem Test-Restaurant zu belegen, dass Retell nach einem 503 wiederholt); alle anderen Restaurants behalten immer 6000. Erlaubt 1 bis 6000 ms (nur kürzer als der Standard oder gleich, nie länger), sonst startet der Server nicht, leer gilt der Standard 6000. Weicht sie davon ab, warnt der Server beim Start, wenn die Telefon-KI an ist. Nach der Probe wieder leeren.
+
 Ohne `FLOVU_OPERATOR_PASSWORD` startet `pnpm db:up` nicht; fehlt ein Name der Betreiber-Rolle, bricht `pnpm check` ab und nennt ihn.
 
 ### Einstellungsnamen `FLOVU_*` und die Startsperre
@@ -146,7 +148,7 @@ Schema in `packages/db/src/schema/`, Dateien in `packages/db/migrations/`. Nach 
 
 `pnpm demo` (`apps/api/demo/demo.ts`) zeigt den Gesamtablauf auf der Konsole, prüft jeden Schritt selbst (Abweichung: Exit 1) und **setzt die lokale Datenbank zu Beginn zurück**. Alle Daten sind erfunden.
 
-- **Teile ohne `.env`:** `pnpm demo:<teil>:throwaway` mit `meldeweg`, `angebote`, `onboarding`, `voice`, `voice-retell`, `voice-agent`, `voice-agent-sync`, `voice-order`. Ohne `:throwaway` laufen sie gegen die Datenbank aus der Umgebung des Aufrufs und setzen sie zurück.
+- **Teile ohne `.env`:** `pnpm demo:<teil>:throwaway` mit `meldeweg`, `angebote`, `onboarding`, `voice`, `voice-retell`, `voice-agent`, `voice-agent-sync`, `voice-after-call`, `voice-order`. Ohne `:throwaway` laufen sie gegen die Datenbank aus der Umgebung des Aufrufs und setzen sie zurück.
 - **`pnpm demo:backup`** baut das Sicherungs-Image und zeigt Sicherung, Verschlüsselung und abgelehntes Hochladen mit Wegwerf-Containern.
 - **`pnpm seed`** legt Testdaten für die Annahme-App an, darunter zwei unquittierte KI-Bestellungen und Bestellungen in jedem Endzustand. Quittieren verändert sie: vor einer zweiten Vorführung neu seeden. `pnpm seed:closed` schließt das Testrestaurant ab jetzt.
 - **`pnpm demo:betreiber:throwaway`** zeigt nur den Betreiber-Bereich ([ADR 0071](decisions/0071-betreiber-zugang.md)): Konto per Befehl anlegen, anmelden, falsche Passwörter bis zur Pause je Herkunft, falsche Codes bis zur harten Sperre, Freigabe per Befehl, abmelden, Protokoll; danach das Verzeichnis der Restaurants.
@@ -183,6 +185,7 @@ pnpm tenant:create --name "Name des Restaurants" --timezone Europe/Berlin --cuto
 
 - `--timezone` als Gebiet/Ort; Kürzel wie `CET` werden abgelehnt. `--cutoff` ist die Tagesgrenze, nicht zwischen `02:00` und `02:59` (Zeitumstellung).
 - `--invite` stellt den Einladungs-Link aus: beginnt mit `/einladung#t=…`, wird an die Server-Adresse gehängt, gilt 7 Tage und einmal.
+- `--test` legt ein Test-Restaurant an (`tenants.is_test`, auch mit `--invite`): seine Bestellungen erben die Testmarke (`orders.is_test`); Anrufe und Bestellungen dort zählen nicht für Provision und Kennzahlen; die Ausgabe nennt es ausdrücklich. Die Marke lässt sich danach in der App nicht ändern.
 - **Nur einmal ausführen.** Jeder Aufruf legt ein neues Restaurant an; doppelte Namen erkennt dieser Befehl nicht. Scheitert die Einladung nach dem Anlegen, sie über `POST /invitations` mit Betreiber-Schlüssel nachholen.
 
 ### Ein Restaurant aus einem Kunden-Ordner einrichten: `pnpm onboard`

@@ -24,6 +24,36 @@ export type VoiceCallOutcome = z.infer<typeof VoiceCallOutcomeSchema>;
 
 const DurationSecondsSchema = z.number().int().nonnegative();
 
+// Warum ein Anruf endete, anbieterneutral und nur als fester Code (Regel 8: nie ein Text des Anbieters). `normal`: ein
+// gewoehnliches Ende. `max_duration`: die Hoechstdauer beim Anbieter hat das Gespraech abgebrochen. `provider_error`:
+// ein Fehler beim Anbieter oder seiner Telefonie hat den Anruf beendet oder verhindert. `other`: ein bekannter Grund
+// ohne eigene Bedeutung fuer fluvo (`other`) oder ein fehlender, unbekannter oder unlesbarer Grund (`unknown`); ein
+// solches Ende wird trotzdem angenommen, sonst fehlte seine Dauer.
+const NORMAL_END_CODES = ['caller_hangup', 'agent_hangup', 'inactivity', 'transferred'] as const;
+export const VOICE_PROVIDER_ERROR_CODES = [
+  'llm_connection',
+  'no_audio',
+  'speech_recognition',
+  'provider_internal',
+  'provider_unknown',
+  'caller_not_joined',
+  'telephony',
+  'concurrency_limit',
+  'account_limit',
+  // Ein Fehler-Grund, den der Adapter noch nicht kennt: Der Anbieter hat einen neuen eingefuehrt.
+  'unlisted_error',
+] as const;
+export const VoiceProviderErrorCodeSchema = z.enum(VOICE_PROVIDER_ERROR_CODES);
+export type VoiceProviderErrorCode = z.infer<typeof VoiceProviderErrorCodeSchema>;
+
+export const VoiceCallEndReasonSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('normal'), code: z.enum(NORMAL_END_CODES) }).strict(),
+  z.object({ kind: z.literal('max_duration'), code: z.literal('max_duration') }).strict(),
+  z.object({ kind: z.literal('provider_error'), code: VoiceProviderErrorCodeSchema }).strict(),
+  z.object({ kind: z.literal('other'), code: z.enum(['other', 'unknown']) }).strict(),
+]);
+export type VoiceCallEndReason = z.infer<typeof VoiceCallEndReasonSchema>;
+
 const CallStartedSchema = z
   .object({
     kind: z.literal('call_started'),
@@ -43,6 +73,7 @@ const CallEndedSchema = z
     started_at: z.date().nullable(),
     ended_at: z.date(),
     duration_seconds: DurationSecondsSchema,
+    end_reason: VoiceCallEndReasonSchema,
   })
   .strict();
 

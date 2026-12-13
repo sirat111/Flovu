@@ -438,10 +438,6 @@ Dazu: Verteilmethode je Beleg vermerken?
 Bon, Bestellzettel und Detail nennen beim Tagespreis den Kartenpreis je Stück als Hinweis. **Offen:** Ist das eine Preisermäßigung mit Pflicht zum niedrigsten Preis der letzten 30 Tage, gilt das im Liefergeschäft mit Speisen, und was gilt, wenn der Hinweis später auf Website oder Karte steht? fluvo verhindert nicht, dass der Inhaber den Kartenpreis kurz vor einem Angebot anhebt.
 **Wer:** Sirat fragt den Anwalt; `compliance-guard`.
 
-### Q93 · Ortsvorwahl je Restaurant für den Rufnummern-Abgleich
-Die Annahme tippt die Rufnummer ohne Ortsvorwahl, das KI-Telefon liefert die volle Nummer. Ohne eine Einstellung „Ortsvorwahl je Restaurant" finden „030 23125 077" und „23125 077" über den Ziffernschlüssel (`phone_key`) nicht zusammen, und ein gemerkter Kunde wird nicht erkannt. Vor dem KI-Telefon zu klären und einzubauen.
-**Wer:** Sirat.
-
 ### Q94 · Name und Anschrift bei Rechnungen über 250 € im Beleg behalten?
 Müssen Name und Anschrift des Kunden bei Rechnungen über 250 € (Pflichtangaben einer Rechnung) im Beleg erhalten bleiben? Heute löscht die Löschfrist die Kundendaten mit — auch für solche Belege.
 **Wer:** Steuerberaterin; Sirat leitet weiter.
@@ -468,6 +464,14 @@ FA-05 1d nennt bisher nur „gar nichts mehr" als warnend-übersteuerbar (Q23). 
 `FLOVU_HSTS_SECONDS` steht ohne Angabe auf einem Tag (Vorgabe in `deploy/server/compose.yml`, einstellbar in `server.env`). Soll die Produktion länger stehen (z. B. ein Jahr), und ab wann — gleich beim Start oder erst, wenn `app.flovu.de` eine Weile stabil mit gültigem Zertifikat läuft? Ein langer Wert bleibt in den Browsern stehen; fällt HTTPS aus, ist die Seite dort bis zum Ablauf nicht erreichbar.
 **Betrifft:** [AP-159](arbeitspakete/AP-159-produktions-start.md) (Produktions-Start).
 **Wer:** Sirat.
+
+### Q104 · Eigene Nummer des Restaurants als Anrufer (teilweise beantwortet)
+Vorerst gilt das Telefon der Stammdaten als eigene Nummer ([ADR 0066](decisions/0066-kundeneintrag-und-loeschweg.md) Nachtrag 2026-12-11). **Offen:** eigene Angabe, falls die umgeleitete Nummer abweicht.
+**Wer:** Sirat.
+
+### Q115 · Zusammenführen zweier Kundeneinträge
+Beim Umstellen wird der ältere Eintrag gelöscht, protokolliert als `consent.revoked`. **Offen:** Reicht das? Mehrere Personen am Anschluss?
+**Wer:** Sirat, Anwalt.
 
 ### Q111 · Startwerte der Kostensätze
 **Wer:** Sirat (Q9).

@@ -145,8 +145,8 @@ export type QuotedGoodsSource = (
 // Ohne Wahl, oder solange eine Position abgelehnt ist: keine Gruppe.
 const NO_COMBOS: ChosenCombos = { ok: true, groups: [] };
 
-// Aus der Karte, dann die ausdrueckliche Wahl von Kombis (ADR 0065 Punkt 6) darauf. Waehlen darf nur das Personal;
-// `actor` kommt aus Sitzung oder Befehl.
+// Aus der Karte, dann die ausdrueckliche Wahl von Kombis (ADR 0065 Punkt 6) darauf. Wer waehlen darf, sagt
+// `mayChooseCombos`; `actor` kommt aus Sitzung oder Befehl.
 function goodsFromMenu(actor: Actor | undefined): QuotedGoodsSource {
   return async (tx, draft, on) => {
     const offers = await readDailyPriceOffers(tx, on.business_date);
@@ -223,7 +223,7 @@ export type QuotedOrder = {
 };
 
 // `goodsOf`: woher die Waren kommen, ohne Angabe aus der Karte. `actor`: wer rechnet, aus der Sitzung oder dem Befehl,
-// nie aus dem Body; nur das Personal darf eine Kombi waehlen.
+// nie aus dem Body; nach ihm entscheidet sich, ob eine Kombi gewaehlt werden darf (`mayChooseCombos`).
 export interface QuoteGoodsOptions {
   readonly goodsOf?: QuotedGoodsSource;
   readonly actor?: Actor;
@@ -307,7 +307,7 @@ export async function quoteOrderGoods(
 }
 
 // `cutoff`: die Tagesgrenze des Restaurants. Bestimmt den Geschaeftstag mit derselben Regel wie `orders.business_date`.
-// Ohne Akteur: Eine Wahl von Kombis im Entwurf wird nie angewendet (nur das Personal darf waehlen), die Rechnung
+// Ohne Akteur: Eine Wahl von Kombis im Entwurf wird nie angewendet (`mayChooseCombos`), die Rechnung
 // rechnet dann ohne sie. Wer eine Kombi gewaehlt rechnen will, geht ueber `quoteOrderGoods` mit Akteur.
 export async function quoteOrder(
   tx: Tx,

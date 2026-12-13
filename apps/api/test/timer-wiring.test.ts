@@ -250,3 +250,73 @@ describe('buildApp timers option', () => {
     }
   });
 });
+
+describe('buildApp timers report under the kind of their own timer', () => {
+  // Drei Takte desselben Moduls `voice`; jeder meldet unter seiner eigenen Art, ein Takt ohne Art nur im Log.
+  function voiceTimers(failing: string) {
+    const registry = createEventRegistry();
+    registry.module('voice', (ctx) => {
+      for (const name of ['voice_sync', 'voice_call_audit', 'voice_drift', 'voice_unmapped']) {
+        ctx.timers.every({
+          name,
+          intervalMs: 30_000,
+          listTenants: () => Promise.resolve([TENANT_A]),
+          runTenant: () =>
+            name === failing
+              ? Promise.reject(Object.assign(new Error(FAKE_NAME), { code: '23505' }))
+              : Promise.resolve({ notices: [{ code: `${name}_notice` }] }),
+        });
+      }
+    });
+    return registry;
+  }
+
+  async function reportsOfOnePass(failing: string): Promise<readonly ErrorReport[]> {
+    const ticks = manualTicker();
+    const reports: ErrorReport[] = [];
+    const app = buildApp({
+      errorReporter: () => ({ report: (report) => void reports.push(report) }),
+      timers: { ticker: ticks.ticker },
+      registry: voiceTimers(failing),
+    });
+    try {
+      await app.ready();
+      for (let i = 0; i < 4; i += 1) await ticks.fire();
+    } finally {
+      await app.close();
+    }
+    return reports;
+  }
+
+  it('the voice sync keeps server.voice_sync_failed, the call audit and the drift check report their own kind', async () => {
+    const reports = await reportsOfOnePass('none');
+    expect(reports.map((r) => [r.kind, r.error_type]).sort()).toEqual(
+      [
+        ['server.voice_config_drift', 'voice_drift_notice'],
+        ['server.voice_metering_gap', 'voice_call_audit_notice'],
+        ['server.voice_sync_failed', 'voice_sync_notice'],
+      ].sort(),
+    );
+    for (const report of reports)
+      expect(report).toMatchObject({ module: 'voice', tenant_id: TENANT_A });
+  });
+
+  it('a failing restaurant of another voice timer is reported under its own kind, not as voice sync', async () => {
+    const reports = await reportsOfOnePass('voice_call_audit');
+    expect(reports.filter((r) => r.error_type === 'tenant_failed')).toEqual([
+      expect.objectContaining({
+        kind: 'server.voice_metering_gap',
+        error_code: '23505',
+        tenant_id: TENANT_A,
+        module: 'voice',
+      }),
+    ]);
+    expect(JSON.stringify(reports)).not.toContain(FAKE_NAME);
+  });
+
+  it('a voice timer without its own kind reports nothing', async () => {
+    const reports = await reportsOfOnePass('voice_unmapped');
+    expect(reports.filter((r) => r.error_type === 'tenant_failed')).toEqual([]);
+    expect(reports.map((r) => r.error_type)).not.toContain('voice_unmapped_notice');
+  });
+});

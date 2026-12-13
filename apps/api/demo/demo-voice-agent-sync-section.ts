@@ -66,6 +66,7 @@ const METHOD_LABELS: Readonly<Record<FakeAgentAdminCall['method'], string>> = {
   writeDraft: 'Entwurf schreiben',
   publish: 'veröffentlichen',
   readBack: 'zurücklesen',
+  checkLive: 'live prüfen',
 };
 
 const STATUS_LABELS: Readonly<Record<string, string>> = {

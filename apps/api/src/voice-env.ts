@@ -1,9 +1,15 @@
 import { isIP } from 'node:net';
 import type { EventRegistry } from '@fluvo/core';
 import { VOICE_MODULE_KEY } from '@fluvo/module-voice';
-import { VoiceAutoPublishSchema, type VoiceAutoPublish } from '@fluvo/schemas';
+import {
+  VOICE_CREATE_ORDER_DEADLINE_MS,
+  VoiceAutoPublishSchema,
+  type VoiceAutoPublish,
+} from '@fluvo/schemas';
 import { z } from 'zod';
 import { isPublicHostName } from './proxy.js';
+import type { VoiceOptions } from './routes/voice-retell.js';
+import type { ServerConfig } from './server-env.js';
 
 // Einstellungen der Telefon-KI, einmal beim Start geprueft. `FLOVU_RETELL_API_KEYS` ist eine Liste von API-Schluesseln
 // von Retell, durch Komma getrennt; mehrere waehrend eines Schluesselwechsels. Fehlt sie oder ist sie leer, sind die
@@ -87,6 +93,38 @@ export function parseVoiceEnv(
     );
   }
   return { retellApiKeys: keys, retellSourceIps: checked.data };
+}
+
+// Was die Eingaenge von Retell beim Start bekommen: Schluessel und Absender aus dieser Datei, dazu eine abweichende Frist
+// von `create_order` aus der Server-Umgebung (`FLOVU_VOICE_CREATE_ORDER_DEADLINE_MS`). Sie gilt nur fuer
+// Test-Restaurants: Auf dem einen Produktionsserver liesse eine versehentlich gesetzte kurze Frist sonst echte
+// Bestellungen mit 503 enden. Alle anderen Restaurants behalten immer den Standard.
+export function voiceInputsOf(
+  config: VoiceConfig,
+  server: Pick<ServerConfig, 'voiceCreateOrderDeadlineMs'>,
+): VoiceOptions {
+  if (server.voiceCreateOrderDeadlineMs === VOICE_CREATE_ORDER_DEADLINE_MS) return { ...config };
+  return { ...config, testCreateOrderDeadlineMs: server.voiceCreateOrderDeadlineMs };
+}
+
+// Eine abweichende Frist ist nur zur Probe gedacht und trifft nur Test-Restaurants; sie soll trotzdem im Protokoll
+// auffallen. Darum eine Warnung beim Start, nur mit der Zahl, und nur, wenn die Telefon-KI an ist: Ohne sie gilt die
+// Frist fuer niemanden.
+export function logVoiceDeadlineStartup(
+  voice: VoiceConfig | undefined,
+  server: Pick<ServerConfig, 'voiceCreateOrderDeadlineMs'>,
+  log: VoiceStartupLog,
+): void {
+  if (voice === undefined) return;
+  if (server.voiceCreateOrderDeadlineMs === VOICE_CREATE_ORDER_DEADLINE_MS) return;
+  log.warn(
+    {
+      event: 'voice.create_order_deadline',
+      deadline_ms: server.voiceCreateOrderDeadlineMs,
+      applies_to: 'test_tenants',
+    },
+    'voice: create_order deadline differs from the default, for test restaurants only',
+  );
 }
 
 // Eine Startzeile, ob die Eingaenge von Retell an sind, ohne Schluessel und ohne Adressen.
@@ -173,9 +211,10 @@ export interface VoiceSyncStartupInputs {
   readonly autoPublish?: VoiceAutoPublish;
 }
 
-// Eine Startzeile, ob der Abgleich-Takt läuft, ohne Werte. Maßgeblich ist, ob die App den Takt des Moduls `voice`
-// wirklich angemeldet hat. Aus ist er nur ohne Verwaltungs-Schlüssel (ein Schlüssel ohne Rechnernamen bricht den Start
-// ab); sind dabei die Eingänge von Retell an, ist das eine Warnung, weil die KI dann keine Kartenänderung erfährt.
+// Eine Startzeile, ob die Takte der Telefon-KI laufen, ohne Werte. Maßgeblich ist, ob die App einen Takt des Moduls
+// `voice` wirklich angemeldet hat. Aus sind sie nur ohne Verwaltungs-Schlüssel (ein Schlüssel ohne Rechnernamen bricht
+// den Start ab), und mit ihnen der Abgleich der Anrufe und die Drift-Prüfung; sind dabei die Eingänge von Retell an,
+// ist das eine Warnung, weil die KI dann keine Kartenänderung erfährt und verlorene Anruf-Enden unbemerkt bleiben.
 // Markiert wird in jedem Fall.
 export function logVoiceSyncStartup(
   registry: EventRegistry,
@@ -190,12 +229,14 @@ export function logVoiceSyncStartup(
     return;
   }
   const fields = { event: 'voice.sync_off', reason: 'admin_key_missing' };
-  const message = `voice: sync with Retell off (${RETELL_ADMIN_API_KEY_ENV} unset), menu changes are still marked`;
+  const message =
+    `voice: sync, call audit and drift check with Retell off (${RETELL_ADMIN_API_KEY_ENV} unset), ` +
+    'menu changes are still marked';
   if (inputs.inputsOn) {
     log.warn(
       fields,
       // fluvo-pii-ok: fester Text mit dem Namen der Umgebungsvariable, kein Wert
-      `${message}; Retell inputs are on, so the AI hears no menu change`,
+      `${message}; Retell inputs are on, so the AI hears no menu change and lost call ends go unnoticed`,
     );
     return;
   }

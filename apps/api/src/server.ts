@@ -12,12 +12,14 @@ import { operatorAreaFromEnv } from './operator/env.js';
 import { parseServerEnv } from './server-env.js';
 import { assertBuiltApps } from './static-dir.js';
 import {
+  logVoiceDeadlineStartup,
   logVoiceStartup,
   logVoiceSyncStartup,
   parseVoiceAdminEnv,
   parseVoiceEnv,
+  voiceInputsOf,
 } from './voice-env.js';
-import { voiceAgentSyncDepsOf } from './voice-sync-deps.js';
+import { voiceModuleOptionsOf } from './voice-sync-deps.js';
 import { assertNoLegacyEnv } from '@fluvo/schemas/legacy-env';
 
 // Alte Einstellungsnamen (FLUVO_…) brechen den Start ab, statt still übergangen zu werden (ADR 0063).
@@ -74,18 +76,17 @@ if (refusal !== undefined) {
   process.exit(1);
 }
 
-// Das eine Modulverzeichnis für Verteiler und Takte; der Abgleich-Takt der Telefon-KI nur mit Verwaltungs-Schlüssel und
-// Rechnernamen, sonst markiert das Modul nur. Die Module melden über den Meldeweg der App (ADR 0060); den gibt es erst
-// mit der App, gemeldet wird aber erst, wenn die Schleifen nach `ready` laufen.
+// Das eine Modulverzeichnis für Verteiler und Takte; die Takte der Telefon-KI (Abgleich, Drift-Abgleich, Abgleich der
+// Anrufe) nur mit Verwaltungs-Schlüssel und Rechnernamen, sonst markiert das Modul nur. Die Module melden über den
+// Meldeweg der App (ADR 0060); den gibt es erst mit der App, gemeldet wird aber erst, wenn die Schleifen nach `ready`
+// laufen.
 const registry = createModuleRegistry({
   report: {
     server: (...args) => {
       app.errorReport.server(...args);
     },
   },
-  ...(voiceAdminConfig === undefined
-    ? {}
-    : { voice: { sync: { deps: voiceAgentSyncDepsOf(voiceAdminConfig) } } }),
+  ...(voiceAdminConfig === undefined ? {} : { voice: voiceModuleOptionsOf(voiceAdminConfig) }),
 });
 
 const tls =
@@ -126,7 +127,7 @@ const app = buildApp({
       }
     : {}),
   // Eingaenge der Telefon-KI von Retell: nur mit Schluesseln in der Umgebung, sonst abgeschaltet.
-  ...(voiceConfig === undefined ? {} : { voice: voiceConfig }),
+  ...(voiceConfig === undefined ? {} : { voice: voiceInputsOf(voiceConfig, config) }),
   // Takte der Module (ADR 0056 Punkt 5).
   timers: {},
   // Das eine Modulverzeichnis fuer Verteiler und Takte.
@@ -152,6 +153,7 @@ if (config.throttleProfile !== 'standard') {
 warnIfLogOnlyBehindProxy(config, errorReportConfig, app.log);
 warnIfWatcherNotRearmed(errorReportConfig, app.log);
 logVoiceStartup(voiceConfig, app.log);
+logVoiceDeadlineStartup(voiceConfig, config, app.log);
 logVoiceSyncStartup(
   registry,
   {
