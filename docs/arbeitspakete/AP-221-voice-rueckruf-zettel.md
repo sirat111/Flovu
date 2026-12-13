@@ -74,7 +74,7 @@ Diese Runde baut nur den Server (V5.1 bis V5.3): Die KI kann einen Rückruf-Zett
 - [x] 2 · Testen zuerst — Tests geschrieben, waren rot: 46 Datenbank-, 30 Unit-Tests, weil die Befehle fehlten
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — sechs Prüfer ohne Vorwissen, dazu Nachprüfungen nach den Korrekturen und nach dem Zusammenführen mit `main`; kein Blocker, wichtige Funde mit Test behoben
-- [x] 5 · Verifizieren — `pnpm check:throwaway` grün mit Migration 0063 auf dem Stand von `main` samt AP-217, AP-218 und AP-219 (2026-12-13: 17.045 Unit-, 6.850 Datenbank-Tests). `pnpm audit --prod`: drei bekannte Meldungen (zwei mittel, eine niedrig) in `@fastify/static`, unverändert zu `main`
+- [x] 5 · Verifizieren — `pnpm check:throwaway` grün mit Migration 0063 auf dem Stand von `main` samt AP-217 bis AP-220 (2026-12-13: 17.119 Unit-, 6.908 Datenbank-Tests). `pnpm audit --prod`: drei bekannte Meldungen (zwei mittel, eine niedrig) in `@fastify/static`, unverändert zu `main`
 - [ ] 6 · Vorführen und Sichern — mit V5.5 am Tablet
 
 ## Braucht von Sirat
