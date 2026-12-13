@@ -211,9 +211,10 @@ export interface VoiceSyncStartupInputs {
   readonly autoPublish?: VoiceAutoPublish;
 }
 
-// Eine Startzeile, ob der Abgleich-Takt läuft, ohne Werte. Maßgeblich ist, ob die App den Takt des Moduls `voice`
-// wirklich angemeldet hat. Aus ist er nur ohne Verwaltungs-Schlüssel (ein Schlüssel ohne Rechnernamen bricht den Start
-// ab); sind dabei die Eingänge von Retell an, ist das eine Warnung, weil die KI dann keine Kartenänderung erfährt.
+// Eine Startzeile, ob die Takte der Telefon-KI laufen, ohne Werte. Maßgeblich ist, ob die App einen Takt des Moduls
+// `voice` wirklich angemeldet hat. Aus sind sie nur ohne Verwaltungs-Schlüssel (ein Schlüssel ohne Rechnernamen bricht
+// den Start ab), und mit ihnen der Abgleich der Anrufe und die Drift-Prüfung; sind dabei die Eingänge von Retell an,
+// ist das eine Warnung, weil die KI dann keine Kartenänderung erfährt und verlorene Anruf-Enden unbemerkt bleiben.
 // Markiert wird in jedem Fall.
 export function logVoiceSyncStartup(
   registry: EventRegistry,
@@ -228,12 +229,14 @@ export function logVoiceSyncStartup(
     return;
   }
   const fields = { event: 'voice.sync_off', reason: 'admin_key_missing' };
-  const message = `voice: sync with Retell off (${RETELL_ADMIN_API_KEY_ENV} unset), menu changes are still marked`;
+  const message =
+    `voice: sync, call audit and drift check with Retell off (${RETELL_ADMIN_API_KEY_ENV} unset), ` +
+    'menu changes are still marked';
   if (inputs.inputsOn) {
     log.warn(
       fields,
       // fluvo-pii-ok: fester Text mit dem Namen der Umgebungsvariable, kein Wert
-      `${message}; Retell inputs are on, so the AI hears no menu change`,
+      `${message}; Retell inputs are on, so the AI hears no menu change and lost call ends go unnoticed`,
     );
     return;
   }

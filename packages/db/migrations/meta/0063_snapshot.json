@@ -1,6 +1,6 @@
 {
   "id": "385178f7-4193-464d-ab2d-453a21e4d413",
-  "prevId": "f1308a3d-7f71-4bbf-9616-38f2ebe30c45",
+  "prevId": "2140edd1-b055-41ab-9ef2-8784e012267b",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -7342,6 +7342,24 @@
           "notNull": true,
           "default": 0
         },
+        "live_checked_at": {
+          "name": "live_checked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "live_retry_at": {
+          "name": "live_retry_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "live_pending_since": {
+          "name": "live_pending_since",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -7580,6 +7598,65 @@
       },
       "isRLSEnabled": false
     },
+    "public.voice_call_audits": {
+      "name": "voice_call_audits",
+      "schema": "",
+      "columns": {
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "checked_until": {
+          "name": "checked_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "due_at": {
+          "name": "due_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "voice_call_audits_tenant_id_tenants_id_fk": {
+          "name": "voice_call_audits_tenant_id_tenants_id_fk",
+          "tableFrom": "voice_call_audits",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.voice_calls": {
       "name": "voice_calls",
       "schema": "",
@@ -7666,6 +7743,28 @@
           ],
           "isUnique": true,
           "where": "order_id is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "voice_calls_tenant_open_idx": {
+          "name": "voice_calls_tenant_open_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "coalesce(\"started_at\", \"created_at\")",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"voice_calls\".\"ended_at\" is null",
           "concurrently": false,
           "method": "btree",
           "with": {}

@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import {
   check,
   foreignKey,
+  index,
   integer,
   pgTable,
   text,
@@ -44,6 +45,10 @@ export const voiceCalls = pgTable(
       .on(t.tenantId, t.orderId)
       .where(sql`order_id is not null`),
     unique('voice_calls_tenant_id_id_uq').on(t.tenantId, t.id),
+    // Offene Anrufe je Restaurant nach Beginn (ohne Beginn: Anlage), fuer den Abgleich der Anrufe (Migration 0062).
+    index('voice_calls_tenant_open_idx')
+      .on(t.tenantId, sql`coalesce(${t.startedAt}, ${t.createdAt})`)
+      .where(sql`${t.endedAt} is null`),
     // Bewusst ohne tenant_id: dieselbe Anruf-ID gibt es nur einmal.
     unique('voice_calls_provider_call_uq').on(t.provider, t.providerCallId),
     check('voice_calls_provider_ck', sql`provider in ('retell')`),

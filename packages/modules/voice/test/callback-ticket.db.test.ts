@@ -125,6 +125,7 @@ async function end(shop: Shop, callId: string): Promise<void> {
   const result = await recordCallEndedDiscardingQuotes(shop.tenantId, {
     kind: 'call_ended',
     provider_agent_id: fakeProviderId('agent_ticket_end'),
+    end_reason: { kind: 'normal', code: 'caller_hangup' },
     provider: 'retell',
     provider_call_id: callId,
     started_at: NOW,

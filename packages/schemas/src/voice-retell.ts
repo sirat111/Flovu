@@ -14,6 +14,15 @@ export const RETELL_MAX_SKEW_MS = 300_000;
 
 const MillisSchema = z.number().int().nonnegative();
 
+// Warum der Anruf endete. Nur ein Code in Retells Schreibweise wird gelesen; alles andere (fehlt, `null`, zu lang,
+// fremde Zeichen) wird `undefined` und lehnt Ereignis oder Eintrag nie ab, sonst fehlte die Dauer des Anrufs. Auf die
+// feste Liste der neutralen Codes bildet erst der Adapter ab.
+const RetellDisconnectionReasonSchema = z
+  .string()
+  .regex(/^[a-z][a-z0-9_]{0,63}$/)
+  .optional()
+  .catch(undefined);
+
 // Ein Anruf-Ereignis `{event, call}`. Eindeutig ist (`call_id`, `event`); eine eigene Ereignis-ID gibt es nicht.
 export const RetellWebhookSchema = z.object({
   event: z.string().min(1).max(64),
@@ -23,6 +32,7 @@ export const RetellWebhookSchema = z.object({
     start_timestamp: MillisSchema.optional(),
     end_timestamp: MillisSchema.optional(),
     duration_ms: MillisSchema.optional(),
+    disconnection_reason: RetellDisconnectionReasonSchema,
   }),
 });
 export type RetellWebhook = z.infer<typeof RetellWebhookSchema>;
@@ -37,3 +47,25 @@ export const RetellFunctionCallSchema = z.object({
   }),
 });
 export type RetellFunctionCall = z.infer<typeof RetellFunctionCallSchema>;
+
+// Eine Seite der Anrufliste (`POST /v3/list-calls`). Die Eintraege prueft der Adapter einzeln
+// (`RetellListCallsItemSchema`): Ein unlesbarer Eintrag macht nicht die ganze Seite unlesbar.
+export const RetellListCallsPageSchema = z.object({
+  items: z.array(z.unknown()),
+  has_more: z.boolean(),
+  pagination_key: z.string().min(1).max(1024).optional(),
+});
+export type RetellListCallsPage = z.infer<typeof RetellListCallsPageSchema>;
+
+// Ein Eintrag der Anrufliste, nur die benoetigten Felder. Nummern, Variablen, Kosten, Auswertung und Metadaten fallen
+// beim Lesen weg; nur ein unbrauchbarer Grund des Endes wird zu `undefined`.
+export const RetellListCallsItemSchema = z.object({
+  call_id: ProviderCallIdSchema,
+  agent_id: ProviderAgentIdSchema,
+  call_status: z.string().min(1).max(64),
+  start_timestamp: MillisSchema.optional(),
+  end_timestamp: MillisSchema.optional(),
+  duration_ms: MillisSchema.optional(),
+  disconnection_reason: RetellDisconnectionReasonSchema,
+});
+export type RetellListCallsItem = z.infer<typeof RetellListCallsItemSchema>;
