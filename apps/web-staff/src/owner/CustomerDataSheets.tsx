@@ -13,6 +13,11 @@ import { SheetButton, SheetFrame, type StaffSheetCommon } from './StaffSheets';
 
 const CLOSE_KEY = 'sheet-close';
 
+// Sicherungen laufen nur ab (ADR 0062); nach einem Rückspielen holt das Löschregister die Löschung nach (ADR 0066
+// Abschnitt 7). Ohne Zahl: Die Aufbewahrung ist eine Einstellung des Servers.
+const BACKUPS_KEPT_TEXT =
+  'Kopien in älteren Sicherungen, bis diese ablaufen. Wird eine zurückgespielt, wird erneut gelöscht.';
+
 // Gegenlesen vor dem Löschen: wonach gesucht wurde und was gefunden ist.
 export interface EraseCheck {
   readonly label: string;
@@ -60,6 +65,7 @@ function EraseSheet({
   const guard = useSheetTapGuard();
   const checkId = useId();
   const erasedId = useId();
+  const staysId = useId();
   const finalId = useId();
   const [error, setError] = useState<string | null>(null);
 
@@ -78,7 +84,7 @@ function EraseSheet({
       guard={guard}
       error={error}
       // Nummer, Folgen und Warnung werden beim Öffnen zusammen vorgelesen.
-      describedBy={`${checkId} ${erasedId} ${finalId}`}
+      describedBy={`${checkId} ${erasedId} ${staysId} ${finalId}`}
       actions={
         <SheetButton
           label={confirmLabel}
@@ -104,16 +110,14 @@ function EraseSheet({
           ))}
         </ul>
       </div>
-      {stays.length === 0 ? null : (
-        <div className="sheet__group">
-          <h3>Bleibt</h3>
-          <ul className="consequences">
-            {stays.map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <div className="sheet__group" id={staysId}>
+        <h3>Bleibt</h3>
+        <ul className="consequences">
+          {stays.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      </div>
       <div className="note note--warning" id={finalId}>
         <AlertIcon />
         <div>
@@ -165,17 +169,17 @@ export function EraseAllSheet({
           : []),
         ...(orders === 0 ? [] : [`${inOrders}: Name, Rufnummer, Adresse und Notizen.`]),
         ...(tickets.length === 0 ? [] : [ticketsErased(tickets)]),
-        'Auch aus den Sicherungen: Wird eine ältere zurückgespielt, wird erneut gelöscht.',
       ]}
-      stays={
-        orders === 0
+      stays={[
+        ...(orders === 0
           ? []
           : [
               byPhone
                 ? 'Die Belege: Datum, Gerichte, Beträge. Sie bleiben 10 Jahre und zeigen „Kundendaten gelöscht“.'
                 : 'Der Beleg: Datum, Gerichte, Beträge. Er bleibt 10 Jahre und zeigt „Kundendaten gelöscht“.',
-            ]
-      }
+            ]),
+        BACKUPS_KEPT_TEXT,
+      ]}
       confirmLabel="Endgültig löschen"
       common={common}
       onConfirm={onConfirm}
@@ -215,13 +219,14 @@ export function EraseEntrySheet({
       check={check}
       erased={[
         'Der Kundeneintrag: Name, Rufnummer, Adresse. Bei Anrufen wird nichts mehr vorgeschlagen, „Adresse merken?“ fragt wieder neu.',
-        'Im Protokoll steht der Widerruf, ohne Personendaten.',
+        'flovu hält den Widerruf fest, ohne Personendaten.',
       ]}
       stays={[
         ...kept.map((line, index) =>
           index === kept.length - 1 ? `${line} Soll alles weg: „Alles löschen“.` : line,
         ),
         'Die Belege.',
+        BACKUPS_KEPT_TEXT,
       ]}
       confirmLabel="Eintrag löschen"
       common={common}

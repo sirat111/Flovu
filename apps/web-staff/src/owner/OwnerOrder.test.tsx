@@ -137,6 +137,13 @@ afterEach(() => {
 });
 
 describe('OwnerOrder', () => {
+  it('says on the receipt that the customer data were erased', async () => {
+    const order = { ...VIEW.order, customer: null, customer_data_erased: true as const };
+    renderOrder(api({ status: 'ok', view: { ...VIEW, order } }));
+    expect(await screen.findByText('Kundendaten gelöscht')).toBeDefined();
+    expect(screen.getByText('Pizza Salami, groß')).toBeDefined();
+  });
+
   it('sets the focus on the heading and leads back to the log', async () => {
     const orderApi = api({ status: 'ok', view: VIEW });
     const { onBack } = renderOrder(orderApi);
