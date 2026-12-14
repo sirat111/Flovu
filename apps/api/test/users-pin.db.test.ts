@@ -8,6 +8,7 @@ import {
   seedUser,
 } from '@fluvo/db/testing';
 import { seedSignedInSession } from './helpers/auth-fixture.js';
+import { searchableFor } from './helpers/control-values.js';
 
 // `POST /users/:id/pin` → setStaffPin, NUR hinter einer owner-Sitzung (ADR 0026
 // Teilentscheidung 5). `user_id` im PFAD; `role_of_caller`/`actor`/`tenant` aus `request.auth`. Body
@@ -60,7 +61,7 @@ describe('POST /users/:id/pin — setStaffPin behind the owner session', () => {
           payload: { pin: badPin },
         });
         expect(res.statusCode).toBe(400);
-        expect(res.body).not.toContain(badPin);
+        expect(searchableFor(res.body, badPin)).not.toContain(badPin);
       }
       const pinHash = await runAsTenant(migrator, owner.tenantId, async () => {
         const r = await migrator.query<{ pin_hash: string | null }>(
@@ -97,7 +98,7 @@ describe('POST /users/:id/pin — setStaffPin behind the owner session', () => {
       });
       expect(asOwner.statusCode).toBe(200);
       // Der PIN taucht in der Antwort nicht auf.
-      expect(asOwner.body).not.toContain(NEW_PIN);
+      expect(searchableFor(asOwner.body, NEW_PIN)).not.toContain(NEW_PIN);
     } finally {
       await app.close();
     }
@@ -185,7 +186,7 @@ describe('POST /users/:id/pin — setStaffPin behind the owner session', () => {
       for (const row of rows) {
         expect(row.actor).toBe(owner.actor);
         // Der PIN steht in keinem Ereignis-Payload.
-        expect(JSON.stringify(row.payload)).not.toContain(NEW_PIN);
+        expect(searchableFor(JSON.stringify(row.payload), NEW_PIN)).not.toContain(NEW_PIN);
       }
     } finally {
       await app.close();

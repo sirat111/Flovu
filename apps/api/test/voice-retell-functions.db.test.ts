@@ -37,6 +37,7 @@ import {
   retellSignature,
   type SignedPost,
 } from './helpers/retell.js';
+import { searchableFor } from './helpers/control-values.js';
 
 // Funktionsaufrufe der KI von Retell (`POST /api/voice/retell/functions`), ohne Retell-Konto mit selbst signierten
 // Bodies. Gleiche Reihenfolge wie die Ereignisse, dazu eine Drossel je Restaurant; danach die Pruef-Funktionen aus
@@ -411,7 +412,7 @@ describe('POST /api/voice/retell/functions — deadline, latency and throttle', 
     expect(missed).toEqual([
       expect.objectContaining({ route: RETELL_FUNCTIONS_URL, error_type: 'deadline' }),
     ]);
-    expect(JSON.stringify(reports)).not.toContain('23125');
+    expect(searchableFor(JSON.stringify(reports), '23125')).not.toContain('23125');
   });
 
   it('a check slower than 150 ms gets one log line with tool, duration and call id only', async () => {
@@ -656,7 +657,7 @@ describe('POST /api/voice/retell/functions — the report path', () => {
     expect(
       logEntries(lines).filter((e) => e['event'] === 'voice.function_unreadable'),
     ).toHaveLength(1);
-    expect(JSON.stringify(reports)).not.toContain('23125');
+    expect(searchableFor(JSON.stringify(reports), '23125')).not.toContain('23125');
     expect(lines.join('\n')).not.toContain('Zeile mit');
   });
 });

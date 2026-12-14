@@ -18,6 +18,7 @@ import {
 } from './helpers/printing-fixture.js';
 import { tapReprint } from './helpers/reprint-fixture.js';
 import { testPrinter, type TestPrinter } from './helpers/test-printer.js';
+import { searchableFor } from './helpers/control-values.js';
 
 // Ein Auftrag, der beim Abholen nicht druckbar ist, ist endgueltig `failed`: Der Bon kommt nie, auch kein
 // Nachdruck. Deshalb geht dieser Fehlschlag ausser ins Log auch an den Meldeweg (ADR 0060), wie eine endgueltig
@@ -114,7 +115,7 @@ describe('CloudPRNT reports a job that cannot be printed to the error reporting 
     expect(failed.statusCode).toBe(404);
     expectOneReport(reports, { tenantId: restaurant.tenantId, orderId, reason: 'render_failed' });
     expect(JSON.stringify(reports)).not.toContain('Testkunde');
-    expect(JSON.stringify(reports)).not.toContain('23125');
+    expect(searchableFor(JSON.stringify(reports), '23125')).not.toContain('23125');
   });
 
   it('a reprint job whose rendering throws is reported the same way', async () => {

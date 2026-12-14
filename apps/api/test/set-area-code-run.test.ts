@@ -1,6 +1,7 @@
 import { MaintenanceSetupError } from '@fluvo/db/maintenance';
 import { describe, expect, it } from 'vitest';
 import { runSetAreaCode, type SetAreaCodePorts } from '../ops/run-set-area-code.js';
+import { searchableFor } from './helpers/control-values.js';
 
 // Ablauf von `pnpm tenant:area-code` ohne Datenbank (Muster ADR 0026): Umgebung, Verbindung und Setzen der Vorwahl
 // werden am Rand ersetzt. Ausgegeben werden nur Anzahlen, nie eine Rufnummer; ueber Fehler nur Klasse und SQLSTATE.
@@ -166,7 +167,7 @@ describe('pnpm tenant:area-code', () => {
     });
     expect(result.code).toBe(1);
     expect(result.err).toContain('23505');
-    expect(result.err).not.toContain('23125');
+    expect(searchableFor(result.err, '23125')).not.toContain('23125');
     expect(result.err).toContain('nichts umgestellt');
   });
 });
