@@ -5,6 +5,7 @@ import type { ApiDeps } from '../src/deps.js';
 import { DayOrdersResponseSchema, PhoneSuffixSearchResponseSchema } from '@fluvo/schemas';
 import { connectMigrator, closeQuietly, type DbClient, runAsTenant } from '@fluvo/db/testing';
 import { seedSignedInSession, unknownSessionCookie } from './helpers/auth-fixture.js';
+import { searchableFor } from './helpers/control-values.js';
 
 // Lese-Routen der Seite „Heute" (ADR 0025/0035/0037, hinter der Sitzung):
 //   GET  /api/orders?view=day      — alle Bestellungen des Geschaeftstags (DayOrdersResponse).
@@ -151,7 +152,7 @@ describe('GET /api/orders?view=day and POST /api/orders/search', () => {
       expect(DayOrdersResponseSchema.parse(res.json()).orders.map((o) => o.id)).toEqual([order]);
       expect(res.body).not.toContain('contact_phone');
       expect(res.body).not.toContain(PHONE_074);
-      expect(res.body).not.toContain('23125');
+      expect(searchableFor(res.body, '23125')).not.toContain('23125');
     } finally {
       await app.close();
     }
@@ -226,7 +227,7 @@ describe('GET /api/orders?view=day and POST /api/orders/search', () => {
       expect([...parsed.data.order_ids].sort()).toEqual([hit, hitWithSeparators].sort());
       // Nur IDs — kein Name, keine Rufnummer.
       expect(res.body).not.toContain('Testkunde');
-      expect(res.body).not.toContain('23125');
+      expect(searchableFor(res.body, '23125')).not.toContain('23125');
 
       const none = await app.inject({
         method: 'POST',
@@ -263,7 +264,7 @@ describe('GET /api/orders?view=day and POST /api/orders/search', () => {
       });
       expect(extraField.statusCode).toBe(400);
       expect(extraField.json()).toMatchObject({ error: 'invalid_input' });
-      expect(extraField.body).not.toContain('1234');
+      expect(searchableFor(extraField.body, '1234')).not.toContain('1234');
 
       const tenantField = await app.inject({
         method: 'POST',
@@ -299,7 +300,7 @@ describe('GET /api/orders?view=day and POST /api/orders/search', () => {
       });
       expect(res.statusCode).toBe(400);
       expect(res.json()).toMatchObject({ error: 'invalid_input' });
-      expect(res.body).not.toContain('074');
+      expect(searchableFor(res.body, '074')).not.toContain('074');
     } finally {
       await app.close();
     }

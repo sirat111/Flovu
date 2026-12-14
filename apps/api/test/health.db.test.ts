@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { DEFAULT_DATABASE_CHECK_TIMEOUT_MS, type ApiDeps } from '../src/deps.js';
+import { searchableFor } from './helpers/control-values.js';
 
 // `GET /api/health` ist die Erreichbarkeitsprüfung des Tablets (ADR 0013): ohne Anmeldung, ohne
 // Mandantendaten. Sie fragt die Datenbank mit einer Mini-Abfrage (Laufzeitrolle `fluvo_app`, keine
@@ -76,7 +77,7 @@ describe('GET /api/health', () => {
       const log = lines.join('\n');
       expect(log).toContain('FakeConnectionError');
       expect(log).not.toContain('Leck');
-      expect(log).not.toContain('23125');
+      expect(searchableFor(log, '23125')).not.toContain('23125');
     } finally {
       await app.close();
     }

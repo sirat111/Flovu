@@ -10,6 +10,7 @@ import {
 } from './helpers/preview-fixture.js';
 import { movableClock } from './helpers/clock.js';
 import { SLOW_MACHINE_TIMEOUT_MS } from './helpers/throttle.js';
+import { searchableFor } from './helpers/control-values.js';
 
 // Die Vorschau wird beim Tippen oft aufgerufen und ist deshalb gedrosselt — mit einer eigenen Instanz,
 // getrennt von der Rufnummernsuche (ADR 0036 D2): Standard 60 je Minute und Geraet, darueber 429 mit
@@ -85,7 +86,7 @@ describe('POST /api/orders/preview throttle', () => {
         expect(limited.statusCode).toBe(429);
         expect(limited.json()).toEqual({ error: 'too_many_requests' });
         expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
-        expect(limited.body).not.toContain('99901');
+        expect(searchableFor(limited.body, '99901')).not.toContain('99901');
 
         clock.advance(WINDOW_MS);
         expect((await preview(app, s)).statusCode).toBe(200);

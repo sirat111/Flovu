@@ -32,6 +32,7 @@ import {
   postRetell,
   retellCall,
 } from './helpers/retell.js';
+import { searchableFor } from './helpers/control-values.js';
 
 // Ende eines Anrufs, waehrend jemand das Gespraech haelt (ADR 0070): Retell wartet auf die Antwort eines Ereignisses
 // 10 s. Der Server antwortet deshalb mit eigener, kurzer Sperrfrist 503 `busy`, lange vor dieser Frist und unabhaengig
@@ -214,7 +215,7 @@ describe('POST /api/voice/retell/events — a busy call end reaches the report p
     expect(reports.filter((report) => report.route === RETELL_EVENTS_URL)).toEqual([
       expect.objectContaining({ kind: 'server.voice_call_busy', error_type: 'busy' }),
     ]);
-    expect(JSON.stringify(reports)).not.toContain('23125');
+    expect(searchableFor(JSON.stringify(reports), '23125')).not.toContain('23125');
     expect(JSON.stringify(reports)).not.toContain('Testkund');
   }, 40_000);
 });
