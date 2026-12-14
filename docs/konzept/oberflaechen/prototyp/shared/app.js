@@ -163,6 +163,15 @@
         'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap';
       root.after(live);
       let toastTimer;
+      // Für Teile einer Seite mit eigenem Zustand (Rückruf-Zettel): neu zeichnen, ansagen, und das laufende Rückgängig
+      // abschließen, denn es gibt nur einen Platz für „Rückgängig“.
+      window.fluvoApp.repaint = () => paint();
+      window.fluvoApp.announce = (text) => (live.textContent = text);
+      window.fluvoApp.closeToast = () => {
+        clearTimeout(toastTimer);
+        ui.undo = null;
+        ui.toast = null;
+      };
 
       const view = () => {
         const v = window.fluvoData.getView(state, ov);
@@ -198,6 +207,7 @@
           (root.querySelector('.now button, .row__open') ?? root.querySelector('.foot a'))?.focus();
       };
       const undoable = (no, msg) => {
+        window.fluvoCallbacks?.closeUndo();
         ui.undo = { no };
         ui.toast = msg;
         live.textContent = `${msg} Rückgängig ist ${UNDO_SECONDS} Sekunden lang möglich.`;
