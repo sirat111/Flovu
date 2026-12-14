@@ -234,13 +234,14 @@ async function answerEscalation(
   }
 }
 
-// Was am Zettel fehlt. Bei einer Wiederholung bleibt der erste Zettel, wie er ist: Was dieser Aufruf schickte, steht
-// womoeglich nicht darauf.
+// Was am Zettel fehlt. Bei einer Wiederholung bleibt der erste Zettel, wie er ist, bis auf eine fehlende Rufnummer: Was
+// dieser Aufruf schickte, steht womoeglich nicht darauf. Ist er schon erledigt, sieht die neue Uebergabe niemand.
 function ticketFlagOf(
   request: EscalationRequest,
   opened: CallbackTicketOpened,
 ): CheckFlag | undefined {
-  if (!opened.created) return 'ticket_repeated';
+  if (opened.resolved) return 'ticket_already_resolved';
+  if (!opened.created) return opened.number_added ? 'ticket_number_added' : 'ticket_repeated';
   return request.incomplete === true || opened.dropped_count > 0 ? 'ticket_incomplete' : undefined;
 }
 
@@ -342,7 +343,7 @@ async function answerQuoteOrder(
   }
   let sealedAnswer: OrderCheckAnswer | undefined;
   let refusal: string | undefined;
-  const seal: QuoteSeal = (saved) => {
+  const seal: QuoteSeal = (saved, draft) => {
     if (deps.expired()) {
       refusal = 'deadline_passed';
       return false;
@@ -350,7 +351,7 @@ async function answerQuoteOrder(
     const said = { ok: true, tool, say: speakSavedQuoteCheck(saved) } as const;
     sealedAnswer = checkAnswer(
       saved.outcome === 'ok'
-        ? { ...said, result: saved, summary: speakQuoteSummary(saved, args) }
+        ? { ...said, result: saved, summary: speakQuoteSummary(saved, draft) }
         : { ...said, result: saved },
     );
     if (sealedAnswer === undefined) refusal = 'invalid_answer';
@@ -498,7 +499,29 @@ const ORDER_TYPES_WITHOUT_ADDRESS: ReadonlySet<unknown> = new Set(
 // dann ab.
 function withSpokenGapsDropped(raw: unknown): unknown {
   if (!isRecord(raw)) return raw;
-  const args = withoutUnspokenCombos(withoutNullName(raw));
+  return withMarkSettled(withAddressSettled(withoutUnspokenCombos(withoutNullName(raw))), raw);
+}
+
+// Das Merkmal „gemerkte Adresse“ zaehlt nur bei einer Lieferung und nur, wenn der Gast keine Adresse genannt hat. Nennt er
+// auch nur einen Teil einer anderen (eine Strasse ohne Postleitzahl), geht es nicht an die alte: Das Merkmal faellt weg,
+// und der Handler fragt nach der Postleitzahl. Ein „nein“ ist dasselbe wie kein Merkmal.
+function withMarkSettled(args: object, raw: object): object {
+  const key = 'use_remembered_address';
+  if (!Object.hasOwn(args, key)) return args;
+  const mark = ownField(args, key);
+  const address = ownField(raw, 'delivery_address');
+  const named = isRecord(address)
+    ? entriesOf(address).some(([, value]) => !isUnspoken(value))
+    : address !== undefined && !isUnspoken(address);
+  const drop =
+    named ||
+    isUnspoken(mark) ||
+    mark === 'nein' ||
+    ORDER_TYPES_WITHOUT_ADDRESS.has(ownField(args, 'order_type'));
+  return drop ? Object.fromEntries(entriesOf(args).filter(([name]) => name !== key)) : args;
+}
+
+function withAddressSettled(args: object): object {
   if (!Object.hasOwn(args, 'delivery_address')) return args;
   const orderType = ownField(args, 'order_type');
   const address = ownField(args, 'delivery_address');
@@ -573,12 +596,18 @@ async function missingOf(
   }
   if (args.order_type !== 'delivery') return undefined;
   const address = args.delivery_address;
-  if (address === undefined) return { outcome: 'address_missing', next_step: 'ask_postal_code' };
+  if (address === undefined) {
+    // Die gemerkte Adresse schlaegt der Port nach; hat er keine, antwortet er wie hier.
+    if (args.use_remembered_address === 'ja') return undefined;
+    return { outcome: 'address_missing', next_step: 'ask_postal_code' };
+  }
   if (address.street === undefined || address.house_number === undefined) {
     return { outcome: 'street_missing', next_step: 'ask_street' };
   }
   return undefined;
 }
+
+const NOT_AVAILABLE_YET = { outcome: 'not_available_yet', next_step: 'proceed' } as const;
 
 async function answerOf(
   tool: Exclude<OrderCheckName, 'quote_order'>,
@@ -608,8 +637,13 @@ async function answerOf(
     case 'get_customer_by_phone': {
       const args = GetCustomerByPhoneArgsSchema.safeParse(raw);
       if (!args.success) return rejected(tool, args.error);
-      const result = await checks.findKnownCustomer(ctx);
-      return { ok: true, tool, result, say: speakCustomerCheck(result) };
+      // Vor „liefern“ erfaehrt niemand, dass es eine gemerkte Adresse gibt (E21).
+      if (args.data.order_type !== DELIVERY) {
+        return { ok: true, tool, result: NOT_AVAILABLE_YET, say: '' };
+      }
+      const customer = await checks.findKnownCustomer(ctx);
+      const { outcome, next_step } = customer;
+      return { ok: true, tool, result: { outcome, next_step }, say: speakCustomerCheck(customer) };
     }
   }
 }

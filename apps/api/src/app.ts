@@ -85,6 +85,7 @@ import { orderChangedBonRoutes } from './routes/order-changed-bon.js';
 import { orderReprintRoutes } from './routes/order-reprint.js';
 import { orderReprintDecisionRoutes } from './routes/order-reprint-decision.js';
 import { printingStatusRoutes } from './routes/printing-status.js';
+import { callbackTicketRoutes } from './routes/callback-tickets.js';
 import { customerRoutes } from './routes/customers.js';
 import { privacyRoutes } from './routes/privacy.js';
 import { menuItemRoutes } from './routes/menu-items.js';
@@ -972,6 +973,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       registerBonRequestRoutes(api, deps, writeThrottles);
       // Druckzustand: dieselbe Drossel-Instanz wie die Lesewege der Uebersicht, ein Budget je Geraet.
       api.register(printingStatusRoutes, { deps, throttle: orderReadThrottle });
+      api.register(callbackTicketRoutes, { deps, throttle: orderReadThrottle });
       api.register(customerRoutes, { deps, searchThrottle: customerSearchThrottle });
       api.register(privacyRoutes, { deps, throttle: privacyThrottle });
       // Schicht- und Abschluss-Routen (routes/shifts.ts, routes/settlements.ts) sind stillgelegt

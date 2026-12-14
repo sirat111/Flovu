@@ -7,7 +7,7 @@
 
 ## Anlass
 
-Kommt die Telefon-KI nicht weiter, stellt sie an einen Menschen durch und ist danach nicht mehr im Anruf. Nimmt dort niemand ab, ginge das Anliegen verloren (Q4, FA-03). Das Studio hat dafür den Rückruf-Zettel entschieden (E6, E14, E22; K13, K26). Dieselbe Scheibe bringt die Einwilligung „merken“ am Telefon (K20). Die gemerkte Adresse ohne Adressfelder (K21) ist noch nicht gebaut, siehe B5.
+Kommt die Telefon-KI nicht weiter, stellt sie an einen Menschen durch und ist danach nicht mehr im Anruf. Nimmt dort niemand ab, ginge das Anliegen verloren (Q4, FA-03). Das Studio hat dafür den Rückruf-Zettel entschieden (E6, E14, E22; K13, K26). Dieselbe Scheibe bringt die Einwilligung „merken“ am Telefon (K20). Die gemerkte Adresse ohne Adressfelder (K21) regelt B5.
 
 ## A · Steht schon fest, wird in AP-221 gebaut
 
@@ -20,7 +20,7 @@ Grundlage: Studio-Entscheidungen von Sirat (2026-12-02/04) und die bestehenden A
    - Klasse a ([ADR 0016](0016-drei-datenklassen.md)), `tenant_id`, RLS mit FORCE, Policies je Befehl, Zwei-Tenant-Test. Einmal erledigt bleibt erledigt.
    - Der Zettel ist keine Bestellung und steht außerhalb der Zustandsmaschine (FA-01, E14).
 2. **Drei Kern-Befehle.**
-   - `openCallbackTicket`: idempotent je Gespräch; eine Wiederholung liefert denselben Zettel und ändert nichts.
+   - `openCallbackTicket`: idempotent je Gespräch; eine Wiederholung liefert denselben Zettel und trägt höchstens eine fehlende Nummer nach (B6).
    - `attachOrderToCallbackTicket`: Entsteht im selben Gespräch noch eine Bestellung, kommt sie in derselben Transaktion auf den Zettel, und der Entwurf wird geleert.
    - `resolveCallbackTicket`: nur ein Mensch. Der Befehl prüft die Akteur-Art, kein Webhook und keine KI schließt einen Zettel (K26).
    - Entwurf: gültiges Angebot, sonst Entwurf der KI, sonst jüngstes Angebot. Ein ungültig gemachtes Angebot ist überholt, deshalb geht der Entwurf der KI ihm vor. *(Präzisierung zu F6, dort „jüngstes Angebot, sonst Entwurf“)* Was die KI nicht nennt, bleibt aus dem jüngsten Angebot; eine Adresse gilt immer als Ganzes. Ein gültiges Angebot ergänzt sie nur um den Namen; nennt sie anderes, trägt der Zettel `incomplete`.
@@ -47,9 +47,9 @@ Grundlage: Studio-Entscheidungen von Sirat (2026-12-02/04) und die bestehenden A
 
 ## B · Entschieden von Sirat am 2026-12-14
 
-Es gilt jeweils die Empfehlung: B1 Option b (7 Tage nach „erledigt“, spätestens 30 Tage nach Anlage), B2 nein, B3 nein, B4 nein, B5 Option b (Merkmal), B6 ja, B7 nein. Gebaut ist davon noch nichts außer B2 bis B4, die der Stand aus AP-221 schon einhält.
+Es gilt jeweils die Empfehlung: B1 Option b (7 Tage nach „erledigt“, spätestens 30 Tage nach Anlage), B2 nein, B3 nein, B4 nein, B5 Option b (Merkmal), B6 ja, B7 nein. Alles ist gebaut (AP-221).
 
-**B1 · Löschfrist des Zettels** (Q10, Frist bestätigt der Anwalt). Ein Zettel ohne Nummer und ohne Bestellung kann trotzdem Name und Adresse tragen. Dasselbe gilt, wenn ein Mensch den Zettel erledigt und im selben Gespräch danach noch eine Bestellung entsteht: Sie kommt nicht mehr auf den Zettel, sein Entwurf bleibt. Solche Zettel findet weder die Rufnummer noch die Bestellnummer, nur eine Frist löscht sie. Sie muss an `callback_tickets` selbst hängen und jeden Zettel treffen, auch einen mit Bestellung; die heutige Durchsicht sieht nur Bestellungen mit Kundendaten. **Die Durchsicht ist deshalb Pflicht vor dem ersten echten Zettel.** Mit V5.5a zu klären: Nannte der Anrufer seine Nummer nur für den Rückruf, führt allein der Zettel von ihr zur Bestellung. Ist er gelöscht (oder war er schon erledigt, als die Bestellung entstand), findet die Nummer deren Kundendaten nicht mehr, nur noch die Bestellnummer und deren eigene Frist.
+**B1 · Löschfrist des Zettels** (Q10, Frist bestätigt der Anwalt). Ein Zettel ohne Nummer und ohne Bestellung kann trotzdem Name und Adresse tragen. Dasselbe gilt, wenn ein Mensch den Zettel erledigt und im selben Gespräch danach noch eine Bestellung entsteht: Sie kommt nicht mehr auf den Zettel, sein Entwurf bleibt. Solche Zettel findet weder die Rufnummer noch die Bestellnummer, nur eine Frist löscht sie. Sie muss an `callback_tickets` selbst hängen und jeden Zettel treffen, auch einen mit Bestellung; die heutige Durchsicht sieht nur Bestellungen mit Kundendaten. **Die Durchsicht ist deshalb Pflicht vor dem ersten echten Zettel.** Folge: Nannte der Anrufer seine Nummer nur für den Rückruf, führt allein der Zettel von ihr zur Bestellung. Ist er gelöscht (oder war er schon erledigt, als die Bestellung entstand), findet die Nummer deren Kundendaten nicht mehr, nur noch die Bestellnummer und deren eigene Frist. Empfehlung: So lassen und die Nummer nicht an die Bestellung kopieren; offen beim Anwalt.
 
 | Option | Dafür | Dagegen |
 |---|---|---|
@@ -97,8 +97,8 @@ In beiden Fällen gilt: Adresse nur bei `delivery`, vorgelesen wird die Straße 
 - **Reihenfolge Telefon:** Anruf-Zeile → Gespräch → (beim Anlegen) Tagesabschluss → Rufnummern-Regel (`tenants`, nur lesend) → Kundeneintrag und Bestellung → Zettel.
 - **Reihenfolge Löschweg:** Rufnummern-Regel (nur per Rufnummer) → Kundeneintrag → Bestellungen → Zettel, Bestellungen nach Kennung sortiert. Beide sperren den Zettel zuletzt. `resolveCallbackTicket` sperrt nur den Zettel.
 - **Ortsvorwahl setzen:** `tenants` → Kundeneinträge → Kundendaten der Bestellungen → Zettel. Gegen die tägliche Durchsicht, die mehrere Bestellungen je Transaktion löscht, kann es sich selten verklemmen; PostgreSQL rollt dann eine Seite ganz zurück, beide sind wiederholbar.
-- Kommt während „Alles zu dieser Rufnummer“ eine Bestellung auf den Zettel, bricht die Löschung ganz ab (heute als 500); der nächste Versuch sieht sie.
-- `openCallbackTicket` liest unter der Gesprächssperre, ob es schon einen Zettel gibt, und ändert ihn dann nicht.
+- Kommt während „Alles zu dieser Rufnummer“ eine Bestellung auf den Zettel, bricht die Löschung ganz ab. Die Route wiederholt sie einmal, ebenso nach einer Verklemmung; scheitert auch das, antwortet sie 503, und nichts ist gelöscht.
+- `openCallbackTicket` liest unter der Gesprächssperre, ob es schon einen Zettel gibt, und trägt dann höchstens die fehlende Nummer nach.
 - Der Verweis des Zettels auf `orders` löscht nichts mit: Bestellungen werden nie gelöscht. Auf `customers` verweist der Zettel nicht.
 - Alle Fremdschlüssel sind `NOT VALID` wie in den Migrationen 0056 und 0058 (Prüfung unter FORCE RLS).
 
@@ -116,8 +116,8 @@ Monolith: eine Tabelle, kein neuer Dienst. Modulgrenze: `voice` ruft nur Kern-Be
 
 ## Folgen
 
-- Nachgezogen: ADR 0060, 0066 und 0070, Datenwörterbuch, Q4 und Q10, FA-03, Betriebs-Anleitung zum Rückroll. Mit V5.4 und V5.6 nachzuziehen: ADR 0007 (Vorlese-Stufe), ADR 0069 (Messvorgabe: `escalated` wird gesetzt), Studio F6 (Reihenfolge des Entwurfs) und E21 (Merkmal statt `address_ref`).
-- Vor dem ersten echten Zettel stehen: Frist-Durchsicht (B1), Anzeige am Tablet, Auskunft und Löschen im Inhaber-Bereich samt Datei (heute zeigt die Seite bei einem bloßen Zettel „Nichts gespeichert“), Ausrollen Schritt 1 und 2. Bis dahin hält nur die Vorlage die Funktion zurück: Ihre Prüfliste kennt `escalate_to_human` jetzt als bekannte Funktion, ein Test vergleicht die angebotenen Namen genau.
+- Nachgezogen: ADR 0060, 0066 und 0070, Datenwörterbuch, Q4 und Q10, FA-03, Betriebs-Anleitung zum Rückroll. Mit V5.6 nachzuziehen: ADR 0007 (Vorlese-Stufe), ADR 0069 (Messvorgabe: `escalated` wird gesetzt), Studio F6 (Reihenfolge des Entwurfs), E21 und S18 (Merkmal statt `address_ref`, Wortlaut).
+- Vor dem ersten echten Zettel stehen: Anzeige am Tablet, Auskunft und Löschen im Inhaber-Bereich samt Datei (heute zeigt die Seite bei einem bloßen Zettel „Nichts gespeichert“), Ausrollen Schritt 1 und 2. Bis dahin hält nur die Vorlage die Funktion zurück: Ihre Prüfliste kennt `escalate_to_human` jetzt als bekannte Funktion, ein Test vergleicht die angebotenen Namen genau.
 - Mit V5.6 zu prüfen: der Entwurf in der Form von `quote_order` (das Studio schickt ihn als Text, den verwirft der Server), eigene Drossel für `escalate_to_human`, eine Meldung, wenn auch der zweite Versuch scheitert, und ein unlesbarer Aufruf, der heute 200 bekommt.
 
 ## Wann neu bewerten
@@ -125,3 +125,15 @@ Monolith: eine Tabelle, kein neuer Dienst. Modulgrenze: `voice` ruft nur Kern-Be
 - Der Anwalt nennt eine andere Frist oder wertet `allergy` als Gesundheitsdatum.
 - Ein Kanal braucht mehr als einen Zettel je Gespräch.
 - Im Piloten bleiben Zettel liegen oder werden versehentlich erledigt.
+
+## Nachtrag 2026-12-14 · Umsetzung von B1, B5, B6 und B7
+
+- **B1:** Die Frist steht in `retention-trigger.ts`, für jedes Restaurant gleich. Die Durchsicht löscht je Zettel über `eraseCustomerData` (`expired_ticket`, kein Weg für Menschen) und prüft die Frist noch einmal in der Anweisung. War ein Zettel noch offen, meldet sie `retention_open_tickets_erased` mit Restaurant und Anzahl.
+- **B5:** `get_customer_by_phone` antwortet mit einem Satz, der nur die Straße nennt. `quote_order` nimmt `use_remembered_address`. Es zählt nur bei Lieferung und nur, wenn die KI selbst keine Adresse nennt; eine genannte Adresse geht vor. Der Server schlägt über die übermittelte Nummer nach, und auch die Zusammenfassung nennt nur die Straße. Das Angebot hält fest, dass die Adresse gemerkt war (`delivery_address_remembered`), und der Zettel übernimmt das Merkmal: Wer zurückruft, fragt die Adresse ab und liest sie nicht vor. Steht im Feld „Straße“ eine Zahl, die kein Datum ist, nennt der Satz gar keine Straße. Passt der gemerkte Ortsteil zu keiner Zone mehr, fragt die KI nach der Adresse.
+- **B6:** Migration 0064 gibt der Laufzeitrolle das Recht auf `callback_phone`; der Trigger lässt genau einen Wert am offenen Zettel zu. Sonst ändert die Wiederholung nichts.
+- **B7:** `createOrder` kennt die Eingabe `keep_known_address`; der Kern verzweigt nicht nach Kanal. Widerspricht ein Teil der Adresse dem Eintrag, bleibt er ganz unverändert, auch seine Frist, und die Bestellung verweist nicht auf ihn. Das „Ja“ steht trotzdem im Nachweis, ohne Kundeneintrag. Bei derselben Adresse frischt es den Eintrag auf und zieht höchstens den Ortsteil nach, nie Name oder Etage. Grenze: „Hauptstr.“ und „Hauptstraße“ gelten als verschieden; dann bleibt der Eintrag, wie er ist.
+- **Lesen und Erledigen:** `GET /api/callback-tickets` (die neuesten 200 offenen, der am längsten wartende zuerst, ältere gezählt; dazu bis zu 20 in den letzten 7 Tagen erledigte) und `POST /api/callback-tickets/:id/resolve`, beide für Annahme und Inhaber.
+- **Zweite Übergabe nach „erledigt“:** Der Anruf behält seinen einen, schon erledigten Zettel; auf der offenen Liste steht nichts. Die Meldung trägt dann `ticket_already_resolved`. Ob stattdessen ein neuer Zettel entstehen soll, ist offen (AP-221, Frage 4).
+- **Restrisiko bei gefälschter Nummer:** Wer mit der Nummer eines Gastes anruft (auch ein Mitbewerber), erfährt, dass es eine gemerkte Adresse gibt, und die Straße; Gebühr und Mindestbestellwert grenzen die Zone ein. Gehört zur Anwaltsfrage E25 (Q10).
+- **Zurückrollen:** Eine ältere Fassung liest Angebote mit `delivery_address_remembered` nicht. Zuerst die Retell-Vorlage zurücknehmen, dann zehn Minuten warten, bis die Angebote abgelaufen sind.
+- **Fragen an den Anwalt (Q10):** Grund „Allergie“ oder weggelassene Zutat als Gesundheitsdatum? Rechtsgrundlage bei Anrufern ohne Bestellung? Darf die KI die Straße nennen, obwohl eine Nummer gefälscht sein kann? Genügt ein „Ja“ im Nachweis, wenn wegen einer anderen gemerkten Adresse nichts gespeichert wird, und muss der Anrufer das erfahren? Genügt die Suche über die Bestellnummer, wenn die nur für den Rückruf genannte Nummer mit dem Zettel gelöscht ist?

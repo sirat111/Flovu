@@ -308,7 +308,7 @@ describe('order checks between two restaurants', () => {
     const ctx = { callerPhone: PHONE_A };
     expect(await withTenant(a, (tx) => findKnownCustomer(tx, ctx))).toMatchObject({
       outcome: 'found',
-      customer_id: customerA,
+      street: STREET_A,
     });
     expect(await withTenant(b, (tx) => findKnownCustomer(tx, ctx))).toEqual({
       outcome: 'not_found',

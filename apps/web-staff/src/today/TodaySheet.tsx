@@ -15,6 +15,7 @@ import { PrintSection } from './PrintSection';
 import { SHEET_GONE_TEXT, useTodayReprint } from './TodayReprintNotice';
 import type { ReprintKeys } from './reprint-keys';
 import { ENDED_HINT, isOpen, type DetailState, type HistoryState } from './sheet-state';
+import { useGoneFocus } from './use-gone-focus';
 import { useSheetLoads } from './use-sheet-loads';
 
 // Detailblatt der Seite „Heute“ (Prototyp annahme-heute, `sheetHtml`): modal, Überschrift „Bestellung
@@ -78,6 +79,7 @@ export function TodaySheet({
   onNoticeSettled,
 }: TodaySheetProps) {
   const titleId = useId();
+  const describeId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const historyHeadingRef = useRef<HTMLHeadingElement>(null);
   // Detail und Verlauf können dieselbe abgelaufene Sitzung melden; nach oben geht sie nur einmal.
@@ -130,12 +132,7 @@ export function TodaySheet({
     loads.retryHistory();
   };
 
-  // Der Nachdruck fand die Bestellung nicht mehr: wie beim Laden „nicht mehr vorhanden“. Der Abschnitt mit dem
-  // getippten Knopf verschwindet dabei; der Fokus bleibt im Blatt, auf seiner Überschrift.
-  const reprintGone = useCallback(() => {
-    headingRef.current?.focus();
-    markGone();
-  }, [markGone]);
+  const goneShown = useGoneFocus(detail.kind === 'not_found', headingRef);
 
   const number = detail.kind === 'ready' ? detail.order.order_number : orderNumber;
   const hint = detail.kind === 'ready' ? ENDED_HINT[detail.order.status] : null;
@@ -161,6 +158,12 @@ export function TodaySheet({
         // Steht der Pflicht-Hinweis, ist er der eine modale Dialog.
         aria-modal={!reprint.inert}
         aria-labelledby={titleId}
+        // Beschreibung des Blatts: beim Öffnen die Ladezeile, danach der Stand. Ein Vorleser liest sie beim Betreten des
+        // Blatts, eine geänderte sagt er nicht von selbst an — gewollt, keine Ansage „geladen“. Fehlerfläche und „nicht
+        // mehr vorhanden“ melden sich selbst.
+        aria-describedby={
+          detail.kind === 'loading' || detail.kind === 'ready' ? describeId : undefined
+        }
         onKeyDown={keepFocusInside}
       >
         {/* Außerhalb des inerten Teils, von Anfang an: Die Ansage nach der Wahl kommt im selben Zug, in dem der Rest
@@ -178,6 +181,7 @@ export function TodaySheet({
           </div>
           <DetailHead
             state={detail}
+            describeId={describeId}
             timezone={timezone}
             onRetry={retryDetail}
             connection={connection}
@@ -196,17 +200,14 @@ export function TodaySheet({
               copiesApi={printingApi}
               printStatus={printStatus}
               onSessionExpired={reportExpired}
-              onGone={reprintGone}
+              // Der Nachdruck fand die Bestellung nicht mehr: wie beim Laden „nicht mehr vorhanden“.
+              onGone={markGone}
               // Inzwischen storniert: still neu laden, der Abschnitt mit dem Fokus bleibt stehen und sperrt danach.
               onCancelled={reloadQuietly}
             />
           ) : null}
           <SheetPrintSaidRegion />
-          {/* Status-Region von Anfang an im Baum (leer); manche Vorleser sagen eine erst mit dem Text
-            eingefügte Region nicht an. */}
-          <div role="status">
-            {detail.kind === 'not_found' ? <p className="sheet__hint">{SHEET_GONE_TEXT}</p> : null}
-          </div>
+          <GoneNote shown={goneShown} saidElsewhere={reprint.saidGone} />
           {detail.kind === 'ready' || detail.kind === 'loading' ? (
             <HistorySection
               state={history}
@@ -238,26 +239,54 @@ export function TodaySheet({
   );
 }
 
+// „Nicht mehr vorhanden“. Die Status-Region steht von Anfang an im Baum (leer); manche Vorleser sagen eine erst mit dem
+// Text eingefügte Region nicht an. Hat der Pflicht-Hinweis den Satz schon angesagt, steht er still daneben: ein zweites
+// Mal käme sonst hier.
+function GoneNote({
+  shown,
+  saidElsewhere,
+}: {
+  readonly shown: boolean;
+  readonly saidElsewhere: boolean;
+}) {
+  const line = shown ? <p className="sheet__hint">{SHEET_GONE_TEXT}</p> : null;
+  return (
+    <>
+      <div role="status">{saidElsewhere ? null : line}</div>
+      {saidElsewhere ? line : null}
+    </>
+  );
+}
+
 // Was über dem Verlauf steht: Stand, Ladehinweis oder Fehlerfläche. Der Verlauf bleibt dabei an seinem
 // Platz im Baum, sein Fokus überlebt das Eintreffen des Details.
 function DetailHead({
   state,
+  describeId,
   timezone,
   onRetry,
   connection,
 }: {
   readonly state: DetailState;
+  // Ladezeile und Stand tragen sie; das Blatt beschreibt sich damit.
+  readonly describeId: string;
   readonly timezone: string;
   readonly onRetry: () => void;
   readonly connection: ConnectionStatus;
 }) {
-  if (state.kind === 'loading') return <p className="sheet__hint">Bestellung wird geladen…</p>;
-  // „Nicht mehr vorhanden“ steht in der Status-Region des Blatts (siehe dort).
+  if (state.kind === 'loading') {
+    return (
+      <p className="sheet__hint" id={describeId}>
+        Bestellung wird geladen…
+      </p>
+    );
+  }
+  // „Nicht mehr vorhanden“ sagt `GoneNote` an.
   if (state.kind === 'not_found') return null;
   if (state.kind === 'failed') {
     return <SheetError failure={state.failure} onRetry={onRetry} connection={connection} />;
   }
-  return <DetailStatus order={state.order} timezone={timezone} />;
+  return <DetailStatus order={state.order} timezone={timezone} id={describeId} />;
 }
 
 function HistorySection({

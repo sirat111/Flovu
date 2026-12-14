@@ -107,7 +107,10 @@ async function lockOrder(tx: Tx, orderId: string): Promise<readonly OrderRow[]> 
   return res.rows;
 }
 
-async function planOf(tx: Tx, input: EraseCustomerDataInput): Promise<Plan | null> {
+type ExpiredTicketInput = Extract<EraseCustomerDataInput, { scope: 'expired_ticket' }>;
+type PlannedInput = Exclude<EraseCustomerDataInput, ExpiredTicketInput>;
+
+async function planOf(tx: Tx, input: PlannedInput): Promise<Plan | null> {
   if (input.scope === 'order') {
     return {
       customerId: null,
@@ -169,9 +172,17 @@ async function deleteCustomer(tx: Tx, customerId: string | null): Promise<string
   return res.rows[0]?.id ?? null;
 }
 
+// Eigene Klasse, damit die aufrufende Schicht genau diesen Fall wiederholt und jeden anderen Fehler meldet.
+export class ErasureOvertakenError extends Error {
+  constructor() {
+    super('eraseCustomerData: waehrend der Loeschung kam eine Bestellung hinzu');
+    this.name = 'ErasureOvertakenError';
+  }
+}
+
 // Die ganze Zeile, offen wie erledigt: Ohne Nummer, Name und Adresse sagt ein Zettel nichts mehr. Sperr-Reihenfolge:
 // Kundeneintrag, Bestellungen, dann die Zettel. Zwei Loeschungen verschiedener Nummern koennen dieselben Zettel treffen;
-// verklemmen sie sich, rollt PostgreSQL eine ganz zurueck.
+// sie sperren sie deshalb sortiert, wie die taegliche Durchsicht, und warten aufeinander, statt sich zu verklemmen.
 async function deleteTickets(
   tx: Tx,
   match: { readonly phoneKey: string | null; readonly orderIds: readonly string[] },
@@ -179,6 +190,12 @@ async function deleteTickets(
   if (match.phoneKey === null && match.orderIds.length === 0) return [];
   const ofOrders =
     match.orderIds.length === 0 ? sql`false` : sql`order_id in ${[...match.orderIds]}`;
+  await tx.execute(sql`
+    select id from callback_tickets
+     where tenant_id = ${TENANT} and (callback_phone_key = ${match.phoneKey} or ${ofOrders})
+     order by id
+       for update
+  `);
   const res = await tx.execute<IdRow & { order_id: string | null }>(sql`
     delete from callback_tickets
      where tenant_id = ${TENANT} and (callback_phone_key = ${match.phoneKey} or ${ofOrders})
@@ -187,9 +204,28 @@ async function deleteTickets(
   // Die Bestellung kam erst waehrend dieser Loeschung auf den Zettel: Ihre Kundendaten blieben stehen, und nichts fuehrte
   // mehr von der Nummer zu ihr. Alles zurueck; der naechste Versuch sieht sie.
   if (res.rows.some((row) => row.order_id !== null && !match.orderIds.includes(row.order_id))) {
-    throw new Error('eraseCustomerData: waehrend der Loeschung kam eine Bestellung hinzu');
+    throw new ErasureOvertakenError();
   }
   return res.rows.map((row) => row.id).sort();
+}
+
+// Ein abgelaufener Zettel ueber seine Kennung (Loeschfrist, ADR 0074). Die Frist steht in der Bedingung wie beim
+// Kundeneintrag. Nur der Zettel geht: Die Bestellung daran behaelt ihre Kundendaten bis zu ihrer eigenen Frist.
+async function eraseExpiredTicket(
+  tx: Tx,
+  input: ExpiredTicketInput,
+  deps: Clock,
+): Promise<EraseCustomerDataResult> {
+  const res = await tx.execute<IdRow>(sql`
+    delete from callback_tickets
+     where tenant_id = ${TENANT} and id = ${input.ticket_id}
+       and (resolved_at < ${input.resolved_before} or created_at < ${input.opened_before})
+    returning id
+  `);
+  const ticketIds = res.rows.map((row) => row.id);
+  if (ticketIds.length === 0) return { ok: false, error: 'not_found' };
+  await recordInRegister(tx, { customerIds: [], orders: new Map(), ticketIds }, deps.now());
+  return { ok: true, customer_entries: 0, orders: 0, ...ticketCountOf(ticketIds) };
 }
 
 async function deleteTicketsById(tx: Tx, ids: readonly string[]): Promise<readonly string[]> {
@@ -228,7 +264,10 @@ async function recordInRegister(tx: Tx, erased: Erased, now: Date): Promise<void
   }
 }
 
-type EventScope = EraseScope | typeof REGISTER_REPLAY_SCOPE | typeof AREA_CODE_MERGE_SCOPE;
+type EventScope =
+  | Exclude<EraseScope, 'expired_ticket'>
+  | typeof REGISTER_REPLAY_SCOPE
+  | typeof AREA_CODE_MERGE_SCOPE;
 
 async function recordEvents(
   tx: Tx,
@@ -277,6 +316,7 @@ export async function eraseCustomerData(
   const parsed = EraseCustomerDataInputSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: 'invalid_input' };
   const data = parsed.data;
+  if (data.scope === 'expired_ticket') return eraseExpiredTicket(tx, data, deps);
 
   const plan = await planOf(tx, data);
   if (plan === null) return { ok: false, error: 'not_found' };

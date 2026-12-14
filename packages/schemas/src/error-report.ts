@@ -11,7 +11,7 @@ export const SERVER_ERROR_KINDS = [
   'server.db_idle_connection',
   'server.dispatch_failed',
   // Die taegliche Durchsicht der Loeschfristen braucht einen Menschen (ADR 0066 Abschnitt 6): Durchlauf oder Restaurant
-  // gescheitert, offene Bestellung ueber der Frist behalten, kein Restaurant gefunden oder Gefundenes nicht geloescht.
+  // gescheitert, offene Bestellung ueber der Frist behalten, offene Rueckruf-Zettel geloescht, kein Restaurant gefunden oder Gefundenes nicht geloescht.
   // Der Grund steht in `error_type`.
   'server.retention_failed',
   // Der Aufraeum-Takt der Angebote (ADR 0070) ist gescheitert, ganz oder fuer ein Restaurant, oder fand kein Restaurant;
@@ -179,6 +179,8 @@ export const CLIENT_API_ROUTES = [
   '/api/business-days/close',
   '/api/business-days/closing',
   '/api/business-days/today',
+  '/api/callback-tickets',
+  '/api/callback-tickets/:id/resolve',
   '/api/closures',
   '/api/closures/:id/remove',
   '/api/customers/search',

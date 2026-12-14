@@ -179,11 +179,17 @@ const VOICE_FIELDS = {
   combos: z.array(WishedComboSchema).max(MAX_WISHED_COMBOS).readonly().optional(),
   combo_answer: ComboAnswerSchema.optional(),
 };
+// `use_remembered_address`: Der Gast will wieder an die gemerkte Adresse beliefert werden. Die KI kennt sie nicht; der
+// Server schlaegt sie zur uebermittelten Nummer nach. Eine genannte Adresse geht vor.
 export const QuoteOrderArgsSchema = z.discriminatedUnion('order_type', [
   QuotePickupDraftSchema.omit(PERSON_ONLY).extend(VOICE_FIELDS).strict(),
   QuoteTakeawayDraftSchema.omit(PERSON_ONLY).extend(VOICE_FIELDS).strict(),
   QuoteDeliveryDraftSchema.omit(PERSON_ONLY)
-    .extend({ ...VOICE_FIELDS, delivery_address: VoiceAddressSchema.optional() })
+    .extend({
+      ...VOICE_FIELDS,
+      delivery_address: VoiceAddressSchema.optional(),
+      use_remembered_address: z.enum(['ja', 'nein']).optional(),
+    })
     .strict(),
 ]);
 export type QuoteOrderArgs = z.infer<typeof QuoteOrderArgsSchema>;
@@ -234,8 +240,12 @@ export type ValidateAddressArgs = z.infer<typeof ValidateAddressArgsSchema>;
 export const GetOpeningStateArgsSchema = z.object({}).strict();
 export type GetOpeningStateArgs = z.infer<typeof GetOpeningStateArgsSchema>;
 
-// Die Rufnummer des Anrufers setzt der Server; ein Feld dafuer in den Argumenten ist ein Fehler.
-export const GetCustomerByPhoneArgsSchema = z.object({}).strict();
+// Die Rufnummer des Anrufers setzt der Server; ein Feld dafuer in den Argumenten ist ein Fehler. Die Bestellart bleibt
+// ungeprueft: Nur genau `delivery` laesst nachschlagen, alles andere (leer, unklar, fehlend) heisst „steht noch nicht
+// fest“ und kostet den Anrufer keine Rueckfrage.
+export const GetCustomerByPhoneArgsSchema = z
+  .object({ order_type: z.unknown().optional() })
+  .strict();
 export type GetCustomerByPhoneArgs = z.infer<typeof GetCustomerByPhoneArgsSchema>;
 
 // --- Ergebnisse --------------------------------------------------------------------------------------
@@ -882,36 +892,30 @@ export const OpeningCheckSchema = z.discriminatedUnion('outcome', [
 ]);
 export type OpeningCheck = z.infer<typeof OpeningCheckSchema>;
 
-// Ohne Name und ohne die angezeigte Rufnummer: Die KI bestaetigt nur die Adresse, und die Nummer kennt der Server
-// ohnehin. Gefunden heisst: mit vollstaendiger Adresse (Strasse, Hausnummer, PLZ) zum Vorlesen; ein Kunde ohne sie ist
-// nur bekannt.
-const CUSTOMER = RememberedCustomerSchema.shape;
-const FoundCustomerSchema = z
-  .object({
-    outcome: z.literal('found'),
-    next_step: z.literal('proceed'),
-    customer_id: StoredIdSchema,
-    street: CUSTOMER.street.unwrap(),
-    house_number: CUSTOMER.house_number.unwrap(),
-    postal_code: CUSTOMER.postal_code.unwrap(),
-    city_district: CUSTOMER.city_district,
-  })
-  .strict();
-
-// Keine Rufnummer uebermittelt ist ein normaler Fall, kein Fehler (Q1).
+// Was der Kern ueber den gemerkten Kunden zur Nummer des Anrufers sagt: hoechstens die Strasse, fuer den Satz des
+// Servers. Name, Nummer, Kennung, Hausnummer, Postleitzahl, Ortsteil und Etage stehen nie darin. Gefunden heisst: mit
+// vollstaendiger Adresse (Strasse, Hausnummer, PLZ); ein Kunde ohne sie zaehlt als nicht gefunden. Keine Rufnummer uebermittelt
+// ist ein normaler Fall, kein Fehler (Q1).
+const withoutDetail = <O extends string>(outcome: O) =>
+  z.object({ outcome: z.literal(outcome), next_step: z.literal('proceed') }).strict();
+const NoNumberSchema = withoutDetail('no_number');
+const NoCustomerSchema = withoutDetail('not_found');
+const FoundCustomerSchema = withoutDetail('found');
 export const KnownCustomerCheckSchema = z.discriminatedUnion('outcome', [
-  z.object({ outcome: z.literal('no_number'), next_step: z.literal('proceed') }).strict(),
-  z.object({ outcome: z.literal('not_found'), next_step: z.literal('proceed') }).strict(),
-  z
-    .object({
-      outcome: z.literal('known_without_address'),
-      next_step: z.literal('proceed'),
-      customer_id: StoredIdSchema,
-    })
-    .strict(),
-  FoundCustomerSchema,
+  NoNumberSchema,
+  NoCustomerSchema,
+  FoundCustomerSchema.extend({ street: RememberedCustomerSchema.shape.street.unwrap() }).strict(),
 ]);
 export type KnownCustomerCheck = z.infer<typeof KnownCustomerCheckSchema>;
+
+// Was die KI davon bekommt: nur das Ergebnis, die Strasse allein im Satz (ADR 0074 B5). `not_available_yet`: Ob
+// geliefert wird, steht noch nicht fest; nachgeschlagen ist dann nichts.
+const RememberedAddressOfferSchema = z.discriminatedUnion('outcome', [
+  NoNumberSchema,
+  NoCustomerSchema,
+  FoundCustomerSchema,
+  withoutDetail('not_available_yet'),
+]);
 
 // --- Antwort an die KI und Meldung ------------------------------------------------------------------
 
@@ -1015,8 +1019,15 @@ export const OrderCheckAnswerSchema = z.union([
     .strict(),
   answered('validate_address', AddressCheckSchema),
   answered('get_opening_state', OpeningCheckSchema),
-  // Ohne Nummer oder ohne gemerkten Kunden gibt es fuer den Anrufer nichts zu sagen.
-  answered('get_customer_by_phone', KnownCustomerCheckSchema, SpokenSchema.or(z.literal(''))),
+  // Nur zu einer gemerkten Adresse gibt es fuer den Anrufer etwas zu sagen.
+  answered(
+    'get_customer_by_phone',
+    RememberedAddressOfferSchema,
+    SpokenSchema.or(z.literal('')),
+  ).refine((answer) => (answer.say !== '') === (answer.result.outcome === 'found'), {
+    message: 'only a remembered address has something to say',
+    path: ['say'],
+  }),
   z
     .object({
       ok: z.literal(false),
@@ -1055,7 +1066,7 @@ const RESULT_OUTCOMES = [
   ),
   ...AddressCheckSchema.options.map((o) => o.shape.outcome.value),
   ...OpeningCheckSchema.options.map((o) => o.shape.outcome.value),
-  ...KnownCustomerCheckSchema.options.map((o) => o.shape.outcome.value),
+  ...RememberedAddressOfferSchema.options.map((o) => o.shape.outcome.value),
   'ordered',
   'total_changed',
   ...ORDER_NOT_CREATED_OUTCOMES,
@@ -1078,10 +1089,18 @@ export type OrderCheckOutcome = z.infer<typeof OrderCheckOutcomeSchema>;
 export const CheckErrorClassSchema = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,59}$/);
 
 // Der Aufruf gelang, aber nicht alles darin zaehlte. `ticket_incomplete`: Am Zettel fehlt etwas, das die KI schickte.
-// `ticket_repeated`: Der Anruf hatte schon einen Zettel, der unveraendert blieb. `consent_ignored`: eine Antwort auf
+// `ticket_repeated`: Der Anruf hatte schon einen Zettel, der unveraendert blieb; `ticket_number_added`: Er bekam nur die
+// fehlende Rueckrufnummer; `ticket_already_resolved`: Er war schon erledigt, die neue Uebergabe steht auf keiner offenen
+// Liste. `consent_ignored`: eine Antwort auf
 // „Adresse merken?“, die weder „ja“, „nein“ noch „unklar“ ist, oder ein „ja“ oder „nein“ ohne bekannte Fassung oder ohne
 // uebermittelte Rufnummer.
-export const CheckFlagSchema = z.enum(['ticket_incomplete', 'ticket_repeated', 'consent_ignored']);
+export const CheckFlagSchema = z.enum([
+  'ticket_incomplete',
+  'ticket_repeated',
+  'ticket_number_added',
+  'ticket_already_resolved',
+  'consent_ignored',
+]);
 export type CheckFlag = z.infer<typeof CheckFlagSchema>;
 
 // Meldung je Aufruf fuers Log: welche Funktion, welcher Ergebnis-Code, wie lange, welcher Anruf, bei einem

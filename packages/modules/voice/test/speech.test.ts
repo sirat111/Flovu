@@ -23,7 +23,6 @@ const ITEM = '11111111-1111-4111-8111-111111111111';
 const VARIANT = '22222222-2222-4222-8222-222222222222';
 const OTHER_VARIANT = '33333333-3333-4333-8333-333333333333';
 const ZONE = '44444444-4444-4444-8444-444444444444';
-const CUSTOMER = '55555555-5555-4555-8555-555555555555';
 const GROUP = '66666666-6666-4666-8666-666666666666';
 const CHOICE = '77777777-7777-4777-8777-777777777777';
 
@@ -264,20 +263,7 @@ const OPENING = {
 const CUSTOMERS = {
   no_number: { outcome: 'no_number', next_step: 'proceed' },
   not_found: { outcome: 'not_found', next_step: 'proceed' },
-  found: {
-    outcome: 'found',
-    next_step: 'proceed',
-    customer_id: CUSTOMER,
-    street: 'Teststraße (erfunden)',
-    house_number: '7a',
-    postal_code: '99901',
-    city_district: null,
-  },
-  known_without_address: {
-    outcome: 'known_without_address',
-    next_step: 'proceed',
-    customer_id: CUSTOMER,
-  },
+  found: { outcome: 'found', next_step: 'proceed', street: 'Teststraße (erfunden)' },
 } satisfies ByOutcome<KnownCustomerCheck>;
 
 describe('every outcome has a short sentence without IDs or numbers', () => {
@@ -299,10 +285,31 @@ describe('every outcome has a short sentence without IDs or numbers', () => {
   it.each(Object.values(OPENING))('get_opening_state $outcome', (result) => {
     expectSpeakable(speakOpeningCheck(result), result.outcome);
   });
-  it.each([CUSTOMERS.found, CUSTOMERS.known_without_address])(
-    'get_customer_by_phone $outcome',
-    (result) => {
-      expectSpeakable(speakCustomerCheck(result), result.outcome);
+  it('get_customer_by_phone found', () => {
+    expectSpeakable(speakCustomerCheck(CUSTOMERS.found), 'found');
+  });
+
+  // Im freien Feld „Strasse“ kann die Hausnummer stehen; sie darf niemand hoeren (E25).
+  it.each([
+    'Teststraße 7a',
+    'Testgasse 12',
+    'Testweg 3, Hinterhaus',
+    'Testplatz 12.',
+    'Teststr. 12. Hinterhaus',
+    'Teststr. 12.a',
+    'Teststr. 5./6. Hof',
+    'Teststr. 12. 2. Etage',
+    'Teststraße １２',
+    'Straße des 17. Juni 5',
+  ])('get_customer_by_phone does not say the street %j, it carries a house number', (street) => {
+    const said = speakCustomerCheck({ ...CUSTOMERS.found, street });
+    expect(said).toBe('Soll es an dieselbe Adresse gehen wie beim letzten Mal?');
+  });
+
+  it.each(['Straße des 17. Juni', 'Platz des 4. Juli', 'Str. des 1. Mai'])(
+    'get_customer_by_phone says %j, whose name carries a date',
+    (street) => {
+      expect(speakCustomerCheck({ ...CUSTOMERS.found, street })).toContain(street);
     },
   );
 
@@ -526,15 +533,16 @@ describe('get_opening_state sentences', () => {
 });
 
 describe('get_customer_by_phone sentences', () => {
-  it('confirms only the address of a remembered customer', () => {
-    const text = speakCustomerCheck(CUSTOMERS.found);
-    expect(text).toContain('Teststraße (erfunden)');
-    expect(text).toContain('7a');
+  it('asks for the street of the remembered address', () => {
+    expect(speakCustomerCheck(CUSTOMERS.found)).toBe(
+      'Soll es wieder an die Adresse Teststraße (erfunden) gehen?',
+    );
   });
 
-  it('says that no address is stored for a customer known without one', () => {
-    const text = speakCustomerCheck(CUSTOMERS.known_without_address);
-    expect(text).toMatch(/keine.*Adresse/);
+  it('asks without the street when it is too long for one sentence', () => {
+    const text = speakCustomerCheck({ ...CUSTOMERS.found, street: 'Langeweg'.repeat(25) });
+    expect(text).not.toContain('Langeweg');
+    expectSpeakable(text, 'found');
   });
 
   it('never names the customer, even if a name slips into the result', () => {

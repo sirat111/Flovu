@@ -618,8 +618,15 @@ describe('get_opening_state arguments', () => {
 });
 
 describe('get_customer_by_phone arguments', () => {
-  it('accepts only the empty object', () => {
-    expect(GetCustomerByPhoneArgsSchema.safeParse({}).success).toBe(true);
+  it('accepts the order type, whatever text the provider puts there, or nothing', () => {
+    for (const args of [
+      {},
+      { order_type: 'delivery' },
+      { order_type: 'unclear' },
+      { order_type: '' },
+    ]) {
+      expect(GetCustomerByPhoneArgsSchema.safeParse(args).success).toBe(true);
+    }
   });
 
   it('rejects a phone number in the arguments: the number comes from the server', () => {
@@ -661,52 +668,47 @@ describe('a line of a saved quote', () => {
 });
 
 describe('answer to the AI', () => {
-  const FOUND = {
-    outcome: 'found',
-    next_step: 'proceed',
-    customer_id: CUSTOMER_ID,
-    street: STREET,
-    house_number: '7a',
-    postal_code: '99901',
-    city_district: null,
-  } as const;
-
-  it('knows a found customer without name and without the displayed number', () => {
-    expect(KnownCustomerCheckSchema.safeParse(FOUND).success).toBe(true);
-    expect(KnownCustomerCheckSchema.safeParse({ ...FOUND, floor: '2. OG' }).success).toBe(false);
-    expect(KnownCustomerCheckSchema.safeParse({ ...FOUND, phone_display: PHONE }).success).toBe(
-      false,
-    );
-    expect(
-      KnownCustomerCheckSchema.safeParse({ ...FOUND, name: 'Testkunde (erfunden)' }).success,
-    ).toBe(false);
+  it('knows of a found customer only the street, never name, number, ID or the rest', () => {
+    const found = { outcome: 'found', next_step: 'proceed', street: STREET } as const;
+    expect(KnownCustomerCheckSchema.safeParse(found).success).toBe(true);
+    expect(KnownCustomerCheckSchema.safeParse({ ...found, street: null }).success).toBe(false);
+    for (const extra of [
+      { house_number: '7a' },
+      { postal_code: '99901' },
+      { city_district: null },
+      { floor: '2. OG' },
+      { phone_display: PHONE },
+      { customer_id: CUSTOMER_ID },
+      { name: 'Testkunde (erfunden)' },
+    ]) {
+      expect(
+        KnownCustomerCheckSchema.safeParse({ ...found, ...extra }).success,
+        JSON.stringify(extra),
+      ).toBe(false);
+    }
   });
 
-  it('knows a customer without a complete address only by ID', () => {
-    const known = {
-      outcome: 'known_without_address',
-      next_step: 'proceed',
-      customer_id: CUSTOMER_ID,
-    };
-    expect(KnownCustomerCheckSchema.safeParse(known).success).toBe(true);
-    expect(KnownCustomerCheckSchema.safeParse({ ...FOUND, street: null }).success).toBe(false);
-    expect(KnownCustomerCheckSchema.safeParse({ ...known, street: STREET }).success).toBe(false);
-  });
-
-  it('never carries the name of a found customer', () => {
+  it('never carries a field of the address, the name or the ID of a found customer', () => {
     const answer = {
       ok: true,
       tool: 'get_customer_by_phone',
-      result: FOUND,
+      result: { outcome: 'found', next_step: 'proceed' },
       say: 'Soll es wieder an die Teststraße gehen?',
     };
     expect(OrderCheckAnswerSchema.safeParse(answer).success).toBe(true);
-    expect(
-      OrderCheckAnswerSchema.safeParse({
-        ...answer,
-        result: { ...FOUND, name: 'Testkunde (erfunden)' },
-      }).success,
-    ).toBe(false);
+    for (const extra of [
+      { name: 'Testkunde (erfunden)' },
+      { customer_id: CUSTOMER_ID },
+      { street: STREET },
+      { house_number: '7a' },
+      { postal_code: '99901' },
+    ]) {
+      const result = { ...answer.result, ...extra };
+      expect(
+        OrderCheckAnswerSchema.safeParse({ ...answer, result }).success,
+        JSON.stringify(extra),
+      ).toBe(false);
+    }
   });
 
   it('names no delivery fee for pickup and always one for delivery', () => {
