@@ -53,6 +53,11 @@ export const CallbackDraftSchema = z
   .strict();
 export type CallbackDraft = z.infer<typeof CallbackDraftSchema>;
 
+// Frist eines Rueckruf-Zettels (ADR 0074 B1), vorlaeufig bis zur Antwort des Anwalts (Q10) und fuer jedes Restaurant
+// gleich: So bleibt ein Fehltipp auf „erledigt" noch klaerbar, und ein vergessener Zettel bleibt nicht ewig.
+export const CALLBACK_TICKET_DAYS_AFTER_RESOLVED = 7;
+export const CALLBACK_TICKET_DAYS_AFTER_OPENED = 30;
+
 export const CallbackPhoneSchema = singleLineText(MAX_CONTACT_PHONE_LENGTH);
 
 const DIALABLE_PHONE = /^\+?[0-9 ()/.-]+$/;

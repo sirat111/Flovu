@@ -690,6 +690,8 @@ export {
   CallbackDraftAddressSchema,
   CallbackDraftSchema,
   type CallbackDraft,
+  CALLBACK_TICKET_DAYS_AFTER_OPENED,
+  CALLBACK_TICKET_DAYS_AFTER_RESOLVED,
   CallbackPhoneSchema,
   dialablePhoneKeyOf,
   OpenCallbackTicketInputSchema,

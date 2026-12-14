@@ -21,14 +21,16 @@ const PILOT_TABLET = { width: 1138, height: 712 };
 const DELIVERED_PHONE = '+49 30 23125 103';
 const HANDED_OVER_PHONE = '+49 30 23125 104';
 const OPEN_PHONE = '+49 30 23125 101';
+// Aus `pnpm seed:callbacks`: ein offener Rückruf ohne Bestellung.
+const CALLBACK_PHONE = '+49 30 23125 121';
 
 interface Seed {
   readonly link: string;
   readonly owner: { readonly name: string };
 }
 
-function seedAndRead(): Seed {
-  const out = execSync('pnpm seed', { cwd: repoRoot, encoding: 'utf8' });
+function seedAndRead(script: 'seed' | 'seed:callbacks' = 'seed'): Seed {
+  const out = execSync(`pnpm ${script}`, { cwd: repoRoot, encoding: 'utf8' });
   const lines = out.split('\n').map((line) => line.trim());
   const link = lines.find((line) => line.startsWith('/einladung#t='));
   if (link === undefined) throw new Error('Einrichtungs-Link nicht in der Seed-Ausgabe gefunden');
@@ -222,6 +224,39 @@ test.describe('Inhaberbereich: Kundendaten', () => {
     await searchPhone(page, HANDED_OVER_PHONE);
     await expect(resultHeading(page, 'Nichts gespeichert')).toBeVisible();
   });
+
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`findet eine Rufnummer, die nur auf einem Rückruf steht, und löscht ihn (${colorScheme})`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme });
+      seed = seedAndRead('seed:callbacks');
+      await openCustomerData(page, seed);
+      await searchPhone(page, CALLBACK_PHONE);
+      await expect(resultHeading(page, `Gespeichert zu ${CALLBACK_PHONE}`)).toBeVisible();
+      await expect(
+        main(page).getByText('Kein Kundeneintrag · 0 Bestellungen · 1 Rückruf mit Kundendaten'),
+      ).toBeVisible();
+      await expect(
+        main(page).getByRole('heading', { level: 4, name: /^Rückruf vom/ }),
+      ).toContainText('noch offen');
+      await expectNoAxeViolations(page);
+      for (const width of [320, 360, 1138]) {
+        await page.setViewportSize({ width, height: 712 });
+        expect(await noHScroll(page), `${width} px`).toBe(true);
+      }
+
+      await main(page).getByRole('button', { name: 'Alles löschen', exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: 'Alles zu dieser Rufnummer löschen?' });
+      await expect(dialog).toContainText('nicht mehr unter „Zurückrufen“');
+      await expectNoAxeViolations(page);
+      await dialog.getByRole('button', { name: 'Endgültig löschen' }).click();
+      await expect(main(page).getByText('1 Rückruf ist gelöscht.')).toBeVisible();
+
+      await searchPhone(page, CALLBACK_PHONE);
+      await expect(resultHeading(page, 'Nichts gespeichert')).toBeVisible();
+    });
+  }
 
   for (const colorScheme of ['light', 'dark'] as const) {
     test(`ist barrierefrei mit Ergebnis und offenem Blatt (${colorScheme})`, async ({ page }) => {

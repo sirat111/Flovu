@@ -1,13 +1,13 @@
 import { listTenantsForRetention, sql, type Tx, withTenant } from '@fluvo/db';
-import { OPEN_STATES } from '@fluvo/schemas';
-import type { Clock } from './deps.js';
-import { classifyHandlerError, type HandlerErrorClass } from './dispatch-failure-class.js';
-import { eraseCustomerData } from './erase-customer-data.js';
 import {
   CALLBACK_TICKET_DAYS_AFTER_OPENED,
   CALLBACK_TICKET_DAYS_AFTER_RESOLVED,
-  CUSTOMER_ENTRY_TRIGGER_AT,
-} from './retention-trigger.js';
+  OPEN_STATES,
+} from '@fluvo/schemas';
+import type { Clock } from './deps.js';
+import { classifyHandlerError, type HandlerErrorClass } from './dispatch-failure-class.js';
+import { eraseCustomerData } from './erase-customer-data.js';
+import { CUSTOMER_ENTRY_TRIGGER_AT } from './retention-trigger.js';
 import { readRetentionSettings } from './retention-settings.js';
 import { TENANT } from './sql-helpers.js';
 
@@ -18,7 +18,7 @@ import { TENANT } from './sql-helpers.js';
 //  - Kundendaten in Bestellungen (`order_customer_details`, `order_item_notes`): abgelaufen, wenn die Bestellung laenger
 //    zurueckliegt als die Frist des Restaurants fuer Kundendaten in Bestellungen (ab Anlage der Bestellung).
 //  - Rueckruf-Zettel (`callback_tickets`, ADR 0074): abgelaufen einige Tage nach „erledigt", spaetestens nach der
-//    Obergrenze ab Anlage (`retention-trigger.ts`), auch ohne Nummer, auch offen und auch mit Bestellung. Offene nennt
+//    Obergrenze ab Anlage (`callback-ticket.ts` in `@fluvo/schemas`), auch ohne Nummer, auch offen und auch mit Bestellung. Offene nennt
 //    die Durchsicht mit Anzahl: Dort hat niemand zurueckgerufen.
 // Geloescht wird nur ueber `eraseCustomerData` mit dem Akteur `system`, also immer mit Registereintrag und Ereignissen.
 // Offene Bestellungen bleiben; die Durchsicht nennt sie mit Anzahl, damit ein Mensch nachsieht. Was sie findet, aber

@@ -1,12 +1,12 @@
 import { sql, type Tx } from '@fluvo/db';
 import {
+  CALLBACK_TICKET_DAYS_AFTER_RESOLVED,
   CallbackDraftSchema,
   CallbackReasonSchema,
   type CallbackTicketList,
   type CallbackTicketView,
 } from '@fluvo/schemas';
 import { toIso } from './order-list-rows.js';
-import { CALLBACK_TICKET_DAYS_AFTER_RESOLVED } from './retention-trigger.js';
 import { TENANT } from './sql-helpers.js';
 
 // Leseweg der Rueckruf-Zettel (ADR 0074): was Annahme und Inhaber fuer den Rueckruf brauchen. Ein offener Zettel steht
