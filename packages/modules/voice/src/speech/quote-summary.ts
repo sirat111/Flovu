@@ -1,9 +1,9 @@
 import {
   MAX_SUMMARY_LENGTH,
-  type QuoteOrderArgs,
   type SavedOrderQuoteCheck,
   type SavedQuoteDraft,
 } from '@fluvo/schemas';
+import { rememberedStreetOf } from './customer.js';
 import { speakOrderQuoteCheck } from './order-quote.js';
 import { euro, fitting, partsText, withLead } from './format.js';
 
@@ -43,13 +43,9 @@ export function speakSavedQuoteCheck(result: SavedOrderQuoteCheck): string {
 // zugesagte Zeit, wenn es eine gibt. Der Satz rechnet nichts nach. Sprengen lange Namen der Karte die Laenge, faellt
 // erst die Wahl, dann die Aufzaehlung der Posten weg; Extras und „ohne“ nur mit ihr, damit ein selbst gewaehlter
 // Aufpreis hoerbar bleibt. Die Kombi bleibt in jeder Laenge hoerbar, zuletzt ohne ihren Namen. Name und Adresse
-// kommen aus den Argumenten von `quote_order` oder, bei einem neuen Angebot nach einer Preisaenderung, aus dem Entwurf
-// des alten.
-export function speakQuoteSummary(
-  quote: SavedQuote,
-  args: QuoteOrderArgs | SavedQuoteDraft,
-): string {
-  const rest = [...recipientOf(args), totalOf(quote), ...timeOf(quote)];
+// kommen aus dem abgelegten Entwurf.
+export function speakQuoteSummary(quote: SavedQuote, draft: SavedQuoteDraft): string {
+  const rest = [...recipientOf(draft), totalOf(quote), ...timeOf(quote)];
   const candidates = [
     postsOf(quote, true),
     postsOf(quote, false),
@@ -129,11 +125,18 @@ function lineText(line: SavedLine, withChoices: boolean): string {
   return `${line.item_name}${variant}${parts === '' ? '' : ` ${parts}`}`;
 }
 
-function recipientOf(args: QuoteOrderArgs | SavedQuoteDraft): string[] {
-  const name = args.contact_name === undefined ? [] : [`auf den Namen ${args.contact_name}`];
-  if (args.order_type !== 'delivery') return name;
-  const address = args.delivery_address;
-  if (address?.street === undefined || address.house_number === undefined) return name;
+const REMEMBERED_ADDRESS = 'an die gemerkte Lieferadresse';
+
+function recipientOf(draft: SavedQuoteDraft): string[] {
+  const name = draft.contact_name === undefined ? [] : [`auf den Namen ${draft.contact_name}`];
+  if (draft.order_type !== 'delivery') return name;
+  const address = draft.delivery_address;
+  if (address.street === undefined || address.house_number === undefined) return name;
+  // Eine nachgeschlagene Adresse hat der Anrufer nicht genannt: nur die Strasse, wie beim Anbieten (E25).
+  if (draft.delivery_address_remembered === true) {
+    const street = rememberedStreetOf(address.street);
+    return [...name, street === undefined ? REMEMBERED_ADDRESS : `Lieferadresse ${street}`];
+  }
   // „Lieferadresse“ statt „in die …“: Die Form traegt jeden Strassennamen, auch „Am Markt“ oder „Zum Anger“.
   return [...name, `Lieferadresse ${address.street} ${address.house_number}`];
 }

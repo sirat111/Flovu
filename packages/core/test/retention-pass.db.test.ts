@@ -94,8 +94,10 @@ describe('runRetentionPass', () => {
         tenants: 1,
         customer_entries: 0,
         orders: 0,
+        callback_tickets: 0,
         skipped: 0,
         kept_open: [],
+        open_tickets_erased: [],
       });
       expect(await customerIdsWithKey(reader, shop.tenantId, keyOf(PHONE))).toHaveLength(1);
       const data = await personalDataOf(reader, shop.tenantId, orderId);
@@ -112,8 +114,10 @@ describe('runRetentionPass', () => {
         tenants: 1,
         customer_entries: 1,
         orders: 1,
+        callback_tickets: 0,
         skipped: 0,
         kept_open: [],
+        open_tickets_erased: [],
       });
 
       expect(await customerIdsWithKey(reader, shop.tenantId, keyOf(PHONE))).toEqual([]);
@@ -159,8 +163,10 @@ describe('runRetentionPass', () => {
         tenants: 1,
         customer_entries: 0,
         orders: 0,
+        callback_tickets: 0,
         skipped: 0,
         kept_open: [],
+        open_tickets_erased: [],
       });
       expect(await deletionLogOf(migrator, shop.tenantId)).toEqual(logBefore);
       expect(await erasureEventsOf(reader, shop.tenantId)).toHaveLength(2);
@@ -213,8 +219,10 @@ describe('runRetentionPass', () => {
       tenants: 1,
       customer_entries: 0,
       orders: 1,
+      callback_tickets: 0,
       skipped: 0,
       kept_open: [{ tenantId: shop.tenantId, orders: 1 }],
+      open_tickets_erased: [],
     });
     expect((await personalDataOf(reader, shop.tenantId, open)).details).toHaveLength(1);
     expect((await personalDataOf(reader, shop.tenantId, done)).details).toEqual([]);
@@ -255,7 +263,9 @@ describe('runRetentionPass', () => {
     expect(error).toBeInstanceOf(RetentionPassError);
     if (!(error instanceof RetentionPassError)) return;
     expect(error.summary).toMatchObject({ tenants: 2, customer_entries: 1, orders: 1 });
-    expect(error.tenantFailures).toEqual([{ tenantId: missing, errorClass: 'other' }]);
+    expect(error.tenantFailures).toEqual([
+      { tenantId: missing, steps: ['customer_data'], errorClass: 'other' },
+    ]);
     expect((await personalDataOf(reader, shop.tenantId, orderId)).details).toEqual([]);
   });
 

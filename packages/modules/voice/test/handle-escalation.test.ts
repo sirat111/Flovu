@@ -43,6 +43,8 @@ const OPENED: OrderCheckPort['openCallbackTicket'] = async () => ({
   outcome: 'ticket_opened',
   has_callback_number: true,
   created: true,
+  number_added: false,
+  resolved: false,
   dropped_count: 0,
 });
 
@@ -101,6 +103,8 @@ describe('escalate_to_human', () => {
       outcome: 'ticket_opened',
       has_callback_number: hasNumber,
       created: true,
+      number_added: false,
+      resolved: false,
       dropped_count: 0,
     }));
     expect(OrderCheckAnswerSchema.safeParse(run.answer).success).toBe(true);
@@ -225,6 +229,8 @@ describe('escalate_to_human', () => {
       outcome: 'ticket_opened',
       has_callback_number: true,
       created: true,
+      number_added: false,
+      resolved: false,
       dropped_count: 1,
     }));
     expect(run.reports[0]).toMatchObject({ outcome: 'ticket_opened', flag: 'ticket_incomplete' });
@@ -235,10 +241,38 @@ describe('escalate_to_human', () => {
       outcome: 'ticket_opened',
       has_callback_number: false,
       created: false,
+      number_added: false,
+      resolved: false,
       dropped_count: 0,
     }));
     expect(run.answer).toMatchObject({ result: { has_callback_number: 'nein' } });
     expect(run.reports[0]).toMatchObject({ flag: 'ticket_repeated' });
+  });
+
+  // Auf der offenen Liste steht dann nichts mehr; nur die Meldung zeigt es.
+  it('a repeated call after a person resolved the ticket is flagged on its own', async () => {
+    const run = await escalate({ reason: 'other' }, async () => ({
+      outcome: 'ticket_opened',
+      has_callback_number: true,
+      created: false,
+      number_added: false,
+      resolved: true,
+      dropped_count: 0,
+    }));
+    expect(run.reports[0]).toMatchObject({ flag: 'ticket_already_resolved' });
+  });
+
+  it('a repeated call that brought the missing number says so', async () => {
+    const run = await escalate({ reason: 'other', callback_phone: SPOKEN_PHONE }, async () => ({
+      outcome: 'ticket_opened',
+      has_callback_number: true,
+      created: false,
+      number_added: true,
+      resolved: false,
+      dropped_count: 0,
+    }));
+    expect(run.answer).toMatchObject({ result: { has_callback_number: 'ja' } });
+    expect(run.reports[0]).toMatchObject({ flag: 'ticket_number_added' });
   });
 
   it.each(['.', ' '])(

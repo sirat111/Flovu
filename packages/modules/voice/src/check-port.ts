@@ -10,6 +10,7 @@ import {
   orderForQuote,
   readQuoteDraft,
   readQuotedTerms,
+  rememberedAddressOf,
   saveConversationQuote,
   saveOrderQuote,
   supersedeConversationQuotes,
@@ -73,8 +74,11 @@ export type OrderCallUnavailable = QuoteCallUnavailable;
 export interface CallbackTicketOpened {
   readonly outcome: 'ticket_opened';
   readonly has_callback_number: boolean;
-  // `false`: Der Anruf hatte schon einen Zettel, der blieb, wie er war.
+  // `false`: Der Anruf hatte schon einen Zettel, der blieb, wie er war, ausser er bekam die fehlende Rufnummer.
   readonly created: boolean;
+  readonly number_added: boolean;
+  // Ein Mensch hat den Zettel dieses Anrufs schon erledigt.
+  readonly resolved: boolean;
   readonly dropped_count: number;
 }
 
@@ -91,8 +95,8 @@ type ComboHint = Extract<SavedOrderQuoteCheck, { readonly outcome: 'combo_hint' 
 // zurueckgerollt (bei `saveQuote` nur sein Savepoint); ein Angebot, das die KI nie vorlesen kann, bleibt so nicht bis
 // zum Gespraechsende liegen. Das Ungueltigmachen der aelteren Angebote davor wird trotzdem festgeschrieben, denn die
 // Bestellung hat sich geaendert, ob ein neues Angebot entsteht oder nicht. Ebenso ein Kombi-Hinweis: Kann die KI ihn nicht
-// sagen, ist er nicht gemerkt.
-export type QuoteSeal = (saved: SavedQuoteOk | ComboHint) => boolean;
+// sagen, ist er nicht gemerkt. `draft`: der abgelegte Entwurf, fuer Name und Adresse der Zusammenfassung.
+export type QuoteSeal = (saved: SavedQuoteOk | ComboHint, draft: SavedQuoteDraft) => boolean;
 
 // Was `create_order` festschreiben will: eine neue Bestellung (mit dem Ergebnis `ordered`) oder nach einer
 // Preisaenderung ein neues Angebot (`total_changed`, dazu das abgelegte Angebot und sein Entwurf fuer Name und Adresse
@@ -128,7 +132,8 @@ export interface OrderCheckPort {
   // Ob das Restaurant fuer diese Bestellart einen Namen erwartet (`expectsContactName` des Kerns mit seiner Einstellung).
   readonly expectsContactName: (orderType: OrderType) => Promise<boolean>;
   // Legt ein Angebot unter dem Gespraech des Anrufs ab und macht in derselben Transaktion die aelteren ungueltig, auch
-  // wenn das Siegel ablehnt oder wirft. Name und Adresse kommen aus den Argumenten, die Rufnummer nur aus `ctx`.
+  // wenn das Siegel ablehnt oder wirft. Name und Adresse kommen aus den Argumenten, die Rufnummer nur aus `ctx`; mit
+  // `use_remembered_address` schlaegt der Port die Adresse zu dieser Rufnummer nach.
   readonly saveQuote: (
     args: QuoteOrderArgs,
     ctx: CheckCallContext,
@@ -308,12 +313,17 @@ async function saveQuote(
   ctx: CheckCallContext,
   seal: QuoteSeal,
 ): Promise<SavedOrderQuoteCheck | QuoteCallUnavailable> {
-  const draft = draftOf(args, ctx.callerPhone);
-  type Saved = ConversationQuote | QuoteCallUnavailable;
+  type Saved =
+    | { readonly quote: ConversationQuote; readonly addressed: Addressed }
+    | typeof ADDRESS_MISSING
+    | QuoteCallUnavailable;
   const result = await withUsableCall<Saved>(tenantId, provider, ctx.callId, async (tx, call) => {
     await supersedeQuotesOfCall(tx, call, ctx.now);
     try {
       return await tx.transaction(async (sp) => {
+        const addressed = await addressedOf(sp, args, ctx);
+        if (addressed === undefined) return ADDRESS_MISSING;
+        const draft = draftOf(addressed, ctx.callerPhone);
         const saved = await saveConversationQuote(
           sp,
           {
@@ -326,31 +336,37 @@ async function saveQuote(
           { now: () => ctx.now, newId: randomUUID },
         );
         const sealing = sealingOf(saved);
-        if (sealing !== undefined && !seal(sealing)) throw new NotSealed();
-        return saved;
+        if (sealing !== undefined && !seal(sealing, draft)) throw new NotSealed();
+        return { quote: saved, addressed };
       });
     } catch (error: unknown) {
       if (error instanceof NotSealed) return NOT_SEALED;
       return new AfterCommit(error);
     }
   });
-  if ('unavailable' in result) return result;
-  if (result.kind === 'combo_hint') return hintCheckOf(result);
-  if (result.kind === 'combo_refused') return comboRefusalOf(result);
-  const { result: saved, draft: resolved } = result;
+  if ('unavailable' in result || 'outcome' in result) return result;
+  const { quote, addressed } = result;
+  if (quote.kind === 'combo_hint') return hintCheckOf(quote);
+  if (quote.kind === 'combo_refused') return comboRefusalOf(quote);
+  const { result: saved, draft: resolved } = quote;
   if (saved.ok) return savedCheckOf(saved);
   if (saved.error === 'quote_limit_reached' || saved.error === 'day_closed') {
     return { outcome: saved.error, next_step: 'hand_to_human' };
   }
   // Mit den Positionen und Kombis, die abgelehnt wurden: Ohne die Kombi kann dieselbe Bestellung angenommen sein.
   const fine = await withTenant(tenantId, (tx) =>
-    checkOrderQuote(tx, { ...args, items: resolved.items }, ctx, resolved.combos),
+    checkOrderQuote(tx, { ...addressed.args, items: resolved.items }, ctx, resolved.combos),
   );
+  // Die Ortsteile zur Auswahl nennten die Postleitzahl der gemerkten Adresse, die der Anrufer nicht gesagt hat. Und passt
+  // ihr Ortsteil zu keiner Zone mehr, genuegt die Frage nach der Adresse; dafuer braucht es keinen Menschen.
+  if (addressed.remembered && REMEMBERED_OUTDATED.has(fine.outcome)) return ADDRESS_MISSING;
   if (fine.outcome !== 'ok') return fine;
   // Kein Satz trifft das; die KI uebergibt. Seit der Handler den Namen mit der Regel des Entwurfs prueft, fuehrt hierher
   // nur noch eine Aenderung der Pflege zwischen beiden Transaktionen; der Wurf bleibt als Absicherung.
   throw new QuoteRejectionMismatchError('saveQuote: Ablehnung ohne Gegenstueck in der Rechnung');
 }
+
+const REMEMBERED_OUTDATED: ReadonlySet<string> = new Set(['ambiguous', 'zone_unavailable']);
 
 // Was der Handler vor dem Festschreiben prueft: ein neues Angebot oder ein Kombi-Hinweis.
 function sealingOf(saved: ConversationQuote): SavedQuoteOk | ComboHint | undefined {
@@ -387,10 +403,32 @@ function comboRefusalOf(
   }
 }
 
-// Der Entwurf des Angebots: Positionen, Name und Adresse aus den Argumenten, die Rufnummer nur vom Server. Eine
-// Lieferung ohne Strasse oder Hausnummer kommt hier nicht an; der Handler fragt vorher nach. Gewuenschte Kombis stehen
+const ADDRESS_MISSING = { outcome: 'address_missing', next_step: 'ask_postal_code' } as const;
+
+// Die Argumente mit der Adresse, an die geliefert wird; `remembered`: Der Server hat sie zur Nummer des Anrufers
+// nachgeschlagen (`use_remembered_address`), der Anrufer hat sie nicht genannt. `undefined`: Es gibt keine gemerkte.
+interface Addressed {
+  readonly args: QuoteOrderArgs;
+  readonly remembered: boolean;
+}
+
+async function addressedOf(
+  tx: Tx,
+  args: QuoteOrderArgs,
+  ctx: CheckCallContext,
+): Promise<Addressed | undefined> {
+  if (args.order_type !== 'delivery' || args.delivery_address !== undefined) {
+    return { args, remembered: false };
+  }
+  const address = await rememberedAddressOf(tx, ctx);
+  if (address === undefined) return undefined;
+  return { args: { ...args, delivery_address: address }, remembered: true };
+}
+
+// Der Entwurf des Angebots: Positionen, Name und Adresse aus den Argumenten, die Rufnummer nur vom Server. Eine genannte
+// Adresse ohne Strasse oder Hausnummer kommt hier nicht an; der Handler fragt vorher nach. Gewuenschte Kombis stehen
 // nicht darin, der Kern ordnet sie zu.
-function draftOf(args: QuoteOrderArgs, callerPhone: string | null): ConversationDraft {
+function draftOf({ args, remembered }: Addressed, callerPhone: string | null): ConversationDraft {
   const contact = {
     ...(args.contact_name === undefined ? {} : { contact_name: args.contact_name }),
     ...(callerPhone === null ? {} : { contact_phone: callerPhone }),
@@ -406,6 +444,7 @@ function draftOf(args: QuoteOrderArgs, callerPhone: string | null): Conversation
     items: args.items,
     ...contact,
     delivery_address: args.delivery_address,
+    ...(remembered ? { delivery_address_remembered: true } : {}),
   };
 }
 
@@ -467,6 +506,8 @@ async function createOrderOfCall(
           actor: 'voice',
           channel: 'voice',
           ...(consent === undefined ? {} : { remember_customer: consent }),
+          // Eine Anrufernummer laesst sich faelschen: Ein „ja“ am Telefon ersetzt nie eine schon gemerkte Adresse.
+          keep_known_address: true,
         },
         deps,
       );
@@ -534,6 +575,8 @@ async function openTicketOfCall(
           outcome: 'ticket_opened',
           has_callback_number: opened.has_callback_number,
           created: opened.created,
+          number_added: opened.number_added,
+          resolved: opened.resolved,
           dropped_count: opened.dropped_count,
         };
       },

@@ -226,7 +226,7 @@ describe('POST /api/voice/retell/functions — escalate_to_human', () => {
       expectUnavailable(await escalate(busy.app, fakeProviderId('call_escalate_busy')));
       expectUnavailable(
         await escalate(
-          slow.app,
+          busy.app,
           fakeProviderId('call_escalate_unknown'),
           fakeProviderId('agent_unbekannt'),
         ),

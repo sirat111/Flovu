@@ -5,7 +5,11 @@ import {
   supersedeConversationQuotes,
 } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
-import type { CallbackDraft, ResolveCallbackTicketResult } from '@fluvo/schemas';
+import {
+  SavedQuoteDraftSchema,
+  type CallbackDraft,
+  type ResolveCallbackTicketResult,
+} from '@fluvo/schemas';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -221,6 +225,73 @@ describe('callback tickets', () => {
     });
   });
 
+  it('a repeated call adds a missing number, once, and changes nothing else', async () => {
+    const conversation = randomUUID();
+    const first = await openTicket(a.tenantId, {
+      conversation_ref: conversation,
+      reason: 'allergy',
+    });
+    expect(first).toMatchObject({ has_callback_number: false, number_added: false });
+    const again = (phone: string) =>
+      openTicket(
+        a.tenantId,
+        { conversation_ref: conversation, reason: 'other', callback_phone: phone },
+        at(3),
+      );
+    expect(await again('anonym')).toMatchObject({
+      has_callback_number: false,
+      number_added: false,
+    });
+    expect(await again(PHONE)).toEqual({
+      ...first,
+      created: false,
+      has_callback_number: true,
+      number_added: true,
+    });
+    expect(await again('+49 30 23125 712')).toMatchObject({
+      has_callback_number: true,
+      number_added: false,
+    });
+    expect(await storedTicket(reader, a.tenantId, first.ticket_id)).toMatchObject({
+      reason: 'allergy',
+      callback_phone: PHONE,
+      callback_phone_key: '493023125711',
+      created_at: TUESDAY_NOON_BERLIN,
+    });
+  });
+
+  it('adds no number to a resolved ticket', async () => {
+    const conversation = randomUUID();
+    const opened = await openTicket(a.tenantId, {
+      conversation_ref: conversation,
+      reason: 'other',
+    });
+    await resolve(a.tenantId, opened.ticket_id, STAFF);
+    expect(
+      await openTicket(a.tenantId, {
+        conversation_ref: conversation,
+        reason: 'other',
+        callback_phone: PHONE,
+      }),
+    ).toMatchObject({ has_callback_number: false, number_added: false, resolved: true });
+    expect(await storedTicket(reader, a.tenantId, opened.ticket_id)).toMatchObject({
+      callback_phone: null,
+      callback_phone_key: null,
+    });
+  });
+
+  it('adds the number only to the ticket of its own restaurant', async () => {
+    const conversation = randomUUID();
+    const ofA = await openTicket(a.tenantId, { conversation_ref: conversation, reason: 'other' });
+    await openTicket(b.tenantId, { conversation_ref: conversation, reason: 'other' });
+    await openTicket(b.tenantId, {
+      conversation_ref: conversation,
+      reason: 'other',
+      callback_phone: PHONE,
+    });
+    expect((await storedTicket(reader, a.tenantId, ofA.ticket_id))?.callback_phone).toBeNull();
+  });
+
   it('opens one ticket when two calls arrive at the same moment', async () => {
     const conversation = randomUUID();
     const barrier = makeBarrier(2);
@@ -273,6 +344,60 @@ describe('callback tickets', () => {
     expect(JSON.stringify(stored)).not.toContain(QUOTE_NOTE);
     // Die KI nannte danach etwas anderes; der Mensch soll nachfragen.
     expect(stored?.incomplete).toBe(true);
+  });
+
+  // Der Anrufer hat diese Adresse nicht genannt; der Mensch soll sie abfragen, nicht vorlesen (E25).
+  it('marks an address the server looked up, and drops the mark with the address', async () => {
+    const looked = SavedQuoteDraftSchema.parse({
+      ...deliveryDraft([{ dish: a.pizza, quantity: 2 }]),
+      delivery_address_remembered: true,
+    });
+    const conversation = randomUUID();
+    savedQuote(await saveQuote(a.tenantId, conversation, looked, at(0)));
+    const opened = await openTicket(
+      a.tenantId,
+      { conversation_ref: conversation, reason: 'other' },
+      at(1),
+    );
+    expect((await storedTicket(reader, a.tenantId, opened.ticket_id))?.draft).toMatchObject({
+      delivery_address: { house_number: QUOTE_HOUSE_NUMBER },
+      delivery_address_remembered: true,
+    });
+
+    const marks = async (draft: CallbackDraft) => {
+      const other = randomUUID();
+      savedQuote(await saveQuote(a.tenantId, other, looked, at(0)));
+      // Lange nach dem Angebot: Was der Kanal nennt, geht vor.
+      const ticket = await openTicket(
+        a.tenantId,
+        { conversation_ref: other, reason: 'other', draft },
+        at(60),
+      );
+      return (await storedTicket(reader, a.tenantId, ticket.ticket_id))?.draft;
+    };
+    expect(await marks({ contact_name: 'Testkund' })).toHaveProperty('delivery_address_remembered');
+    const named = { street: 'Neugasse (erfunden)', house_number: '2', postal_code: '99901' };
+    expect(await marks({ delivery_address: named })).not.toHaveProperty(
+      'delivery_address_remembered',
+    );
+    // Die KI kennt nur die Strasse; nennt sie genau diese, ist das keine neue Adresse.
+    expect(await marks({ delivery_address: { street: QUOTE_STREET } })).toMatchObject({
+      delivery_address: { street: QUOTE_STREET, house_number: QUOTE_HOUSE_NUMBER },
+      delivery_address_remembered: true,
+    });
+    const echo = randomUUID();
+    savedQuote(await saveQuote(a.tenantId, echo, looked, at(0)));
+    const echoed = await openTicket(
+      a.tenantId,
+      {
+        conversation_ref: echo,
+        reason: 'other',
+        draft: { delivery_address: { street: QUOTE_STREET } },
+      },
+      at(1),
+    );
+    expect((await storedTicket(reader, a.tenantId, echoed.ticket_id))?.incomplete).toBe(false);
+    expect(await marks({ order_type: 'pickup' })).not.toHaveProperty('delivery_address_remembered');
   });
 
   it('adds the name of the channel to a valid quote without one, and flags nothing', async () => {

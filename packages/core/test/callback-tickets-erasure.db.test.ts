@@ -1,5 +1,6 @@
 import {
   attachOrderToCallbackTicket,
+  ErasureOvertakenError,
   eraseCustomerData,
   readCustomerData,
   replayErasures,
@@ -183,7 +184,7 @@ describe('callback tickets — erasure and report', () => {
       erasing = erase(shop.tenantId, byPhone).catch((error: unknown) => error);
       await untilBlockedBy(Number(res.rows[0]?.pid));
     });
-    expect(await erasing).toBeInstanceOf(Error);
+    expect(await erasing).toBeInstanceOf(ErasureOvertakenError);
     expect(await storedTicket(reader, shop.tenantId, opened.ticket_id)).toMatchObject({
       order_id: orderId,
     });

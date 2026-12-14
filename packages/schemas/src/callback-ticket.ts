@@ -37,7 +37,8 @@ export const CallbackReasonSchema = z.enum(CALLBACK_REASONS);
 export type CallbackReason = z.infer<typeof CallbackReasonSchema>;
 
 // Das bisher Aufgenommene: Positionen nur als Kennungen, ohne Notiz, ohne Betrag, ohne Rufnummer (die steht am Zettel
-// selbst). Jedes Feld darf fehlen.
+// selbst). Jedes Feld darf fehlen. `delivery_address_remembered`: Die Adresse hat der Server nachgeschlagen, der Anrufer
+// hat sie nicht genannt; wer zurueckruft, fragt sie ab und liest sie nicht vor (E25).
 export const CallbackDraftItemSchema = CreateOrderItemSchema.omit({ note: true }).strict();
 export type CallbackDraftItem = z.infer<typeof CallbackDraftItemSchema>;
 export const CallbackDraftAddressSchema = DeliveryAddressSchema.partial().strict();
@@ -47,6 +48,7 @@ export const CallbackDraftSchema = z
     items: z.array(CallbackDraftItemSchema).max(MAX_ORDER_POSITIONS).readonly().optional(),
     contact_name: ContactNameSchema.optional(),
     delivery_address: CallbackDraftAddressSchema.optional(),
+    delivery_address_remembered: z.literal(true).optional(),
   })
   .strict();
 export type CallbackDraft = z.infer<typeof CallbackDraftSchema>;
@@ -87,8 +89,9 @@ export const OpenCallbackTicketInputSchema = z
   .strict();
 export type OpenCallbackTicketInput = z.input<typeof OpenCallbackTicketInputSchema>;
 
-// `created: false`: Das Gespraech hatte schon einen Zettel; er bleibt, wie er ist. `dropped_count`: wie viele Angaben
-// fehlen, weil die Karte eine Kennung nicht kannte (eine Position zaehlt einmal), die Nummer nicht waehlbar oder das
+// `created: false`: Das Gespraech hatte schon einen Zettel; er bleibt, wie er ist, nur eine fehlende Rueckrufnummer
+// kommt einmal dazu (`number_added`). `resolved`: Ein Mensch hat ihn schon erledigt; auf der offenen Liste steht dieses
+// Gespraech dann nicht mehr. `dropped_count`: wie viele Angaben fehlen, weil die Karte eine Kennung nicht kannte (eine Position zaehlt einmal), die Nummer nicht waehlbar oder das
 // Angebot nicht lesbar war. Der Zettel traegt dann `incomplete`.
 export const OpenCallbackTicketResultSchema = z.union([
   z
@@ -97,6 +100,8 @@ export const OpenCallbackTicketResultSchema = z.union([
       ticket_id: z.uuid(),
       created: z.boolean(),
       has_callback_number: z.boolean(),
+      number_added: z.boolean(),
+      resolved: z.boolean(),
       dropped_count: z.number().int().nonnegative(),
     })
     .strict()

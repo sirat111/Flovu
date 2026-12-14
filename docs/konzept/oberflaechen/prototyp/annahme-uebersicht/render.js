@@ -115,6 +115,12 @@
     const base = window.fluvoData.getView;
     window.fluvoData.getView = (_state, ov) => withCombo(base(COMBO_STATE, ov));
   }
+  // Rückruf-Zettel (ADR 0074): eigene Vorführ-Zustände auf den normalen Daten; Aufbau in rueckruf.js.
+  const calls = window.fluvoCallbacks;
+  if (calls.base) {
+    const base = window.fluvoData.getView;
+    window.fluvoData.getView = (_state, ov) => base(calls.base, ov);
+  }
   // Positionen im Detail: eine Kombi steht als Block an der Stelle ihrer ersten Position (wie auf dem Bon), mit
   // Kombipreis; ihre Teile darunter mit dem, was obendrauf kommt. Im Notbetrieb ohne Beträge (ADR 0051).
   // „(inkl.)“ liest ein Vorleser als Abkürzung; er hört „inklusive“.
@@ -522,6 +528,7 @@
     ['vorbestellungspaeter', 'Vorbestellung · heute keine'],
     ['kombi', 'Kombi · Detail 0415'],
     ['kombinotbetrieb', 'Kombi · Notbetrieb'],
+    ...calls.states,
   ];
 
   window.fluvoApp.start((v, ui) => {
@@ -563,19 +570,24 @@
           ? `<div class="notes"><div class="note note--warning">${I('note')}<div><b>Eine Bestellung kann nicht angezeigt werden – Inhaber verständigen.</b></div></div></div>`
           : ''
       }
+      <main>
       ${
         v.open.length
-          ? `<main class="lanes">
-              <h1 class="visually-hidden">Offene Bestellungen</h1>
+          ? `<h1 class="visually-hidden">Übersicht</h1>
+            ${calls.section()}
+            <div class="lanes">
               ${lane('ack', 'lane--ack', 'Quittieren', 'ai', ack, ui, 'Alles quittiert. Neue KI-Bestellungen erscheinen oben mit Ton.')}
               ${lane('counter', 'lane--counter', 'Abholung und Mitnehmen', 'pickup', counter, ui, 'Niemand wartet am Tresen.')}
               ${lane('deliver', 'lane--deliver', 'Lieferungen', 'delivery', deliver, ui, 'Keine Lieferung offen.')}
               ${preLane(preToday, preLater, ui)}
-            </main>`
-          : `<main class="empty"><h1>Alles im Fluss. Noch keine Bestellung heute.</h1><p>Angemeldet seit ${staff.sinceLabel}. Die nächste KI-Bestellung erscheint oben in der Jetzt-Leiste, mit Ton und Restzeit. Eine Bestellung von Hand beginnt oben rechts.</p></main>`
+            </div>`
+          : `${calls.section()}<div class="empty"><h1>${calls.waiting() ? 'Noch keine Bestellung heute.' : 'Alles im Fluss. Noch keine Bestellung heute.'}</h1><p>Angemeldet seit ${staff.sinceLabel}. Die nächste KI-Bestellung erscheint oben in der Jetzt-Leiste, mit Ton und Restzeit. Eine Bestellung von Hand beginnt oben rechts.</p></div>`
       }
-      <footer class="foot">${v.done.length ? `<a class="btn foot__all" href="${todayHref}">${I('calendar')}Erledigt heute: ${v.done.length} · alle ${v.done.length + v.open.length - preLater.length} von heute ansehen</a>` : ''}</footer>
+      </main>
+      <footer class="foot">${calls.doneList()}${v.done.length ? `<a class="btn foot__all" href="${todayHref}">${I('calendar')}Erledigt heute: ${v.done.length} · alle ${v.done.length + v.open.length - preLater.length} von heute ansehen</a>` : ''}</footer>
       ${window.fluvoNav('orders', staff)}
+      ${calls.sheet()}
+      ${calls.toast()}
       ${ui.late ? lateSheet(v.open.find((o) => o.order_number === ui.late.no), v) : ''}
       ${
         ui.address

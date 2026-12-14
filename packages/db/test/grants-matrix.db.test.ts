@@ -398,19 +398,11 @@ const COLUMN_UPDATE: Record<
       'promised_minutes',
     ],
   },
-  // Ein Zettel bekommt hoechstens seine Bestellung (dann ohne Entwurf), den Zeitpunkt „erledigt" und mit einer neuen
-  // Ortsvorwahl einen neuen Suchschluessel.
+  // Ein Zettel bekommt hoechstens seine Bestellung (dann ohne Entwurf), den Zeitpunkt „erledigt", einmal eine fehlende
+  // Rueckrufnummer (Migration 0064) und mit einer neuen Ortsvorwahl einen neuen Suchschluessel.
   callback_tickets: {
-    updatable: ['order_id', 'draft', 'resolved_at', 'callback_phone_key'],
-    notUpdatable: [
-      'id',
-      'tenant_id',
-      'conversation_ref',
-      'reason',
-      'callback_phone',
-      'incomplete',
-      'created_at',
-    ],
+    updatable: ['order_id', 'draft', 'resolved_at', 'callback_phone', 'callback_phone_key'],
+    notUpdatable: ['id', 'tenant_id', 'conversation_ref', 'reason', 'incomplete', 'created_at'],
   },
   order_items: {
     updatable: [],
