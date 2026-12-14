@@ -29,6 +29,7 @@ import {
   postRetell,
   retellCall,
 } from './helpers/retell.js';
+import { searchableFor } from './helpers/control-values.js';
 
 // `create_order` mit unklarem Ausgang (ADR 0070 Punkt 4): Wirft das Anlegen unerwartet — ein Abbruch beim COMMIT, ein
 // `statement_timeout`, ein Fehler nach dem Commit —, kann die Bestellung angelegt sein oder nicht. Eine Uebergabe hiesse
@@ -217,7 +218,7 @@ describe('POST /api/voice/retell/functions — create_order with an unclear outc
     ]);
     expect(JSON.stringify(reports)).not.toContain('statement timeout');
     expect(lines.join('\n')).not.toContain('statement timeout');
-    expect(lines.join('\n')).not.toContain('23125');
+    expect(searchableFor(lines.join('\n'), '23125')).not.toContain('23125');
   });
 
   // Ein echter Fehler der Datenbank kommt von drizzle verpackt an, der SQLSTATE steht in `cause`.

@@ -24,8 +24,8 @@ const it = base.extend({
   },
 });
 
-// Genau die Namen aus Schritt 11 in docs/entwicklung.md (Regeln: apps/backup/src/config.ts und
-// apps/api/src/error-report/env.ts).
+// Genau die Namen aus Schritt 11 in docs/entwicklung.md (Regeln: apps/backup/src/config.ts,
+// apps/api/src/error-report/env.ts, apps/api/src/voice-env.ts und apps/api/src/server-env.ts).
 const BACKUP_NAMES = [
   'FLOVU_BACKUP_STORAGE',
   'FLOVU_BACKUP_S3_ENDPOINT',
@@ -44,6 +44,10 @@ const APP_NAMES = [
   'FLOVU_ERROR_REPORT_URL',
   'FLOVU_ERROR_REPORT_RESET_URL',
   'FLOVU_ERROR_REPORT_CONTENT',
+  'FLOVU_RETELL_API_KEYS',
+  'FLOVU_RETELL_SOURCE_IPS',
+  'FLOVU_RETELL_ADMIN_API_KEY',
+  'FLOVU_VOICE_CREATE_ORDER_DEADLINE_MS',
 ];
 
 const linesOf = (text, name) => text.split('\n').filter((line) => line.startsWith(`${name}=`));
@@ -126,6 +130,19 @@ describe('set-secret.sh, setting a value', SUITE, () => {
     expect(linesOf(host.read('backup.env'), 'FLOVU_BACKUP_STORAGE')).toEqual(['FLOVU_BACKUP_STORAGE=s3']);
   });
 
+  it.for([
+    ['FLOVU_RETELL_API_KEYS', `key_${MARKER},key_${MARKER}_neu`],
+    ['FLOVU_RETELL_ADMIN_API_KEY', `key_${MARKER}`],
+    ['FLOVU_VOICE_CREATE_ORDER_DEADLINE_MS', '6000'],
+    ['FLOVU_RETELL_SOURCE_IPS', '192.0.2.10,198.51.100.0/24,2001:db8::/32'],
+  ])('writes %s verbatim and never prints its value', async ([name, value], { host }) => {
+    const result = await host.run(['app', name], `${value}\n`);
+    expect(result.code, result.output).toBe(0);
+    expect(result.output.trim()).toBe(`${name} gesetzt (${value.length} Zeichen)`);
+    expect(linesOf(host.read('app.env'), name)).toEqual([`${name}=${value}`]);
+    expectNoLeak(host, result.output);
+  });
+
   it('keeps a line with a byte grep would take for binary data', async ({ host }) => {
     const odd = Buffer.from('# fremde Zeile \xff mit \0 darin\n', 'latin1');
     host.write('backup.env', Buffer.concat([Buffer.from(BACKUP_ENV), odd]));
@@ -164,6 +181,13 @@ describe('set-secret.sh, names', SUITE, () => {
     ['app', 'FLOVU_BACKUP_STORAGE'],
     ['backup', 'FLOVU_ERROR_REPORT_URL'],
     ['app', 'FLOVU_ERROR_REPORT_HOSTS'],
+    ['backup', 'FLOVU_RETELL_API_KEYS'],
+    ['backup', 'FLOVU_RETELL_SOURCE_IPS'],
+    ['backup', 'FLOVU_VOICE_CREATE_ORDER_DEADLINE_MS'],
+    ['backup', 'FLOVU_RETELL_ADMIN_API_KEY'],
+    ['app', 'FLOVU_RETELL_API_KEY'],
+    // Veröffentlichen ohne Befehl einzuschalten bleibt eine Änderung von Hand.
+    ['app', 'FLOVU_VOICE_AUTO_PUBLISH'],
     ['backup', 'flovu_backup_storage'],
     ['backup', 'FLOVU_BACKUP_STORAGE=s3'],
     ['backup', ''],

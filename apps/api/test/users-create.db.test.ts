@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { connectMigrator, closeQuietly, type DbClient, runAsTenant } from '@fluvo/db/testing';
 import { seedSignedInSession } from './helpers/auth-fixture.js';
+import { searchableFor } from './helpers/control-values.js';
 
 // `POST /users` → createStaffUser, NUR hinter einer owner-Sitzung (ADR 0026
 // Teilentscheidung 5). `role_of_caller`/`actor`/`tenant` kommen AUSSCHLIESSLICH aus `request.auth`, nie
@@ -68,7 +69,7 @@ describe('POST /users — createStaffUser behind the owner session', () => {
           },
         });
         expect(res.statusCode).toBe(400);
-        expect(res.body).not.toContain(badPin);
+        expect(searchableFor(res.body, badPin)).not.toContain(badPin);
       }
     } finally {
       await app.close();

@@ -30,6 +30,7 @@ import {
   type CustomerDataShop,
   seedCustomerDataShop,
 } from './helpers/customer-data-fixture.js';
+import { searchableFor } from './helpers/control-values.js';
 
 // `POST /api/privacy/search` und `POST /api/privacy/erase` (ADR 0066 Abschnitte 3b, 4, 5 und 9; Entscheidung vom
 // 2026-11-19): Auskunft und Loeschung per Rufnummer oder Bestellnummer, nur fuer den Inhaber. Der Suchbegriff steht nur
@@ -311,7 +312,7 @@ describe('privacy routes', () => {
       ];
       for (const res of invalid) {
         expect(res.statusCode).toBe(400);
-        expect(res.body).not.toContain('23125');
+        expect(searchableFor(res.body, '23125')).not.toContain('23125');
         expect(res.body).not.toContain('Testkundin');
       }
     } finally {

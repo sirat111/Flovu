@@ -21,6 +21,7 @@ import {
   TEST_CONTACT,
   TEMPLATE_COUNTS,
 } from './helpers/onboard-folder.js';
+import { searchableFor } from './helpers/control-values.js';
 
 // Ablauf von `pnpm onboard` ohne Datenbank und ohne Dateisystem: Ordner, Verbindung, Anlage, Import und Einladung
 // werden am Rand ersetzt. Geprüft wird vor allem: Ohne `--apply` berührt der Befehl keine Datenbank; ist das Restaurant
@@ -956,7 +957,7 @@ describe('runOnboard — address and phone of the restaurant', () => {
     ).toBeDefined();
     expect(r.out).toMatch(/Nichts angelegt/);
     expect(r.out + r.err).not.toContain('GEHEIM');
-    expect(r.out + r.err).not.toContain('23125');
+    expect(searchableFor(r.out + r.err, '23125')).not.toContain('23125');
     expectNoLeak(r);
   });
 });
