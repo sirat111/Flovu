@@ -25,14 +25,15 @@ import { rowCountOf, TENANT } from './sql-helpers.js';
 
 // Rueckruf-Zettel (ADR 0074): Ein Gespraech kommt nicht weiter, ein Mensch soll zurueckrufen. Der Zettel ist keine
 // Bestellung: Er schreibt weder Bestellung noch Ereignis und laeuft an keiner Zustandsmaschine vorbei. Je Gespraech gibt
-// es hoechstens einen; eine Wiederholung liefert denselben und aendert nichts. Er traegt Rufnummer, Name und Adresse
+// es hoechstens einen; eine Wiederholung liefert denselben und traegt hoechstens einmal die fehlende Rueckrufnummer nach,
+// solange er offen ist. Er traegt Rufnummer, Name und Adresse
 // (Klasse a): Keine Fehlermeldung hier nennt sie, und der Loeschweg nimmt ihn mit (`erase-customer-data.ts`).
 //
 // Sperr-Reihenfolge: das Gespraech (dieselbe Sperre wie Angebot und Anlegen), dann der Zettel. Anlegen und Anhaengen der
 // Bestellung ordnen sich so seriell mit Ablegen, Anlegen und Verwerfen der Angebote. Dazwischen liest das Anlegen die
 // Rufnummern-Regel des Restaurants mit Lesesperre und wartet so auf ein laufendes `setTenantAreaCode`.
 
-type TicketRow = { readonly id: string; readonly has_phone: boolean };
+type TicketRow = { readonly id: string; readonly has_phone: boolean; readonly resolved: boolean };
 type QuoteRow = { readonly draft: unknown; readonly valid: boolean };
 
 interface TicketDraft {
@@ -48,7 +49,8 @@ async function ticketOfConversation(
   conversationRef: string,
 ): Promise<TicketRow | undefined> {
   const res = await tx.execute<TicketRow>(sql`
-    select id, callback_phone is not null as has_phone from callback_tickets
+    select id, callback_phone is not null as has_phone, resolved_at is not null as resolved
+      from callback_tickets
      where tenant_id = ${TENANT} and conversation_ref = ${conversationRef}
   `);
   return res.rows[0];
@@ -83,6 +85,9 @@ function ticketDraftOf(quote: SavedQuoteDraft): TicketDraft {
       items: quote.items.map(({ note: _note, ...item }) => item),
       ...(quote.contact_name === undefined ? {} : { contact_name: quote.contact_name }),
       ...(quote.order_type === 'delivery' ? { delivery_address: quote.delivery_address } : {}),
+      ...(quote.order_type === 'delivery' && quote.delivery_address_remembered === true
+        ? { delivery_address_remembered: true }
+        : {}),
     }),
     droppedCount: quote.combos?.length ?? 0,
   };
@@ -156,15 +161,33 @@ function isEmptyDraft(draft: CallbackDraft): boolean {
 async function draftFor(
   tx: Tx,
   conversationRef: string,
-  given: CallbackDraft | undefined,
+  fromChannel: CallbackDraft | undefined,
   now: Date,
 ): Promise<TicketDraft> {
   const quote = await youngestQuoteOf(tx, conversationRef, now);
+  const given = withoutEcho(fromChannel, quote?.ticketDraft.draft);
   if (quote?.valid === true) return validQuoteDraft(quote.ticketDraft, given);
   const known =
     given === undefined || isEmptyDraft(given) ? NO_DRAFT : await knownDraftOf(tx, given);
   if (quote === undefined) return known;
   return mergedDraft(quote.ticketDraft, known);
+}
+
+// Von einer nachgeschlagenen Adresse kennt der Kanal nur die Strasse. Nennt er genau diese, wiederholt er sie nur; sie
+// verdraengt die ganze Adresse nicht.
+function withoutEcho(
+  given: CallbackDraft | undefined,
+  quoted: CallbackDraft | undefined,
+): CallbackDraft | undefined {
+  if (given?.delivery_address === undefined || quoted?.delivery_address_remembered !== true) {
+    return given;
+  }
+  const { delivery_address: named, ...rest } = given;
+  const { street, ...more } = named;
+  const isEcho =
+    Object.keys(more).length === 0 &&
+    street?.toLowerCase() === quoted.delivery_address?.street?.toLowerCase();
+  return isEcho ? rest : given;
 }
 
 // Das gueltige Angebot gilt, wie es vorgelesen wurde; nur der Name kommt hinzu, wenn es keinen traegt. Nennt der Kanal
@@ -184,11 +207,23 @@ function validQuoteDraft(quote: TicketDraft, channel: CallbackDraft | undefined)
 // Je Feld geht der Kanal vor. Die Adresse gilt als Ganzes, denn Teile zweier Adressen ergaeben eine dritte; nennt der
 // Kanal weniger davon als das Angebot, zaehlt das als Luecke. Zu einer Abholung gehoert keine Adresse aus dem Angebot.
 function mergedDraft(quote: TicketDraft, channel: TicketDraft): TicketDraft {
-  const { delivery_address: quoted, ...rest } = { ...quote.draft };
+  const {
+    delivery_address: quoted,
+    delivery_address_remembered: lookedUp,
+    ...rest
+  } = {
+    ...quote.draft,
+  };
   const named = channel.draft?.delivery_address;
   const merged: CallbackDraft = { ...rest, ...channel.draft };
   const address = named ?? (merged.order_type === 'delivery' ? quoted : undefined);
-  const draft = { ...merged, ...(address === undefined ? {} : { delivery_address: address }) };
+  const draft: CallbackDraft = {
+    ...merged,
+    ...(address === undefined ? {} : { delivery_address: address }),
+    ...(address !== undefined && named === undefined && lookedUp === true
+      ? { delivery_address_remembered: true }
+      : {}),
+  };
   // Die Abholung stammt noch aus dem Angebot, die Adresse ist neuer: Welche Bestellart gilt, klaert der Mensch.
   if (
     named !== undefined &&
@@ -225,6 +260,22 @@ async function callbackNumberOf(
   return undefined;
 }
 
+// Der Anrufer nennt seine Nummer erst nach dem ersten Aufruf (ADR 0074 B6). Die Bedingung steht in der Anweisung, nicht
+// nur davor: Ein Mensch kann den Zettel gerade erledigen, dann bleibt er, wie er ist.
+async function addMissingNumber(
+  tx: Tx,
+  ticketId: string,
+  candidates: readonly string[],
+): Promise<boolean> {
+  const number = await callbackNumberOf(tx, candidates);
+  if (number === undefined) return false;
+  const res = await tx.execute(sql`
+    update callback_tickets set callback_phone = ${number.phone}, callback_phone_key = ${number.key}
+     where tenant_id = ${TENANT} and id = ${ticketId} and callback_phone is null and resolved_at is null
+  `);
+  return rowCountOf(res) === 1;
+}
+
 export async function openCallbackTicket(
   tx: Tx,
   input: OpenCallbackTicketInput,
@@ -236,20 +287,23 @@ export async function openCallbackTicket(
   await lockConversation(tx, data.conversation_ref);
 
   const existing = await ticketOfConversation(tx, data.conversation_ref);
+  const candidates = [data.callback_phone, data.callback_phone_fallback].filter(
+    (phone) => phone !== undefined,
+  );
   if (existing !== undefined) {
+    const added = !existing.has_phone && (await addMissingNumber(tx, existing.id, candidates));
     return {
       ok: true,
       ticket_id: existing.id,
       created: false,
-      has_callback_number: existing.has_phone,
+      has_callback_number: existing.has_phone || added,
+      number_added: added,
+      resolved: existing.resolved,
       dropped_count: 0,
     };
   }
 
   const now = deps.now();
-  const candidates = [data.callback_phone, data.callback_phone_fallback].filter(
-    (phone) => phone !== undefined,
-  );
   const number = await callbackNumberOf(tx, candidates);
   const ticketDraft =
     data.order_id === undefined
@@ -275,6 +329,8 @@ export async function openCallbackTicket(
     ticket_id: id,
     created: true,
     has_callback_number: number !== undefined,
+    number_added: false,
+    resolved: false,
     dropped_count: droppedCount,
   };
 }

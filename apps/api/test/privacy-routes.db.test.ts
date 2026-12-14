@@ -1,5 +1,5 @@
 import { openCallbackTicket } from '@fluvo/core';
-import { withTenant } from '@fluvo/db';
+import { sql, withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -166,6 +166,43 @@ describe('privacy routes', () => {
     }
   });
 
+  // Jeder Versuch hat seine eigene Transaktion: In der abgebrochenen ersten endete der zweite mit 500.
+  it('answers 503 and erases nothing while the data stays locked, and erases afterwards', async () => {
+    const { owner } = await ownerShop();
+    const clock = movableClock(START);
+    const phone = freshPhone();
+    const opened = await withTenant(owner.tenantId, (tx) =>
+      openCallbackTicket(
+        tx,
+        { conversation_ref: randomUUID(), reason: 'other', callback_phone: phone },
+        clock.deps,
+      ),
+    );
+    if (!opened.ok) throw new Error('Zettel abgelehnt');
+    const lines: string[] = [];
+    const app = buildApp({
+      deps: clock.deps,
+      log: { level: 'info', stream: { write: (line: string) => void lines.push(line) } },
+    });
+    const request = { scope: 'all_by_phone', phone };
+    try {
+      const busy = await withTenant(owner.tenantId, async (tx) => {
+        await tx.execute(
+          sql`select 1 from callback_tickets where id = ${opened.ticket_id} for update`,
+        );
+        return erase(app, owner, request);
+      });
+      expect(busy.statusCode).toBe(503);
+      expect(busy.headers['retry-after']).toBeDefined();
+      expect(busy.json()).toEqual({ error: 'busy' });
+      expect(lines.join('')).toContain('privacy.erase_busy');
+      expect(lines.join('').replaceAll(' ', '')).not.toContain(phone.replaceAll(' ', ''));
+      expect((await erase(app, owner, request)).json()).toMatchObject({ callback_tickets: 1 });
+    } finally {
+      await app.close();
+    }
+  }, 30_000);
+
   // Wer nur um einen Rueckruf bat, hat weder Bestellung noch Kundeneintrag.
   it('shows and erases a callback ticket that is the only trace of a number', async () => {
     const { owner } = await ownerShop();
@@ -264,6 +301,12 @@ describe('privacy routes', () => {
           scope: 'expired_entry',
           customer_id: randomUUID(),
           expired_before: '2026-10-06T10:00:00.000Z',
+        }),
+        await erase(app, owner, {
+          scope: 'expired_ticket',
+          ticket_id: randomUUID(),
+          resolved_before: '2026-10-06T10:00:00.000Z',
+          opened_before: '2026-10-06T10:00:00.000Z',
         }),
       ];
       for (const res of invalid) {

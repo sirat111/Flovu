@@ -77,9 +77,11 @@ describe('tenantCheckPort', () => {
     });
     expect(await port.checkOpeningState(ctx)).toMatchObject({ outcome: 'open' });
     const customer = await port.findKnownCustomer(ctx);
-    expect(customer).toMatchObject({ outcome: 'found', customer_id: customerA });
-    expect(customer).not.toHaveProperty('name');
-    expect(JSON.stringify(customer)).not.toContain(NAME_A);
+    expect(customer).toEqual({
+      outcome: 'found',
+      next_step: 'proceed',
+      street: 'Portweg (erfunden)',
+    });
     expect(await port.checkDeliveryAddress({ postal_code: POSTAL_A })).toMatchObject({
       outcome: 'in_area',
     });

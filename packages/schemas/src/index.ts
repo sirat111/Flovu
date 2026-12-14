@@ -1537,6 +1537,17 @@ export {
   EraseCustomerDataResponseSchema,
   type EraseCustomerDataResponse,
 } from './http/customer-data-report.js';
+// Rueckruf-Zettel fuer Annahme und Inhaber (ADR 0074).
+export {
+  CallbackTicketOrderSchema,
+  CallbackTicketViewSchema,
+  type CallbackTicketView,
+  CallbackTicketListSchema,
+  type CallbackTicketList,
+  ResolveCallbackTicketBodySchema,
+  ResolveCallbackTicketResponseSchema,
+  type ResolveCallbackTicketResponse,
+} from './http/callback-ticket-list.js';
 
 // HTTP-Grenze: Tageszahlen mit Summe laut Bons (nur Anzeige, ADR 0033) und Öffnungsstand der Inhaber-Übersicht
 export {

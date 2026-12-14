@@ -10,13 +10,15 @@ import { singleLineText } from './street.js';
 // Der vierte Weg gehoert der Loeschfrist (Abschnitt 6): ein abgelaufener Kundeneintrag ueber seine interne Kennung, ohne
 // Umweg ueber die Rufnummer; die Bestellungen behalten ihre Daten bis zu ihrer eigenen Frist. Geloescht wird nur, wenn
 // der Ausloeser der Frist vor `expired_before` liegt — auch wenn eine gleichzeitige Bestellung den Eintrag gerade
-// aufgefrischt hat. Dieser Weg ist kein Body einer Route.
+// aufgefrischt hat. Dieser Weg ist kein Body einer Route. Der fuenfte ebenso wenig: ein abgelaufener Rueckruf-Zettel ueber
+// seine Kennung (ADR 0074), geloescht nur, wenn er vor `resolved_before` erledigt oder vor `opened_before` angelegt wurde.
 
 export const EraseScopeSchema = z.enum([
   'customer_entry',
   'all_by_phone',
   'order',
   'expired_entry',
+  'expired_ticket',
 ]);
 export type EraseScope = z.infer<typeof EraseScopeSchema>;
 
@@ -36,6 +38,15 @@ export const EraseCustomerDataInputSchema = z.discriminatedUnion('scope', [
       scope: z.literal('expired_entry'),
       customer_id: z.uuid(),
       expired_before: z.date(),
+      actor: ActorSchema,
+    })
+    .strict(),
+  z
+    .object({
+      scope: z.literal('expired_ticket'),
+      ticket_id: z.uuid(),
+      resolved_before: z.date(),
+      opened_before: z.date(),
       actor: ActorSchema,
     })
     .strict(),
@@ -96,7 +107,7 @@ export const AREA_CODE_MERGE_SCOPE = 'area_code_merge';
 export const CustomerDataErasedPayloadSchema = z
   .object({
     scope: z.enum([
-      ...EraseScopeSchema.exclude(['customer_entry', 'expired_entry']).options,
+      ...EraseScopeSchema.exclude(['customer_entry', 'expired_entry', 'expired_ticket']).options,
       REGISTER_REPLAY_SCOPE,
     ]),
     erased: z.array(ErasedOrderPartSchema).min(1),
@@ -110,7 +121,7 @@ export const ConsentRevokedPayloadSchema = z
   .object({
     customer_id: z.uuid(),
     scope: z.enum([
-      ...EraseScopeSchema.exclude(['order']).options,
+      ...EraseScopeSchema.exclude(['order', 'expired_ticket']).options,
       REGISTER_REPLAY_SCOPE,
       AREA_CODE_MERGE_SCOPE,
     ]),

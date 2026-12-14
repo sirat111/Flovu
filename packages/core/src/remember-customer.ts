@@ -15,7 +15,8 @@ import { assertRecorded, TENANT } from './sql-helpers.js';
 // der Inhalt der Bestellung — Bestellart, Antwort, Rufnummer —, nie der Kanal (Regel 3). Gefragt wird nur bei einer
 // Lieferung (bei Abholung entfaellt die Frage, FA-05); dort haelt `consent.recorded` jede gegebene Antwort fest, auch
 // „Nein". Gespeichert wird nur bei „Ja" mit einer Rufnummer, die einen Schluessel ergibt. „Nein" laesst einen
-// bestehenden Eintrag unveraendert; entfernt wird er nur ueber Widerruf oder Loeschung.
+// bestehenden Eintrag unveraendert; entfernt wird er nur ueber Widerruf oder Loeschung. Verlangt die Eingabe
+// `keep_known_address`, laesst auch ein „Ja" eine andere gemerkte Adresse stehen.
 
 type ConsentAnswer = ConsentRecordedPayload['answer'];
 type DeliveryAddress = Extract<CreateOrderInput, { order_type: 'delivery' }>['delivery_address'];
@@ -32,7 +33,8 @@ type CustomerIdRow = { id: string };
 // Legt den Eintrag an oder frischt ihn auf, in der Transaktion der Bestellung: Bestellung, Eintrag und Nachweis
 // entstehen nur gemeinsam. Die Adresse gilt als Ganzes und kommt aus dieser Bestellung; ein fehlender Name loescht
 // keinen bekannten. Der Schluessel ist eindeutig je Restaurant, zwei gleichzeitige Bestellungen derselben Nummer
-// treffen sich also im selben Eintrag.
+// treffen sich also im selben Eintrag. Mit `keepKnownAddress` bleibt, was der Eintrag weiss; `null`: Er kennt eine andere
+// Adresse und ist ganz unveraendert, auch seine Frist.
 async function upsertCustomer(
   tx: Tx,
   entry: {
@@ -42,8 +44,9 @@ async function upsertCustomer(
     readonly name: string | undefined;
     readonly address: DeliveryAddress;
     readonly now: Date;
+    readonly keepKnownAddress: boolean;
   },
-): Promise<string> {
+): Promise<string | null> {
   const { address } = entry;
   const res = await tx.execute<CustomerIdRow>(sql`
     insert into customers
@@ -55,6 +58,18 @@ async function upsertCustomer(
        ${address.city_district ?? null}, ${address.floor ?? null}, ${entry.now}, ${entry.now},
        ${entry.now})
     on conflict (tenant_id, phone_key) do update set
+      ${entry.keepKnownAddress ? KEEP_KNOWN : REPLACE_KNOWN}
+    returning id
+  `);
+  const row = res.rows[0];
+  if (row === undefined) {
+    if (entry.keepKnownAddress) return null;
+    throw new Error('upsertCustomer: Kundeneintrag ohne Zeile');
+  }
+  return row.id;
+}
+
+const REPLACE_KNOWN = sql`
       phone_display = excluded.phone_display,
       name = coalesce(excluded.name, customers.name),
       street = excluded.street,
@@ -63,16 +78,43 @@ async function upsertCustomer(
       city_district = excluded.city_district,
       floor = excluded.floor,
       consent_logged_at = excluded.consent_logged_at,
+      last_order_at = excluded.last_order_at`;
+
+// Nur dieselbe Adresse (Strasse, Hausnummer, Postleitzahl; Gross- und Kleinschreibung und Leerzeichen in Nummer und
+// Postleitzahl egal) frischt den Eintrag auf; was er schon weiss, bleibt. Nur der Ortsteil folgt der Bestellung, sonst
+// fraegte die KI nach einer umbenannten Zone bei jedem Anruf wieder; ohne gemerkte Postleitzahl gilt der alte nicht.
+// Fehlt dem Eintrag ein Teil der Adresse, bekommt er die dieser Bestellung, wenn keiner seiner Teile widerspricht. Einen Namen oder eine Etage zu einer bekannten Adresse schreibt dieser Weg nie: Wer die
+// Adresse nur nachschlagen liess, kennt sie womoeglich gar nicht.
+const KNOWN_ADDRESS = sql`(customers.street is not null and customers.house_number is not null
+        and customers.postal_code is not null)`;
+const knownOr = (column: 'street' | 'house_number' | 'postal_code') => {
+  const name = sql.identifier(column);
+  return sql`${name} = case when ${KNOWN_ADDRESS} then customers.${name} else excluded.${name} end`;
+};
+const sameOrMissing = (column: 'street' | 'house_number' | 'postal_code') => {
+  const name = sql.identifier(column);
+  const plain = (row: 'customers' | 'excluded') =>
+    column === 'street'
+      ? sql`lower(${sql.identifier(row)}.${name})`
+      : sql`lower(replace(${sql.identifier(row)}.${name}, ' ', ''))`;
+  return sql`(customers.${name} is null or ${plain('customers')} = ${plain('excluded')})`;
+};
+const KEEP_KNOWN = sql`
+      ${knownOr('street')},
+      ${knownOr('house_number')},
+      ${knownOr('postal_code')},
+      city_district = coalesce(excluded.city_district,
+        case when customers.postal_code is not null then customers.city_district end),
+      floor = case when ${KNOWN_ADDRESS} then customers.floor
+        else coalesce(excluded.floor, customers.floor) end,
+      consent_logged_at = excluded.consent_logged_at,
       last_order_at = excluded.last_order_at
-    returning id
-  `);
-  const row = res.rows[0];
-  if (row === undefined) throw new Error('upsertCustomer: Kundeneintrag ohne Zeile');
-  return row.id;
-}
+    where ${sameOrMissing('street')} and ${sameOrMissing('house_number')}
+      and ${sameOrMissing('postal_code')}`;
 
 export interface WrittenCustomer {
-  // Kennung des angelegten oder aufgefrischten Eintrags; null, wenn nichts gemerkt wurde.
+  // Kennung des angelegten oder aufgefrischten Eintrags; null, wenn nichts gemerkt wurde,
+  // auch weil eine andere Adresse stehen blieb.
   readonly customerId: string | null;
   readonly consentAnswer: ConsentAnswer | undefined;
   // Fassung der gestellten Frage; ohne Angabe die der Annahme.
@@ -128,6 +170,7 @@ export async function writeOrderCustomer(
           name: data.contact_name,
           address,
           now: order.now,
+          keepKnownAddress: data.keep_known_address === true,
         })
       : null;
 

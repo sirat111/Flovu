@@ -129,6 +129,39 @@ describe('callback_tickets rules (fluvo_app)', () => {
     expect((await set('callback_phone_key', '4930231257019')).rowCount).toBe(1);
   });
 
+  const setNumber = (id: string, phone: string | null, key: string | null) =>
+    runAsTenant(app, a.id, () =>
+      app.query(
+        'update callback_tickets set callback_phone = $2, callback_phone_key = $3 where id = $1',
+        [id, phone, key],
+      ),
+    );
+
+  it('takes a missing number once, while the ticket is open', async () => {
+    const id = await insertTicket(a.id);
+    await expect(setNumber(id, PHONE, null)).rejects.toMatchObject(CHECK_VIOLATION);
+    expect((await setNumber(id, PHONE, PHONE_KEY)).rowCount).toBe(1);
+    await expect(setNumber(id, '+49 30 23125 702', '493023125702')).rejects.toMatchObject(FIXED);
+    await expect(setNumber(id, null, null)).rejects.toMatchObject(FIXED);
+  });
+
+  it('takes no number on a resolved ticket, not even together with resolving it', async () => {
+    const id = await insertTicket(a.id);
+    await expect(
+      runAsTenant(app, a.id, () =>
+        app.query(
+          `update callback_tickets set resolved_at = created_at, callback_phone = $2, callback_phone_key = $3
+            where id = $1`,
+          [id, PHONE, PHONE_KEY],
+        ),
+      ),
+    ).rejects.toMatchObject(FIXED);
+    await runAsTenant(app, a.id, () =>
+      app.query('update callback_tickets set resolved_at = created_at where id = $1', [id]),
+    );
+    await expect(setNumber(id, PHONE, PHONE_KEY)).rejects.toMatchObject(FIXED);
+  });
+
   it('hides, protects and keeps the ticket of another restaurant', async () => {
     const id = await insertTicket(a.id, { phone: PHONE, phoneKey: PHONE_KEY });
     await runAsTenant(app, b.id, async () => {

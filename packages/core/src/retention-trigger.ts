@@ -8,6 +8,11 @@ import { sql } from '@fluvo/db';
 export type CustomerEntryRetentionTrigger = 'last_order_at' | 'created_at' | 'last_taken_over_at';
 export const CUSTOMER_ENTRY_RETENTION_TRIGGER: CustomerEntryRetentionTrigger = 'last_order_at';
 
+// Frist eines Rueckruf-Zettels (ADR 0074 B1), vorlaeufig bis zur Antwort des Anwalts (Q10) und fuer jedes Restaurant
+// gleich: So bleibt ein Fehltipp auf „erledigt" noch klaerbar, und ein vergessener Zettel bleibt nicht ewig.
+export const CALLBACK_TICKET_DAYS_AFTER_RESOLVED = 7;
+export const CALLBACK_TICKET_DAYS_AFTER_OPENED = 30;
+
 // Ein SQL-Baustein; `drizzle-orm` importiert der Kern nicht direkt (ADR 0020).
 type SqlFragment = ReturnType<typeof sql>;
 

@@ -55,13 +55,18 @@ const DRAFT_OMIT = {
   expected_total_cents: true,
   acknowledged: true,
   remember_customer_question_version: true,
+  keep_known_address: true,
 } as const;
 
 export const SavedQuoteDraftSchema = z
   .discriminatedUnion('order_type', [
     CreateOrderPickupInputSchema.omit(DRAFT_OMIT),
     CreateOrderTakeawayInputSchema.omit(DRAFT_OMIT),
-    CreateOrderDeliveryInputSchema.omit(DRAFT_OMIT),
+    CreateOrderDeliveryInputSchema.omit(DRAFT_OMIT).extend({
+      // Die Adresse hat der Server nachgeschlagen, der Anrufer hat sie nicht genannt: Vorgelesen wird dann nur die
+      // Strasse. Bleibt am Angebot und erreicht die Bestellung nie.
+      delivery_address_remembered: z.literal(true).optional(),
+    }),
   ])
   .superRefine((draft, ctx) => {
     refineOneTime(draft, ctx);
@@ -134,6 +139,7 @@ export type SaveOrderQuoteResult = z.infer<typeof SaveOrderQuoteResultSchema>;
 
 // Angelegt wird nur ueber die Nummer; Akteur und Kanal setzt der Aufrufer, nie der Entwurf. `remember_customer`: die
 // Antwort auf „Adresse merken?", wenn nach dem Vorlesen gefragt wurde (ADR 0066); fehlt sie, wurde nicht gefragt.
+// `keep_known_address`: wie bei `createOrder`.
 export const CreateOrderFromQuoteInputSchema = z
   .object({
     quote_id: LowerUuidSchema,
@@ -141,6 +147,7 @@ export const CreateOrderFromQuoteInputSchema = z
     actor: ActorSchema,
     channel: ChannelSchema,
     remember_customer: RememberCustomerConsentSchema.optional(),
+    keep_known_address: CreateOrderDeliveryInputSchema.shape.keep_known_address,
   })
   .strict();
 export type CreateOrderFromQuoteInput = z.infer<typeof CreateOrderFromQuoteInputSchema>;
