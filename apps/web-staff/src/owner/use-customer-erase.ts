@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import type { EraseCustomerDataBody } from '@fluvo/schemas';
 import type { EraseOutcome, OwnerCustomerDataApi } from '../api/owner-customer-data';
 import type { Found } from './CustomerDataPanels';
+import { keptText } from './customer-data-text';
 import { RESULT_KEY, type useCustomerSearch } from './use-customer-search';
 
 // Löschen auf der Seite „Kundendaten“: eine Löschung zur Zeit, danach zeigt die Seite, was der Server sagt. Gelöscht
@@ -61,6 +62,7 @@ export function useCustomerErase({
         byPhone: found.byPhone,
         customerEntries: outcome.customerEntries,
         orders: outcome.orders,
+        callbackTickets: outcome.callbackTickets,
       });
     } else if (outcome?.status === 'not_found') {
       onSheetDone(RESULT_KEY);
@@ -78,7 +80,7 @@ export function useCustomerErase({
       onSheetDone(RESULT_KEY);
       say(
         outcome.status === 'ok'
-          ? 'Kundeneintrag gelöscht. Die Bestellungen behalten ihre Kundendaten bis zu ihrer Löschfrist.'
+          ? ['Kundeneintrag gelöscht.', keptText(found.report) ?? ''].join(' ').trim()
           : 'Der Kundeneintrag war schon gelöscht.',
       );
     }
