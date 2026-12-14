@@ -1,7 +1,7 @@
 # AP-217 · Anrufmanager KI V9: Ortsvorwahl im Rufnummern-Schlüssel
 
 - **Status:** in Arbeit
-- **Angelegt:** 2026-12-11 · **Zuletzt geändert:** 2026-12-11
+- **Angelegt:** 2026-12-11 · **Zuletzt geändert:** 2026-12-14
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-11
@@ -75,4 +75,4 @@ Noch nicht abgeschlossen: Vorführung mit Sirat steht aus.
 - **Entstanden:** `phoneKeyOf` mit Ortsvorwahl (`packages/schemas/src/phone-key.ts`), Regel je Restaurant samt eigener Nummer (`packages/core/src/phone-key-rule.ts`) in Merken, Suche, Auskunft und Löschung, Befehl `setTenantAreaCode` mit Umstellen und Zusammenführen, Betreiber-Befehl `pnpm tenant:area-code`, Migration 0061, Schritt in `pnpm demo`, Nachtrag ADR 0066, Q93 erledigt, Q104 und Q115 neu.
 - **Funde der Prüfung, eingearbeitet:** Zwei-Tenant-Test der neuen Spaltenrechte; Sperren `for no key update`/`for share` gegen Verklemmung mit dem Löschweg; Sortierung im SQL; jüngste Bestellung geht beim Zusammenführen mit; Tests für Kette, Gleichstand, erneutes Merken, Zusammenführen bei zwei Restaurants.
 - **Offen:** kein Nebenläufigkeitstest (Setzen parallel zu Bestellung oder Löschfrist); vor dem Setzen unter der eigenen Nummer gemerkte Einträge bleiben bis zur Frist; „4930 …“ ohne + trifft „+49 30 …“ nach dem Setzen nicht mehr; Österreich (Vorwahl 1) nicht abgedeckt; Q115 (Anwalt).
-- **Folge-Scheibe:** Feld „Ortsvorwahl“ im Inhaber-Bereich (D1 = A2).
+- **Folge-Scheibe:** Feld „Ortsvorwahl“ im Inhaber-Bereich (D1 = A2) — **später**, wenn weitere Restaurants dazukommen (Sirat 2026-12-14). Bis dahin setzt der Betreiber die Vorwahl; Pflichtschritt in der [Onboarding-Checkliste](../onboarding-checkliste.md).

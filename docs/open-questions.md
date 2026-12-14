@@ -44,7 +44,8 @@ Unklar bleibt die **fiskalische** Seite des Storno.
 Die KI geht ran, *weil* niemand abnimmt; eine Weiterleitung läuft dann oft ins Leere — die ≈ 15 % Eskalationen wären verloren.
 **Stand:** Sechs Eskalationsgründe entschieden, zuletzt „Frage zu einer laufenden Bestellung" → KI gibt an einen Mitarbeiter weiter (ADR 0007). Änderungs-/Stornowünsche nach dem Auflegen gibt die KI an einen Menschen (K1). Umleitung bei Nichtmelden funktioniert grundsätzlich (Plan B, ca. 5 s, nur Handy → Q1).
 **Weg (Studio E6, E14):** erst Rückruf-Zettel (Server-Teil: AP-221), dann Durchstellen.
-**Offen:** wer Zettel sieht, zweite Nummer und ob die **Allergen-Auskunft am Telefon eskaliert**. Schleifen-Test D4 fehlt.
+**Allergen-Fragen:** Die KI bietet an zu verbinden, Pflicht vor echten Gästen (Sirat 2026-12-14, AP-230).
+**Offen:** wer Zettel sieht und die zweite Nummer. Schleifen-Test D4 fehlt.
 **Wer:** Sirat, mit dem Piloten besprechen.
 
 ### Q5 · Sehr große Speisekarten im Voice-Prompt
@@ -92,7 +93,7 @@ Das Löschkonzept braucht konkrete Fristen für Kundenstamm, Lieferadresse an de
 - **Lese-Stand für den Ausfall (ADR 0051):** Er legt auf dem geteilten Tablet Adresse ohne PLZ, Gerichte mit „ohne" und Bestell-/Positionsnotizen als Freitext (ohne Name/Rufnummer) bis Geschäftstagsende bzw. 16 h ab. (1) Rechtsgrundlage, Art. 9 bei „ohne Nüsse"/Allergie-Notizen, Verarbeitungsverzeichnis, Hinweis an die Annahme für Notizen? (2) Reicht Löschen erst bei Zugriff ohne Netz? (3) Verzicht auf App-Verschlüsselung, wenn Geräteverschlüsselung und Bildschirmsperre Pflicht fürs Restaurant sind? (4) Anzeige nach Neustart ohne Sitzungsprüfung zulässig? (5) Betroffenenlöschung per Rufnummer findet diese Notizen auf dem Gerät nicht — sie verfallen nur über die Fristen.
 - **Sicherungen der Pilot-Datenbank (Q87):** Höchstdauer (Art. 5 Abs. 1 lit. e)? Darf Gelöschtes bis zum Ablauf in Sicherungen bleiben, wenn es nach einem Rückspielen erneut gelöscht wird (Art. 17), und wie lange ein personenfreies Löschregister? Gilt Art. 15 auch für Sicherungen? Frist für eine defekte Datenbank? **Startwert (ADR 0062):** 30 Tage; Sperre < Aufbewahrung ≤ Höchstdauer.
 **Beide Wege offen halten:** Umfang der vorgelesenen Adresse, Modus (Frage/Hinweis) und Löschfrist als Einstellung je Restaurant. Der Löschweg (Q45) darf nicht nur an der Rufnummer ansetzen (AP-023 schreibt eine Lieferadresse ohne Rufnummer).
-**Wer:** Anwalt (alle genannten Fristen/Rechtsfragen). Sirat leitet weiter.
+**Wer:** Anwalt.
 
 ### Q11 · Login-Details für Küche und Fahrer (teilweise beantwortet)
 PIN bzw. QR-Token sind gesetzt; offen waren Gerätebindung, Sperre nach Fehlversuchen, Gültigkeit des QR-Tokens.
@@ -152,7 +153,6 @@ Einzelfall-Fragen ohne Entscheidung, noch offen:
 - **Tagesübersicht / Log des Inhabers:** eigener Fall oder Teil von K10?
 - **Bestellhistorie „das Übliche" (FA-02):** mehrere Adressen, neue Adresse merken, „das Übliche".
 - **Onboarding-Reihenfolge ohne Wechselgeld-Schritt (FA-20):** Lesart Jarvis — Stammdaten → Module → Rufnummer/KI → Drucker → Öffnungszeiten → Liefergebiet → Speisekarte → Mitarbeiter/PINs → Geräte → Testbestellung → Übergabe per E-Mail-Link; Wechselgeld-Schritt entfällt (ADR 0012). **Von Sirat zu bestätigen.**
-- **Schwelle „Annahme-Gerät nicht erreichbar → automatische KI-Pause" (FA-14/FA-13):** Ab welcher Dauer pausiert der Server die KI-Annahme? Als Zahl → K8; die Pause wird protokolliert und im Monitoring (FA-22) angezeigt.
 (B18 → in Q6 geklärt; B19 entfällt durch ADR 0008; Übriges beantwortet: ADR 0009, FA-19, Q2 und Q23 in `open-questions-erledigt.md`.)
 **Wer:** Sirat, beim Durchgehen der Fälle.
 
@@ -449,7 +449,7 @@ Müssen Name und Anschrift des Kunden bei Rechnungen über 250 € (Pflichtangab
 
 ### Q96 · 24-Monats-Vorgabe als Höchstdauer und Auslöser der Löschfrist
 Darf die Vorgabe von 24 Monaten zugleich die Höchstdauer sein (der Inhaber kann nur verkürzen, [ADR 0066](decisions/0066-kundeneintrag-und-loeschweg.md))? Und ist der Auslöser „letzte Bestellung mit Einwilligung" für den Kundeneintrag richtig? Ergänzt Q10 (A1–A2).
-**Wer:** Anwalt; Sirat leitet weiter.
+**Wer:** Anwalt.
 
 ### Q97 · Übersteuern des Annahmestopps bei „keine Lieferung mehr"
 FA-05 1d nennt bisher nur „gar nichts mehr" als warnend-übersteuerbar (Q23). Annahme: auch bei „keine Lieferung mehr" wird nur gewarnt und ist übersteuerbar (protokolliert). Gilt das? (Backend fehlt: FA-23.) Abgespalten aus dem früheren Q62, dessen übriger Teil beantwortet ist.
@@ -459,7 +459,7 @@ FA-05 1d nennt bisher nur „gar nichts mehr" als warnend-übersteuerbar (Q23). 
 ### Q98 · Restaurant-Namen und Spur der Betreiber-Befehle (Anwalt)
 (a) Gilt der Name eines Restaurants (bei Einzelunternehmern oft der Name des Inhabers) als Personendatum? Der Code behandelt ihn vorsichtshalber so. (b) Was verlangt die Anlage „technische und organisatorische Maßnahmen“ zum AVV bei der Zugriffskontrolle: Reichen SSH-Anmeldung plus Ereignisse in der Datenbank, oder braucht es je Betreiber-Befehl eine Spur (wer, wann, welcher Befehl), auch für lesende Läufe über alle Restaurants, und wie lange? Der Betreiber-Container schreibt kein Protokoll mehr ([ADR 0064](decisions/0064-server-aufstellung-und-deploy-befehl.md) Nachtrag 2026-11-20). (c) Deckt der AVV, dass der Betreiber die Namen aller Restaurants liest: beim Import gegen Doppel ([ADR 0057](decisions/0057-speisekarte-import.md) Nachtrag 2026-11-20) und dauerhaft im Verzeichnis `tenant_directory` ([ADR 0069](decisions/0069-betreiber-bereich-abrechnung-und-provision.md) Nachtrag 2026-12-10)? Die Zeile überlebt die Löschung des Restaurants: Braucht sie danach den Namen? Was gehört ins Verarbeitungsverzeichnis und in die Auskunft an den Wirt?
 **Betrifft:** [AP-159](arbeitspakete/AP-159-produktions-start.md) (Produktions-Start).
-**Wer:** Anwalt; Sirat leitet weiter.
+**Wer:** Anwalt.
 
 ### Q99 · HSTS-Dauer der Produktion
 `FLOVU_HSTS_SECONDS` steht ohne Angabe auf einem Tag (Vorgabe in `deploy/server/compose.yml`, einstellbar in `server.env`). Soll die Produktion länger stehen (z. B. ein Jahr), und ab wann — gleich beim Start oder erst, wenn `app.flovu.de` eine Weile stabil mit gültigem Zertifikat läuft? Ein langer Wert bleibt in den Browsern stehen; fällt HTTPS aus, ist die Seite dort bis zum Ablauf nicht erreichbar.
@@ -473,6 +473,14 @@ Vorerst gilt das Telefon der Stammdaten als eigene Nummer ([ADR 0066](decisions/
 ### Q115 · Zusammenführen zweier Kundeneinträge
 Beim Umstellen wird der ältere Eintrag gelöscht, protokolliert als `consent.revoked`. **Offen:** Reicht das? Mehrere Personen am Anschluss?
 **Wer:** Sirat, Anwalt.
+
+### Q119 · Abruf der Anrufliste bei Retell
+Antwort enthält Rufnummern (AP-218). Deckt der AVV das?
+**Wer:** Anwalt.
+
+### Q120 · Vorgelesenes „ohne Nüsse“ als Allergen-Zusage?
+AP-219, AP-226.
+**Wer:** Anwalt.
 
 ### Q111 · Startwerte der Kostensätze
 **Wer:** Sirat (Q9).
@@ -490,4 +498,4 @@ Wortlaut Q111–Q114: [Konzept](konzept/betreiber-bereich.md) §7.
 
 ### Q100 · Speisekarten-Erfassung über den KI-Anbieter
 Skill `karte-erfassen`: Öffentliche Karten künftiger Kunden gehen an den KI-Anbieter (USA). Zulässig ohne AVV? Was gilt für interne Unterlagen (Personendaten: AVV; Geschäftsgeheimnisse: Einverständnis), Lieferportale, Verarbeitungsverzeichnis?
-**Wer:** Anwalt; Sirat leitet weiter.
+**Wer:** Anwalt.

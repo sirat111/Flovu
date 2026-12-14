@@ -61,9 +61,9 @@ Die Prüf-Funktion `check_menu_item` nennt Extras und abwählbare Zutaten als Ka
 ## Braucht von Sirat
 
 - Vorführung (Phase 6) und Merge des Pull Requests.
-- Entscheidung (mit Anwalt, an Q17/Q88): Ist ein vorgelesenes „ohne Nüsse“ eine Allergen-Aussage? Heute liest die Zusammenfassung jede abgewählte Zutat mit „ohne“ vor (Befund `compliance-guard`).
-- Entscheidung: „ohne“ geht nur für Zutaten, die an der Karte gepflegt sind; sonst sagt die KI, dass sie es nicht findet. Reicht das ohne Notizen für den Piloten?
-- Abweichung von K23 bestätigen: Die Allergen-Sätze stehen als feste Sätze im Prompt, ohne „Soll ich Sie verbinden?“, bis es ein Durchstell-Werkzeug gibt.
+- **Wartet auf** den Anwalt (Q120): Ist ein vorgelesenes „ohne Nüsse“ eine Allergen-Aussage? Heute liest die Zusammenfassung jede abgewählte Zutat mit „ohne“ vor (Befund `compliance-guard`).
+- Entscheidung: „ohne“ geht nur für Zutaten, die an der Karte gepflegt sind; sonst sagt die KI, dass sie es nicht findet. Reicht das ohne Notizen für den Piloten? **Nein (Sirat 2026-12-14):** Was die Karte nicht kennt, kommt in die Notiz, mit dem Vermerk, dass der Preis von Hand zu rechnen ist → [AP-226](AP-226-voice-notizen.md).
+- Abweichung von K23 bestätigen: Die Allergen-Sätze stehen als feste Sätze im Prompt, ohne „Soll ich Sie verbinden?“, bis es ein Durchstell-Werkzeug gibt. **Bestätigt (Sirat 2026-12-14)**; mit dem Durchstellen kommt „Soll ich Sie verbinden?“ dazu, Pflicht vor echten Gästen (AP-230).
 
 ## Ergebnis
 
