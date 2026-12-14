@@ -35,7 +35,7 @@ type Row = {
 
 const COLUMNS = sql`t.id, t.created_at, t.resolved_at, t.reason, t.callback_phone, t.incomplete, t.draft, t.order_id,
        o.order_number`;
-const TICKETS = sql`callback_tickets t left join orders o on o.tenant_id = t.tenant_id and o.id = t.order_id`;
+const TICKETS = sql`callback_tickets t left join orders o on o.tenant_id = ${TENANT} and o.id = t.order_id`;
 
 // Ein unlesbarer Entwurf kostet nur sich selbst: Der Zettel mit Grund und Nummer bleibt sichtbar, als unvollstaendig.
 function viewOf(row: Row): CallbackTicketView {
