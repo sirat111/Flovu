@@ -1,6 +1,7 @@
 import { appendOrderEvent, sql, type Tx } from '@fluvo/db';
 import {
   type AreaCodeRekeyCounts,
+  dialablePhoneKeyOf,
   phoneKeyOf,
   type PhoneKeyRule,
   SetTenantAreaCodeInputSchema,
@@ -14,13 +15,13 @@ import { assertAffected, assertRecorded, TENANT } from './sql-helpers.js';
 
 // Ortsvorwahl des Restaurants setzen oder zuruecknehmen (E16, ADR 0066 Nachtrag 2026-12-11). Weil sie in jeden
 // Suchschluessel einer Ortsnummer eingeht, stellt derselbe Schritt den Bestand dieses Restaurants um: die Schluessel
-// der Kundeneintraege und der Kundendaten der Bestellungen, jeweils neu gebildet aus der gespeicherten Rufnummer mit
+// der Kundeneintraege, der Kundendaten der Bestellungen und der Rueckruf-Zettel (ADR 0074), jeweils neu gebildet aus der gespeicherten Rufnummer mit
 // derselben Regel `phoneKeyOf`, also ohne zweite Regel in SQL. Fallen dabei zwei Kundeneintraege auf denselben
 // Schluessel, bleibt der mit der juengeren Einwilligung; die Bestellungen des aelteren verweisen danach auf ihn, und der
 // aeltere geht ueber den Loeschweg (Loeschregister, `consent.revoked`). Alles in einer Transaktion: entweder ist die
 // Vorwahl gesetzt und der Bestand umgestellt, oder nichts davon.
 //
-// Gleichzeitige Bestellungen und Loeschwege warten: Sie lesen die Regel mit einer Lesesperre auf der Zeile des
+// Gleichzeitige Bestellungen, Rueckruf-Zettel und Loeschwege mit Rufnummer warten: Sie lesen die Regel mit einer Lesesperre auf der Zeile des
 // Restaurants, die hier gesperrt ist. Personendaten verlassen die Funktion nie; Ergebnis und Ereignis tragen nur Anzahlen.
 
 const NOTHING: AreaCodeRekeyCounts = {
@@ -34,6 +35,7 @@ const DETAILS_BATCH = 500;
 
 type TenantRow = { area_code: string | null };
 type CustomerRow = { id: string; phone_display: string; phone_key: string };
+type TicketRow = { id: string; callback_phone: string; callback_phone_key: string };
 type DetailsRow = { order_id: string; contact_phone: string; contact_phone_key: string | null };
 
 interface Rekeyed {
@@ -154,6 +156,24 @@ async function rekeyOrderDetails(tx: Tx, rule: PhoneKeyRule): Promise<number> {
   return changed.length;
 }
 
+// Auch erledigte Zettel: Auskunft und Loeschung suchen sie ueber denselben Schluessel. Es sind wenige, sie leben Tage.
+async function rekeyCallbackTickets(tx: Tx, rule: PhoneKeyRule): Promise<void> {
+  const res = await tx.execute<TicketRow>(sql`
+    select id, callback_phone, callback_phone_key
+      from callback_tickets
+     where tenant_id = ${TENANT} and callback_phone is not null
+     order by id
+  `);
+  for (const row of res.rows) {
+    const key = dialablePhoneKeyOf(row.callback_phone, rule) ?? row.callback_phone_key;
+    if (key === row.callback_phone_key) continue;
+    // Kein Treffer heisst: Der Zettel ist seit dem Lesen geloescht.
+    await tx.execute(sql`
+      update callback_tickets set callback_phone_key = ${key} where tenant_id = ${TENANT} and id = ${row.id}
+    `);
+  }
+}
+
 export async function setTenantAreaCode(
   tx: Tx,
   input: SetTenantAreaCodeInput,
@@ -191,6 +211,7 @@ export async function setTenantAreaCode(
     orders_rekeyed: await rekeyOrderDetails(tx, rule),
     customers_merged: loserIds.length,
   };
+  await rekeyCallbackTickets(tx, rule);
 
   const event = await appendOrderEvent(tx, {
     type: 'tenant.area_code_changed',

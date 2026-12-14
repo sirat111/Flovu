@@ -6,6 +6,7 @@ import {
   type CreateOrderInput,
   phoneKeyOf,
   REMEMBER_CUSTOMER_QUESTION_VERSION,
+  type RememberCustomerQuestionVersion,
 } from '@fluvo/schemas';
 import { readTenantPhoneKeys, rememberableKey } from './phone-key-rule.js';
 import { assertRecorded, TENANT } from './sql-helpers.js';
@@ -74,6 +75,8 @@ export interface WrittenCustomer {
   // Kennung des angelegten oder aufgefrischten Eintrags; null, wenn nichts gemerkt wurde.
   readonly customerId: string | null;
   readonly consentAnswer: ConsentAnswer | undefined;
+  // Fassung der gestellten Frage; ohne Angabe die der Annahme.
+  readonly questionVersion: RememberCustomerQuestionVersion;
 }
 
 // Die Klasse-a-Zeile der Bestellung (ADR 0016) samt Suchschluessel der Rufnummer und Verweis auf den Eintrag.
@@ -136,7 +139,11 @@ export async function writeOrderCustomer(
   if (hasDetails) {
     await insertOrderCustomerDetails(tx, data, { orderId: order.orderId, phoneKey, customerId });
   }
-  return { customerId, consentAnswer };
+  return {
+    customerId,
+    consentAnswer,
+    questionVersion: data.remember_customer_question_version ?? REMEMBER_CUSTOMER_QUESTION_VERSION,
+  };
 }
 
 // Der Einwilligungs-Nachweis nach `order.created`, in derselben Transaktion. Nur Frage, Fassung, Antwort und die
@@ -149,7 +156,7 @@ export async function recordConsent(
   if (written.consentAnswer === undefined) return;
   const payload: ConsentRecordedPayload = ConsentRecordedPayloadSchema.parse({
     question: 'remember_customer',
-    question_version: REMEMBER_CUSTOMER_QUESTION_VERSION,
+    question_version: written.questionVersion,
     answer: written.consentAnswer,
     ...(written.customerId === null ? {} : { customer_id: written.customerId }),
   });

@@ -58,6 +58,9 @@ export const SERVER_ERROR_KINDS = [
   // `create_order` konnte nicht rechtzeitig antworten (Frist abgelaufen oder Anruf gesperrt) und bekam 503, damit Retell
   // wiederholt; gedrosselt je Fenster und Restaurant. `error_type` ist ein fester Grund, nie ein Text.
   'server.voice_order_unavailable',
+  // `escalate_to_human` bekam aus denselben Gruenden 503: Es steht womoeglich kein Rueckruf-Zettel. Getrennt von der
+  // Bestellung, damit nicht die eine Meldung die andere im selben Fenster verdeckt.
+  'server.voice_ticket_unavailable',
   // Ein Anruf endete ohne Bestellung und verwarf dabei mindestens ein noch gueltiges Angebot: Womoeglich ging eine
   // Bestellung verloren. Ungedrosselt, je Anruf einmal; `error_type` ist fest `quote_lost`.
   'server.voice_quote_lost',

@@ -50,17 +50,37 @@ export type EraseCustomerDataError = z.infer<typeof EraseCustomerDataErrorSchema
 
 const CountSchema = z.number().int().nonnegative();
 
-// Erfolgreich: wie viele Kundeneintraege und wie viele Bestellungen ihre Personendaten verloren haben.
+// Erfolgreich: wie viele Kundeneintraege und wie viele Bestellungen ihre Personendaten verloren haben, dazu die
+// geloeschten Rueckruf-Zettel (ADR 0074), nur wenn es welche gab.
+const ErasedShape = {
+  ok: z.literal(true),
+  customer_entries: CountSchema,
+  orders: CountSchema,
+  callback_tickets: CountSchema.min(1).optional(),
+} as const;
 export const EraseCustomerDataResultSchema = z.union([
-  z.object({ ok: z.literal(true), customer_entries: CountSchema, orders: CountSchema }).strict(),
+  z.object(ErasedShape).strict(),
   z.object({ ok: z.literal(false), error: EraseCustomerDataErrorSchema }).strict(),
 ]);
 export type EraseCustomerDataResult = z.infer<typeof EraseCustomerDataResultSchema>;
 
 // Was der Loeschweg entfernt, je Eintrag im Loeschregister (ADR 0066 Abschnitt 7). Bekannte Lieferorte kommen mit
-// ihrem Loeschweg dazu. Die Datenbank prueft dieselbe Liste (Migration 0048).
-export const DeletionTargetKindSchema = z.enum(['customer', 'order_details', 'order_notes']);
+// ihrem Loeschweg dazu. Die Datenbank prueft dieselbe Liste (Migrationen 0048 und 0063).
+export const DeletionTargetKindSchema = z.enum([
+  'customer',
+  'order_details',
+  'order_notes',
+  'callback_ticket',
+]);
 export type DeletionTargetKind = z.infer<typeof DeletionTargetKindSchema>;
+
+// Was der Loeschweg je Bestellung entfernt und im Ereignis nennt. Kundeneintrag und Rueckruf-Zettel stehen nur im
+// Register: Kein Leseweg einer Bestellung fragt nach ihnen.
+export const ErasedOrderPartSchema = DeletionTargetKindSchema.exclude([
+  'customer',
+  'callback_ticket',
+]);
+export type ErasedOrderPart = z.infer<typeof ErasedOrderPartSchema>;
 
 // Payload von `customer_data.erased`, je Bestellung mit Bestellbezug: nur der Weg und was entfernt wurde, nie ein Wert.
 // Lesewege erkennen daran, dass einer Bestellung die Kundendaten fehlen, weil sie geloescht wurden (Q84).
@@ -79,7 +99,7 @@ export const CustomerDataErasedPayloadSchema = z
       ...EraseScopeSchema.exclude(['customer_entry', 'expired_entry']).options,
       REGISTER_REPLAY_SCOPE,
     ]),
-    erased: z.array(DeletionTargetKindSchema.exclude(['customer'])).min(1),
+    erased: z.array(ErasedOrderPartSchema).min(1),
   })
   .strict();
 export type CustomerDataErasedPayload = z.infer<typeof CustomerDataErasedPayloadSchema>;
@@ -132,7 +152,7 @@ export const ReplayErasuresInputSchema = z
 export type ReplayErasuresInput = z.infer<typeof ReplayErasuresInputSchema>;
 
 export const ReplayErasuresResultSchema = z.union([
-  z.object({ ok: z.literal(true), customer_entries: CountSchema, orders: CountSchema }).strict(),
+  z.object(ErasedShape).strict(),
   z.object({ ok: z.literal(false), error: z.literal('invalid_input') }).strict(),
 ]);
 export type ReplayErasuresResult = z.infer<typeof ReplayErasuresResultSchema>;

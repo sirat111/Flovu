@@ -55,6 +55,7 @@ function portWith(createOrder: OrderCheckPort['createOrder']): OrderCheckPort {
     expectsContactName: unused,
     saveQuote: unused,
     supersedeQuotes: unused,
+    openCallbackTicket: unused,
     createOrder,
   };
 }

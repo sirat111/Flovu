@@ -53,6 +53,7 @@ function recorder(createOrder?: OrderCheckPort['createOrder']): Recorder {
     checkOpeningState: refuse('checkOpeningState'),
     findKnownCustomer: refuse('findKnownCustomer'),
     saveQuote: refuse('saveQuote'),
+    openCallbackTicket: refuse('openCallbackTicket'),
     supersedeQuotes: async () => {
       touched.push('supersedeQuotes');
       return undefined;

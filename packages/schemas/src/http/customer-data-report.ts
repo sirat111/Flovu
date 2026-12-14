@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CallbackReasonSchema } from '../callback-ticket.js';
 import { MAX_CONTACT_PHONE_LENGTH } from '../create-order.js';
 import { EraseCustomerDataInputSchema } from '../erase-customer-data.js';
 import { OrderTypeSchema } from '../order-type.js';
@@ -58,12 +59,33 @@ export const CustomerDataOrderSchema = z
   .strict();
 export type CustomerDataOrder = z.infer<typeof CustomerDataOrderSchema>;
 
-// Neueste Bestellung zuerst. Bei der Suche nach Bestellnummer gibt es keinen Kundeneintrag und hoechstens eine
+// Ein Rueckruf-Zettel (ADR 0074) mit allem, was er ueber den Anrufer festhaelt. Was jemand bestellen wollte, steht nur
+// als Zahl der Positionen dabei; ob die Auskunft auch die Gerichte nennen muss, ist offen (Q10).
+export const CustomerDataCallbackTicketSchema = z
+  .object({
+    ticket_id: z.uuid(),
+    created_at: z.iso.datetime(),
+    resolved_at: z.iso.datetime().nullable(),
+    reason: CallbackReasonSchema,
+    callback_phone: OptionalText,
+    contact_name: OptionalText,
+    street: OptionalText,
+    house_number: OptionalText,
+    postal_code: OptionalText,
+    city_district: OptionalText,
+    floor: OptionalText,
+    item_count: z.number().int().nonnegative(),
+  })
+  .strict();
+export type CustomerDataCallbackTicket = z.infer<typeof CustomerDataCallbackTicketSchema>;
+
+// `callback_tickets` nur, wenn es welche gibt, neueste zuerst. Neueste Bestellung zuerst. Bei der Suche nach Bestellnummer gibt es keinen Kundeneintrag und hoechstens eine
 // Bestellung.
 export const CustomerDataReportSchema = z
   .object({
     customer: CustomerDataEntrySchema.nullable(),
     orders: z.array(CustomerDataOrderSchema),
+    callback_tickets: z.array(CustomerDataCallbackTicketSchema).min(1).optional(),
   })
   .strict();
 export type CustomerDataReport = z.infer<typeof CustomerDataReportSchema>;
@@ -78,12 +100,14 @@ export const EraseCustomerDataBodySchema = z.discriminatedUnion('scope', [
 ]);
 export type EraseCustomerDataBody = z.infer<typeof EraseCustomerDataBodySchema>;
 
-// Antwort einer erfolgreichen Loeschung: wie viele Kundeneintraege und Bestellungen ihre Personendaten verloren haben.
+// Antwort einer erfolgreichen Loeschung: wie viele Kundeneintraege und Bestellungen ihre Personendaten verloren haben,
+// dazu die geloeschten Rueckruf-Zettel, nur wenn es welche gab.
 export const EraseCustomerDataResponseSchema = z
   .object({
     ok: z.literal(true),
     customer_entries: z.number().int().nonnegative(),
     orders: z.number().int().nonnegative(),
+    callback_tickets: z.number().int().min(1).optional(),
   })
   .strict();
 export type EraseCustomerDataResponse = z.infer<typeof EraseCustomerDataResponseSchema>;

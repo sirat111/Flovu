@@ -138,7 +138,7 @@ describe('tenantCheckPort: the test mark when creating an order', () => {
         marks.push(isTest);
       },
     });
-    const result = await port.createOrder(randomUUID(), { ...ctx, callId }, () => true);
+    const result = await port.createOrder(randomUUID(), { ...ctx, callId }, () => true, undefined);
     return { result, marks };
   }
 

@@ -162,6 +162,9 @@ function recorder(mode: 'answer' | 'throw'): Recorder {
       return seal(saved) ? saved : { unavailable: 'not_sealed' };
     },
     // Ungueltige Argumente von `quote_order` machen die aelteren Angebote des Gespraechs ungueltig (ADR 0070).
+    openCallbackTicket: async () => {
+      throw new Error('not expected here');
+    },
     supersedeQuotes: async (...args) => {
       calls.push({ fn: 'supersedeQuotes', args });
     },

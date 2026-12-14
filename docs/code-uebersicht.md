@@ -161,7 +161,7 @@ Bewusst offen: Drosseln je Prozess (Q52), keine TSE (Q2), Rechtsfragen (Q10).
 
 ## 6. Was fehlt
 
-Stand: [Roadmap](roadmap.md), [AP-Übersicht](arbeitspakete/README.md). **Platzhalter:** „KI und Annahmestopp" ist nur ein Hinweis; Deaktivierte lassen sich nicht reaktivieren. **Nachdruck:** Störungsanzeige, Verlaufseintrag, Probe am echten Drucker. **Angebote:** Angebotspreis in der Annahme. **Telefon:** gemerkte Adresse in der Vorlage, Durchstellen, Notfall-Agent (in Produktion Eingang aus); Löschfrist fürs Anruf-Protokoll; Extras und abgewählte Zutaten in den Prüf-Funktionen. **Betreiber-Bereich:** Rechnername und Türsteher auf dem Server (AP-209), Konto-Befehl im Paket, Kundenliste, Vertrag, Rechnungsdaten. **Nur geplant:** Prüfung von außen, Küche/unterwegs, Mail-Dienst.
+Stand: [Roadmap](roadmap.md), [AP-Übersicht](arbeitspakete/README.md). **Platzhalter:** „KI und Annahmestopp" ist nur ein Hinweis; Deaktivierte lassen sich nicht reaktivieren. **Nachdruck:** Störungsanzeige, Verlaufseintrag, Probe am echten Drucker. **Angebote:** Angebotspreis in der Annahme. **Telefon:** Rückruf-Zettel und „Adresse merken?“ (nur Server), gemerkte Adresse, Durchstellen, Notfall-Agent (in Produktion Eingang aus); Löschfrist fürs Anruf-Protokoll; Extras und abgewählte Zutaten in den Prüf-Funktionen. **Betreiber-Bereich:** Rechnername und Türsteher auf dem Server (AP-209), Konto-Befehl im Paket, Kundenliste, Vertrag, Rechnungsdaten. **Nur geplant:** Prüfung von außen, Küche/unterwegs, Mail-Dienst.
 
 ---
 
@@ -175,10 +175,10 @@ Stand: [Roadmap](roadmap.md), [AP-Übersicht](arbeitspakete/README.md). **Platzh
 - **Anruf-Protokoll (voice_calls)** — je Anruf Beginn, Ende, Dauer, Ergebnis, ohne Rufnummer.
 - **Ausfall-Lesestand** — Kopie offener Bestellungen im Gerät, ohne Namen.
 - **Bereichswahl** — Startbildschirm: Annahme oder Inhaber.
-- **Betreiber-Protokoll** — nur anfügbare Liste der Betreiber-Handgriffe.
+- **Betreiber-Protokoll** — nur anfügbare Liste der Handgriffe.
 - **Einmal-Code (TOTP)** — sechs wechselnde Ziffern aus der Authenticator-App.
 - **Cents** — Geld als Ganzzahl in Cent.
-- **Container / Docker** — Kiste für ein Programm samt Zubehör.
+- **Container** — Kiste für ein Programm samt Zubehör.
 - **createOrder** — der eine Kern-Befehl für jede Bestellung, jeder Kanal.
 - **Datenbank-Rollen** — `fluvo_app` (Laufzeit), `fluvo_migrator` (Umbau), `fluvo_backup` (nur lesen), `fluvo_operator` (Betreiber).
 - **Drossel (Rate-Limit)** — bremst zu viele Anfragen (429).
@@ -186,11 +186,11 @@ Stand: [Roadmap](roadmap.md), [AP-Übersicht](arbeitspakete/README.md). **Platzh
 - **Entwurf (Retell)** — geht erst durch Veröffentlichen live.
 - **Erlaubnisliste** — erlaubte Absender-Adressen.
 - **Fassung** — Stand der Positionen einer Bestellung; Ändern legt einen neuen an.
-- **Geschäftstag** — nach Mitternacht zählt bis zur Tagesgrenze noch der Vortag.
-- **Funktionsaufruf** — Rückfrage der KI bei fluvo, wie ein Kellner in der Küche.
-- **Fingerabdruck** — Prüfsumme über den Steckbrief; ändert sie sich, ist Abgleich fällig.
+- **Geschäftstag** — bis zur Tagesgrenze zählt der Vortag.
+- **Funktionsaufruf** — Rückfrage der KI bei fluvo.
+- **Fingerabdruck** — Prüfsumme des Steckbriefs; neu heißt Abgleich.
 - **Gegenprobe** — Zurücklesen, ob Retell hat, was fluvo schickte.
-- **Hörhilfe** — Kartennamen, auf die die Spracherkennung achtet.
+- **Hörhilfe** — Kartennamen für die Spracherkennung.
 - **HSTS** — Browser ruft die Seite nur verschlüsselt auf.
 - **Idempotenz-Schlüssel** — doppelte Aktion wirkt nur einmal.
 - **Lebenszeichen** — „lebt"-Nachricht; bleibt sie aus, alarmiert der Wächter.
@@ -203,6 +203,7 @@ Stand: [Roadmap](roadmap.md), [AP-Übersicht](arbeitspakete/README.md). **Platzh
 - **Nächster Schritt** — fester Code, was die KI als Nächstes tut.
 - **OVH** — Anbieter des zweiten Orts (Datei-Speicher).
 - **Postfach / Verteiler** — je Ereignis eine Zeile, die der Verteiler den Modulen bringt.
+- **Rückruf-Zettel (callback_tickets)** — wenn die KI nicht weiterkommt; noch ohne Anzeige.
 - **Prüfliste** — feste Regeln für jede Retell-Einrichtung.
 - **Prüf-Funktion** — lesende Frage der KI an den Kern.
 - **quoteOrder** — die eine Rechnung einer Bestellung, nur lesend.

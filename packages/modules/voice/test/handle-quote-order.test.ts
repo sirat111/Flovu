@@ -116,6 +116,7 @@ function recorder(saved: SavedOrderQuoteCheck = SAVED_PICKUP, sealing = true): R
       }
       return saved;
     },
+    openCallbackTicket: async () => unused(),
     supersedeQuotes: async (...args) => {
       calls.push({ fn: 'supersedeQuotes', args });
     },

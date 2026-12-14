@@ -1,3 +1,5 @@
+import { openCallbackTicket } from '@fluvo/core';
+import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -159,6 +161,44 @@ describe('privacy routes', () => {
       });
       expect(byNumber.customer).toBeNull();
       expect(byNumber.orders.map((order) => order.order_id)).toEqual([second.orderId]);
+    } finally {
+      await app.close();
+    }
+  });
+
+  // Wer nur um einen Rueckruf bat, hat weder Bestellung noch Kundeneintrag.
+  it('shows and erases a callback ticket that is the only trace of a number', async () => {
+    const { owner } = await ownerShop();
+    const { owner: other } = await ownerShop();
+    const clock = movableClock(START);
+    const phone = freshPhone();
+    const opened = await withTenant(owner.tenantId, (tx) =>
+      openCallbackTicket(
+        tx,
+        { conversation_ref: randomUUID(), reason: 'complaint', callback_phone: phone },
+        clock.deps,
+      ),
+    );
+    if (!opened.ok) throw new Error('Zettel abgelehnt');
+    const app = buildApp({ deps: clock.deps });
+    try {
+      const lookup = { by: 'phone', phone };
+      expect(await reportOf(app, other, lookup)).toEqual({ customer: null, orders: [] });
+      const foreign = await erase(app, other, { scope: 'all_by_phone', phone });
+      expect(foreign.statusCode).toBe(404);
+
+      expect((await reportOf(app, owner, lookup)).callback_tickets).toEqual([
+        expect.objectContaining({ ticket_id: opened.ticket_id, callback_phone: phone }),
+      ]);
+      const erased = await erase(app, owner, { scope: 'all_by_phone', phone });
+      expect(erased.statusCode).toBe(200);
+      expect(erased.json()).toEqual({
+        ok: true,
+        customer_entries: 0,
+        orders: 0,
+        callback_tickets: 1,
+      });
+      expect(await reportOf(app, owner, lookup)).toEqual({ customer: null, orders: [] });
     } finally {
       await app.close();
     }

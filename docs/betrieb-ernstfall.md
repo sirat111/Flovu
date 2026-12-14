@@ -188,7 +188,7 @@ read -rsp 'Zugangsschlüssel: ' u; echo; read -rsp 'Geheimnis: ' p; echo; printf
 read -rs k; printf '%s\n' "$k" | $dc run --rm --no-deps -T backup register-decrypt | $dc run --rm -T ops node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/register-apply.ts --file -; echo Exit=$?; unset k
 ```
 
-   Erwartet: `register_decrypt_succeeded`, „Nachgeholt: Kundeneinträge …, Bestellungen …“ und `Exit=0`. Sonst anhalten. Der Befehl darf wiederholt werden; was schon weg ist, überspringt er.
+   Erwartet: `register_decrypt_succeeded`, „Nachgeholt: Kundeneinträge …, Bestellungen …, Rückruf-Zettel …“ und `Exit=0`. Sonst anhalten. Der Befehl darf wiederholt werden; was schon weg ist, überspringt er.
 
 4. **Wegwerf-Zertifikat (Lücke 2, ungeprobt)** (Sitzung). Legt ein selbst ausgestelltes Zertifikat für `app.flovu.de` neben die Wege des Türstehers. Der Türsteher liest diesen Ordner nur beim Start (`watch: false` in `deploy/server/proxy/traefik.yml`); er startet erst in Schritt 7 und findet es dann vor:
 
