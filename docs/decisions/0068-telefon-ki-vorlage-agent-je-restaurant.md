@@ -107,6 +107,36 @@ Entschieden von Sirat am 2026-12-04.
 
   Der Schalter `FLOVU_VOICE_AUTO_PUBLISH` (`off` / `data_only`) steht standardmäßig auf `off`. Er wird erst eingeschaltet, wenn der Studio-Test die offenen Versions-Fragen geklärt hat. Begründung: Ob es ein Gericht gibt und was es kostet, fragt die KI im Gespräch ab. Ein veralteter veröffentlichter Stand verschlechtert nur die Hörhilfe.
 
+## Nachtrag 2026-12-10 (Vorlage v2)
+
+Gilt ab `TEMPLATE_VERSION = 2` (AP-210, V4.5a); bei Retell noch nicht veröffentlicht.
+
+- **Zu Punkt 1 · Umfang:** v2 führt das Gespräch bis zur Bestellung: KI-Ansage → Aufnahme → bei Lieferung Adresse → `quote_order` mit Name und voller Adresse → Zusammenfassung des Servers (fester Text, nicht unterbrechbar) → nach dem Ja `create_order` → genau ein fester Endsatz („aufgenommen“, „unklar“, „schon aufgenommen“). Dazu die Rückfrage `quote_ask`, die neue Zusammenfassung `requote` und der globale Knoten „Mensch“; kein `get_customer_by_phone`. Regeln zum Anlegen: [ADR 0070](0070-angebot-mit-nummer.md), Nachtrag 2026-12-10 (Vorlage v2).
+- **Grenzen je Werkzeug:** `create_order` wartet bei Retell 8 s und wird genau einmal wiederholt; die Prüf-Funktionen und `quote_order` 4 s ohne Wiederholung. Die Fristen des Servers (2 s, `create_order` 6 s) und der Abstand von 1 s stehen in `packages/schemas`; die Wartezeit bei Retell liegt mindestens um diesen Abstand über der Frist des Servers.
+- **Zu Punkt 4 · Prüfliste:** 34 Regeln. Neu sind sieben Bestellregeln (`check-order.ts`): Anlegen nur nach dem Ja, Argument fest, ehrlicher Endsatz, Endsätze nur nach dem Anlegen, Angebots- und Ergebnisvariablen nur vom Server, Zusammenfassung nur nach gelungenem Angebot. Dazu prüft sie die Grenzen je Werkzeug (`create_order` 7–8 s und eine Wiederholung, sonst 3–4 s ohne). Sie fängt plausible Baufehler des Bauers ab, keine absichtlich bösartige Einrichtung, und beurteilt keine freie Sprache des Modells.
+- Ob Retell sich so verhält (Wiederholung nach 503, fest eingesetzte Nummer, Unterbrechung 0), belegt erst der Web-Call (V4.5b).
+
+## Nachtrag 2026-12-11: Version 3 — Extras und „ohne“
+
+Gilt ab `TEMPLATE_VERSION = 3` (AP-219, V8); bei Retell noch nicht veröffentlicht.
+
+- `check_menu_item` nimmt Extras und Zutaten, die weg sollen, als gesprochene Namen (`extras`, `without`) und als Kennungen aus einer Rückfrage (`option_ids`, `removed_ingredient_ids`). Der Server ordnet Namen zu, ohne zu raten: gleicher Name oder einer, der nur um eine Endung oder (auf der Karte) ein weiteres Wort länger ist („Zwiebeln“ zu „Zwiebel“, „Schinken“ zu „Schinken roh“), erst ab drei Zeichen; ein Wortanfang mitten in einem zusammengesetzten Wort („Käse“ in „Käsesoße“) wird nur als Ja/Nein-Rückfrage angeboten; einleitende Wörter wie „extra“, „mit“, „keine“ vorn abgeschnitten, Mengenwörter wie „doppelt“ nicht. Derselbe Name zweimal (nach dem Normalisieren der Suche) ist ein ungültiger Aufruf; treffen zwei Schreibweisen dasselbe Teil, zählt es einmal. Unklares fragt er mit `ask_extra` und höchstens `MAX_EXTRA_CANDIDATES` Kandidaten mit eindeutigem Namen nach (mit Größe, Wahlen und schon Gewähltem; bei einem Kandidaten als Ja/Nein-Frage). Ein unklarer Name gilt nie durch eine Kennung als beantwortet, die Rückfrage zeigt nie schon Gewähltes und endet ohne Treffer in `part_not_offered`. Jede Antwort zu einem unklaren Namen nennt seine Stelle (`spoken_index`) und das schon Zugeordnete, aber nie den gesagten Namen; die KI ersetzt oder streicht genau diesen Namen, auch wenn der Gast keinen der Kandidaten will; mehrere gleichnamige Teile übergibt er (`part_indistinguishable`), ebenso ein Extra ohne Aufpreis für die Größe (`price_missing`).
+- „ohne“ gilt nur für Zutaten, die das Restaurant am Gericht gepflegt hat. Passt keine, nennt der Server nie die Zutatenliste (das klänge wie eine Allergen-Auskunft), sondern sagt nur, dass er es nicht unter den Zutaten findet, die er weglassen kann (`part_not_offered`).
+- `quote_order` nimmt je Position `option_ids` und `removed_ingredient_ids`; Notizen weiter nicht. Die Zusammenfassung nennt „extra …“ und „ohne …“.
+- Die Aufnahme prüft jedes Extra und jedes „ohne“ mit `check_menu_item`; nach einer Rückfrage ersetzt die KI nur den erfragten Namen durch die Kennung und gibt alles Übrige zum Gericht wieder mit. Zu Allergenen sagt die KI nur die festen Sätze S24 ohne Angebot zu verbinden („Dazu habe ich leider keine Angabe.“, „Zu Extras habe ich keine Angabe.“); kein Satz sagt zu, dass etwas frei von einem Allergen ist.
+- **Abweichung vom Studio-Fall K23:** Die Allergen-Sätze stehen in Version 3 als feste Sätze im Prompt statt als `say` des Servers, und ohne Angebot zu verbinden. So bleibt es, bis es ein Werkzeug zum Durchstellen gibt und Q17 (Allergene) beantwortet ist.
+
+## Nachtrag 2026-12-12: Version 4 — Kombis
+
+Gilt ab `TEMPLATE_VERSION = 4` (AP-220, V12); bei Retell noch nicht veröffentlicht. Regeln und Rechnung: ADR 0065, Nachtrag 2026-12-12.
+
+- `quote_order` nimmt `combos` (nur `offer_id`, nur vom Gast genannte Angebote) und `combo_answer`, von Retell als `const` eingesetzt; leer heißt: noch kein Hinweis.
+- Neuer Knoten „Kombi-Hinweis S4“ mit festem Text um den Satz des Servers, erreichbar nur nach `ok == true` und `offer_combo`. Ein Extraktionsknoten legt danach „ja“ oder „nein“ ab, dann rechnet der Server neu; vom Hinweis führt kein Weg zum Anlegen. Aus beiden Zusammenfassungen kann der Gast das Angebot wieder ablehnen.
+- Drei neue Regeln der Prüfliste: `combo_hint_after_quote`, `combo_args_fixed`, `combo_answer_from_guest`.
+- **Abweichung vom Studio** (`funktionen.md` §`quote_order`): `combo_answer` statt `combo_offer_id`/`accepted_offer_id`. Welche Kombi gemeint war, weiß der Server aus dem Gespräch; so läuft keine Kennung durch das Sprachmodell. Die Antwort legt ein Extraktionsknoten ab, weil die Schnittstelle von Retell keine Zuweisung an einer Kante kennt.
+- **Bekannte Grenze:** Sagt der Gast Ja zum Hinweis, bestellt weiter und nimmt das Angebot noch in der Aufnahme zurück, bleibt das festgehaltene „ja“ stehen. Die Zusammenfassung nennt die Kombi dann, und dort kann er sie ablehnen.
+- **Erst im Web-Call prüfbar:** ob Retell am Extraktionsknoten die Kante in Worten so wertet wie dokumentiert, und wie das Modell ein genanntes Angebot abfragt.
+
 ## Wann neu bewerten
 
 - Die Q5-Messung zeigt, dass die Hörhilfe die Erkennung nicht verbessert oder die Kürzung zu viel verliert.

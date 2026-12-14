@@ -1,20 +1,24 @@
 import {
   NextStepSchema,
-  ORDER_CHECK_NAMES,
   RETELL_AGENT_NAME,
   RETELL_EVENTS_PATH,
+  RETELL_FUNCTION_TIMEOUT_MARGIN_MS,
   RETELL_FUNCTIONS_PATH,
   RETELL_GREETING,
   RETELL_MAX_BOOSTED_KEYWORDS,
   RETELL_PRIVACY_TEXT,
   RETELL_SETUP_LIMITS,
   RETELL_SETUP_RULES,
-  type RetellEdge,
   type RetellFlow,
   type RetellNode,
   type RetellSetup,
   type RetellSetupRule,
+  VOICE_CREATE_ORDER_DEADLINE_MS,
+  VOICE_FUNCTION_DEADLINE_MS,
+  VOICE_FUNCTION_NAMES,
 } from '@fluvo/schemas';
+import { ORDER_RULES } from './check-order.js';
+import { type Check, edgesOf, stringsOf, toolRefsOf, VARIABLE } from './check-shared.js';
 
 // Prüfliste der Einrichtung (ADR 0068 Punkt 4, Leitplanken R1–R14 des Studios): die verletzten Regeln in der festen
 // Reihenfolge von `RETELL_SETUP_RULES`, jede höchstens einmal; leer heißt bestanden. Nennt nur Regeln, nie Werte.
@@ -42,7 +46,6 @@ const STUDIO_TEST_VALUES: readonly string[] = [
   'stub.invalid',
 ];
 
-const VARIABLE = /\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g;
 const TRANSFER_NUMBER = /\{\{\s*transfer_number\s*\}\}/;
 // Ein Betrag: ein Währungswort oder -zeichen (€, EUR, Euro, Cent, CHF) oder eine Zahl mit zwei Nachkommastellen
 // („8,50“, „2.50“). Die KI nennt Beträge nur als Satz des Servers (Regel 5).
@@ -57,33 +60,11 @@ const SERVER_SENTENCE = /\{\{\s*[A-Za-z0-9_]*say[A-Za-z0-9_]*\s*\}\}/;
 // Ein Satz in deutschen Anführungszeichen innerhalb eines Prompts: Den spricht die KI wörtlich.
 const QUOTED = /„([^“"]*)[“"]/g;
 
-const KNOWN_FUNCTIONS: ReadonlySet<string> = new Set(ORDER_CHECK_NAMES);
+const KNOWN_FUNCTIONS: ReadonlySet<string> = new Set(VOICE_FUNCTION_NAMES);
 // Nächste Schritte, nach denen ein Satz des Servers gesprochen werden darf: alle außer der Übergabe.
 const NOT_HANDOVER_STEPS: ReadonlySet<string> = new Set(
   NextStepSchema.options.filter((step) => step !== 'hand_to_human'),
 );
-
-// Alle Texte eines Werts, wo immer sie stehen.
-function stringsOf(value: unknown): string[] {
-  if (typeof value === 'string') return [value];
-  if (Array.isArray(value)) return value.flatMap(stringsOf);
-  if (typeof value === 'object' && value !== null) return Object.values(value).flatMap(stringsOf);
-  return [];
-}
-
-function edgesOf(node: RetellNode): RetellEdge[] {
-  return [
-    ...(node.edges ?? []),
-    node.else_edge,
-    node.always_edge,
-    node.skip_response_edge,
-    node.edge,
-  ].filter((edge) => edge !== undefined);
-}
-
-function toolRefsOf(node: RetellNode): string[] {
-  return [...(node.tool_ids ?? []), ...(node.tool_id === undefined ? [] : [node.tool_id])];
-}
 
 function startNodeOf(flow: RetellFlow): RetellNode | undefined {
   return flow.nodes.find((node) => node.id === flow.start_node_id);
@@ -156,8 +137,6 @@ function spokenTexts(flow: RetellFlow): string[] {
     })
     .concat(quoted(flow.global_prompt));
 }
-
-type Check = (setup: RetellSetup) => boolean;
 
 // Je Regel: Ist sie eingehalten?
 const RULES: Readonly<Record<RetellSetupRule, Check>> = {
@@ -268,11 +247,20 @@ const RULES: Readonly<Record<RetellSetupRule, Check>> = {
     );
   },
   function_unknown: ({ flow }) => flow.tools.every((t) => KNOWN_FUNCTIONS.has(t.name)),
+  // Jede Funktion wartet bei Retell je Versuch länger als die Frist des Servers, damit dessen Antwort Retell noch
+  // erreicht: bei einer Prüfung die Übergabe, bei `create_order` das 503, das die Wiederholung auslöst statt Retells
+  // eigener Zeitüberschreitung. Prüfungen lesen nur und werden nicht wiederholt; `create_order` genau einmal.
   function_timeout: ({ flow }) =>
     flow.tools
       .filter((t) => KNOWN_FUNCTIONS.has(t.name))
-      .every(
-        (t) => t.timeout_ms <= LIMITS.functionTimeoutMs && t.max_retry === LIMITS.functionMaxRetry,
+      .every((t) =>
+        t.name === 'create_order'
+          ? t.timeout_ms >= VOICE_CREATE_ORDER_DEADLINE_MS + RETELL_FUNCTION_TIMEOUT_MARGIN_MS &&
+            t.timeout_ms <= LIMITS.createOrderTimeoutMs &&
+            t.max_retry === LIMITS.createOrderMaxRetry
+          : t.timeout_ms >= VOICE_FUNCTION_DEADLINE_MS + RETELL_FUNCTION_TIMEOUT_MARGIN_MS &&
+            t.timeout_ms <= LIMITS.functionTimeoutMs &&
+            t.max_retry === LIMITS.functionMaxRetry,
       ),
   guardrails: ({ agent }) =>
     LIMITS.guardrailInputTopics.every((topic) =>
@@ -318,11 +306,14 @@ const RULES: Readonly<Record<RetellSetupRule, Check>> = {
     !stringsOf(setup).some((s) => STUDIO_TEST_VALUES.some((value) => s.includes(value))),
   phone_number: (setup) => !stringsOf(setup).some((s) => PHONE.test(s)),
   code_node: ({ flow }) => flow.nodes.every((node) => node.type !== 'code'),
+  // Jede Kennung gibt es nur einmal: Unter einer doppelten Kennung stünde nicht fest, welchen Knoten eine Kante oder
+  // welches Werkzeug ein Knoten meint, und die Prüfliste sähe womöglich ein anderes Werkzeug als Retell.
   dangling_reference: ({ flow }) => {
     const nodeIds = new Set(flow.nodes.map((node) => node.id));
     const toolIds = new Set(flow.tools.map((t) => t.tool_id));
     return (
       nodeIds.size === flow.nodes.length &&
+      toolIds.size === flow.tools.length &&
       nodeIds.has(flow.start_node_id) &&
       flow.nodes.every(
         (node) =>
@@ -334,6 +325,8 @@ const RULES: Readonly<Record<RetellSetupRule, Check>> = {
   // Der feste Name der Vorlage, der keinen Restaurantnamen trägt. Verglichen wird mit ihm, nicht mit dem Namen des
   // Restaurants: Ein Restaurant namens „Bestellung“ oder „1“ wäre sonst falsch beanstandet.
   agent_name: ({ agent }) => agent.agent_name === RETELL_AGENT_NAME,
+  // Angebot und Anlegen (ADR 0070); die Reihenfolge der Befunde legt `RETELL_SETUP_RULES` fest.
+  ...ORDER_RULES,
 };
 
 export function checkRetellSetup(setup: RetellSetup): readonly RetellSetupRule[] {

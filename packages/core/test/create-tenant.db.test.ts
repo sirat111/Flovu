@@ -17,8 +17,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 // Ein leeres, echtes Restaurant anlegen (ADR 0026 Teilentscheidung 6-A: Tenant-Anlage per
 // Betreiber-Skript). Laeuft als Migrator mit gesetztem `app.tenant_id` auf die neue id, ohne BYPASSRLS,
-// und legt genau eine `tenants`- und eine `menus`-Zeile sowie das Ereignis `tenant.created` an — sonst
-// nichts. Erfundene Namen.
+// und legt genau eine `tenants`- und eine `menus`-Zeile, das Ereignis `tenant.created` und die Zeile im
+// Verzeichnis des Betreiber-Bereichs an — sonst nichts, gemessen an den Tabellen mit `tenant_id` (Tabellen ohne sie
+// sind nicht Teil dieser Aussage). Die Verzeichniszeile prueft
+// packages/db/test/operator-tenant-directory.db.test.ts. Erfundene Namen.
 
 const NOW = new Date('2026-11-11T09:00:00.000Z');
 const OWNER_ACTOR = 'user:0a11ce00-0000-4000-8000-0000000000aa';
@@ -77,6 +79,28 @@ describe('createTenant', () => {
     ]);
   });
 
+  // Testmarke (ADR 0069, ADR 0070 Punkt 6): nur auf ausdruecklichen Wunsch, sonst ein echtes Restaurant.
+  it('sets the test mark when asked and leaves a real restaurant otherwise', async () => {
+    const marked = await createTenant(migrator, randomUUID(), { ...VALID, is_test: true }, deps);
+    const unmarked = await createTenant(migrator, randomUUID(), VALID, deps);
+    const explicit = await createTenant(migrator, randomUUID(), { ...VALID, is_test: false }, deps);
+    if (!marked.ok || !unmarked.ok || !explicit.ok) throw new Error('createTenant failed');
+
+    const markOf = async (tenantId: string) =>
+      rowsAs(tenantId, sql`select is_test from tenants where id = ${tenantId}`);
+    expect(await markOf(marked.tenantId)).toEqual([{ is_test: true }]);
+    expect(await markOf(unmarked.tenantId)).toEqual([{ is_test: false }]);
+    expect(await markOf(explicit.tenantId)).toEqual([{ is_test: false }]);
+  });
+
+  it('keeps tenant.created free of the test mark', async () => {
+    const result = await createTenant(migrator, randomUUID(), { ...VALID, is_test: true }, deps);
+    if (!result.ok) throw new Error(result.error);
+    expect(await rowsAs(result.tenantId, sql`select payload from order_events`)).toEqual([
+      { payload: { timezone: 'Europe/Berlin', business_day_cutoff: '05:30' } },
+    ]);
+  });
+
   it('creates exactly one empty menu for the tenant', async () => {
     const result = await createTenant(migrator, randomUUID(), VALID, deps);
     if (!result.ok) throw new Error(result.error);
@@ -91,15 +115,27 @@ describe('createTenant', () => {
     const tenantId = result.tenantId;
 
     // Jede Tabelle mit `tenant_id` — auch kuenftige — muss fuer das neue Restaurant leer sein, bis auf
-    // die eine Karte.
-    const counts = await runAsTenant(migrator, tenantId, async () => {
-      const tables = await migrator.query<{ table_name: string }>(
-        `select table_name from information_schema.columns
-          where table_schema = 'public' and column_name = 'tenant_id'
-          order by table_name`,
+    // die eine Karte und das Ereignis. Eine Tabelle, die die Wartungsrolle unter dem erzwungenen RLS gar nicht lesen
+    // darf, zaehlte hier still null; sie wird deshalb eigens benannt statt mitgezaehlt. Lesbar macht sie nur eine
+    // permissive Policy: Eine restriktive allein laesst keine Zeile durch.
+    const { counts, unreadable } = await runAsTenant(migrator, tenantId, async () => {
+      const tables = await migrator.query<{ table_name: string; readable: boolean }>(
+        `select c.relname as table_name,
+                not (c.relrowsecurity and c.relforcerowsecurity)
+                  or exists (select 1 from pg_policy p
+                              where p.polrelid = c.oid and p.polcmd in ('r', '*') and p.polpermissive
+                                and exists (select 1 from unnest(p.polroles) r
+                                             where r = 0 or pg_has_role(current_user, r, 'member')))
+                  as readable
+           from pg_class c
+           join pg_namespace n on n.oid = c.relnamespace and n.nspname = 'public'
+           join pg_attribute a on a.attrelid = c.oid and a.attname = 'tenant_id'
+                              and a.attnum > 0 and not a.attisdropped
+          where c.relkind in ('r', 'p', 'v', 'm')
+          order by c.relname`,
       );
       const byTable: Record<string, number> = {};
-      for (const { table_name: table } of tables.rows) {
+      for (const { table_name: table } of tables.rows.filter((row) => row.readable)) {
         // Tabellennamen aus dem Katalog, nur Kleinbuchstaben, Ziffern und Unterstrich.
         if (!/^[a-z_][a-z0-9_]*$/.test(table)) throw new Error('unexpected table name');
         const res = await migrator.query<{ n: string }>(
@@ -108,8 +144,17 @@ describe('createTenant', () => {
         );
         byTable[table] = Number(res.rows[0]?.n ?? '0');
       }
-      return byTable;
+      return {
+        counts: byTable,
+        unreadable: tables.rows.filter((row) => !row.readable).map((row) => row.table_name),
+      };
     });
+
+    // Nur das Verzeichnis des Betreiber-Bereichs bleibt der Wartungsrolle verschlossen (ADR 0069, Nachtrag
+    // 2026-12-10). Dass `createTenant` dort genau eine Zeile mit dieser Kennung schreibt, belegt
+    // packages/db/test/operator-tenant-directory.db.test.ts ueber die Betreiber-Verbindung; dieser Test darf den
+    // Betreiber-Zugang nach der Importregel `operator-db-unreachable-outside-operator-code` nicht erreichen.
+    expect(unreadable).toEqual(['tenant_directory']);
 
     for (const table of [
       'menu_categories',
@@ -308,6 +353,27 @@ describe('createTenant — two tenants stay apart', () => {
     expect(await countIn(tenantB)).toBe(0);
     const eventsB = await rowsAs(tenantB, sql`select type from order_events`);
     expect(eventsB).toEqual([{ type: 'tenant.created' }]);
+  });
+
+  it('a test tenant next to a real one: each sees only its own mark, never the other', async () => {
+    const testTenant = await createTenant(
+      migrator,
+      randomUUID(),
+      { ...VALID, name: 'Testlokal Probe (erfunden)', is_test: true },
+      deps,
+    );
+    if (!testTenant.ok) throw new Error(testTenant.error);
+    const marks = async (asTenant: string) =>
+      rowsAs(asTenant, sql`select id, is_test from tenants order by id`);
+
+    expect(await marks(testTenant.tenantId)).toEqual([{ id: testTenant.tenantId, is_test: true }]);
+    expect(await marks(tenantA)).toEqual([{ id: tenantA, is_test: false }]);
+    expect(
+      await rowsAs(tenantA, sql`select is_test from tenants where id = ${testTenant.tenantId}`),
+    ).toEqual([]);
+    expect(
+      await rowsAs(testTenant.tenantId, sql`select is_test from tenants where id = ${tenantA}`),
+    ).toEqual([]);
   });
 
   it('each tenant sees only its own tenant.created event', async () => {

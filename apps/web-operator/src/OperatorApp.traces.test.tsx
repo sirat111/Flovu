@@ -84,8 +84,13 @@ describe('traces of a sign-in', () => {
 
     server.session = 401;
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
-    fireEvent(document, new Event('visibilitychange'));
-    fireEvent.focus(window);
+    // Die Hülle hört erst nach dem Zeichnen auf die Rückkehr zur Seite; wiederholt wird, bis die App neu fragt.
+    const before = server.to('GET', SESSION_PATH).length;
+    await waitFor(() => {
+      fireEvent(document, new Event('visibilitychange'));
+      fireEvent.focus(window);
+      expect(server.to('GET', SESSION_PATH).length).toBeGreaterThan(before);
+    });
     await findSignInForm();
 
     expectNoTraces(startUrl, consoleText());

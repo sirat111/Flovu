@@ -33,8 +33,10 @@ export type DeliveryAddress = z.infer<typeof DeliveryAddressSchema>;
 // Fuer das Anlegen und fuer `quote_order`: Eine Person darf Strasse oder Hausnummer offen lassen, weil Zone,
 // Gebuehr und Summe allein an PLZ und Ortsteil haengen; fehlen sie der KI, fragt der Handler danach. Abgeleitet,
 // damit weich eine ausdrueckliche Wahl bleibt und Felder und Grenzen eine Definition haben. Fehlend heisst fehlend:
-// `''`, Leerraum, unsichtbare Zeichen und `null` scheitern. Nicht aus dem Paket exportiert: Von aussen gibt es sie
-// nur ueber die Bestellform und die Argumente von `quote_order`.
+// `''`, Leerraum, unsichtbare Zeichen und `null` scheitern. Bei `quote_order` erreichen solche Felder das Schema
+// nicht: Der Handler im Modul `voice` entfernt leere und `null`-Felder vorher als nicht genannt
+// (`withSpokenGapsDropped`). Nicht aus dem Paket exportiert: Von aussen gibt es sie nur ueber die Bestellform und die
+// Argumente von `quote_order`.
 export const DeliveryAddressWithGapsSchema = DeliveryAddressSchema.partial({
   street: true,
   house_number: true,

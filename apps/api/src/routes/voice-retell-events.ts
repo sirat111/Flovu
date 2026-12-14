@@ -18,7 +18,8 @@ import {
 // gerade gesperrtes Gespraech beim Ende 503 `busy` und ein unerwarteter Fehler 5xx, damit Retell es erneut versucht
 // (ohne 2xx binnen 10 s wiederholt Retell ein Ereignis bis zu dreimal).
 // Jedes andere Ereignis wird mit 204 angenommen. Das Ende verwirft die Angebote des Anrufs (ADR 0070); verwirft es dabei
-// ein noch gueltiges Angebot eines Anrufs ohne Bestellung, geht das an den Meldeweg.
+// ein noch gueltiges Angebot eines Anrufs ohne Bestellung, geht das an den Meldeweg, ebenso ein Ende durch die
+// Hoechstdauer oder einen Fehler beim Anbieter.
 
 // Schreibweg der Anruf-Ereignisse; im Betrieb das Modul `voice`, im Test ersetzbar.
 export interface VoiceCallLog {
@@ -27,6 +28,51 @@ export interface VoiceCallLog {
     event: VoiceCallStarted,
   ) => Promise<VoiceCallRecordResult>;
   readonly recordEnded: (tenantId: string, event: VoiceCallEnded) => Promise<VoiceCallEndResult>;
+}
+
+// Der Grund des Endes als fester Code fuer die Logzeile eines Anruf-Endes.
+function endFieldsOf(event: VoiceCallStarted | VoiceCallEnded): { readonly end_code?: string } {
+  return event.kind === 'call_ended' ? { end_code: event.end_reason.code } : {};
+}
+
+// Ein Ende durch die Hoechstdauer oder einen Fehler beim Anbieter geht an den Meldeweg, je Anruf einmal: nur das erste
+// festgehaltene Ende meldet, ein wiederholtes (`duplicate`) nicht. Hinaus gehen nur Route, Restaurant und fester Code.
+function reportEndReason(
+  inputs: VoiceInputs,
+  request: FastifyRequest,
+  tenantId: string,
+  event: VoiceCallStarted | VoiceCallEnded,
+  status: 'recorded' | 'duplicate',
+): void {
+  if (event.kind !== 'call_ended' || status !== 'recorded') return;
+  const reason = event.end_reason;
+  if (reason.kind === 'max_duration') {
+    inputs.report.server('server.voice_max_duration', null, {
+      route: routeOf(request),
+      tenantId,
+      errorType: 'max_duration',
+    });
+  } else if (reason.kind === 'provider_error') {
+    inputs.report.server('server.voice_provider_error', null, {
+      route: routeOf(request),
+      tenantId,
+      errorType: reason.code,
+    });
+  }
+}
+
+// Die Logzeile eines festgehaltenen Anruf-Ereignisses. Ein Grund des Endes, den der Adapter nicht kennt und der kein
+// Fehler-Grund ist, faellt als Warnung auf: Retell hat womoeglich einen neuen eingefuehrt. Gemeldet wird er nicht.
+function logCallEvent(
+  request: FastifyRequest,
+  event: VoiceCallStarted | VoiceCallEnded,
+  fields: Readonly<Record<string, unknown>>,
+): void {
+  const unknownEnd = event.kind === 'call_ended' && event.end_reason.code === 'unknown';
+  request.log[unknownEnd ? 'warn' : 'info'](
+    { event: `voice.${event.kind}`, ...fields, ...endFieldsOf(event) },
+    'voice: call event',
+  );
 }
 
 async function noContent(reply: FastifyReply): Promise<FastifyReply> {
@@ -135,15 +181,12 @@ export async function receiveCallEvent(
     }
     return reject(reply, 404);
   }
-  request.log.info(
-    {
-      event: `voice.${event.kind}`,
-      ...fields,
-      result: result.status,
-      ...('discarded' in result ? { discarded: result.discarded } : {}),
-    },
-    'voice: call event',
-  );
+  logCallEvent(request, event, {
+    ...fields,
+    result: result.status,
+    ...('discarded' in result ? { discarded: result.discarded } : {}),
+  });
+  reportEndReason(inputs, request, agent.tenant_id, event, result.status);
   if ('lost_quotes' in result && result.lost_quotes !== undefined) {
     // Der Anruf endete ohne Bestellung, obwohl noch ein gueltiges Angebot vorlag: Womoeglich ging eine Bestellung
     // verloren. Jedes Mal an den Meldeweg, ungedrosselt; das Ende ist je Anruf nur einmal `recorded`.

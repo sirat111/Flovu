@@ -168,6 +168,10 @@ describe('voice_agent_syncs: shape and checks (fluvo_app)', () => {
         'last_error_code',
         'lease_token',
         'lease_until',
+        // Zeiten des täglichen Drift-Abgleichs (Migration 0062).
+        'live_checked_at',
+        'live_pending_since',
+        'live_retry_at',
         'next_attempt_at',
         'pending_since',
         'provider_flow_id',

@@ -114,3 +114,57 @@ describe('tenantCheckPort', () => {
     ).toMatchObject({ outcome: 'item_rejected', error: 'not_found', item_index: 0 });
   });
 });
+
+// Die Testmarke (`tenants.is_test`) liest das Anlegen in seiner eigenen Transaktion, unter RLS: Jeder Port meldet nur
+// die Marke seines Restaurants, auch wenn ein anderes Restaurant ein Test-Restaurant ist.
+describe('tenantCheckPort: the test mark when creating an order', () => {
+  const ctx = { now: NOW, callerPhone: PHONE_A } as const;
+  let marked: string;
+
+  beforeAll(async () => {
+    marked = (await seedTenant(migrator, { name: 'Restaurant Testmarke Port (erfunden)' })).id;
+    await runAsTenant(migrator, marked, () =>
+      migrator.query('update tenants set is_test = true where id = $1', [marked]),
+    );
+  });
+
+  async function createWithMark(
+    tenantId: string,
+    callId: string,
+  ): Promise<{ readonly result: unknown; readonly marks: readonly boolean[] }> {
+    const marks: boolean[] = [];
+    const port = tenantCheckPort(tenantId, {
+      onTestMark: (isTest) => {
+        marks.push(isTest);
+      },
+    });
+    const result = await port.createOrder(randomUUID(), { ...ctx, callId }, () => true);
+    return { result, marks };
+  }
+
+  async function markOf(tenantId: string): Promise<readonly boolean[]> {
+    const { result, marks } = await createWithMark(tenantId, `call_mark_${randomUUID()}`);
+    expect(result).toMatchObject({ outcome: 'quote_unknown' });
+    return marks;
+  }
+
+  it('reports true once for a test restaurant', async () => {
+    expect(await markOf(marked)).toEqual([true]);
+  });
+
+  it('reports false for a real restaurant while another one is a test restaurant', async () => {
+    expect(await markOf(a)).toEqual([false]);
+  });
+
+  it('a call id of the test restaurant is a foreign call for another restaurant, whose mark stays false', async () => {
+    const callId = `call_mark_${randomUUID()}`;
+    expect((await createWithMark(marked, callId)).result).toMatchObject({
+      outcome: 'quote_unknown',
+    });
+
+    expect(await createWithMark(a, callId)).toEqual({
+      result: { unavailable: 'foreign_call' },
+      marks: [false],
+    });
+  });
+});

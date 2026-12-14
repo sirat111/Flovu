@@ -199,8 +199,13 @@ describe('combo suggestions in the order preview', () => {
   });
 
   describe('for anyone else', () => {
+    it('suggests the same to the voice agent, who may choose a combo', async () => {
+      const voice = await preview(a, pickup(a), MONDAY_NOON, VOICE);
+      expect(voice.combo_suggestions).not.toEqual([]);
+      expect(voice).toEqual(await preview(a, pickup(a), MONDAY_NOON, OFFER_DESK));
+    });
+
     it.each([
-      ['the voice agent', VOICE],
       ['the system', SYSTEM],
       ['a device', DEVICE],
     ])('suggests nothing to %s, with the same quote', async (_name, actor) => {
@@ -388,8 +393,8 @@ describe('combo suggestions in the order preview', () => {
       const orderId = await createdOn(a, evening(a), MONDAY_NOON);
       const result = await amendPreview(orderId, evening(a), [], TUESDAY_NOON);
       expect(result.combo_suggestions).toEqual([suggestion([0, 1, 2, 3])]);
-      const voice = await amendPreview(orderId, evening(a), [], TUESDAY_NOON, VOICE);
-      expect(voice.combo_suggestions).toEqual([]);
+      const system = await amendPreview(orderId, evening(a), [], TUESDAY_NOON, SYSTEM);
+      expect(system.combo_suggestions).toEqual([]);
     });
   });
 });

@@ -39,6 +39,15 @@ export interface WriteDraftOptions {
 export type VoiceAgentAdminResult<T extends object> =
   ({ readonly ok: true } & T) | VoiceAgentAdminFailure;
 
+// Ergebnis der Prüfung, was beim Anbieter live ist. `foreign_publish`: Live ist nicht die veröffentlichte Version, die
+// fluvo gebucht hat — eine neuere wurde außerhalb von fluvo veröffentlicht, oder die gebuchte ist gar nicht
+// veröffentlicht. Weicht die Version selbst vom Soll ab: `verify_mismatch`; kennt der Anbieter den Agenten nicht:
+// `not_found`.
+export type VoiceAgentLiveResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly error: 'foreign_publish' }
+  | VoiceAgentAdminFailure;
+
 export interface VoiceAgentAdmin {
   readonly provider: VoiceProviderName;
   // Version der Vorlage, nach der dieser Adapter baut; steht im Abgleich-Stand und im Fingerabdruck.
@@ -73,4 +82,11 @@ export interface VoiceAgentAdmin {
     version: number,
     spec: AgentSpec,
   ): Promise<VoiceAgentAdminResult<Record<never, never>>>;
+  // Prüft, was live ist, nur lesend: Keine neuere Version ist veröffentlicht, diese Version ist es, und sie liest sich
+  // zurück wie die Gegenprobe. Ändert beim Anbieter nichts.
+  checkLive(
+    ref: VoiceAgentRef,
+    publishedVersion: number,
+    spec: AgentSpec,
+  ): Promise<VoiceAgentLiveResult>;
 }

@@ -139,3 +139,48 @@ describe('voice_calls structure and tenant isolation (fluvo_app)', () => {
     }
   });
 });
+
+// Der Abgleich der Anrufe sucht je Restaurant die Anrufe ohne Ende nach Beginn (ohne Beginn: Anlage); ein Teilindex
+// nur ueber offene Anrufe haelt das klein, auch wenn die Tabelle waechst.
+describe('voice_calls: index for the open calls of the call audit', () => {
+  let migrator: Client;
+
+  beforeAll(async () => {
+    migrator = await connectMigrator();
+  });
+
+  afterAll(async () => {
+    await closeQuietly(migrator);
+  });
+
+  it('indexes open calls by restaurant and begin, only those without end', async () => {
+    const res = await migrator.query<{ indexdef: string }>(
+      `select indexdef from pg_indexes
+        where schemaname = 'public' and tablename = 'voice_calls'
+          and indexname = 'voice_calls_tenant_open_idx'`,
+    );
+    expect(res.rows.map((row) => row.indexdef)).toEqual([
+      'CREATE INDEX voice_calls_tenant_open_idx ON public.voice_calls USING btree ' +
+        '(tenant_id, COALESCE(started_at, created_at)) WHERE (ended_at IS NULL)',
+    ]);
+  });
+
+  it('the search of the call audit can use it', async () => {
+    await migrator.query('begin');
+    try {
+      await migrator.query('set local enable_seqscan = off');
+      const res = await migrator.query<{ 'QUERY PLAN': string }>(
+        `explain select provider_call_id from voice_calls
+          where tenant_id = '00000000-0000-4000-8000-000000000001' and provider = 'retell'
+            and ended_at is null
+            and coalesce(started_at, created_at) >= '2026-12-04T08:00:00Z'::timestamptz
+            and coalesce(started_at, created_at) <= '2026-12-04T09:00:00Z'::timestamptz`,
+      );
+      expect(res.rows.map((row) => row['QUERY PLAN']).join('\n')).toContain(
+        'voice_calls_tenant_open_idx',
+      );
+    } finally {
+      await migrator.query('rollback');
+    }
+  });
+});

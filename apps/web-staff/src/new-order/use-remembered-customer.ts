@@ -7,7 +7,8 @@ import { rememberedPlaceOf, type OrderDraft } from './order-draft';
 // Gemerkter Kunde zur getippten Rufnummer (ADR 0066 Abschnitt 3a): Der Server findet nur den genauen Treffer
 // auf die ganze Nummer. Gefragt wird erst ab `MIN_PHONE_DIGITS` Ziffern und nach `delayMs` Ruhe — nicht je Taste —
 // und je Suchschlüssel nur einmal: dieselbe Nummer in anderer Schreibweise („030 …“, „+49 30 …“) fragt nicht
-// noch einmal. Nur online; offline, nach einem Fehler oder ohne Suchweg gibt es still keinen Vorschlag. Bremst der
+// noch einmal (Ortsnummer und volle Nummer bilden hier verschiedene Schluessel, das kostet hoechstens eine Anfrage
+// mehr; die Ortsvorwahl kennt nur der Server). Nur online; offline, nach einem Fehler oder ohne Suchweg gibt es still keinen Vorschlag. Bremst der
 // Server (429), wartet die Suche die genannte Frist ab und fragt dann genau einmal für die stehende Nummer neu.
 // Ändert sich die Nummer oder verschwindet die Ansicht, wird eine laufende Anfrage abgebrochen (wie die Straßensuche).
 //

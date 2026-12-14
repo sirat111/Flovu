@@ -50,6 +50,12 @@ export const voiceAgentSyncs = pgTable(
     // Wie oft Laeufe, die nichts buchen konnten, den Stand zuletzt in Folge zurueckgehalten haben; der Rueckzug verdoppelt
     // sich damit. Jede Buchung eines Laufs setzt ihn zurueck.
     holdCount: integer('hold_count').notNull().default(0),
+    // Taeglicher Drift-Abgleich (Migration 0062): wann die veroeffentlichte Einrichtung zuletzt beim Anbieter gegen den
+    // Soll-Stand geprueft oder die Pruefung des Tages abgeschlossen wurde; nach einem Fehler, den Warten behebt, nicht
+    // vor `liveRetryAt` wieder dran; seit wann der Abgleich ein unveroeffentlichtes Soll fand.
+    liveCheckedAt: timestamp('live_checked_at', { withTimezone: true }),
+    liveRetryAt: timestamp('live_retry_at', { withTimezone: true }),
+    livePendingSince: timestamp('live_pending_since', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },

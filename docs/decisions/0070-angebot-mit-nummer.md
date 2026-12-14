@@ -84,6 +84,13 @@ Monolith: eine Tabelle und ein Takt im bestehenden Prozess. Modulgrenze: Angebot
 
 **Berichtigung zu „Folgen“, letzter Punkt.** Eine Wiederholung liefert die Bestellung nur dem Anruf, der sie angelegt hat. Ein anderer Anruf desselben Restaurants bekommt zur selben Nummer `quote_unknown`. Diese Regel hält das Modul `voice` über `voice_calls.order_id`, unter der Sperre der Anruf-Zeile.
 
+## Nachtrag 2026-12-10 (Vorlage v2)
+
+- **Zu Punkt 3 · Anlegen nach dem Ja:** In Vorlage v2 ruft die KI `create_order` nur auf das ausdrückliche Ja zur Zusammenfassung (oder zur neuen nach `requote`) und nur mit `quote_id`. Die Nummer setzt Retell aus der Variable ein, die `quote_order` abgelegt hat (`const`), nicht das Sprachmodell. Nummer und Zusammenfassung kommen nur vom Server.
+- **Zu Punkt 4:** Die Bedingung aus dem Nachtrag V4.4 steht in der Vorlage: `create_order` 8 s und eine Wiederholung, die übrigen Werkzeuge 4 s ohne. Der Beleg, dass Retell nach 503 wiederholt, steht aus (Web-Call). Für diese Probe verkürzt `FLOVU_VOICE_CREATE_ORDER_DEADLINE_MS` (1–6000 ms) die Frist nur für Test-Restaurants (`tenants.is_test`); alle anderen behalten 6 s. Weil das Anlegen dafür die Marke liest, wartet es an höchstens sieben statt sechs Stellen (je 800 ms, zusammen unter 6 s).
+- **Bereinigung der Argumente von `quote_order`:** Vor dem strikten Schema gelten leere, nur aus Leerzeichen bestehende oder `null`-Felder als nicht genannt, und eine Adresse bei Abholung fällt weg. Gelesen werden nur eigene Felder. Was danach ungültig bleibt (unsichtbare Zeichen, unbekannte Felder, falsche Typen), ist `invalid_arguments`.
+- **Zu Punkt 5 · PLZ-Rückfrage:** Fehlt bei Lieferung die PLZ (leer, `null` oder ganz weg) oder ist die Adresse `null`, fällt die Adresse weg und der Server antwortet `address_missing` mit `ask_postal_code`. Fehlen Straße oder Hausnummer, antwortet er `street_missing`. In beiden Fällen entsteht kein Angebot, und ältere Angebote des Gesprächs werden ungültig.
+
 ## Wann neu bewerten
 
 - Ein Kanal braucht Angebote, die länger als einige Minuten gelten (etwa WhatsApp): dann Weg b und die Frist neu prüfen.

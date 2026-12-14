@@ -79,6 +79,7 @@ describe('readRetellCallEvent: the event', () => {
       started_at: new Date(START_MS),
       ended_at: new Date(END_MS),
       duration_seconds: 754,
+      end_reason: { kind: 'normal', code: 'caller_hangup' },
     });
     expectNoPersonalData(event);
   });
@@ -102,6 +103,7 @@ describe('readRetellCallEvent: the event', () => {
       started_at: null,
       ended_at: new Date(END_MS),
       duration_seconds: 754,
+      end_reason: { kind: 'other', code: 'unknown' },
     });
   });
 
@@ -391,5 +393,121 @@ describe('readRetellCallEvent names why an event is unusable', () => {
       known: false,
       event: { kind: 'ignored' },
     });
+  });
+});
+
+// Ein Ende, wie Retell es nach dem Gespraech schickt: mit allem, was der Adapter nie lesen darf. Jedes Feld traegt den
+// Marker oder eine erfundene Nummer.
+function fullEndedCall(extra: Record<string, unknown> = {}): Record<string, unknown> {
+  return phoneCall({
+    end_timestamp: END_MS,
+    duration_ms: 754_000,
+    disconnection_reason: 'user_hangup',
+    transcript_object: [
+      { role: 'agent', content: `Hallo ${MARKER}`, words: [{ word: MARKER, start: 0, end: 1 }] },
+      { role: 'user', content: `${MARKER} ${PHONE}`, words: [] },
+    ],
+    transcript_with_tool_calls: [
+      { role: 'user', content: MARKER },
+      {
+        role: 'tool_call_invocation',
+        tool_call_id: 'tool_unecht_1',
+        name: 'quote_order',
+        arguments: JSON.stringify({ phone: PHONE, note: MARKER }),
+      },
+      {
+        role: 'tool_call_result',
+        tool_call_id: 'tool_unecht_1',
+        content: JSON.stringify({ total_cents: 1_234, note: MARKER, phone: PHONE }),
+      },
+    ],
+    retell_llm_dynamic_variables: { user_number: PHONE, note: MARKER },
+    collected_dynamic_variables: { last_node_name: MARKER, customer_phone: OTHER_PHONE },
+    metadata: { note: MARKER, phone: PHONE },
+    call_cost: {
+      product_costs: [{ product: MARKER, unit_price: 1, cost: 70 }],
+      total_duration_seconds: 754,
+      total_duration_unit_price: 1,
+      combined_cost: 70,
+    },
+    call_analysis: { call_summary: `${MARKER} ${PHONE}`, custom_analysis_data: { note: MARKER } },
+    ...extra,
+  });
+}
+
+describe('readRetellCallEvent: why the call ended', () => {
+  it('keeps only the fixed fields of a full call_ended body, with the end reason as a fixed code', () => {
+    const read = readRetellCallEvent({ event: 'call_ended', call: fullEndedCall() });
+    expect(read).toEqual({
+      ok: true,
+      name: 'call_ended',
+      known: true,
+      event: {
+        kind: 'call_ended',
+        provider: 'retell',
+        provider_call_id: CALL_ID,
+        provider_agent_id: AGENT_ID,
+        started_at: new Date(START_MS),
+        ended_at: new Date(END_MS),
+        duration_seconds: 754,
+        end_reason: { kind: 'normal', code: 'caller_hangup' },
+      },
+    });
+    expectNoPersonalData(read);
+    expect(JSON.stringify(read)).not.toContain('tool_unecht_1');
+  });
+
+  it('maps the reasons of the provider onto fixed codes', () => {
+    const cases: ReadonlyArray<readonly [string, { kind: string; code: string }]> = [
+      ['user_hangup', { kind: 'normal', code: 'caller_hangup' }],
+      ['agent_hangup', { kind: 'normal', code: 'agent_hangup' }],
+      ['inactivity', { kind: 'normal', code: 'inactivity' }],
+      ['call_transfer', { kind: 'normal', code: 'transferred' }],
+      ['max_duration_reached', { kind: 'max_duration', code: 'max_duration' }],
+      ['error_llm_websocket_open', { kind: 'provider_error', code: 'llm_connection' }],
+      ['error_llm_websocket_lost_connection', { kind: 'provider_error', code: 'llm_connection' }],
+      ['error_no_audio_received', { kind: 'provider_error', code: 'no_audio' }],
+      ['error_asr', { kind: 'provider_error', code: 'speech_recognition' }],
+      ['error_retell', { kind: 'provider_error', code: 'provider_internal' }],
+      ['error_unknown', { kind: 'provider_error', code: 'provider_unknown' }],
+      ['error_erfunden_neu', { kind: 'provider_error', code: 'unlisted_error' }],
+      ['concurrency_limit_reached', { kind: 'provider_error', code: 'concurrency_limit' }],
+      ['credit_exhausted', { kind: 'provider_error', code: 'account_limit' }],
+      ['voicemail_reached', { kind: 'other', code: 'other' }],
+    ];
+    for (const [reason, expected] of cases) {
+      const read = readRetellCallEvent({
+        event: 'call_ended',
+        call: fullEndedCall({ disconnection_reason: reason }),
+      });
+      expect(read, reason).toMatchObject({ ok: true, event: { end_reason: expected } });
+    }
+  });
+
+  it('accepts the end with reason unknown when the reason is missing, unknown or malformed', () => {
+    for (const reason of [
+      undefined,
+      null,
+      'erfundener_grund',
+      42,
+      '',
+      'Grund mit Leerzeichen',
+      `x${'y'.repeat(200)}`,
+      `anruf_${PHONE}`,
+      { reason: MARKER },
+    ]) {
+      const call = fullEndedCall({ disconnection_reason: reason });
+      if (reason === undefined) delete call['disconnection_reason'];
+      const read = readRetellCallEvent({ event: 'call_ended', call });
+      expect(read, String(reason)).toMatchObject({
+        ok: true,
+        event: {
+          kind: 'call_ended',
+          duration_seconds: 754,
+          end_reason: { kind: 'other', code: 'unknown' },
+        },
+      });
+      expectNoPersonalData(read);
+    }
   });
 });

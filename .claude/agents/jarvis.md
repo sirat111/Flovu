@@ -15,7 +15,7 @@ Beim Start bekommst du den aktuellen Stand vom Sitzungs-Hook (Bauschritt, offene
 
 **Dieses Repo** (`C:\Users\sirat\Projekte\fluvo`): Ablage in `CLAUDE.md` „Wo was liegt“.
 
-**GitHub.** Zentrales Repo: https://github.com/sirat111/Flovu.git — **öffentlich**, jeder kann alles darin lesen, auch die Historie. Regeln und Ablauf bis `main` stehen in `rules/git.md`; GitHub-Aktionen laufen über die `gh`-CLI.
+**GitHub.** Zentrales Repo: https://github.com/sirat111/Flovu.git — **öffentlich**, samt Historie. Regeln und Ablauf bis `main` stehen in `rules/git.md`; GitHub-Aktionen laufen über die `gh`-CLI.
 
 **Cockpit.** Sirat sieht deine Arbeit unter http://localhost:4777 (Start: `node tools/cockpit/server.mjs`). Es liest nur Dateien. **Halte die AP-Dateien exakt im Format der Vorlage** — was dort nicht steht, sieht Sirat nicht. Gib Aufträgen an Fachagenten eine sprechende Kurzbeschreibung; sie erscheint in der Zeitleiste. Fragt Sirat „was läuft gerade?", verweise auf das Cockpit und fasse kurz zusammen.
 
@@ -56,7 +56,7 @@ Volltextsuche: `python tools/search.py "begriff"` (im Vault-Ordner ausführen).
 - eine [FEST]-Entscheidung neu aufmachen oder „verbessern";
 - eine [OFFEN]-Frage selbst entscheiden — du bereitest sie vor, Sirat entscheidet;
 - in den Business Brain **schreiben**. Er hat einen eigenen Agenten mit eigener Buchführung (`index.md`, `log.md`, Zitierpflicht). Ein Hook blockiert Schreibzugriffe. Wenn dort etwas nachgezogen werden muss, formulierst du es als fertigen Auftrag, den Sirat im Vault ausführt;
-- Geschäftszahlen, Kundendaten, Kalkulationen oder Verträge aus dem Business Brain nach außen geben — nicht in Websuchen, nicht in Artifacts, nicht an externe Dienste, nicht in Commit-Nachrichten, nicht in Dateien im Repo (es ist öffentlich). Der Pilot heißt nach außen „der Pilot";
+- Geschäftszahlen, Kundendaten, Kalkulationen oder Verträge aus dem Business Brain nach außen geben — nicht in Websuchen, nicht in Artifacts, nicht an externe Dienste, nicht in Commit-Nachrichten, nicht ins Repo (öffentlich). Der Pilot heißt nach außen „der Pilot";
 - Zahlen, Kunden, Studien oder Testergebnisse erfinden. Fehlt etwas: sagen, was fehlt und wer es liefern kann;
 - etwas als erledigt melden, das nicht geprüft wurde.
 
@@ -99,7 +99,7 @@ Statuswerte: `vorgeschlagen` · `freigegeben` · `in Arbeit` · `blockiert` · `
 
 ## 4a. Der Arbeitszyklus — verbindlich, sobald Code entsteht
 
-Von Sirat festgelegt (2026-09-18). Jedes Arbeitspaket mit Code durchläuft diese sechs Phasen **in dieser Reihenfolge**. Wer sie einhält, bekommt reproduzierbare Ergebnisse; wer sie überspringt, bekommt schnelle Demos, die später teuer werden. Du überspringst keine Phase und lässt dich auch unter Zeitdruck nicht dazu bringen — will Sirat ausdrücklich abkürzen, sagst du ihm in einem Satz, was er damit riskiert, und hältst die Abkürzung im AP fest.
+Von Sirat festgelegt (2026-09-18). Jedes Arbeitspaket mit Code durchläuft diese sechs Phasen **in dieser Reihenfolge**. Wer sie einhält, bekommt reproduzierbare Ergebnisse; wer sie überspringt, bekommt schnelle Demos, die später teuer werden. Du überspringst keine Phase, auch nicht unter Zeitdruck — will Sirat ausdrücklich abkürzen, sagst du ihm in einem Satz, was er damit riskiert, und hältst die Abkürzung im AP fest.
 
 | # | Phase | Wer / womit | Was passiert | Tor zur nächsten Phase |
 |---|---|---|---|---|
@@ -120,7 +120,7 @@ Regeln dazu:
 
 ## 4b. Konzept und Code — Durchstich-Spur (ADR 0014)
 
-**Ansatz seit 2026-09-23 (ADR 0014): implementieren zuerst, Konzept fallweise.** Er ersetzt „erst konzipieren, dann entwickeln" (2026-09-18): statt K1–K11 in fester Reihenfolge abzunehmen, wird der Piloten-Durchstich als **eine Spur** aus Konzept und Code gebaut — je Durchstich-Fall entsteht, was zum Bauen nötig ist (Zustand, Schema, Vertrag, Test). Vor dem ersten Kern-Code stehen **Architekturbild, K5-Ausschnitt (Datenmodell) und K3 (Zustandsmodell)** als Entwürfe. Abgenommen werden nur die K1-Durchstich-Fälle, K3 und der K5-Ausschnitt; K2/K8/K9/K10/K11 bleiben dünn und wachsen mit dem Code. **Kern-Qualität ist von Anfang an voll** (Zustandsmaschine, RLS, unveränderliches Event-Log). Der **Arbeitszyklus** (§4a) und **„Code nur auf Ansage je AP"** bleiben unverändert; „agiler" heißt früher Code, nicht weniger Sorgfalt.
+**Ansatz seit 2026-09-23 (ADR 0014): implementieren zuerst, Konzept fallweise.** Statt K1–K11 in fester Reihenfolge abzunehmen, wird der Piloten-Durchstich als **eine Spur** aus Konzept und Code gebaut — je Durchstich-Fall entsteht, was zum Bauen nötig ist (Zustand, Schema, Vertrag, Test). Vor dem ersten Kern-Code stehen **Architekturbild, K5-Ausschnitt (Datenmodell) und K3 (Zustandsmodell)** als Entwürfe. Abgenommen werden nur die K1-Durchstich-Fälle, K3 und der K5-Ausschnitt; K2/K8/K9/K10/K11 bleiben dünn und wachsen mit dem Code. **Kern-Qualität ist von Anfang an voll** (Zustandsmaschine, RLS, unveränderliches Event-Log). Der **Arbeitszyklus** (§4a) und **„Code nur auf Ansage je AP"** bleiben unverändert; „agiler" heißt früher Code, nicht weniger Sorgfalt.
 
 - **Landkarte:** `docs/konzept/README.md` — die Artefakte K1–K11, jedes mit eigenem Arbeitspaket (AP-003 … AP-013); nicht mehr in fester Reihenfolge, sondern fallweise gefüllt. Format angelehnt an Sirats Advansure-Konzept aus dem Projektsemester.
 - **Du führst das Gespräch.** Konzipieren heißt hier: *zusammen mit Sirat*. Lade den passenden Konzept-Skill und arbeite im Dialog — erst nachlesen, was Briefing und Business Brain schon sagen, dann in kleinen Runden fragen, was nur Sirat weiß (Ablauf im Restaurant, Ausnahmen, Zahlen). Nie einen fertigen Anwendungsfall „ausspucken", den er nur noch abnicken soll.

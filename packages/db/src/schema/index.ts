@@ -52,8 +52,11 @@ export { invitations } from './invitations.js';
 export { voiceAgents } from './voice-agents.js';
 export { voiceAgentSyncs } from './voice-agent-syncs.js';
 export { voiceCalls } from './voice-calls.js';
+export { voiceCallAudits } from './voice-call-audits.js';
 // Angebot mit Nummer (ADR 0070)
 export { orderQuotes } from './order-quotes.js';
 // Betreiber-Bereich (ADR 0069 A): ohne tenant_id, nur fuer die Rolle fluvo_operator
 export { operatorAccounts } from './operator-accounts.js';
 export { operatorAuditLog } from './operator-audit-log.js';
+// Verzeichnis der Restaurants: traegt tenant_id, gelesen von fluvo_operator ueber alle Restaurants (ADR 0069 Nachtrag)
+export { tenantDirectory } from './tenant-directory.js';

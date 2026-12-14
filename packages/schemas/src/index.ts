@@ -122,7 +122,24 @@ export {
   ConsentRecordedPayloadSchema,
   type ConsentRecordedPayload,
 } from './consent.js';
-export { DEFAULT_COUNTRY_CALLING_CODE, MAX_PHONE_KEY_DIGITS, phoneKeyOf } from './phone-key.js';
+export {
+  type AreaCode,
+  AreaCodeSchema,
+  DEFAULT_COUNTRY_CALLING_CODE,
+  MAX_PHONE_KEY_DIGITS,
+  phoneKeyOf,
+  type PhoneKeyRule,
+} from './phone-key.js';
+export {
+  type AreaCodeRekeyCounts,
+  AreaCodeRekeyCountsSchema,
+  type SetTenantAreaCodeInput,
+  SetTenantAreaCodeInputSchema,
+  type SetTenantAreaCodeResult,
+  SetTenantAreaCodeResultSchema,
+  type TenantAreaCodeChangedPayload,
+  TenantAreaCodeChangedPayloadSchema,
+} from './tenant-area-code.js';
 // Loeschweg fuer Personendaten und Loeschregister (ADR 0066 Abschnitte 4 und 7).
 export {
   EraseScopeSchema,
@@ -139,6 +156,7 @@ export {
   type CustomerDataErasedPayload,
   ConsentRevokedPayloadSchema,
   type ConsentRevokedPayload,
+  AREA_CODE_MERGE_SCOPE,
   REGISTER_REPLAY_SCOPE,
   DeletionRegisterEntrySchema,
   type DeletionRegisterEntry,
@@ -901,9 +919,11 @@ export { IdempotencyKeyReusedSchema, type IdempotencyKeyReused } from './idempot
 // Protokoll des Betreiber-Bereichs (ADR 0069 A, ADR 0071 Punkt 6): feste Liste der Handlungen, Konto und Weg.
 export {
   OPERATOR_AUDIT_ACTIONS,
+  OPERATOR_CUSTOMER_AUDIT_ACTIONS,
   OPERATOR_SIGN_IN_FAILURE_ACTIONS,
   type OperatorSignInFailureAction,
   type OperatorAccountAuditAction,
+  type OperatorCustomerAuditAction,
   OperatorAuditActionSchema,
   type OperatorAuditAction,
   OPERATOR_AUDIT_VIAS,
@@ -912,6 +932,8 @@ export {
   OperatorAuditEntrySchema,
   type OperatorAuditEntry,
 } from './operator-audit-action.js';
+// Verzeichnis der Restaurants im Betreiber-Teil (ADR 0069, Nachtrag 2026-12-10).
+export { TenantDirectoryEntrySchema, type TenantDirectoryEntry } from './tenant-directory.js';
 // Anmeldung am Betreiber-Bereich (ADR 0071): Kontoname und Anmelde-Body.
 export {
   OPERATOR_LOGIN_NAME_PATTERN,
@@ -1794,6 +1816,7 @@ export {
   type GetCustomerByPhoneArgs,
   MAX_ITEM_CANDIDATES,
   MAX_PLACE_CANDIDATES,
+  MAX_EXTRA_CANDIDATES,
   MenuItemCheckSchema,
   type MenuItemCheck,
   OrderQuoteCheckSchema,
@@ -1809,6 +1832,10 @@ export {
   QuotedTermsSchema,
   type QuotedTerms,
   MAX_SUMMARY_LENGTH,
+  MAX_WISHED_COMBOS,
+  MAX_COMBO_PART_NAMES,
+  ComboAnswerSchema,
+  type ComboAnswer,
   QuoteRejectionErrorSchema,
   AddressCheckSchema,
   type AddressCheck,
@@ -1899,7 +1926,30 @@ export {
   RETELL_FUNCTIONS_PATH,
   RETELL_EVENTS_PATH,
   RETELL_SETUP_LIMITS,
+  VOICE_FUNCTION_DEADLINE_MS,
+  VOICE_CREATE_ORDER_DEADLINE_MS,
+  RETELL_FUNCTION_TIMEOUT_MARGIN_MS,
+  RETELL_ORDER_VARIABLES,
+  RETELL_QUOTE_VARIABLES,
+  RETELL_QUOTE_VARIABLE_FIELDS,
+  RETELL_QUOTE_OUTCOME_FIELDS,
+  RETELL_ORDER_RESPONSE_VARIABLES,
+  RETELL_ORDER_YES_CONDITION,
+  RETELL_ORDER_SUMMARY_TEXT,
+  RETELL_ORDER_REQUOTE_TEXT,
+  RETELL_ORDER_WAIT_TEXT,
+  RETELL_COMBO_ANSWER_VARIABLE,
+  RETELL_COMBO_ANSWER_DESCRIPTION,
+  RETELL_COMBO_HINT_TEXT,
+  RETELL_END_ORDERED,
+  RETELL_END_NOT_COMPLETED,
+  RETELL_END_ORDER_UNCLEAR,
+  RETELL_END_ALREADY_ORDERED,
   RETELL_SETUP_RULES,
+  RetellCreateOrderParametersSchema,
+  RetellComboAnswerParameterSchema,
+  RetellComboAnswerVariableSchema,
+  RetellQuoteCombosParameterSchema,
   RetellSetupRuleSchema,
   type RetellSetupRule,
   RetellInstructionSchema,
@@ -1962,3 +2012,26 @@ export {
   RetellErrorBodySchema,
   RETELL_ASSET_NOT_FOUND_MESSAGE,
 } from './voice-retell-admin.js';
+export {
+  VOICE_PROVIDER_ERROR_CODES,
+  VoiceProviderErrorCodeSchema,
+  type VoiceProviderErrorCode,
+  VoiceCallEndReasonSchema,
+  type VoiceCallEndReason,
+} from './voice-call.js';
+export {
+  VOICE_CALL_HISTORY_STATUSES,
+  VoiceCallHistoryStatusSchema,
+  type VoiceCallHistoryStatus,
+  VoiceCallHistoryEntrySchema,
+  type VoiceCallHistoryEntry,
+  VOICE_CALL_HISTORY_ERRORS,
+  VoiceCallHistoryErrorSchema,
+  type VoiceCallHistoryError,
+} from './voice-call-history.js';
+export {
+  RetellListCallsItemSchema,
+  RetellListCallsPageSchema,
+  type RetellListCallsItem,
+  type RetellListCallsPage,
+} from './voice-retell.js';

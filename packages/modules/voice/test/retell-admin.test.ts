@@ -1028,3 +1028,67 @@ describe('createRetellAgentAdmin: what goes to Retell', () => {
     }
   });
 });
+
+describe('createRetellAgentAdmin: live check', () => {
+  async function published(spec: AgentSpec = specWith()): Promise<VoiceAgentRef> {
+    const ref = await created(spec);
+    const result = await admin.publish(ref, 0);
+    if (!result.ok) throw new Error(`Testaufbau: Veröffentlichen scheiterte mit ${result.error}`);
+    return ref;
+  }
+
+  it('the published version as written is ok, and the check only reads', async () => {
+    const ref = await published();
+    const before = emu.requests.length;
+    expect(await admin.checkLive(ref, 0, specWith())).toEqual({ ok: true });
+    const sent = emu.requests.slice(before);
+    expect(sent.length).toBeGreaterThan(0);
+    expect(sent.every((r) => r.method === 'GET')).toBe(true);
+    expect(sent.some(call('GET', 'list-agent-versions'))).toBe(true);
+  });
+
+  it('a published flow changed by hand is a mismatch', async () => {
+    const ref = await published();
+    emu.tamperFlow(ref.flowId, 0, (flow) => {
+      flow['tools'] = recordsOf(flow['tools']).slice(1);
+    });
+    expect(await admin.checkLive(ref, 0, specWith())).toEqual({
+      ok: false,
+      error: 'verify_mismatch',
+    });
+  });
+
+  it('a newer version published past fluvo is foreign_publish', async () => {
+    const ref = await published();
+    const draft = await admin.writeDraft(ref, RENAMED);
+    if (!draft.ok) throw new Error('Testaufbau: Entwurf scheiterte');
+    await admin.publish(ref, draft.draftVersion);
+    expect(await admin.checkLive(ref, 0, specWith())).toEqual({
+      ok: false,
+      error: 'foreign_publish',
+    });
+  });
+
+  it('a version that is not live is foreign_publish as well', async () => {
+    const ref = await created();
+    expect(await admin.checkLive(ref, 0, specWith())).toEqual({
+      ok: false,
+      error: 'foreign_publish',
+    });
+  });
+
+  it('an agent Retell does not know is not found', async () => {
+    const ref = await published();
+    expect(
+      await admin.checkLive({ ...ref, agentId: 'agent_unbekannt' }, 0, specWith()),
+    ).toMatchObject({ ok: false, error: 'not_found' });
+  });
+
+  it('a Retell error is its code, without text', async () => {
+    const ref = await published();
+    emu.respondAlways(call('GET', 'list-agent-versions'), () => retellError(500, MARKER));
+    const result = await admin.checkLive(ref, 0, specWith());
+    expect(result).toEqual({ ok: false, error: 'server_error', httpStatus: 500 });
+    expect(JSON.stringify(result)).not.toContain(MARKER);
+  });
+});

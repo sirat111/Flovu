@@ -1,21 +1,75 @@
-import { RETELL_FUNCTION_TIMEOUT_MS } from '@fluvo/module-voice';
+import { buildRetellSetup, checkRetellSetup, RETELL_TEMPLATE_VERSION } from '@fluvo/module-voice';
+import { AgentSpecSchema, ORDER_CHECK_NAMES, type RetellSetup } from '@fluvo/schemas';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createKeyedCountingGate } from '../src/routes/voice-retell-common.js';
 import {
+  DEFAULT_VOICE_CREATE_ORDER_DEADLINE_MS,
   DEFAULT_VOICE_FUNCTION_DEADLINE_MS,
   sleepUntilAborted,
 } from '../src/routes/voice-retell.js';
 
 // Grenzen der Eingaenge von Retell, ohne Datenbank.
 
-describe('the hard deadline of a function call', () => {
-  // Die Frist muss ablaufen, bevor Retell selbst aufgibt: Nur dann hoert die KI noch „an einen Menschen uebergeben“
-  // statt eines Abbruchs ohne Antwort. Zwischen beiden liegt der Weg der Antwort zurueck zu Retell.
-  it('ends with room to spare before the timeout set at Retell', () => {
-    expect(DEFAULT_VOICE_FUNCTION_DEADLINE_MS).toBeGreaterThan(0);
-    expect(DEFAULT_VOICE_FUNCTION_DEADLINE_MS + 1_000).toBeLessThanOrEqual(
-      RETELL_FUNCTION_TIMEOUT_MS,
+// Die Fristen des Servers passen zu dem, was die Pruefliste der Einrichtung bei Retell zulaesst: Retell wartet je
+// Versuch mindestens 1 s laenger, als der Server fuer seine Antwort braucht. Sonst gaebe Retell auf, waehrend die
+// Uebergabe (Pruefung) oder das 503 (`create_order`) noch unterwegs ist.
+describe('the deadlines of the server against the limits of the setup at Retell', () => {
+  const setup = (): RetellSetup =>
+    buildRetellSetup(
+      AgentSpecSchema.parse({
+        role: 'order',
+        restaurant_name: 'Trattoria Grenze (erfunden)',
+        menu_names: [],
+        template_version: RETELL_TEMPLATE_VERSION,
+        server_base_url: 'https://fluvo-test.invalid',
+      }),
     );
+
+  // Jede Pruefung wartet `checkTimeoutMs` ohne Wiederholung, `create_order` der Vorlage wie angegeben.
+  const withTimeouts = (
+    checkTimeoutMs: number,
+    createOrder: { readonly timeoutMs: number; readonly maxRetry: number },
+  ): RetellSetup => {
+    const changed = structuredClone(setup());
+    const checks = changed.flow.tools.filter((tool) =>
+      ORDER_CHECK_NAMES.some((name) => name === tool.name),
+    );
+    expect(checks.length).toBeGreaterThan(0);
+    for (const tool of checks) {
+      tool.timeout_ms = checkTimeoutMs;
+      tool.max_retry = 0;
+    }
+    const order = changed.flow.tools.find((tool) => tool.name === 'create_order');
+    if (order === undefined) throw new Error('Testaufbau: create_order fehlt');
+    order.timeout_ms = createOrder.timeoutMs;
+    order.max_retry = createOrder.maxRetry;
+    return changed;
+  };
+
+  it('a check may wait at Retell the deadline of a check plus 1 s, without retry', () => {
+    const timeoutMs = DEFAULT_VOICE_FUNCTION_DEADLINE_MS + 1_000;
+    expect(checkRetellSetup(withTimeouts(timeoutMs, { timeoutMs: 8_000, maxRetry: 1 }))).toEqual(
+      [],
+    );
+  });
+
+  it('a check giving up before the deadline of a check plus 1 s is rejected', () => {
+    const timeoutMs = DEFAULT_VOICE_FUNCTION_DEADLINE_MS + 1_000 - 1;
+    expect(checkRetellSetup(withTimeouts(timeoutMs, { timeoutMs: 8_000, maxRetry: 1 }))).toEqual([
+      'function_timeout',
+    ]);
+  });
+
+  it('create_order may wait at Retell the deadline of create_order plus 1 s, with one retry', () => {
+    const timeoutMs = DEFAULT_VOICE_CREATE_ORDER_DEADLINE_MS + 1_000;
+    expect(checkRetellSetup(withTimeouts(4_000, { timeoutMs, maxRetry: 1 }))).toEqual([]);
+  });
+
+  it('create_order giving up before the deadline of create_order plus 1 s is rejected', () => {
+    const timeoutMs = DEFAULT_VOICE_CREATE_ORDER_DEADLINE_MS + 1_000 - 1;
+    expect(checkRetellSetup(withTimeouts(4_000, { timeoutMs, maxRetry: 1 }))).toEqual([
+      'function_timeout',
+    ]);
   });
 });
 

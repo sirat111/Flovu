@@ -39,7 +39,7 @@ flowchart TD
 |---|---|---|---|
 | `apps/api` | `@fluvo/api` | `packages/core`, `packages/db`, `packages/modules/printing`, `packages/modules/voice`, `packages/schemas` | `error-report`, `mail`, `operator`, `plugins`, `routes` |
 | `apps/backup` | `@fluvo/backup` | – | `database`, `register`, `storage` |
-| `apps/web-operator` | `@fluvo/web-operator` | `packages/schemas` | `fonts`, `session` |
+| `apps/web-operator` | `@fluvo/web-operator` | `packages/schemas` | `areas`, `fonts`, `session` |
 | `apps/web-staff` | `@fluvo/web-staff` | `packages/schemas` | `activation`, `amend`, `api`, `area`, `connectivity`, `error-report`, `fonts`, `new-order`, `orders`, `outage`, `owner`, `printing`, `pwa`, `screens`, `today` |
 | `packages/core` | `@fluvo/core` | `packages/db`, `packages/schemas` | `operator-auth` |
 | `packages/db` | `@fluvo/db` | `packages/schemas` | `maintenance`, `operator`, `schema` |

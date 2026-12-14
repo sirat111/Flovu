@@ -8,10 +8,10 @@ import { z } from 'zod';
 import { inMaintenanceTransaction, type MaintenanceClient } from './transaction.js';
 
 // Legt ein leeres, echtes Restaurant an (ADR 0026 Teilentscheidung 6-A: Tenant-Anlage per
-// Betreiber-Skript, `pnpm tenant:create`): genau eine `tenants`- und eine leere `menus`-Zeile und das
-// Ereignis `tenant.created`, sonst nichts. Die Karte muss es geben, sonst melden die Kartenbefehle
-// `not_found`; alles Weitere (Kategorien, Oeffnungszeiten, Liefergebiet, Personen) pflegt der Inhaber
-// selbst. Das Ereignis haelt im unveraenderlichen Log fest, ab wann und mit welcher Tagesgrenze es das
+// Betreiber-Skript, `pnpm tenant:create`): genau eine `tenants`- und eine leere `menus`-Zeile, das
+// Ereignis `tenant.created` und die Zeile im Verzeichnis des Betreiber-Bereichs, sonst nichts. Die Karte
+// muss es geben, sonst melden die Kartenbefehle `not_found`; alles Weitere (Kategorien,
+// Oeffnungszeiten, Liefergebiet, Personen) pflegt der Inhaber selbst. Das Ereignis haelt im unveraenderlichen Log fest, ab wann und mit welcher Tagesgrenze es das
 // Restaurant gibt (Akteur `system` wie bei `invitation.created` ohne Person; Payload ohne Namen). Es
 // steht in derselben Transaktion wie das Restaurant — alles oder nichts — und vor der Karte, damit ein
 // Fehler danach es mit zuruecknimmt.
@@ -20,6 +20,9 @@ import { inMaintenanceTransaction, type MaintenanceClient } from './transaction.
 // Migrator-Verbindung. Auch sie umgeht RLS nicht (FORCE): `app.tenant_id` wird in derselben Transaktion
 // auf die NEUE id gesetzt, so erfuellt der `with check` der Policy sich selbst. Mit `fluvo_app` scheitert
 // der Befehl an den Rechten (42501).
+//
+// Mit `is_test` traegt das Restaurant die Testmarke (ADR 0069, ADR 0070 Punkt 6); `tenant.created` bleibt dabei gleich,
+// die Marke ist Stammdatum der Zeile. Nur hier, ausserhalb der Laufzeit, wird sie gesetzt.
 //
 // Doppelte Namen erkennt der Befehl nicht: unter RLS sieht er nur das neue Restaurant. `pnpm onboard` sucht
 // vorher eigens danach (`findSameTenants`).
@@ -64,9 +67,16 @@ export async function createTenant(
   await inMaintenanceTransaction(client, async () => {
     await client.query(`select set_config('app.tenant_id', $1, true)`, [checkedTenantId]);
     await client.query(
-      `insert into tenants (id, name, timezone, business_day_cutoff, created_at)
-       values ($1, $2, $3, $4, $5)`,
-      [checkedTenantId, data.name, data.timezone, data.business_day_cutoff, now],
+      `insert into tenants (id, name, timezone, business_day_cutoff, created_at, is_test)
+       values ($1, $2, $3, $4, $5, $6)`,
+      [
+        checkedTenantId,
+        data.name,
+        data.timezone,
+        data.business_day_cutoff,
+        now,
+        data.is_test === true,
+      ],
     );
     // Dieselbe Zeilenform wie `appendOrderEvent` (ohne Bestellbezug: `order_id` und `seq` null), hier auf
     // der einzelnen Migrator-Verbindung. Nur anfuegen.
@@ -80,6 +90,13 @@ export async function createTenant(
       checkedTenantId,
       now,
     ]);
+    // Verzeichniszeile fuer den Betreiber-Bereich (ADR 0069, Nachtrag 2026-12-10): in derselben Transaktion wie das
+    // Restaurant oder gar nicht. Die Policy laesst nur die Zeile des gesetzten Restaurants zu.
+    await client.query(
+      `insert into tenant_directory (tenant_id, name, created_at)
+       values (current_setting('app.tenant_id')::uuid, $1, $2)`,
+      [data.name, now],
+    );
   });
   return { ok: true, tenantId: checkedTenantId, menuId };
 }

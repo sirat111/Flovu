@@ -38,6 +38,8 @@ const SAVED_OK = {
       quantity: 2,
       line_total_cents: 2400,
       choice_names: ['Salami (erfunden)'],
+      option_names: [],
+      removed_names: [],
     },
   ],
   subtotal_cents: 2400,

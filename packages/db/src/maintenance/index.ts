@@ -26,6 +26,11 @@ export {
   type RoleProblem,
 } from './migrate.js';
 export { createTenant, type CreateTenantDeps, type CreateTenantResult } from './create-tenant.js';
+// Den Anzeigenamen im Verzeichnis des Betreiber-Bereichs leeren; Kennung und Anlagedatum bleiben.
+export {
+  clearTenantDirectoryName,
+  type ClearTenantDirectoryNameResult,
+} from './clear-tenant-directory-name.js';
 // Vor dem Anlegen: Tenant-IDs der Restaurants mit gleichem Namen und gleicher Zeitzone, über alle Restaurants.
 export { findSameTenants } from './find-same-tenants.js';
 export {

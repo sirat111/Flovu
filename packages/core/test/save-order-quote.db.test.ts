@@ -8,6 +8,7 @@ import {
   connectApp,
   connectMigrator,
   seedDailyPriceOffer,
+  seedIngredient,
   seedOfferItem,
   seedOrderableItem,
   type DbClient,
@@ -86,6 +87,8 @@ describe('saveOrderQuote', () => {
             quantity: 2,
             line_total_cents: 2400,
             choice_names: [],
+            option_names: [],
+            removed_names: [],
           },
         ],
         subtotal_cents: 2400,
@@ -131,6 +134,41 @@ describe('saveOrderQuote', () => {
         TUESDAY_NOON_BERLIN,
       );
       expect(result).toMatchObject({ ok: true, total_cents: 1250 });
+    });
+
+    // Pizza 1200 mit Basilikum 50 und Ananas 100, ohne Kapern 30. Die Zeile nennt Extras und Zutaten mit dem Namen
+    // ihres eingefrorenen Stands zum Vorlesen; der abgelegte Entwurf haelt nur ihre IDs.
+    it('names the extras and removed ingredients of a line and keeps their IDs in the draft', async () => {
+      const capers = await seedIngredient(migrator, a.tenantId, a.pizza.itemId, {
+        name: 'Kapern (erfunden)',
+        creditCents: 30,
+      });
+      const { basil, pineapple } = a.pizzaOptions;
+      const result = await saveQuote(
+        a.tenantId,
+        randomUUID(),
+        pickupDraft([
+          { dish: a.pizza, option_ids: [pineapple, basil], removed_ingredient_ids: [capers] },
+        ]),
+        TUESDAY_NOON_BERLIN,
+      );
+      expect(result).toMatchObject({
+        ok: true,
+        lines: [
+          {
+            line_total_cents: 1200 + 50 + 100 - 30,
+            choice_names: [],
+            option_names: ['Basilikum (erfunden)', 'Ananas (erfunden)'],
+            removed_names: ['Kapern (erfunden)'],
+          },
+        ],
+        total_cents: 1320,
+      });
+      const quote = savedQuote(result);
+      const stored = await storedQuote(reader, a.tenantId, quote.quote_id);
+      expect(stored?.draft).toMatchObject({
+        items: [{ option_ids: [pineapple, basil], removed_ingredient_ids: [capers] }],
+      });
     });
 
     // Zwei zu 800 statt 1000 und die Gebuehr 250: dieselbe Summe, die `createOrder` fuer denselben Entwurf zahlt.

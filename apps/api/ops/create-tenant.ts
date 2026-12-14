@@ -15,7 +15,8 @@ import { assertNoLegacyEnv } from '@fluvo/schemas/legacy-env';
 assertNoLegacyEnv(process.env);
 
 // `pnpm tenant:create`: legt ein leeres, echtes Restaurant mit leerer Karte an (ADR 0026
-// Teilentscheidung 6-A) und stellt mit `--invite` die erste Inhaber-Einladung aus. Zerstoert nichts und
+// Teilentscheidung 6-A) und stellt mit `--invite` die erste Inhaber-Einladung aus; mit `--test` traegt es die
+// Testmarke (ADR 0069, ADR 0070 Punkt 6). Zerstoert nichts und
 // laeuft deshalb auch auf der Pilot-Datenbank — aber nur ueber einen lokalen Host. Der Ablauf steht in
 // `run-create-tenant.ts`; hier werden nur die echten Ports eingesetzt.
 

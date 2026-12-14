@@ -310,7 +310,7 @@ describe('docker commands', () => {
 
 describe('parseSecurityCatalogue', () => {
   it('reads the psql line', () => {
-    expect(parseSecurityCatalogue('0|34|f|0|0|INSERT,SELECT||SELECT|city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE|\n')).toEqual({
+    expect(parseSecurityCatalogue('0|34|f|0|0|INSERT,SELECT||SELECT|area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE|\n')).toEqual({
       unsealed: 0,
       total: 34,
       privileged: false,
@@ -319,7 +319,7 @@ describe('parseSecurityCatalogue', () => {
       orderEventsPrivileges: 'INSERT,SELECT',
       orderEventsColumnPrivileges: '',
       tenantsPrivileges: 'SELECT',
-      tenantsColumnPrivileges: 'city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE',
+      tenantsColumnPrivileges: 'area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE',
       unsealedNames: [],
     });
   });
@@ -327,11 +327,11 @@ describe('parseSecurityCatalogue', () => {
   it('rejects anything that is not exactly the expected shape', () => {
     for (const text of [
       '',
-      '0|34|f|0|0|INSERT,SELECT||SELECT|city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE',
-      'x|34|f|0|0|INSERT,SELECT||SELECT|city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE|',
-      '0|34|maybe|0|0|INSERT,SELECT||SELECT|city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE|',
+      '0|34|f|0|0|INSERT,SELECT||SELECT|area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE',
+      'x|34|f|0|0|INSERT,SELECT||SELECT|area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE|',
+      '0|34|maybe|0|0|INSERT,SELECT||SELECT|area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE|',
       '0|1.5|f|0|0|||||',
-      '0|34|f|0|0|INSERT,SELECT||SELECT|city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE||extra',
+      '0|34|f|0|0|INSERT,SELECT||SELECT|area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE||extra',
     ]) {
       expect(() => parseSecurityCatalogue(text)).toThrow();
     }

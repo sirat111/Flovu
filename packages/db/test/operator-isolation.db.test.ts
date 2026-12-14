@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { pgError } from '@fluvo/db';
-import { OPERATOR_TABLE_GRANTS, POSTGIS_READ_ONLY_RELATIONS } from '@fluvo/db/maintenance';
+import {
+  OPERATOR_TABLE_GRANTS,
+  POSTGIS_READ_ONLY_RELATIONS,
+  type OperatorTableGrant,
+} from '@fluvo/db/maintenance';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   closeQuietly,
@@ -11,6 +15,11 @@ import {
 } from './helpers/db-clients.js';
 import { connectOperator } from './helpers/operator-client.js';
 import { APP_ROLE } from './helpers/grants.js';
+import {
+  PER_TENANT_TABLE_RULES,
+  perTenantPolicyProblems,
+  type PerTenantTableRules,
+} from './helpers/per-tenant-policies.js';
 import { seedTenant } from './helpers/seed.js';
 
 // Der Betreiber-Bereich und die Restaurants sind auf Datenbank-Ebene getrennt (ADR 0069 A, Regel 6 mit
@@ -108,6 +117,20 @@ async function derivedOperatorRelations(client: DbClient): Promise<string[]> {
     .filter((name) => name.startsWith('public.'))
     .map((name) => name.slice('public.'.length))
     .filter((name) => !POSTGIS_PUBLIC_LOOKUPS.includes(name));
+}
+
+// Zwei Sorten Betreiber-Tabellen (ADR 0069, Nachtrag 2026-12-10): reine Betreiber-Tabellen ohne `tenant_id` und
+// Tabellen je Restaurant, die `fluvo_operator` über alle Restaurants liest. Die Sorte steht in der Positivliste.
+async function derivedOperatorRelationsOfKind(
+  client: DbClient,
+  kind: OperatorTableGrant['kind'],
+): Promise<string[]> {
+  const ofKind = unqualified(
+    Object.entries(OPERATOR_TABLE_GRANTS)
+      .filter(([, grant]) => grant.kind === kind)
+      .map(([name]) => name),
+  );
+  return (await derivedOperatorRelations(client)).filter((name) => ofKind.includes(name));
 }
 
 // Schemas, die `fluvo_operator` benutzen darf. `public` trägt die Betreiber-Tabellen und PostGIS. `pg_catalog`
@@ -215,8 +238,29 @@ describe('operator tables derived from the rights of fluvo_operator', () => {
     await closeQuietly(migrator);
   });
 
-  it('carry no tenant_id', async () => {
+  it('are each listed with one of the two kinds', async () => {
     const tables = await derivedOperatorRelations(migrator);
+    const operatorOnly = await derivedOperatorRelationsOfKind(migrator, 'operator_only');
+    const perTenant = await derivedOperatorRelationsOfKind(migrator, 'per_tenant');
+    expect(operatorOnly.length).toBeGreaterThan(0);
+    expect(perTenant.length).toBeGreaterThan(0);
+    expect([...operatorOnly, ...perTenant].sort()).toEqual([...tables].sort());
+  });
+});
+
+describe('operator-only tables (no tenant_id)', () => {
+  let migrator: DbClient;
+
+  beforeAll(async () => {
+    migrator = await connectMigrator();
+  });
+
+  afterAll(async () => {
+    await closeQuietly(migrator);
+  });
+
+  it('carry no tenant_id', async () => {
+    const tables = await derivedOperatorRelationsOfKind(migrator, 'operator_only');
     expect(tables.length).toBeGreaterThan(0);
     const withTenantId = await migrator.query<{ relname: string }>(
       `select c.relname
@@ -231,14 +275,14 @@ describe('operator tables derived from the rights of fluvo_operator', () => {
   });
 
   it('give fluvo_app no right of any kind', async () => {
-    const tables = await derivedOperatorRelations(migrator);
+    const tables = await derivedOperatorRelationsOfKind(migrator, 'operator_only');
     expect(tables.length).toBeGreaterThan(0);
     const appRelations = await relationsWithAnyRight(migrator, APP_ROLE);
     expect(tables.filter((name) => appRelations.includes(name))).toEqual([]);
   });
 
   it('have row level security enabled and forced, and every policy is exactly for fluvo_operator', async () => {
-    const tables = await derivedOperatorRelations(migrator);
+    const tables = await derivedOperatorRelationsOfKind(migrator, 'operator_only');
     expect(tables.length).toBeGreaterThan(0);
     const result = await migrator.query<{
       relname: string;
@@ -269,8 +313,9 @@ describe('operator tables derived from the rights of fluvo_operator', () => {
     }
   });
 
-  // Eingefügt werden Handlung, Konto und Weg (ADR 0071 Punkt 6); Nummer und Zeitpunkt setzt die Datenbank.
-  it('let fluvo_operator only read and append to the audit log, and insert only action, account and way', async () => {
+  // Eingefügt werden Handlung, Konto, Weg und Kunde (ADR 0071 Punkt 6, ADR 0069 Nachtrag 2026-12-10); Nummer und
+  // Zeitpunkt setzt die Datenbank.
+  it('let fluvo_operator only read and append to the audit log, and insert only action, account, way and customer', async () => {
     const result = await migrator.query<{
       can_select: boolean;
       can_insert_table: boolean;
@@ -284,6 +329,7 @@ describe('operator tables derived from the rights of fluvo_operator', () => {
               has_column_privilege($1, 'public.operator_audit_log', 'action', 'INSERT')
                 and has_column_privilege($1, 'public.operator_audit_log', 'account_id', 'INSERT')
                 and has_column_privilege($1, 'public.operator_audit_log', 'via', 'INSERT')
+                and has_column_privilege($1, 'public.operator_audit_log', 'customer_tenant_id', 'INSERT')
                 as can_insert_action,
               has_column_privilege($1, 'public.operator_audit_log', 'seq', 'INSERT')
                 or has_column_privilege($1, 'public.operator_audit_log', 'occurred_at', 'INSERT')
@@ -350,6 +396,277 @@ describe('operator tables derived from the rights of fluvo_operator', () => {
     expect(result.rows).toEqual([]);
   });
 });
+describe('per-tenant tables read across all restaurants (tenant_id)', () => {
+  let migrator: DbClient;
+
+  beforeAll(async () => {
+    migrator = await connectMigrator();
+  });
+
+  afterAll(async () => {
+    await closeQuietly(migrator);
+  });
+
+  it('carry tenant_id', async () => {
+    const tables = await derivedOperatorRelationsOfKind(migrator, 'per_tenant');
+    expect(tables.length).toBeGreaterThan(0);
+    const withTenantId = await migrator.query<{ relname: string }>(
+      `select c.relname
+         from pg_class c
+         join pg_namespace n on n.oid = c.relnamespace and n.nspname = 'public'
+         join pg_attribute a on a.attrelid = c.oid and a.attname = 'tenant_id'
+                            and a.attnum > 0 and not a.attisdropped
+        where c.relname = any($1::text[])
+        order by c.relname`,
+      [tables],
+    );
+    expect(withTenantId.rows.map((row) => row.relname)).toEqual([...tables].sort());
+  });
+
+  it('have row level security enabled and forced and one read policy for fluvo_operator', async () => {
+    const tables = await derivedOperatorRelationsOfKind(migrator, 'per_tenant');
+    expect(tables.length).toBeGreaterThan(0);
+    const result = await migrator.query<{
+      relname: string;
+      relrowsecurity: boolean;
+      relforcerowsecurity: boolean;
+      operator_read_policies: number;
+    }>(
+      `select c.relname, c.relrowsecurity, c.relforcerowsecurity,
+              (select count(*)::int from pg_policy p
+                where p.polrelid = c.oid and p.polcmd = 'r'
+                  and p.polroles = array[(select oid from pg_roles where rolname = $2)]::oid[])
+                as operator_read_policies
+         from pg_class c
+         join pg_namespace n on n.oid = c.relnamespace and n.nspname = 'public'
+        where c.relname = any($1::text[])
+        order by c.relname`,
+      [tables, OPERATOR_ROLE],
+    );
+    expect(result.rows.map((row) => row.relname)).toEqual([...tables].sort());
+    for (const row of result.rows) {
+      expect(row.relrowsecurity, `${row.relname}: relrowsecurity`).toBe(true);
+      expect(row.relforcerowsecurity, `${row.relname}: relforcerowsecurity`).toBe(true);
+      expect(row.operator_read_policies, `${row.relname}: read policy`).toBe(1);
+    }
+  });
+
+  // Nur `fluvo_operator` liest über alle Restaurants. `fluvo_app` hat kein Recht, jede andere lesende Policy ist an das
+  // Restaurant des Kontexts gebunden, keine gilt für PUBLIC, und schreiben darf nur die Eigentümerin, genau für das
+  // Restaurant des Kontexts.
+  it('give fluvo_app no right, bind every other policy to the restaurant and let only the owner write', async () => {
+    const tables = await derivedOperatorRelationsOfKind(migrator, 'per_tenant');
+    expect(tables.length).toBeGreaterThan(0);
+    expect(await perTenantPolicyProblems(migrator, tables, PER_TENANT_TABLE_RULES)).toEqual([]);
+  });
+
+  it('let fluvo_operator only read them', async () => {
+    const tables = await derivedOperatorRelationsOfKind(migrator, 'per_tenant');
+    expect(tables.length).toBeGreaterThan(0);
+    const result = await migrator.query<{
+      relname: string;
+      can_select: boolean;
+      can_write: boolean;
+    }>(
+      `select c.relname,
+              has_table_privilege($2, c.oid, 'SELECT') as can_select,
+              has_table_privilege($2, c.oid, $3)
+                or has_any_column_privilege($2, c.oid, 'INSERT, UPDATE, REFERENCES') as can_write
+         from pg_class c
+         join pg_namespace n on n.oid = c.relnamespace and n.nspname = 'public'
+        where c.relname = any($1::text[])
+        order by c.relname`,
+      [tables, OPERATOR_ROLE, ANY_WRITE_PRIVILEGE],
+    );
+    expect(result.rows).toEqual(
+      [...tables].sort().map((relname) => ({ relname, can_select: true, can_write: false })),
+    );
+  });
+});
+
+// Gegenproben für den Wächter oben: eine Probe-Tabelle der Sorte `per_tenant`, gebaut wie das Verzeichnis der
+// Restaurants und nur in einer zurückgerollten Transaktion angelegt. Richtig gebaut meldet er nichts; jede einzelne
+// Abweichung meldet er — sonst bewiese die leere Liste oben nichts.
+describe('guard of the per-tenant tables', () => {
+  const PROBE = 'per_tenant_guard_probe';
+  const BOUND = `tenant_id = current_setting('app.tenant_id')::uuid`;
+  // Die erwarteten Schreibwege der Probe, wie `pg_get_expr` sie wiedergibt: anlegen für das Restaurant des Kontexts
+  // und dessen Namen leeren, nur über die Spalte `name`.
+  const BOUND_EXPR = `(tenant_id = (current_setting('app.tenant_id'::text))::uuid)`;
+  const PROBE_RULES: PerTenantTableRules = {
+    writePolicies: [
+      { command: 'INSERT', using: null, check: BOUND_EXPR },
+      { command: 'UPDATE', using: BOUND_EXPR, check: `((name IS NULL) AND ${BOUND_EXPR})` },
+    ],
+    ownerUpdateColumns: ['name'],
+  };
+  // Eine Rolle neben Eigentümerin, `fluvo_operator` und `fluvo_app`, die es in jeder PostgreSQL-Datenbank gibt.
+  const THIRD_ROLE = 'pg_monitor';
+  let migrator: DbClient;
+
+  beforeAll(async () => {
+    migrator = await connectMigrator();
+  });
+
+  afterAll(async () => {
+    await closeQuietly(migrator);
+  });
+
+  // Die Anweisungen stehen fest im Test; der Tabellenname ist die Konstante oben.
+  async function problemsWith(extra: string | undefined): Promise<string[]> {
+    await migrator.query('begin');
+    try {
+      await migrator.query(
+        `create table public.${PROBE} (tenant_id uuid not null, name text, created_at timestamptz)`,
+      );
+      await migrator.query(`revoke all on public.${PROBE} from public`);
+      await migrator.query(`revoke update, delete, truncate on public.${PROBE} from current_user`);
+      await migrator.query(`alter table public.${PROBE} enable row level security`);
+      await migrator.query(`alter table public.${PROBE} force row level security`);
+      await migrator.query(
+        `create policy operator_read on public.${PROBE} for select to ${OPERATOR_ROLE} using (true)`,
+      );
+      await migrator.query(
+        `create policy tenant_create on public.${PROBE} for insert to current_user with check (${BOUND})`,
+      );
+      await migrator.query(
+        `create policy tenant_clear_name on public.${PROBE} for update to current_user
+           using (${BOUND}) with check (name is null and ${BOUND})`,
+      );
+      await migrator.query(`grant select on public.${PROBE} to ${OPERATOR_ROLE}`);
+      await migrator.query(`grant update (name) on public.${PROBE} to current_user`);
+      if (extra !== undefined) await migrator.query(extra);
+      return await perTenantPolicyProblems(migrator, [PROBE], { [PROBE]: PROBE_RULES });
+    } finally {
+      await migrator.query('rollback');
+    }
+  }
+
+  it('reports nothing for a table built like the tenant directory', async () => {
+    expect(await problemsWith(undefined)).toEqual([]);
+  });
+
+  it('reports a table without listed write rules', async () => {
+    await migrator.query('begin');
+    try {
+      await migrator.query(`create table public.${PROBE} (tenant_id uuid not null)`);
+      await migrator.query(`revoke update, delete, truncate on public.${PROBE} from current_user`);
+      expect(await perTenantPolicyProblems(migrator, [PROBE], {})).toEqual([
+        `${PROBE}: no expected writes listed`,
+      ]);
+    } finally {
+      await migrator.query('rollback');
+    }
+  });
+
+  it.each([
+    [
+      'a right for fluvo_app',
+      `grant select on public.${PROBE} to ${APP_ROLE}`,
+      `${PROBE}: right for ${APP_ROLE}`,
+    ],
+    [
+      'a column right for fluvo_app',
+      `grant insert (name) on public.${PROBE} to ${APP_ROLE}`,
+      `${PROBE}: right for ${APP_ROLE}`,
+    ],
+    [
+      'a right for a third role',
+      `grant select on public.${PROBE} to ${THIRD_ROLE}`,
+      `${PROBE}: right for ${THIRD_ROLE}`,
+    ],
+    [
+      'a column right for a third role',
+      `grant select (tenant_id) on public.${PROBE} to ${THIRD_ROLE}`,
+      `${PROBE}: right for ${THIRD_ROLE}`,
+    ],
+    // Über PUBLIC bekommt auch `fluvo_app` das Recht.
+    [
+      'a right for PUBLIC',
+      `grant select on public.${PROBE} to public`,
+      [`${PROBE}: right for ${APP_ROLE}`, `${PROBE}: right for PUBLIC`],
+    ],
+    [
+      'delete for the owner',
+      `grant delete on public.${PROBE} to current_user`,
+      `${PROBE}: owner may delete`,
+    ],
+    [
+      'truncate for the owner',
+      `grant truncate on public.${PROBE} to current_user`,
+      `${PROBE}: owner may truncate`,
+    ],
+    [
+      'an update right of the owner on another column',
+      `grant update (created_at) on public.${PROBE} to current_user`,
+      `${PROBE}: owner may update column created_at`,
+    ],
+    [
+      'an update right of the owner on the whole table',
+      `grant update on public.${PROBE} to current_user`,
+      `${PROBE}: owner may update the whole table`,
+    ],
+    [
+      'an unbound read policy for the owner',
+      `create policy leak on public.${PROBE} for select to current_user using (true)`,
+      `${PROBE}.leak: read not bound to the restaurant`,
+    ],
+    [
+      'a bound change policy for the owner that does not only clear the name',
+      `create policy loose on public.${PROBE} for update to current_user using (${BOUND})`,
+      `${PROBE}.loose: write not expected`,
+    ],
+    [
+      'a bound delete policy for the owner',
+      `create policy loose on public.${PROBE} for delete to current_user using (${BOUND})`,
+      `${PROBE}.loose: write not expected`,
+    ],
+    [
+      'a bound policy for all commands for the owner',
+      `create policy loose on public.${PROBE} for all to current_user using (${BOUND})`,
+      `${PROBE}.loose: write not expected`,
+    ],
+    [
+      'an expected write policy that is missing',
+      `drop policy tenant_clear_name on public.${PROBE}`,
+      `${PROBE}: expected UPDATE policy missing`,
+    ],
+    [
+      'an unbound read policy for another role',
+      `create policy leak on public.${PROBE} for select to ${APP_ROLE} using (true)`,
+      `${PROBE}.leak: read not bound to the restaurant`,
+    ],
+    [
+      'an unbound read policy for fluvo_operator together with another role',
+      `create policy leak on public.${PROBE} for select to ${OPERATOR_ROLE}, ${APP_ROLE} using (true)`,
+      `${PROBE}.leak: read not bound to the restaurant`,
+    ],
+    [
+      'a bound read policy for PUBLIC',
+      `create policy leak on public.${PROBE} for select using (${BOUND})`,
+      `${PROBE}.leak: policy for PUBLIC`,
+    ],
+    [
+      'a bound write policy for another role',
+      `create policy app_write on public.${PROBE} for insert to ${APP_ROLE} with check (${BOUND})`,
+      `${PROBE}.app_write: write not only for the owner`,
+    ],
+    [
+      'a write policy that names the context but is not bound to it',
+      `create policy loose on public.${PROBE} for insert to current_user
+         with check (${BOUND} or tenant_id is not null)`,
+      `${PROBE}.loose: write not expected`,
+    ],
+    [
+      'an unbound change policy for the owner',
+      `create policy loose on public.${PROBE} for update to current_user using (true)`,
+      `${PROBE}.loose: write not expected`,
+    ],
+  ])('reports %s', async (_label, extra, problem) => {
+    expect([...(await problemsWith(extra))].sort()).toEqual([problem].flat().sort());
+  });
+});
+
 // Die Policies der Restaurant-Tabellen gelten für PUBLIC und lesen `current_setting('app.tenant_id')`.
 // PostgreSQL wertet diesen Ausdruck beim Planen aus, also vor der Prüfung des Tabellenrechts: Ohne
 // Restaurant-Kontext scheitert die Abfrage deshalb schon an der Einstellung — 42704, solange sie in der

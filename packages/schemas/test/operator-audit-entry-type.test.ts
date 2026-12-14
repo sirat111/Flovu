@@ -11,6 +11,7 @@ import {
 // Befehl `status` sie nicht von Hand wiederholen.
 
 const ACCOUNT_ID = '7e57e57e-0000-4000-8000-000000000001';
+const CUSTOMER_ID = '7e57e57e-0000-4000-8000-0000000000c1';
 
 describe('OperatorAuditEntry', () => {
   it('admits exactly the two possible shapes', () => {
@@ -37,6 +38,30 @@ describe('OperatorAuditEntry', () => {
       via: 'web',
     };
     expect([unknown, known, withoutAccount, unknownWithAccount]).toHaveLength(4);
+  });
+
+  // Vertrag und Rechnungsdaten nennen immer den Kunden, die übrigen Handlungen nie (ADR 0069, Nachtrag 2026-12-10).
+  it('ties the customer to the contract and billing details', () => {
+    const contract: OperatorAuditEntry = {
+      action: 'operator.contract_versioned',
+      accountId: ACCOUNT_ID,
+      customerTenantId: CUSTOMER_ID,
+      via: 'web',
+    };
+    // @ts-expect-error -- ein Vertrag ohne Kunden ist kein Eintrag
+    const contractWithoutCustomer: OperatorAuditEntry = {
+      action: 'operator.contract_versioned',
+      accountId: ACCOUNT_ID,
+      via: 'web',
+    };
+    const signedInWithCustomer: OperatorAuditEntry = {
+      action: 'operator.signed_in',
+      accountId: ACCOUNT_ID,
+      // @ts-expect-error -- die Anmeldung nennt nie einen Kunden
+      customerTenantId: CUSTOMER_ID,
+      via: 'web',
+    };
+    expect([contract, contractWithoutCustomer, signedInWithCustomer]).toHaveLength(3);
   });
 });
 
