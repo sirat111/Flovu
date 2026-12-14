@@ -195,9 +195,8 @@ Das Event-Log trägt seit AP-018 auch Ereignisse **ohne Bestellbezug** (`menu_it
 **Beide Wege offen halten:** Validierung als Schema-Regel am künftigen Tenant-Schreibbefehl, nicht verstreut.
 **Wer:** Entwicklung / `architect`, sobald ein **Tenant-Schreibbefehl** entsteht (K9/FA-20).
 
-### Q44 · `is_test` über `createOrder` setzbar machen
-`orders.is_test` existiert (Default `false`), ist über `createOrder` noch nicht setzbar. Die Testbestellung beim Onboarding (FA-20, B20) muss als Test gekennzeichnet werden können (Bon, Zählung, später Kasse/TSE; S2/Q2).
-**Beide Wege offen halten:** `is_test` als Eingabefeld von `createOrder`, Default `false`; fiskalische Behandlung bleibt Q2/S2.
+### Q44 · Testbestellung in einem echten Restaurant
+Die Testmarke liegt am Restaurant (`tenants.is_test`); `createOrder` übernimmt sie in `orders.is_test`, ohne Eingabefeld (AP-210, E1). Offen bleibt die Testbestellung in einem echten Restaurant beim Onboarding (FA-20, B20: Bon, Zählung, später Kasse/TSE; S2/Q2).
 **Wer:** Entwicklung, mit der **Onboarding-Scheibe** (FA-20).
 
 ### Q46 · Zählt der Zonenbezug im 10-Jahres-Beleg als Personenbezug?
@@ -399,11 +398,6 @@ Seit AP-084 ([ADR 0040](decisions/0040-quoteorder-eine-rechnung.md), Nachtrag 20
 **Beide Wege offen halten:** „Geschlossen" sperrt heute hart; so bauen, dass eine protokollierte Ausnahme additiv ergänzbar bleibt. Die KI-Regel bleibt beim deterministischen Code (nicht beim LLM).
 **Wer:** Sirat (Produktregel/Platzierung); KI-Teil mit der Voice-Scheibe und AP-001 (Q15).
 
-### Q85 · Telefon-KI am bekannten Lieferort: ohne Adresse oder volle Adresse?
-[FA-24](konzept/anwendungsfaelle/FA-24-bekannte-lieferorte.md) sagt: Nennt der Anrufer einen bekannten Ort, übernimmt die KI die Zone und braucht „keine Adresse". [ADR 0040](decisions/0040-quoteorder-eine-rechnung.md) (Nachtrag 2026-11-04) und AP-078 verlangen von der KI die volle Adresse; `createOrder` lehnt eine Lücke von jedem Akteur außer einer Person ab. Heute nicht erreichbar (kein KI-Eingang), aber der Bau stößt darauf. Die Regel prüft, ob ein Wert da ist, nicht ob er stimmt (`street: '-'` besteht sie) — das muss der KI-Eingang selbst prüfen; bei einer Person sind solche Werte erlaubt.
-**Beide Wege offen halten:** Die Akteur-Regel sitzt an einer Stelle im Schema. Eine Ausnahme für bekannte Orte käme dort dazu, ohne die Rechnung zu berühren.
-**Wer:** Sirat, vor dem Voice-Bau; `architect` und `voice-integrator` für die Form.
-
 ### Q86 · E2E-Tests in der GitHub-CI
 Die Oberflächen-Tests (Playwright) laufen nur lokal, Fehler fallen erst vor der Vorführung auf. In der CI würden sie jeden Lauf verlängern; die Laufzeit ist nicht gemessen.
 **Wer:** Sirat, ja oder nein.
@@ -495,6 +489,15 @@ AP-219, AP-226.
 **Wer:** Anwalt.
 
 Wortlaut Q111–Q114: [Konzept](konzept/betreiber-bereich.md) §7.
+
+### Q118 · Kurzlebiges Angebot der Telefon-KI (`order_quotes`): Rechtsgrundlage und Betroffenenrechte
+`order_quotes` ist eine Kopie der Klasse a, höchstens 10 Minuten gültig; nicht im Löschregister, nicht in Auskunft oder Export ([ADR 0070](decisions/0070-angebot-mit-nummer.md), Weg a; AP-205).
+**Fragen an den Anwalt** (Bezug Q10, Q45): (1) Trägt Art. 6 Abs. 1 b DSGVO das Speichern für einige Minuten, auch wenn keine Bestellung zustande kommt? (2) Reicht es für Art. 15 und 17, dass ein noch gültiges Angebot nicht erfasst wird, wenn Verarbeitungsverzeichnis und Datenschutzerklärung es nennen? (3) Gilt die Antwort A4 (Gesundheitsdaten im Notizfeld) auch für diese Kopie und die Sicherungen, die sie enthalten?
+**Wer:** Anwalt.
+
+### Q119 · Anruf-ID von Retell (`provider_call_id`) im Serverprotokoll?
+Der Code loggt sie heute; das [Datenwörterbuch](konzept/vertraege/datenwoerterbuch.md) (`voice_calls`) sagt „nie in Logs“. Personenangabe (Klasse b) oder technische ID wie `order_id`?
+**Wer:** Sirat, ggf. Anwalt.
 
 ### Q100 · Speisekarten-Erfassung über den KI-Anbieter
 Skill `karte-erfassen`: Öffentliche Karten künftiger Kunden gehen an den KI-Anbieter (USA). Zulässig ohne AVV? Was gilt für interne Unterlagen (Personendaten: AVV; Geschäftsgeheimnisse: Einverständnis), Lieferportale, Verarbeitungsverzeichnis?
