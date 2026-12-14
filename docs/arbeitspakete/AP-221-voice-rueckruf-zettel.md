@@ -35,7 +35,7 @@ Gebaut sind Server und Anzeige (V5.1 bis V5.5d): Die KI kann einen Rückruf-Zett
 | V5.5a | Löschfrist in der täglichen Durchsicht (B1); fehlende Nummer einmal nachtragen (B6) | gebaut | — |
 | V5.5b | Routen für Annahme und Inhaber: Zettel lesen, erledigen | gebaut | — |
 | V5.5c | Anzeige in der Annahme | gebaut, vorgeführt 2026-12-14 | — |
-| V5.5d | Texte im Inhaber-Bereich: 503 beim Löschen, Hinweis auf die Bestellnummer, Zettel in Auskunft, Datei und Löschblatt | gebaut, Vorführung offen | Sirat |
+| V5.5d | Texte im Inhaber-Bereich: 503 beim Löschen, Hinweis auf die Bestellnummer, Zettel in Auskunft, Datei und Löschblatt | gebaut, vorgeführt 2026-12-14 | — |
 | V5.6 | Retell-Vorlage: Übergabe-Knoten, Frage „merken?“, Durchstellen | gesperrt | V5.5a bis c ausgeliefert; zweite Nummer; Vorlagen v3 und v4 gemergt |
 
 **Anzeige (V5.5c):** Der Entwurf liegt im Prototyp, `annahme-uebersicht/index.html?state=rueckruf` (eigener Pull Request). Abschnitt „Zurückrufen“ zwischen Jetzt-Leiste und Bestellungen, Einzelheiten im Seitenblatt, „Erledigt“ mit fünf Sekunden „Rückgängig“. Über den Entwurf hinaus: ein Hinweis, wenn die Liste nicht abrufbar ist; eine Meldung nach der Übernahme, was nicht mitkam; ein zweites Übernehmen führt zur selben Eingabe. Wer vor Ablauf von „Rückgängig“ die Ansicht wechselt, den nächsten Zettel öffnet oder die App schließt, hat sich entschieden: „Erledigt“ geht dann sofort hinaus.
@@ -88,7 +88,7 @@ Gebaut sind Server und Anzeige (V5.1 bis V5.5d): Die KI kann einen Rückruf-Zett
 - [x] 6 · Vorführen und Sichern (V5.5c) — von Sirat vorgeführt und bestätigt am 2026-12-14
 - [x] 4 · Prüfen (V5.5d) — vier Prüfer ohne Vorwissen, kein Blocker; behoben mit Test: „Alles zu dieser Rufnummer zeigen“ führte bei umgeleitetem Anruf zur Nummer des Restaurants, Blatt und Meldung versprachen bei einem bloßen Rückruf zu viel, Frist der Rückrufe und fehlende Gerichte waren nicht genannt, Vorleser hörte den alten Treffer nach dem Löschen noch einmal, Fokus ging bei gescheiterter Folgesuche verloren
 - [x] 5 · Verifizieren (V5.5d) — `pnpm check:throwaway` grün (2026-12-14: 17.312 Einheits-, 6.982 Datenbank-Tests), Browser-Tests `inhaber-kundendaten` und `rueckrufe` 15 von 15; nicht geprüft: echtes Tablet, Vorleser von Hand
-- [ ] 6 · Vorführen und Sichern (V5.5d)
+- [x] 6 · Vorführen und Sichern (V5.5d) — von Sirat bestätigt am 2026-12-14
 - [ ] 6 · Vorführen und Sichern (V5.6) — noch nicht gebaut
 
 ## Braucht von Sirat
