@@ -248,7 +248,7 @@ export async function createOrderFromQuote(
   return createOrderUnderQuoteKey(
     tx,
     {
-      ...draft.data,
+      ...orderInputOf(draft.data),
       actor,
       channel,
       idempotency_key: key,
@@ -260,11 +260,21 @@ export async function createOrderFromQuote(
         : {
             remember_customer: consent.answer,
             remember_customer_question_version: consent.question_version,
+            ...(parsed.data.keep_known_address === undefined
+              ? {}
+              : { keep_known_address: parsed.data.keep_known_address }),
           }),
     },
     quoted.data,
     deps,
   );
+}
+
+// Woher die Adresse kam, zaehlt nur fuers Vorlesen; die Bestellung traegt nur die Adresse.
+function orderInputOf(draft: SavedQuoteDraft) {
+  if (draft.order_type !== 'delivery') return draft;
+  const { delivery_address_remembered: _remembered, ...order } = draft;
+  return order;
 }
 
 // Die schon angelegte Bestellung zu einer Angebotsnummer mit ihrem heutigen Status, oder `undefined` (ADR 0070 Punkt 3).
@@ -284,7 +294,7 @@ export async function orderForQuote(
 // Angebot ab und liest Name und Adresse vor. Schreibt nichts. Ein Angebot eines anderen Gespraechs oder Restaurants ist
 // wie unbekannt. Der Entwurf traegt Personendaten (Klasse a): Er gehoert in kein Log und in keine Antwort nach aussen,
 // mit einer gewollten Ausnahme: Die Zusammenfassung des neuen Angebots liest Name und Adresse demselben Anrufer vor, der
-// sie eben genannt hat.
+// sie eben genannt hat; eine nachgeschlagene Adresse (`delivery_address_remembered`) nur mit der Strasse.
 export async function readQuoteDraft(
   tx: Tx,
   input: QuoteOfConversationInput,

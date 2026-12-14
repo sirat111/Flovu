@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { advanceOrder, createOrder } from '@fluvo/core';
+import { advanceOrder, createOrder, openCallbackTicket } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
 import type { CreateOrderInput } from '@fluvo/schemas';
 import {
@@ -117,6 +117,19 @@ describe('retention loop logs no personal data', () => {
       ),
     );
     if (!delivered.ok) throw new Error(`Bestellung nicht geliefert: ${delivered.error}`);
+    const ticket = await withTenant(tenantId, (tx) =>
+      openCallbackTicket(
+        tx,
+        {
+          conversation_ref: randomUUID(),
+          reason: 'other',
+          callback_phone: PHONE,
+          draft: { contact_name: NAME, delivery_address: { street: STREET, postal_code: POSTAL } },
+        },
+        orderDeps,
+      ),
+    );
+    if (!ticket.ok) throw new Error(`Zettel nicht angelegt: ${ticket.error}`);
   });
 
   afterAll(async () => {
@@ -149,13 +162,18 @@ describe('retention loop logs no personal data', () => {
         [orderId],
       );
       const customers = await migrator.query(`select 1 from customers`);
-      return { details: details.rowCount, customers: customers.rowCount };
+      const tickets = await migrator.query(`select 1 from callback_tickets`);
+      return {
+        details: details.rowCount,
+        customers: customers.rowCount,
+        tickets: tickets.rowCount,
+      };
     });
-    expect(remaining).toEqual({ details: 0, customers: 0 });
+    expect(remaining).toEqual({ details: 0, customers: 0, tickets: 0 });
 
     const entries = lines.map((line) => objectOf(JSON.parse(line)));
     expect(entries.filter((entry) => entry['event'] === 'retention_pass')).toEqual([
-      expect.objectContaining({ customer_entries: 1, orders: 1 }),
+      expect.objectContaining({ customer_entries: 1, orders: 1, callback_tickets: 1 }),
     ]);
     // Zeitstempel sind Zufallsziffern und koennten eine verbotene Ziffernfolge enthalten.
     const logged = entries.map(({ time: _time, ...rest }) => JSON.stringify(rest)).join('\n');

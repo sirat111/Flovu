@@ -1,8 +1,8 @@
 import { speakQuoteSummary } from '@fluvo/module-voice';
 import {
   MAX_SUMMARY_LENGTH,
-  QuoteOrderArgsSchema,
-  type QuoteOrderArgs,
+  SavedQuoteDraftSchema,
+  type SavedQuoteDraft,
   type SavedOrderQuoteCheck,
 } from '@fluvo/schemas';
 import { describe, expect, it } from 'vitest';
@@ -76,21 +76,22 @@ const DELIVERY_QUOTE: SavedQuote = {
 
 const POSITION = { item_id: ITEM, variant_id: VARIANT, quantity: 2 } as const;
 
-// Die Argumente, wie der Handler sie nach der Pruefung weitergibt.
-function pickupArgs(): QuoteOrderArgs {
-  return QuoteOrderArgsSchema.parse({
+// Der Entwurf, wie er abgelegt ist.
+function pickupArgs(): SavedQuoteDraft {
+  return SavedQuoteDraftSchema.parse({
     order_type: 'pickup',
     items: [POSITION],
     contact_name: NAME,
   });
 }
 
-function deliveryArgs(): QuoteOrderArgs {
-  return QuoteOrderArgsSchema.parse({
+function deliveryArgs(overrides: Record<string, unknown> = {}): SavedQuoteDraft {
+  return SavedQuoteDraftSchema.parse({
     order_type: 'delivery',
     items: [POSITION, POSITION],
     contact_name: NAME,
     delivery_address: { street: STREET, house_number: HOUSE_NUMBER, postal_code: '99901' },
+    ...overrides,
   });
 }
 
@@ -106,6 +107,17 @@ function expectInOrder(text: string, parts: readonly string[]): void {
   }
   expect([...positions].sort((x, y) => x - y)).toEqual(positions);
 }
+
+describe('speakQuoteSummary with the remembered address', () => {
+  it('leaves out the house number, which the caller has not named', () => {
+    const summary = speakQuoteSummary(
+      DELIVERY_QUOTE,
+      deliveryArgs({ delivery_address_remembered: true }),
+    );
+    expect(summary).toContain(`Lieferadresse ${STREET},`);
+    expect(summary).not.toContain(`${STREET} ${HOUSE_NUMBER}`);
+  });
+});
 
 describe('speakQuoteSummary with extras and removed ingredients', () => {
   it('names the choice with „mit“, extras as „extra …“ and removed ingredients as „ohne …“', () => {
@@ -256,7 +268,7 @@ describe('speakQuoteSummary', () => {
       ['Erfundene Gasse', '1'],
       ['Am Erfundenen Markt', '2'],
     ] as const) {
-      const args = QuoteOrderArgsSchema.parse({
+      const args = SavedQuoteDraftSchema.parse({
         order_type: 'delivery',
         items: [POSITION, POSITION],
         contact_name: NAME,
@@ -293,7 +305,7 @@ describe('speakQuoteSummary', () => {
       subtotal_cents: 2650,
       total_cents: 2650,
     };
-    const args = QuoteOrderArgsSchema.parse({
+    const args = SavedQuoteDraftSchema.parse({
       order_type: 'pickup',
       items: [POSITION, { item_id: ITEM, variant_id: VARIANT, quantity: 1 }],
       contact_name: NAME,
@@ -355,8 +367,8 @@ describe('speakQuoteSummary — shortening for long menu names', () => {
     return { ...base, lines, subtotal_cents: subtotal, total_cents: subtotal + fee };
   }
 
-  function argsFor(base: QuoteOrderArgs, count: number): QuoteOrderArgs {
-    return QuoteOrderArgsSchema.parse({
+  function argsFor(base: SavedQuoteDraft, count: number): SavedQuoteDraft {
+    return SavedQuoteDraftSchema.parse({
       ...base,
       items: Array.from({ length: count }, () => ({ ...POSITION, quantity: 1 })),
     });

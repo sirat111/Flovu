@@ -190,6 +190,9 @@ const CreateOrderBaseShape = {
   remember_customer: RememberCustomerAnswerSchema.optional(),
   // Fassung der gestellten Frage fuer den Nachweis; ohne Angabe die der Annahme. Setzt die aufrufende Schicht.
   remember_customer_question_version: RememberCustomerQuestionVersionSchema.optional(),
+  // Eine schon gemerkte, andere Adresse bleibt bei „ja" stehen (ADR 0074 B7): fuer einen Eingang, an dem niemand prueft,
+  // ob die Rufnummer dem Gast gehoert. Ohne Angabe ersetzt die neue Adresse die alte. Setzt die aufrufende Schicht.
+  keep_known_address: z.boolean().optional(),
   // Gewaehlte Kombis (ADR 0065 Punkt 6); fehlt das Feld, ist nichts gewaehlt. Wer waehlen darf,
   // prueft der Kern nach dem Akteur und lehnt typisiert ab (`combo_not_allowed`), wie die Vorschau.
   combos: ComboChoicesSchema.optional(),

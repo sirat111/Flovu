@@ -203,6 +203,16 @@ describe('escalate_to_human through the port of a restaurant', () => {
     expect(await ticketsOf(a, silent.callId)).toMatchObject([{ callback_phone: null }]);
   });
 
+  it('a second call adds the number the caller names later', async () => {
+    const ctx = ctxOf(fakeProviderId('call_ticket_later'), null);
+    await call(a, 'escalate_to_human', { reason: 'other' }, ctx);
+    const reports: OrderCheckReport[] = [];
+    const args = { reason: 'other', callback_phone: '030 23125 753' };
+    expect(await call(a, 'escalate_to_human', args, ctx, reports)).toMatchObject(OPENED_YES);
+    expect(await ticketsOf(a, ctx.callId)).toMatchObject([{ callback_phone: '030 23125 753' }]);
+    expect(reports).toEqual([expect.objectContaining({ flag: 'ticket_number_added' })]);
+  });
+
   it('opens the ticket after the end of the call too', async () => {
     const ctx = ctxOf(fakeProviderId('call_ticket_late'));
     await end(a, ctx.callId);
@@ -344,6 +354,28 @@ describe('create_order: remember the address on the phone', () => {
     const result = await orderWith(consent, '+49 30 23125 764', '493023125764');
     expect(result).toMatchObject({ entries: 0, consents: [] });
     expect(result.reports[0]?.flag).toBe(flagged ? 'consent_ignored' : undefined);
+  });
+
+  it('a yes on the phone never replaces the remembered address of that number', async () => {
+    await runAsTenant(migrator, a.tenantId, () =>
+      migrator.query(
+        `insert into customers
+           (id, tenant_id, phone_display, phone_key, name, street, house_number, postal_code,
+            consent_logged_at, last_order_at)
+         values (gen_random_uuid(), $1, '+49 30 23125 767', '493023125767', null, 'Altgasse (erfunden)', '1',
+                 '99901', now(), now())`,
+        [a.tenantId],
+      ),
+    );
+    const yes = { remember_customer: 'ja', consent_text_version: 2 };
+    const result = await orderWith(yes, '+49 30 23125 767', '493023125767');
+    expect(result.consents).toEqual([
+      { question: 'remember_customer', question_version: 2, answer: 'yes' },
+    ]);
+    const streets = await runAsTenant(migrator, a.tenantId, () =>
+      migrator.query(`select street, house_number from customers where phone_key = '493023125767'`),
+    );
+    expect(streets.rows).toEqual([{ street: 'Altgasse (erfunden)', house_number: '1' }]);
   });
 
   it('a yes without a transmitted number or on a pickup remembers nothing', async () => {
