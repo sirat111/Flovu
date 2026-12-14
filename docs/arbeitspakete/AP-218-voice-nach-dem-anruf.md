@@ -5,7 +5,7 @@
 - **Herkunft:** Scheibe V11 aus Epic AP-192; Inhalt aus der Studio-Übergabe (`retell-ai/flow/bestellung/uebergabe.md`, freigegeben 2026-12-04), Kern-Punkte K14, K29, K30, K33, K34 aus `retell-ai/flow/bestellung/funktionen.md` §6
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-11 („mach weiter mit den anderen Paketen soweit wie möglich mit mehreren Sitzungen und Agenten, die parallel laufen“)
-- **Phase:** Vorführen und Sichern (wartet auf Sirat; PR 317 offen)
+- **Phase:** Vorführen und Sichern (wartet auf Sirat; PR 317 gemergt am 2026-12-12)
 - **Rang:** 2.9959 — Notwendigkeit: Pflicht vor echten Anrufen; ohne Nachkontrolle fallen fehlende Minuten und Abweichungen bei Retell niemandem auf
 - **Epic:** [AP-192](AP-192-anrufmanager-ki.md)
 - **In Arbeit seit:** 2026-12-11 · **Fertig am:** —
@@ -79,7 +79,7 @@ Angefragt 2026-12-11; die betroffenen Teile sind nicht gebaut:
 
 ## Ergebnis
 
-Stand 2026-12-12: PR 317 offen, nicht gemergt.
+Stand 2026-12-14: PR 317 ist seit 2026-12-12 gemergt; die Vorführung steht aus.
 
 - **Anruf-Ende:** liest nur feste Felder plus `disconnection_reason` als festen Code (`end-reason.ts`); Höchstdauer und Fehler beim Anbieter (auch Kontogrenzen) gehen als `server.voice_max_duration` und `server.voice_provider_error` an den Meldeweg, je Anruf einmal.
 - **Anrufliste:** `VoiceCallHistory` hinter dem Adapter (`/v3/list-calls`, nur lesend, nur die eigenen Agenten, Seiten zu 100, unlesbare Einträge einzeln übersprungen), ein gemeinsamer Client und Begrenzer mit der Verwaltung.
