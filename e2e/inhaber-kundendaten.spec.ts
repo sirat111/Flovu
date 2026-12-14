@@ -136,8 +136,13 @@ test.describe('Inhaberbereich: Kundendaten', () => {
     page.on('request', (request) => urls.push(request.url()));
     await openCustomerData(page, seed);
 
+    const lookup = page.waitForResponse((response) =>
+      response.url().endsWith('/api/privacy/search'),
+    );
     await searchPhone(page, '030 23125 103');
     await expect(resultHeading(page, `Gespeichert zu ${DELIVERED_PHONE}`)).toBeVisible();
+    const number = /"order_number":"(\d+)"/.exec(await (await lookup).text())?.[1];
+    if (number === undefined) throw new Error('keine Bestellung in der Auskunft');
     await expect(
       main(page).getByText('Kein Kundeneintrag · 1 Bestellung mit Kundendaten'),
     ).toBeVisible();
@@ -178,6 +183,15 @@ test.describe('Inhaberbereich: Kundendaten', () => {
     for (const url of urls) expect(url).not.toContain('23125');
     expect(await browserTraces(page)).not.toContain('23125');
     expect(await noHScroll(page)).toBe(true);
+
+    // Der Beleg bleibt und sagt, dass die Kundendaten gelöscht sind (ADR 0066 Abschnitt 4).
+    await page.goto('/');
+    await page.getByRole('link', { name: 'Heute', exact: true }).click();
+    await page.getByRole('button', { name: `Bestellung ${number} öffnen` }).click();
+    const receipt = page.getByRole('dialog');
+    await expect(receipt.getByText('Kundendaten gelöscht', { exact: true })).toBeVisible();
+    await expect(receipt.getByText('Summe', { exact: true })).toBeVisible();
+    await expect(receipt).not.toContainText('Büro Testfirma');
   });
 
   test('löscht nichts, solange eine Bestellung offen ist, und per Bestellnummer genau eine Bestellung', async ({

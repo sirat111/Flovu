@@ -210,7 +210,10 @@ describe('OwnerCustomerData with callback tickets', () => {
       ),
     ).toBeDefined();
     expect(within(dialog).queryByText(/In 0 Bestellungen/)).toBeNull();
-    expect(within(dialog).queryByRole('heading', { name: 'Bleibt' })).toBeNull();
+    expect(within(dialog).queryByText(/Beleg/)).toBeNull();
+    // Auch ohne Bestellung bleiben Kopien in den Sicherungen; beim Öffnen wird es mit vorgelesen.
+    expect(within(dialog).getByRole('heading', { name: 'Bleibt' })).toBeDefined();
+    expect(descriptionOf(dialog)).toContain('Kopien in älteren Sicherungen, bis diese ablaufen.');
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Endgültig löschen' }));
     await screen.findByRole('heading', { level: 2, name: 'Kundendaten gelöscht' });

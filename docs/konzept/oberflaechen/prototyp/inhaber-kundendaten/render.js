@@ -273,6 +273,9 @@
       </dl>
     </li>`;
 
+  // Sicherungen laufen nur ab (ADR 0062); nach einem Rückspielen holt das Löschregister die Löschung nach (ADR 0066).
+  // Ohne Zahl: Die Aufbewahrung ist eine Einstellung des Servers.
+  const BACKUPS = 'Kopien in älteren Sicherungen, bis diese ablaufen. Wird eine zurückgespielt, wird erneut gelöscht.';
   const BELEG = `<div class="note note--info">${I('info')}<div><b>Belege bleiben 10 Jahre</b><span>Datum, Gerichte und Beträge jeder Bestellung sind Buchungsbelege und müssen aufbewahrt werden. Sie sind nicht Teil der Löschung und tragen danach keinen Namen, keine Rufnummer und keine Adresse mehr.</span></div></div>`;
 
   const resultPanel = () => {
@@ -292,7 +295,8 @@
           ${n ? `<li>In ${count(n, 'Bestellung', 'Bestellungen')} sind Name, Rufnummer, Adresse und Notizen gelöscht.</li>` : ''}
           ${cb ? `<li>${count(cb, 'Rückruf ist', 'Rückrufe sind')} gelöscht.</li>` : ''}
           ${n ? '<li>Die Belege bleiben und zeigen „Kundendaten gelöscht“.</li>' : ''}
-          <li>Im Protokoll steht die Löschung ohne Personendaten. Wird eine ältere Sicherung zurückgespielt, wird erneut gelöscht.</li>
+          <li>In älteren Sicherungen bleiben Kopien, bis diese ablaufen. Wird eine zurückgespielt, wird erneut gelöscht.</li>
+          <li>flovu hält fest, dass gelöscht wurde, ohne Personendaten.</li>
         </ul>
         <div>${O.btn({ label: 'Neue Suche', act: 'newsearch', icon: 'search' })}</div>
       </section>`;
@@ -370,15 +374,15 @@
             ${phone && r.customer ? '<li>Der Kundeneintrag: Name, Rufnummer, Adresse. Bei Anrufen wird nichts mehr vorgeschlagen.</li>' : ''}
             ${n ? `<li>${phone ? `In ${count(n, 'Bestellung', 'Bestellungen')}` : 'In dieser Bestellung'}: Name, Rufnummer, Adresse und Notizen.</li>` : ''}
             ${cb.length ? `<li>${count(cb.length, 'Rückruf', 'Rückrufe')} mit allen Angaben.${open ? ` Noch offen: ${open}. Danach ${open === 1 ? 'steht er' : 'stehen sie'} nicht mehr unter „Zurückrufen“.` : ''}</li>` : ''}
-            <li>Auch aus den Sicherungen: Wird eine ältere zurückgespielt, wird erneut gelöscht.</li>
           </ul>
         </div>
-        ${n ? `<div class="sheet__group">
+        <div class="sheet__group">
           <h3>Bleibt</h3>
           <ul class="consequences">
-            <li>${phone ? 'Die Belege' : 'Der Beleg'}: Datum, Gerichte, Beträge. ${phone ? 'Sie bleiben' : 'Er bleibt'} 10 Jahre und ${phone ? 'zeigen' : 'zeigt'} „Kundendaten gelöscht“.</li>
+            ${n ? `<li>${phone ? 'Die Belege' : 'Der Beleg'}: Datum, Gerichte, Beträge. ${phone ? 'Sie bleiben' : 'Er bleibt'} 10 Jahre und ${phone ? 'zeigen' : 'zeigt'} „Kundendaten gelöscht“.</li>` : ''}
+            <li>${BACKUPS}</li>
           </ul>
-        </div>` : ''}
+        </div>
         ${NOT_UNDO}`,
       actions: O.btn({ label: 'Endgültig löschen', act: 'eraseAllYes', kind: 'primary', big: true, why: why() }),
     });
@@ -395,7 +399,7 @@
           <h3>Wird gelöscht</h3>
           <ul class="consequences">
             <li>Der Kundeneintrag: Name, Rufnummer, Adresse. Bei Anrufen wird nichts mehr vorgeschlagen, „Adresse merken?“ fragt wieder neu.</li>
-            <li>Im Protokoll steht der Widerruf, ohne Personendaten.</li>
+            <li>flovu hält den Widerruf fest, ohne Personendaten.</li>
           </ul>
         </div>
         <div class="sheet__group">
@@ -404,6 +408,7 @@
             ${r.orders.length ? `<li>Die Kundendaten in ${count(r.orders.length, 'Bestellung', 'Bestellungen')}, bis ihre Löschfrist abläuft.${r.callbacks.length ? '' : ' Soll alles weg: „Alles löschen“.'}</li>` : ''}
             ${r.callbacks.length ? `<li>Die Angaben in ${count(r.callbacks.length, 'Rückruf', 'Rückrufen')}, bis ${CALLBACKS_KEPT}. Soll alles weg: „Alles löschen“.</li>` : ''}
             <li>Die Belege.</li>
+            <li>${BACKUPS}</li>
           </ul>
         </div>
         ${NOT_UNDO}`,

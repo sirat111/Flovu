@@ -350,9 +350,10 @@ export function ErasedPanel({
         ) : null}
         {result.orders > 0 ? <li>Die Belege bleiben und zeigen „Kundendaten gelöscht“.</li> : null}
         <li>
-          Im Protokoll steht die Löschung ohne Personendaten. Wird eine ältere Sicherung
-          zurückgespielt, wird erneut gelöscht.
+          In älteren Sicherungen bleiben Kopien, bis diese ablaufen. Wird eine zurückgespielt, wird
+          erneut gelöscht.
         </li>
+        <li>flovu hält fest, dass gelöscht wurde, ohne Personendaten.</li>
       </ul>
       <div>
         <PageButton

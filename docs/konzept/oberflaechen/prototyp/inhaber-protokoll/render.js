@@ -12,6 +12,7 @@
   window.fluvoStates = [
     ['normal', 'Normal'],
     ['bestellung', 'Bestellung offen'],
+    ['geloescht', 'Bestellung · Kundendaten gelöscht'],
     ['leer', 'Leer'],
     ['offline', 'Offline'],
   ];
@@ -37,6 +38,7 @@
     { day: 'Fr 16.10.', at: '18:15', who: 'Mehmet', area: 'orders', order: '0371', what: 'Gesamtpreis von Bestellung 0371 von Hand gesetzt', role: 'Annahme' },
     { day: 'Fr 16.10.', at: '17:05', who: 'Jana', area: 'time', what: 'Do 24.12. als Feiertag eingetragen', role: 'Annahme' },
     { day: 'Do 15.10.', at: '21:48', who: 'Jana', area: 'menu', what: 'Pizza Hawaii von der Karte genommen', role: 'Annahme' },
+    { day: 'Do 15.10.', at: '20:10', who: 'Jana', area: 'orders', order: '0344', what: 'Bestellung 0344 storniert: Kunde hat abgesagt', role: 'Annahme' },
     { day: 'Do 15.10.', at: '11:02', who: 'Sven', area: 'menu', what: 'Allergene von Pizza Salami geändert: Senf ergänzt', role: 'Inhaber', legal: true },
     { day: 'Do 15.10.', at: '10:58', who: 'Sven', area: 'menu', what: 'Steuersatz von Cola geändert: 7 % auf 19 %', role: 'Inhaber', legal: true },
     { day: 'Mi 14.10.', at: '18:21', who: 'Mehmet', area: 'ki', what: 'KI auf „sofort“ gestellt', role: 'Annahme' },
@@ -97,6 +99,25 @@
         ['18:52', 'Nicht abgeholt', 'Jana'],
       ],
     },
+    // Kundendaten gelöscht (ADR 0066 Abschnitt 4): Der Beleg bleibt, statt Name, Rufnummer und Adresse steht das Merkmal.
+    '0344': {
+      st: ['Storniert', 'st--cancelled'],
+      sub: 'Lieferung · von Hand · Eingang 19:40 · Ende 20:10 · Kunde hat abgesagt',
+      day: 'Do 15.10.',
+      lines: [['1×', 'Pizza Funghi, groß', '', '12,00 €']],
+      sum: [
+        ['Zwischensumme', '12,00 €'],
+        ['Liefergebühr Zone 1', '2,00 €'],
+      ],
+      total: ['Summe', '14,00 €'],
+      erased: true,
+      who: [null, null, null],
+      history: [
+        ['19:40', 'Angelegt von Hand', 'Jana'],
+        ['19:41', 'Quittiert', 'Jana'],
+        ['20:10', 'Storniert · Kunde hat abgesagt', 'Jana'],
+      ],
+    },
     '0371': {
       st: ['Übergeben', ''],
       sub: 'Abholung · von Hand · Eingang 18:15 · Ende 18:40',
@@ -118,7 +139,7 @@
     },
   };
 
-  const opened = params.get('bestellung') ?? (s === 'bestellung' ? '0412' : null);
+  const opened = params.get('bestellung') ?? (s === 'bestellung' ? '0412' : s === 'geloescht' ? '0344' : null);
   const ui = { sheet: null, online: s !== 'offline', area: 'all', order: opened && ORDERS[opened] ? opened : null };
 
   const row = (e) => {
@@ -174,7 +195,7 @@
         <div class="sum">${o.sum.map(([l, v]) => `<span>${esc(l)}</span><span>${v}</span>`).join('')}<span class="total">${esc(o.total[0])}</span><span class="total">${o.total[1]}</span></div>
         <div class="who">
           <h3 class="visually-hidden">Kunde</h3>
-          <p>${o.who[0] ? esc(o.who[0]) : 'ohne Namen'}</p>
+          <p>${o.erased ? 'Kundendaten gelöscht' : o.who[0] ? esc(o.who[0]) : 'ohne Namen'}</p>
           ${o.who[1] ? `<p>${esc(o.who[1])}</p>` : ''}
           ${o.who[2] ? `<p>${esc(o.who[2])}</p>` : ''}
         </div>
