@@ -1742,6 +1742,7 @@ describe('reprint notice of a printed delivery in the detail sheet', () => {
     expect(live.map((region) => region.textContent ?? '').join(' ')).not.toContain(
       'Die Wahl konnte nicht protokolliert werden.',
     );
+    await historySettled();
   });
 
   it('a notice the detail reports while another layer is open is offered once that layer closes', async () => {
@@ -1823,6 +1824,7 @@ describe('reprint notice of a printed delivery in the detail sheet', () => {
     expect(document.querySelector('.toast')?.textContent ?? '').not.toContain(
       'Für diese Bestellung ist schon entschieden.',
     );
+    await historySettled();
   });
 
   it('reloaded while the notice stood: after the choice and closing the detail, Back does not open it again', async () => {

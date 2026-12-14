@@ -17,6 +17,7 @@ import {
   type DbClient,
 } from '@fluvo/db/testing';
 import { seedSignedInSession } from './helpers/auth-fixture.js';
+import { searchableFor } from './helpers/control-values.js';
 import {
   clockAt,
   PREVIEW_DISTRICT,
@@ -851,8 +852,12 @@ describe('POST /api/orders/preview', () => {
       expect(Object.keys(issue).sort()).toEqual(['code', 'path']);
     }
     const log = lines.join('\n');
+    // Die Ziffern der Postleitzahl stehen auch einmal zufaellig in der Antwortdauer (`12.606890999999905`).
     for (const forbidden of ['99905', broken.session.sessionToken, broken.session.deviceId]) {
-      expect(log, `Logzeile enthaelt Verbotenes: ${forbidden}`).not.toContain(forbidden);
+      expect(
+        searchableFor(log, forbidden),
+        `Logzeile enthaelt Verbotenes: ${forbidden}`,
+      ).not.toContain(forbidden);
     }
   });
 
