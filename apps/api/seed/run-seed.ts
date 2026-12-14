@@ -5,7 +5,9 @@ import {
   createInvitation,
   createOrder,
   hashPin,
+  openCallbackTicket,
   registerPrinter,
+  resolveCallbackTicket,
   runDispatchPass,
 } from '@fluvo/core';
 import { sql, withTenant } from '@fluvo/db';
@@ -30,7 +32,7 @@ import {
   seedVariant,
   sha256Hex,
 } from '@fluvo/db/testing';
-import type { Channel, CreateOrderInput, UserRole } from '@fluvo/schemas';
+import type { Channel, CreateOrderInput, OpenCallbackTicketInput, UserRole } from '@fluvo/schemas';
 import { invitationLink } from '../src/invitation-link.js';
 import { createModuleRegistry } from '../src/modules.js';
 
@@ -391,7 +393,8 @@ function earlierDayOrder(menu: SeededMenu): DemoOrder {
 
 // Ein Zeitpunkt auf dem vorigen Geschaeftstag: einen Tag zurueck, und solange die Tagesgrenze (oder ein
 // 25-Stunden-Tag) ihn noch auf heute legt, stundenweise weiter.
-const HOUR_MS = 60 * 60 * 1000;
+const MINUTE_MS = 60 * 1000;
+const HOUR_MS = 60 * MINUTE_MS;
 function onEarlierBusinessDay(now: Date): Date {
   const today = businessDateFor(now, TIMEZONE);
   let at = new Date(now.getTime() - 24 * HOUR_MS);
@@ -650,6 +653,14 @@ export interface SeedOptions {
   readonly closedNow?: boolean;
   // Zusaetzlich ein angemeldeter Drucker, damit ein Nachdruck vorfuehrbar ist. Kein Geraet holt die Auftraege ab.
   readonly printer?: boolean;
+  // Zusaetzlich Rueckruf-Zettel der Telefon-KI fuer den Abschnitt „Zurückrufen“ der Uebersicht.
+  readonly callbacks?: boolean;
+}
+
+interface DemoCallback {
+  readonly minutesAgo: number;
+  readonly resolved?: boolean;
+  readonly ticket: Omit<OpenCallbackTicketInput, 'conversation_ref'>;
 }
 
 const MAX_DRAIN_PASSES = 50;
@@ -680,6 +691,77 @@ async function seedPrinter(tenantId: string, deps: SeedDeps): Promise<void> {
     ),
   );
   if (!registered.ok) throw new Error(`Testdaten: Drucker nicht angemeldet (${registered.error})`);
+}
+
+// Wie nach echten Gespraechen: mit Entwurf, mit Bestellung, ohne Nummer und ein schon erledigter.
+function demoCallbacks(menu: SeededMenu, orderId: string): readonly DemoCallback[] {
+  return [
+    {
+      minutesAgo: 18,
+      ticket: {
+        reason: 'asked_for_human',
+        callback_phone: '+49 30 23125 121',
+        draft: {
+          order_type: 'delivery',
+          contact_name: 'Rückruf Beispiel (erfunden)',
+          delivery_address: {
+            street: 'Lindenweg (erfunden)',
+            house_number: '9',
+            postal_code: POSTAL_CODE,
+          },
+          items: [
+            {
+              item_id: menu.salami.itemId,
+              variant_id: variantOf(menu.salami, 1),
+              quantity: 2,
+              option_ids: [optionOf(menu.salami, 0)],
+            },
+            { item_id: menu.cola.itemId, variant_id: variantOf(menu.cola, 0), quantity: 1 },
+          ],
+        },
+      },
+    },
+    {
+      minutesAgo: 9,
+      ticket: { reason: 'change_or_cancel', callback_phone: '+49 30 23125 101', order_id: orderId },
+    },
+    { minutesAgo: 3, ticket: { reason: 'asked_for_human', incomplete: true } },
+    {
+      minutesAgo: 55,
+      resolved: true,
+      ticket: { reason: 'allergy', callback_phone: '+49 30 23125 122' },
+    },
+  ];
+}
+
+async function seedCallbacks(
+  tenantId: string,
+  menu: SeededMenu,
+  actor: string,
+  deps: SeedDeps,
+): Promise<void> {
+  const orderId = await withTenant(tenantId, async (tx) => {
+    const found = await tx.execute<{ id: string }>(
+      sql`select id from orders where channel = 'voice' order by created_at, id limit 1`,
+    );
+    return found.rows[0]?.id;
+  });
+  if (orderId === undefined) throw new Error('Testdaten: keine Telefon-Bestellung für den Rückruf');
+  for (const { ticket, minutesAgo, resolved } of demoCallbacks(menu, orderId)) {
+    const opened = new Date(deps.now().getTime() - minutesAgo * MINUTE_MS);
+    const done = await withTenant(tenantId, async (tx) => {
+      const result = await openCallbackTicket(
+        tx,
+        { ...ticket, conversation_ref: deps.newId() },
+        { ...deps, now: () => opened },
+      );
+      if (!result.ok) return result;
+      return resolved === true
+        ? resolveCallbackTicket(tx, { ticket_id: result.ticket_id, actor }, deps)
+        : result;
+    });
+    if (!done.ok) throw new Error(`Testdaten: Rückruf-Zettel nicht angelegt (${done.error})`);
+  }
 }
 
 // Ohne diese Ausnahmen haette das Testrestaurant rund um die Uhr offen. Bis 21 Uhr oeffnet es nach zwei
@@ -789,6 +871,8 @@ export async function runSeed(
   }
   if (options.closedNow === true) await closeFromNow(migrator, tenant.id, deps.now());
   if (options.printer === true) await seedPrinter(tenant.id, deps);
+  if (options.callbacks === true)
+    await seedCallbacks(tenant.id, menu, `user:${counter.userId}`, deps);
 
   return {
     tenantId: tenant.id,

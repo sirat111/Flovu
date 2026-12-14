@@ -57,6 +57,7 @@ import {
 } from './api/orders';
 import { createOrderChangedBonApi, type OrderChangedBonApi } from './api/order-changed-bon';
 import { createOrderReprintApi, type OrderReprintApi } from './api/order-reprint';
+import { createCallbackTicketsApi, type CallbackTicketsApi } from './api/callback-tickets';
 import { createPrintingApi, type PrintingApi } from './api/printing';
 import {
   clearDeviceCode,
@@ -357,6 +358,8 @@ export interface AppProps {
   readonly orderChangedBonApi?: OrderChangedBonApi;
   // Druckzustand: Hinweis oben auf Übersicht und „Heute“, Stand der Bons im Detailblatt, Satz zum Bon.
   readonly printingApi?: PrintingApi;
+  // Rückruf-Zettel der Telefon-KI in der Übersicht.
+  readonly callbackTicketsApi?: CallbackTicketsApi;
   // Takt der Sitzungsprüfung, solange die Hülle steht: ruft `onTick` regelmäßig, liefert ein Ende.
   // Hereingereicht, damit Tests den Takt selbst schlagen.
   readonly sessionTicker?: SessionTicker;
@@ -403,6 +406,11 @@ const defaultOrderChangedBonApi = createOrderChangedBonApi(
 // Ohne Meldung an den Verbindungszustand: Der Druckzustand wird im Hintergrund abgefragt; ob die Verbindung trägt,
 // entscheiden die Lesewege und Befehle, die jemand auslöst, und die Gesundheitsprüfung.
 const defaultPrintingApi = createPrintingApi(fetch, DEFAULT_TIMEOUT_MS);
+const defaultCallbackTicketsApi = createCallbackTicketsApi(
+  fetch,
+  DEFAULT_TIMEOUT_MS,
+  defaultTransport,
+);
 const defaultNewOrderApi = createNewOrderApi(fetch, DEFAULT_TIMEOUT_MS, Date.now, defaultTransport);
 const defaultOwnerMenuApi = createOwnerMenuApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 const defaultOwnerDayApi = createOwnerDayApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
@@ -538,6 +546,7 @@ function AppScreens({
   orderReprintApi = defaultOrderReprintApi,
   orderChangedBonApi = defaultOrderChangedBonApi,
   printingApi = defaultPrintingApi,
+  callbackTicketsApi = defaultCallbackTicketsApi,
   sessionTicker = defaultSessionTicker,
   drafts,
   connection,
@@ -1409,6 +1418,7 @@ function AppScreens({
           orderReprintApi={orderReprintApi}
           orderChangedBonApi={orderChangedBonApi}
           printingApi={printingApi}
+          callbackTicketsApi={callbackTicketsApi}
           drafts={drafts}
           connection={connection}
           outageMarks={outageMarks}

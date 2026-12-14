@@ -1,5 +1,6 @@
 import { useId, type ReactNode, type RefObject } from 'react';
 import type { OpenOrdersResponse } from '@fluvo/schemas';
+import type { CallersWaiting } from '../callbacks/use-overview-callbacks';
 import { RELOAD_FAILED_DETAIL } from '../connectivity/outage-notice';
 import { cannotShowText } from './cannot-show-text';
 import { CalendarIcon, NoteIcon } from '../icons';
@@ -75,41 +76,64 @@ export function LoadFailure({
   );
 }
 
-export const NO_ORDERS_TITLE = 'Alles im Fluss. Noch keine Bestellung heute.';
+const NO_ORDERS_TITLE = 'Alles im Fluss. Noch keine Bestellung heute.';
+// Solange jemand auf einen Rückruf wartet oder das nicht bekannt ist, ist nicht alles im Fluss.
+const NO_ORDERS_WAITING_TITLE = 'Noch keine Bestellung heute.';
+
+function noOrdersTitle(callersWaiting: CallersWaiting): string {
+  return callersWaiting === 'no' ? NO_ORDERS_TITLE : NO_ORDERS_WAITING_TITLE;
+}
 
 // Leerzustand wie im Prototyp, ohne das Versprechen von Ton und Restzeit, die es noch nicht gibt. Der Kopf
 // bricht unter 1100 px über die ganze Breite um, deshalb „oben“ statt „oben rechts“. Den Fokus nimmt er sich
 // nicht; angesagt wird der Titel in der Status-Region der Übersicht.
-export function NoOrdersToday() {
+export function NoOrdersToday({ callersWaiting }: { readonly callersWaiting: CallersWaiting }) {
   const titleId = useId();
   return (
     <section className="overview__state" aria-labelledby={titleId}>
       {/* Fokusziel, wenn „Übergaben nachgetragen“ verschwindet und keine Bestellung da ist. */}
       <h2 id={titleId} tabIndex={-1}>
-        {NO_ORDERS_TITLE}
+        {noOrdersTitle(callersWaiting)}
       </h2>
       <p>Eine Bestellung von Hand beginnt oben.</p>
     </section>
   );
 }
 
+// Dieselbe Auskunft als Ansage; die Region steht immer da. Solange unbekannt ist, ob jemand auf einen Rückruf wartet,
+// sagt sie nichts.
+export function NoOrdersSaid({ callersWaiting }: { readonly callersWaiting: CallersWaiting }) {
+  return (
+    <p className="visually-hidden" role="status">
+      {callersWaiting === 'unknown' ? null : noOrdersTitle(callersWaiting)}
+    </p>
+  );
+}
+
 // Fuß wie im Prototyp: ohne erledigte Bestellung kein Verweis. Er nennt nur die erledigten; eine
 // Gesamtzahl „alle X“ stünde neben der Zählung der Seite „Heute“ (heute angelegt oder heute beendet) und
-// wiche von ihr ab. Mit Rückruf wechselt der Verweis ohne Neuladen, die Hülle schreibt die Adresse.
+// wiche von ihr ab. Mit `onShowToday` wechselt der Verweis ohne Neuladen, die Hülle schreibt die Adresse. Darüber
+// stehen die erledigten Rückrufe (`callbacks`), wenn es welche gibt.
 export function DoneFoot({
   done,
   onShowToday,
+  callbacks = null,
 }: {
   readonly done: number | null;
   readonly onShowToday: (() => void) | undefined;
+  readonly callbacks?: ReactNode;
 }) {
-  if (done === null || done === 0) return null;
+  const noneDone = done === null || done === 0;
+  if (noneDone && callbacks === null) return null;
   return (
     <footer className="foot">
-      <a className="btn foot__all" href="/heute" onClick={withoutReload(onShowToday)}>
-        <CalendarIcon />
-        <span>{`Erledigt heute: ${done} · alle von heute ansehen`}</span>
-      </a>
+      {callbacks}
+      {noneDone ? null : (
+        <a className="btn foot__all" href="/heute" onClick={withoutReload(onShowToday)}>
+          <CalendarIcon />
+          <span>{`Erledigt heute: ${done} · alle von heute ansehen`}</span>
+        </a>
+      )}
     </footer>
   );
 }

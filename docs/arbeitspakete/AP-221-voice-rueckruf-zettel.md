@@ -4,7 +4,7 @@
 - **Angelegt:** 2026-12-12 · **Zuletzt geändert:** 2026-12-14
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 2
-- **Entsteht Code?** ja — von Sirat angesagt am 2026-12-11 und 2026-12-12; B1, B5, B6, B7 und die Routen nach seinem Ja vom 2026-12-14. Anzeige in `apps/web-staff` erst, wenn er den Entwurf gesehen hat
+- **Entsteht Code?** ja — von Sirat angesagt am 2026-12-11 und 2026-12-12; B1, B5, B6, B7 und die Routen nach seinem Ja vom 2026-12-14. Anzeige in `apps/web-staff` nach seinem „Ja, so bauen“ vom 2026-12-14 zum Entwurf, ohne Ton und Zähler
 - **Phase:** Vorführen und Sichern
 - **Rang:** 2.99594 — Notwendigkeit: ohne Zettel geht ein abgebrochenes Gespräch verloren (ADR 0018)
 - **Epic:** AP-192
@@ -14,9 +14,9 @@
 
 > Als Mitarbeiter will ich sehen, wenn die KI nicht weiterkommt, damit ich zurückrufen kann.
 
-Gebaut ist der Server (V5.1 bis V5.5b): Die KI kann einen Rückruf-Zettel anlegen, Annahme und Inhaber können ihn über die Schnittstelle lesen und erledigen, und er löscht sich nach seiner Frist. Am Tablet ist davon noch nichts zu sehen, und die Retell-Vorlage ruft es noch nicht auf.
+Gebaut sind Server und Anzeige (V5.1 bis V5.5c): Die KI kann einen Rückruf-Zettel anlegen, er steht am Tablet unter „Zurückrufen“, lässt sich dort in eine neue Eingabe übernehmen oder erledigen und löscht sich nach seiner Frist. Die Retell-Vorlage ruft es noch nicht auf.
 
-**Vorführung** (nur bei Code): Erst mit V5.5 am Tablet. Bis dahin zeigen es die Datenbank-Tests und ein selbst signierter Funktionsaufruf.
+**Vorführung** (nur bei Code): `pnpm serve:callbacks:throwaway` startet die App mit drei offenen und einem erledigten Rückruf (erfundene Daten).
 
 ## Einordnung
 
@@ -34,10 +34,11 @@ Gebaut ist der Server (V5.1 bis V5.5b): Die KI kann einen Rückruf-Zettel anlege
 | V5.4 | Gemerkte Adresse (K21): Die KI bekommt nur die Straße, ein Merkmal an `quote_order` genügt (B5); ein „Ja“ am Telefon ersetzt keine andere gemerkte Adresse (B7) | gebaut | — |
 | V5.5a | Löschfrist in der täglichen Durchsicht (B1); fehlende Nummer einmal nachtragen (B6) | gebaut | — |
 | V5.5b | Routen für Annahme und Inhaber: Zettel lesen, erledigen | gebaut | — |
-| V5.5c | Entwurf im Prototyp, dann Anzeige in der Annahme und in der Auskunft des Inhabers | Entwurf fertig, Code offen | Sirat sieht den Entwurf |
+| V5.5c | Anzeige in der Annahme | gebaut, Vorführung offen | — |
+| V5.5d | Texte im Inhaber-Bereich: 503 beim Löschen, Hinweis auf die Bestellnummer, Zettel in der Auskunft | offen | Ansage |
 | V5.6 | Retell-Vorlage: Übergabe-Knoten, Frage „merken?“, Durchstellen | gesperrt | V5.5a bis c ausgeliefert; zweite Nummer; Vorlagen v3 und v4 gemergt |
 
-**Anzeige (V5.5c):** Der Entwurf liegt im Prototyp, `annahme-uebersicht/index.html?state=rueckruf` (eigener Pull Request). Abschnitt „Zurückrufen“ zwischen Jetzt-Leiste und Bestellungen, Einzelheiten im Seitenblatt, „Erledigt“ mit fünf Sekunden „Rückgängig“. Beim Bauen zu klären: Fokus und Rollposition bei der 30-Sekunden-Abfrage halten; ein anderes Gerät erledigt den offenen Zettel; App geschlossen, bevor „Rückgängig“ abläuft; Tag statt nur Uhrzeit bei älteren Zetteln.
+**Anzeige (V5.5c):** Der Entwurf liegt im Prototyp, `annahme-uebersicht/index.html?state=rueckruf` (eigener Pull Request). Abschnitt „Zurückrufen“ zwischen Jetzt-Leiste und Bestellungen, Einzelheiten im Seitenblatt, „Erledigt“ mit fünf Sekunden „Rückgängig“. Über den Entwurf hinaus: ein Hinweis, wenn die Liste nicht abrufbar ist; eine Meldung nach der Übernahme, was nicht mitkam; ein zweites Übernehmen führt zur selben Eingabe. Wer vor Ablauf von „Rückgängig“ die Ansicht wechselt, den nächsten Zettel öffnet oder die App schließt, hat sich entschieden: „Erledigt“ geht dann sofort hinaus.
 
 ## Abnahmekriterien
 
@@ -82,7 +83,8 @@ Gebaut ist der Server (V5.1 bis V5.5b): Die KI kann einen Rückruf-Zettel anlege
 - [x] 4 · Prüfen (V5.4 bis V5.5b) — fünf Prüfer ohne Vorwissen, kein Datenleck; Funde mit Test behoben (Herkunft der Adresse am Zettel, Hausnummer im Straßenfeld, Teiladressen, Deckel der Liste, fehlende Zwei-Restaurant-Tests)
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün mit Migration 0063 auf dem Stand von `main` samt AP-217 bis AP-220 (2026-12-13: 17.119 Unit-, 6.908 Datenbank-Tests). `pnpm audit --prod`: drei bekannte Meldungen (zwei mittel, eine niedrig) in `@fastify/static`, unverändert zu `main`
 - [x] 5 · Verifizieren (V5.4 bis V5.5b) — `pnpm check:throwaway` grün mit Migration 0064 auf dem Stand von `main` (2026-12-14: 17.162 Unit-, 6.973 Datenbank-Tests); `pnpm audit --prod` unverändert
-- [ ] 6 · Vorführen und Sichern — mit V5.5 am Tablet
+- [x] 4 · Prüfen (V5.5c) — vier Prüfer ohne Vorwissen, kein Blocker; behoben mit Test: Zettel führte zur Eingabe eines anderen Kunden, alter Stand blieb bei kurzen Besuchen unbemerkt, „unvollständig“ und Gründe zum Ort fehlten nach der Übernahme, Fokus ging verloren oder rollte die Seite
+- [ ] 6 · Vorführen und Sichern — V5.5c am Tablet
 
 ## Braucht von Sirat
 
@@ -97,6 +99,8 @@ Entschieden am 2026-12-14: [ADR 0074](../decisions/0074-rueckruf-zettel-im-kern.
 | 5 | Die Liste der erledigten Zettel zeigt 7 Tage lang auch Entwurf und Adresse | So lassen: Nach einem Fehltipp auf „erledigt“ braucht der Mensch genau diese Angaben |
 | 6 | Soll ein neuer Rückruf einen Ton geben, und wie erfährt es, wer gerade eine Bestellung eingibt? | Ein kurzer Ton, anders als bei Bestellungen, und ein Zähler an der Leiste unten; beides in jeder Ansicht |
 | 7 | Womit wird im Laden zurückgerufen? Am Tablet ohne Telefonfunktion bewirkt ein Tipp auf die Nummer nichts | Beim Piloten fragen. Der Entwurf zeigt die Nummer deshalb groß zum Abtippen |
+| 8 | Ist die Bestellung zu einem Rückruf angelegt und niemand tippt „Erledigt“, sieht der Zettel unberührt aus; jemand könnte ein zweites Mal anrufen | Im Piloten beobachten. Nachbauen ließe sich „schon übernommen“ am Zettel; dafür müsste der Server die Übernahme kennen |
+| 9 | „Rückgängig“ wartet nur bei Bedienung mit der Tastatur; mit Vorleser am Tablet bleiben fünf Sekunden (Barrierefreiheit, WCAG 2.2.1) | Am echten Tablet mit TalkBack prüfen; reicht es nicht, einen Weg „wieder öffnen“ bauen (berührt ADR 0074 B4) |
 
 **An den Anwalt:** Frist · Grund „Allergie“ als Gesundheitsdatum · Anrufer, die nie bestellt haben · Einwilligung am Telefon ohne Audio · Vorlesen der Straße.
 
@@ -109,6 +113,6 @@ Entsteht mit dem Abschluss. Für das Zusammenführen gilt:
 - **Mit AP-217 verbunden:** Der Suchschlüssel trägt die Ortsvorwahl, `setTenantAreaCode` stellt auch Zettel um, und die eigene Nummer des Restaurants ist keine Rückrufnummer.
 - **Migration 0064** (Nummer einmal nachtragen) folgt auf 0063. V5.1 bis V5.3 sind seit 2026-12-14 auf `main`.
 - **Abweichung vom Studio:** Der Satz zur gemerkten Adresse heißt „Soll es wieder an die Adresse {Straße} gehen?“, damit er auch mit „Am Markt“ stimmt (Studio S18: „in die …“).
-- **Inhaber-Bereich:** Antwortet der Server beim Löschen 503 (`busy`, nichts gelöscht), zeigt die App noch „Keine sichere Antwort“. Ein eigener Text gehört zu V5.5c, ebenso bei „Nichts gespeichert“ der Hinweis auf die Suche per Bestellnummer.
+- **Inhaber-Bereich:** Antwortet der Server beim Löschen 503 (`busy`, nichts gelöscht), zeigt die App noch „Keine sichere Antwort“. Ein eigener Text gehört zu V5.5d, ebenso bei „Nichts gespeichert“ der Hinweis auf die Suche per Bestellnummer.
 - **Folgen für V5.6:** eigene Drossel für `escalate_to_human`, Meldung beim zweiten gescheiterten Versuch, Form des Entwurfs in der Vorlage; Einzelheiten in ADR 0074 „Folgen“.
 - **Offen seit AP-220:** Von einer Kombi stehen die Gerichte auf dem Zettel, nicht die Kombi selbst; Zettel und Logzeile sagen dann, dass etwas fehlt (`incomplete`, `ticket_incomplete`).

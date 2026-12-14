@@ -49,6 +49,10 @@ describe('scriptFromArgs', () => {
     expect(scriptFromArgs(['serve:printer:env'])).toBe('serve:printer:env');
   });
 
+  it('serves the app with callback tickets when named', () => {
+    expect(scriptFromArgs(['serve:callbacks:env'])).toBe('serve:callbacks:env');
+  });
+
   it('serves both apps with the operator area and a demo operator account when named', () => {
     expect(scriptFromArgs(['serve:betreiber:env'])).toBe('serve:betreiber:env');
     expect(invocationFromArgs(['serve:betreiber:env', 'e2e/x.spec.ts'])).toBeNull();

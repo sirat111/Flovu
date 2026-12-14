@@ -25,7 +25,7 @@ Welcher Befehl wofür, was er voraussetzt und wo er stolpert. Für Coding-Agente
 | Teil-Vorführung ohne `.env` | `pnpm demo:<teil>:throwaway` (Abschnitt 5) | Docker |
 | Testdaten anlegen | `pnpm seed` · `pnpm seed:closed` | DB |
 | App im Browser | `pnpm serve` · `pnpm serve:e2e` (Seed + Start) | DB |
-| App im Browser ohne `.env` | `pnpm serve:throwaway` · `pnpm serve:printer:throwaway` | Docker |
+| App im Browser ohne `.env` | `pnpm serve:throwaway` · `pnpm serve:printer:throwaway` · `pnpm serve:callbacks:throwaway` | Docker |
 | Restaurant einrichten | `pnpm onboard` (Regelweg) · `pnpm tenant:create` | nur Sirat, DB |
 | Erfassungsvorlage | `pnpm onboard:template` · `onboard:fill` · `onboard:convert` · `onboard:pack` | — |
 | Straßenliste | `pnpm streets:import` | DB |
@@ -155,6 +155,7 @@ Schema in `packages/db/src/schema/`, Dateien in `packages/db/migrations/`. Nach 
 - **`pnpm serve:betreiber:throwaway`** startet mit Wegwerf-Datenbank und Testdaten beide gebauten Apps: Restaurant-App unter `http://127.0.0.1:3000`, Betreiber-Bereich unter `http://operator.localhost:3000`. Es legt ein erfundenes Vorführ-Konto an und zeigt Name, Passwort, das Geheimnis als `otpauth://`-Zeile und laufend den gültigen Code. Nur dieser Weg zeigt Zugangsdaten; ohne Wegwerf-Datenbank verweigert er den Start.
 - **Browser-Tests** laufen immer mit eingeschaltetem Betreiber-Bereich; mit eigener `.env` müssen dort `FLOVU_OPERATOR_USER`, `FLOVU_OPERATOR_PASSWORD` und `FLOVU_OPERATOR_TOTP_KEY` stehen, sonst bricht der Lauf vor den Testdaten mit einer Meldung ab.
 - **`pnpm serve:printer:throwaway`** startet die App mit einem angemeldeten Drucker ohne Gerät auf `http://127.0.0.1:3000` (Nachdruck vorführen).
+- **`pnpm serve:callbacks:throwaway`** startet die App mit drei offenen Rückruf-Zetteln der Telefon-KI auf `http://127.0.0.1:3000` (Abschnitt „Zurückrufen“ vorführen).
 - **Vorführung am Tablet** mit HTTPS: [betrieb-tablet-vorfuehrung.md](betrieb-tablet-vorfuehrung.md).
 - **Neue App-Fassung:** Der Server merkt sich die Dateinamen beim Start; nach einem Build neu starten. Die App übernimmt die neue Fassung selbst, sobald nichts offen ist und 30 Sekunden niemand tippt. Steht unten rechts „Aktualisierung klemmt, bitte melden.“, nennt die Browser-Konsole den Grund. Die Fassung in der Leiste kommt aus `FLOVU_APP_VERSION`, sonst aus dem Git-Stand. Ein Tablet ohne „Fassung“ in der Leiste einmal aus der Liste der letzten Apps wegwischen.
 
