@@ -63,8 +63,9 @@
 ## Braucht von Sirat
 
 - Vorführung (Phase 6) und Merge des Pull Requests.
-- Ja oder Nein zu den neuen Sätzen des Servers: „Das Angebot gilt gerade leider nicht. Möchten Sie die Gerichte trotzdem?“ · „Für das Angebot fehlt noch ein Gericht. Was möchten Sie dazu?“ · „Dazu gibt es mehrere Angebote. Welches genau?“ · Zusammenfassung „Angebot … mit …, dazu …“.
-- Soll ein ausdrücklich gewünschtes Angebot gelten, wenn ein Tagespreis gerade günstiger ist? Gebaut wie in der Annahme: Es gilt.
+- Ja oder Nein zu den neuen Sätzen des Servers: „Das Angebot gilt gerade leider nicht. Möchten Sie die Gerichte trotzdem?“ · „Für das Angebot fehlt noch ein Gericht. Was möchten Sie dazu?“ · „Dazu gibt es mehrere Angebote. Welches genau?“ · Zusammenfassung „Angebot … mit …, dazu …“. **Ja (Sirat 2026-12-14)**, mit einer Änderung: „Das Angebot gilt gerade leider nicht. Möchten Sie die Gerichte **zum normalen Preis**?“ → [AP-227](AP-227-voice-gerichtsuche.md).
+- Soll ein ausdrücklich gewünschtes Angebot gelten, wenn ein Tagespreis gerade günstiger ist? Gebaut wie in der Annahme: Es gilt. **Bleibt so (Sirat 2026-12-14).**
+- Angebot zwischen Vorlesen und Ja abgeschaltet: nichts anlegen, Übergabe an einen Menschen. **Bleibt so (Sirat 2026-12-14).**
 
 ## Ergebnis
 

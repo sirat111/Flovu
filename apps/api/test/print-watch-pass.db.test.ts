@@ -25,6 +25,11 @@ const NOW = new Date('2026-10-06T10:00:00.000Z');
 const PRINTER_ADDED = new Date('2026-09-01T08:00:00.000Z');
 const ORDERED = new Date('2026-10-06T09:40:00.000Z');
 
+// Der Rundblick ohne Vorgabe oeffnet eine Transaktion je Restaurant der Datenbank, also auch fuer alle, die andere
+// Testdateien im selben Lauf angelegt haben. Allein dauert das 0,2 Sekunden, im vollen Lauf der DB-Tests 3,5 (CI), neben
+// weiteren Laeufen auf demselben Rechner 18,3. Diese Grenze laesst dafuer Raum und meldet einen Haenger weiterhin.
+const FULL_SCAN_TIMEOUT_MS = 120_000;
+
 function ago(ms: number): Date {
   return new Date(NOW.getTime() - ms);
 }
@@ -250,7 +255,7 @@ describe('overdue print jobs', () => {
       ).toEqual({ overdue: [], failedTenants: [], tenantCount: 0 });
     });
 
-    it('by default looks at every restaurant', async () => {
+    it('by default looks at every restaurant', { timeout: FULL_SCAN_TIMEOUT_MS }, async () => {
       const restaurant = await seedPrintingRestaurant(migrator, 'Durchlauf alle');
       const job = await waitingOrder(restaurant, await printerOf(restaurant), 150_000);
 

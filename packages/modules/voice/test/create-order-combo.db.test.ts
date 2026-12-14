@@ -311,6 +311,7 @@ describe('a call with a combo', () => {
       expect(answer).toMatchObject({
         ok: true,
         result: { outcome: 'combo_unavailable', next_step: 'offer_alternative', combo_index: 0 },
+        say: 'Das Angebot gilt gerade leider nicht. Möchten Sie die Gerichte zum normalen Preis?',
       });
       expect(JSON.stringify(answer)).not.toContain(DUO);
     }

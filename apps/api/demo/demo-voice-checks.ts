@@ -206,6 +206,17 @@ export async function demoVoiceChecks(migrator: Migrator, ui: DemoUi): Promise<v
       found.price_cents === MARGHERITA_LARGE,
   );
 
+  ui.print('\n   So reden Gäste, mit Artikel vor dem Namen:');
+  for (const [args, itemId] of [
+    [{ query: 'die Margherita', size: 'groß' }, shop.margheritaId],
+    [{ query: 'eine Limonade' }, shop.lemonadeId],
+  ] as const) {
+    const spoken = await ask(shop.id, { name: 'check_menu_item', args });
+    const hit =
+      spoken.answer.ok && spoken.answer.tool === 'check_menu_item' ? spoken.answer.result : null;
+    line(ui, spoken, hit?.outcome === 'found' && hit.item_id === itemId);
+  }
+
   const quote = await ask(shop.id, {
     name: 'quote_order',
     args: {
