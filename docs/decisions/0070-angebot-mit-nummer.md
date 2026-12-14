@@ -98,4 +98,4 @@ Monolith: eine Tabelle und ein Takt im bestehenden Prozess. Modulgrenze: Angebot
 
 ## Nachtrag 2026-12-12 · Rückruf-Zettel und Einwilligung (AP-221)
 
-Den unter „Abgrenzung“ ausgenommenen Zettel regelt [ADR 0074](0074-rueckruf-zettel-im-kern.md) (vorgeschlagen). `create_order` nimmt dazu die Antwort auf „Adresse merken?“ an und hängt die Bestellung an einen offenen Zettel des Gesprächs. Das Anlegen wartet damit an höchstens neun Stellen (neu: Rufnummern-Regel, Kundeneintrag, Zettel); die Sperrfrist sinkt von 800 auf 650 ms je Stelle, zusammen unter 6 s.
+Den unter „Abgrenzung“ ausgenommenen Zettel regelt [ADR 0074](0074-rueckruf-zettel-im-kern.md). `create_order` nimmt dazu die Antwort auf „Adresse merken?“ an und hängt die Bestellung an einen offenen Zettel des Gesprächs. Das Anlegen wartet damit an höchstens neun Stellen (neu: Rufnummern-Regel, Kundeneintrag, Zettel); die Sperrfrist sinkt von 800 auf 650 ms je Stelle, zusammen unter 6 s.

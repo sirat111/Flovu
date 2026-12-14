@@ -254,4 +254,4 @@ Entschieden von Sirat (E16 am 2026-12-02, Umsetzung am 2026-12-11), gebaut in AP
 
 ## Nachtrag 2026-12-12 · Einwilligung am Telefon und Rückruf-Zettel (AP-221)
 
-[ADR 0074](0074-rueckruf-zettel-im-kern.md) (vorgeschlagen) ergänzt Abschnitt 1 um die Frage am Telefon (Fassung 2) und die Abschnitte 4, 5 und 7 um den Rückruf-Zettel mit der Zielart `callback_ticket`.
+[ADR 0074](0074-rueckruf-zettel-im-kern.md) ergänzt Abschnitt 1 um die Frage am Telefon (Fassung 2) und die Abschnitte 4, 5 und 7 um den Rückruf-Zettel mit der Zielart `callback_ticket`.

@@ -1,7 +1,7 @@
 # AP-221 · Anrufmanager KI V5: Rückruf-Zettel, Einwilligung, gemerkte Adresse
 
 - **Status:** in Arbeit
-- **Angelegt:** 2026-12-12 · **Zuletzt geändert:** 2026-12-13
+- **Angelegt:** 2026-12-12 · **Zuletzt geändert:** 2026-12-14
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-11 und 2026-12-12, für die Teile ohne neue Entscheidung
@@ -20,7 +20,7 @@ Diese Runde baut nur den Server (V5.1 bis V5.3): Die KI kann einen Rückruf-Zett
 
 ## Einordnung
 
-- **Berührt:** [FEST] Regeln 1, 3, 5, 6, 7, 8 · [OFFEN] Q4, Q10 · [ADR 0074](../decisions/0074-rueckruf-zettel-im-kern.md) (vorgeschlagen), Nachträge zu ADR 0060, 0066 und 0070
+- **Berührt:** [FEST] Regeln 1, 3, 5, 6, 7, 8 · [OFFEN] Q4, Q10 · [ADR 0074](../decisions/0074-rueckruf-zettel-im-kern.md), Nachträge zu ADR 0060, 0066 und 0070
 - **Business Brain:** nichts
 - **Nicht Teil dieses Pakets:** Durchstellen und zweite Nummer (Twilio, ADR 0067), Wortlaut der Einwilligungsfrage (Anwalt)
 
@@ -31,9 +31,9 @@ Diese Runde baut nur den Server (V5.1 bis V5.3): Die KI kann einen Rückruf-Zett
 | V5.1 | Zettel im Kern: anlegen, Bestellung anhängen, erledigen; Löschweg, Auskunft, Löschregister | gebaut | — |
 | V5.2 | `escalate_to_human` auf dem Server, 503 bei unklarem Ausgang | gebaut | V5.1 |
 | V5.3 | Einwilligung in `create_order` (K20), Fassung der Frage im Nachweis | gebaut | — |
-| V5.4 | Gemerkte Adresse (K21) | offen | ADR 0074 B5; V11 und V12 gemergt |
-| V5.5a | Löschfrist für Zettel in der täglichen Durchsicht | offen | ADR 0074 B1 |
-| V5.5b | Routen: offene Zettel lesen, erledigen | offen | Frage 6 |
+| V5.4 | Gemerkte Adresse (K21) | offen, entschieden: Merkmal an `quote_order` (B5) | Code-Ansage |
+| V5.5a | Löschfrist für Zettel in der täglichen Durchsicht | offen, Frist entschieden (B1); Pflicht vor dem ersten echten Zettel | Code-Ansage |
+| V5.5b | Routen: offene Zettel lesen, erledigen | offen | Frage 1 |
 | V5.5c | Entwurf im Prototyp, dann Anzeige in der Annahme und in der Auskunft des Inhabers | offen | Sirat sieht den Entwurf |
 | V5.6 | Retell-Vorlage: Übergabe-Knoten, Frage „merken?“, Durchstellen | gesperrt | V5.5a bis c ausgeliefert; zweite Nummer; Vorlagen v3 und v4 gemergt |
 
@@ -50,7 +50,7 @@ Diese Runde baut nur den Server (V5.1 bis V5.3): Die KI kann einen Rückruf-Zett
 - [x] Am Telefon merkt sich flovu eine Adresse nur bei klarem Ja, Lieferung, übermittelter Nummer und bekannter Fassung der Frage; die Bestellung entsteht immer
 - [x] Zwei Restaurants sehen nichts voneinander; kein Personendatum in Log oder Meldung
 - [x] `pnpm check:throwaway` grün mit der endgültigen Migrationsnummer 0063
-- [ ] Sirat hat ADR 0074 entschieden
+- [x] Sirat hat ADR 0074 entschieden (2026-12-14)
 
 ## Team
 
@@ -79,20 +79,13 @@ Diese Runde baut nur den Server (V5.1 bis V5.3): Die KI kann einen Rückruf-Zett
 
 ## Braucht von Sirat
 
-Angefragt am 2026-12-12; Begründungen in [ADR 0074](../decisions/0074-rueckruf-zettel-im-kern.md).
+[ADR 0074](../decisions/0074-rueckruf-zettel-im-kern.md) ist seit 2026-12-14 mit allen Empfehlungen angenommen (B1 bis B7, Entwurf auf dem Zettel). Offen:
 
 | Nr. | Frage | Empfehlung |
 |---|---|---|
-| 1 | Löschfrist eines Zettels (B1, Anwalt bestätigt) | 7 Tage nach „erledigt“, spätestens 30 Tage nach Anlage |
-| 2 | Speichern, wer „erledigt“ getippt hat (B2) | nein, nur der Zeitpunkt |
-| 3 | Zettel als Ereignis im Bestellbuch (B3) | nein; die Annahme fragt alle 30 s nach |
-| 4 | Erledigten Zettel wieder öffnen (B4) | nein |
-| 5 | Gemerkte Adresse: Kennung oder einfaches Merkmal (B5) | Merkmal, der Server schlägt selbst nach |
-| 6 | Wer sieht und erledigt Zettel | Annahme und Inhaber |
-| 7 | Entwurf auf dem Zettel, obwohl FA-03 nur Nummer, Anliegen und Zeit nennt | ja, dem Studio folgen; FA-03 nachziehen |
-| 8 | Fehlende Rückrufnummer beim zweiten Aufruf nachtragen (B6) | ja, einmal, vor V5.6 |
-| 9 | „Ja“ am Telefon ersetzt eine andere, schon gemerkte Adresse (B7) | nein, gefälschte Anrufernummern wären sonst ein Einfallstor |
-| 10 | Anzeige wie oben vorgeschlagen im Prototyp entwerfen | ja, als nächster Schritt |
+| 1 | Wer sieht und erledigt Zettel | Annahme und Inhaber |
+| 2 | Anzeige wie oben vorgeschlagen im Prototyp entwerfen | ja, als nächster Schritt |
+| 3 | Code-Ansage für B1 (Löschfrist), B5 (gemerkte Adresse), B6 (Nummer nachtragen), B7 (Adresse am Telefon nicht ersetzen) | ja, B1 zuerst |
 
 **An den Anwalt:** Frist · Grund „Allergie“ als Gesundheitsdatum · Anrufer, die nie bestellt haben · Einwilligung am Telefon ohne Audio · Vorlesen der Straße.
 

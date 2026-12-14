@@ -1,9 +1,9 @@
 # 0074 · Rückruf-Zettel im Kern und Einwilligung am Telefon
 
-- **Status:** vorgeschlagen
+- **Status:** angenommen (Sirat, 2026-12-14); die Frist aus B1 bestätigt noch der Anwalt
 - **Datum:** 2026-12-12
 - **Stufe:** [STACK] — innerhalb von [FEST] Regel 2 (Modulgrenze), 3 (ein Eingang), 5 (Gehirn vs. Hände), 6 (Mandantentrennung), 7 (Event-Log), 8 (keine Personendaten in Logs). Nachtrag zu [ADR 0066](0066-kundeneintrag-und-loeschweg.md), löst den Punkt „Abgrenzung“ aus [ADR 0070](0070-angebot-mit-nummer.md) ein. **Keine [FEST]-Entscheidung wird neu verhandelt.**
-- **Entschieden von:** offen — Teil B entscheidet Sirat; Entwurf `architect` (AP-221, Epic AP-192, Scheibe V5)
+- **Entschieden von:** Sirat, 2026-12-14, B1 bis B7 wie empfohlen; Entwurf `architect` (AP-221, Epic AP-192, Scheibe V5)
 
 ## Anlass
 
@@ -45,7 +45,9 @@ Grundlage: Studio-Entscheidungen von Sirat (2026-12-02/04) und die bestehenden A
    - Die Fassung ist Eingabe, der Kern verzweigt nicht nach Kanal (Regel 3). Die Route der Annahme nimmt das Feld nicht an; ohne Angabe gilt 1.
    - Fehlt oder misslingt die Angabe, bleibt die Bestellung gültig. Eine Wiederholung ändert die erste Antwort nicht.
 
-## B · Schlägt dieser ADR vor, Sirat entscheidet
+## B · Entschieden von Sirat am 2026-12-14
+
+Es gilt jeweils die Empfehlung: B1 Option b (7 Tage nach „erledigt“, spätestens 30 Tage nach Anlage), B2 nein, B3 nein, B4 nein, B5 Option b (Merkmal), B6 ja, B7 nein. Gebaut ist davon noch nichts außer B2 bis B4, die der Stand aus AP-221 schon einhält.
 
 **B1 · Löschfrist des Zettels** (Q10, Frist bestätigt der Anwalt). Ein Zettel ohne Nummer und ohne Bestellung kann trotzdem Name und Adresse tragen. Dasselbe gilt, wenn ein Mensch den Zettel erledigt und im selben Gespräch danach noch eine Bestellung entsteht: Sie kommt nicht mehr auf den Zettel, sein Entwurf bleibt. Solche Zettel findet weder die Rufnummer noch die Bestellnummer, nur eine Frist löscht sie. Sie muss an `callback_tickets` selbst hängen und jeden Zettel treffen, auch einen mit Bestellung; die heutige Durchsicht sieht nur Bestellungen mit Kundendaten. **Die Durchsicht ist deshalb Pflicht vor dem ersten echten Zettel.** Mit V5.5a zu klären: Nannte der Anrufer seine Nummer nur für den Rückruf, führt allein der Zettel von ihr zur Bestellung. Ist er gelöscht (oder war er schon erledigt, als die Bestellung entstand), findet die Nummer deren Kundendaten nicht mehr, nur noch die Bestellnummer und deren eigene Frist.
 
@@ -79,7 +81,7 @@ In beiden Fällen gilt: Adresse nur bei `delivery`, vorgelesen wird die Straße 
 
 **B7 · Darf ein „Ja“ am Telefon eine schon gemerkte, andere Adresse ersetzen?** Eine Anrufernummer lässt sich fälschen. Wer mit der Nummer eines Stammgasts bestellt und „ja“ sagt, ersetzt dessen Adresse. ADR 0066 erlaubt das Auffrischen für die Annahme, wo ein Mensch zuhört. Empfehlung: **nein**, am Telefon nur neu anlegen oder dieselbe Adresse auffrischen; zu bauen, bevor die Vorlage die Frage stellt.
 
-**An den Anwalt (Q10), keine Entscheidung von Sirat:** Frist aus B1 · Ist schon der Grund `allergy` ein Gesundheitsdatum, oder eine weggelassene Zutat im Entwurf? · Rechtsgrundlage für Anrufer, die nie bestellt haben · Muss die Auskunft die gewünschten Gerichte nennen? · Vorlesen der Straße trotz möglicher gefälschter Anrufernummer (E25) · Einwilligung am Telefon mit Nachweis ohne Audio (K20).
+**Offen beim Anwalt (Q10):** Frist aus B1 · Ist schon der Grund `allergy` ein Gesundheitsdatum, oder eine weggelassene Zutat im Entwurf? · Rechtsgrundlage für Anrufer, die nie bestellt haben · Muss die Auskunft die gewünschten Gerichte nennen? · Vorlesen der Straße trotz möglicher gefälschter Anrufernummer (E25) · Einwilligung am Telefon mit Nachweis ohne Audio (K20).
 
 ## Betrachtete Alternativen
 
@@ -114,7 +116,7 @@ Monolith: eine Tabelle, kein neuer Dienst. Modulgrenze: `voice` ruft nur Kern-Be
 
 ## Folgen
 
-- Nachzuziehen durch `doc-updater` nach Sirats Zustimmung: ADR 0066 (Abschnitte 1, 4, 7), ADR 0007 (Vorlese-Stufe), ADR 0069 (Messvorgabe: `escalated` wird gesetzt), Datenwörterbuch, Q4 und Q10, FA-03 (Zettel vor dem Durchstellen, Grund `preorder_too_far`, Entwurf auf dem Zettel statt „nur Rufnummer, Anliegen, Zeitpunkt“), Studio F6 (Reihenfolge des Entwurfs), Betriebs-Anleitung zum Rückroll.
+- Nachgezogen: ADR 0060, 0066 und 0070, Datenwörterbuch, Q4 und Q10, FA-03, Betriebs-Anleitung zum Rückroll. Mit V5.4 und V5.6 nachzuziehen: ADR 0007 (Vorlese-Stufe), ADR 0069 (Messvorgabe: `escalated` wird gesetzt), Studio F6 (Reihenfolge des Entwurfs) und E21 (Merkmal statt `address_ref`).
 - Vor dem ersten echten Zettel stehen: Frist-Durchsicht (B1), Anzeige am Tablet, Auskunft und Löschen im Inhaber-Bereich samt Datei (heute zeigt die Seite bei einem bloßen Zettel „Nichts gespeichert“), Ausrollen Schritt 1 und 2. Bis dahin hält nur die Vorlage die Funktion zurück: Ihre Prüfliste kennt `escalate_to_human` jetzt als bekannte Funktion, ein Test vergleicht die angebotenen Namen genau.
 - Mit V5.6 zu prüfen: der Entwurf in der Form von `quote_order` (das Studio schickt ihn als Text, den verwirft der Server), eigene Drossel für `escalate_to_human`, eine Meldung, wenn auch der zweite Versuch scheitert, und ein unlesbarer Aufruf, der heute 200 bekommt.
 
