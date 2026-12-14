@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { flushSync } from 'react-dom';
 import type { OrderType, SessionInfo } from '@fluvo/schemas';
+import type { CallbackTicketsApi } from './api/callback-tickets';
 import type { NewOrderApi } from './api/new-order';
 import type { OrderChangedBonApi } from './api/order-changed-bon';
 import type { OrderReprintApi } from './api/order-reprint';
@@ -21,6 +22,8 @@ import type {
   TodaySheetApi,
   OrderAmendApi,
 } from './api/orders';
+import { CallbackSaidRegion } from './callbacks/CallbackSection';
+import { useShellCallbacks, useTakeOver } from './callbacks/use-shell-callbacks';
 import {
   ConnectionNotes,
   SNAPSHOT_NOT_SAVED,
@@ -160,6 +163,14 @@ function unclearNote(draft: OrderDraft): string {
   return `Bestellung ${draftName(draft)} ungeklärt — erst in der Übersicht prüfen, ob sie schon da ist.`;
 }
 
+// Text neben einer neuen Eingabe, dazu der Hinweis auf eine noch ungeklärte.
+function besideUnclear(text: string | null, state: DraftsState): string {
+  const unclear = state.drafts.find(isUnclear);
+  return [text, unclear === undefined ? null : unclearNote(unclear)]
+    .filter((part) => part !== null)
+    .join(' ');
+}
+
 // Satz zum Ausgang einer Anlage in einer nicht angezeigten Eingabe; `null`, wenn es nichts zu sagen gibt.
 // Nur Bestellart, Stand und die letzten Ziffern der Rufnummer (wie im Kopf), nie mehr.
 // Während einer Störung abgeschickt und angelegt: dazu der Satz der Bestätigung zum Papierzettel.
@@ -209,6 +220,7 @@ function isFull(state: DraftsState): boolean {
 // Eine sichtbare Meldung der Hülle und wie lange sie stimmt:
 //  - `info`: bis zum nächsten Wechsel der Ansicht (Verwerfen, Tageswechsel);
 //  - `full`: solange das Tablet voll ist;
+//  - `taken`: solange die übernommene Eingabe offen ist und die ungeklärten noch ungeklärt sind;
 //  - `watch`: solange jede genannte Eingabe noch im genannten Stand ist (Ausgänge im Hintergrund,
 //    ungeklärte Eingabe neben einer neuen).
 interface Watched {
@@ -219,6 +231,7 @@ interface Watched {
 type MessageScope =
   | { readonly kind: 'info' }
   | { readonly kind: 'full' }
+  | { readonly kind: 'taken'; readonly draftId: string; readonly unclear: readonly Watched[] }
   | { readonly kind: 'watch'; readonly drafts: readonly Watched[] };
 
 interface ShellMessage {
@@ -231,18 +244,35 @@ function watching(draft: OrderDraft): Watched {
   return { id: draft.id, kind: draft.submission.kind };
 }
 
+function stillWatched(drafts: readonly Watched[], state: DraftsState): boolean {
+  return drafts.every((watched) =>
+    state.drafts.some((draft) => draft.id === watched.id && draft.submission.kind === watched.kind),
+  );
+}
+
+function endsWithView({ kind }: MessageScope): boolean {
+  return kind === 'info' || kind === 'taken';
+}
+
+function besideScope(state: DraftsState): MessageScope {
+  const unclear = state.drafts.find(isUnclear);
+  return unclear === undefined ? { kind: 'info' } : { kind: 'watch', drafts: [watching(unclear)] };
+}
+
+function takenScope(state: DraftsState, draftId: string): MessageScope {
+  return { kind: 'taken', draftId, unclear: state.drafts.filter(isUnclear).map(watching) };
+}
+
 function stillTrue(scope: MessageScope, state: DraftsState): boolean {
   switch (scope.kind) {
     case 'info':
       return true;
     case 'full':
       return isFull(state);
+    case 'taken':
+      return state.activeId === scope.draftId && stillWatched(scope.unclear, state);
     case 'watch':
-      return scope.drafts.every((watched) =>
-        state.drafts.some(
-          (draft) => draft.id === watched.id && draft.submission.kind === watched.kind,
-        ),
-      );
+      return stillWatched(scope.drafts, state);
   }
 }
 
@@ -267,6 +297,8 @@ export interface ShellProps {
   readonly orderChangedBonApi?: OrderChangedBonApi | undefined;
   // Druckzustand für Übersicht, „Heute“ und die Bestätigung nach dem Anlegen; ohne sie steht nichts zum Druck da.
   readonly printingApi?: PrintingApi | undefined;
+  // Rückruf-Zettel der Telefon-KI in der Übersicht; ohne sie gibt es den Abschnitt „Zurückrufen“ nicht.
+  readonly callbackTicketsApi?: CallbackTicketsApi | undefined;
   // Offene Eingaben des Tablets; die App hält sie, damit sie Personenwechsel und neue Anmeldung
   // überstehen.
   readonly drafts: DraftsStore;
@@ -333,6 +365,27 @@ function amendPropsOf(
   return { amend: { orders, ordering, ...(changedBon === undefined ? {} : { changedBon }) } };
 }
 
+// Platz für eine neue Eingabe: ist das Tablet voll, gibt eine im Hintergrund angelegte (noch nicht
+// gesehene) Eingabe ihren Platz frei; die Meldung sagt es. `null`, wenn nichts geschlossen wurde.
+function useMakeRoom(drafts: DraftsStore): () => string | null {
+  const { close } = drafts;
+  return useCallback((): string | null => {
+    const { state } = drafts;
+    if (canOpenDraft(state)) return null;
+    if (
+      state.drafts.some(
+        (candidate) => candidate.submission.kind === 'editing' && !hasContent(candidate),
+      )
+    ) {
+      return null;
+    }
+    const created = state.drafts.find((candidate) => candidate.submission.kind === 'created');
+    if (created?.submission.kind !== 'created') return null;
+    close(created.id);
+    return `Bestellung ${created.submission.order.orderNumber} angelegt — Bestätigung geschlossen.`;
+  }, [drafts, close]);
+}
+
 export function Shell({
   session,
   ordersApi,
@@ -344,6 +397,7 @@ export function Shell({
   orderReprintApi,
   orderChangedBonApi,
   printingApi,
+  callbackTicketsApi,
   drafts,
   connection = 'online',
   outageMarks = NO_OUTAGE_MARKS,
@@ -493,7 +547,9 @@ export function Shell({
       const current = draftRef.current;
       const leavingConfirmation = viewRef.current === 'new' && next !== 'new';
       if (leavingConfirmation && current.submission.kind === 'created') closeDraft(current.id);
-      setNotes((now) => (now.message?.scope.kind === 'info' ? { ...now, message: null } : now));
+      setNotes((now) =>
+        now.message !== null && endsWithView(now.message.scope) ? { ...now, message: null } : now,
+      );
       setView(next);
       if (next !== 'orders') setCovered(false);
     },
@@ -514,36 +570,16 @@ export function Shell({
     [enter],
   );
 
-  // Platz für eine neue Eingabe: ist das Tablet voll, gibt eine im Hintergrund angelegte (noch nicht
-  // gesehene) Eingabe ihren Platz frei; die Meldung sagt es. `null`, wenn nichts geschlossen wurde.
-  const makeRoom = useCallback((): string | null => {
-    const { state } = drafts;
-    if (canOpenDraft(state)) return null;
-    if (
-      state.drafts.some(
-        (candidate) => candidate.submission.kind === 'editing' && !hasContent(candidate),
-      )
-    ) {
-      return null;
-    }
-    const created = state.drafts.find((candidate) => candidate.submission.kind === 'created');
-    if (created?.submission.kind !== 'created') return null;
-    closeDraft(created.id);
-    return `Bestellung ${created.submission.order.orderNumber} angelegt — Bestätigung geschlossen.`;
-  }, [drafts, closeDraft]);
+  const makeRoom = useMakeRoom(drafts);
 
   // Neben einer neuen Eingabe: steht noch eine ungeklärte, sagt die Hülle sichtbar, was zu tun ist.
   const noteBesideNew = useCallback(
     (freed: string | null) => {
-      const unclear = drafts.state.drafts.find(isUnclear);
-      const texts = [freed, unclear === undefined ? null : unclearNote(unclear)].filter(
-        (text): text is string => text !== null,
-      );
-      if (texts.length === 0) silence();
-      else if (unclear === undefined) announce(texts.join(' '));
-      else announce(texts.join(' '), { kind: 'watch', drafts: [watching(unclear)] });
+      const text = besideUnclear(freed, drafts.state);
+      if (text === '') silence();
+      else announce(text, besideScope(drafts.state));
     },
-    [drafts.state.drafts, announce, silence],
+    [drafts.state, announce, silence],
   );
 
   // Nach „+ Neue Bestellung“ (wie Prototyp `newdraft`) und nach einem Kopfknopf geht der Fokus ins
@@ -651,6 +687,21 @@ export function Shell({
 
   const todaySheetApi = useTodaySheetApi(ordersApi, orderHistoryApi);
   const printing = useShellPrinting(printingApi, connection, view, sessionExpiredWhileShown);
+  const takeOver = useTakeOver({
+    openFilled: drafts.openFilled,
+    makeRoom,
+    show,
+    announce: (text, draftId) =>
+      announce(besideUnclear(text, drafts.state), takenScope(drafts.state, draftId)),
+    fullText: FULL_TEXT,
+  });
+  const callbacks = useShellCallbacks(callbackTicketsApi, {
+    ordering: newOrderApi,
+    connection,
+    view,
+    onSessionExpired: sessionExpiredWhileShown,
+    onTakeOver: takeOver,
+  });
 
   useEffect(() => {
     // Bleibt die Ansicht gleich (etwa der Verlaufseintrag eines Blatts auf „Neue Bestellung“), gibt es
@@ -850,6 +901,7 @@ export function Shell({
       <p role="status" className="visually-hidden shell__sr">
         {spoken === null ? null : <span key={spoken.key}>{spoken.text}</span>}
       </p>
+      <CallbackSaidRegion said={callbacks.view.said} silent={covered || view !== 'orders'} />
       {/* Nie inert; mit offenem Blatt sagt das Blatt die Störung an, damit sie trotz `aria-modal` zu hören ist. */}
       <ShellPrintAlert printing={printing} timezone={session.timezone}>
         {view === 'new' ? (
@@ -929,6 +981,7 @@ export function Shell({
               onShowAreaChoice={onShowAreaChoice}
               printingApi={printingApi}
               printStatus={printing.view}
+              callbacks={callbackTicketsApi === undefined ? undefined : callbacks}
               {...(onOpenListLoaded === undefined ? {} : { onOpenListLoaded })}
               {...amendPropsOf(orderAmendApi, newOrderApi, orderChangedBonApi)}
             />

@@ -9,18 +9,21 @@ import {
   type VoiceFunctionCall,
   type VoiceProviderName,
 } from '@fluvo/schemas';
+import { ownField } from '../../own-field.js';
+import { endReasonOf } from './end-reason.js';
 import type { VoiceCallEventReading } from '../../voice-provider.js';
 
 // Retell-Bodies in die neutralen Formen. Gelesen werden nur die benoetigten Felder; Transkript, `transcript_object`,
-// `metadata` und Rufnummern fallen weg (Regel 8). `call_started` und `call_ended` werden verarbeitet, jedes andere
-// Ereignis gilt als `ignored`. Die Dauer kommt aus `duration_ms`, sonst aus Ende minus Beginn.
+// `metadata`, Variablen, Kosten und Rufnummern fallen weg (Regel 8), vom Grund des Endes bleibt nur ein fester Code.
+// `call_started` und `call_ended` werden verarbeitet, jedes andere Ereignis gilt als `ignored`. Die Dauer kommt aus
+// `duration_ms`, sonst aus Ende minus Beginn.
 
 const PROVIDER: VoiceProviderName = 'retell';
 const MS_PER_SECOND = 1_000;
 
 // Eine angefangene Sekunde zaehlt als ganze: Die Dauer dient der Abrechnung der Gespraechszeit, und eine abgerundete
 // Dauer zaehlte jeden Anruf zu kurz, einen sehr kurzen sogar als null Sekunden.
-function wholeSeconds(ms: number): number {
+export function wholeSeconds(ms: number): number {
   return Math.ceil(ms / MS_PER_SECOND);
 }
 
@@ -80,6 +83,7 @@ export function readRetellCallEvent(body: unknown): VoiceCallEventReading {
           started_at: start === undefined ? null : new Date(start),
           ended_at: new Date(end),
           duration_seconds: wholeSeconds(durationMs),
+          end_reason: endReasonOf(call.disconnection_reason),
         },
         callId,
       );
@@ -103,12 +107,6 @@ export function parseRetellFunctionCall(body: unknown): VoiceFunctionCall | unde
     caller_phone: callerPhoneOf(ownField(body, 'call')),
   });
   return neutral.success ? neutral.data : undefined;
-}
-
-// Ein eigenes Feld eines schlichten Objekts; nichts aus der Prototyp-Kette und nichts aus einem Array.
-function ownField(value: unknown, key: string): unknown {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
-  return Object.hasOwn(value, key) ? Reflect.get(value, key) : undefined;
 }
 
 function phoneOrNull(value: unknown): string | null {

@@ -89,7 +89,12 @@ function fakeApi(options: FakeOptions = {}) {
     erase: (body) => {
       calls.erase.push(body);
       return Promise.resolve(
-        options.erase?.(body) ?? { status: 'ok', customerEntries: 1, orders: 2 },
+        options.erase?.(body) ?? {
+          status: 'ok',
+          customerEntries: 1,
+          orders: 2,
+          callbackTickets: 0,
+        },
       );
     },
   };
@@ -370,7 +375,7 @@ describe('OwnerCustomerData', () => {
 
   it('erases only the customer entry; the orders keep their data', async () => {
     const { api, calls } = fakeApi({
-      erase: () => ({ status: 'ok', customerEntries: 1, orders: 0 }),
+      erase: () => ({ status: 'ok', customerEntries: 1, orders: 0, callbackTickets: 0 }),
     });
     renderPage(api);
     await searchFor('030 23125 017');
@@ -387,7 +392,7 @@ describe('OwnerCustomerData', () => {
   it('erases the customer data of one order by its id', async () => {
     const { api, calls } = fakeApi({
       search: () => ({ status: 'ok', report: { customer: null, orders: [order()] } }),
-      erase: () => ({ status: 'ok', customerEntries: 0, orders: 1 }),
+      erase: () => ({ status: 'ok', customerEntries: 0, orders: 1, callbackTickets: 0 }),
     });
     renderPage(api);
     fireEvent.click(screen.getByRole('button', { name: 'Bestellnummer' }));

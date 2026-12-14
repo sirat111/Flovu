@@ -70,7 +70,7 @@ Danach druckt fluvo: Bestellungen werden zu Druckaufträgen in einer Warteschlan
 | S2 | Warteschlange und Drucker als Gerät | fertig — [AP-125](AP-125-druckauftraege-drucker.md) |
 | S3 | Bon-Layout und StarPRNT-Befehle | fertig — [AP-124](AP-124-restaurant-stammdaten.md), [AP-126](AP-126-bon-layout.md), [AP-127](AP-127-bon-druckbefehle.md) |
 | S4 | Auslöser nach Quittierung oder Handanlage | **halb** — Handanlage fertig ([AP-128](AP-128-druck-ausloeser.md)); nach Quittierung einer KI-Bestellung fehlt |
-| S5 | Notdruck nach 2 Minuten | offen — braucht einen Zeitgeber im Server |
+| S5 | Notdruck nach 2 Minuten | offen — [AP-229](AP-229-notdruck.md), vor AP-067 (Sirat 2026-12-14) |
 | S6 | Abfrage-Route, `PrintProvider`, Test-Drucker | fertig — [AP-129](AP-129-cloudprnt-route.md) |
 | S7 | Warnung „Bon nicht gedruckt“, Druckzustand in den Lese-Schemas | fertig — Scheibe A (#279), vorgeführt 2026-12-02 |
 | S8 | Pflicht-Hinweis beim Adress-Nachtrag, Sperre in `recordReprintDecision` | fertig — Scheibe B (#283, #286, #288), vorgeführt 2026-12-05 |

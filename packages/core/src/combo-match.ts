@@ -110,7 +110,7 @@ function at<T>(values: readonly T[], index: number): T {
   return present(values[index], 'combo assignment: index out of range');
 }
 
-interface Piece {
+export interface Piece {
   readonly part_index: number;
   readonly part: ComboPart;
 }
@@ -119,7 +119,7 @@ type Pieces =
   | { readonly ok: true; readonly pieces: readonly Piece[] }
   | { readonly ok: false; readonly error: 'invalid_count' };
 
-function piecesOf(offer: ComboOffer): Pieces {
+export function piecesOf(offer: ComboOffer): Pieces {
   const total = offer.parts.reduce((sum, part) => sum + part.quantity, 0);
   if (
     !offer.parts.every((part) => Number.isSafeInteger(part.quantity) && part.quantity >= 1) ||
@@ -138,7 +138,7 @@ function piecesOf(offer: ComboOffer): Pieces {
 // Ein Platz fuer ein Stueck: eine Position mit Menge 1 ist ein Platz, eine mit Menge n bis zu n Plaetze. `split`: die
 // Position muss vor der Wahl aufgeteilt werden. `rank`: die Platz-Nummer in der Reihenfolge der Positionen; sie bleibt,
 // auch wenn die Zuordnung nur einen Teil der Plaetze ansieht (`bestSlots`).
-interface Slot {
+export interface Slot {
   readonly item_index: number;
   readonly position: ComboPosition;
   readonly split: boolean;
@@ -179,9 +179,9 @@ function savingCost(position: ComboPosition, part: ComboPart): SavingCost {
 
 // `savingCost` je Bestandteil und Position, einmal gerechnet: Er haengt nur von beiden ab, nicht von den noch freien
 // Stuecken, und der Vorschlag fragt ihn ueber alle Runden immer wieder.
-type CostOf = (part: ComboPart, position: ComboPosition) => SavingCost;
+export type CostOf = (part: ComboPart, position: ComboPosition) => SavingCost;
 
-function memoizedCosts(): CostOf {
+export function memoizedCosts(): CostOf {
   const costs = new Map<ComboPart, Map<ComboPosition, SavingCost>>();
   return (part, position) => {
     const byPosition = costs.get(part) ?? new Map<ComboPosition, SavingCost>();
@@ -194,7 +194,7 @@ function memoizedCosts(): CostOf {
 
 // Wonach zuerst zugeordnet wird: `saving` nach der Ersparnis; `list_price` nach der hoechsten Summe der Kartenpreise
 // (damit liegt der Kombipreis am ehesten darunter und die Kombi wirkt), bei gleicher Summe nach der Ersparnis.
-type AssignBy = 'saving' | 'list_price';
+export type AssignBy = 'saving' | 'list_price';
 
 function magnitudeOf(value: bigint): bigint {
   return value < 0n ? -value : value;
@@ -270,7 +270,7 @@ type Assignment =
 // Vorliebe fuer fruehere Plaetze), dann mit `orderParts` je Platz in Reihenfolge der kleinere Bestandteil.
 // Die Stufen sind so gestaffelt, dass keine untere eine obere ueberstimmt; die letzte waechst mit der Zahl der Plaetze
 // hoch, darum nur bei der Wahl (hoechstens `MAX_COMBO_PIECES` Plaetze).
-function assignPieces(
+export function assignPieces(
   pieces: readonly Piece[],
   slots: readonly Slot[],
   by: AssignBy,
@@ -468,7 +468,7 @@ function compareSuggestions(a: ComboSuggestion, b: ComboSuggestion): number {
   );
 }
 
-function coversPosition(offer: ComboOffer, position: ComboPosition): boolean {
+export function coversPosition(offer: ComboOffer, position: ComboPosition): boolean {
   return offer.parts.some((part) => selectionCovers(part, position.target));
 }
 
@@ -487,18 +487,20 @@ const MAX_COMBO_SUGGESTION_SLOTS = 2 * MAX_COMBO_PIECES;
 // Welche Plaetze die Zuordnung nach `by` ansehen muss. Jeder Bestandteil ordnet seine Plaetze wie `assignPieces`
 // (Kosten-Stufen, dann Aufteilung, dann Platz-Nummer). Reihum nimmt jedes Stueck den besten noch nicht genommenen
 // Platz seines Bestandteils, bis von jedem Bestandteil so viele beste Plaetze in der Auswahl liegen, wie die Kombi
-// Stuecke hat, oder `MAX_COMBO_SUGGESTION_SLOTS` erreicht ist. Ohne die Grenze aendert das die Zuordnung nicht: Laege
+// Stuecke hat, oder `limit` erreicht ist. Ohne die Grenze aendert das die Zuordnung nicht: Laege
 // ein Stueck auf einem schlechteren Platz, waere einer dieser besten frei (die uebrigen Stuecke belegen hoechstens
 // einen weniger), und der Wechsel dorthin waere billiger. Die erste Runde gibt jedem Stueck einen eigenen Platz, solange
 // sein Bestandteil noch einen hat. Ein ungueltiger Betrag auf irgendeinem abgedeckten Paar scheitert wie in
-// `assignPieces`. Nur fuer den Vorschlag (`assignPieces` mit `orderParts = false`): Mit `orderParts` haengt die letzte
+// `assignPieces`. Nur (`assignPieces` mit `orderParts = false`): Mit `orderParts` haengt die letzte
 // Gleichstands-Stufe an der Ziffer je Platz und damit an der Zahl der Plaetze, das Tauschargument traegt dort nicht.
-// `matchCombo` nutzt diese Auswahl darum nie; es sieht ohnehin nur die gewaehlten Positionen.
-function bestSlots(
+// `matchCombo` nutzt diese Auswahl darum nie; es sieht ohnehin nur die gewaehlten Positionen. Die Zuordnung gewuenschter
+// Kombis (`combo-assign.ts`) setzt die Grenze so hoch, dass sie nie greift.
+export function bestSlots(
   pieces: readonly Piece[],
   slots: readonly Slot[],
   by: AssignBy,
   costOf: CostOf,
+  limit = MAX_COMBO_SUGGESTION_SLOTS,
 ): SlotChoice {
   const byPosition = new Map<number, Slot[]>();
   for (const slot of slots) {
@@ -535,7 +537,7 @@ function bestSlots(
   const keep = new Set<number>();
   for (let round = 0; round < pieces.length; round++) {
     for (const piece of pieces) {
-      if (keep.size === MAX_COMBO_SUGGESTION_SLOTS) break;
+      if (keep.size === limit) break;
       const list = present(ranked.get(piece.part_index), 'bestSlots: part without a list');
       while (list.next < list.slots.length && keep.has(at(list.slots, list.next).rank)) list.next++;
       // Liegen seine so vielen besten Plaetze, wie die Kombi Stuecke hat, schon alle in der Auswahl, ist der

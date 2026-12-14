@@ -9,7 +9,7 @@ import { withoutDockerOverrides } from '../image-check/docker.mjs';
 // FLOVU_TEST_ENV_SOURCE), die Datenbank-Tests allein
 // (um einen roten Fall ohne die ganze Kette zu wiederholen) oder die App mit denselben Testdaten zum
 // Ansehen im Browser (läuft, bis sie beendet wird; danach wird die Datenbank entfernt), wahlweise mit einem
-// angemeldeten Drucker oder mit eingeschaltetem Betreiber-Bereich samt Vorführ-Konto.
+// angemeldeten Drucker, mit Rückruf-Zetteln der Telefon-KI oder mit eingeschaltetem Betreiber-Bereich samt Vorführ-Konto.
 export const THROWAWAY_SCRIPTS = [
   'check',
   'demo:meldeweg',
@@ -20,11 +20,13 @@ export const THROWAWAY_SCRIPTS = [
   'demo:voice-retell',
   'demo:voice-agent',
   'demo:voice-agent-sync',
+  'demo:voice-after-call',
   'demo:voice-order',
   'test:e2e',
   'test:db',
   'serve:e2e:env',
   'serve:printer:env',
+  'serve:callbacks:env',
   'serve:betreiber:env',
 ];
 

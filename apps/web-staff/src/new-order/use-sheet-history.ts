@@ -1,10 +1,10 @@
 import { useEffect, useRef } from 'react';
-import { pathForView } from '../view-url';
+import { pathForView, type ShellView } from '../view-url';
 // Nur der Zufallsgenerator einer UUID; die Kennung ist nie die ID einer Eingabe.
 import { newDraftId as newEntryKey } from './order-draft';
 
 // Verlaufseintrag eines offenen Blatts auf „Neue Bestellung“ (Positionsblatt, Rückfrage vor dem
-// Anlegen, Rückfrage vor dem Verwerfen). Auf dem Android-Tablet ist die Zurück-Taste bzw. -Geste der
+// Anlegen, Rückfrage vor dem Verwerfen) oder in der Übersicht (Blatt eines Rückrufs). Auf dem Android-Tablet ist die Zurück-Taste bzw. -Geste der
 // natürliche Weg, ein Blatt loszuwerden: Sie soll zuerst das Blatt schließen, ohne Wirkung (nichts
 // anlegen, nichts verwerfen), und erst das nächste Zurück verlässt `/neu`. Die Eingabe bleibt dabei im
 // Arbeitsspeicher und steht in der Übersicht als „Offene Eingabe“ (ADR 0042).
@@ -20,7 +20,7 @@ import { newDraftId as newEntryKey } from './order-draft';
 //   gesetzt), bleibt der Verlauf, wie er ist.
 // - Der Merker „Rücksprung unterwegs“ gilt für das ganze Modul, nicht je Seite: Auch die nachrückende
 //   Seite einer anderen Eingabe muss ihn kennen. Öffnet ein Blatt, solange er steht, entsteht sein Eintrag
-//   erst, wenn der Rücksprung angekommen ist — und nur, wenn die Adresse dann noch `/neu` ist. Ein
+//   erst, wenn der Rücksprung angekommen ist — und nur, wenn die Adresse dann noch die seiner Ansicht ist. Ein
 //   `pushState` dazwischen bräche den Rücksprung je nach Browser ab oder ließe ihn auf dem alten Eintrag
 //   landen; beides hinterließe einen verwaisten Eintrag.
 // - Steht beim Einhängen ein fremder Blatt-Eintrag oben (Neuladen, Zurück auf einen alten Eintrag),
@@ -185,6 +185,8 @@ export function useSheetHistory(
   open: boolean,
   onPopClose: () => void,
   keep: () => boolean = () => false,
+  // Ansicht, zu der das Blatt gehört: Nur dort entsteht ein Eintrag, der auf einen Rücksprung wartete.
+  page: ShellView = 'new',
 ): void {
   // Kennung des eigenen Eintrags, solange er besteht.
   const entryRef = useRef<string | null>(null);
@@ -211,7 +213,7 @@ export function useSheetHistory(
     neutraliseForeignEntry(entryRef.current);
     const onPopState = (event: PopStateEvent) => {
       if (event === skippedEvent) {
-        const onPage = window.location.pathname === pathForView('new');
+        const onPage = window.location.pathname === pathForView(page);
         if (openRef.current && entryRef.current === null && onPage) entryRef.current = pushEntry();
         return;
       }
@@ -233,7 +235,7 @@ export function useSheetHistory(
       entryRef.current = null;
       stepBackFrom(key);
     };
-  }, []);
+  }, [page]);
 }
 
 // Eine Zurück-Geste, die ein solcher Dialog abgefangen hat: Der Dialog sagt dann, was er braucht. Gemeldet von

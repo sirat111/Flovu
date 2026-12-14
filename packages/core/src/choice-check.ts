@@ -38,12 +38,28 @@ export function checkChoices(
   };
 }
 
-// Ob eine Position eine Groessen- oder Wahl-ID nennt, die nicht zu ihrem Artikel gehoert.
+// Ob eine Position eine Groessen-, Wahl-, Extra- oder Zutaten-ID nennt, die nicht zu ihrem Artikel gehoert. Ein
+// entferntes Extra und eine entfernte Zutat stehen nicht auf der Karte und gelten ebenso als fremd. Ohne Groessen-ID
+// (eine Artikelpruefung, die noch nach der Groesse fragt) zaehlen nur die uebrigen Teile.
 export function hasForeignPart(
   item: OrderingMenuItem,
-  position: { readonly variant_id: string; readonly choice_ids?: readonly string[] | undefined },
+  position: {
+    readonly variant_id?: string | undefined;
+    readonly choice_ids?: readonly string[] | undefined;
+    readonly option_ids?: readonly string[] | undefined;
+    readonly removed_ingredient_ids?: readonly string[] | undefined;
+  },
 ): boolean {
-  if (!item.variants.some((v) => v.id === position.variant_id)) return true;
+  if (
+    position.variant_id !== undefined &&
+    !item.variants.some((v) => v.id === position.variant_id)
+  ) {
+    return true;
+  }
+  const options = new Set(item.options.map((o) => o.id));
+  if ((position.option_ids ?? []).some((id) => !options.has(id))) return true;
+  const ingredients = new Set(item.ingredients.map((i) => i.id));
+  if ((position.removed_ingredient_ids ?? []).some((id) => !ingredients.has(id))) return true;
   return checkChoices(item.choice_groups, position.choice_ids ?? []).foreign;
 }
 

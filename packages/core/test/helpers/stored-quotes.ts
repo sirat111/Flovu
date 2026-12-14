@@ -31,6 +31,7 @@ export interface DraftLine {
   readonly dish: OrderableItem;
   readonly quantity?: number;
   readonly option_ids?: readonly string[];
+  readonly removed_ingredient_ids?: readonly string[];
 }
 
 function itemsOf(lines: readonly DraftLine[]): SavedQuoteDraft['items'] {
@@ -39,6 +40,9 @@ function itemsOf(lines: readonly DraftLine[]): SavedQuoteDraft['items'] {
     variant_id: line.dish.variantId,
     quantity: line.quantity ?? 1,
     ...(line.option_ids === undefined ? {} : { option_ids: line.option_ids }),
+    ...(line.removed_ingredient_ids === undefined
+      ? {}
+      : { removed_ingredient_ids: line.removed_ingredient_ids }),
   }));
 }
 

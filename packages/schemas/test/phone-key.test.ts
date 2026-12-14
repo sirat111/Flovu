@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_COUNTRY_CALLING_CODE, MAX_PHONE_KEY_DIGITS, phoneKeyOf } from '@fluvo/schemas';
+import {
+  AreaCodeSchema,
+  DEFAULT_COUNTRY_CALLING_CODE,
+  MAX_PHONE_KEY_DIGITS,
+  phoneKeyOf,
+} from '@fluvo/schemas';
 
 // Der Suchschluessel der Rufnummer (ADR 0066 Abschnitt 2): nur Ziffern, Inlands- und internationale Form
 // fallen auf eine Form mit Landesvorwahl. Keine Bibliothek, kein echtes E.164 (Q70). Erfundene Rufnummern.
@@ -34,13 +39,60 @@ describe('phoneKeyOf', () => {
   });
 
   it('puts the given country calling code in front of a national number', () => {
-    expect(phoneKeyOf('01 23125 201', '43')).toBe('43123125201');
+    expect(phoneKeyOf('01 23125 201', { countryCallingCode: '43' })).toBe('43123125201');
     // Die internationale Form bleibt unabhaengig von der Landesvorwahl des Restaurants.
-    expect(phoneKeyOf('+49 30 23125 201', '43')).toBe('493023125201');
+    expect(phoneKeyOf('+49 30 23125 201', { countryCallingCode: '43' })).toBe('493023125201');
   });
 
-  it('keeps a number without any prefix as its digits, without guessing an area code', () => {
+  it('keeps a number without any prefix as its digits when the restaurant has no area code', () => {
     expect(phoneKeyOf('23125 201')).toBe('23125201');
+    expect(phoneKeyOf('23125 201', { areaCode: null })).toBe('23125201');
+  });
+
+  // E16: Die Annahme tippt die Nummer oft ohne Vorwahl, das Telefon liefert sie voll. Mit der Ortsvorwahl des
+  // Restaurants fallen beide auf denselben Schluessel; eine Suche „mit und ohne Vorwahl" gibt es nicht.
+  it('puts the area code of the restaurant in front of a number without 0 and without +', () => {
+    const rule = { areaCode: '30' };
+    const expected = '493023125201';
+    expect(phoneKeyOf('23125 201', rule)).toBe(expected);
+    expect(phoneKeyOf('23125-201', rule)).toBe(expected);
+    expect(phoneKeyOf('030 23125 201', rule)).toBe(expected);
+    expect(phoneKeyOf('+49 30 23125 201', rule)).toBe(expected);
+    expect(phoneKeyOf('0049 30 23125 201', rule)).toBe(expected);
+  });
+
+  it('leaves numbers with a prefix alone, whatever the area code', () => {
+    const rule = { areaCode: '40' };
+    expect(phoneKeyOf('030 23125 201', rule)).toBe('493023125201');
+    expect(phoneKeyOf('0171 23125 20', rule)).toBe('491712312520');
+    expect(phoneKeyOf('+43 1 23125 201', rule)).toBe('43123125201');
+  });
+
+  it('uses the country calling code together with the area code', () => {
+    expect(phoneKeyOf('23125 201', { countryCallingCode: '43', areaCode: '316' })).toBe(
+      '4331623125201',
+    );
+  });
+
+  it('adds no area code when the key would grow beyond the limit', () => {
+    // Was mit Vorwahl zu lang wuerde, behaelt seine Ziffern: Merken und Suchen bilden denselben Schluessel.
+    const long = '3'.repeat(17);
+    expect(phoneKeyOf(long, { areaCode: '30' })).toBe(long);
+    expect(phoneKeyOf('3'.repeat(16), { areaCode: '30' })).toBe(`4930${'3'.repeat(16)}`);
+  });
+
+  it('rejects an invalid area code loudly, as a programming error', () => {
+    expect(() => phoneKeyOf('23125 201', { areaCode: '030' })).toThrow();
+    expect(() => phoneKeyOf('23125 201', { areaCode: 'x' })).toThrow();
+  });
+
+  it('accepts German area codes without the leading zero: 2 to 5 digits, never a mobile prefix', () => {
+    for (const valid of ['30', '89', '221', '3991', '39999']) {
+      expect(AreaCodeSchema.safeParse(valid).success, valid).toBe(true);
+    }
+    for (const invalid of ['', '3', '030', '151', '171', '123456', '0', ' 30', '3a']) {
+      expect(AreaCodeSchema.safeParse(invalid).success, invalid).toBe(false);
+    }
   });
 
   it('gives no key for an input without a usable digit', () => {
@@ -73,9 +125,17 @@ describe('phoneKeyOf', () => {
   });
 
   it('rejects a country calling code that is not one to three digits', () => {
-    expect(() => phoneKeyOf('030 23125 201', '')).toThrow(/country calling code/);
-    expect(() => phoneKeyOf('030 23125 201', '+49')).toThrow(/country calling code/);
-    expect(() => phoneKeyOf('030 23125 201', '4949')).toThrow(/country calling code/);
-    expect(() => phoneKeyOf('030 23125 201', '049')).toThrow(/country calling code/);
+    expect(() => phoneKeyOf('030 23125 201', { countryCallingCode: '' })).toThrow(
+      /country calling code/,
+    );
+    expect(() => phoneKeyOf('030 23125 201', { countryCallingCode: '+49' })).toThrow(
+      /country calling code/,
+    );
+    expect(() => phoneKeyOf('030 23125 201', { countryCallingCode: '4949' })).toThrow(
+      /country calling code/,
+    );
+    expect(() => phoneKeyOf('030 23125 201', { countryCallingCode: '049' })).toThrow(
+      /country calling code/,
+    );
   });
 });

@@ -11,6 +11,7 @@ import {
   seedOrderableItem,
 } from '@fluvo/db/testing';
 import { seedSignedInSession } from './helpers/auth-fixture.js';
+import { searchableFor } from './helpers/control-values.js';
 
 // Verletzt die eigene Antwort einer Lese-Route ihr Schema, antwortet sie 500. Damit der Fall aufklaerbar
 // bleibt, steht vorher je Problem Feldpfad und Zod-Code im Log, wie bei der Vorschau — nie ein Wert.
@@ -100,7 +101,7 @@ describe('a read route whose own answer breaks its schema logs path and code', (
       expect(log).toContain('"code":"custom"');
       expect(log).toContain(`"tenant_id":"${session.tenantId}"`);
       expect(log).not.toContain(CONTACT_NAME);
-      expect(log).not.toContain('424242');
+      expect(searchableFor(log, '424242')).not.toContain('424242');
       const invalid = lines
         .map((line): unknown => JSON.parse(line))
         .find(

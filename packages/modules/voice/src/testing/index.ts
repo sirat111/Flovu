@@ -8,3 +8,4 @@ export {
   type FakeAgentAdminOptions,
   type FakeAgentState,
 } from './fake-agent-admin.js';
+export { createFakeCallHistory, type FakeCallHistory } from './fake-call-history.js';

@@ -124,8 +124,8 @@ export type AmendLineRequest =
       readonly quantity: number;
     };
 
-// Was die Positionen einer Aenderung festlegen. Die Wahl neuer Kombis nimmt nur neue Positionen; waehlen darf nur das
-// Personal (`actor` aus Sitzung oder Befehl).
+// Was die Positionen einer Aenderung festlegen. Die Wahl neuer Kombis nimmt nur neue Positionen; wer waehlen darf,
+// sagt `mayChooseCombos` (`actor` aus Sitzung oder Befehl).
 export interface AmendLinesRequest {
   readonly lines: readonly AmendLineRequest[];
   readonly combos: readonly ComboChoice[];

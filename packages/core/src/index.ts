@@ -118,6 +118,12 @@ export { createComboOffer, type CreateComboOfferResult } from './combo-commands.
 export { updateComboOffer, type UpdateComboOfferResult } from './update-combo-offer.js';
 export type { ComboComponentRejection, ComboOfferRejection } from './combo-maintenance-rule.js';
 export { readComboOffers } from './combo-reads.js';
+export {
+  saveConversationQuote,
+  type ConversationDraft,
+  type ConversationQuote,
+  type SaveConversationQuoteInput,
+} from './combo-quote.js';
 export { readOwnerCombos } from './combo-owner-reads.js';
 export { readSelectionToppings, type SelectionToppingsResult } from './combo-selection-toppings.js';
 // Feiertage fuer Angebote pflegen (ADR 0065, Variante B)
@@ -273,6 +279,8 @@ export {
   setTenantContact,
   type SetTenantContactResult,
 } from './tenant-profile.js';
+// Testmarke des Restaurants der Sitzung
+export { tenantIsTest } from './tenant-test-mark.js';
 // Pflege der Oeffnungszeiten und der datierten Ausnahmen (FA-18, Q47)
 export {
   openingWindowIssues,
@@ -429,8 +437,15 @@ export {
 } from './phone-suffix-search.js';
 // Gemerkter Kunde bei der Uebernahme: nur der genaue Treffer auf die ganze Rufnummer
 export { findRememberedCustomerByPhone } from './find-remembered-customer.js';
+// Rueckruf-Zettel: ein Gespraech braucht einen Menschen (ADR 0074)
+export {
+  attachOrderToCallbackTicket,
+  openCallbackTicket,
+  resolveCallbackTicket,
+} from './callback-tickets.js';
+export { readCallbackTickets, type CallbackTicketLimits } from './read-callback-tickets.js';
 // Loeschweg fuer Personendaten: jede harte Loeschung samt Loeschregister und Ereignis
-export { eraseCustomerData, replayErasures } from './erase-customer-data.js';
+export { ErasureOvertakenError, eraseCustomerData, replayErasures } from './erase-customer-data.js';
 // Auskunft fuer den Inhaber: Kundeneintrag und Kundendaten der Bestellungen zu Rufnummer oder Bestellnummer
 export { readCustomerData } from './read-customer-data.js';
 // Loeschfristen: Einstellung des Inhabers und taegliche Durchsicht (ADR 0066 Abschnitt 6).
@@ -492,4 +507,5 @@ export { checkOrderQuote } from './check-order-quote.js';
 export { checkDeliveryZone, type DeliveryZoneCheck } from './delivery-zone-check.js';
 export { checkDeliveryAddress } from './check-delivery-address.js';
 export { checkOpeningState } from './check-opening-state.js';
-export { findKnownCustomer } from './find-known-customer.js';
+export { findKnownCustomer, rememberedAddressOf } from './find-known-customer.js';
+export { setTenantAreaCode } from './tenant-area-code.js';

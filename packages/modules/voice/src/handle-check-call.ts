@@ -9,18 +9,24 @@ import {
   GetOpeningStateArgsSchema,
   MAX_CHECK_ISSUES,
   OrderCheckAnswerSchema,
+  OrderTypeSchema,
   QuoteOrderArgsSchema,
+  SpokenConsentSchema,
   ValidateAddressArgsSchema,
   VoiceFunctionNameSchema,
+  type CheckFlag,
+  type CreateOrderArgs,
   type OrderCheckAnswer,
   type OrderCheckName,
   type OrderCheckOutcome,
   type OrderCheckReport,
   type QuoteOrderArgs,
+  type RememberCustomerConsent,
   type SavedOrderQuoteCheck,
   type VoiceFunctionName,
 } from '@fluvo/schemas';
 import type {
+  CallbackTicketOpened,
   CallUnavailable,
   CheckCallContext,
   OrderCallUnavailable,
@@ -29,6 +35,8 @@ import type {
   OrderSealing,
   QuoteSeal,
 } from './check-port.js';
+import { readEscalation, type EscalationRequest } from './escalation-args.js';
+import { ownField } from './own-field.js';
 import { speakCreateOrderCheck } from './speech/create-order.js';
 import { speakAddressCheck } from './speech/address.js';
 import { speakCustomerCheck } from './speech/customer.js';
@@ -43,7 +51,7 @@ export interface CheckCall {
 }
 
 // `report`: eine Meldung je Aufruf, nur Funktion, Ergebnis-Code, Dauer, Anruf-ID und bei einem Fehler dessen Klasse;
-// dazu bei einem unerwarteten Fehler von `create_order` das Fehlerobjekt selbst, damit der Meldeweg Klasse und
+// dazu bei einem unerwarteten Fehler von `create_order` oder `escalate_to_human` das Fehlerobjekt selbst, damit der Meldeweg Klasse und
 // SQLSTATE kennt (nie seine Meldung). Laut Vertrag wirft `report` nicht; tut es doch, geht der Fehler einmal an den
 // Aufrufer, ohne zweite Meldung.
 // `elapsedMs`: eine monotone Uhr in Millisekunden fuer die Dauer; `startedMs` ihr Wert beim Eingang des Aufrufs.
@@ -68,7 +76,8 @@ export function checkAnswerBySchema(answer: OrderCheckAnswer): OrderCheckAnswer 
 
 // `create_order` hat keine Antwort, die stimmt: Der Anruf ist belegt (eine Sperrfrist lief ab, vielleicht legt gerade
 // ein anderer Aufruf die Bestellung an), oder das Anlegen scheiterte unerwartet (`failed`) und die Bestellung kann
-// angelegt sein oder nicht. Die Route antwortet 503, und Retell wiederholt.
+// angelegt sein oder nicht. Ebenso `escalate_to_human` mit dem Rueckruf-Zettel. Die Route antwortet 503, und Retell
+// wiederholt.
 export interface OrderCallPending {
   readonly unavailable: 'conversation_busy' | 'failed';
 }
@@ -83,13 +92,14 @@ interface Handled {
   readonly outcome: OrderCheckOutcome;
   readonly errorClass?: string;
   readonly error?: unknown;
+  readonly flag?: CheckFlag;
   readonly answer: OrderCheckAnswer | OrderCallPending;
 }
 
 // Zod an der Grenze, dann der Kern, dann der Satz, dann die fertige Antwort noch einmal gegen ihr Schema. Erwartbares
 // (unbekannte Funktion, ungueltige Argumente, ein Fehler im Kern) kommt als typisierte Antwort zurueck, damit die KI
-// weiss, was sie sagen soll. Gemeldet wird genau einmal, nach dem Aufruf. Allein `create_order` kann statt einer
-// Antwort `OrderCallPending` ergeben.
+// weiss, was sie sagen soll. Gemeldet wird genau einmal, nach dem Aufruf. Nur `create_order` und `escalate_to_human`
+// koennen statt einer Antwort `OrderCallPending` ergeben.
 export async function handleFunctionCall(
   call: CheckCall,
   ctx: CheckCallContext,
@@ -104,6 +114,7 @@ export async function handleFunctionCall(
       ms: Math.max(0, Math.round(deps.elapsedMs() - started)),
       call_id: ctx.callId,
       ...(handled.errorClass === undefined ? {} : { error_class: handled.errorClass }),
+      ...(handled.flag === undefined ? {} : { flag: handled.flag }),
     },
     handled.error,
   );
@@ -129,13 +140,19 @@ async function handle(
   // Genau Uhr und Rufnummer des Servers, sonst nichts aus dem Anruf.
   const checkCtx: OrderCheckContext = { now: ctx.now, callerPhone: ctx.callerPhone };
   const callCtx: CheckCallContext = { ...checkCtx, callId: ctx.callId };
+  if (tool === 'escalate_to_human') {
+    return answerEscalation(call.args, callCtx, deps.checks, checkAnswer);
+  }
   let built: OrderCheckAnswer;
+  let flag: CheckFlag | undefined;
   try {
     const answered =
       tool === 'quote_order'
         ? await answerQuoteOrder(call.args, callCtx, deps, checkAnswer)
         : tool === 'create_order'
-          ? await answerCreateOrder(call.args, callCtx, deps, checkAnswer)
+          ? await answerCreateOrder(call.args, callCtx, deps, checkAnswer, () => {
+              flag = 'consent_ignored';
+            })
           : await answerOf(tool, call.args, checkCtx, deps.checks);
     if ('busy' in answered) {
       return { tool, outcome: 'order_unavailable', answer: { unavailable: 'conversation_busy' } };
@@ -166,7 +183,66 @@ async function handle(
     // Erwartbar: Der Code des Kerns steht als Klasse in der Meldezeile.
     return { tool, outcome: 'order_rejected', errorClass: answer.result.reason, answer };
   }
-  return { tool, outcome: answer.ok ? answer.result.outcome : answer.error, answer };
+  return {
+    tool,
+    outcome: answer.ok ? answer.result.outcome : answer.error,
+    ...(flag === undefined ? {} : { flag }),
+    answer,
+  };
+}
+
+// `escalate_to_human` (ADR 0074): Vor der Uebergabe entsteht der Rueckruf-Zettel. Kein Argument ist ungueltig: Was nicht
+// lesbar ist, fehlt am Zettel, und die Meldung traegt `ticket_incomplete`. Ob er steht, muss die KI wissen, darum gibt
+// es bei belegtem Anruf und unerwartetem Fehler keine Antwort, sondern 503 und eine Wiederholung. Die Kennung eines
+// fremden Anrufs wird auch beim zweiten Mal nicht die eigene: Dort uebergibt die KI ohne Zettel.
+async function answerEscalation(
+  raw: unknown,
+  ctx: CheckCallContext,
+  checks: OrderCheckPort,
+  checkAnswer: (answer: OrderCheckAnswer) => OrderCheckAnswer | undefined,
+): Promise<Handled> {
+  const tool = 'escalate_to_human';
+  const outcome = 'ticket_unavailable';
+  try {
+    const request = readEscalation(raw);
+    const opened = await checks.openCallbackTicket(request, ctx);
+    if ('unavailable' in opened) {
+      if (opened.unavailable === 'foreign_call') return failed(tool, opened.unavailable);
+      return { tool, outcome, answer: { unavailable: 'conversation_busy' } };
+    }
+    const answer = checkAnswer({
+      ok: true,
+      tool,
+      result: {
+        outcome: opened.outcome,
+        next_step: 'proceed',
+        has_callback_number: opened.has_callback_number ? 'ja' : 'nein',
+      },
+      say: '',
+    });
+    if (answer === undefined) return failed(tool, 'invalid_answer');
+    const flag = ticketFlagOf(request, opened);
+    return { tool, outcome: opened.outcome, ...(flag === undefined ? {} : { flag }), answer };
+  } catch (error: unknown) {
+    return {
+      tool,
+      outcome,
+      errorClass: errorClassOf(error),
+      error,
+      answer: { unavailable: 'failed' },
+    };
+  }
+}
+
+// Was am Zettel fehlt. Bei einer Wiederholung bleibt der erste Zettel, wie er ist, bis auf eine fehlende Rufnummer: Was
+// dieser Aufruf schickte, steht womoeglich nicht darauf. Ist er schon erledigt, sieht die neue Uebergabe niemand.
+function ticketFlagOf(
+  request: EscalationRequest,
+  opened: CallbackTicketOpened,
+): CheckFlag | undefined {
+  if (opened.resolved) return 'ticket_already_resolved';
+  if (!opened.created) return opened.number_added ? 'ticket_number_added' : 'ticket_repeated';
+  return request.incomplete === true || opened.dropped_count > 0 ? 'ticket_incomplete' : undefined;
 }
 
 function unknownTool(): Handled & { readonly answer: OrderCheckAnswer } {
@@ -232,7 +308,8 @@ function rejected(tool: VoiceFunctionName, error: Parameters<typeof fieldIssuesO
 // geaendert: ungueltige Argumente, ein fehlender Name, eine fehlende Strasse oder Postleitzahl. Dann macht der Handler die
 // aelteren Angebote des Gespraechs ungueltig, bevor er antwortet; dabei steht auch fest, ob der Anruf diesem Restaurant
 // gehoert und noch laeuft. Ist er fremd, beendet oder belegt, uebergibt die KI, statt nachzufragen. Den Namen bereinigt
-// er, wie Sprache ihn liefert; ob einer noetig ist, sagt die Regel des Kerns mit der Einstellung des Restaurants.
+// er, wie Sprache ihn liefert; ob einer noetig ist, sagt die Regel des Kerns mit der Einstellung des Restaurants. Leere
+// Felder der Adresse und eine Adresse bei Abholung entfernt er schon vor der Schemapruefung (`withSpokenGapsDropped`).
 //
 // Ein Angebot wird erst festgeschrieben, wenn seine Antwort mit Zusammenfassung gebaut ist und ihre Pruefung bestanden
 // hat, und nur, solange die Frist laeuft: Der Port ruft dafuer das Siegel in seiner Transaktion auf.
@@ -248,7 +325,7 @@ async function answerQuoteOrder(
 ): Promise<OrderCheckAnswer | Failure> {
   const tool = 'quote_order';
   const { checks } = deps;
-  const parsed = QuoteOrderArgsSchema.safeParse(raw);
+  const parsed = QuoteOrderArgsSchema.safeParse(withSpokenGapsDropped(raw));
   if (!parsed.success) {
     return failureOf(await checks.supersedeQuotes(ctx)) ?? rejected(tool, parsed.error);
   }
@@ -266,18 +343,17 @@ async function answerQuoteOrder(
   }
   let sealedAnswer: OrderCheckAnswer | undefined;
   let refusal: string | undefined;
-  const seal: QuoteSeal = (saved) => {
+  const seal: QuoteSeal = (saved, draft) => {
     if (deps.expired()) {
       refusal = 'deadline_passed';
       return false;
     }
-    sealedAnswer = checkAnswer({
-      ok: true,
-      tool,
-      result: saved,
-      say: speakSavedQuoteCheck(saved),
-      summary: speakQuoteSummary(saved, args),
-    });
+    const said = { ok: true, tool, say: speakSavedQuoteCheck(saved) } as const;
+    sealedAnswer = checkAnswer(
+      saved.outcome === 'ok'
+        ? { ...said, result: saved, summary: speakQuoteSummary(saved, draft) }
+        : { ...said, result: saved },
+    );
     if (sealedAnswer === undefined) refusal = 'invalid_answer';
     return sealedAnswer !== undefined;
   };
@@ -287,8 +363,8 @@ async function answerQuoteOrder(
     return { failedAs: refusal ?? 'not_sealed' };
   }
   const say = speakSavedQuoteCheck(saved);
-  if (saved.outcome === 'ok') {
-    // Ein Angebot ohne Siegel ist festgeschrieben, ohne dass seine Antwort geprueft war: ein Fehler des Ports.
+  if (saved.outcome === 'ok' || saved.outcome === 'combo_hint') {
+    // Ein Angebot oder ein Hinweis ohne Siegel ist festgeschrieben, ohne dass seine Antwort geprueft war: ein Fehler des Ports.
     return sealedAnswer ?? { failedAs: 'not_sealed' };
   }
   if (saved.next_step === 'hand_to_human') {
@@ -312,6 +388,7 @@ async function answerCreateOrder(
   ctx: CheckCallContext,
   deps: CheckCallDeps,
   checkAnswer: (answer: OrderCheckAnswer) => OrderCheckAnswer | undefined,
+  onConsentIgnored: () => void,
 ): Promise<OrderCheckAnswer | Failure | { readonly busy: true }> {
   const tool = 'create_order';
   const parsed = CreateOrderArgsSchema.safeParse(raw);
@@ -327,7 +404,14 @@ async function answerCreateOrder(
     if (sealedAnswer === undefined) refusal = 'invalid_answer';
     return sealedAnswer !== undefined;
   };
-  const result = await deps.checks.createOrder(parsed.data.quote_id, ctx, seal);
+  const consent = consentOf(parsed.data, ctx.callerPhone);
+  if (consent === 'ignored') onConsentIgnored();
+  const result = await deps.checks.createOrder(
+    parsed.data.quote_id,
+    ctx,
+    seal,
+    consent === 'ignored' ? undefined : consent,
+  );
   if ('unavailable' in result) return createFailureOf(result, refusal);
   // Eine Wiederholung schreibt nichts und kommt ohne Siegel; ihre Antwort prueft der Handler danach wie jede andere.
   if (result.outcome === 'ordered') return sealedAnswer ?? createdAnswerOf({ check: result });
@@ -343,6 +427,25 @@ async function answerCreateOrder(
     next_step: 'hand_to_human',
     say: speakCreateOrderCheck(result),
   };
+}
+
+// Die Antwort auf „Adresse merken?“, nur wenn sie zaehlt: ein klares Ja oder Nein, die bekannte Fassung der Frage und
+// eine uebermittelte Rufnummer, unter der sich der Eintrag spaeter finden laesst. Alles andere heisst nicht gefragt, die
+// Bestellung entsteht trotzdem. `ignored`: Es kam ein klares Ja oder Nein, das nicht zaehlt — dann stimmt vermutlich
+// die Vorlage beim Anbieter nicht; ebenso bei jedem anderen Wert als „unklar“. Ob gemerkt wird, entscheidet danach der Kern (nur bei einer Lieferung).
+function consentOf(
+  args: CreateOrderArgs,
+  callerPhone: string | null,
+): RememberCustomerConsent | 'ignored' | undefined {
+  const answer = args.remember_customer;
+  if (answer === undefined || answer === null || answer === '' || answer === 'unklar') {
+    return undefined;
+  }
+  const spoken = SpokenConsentSchema.safeParse({
+    remember_customer: args.remember_customer,
+    consent_text_version: args.consent_text_version,
+  });
+  return spoken.success && callerPhone !== null ? spoken.data : 'ignored';
 }
 
 function createFailureOf(
@@ -366,6 +469,107 @@ function createdAnswerOf(sealing: OrderSealing): OrderCheckAnswer {
     say: speakCreateOrderCheck(sealing.check),
     summary: speakQuoteSummary(sealing.saved, sealing.draft),
   };
+}
+
+// Optionale Felder der Adresse, die ein Sprachmodell gern leer schickt, statt sie wegzulassen.
+const OPTIONAL_ADDRESS_FIELDS: ReadonlySet<string> = new Set([
+  'street',
+  'house_number',
+  'city_district',
+  'floor',
+]);
+// Bestellarten ohne Lieferadresse (Abholung, Mitnahme): alle des Schemas ausser der Lieferung.
+const DELIVERY = OrderTypeSchema.enum.delivery;
+const ORDER_TYPES_WITHOUT_ADDRESS: ReadonlySet<unknown> = new Set(
+  OrderTypeSchema.exclude([DELIVERY]).options,
+);
+
+// Vor der Schemapruefung, auf den rohen Argumenten: Was der Gast nicht gesagt hat, fehlt. Gelesen werden nur eigene
+// Felder (`ownField`); eine Bestellart aus der Prototyp-Kette loest nichts aus. Ein leeres, nur aus Leerraum
+// bestehendes oder `null` gesetztes optionales Feld der Adresse gilt als nicht genannt; fehlt damit Strasse oder
+// Hausnummer, fragt der Handler danach (`street_missing`). Ein Name `null` gilt ebenso als nicht genannt, wie ein leerer
+// (`withSpokenNameCleaned`). Kombis `null` und eine leere Antwort auf den Kombi-Hinweis fehlen ebenso. Ist bei einer Lieferung die Adresse `null` oder ihre Postleitzahl fehlend, leer, Leerraum
+// oder `null`, faellt die ganze Adresse weg: Ohne Postleitzahl ist nichts zu pruefen, und der Handler fragt nach ihr
+// (`address_missing`). Mit ihr fallen auch ungueltige Felder der Adresse weg (ein unsichtbares Zeichen, ein unbekanntes
+// Feld): Das Ergebnis ist dann `address_missing`, nicht `invalid_arguments`. Bei Abholung faellt eine mitgeschickte
+// Adresse ganz weg, etwa nach dem Wechsel von Lieferung auf Abholen; das Angebot braucht sie nicht, und so geht sie
+// nirgends hin. Alles andere bleibt, wie es kam, und das strikte Schema entscheidet: ein unsichtbares Zeichen, ein
+// unbekanntes Feld, ein falscher Typ oder eine Adresse ohne bekannte Bestellart bleiben ungueltige Argumente. Neue
+// Objekte ueber `Object.fromEntries`, das auch einen Schluessel `__proto__` nur als Feld anlegt; das Schema lehnt ihn
+// dann ab.
+function withSpokenGapsDropped(raw: unknown): unknown {
+  if (!isRecord(raw)) return raw;
+  return withMarkSettled(withAddressSettled(withoutUnspokenCombos(withoutNullName(raw))), raw);
+}
+
+// Das Merkmal „gemerkte Adresse“ zaehlt nur bei einer Lieferung und nur, wenn der Gast keine Adresse genannt hat. Nennt er
+// auch nur einen Teil einer anderen (eine Strasse ohne Postleitzahl), geht es nicht an die alte: Das Merkmal faellt weg,
+// und der Handler fragt nach der Postleitzahl. Ein „nein“ ist dasselbe wie kein Merkmal.
+function withMarkSettled(args: object, raw: object): object {
+  const key = 'use_remembered_address';
+  if (!Object.hasOwn(args, key)) return args;
+  const mark = ownField(args, key);
+  const address = ownField(raw, 'delivery_address');
+  const named = isRecord(address)
+    ? entriesOf(address).some(([, value]) => !isUnspoken(value))
+    : address !== undefined && !isUnspoken(address);
+  const drop =
+    named ||
+    isUnspoken(mark) ||
+    mark === 'nein' ||
+    ORDER_TYPES_WITHOUT_ADDRESS.has(ownField(args, 'order_type'));
+  return drop ? Object.fromEntries(entriesOf(args).filter(([name]) => name !== key)) : args;
+}
+
+function withAddressSettled(args: object): object {
+  if (!Object.hasOwn(args, 'delivery_address')) return args;
+  const orderType = ownField(args, 'order_type');
+  const address = ownField(args, 'delivery_address');
+  const dropAddress = (): object =>
+    Object.fromEntries(entriesOf(args).filter(([key]) => key !== 'delivery_address'));
+  if (ORDER_TYPES_WITHOUT_ADDRESS.has(orderType)) return dropAddress();
+  if (orderType !== DELIVERY) return args;
+  if (address === null) return dropAddress();
+  if (!isRecord(address)) return args;
+  const postalCode = ownField(address, 'postal_code');
+  if (postalCode === undefined || isUnspoken(postalCode)) return dropAddress();
+  const cleaned = Object.fromEntries(
+    entriesOf(address).filter(
+      ([key, value]) => !(OPTIONAL_ADDRESS_FIELDS.has(key) && isUnspoken(value)),
+    ),
+  );
+  return Object.fromEntries(
+    entriesOf(args).map(([key, value]) => [key, key === 'delivery_address' ? cleaned : value]),
+  );
+}
+
+function withoutNullName(raw: object): object {
+  if (ownField(raw, 'contact_name') !== null) return raw;
+  return Object.fromEntries(entriesOf(raw).filter(([key]) => key !== 'contact_name'));
+}
+
+// Ohne Kombi schickt das Modell eine leere Liste oder `null`, ohne Hinweis die Vorlage eine leere Antwort.
+function withoutUnspokenCombos(raw: object): object {
+  const unspoken = (key: string, value: unknown): boolean =>
+    (key === 'combos' && value === null) || (key === 'combo_answer' && isUnspoken(value));
+  const entries = entriesOf(raw);
+  return entries.some(([key, value]) => unspoken(key, value))
+    ? Object.fromEntries(entries.filter(([key, value]) => !unspoken(key, value)))
+    : raw;
+}
+
+function isRecord(value: unknown): value is object {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function entriesOf(value: object): [string, unknown][] {
+  return Object.entries(value);
+}
+
+// Dieselbe Kuerzung wie im Schema (`singleLineText`, dort `trim` von Zod, das auch U+FEFF abschneidet): Was danach
+// leer ist, ist keine Angabe, ebenso `null`.
+function isUnspoken(value: unknown): boolean {
+  return value === null || (typeof value === 'string' && value.trim() === '');
 }
 
 // Ein Punkt oder Leerraum am Rand ist Satzzeichen, kein Teil des Namens. Was danach nicht als Name des Entwurfs taugt
@@ -392,12 +596,18 @@ async function missingOf(
   }
   if (args.order_type !== 'delivery') return undefined;
   const address = args.delivery_address;
-  if (address === undefined) return { outcome: 'address_missing', next_step: 'ask_postal_code' };
+  if (address === undefined) {
+    // Die gemerkte Adresse schlaegt der Port nach; hat er keine, antwortet er wie hier.
+    if (args.use_remembered_address === 'ja') return undefined;
+    return { outcome: 'address_missing', next_step: 'ask_postal_code' };
+  }
   if (address.street === undefined || address.house_number === undefined) {
     return { outcome: 'street_missing', next_step: 'ask_street' };
   }
   return undefined;
 }
+
+const NOT_AVAILABLE_YET = { outcome: 'not_available_yet', next_step: 'proceed' } as const;
 
 async function answerOf(
   tool: Exclude<OrderCheckName, 'quote_order'>,
@@ -427,8 +637,13 @@ async function answerOf(
     case 'get_customer_by_phone': {
       const args = GetCustomerByPhoneArgsSchema.safeParse(raw);
       if (!args.success) return rejected(tool, args.error);
-      const result = await checks.findKnownCustomer(ctx);
-      return { ok: true, tool, result, say: speakCustomerCheck(result) };
+      // Vor „liefern“ erfaehrt niemand, dass es eine gemerkte Adresse gibt (E21).
+      if (args.data.order_type !== DELIVERY) {
+        return { ok: true, tool, result: NOT_AVAILABLE_YET, say: '' };
+      }
+      const customer = await checks.findKnownCustomer(ctx);
+      const { outcome, next_step } = customer;
+      return { ok: true, tool, result: { outcome, next_step }, say: speakCustomerCheck(customer) };
     }
   }
 }

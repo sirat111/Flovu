@@ -55,8 +55,8 @@ function quoteKeyOf(quoteId: string): string {
 
 // Ablegen und Anlegen desselben Gespraechs laufen nacheinander (ADR 0070 Punkt 2, nur das juengste Angebot gilt): Jeder
 // Befehl nimmt zuerst diese Transaktionssperre je (Restaurant, Gespraech). Sperr-Reihenfolge: sie kommt immer vor der
-// Sperre des Tagesabschlusses (`business-day-gate.ts`). Der Marker `order_quote:` trennt diesen Lock-Raum von anderen.
-async function lockConversation(tx: Tx, conversationRef: string): Promise<void> {
+// Sperre des Tagesabschlusses (`business-day-gate.ts`). Der Rueckruf-Zettel nimmt dieselbe (`callback-tickets.ts`). Der Marker `order_quote:` trennt diesen Lock-Raum von anderen.
+export async function lockConversation(tx: Tx, conversationRef: string): Promise<void> {
   await tx.execute(sql`
     select pg_advisory_xact_lock(hashtextextended(
       'order_quote:' || ${LOCK_TENANT_ID} || ':' || ${conversationRef}::uuid::text, 0))
@@ -94,6 +94,33 @@ async function quoteCountOf(tx: Tx, conversationRef: string): Promise<number> {
   return res.rows[0]?.n ?? 0;
 }
 
+// Was ein Gespraech bisher abgelegt hat: wie viele Angebote, ob eines davon eine Kombi hatte, und welche Kombi der
+// Hinweis nannte (`saveConversationQuote`). Das Angebot eines Hinweises ist an seiner Form erkennbar: ungueltig gemacht
+// im selben Augenblick, in dem es entstand. Nur unter der Gespraechssperre aussagekraeftig; die Kennung des Gespraechs
+// ist geprueft. Schreibt nichts.
+export async function readQuoteMemory(
+  tx: Tx,
+  conversationRef: string,
+): Promise<{
+  readonly count: number;
+  readonly hasCombo: boolean;
+  readonly hintedOfferId: string | undefined;
+}> {
+  const res = await tx.execute<{ offer_id: string | null; hint: boolean }>(sql`
+    select draft -> 'combos' -> 0 ->> 'offer_id' as offer_id,
+           superseded_at is not distinct from created_at as hint
+      from order_quotes
+     where tenant_id = ${TENANT} and conversation_ref = ${conversationRef}
+     order by created_at, id
+  `);
+  const withCombo = res.rows.filter((row) => row.offer_id !== null);
+  return {
+    count: res.rows.length,
+    hasCombo: withCombo.length > 0,
+    hintedOfferId: withCombo.find((row) => row.hint)?.offer_id ?? undefined,
+  };
+}
+
 // Jede Position des Ergebnisses nennt die Namen ihrer gewaehlten Optionen: Ein Kanal, der das Angebot vorliest, nennt
 // sie mit.
 export async function saveOrderQuote(
@@ -123,7 +150,7 @@ export async function saveOrderQuote(
   await markConversationQuotesSuperseded(tx, conversationRef, now);
   if (!priced.ok) return priced;
 
-  const { verdict, promisedMinutes } = priced;
+  const { verdict, promisedMinutes, combos } = priced;
   const quoteId = deps.newId();
   const expiresAt = new Date(now.getTime() + ORDER_QUOTE_VALIDITY_SECONDS * 1000);
   await tx.execute(sql`
@@ -138,14 +165,31 @@ export async function saveOrderQuote(
     ok: true,
     quote_id: quoteId,
     expires_at: expiresAt.toISOString(),
-    lines: verdict.order.lines.map((line, index) => ({
-      item_index: index,
-      item_name: line.item_name,
-      variant_name: line.variant_name,
-      quantity: line.quantity,
-      line_total_cents: line.line_total_cents,
-      choice_names: line.choices_snapshot.map((choice) => choice.name),
-    })),
+    lines: verdict.order.lines.map((line, index) => {
+      const included = line.options_snapshot.filter((option) => option.included === true);
+      return {
+        item_index: index,
+        item_name: line.item_name,
+        variant_name: line.variant_name,
+        quantity: line.quantity,
+        line_total_cents: line.line_total_cents,
+        choice_names: line.choices_snapshot.map((choice) => choice.name),
+        // Ein inbegriffener Belag ist kein Extra, das der Gast dazu bestellt hat; hoeren soll er ihn trotzdem.
+        ...(included.length === 0 ? {} : { included_names: included.map((option) => option.name) }),
+        option_names: line.options_snapshot
+          .filter((option) => option.included !== true)
+          .map((option) => option.name),
+        removed_names: line.removals_snapshot.map((removal) => removal.name),
+      };
+    }),
+    ...(combos.groups.length === 0
+      ? {}
+      : {
+          combos: combos.groups.map((group) => ({
+            name: group.name,
+            item_indexes: group.pieces.map((piece) => piece.item_index),
+          })),
+        }),
     subtotal_cents: verdict.order.subtotal_cents,
     total_cents: verdict.payable_total_cents,
     promised_minutes: promisedMinutes,
@@ -172,6 +216,7 @@ export async function createOrderFromQuote(
   const parsed = CreateOrderFromQuoteInputSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: 'invalid_input' };
   const { quote_id: quoteId, conversation_ref: conversationRef, actor, channel } = parsed.data;
+  const consent = parsed.data.remember_customer;
   const key = quoteKeyOf(quoteId);
   await lockConversation(tx, conversationRef);
 
@@ -203,16 +248,33 @@ export async function createOrderFromQuote(
   return createOrderUnderQuoteKey(
     tx,
     {
-      ...draft.data,
+      ...orderInputOf(draft.data),
       actor,
       channel,
       idempotency_key: key,
       expected_total_cents: quote.total_cents,
       acknowledged: false,
+      // Gefragt wird erst nach dem Vorlesen: Die Antwort steht nie im Angebot, sondern kommt mit dem Anlegen.
+      ...(consent === undefined
+        ? {}
+        : {
+            remember_customer: consent.answer,
+            remember_customer_question_version: consent.question_version,
+            ...(parsed.data.keep_known_address === undefined
+              ? {}
+              : { keep_known_address: parsed.data.keep_known_address }),
+          }),
     },
     quoted.data,
     deps,
   );
+}
+
+// Woher die Adresse kam, zaehlt nur fuers Vorlesen; die Bestellung traegt nur die Adresse.
+function orderInputOf(draft: SavedQuoteDraft) {
+  if (draft.order_type !== 'delivery') return draft;
+  const { delivery_address_remembered: _remembered, ...order } = draft;
+  return order;
 }
 
 // Die schon angelegte Bestellung zu einer Angebotsnummer mit ihrem heutigen Status, oder `undefined` (ADR 0070 Punkt 3).
@@ -232,7 +294,7 @@ export async function orderForQuote(
 // Angebot ab und liest Name und Adresse vor. Schreibt nichts. Ein Angebot eines anderen Gespraechs oder Restaurants ist
 // wie unbekannt. Der Entwurf traegt Personendaten (Klasse a): Er gehoert in kein Log und in keine Antwort nach aussen,
 // mit einer gewollten Ausnahme: Die Zusammenfassung des neuen Angebots liest Name und Adresse demselben Anrufer vor, der
-// sie eben genannt hat.
+// sie eben genannt hat; eine nachgeschlagene Adresse (`delivery_address_remembered`) nur mit der Strasse.
 export async function readQuoteDraft(
   tx: Tx,
   input: QuoteOfConversationInput,

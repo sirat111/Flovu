@@ -121,8 +121,30 @@ export {
   REMEMBER_CUSTOMER_QUESTION_VERSION,
   ConsentRecordedPayloadSchema,
   type ConsentRecordedPayload,
+  REMEMBER_CUSTOMER_PHONE_QUESTION_VERSION,
+  RememberCustomerQuestionVersionSchema,
+  type RememberCustomerQuestionVersion,
+  RememberCustomerConsentSchema,
+  type RememberCustomerConsent,
 } from './consent.js';
-export { DEFAULT_COUNTRY_CALLING_CODE, MAX_PHONE_KEY_DIGITS, phoneKeyOf } from './phone-key.js';
+export {
+  type AreaCode,
+  AreaCodeSchema,
+  DEFAULT_COUNTRY_CALLING_CODE,
+  MAX_PHONE_KEY_DIGITS,
+  phoneKeyOf,
+  type PhoneKeyRule,
+} from './phone-key.js';
+export {
+  type AreaCodeRekeyCounts,
+  AreaCodeRekeyCountsSchema,
+  type SetTenantAreaCodeInput,
+  SetTenantAreaCodeInputSchema,
+  type SetTenantAreaCodeResult,
+  SetTenantAreaCodeResultSchema,
+  type TenantAreaCodeChangedPayload,
+  TenantAreaCodeChangedPayloadSchema,
+} from './tenant-area-code.js';
 // Loeschweg fuer Personendaten und Loeschregister (ADR 0066 Abschnitte 4 und 7).
 export {
   EraseScopeSchema,
@@ -135,10 +157,13 @@ export {
   type EraseCustomerDataResult,
   DeletionTargetKindSchema,
   type DeletionTargetKind,
+  ErasedOrderPartSchema,
+  type ErasedOrderPart,
   CustomerDataErasedPayloadSchema,
   type CustomerDataErasedPayload,
   ConsentRevokedPayloadSchema,
   type ConsentRevokedPayload,
+  AREA_CODE_MERGE_SCOPE,
   REGISTER_REPLAY_SCOPE,
   DeletionRegisterEntrySchema,
   type DeletionRegisterEntry,
@@ -655,6 +680,31 @@ export {
   SupersedeConversationQuotesResultSchema,
   type SupersedeConversationQuotesResult,
 } from './saved-quote.js';
+// Rueckruf-Zettel (ADR 0074).
+export {
+  CALLBACK_REASONS,
+  CallbackReasonSchema,
+  type CallbackReason,
+  CallbackDraftItemSchema,
+  type CallbackDraftItem,
+  CallbackDraftAddressSchema,
+  CallbackDraftSchema,
+  type CallbackDraft,
+  CALLBACK_TICKET_DAYS_AFTER_OPENED,
+  CALLBACK_TICKET_DAYS_AFTER_RESOLVED,
+  CallbackPhoneSchema,
+  dialablePhoneKeyOf,
+  OpenCallbackTicketInputSchema,
+  type OpenCallbackTicketInput,
+  OpenCallbackTicketResultSchema,
+  type OpenCallbackTicketResult,
+  AttachOrderToCallbackTicketInputSchema,
+  type AttachOrderToCallbackTicketInput,
+  ResolveCallbackTicketInputSchema,
+  type ResolveCallbackTicketInput,
+  ResolveCallbackTicketResultSchema,
+  type ResolveCallbackTicketResult,
+} from './callback-ticket.js';
 
 // Lieferung: Zonen, Oeffnungszeiten, Lieferadresse
 export {
@@ -1489,6 +1539,8 @@ export {
   type CustomerDataEntry,
   CustomerDataOrderSchema,
   type CustomerDataOrder,
+  CustomerDataCallbackTicketSchema,
+  type CustomerDataCallbackTicket,
   CustomerDataReportSchema,
   type CustomerDataReport,
   EraseCustomerDataBodySchema,
@@ -1496,6 +1548,17 @@ export {
   EraseCustomerDataResponseSchema,
   type EraseCustomerDataResponse,
 } from './http/customer-data-report.js';
+// Rueckruf-Zettel fuer Annahme und Inhaber (ADR 0074).
+export {
+  CallbackTicketOrderSchema,
+  CallbackTicketViewSchema,
+  type CallbackTicketView,
+  CallbackTicketListSchema,
+  type CallbackTicketList,
+  ResolveCallbackTicketBodySchema,
+  ResolveCallbackTicketResponseSchema,
+  type ResolveCallbackTicketResponse,
+} from './http/callback-ticket-list.js';
 
 // HTTP-Grenze: Tageszahlen mit Summe laut Bons (nur Anzeige, ADR 0033) und Öffnungsstand der Inhaber-Übersicht
 export {
@@ -1787,6 +1850,9 @@ export {
   ORDER_CHECK_NAMES,
   OrderCheckNameSchema,
   type OrderCheckName,
+  SpokenConsentSchema,
+  CheckFlagSchema,
+  type CheckFlag,
   VOICE_FUNCTION_NAMES,
   VoiceFunctionNameSchema,
   type VoiceFunctionName,
@@ -1807,6 +1873,7 @@ export {
   type GetCustomerByPhoneArgs,
   MAX_ITEM_CANDIDATES,
   MAX_PLACE_CANDIDATES,
+  MAX_EXTRA_CANDIDATES,
   MenuItemCheckSchema,
   type MenuItemCheck,
   OrderQuoteCheckSchema,
@@ -1822,6 +1889,10 @@ export {
   QuotedTermsSchema,
   type QuotedTerms,
   MAX_SUMMARY_LENGTH,
+  MAX_WISHED_COMBOS,
+  MAX_COMBO_PART_NAMES,
+  ComboAnswerSchema,
+  type ComboAnswer,
   QuoteRejectionErrorSchema,
   AddressCheckSchema,
   type AddressCheck,
@@ -1912,7 +1983,30 @@ export {
   RETELL_FUNCTIONS_PATH,
   RETELL_EVENTS_PATH,
   RETELL_SETUP_LIMITS,
+  VOICE_FUNCTION_DEADLINE_MS,
+  VOICE_CREATE_ORDER_DEADLINE_MS,
+  RETELL_FUNCTION_TIMEOUT_MARGIN_MS,
+  RETELL_ORDER_VARIABLES,
+  RETELL_QUOTE_VARIABLES,
+  RETELL_QUOTE_VARIABLE_FIELDS,
+  RETELL_QUOTE_OUTCOME_FIELDS,
+  RETELL_ORDER_RESPONSE_VARIABLES,
+  RETELL_ORDER_YES_CONDITION,
+  RETELL_ORDER_SUMMARY_TEXT,
+  RETELL_ORDER_REQUOTE_TEXT,
+  RETELL_ORDER_WAIT_TEXT,
+  RETELL_COMBO_ANSWER_VARIABLE,
+  RETELL_COMBO_ANSWER_DESCRIPTION,
+  RETELL_COMBO_HINT_TEXT,
+  RETELL_END_ORDERED,
+  RETELL_END_NOT_COMPLETED,
+  RETELL_END_ORDER_UNCLEAR,
+  RETELL_END_ALREADY_ORDERED,
   RETELL_SETUP_RULES,
+  RetellCreateOrderParametersSchema,
+  RetellComboAnswerParameterSchema,
+  RetellComboAnswerVariableSchema,
+  RetellQuoteCombosParameterSchema,
   RetellSetupRuleSchema,
   type RetellSetupRule,
   RetellInstructionSchema,
@@ -1975,3 +2069,26 @@ export {
   RetellErrorBodySchema,
   RETELL_ASSET_NOT_FOUND_MESSAGE,
 } from './voice-retell-admin.js';
+export {
+  VOICE_PROVIDER_ERROR_CODES,
+  VoiceProviderErrorCodeSchema,
+  type VoiceProviderErrorCode,
+  VoiceCallEndReasonSchema,
+  type VoiceCallEndReason,
+} from './voice-call.js';
+export {
+  VOICE_CALL_HISTORY_STATUSES,
+  VoiceCallHistoryStatusSchema,
+  type VoiceCallHistoryStatus,
+  VoiceCallHistoryEntrySchema,
+  type VoiceCallHistoryEntry,
+  VOICE_CALL_HISTORY_ERRORS,
+  VoiceCallHistoryErrorSchema,
+  type VoiceCallHistoryError,
+} from './voice-call-history.js';
+export {
+  RetellListCallsItemSchema,
+  RetellListCallsPageSchema,
+  type RetellListCallsItem,
+  type RetellListCallsPage,
+} from './voice-retell.js';

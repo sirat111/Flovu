@@ -10,13 +10,15 @@ import { singleLineText } from './street.js';
 // Der vierte Weg gehoert der Loeschfrist (Abschnitt 6): ein abgelaufener Kundeneintrag ueber seine interne Kennung, ohne
 // Umweg ueber die Rufnummer; die Bestellungen behalten ihre Daten bis zu ihrer eigenen Frist. Geloescht wird nur, wenn
 // der Ausloeser der Frist vor `expired_before` liegt — auch wenn eine gleichzeitige Bestellung den Eintrag gerade
-// aufgefrischt hat. Dieser Weg ist kein Body einer Route.
+// aufgefrischt hat. Dieser Weg ist kein Body einer Route. Der fuenfte ebenso wenig: ein abgelaufener Rueckruf-Zettel ueber
+// seine Kennung (ADR 0074), geloescht nur, wenn er vor `resolved_before` erledigt oder vor `opened_before` angelegt wurde.
 
 export const EraseScopeSchema = z.enum([
   'customer_entry',
   'all_by_phone',
   'order',
   'expired_entry',
+  'expired_ticket',
 ]);
 export type EraseScope = z.infer<typeof EraseScopeSchema>;
 
@@ -39,6 +41,15 @@ export const EraseCustomerDataInputSchema = z.discriminatedUnion('scope', [
       actor: ActorSchema,
     })
     .strict(),
+  z
+    .object({
+      scope: z.literal('expired_ticket'),
+      ticket_id: z.uuid(),
+      resolved_before: z.date(),
+      opened_before: z.date(),
+      actor: ActorSchema,
+    })
+    .strict(),
 ]);
 export type EraseCustomerDataInput = z.infer<typeof EraseCustomerDataInputSchema>;
 
@@ -50,17 +61,37 @@ export type EraseCustomerDataError = z.infer<typeof EraseCustomerDataErrorSchema
 
 const CountSchema = z.number().int().nonnegative();
 
-// Erfolgreich: wie viele Kundeneintraege und wie viele Bestellungen ihre Personendaten verloren haben.
+// Erfolgreich: wie viele Kundeneintraege und wie viele Bestellungen ihre Personendaten verloren haben, dazu die
+// geloeschten Rueckruf-Zettel (ADR 0074), nur wenn es welche gab.
+const ErasedShape = {
+  ok: z.literal(true),
+  customer_entries: CountSchema,
+  orders: CountSchema,
+  callback_tickets: CountSchema.min(1).optional(),
+} as const;
 export const EraseCustomerDataResultSchema = z.union([
-  z.object({ ok: z.literal(true), customer_entries: CountSchema, orders: CountSchema }).strict(),
+  z.object(ErasedShape).strict(),
   z.object({ ok: z.literal(false), error: EraseCustomerDataErrorSchema }).strict(),
 ]);
 export type EraseCustomerDataResult = z.infer<typeof EraseCustomerDataResultSchema>;
 
 // Was der Loeschweg entfernt, je Eintrag im Loeschregister (ADR 0066 Abschnitt 7). Bekannte Lieferorte kommen mit
-// ihrem Loeschweg dazu. Die Datenbank prueft dieselbe Liste (Migration 0048).
-export const DeletionTargetKindSchema = z.enum(['customer', 'order_details', 'order_notes']);
+// ihrem Loeschweg dazu. Die Datenbank prueft dieselbe Liste (Migrationen 0048 und 0063).
+export const DeletionTargetKindSchema = z.enum([
+  'customer',
+  'order_details',
+  'order_notes',
+  'callback_ticket',
+]);
 export type DeletionTargetKind = z.infer<typeof DeletionTargetKindSchema>;
+
+// Was der Loeschweg je Bestellung entfernt und im Ereignis nennt. Kundeneintrag und Rueckruf-Zettel stehen nur im
+// Register: Kein Leseweg einer Bestellung fragt nach ihnen.
+export const ErasedOrderPartSchema = DeletionTargetKindSchema.exclude([
+  'customer',
+  'callback_ticket',
+]);
+export type ErasedOrderPart = z.infer<typeof ErasedOrderPartSchema>;
 
 // Payload von `customer_data.erased`, je Bestellung mit Bestellbezug: nur der Weg und was entfernt wurde, nie ein Wert.
 // Lesewege erkennen daran, dass einer Bestellung die Kundendaten fehlen, weil sie geloescht wurden (Q84).
@@ -68,13 +99,18 @@ export type DeletionTargetKind = z.infer<typeof DeletionTargetKindSchema>;
 // Ereignissen, denn welcher der drei Wege damals geloescht hat, steht nicht im Register.
 export const REGISTER_REPLAY_SCOPE = 'register_replay';
 
+// Zusammenfuehren nach dem Setzen der Ortsvorwahl (E16, ADR 0066 Nachtrag 2026-12-11): Fallen zwei Kundeneintraege auf
+// denselben Schluessel, bleibt der mit der juengeren Einwilligung; der aeltere wird ueber den Loeschweg entfernt und
+// steht mit diesem Weg in `consent.revoked`.
+export const AREA_CODE_MERGE_SCOPE = 'area_code_merge';
+
 export const CustomerDataErasedPayloadSchema = z
   .object({
     scope: z.enum([
-      ...EraseScopeSchema.exclude(['customer_entry', 'expired_entry']).options,
+      ...EraseScopeSchema.exclude(['customer_entry', 'expired_entry', 'expired_ticket']).options,
       REGISTER_REPLAY_SCOPE,
     ]),
-    erased: z.array(DeletionTargetKindSchema.exclude(['customer'])).min(1),
+    erased: z.array(ErasedOrderPartSchema).min(1),
   })
   .strict();
 export type CustomerDataErasedPayload = z.infer<typeof CustomerDataErasedPayloadSchema>;
@@ -84,7 +120,11 @@ export type CustomerDataErasedPayload = z.infer<typeof CustomerDataErasedPayload
 export const ConsentRevokedPayloadSchema = z
   .object({
     customer_id: z.uuid(),
-    scope: z.enum([...EraseScopeSchema.exclude(['order']).options, REGISTER_REPLAY_SCOPE]),
+    scope: z.enum([
+      ...EraseScopeSchema.exclude(['order', 'expired_ticket']).options,
+      REGISTER_REPLAY_SCOPE,
+      AREA_CODE_MERGE_SCOPE,
+    ]),
   })
   .strict();
 export type ConsentRevokedPayload = z.infer<typeof ConsentRevokedPayloadSchema>;
@@ -123,7 +163,7 @@ export const ReplayErasuresInputSchema = z
 export type ReplayErasuresInput = z.infer<typeof ReplayErasuresInputSchema>;
 
 export const ReplayErasuresResultSchema = z.union([
-  z.object({ ok: z.literal(true), customer_entries: CountSchema, orders: CountSchema }).strict(),
+  z.object(ErasedShape).strict(),
   z.object({ ok: z.literal(false), error: z.literal('invalid_input') }).strict(),
 ]);
 export type ReplayErasuresResult = z.infer<typeof ReplayErasuresResultSchema>;

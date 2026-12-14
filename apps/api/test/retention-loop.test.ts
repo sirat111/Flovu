@@ -24,8 +24,10 @@ const QUIET: RetentionPassSummary = {
   tenants: 2,
   customer_entries: 0,
   orders: 0,
+  callback_tickets: 0,
   skipped: 0,
   kept_open: [],
+  open_tickets_erased: [],
 };
 
 function capturedLog(): { readonly log: FastifyBaseLogger; readonly lines: string[] } {
@@ -96,8 +98,10 @@ describe('retention loop', () => {
         tenants: 2,
         customer_entries: 3,
         orders: 5,
+        callback_tickets: 4,
         skipped: 0,
         kept_open: [],
+        open_tickets_erased: [],
       });
     const { ticks, loop } = loopWith(runPass, { log });
 
@@ -112,6 +116,7 @@ describe('retention loop', () => {
         tenants: 2,
         customer_entries: 0,
         orders: 0,
+        callback_tickets: 0,
         skipped: 0,
       }),
       expect.objectContaining({
@@ -119,6 +124,7 @@ describe('retention loop', () => {
         tenants: 2,
         customer_entries: 3,
         orders: 5,
+        callback_tickets: 4,
         skipped: 0,
       }),
     ]);
@@ -164,10 +170,8 @@ describe('retention loop', () => {
     const { log, lines } = capturedLog();
     const onFailure = vi.fn<(failure: RetentionPassFailure) => void>();
     const runPass = vi.fn<() => Promise<RetentionPassSummary>>().mockResolvedValue({
+      ...QUIET,
       tenants: 1,
-      customer_entries: 0,
-      orders: 0,
-      skipped: 0,
       kept_open: [{ tenantId: TENANT_ID, orders: 2 }],
     });
     const { ticks, loop } = loopWith(runPass, { log, onFailure });
@@ -184,6 +188,29 @@ describe('retention loop', () => {
     ]);
   });
 
+  it('reports callback tickets the pass erased while they were still open, with restaurant and count', async () => {
+    const { log, lines } = capturedLog();
+    const onFailure = vi.fn<(failure: RetentionPassFailure) => void>();
+    const runPass = vi.fn<() => Promise<RetentionPassSummary>>().mockResolvedValue({
+      ...QUIET,
+      tenants: 1,
+      callback_tickets: 4,
+      open_tickets_erased: [{ tenantId: TENANT_ID, tickets: 3 }],
+    });
+    const { ticks, loop } = loopWith(runPass, { log, onFailure });
+
+    loop.start();
+    await ticks.fire();
+    await loop.stop();
+
+    expect(onFailure.mock.calls).toEqual([
+      [{ reason: 'open_tickets_erased', tenantId: TENANT_ID, tickets: 3 }],
+    ]);
+    expect(entriesOf(lines, 'retention_open_tickets_erased')).toEqual([
+      expect.objectContaining({ level: 40, tenant_id: TENANT_ID, tickets: 3 }),
+    ]);
+  });
+
   it('a throwing pass does not end the loop, logs no personal data and reports each failed restaurant', async () => {
     const { log, lines } = capturedLog();
     const onFailure = vi.fn<(failure: RetentionPassFailure) => void>();
@@ -192,10 +219,15 @@ describe('retention loop', () => {
       .mockRejectedValueOnce(
         new RetentionPassError(
           [pgError(`duplicate key ${FAKE_PHONE} for ${FAKE_NAME}`, '23505'), new Error(FAKE_NAME)],
-          { tenants: 3, customer_entries: 1, orders: 0, skipped: 0, kept_open: [] },
+          { ...QUIET, tenants: 3, customer_entries: 1 },
           [
-            { tenantId: TENANT_ID, errorClass: 'database', sqlstate: '23505' },
-            { tenantId: OTHER_TENANT_ID, errorClass: 'other' },
+            {
+              tenantId: TENANT_ID,
+              steps: ['callback_tickets', 'customer_data'],
+              errorClass: 'database',
+              sqlstate: '23505',
+            },
+            { tenantId: OTHER_TENANT_ID, steps: ['customer_data'], errorClass: 'other' },
           ],
         ),
       )
@@ -222,7 +254,12 @@ describe('retention loop', () => {
       expect.objectContaining({ customer_entries: 0 }),
     ]);
     expect(entriesOf(lines, 'retention_tenant_failed')).toEqual([
-      expect.objectContaining({ level: 50, tenant_id: TENANT_ID, sqlstate: '23505' }),
+      expect.objectContaining({
+        level: 50,
+        tenant_id: TENANT_ID,
+        steps: ['callback_tickets', 'customer_data'],
+        sqlstate: '23505',
+      }),
       expect.objectContaining({ level: 50, tenant_id: OTHER_TENANT_ID, error_class: 'other' }),
     ]);
     expect(entriesOf(lines, 'retention_pass_failed')).toHaveLength(2);

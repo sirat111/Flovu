@@ -159,4 +159,20 @@ describe('CreateTenantInputSchema', () => {
   it('requires all three fields', () => {
     expect(CreateTenantInputSchema.safeParse({ name: VALID.name }).success).toBe(false);
   });
+
+  // Testmarke (ADR 0069, ADR 0070 Punkt 6): wahlweise; fehlt sie, entsteht ein echtes Restaurant.
+  it('takes the test mark as a boolean and leaves it out when not given', () => {
+    expect(CreateTenantInputSchema.parse({ ...VALID, is_test: true }).is_test).toBe(true);
+    expect(CreateTenantInputSchema.parse({ ...VALID, is_test: false }).is_test).toBe(false);
+    expect(CreateTenantInputSchema.parse(VALID)).not.toHaveProperty('is_test');
+  });
+
+  it('rejects a test mark that is not a boolean', () => {
+    for (const is_test of ['true', 1, null]) {
+      expect(
+        CreateTenantInputSchema.safeParse({ ...VALID, is_test }).success,
+        JSON.stringify(is_test),
+      ).toBe(false);
+    }
+  });
 });

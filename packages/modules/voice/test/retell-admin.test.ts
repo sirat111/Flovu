@@ -664,6 +664,110 @@ describe('createRetellAgentAdmin: read back', () => {
     ],
   ];
 
+  // Das Werkzeug der Vorlage mit oder ohne Pflichtangaben.
+  const tamperRequired = (
+    e: RetellEmulator,
+    ref: VoiceAgentRef,
+    sentEmpty: boolean,
+    mutate: (parameters: Record<string, unknown>) => void,
+  ) => {
+    e.tamperFlow(ref.flowId, 0, (flow) => {
+      const parameters = recordsOf(flow['tools'])
+        .map((tool) => tool['parameters'])
+        .filter(isRecord)
+        .find((p) => Array.isArray(p['required']) && (p['required'].length === 0) === sentEmpty);
+      if (parameters === undefined) throw new Error('Testaufbau: kein passendes Werkzeug');
+      mutate(parameters);
+    });
+  };
+
+  // Der Ablauf kommt so zurück, wie `mutate` ihn hinterlässt; die Nachbildung ergänzt und entfernt daran nichts.
+  const readsFlowAs = (
+    ref: VoiceAgentRef,
+    mutate: (parameters: Record<string, unknown>) => void,
+  ) => {
+    const flow = structuredClone(emu.flowVersion(ref.flowId, 0));
+    if (flow === undefined) throw new Error('Testaufbau: Ablauf fehlt');
+    for (const tool of recordsOf(flow['tools'])) {
+      if (isRecord(tool['parameters'])) mutate(tool['parameters']);
+    }
+    emu.respondOnce(call('GET', 'get-conversation-flow'), () =>
+      json(200, { ...flow, conversation_flow_id: ref.flowId, version: 0 }),
+    );
+  };
+  const isEmptyList = (value: unknown) => Array.isArray(value) && value.length === 0;
+
+  it('an empty list of required arguments that Retell leaves out reads back as equal', async () => {
+    const ref = await created();
+    readsFlowAs(ref, (parameters) => {
+      if (isEmptyList(parameters['required'])) delete parameters['required'];
+    });
+    expect(await admin.readBack(ref, 0, specWith())).toEqual({ ok: true });
+  });
+
+  it('an empty list of required arguments that Retell returns reads back as equal', async () => {
+    const ref = await created();
+    let returned = 0;
+    readsFlowAs(ref, (parameters) => {
+      if (isEmptyList(parameters['required'])) returned += 1;
+    });
+    expect(returned).toBeGreaterThan(0);
+    expect(await admin.readBack(ref, 0, specWith())).toEqual({ ok: true });
+  });
+
+  it('required arguments that come back as an empty list: a mismatch', async () => {
+    const ref = await created();
+    readsFlowAs(ref, (parameters) => {
+      parameters['required'] = [];
+    });
+    expect(await admin.readBack(ref, 0, specWith())).toEqual({
+      ok: false,
+      error: 'verify_mismatch',
+    });
+  });
+
+  it.each<[string, boolean, (parameters: Record<string, unknown>) => void]>([
+    [
+      'required arguments that are gone',
+      false,
+      (parameters) => {
+        delete parameters['required'];
+      },
+    ],
+    [
+      'a required argument fluvo never sent',
+      true,
+      (parameters) => {
+        parameters['required'] = ['fremd'];
+      },
+    ],
+    [
+      'an empty list of required arguments read as null',
+      true,
+      (parameters) => {
+        parameters['required'] = null;
+      },
+    ],
+  ])('%s: a mismatch', async (_name, sentEmpty, mutate) => {
+    const ref = await created();
+    tamperRequired(emu, ref, sentEmpty, mutate);
+    expect(await admin.readBack(ref, 0, specWith())).toEqual({
+      ok: false,
+      error: 'verify_mismatch',
+    });
+  });
+
+  it('a webhook event list that is gone is a mismatch', async () => {
+    const ref = await created();
+    emu.tamperAgent(ref.agentId, 0, (agent) => {
+      delete agent['webhook_events'];
+    });
+    expect(await admin.readBack(ref, 0, specWith())).toEqual({
+      ok: false,
+      error: 'verify_mismatch',
+    });
+  });
+
   const tamperNode = (
     e: RetellEmulator,
     ref: VoiceAgentRef,
@@ -1026,5 +1130,69 @@ describe('createRetellAgentAdmin: what goes to Retell', () => {
       expect(text).not.toMatch(/€|\bEUR\b|\bEuro\b|\bCent\b/i);
       expect(text).not.toMatch(/(?:\+|\b0)\d(?:[ /()-]{0,3}\d){5,}/);
     }
+  });
+});
+
+describe('createRetellAgentAdmin: live check', () => {
+  async function published(spec: AgentSpec = specWith()): Promise<VoiceAgentRef> {
+    const ref = await created(spec);
+    const result = await admin.publish(ref, 0);
+    if (!result.ok) throw new Error(`Testaufbau: Veröffentlichen scheiterte mit ${result.error}`);
+    return ref;
+  }
+
+  it('the published version as written is ok, and the check only reads', async () => {
+    const ref = await published();
+    const before = emu.requests.length;
+    expect(await admin.checkLive(ref, 0, specWith())).toEqual({ ok: true });
+    const sent = emu.requests.slice(before);
+    expect(sent.length).toBeGreaterThan(0);
+    expect(sent.every((r) => r.method === 'GET')).toBe(true);
+    expect(sent.some(call('GET', 'list-agent-versions'))).toBe(true);
+  });
+
+  it('a published flow changed by hand is a mismatch', async () => {
+    const ref = await published();
+    emu.tamperFlow(ref.flowId, 0, (flow) => {
+      flow['tools'] = recordsOf(flow['tools']).slice(1);
+    });
+    expect(await admin.checkLive(ref, 0, specWith())).toEqual({
+      ok: false,
+      error: 'verify_mismatch',
+    });
+  });
+
+  it('a newer version published past fluvo is foreign_publish', async () => {
+    const ref = await published();
+    const draft = await admin.writeDraft(ref, RENAMED);
+    if (!draft.ok) throw new Error('Testaufbau: Entwurf scheiterte');
+    await admin.publish(ref, draft.draftVersion);
+    expect(await admin.checkLive(ref, 0, specWith())).toEqual({
+      ok: false,
+      error: 'foreign_publish',
+    });
+  });
+
+  it('a version that is not live is foreign_publish as well', async () => {
+    const ref = await created();
+    expect(await admin.checkLive(ref, 0, specWith())).toEqual({
+      ok: false,
+      error: 'foreign_publish',
+    });
+  });
+
+  it('an agent Retell does not know is not found', async () => {
+    const ref = await published();
+    expect(
+      await admin.checkLive({ ...ref, agentId: 'agent_unbekannt' }, 0, specWith()),
+    ).toMatchObject({ ok: false, error: 'not_found' });
+  });
+
+  it('a Retell error is its code, without text', async () => {
+    const ref = await published();
+    emu.respondAlways(call('GET', 'list-agent-versions'), () => retellError(500, MARKER));
+    const result = await admin.checkLive(ref, 0, specWith());
+    expect(result).toEqual({ ok: false, error: 'server_error', httpStatus: 500 });
+    expect(JSON.stringify(result)).not.toContain(MARKER);
   });
 });

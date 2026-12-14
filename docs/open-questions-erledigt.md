@@ -151,6 +151,10 @@ Die feste Tablet-Höhe auf „Neue Bestellung" greift nur ab > 1100 × > 520 CSS
 Löschweg und Betroffenenrechte sind als eigene Scheibe entworfen und gebaut: `eraseCustomerData` löscht tabellen-/regelscharf nur Klasse a (Kundeneintrag, Kundendaten der Bestellung, Positionsnotizen aller Fassungen), der Beleg (b) bleibt; Einstiege Rufnummer und Bestellnummer; offene Bestellungen werden nie gelöscht. Personenfreies Löschregister (`deletion_log`) zum zweiten Ort, nach einem Rückspielen über `register-apply`/`replayErasures` angewandt. Auskunft-Route und Inhaber-Oberfläche „Kundendaten" folgen noch in AP-088; Fristen bleiben beim Anwalt (Q10).
 **Wer:** Entwicklung / `architect` / Sirat — erledigt (Fristen Q10).
 
+### Q85 · Telefon-KI am bekannten Lieferort: ohne Adresse oder volle Adresse? ✅ beantwortet (Sirat, 2026-12-08, Plan V4 / AP-192, ADR 0070)
+Die KI verlangt immer die volle Adresse und prüft selbst, dass sie echt ist (`createOrder` prüft nur, ob ein Wert da ist). Nennt der Anrufer nur einen Ort, übergibt sie an einen Menschen (FA-03). Die Ausnahme für bekannte Orte (FA-24) bleibt zurückgestellt; sie käme an der Akteur-Regel im Schema dazu. Beim nächsten Aufräumen ins Archiv.
+**Wer:** Sirat — erledigt.
+
 ### Q62 · Handannahme-Prototyp (AP-039): „Adresse merken?" nach Übernahme ✅ beantwortet (Sirat F1, 2026-11-19, [ADR 0066](decisions/0066-kundeneintrag-und-loeschweg.md))
 Nach Übernahme eines gemerkten Kunden steht „Adresse merken?" auf **Ja**, umstellbar; „Nein" lässt den bestehenden Eintrag unverändert (nur ein Widerruf oder die Löschung entfernt ihn), und nur eine Bestellung mit „Ja" frischt den Eintrag auf. Die übrigen Produktregeln aus dem früheren Q62 sind längst entschieden (Name nur Hinweis, Gesamtpreis von Hand, weiche Adressfelder, Preisregel „Ohne"); der eine noch offene Punkt (Übersteuern des Annahmestopps bei „keine Lieferung mehr") ist nach **Q97** abgespalten.
 **Wer:** Sirat — erledigt.
@@ -162,6 +166,10 @@ Entschieden: ein bereinigter Ziffern-Suchschlüssel `phone_key` (nur Ziffern, In
 ### Q84 · Gelöschte Kundendaten sehen aus wie ein kaputter Beleg ✅ beantwortet ([ADR 0066](decisions/0066-kundeneintrag-und-loeschweg.md); gebaut AP-088)
 Der Löschweg unterscheidet „gelöscht" von „kaputt": eine gelöschte Bestellung trägt das Ereignis `customer_data.erased`; die Lesewege (Annahme und `GET /api/owner-log/orders/:id`) zeigen daraufhin „Kundendaten gelöscht" statt „Inhaber verständigen".
 **Wer:** `architect` — erledigt.
+
+### Q93 · Ortsvorwahl je Restaurant für den Rufnummern-Abgleich ✅ beantwortet (Sirat, 2026-12-02 E16 und 2026-12-11; gebaut AP-217)
+Der Suchschlüssel ergänzt beim Schreiben die Ortsvorwahl des Restaurants, wenn die Nummer weder mit 0 noch mit + beginnt; nur genauer Treffer. Die Vorwahl ist eine Einstellung je Restaurant, vorerst gesetzt per Befehl `pnpm tenant:area-code`, der den Bestand umstellt ([ADR 0066](decisions/0066-kundeneintrag-und-loeschweg.md) Nachtrag 2026-12-11).
+**Wer:** Sirat — erledigt.
 
 ### Q108 · Minutenkontingent im Briefing gegen Provision ✅ beantwortet (Sirat, 2026-12-01)
 Briefing §2 Nr. 21 lautet jetzt: Monats-Abo je Modul plus Provision auf den Warenwert der KI-Bestellungen; „KI wird nie abgeschaltet“ bleibt. Sekunden und Nachrichten werden weiter gemessen, als Kosten. Nachgezogen: Briefing §4, §5.1, §5.4, §7, §8. Offen: FA-21 nachziehen.

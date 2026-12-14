@@ -82,6 +82,12 @@ export async function runCreateTenant(
 
   const created = await createTenantOnce(ports, env, args.input, deps, io);
   if (!created.ok) return 1;
+  // Erst nach der Tenant-ID: die steht immer als Erstes auf stdout.
+  if (args.input.is_test === true) {
+    io.out(
+      'Art              TEST-Restaurant (Testmarke gesetzt: seine Anrufe und Bestellungen zaehlen als Test, nicht fuer Provision und Kennzahlen)',
+    );
+  }
   if (!args.invite) return 0;
 
   let invitation: CreateInvitationResult;

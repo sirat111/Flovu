@@ -194,6 +194,11 @@ describe('restore probe of the deletion register', () => {
     );
   }
 
+  // Andere Testdateien loeschen zur selben Zeit in ihren Restaurants und schreiben in dasselbe Register.
+  async function ownRegisterLinesAfter(seq: string): Promise<string[]> {
+    return (await registerLinesAfter(seq)).filter((line) => line.includes(tenantId));
+  }
+
   async function lastSeq(): Promise<string> {
     const res = await backup.query<{ seq: string | null }>(
       'select max(seq)::text as seq from deletion_log',
@@ -234,9 +239,7 @@ describe('restore probe of the deletion register', () => {
       eraseCustomerData(tx, { scope: 'all_by_phone', phone: PHONE, actor: STAFF }, deps),
     );
     expect(erased).toEqual({ ok: true, customer_entries: 1, orders: 1 });
-    const register = (await registerLinesAfter(seqBefore)).filter((line) =>
-      line.includes(tenantId),
-    );
+    const register = await ownRegisterLinesAfter(seqBefore);
     expect(register).toHaveLength(3);
     for (const line of register) {
       expect(DeletionRegisterEntrySchema.safeParse(JSON.parse(line)).success).toBe(true);
@@ -258,6 +261,6 @@ describe('restore probe of the deletion register', () => {
     const second = await apply(register);
     expect(second.code).toBe(0);
     expect(second.out).toContain(`${tenantId}  Kundeneinträge 0  Bestellungen 0`);
-    expect(await lastSeq()).toBe(seqAfterFirst);
+    expect(await ownRegisterLinesAfter(seqAfterFirst)).toEqual([]);
   });
 });

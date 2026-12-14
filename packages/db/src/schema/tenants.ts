@@ -39,6 +39,10 @@ export const tenants = pgTable(
     postalCode: text('postal_code'),
     city: text('city'),
     phone: text('phone'),
+    // Ortsvorwahl ohne fuehrende Null (E16, ADR 0066 Nachtrag 2026-12-11): ergaenzt im Suchschluessel jede Rufnummer
+    // ohne 0 und ohne +. NULL heisst: keine Vorwahl, Ortsnummern bleiben ihre Ziffern. Gesetzt nur ueber
+    // `setTenantAreaCode`, das den Bestand in derselben Transaktion nachzieht.
+    areaCode: text('area_code'),
     // Loeschfristen in Monaten (ADR 0066 Abschnitt 6): Kundeneintrag ab letzter Bestellung, Kundendaten in Bestellungen
     // ab Bestelldatum. Nur der Inhaber aendert sie; die Durchsicht liest sie.
     customerEntryRetentionMonths: integer('customer_entry_retention_months').notNull().default(24),
@@ -65,6 +69,8 @@ export const tenants = pgTable(
     contactCheck('postal_code', 20),
     contactCheck('city', 100),
     contactCheck('phone', 50),
+    // Zweites Netz hinter `AreaCodeSchema`.
+    check('tenants_area_code_ck', sql`area_code is null or area_code ~ '^[2-9][0-9]{1,4}$'`),
     // Zweites Netz hinter `RetentionMonthsSchema`: 1 bis 24 Monate.
     check(
       'tenants_customer_entry_retention_ck',

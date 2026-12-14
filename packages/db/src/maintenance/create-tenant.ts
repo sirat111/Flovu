@@ -21,6 +21,9 @@ import { inMaintenanceTransaction, type MaintenanceClient } from './transaction.
 // auf die NEUE id gesetzt, so erfuellt der `with check` der Policy sich selbst. Mit `fluvo_app` scheitert
 // der Befehl an den Rechten (42501).
 //
+// Mit `is_test` traegt das Restaurant die Testmarke (ADR 0069, ADR 0070 Punkt 6); `tenant.created` bleibt dabei gleich,
+// die Marke ist Stammdatum der Zeile. Nur hier, ausserhalb der Laufzeit, wird sie gesetzt.
+//
 // Doppelte Namen erkennt der Befehl nicht: unter RLS sieht er nur das neue Restaurant. `pnpm onboard` sucht
 // vorher eigens danach (`findSameTenants`).
 
@@ -64,9 +67,16 @@ export async function createTenant(
   await inMaintenanceTransaction(client, async () => {
     await client.query(`select set_config('app.tenant_id', $1, true)`, [checkedTenantId]);
     await client.query(
-      `insert into tenants (id, name, timezone, business_day_cutoff, created_at)
-       values ($1, $2, $3, $4, $5)`,
-      [checkedTenantId, data.name, data.timezone, data.business_day_cutoff, now],
+      `insert into tenants (id, name, timezone, business_day_cutoff, created_at, is_test)
+       values ($1, $2, $3, $4, $5, $6)`,
+      [
+        checkedTenantId,
+        data.name,
+        data.timezone,
+        data.business_day_cutoff,
+        now,
+        data.is_test === true,
+      ],
     );
     // Dieselbe Zeilenform wie `appendOrderEvent` (ohne Bestellbezug: `order_id` und `seq` null), hier auf
     // der einzelnen Migrator-Verbindung. Nur anfuegen.

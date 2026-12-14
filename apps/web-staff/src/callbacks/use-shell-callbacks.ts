@@ -1,0 +1,84 @@
+import { useCallback } from 'react';
+import type { CallbackTicketView, DeliveryPlace } from '@fluvo/schemas';
+import type { CallbackTicketsApi } from '../api/callback-tickets';
+import type { NewOrderApi } from '../api/new-order';
+import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
+import { DEFAULT_ORDER_TYPE, type DraftsStore } from '../new-order/use-drafts-store';
+import type { ShellView } from '../view-url';
+import {
+  fillFromTicket,
+  takenOverAgainText,
+  takenOverText,
+  type FilledPlace,
+} from './ticket-draft';
+import { useCallbackTickets } from './use-callback-tickets';
+import type { OverviewCallbacks } from './use-overview-callbacks';
+
+// Was die Hülle für die Rückruf-Zettel hält: die Liste samt „Erledigt“ (sie überdauert den Wechsel der Ansicht) und die
+// Übernahme in eine Eingabe.
+
+export interface TakeOverOptions {
+  readonly openFilled: DraftsStore['openFilled'];
+  // Gibt den Platz einer schon angelegten Bestellung frei und sagt welcher; `null`, wenn es keinen gibt.
+  readonly makeRoom: () => string | null;
+  readonly show: (view: ShellView) => void;
+  // Meldung zu der Eingabe, die jetzt offen ist.
+  readonly announce: (text: string, draftId: string) => void;
+  readonly fullText: string;
+}
+
+// „In Annahme übernehmen“. Ist das Tablet voll, bleibt die Übersicht stehen, und das Blatt nennt den Grund. Die Meldung
+// auf `/neu` sagt, was der Zettel nicht weiß.
+export function useTakeOver({
+  openFilled,
+  makeRoom,
+  show,
+  announce,
+  fullText,
+}: TakeOverOptions): OverviewCallbacks['onTakeOver'] {
+  return useCallback(
+    (ticket: CallbackTicketView, places: readonly DeliveryPlace[] | null): string | null => {
+      let place: FilledPlace = 'none';
+      const fill = () =>
+        openFilled(ticket.ticket_id, ticket.draft?.order_type ?? DEFAULT_ORDER_TYPE, (empty) => {
+          const filled = fillFromTicket(empty, ticket, places);
+          place = filled.place;
+          return filled.draft;
+        });
+      let result = fill();
+      const freed = result.kind === 'full' ? makeRoom() : null;
+      if (freed !== null) result = fill();
+      if (result.kind === 'full') return fullText;
+      show('new');
+      const taken =
+        result.kind === 'resumed' ? takenOverAgainText(ticket) : takenOverText(ticket, place);
+      announce(freed === null ? taken : `${freed} ${taken}`, result.draftId);
+      return null;
+    },
+    [openFilled, makeRoom, show, announce, fullText],
+  );
+}
+
+export function useShellCallbacks(
+  api: CallbackTicketsApi | undefined,
+  {
+    ordering,
+    connection,
+    view,
+    onSessionExpired,
+    onTakeOver,
+  }: {
+    readonly ordering: NewOrderApi;
+    readonly connection: ConnectionStatus;
+    readonly view: ShellView;
+    readonly onSessionExpired: () => void;
+    readonly onTakeOver: OverviewCallbacks['onTakeOver'];
+  },
+): OverviewCallbacks {
+  const tickets = useCallbackTickets(api, {
+    onSessionExpired,
+    offline: isOffline(connection),
+    paused: view !== 'orders',
+  });
+  return { view: tickets, ordering, onTakeOver };
+}

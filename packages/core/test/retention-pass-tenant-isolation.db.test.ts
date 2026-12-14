@@ -83,7 +83,15 @@ describe('runRetentionPass across two restaurants', () => {
         now: () => AFTER_2_MONTHS,
         listTenants: () => Promise.resolve([shopA.tenantId, shopB.tenantId]),
       }),
-    ).toEqual({ tenants: 2, customer_entries: 1, orders: 1, skipped: 0, kept_open: [] });
+    ).toEqual({
+      tenants: 2,
+      customer_entries: 1,
+      orders: 1,
+      callback_tickets: 0,
+      skipped: 0,
+      kept_open: [],
+      open_tickets_erased: [],
+    });
 
     expect(await customerIdsWithKey(reader, shopA.tenantId, keyOf(SAME_PHONE))).toEqual([]);
     expect((await personalDataOf(reader, shopA.tenantId, orderA)).details).toEqual([]);

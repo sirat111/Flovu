@@ -25,7 +25,7 @@ Welcher Befehl wofür, was er voraussetzt und wo er stolpert. Für Coding-Agente
 | Teil-Vorführung ohne `.env` | `pnpm demo:<teil>:throwaway` (Abschnitt 5) | Docker |
 | Testdaten anlegen | `pnpm seed` · `pnpm seed:closed` | DB |
 | App im Browser | `pnpm serve` · `pnpm serve:e2e` (Seed + Start) | DB |
-| App im Browser ohne `.env` | `pnpm serve:throwaway` · `pnpm serve:printer:throwaway` | Docker |
+| App im Browser ohne `.env` | `pnpm serve:throwaway` · `pnpm serve:printer:throwaway` · `pnpm serve:callbacks:throwaway` | Docker |
 | Restaurant einrichten | `pnpm onboard` (Regelweg) · `pnpm tenant:create` | nur Sirat, DB |
 | Erfassungsvorlage | `pnpm onboard:template` · `onboard:fill` · `onboard:convert` · `onboard:pack` | — |
 | Straßenliste | `pnpm streets:import` | DB |
@@ -71,6 +71,8 @@ pnpm install
 - `FLOVU_OPERATOR_KEY` ([ADR 0026](decisions/0026-inhaber-zugang-einladung.md)): öffnet nur `POST /invitations` mit der Kopfzeile `x-operator-key`. Leer oder kürzer als 32 Zeichen: der Weg ist zu (401). Auf dem Server nicht gesetzt.
 
 - Betreiber-Bereich ([ADR 0071](decisions/0071-betreiber-zugang.md)): `FLOVU_OPERATOR_HOST` (Rechnername, darf nicht gleich `FLOVU_PUBLIC_HOST` sein) und `FLOVU_OPERATOR_TOTP_KEY` (verschlüsselt das Geheimnis des zweiten Faktors: genau 32 Zufallsbytes in base64url, nicht in dieselbe Sicherung wie die Datenbank). Er ist nur an, wenn diese beiden und `FLOVU_OPERATOR_USER`, `FLOVU_OPERATOR_PASSWORD` gesetzt sind. Fehlen alle, läuft der Server ohne ihn; ist nur ein Teil gesetzt oder ein Wert ungültig, startet er nicht und nennt nur Feldnamen.
+
+- `FLOVU_VOICE_CREATE_ORDER_DEADLINE_MS`: Frist des Servers für `create_order` der Telefon-KI in Millisekunden, nur für Test-Restaurants (`tenants.is_test`) und nur zur Probe (etwa 1, um mit einem Test-Restaurant zu belegen, dass Retell nach einem 503 wiederholt); alle anderen Restaurants behalten immer 6000. Erlaubt 1 bis 6000 ms (nur kürzer als der Standard oder gleich, nie länger), sonst startet der Server nicht, leer gilt der Standard 6000. Weicht sie davon ab, warnt der Server beim Start, wenn die Telefon-KI an ist. Nach der Probe wieder leeren.
 
 Ohne `FLOVU_OPERATOR_PASSWORD` startet `pnpm db:up` nicht; fehlt ein Name der Betreiber-Rolle, bricht `pnpm check` ab und nennt ihn.
 
@@ -146,13 +148,14 @@ Schema in `packages/db/src/schema/`, Dateien in `packages/db/migrations/`. Nach 
 
 `pnpm demo` (`apps/api/demo/demo.ts`) zeigt den Gesamtablauf auf der Konsole, prüft jeden Schritt selbst (Abweichung: Exit 1) und **setzt die lokale Datenbank zu Beginn zurück**. Alle Daten sind erfunden.
 
-- **Teile ohne `.env`:** `pnpm demo:<teil>:throwaway` mit `meldeweg`, `angebote`, `onboarding`, `voice`, `voice-retell`, `voice-agent`, `voice-agent-sync`, `voice-order`. Ohne `:throwaway` laufen sie gegen die Datenbank aus der Umgebung des Aufrufs und setzen sie zurück.
+- **Teile ohne `.env`:** `pnpm demo:<teil>:throwaway` mit `meldeweg`, `angebote`, `onboarding`, `voice`, `voice-retell`, `voice-agent`, `voice-agent-sync`, `voice-after-call`, `voice-order`. Ohne `:throwaway` laufen sie gegen die Datenbank aus der Umgebung des Aufrufs und setzen sie zurück.
 - **`pnpm demo:backup`** baut das Sicherungs-Image und zeigt Sicherung, Verschlüsselung und abgelehntes Hochladen mit Wegwerf-Containern.
 - **`pnpm seed`** legt Testdaten für die Annahme-App an, darunter zwei unquittierte KI-Bestellungen und Bestellungen in jedem Endzustand. Quittieren verändert sie: vor einer zweiten Vorführung neu seeden. `pnpm seed:closed` schließt das Testrestaurant ab jetzt.
 - **`pnpm demo:betreiber:throwaway`** zeigt nur den Betreiber-Bereich ([ADR 0071](decisions/0071-betreiber-zugang.md)): Konto per Befehl anlegen, anmelden, falsche Passwörter bis zur Pause je Herkunft, falsche Codes bis zur harten Sperre, Freigabe per Befehl, abmelden, Protokoll; danach das Verzeichnis der Restaurants.
 - **`pnpm serve:betreiber:throwaway`** startet mit Wegwerf-Datenbank und Testdaten beide gebauten Apps: Restaurant-App unter `http://127.0.0.1:3000`, Betreiber-Bereich unter `http://operator.localhost:3000`. Es legt ein erfundenes Vorführ-Konto an und zeigt Name, Passwort, das Geheimnis als `otpauth://`-Zeile und laufend den gültigen Code. Nur dieser Weg zeigt Zugangsdaten; ohne Wegwerf-Datenbank verweigert er den Start.
 - **Browser-Tests** laufen immer mit eingeschaltetem Betreiber-Bereich; mit eigener `.env` müssen dort `FLOVU_OPERATOR_USER`, `FLOVU_OPERATOR_PASSWORD` und `FLOVU_OPERATOR_TOTP_KEY` stehen, sonst bricht der Lauf vor den Testdaten mit einer Meldung ab.
 - **`pnpm serve:printer:throwaway`** startet die App mit einem angemeldeten Drucker ohne Gerät auf `http://127.0.0.1:3000` (Nachdruck vorführen).
+- **`pnpm serve:callbacks:throwaway`** startet die App mit drei offenen Rückruf-Zetteln der Telefon-KI auf `http://127.0.0.1:3000` (Abschnitt „Zurückrufen“ vorführen).
 - **Vorführung am Tablet** mit HTTPS: [betrieb-tablet-vorfuehrung.md](betrieb-tablet-vorfuehrung.md).
 - **Neue App-Fassung:** Der Server merkt sich die Dateinamen beim Start; nach einem Build neu starten. Die App übernimmt die neue Fassung selbst, sobald nichts offen ist und 30 Sekunden niemand tippt. Steht unten rechts „Aktualisierung klemmt, bitte melden.“, nennt die Browser-Konsole den Grund. Die Fassung in der Leiste kommt aus `FLOVU_APP_VERSION`, sonst aus dem Git-Stand. Ein Tablet ohne „Fassung“ in der Leiste einmal aus der Liste der letzten Apps wegwischen.
 
@@ -183,6 +186,7 @@ pnpm tenant:create --name "Name des Restaurants" --timezone Europe/Berlin --cuto
 
 - `--timezone` als Gebiet/Ort; Kürzel wie `CET` werden abgelehnt. `--cutoff` ist die Tagesgrenze, nicht zwischen `02:00` und `02:59` (Zeitumstellung).
 - `--invite` stellt den Einladungs-Link aus: beginnt mit `/einladung#t=…`, wird an die Server-Adresse gehängt, gilt 7 Tage und einmal.
+- `--test` legt ein Test-Restaurant an (`tenants.is_test`, auch mit `--invite`): seine Bestellungen erben die Testmarke (`orders.is_test`); Anrufe und Bestellungen dort zählen nicht für Provision und Kennzahlen; die Ausgabe nennt es ausdrücklich. Die Marke lässt sich danach in der App nicht ändern.
 - **Nur einmal ausführen.** Jeder Aufruf legt ein neues Restaurant an; doppelte Namen erkennt dieser Befehl nicht. Scheitert die Einladung nach dem Anlegen, sie über `POST /invitations` mit Betreiber-Schlüssel nachholen.
 
 ### Ein Restaurant aus einem Kunden-Ordner einrichten: `pnpm onboard`
@@ -359,6 +363,10 @@ Voraussetzung: Debian mit Docker, `ufw`, automatischen Sicherheits-Updates und Z
     - Geheime Werte aus KeePassXC, nie über Zwischenablage oder Chat: `$v = & "C:\Program Files\KeePassXC\keepassxc-cli.exe" show -a Password <datenbank.kdbx> "<Eintrag>"; $v | ssh <kurzname> "~/set-secret.sh backup FLOVU_BACKUP_S3_SECRET_ACCESS_KEY"; $v = $null` (Zugangsschlüssel mit `-a UserName`, Ping-Adressen mit `-a URL`). Nach Strg+C `Remove-Variable v`.
     - `backup.env` (Regeln: `apps/backup/src/config.ts`): `FLOVU_BACKUP_S3_ENDPOINT`, `…_REGION`, `…_BUCKET`, wahlweise `…_PREFIX`, `…_ACCESS_KEY_ID`, `…_SECRET_ACCESS_KEY` (Anlegen-Zugang, nie der Lese-Zugang); `FLOVU_BACKUP_HEARTBEAT_URL` und `…_FAIL_URL`; `FLOVU_BACKUP_REGISTER_HEARTBEAT_URL` und `…_FAIL_URL` (**ohne sie startet `backup serve` bei `s3` nicht**); zuletzt `FLOVU_BACKUP_STORAGE=s3` statt `local-only`.
     - `app.env` (Meldeweg): `FLOVU_ERROR_REPORT_MODE=watcher`, `FLOVU_ERROR_REPORT_URL` (Ping-Adresse mit `/fail`), `FLOVU_ERROR_REPORT_RESET_URL` (ohne `/fail`), wahlweise `FLOVU_ERROR_REPORT_CONTENT` (`technical` oder `status_only`).
+    - `app.env` (Telefon-KI, Regeln: `apps/api/src/voice-env.ts`): `FLOVU_RETELL_API_KEYS` und `FLOVU_RETELL_SOURCE_IPS` nur zusammen; `FLOVU_RETELL_ADMIN_API_KEY` ist ein eigener Schlüssel, ohne ihn ist nur der Abgleich aus. Zur Probe `FLOVU_VOICE_CREATE_ORDER_DEADLINE_MS` (1 bis 6000, nur für Test-Restaurants), danach wieder `6000`. Vorher das Skript neu kopieren, eine alte Fassung lehnt die Namen ab.
+      - Kommt ein Wert über die Leitung leer an, in einer angemeldeten Sitzung unsichtbar eingeben. Erst diese Zeile mit Enter, dann den Schlüssel, dann Enter: `read -rs v; printf '%s\n' "$v" | ~/set-secret.sh app FLOVU_RETELL_ADMIN_API_KEY; unset v`.
+      - **Ein ungültiger Wert hält das ganze Programm an, für alle Restaurants:** Das Skript prüft nur die Zeichen, die Regeln prüft erst der Start. Darum die gemeldete Zeichenzahl vergleichen, außerhalb der Öffnungszeit neu erstellen und mit `<dc> ps app` auf `healthy` prüfen. Rückweg: `sed -i '/^FLOVU_RETELL_/d;/^FLOVU_VOICE_CREATE_ORDER_DEADLINE_MS=/d' /srv/flovu/secrets/app.env` (nie mit `sudo`, nicht neben `set-secret.sh`), dann neu erstellen.
+      - Der Rückweg schaltet nur die Eingänge auf unserem Server ab. Soll die KI keine Anrufe mehr annehmen, zuerst die Rufumleitung abschalten bzw. die Nummer vom Agenten lösen. Bei Verdacht auf einen bekannt gewordenen Schlüssel ihn bei Retell widerrufen.
     - Prüfen ohne Werte: `ssh <kurzname> "cut -d= -f1 /srv/flovu/secrets/backup.env /srv/flovu/secrets/app.env"`. Die Dienste lesen die Dateien nur beim Erstellen: später erst nach `<dc> up -d --force-recreate backup app`.
 
 #### Umbau und Betreiber-Befehle auf dem Server
@@ -370,6 +378,15 @@ docker compose -f /srv/flovu/app/deploy/server/compose.yml --env-file /srv/flovu
 ```
 
 Migrationen und Betreiber-Skripte laufen im kurzlebigen Container `ops`: `<dc> run --rm ops node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/<skript>.ts …` mit `migrate`, `create-tenant`, `onboard`, `register-printer`, `requeue-dispatch`, `streets-import`. Kommt die Eingabe per Leitung, mit `-T`. Die Ausgabe sieht nur der Aufrufer, nie das Protokoll des Servers.
+
+**Telefon-KI anlegen, abgleichen, veröffentlichen** (ADR 0064 Nachtrag 2026-12-14): Diese zwei Befehle rufen Retell und laufen deshalb im laufenden Server-Container; `ops` hat keinen Ausgang ins Internet. Schlüssel und Rechnername kommen aus der Umgebung des Containers, nie auf die Befehlszeile.
+
+```bash
+<dc> exec -e FLOVU_OPS_CONTEXT=server-container app node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/sync-voice-agent.ts --tenant <Tenant-ID> --create
+<dc> exec -e FLOVU_OPS_CONTEXT=server-container app node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/publish-voice-agent.ts --tenant <Tenant-ID>
+```
+
+Der erste legt nur einen Entwurf an (spätere Abgleiche ohne `--create`), der zweite schaltet ihn live. Alle anderen Betreiber-Skripte bleiben im Container `ops`.
 
 **Probe-Meldung an den Wächter** (ADR 0060), im laufenden Server-Container, weil nur er `app.env` hat:
 `<dc> exec app node --import ./apps/api/demo/enable-ts.mjs apps/api/src/watcher-probe.ts`
@@ -430,7 +447,7 @@ Produktion: Kurzname `flovu-prod`, Adresse `app.flovu.de`. Befehle in PowerShell
 
 - Die Sicherung muss `run_succeeded` melden (nur beim ersten Deployment genügt `run_skipped_empty`), der Umbau mit „Umbau fertig: N …“ enden. Sonst startet keine neue Fassung.
 - Vorab abgelehnt: alte Einstellungsnamen und aktiver swap.
-- **Zurückrollen spielt die Datenbank nie zurück.** Die vorige Fassung muss mit der umgebauten Datenbank laufen; das Skript warnt mit der Zahl der Migrationen.
+- **Zurückrollen spielt die Datenbank nie zurück.** Die vorige Fassung muss mit der umgebauten Datenbank laufen; das Skript warnt mit der Zahl der Migrationen. Sobald es Rückruf-Zettel gibt, nicht mehr vor AP-221 zurückrollen ([ADR 0074](decisions/0074-rueckruf-zettel-im-kern.md), „Ausrollen“).
 - **`COMPOSE_PROJECT_NAME` in der Betreiber-Shell nie setzen:** Die Fassung landete in einem fremden Projekt neben der laufenden.
 - `FLOVU_CORS_ORIGINS` nennt nur die Adresse der eigenen Umgebung.
 - `--no-pull` und `--allow-swap` sind nur für Wegwerf-Server.

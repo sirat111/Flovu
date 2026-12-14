@@ -23,7 +23,6 @@ const ITEM = '11111111-1111-4111-8111-111111111111';
 const VARIANT = '22222222-2222-4222-8222-222222222222';
 const OTHER_VARIANT = '33333333-3333-4333-8333-333333333333';
 const ZONE = '44444444-4444-4444-8444-444444444444';
-const CUSTOMER = '55555555-5555-4555-8555-555555555555';
 const GROUP = '66666666-6666-4666-8666-666666666666';
 const CHOICE = '77777777-7777-4777-8777-777777777777';
 
@@ -52,6 +51,10 @@ const MENU = {
     item_name: 'Pizza Margherita',
     variant_name: 'groß (32 cm)',
     price_cents: 950,
+    option_ids: [],
+    option_names: [],
+    removed_ingredient_ids: [],
+    removed_names: [],
   },
   ambiguous: {
     outcome: 'ambiguous',
@@ -97,7 +100,77 @@ const MENU = {
       },
     ],
   },
+  extra_unknown: {
+    outcome: 'extra_unknown',
+    next_step: 'ask_extra',
+    item_id: ITEM,
+    variant_id: VARIANT,
+    item_name: 'Pizza Extrawunsch',
+    spoken_index: 0,
+    choice_ids: [],
+    option_ids: [],
+    removed_ingredient_ids: [],
+    candidates: [
+      { option_id: CHOICE, name: 'Schinken roh' },
+      { option_id: OTHER_VARIANT, name: 'Schinken gekocht' },
+    ],
+  },
+  without_unknown: {
+    outcome: 'without_unknown',
+    next_step: 'ask_extra',
+    item_id: ITEM,
+    variant_id: VARIANT,
+    item_name: 'Pizza Extrawunsch',
+    spoken_index: 0,
+    choice_ids: [],
+    option_ids: [],
+    removed_ingredient_ids: [],
+    candidates: [
+      { ingredient_id: CHOICE, name: 'Paprika rot' },
+      { ingredient_id: OTHER_VARIANT, name: 'Paprika gelb' },
+    ],
+  },
+  part_not_offered: {
+    outcome: 'part_not_offered',
+    next_step: 'offer_alternative',
+    part: 'extra',
+    item_id: ITEM,
+    item_name: 'Pizza Extrawunsch',
+    spoken_index: 0,
+    choice_ids: [],
+    option_ids: [],
+    removed_ingredient_ids: [],
+  },
+  combo_found: {
+    outcome: 'combo_found',
+    next_step: 'proceed',
+    offer_id: ITEM,
+    name: 'Duo-Angebot (erfunden)',
+    parts: [
+      { quantity: 2, included_topping_count: 0, choices: ['Pizza'], exceptions: [], more: false },
+    ],
+  },
+  combo_ambiguous: {
+    outcome: 'combo_ambiguous',
+    next_step: 'ask_which_item',
+    names: ['Duo-Angebot (erfunden)', 'Duo-Angebot groß (erfunden)'],
+  },
+  combo_unavailable: {
+    outcome: 'combo_unavailable',
+    next_step: 'offer_alternative',
+    name: 'Duo-Angebot (erfunden)',
+  },
+  price_missing: { outcome: 'price_missing', next_step: 'hand_to_human' },
+  part_indistinguishable: {
+    outcome: 'part_indistinguishable',
+    next_step: 'hand_to_human',
+    part: 'extra',
+    spoken_index: 0,
+  },
 } satisfies ByOutcome<MenuItemCheck>;
+
+// Lange Namen der Karte, bis an die Grenzen der Schemas: Jeder Satz bleibt trotzdem kurz genug.
+const LONG = 'Ü'.repeat(120);
 
 const QUOTE = {
   ok: {
@@ -190,25 +263,18 @@ const OPENING = {
 const CUSTOMERS = {
   no_number: { outcome: 'no_number', next_step: 'proceed' },
   not_found: { outcome: 'not_found', next_step: 'proceed' },
-  found: {
-    outcome: 'found',
-    next_step: 'proceed',
-    customer_id: CUSTOMER,
-    street: 'Teststraße (erfunden)',
-    house_number: '7a',
-    postal_code: '99901',
-    city_district: null,
-  },
-  known_without_address: {
-    outcome: 'known_without_address',
-    next_step: 'proceed',
-    customer_id: CUSTOMER,
-  },
+  found: { outcome: 'found', next_step: 'proceed', street: 'Teststraße (erfunden)' },
 } satisfies ByOutcome<KnownCustomerCheck>;
 
 describe('every outcome has a short sentence without IDs or numbers', () => {
-  it.each(Object.values(MENU))('check_menu_item $outcome', (result) => {
-    expectSpeakable(speakMenuItemCheck(result), result.outcome);
+  it.each(Object.values(MENU).filter((result) => result.outcome !== 'combo_found'))(
+    'check_menu_item $outcome',
+    (result) => {
+      expectSpeakable(speakMenuItemCheck(result), result.outcome);
+    },
+  );
+  it('check_menu_item combo_found says nothing; the AI asks for the dishes itself', () => {
+    expect(speakMenuItemCheck(MENU.combo_found)).toBe('');
   });
   it.each(Object.values(QUOTE))('quote_order $outcome', (result) => {
     expectSpeakable(speakOrderQuoteCheck(result), result.outcome);
@@ -219,10 +285,31 @@ describe('every outcome has a short sentence without IDs or numbers', () => {
   it.each(Object.values(OPENING))('get_opening_state $outcome', (result) => {
     expectSpeakable(speakOpeningCheck(result), result.outcome);
   });
-  it.each([CUSTOMERS.found, CUSTOMERS.known_without_address])(
-    'get_customer_by_phone $outcome',
-    (result) => {
-      expectSpeakable(speakCustomerCheck(result), result.outcome);
+  it('get_customer_by_phone found', () => {
+    expectSpeakable(speakCustomerCheck(CUSTOMERS.found), 'found');
+  });
+
+  // Im freien Feld „Strasse“ kann die Hausnummer stehen; sie darf niemand hoeren (E25).
+  it.each([
+    'Teststraße 7a',
+    'Testgasse 12',
+    'Testweg 3, Hinterhaus',
+    'Testplatz 12.',
+    'Teststr. 12. Hinterhaus',
+    'Teststr. 12.a',
+    'Teststr. 5./6. Hof',
+    'Teststr. 12. 2. Etage',
+    'Teststraße １２',
+    'Straße des 17. Juni 5',
+  ])('get_customer_by_phone does not say the street %j, it carries a house number', (street) => {
+    const said = speakCustomerCheck({ ...CUSTOMERS.found, street });
+    expect(said).toBe('Soll es an dieselbe Adresse gehen wie beim letzten Mal?');
+  });
+
+  it.each(['Straße des 17. Juni', 'Platz des 4. Juli', 'Str. des 1. Mai'])(
+    'get_customer_by_phone says %j, whose name carries a date',
+    (street) => {
+      expect(speakCustomerCheck({ ...CUSTOMERS.found, street })).toContain(street);
     },
   );
 
@@ -250,6 +337,114 @@ describe('check_menu_item sentences', () => {
     const choices = speakMenuItemCheck(MENU.choice_needed);
     expect(choices).toContain('Penne');
     expect(choices).toContain('Rigatoni');
+  });
+});
+
+describe('check_menu_item sentences for extras and removed ingredients', () => {
+  const found = {
+    ...MENU.found,
+    option_ids: [CHOICE, GROUP],
+    option_names: ['Käse', 'Schinken roh'],
+    removed_ingredient_ids: [OTHER_VARIANT],
+    removed_names: ['Zwiebeln'],
+    price_cents: 1250,
+  };
+
+  it('names the extras and what is left out together with the price', () => {
+    const text = speakMenuItemCheck(found);
+    expect(text).toContain('extra Käse');
+    expect(text).toContain('Schinken roh');
+    expect(text).toContain('ohne Zwiebeln');
+    expect(text).toMatch(/12,50\s?€/);
+  });
+
+  it('asks yes or no when only one candidate is left', () => {
+    expect(
+      speakMenuItemCheck({
+        ...MENU.extra_unknown,
+        candidates: [{ option_id: OTHER_VARIANT, name: 'Schinken gekocht' }],
+      }),
+    ).toBe('Meinen Sie Schinken gekocht?');
+    expect(
+      speakMenuItemCheck({
+        ...MENU.without_unknown,
+        candidates: [{ ingredient_id: OTHER_VARIANT, name: 'Paprika rot' }],
+      }),
+    ).toBe('Meinen Sie Paprika rot?');
+  });
+
+  it('does not double the lead of a menu name that starts with „extra“', () => {
+    const text = speakMenuItemCheck({ ...found, option_names: ['extra Käse doppelt'] });
+    expect(text).toContain('extra Käse doppelt');
+    expect(text).not.toMatch(/extra extra/i);
+    const hyphen = speakMenuItemCheck({ ...found, option_names: ['Extra-Käse'] });
+    expect(hyphen).toContain('Extra-Käse');
+    expect(hyphen).not.toMatch(/extra Extra/i);
+  });
+
+  // Was der Gast selbst gewaehlt hat, bleibt hoerbar; eher faellt der Preis aus dem Satz.
+  it('keeps the extras and removals in its shortest form rather than the price', () => {
+    // So lang, dass der Satz mit Preis nicht mehr passt, der ohne Preis aber schon.
+    const long = `Belag ${'lang'.repeat(15)}er`;
+    const text = speakMenuItemCheck({
+      ...found,
+      item_name: `Pizza ${'Lang'.repeat(20)}`,
+      option_names: [`${long} eins`, `${long} zwei`],
+      removed_names: ['Zwiebeln'],
+    });
+    expect(text.length).toBeLessThanOrEqual(MAX_SPOKEN_LENGTH);
+    expect(text).toContain(`${long} eins`);
+    expect(text).toContain('ohne Zwiebeln');
+    expect(text).not.toContain('Ihren Wünschen');
+  });
+
+  it('names the candidates of an unclear extra or ingredient', () => {
+    const extra = speakMenuItemCheck(MENU.extra_unknown);
+    expect(extra).toContain('Schinken roh');
+    expect(extra).toContain('Schinken gekocht');
+    const without = speakMenuItemCheck(MENU.without_unknown);
+    expect(without).toContain('Paprika rot');
+    expect(without).toContain('Paprika gelb');
+  });
+
+  // Der Satz sagt nur, was flovu nicht findet, und behauptet nichts über die Karte: „ohne Nüsse“ darf nicht wie eine
+  // Auskunft zu Allergenen klingen.
+  it('says honestly that it does not find such an extra or ingredient', () => {
+    expect(speakMenuItemCheck(MENU.part_not_offered)).toBe(
+      'Das finde ich bei Pizza Extrawunsch nicht als Extra.',
+    );
+    expect(speakMenuItemCheck({ ...MENU.part_not_offered, part: 'without' })).toBe(
+      'Das finde ich bei Pizza Extrawunsch nicht unter den Zutaten, die ich weglassen kann.',
+    );
+  });
+
+  it('names extras or ingredients of the same name, not dishes', () => {
+    const extra = speakMenuItemCheck(MENU.part_indistinguishable);
+    expect(extra).toContain('mehrere gleichnamige Extras');
+    const without = speakMenuItemCheck({ ...MENU.part_indistinguishable, part: 'without' });
+    expect(without).toContain('mehrere gleichnamige Zutaten');
+    expect(`${extra} ${without}`).not.toContain('Gericht');
+  });
+
+  it('stays short with long names and many parts', () => {
+    const many = Array.from({ length: 10 }, () => LONG);
+    for (const result of [
+      { ...found, item_name: LONG, variant_name: LONG, option_names: many, removed_names: many },
+      {
+        ...MENU.extra_unknown,
+        item_name: LONG,
+        candidates: Array.from({ length: 5 }, () => ({ option_id: CHOICE, name: LONG })),
+      },
+      {
+        ...MENU.without_unknown,
+        item_name: LONG,
+        candidates: Array.from({ length: 5 }, () => ({ ingredient_id: CHOICE, name: LONG })),
+      },
+      { ...MENU.part_not_offered, item_name: LONG },
+      { ...MENU.part_not_offered, part: 'without', item_name: LONG },
+    ] as const) {
+      expectSpeakable(speakMenuItemCheck(result), result.outcome);
+    }
   });
 });
 
@@ -338,15 +533,16 @@ describe('get_opening_state sentences', () => {
 });
 
 describe('get_customer_by_phone sentences', () => {
-  it('confirms only the address of a remembered customer', () => {
-    const text = speakCustomerCheck(CUSTOMERS.found);
-    expect(text).toContain('Teststraße (erfunden)');
-    expect(text).toContain('7a');
+  it('asks for the street of the remembered address', () => {
+    expect(speakCustomerCheck(CUSTOMERS.found)).toBe(
+      'Soll es wieder an die Adresse Teststraße (erfunden) gehen?',
+    );
   });
 
-  it('says that no address is stored for a customer known without one', () => {
-    const text = speakCustomerCheck(CUSTOMERS.known_without_address);
-    expect(text).toMatch(/keine.*Adresse/);
+  it('asks without the street when it is too long for one sentence', () => {
+    const text = speakCustomerCheck({ ...CUSTOMERS.found, street: 'Langeweg'.repeat(25) });
+    expect(text).not.toContain('Langeweg');
+    expectSpeakable(text, 'found');
   });
 
   it('never names the customer, even if a name slips into the result', () => {

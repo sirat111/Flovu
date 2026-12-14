@@ -50,6 +50,14 @@ describe('CreateOrderInputSchema — acknowledged as an optional fact from the e
   });
 });
 
+describe('CreateOrderBodySchema (POST /orders) never lets a client name the question', () => {
+  it('rejects the version of the question "remember the address?"', () => {
+    expect(
+      CreateOrderBodySchema.safeParse({ ...body, remember_customer_question_version: 2 }).success,
+    ).toBe(false);
+  });
+});
+
 describe('CreateOrderBodySchema (POST /orders) never opens acknowledged', () => {
   it('rejects acknowledged in the body, true or false', () => {
     expect(CreateOrderBodySchema.safeParse({ ...body, acknowledged: true }).success).toBe(false);

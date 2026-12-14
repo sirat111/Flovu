@@ -732,12 +732,15 @@ async function orderNumberOf(page: Page, name: string): Promise<string> {
   return number;
 }
 
-// Öffnet das Blatt der Zeile mit einem Tipp auf den Namen und wartet auf den geladenen Verlauf.
+// Öffnet das Blatt der Zeile mit einem Tipp auf den Namen und wartet auf das geladene Detail und den geladenen
+// Verlauf. Beide laden getrennt, der Verlauf kann vor dem Detail stehen; erst mit dem Detail stehen Knöpfe wie
+// „Bon drucken“ im Blatt.
 async function openSheetOf(page: Page, name: string): Promise<Locator> {
   const number = await orderNumberOf(page, name);
   await rowWith(page, name).getByText(name).click();
   const dialog = page.getByRole('dialog', { name: `Bestellung ${number}` });
   await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('list', { name: 'Positionen' })).toBeVisible();
   await expect(
     dialog.getByRole('region', { name: 'Verlauf' }).getByRole('listitem').first(),
   ).toBeVisible();
@@ -1019,6 +1022,54 @@ test.describe('Annahme · Heute · Detailblatt', () => {
     await expect(edit).toBeFocused();
   });
 
+  test('Tastatur: kommt das Detail nach dem Verlauf, bleibt Tab bis dahin auf „Schließen“ und führt danach weiter', async ({
+    page,
+  }) => {
+    // Das Detail wartet, bis der Test es freigibt; der Verlauf lädt ungehindert.
+    let releaseDetail: () => void = () => undefined;
+    const detailReleased = new Promise<void>((resolve) => {
+      releaseDetail = resolve;
+    });
+    await page.route(
+      (url) => /\/api\/orders\/[0-9a-f-]{36}$/.test(url.pathname),
+      async (route) => {
+        await detailReleased;
+        await route.continue();
+      },
+    );
+    await signIn(page, seed);
+    await openToday(page);
+    const number = await orderNumberOf(page, OPEN_PICKUP);
+    await rowWith(page, OPEN_PICKUP).getByText(OPEN_PICKUP).click();
+    const dialog = page.getByRole('dialog', { name: `Bestellung ${number}` });
+    await expect(
+      dialog.getByRole('region', { name: 'Verlauf' }).getByRole('listitem').first(),
+    ).toBeVisible();
+    const close = dialog.getByRole('button', { name: 'Schließen' });
+    try {
+      await expect(dialog).toContainText('Bestellung wird geladen…');
+      await expect(dialog.getByRole('heading', { name: `Bestellung ${number}` })).toBeFocused();
+
+      // Solange das Detail lädt, ist „Schließen“ der einzige Knopf: Tab und Umschalt+Tab kreisen dort und verlassen
+      // das Blatt nicht.
+      await page.keyboard.press('Tab');
+      await expect(close).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(close).toBeFocused();
+      await page.keyboard.press('Shift+Tab');
+      await expect(close).toBeFocused();
+    } finally {
+      // Auch wenn eine Zusicherung davor scheitert, hängt keine Anfrage bis zum Abbau der Seite.
+      releaseDetail();
+    }
+
+    await expect(dialog.getByRole('list', { name: 'Positionen' })).toBeVisible();
+    // Das eintreffende Detail nimmt „Schließen“ den Fokus nicht; Tab erreicht jetzt die neuen Knöpfe.
+    await expect(close).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(dialog.getByRole('button', { name: 'Bon drucken' })).toBeFocused();
+  });
+
   test('Tastatur: nach „Erneut versuchen“ im Verlauf führt Tab weiter im Blatt', async ({
     page,
   }) => {
@@ -1053,6 +1104,8 @@ test.describe('Annahme · Heute · Detailblatt', () => {
     await expect(
       dialog.getByRole('region', { name: 'Verlauf' }).getByRole('listitem').first(),
     ).toBeVisible();
+    // Das Detail lädt getrennt vom Verlauf; erst mit ihm steht der Knopf hinter dem Verlauf im Blatt.
+    await expect(dialog.getByRole('list', { name: 'Positionen' })).toBeVisible();
     await page.keyboard.press('Tab');
     await expect(dialog.getByRole('button', { name: 'In der Übersicht bearbeiten' })).toBeFocused();
   });

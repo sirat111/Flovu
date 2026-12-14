@@ -20,6 +20,7 @@ import {
   testPrinter,
   type TestPrinter,
 } from './helpers/test-printer.js';
+import { searchableFor } from './helpers/control-values.js';
 
 // Die Abfrage eines Druckers (POST) merkt sich Lebenszeichen und gemeldeten Zustand (ADR 0058, Migration 0051): Der
 // Adapter liest `statusCode` aus dem Body, die Route schreibt ihn in derselben Tenant-Transaktion, in der sie nach
@@ -108,7 +109,7 @@ function expectCleanLog(lines: readonly string[], responseStatus: number): void 
       const text = String(value);
       for (const trace of BODY_TRACES) expect(text).not.toContain(trace);
       if (typeof value === 'string' && UUID.test(text)) continue;
-      expect(text).not.toContain('410');
+      expect(searchableFor(text, '410')).not.toContain('410');
     }
   }
 }
@@ -349,7 +350,7 @@ describe('CloudPRNT poll records the condition of the printer', () => {
     const logged = lines.join('\n');
     expect(logged).toContain('cloudprnt.poll_record_failed');
     expect(logged).not.toContain('Testkunde');
-    expect(logged).not.toContain('23125');
+    expect(searchableFor(logged, '23125')).not.toContain('23125');
     expectCleanLog(lines, 200);
   });
 

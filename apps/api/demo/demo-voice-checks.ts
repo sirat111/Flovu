@@ -1,3 +1,5 @@
+import { setTenantAreaCode } from '@fluvo/core';
+import { withTenant } from '@fluvo/db';
 import {
   checkAnswerBySchema,
   handleFunctionCall,
@@ -48,6 +50,9 @@ const KNOWN_PHONE = '+49 30 23125 077';
 // Mit derselben Regel wie beim Merken, nicht von Hand.
 const KNOWN_PHONE_KEY = phoneKeyOf(KNOWN_PHONE);
 const CUSTOMER_NAME = 'Testkunde Telefon (erfunden)';
+// Am Tablet ohne Vorwahl gemerkt (E16): Erst die Ortsvorwahl des Restaurants macht daraus dieselbe Nummer wie am Telefon.
+const LOCAL_PHONE = '23125 078';
+const LOCAL_PHONE_FULL = '+49 30 23125 078';
 const CUSTOMER_STREET = 'Demogasse (erfunden)';
 // Name und Lieferadresse des Angebots, das die KI ablegt.
 const QUOTE_NAME = 'Testkundin Anruf (erfunden)';
@@ -114,6 +119,30 @@ async function seedPhoneShop(migrator: Migrator): Promise<PhoneShop> {
   return { id, margheritaId, margheritaLarge, lemonadeId, lemonadeVariant };
 }
 
+// Ein Stammkunde, den die Annahme ohne Vorwahl getippt hat, so gespeichert wie vor der Ortsvorwahl: Schluessel nur die
+// Ziffern der Ortsnummer.
+async function seedLocalCustomer(migrator: Migrator, tenantId: string): Promise<void> {
+  const localKey = phoneKeyOf(LOCAL_PHONE);
+  if (localKey === null) throw new Error('Vorführung: Ortsnummer ohne Schlüssel');
+  await runAsTenant(migrator, tenantId, async () => {
+    await migrator.query(
+      `insert into customers
+         (id, tenant_id, phone_display, phone_key, name, street, house_number, postal_code,
+          city_district, floor, consent_logged_at, last_order_at)
+       values ($1, $2, $3, $4, $5, $6, '8b', $7, null, null, now(), now())`,
+      [
+        randomUUID(),
+        tenantId,
+        LOCAL_PHONE,
+        localKey,
+        CUSTOMER_NAME,
+        CUSTOMER_STREET,
+        POSTAL_INSIDE,
+      ],
+    );
+  });
+}
+
 interface Asked {
   readonly answer: OrderCheckAnswer;
   readonly report: OrderCheckReport;
@@ -176,6 +205,17 @@ export async function demoVoiceChecks(migrator: Migrator, ui: DemoUi): Promise<v
       found.variant_id === shop.margheritaLarge &&
       found.price_cents === MARGHERITA_LARGE,
   );
+
+  ui.print('\n   So reden Gäste, mit Artikel vor dem Namen:');
+  for (const [args, itemId] of [
+    [{ query: 'die Margherita', size: 'groß' }, shop.margheritaId],
+    [{ query: 'eine Limonade' }, shop.lemonadeId],
+  ] as const) {
+    const spoken = await ask(shop.id, { name: 'check_menu_item', args });
+    const hit =
+      spoken.answer.ok && spoken.answer.tool === 'check_menu_item' ? spoken.answer.result : null;
+    line(ui, spoken, hit?.outcome === 'found' && hit.item_id === itemId);
+  }
 
   const quote = await ask(shop.id, {
     name: 'quote_order',
@@ -245,7 +285,11 @@ export async function demoVoiceChecks(migrator: Migrator, ui: DemoUi): Promise<v
   );
 
   ui.print('\n   Anruf von einer bekannten Testnummer, dann ein Anruf mit unterdrückter Nummer:');
-  const known = await ask(shop.id, { name: 'get_customer_by_phone', args: {} }, KNOWN_PHONE);
+  const known = await ask(
+    shop.id,
+    { name: 'get_customer_by_phone', args: { order_type: 'delivery' } },
+    KNOWN_PHONE,
+  );
   line(
     ui,
     known,
@@ -255,7 +299,11 @@ export async function demoVoiceChecks(migrator: Migrator, ui: DemoUi): Promise<v
       known.answer.say.includes(CUSTOMER_STREET) &&
       !JSON.stringify(known.answer).includes(CUSTOMER_NAME),
   );
-  const anonymous = await ask(shop.id, { name: 'get_customer_by_phone', args: {} }, null);
+  const anonymous = await ask(
+    shop.id,
+    { name: 'get_customer_by_phone', args: { order_type: 'delivery' } },
+    null,
+  );
   line(
     ui,
     anonymous,
@@ -278,7 +326,7 @@ export async function demoVoiceChecks(migrator: Migrator, ui: DemoUi): Promise<v
   );
   const otherCustomer = await ask(
     other.id,
-    { name: 'get_customer_by_phone', args: {} },
+    { name: 'get_customer_by_phone', args: { order_type: 'delivery' } },
     KNOWN_PHONE,
   );
   line(
@@ -289,10 +337,62 @@ export async function demoVoiceChecks(migrator: Migrator, ui: DemoUi): Promise<v
       otherCustomer.answer.result.outcome === 'not_found',
   );
 
-  const reports = JSON.stringify(
-    [item, quote, outside, inside, opening, known, anonymous, otherItem, otherCustomer].map(
-      (asked) => asked.report,
+  ui.print(
+    '\n   Die Annahme hat einen Stammkunden ohne Vorwahl getippt; die KI bekommt die volle Nummer:',
+  );
+  await seedLocalCustomer(migrator, shop.id);
+  const before = await ask(
+    shop.id,
+    { name: 'get_customer_by_phone', args: { order_type: 'delivery' } },
+    LOCAL_PHONE_FULL,
+  );
+  line(
+    ui,
+    before,
+    before.answer.ok &&
+      before.answer.tool === 'get_customer_by_phone' &&
+      before.answer.result.outcome === 'not_found',
+  );
+  const set = await withTenant(shop.id, (tx) =>
+    setTenantAreaCode(
+      tx,
+      { role_of_caller: 'owner', actor: 'system', area_code: '30' },
+      {
+        now: () => NOW,
+      },
     ),
+  );
+  ui.check(
+    set.ok && set.changed && set.customers_rekeyed === 1,
+    'Ortsvorwahl 030 für A gesetzt (pnpm tenant:area-code): der gemerkte Kunde ist umgestellt',
+  );
+  const after = await ask(
+    shop.id,
+    { name: 'get_customer_by_phone', args: { order_type: 'delivery' } },
+    LOCAL_PHONE_FULL,
+  );
+  line(
+    ui,
+    after,
+    after.answer.ok &&
+      after.answer.tool === 'get_customer_by_phone' &&
+      after.answer.result.outcome === 'found',
+  );
+
+  const reports = JSON.stringify(
+    [
+      item,
+      quote,
+      outside,
+      inside,
+      opening,
+      known,
+      anonymous,
+      otherItem,
+      otherCustomer,
+      before,
+      after,
+    ].map((asked) => asked.report),
   );
   ui.check(
     ![KNOWN_PHONE, '23125', CUSTOMER_NAME, CUSTOMER_STREET, QUOTE_NAME, QUOTE_STREET].some(

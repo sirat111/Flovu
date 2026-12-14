@@ -16,6 +16,7 @@ import {
   type OrderCheckReport,
 } from '@fluvo/schemas';
 import { describe, expect, it } from 'vitest';
+import { draftOfCall } from './helpers/quote-draft.js';
 
 // Der Weg eines Funktionsaufrufs der KI: Name und rohe Argumente → Zod → Kern → Sprechtext. Gemeldet wird je Aufruf nur
 // Funktion, Ergebnis-Code, Dauer und Anruf-ID. Weder Meldung noch Antwort noch die Liste der abgelehnten Argumente
@@ -25,7 +26,6 @@ import { describe, expect, it } from 'vitest';
 const ITEM = '11111111-1111-4111-8111-111111111111';
 const VARIANT = '22222222-2222-4222-8222-222222222222';
 const ZONE = '44444444-4444-4444-8444-444444444444';
-const CUSTOMER = '55555555-5555-4555-8555-555555555555';
 
 const PHONE = '+49 30 23125 042';
 const PHONE_DIGITS = '23125';
@@ -48,7 +48,7 @@ const VALID_ARGS: Record<OrderCheckName, unknown> = {
   },
   validate_address: { street: STREET, house_number: '42Z' },
   get_opening_state: {},
-  get_customer_by_phone: {},
+  get_customer_by_phone: { order_type: 'delivery' },
 };
 
 // Ungueltige Argumente je Funktion, jeweils mit Personendaten in einem Feld, das nicht hingehoert.
@@ -63,7 +63,7 @@ const INVALID_ARGS: Record<OrderCheckName, unknown> = {
   },
   validate_address: { street: STREET, house_number: 42, name: NAME },
   get_opening_state: { caller: PHONE },
-  get_customer_by_phone: { phone: PHONE },
+  get_customer_by_phone: { order_type: 'delivery', phone: PHONE },
 };
 
 interface Recorder {
@@ -91,6 +91,10 @@ function recorder(mode: 'answer' | 'throw'): Recorder {
         item_name: 'Pizza Margherita',
         variant_name: 'groß (32 cm)',
         price_cents: 950,
+        option_ids: [],
+        option_names: [],
+        removed_ingredient_ids: [],
+        removed_names: [],
       };
     },
     // Die Namensregel des Kerns mit einem Restaurant, das beim Mitnehmen keinen Namen erwartet.
@@ -121,11 +125,7 @@ function recorder(mode: 'answer' | 'throw'): Recorder {
       return {
         outcome: 'found',
         next_step: 'proceed',
-        customer_id: CUSTOMER,
         street: STREET,
-        house_number: '42Z',
-        postal_code: '99901',
-        city_district: null,
       };
     },
     saveQuote: async (...args) => {
@@ -146,6 +146,8 @@ function recorder(mode: 'answer' | 'throw'): Recorder {
             quantity: 1,
             line_total_cents: 950,
             choice_names: [],
+            option_names: [],
+            removed_names: [],
           },
         ],
         subtotal_cents: 950,
@@ -153,9 +155,12 @@ function recorder(mode: 'answer' | 'throw'): Recorder {
         total_cents: 1200,
         promised_minutes: 35,
       } as const;
-      return seal(saved) ? saved : { unavailable: 'not_sealed' };
+      return seal(saved, draftOfCall(args[0])) ? saved : { unavailable: 'not_sealed' };
     },
     // Ungueltige Argumente von `quote_order` machen die aelteren Angebote des Gespraechs ungueltig (ADR 0070).
+    openCallbackTicket: async () => {
+      throw new Error('not expected here');
+    },
     supersedeQuotes: async (...args) => {
       calls.push({ fn: 'supersedeQuotes', args });
     },
@@ -236,7 +241,11 @@ describe('handleCheckCall: success', () => {
 
   it('hands the clock and the number of the server to the core, never values from the arguments', async () => {
     const rec = recorder('answer');
-    await handleCheckCall({ name: 'get_customer_by_phone', args: {} }, CTX, rec.deps);
+    await handleCheckCall(
+      { name: 'get_customer_by_phone', args: { order_type: 'delivery' } },
+      CTX,
+      rec.deps,
+    );
     await handleCheckCall(
       { name: 'check_menu_item', args: VALID_ARGS.check_menu_item },
       CTX,
@@ -260,7 +269,11 @@ describe('handleCheckCall: success', () => {
           findKnownCustomer: async () => ({ outcome, next_step: 'proceed' }),
         },
       };
-      const answer = await handleCheckCall({ name: 'get_customer_by_phone', args: {} }, CTX, deps);
+      const answer = await handleCheckCall(
+        { name: 'get_customer_by_phone', args: { order_type: 'delivery' } },
+        CTX,
+        deps,
+      );
       expectValidAnswer(answer, outcome);
       expect(answer, outcome).toMatchObject({ ok: true, say: '' });
     }
@@ -269,7 +282,7 @@ describe('handleCheckCall: success', () => {
   it('treats a call without a number as a normal case', async () => {
     const rec = recorder('answer');
     const answer = await handleCheckCall(
-      { name: 'get_customer_by_phone', args: {} },
+      { name: 'get_customer_by_phone', args: { order_type: 'delivery' } },
       { ...CTX, callerPhone: null },
       rec.deps,
     );
@@ -282,10 +295,26 @@ describe('handleCheckCall: success', () => {
 });
 
 describe('handleCheckCall: remembered customer', () => {
-  it('gives the AI the address to confirm, never the name', async () => {
+  it.each([{}, { order_type: 'pickup' }, { order_type: 'unclear' }, { order_type: '' }])(
+    'keeps quiet about a remembered customer before a delivery is certain: %j',
+    async (args) => {
+      const rec = recorder('answer');
+      const answer = await handleCheckCall({ name: 'get_customer_by_phone', args }, CTX, rec.deps);
+      expect(answer).toEqual({
+        ok: true,
+        tool: 'get_customer_by_phone',
+        result: { outcome: 'not_available_yet', next_step: 'proceed' },
+        say: '',
+      });
+      expect(rec.calls).toEqual([]);
+      expectOneReport(rec, 'get_customer_by_phone', 'not_available_yet');
+    },
+  );
+
+  it('gives the AI only a sentence with the street to confirm', async () => {
     const rec = recorder('answer');
     const answer = await handleCheckCall(
-      { name: 'get_customer_by_phone', args: {} },
+      { name: 'get_customer_by_phone', args: { order_type: 'delivery' } },
       CTX,
       rec.deps,
     );
@@ -295,10 +324,11 @@ describe('handleCheckCall: remembered customer', () => {
     expect(answer).toMatchObject({
       ok: true,
       tool: 'get_customer_by_phone',
-      result: { outcome: 'found', customer_id: CUSTOMER, street: STREET, house_number: '42Z' },
+      result: { outcome: 'found', next_step: 'proceed' },
     });
     if (!answer.ok) return;
     expect(answer.say).toContain(STREET);
+    expect(JSON.stringify(answer.result)).not.toContain(STREET);
     expect(answer.say).not.toContain('Geheim');
   });
 });
@@ -318,6 +348,22 @@ describe('handleCheckCall: invalid arguments', () => {
     expectOneReport(rec, tool, 'invalid_arguments');
     expectNoSecrets(answer, `${tool} answer`);
     expectNoSecrets(rec.reports, `${tool} report`);
+  });
+
+  // Derselbe Name zweimal fiele sonst still auf ein Extra zusammen.
+  it('lets the AI correct an extra said twice instead of checking it', async () => {
+    const rec = recorder('answer');
+    const answer = await handleCheckCall(
+      { name: 'check_menu_item', args: { query: 'Pizza Probe', extras: ['Käse', 'Käse'] } },
+      CTX,
+      rec.deps,
+    );
+    expect(answer).toMatchObject({
+      ok: false,
+      error: 'invalid_arguments',
+      next_step: 'retry_call',
+    });
+    expect(rec.calls).toEqual([]);
   });
 
   it('names a rejected argument only by path and code', async () => {
@@ -367,25 +413,20 @@ describe('handleCheckCall: answer checked before it leaves', () => {
   it('lets no field through that the answer does not know', async () => {
     const rec = recorder('answer');
     const leaky = {
-      outcome: 'found',
+      outcome: 'open',
       next_step: 'proceed',
-      customer_id: CUSTOMER,
-      street: STREET,
-      house_number: '42Z',
-      postal_code: '99901',
-      city_district: null,
+      open_until: '22:00',
       phone_display: PHONE,
     } as const;
     const deps: CheckCallDeps = {
       ...rec.deps,
-      checks: { ...rec.deps.checks, findKnownCustomer: async () => leaky },
+      checks: { ...rec.deps.checks, checkOpeningState: async () => leaky },
     };
-    const answer = await handleCheckCall({ name: 'get_customer_by_phone', args: {} }, CTX, deps);
+    const answer = await handleCheckCall({ name: 'get_opening_state', args: {} }, CTX, deps);
     expectValidAnswer(answer, 'leaky');
     expect(answer).toMatchObject({ ok: false, error: 'check_failed', next_step: 'hand_to_human' });
     expect(JSON.stringify(answer)).not.toContain(PHONE);
-    expect(JSON.stringify(answer)).not.toContain(STREET);
-    expectOneReport(rec, 'get_customer_by_phone', 'check_failed', {
+    expectOneReport(rec, 'get_opening_state', 'check_failed', {
       error_class: 'invalid_answer',
     });
   });

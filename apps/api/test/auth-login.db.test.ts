@@ -12,6 +12,7 @@ import {
   seedUser,
   sha256Hex,
 } from '@fluvo/db/testing';
+import { searchableFor } from './helpers/control-values.js';
 
 // `POST /auth/login` (ADR 0025 Punkt 1/3/4/5/8, ADR 0036). Person antippen + PIN am registrierten
 // Geraet. Erfolg → 200 setzt das HttpOnly-Cookie `__Host-fluvo_session` (Secure, SameSite=Strict, Path=/), Body
@@ -97,7 +98,7 @@ describe('POST /auth/login — PIN sign-in at a registered device', () => {
       expect(Object.keys(json)).not.toContain('session_token');
       expect(Object.keys(json)).not.toContain('token');
       // PIN taucht nirgends in der Antwort auf (FA-19-T9).
-      expect(res.body).not.toContain(PIN);
+      expect(searchableFor(res.body, PIN)).not.toContain(PIN);
       expect(cookie).not.toContain(PIN);
     } finally {
       await app.close();
@@ -122,7 +123,7 @@ describe('POST /auth/login — PIN sign-in at a registered device', () => {
       expect(unknownUser.statusCode).toBe(401);
       // Beide Antworten sind ununterscheidbar (keine Existenz-Auskunft, kein PIN).
       expect(wrongPin.body).toBe(unknownUser.body);
-      expect(wrongPin.body).not.toContain(WRONG);
+      expect(searchableFor(wrongPin.body, WRONG)).not.toContain(WRONG);
     } finally {
       await app.close();
     }

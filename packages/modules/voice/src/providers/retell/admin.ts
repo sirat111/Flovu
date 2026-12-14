@@ -18,6 +18,7 @@ import type {
   VoiceAgentAdminFailure,
   VoiceAgentAdminResult,
   VoiceAgentLeftovers,
+  VoiceAgentLiveResult,
   VoiceAgentRef,
 } from '../../agent-admin.js';
 import { buildRetellSetup, checkRetellSetup, TEMPLATE_VERSION } from './template/index.js';
@@ -52,7 +53,7 @@ const MAX_LIST_PAGES = 10;
 
 type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 
-type Answer = { readonly ok: true; readonly body: unknown } | VoiceAgentAdminFailure;
+export type Answer = { readonly ok: true; readonly body: unknown } | VoiceAgentAdminFailure;
 
 function failure(error: VoiceAgentAdminError, httpStatus?: number): VoiceAgentAdminFailure {
   return httpStatus === undefined ? { ok: false, error } : { ok: false, error, httpStatus };
@@ -110,7 +111,7 @@ function errorOf(status: number, body: unknown): VoiceAgentAdminError {
   return 'unexpected_response';
 }
 
-const RETRYABLE: ReadonlySet<VoiceAgentAdminError> = new Set([
+export const RETRYABLE: ReadonlySet<VoiceAgentAdminError> = new Set([
   'server_error',
   'network',
   'timeout',
@@ -129,6 +130,11 @@ const UNCLEAR: ReadonlySet<VoiceAgentAdminError> = new Set([
 const isAbort = (error: unknown): boolean =>
   error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError');
 
+// Retell gibt eine leere Liste der Pflichtangaben eines Werkzeugs (`required`) nicht zurück. Nur dort heißt „fehlt“
+// dasselbe wie „leer“ (JSON-Schema); fehlte etwa `webhook_events`, schickte Retell seine Standard-Ereignisse.
+const isDroppedEmptyRequired = (key: string, sent: unknown, read: unknown): boolean =>
+  key === 'required' && Array.isArray(sent) && sent.length === 0 && read === undefined;
+
 // Sendet fluvo nur Felder, die gleich zurückkommen müssen: Jeder gesendete Wert muss beim Lesen gleich sein, zusätzliche
 // Felder und Standardwerte von Retell zählen nicht. Listen müssen gleich lang sein.
 function sentMatches(sent: unknown, read: unknown): boolean {
@@ -143,7 +149,10 @@ function sentMatches(sent: unknown, read: unknown): boolean {
     if (typeof read !== 'object' || read === null || Array.isArray(read)) return false;
     const readFields = new Map(Object.entries(read));
     return Object.entries(sent).every(
-      ([key, value]) => value === undefined || sentMatches(value, readFields.get(key)),
+      ([key, value]) =>
+        value === undefined ||
+        isDroppedEmptyRequired(key, value, readFields.get(key)) ||
+        sentMatches(value, readFields.get(key)),
     );
   }
   return sent === read;
@@ -244,8 +253,9 @@ function checkedSetup(spec: AgentSpec): RetellSetup | undefined {
   return checkRetellSetup(setup).length === 0 ? setup : undefined;
 }
 
-// Die Verbindung zu Retell: Begrenzer, Frist, Umleitungs- und Größengrenze, Wiederholung.
-interface RetellClient {
+// Die Verbindung zu Retell: Begrenzer, Frist, Umleitungs- und Größengrenze, Wiederholung. Jede Instanz hat ihren
+// eigenen Begrenzer; Retell begrenzt je Konto, darum teilen sich Verwaltung und Anrufliste eines Schlüssels eine.
+export interface RetellClient {
   send(method: Method, path: string, body?: unknown): Promise<Answer>;
   sendRepeatable(
     method: 'GET' | 'PATCH',
@@ -264,7 +274,7 @@ interface RetellClient {
   ): Promise<VoiceAgentAdminResult<{ readonly agent: RetellAgentState }>>;
 }
 
-function createRetellClient(config: RetellAgentAdminConfig): RetellClient {
+export function createRetellClient(config: RetellAgentAdminConfig): RetellClient {
   const timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const sent: number[] = [];
 
@@ -587,8 +597,29 @@ async function readBack(
   return matches ? { ok: true } : failure('verify_mismatch');
 }
 
-export function createRetellAgentAdmin(config: RetellAgentAdminConfig): VoiceAgentAdmin {
-  const client = createRetellClient(config);
+// Was live ist, nur lesend: Die Versionsliste sagt, ob die gebuchte Version veröffentlicht und keine neuere es ist; dann
+// die Gegenprobe dieser Version. Eine Version, die in der Liste fehlt, kennt Retell nicht (`not_found`).
+async function checkLive(
+  client: RetellClient,
+  ref: VoiceAgentRef,
+  publishedVersion: number,
+  spec: AgentSpec,
+): Promise<VoiceAgentLiveResult> {
+  const listed = await listVersions(client, ref);
+  if (!listed.ok) return listed;
+  const own = listed.versions.find((v) => v.version === publishedVersion);
+  if (own === undefined) return failure('not_found');
+  const newer = listed.versions.some((v) => v.is_published && v.version > publishedVersion);
+  if (newer || !own.is_published) return { ok: false, error: 'foreign_publish' };
+  return readBack(client, ref, publishedVersion, spec);
+}
+
+// Mit einer Konfiguration bekommt die Verwaltung eine eigene Verbindung; mit einer Verbindung teilt sie deren
+// Begrenzer, etwa mit der Anrufliste.
+export function createRetellAgentAdmin(
+  connection: RetellAgentAdminConfig | RetellClient,
+): VoiceAgentAdmin {
+  const client = 'send' in connection ? connection : createRetellClient(connection);
   return {
     provider: 'retell',
     templateVersion: TEMPLATE_VERSION,
@@ -596,5 +627,6 @@ export function createRetellAgentAdmin(config: RetellAgentAdminConfig): VoiceAge
     writeDraft: (ref, spec, options) => writeDraft(client, ref, spec, options),
     publish: (ref, version) => publish(client, ref, version),
     readBack: (ref, version, spec) => readBack(client, ref, version, spec),
+    checkLive: (ref, version, spec) => checkLive(client, ref, version, spec),
   };
 }

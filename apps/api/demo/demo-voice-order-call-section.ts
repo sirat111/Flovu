@@ -4,9 +4,15 @@ import { withTenant } from '@fluvo/db';
 import {
   runAsTenant,
   seedAlwaysOpen,
+  seedComboComponent,
+  seedComboComponentItem,
+  seedComboOffer,
   seedDeliveryZone,
   seedDeliveryZonePostalCode,
+  seedIngredient,
   seedMenuTree,
+  seedOption,
+  seedOptionVariantPrice,
   seedOrderableItem,
   seedTenant,
   seedUser,
@@ -32,7 +38,12 @@ import {
 const POSTAL = '99953';
 const PIZZA_CENTS = 950;
 const RAISED_PIZZA_CENTS = 1150;
+const CHEESE_CENTS = 150;
+const ONION_CREDIT_CENTS = 50;
 const FEE_CENTS = 250;
+const LEMONADE_CENTS = 300;
+const DUO_CENTS = 1200;
+const DUO_NAME = 'Abendrunde (erfunden)';
 const DELIVERY_MINUTES = 35;
 const CALL_SECONDS = 120;
 const EVENTS_URL = '/api/voice/retell/events';
@@ -362,6 +373,77 @@ export async function demoVoiceOrderCall(migrator: Migrator, ui: DemoUi, now: Da
       },
     });
 
+    await demoExtrasCall(ui, {
+      fn,
+      result,
+      outcomeText,
+      seedParts: async () => {
+        const cheese = await seedOption(migrator, tenant.id, pizza.itemId, {
+          name: 'Käse (erfunden)',
+        });
+        await seedOptionVariantPrice(migrator, tenant.id, {
+          itemId: pizza.itemId,
+          optionId: cheese,
+          variantId: pizza.variantId,
+          surchargeCents: CHEESE_CENTS,
+        });
+        await seedIngredient(migrator, tenant.id, pizza.itemId, {
+          name: 'Zwiebeln (erfunden)',
+          creditCents: ONION_CREDIT_CENTS,
+        });
+      },
+      frozenLines: (callId) =>
+        runAsTenant(migrator, tenant.id, async () => {
+          const res = await migrator.query(
+            `select i.options_snapshot, i.removals_snapshot
+               from voice_calls c join order_items i on i.order_id = c.order_id
+              where c.provider_call_id = $1 and c.tenant_id = $2 and i.tenant_id = $2`,
+            [callId, tenant.id],
+          );
+          return res.rows;
+        }),
+    });
+
+    await demoComboCall(ui, {
+      fn,
+      result,
+      outcomeText,
+      orderCount,
+      seedDuo: async () => {
+        const lemonade = await seedOrderableItem(migrator, tenant.id, tree.categoryId, {
+          name: 'Limonade Angenommen (erfunden)',
+          variantName: '0,3 l',
+          priceCents: LEMONADE_CENTS,
+        });
+        const offerId = await seedComboOffer(migrator, tenant.id, {
+          name: DUO_NAME,
+          priceCents: DUO_CENTS,
+          orderTypes: ['pickup'],
+        });
+        for (const [sortOrder, item] of [pizza, lemonade].entries()) {
+          const componentId = await seedComboComponent(migrator, tenant.id, { offerId, sortOrder });
+          await seedComboComponentItem(migrator, tenant.id, { componentId, itemId: item.itemId });
+        }
+        return [pizza, lemonade].map((item) => ({
+          item_id: item.itemId,
+          variant_id: item.variantId,
+          quantity: 1,
+        }));
+      },
+      orderOf: (callId) =>
+        runAsTenant(migrator, tenant.id, async () => {
+          const res = await migrator.query(
+            `select o.total_cents::int as total_cents, g.offer_name_snapshot as name
+               from voice_calls c
+               join orders o on o.id = c.order_id and o.tenant_id = $2
+               join order_combo_groups g on g.order_id = o.id and g.tenant_id = $2
+              where c.provider_call_id = $1 and c.tenant_id = $2`,
+            [callId, tenant.id],
+          );
+          return res.rows[0];
+        }),
+    });
+
     ui.print(
       '\n   (z) Zwei Anrufe enden. Der erste hat bestellt; ein neuer legt nach einem Angebot ohne Ja auf.',
     );
@@ -522,5 +604,172 @@ async function demoRequote(ui: DemoUi, steps: RequoteSteps): Promise<void> {
       typeof created === 'string' &&
       (await steps.orderTotal(created)) === newTotal,
     `Jetzt angelegt, mit ${euro(newTotal)}`,
+  );
+}
+
+interface ExtrasSteps {
+  readonly fn: (name: string, callId: string, args: unknown) => Promise<unknown>;
+  readonly result: (answer: unknown) => unknown;
+  readonly outcomeText: (answer: unknown) => string;
+  readonly seedParts: () => Promise<void>;
+  readonly frozenLines: (callId: string) => Promise<readonly unknown[]>;
+}
+
+// Extra und „ohne“ am Telefon: Die KI nennt beides beim Gericht, wie der Anrufer es sagt; flovu ordnet es der Karte zu,
+// rechnet Aufpreis und Ausgleich in der einen Rechnung und friert beides nach dem Ja in der Bestellung ein.
+async function demoExtrasCall(ui: DemoUi, steps: ExtrasSteps): Promise<void> {
+  const { fn, result, outcomeText } = steps;
+  await steps.seedParts();
+  const unit = RAISED_PIZZA_CENTS + CHEESE_CENTS - ONION_CREDIT_CENTS;
+  const callId = demoId('call_demo');
+  ui.print(
+    '\n   (y2) Ein neuer Anruf: „Zwei Pizza Angenommen mit extra Käse, ohne Zwiebeln, zum Abholen.“' +
+      `\n        Die Karte führt Käse für ${euro(CHEESE_CENTS)} Aufpreis und Zwiebeln mit ${euro(ONION_CREDIT_CENTS)} Ausgleich.`,
+  );
+  const checked = await fn('check_menu_item', callId, {
+    query: 'Pizza Angenommen',
+    extras: ['extra Käse'],
+    without: ['ohne Zwiebeln'],
+    order_type: 'pickup',
+  });
+  const found = result(checked);
+  const optionIds = field(found, 'option_ids');
+  const removedIds = field(found, 'removed_ingredient_ids');
+  ui.print(
+    `       check_menu_item: ${outcomeText(checked)}, die KI sagt: „${text(checked, 'say')}“`,
+  );
+  ui.check(
+    text(found, 'outcome') === 'found' &&
+      field(found, 'price_cents') === unit &&
+      Array.isArray(optionIds) &&
+      optionIds.length === 1 &&
+      Array.isArray(removedIds) &&
+      removedIds.length === 1,
+    `Extra und Zutat per Namen zugeordnet; Preis je Stück vom Server: ${euro(unit)}`,
+  );
+  const quoted = await fn('quote_order', callId, {
+    order_type: 'pickup',
+    items: [
+      {
+        item_id: text(found, 'item_id'),
+        variant_id: text(found, 'variant_id'),
+        quantity: 2,
+        option_ids: optionIds,
+        removed_ingredient_ids: removedIds,
+      },
+    ],
+    contact_name: NAME,
+  });
+  const summary = text(quoted, 'summary');
+  ui.print(`       Satz: „${summary}“`);
+  ui.check(
+    field(result(quoted), 'total_cents') === 2 * unit &&
+      summary.includes('extra Käse (erfunden)') &&
+      summary.includes('ohne Zwiebeln (erfunden)'),
+    `Die Zusammenfassung nennt „extra …“ und „ohne …“, Summe ${euro(2 * unit)}`,
+  );
+  const done = await fn('create_order', callId, { quote_id: text(result(quoted), 'quote_id') });
+  ui.print(`       Ja; create_order: ${outcomeText(done)}`);
+  const [line] = await steps.frozenLines(callId);
+  ui.print(
+    `       Eingefroren: Extras ${JSON.stringify(field(line, 'options_snapshot'))},` +
+      ` ohne ${JSON.stringify(field(line, 'removals_snapshot'))}`,
+  );
+  ui.check(
+    text(result(done), 'outcome') === 'ordered' &&
+      JSON.stringify(field(line, 'options_snapshot')) ===
+        JSON.stringify([{ name: 'Käse (erfunden)', surcharge_cents: CHEESE_CENTS }]) &&
+      JSON.stringify(field(line, 'removals_snapshot')) ===
+        JSON.stringify([{ name: 'Zwiebeln (erfunden)', credit_cents: ONION_CREDIT_CENTS }]),
+    'Angelegt; Aufpreis und Ausgleich stehen eingefroren an der Position',
+  );
+}
+
+interface ComboSteps {
+  readonly fn: (name: string, callId: string, args: unknown) => Promise<unknown>;
+  readonly result: (answer: unknown) => unknown;
+  readonly outcomeText: (answer: unknown) => string;
+  readonly orderCount: () => Promise<unknown>;
+  // Legt Limonade und Angebot an und gibt Pizza und Limonade als Positionen zurück.
+  readonly seedDuo: () => Promise<readonly Record<string, unknown>[]>;
+  readonly orderOf: (callId: string) => Promise<unknown>;
+}
+
+// Kombi am Telefon (ADR 0065): Einmal weist flovu selbst darauf hin, einmal nennt der Anrufer das Angebot. Die KI
+// schickt nur das Ja bzw. die Kennung; Zuordnung, Ersparnis und Summe rechnet der Server.
+async function demoComboCall(ui: DemoUi, steps: ComboSteps): Promise<void> {
+  const { fn, result, outcomeText, orderCount } = steps;
+  const items = await steps.seedDuo();
+  const menuTotal = RAISED_PIZZA_CENTS + LEMONADE_CENTS;
+  const saving = menuTotal - DUO_CENTS;
+  const args = { order_type: 'pickup', items, contact_name: NAME };
+  // Der Satz setzt vor „€“ ein geschütztes Leerzeichen.
+  const plain = (answer: unknown, key: string) => text(answer, key).replace(/\s/g, ' ');
+
+  const hintCall = demoId('call_demo');
+  ui.print(
+    `\n   (y3) Neues Angebot auf der Karte: „${DUO_NAME}“, Pizza und Limonade für ${euro(DUO_CENTS)} statt ${euro(menuTotal)}.` +
+      '\n        Ein Anrufer bestellt beides einzeln, ohne vom Angebot zu wissen.',
+  );
+  const hint = await fn('quote_order', hintCall, { ...args, combo_answer: '' });
+  ui.print(`       quote_order: ${outcomeText(hint)}`);
+  ui.print(`       Die KI sagt: „Übrigens: ${text(hint, 'say')} Möchten Sie das Angebot nehmen?“`);
+  ui.check(
+    text(result(hint), 'outcome') === 'combo_hint' &&
+      field(result(hint), 'saving_cents') === saving &&
+      plain(hint, 'say').includes(euro(saving)) &&
+      text(result(hint), 'quote_id') === '',
+    `Hinweis mit der echten Ersparnis ${euro(saving)}, noch ohne Angebotsnummer`,
+  );
+  ui.print('       Der Anrufer lehnt ab; die KI fragt den Preis noch zweimal ab.');
+  const declined = [
+    await fn('quote_order', hintCall, { ...args, combo_answer: 'nein' }),
+    await fn('quote_order', hintCall, { ...args, combo_answer: 'nein' }),
+  ];
+  ui.check(
+    declined.every(
+      (answer) =>
+        text(result(answer), 'outcome') === 'ok' &&
+        field(result(answer), 'total_cents') === menuTotal,
+    ),
+    `Kein zweiter Hinweis in diesem Anruf; es gelten die Kartenpreise, ${euro(menuTotal)}`,
+  );
+
+  const namedCall = demoId('call_demo');
+  ui.print('\n   (y4) Der nächste Anrufer sagt: „Ich nehme das Angebot Abendrunde, zum Abholen.“');
+  const checked = await fn('check_menu_item', namedCall, {
+    query: 'das Angebot Abendrunde',
+    order_type: 'pickup',
+  });
+  const offerId = text(result(checked), 'offer_id');
+  ui.print(
+    `       check_menu_item: ${outcomeText(checked)}, Kennung ${short(offerId)}, kein Preis dabei`,
+  );
+  ui.check(
+    text(result(checked), 'outcome') === 'combo_found' &&
+      !JSON.stringify(checked).includes('cents'),
+    'Angebot per Namen gefunden; die KI bekommt die Bestandteile, keinen Betrag',
+  );
+  const quoted = await fn('quote_order', namedCall, { ...args, combos: [{ offer_id: offerId }] });
+  ui.print(`       Satz: „${text(quoted, 'summary')}“`);
+  ui.check(
+    field(result(quoted), 'total_cents') === DUO_CENTS &&
+      text(quoted, 'summary').includes(`Angebot ${DUO_NAME} mit `) &&
+      plain(quoted, 'summary').includes(euro(DUO_CENTS)),
+    `Die Zusammenfassung nennt das Angebot, Summe ${euro(DUO_CENTS)} wie im Laden`,
+  );
+  const before = await orderCount();
+  const quoteId = text(result(quoted), 'quote_id');
+  const done = await fn('create_order', namedCall, { quote_id: quoteId });
+  const again = await fn('create_order', namedCall, { quote_id: quoteId });
+  const order = await steps.orderOf(namedCall);
+  ui.print(`       Ja; create_order: ${outcomeText(done)}, danach noch einmal dieselbe Nummer.`);
+  ui.check(
+    text(result(done), 'outcome') === 'ordered' &&
+      JSON.stringify(again) === JSON.stringify(done) &&
+      (await orderCount()) === Number(before) + 1 &&
+      field(order, 'total_cents') === DUO_CENTS &&
+      text(order, 'name') === DUO_NAME,
+    `Genau eine Bestellung, mit dem Angebot und ${euro(DUO_CENTS)}`,
   );
 }

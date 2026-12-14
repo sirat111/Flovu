@@ -16,16 +16,19 @@ export type ParsedCreateTenantArgs =
       readonly fields: readonly CreateTenantSwitch[];
     };
 
-type CreateTenantSwitch = 'name' | 'timezone' | 'cutoff';
+type CreateTenantSwitch = 'name' | 'timezone' | 'cutoff' | 'test';
 
 const SWITCH_OF_FIELD: Readonly<Record<keyof CreateTenantInput, CreateTenantSwitch>> = {
   name: 'name',
   timezone: 'timezone',
   business_day_cutoff: 'cutoff',
+  is_test: 'test',
 };
 
 export const CREATE_TENANT_USAGE =
-  'Aufruf: pnpm tenant:create --name "<Name>" --timezone <IANA-Zone, z. B. Europe/Berlin> --cutoff <HH:MM> [--invite]';
+  'Aufruf: pnpm tenant:create --name "<Name>" --timezone <IANA-Zone, z. B. Europe/Berlin> --cutoff <HH:MM> [--invite] [--test]\n' +
+  '  --invite  stellt die erste Inhaber-Einladung aus\n' +
+  '  --test    legt ein Test-Restaurant an (Testmarke; seine Bestellungen zaehlen als Test)';
 
 function readSwitches(argv: readonly string[]) {
   try {
@@ -36,6 +39,7 @@ function readSwitches(argv: readonly string[]) {
         timezone: { type: 'string' },
         cutoff: { type: 'string' },
         invite: { type: 'boolean' },
+        test: { type: 'boolean' },
       },
       strict: true,
       allowPositionals: false,
@@ -60,7 +64,7 @@ export function parseCreateTenantArgs(
   const seen = read.tokens.filter((token) => token.kind === 'option').map((token) => token.name);
   if (new Set(seen).size !== seen.length) return { ok: false, error: 'usage' };
 
-  const { name, timezone, cutoff, invite } = read.values;
+  const { name, timezone, cutoff, invite, test } = read.values;
   if (name === undefined || timezone === undefined || cutoff === undefined) {
     return { ok: false, error: 'usage' };
   }
@@ -72,19 +76,26 @@ export function parseCreateTenantArgs(
     name,
     timezone,
     business_day_cutoff: cutoff,
+    // Ohne `--test` bleibt die Marke weg: ein echtes Restaurant wie bisher.
+    ...(test === true ? { is_test: true } : {}),
   });
   if (!parsed.success) {
     const fields = new Set<CreateTenantSwitch>();
     for (const issue of parsed.error.issues) {
       const key = issue.path[0];
-      if (key === 'name' || key === 'timezone' || key === 'business_day_cutoff') {
+      if (
+        key === 'name' ||
+        key === 'timezone' ||
+        key === 'business_day_cutoff' ||
+        key === 'is_test'
+      ) {
         fields.add(SWITCH_OF_FIELD[key]);
       }
     }
     return {
       ok: false,
       error: 'invalid_input',
-      fields: (['name', 'timezone', 'cutoff'] as const).filter((f) => fields.has(f)),
+      fields: (['name', 'timezone', 'cutoff', 'test'] as const).filter((f) => fields.has(f)),
     };
   }
   return { ok: true, input: parsed.data, invite: invite === true };

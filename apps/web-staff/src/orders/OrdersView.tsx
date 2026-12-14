@@ -12,6 +12,7 @@ import {
   useReloadOnReturn,
   type ReloadStamp,
 } from '../connectivity/page-reload';
+import { useOverviewCallbacks, type OverviewCallbacks } from '../callbacks/use-overview-callbacks';
 import { PrintStatusNotes, printNoteButtonsIn } from '../printing/PrintStatusNotes';
 import { useHoldPrintSaid } from '../printing/print-said';
 import { knownPrintStatus, type PrintStatusView } from '../printing/use-print-status';
@@ -32,7 +33,7 @@ import {
   DoneFoot,
   LoadFailure,
   LoadingState,
-  NO_ORDERS_TITLE,
+  NoOrdersSaid,
   NoOrdersToday,
   OverviewNotices,
   RELOAD_FAILED_SAID,
@@ -234,6 +235,8 @@ export interface OrdersViewProps {
   readonly printingApi?: OrderPrintCopiesApi | undefined;
   // Druckzustand der Hülle (eine Abfrage für alle Seiten): Hinweis oben; ohne Angabe steht keiner da.
   readonly printStatus?: PrintStatusView | undefined;
+  // Rückruf-Zettel der Hülle; ohne Angabe gibt es den Abschnitt „Zurückrufen“ nicht.
+  readonly callbacks?: OverviewCallbacks | undefined;
 }
 
 export function OrdersView({
@@ -250,6 +253,7 @@ export function OrdersView({
   onOpenListLoaded,
   printingApi,
   printStatus: printView,
+  callbacks,
 }: OrdersViewProps) {
   const changes = useOutageChanges(connection);
   const [state, dispatch] = useReducer(reducer, stampOf(changes), (stamp): ViewState => ({
@@ -580,17 +584,22 @@ export function OrdersView({
   // Jede Ebene ist ein modaler Dialog über Liste und Blatt: Bis sie zu ist, hörte niemand eine Ansage zum Druck.
   useHoldPrintSaid(layer !== null);
 
-  const covered = sheetOpen || layer !== null;
+  const callbackLayer = useOverviewCallbacks({
+    callbacks,
+    timezone,
+    offline: isOffline(connection),
+    contentRef,
+    headingRef,
+    onSessionExpired: reportExpired,
+    onOpenOrder: openOrder,
+    toastShown: toast !== null,
+    onDismissToast: dismissToast,
+  });
+
+  const covered = sheetOpen || layer !== null || callbackLayer.open;
   useEffect(() => {
     onCoverChange?.(covered);
   }, [covered, onCoverChange]);
-
-  const sheetLayer: SheetLayer =
-    layer === null
-      ? 'top'
-      : layer.kind === 'confirm' || layer.kind === 'reprint'
-        ? 'covered'
-        : 'hidden';
 
   // Fehlerfläche erscheint statt der Liste (nur online; offline/gestört steht die Papier-Meldung der
   // Hülle, während der Prüfung der Ladehinweis): Fokus auf ihre Überschrift, damit sie angesagt wird.
@@ -622,16 +631,7 @@ export function OrdersView({
     listed?.orders.some((order) => order.due_at !== null) ?? false,
   );
 
-  const nothingToday =
-    state.kind === 'ready' &&
-    state.list.orders.length === 0 &&
-    state.list.incomplete.length === 0 &&
-    !state.list.truncated &&
-    !state.outdated &&
-    connection === 'online' &&
-    done !== null &&
-    done.count === 0 &&
-    done.incompleteIds.length === 0;
+  const nothingToday = isNothingToday(state, done, connection);
 
   return (
     <>
@@ -696,19 +696,20 @@ export function OrdersView({
               stale={stale}
               ackFailure={ackFailureOverList(ackFailure, sheetOpen, state.list.orders)}
               list={state.list}
-              incompleteCount={
-                new Set([
-                  ...state.list.incomplete.map((item) => item.id),
-                  ...(done?.incompleteIds ?? []),
-                ]).size
-              }
+              incompleteCount={incompleteCountOf(state.list, done)}
               listOutdated={state.outdated && !isOffline(connection)}
               announcement={state.announcement}
               announceId={state.announceId}
               failedSaid={failedSaid}
             />
+          </>
+        ) : null}
+        {/* Auch ohne geladene Bestellungen: Ein Anrufer wartet unabhängig davon. */}
+        {callbackLayer.section}
+        {state.kind === 'ready' ? (
+          <>
             {nothingToday ? (
-              <NoOrdersToday />
+              <NoOrdersToday callersWaiting={callbackLayer.waiting} />
             ) : (
               <OrderColumns
                 orders={state.list.orders}
@@ -721,7 +722,11 @@ export function OrdersView({
                 lock={lock}
               />
             )}
-            <DoneFoot done={done?.count ?? null} onShowToday={onShowToday} />
+            <DoneFoot
+              done={done?.count ?? null}
+              onShowToday={onShowToday}
+              callbacks={callbackLayer.resolved}
+            />
           </>
         ) : null}
       </div>
@@ -734,7 +739,7 @@ export function OrdersView({
           timezone={timezone}
           onClose={closeSheet}
           onSessionExpired={onSessionExpired}
-          layer={sheetLayer}
+          layer={sheetLayerOf(layer)}
           onAdvance={commands.openConfirm}
           onEnd={commands.openEnd}
           onAcknowledge={commands.acknowledgeSheet}
@@ -770,14 +775,41 @@ export function OrdersView({
         onShowAreaChoice={onShowAreaChoice}
         printer={knownStatus?.printer ?? null}
       />
-      <p className="visually-hidden" role="status">
-        {nothingToday ? NO_ORDERS_TITLE : null}
-      </p>
+      {callbackLayer.layers}
+      <NoOrdersSaid callersWaiting={nothingToday ? callbackLayer.waiting : 'unknown'} />
       <div className="toast-region" role="status">
         {toast !== null ? <Toast key={toast.id} text={toast.text} onDone={dismissToast} /> : null}
       </div>
     </>
   );
+}
+
+function sheetLayerOf(layer: ReturnType<typeof useOrderCommands>['layer']): SheetLayer {
+  if (layer === null) return 'top';
+  return layer.kind === 'confirm' || layer.kind === 'reprint' ? 'covered' : 'hidden';
+}
+
+function isNothingToday(
+  state: ViewState,
+  done: DoneToday | null,
+  connection: ConnectionStatus,
+): boolean {
+  return (
+    state.kind === 'ready' &&
+    state.list.orders.length === 0 &&
+    state.list.incomplete.length === 0 &&
+    !state.list.truncated &&
+    !state.outdated &&
+    connection === 'online' &&
+    done !== null &&
+    done.count === 0 &&
+    done.incompleteIds.length === 0
+  );
+}
+
+// Bestellungen, die sich nicht anzeigen lassen; eine aus beiden Listen zählt einmal.
+function incompleteCountOf(list: OpenOrdersResponse, done: DoneToday | null): number {
+  return new Set([...list.incomplete.map((item) => item.id), ...(done?.incompleteIds ?? [])]).size;
 }
 
 type Cancel = () => void;
