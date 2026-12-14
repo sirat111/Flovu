@@ -16,6 +16,7 @@ import { findMenuItemSuggestions } from './menu-item-suggestions.js';
 import type { OrderCheckContext } from './order-check-context.js';
 import { quoteOrder } from './order-quote.js';
 import { readOrderingMenu } from './ordering-menu.js';
+import { withoutLeadingArticles } from './spoken-articles.js';
 import { readTenantClock } from './tenant-clock.js';
 
 // Artikel pruefen: nur bestellbare Artikel der Karte, Groesse, Extras und Zutaten, die weg sollen, per Namen zugeordnet
@@ -267,26 +268,25 @@ async function pickedItem(tx: Tx, args: CheckMenuItemArgs, now: Date): Promise<P
   }
   // Das Schema verlangt genau eines von beiden; ohne beides ist das eine verletzte Invariante.
   if (args.query === undefined) throw new Error('checkMenuItem: weder Anfrage noch Artikel-ID');
-  const matches = await findMenuItemSuggestions(tx, args.query, MAX_MATCHES);
-  const items = matches.flatMap((match) => {
-    const item = onMenu.get(match.item_id);
-    return item === undefined ? [] : [item];
-  });
+  const search = async (name: string): Promise<readonly OrderingMenuItem[]> =>
+    (await findMenuItemSuggestions(tx, name, MAX_MATCHES)).flatMap((match) => {
+      const item = onMenu.get(match.item_id);
+      return item === undefined ? [] : [item];
+    });
+  // Erst der Name, wie er kam: Ein Gericht kann selbst „Die Scharfe“ heissen. Findet er nichts, ohne den Artikel davor.
+  const asSaid = await search(args.query);
+  const bare = withoutLeadingArticles(normalizeSearchText(args.query));
+  const query = asSaid.length > 0 ? args.query : bare;
+  const items = asSaid.length > 0 ? asSaid : await search(bare);
   // Der ganze Name entscheidet, ein Gericht vor einer Kombi. Auf einen Teil des Namens hin gilt eine Kombi nur, wenn kein
   // Gericht passt: „Pizza“ fragt nach der Pizza, nicht nach dem Angebot.
-  if (exactItems(items, args.query).length === 0) {
-    const { exact, close, dishName } = await findCombosByName(tx, args.query);
-    // „die Margherita“: Mit dem Artikel findet die Suche das Gericht nicht; heisst eines genau so, geht es trotzdem vor.
-    const dishes = dishName === undefined ? [] : exactItems([...onMenu.values()], dishName);
-    const [dish] = dishes;
-    if (exact.length > 0 && dish !== undefined && dishName !== undefined) {
-      return dishes.length === 1 ? { item: dish } : { result: questionFor(dishes, dishName) };
-    }
+  if (exactItems(items, query).length === 0) {
+    const { exact, close } = await findCombosByName(tx, args.query);
     const combos = exact.length > 0 ? exact : items.length === 0 ? close : [];
     if (combos.length > 0) return { result: await comboCheckOf(tx, combos, args.order_type, now) };
   }
-  const item = pickItem(items, args.query);
-  return item === null ? { result: questionFor(items, args.query) } : { item };
+  const item = pickItem(items, query);
+  return item === null ? { result: questionFor(items, query) } : { item };
 }
 
 // Mehrere Treffer: die Rueckfrage mit IDs, oder eine Person, wenn der Name keine Wahl zulaesst.
