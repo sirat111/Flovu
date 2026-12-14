@@ -77,6 +77,10 @@ export const SERVER_ERROR_KINDS = [
   // Fuenf falsche Codes in Folge haben ein Betreiber-Konto hart gesperrt (ADR 0071 Punkt 4); freigeben kann nur der
   // Befehl auf dem Server. Je Eintritt einmal, ohne Herkunft, Kontoname und Konto-ID.
   'server.operator_locked',
+  // Das Ende eines Zugriffs auf den Betrieb eines Restaurants liess sich nicht ins Betreiber-Protokoll schreiben
+  // (ADR 0075 Punkt 4); der Zugriff ist trotzdem beendet. `error_type` ist fest `customer_access_ended`, dazu das
+  // Restaurant; ohne Konto.
+  'server.operator_audit_failed',
   // Ein Anruf wurde von der Hoechstdauer beim Anbieter abgebrochen; je Anruf einmal, beim ersten festgehaltenen Ende.
   // `error_type` ist fest `max_duration`.
   'server.voice_max_duration',

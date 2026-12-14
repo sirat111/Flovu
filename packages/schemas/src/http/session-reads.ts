@@ -51,3 +51,32 @@ export const SessionInfoSchema = z
   })
   .strict();
 export type SessionInfo = z.infer<typeof SessionInfoSchema>;
+
+// Dieselbe Abfrage fuer den Betreiber im Betrieb eines Restaurants (ADR 0075 Punkt 2): eigene Form statt eines neuen
+// Felds an `SessionInfoSchema`, das die strikte Pruefung einer noch geladenen aelteren App scheitern liesse. Ohne
+// Person und ohne Konto; die Rolle ist fest `owner`.
+export const OperatorSessionInfoSchema = z
+  .object({
+    access: z.literal('operator'),
+    tenant_id: z.uuid(),
+    role: z.literal('owner'),
+    restaurant: z.object({ name: z.string() }).strict(),
+    timezone: z.string(),
+    business_day: BusinessDateSchema,
+    server_time: z.iso.datetime(),
+    // Beginn und spaetestes Ende des Zugriffs (ISO-UTC).
+    access_started_at: z.iso.datetime(),
+    access_ends_at: z.iso.datetime(),
+  })
+  .strict();
+export type OperatorSessionInfo = z.infer<typeof OperatorSessionInfoSchema>;
+
+// Antwort von GET /session: beide Formen strikt, unterscheidbar an `access`.
+export const SessionResponseSchema = z.union([SessionInfoSchema, OperatorSessionInfoSchema]);
+export type SessionResponse = z.infer<typeof SessionResponseSchema>;
+
+// Formular des Einloese-Wegs POST /staff-access/redeem: genau ein Feld, 32 Zufallsbytes als base64url.
+export const StaffAccessRedeemFormSchema = z
+  .object({ ticket: z.string().regex(/^[A-Za-z0-9_-]{43}$/) })
+  .strict();
+export type StaffAccessRedeemForm = z.infer<typeof StaffAccessRedeemFormSchema>;

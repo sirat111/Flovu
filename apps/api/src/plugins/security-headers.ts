@@ -9,6 +9,19 @@ export interface SecurityHeadersOptions {
   // Anfrage an den Betreiber-Namen (ADR 0071 Punkt 1): dort kein CORS, statt der nachsichtigen Herkunftspruefung die
   // strenge der Betreiber-Wege, dazu eigene Kopfzeilen. Ohne Angabe gibt es keinen Betreiber-Namen.
   readonly isOperatorRequest?: (request: FastifyRequest) => boolean;
+  // Der eine Weg, der eine aendernde Anfrage von einem anderen Namen annimmt: das Einloesen des Tickets, mit dem der
+  // Betreiber in den Betrieb eines Restaurants geht (ADR 0075 Punkt 1). Ohne Angabe gibt es keine Ausnahme.
+  readonly crossOriginEntry?: CrossOriginEntry;
+}
+
+export interface CrossOriginEntry {
+  // Ganzer Pfad des Wegs, woertlich verglichen.
+  readonly path: string;
+  // Die eine erlaubte Herkunft als ganzer Wert (Schema, Name, Port).
+  readonly origin: string;
+  // Gerufen, wenn die Herkunftspruefung eine Anfrage an diesen Weg abweist: Der Weg selbst sieht sie dann nie und
+  // koennte sie nicht protokollieren.
+  readonly onRefused?: (request: FastifyRequest) => void;
 }
 
 // Zusaetzliche Kopfzeilen auf dem Betreiber-Namen: Kein fremdes Fenster behaelt einen Griff auf die Seite, keine
@@ -87,6 +100,22 @@ function hasForeignOriginSignal(
   return true;
 }
 
+function isEntryPath(request: FastifyRequest, entry: CrossOriginEntry): boolean {
+  return request.method === 'POST' && request.url.split('?', 1)[0] === entry.path;
+}
+
+// Ausnahme von der Herkunftspruefung, so eng wie moeglich: nur POST, nur genau dieser Pfad in woertlicher Schreibweise
+// (eine anders kodierte faellt unter die allgemeine Pruefung) und nur mit genau dieser Herkunft. Auch
+// `Sec-Fetch-Site: cross-site` haelt sie dann nicht auf: Lokal sind die beiden Namen fuer den Browser zwei Sites. Eine
+// Anfrage ohne `Origin` ist keine Ausnahme; sie weist der Weg selbst ab.
+function isCrossOriginEntry(request: FastifyRequest, entry: CrossOriginEntry | undefined): boolean {
+  return (
+    entry !== undefined &&
+    isEntryPath(request, entry) &&
+    firstHeader(request.headers.origin) === entry.origin
+  );
+}
+
 const ALLOWED_METHODS = 'POST, GET, OPTIONS';
 // Nur Content-Type: der Betreiber-Schluessel wird Server-zu-Server gesendet, nie aus dem Browser —
 // also kein Grund, X-Operator-Key fuer Browser-Herkuenfte freizugeben.
@@ -120,6 +149,7 @@ export const securityHeadersPlugin: FastifyPluginAsync<SecurityHeadersOptions> =
   // Verarbeitung. Fehlendes Signal laesst durch (Server-zu-Server-Bootstrap/Seed senden keinen Origin).
   app.addHook('onRequest', async (request, reply) => {
     if (!STATE_CHANGING_METHODS.has(request.method) || isOperator(request)) return;
+    if (isCrossOriginEntry(request, opts.crossOriginEntry)) return;
     const foreign = hasForeignOriginSignal(
       {
         origin: firstHeader(request.headers.origin),
@@ -129,6 +159,8 @@ export const securityHeadersPlugin: FastifyPluginAsync<SecurityHeadersOptions> =
       opts.allowedOrigins,
     );
     if (foreign) {
+      const entry = opts.crossOriginEntry;
+      if (entry !== undefined && isEntryPath(request, entry)) entry.onRefused?.(request);
       await reply.code(403).send({ error: 'forbidden_origin' });
       return reply;
     }

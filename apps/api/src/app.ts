@@ -60,12 +60,14 @@ import {
   isOperatorHost,
   type Area,
 } from './operator/host-split.js';
+import { writeCustomerAccessAudit } from './operator/customer-access-audit.js';
 import { expectedOrigin, operatorRoutes } from './operator/routes.js';
+import { operatorAccountCheck, type OperatorAccountCheck } from './operator/session-guard.js';
 import {
   DEFAULT_OPERATOR_SIGN_IN_LIMITS,
   type OperatorSignInLimits,
 } from './operator/sign-in-limits.js';
-import { authPlugin } from './plugins/auth.js';
+import { authPlugin, type AuthPluginOptions } from './plugins/auth.js';
 import {
   corsOriginsFromEnv,
   securityHeadersPlugin,
@@ -107,6 +109,21 @@ import {
   type VoiceRetellRoutesOptions,
 } from './routes/voice-retell.js';
 import type { ThrottleProfile } from './server-env.js';
+import {
+  createStaffAccessEndRecorder,
+  type StaffAccessAuditWrite,
+  type StaffAccessEndRecorder,
+} from './staff-access/access-audit.js';
+import { liveStaffAccess } from './staff-access/live-access.js';
+import {
+  createForbiddenOriginWarning,
+  type ForbiddenOriginWarning,
+  STAFF_ACCESS_PREFIX,
+  STAFF_ACCESS_REDEEM_PATH,
+  staffAccessRedeemRoute,
+} from './staff-access/redeem-route.js';
+import { createStaffAccessStore, type StaffAccessStore } from './staff-access/session-store.js';
+import { createStaffAccessSweepLoop } from './staff-access/sweep-loop.js';
 import {
   createIpThrottle,
   createKeyedThrottle,
@@ -283,6 +300,32 @@ export interface OperatorAreaOptions {
   readonly verifyPassword?: (password: string, stored: string) => Promise<boolean>;
   // Ordner der gebauten Betreiber-App; gesetzt liefert der Server sie unter dem Betreiber-Namen aus.
   readonly staticDir?: string;
+  // Ersetzt die Kontopruefung je Anfrage, fuer die Betreiber-Sitzung und die Zugriffs-Sitzung; nur fuer Tests ohne
+  // Datenbank.
+  readonly checkSession?: OperatorAccountCheck;
+  // Zugriff des Betreibers auf den Betrieb eines Restaurants (ADR 0075 Nachtrag 2026-12-14 Punkt 4); ohne Angabe aus:
+  // kein Einloese-Weg, und der Sitzungs-Hook liest das Zugriffs-Cookie nicht.
+  readonly customerAccess?: OperatorCustomerAccessOptions;
+}
+
+export interface OperatorCustomerAccessOptions {
+  // Speicher fuer Tickets und Zugriffs-Sitzungen; ohne Angabe baut die App einen. Tests reichen ihn herein, um
+  // Tickets anzulegen.
+  readonly store?: StaffAccessStore;
+  // Drossel des Einloese-Wegs je Quell-Adresse; ohne Angabe `DEFAULT_STAFF_ACCESS_REDEEM_IP_THROTTLE`.
+  readonly redeemIpThrottle?: IpThrottleConfig;
+  // Ersetzt das Schreiben von Beginn und Ende ins Betreiber-Protokoll; nur fuer Tests ohne Datenbank. Ohne Angabe
+  // schreibt der Betreiber-Ordner als `fluvo_operator`.
+  readonly audit?: StaffAccessAuditWrite;
+  // Aufraeum-Takt der abgelaufenen Zugriffs-Sitzungen. Er gehoert zum Schalter und laeuft immer, wenn der Zugriff an
+  // ist; ohne Angabe mit `DEFAULT_STAFF_ACCESS_SWEEP_INTERVAL_MS`.
+  readonly sweep?: StaffAccessSweepOptions;
+}
+
+export interface StaffAccessSweepOptions {
+  readonly ticker?: Ticker;
+  readonly intervalMs?: number;
+  readonly closeTimeoutMs?: number;
 }
 
 // Eine Anschlussstelle mit Buendelung braucht einen Takt fuer faellige Sammelnachrichten und wartet beim
@@ -332,6 +375,18 @@ const DEFAULT_OPERATOR_KEY_THROTTLE: IpThrottleConfig = {
   windowMs: 60_000,
   maxKeys: 10_000,
 };
+
+// Standard-Drossel des Einloese-Wegs der Zugriffs-Sitzung: 10 je Minute und Adresse. Der Betreiber loest je Besuch
+// eines Restaurants ein Ticket ein; ein Ticket hat 256 Bit und gilt eine Minute, die Drossel haelt nur Last fern.
+const DEFAULT_STAFF_ACCESS_REDEEM_IP_THROTTLE: IpThrottleConfig = {
+  limit: 10,
+  windowMs: 60_000,
+  maxKeys: 10_000,
+};
+
+// Ein abgelaufener Zugriff soll spaetestens nach einer Minute als beendet im Betreiber-Protokoll stehen. Der Durchlauf
+// sieht nur den Arbeitsspeicher an und kostet nichts, solange nichts abgelaufen ist.
+const DEFAULT_STAFF_ACCESS_SWEEP_INTERVAL_MS = 30_000;
 
 // Standard-Drossel der Rufnummern-Suche (ADR 0036 D2): 30 je Minute und Geraet reichen fuer eine
 // Annahme, die beim Tippen sucht (die App entprellt), bremsen aber das Abfragen der Tagesmenge Ziffer
@@ -766,15 +821,152 @@ function registerProxyGates(
   }
 }
 
-// Auf dem Betreiber-Namen gelten eigene Kopfzeilen und kein CORS; das Plugin erfaehrt den Namen nur als Pruefung.
-function securityHeadersOptions(options: BuildAppOptions): SecurityHeadersOptions {
+// Erwartete Herkunft des Betreiber-Bereichs als ganzer Wert, einmal je App gebildet.
+function operatorOriginOf(options: BuildAppOptions, operator: OperatorAreaOptions): string {
+  return expectedOrigin({
+    host: operator.host,
+    port: operator.port,
+    tls: options.tls !== undefined,
+    proxy: options.trustedProxy !== undefined,
+    nodeEnv: options.nodeEnv,
+  });
+}
+
+// Zugriff des Betreibers auf den Betrieb eines Restaurants (ADR 0075 Nachtrag 2026-12-14 Punkt 5): Ein Speicher fuer
+// Einloese-Weg, Sitzungs-Hook, Aufraeum-Takt und das Ende der Betreiber-Sitzung. Kontopruefung und Schreiben ins
+// Betreiber-Protokoll stammen aus dem Betreiber-Ordner und gehen von hier als Funktionen weiter; Hook, Speicher und
+// Takt importieren keinen Betreiber-Code. Wer eine Sitzung aus dem Speicher nimmt, reicht sie an `recordEnd`; weil der
+// Speicher jede nur einmal herausgibt, steht jedes Ende genau einmal im Protokoll.
+interface StaffAccessWiring {
+  readonly store: StaffAccessStore;
+  readonly audit: StaffAccessAuditWrite;
+  readonly recordEnd: StaffAccessEndRecorder;
+  readonly sweep: StaffAccessSweepOptions;
+  readonly operatorOrigin: string;
+  readonly resolve: ReturnType<typeof liveStaffAccess>;
+  readonly redeemIpThrottle: IpThrottleConfig;
+  readonly warnForbiddenOrigin: ForbiddenOriginWarning;
+}
+
+function staffAccessFor(
+  app: FastifyInstance,
+  options: BuildAppOptions,
+  deps: ApiDeps,
+  errorReport: ErrorReportPoint,
+): StaffAccessWiring | undefined {
+  const operator = options.operator;
+  const customerAccess = operator?.customerAccess;
+  if (operator === undefined || customerAccess === undefined) return undefined;
+  const store =
+    customerAccess.store ??
+    createStaffAccessStore({ randomBytes: (size) => deps.randomBytes(size) });
+  const audit = customerAccess.audit ?? writeCustomerAccessAudit;
+  const recordEnd = createStaffAccessEndRecorder({
+    write: audit,
+    log: app.log,
+    // Vom Fehler liest der Meldepunkt nur den SQLSTATE; die Art ist fest, das Konto bleibt draussen.
+    onFailure: (error, access) => {
+      errorReport.server('server.operator_audit_failed', error, {
+        route: NO_ROUTE,
+        tenantId: access.tenantId,
+        errorType: 'customer_access_ended',
+      });
+    },
+  });
+  return {
+    store,
+    audit,
+    recordEnd,
+    sweep: customerAccess.sweep ?? {},
+    operatorOrigin: operatorOriginOf(options, operator),
+    resolve: liveStaffAccess({
+      store,
+      checkAccount: operatorAccountCheck(operator.checkSession),
+      recordEnd,
+    }),
+    redeemIpThrottle: customerAccess.redeemIpThrottle ?? DEFAULT_STAFF_ACCESS_REDEEM_IP_THROTTLE,
+    warnForbiddenOrigin: createForbiddenOriginWarning(() => deps.now()),
+  };
+}
+
+// Auf dem Betreiber-Namen gelten eigene Kopfzeilen und kein CORS; das Plugin erfaehrt den Namen nur als Pruefung. Die
+// Ausnahme der Herkunftspruefung fuer den Einloese-Weg gibt es nur, wenn der Zugriff an ist.
+function securityHeadersOptions(
+  options: BuildAppOptions,
+  staffAccess: StaffAccessWiring | undefined,
+): SecurityHeadersOptions {
   const allowedOrigins = options.corsOrigins ?? corsOriginsFromEnv(process.env.FLOVU_CORS_ORIGINS);
   const operator = options.operator;
   if (operator === undefined) return { allowedOrigins };
   return {
     allowedOrigins,
     isOperatorRequest: (request: FastifyRequest) => isOperatorHost(request, operator.host),
+    ...(staffAccess === undefined
+      ? {}
+      : {
+          crossOriginEntry: {
+            path: `${API_PREFIX}${STAFF_ACCESS_PREFIX}${STAFF_ACCESS_REDEEM_PATH}`,
+            origin: staffAccess.operatorOrigin,
+            onRefused: staffAccess.warnForbiddenOrigin,
+          },
+        }),
   };
+}
+
+// Der Sitzungs-Hook liest das Zugriffs-Cookie nur, wenn der Zugriff an ist.
+function authPluginOptions(
+  deps: ApiDeps,
+  staffAccess: StaffAccessWiring | undefined,
+): AuthPluginOptions {
+  return {
+    now: deps.now,
+    ...(staffAccess === undefined ? {} : { resolveStaffAccess: staffAccess.resolve }),
+  };
+}
+
+// Einloese-Weg der Zugriffs-Sitzung unter dem Restaurant-Namen, nur wenn der Zugriff an ist. Nicht unter
+// `/api/operator`: Den Pfad faengt auf dem Restaurant-Namen schon der Tuersteher ab (ADR 0075 Punkt 1).
+function registerStaffAccessRedeem(
+  api: FastifyInstance,
+  staffAccess: StaffAccessWiring | undefined,
+  deps: ApiDeps,
+): void {
+  if (staffAccess === undefined) return;
+  api.register(staffAccessRedeemRoute, {
+    prefix: STAFF_ACCESS_PREFIX,
+    store: staffAccess.store,
+    operatorOrigin: staffAccess.operatorOrigin,
+    throttle: createIpThrottle(staffAccess.redeemIpThrottle),
+    now: () => deps.now(),
+    warnForbiddenOrigin: staffAccess.warnForbiddenOrigin,
+    audit: staffAccess.audit,
+    recordEnd: staffAccess.recordEnd,
+  });
+}
+
+// Startet mit `ready` und endet mit `close` wie der Verteiler; die Uhr ist die der App. Nur wenn der Zugriff an ist.
+function registerStaffAccessSweepLoop(
+  app: FastifyInstance,
+  deps: ApiDeps,
+  staffAccess: StaffAccessWiring | undefined,
+): void {
+  if (staffAccess === undefined) return;
+  const { ticker, closeTimeoutMs } = staffAccess.sweep;
+  const loop = createStaffAccessSweepLoop({
+    intervalMs: staffAccess.sweep.intervalMs ?? DEFAULT_STAFF_ACCESS_SWEEP_INTERVAL_MS,
+    store: staffAccess.store,
+    now: () => deps.now(),
+    recordEnd: staffAccess.recordEnd,
+    log: app.log,
+    ...(ticker === undefined ? {} : { ticker }),
+    ...(closeTimeoutMs === undefined ? {} : { closeTimeoutMs }),
+  });
+  app.addHook('onReady', async () => {
+    loop.start();
+  });
+  app.addHook('onClose', async () => {
+    await loop.stop();
+  });
 }
 
 // Betreiber-Wege unter `/api/operator`, nur wenn der Bereich an ist (ADR 0071 Punkt 1 „Schalter“).
@@ -783,25 +975,31 @@ function registerOperatorRoutes(
   options: BuildAppOptions,
   deps: ApiDeps,
   report: ErrorReportPoint,
+  staffAccess: StaffAccessWiring | undefined,
 ): void {
   const operator = options.operator;
   if (operator === undefined) return;
   api.register(operatorRoutes, {
     prefix: '/operator',
     host: operator.host,
-    origin: expectedOrigin({
-      host: operator.host,
-      port: operator.port,
-      tls: options.tls !== undefined,
-      proxy: options.trustedProxy !== undefined,
-      nodeEnv: options.nodeEnv,
-    }),
+    origin: operatorOriginOf(options, operator),
     totpKey: operator.totpKey,
     now: () => deps.now(),
     randomBytes: (size) => deps.randomBytes(size),
     limits: { ...DEFAULT_OPERATOR_SIGN_IN_LIMITS, ...operator.signInLimits },
     report,
     ...(operator.verifyPassword === undefined ? {} : { verifyPassword: operator.verifyPassword }),
+    ...(operator.checkSession === undefined ? {} : { checkSession: operator.checkSession }),
+    // Endet die Betreiber-Sitzung, enden Zugriff und offenes Ticket des Kontos mit ihr (ADR 0075 Punkt 2). Ein
+    // Ende steht nur im Protokoll, wenn ein Zugriff lief; ein offenes Ticket allein war noch keiner.
+    ...(staffAccess === undefined
+      ? {}
+      : {
+          onSessionEnded: async (accountId: string) => {
+            const ended = staffAccess.store.endForAccount(accountId);
+            if (ended !== null) await staffAccess.recordEnd(ended);
+          },
+        }),
   });
 }
 
@@ -935,8 +1133,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     return reply.code(404).send({ error: 'not_found' });
   });
 
-  app.register(securityHeadersPlugin, securityHeadersOptions(options));
-  app.register(authPlugin, { now: deps.now });
+  const staffAccess = staffAccessFor(app, options, deps, errorReport);
+  app.register(securityHeadersPlugin, securityHeadersOptions(options, staffAccess));
+  app.register(authPlugin, authPluginOptions(deps, staffAccess));
 
   registerStaticApps(app, options);
 
@@ -1028,12 +1227,14 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
           options.cloudPrntConfirmDeviceThrottle ?? DEFAULT_CLOUDPRNT_CONFIRM_DEVICE_THROTTLE,
       });
       api.register(voiceRetellRoutes, voiceRoutesOptions(options, deps));
-      registerOperatorRoutes(api, options, deps, errorReport);
+      registerOperatorRoutes(api, options, deps, errorReport, staffAccess);
+      registerStaffAccessRedeem(api, staffAccess, deps);
     },
     { prefix: API_PREFIX },
   );
 
   registerBackgroundLoops(app, deps, options, errorReport);
+  registerStaffAccessSweepLoop(app, deps, staffAccess);
 
   return app;
 }

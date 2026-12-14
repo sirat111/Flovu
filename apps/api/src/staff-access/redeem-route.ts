@@ -1,0 +1,172 @@
+import { StaffAccessRedeemFormSchema } from '@fluvo/schemas';
+import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import {
+  COOKIE_NAME,
+  SESSION_COOKIE_OPTIONS,
+  STAFF_ACCESS_COOKIE_NAME,
+  STAFF_ACCESS_COOKIE_OPTIONS,
+} from '../plugins/auth.js';
+import { createWindowGate, type IpThrottle } from '../throttle.js';
+import {
+  StaffAccessStartNotRecorded,
+  type StaffAccessAuditWrite,
+  type StaffAccessEndRecorder,
+} from './access-audit.js';
+import type { StaffAccessStore } from './session-store.js';
+
+// Einloese-Weg der Uebergabe vom Betreiber- zum Restaurant-Namen (ADR 0075 Punkt 1, Nachtrag 2026-12-14 Punkt 1): Die
+// Betreiber-App schickt das Einmal-Ticket als Formular, das der Browser selbst absendet; nur so wird die Antwort 303
+// eine echte Navigation in die Restaurant-App. Der Weg tauscht das Ticket gegen das Cookie der Zugriffs-Sitzung. Er
+// kennt weder Betreiber-Code noch Datenbank; ob das Konto noch gilt, prueft der Sitzungs-Hook je Anfrage. Beginn des
+// Zugriffs und Ende einer verdraengten Sitzung schreibt er ueber hereingereichte Funktionen ins Betreiber-Protokoll.
+//
+// Ticket und Sitzungswert stehen in keiner Logzeile und in keiner Antwort ausser im `Set-Cookie`. Jeder Fehlschlag
+// sieht gleich aus: kein Hinweis, ob es das Ticket gab, ob es abgelaufen oder eingeloest war oder die Form nicht
+// stimmte.
+
+export const STAFF_ACCESS_PREFIX = '/staff-access';
+export const STAFF_ACCESS_REDEEM_PATH = '/redeem';
+
+const FORM_CONTENT_TYPE = 'application/x-www-form-urlencoded';
+// Ein Ticket hat 43 Zeichen; mehr als das Feld mit seinem Namen kommt von der Betreiber-App nie.
+const FORM_BODY_LIMIT_BYTES = 256;
+
+const FAILED = { error: 'unauthorized' } as const;
+// Warnzeilen hoechstens einmal je Minute, wie die Herkunfts-Warnung des Betreiber-Bereichs.
+const WARNING_WINDOW_MS = 60_000;
+
+// Eine abgewiesene Herkunft faellt im Protokoll auf (falsch eingestellter Name oder Port, oder ein Versuch von fremder
+// Seite), ohne Herkunft, Rechnername oder Adresse. Eine Funktion fuer beide Stellen, die abweisen (die allgemeine
+// Herkunftspruefung und dieser Weg), damit sie sich ein Fenster teilen.
+export type ForbiddenOriginWarning = (request: FastifyRequest) => void;
+
+export function createForbiddenOriginWarning(now: () => Date): ForbiddenOriginWarning {
+  const gate = createWindowGate(WARNING_WINDOW_MS);
+  return (request) => {
+    if (!gate.firstInWindow(now())) return;
+    request.log.warn(
+      { event: 'staff_access.forbidden_origin' },
+      'staff access: redeem request from a foreign origin refused',
+    );
+  };
+}
+
+export interface StaffAccessRedeemOptions {
+  readonly store: StaffAccessStore;
+  // Herkunft des Betreiber-Bereichs als ganzer Wert (Schema, Name, Port), von der Einhaengestelle gebildet.
+  readonly operatorOrigin: string;
+  readonly throttle: IpThrottle;
+  readonly now: () => Date;
+  readonly warnForbiddenOrigin: ForbiddenOriginWarning;
+  // Schreibt den Beginn ins Betreiber-Protokoll; wirft sie, entsteht kein Zugriff.
+  readonly audit: StaffAccessAuditWrite;
+  readonly recordEnd: StaffAccessEndRecorder;
+}
+
+function firstHeader(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+// Genau ein Feld `ticket` in der Form eines Tickets; alles andere ist kein Formular der Betreiber-App.
+function ticketOf(body: unknown): string | null {
+  if (typeof body !== 'string') return null;
+  const fields = [...new URLSearchParams(body)];
+  if (fields.length !== 1) return null;
+  const form = StaffAccessRedeemFormSchema.safeParse(Object.fromEntries(fields));
+  return form.success ? form.data.ticket : null;
+}
+
+export const staffAccessRedeemRoute: FastifyPluginAsync<StaffAccessRedeemOptions> = async (
+  app,
+  opts,
+) => {
+  const failed = (reply: FastifyReply): FastifyReply => reply.code(401).send(FAILED);
+
+  // Der Weg ist bewusst eine Anfrage von einem anderen Namen; die allgemeine Herkunftspruefung laesst genau die
+  // Herkunft des Betreiber-Bereichs hierher durch, aber auch eine Anfrage ganz ohne `Origin`. Hier zaehlt nur genau
+  // diese Herkunft, noch bevor ein Body gelesen oder das Ticket angesehen wird.
+  app.addHook('onRequest', async (request, reply) => {
+    if (firstHeader(request.headers.origin) !== opts.operatorOrigin) {
+      opts.warnForbiddenOrigin(request);
+      return reply.code(403).send({ error: 'forbidden_origin' });
+    }
+    return undefined;
+  });
+
+  // Drossel je Quell-Adresse, vor dem Lesen des Bodys und vor dem Einloesen: Eine gebremste Anfrage verbraucht kein
+  // Ticket. Nach der Herkunftspruefung, damit eine fremde Seite im Browser des Betreibers sein Budget nicht aufbraucht.
+  app.addHook('onRequest', async (request, reply) => {
+    const decision = opts.throttle.hit(request.ip, opts.now());
+    if (decision.allowed) return undefined;
+    if (decision.logCap) {
+      request.log.warn(
+        { event: 'staff_access.redeem_ip_cap' },
+        'throttle: per-source limit reached',
+      );
+    }
+    reply.header('Retry-After', String(decision.retryAfterSeconds));
+    return reply.code(429).send({ error: 'too_many_requests' });
+  });
+
+  // Nur hier gibt es einen Formular-Parser, und nur ihn: Der Text geht ungeparst an den Handler. Jeder andere Inhalt
+  // (auch JSON) wird nicht gelesen und endet im Handler als Fehlschlag wie jeder andere, statt mit einer eigenen
+  // Antwort des Rahmenwerks.
+  app.removeAllContentTypeParsers();
+  app.addContentTypeParser(
+    FORM_CONTENT_TYPE,
+    { parseAs: 'string', bodyLimit: FORM_BODY_LIMIT_BYTES },
+    (_request, body, done) => {
+      done(null, body);
+    },
+  );
+  app.addContentTypeParser('*', (_request, _payload, done) => {
+    done(null, undefined);
+  });
+
+  // Ein Body, den der Parser abweist (zu gross, abgebrochen), ist ein Fehlschlag wie jeder andere; im Protokoll steht
+  // nur der Statuscode des Rahmenwerks. Alles Unerwartete geht an den Fehlerweg der App.
+  const rejectedWarning = createWindowGate(WARNING_WINDOW_MS);
+  app.setErrorHandler(async (error: unknown, request, reply) => {
+    const status: unknown =
+      typeof error === 'object' && error !== null ? Reflect.get(error, 'statusCode') : undefined;
+    if (typeof status === 'number' && status >= 400 && status < 500) {
+      if (rejectedWarning.firstInWindow(opts.now())) {
+        request.log.warn(
+          { event: 'staff_access.redeem_rejected', status },
+          'staff access: redeem request refused before the route',
+        );
+      }
+      return failed(reply);
+    }
+    throw error;
+  });
+
+  app.post(STAFF_ACCESS_REDEEM_PATH, async (request, reply) => {
+    // Die Form wird vor dem Einloesen geprueft: Ein Ticket in falscher Form bleibt unverbraucht.
+    const ticket = ticketOf(request.body);
+    if (ticket === null) return failed(reply);
+    const redeemed = opts.store.redeemTicket(ticket, opts.now());
+    if (redeemed === null) return failed(reply);
+    // Erst das Ende der verdraengten Sitzung, dann der Beginn der neuen: So steht es auch im Protokoll.
+    if (redeemed.ended !== null) await opts.recordEnd(redeemed.ended);
+    // Kein Zugriff ohne Protokoll: Laesst sich der Beginn nicht schreiben, endet die Sitzung im Speicher, bevor ihr
+    // Wert den Server verlaesst. Die Antwort ist ein Serverfehler, kein 401, damit die Stoerung auffaellt.
+    try {
+      await opts.audit({
+        event: 'started',
+        accountId: redeemed.access.accountId,
+        tenantId: redeemed.access.tenantId,
+      });
+    } catch (error) {
+      opts.store.endSession(redeemed.session);
+      throw new StaffAccessStartNotRecorded(error);
+    }
+    // Traegt der Browser schon eine Personen-Sitzung dieses Namens, wiese der Sitzungs-Hook beide Cookies zusammen
+    // ab. Geloescht wird nur das Cookie im Browser; die Sitzung der Person bleibt bestehen.
+    if (request.cookies[COOKIE_NAME] !== undefined) {
+      reply.clearCookie(COOKIE_NAME, SESSION_COOKIE_OPTIONS);
+    }
+    reply.setCookie(STAFF_ACCESS_COOKIE_NAME, redeemed.session, STAFF_ACCESS_COOKIE_OPTIONS);
+    return reply.code(303).header('Location', '/').send();
+  });
+};

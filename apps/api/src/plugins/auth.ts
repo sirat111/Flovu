@@ -1,12 +1,19 @@
 import fastifyCookie from '@fastify/cookie';
-import type { FastifyPluginAsync, FastifyRequest, preHandlerAsyncHookHandler } from 'fastify';
+import type {
+  FastifyPluginAsync,
+  FastifyReply,
+  FastifyRequest,
+  preHandlerAsyncHookHandler,
+} from 'fastify';
 import { resolveSession } from '@fluvo/db';
 import type { UserRole } from '@fluvo/schemas';
+import type { StaffAccess } from '../staff-access/session-store.js';
 import type { KeyedThrottleKey } from '../throttle.js';
 
 // Auth-Grenze (ADR 0025). Tenant, Rolle und Akteur der Kern-Befehle stammen ausschliesslich aus
 // `request.auth`, nie aus dem Body.
-export interface RequestAuth {
+export interface StaffAuth {
+  readonly kind: 'staff';
   readonly tenantId: string;
   readonly userId: string;
   readonly role: UserRole;
@@ -15,6 +22,19 @@ export interface RequestAuth {
   readonly signedInAt: Date;
 }
 
+// Betreiber im Betrieb eines Restaurants (ADR 0075 Punkt 2): eigene Sitzungsart ohne Person und Geraet des
+// Restaurants, deshalb ohne `userId` und `deviceId` statt mit erfundenen Werten.
+export interface OperatorAuth {
+  readonly kind: 'operator';
+  readonly tenantId: string;
+  readonly accountId: string;
+  readonly role: 'owner';
+  // Beginn der Zugriffs-Sitzung.
+  readonly signedInAt: Date;
+}
+
+export type RequestAuth = StaffAuth | OperatorAuth;
+
 // Praefix __Host- (ADR 0025 Punkt 1, ADR 0063): Test- und Produktions-Adresse liegen unter derselben Domain und
 // sind fuer den Browser dieselbe Site. Mit dem Praefix nimmt der Browser das Cookie nur ohne `Domain`, mit
 // `Secure` und `Path=/` an; es gilt dann nur fuer genau die Adresse, die es gesetzt hat. Der Rest des Namens
@@ -22,8 +42,41 @@ export interface RequestAuth {
 // nicht mehr gelesen: das Geraet gilt als nicht angemeldet und meldet sich einmal neu an.
 export const COOKIE_NAME = '__Host-fluvo_session';
 
-// Dieselbe Form, die `signIn` protokolliert.
+// Beim Loeschen dieselben Attribute, damit der Browser das richtige Cookie trifft. `Secure` und `Path=/`, aber
+// nie `domain`: sonst verweigert der Browser ein Cookie mit Praefix __Host- (siehe COOKIE_NAME).
+export const SESSION_COOKIE_OPTIONS = {
+  httpOnly: true,
+  secure: true,
+  sameSite: 'strict',
+  path: '/',
+} as const;
+
+// Eigenes Cookie der Zugriffs-Sitzung des Betreibers, getrennt vom Cookie der Personen-Sitzung (ADR 0075 Nachtrag
+// 2026-12-14 Punkt 5).
+export const STAFF_ACCESS_COOKIE_NAME = '__Host-flovu_staff_access';
+
+// Reines Sitzungs-Cookie wie das der Betreiber-Sitzung: ohne `Domain` (Praefix __Host-), ohne `Max-Age` und
+// `Expires`. Die Sitzung laeuft am Server ab und ist nach jedem Einspielen ohnehin weg. Eine Definition fuer Setzen
+// und Loeschen, damit der Browser beim Loeschen dasselbe Cookie trifft.
+export const STAFF_ACCESS_COOKIE_OPTIONS = {
+  path: '/',
+  httpOnly: true,
+  secure: true,
+  sameSite: 'strict',
+} as const;
+
+// Ein Zugriffs-Cookie, das neben einer Personen-Sitzung im Browser laege, sperrte die Person aus: Beide Cookies
+// zusammen weist der Sitzungs-Hook ab. Wer eine Personen-Sitzung beginnt oder beendet, raeumt es deshalb im Browser
+// weg, gleich ob der Zugriff gerade an ist. Die Zugriffs-Sitzung am Server bleibt davon unberuehrt.
+export function clearStaffAccessCookie(request: FastifyRequest, reply: FastifyReply): void {
+  if (request.cookies[STAFF_ACCESS_COOKIE_NAME] === undefined) return;
+  reply.clearCookie(STAFF_ACCESS_COOKIE_NAME, STAFF_ACCESS_COOKIE_OPTIONS);
+}
+
+// Dieselbe Form, die `signIn` protokolliert. Fuer den Betreiber gibt es im Schema noch keinen Akteur (ADR 0075
+// Punkt 3); lieber laut scheitern, als eine Handlung im Event-Log einer Person des Restaurants zuzuschreiben.
 export function actorOf(auth: RequestAuth): string {
+  if (auth.kind === 'operator') throw new Error('actorOf: no actor for an operator access session');
   return `user:${auth.userId}`;
 }
 
@@ -35,10 +88,21 @@ declare module 'fastify' {
   interface FastifyInstance {
     requireSession: preHandlerAsyncHookHandler;
   }
+  interface FastifyContextConfig {
+    // Schaltet eine aendernde Route fuer die Zugriffs-Sitzung des Betreibers frei; ohne Angabe liest er nur.
+    operatorAccess?: 'allow-write';
+  }
 }
 
 export interface AuthPluginOptions {
   readonly now: () => Date;
+  // Loest die Zugriffs-Sitzung des Betreibers auf. Als Funktion hereingereicht, damit diese Datei keinen
+  // Betreiber-Code importiert; fehlt sie, wird das Zugriffs-Cookie nicht gelesen (ADR 0075 Nachtrag 2026-12-14
+  // Punkt 4 und 5). Sie darf warten: Die Einhaengestelle prueft darin auch das Betreiber-Konto.
+  readonly resolveStaffAccess?: (
+    session: string,
+    now: Date,
+  ) => StaffAccess | null | Promise<StaffAccess | null>;
 }
 
 // Fehlt die Sitzung, wurde die Route ohne `requireSession` registriert — Programmierfehler, laut werfen.
@@ -51,7 +115,15 @@ export function authOf(request: FastifyRequest): RequestAuth {
 // frisches Budget gibt. Die Geraete-ID lebt nur im Speicher der Drossel und wird in deren Zeilen nie geloggt
 // (ADR 0036); Ausnahme sind die Zeilen des Fehler-Meldewegs im Server-Protokoll (ADR 0060 Abschnitt 3).
 export function deviceThrottleKey(request: FastifyRequest): KeyedThrottleKey {
-  const auth = authOf(request);
+  return throttleKeyOf(authOf(request));
+}
+
+// Der Betreiber hat kein Geraet: sein Budget haengt am Konto und ueberdauert damit seine Zugriffs-Sitzungen. Das
+// Praefix trennt es von jedem Geraete-Schluessel, auch wenn Konto- und Geraete-ID denselben Wert haetten.
+export function throttleKeyOf(auth: RequestAuth): KeyedThrottleKey {
+  if (auth.kind === 'operator') {
+    return { tenantId: auth.tenantId, deviceId: `operator:${auth.accountId}` };
+  }
   return { tenantId: auth.tenantId, deviceId: auth.deviceId };
 }
 
@@ -63,26 +135,85 @@ export const requireOwner: preHandlerAsyncHookHandler = async (request, reply) =
   }
 };
 
+// Routen, die eine Person oder ein Geraet des Restaurants brauchen, hinter `requireSession`. Der Betreiber hat
+// beides nicht (ADR 0075 Punkt 2) und wird abgewiesen.
+export const requireStaff: preHandlerAsyncHookHandler = async (request, reply) => {
+  if (authOf(request).kind !== 'staff') {
+    await reply.code(403).send({ error: 'forbidden' });
+  }
+};
+
+// Die Personen-Sitzung hinter `requireStaff`. Eine andere Sitzungsart heisst, die Route wurde ohne `requireStaff`
+// registriert — Programmierfehler, laut werfen.
+export function staffAuthOf(request: FastifyRequest): StaffAuth {
+  const auth = authOf(request);
+  if (auth.kind !== 'staff') throw new Error('staffAuthOf: route reached without a staff session');
+  return auth;
+}
+
+// Was die Zugriffs-Sitzung des Betreibers ohne Freischaltung der Route darf (ADR 0075 Nachtrag 2026-12-14 Punkt 2).
+const READ_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD']);
+
 export const authPlugin: FastifyPluginAsync<AuthPluginOptions> = async (app, opts) => {
   // Unsigniert: das Sitzungs-Token ist selbst 256 Bit Zufall und wird serverseitig nachgeschlagen.
   await app.register(fastifyCookie);
   app.decorateRequest('auth', null);
 
-  const requireSession: preHandlerAsyncHookHandler = async (request, reply) => {
-    // Nur das Cookie zaehlt — nie ein Token aus Body, Query oder einem anderen Header des Clients.
-    const token = request.cookies[COOKIE_NAME];
-    const session = token === undefined ? null : await resolveSession(token, opts.now());
-    if (session === null) {
-      await reply.code(401).send({ error: 'unauthorized' });
-      return;
-    }
-    request.auth = {
+  async function resolveStaffAuth(token: string): Promise<StaffAuth | null> {
+    const session = await resolveSession(token, opts.now());
+    if (session === null) return null;
+    return {
+      kind: 'staff',
       tenantId: session.tenant_id,
       userId: session.user_id,
       role: session.role,
       deviceId: session.device_id,
       signedInAt: session.signed_in_at,
     };
+  }
+
+  // Der Restaurant-Bezug stammt allein aus der Zugriffs-Sitzung, nie aus der Anfrage.
+  async function resolveOperatorAuth(token: string): Promise<OperatorAuth | null> {
+    const access = (await opts.resolveStaffAccess?.(token, opts.now())) ?? null;
+    if (access === null) return null;
+    return {
+      kind: 'operator',
+      tenantId: access.tenantId,
+      accountId: access.accountId,
+      role: 'owner',
+      signedInAt: access.startedAt,
+    };
+  }
+
+  const requireSession: preHandlerAsyncHookHandler = async (request, reply) => {
+    // Nur das Cookie zaehlt — nie ein Token aus Body, Query oder einem anderen Header des Clients.
+    const token = request.cookies[COOKIE_NAME];
+    const accessToken =
+      opts.resolveStaffAccess === undefined ? undefined : request.cookies[STAFF_ACCESS_COOKIE_NAME];
+    // Beide Cookies zugleich: abweisen, ohne eines nachzuschlagen. Sonst entschiede die Reihenfolge hier, wem eine
+    // Handlung zugeschrieben wird, und ein untergeschobenes Cookie koennte eine gueltige Sitzung umdeuten.
+    const auth =
+      token !== undefined && accessToken !== undefined
+        ? null
+        : accessToken !== undefined
+          ? await resolveOperatorAuth(accessToken)
+          : token !== undefined
+            ? await resolveStaffAuth(token)
+            : null;
+    if (auth === null) {
+      await reply.code(401).send({ error: 'unauthorized' });
+      return;
+    }
+    request.auth = auth;
+    // Nur lesen als Standard, hier im Hook und damit fuer jede Route, auch kuenftige: Ohne Akteur fuer den Betreiber
+    // stuende seine Handlung als Person des Restaurants im Event-Log und liesse sich nie berichtigen.
+    if (
+      auth.kind === 'operator' &&
+      !READ_METHODS.has(request.method) &&
+      request.routeOptions.config.operatorAccess !== 'allow-write'
+    ) {
+      await reply.code(403).send({ error: 'forbidden' });
+    }
   };
   app.decorate('requireSession', requireSession);
 };

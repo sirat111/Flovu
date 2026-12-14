@@ -25,7 +25,7 @@ import {
 } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
-import { actorOf, authOf, requireOwner } from '../plugins/auth.js';
+import { actorOf, authOf, deviceThrottleKey, requireOwner } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
 // Kartenpflege je Gericht (FA-12): anlegen, Preis je Groesse, Name/Nummer/Kategorie, Allergene und Steuersatz (nur mit
@@ -57,10 +57,7 @@ export const menuItemRoutes: FastifyPluginAsync<MenuItemRoutesOptions> = async (
   // Je Geraet, je Tenant und global.
   const throttle: preHandlerAsyncHookHandler = throttlePreHandler(
     opts.throttle,
-    (request) => {
-      const auth = authOf(request);
-      return { tenantId: auth.tenantId, deviceId: auth.deviceId };
-    },
+    deviceThrottleKey,
     opts.deps.now,
     'throttle.owner_menu',
   );
