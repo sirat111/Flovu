@@ -65,7 +65,7 @@
 ## Braucht von Sirat
 
 - Beantwortet 2026-12-14: Anzeige nachbauen, Texte zu Sicherungen und Protokoll berichtigen.
-- Offen: Vorführung, Ja zu Commit, Push und Pull Request.
+- Offen: Vorführung und das Ja zum Mergen.
 
 ## Ergebnis
 
