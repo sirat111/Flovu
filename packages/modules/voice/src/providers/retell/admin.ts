@@ -130,6 +130,11 @@ const UNCLEAR: ReadonlySet<VoiceAgentAdminError> = new Set([
 const isAbort = (error: unknown): boolean =>
   error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError');
 
+// Retell gibt eine leere Liste der Pflichtangaben eines Werkzeugs (`required`) nicht zurück. Nur dort heißt „fehlt“
+// dasselbe wie „leer“ (JSON-Schema); fehlte etwa `webhook_events`, schickte Retell seine Standard-Ereignisse.
+const isDroppedEmptyRequired = (key: string, sent: unknown, read: unknown): boolean =>
+  key === 'required' && Array.isArray(sent) && sent.length === 0 && read === undefined;
+
 // Sendet fluvo nur Felder, die gleich zurückkommen müssen: Jeder gesendete Wert muss beim Lesen gleich sein, zusätzliche
 // Felder und Standardwerte von Retell zählen nicht. Listen müssen gleich lang sein.
 function sentMatches(sent: unknown, read: unknown): boolean {
@@ -144,7 +149,10 @@ function sentMatches(sent: unknown, read: unknown): boolean {
     if (typeof read !== 'object' || read === null || Array.isArray(read)) return false;
     const readFields = new Map(Object.entries(read));
     return Object.entries(sent).every(
-      ([key, value]) => value === undefined || sentMatches(value, readFields.get(key)),
+      ([key, value]) =>
+        value === undefined ||
+        isDroppedEmptyRequired(key, value, readFields.get(key)) ||
+        sentMatches(value, readFields.get(key)),
     );
   }
   return sent === read;
