@@ -203,7 +203,7 @@ Stand: [Roadmap](roadmap.md), [AP-Übersicht](arbeitspakete/README.md). **Platzh
 - **Nächster Schritt** — fester Code, was die KI als Nächstes tut.
 - **OVH** — Anbieter des zweiten Orts (Datei-Speicher).
 - **Postfach / Verteiler** — je Ereignis eine Zeile, die der Verteiler den Modulen bringt.
-- **Rückruf-Zettel (callback_tickets)** — wenn die KI nicht weiterkommt; noch ohne Anzeige.
+- **Rückruf-Zettel (callback_tickets)** — wenn die KI nicht weiterkommt; Anzeige fehlt noch.
 - **Prüfliste** — feste Regeln für jede Retell-Einrichtung.
 - **Prüf-Funktion** — lesende Frage der KI an den Kern.
 - **quoteOrder** — die eine Rechnung einer Bestellung, nur lesend.

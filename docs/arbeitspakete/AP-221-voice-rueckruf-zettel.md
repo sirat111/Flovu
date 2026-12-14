@@ -4,7 +4,7 @@
 - **Angelegt:** 2026-12-12 · **Zuletzt geändert:** 2026-12-14
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 2
-- **Entsteht Code?** ja — von Sirat angesagt am 2026-12-11 und 2026-12-12, für die Teile ohne neue Entscheidung
+- **Entsteht Code?** ja — von Sirat angesagt am 2026-12-11 und 2026-12-12; B1, B5, B6, B7 und die Routen nach seinem Ja vom 2026-12-14. Anzeige in `apps/web-staff` erst, wenn er den Entwurf gesehen hat
 - **Phase:** Vorführen und Sichern
 - **Rang:** 2.99594 — Notwendigkeit: ohne Zettel geht ein abgebrochenes Gespräch verloren (ADR 0018)
 - **Epic:** AP-192
@@ -14,7 +14,7 @@
 
 > Als Mitarbeiter will ich sehen, wenn die KI nicht weiterkommt, damit ich zurückrufen kann.
 
-Diese Runde baut nur den Server (V5.1 bis V5.3): Die KI kann einen Rückruf-Zettel anlegen, und die Antwort auf „Adresse merken?“ wird am Telefon sauber festgehalten. Sichtbar wird davon noch nichts, und die Retell-Vorlage ruft es noch nicht auf.
+Gebaut ist der Server (V5.1 bis V5.5b): Die KI kann einen Rückruf-Zettel anlegen, Annahme und Inhaber können ihn über die Schnittstelle lesen und erledigen, und er löscht sich nach seiner Frist. Am Tablet ist davon noch nichts zu sehen, und die Retell-Vorlage ruft es noch nicht auf.
 
 **Vorführung** (nur bei Code): Erst mit V5.5 am Tablet. Bis dahin zeigen es die Datenbank-Tests und ein selbst signierter Funktionsaufruf.
 
@@ -31,9 +31,9 @@ Diese Runde baut nur den Server (V5.1 bis V5.3): Die KI kann einen Rückruf-Zett
 | V5.1 | Zettel im Kern: anlegen, Bestellung anhängen, erledigen; Löschweg, Auskunft, Löschregister | gebaut | — |
 | V5.2 | `escalate_to_human` auf dem Server, 503 bei unklarem Ausgang | gebaut | V5.1 |
 | V5.3 | Einwilligung in `create_order` (K20), Fassung der Frage im Nachweis | gebaut | — |
-| V5.4 | Gemerkte Adresse (K21) | offen, entschieden: Merkmal an `quote_order` (B5) | Code-Ansage |
-| V5.5a | Löschfrist für Zettel in der täglichen Durchsicht | offen, Frist entschieden (B1); Pflicht vor dem ersten echten Zettel | Code-Ansage |
-| V5.5b | Routen: offene Zettel lesen, erledigen | offen | Frage 1 |
+| V5.4 | Gemerkte Adresse (K21): Die KI bekommt nur die Straße, ein Merkmal an `quote_order` genügt (B5); ein „Ja“ am Telefon ersetzt keine andere gemerkte Adresse (B7) | gebaut | — |
+| V5.5a | Löschfrist in der täglichen Durchsicht (B1); fehlende Nummer einmal nachtragen (B6) | gebaut | — |
+| V5.5b | Routen für Annahme und Inhaber: Zettel lesen, erledigen | gebaut | — |
 | V5.5c | Entwurf im Prototyp, dann Anzeige in der Annahme und in der Auskunft des Inhabers | offen | Sirat sieht den Entwurf |
 | V5.6 | Retell-Vorlage: Übergabe-Knoten, Frage „merken?“, Durchstellen | gesperrt | V5.5a bis c ausgeliefert; zweite Nummer; Vorlagen v3 und v4 gemergt |
 
@@ -51,6 +51,11 @@ Diese Runde baut nur den Server (V5.1 bis V5.3): Die KI kann einen Rückruf-Zett
 - [x] Zwei Restaurants sehen nichts voneinander; kein Personendatum in Log oder Meldung
 - [x] `pnpm check:throwaway` grün mit der endgültigen Migrationsnummer 0063
 - [x] Sirat hat ADR 0074 entschieden (2026-12-14)
+- [x] Ein Zettel verschwindet 7 Tage nach „erledigt“, spätestens 30 Tage nach Anlage, mit Eintrag im Löschregister; war er noch offen, gibt es eine Meldung
+- [x] Von einer gemerkten Adresse verlässt den Server nur die Straße; Hausnummer, Postleitzahl, Ort, Etage und Name nie
+- [x] Eine fehlende Rückrufnummer lässt sich genau einmal nachtragen, nur am offenen Zettel; die Datenbank erzwingt das
+- [x] Ein „Ja“ am Telefon lässt eine andere gemerkte Adresse unverändert
+- [x] Annahme und Inhaber lesen und erledigen nur die Zettel ihres Restaurants
 
 ## Team
 
@@ -74,18 +79,21 @@ Diese Runde baut nur den Server (V5.1 bis V5.3): Die KI kann einen Rückruf-Zett
 - [x] 2 · Testen zuerst — Tests geschrieben, waren rot: 46 Datenbank-, 30 Unit-Tests, weil die Befehle fehlten
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — sechs Prüfer ohne Vorwissen, dazu Nachprüfungen nach den Korrekturen und nach dem Zusammenführen mit `main`; kein Blocker, wichtige Funde mit Test behoben
+- [x] 4 · Prüfen (V5.4 bis V5.5b) — fünf Prüfer ohne Vorwissen, kein Datenleck; Funde mit Test behoben (Herkunft der Adresse am Zettel, Hausnummer im Straßenfeld, Teiladressen, Deckel der Liste, fehlende Zwei-Restaurant-Tests)
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün mit Migration 0063 auf dem Stand von `main` samt AP-217 bis AP-220 (2026-12-13: 17.119 Unit-, 6.908 Datenbank-Tests). `pnpm audit --prod`: drei bekannte Meldungen (zwei mittel, eine niedrig) in `@fastify/static`, unverändert zu `main`
 - [ ] 6 · Vorführen und Sichern — mit V5.5 am Tablet
 
 ## Braucht von Sirat
 
-[ADR 0074](../decisions/0074-rueckruf-zettel-im-kern.md) ist seit 2026-12-14 mit allen Empfehlungen angenommen (B1 bis B7, Entwurf auf dem Zettel). Offen:
+Entschieden am 2026-12-14: [ADR 0074](../decisions/0074-rueckruf-zettel-im-kern.md) mit allen Empfehlungen (B1 bis B7, Entwurf auf dem Zettel); Annahme und Inhaber sehen und erledigen Zettel; die Anzeige wird im Prototyp entworfen. Offen:
 
 | Nr. | Frage | Empfehlung |
 |---|---|---|
-| 1 | Wer sieht und erledigt Zettel | Annahme und Inhaber |
-| 2 | Anzeige wie oben vorgeschlagen im Prototyp entwerfen | ja, als nächster Schritt |
-| 3 | Code-Ansage für B1 (Löschfrist), B5 (gemerkte Adresse), B6 (Nummer nachtragen), B7 (Adresse am Telefon nicht ersetzen) | ja, B1 zuerst |
+| 1 | Die Annahme fragt alle 30 Sekunden ab. Ein durchgestellter Anruf kann klingeln, bevor der Zettel erscheint; Studio E6 sagt, er liegt vorher am Tablet | Für den Start 30 Sekunden hinnehmen und in der Schulung sagen; „vorher“ erfüllt erst die Live-Meldung (AP-067), spätestens mit dem Durchstellen |
+| 2 | Eine Kombi steht auf dem Zettel nur als Einzelgerichte | So lassen: Der Zettel sagt „Angaben unvollständig“, der Mensch fragt nach. Nachbauen nur, wenn es im Piloten stört |
+| 3 | Ist der Zettel gelöscht, führt eine nur für den Rückruf genannte Nummer nicht mehr zur Bestellung desselben Gesprächs | Nummer nicht an die Bestellung kopieren. Gesucht wird dann über die Bestellnummer, und die Frist der Bestellung gilt. Mit dem Anwalt klären (Q10) |
+| 4 | Übergibt die KI im selben Anruf ein zweites Mal, nachdem jemand den Zettel schon auf „erledigt“ getippt hat, steht auf der offenen Liste nichts, obwohl die KI einen Rückruf zusagt. Heute zeigt das nur eine Logzeile | Vor dem Übergabe-Knoten (V5.6) einen zweiten Zettel erlauben, wenn der erste erledigt ist |
+| 5 | Die Liste der erledigten Zettel zeigt 7 Tage lang auch Entwurf und Adresse | So lassen: Nach einem Fehltipp auf „erledigt“ braucht der Mensch genau diese Angaben |
 
 **An den Anwalt:** Frist · Grund „Allergie“ als Gesundheitsdatum · Anrufer, die nie bestellt haben · Einwilligung am Telefon ohne Audio · Vorlesen der Straße.
 
@@ -96,6 +104,8 @@ Entsteht mit dem Abschluss. Für das Zusammenführen gilt:
 - **Migration 0063** folgt lückenlos auf 0062 (AP-218), die auf `main` liegt.
 - **Ausrollen:** Programm, Betreiber-Image und Sicherungs-Container gemeinsam ausliefern, bevor der erste Zettel entsteht; danach nicht auf eine Fassung davor zurückrollen (ADR 0074).
 - **Mit AP-217 verbunden:** Der Suchschlüssel trägt die Ortsvorwahl, `setTenantAreaCode` stellt auch Zettel um, und die eigene Nummer des Restaurants ist keine Rückrufnummer.
-- **Offen für V5.5b:** Bricht eine Löschung ab, weil gerade eine Bestellung auf den Zettel kam, sieht der Inhaber heute einen Serverfehler; ein neuer Versuch klappt.
+- **Migration 0064** (Nummer einmal nachtragen) folgt auf 0063. Reihenfolge der Pull Requests: erst V5.1 bis V5.3, dann V5.4 bis V5.5b.
+- **Abweichung vom Studio:** Der Satz zur gemerkten Adresse heißt „Soll es wieder an die Adresse {Straße} gehen?“, damit er auch mit „Am Markt“ stimmt (Studio S18: „in die …“).
+- **Inhaber-Bereich:** Antwortet der Server beim Löschen 503 (`busy`, nichts gelöscht), zeigt die App noch „Keine sichere Antwort“. Ein eigener Text gehört zu V5.5c, ebenso bei „Nichts gespeichert“ der Hinweis auf die Suche per Bestellnummer.
 - **Folgen für V5.6:** eigene Drossel für `escalate_to_human`, Meldung beim zweiten gescheiterten Versuch, Form des Entwurfs in der Vorlage; Einzelheiten in ADR 0074 „Folgen“.
 - **Offen seit AP-220:** Von einer Kombi stehen die Gerichte auf dem Zettel, nicht die Kombi selbst; Zettel und Logzeile sagen dann, dass etwas fehlt (`incomplete`, `ticket_incomplete`).
