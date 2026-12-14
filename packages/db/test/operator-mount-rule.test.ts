@@ -24,6 +24,19 @@ describe('operator-code-imported-only-by-operator-places rule', () => {
     });
   });
 
+  // Sitzungs-Hook und Ordner der Zugriffs-Sitzung bekommen die Kontoprüfung von der Einhängestelle hereingereicht
+  // (ADR 0075 Nachtrag 2026-12-14 Punkt 5); unmittelbar importieren sie keinen Betreiber-Code.
+  it.each([
+    ['the staff access folder importing the operator folder', 'src/staff-access/redeem-route.ts'],
+    ['the session hook importing the operator sign-in', 'src/plugins/auth.ts'],
+  ])('flags %s', async (_label, file) => {
+    const fixture = 'apps/api/__fixtures__/operator-staff-access';
+    expect(await violationsFor(at(`../../../${fixture}`))).toContainEqual({
+      rule: DIRECT_RULE,
+      from: `${fixture}/${file}`,
+    });
+  });
+
   it('finds nothing in the real API, its tests and the demo', async () => {
     for (const dir of [
       '../../../apps/api/src',

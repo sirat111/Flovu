@@ -1,0 +1,8 @@
+-- Von Hand ergaenzt (ADR 0075 Punkt 4): Beginn und Ende des Zugriffs auf den Betrieb eines Kunden stehen im Protokoll
+-- und nennen wie Vertrag und Rechnungsdaten immer das Restaurant. Beide Regeln sind unter ihrem Namen neu angelegt.
+-- Rechte aendern sich nicht: `fluvo_operator` fuegt weiter nur `action`, `account_id`, `via` und `customer_tenant_id`
+-- ein, `fluvo_app` hat auf dieses Protokoll kein Recht.
+ALTER TABLE "operator_audit_log" DROP CONSTRAINT "operator_audit_log_action_ck";--> statement-breakpoint
+ALTER TABLE "operator_audit_log" DROP CONSTRAINT "operator_audit_log_customer_ck";--> statement-breakpoint
+ALTER TABLE "operator_audit_log" ADD CONSTRAINT "operator_audit_log_action_ck" CHECK (action in ('operator.account_created', 'operator.password_reset', 'operator.totp_reset', 'operator.account_unlocked', 'operator.account_disabled', 'operator.signed_in', 'operator.signed_out', 'operator.locked', 'operator.sign_in_unknown_login', 'operator.sign_in_wrong_password', 'operator.sign_in_wrong_code', 'operator.sign_in_paused', 'operator.sign_in_locked', 'operator.sign_in_disabled', 'operator.sign_in_key_mismatch', 'operator.price_list_versioned', 'operator.contract_versioned', 'operator.billing_details_changed', 'operator.customer_access_started', 'operator.customer_access_ended'));--> statement-breakpoint
+ALTER TABLE "operator_audit_log" ADD CONSTRAINT "operator_audit_log_customer_ck" CHECK ((action in ('operator.contract_versioned', 'operator.billing_details_changed', 'operator.customer_access_started', 'operator.customer_access_ended')) = (customer_tenant_id is not null));
