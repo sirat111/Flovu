@@ -375,6 +375,15 @@ docker compose -f /srv/flovu/app/deploy/server/compose.yml --env-file /srv/flovu
 
 Migrationen und Betreiber-Skripte laufen im kurzlebigen Container `ops`: `<dc> run --rm ops node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/<skript>.ts …` mit `migrate`, `create-tenant`, `onboard`, `register-printer`, `requeue-dispatch`, `streets-import`. Kommt die Eingabe per Leitung, mit `-T`. Die Ausgabe sieht nur der Aufrufer, nie das Protokoll des Servers.
 
+**Telefon-KI anlegen, abgleichen, veröffentlichen** (ADR 0064 Nachtrag 2026-12-14): Diese zwei Befehle rufen Retell und laufen deshalb im laufenden Server-Container; `ops` hat keinen Ausgang ins Internet. Schlüssel und Rechnername kommen aus der Umgebung des Containers, nie auf die Befehlszeile.
+
+```bash
+<dc> exec -e FLOVU_OPS_CONTEXT=server-container app node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/sync-voice-agent.ts --tenant <Tenant-ID> --create
+<dc> exec -e FLOVU_OPS_CONTEXT=server-container app node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/publish-voice-agent.ts --tenant <Tenant-ID>
+```
+
+Der erste legt nur einen Entwurf an (spätere Abgleiche ohne `--create`), der zweite schaltet ihn live. Alle anderen Betreiber-Skripte bleiben im Container `ops`.
+
 **Probe-Meldung an den Wächter** (ADR 0060), im laufenden Server-Container, weil nur er `app.env` hat:
 `<dc> exec app node --import ./apps/api/demo/enable-ts.mjs apps/api/src/watcher-probe.ts`
 

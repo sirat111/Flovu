@@ -1,14 +1,14 @@
 # AP-217 · Anrufmanager KI V9: Ortsvorwahl im Rufnummern-Schlüssel
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-11 · **Zuletzt geändert:** 2026-12-11
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-11 · **Zuletzt geändert:** 2026-12-14
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-11
-- **Phase:** Vorführen und Sichern
+- **Phase:** Sichern
 - **Rang:** 2.99562 — Notwendigkeit: vor echten Anrufen, sonst erkennt die KI einen am Tablet ohne Vorwahl gemerkten Stammkunden nicht
 - **Epic:** AP-192
-- **In Arbeit seit:** 2026-12-11 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-11 · **Fertig am:** 2026-12-14
 
 ## Ziel
 
@@ -26,14 +26,14 @@ Der Suchschlüssel `phone_key` ergänzt beim Schreiben die Ortsvorwahl des Resta
 
 ## Abnahmekriterien
 
-- [ ] `phoneKeyOf` ergänzt die Ortsvorwahl des Restaurants bei Nummern ohne 0 und ohne +; ohne bekannte Ortsvorwahl bleibt das bisherige Verhalten
-- [ ] Merken, Suchen (Tablet und KI), Auskunft und Löschung bilden den Schlüssel mit derselben Regel und derselben Vorwahl
-- [ ] Neue Migration legt die Ortsvorwahl je Restaurant an (leer); das Setzen der Vorwahl per Befehl stellt die alten Schlüssel dieses Restaurants in `customers` und `order_customer_details` in derselben Transaktion um (D2); Test mit Altzeilen
-- [ ] Doppelte Einträge nach dem Umstellen: der mit der jüngeren Einwilligung bleibt, Bestellungen werden umgehängt, der ältere läuft über den Löschweg (D5)
-- [ ] Die eigene Nummer des Restaurants (Telefonnummer der Stammdaten, D3) ergibt keinen Kundeneintrag und keinen Treffer bei der Suche; Auskunft und Löschung schließen sie nicht aus (D4)
-- [ ] Zwei-Tenant-Test: zwei Restaurants mit verschiedener Vorwahl, kein Treffer über die Grenze
-- [ ] Nachtrag in ADR 0066; `pnpm demo` um einen Schritt erweitert
-- [ ] `pnpm check:throwaway` grün, Prüfung ohne offene Blocker
+- [x] `phoneKeyOf` ergänzt die Ortsvorwahl des Restaurants bei Nummern ohne 0 und ohne +; ohne bekannte Ortsvorwahl bleibt das bisherige Verhalten — geprüft
+- [x] Merken, Suchen (Tablet und KI), Auskunft und Löschung bilden den Schlüssel mit derselben Regel und derselben Vorwahl — geprüft
+- [x] Neue Migration legt die Ortsvorwahl je Restaurant an (leer); das Setzen der Vorwahl per Befehl stellt die alten Schlüssel dieses Restaurants in `customers` und `order_customer_details` in derselben Transaktion um (D2); Test mit Altzeilen — geprüft
+- [x] Doppelte Einträge nach dem Umstellen: der mit der jüngeren Einwilligung bleibt, Bestellungen werden umgehängt, der ältere läuft über den Löschweg (D5) — geprüft
+- [x] Die eigene Nummer des Restaurants (Telefonnummer der Stammdaten, D3) ergibt keinen Kundeneintrag und keinen Treffer bei der Suche; Auskunft und Löschung schließen sie nicht aus (D4) — geprüft
+- [x] Zwei-Tenant-Test: zwei Restaurants mit verschiedener Vorwahl, kein Treffer über die Grenze — geprüft
+- [x] Nachtrag in ADR 0066; `pnpm demo` um einen Schritt erweitert — geprüft
+- [x] `pnpm check:throwaway` grün, Prüfung ohne offene Blocker — geprüft
 
 ## Team
 
@@ -56,7 +56,7 @@ Vom `planner` erzeugt; siehe Arbeitszyklus.
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade
 - [x] 4 · Prüfen — `code-reviewer`, `database-reviewer`, `tenant-isolation-guard`, `compliance-guard` ohne Vorwissen; ein Blocker (Zwei-Tenant-Test der neuen Spaltenrechte) behoben, Blocker: keine
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün; `pnpm demo:voice:throwaway` grün
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-12-14 (Konsolen-Vorführung auf `main`, ohne echtes Gespräch und ohne Tablet)
 
 ## Braucht von Sirat
 
@@ -70,7 +70,7 @@ Angefragt und entschieden am 2026-12-11. Sirat: „A2 wie empfohlen“ — D1 = 
 
 ## Ergebnis
 
-Noch nicht abgeschlossen: Vorführung mit Sirat steht aus.
+Abgeschlossen am 2026-12-14: Sirat hat die Vorführung bestätigt (`pnpm demo:voice:throwaway`).
 
 - **Entstanden:** `phoneKeyOf` mit Ortsvorwahl (`packages/schemas/src/phone-key.ts`), Regel je Restaurant samt eigener Nummer (`packages/core/src/phone-key-rule.ts`) in Merken, Suche, Auskunft und Löschung, Befehl `setTenantAreaCode` mit Umstellen und Zusammenführen, Betreiber-Befehl `pnpm tenant:area-code`, Migration 0061, Schritt in `pnpm demo`, Nachtrag ADR 0066, Q93 erledigt, Q104 und Q115 neu.
 - **Funde der Prüfung, eingearbeitet:** Zwei-Tenant-Test der neuen Spaltenrechte; Sperren `for no key update`/`for share` gegen Verklemmung mit dem Löschweg; Sortierung im SQL; jüngste Bestellung geht beim Zusammenführen mit; Tests für Kette, Gleichstand, erneutes Merken, Zusammenführen bei zwei Restaurants.

@@ -95,6 +95,24 @@ const SOURCE_PACKAGES = `(?:${WORKSPACE_PACKAGES.filter((d) => d.startsWith('pac
   .join('|')})`;
 const SOURCE_TREE = '(?:[^/]+/)*[^/]+\\.ts';
 
+// Die Befehle der Telefon-KI, die Retell rufen (`voice:sync-agent`, `voice:publish-agent`), mit allen Dateien, die
+// sie brauchen. Sie liegen auch im Programm-Image: Nur das Programm hat auf dem Server einen Ausgang ins Internet
+// und den Verwaltungs-Schlüssel. Beide arbeiten als Laufzeitrolle, nie als Migrator.
+export const VOICE_AGENT_COMMAND_FILES = [
+  'apps/api/ops/local-database.ts',
+  'apps/api/ops/ops-output.ts',
+  'apps/api/ops/ops-process.ts',
+  'apps/api/ops/publish-voice-agent-args.ts',
+  'apps/api/ops/publish-voice-agent-write.ts',
+  'apps/api/ops/publish-voice-agent.ts',
+  'apps/api/ops/run-publish-voice-agent.ts',
+  'apps/api/ops/run-sync-voice-agent.ts',
+  'apps/api/ops/sync-voice-agent-args.ts',
+  'apps/api/ops/sync-voice-agent-write.ts',
+  'apps/api/ops/sync-voice-agent.ts',
+  'apps/api/ops/voice-admin-config.ts',
+];
+
 // Positivliste je Bereich, Pfade relativ zu /app und kleingeschrieben: Was hier nicht steht, ist ein Fund.
 const ALLOWED = {
   common: [
@@ -113,6 +131,7 @@ const ALLOWED = {
     // Das Journal der Migrationen: Der Server vergleicht damit beim Start den Stand der Datenbank.
     /^packages\/db\/migrations\/meta\/_journal\.json$/,
   ],
+  app: [new RegExp(`^(?:${VOICE_AGENT_COMMAND_FILES.map(escape).join('|')})$`)],
   ops: [
     new RegExp(`^packages/db/migrations/${MIGRATION_FILE}$`),
     /^packages\/db\/migrations\/meta\/[0-9]{4}_snapshot\.json$/,
@@ -140,9 +159,7 @@ const NODE_MODULES = {
 const allowedFor = (target) =>
   target === 'backup'
     ? ALLOWED.backup
-    : target === 'ops'
-      ? [...ALLOWED.common, ...ALLOWED.ops]
-      : ALLOWED.common;
+    : [...ALLOWED.common, ...ALLOWED[target]];
 
 // Überall verboten, auch in node_modules.
 const BACKUP_FILE = /\.(?:dump|backup|bak|pgdump)(?:\.[^/]*)?$|\.sql\.(?:gz|xz|bz2|zst)$/;
