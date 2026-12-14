@@ -38,8 +38,8 @@ function parseJson(text: string): unknown {
 }
 
 // Liest die Antwort samt Body innerhalb der Zeitgrenze. `null` heißt: keine verwertbare Antwort (Netzfehler,
-// Zeitüberschreitung oder Abbruch durch den Aufrufer).
-async function send(
+// Zeitüberschreitung oder Abbruch durch den Aufrufer). Auch die Bereiche fragen den Server hierüber.
+export async function send(
   path: string,
   init: RequestInit,
   signal?: AbortSignal,

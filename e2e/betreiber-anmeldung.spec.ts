@@ -1,7 +1,11 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { e2ePortFrom } from '../tools/e2e/e2e-port.js';
-import { createOperatorAccount, type OperatorAccount } from './betreiber-konto.js';
+import {
+  createOperatorAccount,
+  ensureDemoCustomers,
+  type OperatorAccount,
+} from './betreiber-konto.js';
 
 // Betreiber-Bereich im echten Browser gegen den echten Server unter `http://operator.localhost:<port>` (ADR 0071 mit
 // Nachtrag zum lokalen Weg). Jede Anmeldung hat ihr eigenes, frisch angelegtes Konto: Ein Code gilt nur einmal. Die
@@ -44,7 +48,8 @@ async function sessionStatus(page: Page): Promise<number> {
   return page.evaluate(async () => (await fetch('/api/operator/session')).status);
 }
 
-async function expectNothingStored(page: Page): Promise<void> {
+// `path`: die Adresse, die dastehen darf. Nach einer Anmeldung ist es die der Startseite, der Kundenliste.
+async function expectNothingStored(page: Page, path: '/' | '/kunden' = '/'): Promise<void> {
   const stored = await page.evaluate(async () => ({
     local: window.localStorage.length,
     session: window.sessionStorage.length,
@@ -52,7 +57,7 @@ async function expectNothingStored(page: Page): Promise<void> {
   }));
   expect(stored).toEqual({ local: 0, session: 0, databases: 0 });
   const url = new URL(page.url());
-  expect(url.pathname).toBe('/');
+  expect(url.pathname).toBe(path);
   expect(url.search).toBe('');
   expect(url.hash).toBe('');
 }
@@ -98,7 +103,7 @@ test('Abmelden führt zur Anmeldung und beendet die Sitzung auf dem Server; nich
   await page.goto('/');
   const account = createOperatorAccount();
   await signIn(page, account);
-  await expectNothingStored(page);
+  await expectNothingStored(page, '/kunden');
   const cookie = (await context.cookies()).find((c) => c.name === SESSION_COOKIE);
   expect(cookie).toBeDefined();
   expect(cookie?.httpOnly).toBe(true);
@@ -115,7 +120,7 @@ test('Abmelden führt zur Anmeldung und beendet die Sitzung auf dem Server; nich
   expect(await sessionStatus(page)).toBe(401);
   await page.reload();
   await expect(signInForm(page)).toBeVisible();
-  await expectNothingStored(page);
+  await expectNothingStored(page, '/kunden');
 });
 
 test('falsche Angaben: eine einzige Meldung, Passwort und Code leer, der Name bleibt', async ({
@@ -151,6 +156,8 @@ test('falsche Angaben: eine einzige Meldung, Passwort und Code leer, der Name bl
 test('nur mit der Tastatur: Tab-Reihenfolge, Enter sendet, Abmelden per Tastatur', async ({
   page,
 }) => {
+  // Die Kundenliste braucht mindestens eine Zeile, damit der Inhalt ein bedienbares Element hat.
+  ensureDemoCustomers();
   await page.goto('/');
   await expect(signInForm(page)).toBeVisible();
   const account = createOperatorAccount();
@@ -171,8 +178,21 @@ test('nur mit der Tastatur: Tab-Reihenfolge, Enter sendet, Abmelden per Tastatur
   await page.keyboard.press('Enter');
 
   await expect(signOutButton(page)).toBeVisible();
-  await expect(page.getByRole('heading', { level: 1, name: 'Betreiber-Bereich' })).toBeFocused();
+  await expect(page.getByRole('heading', { level: 1, name: 'Kunden' })).toBeFocused();
+  // Reihenfolge der Seite: Kopf mit „Abmelden“, Seitenleiste, Inhalt. Vorwärts geht es von der Überschrift in den
+  // Inhalt, rückwärts über die Seitenleiste zu „Abmelden“.
+  const firstCustomer = page
+    .getByRole('table', { name: 'Alle Restaurants' })
+    .getByRole('link')
+    .first();
+  await expect(firstCustomer).toBeVisible();
   await page.keyboard.press('Tab');
+  await expect(firstCustomer).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(
+    page.getByRole('navigation', { name: 'Bereiche' }).getByRole('link', { name: 'Kunden' }),
+  ).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
   await expect(signOutButton(page)).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(signInForm(page)).toBeVisible();

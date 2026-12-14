@@ -44,14 +44,14 @@ const NAME_CLEARED = `Kundenliste ${RUN} Geleert (erfunden)`;
 
 const NAME_CHECK = 'tenant_directory_name_ck';
 const MIGRATION = fileURLToPath(
-  new URL('../../../../packages/db/migrations/0058_tenant_directory.sql', import.meta.url),
+  new URL('../../../../packages/db/migrations/0060_tenant_directory.sql', import.meta.url),
 );
 
 function nameCheckStatement(): string {
   const statement = readFileSync(MIGRATION, 'utf8')
     .split('--> statement-breakpoint')
     .find((candidate) => candidate.includes(`ADD CONSTRAINT "${NAME_CHECK}"`));
-  if (statement === undefined) throw new Error('migration 0058 carries no name check');
+  if (statement === undefined) throw new Error('migration 0060 carries no name check');
   return statement;
 }
 

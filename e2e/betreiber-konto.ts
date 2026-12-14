@@ -73,6 +73,11 @@ test.afterEach(() => {
   for (const login of createdLogins.splice(0)) runAccountScript({ action: 'disable', login });
 });
 
+// Erfundene Kunden im Verzeichnis; die Testdaten bringen keine mit. Ein zweiter Aufruf legt nichts doppelt an.
+export function ensureDemoCustomers(): void {
+  runAccountScript({ action: 'customers' });
+}
+
 export function createOperatorAccount(): OperatorAccount {
   const login = `op.test-${randomBytes(6).toString('hex')}`;
   const password = `erfundenes Testpasswort ${randomBytes(12).toString('hex')}`;

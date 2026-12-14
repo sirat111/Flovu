@@ -8,6 +8,7 @@ import {
   createFixedOperatorAccount,
   type FixedOperatorAccountResult,
 } from './demo-operator-fixture.js';
+import { ensureDemoCustomers, type DemoCustomersResult } from './demo-operator-customers.js';
 
 // Lokale Vorfuehrung des Betreiber-Bereichs, nur ueber `pnpm serve:betreiber:throwaway` (ADR 0071): startet den
 // Server mit eingeschaltetem Bereich unter `operator.localhost`, legt ein erfundenes Vorfuehr-Konto an und zeigt Name,
@@ -118,6 +119,19 @@ try {
 }
 if (!created.ok) {
   process.stderr.write(`Vorführ-Konto nicht angelegt: ${created.reason}\n`);
+  server.kill('SIGTERM');
+  process.exit(1);
+}
+
+// Ohne Kunden waere die Startseite leer. Scheitert das Anlegen, endet auch hier der Server.
+let customers: DemoCustomersResult | { readonly ok: false; readonly reason: string };
+try {
+  customers = await ensureDemoCustomers(env);
+} catch (error) {
+  customers = { ok: false, reason: error instanceof Error ? error.name : 'unbekannt' };
+}
+if (!customers.ok) {
+  process.stderr.write(`Vorführ-Kunden nicht angelegt: ${customers.reason}\n`);
   server.kill('SIGTERM');
   process.exit(1);
 }

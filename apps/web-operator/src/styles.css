@@ -115,6 +115,61 @@ body {
   color: var(--color-ink-2);
 }
 
+/* Seiten der Bereiche: ruhige Zustände als Wort, Fehlermeldung mit Knopf, Stammdaten und Blöcke der Kundenseite */
+.op-quiet {
+  color: var(--color-ink-2);
+}
+.op-quiet,
+.op-back {
+  margin: 0;
+}
+.op-failure.notes {
+  padding: 0;
+}
+.op-back a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target-min);
+  color: var(--color-ink);
+}
+.op-failure {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+}
+.op-facts,
+.op-block {
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+.op-facts dl {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+}
+.op-facts dt {
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
+.op-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.op-facts__main dd {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+}
+.op-block {
+  display: grid;
+  gap: var(--space-3);
+}
+.op-block h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+}
+
 @media (max-width: 640px) {
   .op-signin {
     padding: var(--space-4) var(--space-3);

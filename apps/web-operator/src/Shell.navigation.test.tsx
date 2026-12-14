@@ -84,8 +84,8 @@ describe('side navigation', () => {
     expect(within(areaNav()).queryByRole('link', { name: 'Probe verborgen' })).toBeNull();
   });
 
-  it('shows no side navigation with the real list while every area is hidden, but the sign-out button in the header', () => {
-    render(<ShellWithAnnouncer />);
+  it('shows no side navigation while every area is hidden, but the sign-out button in the header', () => {
+    render(<ShellWithAnnouncer areas={[PROBE_HIDDEN]} />);
 
     expect(screen.queryByRole('navigation', { name: 'Bereiche' })).toBeNull();
     expect(
@@ -93,10 +93,28 @@ describe('side navigation', () => {
     ).toBeTruthy();
   });
 
-  it('keeps today’s empty state on the start page while no area is visible', () => {
+  it('shows the customers area in the side navigation of the real list, and the sign-out button in the header', () => {
+    stubOperatorServer({ session: 200 });
     render(<ShellWithAnnouncer />);
 
+    expect(areaLink('Kunden').getAttribute('aria-current')).toBe('page');
+    expect(
+      within(screen.getByRole('banner')).getByRole('button', { name: 'Abmelden' }),
+    ).toBeTruthy();
+  });
+
+  it('keeps the empty state on the start page while no area is visible', () => {
+    render(<ShellWithAnnouncer areas={[PROBE_HIDDEN]} />);
+
     expect(screen.getByText('Hier entsteht die Kundenübersicht.')).toBeTruthy();
+  });
+
+  it('shows the customer list as the start page of the real list, not the empty state', () => {
+    stubOperatorServer({ session: 200 });
+    render(<ShellWithAnnouncer />);
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Kunden' })).toBeTruthy();
+    expect(screen.queryByText('Hier entsteht die Kundenübersicht.')).toBeNull();
   });
 
   it('keeps signing out in the page header, not in the side navigation', async () => {
@@ -171,9 +189,16 @@ describe('switching pages', () => {
   });
 
   it('keeps the start page address while no area is visible', () => {
-    render(<ShellWithAnnouncer />);
+    render(<ShellWithAnnouncer areas={[PROBE_HIDDEN]} />);
 
     expect(window.location.pathname).toBe('/');
+  });
+
+  it('names the customer list in the address of the start page with the real list', () => {
+    stubOperatorServer({ session: 200 });
+    render(<ShellWithAnnouncer />);
+
+    expect(window.location.pathname).toBe('/kunden');
   });
 
   it('shows the same page for a path with a trailing slash', () => {
