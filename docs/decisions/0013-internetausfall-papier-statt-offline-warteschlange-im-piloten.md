@@ -51,3 +51,7 @@ Nach dem Piloten (Warteschlange als produktiver Arbeitsweg erneut erwägen) · w
 ## Nachtrag 2026-10-30
 
 Woran die Tablet-App den Ausfall erkennt und wann sie auf Papier umstellt (auch bei gestörtem Server), steht in [ADR 0045](0045-verbindungs-und-stoerungserkennung-tablet-app.md). Die automatische KI-Pause aus Punkt 1 ist damit nicht gebaut.
+
+## Nachtrag 2026-12-14 (Durchstellen statt absagen)
+
+[ENTSCHIEDEN Sirat 2026-12-14] In Punkt 1 sagt die KI bei nicht erreichbarem Annahme-Gerät nicht mehr ab: Sie nennt den KI-Hinweis und stellt **an die zweite Nummer durch**, wie beim Ausfall unseres Servers (Studio E20, E22). Unverändert: Sie legt keine Bestellung an, die der Laden nicht sieht, und die Pause endet von selbst. Grund: Der Gast kann trotzdem bestellen, das Personal schreibt auf Papier mit. Grenze: Nach dem Durchstellen ist die KI nicht mehr im Gespräch; nimmt niemand ab, ist der Anruf verloren. Bau und offene Werte: [AP-230](../arbeitspakete/AP-230-voice-vor-echten-gaesten.md).

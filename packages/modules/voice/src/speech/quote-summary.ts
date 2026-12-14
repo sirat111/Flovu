@@ -30,7 +30,7 @@ export function speakSavedQuoteCheck(result: SavedOrderQuoteCheck): string {
       );
     }
     case 'combo_unavailable':
-      return 'Das Angebot gilt gerade leider nicht. Möchten Sie die Gerichte trotzdem?';
+      return 'Das Angebot gilt gerade leider nicht. Möchten Sie die Gerichte zum normalen Preis?';
     case 'combo_incomplete':
       return 'Für das Angebot fehlt noch ein Gericht. Was möchten Sie dazu?';
     default:
