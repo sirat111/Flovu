@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObjec
 import { flushSync } from 'react-dom';
 import type { CallbackTicketView, DeliveryPlace } from '@fluvo/schemas';
 import type { NewOrderApi } from '../api/new-order';
+import type { CallersWaiting } from '../orders/OverviewNotes';
 import {
   CALLBACKS_OUTDATED_SAID,
   CallbackSection,
@@ -15,9 +16,6 @@ import type { CallbackTicketsView } from './use-callback-tickets';
 
 // Was die Übersicht mit den Rückruf-Zetteln tut: welches Blatt offen ist, wohin der Fokus danach geht, „Erledigt“ mit
 // „Rückgängig“. Liste und Befehl gehören der Hülle (`useCallbackTickets`), damit ein Wechsel der Ansicht nichts verliert.
-
-// Wartet jemand auf einen Rückruf? `unknown`, solange die Liste fehlt oder nicht aktuell ist.
-export type CallersWaiting = 'yes' | 'no' | 'unknown';
 
 export interface OverviewCallbacks {
   readonly view: CallbackTicketsView;

@@ -1,6 +1,5 @@
 import { useId, type ReactNode, type RefObject } from 'react';
 import type { OpenOrdersResponse } from '@fluvo/schemas';
-import type { CallersWaiting } from '../callbacks/use-overview-callbacks';
 import { RELOAD_FAILED_DETAIL } from '../connectivity/outage-notice';
 import { cannotShowText } from './cannot-show-text';
 import { CalendarIcon, NoteIcon } from '../icons';
@@ -79,6 +78,9 @@ export function LoadFailure({
 const NO_ORDERS_TITLE = 'Alles im Fluss. Noch keine Bestellung heute.';
 // Solange jemand auf einen Rückruf wartet oder das nicht bekannt ist, ist nicht alles im Fluss.
 const NO_ORDERS_WAITING_TITLE = 'Noch keine Bestellung heute.';
+
+// Wartet jemand auf einen Rückruf? `unknown`, solange die Liste fehlt oder nicht aktuell ist.
+export type CallersWaiting = 'yes' | 'no' | 'unknown';
 
 function noOrdersTitle(callersWaiting: CallersWaiting): string {
   return callersWaiting === 'no' ? NO_ORDERS_TITLE : NO_ORDERS_WAITING_TITLE;
