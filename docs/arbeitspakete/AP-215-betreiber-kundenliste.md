@@ -5,7 +5,7 @@
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 7
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-10 für Schritt 1 (Schema und Server) und Schritt 2 (Oberfläche)
-- **Phase:** Prüfen
+- **Phase:** Sichern
 - **Rang:** 5.59 — Notwendigkeit: Vertrag (S3d) und Rechnungsdaten-Block (S4b) hängen sich an die Kundenseite
 - **Epic:** AP-205
 - **In Arbeit seit:** 2026-12-10 · **Fertig am:** —
@@ -58,7 +58,7 @@ Vor der Vorführung prüfen, ob die Testdaten Zeilen im Verzeichnis anlegen.
 - [x] 2 · Testen zuerst — Tests geschrieben, waren rot: Schritt 1, 11 von 25 Datenbank-Tests rot (Wege fehlten), Schema-Test rot (Datei fehlte); Schritt 2, Oberflächen-Tests rot (Seiten fehlten)
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen (Schritt 1 und 2)
 - [x] 4 · Prüfen — `/review` durch `code-reviewer`, `tenant-isolation-guard`, `security-reviewer`, `compliance-guard` (ohne Vorwissen), Blocker: keine (Schritt 1); Schritt 2 durch `code-reviewer`, `react-reviewer`, `a11y-architect`, `security-reviewer`, `compliance-guard`, Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
+- [x] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung — `pnpm check` grün nach dem Mischen mit main (2026-12-14), `pnpm audit --prod` ohne Fund; Abweichung: `test:coverage` im Arbeitsordner nicht lauffähig, Pflichtbereiche von Hand geprüft
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-12-14 (vorgezogen, Phase 5 noch offen); `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
