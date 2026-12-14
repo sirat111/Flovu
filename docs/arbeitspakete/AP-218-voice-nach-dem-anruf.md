@@ -1,14 +1,14 @@
 # AP-218 · Anrufmanager KI V11: nach dem Anruf aufräumen und täglich nachkontrollieren
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-12-11 · **Zuletzt geändert:** 2026-12-14
 - **Herkunft:** Scheibe V11 aus Epic AP-192; Inhalt aus der Studio-Übergabe (`retell-ai/flow/bestellung/uebergabe.md`, freigegeben 2026-12-04), Kern-Punkte K14, K29, K30, K33, K34 aus `retell-ai/flow/bestellung/funktionen.md` §6
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-11 („mach weiter mit den anderen Paketen soweit wie möglich mit mehreren Sitzungen und Agenten, die parallel laufen“)
-- **Phase:** Vorführen und Sichern (wartet auf Sirat; PR 317 offen)
+- **Phase:** Sichern
 - **Rang:** 2.9959 — Notwendigkeit: Pflicht vor echten Anrufen; ohne Nachkontrolle fallen fehlende Minuten und Abweichungen bei Retell niemandem auf
 - **Epic:** [AP-192](AP-192-anrufmanager-ki.md)
-- **In Arbeit seit:** 2026-12-11 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-11 · **Fertig am:** 2026-12-14
 
 ## Ziel
 
@@ -30,7 +30,7 @@ Danach ist jedes Anruf-Ende auf eine feste Feldliste beschränkt, ein täglicher
 - [x] K33: feste, mit Zod geprüfte Feldliste plus Endgrund als fester Code; Tests mit vollem Retell-Body und Markern in Tabelle, Log, Antwort und Meldungen — geprüft
 - [x] K29: Takt `voice_call_audit` gleicht die Anrufliste gegen `voice_calls` ab und trägt fehlende Enden und Anrufe nach; Idempotenz- und Zwei-Tenant-Tests — geprüft
 - [x] K30: Takt `voice_drift` liest die veröffentlichte Version täglich zurück und meldet Abweichungen, repariert nie — geprüft
-- [ ] K34: Fehlerarten mit heutigem Auslöser gebaut und in ADR 0060 nachgetragen — geprüft; Tagessummen als eigenes Paket AP-225 (Sirat 2026-12-14)
+- [x] K34: Fehlerarten mit heutigem Auslöser gebaut und in ADR 0060 nachgetragen — geprüft; Tagessummen als eigenes Paket AP-225 (Sirat 2026-12-14)
 - [x] Kein Aufruf bei Retell in Tests, nur über die Ersätze in `testing/` — geprüft
 - [x] `pnpm check:throwaway` grün — geprüft am 2026-12-12 mit Migration 0062, nach dem Einmischen von AP-217 (Migration 0061) und AP-219
 
@@ -65,7 +65,7 @@ Plan von `planner` (2026-12-11). K14 steht seit V4.3/V4.4 (`call-log.ts`, `serve
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — `code-reviewer`, `tenant-isolation-guard`, `compliance-guard`, `security-reviewer`, `silent-failure-hunter`, `database-reviewer` ohne Vorwissen; ein Blocker (still entstehende Prüflücke) und die „sollte“-Funde in zwei Runden behoben, Nachprüfung ohne Blocker
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün am 2026-12-12 mit Migration 0062 (17 007 Einheits-, 6 749 DB-Tests); drizzle-kit findet keine Schema-Abweichung
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-12-14 (Konsolen-Vorführung auf `main`, ohne echtes Gespräch und ohne Tablet)
 
 ## Braucht von Sirat
 

@@ -1,14 +1,14 @@
 # AP-219 · Anrufmanager KI V8: Extras und „ohne“ am Telefon
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-11 · **Zuletzt geändert:** 2026-12-11
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-11 · **Zuletzt geändert:** 2026-12-14
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-11
-- **Phase:** Vorführen und Sichern
+- **Phase:** Sichern
 - **Rang:** 2.99561 — Nutzen: am Telefon dasselbe bestellen können wie im Laden
 - **Epic:** AP-192
-- **In Arbeit seit:** 2026-12-11 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-11 · **Fertig am:** 2026-12-14
 
 ## Ziel
 
@@ -26,14 +26,14 @@ Die Prüf-Funktion `check_menu_item` nennt Extras und abwählbare Zutaten als Ka
 
 ## Abnahmekriterien
 
-- [ ] `check_menu_item` ordnet gesprochene Extras und „ohne“ eindeutig zu oder fragt mit Kandidaten und Kennungen nach; fremde Kennungen enden bei einer Person
-- [ ] `quote_order` nimmt `option_ids` und `removed_ingredient_ids` an; Aufpreis, Ausgleich, Pflichtgruppen und Grenzen kommen allein aus der Rechnung des Kerns
-- [ ] Zwei-Tenant-Test: Kennungen eines anderen Restaurants werden nicht angenommen
-- [ ] Nach dem Ja legt `create_order` die Bestellung mit Extras und „ohne“ an; eine Wiederholung legt keine zweite an
-- [ ] Die Zusammenfassung nennt Extras und „ohne“ und bleibt in der Längengrenze
-- [ ] Allergen-Satz nach K23: nur „keine Angabe“, nie „frei von“
-- [ ] Vorlage Version 3: neue Argumente und Texte, Prüfliste und Kanten-Prüfstand decken sie ab; Nachtrag in ADR 0068
-- [ ] `pnpm check:throwaway` grün, `pnpm demo` Telefonbestellung grün
+- [x] `check_menu_item` ordnet gesprochene Extras und „ohne“ eindeutig zu oder fragt mit Kandidaten und Kennungen nach; fremde Kennungen enden bei einer Person — geprüft
+- [x] `quote_order` nimmt `option_ids` und `removed_ingredient_ids` an; Aufpreis, Ausgleich, Pflichtgruppen und Grenzen kommen allein aus der Rechnung des Kerns — geprüft
+- [x] Zwei-Tenant-Test: Kennungen eines anderen Restaurants werden nicht angenommen — geprüft
+- [x] Nach dem Ja legt `create_order` die Bestellung mit Extras und „ohne“ an; eine Wiederholung legt keine zweite an — geprüft
+- [x] Die Zusammenfassung nennt Extras und „ohne“ und bleibt in der Längengrenze — geprüft
+- [x] Allergen-Satz nach K23: nur „keine Angabe“, nie „frei von“ — geprüft
+- [x] Vorlage Version 3: neue Argumente und Texte, Prüfliste und Kanten-Prüfstand decken sie ab; Nachtrag in ADR 0068 — geprüft
+- [x] `pnpm check:throwaway` grün, `pnpm demo` Telefonbestellung grün — geprüft
 
 ## Team
 
@@ -56,15 +56,15 @@ Die Prüf-Funktion `check_menu_item` nennt Extras und abwählbare Zutaten als Ka
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — `code-reviewer` (dreimal), `voice-integrator`, `tenant-isolation-guard`, `security-reviewer`, `compliance-guard`, `type-design-analyzer` ohne Vorwissen; drei Blocker (Endlosschleife, stilles Verschlucken, „doppelt Käse“) behoben, Blocker: keine
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün, Telefon-Vorführungen grün
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-12-14 (Konsolen-Vorführung auf `main`, ohne echtes Gespräch und ohne Tablet)
 
 ## Braucht von Sirat
 
-- Vorführung (Phase 6) und Merge des Pull Requests.
+- Vorführung und Merge: erledigt (2026-12-12 gemergt, 2026-12-14 vorgeführt).
 - **Wartet auf** den Anwalt (Q120): Ist ein vorgelesenes „ohne Nüsse“ eine Allergen-Aussage? Heute liest die Zusammenfassung jede abgewählte Zutat mit „ohne“ vor (Befund `compliance-guard`).
 - Entscheidung: „ohne“ geht nur für Zutaten, die an der Karte gepflegt sind; sonst sagt die KI, dass sie es nicht findet. Reicht das ohne Notizen für den Piloten? **Nein (Sirat 2026-12-14):** Was die Karte nicht kennt, kommt in die Notiz, mit dem Vermerk, dass der Preis von Hand zu rechnen ist → [AP-226](AP-226-voice-notizen.md).
 - Abweichung von K23 bestätigen: Die Allergen-Sätze stehen als feste Sätze im Prompt, ohne „Soll ich Sie verbinden?“, bis es ein Durchstell-Werkzeug gibt. **Bestätigt (Sirat 2026-12-14)**; mit dem Durchstellen kommt „Soll ich Sie verbinden?“ dazu, Pflicht vor echten Gästen (AP-230).
 
 ## Ergebnis
 
-Stand 2026-12-11 (vor der Vorführung): `check_menu_item` ordnet Extras und „ohne“ zu oder fragt nach (`ask_extra`), `quote_order` nimmt die Kennungen an, die Zusammenfassung nennt beides, Vorlage v3 (nur im Repo), Nachtrag ADR 0068, Vorführung in `pnpm demo:voice-order`. Draußen: Notizen, Allergen-Argument in F1 (nach Q17), Stückpreis aus `found` entfernen (E29, eigene Scheibe). Ungeprüft: Verhalten des Sprachmodells bei Retell (Web-Call).
+Abgeschlossen am 2026-12-14, Vorführung von Sirat bestätigt (`pnpm demo:voice-order:throwaway`): `check_menu_item` ordnet Extras und „ohne“ zu oder fragt nach (`ask_extra`), `quote_order` nimmt die Kennungen an, die Zusammenfassung nennt beides, Vorlage v3 (nur im Repo), Nachtrag ADR 0068, Vorführung in `pnpm demo:voice-order`. Draußen: Notizen, Allergen-Argument in F1 (nach Q17), Stückpreis aus `found` entfernen (E29, eigene Scheibe). Ungeprüft: Verhalten des Sprachmodells bei Retell (Web-Call).

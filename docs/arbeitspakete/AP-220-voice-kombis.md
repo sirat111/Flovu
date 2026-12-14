@@ -1,14 +1,14 @@
 # AP-220 · Anrufmanager KI V12: Kombi-Angebote am Telefon
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-12-12 · **Zuletzt geändert:** 2026-12-14
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-11/12
-- **Phase:** Vorführen und Sichern
+- **Phase:** Sichern
 - **Rang:** 2.99564 — Nutzen: am Telefon derselbe Kombi-Preis wie im Laden
 - **Epic:** AP-192
-- **In Arbeit seit:** 2026-12-12 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-12 · **Fertig am:** 2026-12-14
 
 ## Ziel
 
@@ -58,7 +58,7 @@
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — fünf Prüfer ohne Vorwissen, Blocker: keine; wichtige Funde behoben
 - [x] 5 · Verifizieren — `pnpm check:throwaway`, Telefon-Vorführungen
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-12-14 (Konsolen-Vorführung auf `main`, ohne echtes Gespräch und ohne Tablet)
 
 ## Braucht von Sirat
 
