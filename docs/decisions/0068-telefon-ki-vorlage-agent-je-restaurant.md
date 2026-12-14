@@ -143,3 +143,11 @@ Gilt ab `TEMPLATE_VERSION = 4` (AP-220, V12); bei Retell noch nicht veröffentli
 - Wechsel auf ein Speech-to-Speech-Modell (dort gibt es keine Knoten-Listen).
 - Ein zweiter Voice-Anbieter kommt hinzu.
 - Der Abgleich stößt bei vielen Restaurants an Retells Grenzen.
+
+## Nachtrag 2026-12-14 · Leserecht auf die Anrufliste
+
+Entschieden von Sirat am 2026-12-14. Ändert den Nachtrag 2026-12-04 zu Punkt 7.
+
+- Der Verwaltungs-Schlüssel `FLOVU_RETELL_ADMIN_API_KEY` bekommt genau zwei Rechte: „Build → Agent: Edit“ und „Monitor → History: Read“. Alle anderen bleiben „No Access“.
+- **Grund:** Die Nachkontrolle liest `POST /v3/list-calls`. Laut Retell-Doku gehört das zur Gruppe „History“; ohne das Recht scheitert sie und meldet sich bei jedem Durchlauf.
+- **Folge:** Das Recht erlaubt bei Retell auch das Lesen von Transkripten und Aufnahmen. Unsere Vorlage lässt Retell keine speichern, und der Adapter liest je Anruf nur Kennungen, Status, Zeiten, Dauer und Grund des Endes.
