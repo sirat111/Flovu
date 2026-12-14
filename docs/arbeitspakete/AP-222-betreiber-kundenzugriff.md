@@ -81,6 +81,7 @@ Angefragt 2026-12-14.
   - Das Ticket reist als Formular-Feld, nicht als JSON. Grund: Ein Formular, das der Browser selbst abschickt, kann kein JSON senden.
 - Ja oder Nein: Soll der Betreiber die Personenliste (Namen, wer eine PIN hat) und die Tageszahlen samt Tagesabschluss eines Restaurants lesen dürfen? Bis zur Antwort ist die Personen- und Geräte-Verwaltung für ihn gesperrt, die Tageszahlen sind lesbar
 - Ja oder Nein: Darf der Code mit ausgeschaltetem Schalter auf den Produktions-Server, solange Q116 offen ist?
+- Rückruf-Zettel der Telefon-KI: beantwortet am 2026-12-14 — für den Betreiber im Zugriff lesbar wie die Bestellungen; Erledigen bleibt gesperrt
 - Zeile `FLOVU_OPERATOR_CUSTOMER_ACCESS=` in `.env.example` ergänzen (Agenten fassen die Datei nicht an)
 - Ja oder Nein: Sollen Suche und Vorschau (Bestell-, Kunden- und Auskunftssuche) für den Betreiber lesbar werden? Sie sind als ändernde Anfragen gebaut und deshalb bis AP-223 gesperrt
 - **Der Schalter geht in Produktion erst an, wenn alles davon steht:** Antwort des Anwalts auf Q116; Hinweisbalken in der Restaurant-App (Schritt 5); Eintrag im Protokoll des Restaurants, den der Inhaber sieht (AP-223); Lücken im Betreiber-Protokoll bewertet (AP-224: Ende bei Neustart fehlt, kein Grund des Endes, Ablauf bis zu einem Takt verspätet); Q112 zur Aufbewahrung geklärt. Einen technischen Riegel dafür gibt es nicht, nur die Einstellung auf dem Server
