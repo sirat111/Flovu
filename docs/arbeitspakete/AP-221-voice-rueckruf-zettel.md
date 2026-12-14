@@ -84,6 +84,7 @@ Gebaut sind Server und Anzeige (V5.1 bis V5.5c): Die KI kann einen Rückruf-Zett
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün mit Migration 0063 auf dem Stand von `main` samt AP-217 bis AP-220 (2026-12-13: 17.119 Unit-, 6.908 Datenbank-Tests). `pnpm audit --prod`: drei bekannte Meldungen (zwei mittel, eine niedrig) in `@fastify/static`, unverändert zu `main`
 - [x] 5 · Verifizieren (V5.4 bis V5.5b) — `pnpm check:throwaway` grün mit Migration 0064 auf dem Stand von `main` (2026-12-14: 17.162 Unit-, 6.973 Datenbank-Tests); `pnpm audit --prod` unverändert
 - [x] 4 · Prüfen (V5.5c) — vier Prüfer ohne Vorwissen, kein Blocker; behoben mit Test: Zettel führte zur Eingabe eines anderen Kunden, alter Stand blieb bei kurzen Besuchen unbemerkt, „unvollständig“ und Gründe zum Ort fehlten nach der Übernahme, Fokus ging verloren oder rollte die Seite
+- [x] 5 · Verifizieren (V5.5c) — `pnpm check:throwaway` grün (17.292 Einheits-, 6.982 Datenbank-Tests), Browser-Tests `rueckrufe`, `uebersicht`, `heute`, `zurueck-blaetter`, `mehrere-eingaben`, `shell` 87 von 87; nicht geprüft: echtes Tablet, TalkBack, Kontrastdesign. Einmal fielen zwei Tests in `callback-ticket.db.test.ts` an der Sperrfrist von 650 ms, allein und im nächsten vollen Lauf grün
 - [ ] 6 · Vorführen und Sichern — V5.5c am Tablet
 
 ## Braucht von Sirat
