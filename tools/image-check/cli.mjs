@@ -5,7 +5,8 @@
 //                Labels ohne Zuweisung von Geheimnissen, Dateiliste unter /app, Schlüssel-Suche im Inhalt,
 //                nichts unter /app für den Nutzer des Images beschreibbar, außerhalb von /app nur die
 //                erwarteten Ordner beschreibbar und nur die erwarteten Änderungen gegenüber dem Basis-Image
-//   app          kein Paketmanager; Fehlstart ohne Umgebung nennt nur Feldnamen; Start mit migrierter
+//   app          kein Paketmanager; Fehlstart ohne Umgebung nennt nur Feldnamen; die zwei Befehle der
+//                Telefon-KI (VOICE_AGENT_COMMAND_FILES) starten; Start mit migrierter
 //                Datenbank antwortet auf /api/health mit 200 (der Server startet nur, wenn alle Migrationen
 //                angewandt sind — deshalb vorher das Ziel ops prüfen); SIGTERM beendet den Container mit
 //                Exit-Code 0
@@ -644,6 +645,26 @@ async function checkFailedStart(report, image, target) {
   }
 }
 
+// Die Befehle der Telefon-KI laufen auf dem Server im Programm-Container. Ohne Argumente enden sie mit ihrer
+// Aufruf-Zeile und Exit-Code 2; so weit kommt ein Befehl nur, wenn alle seine Dateien im Image liegen. Ohne Netz.
+const VOICE_AGENT_COMMANDS = [
+  ['apps/api/ops/sync-voice-agent.ts', 'Aufruf: pnpm voice:sync-agent'],
+  ['apps/api/ops/publish-voice-agent.ts', 'Aufruf: pnpm voice:publish-agent'],
+];
+
+async function checkVoiceAgentCommands(report, image) {
+  for (const [entry, usage] of VOICE_AGENT_COMMANDS) {
+    const run = await runOnce(
+      ['--network', 'none'],
+      image,
+      ['node', '--import', './apps/api/demo/enable-ts.mjs', entry],
+      { timeoutMs: FAILED_START_TIMEOUT_MS },
+    );
+    if (run.code === 2 && run.stderr.includes(usage)) report.pass(`Befehl ${entry} startet`);
+    else report.fail(`Befehl ${entry} startet nicht (Exit-Code ${run.code})`);
+  }
+}
+
 async function isRunning(name) {
   const state = await docker(['inspect', '--format', '{{.State.Running}}', name]);
   return state.code === 0 && state.stdout.trim() === 'true';
@@ -775,6 +796,7 @@ async function main(image, target, network) {
   if (target === 'app') {
     await checkNoPackageManager(report, image);
     await checkFailedStart(report, image, target);
+    await checkVoiceAgentCommands(report, image);
     await checkHealthAndStop(report, image, network, redact);
   } else {
     await checkJournal(report, image, paths);

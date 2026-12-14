@@ -294,6 +294,23 @@ describe('usePrintStatus', () => {
     expect(result.current.unknownSince).toBe('2026-10-06T16:00:00.000Z');
   });
 
+  it('hält zwei Fehlversuche kurz nach der Rückkehr nicht schon für „unbekannt“', async () => {
+    vi.setSystemTime(new Date('2026-10-06T16:00:00.000Z'));
+    const { api } = statusApi([{ status: 'ok', printing: FIRST }, { status: 'network' }]);
+    const { result, rerender } = renderHook(
+      ({ paused }) => usePrintStatus(api, { paused, now: () => Date.now() }),
+      { initialProps: { paused: false } },
+    );
+    await advance(0);
+    rerender({ paused: true });
+    await advance(10 * PRINT_STATUS_POLL_MS - 5000);
+    rerender({ paused: false });
+    // Sofort gefragt und fünf Sekunden später im Takt: beide Male ist das WLAN noch nicht da.
+    await advance(6000);
+    expect(result.current.unknownSince).toBeNull();
+    expect(result.current.status).toEqual(FIRST);
+  });
+
   it('zählt einen verborgenen Tab nicht als Fehlversuch', async () => {
     vi.setSystemTime(new Date('2026-10-06T16:00:00.000Z'));
     const pending = deferred<GetPrintingStatusResult>();

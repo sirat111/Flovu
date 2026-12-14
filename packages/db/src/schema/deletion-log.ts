@@ -13,7 +13,7 @@ export const deletionLog = pgTable(
     seq: bigint('seq', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
     tenantId: uuid('tenant_id').notNull(),
     // Welche Tabelle: `customers` (Kennung des Eintrags), `order_customer_details` oder `order_item_notes` (Kennung
-    // der Bestellung). Dieselbe Liste wie `DeletionTargetKindSchema`.
+    // der Bestellung), `callback_tickets` (Kennung des Zettels). Dieselbe Liste wie `DeletionTargetKindSchema`.
     targetKind: text('target_kind').notNull(),
     targetId: uuid('target_id').notNull(),
     occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull(),
@@ -22,7 +22,7 @@ export const deletionLog = pgTable(
     foreignKey({ columns: [t.tenantId], foreignColumns: [tenants.id] }),
     check(
       'deletion_log_target_kind_ck',
-      sql`target_kind in ('customer', 'order_details', 'order_notes')`,
+      sql`target_kind in ('customer', 'order_details', 'order_notes', 'callback_ticket')`,
     ),
   ],
 );

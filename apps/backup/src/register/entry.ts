@@ -16,7 +16,7 @@ export const RegisterEntrySchema = z
   .object({
     seq: z.string().regex(SEQ),
     tenant_id: z.string().regex(UUID),
-    target_kind: z.enum(['customer', 'order_details', 'order_notes']),
+    target_kind: z.enum(['customer', 'order_details', 'order_notes', 'callback_ticket']),
     target_id: z.string().regex(UUID),
     occurred_at: z.string().regex(UTC_MS),
   })

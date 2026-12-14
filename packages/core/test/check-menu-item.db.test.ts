@@ -192,6 +192,10 @@ async function seedShop(): Promise<Shop> {
     await seedVariant(migrator, t, waterId, { name: 'Standard', priceCents: 200 });
   }
 
+  // Der Name beginnt selbst mit einem Artikel.
+  const articleId = await seedItem(migrator, t, pasta, { name: 'Die Scharfe' });
+  await seedVariant(migrator, t, articleId, { name: 'Standard', priceCents: 950 });
+
   const pastaId = await seedItem(migrator, t, pasta, { name: 'Pasta nach Wahl' });
   const pastaVariant = await seedVariant(migrator, t, pastaId, {
     name: 'Standard',
@@ -652,6 +656,36 @@ describe('checkMenuItem: several, none, not available', () => {
       next_step: 'offer_alternative',
       item_id: shop.funghi.itemId,
       item_name: 'Pizza Funghi',
+    });
+  });
+});
+
+describe('checkMenuItem: an article before the name', () => {
+  it.each([
+    ['die Margherita', 'Margherita'],
+    ['Eine  Margherita', 'Margherita'],
+    ['einmal die Pizza Margherita', 'Pizza Margherita'],
+    ['den Pizza', 'Pizza'],
+    ['das Wasser Zwilling', WATER],
+  ])('„%s“ answers like „%s“', async (spoken, name) => {
+    const plain = await check({ query: name, size: 'groß' });
+    expect(plain.outcome).not.toBe('not_found');
+    expect(await check({ query: spoken, size: 'groß' })).toEqual(plain);
+  });
+
+  it('finds a dish whose own name starts with an article, with and without another one', async () => {
+    for (const query of ['die Scharfe', 'Scharfe', 'einmal die Scharfe']) {
+      expect(await check({ query })).toMatchObject({
+        outcome: 'found',
+        item_name: 'Die Scharfe',
+      });
+    }
+  });
+
+  it.each(['eine', 'einmal den', 'die Döner Teller'])('finds nothing for „%s“', async (query) => {
+    expect(await check({ query })).toEqual({
+      outcome: 'not_found',
+      next_step: 'offer_alternative',
     });
   });
 });

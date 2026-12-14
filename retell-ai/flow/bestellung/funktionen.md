@@ -384,13 +384,13 @@ test). Für die Tests in Phase 6 also Standardwerte setzen.
   - Alte Einträge ohne Vorwahl stellt eine Migration um, danach werden sie gefunden.
   - Die eigene Nummer des Restaurants gilt als „keine Nummer" (Q104).
   - Das ist alles Kern-Arbeit (K5); F3 selbst bleibt unverändert.
-- **Antwort heute:** `no_number`, `not_found`, `known_without_address`, `found` mit Straße, Hausnummer, PLZ und
+- **Antwort heute:** `no_number`, `not_found`, `found` mit Straße, Hausnummer, PLZ und
   Ortsteil (Z. 395–420); `say` darf leer sein.
 - **Antwort neu** (V12, Befund `compliance-guard`): **keine Adressfelder an das Modell.**
   - `found` → `say` (S18 nach Vorlese-Stufe) und `address_ref`: eine **pseudonyme Kennung** der gemerkten Adresse,
     gültig nur für diesen Anruf (zufällig, an Restaurant und Anruf gebunden, nicht die Kunden-ID). Bestätigt der Gast,
     gibt die KI in F4 nur `address_ref` weiter; F4 löst sie am Server auf.
-  - `no_number`, `not_found`, `known_without_address` → kein `address_ref`; die KI fragt nach der Adresse.
+  - `no_number`, `not_found` → kein `address_ref`; die KI fragt nach der Adresse.
   - `customer_state` (`found` / `known` / `none`) als Variable für den Split vor „Merken?" (S6 nur bei `none`, also
     Erstbestellung mit übermittelter Nummer).
   - Im Retell-Ausgabefilter („Agent context") nur `outcome`, `next_step`, `say` und `address_ref` freigeben (§1).
@@ -737,7 +737,7 @@ Er beantwortet auch, wie eine Vor-Anlage außerhalb der Zustandsmaschine aussieh
 | # | Lücke | Ein Satz |
 |---|---|---|
 | K20 | Einwilligung im Voice-Weg | F5 nimmt `remember_customer` und `consent_text_version` an; nur ein klares Ja bei Lieferung mit übermittelter Nummer legt den Kundeneintrag an und schreibt `consent.recorded` mit Textversion (ADR 0066). Wortlaut S6 versioniert im Bauplan; Nachweis ohne Audio ist eine Anwaltsfrage (`texte.md` §12). |
-| K21 | Gemerkte Adresse ohne Adressfelder | F3 liefert nur `say` nach Vorlese-Stufe und eine pseudonyme `address_ref` je Anruf; F4 löst sie auf; `call_ended` löscht sie. Vorlese-Stufe a/b/c als Einstellung je Restaurant, Vorgabe (b) nach E25 (Q10). |
+| K21 | Gemerkte Adresse ohne Adressfelder | F3 liefert nur `say` nach Vorlese-Stufe und eine pseudonyme `address_ref` je Anruf; F4 löst sie auf; `call_ended` löscht sie. Vorlese-Stufe a/b/c als Einstellung je Restaurant, Vorgabe (b) nach E25 (Q10). **Seit 2026-12-14 ersetzt (ADR 0074 B5):** keine `address_ref`; F4 nimmt `use_remembered_address: 'ja'`, der Server schlägt selbst nach. Gebaut ist nur Stufe (b). |
 | K22 | Abgleich beider Agenten | `syncAgent` prüft Bestell- und Notfall-Agent gleich (Startknoten, Wortlaut mit Version, Unterbrechung 0, kein Flex Mode, strengste Speicherstufe, kein Testname, Datenschutz-Kurzhinweis leer oder S27) und lehnt sonst ab; ein Test im Repo prüft die erzeugte Einrichtung. |
 | K23 | Allergen-Satz in F1 | Bis Q17 nur „keine Angabe", zu Extras „keine Angabe" (Q88), nie „frei von". Die Variante mit hinterlegten Allergenen schaltet erst die Antwort auf Q17 frei. |
 | K24 | Feste Sätze je Restaurant | `syncAgent` setzt `restaurant_name`, `privacy_notice` (aus/S27) und `privacy_answer` (S28) als Standardwerte des Ablaufs und schreibt Name und Hinweis fest in S16. Einstellungen je Restaurant für T1–T4 und den Kurzhinweis, damit jede Antwort ohne Umbau geht. |

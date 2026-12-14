@@ -1,3 +1,7 @@
+import {
+  REMEMBER_CUSTOMER_PHONE_QUESTION_VERSION,
+  type RememberCustomerConsent,
+} from './consent.js';
 import { z } from 'zod';
 import {
   CreateOrderErrorSchema,
@@ -48,10 +52,15 @@ export const ORDER_CHECK_NAMES = [
 export const OrderCheckNameSchema = z.enum(ORDER_CHECK_NAMES);
 export type OrderCheckName = z.infer<typeof OrderCheckNameSchema>;
 
-// Alle Funktionen, die eine KI waehrend eines Gespraechs aufrufen darf: die Pruef-Funktionen und `create_order`, das nach
-// dem Ja aus einem Angebot eine Bestellung anlegt (ADR 0070 Punkt 3). Getrennt von `ORDER_CHECK_NAMES`, weil die
-// Vorlage v1 bei Retell `create_order` noch nicht kennt.
-export const VOICE_FUNCTION_NAMES = [...ORDER_CHECK_NAMES, 'create_order'] as const;
+// Alle Funktionen, die eine KI waehrend eines Gespraechs aufrufen darf: die Pruef-Funktionen, `create_order`, das nach
+// dem Ja aus einem Angebot eine Bestellung anlegt (ADR 0070 Punkt 3), und `escalate_to_human`, das vor der Uebergabe
+// einen Rueckruf-Zettel anlegt (ADR 0074). Getrennt von `ORDER_CHECK_NAMES`, weil die Vorlage v1 bei Retell
+// `create_order` noch nicht kennt.
+export const VOICE_FUNCTION_NAMES = [
+  ...ORDER_CHECK_NAMES,
+  'create_order',
+  'escalate_to_human',
+] as const;
 export const VoiceFunctionNameSchema = z.enum(VOICE_FUNCTION_NAMES);
 export type VoiceFunctionName = z.infer<typeof VoiceFunctionNameSchema>;
 
@@ -170,19 +179,49 @@ const VOICE_FIELDS = {
   combos: z.array(WishedComboSchema).max(MAX_WISHED_COMBOS).readonly().optional(),
   combo_answer: ComboAnswerSchema.optional(),
 };
+// `use_remembered_address`: Der Gast will wieder an die gemerkte Adresse beliefert werden. Die KI kennt sie nicht; der
+// Server schlaegt sie zur uebermittelten Nummer nach. Eine genannte Adresse geht vor.
 export const QuoteOrderArgsSchema = z.discriminatedUnion('order_type', [
   QuotePickupDraftSchema.omit(PERSON_ONLY).extend(VOICE_FIELDS).strict(),
   QuoteTakeawayDraftSchema.omit(PERSON_ONLY).extend(VOICE_FIELDS).strict(),
   QuoteDeliveryDraftSchema.omit(PERSON_ONLY)
-    .extend({ ...VOICE_FIELDS, delivery_address: VoiceAddressSchema.optional() })
+    .extend({
+      ...VOICE_FIELDS,
+      delivery_address: VoiceAddressSchema.optional(),
+      use_remembered_address: z.enum(['ja', 'nein']).optional(),
+    })
     .strict(),
 ]);
 export type QuoteOrderArgs = z.infer<typeof QuoteOrderArgsSchema>;
 
 // Nach dem Ja nennt die KI nur die Nummer des Angebots (ADR 0070 Punkt 3), in jeder Schreibweise. Summe, Schluessel,
 // Gespraech, Akteur, Kanal und Positionen setzt der Server oder stehen im Angebot; ein Feld dafuer ist ein Fehler der KI.
-export const CreateOrderArgsSchema = z.object({ quote_id: z.uuid() }).strict();
+// `remember_customer` und `consent_text_version` sind die Antwort auf „Adresse merken?“ und die Fassung der Frage: hier
+// ungeprueft, denn eine unlesbare Antwort kostet nie die Bestellung. Was zaehlt, liest `SpokenConsentSchema`.
+export const CreateOrderArgsSchema = z
+  .object({
+    quote_id: z.uuid(),
+    remember_customer: z.unknown().optional(),
+    consent_text_version: z.unknown().optional(),
+  })
+  .strict();
 export type CreateOrderArgs = z.infer<typeof CreateOrderArgsSchema>;
+
+// Nur genau „ja“ oder „nein“ auf die Frage, die am Telefon gestellt wird, ist eine Antwort (ADR 0066 Abschnitt 1). Der
+// Anbieter liefert eine Zahl aus einer Variable auch als Text.
+const PHONE_QUESTION_VERSION = REMEMBER_CUSTOMER_PHONE_QUESTION_VERSION;
+export const SpokenConsentSchema = z
+  .object({
+    remember_customer: z.enum(['ja', 'nein']),
+    consent_text_version: z.union([
+      z.literal(PHONE_QUESTION_VERSION),
+      z.literal(`${PHONE_QUESTION_VERSION}`),
+    ]),
+  })
+  .transform((spoken): RememberCustomerConsent => ({
+    answer: spoken.remember_customer === 'ja' ? 'yes' : 'no',
+    question_version: PHONE_QUESTION_VERSION,
+  }));
 
 // Die Hausnummer wird angenommen, aber nicht geprueft: Ohne Geocoder entscheidet allein PLZ und Ortsteil (Q6).
 export const ValidateAddressArgsSchema = DeliveryAddressSchema.pick({
@@ -201,8 +240,12 @@ export type ValidateAddressArgs = z.infer<typeof ValidateAddressArgsSchema>;
 export const GetOpeningStateArgsSchema = z.object({}).strict();
 export type GetOpeningStateArgs = z.infer<typeof GetOpeningStateArgsSchema>;
 
-// Die Rufnummer des Anrufers setzt der Server; ein Feld dafuer in den Argumenten ist ein Fehler.
-export const GetCustomerByPhoneArgsSchema = z.object({}).strict();
+// Die Rufnummer des Anrufers setzt der Server; ein Feld dafuer in den Argumenten ist ein Fehler. Die Bestellart bleibt
+// ungeprueft: Nur genau `delivery` laesst nachschlagen, alles andere (leer, unklar, fehlend) heisst „steht noch nicht
+// fest“ und kostet den Anrufer keine Rueckfrage.
+export const GetCustomerByPhoneArgsSchema = z
+  .object({ order_type: z.unknown().optional() })
+  .strict();
 export type GetCustomerByPhoneArgs = z.infer<typeof GetCustomerByPhoneArgsSchema>;
 
 // --- Ergebnisse --------------------------------------------------------------------------------------
@@ -849,36 +892,30 @@ export const OpeningCheckSchema = z.discriminatedUnion('outcome', [
 ]);
 export type OpeningCheck = z.infer<typeof OpeningCheckSchema>;
 
-// Ohne Name und ohne die angezeigte Rufnummer: Die KI bestaetigt nur die Adresse, und die Nummer kennt der Server
-// ohnehin. Gefunden heisst: mit vollstaendiger Adresse (Strasse, Hausnummer, PLZ) zum Vorlesen; ein Kunde ohne sie ist
-// nur bekannt.
-const CUSTOMER = RememberedCustomerSchema.shape;
-const FoundCustomerSchema = z
-  .object({
-    outcome: z.literal('found'),
-    next_step: z.literal('proceed'),
-    customer_id: StoredIdSchema,
-    street: CUSTOMER.street.unwrap(),
-    house_number: CUSTOMER.house_number.unwrap(),
-    postal_code: CUSTOMER.postal_code.unwrap(),
-    city_district: CUSTOMER.city_district,
-  })
-  .strict();
-
-// Keine Rufnummer uebermittelt ist ein normaler Fall, kein Fehler (Q1).
+// Was der Kern ueber den gemerkten Kunden zur Nummer des Anrufers sagt: hoechstens die Strasse, fuer den Satz des
+// Servers. Name, Nummer, Kennung, Hausnummer, Postleitzahl, Ortsteil und Etage stehen nie darin. Gefunden heisst: mit
+// vollstaendiger Adresse (Strasse, Hausnummer, PLZ); ein Kunde ohne sie zaehlt als nicht gefunden. Keine Rufnummer uebermittelt
+// ist ein normaler Fall, kein Fehler (Q1).
+const withoutDetail = <O extends string>(outcome: O) =>
+  z.object({ outcome: z.literal(outcome), next_step: z.literal('proceed') }).strict();
+const NoNumberSchema = withoutDetail('no_number');
+const NoCustomerSchema = withoutDetail('not_found');
+const FoundCustomerSchema = withoutDetail('found');
 export const KnownCustomerCheckSchema = z.discriminatedUnion('outcome', [
-  z.object({ outcome: z.literal('no_number'), next_step: z.literal('proceed') }).strict(),
-  z.object({ outcome: z.literal('not_found'), next_step: z.literal('proceed') }).strict(),
-  z
-    .object({
-      outcome: z.literal('known_without_address'),
-      next_step: z.literal('proceed'),
-      customer_id: StoredIdSchema,
-    })
-    .strict(),
-  FoundCustomerSchema,
+  NoNumberSchema,
+  NoCustomerSchema,
+  FoundCustomerSchema.extend({ street: RememberedCustomerSchema.shape.street.unwrap() }).strict(),
 ]);
 export type KnownCustomerCheck = z.infer<typeof KnownCustomerCheckSchema>;
+
+// Was die KI davon bekommt: nur das Ergebnis, die Strasse allein im Satz (ADR 0074 B5). `not_available_yet`: Ob
+// geliefert wird, steht noch nicht fest; nachgeschlagen ist dann nichts.
+const RememberedAddressOfferSchema = z.discriminatedUnion('outcome', [
+  NoNumberSchema,
+  NoCustomerSchema,
+  FoundCustomerSchema,
+  withoutDetail('not_available_yet'),
+]);
 
 // --- Antwort an die KI und Meldung ------------------------------------------------------------------
 
@@ -898,7 +935,7 @@ const CheckIssueSchema = z
 
 export const MAX_CHECK_ISSUES = 20;
 
-function answered<N extends OrderCheckName, R extends z.ZodType>(
+function answered<N extends VoiceFunctionName, R extends z.ZodType>(
   tool: N,
   result: R,
   say: z.ZodType<string> = SpokenSchema,
@@ -906,7 +943,18 @@ function answered<N extends OrderCheckName, R extends z.ZodType>(
   return z.object({ ok: z.literal(true), tool: z.literal(tool), result, say }).strict();
 }
 
+// `escalate_to_human`: Der Zettel ist angelegt. Die Antwort nennt nur, ob eine Rueckrufnummer dran steht; „ja“ und
+// „nein“ vergleicht der Anbieter als Text. Nie Nummer, Grund, Entwurf oder Kennung.
+const TicketOpenedSchema = z
+  .object({
+    outcome: z.literal('ticket_opened'),
+    next_step: z.literal('proceed'),
+    has_callback_number: z.enum(['ja', 'nein']),
+  })
+  .strict();
+
 export const OrderCheckAnswerSchema = z.union([
+  answered('escalate_to_human', TicketOpenedSchema, z.literal('')),
   // Zu einer gefundenen Kombi gibt es noch nichts zu sagen: Die KI fragt die Gerichte dazu selbst ab.
   answered('check_menu_item', MenuItemCheckSchema, SpokenSchema.or(z.literal(''))).refine(
     (answer) => (answer.say === '') === (answer.result.outcome === 'combo_found'),
@@ -971,8 +1019,15 @@ export const OrderCheckAnswerSchema = z.union([
     .strict(),
   answered('validate_address', AddressCheckSchema),
   answered('get_opening_state', OpeningCheckSchema),
-  // Ohne Nummer oder ohne gemerkten Kunden gibt es fuer den Anrufer nichts zu sagen.
-  answered('get_customer_by_phone', KnownCustomerCheckSchema, SpokenSchema.or(z.literal(''))),
+  // Nur zu einer gemerkten Adresse gibt es fuer den Anrufer etwas zu sagen.
+  answered(
+    'get_customer_by_phone',
+    RememberedAddressOfferSchema,
+    SpokenSchema.or(z.literal('')),
+  ).refine((answer) => (answer.say !== '') === (answer.result.outcome === 'found'), {
+    message: 'only a remembered address has something to say',
+    path: ['say'],
+  }),
   z
     .object({
       ok: z.literal(false),
@@ -1011,7 +1066,7 @@ const RESULT_OUTCOMES = [
   ),
   ...AddressCheckSchema.options.map((o) => o.shape.outcome.value),
   ...OpeningCheckSchema.options.map((o) => o.shape.outcome.value),
-  ...KnownCustomerCheckSchema.options.map((o) => o.shape.outcome.value),
+  ...RememberedAddressOfferSchema.options.map((o) => o.shape.outcome.value),
   'ordered',
   'total_changed',
   ...ORDER_NOT_CREATED_OUTCOMES,
@@ -1022,6 +1077,9 @@ const RESULT_OUTCOMES = [
   // `create_order` fand den Anruf belegt oder endete mit unklarem Ausgang (ein unerwarteter Fehler); die Route antwortet
   // 503, damit Retell wiederholt.
   'order_unavailable',
+  // `escalate_to_human`: Der Zettel steht, oder der Ausgang ist unklar (503 und eine Wiederholung).
+  'ticket_opened',
+  'ticket_unavailable',
 ] as const;
 export const OrderCheckOutcomeSchema = z.literal(RESULT_OUTCOMES);
 export type OrderCheckOutcome = z.infer<typeof OrderCheckOutcomeSchema>;
@@ -1030,9 +1088,24 @@ export type OrderCheckOutcome = z.infer<typeof OrderCheckOutcomeSchema>;
 // ist, `invalid_answer` fuer eine Antwort, die ihre Form verletzt): ein Bezeichner, nie die Meldung.
 export const CheckErrorClassSchema = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,59}$/);
 
+// Der Aufruf gelang, aber nicht alles darin zaehlte. `ticket_incomplete`: Am Zettel fehlt etwas, das die KI schickte.
+// `ticket_repeated`: Der Anruf hatte schon einen Zettel, der unveraendert blieb; `ticket_number_added`: Er bekam nur die
+// fehlende Rueckrufnummer; `ticket_already_resolved`: Er war schon erledigt, die neue Uebergabe steht auf keiner offenen
+// Liste. `consent_ignored`: eine Antwort auf
+// „Adresse merken?“, die weder „ja“, „nein“ noch „unklar“ ist, oder ein „ja“ oder „nein“ ohne bekannte Fassung oder ohne
+// uebermittelte Rufnummer.
+export const CheckFlagSchema = z.enum([
+  'ticket_incomplete',
+  'ticket_repeated',
+  'ticket_number_added',
+  'ticket_already_resolved',
+  'consent_ignored',
+]);
+export type CheckFlag = z.infer<typeof CheckFlagSchema>;
+
 // Meldung je Aufruf fuers Log: welche Funktion, welcher Ergebnis-Code, wie lange, welcher Anruf, bei einem
 // gescheiterten Aufruf die Klasse des Fehlers, bei einer Ablehnung des Kerns (`order_rejected`) dessen Code, bei einem
-// 503 von `create_order` nach einem unerwarteten Fehler dessen Klasse. Nie Argumente, Rufnummer, Adresse, Name oder
+// 503 nach einem unerwarteten Fehler dessen Klasse. Nie Argumente, Rufnummer, Adresse, Name oder
 // Fehlermeldung; ein unbekannter Funktionsname erscheint nicht woertlich.
 export const OrderCheckReportSchema = z
   .object({
@@ -1041,11 +1114,13 @@ export const OrderCheckReportSchema = z
     ms: z.number().int().nonnegative(),
     call_id: z.string().min(1).max(200),
     error_class: CheckErrorClassSchema.optional(),
+    flag: CheckFlagSchema.optional(),
   })
   .strict()
   .refine(
     (report) =>
       report.outcome === 'order_unavailable' ||
+      report.outcome === 'ticket_unavailable' ||
       (report.outcome === 'check_failed' || report.outcome === 'order_rejected') ===
         (report.error_class !== undefined),
     { message: 'error_class belongs to a failed or rejected check only', path: ['error_class'] },

@@ -18,6 +18,7 @@ import {
   TUESDAY_NOON_BERLIN,
   type PreviewFixture,
 } from './helpers/preview-fixture.js';
+import { searchableFor } from './helpers/control-values.js';
 
 // Lese-Routen mit Gesamtpreis von Hand (ADR 0048 §7, Q10), hinter der Sitzung:
 //   GET /api/orders/:id          — `total_cents` zahlbar, `manual_total: { computed_total_cents } | null`
@@ -267,14 +268,14 @@ describe('order read routes — a manually set total', () => {
         entries: [expect.objectContaining({ type: 'order.created', manual_total: false })],
         omitted: 0,
       });
-      expect(res.body).not.toContain('98765');
+      expect(searchableFor(res.body, '98765')).not.toContain('98765');
     } finally {
       await app.close();
     }
     const warnings = lines.filter((line) => line.includes('order history: entry degraded'));
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain('"field":"manual_total"');
-    expect(lines.join(' ')).not.toContain('98765');
+    expect(searchableFor(lines.join(' '), '98765')).not.toContain('98765');
   });
 
   describe('two tenants', () => {
@@ -288,7 +289,7 @@ describe('order read routes — a manually set total', () => {
 
       const foreignDetail = await detail(b, atA);
       expect(foreignDetail.statusCode).toBe(404);
-      expect(foreignDetail.body).not.toContain('2650');
+      expect(searchableFor(foreignDetail.body, '2650')).not.toContain('2650');
       const foreignHistory = await inject(b.session.cookie, 'GET', `/api/orders/${atA}/history`);
       expect(foreignHistory.statusCode).toBe(404);
       expect(await row(b, 'open', atA)).toBeUndefined();
@@ -316,10 +317,10 @@ describe('order read routes — a manually set total', () => {
 
       const foreignDetail = await detail(a, atB);
       expect(foreignDetail.statusCode).toBe(404);
-      expect(foreignDetail.body).not.toContain('2650');
+      expect(searchableFor(foreignDetail.body, '2650')).not.toContain('2650');
       const foreignHistory = await inject(a.session.cookie, 'GET', `/api/orders/${atB}/history`);
       expect(foreignHistory.statusCode).toBe(404);
-      expect(foreignHistory.body).not.toContain('2650');
+      expect(searchableFor(foreignHistory.body, '2650')).not.toContain('2650');
       expect(foreignHistory.body).not.toContain('manual_total');
     });
 

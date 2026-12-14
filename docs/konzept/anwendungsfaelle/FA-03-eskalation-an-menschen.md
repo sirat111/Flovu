@@ -1,7 +1,9 @@
 # FA-03: KI übergibt an einen Menschen (Eskalation)
 
 - **Status:** Entwurf — der Normalablauf hängt an **Q4 / Risikotest AP-001**
-- **Stand:** 2026-10-06
+- **Stand:** 2026-12-14
+
+> **Entschieden für die Telefon-KI (Studio E6, E14, E22; [ADR 0074](../../decisions/0074-rueckruf-zettel-im-kern.md), Sirat 2026-12-14):** Beide Varianten zusammen, Zettel zuerst: Die KI legt **vor** dem Durchstellen einen Rückruf-Zettel an, höchstens einen je Gespräch; danach stellt sie durch. Nimmt niemand ab, bleibt der Zettel. Weiterer Grund: Vorbestellung zu weit voraus. Wo die Varianten unten abweichen, gilt der ADR. Offen bleibt die zweite Nummer (Q4).
 
 > **Abhängigkeit:** Der **Normalablauf ist offen** und hängt an **Q4 / AP-001**. Die KI ist rangegangen, **weil niemand abgenommen hat** ([FEST 10], Overflow) — eine Weiterleitung zurück ins Restaurant läuft deshalb oft ins Leere. Solange Q4 nicht mit dem Piloten geklärt ist, sind unten **zwei Varianten** beschrieben — (A) Rückruf-Ticket und (B) direkte Weiterleitung —, beide mit benanntem Ende; nach der Klärung ist zu wählen bzw. zu kombinieren. Der Einstieg hängt zusätzlich an **Q1 / AP-001** (Rufnummer im Rückruf-Ticket, FA-02). Löschfrist eines Rückruf-Tickets: **Q10** (Anwalt) und K5.
 
@@ -57,7 +59,7 @@
 - **A3a. Keine Rufnummer übermittelt** (zweigt von Variante A, Schritt 3 ab): Es gibt keine Nummer für den Rückruf. Die KI bittet den Anrufer, die Rufnummer zu nennen oder später erneut anzurufen. Das Ticket wird — wenn eine Nummer genannt wird — mit dieser angelegt; sonst als Ticket **ohne Rückrufnummer, nur mit Anliegen und Uhrzeit** (Rückruf nicht möglich, aber sichtbar). Endet in: Ticket (mit oder ohne Nummer). *(Abhängig von Q1/AP-001.)*
 - **B5a. Weiterleitung technisch nicht möglich** (zweigt von Variante B, Schritt 5 ab): behandelt wie „niemand nimmt ab" → Rückruf-Ticket. Endet in: offenes Rückruf-Ticket.
 - **Xa. Eskalation aus einem laufenden, noch nicht bestätigten Bestellgespräch** (kann bei jedem Grund auftreten): Die begonnene, noch **nicht** bestätigte Bestellung wird **nicht** angelegt (→ FA-04). Nur das Anliegen wird eskaliert. Endet in: Ticket bzw. Weiterleitung; keine Bestellung.
-- **Xb. Niemand bearbeitet das offene Ticket** (Grenzfall): Das Ticket bleibt **sichtbar offen** und altert nicht lautlos weg. Die genaue Erinnerungs-/Benachrichtigungslogik ist Teil von Q4 und offen. Endet in: weiterhin offenes, sichtbares Ticket.
+- **Xb. Niemand bearbeitet das offene Ticket** (Grenzfall): Das Ticket bleibt **sichtbar offen** und altert nicht lautlos weg. Die genaue Erinnerungs-/Benachrichtigungslogik ist Teil von Q4 und offen. Endet in: weiterhin offenes, sichtbares Ticket, höchstens 30 Tage nach Anlage; dann wird es gelöscht und die Zahl gemeldet (ADR 0074 B1).
 
 ## Darf nicht
 
@@ -65,7 +67,7 @@
 - Die KI sagt **nichts** zu, was Geld kostet — kein Rabatt, kein Storno, keine Änderungszusage ([FEST 11]).
 - Die KI ändert oder storniert **selbst keine** bestehende Bestellung; das tut nur ein Mensch (FA-11 / Storno-Pfad Q3).
 - Die Eskalation legt **keine** neue Bestellung an.
-- Das Rückruf-Ticket enthält **nur** Rufnummer, Anliegen und Zeitpunkt (datensparsam), ist der Klasse (a) zugeordnet und **löschbar** (K5/Q10) — **kein** Audio, **kein** Volltranskript ([FEST 13]).
+- Das Rückruf-Ticket enthält **nur** Rufnummer, Grund, Zeitpunkt und das bisher Aufgenommene (Bestellart, Gerichte, Name, Adresse) oder die Bestellung, **nie** Sonderwünsche im Wortlaut (ADR 0074). Es ist der Klasse (a) zugeordnet und **löschbar** (K5/Q10) — **kein** Audio, **kein** Volltranskript ([FEST 13]).
 - Ein Rückruf-Ticket eines Restaurants darf bei einem anderen Restaurant **nicht** sichtbar sein (Mandantentrennung).
 
 ## Regeln und Zahlen
@@ -78,7 +80,7 @@
 | Normalweg im MVP „vermutlich Rückruf-Ticket" | `[VORSCHLAG]` / [OFFEN] Q4 | open-questions Q4 |
 | Ziel der direkten Weiterleitung je Tenant konfigurierbar (`escalate_to_human`) | [OFFEN] | Briefing §8 |
 | Rückruf-Ticket enthält Rufnummer nur, wenn übermittelt | [OFFEN] Q1 | open-questions Q1 / AP-001 |
-| Rückruf-Ticket ist Klasse (a), löschbar; Löschfrist | [OFFEN] Q10 | Briefing §5.2/§6; open-questions Q10 |
+| Rückruf-Ticket ist Klasse (a); gelöscht 7 Tage nach „erledigt“, spätestens 30 Tage nach Anlage | [ENTSCHIEDEN Sirat 2026-12-14], Anwalt bestätigt (Q10) | Briefing §5.2/§6; open-questions Q10 |
 | Allergen-/Gesundheitsfrage: aus der Karte beantworten (keine Eskalation); ohne hinterlegte Allergene oder bei Spuren/schwerer Allergie an einen Menschen, keine Spurenfreiheit zusagen; Haftung Q17 | [ENTSCHIEDEN Sirat 2026-10-06] | FA-12/FA-01; open-questions Q17 |
 
 ## Testszenarien
@@ -113,11 +115,9 @@
 
 ## Offene Fragen
 
-> **Frage an Sirat (mit dem Piloten klären — Q4, höchste Wirkung):** Welcher Weg gilt im MVP — Rückruf-Ticket in der Annahme (Variante A), direkte Weiterleitung an ein Telefon/eine zweite Nummer (Variante B), oder B mit A als Auffang? Die KI ging ran, **weil niemand abnahm** — eine Weiterleitung ins selbe Restaurant läuft oft ins Leere. Ohne diese Entscheidung ist der Normalablauf nicht endgültig.
-
 > **Frage an Sirat:** Wer soll das offene Rückruf-Ticket sehen und bearbeiten — nur die Annahme, auch der Inhaber, und soll er zusätzlich benachrichtigt werden (SMS/Push)? Und: Ab wann gilt ein unbearbeitetes Ticket als „zu lange offen"?
 
-> **Frage an Anwalt (über Sirat, Q10):** Löschfrist für Rückruf-Tickets (Rufnummer + Anliegen).
+> **Frage an Anwalt (über Sirat, Q10):** Ist die Frist für Rückruf-Tickets (7 Tage nach „erledigt“, spätestens 30 Tage nach Anlage) in Ordnung?
 
 ## Nicht Teil dieses Anwendungsfalls
 

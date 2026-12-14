@@ -16,6 +16,7 @@ import {
   tapLogo,
   type FakeAuth,
 } from './area/area.test-support';
+import { fakeCallbacksApi, listOf } from './callbacks/callback.test-support';
 import { createTransportSignal, type TransportSignal } from './connectivity/transport-signal';
 import { DEVICE_TOKEN_STORAGE_KEY } from './device-token';
 import {
@@ -104,6 +105,7 @@ function harness(options: {
       healthApi={health.api}
       transport={transport}
       outageOrdersApi={outageOrdersApi}
+      callbackTicketsApi={fakeCallbacksApi([listOf([])]).api}
       snapshotStorage={storage}
       snapshotBinding={async () => BINDING}
       snapshotClock={() => NOW}

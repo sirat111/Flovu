@@ -23,6 +23,7 @@ import {
   TUESDAY_NOON_BERLIN,
   type PreviewFixture,
 } from './helpers/preview-fixture.js';
+import { searchableFor } from './helpers/control-values.js';
 
 // „Ohne“ über die Routen (ADR 0049): Der Body nennt nur Zutaten, nie einen Betrag; Vorschau und Anlegen
 // rechnen gleich, die Karte liefert die Zutaten des Gerichts. Tenant nur aus der Sitzung. Erfundene Testdaten.
@@ -181,7 +182,7 @@ describe('removals over the order routes', () => {
         headers: { cookie: a.session.cookie },
       });
       expect(detail.statusCode).toBe(500);
-      expect(detail.body).not.toContain('424242');
+      expect(searchableFor(detail.body, '424242')).not.toContain('424242');
     } finally {
       await app.close();
     }
@@ -303,7 +304,7 @@ describe('ingredients on GET /api/menu', () => {
           ingredient_id: unnamed,
           problem: 'invalid_ingredient',
         });
-        expect(res.body).not.toContain('424242');
+        expect(searchableFor(res.body, '424242')).not.toContain('424242');
       }
     } finally {
       await app.close();
@@ -327,6 +328,6 @@ describe('ingredients on GET /api/menu', () => {
     const log = lines
       .map((line) => line.replace(/"time":\d+,?/, '').replace(/"responseTime":[\d.e+-]+,?/, ''))
       .join('\n');
-    expect(log).not.toContain('424242');
+    expect(searchableFor(log, '424242')).not.toContain('424242');
   });
 });

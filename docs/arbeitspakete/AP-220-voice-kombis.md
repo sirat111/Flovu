@@ -1,14 +1,14 @@
 # AP-220 · Anrufmanager KI V12: Kombi-Angebote am Telefon
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-12 · **Zuletzt geändert:** 2026-12-12
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-12 · **Zuletzt geändert:** 2026-12-14
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-11/12
-- **Phase:** Vorführen und Sichern
+- **Phase:** Sichern
 - **Rang:** 2.99564 — Nutzen: am Telefon derselbe Kombi-Preis wie im Laden
 - **Epic:** AP-192
-- **In Arbeit seit:** 2026-12-12 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-12 · **Fertig am:** 2026-12-14
 
 ## Ziel
 
@@ -58,13 +58,14 @@
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — fünf Prüfer ohne Vorwissen, Blocker: keine; wichtige Funde behoben
 - [x] 5 · Verifizieren — `pnpm check:throwaway`, Telefon-Vorführungen
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-12-14 (Konsolen-Vorführung auf `main`, ohne echtes Gespräch und ohne Tablet)
 
 ## Braucht von Sirat
 
 - Vorführung (Phase 6) und Merge des Pull Requests.
-- Ja oder Nein zu den neuen Sätzen des Servers: „Das Angebot gilt gerade leider nicht. Möchten Sie die Gerichte trotzdem?“ · „Für das Angebot fehlt noch ein Gericht. Was möchten Sie dazu?“ · „Dazu gibt es mehrere Angebote. Welches genau?“ · Zusammenfassung „Angebot … mit …, dazu …“.
-- Soll ein ausdrücklich gewünschtes Angebot gelten, wenn ein Tagespreis gerade günstiger ist? Gebaut wie in der Annahme: Es gilt.
+- Ja oder Nein zu den neuen Sätzen des Servers: „Das Angebot gilt gerade leider nicht. Möchten Sie die Gerichte trotzdem?“ · „Für das Angebot fehlt noch ein Gericht. Was möchten Sie dazu?“ · „Dazu gibt es mehrere Angebote. Welches genau?“ · Zusammenfassung „Angebot … mit …, dazu …“. **Ja (Sirat 2026-12-14)**, mit einer Änderung: „Das Angebot gilt gerade leider nicht. Möchten Sie die Gerichte **zum normalen Preis**?“ → [AP-227](AP-227-voice-gerichtsuche.md).
+- Soll ein ausdrücklich gewünschtes Angebot gelten, wenn ein Tagespreis gerade günstiger ist? Gebaut wie in der Annahme: Es gilt. **Bleibt so (Sirat 2026-12-14).**
+- Angebot zwischen Vorlesen und Ja abgeschaltet: nichts anlegen, Übergabe an einen Menschen. **Bleibt so (Sirat 2026-12-14).**
 
 ## Ergebnis
 

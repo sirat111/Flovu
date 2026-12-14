@@ -11,6 +11,7 @@ import { businessDateFor } from './business-date.js';
 import { readComboOffers } from './combo-reads.js';
 import { offerUnavailability } from './offer-pricing.js';
 import { readDailyPriceOffers } from './offer-reads.js';
+import { ARTICLES } from './spoken-articles.js';
 import { TENANT } from './sql-helpers.js';
 import { readTenantClock } from './tenant-clock.js';
 
@@ -20,18 +21,12 @@ import { readTenantClock } from './tenant-clock.js';
 // Woerter vor einem Namen, die darin fehlen duerfen. „Angebot“ und „Kombi“ zeigen auf ein Angebot, ein Artikel nicht:
 // „eine Cola“ meint nie ein Angebot, in dessen Namen Cola nur vorkommt.
 const OFFER_WORDS: ReadonlySet<string> = new Set(['angebot', 'kombi']);
-const ARTICLES: ReadonlySet<string> = new Set(
-  'das die der den dem ein eine einen einmal'.split(' '),
-);
 
 export interface ComboNameMatches {
   // Kombis, deren ganzer Name der Anfrage gleicht.
   readonly exact: readonly ComboOffer[];
   // Kombis, in deren Namen jedes Wort der Anfrage ein Wort beginnt; die gleichen eingeschlossen.
   readonly close: readonly ComboOffer[];
-  // Der Name ohne Artikel, unter dem auch ein Gericht gemeint sein kann; fehlt, wenn der Gast „Angebot“ oder „Kombi“
-  // sagt.
-  readonly dishName?: string;
 }
 
 export async function findCombosByName(tx: Tx, query: string): Promise<ComboNameMatches> {
@@ -56,7 +51,6 @@ export async function findCombosByName(tx: Tx, query: string): Promise<ComboName
         (byPart && tokens.every((t) => nameWords.some((word) => word.startsWith(t))))
       );
     }),
-    ...(meansOffer ? {} : { dishName: tokens.join(' ') }),
   };
 }
 

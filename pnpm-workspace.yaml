@@ -14,8 +14,11 @@ overrides:
   source-map-js: '>=1.2.2'
   # glob-Lücke GHSA-3g3m-2fjr-6pw4 und minimatch-Lücke GHSA-g3hv-75wg-m249 (beide
   # mittel) über @fastify/static > glob@13 (Produktivpfad). glob 14 zieht minimatch >= 11.
-  # Auf eine Hauptversion begrenzt. Entfernen, sobald @fastify/static glob ^14 verlangt.
-  '@fastify/static>glob': '^14.0.2'
+  # Dazu GHSA-qxr8-q827-836c und GHSA-c6wh-w8c3-cv3g (glob bis 14.0.5) und GHSA-3924-r96c-gp9w
+  # (minimatch bis 11.0.9). Auf eine Hauptversion begrenzt. Entfernen, sobald @fastify/static
+  # selbst mindestens glob 14.0.6 verlangt.
+  '@fastify/static>glob': '^14.0.6'
+  'glob@14>minimatch': '^11.0.10'
 allowBuilds:
   esbuild: true
 minimumReleaseAgeExclude:

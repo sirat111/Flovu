@@ -206,6 +206,17 @@ export async function demoVoiceChecks(migrator: Migrator, ui: DemoUi): Promise<v
       found.price_cents === MARGHERITA_LARGE,
   );
 
+  ui.print('\n   So reden Gäste, mit Artikel vor dem Namen:');
+  for (const [args, itemId] of [
+    [{ query: 'die Margherita', size: 'groß' }, shop.margheritaId],
+    [{ query: 'eine Limonade' }, shop.lemonadeId],
+  ] as const) {
+    const spoken = await ask(shop.id, { name: 'check_menu_item', args });
+    const hit =
+      spoken.answer.ok && spoken.answer.tool === 'check_menu_item' ? spoken.answer.result : null;
+    line(ui, spoken, hit?.outcome === 'found' && hit.item_id === itemId);
+  }
+
   const quote = await ask(shop.id, {
     name: 'quote_order',
     args: {
@@ -274,7 +285,11 @@ export async function demoVoiceChecks(migrator: Migrator, ui: DemoUi): Promise<v
   );
 
   ui.print('\n   Anruf von einer bekannten Testnummer, dann ein Anruf mit unterdrückter Nummer:');
-  const known = await ask(shop.id, { name: 'get_customer_by_phone', args: {} }, KNOWN_PHONE);
+  const known = await ask(
+    shop.id,
+    { name: 'get_customer_by_phone', args: { order_type: 'delivery' } },
+    KNOWN_PHONE,
+  );
   line(
     ui,
     known,
@@ -284,7 +299,11 @@ export async function demoVoiceChecks(migrator: Migrator, ui: DemoUi): Promise<v
       known.answer.say.includes(CUSTOMER_STREET) &&
       !JSON.stringify(known.answer).includes(CUSTOMER_NAME),
   );
-  const anonymous = await ask(shop.id, { name: 'get_customer_by_phone', args: {} }, null);
+  const anonymous = await ask(
+    shop.id,
+    { name: 'get_customer_by_phone', args: { order_type: 'delivery' } },
+    null,
+  );
   line(
     ui,
     anonymous,
@@ -307,7 +326,7 @@ export async function demoVoiceChecks(migrator: Migrator, ui: DemoUi): Promise<v
   );
   const otherCustomer = await ask(
     other.id,
-    { name: 'get_customer_by_phone', args: {} },
+    { name: 'get_customer_by_phone', args: { order_type: 'delivery' } },
     KNOWN_PHONE,
   );
   line(
@@ -322,7 +341,11 @@ export async function demoVoiceChecks(migrator: Migrator, ui: DemoUi): Promise<v
     '\n   Die Annahme hat einen Stammkunden ohne Vorwahl getippt; die KI bekommt die volle Nummer:',
   );
   await seedLocalCustomer(migrator, shop.id);
-  const before = await ask(shop.id, { name: 'get_customer_by_phone', args: {} }, LOCAL_PHONE_FULL);
+  const before = await ask(
+    shop.id,
+    { name: 'get_customer_by_phone', args: { order_type: 'delivery' } },
+    LOCAL_PHONE_FULL,
+  );
   line(
     ui,
     before,
@@ -343,7 +366,11 @@ export async function demoVoiceChecks(migrator: Migrator, ui: DemoUi): Promise<v
     set.ok && set.changed && set.customers_rekeyed === 1,
     'Ortsvorwahl 030 für A gesetzt (pnpm tenant:area-code): der gemerkte Kunde ist umgestellt',
   );
-  const after = await ask(shop.id, { name: 'get_customer_by_phone', args: {} }, LOCAL_PHONE_FULL);
+  const after = await ask(
+    shop.id,
+    { name: 'get_customer_by_phone', args: { order_type: 'delivery' } },
+    LOCAL_PHONE_FULL,
+  );
   line(
     ui,
     after,

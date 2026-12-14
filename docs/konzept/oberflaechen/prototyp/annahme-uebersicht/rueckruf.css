@@ -1,0 +1,107 @@
+/* Rückruf-Zettel (ADR 0074) — nur Layout; Flächen, Zeilen und Knöpfe kommen aus bausteine.css. */
+.calls {
+  padding: 0 var(--space-6) var(--space-4);
+}
+/* Zwei Zettel nebeneinander auf dem Tablet quer, damit die Bestellungen darunter sichtbar bleiben */
+.rows--calls {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+/* Ein einzelner Zettel nimmt die ganze Breite */
+.rows--calls .row:only-child {
+  grid-column: 1 / -1;
+}
+.row--call {
+  grid-template-areas: 'no who act' 'no sub act';
+}
+/* Ein Knopf je Zeile; seine Fläche deckt die ganze Zeile */
+.row--call > .row__act,
+.row--call .row__act .btn {
+  position: static;
+}
+.row--call .row__act .btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-md);
+}
+.row--call .row__no .icon {
+  display: block;
+}
+.call__phone {
+  font-weight: var(--weight-bold);
+  overflow-wrap: anywhere;
+}
+.call__why b {
+  display: block;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+}
+.call__why span,
+.call__hint {
+  color: var(--color-ink-2);
+}
+/* Die Nummer ist im Blatt die eine große Sache: zum Abtippen am Telefon lesbar, am Handy antippbar */
+.call__dial {
+  min-height: var(--target-big);
+  justify-content: center;
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  text-decoration: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+.call__draft {
+  display: grid;
+  gap: var(--space-3);
+}
+/* Ohne Betrag steht der Name des Gerichts links neben der Menge */
+.call__draft .lines li > span:last-child {
+  margin-left: 0;
+  white-space: normal;
+}
+.calls__more {
+  padding: 0 var(--space-3) var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+}
+.calls__done {
+  margin-bottom: var(--space-3);
+}
+@media (max-width: 1100px) {
+  .calls {
+    padding-left: var(--space-5);
+    padding-right: var(--space-5);
+  }
+  .rows--calls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* Kleines Fenster oder starker Zoom: Die Knöpfe stehen im Fluss, sonst verdecken sie das Blatt */
+@media (max-height: 480px) {
+  .sheet--call {
+    scroll-padding-bottom: 0;
+  }
+  .sheet--call .sheet__actions {
+    position: static;
+  }
+}
+@media (max-width: 420px) {
+  .row--call {
+    grid-template-areas: 'no who' 'no sub' 'no act';
+    grid-template-columns: auto minmax(0, 1fr);
+    padding-right: var(--space-4);
+  }
+  .row--call .row__act .btn {
+    width: 100%;
+  }
+  .call__dial {
+    padding: var(--space-2) var(--space-3);
+  }
+}
+@media (max-width: 640px) {
+  .calls {
+    padding-left: var(--space-3);
+    padding-right: var(--space-3);
+  }
+}

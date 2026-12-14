@@ -49,11 +49,13 @@ const EXCEPTIONS = new Set<string>([
 // Loeschregister und im Ereignisprotokoll (ADR 0066 Abschnitte 4 und 7, Migration 0048). Belege, Protokolle und
 // Kassendaten bleiben ohne DELETE. Das Angebot mit Nummer (ADR 0070) ist eine kurzlebige Kopie der Klasse a: Es wird am
 // Ende des Gespraechs oder nach Ablauf vom Aufraeum-Takt geloescht, ohne Register (ADR 0070, Abschnitt „Loeschweg“).
+// Der Rueckruf-Zettel (ADR 0074) geht wie die Kundendaten ueber den Loeschweg mit Register.
 const DELETABLE_PERSONAL_DATA = new Set<string>([
   'customers',
   'order_customer_details',
   'order_item_notes',
   'order_quotes',
+  'callback_tickets',
 ]);
 
 interface CatalogueRow {

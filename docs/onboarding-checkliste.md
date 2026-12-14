@@ -29,6 +29,7 @@ Nicht über Jarvis: Die Einladung erscheint als Link in der Ausgabe und darf nie
 
 - [ ] Auf dem Server eingerichtet und Inhaber eingeladen (`onboard:pack` … `--stdin --apply`, danach `--tenant … --invite`, [entwicklung.md, „Auf dem Server einspielen“](entwicklung.md#auf-dem-server-einspielen)). Tenant-ID im Kunden-Ordner notiert. Den Einladungs-Link nirgends speichern.
 - [ ] Straßenliste der Liefer-PLZ eingespielt (`streets:import`, erst nach `onboard`) und Bondrucker angemeldet (`printer:register`), auf dem Server wie `onboard` über den Betreiber-Container. Ein Probebon gedruckt.
+- [ ] Ortsvorwahl gesetzt (`pnpm tenant:area-code`, auf dem Server über den Betreiber-Container), mit dem Kunden abgeglichen. **Pflicht vor dem ersten echten KI-Anruf:** Fehlt sie, erkennt die KI ohne Vorwahl gemerkte Stammkunden nicht, ohne Fehlermeldung. Vor der Eingabe zweimal prüfen: Das Setzen stellt gespeicherte Nummern um und führt doppelte Kundeneinträge zusammen.
 - [ ] Telefon: Rufumleitung und Telefon-KI eingerichtet, sobald es dafür einen Weg gibt (AP-001, AP-192). Bis dahin: entfällt.
 
 ## 5. Übergabe an den Inhaber — Sirat selbst

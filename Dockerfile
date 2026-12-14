@@ -1,5 +1,5 @@
 # Image des fluvo-Servers samt gebauter Tablet-App (ADR 0059 Frage 3). Drei Ziele:
-#   app     nur der Server — so läuft er im Betrieb
+#   app     der Server, so läuft er im Betrieb, dazu die zwei Befehle der Telefon-KI, die Retell rufen
 #   ops     Laufzeit-Pakete wie app, dazu Migrationen und die Betreiber-Skripte samt Umbau-Läufer — für
 #           kurzlebige Umbau- und Betreiber-Container (ADR 0059 Fragen 7 und 10, ADR 0064); keine
 #           Entwicklungswerkzeuge: der Umbau-Läufer nutzt den Migrator aus drizzle-orm, nicht drizzle-kit.
@@ -83,6 +83,21 @@ COPY apps/api/demo/enable-ts.mjs apps/api/demo/ts-extension-resolver.mjs apps/ap
 COPY --from=web-build /app/apps/web-staff/dist apps/web-staff/dist
 # Die Betreiber-App liefert nur der laufende Server aus, nicht das Umbau-Image.
 COPY --from=web-operator-build /app/apps/web-operator/dist apps/web-operator/dist
+# Nur die zwei Befehle der Telefon-KI, die Retell rufen: Der Betreiber-Container hat keinen Ausgang ins Internet.
+# Die Liste steht auch in tools/image-check/image-check.mjs (VOICE_AGENT_COMMAND_FILES); ein Test hält beide gleich.
+COPY apps/api/ops/local-database.ts \
+    apps/api/ops/ops-output.ts \
+    apps/api/ops/ops-process.ts \
+    apps/api/ops/publish-voice-agent-args.ts \
+    apps/api/ops/publish-voice-agent-write.ts \
+    apps/api/ops/publish-voice-agent.ts \
+    apps/api/ops/run-publish-voice-agent.ts \
+    apps/api/ops/run-sync-voice-agent.ts \
+    apps/api/ops/sync-voice-agent-args.ts \
+    apps/api/ops/sync-voice-agent-write.ts \
+    apps/api/ops/sync-voice-agent.ts \
+    apps/api/ops/voice-admin-config.ts \
+    apps/api/ops/
 # Migrationen gehören nur ins Umbau-Image; Werkzeug-Manifeste braucht der Server nicht. Nur das Journal
 # der Migrationen bleibt: Der Server vergleicht damit beim Start den Stand der Datenbank (ADR 0064).
 # Alles gehört root und ist für andere nur lesbar: Der Prozess kann sein eigenes Programm nicht ändern.

@@ -1,10 +1,10 @@
 # AP-210 · Anrufmanager KI V4: Zusammenfassung, Ja, Bestellung
 
 - **Status:** in Arbeit
-- **Angelegt:** 2026-12-08 · **Zuletzt geändert:** 2026-12-10
+- **Angelegt:** 2026-12-08 · **Zuletzt geändert:** 2026-12-14
 - **Herkunft:** Scheibe V4 aus Epic AP-192; Sirat 2026-12-08: „weiter gehts mit der nächsten Scheibe“, Plan freigegeben: „Ja, alle sieben“
 - **Roadmap-Schritt:** 2
-- **Entsteht Code?** ja — von Sirat angesagt am 2026-12-08 für V4.1–V4.4 und V4.6; V4.5a (lokal, S1–S8) angesagt am 2026-12-10; V4.5b (Server, Retell, Web-Calls) nur mit eigenem Ja
+- **Entsteht Code?** ja — von Sirat angesagt am 2026-12-08 für V4.1–V4.4 und V4.6; V4.5a (lokal, S1–S8) angesagt am 2026-12-10; V4.5b-B0 (lokal, Befehle ins Programm-Image) angesagt am 2026-12-14; V4.5b ab B1 (Retell, Server, Web-Calls) je Schritt nur mit eigenem Ja
 - **Phase:** V4.5a vorgeführt und bestätigt (Sirat 2026-12-10); V4.5b wartet auf eigenes Ja
 - **Rang:** 2.9956 — Notwendigkeit: erster Stand für den Piloten (Web-Call-Bestellung mit „· KI“ und Bon) hängt an V3b und V4
 - **Epic:** [AP-192](AP-192-anrufmanager-ki.md)
@@ -43,7 +43,7 @@ Die KI rechnet ein Angebot mit Nummer, liest die Zusammenfassung mit der Summe v
 | V4.3 | `quote_order` legt das Angebot ab und liefert die Zusammenfassung (Name, volle Adresse, zugesagte Zeit), K9-Teil; Gesprächsende ruft `discardConversationQuotes` (Pflicht aus Weg a, vor jedem echten Anruf); setzt [AP-211](AP-211-log-haertung.md) voraus | nein | fertig (vorgeführt 2026-12-09, gemergt) |
 | V4.4 | `create_order` nach dem Ja, Frist je Funktion, 503, Messvorgabe (`voice_calls.order_id`, Testmarke); dazu AP-087 S4-Rest (Bon nach Quittieren), K11, K12, K12a, K17 | ja (0058, 0059) | vorgeführt, bestätigt (Sirat 2026-12-10) |
 | V4.5a | Vorlage v2 lokal: Grenzen je Werkzeug, Prüfregeln zur Bestellung, Kanten-Prüfstand, Bereinigung der KI-Angaben, `tenant:create --test`, Probe-Frist nur für Test-Restaurants | nein | vorgeführt, bestätigt (Sirat 2026-12-10) |
-| V4.5b | Vorlage v2 bei Retell und echter Web-Call — **extern, kostet, eigenes Ja** | nein | — |
+| V4.5b | Vorlage v4 bei Retell und echter Web-Call — **extern, kostet, eigenes Ja** | nein | — |
 | V4.6 | Vor echten Gästen: Großbestellung, Annahme-Gerät erreichbar, Wunschzeit, Zahlweise, K15, K32, K9-Rest, K16 | ja | — |
 
 ## Abnahmekriterien
@@ -152,6 +152,61 @@ Entscheidungen: E1 Kennung `voice_calls.id`, keine Migration · E2 Vorlage bei R
   - `retell-ai/` nennt noch `RETELL_FUNCTION_TIMEOUT_MS`.
   - Die Fehlermeldung von `parseServerEnv` verweist auf `docs/betrieb-tablet-vorfuehrung.md`; dort fehlt `FLOVU_VOICE_CREATE_ORDER_DEADLINE_MS`.
   - `core-queries-tenant-bound` prüft Abfragen auf `tenants` nicht.
+
+**Plan V4.5b, Stand 2026-12-14** (ersetzt B1–B5 und W1–W6 aus dem Plan vom 2026-12-10; **wartet auf Sirats Ja je Schritt**). Vorlage v4, Migrationen bis 0063.
+
+Befunde beim Nachziehen:
+- **F1 · Die Produktion ist älter als angenommen:** Das ausgelieferte Programm trägt die Kennung `61f22fb9` (2026-11-21, von außen gelesen). Es fehlen 14 Migrationen (0050–0063), nicht vier. Dazu kommt vor dem Ausliefern die Rolle `fluvo_operator` (`docs/entwicklung.md`, „Vor dem Einspielen dieser Fassung auf einen bereits laufenden Server“).
+- **F2 · Agent vom Server aus nicht anlegbar:** `voice:sync-agent` und `voice:publish-agent` liegen nur im Betreiber-Image. Dessen Container hat nur das interne Netz `migrate` (kein Ausgang zu Retell) und bekommt weder `FLOVU_PUBLIC_HOST` noch den Verwaltungs-Schlüssel. Gelesen in `compose.yml` und `Dockerfile`, am Server nicht probiert. **Behoben in B0** (Code-Ansage Sirat 2026-12-14): beide Befehle liegen im Programm-Image, Aufruf per `exec app`; der Schlüssel liegt nur in `app.env` (ADR 0064 Nachtrag 2026-12-14).
+- **F3 · Recht für die Anrufliste:** `/v3/list-calls` gehört bei Retell laut Doku zur Gruppe „History“. ADR 0068 gibt dem Verwaltungs-Schlüssel nur „Agent: Edit“. Dann scheitert `voice_call_audit` mit `unauthorized` und meldet sich alle 15 Minuten beim Wächter. **Entschieden (Sirat 2026-12-14):** zusätzlich „History: Read“, ADR 0068 Nachtrag 2026-12-14. Das Recht erlaubt auch das Lesen von Gesprächsverläufen; unsere Vorlage lässt Retell keine speichern.
+- **F5 · Ohne Drucker meldet jede Quittierung:** Die neue Fassung schickt je quittierter Bestellung ohne aktiven Drucker einmal `server.print_first_bon_skipped` (`no_printer`) an den Wächter. Bei „ohne Bon“ (E5) kommen also Meldungen zu den Test-Bestellungen. Dasselbe gilt ab dem Ausliefern für jedes Restaurant ohne Drucker.
+- **F6 · Kein sicheres Werkzeug für die Retell-Schlüssel:** `deploy/server/host/set-secret.sh` nimmt für `app.env` nur die Namen des Meldewegs an und lehnt `FLOVU_RETELL_API_KEYS`, `FLOVU_RETELL_SOURCE_IPS` und `FLOVU_RETELL_ADMIN_API_KEY` ab. Empfehlung: die drei Namen erlauben (dazu `FLOVU_VOICE_CREATE_ORDER_DEADLINE_MS` für W8), damit kein Schlüssel von Hand in die Datei oder auf die Befehlszeile kommt. Umgesetzt (Ansage Sirat 2026-12-14); Eingabe und Rückweg in `docs/entwicklung.md`, Schritt 11.
+- **F4 · Probelauf fehlt im alten Plan:** ADR 0068 (Nachtrag 2026-12-04) verlangt einen echten Lauf im Retell-Test-Workspace, bevor der Schlüssel auf den Server kommt. Er steht jetzt als B1.
+
+Vorab geprüft (am Code gelesen):
+- **Kein Rückruf-Zettel möglich:** Vorlage v4 bietet `escalate_to_human` nicht an, ein Test vergleicht die angebotenen Namen genau. Der Server kennt die Funktion; niemand darf sie deshalb bei Retell von Hand eintragen.
+- **Die zwei neuen Takte ändern bei Retell nichts:** `voice_drift` liest nur (GET), `voice_call_audit` fragt nur ab (POST, laut Doku lesend) und schreibt allein in unsere Datenbank. Der ältere Takt `voice_sync` schreibt Entwürfe, aber nur für Restaurants mit eingetragenem Agenten, und veröffentlicht nicht, solange `FLOVU_VOICE_AUTO_PUBLISH` aus ist.
+
+| # | Schritt | Außen | Rückweg |
+|---|---|---|---|
+| B0 | Lokal: F2 beheben (Arbeitszyklus); Umbau 0050 → 0063 mit Wegwerf-Daten proben, dabei prüfen, ob die alte Fassung auf der neuen Datenbank läuft; erfundenes Test-Restaurant mit Extras, „ohne“ und Kombi vorbereiten | nichts | — |
+| B1 | Probelauf im Retell-Test-Workspace vom eigenen Rechner: anlegen, abgleichen, veröffentlichen, zurücklesen; Schlüssel mit „History: Read“ gegen `/v3/list-calls` prüfen (nur Statuscode ausgeben) | Retell | Agent löschen |
+| B2 | Ausliefern: Rolle anlegen, Aufstellung neu, alle drei Images gemeinsam, außerhalb der Öffnungszeit; danach Sicherung und Register-Takt gesund | Produktion | `rollback.sh`; die Datenbank bleibt umgebaut |
+| B3 | Produktions-Workspace: zwei Schlüssel (Webhook-Schlüssel, Verwaltungs-Schlüssel); Sirat trägt sie samt `FLOVU_RETELL_SOURCE_IPS` in `app.env` ein | Retell, Produktion | Werte leeren, Programm neu starten |
+| B4 | Test-Restaurant: `create-tenant --test`, dann Karte mit `onboard --tenant … --apply` (`onboard` kennt kein `--test`), Kombi im Inhaber-Bereich | Produktion | keiner in der App; bleibt als Test markiert |
+| B5 | Agent anlegen, veröffentlichen, im Dashboard ansehen | Retell | `voice:revoke-agent`, Agent löschen |
+| B6 | Web-Calls im Dashboard („Test Audio“), je mit erfundenem Namen und erfundener Adresse | Retell, Guthaben | Fenster schließen |
+
+| Web-Call | Inhalt | Beantwortet |
+|---|---|---|
+| W1 | Abholung, ein Gericht, Ja | Füllt das Modell den Namen, wirkt `const`, kommt das Ende-Ereignis auch beim Test aus dem Dashboard, erscheint „· KI“; Klang der Zusammenfassung; Hineinreden bei `interruption_sensitivity: 0` |
+| W2 | Lieferung mit voller Adresse | Füllt das Modell die Adresse, Reihenfolge der Kanten |
+| W3 | Nein nach der Zusammenfassung; vorher 15 s schweigen | Erinnerung bei Stille; keine Bestellung |
+| W4 | Nach der Zusammenfassung ändern | Bleiben alte Werte stehen |
+| W5 | Preis ändern, während die Zusammenfassung läuft | `requote` mit neuem Ja |
+| W6 | Extra und „ohne“, ein Extra unklar genannt; Frage nach einem Allergen | Rückfrage, Kennungen, feste Allergen-Sätze |
+| W7 | Kombi: zwei Gerichte ohne das Angebot zu nennen, Hinweis annehmen; zweiter Lauf ablehnen | Kante in Worten am Extraktionsknoten |
+| W8 | Zuletzt: Anlege-Frist 1 ms, dann bestellen und beim Warten „Ich will einen Menschen“ sagen; danach Frist leeren | Genau eine Wiederholung nach 503, nur eine Bestellung; springt „Mensch“ beim Warten an |
+
+Bekannte Grenze für W1–W7: `check_menu_item` findet „die Margherita“ oder „eine Cola“ womöglich nicht (AP-220); Befund, kein Abbruch. W8 löst am Wächter absichtlich eine Meldung aus.
+
+**Ergebnis B0, 2026-12-14** (alles lokal, Wegwerf-Datenbanken und erfundene Daten):
+- **Umbau 0050 → 0063:** 14 Migrationen in rund 2 s; 50 Bestellungen und das Ereignis-Protokoll unverändert (Prüfsumme gleich). Ohne die Rolle `fluvo_operator` bricht der Umbau mit klarer Meldung ab und wendet nichts an.
+- **Rückrollen:** Die Fassung `61f22fb9` startet auf der umgebauten Datenbank gesund, ihre ganze Vorführung läuft durch.
+- **Befehle im Programm-Image:** Beide starten. Mit unechtem Schlüssel und ohne Netz bricht `--create` sauber ab und trägt keinen Agenten ein. Der echte Ruf zu Retell ist damit nicht geprüft (B1).
+- **Test-Restaurant:** `create-tenant --test`, dann `onboard --stdin --tenant … --apply` läuft durch; die Testmarke bleibt gesetzt. Sieben Gerichte, Extras, Zutaten für „ohne“, zwei Wahlgruppen, zwei Lieferzonen. Die Kombi legt Sirat in B4 im Inhaber-Bereich an. Die Dateien liegen außerhalb des Repos.
+- **Geprüft:** `check:image` für `app` und `ops` sowie `check:deploy` (ausliefern, gescheiterte Fassung, zurückrollen) grün; `code-reviewer` und `security-reviewer` ohne Blocker.
+- **Nicht grün: `pnpm check:throwaway`.** Drei ganze Läufe, jedes Mal genau ein DB-Test rot (zweimal `print-watch-pass`, einmal `voice-retell-escalation`), alles andere grün.
+- **Befund Tests:** Zwei DB-Tests hängen unter Last an Zeitfristen: `voice-retell-escalation.db.test.ts` („a locked call, an unknown agent and a passed deadline“, Frist 20 ms gilt auch für den Fall „unknown_agent“) und `print-watch-pass.db.test.ts` („by default looks at every restaurant“, 20 s). Einzeln viermal grün. Empfehlung: eigene App ohne kurze Frist für „unknown_agent“.
+
+**Stand B1, 2026-12-14** (freigegeben von Sirat, Retell-Test-Workspace, erfundenes Restaurant):
+- **Rechte bestätigt:** Mit „Agent: Edit“ legt Retell Ablauf und Agent an (201), mit „History: Read“ antwortet die Anrufliste (200). Mit „Agent: Read“ lehnt Retell das Anlegen ab (403).
+- **F7 · Gegenprobe scheitert an leeren Listen:** Nach dem Anlegen meldet `readBack` `verify_mismatch`, der Stand bleibt `pending`. Der Vergleich aller Felder ergab genau zwei Abweichungen: `parameters.required` von `check_menu_item` und `validate_address`; gesendet `[]`, Retell lässt das leere Feld weg. Alles andere, auch Modell, Stimme, Sprache, Speicher-Einstellung und Webhook, kommt gleich zurück. Inhaltlich harmlos, aber es blockiert Abgleich und Veröffentlichen. Behoben (Ansage Sirat 2026-12-14): Nur bei `required` gilt „leer gesendet“ und „fehlt“ als gleich; keine neue Vorlagen-Version. Mit den echten Antworten aus B1 besteht die Gegenprobe.
+- **B1 bestanden** (zweiter Lauf mit der Reparatur): anlegen, Gegenprobe, Abgleich ohne Änderung, veröffentlichen, Abgleich danach: Stand `synced`, kein Fehler. Auch ein Restaurant ohne Karte besteht die Gegenprobe.
+- **F8 · Absturz von Node beim Beenden, nur unter Windows gesehen:** Nach der Ablehnung (403) endete der Befehl mit einem Absturz-Code, die Meldung stand schon da. Im zweiten Lauf (Verbindungen je Ruf geschlossen) trat er nicht auf. Auf dem Linux-Server nicht geprüft; dort zählt die Meldung, nicht nur der Exit-Code.
+- **Noch nicht geprüft:** Kartenänderung nach dem Veröffentlichen, also ob Retell dem neuen Entwurf eine eigene Ablauf-Version gibt. Falls nicht, schreibt der Abgleich nichts (`live_flow_shared`).
+
+Offen für Sirat: Code-Ansage F6 · E5 · E6 (Guthaben vor B6 aufladen; B1 kommt ohne Gespräch aus).
 
 ## Braucht von Sirat
 

@@ -13,7 +13,7 @@ Pfade ohne Präfix meinen `apps/web-staff/src/`. Hier steht nur, was fast jede A
 - **Online-App mit Papier-Rückfall** (ADR 0013, ADR 0045): Befehle und Anlegen gehen direkt per HTTP an den Server. Ohne Netz oder bei gestörtem Server wird nichts angelegt, gerechnet oder nachgesendet.
 - Der Service Worker cacht nur die App-Hülle (`pwa/pwa-config.ts`); `/api/*` kommt nie aus dem Cache.
 - Auf dem Gerät liegen nur: ein Nur-Lese-Stand der offenen Bestellungen in IndexedDB (`outage/`, ADR 0051) und in `localStorage` Geräte-Code, Themenwahl und der Merker „Löschen offen“.
-- Listen laden beim Öffnen, per Knopf, bei Rückkehr in den Tab und nach Rückkehr der Verbindung. Kein Dauer-Polling der Bestellungen, kein WebSocket.
+- Listen laden beim Öffnen, per Knopf, bei Rückkehr in den Tab und nach Rückkehr der Verbindung. Kein Dauer-Polling der Bestellungen, kein WebSocket. Im Takt fragen nur Druckstatus und Rückruf-Zettel nach, beide über `connectivity/use-background-poll.ts`.
 
 ## Später — nicht bauen ohne Ansage
 
@@ -49,6 +49,7 @@ Aktions-Warteschlange (Outbox) mit Nachspielen und optimistischer Anzeige, WebSo
 | Bestellung ändern | `amend/` |
 | Inhaber-Bereich `/inhaber/…` | `owner/`, `api/owner-*.ts` |
 | Druckstatus | `printing/` |
+| Rückruf-Zettel der Telefon-KI („Zurückrufen“) | `callbacks/`, `api/callback-tickets.ts` |
 | Fehler-Meldeweg | `error-report/`, `ErrorBoundary.tsx` |
 | Testhelfer | `apps/web-staff/test/` |
 | Ende-zu-Ende | `e2e/` im Repo-Stamm |

@@ -5,6 +5,7 @@ import { closeQuietly, connectMigrator, type DbClient, runAsTenant } from '@fluv
 import { buildApp } from '../src/app.js';
 import { seedSignedInSession, type SessionFixture } from './helpers/auth-fixture.js';
 import { movableClock } from './helpers/clock.js';
+import { searchableFor } from './helpers/control-values.js';
 
 // `POST /api/customers/search` (ADR 0066 Abschnitt 3a; ADR 0038): die Annahme findet einen gemerkten Kunden nur
 // ueber die ganze Rufnummer — in jeder Schreibweise, die denselben Schluessel ergibt —, nie ueber eine Teilnummer. Die
@@ -188,7 +189,7 @@ describe('POST /api/customers/search', () => {
       expect(notText.statusCode).toBe(400);
 
       for (const res of [viaQuery, foreign, tooLong, notText]) {
-        expect(res.body).not.toContain('23125');
+        expect(searchableFor(res.body, '23125')).not.toContain('23125');
         expect(res.body).not.toContain('Testkunde');
       }
     } finally {
@@ -207,7 +208,7 @@ describe('POST /api/customers/search', () => {
       const limited = await search(app, session, { phone: PHONE });
       expect(limited.statusCode).toBe(429);
       expect(limited.json()).toEqual({ error: 'too_many_requests' });
-      expect(limited.body).not.toContain('23125');
+      expect(searchableFor(limited.body, '23125')).not.toContain('23125');
 
       clock.advance(WINDOW_MS);
       expect((await search(app, session, { phone: PHONE })).statusCode).toBe(200);

@@ -73,8 +73,16 @@ function parseBody(raw: string): unknown {
   }
 }
 
+// Eine leere Liste `required` gibt Retell nicht zurück; das Feld fehlt dann.
+function withoutEmptyRequired(tool: Json): Json {
+  const parameters = tool['parameters'];
+  if (!isRecord(parameters)) return tool;
+  const { required, ...rest } = parameters;
+  return Array.isArray(required) && required.length === 0 ? { ...tool, parameters: rest } : tool;
+}
+
 // Was Retell beim Lesen ergänzt, wo ein Feld fehlt; der Adapter darf daran keine Abweichung sehen. Ein gesetztes Feld
-// bleibt, wie es ist.
+// bleibt, wie es ist, außer einer leeren Liste `required`.
 function flowWithDefaults(body: Json): Json {
   return {
     is_transfer_llm: false,
@@ -84,7 +92,10 @@ function flowWithDefaults(body: Json): Json {
       display_position: { x: 0, y: 0 },
       ...node,
     })),
-    tools: recordsOf(body['tools']).map((tool) => ({ args_at_root: false, ...tool })),
+    tools: recordsOf(body['tools']).map((tool) => ({
+      args_at_root: false,
+      ...withoutEmptyRequired(tool),
+    })),
   };
 }
 

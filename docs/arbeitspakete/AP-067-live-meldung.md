@@ -1,18 +1,20 @@
-# AP-067 · Live-Meldung neuer und geänderter Bestellungen
+# AP-067 · Live-Meldung: Bestellungen und Rückruf-Zettel
 
 - **Status:** vorgeschlagen
-- **Angelegt:** 2026-11-05 · **Zuletzt geändert:** 2026-11-05
+- **Angelegt:** 2026-11-05 · **Zuletzt geändert:** 2026-12-14
 - **Herkunft:** Auftrag Sirat (Scheibe 7 aus Epic AP-060, Datei angelegt 2026-11-05)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Ansage steht aus (Epic AP-060)
 - **Phase:** —
-- **Rang:** 6.1 — Notwendigkeit: erst mit dem KI-Modul wichtig (Sirat 2026-11-05), vorher nicht beachten
+- **Rang:** 2.99596 — Notwendigkeit: Pflicht vor echten Anrufen, nach dem Notdruck (Sirat 2026-12-14)
 - **Epic:** AP-060
 - **In Arbeit seit:** — · **Fertig am:** —
 
 ## Ziel
 
 > Als Annahme-Kraft will ich eine neue KI-Bestellung ohne Neuladen und mit Ton sehen, damit keine Bestellung unbemerkt liegen bleibt.
+
+**Entschieden (Sirat 2026-12-14, „Ja, so planen“):** eigenes Paket nach dem Notdruck ([AP-229](AP-229-notdruck.md)). Der Kanal meldet auch Rückruf-Zettel, denn beim Durchstellen soll der Zettel vor dem Klingeln am Tablet liegen (Studio E6). Der Ton läuft, bis jemand quittiert oder der Notdruck kommt (ADR 0010).
 
 Bisher gibt es keinen Live-Kanal: Die App lädt beim Öffnen und bei eigenen Aktionen. Solange nur von Hand bestellt wird, fällt das kaum auf. Mit dem KI-Modul kommen Bestellungen von außen, und dann wird es Pflicht.
 
@@ -22,11 +24,13 @@ Bisher gibt es keinen Live-Kanal: Die App lädt beim Öffnen und bei eigenen Akt
 
 - **Berührt:** [FEST] Regel 6, 8 · [STACK] WebSocket (Briefing §4) · L38, L39, N4-01 aus AP-060
 - **Business Brain:** —
-- **Nicht Teil dieses Pakets:** Zwangsdruck nach 2 Minuten (Druck-Modul AP-087)
+- **Nicht Teil dieses Pakets:** Notdruck nach 2 Minuten (AP-229); Anzeige der Rückruf-Zettel (AP-221 V5.5c)
 
 ## Abnahmekriterien
 
 - [ ] Neue und geänderte Bestellungen erscheinen ohne Neuladen; nach Verbindungsverlust holt die App den Stand nach.
+- [ ] Ein neuer Rückruf-Zettel erscheint ebenso; das Signal trägt nur „neu laden“ und hängt nicht allein am Event-Log (ADR 0074).
+- [ ] Am echten Tablet geprüft: Ton bei gesperrtem Bildschirm, nach Neustart der App und nach längerer Ruhe.
 - [ ] Live-Meldungen tragen keine Personendaten; Zwei-Tenant-Test für den Kanal.
 - [ ] `pnpm check` grün, `pnpm test:e2e` grün; Sirat hat die Vorführung bestätigt.
 
@@ -40,7 +44,7 @@ Bisher gibt es keinen Live-Kanal: Die App lädt beim Öffnen und bei eigenen Akt
 
 ## Schritte
 
-Folgt, wenn das KI-Modul ansteht.
+Folgt vom `planner` nach AP-229.
 
 ## Arbeitszyklus
 
@@ -53,7 +57,7 @@ Folgt, wenn das KI-Modul ansteht.
 
 ## Braucht von Sirat
 
-Nichts, bis das KI-Modul ansteht. Dann: neue Abhängigkeit `@fastify/websocket` freigeben.
+Planfreigabe und Code-Ansage nach AP-229; dann, falls der Plan beim WebSocket bleibt, die neue Abhängigkeit `@fastify/websocket` freigeben.
 
 ## Ergebnis
 

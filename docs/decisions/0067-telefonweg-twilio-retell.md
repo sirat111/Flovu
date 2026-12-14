@@ -4,15 +4,15 @@
 - **Datum:** 2026-12-01
 - **Stufe:** [STACK] — ergänzt die Voice-Zeile in Briefing §4 (Retell hinter `VoiceProvider`) um die Telefonie-Strecke davor. Berührt die [FEST]-Punkte 9 (Voice kaufen), 10 (Overflow-Modus), 15 (Stammkunde nur per Rufnummer) und 18 (Fallback: Telefon klingelt normal durch) **in ihrem Sinn**, ändert keinen. **Keine [FEST]-Entscheidung wird neu aufgemacht.** Zu Punkt 18 gibt es eine Rückfrage (F4), weil der Wortlaut nach einer Umleitung nicht mehr wörtlich trägt.
 - **Entschieden von:** Sirat (offen — dies ist eine Vorlage)
-- **Stand 2026-12-14:** Vorlage vom 2026-12-01, unverändert nachgetragen. Vor dem Annehmen nachziehen: Punkt 2 und Abschnitt 4 nach den Studio-Entscheidungen E6, E20 und E22 (`retell-ai/wissen/entscheidungen.md`); Q93 ist beantwortet; die Kandidaten-Nummer Q100 ist inzwischen anders vergeben und braucht eine neue Nummer.
+- **Stand 2026-12-14:** Vorlage vom 2026-12-01, nachgetragen; Geschäftliches steht nur im Business Brain (Vault), hier der Verweis. Vor dem Annehmen nachziehen: Punkt 2 und Abschnitt 4 nach den Studio-Entscheidungen E6, E20 und E22 (`retell-ai/wissen/entscheidungen.md`); Q93 ist beantwortet; die Kandidaten-Nummer Q100 ist inzwischen anders vergeben und braucht eine neue Nummer.
 
 ## Anlass
 
 Der Bau des Anrufmanagers KI beginnt ([AP-192](../arbeitspakete/AP-192-anrufmanager-ki.md), Klärung in [AP-194](../arbeitspakete/AP-194-voice-entscheidungen.md)). Die Scheibe V2 (Retell-Ereignisse, Zuordnung zum Restaurant) hängt an diesem ADR.
 
-Briefing §5.4 sagt nur: Die Restaurant-Nummer wird per **Rufumleitung bei Nichtmelden** „auf die Nummer der Voice-Plattform“ geleitet. Woher diese Nummer kommt, steht nirgends. Twilio taucht im Repo nur in Q51 (Kontoinhaber) und im Testprotokoll zu AP-001 auf, nicht als Entscheidung und nicht als Unterauftragsverarbeiter. Im Business Brain ist Twilio dagegen schon in Einrichtung: Konto als Business angelegt, Anleitung für SIP-Trunk und Nummer geschrieben (Vault, `outputs/fluvo/technik/Twilio-Retell Einrichtung — Anleitung.md`, Stand 2026-11-30).
+Briefing §5.4 sagt nur: Die Restaurant-Nummer wird per **Rufumleitung bei Nichtmelden** „auf die Nummer der Voice-Plattform“ geleitet. Woher diese Nummer kommt, steht nirgends. Twilio taucht im Repo nur in Q51 (Kontoinhaber) und im Testprotokoll zu AP-001 auf, nicht als Entscheidung und nicht als Unterauftragsverarbeiter. Stand der Einrichtung: Vault, `outputs/fluvo/technik/Twilio-Retell Einrichtung — Anleitung.md`.
 
-**Blocker heute (Vault, `log.md` 2026-11-30 und 2026-12-01):** Das Compliance-Profil des Twilio-Kontos braucht eine Steuernummer, die das Finanzamt noch nicht zugeteilt hat. Bis dahin lassen sich nach Sirats Angabe weder SIP-Trunk noch Regulatory Bundle anlegen. Dass das Profil den Trunk sperrt, ist eine Ableitung im Vault, nicht belegt.
+**Stand heute:** SIP-Trunk und Nummer lassen sich noch nicht anlegen; Grund und Stand im Vault (`log.md`, 2026-11-30 und 2026-12-01).
 
 ADR 0014 verlangt für jedes externe Konto Sirats Entscheidung und einen Eintrag in `open-questions.md`. Dieser ADR holt das für Twilio nach und hält Retell als Unterauftragsverarbeiter fest, der dort ebenfalls noch fehlt.
 
@@ -61,7 +61,7 @@ Bewertet nach vier Punkten: Kommt die Anrufernummer an (Q1)? Wie viel Rechts- un
 | Punkt | Bewertung |
 |---|---|
 | **Anrufernummer (Q1)** | Immer sauber (Vault-Recherche §5). |
-| **Recht und Regulatorik** | Deutsche Ortsnetznummern lassen sich zu Twilio portieren, Mobilnummern nicht. Nötig: Portierungsauftrag (nicht älter als 30 Tage), Regulatory Bundle, letzte Telefonrechnung, bei Nummernblöcken alle Nummern. Dauer bis 2 Wochen, Gebühr 3 $ je Nummer, Portierungspause 19.12.2026–04.01.2027 (Twilio Porting Guidelines DE, im Vault abgerufen 2026-11-27). fluvo würde Anbieter der **Hauptnummer** des Restaurants. Das verschärft die TKG-Frage deutlich (Vault Q21). |
+| **Recht und Regulatorik** | Deutsche Ortsnetznummern lassen sich zu Twilio portieren, Mobilnummern nicht. Nötig: Portierungsauftrag (nicht älter als 30 Tage), Regulatory Bundle, letzte Telefonrechnung, bei Nummernblöcken alle Nummern. Dauer bis 2 Wochen, Gebühr 3 $ je Nummer, Portierungspause 19.12.2026–04.01.2027 (Twilio Porting Guidelines DE, im Vault abgerufen 2026-11-27). fluvo würde Anbieter der **Hauptnummer** des Restaurants. Zur TKG-Frage: Vault Q21. |
 | **Ausfall** | Am schlechtesten. Fällt die Strecke aus, ist die Hauptnummer tot. Das widerspricht dem Sinn von [FEST 18]. |
 | **Adapter** | Hoch. „Erst klingelt das Restaurant, dann die KI“ ginge nur mit eigener Anrufsteuerung bei Twilio. Dann stünde Twilio im Code (Webhooks, Anrufsteuerung) und bräuchte einen eigenen Adapter. |
 | **Weiteres** | Hohe Verkaufshürde, schwer umkehrbar, Lock-in. **Verworfen für den Piloten.** |
@@ -71,14 +71,14 @@ Bewertet nach vier Punkten: Kommt die Anrufernummer an (Q1)? Wie viel Rechts- un
 | Punkt | Bewertung |
 |---|---|
 | **Anrufernummer (Q1)** | Wie (a), **ungeprüft** je Anbieter. |
-| **Recht und Regulatorik** | Der Engpass ist die **Kompatibilität mit Retell**, nicht das Angebot (Vault, `log.md` 2026-11-27, Web-Recherche): easybell — Eingang per IP-Freigabe mit Retell in einem Forum berichtet; sipgate trunking — arbeitet mit Registrierung, laut Retell-Support ohne Brücke (z. B. jambonz) nicht kompatibel; Telnyx — von Retell direkt unterstützt, Standort Frankfurt; DIDWW — offizielle Retell-Anleitung, deutsche Anforderungen laut eigener Seite nur der Name (Widerspruch zu Twilio, **unbestätigt**). Öffentliche Preise easybell/sipgate trunking ab 0–2 €/Monat netto (Stand Okt./Nov. 2026 laut Vault, **zu prüfen**). Vorteil: Bei einem deutschen Anbieter kann das **Restaurant selbst Vertragspartner** sein (Agenturmodell). Laut Vault ist das der sauberste Weg gegen die TKG-Frage. Bei Twilio geht das nicht, Kunde ist immer der Kontoinhaber (Twilio-AGB, im Vault geprüft 2026-10-12). |
+| **Recht und Regulatorik** | Der Engpass ist die **Kompatibilität mit Retell**, nicht das Angebot (Vault, `log.md` 2026-11-27, Web-Recherche): easybell — Eingang per IP-Freigabe mit Retell in einem Forum berichtet; sipgate trunking — arbeitet mit Registrierung, laut Retell-Support ohne Brücke (z. B. jambonz) nicht kompatibel; Telnyx — von Retell direkt unterstützt, Standort Frankfurt; DIDWW — offizielle Retell-Anleitung, deutsche Anforderungen laut eigener Seite nur der Name (Widerspruch zu Twilio, **unbestätigt**). Öffentliche Preise easybell/sipgate trunking ab 0–2 €/Monat netto (Stand Okt./Nov. 2026 laut Vault, **zu prüfen**). Vorteil: Bei einem deutschen Anbieter kann das **Restaurant selbst Vertragspartner** sein (Agenturmodell). Zur TKG-Frage: Vault Q21. Bei Twilio geht das nicht, Kunde ist immer der Kontoinhaber (Twilio-AGB, im Vault geprüft 2026-10-12). |
 | **Ausfall** | Wie (a). |
 | **Adapter** | Wie (a), kein Code. |
 | **Wofür taugt es** | **Rückfall**, falls Twilio scheitert oder der Anwalt das Agenturmodell verlangt. Kein Vergleich auf Verdacht (Vault Q21: erst Anwalt und BNetzA, dann gegebenenfalls Anbieterwahl). |
 
 ### Warum (a)
 
-- Twilio-Konto existiert schon, die Anleitung ist geschrieben, Retell beschreibt den Weg selbst (Retell-Doku „Connect a Twilio number“, im Vault abgerufen 2026-11-27).
+- Die Anleitung ist geschrieben, Retell beschreibt den Weg selbst (Retell-Doku „Connect a Twilio number“, im Vault abgerufen 2026-11-27).
 - Die Ortsnetznummer ist mit Bundle sicher zu bekommen. Twilio akzeptiert seit 09/2025 Gewerbeanmeldung und Einzelunternehmer (Vault, `log.md` 2026-11-27).
 - Twilio bleibt außerhalb des Codes. Ein Wechsel zu (d) kostet keinen Umbau.
 - Die Umleitung bleibt beim Restaurant und ist jederzeit umkehrbar (`#61#`). Das hält [FEST 18] im Sinn und die Verkaufshürde niedrig.
@@ -147,34 +147,23 @@ Der Adapter wertet **nur** dieses eine Feld aus, keine anderen SIP-Kopfzeilen. B
 
 | Anbieter | Was er sieht | Was abschalten / beachten |
 |---|---|---|
-| **Twilio** | Anrufernummer, angerufene Nummer, Zeit, Dauer; das Gesprächsaudio läuft in Echtzeit durch. | Aufzeichnung im Trunk aus (ob Standard „aus“: **ungeprüft**). Twilio führt Anruflisten mit Rufnummern (Konsole „Call logs“, Vault-Anleitung). Wie lange und ob löschbar, ist **ungeprüft**. Vertragspartei laut Vault: Twilio Ireland (Rechnungen, Reverse Charge). Datenregion und DPA **ungeprüft**. |
+| **Twilio** | Anrufernummer, angerufene Nummer, Zeit, Dauer; das Gesprächsaudio läuft in Echtzeit durch. | Aufzeichnung im Trunk aus (ob Standard „aus“: **ungeprüft**). Twilio führt Anruflisten mit Rufnummern (Konsole „Call logs“, Vault-Anleitung). Wie lange und ob löschbar, ist **ungeprüft**. Datenregion und DPA **ungeprüft**. |
 | **Retell** | Anrufernummer, Audio in Echtzeit, Transkript, Funktionsargumente (Artikel, Adresse, Name). | Aufzeichnung und Speicherung aus, durch `syncAgent` erzwungen (Skill `fluvo-voice`, Briefing §5.4). Sitz, Datenregion, DPA und weitere Unterauftragsverarbeiter (LLM, Spracherkennung) **ungeprüft**. |
 
 **Kein Audio:** Bei uns kommt nie Audio an, nur Ereignisse und Funktionsaufrufe. Das reicht für „kein Audio speichern“ nur, wenn beide Anbieter ebenfalls nichts dauerhaft speichern. Das ist vor dem ersten echten Anruf in beiden Konten zu prüfen und festzuhalten.
 
 **Drittland:** Der Vault führt den EU-US-Datenschutzrahmen als instabil (Rechts- & Compliance-Landkarte). Briefing §6 verlangt EU-Region, wo möglich. Ob einer der beiden Anbieter eine EU-Verarbeitung zusichert, ist **ungeprüft**.
 
-**Kontoinhaber (Q51):** Die Konten laufen auf fluvo (Einzelunternehmen), nicht auf den Piloten. Das Twilio-Konto ist im Vault so angelegt, das Compliance-Profil wartet auf die Steuernummer.
+**Kontoinhaber (Q51):** Die Konten laufen auf fluvo, nicht auf den Piloten. Stand im Vault.
 
-**Auf wen läuft das Regulatory Bundle? — nur Optionen, Sirat entscheidet:**
-
-| | **A: auf den Piloten** | **B: auf fluvo** |
-|---|---|---|
-| Ortsnetz der Nummer | das des Restaurants | das von fluvo |
-| Unterlagen | Gewerbeanmeldung, Adresse, Steuernummer des Piloten, dazu seine **schriftliche Zustimmung**, dass fluvo sie bei Twilio einreicht | Gewerbeanmeldung und Steuernummer von fluvo |
-| Blocker | Unterlagen liegen laut Vault vor; das Konto-Profil von fluvo muss trotzdem erst durch | Steuernummer von fluvo fehlt |
-| Twilio-Regel „tatsächlicher Endnutzer“ | passt: das Restaurant nutzt die Nummer | fraglich: genutzt wird sie vom Restaurant |
-| TKG (§ 5) | Restaurant ist Nummerninhaber → laut Vault eher kein TK-Dienst von fluvo | fluvo stellt die Nummer bereit → laut Vault näher an „Resale“ (meldepflichtig) |
-| Kosten der Umleitung für das Restaurant | bei Festnetz-Flatrate in beiden Fällen vermutlich 0 € (Vault, Allgemeinwissen, je Tarif prüfen) | wie A |
-
-Im Vault steht eine Entscheidung Sirats vom 2026-10-12 für **A**, und die Anleitung empfiehlt A für den Piloten, B später als eigene Vorführnummer. Im Repo ist das nicht entschieden. Sirat bestätigt oder ändert es (F3).
+**Auf wen läuft das Regulatory Bundle?** Zwei Möglichkeiten: **A** auf den Piloten, **B** auf fluvo. Abwägung, Unterlagen und bisheriger Stand stehen im Vault (`outputs/fluvo/technik/Twilio-Retell Einrichtung — Anleitung.md`). Im Repo ist das nicht entschieden; Sirat bestätigt oder ändert es (F3).
 
 ### Fragen an den Anwalt (gesammelt, nicht beantwortet)
 
 1. **AVV/DPA** mit Twilio und Retell: Reicht der Standard-DPA der Anbieter? Ist Twilio für Verkehrsdaten (Rufnummern, Zeiten) eigener Verantwortlicher statt Unterauftragsverarbeiter?
 2. **Drittlandtransfer** für beide Anbieter: Welche Grundlage trägt, wenn der EU-US-Rahmen fällt?
-3. **§ 5 TKG:** Ist fluvo als Inhaber des Twilio-Kontos (Profil „ISV Reseller“) meldepflichtiger TK-Anbieter — getrennt für Bundle A und Bundle B? (Vault Q21, Anwaltsliste Block A.)
-4. **Unterlagen des Piloten an Twilio:** Genügt ein Passus in der Pilotvereinbarung als Grundlage? Müssen alle Vertretungsberechtigten des Piloten zustimmen?
+3. **Nummernvergabe und TKG:** Fragen und Einschätzung stehen im Vault (Q21, Anwaltsliste Block A).
+4. **Unterlagen für das Regulatory Bundle:** Fragen stehen im Vault (Anwaltsliste).
 5. **Anruflisten bei Twilio** mit Rufnummern: Fallen sie unter Auskunft und Löschung (Q10), und wie lange darf Twilio sie halten?
 6. **Unterdrückte Nummer:** Bestätigen, dass fluvo nur das übermittelte Nummernfeld nutzt und bei Unterdrückung nach der Nummer fragen darf (§ 15 TDDDG).
 7. **Echtzeit-Audio** bei Twilio und Retell ohne Speicherung: Genügt das zusammen mit der KI-Ansage für § 201 StGB und Art. 50 KI-VO, oder braucht es mehr?
@@ -185,7 +174,7 @@ Im Vault steht eine Entscheidung Sirats vom 2026-10-12 für **A**, und die Anlei
 
 - **F1 · Telefonweg:** Weg (a) Twilio + SIP-Trunk als Zielbild für den Piloten, (d) als Rückfall, (c) verworfen? — **Empfehlung: ja.**
 - **F2 · Übergang:** Bis Twilio frei ist, über den Web-Call testen? Zusätzlich eine Übergangsnummer direkt bei Retell kaufen? — **Empfehlung: Web-Call ja. Übergangsnummer nur, wenn Retell eine deutsche Nummer ohne eigenes Bundle anbietet und der Preis klein ist; sonst warten.** Vorher prüfen: Land, Preis, Regulatorik.
-- **F3 · Bundle:** auf den Piloten (A) oder auf fluvo (B)? — **Keine Empfehlung von hier**, hängt an der Anwaltsfrage 3. Der Vault-Stand ist A.
+- **F3 · Bundle:** auf den Piloten (A) oder auf fluvo (B)? — **Keine Empfehlung von hier**, hängt an der Anwaltsfrage 3; bisheriger Stand im Vault.
 - **F4 · [FEST 18] nach der Umleitung:** Der Fallback „das Telefon klingelt normal durch“ trägt nur in diesem Sinn: Das Restaurant-Telefon klingelt immer zuerst. Ist die Umleitung aktiv und fallen wir aus, erreicht der Anrufer nach der Wartezeit niemanden. Bei „KI nimmt alles“ (`*21*`) klingelt das Restaurant gar nicht, ein Ausfall trifft dann jeden Anruf. Ist das so gemeint? — **Empfehlung:** so hinnehmen und als Betriebsregel festhalten: Bei Störung tippt das Restaurant den Notaus (`#21#`, `#61#`, `#67#`, FA-13). Der Wächter (ADR 0060) meldet Sirat eine Störung der KI. Was der Anrufer im Ausfall hört, wird in AP-001 Stufe 2 gemessen.
 - **F5 · Stammkunden-Suche:** Nur mit der übermittelten Nummer, nie mit einer genannten? — **Empfehlung: ja** (Abschnitt 4). **Teilantwort Sirat 2026-12-01 (Planfreigabe AP-193):** Bei einem gemerkten Kunden liest die KI nur die Adresse zur Bestätigung vor, nie den Namen; der Name geht gar nicht an die KI. Ob die Suche nur mit der übermittelten Nummer läuft, steht noch zur Entscheidung.
 
@@ -196,21 +185,21 @@ Im Vault steht eine Entscheidung Sirats vom 2026-10-12 für **A**, und die Anlei
 Höchste vergebene Nummer in `open-questions.md` ist Q99, die Kandidaten beginnen bei Q100. Jarvis und `doc-updater` tragen sie nach Sirats Entscheidung ein. (Die WhatsApp-Kandidaten aus ADR 0024 sind ebenfalls nicht eingetragen und müssten bei Eintragung nach diesen nummeriert werden.)
 
 - **Q100 · Kandidat — Twilio und Retell als Unterauftragsverarbeiter.** AVV/DPA, Sitz, Datenregion, Speicherung und Aufzeichnung aus, Anruflisten, Eintrag ins Verarbeitungsverzeichnis. Fragen an den Anwalt 1, 2, 5, 7. **Entschieden von Sirat 2026-12-01 (Planfreigabe AP-196):** (a) Retell signiert mit dem API-Schlüssel des Kontos, ein eigenes Webhook-Geheimnis gibt es nicht; der Schlüssel liegt nur auf dem Server (`FLOVU_RETELL_API_KEYS`, Liste für den Wechsel), nie im Repo oder Log — Webhook-Prüfung und API-Zugang wechseln nur gemeinsam. (b) Retell schickt das bisherige Transkript bei jedem Funktionsaufruf und bei `call_ended` mit, auch bei abgeschalteter Speicherung (Retell-Doku „privacy-disable“, Stand 2026-12-01); bei uns wird es beim Einlesen verworfen, nie gespeichert, nie geloggt (Test). **An den Anwalt zusätzlich:** Reicht „durchleiten und verwerfen“ für das mitgeschickte Transkript? **Wer:** Sirat (AVV), Anwalt, `compliance-guard`.
-- **Q101 · Kandidat — Regulatory Bundle und TKG.** Bundle auf den Piloten oder auf fluvo; schriftliche Zustimmung des Piloten; § 5 TKG je Variante. Fragen an den Anwalt 3, 4. **Wer:** Sirat, Anwalt.
+- **Q101 · Kandidat — Regulatory Bundle und TKG.** Bundle auf den Piloten oder auf fluvo; Einzelheiten im Vault. Fragen an den Anwalt 3, 4. **Wer:** Sirat, Anwalt.
 - **Q102 · Kandidat — Übergangsnummer bei Retell.** Gibt es eine deutsche Nummer, was kostet sie, braucht sie einen Nachweis? Nur für Testanrufe ohne Kundendaten. **Wer:** Sirat.
 - **Q103 · Kandidat — Ausfallverhalten nach der Umleitung.** Was hört der Anrufer, wenn Twilio, Retell oder fluvo ausfallen? Gibt es bei Twilio ein Ausweichziel im Trunk (**ungeprüft**)? Gilt [FEST 18] auch bei Besetzt- und Sofort-Umleitung (F4)? **Wer:** Sirat; Messung in AP-001 Stufe 2.
 - **Q104 · Kandidat — Eigene Nummer des Restaurants als Anrufernummer.** Kommt die Hauptnummer des Restaurants oder „anonymous“ an, gilt das als „keine Nummer“. Dafür die Hauptnummer in die Tenant-Konfiguration, zusammen mit der Ortsvorwahl aus Q93. **Wer:** Sirat, `architect`.
 - **Q105 · Kandidat — Stammkunden-Suche nur mit der übermittelten Nummer.** Der Server nimmt die Nummer aus dem Anruf, nie aus einem Argument des LLM. Eine genannte Nummer dient nur als Kontaktnummer (F5). **Wer:** Sirat, `security-reviewer`.
-- **Q106 · Kandidat — Kosten der Telefonie-Strecke in der Kostenampel.** Monatspreis der Twilio-Nummer und Trunk-Minuten sind im Vault nicht belegt (Preis „[ZAHL EINSETZEN]“). Sie kommen zu den Retell-Kosten dazu. Ergänzt Q9. **Wer:** Sirat.
+- **Q106 · Kandidat — Kosten der Telefonie-Strecke in der Kostenampel.** Monatspreis der Twilio-Nummer und Trunk-Minuten sind im Vault nicht belegt. Sie kommen zu den Retell-Kosten dazu. Ergänzt Q9. **Wer:** Sirat.
 
 ---
 
 ## Folgen
 
 - **Einfacher:** Der Code kennt eine Telefon-Seite (Retell). Ein Wechsel des Nummernanbieters ist Konfiguration. Die Scheiben V1 bis V4 laufen ohne Nummer weiter.
-- **Schwerer:** je Restaurant ein Bundle, eine Nummer, eine Einrichtung von Hand (mit Wartezeit bis 3 + 3 Werktage). Zwei Unterauftragsverarbeiter mehr in der Kette. Die TKG-Frage bleibt offen, bis der Anwalt antwortet.
+- **Schwerer:** je Restaurant ein Bundle, eine Nummer, eine Einrichtung von Hand (mit Wartezeit bis 3 + 3 Werktage). Zwei Unterauftragsverarbeiter mehr in der Kette. Die Rechtsfragen bleiben offen, bis der Anwalt antwortet.
 - **Nachzuziehen (durch `doc-updater`, nach Sirats Zustimmung):** Briefing §4 Voice-Zeile und §5.4 (Plattform-Nummer = Twilio-Nummer, per SIP-Trunk an Retell); Skill `fluvo-voice` Abschnitt Telefonie und Adapter (Zuordnung über Agent-ID, `caller_phone` mit `null`, Nummer nie vom LLM); `open-questions.md` Q1, Q15, Q51, Q93 fortschreiben und Q100–Q106 eintragen; AP-001 (Stufe 2 mit Twilio-Nummer oder Übergangsnummer); AP-192/AP-194.
-- **Aufträge an den Business Brain** (Sirat führt sie dort aus): Recherche-Seite §4a nachziehen (Konto jetzt Business, Steuernummer-Blocker); Retell-Nummernangebot für Deutschland prüfen; Monatspreis der Twilio-Nummer eintragen.
+- **Aufträge an den Business Brain** (Sirat führt sie dort aus): Recherche-Seite §4a nachziehen; Retell-Nummernangebot für Deutschland prüfen; Monatspreis der Twilio-Nummer eintragen.
 
 ## Was dieser ADR nicht belegen konnte
 
@@ -222,7 +211,6 @@ Höchste vergebene Nummer in `open-questions.md` ist Q99, die Kandidaten beginne
 - ob die Trunk-Aufzeichnung bei Twilio standardmäßig aus ist und wie lange Twilio Anruflisten hält,
 - Sitz, Datenregion und DPA von Retell; Datenregion von Twilio,
 - was der Anrufer bei einem Ausfall nach der Umleitung hört,
-- dass das Konto-Profil den SIP-Trunk sperrt (Ableitung im Vault),
 - die Angaben zu DIDWW und die Retell-Tauglichkeit von easybell (Forum).
 
 ## Wann neu bewerten

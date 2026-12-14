@@ -3,7 +3,7 @@
 ## Offen / blockiert
 
 - **Wartet auf Sirats Merge:** Pull Request 282 (`docs/retell-studio`) sichert das Studio `retell-ai/` samt Agent `retell-architekt` und Skill `retell-studio`; Pull Request 281 (andere Sitzung) trägt den Scheiben-Plan aus Phase 9 in AP-192 ein. Die CI von 282 war beim Öffnen noch nicht gelaufen.
-- **Wartet auf Guthaben bei Retell:** Phase 6. Rest grob 0,40–0,80 $, kein Nachladen möglich (E28). Als Erstes die Lieferfälle V1, V2, C1, C7 (~0,50 $).
+- **Wartet auf Guthaben bei Retell:** Phase 6. Stand des Guthabens: Sirat (E28). Als Erstes die Lieferfälle V1, V2, C1, C7.
 - **Wartet auf Twilio:** Phase 8 (echte Testanrufe).
 - **Ungeprüft:** der neue Liefer-Schritt in Variante A; die Prompt-Regel „übermittelte Rufnummer nicht wiederholen“; die Wartezeit der KI (Latenz-Panel im Dashboard, kostenlos).
 - **Doppelte ADR-Nummer 0068:** Telefon-KI-Vorlage (PR 281) und Betreiber-Bereich (nur lokal, Arbeitsordner `betreiber-monitoring`). Wer später nach `main` kommt, nimmt die nächste freie Nummer.

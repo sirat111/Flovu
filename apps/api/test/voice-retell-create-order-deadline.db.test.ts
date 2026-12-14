@@ -36,11 +36,12 @@ import {
   postRetell,
   retellCall,
 } from './helpers/retell.js';
+import { searchableFor } from './helpers/control-values.js';
 
 // Frist je Funktion (ADR 0070 Punkt 4, Studio K12, K17): `create_order` hat 6 s ab Eingang, die Pruef-Funktionen und
 // `quote_order` 2 s. Verpasst `create_order` seine Frist oder findet es die Anruf-Zeile gesperrt (55P03), antwortet der
 // Server 503 — nie „an einen Menschen uebergeben" und nie „nicht angelegt": Retell wiederholt, und die Wiederholung
-// findet die Bestellung ueber die Nummer des Angebots. Beim Anlegen wartet der Server je Wartestelle hoechstens 800 ms.
+// findet die Bestellung ueber die Nummer des Angebots. Beim Anlegen wartet der Server je Wartestelle hoechstens 650 ms.
 // Jedes 503 beim Anlegen geht an den Meldeweg, gedrosselt je Fenster und Restaurant, ohne Personendaten. Nach Ablauf
 // seiner Frist schreibt `quote_order` kein Angebot mehr fest. Die Frist reicht der Test ueber `sleep` herein: Sie
 // endet sofort oder nie, ohne Uhr und ohne Wartezeit. Selbst signierte Aufrufe, erfundene Daten.
@@ -592,7 +593,7 @@ describe('POST /api/voice/retell/functions — a 503 of create_order reaches the
     ]);
     for (const report of unavailable) expect(report.error_type).toMatch(/^[a-z_]+$/);
     const text = JSON.stringify(reports);
-    expect(text).not.toContain('23125');
+    expect(searchableFor(text, '23125')).not.toContain('23125');
     expect(text).not.toContain(NAME);
 
     const counted = logEntries(lines)
@@ -601,6 +602,6 @@ describe('POST /api/voice/retell/functions — a 503 of create_order reaches the
     expect(counted.at(-1)).toBe(1);
     const log = lines.join('\n');
     expect(log).not.toContain(NAME);
-    expect(log).not.toContain('23125');
+    expect(searchableFor(log, '23125')).not.toContain('23125');
   }, 60_000);
 });

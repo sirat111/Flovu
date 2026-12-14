@@ -19,7 +19,7 @@ Danach ist der Telefonweg (Twilio → Retell, Übergang per Web-Call) als ADR en
 ## Einordnung
 
 - **Berührt:** [STACK] Retell · Regel 10 · ADR 0067 (Entwurf, `architect`) · [OFFEN] Q1, Q4, Q9, Q15, Q51, Q83, Q85, Q93
-- **Business Brain:** `outputs/fluvo/technik/Twilio-Retell Einrichtung — Anleitung.md`; `log.md` 2026-11-30/2026-12-01 (Twilio-Profil wartet auf die Steuernummer); `wiki/syntheses/Rufnummernumleitung Deutschland — Recherche.md`
+- **Business Brain:** `outputs/fluvo/technik/Twilio-Retell Einrichtung — Anleitung.md`; `log.md` 2026-11-30/2026-12-01; `wiki/syntheses/Rufnummernumleitung Deutschland — Recherche.md`
 - **Nicht Teil dieses Pakets:** Gesprächsdesign (AP-006), WhatsApp-Entscheidungen (AP-025), Code, Twilio-Konto einrichten (läuft bei Sirat im Vault)
 
 ## Abnahmekriterien

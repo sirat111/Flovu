@@ -257,12 +257,16 @@ export type SignInBody = z.infer<typeof SignInBodySchema>;
 // POST /orders ist die manuelle Annahme: der Server setzt `channel='manual'` selbst, ein mitgeschicktes
 // `channel` ist ein Fremdfeld. Der Voice-Kanal ruft `createOrder` ueber seinen eigenen Adapter.
 // `acknowledged` setzt ebenfalls der Server: sonst koennte ein Client an der Quittierung vorbei anlegen.
-// Die erwartete Summe gehoert zum Vorlesen am Telefon; wer von Hand annimmt, sieht die Summe auf dem Bildschirm.
+// Die erwartete Summe gehoert zum Vorlesen am Telefon; wer von Hand annimmt, sieht die Summe auf dem Bildschirm. Auch
+// die Fassung der Frage „Adresse merken?" nennt kein Client: Die Annahme stellt immer dieselbe, und dort hoert ein
+// Mensch zu, darum ersetzt sie eine gemerkte Adresse.
 const CREATE_ORDER_OMIT = {
   actor: true,
   channel: true,
   acknowledged: true,
   expected_total_cents: true,
+  remember_customer_question_version: true,
+  keep_known_address: true,
 } as const;
 export const CreateOrderBodySchema = z
   .discriminatedUnion('order_type', [

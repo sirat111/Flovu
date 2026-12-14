@@ -71,7 +71,7 @@
 - Eine Vorbestellung außerhalb der Öffnungszeit wird **nicht** als reguläre Bestellung angelegt.
 - Der Anrufer zahlt nie einen anderen Preis, als ihm am Telefon genannt wurde (Preisstand vom Gesprächsbeginn).
 - Die KI legt **nie** eine Liefer-Bestellung mit einer **unaufgelösten Adresse** oder einem **unauflösbaren Ort** an (weder in der Liste bekannter Lieferorte noch im Kundeneintrag noch beim Geocoder auflösbar) — sie fragt einmal nach und übergibt sonst an die Annahme (7b, FA-24).
-- **Kostenpflichtige** Wünsche landen **nicht in der Notiz**; Extra-Zutaten sind bepreiste Optionen, die KI verweist darauf.
+- **Kostenpflichtige** Wünsche landen **nicht in der Notiz**; Extra-Zutaten sind bepreiste Optionen, die KI verweist darauf. **[Nachtrag 2026-12-14, Sirat]:** Ausnahme: Kennt die Karte die Zutat nicht, kommt der Wunsch in die Notiz, mit dem Vermerk, dass der Preis von Hand zu rechnen ist (AP-226).
 - Die KI sagt **„aufgenommen" nur nach Systembestätigung**; ein Wiederholungsversuch erzeugt **keine zweite** Bestellung (Idempotenz je Anruf) und die KI gibt **kein Rückruf-Versprechen** bei technischem Fehler (13a).
 - Die KI **schaltet nie** in eine **nicht abgenommene** Sprache um; jenseits von Deutsch/Englisch übergibt sie nach dem zweiten Missverständnis an einen Menschen (2b).
 - Bei einer **Sofort-Großbestellung über der Schwelle** druckt **kein Bon**, solange ein Mensch die Bestellung nicht bestätigt hat (9b).

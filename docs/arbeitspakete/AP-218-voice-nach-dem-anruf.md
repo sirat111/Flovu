@@ -1,14 +1,14 @@
 # AP-218 · Anrufmanager KI V11: nach dem Anruf aufräumen und täglich nachkontrollieren
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-11 · **Zuletzt geändert:** 2026-12-12
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-11 · **Zuletzt geändert:** 2026-12-14
 - **Herkunft:** Scheibe V11 aus Epic AP-192; Inhalt aus der Studio-Übergabe (`retell-ai/flow/bestellung/uebergabe.md`, freigegeben 2026-12-04), Kern-Punkte K14, K29, K30, K33, K34 aus `retell-ai/flow/bestellung/funktionen.md` §6
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-11 („mach weiter mit den anderen Paketen soweit wie möglich mit mehreren Sitzungen und Agenten, die parallel laufen“)
-- **Phase:** Vorführen und Sichern (wartet auf Sirat; PR 317 gemergt am 2026-12-12)
+- **Phase:** Sichern
 - **Rang:** 2.9959 — Notwendigkeit: Pflicht vor echten Anrufen; ohne Nachkontrolle fallen fehlende Minuten und Abweichungen bei Retell niemandem auf
 - **Epic:** [AP-192](AP-192-anrufmanager-ki.md)
-- **In Arbeit seit:** 2026-12-11 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-11 · **Fertig am:** 2026-12-14
 
 ## Ziel
 
@@ -30,7 +30,7 @@ Danach ist jedes Anruf-Ende auf eine feste Feldliste beschränkt, ein täglicher
 - [x] K33: feste, mit Zod geprüfte Feldliste plus Endgrund als fester Code; Tests mit vollem Retell-Body und Markern in Tabelle, Log, Antwort und Meldungen — geprüft
 - [x] K29: Takt `voice_call_audit` gleicht die Anrufliste gegen `voice_calls` ab und trägt fehlende Enden und Anrufe nach; Idempotenz- und Zwei-Tenant-Tests — geprüft
 - [x] K30: Takt `voice_drift` liest die veröffentlichte Version täglich zurück und meldet Abweichungen, repariert nie — geprüft
-- [ ] K34: Fehlerarten mit heutigem Auslöser gebaut und in ADR 0060 nachgetragen — geprüft; **Tagessummen nicht gebaut** (Frage 1 an Sirat)
+- [x] K34: Fehlerarten mit heutigem Auslöser gebaut und in ADR 0060 nachgetragen — geprüft; Tagessummen als eigenes Paket AP-225 (Sirat 2026-12-14)
 - [x] Kein Aufruf bei Retell in Tests, nur über die Ersätze in `testing/` — geprüft
 - [x] `pnpm check:throwaway` grün — geprüft am 2026-12-12 mit Migration 0062, nach dem Einmischen von AP-217 (Migration 0061) und AP-219
 
@@ -65,21 +65,21 @@ Plan von `planner` (2026-12-11). K14 steht seit V4.3/V4.4 (`call-log.ts`, `serve
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — `code-reviewer`, `tenant-isolation-guard`, `compliance-guard`, `security-reviewer`, `silent-failure-hunter`, `database-reviewer` ohne Vorwissen; ein Blocker (still entstehende Prüflücke) und die „sollte“-Funde in zwei Runden behoben, Nachprüfung ohne Blocker
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün am 2026-12-12 mit Migration 0062 (17 007 Einheits-, 6 749 DB-Tests); drizzle-kit findet keine Schema-Abweichung
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-12-14 (Konsolen-Vorführung auf `main`, ohne echtes Gespräch und ohne Tablet)
 
 ## Braucht von Sirat
 
 Angefragt 2026-12-11; die betroffenen Teile sind nicht gebaut:
 
-1. **Tagessummen — was und wohin?** Empfehlung: eine Logzeile je Restaurant und Tag (Anrufe, Minuten, Ergebnisse), Tagesgrenze in der Zeitzone des Restaurants, noch keine Nachricht an den Wächter.
-2. **Schwelle für `cost_over_threshold`:** Im Repo gibt es keinen Wert für einen normalen Anruf, Kosten werden nicht gespeichert. Empfehlung: nach der Messung der Kosten je Minute (Q9) eine feste Zahl in Cent als Einstellung.
-3. **Drift selbst reparieren?** Empfehlung: nur melden; repariert wird mit dem vorhandenen Befehl. Gebaut ist nur das Melden.
-4. **Anwalt (Befund `compliance-guard`):** Der Abruf der Anrufliste bei Retell überträgt die Antwort des Anbieters samt Rufnummern bis zu viermal täglich an flovu; gespeichert und geloggt werden nur Kennungen, Zeiten und Dauer. Deckt der AVV mit Retell und das Verarbeitungsverzeichnis diesen Zweck (Abrechnung der Minuten)? Kein neuer Unterauftragsverarbeiter. Als Qn in `docs/open-questions.md` nachtragen, sobald die parallelen Sitzungen ihre Nummern vergeben haben.
+1. **Tagessummen — was und wohin?** Empfehlung: eine Logzeile je Restaurant und Tag (Anrufe, Minuten, Ergebnisse), Tagesgrenze in der Zeitzone des Restaurants, noch keine Nachricht an den Wächter. **Entschieden wie empfohlen (Sirat 2026-12-14)**, später zusätzlich im Betreiber-Bereich; eigenes Paket [AP-225](AP-225-voice-tagessummen.md).
+2. **Schwelle für `cost_over_threshold`:** Im Repo gibt es keinen Wert für einen normalen Anruf, Kosten werden nicht gespeichert. **Regel entschieden (Sirat 2026-12-04, Studio E30, LF2):** Meldung, wenn ein Anruf mehr als das Dreifache eines normalen Bestellanrufs kostet. **Wartet auf** die Messung eines normalen Anrufs (Q9, Web-Calls aus AP-210 V4.5b); daraus wird eine feste Zahl in Cent als Einstellung.
+3. **Drift selbst reparieren?** Empfehlung: nur melden; repariert wird mit dem vorhandenen Befehl. Gebaut ist nur das Melden. **Entschieden: nur melden (Sirat 2026-12-14).**
+4. **Anwalt (Befund `compliance-guard`):** Der Abruf der Anrufliste bei Retell überträgt die Antwort des Anbieters samt Rufnummern bis zu viermal täglich an flovu; gespeichert und geloggt werden nur Kennungen, Zeiten und Dauer. Deckt der AVV mit Retell und das Verarbeitungsverzeichnis diesen Zweck (Abrechnung der Minuten)? Kein neuer Unterauftragsverarbeiter. **Wartet auf** den Anwalt (Q119).
 5. **Schlüssel:** Reicht das Recht des Verwaltungs-Schlüssels für `/v3/list-calls`? Im Retell-Test-Workspace zu prüfen, bevor der Takt live läuft.
 
 ## Ergebnis
 
-Stand 2026-12-14: PR 317 ist seit 2026-12-12 gemergt; die Vorführung steht aus.
+Stand 2026-12-12: PR 317 offen, nicht gemergt.
 
 - **Anruf-Ende:** liest nur feste Felder plus `disconnection_reason` als festen Code (`end-reason.ts`); Höchstdauer und Fehler beim Anbieter (auch Kontogrenzen) gehen als `server.voice_max_duration` und `server.voice_provider_error` an den Meldeweg, je Anruf einmal.
 - **Anrufliste:** `VoiceCallHistory` hinter dem Adapter (`/v3/list-calls`, nur lesend, nur die eigenen Agenten, Seiten zu 100, unlesbare Einträge einzeln übersprungen), ein gemeinsamer Client und Begrenzer mit der Verwaltung.
