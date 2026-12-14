@@ -34,7 +34,7 @@ Gebaut sind Server und Anzeige (V5.1 bis V5.5c): Die KI kann einen Rückruf-Zett
 | V5.4 | Gemerkte Adresse (K21): Die KI bekommt nur die Straße, ein Merkmal an `quote_order` genügt (B5); ein „Ja“ am Telefon ersetzt keine andere gemerkte Adresse (B7) | gebaut | — |
 | V5.5a | Löschfrist in der täglichen Durchsicht (B1); fehlende Nummer einmal nachtragen (B6) | gebaut | — |
 | V5.5b | Routen für Annahme und Inhaber: Zettel lesen, erledigen | gebaut | — |
-| V5.5c | Anzeige in der Annahme | gebaut, Vorführung offen | — |
+| V5.5c | Anzeige in der Annahme | gebaut, vorgeführt 2026-12-14 | — |
 | V5.5d | Texte im Inhaber-Bereich: 503 beim Löschen, Hinweis auf die Bestellnummer, Zettel in der Auskunft | offen | Ansage |
 | V5.6 | Retell-Vorlage: Übergabe-Knoten, Frage „merken?“, Durchstellen | gesperrt | V5.5a bis c ausgeliefert; zweite Nummer; Vorlagen v3 und v4 gemergt |
 
@@ -85,7 +85,8 @@ Gebaut sind Server und Anzeige (V5.1 bis V5.5c): Die KI kann einen Rückruf-Zett
 - [x] 5 · Verifizieren (V5.4 bis V5.5b) — `pnpm check:throwaway` grün mit Migration 0064 auf dem Stand von `main` (2026-12-14: 17.162 Unit-, 6.973 Datenbank-Tests); `pnpm audit --prod` unverändert
 - [x] 4 · Prüfen (V5.5c) — vier Prüfer ohne Vorwissen, kein Blocker; behoben mit Test: Zettel führte zur Eingabe eines anderen Kunden, alter Stand blieb bei kurzen Besuchen unbemerkt, „unvollständig“ und Gründe zum Ort fehlten nach der Übernahme, Fokus ging verloren oder rollte die Seite
 - [x] 5 · Verifizieren (V5.5c) — `pnpm check:throwaway` grün (17.292 Einheits-, 6.982 Datenbank-Tests), Browser-Tests `rueckrufe`, `uebersicht`, `heute`, `zurueck-blaetter`, `mehrere-eingaben`, `shell` 87 von 87; nicht geprüft: echtes Tablet, TalkBack, Kontrastdesign. Einmal fielen zwei Tests in `callback-ticket.db.test.ts` an der Sperrfrist von 650 ms, allein und im nächsten vollen Lauf grün
-- [ ] 6 · Vorführen und Sichern — V5.5c am Tablet
+- [x] 6 · Vorführen und Sichern (V5.5c) — von Sirat vorgeführt und bestätigt am 2026-12-14
+- [ ] 6 · Vorführen und Sichern (V5.5d, V5.6) — noch nicht gebaut
 
 ## Braucht von Sirat
 
