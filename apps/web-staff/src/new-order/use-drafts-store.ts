@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
 import type { OrderType } from '@fluvo/schemas';
 import {
   activeDraft,
@@ -36,6 +44,10 @@ import { setSubmissionSignal, type SubmissionSignal } from './submission-signal'
 // geändert, weil schon `MAX_DRAFTS` Eingaben offen sind.
 export type StartResult = 'reused' | 'opened' | 'full';
 
+// Ausgang einer Übernahme von außen: gefüllt, die schon dafür gefüllte Eingabe wieder gezeigt oder kein Platz.
+export type FillResult =
+  { readonly kind: 'filled' | 'resumed'; readonly draftId: string } | { readonly kind: 'full' };
+
 // Ausgang von „+ Neue Bestellung“: neu geöffnet, eine leere weiterverwendet oder kein Platz.
 export type OpenResult = 'opened' | 'reused' | 'full';
 
@@ -47,6 +59,13 @@ export interface DraftsStore {
   readonly startNewOrder: (orderType: OrderType) => StartResult;
   // „+ Neue Bestellung“ im Kopf von „Neue Bestellung“; ohne Bestellart Lieferung, wie im Prototyp.
   readonly openNew: (orderType?: OrderType) => OpenResult;
+  // Übernahme eines Rückruf-Zettels: eine neue Eingabe, gefüllt von `fill`. `origin` ist die Kennung des Zettels;
+  // steht seine Eingabe noch offen, wird sie gezeigt statt ein zweites Mal angelegt.
+  readonly openFilled: (
+    origin: string,
+    orderType: OrderType,
+    fill: (empty: OrderDraft) => OrderDraft,
+  ) => FillResult;
   // Umschalten zwischen den offenen Eingaben.
   readonly select: (id: string) => void;
   // Eingabe auf der Seite: gilt nur, wenn der Entwurf noch `expected` ist; `true`, wenn sie gegriffen hat.
@@ -68,7 +87,7 @@ export interface DraftsStore {
 }
 
 // Ohne gewählte Bestellart (Neuladen auf `/neu`) ist Lieferung vorgewählt, wie im Prototyp.
-const DEFAULT_ORDER_TYPE: OrderType = 'delivery';
+export const DEFAULT_ORDER_TYPE: OrderType = 'delivery';
 
 function withOpenDraft(state: DraftsState, id: string, orderType: OrderType): DraftsState {
   return state.activeId === null ? openDraft(state, id, orderType) : state;
@@ -88,17 +107,60 @@ function signalOf(state: DraftsState): SubmissionSignal {
     : 'none';
 }
 
+// Zettel → Eingabe, nur Kennungen. Gilt, solange die Eingabe offen ist und etwas enthält: Eine geleerte gehört dem
+// nächsten Anrufer. Überschreibt ihn jemand, ohne sie zu leeren, zeigt der Zettel weiter auf sie.
+type Origins = Map<string, string>;
+
+function forgetEmptied(origins: Origins, state: DraftsState): void {
+  for (const [origin, id] of origins) {
+    const draft = state.drafts.find((candidate) => candidate.id === id);
+    if (draft === undefined || isEmptyDraft(draft)) origins.delete(origin);
+  }
+}
+
+function useOpenFilled(
+  stateRef: RefObject<DraftsState>,
+  originsRef: RefObject<Origins>,
+  commit: (change: (current: DraftsState) => DraftsState) => boolean,
+  createDraftId: () => string,
+): DraftsStore['openFilled'] {
+  return useCallback(
+    (origin: string, orderType: OrderType, fill: (empty: OrderDraft) => OrderDraft): FillResult => {
+      const now = stateRef.current;
+      const knownId = originsRef.current.get(origin);
+      if (knownId !== undefined) {
+        commit((state) => selectDraft(state, knownId));
+        return { kind: 'resumed', draftId: knownId };
+      }
+      const empty = now.drafts.find((draft) => isEmptyDraft(draft));
+      if (empty === undefined && !canOpenDraft(now)) return { kind: 'full' };
+      const id = createDraftId();
+      commit((state) => {
+        const room = empty === undefined ? state : closeDraft(state, empty.id);
+        return updateDraft(openDraft(room, id, orderType), id, fill);
+      });
+      originsRef.current.set(origin, id);
+      forgetEmptied(originsRef.current, stateRef.current);
+      return { kind: 'filled', draftId: id };
+    },
+    [stateRef, originsRef, commit, createDraftId],
+  );
+}
+
 export function useDraftsStore(createDraftId: () => string): DraftsStore {
   const [state, setState] = useState<DraftsState>(() =>
     openDraft(emptyDrafts(), createDraftId(), DEFAULT_ORDER_TYPE),
   );
   // Der maßgebliche Stand für jede Änderung, synchron nachgeführt; `state` folgt ihm zum Zeichnen.
   const stateRef = useRef(state);
+  // Liegt hier, damit sie Ansicht und Person überdauert wie die Eingaben selbst.
+  const originsRef = useRef<Origins>(new Map());
   const commit = useCallback((change: (current: DraftsState) => DraftsState): boolean => {
     const current = stateRef.current;
     const next = change(current);
     if (next === current) return false;
     stateRef.current = next;
+    forgetEmptied(originsRef.current, next);
     // Synchron, nicht im Effekt: stürzt schon das nächste Zeichnen ab, kennt die Fehlergrenze den Stand.
     setSubmissionSignal(signalOf(next));
     setState(next);
@@ -108,6 +170,7 @@ export function useDraftsStore(createDraftId: () => string): DraftsStore {
     setSubmissionSignal(signalOf(stateRef.current));
   }, []);
 
+  const openFilled = useOpenFilled(stateRef, originsRef, commit, createDraftId);
   // Eine leere Eingabe (bevorzugt die offene) wird weiterverwendet, statt Platz zu belegen; sonst eine
   // neue, solange Platz ist.
   const openNew = useCallback(
@@ -212,6 +275,7 @@ export function useDraftsStore(createDraftId: () => string): DraftsStore {
       active,
       startNewOrder,
       openNew,
+      openFilled,
       select,
       replace,
       update,
@@ -226,6 +290,7 @@ export function useDraftsStore(createDraftId: () => string): DraftsStore {
     state,
     startNewOrder,
     openNew,
+    openFilled,
     select,
     replace,
     update,

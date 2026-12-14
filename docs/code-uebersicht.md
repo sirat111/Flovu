@@ -74,7 +74,7 @@ Gestrichelt: geplant oder nicht angeschlossen.
 
 - *Wofür:* App im Tablet-Browser: zeigt an, schickt Befehle; entscheiden tut der Server.
 - *Grundausstattung:* Einrichtungsseite, **Bereichswahl**, Person + PIN; jede Server-Antwort mit Zod geprüft; **Verbindungs-Ampel**; **Ausfall-Lesestand**.
-- *Die Annahme:* **Übersicht**; **„Bestellung ändern"** als neue Fassung; **„Heute"** mit Suche und Verlauf; **„Ausdrucken"**; **„Neue Bestellung"** (Straßenvorschläge, Vorbestellung, **Stammkunden-Vorschlag**) mit **Idempotenz-Schlüssel**.
+- *Die Annahme:* **Übersicht** mit **„Zurückrufen“** (`callbacks/`); **„Bestellung ändern"** als neue Fassung; **„Heute"** mit Suche und Verlauf; **„Ausdrucken"**; **„Neue Bestellung"** (Straßenvorschläge, Vorbestellung, **Stammkunden-Vorschlag**) mit **Idempotenz-Schlüssel**.
 - *Der Inhaberbereich* (`owner/`): **Übersicht** mit Tageszahlen; **Tagesabschluss**; **Speisekarte**, **Lieferzonen**, **Öffnungszeiten**; **Tagespreis-Angebote** (mit **Feiertagen**); **Löschfristen**; **Mitarbeiter und Geräte**; **Protokoll**.
 - *Regeln:* Regel 2 (nur `@fluvo/schemas`, nie der Kern); Regel 5 (rechnet nie); Regel 8; Regel 9 (Karte nur vom Server).
 
@@ -203,7 +203,7 @@ Stand: [Roadmap](roadmap.md), [AP-Übersicht](arbeitspakete/README.md). **Platzh
 - **Nächster Schritt** — fester Code, was die KI als Nächstes tut.
 - **OVH** — Anbieter des zweiten Orts (Datei-Speicher).
 - **Postfach / Verteiler** — je Ereignis eine Zeile, die der Verteiler den Modulen bringt.
-- **Rückruf-Zettel (callback_tickets)** — wenn die KI nicht weiterkommt; Anzeige fehlt noch.
+- **Rückruf-Zettel (callback_tickets)** — wenn die KI nicht weiterkommt („Zurückrufen“).
 - **Prüfliste** — feste Regeln für jede Retell-Einrichtung.
 - **Prüf-Funktion** — lesende Frage der KI an den Kern.
 - **quoteOrder** — die eine Rechnung einer Bestellung, nur lesend.

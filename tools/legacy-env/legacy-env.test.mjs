@@ -151,6 +151,7 @@ const ENTRIES = [
   'apps/api/demo/demo-betreiber.ts',
   'apps/api/demo/demo-operator-account.ts',
   'apps/api/demo/demo-operator-serve.ts',
+  'apps/api/demo/demo-serve.ts',
   'apps/api/demo/demo.ts',
   'apps/api/demo/demo-meldeweg.ts',
   'apps/api/demo/demo-angebote.ts',

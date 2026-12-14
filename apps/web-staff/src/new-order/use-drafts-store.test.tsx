@@ -253,3 +253,48 @@ describe('useDraftsStore: replace meldet, ob es gegriffen hat', () => {
     expect(second).toBe(false);
   });
 });
+
+describe('openFilled', () => {
+  const withPhone = (phone: string) => (draft: OrderDraft) =>
+    ok(setCustomerField(draft, 'phone', phone));
+  const fillWith = (store: ReturnType<typeof renderStore>, origin: string, phone: string) => {
+    let outcome: string | undefined;
+    act(() => {
+      outcome = store.result.current.openFilled(origin, 'delivery', withPhone(phone)).kind;
+    });
+    return outcome;
+  };
+
+  it('nimmt den Platz einer leeren Eingabe und zeigt beim zweiten Mal dieselbe', () => {
+    const store = renderStore();
+    expect(fillWith(store, 'zettel-a', '030 23125 001')).toBe('filled');
+    expect(store.result.current.state.drafts).toHaveLength(1);
+    expect(fillWith(store, 'zettel-b', '030 23125 002')).toBe('filled');
+    expect(fillWith(store, 'zettel-a', '030 23125 009')).toBe('resumed');
+    expect(store.result.current.state.drafts).toHaveLength(2);
+    expect(store.result.current.active.customer.phone).toBe('030 23125 001');
+  });
+
+  it('führt nie zur Eingabe eines anderen, der die leer gebliebene weiterbenutzt hat', () => {
+    const store = renderStore();
+    expect(fillWith(store, 'zettel-a', '')).toBe('filled');
+    act(() => {
+      store.result.current.openNew('delivery');
+      const { active } = store.result.current;
+      store.result.current.update(active.id, withPhone('030 23125 077'));
+    });
+    expect(fillWith(store, 'zettel-a', '030 23125 001')).toBe('filled');
+    expect(store.result.current.active.customer.phone).toBe('030 23125 001');
+    expect(store.result.current.state.drafts).toHaveLength(2);
+  });
+
+  it('vergisst den Zettel, sobald seine Eingabe geleert ist', () => {
+    const store = renderStore();
+    expect(fillWith(store, 'zettel-a', '030 23125 001')).toBe('filled');
+    const { id } = store.result.current.active;
+    act(() => store.result.current.update(id, withPhone('')));
+    act(() => store.result.current.update(id, withPhone('030 23125 077')));
+    expect(fillWith(store, 'zettel-a', '030 23125 001')).toBe('filled');
+    expect(store.result.current.state.drafts).toHaveLength(2);
+  });
+});
