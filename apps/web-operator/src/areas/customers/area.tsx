@@ -1,12 +1,14 @@
 import { BuildingIcon } from '../../icons';
 import type { AppArea } from '../types';
+import { CustomerPage } from './CustomerPage';
+import { CUSTOMERS_PATH, CustomersPage } from './CustomersPage';
 
-// Ausgeblendet, bis die Kundenliste Inhalt hat.
 export const customersArea: AppArea = {
   id: 'customers',
-  path: '/kunden',
+  path: CUSTOMERS_PATH,
   label: 'Kunden',
   icon: BuildingIcon,
-  visible: false,
-  Page: () => null,
+  visible: true,
+  Page: CustomersPage,
+  detail: { heading: 'Kunde', Page: CustomerPage },
 };

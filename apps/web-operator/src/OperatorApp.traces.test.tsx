@@ -56,7 +56,8 @@ describe('traces of a sign-in', () => {
 
     expect(server.to('POST', SESSION_PATH)).toHaveLength(1);
     expect(server.to('POST', SIGN_OUT_PATH)).toHaveLength(1);
-    expectNoTraces(startUrl, consoleText());
+    // Nach der Anmeldung steht die Adresse der Startseite da, der Kundenliste; mehr kommt nicht hinzu.
+    expectNoTraces(new URL('/kunden', startUrl).href, consoleText());
   });
 
   it.each([401, 429, 500, 'network-error'] as const)(

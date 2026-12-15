@@ -1,11 +1,11 @@
 # AP-215 · Betreiber-Bereich S3c: Kundenliste und Kopf der Kundenseite
 
 - **Status:** in Arbeit
-- **Angelegt:** 2026-12-10 · **Zuletzt geändert:** 2026-12-10
+- **Angelegt:** 2026-12-10 · **Zuletzt geändert:** 2026-12-14
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 7
-- **Entsteht Code?** ja — von Sirat angesagt am 2026-12-10 für Schritt 1 (Schema und Server); Schritt 2 steht aus
-- **Phase:** Testen zuerst
+- **Entsteht Code?** ja — von Sirat angesagt am 2026-12-10 für Schritt 1 (Schema und Server) und Schritt 2 (Oberfläche)
+- **Phase:** Sichern
 - **Rang:** 5.59 — Notwendigkeit: Vertrag (S3d) und Rechnungsdaten-Block (S4b) hängen sich an die Kundenseite
 - **Epic:** AP-205
 - **In Arbeit seit:** 2026-12-10 · **Fertig am:** —
@@ -16,7 +16,7 @@
 
 Liest nur das Verzeichnis der Restaurants aus AP-212. Keine Datenbank-Änderung.
 
-**Vorführung:** `pnpm serve:betreiber:throwaway`, anmelden. Sirat sieht beide Test-Restaurants, einen Eintrag mit geleertem Namen und einen unvollständigen. Ein Klick öffnet die Kundenseite mit Kopf; Neuladen und Zurück funktionieren.
+**Vorführung:** `pnpm serve:betreiber:throwaway`, anmelden. Sirat sieht zwei erfundene Restaurants und einen Eintrag mit geleertem Namen (ein unvollständiger Eintrag lässt sich ohne Eingriff in die Datenbank nicht vorführen). Ein Klick öffnet die Kundenseite mit Kopf; Neuladen und Zurück funktionieren.
 
 ## Einordnung
 
@@ -26,14 +26,14 @@ Liest nur das Verzeichnis der Restaurants aus AP-212. Keine Datenbank-Änderung.
 
 ## Abnahmekriterien
 
-- [ ] Wege ohne Sitzung antworten 401; unbekannte oder ungültige Kennung ergibt 404 ohne Name und ohne Eingabe in der Antwort
-- [ ] Zwei-Restaurant-Test gegen echtes PostgreSQL mit `fluvo_operator`: beide erscheinen, die Seite von A zeigt nie den Namen von B
-- [ ] Geleerter Name und unvollständiger Eintrag sind sichtbar, ohne Fehler-Optik
-- [ ] Der Name steht nie im Log, in der Adresse oder im Titel des Browser-Fensters
-- [ ] Die Kundenseite hat eine Blockliste, in die sich spätere Scheiben mit je einer Zeile einhängen
-- [ ] Kein Browser-Speicher; die App importiert nur den schmalen Unter-Export der Schemas
-- [ ] Browser-Test: Liste, Kundenseite, Neuladen, Zurück; axe hell und dunkel ohne Befund
-- [ ] `pnpm check:throwaway` grün
+- [x] Wege ohne Sitzung antworten 401; unbekannte oder ungültige Kennung ergibt 404 ohne Name und ohne Eingabe in der Antwort
+- [x] Zwei-Restaurant-Test gegen echtes PostgreSQL mit `fluvo_operator`: beide erscheinen, die Seite von A zeigt nie den Namen von B
+- [x] Geleerter Name und unvollständiger Eintrag sind sichtbar, ohne Fehler-Optik
+- [x] Der Name steht nie im Log, in der Adresse oder im Titel des Browser-Fensters
+- [x] Die Kundenseite hat eine Blockliste, in die sich spätere Scheiben mit je einer Zeile einhängen
+- [x] Kein Browser-Speicher; die App importiert nur den schmalen Unter-Export der Schemas
+- [x] Browser-Test: Liste, Kundenseite, Neuladen, Zurück; axe hell und dunkel ohne Befund
+- [x] `pnpm check:throwaway` grün
 
 ## Team
 
@@ -54,12 +54,12 @@ Vor der Vorführung prüfen, ob die Testdaten Zeilen im Verzeichnis anlegen.
 
 ## Arbeitszyklus
 
-- [x] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am 2026-12-10 (Schritt 1)
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am 2026-12-10 (Schritt 1, dann Schritt 2)
+- [x] 2 · Testen zuerst — Tests geschrieben, waren rot: Schritt 1, 11 von 25 Datenbank-Tests rot (Wege fehlten), Schema-Test rot (Datei fehlte); Schritt 2, Oberflächen-Tests rot (Seiten fehlten)
+- [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen (Schritt 1 und 2)
+- [x] 4 · Prüfen — `/review` durch `code-reviewer`, `tenant-isolation-guard`, `security-reviewer`, `compliance-guard` (ohne Vorwissen), Blocker: keine (Schritt 1); Schritt 2 durch `code-reviewer`, `react-reviewer`, `a11y-architect`, `security-reviewer`, `compliance-guard`, Blocker: keine
+- [x] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung — `pnpm check` grün nach dem Mischen mit main (2026-12-14), `pnpm audit --prod` ohne Fund; Abweichung: `test:coverage` im Arbeitsordner nicht lauffähig, Pflichtbereiche von Hand geprüft
+- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-12-14 (vorgezogen, Phase 5 noch offen); `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
 
@@ -72,7 +72,19 @@ Angefragt 2026-12-10. Ohne Antwort wird nach der Empfehlung gebaut.
 - Suche? Empfehlung: nicht in dieser Scheibe
 - Zeitzone der Datumsanzeige? Empfehlung: Europe/Berlin
 - Planfreigabe und Code-Ansage
+- Startseite: beantwortet von Sirat am 2026-12-10 — nach der Anmeldung ist die Kundenliste die Startseite; die Tests der alten Startseite wurden darauf umgestellt
 
 ## Ergebnis
 
-Offen.
+**Schritt 1 (Schema und Server) gebaut und geprüft, nicht eingecheckt.** `GET /api/operator/customers` und `GET /api/operator/customers/:tenantId` lesen nur das Verzeichnis; Antwortformen in `@fluvo/schemas/operator-customers`. Gebaut nach den Empfehlungen: sortiert nach Name, geleerte Namen danach, unvollständige am Ende; Anlagedatum als UTC-Zeitpunkt.
+
+- Geprüft: gezielte Tests (Schema, Wege gegen PostgreSQL als `fluvo_operator`), Typen, Lint der Dateien, Modulgrenzen, Format, Prozess-Spuren.
+- `pnpm check:throwaway` als Ganzes: grün (2026-12-10).
+- Offene Reste: der einzelne Kunde liest das ganze Verzeichnis (eigene Abfrage, sobald die Liste wächst); kein Test für den Fehlerfall der Datenbank auf diesen Wegen (Schutz kommt aus dem allgemeinen Logger); ob die Sortierung auch bei anderer Sortierfolge der Datenbank belegt ist, zeigt der Test nicht; Q98 um das lesende Einsehen der Kundenliste ergänzen.
+
+**Schritt 2 und 3 (Oberfläche, Browser-Test) gebaut und geprüft, nicht eingecheckt.** Kundenliste unter `/kunden` als Startseite, Kundenseite unter `/kunden/<Kennung>` mit Stammdaten und Blockliste (`areas/customers/blocks.ts`); die Hülle kennt dafür Unterseiten eines Bereichs. Erfundene Kunden für Vorführung und Browser-Test legt `apps/api/demo/demo-operator-customers.ts` an, weil die Testdaten das Verzeichnis nicht füllen.
+
+- Geprüft: Oberflächen-Tests der Betreiber-App, Browser-Tests Anmeldung und Kundenliste (axe hell und dunkel, 1280 und 390 px), Abgleich mit dem Prototyp, Typen, Lint, Modulgrenzen, Prozess-Spuren.
+- `pnpm check:throwaway` als Ganzes nach Schritt 2: grün (2026-12-11).
+- Nicht geprüft: Sicherheits-Durchgang und Abdeckung aus `/verify`; Vorleser-Durchgang (NVDA, VoiceOver), 200 % Zoom, Windows-Kontrastdesign.
+- Offene Reste: Seitenleiste meldet auf der Kundenseite „aktuelle Seite“ (Baustein `SideNav` kennt nur diesen Zustand); Stammdaten ohne eigene Zwischenüberschrift; „Diesen Kunden gibt es nicht.“ wird nicht angesagt; ein unvollständiger Eintrag ist nur in den Oberflächen-Tests belegt; Q98 um den Lesezugriff ergänzen.

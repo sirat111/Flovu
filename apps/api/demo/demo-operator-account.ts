@@ -2,13 +2,14 @@ import { assertNoLegacyEnv } from '@fluvo/schemas/legacy-env';
 import { z } from 'zod';
 import { flush } from '../ops/ops-output.js';
 import { assertDemoDatabase } from './demo-database-guard.js';
+import { ensureDemoCustomers } from './demo-operator-customers.js';
 import {
   createFixedOperatorAccount,
   disableFixedOperatorAccount,
 } from './demo-operator-fixture.js';
 
 // Legt fuer die Browser-Tests ein Betreiber-Konto an oder schaltet es nach dem Testfall wieder ab (siehe
-// `demo-operator-fixture.ts`). Die Angaben kommen als JSON ueber stdin, nie ueber die Befehlszeile: Die ist fuer
+// `demo-operator-fixture.ts`) und sorgt fuer erfundene Kunden im Verzeichnis (`demo-operator-customers.ts`). Die Angaben kommen als JSON ueber stdin, nie ueber die Befehlszeile: Die ist fuer
 // andere Prozesse sichtbar. Ausgegeben wird nur der Abschnitt, mit dem das Konto angelegt wurde. Nur gegen eine
 // Datenbank auf diesem Rechner und nie im Produktions-Image.
 
@@ -24,6 +25,7 @@ const InputSchema = z.discriminatedUnion('action', [
     secretHex: z.string().regex(/^[0-9a-f]{40}$/),
   }),
   z.object({ action: z.literal('disable'), login: z.string() }),
+  z.object({ action: z.literal('customers') }),
 ]);
 
 async function readStdin(): Promise<string> {
@@ -39,9 +41,17 @@ async function main(): Promise<number> {
   const parsed = InputSchema.safeParse(input);
   if (!parsed.success) {
     process.stderr.write(
-      'Eingabe ungueltig (erwartet: action create mit login, password, secretHex oder action disable mit login).\n',
+      'Eingabe ungueltig (erwartet: action create mit login, password, secretHex, action disable mit login oder action customers).\n',
     );
     return 2;
+  }
+  if (parsed.data.action === 'customers') {
+    const customers = await ensureDemoCustomers(process.env);
+    if (!customers.ok) {
+      process.stderr.write(`Kunden nicht angelegt: ${customers.reason}\n`);
+      return 1;
+    }
+    return 0;
   }
   if (parsed.data.action === 'disable') {
     const disabled = await disableFixedOperatorAccount(parsed.data.login, process.env);

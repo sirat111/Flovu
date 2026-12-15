@@ -966,6 +966,15 @@ export {
 } from './operator-audit-action.js';
 // Verzeichnis der Restaurants im Betreiber-Teil (ADR 0069, Nachtrag 2026-12-10).
 export { TenantDirectoryEntrySchema, type TenantDirectoryEntry } from './tenant-directory.js';
+// Kundenliste des Betreiber-Bereichs: Antworten der beiden Lesewege.
+export {
+  OperatorCustomerSchema,
+  type OperatorCustomer,
+  OperatorCustomersResponseSchema,
+  type OperatorCustomersResponse,
+  OperatorCustomerResponseSchema,
+  type OperatorCustomerResponse,
+} from './operator-customers.js';
 // Anmeldung am Betreiber-Bereich (ADR 0071): Kontoname und Anmelde-Body.
 export {
   OPERATOR_LOGIN_NAME_PATTERN,

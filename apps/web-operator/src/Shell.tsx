@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AREAS, type AppArea } from './areas';
 import { Brand, ErrorIcon, UsersIcon } from './icons';
+import { PageHooksContext, type PageHooks } from './page-hooks';
 import { HomePath, Link, replacePath, usePathname } from './router';
 import { signOut, type SignOutResult } from './session/api';
 import { Sidebar } from './Sidebar';
@@ -17,10 +18,19 @@ const NOT_FOUND = 'Seite nicht gefunden';
 // Ein unerwarteter Fehler beim Abmelden heißt: Die Sitzung gilt nicht als beendet.
 const FAILED: () => SignOutResult = () => 'failed';
 
+// Unterseite eines Bereichs: das Stück der Adresse hinter dem Bereich.
+type Detail = NonNullable<AppArea['detail']>;
+
 // Was unter einer Adresse steht: ein Bereich, der Leerzustand der Startseite (solange kein Bereich sichtbar ist) oder
 // „Seite nicht gefunden“. Auch die Adresse eines ausgeblendeten Bereichs gilt als nicht gefunden.
 type Page =
   | { readonly kind: 'area'; readonly area: AppArea }
+  | {
+      readonly kind: 'detail';
+      readonly area: AppArea;
+      readonly detail: Detail;
+      readonly rest: string;
+    }
   | { readonly kind: 'start' }
   | { readonly kind: 'not-found' };
 
@@ -37,18 +47,28 @@ function pageAt(rawPath: string, visible: readonly AppArea[]): Page {
     return first === undefined ? { kind: 'start' } : { kind: 'area', area: first };
   }
   const area = visible.find((candidate) => candidate.path === path);
-  return area === undefined ? { kind: 'not-found' } : { kind: 'area', area };
+  if (area !== undefined) return { kind: 'area', area };
+  for (const parent of visible) {
+    if (parent.detail !== undefined && path.startsWith(`${parent.path}/`)) {
+      const rest = path.slice(parent.path.length + 1);
+      return { kind: 'detail', area: parent, detail: parent.detail, rest };
+    }
+  }
+  return { kind: 'not-found' };
 }
 
 function headingOf(page: Page): string {
   if (page.kind === 'area') return page.area.label;
+  if (page.kind === 'detail') return page.detail.heading;
   if (page.kind === 'not-found') return NOT_FOUND;
   return SHELL_TITLE;
 }
 
 // Kennung der Seite: Ein Adresswechsel zur selben Seite ist kein Seitenwechsel.
 function keyOf(page: Page): string {
-  return page.kind === 'area' ? `area:${page.area.id}` : page.kind;
+  if (page.kind === 'area') return `area:${page.area.id}`;
+  if (page.kind === 'detail') return `detail:${page.area.id}/${page.rest}`;
+  return page.kind;
 }
 
 function titleOf(page: Page): string {
@@ -63,11 +83,14 @@ function titleOf(page: Page): string {
 export function Shell({
   focusHeading,
   onSignedOut,
+  onSessionLost,
   shout,
   areas = AREAS,
 }: {
   readonly focusHeading: boolean;
   readonly onSignedOut: () => void;
+  // Ein Weg eines Bereichs hat 401 bekommen: Der Server kennt die Sitzung nicht mehr.
+  readonly onSessionLost?: () => void;
   readonly shout: (text: string) => void;
   readonly areas?: readonly AppArea[];
 }) {
@@ -102,6 +125,15 @@ export function Shell({
     shownPage.current = pageKey;
     headingRef.current?.focus();
   }, [pageKey]);
+
+  const hooks = useMemo<PageHooks>(
+    () => ({
+      shout,
+      sessionLost: onSessionLost ?? (() => undefined),
+      focusHeading: () => headingRef.current?.focus(),
+    }),
+    [shout, onSessionLost],
+  );
 
   const end = async (): Promise<void> => {
     if (busyRef.current) return;
@@ -164,42 +196,47 @@ export function Shell({
           </p>
         </div>
       ) : null}
-      {page.kind === 'area' ? (
+      {page.kind === 'area' || page.kind === 'detail' ? (
         <>
           <h1 ref={headingRef} tabIndex={-1}>
             {heading}
           </h1>
-          <page.area.Page />
+          {page.kind === 'area' ? <page.area.Page /> : <page.detail.Page rest={page.rest} />}
         </>
       ) : null}
     </main>
   );
 
   return (
-    <HomePath path={firstPath ?? null}>
-      <header className="top">
-        <Brand />
-        {headerHeading}
-        <div className="top__right">
-          <button
-            type="button"
-            className="btn"
-            aria-disabled={busy ? true : undefined}
-            aria-busy={busy ? true : undefined}
-            onClick={() => void end()}
-          >
-            {busy ? 'Wird abgemeldet …' : 'Abmelden'}
-          </button>
-        </div>
-      </header>
-      {visible.length > 0 ? (
-        <div className="op-body with-sidenav">
-          <Sidebar areas={visible} current={page.kind === 'area' ? page.area : null} />
-          {main}
-        </div>
-      ) : (
-        main
-      )}
-    </HomePath>
+    <PageHooksContext.Provider value={hooks}>
+      <HomePath path={firstPath ?? null}>
+        <header className="top">
+          <Brand />
+          {headerHeading}
+          <div className="top__right">
+            <button
+              type="button"
+              className="btn"
+              aria-disabled={busy ? true : undefined}
+              aria-busy={busy ? true : undefined}
+              onClick={() => void end()}
+            >
+              {busy ? 'Wird abgemeldet …' : 'Abmelden'}
+            </button>
+          </div>
+        </header>
+        {visible.length > 0 ? (
+          <div className="op-body with-sidenav">
+            <Sidebar
+              areas={visible}
+              current={page.kind === 'area' || page.kind === 'detail' ? page.area : null}
+            />
+            {main}
+          </div>
+        ) : (
+          main
+        )}
+      </HomePath>
+    </PageHooksContext.Provider>
   );
 }

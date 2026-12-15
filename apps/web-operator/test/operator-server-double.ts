@@ -1,5 +1,6 @@
 // Testhelfer: ersetzt `fetch` durch einen Nachbau der drei Betreiber-Wege (ADR 0071 Punkt 2). Jede Anfrage wird
 // mitgeschrieben; die Antworten stellt der Test je Weg ein. Kein Netz, keine echte Sitzung.
+import { OperatorCustomersResponseSchema } from '@fluvo/schemas/operator-customers';
 import { vi } from 'vitest';
 
 export interface RecordedRequest {
@@ -48,6 +49,9 @@ export interface OperatorServerDouble {
   session: Reply;
   signIn: Reply;
   signOut: Reply;
+  // Antworten weiterer GET-Wege je Pfad, etwa der Bereiche; ein Test überschreibt sie hier. Ein Pfad ohne Eintrag
+  // antwortet 404.
+  readonly gets: Map<string, Reply>;
   readonly to: (method: string, path: string) => RecordedRequest[];
 }
 
@@ -111,6 +115,14 @@ async function bodyOf(input: RequestInfo | URL, init?: RequestInit): Promise<str
   return undefined;
 }
 
+// Wie der echte Server kennt der Nachbau die Kundenliste; ohne Vorgabe eines Tests ist sie leer. Gebaut aus dem
+// Schema der echten Antwort, damit beide nicht auseinanderlaufen.
+const CUSTOMERS_PATH = '/api/operator/customers';
+const NO_CUSTOMERS = rawReply(
+  200,
+  JSON.stringify(OperatorCustomersResponseSchema.parse({ customers: [] })),
+);
+
 export function stubOperatorServer(
   initial: { session?: Reply; signIn?: Reply; signOut?: Reply } = {},
 ): OperatorServerDouble {
@@ -120,6 +132,7 @@ export function stubOperatorServer(
     session: initial.session ?? 401,
     signIn: initial.signIn ?? 204,
     signOut: initial.signOut ?? 204,
+    gets: new Map<string, Reply>([[CUSTOMERS_PATH, NO_CUSTOMERS]]),
     to: (method, path) => requests.filter((r) => r.method === method && r.path === path),
   };
 
@@ -140,7 +153,7 @@ export function stubOperatorServer(
     if (url.pathname === SESSION_PATH && method === 'GET') reply = double.session;
     else if (url.pathname === SESSION_PATH && method === 'POST') reply = double.signIn;
     else if (url.pathname === SIGN_OUT_PATH && method === 'POST') reply = double.signOut;
-    else reply = 404;
+    else reply = (method === 'GET' ? double.gets.get(url.pathname) : undefined) ?? 404;
 
     const aborted = untilAborted(signal);
     // Ohne Abbruch bleibt `aborted` für immer offen; der Fänger verhindert nur die Meldung „unbehandelt“, gewertet

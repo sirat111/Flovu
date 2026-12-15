@@ -10,4 +10,10 @@ export interface AppArea {
   // Bereiche ohne Inhalt erscheinen nicht in der Seitenleiste.
   readonly visible: boolean;
   readonly Page: ComponentType;
+  // Unterseiten unter der Adresse des Bereichs (`<path>/<rest>`), mit eigener Überschrift. Die Überschrift steht fest,
+  // bevor die Seite lädt; sie nennt nie, was erst der Server liefert. Ohne Eintrag gibt es unter dem Bereich nichts.
+  readonly detail?: {
+    readonly heading: string;
+    readonly Page: ComponentType<{ readonly rest: string }>;
+  };
 }

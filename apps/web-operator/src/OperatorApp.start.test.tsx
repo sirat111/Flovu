@@ -59,7 +59,7 @@ describe('start of the operator app', () => {
     render(<OperatorApp />);
 
     await findSignOutButton();
-    expect(screen.getByRole('heading', { level: 1, name: 'Betreiber-Bereich' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Kunden' })).toBeTruthy();
     expect(signInForm()).toBeNull();
   });
 

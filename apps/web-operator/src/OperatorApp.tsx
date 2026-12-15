@@ -115,6 +115,18 @@ export function OperatorApp() {
     setToast('Abgemeldet.');
   }, [say]);
 
+  // Mehrere Wege können zugleich 401 melden; gewechselt und angesagt wird nur einmal, solange die Hülle steht.
+  const shellShown = useRef(false);
+  useEffect(() => {
+    shellShown.current = inShell;
+  }, [inShell]);
+  const onSessionLost = useCallback(() => {
+    if (!shellShown.current) return;
+    shellShown.current = false;
+    setView({ kind: 'sign-in', expired: true, focusHeading: true });
+    say(EXPIRED_TEXT);
+  }, [say]);
+
   return (
     <>
       {view.kind === 'checking' || view.kind === 'unreachable' ? (
@@ -134,7 +146,12 @@ export function OperatorApp() {
         />
       ) : null}
       {view.kind === 'shell' ? (
-        <Shell focusHeading={view.focusHeading} onSignedOut={onSignedOut} shout={shout} />
+        <Shell
+          focusHeading={view.focusHeading}
+          onSignedOut={onSignedOut}
+          onSessionLost={onSessionLost}
+          shout={shout}
+        />
       ) : null}
       <LiveRegions announcer={announcer} />
       {/* Die Meldung ist nur fürs Auge; vorgelesen wird sie über die Live-Region. */}

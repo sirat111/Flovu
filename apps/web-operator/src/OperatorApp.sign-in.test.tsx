@@ -134,7 +134,7 @@ describe('successful sign-in', () => {
     await signInThroughForm();
 
     await findSignOutButton();
-    const heading = screen.getByRole('heading', { level: 1, name: 'Betreiber-Bereich' });
+    const heading = screen.getByRole('heading', { level: 1, name: 'Kunden' });
     await waitFor(() => expect(document.activeElement).toBe(heading));
   });
 
