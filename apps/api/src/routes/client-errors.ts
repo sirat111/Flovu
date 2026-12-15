@@ -2,7 +2,7 @@ import { ClientErrorReportBatchSchema, MAX_CLIENT_REPORTS_PER_REQUEST } from '@f
 import type { FastifyPluginAsync, preHandlerAsyncHookHandler } from 'fastify';
 import type { ApiDeps } from '../deps.js';
 import type { ErrorReportPoint } from '../error-report/point.js';
-import { authOf, deviceThrottleKey } from '../plugins/auth.js';
+import { deviceThrottleKey, requireStaff, staffAuthOf } from '../plugins/auth.js';
 import type { KeyedThrottle, KeyedThrottleDecision } from '../throttle.js';
 
 // Meldungen der Tablet-App (ADR 0060 Abschnitt 4, Q76): nur ein angemeldetes Geraet, Tenant und Geraet allein
@@ -61,13 +61,13 @@ export const clientErrorRoutes: FastifyPluginAsync<ClientErrorRoutesOptions> = a
     '/client-errors',
     {
       bodyLimit: CLIENT_ERROR_BODY_LIMIT,
-      preHandler: [app.requireSession, throttleReports],
+      preHandler: [app.requireSession, requireStaff, throttleReports],
     },
     async (request, reply) => {
       const parsed = ClientErrorReportBatchSchema.safeParse(request.body);
       // Ungueltiges wird abgewiesen und nicht gemeldet, sonst liesse sich der Alarmkanal ueber den Endpunkt fuellen.
       if (!parsed.success) return reply.code(400).send({ error: 'invalid_input' });
-      const auth = authOf(request);
+      const auth = staffAuthOf(request);
       const origin = { tenantId: auth.tenantId, deviceId: auth.deviceId };
       for (const report of parsed.data.reports) opts.point.client(origin, report);
       return reply.code(204).send();

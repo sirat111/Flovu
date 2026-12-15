@@ -4,7 +4,7 @@ import { withTenant } from '@fluvo/db';
 import { BeginShiftBodySchema, SettleShiftBodySchema } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
-import { actorOf, authOf } from '../plugins/auth.js';
+import { actorOf, requireStaff, staffAuthOf } from '../plugins/auth.js';
 
 // STILLGELEGT (ADR 0033): fluvo kassiert vorerst nicht; diese Routen sind in app.ts bewusst
 // nicht registriert. Rueckkehr = in app.ts wieder registrieren und die ruhenden HTTP-Tests
@@ -22,9 +22,10 @@ interface ShiftParams {
 
 export const shiftRoutes: FastifyPluginAsync<ShiftRoutesOptions> = async (app, opts) => {
   app.addHook('preHandler', app.requireSession);
+  app.addHook('preHandler', requireStaff);
 
   app.post('/shifts', async (request, reply) => {
-    const auth = authOf(request);
+    const auth = staffAuthOf(request);
     const body = await parseBody(BeginShiftBodySchema, request.body, reply);
     if (body === undefined) return reply;
     const result = await withTenant(auth.tenantId, (tx) =>
@@ -39,7 +40,7 @@ export const shiftRoutes: FastifyPluginAsync<ShiftRoutesOptions> = async (app, o
   });
 
   app.post<ShiftParams>('/shifts/:id/settle', async (request, reply) => {
-    const auth = authOf(request);
+    const auth = staffAuthOf(request);
     const body = await parseBody(SettleShiftBodySchema, request.body, reply);
     if (body === undefined) return reply;
     const result = await withTenant(auth.tenantId, (tx) =>

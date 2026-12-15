@@ -11,7 +11,7 @@ import {
 } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
-import { actorOf, authOf, requireOwner } from '../plugins/auth.js';
+import { actorOf, authOf, deviceThrottleKey, requireOwner } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
 // Oeffnungszeiten und datierte Ausnahmen im Inhaberbereich (FA-18, Q47). Tenant, Akteur und Rolle kommen nur aus der
@@ -47,10 +47,7 @@ export const ownerOpeningHoursRoutes: FastifyPluginAsync<OwnerOpeningHoursRoutes
     'preHandler',
     throttlePreHandler(
       opts.throttle,
-      (request) => {
-        const auth = authOf(request);
-        return { tenantId: auth.tenantId, deviceId: auth.deviceId };
-      },
+      deviceThrottleKey,
       opts.deps.now,
       'throttle.owner_opening_hours',
     ),

@@ -37,7 +37,7 @@ flowchart TD
 
 | Baustein | Paket | hängt ab von | Ordner unter `src/` |
 |---|---|---|---|
-| `apps/api` | `@fluvo/api` | `packages/core`, `packages/db`, `packages/modules/printing`, `packages/modules/voice`, `packages/schemas` | `error-report`, `mail`, `operator`, `plugins`, `routes` |
+| `apps/api` | `@fluvo/api` | `packages/core`, `packages/db`, `packages/modules/printing`, `packages/modules/voice`, `packages/schemas` | `error-report`, `mail`, `operator`, `plugins`, `routes`, `staff-access` |
 | `apps/backup` | `@fluvo/backup` | – | `database`, `register`, `storage` |
 | `apps/web-operator` | `@fluvo/web-operator` | `packages/schemas` | `areas`, `fonts`, `session` |
 | `apps/web-staff` | `@fluvo/web-staff` | `packages/schemas` | `activation`, `amend`, `api`, `area`, `callbacks`, `connectivity`, `error-report`, `fonts`, `new-order`, `orders`, `outage`, `owner`, `printing`, `pwa`, `screens`, `today` |

@@ -1,0 +1,70 @@
+import type { FastifyBaseLogger } from 'fastify';
+
+// Beginn und Ende eines Zugriffs im Betreiber-Protokoll (ADR 0075 Punkt 4, Nachtrag 2026-12-14 Punkt 5). Das Schreiben
+// selbst ist Betreiber-Code und kommt von der Einhaengestelle als Funktion herein; diese Datei kennt weder ihn noch
+// die Datenbank. Sie importiert bewusst nichts ausser dem Logger-Typ, damit auch der Betreiber-Ordner die Form des
+// Eintrags von hier nehmen kann.
+//
+// Der Beginn ist Voraussetzung des Zugriffs und wird vom Einloese-Weg selbst geschrieben. Ein Ende dagegen haelt
+// nichts auf: Der Zugriff ist im Speicher schon beendet, wenn es geschrieben wird.
+
+export interface StaffAccessAuditEntry {
+  readonly event: 'started' | 'ended';
+  readonly accountId: string;
+  readonly tenantId: string;
+}
+
+export type StaffAccessAuditWrite = (entry: StaffAccessAuditEntry) => Promise<void>;
+
+// Die beendete Sitzung, wie der Speicher sie beim Beenden herausgibt.
+export interface EndedStaffAccess {
+  readonly accountId: string;
+  readonly tenantId: string;
+}
+
+// Schreibt das Ende einer Sitzung und wirft nie.
+export type StaffAccessEndRecorder = (access: EndedStaffAccess) => Promise<void>;
+
+export interface StaffAccessEndRecorderOptions {
+  readonly write: StaffAccessAuditWrite;
+  readonly log: FastifyBaseLogger;
+  // Meldung an den Meldeweg; bekommt den Fehler nur, damit dieser Klasse und SQLSTATE liest.
+  readonly onFailure: (error: unknown, access: EndedStaffAccess) => void;
+}
+
+// Jeder Weg, der eine Sitzung aus dem Speicher nimmt, reicht sie genau einmal hierher. Scheitert das Schreiben, bleibt
+// es bei Logzeile und Meldung: Die Sitzung ist nicht mehr im Speicher, ein zweiter Versuch haette nichts, woran er
+// haengt. In der Logzeile steht das Restaurant, nie das Konto und nie der Text des Fehlers.
+export function createStaffAccessEndRecorder(
+  options: StaffAccessEndRecorderOptions,
+): StaffAccessEndRecorder {
+  return async (access) => {
+    try {
+      await options.write({
+        event: 'ended',
+        accountId: access.accountId,
+        tenantId: access.tenantId,
+      });
+    } catch (error) {
+      options.log.error(
+        {
+          event: 'staff_access.audit_failed',
+          audit_event: 'ended',
+          tenant_id: access.tenantId,
+          error_class: error instanceof Error ? error.name : typeof error,
+        },
+        'staff access: end of an access could not be written to the operator log',
+      );
+      options.onFailure(error, access);
+    }
+  };
+}
+
+// Der Beginn liess sich nicht schreiben. Eigene Klasse ohne Statuscode und mit festem Text: So entscheidet nie ein
+// Feld des urspruenglichen Fehlers ueber die Antwort, und der Fehlerweg der App antwortet 500.
+export class StaffAccessStartNotRecorded extends Error {
+  override readonly name = 'StaffAccessStartNotRecorded';
+  constructor(cause: unknown) {
+    super('staff access: start of an access could not be written to the operator log', { cause });
+  }
+}

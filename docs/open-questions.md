@@ -446,7 +446,7 @@ Darf die Vorgabe von 24 Monaten zugleich die Höchstdauer sein (der Inhaber kann
 **Wer:** Anwalt.
 
 ### Q97 · Übersteuern des Annahmestopps bei „keine Lieferung mehr"
-FA-05 1d nennt bisher nur „gar nichts mehr" als warnend-übersteuerbar (Q23). Annahme: auch bei „keine Lieferung mehr" wird nur gewarnt und ist übersteuerbar (protokolliert). Gilt das? (Backend fehlt: FA-23.) Abgespalten aus dem früheren Q62, dessen übriger Teil beantwortet ist.
+FA-05 1d nennt bisher nur „gar nichts mehr" als warnend-übersteuerbar (Q23). Annahme: auch bei „keine Lieferung mehr" wird nur gewarnt und ist übersteuerbar (protokolliert). Gilt das? (Backend fehlt: FA-23.)
 **Beide Wege offen halten:** Annahmestopp-Übersteuern als additive Kern-Regel, nicht in der Oberfläche verdrahten.
 **Wer:** Sirat (Produktregel), mit `architect` für die Backend-Folgen.
 
@@ -467,6 +467,9 @@ Vorerst gilt das Telefon der Stammdaten als eigene Nummer ([ADR 0066](decisions/
 ### Q115 · Zusammenführen zweier Kundeneinträge
 Beim Umstellen wird der ältere Eintrag gelöscht, protokolliert als `consent.revoked`. **Offen:** Reicht das? Mehrere Personen am Anschluss?
 **Wer:** Sirat, Anwalt.
+
+### Q116 · Betreiber-Zugriff auf den Kundenbetrieb
+**Wer:** Anwalt; siehe [AP-222](arbeitspakete/AP-222-betreiber-kundenzugriff.md).
 
 ### Q119 · Abruf der Anrufliste bei Retell
 Antwort enthält Rufnummern (AP-218). Deckt der AVV das?

@@ -11,7 +11,7 @@ import {
 import type { ApiDeps } from '../deps.js';
 import { parseBody } from '../http-result.js';
 import { createSeenOnce } from '../seen-once.js';
-import { authOf, requireOwner } from '../plugins/auth.js';
+import { authOf, deviceThrottleKey, requireOwner } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
 // Protokoll des Inhabers (FA-12, FA-13, FA-17, FA-18, FA-23): nur lesen, nur der Inhaber, noch vor der Query. Tenant
@@ -41,15 +41,7 @@ export const ownerLogRoutes: FastifyPluginAsync<OwnerLogRoutesOptions> = async (
   const firstTime = createSeenOnce(LOG_ONCE_MEMORY);
   app.addHook(
     'preHandler',
-    throttlePreHandler(
-      opts.throttle,
-      (request) => {
-        const auth = authOf(request);
-        return { tenantId: auth.tenantId, deviceId: auth.deviceId };
-      },
-      opts.deps.now,
-      'throttle.owner_log',
-    ),
+    throttlePreHandler(opts.throttle, deviceThrottleKey, opts.deps.now, 'throttle.owner_log'),
   );
 
   app.get('/owner-log', async (request, reply) => {

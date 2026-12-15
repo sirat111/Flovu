@@ -11,7 +11,7 @@ import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
 import { unreadableSourceLogger } from '../incomplete-source-log.js';
 import { logInvalidResponse } from '../maintenance-notes.js';
-import { actorOf, authOf, requireOwner } from '../plugins/auth.js';
+import { actorOf, authOf, requireOwner, requireStaff, staffAuthOf } from '../plugins/auth.js';
 import { createSeenOnce } from '../seen-once.js';
 
 // So viele Ursachen merkt sich der Prozess, bevor die älteste wieder als neu gilt.
@@ -32,8 +32,8 @@ export const businessDayRoutes: FastifyPluginAsync<BusinessDayRoutesOptions> = a
   // Je App-Instanz; die Schlüssel tragen den Tenant, damit sich Restaurants nie gegenseitig beeinflussen.
   const firstTime = createSeenOnce(LOG_ONCE_MEMORY);
 
-  app.post('/business-days/close', async (request, reply) => {
-    const auth = authOf(request);
+  app.post('/business-days/close', { preHandler: [requireStaff] }, async (request, reply) => {
+    const auth = staffAuthOf(request);
     const body = await parseBody(CloseBusinessDayBodySchema, request.body, reply);
     if (body === undefined) return reply;
     if (auth.role !== 'owner') return reply.code(403).send({ error: 'forbidden' });

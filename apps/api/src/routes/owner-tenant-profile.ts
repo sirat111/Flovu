@@ -4,7 +4,7 @@ import { withTenant } from '@fluvo/db';
 import { SetTenantContactBodySchema } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
-import { actorOf, authOf, requireOwner } from '../plugins/auth.js';
+import { actorOf, authOf, deviceThrottleKey, requireOwner } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
 // Profil des eigenen Restaurants im Inhaberbereich (ADR 0019): Name und Zeitzone lesen, Adresse und Telefon fuer den
@@ -27,10 +27,7 @@ export const ownerTenantProfileRoutes: FastifyPluginAsync<OwnerTenantProfileRout
     'preHandler',
     throttlePreHandler(
       opts.throttle,
-      (request) => {
-        const auth = authOf(request);
-        return { tenantId: auth.tenantId, deviceId: auth.deviceId };
-      },
+      deviceThrottleKey,
       opts.deps.now,
       'throttle.owner_tenant_profile',
     ),

@@ -283,3 +283,12 @@ Entschieden von Sirat (2026-12-10). Setzt [ADR 0069](0069-betreiber-bereich-abre
 **Kein Inhalt.** Das Protokoll hält weiter nur fest, **dass** etwas geändert wurde, bei Rechnungsdaten später auch, welche Feldnamen. Nie Inhalte: keine Beträge, Namen, Anschriften oder Bankdaten (Regel 8).
 
 **Sitzungsprüfung.** Ergänzt Punkt 2: Die Prüfung je Anfrage ist ein eigener Baustein (`apps/api/src/operator/session-guard.ts`); jeder Betreiber-Bereich registriert seine Wege in einer eigenen Datei und muss ihn benutzen.
+
+## Nachtrag 2026-12-14 (Betreiber geht in den Betrieb eines Kunden)
+
+Entschieden von Sirat (2026-12-14). Stufe unverändert [STACK]. Einzelheiten [ADR 0075](0075-betreiber-zugriff-auf-kundenbetrieb.md).
+
+- **Sitzungsart „Betreiber im Betrieb".** Eine eigene Sitzung, nur im Arbeitsspeicher, erkannt vom Restaurant-Auth-Hook neben dem normalen Cookie. Sie endet mit der Betreiber-Sitzung und läuft nach 15 min Leerlauf, spätestens 60 min absolut ab; je Betreiber-Konto ist höchstens ein Restaurant gleichzeitig offen.
+- **Einmal-Ticket der Übergabe.** Für den Wechsel vom Betreiber- zum Restaurant-Namen dient ein Einmal-Ticket, nur als Hash im Arbeitsspeicher, Ablauf etwa 60 s, einmalig einlösbar. Sein Einlöse-Weg liegt **nicht** unter `/api/operator*` (den fängt auf dem Restaurant-Namen der leere Türsteher ab).
+- **Erneute Code-Abfrage.** Vor dem Hineingehen wird der TOTP-Code erneut verlangt.
+- **Protokoll.** Neue Handlungen `operator.customer_access_started` und `operator.customer_access_ended` im Betreiber-Protokoll (Kunden-Kennung Pflicht) für Beginn und Ende des Zugriffs; auf der Restaurant-Seite zusätzlich `operator.entered`/`operator.left` in `order_events`, damit der Inhaber den Zugriff sieht.

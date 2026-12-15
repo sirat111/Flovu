@@ -4,7 +4,7 @@ import { withTenant } from '@fluvo/db';
 import { ReviewIncompleteOrdersBodySchema } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
-import { actorOf, authOf, requireOwner } from '../plugins/auth.js';
+import { actorOf, authOf, deviceThrottleKey, requireOwner } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
 // „Gesehen“ an einem Hinweis auf unvollständig gespeicherte, schon beendete Bestellungen (ADR 0041, Ergänzung
@@ -28,10 +28,7 @@ export const incompleteOrderRoutes: FastifyPluginAsync<IncompleteOrderRoutesOpti
     'preHandler',
     throttlePreHandler(
       opts.throttle,
-      (request) => {
-        const auth = authOf(request);
-        return { tenantId: auth.tenantId, deviceId: auth.deviceId };
-      },
+      deviceThrottleKey,
       opts.deps.now,
       'throttle.owner_incomplete_orders',
     ),

@@ -22,7 +22,10 @@ import type { OperatorAreaPlugin } from './areas/types.js';
 import { createIpThrottle, createWindowGate, ipThrottleKey } from '../throttle.js';
 import { isLocalOperatorName, isOperatorHost, sendNotFound } from './host-split.js';
 import {
+  notifySessionEnded,
   OPERATOR_COOKIE_NAME,
+  type OperatorAccountCheck,
+  type OperatorSessionEnded,
   operatorSessionToken,
   requireOperatorSession,
 } from './session-guard.js';
@@ -66,6 +69,12 @@ export interface OperatorRoutesOptions {
   readonly verifyPassword?: (password: string, stored: string) => Promise<boolean>;
   // Ersetzt die Bereiche aus `OPERATOR_AREAS`; nur fuer Tests, die einen Probe-Bereich einhaengen.
   readonly areas?: readonly OperatorAreaPlugin[];
+  // Ersetzt die Kontopruefung je Anfrage; nur fuer Tests ohne Datenbank.
+  readonly checkSession?: OperatorAccountCheck;
+  // Gerufen, wenn eine Betreiber-Sitzung endet (abgemeldet, neu angemeldet oder von der Pruefung verworfen): Der
+  // Zugriff des Kontos auf den Betrieb eines Restaurants endet mit ihr (ADR 0075 Punkt 2). Als Rueckruf, damit dieser
+  // Ordner den Speicher der Zugriffs-Sitzungen nicht kennt.
+  readonly onSessionEnded?: OperatorSessionEnded;
 }
 
 // Alter Name fuer bestehende Tests; neuer Code nimmt `OperatorAreaPlugin` aus `areas/types.ts`.
@@ -244,9 +253,16 @@ export const operatorRoutes: FastifyPluginAsync<OperatorRoutesOptions> = async (
       return reply.code(401).send(SIGN_IN_FAILED);
     }
     // Bringt der Browser schon eine Sitzung mit, endet sie, bevor die neue beginnt: Ein Cookie, das vor der Anmeldung
-    // im Browser lag, taugt danach nicht mehr.
+    // im Browser lag, taugt danach nicht mehr. Lebte sie noch, ist ihr Konto bekannt und ihr Ende wird gemeldet wie
+    // beim Abmelden; es kann ein anderes Konto sein als das eben angemeldete.
     const previous = operatorSessionToken(request);
-    if (previous !== undefined) sessions.end(previous);
+    if (previous !== undefined) {
+      const ended = sessions.resolve(previous, opts.now());
+      sessions.end(previous);
+      if (ended !== null) {
+        await notifySessionEnded(request.log, opts.onSessionEnded, ended.accountId);
+      }
+    }
     const token = sessions.start(result, opts.now());
     reply.setCookie(OPERATOR_COOKIE_NAME, token, COOKIE_OPTIONS);
     return reply.code(204).send();
@@ -259,6 +275,7 @@ export const operatorRoutes: FastifyPluginAsync<OperatorRoutesOptions> = async (
     if (token !== undefined) sessions.end(token);
     reply.clearCookie(OPERATOR_COOKIE_NAME, COOKIE_OPTIONS);
     if (session === null) return reply.code(401).send({ error: 'unauthorized' });
+    await notifySessionEnded(request.log, opts.onSessionEnded, session.accountId);
     await signOutOperator(session.accountId);
     return reply.code(204).send();
   });
@@ -270,7 +287,15 @@ export const operatorRoutes: FastifyPluginAsync<OperatorRoutesOptions> = async (
   // Abmelden liegen ausserhalb.
   const areas = opts.areas ?? OPERATOR_AREAS;
   app.register(async (guarded) => {
-    guarded.addHook('onRequest', requireOperatorSession({ sessions, now: opts.now }));
+    guarded.addHook(
+      'onRequest',
+      requireOperatorSession({
+        sessions,
+        now: opts.now,
+        ...(opts.checkSession === undefined ? {} : { checkSession: opts.checkSession }),
+        ...(opts.onSessionEnded === undefined ? {} : { onSessionEnded: opts.onSessionEnded }),
+      }),
+    );
 
     guarded.get('/session', async (_request, reply) => {
       const state: OperatorSessionState = { signed_in: true };

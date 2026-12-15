@@ -486,6 +486,8 @@ export {
   type ListPeopleResult,
   readSessionHead,
   type SessionHead,
+  readRestaurantHead,
+  type RestaurantHead,
 } from './session-reads.js';
 
 // Einladung des Inhabers, Personen- und Geraeteverwaltung
