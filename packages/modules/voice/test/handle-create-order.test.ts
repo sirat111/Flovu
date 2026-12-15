@@ -105,6 +105,7 @@ function expectRetry(answer: OrderCheckAnswer, rec: Recorder, label: string): vo
     outcome: 'invalid_arguments',
     ms: expect.any(Number),
     call_id: CALL_ID,
+    invalid_fields: expect.any(Array),
   });
   // Angelegt oder gerechnet wird nichts.
   expect(rec.touched.filter((name) => name !== 'supersedeQuotes')).toEqual([]);

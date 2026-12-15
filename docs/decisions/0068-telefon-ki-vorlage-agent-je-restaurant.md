@@ -151,3 +151,14 @@ Entschieden von Sirat am 2026-12-14. Ändert den Nachtrag 2026-12-04 zu Punkt 7.
 - Der Verwaltungs-Schlüssel `FLOVU_RETELL_ADMIN_API_KEY` bekommt genau zwei Rechte: „Build → Agent: Edit“ und „Monitor → History: Read“. Alle anderen bleiben „No Access“.
 - **Grund:** Die Nachkontrolle liest `POST /v3/list-calls`. Laut Retell-Doku gehört das zur Gruppe „History“; ohne das Recht scheitert sie und meldet sich bei jedem Durchlauf.
 - **Folge:** Das Recht erlaubt bei Retell auch das Lesen von Transkripten und Aufnahmen. Unsere Vorlage lässt Retell keine speichern, und der Adapter liest je Anruf nur Kennungen, Status, Zeiten, Dauer und Grund des Endes.
+
+## Nachtrag 2026-12-15: Version 5 — Gespräch ohne Umwege
+
+Gilt ab `TEMPLATE_VERSION = 5` (AP-232). Anlass: das erste echte Gespräch.
+
+- Den Namen erfragt die KI am Ende der Aufnahme, vor dem ersten Angebot. Der Server fragt weiter nach, wenn er fehlt. Will der Gast keinen nennen, sagt sie, dass es ohne nicht geht; bestellbar ohne Namen wäre eine neue Regel im Kern.
+- Nach jeder Änderung und nach der Adressprüfung stellt die KI eine kurze Frage. Laut Retell-Doku werden die Wege weiter erst nach einem Wort des Gastes geprüft; ohne Frage bliebe es still.
+- `quote_order` läuft ohne Wartesatz. Beim Anlegen bleibt er: Dort kann Retell wiederholen.
+- Nach `invalid_arguments` berichtigt die KI ihren Aufruf einmal still (`quote_retry`); beim zweiten Mal bittet sie den Gast mit festem Satz, die Bestellung zu wiederholen (`quote_again`). Ohne ein Wort des Gastes dreht sich nichts im Kreis.
+- Regel `combo_hint_after_quote` verlangt den Kombi-Hinweis an jeder Stelle, die ein gelungenes Angebot erkennt.
+- Jeder Knoten hat einen festen Platz in der Ansicht des Dashboards. Er wirkt nicht auf das Gespräch und zählt beim Zurücklesen nicht: Ein verschobener Knoten hält den Abgleich nicht an, der nächste Abgleich schiebt ihn zurück.

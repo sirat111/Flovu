@@ -210,12 +210,12 @@ function expectOneReport(
   rec: Recorder,
   tool: OrderCheckName | 'unknown',
   outcome: string,
-  failure: { readonly error_class: string } | Record<string, never> = {},
+  extra: Partial<Pick<OrderCheckReport, 'error_class' | 'invalid_fields'>> = {},
 ): void {
   expect(rec.reports).toHaveLength(1);
   const [report] = rec.reports;
   expect(OrderCheckReportSchema.safeParse(report).success).toBe(true);
-  expect(report).toEqual({ tool, outcome, ms: expect.any(Number), call_id: CALL_ID, ...failure });
+  expect(report).toEqual({ tool, outcome, ms: expect.any(Number), call_id: CALL_ID, ...extra });
   expect(report?.ms).toBeGreaterThanOrEqual(0);
 }
 
@@ -345,9 +345,29 @@ describe('handleCheckCall: invalid arguments', () => {
     expect(rec.calls.map((call) => call.fn)).toEqual(
       tool === 'quote_order' ? ['supersedeQuotes'] : [],
     );
-    expectOneReport(rec, tool, 'invalid_arguments');
+    if (answer.ok || answer.error !== 'invalid_arguments') throw new Error('expected rejection');
+    // Die Meldung nennt Feld und Art des Fehlers, wie die Antwort an die KI, nie einen Wert.
+    const fields = answer.issues.map((issue) => `${issue.path}:${issue.code}`);
+    expect(fields.length).toBeGreaterThan(0);
+    expectOneReport(rec, tool, 'invalid_arguments', { invalid_fields: fields });
     expectNoSecrets(answer, `${tool} answer`);
     expectNoSecrets(rec.reports, `${tool} report`);
+  });
+
+  // Ein erfundener Feldname kann selbst eine Rufnummer sein; gemeldet wird nur, dass es ein unbekanntes Feld gab.
+  it('never reports the name of a field the AI made up', async () => {
+    const rec = recorder('answer');
+    const args = {
+      order_type: 'delivery',
+      items: [{ item_id: ITEM, variant_id: VARIANT, quantity: 1 }],
+      delivery_address: { postal_code: '99901', [PHONE]: 'x' },
+      [PHONE]: 'x',
+    };
+    await handleCheckCall({ name: 'quote_order', args }, CTX, rec.deps);
+    expect(rec.reports[0]?.invalid_fields).toEqual(
+      expect.arrayContaining([':unrecognized_keys', 'delivery_address:unrecognized_keys']),
+    );
+    expect(JSON.stringify(rec.reports)).not.toContain(PHONE);
   });
 
   // Derselbe Name zweimal fiele sonst still auf ein Extra zusammen.

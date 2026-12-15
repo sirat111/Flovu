@@ -165,6 +165,7 @@ function expectOneReport(rec: Recorder, outcome: string): void {
     outcome,
     ms: expect.any(Number),
     call_id: CALL_ID,
+    ...(outcome === 'invalid_arguments' ? { invalid_fields: expect.any(Array) } : {}),
   });
 }
 

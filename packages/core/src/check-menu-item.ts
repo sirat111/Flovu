@@ -17,6 +17,7 @@ import type { OrderCheckContext } from './order-check-context.js';
 import { quoteOrder } from './order-quote.js';
 import { readOrderingMenu } from './ordering-menu.js';
 import { withoutLeadingArticles } from './spoken-articles.js';
+import { pickBySpokenSize } from './spoken-size.js';
 import { readTenantClock } from './tenant-clock.js';
 
 // Artikel pruefen: nur bestellbare Artikel der Karte, Groesse, Extras und Zutaten, die weg sollen, per Namen zugeordnet
@@ -343,7 +344,8 @@ function distinctByName<T extends { readonly name: string }>(items: readonly T[]
 }
 
 // Ohne Groesse nur bei einer einzigen; sonst genau eine Groesse gleichen Namens, oder genau eine, deren Name mit der
-// Angabe beginnt. Mehrere oder keine: nachfragen, nie raten.
+// Angabe beginnt. Passt kein Name, zaehlt das gesprochene Mass („zweiunddreissig Zentimeter“ fuer „32 cm“). Mehrere oder
+// keine: nachfragen, nie raten.
 function pickVariant(
   variants: readonly OrderingMenuVariant[],
   size: string | undefined,
@@ -358,7 +360,8 @@ function pickVariant(
   const equal = names.filter((n) => n.name === wanted);
   if (equal.length > 0) return equal.length === 1 ? (equal[0]?.v ?? null) : null;
   const prefixed = names.filter((n) => n.name.startsWith(wanted));
-  return prefixed.length === 1 ? (prefixed[0]?.v ?? null) : null;
+  if (prefixed.length > 0) return prefixed.length === 1 ? (prefixed[0]?.v ?? null) : null;
+  return pickBySpokenSize(variants, size);
 }
 
 // Ein Extra oder eine Zutat des Gerichts, in der Reihenfolge der Karte.

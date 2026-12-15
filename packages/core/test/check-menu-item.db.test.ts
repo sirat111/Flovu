@@ -487,6 +487,8 @@ describe('checkMenuItem: found', () => {
       ['  Groß ', shop.margherita.large],
       ['klein', shop.margherita.small],
       ['KLEIN (26 CM)', shop.margherita.small],
+      ['zweiunddreißig Zentimeter', shop.margherita.large],
+      ['sechsundzwanzig', shop.margherita.small],
     ] as const) {
       const result = await check({ query: 'Pizza Margherita', size });
       expect(result.outcome, size).toBe('found');

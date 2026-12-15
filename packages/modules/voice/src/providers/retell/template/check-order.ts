@@ -410,6 +410,15 @@ function afterQuote(
   );
 }
 
+// Wer ein gelungenes Angebot erkennt, erkennt auch den Kombi-Hinweis; an einer Stelle ohne ihn verstummte der Server.
+const knowsTheHint = (node: RetellNode): boolean => {
+  const edges = edgesOf(node);
+  return (
+    !edges.some((edge) => asksFor(edge, QUOTE.next, proceed)) ||
+    edges.some((edge) => asksFor(edge, QUOTE.next, offerCombo))
+  );
+};
+
 const QUOTE_VARIABLE_SETTERS: ReadonlySet<string> = new Set<VoiceFunctionName>([
   'quote_order',
   'create_order',
@@ -732,7 +741,7 @@ export const ORDER_RULES: Readonly<Record<OrderRule, Check>> = {
     );
     const hintIds: ReadonlySet<string> = new Set(hints.map((node) => node.id));
     return (
-      (!createsOrder(flow) || offered.size > 0) &&
+      (!createsOrder(flow) || (offered.size > 0 && flow.nodes.every(knowsTheHint))) &&
       hints.every(
         (node) =>
           speaksFixed(node, RETELL_COMBO_HINT_TEXT) &&

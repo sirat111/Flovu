@@ -2016,6 +2016,7 @@ export {
   type RetellNodeType,
   RetellNodeSchema,
   type RetellNode,
+  type RetellDisplayPosition,
   RetellCustomToolSchema,
   type RetellCustomTool,
   RetellFlowSchema,

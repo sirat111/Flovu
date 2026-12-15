@@ -11,9 +11,6 @@ import { RETELL_END_NOT_COMPLETED, RETELL_ORDER_YES_CONDITION } from '@fluvo/sch
 // er kündigt ein Verbinden an; das Gespräch endet mit dem ehrlichen Endsatz. Zusammenfassung, Wartesatz beim Anlegen
 // und die Sätze danach stehen bei den festen Werten in `packages/schemas`, gegen die die Prüfliste prüft.
 
-// S7, Warten beim Angebot.
-export const QUOTE_WAIT = 'Einen Moment, ich prüfe das kurz.';
-
 // S5, ein Hinweis oder eine Rückfrage des Servers, wörtlich; nur, wenn der Server nicht übergeben will.
 export const SERVER_HINT = '{{quote_say}}';
 
@@ -59,7 +56,8 @@ export const TAKE_PROMPT = `Nimm die Bestellung auf. Gäste sagen oft alles in e
 Für die Bestellung brauchst du:
 - jedes Gericht mit Menge und den Wahlen, nach denen das System fragt (zum Beispiel Größe),
 - ob abgeholt oder geliefert wird. Nennt der Gast eine Adresse, ist es Lieferung: Bestätige das kurz. Ist es offen, frag: „Möchten Sie abholen, oder sollen wir liefern?"
-- bei Lieferung nur, dass geliefert wird. Nach der Adresse fragst du hier nicht; sie wird im nächsten Schritt geprüft. Nennt der Gast sie schon, merk sie dir.
+- bei Lieferung nur, dass geliefert wird. Nach der Adresse fragst du hier nicht; sie wird im nächsten Schritt geprüft. Nennt der Gast sie schon, merk sie dir,
+- den Namen, auf den die Bestellung laufen soll. Danach fragst du erst ganz am Schluss.
 
 Prüf mit check_menu_item jedes Gericht, jedes Extra und jedes „ohne", sobald der Gast es nennt: einmal je Gericht, auch bei mehreren Stück. Extras und „ohne" gibst du beim Gericht mit, so wie der Gast sie sagt. ${ANSWER_RULE} Fragt das System nach (Größe, Wahl, welches Gericht, welches Extra, welche Zutat), stell genau diese Frage. Nach jeder Rückfrage des Systems (Größe, Wahl, Gericht, Extra, Zutat) ersetzt du nur die erfragte Angabe durch die Kennung und gibst alle übrigen Angaben zum Gericht wieder mit. Merk dir zu jedem Gericht die Kennungen aus der Antwort, auch die der Extras und Zutaten. Ändert sich etwas am Gericht (Größe, Wahl, Extra, „ohne"), prüf es neu mit allen bisherigen Kennungen und der neuen Angabe; sonst prüf dasselbe nicht noch einmal. Nennt eine Antwort spoken_index, betrifft sie den Namen an dieser Stelle in extras oder without (ab 0): Nach einer Rückfrage ersetzt du genau ihn durch die gewählte Kennung; gibt es ihn nicht, lässt du genau ihn weg. Will der Gast keins der genannten, lass genau diesen Namen weg, sag ihm, dass es das so nicht gibt, und prüf erneut.
 
@@ -69,21 +67,26 @@ Fragt der Gast nach Allergenen oder Inhaltsstoffen eines Gerichts, sag: „Dazu 
 
 Fragt der Gast nach Spuren oder nennt er eine Allergie oder Unverträglichkeit, sag: „Spuren kann ich leider nicht ausschließen."
 
-Hast du alles, frag einmal: „Darf es sonst noch etwas sein?"`;
+Hast du alles außer dem Namen, frag einmal: „Darf es sonst noch etwas sein?" Ist das alles und hast du noch keinen Namen, frag: „Auf welchen Namen darf ich die Bestellung aufnehmen?" Will der Gast keinen nennen, sag: „Ohne Namen kann ich die Bestellung nicht aufnehmen. Ein Vorname genügt." Name und Bestellart fragst du nur einmal, auch nach einer Änderung. Ist nach einer Prüfung, Änderung oder Wiederholung nichts mehr offen, schließ immer mit der Frage: „Ist das dann alles?"`;
 
 // Liefer-Schritt (texte.md §3, Variante A „Lieferung“), ohne gemerkte Adresse: Die Vorlage bietet `get_customer_by_phone`
 // nicht an.
-export const DELIVERY_PROMPT = `Es wird geliefert. Prüf mit validate_address die Adresse oder den Ort, den der Gast schon genannt hat, oder frag nach Straße, Hausnummer und Postleitzahl. ${ANSWER_RULE} Fragt das System nach (Postleitzahl, Ortsteil), stell genau diese Frage.`;
+export const DELIVERY_PROMPT = `Es wird geliefert. Prüf mit validate_address die Adresse oder den Ort, den der Gast schon genannt hat, oder frag nach Straße, Hausnummer und Postleitzahl. ${ANSWER_RULE} Fragt das System nach (Postleitzahl, Ortsteil), stell genau diese Frage. Liegt die Adresse im Liefergebiet, frag nach dem Satz des Systems: „Passt das für Sie?" Liegt sie nicht darin, frag: „Haben Sie eine andere Adresse, oder möchten Sie abholen?"`;
+
+// Nach zwei ungültigen Aufrufen hintereinander. Der Gast muss antworten, sonst ginge es ohne ihn im Kreis.
+export const QUOTE_AGAIN =
+  'Das habe ich leider nicht richtig erfasst. Sagen Sie mir die Bestellung bitte noch einmal.';
 
 // Bedingungen der Kanten (Studio `BED`).
 export const CONDITIONS = {
   cancel: 'Der Gast möchte doch nichts bestellen oder das Gespräch ohne Bestellung beenden.',
   takeDone:
-    'Der Gast hat seine Gerichte genannt und gesagt, dass das alles ist, und er holt ab: mindestens ein Gericht, jedes vom System geprüft.',
+    'Der Gast hat seine Gerichte genannt und gesagt, dass das alles ist, er hat einen Namen genannt, und er holt ab: mindestens ein Gericht, jedes vom System geprüft.',
   takeDeliver:
-    'Der Gast hat seine Gerichte genannt und gesagt, dass das alles ist, und es wird geliefert.',
-  deliveryDone: 'Die Adresse ist vom System geprüft und liegt im Liefergebiet.',
-  deliverySwitch: 'Der Gast will doch abholen.',
+    'Der Gast hat seine Gerichte genannt und gesagt, dass das alles ist, er hat einen Namen genannt, und es wird geliefert: mindestens ein Gericht, jedes vom System geprüft.',
+  deliveryDone:
+    'Die Adresse ist vom System geprüft und liegt im Liefergebiet, und der Gast ist einverstanden und will nichts ändern.',
+  deliverySwitch: 'Der Gast will doch abholen oder an den Gerichten etwas ändern oder ergänzen.',
   // Wortlaut in `packages/schemas`: Die Prüfliste verlangt genau diese Bedingung vor `create_order`.
   yes: RETELL_ORDER_YES_CONDITION,
   change:
@@ -122,7 +125,7 @@ export const TOOL_TEXT = {
   validateAddress:
     'Prüft, ob an eine Adresse geliefert wird. Antwortet mit einem nächsten Schritt und einem Satz say für den Gast.',
   quoteOrder:
-    'Legt aus den Kennungen der geprüften Gerichte ein Angebot für die ganze Bestellung an, mit dem Namen des Gastes und bei Lieferung der vollen Adresse. Antwortet mit einem nächsten Schritt und einem Satz say für den Gast.',
+    'Legt aus den Kennungen der geprüften Gerichte ein Angebot für die ganze Bestellung an, mit dem Namen des Gastes und bei Lieferung der vollen Adresse. Antwortet mit einem nächsten Schritt und einem Satz say für den Gast. Ist next_step retry_call, ruf erneut auf und berichtige genau die Felder aus issues; Kennungen übernimmst du wörtlich aus den Ergebnissen von check_menu_item. Bei unrecognized_keys lass jedes Feld weg, das hier nicht beschrieben ist.',
   // Ohne Beschreibung des einzigen Arguments: Die Nummer setzt Retell ein, das Sprachmodell füllt nichts aus.
   createOrder: 'Legt die Bestellung aus dem vorgelesenen Angebot an.',
   query:

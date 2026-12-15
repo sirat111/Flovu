@@ -23,6 +23,7 @@ import {
   RETELL_SETUP_LIMITS,
   type AgentSpec,
   type NextStep,
+  type RetellDisplayPosition,
   type RetellAgentSettings,
   type RetellCustomTool,
   type RetellEdge,
@@ -39,7 +40,7 @@ import {
   HUMAN_CONDITION,
   HUMAN_EXAMPLES,
   NOT_HUMAN_EXAMPLES,
-  QUOTE_WAIT,
+  QUOTE_AGAIN,
   SERVER_HINT,
   TAKE_PROMPT,
   TOOL_TEXT,
@@ -314,6 +315,9 @@ const NODE = {
   delivery: 'delivery',
   quote: 'quote',
   quoteCheck: 'quote_check',
+  quoteRetry: 'quote_retry',
+  quoteRetryCheck: 'quote_retry_check',
+  quoteAgain: 'quote_again',
   quoteAsk: 'quote_ask',
   hintBack: 'hint_back',
   comboHint: 'combo_hint',
@@ -457,6 +461,97 @@ const endNode = (id: string, name: string, sentence: string): RetellNode => ({
   instruction: fixed(sentence),
 });
 
+// Das Angebot beim Server anlegen, ohne Wort an den Gast: Der Server antwortet schnell, ein Wartesatz hielte nur auf.
+const quoteNode = (id: string, name: string, next: string): RetellNode => ({
+  id,
+  name,
+  type: 'function',
+  tool_id: TOOL_IDS.quoteOrder,
+  tool_type: 'local',
+  wait_for_result: true,
+  speak_during_execution: false,
+  // Nach dem Ausführungsstatus, nicht erst über die Sonst-Kante: Vor ihr wägt Retell die Bedingungen globaler Knoten
+  // ab, und „Mensch“ beendete das Gespräch, obwohl der Server geantwortet hat.
+  edges: [
+    byValues(`e_${id}_success`, [[QUOTE.status, 'success']], next),
+    byValues(`e_${id}_failure`, [[QUOTE.status, 'failure']], next),
+  ],
+  else_edge: otherwise(`e_${id}`, next),
+});
+
+// Wohin die Antwort des Servers führt. Erst die Fehler und die Übergabe, dann die Zusammenfassung; Retell prüft die
+// Kanten der Reihe nach.
+const quoteCheckNode = (
+  id: string,
+  name: string,
+  prefix: string,
+  onInvalidArguments: string,
+): RetellNode => ({
+  id,
+  name,
+  type: 'branch',
+  edges: [
+    byValues(`e_${prefix}_status`, [[QUOTE.status, 'failure']], NODE.endNotCompleted),
+    byValues(
+      `e_${prefix}_retry`,
+      [
+        [QUOTE.ok, 'false'],
+        [QUOTE.error, 'invalid_arguments'],
+      ],
+      onInvalidArguments,
+    ),
+    byValues(`e_${prefix}_error`, [[QUOTE.ok, 'false']], NODE.endNotCompleted),
+    byValues(
+      `e_${prefix}_human`,
+      [
+        [QUOTE.ok, 'true'],
+        [QUOTE.next, 'hand_to_human'],
+      ],
+      NODE.endNotCompleted,
+    ),
+    byValues(
+      `e_${prefix}_ok`,
+      [
+        [QUOTE.ok, 'true'],
+        [QUOTE.next, 'proceed'],
+      ],
+      NODE.summary,
+    ),
+    byValues(
+      `e_${prefix}_combo`,
+      [
+        [QUOTE.ok, 'true'],
+        [QUOTE.next, COMBO_HINT_STEP],
+      ],
+      NODE.comboHint,
+    ),
+    ...ASK_STEPS.map((step) =>
+      byValues(
+        `e_${prefix}_${step}`,
+        [
+          [QUOTE.ok, 'true'],
+          [QUOTE.next, step],
+        ],
+        NODE.quoteAsk,
+      ),
+    ),
+    // Der Satz des Servers nur bei einem bekannten nächsten Schritt, der keine Übergabe ist.
+    ...HINT_STEPS.map((step) =>
+      byValues(
+        `e_${prefix}_${step}`,
+        [
+          [QUOTE.ok, 'true'],
+          [QUOTE.next, step],
+        ],
+        NODE.hintBack,
+      ),
+    ),
+  ],
+  // Jede andere Antwort, auch eine, deren `ok` anders abgelegt ist als erwartet, endet ohne Satz des Servers: Er
+  // könnte ein Verbinden ankündigen.
+  else_edge: otherwise(`e_${prefix}_else`, NODE.endNotCompleted),
+});
+
 // Der Kombi-Hinweis und die Antwort des Gastes darauf.
 function comboNodes(): RetellNode[] {
   return [
@@ -530,82 +625,19 @@ function takingNodes(): RetellNode[] {
         byPrompt('e_delivery_cancel', CONDITIONS.cancel, NODE.endCancel),
       ],
     },
+    // Ungültige Argumente: Die KI berichtigt ihren Aufruf einmal still, mit der Antwort des Servers vor Augen. Beim
+    // zweiten Mal bittet sie den Gast, die Bestellung zu wiederholen; ohne sein Wort geht es nicht weiter.
+    quoteNode(NODE.quote, 'Angebot anlegen', NODE.quoteCheck),
+    quoteCheckNode(NODE.quoteCheck, 'Angebot geprüft', 'qc', NODE.quoteRetry),
+    quoteNode(NODE.quoteRetry, 'Angebot berichtigen', NODE.quoteRetryCheck),
+    quoteCheckNode(NODE.quoteRetryCheck, 'Berichtigung geprüft', 'qr', NODE.quoteAgain),
     {
-      id: NODE.quote,
-      name: 'Angebot anlegen',
-      type: 'function',
-      tool_id: TOOL_IDS.quoteOrder,
-      tool_type: 'local',
-      wait_for_result: true,
-      speak_during_execution: true,
-      instruction: fixed(QUOTE_WAIT),
-      else_edge: otherwise('e_quote', NODE.quoteCheck),
-    },
-    {
-      // Erst die Fehler und die Übergabe, dann die Zusammenfassung; Retell prüft die Kanten der Reihe nach.
-      id: NODE.quoteCheck,
-      name: 'Angebot geprüft',
-      type: 'branch',
-      edges: [
-        byValues('e_qc_status', [[QUOTE.status, 'failure']], NODE.endNotCompleted),
-        byValues(
-          'e_qc_retry',
-          [
-            [QUOTE.ok, 'false'],
-            [QUOTE.error, 'invalid_arguments'],
-          ],
-          NODE.take,
-        ),
-        byValues('e_qc_error', [[QUOTE.ok, 'false']], NODE.endNotCompleted),
-        byValues(
-          'e_qc_human',
-          [
-            [QUOTE.ok, 'true'],
-            [QUOTE.next, 'hand_to_human'],
-          ],
-          NODE.endNotCompleted,
-        ),
-        byValues(
-          'e_qc_ok',
-          [
-            [QUOTE.ok, 'true'],
-            [QUOTE.next, 'proceed'],
-          ],
-          NODE.summary,
-        ),
-        byValues(
-          'e_qc_combo',
-          [
-            [QUOTE.ok, 'true'],
-            [QUOTE.next, COMBO_HINT_STEP],
-          ],
-          NODE.comboHint,
-        ),
-        ...ASK_STEPS.map((step) =>
-          byValues(
-            `e_qc_${step}`,
-            [
-              [QUOTE.ok, 'true'],
-              [QUOTE.next, step],
-            ],
-            NODE.quoteAsk,
-          ),
-        ),
-        // Der Satz des Servers nur bei einem bekannten nächsten Schritt, der keine Übergabe ist.
-        ...HINT_STEPS.map((step) =>
-          byValues(
-            `e_qc_${step}`,
-            [
-              [QUOTE.ok, 'true'],
-              [QUOTE.next, step],
-            ],
-            NODE.hintBack,
-          ),
-        ),
-      ],
-      // Jede andere Antwort, auch eine, deren `ok` anders abgelegt ist als erwartet, endet ohne Satz des Servers: Er
-      // könnte ein Verbinden ankündigen.
-      else_edge: otherwise('e_qc_else', NODE.endNotCompleted),
+      id: NODE.quoteAgain,
+      name: 'Bestellung noch einmal',
+      type: 'conversation',
+      instruction: fixed(QUOTE_AGAIN),
+      edges: [byPrompt('e_quote_again_cancel', CONDITIONS.cancel, NODE.endCancel)],
+      else_edge: otherwise('e_quote_again_else', NODE.take),
     },
     {
       // Die Rückfrage nach Name oder Straße ist der Satz des Servers. Auf die Antwort des Gastes legt die KI das Angebot
@@ -683,7 +715,44 @@ function orderingNodes(): RetellNode[] {
   ];
 }
 
-const nodes = (): RetellNode[] => [...takingNodes(), ...orderingNodes()];
+// Platz jedes Knotens in der Ansicht des Dashboards, als Spalte und Zeile: der gerade Weg einer Bestellung in Zeile 0 von
+// links nach rechts, Rückfragen darüber, Umwege darunter, die Enden rechts. Ohne Angabe legt Retell alle Knoten
+// übereinander. Auf das Gespräch wirkt das nicht.
+const PLACES: Readonly<Record<(typeof NODE)[keyof typeof NODE], readonly [number, number]>> = {
+  start: [0, 0],
+  take: [1, 0],
+  delivery: [2, 1],
+  quote: [3, 0],
+  quote_check: [4, 0],
+  quote_retry: [4, 1],
+  quote_retry_check: [5, 1],
+  quote_again: [5, 2],
+  quote_ask: [5, -1],
+  hint_back: [4, -1],
+  combo_hint: [6, 1],
+  combo_answer: [7, 1],
+  summary: [5, 0],
+  order: [6, 0],
+  requote: [7, -1],
+  end_ordered: [8, 0],
+  end_already_ordered: [8, -1],
+  end_unclear: [8, 1],
+  end_cancel: [9, 0],
+  end_not_completed: [9, 1],
+};
+const COLUMN_WIDTH = 640;
+// Hoch genug für den längsten Knoten, die Verzweigung nach dem Angebot.
+const ROW_HEIGHT = 1400;
+const BEGIN_TAG: RetellDisplayPosition = { x: -320, y: 0 };
+
+const placed = (node: RetellNode): RetellNode => {
+  const place = Object.entries(PLACES).find(([id]) => id === node.id)?.[1];
+  if (place === undefined) throw new Error(`buildRetellSetup: node ${node.id} has no place`);
+  const [column, row] = place;
+  return { ...node, display_position: { x: column * COLUMN_WIDTH, y: row * ROW_HEIGHT } };
+};
+
+const nodes = (): RetellNode[] => [...takingNodes(), ...orderingNodes()].map(placed);
 
 // Ein Platzhalter in einem Standardwert wird nicht ersetzt; der Name steht deshalb schon im Text.
 const withRestaurantName = (textValue: string, restaurantName: string): string =>
@@ -700,6 +769,7 @@ function flowOf(spec: AgentSpec): RetellFlow {
   return {
     start_speaker: 'agent',
     start_node_id: NODE.start,
+    begin_tag_display_position: BEGIN_TAG,
     flex_mode: false,
     global_prompt: GLOBAL_PROMPT,
     model_config: { type: 'cascading', primary: { model: RETELL_MODEL }, temperature: 0 },

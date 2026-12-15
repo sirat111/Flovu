@@ -745,7 +745,7 @@ const QUOTE_CASES: readonly QuoteCase[] = [
     label: 'invalid arguments',
     args: { ...PICKUP, total_cents: 2400 },
     options: {},
-    expected: { node: NODE.take },
+    expected: { node: NODE.quoteRetry },
   },
   {
     label: 'a failed check (call ended)',
@@ -779,6 +779,62 @@ describe('the edges after quote_order', () => {
       const spoken = heard(node, vars);
       expect(spoken).toBe(expected.hears?.(answer));
       expect(spoken ?? '').not.toMatch(PROMISE);
+    }
+  });
+
+  // Nach ungültigen Argumenten berichtigt die KI ihren Aufruf einmal still; der Gast hört davon nichts. Scheitert auch
+  // das, bittet die KI ihn noch einmal um die Bestellung; ohne sein Wort geht es nicht weiter.
+  it.each(QUOTE_CASES)(
+    'after the silent second try: $label',
+    async ({ args, options, expected }) => {
+      const answer = await answerOf('quote_order', args, options);
+      const vars = afterAnswer(DEFAULTS, QUOTE_TOOL, answer);
+      const node = landing(flow, nodeById(flow, NODE.quoteRetry), vars);
+      if (expected.node !== NODE.quoteRetry) {
+        expect(node.id).toBe(expected.node);
+        expect(heard(node, vars)).toBe(expected.hears?.(answer));
+        return;
+      }
+      expect(node.id).toBe(NODE.quoteAgain);
+      expect(heard(node, vars)).toMatch(/noch einmal/);
+      // Keine Kante „immer“: Sie überginge einen Gast, der jetzt doch nicht mehr will.
+      expect(node.always_edge).toBeUndefined();
+      expect(edgesOf(node).map((edge) => edge.destination_node_id)).toEqual(
+        expect.arrayContaining([NODE.endCancel, NODE.take]),
+      );
+      expect(node.else_edge?.destination_node_id).toBe(NODE.take);
+    },
+  );
+
+  // Vor der Sonst-Kante wägt Retell die Bedingungen globaler Knoten ab; „Mensch“ beendete sonst das Gespräch, obwohl
+  // der Server geantwortet hat.
+  it('leaves both calls by the execution status, before any global node', () => {
+    for (const id of [NODE.quote, NODE.quoteRetry]) {
+      const node = nodeById(flow, id);
+      for (const status of ['success', 'failure']) {
+        const vars = { ...DEFAULTS, [QUOTE_TOOL.execution_status_variable ?? '']: status };
+        const edge = (node.edges ?? []).find((e) => holds(e.transition_condition, vars));
+        expect(edge?.destination_node_id, `${id} ${status}`).toBe(
+          node.else_edge?.destination_node_id,
+        );
+      }
+    }
+  });
+
+  it('tells the model how to correct its own call', () => {
+    expect(QUOTE_TOOL.description).toMatch(/retry_call.*issues.*unrecognized_keys/);
+  });
+
+  it('asks the server without a word to the guest, both times', () => {
+    for (const id of [NODE.quote, NODE.quoteRetry]) {
+      const node = nodeById(flow, id);
+      expect(node, id).toMatchObject({
+        type: 'function',
+        tool_id: QUOTE_TOOL.tool_id,
+        wait_for_result: true,
+        speak_during_execution: false,
+      });
+      expect(node.instruction, id).toBeUndefined();
     }
   });
 

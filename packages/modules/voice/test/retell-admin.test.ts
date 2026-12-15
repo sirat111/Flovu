@@ -876,6 +876,18 @@ describe('createRetellAgentAdmin: read back', () => {
     });
   });
 
+  // Nur die Ansicht: Ein verschobener Knoten hielte sonst Abgleich und Veröffentlichen an.
+  it('a node moved in the dashboard is no mismatch', async () => {
+    const ref = await created();
+    emu.tamperFlow(ref.flowId, 0, (flow) => {
+      delete flow['begin_tag_display_position'];
+      const nodes: unknown = flow['nodes'];
+      if (!Array.isArray(nodes) || !isRecord(nodes[0])) throw new Error('Testaufbau: kein Knoten');
+      nodes[0]['display_position'] = { x: 12, y: 34.5 };
+    });
+    expect(await admin.readBack(ref, 0, specWith())).toEqual({ ok: true });
+  });
+
   it('a greeting at the agent is no field of a voice agent and is not checked', async () => {
     const ref = await created();
     emu.tamperAgent(ref.agentId, 0, (agent) => {
