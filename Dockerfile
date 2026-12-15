@@ -1,5 +1,6 @@
 # Image des fluvo-Servers samt gebauter Tablet-App (ADR 0059 Frage 3). Drei Ziele:
-#   app     der Server, so läuft er im Betrieb, dazu die zwei Befehle der Telefon-KI, die Retell rufen
+#   app     der Server, so läuft er im Betrieb, samt Betreiber-App und Konto-Befehl des Betreiber-Bereichs, dazu die
+#           zwei Befehle der Telefon-KI, die Retell rufen
 #   ops     Laufzeit-Pakete wie app, dazu Migrationen und die Betreiber-Skripte samt Umbau-Läufer — für
 #           kurzlebige Umbau- und Betreiber-Container (ADR 0059 Fragen 7 und 10, ADR 0064); keine
 #           Entwicklungswerkzeuge: der Umbau-Läufer nutzt den Migrator aus drizzle-orm, nicht drizzle-kit.
@@ -80,6 +81,12 @@ FROM prod-deps AS app-files
 COPY packages packages
 COPY apps/api/src apps/api/src
 COPY apps/api/demo/enable-ts.mjs apps/api/demo/ts-extension-resolver.mjs apps/api/demo/
+# Der Konto-Befehl des Betreiber-Bereichs läuft im laufenden Programm-Container (ADR 0071 Punkt 7): nur er und was er
+# aus seinem Ordner lädt, kein weiteres Betreiber-Skript (tools/image-check/operator-command-image.test.mjs).
+# ops-output.ts braucht er auch; die Datei kopiert der Block der Telefon-KI weiter unten, nur einmal.
+COPY apps/api/ops/operator-account.ts apps/api/ops/operator-account-args.ts apps/api/ops/operator-account-ports.ts \
+     apps/api/ops/operator-account-run.ts apps/api/ops/operator-account-terminal.ts \
+     apps/api/ops/
 COPY --from=web-build /app/apps/web-staff/dist apps/web-staff/dist
 # Die Betreiber-App liefert nur der laufende Server aus, nicht das Umbau-Image.
 COPY --from=web-operator-build /app/apps/web-operator/dist apps/web-operator/dist

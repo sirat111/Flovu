@@ -130,6 +130,290 @@ check_legacy_names() {
   die "Alte Einstellungsnamen gesetzt (${#pairs[@]}): ${joined%, }. In der Umgebungsdatei bzw. der Shell umbenennen, dann neu starten."
 }
 
+# Wert eines Namens aus einer Einstellungs- oder Geheimnisdatei nach FIELD_VALUE, ohne ihn auszugeben; FIELD_COUNT
+# sagt, wie oft der Name dort steht (0: fehlt). Zeilenweise gelesen, nie eingelesen (`source`).
+field_of() {
+  local file="$1" name="$2" line
+  FIELD_VALUE=''
+  FIELD_COUNT=0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    if [[ "$line" == "$name="* ]]; then
+      FIELD_VALUE="${line#*=}"
+      FIELD_COUNT=$((FIELD_COUNT + 1))
+    fi
+  done <"$file"
+}
+
+# Compose-Konfiguration der Fassung prüfen, bevor etwas geholt, gesichert oder gestartet wird. Die Ausgabe von
+# Compose bleibt ungezeigt, weil sie Werte aus den Geheimnisdateien zitieren kann (etwa bei einer kaputten
+# Zeile); genannt werden nur die Namen fehlender Pflicht-Variablen. Alles andere zeigt der Aufruf von Hand.
+check_compose_config() {
+  local out line names=()
+  out="$(dc "$1" --profile ops config -q 2>&1)" && return 0
+  while IFS= read -r line; do
+    if [[ "$line" =~ required\ variable\ ([A-Z_][A-Z0-9_]{0,60})\ is\ missing\ a\ value ]]; then
+      names+=("${BASH_REMATCH[1]}")
+    fi
+  done <<<"$out"
+  if ((${#names[@]} > 0)); then
+    local joined
+    printf -v joined '%s, ' "${names[@]}"
+    die "Compose-Konfiguration ungültig (config -q): ${joined%, } ohne Wert in der Server-Umgebungsdatei (server.env). Eintragen, dann noch einmal; Weg in docs/betrieb-betreiber-bereich.md, Schritt 2."
+  fi
+  die 'Compose-Konfiguration ungültig. Die Meldung von Compose zeigt dieser Befehl nicht (sie kann Werte enthalten); von Hand ansehen mit: docker compose -f <app>/deploy/server/compose.yml --env-file <server.env> --env-file <state>/release.env --profile ops config -q'
+}
+
+# Name, Zugang und Schlüssel des Betreiber-Bereichs (ADR 0071) in Form, bevor deploy.sh eine neue oder rollback.sh die
+# vorige Fassung startet: Ohne sie startet das Programm nicht. Die Meldungen nennen nur Feldnamen und Dateinamen, nie Werte.
+OPERATOR_LABEL='[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?'
+OPERATOR_PASSWORD_PATTERN='^[A-Za-z0-9._~:/?&=%+@,-]{32,200}$'
+OPERATOR_TOTP_KEY_PATTERN='^[A-Za-z0-9_-]{43}$'
+OPERATOR_GUIDE='docs/betrieb-betreiber-bereich.md, Schritt 2'
+OPERATOR_WARNINGS=0
+
+# Was der Start jeder Fassung braucht: Betreiber-Name in server.env, Passwort und Schlüssel in app.env in ihrer Form.
+check_operator_start() {
+  local public
+  field_of "$ENV_FILE" FLOVU_PUBLIC_HOST
+  public="$FIELD_VALUE"
+  field_of "$ENV_FILE" FLOVU_OPERATOR_HOST
+  ((FIELD_COUNT == 1)) && [[ -n "$FIELD_VALUE" ]] ||
+    die "FLOVU_OPERATOR_HOST fehlt in der Server-Umgebungsdatei (server.env) oder steht mehrfach da ($OPERATOR_GUIDE)."
+  [[ "$FIELD_VALUE" =~ ^$OPERATOR_LABEL(\.$OPERATOR_LABEL)+$ && ! "$FIELD_VALUE" =~ ^[0-9.]+$ &&
+    "$FIELD_VALUE" != *.localhost && "$FIELD_VALUE" != "$public" ]] ||
+    die "FLOVU_OPERATOR_HOST in server.env ist kein eigener Rechnername (klein, mit Punkt, nicht .localhost, verschieden von FLOVU_PUBLIC_HOST)."
+
+  field_of "$ENV_FILE" FLOVU_SECRETS_DIR
+  OPERATOR_SECRETS="$FIELD_VALUE"
+  [[ -n "$OPERATOR_SECRETS" && -f "$OPERATOR_SECRETS/app.env" && -r "$OPERATOR_SECRETS/app.env" ]] ||
+    die 'app.env im Ordner FLOVU_SECRETS_DIR fehlt oder ist nicht lesbar.'
+  field_of "$OPERATOR_SECRETS/app.env" FLOVU_OPERATOR_PASSWORD
+  ((FIELD_COUNT == 1)) && [[ "$FIELD_VALUE" =~ $OPERATOR_PASSWORD_PATTERN ]] ||
+    die "FLOVU_OPERATOR_PASSWORD in app.env fehlt, ist leer, steht mehrfach da oder hat nicht die Form eines erzeugten Passworts ($OPERATOR_GUIDE)."
+  field_of "$OPERATOR_SECRETS/app.env" FLOVU_OPERATOR_TOTP_KEY
+  ((FIELD_COUNT == 1)) && [[ "$FIELD_VALUE" =~ $OPERATOR_TOTP_KEY_PATTERN ]] ||
+    die "FLOVU_OPERATOR_TOTP_KEY in app.env fehlt, ist leer, steht mehrfach da oder ist nicht 32 Byte in base64url ohne = ($OPERATOR_GUIDE)."
+  FIELD_VALUE=''
+}
+
+# Das Programm meldet sich mit dem Passwort aus app.env an; gesetzt wurde die Rolle mit dem aus db.env. Ohne lesbare
+# db.env startet die Datenbank nicht, und der Vergleich ließe sich nicht prüfen: immer Abbruch. Ein abweichendes oder
+# fehlendes Passwort in db.env bricht ab, mit `warn` als Argument (Rückroll) wird es laut gewarnt und in
+# OPERATOR_WARNINGS gezählt: Es trifft nur den Betreiber-Bereich, die Restaurants sollen zurückkommen. Nach
+# check_operator_start.
+check_operator_db_password() {
+  local mode="${1:-}" password problem=''
+  [[ -f "$OPERATOR_SECRETS/db.env" && -r "$OPERATOR_SECRETS/db.env" ]] ||
+    die 'db.env im Ordner FLOVU_SECRETS_DIR fehlt oder ist nicht lesbar; ohne sie startet die Datenbank nicht, und das Passwort der Betreiber-Rolle lässt sich nicht abgleichen.'
+  field_of "$OPERATOR_SECRETS/db.env" FLOVU_OPERATOR_PASSWORD
+  password="$FIELD_VALUE"
+  if ((FIELD_COUNT != 1)); then
+    problem="FLOVU_OPERATOR_PASSWORD in db.env fehlt oder steht mehrfach da ($OPERATOR_GUIDE)."
+  else
+    field_of "$OPERATOR_SECRETS/app.env" FLOVU_OPERATOR_PASSWORD
+    [[ "$FIELD_VALUE" == "$password" ]] ||
+      problem="FLOVU_OPERATOR_PASSWORD in app.env stimmt nicht mit dem in db.env überein ($OPERATOR_GUIDE)."
+  fi
+  password=''
+  FIELD_VALUE=''
+  [[ -z "$problem" ]] && return 0
+  [[ "$mode" == warn ]] || die "$problem"
+  warn "Betreiber-Bereich: $problem Der Rückroll geht weiter; ohne passendes Passwort kommt nur der Betreiber-Bereich nicht an die Datenbank."
+  OPERATOR_WARNINGS=$((OPERATOR_WARNINGS + 1))
+}
+
+# Vor dem Start einer neuen Fassung (deploy.sh): alles streng. Die Erlaubnisliste prüft deploy.sh eigens
+# (check_operator_allow, check_operator_allow_compose).
+check_operator_settings() {
+  check_operator_start
+  check_operator_db_password
+}
+
+# Vor dem Start der vorigen Fassung (rollback.sh): wie deploy.sh, nur der Passwort-Abgleich mit db.env warnt. Die
+# Erlaubnisliste bleibt hart: `up` kann den Türsteher mit der geänderten server.env neu erstellen. Den Abgleich mit
+# Compose ruft rollback.sh danach eigens auf.
+check_operator_settings_for_rollback() {
+  check_operator_start
+  check_operator_allow
+  check_operator_db_password warn
+}
+
+# Ein Eintrag der Erlaubnisliste: IPv4 oder IPv6 mit Präfix, so wie Traefik ihn als CIDR annimmt (keine führende Null
+# im IPv4-Teil, höchstens ein `::`, Gruppen mit ein bis vier Hex-Ziffern). Rückgabe 0: gut, 1: keine CIDR, 2: Präfix zu
+# weit, 3: IPv4 in IPv6-Schreibweise. Mindest-Präfix IPv4 /24, IPv6 /48: Ein vertipptes `/3` statt `/32` oder ein `/0`
+# öffnete den Betreiber-Namen still für alle; „alle erlaubt“ gibt es nur über die fehlende Zeile. Beginnt eine IPv6 mit
+# 80 Null-Bits und `ffff` (`::ffff:…`, gleich in welcher Schreibweise, auch mit IPv4 in Punktschreibweise am Ende),
+# wertet der Türsteher (Go, net.IPNet) sie als IPv4: `::ffff:0:0/96` wäre `0.0.0.0/0`, und das IPv6-Präfix sagte nichts.
+# Solche Einträge gibt es deshalb nicht, gleich welches Präfix; IPv4 wird direkt eingetragen.
+OPERATOR_ALLOW_OCTET='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])'
+OPERATOR_ALLOW_V4="^$OPERATOR_ALLOW_OCTET(\\.$OPERATOR_ALLOW_OCTET){3}/(3[0-2]|[12][0-9]|[0-9])\$"
+OPERATOR_ALLOW_V6_PREFIX='/(12[0-8]|1[01][0-9]|[1-9][0-9]|[0-9])$'
+OPERATOR_ALLOW_V6="^([0-9a-fA-F:]+)$OPERATOR_ALLOW_V6_PREFIX"
+OPERATOR_ALLOW_V6_DOTTED="^([0-9a-fA-F:]*:)$OPERATOR_ALLOW_OCTET(\\.$OPERATOR_ALLOW_OCTET){3}$OPERATOR_ALLOW_V6_PREFIX"
+OPERATOR_ALLOW_MIN_V4=24
+OPERATOR_ALLOW_MIN_V6=48
+allow_entry_ok() {
+  local entry="$1" address dotted=0 left right group zero=1 i
+  local -a groups=() head=() tail=()
+  if [[ "$entry" =~ $OPERATOR_ALLOW_V4 ]]; then
+    ((${entry##*/} >= OPERATOR_ALLOW_MIN_V4)) || return 2
+    return 0
+  fi
+  if [[ "$entry" =~ $OPERATOR_ALLOW_V6_DOTTED ]]; then
+    # Die IPv4 am Ende zählt als zwei Gruppen; gebraucht nur, um `::ffff:` zu erkennen, sonst keine CIDR für diese Liste.
+    address="${BASH_REMATCH[1]}0:0"
+    dotted=1
+  elif [[ "$entry" =~ $OPERATOR_ALLOW_V6 ]]; then
+    address="${BASH_REMATCH[1]}"
+  else
+    return 1
+  fi
+  [[ "$address" == *:* ]] || return 1
+  # Die Bash zerlegt ein `:` am Anfang in ein leeres Feld, eines am Ende gar nicht; deshalb eigens geprüft.
+  local IFS=:
+  if [[ "$address" == *::* ]]; then
+    left="${address%%::*}"
+    right="${address#*::}"
+    [[ "$right" != *::* && "$right" != :* && "$right" != *: && "$left" != :* && "$left" != *: ]] || return 1
+    [[ -z "$left" ]] || head=($left)
+    [[ -z "$right" ]] || tail=($right)
+    ((${#head[@]} + ${#tail[@]} <= 7)) || return 1
+    groups=("${head[@]}")
+    for ((i = ${#head[@]} + ${#tail[@]}; i < 8; i++)); do groups+=(0); done
+    groups+=("${tail[@]}")
+  else
+    [[ "$address" != :* && "$address" != *: ]] || return 1
+    groups=($address)
+    ((${#groups[@]} == 8)) || return 1
+  fi
+  for group in "${groups[@]}"; do
+    [[ "$group" =~ ^[0-9a-fA-F]{1,4}$ ]] || return 1
+  done
+  for i in 0 1 2 3 4; do
+    ((16#${groups[i]} == 0)) || zero=0
+  done
+  if ((zero && 16#${groups[5]} == 0xffff)); then return 3; fi
+  ((dotted == 0)) || return 1
+  ((${entry##*/} >= OPERATOR_ALLOW_MIN_V6)) || return 2
+}
+
+# Erlaubnisliste des Betreiber-Namens (ADR 0071 Nachtrag 2026-12-11) in server.env, bevor der Türsteher neu entsteht —
+# in deploy.sh, rollback.sh und recreate-proxy.sh gleich hart: Ein Abbruch hier startet nichts. Fehlt die Zeile, lässt
+# Compose alle zu. Steht sie da, genau einmal als `FLOVU_OPERATOR_ALLOW=<liste>` am Zeilenanfang ohne Anführungszeichen,
+# eine Liste von CIDR-Einträgen, durch Kommas getrennt, nur aus 0-9, a-f, A-F, `.`, `:`, `/` und `,`, jeder mit
+# Mindest-Präfix (allow_entry_ok). Jede andere Form liest Compose anders als dieses Skript (Anführungszeichen weg,
+# `export`, bei doppelter Zeile die letzte, Werte über mehrere Zeilen); geprüft wäre sonst nicht, was der Türsteher
+# bekommt. Diese Regeln liefern verständliche Meldungen; was Compose am Ende wirklich liest, gleicht
+# check_operator_allow_compose ab. Der Wert wird nie gezeigt; Adressen sind Personendaten. Ergebnis in
+# OPERATOR_ALLOW_ENTRIES (0: keine Zeile, alle erlaubt).
+OPERATOR_ALLOW_SPAN="^[[:space:]]*(export[[:space:]]+)?[A-Za-z_][A-Za-z0-9_.-]*[[:space:]]*[=:][[:space:]]*([\"'])(.*)\$"
+OPERATOR_ALLOW_DQ_CLOSED='^([^"\\]|\\.)*"'
+allow_problem() {
+  FIELD_VALUE=''
+  die "FLOVU_OPERATOR_ALLOW in server.env: $1 (docs/betrieb-ernstfall.md, Abschnitt 10). Wert nicht gezeigt. Nichts gestartet; die Zeile berichtigen oder löschen (ohne Zeile sind alle Adressen erlaubt), dann den Befehl noch einmal."
+}
+check_operator_allow() {
+  local name=FLOVU_OPERATOR_ALLOW line number=0 mentions=0 entry result
+  OPERATOR_ALLOW_ENTRIES=0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    number=$((number + 1))
+    [[ "$line" =~ ^[[:space:]]*# ]] && continue
+    [[ "$line" == *"$name"* ]] && mentions=$((mentions + 1))
+    if [[ "$line" =~ $OPERATOR_ALLOW_SPAN ]]; then
+      if [[ "${BASH_REMATCH[2]}" == "'" ]]; then
+        [[ "${BASH_REMATCH[3]}" == *"'"* ]] || allow_problem "Zeile $number trägt einen Wert in Anführungszeichen über mehrere Zeilen; Compose liest die Datei dann anders als dieses Skript"
+      else
+        [[ "${BASH_REMATCH[3]}" =~ $OPERATOR_ALLOW_DQ_CLOSED ]] || allow_problem "Zeile $number trägt einen Wert in Anführungszeichen über mehrere Zeilen; Compose liest die Datei dann anders als dieses Skript"
+      fi
+    fi
+  done <"$ENV_FILE"
+  field_of "$ENV_FILE" "$name"
+  ((mentions == FIELD_COUNT)) || allow_problem "steht nicht in der Form $name=<Liste> am Zeilenanfang (ohne export, ohne Leerzeichen)"
+  ((FIELD_COUNT == 0)) && return 0
+  ((FIELD_COUNT == 1)) || allow_problem 'steht mehrfach da; eine Zeile behalten'
+  [[ "$FIELD_VALUE" != *$'\r'* ]] ||
+    allow_problem 'die Zeile endet mit einem Windows-Zeilenende (Zeichen CR); server.env mit Unix-Zeilenenden speichern'
+  [[ "$FIELD_VALUE" =~ ^[0-9a-fA-F.:/,]+$ && "$FIELD_VALUE" != ,* && "$FIELD_VALUE" != *, && "$FIELD_VALUE" != *,,* ]] ||
+    allow_problem 'ist leer oder enthält andere Zeichen als 0-9, a-f, A-F, Punkt, Doppelpunkt, Schrägstrich und Komma (keine Anführungszeichen)'
+  local IFS=,
+  for entry in $FIELD_VALUE; do
+    result=0
+    allow_entry_ok "$entry" || result=$?
+    case "$result" in
+      0) ;;
+      2) allow_problem "Eintrag $((OPERATOR_ALLOW_ENTRIES + 1)): Präfix zu weit (erlaubt IPv4 ab /$OPERATOR_ALLOW_MIN_V4, IPv6 ab /$OPERATOR_ALLOW_MIN_V6; alle Adressen nur ohne die Zeile)" ;;
+      3) allow_problem "Eintrag $((OPERATOR_ALLOW_ENTRIES + 1)): IPv4 in IPv6-Schreibweise nicht erlaubt, IPv4 direkt eintragen" ;;
+      *) allow_problem "Eintrag $((OPERATOR_ALLOW_ENTRIES + 1)) ist keine Adresse mit Präfix (CIDR, etwa /32 oder /64)" ;;
+    esac
+    OPERATOR_ALLOW_ENTRIES=$((OPERATOR_ALLOW_ENTRIES + 1))
+  done
+  FIELD_VALUE=''
+}
+
+# Das Netz unter den Form-Regeln von check_operator_allow: Die Skripte lesen server.env zeilenweise, Compose mit eigenem
+# Parser (Anführungszeichen über mehrere Zeilen, Rückstriche, BOM, `export`, doppelte Zeilen). Statt ihn nachzubauen,
+# wird Compose selbst gefragt, welchen Wert der Türsteher bekäme — mit derselben Aufstellung und denselben `--env-file`
+# wie beim Start (dc), nur der Dienst proxy, als JSON. Er muss genau der geprüfte sein, ohne Zeile genau die Vorgabe der
+# Aufstellung. Beide bestehen nur aus 0-9, a-f, A-F, `.`, `:`, `/` und `,`, die JSON nie umschreibt: Gleicher roher
+# JSON-Text heißt gleicher Wert, und ein Anführungszeichen oder Rückstrich im Wert von Compose macht ihn ungleich. Die
+# Zeile muss genau einmal in der Ausgabe stehen. Die Ausgabe enthält alle Einstellungen, auch Geheimnisse: Sie bleibt in
+# einer Variablen, wird nie gezeigt und nie in eine Datei geschrieben. Nach check_operator_allow und check_compose_config.
+OPERATOR_ALLOW_DEFAULT='0.0.0.0/0,::/0'
+OPERATOR_ALLOW_JSON='^[[:space:]]*"FLOVU_OPERATOR_ALLOW":[[:space:]]*"(.*)",?$'
+check_operator_allow_compose() {
+  local release="$1" out='' line expected found=0 same=0
+  field_of "$ENV_FILE" FLOVU_OPERATOR_ALLOW
+  expected="$FIELD_VALUE"
+  ((FIELD_COUNT > 0)) || expected="$OPERATOR_ALLOW_DEFAULT"
+  FIELD_VALUE=''
+  if ! out="$(dc "$release" config --format json proxy 2>/dev/null)"; then
+    out=''
+    die 'FLOVU_OPERATOR_ALLOW: Compose nannte den Wert für den Türsteher nicht (config --format json proxy gescheitert; Ausgabe nicht gezeigt). Nichts gestartet.'
+  fi
+  while IFS= read -r line; do
+    line="${line%$'\r'}"
+    if [[ "$line" =~ $OPERATOR_ALLOW_JSON ]]; then
+      found=$((found + 1))
+      [[ "${BASH_REMATCH[1]}" == "$expected" ]] && same=1
+    fi
+  done <<<"$out"
+  out=''
+  line=''
+  expected=''
+  ((found == 1 && same == 1)) ||
+    die 'FLOVU_OPERATOR_ALLOW in server.env: Docker liest die Zeile anders als geprüft; server.env um diese Zeile herum ansehen (Anführungszeichen, Rückstriche, unsichtbare Zeichen). Werte nicht gezeigt. Nichts gestartet; berichtigen oder die Zeile löschen (ohne Zeile sind alle Adressen erlaubt), dann den Befehl noch einmal (docs/betrieb-ernstfall.md, Abschnitt 10).'
+}
+
+# Stand der Erlaubnisliste für die Abschlussausgabe, nach check_operator_allow: nur die Zahl der Einträge, nie die Einträge.
+# Ein vertippter Feldname zeigt sich so als „nicht gesetzt“.
+say_operator_allow_state() {
+  local where='(FLOVU_OPERATOR_ALLOW in server.env)'
+  if ((OPERATOR_ALLOW_ENTRIES == 0)); then
+    say "Erlaubnisliste des Betreiber-Namens: nicht gesetzt, alle Adressen erlaubt $where."
+  elif ((OPERATOR_ALLOW_ENTRIES == 1)); then
+    say "Erlaubnisliste des Betreiber-Namens: gesetzt, 1 Eintrag $where, Wert nicht gezeigt."
+  else
+    say "Erlaubnisliste des Betreiber-Namens: gesetzt, $OPERATOR_ALLOW_ENTRIES Einträge $where, Werte nicht gezeigt."
+  fi
+}
+
+# pg_hba.conf liest die Datenbank nur beim Start ihres Containers aus der eingebundenen Datei. Hat
+# prepare-server.sh eine neue Aufstellung ausgepackt, sieht ein schon laufender Container noch die alte Datei;
+# neue Zeilen (etwa für fluvo_operator) wirkten dann nicht, und das Programm käme nicht an die Datenbank. Ohne
+# laufende Fassung (erstes Deployment) darf der Container fehlen.
+check_running_hba() {
+  local release="$1" first="$2" live shipped="$DEPLOY_DIR/postgres/pg_hba.conf"
+  [[ -f "$shipped" ]] || die 'postgres/pg_hba.conf fehlt neben dem Skript.'
+  # Der Pfad steht im Befehl der Shell im Container, nicht als eigenes Argument: Git-Bash (Prüfung unter Windows)
+  # schriebe ein Argument mit führendem `/` sonst in einen Windows-Pfad um.
+  if ! live="$(dc "$release" exec -T db sh -c 'exec cat /etc/postgresql/pg_hba.conf' 2>/dev/null)"; then
+    ((first)) && return 0
+    die 'pg_hba.conf des laufenden Datenbank-Containers nicht lesbar (läuft der Dienst db?). Erst klären: docker compose … ps db.'
+  fi
+  [[ "$live" == "$(<"$shipped")" ]] ||
+    die 'pg_hba.conf im laufenden Datenbank-Container ist nicht die ausgelieferte. Erst die Datenbank neu erstellen (kurze Unterbrechung): docker compose … up -d --force-recreate db — dann deploy.sh noch einmal (docs/betrieb-betreiber-bereich.md, Schritt 3).'
+}
+
 # Prüft eine Release-Datei und legt ihre Images in <präfix>_APP, <präfix>_OPS, <präfix>_BACKUP ab. Jede
 # Zeile muss genau `<schlüssel>=<image>` sein, jeder Schlüssel genau einmal; sonst Exit ≠ 0 und eine Zeile
 # in RELEASE_PROBLEM (ohne Inhalt der Datei).
@@ -215,6 +499,31 @@ healthy() {
 # Startet die Dienste einer Fassung, wartet auf gesund und prüft das Lebenszeichen.
 start_release() {
   dc "$1" up -d --wait --wait-timeout "$WAIT_SECONDS" >/dev/null 2>&1 && healthy "$1"
+}
+
+# Startprobe des Betreiber-Zugangs (apps/api/src/operator/db-probe.ts) aus dem Protokoll des Programms: Sie verweigert
+# den Start nicht, weil die Restaurants diesen Zugang nicht brauchen; ihre Zeile läse sonst niemand. Ergebnis in
+# OPERATOR_PROBE (`reachable`, `unreachable` oder leer, wenn keine Zeile kam), dazu OPERATOR_SQLSTATE (fünf Zeichen
+# oder leer). Es zählt die letzte Zeile: Ein Container, der neu startete, trägt auch die früheren. Gelesen werden nur
+# der Ereignisname und der SQLSTATE; das Protokoll selbst wird nie gezeigt. Die Probe läuft erst nach dem Lauschen,
+# deshalb wird eine kurze Weile gewartet.
+operator_probe() {
+  local release="$1" out line wait=$((WAIT_SECONDS < 30 ? WAIT_SECONDS : 30))
+  local deadline=$((SECONDS + wait))
+  OPERATOR_PROBE=''
+  OPERATOR_SQLSTATE=''
+  while true; do
+    out="$(dc "$release" logs --no-color --no-log-prefix app 2>/dev/null)" || out=''
+    while IFS= read -r line; do
+      if [[ "$line" =~ \"event\":\"server\.operator_db_(reachable|unreachable)\" ]]; then
+        OPERATOR_PROBE="${BASH_REMATCH[1]}"
+        OPERATOR_SQLSTATE=''
+        if [[ "$line" =~ \"sqlstate\":\"([0-9A-Z]{5})\" ]]; then OPERATOR_SQLSTATE="${BASH_REMATCH[1]}"; fi
+      fi
+    done <<<"$out"
+    if [[ -n "$OPERATOR_PROBE" ]] || ((SECONDS >= deadline)); then return 0; fi
+    sleep 2
+  done
 }
 
 # Eine Zeile je Lauf in deploy.log.

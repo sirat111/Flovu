@@ -174,7 +174,7 @@ Gelten für `tenant:create`, `onboard`, `streets:import`, `printer:register`, `d
 pnpm operator:account <create|reset-password|reset-totp|unlock|disable|status> --login <name>
 ```
 
-Braucht ein Terminal, die laufende Datenbank und in `.env` Betreiber-Zugang und `FLOVU_OPERATOR_TOTP_KEY`. Das Passwort tippst du zweimal verdeckt ein, nie als Argument; den Schlüssel des zweiten Faktors zeigt der Befehl einmal als Text und speichert erst nach einem richtigen Code aus der App. Was jeder Unterbefehl bewirkt: [ADR 0071](decisions/0071-betreiber-zugang.md) Punkt 5. Auf dem Server läuft er im Programm-Container; dort ist er erst mit Scheibe S2c im Image.
+Braucht ein Terminal, die laufende Datenbank und in `.env` Betreiber-Zugang und `FLOVU_OPERATOR_TOTP_KEY`. Das Passwort tippst du zweimal verdeckt ein, nie als Argument; den Schlüssel des zweiten Faktors zeigt der Befehl einmal als Text und speichert erst nach einem richtigen Code aus der App. Was jeder Unterbefehl bewirkt: [ADR 0071](decisions/0071-betreiber-zugang.md) Punkt 5. Auf dem Server läuft er im laufenden Programm-Container (`docker compose … exec app node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/operator-account.ts …`), nie im Wartungs-Container: [betrieb-betreiber-bereich.md](betrieb-betreiber-bereich.md).
 
 ### Ein echtes Restaurant anlegen: `pnpm tenant:create`
 
@@ -354,7 +354,7 @@ Voraussetzung: Debian mit Docker, `ufw`, automatischen Sicherheits-Updates und Z
    Nicht mit `>` umleiten (PowerShell 5.1 schriebe UTF-16). Die Datei als Anhang in KeePassXC legen, den öffentlichen Schlüssel mit `Select-String "public key" $env:TEMP\flovu-age.txt` anzeigen, dann die Datei löschen. Nicht über die Zwischenablage. **Der private Schlüssel kommt nie auf den Server.** Schlüsselwechsel: `FLOVU_BACKUP_AGE_RECIPIENT` in `/srv/flovu/secrets/backup.env` von Hand ersetzen und neu ausliefern.
 9. **Aufstellung, Ordner und Geheimnisse.** Archiv aus dem Commit, den man ausliefert, außerhalb des Repo-Ordners:
    `git archive --format=tar.gz -o $env:TEMP\flovu-deploy.tar.gz <commit> deploy/server docker/postgres/init`
-   Dann `scp $env:TEMP\flovu-deploy.tar.gz deploy\server\host\prepare-server.sh <kurzname>:prep/` und `ssh -t <kurzname> "sudo bash ~/prep/prepare-server.sh <rechnername> <age-öffentlicher-schlüssel> ~/prep/flovu-deploy.tar.gz"`. Am Ende steht `VORBEREITUNG-FERTIG`. Unter `/srv/flovu` entstehen `app`, `secrets` (frisch erzeugte Passwörter, Rechte 600), `state`, `releases`, `acme` und `server.env`. **Wiederholbar:** ersetzt nur `app`; Geheimnisse und `server.env` bleiben und müssen zu Rechnername und age-Schlüssel passen. Welche Werte übereinstimmen müssen: `deploy/server/secrets.example/`.
+   Dann `scp $env:TEMP\flovu-deploy.tar.gz deploy\server\host\prepare-server.sh <kurzname>:prep/` und `ssh -t <kurzname> "sudo bash ~/prep/prepare-server.sh <rechnername> <age-öffentlicher-schlüssel> ~/prep/flovu-deploy.tar.gz <betreiber-name>"`. Am Ende steht `VORBEREITUNG-FERTIG`. `<betreiber-name>` ist der eigene Rechnername des Betreiber-Bereichs ([betrieb-betreiber-bereich.md](betrieb-betreiber-bereich.md)); Pflicht, solange er in `server.env` fehlt, sonst bricht das Skript ab, bevor es etwas ändert. Unter `/srv/flovu` entstehen `app`, `secrets` (frisch erzeugte Passwörter, Rechte 600), `state`, `releases`, `acme` und `server.env`. **Wiederholbar:** ersetzt nur `app`; Geheimnisse und `server.env` bleiben und müssen zu Rechnername und age-Schlüssel passen. Liegen im laufenden `proxy/dynamic` von Hand angelegte Dateien, bricht es vor dem Tausch ab und nennt sie; `--drop-proxy-files` als erstes Argument verwirft sie bewusst. Welche Werte übereinstimmen müssen: `deploy/server/secrets.example/`.
 10. **Plattenwarnung:** Der Timer aus Schritt 4 meldet stündlich die Belegung an den Wächter (ADR 0060). Beim Wächter eine eigene Prüfung je Umgebung anlegen (Zeitraum und Nachfrist je 1 Stunde). Adressen ablegen (Befehl einfügen, dann Ping-Adresse kopieren, dann Enter):
     `$u = "$(Get-Clipboard)".Trim(); if ($u -like 'https://*') { "FLOVU_DISK_WATCH_URL=$u", "FLOVU_DISK_WATCH_FAIL_URL=$u/fail" | ssh <kurzname> "umask 077; tr -d '\r' > /srv/flovu/secrets/disk-watch.env" } else { 'Keine https-Adresse in der Zwischenablage' }; $u = $null`
     Prüfen: `ssh <kurzname> /usr/local/bin/flovu-disk-watch` zeigt „Platte in Ordnung …“; Läufe des Timers mit `sudo journalctl -u flovu-disk-watch.service -n 20 --no-pager`. Schwelle wahlweise `FLOVU_DISK_WATCH_MAX_PERCENT=<1–99>` (Vorgabe 85); zur Probe kurz auf 1 setzen und wieder entfernen.
@@ -399,7 +399,7 @@ Der Wächter benachrichtigt nur beim Wechsel auf „gestört“. Mit `FLOVU_ERRO
 
 Gilt für eine Datenbank, die noch keine Rolle `fluvo_operator` hat. Angemeldet per `ssh -t <kurzname>` als Betriebs-Nutzer, nie mit `sudo`:
 
-1. **Neue Aufstellung auf den Server bringen** („Ausliefern“, Schritt 3).
+1. **Neue Aufstellung auf den Server bringen** („Ausliefern“, Schritt 3), mit dem Betreiber-Namen als viertem Argument von `prepare-server.sh`.
 2. **Passwort nur in `db.env`** erzeugen, ohne es anzuzeigen:
 
    ```bash
@@ -421,6 +421,8 @@ Gilt für eine Datenbank, die noch keine Rolle `fluvo_operator` hat. Angemeldet 
    Erwartet: `t|f|f|f|f|f|f|3|0`. Sonst anhalten.
 5. **Dann ausliefern.** Der Umbau prüft die Rolle vor der ersten Migration; bei einem Befund ist nichts angewandt. Endet die Abbruchzeile mit „Rollen-Skript … erneut ausführen“ oder „fehlt in der Datenbank“: Schritt 3. Endet sie mit „Das von Hand entziehen.“: die genannten Rechte von Hand entziehen.
 
+Danach den Betreiber-Bereich mit eigener Adresse einschalten: [betrieb-betreiber-bereich.md](betrieb-betreiber-bereich.md). Ab dieser Fassung verlangen `compose.yml` `FLOVU_OPERATOR_HOST` in `server.env` und `deploy.sh` Passwort und Schlüssel des Betreiber-Bereichs in `app.env`.
+
 #### Ausliefern und zurückrollen
 
 Produktion: Kurzname `flovu-prod`, Adresse `app.flovu.de`. Befehle in PowerShell auf dem eigenen Rechner.
@@ -429,7 +431,7 @@ Produktion: Kurzname `flovu-prod`, Adresse `app.flovu.de`. Befehle in PowerShell
 2. **Release-Datei anlegen** mit den drei Digests aus diesem Lauf:
    `gh run view <lauf-id> --log | Select-String -Pattern 'ghcr\.io/[a-z0-9/._-]+@sha256:[0-9a-f]{64}' -AllMatches | % { $_.Matches.Value } | Sort-Object -Unique`
    Daraus `$env:TEMP\<commit>.env` mit genau drei Zeilen `FLOVU_APP_IMAGE=…`, `FLOVU_OPS_IMAGE=…`, `FLOVU_BACKUP_IMAGE=…` (je `<repo>@sha256:<digest>`), dann `scp $env:TEMP\<commit>.env <kurzname>:/srv/flovu/releases/`.
-3. **Ändert sich `deploy/server`,** zuerst Archiv und `prepare-server.sh` neu (Schritt 9 oben). Geänderte Dateien unter `proxy/` oder `postgres/` liest ein Dienst erst nach `<dc> up -d --force-recreate proxy` (bzw. `db`, nur im Wartungsfenster). Ändert sich ein Netz, schließt Docker den Türsteher ohne feste Adresse wieder an, die App antwortet dann mit 403: `--force-recreate proxy`, mit `docker network inspect fluvo_edge` prüfen, dass er auf `10.157.1.2` steht, und noch einmal ausliefern ([AP-186](arbeitspakete/AP-186-auslieferung-netz-aenderung.md)). Ein Zurückrollen startet die vorige Fassung mit der neuen `compose.yml`.
+3. **Ändert sich `deploy/server`,** zuerst Archiv und `prepare-server.sh` neu (Schritt 9 oben). Geänderte Dateien unter `proxy/` liest der Türsteher erst nach `…/deploy/server/recreate-proxy.sh` (Einstellungen wie in Schritt 4; prüft vorher `FLOVU_OPERATOR_ALLOW`, nie `<dc> up … proxy`), unter `postgres/` die Datenbank erst nach `<dc> up -d --force-recreate db` (nur im Wartungsfenster). Ändert sich ein Netz, schließt Docker den Türsteher ohne feste Adresse wieder an, die App antwortet dann mit 403: `recreate-proxy.sh` (meldet es, die Restaurants antworten nicht, trotzdem weiter), mit `docker network inspect fluvo_edge` prüfen, dass er auf `10.157.1.2` steht, und noch einmal ausliefern ([AP-186](arbeitspakete/AP-186-auslieferung-netz-aenderung.md)). Ein Zurückrollen startet die vorige Fassung mit der neuen `compose.yml`.
 4. **Ausliefern:**
    `ssh <kurzname> "FLOVU_DEPLOY_STATE_DIR=/srv/flovu/state FLOVU_DEPLOY_ENV_FILE=/srv/flovu/server.env /srv/flovu/app/deploy/server/deploy.sh /srv/flovu/releases/<commit>.env"`
    **Zurückrollen** ebenso mit `…/deploy/server/rollback.sh` ohne Release-Datei. Beide Einstellungen sind Pflicht; `~/.profile` gilt nur für angemeldete Sitzungen, nicht für `ssh <kurzname> "…"`.

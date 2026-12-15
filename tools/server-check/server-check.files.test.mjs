@@ -62,6 +62,7 @@ describe('pgHbaFindings', () => {
     'host    all   fluvo_app        10.157.6.0/24 scram-sha-256',
     'host    all   fluvo_migrator   10.157.6.0/24 scram-sha-256',
     'host    all   fluvo_backup     10.157.3.0/24 scram-sha-256',
+    'host    fluvo fluvo_operator   10.157.2.0/24 scram-sha-256',
   ];
   const REJECT = [
     'host    all   all              0.0.0.0/0     reject',
@@ -125,7 +126,33 @@ describe('pgHbaFindings', () => {
     );
   });
 
-  it.each(['fluvo_app', 'fluvo_migrator', 'fluvo_backup'])(
+  // Die Betreiber-Rolle nur aus dem Netz des Programms (ADR 0071 Punkt 1): weder Wartung noch Sicherung, Probe
+  // oder Türsteher bekommen einen zweiten Zugangsweg.
+  it.each(['10.157.6.0/24', '10.157.3.0/24', '10.157.4.0/24', '10.157.1.0/24', '0.0.0.0/0'])(
+    'meldet fluvo_operator aus %s statt aus dem Netz database',
+    (address) => {
+      expectOnly(pgHbaFindings(fromAddress('fluvo_operator', address), SUBNETS), 'fluvo_operator');
+    },
+  );
+
+  it('meldet eine zweite Zeile für fluvo_operator aus dem Netz der Wartung', () => {
+    const both = hba([...ALLOW, 'host    fluvo fluvo_operator   10.157.6.0/24 scram-sha-256']);
+    expectOnly(pgHbaFindings(both, SUBNETS), 'fluvo_operator');
+  });
+
+  // Die Betreiber-Rolle braucht nur die Datenbank der Anwendung; mit `all` erreichte sie auch `postgres` und
+  // jede später angelegte Datenbank.
+  it.each(['all', 'postgres', 'fluvo,postgres', 'sameuser', 'template1'])(
+    'meldet fluvo_operator mit der Datenbank %s statt fluvo',
+    (database) => {
+      const allow = ALLOW.map((line) =>
+        line.includes(' fluvo_operator ') ? line.replace(' fluvo ', ` ${database} `) : line,
+      );
+      expectOnly(pgHbaFindings(hba(allow), SUBNETS), 'fluvo_operator.*Datenbank');
+    },
+  );
+
+  it.each(['fluvo_app', 'fluvo_migrator', 'fluvo_backup', 'fluvo_operator'])(
     'meldet die fehlende Zeile für %s',
     (role) => {
       expectOnly(pgHbaFindings(hba(ALLOW.filter((line) => !line.includes(role))), SUBNETS), role);
@@ -183,7 +210,7 @@ describe('pgHbaFindings', () => {
   it('meldet Subnetze, die nicht zur Compose-Datei passen', () => {
     expectOnly(
       pgHbaFindings(hba(), { ...SUBNETS, database: '10.157.20.0/24' }),
-      'fluvo_(app|migrator)',
+      'fluvo_(app|migrator|operator)',
     );
     expectOnly(pgHbaFindings(hba(), { ...SUBNETS, backup: '10.157.30.0/24' }), 'fluvo_backup');
     expectOnly(
@@ -396,9 +423,10 @@ describe('journaldFindings', () => {
 
 describe('secretsExampleFindings', () => {
   const GOOD = {
-    'app.env': '# Programm (nur Namen)\nFLOVU_APP_PASSWORD=\nFLOVU_ERROR_REPORT_URL=\n',
+    'app.env':
+      '# Programm (nur Namen)\nFLOVU_APP_PASSWORD=\nFLOVU_ERROR_REPORT_URL=\nFLOVU_OPERATOR_PASSWORD=\nFLOVU_OPERATOR_TOTP_KEY=\n',
     'db.env':
-      'POSTGRES_PASSWORD=\nFLOVU_APP_PASSWORD=\nFLOVU_MIGRATOR_PASSWORD=\nFLOVU_BACKUP_PASSWORD=\n',
+      'POSTGRES_PASSWORD=\nFLOVU_APP_PASSWORD=\nFLOVU_MIGRATOR_PASSWORD=\nFLOVU_BACKUP_PASSWORD=\nFLOVU_OPERATOR_PASSWORD=\n',
     'ops.env': 'FLOVU_MIGRATOR_PASSWORD=\nFLOVU_APP_PASSWORD=\n',
     'backup.env':
       'FLOVU_BACKUP_DB_PASSWORD=\nFLOVU_BACKUP_PROBE_PASSWORD=\nFLOVU_BACKUP_AGE_RECIPIENT=\nFLOVU_BACKUP_S3_SECRET_ACCESS_KEY=\n',
@@ -438,6 +466,26 @@ describe('secretsExampleFindings', () => {
     expectOnly(
       secretsExampleFindings({ ...GOOD, 'app.env': `${GOOD['app.env']}${name}=\n` }),
       'app\\.env',
+      name,
+    );
+  });
+
+  // Der Schlüssel des zweiten Faktors liegt nur beim Programm, das Rollen-Passwort nur bei Programm und Datenbank
+  // (ADR 0071 Punkt 7).
+  it.each([
+    ['ops.env', 'FLOVU_OPERATOR_TOTP_KEY'],
+    ['backup.env', 'FLOVU_OPERATOR_TOTP_KEY'],
+    ['backup-probe.env', 'FLOVU_OPERATOR_TOTP_KEY'],
+    ['db.env', 'FLOVU_OPERATOR_TOTP_KEY'],
+    ['ops.env', 'FLOVU_OPERATOR_PASSWORD'],
+    ['backup.env', 'FLOVU_OPERATOR_PASSWORD'],
+    ['backup-probe.env', 'FLOVU_OPERATOR_PASSWORD'],
+    ['ops.env', 'FLOVU_OPERATOR_USER'],
+    ['backup.env', 'FLOVU_OPERATOR_USER'],
+  ])('meldet in %s den Betreiber-Zugang %s', (file, name) => {
+    expectOnly(
+      secretsExampleFindings({ ...GOOD, [file]: `${GOOD[file]}${name}=\n` }),
+      file.replaceAll('.', '\\.'),
       name,
     );
   });

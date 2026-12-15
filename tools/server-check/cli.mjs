@@ -19,12 +19,15 @@ import {
   hostNameFindings,
   journaldFindings,
   legacyNameFindings,
+  operatorAllowComposeFindings,
+  operatorRouteFindings,
   pgHbaFindings,
   postgisImageFromDockerfile,
   secretsExampleFindings,
   serverDynamicFindings,
   serverTraefikFindings,
   subnetsFromCompose,
+  templateCommentFindings,
 } from './server-check.mjs';
 import { diskWatchSetupFindings, diskWatchUnitFindings } from './disk-watch-check.mjs';
 import { backupPolicyFindings, restorePolicyFindings } from './storage-policy-check.mjs';
@@ -41,6 +44,7 @@ const read = (...parts) => readFileSync(join(ROOT, ...parts), 'utf8');
 
 // Erkennbar erfundener Rechnername; der echte kommt auf dem Server aus dessen Umgebung.
 const PUBLIC_HOST = 'app.flovu-check.test';
+const OPERATOR_HOST = 'betrieb.flovu-check.test';
 
 const placeholder = (name) => `registry.fluvo.test/${name}:0.0.0-check@sha256:${'a'.repeat(64)}`;
 
@@ -52,6 +56,7 @@ function composeEnv() {
     FLOVU_SECRETS_DIR: SECRETS_DIR,
     FLOVU_ACME_DIR: '/opt/fluvo-check/acme',
     FLOVU_PUBLIC_HOST: PUBLIC_HOST,
+    FLOVU_OPERATOR_HOST: OPERATOR_HOST,
   });
 }
 
@@ -137,8 +142,16 @@ try {
     ),
   );
   count += report(
-    'Türsteher: jeder Weg an FLOVU_PUBLIC_HOST gebunden, Zertifikatsstelle, TLS ab 1.2, strenge SNI',
+    'Türsteher: jeder Weg an FLOVU_PUBLIC_HOST oder FLOVU_OPERATOR_HOST gebunden, Zertifikatsstelle, TLS ab 1.2, strenge SNI',
     domainBindingFindings(boundDynamicFiles(config)),
+  );
+  count += report(
+    'Türsteher: Betreiber-Bereich nur unter eigenem Namen, Erlaubnisliste vor eigenem Bremstopf, sonst /api/operator am Türsteher',
+    operatorRouteFindings(boundDynamicFiles(config)),
+  );
+  count += report(
+    'Compose: Erlaubnisliste des Betreiber-Namens nur am Türsteher, Vorgabe nur für eine fehlende Zeile',
+    operatorAllowComposeFindings(read('deploy', 'server', 'compose.yml')),
   );
   count += report(
     'Türsteher: Wege des Servers wie die geteilten, bis auf die Bindung an die Domain',
@@ -146,6 +159,13 @@ try {
       read('deploy', 'server', 'proxy', 'dynamic', 'fluvo.yml'),
       read('deploy', 'proxy', 'dynamic', 'fluvo.yml'),
     ),
+  );
+  count += report(
+    'Türsteher: kein Template-Befehl in einem Kommentar der Wege',
+    templateCommentFindings({
+      ...boundDynamicFiles(config),
+      'deploy/proxy/dynamic/fluvo.yml': read('deploy', 'proxy', 'dynamic', 'fluvo.yml'),
+    }),
   );
   count += report('deploy/: kein fest eingetragener Rechnername', hostNameFindings(deployFiles(ROOT)));
   count += report(

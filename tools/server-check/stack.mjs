@@ -8,7 +8,8 @@
 // Wegwerf-Zertifikat statt der Zertifikatsstelle); in der Datenbank nur fluvo_app aus dem Netz database;
 // Anmeldungen aus falschem Netz und postgres über TCP abgelehnt; Name fluvo im Netz edge; Neustart nach Ende
 // des Programm-Prozesses; echte Absender-Adresse am Türsteher und keine Adresse in den Protokollen; Ports nur
-// am Türsteher; ein gelungener Sicherungslauf; der Türsteher startet auch, wenn das Programm vor ihm startet.
+// am Türsteher; ein gelungener Sicherungslauf; die Erlaubnisliste des Betreiber-Namens mit ungültigem, leerem und
+// eingeengtem Wert; der Türsteher startet auch, wenn das Programm vor ihm startet.
 //
 // Nur für den Linux-Lauf in der CI: `--host-addresses` prüft zusätzlich einen Absender von außerhalb von
 // Docker über die veröffentlichten Ports (IPv4 und IPv6, sudo) und berichtet 127.0.0.1/::1; `--restart-docker` startet den Docker-Dienst neu (sudo) und erwartet
@@ -53,6 +54,7 @@ import {
   throwawayCertificate,
   throwawayCertificateYaml,
   throwawaySecrets,
+  throwawayTotpKey,
   withProxyDynamicDir,
 } from './stack-plan.mjs';
 import { assertNoLegacyEnv } from '../legacy-env/legacy-env.mjs';
@@ -77,6 +79,9 @@ const SPOOFED = '203.0.113.66';
 // Rechnername der Wegwerf-Aufstellung (FLOVU_PUBLIC_HOST). Unter `.localhost` erfunden: Browser leiten ihn
 // auf den eigenen Rechner, so ist die Vorführung (`--serve`) ohne Eintrag in der hosts-Datei erreichbar.
 const HOST = 'app.fluvo-check.localhost';
+// Eigener Name des Betreiber-Bereichs (FLOVU_OPERATOR_HOST, ADR 0071 Punkt 1). Nicht unter `.localhost`: Das
+// Programm-Image läuft als Produktion und lehnt einen lokalen Betreiber-Namen dort ab.
+const OPERATOR_HOST = 'betrieb.fluvo-check.test';
 const HTTPS_TARGET_PORT = 8443;
 
 const BUILD_TIMEOUT_MS = 1_800_000;
@@ -205,7 +210,7 @@ async function proxyDynamicDir(postgis) {
   for (const file of readdirSync(SERVER_DYNAMIC_DIR).filter((name) => /\.ya?ml$/.test(name))) {
     copyFileSync(join(SERVER_DYNAMIC_DIR, file), join(dir, file));
   }
-  const { cert, key } = await throwawayCertificate(run, postgis, HOST);
+  const { cert, key } = await throwawayCertificate(run, postgis, [HOST, OPERATOR_HOST]);
   writeFileSync(join(dir, 'throwaway-cert.pem'), cert);
   writeFileSync(join(dir, 'throwaway-key.pem'), key);
   writeFileSync(join(dir, 'throwaway-certificate.yml'), throwawayCertificateYaml());
@@ -224,8 +229,11 @@ async function setUp(postgis) {
   chmodSync(acmeDir, 0o777);
 
   const secrets = throwawaySecrets(randomBytes);
-  secretValues = secrets;
-  for (const [file, text] of Object.entries(secretFiles(secrets, await ageRecipient()))) {
+  const totpKey = throwawayTotpKey(randomBytes);
+  secretValues = { ...secrets, totpKey };
+  for (const [file, text] of Object.entries(
+    secretFiles(secrets, await ageRecipient(), totpKey),
+  )) {
     writeFileSync(join(secretsDir, file), text, { mode: 0o600 });
   }
 
@@ -239,6 +247,7 @@ async function setUp(postgis) {
     FLOVU_PUBLIC_HTTP_PORT: String(httpPort),
     FLOVU_PUBLIC_HTTPS_PORT: String(httpsPort),
     FLOVU_PUBLIC_HOST: HOST,
+    FLOVU_OPERATOR_HOST: OPERATOR_HOST,
   });
 
   const base = JSON.parse((await compose(['config', '--format', 'json'])).stdout);
@@ -266,7 +275,8 @@ async function setUp(postgis) {
     await proxyDynamicDir(postgis),
   );
   writeFileSync(state.override, overrideYaml(override));
-  return { httpsPort, secrets };
+  // Mit dem Schlüssel des zweiten Faktors: Auch er darf in keinem Protokoll stehen.
+  return { httpsPort, secrets: secretValues };
 }
 
 // --- Abfragen --------------------------------------------------------------------------------------
@@ -283,13 +293,17 @@ async function inspectState(id) {
   return { ...JSON.parse(json), restarts: Number(restarts) };
 }
 
-function httpsGet(host, port, { agent, family, hostHeader = HOST, servername } = {}) {
+function httpsGet(
+  host,
+  port,
+  { agent, family, hostHeader = HOST, servername, path = '/api/health' } = {},
+) {
   return new Promise((resolve) => {
     const request = https.request(
       {
         host,
         port,
-        path: '/api/health',
+        path,
         // Der Türsteher zeigt ohne Domain sein eigenes Zertifikat; geprüft wird hier der Weg, nicht TLS.
         rejectUnauthorized: false,
         headers: { host: hostHeader, 'x-forwarded-for': SPOOFED },
@@ -391,6 +405,130 @@ async function checkDomainBinding(httpsPort) {
   return findings;
 }
 
+// Betreiber-Bereich (ADR 0071 Punkt 1): Unter seinem eigenen Namen liefert fluvo die Betreiber-App (200), unter
+// dem Namen der Restaurants endet /api/operator am Türsteher (403; fluvo selbst antwortete 404).
+async function checkOperatorRoutes(httpsPort) {
+  const findings = [];
+  const page = await httpsGet('127.0.0.1', httpsPort, {
+    hostHeader: OPERATOR_HOST,
+    servername: OPERATOR_HOST,
+    path: '/',
+  });
+  if (page !== 200) findings.push(`Betreiber-Name, Seite /: Status ${page}, erwartet 200`);
+  for (const path of [
+    '/api/operator',
+    '/api/operator/session',
+    '/API/Operator/session',
+    '/api//operator/session',
+    '/api/operator;x',
+  ]) {
+    const blocked = await httpsGet('127.0.0.1', httpsPort, { servername: HOST, path });
+    if (blocked !== 403) {
+      findings.push(`Restaurant-Name, ${path}: Status ${blocked}, erwartet 403 vom Türsteher`);
+    }
+  }
+  return findings;
+}
+
+// Erlaubnisliste des Betreiber-Namens am echten Türsteher (ADR 0071 Nachtrag 2026-12-11). Je Fall entsteht nur der
+// Türsteher neu, mit einem anderen Wert für FLOVU_OPERATOR_ALLOW direkt an Compose, an den Skripten vorbei; Adressen aus
+// den Bereichen für Dokumentation. Erwartet: Ein ungültiger, leerer oder mit Zeichen, die die YAML-Datei brechen könnten,
+// versehener Wert schließt nur den Betreiber-Namen („zu“: 403 oder 404, nie 200; fluvo antwortete auf `/` mit 200), eine
+// Liste ohne den Absender lehnt ab (403), eine Liste aus mehreren Einträgen wird zerlegt (200), und die
+// Restaurant-Adresse antwortet in jedem Fall. Ein Eintrag mit anderen Zeichen als denen einer CIDR ersetzt das Template
+// durch 255.255.255.255/32 (403); eine zeichengültige, aber ungültige CIDR verwirft Traefik samt Weg (404). Ob es
+// regexMatch im Template gibt, belegt erst dieser Schritt: Fehlt die Funktion, verwirft Traefik die ganze Datei, und die
+// Restaurant-Adresse fällt mit — der Schritt meldet genau das, mit dem gesehenen Status.
+const CLOSED = 'zu';
+const OPERATOR_ALLOW_CASES = [
+  { label: 'ungültige CIDR (Präfix 33)', value: '198.51.100.7/33', expected: CLOSED },
+  { label: 'leerer Wert', value: '', expected: CLOSED },
+  {
+    label: 'Anführungszeichen, Raute und Leerzeichen',
+    value: `198.51.100.7/32', "203.0.113.9/32" #x`,
+    expected: CLOSED,
+  },
+  { label: 'nur fremde Adressen', value: '198.51.100.7/32,2001:db8::/32', expected: 403 },
+  { label: 'mehrere Einträge, einer passt', value: '198.51.100.7/32,0.0.0.0/0,::/0', expected: 200 },
+];
+const matches = (status, expected) => (expected === CLOSED ? status === 403 || status === 404 : status === expected);
+const RESTAURANT_WAIT_MS = 60_000;
+
+async function recreateProxy(value) {
+  const env = { ...state.composeEnv };
+  if (value === undefined) delete env.FLOVU_OPERATOR_ALLOW;
+  else env.FLOVU_OPERATOR_ALLOW = value;
+  await compose(
+    ['up', '-d', '--no-deps', '--force-recreate', '--wait', '--wait-timeout', String(UP_TIMEOUT_S), 'proxy'],
+    { env, timeoutMs: (UP_TIMEOUT_S + 30) * 1000 },
+  );
+}
+
+// Der Türsteher liest alle Wege aus demselben Ordner auf einmal: Antwortet die Restaurant-Adresse, gilt auch der
+// Betreiber-Weg (oder sein Fehlen) schon.
+async function restaurantStatus(httpsPort) {
+  const deadline = Date.now() + RESTAURANT_WAIT_MS;
+  let status = 0;
+  while (Date.now() < deadline) {
+    status = await httpsGet('127.0.0.1', httpsPort);
+    if (status === 200) return status;
+    await delay(POLL_MS);
+  }
+  return status;
+}
+
+const operatorPageStatus = (httpsPort) =>
+  httpsGet('127.0.0.1', httpsPort, { hostHeader: OPERATOR_HOST, servername: OPERATOR_HOST, path: '/' });
+
+async function checkOperatorAllowList(httpsPort) {
+  const findings = [];
+  try {
+    for (const { label, value, expected } of OPERATOR_ALLOW_CASES) {
+      await recreateProxy(value);
+      const restaurant = await restaurantStatus(httpsPort);
+      if (restaurant !== 200) {
+        findings.push(
+          `${label}: Restaurant-Adresse /api/health Status ${restaurant}, erwartet 200 — der Wert traf mehr als den Betreiber-Namen`,
+        );
+        continue;
+      }
+      const operator = await operatorPageStatus(httpsPort);
+      const wanted = expected === CLOSED ? '403 oder 404 (zu)' : String(expected);
+      if (!matches(operator, expected)) {
+        const open = operator === 200 && expected !== 200 ? ' — der Betreiber-Name bleibt offen' : '';
+        findings.push(`${label}: Betreiber-Name / Status ${operator}, erwartet ${wanted}${open}`);
+      } else {
+        console.log(`…      ${label}: Betreiber-Name / Status ${operator}, Restaurant-Adresse 200`);
+      }
+    }
+  } finally {
+    // Zurück auf die Vorgabe ohne Zeile in server.env, auch nach einem Abbruch mittendrin.
+    await recreateProxy(undefined);
+  }
+  const restaurant = await restaurantStatus(httpsPort);
+  const operator = await operatorPageStatus(httpsPort);
+  if (restaurant !== 200 || operator !== 200) {
+    findings.push(
+      `ohne Zeile (Vorgabe): Restaurant-Adresse Status ${restaurant}, Betreiber-Name Status ${operator}, erwartet je 200`,
+    );
+  }
+  return findings;
+}
+
+// Die Startzeile des Programms über den Betreiber-Zugang (apps/api/src/operator/db-probe.ts): angenommen, nicht
+// abgelehnt.
+async function checkOperatorDatabaseProbe() {
+  const logs = (await compose(['logs', '--no-color', 'app'])).stdout;
+  const findings = [];
+  if (!logs.includes('server.operator_db_reachable')) {
+    findings.push('Startzeile server.operator_db_reachable fehlt im Protokoll des Programms');
+  }
+  if (logs.includes('server.operator_db_unreachable')) {
+    findings.push('Programm meldet server.operator_db_unreachable');
+  }
+  return findings;
+}
+
 async function checkConnections(httpsPort) {
   const subnets = Object.fromEntries(
     Object.entries(SERVER_NETWORKS).map(([n, p]) => [n, p.subnet]),
@@ -435,6 +573,8 @@ async function checkRejectedLogins(postgis, secrets) {
     ['database', 'fluvo_app', secrets.appPassword],
     ['migrate', 'fluvo_migrator', secrets.migratorPassword],
     ['migrate', 'fluvo_app', secrets.appPassword],
+    // Die Betreiber-Rolle nur aus dem Netz des Programms (ADR 0071 Punkt 1).
+    ['database', 'fluvo_operator', secrets.operatorPassword],
   ];
   for (const [net, role, password] of controls) {
     const control = await psql(postgis, net, role, password, 'fluvo');
@@ -448,6 +588,10 @@ async function checkRejectedLogins(postgis, secrets) {
     ['backup', 'fluvo_migrator', secrets.migratorPassword, 'fluvo'],
     ['database', 'fluvo_backup', secrets.backupPassword, 'fluvo'],
     ['backup', 'fluvo_app', secrets.appPassword, 'fluvo'],
+    ['migrate', 'fluvo_operator', secrets.operatorPassword, 'fluvo'],
+    ['backup', 'fluvo_operator', secrets.operatorPassword, 'fluvo'],
+    // Die Betreiber-Rolle nur für die Datenbank der Anwendung, auch aus ihrem eigenen Netz.
+    ['database', 'fluvo_operator', secrets.operatorPassword, 'postgres'],
     ['database', 'postgres', secrets.postgresPassword, 'postgres'],
     ['backup', 'postgres', secrets.postgresPassword, 'postgres'],
   ];
@@ -879,7 +1023,15 @@ try {
   await step('Nur der eigene Rechnername: fremder Host 404, ohne passende SNI kein TLS', () =>
     checkDomainBinding(httpsPort),
   );
-  await step('Datenbank: aus dem Netz database nur fluvo_app', () => checkConnections(httpsPort));
+  await step('Betreiber-Bereich nur unter seinem Namen, /api/operator sonst 403 am Türsteher', () =>
+    checkOperatorRoutes(httpsPort),
+  );
+  await step('Programm meldet beim Start: Betreiber-Zugang zur Datenbank geht', () =>
+    checkOperatorDatabaseProbe(),
+  );
+  await step('Datenbank: aus dem Netz database nur fluvo_app und fluvo_operator', () =>
+    checkConnections(httpsPort),
+  );
   await step('Anmeldung aus falschem Netz und postgres über TCP abgelehnt', () =>
     checkRejectedLogins(postgis, secrets),
   );
@@ -895,6 +1047,10 @@ try {
   );
   await step('Ports nur am Türsteher', () => checkPorts());
   await step('Sicherungslauf gelungen (Abzug, Probe)', () => checkBackup());
+  await step(
+    'Erlaubnisliste des Betreiber-Namens: ungültig, leer oder mit YAML-Zeichen zu (403/404), fremd 403, zerlegt 200, Restaurants antworten immer',
+    () => checkOperatorAllowList(httpsPort),
+  );
   await step('Türsteher startet auch, wenn das Programm vor ihm startet', () =>
     checkProxyStartsAfterApp(httpsPort),
   );

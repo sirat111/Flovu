@@ -5,7 +5,9 @@
 // Ablauf: Fassung A (erstes Deployment) → Fassung B → das Lebenszeichen durch den Türsteher zeigt B →
 // Fassung C (Programm wird nie gesund) scheitert, B läuft weiter → Rückroll → A läuft, die Warnung zur
 // umgebauten Datenbank erscheint genau dann, wenn seit A umgebaut wurde → ein alter Einstellungsname in der
-// Server-Umgebungsdatei bricht vor jedem Schritt ab. A und B unterscheiden sich nur in FLOVU_APP_VERSION;
+// Server-Umgebungsdatei bricht vor jedem Schritt ab → eine Erlaubnisliste in einer Zeilenform, die Compose womöglich
+// anders liest als die Skripte: recreate-proxy.sh bricht ab, wenn Compose sie verschluckt, sonst trägt der neue Türsteher
+// genau den engen Wert (der Schritt sagt, was gilt). A und B unterscheiden sich nur in FLOVU_APP_VERSION;
 // die steckt im ausgelieferten Programm-Bundle, so zeigt die Antwort selbst, welche Fassung läuft.
 //
 // Der Wegwerf-„Server“ bekommt eine Kopie von deploy/ und docker/postgres/init wie ein Server seinen
@@ -48,6 +50,7 @@ import {
   throwawayCertificate,
   throwawayCertificateYaml,
   throwawaySecrets,
+  throwawayTotpKey,
 } from '../server-check/stack-plan.mjs';
 import { findBash, posix, scriptSearchPath } from './bash.mjs';
 
@@ -64,6 +67,8 @@ const suffix = randomBytes(4).toString('hex');
 const project = `fluvo-deploy-check-${suffix}`;
 // Erkennbar erfundener Rechnername; der Türsteher zeigt dafür sein eigenes Zertifikat.
 const PUBLIC_HOST = 'app.deploy-check.test';
+// Eigener Name des Betreiber-Bereichs (ADR 0071 Punkt 1), ebenso erfunden.
+const OPERATOR_HOST = 'betrieb.deploy-check.test';
 const VERSIONS = { A: `deploy-check-a-${suffix}`, B: `deploy-check-b-${suffix}` };
 const TAGS = {
   A: 'fluvo-app:deploy-check-a',
@@ -210,7 +215,7 @@ async function serverCopy(postgis) {
   )?.source;
   if (dir === undefined || !existsSync(dir))
     fail(`Dienst proxy: kein Ordner nach ${DYNAMIC_TARGET}`);
-  const { cert, key } = await throwawayCertificate(run, postgis, PUBLIC_HOST);
+  const { cert, key } = await throwawayCertificate(run, postgis, [PUBLIC_HOST, OPERATOR_HOST]);
   writeFileSync(join(dir, 'throwaway-cert.pem'), cert);
   writeFileSync(join(dir, 'throwaway-key.pem'), key);
   writeFileSync(join(dir, 'throwaway-certificate.yml'), throwawayCertificateYaml());
@@ -229,8 +234,11 @@ async function setUp(postgis) {
   chmodSync(acmeDir, 0o777);
 
   const secrets = throwawaySecrets(randomBytes);
-  secretValues = secrets;
-  for (const [file, text] of Object.entries(secretFiles(secrets, await ageRecipient()))) {
+  const totpKey = throwawayTotpKey(randomBytes);
+  secretValues = { ...secrets, totpKey };
+  for (const [file, text] of Object.entries(
+    secretFiles(secrets, await ageRecipient(), totpKey),
+  )) {
     writeFileSync(join(secretsDir, file), text, { mode: 0o600 });
   }
 
@@ -239,6 +247,7 @@ async function setUp(postgis) {
     FLOVU_SECRETS_DIR: posix(secretsDir),
     FLOVU_ACME_DIR: posix(acmeDir),
     FLOVU_PUBLIC_HOST: PUBLIC_HOST,
+    FLOVU_OPERATOR_HOST: OPERATOR_HOST,
     FLOVU_PUBLIC_HTTP_PORT: String(ports[0]),
     FLOVU_PUBLIC_HTTPS_PORT: String(ports[1]),
   };
@@ -328,6 +337,7 @@ const deploy = (release) =>
     state.releases[release],
   ]);
 const rollback = () => script(posix(join(state.serverDir, 'rollback.sh')));
+const recreateProxy = () => script(posix(join(state.serverDir, 'recreate-proxy.sh')));
 
 function stateFile(name) {
   const path = join(state.stateDir, name);
@@ -490,6 +500,89 @@ async function checkLegacyName() {
   return findings;
 }
 
+// Zeilenformen, die alle Form-Regeln der Skripte bestehen, die Compose aber womöglich anders liest (dieselben wie
+// ALLOW_READ_BY_COMPOSE in operator-allow-cases.test-support.mjs, dort nur nachgebaut). Adresse aus dem Bereich für
+// Dokumentation.
+const ALLOW_NARROW = '192.0.2.10/32';
+const ALLOW_DEFAULT = '0.0.0.0/0,::/0';
+const ALLOW_READ_BY_COMPOSE = [
+  {
+    label: 'Rückstrich vor dem schließenden einfachen Anführungszeichen',
+    lines: ["DEPLOY_CHECK_NOTE='abc\\'", `FLOVU_OPERATOR_ALLOW=${ALLOW_NARROW}`, "#'"],
+  },
+  {
+    label: 'BOM am Dateianfang vor einem Wert in Anführungszeichen über mehrere Zeilen',
+    lines: ['\uFEFFDEPLOY_CHECK_NOTE="abc', `FLOVU_OPERATOR_ALLOW=${ALLOW_NARROW}`, '"'],
+    first: true,
+  },
+];
+
+// Was Compose dem Türsteher gäbe: der Wert, `undefined` ohne ihn, `null`, wenn Compose die Datei ablehnt.
+async function composeAllow() {
+  const result = await compose('A', ['config', '--format', 'json', 'proxy'], { allowFail: true });
+  if (result.code !== 0) return null;
+  return JSON.parse(result.stdout).services?.proxy?.environment?.FLOVU_OPERATOR_ALLOW;
+}
+
+async function proxyContainer() {
+  return (await compose('A', ['ps', '-q', 'proxy'])).stdout.trim().split('\n')[0] ?? '';
+}
+
+// FLOVU_OPERATOR_ALLOW in der Umgebung des laufenden Türstehers; die übrigen Einträge bleiben ungezeigt.
+async function carriedAllow(id) {
+  if (id === '') return undefined;
+  const env = (await run(['inspect', '-f', '{{range .Config.Env}}{{println .}}{{end}}', id])).stdout;
+  const line = env.split('\n').find((entry) => entry.startsWith('FLOVU_OPERATOR_ALLOW='));
+  return line?.slice(line.indexOf('=') + 1).replace(/\r$/, '');
+}
+
+// Beide möglichen Wahrheiten: Verschluckt Compose die Zeile (oder lehnt es die Datei ab), muss recreate-proxy.sh vor dem
+// Neuerstellen abbrechen, und der Türsteher bleibt derselbe Container. Liest Compose sie wie das Skript, trägt der neue
+// Türsteher genau den engen Wert; danach wird er ohne die Zeile wieder neu erstellt.
+async function checkAllowReadByCompose() {
+  const findings = [];
+  const original = readFileSync(state.serverEnv, 'utf8');
+  for (const form of ALLOW_READ_BY_COMPOSE) {
+    const lines = `${form.lines.join('\n')}\n`;
+    writeFileSync(state.serverEnv, form.first ? `${lines}${original}` : `${original}${lines}`);
+    let resolved;
+    let before;
+    let result;
+    let after;
+    try {
+      resolved = await composeAllow();
+      before = await proxyContainer();
+      result = await recreateProxy();
+      after = await proxyContainer();
+    } finally {
+      writeFileSync(state.serverEnv, original);
+    }
+    const label = `recreate-proxy (${form.label})`;
+    if (resolved === ALLOW_NARROW) {
+      console.log(`info   ${form.label}: Compose liest die Zeile wie das Skript`);
+      findings.push(...scriptFindings(label, result, true));
+      if ((await carriedAllow(after)) !== ALLOW_NARROW) findings.push(`${label}: Türsteher trägt nicht den engen Wert`);
+      findings.push(...scriptFindings('recreate-proxy ohne Zeile', await recreateProxy(), true));
+      if ((await carriedAllow(await proxyContainer())) !== ALLOW_DEFAULT) {
+        findings.push('recreate-proxy ohne Zeile: Türsteher trägt nicht die Vorgabe');
+      }
+    } else if (resolved === ALLOW_DEFAULT || resolved === null) {
+      console.log(
+        `info   ${form.label}: ${resolved === null ? 'Compose lehnt die Datei ab' : 'Compose verschluckt die Zeile (Vorgabe, alle erlaubt)'}`,
+      );
+      findings.push(...scriptFindings(label, result, false));
+      if (resolved !== null && !/Docker liest die Zeile anders als geprüft/.test(result.output)) {
+        findings.push(`${label}: Meldung nennt den Abgleich mit Compose nicht`);
+      }
+      if (after !== before) findings.push(`${label}: Türsteher trotz Abbruch neu erstellt`);
+    } else {
+      findings.push(`${form.label}: Compose gäbe dem Türsteher weder den engen Wert noch die Vorgabe`);
+    }
+  }
+  findings.push(...(await runningFindings('A', 'A')));
+  return findings;
+}
+
 async function cleanUp() {
   if (state.composeFile !== undefined) {
     // Bleibt etwas stehen, belegt es die festen Subnetze für den nächsten Lauf: melden, aber den eigentlichen
@@ -550,6 +643,7 @@ try {
     ['deploy C: wird nie gesund, scheitert, B läuft weiter', checkBrokenDeploy],
     ['rollback: A läuft, Warnung nur bei Umbau seit A', checkRollback],
     ['alter Name in der Server-Umgebungsdatei bricht vor jedem Schritt ab', checkLegacyName],
+    ['Erlaubnisliste in einer Zeilenform, die Compose anders lesen kann: Abbruch oder enger Türsteher', checkAllowReadByCompose],
   ];
   for (const [label, check] of steps) {
     if (!(await step(label, check))) break;

@@ -1,7 +1,8 @@
 // Läuft in einem Absender-Container von `pnpm check:proxy` und schickt Anfragen an den Türsteher. Der
 // Auftrag kommt als JSON im ersten Argument, das Ergebnis geht als eine JSON-Zeile auf stdout.
 //
-//   { kind: 'burst', url, count }                 viele Anfragen schnell hintereinander → Zahl je Status
+//   { kind: 'burst', url, count, headers?, servername? }
+//                                                 viele Anfragen schnell hintereinander → Zahl je Status
 //   { kind: 'request', url, headers?, servername? } eine Anfrage mit eigener Host-Kopfzeile → Status,
 //                                                  Kopfzeilen, Inhalt
 //   { kind: 'raw', host, port, tls, payload }     kaputte Anfrage direkt auf den Socket → erste Antwortzeile
@@ -43,11 +44,13 @@ function once({ url, headers = {}, servername }) {
   });
 }
 
-async function burst({ url, count }) {
+async function burst({ url, count, headers, servername }) {
   const statuses = {};
   for (let sent = 0; sent < count; sent += BATCH) {
     const size = Math.min(BATCH, count - sent);
-    const results = await Promise.all(Array.from({ length: size }, () => once({ url })));
+    const results = await Promise.all(
+      Array.from({ length: size }, () => once({ url, headers, servername })),
+    );
     for (const { status } of results) statuses[status] = (statuses[status] ?? 0) + 1;
   }
   return { statuses };

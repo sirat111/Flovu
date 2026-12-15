@@ -66,7 +66,18 @@ ssh $s "hostname; docker ps -q | wc -l"
 & "C:\Program Files\KeePassXC\keepassxc-cli.exe" attachment-export --stdout "C:\Users\sirat\Tresor\Flovu_Keys.kdbx" "<age-Eintrag prod>" flovu-age.txt | Select-String "public key"
 ```
 
-3. **Aufstellung:** `prepare-server.sh` wie in „Einmalig …“, Schritt 9, mit dem Rechnernamen **`app.flovu.de`** (auch in der Übung: Türsteher und Prüfung in Schritt 8 hängen an diesem Namen) und dem öffentlichen Schlüssel. Erwartet: `VORBEREITUNG-FERTIG`, davor die drei Hinweise „nur Protokoll“, „nur auf dem Server“, „ohne Melde-Adressen“. Es erzeugt neue Passwörter; die Rollen der Datenbank entstehen beim ersten Start damit.
+3. **Aufstellung:** `prepare-server.sh` wie in „Einmalig …“, Schritt 9, mit dem Rechnernamen **`app.flovu.de`** (auch in der Übung: Türsteher und Prüfung in Schritt 8 hängen an diesem Namen), dem öffentlichen Schlüssel und als **viertem Argument dem Betreiber-Namen** der Produktion (KeePassXC, Eintrag des Betreiber-Bereichs). Ohne ihn bricht es mit `ABBRUCH: Neuer Server: … FLOVU_OPERATOR_HOST …` ab und ändert nichts — ohne den Namen scheitert jeder `$dc`-Befehl dieser Anleitung. Erwartet: `FLOVU_OPERATOR_HOST=<betreiber-name>` in der Ausgabe, `VORBEREITUNG-FERTIG` am Ende, davor die drei Hinweise „nur Protokoll“, „nur auf dem Server“, „ohne Melde-Adressen“ und **kein** Hinweis zu `FLOVU_OPERATOR_…`. Es erzeugt neue Passwörter und einen neuen Schlüssel des Betreiber-Bereichs; die Rollen der Datenbank entstehen beim ersten Start damit. Den Schlüssel danach wie unter 3a behandeln.
+3a. **Schlüssel des Betreiber-Bereichs** (erst nach Schritt 5, in der Sitzung). **Ernstfall:** den alten aus KeePassXC zurückspielen, sonst gehen die Codes der Konten nicht mehr. Der Wert wird verdeckt eingetippt (eingefügt), steht nie im Befehl, im Befehlsverlauf oder in der Prozessliste, und nur in der richtigen Form ersetzt er die Zeile:
+
+```bash
+read -rs -p 'Alter Schlüssel (verdeckt): ' k; echo
+f=/srv/flovu/secrets/app.env
+if [[ "$k" =~ ^[A-Za-z0-9_-]{43}$ ]]; then t="$(mktemp /srv/flovu/secrets/.app.env.XXXXXX)" && { grep -v '^FLOVU_OPERATOR_TOTP_KEY=' "$f" > "$t" || [ $? -eq 1 ]; } && printf 'FLOVU_OPERATOR_TOTP_KEY=%s\n' "$k" >> "$t" && chmod 600 "$t" && mv "$t" "$f" && echo ersetzt; else echo 'Form falsch, nichts geändert'; fi
+unset k t
+grep -c '^FLOVU_OPERATOR_TOTP_KEY=[A-Za-z0-9_-]\{43\}$' "$f"; ls -l "$f"
+```
+
+   Erwartet: `ersetzt`, dann `1` und `-rw-------` für `flovu`. `Form falsch`: den Eintrag in KeePassXC prüfen (43 Zeichen, ohne Leerzeichen) und den Block wiederholen. Fehlt `ersetzt` ohne diese Meldung, ist `app.env` unverändert; eine liegen gebliebene Datei `.app.env.XXXXXX` im Ordner `/srv/flovu/secrets` darf gelöscht werden (`rm /srv/flovu/secrets/.app.env.*`). **Übung:** nichts zurückspielen; den neuen Schlüssel trotzdem wie in [betrieb-betreiber-bereich.md](betrieb-betreiber-bereich.md), Schritt 2.4, einmal anzeigen, im Tresor als Übungs-Eintrag ablegen und das Fenster schließen. Ein Server, dessen Schlüssel nur auf dem Server liegt, verliert mit ihm alle Codes.
 4. Release-Datei und Hilfsskript hochladen, Abkürzung setzen. `$dc` nimmt hier die Release-Datei selbst, nicht `state/release.env` wie im Notfallplan — die gibt es erst nach Schritt 7:
 
 ```powershell
@@ -196,7 +207,7 @@ read -rs k; printf '%s\n' "$k" | $dc run --rm --no-deps -T backup register-decry
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj /CN=app.flovu.de -addext subjectAltName=DNS:app.flovu.de -keyout $d/throwaway-key.pem -out $d/throwaway-cert.pem && printf 'tls:\n  certificates:\n    - certFile: /etc/traefik/dynamic/throwaway-cert.pem\n      keyFile: /etc/traefik/dynamic/throwaway-key.pem\n' > $d/throwaway-certificate.yml && chmod 644 $d/throwaway-*
 ```
 
-   Erwartet: keine Fehlermeldung, `ls $d` zeigt die drei `throwaway-`Dateien. Meldet die Sitzung, `openssl` gebe es nicht: anhalten. Ein späterer Lauf von `prepare-server.sh` ersetzt den Ordner und nimmt die Dateien mit. In der Übung versucht der Türsteher trotzdem, bei Let's Encrypt ein echtes Zertifikat zu holen; das scheitert, weil die Adresse auf die Produktion zeigt. Die Übung stört das nicht, aber jeder Fehlversuch zählt gegen eine Stunden-Grenze für `app.flovu.de`: Übungen nicht häufen, den Übungs-Server nach Schritt 8 zügig löschen. Im Ernstfall **müssen** sie nach dem Umstellen der Adresse weg (Schritt 8).
+   Erwartet: keine Fehlermeldung, `ls $d` zeigt die drei `throwaway-`Dateien. Meldet die Sitzung, `openssl` gebe es nicht: anhalten. Solange sie dort liegen, bricht ein späterer Lauf von `prepare-server.sh` vor dem Tausch ab und nennt sie; vorher löschen wie in Schritt 8, oder sie bewusst mit `--drop-proxy-files` als erstem Argument verwerfen. In der Übung versucht der Türsteher trotzdem, bei Let's Encrypt ein echtes Zertifikat zu holen; das scheitert, weil die Adresse auf die Produktion zeigt. Die Übung stört das nicht, aber jeder Fehlversuch zählt gegen eine Stunden-Grenze für `app.flovu.de`: Übungen nicht häufen, den Übungs-Server nach Schritt 8 zügig löschen. Im Ernstfall **müssen** sie nach dem Umstellen der Adresse weg (Schritt 8).
 
 5. Sitzung schließen: `unset u p k v; exit`.
 
@@ -230,7 +241,7 @@ curl.exe -k --resolve app.flovu.de:443:<IPv4 des neuen Servers> https://app.flov
 - **Ernstfall:** beim Domain-Anbieter A- und AAAA-Eintrag für `app.flovu.de` auf die neuen Adressen umstellen. Erst danach prüfen, und nur mit `Resolve-DnsName app.flovu.de -Server 1.1.1.1` (nicht bei `root-dns.netcup.net`; eine Abfrage vor dem Eintrag merken sich Router und Anbieter über Stunden). Zeigt es beide Adressen: **Pflicht** — in einer Sitzung (Schritt 2.5 wiederholen) das Wegwerf-Zertifikat entfernen, damit der Türsteher ein echtes holt:
 
 ```bash
-rm $d/throwaway-*; $dc up -d --force-recreate proxy
+rm $d/throwaway-*; FLOVU_DEPLOY_STATE_DIR=/srv/flovu/state FLOVU_DEPLOY_ENV_FILE=/srv/flovu/server.env bash /srv/flovu/app/deploy/server/recreate-proxy.sh
 ```
 
   Dann `curl.exe -4 https://app.flovu.de/api/health` und dasselbe mit `-6`, beide `{"ok":true}` ohne `-k`, und updown.io meldet „wieder erreichbar“. Tablets und Drucker verbinden sich von selbst.
@@ -245,6 +256,33 @@ rm $d/throwaway-*; $dc up -d --force-recreate proxy
   - Gegenprobe der OVH-Zugänge wie im Laufzettel Abschnitt 8: `fetch --latest` mit dem **Anlegen-Zugang** (Zeile aus Schritt 4) muss mit `fetch_failed` und `denied` scheitern. Ein Erfolg: anhalten, Jarvis Bescheid sagen.
   - Den alten Server **nicht löschen**, solange er Bestellungen enthalten kann, die in der Sicherung fehlen (GoBD, Q87) — ausgeschaltet lassen. Nach einem Einbruch bleibt er außerdem unverändert für die Aufklärung liegen und gilt als nicht mehr vertrauenswürdig (Notfallplan Fall E, Schritt 1). Restaurant informieren (Notfallplan Fall A, „Danach“).
   - Dauer und möglichen Verlust (Schritt 0) ins Vorfall-Protokoll.
+  - **Betreiber-Bereich:** Der alte Schlüssel ist seit Schritt 2.3a zurück; fehlte er im Tresor, jedes Konto mit `reset-totp` neu einrichten und den neuen Schlüssel ablegen. A- und AAAA-Eintrag des Betreiber-Namens auf die neuen Adressen umstellen, danach das Zertifikat holen und prüfen wie in [betrieb-betreiber-bereich.md](betrieb-betreiber-bereich.md), Schritt 1 („Eintrag erst später?“) und Schritte 3.4 und 3.5.
+
+## 10 · Notweg bei Dauerangriff auf die Betreiber-Anmeldung
+
+Unabhängig von den Schritten oben. Wann: Der Wächter meldet `server.operator_sign_in_cap` immer wieder, und du kommst selbst nicht mehr in den Betreiber-Bereich ([ADR 0071](decisions/0071-betreiber-zugang.md) Punkt 4 und Nachtrag 2026-12-11). Dann lässt der Türsteher **vorübergehend nur deine eigene Adresse** auf den Betreiber-Namen; die Restaurant-Wege bleiben unberührt. **Ein Neustart des Programms ist kein Notweg:** Er leert die Zähler nur kurz, und die Restaurants wären offline.
+
+1. Im Fenster **Sitzung** (`ssh -t <kurzname>`) deine Adresse ablesen, so wie der Server sie sieht: `echo "${SSH_CLIENT%% *}"`. Eine IPv4 trägst du als `/32` ein, eine IPv6 als ihr `/64` (die ersten vier Gruppen, dann `::/64`). Hast du beide, beide eintragen: Der Browser kann den anderen Weg nehmen. IPv4 immer direkt eintragen, nie in IPv6-Schreibweise: Steht `::ffff:` davor, nur die IPv4 dahinter nehmen.
+2. **Zeile setzen:** `nano /srv/flovu/server.env`, am Ende genau eine Zeile, ohne Leerzeichen, mehrere Einträge durch Komma getrennt:
+
+   ```text
+   FLOVU_OPERATOR_ALLOW=<eigene IPv4>/32,<eigenes IPv6-Netz>::/64
+   ```
+
+3. **Prüfen und Türsteher neu erstellen.** Der Befehl prüft die Zeile zuerst und ändert bei einem Fehler nichts. Das Neuerstellen **trennt alle Restaurants für einige Sekunden**; nicht während einer Stoßzeit, wenn es sich vermeiden lässt.
+
+   ```bash
+   export FLOVU_DEPLOY_STATE_DIR=/srv/flovu/state FLOVU_DEPLOY_ENV_FILE=/srv/flovu/server.env
+   bash /srv/flovu/app/deploy/server/recreate-proxy.sh
+   ```
+
+   Erwartet: die Zahl deiner Einträge, dann `Fertig: Türsteher neu`. `Abbruch: FLOVU_OPERATOR_ALLOW …`: Zeile berichtigen (Platzhalter, Leerzeichen, Präfix vergessen oder zu weit), Befehl wiederholen.
+4. **Von einem anderen Anschluss prüfen** (Rechner am Hotspot des Handys, nicht im eigenen WLAN), in PowerShell: `curl.exe -s -o NUL -w "%{http_code}" https://<betreiber-name>/` → **`403`** erwartet. **`200` heißt: Notweg wirkt nicht — anhalten und Rückweg.** Von deinem Rechner → `200`; `curl.exe https://<restaurant-name>/api/health` → `{"ok":true}`.
+
+   **Rückweg**, wenn etwas davon nicht stimmt: Zeile mit `nano` löschen, Befehl aus Schritt 3 wiederholen. Erwartet: `nicht gesetzt, alle Adressen erlaubt` und `Fertig`. Bleibt die Restaurant-Adresse stumm: Jarvis Bescheid sagen, mit den Zeilen aus `$dc logs --no-color --tail 20 proxy` (`dc=…` wie in [betrieb-betreiber-bereich.md](betrieb-betreiber-bereich.md) Schritt 2) ohne Adressen.
+5. **Danach wieder herausnehmen**, sobald der Angriff aufgehört hat (der Wächter bleibt ruhig): wie der Rückweg. Prüfen: Der Betreiber-Name antwortet über den anderen Anschluss wieder mit `200`.
+
+Die Zeile bleibt über Einspielen und `prepare-server.sh` hinweg stehen; `deploy.sh`, `rollback.sh` und `prepare-server.sh` prüfen sie ebenso. `deploy.sh` und `rollback.sh` nennen am Ende den Stand der Liste (`nicht gesetzt, alle Adressen erlaubt` bzw. `gesetzt, N Einträge`): nach dem Ein- und Ausschalten des Notwegs die Kontrolle, dass die Zeile wirkt; ein vertippter Feldname zeigt sich als „nicht gesetzt“. Die Skripte verweigern eine leere Zeile, einen ungültigen Eintrag, IPv4 in IPv6-Schreibweise und ein zu weites Präfix (IPv4 unter `/24`, IPv6 unter `/48`); einen Eintrag mit fremden Zeichen, der an ihnen vorbeikäme, schließt der Türsteher selbst, ein zu weiter ginge durch. Teilst du die IPv4 deines Anschlusses mit anderen (Hotel, Mobilfunk), lässt dein Eintrag auch sie herein. Die Erreichbarkeits-Prüfung des Betreiber-Namens bei updown.io meldet während des Notwegs einen Ausfall: erwartet.
 
 ## Übungs-Blatt
 

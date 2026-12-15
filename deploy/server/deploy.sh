@@ -10,7 +10,13 @@
 # FLOVU_DEPLOY_WAIT_SECONDS (Frist für Start und Lebenszeichen, Vorgabe 180).
 #
 # Ablauf; jeder Schritt bricht bei Fehler ab, bis zum Start läuft die bisherige Fassung unberührt weiter:
-#   1. Vorprüfung: Sperre, Release-Datei, alte Einstellungsnamen, keine Auslagerung (swap).
+#   1. Vorprüfung: Sperre, Release-Datei, alte Einstellungsnamen, keine Auslagerung (swap), Compose-Konfiguration
+#      (`config -q`; genannt werden nur fehlende Pflicht-Variablen), Name des Betreiber-Bereichs in der
+#      Server-Umgebungsdatei und sein Zugang samt Schlüssel in app.env in gültiger Form (nur Feldnamen in der
+#      Meldung), die Erlaubnisliste FLOVU_OPERATOR_ALLOW in server.env, falls gesetzt, als Liste von CIDR-Einträgen
+#      (ADR 0071 Nachtrag 2026-12-11, Wert nie in der Meldung) und genau so, wie Compose sie dem Türsteher gäbe
+#      (`config --format json proxy`; ohne Zeile die Vorgabe), pg_hba.conf im laufenden Datenbank-Container gleich der
+#      ausgelieferten.
 #   2. Images nach Digest holen (`--no-pull`: nur lokal vorhandene, für einen Wegwerf-Server).
 #   3. Sichern mit dem Sicherungs-Image der neuen Fassung; zählt nur mit dem Ereignis `run_succeeded`,
 #      beim ersten Deployment auch mit `run_skipped_empty` (Datenbank noch ohne Umbau).
@@ -22,7 +28,10 @@
 #   5. Starten und auf gesund warten, dann das Lebenszeichen durch den Türsteher.
 #   6. Scheitert 5: vorige Fassung wieder starten (beim ersten Deployment: neue Dienste anhalten), Exit ≠ 0.
 #      Die Datenbank wird nie zurückgespielt; die Meldung nennt die Zahl der schon angewandten Migrationen.
-#   7. Erfolg: release.env wird die neue Fassung, die bisherige wird release.previous.env.
+#   7. Erfolg: release.env wird die neue Fassung, die bisherige wird release.previous.env. Danach liest der Befehl
+#      die Startprobe des Betreiber-Zugangs aus dem Protokoll des Programms. Nimmt die Datenbank ihn nicht an oder
+#      fehlt die Zeile, warnt er laut und endet mit „Fertig mit Warnung“, rollt aber nicht zurück: Die Restaurants
+#      brauchen diesen Zugang nicht. Eine Zeile nennt den Stand der Erlaubnisliste (nicht gesetzt oder Zahl der Einträge).
 # Jeder Lauf nach der Vorprüfung schreibt eine Zeile in deploy.log. Ein gescheiterter Lauf lässt
 # release.env und release.previous.env, wie sie waren.
 #
@@ -83,9 +92,30 @@ case "$(swap_state)" in
     ;;
 esac
 
+# Erlaubnisliste des Betreiber-Namens in ihrer Form; hier statt in der Unter-Shell unten, weil die Abschlussausgabe die
+# Zahl ihrer Einträge nennt.
+check_operator_allow
+
 # Compose liest die neue Fassung aus einer selbst geschriebenen Datei in fester Form, nie aus der
 # übergebenen.
 write_release "$next" "$NEW_APP" "$NEW_OPS" "$NEW_BACKUP"
+
+# Was die neue Fassung zum Starten braucht, fällt hier auf statt nach Sicherung und Umbau: gültige
+# Compose-Konfiguration, Name, Zugang und Schlüssel des Betreiber-Bereichs, die ausgelieferte pg_hba.conf in der
+# laufenden Datenbank. Die Prüfungen laufen in einer Unter-Shell, damit ihr Abbruch die Datei `next` mitnimmt.
+# Achtung: Links von `||` greift `set -e` in der Unter-Shell nicht — ein scheiternder Befehl liefe still weiter.
+# Jeder Fehlerweg der Prüfungen muss deshalb ausdrücklich über `die` enden.
+first=1
+[[ -f "$current" ]] && first=0
+(
+  check_compose_config "$next"
+  check_operator_settings
+  check_operator_allow_compose "$next"
+  check_running_hba "$next" "$first"
+) || {
+  rm -f -- "$next"
+  exit 1
+}
 migrations=0
 
 # Protokoll, Meldung, Ende. release.env und release.previous.env bleiben, wie sie waren.
@@ -198,7 +228,27 @@ if start_release "$next"; then
   fi
   mv -f -- "$next" "$current"
   log_line deploy ok "$NEW_APP" "$NEW_OPS" "$NEW_BACKUP" "$migrations"
-  say "Fertig: app=$NEW_APP läuft und antwortet durch den Türsteher; $migrations Migration(en) angewandt."
+  operator_probe "$current"
+  guide='docs/betrieb-betreiber-bereich.md'
+  say_operator_allow_state
+  case "$OPERATOR_PROBE" in
+    reachable)
+      say 'Betreiber-Zugang zur Datenbank: angenommen.'
+      say "Fertig: app=$NEW_APP läuft und antwortet durch den Türsteher; $migrations Migration(en) angewandt."
+      exit 0
+      ;;
+    unreachable)
+      if [[ -n "$OPERATOR_SQLSTATE" ]]; then
+        warn "Betreiber-Bereich: Die Datenbank nimmt den Betreiber-Zugang nicht an (SQLSTATE $OPERATOR_SQLSTATE). Die Restaurants laufen, der Betreiber-Bereich nicht ($guide)."
+      else
+        warn "Betreiber-Bereich: Die Datenbank antwortete nicht auf den Betreiber-Zugang. Die Restaurants laufen, der Betreiber-Bereich nicht ($guide)."
+      fi
+      ;;
+    *)
+      warn "Betreiber-Bereich: Die Startprobe des Betreiber-Zugangs steht nicht im Protokoll des Programms; ob er geht, ist offen. Nachsehen: docker compose … logs app, Ereignis server.operator_db_reachable ($guide)."
+      ;;
+  esac
+  say "Fertig mit Warnung: app=$NEW_APP läuft und antwortet durch den Türsteher; $migrations Migration(en) angewandt. Kein Rückroll; Betreiber-Bereich prüfen (WARNUNG oben)."
   exit 0
 fi
 

@@ -43,6 +43,8 @@ const HTTPS_PORT = '8443';
 const HTTP_PORT = '8080';
 // Erfundener Rechnername der Vorführung (FLOVU_PUBLIC_HOST).
 const PUBLIC_HOST = 'flovu-proxy.localhost';
+// Eigener Name des Betreiber-Bereichs in den Wegen des Türstehers (ADR 0071 Punkt 1), ebenso erfunden.
+const OPERATOR_HOST = 'betrieb.flovu-proxy.localhost';
 const TLS_FIELDS = ['FLOVU_TLS_CERT_FILE', 'FLOVU_TLS_KEY_FILE'];
 
 function fail(message) {
@@ -223,6 +225,11 @@ async function startProxy(certMounts) {
     `127.0.0.1:${HTTP_PORT}:8080`,
     '-e',
     `FLOVU_PUBLIC_HTTPS_PORT=${HTTPS_PORT}`,
+    // Die Vorführung startet den Betreiber-Bereich nicht; der Name hält nur seine Wege vom Restaurant-Namen fern.
+    '-e',
+    `FLOVU_OPERATOR_HOST=${OPERATOR_HOST}`,
+    '-e',
+    'FLOVU_OPERATOR_ALLOW=0.0.0.0/0,::/0',
     '--mount',
     `type=bind,source=${join(PROXY_DIR, 'traefik.yml')},target=/etc/traefik/traefik.yml,readonly`,
     '--mount',

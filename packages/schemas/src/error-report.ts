@@ -81,6 +81,9 @@ export const SERVER_ERROR_KINDS = [
   // (ADR 0075 Punkt 4); der Zugriff ist trotzdem beendet. `error_type` ist fest `customer_access_ended`, dazu das
   // Restaurant; ohne Konto.
   'server.operator_audit_failed',
+  // Die Startprobe des Betreiber-Zugangs (fluvo_operator) fand die Datenbank abweisend oder stumm; der Server laeuft
+  // fuer die Restaurants weiter, der Betreiber-Bereich nicht. Nur der SQLSTATE in `error_code`, nie der Fehlertext.
+  'server.operator_db_unreachable',
   // Ein Anruf wurde von der Hoechstdauer beim Anbieter abgebrochen; je Anruf einmal, beim ersten festgehaltenen Ende.
   // `error_type` ist fest `max_duration`.
   'server.voice_max_duration',

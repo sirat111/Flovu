@@ -2,7 +2,11 @@ import { readFileSync } from 'node:fs';
 import { dirname, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { VOICE_AGENT_COMMAND_FILES, findForbiddenPaths } from './image-check.mjs';
+import {
+  OPERATOR_COMMAND_FILES,
+  VOICE_AGENT_COMMAND_FILES,
+  findForbiddenPaths,
+} from './image-check.mjs';
 
 // Anlegen, Abgleichen und Veröffentlichen der Telefon-KI rufen Retell. Der Betreiber-Container hat keinen Ausgang
 // ins Internet, das Programm schon; deshalb liegen genau diese beiden Befehle auch im Programm-Image und laufen dort
@@ -46,8 +50,17 @@ describe('the commands for the phone agent in the program image', () => {
     expect([...VOICE_AGENT_COMMAND_FILES].sort()).toEqual(neededOpsFiles(ENTRIES));
   });
 
-  it('copies exactly these files of the operator scripts into the program image', () => {
-    expect(copiedOpsFiles(read('Dockerfile'), 'app-files')).toEqual(neededOpsFiles(ENTRIES));
+  it('copies every file both commands need into the program image', () => {
+    expect(copiedOpsFiles(read('Dockerfile'), 'app-files')).toEqual(
+      expect.arrayContaining(neededOpsFiles(ENTRIES)),
+    );
+  });
+
+  // Die einzige Stelle für „sonst nichts aus apps/api/ops“: Neben diesen Befehlen liegt nur der Konto-Befehl des
+  // Betreiber-Bereichs im Programm-Image (ADR 0071 Punkt 7). Jede Datei genau einmal, keine weitere.
+  it('copies nothing else of the operator scripts than these commands and the operator account command', () => {
+    const union = [...new Set([...VOICE_AGENT_COMMAND_FILES, ...OPERATOR_COMMAND_FILES])].sort();
+    expect(copiedOpsFiles(read('Dockerfile'), 'app-files')).toEqual(union);
   });
 
   it('allows them in the program image', () => {

@@ -7,6 +7,7 @@ import { createWatcherReset, createWatcherSend } from './error-report/send.js';
 import { warnIfLogOnlyBehindProxy, warnIfWatcherNotRearmed } from './error-report/startup.js';
 import { createWatcherReporter } from './error-report/watcher-reporter.js';
 import { createModuleRegistry } from './modules.js';
+import { probeOperatorDatabaseOnStart, queryOperatorDatabase } from './operator/db-probe.js';
 import { operatorAreaFromEnv, operatorCustomerAccessFromEnv } from './operator/env.js';
 import { parseServerEnv } from './server-env.js';
 import { assertBuiltApps } from './static-dir.js';
@@ -213,4 +214,14 @@ await app.listen({
   port: config.port,
   listenTextResolver: (address) =>
     `Server listening at ${address.replace(/^https?:/, `${scheme}:`)}`,
+});
+
+// Betreiber-Zugang zur Datenbank einmal pruefen, wenn der Bereich an ist; ein Fehlschlag steht im Protokoll und geht
+// an den Fehler-Meldeweg, der Server laeuft fuer die Restaurants weiter.
+await probeOperatorDatabaseOnStart(operatorArea !== undefined, {
+  query: queryOperatorDatabase,
+  log: app.log,
+  report: (...args) => {
+    app.errorReport.server(...args);
+  },
 });

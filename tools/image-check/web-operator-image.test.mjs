@@ -2,7 +2,11 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { isSentToBuild, parseDockerignore } from './dockerignore.mjs';
-import { findForbiddenPaths, findMissingRequiredFiles } from './image-check.mjs';
+import {
+  OPERATOR_COMMAND_FILES,
+  findForbiddenPaths,
+  findMissingRequiredFiles,
+} from './image-check.mjs';
 
 // Das Programm-Image liefert unter dem Betreiber-Namen die Betreiber-App aus (ADR 0071 Punkt 1). Es muss sie
 // deshalb bauen und enthalten — nur ihren gebauten Ordner, ohne Quellen, ohne Service Worker. Die Dateiliste prüft
@@ -145,10 +149,12 @@ describe('positive list of the program image for the operator app', () => {
 // `index.html` der Betreiber-App ist im Programm-Image Pflicht, nicht nur erlaubt.
 describe('required files of the program image for the operator app', () => {
   const OPERATOR_INDEX = '/app/apps/web-operator/dist/index.html';
+  // Die Konto-Befehle sind ebenfalls Pflicht (operator-command-image.test.mjs); hier geht es nur um die Seite.
   const others = [
     '/app/apps/api/src/server.ts',
     '/app/apps/web-staff/dist/index.html',
     '/app/apps/web-operator/dist/assets/index-C_V5v_hd.js',
+    ...OPERATOR_COMMAND_FILES.map((file) => `/app/${file}`),
   ];
 
   it('finds nothing missing when the page of the operator app is in the image', () => {

@@ -4,7 +4,7 @@
 #
 # Feste Subnetze, weil pg_hba je Netz entscheidet, wer sich anmelden darf. Jeder Dienst hängt nur in den
 # Netzen, die er braucht, und jede Datenbank-Rolle meldet sich nur aus ihrem eigenen Netz an (Q32): das
-# Programm aus database, der Migrator aus migrate, die Sicherung aus backup. Datenbank, Sicherung, Probe
+# Programm (fluvo_app, fluvo_operator) aus database, der Migrator aus migrate, die Sicherung aus backup. Datenbank, Sicherung, Probe
 # und Umbau hängen in internen Netzen ohne Ausgang. Nur der
 # Türsteher veröffentlicht Ports, nur das äußere Netz spricht IPv6 (echte Absender-Adressen).
 #
@@ -22,7 +22,12 @@
 #   FLOVU_ACME_DIR      Ordner für die Zertifikate des Türstehers
 #   FLOVU_PUBLIC_HOST   Rechnername des Servers (Test und Produktion liegen unter derselben Domain); Türsteher
 #                       und Programm antworten nur auf ihn
+#   FLOVU_OPERATOR_HOST eigener Rechnername des Betreiber-Bereichs (ADR 0071 Punkt 1), verschieden vom ersten;
+#                       nur unter ihm erreicht man die Betreiber-Wege
 #   FLOVU_PUBLIC_HTTP_PORT, FLOVU_PUBLIC_HTTPS_PORT, FLOVU_HSTS_SECONDS   optional, Vorgaben 80, 443, 1 Tag
+#   FLOVU_OPERATOR_ALLOW optional: CIDR-Einträge, durch Kommas getrennt, die den Betreiber-Namen erreichen dürfen
+#                       (Notweg, docs/betrieb-ernstfall.md Abschnitt 10). Ohne Zeile alle. Eine leere Zeile verweigern
+#                       die Skripte; käme sie an ihnen vorbei, schließt der Türsteher den Betreiber-Namen.
 #
 # Einmalig auf einem neuen Server (die Skripte host/setup-host.sh und host/prepare-server.sh erledigen das,
 # docs/entwicklung.md):
@@ -63,6 +68,11 @@ services:
       FLOVU_HSTS_SECONDS: ${FLOVU_HSTS_SECONDS:-86400}
       FLOVU_PUBLIC_HTTPS_PORT: ${FLOVU_PUBLIC_HTTPS_PORT:-443}
       FLOVU_PUBLIC_HOST: ${FLOVU_PUBLIC_HOST:?FLOVU_PUBLIC_HOST fehlt}
+      FLOVU_OPERATOR_HOST: ${FLOVU_OPERATOR_HOST:?FLOVU_OPERATOR_HOST fehlt}
+      # Erlaubnisliste des Betreiber-Namens (ADR 0071 Nachtrag 2026-12-11). Die Vorgabe „alle erlaubt“ gilt nur, wenn die
+      # Zeile in server.env fehlt (`-` ohne Doppelpunkt). Eine leere Zeile verweigern die Skripte; käme sie an ihnen
+      # vorbei, bliebe der Wert leer, und der Türsteher schlösse den Betreiber-Namen.
+      FLOVU_OPERATOR_ALLOW: '${FLOVU_OPERATOR_ALLOW-0.0.0.0/0,::/0}'
     # Der eigene Name zeigt im Türsteher auf ihn selbst: So fragt der Deploy-Befehl das Lebenszeichen durch den
     # Türsteher mit echtem Namen (SNI, Host-Regel) ab, ohne das Netz zu verlassen. Sonst kein Eintrag.
     extra_hosts:
@@ -93,8 +103,12 @@ services:
         ipv4_address: 10.157.1.2
 
   # Programm. Klartext nur im Netz edge, angenommen nur vom Türsteher (Betriebsart proxy). Unter dem Namen
-  # fluvo erreichbar, wie deploy/server/proxy/dynamic/fluvo.yml es erwartet. Zugang nur als fluvo_app — kein
-  # Superuser, Migrator, Sicherungs- oder Betreiber-Schlüssel (tools/server-check prüft das).
+  # fluvo erreichbar, wie deploy/server/proxy/dynamic/fluvo.yml es erwartet. Zugang als fluvo_app und für den
+  # Betreiber-Bereich als fluvo_operator (ADR 0071) — kein Superuser, Migrator, Sicherungs- oder
+  # Betreiber-Schlüssel der Wartung (tools/server-check prüft das). Passwort der Betreiber-Rolle und Schlüssel des
+  # zweiten Faktors (FLOVU_OPERATOR_PASSWORD, FLOVU_OPERATOR_TOTP_KEY) kommen aus app.env. Konto-Befehle laufen
+  # hier, im laufenden Container: docker compose exec app node --import ./apps/api/demo/enable-ts.mjs
+  # apps/api/ops/operator-account.ts <Befehl> --login <Name> (docs/betrieb-betreiber-bereich.md).
   app:
     <<: *hardening
     image: ${FLOVU_APP_IMAGE:?FLOVU_APP_IMAGE fehlt}
@@ -113,6 +127,8 @@ services:
       PGPORT: '5432'
       PGDATABASE: fluvo
       FLOVU_APP_USER: fluvo_app
+      FLOVU_OPERATOR_HOST: ${FLOVU_OPERATOR_HOST:?FLOVU_OPERATOR_HOST fehlt}
+      FLOVU_OPERATOR_USER: fluvo_operator
       # Datenbank auf demselben Rechner im internen Netz; TLS dorthin bleibt möglich (Q32).
       FLOVU_PG_TLS: 'off'
     # Im Image gibt es kein curl; Node fragt selbst.
