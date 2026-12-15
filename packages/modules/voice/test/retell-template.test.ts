@@ -805,6 +805,98 @@ describe('the quote and its arguments', () => {
   });
 });
 
+describe('the name before the first quote', () => {
+  const take = generated().flow.nodes.find((node) => node.id === 'take');
+
+  it('is asked for once the guest has named everything, in the words of the server', () => {
+    const text = take?.instruction?.text ?? '';
+    const anythingElse = text.indexOf('„Darf es sonst noch etwas sein?"');
+    const name = text.indexOf('„Auf welchen Namen darf ich die Bestellung aufnehmen?"');
+    expect(anythingElse).toBeGreaterThan(0);
+    expect(name).toBeGreaterThan(anythingElse);
+  });
+
+  // Der Server verlangt den Namen für Abholung und Lieferung; ein „ohne geht auch“ führte in eine Rückfrage ohne Ende.
+  it('is never called optional, the guest hears why it is needed', () => {
+    const text = take?.instruction?.text ?? '';
+    expect(text).toContain(
+      '„Ohne Namen kann ich die Bestellung nicht aufnehmen. Ein Vorname genügt."',
+    );
+    expect(text).not.toContain('mach ohne weiter');
+  });
+
+  // Retell prüft die Wege aus der Aufnahme erst nach einem Wort des Gastes; ohne Frage am Schluss bliebe es still.
+  it('is followed by a question whenever nothing is open, so that the line never goes silent', () => {
+    expect(take?.instruction?.text).toContain(
+      'Ist nach einer Prüfung, Änderung oder Wiederholung nichts mehr offen, schließ immer mit der Frage: „Ist das dann alles?"',
+    );
+    const delivery = generated().flow.nodes.find((node) => node.id === 'delivery');
+    expect(delivery?.instruction?.text).toContain('„Passt das für Sie?"');
+    expect(delivery?.instruction?.text).toContain(
+      '„Haben Sie eine andere Adresse, oder möchten Sie abholen?"',
+    );
+  });
+
+  // „Ja, und noch eine Cola“ nach der Adressprüfung: Das Gericht muss erst geprüft werden.
+  it('takes a new wish after the address back to the order round', () => {
+    const edges = generated().flow.nodes.find((node) => node.id === 'delivery')?.edges ?? [];
+    const prompt = (id: string): string => {
+      const condition = edges.find((edge) => edge.id === id)?.transition_condition;
+      return condition?.type === 'prompt' ? condition.prompt : '';
+    };
+    expect(prompt('e_delivery_done')).toContain('will nichts ändern');
+    expect(prompt('e_delivery_switch')).toContain('an den Gerichten etwas ändern oder ergänzen');
+  });
+
+  it('holds back both ways out of the order round', () => {
+    const conditions = (take?.edges ?? [])
+      .filter((edge) => ['e_take_done', 'e_take_deliver'].includes(edge.id))
+      .map((edge) =>
+        edge.transition_condition.type === 'prompt' ? edge.transition_condition.prompt : '',
+      );
+    expect(conditions).toHaveLength(2);
+    for (const condition of conditions) {
+      expect(condition).toContain('er hat einen Namen genannt');
+      expect(condition).toContain('mindestens ein Gericht, jedes vom System geprüft');
+      expect(condition).not.toContain('keinen nennen');
+    }
+  });
+});
+
+// Nur die Ansicht im Dashboard: Ohne Positionen legt Retell alle Knoten übereinander.
+describe('the layout in the dashboard', () => {
+  const { flow } = generated();
+  const placed = flow.nodes.map((node) => ({ id: node.id, at: node.display_position }));
+  const xOf = (id: string): number => placed.find((node) => node.id === id)?.at?.x ?? Number.NaN;
+
+  it('gives every node its own place, none over another', () => {
+    for (const a of placed) {
+      expect(a.at, a.id).toBeDefined();
+      for (const b of placed) {
+        if (a.id === b.id || a.at === undefined || b.at === undefined) continue;
+        const apart = Math.abs(a.at.x - b.at.x) >= 500 || Math.abs(a.at.y - b.at.y) >= 400;
+        expect(apart, `${a.id} / ${b.id}`).toBe(true);
+      }
+    }
+  });
+
+  it('runs from left to right along the order', () => {
+    const way = [
+      'start',
+      'take',
+      'delivery',
+      'quote',
+      'quote_check',
+      'summary',
+      'order',
+      'end_ordered',
+    ];
+    const xs = way.map(xOf);
+    expect(xs).toEqual([...xs].sort((a, b) => a - b));
+    expect(new Set(xs).size).toBe(way.length);
+  });
+});
+
 // Die Vorlage nimmt die Bestellung vollständig auf (ADR 0070): Angebot mit Name und Adresse, die Zusammenfassung des
 // Servers, auf das ausdrückliche Ja `create_order` mit der Nummer des Angebots, danach genau ein freigegebener Endsatz.
 describe('the order from the quote to create_order', () => {
@@ -820,7 +912,7 @@ describe('the order from the quote to create_order', () => {
   };
 
   it('is a new version of the template', () => {
-    expect(RETELL_TEMPLATE_VERSION).toBe(4);
+    expect(RETELL_TEMPLATE_VERSION).toBe(5);
   });
 
   it('passes the setup check with a node that creates the order', () => {
@@ -887,7 +979,9 @@ describe('the order from the quote to create_order', () => {
           )
         );
       });
-      expect(edges).toHaveLength(1);
+      // Nach dem Angebot und nach seiner stillen Berichtigung: zwei Prüfstellen, dieselbe Rückfrage.
+      expect(edges).toHaveLength(2);
+      expect(new Set(edges.map((edge) => edge.destination_node_id)).size).toBe(1);
       const ask = nodeById(flow, edges[0]?.destination_node_id ?? '');
       expect(ask.type).toBe('conversation');
       expect(ask.instruction).toEqual({

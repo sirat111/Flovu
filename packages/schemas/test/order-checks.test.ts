@@ -931,6 +931,25 @@ describe('report of a check call', () => {
     expect(OrderCheckReportSchema.safeParse({ ...report, ms: 12.5 }).success).toBe(false);
   });
 
+  it('names field and kind of error for invalid arguments, and only there', () => {
+    const report = {
+      tool: 'quote_order',
+      outcome: 'invalid_arguments',
+      ms: 3,
+      call_id: 'call_test_0001',
+    };
+    const accepts = (fields: unknown, outcome = report.outcome): boolean =>
+      OrderCheckReportSchema.safeParse({ ...report, outcome, invalid_fields: fields }).success;
+    expect(accepts(['items.0.variant_id:invalid_format', ':unrecognized_keys'])).toBe(true);
+    expect(accepts(undefined)).toBe(false);
+    expect(accepts([])).toBe(false);
+    expect(accepts(Array.from({ length: 21 }, () => 'items:too_small'))).toBe(false);
+    expect(accepts(['items:too_small'], 'ok')).toBe(false);
+    for (const leak of [PHONE, `${PHONE}:custom`, 'contact_name:Geheim', STREET]) {
+      expect(accepts([leak]), leak).toBe(false);
+    }
+  });
+
   it('names the class of a failure, never its message, and only for a failed check', () => {
     const failed = {
       tool: 'check_menu_item',

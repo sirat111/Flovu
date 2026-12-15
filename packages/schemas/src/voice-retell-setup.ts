@@ -253,6 +253,10 @@ export const RETELL_NODE_TYPES = [
 export const RetellNodeTypeSchema = z.enum(RETELL_NODE_TYPES);
 export type RetellNodeType = z.infer<typeof RetellNodeTypeSchema>;
 
+// Platz in der Ansicht des Dashboards; auf das Gespräch wirkt er nicht.
+const RetellDisplayPositionSchema = z.object({ x: z.number(), y: z.number() }).strict();
+export type RetellDisplayPosition = z.infer<typeof RetellDisplayPositionSchema>;
+
 export const RetellNodeSchema = z.looseObject({
   id: z.string().min(1),
   name: z.string().min(1),
@@ -267,6 +271,7 @@ export const RetellNodeSchema = z.looseObject({
   edge: RetellEdgeSchema.optional(),
   tool_ids: z.array(z.string()).optional(),
   tool_id: z.string().optional(),
+  display_position: RetellDisplayPositionSchema.optional(),
   transfer_destination: z
     .object({ type: z.literal('predefined'), number: z.string() })
     .strict()
@@ -355,6 +360,7 @@ export const RetellComboAnswerVariableSchema = z
 export const RetellFlowSchema = z.looseObject({
   start_speaker: z.enum(['agent', 'user']),
   start_node_id: z.string().min(1),
+  begin_tag_display_position: RetellDisplayPositionSchema.optional(),
   flex_mode: z.boolean().optional(),
   global_prompt: z.string(),
   model_config: z.looseObject({

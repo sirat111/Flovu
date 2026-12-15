@@ -791,6 +791,29 @@ describe('POST /api/voice/retell/functions — a held call on the way without a 
   });
 });
 
+describe('POST /api/voice/retell/functions — invalid arguments of quote_order', () => {
+  it('leave the field and the kind of error in the log, never the value', async () => {
+    const lines: string[] = [];
+    const app = buildVoiceApp({ log: collectingLog(lines) });
+    const callId = fakeProviderId('call_invalid_fields');
+    const secret = 'Geheimer Name (erfunden)\u0007';
+    try {
+      await event(app, 'call_started', callId);
+      await ask(app, callId, { ...pickupArgs(), contact_name: secret });
+      const checks = logEntries(lines).filter((entry) => entry['event'] === 'voice.check');
+      expect(checks).toEqual([
+        expect.objectContaining({
+          outcome: 'invalid_arguments',
+          invalid_fields: ['contact_name:invalid_format'],
+        }),
+      ]);
+      expect(lines.join('\n')).not.toContain('Geheimer Name');
+    } finally {
+      await app.close();
+    }
+  });
+});
+
 describe('POST /api/voice/retell/functions — expected hand-overs reach the report path at most once', () => {
   it('five quote_order after the end and five on a foreign call leave at most one report per class', async () => {
     const reports: ErrorReport[] = [];

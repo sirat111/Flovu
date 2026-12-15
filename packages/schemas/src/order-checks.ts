@@ -1105,8 +1105,11 @@ export type CheckFlag = z.infer<typeof CheckFlagSchema>;
 
 // Meldung je Aufruf fuers Log: welche Funktion, welcher Ergebnis-Code, wie lange, welcher Anruf, bei einem
 // gescheiterten Aufruf die Klasse des Fehlers, bei einer Ablehnung des Kerns (`order_rejected`) dessen Code, bei einem
-// 503 nach einem unerwarteten Fehler dessen Klasse. Nie Argumente, Rufnummer, Adresse, Name oder
-// Fehlermeldung; ein unbekannter Funktionsname erscheint nicht woertlich.
+// 503 nach einem unerwarteten Fehler dessen Klasse, bei ungueltigen Argumenten Feld und Art des Fehlers. Nie
+// Argumente, Rufnummer, Adresse, Name oder Fehlermeldung; ein unbekannter Funktionsname erscheint nicht woertlich.
+// „Feld:Code“, etwa `items.0.variant_id:invalid_format`. Die Pfade kommen aus unseren strikten Schemas; ein unbekanntes
+// Feld der KI steht nur als `unrecognized_keys` da, nie mit seinem Namen.
+const InvalidFieldSchema = z.string().regex(/^[a-z0-9_.]*:[a-z_]+$/);
 export const OrderCheckReportSchema = z
   .object({
     tool: z.union([VoiceFunctionNameSchema, z.literal('unknown')]),
@@ -1115,8 +1118,13 @@ export const OrderCheckReportSchema = z
     call_id: z.string().min(1).max(200),
     error_class: CheckErrorClassSchema.optional(),
     flag: CheckFlagSchema.optional(),
+    invalid_fields: z.array(InvalidFieldSchema).min(1).max(MAX_CHECK_ISSUES).readonly().optional(),
   })
   .strict()
+  .refine(
+    (report) => (report.outcome === 'invalid_arguments') === (report.invalid_fields !== undefined),
+    { message: 'invalid_fields belong to invalid arguments only', path: ['invalid_fields'] },
+  )
   .refine(
     (report) =>
       report.outcome === 'order_unavailable' ||

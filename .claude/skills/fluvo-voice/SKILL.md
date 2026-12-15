@@ -26,15 +26,16 @@ Alles Retell-Spezifische liegt in `packages/modules/voice/src/providers/retell/`
 - `checkRetellSetup` prüft die Einrichtung gegen 37 Regeln (`RETELL_SETUP_RULES`); ein Verstoß bricht ab.
 - Grenzwerte, KI-Ansage (`RETELL_GREETING`, wörtlich, nicht unterbrechbar) und Datenschutztexte stehen in `packages/schemas/src/voice-retell-setup.ts` (`RETELL_SETUP_LIMITS` u. a.). Bauer und Prüfliste lesen beide von dort, damit die Prüfliste nicht gegen den Bauer selbst prüft.
 
-**Vorlage v4** (`TEMPLATE_VERSION = 4`, ADR 0070, ADR 0068 Nachtrag 2026-12-12):
+**Vorlage v5** (`TEMPLATE_VERSION = 5`, ADR 0070, ADR 0068 Nachtrag 2026-12-15):
 - Ablauf: KI-Ansage → Aufnahme (`check_menu_item`) → bei Lieferung Adresse (`validate_address`) → `quote_order` mit Name und voller Adresse → Zusammenfassung des Servers (fester Text, nicht unterbrechbar) → nur auf das ausdrückliche Ja `create_order` mit `quote_id` (über `const` aus der Variable, nie vom Modell) → genau ein fester Endsatz („aufgenommen“, „unklar“, „schon aufgenommen“). Ändern führt zurück in die Aufnahme, Nein ins Ende ohne Bestellung.
 - `quote_ask` spricht die Rückfrage des Servers (Name, Straße) und legt danach neu an; `requote` liest nach `total_changed` die neue Zusammenfassung und holt ein neues Ja.
 - Nach dem Anlegen erst Ausführungsstatus `failure`, dann `ok == false`, dann die Ergebnisse; jeder unklare Ausgang endet in „unklar“, nie in „nicht angelegt“.
 - Globaler Knoten „Mensch“ ist das Ende „nicht abgeschlossen“. Bei `hand_to_human` spricht die KI den Server-Satz nicht. Kein Versprechen, zu verbinden oder zurückzurufen.
 - Abgebildet werden nur Antwortfelder, die zusammen mit `ok` sicher vorhanden sind.
-- Kein `get_customer_by_phone` in v4.
+- Kein `get_customer_by_phone` in v5.
 - Seit v3: `check_menu_item` nimmt `extras`/`without` (Namen) und `option_ids`/`removed_ingredient_ids` (Kennungen), `quote_order` die Kennungen je Position. Allergen-Fragen beantwortet der Prompt fest mit „Dazu habe ich leider keine Angabe.“ bzw. „Zu Extras habe ich keine Angabe.“ (K23, bis Q17/Q88), nie „frei von“. Notizen (`note`) nimmt die Vorlage nicht an.
 - Seit v4 (Kombis, ADR 0065 Nachtrag 2026-12-12): `quote_order` nimmt `combos: [{ offer_id }]` (nur vom Gast genannte) und `combo_answer` (`ja`/`nein`, als `const` eingesetzt, vom Extraktionsknoten nach dem Kombi-Hinweis S4 abgelegt). Vom Hinweis führt kein Weg zum Anlegen; die KI nennt nie Betrag, Ersparnis oder Positionen.
+- Seit v5: Name am Ende der Aufnahme, kein Wartesatz bei `quote_order`, nach `invalid_arguments` genau eine stille Berichtigung (`quote_retry`), danach die Bitte an den Gast, die Bestellung zu wiederholen (`quote_again`); jede Runde endet mit einer Frage, weil Retell die Wege erst nach einem Wort des Gastes prüft; feste Plätze im Dashboard (`PLACES` in `build.ts`; jeder neue Knoten braucht einen).
 - Ein Kanten-Prüfstand im Test fährt den Ablauf mit dem echten `handleFunctionCall`; er ersetzt den Web-Call bei Retell nicht.
 
 **Notfall-Agent** je Restaurant ist eine eigene Scheibe (V3c), mit dem Webhook vor dem Abheben.
@@ -156,7 +157,7 @@ In die Voice-/LLM-Kette nur Bestellinhalt und eine pseudonymisierte Kennung.
 
 - Die Rufnummer kommt nur aus dem Server-Kontext (`callerPhone: string | null`), nie aus Argumenten. `null` heißt „keine Nummer“ und ist ein normaler Fall.
 - Name, angezeigte Nummer und Etage des Stammkunden werden für die KI gar nicht gelesen; vorgelesen wird nur die Adresse (Sirat 2026-12-01).
-- Gemeldet werden nur Funktion, Ergebnis, Dauer, Anruf-ID und bei unerwarteten Fehlern die Fehlerklasse.
+- Gemeldet werden nur Funktion, Ergebnis, Dauer, Anruf-ID, bei unerwarteten Fehlern die Fehlerklasse und bei `invalid_arguments` Feld und Art des Fehlers (`invalid_fields`), nie der Wert.
 - Die Adresse eines Stammkunden wird vorgelesen (Sirat 2026-12-02); das Risiko einer gefälschten Anrufernummer klärt der Anwalt vor echten Anrufen.
 
 ## Telefonie

@@ -93,6 +93,7 @@ interface Handled {
   readonly errorClass?: string;
   readonly error?: unknown;
   readonly flag?: CheckFlag;
+  readonly invalidFields?: readonly string[];
   readonly answer: OrderCheckAnswer | OrderCallPending;
 }
 
@@ -115,6 +116,7 @@ export async function handleFunctionCall(
       call_id: ctx.callId,
       ...(handled.errorClass === undefined ? {} : { error_class: handled.errorClass }),
       ...(handled.flag === undefined ? {} : { flag: handled.flag }),
+      ...(handled.invalidFields === undefined ? {} : { invalid_fields: handled.invalidFields }),
     },
     handled.error,
   );
@@ -187,6 +189,9 @@ async function handle(
     tool,
     outcome: answer.ok ? answer.result.outcome : answer.error,
     ...(flag === undefined ? {} : { flag }),
+    ...(!answer.ok && answer.error === 'invalid_arguments'
+      ? { invalidFields: answer.issues.map((issue) => `${issue.path}:${issue.code}`) }
+      : {}),
     answer,
   };
 }

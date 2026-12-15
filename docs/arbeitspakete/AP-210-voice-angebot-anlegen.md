@@ -206,7 +206,28 @@ Bekannte Grenze für W1–W7: `check_menu_item` findet „die Margherita“ oder
 - **F8 · Absturz von Node beim Beenden, nur unter Windows gesehen:** Nach der Ablehnung (403) endete der Befehl mit einem Absturz-Code, die Meldung stand schon da. Im zweiten Lauf (Verbindungen je Ruf geschlossen) trat er nicht auf. Auf dem Linux-Server nicht geprüft; dort zählt die Meldung, nicht nur der Exit-Code.
 - **Noch nicht geprüft:** Kartenänderung nach dem Veröffentlichen, also ob Retell dem neuen Entwurf eine eigene Ablauf-Version gibt. Falls nicht, schreibt der Abgleich nichts (`live_flow_shared`).
 
-Offen für Sirat: Code-Ansage F6 · E5 · E6 (Guthaben vor B6 aufladen; B1 kommt ohne Gespräch aus).
+E5 entschieden (Sirat 2026-12-14): Test-Bestellungen ohne Bon.
+
+**Vorbereitung B2, 2026-12-14:** Umbau-Probe mit Migration 0064 wiederholt (0050 → 0064, 15 Migrationen, Daten und Ereignis-Protokoll gleich); `61f22fb9` läuft auch auf dieser Datenbank gesund, ihre Vorführung geht durch. Netze und Türsteher sind seit `61f22fb9` unverändert. Die Aufstellung des Dienstes `db` ist geändert (neue Einbindung, neue Umgebung): Beim Ausliefern wird die Datenbank kurz neu gestartet, deshalb außerhalb der Öffnungszeit.
+
+**Ergebnis B2, 2026-12-15** (von Sirat ausgeführt, außerhalb der Öffnungszeit): Stand `7a3dbc4f` läuft auf app.flovu.de, 15 Migrationen angewandt, die Rolle `fluvo_operator` hat die erwarteten Eigenschaften. Von außen geprüft: Lebenszeichen, Umleitung auf https, Zertifikat, Datenbank-Port zu, Retell-Eingänge antworten 404 (KI aus). Sicherung samt Probe mit der umgebauten Datenbank gelungen.
+
+**Ergebnis B3, 2026-12-15:** eigener Produktions-Bereich bei Retell. Den Webhook-Schlüssel legt Retell mit dem Bereich selbst an; laut Sirat ohne Rechte, der Verwaltungs-Schlüssel mit „Agent: Edit“ und „History: Read“. Eingetragen mit `set-secret.sh`, Programm neu erstellt und gesund. Protokoll: Eingänge und Abgleich an; fremde Quellen bekommen 403. Ungeprüft: ob der Webhook-Schlüssel ohne Rechte unterschreibt (zeigt der erste Web-Call) und ob der Verwaltungs-Schlüssel anlegen darf (B5).
+
+**Ergebnis B4, 2026-12-15:** Test-Restaurant mit Testmarke angelegt, erfundene Karte eingespielt (7 Gerichte, 12 Extras, 2 Wahlgruppen, 2 Lieferzonen, 7 offene Tage), Einladung eingelöst. Kombi aus Pizza und Cola im Inhaber-Bereich angelegt und eingeschaltet.
+
+**Ergebnis B5, 2026-12-15:** Agent bei Retell als Entwurf angelegt, Abgleich-Stand `synced`. Der erste Versuch endete mit 403, weil der Verwaltungs-Schlüssel entgegen dem Vermerk zu B3 auf „Agent: Read“ stand; es wurde nichts eingetragen. Mit „Agent: Edit“ ging es ohne Eingriff am Server. Danach mit Sirats Ja veröffentlicht (Version 0, ohne Telefonnummer).
+
+**W1, 2026-12-15 (Abholung, ein Gericht): Bestellung angelegt**, Gespräch etwa 2 Minuten. Aus dem Verlauf im Dashboard und Sirats Eindruck:
+
+- Belegt: Der Webhook-Schlüssel ohne Rechte unterschreibt. Das Modell füllt Gericht, Größe und Namen. `const` wirkt (`create_order` mit der Nummer des Angebots). Abschluss S9 mit Zeit.
+- **F-W1a, Größe doppelt erfragt:** Der Gast nannte „zweiunddreißig Zentimeter“ sofort, der Server fragte trotzdem nach. Der Größenvergleich kennt keine Zahlwörter und kein ausgeschriebenes „Zentimeter“. Ob das Modell die Größe so oder gar nicht mitgab, ist offen.
+- **F-W1b, Angebot dreimal angelegt:** Der erste Versuch lief ohne Namen (erwartet, kostet aber eine Runde). Der zweite führte zurück in die Aufnahme; diesen Weg ohne Server-Satz gibt es nur bei `invalid_arguments`. Welches Argument falsch war, ist offen. Folge: zweites „Darf es sonst noch etwas sein?“ und rund 30 Sekunden mehr.
+- **F-W1c, Wartesatz stört (Sirat):** „Einen Moment, ich prüfe das kurz.“ kam dreimal, obwohl der Server in etwa einer Sekunde antwortet.
+- **F-W1d, „zu lange“ (Sirat):** Die Werkzeuge antworten laut Verlauf in höchstens etwa einer Sekunde; die Länge kommt vor allem aus den überzähligen Runden (F-W1a, F-W1b).
+- **Server-Protokoll zu W1:** Antworten in 13 bis 38 ms; erste Artikelprüfung `size_unknown`, zweites Angebot `invalid_arguments`. Das Gesprächsende kam an (130 s, `ordered`, mit der Bestellung verknüpft), die Bestellung stand am Bildschirm. Retell speichert wie gewollt keinen Gesprächstext.
+- **Folge:** F-W1a bis F-W1d in [AP-232](AP-232-voice-gespraech-fluessiger.md) bearbeitet.
+- Nicht geprüft: Hineinreden in die Zusammenfassung (das „Moment“ fiel in die Aufnahme).
 
 ## Braucht von Sirat
 

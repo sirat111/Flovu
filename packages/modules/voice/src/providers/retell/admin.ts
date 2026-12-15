@@ -135,6 +135,9 @@ const isAbort = (error: unknown): boolean =>
 const isDroppedEmptyRequired = (key: string, sent: unknown, read: unknown): boolean =>
   key === 'required' && Array.isArray(sent) && sent.length === 0 && read === undefined;
 
+// Der Platz in der Ansicht des Dashboards. Auf das Gespräch wirkt er nicht; ein verschobener Knoten ist keine Abweichung.
+const VIEW_ONLY: ReadonlySet<string> = new Set(['display_position', 'begin_tag_display_position']);
+
 // Sendet fluvo nur Felder, die gleich zurückkommen müssen: Jeder gesendete Wert muss beim Lesen gleich sein, zusätzliche
 // Felder und Standardwerte von Retell zählen nicht. Listen müssen gleich lang sein.
 function sentMatches(sent: unknown, read: unknown): boolean {
@@ -151,6 +154,7 @@ function sentMatches(sent: unknown, read: unknown): boolean {
     return Object.entries(sent).every(
       ([key, value]) =>
         value === undefined ||
+        VIEW_ONLY.has(key) ||
         isDroppedEmptyRequired(key, value, readFields.get(key)) ||
         sentMatches(value, readFields.get(key)),
     );

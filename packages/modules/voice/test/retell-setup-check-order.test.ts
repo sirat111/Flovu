@@ -2101,6 +2101,14 @@ describe('checkRetellSetup with create_order', () => {
         },
       ],
       [
+        'a status check after the second try that does not know the hint',
+        (s) => {
+          const node = nodeById(s.flow, NODE.quoteRetryCheck);
+          const hint = NODE.comboHint;
+          node.edges = (node.edges ?? []).filter((e) => e.destination_node_id !== hint);
+        },
+      ],
+      [
         'the hint slightly changed',
         (s) => {
           nodeById(s.flow, NODE.comboHint).instruction = fixed(`${RETELL_COMBO_HINT_TEXT} Gern.`);
