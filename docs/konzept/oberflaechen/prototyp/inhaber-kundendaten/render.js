@@ -12,6 +12,7 @@
     ['leer', 'Leer'],
     ['treffer', 'Treffer'],
     ['ohneeintrag', 'Treffer ohne Kundeneintrag'],
+    ['rueckruf', 'Treffer mit Rückruf'],
     ['bestellnummer', 'Treffer per Bestellnummer'],
     ['keine', 'Keine Treffer'],
     ['laden', 'Laden'],
@@ -49,6 +50,12 @@
     { no: '0388', at: '2026-10-09', time: '19:30', type: 'Lieferung', name: 'Testkundin H', phone: '+49 30 23125 042', address: 'Probeallee 9, 99903 Probehausen', note: null, itemNotes: [] },
     // Ohne Rufnummer: nur über die Bestellnummer zu finden (zweiter Einstieg, ADR 0066 F3).
     { no: '0405', at: '2026-10-14', time: '18:48', type: 'Lieferung', name: 'Testkunde J', phone: null, address: 'Am Markt 2, 99901 Beispielstadt', note: 'Bitte nicht klingeln', itemNotes: [] },
+  ];
+
+  // Rückrufe der Telefon-KI (ADR 0074); 23125 061 steht nur auf einem Rückruf.
+  const CALLBACKS = [
+    { at: '2026-10-16', time: '18:40', done: null, reason: 'Große Bestellung', name: 'Testanrufer K', phone: '+49 30 23125 061', address: 'Probeweg 3, 99902 Musterdorf', items: 2 },
+    { at: '2026-10-14', time: '18:40', done: '19:05', reason: 'Beschwerde', name: null, phone: '+49 30 23125 061', address: null, items: 0 },
   ];
 
   // Rufnummer auf eine Form bringen, wie der Ziffern-Schlüssel im Produkt (ADR 0066 F2): „030 23125 017“,
@@ -106,6 +113,7 @@
   };
   if (['treffer', 'loeschen', 'eintrag'].includes(s)) preset('phone', '23125 017');
   if (s === 'ohneeintrag') preset('phone', '23125 042');
+  if (s === 'rueckruf') preset('phone', '030 23125 061');
   if (s === 'bestellnummer') preset('order', '0405');
   if (s === 'keine') preset('phone', '23125 099');
   if (s === 'laden') preset('phone', '23125 017', 'loading');
@@ -142,19 +150,24 @@
       const customer = CUSTOMERS.find((c) => !c.erased && phoneKey(c.phone) === k) ?? null;
       const orders = ORDERS.filter((o) => !o.erased && o.phone && phoneKey(o.phone) === k);
       const stored = customer?.phone ?? orders[0]?.phone;
-      return { mode: 'phone', label: stored ? window.fluvoPhone(stored) : q.term, customer, orders };
+      return { mode: 'phone', label: stored ? window.fluvoPhone(stored) : q.term, customer, orders, callbacks: CALLBACKS.filter((c) => !c.erased && phoneKey(c.phone) === k) };
     }
     const o = ORDERS.find((x) => !x.erased && orderKey(x.no) === orderKey(q.term));
-    return { mode: 'order', label: `Bestellung ${o?.no ?? q.term}`, customer: null, orders: o ? [o] : [] };
+    return { mode: 'order', label: `Bestellung ${o?.no ?? q.term}`, customer: null, orders: o ? [o] : [], callbacks: [] };
   };
   const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const foundParts = (r) => [
+    r.customer ? '1 Kundeneintrag' : 'Kein Kundeneintrag',
+    count(r.orders.length, 'Bestellung', 'Bestellungen'),
+    ...(r.callbacks.length ? [count(r.callbacks.length, 'Rückruf', 'Rückrufe')] : []),
+  ];
   const summary = (r) =>
     r.mode === 'order'
       ? r.orders.length
         ? '1 Bestellung mit Kundendaten gefunden.'
         : 'Keine Kundendaten zu dieser Bestellnummer.'
-      : r.customer || r.orders.length
-        ? `${r.customer ? '1 Kundeneintrag, ' : 'Kein Kundeneintrag, '}${count(r.orders.length, 'Bestellung', 'Bestellungen')} mit Kundendaten gefunden.`
+      : r.customer || r.orders.length || r.callbacks.length
+        ? `${foundParts(r).join(', ')} mit Kundendaten gefunden.`
         : 'Nichts gespeichert zu dieser Rufnummer.';
 
   // ---------- Suchen ----------
@@ -234,6 +247,35 @@
       <p class="record__meta">${ownAuto(o.at, ui.retention.orderMonths)}</p>
     </li>`;
 
+  const DISHES_MISSING =
+    'Welche Gerichte gewünscht waren, steht nicht in dieser Auskunft. Es ist am Rückruf gespeichert und wird mit ihm gelöscht.';
+  const CALLBACKS_KEPT = '7 Tage nach „Erledigt“, spätestens 30 Tage nach dem Anruf';
+  const keptText = (r) => {
+    const where = [r.orders.length ? 'Bestellungen' : '', r.callbacks.length ? 'Rückrufen' : ''].filter(Boolean);
+    return where.length ? `In ${where.join(' und ')} bleiben die Kundendaten bis zu ihrer Frist.` : '';
+  };
+  const eraseAllText = (r) => {
+    const text = [
+      r.customer ? 'der Kundeneintrag' : '',
+      r.orders.length ? `die Kundendaten in ${count(r.orders.length, 'Bestellung', 'Bestellungen')}` : '',
+      r.callbacks.length ? `alle Angaben in ${count(r.callbacks.length, 'Rückruf', 'Rückrufen')}` : '',
+    ].filter(Boolean).join(', ').replace(/, (?=[^,]*$)/, ' und ');
+    return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
+  };
+  const callbackRecord = (c) => `<li class="record">
+      <h4>Rückruf vom ${day(c.at)}, ${c.time} <span class="record__meta">· ${c.done ? `erledigt ${day(c.at)}, ${c.done}` : 'noch offen'}</span></h4>
+      <dl class="facts">
+        ${fact('Grund', c.reason)}
+        ${fact('Name', c.name)}
+        ${fact('Rufnummer', window.fluvoPhone(c.phone))}
+        ${fact('Adresse', c.address)}
+        ${fact('Gewünscht', c.items ? count(c.items, 'Position', 'Positionen') : '')}
+      </dl>
+    </li>`;
+
+  // Sicherungen laufen nur ab (ADR 0062); nach einem Rückspielen holt das Löschregister die Löschung nach (ADR 0066).
+  // Ohne Zahl: Die Aufbewahrung ist eine Einstellung des Servers.
+  const BACKUPS = 'Kopien in älteren Sicherungen, bis diese ablaufen. Wird eine zurückgespielt, wird erneut gelöscht.';
   const BELEG = `<div class="note note--info">${I('info')}<div><b>Belege bleiben 10 Jahre</b><span>Datum, Gerichte und Beträge jeder Bestellung sind Buchungsbelege und müssen aufbewahrt werden. Sie sind nicht Teil der Löschung und tragen danach keinen Namen, keine Rufnummer und keine Adresse mehr.</span></div></div>`;
 
   const resultPanel = () => {
@@ -245,24 +287,27 @@
     if (ui.status === 'erased') {
       const e = ui.erased;
       const n = e.orders;
+      const cb = e.callbacks ?? 0;
       return `<section class="panel" aria-labelledby="h-result">
         <h2 id="h-result" class="result__title" tabindex="-1" data-focus-key="h-result">${e.mode === 'order' ? 'Kundendaten der Bestellung gelöscht' : 'Kundendaten gelöscht'}</h2>
         <ul class="consequences">
           ${e.customer ? '<li>Der Kundeneintrag ist gelöscht. Bei Anrufen wird nichts mehr vorgeschlagen.</li>' : ''}
           ${n ? `<li>In ${count(n, 'Bestellung', 'Bestellungen')} sind Name, Rufnummer, Adresse und Notizen gelöscht.</li>` : ''}
-          <li>Die Belege bleiben und zeigen „Kundendaten gelöscht“.</li>
-          <li>Im Protokoll steht die Löschung ohne Personendaten. Wird eine ältere Sicherung zurückgespielt, wird erneut gelöscht.</li>
+          ${cb ? `<li>${count(cb, 'Rückruf ist', 'Rückrufe sind')} gelöscht.</li>` : ''}
+          ${n ? '<li>Die Belege bleiben und zeigen „Kundendaten gelöscht“.</li>' : ''}
+          <li>In älteren Sicherungen bleiben Kopien, bis diese ablaufen. Wird eine zurückgespielt, wird erneut gelöscht.</li>
+          <li>flovu hält fest, dass gelöscht wurde, ohne Personendaten.</li>
         </ul>
         <div>${O.btn({ label: 'Neue Suche', act: 'newsearch', icon: 'search' })}</div>
       </section>`;
     }
     if (ui.status !== 'done') return '';
     const r = result();
-    if (!r.customer && !r.orders.length)
+    if (!r.customer && !r.orders.length && !r.callbacks.length)
       return `<section class="panel" aria-labelledby="h-result">
         <h2 id="h-result" class="result__title" tabindex="-1" data-focus-key="h-result">Nichts gespeichert</h2>
-        <p>${r.mode === 'phone' ? 'Zu dieser Rufnummer gibt es keinen Kundeneintrag und keine Bestellung mit Kundendaten.' : 'Zu dieser Bestellnummer sind keine Kundendaten gespeichert.'}</p>
-        ${r.mode === 'phone' ? `<p class="panel__hint">Hat der Kunde ohne Rufnummer bestellt, über die Bestellnummer suchen.</p><div>${O.btn({ label: 'Nach Bestellnummer suchen', act: 'mode', data: { key: 'order' }, key: 'to-order' })}</div>` : ''}
+        <p>${r.mode === 'phone' ? 'Zu dieser Rufnummer gibt es keinen Kundeneintrag, keine Bestellung mit Kundendaten und keinen Rückruf.' : 'Zu dieser Bestellnummer sind keine Kundendaten gespeichert.'}</p>
+        ${r.mode === 'phone' ? `<p class="panel__hint">Hat der Kunde ohne Rufnummer bestellt oder sie nur für einen Rückruf genannt, über die Bestellnummer suchen.</p><p class="panel__hint">Einen Rückruf ohne Rufnummer und ohne Bestellung findet die Suche nicht. Er wird spätestens 30 Tage nach dem Anruf gelöscht.</p><div>${O.btn({ label: 'Nach Bestellnummer suchen', act: 'mode', data: { key: 'order' }, key: 'to-order' })}</div>` : ''}
       </section>`;
     const o = r.orders[0];
     return `<section class="panel" aria-labelledby="h-result">
@@ -270,12 +315,13 @@
         <h2 id="h-result" class="result__title" tabindex="-1" data-focus-key="h-result">Gespeichert zu ${esc(r.label)}</h2>
         ${O.btn({ label: 'Als Datei herunterladen', act: 'download', icon: 'download', srLabel: 'Auskunft als JSON-Datei' })}
       </div>
-      <p class="panel__hint">${r.mode === 'phone' ? `${r.customer ? '1 Kundeneintrag' : 'Kein Kundeneintrag'} · ${count(r.orders.length, 'Bestellung', 'Bestellungen')} mit Kundendaten` : `${esc(o.type)} vom ${day(o.at)}`}</p>
+      <p class="panel__hint">${r.mode === 'phone' ? `${foundParts(r).join(' · ')} mit Kundendaten` : `${esc(o.type)} vom ${day(o.at)}`}</p>
       ${r.mode === 'phone' ? customerRecord(r) : ''}
       <h3 class="form__title">${r.mode === 'phone' ? 'Bestellungen mit Kundendaten' : 'Kundendaten der Bestellung'}</h3>
-      <ul class="records">${r.orders.map(orderRecord).join('')}</ul>
+      ${r.orders.length ? `<ul class="records">${r.orders.map(orderRecord).join('')}</ul>` : '<p class="panel__hint">Keine Bestellung mit Kundendaten.</p>'}
+      ${r.callbacks.length ? `<h3 class="form__title">Rückrufe</h3><ul class="records">${r.callbacks.map(callbackRecord).join('')}</ul>${r.callbacks.some((c) => c.items) ? `<p class="panel__hint">${DISHES_MISSING}</p>` : ''}` : ''}
       ${r.mode === 'order' && o.phone ? `<div>${O.btn({ label: 'Alles zu dieser Rufnummer zeigen', act: 'byphone', data: { no: o.no }, key: 'byphone' })}</div>` : ''}
-      ${BELEG}
+      ${r.orders.length ? BELEG : ''}
     </section>
     ${erasePanel(r)}`;
   };
@@ -287,13 +333,13 @@
     const rows = [];
     if (r.mode === 'phone' && r.customer)
       rows.push(`<li class="setrow">
-        <div class="setrow__main"><b>Nur den Kundeneintrag löschen</b><span>Wenn der Kunde sagt: „Bitte nicht mehr merken“. Name und Adresse werden bei Anrufen nicht mehr vorgeschlagen. Die Bestellungen behalten ihre Kundendaten bis zu ihrer Frist.</span></div>
+        <div class="setrow__main"><b>Nur den Kundeneintrag löschen</b><span>Wenn der Kunde sagt: „Bitte nicht mehr merken“. Name und Adresse werden bei Anrufen nicht mehr vorgeschlagen. ${keptText(r)}</span></div>
         <div class="setrow__acts">${O.btn({ label: 'Eintrag löschen', act: 'eraseEntry', key: 'erase-entry', why: why(), popup: true })}</div>
       </li>`);
     rows.push(
       r.mode === 'phone'
         ? `<li class="setrow">
-        <div class="setrow__main"><b>Alles zu dieser Rufnummer löschen</b><span>Wenn der Kunde um Löschung bittet. ${r.customer ? 'Kundeneintrag und die' : 'Die'} Kundendaten in ${count(r.orders.length, 'Bestellung', 'Bestellungen')}.</span></div>
+        <div class="setrow__main"><b>Alles zu dieser Rufnummer löschen</b><span>Wenn der Kunde um Löschung bittet. ${eraseAllText(r)}</span></div>
         <div class="setrow__acts">${O.btn({ label: 'Alles löschen', act: 'eraseAll', key: 'erase-all', why: why(), popup: true })}</div>
       </li>`
         : `<li class="setrow">
@@ -308,12 +354,14 @@
   };
 
   const confirmBox = (r) =>
-    `<div class="confirm" id="erase-check"><span>${r.mode === 'phone' ? 'Rufnummer' : 'Bestellnummer'}</span><b>${esc(r.mode === 'phone' ? r.label : r.orders[0].no)}</b><span>${r.mode === 'phone' ? `${r.customer ? '1 Kundeneintrag' : 'Kein Kundeneintrag'} · ${count(r.orders.length, 'Bestellung', 'Bestellungen')}` : `${esc(r.orders[0].type)} vom ${day(r.orders[0].at)}`}</span></div>`;
+    `<div class="confirm" id="erase-check"><span>${r.mode === 'phone' ? 'Rufnummer' : 'Bestellnummer'}</span><b>${esc(r.mode === 'phone' ? r.label : r.orders[0].no)}</b><span>${r.mode === 'phone' ? foundParts(r).join(' · ') : `${esc(r.orders[0].type)} vom ${day(r.orders[0].at)}`}</span></div>`;
   const NOT_UNDO = `<div class="note note--warning">${I('alert')}<div><b>Lässt sich nicht rückgängig machen.</b></div></div>`;
 
   const eraseAllSheet = () => {
     const r = result();
     const n = r.orders.length;
+    const cb = r.callbacks;
+    const open = cb.filter((c) => !c.done).length;
     const phone = r.mode === 'phone';
     return O.sheet({
       title: phone ? 'Alles zu dieser Rufnummer löschen?' : 'Kundendaten dieser Bestellung löschen?',
@@ -324,14 +372,15 @@
           <h3>Wird gelöscht</h3>
           <ul class="consequences">
             ${phone && r.customer ? '<li>Der Kundeneintrag: Name, Rufnummer, Adresse. Bei Anrufen wird nichts mehr vorgeschlagen.</li>' : ''}
-            <li>${phone ? `In ${count(n, 'Bestellung', 'Bestellungen')}` : 'In dieser Bestellung'}: Name, Rufnummer, Adresse und Notizen.</li>
-            <li>Auch aus den Sicherungen: Wird eine ältere zurückgespielt, wird erneut gelöscht.</li>
+            ${n ? `<li>${phone ? `In ${count(n, 'Bestellung', 'Bestellungen')}` : 'In dieser Bestellung'}: Name, Rufnummer, Adresse und Notizen.</li>` : ''}
+            ${cb.length ? `<li>${count(cb.length, 'Rückruf', 'Rückrufe')} mit allen Angaben.${open ? ` Noch offen: ${open}. Danach ${open === 1 ? 'steht er' : 'stehen sie'} nicht mehr unter „Zurückrufen“.` : ''}</li>` : ''}
           </ul>
         </div>
         <div class="sheet__group">
           <h3>Bleibt</h3>
           <ul class="consequences">
-            <li>${phone ? 'Die Belege' : 'Der Beleg'}: Datum, Gerichte, Beträge. ${phone ? 'Sie bleiben' : 'Er bleibt'} 10 Jahre und ${phone ? 'zeigen' : 'zeigt'} „Kundendaten gelöscht“.</li>
+            ${n ? `<li>${phone ? 'Die Belege' : 'Der Beleg'}: Datum, Gerichte, Beträge. ${phone ? 'Sie bleiben' : 'Er bleibt'} 10 Jahre und ${phone ? 'zeigen' : 'zeigt'} „Kundendaten gelöscht“.</li>` : ''}
+            <li>${BACKUPS}</li>
           </ul>
         </div>
         ${NOT_UNDO}`,
@@ -350,14 +399,16 @@
           <h3>Wird gelöscht</h3>
           <ul class="consequences">
             <li>Der Kundeneintrag: Name, Rufnummer, Adresse. Bei Anrufen wird nichts mehr vorgeschlagen, „Adresse merken?“ fragt wieder neu.</li>
-            <li>Im Protokoll steht der Widerruf, ohne Personendaten.</li>
+            <li>flovu hält den Widerruf fest, ohne Personendaten.</li>
           </ul>
         </div>
         <div class="sheet__group">
           <h3>Bleibt</h3>
           <ul class="consequences">
-            <li>Die Kundendaten in ${count(r.orders.length, 'Bestellung', 'Bestellungen')}, bis ihre Frist abläuft (${ui.retention.orderMonths} Monate nach der Bestellung). Soll alles weg: „Alles löschen“.</li>
+            ${r.orders.length ? `<li>Die Kundendaten in ${count(r.orders.length, 'Bestellung', 'Bestellungen')}, bis ihre Löschfrist abläuft.${r.callbacks.length ? '' : ' Soll alles weg: „Alles löschen“.'}</li>` : ''}
+            ${r.callbacks.length ? `<li>Die Angaben in ${count(r.callbacks.length, 'Rückruf', 'Rückrufen')}, bis ${CALLBACKS_KEPT}. Soll alles weg: „Alles löschen“.</li>` : ''}
             <li>Die Belege.</li>
+            <li>${BACKUPS}</li>
           </ul>
         </div>
         ${NOT_UNDO}`,
@@ -381,6 +432,7 @@
           <div class="setrow__acts">${O.btn({ label: 'Ändern', act: 'frist', data: { which: 'order' }, key: 'frist-order', why: why(), popup: true, srLabel: 'Frist Kundendaten in Bestellungen' })}</div>
         </li>
       </ul>
+      <p class="panel__hint">Rückrufe der Telefon-KI löscht flovu ${CALLBACKS_KEPT}.</p>
       <p class="panel__hint">Belege sind davon nicht betroffen, sie bleiben 10 Jahre.</p>
     </section>`;
   };
@@ -443,6 +495,18 @@
       adresse: o.address,
       notiz: o.note,
       notizen_zu_positionen: o.itemNotes,
+    })),
+    rueckrufe: r.callbacks.map((c) => ({
+      datum: c.at,
+      uhrzeit: c.time,
+      erledigt: c.done ? c.at : null,
+      erledigt_uhrzeit: c.done,
+      grund: c.reason,
+      name: c.name,
+      rufnummer: c.phone,
+      adresse: c.address,
+      aufgenommene_positionen: c.items,
+      hinweis: c.items ? DISHES_MISSING : null,
     })),
     hinweis: 'Belege (Datum, Gerichte, Beträge) werden 10 Jahre aufbewahrt und sind nicht Teil der Löschung.',
   });
@@ -537,19 +601,20 @@
       eraseAllYes() {
         const r = result();
         if (r.customer) r.customer.erased = true;
-        for (const o of r.orders) o.erased = true;
-        ui.erased = { mode: r.mode, customer: Boolean(r.customer), orders: r.orders.length };
+        for (const o of [...r.orders, ...r.callbacks]) o.erased = true;
+        ui.erased = { mode: r.mode, customer: Boolean(r.customer), orders: r.orders.length, callbacks: r.callbacks.length };
         ui.sheet = null;
         ui.status = 'erased';
         ui.query = null;
         ui.term = '';
-        app.say('Kundendaten gelöscht. Die Belege bleiben.');
+        app.say(`Kundendaten gelöscht.${r.orders.length ? ' Die Belege bleiben.' : ''}`);
         return 'h-result';
       },
       eraseEntryYes() {
-        result().customer.erased = true;
+        const r = result();
+        r.customer.erased = true;
         ui.sheet = null;
-        app.toast('Kundeneintrag gelöscht. Die Bestellungen behalten ihre Kundendaten bis zur Frist.');
+        app.toast(`Kundeneintrag gelöscht. ${keptText(r)}`.trim());
         return 'h-result';
       },
       frist({ which, focusKey }) {

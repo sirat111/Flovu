@@ -8,7 +8,7 @@ import { warnIfLogOnlyBehindProxy, warnIfWatcherNotRearmed } from './error-repor
 import { createWatcherReporter } from './error-report/watcher-reporter.js';
 import { createModuleRegistry } from './modules.js';
 import { probeOperatorDatabaseOnStart, queryOperatorDatabase } from './operator/db-probe.js';
-import { operatorAreaFromEnv } from './operator/env.js';
+import { operatorAreaFromEnv, operatorCustomerAccessFromEnv } from './operator/env.js';
 import { parseServerEnv } from './server-env.js';
 import { assertBuiltApps } from './static-dir.js';
 import {
@@ -38,6 +38,12 @@ assertDatabaseEnv(process.env);
 const operatorArea = operatorAreaFromEnv(
   process.env,
   config.trustedProxy === undefined ? config.port : 443,
+);
+// Zugriff des Betreibers auf den Betrieb eines Restaurants (ADR 0075 Nachtrag 2026-12-14 Punkt 4): eigener Schalter,
+// Standard aus, nur mit Betreiber-Bereich.
+const operatorCustomerAccess = operatorCustomerAccessFromEnv(
+  process.env,
+  operatorArea !== undefined,
 );
 assertBuiltApps({
   staff: config.staticDir,
@@ -137,7 +143,13 @@ const app = buildApp({
   ...(config.publicHost === undefined ? {} : { publicHost: config.publicHost }),
   ...(operatorArea === undefined
     ? {}
-    : { operator: { ...operatorArea, staticDir: config.operatorStaticDir } }),
+    : {
+        operator: {
+          ...operatorArea,
+          staticDir: config.operatorStaticDir,
+          ...(operatorCustomerAccess ? { customerAccess: {} } : {}),
+        },
+      }),
   ...(config.nodeEnv === undefined ? {} : { nodeEnv: config.nodeEnv }),
   // Nur im Ende-zu-Ende-Lauf weitere Grenzen; im Standard setzt das nichts.
   ...throttleOptionsFor(config.throttleProfile),

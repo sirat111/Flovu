@@ -14,6 +14,7 @@ import {
   type SavedOrderQuoteCheck,
 } from '@fluvo/schemas';
 import { describe, expect, it } from 'vitest';
+import { draftOfCall } from './helpers/quote-draft.js';
 
 // `quote_order` legt ein Angebot ab (ADR 0070): Zod an der Grenze, Name bereinigt, bei Lieferung Strasse und Hausnummer
 // verlangt, dann das Ablegen am Port und die Zusammenfassung zum Vorlesen. Fragt die KI nach Name oder Strasse oder ruft
@@ -110,12 +111,17 @@ function recorder(saved: SavedOrderQuoteCheck = SAVED_PICKUP, sealing = true): R
     findKnownCustomer: async () => unused(),
     saveQuote: async (...args) => {
       calls.push({ fn: 'saveQuote', args });
-      const [, , seal] = args;
-      if (sealing && (saved.outcome === 'ok' || saved.outcome === 'combo_hint') && !seal(saved)) {
+      const [quoted, , seal] = args;
+      if (
+        sealing &&
+        (saved.outcome === 'ok' || saved.outcome === 'combo_hint') &&
+        !seal(saved, draftOfCall(quoted))
+      ) {
         return { unavailable: 'not_sealed' };
       }
       return saved;
     },
+    openCallbackTicket: async () => unused(),
     supersedeQuotes: async (...args) => {
       calls.push({ fn: 'supersedeQuotes', args });
     },
@@ -306,6 +312,71 @@ describe('quote_order needs the full address for a delivery', () => {
     expect(answer).not.toHaveProperty('summary');
     expectSupersededOnly(rec);
     expectOneReport(rec, 'address_missing');
+  });
+});
+
+// Die KI kennt die gemerkte Adresse nicht (ADR 0074 B5): Sie schickt nur das Merkmal, nachgeschlagen wird am Port.
+describe('quote_order with the remembered address', () => {
+  const { delivery_address: _address, ...WITHOUT_ADDRESS } = DELIVERY;
+
+  it('hands the mark to the port instead of asking for the address', async () => {
+    const rec = recorder(SAVED_DELIVERY);
+    const answer = await quote({ ...WITHOUT_ADDRESS, use_remembered_address: 'ja' }, rec);
+    expect(answer).toMatchObject({ ok: true, result: { outcome: 'ok' } });
+    expect(callsTo(rec, 'saveQuote')[0]?.args[0]).toEqual({
+      ...WITHOUT_ADDRESS,
+      use_remembered_address: 'ja',
+    });
+  });
+
+  it('a named address counts, the mark beside it does not', async () => {
+    const rec = recorder(SAVED_DELIVERY);
+    await quote({ ...DELIVERY, use_remembered_address: 'ja' }, rec);
+    expect(callsTo(rec, 'saveQuote')[0]?.args[0]).toEqual(DELIVERY);
+  });
+
+  it.each([null, {}, { postal_code: '', street: ' ' }])(
+    'an empty address (%j) beside the mark is none, the mark counts',
+    async (address) => {
+      const rec = recorder(SAVED_DELIVERY);
+      const args = { ...WITHOUT_ADDRESS, delivery_address: address, use_remembered_address: 'ja' };
+      await quote(args, rec);
+      expect(callsTo(rec, 'saveQuote')[0]?.args[0]).toEqual({
+        ...WITHOUT_ADDRESS,
+        use_remembered_address: 'ja',
+      });
+    },
+  );
+
+  it('a named street without a postal code never goes to the remembered address', async () => {
+    const rec = recorder(SAVED_DELIVERY);
+    const answer = await quote(
+      { ...WITHOUT_ADDRESS, delivery_address: { street: STREET }, use_remembered_address: 'ja' },
+      rec,
+    );
+    expect(answer).toMatchObject({ ok: true, result: { outcome: 'address_missing' } });
+    expectSupersededOnly(rec);
+  });
+
+  it.each(['nein', '', ' ', null])('without a yes (%j) it asks for the address', async (mark) => {
+    const rec = recorder(SAVED_DELIVERY);
+    const answer = await quote({ ...WITHOUT_ADDRESS, use_remembered_address: mark }, rec);
+    expect(answer).toMatchObject({ ok: true, result: { outcome: 'address_missing' } });
+    expectSupersededOnly(rec);
+  });
+
+  it('a pickup ignores the mark, like an address', async () => {
+    const rec = recorder();
+    const answer = await quote({ ...PICKUP, use_remembered_address: 'ja' }, rec);
+    expect(answer).toMatchObject({ ok: true, result: { outcome: 'ok' } });
+    expect(callsTo(rec, 'saveQuote')[0]?.args[0]).toEqual(PICKUP);
+  });
+
+  it('any other value is an error of the AI', async () => {
+    const rec = recorder(SAVED_DELIVERY);
+    const answer = await quote({ ...WITHOUT_ADDRESS, use_remembered_address: 'vielleicht' }, rec);
+    expect(answer).toMatchObject({ ok: false, error: 'invalid_arguments' });
+    expectSupersededOnly(rec);
   });
 });
 

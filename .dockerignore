@@ -13,7 +13,7 @@
 !tools/osm-streets/package.json
 !tools/onboard-sheet/package.json
 
-# Server: TypeScript-Quellen, Lader, Betreiber-Skripte (nur für ops, flach im Ordner).
+# Server: TypeScript-Quellen, Lader, Betreiber-Skripte (für ops, zwei davon auch für app; flach im Ordner).
 !apps/api/src/**/*.ts
 !apps/api/demo/enable-ts.mjs
 !apps/api/demo/ts-extension-resolver.mjs

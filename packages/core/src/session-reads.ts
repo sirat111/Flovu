@@ -82,3 +82,25 @@ export async function readSessionHead(tx: Tx, userId: string, now: Date): Promis
     business_day: businessDateFor(now, row.timezone, row.business_day_cutoff),
   };
 }
+
+// Kopf einer Sitzung ohne Person des Restaurants: fuer den Betreiber im Betrieb (ADR 0075 Punkt 2), der keine Zeile
+// in `users` hat. Derselbe Geschaeftstag aus derselben Kern-Funktion.
+export type RestaurantHead = Omit<SessionHead, 'user'>;
+
+type RestaurantHeadRow = Pick<HeadRow, 'restaurant_name' | 'timezone' | 'business_day_cutoff'>;
+
+export async function readRestaurantHead(tx: Tx, now: Date): Promise<RestaurantHead> {
+  const res = await tx.execute<RestaurantHeadRow>(sql`
+    select name as restaurant_name, timezone, business_day_cutoff
+      from tenants
+     where id = ${TENANT}
+  `);
+  const row = res.rows[0];
+  // Der Tenant kommt aus einer aufgeloesten Sitzung; fehlt die Zeile dennoch, laut werfen.
+  if (row === undefined) throw new Error('readRestaurantHead: Restaurant der Sitzung nicht lesbar');
+  return {
+    restaurant: { name: row.restaurant_name },
+    timezone: row.timezone,
+    business_day: businessDateFor(now, row.timezone, row.business_day_cutoff),
+  };
+}

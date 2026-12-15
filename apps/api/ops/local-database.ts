@@ -6,7 +6,8 @@ const LOCAL_HOSTS: readonly string[] = ['localhost', '127.0.0.1', '::1'];
 
 // Einzige weitere Ausnahme: der Betreiber-Container der Server-Aufstellung. Dort heißt die Datenbank
 // genau `db` (Dienstname im Datenbank-Netz) und ist nur aus diesem Netz erreichbar. Die Kennung setzt die
-// Compose-Datei des Servers; ohne sie bleibt `db` ein fremder Rechner.
+// Compose-Datei des Servers; ohne sie bleibt `db` ein fremder Rechner. Die Befehle der Telefon-KI laufen im
+// Programm-Container (ADR 0064 Nachtrag 2026-12-14), dort gibt sie der Aufrufer je Befehl mit.
 const SERVER_CONTAINER_CONTEXT = 'server-container';
 const SERVER_CONTAINER_HOST = 'db';
 
@@ -36,7 +37,7 @@ export const DATABASE_HOST_MESSAGES: Readonly<
   Record<Extract<DatabaseHostCheck, { ok: false }>['error'], string>
 > = {
   remote_host:
-    'Abbruch: Das Skript arbeitet nur gegen eine Datenbank auf diesem Rechner (PGHOST lokal) oder im Betreiber-Container des Servers gegen db.',
+    'Abbruch: Das Skript arbeitet nur gegen eine Datenbank auf diesem Rechner (PGHOST lokal) oder im Container des Servers gegen db (FLOVU_OPS_CONTEXT=server-container).',
   invalid_ops_context:
     'Abbruch: FLOVU_OPS_CONTEXT ist unbekannt (erlaubt: leer oder server-container).',
 };

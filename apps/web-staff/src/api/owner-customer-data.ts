@@ -17,7 +17,8 @@ import {
 
 // Auskunft und Löschung des Inhabers (ADR 0066). Rufnummer und Bestellnummer stehen nur im POST-Body, nie in der
 // Adresse (ADR 0038). Same-origin `fetch` mit Zeitlimit, jede Antwort an der Grenze geprüft, nichts wird geworfen.
-// Eine Löschung ohne sichere Antwort heißt `unclear`: Ob sie angekommen ist, zeigt erst eine neue Suche.
+// Eine Löschung ohne sichere Antwort heißt `unclear`: Ob sie angekommen ist, zeigt erst eine neue Suche. `busy` sagt der
+// Server selbst: Der Betrieb kam dazwischen, gelöscht ist nichts.
 
 interface CommonRejection {
   readonly status: 'session_expired' | 'forbidden' | 'invalid';
@@ -31,10 +32,15 @@ export type SearchOutcome =
   | { readonly status: 'failed' };
 
 export type EraseOutcome =
-  | { readonly status: 'ok'; readonly customerEntries: number; readonly orders: number }
+  | {
+      readonly status: 'ok';
+      readonly customerEntries: number;
+      readonly orders: number;
+      readonly callbackTickets: number;
+    }
   | CommonRejection
   | RateLimited
-  | { readonly status: 'not_found' | 'order_open' | 'unclear' };
+  | { readonly status: 'not_found' | 'order_open' | 'busy' | 'unclear' };
 
 export interface OwnerCustomerDataApi {
   search(lookup: CustomerDataLookupBody): Promise<SearchOutcome>;
@@ -107,12 +113,21 @@ export function createOwnerCustomerDataApi(
           const parsed = await readParsed(res, EraseCustomerDataResponseSchema);
           return parsed === undefined
             ? { status: 'unclear' }
-            : { status: 'ok', customerEntries: parsed.customer_entries, orders: parsed.orders };
+            : {
+                status: 'ok',
+                customerEntries: parsed.customer_entries,
+                orders: parsed.orders,
+                callbackTickets: parsed.callback_tickets ?? 0,
+              };
         }
         if (res.status === 404) return { status: 'not_found' };
         if (res.status === 409) {
           const code = await readParsed(res, ErrorCodeResponseSchema);
           return code?.error === 'order_open' ? { status: 'order_open' } : { status: 'unclear' };
+        }
+        if (res.status === 503) {
+          const code = await readParsed(res, ErrorCodeResponseSchema);
+          return { status: code?.error === 'busy' ? 'busy' : 'unclear' };
         }
         return commonRejectionOf(res) ?? { status: 'unclear' };
       });

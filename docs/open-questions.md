@@ -42,8 +42,10 @@ Unklar bleibt die **fiskalische** Seite des Storno.
 
 ### Q4 · Eskalation, wenn niemand abnimmt
 Die KI geht ran, *weil* niemand abnimmt; eine Weiterleitung läuft dann oft ins Leere — die ≈ 15 % Eskalationen wären verloren.
-**Stand:** Sechs Eskalationsgründe entschieden, zuletzt „Frage zu einer laufenden Bestellung" → KI gibt an einen Mitarbeiter weiter (ADR 0007). Änderungs-/Stornowünsche nach dem Auflegen gibt die KI immer an einen Menschen vor Ort (K1). Umleitung bei Nichtmelden funktioniert grundsätzlich (Plan B, ca. 5 s, nur Handy → Q1).
-**Offen:** der **Weg** (Rückruf-Ticket vs. direkte Weiterleitung; FA-03 enthält beide; MVP vermutlich Rückruf-Ticket) und ob die **Allergen-Auskunft am Telefon eskaliert**. Schleifen-Test D4 wurde nicht berichtet.
+**Stand:** Sechs Eskalationsgründe entschieden, zuletzt „Frage zu einer laufenden Bestellung" → KI gibt an einen Mitarbeiter weiter (ADR 0007). Änderungs-/Stornowünsche nach dem Auflegen gibt die KI an einen Menschen (K1). Umleitung bei Nichtmelden funktioniert grundsätzlich (Plan B, ca. 5 s, nur Handy → Q1).
+**Weg (Studio E6, E14):** erst Rückruf-Zettel (Server-Teil: AP-221), dann Durchstellen.
+**Allergen-Fragen:** Die KI bietet an zu verbinden, Pflicht vor echten Gästen (Sirat 2026-12-14, AP-230).
+**Offen:** zweite Nummer. Schleifen-Test D4 fehlt.
 **Wer:** Sirat, mit dem Piloten besprechen.
 
 ### Q5 · Sehr große Speisekarten im Voice-Prompt
@@ -75,7 +77,7 @@ Test vom 2026-09-18 ergab 0,13 €/Min bei einer Grenze von 0,15 €. Unklar, ob
 ### Q10 · Löschfristen
 Das Löschkonzept braucht konkrete Fristen für Kundenstamm, Lieferadresse an der Bestellung und `voice_calls`.
 **Stand (Datenklassen entschieden, [ADR 0016](decisions/0016-drei-datenklassen.md)):** Drei Klassen — (a) DSGVO-löschbar, (b) GoBD 10 Jahre, (c) betrieblich ohne Personenbezug/Buchungscharakter. Beschäftigtendaten sind nicht (c) und nicht der Kundenlöschung unterworfen (eigene Frist → A5); Löschjobs tabellen-scharf. Je Restaurant wird ein Kundeneintrag (Rufnummer, Name, Adresse) gespeichert, vorbehaltlich Anwalt.
-**Vorläufig (Anwalt, 2026-11-19):** Kundeneinträge **24 Monate**; als Einstellung gebaut (AP-080/088). Sirat (F5): ab letzter Bestellung; Bestelldaten 24 Monate ab Bestelldatum.
+**Vorläufig (Anwalt, 2026-11-19):** Kundeneinträge **24 Monate**; als Einstellung gebaut (AP-080/088). Sirat (F5): ab letzter Bestellung; Bestelldaten 24 Monate ab Bestelldatum; Rückruf-Zettel: ADR 0074 B1, Anwaltsfragen im Nachtrag dort.
 **Fragen an den Anwalt (Wortlaut A1–A6 in `docs/konzept/vertraege/datenwoerterbuch.md`):**
 - **A1–A6:** Rechtsgrundlage und Wortlaut der Einwilligungsfrage („Soll ich mir Ihre Adresse merken?", auch bei Handannahme, Nachweis als Protokolleintrag ohne Audio); Löschfrist (vorläufig 24 Monate, s. o.); Zulässigkeit, bei Wiedererkennung die **volle Adresse** vorzulesen (Hausjurist empfiehlt Namensabgleich + Straße ohne Hausnummer); AVV-Formulierung (fluvo bleibt Auftragsverarbeiter); DSFA-/DSB-Pflicht des Restaurants; Identifizierung bei Auskunft/Löschung per Rufnummer.
 - Löschfrist für `auth_sessions` (Sitzungen, kurze Frist) und `auth_attempts` (Fehlversuch-/Sperrzähler), mit A5, § 26 BDSG.
@@ -91,7 +93,7 @@ Das Löschkonzept braucht konkrete Fristen für Kundenstamm, Lieferadresse an de
 - **Lese-Stand für den Ausfall (ADR 0051):** Er legt auf dem geteilten Tablet Adresse ohne PLZ, Gerichte mit „ohne" und Bestell-/Positionsnotizen als Freitext (ohne Name/Rufnummer) bis Geschäftstagsende bzw. 16 h ab. (1) Rechtsgrundlage, Art. 9 bei „ohne Nüsse"/Allergie-Notizen, Verarbeitungsverzeichnis, Hinweis an die Annahme für Notizen? (2) Reicht Löschen erst bei Zugriff ohne Netz? (3) Verzicht auf App-Verschlüsselung, wenn Geräteverschlüsselung und Bildschirmsperre Pflicht fürs Restaurant sind? (4) Anzeige nach Neustart ohne Sitzungsprüfung zulässig? (5) Betroffenenlöschung per Rufnummer findet diese Notizen auf dem Gerät nicht — sie verfallen nur über die Fristen.
 - **Sicherungen der Pilot-Datenbank (Q87):** Höchstdauer (Art. 5 Abs. 1 lit. e)? Darf Gelöschtes bis zum Ablauf in Sicherungen bleiben, wenn es nach einem Rückspielen erneut gelöscht wird (Art. 17), und wie lange ein personenfreies Löschregister? Gilt Art. 15 auch für Sicherungen? Frist für eine defekte Datenbank? **Startwert (ADR 0062):** 30 Tage; Sperre < Aufbewahrung ≤ Höchstdauer.
 **Beide Wege offen halten:** Umfang der vorgelesenen Adresse, Modus (Frage/Hinweis) und Löschfrist als Einstellung je Restaurant. Der Löschweg (Q45) darf nicht nur an der Rufnummer ansetzen (AP-023 schreibt eine Lieferadresse ohne Rufnummer).
-**Wer:** Anwalt (alle genannten Fristen/Rechtsfragen). Sirat leitet weiter.
+**Wer:** Anwalt.
 
 ### Q11 · Login-Details für Küche und Fahrer (teilweise beantwortet)
 PIN bzw. QR-Token sind gesetzt; offen waren Gerätebindung, Sperre nach Fehlversuchen, Gültigkeit des QR-Tokens.
@@ -151,7 +153,6 @@ Einzelfall-Fragen ohne Entscheidung, noch offen:
 - **Tagesübersicht / Log des Inhabers:** eigener Fall oder Teil von K10?
 - **Bestellhistorie „das Übliche" (FA-02):** mehrere Adressen, neue Adresse merken, „das Übliche".
 - **Onboarding-Reihenfolge ohne Wechselgeld-Schritt (FA-20):** Lesart Jarvis — Stammdaten → Module → Rufnummer/KI → Drucker → Öffnungszeiten → Liefergebiet → Speisekarte → Mitarbeiter/PINs → Geräte → Testbestellung → Übergabe per E-Mail-Link; Wechselgeld-Schritt entfällt (ADR 0012). **Von Sirat zu bestätigen.**
-- **Schwelle „Annahme-Gerät nicht erreichbar → automatische KI-Pause" (FA-14/FA-13):** Ab welcher Dauer pausiert der Server die KI-Annahme? Als Zahl → K8; die Pause wird protokolliert und im Monitoring (FA-22) angezeigt.
 (B18 → in Q6 geklärt; B19 entfällt durch ADR 0008; Übriges beantwortet: ADR 0009, FA-19, Q2 und Q23 in `open-questions-erledigt.md`.)
 **Wer:** Sirat, beim Durchgehen der Fälle.
 
@@ -194,9 +195,8 @@ Das Event-Log trägt seit AP-018 auch Ereignisse **ohne Bestellbezug** (`menu_it
 **Beide Wege offen halten:** Validierung als Schema-Regel am künftigen Tenant-Schreibbefehl, nicht verstreut.
 **Wer:** Entwicklung / `architect`, sobald ein **Tenant-Schreibbefehl** entsteht (K9/FA-20).
 
-### Q44 · `is_test` über `createOrder` setzbar machen
-`orders.is_test` existiert (Default `false`), ist über `createOrder` noch nicht setzbar. Die Testbestellung beim Onboarding (FA-20, B20) muss als Test gekennzeichnet werden können (Bon, Zählung, später Kasse/TSE; S2/Q2).
-**Beide Wege offen halten:** `is_test` als Eingabefeld von `createOrder`, Default `false`; fiskalische Behandlung bleibt Q2/S2.
+### Q44 · Testbestellung in einem echten Restaurant
+Die Testmarke liegt am Restaurant (`tenants.is_test`); `createOrder` übernimmt sie in `orders.is_test`, ohne Eingabefeld (AP-210, E1). Offen bleibt die Testbestellung in einem echten Restaurant beim Onboarding (FA-20, B20: Bon, Zählung, später Kasse/TSE; S2/Q2).
 **Wer:** Entwicklung, mit der **Onboarding-Scheibe** (FA-20).
 
 ### Q46 · Zählt der Zonenbezug im 10-Jahres-Beleg als Personenbezug?
@@ -398,11 +398,6 @@ Seit AP-084 ([ADR 0040](decisions/0040-quoteorder-eine-rechnung.md), Nachtrag 20
 **Beide Wege offen halten:** „Geschlossen" sperrt heute hart; so bauen, dass eine protokollierte Ausnahme additiv ergänzbar bleibt. Die KI-Regel bleibt beim deterministischen Code (nicht beim LLM).
 **Wer:** Sirat (Produktregel/Platzierung); KI-Teil mit der Voice-Scheibe und AP-001 (Q15).
 
-### Q85 · Telefon-KI am bekannten Lieferort: ohne Adresse oder volle Adresse?
-[FA-24](konzept/anwendungsfaelle/FA-24-bekannte-lieferorte.md) sagt: Nennt der Anrufer einen bekannten Ort, übernimmt die KI die Zone und braucht „keine Adresse". [ADR 0040](decisions/0040-quoteorder-eine-rechnung.md) (Nachtrag 2026-11-04) und AP-078 verlangen von der KI die volle Adresse; `createOrder` lehnt eine Lücke von jedem Akteur außer einer Person ab. Heute nicht erreichbar (kein KI-Eingang), aber der Bau stößt darauf. Die Regel prüft, ob ein Wert da ist, nicht ob er stimmt (`street: '-'` besteht sie) — das muss der KI-Eingang selbst prüfen; bei einer Person sind solche Werte erlaubt.
-**Beide Wege offen halten:** Die Akteur-Regel sitzt an einer Stelle im Schema. Eine Ausnahme für bekannte Orte käme dort dazu, ohne die Rechnung zu berühren.
-**Wer:** Sirat, vor dem Voice-Bau; `architect` und `voice-integrator` für die Form.
-
 ### Q86 · E2E-Tests in der GitHub-CI
 Die Oberflächen-Tests (Playwright) laufen nur lokal, Fehler fallen erst vor der Vorführung auf. In der CI würden sie jeden Lauf verlängern; die Laufzeit ist nicht gemessen.
 **Wer:** Sirat, ja oder nein.
@@ -448,17 +443,17 @@ Müssen Name und Anschrift des Kunden bei Rechnungen über 250 € (Pflichtangab
 
 ### Q96 · 24-Monats-Vorgabe als Höchstdauer und Auslöser der Löschfrist
 Darf die Vorgabe von 24 Monaten zugleich die Höchstdauer sein (der Inhaber kann nur verkürzen, [ADR 0066](decisions/0066-kundeneintrag-und-loeschweg.md))? Und ist der Auslöser „letzte Bestellung mit Einwilligung" für den Kundeneintrag richtig? Ergänzt Q10 (A1–A2).
-**Wer:** Anwalt; Sirat leitet weiter.
+**Wer:** Anwalt.
 
 ### Q97 · Übersteuern des Annahmestopps bei „keine Lieferung mehr"
-FA-05 1d nennt bisher nur „gar nichts mehr" als warnend-übersteuerbar (Q23). Annahme: auch bei „keine Lieferung mehr" wird nur gewarnt und ist übersteuerbar (protokolliert). Gilt das? (Backend fehlt: FA-23.) Abgespalten aus dem früheren Q62, dessen übriger Teil beantwortet ist.
+FA-05 1d nennt bisher nur „gar nichts mehr" als warnend-übersteuerbar (Q23). Annahme: auch bei „keine Lieferung mehr" wird nur gewarnt und ist übersteuerbar (protokolliert). Gilt das? (Backend fehlt: FA-23.)
 **Beide Wege offen halten:** Annahmestopp-Übersteuern als additive Kern-Regel, nicht in der Oberfläche verdrahten.
 **Wer:** Sirat (Produktregel), mit `architect` für die Backend-Folgen.
 
 ### Q98 · Restaurant-Namen und Spur der Betreiber-Befehle (Anwalt)
 (a) Gilt der Name eines Restaurants (bei Einzelunternehmern oft der Name des Inhabers) als Personendatum? Der Code behandelt ihn vorsichtshalber so. (b) Was verlangt die Anlage „technische und organisatorische Maßnahmen“ zum AVV bei der Zugriffskontrolle: Reichen SSH-Anmeldung plus Ereignisse in der Datenbank, oder braucht es je Betreiber-Befehl eine Spur (wer, wann, welcher Befehl), auch für lesende Läufe über alle Restaurants, und wie lange? Der Betreiber-Container schreibt kein Protokoll mehr ([ADR 0064](decisions/0064-server-aufstellung-und-deploy-befehl.md) Nachtrag 2026-11-20). (c) Deckt der AVV, dass der Betreiber die Namen aller Restaurants liest: beim Import gegen Doppel ([ADR 0057](decisions/0057-speisekarte-import.md) Nachtrag 2026-11-20) und dauerhaft im Verzeichnis `tenant_directory` ([ADR 0069](decisions/0069-betreiber-bereich-abrechnung-und-provision.md) Nachtrag 2026-12-10)? Die Zeile überlebt die Löschung des Restaurants: Braucht sie danach den Namen? Was gehört ins Verarbeitungsverzeichnis und in die Auskunft an den Wirt?
 **Betrifft:** [AP-159](arbeitspakete/AP-159-produktions-start.md) (Produktions-Start).
-**Wer:** Anwalt; Sirat leitet weiter.
+**Wer:** Anwalt.
 
 ### Q99 · HSTS-Dauer der Produktion
 `FLOVU_HSTS_SECONDS` steht ohne Angabe auf einem Tag (Vorgabe in `deploy/server/compose.yml`, einstellbar in `server.env`). Soll die Produktion länger stehen (z. B. ein Jahr), und ab wann — gleich beim Start oder erst, wenn `app.flovu.de` eine Weile stabil mit gültigem Zertifikat läuft? Ein langer Wert bleibt in den Browsern stehen; fällt HTTPS aus, ist die Seite dort bis zum Ablauf nicht erreichbar.
@@ -472,6 +467,17 @@ Vorerst gilt das Telefon der Stammdaten als eigene Nummer ([ADR 0066](decisions/
 ### Q115 · Zusammenführen zweier Kundeneinträge
 Beim Umstellen wird der ältere Eintrag gelöscht, protokolliert als `consent.revoked`. **Offen:** Reicht das? Mehrere Personen am Anschluss?
 **Wer:** Sirat, Anwalt.
+
+### Q116 · Betreiber-Zugriff auf den Kundenbetrieb
+**Wer:** Anwalt; siehe [AP-222](arbeitspakete/AP-222-betreiber-kundenzugriff.md).
+
+### Q119 · Abruf der Anrufliste bei Retell
+Antwort enthält Rufnummern (AP-218). Deckt der AVV das?
+**Wer:** Anwalt.
+
+### Q120 · Vorgelesenes „ohne Nüsse“ als Allergen-Zusage?
+AP-219, AP-226.
+**Wer:** Anwalt.
 
 ### Q111 · Startwerte der Kostensätze
 **Wer:** Sirat (Q9).
@@ -487,6 +493,15 @@ Beim Umstellen wird der ältere Eintrag gelöscht, protokolliert als `consent.re
 
 Wortlaut Q111–Q114: [Konzept](konzept/betreiber-bereich.md) §7.
 
+### Q118 · Kurzlebiges Angebot der Telefon-KI (`order_quotes`): Rechtsgrundlage und Betroffenenrechte
+`order_quotes` ist eine Kopie der Klasse a, höchstens 10 Minuten gültig; nicht im Löschregister, nicht in Auskunft oder Export ([ADR 0070](decisions/0070-angebot-mit-nummer.md), Weg a; AP-205).
+**Fragen an den Anwalt** (Bezug Q10, Q45): (1) Trägt Art. 6 Abs. 1 b DSGVO das Speichern für einige Minuten, auch wenn keine Bestellung zustande kommt? (2) Reicht es für Art. 15 und 17, dass ein noch gültiges Angebot nicht erfasst wird, wenn Verarbeitungsverzeichnis und Datenschutzerklärung es nennen? (3) Gilt die Antwort A4 (Gesundheitsdaten im Notizfeld) auch für diese Kopie und die Sicherungen, die sie enthalten?
+**Wer:** Anwalt.
+
+### Q119 · Anruf-ID von Retell (`provider_call_id`) im Serverprotokoll?
+Der Code loggt sie heute; das [Datenwörterbuch](konzept/vertraege/datenwoerterbuch.md) (`voice_calls`) sagt „nie in Logs“. Personenangabe (Klasse b) oder technische ID wie `order_id`?
+**Wer:** Sirat, ggf. Anwalt.
+
 ### Q100 · Speisekarten-Erfassung über den KI-Anbieter
 Skill `karte-erfassen`: Öffentliche Karten künftiger Kunden gehen an den KI-Anbieter (USA). Zulässig ohne AVV? Was gilt für interne Unterlagen (Personendaten: AVV; Geschäftsgeheimnisse: Einverständnis), Lieferportale, Verarbeitungsverzeichnis?
-**Wer:** Anwalt; Sirat leitet weiter.
+**Wer:** Anwalt.

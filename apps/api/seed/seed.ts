@@ -15,7 +15,7 @@ assertNoLegacyEnv(process.env);
 // `pnpm seed`: setzt die lokale Entwicklungs-DB zurueck und legt die Vorfuehr-Testdaten an
 // (ADR 0035 Punkt 7). Destruktiv — darum nur auf lokaler Entwicklungs-/Test-DB. Die Ausgabe geht auf
 // stdout, nie in den Server-Logger; Geraete-Token und Einrichtungs-Link stehen hier genau einmal im Klartext. Mit `--closed`
-// (`pnpm seed:closed`) hat das Restaurant danach geschlossen.
+// (`pnpm seed:closed`) hat das Restaurant danach geschlossen, mit `--callbacks` warten Rueckruf-Zettel der Telefon-KI.
 
 const print = (text: string): void => {
   process.stdout.write(`${text}\n`);
@@ -24,6 +24,7 @@ const print = (text: string): void => {
 assertLocalTestDatabase(process.env);
 const closedNow = process.argv.includes('--closed');
 const printer = process.argv.includes('--printer');
+const callbacks = process.argv.includes('--callbacks');
 const migrator = await connectOrFail(newMigratorClient());
 try {
   await resetDatabase(migrator);
@@ -34,7 +35,7 @@ try {
       newId: () => randomUUID(),
       randomBytes: (size) => randomBytes(size),
     },
-    { earlierDayOrder: true, closedNow, printer },
+    { earlierDayOrder: true, closedNow, printer, callbacks },
   );
 
   const statuses = Object.entries(summary.orderCountByStatus)
@@ -64,6 +65,7 @@ try {
     '  Gerät           ein Annahme-Tablet. Geräte-Token (nur jetzt sichtbar, gespeichert ist der Hash):',
   );
   print(`    ${summary.deviceToken}`);
+  if (callbacks) print('  Rückrufe        drei offen, einer erledigt (Abschnitt „Zurückrufen“)');
   if (printer)
     print('  Drucker         angemeldet, ohne Gerät: Druckaufträge warten, es druckt nichts');
   print(

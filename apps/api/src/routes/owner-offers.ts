@@ -31,7 +31,7 @@ import {
   type KeyConflictWatchConfig,
 } from '../key-conflict-watch.js';
 import { createTenantNotes } from '../maintenance-notes.js';
-import { actorOf, authOf, requireOwner } from '../plugins/auth.js';
+import { actorOf, authOf, deviceThrottleKey, requireOwner } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
 // Tagespreis-Angebote im Inhaberbereich (ADR 0065 Punkt 2): lesen, anlegen, aendern, an/aus, entfernen, dazu ihre
@@ -80,15 +80,7 @@ export const ownerOfferRoutes: FastifyPluginAsync<OwnerOfferRoutesOptions> = asy
   app.addHook('preHandler', requireOwner);
   app.addHook(
     'preHandler',
-    throttlePreHandler(
-      opts.throttle,
-      (request) => {
-        const auth = authOf(request);
-        return { tenantId: auth.tenantId, deviceId: auth.deviceId };
-      },
-      opts.deps.now,
-      'throttle.owner_offers',
-    ),
+    throttlePreHandler(opts.throttle, deviceThrottleKey, opts.deps.now, 'throttle.owner_offers'),
   );
   const noteFor = createTenantNotes(opts.notesPerTenant);
 

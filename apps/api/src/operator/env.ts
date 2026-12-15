@@ -93,3 +93,27 @@ export function operatorAreaFromEnv(
   assertOperatorDatabaseEnv(env);
   return { host: area.host, port: browserPort, totpKey: area.totpKey };
 }
+
+// Schalter fuer den Zugriff des Betreibers auf den Betrieb eines Restaurants (ADR 0075 Nachtrag 2026-12-14 Punkt 4):
+// genau `on` oder `off`, fehlend oder leer ist aus. Alles andere bricht den Start ab, statt still aus oder an zu sein;
+// ebenso `on` ohne Betreiber-Bereich, denn dann gaebe es weder Anmeldung noch Herkunft fuer den Einloese-Weg. Die
+// Meldung nennt nur Namen von Einstellungen, nie den Wert.
+const CUSTOMER_ACCESS = 'FLOVU_OPERATOR_CUSTOMER_ACCESS';
+const CustomerAccessSchema = z.enum(['off', 'on']);
+
+export function operatorCustomerAccessFromEnv(env: Env, operatorAreaOn: boolean): boolean {
+  const value = env[CUSTOMER_ACCESS];
+  const parsed = CustomerAccessSchema.safeParse(
+    value === undefined || value === '' ? 'off' : value,
+  );
+  if (!parsed.success) {
+    throw new Error(`${CUSTOMER_ACCESS} ist ungueltig: erlaubt sind off oder on.`);
+  }
+  if (parsed.data === 'off') return false;
+  if (!operatorAreaOn) {
+    throw new Error(
+      `${CUSTOMER_ACCESS} ist an, aber der Betreiber-Bereich ist aus (pruefe: ${FIELDS.join(', ')}).`,
+    );
+  }
+  return true;
+}

@@ -4,22 +4,13 @@ import { hashAuthToken } from '@fluvo/db';
 import { AuthPeopleBodySchema, SignInBodySchema, type SignInResponse } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
-import { COOKIE_NAME } from '../plugins/auth.js';
+import { clearStaffAccessCookie, COOKIE_NAME, SESSION_COOKIE_OPTIONS } from '../plugins/auth.js';
 import { throttlePreHandler, type Throttle } from '../throttle.js';
 
 // Anmeldung (ADR 0025): falscher PIN, unbekannte Person und unbekanntes Geraet ergeben dasselbe
 // generische 401, damit nichts ueber Existenz verraten wird. PIN und Token erscheinen in keiner Antwort.
 // `POST /auth/login` und `POST /auth/people` sind oeffentlich (vor der Anmeldung) und in zwei Stufen
 // gedrosselt (ADR 0036 D2): zuerst je Quell-IP, dann je Hash des Geraete-Tokens; nach der Schwelle 429.
-
-// Beim Loeschen dieselben Attribute, damit der Browser das richtige Cookie trifft. `Secure` und `Path=/`, aber
-// nie `domain`: sonst verweigert der Browser ein Cookie mit Praefix __Host- (siehe COOKIE_NAME).
-const SESSION_COOKIE_OPTIONS = {
-  httpOnly: true,
-  secure: true,
-  sameSite: 'strict',
-  path: '/',
-} as const;
 
 export interface AuthRoutesOptions {
   readonly deps: ApiDeps;
@@ -79,6 +70,7 @@ export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, opt
       ...SESSION_COOKIE_OPTIONS,
       maxAge: maxAgeSeconds,
     });
+    clearStaffAccessCookie(request, reply);
     return reply
       .code(200)
       .send({ user_id: result.user_id, role: result.role } satisfies SignInResponse);
@@ -110,6 +102,7 @@ export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, opt
     // das `clearCookie` nach dem `await`, sodass Client und Sitzungszustand nicht auseinanderlaufen.
     const result = await signOut(token);
     reply.clearCookie(COOKIE_NAME, SESSION_COOKIE_OPTIONS);
+    clearStaffAccessCookie(request, reply);
     if (!result.ok) return reply.code(401).send({ error: 'unauthorized' });
     return reply.code(204).send();
   });

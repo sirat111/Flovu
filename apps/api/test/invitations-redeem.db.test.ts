@@ -13,6 +13,7 @@ import {
   seedUser,
   sha256Hex,
 } from '@fluvo/db/testing';
+import { searchableFor } from './helpers/control-values.js';
 
 // `POST /invitations/redeem` → redeemInvitation. OEFFENTLICH (kein `requireSession`,
 // kein Cookie): der Token steht im BODY, nicht in der URL (ADR 0026 Teilentscheidung 4/7). Body
@@ -103,7 +104,7 @@ describe('POST /invitations/redeem — public, token in the body, no session', (
       expect(cookieStr).not.toContain('__Host-fluvo_session=');
       // Weder der Einladungs-Token noch der PIN tauchen in der Antwort auf.
       expect(res.body).not.toContain(s.token);
-      expect(res.body).not.toContain(PIN);
+      expect(searchableFor(res.body, PIN)).not.toContain(PIN);
     } finally {
       await app.close();
     }
@@ -137,7 +138,7 @@ describe('POST /invitations/redeem — public, token in the body, no session', (
           payload: { token: s.token, pin: badPin },
         });
         expect(res.statusCode).toBe(400);
-        expect(res.body).not.toContain(badPin);
+        expect(searchableFor(res.body, badPin)).not.toContain(badPin);
         expect(res.body).not.toContain(s.token);
       }
       const good = await app.inject({
@@ -192,7 +193,7 @@ describe('POST /invitations/redeem — public, token in the body, no session', (
       expect(used.body).toContain('invitation_invalid');
       // Weder der verbrauchte Token noch der PIN stehen in der Ablehnung.
       expect(used.body).not.toContain(valid.token);
-      expect(used.body).not.toContain(PIN);
+      expect(searchableFor(used.body, PIN)).not.toContain(PIN);
     } finally {
       await app.close();
     }

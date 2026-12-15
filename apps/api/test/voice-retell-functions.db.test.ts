@@ -37,6 +37,7 @@ import {
   retellSignature,
   type SignedPost,
 } from './helpers/retell.js';
+import { searchableFor } from './helpers/control-values.js';
 
 // Funktionsaufrufe der KI von Retell (`POST /api/voice/retell/functions`), ohne Retell-Konto mit selbst signierten
 // Bodies. Gleiche Reihenfolge wie die Ereignisse, dazu eine Drossel je Restaurant; danach die Pruef-Funktionen aus
@@ -190,18 +191,19 @@ describe('POST /api/voice/retell/functions — checks of the right restaurant', 
   });
 
   it('finds the remembered customer of A by the number in the signed call', async () => {
-    const res = await ask(app, 'get_customer_by_phone', {}, agentA, {
+    const res = await ask(app, 'get_customer_by_phone', { order_type: 'delivery' }, agentA, {
       call: { from_number: CUSTOMER_PHONE, retell_llm_dynamic_variables: undefined },
     });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({
       ok: true,
-      result: { outcome: 'found', customer_id: customerA },
+      result: { outcome: 'found', next_step: 'proceed' },
     });
+    expect(res.body).not.toContain(customerA);
   });
 
   it('falls back to the user_number variable of the signed call', async () => {
-    const res = await ask(app, 'get_customer_by_phone', {}, agentA, {
+    const res = await ask(app, 'get_customer_by_phone', { order_type: 'delivery' }, agentA, {
       call: {
         from_number: undefined,
         retell_llm_dynamic_variables: { user_number: CUSTOMER_PHONE },
@@ -211,7 +213,7 @@ describe('POST /api/voice/retell/functions — checks of the right restaurant', 
   });
 
   it('the agent of B with the number of a customer of A finds nobody', async () => {
-    const res = await ask(app, 'get_customer_by_phone', {}, agentB, {
+    const res = await ask(app, 'get_customer_by_phone', { order_type: 'delivery' }, agentB, {
       call: { from_number: CUSTOMER_PHONE },
     });
     expect(res.json()).toMatchObject({ ok: true, result: { outcome: 'not_found' } });
@@ -220,7 +222,13 @@ describe('POST /api/voice/retell/functions — checks of the right restaurant', 
   });
 
   it('a number in the arguments does not count', async () => {
-    const withoutNumber = await ask(app, 'get_customer_by_phone', {}, agentA, { call: webCall() });
+    const withoutNumber = await ask(
+      app,
+      'get_customer_by_phone',
+      { order_type: 'delivery' },
+      agentA,
+      { call: webCall() },
+    );
     expect(withoutNumber.json()).toMatchObject({ ok: true, result: { outcome: 'no_number' } });
     const numberInArgs = await ask(
       app,
@@ -345,6 +353,7 @@ describe('POST /api/voice/retell/functions — deadline, latency and throttle', 
       findKnownCustomer: () => never,
       saveQuote: () => never,
       supersedeQuotes: () => never,
+      openCallbackTicket: () => never,
       createOrder: () => never,
     };
     const app = buildVoiceApp({}, { checkPortFor: () => hanging, sleep: deadline.sleep });
@@ -402,7 +411,7 @@ describe('POST /api/voice/retell/functions — deadline, latency and throttle', 
     );
     try {
       for (let i = 0; i < 3; i += 1) {
-        await ask(app, 'get_customer_by_phone', {}, agentA);
+        await ask(app, 'get_customer_by_phone', { order_type: 'delivery' }, agentA);
       }
     } finally {
       await app.close();
@@ -411,7 +420,7 @@ describe('POST /api/voice/retell/functions — deadline, latency and throttle', 
     expect(missed).toEqual([
       expect.objectContaining({ route: RETELL_FUNCTIONS_URL, error_type: 'deadline' }),
     ]);
-    expect(JSON.stringify(reports)).not.toContain('23125');
+    expect(searchableFor(JSON.stringify(reports), '23125')).not.toContain('23125');
   });
 
   it('a check slower than 150 ms gets one log line with tool, duration and call id only', async () => {
@@ -615,6 +624,9 @@ describe('POST /api/voice/retell/functions — the report path', () => {
       saveQuote: async () => {
         throw new TypeError('nicht gebraucht');
       },
+      openCallbackTicket: async () => {
+        throw new Error('not expected here');
+      },
       supersedeQuotes: async () => {
         throw new TypeError('nicht gebraucht');
       },
@@ -656,7 +668,7 @@ describe('POST /api/voice/retell/functions — the report path', () => {
     expect(
       logEntries(lines).filter((e) => e['event'] === 'voice.function_unreadable'),
     ).toHaveLength(1);
-    expect(JSON.stringify(reports)).not.toContain('23125');
+    expect(searchableFor(JSON.stringify(reports), '23125')).not.toContain('23125');
     expect(lines.join('\n')).not.toContain('Zeile mit');
   });
 });

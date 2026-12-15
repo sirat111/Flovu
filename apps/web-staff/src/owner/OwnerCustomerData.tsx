@@ -260,7 +260,7 @@ export function OwnerCustomerData({
           connection={connection}
           result={result}
           searchWhy={searchWhy}
-          onRetry={(lookup) => void search.runSearch(lookup)}
+          onRetry={(lookup) => void search.runSearch(lookup, true)}
           onBlocked={say}
         />
         <SearchPanel

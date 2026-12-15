@@ -3,6 +3,7 @@ import { RetentionMonthsSchema, type RetentionSettings } from '@fluvo/schemas';
 import type { SaveRetentionOutcome } from '../api/owner-retention';
 import { AlertIcon, InfoIcon } from '../icons';
 import { useSheetTapGuard } from '../new-order/use-sheet-tap-guard';
+import { CALLBACKS_KEPT_TEXT } from './customer-data-text';
 import { PageButton } from './CustomerDataPanels';
 import { SheetButton, SheetFrame, type StaffSheetCommon } from './StaffSheets';
 import type { RetentionState } from './use-retention';
@@ -102,6 +103,7 @@ export function RetentionPanel({
           {row('order', state.settings)}
         </ul>
       ) : null}
+      <p className="panel__hint">Rückrufe der Telefon-KI löscht flovu {CALLBACKS_KEPT_TEXT}.</p>
       <p className="panel__hint">Belege sind davon nicht betroffen, sie bleiben 10 Jahre.</p>
     </section>
   );

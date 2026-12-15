@@ -109,11 +109,20 @@ describe('owner customer data erase', () => {
       scope: 'all_by_phone',
       phone: PHONE,
     });
-    expect(result).toEqual({ status: 'ok', customerEntries: 1, orders: 3 });
+    expect(result).toEqual({ status: 'ok', customerEntries: 1, orders: 3, callbackTickets: 0 });
     const { url, init, body } = sent(fetchImpl);
     expect(url).toBe('/api/privacy/erase');
     expect(init?.method).toBe('POST');
     expect(body).toEqual({ scope: 'all_by_phone', phone: PHONE });
+  });
+
+  it('returns how many callback tickets were erased', async () => {
+    const fetchImpl = reply(200, { ok: true, customer_entries: 0, orders: 0, callback_tickets: 2 });
+    const result = await createOwnerCustomerDataApi(fetchImpl, 1000).erase({
+      scope: 'all_by_phone',
+      phone: PHONE,
+    });
+    expect(result).toEqual({ status: 'ok', customerEntries: 0, orders: 0, callbackTickets: 2 });
   });
 
   it('erases one order by its id', async () => {
@@ -135,6 +144,10 @@ describe('owner customer data erase', () => {
       [reply(400, { error: 'invalid_input', issues: [] }), { status: 'invalid' }],
       [reply(409, { error: 'something_else' }), { status: 'unclear' }],
       [reply(500, { error: 'internal' }), { status: 'unclear' }],
+      // Nur die eigene Antwort sagt sicher, dass nichts gelöscht ist; ein 503 von davor nicht.
+      [reply(503, { error: 'busy' }, { 'retry-after': '2' }), { status: 'busy' }],
+      [reply(503, { error: 'unavailable' }), { status: 'unclear' }],
+      [reply(503, 'Bad gateway'), { status: 'unclear' }],
       [reply(200, { ok: true }), { status: 'unclear' }],
       [vi.fn<typeof fetch>(() => Promise.reject(new TypeError('offline'))), { status: 'unclear' }],
     ];

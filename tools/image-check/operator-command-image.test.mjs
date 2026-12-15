@@ -46,14 +46,20 @@ describe('the operator account command in the program image', () => {
     expect([...OPERATOR_COMMAND_FILES].sort()).toEqual(localImportClosure(ENTRY));
   });
 
-  it('copies exactly these files into the files of the program image', () => {
+  // Dass sonst nichts aus apps/api/ops im Programm-Image liegt, prüft voice-agent-command-image.test.mjs gegen die
+  // Vereinigung beider Listen.
+  it('copies every file of the command into the files of the program image', () => {
     const copies = stageLines(read('Dockerfile'), 'app-files').filter((line) =>
       /^COPY\b.*apps\/api\/ops\b/.test(line),
     );
-    expect(copies).toHaveLength(1);
-    const parts = copies[0].trim().split(/\s+/).slice(1);
-    expect(parts.at(-1)).toBe('apps/api/ops/');
-    expect(parts.slice(0, -1).sort()).toEqual([...OPERATOR_COMMAND_FILES].sort());
+    expect(copies.length).toBeGreaterThan(0);
+    const sources = [];
+    for (const line of copies) {
+      const parts = line.trim().split(/\s+/).slice(1);
+      expect(parts.at(-1)).toBe('apps/api/ops/');
+      sources.push(...parts.slice(0, -1));
+    }
+    expect(sources).toEqual(expect.arrayContaining([...OPERATOR_COMMAND_FILES]));
   });
 
   it('allows these files in the program image, but no other operator script', () => {

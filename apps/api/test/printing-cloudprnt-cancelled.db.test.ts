@@ -21,6 +21,7 @@ import {
 } from './helpers/printing-fixture.js';
 import { cancelByStaff } from './helpers/reprint-fixture.js';
 import { OK_CODE, testPrinter, type TestPrinter } from './helpers/test-printer.js';
+import { searchableFor } from './helpers/control-values.js';
 
 // Der Drucker fragt erneut, bevor er druckt (ADR 0009, ADR 0056 Punkt 6). Der Verteiler läuft nach dem Storno erst
 // später; bis dahin wartet der Auftrag noch. Abfrage und Abholen sehen deshalb selbst auf die Bestellung: Eine
@@ -140,7 +141,7 @@ describe('CloudPRNT checks the order again before it hands out a job', () => {
       device_id: credentials.deviceId,
     });
     expect(JSON.stringify(withdrawn)).not.toContain('Testkunde');
-    expect(JSON.stringify(withdrawn)).not.toContain('23125');
+    expect(searchableFor(JSON.stringify(withdrawn), '23125')).not.toContain('23125');
     expect(linesWithEvent(lines, 'cloudprnt.job_unprintable')).toEqual([]);
     expect(reports).toEqual([]);
   });

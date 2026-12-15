@@ -39,7 +39,7 @@ Teil D, zweite Scheibe, nach [AP-170](AP-170-betriebsnamen-flovu.md). Was bleibt
 - [ ] Die CI baut und prüft `flovu-app`, `flovu-ops`, `flovu-backup`; der Server kann sie abholen.
 - [ ] Türsteher-Datei, Dienst, Ziel und Netz-Alias umbenannt; `tools/proxy-check` grün; der Deploy entfernt die alte Datei.
 - [ ] Der Deploy-Befehl lehnt ein Zurückrollen über die Umbenennung ab oder führt es mit der passenden Umgebungsdatei aus (Test).
-- [ ] Repo umbenannt, `origin` überall umgestellt, Links in der Doku nachgezogen.
+- [ ] Repo umbenannt, `origin` überall umgestellt, Links in der Doku nachgezogen. — Stand 2026-11-30: Repo heißt `sirat111/Flovu` (Sirat); `origin` im Hauptordner, `CLAUDE.md`, `rules/git.md`, Jarvis und `README.md` umgestellt; offen: Pilot-Klon, Server, alte Links in der Doku (GitHub leitet um)
 - [ ] `pnpm check` grün.
 
 ## Team

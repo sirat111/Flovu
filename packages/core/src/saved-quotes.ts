@@ -55,8 +55,8 @@ function quoteKeyOf(quoteId: string): string {
 
 // Ablegen und Anlegen desselben Gespraechs laufen nacheinander (ADR 0070 Punkt 2, nur das juengste Angebot gilt): Jeder
 // Befehl nimmt zuerst diese Transaktionssperre je (Restaurant, Gespraech). Sperr-Reihenfolge: sie kommt immer vor der
-// Sperre des Tagesabschlusses (`business-day-gate.ts`). Der Marker `order_quote:` trennt diesen Lock-Raum von anderen.
-async function lockConversation(tx: Tx, conversationRef: string): Promise<void> {
+// Sperre des Tagesabschlusses (`business-day-gate.ts`). Der Rueckruf-Zettel nimmt dieselbe (`callback-tickets.ts`). Der Marker `order_quote:` trennt diesen Lock-Raum von anderen.
+export async function lockConversation(tx: Tx, conversationRef: string): Promise<void> {
   await tx.execute(sql`
     select pg_advisory_xact_lock(hashtextextended(
       'order_quote:' || ${LOCK_TENANT_ID} || ':' || ${conversationRef}::uuid::text, 0))
@@ -216,6 +216,7 @@ export async function createOrderFromQuote(
   const parsed = CreateOrderFromQuoteInputSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: 'invalid_input' };
   const { quote_id: quoteId, conversation_ref: conversationRef, actor, channel } = parsed.data;
+  const consent = parsed.data.remember_customer;
   const key = quoteKeyOf(quoteId);
   await lockConversation(tx, conversationRef);
 
@@ -247,16 +248,33 @@ export async function createOrderFromQuote(
   return createOrderUnderQuoteKey(
     tx,
     {
-      ...draft.data,
+      ...orderInputOf(draft.data),
       actor,
       channel,
       idempotency_key: key,
       expected_total_cents: quote.total_cents,
       acknowledged: false,
+      // Gefragt wird erst nach dem Vorlesen: Die Antwort steht nie im Angebot, sondern kommt mit dem Anlegen.
+      ...(consent === undefined
+        ? {}
+        : {
+            remember_customer: consent.answer,
+            remember_customer_question_version: consent.question_version,
+            ...(parsed.data.keep_known_address === undefined
+              ? {}
+              : { keep_known_address: parsed.data.keep_known_address }),
+          }),
     },
     quoted.data,
     deps,
   );
+}
+
+// Woher die Adresse kam, zaehlt nur fuers Vorlesen; die Bestellung traegt nur die Adresse.
+function orderInputOf(draft: SavedQuoteDraft) {
+  if (draft.order_type !== 'delivery') return draft;
+  const { delivery_address_remembered: _remembered, ...order } = draft;
+  return order;
 }
 
 // Die schon angelegte Bestellung zu einer Angebotsnummer mit ihrem heutigen Status, oder `undefined` (ADR 0070 Punkt 3).
@@ -276,7 +294,7 @@ export async function orderForQuote(
 // Angebot ab und liest Name und Adresse vor. Schreibt nichts. Ein Angebot eines anderen Gespraechs oder Restaurants ist
 // wie unbekannt. Der Entwurf traegt Personendaten (Klasse a): Er gehoert in kein Log und in keine Antwort nach aussen,
 // mit einer gewollten Ausnahme: Die Zusammenfassung des neuen Angebots liest Name und Adresse demselben Anrufer vor, der
-// sie eben genannt hat.
+// sie eben genannt hat; eine nachgeschlagene Adresse (`delivery_address_remembered`) nur mit der Strasse.
 export async function readQuoteDraft(
   tx: Tx,
   input: QuoteOfConversationInput,

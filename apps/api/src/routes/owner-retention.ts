@@ -4,7 +4,7 @@ import { withTenant } from '@fluvo/db';
 import { SetRetentionSettingsBodySchema } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
-import { actorOf, authOf, requireOwner } from '../plugins/auth.js';
+import { actorOf, authOf, deviceThrottleKey, requireOwner } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
 // Loeschfristen im Inhaberbereich (ADR 0066, „Loeschfrist im Inhaber-Bereich"): die zwei Monatszahlen lesen
@@ -27,15 +27,7 @@ export const ownerRetentionRoutes: FastifyPluginAsync<OwnerRetentionRoutesOption
   app.addHook('preHandler', requireOwner);
   app.addHook(
     'preHandler',
-    throttlePreHandler(
-      opts.throttle,
-      (request) => {
-        const auth = authOf(request);
-        return { tenantId: auth.tenantId, deviceId: auth.deviceId };
-      },
-      opts.deps.now,
-      'throttle.owner_retention',
-    ),
+    throttlePreHandler(opts.throttle, deviceThrottleKey, opts.deps.now, 'throttle.owner_retention'),
   );
 
   // Der Kern prueft die Lese-Form schon; eine Abweichung ist unerwartet und wirft.

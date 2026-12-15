@@ -203,9 +203,11 @@ export async function runRegisterApply(
   io.out(`Restaurants           ${byTenant.size}`);
   let customers = 0;
   let orders = 0;
+  let tickets = 0;
   for (const [tenantId, targets] of byTenant) {
     let tenantCustomers = 0;
     let tenantOrders = 0;
+    let tenantTickets = 0;
     for (const part of chunks(targets, MAX_REPLAY_TARGETS)) {
       let result: ReplayErasuresResult;
       try {
@@ -222,12 +224,18 @@ export async function runRegisterApply(
       }
       tenantCustomers += result.customer_entries;
       tenantOrders += result.orders;
+      tenantTickets += result.callback_tickets ?? 0;
     }
-    io.out(`  ${tenantId}  Kundeneinträge ${tenantCustomers}  Bestellungen ${tenantOrders}`);
+    io.out(
+      `  ${tenantId}  Kundeneinträge ${tenantCustomers}  Bestellungen ${tenantOrders}  Rückruf-Zettel ${tenantTickets}`,
+    );
     customers += tenantCustomers;
     orders += tenantOrders;
+    tickets += tenantTickets;
   }
-  io.out(`Nachgeholt: Kundeneinträge ${customers}, Bestellungen ${orders}`);
+  io.out(
+    `Nachgeholt: Kundeneinträge ${customers}, Bestellungen ${orders}, Rückruf-Zettel ${tickets}`,
+  );
   io.out('Was schon weg war oder im zurückgespielten Stand fehlte, ist übersprungen.');
   return 0;
 }

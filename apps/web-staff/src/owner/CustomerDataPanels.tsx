@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react';
-import type {
-  CustomerDataEntry,
-  CustomerDataLookupBody,
-  CustomerDataOrder,
-  CustomerDataReport,
+import {
+  CALLBACK_TICKET_DAYS_AFTER_OPENED,
+  type CustomerDataEntry,
+  type CustomerDataLookupBody,
+  type CustomerDataOrder,
+  type CustomerDataReport,
 } from '@fluvo/schemas';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import {
@@ -16,7 +17,21 @@ import {
   TickIcon,
 } from '../icons';
 import { ORDER_TYPE_LABEL } from '../orders/format';
-import { countText, entryAddress, formatDay, localTime, orderAddress } from './customer-data-text';
+import { CallbackRecords } from './CustomerDataCallbacks';
+import { CustomerFact } from './CustomerFact';
+import {
+  carriesCustomerData,
+  countText,
+  entryAddress,
+  formatDay,
+  foundParts,
+  isNothingStored,
+  keptText,
+  localTime,
+  orderAddress,
+  ordersWithData,
+  ticketsOf,
+} from './customer-data-text';
 import { RESULT_KEY, TERM_KEY, type Mode, type Result } from './use-customer-search';
 
 // Teilstücke der Seite „Kundendaten“ (Prototyp inhaber-kundendaten): Hinweise, Suche, Ergebnis und Löschen. Sie zeigen
@@ -73,16 +88,6 @@ export function PageButton({
   );
 }
 
-function Fact({ label, value }: { readonly label: string; readonly value: string | null }) {
-  if (value === null || value === '') return null;
-  return (
-    <>
-      <dt>{label}</dt>
-      <dd>{value}</dd>
-    </>
-  );
-}
-
 function ResultHeading({ id, text }: { readonly id: string; readonly text: string }) {
   return (
     <h2 id={id} className="result__title" tabIndex={-1} data-focus-key={RESULT_KEY}>
@@ -96,7 +101,7 @@ export interface Found {
   readonly lookup: CustomerDataLookupBody;
   readonly report: CustomerDataReport;
   readonly byPhone: boolean;
-  // Wonach gefunden: die gespeicherte Rufnummer bzw. „Bestellung 415“.
+  // Wonach gefunden: die gespeicherte Rufnummer bzw. „Bestellung 415“. Gelöscht wird genau zu dieser Nummer.
   readonly label: string;
   readonly firstOrder: CustomerDataOrder | undefined;
   // „1 Kundeneintrag · 2 Bestellungen“ bzw. „Lieferung vom Fr 16.10.2026“.
@@ -109,6 +114,7 @@ export function foundOf(
   timezone: string,
 ): Found {
   const firstOrder = report.orders[0];
+  const tickets = ticketsOf(report).length;
   if (lookup.by === 'order_number') {
     return {
       lookup,
@@ -119,16 +125,21 @@ export function foundOf(
       summary:
         firstOrder === undefined
           ? ''
-          : `${ORDER_TYPE_LABEL[firstOrder.order_type]} vom ${formatDay(firstOrder.created_at, timezone)}`,
+          : [
+              `${ORDER_TYPE_LABEL[firstOrder.order_type]} vom ${formatDay(firstOrder.created_at, timezone)}`,
+              ...(tickets === 0 ? [] : [countText(tickets, 'Rückruf', 'Rückrufe')]),
+            ].join(' · '),
     };
   }
+  // Über einen Rückruf findet die Suche auch Bestellungen mit einer anderen Rufnummer; dann gilt die gesuchte.
+  const orderPhone = tickets === 0 ? firstOrder?.contact_phone : null;
   return {
     lookup,
     report,
     byPhone: true,
-    label: report.customer?.phone_display ?? firstOrder?.contact_phone ?? lookup.phone,
+    label: report.customer?.phone_display ?? orderPhone ?? lookup.phone,
     firstOrder,
-    summary: `${report.customer === null ? 'Kein Kundeneintrag' : '1 Kundeneintrag'} · ${countText(report.orders.length, 'Bestellung', 'Bestellungen')}`,
+    summary: foundParts(report).join(' · '),
   };
 }
 
@@ -318,7 +329,11 @@ export function ErasedPanel({
     <section className="panel" aria-labelledby={headingId}>
       <ResultHeading
         id={headingId}
-        text={result.byPhone ? 'Kundendaten gelöscht' : 'Kundendaten der Bestellung gelöscht'}
+        text={
+          result.byPhone || result.orders === 0
+            ? 'Kundendaten gelöscht'
+            : 'Kundendaten der Bestellung gelöscht'
+        }
       />
       <ul className="consequences">
         {result.customerEntries > 0 ? (
@@ -330,11 +345,15 @@ export function ErasedPanel({
             Adresse und Notizen gelöscht.
           </li>
         ) : null}
-        <li>Die Belege bleiben und zeigen „Kundendaten gelöscht“.</li>
+        {result.callbackTickets > 0 ? (
+          <li>{countText(result.callbackTickets, 'Rückruf ist', 'Rückrufe sind')} gelöscht.</li>
+        ) : null}
+        {result.orders > 0 ? <li>Die Belege bleiben und zeigen „Kundendaten gelöscht“.</li> : null}
         <li>
-          Im Protokoll steht die Löschung ohne Personendaten. Wird eine ältere Sicherung
-          zurückgespielt, wird erneut gelöscht.
+          In älteren Sicherungen bleiben Kopien, bis diese ablaufen. Wird eine zurückgespielt, wird
+          erneut gelöscht.
         </li>
+        <li>flovu hält fest, dass gelöscht wurde, ohne Personendaten.</li>
       </ul>
       <div>
         <PageButton
@@ -365,13 +384,18 @@ export function NothingPanel({
       <ResultHeading id={headingId} text="Nichts gespeichert" />
       <p>
         {byPhone
-          ? 'Zu dieser Rufnummer gibt es keinen Kundeneintrag und keine Bestellung mit Kundendaten.'
+          ? 'Zu dieser Rufnummer gibt es keinen Kundeneintrag, keine Bestellung mit Kundendaten und keinen Rückruf.'
           : 'Zu dieser Bestellnummer sind keine Kundendaten gespeichert.'}
       </p>
       {byPhone ? (
         <>
           <p className="panel__hint">
-            Hat der Kunde ohne Rufnummer bestellt, über die Bestellnummer suchen.
+            Hat der Kunde ohne Rufnummer bestellt oder sie nur für einen Rückruf genannt, über die
+            Bestellnummer suchen.
+          </p>
+          <p className="panel__hint">
+            Einen Rückruf ohne Rufnummer und ohne Bestellung findet die Suche nicht. Er wird
+            spätestens {CALLBACK_TICKET_DAYS_AFTER_OPENED} Tage nach dem Anruf gelöscht.
           </p>
           <div>
             <PageButton
@@ -404,14 +428,14 @@ function CustomerRecord({
         </p>
       ) : (
         <dl className="facts">
-          <Fact label="Name" value={entry.name} />
-          <Fact label="Rufnummer" value={entry.phone_display} />
-          <Fact label="Adresse" value={entryAddress(entry)} />
-          <Fact
+          <CustomerFact label="Name" value={entry.name} />
+          <CustomerFact label="Rufnummer" value={entry.phone_display} />
+          <CustomerFact label="Adresse" value={entryAddress(entry)} />
+          <CustomerFact
             label="Gemerkt seit"
             value={`${formatDay(entry.created_at, timezone)} · „Adresse merken?“ mit Ja`}
           />
-          <Fact
+          <CustomerFact
             label="Letzte Bestellung"
             value={entry.last_order_at === null ? null : formatDay(entry.last_order_at, timezone)}
           />
@@ -437,16 +461,38 @@ function OrderRecord({
           {ORDER_TYPE_LABEL[order.order_type]}
         </span>
       </h4>
-      <dl className="facts">
-        <Fact label="Name" value={order.contact_name} />
-        <Fact label="Rufnummer" value={order.contact_phone} />
-        <Fact label="Adresse" value={orderAddress(order)} />
-        <Fact label="Notiz" value={order.note} />
-        <Fact label="Grund des Abbruchs" value={order.end_reason_note} />
-        <Fact label="Notizen zu Positionen" value={order.position_notes.join(' · ')} />
-      </dl>
+      {carriesCustomerData(order) ? (
+        <dl className="facts">
+          <CustomerFact label="Name" value={order.contact_name} />
+          <CustomerFact label="Rufnummer" value={order.contact_phone} />
+          <CustomerFact label="Adresse" value={orderAddress(order)} />
+          <CustomerFact label="Notiz" value={order.note} />
+          <CustomerFact label="Grund des Abbruchs" value={order.end_reason_note} />
+          <CustomerFact label="Notizen zu Positionen" value={order.position_notes.join(' · ')} />
+        </dl>
+      ) : (
+        <p className="record__meta">An der Bestellung selbst sind keine Kundendaten gespeichert.</p>
+      )}
     </li>
   );
+}
+
+// Ohne eigene Kundendaten steht eine Bestellung nur hier, weil ein Rückruf an ihr hängt.
+function ordersTitle(report: CustomerDataReport, byPhone: boolean): string {
+  if (!byPhone) {
+    return ordersWithData(report) === 0 ? 'Bestellung zum Rückruf' : 'Kundendaten der Bestellung';
+  }
+  return report.orders.every(carriesCustomerData) ? 'Bestellungen mit Kundendaten' : 'Bestellungen';
+}
+
+// Die Rufnummern einer Bestellung und ihrer Rückrufe. Beide können sich unterscheiden: Kam der Anruf umgeleitet an, steht
+// an der Bestellung womöglich die Nummer des Restaurants; welche die des Kunden ist, entscheidet der Inhaber.
+function phonesOf(report: CustomerDataReport): readonly string[] {
+  const phones = [
+    ...ticketsOf(report).map((ticket) => ticket.callback_phone),
+    ...report.orders.map((order) => order.contact_phone),
+  ];
+  return [...new Set(phones.filter((phone) => phone !== null))];
 }
 
 export function ReportPanel({
@@ -466,8 +512,9 @@ export function ReportPanel({
   readonly onShowPhone: (phone: string) => void;
   readonly onBlocked: (why: string) => void;
 }) {
-  const { report, byPhone, firstOrder } = found;
-  const phoneOfOrder = byPhone ? null : (firstOrder?.contact_phone ?? null);
+  const { report, byPhone } = found;
+  const tickets = ticketsOf(report);
+  const phones = byPhone ? [] : phonesOf(report);
   return (
     <section className="panel" aria-labelledby={headingId}>
       <div className="panel__head">
@@ -484,9 +531,7 @@ export function ReportPanel({
       </div>
       <p className="panel__hint">{byPhone ? `${found.summary} mit Kundendaten` : found.summary}</p>
       {byPhone ? <CustomerRecord entry={report.customer} timezone={timezone} /> : null}
-      <h3 className="form__title">
-        {byPhone ? 'Bestellungen mit Kundendaten' : 'Kundendaten der Bestellung'}
-      </h3>
+      <h3 className="form__title">{ordersTitle(report, byPhone)}</h3>
       {report.orders.length === 0 ? (
         <p className="panel__hint">Keine Bestellung mit Kundendaten.</p>
       ) : (
@@ -496,29 +541,61 @@ export function ReportPanel({
           ))}
         </ul>
       )}
-      {phoneOfOrder === null ? null : (
-        <div>
+      <CallbackRecords tickets={tickets} timezone={timezone} />
+      {phones.length > 1 ? (
+        <p className="panel__hint">
+          Bestellung und Rückruf haben verschiedene Nummern. Bei einer Rufumleitung kann an der
+          Bestellung die Nummer des Restaurants stehen.
+        </p>
+      ) : null}
+      {phones.map((phone) => (
+        <div key={phone}>
           <PageButton
-            label="Alles zu dieser Rufnummer zeigen"
+            label={
+              phones.length === 1 ? 'Alles zu dieser Rufnummer zeigen' : `Alles zu ${phone} zeigen`
+            }
             why={searchWhy}
             onBlocked={onBlocked}
-            onPress={() => onShowPhone(phoneOfOrder)}
+            onPress={() => onShowPhone(phone)}
           />
         </div>
-      )}
-      <div className="note note--info">
-        <InfoIcon />
-        <div>
-          <b>Belege bleiben 10 Jahre</b>
-          <span>
-            Datum, Gerichte und Beträge jeder Bestellung sind Buchungsbelege und müssen aufbewahrt
-            werden. Sie sind nicht Teil der Löschung und tragen danach keinen Namen, keine Rufnummer
-            und keine Adresse mehr.
-          </span>
+      ))}
+      {report.orders.length === 0 ? null : (
+        <div className="note note--info">
+          <InfoIcon />
+          <div>
+            <b>Belege bleiben 10 Jahre</b>
+            <span>
+              Datum, Gerichte und Beträge jeder Bestellung sind Buchungsbelege und müssen aufbewahrt
+              werden. Sie sind nicht Teil der Löschung und tragen danach keinen Namen, keine
+              Rufnummer und keine Adresse mehr.
+            </span>
+          </div>
         </div>
-      </div>
+      )}
     </section>
   );
+}
+
+// Was „Alles löschen“ zu einer Rufnummer umfasst.
+function eraseAllText(report: CustomerDataReport): string {
+  const orders = ordersWithData(report);
+  const tickets = ticketsOf(report).length;
+  const parts = [
+    ...(report.customer === null ? [] : ['der Kundeneintrag']),
+    ...(orders === 0
+      ? []
+      : [`die Kundendaten in ${countText(orders, 'Bestellung', 'Bestellungen')}`]),
+    ...(tickets === 0 ? [] : [`alle Angaben in ${countText(tickets, 'Rückruf', 'Rückrufen')}`]),
+  ];
+  const text = parts.join(', ').replace(/, (?=[^,]*$)/, ' und ');
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
+}
+
+function eraseOrderText(report: CustomerDataReport): string {
+  if (ordersWithData(report) === 0) return 'Alle Angaben in ihrem Rückruf.';
+  const callback = ticketsOf(report).length === 0 ? '' : ', dazu ihr Rückruf';
+  return `Name, Rufnummer, Adresse und Notizen nur dieser Bestellung${callback}.`;
 }
 
 // Zwei Wege je Rufnummer (Widerruf und Löschung auf Anfrage), einer je Bestellung (Entscheidung vom 2026-11-19).
@@ -551,8 +628,7 @@ export function ErasePanel({
               <b>Nur den Kundeneintrag löschen</b>
               <span>
                 Wenn der Kunde sagt: „Bitte nicht mehr merken“. Name und Adresse werden bei Anrufen
-                nicht mehr vorgeschlagen. Die Bestellungen behalten ihre Kundendaten bis zu ihrer
-                Frist.
+                nicht mehr vorgeschlagen. {keptText(report)}
               </span>
             </div>
             <div className="setrow__acts">
@@ -572,18 +648,13 @@ export function ErasePanel({
             {byPhone ? (
               <>
                 <b>Alles zu dieser Rufnummer löschen</b>
-                <span>
-                  Wenn der Kunde um Löschung bittet.{' '}
-                  {entry === null ? 'Die' : 'Kundeneintrag und die'} Kundendaten in{' '}
-                  {countText(report.orders.length, 'Bestellung', 'Bestellungen')}.
-                </span>
+                <span>Wenn der Kunde um Löschung bittet. {eraseAllText(report)}</span>
               </>
             ) : (
               <>
                 <b>Kundendaten dieser Bestellung löschen</b>
                 <span>
-                  Name, Rufnummer, Adresse und Notizen nur dieser Bestellung. Ein Kundeneintrag
-                  bleibt; dafür nach Rufnummer suchen.
+                  {eraseOrderText(report)} Ein Kundeneintrag bleibt; dafür nach Rufnummer suchen.
                 </span>
               </>
             )}
@@ -650,7 +721,7 @@ export function ResultArea({
     );
   }
   if (found === null) return null;
-  if (found.report.customer === null && found.report.orders.length === 0) {
+  if (isNothingStored(found.report)) {
     return (
       <NothingPanel
         headingId={headingId}

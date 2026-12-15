@@ -20,7 +20,7 @@ import {
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
 import { createTenantNotes } from '../maintenance-notes.js';
-import { actorOf, authOf, requireOwner } from '../plugins/auth.js';
+import { actorOf, authOf, deviceThrottleKey, requireOwner } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
 // Lieferzonen und Abholzeit im Inhaberbereich (FA-17, Q47, ADR 0053). Eine Zone ist ein benannter Ortsteil mit genau
@@ -54,10 +54,7 @@ export const ownerDeliveryZoneRoutes: FastifyPluginAsync<OwnerDeliveryZoneRoutes
     'preHandler',
     throttlePreHandler(
       opts.throttle,
-      (request) => {
-        const auth = authOf(request);
-        return { tenantId: auth.tenantId, deviceId: auth.deviceId };
-      },
+      deviceThrottleKey,
       opts.deps.now,
       'throttle.owner_delivery_zones',
     ),

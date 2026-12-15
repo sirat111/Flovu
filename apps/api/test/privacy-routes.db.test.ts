@@ -1,3 +1,5 @@
+import { openCallbackTicket } from '@fluvo/core';
+import { sql, withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -28,6 +30,7 @@ import {
   type CustomerDataShop,
   seedCustomerDataShop,
 } from './helpers/customer-data-fixture.js';
+import { searchableFor } from './helpers/control-values.js';
 
 // `POST /api/privacy/search` und `POST /api/privacy/erase` (ADR 0066 Abschnitte 3b, 4, 5 und 9; Entscheidung vom
 // 2026-11-19): Auskunft und Loeschung per Rufnummer oder Bestellnummer, nur fuer den Inhaber. Der Suchbegriff steht nur
@@ -164,6 +167,81 @@ describe('privacy routes', () => {
     }
   });
 
+  // Jeder Versuch hat seine eigene Transaktion: In der abgebrochenen ersten endete der zweite mit 500.
+  it('answers 503 and erases nothing while the data stays locked, and erases afterwards', async () => {
+    const { owner } = await ownerShop();
+    const clock = movableClock(START);
+    const phone = freshPhone();
+    const opened = await withTenant(owner.tenantId, (tx) =>
+      openCallbackTicket(
+        tx,
+        { conversation_ref: randomUUID(), reason: 'other', callback_phone: phone },
+        clock.deps,
+      ),
+    );
+    if (!opened.ok) throw new Error('Zettel abgelehnt');
+    const lines: string[] = [];
+    const app = buildApp({
+      deps: clock.deps,
+      log: { level: 'info', stream: { write: (line: string) => void lines.push(line) } },
+    });
+    const request = { scope: 'all_by_phone', phone };
+    try {
+      const busy = await withTenant(owner.tenantId, async (tx) => {
+        await tx.execute(
+          sql`select 1 from callback_tickets where id = ${opened.ticket_id} for update`,
+        );
+        return erase(app, owner, request);
+      });
+      expect(busy.statusCode).toBe(503);
+      expect(busy.headers['retry-after']).toBeDefined();
+      expect(busy.json()).toEqual({ error: 'busy' });
+      expect(lines.join('')).toContain('privacy.erase_busy');
+      expect(lines.join('').replaceAll(' ', '')).not.toContain(phone.replaceAll(' ', ''));
+      expect((await erase(app, owner, request)).json()).toMatchObject({ callback_tickets: 1 });
+    } finally {
+      await app.close();
+    }
+  }, 30_000);
+
+  // Wer nur um einen Rueckruf bat, hat weder Bestellung noch Kundeneintrag.
+  it('shows and erases a callback ticket that is the only trace of a number', async () => {
+    const { owner } = await ownerShop();
+    const { owner: other } = await ownerShop();
+    const clock = movableClock(START);
+    const phone = freshPhone();
+    const opened = await withTenant(owner.tenantId, (tx) =>
+      openCallbackTicket(
+        tx,
+        { conversation_ref: randomUUID(), reason: 'complaint', callback_phone: phone },
+        clock.deps,
+      ),
+    );
+    if (!opened.ok) throw new Error('Zettel abgelehnt');
+    const app = buildApp({ deps: clock.deps });
+    try {
+      const lookup = { by: 'phone', phone };
+      expect(await reportOf(app, other, lookup)).toEqual({ customer: null, orders: [] });
+      const foreign = await erase(app, other, { scope: 'all_by_phone', phone });
+      expect(foreign.statusCode).toBe(404);
+
+      expect((await reportOf(app, owner, lookup)).callback_tickets).toEqual([
+        expect.objectContaining({ ticket_id: opened.ticket_id, callback_phone: phone }),
+      ]);
+      const erased = await erase(app, owner, { scope: 'all_by_phone', phone });
+      expect(erased.statusCode).toBe(200);
+      expect(erased.json()).toEqual({
+        ok: true,
+        customer_entries: 0,
+        orders: 0,
+        callback_tickets: 1,
+      });
+      expect(await reportOf(app, owner, lookup)).toEqual({ customer: null, orders: [] });
+    } finally {
+      await app.close();
+    }
+  });
+
   it('lets only the owner in: annahme is 403 before the body is read, without a session 401', async () => {
     const { owner, shop } = await ownerShop();
     const annahme = await seedSignedInSession(migrator, {
@@ -225,10 +303,16 @@ describe('privacy routes', () => {
           customer_id: randomUUID(),
           expired_before: '2026-10-06T10:00:00.000Z',
         }),
+        await erase(app, owner, {
+          scope: 'expired_ticket',
+          ticket_id: randomUUID(),
+          resolved_before: '2026-10-06T10:00:00.000Z',
+          opened_before: '2026-10-06T10:00:00.000Z',
+        }),
       ];
       for (const res of invalid) {
         expect(res.statusCode).toBe(400);
-        expect(res.body).not.toContain('23125');
+        expect(searchableFor(res.body, '23125')).not.toContain('23125');
         expect(res.body).not.toContain('Testkundin');
       }
     } finally {

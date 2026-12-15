@@ -14,6 +14,7 @@ import {
 } from '@fluvo/db/testing';
 import { seedSignedInSession } from './helpers/auth-fixture.js';
 import { seedMenuFixture, type MenuFixture } from './helpers/menu-fixture.js';
+import { searchableFor } from './helpers/control-values.js';
 
 // `GET /api/menu` liefert der Annahme die Karte zum Bestellen, `POST /api/menu/search` schlaegt Artikel
 // per Nummer oder Name vor (Begriff nur im Body, ADR 0038). Tenant kommt nur aus der Sitzung; die
@@ -252,9 +253,12 @@ describe('menu routes', () => {
       .map((line) => line.replace(/"time":\d+,?/, '').replace(/"responseTime":[\d.e+-]+,?/, ''))
       .join('\n');
     for (const forbidden of ['424242', 'Pizza Kaputt', broken.session.sessionToken]) {
-      expect(log, `Logzeile enthaelt Verbotenes: ${forbidden}`).not.toContain(forbidden);
+      expect(
+        searchableFor(log, forbidden),
+        `Logzeile enthaelt Verbotenes: ${forbidden}`,
+      ).not.toContain(forbidden);
     }
-    for (const body of bodies) expect(body).not.toContain('424242');
+    for (const body of bodies) expect(searchableFor(body, '424242')).not.toContain('424242');
   });
 
   function warnings(lines: readonly string[], message: string): unknown[] {

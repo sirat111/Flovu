@@ -16,6 +16,7 @@ import {
   seedDeliveryStreets,
   type DeliveryFixture,
 } from './helpers/delivery-fixture.js';
+import { searchableFor } from './helpers/control-values.js';
 
 // `GET /api/delivery-places` liefert der Annahme die Orte ihres Liefergebiets — je Lieferzone einen, unter dem
 // Namen der Zone (ADR 0053) —, `POST /api/streets/search` schlägt Straßen aus den eigenen PLZ vor (Präfix nur im
@@ -69,7 +70,7 @@ describe('delivery place routes', () => {
         true,
       );
       expect(res.body).not.toContain('Fremdteil');
-      expect(res.body).not.toContain('98789');
+      expect(searchableFor(res.body, '98789')).not.toContain('98789');
       for (const zoneId of b.zoneIds) expect(res.body).not.toContain(zoneId);
     } finally {
       await app.close();
@@ -130,7 +131,7 @@ describe('delivery place routes', () => {
         expect(place?.postal_code).toBe(s.postal_code);
       }
       // Die PLZ von B wird A nie vorgeschlagen.
-      expect(res.body).not.toContain('98789');
+      expect(searchableFor(res.body, '98789')).not.toContain('98789');
       expect(res.body).not.toContain('Fremdort');
     } finally {
       await app.close();
@@ -164,7 +165,7 @@ describe('delivery place routes', () => {
       // Auch kein Teil des Begriffs (vor und nach dem Steuerzeichen).
       expect(res.body).not.toContain('lin');
       expect(res.body).not.toContain('den');
-      expect(res.body).not.toContain('98789');
+      expect(searchableFor(res.body, '98789')).not.toContain('98789');
     } finally {
       await app.close();
     }

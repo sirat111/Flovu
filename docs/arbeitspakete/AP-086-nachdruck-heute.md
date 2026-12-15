@@ -66,8 +66,8 @@ Auf „Heute“ bekommt eine Bestellung im Detailblatt einen sichtbaren Knopf zu
 - [x] 2 · Testen zuerst — Tests geschrieben, waren rot: je Scheibe S1 bis S4 (siehe „Ergebnis“)
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen (S1 bis S4)
 - [x] 4 · Prüfen — `/review` je Scheibe durch `code-reviewer` und die Wächter aus der Team-Tabelle, S4 dazu `react-reviewer` und `a11y-architect` (ohne Vorwissen), Blocker: keine offen
-- [x] 5 · Verifizieren — `pnpm check:throwaway` grün am 2026-11-27 (13117 Tests, 4881 Datenbank-Tests); committet 2026-11-27, im Pull Request 269 (offen); e2e und Probe am Gerät stehen aus (S7)
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung von S4 am 2026-11-27 bestätigt („Passt so"); S5–S7 bleiben offen, Merge durch Sirat steht aus; `/handoff`, Doku und Skills noch nicht nachgezogen
+- [x] 5 · Verifizieren — `pnpm check:throwaway` grün am 2026-11-27 (13117 Tests, 4881 Datenbank-Tests); committet 2026-11-27, Pull Request 269 von Sirat gemergt am 2026-11-30; e2e und Probe am Gerät stehen aus (S7)
+- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung von S4 am 2026-11-27 bestätigt („Passt so"); S5–S7 bleiben offen; `/handoff`, Doku und Skills noch nicht nachgezogen
 
 ## Braucht von Sirat
 

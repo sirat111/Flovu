@@ -23,6 +23,7 @@ import {
   type SavedQuoteDraft,
 } from '@fluvo/schemas';
 import { describe, expect, it } from 'vitest';
+import { draftOfCall } from './helpers/quote-draft.js';
 import { NODE } from './helpers/retell-create-order.js';
 import { edgesOf, generated } from './helpers/retell-setup.js';
 
@@ -139,18 +140,19 @@ function portWith(options: PortOptions): OrderCheckPort {
     checkDeliveryAddress: async () => unused(),
     checkOpeningState: async () => unused(),
     findKnownCustomer: async () => unused(),
-    saveQuote: async (_args, _ctx, seal) => {
+    saveQuote: async (args, _ctx, seal) => {
       const saved = options.saved;
       if (saved === undefined) return unused();
       if (
         'outcome' in saved &&
         (saved.outcome === 'ok' || saved.outcome === 'combo_hint') &&
-        !seal(saved)
+        !seal(saved, draftOfCall(args))
       ) {
         return { unavailable: 'not_sealed' };
       }
       return saved;
     },
+    openCallbackTicket: async () => unused(),
     supersedeQuotes: async () => undefined,
     createOrder: async (_quoteId, _ctx, seal) => {
       const created = options.created;

@@ -5,7 +5,7 @@ import {
   type CustomerDataReport,
 } from '@fluvo/schemas';
 import type { OwnerCustomerDataApi } from '../api/owner-customer-data';
-import { countText } from './customer-data-text';
+import { countText, foundParts, isNothingStored } from './customer-data-text';
 
 // Suche der Seite „Kundendaten“: Art, Begriff, Prüfung vor dem Senden und das Ergebnis. Der Begriff lebt nur hier im
 // Arbeitsspeicher der Seite (ADR 0038); er geht als POST-Body an den Server und nirgends sonst hin.
@@ -27,6 +27,7 @@ export type Result =
       readonly byPhone: boolean;
       readonly customerEntries: number;
       readonly orders: number;
+      readonly callbackTickets: number;
     };
 
 export type Done = Extract<Result, { kind: 'done' }>;
@@ -55,10 +56,9 @@ function lookupOf(mode: Mode, term: string): CustomerDataLookupBody {
     : { by: 'order_number', order_number: term };
 }
 
-function foundText(report: CustomerDataReport): string {
-  if (report.customer === null && report.orders.length === 0) return 'Nichts gespeichert.';
-  const entry = report.customer === null ? 'Kein Kundeneintrag' : '1 Kundeneintrag';
-  return `${entry}, ${countText(report.orders.length, 'Bestellung', 'Bestellungen')} mit Kundendaten gefunden.`;
+function foundText(report: CustomerDataReport, byPhone: boolean): string {
+  if (isNothingStored(report)) return 'Nichts gespeichert.';
+  return `${foundParts(report, byPhone).join(', ')} mit Kundendaten gefunden.`;
 }
 
 export function useCustomerSearch(
@@ -81,19 +81,22 @@ export function useCustomerSearch(
 
   // Die neueste Suche gewinnt.
   const runSearch = useCallback(
-    async (lookup: CustomerDataLookupBody) => {
+    async (lookup: CustomerDataLookupBody, buttonVanishes = false) => {
       searchSeqRef.current += 1;
       const seq = searchSeqRef.current;
       setResult({ kind: 'loading' });
       setLive('Sucht.');
+      // Der gedrückte Knopf verschwindet mit dem alten Ergebnis: Der Fokus geht mit, statt auf die Seite zu fallen.
+      if (buttonVanishes) focusLater(RESULT_KEY);
       const outcome = await api.search(lookup);
       if (seq !== searchSeqRef.current) return;
       if (outcome.status === 'ok') {
         setResult({ kind: 'done', lookup, report: outcome.report });
         focusLater(RESULT_KEY);
-        setLive(foundText(outcome.report));
+        setLive(foundText(outcome.report, lookup.by === 'phone'));
       } else if (outcome.status === 'session_expired') {
         onSessionExpiredRef.current();
+        return;
       } else if (outcome.status === 'rate_limited') {
         // Den Grund sagt der Hinweis der Seite selbst.
         setResult({ kind: 'throttled', seconds: outcome.retryAfterSeconds });
@@ -102,6 +105,7 @@ export function useCustomerSearch(
         setResult({ kind: 'failed', lookup });
         setLive('');
       }
+      if (outcome.status !== 'ok' && buttonVanishes) focusLater(TERM_KEY);
     },
     [api, focusLater],
   );
@@ -137,18 +141,28 @@ export function useCustomerSearch(
     setMode('phone');
     setTerm(phone);
     setTermProblem(null);
-    void runSearch({ by: 'phone', phone });
+    void runSearch({ by: 'phone', phone }, true);
   };
 
   const markErased = (erased: Omit<Extract<Result, { kind: 'erased' }>, 'kind'>) => {
     setResult({ kind: 'erased', ...erased });
     setTerm('');
     focusLater(RESULT_KEY);
-    setLive('Kundendaten gelöscht. Die Belege bleiben.');
+    setLive(
+      [
+        'Kundendaten gelöscht.',
+        ...(erased.callbackTickets === 0
+          ? []
+          : [`${countText(erased.callbackTickets, 'Rückruf ist', 'Rückrufe sind')} gelöscht.`]),
+        ...(erased.orders === 0 ? [] : ['Die Belege bleiben.']),
+      ].join(' '),
+    );
   };
 
   const dropEntry = (done: Done) => {
     setResult({ ...done, report: { ...done.report, customer: null } });
+    // Der Satz zum Treffer nennt den Eintrag noch.
+    setLive('');
   };
 
   const reset = () => {

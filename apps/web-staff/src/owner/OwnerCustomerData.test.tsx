@@ -89,7 +89,12 @@ function fakeApi(options: FakeOptions = {}) {
     erase: (body) => {
       calls.erase.push(body);
       return Promise.resolve(
-        options.erase?.(body) ?? { status: 'ok', customerEntries: 1, orders: 2 },
+        options.erase?.(body) ?? {
+          status: 'ok',
+          customerEntries: 1,
+          orders: 2,
+          callbackTickets: 0,
+        },
       );
     },
   };
@@ -104,6 +109,18 @@ const retentionApi: OwnerRetentionApi = {
     }),
   save: () => Promise.resolve({ status: 'ok', changed: true }),
 };
+
+const BACKUPS_IN_SHEET =
+  'Kopien in älteren Sicherungen, bis diese ablaufen. Wird eine zurückgespielt, wird erneut gelöscht.';
+
+// Die Zeilen unter einer Überschrift des Löschblatts.
+function linesUnder(dialog: HTMLElement, heading: string): string[] {
+  const group = within(dialog).getByRole('heading', { name: heading }).parentElement;
+  if (group === null) throw new Error('Überschrift ohne Gruppe');
+  return within(group)
+    .getAllByRole('listitem')
+    .map((item) => item.textContent ?? '');
+}
 
 function renderPage(
   api: OwnerCustomerDataApi,
@@ -350,6 +367,12 @@ describe('OwnerCustomerData', () => {
     expect(within(dialog).getByText(PHONE)).toBeDefined();
     expect(within(dialog).getByText('1 Kundeneintrag · 2 Bestellungen')).toBeDefined();
     expect(within(dialog).getByText('Lässt sich nicht rückgängig machen.')).toBeDefined();
+    // Sicherungen laufen nur ab (ADR 0062): Sie stehen nie unter „Wird gelöscht“.
+    expect(linesUnder(dialog, 'Wird gelöscht').join(' ')).not.toContain('Sicherung');
+    expect(linesUnder(dialog, 'Bleibt')).toEqual([
+      'Die Belege: Datum, Gerichte, Beträge. Sie bleiben 10 Jahre und zeigen „Kundendaten gelöscht“.',
+      BACKUPS_IN_SHEET,
+    ]);
     expect(calls.erase).toEqual([]);
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Endgültig löschen' }));
@@ -361,6 +384,16 @@ describe('OwnerCustomerData', () => {
     expect(
       screen.getByText(/In 2 Bestellungen sind Name, Rufnummer, Adresse und Notizen gelöscht/),
     ).toBeDefined();
+    expect(
+      screen.getByText(
+        'In älteren Sicherungen bleiben Kopien, bis diese ablaufen. Wird eine zurückgespielt, wird erneut gelöscht.',
+      ),
+    ).toBeDefined();
+    // Die Seite „Protokoll“ zeigt keine Löschungen.
+    expect(
+      screen.getByText('flovu hält fest, dass gelöscht wurde, ohne Personendaten.'),
+    ).toBeDefined();
+    expect(screen.queryByText(/Im Protokoll/)).toBeNull();
     expect(screen.queryByText('Testkunde A (erfunden)')).toBeNull();
     expect(screen.getByLabelText<HTMLInputElement>('Rufnummer').value).toBe('');
 
@@ -370,12 +403,17 @@ describe('OwnerCustomerData', () => {
 
   it('erases only the customer entry; the orders keep their data', async () => {
     const { api, calls } = fakeApi({
-      erase: () => ({ status: 'ok', customerEntries: 1, orders: 0 }),
+      erase: () => ({ status: 'ok', customerEntries: 1, orders: 0, callbackTickets: 0 }),
     });
     renderPage(api);
     await searchFor('030 23125 017');
     fireEvent.click(screen.getByRole('button', { name: 'Eintrag löschen' }));
     const dialog = screen.getByRole('dialog', { name: 'Nur den Kundeneintrag löschen?' });
+    expect(linesUnder(dialog, 'Wird gelöscht')).toContain(
+      'flovu hält den Widerruf fest, ohne Personendaten.',
+    );
+    expect(linesUnder(dialog, 'Bleibt').at(-1)).toBe(BACKUPS_IN_SHEET);
+    expect(within(dialog).queryByText(/Im Protokoll/)).toBeNull();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Eintrag löschen' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(calls.erase).toEqual([{ scope: 'customer_entry', phone: PHONE }]);
@@ -387,7 +425,7 @@ describe('OwnerCustomerData', () => {
   it('erases the customer data of one order by its id', async () => {
     const { api, calls } = fakeApi({
       search: () => ({ status: 'ok', report: { customer: null, orders: [order()] } }),
-      erase: () => ({ status: 'ok', customerEntries: 0, orders: 1 }),
+      erase: () => ({ status: 'ok', customerEntries: 0, orders: 1, callbackTickets: 0 }),
     });
     renderPage(api);
     fireEvent.click(screen.getByRole('button', { name: 'Bestellnummer' }));

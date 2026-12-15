@@ -316,3 +316,12 @@ Entschieden von Sirat (2026-12-11). Legt die Form des Notwegs F4 aus Punkt 4 fes
 **Am laufenden Türsteher belegt** (2026-12-11, Prüfaufbau `check:server-stack`): Ein Weg mit ungültiger CIDR wird verworfen (404), ein leerer Wert schließt ebenso, `splitList` zerlegt den Wert, und ein zeichengültiger falscher Eintrag trifft nur den Betreiber-Namen; die Restaurant-Adresse liefert weiter `{"ok":true}`.
 
 **Am Testaufbau `check:server-stack` belegt (2026-12-12):** Traefik kennt `regexMatch` im Template; ein ungültiger, leerer oder mit YAML-Zeichen versehener Wert schließt den Betreiber-Namen (403 oder 404), eine fremde Adresse bekommt 403, die Restaurants antworten immer.
+
+## Nachtrag 2026-12-14 (Betreiber geht in den Betrieb eines Kunden)
+
+Entschieden von Sirat (2026-12-14). Stufe unverändert [STACK]. Einzelheiten [ADR 0075](0075-betreiber-zugriff-auf-kundenbetrieb.md).
+
+- **Sitzungsart „Betreiber im Betrieb".** Eine eigene Sitzung, nur im Arbeitsspeicher, erkannt vom Restaurant-Auth-Hook neben dem normalen Cookie. Sie endet mit der Betreiber-Sitzung und läuft nach 15 min Leerlauf, spätestens 60 min absolut ab; je Betreiber-Konto ist höchstens ein Restaurant gleichzeitig offen.
+- **Einmal-Ticket der Übergabe.** Für den Wechsel vom Betreiber- zum Restaurant-Namen dient ein Einmal-Ticket, nur als Hash im Arbeitsspeicher, Ablauf etwa 60 s, einmalig einlösbar. Sein Einlöse-Weg liegt **nicht** unter `/api/operator*` (den fängt auf dem Restaurant-Namen der leere Türsteher ab).
+- **Erneute Code-Abfrage.** Vor dem Hineingehen wird der TOTP-Code erneut verlangt.
+- **Protokoll.** Neue Handlungen `operator.customer_access_started` und `operator.customer_access_ended` im Betreiber-Protokoll (Kunden-Kennung Pflicht) für Beginn und Ende des Zugriffs; auf der Restaurant-Seite zusätzlich `operator.entered`/`operator.left` in `order_events`, damit der Inhaber den Zugriff sieht.

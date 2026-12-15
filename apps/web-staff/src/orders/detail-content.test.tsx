@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { OrderDetailSchema, type OrderDetail } from '@fluvo/schemas';
 import { DetailContent, formatDetailAddress } from './detail-content';
+import { formatCents } from './format';
 import { POSITION_WITHOUT_REMOVALS } from '../new-order/preview-fixtures.test-support';
 
 // Summenblock des Detailblatts, gemeinsam für das Blatt der Übersicht und das der Seite „Heute“
@@ -95,6 +96,38 @@ function sumRows(container: HTMLElement): (readonly [string, string])[] {
   }
   return rows;
 }
+
+// ADR 0066 Abschnitt 4 (Q84): Nach der Löschung bleibt der Beleg; statt der Kundendaten steht das Merkmal vom Server da,
+// damit niemand fehlende Angaben für einen Fehler hält.
+describe('DetailContent: erased customer data', () => {
+  const ENDED = {
+    status: 'delivered',
+    ended_at: '2026-10-06T16:30:00.000Z',
+    customer_data_erased: true,
+  } as const;
+
+  it.each([
+    ['without a customer block', null],
+    [
+      'with an empty customer block',
+      { contact_name: null, contact_phone: null, note: null, address: null },
+    ],
+  ])('says so %s, and keeps the receipt', (_label, customer) => {
+    const container = renderDetail(delivery({ ...ENDED, customer }));
+    expect(screen.getByRole('heading', { level: 3, name: 'Kunde' })).toBeDefined();
+    expect(screen.getByText('Kundendaten gelöscht')).toBeDefined();
+    expect(screen.queryByText('ohne Namen')).toBeNull();
+    expect(screen.getByText(/Pizza Beispiel/)).toBeDefined();
+    expect(sumRows(container).at(-1)).toEqual(['Summe', formatCents(2650).replace(/\s+/g, ' ')]);
+  });
+
+  it('does not claim it for orders that never had customer data or still have them', () => {
+    renderDetail(base({}));
+    renderDetail(delivery({}));
+    expect(screen.queryByText('Kundendaten gelöscht')).toBeNull();
+    expect(screen.getAllByRole('heading', { level: 3, name: 'Kunde' })).toHaveLength(1);
+  });
+});
 
 describe('DetailContent: time', () => {
   it('names the due time of an immediate order among the facts', () => {

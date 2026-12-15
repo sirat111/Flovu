@@ -25,7 +25,7 @@ Welcher Befehl wofür, was er voraussetzt und wo er stolpert. Für Coding-Agente
 | Teil-Vorführung ohne `.env` | `pnpm demo:<teil>:throwaway` (Abschnitt 5) | Docker |
 | Testdaten anlegen | `pnpm seed` · `pnpm seed:closed` | DB |
 | App im Browser | `pnpm serve` · `pnpm serve:e2e` (Seed + Start) | DB |
-| App im Browser ohne `.env` | `pnpm serve:throwaway` · `pnpm serve:printer:throwaway` | Docker |
+| App im Browser ohne `.env` | `pnpm serve:throwaway` · `pnpm serve:printer:throwaway` · `pnpm serve:callbacks:throwaway` | Docker |
 | Restaurant einrichten | `pnpm onboard` (Regelweg) · `pnpm tenant:create` | nur Sirat, DB |
 | Erfassungsvorlage | `pnpm onboard:template` · `onboard:fill` · `onboard:convert` · `onboard:pack` | — |
 | Straßenliste | `pnpm streets:import` | DB |
@@ -155,6 +155,7 @@ Schema in `packages/db/src/schema/`, Dateien in `packages/db/migrations/`. Nach 
 - **`pnpm serve:betreiber:throwaway`** startet mit Wegwerf-Datenbank und Testdaten beide gebauten Apps: Restaurant-App unter `http://127.0.0.1:3000`, Betreiber-Bereich unter `http://operator.localhost:3000`. Es legt ein erfundenes Vorführ-Konto an und zeigt Name, Passwort, das Geheimnis als `otpauth://`-Zeile und laufend den gültigen Code. Nur dieser Weg zeigt Zugangsdaten; ohne Wegwerf-Datenbank verweigert er den Start.
 - **Browser-Tests** laufen immer mit eingeschaltetem Betreiber-Bereich; mit eigener `.env` müssen dort `FLOVU_OPERATOR_USER`, `FLOVU_OPERATOR_PASSWORD` und `FLOVU_OPERATOR_TOTP_KEY` stehen, sonst bricht der Lauf vor den Testdaten mit einer Meldung ab.
 - **`pnpm serve:printer:throwaway`** startet die App mit einem angemeldeten Drucker ohne Gerät auf `http://127.0.0.1:3000` (Nachdruck vorführen).
+- **`pnpm serve:callbacks:throwaway`** startet die App mit drei offenen Rückruf-Zetteln der Telefon-KI auf `http://127.0.0.1:3000` (Abschnitt „Zurückrufen“ vorführen).
 - **Vorführung am Tablet** mit HTTPS: [betrieb-tablet-vorfuehrung.md](betrieb-tablet-vorfuehrung.md).
 - **Neue App-Fassung:** Der Server merkt sich die Dateinamen beim Start; nach einem Build neu starten. Die App übernimmt die neue Fassung selbst, sobald nichts offen ist und 30 Sekunden niemand tippt. Steht unten rechts „Aktualisierung klemmt, bitte melden.“, nennt die Browser-Konsole den Grund. Die Fassung in der Leiste kommt aus `FLOVU_APP_VERSION`, sonst aus dem Git-Stand. Ein Tablet ohne „Fassung“ in der Leiste einmal aus der Liste der letzten Apps wegwischen.
 
@@ -362,6 +363,10 @@ Voraussetzung: Debian mit Docker, `ufw`, automatischen Sicherheits-Updates und Z
     - Geheime Werte aus KeePassXC, nie über Zwischenablage oder Chat: `$v = & "C:\Program Files\KeePassXC\keepassxc-cli.exe" show -a Password <datenbank.kdbx> "<Eintrag>"; $v | ssh <kurzname> "~/set-secret.sh backup FLOVU_BACKUP_S3_SECRET_ACCESS_KEY"; $v = $null` (Zugangsschlüssel mit `-a UserName`, Ping-Adressen mit `-a URL`). Nach Strg+C `Remove-Variable v`.
     - `backup.env` (Regeln: `apps/backup/src/config.ts`): `FLOVU_BACKUP_S3_ENDPOINT`, `…_REGION`, `…_BUCKET`, wahlweise `…_PREFIX`, `…_ACCESS_KEY_ID`, `…_SECRET_ACCESS_KEY` (Anlegen-Zugang, nie der Lese-Zugang); `FLOVU_BACKUP_HEARTBEAT_URL` und `…_FAIL_URL`; `FLOVU_BACKUP_REGISTER_HEARTBEAT_URL` und `…_FAIL_URL` (**ohne sie startet `backup serve` bei `s3` nicht**); zuletzt `FLOVU_BACKUP_STORAGE=s3` statt `local-only`.
     - `app.env` (Meldeweg): `FLOVU_ERROR_REPORT_MODE=watcher`, `FLOVU_ERROR_REPORT_URL` (Ping-Adresse mit `/fail`), `FLOVU_ERROR_REPORT_RESET_URL` (ohne `/fail`), wahlweise `FLOVU_ERROR_REPORT_CONTENT` (`technical` oder `status_only`).
+    - `app.env` (Telefon-KI, Regeln: `apps/api/src/voice-env.ts`): `FLOVU_RETELL_API_KEYS` und `FLOVU_RETELL_SOURCE_IPS` nur zusammen; `FLOVU_RETELL_ADMIN_API_KEY` ist ein eigener Schlüssel, ohne ihn ist nur der Abgleich aus. Zur Probe `FLOVU_VOICE_CREATE_ORDER_DEADLINE_MS` (1 bis 6000, nur für Test-Restaurants), danach wieder `6000`. Vorher das Skript neu kopieren, eine alte Fassung lehnt die Namen ab.
+      - Kommt ein Wert über die Leitung leer an, in einer angemeldeten Sitzung unsichtbar eingeben. Erst diese Zeile mit Enter, dann den Schlüssel, dann Enter: `read -rs v; printf '%s\n' "$v" | ~/set-secret.sh app FLOVU_RETELL_ADMIN_API_KEY; unset v`.
+      - **Ein ungültiger Wert hält das ganze Programm an, für alle Restaurants:** Das Skript prüft nur die Zeichen, die Regeln prüft erst der Start. Darum die gemeldete Zeichenzahl vergleichen, außerhalb der Öffnungszeit neu erstellen und mit `<dc> ps app` auf `healthy` prüfen. Rückweg: `sed -i '/^FLOVU_RETELL_/d;/^FLOVU_VOICE_CREATE_ORDER_DEADLINE_MS=/d' /srv/flovu/secrets/app.env` (nie mit `sudo`, nicht neben `set-secret.sh`), dann neu erstellen.
+      - Der Rückweg schaltet nur die Eingänge auf unserem Server ab. Soll die KI keine Anrufe mehr annehmen, zuerst die Rufumleitung abschalten bzw. die Nummer vom Agenten lösen. Bei Verdacht auf einen bekannt gewordenen Schlüssel ihn bei Retell widerrufen.
     - Prüfen ohne Werte: `ssh <kurzname> "cut -d= -f1 /srv/flovu/secrets/backup.env /srv/flovu/secrets/app.env"`. Die Dienste lesen die Dateien nur beim Erstellen: später erst nach `<dc> up -d --force-recreate backup app`.
 
 #### Umbau und Betreiber-Befehle auf dem Server
@@ -373,6 +378,15 @@ docker compose -f /srv/flovu/app/deploy/server/compose.yml --env-file /srv/flovu
 ```
 
 Migrationen und Betreiber-Skripte laufen im kurzlebigen Container `ops`: `<dc> run --rm ops node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/<skript>.ts …` mit `migrate`, `create-tenant`, `onboard`, `register-printer`, `requeue-dispatch`, `streets-import`. Kommt die Eingabe per Leitung, mit `-T`. Die Ausgabe sieht nur der Aufrufer, nie das Protokoll des Servers.
+
+**Telefon-KI anlegen, abgleichen, veröffentlichen** (ADR 0064 Nachtrag 2026-12-14): Diese zwei Befehle rufen Retell und laufen deshalb im laufenden Server-Container; `ops` hat keinen Ausgang ins Internet. Schlüssel und Rechnername kommen aus der Umgebung des Containers, nie auf die Befehlszeile.
+
+```bash
+<dc> exec -e FLOVU_OPS_CONTEXT=server-container app node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/sync-voice-agent.ts --tenant <Tenant-ID> --create
+<dc> exec -e FLOVU_OPS_CONTEXT=server-container app node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/publish-voice-agent.ts --tenant <Tenant-ID>
+```
+
+Der erste legt nur einen Entwurf an (spätere Abgleiche ohne `--create`), der zweite schaltet ihn live. Alle anderen Betreiber-Skripte bleiben im Container `ops`.
 
 **Probe-Meldung an den Wächter** (ADR 0060), im laufenden Server-Container, weil nur er `app.env` hat:
 `<dc> exec app node --import ./apps/api/demo/enable-ts.mjs apps/api/src/watcher-probe.ts`
@@ -435,7 +449,7 @@ Produktion: Kurzname `flovu-prod`, Adresse `app.flovu.de`. Befehle in PowerShell
 
 - Die Sicherung muss `run_succeeded` melden (nur beim ersten Deployment genügt `run_skipped_empty`), der Umbau mit „Umbau fertig: N …“ enden. Sonst startet keine neue Fassung.
 - Vorab abgelehnt: alte Einstellungsnamen und aktiver swap.
-- **Zurückrollen spielt die Datenbank nie zurück.** Die vorige Fassung muss mit der umgebauten Datenbank laufen; das Skript warnt mit der Zahl der Migrationen.
+- **Zurückrollen spielt die Datenbank nie zurück.** Die vorige Fassung muss mit der umgebauten Datenbank laufen; das Skript warnt mit der Zahl der Migrationen. Sobald es Rückruf-Zettel gibt, nicht mehr vor AP-221 zurückrollen ([ADR 0074](decisions/0074-rueckruf-zettel-im-kern.md), „Ausrollen“).
 - **`COMPOSE_PROJECT_NAME` in der Betreiber-Shell nie setzen:** Die Fassung landete in einem fremden Projekt neben der laufenden.
 - `FLOVU_CORS_ORIGINS` nennt nur die Adresse der eigenen Umgebung.
 - `--no-pull` und `--allow-swap` sind nur für Wegwerf-Server.

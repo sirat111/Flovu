@@ -21,7 +21,14 @@ import {
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
 import { logInvalidResponse } from '../maintenance-notes.js';
-import { actorOf, authOf, requireOwner } from '../plugins/auth.js';
+import {
+  actorOf,
+  authOf,
+  deviceThrottleKey,
+  requireOwner,
+  requireStaff,
+  staffAuthOf,
+} from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
 // Inhaber-Verwaltung (ADR 0026). Tenant, Rolle und Akteur kommen nur aus der Sitzung; die strict
@@ -48,17 +55,12 @@ interface IdParams {
 export const staffAdminRoutes: FastifyPluginAsync<StaffAdminRoutesOptions> = async (app, opts) => {
   app.addHook('preHandler', app.requireSession);
   app.addHook('preHandler', requireOwner);
+  // Personen, Geraete und PINs fasst der Betreiber im Betrieb nicht an (ADR 0075 Punkt 3); bis anderes entschieden ist,
+  // bleiben auch die beiden Listen zu. Vor der Drossel, damit die Abweisung kein Budget des Restaurants verbraucht.
+  app.addHook('preHandler', requireStaff);
   app.addHook(
     'preHandler',
-    throttlePreHandler(
-      opts.throttle,
-      (request) => {
-        const auth = authOf(request);
-        return { tenantId: auth.tenantId, deviceId: auth.deviceId };
-      },
-      opts.deps.now,
-      'throttle.staff_admin',
-    ),
+    throttlePreHandler(opts.throttle, deviceThrottleKey, opts.deps.now, 'throttle.staff_admin'),
   );
 
   app.get('/users', async (request, reply) => {
@@ -73,7 +75,7 @@ export const staffAdminRoutes: FastifyPluginAsync<StaffAdminRoutesOptions> = asy
   });
 
   app.get('/devices', async (request, reply) => {
-    const auth = authOf(request);
+    const auth = staffAuthOf(request);
     const devices = await withTenant(auth.tenantId, (tx) => listStaffDevices(tx, auth.deviceId));
     const checked = StaffDevicesResponseSchema.safeParse(devices);
     if (!checked.success) {
@@ -125,7 +127,7 @@ export const staffAdminRoutes: FastifyPluginAsync<StaffAdminRoutesOptions> = asy
   });
 
   app.post<IdParams>('/devices/:id/revoke', async (request, reply) => {
-    const auth = authOf(request);
+    const auth = staffAuthOf(request);
     const body = await parseBody(RevokeDeviceBodySchema, request.body, reply);
     if (body === undefined) return reply;
     const result = await withTenant(auth.tenantId, (tx) =>

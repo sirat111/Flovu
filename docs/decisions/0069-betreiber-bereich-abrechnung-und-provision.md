@@ -124,3 +124,9 @@ Entschieden von Sirat (2026-12-10, „Weg C“ und Leeren des Namens). Stufe unv
 **Prüfliste.** 1 eingehalten (keine neuen Teile außer einer Tabelle). 2 unberührt (Wartungsweg und Betreiber-Code, kein Modul). 3 unberührt. 4 eingehalten. 5 kein Anbieter. 6 siehe oben. 7 Küche und Bon unberührt. 8 eine Tabelle, drei Policies (Lesen, Anlegen, Name leeren), eine Zeile im Anlege-Befehl; der Befehl zum Leeren kommt erst mit dem Löschweg.
 
 **Offen.** Q98 (a): Ist der Name eines Restaurants ein Personendatum? Bis zur Antwort gilt er als solches: nie in Logs, Fehlermeldungen oder URLs, und er darf geleert werden. Q112: Frist der Verzeichniszeile nach Löschung des Restaurants, und ob und wann der Name nach der Löschung geleert werden muss.
+
+## Nachtrag 2026-12-14 (Betreiber handelt im Betrieb eines Kunden)
+
+Entschieden von Sirat (2026-12-14). Stufe unverändert [STACK].
+
+Die Rolle `fluvo_operator` bleibt wie hier festgelegt **ohne Recht auf Restaurant-Tabellen** — Entscheidung 8 („Betreiber sieht keine Gästedaten") gilt für die Rolle weiter. Neu ist: Der Mensch Betreiber kann über eine **ablaufende Restaurant-Sitzung** in **genau einem** Restaurant handeln und sieht dabei Gästedaten. Das ist eine bewusste **Ausnahme vom Geist der Entscheidung 8**; der Weg läuft nicht über `fluvo_operator`, sondern über den normalen `withTenant`-Weg mit `fluvo_app` und RLS. Einzelheiten [ADR 0075](0075-betreiber-zugriff-auf-kundenbetrieb.md). Recht offen: Q116.

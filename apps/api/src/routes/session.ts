@@ -1,13 +1,18 @@
 import type { FastifyPluginAsync } from 'fastify';
-import { readSessionHead } from '@fluvo/core';
+import { readRestaurantHead, readSessionHead } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
-import type { SessionInfo } from '@fluvo/schemas';
+import { OperatorSessionInfoSchema, type SessionInfo } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
+import { logInvalidResponse } from '../maintenance-notes.js';
 import { authOf } from '../plugins/auth.js';
+import { STAFF_ACCESS_ABSOLUTE_MS } from '../staff-access/session-store.js';
 
 // „Wer ist angemeldet" fuer die laufende Sitzung (ADR 0025/0036). Hinter `requireSession`: Tenant und
 // Person kommen aus der Sitzung, nie aus dem Request. `signed_in_at` ist der created_at der Sitzung,
 // `server_time` und der Geschaeftstag stammen aus der hereingereichten Uhr.
+//
+// Der Betreiber im Betrieb eines Restaurants bekommt eine eigene Form ohne Person und ohne Konto (ADR 0075
+// Punkt 2); die Form der Personen-Sitzung bleibt Feld fuer Feld, wie sie war.
 
 export interface SessionRoutesOptions {
   readonly deps: ApiDeps;
@@ -19,6 +24,27 @@ export const sessionRoutes: FastifyPluginAsync<SessionRoutesOptions> = async (ap
   app.get('/session', async (request, reply) => {
     const auth = authOf(request);
     const now = opts.deps.now();
+    if (auth.kind === 'operator') {
+      const head = await withTenant(auth.tenantId, (tx) => readRestaurantHead(tx, now));
+      const checked = OperatorSessionInfoSchema.safeParse({
+        access: 'operator',
+        tenant_id: auth.tenantId,
+        role: auth.role,
+        restaurant: head.restaurant,
+        timezone: head.timezone,
+        business_day: head.business_day,
+        server_time: now.toISOString(),
+        access_started_at: auth.signedInAt.toISOString(),
+        access_ends_at: new Date(
+          auth.signedInAt.getTime() + STAFF_ACCESS_ABSOLUTE_MS,
+        ).toISOString(),
+      });
+      if (!checked.success) {
+        logInvalidResponse(request, 'invalid_session_response', auth.tenantId, checked.error);
+        throw new Error('GET /session: Antwort entspricht nicht dem Lese-Schema');
+      }
+      return reply.code(200).send(checked.data);
+    }
     const head = await withTenant(auth.tenantId, (tx) => readSessionHead(tx, auth.userId, now));
     const body: SessionInfo = {
       tenant_id: auth.tenantId,

@@ -121,6 +121,11 @@ export {
   REMEMBER_CUSTOMER_QUESTION_VERSION,
   ConsentRecordedPayloadSchema,
   type ConsentRecordedPayload,
+  REMEMBER_CUSTOMER_PHONE_QUESTION_VERSION,
+  RememberCustomerQuestionVersionSchema,
+  type RememberCustomerQuestionVersion,
+  RememberCustomerConsentSchema,
+  type RememberCustomerConsent,
 } from './consent.js';
 export {
   type AreaCode,
@@ -152,6 +157,8 @@ export {
   type EraseCustomerDataResult,
   DeletionTargetKindSchema,
   type DeletionTargetKind,
+  ErasedOrderPartSchema,
+  type ErasedOrderPart,
   CustomerDataErasedPayloadSchema,
   type CustomerDataErasedPayload,
   ConsentRevokedPayloadSchema,
@@ -673,6 +680,31 @@ export {
   SupersedeConversationQuotesResultSchema,
   type SupersedeConversationQuotesResult,
 } from './saved-quote.js';
+// Rueckruf-Zettel (ADR 0074).
+export {
+  CALLBACK_REASONS,
+  CallbackReasonSchema,
+  type CallbackReason,
+  CallbackDraftItemSchema,
+  type CallbackDraftItem,
+  CallbackDraftAddressSchema,
+  CallbackDraftSchema,
+  type CallbackDraft,
+  CALLBACK_TICKET_DAYS_AFTER_OPENED,
+  CALLBACK_TICKET_DAYS_AFTER_RESOLVED,
+  CallbackPhoneSchema,
+  dialablePhoneKeyOf,
+  OpenCallbackTicketInputSchema,
+  type OpenCallbackTicketInput,
+  OpenCallbackTicketResultSchema,
+  type OpenCallbackTicketResult,
+  AttachOrderToCallbackTicketInputSchema,
+  type AttachOrderToCallbackTicketInput,
+  ResolveCallbackTicketInputSchema,
+  type ResolveCallbackTicketInput,
+  ResolveCallbackTicketResultSchema,
+  type ResolveCallbackTicketResult,
+} from './callback-ticket.js';
 
 // Lieferung: Zonen, Oeffnungszeiten, Lieferadresse
 export {
@@ -1411,6 +1443,12 @@ export {
   type SignInResponse,
   SessionInfoSchema,
   type SessionInfo,
+  OperatorSessionInfoSchema,
+  type OperatorSessionInfo,
+  SessionResponseSchema,
+  type SessionResponse,
+  StaffAccessRedeemFormSchema,
+  type StaffAccessRedeemForm,
 } from './http/session-reads.js';
 
 // HTTP-Grenze: Lesewege der Bestelluebersicht (offen, erledigt heute, Detail)
@@ -1498,6 +1536,8 @@ export {
   type CustomerDataEntry,
   CustomerDataOrderSchema,
   type CustomerDataOrder,
+  CustomerDataCallbackTicketSchema,
+  type CustomerDataCallbackTicket,
   CustomerDataReportSchema,
   type CustomerDataReport,
   EraseCustomerDataBodySchema,
@@ -1505,6 +1545,17 @@ export {
   EraseCustomerDataResponseSchema,
   type EraseCustomerDataResponse,
 } from './http/customer-data-report.js';
+// Rueckruf-Zettel fuer Annahme und Inhaber (ADR 0074).
+export {
+  CallbackTicketOrderSchema,
+  CallbackTicketViewSchema,
+  type CallbackTicketView,
+  CallbackTicketListSchema,
+  type CallbackTicketList,
+  ResolveCallbackTicketBodySchema,
+  ResolveCallbackTicketResponseSchema,
+  type ResolveCallbackTicketResponse,
+} from './http/callback-ticket-list.js';
 
 // HTTP-Grenze: Tageszahlen mit Summe laut Bons (nur Anzeige, ADR 0033) und Öffnungsstand der Inhaber-Übersicht
 export {
@@ -1796,6 +1847,9 @@ export {
   ORDER_CHECK_NAMES,
   OrderCheckNameSchema,
   type OrderCheckName,
+  SpokenConsentSchema,
+  CheckFlagSchema,
+  type CheckFlag,
   VOICE_FUNCTION_NAMES,
   VoiceFunctionNameSchema,
   type VoiceFunctionName,

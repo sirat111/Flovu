@@ -1,4 +1,4 @@
-import { findKnownCustomer } from '@fluvo/core';
+import { findKnownCustomer, rememberedAddressOf } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
 import {
   closeQuietly,
@@ -59,6 +59,10 @@ function find(callerPhone: string | null) {
   return withTenant(tenantId, (tx) => findKnownCustomer(tx, { callerPhone }));
 }
 
+function remembered(callerPhone: string | null) {
+  return withTenant(tenantId, (tx) => rememberedAddressOf(tx, { callerPhone }));
+}
+
 describe('findKnownCustomer', () => {
   it('answers „no number" as a normal case when the caller sent none', async () => {
     expect(await find(null)).toEqual({ outcome: 'no_number', next_step: 'proceed' });
@@ -74,30 +78,40 @@ describe('findKnownCustomer', () => {
       expect(result, spelling).toEqual({
         outcome: 'found',
         next_step: 'proceed',
-        customer_id: customerId,
+        street: 'Teststraße (erfunden)',
+      });
+    }
+  });
+
+  it('hands the server the whole address, with the floor, in every spelling', async () => {
+    for (const spelling of ['+49 30 23125 043', '030 23125 043', '0049 30 23125 043']) {
+      expect(await remembered(spelling), spelling).toEqual({
         street: 'Teststraße (erfunden)',
         house_number: '43Z',
         postal_code: '99Z43',
         city_district: 'Testviertel (erfunden)',
+        floor: 'bei Testmann klingeln (erfunden)',
       });
-      expect(JSON.stringify(result), spelling).not.toContain('23125');
-      // Die Etage ist Freitext und kann einen Namen tragen; sie geht nicht an die KI.
-      expect(JSON.stringify(result), spelling).not.toContain('Testmann');
-      expect(JSON.stringify(result), spelling).not.toContain(NAME);
     }
+  });
+
+  it.each([
+    ['no number', null],
+    ['a number without an entry', '+49 30 23125 099'],
+    ['a number that yields no key', 'anonymous'],
+    ['an entry without an address', '+49 30 23125 044'],
+  ])('hands the server no address for %s', async (_label, phone) => {
+    expect(await remembered(phone)).toBeUndefined();
   });
 
   it('finds nothing for a number that yields no key, without throwing', async () => {
     expect(await find('anonymous')).toEqual({ outcome: 'not_found', next_step: 'proceed' });
   });
 
-  it('knows a customer without an address only by ID', async () => {
+  // Dass es die Nummer gibt, braucht der Anrufer nicht zu erfahren; gefragt wird ohnehin nach der Adresse.
+  it('a customer without an address counts as not found', async () => {
     const result = await find('+49 30 23125 044');
-    expect(result).toEqual({
-      outcome: 'known_without_address',
-      next_step: 'proceed',
-      customer_id: addresslessId,
-    });
+    expect(result).toEqual({ outcome: 'not_found', next_step: 'proceed' });
   });
 
   it('finds nothing for a part of the number', async () => {

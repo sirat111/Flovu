@@ -153,3 +153,11 @@ Die Auslagerungsdatei (swap) auf dem Server ist **aus oder verschlüsselt**, wei
 **Folge, bewusst in Kauf genommen.** Der Umbau-Schritt des Deploy-Befehls läuft im `ops`-Container; auch seine Ausgabe steht nicht mehr im journald. Es bleibt, was `deploy/server/deploy.sh` selbst festhält: je Lauf nach der Vorprüfung eine Zeile in `deploy.log` im Zustandsordner (Zeit, `deploy`, `ok` oder `fehler`, die drei Image-Digests, Zahl der angewandten Migrationen oder `unbekannt`). Die festen Zeilen des Umbau-Läufers („Umbau fertig: N …“, „Abbruch: …“ mit Klasse und SQLSTATE) gibt der Befehl nur an den Aufrufer weiter.
 
 **Wann neu bewerten:** wenn ein Betreiber-Befehl eine Spur auf dem Server braucht.
+
+## Nachtrag 2026-12-14 — Befehle der Telefon-KI im Programm-Container (zu Abschnitt 7)
+
+**Anlass.** `sync-voice-agent` und `publish-voice-agent` rufen Retell. Der Container `ops` hängt nur am internen Netz `migrate`, hat keinen Ausgang ins Internet und bekommt weder `FLOVU_PUBLIC_HOST` noch den Verwaltungs-Schlüssel. Auf dem Server liefen die Befehle dort nie.
+
+**Festlegung (Code-Ansage Sirat, 2026-12-14).** Genau diese zwei Befehle liegen zusätzlich im Programm-Image und laufen per `exec` im laufenden Programm-Container, mit `FLOVU_OPS_CONTEXT=server-container` nur für diesen Aufruf. Sie arbeiten als `fluvo_app` unter `withTenant`. Die Dateiliste steht in `tools/image-check/image-check.mjs` (`VOICE_AGENT_COMMAND_FILES`); jedes andere Betreiber-Skript lehnt die Image-Prüfung im Programm-Image weiter ab. Kommt der Konto-Befehl aus [ADR 0071](0071-betreiber-zugang.md) §7 dazu, wird die Liste gezielt erweitert, nie der Ordner `apps/api/ops` als Ganzes kopiert. Ihre Ausgabe geht nur an den Aufrufer und enthält keine Schlüssel.
+
+**Verworfen.** Ausgang ins Internet und Verwaltungs-Schlüssel für `ops`: Dieser Container hält das Migrator-Passwort, er soll nichts nach außen senden können.

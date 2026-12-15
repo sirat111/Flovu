@@ -1,8 +1,10 @@
 import { useId, useState } from 'react';
+import type { CustomerDataCallbackTicket, CustomerDataReport } from '@fluvo/schemas';
 import type { EraseOutcome } from '../api/owner-customer-data';
 import { AlertIcon } from '../icons';
 import { useSheetTapGuard } from '../new-order/use-sheet-tap-guard';
 import type { Found } from './CustomerDataPanels';
+import { CALLBACKS_KEPT_TEXT, countText, ordersWithData, ticketsOf } from './customer-data-text';
 import { SheetButton, SheetFrame, type StaffSheetCommon } from './StaffSheets';
 
 // Bestätigungsblätter der Seite „Kundendaten“ (Prototyp inhaber-kundendaten): Erst wird gegengelesen, was gelöscht
@@ -10,6 +12,11 @@ import { SheetButton, SheetFrame, type StaffSheetCommon } from './StaffSheets';
 // Blatt nennt eine Ablehnung, schließt die Seite es nach einem Erfolg. Kein Wert aus der Eingabe in einer Meldung.
 
 const CLOSE_KEY = 'sheet-close';
+
+// Sicherungen laufen nur ab (ADR 0062); nach einem Rückspielen holt das Löschregister die Löschung nach (ADR 0066
+// Abschnitt 7). Ohne Zahl: Die Aufbewahrung ist eine Einstellung des Servers.
+const BACKUPS_KEPT_TEXT =
+  'Kopien in älteren Sicherungen, bis diese ablaufen. Wird eine zurückgespielt, wird erneut gelöscht.';
 
 // Gegenlesen vor dem Löschen: wonach gesucht wurde und was gefunden ist.
 export interface EraseCheck {
@@ -30,6 +37,8 @@ function failureText(outcome: Exclude<EraseOutcome, { status: 'ok' }>): string {
       return `Gerade zu viele Anfragen. In ${outcome.retryAfterSeconds} Sekunden noch einmal.`;
     case 'not_found':
       return 'Dazu ist nichts mehr gespeichert.';
+    case 'busy':
+      return 'Gerade hat sich dazu etwas geändert. Es wurde nichts gelöscht. Bitte neu suchen und noch einmal löschen.';
     case 'session_expired':
     case 'unclear':
       return 'Keine sichere Antwort vom Server. Bitte neu suchen und prüfen, ob noch etwas gespeichert ist. Noch einmal löschen schadet nicht.';
@@ -55,6 +64,9 @@ function EraseSheet({
 }) {
   const guard = useSheetTapGuard();
   const checkId = useId();
+  const erasedId = useId();
+  const staysId = useId();
+  const finalId = useId();
   const [error, setError] = useState<string | null>(null);
 
   const confirm = async () => {
@@ -71,7 +83,8 @@ function EraseSheet({
       common={common}
       guard={guard}
       error={error}
-      describedBy={checkId}
+      // Nummer, Folgen und Warnung werden beim Öffnen zusammen vorgelesen.
+      describedBy={`${checkId} ${erasedId} ${staysId} ${finalId}`}
       actions={
         <SheetButton
           label={confirmLabel}
@@ -89,7 +102,7 @@ function EraseSheet({
         <b>{check.value}</b>
         <span>{check.found}</span>
       </div>
-      <div className="sheet__group">
+      <div className="sheet__group" id={erasedId}>
         <h3>Wird gelöscht</h3>
         <ul className="consequences">
           {erased.map((line) => (
@@ -97,7 +110,7 @@ function EraseSheet({
           ))}
         </ul>
       </div>
-      <div className="sheet__group">
+      <div className="sheet__group" id={staysId}>
         <h3>Bleibt</h3>
         <ul className="consequences">
           {stays.map((line) => (
@@ -105,7 +118,7 @@ function EraseSheet({
           ))}
         </ul>
       </div>
-      <div className="note note--warning">
+      <div className="note note--warning" id={finalId}>
         <AlertIcon />
         <div>
           <b>Lässt sich nicht rückgängig machen.</b>
@@ -115,24 +128,32 @@ function EraseSheet({
   );
 }
 
+// Ein offener Rückruf ist danach auch für die Annahme weg: Niemand ruft mehr zurück.
+function ticketsErased(tickets: readonly CustomerDataCallbackTicket[]): string {
+  const open = tickets.filter((ticket) => ticket.resolved_at === null).length;
+  const line = `${countText(tickets.length, 'Rückruf', 'Rückrufe')} mit allen Angaben.`;
+  if (open === 0) return line;
+  return `${line} Noch offen: ${open}. Danach ${open === 1 ? 'steht er' : 'stehen sie'} nicht mehr unter „Zurückrufen“.`;
+}
+
 // „Alles löschen“ je Rufnummer oder die Kundendaten einer Bestellung.
 export function EraseAllSheet({
   byPhone,
-  withEntry,
-  orders,
+  report,
   check,
   common,
   onConfirm,
 }: {
   readonly byPhone: boolean;
-  readonly withEntry: boolean;
-  readonly orders: number;
+  readonly report: CustomerDataReport;
   readonly check: EraseCheck;
   readonly common: StaffSheetCommon;
   readonly onConfirm: () => Promise<EraseOutcome | null>;
 }) {
+  const orders = ordersWithData(report);
+  const tickets = ticketsOf(report);
   const inOrders = byPhone
-    ? `In ${orders} ${orders === 1 ? 'Bestellung' : 'Bestellungen'}`
+    ? `In ${countText(orders, 'Bestellung', 'Bestellungen')}`
     : 'In dieser Bestellung';
   return (
     <EraseSheet
@@ -141,18 +162,23 @@ export function EraseAllSheet({
       }
       check={check}
       erased={[
-        ...(byPhone && withEntry
+        ...(byPhone && report.customer !== null
           ? [
               'Der Kundeneintrag: Name, Rufnummer, Adresse. Bei Anrufen wird nichts mehr vorgeschlagen.',
             ]
           : []),
-        `${inOrders}: Name, Rufnummer, Adresse und Notizen.`,
-        'Auch aus den Sicherungen: Wird eine ältere zurückgespielt, wird erneut gelöscht.',
+        ...(orders === 0 ? [] : [`${inOrders}: Name, Rufnummer, Adresse und Notizen.`]),
+        ...(tickets.length === 0 ? [] : [ticketsErased(tickets)]),
       ]}
       stays={[
-        byPhone
-          ? 'Die Belege: Datum, Gerichte, Beträge. Sie bleiben 10 Jahre und zeigen „Kundendaten gelöscht“.'
-          : 'Der Beleg: Datum, Gerichte, Beträge. Er bleibt 10 Jahre und zeigt „Kundendaten gelöscht“.',
+        ...(orders === 0
+          ? []
+          : [
+              byPhone
+                ? 'Die Belege: Datum, Gerichte, Beträge. Sie bleiben 10 Jahre und zeigen „Kundendaten gelöscht“.'
+                : 'Der Beleg: Datum, Gerichte, Beträge. Er bleibt 10 Jahre und zeigt „Kundendaten gelöscht“.',
+            ]),
+        BACKUPS_KEPT_TEXT,
       ]}
       confirmLabel="Endgültig löschen"
       common={common}
@@ -163,27 +189,44 @@ export function EraseAllSheet({
 
 // „Nur den Kundeneintrag löschen“: der Widerruf „bitte nicht mehr merken“.
 export function EraseEntrySheet({
-  orders,
+  report,
   check,
   common,
   onConfirm,
 }: {
-  readonly orders: number;
+  readonly report: CustomerDataReport;
   readonly check: EraseCheck;
   readonly common: StaffSheetCommon;
   readonly onConfirm: () => Promise<EraseOutcome | null>;
 }) {
+  const orders = ordersWithData(report);
+  const tickets = ticketsOf(report).length;
+  const kept = [
+    ...(orders === 0
+      ? []
+      : [
+          `Die Kundendaten in ${countText(orders, 'Bestellung', 'Bestellungen')}, bis ihre Löschfrist abläuft.`,
+        ]),
+    ...(tickets === 0
+      ? []
+      : [
+          `Die Angaben in ${countText(tickets, 'Rückruf', 'Rückrufen')}, bis ${CALLBACKS_KEPT_TEXT}.`,
+        ]),
+  ];
   return (
     <EraseSheet
       title="Nur den Kundeneintrag löschen?"
       check={check}
       erased={[
         'Der Kundeneintrag: Name, Rufnummer, Adresse. Bei Anrufen wird nichts mehr vorgeschlagen, „Adresse merken?“ fragt wieder neu.',
-        'Im Protokoll steht der Widerruf, ohne Personendaten.',
+        'flovu hält den Widerruf fest, ohne Personendaten.',
       ]}
       stays={[
-        `Die Kundendaten in ${orders} ${orders === 1 ? 'Bestellung' : 'Bestellungen'}, bis ihre Löschfrist abläuft. Soll alles weg: „Alles löschen“.`,
+        ...kept.map((line, index) =>
+          index === kept.length - 1 ? `${line} Soll alles weg: „Alles löschen“.` : line,
+        ),
         'Die Belege.',
+        BACKUPS_KEPT_TEXT,
       ]}
       confirmLabel="Eintrag löschen"
       common={common}
@@ -211,17 +254,15 @@ export function EraseSheets({
     value: found.byPhone ? found.label : (found.firstOrder?.order_number ?? ''),
     found: found.summary,
   };
-  const orders = found.report.orders.length;
   return kind === 'eraseAll' ? (
     <EraseAllSheet
       byPhone={found.byPhone}
-      withEntry={found.report.customer !== null}
-      orders={orders}
+      report={found.report}
       check={check}
       common={common}
       onConfirm={onEraseAll}
     />
   ) : (
-    <EraseEntrySheet orders={orders} check={check} common={common} onConfirm={onEraseEntry} />
+    <EraseEntrySheet report={found.report} check={check} common={common} onConfirm={onEraseEntry} />
   );
 }

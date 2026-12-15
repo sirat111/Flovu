@@ -11,7 +11,7 @@ export const SERVER_ERROR_KINDS = [
   'server.db_idle_connection',
   'server.dispatch_failed',
   // Die taegliche Durchsicht der Loeschfristen braucht einen Menschen (ADR 0066 Abschnitt 6): Durchlauf oder Restaurant
-  // gescheitert, offene Bestellung ueber der Frist behalten, kein Restaurant gefunden oder Gefundenes nicht geloescht.
+  // gescheitert, offene Bestellung ueber der Frist behalten, offene Rueckruf-Zettel geloescht, kein Restaurant gefunden oder Gefundenes nicht geloescht.
   // Der Grund steht in `error_type`.
   'server.retention_failed',
   // Der Aufraeum-Takt der Angebote (ADR 0070) ist gescheitert, ganz oder fuer ein Restaurant, oder fand kein Restaurant;
@@ -58,6 +58,9 @@ export const SERVER_ERROR_KINDS = [
   // `create_order` konnte nicht rechtzeitig antworten (Frist abgelaufen oder Anruf gesperrt) und bekam 503, damit Retell
   // wiederholt; gedrosselt je Fenster und Restaurant. `error_type` ist ein fester Grund, nie ein Text.
   'server.voice_order_unavailable',
+  // `escalate_to_human` bekam aus denselben Gruenden 503: Es steht womoeglich kein Rueckruf-Zettel. Getrennt von der
+  // Bestellung, damit nicht die eine Meldung die andere im selben Fenster verdeckt.
+  'server.voice_ticket_unavailable',
   // Ein Anruf endete ohne Bestellung und verwarf dabei mindestens ein noch gueltiges Angebot: Womoeglich ging eine
   // Bestellung verloren. Ungedrosselt, je Anruf einmal; `error_type` ist fest `quote_lost`.
   'server.voice_quote_lost',
@@ -74,6 +77,10 @@ export const SERVER_ERROR_KINDS = [
   // Fuenf falsche Codes in Folge haben ein Betreiber-Konto hart gesperrt (ADR 0071 Punkt 4); freigeben kann nur der
   // Befehl auf dem Server. Je Eintritt einmal, ohne Herkunft, Kontoname und Konto-ID.
   'server.operator_locked',
+  // Das Ende eines Zugriffs auf den Betrieb eines Restaurants liess sich nicht ins Betreiber-Protokoll schreiben
+  // (ADR 0075 Punkt 4); der Zugriff ist trotzdem beendet. `error_type` ist fest `customer_access_ended`, dazu das
+  // Restaurant; ohne Konto.
+  'server.operator_audit_failed',
   // Die Startprobe des Betreiber-Zugangs (fluvo_operator) fand die Datenbank abweisend oder stumm; der Server laeuft
   // fuer die Restaurants weiter, der Betreiber-Bereich nicht. Nur der SQLSTATE in `error_code`, nie der Fehlertext.
   'server.operator_db_unreachable',
@@ -179,6 +186,8 @@ export const CLIENT_API_ROUTES = [
   '/api/business-days/close',
   '/api/business-days/closing',
   '/api/business-days/today',
+  '/api/callback-tickets',
+  '/api/callback-tickets/:id/resolve',
   '/api/closures',
   '/api/closures/:id/remove',
   '/api/customers/search',

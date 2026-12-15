@@ -1,0 +1,87 @@
+# 0075 · Betreiber geht in den Betrieb eines Kunden (voller Zugriff)
+
+- **Status:** entschieden (Sirat, 2026-12-14); Q116 (Recht) und Q112 (Aufbewahrung) offen
+- **Datum:** 2026-12-14
+- **Stufe:** [STACK] für die Bauform. **Berührt [FEST]:** die Auslegung von Regel 6 (Mandantentrennung) und den Geist von ADR 0069 Entscheidung 8 („Betreiber sieht keine Gästedaten"). Entschieden von Sirat am 2026-12-14 (Abschnitt 8).
+- **Entschieden von:** Sirat (2026-12-14). Fest: **voller Zugriff** (wie der Inhaber, auch schreibend), nicht „nur ansehen" (2026-12-14, „Weg C"), und die sechs Punkte aus Abschnitt 8 — jeweils wie empfohlen entschieden.
+
+## Anlass
+
+AP-222: Sirat will aus dem Betreiber-Bereich (`apps/web-operator`, eigener Rechnername, ADR 0071) in die Restaurant-App (`apps/web-staff`) eines Kunden gehen und dort handeln wie der Inhaber. Das steht quer zu ADR 0069: Dort hat die Rolle `fluvo_operator` **kein** Recht auf Restaurant-Tabellen, und Betreiber-Code benutzt nie `withTenant`. Offene Rechtsfrage Q116 (Anwalt).
+
+## Grundprinzip (hält Regel 6)
+
+Der schreibende Zugriff läuft **nicht** über `fluvo_operator`, sondern über den **normalen Restaurant-Weg**: `withTenant(X)`, Rolle `fluvo_app`, RLS wie bei jeder Inhaber-Anfrage. `fluvo_operator` bekommt also **kein neues Recht** auf Restaurant-Tabellen. Neu ist nur eine Sitzungsart, die den Restaurant-Auth-Hook (`apps/api/src/plugins/auth.ts`) veranlasst, `request.auth` mit `tenantId=X`, `role='owner'` und einem Akteur `operator:<Konto-ID>` zu füllen — ohne Geräte-Token des Kunden. Downstream ist alles identisch zu einer Inhaber-Sitzung; RLS trennt A von B.
+
+## 1 · Übergabe zwischen den zwei Rechnernamen
+
+Beide Namen sind für den Browser dieselbe Site, aber `__Host-`-Cookies sind je Name getrennt (ADR 0071). Ein Wert muss hinüber, ohne in URL, Verlauf, Referrer oder Log zu landen.
+
+| Variante | Dafür | Dagegen |
+|---|---|---|
+| **A · Einmal-Ticket per Formular-POST (gewählt)** | Betreiber-Name erzeugt ein Einmal-Ticket; die Betreiber-App schickt es als selbst-absendendes Formular (POST, JSON im Body) an einen Restaurant-Weg, der es gegen ein `__Host-`-Cookie tauscht und per 303 in die App leitet. Ticket nie in URL/Referrer (`Referrer-Policy: no-referrer`), einmalig, kurzlebig, nur als Hash. | ein Austausch-Weg mehr |
+| B · Wert im URL-Fragment (`#…`) | Fragment geht nie zum Server, nicht in den Referrer | steht im Verlauf, im JS lesbar — schwächer |
+| C · zweites Fenster + `postMessage` | kein Austausch-Weg | zwei Fenster, mehr bewegliche Teile |
+
+**Ticket:** 32 Byte Zufall, nur als Hash im **Arbeitsspeicher** (wie die Betreiber-Sitzungen, Regel 1), gebunden an Betreiber-Konto + genau ein Restaurant + Zweck, Ablauf ~60 s, beim Einlösen gelöscht. **Wichtig:** Der Restaurant-Weg darf **nicht** unter `/api/operator*` liegen — den fängt auf dem Restaurant-Namen schon der leere Türsteher ab (ADR 0071). Eigener Pfad, z. B. `/api/staff-access/redeem`.
+
+## 2 · Sitzungsart „Betreiber im Betrieb"
+
+Eine **eigene** Sitzungsart, keine Nachahmung einer Person des Restaurants (kein `users`-/`devices`-Eintrag des Kunden). Ablage wie die Betreiber-Sitzung **nur im Arbeitsspeicher** (Hash → Betreiber-Konto + `tenant_id`), erkannt vom Restaurant-Auth-Hook neben dem normalen Cookie. Dauer kürzer als die 24 h des Kunden: Leerlauf 15 min, absolut 60 min. **Endet** bei Abmelden, Ablauf, Ende der Betreiber-Sitzung (im selben Prozess gekoppelt), gesperrtem/abgeschaltetem Betreiber-Konto und bei jedem Einspielen/Neustart. Kein Geräte-Token nötig.
+
+## 3 · Wer ist der Handelnde
+
+Neuer Akteur `operator:<Konto-ID>` in `ActorSchema` und neue Art `operator` in `HistoryActorKindSchema` (`packages/schemas/src/actor.ts`); `actorOf` in `auth.ts` liefert für diese Sitzung den Betreiber-Akteur statt `user:…`. In `order_events` steht der Betreiber damit erkennbar und ohne Namen (die Konto-ID ist kein Gästedatum). `fluvo_app` kann die ID nicht zum Namen auflösen (keine Rechte auf `operator_accounts`) — gewollt: der Inhaber sieht „der Betreiber", nicht Interna.
+
+**Nicht erlaubt trotz „wie der Inhaber" (Sperrliste, entschieden):** PINs setzen/zurücksetzen, Personen anlegen/deaktivieren, Geräte registrieren/widerrufen, Einladungen; Löschläufe und Fristen (Kundendaten löschen, Einwilligung widerrufen, Aufbewahrung ändern); Kassen-/Abrechnungshandlungen (`recordCollection`, `settleShift`, `confirmSettlement`, `closeBusinessDay`). Grund: Erstere sind ein Dauer-Hintertür-Risiko, Letztere machen „wer hat kassiert?" rechtlich (Q116) und für TSE später unklar. Durchsetzung serverseitig an der Route, nicht nur in der Oberfläche.
+
+## 4 · Protokoll (beides)
+
+- **Betreiber-Protokoll** `operator_audit_log` (ohne `tenant_id`, aber mit `customer_tenant_id`, ADR 0071 Nachtrag 2026-12-10): neue Handlungen `operator.customer_access_started` / `operator.customer_access_ended`, Kunden-Kennung Pflicht. Felder nur Konto, Restaurant, Zeit — keine Gästedaten.
+- **Restaurant-Seite** `order_events` (unter `withTenant(X)`, damit der Inhaber es sieht): neue Arten `operator.entered` / `operator.left`, `order_id` null, Akteur `operator:<id>`, keine Gästedaten.
+- Aufbewahrung: Verweis Q112.
+
+## 5 · Mandantentrennung / Pflicht-Tests
+
+Regel 6 bleibt, weil der Weg der normale `fluvo_app`/`withTenant`-Weg mit RLS ist. Pflicht: Zwei-Tenant (Zugriff für A liest/schreibt nichts in B), abgelaufenes Ticket, fremdes Ticket (A-Ticket öffnet B nicht), wiederverwendetes Ticket (einmalig), `fluvo_operator` weiterhin ohne Recht auf Restaurant-Tabellen (bestehender `operator-isolation`-Test unverändert), jede Sperrlisten-Handlung abgewiesen.
+
+## 6 · Risiken (ehrlich)
+
+- **Generalschlüssel:** Ein gekapertes Betreiber-Konto schreibt jetzt in **jedes** Restaurant. Minderung: **erneute TOTP-Abfrage unmittelbar vor dem Hineingehen** (entschieden; deckt sich mit ADR 0071 „Wann neu bewerten"), höchstens **ein** Restaurant gleichzeitig je Konto, optional eine Meldung an den Wächter bei Auffälligkeit. Die Sperrliste (Punkt 3) begrenzt den Schaden.
+- **Fehlklick** landet in Küche und unveränderlichem Audit-Trail. Minderung: Hinweisbalken durchgehend, klare Betreiber-Zuschreibung, destruktive Handlungen ohnehin gesperrt.
+- **Rechtslage offen (Q116):** Der Betreiber sieht beim Handeln Gästedaten — das weicht den Geist von ADR 0069 Entscheidung 8 auf. **Vor echten Kundendaten nicht nutzen**, bis der Anwalt Q116 beantwortet hat.
+
+## 7 · Scheiben-Vorschlag
+
+1. **S1 · Übergabe + Sitzung (vorführbar):** Ticket, Restaurant-Sitzung „Betreiber im Betrieb", Auth-Hook, Hinweisbalken, Beginn/Ende im Betreiber-Protokoll. Betreiber geht in Restaurant A, sieht Balken und Bestellungen, Zugriff steht im Protokoll.
+2. **S2 · Schreiben + Zuschreibung:** Akteur `operator:<id>`, `order_events`-Einträge, Inhaber-Ansicht, Sperrliste serverseitig.
+3. **S3 · Härtung:** erneute TOTP-Abfrage, ein Restaurant gleichzeitig, „verlassen", Verhalten bei Notweg/gesperrtem Konto.
+
+## 8 · Entscheidungen (Sirat, 2026-12-14)
+
+Alle sechs wie empfohlen entschieden:
+
+1. **Übergabe:** Variante A (Formular-POST, Einmal-Ticket).
+2. **Erneute TOTP-Abfrage vor dem Hineingehen:** ja.
+3. **Sperrliste** (Punkt 3) so übernommen: ja.
+4. **Sitzungsdauer** 15 min Leerlauf / 60 min absolut, Ende mit der Betreiber-Sitzung: ja.
+5. **Nur ein Restaurant gleichzeitig** je Betreiber-Konto: ja.
+6. **Neuer Akteur `operator:<id>`, Inhaber sieht den Zugriff** in `order_events`: ja.
+
+Umgesetzt wird das als **Nachtrag zu ADR 0071** (neue Protokoll-Handlungen, Sitzungsart „Betreiber im Betrieb", Ticket im Arbeitsspeicher, Kopplung ans Ende der Betreiber-Sitzung) und **Nachtrag zu ADR 0069** (die Rolle bleibt ohne Rechte, aber der Mensch Betreiber sieht/handelt per ablaufender Restaurant-Sitzung in einem Restaurant — Carve-out zum Geist von Entscheidung 8); `doc-updater` zieht Briefing und `open-questions.md` nach. Der Bau braucht Planfreigabe und Code-Ansage. **Vor echten Kundendaten** muss der Anwalt Q116 beantworten (bis dahin nur Testdaten); Aufbewahrung Q112.
+
+## Wann neu bewerten
+
+- Ein zweites Betreiber-Konto oder mehrere Programm-Instanzen (Sitzungen im Arbeitsspeicher reichen dann nicht).
+- Q116 ergibt Auflagen (Anlass nötig, Zustimmung/Information des Restaurants, Frist).
+- Der Betreiber braucht doch eine der gesperrten Handlungen.
+
+## Nachtrag 2026-12-14 (Planung der ersten Scheibe)
+
+Entschieden von Sirat (2026-12-14). Stufe unverändert [STACK]. Scheiben: S1 = [AP-222](../arbeitspakete/AP-222-betreiber-kundenzugriff.md), S2 = [AP-223](../arbeitspakete/AP-223-betreiber-kundenzugriff-schreiben.md), S3 = [AP-224](../arbeitspakete/AP-224-betreiber-kundenzugriff-haertung.md).
+
+1. **Ticket als Formular-Feld, nicht JSON.** Berichtigt Abschnitt 1, Variante A („POST, JSON im Body"): Das Ticket geht als `application/x-www-form-urlencoded` in einem versteckten Feld. Nur ein vom Browser selbst abgeschicktes, navigierendes Formular löst die 303-Weiterleitung als echte Navigation aus und kann kein JSON senden. Der Parser dafür gilt nur für den Einlöse-Weg.
+2. **S1 ist am Server rein lesend.** Für die Sitzungsart „Betreiber im Betrieb" weist der Server jede ändernde Methode ab (Standard, auch für künftige Wege; einzige Ausnahme: den Zugriff beenden), bis S2 Akteur `operator:<id>` und Sperrliste bringt. Grund: Regel 7 — ein falsch zugeschriebenes Ereignis lässt sich nie berichtigen.
+3. **Aus S3 vorgezogen:** erneute TOTP-Abfrage beim Anlegen des Tickets und „ein Restaurant gleichzeitig" gelten schon in S1, weil der Code nach dem Merge auf dem Produktions-Server läuft.
+4. **Schalter.** Umgebungsvariable `FLOVU_OPERATOR_CUSTOMER_ACCESS`, beim Start geprüft, Standard aus: kein Knopf, kein Ticket-Weg, kein Einlöse-Weg, der Sitzungs-Hook erkennt die Sitzungsart nicht. Bleibt in Produktion aus, bis Q116 beantwortet ist.
+5. **Neutraler Speicher und Naht.** Ticket und Zugriffs-Sitzung liegen in `apps/api/src/staff-access/` (nur Arbeitsspeicher, kein Datenbankzugriff, kein Betreiber-Code); `apps/api/src/plugins/auth.ts` importiert keinen Betreiber-Code. Kontoprüfung je Anfrage (gesperrt/abgeschaltet/Zugang neu gesetzt) und das Schreiben von `operator.customer_access_started/ended` reicht `apps/api/src/app.ts` als Funktionen herein; das Ende der Betreiber-Sitzung beendet die Zugriffs-Sitzung über den Speicher. Eigenes Cookie mit `__Host-`-Präfix, getrennt vom Restaurant-Cookie. Die Naht hält die vier Importregeln: `app.ts` reicht Funktionen aus `apps/api/src/operator/` weiter (deren Kontoprüfung nur `withOperator`, nie `withTenant`), der Hook bekommt sie als Option statt sie zu importieren.
