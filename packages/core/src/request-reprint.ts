@@ -56,7 +56,8 @@ export async function requestReprint(
   if (OrderStatusSchema.parse(order.status) === 'cancelled') {
     return { ok: false, error: 'order_cancelled' };
   }
-  // Am Merkmal, nie am Kanal (Regel 3): Ohne Quittierung gibt es noch keinen Erstdruck (FA-06).
+  // Am Merkmal, nie am Kanal (Regel 3): Erst quittieren, dann nachdrucken, auch wenn der Bon schon von selbst kam
+  // (FA-06 2a).
   if (!order.acknowledged) return { ok: false, error: 'not_acknowledged' };
   // Die heutige Bestellart zaehlt, denn eine Aenderung kann sie gewechselt haben.
   if (!printCopiesFor(OrderTypeSchema.parse(order.order_type)).includes(data.copy_label)) {

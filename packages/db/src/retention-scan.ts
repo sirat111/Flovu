@@ -19,7 +19,7 @@ export async function listTenantsForRetention(): Promise<readonly string[]> {
 }
 
 // Neutraler Rundblick fuer jeden Takt, der alle Restaurants einzeln unter `withTenant` durchgeht: heute der
-// Waechter-Takt des Drucks (`apps/api/src/print-watch-pass.ts`). Er nutzt bewusst dieselbe Lese-Policy
+// Waechter-Takt des Drucks (`apps/api/src/print-watch-pass.ts`) und der Takt des Notdrucks im Druck-Modul. Er nutzt bewusst dieselbe Lese-Policy
 // `retention_scan` wie die Loeschfrist-Durchsicht (Migration 0049, ADR 0060 Nachtrag): Sie gibt nur die Kennungen von
 // `tenants` frei, nichts sonst; eine zweite Policy mit derselben Wirkung braeuchte eine eigene Migration ohne Gewinn.
 // Aendert sich die Freigabe der Loeschfrist, aendert sie sich fuer alle Nutzer dieses Wrappers.

@@ -232,8 +232,8 @@
     if (!v.online) return 'Keine Verbindung. Drucken geht wieder, sobald die Verbindung zurück ist.';
     if (o.status === 'cancelled')
       return 'Storniert, deshalb kein Bon. Die Küche könnte ihn für eine offene Bestellung halten.';
-    if (o.needsAck && !o.printedWithoutAck)
-      return 'Noch nicht quittiert. Der Bon druckt von selbst, sobald die Bestellung in der Übersicht quittiert ist.';
+    if (o.needsAck)
+      return 'Noch nicht quittiert. Erst in der Übersicht quittieren. Kommt dann kein Bon, hier noch einmal drucken.';
     return null;
   };
   // Die Bestätigung des Druckers zählt, nicht das Antippen. Eine Zeile je Auftrag im Verlauf, nie Personendaten.

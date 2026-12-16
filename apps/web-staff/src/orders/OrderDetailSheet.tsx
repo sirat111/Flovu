@@ -388,9 +388,13 @@ function SheetBody({
     <>
       {state.order.status === 'received' ? (
         <Stages order={state.order} timezone={timezone} printStage={printStage} />
-      ) : OPEN_STATES.includes(state.order.status) && !needsAcknowledgement(state.order) ? (
+      ) : OPEN_STATES.includes(state.order.status) ? (
         // Weitere offene Zustände (ADR 0015) haben keine Wellen-Stufen; der Stand der Exemplare steht trotzdem da.
-        <NotPrintedNotes notPrinted={printStage.notPrinted} timezone={timezone} />
+        <NotPrintedNotes
+          notPrinted={printStage.notPrinted}
+          timezone={timezone}
+          waitsForAcknowledgement={needsAcknowledgement(state.order)}
+        />
       ) : null}
       <DetailContent order={state.order} timezone={timezone} />
       {state.order.status === 'received' ? (
@@ -414,8 +418,8 @@ function SheetBody({
 
 // Wellen-Stufen wie im Prototyp (`stages()`), ohne Restzeit. Nach dem Quittieren nennt die zweite Stufe den Stand des
 // Bons aus dem Zustand der Exemplare (`print-stage`); solange er nicht geladen ist, steht nur „Quittiert“ da — nie eine
-// Druck-Behauptung, die nicht vom Server kommt. Ist ein Exemplar nicht gedruckt, steht darunter je Exemplar Ursache und
-// Handgriff.
+// Druck-Behauptung, die nicht vom Server kommt. Vor dem Quittieren steht er daneben, wenn der Bon schon von selbst kam
+// (FA-06 2a). Ist ein Exemplar nicht gedruckt, steht darunter je Exemplar Ursache und Handgriff.
 function Stages({
   order,
   timezone,
@@ -443,7 +447,9 @@ function Stages({
         </li>
         <li>
           <b>{needsAck ? 'Quittieren' : 'Quittiert'}</b>
-          {needsAck ? 'noch offen' : printStage.text}
+          {needsAck
+            ? ['noch offen', printStage.text].filter((part) => part !== null).join(' · ')
+            : printStage.text}
         </li>
         <li>
           <b>{last}</b>
@@ -451,7 +457,11 @@ function Stages({
           {order.due_at !== null ? ` · ${formatDue(order.due_at, timezone)}` : null}
         </li>
       </ol>
-      {needsAck ? null : <NotPrintedNotes notPrinted={printStage.notPrinted} timezone={timezone} />}
+      <NotPrintedNotes
+        notPrinted={printStage.notPrinted}
+        timezone={timezone}
+        waitsForAcknowledgement={needsAck}
+      />
     </div>
   );
 }
@@ -460,9 +470,11 @@ function Stages({
 function NotPrintedNotes({
   notPrinted,
   timezone,
+  waitsForAcknowledgement,
 }: {
   readonly notPrinted: SheetPrintStage['notPrinted'];
   readonly timezone: string;
+  readonly waitsForAcknowledgement: boolean;
 }) {
   if (notPrinted.length === 0) return null;
   return (
@@ -473,6 +485,7 @@ function NotPrintedNotes({
           copy={copy}
           state={{ state: 'not_printed', reason }}
           timezone={timezone}
+          waitsForAcknowledgement={waitsForAcknowledgement}
           page="orders"
         />
       ))}
@@ -571,12 +584,7 @@ function SheetActions({
             aria-haspopup="dialog"
             aria-disabled={disabled}
             aria-describedby={why}
-            onClick={(event) =>
-              onAddress(target, event.currentTarget, {
-                customer: order.customer,
-                total_cents: order.total_cents,
-              })
-            }
+            onClick={(event) => onAddress(target, event.currentTarget, order)}
           >
             Adresse nachtragen
           </button>

@@ -168,6 +168,20 @@ describe('ReprintNoticeDialog', () => {
     expect(body?.notice_seq).toBe(7);
   });
 
+  it('not acknowledged yet: it names the step that is missing, nothing is recorded', async () => {
+    const decisions = decisionApi([{ status: 'refused', error: 'not_acknowledged' }]);
+    const { dialog, onDecided } = show(decisions.api);
+
+    fireEvent.click(button(dialog, 'Drucken'));
+
+    await within(dialog).findByText(
+      'Der gedruckte Bon stimmt nicht mehr. Erst in der Übersicht quittieren, dann die Bestellung öffnen und neu drucken.',
+    );
+    expect(buttonNames(dialog)).toEqual(['Weiter']);
+    fireEvent.click(button(dialog, 'Weiter'));
+    expect(onDecided).toHaveBeenCalledWith(null, { said: true });
+  });
+
   it('after an unclear answer and then a clear refusal, both ways out are there again', async () => {
     const decisions = decisionApi([
       { status: 'unclear', cause: 'connection' },

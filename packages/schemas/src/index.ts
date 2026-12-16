@@ -1025,6 +1025,14 @@ export {
   type AcknowledgeOrderResult,
 } from './acknowledge-order.js';
 export {
+  RecordUnacknowledgedPrintErrorSchema,
+  RecordUnacknowledgedPrintInputSchema,
+  RecordUnacknowledgedPrintResultSchema,
+  type RecordUnacknowledgedPrintError,
+  type RecordUnacknowledgedPrintInput,
+  type RecordUnacknowledgedPrintResult,
+} from './record-unacknowledged-print.js';
+export {
   CompleteDeliveryAddressInputSchema,
   type CompleteDeliveryAddressInput,
   CompleteDeliveryAddressErrorSchema,

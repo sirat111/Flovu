@@ -145,6 +145,10 @@ function holdText({ usable, again }: HoldChoices): HoldText {
 // Meldet der Server den Pflicht-Hinweis, die Ansicht kann die Wahl aber nicht protokollieren: nicht still verschwinden.
 export const NOTICE_UNRECORDABLE_TEXT =
   'Der Bon des Fahrers ist schon gedruckt und stimmt nicht mehr. Den Fahrer bitte selbst informieren.';
+// Der Bon kam ohne Quittieren (FA-06 2a) und stimmt nicht mehr: Neu gedruckt wird erst nach dem Quittieren. Bis dahin
+// öffnet keine Ansicht den Hinweis, sie zeigt diesen Satz; der Hinweis bleibt beim Server offen und kommt danach.
+export const NOTICE_AFTER_ACKNOWLEDGING_TEXT =
+  'Der gedruckte Bon stimmt nicht mehr. Erst in der Übersicht quittieren, dann die Bestellung öffnen und neu drucken.';
 const BUSY_TEXT =
   'Der Drucker druckt gerade einen Bon dieser Bestellung. Gleich noch einmal tippen.';
 // Der Ausweg nennt die Ursache: „Keine Verbindung“ nur, wenn die App den Server wirklich nicht erreichte.
@@ -292,6 +296,9 @@ function afterOutcome(outcome: ReprintDecisionOutcome): After {
         return { kind: 'said', text: BUSY_TEXT, close: false };
       }
       if (outcome.error === 'no_printer') return { kind: 'no_printer' };
+      if (outcome.error === 'not_acknowledged') {
+        return { kind: 'said', text: NOTICE_AFTER_ACKNOWLEDGING_TEXT, close: null };
+      }
       if (outcome.error === 'nothing_to_decide') {
         return { kind: 'said', text: SETTLED_TEXT, close: 'nothing_to_decide', tone: 'note' };
       }

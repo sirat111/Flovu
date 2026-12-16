@@ -62,7 +62,7 @@ export async function requestChangedBon(
   const status = OrderStatusSchema.parse(order.status);
   if (status === 'cancelled') return { ok: false, error: 'order_cancelled' };
   if (isTerminalStatus(status)) return { ok: false, error: 'order_ended' };
-  // Am Merkmal, nie am Kanal (Regel 3): Ohne Quittierung liegt noch kein Bon in der Küche (FA-06).
+  // Am Merkmal, nie am Kanal (Regel 3): Erst quittieren, auch wenn der Bon schon von selbst kam (FA-06 2a).
   if (!order.acknowledged) return { ok: false, error: 'not_acknowledged' };
   if (Number(order.current_revision) !== data.revision) {
     return { ok: false, error: 'revision_changed' };

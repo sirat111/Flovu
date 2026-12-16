@@ -37,7 +37,7 @@ delivered, handed_over → cancelled
 
 ## Merkmale am Beispiel `acknowledged`
 
-- Unabhängige Ja/Nein-Merkmale statt einer mehrwertigen Union: „unquittiert gedruckt“ wäre ein eigenes Merkmal, kein dritter Wert, sonst ließe sich eine spätere Quittierung nicht mehr darstellen.
+- Unabhängige Ja/Nein-Merkmale statt einer mehrwertigen Union: „unquittiert gedruckt“ ist ein eigenes Merkmal, kein dritter Wert, abgeleitet aus dem Ereignis `order.printed_unacknowledged` (`record-unacknowledged-print.ts`); sonst ließe sich eine spätere Quittierung nicht mehr darstellen.
 - Reihenfolge unter der Sperre: `not_found` → Schlüssel → **Merkmal schon gesetzt → `changed: false`** → erst dann die Offen-Prüfung (`not_open`). Umgekehrt würde ein Doppeltipp auf eine inzwischen beendete Bestellung zum Fehler.
 - Kein Zeitstempel am Kopf: der Zeitpunkt steht in `order_events.occurred_at`.
 - Der Befehl liest `channel` nie. Dass eine Hand-Bestellung schon quittiert ist, entscheidet die Eingangsschicht und übergibt `acknowledged: true` an `createOrder`; das Feld kommt nie aus dem HTTP-Body und nie aus den Function-Call-Argumenten der KI.

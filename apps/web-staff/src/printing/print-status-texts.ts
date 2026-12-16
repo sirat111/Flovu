@@ -80,7 +80,28 @@ const REPRINT_IN_TODAY: Partial<Record<NotPrintedReason, string>> = {
   failed: 'Drucken hat nicht geklappt. Unter „Heute“ noch einmal drucken.',
 };
 
-export function notPrintedText(reason: NotPrintedReason, page: PrintNotePage): string {
+// Vor dem Quittieren lehnt der Server einen Nachdruck ab; das Quittieren selbst druckt einen schon abgeholten oder
+// gescheiterten Bon nicht noch einmal (FA-06 2a).
+function reprintAfterAcknowledging(reason: NotPrintedReason, page: PrintNotePage): string | null {
+  const where = page === 'orders' ? 'unter „Heute“' : 'hier';
+  switch (reason) {
+    case 'fetched_unconfirmed':
+      return `Drucker hat den Bon geholt, aber nicht bestätigt. Am Drucker nachsehen; fehlt der Bon, erst quittieren, dann ${where} noch einmal drucken.`;
+    case 'failed':
+      return `Drucken hat nicht geklappt. Erst quittieren, dann ${where} noch einmal drucken.`;
+    default:
+      return null;
+  }
+}
+
+export function notPrintedText(
+  reason: NotPrintedReason,
+  page: PrintNotePage,
+  waitsForAcknowledgement = false,
+): string {
+  if (waitsForAcknowledgement) {
+    return reprintAfterAcknowledging(reason, page) ?? NOT_PRINTED_TEXT[reason];
+  }
   return (page === 'orders' ? REPRINT_IN_TODAY[reason] : undefined) ?? NOT_PRINTED_TEXT[reason];
 }
 

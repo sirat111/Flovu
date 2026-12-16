@@ -980,6 +980,20 @@ html {
   white-space: normal;
 }
 
+/* „Nachträglich quittieren“ ist lang: Unter dieser Breite stehen die Knöpfe unter Nummer und Adresse statt daneben. */
+@media (max-width: 900px) {
+  .now--ack {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .now--ack .now__actions {
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+  }
+  .now--ack .now__actions .btn {
+    flex: 1;
+    white-space: normal;
+  }
+}
 @media (max-width: 640px) {
   .now {
     grid-template-columns: auto minmax(0, 1fr);
@@ -1196,9 +1210,12 @@ html {
 .who__flag {
   display: block;
 }
-/* In der Zeile bricht sie als Ganzes um, nicht mitten im Wort-Paar */
+/* In der Zeile bricht sie als Ganzes um, nicht mitten im Wort-Paar; ist die Spalte schmaler, doch darin, statt unter
+   den Knopf zu laufen */
 .row__sub .warn-note {
-  white-space: nowrap;
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 /* Warnzeichen vor dem Wort (offener Pflicht-Hinweis), so groß wie das Zeichen bei „bald fällig“. Nur in Listenzeilen:
    Andere Hinweise mit eigenem Zeichen behalten dessen Größe. */

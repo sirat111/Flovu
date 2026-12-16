@@ -122,7 +122,7 @@ const TEXT = {
   offline: 'Keine Verbindung. Drucken geht wieder, sobald die Verbindung zurück ist.',
   cancelled: 'Storniert, deshalb kein Bon. Die Küche könnte ihn für eine offene Bestellung halten.',
   notAcknowledged:
-    'Noch nicht quittiert. Der Bon druckt von selbst, sobald die Bestellung in der Übersicht quittiert ist.',
+    'Noch nicht quittiert. Erst in der Übersicht quittieren. Kommt dann kein Bon, hier noch einmal drucken.',
   noPrinter: 'Kein Drucker eingerichtet. Bitte den Inhaber ansprechen.',
   copyBusy: 'Dieses Exemplar wartet schon auf den Drucker.',
   rateLimited: 'Zu viele Druckaufträge kurz hintereinander. Bitte einen Moment warten.',
@@ -596,6 +596,16 @@ describe('TodaySheet „Ausdrucken“: gesperrt mit Grund', () => {
 
     expect(calls).toHaveLength(0);
     expect(statusOf(region).textContent).toBe(TEXT.notAcknowledged);
+  });
+
+  it('verlangt bei einer ohne Quittieren beendeten Bestellung kein Quittieren mehr', async () => {
+    const ended: OrderDetail = { ...UNACKNOWLEDGED, status: 'handed_over' };
+    renderSheet({ order: ended });
+    const region = await printRegion(ended);
+
+    expect(
+      within(region).getByText('Ohne Quittieren beendet, deshalb kein Nachdruck.'),
+    ).toBeDefined();
   });
 
   it('nennt ohne Verbindung den Verbindungsgrund vor dem Storno', async () => {

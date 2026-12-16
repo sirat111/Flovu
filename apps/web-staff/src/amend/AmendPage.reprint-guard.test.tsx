@@ -49,9 +49,14 @@ async function saved(options: {
   readonly notice?: ReprintNotice;
   readonly changedBon?: OrderChangedBonApi;
   readonly copies?: CopyPrintState[];
+  readonly acknowledged?: boolean;
 }) {
+  const acknowledged = options.acknowledged ?? true;
   const page = renderPage({
-    reads: [{ status: 'ok', order: detail({ total_cents: 3961, current_revision: 2 }) }],
+    order: detail({ acknowledged }),
+    reads: [
+      { status: 'ok', order: detail({ acknowledged, total_cents: 3961, current_revision: 2 }) },
+    ],
     answers: [
       {
         status: 'ok',
@@ -190,6 +195,27 @@ describe('AmendPage with an open reprint notice', () => {
     );
     expect(within(done).getByRole('button', { name: /Geänderten Bon drucken/ })).toBeTruthy();
   });
+
+  it.each([
+    ['Bon', 'failed'],
+    ['Bon „Fahrer/Kunde“', 'out'],
+  ] as const)(
+    'nobody acknowledged yet, %s failed (station: %s): names it and the step before printing again',
+    async (named, station) => {
+      const { done } = await saved({
+        changedBon: decisionApi(),
+        acknowledged: false,
+        copies: [
+          { copy_label: 'station', print: station },
+          { copy_label: 'fahrer_kunde', print: 'failed' },
+        ],
+      });
+
+      expect(done.textContent).toContain(
+        `${named} nicht gedruckt — erst in der Übersicht quittieren, dann erneut drucken unter „Heute“`,
+      );
+    },
+  );
 
   it('a failing hand-over after the re-read still settles the page instead of loading forever', async () => {
     renderPage({

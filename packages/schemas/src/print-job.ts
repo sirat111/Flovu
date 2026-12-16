@@ -32,7 +32,8 @@ export const PrintJobTriggerSchema = z.enum(['ack', 'timeout', 'manual']);
 export type PrintJobTrigger = z.infer<typeof PrintJobTriggerSchema>;
 
 // Wo der Bon eines Exemplars steht, für die Annahme nach dem Ändern (FA-11):
-//  - none: es gibt keinen (kein Drucker, nicht quittiert, oder vor dem Abholen zurückgezogen),
+//  - none: es gibt keinen (kein Drucker, weder quittiert noch von selbst angefordert, oder vor dem Abholen
+//    zurückgezogen),
 //  - pending: nichts auf Papier, ein Bon wartet an einem aktiven Drucker und druckt beim Abholen schon die neue Fassung,
 //  - out: ein Bon ist auf Papier — abgeholt, auch ohne Bestätigung, aber nicht als gescheitert gemeldet; der alte Bon
 //    kann in der Küche liegen,

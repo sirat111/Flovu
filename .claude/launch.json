@@ -82,6 +82,15 @@
       ],
       "port": 3000,
       "url": "http://127.0.0.1:3000"
+    },
+    {
+      "name": "serve-drucker",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "serve:printer:throwaway"
+      ],
+      "port": 3000,
+      "url": "http://127.0.0.1:3000"
     }
   ]
 }

@@ -37,6 +37,7 @@ import {
   type DemoUi,
   type Migrator,
 } from './demo-fixtures.js';
+import { demoUnacknowledgedPrint } from './demo-unacknowledged-print-section.js';
 import { demoVoiceOrderCall } from './demo-voice-order-call-section.js';
 
 // Abschnitt „Anrufmanager KI: Bestellung nach dem Ja“ der Vorführung (ADR 0070): Die Telefon-KI liest die Summe vor
@@ -278,6 +279,7 @@ export async function demoVoiceOrder(migrator: Migrator, ui: DemoUi): Promise<vo
   });
   await demoQuoteCall(migrator, ui, tenant.id, now, pizza);
   await demoVoiceOrderCall(migrator, ui, now);
+  await demoUnacknowledgedPrint(migrator, ui, now);
 }
 
 // Angebot mit Nummer (ADR 0070): Die KI legt den Entwurf ab und bekommt Nummer und Summe vom Server; nach dem Ja

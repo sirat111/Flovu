@@ -72,6 +72,7 @@ export const EVENT_PAYLOAD_FIELDS = {
   'order.reprinted': Object.keys(OrderReprintedPayloadSchema.shape),
   'order.changed_bon_requested': Object.keys(OrderChangedBonRequestedPayloadSchema.shape),
   'order.acknowledged': [],
+  'order.printed_unacknowledged': [],
   'order.delivery_address_completed': [],
   'order.note_changed': [],
   'order.time_changed': ['from_minutes', 'to_minutes', 'from_requested_time', 'to_requested_time'],

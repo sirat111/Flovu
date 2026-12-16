@@ -55,7 +55,7 @@ import {
 } from './end-actions';
 import { formatAddressLine } from './format';
 import { advanceRequest, doneOrAlready, endRequest, type LayerRequest } from './layer-requests';
-import { laterInAckLane } from './needs-ack';
+import { laterInAckLane, needsAcknowledgement } from './needs-ack';
 import { useCommandFocus, type ListPhase } from './use-command-focus';
 import { useCommandLock } from './use-command-lock';
 
@@ -273,6 +273,20 @@ function useBlockedSaid(
 type OpeningMode = 'say' | 'silent';
 // Ob eine Ebene aufging: sonst lief gerade ein Befehl, oder die Verbindung sperrt Befehle.
 export type LayerOpening = 'opened' | 'busy' | 'blocked';
+
+// Noch nicht quittiert: Gedruckt würde erst danach. Der Pflicht-Hinweis wartet so lange, das Blatt sagt es
+// (`useDetailReprint`).
+function dueNotice(
+  detail: AddressSheetDetail,
+  notice: ReprintNotice | undefined,
+): ReprintNotice | undefined {
+  return needsAcknowledgement(detail) ? undefined : notice;
+}
+
+// Dasselbe aus einem gelesenen Detail, dazu die Adresse, wie der Server sie hält.
+function dueNoticeOf(order: OrderDetail): [ReprintNotice | undefined, string | null] {
+  return [dueNotice(order, order.reprint_notice), storedAddressLine(order)];
+}
 
 export function useOrderCommands(options: OrderCommandsOptions) {
   const {
@@ -627,7 +641,7 @@ export function useOrderCommands(options: OrderCommandsOptions) {
       const stopBusy = () => setLayer((open) => (open === null ? null : { ...open, busy: false }));
       switch (result.status) {
         case 'ok':
-          finishAddress(shown, result.reprintNotice);
+          finishAddress(shown, dueNotice(shown.detail, result.reprintNotice));
           return NOTHING_LEFT;
         case 'not_found':
           setStale({ command: 'address', orderNumber: target.orderNumber });
@@ -653,7 +667,7 @@ export function useOrderCommands(options: OrderCommandsOptions) {
             return NOTHING_LEFT;
           }
           if (current?.status === 'ok' && alreadySaved(body, current.order)) {
-            finishAddress(shown, current.order.reprint_notice, storedAddressLine(current.order));
+            finishAddress(shown, ...dueNoticeOf(current.order));
             return NOTHING_LEFT;
           }
           stopBusy();

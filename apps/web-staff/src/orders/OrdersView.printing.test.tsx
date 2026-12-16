@@ -448,14 +448,76 @@ describe('Übersicht: Stand des Bons im Detailblatt', () => {
     },
   );
 
-  it('lädt den Stand des Bons nicht, solange die Bestellung nicht quittiert ist', async () => {
-    const setup = printing(statusOf({ state: 'ok' }));
+  it('nennt bei einer nicht quittierten Bestellung erst einen Bon, wenn es einen gibt', async () => {
+    const setup = printing(statusOf({ state: 'ok' }), () =>
+      copiesResult([{ copy_label: 'single', state: { state: 'not_requested' } }]),
+    );
     renderView(setup);
-    // `openSheet` wartet, bis das Detail geladen und gezeichnet ist; ob geladen wird, steht damit fest.
     const dialog = await openSheet('0883');
 
-    expect(within(dialog).getByRole('list', { name: 'Stand der Bestellung' })).toBeDefined();
-    expect(setup.copyIds).not.toContain(VOICE_ID);
+    await waitFor(() => expect(setup.copyIds).toContain(VOICE_ID));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(secondStage(dialog)).toMatch(/Quittieren\s*noch offen$/);
+  });
+
+  it('nennt „Kein Drucker eingerichtet“ auch, solange nicht quittiert ist', async () => {
+    renderView(
+      printing(statusOf({ state: 'none' }), () =>
+        copiesResult([{ copy_label: 'single', state: { state: 'not_requested' } }]),
+      ),
+    );
+    const dialog = await openSheet('0883');
+
+    await waitFor(() => expect(secondStage(dialog)).toContain('Kein Drucker eingerichtet'));
+    expect(secondStage(dialog)).toContain('noch offen');
+  });
+
+  it.each(['failed', 'fetched_unconfirmed'] as const)(
+    'schickt bei einem nicht gedruckten Bon (%s) zuerst zum Quittieren',
+    async (reason) => {
+      renderView(
+        printing(statusOf({ state: 'ok' }), () =>
+          copiesResult([{ copy_label: 'single', state: { state: 'not_printed', reason } }]),
+        ),
+      );
+      const dialog = await openSheet('0883');
+
+      await waitFor(() =>
+        expect(dialog.textContent).toContain(
+          'rst quittieren, dann unter „Heute“ noch einmal drucken.',
+        ),
+      );
+    },
+  );
+
+  it('nennt bei einer nicht quittierten Bestellung den von selbst gedruckten Bon', async () => {
+    renderView(
+      printing(statusOf({ state: 'ok' }), () =>
+        copiesResult([
+          { copy_label: 'single', state: { state: 'printed', at: '2026-10-06T16:06:00.000Z' } },
+        ]),
+      ),
+    );
+    const dialog = await openSheet('0883');
+
+    await waitFor(() => expect(secondStage(dialog)).toContain('Bon gedruckt 18:06'));
+    expect(secondStage(dialog)).toContain('noch offen');
+  });
+
+  it('nennt bei einer nicht quittierten Bestellung Ursache und Handgriff eines nicht gedruckten Bons', async () => {
+    renderView(
+      printing(statusOf({ state: 'ok' }), () =>
+        copiesResult([
+          { copy_label: 'single', state: { state: 'not_printed', reason: 'cover_open' } },
+        ]),
+      ),
+    );
+    const dialog = await openSheet('0883');
+
+    await waitFor(() => expect(secondStage(dialog)).toContain('Bon nicht gedruckt'));
+    expect(dialog.textContent).toContain('Deckel schließen, der Bon druckt dann von selbst.');
   });
 
   it('nennt bei unbekanntem Stand nicht den alten „Kein Drucker eingerichtet“', async () => {

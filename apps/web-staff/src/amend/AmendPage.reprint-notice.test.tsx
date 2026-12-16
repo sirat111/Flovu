@@ -81,8 +81,10 @@ async function saved(
   api: OrderChangedBonApi,
   afterSave = detail({ total_cents: 3961, current_revision: 2 }),
   later: readonly (OrderDetail | GetOrderDetailResult)[] = [],
+  before = detail(),
 ) {
   const page = renderPage({
+    order: before,
     reads: [afterSave, ...later].map((read): GetOrderDetailResult =>
       'order_number' in read ? { status: 'ok', order: read } : read,
     ),
@@ -123,6 +125,45 @@ function buttonNames(element: HTMLElement): string[] {
 }
 
 describe('AmendPage: mandatory reprint notice after saving', () => {
+  it('a second tablet acknowledged meanwhile: the changed bon is offered', async () => {
+    const { api } = decisionApi();
+    const { done } = await saved(
+      undefined,
+      api,
+      detail({ total_cents: 3961, current_revision: 2 }),
+      [],
+      detail({ acknowledged: false }),
+    );
+
+    expect(
+      await within(done).findByRole('button', { name: /Geänderten Bon drucken/ }),
+    ).toBeDefined();
+  });
+
+  it.each([
+    ['a notice', AMOUNT],
+    ['no notice', undefined],
+  ] as const)(
+    'nobody acknowledged the order yet (%s): asks for that first, offers no print that would be refused',
+    async (_name, notice) => {
+      const { api } = decisionApi();
+      const waiting = { acknowledged: false };
+      const { done, page } = await saved(
+        notice,
+        api,
+        detail({ ...waiting, total_cents: 3961, current_revision: 2 }),
+        [],
+        detail(waiting),
+      );
+
+      expect(done.textContent).toContain('Erst in der Übersicht quittieren');
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(within(done).queryByRole('button', { name: /drucken/i })).toBeNull();
+      fireEvent.click(within(done).getByRole('button', { name: 'Fertig' }));
+      expect(page.onDone).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it('without a notice from the server there is no dialog', async () => {
     await saved(undefined, decisionApi().api);
 
