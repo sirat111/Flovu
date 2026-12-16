@@ -17,6 +17,7 @@ import {
 } from '@fluvo/schemas';
 import {
   fastify,
+  LogController,
   type FastifyBaseLogger,
   type FastifyInstance,
   type FastifyRequest,
@@ -42,6 +43,7 @@ import {
   loggerOptions,
   type LogTarget,
 } from './logger.js';
+import { registerLiveLines, type LiveOptions } from './live-signals.js';
 import type { KeyConflictWatchConfig } from './key-conflict-watch.js';
 import { createModuleRegistry } from './modules.js';
 import {
@@ -88,6 +90,7 @@ import { orderReprintRoutes } from './routes/order-reprint.js';
 import { orderReprintDecisionRoutes } from './routes/order-reprint-decision.js';
 import { printingStatusRoutes } from './routes/printing-status.js';
 import { callbackTicketRoutes } from './routes/callback-tickets.js';
+import { LIVE_STREAM_ROUTE, liveRoutes } from './routes/live.js';
 import { customerRoutes } from './routes/customers.js';
 import { privacyRoutes } from './routes/privacy.js';
 import { menuItemRoutes } from './routes/menu-items.js';
@@ -266,6 +269,8 @@ export interface BuildAppOptions {
   readonly quoteCleanup?: QuoteCleanupOptions;
   // Ohne Angabe laeuft kein Waechter-Takt des Drucks, aus demselben Grund.
   readonly printWatch?: PrintWatchOptions;
+  // Live-Meldung (ADR 0076). Ohne Angabe lauscht niemand, und die offene Leitung antwortet 503, aus demselben Grund.
+  readonly live?: LiveOptions;
   // Takte der Module (ADR 0056 Punkt 5). Ohne Angabe laeuft keiner, aus demselben Grund.
   readonly timers?: TimerOptions;
   // Das eine Modulverzeichnis fuer Verteiler und Takte. Ohne Angabe die Module des Servers ohne Abgleich-Takt der
@@ -758,6 +763,14 @@ function orderIdOf(request: FastifyRequest): string | undefined {
 // Pflege-Hinweise der Karte je Tenant: genug fuer jede gepflegte Karte, gedeckelt gegen eine Flut.
 const DEFAULT_MAINTENANCE_NOTES_PER_TENANT = 200;
 
+// Anfragen an die offene Leitung stehen nicht im Anfrage-Protokoll: Beginn und Dauer einer Verbindung zeigten, wann an
+// einem Tablet gearbeitet wird (ADR 0076 Punkt 4). Was dort schiefgeht, protokolliert die Route selbst.
+function requestLogging(): LogController {
+  return new LogController({
+    disableRequestLogging: (request) => request.routeOptions.url === LIVE_STREAM_ROUTE,
+  });
+}
+
 function serverOptions(
   options: BuildAppOptions,
   gate: ProxyGate | undefined,
@@ -772,6 +785,7 @@ function serverOptions(
     logger,
     ...(logger === false ? {} : { childLoggerFactory: fastifyChildLoggerFactory }),
     requestIdHeader: false,
+    logController: requestLogging(),
     trustProxy,
     frameworkErrors: frameworkErrors(gate),
     // In den Router-Einstellungen: dieselbe Wirkung wie auf oberster Ebene, die Fastify als veraltet meldet (FSTDEP022).
@@ -1063,6 +1077,20 @@ function withHardenedLogger(app: FastifyInstance, options: BuildAppOptions): Fas
   return app;
 }
 
+function registerErrorHandler(app: FastifyInstance, errorReport: ErrorReportPoint): void {
+  // Fastify-eigene Client-Fehler behalten ihren Status und Code, aber nie Meldung oder Eingabe.
+  app.setErrorHandler(async (error: unknown, request, reply) => {
+    const client = clientError(error);
+    if (client !== undefined) {
+      return reply.code(client.status).send({ error: 'bad_request', code: client.code });
+    }
+    // Ohne diese Zeile bliebe ein Serverfehler im Betrieb unsichtbar; der Serializer kuerzt auf Typ/Code.
+    request.log.error({ event: 'request_failed', err: error }, 'request failed');
+    reportUnexpected(errorReport, request, error);
+    return reply.code(500).send({ error: 'internal_error' });
+  });
+}
+
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const deps = options.deps ?? defaultDeps();
   // Eine Drossel-Instanz je App: ihr Zustand lebt im Prozess und wird von allen Requests geteilt.
@@ -1114,17 +1142,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const errorReport = registerErrorReporting(app, options, deps);
   reportProxyWarning = (kind) => errorReport.server(kind, null);
 
-  // Fastify-eigene Client-Fehler behalten ihren Status und Code, aber nie Meldung oder Eingabe.
-  app.setErrorHandler(async (error: unknown, request, reply) => {
-    const client = clientError(error);
-    if (client !== undefined) {
-      return reply.code(client.status).send({ error: 'bad_request', code: client.code });
-    }
-    // Ohne diese Zeile bliebe ein Serverfehler im Betrieb unsichtbar; der Serializer kuerzt auf Typ/Code.
-    request.log.error({ event: 'request_failed', err: error }, 'request failed');
-    reportUnexpected(errorReport, request, error);
-    return reply.code(500).send({ error: 'internal_error' });
-  });
+  registerErrorHandler(app, errorReport);
   // Der Standard-404 wuerde Methode und Pfad zurueckspiegeln. Mit ausgelieferter App bekommen
   // Seitenaufrufe ausserhalb /api die App-Huelle (SPA-Rueckfall); die App waehlt die Ansicht selbst.
   app.setNotFoundHandler(async (request, reply) => {
@@ -1134,10 +1152,12 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   });
 
   const staffAccess = staffAccessFor(app, options, deps, errorReport);
-  app.register(securityHeadersPlugin, securityHeadersOptions(options, staffAccess));
+  const securityHeaders = securityHeadersOptions(options, staffAccess);
+  app.register(securityHeadersPlugin, securityHeaders);
   app.register(authPlugin, authPluginOptions(deps, staffAccess));
 
   registerStaticApps(app, options);
+  const liveLines = registerLiveLines(app, options.live, errorReport);
 
   // Ein Star-Drucker fragt beim Start an der Wurzel nach Einstellungen vom Server. fluvo liefert keine; ohne diese
   // Route bekaeme er mit ausgelieferter App den SPA-Rueckfall (index.html) und laese HTML als Einstellungen.
@@ -1173,6 +1193,12 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       // Druckzustand: dieselbe Drossel-Instanz wie die Lesewege der Uebersicht, ein Budget je Geraet.
       api.register(printingStatusRoutes, { deps, throttle: orderReadThrottle });
       api.register(callbackTicketRoutes, { deps, throttle: orderReadThrottle });
+      api.register(liveRoutes, {
+        deps,
+        throttle: orderReadThrottle,
+        lines: liveLines,
+        allowedOrigins: securityHeaders.allowedOrigins,
+      });
       api.register(customerRoutes, { deps, searchThrottle: customerSearchThrottle });
       api.register(privacyRoutes, { deps, throttle: privacyThrottle });
       // Schicht- und Abschluss-Routen (routes/shifts.ts, routes/settlements.ts) sind stillgelegt
