@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url';
+import { OPERATOR_BILLING_DETAIL_FIELDS } from '@fluvo/schemas';
 import { DrizzleQueryError, sql, type SQL } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
@@ -81,7 +82,7 @@ export const DEFAULT_REQUIRED_ROLES: readonly string[] = ['fluvo_operator'];
 
 // Positivliste der Relationen, auf die eine Pflicht-Rolle ein Recht haben darf, als `schema.name`. Dieselben Listen
 // prueft packages/db/test/operator-isolation.db.test.ts fuer `fluvo_operator`:
-//  - die Tabellen des Betreiber-Bereichs mit genau den Rechten aus Migration 0055, 0057, 0060 und 0066, nur als
+//  - die Tabellen des Betreiber-Bereichs mit genau den Rechten aus Migration 0055, 0057, 0060, 0066 und 0067, nur als
 //    gewoehnliche Tabelle (relkind 'r'). Jedes weitere Recht, auch auf einer einzelnen Spalte, zaehlt als Problem. Vor dieser Migration
 //    gibt es sie nicht, und die Rolle hat dann gar kein Tabellenrecht — auch das besteht die Pruefung;
 //  - die Nachschlage-Objekte von PostGIS, die die Erweiterung PUBLIC zum Lesen freigibt. Nur Lesen: Ein Schreibrecht
@@ -129,12 +130,12 @@ export const OPERATOR_TABLE_GRANTS: Readonly<Record<string, OperatorTableGrant>>
       'disabled_at',
     ],
   },
-  // Protokoll: lesen und anfuegen, eingefuegt werden Handlung, Konto, Weg und Kunde (Migration 0060); Zeit und Nummer
-  // setzt die Datenbank.
+  // Protokoll: lesen und anfuegen, eingefuegt werden Handlung, Konto, Weg, Kunde (Migration 0060) und
+  // geaenderte Feldnamen (Migration 0067); Zeit und Nummer setzt die Datenbank.
   'public.operator_audit_log': {
     kind: 'operator_only',
     table: ['SELECT'],
-    insertColumns: ['action', 'account_id', 'via', 'customer_tenant_id'],
+    insertColumns: ['action', 'account_id', 'via', 'customer_tenant_id', 'changed_fields'],
     updateColumns: [],
   },
   // Preisliste: lesen und anfuegen, eingefuegt werden nur die Werte einer Fassung (Migration 0066); Kennung, Nummer und
@@ -163,6 +164,14 @@ export const OPERATOR_TABLE_GRANTS: Readonly<Record<string, OperatorTableGrant>>
     table: ['SELECT'],
     insertColumns: [],
     updateColumns: [],
+  },
+  // Rechnungsdaten: lesen ueber alle Kunden, anlegen und aendern nur spaltenweise; welche Zeile, binden die Policies an
+  // den Kunden der Transaktion (Migration 0067). Kennung und Anlagezeit sind nie aenderbar.
+  'public.operator_billing_details': {
+    kind: 'per_tenant',
+    table: ['SELECT'],
+    insertColumns: ['tenant_id', ...OPERATOR_BILLING_DETAIL_FIELDS],
+    updateColumns: [...OPERATOR_BILLING_DETAIL_FIELDS, 'version'],
   },
 };
 export const POSTGIS_READ_ONLY_RELATIONS: readonly string[] = [

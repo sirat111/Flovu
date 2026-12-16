@@ -76,6 +76,13 @@ const SEED_MARKERS = {
   tenantName: 'Rueckspiel-Testlokal',
   eventEast: 'rueckspiel-ost',
   eventWest: 'rueckspiel-west',
+  billingCompany: 'Rueckspiel-Firma',
+  billingStreet: 'Rueckspiel-Weg',
+  billingCity: 'Musterstadt (erfunden)',
+  billingTaxNumber: '00/000/00000',
+  billingContact: 'Erika Beispiel',
+  billingEmail: 'rueckspiel@example.invalid',
+  billingPhone: '+49 30 23125 001',
 };
 
 const IMAGES = { backup: 'fluvo-backup:restore-check', ops: 'fluvo-ops:restore-check' };

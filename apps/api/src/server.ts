@@ -8,7 +8,11 @@ import { warnIfLogOnlyBehindProxy, warnIfWatcherNotRearmed } from './error-repor
 import { createWatcherReporter } from './error-report/watcher-reporter.js';
 import { createModuleRegistry } from './modules.js';
 import { probeOperatorDatabaseOnStart, queryOperatorDatabase } from './operator/db-probe.js';
-import { operatorAreaFromEnv, operatorCustomerAccessFromEnv } from './operator/env.js';
+import {
+  operatorAreaFromEnv,
+  operatorBillingDetailsFromEnv,
+  operatorCustomerAccessFromEnv,
+} from './operator/env.js';
 import { parseServerEnv } from './server-env.js';
 import { assertBuiltApps } from './static-dir.js';
 import {
@@ -42,6 +46,11 @@ const operatorArea = operatorAreaFromEnv(
 // Zugriff des Betreibers auf den Betrieb eines Restaurants (ADR 0075 Nachtrag 2026-12-14 Punkt 4): eigener Schalter,
 // Standard aus, nur mit Betreiber-Bereich.
 const operatorCustomerAccess = operatorCustomerAccessFromEnv(
+  process.env,
+  operatorArea !== undefined,
+);
+// Rechnungsdaten je Kunde (ADR 0069, Nachtrag 2026-12-16): ebenso eigener Schalter, Standard aus.
+const operatorBillingDetails = operatorBillingDetailsFromEnv(
   process.env,
   operatorArea !== undefined,
 );
@@ -148,6 +157,7 @@ const app = buildApp({
           ...operatorArea,
           staticDir: config.operatorStaticDir,
           ...(operatorCustomerAccess ? { customerAccess: {} } : {}),
+          billingDetails: operatorBillingDetails,
         },
       }),
   ...(config.nodeEnv === undefined ? {} : { nodeEnv: config.nodeEnv }),

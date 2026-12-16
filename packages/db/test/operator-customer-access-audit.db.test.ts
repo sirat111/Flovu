@@ -1,7 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { pgError, sql } from '@fluvo/db';
 import { appendOperatorAudit, withOperator } from '@fluvo/db/operator';
-import { OPERATOR_AUDIT_ACTIONS, OPERATOR_CUSTOMER_AUDIT_ACTIONS } from '@fluvo/schemas';
+import {
+  OPERATOR_AUDIT_ACTIONS,
+  OPERATOR_CUSTOMER_AUDIT_ACTIONS,
+  type OperatorCustomerAuditAction,
+} from '@fluvo/schemas';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closeQuietly, connectMigrator, type DbClient } from './helpers/db-clients.js';
 import { connectOperator } from './helpers/operator-client.js';
@@ -95,7 +99,11 @@ describe('operator_audit_log for access to a customer', () => {
     async (action) => {
       const helperAccount = await newAccount(operator);
       const customerTenantId = randomUUID();
-      const entry = OPERATOR_CUSTOMER_AUDIT_ACTIONS.find((known) => known === action);
+      // Das Prädikat stimmt, weil ACCESS_ACTIONS nur Beginn und Ende des Zugriffs nennt: beides Kunden-Handlungen ohne
+      // Feldnamen, also nie `operator.billing_details_changed`.
+      const entry = OPERATOR_CUSTOMER_AUDIT_ACTIONS.find(
+        (known): known is OperatorCustomerAuditAction => known === action,
+      );
       // Fehlt die Handlung in der Liste des Schemas, gibt es keinen gültigen Eintrag, den der Helfer schreiben könnte.
       expect(entry).toBe(action);
       if (entry === undefined) return;

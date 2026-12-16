@@ -483,12 +483,14 @@ AP-219, AP-226.
 **Wer:** Sirat (Q9).
 
 ### Q112 · Aufbewahrung im Betreiber-Bereich
+Auch Rechnungsdaten: Frist, Löschung?
 **Wer:** Steuerberaterin, Anwalt (Q10).
 
 ### Q113 · Vertragstext zur Provision
 **Wer:** Anwalt.
 
 ### Q114 · Rolle bei eigener Abrechnung
+Auch Rechnungsdaten: Auskunft, Ansprechpartner?
 **Wer:** Anwalt.
 
 Wortlaut Q111–Q114: [Konzept](konzept/betreiber-bereich.md) §7.

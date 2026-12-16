@@ -10,6 +10,7 @@ import { asOperatorTx, type OperatorTx } from './tx.js';
 
 export { assertOperatorDatabaseEnv, limitOperatorPool, operatorPoolMax } from './pool.js';
 export { appendOperatorAudit } from './audit.js';
+export { readBillingDetails, saveBillingDetails } from './billing-details.js';
 export {
   appendPriceListVersion,
   findPriceListVersionOn,

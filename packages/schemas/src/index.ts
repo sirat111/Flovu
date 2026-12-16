@@ -1005,6 +1005,19 @@ export {
   parseEuroToCents,
   parsePercentToBasisPoints,
 } from './operator-price-list.js';
+// Rechnungsdaten je Kunde im Betreiber-Bereich (ADR 0069, Nachtrag 2026-12-16): Felder, Speichern und Antworten.
+export {
+  OPERATOR_BILLING_DETAIL_FIELDS,
+  OPERATOR_BILLING_DETAIL_MAX_LENGTHS,
+  OperatorBillingDetailsSchema,
+  type OperatorBillingDetails,
+  OperatorBillingDetailsVersionSchema,
+  OperatorSaveBillingDetailsBodySchema,
+  OperatorBillingDetailsResponseSchema,
+  type OperatorBillingDetailsResponse,
+  OperatorBillingDetailsSavedResponseSchema,
+  type OperatorBillingDetailsSavedResponse,
+} from './operator-billing-details.js';
 // Anmeldung am Betreiber-Bereich (ADR 0071): Kontoname und Anmelde-Body.
 export {
   OPERATOR_LOGIN_NAME_PATTERN,

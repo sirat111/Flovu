@@ -209,7 +209,9 @@ describe('parseRowCounts', () => {
 describe('rowCountFindings', () => {
   const before = new Map([
     ['drizzle.__drizzle_migrations', 45],
+    ['public.operator_billing_details', 1],
     ['public.order_events', 6],
+    ['public.tenant_directory', 1],
     ['public.tenants', 2],
   ]);
 
@@ -221,25 +223,31 @@ describe('rowCountFindings', () => {
     const after = new Map([
       ['drizzle.__drizzle_migrations', 45],
       ['public.order_events', 5],
+      ['public.tenant_directory', 1],
       ['public.extra', 0],
     ]);
     expect(rowCountFindings(before, after).sort()).toEqual(
       [
         'public.extra: nur in der zurückgespielten Datenbank',
+        'public.operator_billing_details: fehlt in der zurückgespielten Datenbank',
         'public.order_events: 5 Zeilen statt 6',
         'public.tenants: fehlt in der zurückgespielten Datenbank',
       ].sort(),
     );
   });
 
-  it('verlangt Testdaten in mindestens zwei Restaurants samt Protokoll', () => {
+  // Ohne eine Zeile im Original bewiese der Vergleich für diese Tabellen nichts: Null gleich null.
+  it('verlangt Testdaten in mindestens zwei Restaurants samt Protokoll, dazu Verzeichnis und Rechnungsdaten', () => {
     const thin = new Map([
+      ['public.operator_billing_details', 0],
       ['public.order_events', 0],
       ['public.tenants', 1],
     ]);
     expect(rowCountFindings(thin, new Map(thin))).toEqual([
       'public.tenants: weniger als 2 Zeilen im Original',
       'public.order_events: weniger als 2 Zeilen im Original',
+      'public.tenant_directory: weniger als 1 Zeilen im Original',
+      'public.operator_billing_details: weniger als 1 Zeilen im Original',
     ]);
   });
 });

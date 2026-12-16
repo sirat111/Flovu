@@ -1,6 +1,6 @@
 # 0071 · Betreiber-Zugang: eigene Adresse, Anmeldung mit Passwort und Code, Sitzungen im Arbeitsspeicher
 
-- **Status:** angenommen (Sirat, 2026-12-09)
+- **Status:** angenommen (Sirat, 2026-12-09); Nachtrag 2026-12-16 geänderte Feldnamen im Protokoll (Sirat, 2026-12-10)
 - **Datum:** 2026-12-08
 - **Stufe:** [STACK] — setzt [ADR 0069](0069-betreiber-bereich-abrechnung-und-provision.md) Abschnitt A („Anmeldung“) und Konzept [Betreiber-Bereich](../konzept/betreiber-bereich.md) §6 und §8 um. **Keine [FEST]-Entscheidung wird neu verhandelt:** Die Ausnahme von Regel 6 für Konto und Protokoll ist zugestimmt (Sirat, 2026-12-08). **Ändert ein angenommenes [STACK]:** ADR 0069 legte die Konto-Befehle in den ops-Container. Sie laufen jetzt im laufenden Programm-Container (F1, Sirat, 2026-12-09). ADR 0069 Abschnitt A ist nachgezogen.
 - **Entschieden von:** Sirat. Am 2026-12-08: eigene Adresse; Sitzungen im Arbeitsspeicher, keine weitere Tabelle, nach jedem Einspielen neu anmelden; Schlüssel des zweiten Faktors als Text, kein QR-Code, keine neue Abhängigkeit; die Zahlen für Sitzungsdauer und Sperren (F2). Am 2026-12-08 und 2026-12-09: Konto-Befehle im laufenden Programm-Container (F1); Passwort tippt Sirat am Befehl selbst ein, der Server erzeugt keins; Bau der Anmeldung in drei Scheiben. Am 2026-12-09: die weiche Sperre zählt je Konto und je Herkunft; der gemeinsame Deckel zählt nur Fehlversuche und meldet an den Wächter (F3); Notweg bei Dauerangriff am Türsteher (F4); das Dokument als Ganzes angenommen; der lokale Weg der Herkunftsprüfung und die Auslieferung der Betreiber-App (Nachtrag 2026-12-09). Früher: Passwort plus zweiter Faktor; Konten nur per Befehl auf dem Server. Die übrigen technischen Einzelheiten sind Vorgabe dieses ADR und mit dem Dokument angenommen.
@@ -325,3 +325,21 @@ Entschieden von Sirat (2026-12-14). Stufe unverändert [STACK]. Einzelheiten [AD
 - **Einmal-Ticket der Übergabe.** Für den Wechsel vom Betreiber- zum Restaurant-Namen dient ein Einmal-Ticket, nur als Hash im Arbeitsspeicher, Ablauf etwa 60 s, einmalig einlösbar. Sein Einlöse-Weg liegt **nicht** unter `/api/operator*` (den fängt auf dem Restaurant-Namen der leere Türsteher ab).
 - **Erneute Code-Abfrage.** Vor dem Hineingehen wird der TOTP-Code erneut verlangt.
 - **Protokoll.** Neue Handlungen `operator.customer_access_started` und `operator.customer_access_ended` im Betreiber-Protokoll (Kunden-Kennung Pflicht) für Beginn und Ende des Zugriffs; auf der Restaurant-Seite zusätzlich `operator.entered`/`operator.left` in `order_events`, damit der Inhaber den Zugriff sieht.
+
+## Nachtrag 2026-12-16 (Protokoll: geänderte Feldnamen)
+
+Entschieden von Sirat (2026-12-10), zusammen mit [ADR 0069](0069-betreiber-bereich-abrechnung-und-provision.md) Nachtrag 2026-12-16 (Schreibrecht). Stufe [STACK]. Ergänzt Punkt 6 und den Nachtrag 2026-12-10.
+
+**Spalte.** `operator_audit_log` bekommt `changed_fields` (`text[]`, leer erlaubt): die Namen der geänderten Felder, **nie den alten oder neuen Wert** (Regel 8). Eingefügt wird weiter nur spaltenweise, jetzt auch `changed_fields` (Eintrag in `insertColumns` von `OPERATOR_TABLE_GRANTS`); kein Ändern, kein Löschen.
+
+**Regel**, als CHECK und gleich im Zod-Schema:
+
+- Pflicht genau bei `operator.billing_details_changed`, bei jeder anderen Handlung verboten, auch bei `operator.customer_access_started` und `operator.customer_access_ended`. Im Schema bekommt die Handlung dafür eine eigene Form. Die CHECKs für Handlung und Kunde (Stand Migration 0065) bleiben unverändert.
+- Mindestens ein Name, nur aus einer festen Liste: die Felder aus ADR 0069 Nachtrag 2026-12-16 Punkt 9. Eine neue Liste braucht eine Migration; ein Test hält CHECK und Schema gleich.
+- **Zwei getrennte CHECKs**, weil ein CHECK auch bei NULL durchlässt: `(action = 'operator.billing_details_changed') = (changed_fields is not null)` und `changed_fields is null or (array_ndims(changed_fields) is not distinct from 1 and changed_fields <@ array[…])`. Kein `array_length`. Doppelte Namen weist das Schema ab.
+
+**Wann.** Genau eine Zeile je gespeicherter Änderung, in derselben Transaktion: beides oder keines. Das erste Anlegen nennt die gefüllten Felder. Speichern ohne Unterschied schreibt nichts. Die Schreibfunktion nimmt den Kunden einmal entgegen und benutzt ihn für Datenzeile und Protokoll.
+
+**Grenzen.** Die Feldnamen verraten, welche Angaben ein Kunde hat, nicht deren Inhalt. Dass jede Änderung eine Zeile bekommt, sichern Schreibfunktion und Test, nicht die Datenbank.
+
+**Im Bau zu belegen** (in einer Wegwerf-Datenbank nachgestellt): Ein leerer Eintrag in der Liste und ein leeres Feld scheitern am CHECK. In einer lokalen Datenbank können Testzeilen mit `operator.billing_details_changed` ohne Feldnamen liegen; dort scheitert die Migration, bis sie neu aufgesetzt ist. In der Produktion schreibt heute kein Code diese Handlung.
