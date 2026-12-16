@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { OperatorBillingDetailFieldSchema } from './operator-billing-details.js';
 
 // Handlungen im Protokoll des Betreiber-Bereichs (ADR 0071 Punkt 6): eine feste Liste statt eines Namensmusters.
 // Dieselbe Liste steht wörtlich als CHECK auf `operator_audit_log.action` (Migration 0065); eine neue Handlung braucht
@@ -55,17 +56,22 @@ export const OperatorAuditViaSchema = z.enum(OPERATOR_AUDIT_VIAS);
 export type OperatorAuditVia = z.infer<typeof OperatorAuditViaSchema>;
 
 // Ein Eintrag nennt das Konto genau dann nicht, wenn der eingetippte Name unbekannt war. Der Name selbst wird nie
-// gespeichert, er könnte ein vertipptes Passwort sein. Den Kunden nennt er genau bei den Kunden-Handlungen. Drei
+// gespeichert, er könnte ein vertipptes Passwort sein. Den Kunden nennt er genau bei den Kunden-Handlungen,
+// die Namen der geänderten Felder genau bei den Rechnungsdaten (ADR 0071, Nachtrag 2026-12-16), nie einen Wert. Vier
 // Formen statt einer Zusatzprüfung, damit schon der Typ die Mischformen ausschließt. Die Datenbank prüft dasselbe mit
-// CHECKs.
+// CHECKs; doppelte Feldnamen weist nur dieses Schema ab.
 const UNKNOWN_LOGIN = 'operator.sign_in_unknown_login';
+const BILLING_DETAILS_CHANGED = 'operator.billing_details_changed';
 // Jede Handlung ausser dem unbekannten Namen und denen mit Kunden; sie nennt immer ein Konto und nie einen Kunden.
 const OperatorAccountAuditActionSchema = OperatorAuditActionSchema.exclude([
   UNKNOWN_LOGIN,
   ...OPERATOR_CUSTOMER_AUDIT_ACTIONS,
 ]);
 export type OperatorAccountAuditAction = z.infer<typeof OperatorAccountAuditActionSchema>;
-const OperatorCustomerAuditActionSchema = z.enum(OPERATOR_CUSTOMER_AUDIT_ACTIONS);
+// Die Kunden-Handlungen ohne Feldnamen.
+const OperatorCustomerAuditActionSchema = z
+  .enum(OPERATOR_CUSTOMER_AUDIT_ACTIONS)
+  .exclude([BILLING_DETAILS_CHANGED]);
 export type OperatorCustomerAuditAction = z.infer<typeof OperatorCustomerAuditActionSchema>;
 
 export const OperatorAuditEntrySchema = z.union([
@@ -89,6 +95,18 @@ export const OperatorAuditEntrySchema = z.union([
       accountId: z.uuid(),
       // Kennung des Restaurants, das die Handlung betrifft; nie ein Name.
       customerTenantId: z.uuid(),
+      via: OperatorAuditViaSchema,
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal(BILLING_DETAILS_CHANGED),
+      accountId: z.uuid(),
+      customerTenantId: z.uuid(),
+      changedFields: z
+        .array(OperatorBillingDetailFieldSchema)
+        .min(1)
+        .refine((fields) => new Set(fields).size === fields.length),
       via: OperatorAuditViaSchema,
     })
     .strict(),

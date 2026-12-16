@@ -143,6 +143,11 @@ describe('OperatorAuditEntrySchema', () => {
   });
 });
 
+// Die Änderung der Rechnungsdaten nennt zusätzlich die geänderten Felder (ADR 0071, Nachtrag 2026-12-16).
+const BILLING_ACTION = 'operator.billing_details_changed';
+const changedFieldsFor = (action: string) =>
+  action === BILLING_ACTION ? { changedFields: ['city'] } : {};
+
 // Vertrag und Rechnungsdaten nennen den Kunden (die Kennung des Restaurants), alle anderen Handlungen nie.
 describe('OperatorAuditEntrySchema with a customer', () => {
   it.each(CUSTOMER_ACTIONS)('accepts %s with account and customer', (action) => {
@@ -152,13 +157,19 @@ describe('OperatorAuditEntrySchema with a customer', () => {
         accountId: ACCOUNT_ID,
         customerTenantId: CUSTOMER_ID,
         via: 'web',
+        ...changedFieldsFor(action),
       }).success,
     ).toBe(true);
   });
 
   it.each(CUSTOMER_ACTIONS)('rejects %s without a customer', (action) => {
     expect(
-      OperatorAuditEntrySchema.safeParse({ action, accountId: ACCOUNT_ID, via: 'web' }).success,
+      OperatorAuditEntrySchema.safeParse({
+        action,
+        accountId: ACCOUNT_ID,
+        via: 'web',
+        ...changedFieldsFor(action),
+      }).success,
     ).toBe(false);
   });
 
@@ -169,6 +180,7 @@ describe('OperatorAuditEntrySchema with a customer', () => {
         accountId: null,
         customerTenantId: CUSTOMER_ID,
         via: 'web',
+        ...changedFieldsFor(action),
       }).success,
     ).toBe(false);
   });
@@ -212,6 +224,82 @@ describe('OperatorAuditEntrySchema with a customer', () => {
         accountId: null,
         customerTenantId: CUSTOMER_ID,
         via: 'web',
+      }).success,
+    ).toBe(false);
+  });
+});
+
+// Der Eintrag nennt die Namen der geänderten Felder, nie einen alten oder neuen Wert (ADR 0071, Nachtrag 2026-12-16).
+describe('OperatorAuditEntrySchema with changed fields', () => {
+  const billing = (changedFields?: unknown) =>
+    OperatorAuditEntrySchema.safeParse({
+      action: BILLING_ACTION,
+      accountId: ACCOUNT_ID,
+      customerTenantId: CUSTOMER_ID,
+      via: 'web',
+      ...(changedFields === undefined ? {} : { changedFields }),
+    }).success;
+
+  const ALL_FIELDS = [
+    'company_name',
+    'street',
+    'postal_code',
+    'city',
+    'country',
+    'tax_number',
+    'vat_id',
+    'contact_name',
+    'contact_email',
+    'contact_phone',
+  ];
+
+  it.each(ALL_FIELDS)('accepts the field %s', (field) => {
+    expect(billing([field])).toBe(true);
+  });
+
+  it('accepts all fields at once', () => {
+    expect(billing(ALL_FIELDS)).toBe(true);
+  });
+
+  it.each<[string, unknown]>([
+    ['no list', undefined],
+    ['null', null],
+    ['an empty list', []],
+    ['an unknown name', ['iban']],
+    ['a known and an unknown name', ['city', 'iban']],
+    ['the customer id', ['tenant_id']],
+    ['the version', ['version']],
+    ['a name twice', ['city', 'city']],
+    ['an empty entry', [null]],
+    ['a nested list', [['city', 'street']]],
+    ['one name without a list', 'city'],
+    ['a value next to its name', [{ city: 'Musterstadt (erfunden)' }]],
+  ])('rejects %s', (_label, changedFields) => {
+    expect(billing(changedFields)).toBe(false);
+  });
+
+  it.each(CUSTOMER_ACTIONS.filter((action) => action !== BILLING_ACTION))(
+    'rejects changed fields for %s',
+    (action) => {
+      expect(
+        OperatorAuditEntrySchema.safeParse({
+          action,
+          accountId: ACCOUNT_ID,
+          customerTenantId: CUSTOMER_ID,
+          via: 'web',
+          changedFields: ['city'],
+        }).success,
+      ).toBe(false);
+    },
+  );
+
+  it.each([PRICE_LIST_ACTION, 'operator.signed_in'])('rejects changed fields for %s', (action) => {
+    expect(
+      OperatorAuditEntrySchema.safeParse({
+        action,
+        accountId: ACCOUNT_ID,
+        via: 'web',
+        changedFields: ['city'],
       }).success,
     ).toBe(false);
   });
