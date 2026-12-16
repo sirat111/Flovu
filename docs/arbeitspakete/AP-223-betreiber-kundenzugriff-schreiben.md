@@ -94,7 +94,7 @@ Angefragt 2026-12-16.
 
 ## Ergebnis
 
-Gebaut und geprüft, nicht committet; die Vorführung und der Lauf auf aktuellem `main` stehen aus.
+Gebaut, geprüft und auf dem Zweig committet (nicht gepusht); die Vorführung und der Lauf auf aktuellem `main` stehen aus.
 
 - Der Betreiber handelt im Betrieb als `operator:<Konto-ID>`; Verlauf, Inhaber-Protokoll und Tageszahlen zeigen „Betreiber“ ohne Name.
 - Standard „abgewiesen“ mit Freischaltung je Route: 64 Routen offen, 17 gesperrt; lesende Routen sind pauschal offen und verändern nichts (durchgesehen 2026-12-16).
