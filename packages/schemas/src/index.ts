@@ -1595,6 +1595,15 @@ export {
   ResolveCallbackTicketResponseSchema,
   type ResolveCallbackTicketResponse,
 } from './http/callback-ticket-list.js';
+// Live-Meldung am Annahme-Tablet: Kennungen und Zahlen ohne Personendaten (ADR 0076).
+export {
+  LIVE_STATE_CALLBACK_LIMIT,
+  LIVE_STREAM_BEAT_MS,
+  LIVE_STREAM_EVENTS,
+  LIVE_STREAM_SILENCE_MS,
+  LiveStateSchema,
+  type LiveState,
+} from './http/live-state.js';
 
 // HTTP-Grenze: Tageszahlen mit Summe laut Bons (nur Anzeige, ADR 0033) und Öffnungsstand der Inhaber-Übersicht
 export {
