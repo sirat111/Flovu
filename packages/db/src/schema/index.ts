@@ -60,5 +60,6 @@ export { callbackTickets } from './callback-tickets.js';
 // Betreiber-Bereich (ADR 0069 A): ohne tenant_id, nur fuer die Rolle fluvo_operator
 export { operatorAccounts } from './operator-accounts.js';
 export { operatorAuditLog } from './operator-audit-log.js';
+export { operatorPriceListVersions } from './operator-price-list-versions.js';
 // Verzeichnis der Restaurants: traegt tenant_id, gelesen von fluvo_operator ueber alle Restaurants (ADR 0069 Nachtrag)
 export { tenantDirectory } from './tenant-directory.js';

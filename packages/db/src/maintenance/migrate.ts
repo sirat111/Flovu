@@ -81,8 +81,8 @@ export const DEFAULT_REQUIRED_ROLES: readonly string[] = ['fluvo_operator'];
 
 // Positivliste der Relationen, auf die eine Pflicht-Rolle ein Recht haben darf, als `schema.name`. Dieselben Listen
 // prueft packages/db/test/operator-isolation.db.test.ts fuer `fluvo_operator`:
-//  - die Tabellen des Betreiber-Bereichs mit genau den Rechten aus Migration 0055, 0057 und 0060, nur als gewoehnliche Tabelle
-//    (relkind 'r'). Jedes weitere Recht, auch auf einer einzelnen Spalte, zaehlt als Problem. Vor dieser Migration
+//  - die Tabellen des Betreiber-Bereichs mit genau den Rechten aus Migration 0055, 0057, 0060 und 0066, nur als
+//    gewoehnliche Tabelle (relkind 'r'). Jedes weitere Recht, auch auf einer einzelnen Spalte, zaehlt als Problem. Vor dieser Migration
 //    gibt es sie nicht, und die Rolle hat dann gar kein Tabellenrecht — auch das besteht die Pruefung;
 //  - die Nachschlage-Objekte von PostGIS, die die Erweiterung PUBLIC zum Lesen freigibt. Nur Lesen: Ein Schreibrecht
 //    darauf zaehlt als Problem.
@@ -135,6 +135,25 @@ export const OPERATOR_TABLE_GRANTS: Readonly<Record<string, OperatorTableGrant>>
     kind: 'operator_only',
     table: ['SELECT'],
     insertColumns: ['action', 'account_id', 'via', 'customer_tenant_id'],
+    updateColumns: [],
+  },
+  // Preisliste: lesen und anfuegen, eingefuegt werden nur die Werte einer Fassung (Migration 0066); Kennung, Nummer und
+  // Zeit setzt die Datenbank.
+  'public.operator_price_list_versions': {
+    kind: 'operator_only',
+    table: ['SELECT'],
+    insertColumns: [
+      'valid_from',
+      'commission_rate_bp',
+      'setup_fee_cents',
+      'base_price_cents',
+      'kitchen_price_cents',
+      'kitchen_station_price_cents',
+      'driver_price_cents',
+      'website_price_cents',
+      'phone_ai_price_cents',
+      'whatsapp_price_cents',
+    ],
     updateColumns: [],
   },
   // Verzeichnis der Restaurants: nur lesen, ueber alle Restaurants; geschrieben wird es von der Wartungsrolle beim

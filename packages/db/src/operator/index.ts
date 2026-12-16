@@ -10,6 +10,12 @@ import { asOperatorTx, type OperatorTx } from './tx.js';
 
 export { assertOperatorDatabaseEnv, limitOperatorPool, operatorPoolMax } from './pool.js';
 export { appendOperatorAudit } from './audit.js';
+export {
+  appendPriceListVersion,
+  findPriceListVersionOn,
+  listPriceListVersions,
+  type NewPriceListVersion,
+} from './price-list.js';
 export { listTenantDirectory, type TenantDirectoryListing } from './tenant-directory.js';
 // Der Transaktions-Typ und der SQL-Baustein fuer Betreiber-Code, damit er beides nicht aus dem Restaurant-Weg
 // `@fluvo/db` holen muss.
