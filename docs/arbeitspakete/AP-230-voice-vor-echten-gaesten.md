@@ -43,6 +43,7 @@ Schon früher entschieden: Vorbestellungen am Telefon ja, etwa eine Woche weit, 
 - [ ] Annahme-Gerät seit 2 Minuten ohne Lebenszeichen: Die KI legt nichts an und stellt durch; meldet sich das Gerät wieder, nimmt sie von selbst wieder an
 - [ ] Am echten Tablet geprüft: Es bleibt während der Öffnungszeit wach und meldet sich, auch wenn es niemand berührt
 - [ ] Bei einer Frage nach Allergenen oder einer genannten Allergie bietet die KI einen Menschen an; sie sagt nie etwas als „frei von“ zu (mit V5.6, per Web-Call geprüft)
+- [ ] Testanruf über eine echte Leitung: „KI-Assistent“ kommt vollständig an; sonst Startverzögerung setzen und erneut prüfen (Auflage aus AP-233, Q71)
 - [ ] Zwei-Tenant-Test, kein Personendatum im Log, `pnpm check` grün, Sirat hat die Vorführung bestätigt
 
 ## Team

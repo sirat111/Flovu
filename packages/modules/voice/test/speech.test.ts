@@ -169,6 +169,15 @@ const MENU = {
   },
 } satisfies ByOutcome<MenuItemCheck>;
 
+// Was der Aufruf von `check_menu_item` schon trug: eine Groesse oder die Kennung des Gerichts (dann ist es nicht mehr die
+// erste Frage nach dem Gericht), eine Bestellart.
+const FIRST_ASK_ORDER_TYPE_KNOWN = { sizeOrItemIdGiven: false, orderTypeKnown: true } as const;
+const FOLLOW_UP_ORDER_TYPE_KNOWN = { sizeOrItemIdGiven: true, orderTypeKnown: true } as const;
+const FOLLOW_UP_ORDER_TYPE_OPEN = { sizeOrItemIdGiven: true, orderTypeKnown: false } as const;
+
+// Ein Betrag in jeder Form, in der ihn ein Satz nennen koennte.
+const AMOUNT = /€|\bEUR\b|\bEuro\b|\bCent\b|\d+,\d{2}|kostet/i;
+
 // Lange Namen der Karte, bis an die Grenzen der Schemas: Jeder Satz bleibt trotzdem kurz genug.
 const LONG = 'Ü'.repeat(120);
 
@@ -270,11 +279,20 @@ describe('every outcome has a short sentence without IDs or numbers', () => {
   it.each(Object.values(MENU).filter((result) => result.outcome !== 'combo_found'))(
     'check_menu_item $outcome',
     (result) => {
-      expectSpeakable(speakMenuItemCheck(result), result.outcome);
+      expectSpeakable(speakMenuItemCheck(result, FIRST_ASK_ORDER_TYPE_KNOWN), result.outcome);
+    },
+  );
+  it.each(Object.values(MENU).filter((result) => result.outcome !== 'combo_found'))(
+    'check_menu_item $outcome without an order type yet',
+    (result) => {
+      const text = speakMenuItemCheck(result, FOLLOW_UP_ORDER_TYPE_OPEN);
+      expectSpeakable(text, result.outcome);
+      expect(text, result.outcome).not.toMatch(AMOUNT);
     },
   );
   it('check_menu_item combo_found says nothing; the AI asks for the dishes itself', () => {
-    expect(speakMenuItemCheck(MENU.combo_found)).toBe('');
+    expect(speakMenuItemCheck(MENU.combo_found, FIRST_ASK_ORDER_TYPE_KNOWN)).toBe('');
+    expect(speakMenuItemCheck(MENU.combo_found, FOLLOW_UP_ORDER_TYPE_OPEN)).toBe('');
   });
   it.each(Object.values(QUOTE))('quote_order $outcome', (result) => {
     expectSpeakable(speakOrderQuoteCheck(result), result.outcome);
@@ -323,20 +341,84 @@ describe('every outcome has a short sentence without IDs or numbers', () => {
 
 describe('check_menu_item sentences', () => {
   it('names item, size and price in euro', () => {
-    const text = speakMenuItemCheck(MENU.found);
+    const text = speakMenuItemCheck(MENU.found, FIRST_ASK_ORDER_TYPE_KNOWN);
     expect(text).toContain('Pizza Margherita');
     expect(text).toContain('groß');
     expect(text).toMatch(/9,50\s?€/);
   });
 
-  it('names the candidates, sizes and choices to ask for', () => {
-    expect(speakMenuItemCheck(MENU.ambiguous)).toContain('Pizza Margherita Spezial');
-    const sizes = speakMenuItemCheck(MENU.size_unknown);
-    expect(sizes).toContain('klein');
-    expect(sizes).toContain('groß');
-    const choices = speakMenuItemCheck(MENU.choice_needed);
+  it('names the candidates and choices to ask for', () => {
+    expect(speakMenuItemCheck(MENU.ambiguous, FIRST_ASK_ORDER_TYPE_KNOWN)).toContain(
+      'Pizza Margherita Spezial',
+    );
+    const choices = speakMenuItemCheck(MENU.choice_needed, FIRST_ASK_ORDER_TYPE_KNOWN);
     expect(choices).toContain('Penne');
     expect(choices).toContain('Rigatoni');
+  });
+
+  // Erst kurz fragen; die Groessen hoert der Gast, sobald der Aufruf eine Groesse oder die Kennung des Gerichts traegt
+  // (seine Antwort passte zu keiner, oder er fragte zurueck). Das Gericht steht dabei, weil der Gast mehrere in einem
+  // Satz nennen kann und die Frage dann zweimal kommt.
+  it('asks only for the size of the named dish on the first ask', () => {
+    expect(speakMenuItemCheck(MENU.size_unknown, FIRST_ASK_ORDER_TYPE_KNOWN)).toBe(
+      'Pizza Margherita, welche Größe?',
+    );
+  });
+
+  it('stays short with the longest name of a dish, and asks only „Welche Größe?“ beyond it', () => {
+    expectSpeakable(
+      speakMenuItemCheck({ ...MENU.size_unknown, item_name: LONG }, FIRST_ASK_ORDER_TYPE_KNOWN),
+      'size_unknown',
+    );
+    const beyond = 'Ü'.repeat(MAX_SPOKEN_LENGTH);
+    expect(
+      speakMenuItemCheck({ ...MENU.size_unknown, item_name: beyond }, FIRST_ASK_ORDER_TYPE_KNOWN),
+    ).toBe('Welche Größe?');
+  });
+
+  // Ohne Bestellart rechnet der Kern mit Lieferung; der Preis kann je Bestellart verschieden sein. Den Betrag hoert der
+  // Gast erst in der Zusammenfassung, sonst hoerte er womoeglich zwei verschiedene.
+  it('confirms a found dish without a price while the order type is open', () => {
+    expect(speakMenuItemCheck(MENU.found, FOLLOW_UP_ORDER_TYPE_OPEN)).toBe(
+      'Pizza Margherita, groß (32 cm), notiert.',
+    );
+    expect(
+      speakMenuItemCheck({ ...MENU.found, variant_name: null }, FOLLOW_UP_ORDER_TYPE_OPEN),
+    ).toBe('Pizza Margherita, notiert.');
+  });
+
+  it('keeps naming the price once the order type is known', () => {
+    for (const call of [FIRST_ASK_ORDER_TYPE_KNOWN, FOLLOW_UP_ORDER_TYPE_KNOWN]) {
+      const text = speakMenuItemCheck(MENU.found, call);
+      expect(text).toContain('kostet');
+      expect(text).toMatch(/9,50\s?€/);
+    }
+  });
+
+  it('stays short without a price with long names', () => {
+    const text = speakMenuItemCheck(
+      { ...MENU.found, item_name: LONG, variant_name: LONG },
+      FOLLOW_UP_ORDER_TYPE_OPEN,
+    );
+    expectSpeakable(text, 'found');
+    expect(text).not.toMatch(AMOUNT);
+    expect(text).toMatch(/notiert/i);
+  });
+
+  it('names the sizes once the call carries a size or the ID of the dish', () => {
+    const sizes = speakMenuItemCheck(MENU.size_unknown, FOLLOW_UP_ORDER_TYPE_KNOWN);
+    expect(sizes).toContain('klein (26 cm)');
+    expect(sizes).toContain('groß (32 cm)');
+    expect(sizes).toContain('Welche Größe?');
+  });
+
+  it('stays short with long size names when it names the sizes', () => {
+    const result = {
+      ...MENU.size_unknown,
+      item_name: LONG,
+      sizes: Array.from({ length: 5 }, () => ({ variant_id: VARIANT, name: LONG })),
+    };
+    expectSpeakable(speakMenuItemCheck(result, FOLLOW_UP_ORDER_TYPE_KNOWN), result.outcome);
   });
 });
 
@@ -351,33 +433,71 @@ describe('check_menu_item sentences for extras and removed ingredients', () => {
   };
 
   it('names the extras and what is left out together with the price', () => {
-    const text = speakMenuItemCheck(found);
+    const text = speakMenuItemCheck(found, FIRST_ASK_ORDER_TYPE_KNOWN);
     expect(text).toContain('extra Käse');
     expect(text).toContain('Schinken roh');
     expect(text).toContain('ohne Zwiebeln');
     expect(text).toMatch(/12,50\s?€/);
   });
 
+  it('names the extras and what is left out without a price while the order type is open', () => {
+    const text = speakMenuItemCheck(found, FOLLOW_UP_ORDER_TYPE_OPEN);
+    expect(text).toBe(
+      'Pizza Margherita, groß (32 cm), mit extra Käse, extra Schinken roh und ohne Zwiebeln, notiert.',
+    );
+    expect(text).not.toMatch(AMOUNT);
+  });
+
+  it('keeps the extras and removals without a price in its shortest form', () => {
+    const long = `Belag ${'lang'.repeat(15)}er`;
+    const text = speakMenuItemCheck(
+      {
+        ...found,
+        item_name: `Pizza ${'Lang'.repeat(20)}`,
+        option_names: [`${long} eins`, `${long} zwei`],
+        removed_names: ['Zwiebeln'],
+      },
+      FOLLOW_UP_ORDER_TYPE_OPEN,
+    );
+    expectSpeakable(text, 'found');
+    expect(text).toContain(`${long} eins`);
+    expect(text).toContain('ohne Zwiebeln');
+    expect(text).toMatch(/notiert/i);
+    expect(text).not.toMatch(AMOUNT);
+  });
+
   it('asks yes or no when only one candidate is left', () => {
     expect(
-      speakMenuItemCheck({
-        ...MENU.extra_unknown,
-        candidates: [{ option_id: OTHER_VARIANT, name: 'Schinken gekocht' }],
-      }),
+      speakMenuItemCheck(
+        {
+          ...MENU.extra_unknown,
+          candidates: [{ option_id: OTHER_VARIANT, name: 'Schinken gekocht' }],
+        },
+        FIRST_ASK_ORDER_TYPE_KNOWN,
+      ),
     ).toBe('Meinen Sie Schinken gekocht?');
     expect(
-      speakMenuItemCheck({
-        ...MENU.without_unknown,
-        candidates: [{ ingredient_id: OTHER_VARIANT, name: 'Paprika rot' }],
-      }),
+      speakMenuItemCheck(
+        {
+          ...MENU.without_unknown,
+          candidates: [{ ingredient_id: OTHER_VARIANT, name: 'Paprika rot' }],
+        },
+        FIRST_ASK_ORDER_TYPE_KNOWN,
+      ),
     ).toBe('Meinen Sie Paprika rot?');
   });
 
   it('does not double the lead of a menu name that starts with „extra“', () => {
-    const text = speakMenuItemCheck({ ...found, option_names: ['extra Käse doppelt'] });
+    const text = speakMenuItemCheck(
+      { ...found, option_names: ['extra Käse doppelt'] },
+      FIRST_ASK_ORDER_TYPE_KNOWN,
+    );
     expect(text).toContain('extra Käse doppelt');
     expect(text).not.toMatch(/extra extra/i);
-    const hyphen = speakMenuItemCheck({ ...found, option_names: ['Extra-Käse'] });
+    const hyphen = speakMenuItemCheck(
+      { ...found, option_names: ['Extra-Käse'] },
+      FIRST_ASK_ORDER_TYPE_KNOWN,
+    );
     expect(hyphen).toContain('Extra-Käse');
     expect(hyphen).not.toMatch(/extra Extra/i);
   });
@@ -386,12 +506,15 @@ describe('check_menu_item sentences for extras and removed ingredients', () => {
   it('keeps the extras and removals in its shortest form rather than the price', () => {
     // So lang, dass der Satz mit Preis nicht mehr passt, der ohne Preis aber schon.
     const long = `Belag ${'lang'.repeat(15)}er`;
-    const text = speakMenuItemCheck({
-      ...found,
-      item_name: `Pizza ${'Lang'.repeat(20)}`,
-      option_names: [`${long} eins`, `${long} zwei`],
-      removed_names: ['Zwiebeln'],
-    });
+    const text = speakMenuItemCheck(
+      {
+        ...found,
+        item_name: `Pizza ${'Lang'.repeat(20)}`,
+        option_names: [`${long} eins`, `${long} zwei`],
+        removed_names: ['Zwiebeln'],
+      },
+      FIRST_ASK_ORDER_TYPE_KNOWN,
+    );
     expect(text.length).toBeLessThanOrEqual(MAX_SPOKEN_LENGTH);
     expect(text).toContain(`${long} eins`);
     expect(text).toContain('ohne Zwiebeln');
@@ -399,10 +522,10 @@ describe('check_menu_item sentences for extras and removed ingredients', () => {
   });
 
   it('names the candidates of an unclear extra or ingredient', () => {
-    const extra = speakMenuItemCheck(MENU.extra_unknown);
+    const extra = speakMenuItemCheck(MENU.extra_unknown, FIRST_ASK_ORDER_TYPE_KNOWN);
     expect(extra).toContain('Schinken roh');
     expect(extra).toContain('Schinken gekocht');
-    const without = speakMenuItemCheck(MENU.without_unknown);
+    const without = speakMenuItemCheck(MENU.without_unknown, FIRST_ASK_ORDER_TYPE_KNOWN);
     expect(without).toContain('Paprika rot');
     expect(without).toContain('Paprika gelb');
   });
@@ -410,18 +533,21 @@ describe('check_menu_item sentences for extras and removed ingredients', () => {
   // Der Satz sagt nur, was flovu nicht findet, und behauptet nichts über die Karte: „ohne Nüsse“ darf nicht wie eine
   // Auskunft zu Allergenen klingen.
   it('says honestly that it does not find such an extra or ingredient', () => {
-    expect(speakMenuItemCheck(MENU.part_not_offered)).toBe(
+    expect(speakMenuItemCheck(MENU.part_not_offered, FIRST_ASK_ORDER_TYPE_KNOWN)).toBe(
       'Das finde ich bei Pizza Extrawunsch nicht als Extra.',
     );
-    expect(speakMenuItemCheck({ ...MENU.part_not_offered, part: 'without' })).toBe(
-      'Das finde ich bei Pizza Extrawunsch nicht unter den Zutaten, die ich weglassen kann.',
-    );
+    expect(
+      speakMenuItemCheck({ ...MENU.part_not_offered, part: 'without' }, FIRST_ASK_ORDER_TYPE_KNOWN),
+    ).toBe('Das finde ich bei Pizza Extrawunsch nicht unter den Zutaten, die ich weglassen kann.');
   });
 
   it('names extras or ingredients of the same name, not dishes', () => {
-    const extra = speakMenuItemCheck(MENU.part_indistinguishable);
+    const extra = speakMenuItemCheck(MENU.part_indistinguishable, FIRST_ASK_ORDER_TYPE_KNOWN);
     expect(extra).toContain('mehrere gleichnamige Extras');
-    const without = speakMenuItemCheck({ ...MENU.part_indistinguishable, part: 'without' });
+    const without = speakMenuItemCheck(
+      { ...MENU.part_indistinguishable, part: 'without' },
+      FIRST_ASK_ORDER_TYPE_KNOWN,
+    );
     expect(without).toContain('mehrere gleichnamige Zutaten');
     expect(`${extra} ${without}`).not.toContain('Gericht');
   });
@@ -443,7 +569,8 @@ describe('check_menu_item sentences for extras and removed ingredients', () => {
       { ...MENU.part_not_offered, item_name: LONG },
       { ...MENU.part_not_offered, part: 'without', item_name: LONG },
     ] as const) {
-      expectSpeakable(speakMenuItemCheck(result), result.outcome);
+      expectSpeakable(speakMenuItemCheck(result, FIRST_ASK_ORDER_TYPE_KNOWN), result.outcome);
+      expectSpeakable(speakMenuItemCheck(result, FOLLOW_UP_ORDER_TYPE_OPEN), result.outcome);
     }
   });
 });

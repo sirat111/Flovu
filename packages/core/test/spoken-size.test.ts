@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pickBySpokenSize } from '../src/spoken-size.js';
+import { pickBySizeWord, pickBySpokenSize } from '../src/spoken-size.js';
 
 // Erfundene Größen einer Karte; gewählt wird per Maß, wie die Spracherkennung es schreibt.
 const named = (...names: string[]) => names.map((name) => ({ name }));
@@ -55,7 +55,138 @@ describe('pickBySpokenSize', () => {
     [PIZZA, '32 €'],
     [PIZZA, '32 %'],
     [named('1.000 ml', '500 ml'), '1 ml'],
+    // Eine Rückfrage des Gastes ist keine Wahl.
+    [PIZZA, 'zweiunddreißig Zentimeter?'],
   ])('%j: „%s“ is never guessed', (sizes, spoken) => {
     expect(pickBySpokenSize(sizes, spoken)).toBeNull();
+  });
+});
+
+const THREE = named('26 cm', '32 cm', '40 cm');
+
+describe('pickBySizeWord', () => {
+  it.each([
+    [PIZZA, 'die große', '32 cm'],
+    [PIZZA, 'eine kleine', '26 cm'],
+    [PIZZA, 'großen', '32 cm'],
+    [PIZZA, 'gross', '32 cm'],
+    [PIZZA, 'Die Große bitte', '32 cm'],
+    [PIZZA, 'kleiner', '26 cm'],
+    [PIZZA, 'die große, die große', '32 cm'],
+    // Die Reihenfolge der Karte zählt nicht, nur das Maß.
+    [named('32 cm', '26 cm'), 'die kleine', '26 cm'],
+    [THREE, 'mittlere', '32 cm'],
+    [THREE, 'die mittlere bitte', '32 cm'],
+    [THREE, 'mittel', '32 cm'],
+    [THREE, 'die kleine', '26 cm'],
+    [THREE, 'die große', '40 cm'],
+    [COLA, 'die große', '1,0 l'],
+    // Verschiedene Einheiten derselben Dimension werden umgerechnet.
+    [named('1 l', '500 ml'), 'die kleine', '500 ml'],
+    // Trägt ein Name selbst ein Stufenwort, zählt der Name.
+    [named('Party klein', 'Party groß'), 'die große', 'Party groß'],
+    [WORDED, 'eine kleine', 'Klein (26 cm)'],
+    [named('Groß (26 cm)', 'Riesig (32 cm)'), 'die große', 'Groß (26 cm)'],
+    // Gesprächs-Füllwörter um das Stufenwort sagen nichts über die Größe.
+    [PIZZA, 'ja, die große', '32 cm'],
+    [PIZZA, 'dann die große', '32 cm'],
+    [PIZZA, 'doch lieber die kleine', '26 cm'],
+    [PIZZA, 'ich nehm die große', '32 cm'],
+    [PIZZA, 'ähm, die große bitte', '32 cm'],
+    [PIZZA, 'einmal groß', '32 cm'],
+    [PIZZA, 'also die kleine', '26 cm'],
+    [PIZZA, 'okay, ich hätte gerne eine große', '32 cm'],
+    [THREE, 'mittlerem', '32 cm'],
+    [THREE, 'einem mittlerem', '32 cm'],
+    [THREE, 'ich möchte den mittleren', '32 cm'],
+    // Bei genau zwei Größen meinen Grundform und Steigerung dieselbe.
+    [PIZZA, 'kleiner bitte', '26 cm'],
+    [PIZZA, 'die kleinere', '26 cm'],
+    [PIZZA, 'größer', '32 cm'],
+    [PIZZA, 'die größere', '32 cm'],
+    [PIZZA, 'die größeren', '32 cm'],
+    [WORDED, 'die größere', 'Groß (32 cm)'],
+    // Wörter im Namen ohne Stufenwort ändern die Sortierung nach Maß nicht.
+    [named('Normal 26 cm', 'Familie 40 cm'), 'die große', 'Familie 40 cm'],
+    [named('Familie 40 cm', 'Normal 26 cm'), 'die kleine', 'Normal 26 cm'],
+    [PIZZA, 'die kleine Größe', '26 cm'],
+    [PIZZA, 'ich würde die große nehmen', '32 cm'],
+    [PIZZA, 'eher die kleine', '26 cm'],
+    [PIZZA, 'nur die kleine', '26 cm'],
+  ])('%j: „%s“ is %s', (sizes, spoken, expected) => {
+    expect(pickBySizeWord(sizes, spoken)?.name).toBe(expected);
+  });
+
+  it.each([
+    [named('26 cm', '32 cm', '40 cm', '50 cm'), 'die große'],
+    [named('32 cm'), 'groß'],
+    [named('26 cm', '1 l'), 'groß'],
+    [named('26', '32'), 'die große'],
+    [named('26 cm', '26 cm'), 'groß'],
+    [named('1 l', '1000 ml'), 'groß'],
+    // „Flasche“ ist keine Einheit: kein Maß, nach dem sich sortieren ließe.
+    [named('1 Flasche', '6 Flaschen'), 'die große'],
+    [named('60 x 40 cm', '30 x 40 cm'), 'die große'],
+    [named('26 cm, 8 Stück', '32 cm, 12 Stück'), 'die große'],
+    [PIZZA, 'mittelgroß'],
+    [PIZZA, 'mittel'],
+    [PIZZA, 'die mittlere'],
+    [PIZZA, 'nicht die große'],
+    [PIZZA, 'klein groß'],
+    [PIZZA, 'die große Margherita'],
+    [PIZZA, 'zwei große'],
+    [PIZZA, 'die große mit zweiunddreißig Zentimeter'],
+    [PIZZA, 'die größte'],
+    [PIZZA, 'die kleinste'],
+    [PIZZA, 'normal'],
+    [PIZZA, 'die'],
+    [PIZZA, ''],
+    [PIZZA, 'großartig'],
+    // Ein Name mit Stufenwort schließt das Sortieren nach Maß aus, auch wenn er die gefragte Stufe nicht trägt.
+    [named('Klein (20 cm)', 'Normal (26 cm)', '32 cm'), 'die große'],
+    [named('Party groß', 'Party extra groß'), 'die große'],
+    [WORDED, 'mittel'],
+    // Ein Wort, das die Bedeutung kippen oder erweitern kann, verhindert den Treffer.
+    [PIZZA, 'zu groß'],
+    [PIZZA, 'zu klein'],
+    [PIZZA, 'die ist zu groß'],
+    [PIZZA, 'die große mit'],
+    [PIZZA, 'nicht groß'],
+    [PIZZA, 'keine große'],
+    [PIZZA, 'keinen großen'],
+    [PIZZA, 'kein großes'],
+    [PIZZA, 'groß oder klein'],
+    [PIZZA, 'groß und klein'],
+    [PIZZA, 'statt der großen'],
+    [PIZZA, 'von der großen'],
+    [PIZZA, 'die große ohne'],
+    [PIZZA, 'die große Pizza'],
+    [THREE, 'in mittlerem'],
+    // Bei drei Größen kann die Steigerung „eine Nummer anders“ heißen.
+    [THREE, 'kleiner'],
+    [THREE, 'kleiner bitte'],
+    [THREE, 'die kleinere'],
+    [THREE, 'größer'],
+    [THREE, 'die größere'],
+    [THREE, 'die größeren'],
+    [named('Klein (26 cm)', 'Mittel (32 cm)', 'Groß (40 cm)'), 'die größere'],
+    [named('Klein (26 cm)', 'Mittel (32 cm)', 'Groß (40 cm)'), 'kleiner'],
+    [THREE, 'die größte'],
+    [THREE, 'die kleinste'],
+    // Trägt ein Name mehr als eine Stufe, ist offen, welche Größe ein Stufenwort meint.
+    [named('Groß', 'Groß mit kleinem Salat'), 'die kleine'],
+    [named('Groß', 'Groß mit kleinem Salat'), 'die große'],
+    [named('Klein bis mittel (26 cm)', 'Groß (32 cm)'), 'mittel'],
+    [named('Klein bis mittel (26 cm)', 'Groß (32 cm)'), 'die große'],
+    // Eine Rückfrage des Gastes ist keine Wahl.
+    [PIZZA, 'die große?'],
+    [PIZZA, 'die große ?'],
+    [PIZZA, 'die kleine Größe?'],
+    // Füllwörter heben eine Verneinung nicht auf.
+    [PIZZA, 'ich würde nicht die große nehmen'],
+    [PIZZA, 'nur nicht die große'],
+    [PIZZA, 'eher keine große'],
+  ])('%j: „%s“ is never guessed', (sizes, spoken) => {
+    expect(pickBySizeWord(sizes, spoken)).toBeNull();
   });
 });

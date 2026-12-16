@@ -88,9 +88,7 @@ describe('buildRetellSetup', () => {
         startNode(flow).instruction?.text ?? '',
         flow.default_dynamic_variables,
       );
-      expect(spoken).toMatch(
-        /^Hallo, Sie sprechen mit dem KI-Assistenten von Trattoria Probe \(erfunden\)\. /,
-      );
+      expect(spoken).toMatch(/^KI-Assistent von Trattoria Probe \(erfunden\)\. /);
       expect(spoken.endsWith('Was darf es sein?')).toBe(true);
       expect(flow.default_dynamic_variables['restaurant_name']).toBe(RESTAURANT_NAME);
     });
@@ -559,6 +557,13 @@ describe('extras, removed ingredients and allergens in the prompt', () => {
       ),
     ];
   };
+  const checkParameter = (field: string): string => {
+    const check = generated().flow.tools.find((t) => t.name === 'check_menu_item');
+    const child = (value: unknown, key: string): unknown =>
+      typeof value === 'object' && value !== null ? Reflect.get(value, key) : undefined;
+    const text = child(child(child(check?.parameters, 'properties'), field), 'description');
+    return typeof text === 'string' ? text : '';
+  };
 
   // Die Vorlage nimmt keine Notizen an; ein Satz ueber Notizen liesse die KI eine suchen.
   it('checks every extra and every removal with check_menu_item, without speaking of notes', () => {
@@ -572,11 +577,16 @@ describe('extras, removed ingredients and allergens in the prompt', () => {
   it('after every question replaces only the asked detail and sends everything else about the dish again', () => {
     const text = prompts().join('\n');
     expect(text).toContain(
-      'Nach jeder Rückfrage des Systems (Größe, Wahl, Gericht, Extra, Zutat) ersetzt du nur die erfragte Angabe durch die Kennung und gibst alle übrigen Angaben zum Gericht wieder mit.',
+      'Nach jeder anderen Rückfrage des Systems (Wahl, Gericht, Extra, Zutat) ersetzt du nur die erfragte Angabe durch die Kennung und gibst alle übrigen Angaben zum Gericht wieder mit.',
     );
+    // Die Größe ordnet der Server aus den Worten des Gastes zu (Regel 5); keine Regel lässt das Modell sie als Kennung
+    // nachreichen.
+    expect(text).not.toContain('(Größe, Wahl, Gericht, Extra, Zutat) ersetzt du');
+    // Größe als Name und als Kennung zugleich lehnt das Schema ab; bei neuer Größe fällt die alte Kennung weg.
     expect(text).toContain(
-      'Ändert sich etwas am Gericht (Größe, Wahl, Extra, „ohne"), prüf es neu mit allen bisherigen Kennungen und der neuen Angabe; sonst prüf dasselbe nicht noch einmal.',
+      'Ändert sich etwas am Gericht (Größe, Wahl, Extra, „ohne"), prüf es neu mit den bisherigen Kennungen und der neuen Angabe. Bleibt die Größe gleich, gibst du variant_id mit; ändert sie sich, lässt du variant_id weg und gibst die Worte des Gastes zur Größe als size mit. size und variant_id gibst du nie zusammen mit. Sonst prüf dasselbe nicht noch einmal.',
     );
+    expect(text).not.toContain('mit allen bisherigen Kennungen');
     // Eine Regel je Fall: kein zweiter Satz, der dasselbe anders sagt.
     expect(text).not.toContain('Liegt das Ergebnis schon vor');
     expect(text).not.toContain('Nennt der Gast zu einem schon geprüften Gericht');
@@ -589,6 +599,81 @@ describe('extras, removed ingredients and allergens in the prompt', () => {
     expect(words).toContain('nur als Kennung in option_ids, nicht zusätzlich als Namen');
     expect(words).toContain(
       'nur als Kennung in removed_ingredient_ids, nicht zusätzlich als Namen',
+    );
+  });
+
+  // Regel 5: Welche Größe gemeint ist, entscheidet der Server aus den Worten des Gastes, auch nach „Welche Größe?“ und
+  // wenn der Gast zurückfragt, welche es gibt. Eine Kennung der Größe aus einer Liste wählt das Modell nie.
+  // Der Server erkennt Größenwörter mit wenigen Füllwörtern daneben; ein ganzer Satz mit dem Gericht darin passt keiner
+  // Größe. Darum nur die Worte zur Größe.
+  it('sends only the words of the guest about the size after the question for the size, never a size identifier it picked', () => {
+    const text = prompts().join('\n');
+    expect(text).toContain(
+      'Nach der Frage nach der Größe gibst du als size nur die Worte des Gastes zur Größe zurück, ohne das Gericht, etwa „die große" aus „Ja, dann nehm ich die große Pizza", mit der item_id des Gerichts und allen übrigen Angaben.',
+    );
+    expect(text).not.toContain('wörtlich als size');
+    expect(text).toContain('Eine Kennung der Größe wählst du nie selbst aus einer Liste.');
+    // Ohne size und mit item_id nennt der Server die Größen; eine erfundene size passte keiner.
+    expect(text).toContain(
+      'Fragt der Gast zurück, welche Größen es gibt, ruf erneut mit der item_id auf, ohne size: Dann nennt das System sie.',
+    );
+    expect(text).not.toContain('Das gilt auch, wenn der Gast zurückfragt');
+    expect(checkParameter('variant_id')).toMatch(/schon bestätigt/);
+    expect(checkParameter('variant_id')).not.toMatch(/aus einer Rückfrage/);
+  });
+
+  // Ein Gericht für ein Angebot bekommt seine Größe aus choices; der Name der Kategorie davor passt keiner Größe des
+  // Gerichts.
+  it('describes size as the words of the guest, or the size from the choices of an offer', () => {
+    const size = checkParameter('size');
+    expect(size).toContain('Nur die Worte des Gastes zur Größe, ohne das Gericht');
+    expect(size).toContain('auch als Antwort auf die Frage nach der Größe');
+    // In choices kann vor der Größe auch der Name eines Gerichts stehen, nicht nur der einer Kategorie.
+    expect(size).toContain(
+      'Bei einem Gericht für ein Angebot die Größe aus choices, ohne den Namen davor.',
+    );
+    expect(size).not.toContain('Kategorie');
+    expect(size).toContain('Sonst weglassen.');
+    expect(size).not.toMatch(/wörtlich/);
+  });
+
+  // Auch beim erneuten Prüfen eines bestätigten Gerichts kommt die Kennung aus einer Antwort, nicht nur aus einer
+  // Rückfrage.
+  it('takes the item_id from any answer of the system', () => {
+    expect(checkParameter('item_id')).toBe(
+      'Kennung des Gerichts aus einer Antwort des Systems. Statt query.',
+    );
+  });
+
+  // Den Preis nennt der Server nach einem Gericht nur mit Bestellart; geraten werden darf sie nicht.
+  it('sends the order type with every check once it is certain, and leaves it out while it is open', () => {
+    const text = prompts().join('\n');
+    expect(text).toContain(
+      'Steht fest, ob abgeholt oder geliefert wird, gibst du order_type bei jedem Aufruf von check_menu_item mit; steht es noch nicht fest, lässt du es weg und rätst nicht.',
+    );
+    expect(checkParameter('order_type')).toBe(
+      'pickup = der Gast holt ab, delivery = es wird geliefert. Steht fest, ob abgeholt oder geliefert wird, gib es bei jedem Aufruf mit; steht es noch nicht fest, lass es weg. Nicht raten.',
+    );
+    // Bei quote_order ist die Bestellart Pflicht; dort gilt kein „weglassen“.
+    const quote = generated().flow.tools.find((t) => t.name === 'quote_order');
+    expect(JSON.stringify(quote?.parameters)).not.toContain('lass es weg');
+  });
+
+  // Der Server bestätigt ein gefundenes Gericht schon selbst („…, notiert.“); ein zweites „notiert“ klänge doppelt.
+  it('does not confirm a dish again that the system already confirmed', () => {
+    const { flow } = generated();
+    expect(flow.global_prompt).toContain(
+      '- Vor der Zusammenfassung ist noch nichts bestellt. Sag dann zu dem, was der Gast nennt, nur „notiert", nie „aufgenommen" oder „vorgemerkt", und bestätige keine Zeit und keinen Tag. Hat das System ein Gericht schon bestätigt, bestätigst du es nicht noch einmal.',
+    );
+  });
+
+  // Eine Antwort retry_call hat einen leeren Satz; ohne diese Regel ginge die KI einfach weiter und das Gericht bliebe
+  // ungeprüft.
+  it('corrects a rejected check_menu_item call at once and silently', () => {
+    const { flow } = generated();
+    const check = flow.tools.find((t) => t.name === 'check_menu_item');
+    expect(check?.description).toContain(
+      'Ist next_step retry_call, ruf sofort erneut auf und berichtige genau die Felder aus issues, ohne dem Gast etwas zu sagen.',
     );
   });
 
@@ -808,12 +893,38 @@ describe('the quote and its arguments', () => {
 describe('the name before the first quote', () => {
   const take = generated().flow.nodes.find((node) => node.id === 'take');
 
+  // Gerichte, dann „sonst noch“, dann nur bei offener Bestellart die Frage danach, dann der Name.
   it('is asked for once the guest has named everything, in the words of the server', () => {
     const text = take?.instruction?.text ?? '';
+    const what = text.indexOf('„Was möchten Sie bestellen?"');
     const anythingElse = text.indexOf('„Darf es sonst noch etwas sein?"');
+    const orderType = text.indexOf('„Möchten Sie abholen, oder sollen wir liefern?"');
     const name = text.indexOf('„Auf welchen Namen darf ich die Bestellung aufnehmen?"');
-    expect(anythingElse).toBeGreaterThan(0);
-    expect(name).toBeGreaterThan(anythingElse);
+    expect(what).toBeGreaterThan(0);
+    expect(anythingElse).toBeGreaterThan(what);
+    expect(orderType).toBeGreaterThan(anythingElse);
+    expect(name).toBeGreaterThan(orderType);
+    expect(text).toContain('Name und Bestellart fragst du nur einmal, auch nach einer Änderung.');
+  });
+
+  // Eine Pflicht „mit Menge“ verleitet das Modell zu einer Doppelfrage nach Gericht und Menge. Ohne genannte Menge gilt
+  // eins; `quote_order` bekommt die Menge trotzdem als Zahl.
+  it('asks a guest who has named nothing yet only what he wants to order', () => {
+    const text = take?.instruction?.text ?? '';
+    expect(text).toContain(
+      'Hat der Gast noch kein Gericht genannt, etwa „Ich würde gerne bestellen", frag nur: „Was möchten Sie bestellen?"',
+    );
+    expect(text).not.toContain('mit Menge');
+    expect(text).toContain('Nennt der Gast keine Menge, ist es eins.');
+    expect(text).toContain('Nach der Menge fragst du nur, wenn sie wirklich unklar ist.');
+  });
+
+  it('takes pickup, delivery or an address the guest names on his own without asking', () => {
+    const text = take?.instruction?.text ?? '';
+    expect(text).toContain('Nennt der Gast eine Adresse, ist es Lieferung: Bestätige das kurz.');
+    expect(text).toContain(
+      'Sagt er von sich aus, dass er abholt oder dass geliefert wird, übernimm das ohne Nachfrage.',
+    );
   });
 
   // Der Server verlangt den Namen für Abholung und Lieferung; ein „ohne geht auch“ führte in eine Rückfrage ohne Ende.
@@ -912,7 +1023,7 @@ describe('the order from the quote to create_order', () => {
   };
 
   it('is a new version of the template', () => {
-    expect(RETELL_TEMPLATE_VERSION).toBe(5);
+    expect(RETELL_TEMPLATE_VERSION).toBe(6);
   });
 
   it('passes the setup check with a node that creates the order', () => {

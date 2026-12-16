@@ -146,11 +146,11 @@ const texts = (description: string) => ({
   items: { type: 'string' },
   description,
 });
-const ORDER_TYPE = {
+const orderType = (description: string) => ({
   type: 'string',
   enum: ['pickup', 'delivery'],
-  description: TOOL_TEXT.orderType,
-};
+  description,
+});
 
 interface ToolDraft {
   readonly toolId: string;
@@ -206,7 +206,7 @@ function toolsOf(spec: AgentSpec): RetellCustomTool[] {
         without: texts(TOOL_TEXT.without),
         option_ids: ids(TOOL_TEXT.optionIds),
         removed_ingredient_ids: ids(TOOL_TEXT.removedIngredientIds),
-        order_type: ORDER_TYPE,
+        order_type: orderType(TOOL_TEXT.orderType),
       },
       required: [],
       variables: CHECK_RESPONSE_VARIABLES,
@@ -235,7 +235,7 @@ function toolsOf(spec: AgentSpec): RetellCustomTool[] {
       name: 'quote_order',
       description: TOOL_TEXT.quoteOrder,
       properties: {
-        order_type: ORDER_TYPE,
+        order_type: orderType(TOOL_TEXT.quoteOrderType),
         items: {
           type: 'array',
           description: TOOL_TEXT.items,
