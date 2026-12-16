@@ -1351,6 +1351,7 @@ function registerDispatchLoop(
 // Meldungen, gescheiterte Restaurants und gescheiterte Durchlaeufe eines Takts gehen unter derselben Art; ein Takt ohne
 // eigene Art steht nur im Log.
 const TIMER_REPORT_KINDS: Readonly<Partial<Record<string, ServerErrorKind>>> = {
+  print_timeout: 'server.print_unacknowledged_skipped',
   voice_sync: 'server.voice_sync_failed',
   voice_call_audit: 'server.voice_metering_gap',
   voice_drift: 'server.voice_config_drift',

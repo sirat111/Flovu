@@ -9,7 +9,8 @@ import { manualTicker } from './helpers/manual-ticker.js';
 
 // Verdrahtung der Takte der Module in `buildApp` (ADR 0056 Punkt 5): eingeschaltet startet jeder Takt mit `ready` in
 // seinem eigenen Abstand und endet mit `close`; ohne Angabe laeuft keiner, damit inject()-Tests keine
-// Hintergrund-Schleife mitziehen. Der Abgleich-Takt der Telefon-KI kommt nur mit Einstellungen fuer den Abgleich. Was
+// Hintergrund-Schleife mitziehen. Der Druck-Takt laeuft immer mit, der Abgleich-Takt der Telefon-KI kommt nur mit
+// Einstellungen fuer den Abgleich. Was der Druck-Takt meldet, geht als `server.print_unacknowledged_skipped`, was
 // der Takt des Moduls `voice` meldet, geht als `server.voice_sync_failed` an den Meldeweg (ADR 0060), nur mit
 // Restaurant, Code und Modul, nie mit Text aus einem Fehler. Kein Takt erreicht hier die Datenbank: Die Takte sind
 // Testdoppel.
@@ -61,18 +62,18 @@ describe('buildApp timers option', () => {
     }
   });
 
-  it('without sync settings the server has no timer to run', async () => {
+  it('without sync settings the server runs the print timer alone, every five seconds', async () => {
     const ticks = manualTicker();
     const app = buildApp({ timers: { ticker: ticks.ticker } });
     try {
       await app.ready();
-      expect(ticks.scheduled()).toEqual([]);
+      expect(ticks.scheduled()).toEqual([5_000]);
     } finally {
       await app.close();
     }
   });
 
-  it('with sync settings the voice sync starts on ready, every 30 seconds, and stops on close', async () => {
+  it('with sync settings the voice sync starts beside it on ready, every 30 seconds, and both stop on close', async () => {
     const ticks = manualTicker();
     const app = buildApp({
       timers: {
@@ -82,7 +83,7 @@ describe('buildApp timers option', () => {
     });
     expect(ticks.scheduled()).toEqual([]);
     await app.ready();
-    expect(ticks.scheduled()).toEqual([30_000]);
+    expect([...ticks.scheduled()].sort((x, y) => x - y)).toEqual([5_000, 30_000]);
     await app.close();
     expect(ticks.scheduled()).toEqual([]);
   });
@@ -248,6 +249,69 @@ describe('buildApp timers option', () => {
     } finally {
       await app.close();
     }
+  });
+});
+
+describe('buildApp reports the print timer as a first bon that did not print', () => {
+  // Der Takt des Druck-Moduls als Testdoppel: gemeldet wird nach seinem Namen.
+  async function reportsOf(timer: Partial<ModuleTimer>): Promise<readonly ErrorReport[]> {
+    const ticks = manualTicker();
+    const reports: ErrorReport[] = [];
+    const registry = createEventRegistry();
+    registry.module('printing', (ctx) => {
+      ctx.timers.every({
+        name: 'print_timeout',
+        intervalMs: 5_000,
+        listTenants: () => Promise.resolve([TENANT_A]),
+        runTenant: () => Promise.resolve({}),
+        ...timer,
+      });
+    });
+    const app = buildApp({
+      errorReporter: () => ({ report: (report) => void reports.push(report) }),
+      timers: { ticker: ticks.ticker },
+      registry,
+    });
+    try {
+      await app.ready();
+      await ticks.fire();
+    } finally {
+      await app.close();
+    }
+    return reports;
+  }
+
+  const failure = () => Promise.reject(Object.assign(new Error(FAKE_NAME), { code: '23505' }));
+
+  it.each([
+    [
+      'a missing printer',
+      { runTenant: () => Promise.resolve({ notices: [{ code: 'no_printer' }] }) },
+      { error_type: 'no_printer', tenant_id: TENANT_A },
+    ],
+    [
+      'a failing restaurant',
+      { runTenant: failure },
+      { error_type: 'tenant_failed', error_code: '23505', tenant_id: TENANT_A },
+    ],
+    [
+      'a failing scan',
+      { listTenants: failure },
+      { error_type: 'scan_failed', error_code: '23505' },
+    ],
+  ] as const)('%s', async (_label, timer, expected) => {
+    const reports = await reportsOf(timer);
+
+    expect(reports).toEqual([
+      expect.objectContaining({
+        source: 'server',
+        kind: 'server.print_unacknowledged_skipped',
+        route: 'none',
+        module: 'printing',
+        ...expected,
+      }),
+    ]);
+    expect(JSON.stringify(reports)).not.toContain(FAKE_NAME);
   });
 });
 

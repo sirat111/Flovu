@@ -1,4 +1,4 @@
-import type { PrintCopyLabel } from '@fluvo/schemas';
+import type { PrintCopyLabel, RecordUnacknowledgedPrintError } from '@fluvo/schemas';
 
 // Warnzeilen des Druck-Moduls: nur ein fester Code und Kennungen, nie Name, Rufnummer, Adresse oder Bon-Inhalt
 // (Regel 8). Das Modul kennt den Logger des Servers nicht; die Zeile geht wie die Meldungen des Datenbank-Pools als
@@ -87,7 +87,8 @@ export function warnRevisionUnreadable(
 }
 
 // Warum der erste Bon einer Bestellung entfiel:
-//  - no_printer: sie wurde quittiert, aber das Restaurant hat keinen aktiven Drucker (Warnung, dazu eine Meldung).
+//  - no_printer: sie wurde quittiert oder der Notdruck war faellig, aber das Restaurant hat keinen aktiven Drucker
+//    (Warnung, dazu eine Meldung).
 //  - order_ended: sie war beim Zustellen schon storniert oder beendet (Ende-Regel, ADR 0009); nur eine Info-Zeile.
 export type FirstBonSkipReason = 'no_printer' | 'order_ended';
 
@@ -111,6 +112,34 @@ export function logFirstBonSkipped(
     tenant_id: ids.tenant_id,
     order_id: ids.order_id,
     event_id: ids.event_id,
+  };
+  process.stderr.write(`${JSON.stringify(entry)}\n`);
+}
+
+// Der Notdruck einer Bestellung liess sich nicht festhalten (FA-06 2a). Der Durchlauf meldet nur das Restaurant; welche
+// Bestellung es war, steht hier. `reason`: warum der Kern ablehnte; `sqlstate`, wenn es die Datenbank war.
+export interface UnacknowledgedPrintFailure {
+  readonly reason?: RecordUnacknowledgedPrintError;
+  readonly sqlstate?: string;
+}
+
+export interface UnacknowledgedPrintFailedLogEntry extends UnacknowledgedPrintFailure {
+  readonly level: 'error';
+  readonly event: 'unacknowledged_print_failed';
+  readonly tenant_id: string;
+  readonly order_id: string;
+}
+
+export function logUnacknowledgedPrintFailed(
+  ids: Pick<UnacknowledgedPrintFailedLogEntry, 'tenant_id' | 'order_id'>,
+  cause: UnacknowledgedPrintFailure,
+): void {
+  const entry: UnacknowledgedPrintFailedLogEntry = {
+    level: 'error',
+    event: 'unacknowledged_print_failed',
+    tenant_id: ids.tenant_id,
+    order_id: ids.order_id,
+    ...cause,
   };
   process.stderr.write(`${JSON.stringify(entry)}\n`);
 }
