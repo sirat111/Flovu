@@ -40,7 +40,7 @@ flowchart TD
 | `apps/api` | `@fluvo/api` | `packages/core`, `packages/db`, `packages/modules/printing`, `packages/modules/voice`, `packages/schemas` | `error-report`, `mail`, `operator`, `plugins`, `routes`, `staff-access` |
 | `apps/backup` | `@fluvo/backup` | – | `database`, `register`, `storage` |
 | `apps/web-operator` | `@fluvo/web-operator` | `packages/schemas` | `areas`, `fonts`, `session` |
-| `apps/web-staff` | `@fluvo/web-staff` | `packages/schemas` | `activation`, `amend`, `api`, `area`, `callbacks`, `connectivity`, `error-report`, `fonts`, `new-order`, `orders`, `outage`, `owner`, `printing`, `pwa`, `screens`, `today` |
+| `apps/web-staff` | `@fluvo/web-staff` | `packages/schemas` | `activation`, `amend`, `api`, `area`, `callbacks`, `connectivity`, `error-report`, `fonts`, `live`, `new-order`, `orders`, `outage`, `owner`, `printing`, `pwa`, `screens`, `today` |
 | `packages/core` | `@fluvo/core` | `packages/db`, `packages/schemas` | `operator-auth` |
 | `packages/db` | `@fluvo/db` | `packages/schemas` | `maintenance`, `operator`, `schema` |
 | `packages/modules/printing` | `@fluvo/module-printing` | `packages/core`, `packages/db`, `packages/schemas` | – |
@@ -109,6 +109,14 @@ Maschinell geprüfte Abhängigkeitsregeln (`.dependency-cruiser.cjs`):
 6. `GET /api/cloudprnt` → `packages/modules/printing/src/print-queue.ts:fetchNextPrintJob`: sperrt den nächsten Auftrag, zieht überholte zurück, rendert (`packages/modules/printing/src/receipt-layout.ts:renderReceipt`) und kodiert über `packages/modules/printing/src/print-provider.ts:starCloudPrnt`.
 7. `DELETE /api/cloudprnt` → `confirmPrintJob`: gedruckt, erneut wartend oder fehlgeschlagen.
 8. `apps/api/src/print-watch-pass.ts:runPrintWatchPass` meldet Bons, die zu lange warten.
+
+### Live-Meldung am Tablet
+
+1. `appendOrderEvent` und die Zettel-Befehle (`packages/core/src/callback-tickets.ts`) senden in ihrer Transaktion nur die Restaurant-Kennung: `packages/db/src/tenant-changed.ts:notifyTenantChanged`.
+2. `packages/db/src/tenant-signals.ts:createTenantSignals` lauscht je Prozess auf einer Verbindung außerhalb des Pools und verteilt je Restaurant.
+3. `apps/api/src/live-lines.ts:createLiveLines` schreibt „neu laden“ auf die offenen Leitungen (`GET /api/live/stream`, SSE).
+4. Das Tablet fragt darauf, sonst im Takt, `GET /api/live/state`: `packages/core/src/read-live-state.ts:readLiveState`.
+5. `apps/web-staff/src/live/use-shell-live.ts:useShellLive` klingelt, zählt Rückrufe, lädt nach.
 
 ### Anmeldung mit Gerät und PIN
 
