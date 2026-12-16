@@ -170,6 +170,37 @@ body {
   font-weight: var(--weight-bold);
 }
 
+/* Preisliste: Stichtag und Knopf in einer Zeile, Eckdaten einer Fassung nebeneinander; schmal bricht beides um */
+a.btn {
+  text-decoration: none;
+}
+.op-start {
+  justify-self: start;
+}
+.op-block .table-wrap {
+  padding: 0;
+}
+.op-day {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-3);
+}
+.op-terms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-6);
+  margin: 0;
+}
+.op-terms dt {
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
+.op-terms dd {
+  margin: 0;
+  font-weight: var(--weight-semibold);
+}
+
 @media (max-width: 640px) {
   .op-signin {
     padding: var(--space-4) var(--space-3);

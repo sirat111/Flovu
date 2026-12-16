@@ -1,12 +1,15 @@
 import { TagIcon } from '../../icons';
 import type { AppArea } from '../types';
+import { PRICE_LIST_PATH } from './paths';
+import { PriceListPage } from './PriceListPage';
+import { VersionPage } from './VersionPage';
 
-// Ausgeblendet, bis die Preisliste Inhalt hat.
 export const priceListArea: AppArea = {
   id: 'price-list',
-  path: '/preisliste',
+  path: PRICE_LIST_PATH,
   label: 'Preisliste',
   icon: TagIcon,
-  visible: false,
-  Page: () => null,
+  visible: true,
+  Page: PriceListPage,
+  detail: { heading: 'Fassung', Page: VersionPage },
 };
