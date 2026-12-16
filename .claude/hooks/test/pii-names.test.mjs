@@ -14,6 +14,14 @@ describe('Namensliste des Hooks und Bereinigung im Logger', () => {
     expect(PII_NAMES).toContain(name);
   });
 
+  // Rechnungsdaten eines Kunden (ADR 0069, Nachtrag 2026-12-16).
+  it.each([
+    'company_name', 'tax_number', 'vat_id',
+    'contact_city', 'billing_city', 'contact_country', 'billing_country',
+  ])('enthält %s', (name) => {
+    expect(PII_NAMES).toContain(name);
+  });
+
   it.each(PII_NAMES)('der Logger schwärzt %s', (name) => {
     expect(isRedactedField(name)).toBe(true);
   });

@@ -93,6 +93,16 @@ export const REDACTED_FIELDS = [
   'delivery_city_district',
   'delivery_floor',
   'delivery_address',
+  // Rechnungsdaten eines Kunden (ADR 0069, Nachtrag 2026-12-16); die uebrigen Felder stehen oben. `country` wie `city`
+  // nur genau: ein Laendercode, keine Endung. Als Teil einer Kunden- oder Rechnungsanschrift gelten beide auch dort.
+  'company_name',
+  'country',
+  'contact_city',
+  'billing_city',
+  'contact_country',
+  'billing_country',
+  'tax_number',
+  'vat_id',
   // Standort
   'lat',
   'lng',
@@ -244,6 +254,8 @@ const PERSON_NAME_OWNERS = [
   'actor',
   'owner',
   'employee',
+  // Firma eines Kunden: bei einem Einzelunternehmen der Name der Person.
+  'company',
 ] as const;
 
 // Endungen, die fast immer Personendaten, Zugaenge oder fremden Inhalt tragen (`billing_address`, `refreshToken`,
@@ -277,6 +289,9 @@ const REDACTED_ENDINGS = [
   // Namen und Empfaenger
   ...PERSON_NAME_OWNERS.map((owner) => `${owner}name`),
   'recipient',
+  // Steuernummer und USt-ID
+  'taxnumber',
+  'vatid',
   // Adressen
   'address',
   'addressline1',
@@ -294,6 +309,10 @@ const REDACTED_ENDINGS = [
   'zipcode',
   'plz',
   'citydistrict',
+  'contactcity',
+  'billingcity',
+  'contactcountry',
+  'billingcountry',
   'email',
   'forwardedfor',
   // Freitext und Gespraechsinhalte

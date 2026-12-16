@@ -53,7 +53,10 @@ const label = (route: RegisteredRoute): string => `${route.method} ${route.url}`
 
 describe('operator routes of the whole app', () => {
   it('answer 401 without a session on every registered route except sign-in and sign-out', async () => {
-    const built = buildApp({ operator: { host: OPERATOR_HOST, port: 443, totpKey: TOTP_KEY } });
+    // Mit den Rechnungsdaten, die erst ihr Schalter anbietet.
+    const built = buildApp({
+      operator: { host: OPERATOR_HOST, port: 443, totpKey: TOTP_KEY, billingDetails: true },
+    });
     app = built;
     const routes: RegisteredRoute[] = [];
     // Vor `ready` angehaengt: Die Betreiber-Wege entstehen erst beim Laden ihres Plugins.
@@ -64,7 +67,12 @@ describe('operator routes of the whole app', () => {
     await built.ready();
 
     expect(routes.map(label)).toEqual(
-      expect.arrayContaining([...OPEN_ROUTES, 'GET /api/operator/session']),
+      expect.arrayContaining([
+        ...OPEN_ROUTES,
+        'GET /api/operator/session',
+        'GET /api/operator/customers/:tenantId/billing-details',
+        'PUT /api/operator/customers/:tenantId/billing-details',
+      ]),
     );
     const guarded = routes.filter((route) => !OPEN_ROUTES.includes(label(route)));
     expect(guarded.length).toBeGreaterThan(0);
