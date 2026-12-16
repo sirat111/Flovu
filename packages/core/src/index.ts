@@ -362,6 +362,14 @@ export { mayCancel, type CancelRight, type CancelRightInput } from './cancel-rig
 export { checkEndReason, type EndReasonCheck, type EndReasonInput } from './end-reason-rule.js';
 export { advanceOrder } from './advance-order.js';
 export { acknowledgeOrder } from './acknowledge-order.js';
+export {
+  countExpiredUnacknowledgedOrders,
+  listDueUnacknowledgedOrders,
+  listRecordedUnacknowledgedPrints,
+  recordUnacknowledgedPrint,
+  UNACKNOWLEDGED_PRINT_AFTER_MS,
+  UNACKNOWLEDGED_PRINT_MAX_AGE_MS,
+} from './record-unacknowledged-print.js';
 export { completeDeliveryAddress } from './complete-delivery-address.js';
 export { changeOrderNote } from './change-order-note.js';
 export { rescheduleOrder } from './reschedule-order.js';

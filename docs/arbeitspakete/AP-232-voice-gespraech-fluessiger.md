@@ -1,14 +1,14 @@
 # AP-232 · Anrufmanager KI: Gespräch ohne Umwege
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-15 · **Zuletzt geändert:** 2026-12-15
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-15 · **Zuletzt geändert:** 2026-12-16
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-15 („Jetzt gleich“)
-- **Phase:** Vorführen
+- **Phase:** Sichern
 - **Rang:** 2.995975 — Nutzen: kürzere Telefonbestellung; Befunde aus dem ersten echten Gespräch (AP-210, W1)
 - **Epic:** AP-192
-- **In Arbeit seit:** 2026-12-15 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-15 · **Fertig am:** 2026-12-16
 
 ## Ziel
 
@@ -55,14 +55,19 @@ Das erste Testgespräch dauerte länger als nötig: Größe doppelt erfragt, Ang
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — `/review` durch `code-reviewer`, `voice-integrator`, `compliance-guard` (ohne Vorwissen), Blocker: keine; Befunde eingearbeitet, nachgeprüft
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün am 2026-12-15, `pnpm audit --prod` ohne Fund
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …
+- [x] 6 · Vorführen und Sichern — Sirat hat das zweite Testgespräch geführt und bestätigt am 2026-12-16 („insgesamt gut“); ob die Bestellung in der Annahme stand, hat er nicht eigens bestätigt
 
 ## Braucht von Sirat
 
-- Ausliefern, veröffentlichen und ein zweites Testgespräch, je mit eigenem Ja.
+- Erledigt am 2026-12-16: ausgeliefert, veröffentlicht, zweites Testgespräch geführt.
 
 ## Ergebnis
 
-Gebaut und geprüft, noch nicht ausgeliefert. Erst ein echtes Gespräch zeigt: ob die KI nach einer Fehlerantwort ihren Aufruf wirklich berichtigt, wie lang die Stille beim Angebot ohne Wartesatz ist und ob der Name nur einmal erfragt wird.
+Ausgeliefert am 2026-12-16 mit dem Stand `e50f9b56`; Vorlage Version 5 ist für das Test-Restaurant veröffentlicht (bei Retell Version 1). Der erste Abgleich nach einer Veröffentlichung schrieb einen eigenen Entwurf, `live_flow_shared` trat nicht auf.
 
-Welches Feld in W1 ungültig war, bleibt offen; ab jetzt nennt es das Protokoll.
+Zweites Testgespräch (Abholung, eine Pizza), aus dem Verlauf im Dashboard:
+
+- **Belegt:** „zweiunddreißig Zentimeter“ trifft die Größe beim ersten Mal; der Name wird vor dem ersten Angebot erfragt; kein Wartesatz beim Angebot, Antwort unter einer Sekunde; zwei Angebote statt drei, das zweite nach einer Namenskorrektur des Gastes; die Bestellung wurde angelegt (Abschluss mit Zeit).
+- **Nicht belegt:** Größe gleich im ersten Satz (der Gast nannte sie erst auf Nachfrage); stille Berichtigung nach einer Fehlerantwort (kam nicht vor); Server-Protokoll nicht gelesen.
+- **Dauer:** wieder rund 2 Minuten. 44 Sekunden bis zur ersten Prüfung eines Gerichts, rund 25 Sekunden für die Namenskorrektur.
+- **Folge:** Begrüßung, Einstiegsfrage, Größenfrage und Ausreden in [AP-233](AP-233-voice-kurzer-einstieg.md). Offen ohne Paket: Nach einer Namenskorrektur fragt die KI erst „Ist das dann alles?“ und liest dann die ganze Zusammenfassung neu.

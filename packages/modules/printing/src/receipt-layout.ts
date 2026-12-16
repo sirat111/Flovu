@@ -60,7 +60,7 @@ export type ReceiptInput = ReceiptBase &
     | { readonly bon_type: Extract<PrintBonType, 'changed'>; readonly changed: ChangedBon }
   );
 
-// Kopfbalken eines Bons, der nicht der Erstdruck ist, mit der Zeile darunter.
+// Kopfbalken eines Bons, der kein gewöhnlicher Erstdruck ist, mit der Zeile darunter.
 interface Banner {
   readonly title: string;
   readonly detail: string;
@@ -131,11 +131,15 @@ export function renderReceipt(input: ReceiptInput): ReceiptLine[] {
 
 // Ein Nachdruck muss sich auf einen Blick vom Erstdruck unterscheiden, sonst kocht die Küche doppelt (FA-06 4d); die
 // Zeiten darunter zeigen, welcher von zwei Bons der neuere ist (Bon-Muster Nr. 8). Ebenso der geänderte Bon mit
-// Fassung und Uhrzeit der Änderung (FA-06 4e, Bon-Muster Nr. 7).
+// Fassung und Uhrzeit der Änderung (FA-06 4e, Bon-Muster Nr. 7). Ein Erstdruck einer nicht quittierten Bestellung kann nur
+// der Notdruck sein (FA-06 2a, Bon-Muster Nr. 6); wird vor dem Abholen noch quittiert, entfällt der Balken, er wäre dann
+// falsch.
 function bannerOf(input: ReceiptInput, timezone: string): Banner | null {
   switch (input.bon_type) {
     case 'initial':
-      return null;
+      return input.order.acknowledged
+        ? null
+        : { title: 'NICHT QUITTIERT', detail: 'Von selbst gedruckt · bitte noch quittieren' };
     case 'reprint':
       return { title: 'NACHDRUCK', detail: reprintTimes(input.reprint, timezone) };
     case 'changed': {

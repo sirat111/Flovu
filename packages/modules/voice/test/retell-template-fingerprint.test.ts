@@ -12,6 +12,7 @@ const FROZEN: Readonly<Record<number, { readonly sha256: string; readonly bytes:
   3: { sha256: '09ff2c3caada30e0a7e77e7b1a13e4c2f343c63c1c7ff6564baf28b53108d86f', bytes: 27365 },
   4: { sha256: 'a19ac7ff9344ef201702f8dc9aec32380a9864546983bd68f1813b09abb96f6c', bytes: 31429 },
   5: { sha256: '2008eae97dee14d74c7ea39a4dcb7f04c2826d0b38be6a028d47dc134407b7d3', bytes: 39126 },
+  6: { sha256: 'f884631c6fc4d39a1e33dce705832b59e26ea0ad9219ba3d96f8b4505cc7c24c', bytes: 41026 },
 };
 
 describe('the Retell template is frozen per version', () => {

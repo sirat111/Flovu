@@ -75,6 +75,8 @@ export interface OperatorRoutesOptions {
   // Zugriff des Kontos auf den Betrieb eines Restaurants endet mit ihr (ADR 0075 Punkt 2). Als Rueckruf, damit dieser
   // Ordner den Speicher der Zugriffs-Sitzungen nicht kennt.
   readonly onSessionEnded?: OperatorSessionEnded;
+  // Wege der Rechnungsdaten; ohne Angabe aus.
+  readonly billingDetails?: boolean;
 }
 
 // Alter Name fuer bestehende Tests; neuer Code nimmt `OperatorAreaPlugin` aus `areas/types.ts`.
@@ -302,6 +304,7 @@ export const operatorRoutes: FastifyPluginAsync<OperatorRoutesOptions> = async (
       return reply.code(200).send(state);
     });
 
-    for (const area of areas) await guarded.register(area, { now: opts.now });
+    const areaOptions = { now: opts.now, billingDetails: opts.billingDetails ?? false };
+    for (const area of areas) await guarded.register(area, areaOptions);
   });
 };

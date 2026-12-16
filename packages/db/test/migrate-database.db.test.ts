@@ -367,9 +367,9 @@ describe('migrateDatabase: rights of a required role on the operator tables', ()
       'select, insert, update (password_hash, totp_secret_enc, totp_last_step, totp_failures, credentials_changed_at, locked_at, disabled_at)',
     ],
     [
-      'the rights on the audit log, with the customer',
+      'the rights on the audit log, with the customer and the changed fields',
       'operator_audit_log',
-      'select, insert (action, account_id, via, customer_tenant_id)',
+      'select, insert (action, account_id, via, customer_tenant_id, changed_fields)',
     ],
     // Das Verzeichnis der Restaurants liest die Rolle nur (ADR 0069, Nachtrag 2026-12-10).
     ['the read right on the tenant directory', 'tenant_directory', 'select'],
@@ -377,6 +377,14 @@ describe('migrateDatabase: rights of a required role on the operator tables', ()
       'the rights on the price list',
       'operator_price_list_versions',
       'select, insert (valid_from, commission_rate_bp, setup_fee_cents, base_price_cents, kitchen_price_cents, kitchen_station_price_cents, driver_price_cents, website_price_cents, phone_ai_price_cents, whatsapp_price_cents)',
+    ],
+    // Rechnungsdaten schreibt sie selbst, aber nur spaltenweise (ADR 0069, Nachtrag 2026-12-16).
+    [
+      'the rights on the billing details',
+      'operator_billing_details',
+      `select,
+       insert (tenant_id, company_name, street, postal_code, city, country, tax_number, vat_id, contact_name, contact_email, contact_phone),
+       update (company_name, street, postal_code, city, country, tax_number, vat_id, contact_name, contact_email, contact_phone, version)`,
     ],
   ])('finds no problem for %s', async (_label, table, rights) => {
     await withGrant(
@@ -408,8 +416,12 @@ describe('migrateDatabase: rights of a required role on the operator tables', ()
     ['operator_audit_log', 'insert'],
     ['operator_audit_log', 'insert (occurred_at)'],
     ['operator_audit_log', 'update (action)'],
+    ['operator_audit_log', 'update (changed_fields)'],
     ['operator_audit_log', 'delete'],
     ['operator_audit_log', 'truncate'],
+    ['operator_audit_log', 'references'],
+    ['operator_audit_log', 'references (action)'],
+    ['operator_audit_log', 'trigger'],
     ['operator_audit_log', 'maintain'],
     ['tenant_directory', 'insert'],
     ['tenant_directory', 'insert (tenant_id)'],
@@ -432,6 +444,17 @@ describe('migrateDatabase: rights of a required role on the operator tables', ()
     ['operator_price_list_versions', 'references'],
     ['operator_price_list_versions', 'trigger'],
     ['operator_price_list_versions', 'maintain'],
+    ['operator_billing_details', 'insert'],
+    ['operator_billing_details', 'insert (version)'],
+    ['operator_billing_details', 'insert (created_at)'],
+    ['operator_billing_details', 'update'],
+    ['operator_billing_details', 'update (tenant_id)'],
+    ['operator_billing_details', 'update (created_at)'],
+    ['operator_billing_details', 'delete'],
+    ['operator_billing_details', 'truncate'],
+    ['operator_billing_details', 'references'],
+    ['operator_billing_details', 'trigger'],
+    ['operator_billing_details', 'maintain'],
   ])(
     'applies nothing and names a right beyond the operator migrations on %s: %s',
     async (table, right) => {

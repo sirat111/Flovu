@@ -10,8 +10,8 @@ import { connectOperator } from './helpers/operator-client.js';
 
 // Konto-Spalten und Protokoll der Betreiber-Anmeldung (ADR 0071 Punkt 6, Migration nach 0055). `fluvo_operator` liest
 // und legt Konten an (mit `id` aus dem Code) und ändert nur die Spalten der Anmeldung; `login_name` und `id` nie,
-// löschen und leeren nie. Das Protokoll bleibt nur anfügbar; eingefügt werden nur Handlung, Konto und Weg, die
-// Handlung aus einer festen Liste. `fluvo_app` hat weiter keinerlei Recht. Geprüft als Laufzeitrollen; den Katalog
+// löschen und leeren nie. Das Protokoll bleibt nur anfügbar; eingefügt werden nur Handlung, Konto, Weg, Kunde und
+// geänderte Feldnamen, die Handlung aus einer festen Liste. `fluvo_app` hat weiter keinerlei Recht. Geprüft als Laufzeitrollen; den Katalog
 // liest die Eigentümer-Rolle.
 
 const OPERATOR = 'fluvo_operator';
@@ -294,7 +294,7 @@ describe('operator_audit_log with account and way', () => {
     expect([...new Set(listed)].sort()).toEqual([...OPERATOR_AUDIT_ACTIONS].sort());
   });
 
-  it('lets fluvo_operator insert only action, account, way and customer', async () => {
+  it('lets fluvo_operator insert only action, account, way, customer and changed fields', async () => {
     const result = await migrator.query<{ column_name: string }>(
       `select a.attname as column_name
          from pg_attribute a
@@ -306,6 +306,7 @@ describe('operator_audit_log with account and way', () => {
     expect(result.rows.map((row) => row.column_name)).toEqual([
       'account_id',
       'action',
+      'changed_fields',
       'customer_tenant_id',
       'via',
     ]);
@@ -331,12 +332,20 @@ describe('operator_audit_log with a customer', () => {
     await closeQuietly(migrator);
   });
 
+  // Die Änderung der Rechnungsdaten nennt zusätzlich die geänderten Felder (ADR 0071, Nachtrag 2026-12-16); wie die
+  // Regel dafür greift, prüft operator-changed-fields.db.test.ts.
   const append = (action: string, customerTenantId: string | null) =>
-    operator.query(
-      `insert into operator_audit_log (action, account_id, via, customer_tenant_id)
-       values ($1, $2, 'web', $3)`,
-      [action, accountId, customerTenantId],
-    );
+    action === 'operator.billing_details_changed'
+      ? operator.query(
+          `insert into operator_audit_log (action, account_id, via, customer_tenant_id, changed_fields)
+           values ($1, $2, 'web', $3, array['city'])`,
+          [action, accountId, customerTenantId],
+        )
+      : operator.query(
+          `insert into operator_audit_log (action, account_id, via, customer_tenant_id)
+           values ($1, $2, 'web', $3)`,
+          [action, accountId, customerTenantId],
+        );
 
   it.each(OPERATOR_CUSTOMER_AUDIT_ACTIONS)(
     'accepts %s with a customer and reads it back',

@@ -11,11 +11,14 @@ Wo der Code liegt: Modul `packages/modules/printing` (Auslöser `handlers.ts`, W
 
 ## Wann ein Auftrag entsteht
 
-Das Modul meldet sich am Ereignis-Verteiler an (`registerPrintingModule`) und hört auf sechs Ereignisse:
+Das Modul meldet sich am Ereignis-Verteiler an (`registerPrintingModule`) und hört auf sieben Ereignisse:
 
 - **`order.created` → `queueInitialPrintJobs`:** Erstdruck (`bon_type = 'initial'`, `triggered_by = 'ack'`), aber **nur wenn die Bestellung quittiert ist** (`orders.acknowledged`). Quittiert angelegt wird heute die Handanlage am Tablet (ADR 0010). Entschieden wird am Merkmal `acknowledged`, nie am Kanal (Regel 3).
 - **`order.acknowledged` → `queueAcknowledgedPrintJobs`:** Erstdruck einer **nicht quittiert angelegten** Bestellung (so legt die Telefon-KI an), sobald die Annahme sie quittiert. Derselbe Weg und derselbe Schlüssel wie beim Anlegen: Hat `order.created` schon gedruckt, entsteht nichts Neues.
-  Für beide Erstdruck-Auslöser gilt dieselbe Ende-Regel: Ist eine erst nach dem Anlegen quittierte Bestellung beim Zustellen schon storniert oder beendet, entsteht nichts — auch dann nicht, wenn sie vor der Zustellung von `order.created` quittiert und dann übergeben oder storniert wurde. Eine quittiert angelegte Bestellung druckt beim Anlegen wie bisher; ein Storno zieht ihren wartenden Auftrag zurück.
+- **`order.printed_unacknowledged` → `queueUnacknowledgedPrintJobs`:** Notdruck (FA-06 2a, `triggered_by = 'timeout'`), wenn 2 Minuten niemand quittiert hat. Der Takt `print_timeout` (`unacknowledged-print-timer.ts`, alle 5 s) findet Fälliges bis 60 Minuten nach Eingang und lässt den Kern-Befehl `recordUnacknowledgedPrint` das Ereignis schreiben. Ohne aktiven Drucker entsteht kein Ereignis, sondern eine Meldung je Vorfall; je Serverlauf einmal loggt der Takt, wie viele schon zu alt sind (`unacknowledged_print_expired`).
+  Scheitert eine Bestellung, steht ihre Kennung einmal im Log (`unacknowledged_print_failed`); Meldeart `server.print_unacknowledged_skipped`. „Unquittiert gedruckt“ zeigt die offene Liste erst nach der Bestätigung des Druckers (`readPrintedUnacknowledged`).
+  Alle Erstdrucke prüfen zuerst, ob schon ein Erstdruck lebt oder auf Papier ist, gleich für welches Exemplar; sonst käme nach einem Artwechsel ein zweiter Satz. Ein Exemplar, das an einem widerrufenen Drucker wartet, weicht, sobald ein aktiver da ist, auch wenn das andere schon gedruckt ist; der Ersatz trägt den Schlüssel `initial:<order_id>:<copy>:<device_id>`. Quittiert niemand, legt der Takt ihn nach (`ordersMissingFirstPrint`, `placeMissingFirstPrints`), bis 60 Minuten nach Eingang.
+  Für die Erstdruck-Auslöser beim Anlegen und Quittieren gilt dieselbe Ende-Regel: Ist eine erst nach dem Anlegen quittierte Bestellung beim Zustellen schon storniert oder beendet, entsteht nichts — auch dann nicht, wenn sie vor der Zustellung von `order.created` quittiert und dann übergeben oder storniert wurde. Eine quittiert angelegte Bestellung druckt beim Anlegen wie bisher; ein Storno zieht ihren wartenden Auftrag zurück.
 - **`order.reprinted` → `queueReprintJob`:** Nachdruck eines Exemplars (`bon_type = 'reprint'`, `triggered_by = 'manual'`), ausgelöst von „Ausdrucken“ im Detailblatt von „Heute“ über den Kern-Befehl `requestReprint`. Entfällt der Nachdruck (Bestellung storniert, kein aktiver Drucker, für das Exemplar ist schon ein Auftrag offen), schreibt das Modul eine Warnzeile und wirft nicht.
 - **`order.changed_bon_requested` → `queueChangedBonJobs`:** geänderter Bon je Exemplar (`bon_type = 'changed'`, FA-06 4e, FA-11), auf Wunsch des Personals. Entfällt er mangels aktivem Drucker, erfährt es der Server über `onChangedBonSkipped`.
 - **`order.amended` → `followOrderType`:** Artwechsel vor dem ersten Druck (ADR 0008): wartende Exemplare der alten Art werden zurückgezogen, fehlende der neuen angelegt. Ist schon etwas auf Papier, druckt nichts von selbst.
@@ -32,7 +35,7 @@ Exemplare je Bestellart (`printCopiesFor`, ADR 0008): Lieferung `station` + `fah
 - `failed`: der Drucker meldete einen Fehler, oder der Auftrag ließ sich nicht rendern (`job_unreadable`, `bon_type_not_supported`, `order_unreadable`, `render_failed`) — dann zusätzlich Meldung `server.print_job_unprintable` an den Fehler-Meldeweg (ADR 0060).
 - `withdrawn`: zurückgezogen, druckt nie. Gesetzt beim Storno (`withdrawQueuedPrintJobs`, und beim Abholen, wenn die Bestellung inzwischen storniert ist), beim Artwechsel vor dem ersten Druck und wenn ein Nachdruck oder geänderter Bon einen alten offenen Auftrag des Exemplars ablöst.
 
-Herkunft steht getrennt in `triggered_by`: `ack`, `timeout`, `manual`. `timeout` ist vorgesehen, aber nicht gebaut.
+Herkunft steht getrennt in `triggered_by`: `ack`, `timeout` (Notdruck), `manual`.
 
 ## Ablauf mit dem Drucker (alles auf `/api/cloudprnt`)
 
@@ -53,13 +56,12 @@ Ein abgeholter, unbestätigter Auftrag wird beim nächsten Abholen erneut ausgeg
 
 ## Bon-Inhalt
 
-`renderReceipt(input) → ReceiptLine[]` ist eine reine Funktion (Bestelldetail, Restaurant-Profil, Exemplar rein; Zeilen raus), `encodeStarPrnt` macht daraus Druckerbefehle. Inhalt heute: Logo, Bestellnummer und Bestellart groß, bei Lieferung „Exemplar … · n von 2“, beim Nachdruck Balken „NACHDRUCK“ mit Zeiten, Vorbestellung, Zielzeit (ohne bestätigte Zeit die von der Telefon-KI vorgelesene als „ca. N Min (KI)“, sonst „Ohne Zeitangabe“; ADR 0070), Eingang mit Kanal, Positionen mit Wahlgruppen, Extras, Weglassungen, Notizen, Angeboten und Kombis, Liefergebühr, Gesamtpreis von Hand, GESAMT, Zone, Name, Adresse, „ADRESSE NACHTRAGEN“, Telefon und Notiz des Kunden, Fuß mit Restaurant-Daten, Schnitt. 80 mm, 48 Zeichen je Zeile, Codepage 1252.
+`renderReceipt(input) → ReceiptLine[]` ist eine reine Funktion (Bestelldetail, Restaurant-Profil, Exemplar rein; Zeilen raus), `encodeStarPrnt` macht daraus Druckerbefehle. Inhalt heute: Logo, Bestellnummer und Bestellart groß, bei Lieferung „Exemplar … · n von 2“, beim Nachdruck Balken „NACHDRUCK“ mit Zeiten, beim Notdruck Balken „NICHT QUITTIERT“ (entfällt, wenn vor dem Abholen quittiert wurde), Vorbestellung, Zielzeit (ohne bestätigte Zeit die von der Telefon-KI vorgelesene als „ca. N Min (KI)“, sonst „Ohne Zeitangabe“; ADR 0070), Eingang mit Kanal, Positionen mit Wahlgruppen, Extras, Weglassungen, Notizen, Angeboten und Kombis, Liefergebühr, Gesamtpreis von Hand, GESAMT, Zone, Name, Adresse, „ADRESSE NACHTRAGEN“, Telefon und Notiz des Kunden, Fuß mit Restaurant-Daten, Schnitt. 80 mm, 48 Zeichen je Zeile, Codepage 1252.
 
 Nicht auf dem Bon: Zahlart, QR-Code für den Fahrer (Fahrer-Teil zurückgestellt, ADR 0008), fiskalische Angaben (Modul `fiscal` gibt es noch nicht; das Layout lässt Platz für einen angefügten Block). Der geänderte Bon trägt den Balken „GEÄNDERT“ und die Unterschiede zur vorigen Fassung.
 
 ## Noch nicht gebaut
 
-- **Notdruck nach zwei Minuten** für nicht quittierte Bestellungen (`triggered_by = 'timeout'`, FA-06 2a, ADR 0056). Heute druckt eine nicht quittiert angelegte Bestellung erst, wenn die Annahme sie quittiert; vorher lehnt auch `requestReprint` mit `not_acknowledged` ab.
 - Wahl zwischen mehreren Druckern (Küche/Theke), 58 mm, lokaler Druck ohne Internet (Q8).
 
 ## Rückfall ohne Internet

@@ -12,7 +12,7 @@
 | Erstdruck Lieferung | Handanlage sofort, KI nach Quittierung | zwei Exemplare „Station“ und „Fahrer/Kunde“ (ADR 0008) |
 | Erstdruck Abholung / Mitnehmen | wie oben | ein Exemplar, keine Adresse |
 | Vorbestellung | `is_preorder` | Balken „VORBESTELLUNG“, Datum und Uhrzeit; kein zweiter Bon zur Fälligkeit (FA-06 1b) |
-| Notdruck | KI-Bestellung 2 Min nicht quittiert | Balken „NICHT QUITTIERT“, Zeit laut KI (FA-06 2a); bis das Feld kommt „Zeit offen – bitte zurückrufen“ (E1) |
+| Notdruck | KI-Bestellung 2 Min nicht quittiert | Balken „NICHT QUITTIERT“, darunter „Von selbst gedruckt · bitte noch quittieren“, Zeit laut KI als „ca. N Min (KI)“ (FA-06 2a) |
 | Geändert | Annahme druckt nach „Bestellung ändern“ | Balken „GEÄNDERT“, Fassung; neue Artikel „NEU“, weggefallene unter „ENTFÄLLT“ (E4) |
 | Adresse nachgetragen | Adresse kommt nach dem Druck (ADR 0022) | neuer Fahrer-Bon mit Straße statt „ADRESSE NACHTRAGEN“, nach Pflicht-Hinweis |
 | Nachdruck | Tipp der Annahme, beliebig oft je Exemplar (F1) | Balken „NACHDRUCK“, Uhrzeit des Nachdrucks |
@@ -31,7 +31,7 @@
 | „Für“-Uhrzeit | `due_at` | ja | „Ohne Zeitangabe“ |
 | Datum (nur Vorbestellung) | `due_at` bzw. Wunschzeit | ja | — |
 | Eingang | `received_at` | ja | — |
-| Zeit laut KI (Notdruck) | `quoted_minutes` laut FA-01/FA-06 | **nein**, in keinem Schema | Notdruck ohne Zeit (E1) |
+| Zeit laut KI (Notdruck) | `orders.quoted_minutes` | ja | Notdruck und quittierter Bon ohne bestätigte Zeit |
 | Artikel: Menge, Nummer, Name, Größe, Preis | Positions-Schnappschuss | ja | Nummer und Größe entfallen still |
 | Auswahl, Extras (+), ohne (-) | `choices`, `options`, `removals` | ja | Zeile entfällt |
 | Notiz zum Artikel | `note`, bis 140 Zeichen, **mehrzeilig erlaubt** | ja | entfällt |
@@ -71,7 +71,7 @@
 
 | # | Frage | Entscheidung |
 |---|---|---|
-| E1 | Notdruck soll die KI-Zeit tragen, `quoted_minutes` fehlt. | Feld kommt mit der KI-Anbindung; bis dahin trägt der Notdruck „Zeit offen – bitte zurückrufen“. |
+| E1 | Notdruck soll die KI-Zeit tragen. | Erledigt: `quoted_minutes` ist da, der Notdruck trägt „ca. N Min (KI)“. |
 | E2 | Fahrer-Hinweis des bekannten Lieferorts? | Ja, Zeile „Hinweis Fahrer: …“ unter der Adresse, sobald FA-24 gebaut ist. |
 | E3 | Allergene auf dem Bon? | Nein im Piloten. |
 | E4 | Geänderter Bon markieren? | Ja: ganze neue Fassung, neue Artikel mit „NEU“, weggefallene unter „ENTFÄLLT“. |

@@ -1152,6 +1152,26 @@ describe('reprint notice of a printed delivery in the detail sheet', () => {
     expect(announced()).not.toContain(STREET);
   });
 
+  it('nobody acknowledged yet: the completion is said, the sheet asks to acknowledge first, no notice opens', async () => {
+    const waiting = (order: OrderDetail): OrderDetail => ({ ...order, acknowledged: false });
+    const { api } = makeApi({
+      details: [
+        waiting(detail()),
+        waiting(withNotice(detail({ street: STREET, house_number: HOUSE }))),
+      ],
+      answers: [{ status: 'ok', changed: true, reprintNotice: NOTICE }],
+    });
+    renderWithDecisions(api, decisions().api);
+    const sheet = await openAddressSheet();
+    await fillAndSave(sheet);
+
+    expect(
+      await screen.findByText(/Erst in der Übersicht quittieren/, { selector: '.warn-note' }),
+    ).toBeDefined();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(announced()).toContain(`Adresse von Bestellung ${NUMBER} nachgetragen.`);
+  });
+
   it('the completion that opens the notice: „nachgetragen“ is said in the notice, once, not lost under it', async () => {
     const { api } = makeApi({
       details: [detail(), withNotice(detail({ street: STREET, house_number: HOUSE }))],

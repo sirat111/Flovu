@@ -127,6 +127,10 @@ Drucken gehört zur Grundausstattung; im Piloten **keine** Freischalt-Prüfung j
 - **Bekannte Grenzen (bewusst nicht gebaut).** (a) Stößt der Betreiber eine Bestellung genau in dem Augenblick an, in dem der Verteiler eine jüngere Zeile derselben Bestellung gerade als blockiert beendet, bleibt diese eine Zeile `failed`; ein zweiter Aufruf des Befehls behebt es. (b) Scheitert das Buchen dauerhaft, läuft der Handler in jedem Takt erneut, ohne dass die Versuchsgrenze greift; sichtbar an den Zeilen mit `booked: false`. (c) Übernimmt ein zweiter Verteiler eine Zeile zwischen Zustellversuch und Buchung, loggt nur dieser zweite seinen Versuch. (d) Fehler, die nicht aus einem Handler stammen (verletzte Invariante, Verbindungsabbruch), lassen den Durchlauf des Restaurants scheitern und werden je Restaurant geloggt, nicht je Ereignis gezählt.
 - **Keine Migration, keine neue Abhängigkeit.** Spalten, Prüfbedingungen und Recht gibt es seit Migration 0035. Alarmierung nach außen bleibt AP-089/Q52.
 
+## Nachtrag 2026-12-16: Notdruck als Takt (Punkt 5)
+
+Plan von Sirat am 2026-12-16 freigegeben ([AP-229](../arbeitspakete/AP-229-notdruck.md)). Der Notdruck läuft über `ctx.timers`, alle 5 Sekunden, mit hereingereichter Uhr. Abweichend von Punkt 5 fragt er nicht eine eigene Tabelle des Moduls: Vor dem Notdruck gibt es keinen Druckauftrag, an dem man Überfälliges sähe. Was fällig ist, liest das Modul über eine Lesefunktion des Kerns; festgehalten wird es über den Kern-Befehl `recordUnacknowledgedPrint`, der unter der Sperre der Bestellung alles noch einmal prüft. Den Druckauftrag legt der Handler auf `order.printed_unacknowledged` an, auf demselben Weg wie jeden Erstdruck.
+
 ## Wann neu bewerten
 
 - Wenn ein zweites Modul dasselbe Ereignis abonniert (F-E) oder mehrere zeitgesteuerte Jobs zusammenkommen (dann pg-boss, F-D).

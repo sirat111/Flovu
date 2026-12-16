@@ -40,6 +40,7 @@ import { BackIcon, BrandButton, NoteIcon, OfflineIcon, PenIcon, TickIcon } from 
 import { BlockedSaidRegion } from '../orders/BlockedSaidRegion';
 import { KEY_REUSED_TEXT, type BlockedSaid } from '../orders/end-actions';
 import { ORDER_TYPE_LABEL, formatAddressLine, formatCents } from '../orders/format';
+import { needsAcknowledgement } from '../orders/needs-ack';
 import { ConfirmSheet } from '../new-order/ConfirmSheet';
 import { DeliveryAddressSection } from '../new-order/DeliveryFields';
 import { PLACE_REJECTION_TEXT, placeSentence } from '../new-order/delivery-format';
@@ -104,8 +105,9 @@ import {
 } from './amend-ticket';
 import { AmendItemsPanel } from './AmendItemsPanel';
 import { AmendTicketHead } from './AmendTicketHead';
-import { ChangedBonOffer, WAITING_TEXT } from './ChangedBonOffer';
+import { ChangedBonOffer, NOT_ACKNOWLEDGED_TEXT, WAITING_TEXT } from './ChangedBonOffer';
 import {
+  NOTICE_AFTER_ACKNOWLEDGING_TEXT,
   NOTICE_UNRECORDABLE_TEXT,
   ORDER_GONE_TEXT,
   ReprintNoticeDialog,
@@ -762,7 +764,7 @@ function AmendEditor({
   const sending = submission.kind === 'sending';
   const step: DraftStep = hasAddressStep(ticket) ? draft.step : 'items';
   const rejection = submission.kind === 'editing' ? submission.rejection : null;
-  const savedNotice = useSavedNotice(submission, changedBon, onDone);
+  const savedNotice = useSavedNotice(submission, changedBon, order, onDone);
 
   const { loadCurrent, onSave, retry, askDiscard, askLeave, discardToChoiceRef } = useAmendSubmit({
     api,
@@ -1245,9 +1247,11 @@ function bonViewOf(
   return printCopies.some((copy) => copy.print === 'pending') ? 'waiting' : 'sentence';
 }
 
-const FAILED_TAIL =
-  'nicht gedruckt — erneut drucken unter „Heute“, Detailblatt der Bestellung, Abschnitt „Ausdrucken“.';
-const FAILED_TEXT = `Bon ${FAILED_TAIL}`;
+function failedText(copy: PrintCopyLabel | null, order: OrderDetail): string {
+  const bon = copy === null ? 'Bon' : `Bon „${COPY_NAME[copy]}“`;
+  const first = needsAcknowledgement(order) ? 'erst in der Übersicht quittieren, dann ' : '';
+  return `${bon} nicht gedruckt — ${first}erneut drucken unter „Heute“, Detailblatt der Bestellung, Abschnitt „Ausdrucken“.`;
+}
 
 // Liegt ein Exemplar draußen und ist ein anderes gescheitert, steht das Angebot da; das gescheiterte wird dazu genannt.
 function failedBesideOffer(
@@ -1259,10 +1263,12 @@ function failedBesideOffer(
 }
 
 // Stand des Pflicht-Hinweises (ADR 0022 Punkt 9): offen, wie er endete, nicht protokollierbar oder gar nicht fällig.
+// `after_acknowledging`: Der Bon kam ohne Quittieren (FA-06 2a), erst danach lässt sich neu drucken.
 // `unconfirmed_print`: unklar, ob „Drucken“ ankam — der geänderte Bon druckt dann vielleicht schon.
 type NoticeState =
   | 'open'
   | Exclude<ReprintClosing, null>
+  | 'after_acknowledging'
   | 'unconfirmed_print'
   | 'not_recorded'
   | 'unrecordable'
@@ -1273,8 +1279,10 @@ type NoticeState =
 function initialNotice(
   reprintNotice: ReprintNotice | undefined,
   changedBon: OrderChangedBonApi | undefined,
+  order: OrderDetail,
 ): NoticeState {
   if (reprintNotice === undefined) return 'none';
+  if (needsAcknowledgement(order)) return 'after_acknowledging';
   return changedBon === undefined ? 'unrecordable' : 'open';
 }
 
@@ -1307,12 +1315,13 @@ function endedTextOf(notice: NoticeState, read: GetOrderDetailResult | null): st
 function useSavedNotice(
   submission: AmendSubmission,
   changedBon: OrderChangedBonApi | undefined,
+  order: OrderDetail,
   onDone: (closing?: ReprintClosing) => void,
 ) {
   const [ended, setEnded] = useState<{ readonly closing: ReprintClosing | undefined } | null>(null);
   const noticeOpen =
     submission.kind === 'saved' &&
-    initialNotice(submission.reprintNotice, changedBon) === 'open' &&
+    initialNotice(submission.reprintNotice, changedBon, order) === 'open' &&
     ended === null;
   const onEnded = useCallback((closing: ReprintClosing | undefined) => setEnded({ closing }), []);
   return { noticeOpen, onEnded, done: () => onDone(ended?.closing) };
@@ -1337,6 +1346,13 @@ function NoticeOutcome({ notice, id }: { readonly notice: NoticeState; readonly 
     );
   }
   if (notice === 'unrecordable') return <p className="warn-note">{NOTICE_UNRECORDABLE_TEXT}</p>;
+  if (notice === 'after_acknowledging') {
+    return (
+      <p className="warn-note" id={id}>
+        {NOTICE_AFTER_ACKNOWLEDGING_TEXT}
+      </p>
+    );
+  }
   if (notice === 'gone') return <p id={id}>{ORDER_GONE_TEXT}</p>;
   return null;
 }
@@ -1364,12 +1380,22 @@ function BonArea({
   readonly onSessionExpired: () => void;
 }) {
   const kitchenId = useId();
+  // Der Bon kam ohne Quittieren (FA-06 2a): Das Angebot lehnte der Server ab, bis quittiert ist.
+  if (bonView === 'offer' && needsAcknowledgement(order)) {
+    return (
+      <>
+        {failedCopy === null ? null : <p className="warn-note">{failedText(failedCopy, order)}</p>}
+        <p className="warn-note" id={kitchenId}>
+          {NOT_ACKNOWLEDGED_TEXT}
+        </p>
+        <FinishButton describedBy={kitchenId} onDone={onDone} />
+      </>
+    );
+  }
   if (bonView === 'offer' && changedBon !== undefined) {
     return (
       <>
-        {failedCopy === null ? null : (
-          <p className="warn-note">{`Bon „${COPY_NAME[failedCopy]}“ ${FAILED_TAIL}`}</p>
-        )}
+        {failedCopy === null ? null : <p className="warn-note">{failedText(failedCopy, order)}</p>}
         <ChangedBonOffer
           api={changedBon}
           orderId={order.id}
@@ -1387,7 +1413,7 @@ function BonArea({
         {bonView === 'waiting'
           ? WAITING_TEXT
           : bonView === 'failed'
-            ? FAILED_TEXT
+            ? failedText(null, order)
             : kitchenNoteSentence(printer)}
       </p>
       <FinishButton describedBy={kitchenId} onDone={onDone} />
@@ -1456,18 +1482,27 @@ function AmendDone({
   const outcomeId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [read, setRead] = useState<GetOrderDetailResult | null>(null);
-  const [notice, setNotice] = useState<NoticeState>(() => initialNotice(reprintNotice, changedBon));
+  const [notice, setNotice] = useState<NoticeState>(() =>
+    initialNotice(reprintNotice, changedBon, order),
+  );
   const closingForOverview = overviewClosingOf(notice, read);
   useEffect(() => {
     if (notice !== 'open') onNoticeEnded(closingForOverview);
   }, [notice, closingForOverview, onNoticeEnded]);
   const [said, setSaid] = useState('');
-  // Ohne Zugang für die Wahl hat kein Dialog die Aufforderung gesagt: einmal ansagen, nach dem Einhängen der Region.
-  const unrecordableFromStart = useRef(notice === 'unrecordable');
+  // Kein Dialog hat die Aufforderung gesagt: einmal ansagen, nach dem Einhängen der Region.
+  const silentFromStart = useRef(
+    notice === 'unrecordable'
+      ? NOTICE_UNRECORDABLE_TEXT
+      : notice === 'after_acknowledging'
+        ? NOTICE_AFTER_ACKNOWLEDGING_TEXT
+        : null,
+  );
   useEffect(() => {
-    if (!unrecordableFromStart.current) return;
-    unrecordableFromStart.current = false;
-    queueMicrotask(() => setSaid(NOTICE_UNRECORDABLE_TEXT));
+    const text = silentFromStart.current;
+    if (text === null) return;
+    silentFromStart.current = null;
+    queueMicrotask(() => setSaid(text));
   }, []);
   // Welche Exemplare „Drucken“ angefordert hat; der Satz danach nennt genau diese.
   const [copies, setCopies] = useState<ReprintCopies>('both');
@@ -1579,6 +1614,7 @@ function AmendDone({
         {/* Kein zweites Angebot: Es hieße, einen vielleicht schon gedruckten Bon noch einmal zu drucken. */}
         {/* Ohne Bestellung gibt es keinen Bon mehr anzubieten, ein Storno bekommt keinen (ADR 0009). */}
         {notice === 'unconfirmed_print' ||
+        notice === 'after_acknowledging' ||
         notice === 'gone' ||
         (ended !== null && notice !== 'open' && notice !== 'printed') ? (
           <FinishButton describedBy={outcomeId} onDone={finish} />
@@ -1586,13 +1622,15 @@ function AmendDone({
         {notice !== 'open' &&
         notice !== 'printed' &&
         notice !== 'unconfirmed_print' &&
+        notice !== 'after_acknowledging' &&
         notice !== 'gone' &&
         ended === null ? (
           <BonArea
             bonView={bonView}
             failedCopy={failedBesideOffer(bonView, printCopies)}
             changedBon={changedBon}
-            order={order}
+            // Das neu gelesene Detail: Inzwischen kann ein anderes Gerät quittiert haben.
+            order={read?.status === 'ok' ? read.order : order}
             revision={revision}
             orderType={orderType}
             printer={printer}

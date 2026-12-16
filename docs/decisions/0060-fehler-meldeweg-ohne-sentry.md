@@ -86,6 +86,8 @@ Mitgegeben werden nur Route `none`, der feste `error_type`, höchstens ein SQLST
 
 Öffnet der eingestellte Schlüssel das Geheimnis eines Betreiber-Kontos nicht, geht das als `server.unexpected` mit der Fehlerklasse `OperatorTotpKeyMismatch` an den Meldepunkt.
 
+*Nachtrag 2026-12-16 (AP-229, Notdruck, [ADR 0010](0010-bon-nach-quittierung-hier-essen-raus-nie-abgeholt.md)):* Neue Fehlerart `server.print_unacknowledged_skipped` — eine Bestellung hat niemand quittiert, und auch von selbst kam kein Bon: kein aktiver Drucker (`error_type` `no_printer`, je Vorfall einmal) oder ein gescheiterter Takt `print_timeout` (`tenant_failed`, `scan_failed`, `pass_failed`). Eigene Art neben `server.print_first_bon_skipped`, weil hier im Laden noch niemand von der Bestellung weiß. Welche Bestellung scheiterte, steht nur als Kennung im Log (`unacknowledged_print_failed`).
+
 *Nachtrag 2026-12-11 (Startprobe des Betreiber-Zugangs):* `server.operator_db_unreachable` — beim Start nimmt die Datenbank den Zugang `fluvo_operator` nicht an oder antwortet nicht. Der Server läuft für die Restaurants weiter. Gemeldet wird einmal je Start, nur mit dem SQLSTATE in `error_code` (fehlt, wenn die Datenbank nicht antwortete), ohne Fehlerobjekt, Fehlertext und Rechnernamen.
 
 *Nachtrag 2026-12-16 (Live-Meldung, [ADR 0076](0076-live-meldung-sse-und-signal-aus-der-datenbank.md)):* Drei neue Fehlerarten, nur mit festem Typ, nie mit Inhalt oder Zugangsdaten:

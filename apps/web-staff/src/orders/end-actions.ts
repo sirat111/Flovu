@@ -30,7 +30,7 @@ export interface OrderTarget {
 export type EndSheetDetail = Pick<OrderDetail, 'customer' | 'total_cents' | 'manual_total'>;
 
 // Was das Blatt „Adresse nachtragen“ aus dem Detail nennt und vorbelegt; Personendaten wie oben.
-export type AddressSheetDetail = Pick<OrderDetail, 'customer' | 'total_cents'>;
+export type AddressSheetDetail = Pick<OrderDetail, 'customer' | 'total_cents' | 'acknowledged'>;
 
 // Was das Blatt „Notiz ändern“ nennt und vorbelegt; Personendaten wie oben.
 export type NoteSheetDetail = Pick<OrderDetail, 'customer' | 'total_cents'>;

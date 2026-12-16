@@ -25,7 +25,7 @@ const S6_VERSION = 'S6-v1';
 
 // ---------- Feste Sätze (texte.md §1) ----------
 const S = {
-  S1: 'Hallo, Sie sprechen mit dem KI-Assistenten von {{restaurant_name}}. {{privacy_notice}}Was darf es sein?',
+  S1: 'KI-Assistent von {{restaurant_name}}. {{privacy_notice}}Was darf es sein?',
   S2: 'Ich fasse zusammen: {{quote_summary}} Soll ich das so bestellen?',
   S3: 'Entschuldigung, gerade hat sich an Ihrer Bestellung etwas geändert. {{quote_summary}} Soll ich das so bestellen?',
   S4: 'Übrigens: {{combo_say}} Möchten Sie das Angebot nehmen?',
@@ -39,7 +39,7 @@ const S = {
   S14: 'Das Durchstellen hat leider nicht geklappt. Es ruft Sie jemand vom Restaurant zurück. Auf Wiederhören!',
   S15: 'Das Durchstellen hat leider nicht geklappt. Bitte rufen Sie später noch einmal an. Auf Wiederhören!',
   // S16 mit festen Testwerten für <<Restaurantname>> und <<Datenschutzhinweis>> (aus)
-  S16: 'Hallo, Sie sprechen mit dem KI-Assistenten von Pizzeria Testa. Ich kann gerade keine Bestellung aufnehmen und verbinde Sie jetzt mit dem Restaurant. Falls gerade niemand abnimmt, rufen Sie bitte später noch einmal an.',
+  S16: 'KI-Assistent von Pizzeria Testa. Ich kann gerade keine Bestellung aufnehmen und verbinde Sie jetzt mit dem Restaurant. Falls gerade niemand abnimmt, rufen Sie bitte später noch einmal an.',
   S27: 'Ihre Angaben nutzt {{restaurant_name}} nur für Ihre Bestellung. Mehr zum Datenschutz steht auf der Webseite des Restaurants.',
   S29: 'Ich verbinde Sie jetzt mit dem Restaurant. Falls gerade niemand abnimmt, ruft man Sie zurück.',
   S30: 'Ich verbinde Sie jetzt mit dem Restaurant. Falls gerade niemand abnimmt, rufen Sie bitte später noch einmal an.',
@@ -583,7 +583,7 @@ export const HOERPROBE = [
 ];
 
 export const HOERPROBE_SPAETER = [
-  ['H02', 'S1 mit Datenschutz-Kurzhinweis S27', 'Hallo, Sie sprechen mit dem KI-Assistenten von {{restaurant_name}}. {{privacy_notice_an}}Was darf es sein?'],
+  ['H02', 'S1 mit Datenschutz-Kurzhinweis S27', 'KI-Assistent von {{restaurant_name}}. {{privacy_notice_an}}Was darf es sein?'],
   ['H03', 'S1 Variante ohne Kürzel', 'Hallo, Sie sprechen mit dem digitalen Assistenten von {{restaurant_name}}, einer künstlichen Intelligenz. Was darf es sein?'],
   ['H05', 'S2 Abholung mit Namen', 'Ich fasse zusammen: Eine Tagliatelle Bolognese zum Abholen auf den Namen Testkund. Zusammen neun Euro fünfzig. Ihre Bestellung ist in etwa zwanzig Minuten abholbereit. Bezahlt wird bei der Abholung. Soll ich das so bestellen?'],
   ['H06', 'S2 gemerkte Adresse, Stufe (b)', 'Ich fasse zusammen: Zwei große Pizza Salami zur Lieferung in die Teststraße. Zusammen zweiundzwanzig Euro mit Liefergebühr. Wir sind in etwa fünfundvierzig Minuten bei Ihnen. Bezahlt wird bar beim Fahrer. Soll ich das so bestellen?'],
@@ -602,7 +602,7 @@ export const HOERPROBE_SPAETER = [
   ['H29', 'S19 Großbestellung', 'Eine so große Bestellung nimmt das Restaurant lieber selbst auf.'],
   ['H30', 'S20 außerhalb des Liefergebiets', 'In die Beispielstraße liefern wir leider nicht. Möchten Sie die Bestellung abholen?'],
   ['H31', 'S21 Artikel aus', 'Die Pizza Tonno ist heute leider aus. Darf es etwas anderes sein?'],
-  ['H32', 'S22 Größe fehlt', 'Die Pizza Salami gibt es klein, groß und als Familienpizza. Welche Größe möchten Sie?'],
+  ['H32', 'S22 Größe fehlt, dann passt sie nicht', 'Pizza Salami, welche Größe? … Pizza Salami gibt es in klein, groß oder Familienpizza. Welche Größe?'],
   ['H33', 'S23 Extra mit Aufpreis', 'Extra Käse kostet bei der großen Pizza einen Euro fünfzig mehr.'],
   ['H34', 'S24 Allergene, keine Angabe', 'Dazu habe ich leider keine Angabe. Soll ich Sie mit dem Restaurant verbinden?'],
   ['H35', 'S24 Allergene zu Extras', 'Zu Extras habe ich keine Angabe. Soll ich Sie mit dem Restaurant verbinden?'],

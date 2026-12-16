@@ -162,3 +162,16 @@ Gilt ab `TEMPLATE_VERSION = 5` (AP-232). Anlass: das erste echte Gespräch.
 - Nach `invalid_arguments` berichtigt die KI ihren Aufruf einmal still (`quote_retry`); beim zweiten Mal bittet sie den Gast mit festem Satz, die Bestellung zu wiederholen (`quote_again`). Ohne ein Wort des Gastes dreht sich nichts im Kreis.
 - Regel `combo_hint_after_quote` verlangt den Kombi-Hinweis an jeder Stelle, die ein gelungenes Angebot erkennt.
 - Jeder Knoten hat einen festen Platz in der Ansicht des Dashboards. Er wirkt nicht auf das Gespräch und zählt beim Zurücklesen nicht: Ein verschobener Knoten hält den Abgleich nicht an, der nächste Abgleich schiebt ihn zurück.
+
+## Nachtrag 2026-12-16: Version 6 — kurzer Einstieg
+
+Gilt ab `TEMPLATE_VERSION = 6` (AP-233). Anlass: Testgespräche mit Version 5.
+
+- Die KI-Ansage ist kürzer: „KI-Assistent von {{restaurant_name}}. {{privacy_notice}}Was darf es sein?“ Sie bleibt der feste, nicht unterbrechbare erste Satz ([FEST 14]).
+- Hat der Gast noch kein Gericht genannt, fragt die KI nur „Was möchten Sie bestellen?“. Ohne genannte Menge gilt eins; nach der Menge fragt sie nur, wenn sie unklar ist. Grund: Aus „jedes Gericht mit Menge“ hatte das Modell eine Doppelfrage mit angehängter Bestellart gemacht.
+- Reihenfolge der Fragen: Gerichte → „Darf es sonst noch etwas sein?“ → nur wenn offen die Bestellart → Name. Was der Gast von sich aus sagt, übernimmt sie ohne Nachfrage.
+- Die Größe gibt die KI als `size` nur mit den Worten des Gastes zur Größe zurück, auch nach der Rückfrage nach der Größe; der Server ordnet sie zu. „Die große“ ordnet er nur zu, wenn ein Größenname das Wort trägt oder zwei bis drei Größen nach Maß vergleichbar sind; sonst, und bei einer Rückfrage wie „die große?“, nennt er die Größen. Ändert sich die Größe, lässt sie `variant_id` weg; `size` und `variant_id` nie zusammen. `variant_id` nur beim erneuten Prüfen eines bestätigten Gerichts mit gleicher Größe. Dass die KI keine Größen-Kennung aus einer Liste wählt (Regel 5), verlangt nur der Prompt: `size_unknown` liefert die Kennungen weiterhin mit.
+- Ohne genannte Größe fragt der Server beim ersten Aufruf mit dem Gericht („Pizza Funghi, welche Größe?“); die Größen nennt er, sobald der Aufruf eine Größe oder die `item_id` trägt. Fragt der Gast zurück, welche es gibt, ruft die KI mit der `item_id` ohne `size` erneut auf.
+- Steht die Bestellart fest, gibt die KI `order_type` bei jedem Aufruf von `check_menu_item` mit, sonst nicht. Solange der Aufruf keine Bestellart trägt, nennt der Satz zu einem Treffer keinen Betrag, nur „…, notiert.“: Der Kern rechnet dann mit Lieferung, und der Preis kann je Bestellart verschieden sein. Den Betrag hört der Gast in der Zusammenfassung. Hat der Server ein Gericht so bestätigt, bestätigt die KI es nicht noch einmal.
+- Nach `retry_call` berichtigt die KI auch `check_menu_item` sofort und still.
+- `responsiveness` setzt die Vorlage bewusst nicht (Sirat, 2026-12-16): Laut Retell-Doku ist es eine feste Pause vor jeder Antwort (1 ohne Pause, 0,9 eine Sekunde, jedes weitere Zehntel eine halbe Sekunde mehr), 0,8 hieße also anderthalb Sekunden in jeder Runde; ob der Gast mitten im Satz ist, berücksichtigt Retell ohnehin.

@@ -185,7 +185,7 @@ function measureAt(
   return plain.measure.unit === undefined && ARTICLES.has(token) ? undefined : plain;
 }
 
-function parse(raw: string): Parsed {
+function parse(raw: string, fillers: ReadonlySet<string> = FILLERS): Parsed {
   const tokens = tokensOf(raw);
   const measures: Measure[] = [];
   const words: string[] = [];
@@ -194,7 +194,7 @@ function parse(raw: string): Parsed {
     const found = measureAt(tokens, at);
     if (found === undefined) {
       const token = tokens[at] ?? '';
-      if (!FILLERS.has(token)) words.push(token);
+      if (!fillers.has(token)) words.push(token);
       at += 1;
     } else {
       measures.push(found.measure);
@@ -222,11 +222,15 @@ const maybeQuantity = (measure: Measure): boolean =>
 // „grosse“ passt zu „gross“.
 const sameWord = (a: string, b: string): boolean => a.startsWith(b) || b.startsWith(a);
 
+// „die grosse?“ fragt zurueck, statt zu waehlen. Vor dem Zerlegen pruefen, denn dabei faellt das Zeichen weg.
+const isQuestion = (spoken: string): boolean => spoken.includes('?');
+
 // Die eine Groesse, deren Mass der Gast nennt; sagt er mehr dazu („die grosse mit …“), muss auch das zu ihr passen.
 export function pickBySpokenSize<T extends { readonly name: string }>(
   sizes: readonly T[],
   spoken: string,
 ): T | null {
+  if (isQuestion(spoken)) return null;
   const wanted = parse(spoken);
   const [measure, second] = wanted.measures;
   if (measure === undefined || second !== undefined) return null;
@@ -242,4 +246,165 @@ export function pickBySpokenSize<T extends { readonly name: string }>(
   return only === undefined || more !== undefined || only.onMenu.measures.length > 1
     ? null
     : only.size;
+}
+
+// „die grosse“, „eine kleine“: eine Stufe statt eines Masses. Nur diese ganzen Woerter (nach `normalizeSearchText`);
+// „mittelgross“, „groesste“ oder „normal“ sind keine Stufe, weil sie keine eindeutige Groesse benennen.
+type Level = 'small' | 'medium' | 'large';
+const LEVEL_WORDS: Readonly<Record<string, Level>> = {
+  klein: 'small',
+  kleine: 'small',
+  kleinen: 'small',
+  kleines: 'small',
+  kleinem: 'small',
+  mittel: 'medium',
+  mittlere: 'medium',
+  mittleren: 'medium',
+  mittlerer: 'medium',
+  mittleres: 'medium',
+  mittlerem: 'medium',
+  gross: 'large',
+  grosse: 'large',
+  grossen: 'large',
+  grosser: 'large',
+  grosses: 'large',
+  grossem: 'large',
+};
+// Steigerungen („kleiner bitte“, „die groessere“) heissen bei drei Groessen „eine Nummer anders“, nicht die kleinste
+// oder groesste; sie zaehlen darum nur bei genau zwei. „kleiner“ steht hier, weil es zugleich Grundform („ein kleiner“)
+// und Steigerung ist. „groesser“ dagegen nicht: Die Normalisierung macht nur „ß“ zu „ss“ und laesst „ö“ stehen, also
+// bleibt „grösser“ von „grosser“ (= „großer“) verschieden.
+const COMPARATIVE_WORDS: Readonly<Record<string, Level>> = {
+  kleiner: 'small',
+  kleinere: 'small',
+  kleineren: 'small',
+  kleinerer: 'small',
+  kleineres: 'small',
+  kleinerem: 'small',
+  grösser: 'large',
+  grössere: 'large',
+  grösseren: 'large',
+  grösserer: 'large',
+  grösseres: 'large',
+  grösserem: 'large',
+};
+
+// Was neben einem Stufenwort stehen darf: Artikel und Gespraechsfuellsel. Bewusst enger als `FILLERS`: „zu gross“,
+// „von der grossen“ oder „die grosse mit …“ meinen nicht oder nicht nur die Stufe.
+const LEVEL_FILLERS: ReadonlySet<string> = new Set([
+  ...ARTICLES,
+  'der',
+  'die',
+  'das',
+  'den',
+  'dem',
+  'bitte',
+  'grösse',
+  'ja',
+  'dann',
+  'doch',
+  'lieber',
+  'also',
+  'mal',
+  'einmal',
+  'gern',
+  'gerne',
+  'okay',
+  'ok',
+  'ähm',
+  'äh',
+  'hm',
+  'ich',
+  'nehme',
+  'nehm',
+  'hätte',
+  'möchte',
+  'will',
+  'würde',
+  'eher',
+  'nur',
+  'wir',
+  'nehmen',
+]);
+
+const levelOf = (word: string): Level | undefined =>
+  own(LEVEL_WORDS, word) ?? own(COMPARATIVE_WORDS, word);
+
+const levelsOf = (words: readonly string[]): ReadonlySet<Level> =>
+  new Set(words.flatMap((word) => levelOf(word) ?? []));
+
+// Die Stufe, die der Gast nennt: daneben nur Fuellwoerter, kein Mass und keine zweite Stufe. Ein weiteres Wort
+// („nicht“, „zu“, ein Gericht) kann die Bedeutung kippen, darum dann keine.
+function spokenLevel(
+  spoken: string,
+): { readonly level: Level; readonly comparative: boolean } | undefined {
+  if (isQuestion(spoken)) return undefined;
+  const { measures, words } = parse(spoken, LEVEL_FILLERS);
+  if (measures.length > 0 || words.length === 0) return undefined;
+  if (!words.every((word) => levelOf(word) !== undefined)) return undefined;
+  const [level, other] = levelsOf(words);
+  if (level === undefined || other !== undefined) return undefined;
+  return { level, comparative: words.some((word) => own(COMPARATIVE_WORDS, word) !== undefined) };
+}
+
+// Das Mass einer Groesse in der kleinsten Einheit ihrer Dimension, oder keines, wenn der Name nicht genau ein Mass mit
+// Einheit traegt.
+function amountOf(
+  name: string,
+): { readonly dimension: Dimension; readonly amount: number } | undefined {
+  const [measure, second] = parse(name).measures;
+  if (measure?.unit === undefined || second !== undefined) return undefined;
+  return { dimension: measure.unit.dimension, amount: measure.milli * measure.unit.factor };
+}
+
+// Die Groesse, deren Name die Stufe traegt; `undefined`, wenn kein Name ein Stufenwort traegt (dann zaehlt das Mass).
+function pickByLevelInName<T extends { readonly name: string }>(
+  sizes: readonly T[],
+  level: Level,
+): T | null | undefined {
+  const named = sizes.map((size) => ({ size, levels: levelsOf(parse(size.name).words) }));
+  if (named.some(({ levels }) => levels.size > 1)) return null;
+  if (!named.some(({ levels }) => levels.size > 0)) return undefined;
+  const [only, more] = named.filter(({ levels }) => levels.has(level));
+  return only === undefined || more !== undefined ? null : only.size;
+}
+
+// Die eine Groesse, die eine gesagte Stufe meint. Traegt ein Name der Karte selbst ein Stufenwort („Party gross“),
+// meint der Gast diesen Namen, nicht das Mass: Dann zaehlt nur die eine Groesse mit dieser Stufe im Namen. Traegt
+// irgendein Name mehr als eine Stufe („Gross mit kleinem Salat“, „Klein bis mittel“), ist offen, welche Stufe den
+// Namen ausmacht: dann keine. Sonst wird
+// nach Mass sortiert, aber nur, wenn die Stufe eindeutig ist: zwei Groessen (klein, gross) oder drei (dazu mittel),
+// jede mit genau einem Mass derselben Dimension, alle verschieden. Ab vier Groessen ist „gross“ keine bestimmte mehr.
+export function pickBySizeWord<T extends { readonly name: string }>(
+  sizes: readonly T[],
+  spoken: string,
+): T | null {
+  const said = spokenLevel(spoken);
+  if (said === undefined || (said.comparative && sizes.length !== 2)) return null;
+  const { level } = said;
+
+  const byName = pickByLevelInName(sizes, level);
+  if (byName !== undefined) return byName;
+
+  const measured: { readonly size: T; readonly amount: number }[] = [];
+  let dimension: Dimension | undefined;
+  for (const size of sizes) {
+    const found = amountOf(size.name);
+    if (found === undefined || (dimension !== undefined && found.dimension !== dimension)) {
+      return null;
+    }
+    dimension = found.dimension;
+    measured.push({ size, amount: found.amount });
+  }
+  const ordered = measured.sort((a, b) => a.amount - b.amount);
+  if (new Set(ordered.map(({ amount }) => amount)).size !== ordered.length) return null;
+
+  const [smallest, middle, largest, extra] = ordered;
+  if (smallest === undefined || middle === undefined || extra !== undefined) return null;
+  if (largest === undefined) {
+    if (level === 'medium') return null;
+    return level === 'small' ? smallest.size : middle.size;
+  }
+  if (level === 'small') return smallest.size;
+  return level === 'medium' ? middle.size : largest.size;
 }

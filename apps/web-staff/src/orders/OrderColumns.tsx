@@ -242,12 +242,18 @@ export function RowOpenButton({
   orderNumber,
   onOpen,
   noticeOpen = false,
+  printedUnacknowledged = false,
 }: {
   readonly id: string;
   readonly orderNumber: string;
   readonly onOpen: OpenOrderHandler;
   readonly noticeOpen?: boolean;
+  readonly printedUnacknowledged?: boolean;
 }) {
+  const marks = [
+    printedUnacknowledged ? PRINTED_UNACKNOWLEDGED_MARK : null,
+    noticeOpen ? REPRINT_NOTICE_MARK : null,
+  ].filter((mark) => mark !== null);
   return (
     <button
       type="button"
@@ -257,16 +263,30 @@ export function RowOpenButton({
       onClick={(event) => onOpen(id, orderNumber, event.currentTarget)}
     >
       <span className="visually-hidden">
-        {`Bestellung ${orderNumber} öffnen${noticeOpen ? `, ${REPRINT_NOTICE_MARK}` : ''}`}
+        {[`Bestellung ${orderNumber} öffnen`, ...marks].join(', ')}
       </span>
     </button>
   );
 }
 
-// Aufforderungen in der Zeile, als Wort: Adresse nachtragen, Fahrer-Bon prüfen.
+const PRINTED_UNACKNOWLEDGED_MARK = 'unquittiert gedruckt';
+// Nur, solange noch quittiert werden muss.
+function isPrintedUnacknowledged(order: OpenOrderListItem): boolean {
+  return order.printed_unacknowledged === true && needsAcknowledgement(order);
+}
+
+// Aufforderungen in der Zeile, als Wort: unquittiert gedruckt, Adresse nachtragen, Fahrer-Bon prüfen.
 function RowFlags({ order }: { readonly order: OpenOrderListItem }) {
   return (
     <>
+      {isPrintedUnacknowledged(order) ? (
+        <>
+          {' · '}
+          <span className="warn-note" aria-hidden="true">
+            {PRINTED_UNACKNOWLEDGED_MARK}
+          </span>
+        </>
+      ) : null}
       {order.delivery_address_pending ? (
         <>
           {' · '}
@@ -338,6 +358,7 @@ function OrderRow({
         orderNumber={order.order_number}
         onOpen={onOpen}
         noticeOpen={order.reprint_notice_open === true}
+        printedUnacknowledged={isPrintedUnacknowledged(order)}
       />
       <span className="row__no">{order.order_number}</span>
       <span className="row__who">

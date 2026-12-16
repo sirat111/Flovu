@@ -3,6 +3,7 @@ import {
   PRINTING_MODULE_KEY,
   registerPrintingModule,
   type FirstBonSkip,
+  type PrintingModuleOptions,
 } from '@fluvo/module-printing';
 import {
   registerVoiceModule,
@@ -17,6 +18,8 @@ export interface ModuleRegistryOptions {
   readonly report?: Pick<ErrorReportPoint, 'server'>;
   // Uhr des Servers für Entscheidungen der Module, die an der Zeit hängen; ohne Angabe die Systemzeit.
   readonly now?: () => Date;
+  // Einstellungen des Moduls `printing`: welche Restaurants der Takt des Notdrucks durchgeht, ohne Angabe alle.
+  readonly printing?: Pick<PrintingModuleOptions, 'listTenants'>;
   // Einstellungen des Moduls `voice`; ohne `sync` gibt es keinen Abgleich-Takt.
   readonly voice?: VoiceModuleOptions;
 }
@@ -41,7 +44,9 @@ export function createModuleRegistry(options: ModuleRegistryOptions = {}): Event
       onChangedBonSkipped: reportAs('server.print_changed_bon_skipped'),
       onReprintSkipped: reportAs('server.print_reprint_skipped'),
       onFirstBonSkipped: reportAs('server.print_first_bon_skipped'),
+      onUnacknowledgedBonSkipped: reportAs('server.print_unacknowledged_skipped'),
       ...(now === undefined ? {} : { now }),
+      ...options.printing,
     }),
   );
   registry.module(VOICE_MODULE_KEY, (ctx) => {

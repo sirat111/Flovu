@@ -73,7 +73,8 @@ export type ConfirmPrintJobResult =
 
 // Wird je Drucker alle paar Sekunden gefragt: nur ein `exists`, kein Lesen der Zeilen und keine Sperre. Ein Auftrag
 // einer stornierten Bestellung zählt nicht, auch bevor der Verteiler ihn zurückgezogen hat (ADR 0009); ebenso ein
-// geänderter Bon einer beendeten Bestellung. Dieselben Regeln wie beim Abholen, das beide zurückzieht.
+// geänderter Bon einer beendeten Bestellung und ein Erstdruck, deren Bestellung ohne Quittieren endete. Dieselben Regeln
+// wie beim Abholen, das alle drei zurückzieht (`stillWanted`).
 export async function hasOpenPrintJob(tx: Tx, printer: ResolvedPrinter): Promise<boolean> {
   const res = await tx.execute<{ ready: boolean }>(sql`
     select exists (
@@ -85,7 +86,8 @@ export async function hasOpenPrintJob(tx: Tx, printer: ResolvedPrinter): Promise
            select 1 from orders o
             where o.tenant_id = j.tenant_id and o.id = j.order_id
               and (o.status = 'cancelled'
-                or (j.bon_type = 'changed' and o.status in ${[...TERMINAL_STATES]}))
+                or (o.status in ${[...TERMINAL_STATES]}
+                  and (j.bon_type = 'changed' or (j.bon_type = 'initial' and not o.acknowledged))))
          )
     ) as ready
   `);
@@ -362,8 +364,9 @@ async function stillWanted(tx: Tx, printer: ResolvedPrinter, job: OpenJobRow): P
     status: string;
     order_type: string;
     current_revision: number;
+    acknowledged: boolean;
   }>(sql`
-    select status, order_type, current_revision
+    select status, order_type, current_revision, acknowledged
       from orders
      where tenant_id = ${printer.tenant_id} and id = ${job.order_id}
        for share
@@ -380,6 +383,10 @@ async function stillWanted(tx: Tx, printer: ResolvedPrinter, job: OpenJobRow): P
   if (status.data === 'cancelled') return { wanted: false };
   // Ein geänderter Bon nur für offene Bestellungen (wie beim Anfordern): Ist sie inzwischen beendet, entfällt er.
   if (job.bon_type === 'changed' && isTerminalStatus(status.data)) return { wanted: false };
+  // Ebenso der Notdruck einer Bestellung, die ohne Quittieren endete: Sein „bitte noch quittieren“ ginge ins Leere.
+  if (job.bon_type === 'initial' && !order.acknowledged && isTerminalStatus(status.data)) {
+    return { wanted: false };
+  }
   const wanted = { wanted: true, revision: Number(order.current_revision) } as const;
   const copy = PrintCopyLabelSchema.safeParse(job.copy_label);
   // Ein unlesbares Exemplar macht der Renderweg zu `job_unreadable`.

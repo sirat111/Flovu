@@ -150,7 +150,7 @@ describe('RLS catalogue — every tenant table is sealed (fluvo_app)', () => {
     }
   });
 
-  it('every per-tenant operator table binds its policies to the restaurant and lets only the owner write', async () => {
+  it('every per-tenant operator table binds its policies and lets only the listed role write', async () => {
     const tables = rows
       .filter((r) => r.has_tenant_id && OPERATOR_PER_TENANT.has(r.relname))
       .map((r) => r.relname);

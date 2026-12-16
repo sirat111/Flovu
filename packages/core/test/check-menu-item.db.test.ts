@@ -588,6 +588,107 @@ describe('checkMenuItem: size', () => {
       await check({ query: 'Partyblech', variant_id: shop.partyTray.partyLarge }),
     ).toMatchObject({ outcome: 'found', variant_id: shop.partyTray.partyLarge, price_cents: 3500 });
   });
+
+  it('takes the size whose name carries the spoken word „die große“', async () => {
+    expect(await check({ query: 'Partyblech', size: 'die große' })).toMatchObject({
+      outcome: 'found',
+      variant_id: shop.partyTray.partyLarge,
+      price_cents: 3500,
+    });
+    expect(await check({ query: 'Pizza Margherita', size: 'die große' })).toMatchObject({
+      outcome: 'found',
+      variant_id: shop.margherita.large,
+      variant_name: LARGE,
+    });
+  });
+});
+
+describe('checkMenuItem: size word on sizes named only by their measure', () => {
+  let tenantId: string;
+  let flatbread: Sized;
+  let tray: { readonly small: string; readonly medium: string; readonly large: string };
+
+  beforeAll(async () => {
+    const tenant = await seedTenant(migrator, { name: 'Fladenbäckerei Maßprobe (erfunden)' });
+    tenantId = tenant.id;
+    await seedAlwaysOpen(migrator, tenantId);
+    const menuId = await seedMenu(migrator, tenantId);
+    const category = await seedCategory(migrator, tenantId, menuId, { name: 'Fladen' });
+    const itemId = await seedItem(migrator, tenantId, category, { name: 'Fladen Probe' });
+    flatbread = {
+      itemId,
+      small: await seedVariant(migrator, tenantId, itemId, {
+        name: '26 cm',
+        priceCents: 700,
+        sortOrder: 0,
+      }),
+      large: await seedVariant(migrator, tenantId, itemId, {
+        name: '32 cm',
+        priceCents: 900,
+        sortOrder: 1,
+      }),
+    };
+    const trayId = await seedItem(migrator, tenantId, category, { name: 'Blech Probe' });
+    tray = {
+      large: await seedVariant(migrator, tenantId, trayId, {
+        name: '40 cm',
+        priceCents: 1500,
+        sortOrder: 0,
+      }),
+      small: await seedVariant(migrator, tenantId, trayId, {
+        name: '26 cm',
+        priceCents: 900,
+        sortOrder: 1,
+      }),
+      medium: await seedVariant(migrator, tenantId, trayId, {
+        name: '32 cm',
+        priceCents: 1200,
+        sortOrder: 2,
+      }),
+    };
+  });
+
+  it('takes the middle of three measures for „die mittlere“', async () => {
+    expect(await check({ query: 'Blech Probe', size: 'die mittlere' }, tenantId)).toMatchObject({
+      outcome: 'found',
+      variant_id: tray.medium,
+      variant_name: '32 cm',
+      price_cents: 1200,
+    });
+  });
+
+  it('asks for the size for „zu groß“ instead of taking the large one', async () => {
+    for (const args of [
+      { query: 'Blech Probe', size: 'zu groß' },
+      { query: 'Fladen Probe', size: 'zu groß' },
+    ]) {
+      expect(await check(args, tenantId), args.query).toMatchObject({
+        outcome: 'size_unknown',
+        next_step: 'ask_size',
+      });
+    }
+  });
+
+  it('takes the larger of two measures for „die große“ and the smaller for „eine kleine“', async () => {
+    expect(await check({ query: 'Fladen Probe', size: 'die große' }, tenantId)).toMatchObject({
+      outcome: 'found',
+      item_id: flatbread.itemId,
+      variant_id: flatbread.large,
+      variant_name: '32 cm',
+      price_cents: 900,
+    });
+    expect(await check({ query: 'Fladen Probe', size: 'eine kleine' }, tenantId)).toMatchObject({
+      outcome: 'found',
+      variant_id: flatbread.small,
+    });
+  });
+
+  it('asks for the size for „mittel“ when there are only two', async () => {
+    expect(await check({ query: 'Fladen Probe', size: 'mittel' }, tenantId)).toMatchObject({
+      outcome: 'size_unknown',
+      next_step: 'ask_size',
+    });
+  });
 });
 
 describe('checkMenuItem: several, none, not available', () => {

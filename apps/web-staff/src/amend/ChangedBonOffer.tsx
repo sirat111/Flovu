@@ -46,6 +46,8 @@ export const UNCLEAR_TEXT =
   'Keine sichere Antwort vom Server. Der Bon kommt womöglich trotzdem. Noch einmal tippen; er druckt nur einmal.';
 export const WAITING_TEXT = 'Der Bon ist noch nicht gedruckt. Er druckt mit der neuen Fassung.';
 const NOTHING_PRINTED_TEXT = `Es liegt kein Bon in der Küche, und es wartet auch keiner: ${BY_HAND}`;
+export const NOT_ACKNOWLEDGED_TEXT =
+  'Noch nicht quittiert. Erst in der Übersicht quittieren, dann lässt sich der Bon unter „Heute“ neu drucken.';
 const NOT_REQUESTED_TEXT = `Kein geänderter Bon angefordert: ${BY_HAND}`;
 
 function refusedPhase(
@@ -56,6 +58,8 @@ function refusedPhase(
       return { kind: 'said', text: PRINTER_BUSY_TEXT, retry: true };
     case 'no_printer':
       return { kind: 'said', text: NO_PRINTER_TEXT, retry: false };
+    case 'not_acknowledged':
+      return { kind: 'said', text: NOT_ACKNOWLEDGED_TEXT, retry: false };
     case 'bon_waiting':
       return { kind: 'said', text: WAITING_TEXT, retry: false };
     case 'nothing_printed':

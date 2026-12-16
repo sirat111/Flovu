@@ -2,7 +2,11 @@ import { act, cleanup, render, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OrderDetailSchema, type OrderDetail } from '@fluvo/schemas';
 import { historySettled, historySnapshot } from '../../test/history-settle';
-import { NOTICE_UNRECORDABLE_TEXT, reprintDoneText } from '../amend/ReprintNoticeDialog';
+import {
+  NOTICE_AFTER_ACKNOWLEDGING_TEXT,
+  NOTICE_UNRECORDABLE_TEXT,
+  reprintDoneText,
+} from '../amend/ReprintNoticeDialog';
 import { POSITION_WITHOUT_REMOVALS } from '../new-order/preview-fixtures.test-support';
 import { useHeldEntry, useSheetHistory } from '../new-order/use-sheet-history';
 import type { Layer } from './end-actions';
@@ -173,6 +177,36 @@ describe('useDetailReprint', () => {
     act(() => result.current.onLoaded(order()));
 
     expect(result.current.said).toBe(first);
+  });
+
+  it('before the order is acknowledged the sheet asks for that first, once; afterwards the notice opens', () => {
+    const openReprint = vi.fn(() => true);
+    const { result } = renderHook(() =>
+      useDetailReprint({ layer: null, selectedId: ID, canRecord: true, openReprint }),
+    );
+
+    act(() => result.current.onLoaded({ ...order(), acknowledged: false }));
+
+    expect(openReprint).not.toHaveBeenCalled();
+    expect(result.current.warning).toBe(NOTICE_AFTER_ACKNOWLEDGING_TEXT);
+    expect(result.current.said).toBe(NOTICE_AFTER_ACKNOWLEDGING_TEXT);
+
+    act(() => result.current.onLoaded(order()));
+    expect(openReprint).toHaveBeenCalledTimes(1);
+    expect(result.current.warning).toBeNull();
+  });
+
+  it('the request to acknowledge stays while the server is asked again, and is not said once it no longer holds', () => {
+    const { result } = renderHook(() =>
+      useDetailReprint({ layer: null, selectedId: ID, canRecord: true, openReprint: () => true }),
+    );
+    act(() => result.current.onLoaded({ ...order(), acknowledged: false }));
+
+    act(() => result.current.onAmendClosed());
+    expect(result.current.warning).toBe(NOTICE_AFTER_ACKNOWLEDGING_TEXT);
+
+    act(() => result.current.onLoaded(order()));
+    expect(result.current.said).toBeNull();
   });
 
   it('a notice that cannot be opened leaves the request in the sheet', () => {

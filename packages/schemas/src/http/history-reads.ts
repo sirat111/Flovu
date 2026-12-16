@@ -21,6 +21,7 @@ import { ChannelSchema } from '../order-type.js';
 export const OrderHistoryEventTypeSchema = OrderEventTypeSchema.extract([
   'order.created',
   'order.acknowledged',
+  'order.printed_unacknowledged',
   'order.amended',
   'order.delivery_address_completed',
   'order.note_changed',
@@ -53,6 +54,7 @@ const RemovedIngredients = z.array(z.string().min(1)).min(1).optional();
 const withoutReason = (
   type:
     | 'order.acknowledged'
+    | 'order.printed_unacknowledged'
     | 'order.delivery_address_completed'
     | 'order.note_changed'
     | 'order.time_changed'
@@ -73,6 +75,7 @@ export const OrderHistoryEntrySchema = z.discriminatedUnion('type', [
     })
     .strict(),
   withoutReason('order.acknowledged'),
+  withoutReason('order.printed_unacknowledged'),
   z
     .object({
       type: z.literal('order.amended'),

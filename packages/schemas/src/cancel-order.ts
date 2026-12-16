@@ -59,7 +59,7 @@ export const CancelOrderResultSchema = z.union([CancelOrderOkSchema, CancelOrder
 export type CancelOrderResult = z.infer<typeof CancelOrderResultSchema>;
 
 // Was beim Storno mit dem Bon ist (ADR 0009: kein Storno-Bon), damit die Annahme den richtigen Satz sagt:
-//  - none: Es gab keinen Bon (kein Drucker, nicht quittiert, oder er scheiterte).
+//  - none: Es gab keinen Bon (kein Drucker, weder quittiert noch von selbst angefordert, oder er scheiterte).
 //  - withdrawn: Er wartete noch und wird nicht gedruckt.
 //  - already_out: Ein Exemplar ist schon abgeholt oder gedruckt; die Küche muss Bescheid wissen.
 export const CancelPrintOutcomeSchema = z.enum(['none', 'withdrawn', 'already_out']);

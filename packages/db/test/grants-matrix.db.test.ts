@@ -121,6 +121,8 @@ const TABLE_GRANTS: Record<string, Partial<Record<Priv, boolean>>> = {
   tenant_directory: { SELECT: false, INSERT: false, UPDATE: false, DELETE: false },
   // Preisliste des Betreiber-Bereichs (ADR 0069): gehoert keinem Restaurant, kein Recht fuer fluvo_app.
   operator_price_list_versions: { SELECT: false, INSERT: false, UPDATE: false, DELETE: false },
+  // Rechnungsdaten der Kunden (ADR 0069, Nachtrag 2026-12-16): nur `fluvo_operator` liest und schreibt sie.
+  operator_billing_details: { SELECT: false, INSERT: false, UPDATE: false, DELETE: false },
 };
 
 // Spaltenweise UPDATE-Rechte (spaltenbeschraenktes GRANT UPDATE (...)). `updatable` MUSS true sein,

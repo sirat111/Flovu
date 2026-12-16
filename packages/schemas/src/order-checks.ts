@@ -93,10 +93,13 @@ export type NextStep = z.infer<typeof NextStepSchema>;
 // Dieselbe Laenge wie die Artikelsuche der Annahme.
 export const MAX_SIZE_QUERY_LENGTH = 50;
 
-// Ein Name wird nur beim ersten Aufruf zugeordnet (`query`, `size`). Die Antwort auf eine Rueckfrage kommt als ID aus
-// deren Liste (`item_id`, `variant_id`) und wird ohne Namen aufgeloest. Genau eines von `query` und `item_id`; eine
-// Groesse nur entweder per Name oder per ID: Beide zugleich koennten sich widersprechen, dann berichtigt die KI ihren
-// Aufruf, statt dass der Server eine Angabe still uebergeht.
+// Ein Gericht wird nur beim ersten Aufruf ueber seinen Namen zugeordnet (`query`); die Antwort auf eine Rueckfrage kommt
+// als ID aus deren Liste (`item_id`) und wird ohne Namen aufgeloest. Die Groesse ordnet immer der Server aus den Worten
+// des Gastes zu (`size`), auch nach der Rueckfrage nach der Groesse, dann mit `item_id`. Das Schema nimmt jede
+// `variant_id` an; dass die KI sie nur aus einer frueheren Antwort nimmt, wenn sie ein bestaetigtes Gericht mit gleicher
+// Groesse neu prueft, verlangt nur der Prompt. Ob sie zum Gericht gehoert, prueft der Kern. Genau eines von `query`
+// und `item_id`; eine Groesse nur entweder per Name oder per ID: Beide zugleich koennten sich widersprechen, dann
+// berichtigt die KI ihren Aufruf, statt dass der Server eine Angabe still uebergeht.
 //
 // Extras und Zutaten, die weg sollen, kommen als gesprochene Namen (`extras`, `without`) und als IDs aus einer
 // Rueckfrage (`option_ids`, `removed_ingredient_ids`). Beides zusammen wird vereinigt, nicht gegeneinander
@@ -139,11 +142,18 @@ export const CheckMenuItemArgsSchema = z
       MAX_POSITION_REMOVALS,
     { message: 'too many removed ingredients for one position' },
   )
-  .refine((args) => (args.query === undefined) !== (args.item_id === undefined), {
-    message: 'exactly one of query and item_id',
+  // Mit Pfad, damit die KI weiss, welches Feld sie berichtigen soll.
+  .refine((args) => args.query !== undefined || args.item_id !== undefined, {
+    message: 'one of query and item_id',
+    path: ['query'],
+  })
+  .refine((args) => args.query === undefined || args.item_id === undefined, {
+    message: 'query or item_id, not both',
+    path: ['item_id'],
   })
   .refine((args) => args.size === undefined || args.variant_id === undefined, {
     message: 'size by name or by ID, not both',
+    path: ['variant_id'],
   });
 export type CheckMenuItemArgs = z.infer<typeof CheckMenuItemArgsSchema>;
 

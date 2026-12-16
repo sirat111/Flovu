@@ -311,6 +311,8 @@ export interface OperatorAreaOptions {
   // Zugriff des Betreibers auf den Betrieb eines Restaurants (ADR 0075 Nachtrag 2026-12-14 Punkt 4); ohne Angabe aus:
   // kein Einloese-Weg, und der Sitzungs-Hook liest das Zugriffs-Cookie nicht.
   readonly customerAccess?: OperatorCustomerAccessOptions;
+  // Wege der Rechnungsdaten je Kunde (ADR 0069, Nachtrag 2026-12-16); ohne Angabe aus.
+  readonly billingDetails?: boolean;
 }
 
 export interface OperatorCustomerAccessOptions {
@@ -1004,6 +1006,7 @@ function registerOperatorRoutes(
     report,
     ...(operator.verifyPassword === undefined ? {} : { verifyPassword: operator.verifyPassword }),
     ...(operator.checkSession === undefined ? {} : { checkSession: operator.checkSession }),
+    ...(operator.billingDetails === undefined ? {} : { billingDetails: operator.billingDetails }),
     // Endet die Betreiber-Sitzung, enden Zugriff und offenes Ticket des Kontos mit ihr (ADR 0075 Punkt 2). Ein
     // Ende steht nur im Protokoll, wenn ein Zugriff lief; ein offenes Ticket allein war noch keiner.
     ...(staffAccess === undefined
@@ -1377,6 +1380,7 @@ function registerDispatchLoop(
 // Meldungen, gescheiterte Restaurants und gescheiterte Durchlaeufe eines Takts gehen unter derselben Art; ein Takt ohne
 // eigene Art steht nur im Log.
 const TIMER_REPORT_KINDS: Readonly<Partial<Record<string, ServerErrorKind>>> = {
+  print_timeout: 'server.print_unacknowledged_skipped',
   voice_sync: 'server.voice_sync_failed',
   voice_call_audit: 'server.voice_metering_gap',
   voice_drift: 'server.voice_config_drift',

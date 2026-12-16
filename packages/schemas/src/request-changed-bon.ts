@@ -41,7 +41,7 @@ export type OrderChangedBonRequestedPayload = z.infer<typeof OrderChangedBonRequ
 // Erwartbare Ablehnungen, nie geworfen. Nicht selbsterklärend sind:
 //  - order_ended: die Bestellung ist übergeben oder zugestellt; ein geänderter Bon nur für offene Bestellungen, wie
 //    der Pflicht-Hinweis. Ein Storno bleibt `order_cancelled`.
-//  - not_acknowledged: noch nicht quittiert, es gibt also noch keinen Bon in der Küche (FA-06).
+//  - not_acknowledged: noch nicht quittiert; das geht vor, auch wenn der Bon schon von selbst kam (FA-06 2a).
 //  - revision_changed: die genannte Fassung ist nicht mehr die gültige.
 //  - replay_mismatch: der Schlüssel gehört schon zu einem Wunsch dieser Bestellung, aber für eine andere Fassung.
 //  - idempotency_key_reused: der Schlüssel gehört schon zu einer anderen Bestellung oder einem anderen Befehl.
