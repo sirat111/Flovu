@@ -109,7 +109,7 @@ Gestrichelt: geplant oder nicht angeschlossen.
 
 - *Wofür:* Einzige Tür zur Datenbank; ohne sie läse Code an der Mandantentrennung vorbei.
 - *Was drin ist:* `withTenant` — Transaktion öffnen, Restaurant per `SET LOCAL` festlegen, dann arbeiten. Ereignis und Postfach-Zeile entstehen im selben Schritt. `maintenance/` spielt Migrationen und Straßenliste als `fluvo_migrator` ein. `voice-agent-resolver.ts` findet über den Agenten das Restaurant, `voice-sync-scan.ts` fällige Abgleiche. Jede Tabelle hat Zeilen-Sicherheit und spaltengenaue Rechte, kein Löschen für die Laufzeitrolle.
-- *Betreiber-Zugang* (`operator/`, [ADR 0069](decisions/0069-betreiber-bereich-abrechnung-und-provision.md)): zweite Tür: `withOperator` mit Rolle `fluvo_operator`, ohne Recht auf Restaurant-Tabellen. Dahinter Betreiber-Konten, **Preisliste** und das **Betreiber-Protokoll** (nur Handlungen einer festen Liste). Fehlt die Rolle oder darf sie zu viel, bricht der Umbau-Läufer ab.
+- *Betreiber-Zugang* (`operator/`, [ADR 0069](decisions/0069-betreiber-bereich-abrechnung-und-provision.md)): zweite Tür: `withOperator` mit Rolle `fluvo_operator`, ohne Recht auf Restaurant-Tabellen. Dahinter Betreiber-Konten, **Preisliste**, **Rechnungsdaten** je Kunde (ausgeschaltet), **Betreiber-Protokoll** (nur feste Handlungen). Fehlt die Rolle oder darf sie zu viel, bricht der Umbau-Läufer ab.
 - *Regeln:* Regel 6 (Mandantentrennung doppelt) und Regel 7 (Log unveränderlich, über Rechte erzwungen).
 
 ### `packages/modules` — die Fachmodule
@@ -161,7 +161,7 @@ Bewusst offen: Drosseln je Prozess (Q52), keine TSE (Q2), Rechtsfragen (Q10).
 
 ## 6. Was fehlt
 
-Stand: [Roadmap](roadmap.md), [AP-Übersicht](arbeitspakete/README.md). **Platzhalter:** „KI und Annahmestopp" ist nur ein Hinweis; Deaktivierte lassen sich nicht reaktivieren. **Nachdruck:** Störungsanzeige, Verlaufseintrag, Probe am echten Drucker. **Angebote:** Angebotspreis in der Annahme. **Telefon:** Rückruf-Zettel und „Adresse merken?“ (nur Server), gemerkte Adresse, Durchstellen, Notfall-Agent (in Produktion Eingang aus); Löschfrist fürs Anruf-Protokoll; Extras und abgewählte Zutaten in den Prüf-Funktionen. **Betreiber-Bereich:** Rechnername und Türsteher auf dem Server (AP-209), Konto-Befehl im Paket, Kundenliste, Vertrag, Rechnungsdaten. **Nur geplant:** Prüfung von außen, Küche/unterwegs, Mail-Dienst.
+Stand: [Roadmap](roadmap.md), [AP-Übersicht](arbeitspakete/README.md). **Platzhalter:** „KI und Annahmestopp" ist nur ein Hinweis; Deaktivierte lassen sich nicht reaktivieren. **Nachdruck:** Störungsanzeige, Verlaufseintrag, Probe am echten Drucker. **Angebote:** Angebotspreis in der Annahme. **Telefon:** Rückruf-Zettel und „Adresse merken?“ (nur Server), gemerkte Adresse, Durchstellen, Notfall-Agent (in Produktion Eingang aus); Löschfrist fürs Anruf-Protokoll; Extras und abgewählte Zutaten in den Prüf-Funktionen. **Betreiber-Bereich:** Rechnername und Türsteher auf dem Server (AP-209), Konto-Befehl im Paket, Kundenliste, Vertrag, Rechnungsdaten-Seite. **Nur geplant:** Prüfung von außen, Küche/unterwegs, Mail-Dienst.
 
 ---
 
