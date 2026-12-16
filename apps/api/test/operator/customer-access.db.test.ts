@@ -423,29 +423,24 @@ describe('tickets of the operator access', () => {
   });
 });
 
-// Nur lesen (Nachtrag Punkt 2): Jede ändernde Anfrage endet mit 403, und in der Datenbank entsteht nichts, auch kein
-// Eintrag im Event-Log.
-describe('writes of an operator access session', () => {
+// Gesperrte Handlungen (ADR 0075 Punkt 3): Sie enden mit 403, und in der Datenbank entsteht nichts, auch kein Eintrag
+// im Event-Log. Was der Betreiber ändern darf, prüfen die Tests der Freischaltung.
+describe('blocked writes of an operator access session', () => {
   it('are refused with 403 and leave no row and no event behind', async () => {
     const h = harness();
     const cookie = await enter(h, await createAccount(h.clock), restaurantA.tenantId);
     const before = await countRows(restaurantA.tenantId);
-    // Ein Körper, mit dem die Person des Restaurants eine Bestellung anlegen würde.
-    const order = await write(h, '/api/orders', cookie, {
-      order_type: 'takeaway',
-      idempotency_key: `ca-${randomUUID()}`,
-      items: [{ item_id: restaurantA.itemId, variant_id: restaurantA.variantId, quantity: 1 }],
-      contact_name: 'Testkunde (erfunden)',
+    // Körper, mit denen die Inhaberin eine Person anlegen und Kundendaten löschen würde.
+    const person = await write(h, '/api/users', cookie, {
+      name: 'Testperson (erfunden)',
+      role: 'annahme',
     });
-    const profile = await write(h, '/api/tenant-profile', cookie, CONTACT_B);
-    for (const res of [order, profile]) {
+    const erase = await write(h, '/api/privacy/erase', cookie, { phone: '+49 30 23125 004' });
+    for (const res of [person, erase]) {
       expect(res.statusCode).toBe(403);
       expect(res.json()).toEqual({ error: 'forbidden' });
     }
     expect(await countRows(restaurantA.tenantId)).toEqual(before);
-    const profileAfter = await read(h, '/api/tenant-profile', cookie);
-    expect(profileAfter.statusCode).toBe(200);
-    expect(profileAfter.body).toContain(CONTACT_A.street_line);
   });
 });
 

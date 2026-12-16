@@ -985,6 +985,15 @@ export {
   OperatorSessionStateSchema,
   type OperatorSessionState,
 } from './operator-sign-in.js';
+// Beginn und Ende eines Betreiber-Zugriffs im Event-Log des Restaurants (ADR 0075 Punkt 4).
+export {
+  RecordOperatorAccessInputSchema,
+  type RecordOperatorAccessInput,
+  RecordOperatorAccessErrorSchema,
+  type RecordOperatorAccessError,
+  RecordOperatorAccessResultSchema,
+  type RecordOperatorAccessResult,
+} from './record-operator-access.js';
 export { OrderIdSchema } from './order-id.js';
 export {
   AcknowledgeOrderInputSchema,

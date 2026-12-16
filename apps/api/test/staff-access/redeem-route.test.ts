@@ -183,12 +183,12 @@ function accessValueOf(res: LightMyRequestResponse): string {
   );
 }
 
-// Eine schreibende Restaurant-Route ohne Datenbankzugriff vor der Sitzung: 401 ohne gültige Sitzung, 403 für die
-// Zugriffs-Sitzung (nur lesen).
+// Eine schreibende Restaurant-Route ohne Datenbankzugriff vor der Sitzung, die für den Betreiber gesperrt bleibt
+// (Person anlegen, ADR 0075 Punkt 3): 401 ohne gültige Sitzung, 403 für die Zugriffs-Sitzung.
 function writeAsRestaurant(h: Harness, cookie?: string): Promise<LightMyRequestResponse> {
   return h.app.inject({
     method: 'POST',
-    url: '/api/orders',
+    url: '/api/users',
     remoteAddress: SOURCE,
     headers: {
       host: RESTAURANT_HOST,

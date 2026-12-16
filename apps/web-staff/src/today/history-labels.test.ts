@@ -339,7 +339,19 @@ describe('HISTORY_ACTOR_LABEL', () => {
       staff: 'Mitarbeiter',
       device: 'Gerät',
       system: 'System',
+      operator: 'Betreiber',
     });
+  });
+
+  // ADR 0075 Punkt 3: Der Inhaber sieht „der Betreiber“, nie eine Person und nie Interna des Betreibers.
+  it('nennt den Betreiber als Betreiber', () => {
+    const byOperator = entry({
+      type: 'order.cancelled',
+      occurred_at: AT,
+      actor_kind: 'operator',
+      reason_code: 'kunde_abgesagt',
+    });
+    expect(historyLine(byOperator, 'Europe/Berlin').actor).toBe('Betreiber');
   });
 
   it('deckt jede Akteur-Art des Schemas ab', () => {

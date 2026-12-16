@@ -29,7 +29,13 @@ import {
 } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
-import { actorOf, authOf, deviceThrottleKey, type RequestAuth } from '../plugins/auth.js';
+import {
+  actorOf,
+  authOf,
+  deviceThrottleKey,
+  OPERATOR_MAY,
+  type RequestAuth,
+} from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
 // Wahl aus dem nicht wegklickbaren Pflicht-Hinweis (FA-11 3d, ADR 0022 Punkt 9): „Drucken“ oder „Fahrer anders
@@ -221,7 +227,7 @@ export const orderReprintDecisionRoutes: FastifyPluginAsync<
 
   app.post<{ readonly Params: { readonly id: string } }>(
     '/orders/:id/reprint-decision',
-    { preHandler: throttle },
+    { ...OPERATOR_MAY, preHandler: throttle },
     async (request, reply) => {
       const auth = authOf(request);
       const body = await parseBody(ReprintDecisionBodySchema, request.body, reply);

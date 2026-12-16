@@ -271,7 +271,25 @@ function orderLogText(
   }
 }
 
-export function ownerLogText(change: OwnerLogChange): string {
+type OperatorAccessChange = Extract<OwnerLogChange, { readonly type: `operator.${string}` }>;
+
+function isOperatorAccessChange(change: OwnerLogChange): change is OperatorAccessChange {
+  return change.type.startsWith('operator.');
+}
+
+// Beginn und Ende eines Betreiber-Zugriffs (ADR 0075 Punkt 4): Die Zeile nennt nur das; wer zugriff, steht als
+// „Betreiber“ daneben (`ownerLogWho`).
+function operatorAccessText(change: OperatorAccessChange): string {
+  switch (change.type) {
+    case 'operator.entered':
+      return 'Zugriff auf den Betrieb begonnen';
+    case 'operator.left':
+      return 'Zugriff auf den Betrieb beendet';
+  }
+}
+
+// Alles, was an Bestellungen, Karte, Zeiten, Zonen, Personen und Geräten geändert wurde.
+function changeLogText(change: Exclude<OwnerLogChange, OperatorAccessChange>): string {
   if ('order' in change) return orderLogText(change);
   if (isOfferChange(change)) return offerLogText(change);
   if (change.type === 'tenant.retention_changed') return retentionLogText(change);
@@ -505,6 +523,11 @@ export function ownerLogText(change: OwnerLogChange): string {
   }
 }
 
+// Die Zeile einer Änderung oder, wenn der Betreiber im Betrieb war, von Beginn und Ende seines Zugriffs.
+export function ownerLogText(change: OwnerLogChange): string {
+  return isOperatorAccessChange(change) ? operatorAccessText(change) : changeLogText(change);
+}
+
 // Die Bestellung, die eine Zeile öffnet; `null` für eine Zeile ohne Bestellung. Eine unvollständig gespeicherte
 // Bestellung lässt sich nicht anzeigen (Q84), deshalb öffnet ihr „Gesehen“ nichts.
 export function ownerLogOrderId(change: OwnerLogChange): string | null {
@@ -528,6 +551,8 @@ export function ownerLogWho(actor: OwnerLogActor): string {
       return 'flovu';
     case 'voice':
       return 'KI';
+    case 'operator':
+      return 'Betreiber';
   }
 }
 

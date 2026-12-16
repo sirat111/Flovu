@@ -411,6 +411,8 @@ export {
 // „Gesehen“ an unvollständig gespeicherten, beendeten Bestellungen (ADR 0041)
 export { reviewIncompleteOrders } from './review-incomplete-orders.js';
 export { readReviewedIncompleteIds } from './reviewed-incomplete.js';
+// Beginn und Ende eines Betreiber-Zugriffs im Event-Log des Restaurants (ADR 0075 Punkt 4)
+export { recordOperatorAccess } from './record-operator-access.js';
 // Lesewege der Bestelluebersicht: offene/erledigte Listen des Geschaeftstags und das Detail
 export {
   ORDER_LIST_LIMIT,

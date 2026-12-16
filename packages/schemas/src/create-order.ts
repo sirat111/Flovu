@@ -112,8 +112,8 @@ export type ComboChoice = z.infer<typeof ComboChoiceSchema>;
 export const ComboChoicesSchema = z.array(ComboChoiceSchema).max(MAX_ORDER_POSITIONS).readonly();
 
 // Warum eine Wahl nicht gilt, je Wahl als typisiertes Ergebnis, nie geworfen:
-//  - combo_not_allowed: Waehlen duerfen Personal und Telefon-KI (Akteur-Arten `staff` und `voice`), nie System oder ein
-//    Geraet; unterschieden wird nach dem Akteur, nie nach dem Kanal (Regel 3),
+//  - combo_not_allowed: Waehlen duerfen Personal, Telefon-KI und Betreiber (Akteur-Arten `staff`, `voice` und
+//    `operator`), nie System oder ein Geraet; unterschieden wird nach dem Akteur, nie nach dem Kanal (Regel 3),
 //  - combo_not_found: Angebot unbekannt, fremd (per RLS wie unbekannt), ausgeschaltet oder entfernt,
 //  - combo_not_valid_today / combo_wrong_order_type: gilt nicht am Geschaeftstag der Bestellung (auch nicht als
 //    eingetragener Feiertag) oder nicht fuer die Bestellart,

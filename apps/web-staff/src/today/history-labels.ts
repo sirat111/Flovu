@@ -15,6 +15,7 @@ export const HISTORY_ACTOR_LABEL: Readonly<Record<HistoryActorKind, string>> = {
   staff: 'Mitarbeiter',
   device: 'Gerät',
   system: 'System',
+  operator: 'Betreiber',
 };
 
 const CREATED_VIA: Readonly<Record<Channel, string>> = {

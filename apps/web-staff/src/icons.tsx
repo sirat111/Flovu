@@ -200,7 +200,7 @@ export function LogIcon() {
   );
 }
 
-// Schild: Kundendaten und Datenschutz.
+// Schild: Kundendaten und Datenschutz; im Protokoll der Zugriff des Betreibers.
 export function ShieldIcon() {
   return <LineIcon d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6l-8-3Z" />;
 }

@@ -74,6 +74,8 @@ import { LOGGED_ORDER_EVENTS, namedActorOf, USER_ID_OF_ACTOR } from './staff-nam
 // Storno, Aenderung, Ende ohne Uebergabe, das „Gesehen“ an einer unvollstaendig gespeicherten Bestellung und eine
 // Anlage mit Gesamtpreis von Hand. Der Teilindex `order_events_tenant_owner_log_idx` (Migration 0039) traegt genau diese Ereignisse nach Zeit rueckwaerts, ohne die
 // uebrigen Bestell-Ereignisse zu lesen; fuer einen Pflege-Bereich allein reicht `..._unbound_occurred_idx` (0026).
+// Beginn und Ende eines Betreiber-Zugriffs (ADR 0075 Punkt 4) haben wie die Pflege-Ereignisse keinen Bestellbezug und
+// laufen ueber dieselbe Bedingung und dieselben Indizes.
 //
 // Namen (Kategorie, Gericht, Groesse, Zutat, Extra, Wahlgruppe, Option, Angebot, Zone, Person, Geraet) kommen beim Lesen aus den Stammdaten; gespeichert ist nur
 // die ID (ADR 0052). Der Name der handelnden Person geht nur an den Inhaber; das Gate macht die Route. Eine Payload,
@@ -254,6 +256,7 @@ function pendingOf(
 ): Pending | undefined {
   if (isOrderLogType(type)) return orderPendingOf(type, payload, orderId, want);
   if (isOfferLogType(type)) return offerPendingOf(type, payload, want);
+  if (isOperatorAccessType(type)) return operatorAccessPendingOf(type);
   const item = (id: string) => {
     want.items.add(id);
     return (n: Names) => name(n.items, id);
@@ -618,6 +621,19 @@ function pendingOf(
         })),
       );
   }
+}
+
+// Beginn und Ende eines Betreiber-Zugriffs (ADR 0075 Punkt 4).
+type OperatorAccessEventType = Extract<OwnerLogEventType, `operator.${string}`>;
+
+function isOperatorAccessType(type: OwnerLogEventType): type is OperatorAccessEventType {
+  return type.startsWith('operator.');
+}
+
+// Die Zeile traegt nur die Art: Das Ereignis hat keine Payload, und das Konto steht allein im Akteur, der den Kern nie
+// verlaesst.
+function operatorAccessPendingOf(type: OperatorAccessEventType): Pending {
+  return calm(() => ({ type }));
 }
 
 // Die Angebots-Arten des Protokolls (ADR 0065) samt Feiertagen; Name und Bezeichnung kommen beim Lesen aus `offers`

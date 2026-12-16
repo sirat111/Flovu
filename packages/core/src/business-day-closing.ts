@@ -31,7 +31,7 @@ export type ReadBusinessDayClosingResult =
   | { readonly ok: true; readonly closing: BusinessDayClosingResponse }
   | { readonly ok: false; readonly error: 'future_day' };
 
-// Nur die Art fuer System, Telefon und Geraet; beim Personal der Name, falls die Person noch zu finden ist.
+// Nur die Art fuer System, Telefon, Geraet und Betreiber; beim Personal der Name, falls die Person noch zu finden ist.
 function closingActorOf(actor: string, displayName: string | null): ClosingActor {
   const parsed = ActorSchema.safeParse(actor);
   if (!parsed.success) return { kind: 'unknown' };
