@@ -319,10 +319,10 @@ Ein Tablet mit gesperrtem/unbekanntem Geräte-Code zeigt nur die Hinweisfläche 
 **Beide Wege offen halten:** Die angezeigte Nummer nirgends als technischen Schlüssel (heute `orders.id`, `?order=<uuid>`); keine Abhängigkeit auf global fortlaufende Nummern.
 **Wer:** Sirat (Produkt), gern nach Rücksprache mit dem Piloten; kleine Scheibe vor der Pilot-Vorführung.
 
-### Q71 · Reichweite von AI Act Art. 50: Müssen KI-Bestellungen auch gegenüber Personal und auf Bons gekennzeichnet sein?
-Die Annahme-App zeigt KI-Bestellungen mit der Marke „· KI" (freiwillig, Quittierpflicht). Die Offenlegungspflicht nach Art. 50 Abs. 1 gegenüber dem **Anrufer** erfüllt die Voice-Kette (fester erster Satz, Skill `fluvo-voice`). Offen: ob Belege, Bons oder die Anzeige fürs Personal eine Kennzeichnung brauchen.
+### Q71 · AI Act Art. 50: Reicht die Kurzform des KI-Hinweises, und brauchen Personal und Bons eine Kennzeichnung?
+Dem **Anrufer** sagt es der feste erste Satz (Skill `fluvo-voice`), ab Vorlage 6 kurz: „KI-Assistent von …“. Offen: ob das ohne Anrede und Verb genügt und ob „KI“ reicht (`retell-ai/flow/bestellung/texte.md` A2); ob Belege, Bons oder die Anzeige fürs Personal eine Kennzeichnung brauchen (heute freiwillig „· KI").
 **Beide Wege offen halten:** Der Kanal (`channel: 'voice'`) steht an jeder Bestellung; die Marke additiv ergänzbar/weglassbar.
-**Wer:** Anwalt (Fragenkatalog), Sirat entscheidet; vor Pilot-Start nicht blockierend.
+**Wer:** Anwalt, Sirat entscheidet; vor echten Anrufen Testanruf über echte Leitung (AP-230).
 
 ### Q72 · Keine Obergrenze für Geräte und Sitzungen je Restaurant
 `POST /api/devices` erlaubt beliebig viele Geräte; je Gerät eine aktive Sitzung. Ein Restaurant mit ~200 Geräten könnte den globalen Deckel (ADR 0036 D2: 6.000/min) füllen und anderen eine Minute lang Suche/Anmeldung sperren — Dienstverweigerung zwischen Mandanten, kein Datenleck. AP-072 D1 zieht einen **Deckel je Mandant** (300/min) vor dem globalen ein und bindet den Such-Schlüssel ans Gerät. **Präzisierung:** Anmelde- und Such-Drossel haben **je einen eigenen** globalen Deckel (6.000/min); die Such-Drossel hat die Mandanten-Stufe, die **Anmelde-Drossel** (`/auth/login`, `/auth/people`) **keine** — dort besteht das Risiko unverändert. **Zu klären:** Obergrenze für Geräte je Restaurant (z. B. 10, Entitlement), für aktive Sitzungen, und ob der globale Deckel je Mandant proportional verteilt wird.

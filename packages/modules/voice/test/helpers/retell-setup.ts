@@ -15,9 +15,8 @@ import {
 export const BASE_URL = 'https://fluvo-test.invalid';
 export const RESTAURANT_NAME = 'Trattoria Probe (erfunden)';
 
-// Die Studio-Ansage S1, wörtlich (`retell-ai/flow/bestellung/texte.md` S1).
-export const GREETING =
-  'Hallo, Sie sprechen mit dem KI-Assistenten von {{restaurant_name}}. {{privacy_notice}}Was darf es sein?';
+// Die KI-Ansage S1, wörtlich: kurz, und die KI nennt sich als Erstes ([FEST 14]).
+export const GREETING = 'KI-Assistent von {{restaurant_name}}. {{privacy_notice}}Was darf es sein?';
 
 // Die Studio-Sätze S27 und S28, wörtlich (`retell-ai/flow/bestellung/texte.md` S27, S28), mit dem Namen des Restaurants.
 export const PRIVACY_TEXT_RENDERED =

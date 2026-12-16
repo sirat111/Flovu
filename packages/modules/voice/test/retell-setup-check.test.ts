@@ -126,6 +126,15 @@ describe('checkRetellSetup', () => {
         },
       ],
       [
+        'the greeting of an older template',
+        (s) => {
+          startNode(s.flow).instruction = {
+            type: 'static_text',
+            text: 'Hallo, Sie sprechen mit dem KI-Assistenten von {{restaurant_name}}. {{privacy_notice}}Was darf es sein?',
+          };
+        },
+      ],
+      [
         'the caller speaks first',
         (s) => {
           s.flow.start_speaker = 'user';

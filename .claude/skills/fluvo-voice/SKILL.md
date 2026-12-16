@@ -26,16 +26,17 @@ Alles Retell-Spezifische liegt in `packages/modules/voice/src/providers/retell/`
 - `checkRetellSetup` prüft die Einrichtung gegen 37 Regeln (`RETELL_SETUP_RULES`); ein Verstoß bricht ab.
 - Grenzwerte, KI-Ansage (`RETELL_GREETING`, wörtlich, nicht unterbrechbar) und Datenschutztexte stehen in `packages/schemas/src/voice-retell-setup.ts` (`RETELL_SETUP_LIMITS` u. a.). Bauer und Prüfliste lesen beide von dort, damit die Prüfliste nicht gegen den Bauer selbst prüft.
 
-**Vorlage v5** (`TEMPLATE_VERSION = 5`, ADR 0070, ADR 0068 Nachtrag 2026-12-15):
+**Vorlage v6** (`TEMPLATE_VERSION = 6`, ADR 0070, ADR 0068 Nachträge 2026-12-15 und 2026-12-16):
 - Ablauf: KI-Ansage → Aufnahme (`check_menu_item`) → bei Lieferung Adresse (`validate_address`) → `quote_order` mit Name und voller Adresse → Zusammenfassung des Servers (fester Text, nicht unterbrechbar) → nur auf das ausdrückliche Ja `create_order` mit `quote_id` (über `const` aus der Variable, nie vom Modell) → genau ein fester Endsatz („aufgenommen“, „unklar“, „schon aufgenommen“). Ändern führt zurück in die Aufnahme, Nein ins Ende ohne Bestellung.
 - `quote_ask` spricht die Rückfrage des Servers (Name, Straße) und legt danach neu an; `requote` liest nach `total_changed` die neue Zusammenfassung und holt ein neues Ja.
 - Nach dem Anlegen erst Ausführungsstatus `failure`, dann `ok == false`, dann die Ergebnisse; jeder unklare Ausgang endet in „unklar“, nie in „nicht angelegt“.
 - Globaler Knoten „Mensch“ ist das Ende „nicht abgeschlossen“. Bei `hand_to_human` spricht die KI den Server-Satz nicht. Kein Versprechen, zu verbinden oder zurückzurufen.
 - Abgebildet werden nur Antwortfelder, die zusammen mit `ok` sicher vorhanden sind.
-- Kein `get_customer_by_phone` in v5.
+- Kein `get_customer_by_phone` in v6.
 - Seit v3: `check_menu_item` nimmt `extras`/`without` (Namen) und `option_ids`/`removed_ingredient_ids` (Kennungen), `quote_order` die Kennungen je Position. Allergen-Fragen beantwortet der Prompt fest mit „Dazu habe ich leider keine Angabe.“ bzw. „Zu Extras habe ich keine Angabe.“ (K23, bis Q17/Q88), nie „frei von“. Notizen (`note`) nimmt die Vorlage nicht an.
 - Seit v4 (Kombis, ADR 0065 Nachtrag 2026-12-12): `quote_order` nimmt `combos: [{ offer_id }]` (nur vom Gast genannte) und `combo_answer` (`ja`/`nein`, als `const` eingesetzt, vom Extraktionsknoten nach dem Kombi-Hinweis S4 abgelegt). Vom Hinweis führt kein Weg zum Anlegen; die KI nennt nie Betrag, Ersparnis oder Positionen.
 - Seit v5: Name am Ende der Aufnahme, kein Wartesatz bei `quote_order`, nach `invalid_arguments` genau eine stille Berichtigung (`quote_retry`), danach die Bitte an den Gast, die Bestellung zu wiederholen (`quote_again`); jede Runde endet mit einer Frage, weil Retell die Wege erst nach einem Wort des Gastes prüft; feste Plätze im Dashboard (`PLACES` in `build.ts`; jeder neue Knoten braucht einen).
+- Seit v6: kurze KI-Ansage „KI-Assistent von …“; ohne Gericht fragt die KI nur „Was möchten Sie bestellen?“, dann Gerichte → „sonst noch“ → Bestellart (nur wenn offen) → Name. Die Größe gibt die KI als `size` nur mit den Worten des Gastes zur Größe zurück (mit `item_id`), auch nach „Pizza Funghi, welche Größe?“; bei neuer Größe ohne `variant_id`; `variant_id` nur beim erneuten Prüfen eines bestätigten Gerichts mit gleicher Größe, nie zusammen mit `size`. Die Größen nennt der Server, sobald der Aufruf `size` oder `item_id` trägt; fragt der Gast zurück, welche es gibt, ruft die KI mit `item_id` ohne `size` erneut auf. Nach `retry_call` berichtigt sie `check_menu_item` sofort und still. Steht die Bestellart fest, gibt die KI `order_type` bei jedem `check_menu_item` mit, sonst nicht; solange der Aufruf keine `order_type` trägt, nennt der Satz zu einem Treffer keinen Betrag, nur „…, notiert.“ (der Kern rechnet dann mit Lieferung). `responsiveness` setzt die Vorlage bewusst nicht: Retell macht daraus eine feste Pause vor jeder Antwort.
 - Ein Kanten-Prüfstand im Test fährt den Ablauf mit dem echten `handleFunctionCall`; er ersetzt den Web-Call bei Retell nicht.
 
 **Notfall-Agent** je Restaurant ist eine eigene Scheibe (V3c), mit dem Webhook vor dem Abheben.
@@ -92,7 +93,7 @@ Stand je Agent in `voice_agent_syncs`. Code: `sync-state.ts` (Sperre, Buchungen,
 
 **Rückfragen ohne Kreis:**
 - Eine Rückfrage nennt Kandidaten mit Kennung (`item_id`, `variant_id`, `group_id`/`choice_id`), beim Ort mit Namen.
-- Die Antwort kommt als Kennung aus genau dieser Liste. Nach Namen wird nur beim ersten Aufruf zugeordnet.
+- Die Antwort auf Gericht, Wahl, Extra oder Zutat kommt als Kennung aus genau dieser Liste; nach Namen wird dort nur beim ersten Aufruf zugeordnet. Die Größe ordnet der Server immer aus den Worten des Gastes zu (`size`), auch nach der Rückfrage; `size_unknown` liefert die Kennungen trotzdem mit, dass die KI keine davon wählt, steht nur im Prompt.
 - Was sich nicht eindeutig klären lässt, geht an `hand_to_human`, nie raten.
 - Eine Teil-ID, die nicht zum Artikel gehört, ergibt überall `part_not_on_item`.
 - Extras und „ohne“: Namen nur beim ersten Aufruf (normalisiert, gleich oder eindeutiger Präfix); unklar → `extra_unknown`/`without_unknown` mit `ask_extra` und Kandidaten; nichts Passendes → `part_not_offered`; ein Extra ohne Aufpreis für die Größe → `price_missing`. „Ohne“ gibt es nur für an der Karte gepflegte Zutaten.

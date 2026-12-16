@@ -144,7 +144,7 @@ den Übergabe-Satz (V11). Er springt aus **jedem** Gesprächsknoten an, wenn sei
 |---|---|---|---|---|
 | **Vor dem Abheben** | Inbound-Webhook (Einstellung an der Nummer, kein Flow-Knoten) | Retell fragt unseren Server, **bevor** abgehoben wird. Der Server entscheidet KI an/aus und Öffnungszeit und setzt Variablen: Öffnung bis, Bestellarten jetzt, Zahlungssatz, „Nummer übermittelt ja/nein", zweite Nummer (`funktionen.md` §2). Restaurantname, Datenschutz-Sätze stehen als Standardwerte im Ablauf (`syncAgent`). | Nummer gesperrt (zuerst geprüft, E26) **oder** KI aus **oder** außerhalb Öffnungszeit → `reject: true` · Tablet offline **oder** Flut-Bremse → Notfall-Agent · sonst → Bestell-Agent nimmt ab. Die KI selbst sperrt nie (E26). | `doku/features/inbound-call-webhook.md` §Reject; E4; E5; E26; FA-18/FA-23; V1; `funktionen.md` §2 |
 | **KI-Ansage** | conversation, **Static Sentence**, `interruption_sensitivity` 0 | S1, mit Datenschutz-Kurzhinweis S27, wenn eingeschaltet. | Always → Bestellung aufnehmen | `conversation-node.md`; `create-agent.md`; [FEST 14]; `texte.md` S1 |
-| **Bestellung aufnehmen** | **subagent** mit F1 | Nimmt in **beliebiger Reihenfolge** auf und **fragt nur Fehlendes**: Gerichte, Abholung oder Lieferung, Name, Wunschzeit. Prüft Artikel live per Server und sagt dessen Satz `say` wörtlich; rechnet und rät nie. Fragt **keine Adresse** (E29). Vor der Zusammenfassung nur „notiert“ (E29, L10). Lehnt Rabatt und Ausnahmen ab und bietet erst auf Nachdruck an zu verbinden (V8). | Gleichung `check_next == hand_to_human` → Rückruf-Zettel (V10) · Gleichung `check_status == failure` → Rückruf-Zettel (V17) · „Abholung, alles Nötige liegt vor" → Angebot rechnen · „Gerichte fertig, es wird geliefert" → Bestellart erfassen · „Gast will nicht mehr" → Ende ohne Bestellung | `subagent-node.md`; `best-practices.md`; FA-01 Schritte 3/5/6/8; E13, E17, E18, E29; L2–L4, L9, L10; `texte.md` §3 |
+| **Bestellung aufnehmen** | **subagent** mit F1 | Übernimmt, was der Gast in **beliebiger Reihenfolge** sagt, und **fragt nur Fehlendes**, in dieser Reihenfolge (Vorlage Version 6): ohne Gericht nur „Was möchten Sie bestellen?" → Gerichte → „Darf es sonst noch etwas sein?" → Abholung oder Lieferung nur, wenn offen → Name; Wunschzeit nur, wenn der Gast sie nennt. Als `size` gibt sie nur die Worte des Gastes zur Größe weiter, ohne das Gericht, und wählt nie eine Kennung; ohne Bestellart im Aufruf sagt der Server zum Gericht nur „…, notiert.", den Preis erst in der Zusammenfassung. Prüft Artikel live per Server und sagt dessen Satz `say` wörtlich; rechnet und rät nie. Fragt **keine Adresse** (E29). Vor der Zusammenfassung nur „notiert“ (E29, L10). Lehnt Rabatt und Ausnahmen ab und bietet erst auf Nachdruck an zu verbinden (V8). | Gleichung `check_next == hand_to_human` → Rückruf-Zettel (V10) · Gleichung `check_status == failure` → Rückruf-Zettel (V17) · „Abholung, alles Nötige liegt vor" → Angebot rechnen · „Gerichte fertig, es wird geliefert" → Bestellart erfassen · „Gast will nicht mehr" → Ende ohne Bestellung | `subagent-node.md`; `best-practices.md`; FA-01 Schritte 3/5/6/8; E13, E17, E18, E29; L2–L4, L9, L10; `texte.md` §3 |
 | **Bestellart erfassen** (neu, E29) | **extract_dynamic_variables** | Setzt `order_type` (delivery / pickup / unclear) aus dem Gespräch. Der Wert geht als `const` an F3; das Modell im Liefer-Schritt kann ihn nicht setzen. | Else → Lieferung | `extract-dv-node.md`; `custom-function.md` (const); E21, E29 |
 | **Lieferung** (neu, E29) | **subagent** mit F2, F3 | Bei übermittelter Nummer zuerst F3 (gemerkte Adresse, Satz S18 wörtlich); sonst die genannte Adresse mit F2 prüfen oder danach fragen; Name, falls er fehlt. F3 antwortet nur bei `order_type = delivery` (sonst `not_available_yet`, `funktionen.md` F3). | Gleichungen `hand_to_human` / `failure` → Rückruf-Zettel · „Adresse geprüft, Name da" → Angebot rechnen · „doch abholen" → Bestellung aufnehmen · „Gast will nicht mehr" → Ende | `subagent-node.md`; E16, E21, E25, E29; K21 |
 | **Angebot rechnen (Server)** | **function**, Wait-for-completion, 4 s | F4: Summe, Gebühr, Mindestwert, Zone, Pflicht-Wahlen, Wunschpizza, Kombi-Zuordnung, Datum der Vorbestellung, Angebots-Nummer; einmal je Anruf der Kombi-Hinweis (E23). Wartesatz S7. | immer → Angebot geprüft | `function-node.md`; Regel 5; E7, E17, E18, E23, E24 |
@@ -186,25 +186,38 @@ Hinweise zu Querschnitt-Regeln:
 ## 3. Beispielgespräch (quer durch den Ablauf)
 
 > Vor dem Klingeln hat der Server bestätigt: KI an, geöffnet, Variablen gesetzt (Knoten **Vor dem Abheben**).
-> Wortlaute aus `texte.md` (Stand 2026-12-02, noch offen: T1–T3).
+> Wortlaute aus `texte.md` (Stand Studio, Aufnahme wie Vorlage Version 6; noch offen: T2, T3).
+> Reihenfolge der Aufnahme: Gerichte → „Darf es sonst noch etwas sein?" → Bestellart nur, wenn offen → Name →
+> Zusammenfassung. Was der Gast früher sagt, wird ohne Nachfrage übernommen.
 
-1. **KI** *(KI-Ansage, S1)*: „Hallo, Sie sprechen mit dem KI-Assistenten von Pizzeria Testa. Was darf es sein?"
-2. **Gast**: „Eine Pizza Salami und eine Pizza mit Champignons und Zwiebeln, bitte liefern in die
-   Teststraße 5." *(Bestellung aufnehmen: Gerichte, Wunschpizza, Lieferung und Adresse in einem Satz)*
-3. **KI**: „Gern. Welche Größe sollen die Pizzen haben?" *(nur die fehlende Pflicht-Wahl, E17; im Hintergrund
-   prüft sie Artikel und Adresse per Server)*
-4. **Gast**: „Beide groß. Mein Name ist Testkund."
-5. **KI**: „Darf es sonst noch etwas sein?" — **Gast**: „Nein, das ist alles." *(→ Angebot rechnen, Wartesatz
-   „Einen Moment, ich prüfe das kurz.")*
-6. **KI** *(Zusammenfassung, S2)*: „Ich fasse zusammen: Eine große Pizza Salami und eine große Pizza mit Champignons
-   und Zwiebeln, zur Lieferung in die Teststraße fünf. Zusammen [Betrag in Worten] mit Liefergebühr. Wir sind in etwa
-   [Minuten] bei Ihnen. Bezahlt wird bar beim Fahrer. Soll ich das so bestellen?"
-7. **Gast**: „Ja, bitte." *(ausdrückliches Ja → Merken-Prüfung: Lieferung, Nummer übermittelt, kein Eintrag)*
-8. **KI** *(Merken?, S6)*: „Eine Frage noch: Sollen wir uns Ihren Namen und Ihre Adresse zu Ihrer Telefonnummer
+1. **KI** *(KI-Ansage, S1)*: „KI-Assistent von Pizzeria Testa. Was darf es sein?"
+2. **Gast**: „Ja, hallo." — **KI**: „Was möchten Sie bestellen?" *(noch kein Gericht genannt: nur diese Frage)*
+3. **Gast**: „Eine Pizza Funghi, bitte." *(Bestellung aufnehmen: `check_menu_item` mit `query`, ohne Größe und ohne
+   Bestellart)*
+4. **KI**: „Pizza Funghi, welche Größe?" *(Satz `say` des Servers, `size_unknown`, wörtlich; E17, S22)*
+5. **Gast**: „Ja, dann nehm ich die große Pizza." *(die KI ruft `check_menu_item` erneut mit der `item_id` und als
+   `size` nur „die große", ohne das Gericht; der Server ordnet die Größe zu)*
+6. **KI**: „Pizza Funghi, groß, notiert. Darf es sonst noch etwas sein?" *(Satz des Servers wörtlich, danach die Frage
+   aus dem Prompt. Kein Betrag: Der Aufruf trug keine Bestellart, darum nennt der Server den Preis erst in der
+   Zusammenfassung. Mit Bestellart hieße es „Pizza Funghi, groß, kostet [Betrag].")*
+7. **Gast**: „Nein, das ist alles." — **KI**: „Möchten Sie abholen, oder sollen wir liefern?" *(nur, weil die
+   Bestellart noch offen ist)*
+8. **Gast**: „Liefern, in die Teststraße 5." — **KI**: „Auf welchen Namen darf ich die Bestellung aufnehmen?" —
+   **Gast**: „Testkund." *(→ Bestellart erfassen → Lieferung: Nummer übermittelt, F3 findet keinen Eintrag; der Server
+   prüft die Adresse mit F2, die KI sagt seinen Satz wörtlich → Angebot rechnen, Wartesatz „Einen Moment, ich prüfe
+   das kurz.")*
+9. **KI** *(Zusammenfassung, S2)*: „Ich fasse zusammen: Eine große Pizza Funghi zur Lieferung in die Teststraße fünf.
+   Zusammen [Betrag in Worten] mit Liefergebühr. Wir sind in etwa [Minuten] bei Ihnen. Bezahlt wird bar beim Fahrer.
+   Soll ich das so bestellen?" *(erster Betrag im Gespräch)*
+10. **Gast**: „Ja, bitte." *(ausdrückliches Ja → Merken-Prüfung: Lieferung, Nummer übermittelt, kein Eintrag)*
+11. **KI** *(Merken?, S6)*: „Eine Frage noch: Sollen wir uns Ihren Namen und Ihre Adresse zu Ihrer Telefonnummer
    merken? Dann müssen Sie beim nächsten Mal nicht alles neu sagen. Das können Sie jederzeit beim Restaurant
    widerrufen." — **Gast**: „Nein danke." *(→ Bestellung anlegen, Wartesatz S8)*
-9. **KI** *(Abschluss, S9)*: „Vielen Dank, Ihre Bestellung ist aufgenommen. Wir sind in etwa [Minuten] bei Ihnen. Auf
+12. **KI** *(Abschluss, S9)*: „Vielen Dank, Ihre Bestellung ist aufgenommen. Wir sind in etwa [Minuten] bei Ihnen. Auf
    Wiederhören!"
+
+> Nennt der Gast die Bestellart gleich mit („Eine Pizza Funghi, groß, zum Abholen"), gibt die KI `order_type` mit, der
+> Server nennt den Preis schon beim Gericht („Pizza Funghi, groß, kostet [Betrag].") und die Bestellart-Frage entfällt.
 
 > Abzweig zur Übergabe (E6): Sagt der Gast an irgendeiner Stelle „Ich möchte bitte einen Menschen sprechen", oder
 > sagt er Ja auf „Soll ich Sie mit dem Restaurant verbinden?" (etwa nach „Spuren kann ich leider nicht

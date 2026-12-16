@@ -12,9 +12,10 @@ export const RETELL_MAX_BOOSTED_KEYWORDS = 100;
 // Die festen Werte der Einrichtung an einer Stelle: Die Vorlage im Adapter setzt sie, die Prüfliste prüft gegen sie.
 // So prüft die Prüfliste nicht gegen den Bauer selbst. Jede Änderung braucht eine neue Vorlagen-Version (ADR 0068).
 
-// S1, KI-Ansage, wörtlich und als erster Satz ([FEST 14], AI Act Art. 50; `retell-ai/flow/bestellung/texte.md` S1).
+// S1, KI-Ansage, wörtlich und als erster Satz ([FEST 14], AI Act Art. 50). Kurz, damit der Gast schnell bestellen kann;
+// dass er mit einer KI spricht, hört er trotzdem als Erstes.
 export const RETELL_GREETING =
-  'Hallo, Sie sprechen mit dem KI-Assistenten von {{restaurant_name}}. {{privacy_notice}}Was darf es sein?';
+  'KI-Assistent von {{restaurant_name}}. {{privacy_notice}}Was darf es sein?';
 
 // S27, Datenschutz-Kurzhinweis in der KI-Ansage, und S28, derselbe Text als Antwort auf Fragen zu Datenschutz oder
 // Aufzeichnung. Je Restaurant zuschaltbar; bis zur Antwort des Anwalts aus.
