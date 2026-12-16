@@ -148,7 +148,7 @@ Routen für Schichten und Abrechnung (`apps/api/src/routes/shifts.ts`, `apps/api
 6. `quote_order` legt über `packages/core/src/saved-quotes.ts:saveOrderQuote` ein berechnetes Angebot zum Anruf ab.
 7. Anrufende: `recordCallEndedDiscardingQuotes` verwirft die Angebote.
 
-Hier endet der Ablauf: `createOrderFromQuote` liegt im Kern, aber keine Route und kein Modul ruft es; ein Anruf erzeugt heute keine Bestellung. Daneben gleicht ein Takt den Agenten nach Kartenänderungen ab (`packages/modules/voice/src/register-voice-module.ts:registerVoiceModule`).
+Daneben gleicht ein Takt den Agenten nach Kartenänderungen ab (`packages/modules/voice/src/register-voice-module.ts:registerVoiceModule`).
 
 ## Abweichungen vom Ziel
 

@@ -65,7 +65,7 @@ Bisher gibt es keinen Live-Kanal: Die App lädt beim Öffnen und bei eigenen Akt
 - [x] 2 · Testen zuerst — Tests geschrieben, waren rot: Leseweg, Signal je Restaurant (Zwei-Tenant-Test), Leitung, Klingeln, Stummschalten
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — acht Prüfer ohne Vorwissen, Blocker: keine (einer behoben: Das Klingeln ließ sich nicht anhalten)
-- [x] 5 · Verifizieren — `pnpm check:throwaway` grün, alle 690 Browser-Tests grün (2026-12-16); Sicherheit geprüft, ein alter Befund unter „Folgearbeit“
+- [x] 5 · Verifizieren — 2026-12-16 nach dem Zusammenführen mit dem Notdruck: 19084 Einheits-, 7708 Datenbank- und 691 Browser-Tests grün, dazu Typen, Lint, Grenzen, Format. Offen: `check:docs` rot wegen `docs/open-questions.md` auf `main` (Flovu#345). Nicht gemessen: Abdeckung in Prozent (geht nicht gegen die Wegwerf-Datenbank), Pflichtbereiche von Hand geprüft. Sicherheit geprüft, ein alter Befund unter „Folgearbeit“
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
@@ -79,11 +79,11 @@ Bisher gibt es keinen Live-Kanal: Die App lädt beim Öffnen und bei eigenen Akt
 
 **Gebaut** ([ADR 0076](../decisions/0076-live-meldung-sse-und-signal-aus-der-datenbank.md)): Abfrage ohne Personendaten, darüber eine offene Leitung mit dem Signal „neu laden“. Neue KI-Bestellungen klingeln in jeder Ansicht, auch in offenen Blättern und in „Bestellung ändern“, bis jemand quittiert oder der Notdruck kommt. Dazu „1 Minute stumm“ je Tablet, ein Einzelton für Rückrufe, ein Zähler an der Leiste und Hinweise, wenn der Ton aus ist oder der Stand nicht kommt. Keine Migration, keine neue Abhängigkeit.
 
-**Geprüft:** `pnpm check:throwaway` grün, alle 690 Browser-Tests grün. In der Vorführung erschienen Bestellung und Rückruf in beiden Fenstern nach rund 0,2 Sekunden. Die Leitung hielt hinter der Traefik-Fassung des Servers lokal drei Minuten.
+**Geprüft:** siehe Punkt 5. In der Vorführung erschienen Bestellung und Rückruf in beiden Fenstern nach rund 0,2 Sekunden. Die Leitung hielt hinter der Traefik-Fassung des Servers lokal drei Minuten.
 
 **Ungeprüft:** echtes Tablet, TalkBack, Zoom auf 400 % von Hand, die Leitung am Produktions-Server.
 
-**Notdruck:** Der Ton endet auf `order.printed_unacknowledged`; ein Test speist das Ereignis ein. Mit [AP-229](AP-229-notdruck.md) zusammen noch nicht erprobt.
+**Notdruck:** Nach dem Zusammenführen mit [AP-229](AP-229-notdruck.md) gegen den echten Notdruck getestet. Dabei fehlte etwas: Bestätigte der Drucker, erfuhr die Übersicht es nicht und blieb bei „Neue KI-Bestellung“. Jetzt lädt sie nach und zeigt „unquittiert gedruckt“. Am echten Drucker ungeprüft.
 
 ### Fragen an Sirat
 
