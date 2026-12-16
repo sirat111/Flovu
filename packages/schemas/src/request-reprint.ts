@@ -25,7 +25,8 @@ export const OrderReprintedPayloadSchema = z.object({ copy_label: PrintCopyLabel
 export type OrderReprintedPayload = z.infer<typeof OrderReprintedPayloadSchema>;
 
 // Erwartbare Ablehnungen, nie geworfen. Nicht selbsterklaerend sind:
-//  - not_acknowledged: noch nicht quittiert, es gibt also noch keinen Erstdruck, den man nachdrucken koennte (FA-06).
+//  - not_acknowledged: noch nicht quittiert; nachgedruckt wird erst danach, auch wenn der Bon schon von selbst kam
+//    (FA-06 2a).
 //  - copy_not_for_order_type: das Exemplar gibt es bei dieser Bestellart nicht (ADR 0008).
 //  - replay_mismatch: der Schluessel gehoert schon zu einem Nachdruck dieser Bestellung, aber fuer ein anderes
 //    Exemplar; ein Erfolg verloere den neuen Wunsch still.

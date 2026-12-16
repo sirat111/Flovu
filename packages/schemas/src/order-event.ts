@@ -25,6 +25,9 @@ export const OrderEventTypeSchema = z.enum([
   // `OrderChangedBonRequestedPayloadSchema`, nur die Fassung.
   'order.changed_bon_requested',
   'order.acknowledged',
+  // Notdruck (FA-06 2a, ADR 0010): Niemand hat rechtzeitig quittiert, der Bon wurde von selbst ausgeloest. Payload leer,
+  // Akteur `system`; unabhaengig von `order.acknowledged`, das danach noch kommen kann.
+  'order.printed_unacknowledged',
   'order.delivery_address_completed',
   'order.note_changed',
   'order.time_changed',

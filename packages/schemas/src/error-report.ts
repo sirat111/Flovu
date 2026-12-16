@@ -40,6 +40,10 @@ export const SERVER_ERROR_KINDS = [
   // `order.acknowledged` einmal, `error_type` fest `no_printer`. Haelt die Ende-Regel den Bon zurueck (storniert oder
   // beendet), gibt es nur eine Info-Zeile.
   'server.print_first_bon_skipped',
+  // Eine Bestellung hat niemand quittiert, und auch von selbst kam kein Bon (FA-06 2a): kein aktiver Drucker
+  // (`no_printer`, je Vorfall einmal) oder ein gescheiterter Takt (`tenant_failed`, `scan_failed`, `pass_failed`).
+  // Eigene Art, damit sie nicht in „quittiert, aber kein Drucker“ untergeht: Hier weiss im Laden niemand Bescheid.
+  'server.print_unacknowledged_skipped',
   // Warnungen des Tuerstehers (ADR 0061): Anfrage von einem fremden Socket, unlesbare Absender-Angabe.
   'server.proxy_rejected_socket',
   'server.proxy_unreadable_sender',
