@@ -1,7 +1,9 @@
 import { readLiveState } from '@fluvo/core';
-import { resolveSession, withTenant } from '@fluvo/db';
-import { LiveStateSchema } from '@fluvo/schemas';
+import { resolveSession, withTenant, type Tx } from '@fluvo/db';
+import { readUnacknowledgedPrintMark } from '@fluvo/module-printing';
+import { LiveStateSchema, type LiveState } from '@fluvo/schemas';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import { createHash } from 'node:crypto';
 import { Readable } from 'node:stream';
 import type { ApiDeps } from '../deps.js';
 import type { LineOutput, LineRefusal, LiveLines } from '../live-lines.js';
@@ -44,7 +46,7 @@ export const liveRoutes: FastifyPluginAsync<LiveRoutesOptions> = async (app, opt
   app.get('/live/state', throttled, async (request, reply) => {
     const auth = staffAuthOf(request);
     const now = opts.deps.now();
-    const state = await withTenant(auth.tenantId, (tx) => readLiveState(tx, now));
+    const state = await withTenant(auth.tenantId, (tx) => readState(tx, auth.tenantId, now));
     const checked = LiveStateSchema.safeParse(state);
     if (!checked.success) {
       logInvalidResponse(request, 'invalid_live_response', auth.tenantId, checked.error);
@@ -106,6 +108,16 @@ export const liveRoutes: FastifyPluginAsync<LiveRoutesOptions> = async (app, opt
     },
   );
 };
+
+// Der Kern kennt Bestellungen und Zettel, das Druck-Modul die Bestaetigung des Druckers. Beides geht in eine Kennung: Die
+// Uebersicht laedt auch dann neu, wenn aus einem Notdruck „unquittiert gedruckt“ wird.
+async function readState(tx: Tx, tenantId: string, now: Date): Promise<LiveState> {
+  const state = await readLiveState(tx, now);
+  const printed = await readUnacknowledgedPrintMark(tx, { tenantId });
+  if (printed === null) return state;
+  const revision = createHash('sha256').update(`${state.orders_revision}:${printed}`);
+  return { ...state, orders_revision: revision.digest('hex') };
+}
 
 // Dieselbe Pruefung wie am Eingang (Abmelden, neue PIN, gesperrtes Geraet, Ablauf), dazu dasselbe Restaurant. Das Token
 // bleibt im Speicher der Leitung.

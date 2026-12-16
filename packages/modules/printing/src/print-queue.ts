@@ -4,7 +4,13 @@ import {
   readTenantProfile,
   type OrderDetailResult,
 } from '@fluvo/core';
-import { isDatabaseError, sql, type ResolvedPrinter, type Tx } from '@fluvo/db';
+import {
+  isDatabaseError,
+  notifyTenantChanged,
+  sql,
+  type ResolvedPrinter,
+  type Tx,
+} from '@fluvo/db';
 import {
   OrderStatusSchema,
   OrderTypeSchema,
@@ -261,11 +267,17 @@ async function setJobStatus(
       : status === 'queued'
         ? sql`, fetched_at = null, rendered_revision = null, rendered_event_seq = null`
         : sql``;
-  await tx.execute(sql`
+  const res = await tx.execute<{ triggered_by: string }>(sql`
     update print_jobs
        set status = ${status}${timestamps}
      where tenant_id = ${printer.tenant_id} and device_id = ${printer.device_id} and id = ${jobId}
+    returning triggered_by
   `);
+  // Erst die Bestätigung macht aus dem Notdruck „unquittiert gedruckt“ in der Übersicht. Im Protokoll steht sie nicht,
+  // die Live-Meldung braucht deshalb ein eigenes Signal (ADR 0076).
+  if (status === 'printed' && res.rows[0]?.triggered_by === 'timeout') {
+    await notifyTenantChanged(tx);
+  }
 }
 
 type Rendered =
