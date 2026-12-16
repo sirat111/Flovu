@@ -1,14 +1,14 @@
 # AP-214 · Betreiber-Bereich S3b: Preisliste als Fassungen
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-12-10 · **Zuletzt geändert:** 2026-12-16
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 7
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-16
-- **Phase:** Vorführen und Sichern
+- **Phase:** —
 - **Rang:** 5.58 — Notwendigkeit: der Vertrag (S3d) wird aus der Preisliste abgeleitet
 - **Epic:** AP-205
-- **In Arbeit seit:** 2026-12-16 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-16 · **Fertig am:** 2026-12-16
 
 ## Ziel
 
@@ -59,7 +59,7 @@ Reihenfolge beim Mergen: AP-216 braucht vermutlich dieselbe Nummer. Wer später 
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — `code-reviewer`, `database-reviewer`, `tenant-isolation-guard`, `security-reviewer`, `compliance-guard`, `type-design-analyzer`, `react-reviewer`, `a11y-architect` (ohne Vorwissen), Blocker: keine
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün, Browser-Test der Preisliste grün, keine Geheimnisse und nur erfundene Beträge im Diff
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-12-16; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
 
