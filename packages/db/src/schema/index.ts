@@ -63,3 +63,5 @@ export { operatorAuditLog } from './operator-audit-log.js';
 export { operatorPriceListVersions } from './operator-price-list-versions.js';
 // Verzeichnis der Restaurants: traegt tenant_id, gelesen von fluvo_operator ueber alle Restaurants (ADR 0069 Nachtrag)
 export { tenantDirectory } from './tenant-directory.js';
+// Rechnungsdaten je Kunde: traegt tenant_id, geschrieben nur von fluvo_operator (ADR 0069 Nachtrag 2026-12-16)
+export { operatorBillingDetails } from './operator-billing-details.js';

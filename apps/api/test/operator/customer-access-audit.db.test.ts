@@ -323,6 +323,7 @@ describe('the start of an operator access in operator_audit_log', () => {
       account_id: account.accountId,
       via: 'web',
       customer_tenant_id: tenantA,
+      changed_fields: null,
     });
     expect(row?.in_window).toBe(true);
     for (const secret of [ticket, cookie.slice(STAFF_ACCESS_COOKIE_NAME.length + 1), SOURCE]) {
