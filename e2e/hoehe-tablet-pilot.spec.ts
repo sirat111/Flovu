@@ -2,6 +2,7 @@ import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import AxeBuilder from '@axe-core/playwright';
 import { devices, expect, test, type Locator, type Page } from '@playwright/test';
+import { acknowledgeAll } from './live-aufbau.js';
 
 // Feste Höhe von „Neue Bestellung“ oberhalb der Schwelle (über 1100 × 520), vor allem am Pilotgerät: Galaxy
 // Tab S4 quer (Bildschirm 1280 × 800, Pixeldichte 1,5), installierte App ≈ 1280 × 755 CSS-Pixel (Chrome 1280 × 659). Dort muss die feste Höhe wirklich greifen: Karte bzw.
@@ -653,6 +654,8 @@ test.describe('Annahme · Neue Bestellung am Pilotgerät (1280 × 755) und oberh
   }) => {
     await page.setViewportSize(PILOT);
     await signIn(page, seed);
+    // Der Hinweis über klingelnde Bestellungen weicht offline dem Papier-Hinweis; geprüft wird dieser allein.
+    await acknowledgeAll(page);
     await openNewOrder(page, 'Abholung');
     await variantButton(page, FUNGHI_LARGE).click();
     await expect(positionItems(page)).toHaveCount(1);
