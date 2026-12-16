@@ -54,8 +54,8 @@ function notPrintedOf(copies: PrintCopies | null): readonly NotPrintedCopy[] {
 }
 
 // Lädt die Exemplare der Bestellung nur, solange ihr Stand zu sehen ist — das gezeigte Detail (`shown`, `null` bei
-// verdecktem oder noch nicht geladenem Blatt) ist quittiert und nicht abgeschlossen —, neu bei einem neuen Stand der
-// Seite, und nennt den Stand des Bons.
+// verdecktem oder noch nicht geladenem Blatt) ist nicht abgeschlossen —, neu bei einem neuen Stand der Seite, und nennt
+// den Stand des Bons. Ohne Quittieren gibt es ihn nur, wenn der Bon schon von selbst angefordert wurde (FA-06 2a).
 export function useSheetPrintStage(
   api: OrderPrintCopiesApi | undefined,
   orderId: string,
@@ -64,12 +64,12 @@ export function useSheetPrintStage(
   onSessionExpired: () => void,
   shown: OrderDetail | null,
 ): SheetPrintStage {
-  const visible =
-    shown !== null && OPEN_STATES.includes(shown.status) && !needsAcknowledgement(shown);
+  const visible = shown !== null && OPEN_STATES.includes(shown.status);
   const { copies } = usePrintCopies(
     api,
     orderId,
-    status?.checked_at ?? null,
+    // Mit dem Quittieren kann der Bon entstehen: Dann wird neu gefragt.
+    `${status?.checked_at ?? ''}:${shown !== null && needsAcknowledgement(shown)}`,
     onSessionExpired,
     visible,
   );

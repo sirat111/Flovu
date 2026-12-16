@@ -1,4 +1,9 @@
-import type { OrderDetail, PrintCopyLabel, PrinterState } from '@fluvo/schemas';
+import {
+  isTerminalStatus,
+  type OrderDetail,
+  type PrintCopyLabel,
+  type PrinterState,
+} from '@fluvo/schemas';
 import type { ReprintRefusalCode } from '../api/order-reprint';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
 import { needsAcknowledgement } from '../orders/needs-ack';
@@ -52,7 +57,8 @@ export const PRINT_OFFLINE_TEXT =
 const CANCELLED_TEXT =
   'Storniert, deshalb kein Bon. Die Küche könnte ihn für eine offene Bestellung halten.';
 const NOT_ACKNOWLEDGED_TEXT =
-  'Noch nicht quittiert. Der Bon druckt von selbst, sobald die Bestellung in der Übersicht quittiert ist.';
+  'Noch nicht quittiert. Erst in der Übersicht quittieren. Kommt dann kein Bon, hier noch einmal drucken.';
+const ENDED_UNACKNOWLEDGED_TEXT = 'Ohne Quittieren beendet, deshalb kein Nachdruck.';
 export const PRINT_FAILED_TEXT = 'Drucken hat nicht geklappt. Bitte noch einmal versuchen.';
 // Der Server hat keinen sicheren Ausgang genannt (5xx, fremde Antwort, „läuft gerade“ bis zuletzt): ein Auftrag kann
 // entstanden sein, also kein Scheitern behaupten. Ein neuer Tipp nimmt denselben Schlüssel und legt keinen zweiten an.
@@ -75,14 +81,16 @@ export const REFUSAL_TEXT: Readonly<Record<ReprintRefusalCode, string>> = {
 };
 
 // Warum gerade nichts angefordert werden kann, aus dem, was das geladene Detail schon hergibt; `null`: es geht. Ohne
-// Verbindung zuerst, weil dann auch der Stand der Bestellung veraltet sein kann. Eine Bestellung ohne Quittierung hat
-// noch keinen Erstdruck (FA-06), eine stornierte keinen Bon mehr (ADR 0009).
+// Verbindung zuerst, weil dann auch der Stand der Bestellung veraltet sein kann. Nachgedruckt wird erst nach dem
+// Quittieren, auch wenn der Bon schon von selbst kam (FA-06 2a); eine stornierte bekommt keinen Bon mehr (ADR 0009).
 export function printBlockedReason(
   order: OrderDetail,
   connection: ConnectionStatus,
 ): string | null {
   if (isOffline(connection)) return PRINT_OFFLINE_TEXT;
   if (order.status === 'cancelled') return CANCELLED_TEXT;
-  if (needsAcknowledgement(order)) return NOT_ACKNOWLEDGED_TEXT;
+  if (needsAcknowledgement(order)) {
+    return isTerminalStatus(order.status) ? ENDED_UNACKNOWLEDGED_TEXT : NOT_ACKNOWLEDGED_TEXT;
+  }
   return null;
 }

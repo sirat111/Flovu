@@ -76,6 +76,15 @@ describe('NowBar: unquittierte KI-Bestellung', () => {
     expect(text).toContain('0412 · Lieferung · Musterweg 12, Beispielstadt-Mitte');
   });
 
+  it('sagt nach dem Druck ohne Quittieren „Unquittiert gedruckt“ und bietet „Nachträglich quittieren“', () => {
+    const { bar, onAcknowledge } = renderBar([order({ printed_unacknowledged: true })]);
+
+    expect(bar.textContent).toContain('Unquittiert gedruckt');
+    expect(bar.textContent).not.toContain('Neue KI-Bestellung');
+    fireEvent.click(screen.getByRole('button', { name: /^Nachträglich quittieren/ }));
+    expect(onAcknowledge).toHaveBeenCalledTimes(1);
+  });
+
   it('hebt die Eingangszeit als eigenes Element hervor', () => {
     const { bar } = renderBar([order()]);
     const time = within(bar).getByText('18:05');

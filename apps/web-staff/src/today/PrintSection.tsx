@@ -11,6 +11,7 @@ import type { ConnectionStatus } from '../connectivity/connectivity';
 import { AlertIcon, TickIcon } from '../icons';
 import type { Wait } from '../api/repeat-wait';
 import { usePrintCopies } from '../printing/use-print-copies';
+import { needsAcknowledgement } from '../orders/needs-ack';
 import { CopyStateNote } from './CopyStateNote';
 import { COPY_TEXT, ONE_COPY_HINT, printBlockedReason, requestedHint } from './print-texts';
 import type { ReprintKeys } from './reprint-keys';
@@ -132,7 +133,12 @@ export function PrintSection({
           return (
             <Fragment key={copy}>
               {state === undefined || outdated ? null : (
-                <CopyStateNote copy={copy} state={state} timezone={timezone} />
+                <CopyStateNote
+                  copy={copy}
+                  state={state}
+                  timezone={timezone}
+                  waitsForAcknowledgement={needsAcknowledgement(order)}
+                />
               )}
               {own.kind === 'requested' && serverNewer ? null : (
                 <CopyNote copy={copy} state={own} hint={hint} />
