@@ -207,7 +207,7 @@ S U M M E                           3 0 , 0 0 €
 
 ### 6 · Notdruck nach 2 Minuten ohne Quittierung
 
-Trägt die von der KI genannte Zeit (FA-06 2a).
+Trägt die von der KI genannte Zeit (FA-06 2a). Gebaut ist der Balken mit der Unterzeile „Von selbst gedruckt · bitte noch quittieren“ und der Zeit als „ca. 45 Min (KI)“; das Muster zeigt den ersten Entwurf.
 
 ```text
 ================================================

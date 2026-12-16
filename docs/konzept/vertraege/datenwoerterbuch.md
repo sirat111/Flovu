@@ -143,7 +143,7 @@ Diese Tabellen sind **noch nicht** in einer Migration angelegt; hier gilt die Fe
 | `device_id` | Kennung | ja | c | FA-06, DB 7.1 | **Ziel-Drucker** — CloudPRNT-Polling filtert je Drucker offene Aufträge. Index `(tenant_id, device_id, status) where status='pending'`. |
 | `bon_type` | Status-Liste | ja | c | FA-06 | `initial` \| `changed` (deutlich „GEÄNDERT") \| `reprint`. |
 | `copy_label` | Status-Liste | ja | c | FA-06 (ADR 0008) | `station` \| `fahrer_kunde` (Lieferung zwei) \| `single`. |
-| `status` | Status-Liste | ja | c | FA-06 | `pending` \| `printed` \| `failed` \| `unacked_print` (nach 2-Min-Notdruck). |
+| `status` | Status-Liste | ja | c | FA-06 | `queued` \| `fetched` \| `printed` \| `failed` \| `withdrawn`. Der Notdruck ist kein Status, er steht in `triggered_by`. |
 | `triggered_by` | Status-Liste | ja | c | FA-06 | `ack` \| `timeout` (2 Min) \| `manual`. |
 | `created_at` / `printed_at` | Zeitpunkt | ja/nein | c | FA-06 | — |
 

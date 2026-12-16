@@ -104,7 +104,7 @@ Maschinell geprüfte Abhängigkeitsregeln (`.dependency-cruiser.cjs`):
 1. `apps/api/src/dispatch-loop.ts:createDispatchLoop` ruft jede Sekunde `packages/core/src/dispatch-pass.ts:runDispatchPass`.
 2. Der Durchlauf liest Tenants mit offenen Zeilen (`packages/db/src/dispatch-scan.ts:listTenantsWithPendingDispatch`) und ruft je Tenant in `withTenant` die Handler der Module, die `packages/core/src/entitlement.ts:hasEntitlement` freigibt (heute immer).
 3. Die Handler meldet `apps/api/src/modules.ts:createModuleRegistry` über `registerPrintingModule` an.
-4. Bei `order.created` legt `packages/modules/printing/src/handlers.ts:queueInitialPrintJobs` je Exemplar eine Zeile in `print_jobs` an.
+4. Bei `order.created` legt `packages/modules/printing/src/handlers.ts:queueInitialPrintJobs` je Exemplar eine Zeile in `print_jobs` an. Quittiert 2 Minuten niemand, schreibt der Takt `packages/modules/printing/src/unacknowledged-print-timer.ts:unacknowledgedPrintTimer` über `packages/core/src/record-unacknowledged-print.ts:recordUnacknowledgedPrint` ein eigenes Ereignis, auf das derselbe Weg druckt.
 5. Der Drucker fragt `POST /api/cloudprnt`: `apps/api/src/routes/cloudprnt.ts:poll` erkennt ihn über `packages/db/src/auth-resolvers.ts:resolvePrinterByCredentials`, merkt Lebenszeichen und meldet `jobReady`.
 6. `GET /api/cloudprnt` → `packages/modules/printing/src/print-queue.ts:fetchNextPrintJob`: sperrt den nächsten Auftrag, zieht überholte zurück, rendert (`packages/modules/printing/src/receipt-layout.ts:renderReceipt`) und kodiert über `packages/modules/printing/src/print-provider.ts:starCloudPrnt`.
 7. `DELETE /api/cloudprnt` → `confirmPrintJob`: gedruckt, erneut wartend oder fehlgeschlagen.

@@ -98,7 +98,7 @@ Stand je Agent in `voice_agent_syncs`. Code: `sync-state.ts` (Sperre, Buchungen,
 - Extras und „ohne“: Namen nur beim ersten Aufruf (normalisiert, gleich oder eindeutiger Präfix); unklar → `extra_unknown`/`without_unknown` mit `ask_extra` und Kandidaten; nichts Passendes → `part_not_offered`; ein Extra ohne Aufpreis für die Größe → `price_missing`. „Ohne“ gibt es nur für an der Karte gepflegte Zutaten.
 
 **`create_order` (ADR 0070, Nachtrag 2026-12-10):** in `check-port.ts` (`createOrderOfCall`), unter der Sperre der Anruf-Zeile.
-- `ordered`: Bestellart und vorgelesene Minuten, nie die Bestellnummer. Die Bestellung hat Kanal `voice`, ist unquittiert und trägt „· KI“; der Bon kommt erst mit `order.acknowledged`.
+- `ordered`: Bestellart und vorgelesene Minuten, nie die Bestellnummer. Die Bestellung hat Kanal `voice`, ist unquittiert und trägt „· KI“; der Bon kommt mit `order.acknowledged`, spätestens nach 2 Minuten als Notdruck.
 - `total_changed` mit `next_step` `requote`: Der Server legt aus demselben Entwurf sofort ein neues Angebot an (neue Nummer, Summe, Zusammenfassung); eine Bestellung entsteht nicht.
 - Übergabe ohne Bestellung bei `already_ordered` (Anruf hat schon eine), `quote_unknown` (auch die Bestellung eines anderen Anrufs zu dieser Nummer), `quote_superseded`, `quote_expired`, `day_closed` und `order_rejected` (erwartbare Ablehnung des Kerns, mit Code).
 - Eine Wiederholung derselben Nummer im selben Anruf liefert dieselbe Antwort, auch nach dem Gesprächsende. Sonst legt ein beendeter Anruf nichts mehr an.

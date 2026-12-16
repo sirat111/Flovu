@@ -51,6 +51,19 @@ Bei der Einzeldurchsicht von FA-06 und FA-15 (Mitschrift in `docs/archiv/_gespra
 
 Der DB-seitige Schutz von `acknowledged` gegen `true → false` ist offen (Q68 in `docs/open-questions.md`); heute verhindert es nur der Kern. Entscheidung dieses ADR im Übrigen unberührt.
 
+## Nachtrag 2026-12-16: Notdruck gebaut
+
+[ENTSCHIEDEN Sirat 2026-12-16, Planfreigabe [AP-229](../arbeitspakete/AP-229-notdruck.md)]
+
+- **Frist:** 2 Minuten ab Eingang, auch bei Vorbestellungen, für jede nicht quittierte Bestellung, gleich welcher Kanal (Regel 3).
+- **Merkmal:** „Unquittiert gedruckt“ ist das Ereignis `order.printed_unacknowledged` (Akteur System, Payload leer). Es gibt keine eigene Spalte. Das Ereignis heißt „ausgelöst“, nicht „auf Papier“: Die Übersicht nennt eine Bestellung erst so, wenn der Drucker jedes Exemplar bestätigt hat; im Verlauf steht „Bon ohne Quittieren angefordert“. Status und `acknowledged` bleiben unberührt, Quittieren bleibt möglich.
+- **Nachholen:** Nach einem Ausfall drucken nur Bestellungen von selbst, die höchstens 60 Minuten alt sind. Ältere bleiben unter „Quittieren“ sichtbar und drucken beim Quittieren.
+- **Kein zweiter Bon:** Gibt es einen Erstdruck, der noch wartet oder schon auf Papier ist (auch mit verlorener Bestätigung), erzeugt auch ein spätes Quittieren keinen mehr, selbst wenn die Bestellart dazwischen gewechselt hat.
+- **Drucker getauscht:** Ein Exemplar, das an einem widerrufenen Drucker wartet, druckt dort nie. Es geht an den neuen Drucker, beim Quittieren oder, solange niemand quittiert, bis 60 Minuten nach Eingang über den Takt. Schon gedruckte Exemplare kommen nicht noch einmal. Ein gescheitertes Exemplar (der Drucker meldete einen Fehler) druckt auch dann nicht von selbst neu; es ist gemeldet und bleibt dem Nachdruck, wie beim Artwechsel. Wird der Drucker erst nach dem Quittieren getauscht, hilft ebenfalls der Nachdruck.
+- **Nachdruck nach einem Notdruck:** erst quittieren, dann nachdrucken; ebenso der geänderte Bon. Den Pflicht-Hinweis („Fahrer-Bon neu drucken?“) öffnet die App bis dahin nicht, sie schreibt, dass zuerst quittiert werden muss; danach kommt er wie gewohnt. Der Server lehnt vorher nur das Drucken ab, nicht „Fahrer anders informiert“.
+- **Beendet ohne Quittieren:** Ein noch wartender Notdruck entfällt beim Abholen.
+- **Kein Drucker eingerichtet:** kein Ereignis, weil „gedruckt“ unwahr wäre; stattdessen eine Meldung je Vorfall. Kommt innerhalb der 60 Minuten ein Drucker dazu, druckt der Bon noch.
+
 ## Wann neu bewerten
 
 Wenn im Piloten Bestellungen wegen fehlender Quittierung liegen bleiben (dann Frist/Signal nachschärfen oder Auslöser überdenken) · wenn die Steuerberaterin die Bargelderfassung neben der bestehenden Kasse untersagt (dann wandert das Tresen-Kassieren von Abholung/Mitnehmen zurück in die bestehende Kasse) · wenn der Pilot den Gastraum doch über fluvo führen will (dann „Hier essen" wieder in den Schnitt, größerer Umbau) · wenn Fehlbeträge mit „Ende ohne Bezahlung"-Bestätigungen der Annahme zusammenfallen (dann Vier-Augen-Prinzip erneut erwägen).
