@@ -4,12 +4,12 @@ Stand: 2026-12-10 · Gepflegt von `doc-updater`.
 
 Regel: **Nicht raten.** So bauen, dass beide Antworten möglich bleiben, und Sirat fragen.
 
-Beantwortetes steht in [open-questions-erledigt.md](open-questions-erledigt.md). Die Nummern Qn bleiben unverändert; neue Fragen bekommen die nächste freie.
+Beantwortetes: [open-questions-erledigt.md](open-questions-erledigt.md). Nummern Qn bleiben; neue Fragen bekommen die nächste freie.
 
 ---
 
 ### Q1 · Rufumleitung: Kommt die Nummer des Anrufers an? (teilweise beantwortet)
-Der Overflow-Modus nutzt „Rufumleitung bei Nichtmelden"; je nach Netzbetreiber kommt dann die Nummer des Restaurants statt der des Anrufers an (dann scheitert die Stammkunden-Erkennung per Rufnummer), und der Kunde hört erst 15–20 s Klingeln.
+Der Overflow-Modus nutzt „Rufumleitung bei Nichtmelden"; je nach Netzbetreiber kommt die Nummer des Restaurants statt des Anrufers an (Stammkunden-Erkennung scheitert), und der Kunde hört erst 15–20 s Klingeln.
 **Stand:** Am Pilot-Anschluss **kommt die Anrufernummer an** (Sirat, K0 2026-10-12). Pilot-Test 2026-09-25 mit **Plan B** (Umleitung auf ein eigenes Handy): Nummer kam vollständig an, Umleitung nach ca. 5 s — **nur mit Handy geprüft**.
 **Offen (→ AP-001 Stufe 2, ohne erneuten Pilot-Termin):** ob die Voice-Plattform selbst `from_number` genauso anzeigt; kürzeste einstellbare Klingeldauer; Besetzt-Umleitung; gleichzeitige Anrufe; Alltag des Umschaltens (D5); Telefonanbieter/Anschlussart (Einstellbarkeit in FA-13, Anbieter in FA-20).
 **Beide Wege offen halten:** `get_customer_by_phone` muss mit „keine Nummer" umgehen; Alternative Portierung bzw. SIP.
