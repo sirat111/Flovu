@@ -1,19 +1,19 @@
-import { randomBytes, randomUUID } from 'node:crypto';
-import { totpCodeAt, totpStepAt } from '@fluvo/core/operator-auth';
-import { pgError, withTenant } from '@fluvo/db';
+import { randomUUID } from 'node:crypto';
+import { withTenant } from '@fluvo/db';
 import { clearTenantDirectoryName, createTenant } from '@fluvo/db/maintenance';
-import {
-  appendOperatorAudit,
-  assertOperatorDatabaseEnv,
-  listTenantDirectory,
-  sql,
-  withOperator,
-} from '@fluvo/db/operator';
+import { appendOperatorAudit, listTenantDirectory, sql, withOperator } from '@fluvo/db/operator';
 import type { OperatorAuditEntry, TenantDirectoryEntry } from '@fluvo/schemas';
 import { z, ZodError } from 'zod';
-import { operatorAccountPorts } from '../ops/operator-account-ports.js';
-import { checkDemoDatabase, DEMO_DATABASE_MESSAGES } from './demo-database-guard.js';
 import type { DemoUi, Migrator } from './demo-fixtures.js';
+import {
+  bySqlState,
+  CHECK_VIOLATED,
+  createDemoOperatorAccount,
+  expectRefused,
+  expectValue,
+  NO_RIGHT,
+  operatorDemoReady,
+} from './demo-operator-support.js';
 
 // Vorfuehrung des Verzeichnisses der Restaurants im Betreiber-Bereich (ADR 0069, Nachtrag 2026-12-10): Der Betreiber
 // kennt seine Kunden nur ueber dieses Verzeichnis (Kennung, Name, Anlagedatum), liest es nur und sieht die
@@ -26,12 +26,6 @@ const NAME_MOON = 'Imbiss Mondschein (erfunden)';
 const CREATED_SUN = new Date('2026-12-01T09:00:00.000Z');
 const CREATED_MOON = new Date('2026-12-08T09:00:00.000Z');
 const TIMEZONE = 'Europe/Berlin';
-
-// SQLSTATE: fehlendes Recht (42501) und verletzte Pruefregel (23514).
-const NO_RIGHT = '42501';
-const CHECK_VIOLATED = '23514';
-
-type Outcome = { readonly refused: true } | { readonly refused: false; readonly shown: string };
 
 const ContractRowSchema = z.object({ customer: z.string() });
 
@@ -50,53 +44,6 @@ function describeEntry(entry: TenantDirectoryEntry): string {
   return `${entry.name ?? '(ohne Namen)'} · angelegt ${day(entry.createdAt)} · Kennung ${shortId(entry.tenantId)}`;
 }
 
-// Eine Zeile mit erwartetem und tatsaechlichem Ergebnis; bei Abweichung steht das Erwartete dahinter.
-function expectValue(ui: DemoUi, label: string, expected: string, actual: string): void {
-  ui.check(
-    actual === expected,
-    actual === expected ? `${label}: ${actual}` : `${label}: ${actual} (erwartet: ${expected})`,
-  );
-}
-
-// Fuehrt einen Versuch aus, der scheitern soll. Gezeigt wird nur „abgewiesen“ oder was stattdessen geschah — die
-// Fehlerklasse oder der SQLSTATE, nie die Meldung, die Werte tragen kann.
-async function attempt(
-  run: () => Promise<unknown>,
-  isRefusal: (error: unknown) => boolean,
-): Promise<Outcome> {
-  try {
-    await run();
-    return { refused: false, shown: 'ausgeführt' };
-  } catch (error) {
-    if (isRefusal(error)) return { refused: true };
-    const code = pgError(error).code;
-    return {
-      refused: false,
-      shown: `anderer Fehler (${code ?? (error instanceof Error ? error.name : 'unbekannt')})`,
-    };
-  }
-}
-
-async function expectRefused(
-  ui: DemoUi,
-  label: string,
-  run: () => Promise<unknown>,
-  isRefusal: (error: unknown) => boolean,
-): Promise<void> {
-  const outcome = await attempt(run, isRefusal);
-  ui.check(
-    outcome.refused,
-    outcome.refused
-      ? `${label} → abgewiesen`
-      : `${label} → ${outcome.shown} (erwartet: abgewiesen)`,
-  );
-}
-
-const bySqlState =
-  (code: string) =>
-  (error: unknown): boolean =>
-    pgError(error).code === code;
-
 async function createDemoTenant(
   migrator: Migrator,
   name: string,
@@ -109,19 +56,6 @@ async function createDemoTenant(
     { now: () => createdAt, newId: () => randomUUID() },
   );
   return result.ok ? result.tenantId : undefined;
-}
-
-// Ein Konto fuer den Protokoll-Eintrag, ueber denselben Kern-Befehl wie `operator-account create`. Name, Passwort und
-// Schluessel sind erfunden und gelten nur in diesem Lauf.
-async function createDemoAccount(): Promise<string | undefined> {
-  const secret = randomBytes(20);
-  const result = await operatorAccountPorts(randomBytes(32)).create({
-    login: `op.verzeichnis.${randomBytes(3).toString('hex')}`,
-    password: `erfundenes Verzeichnis Passwort ${randomBytes(4).toString('hex')}`,
-    secret,
-    code: totpCodeAt(secret, totpStepAt(new Date())),
-  });
-  return result.ok ? result.accountId : undefined;
 }
 
 async function directoryEntry(tenantId: string): Promise<string> {
@@ -145,23 +79,7 @@ async function contractCustomers(accountId: string): Promise<string[]> {
 }
 
 export async function demoOperatorDirectory(migrator: Migrator, ui: DemoUi): Promise<void> {
-  try {
-    assertOperatorDatabaseEnv(process.env);
-  } catch (error) {
-    // Die Pruefung nennt nur Feldnamen, nie Werte; ihre Meldung darf auf den Bildschirm.
-    const reason = error instanceof Error ? error.message : 'Datenbank-Umgebung ungueltig.';
-    ui.print(
-      `\nVerzeichnis der Restaurants übersprungen: ${reason} (pnpm demo:betreiber:throwaway setzt die Umgebung).`,
-    );
-    return;
-  }
-  // Der Abschnitt legt Restaurants und ein Betreiber-Konto an: nie gegen eine Datenbank ausserhalb dieses Rechners.
-  const guard = checkDemoDatabase(process.env);
-  if (!guard.ok) {
-    ui.print(`\n${DEMO_DATABASE_MESSAGES[guard.reason]}`);
-    ui.check(false, 'Verzeichnis der Restaurants nur gegen eine Datenbank auf diesem Rechner');
-    return;
-  }
+  if (!operatorDemoReady(ui, 'Verzeichnis der Restaurants')) return;
 
   ui.heading(
     67,
@@ -251,7 +169,7 @@ export async function demoOperatorDirectory(migrator: Migrator, ui: DemoUi): Pro
     'Protokoll: Vertragsänderung nennt den Kunden',
     'Eine Vertragsänderung steht nur mit der Kennung des Restaurants im Protokoll, ohne sie gar nicht.',
   );
-  const accountId = await createDemoAccount();
+  const accountId = await createDemoOperatorAccount('verzeichnis');
   ui.check(accountId !== undefined, 'Erfundenes Betreiber-Konto angelegt');
   if (accountId === undefined) return;
   const contract = (customerTenantId: string): OperatorAuditEntry => ({

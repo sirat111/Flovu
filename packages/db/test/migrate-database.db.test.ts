@@ -373,6 +373,11 @@ describe('migrateDatabase: rights of a required role on the operator tables', ()
     ],
     // Das Verzeichnis der Restaurants liest die Rolle nur (ADR 0069, Nachtrag 2026-12-10).
     ['the read right on the tenant directory', 'tenant_directory', 'select'],
+    [
+      'the rights on the price list',
+      'operator_price_list_versions',
+      'select, insert (valid_from, commission_rate_bp, setup_fee_cents, base_price_cents, kitchen_price_cents, kitchen_station_price_cents, driver_price_cents, website_price_cents, phone_ai_price_cents, whatsapp_price_cents)',
+    ],
   ])('finds no problem for %s', async (_label, table, rights) => {
     await withGrant(
       `grant ${rights} on ${table} to ${PROBE_ROLE}`,
@@ -415,6 +420,18 @@ describe('migrateDatabase: rights of a required role on the operator tables', ()
     ['tenant_directory', 'references'],
     ['tenant_directory', 'trigger'],
     ['tenant_directory', 'maintain'],
+    ['operator_price_list_versions', 'insert'],
+    ['operator_price_list_versions', 'insert (id)'],
+    ['operator_price_list_versions', 'insert (seq)'],
+    ['operator_price_list_versions', 'insert (created_at)'],
+    ['operator_price_list_versions', 'update'],
+    ['operator_price_list_versions', 'update (valid_from)'],
+    ['operator_price_list_versions', 'update (base_price_cents)'],
+    ['operator_price_list_versions', 'delete'],
+    ['operator_price_list_versions', 'truncate'],
+    ['operator_price_list_versions', 'references'],
+    ['operator_price_list_versions', 'trigger'],
+    ['operator_price_list_versions', 'maintain'],
   ])(
     'applies nothing and names a right beyond the operator migrations on %s: %s',
     async (table, right) => {

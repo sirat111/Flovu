@@ -6,6 +6,8 @@ import { vi } from 'vitest';
 export interface RecordedRequest {
   readonly method: string;
   readonly path: string;
+  // Abfrageteil der Adresse samt Fragezeichen, sonst leer.
+  readonly search: string;
   readonly headers: Headers;
   readonly body: string | undefined;
   readonly credentials: RequestCredentials | undefined;
@@ -50,8 +52,10 @@ export interface OperatorServerDouble {
   signIn: Reply;
   signOut: Reply;
   // Antworten weiterer GET-Wege je Pfad, etwa der Bereiche; ein Test überschreibt sie hier. Ein Pfad ohne Eintrag
-  // antwortet 404.
+  // antwortet 404. Ein Eintrag mit Abfrageteil (`/pfad?on=…`) geht dem ohne vor.
   readonly gets: Map<string, Reply>;
+  // Dasselbe für weitere POST-Wege.
+  readonly posts: Map<string, Reply>;
   readonly to: (method: string, path: string) => RecordedRequest[];
 }
 
@@ -133,6 +137,7 @@ export function stubOperatorServer(
     signIn: initial.signIn ?? 204,
     signOut: initial.signOut ?? 204,
     gets: new Map<string, Reply>([[CUSTOMERS_PATH, NO_CUSTOMERS]]),
+    posts: new Map<string, Reply>(),
     to: (method, path) => requests.filter((r) => r.method === method && r.path === path),
   };
 
@@ -147,13 +152,23 @@ export function stubOperatorServer(
     const signal =
       init?.signal ?? (input instanceof Request ? input.signal : undefined) ?? undefined;
     const body = await bodyOf(input, init);
-    requests.push({ method, path: url.pathname, headers, body, credentials, signal });
+    requests.push({
+      method,
+      path: url.pathname,
+      search: url.search,
+      headers,
+      body,
+      credentials,
+      signal,
+    });
 
     let reply: Reply;
     if (url.pathname === SESSION_PATH && method === 'GET') reply = double.session;
     else if (url.pathname === SESSION_PATH && method === 'POST') reply = double.signIn;
     else if (url.pathname === SIGN_OUT_PATH && method === 'POST') reply = double.signOut;
-    else reply = (method === 'GET' ? double.gets.get(url.pathname) : undefined) ?? 404;
+    else if (method === 'GET') {
+      reply = double.gets.get(url.pathname + url.search) ?? double.gets.get(url.pathname) ?? 404;
+    } else reply = (method === 'POST' ? double.posts.get(url.pathname) : undefined) ?? 404;
 
     const aborted = untilAborted(signal);
     // Ohne Abbruch bleibt `aborted` für immer offen; der Fänger verhindert nur die Meldung „unbehandelt“, gewertet

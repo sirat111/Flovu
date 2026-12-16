@@ -1,6 +1,6 @@
 # 0069 · Betreiber-Bereich: Abrechnung und Provision je Restaurant
 
-- **Status:** Angenommen (Sirat, 2026-12-08); Nachtrag Restaurant-Verzeichnis (Sirat, 2026-12-10); Q111–Q114 offen
+- **Status:** Angenommen (Sirat, 2026-12-08); Nachtrag Restaurant-Verzeichnis (Sirat, 2026-12-10); Nachtrag Preisliste (Sirat, 2026-12-16); Q111–Q114 offen
 - **Datum:** 2026-12-01
 - **Stufe:** [STACK] für Bauform und Datenweg. **Berührt [FEST]:** Briefing §2 Nr. 21 (Preismodell), die Auslegung von Regel 6 (Mandantentrennung) und die Festlegung in FA-22 (Betreiber sieht keine Bestellnummern). Diese drei Punkte entscheidet nur Sirat, ausdrücklich (Abschnitt „Was Sirat entscheidet“).
 - **Entschieden von:** Sirat (2026-12-01 und 2026-12-08, siehe „Was Sirat entscheidet“)
@@ -130,3 +130,14 @@ Entschieden von Sirat (2026-12-10, „Weg C“ und Leeren des Namens). Stufe unv
 Entschieden von Sirat (2026-12-14). Stufe unverändert [STACK].
 
 Die Rolle `fluvo_operator` bleibt wie hier festgelegt **ohne Recht auf Restaurant-Tabellen** — Entscheidung 8 („Betreiber sieht keine Gästedaten") gilt für die Rolle weiter. Neu ist: Der Mensch Betreiber kann über eine **ablaufende Restaurant-Sitzung** in **genau einem** Restaurant handeln und sieht dabei Gästedaten. Das ist eine bewusste **Ausnahme vom Geist der Entscheidung 8**; der Weg läuft nicht über `fluvo_operator`, sondern über den normalen `withTenant`-Weg mit `fluvo_app` und RLS. Einzelheiten [ADR 0075](0075-betreiber-zugriff-auf-kundenbetrieb.md). Recht offen: Q116.
+
+## Nachtrag 2026-12-16 (Preisliste als Fassungen)
+
+Entschieden von Sirat (2026-12-16). Keine neue Ausnahme von Regel 6: Die Zustimmung vom 2026-12-08 deckt die Preisliste.
+
+- **Eine Tabelle, nur angefügt:** `operator_price_list_versions` (Migration 0066), je Modul eine Pflichtspalte. Jede Fassung nennt alle Module der festen Liste im Code, dazu einen Provisionssatz für beide KI-Kanäle (Hundertstel Prozent) und eine Einrichtungsgebühr. Ein Monatspreis von 0 ist erlaubt, alle Beträge sind netto. Ein neues Modul braucht eine Migration mit einer zuerst leeren Spalte.
+- **Stichtag:** Es gilt die Fassung mit dem spätesten „gültig ab“ bis zu diesem Tag, bei gleichem Datum die zuletzt angelegte.
+- **„Gültig ab“ nur heute oder später** nach deutscher Zeit; das prüft der Server, nicht die Datenbank. Berichtigt wird mit einer neuen Fassung desselben Datums. Ein vertipptes Datum in der Zukunft bleibt in der Liste stehen und lässt sich nur durch eine weitere Fassung desselben Datums ersetzen.
+- **Protokoll:** Fassung und Eintrag `operator.price_list_versioned` entstehen in einer Transaktion.
+- **Schaltet nichts frei:** Die Preisliste ist Grundlage für Verträge; `hasEntitlement` bleibt unberührt.
+- **Verworfen:** Zweite Tabelle mit einer Zeile je Modul. Sie ließe unvollständige Fassungen zu.

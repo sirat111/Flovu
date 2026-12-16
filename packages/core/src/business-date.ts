@@ -1,6 +1,10 @@
 // Geschaeftstag: liegt die Ortszeit des Restaurants vor der Tagesgrenze (Standard 04:00), zaehlt der
 // Zeitpunkt zum Vortag, damit die Nacht nach Mitternacht noch zum laufenden Betriebstag gehoert.
 // Die Zeitzonen-Arithmetik macht `Intl.DateTimeFormat`, keine zusaetzliche Abhaengigkeit.
+//
+// Auch der schmale Eingang `@fluvo/core/business-date`: Betreiber-Code darf den ganzen Kern nicht erreichen, weil der auf
+// dem Restaurant-Weg zur Datenbank aufbaut (Regel `operator-code-reaches-only-allowed-db`). Diese Datei bleibt deshalb
+// ohne Datenbank.
 import { minutesOfDay } from './time-of-day.js';
 
 const MS_PER_DAY = 86_400_000;

@@ -8,7 +8,8 @@
     "./zod": "./src/zod.ts",
     "./legacy-env": "./src/legacy-env.ts",
     "./operator-session": "./src/operator-sign-in.ts",
-    "./operator-customers": "./src/operator-customers.ts"
+    "./operator-customers": "./src/operator-customers.ts",
+    "./operator-price-list": "./src/operator-price-list.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"

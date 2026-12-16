@@ -302,6 +302,6 @@ export const operatorRoutes: FastifyPluginAsync<OperatorRoutesOptions> = async (
       return reply.code(200).send(state);
     });
 
-    for (const area of areas) await guarded.register(area);
+    for (const area of areas) await guarded.register(area, { now: opts.now });
   });
 };

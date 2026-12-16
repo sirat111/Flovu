@@ -1,0 +1,80 @@
+/* Seitenlayout der Preisliste: wie betreiber-kunden/, dazu Stichtag-Zeile und Formular. Nur Tokens. */
+.page {
+  padding: var(--space-5);
+}
+.content {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.content h1 {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+}
+.content > p {
+  margin: 0;
+}
+.quiet {
+  color: var(--color-ink-2);
+}
+.start {
+  justify-self: start;
+}
+a.btn {
+  text-decoration: none;
+}
+.content .empty {
+  margin: 0;
+}
+.content .notes {
+  padding: 0;
+}
+.content .empty h2 {
+  font-size: var(--text-xl);
+}
+.back a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target-min);
+  color: var(--color-ink);
+}
+.block {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+.block h2 {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+}
+.block .table-wrap {
+  padding: 0;
+}
+/* Stichtag: Feld und Knopf in einer Zeile, schmal untereinander */
+.onday {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-3);
+}
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-6);
+  margin: 0;
+}
+.facts dt {
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
+.facts dd {
+  margin: 0;
+  font-weight: var(--weight-semibold);
+}
+@media (max-width: 640px) {
+  .page {
+    padding: var(--space-3);
+  }
+}

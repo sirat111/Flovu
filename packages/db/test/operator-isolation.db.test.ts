@@ -351,6 +351,33 @@ describe('operator-only tables (no tenant_id)', () => {
     ]);
   });
 
+  // Eine Fassung der Preisliste wird nie geändert oder gelöscht; Kennung, Nummer und Zeitpunkt setzt die Datenbank.
+  it('let fluvo_operator only read the price list and append to it, without id, number and time', async () => {
+    const result = await migrator.query<{ column_name: string; can_insert: boolean }>(
+      `select a.attname as column_name, has_column_privilege($1, a.attrelid, a.attnum, 'INSERT') as can_insert
+         from pg_attribute a
+        where a.attrelid = 'public.operator_price_list_versions'::regclass
+          and a.attnum > 0 and not a.attisdropped`,
+      [OPERATOR_ROLE],
+    );
+    expect(
+      result.rows
+        .filter((row) => !row.can_insert)
+        .map((row) => row.column_name)
+        .sort(),
+    ).toEqual(['created_at', 'id', 'seq']);
+    expect(result.rows.filter((row) => row.can_insert)).toHaveLength(10);
+    const rights = await migrator.query<{ can_select: boolean; can_change: boolean }>(
+      `select has_table_privilege($1, 'public.operator_price_list_versions', 'SELECT') as can_select,
+              has_table_privilege($1, 'public.operator_price_list_versions',
+                                  'INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN')
+                or has_any_column_privilege($1, 'public.operator_price_list_versions', 'UPDATE, REFERENCES')
+                as can_change`,
+      [OPERATOR_ROLE],
+    );
+    expect(rights.rows).toEqual([{ can_select: true, can_change: false }]);
+  });
+
   // Ändern nur die Spalten der Anmeldung (ADR 0071 Punkt 6); `login_name`, `id` und `created_at` nie.
   it('let fluvo_operator read and create operator accounts and change only the sign-in columns', async () => {
     const result = await migrator.query<{

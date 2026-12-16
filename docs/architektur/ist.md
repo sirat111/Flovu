@@ -79,7 +79,7 @@ Maschinell geprüfte Abhängigkeitsregeln (`.dependency-cruiser.cjs`):
 |---|---|---|---|
 | `apps/api` | HTTP-Server: prüft Eingaben, setzt den Tenant, ruft Kern und Module, startet die Hintergrund-Takte | `apps/api/src/server.ts`, `apps/api/src/app.ts:buildApp` | SQL, Fachregeln |
 | `apps/backup` | Eigener Prozess: Datenbank sichern, verschlüsseln, ablegen | `apps/backup/src/main.ts` | Import aus anderen Bausteinen |
-| `apps/web-operator` | Oberfläche des Betreiber-Bereichs: Anmeldung mit zweitem Faktor und Startseite, ausgeliefert unter eigenem Rechnernamen | `apps/web-operator/src/main.tsx` | Import aus `apps/web-staff`, `packages/core` oder `packages/db` |
+| `apps/web-operator` | Oberfläche des Betreiber-Bereichs: Anmeldung mit zweitem Faktor, Kundenliste und Preisliste, ausgeliefert unter eigenem Rechnernamen | `apps/web-operator/src/main.tsx` | Import aus `apps/web-staff`, `packages/core` oder `packages/db` |
 | `apps/web-staff` | PWA für Annahme und Inhaber | `apps/web-staff/src/main.tsx` | Beträge oder Rechte berechnen; Netz außerhalb von `apps/web-staff/src/api` |
 | `packages/core` | Fachlogik: Befehle, Lesewege, Regeln, Ereignis-Verteiler | `packages/core/src/index.ts` | Anbieter-Code, HTTP |
 | `packages/db` | Schema, Migrationen, Tenant-Transaktion, Ereignisprotokoll, Token-Auflösung | `packages/db/src/with-tenant.ts:withTenant` | Fachregeln |
