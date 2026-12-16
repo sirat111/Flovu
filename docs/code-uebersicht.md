@@ -80,9 +80,9 @@ Gestrichelt: geplant oder nicht angeschlossen.
 
 ### `apps/web-operator` — der Betreiber-Bereich
 
-- *Wofür:* Eigene Browser-App nur für den Betreiber, getrennt von der Restaurant-App.
-- *Was drin ist:* Anmelde-Seite (`SignInPage.tsx`) und leere Hülle (`Shell.tsx`) mit „Abmelden"; Kundenübersicht ist Platzhalter. Speichert nichts im Browser, nicht offline.
-- *Regeln:* Regel 2 sinngemäß (nur `@fluvo/schemas`); entscheiden tut der Server.
+- *Wofür:* Browser-App nur für den Betreiber.
+- *Was drin ist:* Anmelde-Seite, Seitenleiste (`Shell.tsx`), je Bereich ein Ordner (`areas/`): Kundenliste, **Preisliste** (Fassungen mit „gültig ab“). Speichert nichts im Browser, nicht offline.
+- *Regeln:* Regel 2 sinngemäß (nur `@fluvo/schemas`); der Server entscheidet.
 
 ### `packages/core` — der Kern
 
@@ -109,7 +109,7 @@ Gestrichelt: geplant oder nicht angeschlossen.
 
 - *Wofür:* Einzige Tür zur Datenbank; ohne sie läse Code an der Mandantentrennung vorbei.
 - *Was drin ist:* `withTenant` — Transaktion öffnen, Restaurant per `SET LOCAL` festlegen, dann arbeiten. Ereignis und Postfach-Zeile entstehen im selben Schritt. `maintenance/` spielt Migrationen und Straßenliste als `fluvo_migrator` ein. `voice-agent-resolver.ts` findet über den Agenten das Restaurant, `voice-sync-scan.ts` fällige Abgleiche. Jede Tabelle hat Zeilen-Sicherheit und spaltengenaue Rechte, kein Löschen für die Laufzeitrolle.
-- *Betreiber-Zugang* (`operator/`, [ADR 0069](decisions/0069-betreiber-bereich-abrechnung-und-provision.md)): zweite Tür: `withOperator` mit Rolle `fluvo_operator`, ohne Recht auf Restaurant-Tabellen. Dahinter Betreiber-Konten und das **Betreiber-Protokoll** (nur Handlungen einer festen Liste). Fehlt die Rolle oder darf sie zu viel, bricht der Umbau-Läufer ab.
+- *Betreiber-Zugang* (`operator/`, [ADR 0069](decisions/0069-betreiber-bereich-abrechnung-und-provision.md)): zweite Tür: `withOperator` mit Rolle `fluvo_operator`, ohne Recht auf Restaurant-Tabellen. Dahinter Betreiber-Konten, **Preisliste** und das **Betreiber-Protokoll** (nur Handlungen einer festen Liste). Fehlt die Rolle oder darf sie zu viel, bricht der Umbau-Läufer ab.
 - *Regeln:* Regel 6 (Mandantentrennung doppelt) und Regel 7 (Log unveränderlich, über Rechte erzwungen).
 
 ### `packages/modules` — die Fachmodule
