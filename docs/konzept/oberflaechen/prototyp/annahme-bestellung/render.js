@@ -83,6 +83,9 @@
     ['kombiweg', 'Kombi · gibt es nicht mehr'],
     ['kombiaendern', 'Ändern · Kombi übernommen'],
     ['kombiaufgeloest', 'Ändern · Kombi aufgelöst'],
+    ['wartet', 'Live · 3 warten aufs Quittieren'],
+    ['tonaus', 'Live · Ton gesperrt'],
+    ['standalt', 'Live · Stand nicht abrufbar'],
   ];
   const TODAY_ISO = '2026-10-16'; // Prototyp-Uhr wie shared/data.js: Fr 16.10., 19:42
   // Vorführ-Zustände der Zeitwahl: Bestellart, Wahl im Zeit-Abschnitt, Restaurant zu, schon angelegt.
@@ -1098,7 +1101,9 @@
       out.push(
         `<div class="note note--error" role="alert">${I('error')}<div><b>Nicht angelegt: ein Artikel ist inzwischen aus</b><span>Auf dem Zettel markiert. Entfernen oder ersetzen, dann erneut anlegen.</span></div></div>`,
       );
-    return out.length ? `<div class="notes">${out.join('')}</div>` : '';
+    // Live-Meldung wie in der App (ADR 0076). Der Balken unten (`ki`) quittiert dagegen direkt; ihn gibt es nur hier.
+    const live = window.fluvoLiveNotes({ ...window.fluvoLiveStates[preset], amend: Boolean(D().amend) });
+    return live + (out.length ? `<div class="notes">${out.join('')}</div>` : '');
   };
 
   const entryTop = () => `

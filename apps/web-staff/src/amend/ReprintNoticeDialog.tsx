@@ -11,6 +11,7 @@ import { keepFocusInside } from '../focus-trap';
 import { PrinterIcon } from '../icons';
 import { useHeldBackSignal } from '../new-order/use-sheet-history';
 import { formatCents } from '../orders/format';
+import { SheetLiveNote } from '../live/SheetLiveNote';
 import { NO_PRINTER_TEXT } from './ChangedBonOffer';
 
 // Pflicht-Hinweis (FA-11 3d, ADR 0022 Punkt 9, Prototyp annahme-bestellung `reprintSheet`): Von einer Lieferung liegt
@@ -222,11 +223,20 @@ function Totals({ notice }: { readonly notice: ReprintNotice }) {
 }
 
 function Title({ id, notice }: { readonly id: string; readonly notice: ReprintNotice }) {
-  if (notice.reason !== 'amount') return <h2 id={id}>{titleOf(notice)}</h2>;
+  const headingRef = useRef<HTMLHeadingElement>(null);
   return (
-    <h2 id={id}>
-      Betrag geändert: <Totals notice={notice} />
-    </h2>
+    <>
+      <h2 id={id} ref={headingRef} tabIndex={-1}>
+        {notice.reason === 'amount' ? (
+          <>
+            Betrag geändert: <Totals notice={notice} />
+          </>
+        ) : (
+          titleOf(notice)
+        )}
+      </h2>
+      <SheetLiveNote headingRef={headingRef} />
+    </>
   );
 }
 

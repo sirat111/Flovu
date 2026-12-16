@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { CallbackTicketView } from '@fluvo/schemas';
 import { AlertIcon, DisclosureIcon, NoteIcon, PhoneIcon } from '../icons';
 import { formatClock } from '../orders/format';
-import type { CallbackSaid, ResolveFailureKind } from './callback-state';
+import type { ResolveFailureKind } from './callback-state';
 import {
   REASON_TEXT,
   ageText,
@@ -257,23 +257,5 @@ export function ResolvedCallbacks({
         ))}
       </ul>
     </details>
-  );
-}
-
-// Ansage-Region der Hülle für Rückrufe: steht immer im Baum. Liegt ein Blatt offen oder ist eine andere Ansicht zu
-// sehen (`silent`), hörte sie niemand; die jüngste Ansage wartet dann und kommt danach einmal.
-export function CallbackSaidRegion({
-  said,
-  silent,
-}: {
-  readonly said: CallbackSaid | null;
-  readonly silent: boolean;
-}) {
-  const [heard, setHeard] = useState<CallbackSaid | null>(null);
-  if (!silent && said !== heard) setHeard(said);
-  return (
-    <p className="visually-hidden" role="status">
-      {heard === null ? null : <span key={heard.id}>{heard.text}</span>}
-    </p>
   );
 }

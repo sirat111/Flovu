@@ -50,7 +50,7 @@ const PAIRS = [
   ['color-ink-3', 'color-surface', 4.5, 'Symbole im Blatt (als Text gewertet)'],
   ['color-on-primary', 'color-primary', 4.5, 'Hauptknopf'],
   ['color-on-primary', 'color-primary-hover', 4.5, 'Hauptknopf Hover'],
-  ['color-on-attention', 'color-attention-strong', 4.5, 'Quittier-Knopf'],
+  ['color-on-attention', 'color-attention-strong', 4.5, 'Quittier-Knopf, Zähler an der Leiste'],
   ['color-on-attention', 'color-attention-strong-hover', 4.5, 'Quittier-Knopf Hover'],
   ['color-attention', 'color-attention-bg', 4.5, 'Jetzt-Leiste unquittiert, Zeile unquittiert'],
   ['color-ink', 'color-attention-bg', 4.5, 'Text in gelber Zeile'],

@@ -4,6 +4,7 @@ import type { CallbackTicketsApi } from '../api/callback-tickets';
 import type { NewOrderApi } from '../api/new-order';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
 import { DEFAULT_ORDER_TYPE, type DraftsStore } from '../new-order/use-drafts-store';
+import type { ShellLive } from '../live/use-shell-live';
 import type { ShellView } from '../view-url';
 import {
   fillFromTicket,
@@ -65,12 +66,14 @@ export function useShellCallbacks(
     ordering,
     connection,
     view,
+    live,
     onSessionExpired,
     onTakeOver,
   }: {
     readonly ordering: NewOrderApi;
     readonly connection: ConnectionStatus;
     readonly view: ShellView;
+    readonly live: Pick<ShellLive, 'state' | 'heardCallbacks'>;
     readonly onSessionExpired: () => void;
     readonly onTakeOver: OverviewCallbacks['onTakeOver'];
   },
@@ -79,6 +82,8 @@ export function useShellCallbacks(
     onSessionExpired,
     offline: isOffline(connection),
     paused: view !== 'orders',
+    revision: live.state?.callbacks_revision,
+    heard: live.heardCallbacks,
   });
   return { view: tickets, ordering, onTakeOver };
 }
