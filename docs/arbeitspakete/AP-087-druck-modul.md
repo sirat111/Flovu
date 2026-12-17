@@ -38,7 +38,7 @@ Danach druckt fluvo: Bestellungen werden zu Druckaufträgen in einer Warteschlan
 
 - [x] Lieferung von Hand ergibt je einen Auftrag `station` und `fahrer_kunde`; Abholung und Mitnehmen je einen `single` — AP-128, am Drucker vorgeführt
 - [ ] KI-Bestellung: vor der Quittierung kein Auftrag, danach genau die vorgesehenen; doppelte Quittierung und erneute Ereigniszustellung erzeugen keinen weiteren — **nur die erste Hälfte gilt:** das Modul hört nur auf `order.created`, nicht auf `order.acknowledged`; eine später quittierte KI-Bestellung bekommt heute nie einen Bon
-- [ ] Nach 2 Minuten (Uhr hereingereicht) Notdruck mit Hinweis und eigenem Ereignis; spätes Quittieren erzeugt keinen zweiten Bon — nicht gebaut
+- [x] Nach 2 Minuten (Uhr hereingereicht) Notdruck mit Hinweis und eigenem Ereignis; spätes Quittieren erzeugt keinen zweiten Bon — AP-229
 - [x] Storno erzeugt keinen Auftrag und zieht wartende zurück; Bon ohne QR und ohne Zahlart, mit Rufnummer, Notiz und Fahrer-Hinweis; eine Lieferung ohne Straße trägt „ADRESSE NACHTRAGEN“ (ADR 0022) — AP-126, Scheibe B
 - [x] Ein Nachdruck-Bon trägt „NACHDRUCK“ (Sirat 2026-11-04) — AP-086 S1
 - [x] Gedruckt zählt erst nach der Bestätigung des Druckers; Unbestätigtes führt nach Frist zur sichtbaren Warnung mit Grund — AP-129, Scheibe A
@@ -69,8 +69,8 @@ Danach druckt fluvo: Bestellungen werden zu Druckaufträgen in einer Warteschlan
 | S1 | Ereignis-Verteiler | fertig — [AP-116](AP-116-ereignis-weg-module.md), dazu [AP-150](AP-150-ereignis-weg-fehler-auffindbar.md) |
 | S2 | Warteschlange und Drucker als Gerät | fertig — [AP-125](AP-125-druckauftraege-drucker.md) |
 | S3 | Bon-Layout und StarPRNT-Befehle | fertig — [AP-124](AP-124-restaurant-stammdaten.md), [AP-126](AP-126-bon-layout.md), [AP-127](AP-127-bon-druckbefehle.md) |
-| S4 | Auslöser nach Quittierung oder Handanlage | **halb** — Handanlage fertig ([AP-128](AP-128-druck-ausloeser.md)); nach Quittierung einer KI-Bestellung fehlt |
-| S5 | Notdruck nach 2 Minuten | offen — [AP-229](AP-229-notdruck.md), vor AP-067 (Sirat 2026-12-14) |
+| S4 | Auslöser nach Quittierung oder Handanlage | gebaut — Handanlage [AP-128](AP-128-druck-ausloeser.md), nach Quittierung einer KI-Bestellung [AP-210](AP-210-voice-angebot-anlegen.md) |
+| S5 | Notdruck nach 2 Minuten | fertig — [AP-229](AP-229-notdruck.md), vorgeführt 2026-12-16 |
 | S6 | Abfrage-Route, `PrintProvider`, Test-Drucker | fertig — [AP-129](AP-129-cloudprnt-route.md) |
 | S7 | Warnung „Bon nicht gedruckt“, Druckzustand in den Lese-Schemas | fertig — Scheibe A (#279), vorgeführt 2026-12-02 |
 | S8 | Pflicht-Hinweis beim Adress-Nachtrag, Sperre in `recordReprintDecision` | fertig — Scheibe B (#283, #286, #288), vorgeführt 2026-12-05 |
