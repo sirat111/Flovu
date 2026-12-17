@@ -40,7 +40,7 @@ flowchart TD
 | `apps/api` | `@fluvo/api` | `packages/core`, `packages/db`, `packages/modules/printing`, `packages/modules/voice`, `packages/schemas` | `error-report`, `mail`, `operator`, `plugins`, `routes`, `staff-access` |
 | `apps/backup` | `@fluvo/backup` | – | `database`, `register`, `storage` |
 | `apps/web-operator` | `@fluvo/web-operator` | `packages/schemas` | `areas`, `fonts`, `session` |
-| `apps/web-staff` | `@fluvo/web-staff` | `packages/schemas` | `activation`, `amend`, `api`, `area`, `callbacks`, `connectivity`, `error-report`, `fonts`, `new-order`, `orders`, `outage`, `owner`, `printing`, `pwa`, `screens`, `today` |
+| `apps/web-staff` | `@fluvo/web-staff` | `packages/schemas` | `activation`, `ai-intake`, `amend`, `api`, `area`, `callbacks`, `connectivity`, `error-report`, `fonts`, `new-order`, `orders`, `outage`, `owner`, `printing`, `pwa`, `screens`, `today` |
 | `packages/core` | `@fluvo/core` | `packages/db`, `packages/schemas` | `operator-auth` |
 | `packages/db` | `@fluvo/db` | `packages/schemas` | `maintenance`, `operator`, `schema` |
 | `packages/modules/printing` | `@fluvo/module-printing` | `packages/core`, `packages/db`, `packages/schemas` | – |
@@ -84,7 +84,7 @@ Maschinell geprüfte Abhängigkeitsregeln (`.dependency-cruiser.cjs`):
 | `packages/core` | Fachlogik: Befehle, Lesewege, Regeln, Ereignis-Verteiler | `packages/core/src/index.ts` | Anbieter-Code, HTTP |
 | `packages/db` | Schema, Migrationen, Tenant-Transaktion, Ereignisprotokoll, Token-Auflösung | `packages/db/src/with-tenant.ts:withTenant` | Fachregeln |
 | `packages/modules/printing` | Bons: Warteschlange, Layout, Star-CloudPRNT-Adapter | `packages/modules/printing/src/index.ts:registerPrintingModule` | Import aus anderen Modulen |
-| `packages/modules/voice` | Telefon-KI: Retell-Adapter, Prüf-Funktionen im Gespräch, Agenten-Abgleich | `packages/modules/voice/src/index.ts` | Audio, Import aus anderen Modulen |
+| `packages/modules/voice` | Telefon-KI: Retell-Adapter, Prüf-Funktionen im Gespräch, Agenten-Abgleich, Schalter der KI-Annahme (`voice_intake_settings`) | `packages/modules/voice/src/index.ts` | Audio, Import aus anderen Modulen |
 | `packages/schemas` | Zod-Schemas und Typen aller Grenzen | `packages/schemas/src/index.ts` | Datenbank, Logik mit Nebenwirkung |
 
 ## Abläufe
@@ -104,8 +104,8 @@ Maschinell geprüfte Abhängigkeitsregeln (`.dependency-cruiser.cjs`):
 1. `apps/api/src/dispatch-loop.ts:createDispatchLoop` ruft jede Sekunde `packages/core/src/dispatch-pass.ts:runDispatchPass`.
 2. Der Durchlauf liest Tenants mit offenen Zeilen (`packages/db/src/dispatch-scan.ts:listTenantsWithPendingDispatch`) und ruft je Tenant in `withTenant` die Handler der Module, die `packages/core/src/entitlement.ts:hasEntitlement` freigibt (heute immer).
 3. Die Handler meldet `apps/api/src/modules.ts:createModuleRegistry` über `registerPrintingModule` an.
-4. Bei `order.created` legt `packages/modules/printing/src/handlers.ts:queueInitialPrintJobs` je Exemplar eine Zeile in `print_jobs` an. Quittiert 2 Minuten niemand, schreibt der Takt `packages/modules/printing/src/unacknowledged-print-timer.ts:unacknowledgedPrintTimer` über `packages/core/src/record-unacknowledged-print.ts:recordUnacknowledgedPrint` ein eigenes Ereignis, auf das derselbe Weg druckt.
-5. Der Drucker fragt `POST /api/cloudprnt`: `apps/api/src/routes/cloudprnt.ts:poll` erkennt ihn über `packages/db/src/auth-resolvers.ts:resolvePrinterByCredentials`, merkt Lebenszeichen und meldet `jobReady`.
+4. Bei `order.created` legt `packages/modules/printing/src/handlers.ts:queueInitialPrintJobs` je Exemplar eine Zeile in `print_jobs` an. Quittiert niemand, schreibt der Takt `packages/modules/printing/src/unacknowledged-print-timer.ts:unacknowledgedPrintTimer` über `packages/core/src/record-unacknowledged-print.ts:recordUnacknowledgedPrint` ein eigenes Ereignis, auf das derselbe Weg druckt.
+5. `POST /api/cloudprnt` → `apps/api/src/routes/cloudprnt.ts:poll` erkennt den Drucker (`packages/db/src/auth-resolvers.ts:resolvePrinterByCredentials`) und meldet `jobReady`.
 6. `GET /api/cloudprnt` → `packages/modules/printing/src/print-queue.ts:fetchNextPrintJob`: sperrt den nächsten Auftrag, zieht überholte zurück, rendert (`packages/modules/printing/src/receipt-layout.ts:renderReceipt`) und kodiert über `packages/modules/printing/src/print-provider.ts:starCloudPrnt`.
 7. `DELETE /api/cloudprnt` → `confirmPrintJob`: gedruckt, erneut wartend oder fehlgeschlagen.
 8. `apps/api/src/print-watch-pass.ts:runPrintWatchPass` meldet Bons, die zu lange warten.
@@ -123,10 +123,10 @@ Maschinell geprüfte Abhängigkeitsregeln (`.dependency-cruiser.cjs`):
 
 1. Der Inhaber-Bereich sendet über `apps/web-staff/src/api/owner-closing.ts:createOwnerClosingApi` `POST /api/business-days/close`.
 2. `apps/api/src/routes/business-days.ts:businessDayRoutes` lässt nur die Rolle `owner` durch und ruft in `withTenant` `packages/core/src/close-business-day.ts:closeBusinessDay`.
-3. Der Befehl lehnt einen künftigen Tag ab und nimmt den Advisory-Lock je Tenant und Geschäftstag (`packages/core/src/closing-lock.ts:closingLockKey`).
+3. Er lehnt einen künftigen Tag ab, nimmt den Advisory-Lock je Tenant und Geschäftstag (`packages/core/src/closing-lock.ts:closingLockKey`).
 4. Ist der Tag schon geschlossen, kommt der vorhandene Abschluss zurück.
 5. Offene Bestellungen des Tages werden gesperrt; gibt es welche, endet der Befehl mit `day_not_closable` und ihren IDs.
-6. Sonst schreibt er `business_day_closings` und das Ereignis `business_day.closed`. Geld zählt er nicht.
+6. Sonst schreibt er `business_day_closings` und das Ereignis `business_day.closed`.
 
 Routen für Schichten und Abrechnung (`apps/api/src/routes/shifts.ts`, `apps/api/src/routes/settlements.ts`) sind nicht registriert.
 
@@ -135,12 +135,21 @@ Routen für Schichten und Abrechnung (`apps/api/src/routes/shifts.ts`, `apps/api
 1. Die Eingänge gibt es nur mit Retell-Schlüsseln in der Umgebung (`apps/api/src/voice-env.ts:parseVoiceEnv`, `apps/api/src/routes/voice-retell.ts:voiceRetellRoutes`).
 2. Jede Anfrage: Signatur über den rohen Body (`apps/api/src/routes/voice-retell-common.ts:readSignedBody`), dann Agent → Tenant (`packages/db/src/voice-agent-resolver.ts:resolveVoiceAgent`).
 3. Anrufbeginn: `apps/api/src/routes/voice-retell-events.ts:receiveCallEvent` → `packages/modules/voice/src/call-log.ts:recordCallStarted`.
-4. Funktionsaufruf: `apps/api/src/routes/voice-retell-functions.ts:receiveFunctionCall` mit harter Frist; ohne rechtzeitige Antwort übergibt die KI an einen Menschen.
+4. Funktionsaufruf: `apps/api/src/routes/voice-retell-functions.ts:receiveFunctionCall` mit harter Frist, sonst übergibt die KI an einen Menschen.
 5. `packages/modules/voice/src/handle-check-call.ts:handleFunctionCall` prüft Artikel, Adresse, Öffnung und bekannte Kunden, legt Angebot und Bestellung an (`quote_order`, `create_order`) über `packages/modules/voice/src/check-port.ts:tenantCheckPort` im Kern; den Antwortsatz baut `speech`.
 6. `quote_order` legt über `packages/core/src/saved-quotes.ts:saveOrderQuote` ein berechnetes Angebot zum Anruf ab.
 7. Anrufende: `recordCallEndedDiscardingQuotes` verwirft die Angebote.
 
-Hier endet der Ablauf: `createOrderFromQuote` liegt im Kern, aber keine Route und kein Modul ruft es; ein Anruf erzeugt heute keine Bestellung. Daneben gleicht ein Takt den Agenten nach Kartenänderungen ab (`packages/modules/voice/src/register-voice-module.ts:registerVoiceModule`).
+Nicht angeschlossen: `createOrderFromQuote` im Kern ruft niemand; ein Anruf erzeugt keine Bestellung. Daneben gleicht ein Takt den Agenten nach Kartenänderungen ab (`packages/modules/voice/src/register-voice-module.ts:registerVoiceModule`).
+
+### KI-Annahme umschalten
+
+1. Inhaber und Annahme rufen `GET`/`PUT /api/ai-intake` über `apps/web-staff/src/api/ai-intake.ts:createAiIntakeApi`.
+2. `apps/api/src/routes/ai-intake.ts:aiIntakeRoutes` lässt nur `owner` und `annahme` durch; Ausschalten hat eine eigene Drossel (`isSwitchOff`).
+3. `GET` → `packages/modules/voice/src/intake-state.ts:readAiIntakeState`: Schalter (ohne Zeile aus) und `checkOpeningState` des Kerns ergeben `decideAiIntake`.
+4. `PUT` → `packages/modules/voice/src/set-ai-intake.ts:setAiIntake`: sperrt die Zeile und schreibt nur bei Änderung `voice_intake.switched` (`appendOrderEvent`), das `packages/core/src/owner-log.ts` anzeigt.
+
+Nicht angeschlossen: Der Anruf-Ablauf liest den Schalter nicht.
 
 ## Abweichungen vom Ziel
 
