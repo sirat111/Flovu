@@ -727,6 +727,18 @@ describe('createRetellAgentAdmin: read back', () => {
         });
       },
     ],
+    [
+      'another model of the list switched in the dashboard',
+      (e, ref) => {
+        e.tamperFlow(ref.flowId, 0, (flow) => {
+          flow['model_config'] = {
+            type: 'cascading',
+            primary: { model: 'gpt-4.1' },
+            temperature: 0,
+          };
+        });
+      },
+    ],
   ];
 
   // Das Werkzeug der Vorlage mit oder ohne Pflichtangaben.
@@ -1232,6 +1244,19 @@ describe('createRetellAgentAdmin: live check', () => {
     const ref = await published();
     emu.tamperFlow(ref.flowId, 0, (flow) => {
       flow['tools'] = recordsOf(flow['tools']).slice(1);
+    });
+    expect(await admin.checkLive(ref, 0, specWith())).toEqual({
+      ok: false,
+      error: 'verify_mismatch',
+    });
+  });
+
+  // Auch ein Modell aus der Liste ist eine Abweichung, solange es nicht der Standard der Vorlage ist: Der Rückweg
+  // `gpt-4.1` geht nur über eine neue Vorlagen-Version live, nie von Hand im Dashboard.
+  it('a published model switched by hand to another one of the list is a mismatch', async () => {
+    const ref = await published();
+    emu.tamperFlow(ref.flowId, 0, (flow) => {
+      flow['model_config'] = { type: 'cascading', primary: { model: 'gpt-4.1' }, temperature: 0 };
     });
     expect(await admin.checkLive(ref, 0, specWith())).toEqual({
       ok: false,

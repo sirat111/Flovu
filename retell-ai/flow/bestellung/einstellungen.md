@@ -23,7 +23,7 @@ Anzeige im Dashboard (kein Anruf) · **Sim** = Simulation (Phase 6, kostet) · *
 |---|---|---|---|---|---|
 | Stimme (`voice_id`) | `cartesia-Lina` (Platzhalter aus dem Prüfstand) | **offen — §2** (deutsche Stimme wählen) | Akzent und Klang entscheiden über Vertrauen | §2; `doku/build/platform-voices.md`, `doku/build/voice.md` | Hörprobe |
 | Sprache (`language`) | `de-DE` | so lassen | steuert Erkennung, Aussprache, Antwortsprache | `doku/agent/language.md`; `doku/build/language-support.md` (de-DE von allen Anbietern gestützt) | Panel |
-| Sprachmodell (`model_config`) | `gpt-4.1`, `cascading`, `temperature 0` | **offen — §2**; bei `cascading` bleiben (kein Speech-to-Speech) | Hörhilfe je Knoten geht nur bei getrennter Erkennung (ADR 0068) | §2; `doku/build/llm-options.md` | Panel (Latenz), Sim |
+| Sprachmodell (`model_config`) | seit Vorlage v8 `gpt-6.1-terra` (Rückweg `gpt-4.1`), `cascading`, `temperature 0` — E31/E32, ADR 0068 Nachtrag 2026-12-17; der Rest dieser Zeile und §2.2 sind Stand 2026-12-04 | **offen — §2**; bei `cascading` bleiben (kein Speech-to-Speech) | Hörhilfe je Knoten geht nur bei getrennter Erkennung (ADR 0068) | §2; `doku/build/llm-options.md` | Panel (Latenz), Sim |
 | Hörhilfe-Wörter (`boosted_keywords`) | feste 15-Wort-Liste `HOERHILFE` | aus der Karte erzeugen, Grenze 100 — **§3** | weniger Verhörer bei Gerichten und Straßen | R14; §3; `doku/reliability/wrong-transcript.md` | Testanruf |
 | Start / KI-Ansage | `static_text`, `start_speaker=agent`, `interruption_sensitivity=0` | so lassen; Wortlaut seit Vorlage Version 6 die Kurzform „KI-Assistent von …" (`texte.md` S1). `begin_message_delay_ms` nicht gesetzt (= sofort sprechen); nur setzen, wenn der Testanruf zeigt, dass „KI" am Anfang abgeschnitten wird (Auflage `compliance-guard`, `texte.md` §8) | R1: KI-Ansage zuerst, nicht wegzureden (AI Act Art. 50); „KI" ist jetzt das erste Wort | R1; `doku/api-references/create-agent.md` (`begin_message_delay_ms`, 0–5000 ms, nur wenn der Agent zuerst spricht) | Hörprobe, Testanruf (Pflicht vor echten Anrufen) |
 | Unterbrechen (`interruption_sensitivity`) | nur im Startknoten `0` gesetzt; sonst Retell-Standard | Standard lassen, erst nach Testanruf feinjustieren | Standard der API ist 1; neue Agenten im Dashboard 0,9. Zu niedrig = Gast kann nicht unterbrechen | `doku/build/handle-background-noise.md` (Bereich 0–1) | Testanruf |
@@ -75,7 +75,7 @@ Empfehlung: eine **muttersprachlich-deutsche** Stimme (Cartesia als erster Versu
 weil ein hörbarer fremder Akzent beim Gast Vertrauen kostet; dafür den TTS-Rückfall einrichten. Männlich/weiblich und
 der genaue Klang sind Geschmack und Marke — das entscheidet Sirat (Frage 1).
 
-### 2.2 Sprachmodell (E9)
+### 2.2 Sprachmodell (E9 — abgelöst durch E31/E32: Standard `gpt-6.1-terra` seit Vorlage v8; Abschnitt ist Stand 2026-12-04)
 
 Zwang aus **ADR 0068:** Eigene Hörhilfe-Listen je Knoten gehen nur bei **getrennter** Spracherkennung und Sprachmodell
 (`cascading`), **nicht** bei Speech-to-Speech-Modellen (`doku/reliability/wrong-transcript.md`: Knoten-Override „not

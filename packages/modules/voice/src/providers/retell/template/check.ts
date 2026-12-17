@@ -10,6 +10,7 @@ import {
   RETELL_PRIVACY_TEXT,
   RETELL_SETUP_LIMITS,
   RETELL_SETUP_RULES,
+  RetellModelSchema,
   type RetellFlow,
   type RetellNode,
   type RetellSetup,
@@ -316,7 +317,10 @@ const RULES: Readonly<Record<RetellSetupRule, Check>> = {
         list.every((word) => !word.includes('{') && !word.includes('}')),
     ),
   language: ({ agent }) => agent.language === LIMITS.language,
-  model: ({ flow }) => flow.model_config.primary.model === LIMITS.model,
+  // Nur Textmodelle der Liste; ob es der Standard ist, prüft die Gegenprobe gegen das Gebaute.
+  model: ({ flow }) =>
+    flow.model_config.type === 'cascading' &&
+    RetellModelSchema.safeParse(flow.model_config.primary.model).success,
   price_in_text: ({ flow }) => !templateTexts(flow).some((s) => PRICE.test(s)),
   variable_default: ({ flow }) =>
     stringsOf(flow)

@@ -26,7 +26,8 @@ Alles Retell-Spezifische liegt in `packages/modules/voice/src/providers/retell/`
 - `checkRetellSetup` prüft die Einrichtung gegen 38 Regeln (`RETELL_SETUP_RULES`); ein Verstoß bricht ab.
 - Grenzwerte, KI-Ansage (`RETELL_GREETING`, wörtlich, nicht unterbrechbar) und Datenschutztexte stehen in `packages/schemas/src/voice-retell-setup.ts` (`RETELL_SETUP_LIMITS` u. a.). Bauer und Prüfliste lesen beide von dort, damit die Prüfliste nicht gegen den Bauer selbst prüft.
 
-**Vorlage v7** (`TEMPLATE_VERSION = 7`, ADR 0070, ADR 0068 Nachträge 2026-12-15 bis 2026-12-17):
+**Vorlage v8** (`TEMPLATE_VERSION = 8`, ADR 0070, ADR 0068 Nachträge 2026-12-15 bis 2026-12-17):
+- Sprachmodell aus `RETELL_MODELS` (`packages/schemas`): Standard `gpt-6.1-terra`, Rückweg `gpt-4.1`; nur `cascading`. Neuer Standard = Testsatz im Studio + neue Version; die Gegenprobe meldet jede Umstellung von Hand im Dashboard.
 - Ablauf: KI-Ansage → Aufnahme (`check_menu_item`) → bei Lieferung Adresse (`validate_address`) → `quote_order` mit Name und voller Adresse → Zusammenfassung des Servers (fester Text, nicht unterbrechbar) → nur auf das ausdrückliche Ja `create_order` mit `quote_id` (über `const` aus der Variable, nie vom Modell) → genau ein fester Endsatz („aufgenommen“, „unklar“, „schon aufgenommen“). Ändern führt zurück in die Aufnahme, Nein ins Ende ohne Bestellung.
 - `quote_ask` spricht die Rückfrage des Servers (Name, Straße) und legt danach neu an; `requote` liest nach `total_changed` die neue Zusammenfassung und holt ein neues Ja.
 - Nach dem Anlegen erst Ausführungsstatus `failure`, dann `ok == false`, dann die Ergebnisse; jeder unklare Ausgang endet in „unklar“, nie in „nicht angelegt“.

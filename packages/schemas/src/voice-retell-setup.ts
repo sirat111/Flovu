@@ -140,10 +140,18 @@ export const RETELL_END_ORDER_UNCLEAR =
 export const RETELL_END_ALREADY_ORDERED =
   'Ihre Bestellung ist bereits aufgenommen. Änderungen kann ich am Telefon leider nicht annehmen. Auf Wiederhören!';
 
-// Leitplanken R4–R8, R11, R12 (`leitplanken.md`, `funktionen.md` §1) und das Sprachmodell (E9 offen; bis dahin das
-// Modell des Prüfstands).
+// Erlaubte Sprachmodelle der Vorlage (ADR 0068 Nachtrag 2026-12-17, E31/E32): nur Textmodelle mit getrennter
+// Spracherkennung, weil Hörhilfe-Listen je Knoten sonst nicht greifen. Der erste Eintrag ist der Standard, die übrigen
+// sind geprüfte Rückwege. Ein neuer Standard braucht einen Testsatz im Studio und eine neue Vorlagen-Version.
+export const RETELL_MODELS = ['gpt-6.1-terra', 'gpt-4.1'] as const;
+export const RetellModelSchema = z.enum(RETELL_MODELS);
+export type RetellModel = z.infer<typeof RetellModelSchema>;
+
+const DEFAULT_RETELL_MODEL: RetellModel = RETELL_MODELS[0];
+
+// Leitplanken R4–R8, R11, R12 (`leitplanken.md`, `funktionen.md` §1) und das Sprachmodell der Vorlage.
 export const RETELL_SETUP_LIMITS = {
-  model: 'gpt-4.1',
+  model: DEFAULT_RETELL_MODEL,
   language: 'de-DE',
   dataStorageSetting: 'basic_attributes_only',
   dataStorageRetentionDays: 1,
@@ -205,7 +213,7 @@ export const RETELL_SETUP_RULES = [
   'transfer_number_scope', // R13: Durchstell-Nummer nur im Durchstell-Knoten
   'boosted_keywords', // R14: Hörhilfe-Wörter in der Grenze, ohne Platzhalter
   'language', // Deutsch
-  'model', // Sprachmodell der Vorlage (E9 offen)
+  'model', // Sprachmodell aus RETELL_MODELS, nur getrennte Spracherkennung
   'price_in_text', // Regel 5: kein Betrag in einem Text, den die KI liest oder spricht
   'variable_default', // jede Variable mit Standardwert
   'test_value', // kein Testwert des Studios
