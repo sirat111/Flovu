@@ -1,14 +1,14 @@
 # AP-215 · Betreiber-Bereich S3c: Kundenliste und Kopf der Kundenseite
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-12-10 · **Zuletzt geändert:** 2026-12-14
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-12-10 · **Zuletzt geändert:** 2026-12-16
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 7
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-10 für Schritt 1 (Schema und Server) und Schritt 2 (Oberfläche)
 - **Phase:** Sichern
 - **Rang:** 5.59 — Notwendigkeit: Vertrag (S3d) und Rechnungsdaten-Block (S4b) hängen sich an die Kundenseite
 - **Epic:** AP-205
-- **In Arbeit seit:** 2026-12-10 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-10 · **Fertig am:** 2026-12-16
 
 ## Ziel
 
@@ -59,7 +59,7 @@ Vor der Vorführung prüfen, ob die Testdaten Zeilen im Verzeichnis anlegen.
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen (Schritt 1 und 2)
 - [x] 4 · Prüfen — `/review` durch `code-reviewer`, `tenant-isolation-guard`, `security-reviewer`, `compliance-guard` (ohne Vorwissen), Blocker: keine (Schritt 1); Schritt 2 durch `code-reviewer`, `react-reviewer`, `a11y-architect`, `security-reviewer`, `compliance-guard`, Blocker: keine
 - [x] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung — `pnpm check` grün nach dem Mischen mit main (2026-12-14), `pnpm audit --prod` ohne Fund; Abweichung: `test:coverage` im Arbeitsordner nicht lauffähig, Pflichtbereiche von Hand geprüft
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-12-14 (vorgezogen, Phase 5 noch offen); `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-12-14 (vorgezogen, Phase 5 danach abgeschlossen); `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
 
@@ -76,13 +76,15 @@ Angefragt 2026-12-10. Ohne Antwort wird nach der Empfehlung gebaut.
 
 ## Ergebnis
 
-**Schritt 1 (Schema und Server) gebaut und geprüft, nicht eingecheckt.** `GET /api/operator/customers` und `GET /api/operator/customers/:tenantId` lesen nur das Verzeichnis; Antwortformen in `@fluvo/schemas/operator-customers`. Gebaut nach den Empfehlungen: sortiert nach Name, geleerte Namen danach, unvollständige am Ende; Anlagedatum als UTC-Zeitpunkt.
+Eingecheckt am 2026-12-15, seit 2026-12-16 auf dem Produktions-Server.
+
+**Schritt 1 (Schema und Server) gebaut und geprüft.** `GET /api/operator/customers` und `GET /api/operator/customers/:tenantId` lesen nur das Verzeichnis; Antwortformen in `@fluvo/schemas/operator-customers`. Gebaut nach den Empfehlungen: sortiert nach Name, geleerte Namen danach, unvollständige am Ende; Anlagedatum als UTC-Zeitpunkt.
 
 - Geprüft: gezielte Tests (Schema, Wege gegen PostgreSQL als `fluvo_operator`), Typen, Lint der Dateien, Modulgrenzen, Format, Prozess-Spuren.
 - `pnpm check:throwaway` als Ganzes: grün (2026-12-10).
 - Offene Reste: der einzelne Kunde liest das ganze Verzeichnis (eigene Abfrage, sobald die Liste wächst); kein Test für den Fehlerfall der Datenbank auf diesen Wegen (Schutz kommt aus dem allgemeinen Logger); ob die Sortierung auch bei anderer Sortierfolge der Datenbank belegt ist, zeigt der Test nicht; Q98 um das lesende Einsehen der Kundenliste ergänzen.
 
-**Schritt 2 und 3 (Oberfläche, Browser-Test) gebaut und geprüft, nicht eingecheckt.** Kundenliste unter `/kunden` als Startseite, Kundenseite unter `/kunden/<Kennung>` mit Stammdaten und Blockliste (`areas/customers/blocks.ts`); die Hülle kennt dafür Unterseiten eines Bereichs. Erfundene Kunden für Vorführung und Browser-Test legt `apps/api/demo/demo-operator-customers.ts` an, weil die Testdaten das Verzeichnis nicht füllen.
+**Schritt 2 und 3 (Oberfläche, Browser-Test) gebaut und geprüft.** Kundenliste unter `/kunden` als Startseite, Kundenseite unter `/kunden/<Kennung>` mit Stammdaten und Blockliste (`areas/customers/blocks.ts`); die Hülle kennt dafür Unterseiten eines Bereichs. Erfundene Kunden für Vorführung und Browser-Test legt `apps/api/demo/demo-operator-customers.ts` an, weil die Testdaten das Verzeichnis nicht füllen.
 
 - Geprüft: Oberflächen-Tests der Betreiber-App, Browser-Tests Anmeldung und Kundenliste (axe hell und dunkel, 1280 und 390 px), Abgleich mit dem Prototyp, Typen, Lint, Modulgrenzen, Prozess-Spuren.
 - `pnpm check:throwaway` als Ganzes nach Schritt 2: grün (2026-12-11).
