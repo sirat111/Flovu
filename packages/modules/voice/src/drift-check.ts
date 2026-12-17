@@ -1,10 +1,18 @@
 import type { ModuleTimer, TenantScope, TimerTenantResult } from '@fluvo/core';
 import { listTenantsWithDueVoiceDrift, sql, type Tx } from '@fluvo/db';
-import type { AgentSpec, VoiceAgentAdminError } from '@fluvo/schemas';
+import type { VoiceAgentAdminError } from '@fluvo/schemas';
 import type { VoiceAgentRef } from './agent-admin.js';
-import { agentSpecFingerprint } from './agent-spec.js';
 import { reachedNewOverdueStep } from './overdue.js';
-import { activeAgent, at, specOrInvalid, TENANT, type VoiceAgentSyncDeps } from './sync-state.js';
+import {
+  activeAgent,
+  at,
+  fallbackBinding,
+  orderBinding,
+  specOrInvalid,
+  TENANT,
+  type AgentRoleBinding,
+  type VoiceAgentSyncDeps,
+} from './sync-state.js';
 
 // Taeglicher Drift-Abgleich (ADR 0068): Ist beim Anbieter noch live, was fluvo veroeffentlicht hat? Handarbeit im
 // Dashboard oder eine fremd veroeffentlichte Version faengt der Abgleich bei Kartenaenderung nicht, weil er nur den
@@ -82,7 +90,7 @@ type LiveRow = {
   readonly pending_ms: number | null;
 };
 
-type Start =
+type Start<S> =
   | { readonly kind: 'none' }
   | { readonly kind: 'spec_invalid' }
   | {
@@ -96,7 +104,7 @@ type Start =
       readonly rowId: string;
       readonly ref: VoiceAgentRef;
       readonly version: number;
-      readonly spec: AgentSpec;
+      readonly spec: S;
       // Die letzte abgeschlossene Pruefung, ohne eine das Veroeffentlichen.
       readonly lastChecked: Date;
       // Der vorige Lauf nach einem Fehler, den Warten behebt.
@@ -142,8 +150,8 @@ async function holdBack(tx: Tx, rowId: string, version: number, now: Date): Prom
   );
 }
 
-async function readStart(tx: Tx, deps: VoiceAgentSyncDeps, now: Date): Promise<Start> {
-  const agent = await activeAgent(tx, deps);
+async function readStart<S>(tx: Tx, binding: AgentRoleBinding<S>, now: Date): Promise<Start<S>> {
+  const agent = await activeAgent(tx, binding);
   const res =
     agent === undefined
       ? undefined
@@ -166,7 +174,7 @@ async function readStart(tx: Tx, deps: VoiceAgentSyncDeps, now: Date): Promise<S
     await bookLiveChecked(tx, undefined, undefined, now);
     return { kind: 'none' };
   }
-  const spec = await specOrInvalid(tx, deps);
+  const spec = await specOrInvalid(tx, binding);
   if (spec === 'spec_invalid') {
     // Das meldet der Abgleich; hier zaehlt es als Pruefung des Tages.
     await bookLiveChecked(tx, row.id, row.published_version, now);
@@ -174,7 +182,7 @@ async function readStart(tx: Tx, deps: VoiceAgentSyncDeps, now: Date): Promise<S
   }
   if (
     row.published_fingerprint !== row.synced_fingerprint ||
-    agentSpecFingerprint(spec) !== row.published_fingerprint
+    binding.fingerprint(spec) !== row.published_fingerprint
   ) {
     return {
       kind: 'pending',
@@ -198,13 +206,14 @@ async function readStart(tx: Tx, deps: VoiceAgentSyncDeps, now: Date): Promise<S
 // Tageslauf meldet so einmal am Tag.
 function pendingPublish(
   scope: TenantScope,
-  start: Extract<Start, { readonly kind: 'pending' }>,
+  start: Extract<Start<unknown>, { readonly kind: 'pending' }>,
   now: Date,
+  code: (name: string) => string,
 ): TimerTenantResult {
   const stale =
     start.pendingSince !== null && now.getTime() - start.pendingSince.getTime() >= PENDING_STALE_MS;
   return {
-    ...(stale ? { notices: [{ code: 'publish_pending_stale' }] } : {}),
+    ...(stale ? { notices: [{ code: code('publish_pending_stale') }] } : {}),
     logs: [{ level: 'info', code: 'drift_skipped_pending' }],
     afterNotices: async () => {
       await scope.transaction((tx) => bookLiveChecked(tx, start.rowId, start.version, now, true));
@@ -212,19 +221,68 @@ function pendingPublish(
   };
 }
 
-// Ein Restaurant im Takt, mit der Zeit seines Laufs und ueber den Zugang des Durchlaufs. An den Meldeweg gehen nur
-// Code und HTTP-Status.
+// Ein Restaurant im Takt, mit der Zeit seines Laufs und ueber den Zugang des Durchlaufs. Je Rolle ein eigener Abgleich
+// mit eigenem Meldecode, damit sich ablesen laesst, welcher Agent abweicht; beide Ergebnisse werden zusammengefuehrt. An
+// den Meldeweg gehen nur Code und HTTP-Status.
 export async function checkDriftInScope(
   scope: TenantScope,
   deps: VoiceAgentSyncDeps,
   now: Date,
 ): Promise<TimerTenantResult> {
-  const start = await scope.transaction((tx) => readStart(tx, deps, now));
+  const order = await checkDriftForRole(scope, deps, orderBinding(deps), now, (name) => name);
+  const fallback = fallbackBinding(deps);
+  if (fallback === undefined) return order;
+  const second = await checkDriftForRole(scope, deps, fallback, now, (name) => `fallback_${name}`);
+  return mergeDriftResults(order, second);
+}
+
+// Zwei Ergebnisse eines Restaurants zu einem: Meldungen und Logs aneinandergehaengt, beide Nachlaeufe nacheinander, der
+// Durchlauf endet, wenn einer ihn beendet. Die Nachlaeufe sind entkoppelt: Wirft der erste (etwa weil das Buchen der
+// einen Rolle scheitert), laeuft der zweite trotzdem, damit die zweite Rolle gebucht wird; danach wird der Fehler
+// weitergereicht, damit der Takt ihn sieht.
+export function mergeDriftResults(a: TimerTenantResult, b: TimerTenantResult): TimerTenantResult {
+  const notices = [...(a.notices ?? []), ...(b.notices ?? [])];
+  const logs = [...(a.logs ?? []), ...(b.logs ?? [])];
+  const afters = [a.afterNotices, b.afterNotices].filter((fn) => fn !== undefined);
+  return {
+    ...(notices.length > 0 ? { notices } : {}),
+    ...(logs.length > 0 ? { logs } : {}),
+    ...(afters.length > 0
+      ? {
+          afterNotices: async () => {
+            const errors: unknown[] = [];
+            for (const fn of afters) {
+              try {
+                await fn();
+              } catch (error) {
+                errors.push(error);
+              }
+            }
+            if (errors.length > 0) {
+              throw new AggregateError(errors, 'Buchen eines Drift-Ergebnisses scheiterte');
+            }
+          },
+        }
+      : {}),
+    ...(a.stopPass === true || b.stopPass === true ? { stopPass: true } : {}),
+  };
+}
+
+// Der Drift-Abgleich einer Rolle. `code` praegt die Meldecodes der Rolle (der Bestell-Agent meldet unveraendert, der
+// Notfall-Agent mit dem Praefix `fallback_`).
+async function checkDriftForRole<S>(
+  scope: TenantScope,
+  deps: VoiceAgentSyncDeps,
+  binding: AgentRoleBinding<S>,
+  now: Date,
+  code: (name: string) => string,
+): Promise<TimerTenantResult> {
+  const start = await scope.transaction((tx) => readStart(tx, binding, now));
   if (start.kind === 'none') return { logs: [{ level: 'info', code: 'drift_no_agent' }] };
   if (start.kind === 'spec_invalid') return { logs: [{ level: 'info', code: 'spec_invalid' }] };
-  if (start.kind === 'pending') return pendingPublish(scope, start, now);
+  if (start.kind === 'pending') return pendingPublish(scope, start, now, code);
 
-  const checked = await deps.admin.checkLive(start.ref, start.version, start.spec);
+  const checked = await binding.admin.checkLive(start.ref, start.version, start.spec);
   const status =
     !checked.ok && 'httpStatus' in checked && checked.httpStatus !== undefined
       ? { httpStatus: checked.httpStatus }
@@ -238,7 +296,7 @@ export async function checkDriftInScope(
       OVERDUE_EVERY_MS,
     );
     return {
-      ...(overdue ? { notices: [{ code: 'drift_overdue' }] } : {}),
+      ...(overdue ? { notices: [{ code: code('drift_overdue') }] } : {}),
       logs: [{ level: 'warn', code: checked.error, ...status }],
       afterNotices: async () => {
         await scope.transaction((tx) => holdBack(tx, start.rowId, start.version, now));
@@ -266,5 +324,5 @@ export async function checkDriftInScope(
     await book();
     return {};
   }
-  return { notices: [{ code: checked.error, ...status }], afterNotices: book };
+  return { notices: [{ code: code(checked.error), ...status }], afterNotices: book };
 }

@@ -18,7 +18,14 @@ import {
   VOICE_FUNCTION_NAMES,
 } from '@fluvo/schemas';
 import { ORDER_RULES } from './check-order.js';
-import { type Check, edgesOf, stringsOf, toolRefsOf, VARIABLE } from './check-shared.js';
+import {
+  type Check,
+  contactMemoryOff,
+  edgesOf,
+  stringsOf,
+  toolRefsOf,
+  VARIABLE,
+} from './check-shared.js';
 
 // Prüfliste der Einrichtung (ADR 0068 Punkt 4, Leitplanken R1–R14 des Studios): die verletzten Regeln in der festen
 // Reihenfolge von `RETELL_SETUP_RULES`, jede höchstens einmal; leer heißt bestanden. Nennt nur Regeln, nie Werte.
@@ -222,10 +229,7 @@ const RULES: Readonly<Record<RetellSetupRule, Check>> = {
   data_storage: ({ agent }) =>
     agent.data_storage_setting === LIMITS.dataStorageSetting &&
     agent.data_storage_retention_days <= LIMITS.dataStorageRetentionDays,
-  contact_memory: ({ agent }) =>
-    !agent.contact_memory_config.enable_read &&
-    !agent.contact_memory_config.enable_update &&
-    !agent.enable_dnc_detection,
+  contact_memory: contactMemoryOff,
   max_call_duration: ({ agent }) => agent.max_call_duration_ms <= LIMITS.maxCallDurationMs,
   silence: ({ agent }) =>
     agent.reminder_trigger_ms <= LIMITS.reminderTriggerMs &&

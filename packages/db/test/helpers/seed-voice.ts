@@ -14,15 +14,20 @@ export function fakeProviderId(prefix: string): string {
 export async function seedVoiceAgent(
   migrator: Client,
   tenantId: string,
-  opts: { readonly providerAgentId?: string; readonly revokedAt?: Date } = {},
+  opts: {
+    readonly providerAgentId?: string;
+    readonly revokedAt?: Date;
+    // Ohne Angabe der Standard der Tabelle (`order`).
+    readonly role?: string;
+  } = {},
 ): Promise<{ readonly id: string; readonly providerAgentId: string }> {
   const id = randomUUID();
   const providerAgentId = opts.providerAgentId ?? fakeProviderId('agent_test');
   await runAsTenant(migrator, tenantId, async () => {
     await migrator.query(
-      `insert into voice_agents (id, tenant_id, provider, provider_agent_id, revoked_at)
-       values ($1, $2, 'retell', $3, $4)`,
-      [id, tenantId, providerAgentId, opts.revokedAt ?? null],
+      `insert into voice_agents (id, tenant_id, provider, provider_agent_id, revoked_at, role)
+       values ($1, $2, 'retell', $3, $4, coalesce($5, 'order'))`,
+      [id, tenantId, providerAgentId, opts.revokedAt ?? null, opts.role ?? null],
     );
   });
   return { id, providerAgentId };
@@ -49,6 +54,21 @@ export async function voiceCallsOf(
          from voice_calls order by created_at, provider_call_id`,
     );
     return res.rows;
+  });
+}
+
+// Die Entscheidung vor dem Abheben zu einem Anruf, gelesen unter dem Tenant; `undefined`, wenn es keine Zeile gibt.
+export async function voiceCallDecisionOf(
+  migrator: Client,
+  tenantId: string,
+  callId: string,
+): Promise<string | null | undefined> {
+  return runAsTenant(migrator, tenantId, async () => {
+    const res = await migrator.query<{ webhook_decision: string | null }>(
+      `select webhook_decision from voice_calls where provider_call_id = $1`,
+      [callId],
+    );
+    return res.rows[0]?.webhook_decision;
   });
 }
 

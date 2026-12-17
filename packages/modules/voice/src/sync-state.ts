@@ -2,18 +2,32 @@ import type { TenantScope, TimerTenantResult } from '@fluvo/core';
 import { sql, type Tx } from '@fluvo/db';
 import type {
   AgentSpec,
+  AgentSpecFingerprint,
+  FallbackAgentSpec,
   VoiceAgentAdminError,
+  VoiceAgentRole,
   VoiceAgentSyncError,
   VoiceAgentSyncStatus,
   VoiceAutoPublish,
 } from '@fluvo/schemas';
-import type { VoiceAgentAdmin, VoiceAgentAdminFailure, VoiceAgentRef } from './agent-admin.js';
+import type {
+  VoiceAgentAdmin,
+  VoiceAgentAdminFailure,
+  VoiceAgentRef,
+  VoiceFallbackAgentAdmin,
+} from './agent-admin.js';
 import {
   AgentSpecInvalidError,
   agentSpecFingerprint,
   agentSpecFrameFingerprint,
   readAgentSpec,
 } from './agent-spec.js';
+import {
+  fallbackAgentSpecFingerprint,
+  fallbackAgentSpecFrameFingerprint,
+  readFallbackAgentSpec,
+  type ReadTransferNumber,
+} from './fallback-agent-spec.js';
 
 // Abgleich der Einrichtung eines Restaurants mit dem Anbieter (ADR 0068): Soll aus Karte und Profil, Ist im
 // Abgleich-Stand `voice_agent_syncs`. Der Anbieter wird nie innerhalb einer Datenbank-Transaktion gerufen. Uhr und
@@ -43,6 +57,14 @@ export interface VoiceAgentSyncDeps {
   readonly now: () => Date;
   // Zufälliges Token der Sperre.
   readonly newLeaseToken: () => string;
+  // Der Notfall-Agent je Restaurant: eigener Port beim Anbieter und die zweite Nummer des Restaurants. Ohne diesen Teil
+  // gibt es nur den Bestell-Agenten.
+  readonly fallback?: VoiceFallbackSyncDeps;
+}
+
+export interface VoiceFallbackSyncDeps {
+  readonly admin: VoiceFallbackAgentAdmin;
+  readonly readTransferNumber: ReadTransferNumber;
 }
 
 export interface SyncVoiceAgentOptions {
@@ -78,9 +100,71 @@ export const TRANSIENT_READ_ERRORS: ReadonlySet<VoiceAgentAdminError> = new Set(
 ]);
 
 export const TENANT = sql`current_setting('app.tenant_id')::uuid`;
-export const ROLE = 'order';
 
 export const at = (date: Date) => sql`${date.toISOString()}::timestamptz`;
+
+// Was eine Rolle für den Abgleich ausmacht (ADR 0068): der Agent beim Anbieter, wie seine Spezifikation gelesen wird
+// und wie ihr Fingerabdruck entsteht. Anlegen, Abgleich, Veröffentlichen und Drift laufen über diese Bindung; so gleichen
+// sie jede Rolle gleich und doch unabhängig ab. `S` ist die Beschreibung des Agenten (`AgentSpec` bzw.
+// `FallbackAgentSpec`).
+export interface AgentRoleBinding<S = AgentSpec> {
+  readonly role: VoiceAgentRole;
+  readonly admin: VoiceAgentAdmin<S>;
+  // Die Spezifikation von jetzt, oder `spec_invalid`, wenn sie sich aus Profil und Kontext nicht bauen lässt.
+  readSpecOrInvalid(tx: Tx): Promise<S | 'spec_invalid'>;
+  fingerprint(spec: S): AgentSpecFingerprint;
+  frameFingerprint(spec: S): AgentSpecFingerprint;
+}
+
+// Fängt eine ungültige Spezifikation als Ergebnis ab; jeder andere Fehler bleibt ein Wurf.
+async function readSpecOrInvalid<S>(read: () => Promise<S>): Promise<S | 'spec_invalid'> {
+  try {
+    return await read();
+  } catch (error) {
+    if (error instanceof AgentSpecInvalidError) return 'spec_invalid';
+    throw error;
+  }
+}
+
+// Die Bindung des Bestell-Agenten aus den Abhängigkeiten.
+export function orderBinding(deps: VoiceAgentSyncDeps): AgentRoleBinding<AgentSpec> {
+  return {
+    role: 'order',
+    admin: deps.admin,
+    readSpecOrInvalid: (tx) =>
+      readSpecOrInvalid(() =>
+        readAgentSpec(tx, {
+          role: 'order',
+          templateVersion: deps.admin.templateVersion,
+          serverBaseUrl: deps.serverBaseUrl,
+        }),
+      ),
+    fingerprint: agentSpecFingerprint,
+    frameFingerprint: agentSpecFrameFingerprint,
+  };
+}
+
+// Die Bindung des Notfall-Agenten; `undefined`, solange die Abhängigkeiten keinen Notfall-Teil tragen.
+export function fallbackBinding(
+  deps: VoiceAgentSyncDeps,
+): AgentRoleBinding<FallbackAgentSpec> | undefined {
+  const fallback = deps.fallback;
+  if (fallback === undefined) return undefined;
+  return {
+    role: 'fallback',
+    admin: fallback.admin,
+    readSpecOrInvalid: (tx) =>
+      readSpecOrInvalid(() =>
+        readFallbackAgentSpec(tx, {
+          templateVersion: fallback.admin.templateVersion,
+          serverBaseUrl: deps.serverBaseUrl,
+          readTransferNumber: fallback.readTransferNumber,
+        }),
+      ),
+    fingerprint: fallbackAgentSpecFingerprint,
+    frameFingerprint: fallbackAgentSpecFrameFingerprint,
+  };
+}
 
 export interface ActiveAgent {
   readonly id: string;
@@ -108,35 +192,21 @@ const SYNC_COLUMNS = sql`id, provider_flow_id, draft_version, template_version, 
   synced_fingerprint, published_version, published_fingerprint, published_template_version,
   published_frame_fingerprint, status, change_seq::text as change_seq, attempts`;
 
-export function specOf(tx: Tx, deps: VoiceAgentSyncDeps): Promise<AgentSpec> {
-  return readAgentSpec(tx, {
-    role: ROLE,
-    templateVersion: deps.admin.templateVersion,
-    serverBaseUrl: deps.serverBaseUrl,
-  });
+// Die Spezifikation von jetzt, oder `spec_invalid`, wenn sie sich aus Profil und Kontext nicht bauen lässt.
+export function specOrInvalid<S>(
+  tx: Tx,
+  binding: AgentRoleBinding<S>,
+): Promise<S | 'spec_invalid'> {
+  return binding.readSpecOrInvalid(tx);
 }
 
-// Wie `specOf`, aber eine Spezifikation, die sich aus Profil und Karte nicht bauen lässt, ist ein Ergebnis, kein Wurf.
-// Jeder andere Fehler bleibt ein Wurf.
-export async function specOrInvalid(
+// Der Fingerabdruck der Einrichtung von jetzt; `undefined`, wenn sie sich aus Profil und Kontext nicht bauen lässt.
+export async function currentFingerprint<S>(
   tx: Tx,
-  deps: VoiceAgentSyncDeps,
-): Promise<AgentSpec | 'spec_invalid'> {
-  try {
-    return await specOf(tx, deps);
-  } catch (error) {
-    if (error instanceof AgentSpecInvalidError) return 'spec_invalid';
-    throw error;
-  }
-}
-
-// Der Fingerabdruck der Einrichtung von jetzt; `undefined`, wenn sie sich aus Profil und Karte nicht bauen lässt.
-export async function currentFingerprint(
-  tx: Tx,
-  deps: VoiceAgentSyncDeps,
+  binding: AgentRoleBinding<S>,
 ): Promise<string | undefined> {
-  const spec = await specOrInvalid(tx, deps);
-  return spec === 'spec_invalid' ? undefined : agentSpecFingerprint(spec);
+  const spec = await specOrInvalid(tx, binding);
+  return spec === 'spec_invalid' ? undefined : binding.fingerprint(spec);
 }
 
 // Wann ein Übergang nach `failed` als gemeldet gilt: Der Befehl gibt den Fehler selbst aus, also jetzt; im Takt erst,
@@ -163,11 +233,11 @@ export async function bookSpecInvalid(
 
 export async function activeAgent(
   tx: Tx,
-  deps: VoiceAgentSyncDeps,
+  binding: AgentRoleBinding<unknown>,
 ): Promise<ActiveAgent | undefined> {
   const res = await tx.execute<{ id: string; provider_agent_id: string }>(
     sql`select id, provider_agent_id from voice_agents
-         where tenant_id = ${TENANT} and provider = ${deps.admin.provider} and role = ${ROLE}
+         where tenant_id = ${TENANT} and provider = ${binding.admin.provider} and role = ${binding.role}
            and revoked_at is null`,
   );
   return res.rows[0];
@@ -179,8 +249,12 @@ type Locked =
 
 // Teil 1, Anfang: der Stand des aktiven Agenten, gesperrt für diese Transaktion. Hält eine andere Transaktion ihn
 // gerade oder gehört die Sperre mit Ablauf einem anderen Lauf, ist das `busy`; gewartet wird nie.
-export async function lockSyncRow(tx: Tx, deps: VoiceAgentSyncDeps, now: Date): Promise<Locked> {
-  const agent = await activeAgent(tx, deps);
+export async function lockSyncRow(
+  tx: Tx,
+  binding: AgentRoleBinding<unknown>,
+  now: Date,
+): Promise<Locked> {
+  const agent = await activeAgent(tx, binding);
   if (agent === undefined) return { kind: 'refused', error: 'no_agent' };
   const res = await tx.execute<SyncRow>(
     sql`select ${SYNC_COLUMNS}, (lease_token is not null and lease_until > ${at(now)}) as leased
@@ -318,7 +392,7 @@ export async function bookWriteFailure(
 export async function bookPublished(
   tx: Tx,
   row: SyncRow,
-  spec: AgentSpec,
+  frameFingerprint: string,
   now: Date,
   settle?: 'synced' | 'pending',
 ): Promise<void> {
@@ -333,7 +407,7 @@ export async function bookPublished(
     sql`update voice_agent_syncs
            set published_version = ${row.draft_version}, published_fingerprint = ${row.synced_fingerprint},
                published_template_version = ${row.template_version},
-               published_frame_fingerprint = ${agentSpecFrameFingerprint(spec)}, published_at = ${at(now)},
+               published_frame_fingerprint = ${frameFingerprint}, published_at = ${at(now)},
                attempts = 0, last_error_code = null, next_attempt_at = null,
                lease_until = null, lease_token = null, hold_count = 0, updated_at = ${at(now)}
                ${state}
@@ -344,14 +418,15 @@ export async function bookPublished(
 export const deadlineOf = (start: Date): number => start.getTime() + WRITE_DEADLINE_SECONDS * 1000;
 
 // Veröffentlichen, aber nur vor Ablauf der Frist.
-export async function publishBefore(
+export async function publishBefore<S>(
   deps: VoiceAgentSyncDeps,
+  binding: AgentRoleBinding<S>,
   ref: VoiceAgentRef,
   version: number,
   deadlineMs: number,
-): ReturnType<VoiceAgentAdmin['publish']> {
+): ReturnType<VoiceAgentAdmin<S>['publish']> {
   if (deps.now().getTime() >= deadlineMs) return { ok: false, error: 'timeout' };
-  return deps.admin.publish(ref, version);
+  return binding.admin.publish(ref, version);
 }
 
 // Wirft der Anbieter-Teil, gibt der Lauf seine Sperre frei, statt sie bis zum Ablauf zu halten: So hält der Takt das

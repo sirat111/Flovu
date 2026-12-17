@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ProviderAgentIdSchema } from './voice-call.js';
+import { VoiceAgentRoleSchema } from './voice-agent-spec.js';
 
 // Abgleich der Einrichtung eines Agenten mit dem Telefon-Anbieter (ADR 0068), ohne Anbieter-Formen. Der Stand je
 // Restaurant steht in `voice_agent_syncs`; Status und Fehlercodes dort sind per CHECK genau die Werte hier. Keine
@@ -53,7 +54,8 @@ export const VoiceAutoPublishSchema = z.enum(VOICE_AUTO_PUBLISH_MODES);
 export type VoiceAutoPublish = z.infer<typeof VoiceAutoPublishSchema>;
 
 // `http_status`: Status der Antwort des Anbieters, wenn es eine gab. `uncertain`: Der Anbieter kann die Änderung
-// trotz des Fehlers ausgeführt haben (Frist, Netz, Serverfehler, unlesbare Antwort oder eine gescheiterte Kontrolle danach).
+// trotz des Fehlers ausgeführt haben (Frist, Netz, Serverfehler, unlesbare Antwort oder eine gescheiterte Kontrolle
+// danach). `role`: die Rolle des Agenten, der scheiterte, wenn beide Rollen abgeglichen wurden (ADR 0068, Notfall-Agent).
 const ProviderErrorSchema = z
   .object({
     ok: z.literal(false),
@@ -61,6 +63,16 @@ const ProviderErrorSchema = z
     code: VoiceAgentAdminErrorSchema,
     http_status: z.number().int().min(100).max(599).optional(),
     uncertain: z.literal(true).optional(),
+    role: VoiceAgentRoleSchema.optional(),
+  })
+  .strict();
+
+// Kennungen und Abgleich-Status eines Agenten für die Zusammenfassung beim Anlegen beider Rollen.
+const AgentSummarySchema = z
+  .object({
+    voice_agent_id: z.uuid(),
+    provider_agent_id: ProviderAgentIdSchema,
+    status: z.enum(['synced', 'pending', 'failed']),
   })
   .strict();
 
@@ -94,6 +106,8 @@ export const CreateVoiceAgentResultSchema = z.union([
       status: z.enum(['synced', 'pending', 'failed']),
       read_back_error: VoiceAgentAdminErrorSchema.optional(),
       read_back_http_status: z.number().int().min(100).max(599).optional(),
+      // Der mit angelegte Notfall-Agent, wenn der Lauf beide Rollen anlegt (ADR 0068).
+      fallback: AgentSummarySchema.optional(),
     })
     .strict(),
   z
@@ -101,6 +115,8 @@ export const CreateVoiceAgentResultSchema = z.union([
       ok: z.literal(false),
       error: z.enum(['tenant_not_found', 'agent_exists', 'agent_taken', 'spec_invalid']),
       orphaned: VoiceAgentOrphansSchema.optional(),
+      // Die Rolle des Agenten, an dem es scheiterte, wenn beide Rollen angelegt werden.
+      role: VoiceAgentRoleSchema.optional(),
     })
     .strict(),
   z
@@ -114,6 +130,7 @@ export const CreateVoiceAgentResultSchema = z.union([
         .string()
         .regex(/^[0-9A-Z]{5}$/)
         .optional(),
+      role: VoiceAgentRoleSchema.optional(),
     })
     .strict(),
   ProviderErrorSchema.extend({ orphaned: VoiceAgentOrphansSchema.optional() }).strict(),
@@ -133,39 +150,58 @@ const PublishStepSchema = z.enum(['read_back', 'publish']);
 // (`read_back`: die Gegenprobe davor) oder beim automatischen Veröffentlichen (`publish`); der Entwurf selbst ist dann
 // abgeglichen, außer die Gegenprobe wich ab. `spec_invalid`: Aus Profil und Karte lässt sich keine gültige Einrichtung
 // bauen; der Abgleich ist aufgegeben, nichts ging an den Anbieter.
+const syncOkUnchanged = z
+  .object({
+    ok: z.literal(true),
+    outcome: z.literal('unchanged'),
+    publish_pending: z.literal(true).optional(),
+  })
+  .strict();
+const syncOkPublished = z
+  .object({
+    ok: z.literal(true),
+    outcome: z.literal('published'),
+    published_version: z.number().int().nonnegative(),
+  })
+  .strict();
+const syncOkWritten = z
+  .object({
+    ok: z.literal(true),
+    outcome: z.literal('written'),
+    status: z.enum(['synced', 'pending']),
+    published: z.boolean(),
+  })
+  .strict();
+const syncFailure = z
+  .object({
+    ok: z.literal(false),
+    error: z.enum(['no_agent', 'not_managed', 'busy', 'lease_lost', 'failed', 'spec_invalid']),
+    role: VoiceAgentRoleSchema.optional(),
+  })
+  .strict();
+const syncProvider = ProviderErrorSchema.extend({
+  status: z.enum(['pending', 'synced', 'failed']),
+  step: PublishStepSchema.optional(),
+}).strict();
+
+// Ein gelungener Abgleich einer einzelnen Rolle: die Form, die als `fallback` eines gelungenen Gesamtergebnisses steht.
+// Nie ein Fehler — den `fallback` trägt ein gelungenes Ergebnis nur, wenn auch die zweite Rolle gelang.
+const SyncRoleOkSchema = z.union([syncOkUnchanged, syncOkPublished, syncOkWritten]);
+// Ein gescheiterter Abgleich einer Rolle: die Form, die an einem gescheiterten Gesamtergebnis als `fallback` hängt,
+// wenn beide Rollen scheitern, damit der Fehler des Notfall-Agenten nicht verlorengeht.
+const SyncRoleFailureSchema = z.union([syncFailure, syncProvider]);
+
+// Das Gesamtergebnis: Beim Befehl gleicht ein Lauf beide Rollen ab. Gelingen beide, trägt das Ergebnis des
+// Bestell-Agenten den des Notfall-Agenten als `fallback`; scheitert einer, ist das Ergebnis seines mit `role`, und
+// scheitern beide, hängt der Fehler des Notfall-Agenten als `fallback` am Fehler des Bestell-Agenten.
+// Keine `z.discriminatedUnion`: Die gelungenen Zweige teilen `ok: true` und unterscheiden sich erst an `outcome`, die
+// gescheiterten teilen `ok: false` — ein einzelner Schlüssel trennt sie nicht ohne geschachtelte Umstellung.
 export const SyncVoiceAgentResultSchema = z.union([
-  z
-    .object({
-      ok: z.literal(true),
-      outcome: z.literal('unchanged'),
-      publish_pending: z.literal(true).optional(),
-    })
-    .strict(),
-  z
-    .object({
-      ok: z.literal(true),
-      outcome: z.literal('published'),
-      published_version: z.number().int().nonnegative(),
-    })
-    .strict(),
-  z
-    .object({
-      ok: z.literal(true),
-      outcome: z.literal('written'),
-      status: z.enum(['synced', 'pending']),
-      published: z.boolean(),
-    })
-    .strict(),
-  z
-    .object({
-      ok: z.literal(false),
-      error: z.enum(['no_agent', 'not_managed', 'busy', 'lease_lost', 'failed', 'spec_invalid']),
-    })
-    .strict(),
-  ProviderErrorSchema.extend({
-    status: z.enum(['pending', 'synced', 'failed']),
-    step: PublishStepSchema.optional(),
-  }).strict(),
+  syncOkUnchanged.extend({ fallback: SyncRoleOkSchema.optional() }),
+  syncOkPublished.extend({ fallback: SyncRoleOkSchema.optional() }),
+  syncOkWritten.extend({ fallback: SyncRoleOkSchema.optional() }),
+  syncFailure.extend({ fallback: SyncRoleFailureSchema.optional() }),
+  syncProvider.extend({ fallback: SyncRoleFailureSchema.optional() }),
 ]);
 export type SyncVoiceAgentResult = z.infer<typeof SyncVoiceAgentResultSchema>;
 
@@ -175,27 +211,29 @@ export type SyncVoiceAgentResult = z.infer<typeof SyncVoiceAgentResultSchema>;
 // widerrufen wurde. `spec_invalid`: Aus Profil und Karte lässt sich keine gültige Einrichtung bauen; der Abgleich ist
 // aufgegeben, nichts veröffentlicht. Ein Fehler des Anbieters nennt den Schritt: `read_back` (Gegenprobe, nichts
 // gesendet) oder `publish`.
+const publishOk = z
+  .object({
+    ok: z.literal(true),
+    status: z.enum(['published', 'already_published']),
+    published_version: z.number().int().nonnegative(),
+  })
+  .strict();
+const publishFailure = z
+  .object({
+    ok: z.literal(false),
+    error: z.enum(['no_agent', 'not_managed', 'not_synced', 'busy', 'lease_lost', 'spec_invalid']),
+    role: VoiceAgentRoleSchema.optional(),
+  })
+  .strict();
+const publishProvider = ProviderErrorSchema.extend({ step: PublishStepSchema }).strict();
+
+// Ein gescheitertes Veröffentlichen einer Rolle: die Form, die bei doppeltem Fehler als `fallback` hängt.
+const PublishRoleFailureSchema = z.union([publishFailure, publishProvider]);
+
 export const PublishVoiceAgentResultSchema = z.union([
-  z
-    .object({
-      ok: z.literal(true),
-      status: z.enum(['published', 'already_published']),
-      published_version: z.number().int().nonnegative(),
-    })
-    .strict(),
-  z
-    .object({
-      ok: z.literal(false),
-      error: z.enum([
-        'no_agent',
-        'not_managed',
-        'not_synced',
-        'busy',
-        'lease_lost',
-        'spec_invalid',
-      ]),
-    })
-    .strict(),
-  ProviderErrorSchema.extend({ step: PublishStepSchema }).strict(),
+  // Der eingebettete `fallback` eines gelungenen Veröffentlichens ist stets selbst gelungen (siehe oben).
+  publishOk.extend({ fallback: publishOk.optional() }),
+  publishFailure.extend({ fallback: PublishRoleFailureSchema.optional() }),
+  publishProvider.extend({ fallback: PublishRoleFailureSchema.optional() }),
 ]);
 export type PublishVoiceAgentResult = z.infer<typeof PublishVoiceAgentResultSchema>;

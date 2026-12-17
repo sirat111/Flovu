@@ -90,7 +90,10 @@ describe('the write paths of the voice agent commands', () => {
     const created = await createVoiceAgent(depsOf(admin), a);
     expect(created).toMatchObject({ ok: true, status: 'synced' });
     if (!created.ok) return;
-    expect(await resolveVoiceAgent('retell', created.provider_agent_id)).toEqual({ tenant_id: a });
+    expect(await resolveVoiceAgent('retell', created.provider_agent_id)).toEqual({
+      tenant_id: a,
+      role: 'order',
+    });
     expect(await createVoiceAgent(depsOf(admin), a)).toEqual({
       ok: false,
       error: 'agent_exists',

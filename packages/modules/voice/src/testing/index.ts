@@ -2,8 +2,11 @@
 // Laufzeitcode des Servers importieren.
 export {
   createFakeAgentAdmin,
+  createFakeFallbackAgentAdmin,
   type FakeAgentAdmin,
   type FakeAgentAdminCall,
+  type FakeFallbackAgentAdmin,
+  type FakeFallbackAgentAdminCall,
   type FakeAgentAdminMethod,
   type FakeAgentAdminOptions,
   type FakeAgentState,

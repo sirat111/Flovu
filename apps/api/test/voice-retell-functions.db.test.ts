@@ -125,6 +125,32 @@ async function ask(
   });
 }
 
+function resultOf(res: LightMyRequestResponse): Record<string, unknown> {
+  const body: unknown = res.json();
+  const result =
+    typeof body === 'object' && body !== null ? Reflect.get(body, 'result') : undefined;
+  if (typeof result !== 'object' || result === null) throw new Error('Antwort ohne Ergebnis');
+  return Object.fromEntries(Object.entries(result));
+}
+
+function countFor(tenantId: string, query: string): Promise<number> {
+  return runAsTenant(migrator, tenantId, async () => {
+    const res = await migrator.query<{ n: number }>(query, [tenantId]);
+    return res.rows[0]?.n ?? 0;
+  });
+}
+
+const QUOTE_COUNT = 'select count(*)::int as n from order_quotes where tenant_id = $1';
+const ORDER_COUNT = 'select count(*)::int as n from orders where tenant_id = $1';
+
+function pickupArgs(item: OrderableItem): Record<string, unknown> {
+  return {
+    order_type: 'pickup',
+    items: [{ item_id: item.itemId, variant_id: item.variantId, quantity: 2 }],
+    contact_name: 'Testkunde Notfall (erfunden)',
+  };
+}
+
 beforeAll(async () => {
   migrator = await connectMigrator();
   tenantA = (await seedTenant(migrator, { name: 'Test-Pizzeria Funktionen A (erfunden)' })).id;
@@ -335,6 +361,49 @@ describe('POST /api/voice/retell/functions — rejections', () => {
     expect(unknown.statusCode).toBe(200);
     expect(unknown.json()).toMatchObject({ ok: false, next_step: 'hand_to_human' });
     expect(fingerprint(revoked)).toBe(fingerprint(unknown));
+  });
+
+  // Der Notfall-Agent darf keine Funktionen fuers Restaurant ausloesen: Mit seiner Agent-ID antwortet die Route genau
+  // wie bei einem unbekannten Agenten, und es entsteht weder ein Angebot noch eine Bestellung.
+  it('an active fallback agent is refused like an unknown agent, with no quote and no order', async () => {
+    const tenantF = (
+      await seedTenant(migrator, { name: 'Test-Pizzeria Funktionen Notfall (erfunden)' })
+    ).id;
+    await seedAlwaysOpen(migrator, tenantF);
+    const treeF = await seedMenuTree(migrator, tenantF);
+    const itemF = await seedOrderableItem(migrator, tenantF, treeF.categoryId, {
+      name: 'Pizza Notfall',
+      priceCents: 990,
+    });
+    const orderAgentF = (await seedVoiceAgent(migrator, tenantF)).providerAgentId;
+    const fallbackAgentF = (await seedVoiceAgent(migrator, tenantF, { role: 'fallback' }))
+      .providerAgentId;
+    const app = buildVoiceApp();
+    const callId = fakeProviderId('call_fn_fallback');
+    try {
+      // Ein gueltiges Angebot ueber den Bestell-Agenten, das ein Angreifer ueber den Notfall-Agenten bestaetigen wollte.
+      const quote = await ask(app, 'quote_order', pickupArgs(itemF), orderAgentF, { callId });
+      const quoteId = resultOf(quote)['quote_id'];
+
+      // Gleiche Antwort wie bei einem unbekannten Agenten, fuer eine Pruefung, ein Angebot und eine Bestellung.
+      for (const [name, args] of [
+        ['get_opening_state', {}],
+        ['quote_order', pickupArgs(itemF)],
+        ['create_order', { quote_id: quoteId }],
+      ] as const) {
+        const viaFallback = await ask(app, name, args, fallbackAgentF, { callId });
+        const viaUnknown = await ask(app, name, args, fakeProviderId('agent_unbekannt'), {
+          callId,
+        });
+        expect(viaFallback.statusCode, name).toBe(viaUnknown.statusCode);
+        expect(fingerprint(viaFallback), name).toBe(fingerprint(viaUnknown));
+      }
+    } finally {
+      await app.close();
+    }
+    // Nur das eine Angebot des Bestell-Agenten, keine Bestellung.
+    expect(await countFor(tenantF, QUOTE_COUNT)).toBe(1);
+    expect(await countFor(tenantF, ORDER_COUNT)).toBe(0);
   });
 });
 

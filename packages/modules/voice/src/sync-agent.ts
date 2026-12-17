@@ -1,13 +1,7 @@
 import { tenantScope, type TenantScope } from '@fluvo/core';
 import { sql, type Tx } from '@fluvo/db';
-import type {
-  AgentSpec,
-  SyncVoiceAgentResult,
-  VoiceAgentSyncStatus,
-  VoiceAutoPublish,
-} from '@fluvo/schemas';
+import type { SyncVoiceAgentResult, VoiceAgentSyncStatus, VoiceAutoPublish } from '@fluvo/schemas';
 import type { VoiceAgentAdminFailure, VoiceAgentRef } from './agent-admin.js';
-import { agentSpecFingerprint, agentSpecFrameFingerprint } from './agent-spec.js';
 import {
   at,
   bookPublished,
@@ -16,7 +10,9 @@ import {
   currentFingerprint,
   deadlineOf,
   failureBooking,
+  fallbackBinding,
   lockSyncRow,
+  orderBinding,
   providerError,
   publishBefore,
   reclaim,
@@ -27,6 +23,7 @@ import {
   TENANT,
   TRANSIENT_READ_ERRORS,
   uncertainOf,
+  type AgentRoleBinding,
   type SyncRow,
   type SyncVoiceAgentOptions,
   type VoiceAgentSyncDeps,
@@ -35,6 +32,10 @@ import {
 // Abgleich eines Restaurants mit dem Anbieter (ADR 0068), per Befehl oder vom Takt: drei Teile wie in `sync-state.ts`
 // beschrieben, dazu das automatische Veröffentlichen einer reinen Kartenänderung. Jede Transaktion läuft über den
 // Zugang zum Restaurant: beim Befehl `withTenant`, im Takt der Zugang, den der Durchlauf hereinreicht.
+//
+// Je Rolle ein eigener Abgleich über eine `AgentRoleBinding`: Der Befehl gleicht beide Rollen unabhängig ab (scheitert
+// einer, nennt das Ergebnis die Rolle); der Takt gleicht nur den Bestell-Agenten ab, solange die zweite Nummer noch
+// nicht über eine Naht des Kerns hereinkommt.
 
 export interface AutoPublishInput {
   readonly mode: VoiceAutoPublish;
@@ -62,11 +63,12 @@ export function shouldAutoPublish(input: AutoPublishInput): boolean {
   );
 }
 
-function autoPublishAllowed(
+function autoPublishAllowed<S>(
   deps: VoiceAgentSyncDeps,
+  binding: AgentRoleBinding<S>,
   options: SyncVoiceAgentOptions,
   row: SyncRow,
-  spec: AgentSpec,
+  spec: S,
 ): boolean {
   return shouldAutoPublish({
     mode: deps.autoPublish,
@@ -74,12 +76,12 @@ function autoPublishAllowed(
     publishedVersion: row.published_version,
     publishedTemplateVersion: row.published_template_version,
     publishedFrameFingerprint: row.published_frame_fingerprint,
-    templateVersion: deps.admin.templateVersion,
-    frameFingerprint: agentSpecFrameFingerprint(spec),
+    templateVersion: binding.admin.templateVersion,
+    frameFingerprint: binding.frameFingerprint(spec),
   });
 }
 
-type SyncStart =
+type SyncStart<S> =
   | {
       readonly kind: 'done';
       readonly result: SyncVoiceAgentResult;
@@ -90,7 +92,7 @@ type SyncStart =
       readonly kind: 'write';
       readonly ref: VoiceAgentRef;
       readonly row: SyncRow;
-      readonly spec: AgentSpec;
+      readonly spec: S;
       readonly token: string;
       readonly changeSeq: string;
     }
@@ -99,7 +101,7 @@ type SyncStart =
       readonly kind: 'publish';
       readonly ref: VoiceAgentRef;
       readonly row: SyncRow;
-      readonly spec: AgentSpec;
+      readonly spec: S;
       readonly token: string;
     };
 
@@ -120,31 +122,65 @@ const run = (result: SyncVoiceAgentResult, extra: Partial<SyncRun> = {}): SyncRu
   ...extra,
 });
 
+// Der Befehl gleicht beide Rollen unabhängig ab und fasst sie zusammen: Scheitert der Bestell-Agent, ist das Ergebnis
+// seiner, scheitert nur der Notfall-Agent, dessen; gelingen beide, trägt das Ergebnis den Notfall-Teil als `fallback`.
 export async function syncVoiceAgent(
   deps: VoiceAgentSyncDeps,
   tenantId: string,
   options: SyncVoiceAgentOptions,
 ): Promise<SyncVoiceAgentResult> {
-  return (await syncInScope(tenantScope(tenantId), deps, options, deps.now())).result;
+  const scope = tenantScope(tenantId);
+  const now = deps.now();
+  const order = (await syncRoleInScope(scope, deps, orderBinding(deps), options, now)).result;
+  const fallback = fallbackBinding(deps);
+  if (fallback === undefined) return order;
+  const fallbackResult = (await syncRoleInScope(scope, deps, fallback, options, now)).result;
+  return combineSyncResults(order, fallbackResult);
 }
 
-// Der Abgleich über einen hereingereichten Zugang und mit hereingereichter Zeit, für den Takt.
-export async function syncInScope(
+// Zwei Rollen-Ergebnisse zu einem (ADR 0068): Scheitert der Bestell-Agent, ist das Ergebnis seiner mit `role`, und
+// scheitert auch der Notfall-Agent, hängt dessen Ergebnis als `fallback` daran, damit sein Fehler nicht verlorengeht;
+// scheitert nur der Notfall-Agent, ist das Ergebnis seiner; gelingen beide, trägt der Bestell-Agent den Notfall-Teil.
+export function combineSyncResults(
+  order: SyncVoiceAgentResult,
+  fallback: SyncVoiceAgentResult,
+): SyncVoiceAgentResult {
+  if (!order.ok) {
+    return fallback.ok ? { ...order, role: 'order' } : { ...order, role: 'order', fallback };
+  }
+  if (!fallback.ok) return { ...fallback, role: 'fallback' };
+  return { ...order, fallback };
+}
+
+// Der Abgleich des Bestell-Agenten über einen hereingereichten Zugang und mit hereingereichter Zeit, für den Takt. Der
+// Takt gleicht vorerst nur den Bestell-Agenten ab.
+export function syncInScope(
   scope: TenantScope,
   deps: VoiceAgentSyncDeps,
   options: SyncVoiceAgentOptions,
   now: Date,
 ): Promise<SyncRun> {
+  return syncRoleInScope(scope, deps, orderBinding(deps), options, now);
+}
+
+// Der Abgleich einer Rolle: die drei Teile aus `sync-state.ts`.
+async function syncRoleInScope<S>(
+  scope: TenantScope,
+  deps: VoiceAgentSyncDeps,
+  binding: AgentRoleBinding<S>,
+  options: SyncVoiceAgentOptions,
+  now: Date,
+): Promise<SyncRun> {
   // Teil 1: lesen, vergleichen, Sperre nehmen.
-  const start = await scope.transaction((tx) => startSync(tx, deps, options, now));
+  const start = await scope.transaction((tx) => startSync(tx, deps, binding, options, now));
   if (start.kind === 'done')
     return run(start.result, { publishPending: start.publishPending === true });
-  if (start.kind === 'publish') return publishDue(deps, scope, now, start);
+  if (start.kind === 'publish') return publishDue(deps, binding, scope, now, start);
 
   // Teil 2: beim Anbieter, ohne Transaktion.
   const { ref, row, spec, token, changeSeq } = start;
   const outcome = await releasedOnThrow(scope, row.id, token, now, () =>
-    writeAndVerify(deps, options, ref, row, spec, now),
+    writeAndVerify(deps, binding, options, ref, row, spec, now),
   );
 
   // Teil 3: buchen, nur mit der eigenen Sperre. Ein Rückzug zählt ab dem Fehler, nicht ab dem Start: Der Anbieter-Teil
@@ -157,7 +193,7 @@ export async function syncInScope(
       const status = await bookWriteFailure(tx, held, failure, options.trigger, now);
       return run({ ...providerError(outcome.failure), status });
     }
-    return bookWritten(tx, deps, held, spec, outcome, changeSeq, now);
+    return bookWritten(tx, deps, binding, held, spec, outcome, changeSeq, now);
   });
 }
 
@@ -170,13 +206,14 @@ async function isRetired(tx: Tx, rowId: string): Promise<boolean> {
   return res.rows[0]?.status === 'retired';
 }
 
-async function startSync(
+async function startSync<S>(
   tx: Tx,
   deps: VoiceAgentSyncDeps,
+  binding: AgentRoleBinding<S>,
   options: SyncVoiceAgentOptions,
   now: Date,
-): Promise<SyncStart> {
-  const locked = await lockSyncRow(tx, deps, now);
+): Promise<SyncStart<S>> {
+  const locked = await lockSyncRow(tx, binding, now);
   if (locked.kind === 'refused') {
     return { kind: 'done', result: { ok: false, error: locked.error } };
   }
@@ -185,17 +222,17 @@ async function startSync(
   if (row.status === 'failed' && options.trigger === 'automatic') {
     return { kind: 'done', result: { ok: false, error: 'failed' } };
   }
-  const spec = await specOrInvalid(tx, deps);
+  const spec = await specOrInvalid(tx, binding);
   if (spec === 'spec_invalid') {
     await bookSpecInvalid(tx, row.id, options.trigger, now);
     return { kind: 'done', result: { ok: false, error: 'spec_invalid' } };
   }
-  const desired = agentSpecFingerprint(spec);
+  const desired = binding.fingerprint(spec);
   if (desired === row.synced_fingerprint) {
     // Der Entwurf ist aktuell. Offen bleibt höchstens das Veröffentlichen: automatisch, wenn die Regel es erlaubt,
     // sonst per Befehl.
     const publishPending = row.published_fingerprint !== row.synced_fingerprint;
-    if (publishPending && autoPublishAllowed(deps, options, row, spec)) {
+    if (publishPending && autoPublishAllowed(deps, binding, options, row, spec)) {
       const token = deps.newLeaseToken();
       await takeLease(tx, row.id, token, now);
       return { kind: 'publish', ref: refOf(agent, row), row, spec, token };
@@ -225,7 +262,7 @@ async function startSync(
   const attempts = row.status === 'failed' ? 0 : row.attempts;
   const token = deps.newLeaseToken();
   // Ab dem ersten Schreiben ist der Entwurf beim Anbieter unbekannt, bis Teil 3 ihn bucht: Scheitert der Lauf irgendwo
-  // dazwischen, schreibt der nächste in jedem Fall, auch wenn die Karte bis dahin zurückgeändert wurde.
+  // dazwischen, schreibt der nächste in jedem Fall, auch wenn das Soll bis dahin zurückgeändert wurde.
   // `changed_at` bleibt: Die Ruhezeit gilt nur neuen Kartenänderungen; ein Fehler hier wartet auf seinen Rückzug. Wer
   // `failed` verlässt, gilt als nicht gemeldet: Scheitert er erneut, erinnert der Takt einen Tag nach diesem Fehler.
   const res = await tx.execute<{ change_seq: string }>(
@@ -248,21 +285,22 @@ async function startSync(
 // die Höchstwartezeit für sie mit diesem Lauf; die letzte Änderung rückt dabei nie zurück, auch nicht hinter eine, die
 // erst nach dem Start dieses Laufs markiert wurde. Lässt sich die Einrichtung inzwischen nicht mehr bauen, bleibt der
 // Stand offen, und der nächste Lauf gibt mit `spec_invalid` auf.
-async function bookWritten(
+async function bookWritten<S>(
   tx: Tx,
   deps: VoiceAgentSyncDeps,
+  binding: AgentRoleBinding<S>,
   held: SyncRow,
-  spec: AgentSpec,
+  spec: S,
   outcome: Extract<WriteOutcome, { kind: 'written' }>,
   changeSeq: string,
   now: Date,
 ): Promise<SyncRun> {
-  const written = agentSpecFingerprint(spec);
-  const current = await currentFingerprint(tx, deps);
+  const written = binding.fingerprint(spec);
+  const current = await currentFingerprint(tx, binding);
   const stable = held.change_seq === changeSeq && current === written;
   const desired = current ?? held.desired_fingerprint;
   const changed = desired !== held.desired_fingerprint;
-  const published = publishedColumns(deps, spec, outcome, written, now);
+  const published = publishedColumns(deps, binding, spec, outcome, written, now);
   const publishFailure = outcome.publishFailure;
   const booking =
     publishFailure === undefined
@@ -272,7 +310,7 @@ async function bookWritten(
     booking?.failed === true ? 'failed' : stable ? 'synced' : 'pending';
   await tx.execute(
     sql`update voice_agent_syncs
-           set draft_version = ${outcome.draftVersion}, template_version = ${deps.admin.templateVersion},
+           set draft_version = ${outcome.draftVersion}, template_version = ${binding.admin.templateVersion},
                synced_fingerprint = ${written}, desired_fingerprint = ${desired},
                change_seq = change_seq + ${changed ? 1 : 0},
                changed_at = ${changed ? sql`greatest(coalesce(changed_at, ${at(now)}), ${at(now)})` : sql`changed_at`},
@@ -306,17 +344,18 @@ async function bookWritten(
 }
 
 // Was ein automatisch veröffentlichter Entwurf zusätzlich bucht; ohne Veröffentlichen nichts.
-function publishedColumns(
+function publishedColumns<S>(
   deps: VoiceAgentSyncDeps,
-  spec: AgentSpec,
+  binding: AgentRoleBinding<S>,
+  spec: S,
   outcome: Extract<WriteOutcome, { kind: 'written' }>,
   fingerprint: string,
   now: Date,
 ) {
   if (!outcome.published) return sql``;
   return sql`, published_version = ${outcome.draftVersion}, published_fingerprint = ${fingerprint},
-           published_template_version = ${deps.admin.templateVersion},
-           published_frame_fingerprint = ${agentSpecFrameFingerprint(spec)}, published_at = ${at(now)}`;
+           published_template_version = ${binding.admin.templateVersion},
+           published_frame_fingerprint = ${binding.frameFingerprint(spec)}, published_at = ${at(now)}`;
 }
 
 type WriteOutcome =
@@ -331,22 +370,24 @@ type WriteOutcome =
 
 // Teil 2: vollständig schreiben, zurücklesen und, wenn die Regel es erlaubt, veröffentlichen. Ob veröffentlicht ist,
 // prüft der Adapter selbst; nach Ablauf der Frist wird nichts mehr geschrieben.
-async function writeAndVerify(
+async function writeAndVerify<S>(
   deps: VoiceAgentSyncDeps,
+  binding: AgentRoleBinding<S>,
   options: SyncVoiceAgentOptions,
   ref: VoiceAgentRef,
   row: SyncRow,
-  spec: AgentSpec,
+  spec: S,
   start: Date,
 ): Promise<WriteOutcome> {
   const deadlineMs = deadlineOf(start);
-  const write = await deps.admin.writeDraft(ref, spec, { deadlineMs });
+  const write = await binding.admin.writeDraft(ref, spec, { deadlineMs });
   if (!write.ok) return { kind: 'write_failed', failure: write };
-  const verified = await deps.admin.readBack(ref, write.draftVersion, spec);
+  const verified = await binding.admin.readBack(ref, write.draftVersion, spec);
   if (!verified.ok) return { kind: 'write_failed', failure: verified };
   const written = { kind: 'written', draftVersion: write.draftVersion } as const;
-  if (!autoPublishAllowed(deps, options, row, spec)) return { ...written, published: false };
-  const publish = await publishBefore(deps, ref, write.draftVersion, deadlineMs);
+  if (!autoPublishAllowed(deps, binding, options, row, spec))
+    return { ...written, published: false };
+  const publish = await publishBefore(deps, binding, ref, write.draftVersion, deadlineMs);
   return publish.ok
     ? { ...written, published: true }
     : { ...written, published: false, publishFailure: publish };
@@ -357,20 +398,21 @@ async function writeAndVerify(
 // ihn neu. Ein vorübergehender Fehler der Gegenprobe lässt den Entwurf, wie er gebucht ist, zählt aber wie ein
 // gescheitertes Veröffentlichen als Versuch: So wartet der Takt seinen Rückzug ab und gibt irgendwann auf. Kam während
 // des Veröffentlichens eine Änderung, bleibt der Stand `pending`; sonst ist kein Abgleich mehr offen.
-async function publishDue(
+async function publishDue<S>(
   deps: VoiceAgentSyncDeps,
+  binding: AgentRoleBinding<S>,
   scope: TenantScope,
   now: Date,
-  start: Extract<SyncStart, { kind: 'publish' }>,
+  start: Extract<SyncStart<S>, { kind: 'publish' }>,
 ): Promise<SyncRun> {
   const { ref, row, spec, token } = start;
   const deadlineMs = deadlineOf(now);
   const { verified, publish } = await releasedOnThrow(scope, row.id, token, now, async () => {
-    const readBack = await deps.admin.readBack(ref, row.draft_version, spec);
+    const readBack = await binding.admin.readBack(ref, row.draft_version, spec);
     return {
       verified: readBack,
       publish: readBack.ok
-        ? await publishBefore(deps, ref, row.draft_version, deadlineMs)
+        ? await publishBefore(deps, binding, ref, row.draft_version, deadlineMs)
         : undefined,
     };
   });
@@ -410,7 +452,13 @@ async function publishDue(
           : { ...providerError(failure), status, step: 'read_back' },
       );
     }
-    await bookPublished(tx, row, spec, now, stable ? 'synced' : 'pending');
+    await bookPublished(
+      tx,
+      row,
+      binding.frameFingerprint(spec),
+      now,
+      stable ? 'synced' : 'pending',
+    );
     return run({ ok: true, outcome: 'published', published_version: row.draft_version });
   });
 }

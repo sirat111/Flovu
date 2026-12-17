@@ -41,7 +41,7 @@ describe('registerVoiceAgentForTenant', () => {
     const agentId = fakeProviderId('agent_reg');
     const result = await registerVoiceAgentForTenant(owner, agentId);
     expect(result).toEqual({ ok: true, voice_agent_id: expect.any(String) });
-    expect(await resolveVoiceAgent('retell', agentId)).toEqual({ tenant_id: owner });
+    expect(await resolveVoiceAgent('retell', agentId)).toEqual({ tenant_id: owner, role: 'order' });
   });
 
   it('creates nothing for an unknown tenant id', async () => {
@@ -60,7 +60,7 @@ describe('registerVoiceAgentForTenant', () => {
       ok: false,
       error: 'agent_taken',
     });
-    expect(await resolveVoiceAgent('retell', agentId)).toEqual({ tenant_id: owner });
+    expect(await resolveVoiceAgent('retell', agentId)).toEqual({ tenant_id: owner, role: 'order' });
   });
 
   it('the same agent twice for the same restaurant is taken as well', async () => {
@@ -82,7 +82,7 @@ describe('registerVoiceAgentForTenant', () => {
       ok: false,
       error: 'agent_exists',
     });
-    expect(await resolveVoiceAgent('retell', first)).toEqual({ tenant_id: owner });
+    expect(await resolveVoiceAgent('retell', first)).toEqual({ tenant_id: owner, role: 'order' });
     expect(await resolveVoiceAgent('retell', second)).toBeNull();
   });
 
