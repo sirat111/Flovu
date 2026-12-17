@@ -6,6 +6,7 @@ import {
   findTenantIdentity,
   menuIsEmpty,
   setTenantContact,
+  setTenantTransferPhone,
 } from '@fluvo/core';
 import { assertDatabaseEnv, pingDatabase, sql, withTenant } from '@fluvo/db';
 import { createTenant, findSameTenants, isDatabaseRejection } from '@fluvo/db/maintenance';
@@ -20,6 +21,7 @@ import {
   restaurantCsvWithContact,
   TEMPLATE_COUNTS,
   TEST_CONTACT,
+  TEST_TRANSFER_PHONE,
 } from './helpers/onboard-folder.js';
 
 // `pnpm onboard` gegen echtes PostgreSQL: Restaurant anlegen (Migrator-Verbindung), Karte importieren und
@@ -113,6 +115,7 @@ describe('pnpm onboard against the database', () => {
         name: NEIGHBOUR_NAME,
         timezone: 'Europe/Vienna',
         business_day_cutoff: '05:00',
+        transfer_phone: '+49 30 23125 907',
       },
       { now: () => NOW, newId: () => randomUUID() },
     );
@@ -163,9 +166,17 @@ describe('pnpm onboard against the database', () => {
         return createInvitation(input, deps);
       },
       isDatabaseRejection,
-      importMenu: (tenantId, plan, deps, options, contact, deliverySetup) => {
+      importMenu: (tenantId, plan, deps, options, contact, deliverySetup, transferPhone) => {
         writes.push('importMenu');
-        return importWithContact(tenantId, plan, deps, options, contact, deliverySetup);
+        return importWithContact(
+          tenantId,
+          plan,
+          deps,
+          options,
+          contact,
+          deliverySetup,
+          transferPhone,
+        );
       },
       menuIsEmpty: (tenantId) => withTenant(tenantId, (tx) => menuIsEmpty(tx)),
       findSameTenants,
@@ -462,7 +473,12 @@ describe('pnpm onboard against the database', () => {
     const created = await createTenant(
       migrator,
       randomUUID(),
-      { name: restaurantName, timezone: 'Europe/Berlin', business_day_cutoff: '04:00' },
+      {
+        name: restaurantName,
+        timezone: 'Europe/Berlin',
+        business_day_cutoff: '04:00',
+        transfer_phone: '+49 30 23125 907',
+      },
       { now: () => NOW, newId: () => randomUUID() },
     );
     if (!created.ok) throw new Error(`createTenant: ${created.error}`);
@@ -498,11 +514,219 @@ describe('pnpm onboard against the database', () => {
     expect(await contactEvents(tenantB)).toEqual([]);
   });
 
+  async function transferPhoneOf(tenantId: string) {
+    return query<{ transfer_phone: string | null }>(
+      tenantId,
+      `select transfer_phone from tenants where id = $1`,
+    );
+  }
+
+  async function existingRestaurant(
+    transferPhone: string,
+    options: { readonly unset?: boolean; readonly phone?: string } = {},
+  ): Promise<string> {
+    const created = await createTenant(
+      migrator,
+      randomUUID(),
+      {
+        name: restaurantName,
+        timezone: 'Europe/Berlin',
+        business_day_cutoff: '04:00',
+        transfer_phone: transferPhone,
+      },
+      { now: () => NOW, newId: () => randomUUID() },
+    );
+    if (!created.ok) throw new Error(`createTenant: ${created.error}`);
+    // Ein Restaurant aus der Zeit vor der Pflicht (wie der Pilot) hat noch keine zweite Nummer.
+    if (options.unset === true || options.phone !== undefined) {
+      await runAsTenant(migrator, created.tenantId, () =>
+        migrator.query(
+          `update tenants
+              set transfer_phone = case when $2 then null else transfer_phone end,
+                  phone = coalesce($3, phone)
+            where id = $1`,
+          [created.tenantId, options.unset === true, options.phone ?? null],
+        ),
+      );
+    }
+    return created.tenantId;
+  }
+
+  async function transferEvents(tenantId: string) {
+    return query<{ actor: string; payload: Record<string, unknown> }>(
+      tenantId,
+      `select actor, payload from order_events
+        where tenant_id = $1 and type = 'tenant.transfer_phone_changed'`,
+    );
+  }
+
+  const NOT_TAKEN = 'Durchstellnummer abweichend, nicht übernommen (ändert der Inhaber)';
+
+  // Die zweite Nummer zum Durchstellen (Nachtrag ADR 0013): Hat das Restaurant schon eine, überschreibt der Import sie
+  // nie, auch wenn restaurant.csv eine andere nennt; er sagt es, ohne eine Nummer zu nennen.
+  it('keeps a different transfer phone of an existing restaurant, says so, and leaves the neighbour alone', async () => {
+    const existing = await existingRestaurant('+49 30 23125 931');
+    const neighbourBefore = await transferPhoneOf(tenantB);
+
+    const r = await onboard(
+      ['--dir', DIR, '--tenant', existing, '--apply'],
+      templateFolder(restaurantCsvWithContact(TEST_CONTACT, restaurantName)),
+    );
+    expect(r.code).toBe(0);
+    expect(r.out + r.err).toContain(NOT_TAKEN);
+    expect(r.out + r.err).not.toContain('23125');
+    expect(r.out + r.err).not.toMatch(/\+49\d/);
+    expect(await transferPhoneOf(existing)).toEqual([{ transfer_phone: '+493023125931' }]);
+    expect(await transferEvents(existing)).toEqual([]);
+    expect(await transferPhoneOf(tenantB)).toEqual(neighbourBefore);
+  });
+
+  it('says nothing about the transfer phone when restaurant.csv names the stored one', async () => {
+    const existing = await existingRestaurant(TEST_TRANSFER_PHONE);
+
+    const r = await onboard(['--dir', DIR, '--tenant', existing, '--apply']);
+    expect(r.code).toBe(0);
+    expect(r.out + r.err).not.toContain('Durchstellnummer');
+    expect(await transferEvents(existing)).toEqual([]);
+  });
+
+  it('sets the transfer phone of restaurant.csv on an existing restaurant without one, and only there', async () => {
+    const existing = await existingRestaurant('+49 30 23125 933', { unset: true });
+    const neighbourBefore = await transferPhoneOf(tenantB);
+
+    const r = await onboard(['--dir', DIR, '--tenant', existing, '--apply']);
+    expect(r.code).toBe(0);
+    expect(r.out + r.err).not.toContain('23125');
+    expect(r.out + r.err).not.toContain(NOT_TAKEN);
+    expect(await transferPhoneOf(existing)).toEqual([{ transfer_phone: '+493023125919' }]);
+    // Gesetzt hat das Betreiber-Werkzeug, wie bei Adresse und Telefon; das Ereignis nennt die Nummer nicht.
+    expect(await transferEvents(existing)).toEqual([
+      { actor: 'system', payload: { previously_set: false } },
+    ]);
+    expect(await transferPhoneOf(tenantB)).toEqual(neighbourBefore);
+    expect(await transferEvents(tenantB)).toEqual([]);
+  });
+
+  it('refuses typed and changes nothing when the transfer phone of restaurant.csv is the stored phone', async () => {
+    const existing = await existingRestaurant('+49 30 23125 934', {
+      unset: true,
+      phone: '030 23125 919',
+    });
+    const before = await snapshot(existing);
+
+    const r = await onboard(['--dir', DIR, '--tenant', existing, '--apply']);
+    expect(r.code).toBe(1);
+    expect(r.err).toContain('same_as_main_phone');
+    expect(r.err).toContain('Durchstellnummer');
+    expect(r.err).not.toContain('Invariante');
+    expect(r.out + r.err).not.toContain('23125');
+    expect(await snapshot(existing)).toEqual(before);
+    expect(await transferPhoneOf(existing)).toEqual([{ transfer_phone: null }]);
+  });
+
+  it('refuses typed, names the column and changes nothing when the phone of restaurant.csv is the transfer phone', async () => {
+    const existing = await existingRestaurant('+49 30 23125 932');
+    const before = await snapshot(existing);
+
+    const r = await onboard(
+      ['--dir', DIR, '--tenant', existing, '--apply'],
+      templateFolder(
+        restaurantCsvWithContact({ ...TEST_CONTACT, phone: '030 23125 932' }, restaurantName),
+      ),
+    );
+    expect(r.code).toBe(1);
+    expect(r.err).toContain('same_as_main_phone');
+    expect(r.err).toContain('Telefon');
+    expect(r.err).not.toContain('Invariante');
+    expect(r.err).not.toContain('unklar');
+    expect(r.out + r.err).not.toContain('23125');
+    expect(await snapshot(existing)).toEqual(before);
+  });
+
+  // Der Pilot hat schon eine Karte, aber noch keine zweite Nummer; eine Oberflaeche fuer den Inhaber gibt es noch nicht.
+  it('sets the missing transfer phone of a restaurant whose menu is in, and leaves the menu alone', async () => {
+    const existing = await existingRestaurant('+49 30 23125 936', { unset: true });
+    const first = await onboard(['--dir', DIR, '--tenant', existing, '--apply']);
+    expect(first.code).toBe(0);
+    await runAsTenant(migrator, existing, () =>
+      migrator.query(`update tenants set transfer_phone = null where id = $1`, [existing]),
+    );
+    const menuBefore = await menuCounts(existing);
+    const neighbourBefore = await transferPhoneOf(tenantB);
+
+    const r = await onboard(['--dir', DIR, '--tenant', existing, '--apply']);
+    expect(r.err).toContain('menu_not_empty');
+    expect(r.out + r.err).toContain('Durchstellnummer gesetzt');
+    expect(r.out + r.err).not.toContain('23125');
+    expect(await transferPhoneOf(existing)).toEqual([{ transfer_phone: '+493023125919' }]);
+    expect(await menuCounts(existing)).toEqual(menuBefore);
+    expect(await transferPhoneOf(tenantB)).toEqual(neighbourBefore);
+  });
+
+  it('keeps a transfer phone the owner saves while the import is running', async () => {
+    const existing = await existingRestaurant('+49 30 23125 937', { unset: true });
+    const ownerNumber = '+49 30 23125 938';
+
+    // Der Inhaber hat seine Nummer geschrieben, aber noch nicht gespeichert: Seine Transaktion haelt die Zeile.
+    const written = deferred<number>();
+    const mayCommit = deferred<void>();
+    const owner = withTenant(existing, async (tx) => {
+      const set = await setTenantTransferPhone(tx, {
+        role: 'owner',
+        actor: OWNER_ACTOR,
+        transfer_phone: ownerNumber,
+      });
+      const backend = await tx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`);
+      written.resolve(backend.rows[0]?.pid ?? 0);
+      await mayCommit.promise;
+      return set;
+    });
+    const ownerPid = await Promise.race([
+      written.promise,
+      owner.then(() =>
+        Promise.reject(new Error('owner transaction ended before the import started')),
+      ),
+    ]);
+
+    let importEnded = false;
+    const importing = onboard(['--dir', DIR, '--tenant', existing, '--apply']).finally(() => {
+      importEnded = true;
+    });
+    try {
+      for (;;) {
+        const blocked = await migrator.query<{ n: number }>(
+          `select count(*)::int as n from pg_stat_activity where $1 = any(pg_blocking_pids(pid))`,
+          [ownerPid],
+        );
+        if ((blocked.rows[0]?.n ?? 0) > 0) break;
+        if (importEnded) throw new Error('import ended without waiting for the owner');
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+    } finally {
+      mayCommit.resolve();
+    }
+    const saved = await owner;
+    if (!saved.ok) throw new Error(`setTenantTransferPhone: ${saved.error}`);
+
+    const r = await importing;
+    expect(r.code).toBe(0);
+    expect(r.out + r.err).toContain(NOT_TAKEN);
+    expect(await transferPhoneOf(existing)).toEqual([{ transfer_phone: '+493023125938' }]);
+    expect(await transferEvents(existing)).toEqual([
+      { actor: OWNER_ACTOR, payload: { previously_set: false } },
+    ]);
+  });
+
   it('keeps a phone number the owner saves while the import is running', async () => {
     const created = await createTenant(
       migrator,
       randomUUID(),
-      { name: restaurantName, timezone: 'Europe/Berlin', business_day_cutoff: '04:00' },
+      {
+        name: restaurantName,
+        timezone: 'Europe/Berlin',
+        business_day_cutoff: '04:00',
+        transfer_phone: '+49 30 23125 907',
+      },
       { now: () => NOW, newId: () => randomUUID() },
     );
     if (!created.ok) throw new Error(`createTenant: ${created.error}`);
@@ -622,7 +846,12 @@ describe('pnpm onboard against the database', () => {
     const created = await createTenant(
       migrator,
       randomUUID(),
-      { name: restaurantName, timezone: 'Europe/Berlin', business_day_cutoff: '04:00' },
+      {
+        name: restaurantName,
+        timezone: 'Europe/Berlin',
+        business_day_cutoff: '04:00',
+        transfer_phone: '+49 30 23125 907',
+      },
       { now: () => NOW, newId: () => randomUUID() },
     );
     if (!created.ok) throw new Error(`createTenant: ${created.error}`);

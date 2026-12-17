@@ -99,6 +99,7 @@ import { ownerDeliveryZoneRoutes } from './routes/owner-delivery-zones.js';
 import { ownerOfferRoutes } from './routes/owner-offers.js';
 import { ownerTenantProfileRoutes } from './routes/owner-tenant-profile.js';
 import { ownerRetentionRoutes } from './routes/owner-retention.js';
+import { ownerTransferPhoneRoutes } from './routes/owner-transfer-phone.js';
 import { incompleteOrderRoutes } from './routes/incomplete-orders.js';
 import { ownerLogRoutes } from './routes/owner-log.js';
 import { ownerOpeningHoursRoutes } from './routes/owner-opening-hours.js';
@@ -1249,6 +1250,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       api.register(ownerOpeningHoursRoutes, { deps, throttle: ownerMenuThrottle });
       api.register(ownerTenantProfileRoutes, { deps, throttle: ownerMenuThrottle });
       api.register(ownerRetentionRoutes, { deps, throttle: ownerMenuThrottle });
+      api.register(ownerTransferPhoneRoutes, { deps, throttle: ownerMenuThrottle });
       api.register(incompleteOrderRoutes, { deps, throttle: ownerMenuThrottle });
       api.register(ownerLogRoutes, { deps, throttle: ownerMenuThrottle });
       api.register(businessDayRoutes, { deps });

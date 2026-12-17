@@ -31,6 +31,7 @@ const VALID = {
   name: '  Testlokal Neuanlage (erfunden)  ',
   timezone: 'Europe/Berlin',
   business_day_cutoff: '05:30',
+  transfer_phone: '+49 30 23125 910',
 };
 
 // Was die Laufzeitrolle unter dem Tenant sieht — der Weg, den die App nimmt.
@@ -434,6 +435,7 @@ describe('createTenant — two tenants stay apart', () => {
           name: 'Testlokal Eindringling (erfunden)',
           timezone: 'Europe/Vienna',
           business_day_cutoff: '03:00',
+          transfer_phone: '+49 30 23125 910',
         },
         deps,
       ),

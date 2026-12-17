@@ -24,6 +24,7 @@ import { runOnboard } from '../ops/run-onboard.js';
 import { buildApp } from '../src/app.js';
 import { COOKIE_NAME } from '../src/plugins/auth.js';
 import { clockAt, seedAnnahmeCookie, type DemoUi, type Migrator } from './demo-fixtures.js';
+import { demoTransferPhone } from './demo-onboarding-transfer-phone.js';
 
 // Die Onboarding-Strecke an einem erfundenen Restaurant: leere Vorlage → ausgefüllte Vorlage → Umwandeln in den
 // Kunden-Ordner → Probelauf → Einrichten mit Einladung → Inhaber löst ein und sieht Karte, Lieferzonen, Öffnungszeiten
@@ -262,6 +263,8 @@ export async function demoOnboarding(migrator: Migrator, ui: DemoUi): Promise<vo
         },
       }),
     );
+
+    await demoTransferPhone(migrator, ui, { tenantId, dir });
   } finally {
     // Aufräumfehler sind sichtbar, überdecken aber nie das Prüfergebnis; nur der Fehlertyp, keine datentragende Meldung.
     const note = (what: string) => (error: unknown) => {

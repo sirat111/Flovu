@@ -55,3 +55,7 @@ Woran die Tablet-App den Ausfall erkennt und wann sie auf Papier umstellt (auch 
 ## Nachtrag 2026-12-14 (Durchstellen statt absagen)
 
 [ENTSCHIEDEN Sirat 2026-12-14] In Punkt 1 sagt die KI bei nicht erreichbarem Annahme-Gerät nicht mehr ab: Sie nennt den KI-Hinweis und stellt **an die zweite Nummer durch**, wie beim Ausfall unseres Servers (Studio E20, E22). Unverändert: Sie legt keine Bestellung an, die der Laden nicht sieht, und die Pause endet von selbst. Grund: Der Gast kann trotzdem bestellen, das Personal schreibt auf Papier mit. Grenze: Nach dem Durchstellen ist die KI nicht mehr im Gespräch; nimmt niemand ab, ist der Anruf verloren. Bau und offene Werte: [AP-230](../arbeitspakete/AP-230-voice-vor-echten-gaesten.md).
+
+## Nachtrag 2026-12-17 (die zweite Nummer)
+
+[ENTSCHIEDEN Sirat 2026-12-17] Die zweite Nummer steht in `tenants.transfer_phone` (Migration 0068). Gespeichert als E.164, nur deutsche Mobil- und Festnetznummern, keine Sonder- und Mehrwertnummern und kein Ausland (Österreich und Schweiz erst auf Ansage). Pflicht beim Einrichten, nicht gleich der Hauptnummer. Nur der Inhaber ändert sie; leeren geht nicht. Datenklasse und offene Rechtsfragen: [Datenwörterbuch](../konzept/vertraege/datenwoerterbuch.md).

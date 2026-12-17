@@ -235,6 +235,9 @@ const COLUMN_UPDATE: Record<
       'order_customer_data_retention_months',
       // Ortsvorwahl (E16, Migration 0061): gesetzt nur mit dem Umstellen der Schluessel in `setTenantAreaCode`.
       'area_code',
+      // Zweite Nummer zum Durchstellen (Nachtrag ADR 0013): aendert nur der Inhaber ueber den Kern; beim Einrichten
+      // setzt sie das Betreiber-Skript als Wartungsrolle.
+      'transfer_phone',
     ],
     notUpdatable: [
       'id',

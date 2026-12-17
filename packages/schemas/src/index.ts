@@ -145,6 +145,23 @@ export {
   type TenantAreaCodeChangedPayload,
   TenantAreaCodeChangedPayloadSchema,
 } from './tenant-area-code.js';
+export {
+  checkTransferPhone,
+  type SetTenantTransferPhoneBody,
+  SetTenantTransferPhoneBodySchema,
+  type SetTenantTransferPhoneInput,
+  SetTenantTransferPhoneInputSchema,
+  type SetTenantTransferPhoneResult,
+  SetTenantTransferPhoneResultSchema,
+  type TenantTransferPhone,
+  type TenantTransferPhoneChangedPayload,
+  TenantTransferPhoneChangedPayloadSchema,
+  TenantTransferPhoneSchema,
+  type TransferPhone,
+  type TransferPhoneCheck,
+  TransferPhoneFormatSchema,
+  TransferPhoneSchema,
+} from './tenant-transfer-phone.js';
 // Loeschweg fuer Personendaten und Loeschregister (ADR 0066 Abschnitte 4 und 7).
 export {
   EraseScopeSchema,

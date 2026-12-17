@@ -12,6 +12,7 @@ import {
 import type { Clock } from './deps.js';
 import { eraseMergedCustomers } from './erase-customer-data.js';
 import { assertAffected, assertRecorded, TENANT } from './sql-helpers.js';
+import { isSameNumber } from './tenant-phones.js';
 
 // Ortsvorwahl des Restaurants setzen oder zuruecknehmen (E16, ADR 0066 Nachtrag 2026-12-11). Weil sie in jeden
 // Suchschluessel einer Ortsnummer eingeht, stellt derselbe Schritt den Bestand dieses Restaurants um: die Schluessel
@@ -33,7 +34,7 @@ const NOTHING: AreaCodeRekeyCounts = {
 // Kundendaten werden in Bloecken umgestellt, damit eine Anweisung nie zu viele Parameter traegt.
 const DETAILS_BATCH = 500;
 
-type TenantRow = { area_code: string | null };
+type TenantRow = { area_code: string | null; phone: string | null; transfer_phone: string | null };
 type CustomerRow = { id: string; phone_display: string; phone_key: string };
 type TicketRow = { id: string; callback_phone: string; callback_phone_key: string };
 type DetailsRow = { order_id: string; contact_phone: string; contact_phone_key: string | null };
@@ -188,13 +189,18 @@ export async function setTenantAreaCode(
   // Pruefung von Fremdschluesseln auf `tenants` durch — sonst warteten alle Einfuegungen dieses Restaurants (Ereignisse,
   // Loeschregister), und ein Loeschweg mit gesperrtem Kundeneintrag verklemmte sich mit diesem Befehl.
   const before = await tx.execute<TenantRow>(sql`
-    select area_code from tenants where id = ${TENANT} for no key update
+    select area_code, phone, transfer_phone from tenants where id = ${TENANT} for no key update
   `);
   const current = before.rows[0];
   // Der Tenant der Sitzung existiert immer; fehlt er, ist der Kontext kaputt.
   if (current === undefined)
     throw new Error('setTenantAreaCode: Restaurant im Tenant-Kontext nicht lesbar');
   if (current.area_code === data.area_code) return { ok: true, changed: false, ...NOTHING };
+  // Unter der neuen Vorwahl kann eine als Ortsnummer gespeicherte Hauptnummer zur zweiten Nummer zum Durchstellen
+  // werden (Nachtrag ADR 0013); dann bleibt alles, wie es ist.
+  if (isSameNumber(current.phone, current.transfer_phone, data.area_code)) {
+    return { ok: false, error: 'same_as_main_phone' };
+  }
 
   const upd = await tx.execute(sql`
     update tenants set area_code = ${data.area_code} where id = ${TENANT}

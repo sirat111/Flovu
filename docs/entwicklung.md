@@ -180,13 +180,14 @@ Braucht ein Terminal, die laufende Datenbank und in `.env` Betreiber-Zugang und 
 
 ### Ein echtes Restaurant anlegen: `pnpm tenant:create`
 
-Ausnahmeweg ohne Kunden-Ordner: Restaurant mit leerer Karte, sonst nichts.
+Ausnahmeweg ohne Kunden-Ordner: Restaurant mit leerer Karte, sonst nichts. Der reguläre Weg ist `pnpm onboard` (unten); dort steht die zweite Nummer in `restaurant.csv`.
 
 ```bash
 pnpm tenant:create --name "Name des Restaurants" --timezone Europe/Berlin --cutoff 04:00 --invite
 ```
 
 - `--timezone` als Gebiet/Ort; Kürzel wie `CET` werden abgelehnt. `--cutoff` ist die Tagesgrenze, nicht zwischen `02:00` und `02:59` (Zeitumstellung).
+- Die zweite Nummer, an die die KI durchstellt, wenn das Tablet nicht erreichbar ist, ist Pflicht. Sie ist kein Schalter (sonst stünde sie im Shell-Verlauf und in der Prozessliste): Der Befehl fragt am Terminal danach, sonst liest er sie als erste Zeile von stdin. Nur deutsche Mobil- und Festnetznummern (`+49 …` oder `0 …`, gespeichert als E.164), keine 0700/0800/0900/0180/0137/0118/031/032. Ohne gültige Nummer bricht er mit Code 2 ab, ohne die Datenbank zu berühren. Die Befehle nennen sie nie; was am Terminal eingetippt wird, steht aber auf dem Bildschirm.
 - `--invite` stellt den Einladungs-Link aus: beginnt mit `/einladung#t=…`, wird an die Server-Adresse gehängt, gilt 7 Tage und einmal.
 - `--test` legt ein Test-Restaurant an (`tenants.is_test`, auch mit `--invite`): seine Bestellungen erben die Testmarke (`orders.is_test`); Anrufe und Bestellungen dort zählen nicht für Provision und Kennzahlen; die Ausgabe nennt es ausdrücklich. Die Marke lässt sich danach in der App nicht ändern.
 - **Nur einmal ausführen.** Jeder Aufruf legt ein neues Restaurant an; doppelte Namen erkennt dieser Befehl nicht. Scheitert die Einladung nach dem Anlegen, sie über `POST /invitations` mit Betreiber-Schlüssel nachholen.
@@ -207,7 +208,7 @@ pnpm --silent onboard:convert --file "<Kunden-Ordner>\erfassung.xlsx" --dir "<Ku
 
 | Datei | Zu beachten |
 |---|---|
-| `restaurant.csv` | genau eine Zeile; Adresse und Telefon stehen im Fuß des Bons, dürfen einzeln fehlen und leeren nichts |
+| `restaurant.csv` | genau eine Zeile; Adresse und Telefon stehen im Fuß des Bons, dürfen einzeln fehlen und leeren nichts; `Durchstellnummer` (zweite Nummer zum Durchstellen) ist Pflicht, nur deutsche Mobil- oder Festnetznummer und nicht dasselbe wie das Telefon; mit `--tenant --apply` gesetzt nur, wo das Restaurant noch keine hat, auch wenn die Karte schon da ist; eine abweichende gespeicherte bleibt (ändert der Inhaber) |
 | `kategorien.csv`, `gerichte.csv` | Pflicht |
 | `extras.csv`, `pflichtauswahl.csv` | dürfen fehlen, solange kein Gericht darauf verweist |
 | `lieferzonen.csv` (darf fehlen) | **Spalte PLZ in Excel als Text**, sonst fehlt die führende Null. Gleiche PLZ mehrfach erlaubt, gleicher Ortsteil nicht. Lieferzeit in Minuten, muss ins Zeitraster passen (`off_raster`) |
@@ -439,7 +440,7 @@ Produktion: Kurzname `flovu-prod`, Adresse `app.flovu.de`. Befehle in PowerShell
    **Zurückrollen** ebenso mit `…/deploy/server/rollback.sh` ohne Release-Datei. Beide Einstellungen sind Pflicht; `~/.profile` gilt nur für angemeldete Sitzungen, nicht für `ssh <kurzname> "…"`.
 5. **Restaurant ohne Kunden-Ordner anlegen** (Ausnahme), per `ssh -t <kurzname>`:
    `<dc> run --rm ops node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/create-tenant.ts --name "<Name>" --timezone Europe/Berlin --cutoff 04:00 --invite`
-   Den Link gleich einlösen und nie in eine Agenten-Sitzung einfügen.
+   Der Befehl fragt nach der zweiten Nummer zum Durchstellen; eintippen, Enter. Den Link gleich einlösen und nie in eine Agenten-Sitzung einfügen. Regulär richtet `pnpm onboard` ein Restaurant ein (Abschnitt oben).
 6. **Von außen prüfen:**
    - `curl.exe -4 https://<rechnername>/api/health` und mit `-6`: beide `{"ok":true}`.
    - `curl.exe -vI https://<rechnername>/ 2>&1 | Select-String "issuer|expire"`: Let's Encrypt, nicht abgelaufen.

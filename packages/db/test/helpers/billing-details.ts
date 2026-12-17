@@ -68,6 +68,7 @@ export async function newCustomer(migrator: Client): Promise<string> {
       name: `Test-Pizzeria Rechnungsdaten ${randomUUID().slice(0, 8)} (erfunden)`,
       timezone: 'Europe/Berlin',
       business_day_cutoff: '05:00',
+      transfer_phone: '+49 30 23125 911',
     },
     { now: () => CREATED, newId: () => randomUUID() },
   );

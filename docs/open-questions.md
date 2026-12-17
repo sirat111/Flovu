@@ -41,12 +41,9 @@ Unklar bleibt die **fiskalische** Seite des Storno.
 **Wer:** Sirat (Rechte — erledigt) + **eigene** Steuerberaterin (fiskalisch; siehe Q2).
 
 ### Q4 · Eskalation, wenn niemand abnimmt
-Die KI geht ran, *weil* niemand abnimmt; eine Weiterleitung läuft dann oft ins Leere — die ≈ 15 % Eskalationen wären verloren.
-**Stand:** Sechs Eskalationsgründe entschieden, zuletzt „Frage zu einer laufenden Bestellung" → KI gibt an einen Mitarbeiter weiter (ADR 0007). Änderungs-/Stornowünsche nach dem Auflegen gibt die KI an einen Menschen (K1). Umleitung bei Nichtmelden funktioniert grundsätzlich (Plan B, ca. 5 s, nur Handy → Q1).
-**Weg (Studio E6, E14):** erst Rückruf-Zettel (Server-Teil: AP-221), dann Durchstellen.
-**Allergen-Fragen:** Die KI bietet an zu verbinden, Pflicht vor echten Gästen (Sirat 2026-12-14, AP-230).
-**Offen:** zweite Nummer. Schleifen-Test D4 fehlt.
-**Wer:** Sirat, mit dem Piloten besprechen.
+**Stand:** Sechs Eskalationsgründe entschieden (ADR 0007, K1). Weg (Studio E6, E14): erst Rückruf-Zettel (AP-221), dann Durchstellen an die **zweite Nummer, die jedes Restaurant hat** (Pflicht beim Einrichten, Sirat 2026-12-17). Allergen-Fragen: KI bietet an zu verbinden (AP-230).
+**Offen:** Schleifen-Test D4.
+**Wer:** Sirat, mit dem Piloten.
 
 ### Q5 · Sehr große Speisekarten im Voice-Prompt
 Karten mit 150+ Artikeln und vielen Optionen können Prompt-Größe, Kosten und Latenz sprengen. **Wege:** nur Kategorien und Namen in den Prompt, Details per `check_menu_item`; oder Suche komplett per Function Call.
@@ -506,4 +503,8 @@ Der Code loggt sie heute; das [Datenwörterbuch](konzept/vertraege/datenwoerterb
 
 ### Q100 · Speisekarten-Erfassung über den KI-Anbieter
 Skill `karte-erfassen`: Öffentliche Karten künftiger Kunden gehen an den KI-Anbieter (USA). Zulässig ohne AVV? Was gilt für interne Unterlagen (Personendaten: AVV; Geschäftsgeheimnisse: Einverständnis), Lieferportale, Verarbeitungsverzeichnis?
+**Wer:** Anwalt.
+
+### Q121 · Zweite Nummer zum Durchstellen
+Kann das private Handy des Inhabers oder Beschäftigter sein; liegt in `tenants`, Sicherungen und künftig bei Retell (USA). Offen: Rolle von flovu, Frist nach Vertragsende, ob Retell Variablen in Protokollen aufbewahrt, AVV-Deckung. AP-230, AP-239.
 **Wer:** Anwalt.

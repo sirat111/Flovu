@@ -35,7 +35,13 @@ export const SetTenantAreaCodeResultSchema = z.union([
     .object({ ok: z.literal(true), changed: z.boolean() })
     .extend(AreaCodeRekeyCountsSchema.shape)
     .strict(),
-  z.object({ ok: z.literal(false), error: z.enum(['forbidden', 'invalid_input']) }).strict(),
+  z
+    .object({
+      ok: z.literal(false),
+      // `same_as_main_phone`: Unter der neuen Vorwahl waere die Hauptnummer die zweite Nummer zum Durchstellen.
+      error: z.enum(['forbidden', 'invalid_input', 'same_as_main_phone']),
+    })
+    .strict(),
 ]);
 export type SetTenantAreaCodeResult = z.infer<typeof SetTenantAreaCodeResultSchema>;
 
