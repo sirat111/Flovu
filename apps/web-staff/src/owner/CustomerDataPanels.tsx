@@ -16,6 +16,7 @@ import {
   SearchIcon,
   TickIcon,
 } from '../icons';
+import { describedByOf, useWriteLockReasonId } from '../operator/write-lock';
 import { ORDER_TYPE_LABEL } from '../orders/format';
 import { CallbackRecords } from './CustomerDataCallbacks';
 import { CustomerFact } from './CustomerFact';
@@ -43,7 +44,8 @@ export const ERASE_ENTRY_KEY = 'erase-entry';
 const PHONE_MAX = 30;
 const ORDER_NUMBER_MAX = 10;
 
-// Knopf, der gesperrt antippbar bleibt und den Grund sagt (nie stumm deaktiviert).
+// Knopf, der gesperrt antippbar bleibt und den Grund sagt (nie stumm deaktiviert). Im Betreiber-Zugriff (ADR 0075) steht
+// der Grund im Balken des Zugriffs; der Knopf verweist darauf.
 export function PageButton({
   label,
   srLabel,
@@ -65,6 +67,7 @@ export function PageButton({
   readonly onBlocked: (why: string) => void;
   readonly onPress: () => void;
 }) {
+  const lockId = useWriteLockReasonId(why);
   return (
     <button
       type="button"
@@ -72,6 +75,7 @@ export function PageButton({
       data-focus-key={focus}
       aria-haspopup={popup ? 'dialog' : undefined}
       aria-disabled={why === null ? undefined : true}
+      aria-describedby={describedByOf(lockId)}
       onClick={() => {
         if (why !== null) {
           onBlocked(why);
@@ -83,7 +87,9 @@ export function PageButton({
       {icon}
       {label}
       {srLabel === undefined ? null : <span className="visually-hidden">: {srLabel}</span>}
-      {why === null ? null : <span className="visually-hidden">. Gesperrt. {why}</span>}
+      {why === null || lockId !== undefined ? null : (
+        <span className="visually-hidden">. Gesperrt. {why}</span>
+      )}
     </button>
   );
 }

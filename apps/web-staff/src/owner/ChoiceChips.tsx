@@ -1,8 +1,10 @@
 import { useId, type ReactNode } from 'react';
 import { TickIcon } from '../icons';
+import { useWriteLock, useWriteLockReasonId } from '../operator/write-lock';
 
 // Auswahl als Chips mit Überschrift (Baustein `.chips`): gewählt heißt `aria-pressed` und Häkchen, nie nur Farbe.
-// Für Kategorie, Allergene und Steuersatz in den Blättern der Speisekarte.
+// Für Kategorie, Allergene und Steuersatz in den Blättern der Speisekarte. Im Betreiber-Zugriff (ADR 0075) zeigen sie nur,
+// was gespeichert ist: jeder Chip gesperrt, die Gruppe verweist einmal auf den Grund im Kopf des Blatts.
 export function ChoiceChips<T extends string>({
   title,
   options,
@@ -10,7 +12,7 @@ export function ChoiceChips<T extends string>({
   onPick,
   hint,
   idOf,
-  lockedWhy = null,
+  lockedWhy: ownWhy = null,
   onBlocked,
 }: {
   readonly title: string;
@@ -25,10 +27,12 @@ export function ChoiceChips<T extends string>({
   readonly onBlocked?: (why: string) => void;
 }) {
   const titleId = useId();
+  const lockedWhy = useWriteLock() ?? ownWhy;
+  const lockId = useWriteLockReasonId(lockedWhy);
   return (
     <div className="sheet__group">
       <h3 id={titleId}>{title}</h3>
-      <div className="chips" role="group" aria-labelledby={titleId}>
+      <div className="chips" role="group" aria-labelledby={titleId} aria-describedby={lockId}>
         {options.map((option) => {
           const on = isOn(option.id);
           return (
@@ -46,7 +50,7 @@ export function ChoiceChips<T extends string>({
             >
               {on ? <TickIcon /> : null}
               {option.label}
-              {lockedWhy === null ? null : (
+              {lockedWhy === null || lockId !== undefined ? null : (
                 <span className="visually-hidden">. Gesperrt. {lockedWhy}</span>
               )}
             </button>

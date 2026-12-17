@@ -11,7 +11,7 @@ import {
   type ComponentType,
   type ReactNode,
 } from 'react';
-import type { SessionInfo } from '@fluvo/schemas';
+import type { SessionResponse } from '@fluvo/schemas';
 import type { OwnerClosingApi } from '../api/owner-closing';
 import type { OwnerCustomerDataApi } from '../api/owner-customer-data';
 import type { AiIntakeApi } from '../api/ai-intake';
@@ -28,6 +28,7 @@ import type { OwnerZonesApi } from '../api/owner-zones';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { BrandButton, NoteIcon } from '../icons';
 import { formatBusinessDay, formatClock } from '../orders/format';
+import { displayNameOf, isOperatorSession, sessionStartOf } from '../operator/session';
 import {
   closingDayFromPath,
   isOwnerAreaEntryOf,
@@ -53,6 +54,9 @@ import type { OwnerPagesProps } from './OwnerPages';
 // eigener Verlaufseintrag mit der Marke dieser Sitzung; Zurück wechselt so zwischen den Seiten. Erst ein Zurück
 // hinter die erste Seite wirkt wie der Tipp aufs Logo: Bis der Server die Sitzung beendet hat, gilt die Adresse der
 // gezeigten Seite, damit Adresse und Ansicht nie auseinanderlaufen.
+//
+// Im Betreiber-Zugriff (ADR 0075) steht derselbe Bereich ohne PIN da, mit Balken darüber und ohne Abmelden: Logo und
+// Zurück hinter die erste Seite führen in die Annahme, beendet wird der Zugriff im Balken.
 
 export type LoadOwnerShell = () => Promise<{ readonly default: ComponentType<OwnerPagesProps> }>;
 
@@ -126,18 +130,8 @@ function LoadFailed({ onRetry }: { readonly onRetry: () => void }) {
   );
 }
 
-export function OwnerArea({
-  session,
-  leave,
-  load,
-  api,
-  connection,
-  onLeave,
-  onSessionExpired,
-  // Die APIs der Seiten, unter ihren Namen in `OwnerPagesProps` weitergereicht.
-  ...pageApis
-}: {
-  readonly session: SessionInfo;
+export interface OwnerAreaProps {
+  readonly session: SessionResponse;
   readonly leave: OwnerLeave;
   readonly load: LoadOwnerShell;
   readonly api: OwnerMenuApi;
@@ -156,9 +150,25 @@ export function OwnerArea({
   readonly connection: ConnectionStatus;
   readonly onLeave: () => void;
   readonly onSessionExpired: () => void;
-}) {
-  const name = session.user.display_name;
-  const signedInAt = session.signed_in_at;
+  // Hinweisbalken über allem, etwa im Betreiber-Zugriff; inert, solange ein Blatt offen ist.
+  readonly banner?: ReactNode;
+}
+
+export function OwnerArea({
+  session,
+  leave,
+  load,
+  api,
+  connection,
+  onLeave,
+  onSessionExpired,
+  banner,
+  // Die APIs der Seiten, unter ihren Namen in `OwnerPagesProps` weitergereicht.
+  ...pageApis
+}: OwnerAreaProps) {
+  const operator = isOperatorSession(session);
+  const name = displayNameOf(session);
+  const signedInAt = sessionStartOf(session);
   const [view, setView] = useState<OwnerView>(() => ownerViewFromPath(window.location.pathname));
   // Der Tag des Tagesabschlusses steht mit im Pfad; `null` ist heute.
   const [closingDay, setClosingDay] = useState(() => closingDayFromPath(window.location.pathname));
@@ -261,10 +271,16 @@ export function OwnerArea({
 
   return (
     <div className="app-shell has-nav">
+      {banner === undefined ? null : <div inert={covered}>{banner}</div>}
       <header className="top" inert={covered}>
-        <BrandButton area="Inhaber" busy={leave === 'pending'} onClick={onLeave} />
+        <BrandButton
+          area="Inhaber"
+          busy={leave === 'pending'}
+          onClick={onLeave}
+          {...(operator ? { target: 'Zur Annahme' } : {})}
+        />
         <p className="top__meta">
-          <b>{session.restaurant.name}</b> · Inhaber {name} ·{' '}
+          <b>{session.restaurant.name}</b> · {operator ? name : `Inhaber ${name}`} ·{' '}
           {formatBusinessDay(session.business_day)} ·{' '}
           {formatClock(session.server_time, session.timezone)}
         </p>
@@ -317,7 +333,13 @@ export function OwnerArea({
           />
         </Suspense>
       </ChunkBoundary>
-      <OwnerNavBar current={view} personName={name} onNavigate={navigate} inert={covered} />
+      <OwnerNavBar
+        current={view}
+        personName={name}
+        operator={operator}
+        onNavigate={navigate}
+        inert={covered}
+      />
     </div>
   );
 }

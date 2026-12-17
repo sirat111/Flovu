@@ -33,6 +33,8 @@ import {
   ownerLogWho,
 } from './owner-log-text';
 import { UnclosedEarlierNote } from './UnclosedEarlierNote';
+import { BlockedNoticeArea } from './BlockedNoticeArea';
+import { useWriteLock } from '../operator/write-lock';
 import { focusAfterReview, useIncompleteReview } from './use-incomplete-review';
 
 // Übersicht des Inhaberbereichs (Prototyp inhaber-uebersicht), Handy zuerst: Läuft der Betrieb, wie läuft der Tag,
@@ -192,7 +194,7 @@ function menuSummary(menu: OrderingMenu): string {
   return `${items.length} Artikel · ${off} momentan aus`;
 }
 
-export function OwnerOverview({
+function OwnerOverviewPage({
   dayApi,
   menuApi,
   staffApi,
@@ -602,5 +604,15 @@ export function OwnerOverview({
         </div>
       </main>
     </div>
+  );
+}
+
+// Ein Tipp auf ein gesperrtes „Gesehen“ im Betreiber-Zugriff nennt den Grund sichtbar und für Vorleser; die Übersicht
+// hat dafür keine eigene Ansage. Außerhalb des Zugriffs sperrt hier nichts mit einer Meldung, dann keine Status-Region.
+export function OwnerOverview(props: OwnerOverviewProps) {
+  return (
+    <BlockedNoticeArea announces={useWriteLock() !== null}>
+      <OwnerOverviewPage {...props} />
+    </BlockedNoticeArea>
   );
 }

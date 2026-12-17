@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { PersonForDevice, SessionInfo } from '@fluvo/schemas';
+import type { OperatorSessionInfo, PersonForDevice, SessionInfo } from '@fluvo/schemas';
 import { createAuthApi } from './auth';
 
 // ADR 0037: die kleine API-Schicht der Annahme-PWA. `fetch` wird hereingereicht (kein Netz im Test).
@@ -58,6 +58,19 @@ const SESSION: SessionInfo = {
   timezone: 'Europe/Berlin',
   business_day: '2026-10-06',
   server_time: '2026-10-06T10:05:00.000Z',
+};
+
+// Der Betreiber im Betrieb: ohne Person, Rolle fest `owner`.
+const OPERATOR_SESSION: OperatorSessionInfo = {
+  access: 'operator',
+  tenant_id: '0d0d0d0d-0000-4000-8000-00000000a092',
+  role: 'owner',
+  restaurant: { name: 'Pizzeria Vorführung (erfunden)' },
+  timezone: 'Europe/Berlin',
+  business_day: '2026-10-06',
+  server_time: '2026-10-06T10:05:00.000Z',
+  access_started_at: '2026-10-06T10:00:00.000Z',
+  access_ends_at: '2026-10-06T11:00:00.000Z',
 };
 
 const rejectingFetch = (async () => {
@@ -177,6 +190,26 @@ describe('web-staff API layer: getSession', () => {
   it('maps a rejected fetch to network', async () => {
     const api = createAuthApi(rejectingFetch);
     expect(await api.getSession()).toEqual({ status: 'network' });
+  });
+
+  it('parses the operator form of the session (ADR 0075)', async () => {
+    const api = createAuthApi(stubFetch(() => jsonResponse(200, OPERATOR_SESSION)).fetchImpl);
+
+    expect(await api.getSession()).toEqual({ status: 'ok', session: OPERATOR_SESSION });
+  });
+
+  it('maps an operator session with a foreign field to error', async () => {
+    const api = createAuthApi(
+      stubFetch(() =>
+        jsonResponse(200, {
+          ...OPERATOR_SESSION,
+          user: PERSON,
+          signed_in_at: SESSION.signed_in_at,
+        }),
+      ).fetchImpl,
+    );
+
+    expect(await api.getSession()).toEqual({ status: 'error' });
   });
 });
 

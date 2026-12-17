@@ -18,6 +18,7 @@ import { comboNotes } from './combo-text';
 import type { SheetControls } from './offer-sheet-controls';
 import { KEYS } from './offer-sheet-text';
 import { RadioChips } from './RadioChips';
+import { BlockedLine } from '../operator/write-lock';
 
 // Teile des Blatts „Kombi“ (Prototyp kombi.js): was der Server gesagt hat, oben im Blatt mit Fokus (unklarer Ausgang,
 // Ablehnung mit „Zur Stelle“), der gespeicherte Stand, an oder aus, die Rückfrage beim Entfernen und „Speichern“.
@@ -244,7 +245,7 @@ export function RemoveAsk({
         )}
       </div>
       <div className="sheet__actions">
-        {why === null ? null : <p className="blocked">{why}</p>}
+        <BlockedLine why={why} />
         <ActButton
           label="Kombi entfernen"
           kind="primary"
@@ -286,7 +287,7 @@ export function SaveBar({ v }: { readonly v: ViewContext }) {
   return (
     <div className="sheet__actions">
       {saveWhy !== null ? (
-        <p className="blocked">{saveWhy}</p>
+        <BlockedLine why={saveWhy} />
       ) : described ? (
         <p className="blocked" id={formErrorId}>
           Nicht gespeichert, Grund oben im Blatt.

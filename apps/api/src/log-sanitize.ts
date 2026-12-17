@@ -201,6 +201,9 @@ export const REDACTED_FIELDS = [
   'login',
   'password_hash',
   'totp_secret_enc',
+  // Einmal-Ticket des Zugriffs auf den Betrieb eines Restaurants (ADR 0075): oeffnet ihn, solange es gilt. Nur der
+  // genaue Name und seine Mehrzahl, keine Endung: Zaehler wie `callback_tickets` bleiben lesbar.
+  'ticket',
   // Gesetztes Cookie einer Antwort, darin das Sitzungs-Token; die Schreibweise mit Bindestrich fuer pino.
   'set-cookie',
   // Behaelter mit fremdem Inhalt: Kopfzeilen, Rumpf, Argumente, Abfragewerte und Adressen einer Anfrage

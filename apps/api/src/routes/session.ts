@@ -5,6 +5,7 @@ import { OperatorSessionInfoSchema, type SessionInfo } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { logInvalidResponse } from '../maintenance-notes.js';
 import { authOf } from '../plugins/auth.js';
+import { clearStaffAccessMark } from '../staff-access/access-mark.js';
 import { STAFF_ACCESS_ABSOLUTE_MS } from '../staff-access/session-store.js';
 
 // „Wer ist angemeldet" fuer die laufende Sitzung (ADR 0025/0036). Hinter `requireSession`: Tenant und
@@ -12,7 +13,9 @@ import { STAFF_ACCESS_ABSOLUTE_MS } from '../staff-access/session-store.js';
 // `server_time` und der Geschaeftstag stammen aus der hereingereichten Uhr.
 //
 // Der Betreiber im Betrieb eines Restaurants bekommt eine eigene Form ohne Person und ohne Konto (ADR 0075
-// Punkt 2); die Form der Personen-Sitzung bleibt Feld fuer Feld, wie sie war.
+// Punkt 2); die Form der Personen-Sitzung bleibt Feld fuer Feld, wie sie war. Bringt eine Personen-Sitzung den Merker
+// des Zugriffs mit, ist er liegen geblieben und geht mit dieser Antwort weg; sonst hielte sich die App der Person fuer
+// einen Zugriff des Betreibers.
 
 export interface SessionRoutesOptions {
   readonly deps: ApiDeps;
@@ -55,6 +58,7 @@ export const sessionRoutes: FastifyPluginAsync<SessionRoutesOptions> = async (ap
       business_day: head.business_day,
       server_time: now.toISOString(),
     };
+    clearStaffAccessMark(request, reply);
     return reply.code(200).send(body);
   });
 };

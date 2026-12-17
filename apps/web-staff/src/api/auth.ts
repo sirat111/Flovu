@@ -1,8 +1,8 @@
 import {
   AuthPeopleResponseSchema,
-  SessionInfoSchema,
+  SessionResponseSchema,
   type PersonForDevice,
-  type SessionInfo,
+  type SessionResponse,
 } from '@fluvo/schemas';
 import type { TransportSignal } from '../connectivity/transport-signal';
 import { DEFAULT_TIMEOUT_MS, readParsed, timedRequest } from './http';
@@ -37,8 +37,9 @@ export type LoginResult =
   | { readonly status: 'timeout' }
   | { readonly status: 'error' };
 
+// Die Sitzung einer Person oder die des Betreibers im Betrieb (ADR 0075); unterscheiden über `isOperatorSession`.
 export type GetSessionResult =
-  | { readonly status: 'ok'; readonly session: SessionInfo }
+  | { readonly status: 'ok'; readonly session: SessionResponse }
   | { readonly status: 'unauthenticated' }
   | { readonly status: 'network' }
   | { readonly status: 'timeout' }
@@ -142,7 +143,7 @@ export function createAuthApi(
         { method: 'GET', credentials: 'same-origin' },
         async (res): Promise<GetSessionResult> => {
           if (res.status === 200) {
-            const parsed = await readParsed(res, SessionInfoSchema);
+            const parsed = await readParsed(res, SessionResponseSchema);
             return parsed === undefined ? { status: 'error' } : { status: 'ok', session: parsed };
           }
           if (res.status === 401) return { status: 'unauthenticated' };

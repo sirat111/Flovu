@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { assertDatabaseEnv, checkDatabaseReady } from '@fluvo/db';
-import { buildApp, throttleOptionsFor } from './app.js';
+import { buildApp, operatorSignInLimitsFor, throttleOptionsFor } from './app.js';
 import { parseErrorReportEnv } from './error-report/env.js';
 import { installProcessErrorHandlers } from './error-report/process-handlers.js';
 import { createWatcherReset, createWatcherSend } from './error-report/send.js';
@@ -160,6 +160,7 @@ const app = buildApp({
           staticDir: config.operatorStaticDir,
           ...(customerAccess === undefined ? {} : { customerAccess }),
           billingDetails: operatorBillingDetails,
+          signInLimits: operatorSignInLimitsFor(config.throttleProfile),
         },
       }),
   ...(config.nodeEnv === undefined ? {} : { nodeEnv: config.nodeEnv }),

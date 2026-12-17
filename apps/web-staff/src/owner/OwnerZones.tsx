@@ -24,6 +24,13 @@ import { useOutageChanges } from '../connectivity/page-reload';
 import { keepFocusInside } from '../focus-trap';
 import { AlertIcon, BackIcon, NoteIcon, OfflineIcon, PinIcon, PlusIcon, TickIcon } from '../icons';
 import { withoutReload } from '../link-click';
+import {
+  BlockedLine,
+  describedByOf,
+  SheetReasonScope,
+  useWriteLock,
+  useWriteLockReasonId,
+} from '../operator/write-lock';
 import { minutesLabel } from '../new-order/delivery-format';
 import { euroInputText, parseEuroInput } from '../new-order/money-input';
 import { useSheetTapGuard } from '../new-order/use-sheet-tap-guard';
@@ -31,9 +38,11 @@ import { formatCents, formatClock } from '../orders/format';
 import { Toast } from '../orders/Toast';
 import { useWorkHold } from '../pwa/work-holds';
 import { pathForOwnerView } from '../view-url';
+import { useChangeLock } from './change-lock';
 import { NO_STREETS_CARD, noStreetsDetail, noStreetsTitle } from './zones-text';
 import './owner.css';
 import './owner-zones.css';
+import { SheetHeadRow } from '../SheetHead';
 
 // Lieferzonen des Inhabers (Prototyp inhaber-lieferzonen, FA-17, ADR 0053): je Zone eine Karte mit den drei Werten
 // groß und ihrer PLZ, dazu die Abholzeit. Eine Zone ist ein benannter Ortsteil mit genau einer PLZ; mehrere Zonen
@@ -292,15 +301,18 @@ function ActButton({
   const classes = ['btn', kind === undefined ? '' : `btn--${kind}`, big === true ? 'btn--big' : '']
     .filter((c) => c !== '')
     .join(' ');
+  // Im Betreiber-Zugriff (ADR 0075) steht der Grund sichtbar im Balken des Zugriffs; der Knopf verweist darauf und kündigt kein
+  // Blatt an, das dort nie aufgeht.
+  const lockId = useWriteLockReasonId(why);
   return (
     <button
       type="button"
       className={classes}
       data-focus-key={focus}
       aria-disabled={why === null ? undefined : true}
-      aria-haspopup={popup === true ? 'dialog' : undefined}
+      aria-haspopup={popup === true && lockId === undefined ? 'dialog' : undefined}
       aria-pressed={pressed}
-      aria-describedby={describedBy}
+      aria-describedby={describedByOf(describedBy, lockId)}
       onClick={(event) => {
         if (counts !== undefined && !counts(event)) return;
         if (why !== null) {
@@ -313,7 +325,9 @@ function ActButton({
       {icon}
       {label}
       {srLabel === undefined ? null : <span className="visually-hidden">: {srLabel}</span>}
-      {why === null ? null : <span className="visually-hidden">. Gesperrt. {why}</span>}
+      {why === null || lockId !== undefined ? null : (
+        <span className="visually-hidden">. Gesperrt. {why}</span>
+      )}
     </button>
   );
 }
@@ -424,8 +438,7 @@ export function OwnerZones({
   const guard = useSheetTapGuard();
   const { backCount } = useOutageChanges(connection);
 
-  const blockedReason =
-    connection === 'offline' ? OFFLINE_WHY : connection === 'degraded' ? DEGRADED_WHY : null;
+  const blockedReason = useChangeLock(connection, OFFLINE_WHY, DEGRADED_WHY);
   const why = blockedReason ?? (busy ? BUSY_WHY : null);
   useWorkHold(busy || sheet !== null);
 
@@ -798,6 +811,7 @@ export function OwnerZones({
                           other.id !== zone.id &&
                           samePostalCode(other.postal_code, zone.postal_code),
                       )}
+                      onBlocked={say}
                       onEdit={() => openSheet(zone)}
                     />
                   ))}
@@ -850,90 +864,92 @@ export function OwnerZones({
             onKeyDown={keepFocusInside}
             onPointerDown={guard.onPointerDown}
           >
-            <div className="sheet__head">
-              <h2 id={`${ids}-sheet-title`} tabIndex={-1} data-focus-key={SHEET_TITLE_KEY}>
-                {sheet.ask ? `${sheet.title} entfernen?` : sheet.title}
-              </h2>
-              <button
-                type="button"
-                className="btn sheet__close"
-                data-focus-key={SHEET_CLOSE_KEY}
-                onClick={(event) => {
-                  if (guard.counts(event)) closeSheet();
-                }}
-              >
-                Zurück
-              </button>
-            </div>
-            {sheet.ask ? (
-              <>
-                <div className="sheet__body">
-                  <ul className="consequences">
-                    <li>
-                      Adressen dieser Zone liegen dann in keiner Zone mehr. Bleibt auf ihrer PLZ
-                      genau eine andere Zone, gilt diese für die ganze PLZ.
-                    </li>
-                    <li>Die KI übergibt solche Anrufe an die Annahme.</li>
-                    <li>Angenommene Bestellungen behalten ihre Werte.</li>
-                  </ul>
-                  {sheet.errors.form === undefined ? null : (
-                    <p
-                      className="blocked"
-                      role="alert"
-                      id={`${ids}-form-err`}
-                      tabIndex={-1}
-                      data-focus-key={FORM_ERROR_KEY}
-                    >
-                      {sheet.errors.form}
-                    </p>
-                  )}
-                </div>
-                <div className="sheet__actions">
-                  <ActButton
-                    label="Zone entfernen"
-                    kind="primary"
-                    big
-                    why={why}
-                    describedBy={sheet.errors.form === undefined ? undefined : `${ids}-form-err`}
-                    focus="remove-zone-yes"
-                    counts={guard.counts}
-                    onBlocked={say}
-                    onPress={() => void removeZone()}
-                  />
-                  <ActButton
-                    label="Abbrechen"
-                    why={null}
-                    focus="remove-zone-no"
-                    counts={guard.counts}
-                    onBlocked={say}
-                    onPress={() => {
-                      setSheet({ ...sheet, ask: false, errors: {} });
-                      pendingFocusRef.current = 'remove-zone';
-                    }}
-                  />
-                </div>
-              </>
-            ) : (
-              <ZoneForm
-                ids={ids}
-                sheet={sheet}
-                zones={zones}
-                raster={data.delivery_raster_minutes}
-                why={why}
-                counts={guard.counts}
-                onBlocked={say}
-                onChange={setSheet}
-                onAskRemove={() => {
-                  setSheet({ ...sheet, ask: true, errors: {} });
-                  // Die Frage selbst bekommt den Fokus, damit sie mit ihren Folgen vorgelesen wird.
-                  pendingFocusRef.current = SHEET_TITLE_KEY;
-                }}
-                onSave={() => void save()}
-              />
-            )}
-            <p className="visually-hidden" role="status">
-              {toast === null ? null : <span key={toast.id}>{toast.text}</span>}
-            </p>
+            <SheetReasonScope>
+              <SheetHeadRow>
+                <h2 id={`${ids}-sheet-title`} tabIndex={-1} data-focus-key={SHEET_TITLE_KEY}>
+                  {sheet.ask ? `${sheet.title} entfernen?` : sheet.title}
+                </h2>
+                <button
+                  type="button"
+                  className="btn sheet__close"
+                  data-focus-key={SHEET_CLOSE_KEY}
+                  onClick={(event) => {
+                    if (guard.counts(event)) closeSheet();
+                  }}
+                >
+                  Zurück
+                </button>
+              </SheetHeadRow>
+              {sheet.ask ? (
+                <>
+                  <div className="sheet__body">
+                    <ul className="consequences">
+                      <li>
+                        Adressen dieser Zone liegen dann in keiner Zone mehr. Bleibt auf ihrer PLZ
+                        genau eine andere Zone, gilt diese für die ganze PLZ.
+                      </li>
+                      <li>Die KI übergibt solche Anrufe an die Annahme.</li>
+                      <li>Angenommene Bestellungen behalten ihre Werte.</li>
+                    </ul>
+                    {sheet.errors.form === undefined ? null : (
+                      <p
+                        className="blocked"
+                        role="alert"
+                        id={`${ids}-form-err`}
+                        tabIndex={-1}
+                        data-focus-key={FORM_ERROR_KEY}
+                      >
+                        {sheet.errors.form}
+                      </p>
+                    )}
+                  </div>
+                  <div className="sheet__actions">
+                    <ActButton
+                      label="Zone entfernen"
+                      kind="primary"
+                      big
+                      why={why}
+                      describedBy={sheet.errors.form === undefined ? undefined : `${ids}-form-err`}
+                      focus="remove-zone-yes"
+                      counts={guard.counts}
+                      onBlocked={say}
+                      onPress={() => void removeZone()}
+                    />
+                    <ActButton
+                      label="Abbrechen"
+                      why={null}
+                      focus="remove-zone-no"
+                      counts={guard.counts}
+                      onBlocked={say}
+                      onPress={() => {
+                        setSheet({ ...sheet, ask: false, errors: {} });
+                        pendingFocusRef.current = 'remove-zone';
+                      }}
+                    />
+                  </div>
+                </>
+              ) : (
+                <ZoneForm
+                  ids={ids}
+                  sheet={sheet}
+                  zones={zones}
+                  raster={data.delivery_raster_minutes}
+                  why={why}
+                  counts={guard.counts}
+                  onBlocked={say}
+                  onChange={setSheet}
+                  onAskRemove={() => {
+                    setSheet({ ...sheet, ask: true, errors: {} });
+                    // Die Frage selbst bekommt den Fokus, damit sie mit ihren Folgen vorgelesen wird.
+                    pendingFocusRef.current = SHEET_TITLE_KEY;
+                  }}
+                  onSave={() => void save()}
+                />
+              )}
+              <p className="visually-hidden" role="status">
+                {toast === null ? null : <span key={toast.id}>{toast.text}</span>}
+              </p>
+            </SheetReasonScope>
           </div>
         </>
       )}
@@ -985,17 +1001,21 @@ function issueNote(
   }
 }
 
-// Karte je Zone: die drei Werte groß. Fehlt ein Wert, steht das Wort da, nicht nur die Farbe.
+// Karte je Zone: die drei Werte groß. Fehlt ein Wert, steht das Wort da, nicht nur die Farbe. Sie zeigt alles, was
+// gespeichert ist; im Betreiber-Zugriff (ADR 0075) öffnet „Bearbeiten“ deshalb kein Blatt, sondern nennt den Grund.
 function ZoneCard({
   zone,
   neighbours,
+  onBlocked,
   onEdit,
 }: {
   readonly zone: OwnerDeliveryZone;
   // Die anderen Zonen auf derselben PLZ.
   readonly neighbours: readonly OwnerDeliveryZone[];
+  readonly onBlocked: (why: string) => void;
   readonly onEdit: () => void;
 }) {
+  const writeLock = useWriteLock();
   const value = (label: string, text: string | null) => (
     <div>
       <dt>{label}</dt>
@@ -1015,15 +1035,15 @@ function ZoneCard({
     <li className="zcard">
       <div className="zcard__head">
         <b>{zoneName(zone)}</b>
-        <button
-          type="button"
-          className="btn"
-          aria-haspopup="dialog"
-          data-focus-key={`edit-${zone.id}`}
-          onClick={onEdit}
-        >
-          Bearbeiten<span className="visually-hidden">: {zoneName(zone)}</span>
-        </button>
+        <ActButton
+          label="Bearbeiten"
+          srLabel={zoneName(zone)}
+          why={writeLock}
+          focus={`edit-${zone.id}`}
+          popup
+          onBlocked={onBlocked}
+          onPress={onEdit}
+        />
       </div>
       <dl className="zcard__vals">
         {value(
@@ -1191,7 +1211,7 @@ function ZoneForm({
         )}
       </div>
       <div className="sheet__actions">
-        {why === null ? null : <p className="blocked">{why}</p>}
+        <BlockedLine why={why} />
         <ActButton
           label={sheet.zoneId === null ? 'Anlegen' : 'Speichern'}
           kind="primary"

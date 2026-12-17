@@ -40,7 +40,7 @@ flowchart TD
 | `apps/api` | `@fluvo/api` | `packages/core`, `packages/db`, `packages/modules/printing`, `packages/modules/voice`, `packages/schemas` | `error-report`, `mail`, `operator`, `plugins`, `routes`, `staff-access` |
 | `apps/backup` | `@fluvo/backup` | – | `database`, `register`, `storage` |
 | `apps/web-operator` | `@fluvo/web-operator` | `packages/schemas` | `areas`, `fonts`, `session` |
-| `apps/web-staff` | `@fluvo/web-staff` | `packages/schemas` | `activation`, `ai-intake`, `amend`, `api`, `area`, `callbacks`, `connectivity`, `error-report`, `fonts`, `live`, `new-order`, `orders`, `outage`, `owner`, `printing`, `pwa`, `screens`, `today` |
+| `apps/web-staff` | `@fluvo/web-staff` | `packages/schemas` | `activation`, `ai-intake`, `amend`, `api`, `area`, `callbacks`, `connectivity`, `error-report`, `fonts`, `live`, `new-order`, `operator`, `orders`, `outage`, `owner`, `printing`, `pwa`, `screens`, `today` |
 | `packages/core` | `@fluvo/core` | `packages/db`, `packages/schemas` | `operator-auth` |
 | `packages/db` | `@fluvo/db` | `packages/schemas` | `maintenance`, `operator`, `schema` |
 | `packages/modules/printing` | `@fluvo/module-printing` | `packages/core`, `packages/db`, `packages/schemas` | – |
@@ -132,7 +132,7 @@ Maschinell geprüfte Abhängigkeitsregeln (`.dependency-cruiser.cjs`):
 1. Der Inhaber-Bereich sendet über `apps/web-staff/src/api/owner-closing.ts:createOwnerClosingApi` `POST /api/business-days/close`.
 2. `apps/api/src/routes/business-days.ts:businessDayRoutes` lässt nur die Rolle `owner` durch und ruft in `withTenant` `packages/core/src/close-business-day.ts:closeBusinessDay`.
 3. Er lehnt einen künftigen Tag ab, nimmt den Advisory-Lock je Tenant und Geschäftstag (`packages/core/src/closing-lock.ts:closingLockKey`).
-4. Ist der Tag schon geschlossen, kommt der vorhandene Abschluss zurück.
+4. Ist der Tag geschlossen, kommt der vorhandene Abschluss zurück.
 5. Offene Bestellungen des Tages werden gesperrt; gibt es welche, endet der Befehl mit `day_not_closable` und ihren IDs.
 6. Sonst schreibt er `business_day_closings` und das Ereignis `business_day.closed`.
 

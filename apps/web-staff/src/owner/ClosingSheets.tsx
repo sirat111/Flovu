@@ -1,10 +1,12 @@
-import { useEffect, useId, useRef, type MouseEvent } from 'react';
+import { useEffect, useId, useRef, type ComponentProps, type MouseEvent } from 'react';
 import type { ClosingOpenOrder } from '@fluvo/schemas';
 import { keepFocusInside } from '../focus-trap';
 import { TickIcon } from '../icons';
 import { useSheetTapGuard } from '../new-order/use-sheet-tap-guard';
+import { BlockedLine, SheetReasonScope, useBlockedReasonId } from '../operator/write-lock';
 import { ADVANCE_ACTION, UNPAID_ACTION_LABEL } from '../orders/end-actions';
 import { ORDER_TYPE_LABEL, formatClock } from '../orders/format';
+import { SheetHeadRow } from '../SheetHead';
 
 // Die beiden Blätter der Seite Tagesabschluss (Prototyp `endSheet()`, `confirmSheet()`). „Wie ist sie ausgegangen?“
 // fragt nur die Art des Endes und reicht dann an die bestehenden Wege der Annahme weiter (Rückfrage „als … beenden?“
@@ -72,40 +74,42 @@ export function EndChoiceSheet({
         onKeyDown={keepFocusInside}
         onPointerDown={guard.onPointerDown}
       >
-        <div className="sheet__head">
-          <h2 id={titleId}>Bestellung {order.order_number} beenden</h2>
-          <button type="button" className="btn sheet__close" onClick={tap(onBack)}>
-            Zurück
-          </button>
-        </div>
-        <p className="cancel__what">
-          <b>{order.contact_name ?? 'Gast ohne Namen'}</b>
-          {` · ${ORDER_TYPE_LABEL[order.order_type]} · Eingang ${formatClock(order.received_at, timezone)}`}
-        </p>
-        <div className="endsheet">
-          <h3 className="form__title" id={howId}>
-            Wie ist sie ausgegangen?
-          </h3>
-          <div className="seg" role="group" aria-labelledby={howId}>
-            {choices.map(([kind, label], index) => (
-              <button
-                key={kind}
-                ref={index === 0 ? firstRef : undefined}
-                type="button"
-                className="btn"
-                onClick={tap(() => onChoose(kind))}
-              >
-                {label}
-              </button>
-            ))}
+        <SheetReasonScope>
+          <SheetHeadRow>
+            <h2 id={titleId}>Bestellung {order.order_number} beenden</h2>
+            <button type="button" className="btn sheet__close" onClick={tap(onBack)}>
+              Zurück
+            </button>
+          </SheetHeadRow>
+          <p className="cancel__what">
+            <b>{order.contact_name ?? 'Gast ohne Namen'}</b>
+            {` · ${ORDER_TYPE_LABEL[order.order_type]} · Eingang ${formatClock(order.received_at, timezone)}`}
+          </p>
+          <div className="endsheet">
+            <h3 className="form__title" id={howId}>
+              Wie ist sie ausgegangen?
+            </h3>
+            <div className="seg" role="group" aria-labelledby={howId}>
+              {choices.map(([kind, label], index) => (
+                <button
+                  key={kind}
+                  ref={index === 0 ? firstRef : undefined}
+                  type="button"
+                  className="btn"
+                  onClick={tap(() => onChoose(kind))}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        </SheetReasonScope>
       </aside>
     </>
   );
 }
 
-export function CloseDaySheet({
+function CloseDaySheetBody({
   dayLabel,
   busy,
   blockedReason,
@@ -122,6 +126,7 @@ export function CloseDaySheet({
   const titleId = useId();
   const textId = useId();
   const whyId = useId();
+  const blockedBy = useBlockedReasonId(blockedReason, whyId);
   const backRef = useRef<HTMLButtonElement>(null);
   const guard = useSheetTapGuard();
   const tap = (action: () => void) => (event: MouseEvent) => {
@@ -149,12 +154,12 @@ export function CloseDaySheet({
         onKeyDown={keepFocusInside}
         onPointerDown={guard.onPointerDown}
       >
-        <div className="sheet__head">
+        <SheetHeadRow>
           <h2 id={titleId}>{`${dayLabel} abschließen?`}</h2>
           <button ref={backRef} type="button" className="btn sheet__close" onClick={tap(onBack)}>
             Zurück
           </button>
-        </div>
+        </SheetHeadRow>
         <div id={textId}>
           <p>Danach gilt für diesen Tag:</p>
           <ul className="consequences">
@@ -164,17 +169,13 @@ export function CloseDaySheet({
           </ul>
         </div>
         <div className="sheet__actions">
-          {blockedReason === null ? null : (
-            <p className="blocked" id={whyId}>
-              {blockedReason}
-            </p>
-          )}
+          <BlockedLine why={blockedReason} id={whyId} />
           <button
             type="button"
             className="btn btn--primary btn--big"
             aria-busy={busy}
             aria-disabled={blockedReason === null ? undefined : true}
-            aria-describedby={blockedReason === null ? undefined : whyId}
+            aria-describedby={blockedBy}
             onClick={tap(onConfirm)}
           >
             <TickIcon />
@@ -183,5 +184,14 @@ export function CloseDaySheet({
         </div>
       </aside>
     </>
+  );
+}
+
+// Der Grund der Sperre im Kopf gilt für das ganze Blatt, auch für die Verweise, die der Rumpf ausrechnet.
+export function CloseDaySheet(props: ComponentProps<typeof CloseDaySheetBody>) {
+  return (
+    <SheetReasonScope>
+      <CloseDaySheetBody {...props} />
+    </SheetReasonScope>
   );
 }

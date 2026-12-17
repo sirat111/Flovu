@@ -1,4 +1,4 @@
-import { StaffAccessRedeemFormSchema } from '@fluvo/schemas';
+import { STAFF_ACCESS_PAGE_PATHS, StaffAccessRedeemFormSchema } from '@fluvo/schemas';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import {
   COOKIE_NAME,
@@ -6,12 +6,14 @@ import {
   STAFF_ACCESS_COOKIE_NAME,
   STAFF_ACCESS_COOKIE_OPTIONS,
 } from '../plugins/auth.js';
+import { isDocumentNavigation } from '../plugins/security-headers.js';
 import { createWindowGate, type IpThrottle } from '../throttle.js';
 import {
   StaffAccessStartNotRecorded,
   type StaffAccessAuditWrite,
   type StaffAccessEndRecorder,
 } from './access-audit.js';
+import { setStaffAccessMark } from './access-mark.js';
 import type { StaffAccessStore } from './session-store.js';
 
 // Einloese-Weg der Uebergabe vom Betreiber- zum Restaurant-Namen (ADR 0075 Punkt 1, Nachtrag 2026-12-14 Punkt 1): Die
@@ -23,6 +25,10 @@ import type { StaffAccessStore } from './session-store.js';
 // Ticket und Sitzungswert stehen in keiner Logzeile und in keiner Antwort ausser im `Set-Cookie`. Jeder Fehlschlag
 // sieht gleich aus: kein Hinweis, ob es das Ticket gab, ob es abgelaufen oder eingeloest war oder die Form nicht
 // stimmte.
+//
+// Weil der Browser das Formular selbst abschickt, saehe der Mensch bei einem Fehlschlag die nackte Antwort. Ist die
+// Anfrage eine Navigation, leitet der Weg deshalb auf eine Seite der Restaurant-App: eine fuer jede Abweisung (Ticket,
+// Form, Herkunft), eine fuer die Drossel, eine fuer eine Stoerung. Jede andere Anfrage bekommt die Antwort wie bisher.
 
 export const STAFF_ACCESS_PREFIX = '/staff-access';
 export const STAFF_ACCESS_REDEEM_PATH = '/redeem';
@@ -61,6 +67,9 @@ export interface StaffAccessRedeemOptions {
   // Schreibt den Beginn ins Betreiber-Protokoll; wirft sie, entsteht kein Zugriff.
   readonly audit: StaffAccessAuditWrite;
   readonly recordEnd: StaffAccessEndRecorder;
+  // Meldet einen Serverfehler, den dieser Weg einer Navigation als Seite beantwortet, an den Meldeweg der App; sonst
+  // meldete ihn niemand, weil er den Fehlerweg der App nie erreicht.
+  readonly reportFailure: (request: FastifyRequest, error: unknown) => void;
 }
 
 function firstHeader(value: string | string[] | undefined): string | undefined {
@@ -80,7 +89,25 @@ export const staffAccessRedeemRoute: FastifyPluginAsync<StaffAccessRedeemOptions
   app,
   opts,
 ) => {
-  const failed = (reply: FastifyReply): FastifyReply => reply.code(401).send(FAILED);
+  const toPage = (reply: FastifyReply, page: string): FastifyReply =>
+    reply.code(303).header('Location', page).send();
+  const failed = (request: FastifyRequest, reply: FastifyReply): FastifyReply =>
+    isDocumentNavigation(request)
+      ? toPage(reply, STAFF_ACCESS_PAGE_PATHS.rejected)
+      : reply.code(401).send(FAILED);
+
+  // Ein abgewiesenes Ticket faellt im Protokoll auf (Uhr falsch, Ticket zu spaet abgeschickt oder ein Rateversuch),
+  // hoechstens einmal je Minute, ohne Ticket und ohne Adresse.
+  const refusedWarning = createWindowGate(WARNING_WINDOW_MS);
+  const refused = (request: FastifyRequest, reply: FastifyReply): FastifyReply => {
+    if (refusedWarning.firstInWindow(opts.now())) {
+      request.log.warn(
+        { event: 'staff_access.redeem_refused' },
+        'staff access: redeem with an unusable ticket refused',
+      );
+    }
+    return failed(request, reply);
+  };
 
   // Der Weg ist bewusst eine Anfrage von einem anderen Namen; die allgemeine Herkunftspruefung laesst genau die
   // Herkunft des Betreiber-Bereichs hierher durch, aber auch eine Anfrage ganz ohne `Origin`. Hier zaehlt nur genau
@@ -88,6 +115,7 @@ export const staffAccessRedeemRoute: FastifyPluginAsync<StaffAccessRedeemOptions
   app.addHook('onRequest', async (request, reply) => {
     if (firstHeader(request.headers.origin) !== opts.operatorOrigin) {
       opts.warnForbiddenOrigin(request);
+      if (isDocumentNavigation(request)) return toPage(reply, STAFF_ACCESS_PAGE_PATHS.rejected);
       return reply.code(403).send({ error: 'forbidden_origin' });
     }
     return undefined;
@@ -105,6 +133,7 @@ export const staffAccessRedeemRoute: FastifyPluginAsync<StaffAccessRedeemOptions
       );
     }
     reply.header('Retry-After', String(decision.retryAfterSeconds));
+    if (isDocumentNavigation(request)) return toPage(reply, STAFF_ACCESS_PAGE_PATHS.throttled);
     return reply.code(429).send({ error: 'too_many_requests' });
   });
 
@@ -124,7 +153,8 @@ export const staffAccessRedeemRoute: FastifyPluginAsync<StaffAccessRedeemOptions
   });
 
   // Ein Body, den der Parser abweist (zu gross, abgebrochen), ist ein Fehlschlag wie jeder andere; im Protokoll steht
-  // nur der Statuscode des Rahmenwerks. Alles Unerwartete geht an den Fehlerweg der App.
+  // nur der Statuscode des Rahmenwerks. Alles Unerwartete geht an den Fehlerweg der App; einer Navigation antwortet
+  // der Weg selbst mit der Seite fuer eine Stoerung, nach Logzeile und Meldung wie dort.
   const rejectedWarning = createWindowGate(WARNING_WINDOW_MS);
   app.setErrorHandler(async (error: unknown, request, reply) => {
     const status: unknown =
@@ -136,17 +166,26 @@ export const staffAccessRedeemRoute: FastifyPluginAsync<StaffAccessRedeemOptions
           'staff access: redeem request refused before the route',
         );
       }
-      return failed(reply);
+      return failed(request, reply);
     }
-    throw error;
+    if (!isDocumentNavigation(request)) throw error;
+    request.log.error(
+      {
+        event: 'staff_access.redeem_failed',
+        error_class: error instanceof Error ? error.name : typeof error,
+      },
+      'staff access: redeem failed, browser sent to the failure page',
+    );
+    opts.reportFailure(request, error);
+    return toPage(reply, STAFF_ACCESS_PAGE_PATHS.failed);
   });
 
   app.post(STAFF_ACCESS_REDEEM_PATH, async (request, reply) => {
     // Die Form wird vor dem Einloesen geprueft: Ein Ticket in falscher Form bleibt unverbraucht.
     const ticket = ticketOf(request.body);
-    if (ticket === null) return failed(reply);
+    if (ticket === null) return refused(request, reply);
     const redeemed = opts.store.redeemTicket(ticket, opts.now());
-    if (redeemed === null) return failed(reply);
+    if (redeemed === null) return refused(request, reply);
     // Erst das Ende der verdraengten Sitzung, dann der Beginn der neuen: So steht es auch im Protokoll.
     if (redeemed.ended !== null) await opts.recordEnd(redeemed.ended);
     // Kein Zugriff ohne Protokoll: Laesst sich der Beginn nicht schreiben, endet die Sitzung im Speicher, bevor ihr
@@ -162,11 +201,12 @@ export const staffAccessRedeemRoute: FastifyPluginAsync<StaffAccessRedeemOptions
       throw new StaffAccessStartNotRecorded(error);
     }
     // Traegt der Browser schon eine Personen-Sitzung dieses Namens, wiese der Sitzungs-Hook beide Cookies zusammen
-    // ab. Geloescht wird nur das Cookie im Browser; die Sitzung der Person bleibt bestehen.
-    if (request.cookies[COOKIE_NAME] !== undefined) {
-      reply.clearCookie(COOKIE_NAME, SESSION_COOKIE_OPTIONS);
-    }
+    // ab. Geloescht wird immer, nicht nur wenn es mitkam: Das Formular kommt vom Betreiber-Namen, und ist das eine
+    // andere Site, schickt der Browser das `Strict`-Cookie nicht mit, obwohl es da ist. Geloescht wird nur das Cookie
+    // im Browser; die Sitzung der Person bleibt bestehen.
+    reply.clearCookie(COOKIE_NAME, SESSION_COOKIE_OPTIONS);
     reply.setCookie(STAFF_ACCESS_COOKIE_NAME, redeemed.session, STAFF_ACCESS_COOKIE_OPTIONS);
+    setStaffAccessMark(reply);
     return reply.code(303).header('Location', '/').send();
   });
 };

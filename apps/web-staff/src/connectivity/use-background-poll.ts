@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ClientErrorRoute } from '@fluvo/schemas';
 import { reportClientError } from '../error-report/client-error-report';
+import { useTimedRequests } from '../operator/write-lock';
 
 // Regelmäßige Abfrage im Hintergrund, einmal für die ganze Hülle (Druckzustand, Rückruf-Zettel): beim Einhängen und
 // danach im Takt. Sie ruht bei verborgenem Tab, ohne Verbindung und solange die Hülle sie anhält (`paused`); wird sie
@@ -10,6 +11,8 @@ import { reportClientError } from '../error-report/client-error-report';
 // Verbindung: Ruht die Abfrage, weil niemand hinsieht (Tab verborgen, `paused`), steht sie still und beginnt beim
 // Wiederkehren neu. Scheitern aber zwei Abfragen nacheinander, mindestens einen Takt auseinander, gilt ein alter Stand
 // gleich als nicht abrufbar; sonst bliebe er bei lauter kurzen Besuchen unbemerkt. Eine abgelaufene Sitzung beendet die Abfrage und geht nach oben.
+// Im Betreiber-Zugriff gibt es keinen Takt (`useTimedRequests`): gefragt wird beim Einhängen, bei der Rückkehr in den
+// Tab und auf `refresh`.
 
 export const BACKGROUND_POLL_MS = 30_000;
 export const BACKGROUND_UNKNOWN_AFTER_MS = 60_000;
@@ -62,6 +65,7 @@ export function useBackgroundPoll<T>(
   const { onValue, route, onSessionExpired, offline = false, paused = false } = options;
   const { now = Date.now, intervalMs = BACKGROUND_POLL_MS, whileHidden = false } = options;
   const { unknownAfterFailingMs } = options;
+  const timed = useTimedRequests();
   const [unknownSince, setUnknownSince] = useState<string | null>(null);
   const onValueRef = useRef(onValue);
   const onExpiredRef = useRef(onSessionExpired);
@@ -192,9 +196,10 @@ export function useBackgroundPoll<T>(
   }, [ask, route, whileHidden, unknownAfterFailingMs]);
 
   useEffect(() => {
+    if (!timed) return undefined;
     const timer = setInterval(() => controlRef.current?.tick(), intervalMs);
     return () => clearInterval(timer);
-  }, [ask, intervalMs]);
+  }, [ask, intervalMs, timed]);
 
   // Wieder aktiv (Verbindung zurück, Stand wieder zu sehen): sofort fragen, nicht erst im nächsten Takt.
   useEffect(() => {
