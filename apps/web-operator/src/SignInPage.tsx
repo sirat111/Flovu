@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { CodeField, codeFrom, codeProblem, Field } from './fields';
 import { Brand, ClockIcon, ErrorIcon } from './icons';
 import { signIn, type SignInResult } from './session/api';
 
@@ -8,9 +9,6 @@ import { signIn, type SignInResult } from './session/api';
 // deshalb nicht, was falsch war. Die Bremse (429) hat eine eigene Meldung, ohne Wartezeit, die nennt der Server
 // nicht. Sagt der Server nichts über die Angaben (Netz, Zeitgrenze, Serverfehler), schickt die Seite nicht zum
 // Prüfen der Angaben, sondern sagt, dass der Server nicht erreichbar ist, und lässt die Eingaben stehen.
-
-const CODE_LENGTH = 6;
-const CODE_PATTERN = new RegExp(`^\\d{${CODE_LENGTH}}$`);
 
 const MESSAGES = {
   failed: { title: 'Anmeldung nicht möglich.', text: 'Prüfe Name, Passwort und Code.' },
@@ -33,11 +31,7 @@ function validate(login: string, password: string, code: string): FieldErrors {
   return {
     'op-login': login ? null : 'Anmeldename fehlt.',
     'op-password': password ? null : 'Passwort fehlt.',
-    'op-code': !code
-      ? 'Code fehlt.'
-      : CODE_PATTERN.test(code)
-        ? null
-        : `Der Code hat ${CODE_LENGTH} Ziffern.`,
+    'op-code': codeProblem(code),
   };
 }
 
@@ -85,7 +79,7 @@ function useSignInForm({ expired, onSignedIn, say, shout }: SignInProps) {
     setShowExpired(false);
     const login = values['op-login'].trim();
     const password = values['op-password'];
-    const code = values['op-code'].replace(/\s/g, '');
+    const code = codeFrom(values['op-code']);
     const errors = validate(login, password, code);
     setFieldErrors(errors);
     const first = FIELD_ORDER.find((id) => errors[id] !== null);
@@ -130,7 +124,7 @@ function useSignInForm({ expired, onSignedIn, say, shout }: SignInProps) {
     value: values[id],
     busy,
     error: fieldErrors[id],
-    linkedToFailure: failure !== null,
+    failureId: failure === null ? null : 'signin-error',
     focusRequest: focus?.id === id ? focus.n : 0,
     onChange: (value: string) => change(id, value),
   });
@@ -206,15 +200,7 @@ export function SignInPage(props: SignInProps) {
             type="password"
             autoComplete="current-password"
           />
-          {/* Kein maxlength: Ein eingefügter Code mit Leerzeichen würde sonst abgeschnitten. */}
-          <Field
-            {...fieldProps('op-code')}
-            label="Code"
-            type="text"
-            autoComplete="one-time-code"
-            inputMode="numeric"
-            hint={`${CODE_LENGTH} Ziffern aus der Authenticator-App`}
-          />
+          <CodeField {...fieldProps('op-code')} />
           <button
             ref={submitRef}
             type="submit"
@@ -243,77 +229,6 @@ function FailureNote({ failure }: { readonly failure: Failure }) {
         <b>{MESSAGES[failure].title}</b>
         <span>{MESSAGES[failure].text}</span>
       </div>
-    </div>
-  );
-}
-
-function Field({
-  id,
-  label,
-  value,
-  busy,
-  error,
-  linkedToFailure,
-  focusRequest,
-  onChange,
-  type,
-  autoComplete,
-  hint,
-  inputMode,
-  noAutoCapitalize = false,
-}: {
-  readonly id: FieldId;
-  readonly label: string;
-  readonly value: string;
-  readonly busy: boolean;
-  readonly error: string | null;
-  readonly linkedToFailure: boolean;
-  readonly focusRequest: number;
-  readonly onChange: (value: string) => void;
-  readonly type: 'text' | 'password';
-  readonly autoComplete: string;
-  readonly hint?: string;
-  readonly inputMode?: 'numeric';
-  readonly noAutoCapitalize?: boolean;
-}) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (focusRequest > 0) inputRef.current?.focus();
-  }, [focusRequest]);
-
-  const describedBy = [`${id}-err`, hint ? `${id}-hint` : '', linkedToFailure ? 'signin-error' : '']
-    .filter(Boolean)
-    .join(' ');
-  return (
-    <div className="field">
-      <label className="field__label" htmlFor={id}>
-        {label}
-      </label>
-      <input
-        ref={inputRef}
-        className="field__input"
-        id={id}
-        name={id}
-        type={type}
-        autoComplete={autoComplete}
-        {...(inputMode ? { inputMode } : {})}
-        {...(noAutoCapitalize ? { autoCapitalize: 'none' } : {})}
-        spellCheck={type === 'password' ? undefined : false}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        aria-describedby={describedBy}
-        aria-invalid={error === null ? undefined : true}
-        aria-required="true"
-        readOnly={busy}
-      />
-      <p className="field__error" id={`${id}-err`}>
-        {error ?? ''}
-      </p>
-      {hint ? (
-        <p className="field__hint" id={`${id}-hint`}>
-          {hint}
-        </p>
-      ) : null}
     </div>
   );
 }
