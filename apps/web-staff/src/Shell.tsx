@@ -9,6 +9,8 @@ import {
 } from 'react';
 import { flushSync } from 'react-dom';
 import type { OrderType, SessionInfo } from '@fluvo/schemas';
+import { useShellAiIntake } from './ai-intake/use-shell-ai-intake';
+import type { AiIntakeApi } from './api/ai-intake';
 import type { CallbackTicketsApi } from './api/callback-tickets';
 import type { NewOrderApi } from './api/new-order';
 import type { OrderChangedBonApi } from './api/order-changed-bon';
@@ -304,6 +306,8 @@ export interface ShellProps {
   readonly printingApi?: PrintingApi | undefined;
   // Rückruf-Zettel der Telefon-KI in der Übersicht; ohne sie gibt es den Abschnitt „Zurückrufen“ nicht.
   readonly callbackTicketsApi?: CallbackTicketsApi | undefined;
+  // Schalter der KI-Annahme (FA-13); ohne ihn steht kein Status der KI im Kopf.
+  readonly aiIntakeApi?: AiIntakeApi | undefined;
   // Live-Meldung (ADR 0076): neue Bestellungen klingeln, die Übersicht lädt nach; ohne sie ruht das alles.
   readonly live?: LiveSetup | undefined;
   // Offene Eingaben des Tablets; die App hält sie, damit sie Personenwechsel und neue Anmeldung
@@ -417,6 +421,20 @@ function shellClassOf(view: ShellView, keyboardOpen: boolean): string {
   return `app-shell app-shell--fixed-height ${keyboardOpen ? 'kb-open' : 'has-nav'}`;
 }
 
+// Die drei Knöpfe für eine neue Bestellung im Kopf der Annahme.
+function NewOrderButtons({ onStart }: { readonly onStart: (type: OrderType) => void }) {
+  return (
+    <div className="seg seg--new" role="group" aria-label="Neue Bestellung">
+      {NEW_ORDER_TYPES.map((type) => (
+        <button key={type} type="button" className="btn" onClick={() => onStart(type)}>
+          <PlusIcon />
+          <span>{ORDER_TYPE_LABEL[type]}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function Shell({
   session,
   ordersApi,
@@ -429,6 +447,7 @@ export function Shell({
   orderChangedBonApi,
   printingApi,
   callbackTicketsApi,
+  aiIntakeApi,
   live: liveSetup,
   drafts,
   connection = 'online',
@@ -727,6 +746,14 @@ export function Shell({
       announce(besideUnclear(text, drafts.state), takenScope(drafts.state, draftId)),
     fullText: FULL_TEXT,
   });
+  const aiIntake = useShellAiIntake({
+    api: aiIntakeApi,
+    session,
+    connection,
+    view,
+    covered,
+    onSessionExpired: sessionExpiredWhileShown,
+  });
   const live = useShellLive(liveSetup, connection, view, sessionExpiredWhileShown);
   const callbacks = useShellCallbacks(callbackTicketsApi, {
     ordering: newOrderApi,
@@ -862,6 +889,7 @@ export function Shell({
             {formatClock(session.server_time, session.timezone)}
           </p>
           <div className="top__right">
+            {aiIntake.chip}
             {offlineStatus}
             {filled.length > 0 ? (
               <button type="button" className="btn btn--attention" onClick={resume}>
@@ -869,22 +897,11 @@ export function Shell({
                 {resumeLabel(filled.length)}
               </button>
             ) : null}
-            <div className="seg seg--new" role="group" aria-label="Neue Bestellung">
-              {NEW_ORDER_TYPES.map((type) => (
-                <button
-                  key={type}
-                  type="button"
-                  className="btn"
-                  onClick={() => startNewOrder(type)}
-                >
-                  <PlusIcon />
-                  <span>{ORDER_TYPE_LABEL[type]}</span>
-                </button>
-              ))}
-            </div>
+            <NewOrderButtons onStart={startNewOrder} />
           </div>
         </header>
       )}
+      {view === 'new' ? null : aiIntake.bar}
       {/* Dauerhaft, außerhalb des Ansichtswechsels, in einer benannten Landmarke: der Knopf zu einer
           offenen Anlage (inert, solange ein Blatt offen ist) und daneben die gesprochenen Meldungen in
           einer Status-Region, die nie inert wird. */}

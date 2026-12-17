@@ -56,7 +56,7 @@ describe('pilot restore checks against a correctly set up database (fluvo_app)',
     expect(row?.app_owned).toBe('0');
     expect(row?.order_events_privileges).toBe('INSERT,SELECT');
     expect(row?.order_events_column_privileges).toBe('');
-    // Soll-Stand aus den Migrationen: lesen (0000), Abholzeit (0024), Adresse und Telefon (0036), Löschfristen (0049), Ortsvorwahl (0061), zweite Nummer (0068).
+    // Soll-Stand aus den Migrationen: lesen (0000), Abholzeit (0024), Adresse und Telefon (0036), Löschfristen (0049), Ortsvorwahl (0061), zweite Nummer (0069).
     expect(row?.tenants_privileges).toBe('SELECT');
     expect(row?.tenants_column_privileges).toBe(
       'area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE,transfer_phone:UPDATE',

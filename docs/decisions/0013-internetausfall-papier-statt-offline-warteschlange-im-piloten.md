@@ -58,4 +58,4 @@ Woran die Tablet-App den Ausfall erkennt und wann sie auf Papier umstellt (auch 
 
 ## Nachtrag 2026-12-17 (die zweite Nummer)
 
-[ENTSCHIEDEN Sirat 2026-12-17] Die zweite Nummer steht in `tenants.transfer_phone` (Migration 0068). Gespeichert als E.164, nur deutsche Mobil- und Festnetznummern, keine Sonder- und Mehrwertnummern und kein Ausland (Österreich und Schweiz erst auf Ansage). Pflicht beim Einrichten, nicht gleich der Hauptnummer. Nur der Inhaber ändert sie; leeren geht nicht. Datenklasse und offene Rechtsfragen: [Datenwörterbuch](../konzept/vertraege/datenwoerterbuch.md).
+[ENTSCHIEDEN Sirat 2026-12-17] Die zweite Nummer steht in `tenants.transfer_phone` (Migration 0069). Gespeichert als E.164, nur deutsche Mobil- und Festnetznummern, keine Sonder- und Mehrwertnummern und kein Ausland (Österreich und Schweiz erst auf Ansage). Pflicht beim Einrichten, nicht gleich der Hauptnummer. Nur der Inhaber ändert sie; leeren geht nicht. Datenklasse und offene Rechtsfragen: [Datenwörterbuch](../konzept/vertraege/datenwoerterbuch.md).

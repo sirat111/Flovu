@@ -94,7 +94,7 @@ Planfreigabe und Code-Ansage. Die konkrete zweite Nummer des Piloten nur beim Ei
 
 ## Ergebnis
 
-**S1 zweite Nummer (vorgeführt 2026-12-17):** `tenants.transfer_phone` (Migration 0068, DB-CHECK nur deutsches E.164), Pflicht bei `tenant:create` (stdin) und `onboard` (Spalte `Durchstellnummer`, setzt sie auch bei bestehender Karte, wenn noch keine da ist), Inhaber-Route `/api/owner/transfer-phone`, Betreiber liest nur. Positivliste im Kern: nur deutsche Mobil- und Festnetznummern; nie gleich der Hauptnummer, auch nach Vorwahl-Änderung. Vorführung `pnpm demo:onboarding:throwaway`, Abschnitt 61.
+**S1 zweite Nummer (vorgeführt 2026-12-17):** `tenants.transfer_phone` (Migration 0069, DB-CHECK nur deutsches E.164), Pflicht bei `tenant:create` (stdin) und `onboard` (Spalte `Durchstellnummer`, setzt sie auch bei bestehender Karte, wenn noch keine da ist), Inhaber-Route `/api/owner/transfer-phone`, Betreiber liest nur. Positivliste im Kern: nur deutsche Mobil- und Festnetznummern; nie gleich der Hauptnummer, auch nach Vorwahl-Änderung. Vorführung `pnpm demo:onboarding:throwaway`, Abschnitt 61.
 
 **Offene Reste S1:**
 - Keine Benachrichtigung des Inhabers bei Änderung, keine PIN-Abfrage (Übernahme eines unbeaufsichtigten Inhaber-Geräts).
