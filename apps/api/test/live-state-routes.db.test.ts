@@ -357,12 +357,16 @@ describe('GET /api/live/state', () => {
 
   it('refuses the access session of the operator, which may read the other lists', async () => {
     const store = createStaffAccessStore({ randomBytes: (size: number) => randomBytes(size) });
-    const operator: BuildAppOptions['operator'] = {
+    const operator: NonNullable<BuildAppOptions['operator']> = {
       host: 'betrieb.flovu.test',
       port: 443,
       totpKey: Buffer.alloc(32, 0x5a),
       checkSession: async () => true,
-      customerAccess: { store, audit: async () => undefined },
+      customerAccess: {
+        store,
+        audit: async () => undefined,
+        restaurantOrigin: 'https://app.flovu.test',
+      },
     };
     const issued = store.issueTicket(
       {

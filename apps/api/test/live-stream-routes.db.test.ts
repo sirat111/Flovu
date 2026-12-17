@@ -236,7 +236,11 @@ describe('GET /api/live/stream', () => {
           port: 443,
           totpKey: Buffer.alloc(32, 7),
           checkSession: async () => true,
-          customerAccess: { store, audit: async () => undefined },
+          customerAccess: {
+            store,
+            audit: async () => undefined,
+            restaurantOrigin: 'https://app.flovu.test',
+          },
         },
       });
       const refused = await openLine(port, {
