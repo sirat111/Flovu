@@ -296,7 +296,7 @@ export async function seedDirectoryRestaurant(
   const created = await createTenant(
     migrator,
     randomUUID(),
-    { name, timezone, business_day_cutoff: '05:00' },
+    { name, timezone, business_day_cutoff: '05:00', transfer_phone: '+49 30 23125 914' },
     { now: clock.deps.now, newId: () => randomUUID() },
   );
   if (!created.ok) throw new Error(`createTenant failed: ${created.error}`);

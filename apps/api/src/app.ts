@@ -100,6 +100,7 @@ import { ownerOfferRoutes } from './routes/owner-offers.js';
 import { ownerTenantProfileRoutes } from './routes/owner-tenant-profile.js';
 import { ownerRetentionRoutes } from './routes/owner-retention.js';
 import { aiIntakeRoutes } from './routes/ai-intake.js';
+import { ownerTransferPhoneRoutes } from './routes/owner-transfer-phone.js';
 import { incompleteOrderRoutes } from './routes/incomplete-orders.js';
 import { ownerLogRoutes } from './routes/owner-log.js';
 import { ownerOpeningHoursRoutes } from './routes/owner-opening-hours.js';
@@ -1296,6 +1297,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       // Der Schalter der KI-Annahme hat eigene Toepfe, getrennt von der Pflege: einen fuer Lesen und Einschalten,
       // einen nur fuer das Ausschalten, damit nichts anderes den Notausschalter aussperrt.
       api.register(aiIntakeRoutes, { deps, ...aiIntakeThrottles });
+      api.register(ownerTransferPhoneRoutes, { deps, throttle: ownerMenuThrottle });
       api.register(incompleteOrderRoutes, { deps, throttle: ownerMenuThrottle });
       api.register(ownerLogRoutes, { deps, throttle: ownerMenuThrottle });
       api.register(businessDayRoutes, { deps });

@@ -5,8 +5,9 @@ import { IMPORT_ISSUE_TEXT } from './menu-import.js';
 // Stammdaten eines neuen Restaurants aus `restaurant.csv`, der fünften Datei im Kunden-Ordner neben den vier
 // Kartendateien (menu-import.ts). Gelesen wie sie (import-csv.ts): Kopfzeile, dann genau eine Datenzeile.
 //
-// restaurant.csv   Name;Zeitzone;Tagesgrenze;Straße und Hausnummer;PLZ;Ort;Telefon
+// restaurant.csv   Name;Zeitzone;Tagesgrenze;Straße und Hausnummer;PLZ;Ort;Telefon;Durchstellnummer
 //                  Zeitzone wie in der Zeitzonen-Datenbank (Europe/Berlin), Tagesgrenze als HH:MM in dieser Zone.
+//                  Durchstellnummer: zweite Nummer zum Durchstellen (Nachtrag ADR 0013), Pflicht, nicht das Telefon.
 //                  Die vier Spalten für Adresse und Telefon des Restaurants (Fuß des Bons) dürfen einzeln fehlen oder
 //                  leer sein. Gesetzt wird nur, wozu die Datei etwas sagt; eine leere Angabe leert nichts.
 //
@@ -28,6 +29,7 @@ export const TenantSheetColumnNameSchema = z.enum([
   'PLZ',
   'Ort',
   'Telefon',
+  'Durchstellnummer',
 ]);
 export type TenantSheetColumnName = z.infer<typeof TenantSheetColumnNameSchema>;
 
@@ -36,6 +38,7 @@ export const TENANT_SHEET_REQUIRED_COLUMNS = TenantSheetColumnNameSchema.extract
   'Name',
   'Zeitzone',
   'Tagesgrenze',
+  'Durchstellnummer',
 ]).options;
 
 // Erlaubt, aber nicht gelesen.
@@ -83,5 +86,5 @@ export const TENANT_SHEET_ISSUE_TEXT: Readonly<Record<TenantSheetIssueReason, st
   row_missing: 'Unter der Kopfzeile fehlt die Zeile mit den Angaben zum Restaurant.',
   row_extra: 'Die Datei beschreibt genau ein Restaurant; hier steht eine weitere Zeile.',
   value_invalid:
-    'Der Wert fehlt oder ist ungültig. Name: eine Zeile ohne Steuerzeichen. Zeitzone: wie Europe/Berlin. Tagesgrenze: HH:MM, nicht zwischen 02:00 und 02:59. Adresse: je eine kurze Zeile ohne Steuerzeichen. Telefon: nur Ziffern und die Zeichen + / ( ) - und Leerzeichen.',
+    'Der Wert fehlt oder ist ungültig. Name: eine Zeile ohne Steuerzeichen. Zeitzone: wie Europe/Berlin. Tagesgrenze: HH:MM, nicht zwischen 02:00 und 02:59. Adresse: je eine kurze Zeile ohne Steuerzeichen. Telefon: nur Ziffern und die Zeichen + / ( ) - und Leerzeichen. Durchstellnummer: eine wählbare Rufnummer (+49 … oder 0 …), nur deutsche Mobil- oder Festnetznummer, keine Sondernummer, nicht dieselbe wie das Telefon.',
 };

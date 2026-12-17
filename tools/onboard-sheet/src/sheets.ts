@@ -87,6 +87,7 @@ export const DATA_SHEETS: readonly DataSheetSpec[] = [
       col('PLZ', 8),
       col('Ort', 18),
       col('Telefon', 18),
+      col('Durchstellnummer', 18),
       col(NOTE_COLUMN, 60),
     ],
     required: TENANT_SHEET_REQUIRED_COLUMNS,
@@ -212,8 +213,9 @@ export const TEMPLATE_EXAMPLES: SheetContent = {
       '00000',
       'Testhausen',
       '+49 30 23125 000',
+      '+49 30 23125 001',
       ex(
-        'Genau eine Zeile. Tagesgrenze = Uhrzeit, ab der eine Bestellung zum neuen Geschäftstag zählt; Adresse und Telefon stehen im Fuß des Bons und dürfen leer bleiben',
+        'Genau eine Zeile. Tagesgrenze = Uhrzeit, ab der eine Bestellung zum neuen Geschäftstag zählt; Adresse und Telefon stehen im Fuß des Bons und dürfen leer bleiben. Durchstellnummer = zweite Nummer, an die die KI durchstellt, wenn das Tablet nicht erreichbar ist; Pflicht, nicht das Telefon',
       ),
     ],
   ],
@@ -430,7 +432,7 @@ function guideRows(): readonly (readonly WriteCell[])[] {
     [''],
     [h('Die Blätter')],
     [
-      'Stammdaten (restaurant.csv): genau eine Zeile. Zeitzone als Gebiet/Ort (Europe/Berlin). Tagesgrenze als HH:MM, meist 04:00, nie 02:00 bis 02:59. Adresse und Telefon stehen im Fuß des Bons und dürfen leer bleiben.',
+      'Stammdaten (restaurant.csv): genau eine Zeile. Zeitzone als Gebiet/Ort (Europe/Berlin). Tagesgrenze als HH:MM, meist 04:00, nie 02:00 bis 02:59. Adresse und Telefon stehen im Fuß des Bons und dürfen leer bleiben. Durchstellnummer ist Pflicht: die zweite Nummer, an die die KI durchstellt, wenn das Tablet nicht erreichbar ist; nicht dieselbe wie das Telefon.',
     ],
     [
       'Kategorien (kategorien.csv): Reihenfolge als ganze Zahl, je Kategorie eine andere. Größen von links ohne Lücke; ohne Größen hat ein Gericht nur einen Preis (Preis Größe 1).',

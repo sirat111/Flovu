@@ -39,6 +39,7 @@ const VALID = {
   name: 'Testlokal Beispiel (erfunden)',
   timezone: 'Europe/Berlin',
   business_day_cutoff: '04:00',
+  transfer_phone: '+49 30 23125 922',
 } as const;
 
 describe('CreateTenantInputSchema', () => {

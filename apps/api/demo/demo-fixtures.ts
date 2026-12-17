@@ -57,15 +57,21 @@ export async function seedDayRestaurant(migrator: Migrator, name: string): Promi
   return { id: tenant.id, itemId: item.itemId, variantId: item.variantId };
 }
 
-export async function seedAnnahmeCookie(
+export function seedAnnahmeCookie(db: Migrator, tenantId: string, now: Date): Promise<string> {
+  return seedStaffCookie(db, tenantId, now, 'annahme');
+}
+
+// Eine angemeldete Sitzung der Rolle am Annahme-Tablet des Restaurants.
+export async function seedStaffCookie(
   db: Migrator,
   tenantId: string,
   now: Date,
+  role: 'owner' | 'annahme',
 ): Promise<string> {
   const userId = await seedUser(db, tenantId, {
-    role: 'annahme',
+    role,
     pinHash: null,
-    displayName: 'Annahme Heute (erfunden)',
+    displayName: role === 'owner' ? 'Inhaber Heute (erfunden)' : 'Annahme Heute (erfunden)',
   });
   const deviceId = await seedDevice(db, tenantId, {
     kind: 'annahme_tablet',
