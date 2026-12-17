@@ -187,3 +187,15 @@ Gilt ab `TEMPLATE_VERSION = 7` (AP-237). Anlass: zwei Testgespräche mit Version
 - Der globale Ausweg zählt einen abgebrochenen oder unvollständigen Satz („Mein Name ist … äh …“) nicht als unverständlich; „nach zweimaligem Nachfragen“ bleibt. Kam der Name nur unvollständig an, fragt die KI noch einmal danach.
 - Fragt der Gast nach der ganzen Karte oder allgemein, was es gibt, ohne eine Sorte zu nennen, liest die KI nichts vor (die Karte kennt nur der Server) und sagt fest: „Die ganze Karte kann ich am Telefon nicht vorlesen. Sagen Sie mir gern, worauf Sie Lust haben.“ Fragen zur Karte sind kein fremdes Thema. Größen, Wahlen und Extras eines genannten Gerichts fragt sie weiter beim System ab. Die Suche des Servers findet Gerichte nur über den Anfang des Namens oder die Nummer: Eine Sorte wie „Pizza“ prüft die KI mit `check_menu_item`, das System fragt dann, welches Gericht. Nach einer Zutat ohne Gericht („Was haben Sie mit Thunfisch?“) sucht sie nicht und sagt: „Sagen Sie mir gern, welches Gericht Sie möchten.“ Was in einem Gericht ist, sagt sie nur, wenn das System es genannt hat.
 - Ob eine Sekunde reicht, zeigt erst ein Testgespräch; der nächste Schritt wäre 0,8 (anderthalb Sekunden).
+
+## Nachtrag 2026-12-17: Sprachmodell austauschbar statt fest gpt-4.1 (AP-234)
+
+Entschieden von Sirat am 2026-12-17 (E31, E32). Ändert Punkt 1: Das Sprachmodell der Vorlage ist nicht mehr fest `gpt-4.1` (E9/E30).
+
+- Das Modell kommt aus einer festen Liste erlaubter `cascading`-Text-Modelle in `packages/schemas` (`voice-retell-setup.ts`). Standard ist `gpt-6.1-terra`, geprüfter Rückweg bleibt `gpt-4.1` (Sirat: „Ja, mit Rückweg“).
+- Das Modell bleibt eine Einstellung der ganzen Vorlage: nicht je Restaurant, nicht je Gespräch, nicht je Knoten. Kein Rückfall-Modell.
+- Speech-to-Speech-Modelle bleiben ausgeschlossen — Grund wie bisher (Punkt 3): Hörhilfe-Listen je Knoten gibt es nur bei getrennter Spracherkennung, nicht bei Speech-to-Speech.
+- Ein Wechsel des Standards heißt: Modell in die Liste, Testsatz im Studio, neue Vorlagen-Version (`TEMPLATE_VERSION`). Damit läuft der Abgleich bei allen Restaurants an (Punkt 1, Folgen).
+- Eine Umstellung von Hand im Dashboard bleibt eine Abweichung, auch auf ein anderes Listenmodell. Die Gegenprobe (`readBack`/`checkLive`) vergleicht exakt mit dem gebauten Standard; die Prüflisten-Regel `model` prüft dagegen nur, ob die gebaute Einrichtung ein Listenmodell nutzt. Absichtlich unterschiedlich streng.
+- **Beleg und bewusste Abkürzung (E32):** Modellvergleich vom 2026-12-17, je Fall ein Lauf (`retell-ai/ergebnisse/bestellung/20261217-135*-A-*.md`). `gpt-6.1-terra` war in 11 von 12 Fällen strikt grün, gleichwertig zu gpt-4.1, und ist laut Retell-Bench günstiger und fähiger. Eine Quote über drei Läufe fehlt; diese Abkürzung hat Sirat bewusst gewählt (Aussage nur „hat einmal geklappt“, L6). Das Restrisiko wird an echten Testanrufen beobachtet; der Rückweg ist `gpt-4.1`.
+- Unser Code nutzt schon `model_config`, nicht die Felder, die Retell am 31.01.2027 abschaltet (`model_choice`, `model_temperature` u. a.).

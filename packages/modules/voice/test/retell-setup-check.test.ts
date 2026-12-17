@@ -104,6 +104,14 @@ describe('checkRetellSetup', () => {
       ).toEqual([]);
     });
 
+    it.each(['gpt-6.1-terra', 'gpt-4.1'])('with the model %s from the list', (model) => {
+      expect(
+        findings((s) => {
+          s.flow.model_config.primary.model = model;
+        }),
+      ).toEqual([]);
+    });
+
     it.each(['Euro-Döner (erfunden)', 'Bestellung', 'Vorlage', '1'])(
       'for a restaurant named %s',
       (restaurantName) => {
@@ -504,12 +512,41 @@ describe('checkRetellSetup', () => {
       ).toEqual(['language']);
     });
 
-    it('model', () => {
-      expect(
-        findings((s) => {
+    // Nur Text-Modelle aus der festen Liste der Vorlage; Speech-to-Speech und Duplex scheiden aus (ADR 0068).
+    it.each<[string, Mutation]>([
+      [
+        'a model outside the list',
+        (s) => {
+          s.flow.model_config.primary.model = 'gpt-5';
+        },
+      ],
+      [
+        'a smaller variant of a model in the list',
+        (s) => {
           s.flow.model_config.primary.model = 'gpt-4.1-mini';
-        }),
-      ).toEqual(['model']);
+        },
+      ],
+      [
+        'a speech-to-speech model',
+        (s) => {
+          s.flow.model_config.type = 's2s';
+          s.flow.model_config.primary.model = 'gpt-realtime';
+        },
+      ],
+      [
+        'a model of the list run as speech-to-speech',
+        (s) => {
+          s.flow.model_config.type = 's2s';
+        },
+      ],
+      [
+        'a model of the list run as duplex',
+        (s) => {
+          s.flow.model_config.type = 'duplex';
+        },
+      ],
+    ])('model — %s', (_label, mutate) => {
+      expect(findings(mutate)).toEqual(['model']);
     });
 
     it.each<[string, Mutation]>([

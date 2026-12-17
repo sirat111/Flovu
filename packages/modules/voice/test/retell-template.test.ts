@@ -14,8 +14,10 @@ import {
   RETELL_QUOTE_OUTCOME_FIELDS,
   RETELL_QUOTE_VARIABLE_FIELDS,
   RETELL_QUOTE_VARIABLES,
+  RETELL_MODELS,
   RETELL_SETUP_LIMITS,
   RetellCreateOrderParametersSchema,
+  RetellModelSchema,
   RetellSetupSchema,
   type RetellFlow,
   type RetellNode,
@@ -37,7 +39,7 @@ import {
 // Die Vorlage im Retell-Adapter (ADR 0068 Punkt 1): aus einer `AgentSpec` die Einrichtung als Daten, Ablauf nach
 // Variante A des Studios. Geprüft werden Regeln, nicht Wortlaute — außer der KI-Ansage S1, die wörtlich und als erster
 // Satz kommt ([FEST 14]). Herkunft der Werte: Leitplanken R1–R14 (`retell-ai/flow/bestellung/leitplanken.md`),
-// Fristen aus `funktionen.md` §1, Modell nach E27. Erfundene Namen, Server unter `.invalid`.
+// Fristen aus `funktionen.md` §1, Modell nach E31 und E32. Erfundene Namen, Server unter `.invalid`.
 
 // R8 und `funktionen.md` §1: die drei Prüf-Funktionen mit 4 s und ohne Wiederholung, `create_order` mit 8 s und genau
 // einer Wiederholung (ADR 0070 Punkt 4). Die Übergabe an einen Menschen beantwortet der Server heute nicht. Die gemerkte
@@ -148,9 +150,60 @@ describe('buildRetellSetup', () => {
     expect(generated().agent.language).toBe('de-DE');
   });
 
-  it('uses the model of the template', () => {
-    expect(RETELL_MODEL).toBe('gpt-4.1');
-    expect(generated().flow.model_config.primary.model).toBe(RETELL_MODEL);
+  describe('the language model', () => {
+    // Die Vorlage nimmt ihr Modell aus einer festen Liste erlaubter Text-Modelle (`cascading`), Standard
+    // `gpt-6.1-terra`, `gpt-4.1` als geprüfter Rückweg (ADR 0068).
+    it('takes it from a fixed list of text models, with gpt-6.1-terra as the default', () => {
+      expect([...RETELL_MODELS]).toEqual(['gpt-6.1-terra', 'gpt-4.1']);
+      expect(RetellModelSchema.options).toEqual([...RETELL_MODELS]);
+      expect(RETELL_SETUP_LIMITS.model).toBe('gpt-6.1-terra');
+      expect(RetellModelSchema.safeParse(RETELL_SETUP_LIMITS.model).success).toBe(true);
+      expect(RETELL_MODEL).toBe(RETELL_SETUP_LIMITS.model);
+    });
+
+    it('accepts no model outside the list', () => {
+      for (const model of ['gpt-5', 'gpt-4.1-mini', 'gpt-realtime', '']) {
+        expect(RetellModelSchema.safeParse(model).success).toBe(false);
+      }
+    });
+
+    it('sets the default as a cascading text model, at temperature 0', () => {
+      expect(generated().flow.model_config).toEqual({
+        type: 'cascading',
+        primary: { model: 'gpt-6.1-terra' },
+        temperature: 0,
+      });
+    });
+
+    // Retell schaltet die alten Modellfelder ab; gesendet wird das Modell nur in `model_config.primary.model`.
+    it('sends none of the old model fields, at no depth of flow or agent', () => {
+      const LEGACY = new Set([
+        'model',
+        'model_choice',
+        'model_temperature',
+        's2s_model',
+        'backup_model',
+      ]);
+      const found: string[] = [];
+      const walk = (value: unknown, path: string): void => {
+        if (Array.isArray(value)) {
+          value.forEach((item, i) => {
+            walk(item, `${path}[${String(i)}]`);
+          });
+          return;
+        }
+        if (typeof value !== 'object' || value === null) return;
+        for (const [key, inner] of Object.entries(value)) {
+          const at = `${path}.${key}`;
+          if (LEGACY.has(key) && at !== 'flow.model_config.primary.model') found.push(at);
+          walk(inner, at);
+        }
+      };
+      const { flow, agent } = generated();
+      walk(flow, 'flow');
+      walk(agent, 'agent');
+      expect(found).toEqual([]);
+    });
   });
 
   describe('functions', () => {
@@ -1153,7 +1206,7 @@ describe('the order from the quote to create_order', () => {
   };
 
   it('is a new version of the template', () => {
-    expect(RETELL_TEMPLATE_VERSION).toBe(7);
+    expect(RETELL_TEMPLATE_VERSION).toBe(8);
   });
 
   it('passes the setup check with a node that creates the order', () => {
