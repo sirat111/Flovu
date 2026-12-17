@@ -44,6 +44,7 @@ const RULE_LABELS: Readonly<Record<RetellSetupRule, string>> = {
   contact_memory: 'Kontaktgedächtnis und DNC-Erkennung aus',
   max_call_duration: 'Höchstdauer eines Anrufs',
   silence: 'Erinnerung und Ende bei Stille',
+  turn_taking: 'Wartezeit nur, wo der Gast bestellt, angepasst an sein Tempo',
   function_endpoint: 'ein Eingang für alle Funktionen, mit signiertem Anruf',
   function_unknown: 'nur Funktionen, die der Server beantwortet',
   function_timeout: 'Frist und Wiederholung je Funktion',

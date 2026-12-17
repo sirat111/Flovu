@@ -339,6 +339,8 @@
     ],
     section,
     waiting: () => open.length > 0,
+    // Auch die älteren, die der Server nur zählt (Zähler an der Leiste).
+    count: () => open.length + (scene?.more ?? 0),
     closeUndo,
     doneList,
     sheet,

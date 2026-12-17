@@ -3,6 +3,7 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type Request } from '@playwright/test';
+import { ackButton, acknowledgeAll, inject } from './live-aufbau.js';
 
 // Ende-zu-Ende: eine neue App-Fassung kommt auf das laufende Tablet (Q63), mit dem echten Service Worker
 // gegen den echten Server. Die neue Fassung entsteht, indem die gebaute `sw.js` andere Bytes bekommt; nach
@@ -230,6 +231,7 @@ test.describe('Neue App-Fassung auf dem laufenden Tablet', () => {
       await page.emulateMedia({ colorScheme });
       await signIn(page);
       await controlledAfterReload(page);
+      await acknowledgeAll(page);
       await startFreshQuiet(page);
       await expect(
         page.getByRole('navigation', { name: 'Ansichten' }).getByText(RELOAD_NOTE),
@@ -260,6 +262,7 @@ test.describe('Neue App-Fassung auf dem laufenden Tablet', () => {
     await page.clock.install();
     await signIn(page);
     await controlledAfterReload(page);
+    await acknowledgeAll(page);
     await markDocument(page);
     let loads = 0;
     page.on('load', () => {
@@ -310,6 +313,7 @@ test.describe('Neue App-Fassung auf dem laufenden Tablet', () => {
     await page.clock.install();
     await signIn(page);
     await workerActive(page);
+    await acknowledgeAll(page);
     expect(await page.evaluate(() => navigator.serviceWorker.controller)).toBeNull();
     await markDocument(page);
 
@@ -386,10 +390,41 @@ test.describe('Neue App-Fassung auf dem laufenden Tablet', () => {
     });
   }
 
+  // Ein Neuladen risse das Klingeln ab, und der Browser könnte den Ton danach sperren.
+  test('solange eine Bestellung klingelt, lädt die App nicht neu; quittiert, lädt sie', async ({
+    page,
+  }) => {
+    await page.clock.install();
+    await signIn(page);
+    await controlledAfterReload(page);
+    await acknowledgeAll(page);
+    await markDocument(page);
+    const injected = inject('order');
+    expect(injected.ok, injected.error).toBe(true);
+    await expect(ackButton(page)).toBeVisible();
+    await expect(page.getByRole('button', { name: '1 Minute stumm' })).toBeVisible();
+
+    await versionWaits(page);
+    await expect(page.getByText(WAITING_NOTE)).toBeVisible();
+    await advanceClock(page, QUIET_PERIOD);
+    await expect(page.getByText(RELOAD_NOTE)).toHaveCount(0);
+    expect(await stillSameDocument(page)).toBe(true);
+
+    await acknowledgeAll(page);
+    await expect(page.getByText(WAITING_NOTE)).toHaveCount(0);
+    await expect(page.locator('.nav__version').getByText(RELOAD_NOTE)).toBeVisible();
+    const reloaded = page.waitForEvent('load');
+    await advanceClock(page, QUIET_PERIOD);
+    await reloaded;
+    await expect(page.getByRole('heading', { name: 'Lieferungen' })).toBeVisible();
+    expect(await stillSameDocument(page)).toBe(false);
+  });
+
   test('eine Berührung schiebt die Übernahme hinaus', async ({ page }) => {
     await page.clock.install();
     await signIn(page);
     await controlledAfterReload(page);
+    await acknowledgeAll(page);
     await markDocument(page);
 
     await startFreshQuiet(page);

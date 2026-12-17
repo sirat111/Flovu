@@ -528,6 +528,8 @@
     ['vorbestellungspaeter', 'Vorbestellung · heute keine'],
     ['kombi', 'Kombi · Detail 0415'],
     ['kombinotbetrieb', 'Kombi · Notbetrieb'],
+    ['tonaus', 'Live · Ton gesperrt'],
+    ['standalt', 'Live · Stand nicht abrufbar'],
     ...calls.states,
   ];
 
@@ -555,6 +557,7 @@
           <div class="seg seg--new" role="group" aria-label="Neue Bestellung">${v.newOrderTypes.map((t) => `<button type="button" class="btn" ${newAttrs(v, t)}>${I('plus')} ${t.label}</button>`).join('')}</div>
         </div>
       </header>
+      ${window.fluvoLiveNotes({ ringing: v.online ? ack.length : 0, ...window.fluvoLiveStates[new URLSearchParams(location.search).get('state')] })}
       ${
         // Offline ist Pflicht-Meldung (FA-14) und steht deshalb über der Jetzt-Leiste.
         notes.some((a) => a.kind === 'offline')
@@ -585,7 +588,7 @@
       }
       </main>
       <footer class="foot">${calls.doneList()}${v.done.length ? `<a class="btn foot__all" href="${todayHref}">${I('calendar')}Erledigt heute: ${v.done.length} · alle ${v.done.length + v.open.length - preLater.length} von heute ansehen</a>` : ''}</footer>
-      ${window.fluvoNav('orders', staff)}
+      ${window.fluvoNav('orders', staff, calls.count())}
       ${calls.sheet()}
       ${calls.toast()}
       ${ui.late ? lateSheet(v.open.find((o) => o.order_number === ui.late.no), v) : ''}

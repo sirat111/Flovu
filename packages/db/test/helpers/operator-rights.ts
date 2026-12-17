@@ -1,10 +1,12 @@
 import type { OperatorTableGrant } from '@fluvo/db/maintenance';
 import type { Client } from 'pg';
 
-// Zwei Vergleiche zwischen der Datenbank und `OPERATOR_TABLE_GRANTS` (ADR 0069, Nachtrag 2026-12-16 Punkt 5):
+// Drei Vergleiche zwischen der Datenbank und `OPERATOR_TABLE_GRANTS` (ADR 0069, Nachtrag 2026-12-16 Punkt 5):
 //  - die Rechte von `fluvo_operator` auf Tabelle und Spalten, in beide Richtungen: ein Recht über die Liste hinaus ist
 //    ein Befund, ein gelistetes, das fehlt, ebenso. Die Liste selbst darf auf einer Tabelle je Restaurant weder
 //    Einfügen noch Ändern für die ganze Tabelle nennen und Kennung und Anlagedatum nie unter den änderbaren Spalten;
+//  - keines dieser Rechte darf `fluvo_operator` weitergeben (`WITH GRANT OPTION`). Die Abfragen auf das Recht selbst
+//    sehen das nicht: Sie antworten mit und ohne Weitergabe gleich;
 //  - eine Policy, die (auch) für `fluvo_operator` gilt, gibt es nur auf gelisteten Tabellen, in keinem Schema sonst.
 // Bewusst nicht in `index.ts`, wie der Wächter in per-tenant-policies.ts.
 
@@ -101,6 +103,24 @@ export async function operatorGrantProblems(client: Client, grants: Grants): Pro
       ),
     ];
   });
+}
+
+const withGrantOption = (privileges: readonly string[]): string =>
+  privileges.map((privilege) => `${privilege} WITH GRANT OPTION`).join(', ');
+
+// Jede Tabelle oder Sicht außerhalb der Kataloge, deren Rechte `fluvo_operator` ganz oder für eine Spalte weitergeben darf.
+export async function passableOperatorRights(client: Client): Promise<string[]> {
+  const result = await client.query<{ name: string }>(
+    `select n.nspname || '.' || c.relname as name
+       from pg_class c
+       join pg_namespace n on n.oid = c.relnamespace
+      where c.relkind in ('r', 'p', 'v', 'm', 'f')
+        and n.nspname <> 'information_schema' and n.nspname !~ '^pg_'
+        and (has_table_privilege($1, c.oid, $2) or has_any_column_privilege($1, c.oid, $3))
+      order by 1`,
+    [OPERATOR_ROLE, withGrantOption(TABLE_PRIVILEGES), withGrantOption(COLUMN_PRIVILEGES)],
+  );
+  return result.rows.map((row) => `${row.name}: ${OPERATOR_ROLE} may pass its right on`);
 }
 
 export async function unlistedOperatorPolicies(client: Client, grants: Grants): Promise<string[]> {

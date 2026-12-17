@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type MouseEvent, type ReactNode } from 'react';
 import { keepFocusInside } from '../focus-trap';
+import { SheetHead } from '../SheetHead';
 import { useSheetTapGuard } from './use-sheet-tap-guard';
 
 // Rückfrage als modales Blatt (Prototyp annahme-bestellung, `emptySheet`/`confirmSheet`): „Trotzdem
@@ -84,11 +85,7 @@ export function ConfirmSheet({
         onKeyDown={keepFocusInside}
         onPointerDown={touch}
       >
-        <div className="sheet__head">
-          <h2 id={titleId} ref={headingRef} tabIndex={-1}>
-            {title}
-          </h2>
-        </div>
+        <SheetHead titleId={titleId} title={title} headingRef={headingRef} />
         <div id={bodyId}>{children}</div>
         <div className="sheet__actions">
           <button type="button" className="btn btn--primary btn--big" onClick={onPrimary}>

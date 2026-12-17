@@ -7,6 +7,7 @@ import {
   type PollAnswer,
 } from '../connectivity/use-background-poll';
 import { reportClientError } from '../error-report/client-error-report';
+import { useReloadOnRevision } from '../live/use-reload-on-revision';
 import { useServerClock } from '../orders/order-clock';
 import { useWorkHold } from '../pwa/work-holds';
 import {
@@ -37,6 +38,10 @@ export interface CallbackTicketsOptions {
   readonly offline?: boolean | undefined;
   // Die Übersicht ist nicht zu sehen.
   readonly paused?: boolean | undefined;
+  // Kennung des Stands am Server (Live-Meldung); eine andere lädt die Liste sofort nach.
+  readonly revision?: string | null | undefined;
+  // Neue Zettel, die schon angesagt sind.
+  readonly heard?: ReadonlySet<string> | undefined;
 }
 
 export interface CallbackTicketsView {
@@ -45,6 +50,8 @@ export interface CallbackTicketsView {
   // Ältere offene, die der Server nur zählt.
   readonly openMore: number;
   readonly openCount: number;
+  // Am Tablet erledigt, auch wenn der Server noch nichts davon weiß.
+  readonly hidden: ReadonlySet<string>;
   readonly resolved: readonly CallbackTicketView[];
   readonly fresh: ReadonlySet<string>;
   // Uhr des Servers; `null`, solange keine Liste da ist.
@@ -65,7 +72,13 @@ export interface CallbackTicketsView {
 
 export function useCallbackTickets(
   api: CallbackTicketsApi | undefined,
-  { onSessionExpired, offline = false, paused = false }: CallbackTicketsOptions = {},
+  {
+    onSessionExpired,
+    offline = false,
+    paused = false,
+    revision = null,
+    heard,
+  }: CallbackTicketsOptions = {},
 ): CallbackTicketsView {
   const [state, dispatch] = useReducer(callbacksReducer, INITIAL_CALLBACKS);
   const ask = useMemo(
@@ -80,11 +93,12 @@ export function useCallbackTickets(
   );
   const { unknownSince, refresh } = useBackgroundPoll(ask, {
     route: LIST_ROUTE,
-    onValue: (list) => dispatch({ type: 'loaded', list }),
+    onValue: (list) => dispatch({ type: 'loaded', list, heard }),
     onSessionExpired,
     offline,
     paused,
   });
+  useReloadOnRevision(revision, refresh);
 
   const onExpiredRef = useRef(onSessionExpired);
   const offlineRef = useRef(offline);
@@ -173,6 +187,7 @@ export function useCallbackTickets(
     open,
     openMore: state.list?.open_more ?? 0,
     openCount: openCountOf(state),
+    hidden: state.hidden,
     resolved: state.list?.resolved ?? [],
     fresh: state.fresh,
     nowMs: clock?.nowMs ?? null,

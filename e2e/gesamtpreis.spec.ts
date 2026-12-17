@@ -2,6 +2,7 @@ import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page, type Response } from '@playwright/test';
+import { acknowledgeAll } from './live-aufbau.js';
 
 // Ende-zu-Ende „Gesamtpreis von Hand“ (ADR 0046, ADR 0048) im echten Browser gegen den echten Server mit
 // Seed-Daten: Die Summenzeile im Zettel ist ein Knopf „…, Gesamtpreis ändern“; das Blatt nimmt einen
@@ -685,6 +686,8 @@ test.describe('Annahme · Gesamtpreis von Hand', () => {
     page,
   }) => {
     await signIn(page, seed);
+    // Klingelt es, steht im Blatt zuerst „1 Minute stumm“; geprüft wird hier der Weg durch das Blatt.
+    await acknowledgeAll(page);
     await pickupWithFunghi(page);
 
     await sumButton(page).focus();

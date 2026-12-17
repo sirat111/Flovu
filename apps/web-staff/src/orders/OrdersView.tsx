@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState, type RefObject } from 'react';
 import type { OpenOrdersResponse } from '@fluvo/schemas';
-import type { OrdersApi } from '../api/orders';
+import type { ListOrdersResult, OrdersApi } from '../api/orders';
 import type { OrderPrintCopiesApi } from '../api/printing';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
 import { ORDER_GONE_TEXT, reprintDoneText } from '../amend/ReprintNoticeDialog';
@@ -12,6 +12,8 @@ import {
   useReloadOnReturn,
   type ReloadStamp,
 } from '../connectivity/page-reload';
+import { useOnVisible } from '../connectivity/use-on-visible';
+import { useReloadOnRevision } from '../live/use-reload-on-revision';
 import { useOverviewCallbacks, type OverviewCallbacks } from '../callbacks/use-overview-callbacks';
 import { PrintStatusNotes, printNoteButtonsIn } from '../printing/PrintStatusNotes';
 import { useHoldPrintSaid } from '../printing/print-said';
@@ -65,8 +67,8 @@ import {
 
 // Übersicht: offene Bestellungen in Spalten, darunter der Fuß „Erledigt heute: N“ (Prototyp
 // annahme-uebersicht; die erledigten Bestellungen selbst zeigt die Seite „Heute“). Lädt beim Öffnen, auf
-// Knopfdruck und wenn die Seite wieder sichtbar wird — nie, solange schon ein Abruf läuft, und ohne
-// Dauer-Polling. Die erledigte Liste wird daneben für die Zahl im Fuß abgerufen; scheitert sie, fehlt nur
+// Knopfdruck, wenn die Seite wieder sichtbar wird und sobald der Server eine Änderung meldet (`live`,
+// ADR 0076). Die erledigte Liste wird daneben für die Zahl im Fuß abgerufen; scheitert sie, fehlt nur
 // die Zahl, die Übersicht bleibt. Ist heute sicher noch nichts da, steht statt der Spalten der Leerzustand:
 // dafür müssen beide Listen frisch, vollständig und leer sein, bei bestehender Verbindung. Sein Titel steht
 // dann in einer Status-Region, die von Anfang an im Baum hängt: Die Hülle setzt beim Ende des Ladens keinen
@@ -176,6 +178,10 @@ function notesAnnouncement(list: OpenOrdersResponse, incompleteBefore: number): 
   return parts.length > 0 ? parts.join(' ') : null;
 }
 
+function failureOf(status: ListOrdersResult['status']): LoadFailureKind {
+  return status === 'network' || status === 'timeout' ? status : 'error';
+}
+
 const NO_ORDERS: OpenOrdersResponse['orders'] = [];
 
 function listPhaseOf(state: ViewState): ListPhase {
@@ -237,6 +243,10 @@ export interface OrdersViewProps {
   readonly printStatus?: PrintStatusView | undefined;
   // Rückruf-Zettel der Hülle; ohne Angabe gibt es den Abschnitt „Zurückrufen“ nicht.
   readonly callbacks?: OverviewCallbacks | undefined;
+  // Live-Meldung der Hülle: Kennung des Stands (eine andere lädt die Liste nach) und der Anstoß, ihn nach einem eigenen
+  // Befehl sofort zu erfragen; ohne Angabe lädt die Übersicht nur aus den übrigen Anlässen.
+  readonly ordersRevision?: string | null | undefined;
+  readonly onCommandDone?: (() => void) | undefined;
 }
 
 export function OrdersView({
@@ -254,6 +264,8 @@ export function OrdersView({
   printingApi,
   printStatus: printView,
   callbacks,
+  ordersRevision = null,
+  onCommandDone,
 }: OrdersViewProps) {
   const changes = useOutageChanges(connection);
   const [state, dispatch] = useReducer(reducer, stampOf(changes), (stamp): ViewState => ({
@@ -264,7 +276,7 @@ export function OrdersView({
   // Wie die Liste über einen Reducer gesetzt: das Setzen geschieht erst nach dem Abruf.
   const [done, setDone] = useReducer(latestDone, null);
   // Läuft ein Abruf, startet Neu laden keinen zweiten; nur das Ergebnis des jüngsten Abrufs zählt.
-  const inFlightRef = useRef(false);
+  const runningRef = useRef<{ readonly announce: boolean; readonly say: Say | null } | null>(null);
   const requestRef = useRef(0);
   const doneRequestRef = useRef(0);
   // Beide Abrufe können dieselbe abgelaufene Sitzung melden; nach oben geht sie nur einmal.
@@ -345,10 +357,10 @@ export function OrdersView({
   }, [api, reportExpired]);
 
   const fetchOpen = useCallback(
-    async (announce: boolean) => {
+    async (announce: boolean, say: Say | null = null) => {
       requestRef.current += 1;
       const request = requestRef.current;
-      inFlightRef.current = true;
+      runningRef.current = { announce, say };
       const current = () => mountedRef.current && request === requestRef.current;
       const fail = (failure: LoadFailureKind) => dispatch({ type: 'failed', failure });
       try {
@@ -362,16 +374,14 @@ export function OrdersView({
         } else if (result.status === 'session_expired') {
           dispatch({ type: 'expired' });
           reportExpired();
-        } else if (result.status === 'network' || result.status === 'timeout') {
-          fail(result.status);
         } else {
-          fail('error');
+          fail(failureOf(result.status));
         }
       } catch {
         // Die API wirft vertragsgemäß nicht; tut sie es doch, bleibt die Seite nicht im Laden hängen.
         if (current()) fail('error');
       } finally {
-        if (request === requestRef.current) inFlightRef.current = false;
+        if (request === requestRef.current) runningRef.current = null;
       }
     },
     [api, reportExpired],
@@ -385,9 +395,9 @@ export function OrdersView({
   const startReload = useCallback(
     (announce: boolean, overtake = false, say: Say | null = null) => {
       // Nach dem Sitzungsende wird nicht mehr geladen.
-      if (expiredRef.current || (inFlightRef.current && !overtake)) return;
+      if (expiredRef.current || (runningRef.current !== null && !overtake)) return;
       dispatch({ type: 'reload', fetch: { stamp: { count: changeCount, backCount }, say } });
-      void fetchOpen(announce);
+      void fetchOpen(announce, say);
       void fetchDoneCount();
     },
     [fetchOpen, fetchDoneCount, changeCount, backCount],
@@ -397,8 +407,18 @@ export function OrdersView({
   // der Verbindung) still: keine Ansage der Hinweise, kein angesagtes Scheitern.
   const reload = useCallback(() => startReload(true, false, 'hand'), [startReload]);
   const reloadOnReturn = useCallback(() => startReload(false), [startReload]);
-  const reloadAfterCommand = useCallback(() => startReload(false, true, 'command'), [startReload]);
+  const reloadAfterCommand = useCallback(() => {
+    startReload(false, true, 'command');
+    onCommandDone?.();
+  }, [startReload, onCommandDone]);
   const reloadAfterOutage = useCallback(() => startReload(false, true), [startReload]);
+  // Gemeldete Änderung: Ein laufender Abruf kann den Stand davor bringen. Was an ihm hängt (Tipp auf „Neu laden“,
+  // Befehl), übernimmt der neue; für sich ist das Nachladen still.
+  const reloadOnSignal = useCallback(() => {
+    const overtaken = runningRef.current;
+    startReload(overtaken?.announce ?? false, true, overtaken?.say ?? null);
+  }, [startReload]);
+  useReloadOnRevision(ordersRevision, reloadOnSignal);
   const returnPending = useReloadOnReturn(state.fetch.stamp, changes, reloadAfterOutage);
 
   // Erstes Laden: der Anfangszustand ist schon „lädt".
@@ -407,13 +427,7 @@ export function OrdersView({
     void fetchDoneCount();
   }, [fetchOpen, fetchDoneCount]);
 
-  useEffect(() => {
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') reloadOnReturn();
-    };
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => document.removeEventListener('visibilitychange', onVisibility);
-  }, [reloadOnReturn]);
+  useOnVisible(reloadOnReturn);
 
   // Zurück-/Vor-Taste: die Adresse bestimmt, ob und welches Blatt offen ist.
   useEffect(() => {

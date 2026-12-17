@@ -966,7 +966,7 @@ export {
 } from './operator-audit-action.js';
 // Verzeichnis der Restaurants im Betreiber-Teil (ADR 0069, Nachtrag 2026-12-10).
 export { TenantDirectoryEntrySchema, type TenantDirectoryEntry } from './tenant-directory.js';
-// Kundenliste des Betreiber-Bereichs: Antworten der beiden Lesewege.
+// Kundenliste des Betreiber-Bereichs und der Weg in den Betrieb eines Kunden (ADR 0075).
 export {
   OperatorCustomerSchema,
   type OperatorCustomer,
@@ -974,6 +974,10 @@ export {
   type OperatorCustomersResponse,
   OperatorCustomerResponseSchema,
   type OperatorCustomerResponse,
+  OperatorCustomerAccessBodySchema,
+  type OperatorCustomerAccessBody,
+  OperatorCustomerAccessResponseSchema,
+  type OperatorCustomerAccessResponse,
 } from './operator-customers.js';
 // Preisliste des Betreiber-Bereichs: Fassungen, Antworten der drei Wege und Umrechner für getippte Werte.
 export {
@@ -1616,6 +1620,15 @@ export {
   ResolveCallbackTicketResponseSchema,
   type ResolveCallbackTicketResponse,
 } from './http/callback-ticket-list.js';
+// Live-Meldung am Annahme-Tablet: Kennungen und Zahlen ohne Personendaten (ADR 0076).
+export {
+  LIVE_STATE_CALLBACK_LIMIT,
+  LIVE_STREAM_BEAT_MS,
+  LIVE_STREAM_EVENTS,
+  LIVE_STREAM_SILENCE_MS,
+  LiveStateSchema,
+  type LiveState,
+} from './http/live-state.js';
 
 // HTTP-Grenze: Tageszahlen mit Summe laut Bons (nur Anzeige, ADR 0033) und Öffnungsstand der Inhaber-Übersicht
 export {
@@ -2040,6 +2053,7 @@ export {
   RETELL_FUNCTIONS_PATH,
   RETELL_EVENTS_PATH,
   RETELL_SETUP_LIMITS,
+  RETELL_LISTENING_NODE_IDS,
   VOICE_FUNCTION_DEADLINE_MS,
   VOICE_CREATE_ORDER_DEADLINE_MS,
   RETELL_FUNCTION_TIMEOUT_MARGIN_MS,
@@ -2071,8 +2085,11 @@ export {
   RetellTransitionConditionSchema,
   RetellEdgeSchema,
   type RetellEdge,
+  RETELL_MODELS,
   RETELL_NODE_TYPES,
+  RetellModelSchema,
   RetellNodeTypeSchema,
+  type RetellModel,
   type RetellNodeType,
   RetellNodeSchema,
   type RetellNode,

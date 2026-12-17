@@ -12,6 +12,7 @@ import {
   operatorAreaFromEnv,
   operatorBillingDetailsFromEnv,
   operatorCustomerAccessFromEnv,
+  restaurantOriginFor,
 } from './operator/env.js';
 import { parseServerEnv } from './server-env.js';
 import { assertBuiltApps } from './static-dir.js';
@@ -45,10 +46,9 @@ const operatorArea = operatorAreaFromEnv(
 );
 // Zugriff des Betreibers auf den Betrieb eines Restaurants (ADR 0075 Nachtrag 2026-12-14 Punkt 4): eigener Schalter,
 // Standard aus, nur mit Betreiber-Bereich.
-const operatorCustomerAccess = operatorCustomerAccessFromEnv(
-  process.env,
-  operatorArea !== undefined,
-);
+const customerAccess = operatorCustomerAccessFromEnv(process.env, operatorArea !== undefined)
+  ? { restaurantOrigin: restaurantOriginFor(config) }
+  : undefined;
 // Rechnungsdaten je Kunde (ADR 0069, Nachtrag 2026-12-16): ebenso eigener Schalter, Standard aus.
 const operatorBillingDetails = operatorBillingDetailsFromEnv(
   process.env,
@@ -120,6 +120,8 @@ const app = buildApp({
   quoteCleanup: { initialDelayMs: 0, intervalMs: 60_000 },
   // Waechter-Takt des Drucks (ADR 0060): alle halbe Minute; ein Bon wartet ab zwei Minuten auf eine Meldung.
   printWatch: { initialDelayMs: 30_000, intervalMs: 30_000 },
+  // Live-Meldung (ADR 0076): lauscht auf einer eigenen Datenbank-Verbindung und nimmt offene Leitungen der Tablets an.
+  live: {},
   // Fehler-Meldeweg (ADR 0060): „nur Protokoll“ ohne Einstellung, sonst Protokoll plus Nachricht an den Waechter.
   appVersion: {
     current: errorReportConfig.version,
@@ -156,7 +158,7 @@ const app = buildApp({
         operator: {
           ...operatorArea,
           staticDir: config.operatorStaticDir,
-          ...(operatorCustomerAccess ? { customerAccess: {} } : {}),
+          ...(customerAccess === undefined ? {} : { customerAccess }),
           billingDetails: operatorBillingDetails,
         },
       }),
@@ -171,6 +173,11 @@ if (config.throttleProfile !== 'standard') {
     { event: 'throttle_profile', profile: config.throttleProfile },
     'throttle limits widened',
   );
+}
+// Der Zugriff auf den Betrieb eines Restaurants hat ausser dieser Einstellung keinen Riegel (ADR 0075): Ist er an, soll
+// es auffallen.
+if (customerAccess !== undefined) {
+  app.log.warn({ event: 'operator.customer_access_on' }, 'operator access to restaurants is on');
 }
 warnIfLogOnlyBehindProxy(config, errorReportConfig, app.log);
 warnIfWatcherNotRearmed(errorReportConfig, app.log);

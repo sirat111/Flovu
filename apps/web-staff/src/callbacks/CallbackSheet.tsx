@@ -23,6 +23,7 @@ import { ORDER_TYPE_LABEL } from '../orders/format';
 import { useSheetEscape } from '../orders/use-sheet-escape';
 import { SheetPrintSaidRegion } from '../printing/print-said';
 import { useWorkHold } from '../pwa/work-holds';
+import { SheetLiveNote } from '../live/SheetLiveNote';
 import {
   REASON_TEXT,
   ageText,
@@ -399,6 +400,7 @@ export function CallbackSheet({
             Schließen
           </button>
         </div>
+        <SheetLiveNote headingRef={headingRef} />
         <p className="call__why" id={reasonId}>
           <b>{REASON_TEXT[ticket.reason]}</b>
           <span>{`wartet ${ageText(ticket.created_at, nowMs)}`}</span>

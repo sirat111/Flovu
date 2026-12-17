@@ -6,6 +6,7 @@ import { ADVANCE_ACTION, UNLOCKED, type CommandLock, type OrderTarget } from './
 import type { AcknowledgeHandler, AdvanceHandler, OpenOrderHandler } from './OrderColumns';
 import { ORDER_TYPE_LABEL, formatClock, formatListAddress } from './format';
 import { needsAcknowledgement } from './needs-ack';
+import { useRingingNow } from '../live/SheetLiveNote';
 import { dueSoonText, timeMarksOf, type OrderClock } from './order-clock';
 
 // Jetzt-Leiste (Prototyp annahme-uebersicht, `nowBar()`): genau die dringendste Bestellung, in der Reihenfolge
@@ -29,6 +30,8 @@ export interface NowBarProps {
   readonly onAdvance?: AdvanceHandler;
   // Zeit umstellen; ohne Angabe gibt es den Weg nicht.
   readonly onTime?: ((target: OrderTarget, trigger: HTMLElement) => void) | undefined;
+  // Es klingelt gerade hörbar (Live-Meldung, ADR 0076): „Quittieren“ leuchtet. Ohne Angabe gilt der Stand der Hülle.
+  readonly ringing?: boolean;
 }
 
 export function NowBar({
@@ -41,7 +44,10 @@ export function NowBar({
   businessDay = '',
   onAdvance,
   onTime,
+  ringing: ringingGiven,
 }: NowBarProps) {
+  const ringingNow = useRingingNow();
+  const ringing = ringingGiven ?? ringingNow;
   const ref = useStickyHeight();
   if (orders.length === 0) return null;
   const waiting = orders.filter(needsAcknowledgement);
@@ -161,7 +167,12 @@ export function NowBar({
         <b>{what.join(' · ')}</b>
       </div>
       <div className="now__actions">
-        <AcknowledgeButton order={first} lock={lock} onAcknowledge={onAcknowledge} />
+        <AcknowledgeButton
+          order={first}
+          lock={lock}
+          onAcknowledge={onAcknowledge}
+          ringing={ringing}
+        />
         <button
           type="button"
           className="btn btn--big"
@@ -191,17 +202,21 @@ function AcknowledgeButton({
   order,
   lock,
   onAcknowledge,
+  ringing,
 }: {
   readonly order: OpenOrderListItem;
   readonly lock: CommandLock;
   readonly onAcknowledge: AcknowledgeHandler;
+  readonly ringing: boolean;
 }) {
   const busy = lock.acknowledgingId === order.id;
+  // Nur, was gerade klingelt: Nach dem Notdruck ist es still, und ein gesperrter Knopf soll nicht locken.
+  const lit = ringing && order.printed_unacknowledged !== true && !busy && !lock.locked;
   const label = order.printed_unacknowledged === true ? 'Nachträglich quittieren' : 'Quittieren';
   return (
     <button
       type="button"
-      className="btn btn--big btn--attention"
+      className={lit ? 'btn btn--big btn--attention btn--ringing' : 'btn btn--big btn--attention'}
       aria-busy={busy || undefined}
       aria-disabled={lock.locked || undefined}
       aria-describedby={lock.blockedReason === undefined ? undefined : COMMANDS_BLOCKED_ID}

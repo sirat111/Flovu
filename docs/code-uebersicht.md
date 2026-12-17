@@ -60,11 +60,12 @@ Gestrichelt: geplant oder nicht angeschlossen.
 
 ### `apps/api` — der Server
 
-- *Wofür:* Einziger Weg zu den Daten: prüft jede Anfrage, nimmt Restaurant und Rolle aus der Sitzung.
+- *Wofür:* Einziger Weg zu den Daten: prüft jede Anfrage.
 - *Was drin ist:* Start (`pnpm serve`) mit **Startprüfung**, HTTPS selbst oder hinter dem Türsteher, Sicherheits-Header, **Drosseln**, Verteiler, **Takte**, minütliches Löschen alter Angebote.
 - *Routen:* Bestellungen samt Ausfall-Lesestand; Einrichtungs-Link; Kundensuche zur Übernahme; hinter der **Inhaber-Sperre** Pflege, Tageszahlen, Löschfristen. `cloudprnt.ts` ist der **Abhol-Weg** des Druckers; dazu **Nachdruck**-Wunsch und Tablet-Fehler.
 - *Telefon-Eingang* (`routes/voice-retell*.ts`): Türen für **Anruf-Ereignisse** und **Funktionsaufrufe** von Retell, nur von der **Erlaubnisliste** mit **Signatur**; der **Agent** bestimmt das Restaurant. Nach einer **Frist** kommt „ich verbinde Sie", bei „Bestellung anlegen" nach 6 s „gleich nochmal versuchen" (503), für Test-Restaurants zur Probe kürzer einstellbar. Endet ein Anruf mit gültigem Angebot ohne Bestellung, meldet fluvo. Ohne Schlüssel und Absenderliste zu.
 - *Meldeweg* (`error-report/`, [ADR 0060](decisions/0060-fehler-meldeweg-ohne-sentry.md)): Fehler von Server und Tablet gehen an einen **Meldepunkt**, hinaus nur feste Kennungen, gebündelt an den **Wächter**.
+- *Live-Meldung* (`live-lines.ts`, [ADR 0076](decisions/0076-live-meldung-sse-und-signal-aus-der-datenbank.md)): sagt dem Tablet „neu laden“.
 - *Server-Log* (`logger.ts`, `log-sanitize.ts`): schwärzt Personendaten, Freitext und Geheimnisse; stört nie eine Anfrage.
 - *Betreiber-Befehle* (`ops/`): Restaurant anlegen (`tenant:create`, `--test` für Test-Restaurants) oder aus CSV einrichten (`onboard`), Drucker registrieren, Zustellungen neu anstoßen, Löschregister nachspielen, Telefon-KI verwalten (`voice:…`), Straßenliste und Migrationen einspielen.
 - *Betreiber-Anmeldung* (`src/operator/`, [ADR 0071](decisions/0071-betreiber-zugang.md)): Der **Rechnername** entscheidet: Betreiber-Name heißt nur Betreiber-App und -Wege, sonst nur Restaurant-App. Konten verwaltet nur der Befehl `operator-account`.
@@ -74,7 +75,7 @@ Gestrichelt: geplant oder nicht angeschlossen.
 
 - *Wofür:* App im Tablet-Browser: zeigt an, schickt Befehle; entscheiden tut der Server.
 - *Grundausstattung:* Einrichtungsseite, **Bereichswahl**, Person + PIN; jede Server-Antwort mit Zod geprüft; **Verbindungs-Ampel**; **Ausfall-Lesestand**.
-- *Die Annahme:* **Übersicht** mit **„Zurückrufen“** (`callbacks/`); **„Bestellung ändern"** als neue Fassung; **„Heute"** mit Suche und Verlauf; **„Ausdrucken"**; **„Neue Bestellung"** (Straßenvorschläge, Vorbestellung, **Stammkunden-Vorschlag**) mit **Idempotenz-Schlüssel**.
+- *Die Annahme:* **Übersicht** mit **„Zurückrufen“** (`callbacks/`); **„Bestellung ändern"** als neue Fassung; **„Heute"** mit Suche und Verlauf; **„Ausdrucken"**; **„Neue Bestellung"** (Straßenvorschläge, Vorbestellung, **Stammkunden-Vorschlag**) mit **Idempotenz-Schlüssel**. `live/` **klingelt**, bis jemand quittiert.
 - *Der Inhaberbereich* (`owner/`): **Übersicht** mit Tageszahlen; **Tagesabschluss**; **Speisekarte**, **Lieferzonen**, **Öffnungszeiten**; **Tagespreis-Angebote** (mit **Feiertagen**); **Löschfristen**; **Mitarbeiter und Geräte**; **Protokoll**.
 - *Regeln:* Regel 2 (nur `@fluvo/schemas`, nie der Kern); Regel 5 (rechnet nie); Regel 8; Regel 9 (Karte nur vom Server).
 
@@ -86,7 +87,7 @@ Gestrichelt: geplant oder nicht angeschlossen.
 
 ### `packages/core` — der Kern
 
-- *Wofür:* Alle fachlichen Entscheidungen: Preise, erlaubte Zustände, Liefergebiet. Fehlte er, hätte jede Tür eigene Regeln.
+- *Wofür:* Alle fachlichen Entscheidungen: Preise, erlaubte Zustände, Liefergebiet.
 - *Rechnen:* Aufpreise, Liefergebühr, Mindestwert; **die eine Rechnung** `quoteOrder` für Anlegen, Vorschau und Ändern. **Angebote:** Gilt eines am **Geschäftstag**, ersetzt es den höheren Kartenpreis (günstigstes gewinnt).
 - *Bestellung:* annehmen, auf Wunsch gegen eine vorgelesene Summe geprüft (sonst `total_changed`); Zone über PLZ und Zonennamen, nie geraten; ändern als neue Fassung; **Zustandsmaschine** nur vorwärts. Bestellungen eines Test-Restaurants tragen die **Testmarke**. Der **Nachdruck** protokolliert nur den Wunsch, den Auftrag legt das Druck-Modul an.
 - *Pflege:* Karte, Angebote, Zonen, Zeiten, Personen und Geräte. Jeder Befehl prüft die Rolle, protokolliert mit IDs, archiviert statt zu löschen. Der **Karten-Import** füllt eine leere Karte aus CSV-Dateien ([ADR 0057](decisions/0057-speisekarte-import.md)).

@@ -285,3 +285,39 @@ describe('NowBar: nichts zu quittieren', () => {
     expect(within(bar).getByRole('button', { name: /^Quittieren/ })).toBeDefined();
   });
 });
+
+describe('NowBar: Leuchten, solange es klingelt', () => {
+  function litWith(
+    first: OpenOrderListItem,
+    lock: { readonly locked: boolean; readonly acknowledgingId: string | null },
+  ): boolean {
+    render(
+      <NowBar
+        orders={[first]}
+        timezone="Europe/Berlin"
+        onOpen={vi.fn()}
+        onAcknowledge={vi.fn()}
+        lock={lock}
+        ringing
+      />,
+    );
+    const bar = screen.getByRole('region', { name: 'Jetzt' });
+    return within(bar)
+      .getByRole('button', { name: /quittieren/i })
+      .classList.contains('btn--ringing');
+  }
+
+  it('leuchtet bei einer wartenden Bestellung', () => {
+    expect(litWith(order(), { locked: false, acknowledgingId: null })).toBe(true);
+  });
+
+  it('leuchtet nicht nach dem Druck ohne Quittieren: Dort klingelt nichts mehr', () => {
+    expect(
+      litWith(order({ printed_unacknowledged: true }), { locked: false, acknowledgingId: null }),
+    ).toBe(false);
+  });
+
+  it('leuchtet nicht, solange ein Befehl läuft oder Befehle gesperrt sind', () => {
+    expect(litWith(order(), { locked: true, acknowledgingId: order().id })).toBe(false);
+  });
+});

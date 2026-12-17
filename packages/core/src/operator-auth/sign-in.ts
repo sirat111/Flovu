@@ -62,11 +62,15 @@ export type OperatorSignInFailure = Exclude<
   'key_mismatch'
 >;
 
+// Ein falscher Code. Mit `lockedNow` ist es der, mit dem die harte Sperre eintritt: Der Aufrufer meldet ihn einmal.
+export type WrongCode =
+  | { readonly ok: false; readonly reason: 'wrong_code'; readonly lockedNow: true }
+  | { readonly ok: false; readonly reason: 'wrong_code' };
+
 export type OperatorSignInResult =
   | { readonly ok: true; readonly accountId: string; readonly credentialsMark: string }
-  // Der falsche Code, mit dem die harte Sperre eintritt: Der Aufrufer meldet ihn einmal; die Antwort an den Browser
-  // bleibt dieselbe wie bei jedem Fehlversuch.
-  | { readonly ok: false; readonly reason: 'wrong_code'; readonly lockedNow: true }
+  // Auch beim Eintritt der harten Sperre bleibt die Antwort an den Browser dieselbe wie bei jedem Fehlversuch.
+  | WrongCode
   | { readonly ok: false; readonly reason: OperatorSignInFailure }
   // Das Geheimnis des Kontos oeffnet sich mit dem eingestellten Schluessel nicht: ein Fehler der Aufstellung, kein
   // Fehlversuch; er zaehlt und sperrt nicht. Protokoll `operator.sign_in_key_mismatch`; der Aufrufer meldet ihn; nach
@@ -107,21 +111,39 @@ async function audit(
 
 // Falscher Code bei richtigem Passwort: Zaehler in der Datenbank, damit die harte Sperre jeden Neustart uebersteht.
 // Beim fuenften schreibt der Zweig nur `operator.locked`, die eine Zeile, die den Eintritt der Sperre zeigt.
-async function countWrongCode(tx: OperatorTx, checked: Checked): Promise<OperatorSignInResult> {
-  const failures = checked.account.totpFailures + 1;
+// Auch die erneute Code-Abfrage einer laufenden Sitzung (`confirm-code.ts`) zaehlt hier mit.
+export async function countWrongCode(
+  tx: OperatorTx,
+  account: AccountForSignIn,
+  now: Date,
+): Promise<WrongCode> {
+  const failures = account.totpFailures + 1;
   const locks = failures >= OPERATOR_TOTP_FAILURE_LIMIT;
   await tx.execute(
     sql`update operator_accounts
            set totp_failures = ${failures},
-               locked_at = case when ${locks}::boolean then ${checked.now}::timestamptz else locked_at end
-         where id = ${checked.account.id}`,
+               locked_at = case when ${locks}::boolean then ${now}::timestamptz else locked_at end
+         where id = ${account.id}`,
   );
   if (!locks) {
-    await audit(tx, failureAction('wrong_code'), checked.account.id);
+    await audit(tx, failureAction('wrong_code'), account.id);
     return { ok: false, reason: 'wrong_code' };
   }
-  await audit(tx, 'operator.locked', checked.account.id);
+  await audit(tx, 'operator.locked', account.id);
   return { ok: false, reason: 'wrong_code', lockedNow: true };
+}
+
+// Ein angenommener Code ist verbraucht und beendet die Folge der Fehlversuche.
+export async function useUpCode(tx: OperatorTx, accountId: string, step: number): Promise<void> {
+  await tx.execute(
+    sql`update operator_accounts set totp_last_step = ${step}, totp_failures = 0
+         where id = ${accountId}`,
+  );
+}
+
+// Ein Geheimnis, das sich mit dem eingestellten Schluessel nicht oeffnen laesst: eine Protokollzeile, kein Fehlversuch.
+export async function recordKeyMismatch(tx: OperatorTx, accountId: string): Promise<void> {
+  await audit(tx, 'operator.sign_in_key_mismatch', accountId);
 }
 
 async function fail(
@@ -141,11 +163,8 @@ async function decide(tx: OperatorTx, checked: Checked, pauses: PasswordPauses):
   if (account.locked) return fail(tx, 'locked', account.id);
   if (pauses.isPaused(input.login, input.sourceKey, now)) return fail(tx, 'paused', account.id);
   if (!checked.passwordOk) return fail(tx, 'wrong_password', account.id, 'wrong_password');
-  if (!checked.code.ok) return { result: await countWrongCode(tx, checked), pause: 'none' };
-  await tx.execute(
-    sql`update operator_accounts set totp_last_step = ${checked.code.step}, totp_failures = 0
-         where id = ${account.id}`,
-  );
+  if (!checked.code.ok) return { result: await countWrongCode(tx, account, now), pause: 'none' };
+  await useUpCode(tx, account.id, checked.code.step);
   await audit(tx, 'operator.signed_in', account.id);
   return {
     result: { ok: true, accountId: account.id, credentialsMark: account.credentialsMark },
@@ -196,7 +215,7 @@ export async function signInOperator(
     // schreibt er genau eine Protokollzeile mit eigener Handlung; der Aufrufer meldet ihn zusaetzlich. Passwort-, Sperr-
     // und Codepruefung bis hierher sind dieselben wie in jedem anderen Zweig.
     if (secret === null) {
-      await audit(tx, 'operator.sign_in_key_mismatch', account.id);
+      await recordKeyMismatch(tx, account.id);
       return { result: { ok: false, reason: 'totp_key_mismatch' }, pause: 'none' };
     }
     const passwordOk = passwordMatches && account.passwordHash === checkedHash;

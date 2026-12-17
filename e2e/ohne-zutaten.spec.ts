@@ -11,6 +11,7 @@ import {
   type Response,
 } from '@playwright/test';
 import { expandExtras } from './extras-liste.js';
+import { acknowledgeAll } from './live-aufbau.js';
 
 // „Ohne“ im echten Browser gegen den echten Server (ADR 0049): „23 klein ohne Champignons, dafür Zwiebeln“ kostet
 // keinen Aufschlag, die Summe kommt vom Server, nach dem Anlegen steht es im Detailblatt und im Verlauf, und Ändern
@@ -466,6 +467,8 @@ test.describe('Annahme · Positionsblatt: Ohne', () => {
       test(`axe ohne Verstöße mit Weggelassenem (${colorScheme}, 320 px)`, async ({ page }) => {
         await page.emulateMedia({ colorScheme });
         await signIn(page, seed);
+        // Klingelt es, klebt der Hinweis oben im Blatt; axe hält ein gerade darunter gerolltes Feld für zu klein.
+        await acknowledgeAll(page);
         await openFunghi(page, 'klein');
         await chooseExtra(page, ONION);
         await chooseWithout(page, MUSHROOMS);

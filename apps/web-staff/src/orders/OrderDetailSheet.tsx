@@ -31,6 +31,7 @@ import { DetailContent, SheetError, type FailureKind } from './detail-content';
 import { CHANNEL_LABEL, formatCents, formatClock, formatDue } from './format';
 import { needsAcknowledgement } from './needs-ack';
 import { CopyStateNote } from '../today/CopyStateNote';
+import { SheetLiveNote } from '../live/SheetLiveNote';
 import { useSheetPrintStage, type SheetPrintStage } from './print-stage';
 import { useSheetEscape } from './use-sheet-escape';
 
@@ -315,6 +316,7 @@ export function OrderDetailSheet({
             Schließen
           </button>
         </div>
+        <SheetLiveNote headingRef={headingRef} />
         {notice}
         <SheetBody
           state={state}

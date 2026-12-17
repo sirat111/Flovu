@@ -1,14 +1,14 @@
 # AP-237 · Anrufmanager KI: Name und Sprechpausen
 
-- **Status:** vorgeschlagen
+- **Status:** in Arbeit
 - **Angelegt:** 2026-12-17 · **Zuletzt geändert:** 2026-12-17
 - **Herkunft:** Vorschlag Jarvis
 - **Roadmap-Schritt:** 2
-- **Entsteht Code?** ja — Ansage steht aus
-- **Phase:** —
+- **Entsteht Code?** ja — Sirat 2026-12-17 (gebaut und von ihm gemergt mit Flovu#351)
+- **Phase:** Sichern
 - **Rang:** 2.995965 — Risiko: verlorene Bestellungen; Pflicht vor den weiteren Testgesprächen und vor echten Gästen
 - **Epic:** AP-192
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-17 · **Fertig am:** —
 
 ## Ziel
 
@@ -54,19 +54,19 @@ Beobachtungen ohne eigenes Kriterium: die Rückfrage „Welche Pizza mögen Sie 
 
 ## Arbeitszyklus
 
-- [ ] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am …
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
+Gebaut in einer anderen Sitzung als Vorlage Version 7; die Belege der Zeilen 2 bis 5 stammen aus Flovu#351.
+
+- [ ] 1 · Planen — Freigabe in der bauenden Sitzung; Datum und Wortlaut von dort nachtragen
+- [x] 2 · Testen zuerst — laut Flovu#351 je Verhalten zuerst rot
+- [x] 3 · Bauen — laut Flovu#351 Tests grün
+- [x] 4 · Prüfen — laut Flovu#351 `code-reviewer` (zwei Runden), `voice-integrator`, `compliance-guard`; Blocker: keine
+- [x] 5 · Verifizieren — `pnpm check` grün in der CI (Flovu#351, 2026-12-17)
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
 
-- Ansage, dass Code entstehen darf.
-- Den Befehl für das Server-Protokoll ausführen (angefragt 2026-12-17).
-- Entscheidung zur Wartezeit, sobald die Wege vorliegen.
+- Ausliefern, abgleichen, veröffentlichen und ein Testgespräch mit Sprechpause beim Namen.
 
 ## Ergebnis
 
-—
+Zwischenstand 2026-12-17: Vorlage Version 7 ist auf `main` (Flovu#351), nicht ausgeliefert, nicht vorgeführt. Die Wartezeit gilt jetzt an drei Stellen des Gesprächs, siehe den Nachtrag vom 2026-12-17 in [ADR 0068](../decisions/0068-telefon-ki-vorlage-agent-je-restaurant.md). Die Abnahmekriterien sind noch nicht einzeln abgehakt; der Umweg nach einer Namenskorrektur und das doppelte „notiert“ sind im Text von Flovu#351 nicht genannt.
