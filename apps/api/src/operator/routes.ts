@@ -1,7 +1,6 @@
 import {
   createOperatorSessions,
   createPasswordPauses,
-  OperatorTotpKeyMismatch,
   type OperatorSignInResult,
   signInOperator,
   signOutOperator,
@@ -18,7 +17,9 @@ import type { ErrorReportPoint } from '../error-report/point.js';
 import { billingDetailsArea } from './areas/billing-details.js';
 import { customersArea } from './areas/customers.js';
 import { priceListArea } from './areas/price-list.js';
-import type { OperatorAreaPlugin } from './areas/types.js';
+import type { OperatorAreaOptions, OperatorAreaPlugin } from './areas/types.js';
+import { reportOperatorLocked, reportTotpKeyMismatch } from './credential-reports.js';
+import { createCustomerAccess, type CustomerAccessOptions } from './customer-access.js';
 import { createIpThrottle, createWindowGate, ipThrottleKey } from '../throttle.js';
 import { isLocalOperatorName, isOperatorHost, sendNotFound } from './host-split.js';
 import {
@@ -51,8 +52,6 @@ const COOKIE_OPTIONS = { path: '/', httpOnly: true, secure: true, sameSite: 'str
 
 const SIGN_IN_FAILED = { error: 'sign_in_failed' } as const;
 const CAP_KIND: ServerErrorKind = 'server.operator_sign_in_cap';
-const LOCKED_KIND: ServerErrorKind = 'server.operator_locked';
-const UNEXPECTED_KIND: ServerErrorKind = 'server.unexpected';
 // Warnzeilen hoechstens einmal je Minute, wie die uebrigen Warnungen am Eingang (`proxy.ts`).
 const FORBIDDEN_ORIGIN_WARNING_WINDOW_MS = 60_000;
 
@@ -77,6 +76,8 @@ export interface OperatorRoutesOptions {
   readonly onSessionEnded?: OperatorSessionEnded;
   // Wege der Rechnungsdaten; ohne Angabe aus.
   readonly billingDetails?: boolean;
+  // Der Weg in den Betrieb eines Kunden (ADR 0075); ohne Angabe gibt es ihn nicht.
+  readonly customerAccess?: CustomerAccessOptions;
 }
 
 // Alter Name fuer bestehende Tests; neuer Code nimmt `OperatorAreaPlugin` aus `areas/types.ts`.
@@ -225,22 +226,12 @@ export const operatorRoutes: FastifyPluginAsync<OperatorRoutesOptions> = async (
       // Ein Schluessel, der das Geheimnis nicht oeffnet: Logzeile und Meldung mit der eigenen Fehlerklasse, ohne Konto
       // und Herkunft. Die Antwort bleibt dieselbe wie bei jedem Fehlversuch, sonst verriete sie vorhandene Kontonamen.
       if (result.reason === 'totp_key_mismatch') {
-        request.log.error(
-          { event: 'operator.totp_key_mismatch' },
-          'operator sign-in: totp secret does not open with the configured key',
-        );
-        opts.report.server(UNEXPECTED_KIND, new OperatorTotpKeyMismatch(), {
-          route: request.routeOptions.url ?? 'unmatched',
-        });
+        reportTotpKeyMismatch(request, opts.report);
       }
       // Eintritt der harten Sperre: eine Meldung an den Waechter, ohne Konto und Herkunft. Die Antwort bleibt dieselbe
       // wie bei jedem Fehlversuch.
       if ('lockedNow' in result) {
-        request.log.warn({ event: 'operator.locked' }, 'operator sign-in: account hard-locked');
-        opts.report.server(LOCKED_KIND, null, {
-          route: request.routeOptions.url ?? 'unmatched',
-          errorType: 'hard_lock_entered',
-        });
+        reportOperatorLocked(request, opts.report);
       }
       if (failureCap.recordFailure(now)) {
         request.log.warn(
@@ -288,6 +279,22 @@ export const operatorRoutes: FastifyPluginAsync<OperatorRoutesOptions> = async (
   // Feldnamen. Das Cookie liest `@fastify/cookie` schon in seinem `onRequest` am Wurzel-Server. Nur Anmelden und
   // Abmelden liegen ausserhalb.
   const areas = opts.areas ?? OPERATOR_AREAS;
+  const areaOptions: OperatorAreaOptions = {
+    now: opts.now,
+    billingDetails: opts.billingDetails ?? false,
+    ...(opts.customerAccess === undefined
+      ? {}
+      : {
+          customerAccess: createCustomerAccess({
+            ...opts.customerAccess,
+            sessions,
+            now: opts.now,
+            totpKey: opts.totpKey,
+            report: opts.report,
+            ...(opts.onSessionEnded === undefined ? {} : { onSessionEnded: opts.onSessionEnded }),
+          }),
+        }),
+  };
   app.register(async (guarded) => {
     guarded.addHook(
       'onRequest',
@@ -304,7 +311,6 @@ export const operatorRoutes: FastifyPluginAsync<OperatorRoutesOptions> = async (
       return reply.code(200).send(state);
     });
 
-    const areaOptions = { now: opts.now, billingDetails: opts.billingDetails ?? false };
     for (const area of areas) await guarded.register(area, areaOptions);
   });
 };

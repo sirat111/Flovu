@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { BusinessDateSchema } from '../business-date.js';
+import { StaffAccessTicketSchema } from '../staff-access-ticket.js';
 import { UserRoleSchema } from '../user-role.js';
 
 // Lese-Schemas der Anmelde-Oberflaeche (ADR 0025/0036). Request UND Response, weil web-staff die Antwort
@@ -76,7 +77,5 @@ export const SessionResponseSchema = z.union([SessionInfoSchema, OperatorSession
 export type SessionResponse = z.infer<typeof SessionResponseSchema>;
 
 // Formular des Einloese-Wegs POST /staff-access/redeem: genau ein Feld, 32 Zufallsbytes als base64url.
-export const StaffAccessRedeemFormSchema = z
-  .object({ ticket: z.string().regex(/^[A-Za-z0-9_-]{43}$/) })
-  .strict();
+export const StaffAccessRedeemFormSchema = z.object({ ticket: StaffAccessTicketSchema }).strict();
 export type StaffAccessRedeemForm = z.infer<typeof StaffAccessRedeemFormSchema>;

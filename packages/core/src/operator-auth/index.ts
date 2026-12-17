@@ -43,6 +43,12 @@ export {
   type OperatorSessions,
 } from './sessions.js';
 export {
+  confirmOperatorCode,
+  type ConfirmOperatorCodeDeps,
+  type ConfirmOperatorCodeInput,
+  type ConfirmOperatorCodeResult,
+} from './confirm-code.js';
+export {
   checkOperatorSession,
   OPERATOR_TOTP_FAILURE_LIMIT,
   type OperatorSignInDeps,

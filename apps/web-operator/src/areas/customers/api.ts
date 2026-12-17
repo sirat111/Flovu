@@ -1,12 +1,16 @@
 import {
+  OperatorCustomerAccessResponseSchema,
   OperatorCustomerResponseSchema,
   OperatorCustomersResponseSchema,
   type OperatorCustomer,
+  type OperatorCustomerAccessBody,
+  type OperatorCustomerAccessResponse,
 } from '@fluvo/schemas/operator-customers';
 import { send } from '../../session/api';
 
-// Die beiden Lesewege der Kundenliste. Jede Antwort wird an der Grenze gegen ihr Schema geprüft; was nicht passt,
-// gilt als nicht verfügbar. Fehler werden zum Ergebnis und nie geloggt: Eine Antwort kann Namen tragen.
+// Die Wege des Bereichs Kunden: Liste, ein Kunde, Ticket für dessen Betrieb. Jede Antwort wird an der Grenze gegen ihr
+// Schema geprüft; was nicht passt, gilt als nicht verfügbar. Fehler werden zum Ergebnis und nie geloggt: Eine Antwort
+// kann Namen tragen.
 
 const CUSTOMERS_PATH = '/api/operator/customers';
 
@@ -18,7 +22,8 @@ export type CustomersResult =
   | { readonly kind: 'unavailable' };
 
 export type CustomerResult =
-  | { readonly kind: 'ok'; readonly customer: OperatorCustomer }
+  // `canEnter`: Der Server bietet den Weg in den Betrieb an.
+  | { readonly kind: 'ok'; readonly customer: OperatorCustomer; readonly canEnter: boolean }
   | { readonly kind: 'not-found' }
   | { readonly kind: 'signed-out' }
   | { readonly kind: 'unavailable' };
@@ -51,5 +56,39 @@ export async function loadCustomer(tenantId: string, signal: AbortSignal): Promi
   // Eine Antwort über einen anderen Kunden wird nicht gezeigt.
   if (!parsed.success || parsed.data.customer.tenant_id !== tenantId)
     return { kind: 'unavailable' };
-  return { kind: 'ok', customer: parsed.data.customer };
+  const { customer, can_enter: canEnter = false } = parsed.data;
+  return { kind: 'ok', customer, canEnter };
+}
+
+// `not-found`: Den Weg gibt es für diesen Kunden nicht (mehr).
+export type EntryResult =
+  | { readonly kind: 'ok'; readonly entry: OperatorCustomerAccessResponse }
+  | { readonly kind: 'wrong-code' }
+  | { readonly kind: 'not-found' }
+  | { readonly kind: 'signed-out' }
+  | { readonly kind: 'unavailable' };
+
+// Fragt mit dem Code ein Einmal-Ticket für den Betrieb des Kunden an. Das Ticket steht nur im Ergebnis.
+export async function requestEntry(
+  tenantId: string,
+  code: string,
+  signal: AbortSignal,
+): Promise<EntryResult> {
+  if (!isTenantId(tenantId)) return { kind: 'not-found' };
+  const body: OperatorCustomerAccessBody = { code };
+  const reply = await send(
+    `${CUSTOMERS_PATH}/${tenantId}/access`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    },
+    signal,
+  );
+  if (reply?.status === 401) return { kind: 'signed-out' };
+  if (reply?.status === 404) return { kind: 'not-found' };
+  if (reply?.status === 422) return { kind: 'wrong-code' };
+  if (reply?.status !== 200) return { kind: 'unavailable' };
+  const parsed = OperatorCustomerAccessResponseSchema.safeParse(reply.body);
+  return parsed.success ? { kind: 'ok', entry: parsed.data } : { kind: 'unavailable' };
 }
