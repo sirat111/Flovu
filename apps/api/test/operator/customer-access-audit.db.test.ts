@@ -86,6 +86,7 @@ function harness(
       port: 443,
       totpKey: TOTP_KEY,
       customerAccess: {
+        restaurantOrigin: `https://${RESTAURANT_HOST}`,
         store,
         sweep: { ticker: ticks.ticker },
         ...(audit === undefined ? {} : { audit }),

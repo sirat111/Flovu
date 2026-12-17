@@ -51,6 +51,7 @@ const INVALID_RESPONSE_TEXT = {
   invalid_day_closing_response: 'day closing: response does not match the schema',
   invalid_staff_response: 'staff: response does not match the schema',
   invalid_callback_response: 'callback tickets: response does not match the schema',
+  invalid_live_response: 'live state: response does not match the schema',
   invalid_privacy_response: 'privacy search: response does not match the schema',
   invalid_session_response: 'session: response does not match the schema',
 } as const;

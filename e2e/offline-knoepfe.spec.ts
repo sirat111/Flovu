@@ -121,9 +121,10 @@ function toast(page: Page): Locator {
   return page.locator('.toast-region');
 }
 
-// Ansage-Region eines offenen Dialogs; der sichtbare Grund (`.blocked`) spricht nicht selbst.
+// Die eine Ansage-Region eines offenen Dialogs, die gerade spricht (leer stehen dort auch die für klingelnde
+// Bestellungen); der sichtbare Grund (`.blocked`) spricht nicht selbst.
 function saidIn(dialog: Locator): Locator {
-  return dialog.locator('.visually-hidden[role="status"]');
+  return dialog.locator('.visually-hidden[role="status"]').filter({ hasText: /\S/ });
 }
 
 function visibleReason(dialog: Locator): Locator {

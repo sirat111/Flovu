@@ -69,6 +69,7 @@ import {
 import { Toast } from './orders/Toast';
 import { loadOwnerShellChunk, OwnerArea, type LoadOwnerShell } from './owner/OwnerArea';
 import { readOrderIdFromUrl } from './orders/order-url';
+import type { LiveSetup } from './live/live-setup';
 import { currentDeviceBinding } from './outage/device-binding';
 import { createOutageSnapshots, type OutageSnapshots } from './outage/outage-snapshots';
 import { OutageSnapshotView } from './outage/OutageSnapshotView';
@@ -363,6 +364,8 @@ export interface AppProps {
   readonly printingApi?: PrintingApi;
   // Rückruf-Zettel der Telefon-KI in der Übersicht.
   readonly callbackTicketsApi?: CallbackTicketsApi;
+  // Live-Meldung der Annahme (ADR 0076); ohne Angabe bleibt sie aus (Tests), wie der Stand für den Ausfall.
+  readonly live?: LiveSetup;
   // Takt der Sitzungsprüfung, solange die Hülle steht: ruft `onTick` regelmäßig, liefert ein Ende.
   // Hereingereicht, damit Tests den Takt selbst schlagen.
   readonly sessionTicker?: SessionTicker;
@@ -555,6 +558,7 @@ function AppScreens({
   orderChangedBonApi = defaultOrderChangedBonApi,
   printingApi = defaultPrintingApi,
   callbackTicketsApi = defaultCallbackTicketsApi,
+  live,
   sessionTicker = defaultSessionTicker,
   drafts,
   connection,
@@ -1428,6 +1432,7 @@ function AppScreens({
           printingApi={printingApi}
           callbackTicketsApi={callbackTicketsApi}
           aiIntakeApi={ownerApis.aiIntakeApi ?? defaultAiIntakeApi}
+          live={live}
           drafts={drafts}
           connection={connection}
           outageMarks={outageMarks}

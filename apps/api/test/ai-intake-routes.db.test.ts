@@ -250,6 +250,7 @@ async function withOperatorAccess(
         store,
         audit: async () => undefined,
         sweep: { ticker: manualTicker().ticker },
+        restaurantOrigin: 'https://app.flovu.test',
       },
     },
   });

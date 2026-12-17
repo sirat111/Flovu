@@ -172,7 +172,8 @@ async function dropNextCreateResponse(page: Page): Promise<void> {
 }
 
 async function toOverview(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Zur Übersicht' }).click();
+  // Klingelt es, trägt auch der Hinweis der Hülle einen solchen Knopf.
+  await page.getByRole('main').getByRole('button', { name: 'Zur Übersicht' }).click();
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole('heading', { name: 'Lieferungen' })).toBeVisible();
 }

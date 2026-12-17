@@ -11,6 +11,7 @@ import { DetailBreakdown, DetailStatus, SheetError } from '../orders/detail-cont
 import { failureTitle } from '../orders/OverviewNotes';
 import { HistoryList } from './HistoryList';
 import { SheetPrintSaidRegion } from '../printing/print-said';
+import { SheetLiveNote } from '../live/SheetLiveNote';
 import { PrintSection } from './PrintSection';
 import { SHEET_GONE_TEXT, useTodayReprint } from './TodayReprintNotice';
 import type { ReprintKeys } from './reprint-keys';
@@ -179,6 +180,7 @@ export function TodaySheet({
               Schließen
             </button>
           </div>
+          <SheetLiveNote headingRef={headingRef} />
           <DetailHead
             state={detail}
             describeId={describeId}

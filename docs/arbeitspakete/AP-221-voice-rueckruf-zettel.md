@@ -62,7 +62,7 @@ Gebaut sind Server und Anzeige (V5.1 bis V5.5d): Die KI kann einen Rückruf-Zett
 
 | Reihenfolge | Agent / Skill | Wofür |
 |---|---|---|
-| 1 | `planner`, `architect` | Teilscheiben, ADR 0074 |
+| 1 | `planner`, `architect` | Gelöst mit der Live-Meldung ([AP-067](AP-067-live-meldung.md)): Der Zettel erscheint nach rund einer Sekunde |
 | 2 | `fluvo-core-domain`, `fluvo-voice`, `fluvo-multi-tenant`, `fluvo-compliance` | Fachregeln beim Testen und Bauen |
 | 3 | `code-reviewer`, `database-reviewer`, `tenant-isolation-guard`, `compliance-guard`, `security-reviewer`, `silent-failure-hunter` | Prüfung ohne Vorwissen |
 
@@ -102,7 +102,7 @@ Entschieden am 2026-12-14: [ADR 0074](../decisions/0074-rueckruf-zettel-im-kern.
 | 3 | Ist der Zettel gelöscht, führt eine nur für den Rückruf genannte Nummer nicht mehr zur Bestellung desselben Gesprächs | Nummer nicht an die Bestellung kopieren. Gesucht wird dann über die Bestellnummer, und die Frist der Bestellung gilt. Mit dem Anwalt klären (Q10) |
 | 4 | Übergibt die KI im selben Anruf ein zweites Mal, nachdem jemand den Zettel schon auf „erledigt“ getippt hat, steht auf der offenen Liste nichts, obwohl die KI einen Rückruf zusagt. Heute zeigt das nur eine Logzeile | Vor dem Übergabe-Knoten (V5.6) einen zweiten Zettel erlauben, wenn der erste erledigt ist |
 | 5 | Die Liste der erledigten Zettel zeigt 7 Tage lang auch Entwurf und Adresse | So lassen: Nach einem Fehltipp auf „erledigt“ braucht der Mensch genau diese Angaben |
-| 6 | Soll ein neuer Rückruf einen Ton geben, und wie erfährt es, wer gerade eine Bestellung eingibt? | Ein kurzer Ton, anders als bei Bestellungen, und ein Zähler an der Leiste unten; beides in jeder Ansicht |
+| 6 | Soll ein neuer Rückruf einen Ton geben, und wie erfährt es, wer gerade eine Bestellung eingibt? | Entschieden (Sirat 2026-12-16) und mit [AP-067](AP-067-live-meldung.md) gebaut: kurzer, eigener Ton und Zähler an der Leiste, in jeder Ansicht |
 | 7 | Womit wird im Laden zurückgerufen? Am Tablet ohne Telefonfunktion bewirkt ein Tipp auf die Nummer nichts | Beim Piloten fragen. Der Entwurf zeigt die Nummer deshalb groß zum Abtippen |
 | 8 | Ist die Bestellung zu einem Rückruf angelegt und niemand tippt „Erledigt“, sieht der Zettel unberührt aus; jemand könnte ein zweites Mal anrufen | Im Piloten beobachten. Nachbauen ließe sich „schon übernommen“ am Zettel; dafür müsste der Server die Übernahme kennen |
 | 9 | „Rückgängig“ wartet nur bei Bedienung mit der Tastatur; mit Vorleser am Tablet bleiben fünf Sekunden (Barrierefreiheit, WCAG 2.2.1) | Am echten Tablet mit TalkBack prüfen; reicht es nicht, einen Weg „wieder öffnen“ bauen (berührt ADR 0074 B4) |

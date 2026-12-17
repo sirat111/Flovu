@@ -6,6 +6,7 @@ import {
 } from '@fluvo/schemas';
 import { keepFocusInside } from '../focus-trap';
 import { NoteIcon } from '../icons';
+import { SheetHead } from '../SheetHead';
 import { BlockedSaidRegion } from './BlockedSaidRegion';
 import {
   COMMAND_FAILURE_TEXT,
@@ -186,14 +187,7 @@ export function CancelSheet({
         aria-labelledby={titleId}
         onKeyDown={keepFocusInside}
       >
-        <div className="sheet__head">
-          <h2 id={titleId} ref={headingRef} tabIndex={-1}>
-            {text.title}
-          </h2>
-          <button type="button" className="btn sheet__close" onClick={onBack}>
-            Zurück
-          </button>
-        </div>
+        <SheetHead titleId={titleId} title={text.title} headingRef={headingRef} onBack={onBack} />
         <p className="cancel__what">
           <b>
             {target.orderNumber} · {ORDER_TYPE_LABEL[target.orderType]}

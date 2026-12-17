@@ -1,4 +1,4 @@
-import { appendOrderEvent, sql, type Tx } from '@fluvo/db';
+import { appendOrderEvent, notifyTenantChanged, sql, type Tx } from '@fluvo/db';
 import {
   AREA_CODE_MERGE_SCOPE,
   ConsentRevokedPayloadSchema,
@@ -262,6 +262,8 @@ async function recordInRegister(tx: Tx, erased: Erased, now: Date): Promise<void
       values (${TENANT}, ${entry.kind}, ${entry.id}, ${now})
     `);
   }
+  // Ein geloeschter Zettel schreibt kein Ereignis, also meldet er sich hier (ADR 0076); jede Loeschung kommt hier vorbei.
+  if (erased.ticketIds.length > 0) await notifyTenantChanged(tx);
 }
 
 type EventScope =

@@ -31,6 +31,9 @@
     ['druckstorno', 'Drucken · storniert 0409'],
     ['druckoffline', 'Drucken · offline'],
     ['kombi', 'Kombi · Detail 0415'],
+    ['wartet', 'Live · 3 warten, 2 Rückrufe'],
+    ['tonaus', 'Live · Ton gesperrt'],
+    ['standalt', 'Live · Stand nicht abrufbar'],
   ];
   const params = new URLSearchParams(location.search);
   const preset = params.get('state') || 'normal';
@@ -295,6 +298,7 @@
       ${window.fluvoBrand(LOGO, 'Annahme')}
       <p class="top__meta"><b>${esc(v.restaurant)}</b> · ${v.businessDateLabel} · ${v.nowLabel} · Geschäftstag seit 17:00</p>
     </header>
+    ${window.fluvoLiveNotes(window.fluvoLiveStates[preset] ?? {})}
     ${
       v.online
         ? ''
@@ -530,7 +534,7 @@
     root.querySelector('.search__clear').hidden = !ui.q;
     const sheet = sheetHtml();
     if (sheet !== lastSheet) $('r-sheet').innerHTML = lastSheet = sheet;
-    $('r-nav').innerHTML = window.fluvoNav('today', staff);
+    $('r-nav').innerHTML = window.fluvoNav('today', staff, preset === 'wartet' ? 2 : 0);
     // Hinter dem Blatt wird nicht bedient.
     for (const el of root.children) el.inert = Boolean(sheet) && el.id !== 'r-sheet';
     if (focused && focused !== 'q') root.querySelector(`[data-focus-key="${focused}"]`)?.focus();

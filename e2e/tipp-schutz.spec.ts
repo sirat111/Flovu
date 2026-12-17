@@ -1,6 +1,7 @@
 import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { devices, expect, test, type Locator, type Page, type Response } from '@playwright/test';
+import { acknowledgeAll } from './live-aufbau.js';
 import { extrasCollapse, extrasToggle } from './extras-liste.js';
 
 // Tipp-Schutz auf einem Tablet mit Touchscreen (Galaxy Tab S4, Chromium): Vorschlagskasten, Schleier
@@ -248,6 +249,8 @@ test.describe('Annahme · Tipp-Schutz auf dem Tablet', () => {
     const line = ticket(page)
       .getByRole('button', { name: /: Extras und Notiz$/ })
       .first();
+    // Hochkant steht der Zettel unter der Karte, mit dem Hinweis über klingelnde Bestellungen unterhalb des Bilds.
+    await line.scrollIntoViewIfNeeded();
     const box = await line.boundingBox();
     if (box === null) throw new Error('Position nicht sichtbar');
     const x = box.x + 8;
@@ -284,6 +287,8 @@ test.describe('Annahme · Tipp-Schutz auf dem Tablet', () => {
 
   test('Tastatur im Blatt: Tab zu „Trotzdem anlegen“, Enter legt an', async ({ page }) => {
     await signIn(page, seed);
+    // Klingelt es, steht im Blatt zuerst „1 Minute stumm“; geprüft wird hier die Rückfrage selbst.
+    await acknowledgeAll(page);
     await openDelivery(page);
     await funghiLarge(page).tap();
     await page.getByRole('textbox', { name: /^Rufnummer/ }).fill('+49 30 23125 812');

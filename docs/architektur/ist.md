@@ -40,7 +40,7 @@ flowchart TD
 | `apps/api` | `@fluvo/api` | `packages/core`, `packages/db`, `packages/modules/printing`, `packages/modules/voice`, `packages/schemas` | `error-report`, `mail`, `operator`, `plugins`, `routes`, `staff-access` |
 | `apps/backup` | `@fluvo/backup` | – | `database`, `register`, `storage` |
 | `apps/web-operator` | `@fluvo/web-operator` | `packages/schemas` | `areas`, `fonts`, `session` |
-| `apps/web-staff` | `@fluvo/web-staff` | `packages/schemas` | `activation`, `ai-intake`, `amend`, `api`, `area`, `callbacks`, `connectivity`, `error-report`, `fonts`, `new-order`, `orders`, `outage`, `owner`, `printing`, `pwa`, `screens`, `today` |
+| `apps/web-staff` | `@fluvo/web-staff` | `packages/schemas` | `activation`, `ai-intake`, `amend`, `api`, `area`, `callbacks`, `connectivity`, `error-report`, `fonts`, `live`, `new-order`, `orders`, `outage`, `owner`, `printing`, `pwa`, `screens`, `today` |
 | `packages/core` | `@fluvo/core` | `packages/db`, `packages/schemas` | `operator-auth` |
 | `packages/db` | `@fluvo/db` | `packages/schemas` | `maintenance`, `operator`, `schema` |
 | `packages/modules/printing` | `@fluvo/module-printing` | `packages/core`, `packages/db`, `packages/schemas` | – |
@@ -84,7 +84,7 @@ Maschinell geprüfte Abhängigkeitsregeln (`.dependency-cruiser.cjs`):
 | `packages/core` | Fachlogik: Befehle, Lesewege, Regeln, Ereignis-Verteiler | `packages/core/src/index.ts` | Anbieter-Code, HTTP |
 | `packages/db` | Schema, Migrationen, Tenant-Transaktion, Ereignisprotokoll, Token-Auflösung | `packages/db/src/with-tenant.ts:withTenant` | Fachregeln |
 | `packages/modules/printing` | Bons: Warteschlange, Layout, Star-CloudPRNT-Adapter | `packages/modules/printing/src/index.ts:registerPrintingModule` | Import aus anderen Modulen |
-| `packages/modules/voice` | Telefon-KI: Retell-Adapter, Prüf-Funktionen im Gespräch, Agenten-Abgleich, Schalter der KI-Annahme (`voice_intake_settings`) | `packages/modules/voice/src/index.ts` | Audio, Import aus anderen Modulen |
+| `packages/modules/voice` | Telefon-KI: Retell-Adapter, Prüf-Funktionen im Gespräch, Agenten-Abgleich, KI-Schalter | `packages/modules/voice/src/index.ts` | Audio, Import aus anderen Modulen |
 | `packages/schemas` | Zod-Schemas und Typen aller Grenzen | `packages/schemas/src/index.ts` | Datenbank, Logik mit Nebenwirkung |
 
 ## Abläufe
@@ -109,6 +109,14 @@ Maschinell geprüfte Abhängigkeitsregeln (`.dependency-cruiser.cjs`):
 6. `GET /api/cloudprnt` → `packages/modules/printing/src/print-queue.ts:fetchNextPrintJob`: sperrt den nächsten Auftrag, zieht überholte zurück, rendert (`packages/modules/printing/src/receipt-layout.ts:renderReceipt`) und kodiert über `packages/modules/printing/src/print-provider.ts:starCloudPrnt`.
 7. `DELETE /api/cloudprnt` → `confirmPrintJob`: gedruckt, erneut wartend oder fehlgeschlagen.
 8. `apps/api/src/print-watch-pass.ts:runPrintWatchPass` meldet Bons, die zu lange warten.
+
+### Live-Meldung am Tablet
+
+1. `appendOrderEvent` und die Zettel-Befehle (`packages/core/src/callback-tickets.ts`) senden in ihrer Transaktion nur die Restaurant-Kennung: `packages/db/src/tenant-changed.ts:notifyTenantChanged`.
+2. `packages/db/src/tenant-signals.ts:createTenantSignals` lauscht je Prozess auf einer Verbindung außerhalb des Pools und verteilt je Restaurant.
+3. `apps/api/src/live-lines.ts:createLiveLines` schreibt „neu laden“ auf die offenen Leitungen (`GET /api/live/stream`, SSE).
+4. Das Tablet fragt darauf, sonst im Takt, `GET /api/live/state`: `packages/core/src/read-live-state.ts:readLiveState`.
+5. `apps/web-staff/src/live/use-shell-live.ts:useShellLive` klingelt, zählt Rückrufe, lädt nach.
 
 ### Anmeldung mit Gerät und PIN
 
@@ -140,16 +148,11 @@ Routen für Schichten und Abrechnung (`apps/api/src/routes/shifts.ts`, `apps/api
 6. `quote_order` legt über `packages/core/src/saved-quotes.ts:saveOrderQuote` ein berechnetes Angebot zum Anruf ab.
 7. Anrufende: `recordCallEndedDiscardingQuotes` verwirft die Angebote.
 
-Nicht angeschlossen: `createOrderFromQuote` im Kern ruft niemand; ein Anruf erzeugt keine Bestellung. Daneben gleicht ein Takt den Agenten nach Kartenänderungen ab (`packages/modules/voice/src/register-voice-module.ts:registerVoiceModule`).
+Daneben gleicht ein Takt den Agenten nach Kartenänderungen ab (`packages/modules/voice/src/register-voice-module.ts:registerVoiceModule`).
 
 ### KI-Annahme umschalten
 
-1. Inhaber und Annahme rufen `GET`/`PUT /api/ai-intake` über `apps/web-staff/src/api/ai-intake.ts:createAiIntakeApi`.
-2. `apps/api/src/routes/ai-intake.ts:aiIntakeRoutes` lässt nur `owner` und `annahme` durch; Ausschalten hat eine eigene Drossel (`isSwitchOff`).
-3. `GET` → `packages/modules/voice/src/intake-state.ts:readAiIntakeState`: Schalter (ohne Zeile aus) und `checkOpeningState` des Kerns ergeben `decideAiIntake`.
-4. `PUT` → `packages/modules/voice/src/set-ai-intake.ts:setAiIntake`: sperrt die Zeile und schreibt nur bei Änderung `voice_intake.switched` (`appendOrderEvent`), das `packages/core/src/owner-log.ts` anzeigt.
-
-Nicht angeschlossen: Der Anruf-Ablauf liest den Schalter nicht.
+`GET /api/ai-intake` → `packages/modules/voice/src/intake-state.ts:readAiIntakeState`; `PUT` → `packages/modules/voice/src/set-ai-intake.ts:setAiIntake`. Der Anruf liest ihn noch nicht.
 
 ## Abweichungen vom Ziel
 

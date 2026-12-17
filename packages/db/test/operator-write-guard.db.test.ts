@@ -1,7 +1,11 @@
 import { OPERATOR_TABLE_GRANTS, type OperatorTableGrant } from '@fluvo/db/maintenance';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closeQuietly, connectMigrator, type DbClient } from './helpers/db-clients.js';
-import { operatorGrantProblems, unlistedOperatorPolicies } from './helpers/operator-rights.js';
+import {
+  operatorGrantProblems,
+  passableOperatorRights,
+  unlistedOperatorPolicies,
+} from './helpers/operator-rights.js';
 import {
   perTenantPolicyProblems,
   type PerTenantTableRules,
@@ -248,6 +252,18 @@ describe('guard of the tables the operator writes', () => {
       [`public.${PROBE}: ${problem}`],
     );
   });
+
+  // Gelistete Rechte, aber weitergebbar: Der Vergleich mit der Liste schweigt dazu.
+  it.each(['select', 'update (label)'])(
+    'reports the listed right %s when the operator may pass it on',
+    async (right) => {
+      const grant = `grant ${right} on public.${PROBE} to ${OPERATOR_ROLE} with grant option`;
+      expect(
+        await inRolledBack([...PROBE_SETUP, grant], () => passableOperatorRights(migrator)),
+      ).toEqual([`public.${PROBE}: ${OPERATOR_ROLE} may pass its right on`]);
+      expect(await probeProblems(grant)).toEqual([]);
+    },
+  );
 
   // Die Liste selbst kann zu weit sein; dann stimmten Datenbank und Liste überein und der Vergleich oben schwiege.
   it.each<[string, Partial<OperatorTableGrant>, string, string]>([
