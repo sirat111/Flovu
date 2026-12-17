@@ -10,9 +10,8 @@ import { OwnerOverview } from './OwnerOverview';
 
 // Übersicht des Inhaberbereichs (Prototyp inhaber-uebersicht): der Stand des Betriebs als eine große Sache, die
 // Tageszahlen mit der Summe laut Bons als reiner Anzeige (fluvo kassiert nicht, ADR 0033) und alle Bereiche als
-// Kacheln. Was es noch nicht gibt, steht als „Noch nicht da“ und ist kein Link. Der Stand kommt nur aus den
-// Öffnungszeiten, weil KI und Annahmestopp noch kein Backend haben. APIs hereingereicht, Uhr fest, erfundene
-// Testdaten.
+// Kacheln, jede ein Link. Der Stand kommt nur aus den Öffnungszeiten; den Zustand der KI zeigt ihre eigene
+// Seite. APIs hereingereicht, Uhr fest, erfundene Testdaten.
 
 const TZ = 'Europe/Berlin';
 // Dienstag 2026-10-06, 12:00 Berlin.
@@ -156,6 +155,7 @@ function renderOverview(
   const onShowStaff = vi.fn();
   const onShowLog = vi.fn();
   const onShowCustomers = vi.fn();
+  const onShowAi = vi.fn();
   const onShowOrder = vi.fn();
   const onReturnFocusDone = vi.fn();
   const onSessionExpired = vi.fn();
@@ -176,6 +176,7 @@ function renderOverview(
       onShowStaff={onShowStaff}
       onShowLog={onShowLog}
       onShowCustomers={onShowCustomers}
+      onShowAi={onShowAi}
       onShowOrder={onShowOrder}
       returnToOrderId={extra.returnToOrderId ?? null}
       onReturnFocusDone={onReturnFocusDone}
@@ -186,6 +187,7 @@ function renderOverview(
     onReturnFocusDone,
     onShowLog,
     onShowCustomers,
+    onShowAi,
     onShowOrder,
     onShowMenu,
     onShowClosing,
@@ -346,6 +348,7 @@ describe('OwnerOverview: Tageszahlen', () => {
         onShowStaff={() => undefined}
         onShowLog={() => undefined}
         onShowCustomers={() => undefined}
+        onShowAi={() => undefined}
         onShowOrder={() => undefined}
         onSessionExpired={() => undefined}
       />,
@@ -453,12 +456,17 @@ describe('OwnerOverview: Bereiche', () => {
     expect(onShowCustomers).toHaveBeenCalledTimes(1);
   });
 
-  it('zeigt nur noch KI und Annahmestopp als „Noch nicht da“, ohne Link', () => {
-    renderOverview(dayApi({ status: 'ok', summary: OPEN_DAY }));
+  it('führt über die Kachel zu KI und Annahmestopp; keine Kachel ist mehr „Noch nicht da“', () => {
+    const { onShowAi } = renderOverview(dayApi({ status: 'ok', summary: OPEN_DAY }));
     const areas = screen.getByRole('region', { name: 'Einstellen' });
-    expect(within(areas).getAllByRole('link')).toHaveLength(8);
-    const tile = within(areas).getByText('KI und Annahmestopp').closest('.tile');
-    expect(tile?.textContent).toContain('Noch nicht da');
+    expect(within(areas).getAllByRole('link')).toHaveLength(9);
+    expect(areas.textContent).not.toContain('Noch nicht da');
+    const tile = within(areas).getByRole('link', { name: /^KI und Annahmestopp/ });
+    expect(tile.getAttribute('href')).toBe('/inhaber/ki');
+    expect(tile.textContent).toContain('KI an oder aus');
+
+    fireEvent.click(tile, { button: 0 });
+    expect(onShowAi).toHaveBeenCalledTimes(1);
   });
 
   it('zeigt die letzten Änderungen der Annahme und führt zum Protokoll', async () => {

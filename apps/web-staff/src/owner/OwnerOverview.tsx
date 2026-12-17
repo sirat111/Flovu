@@ -36,10 +36,10 @@ import { UnclosedEarlierNote } from './UnclosedEarlierNote';
 import { focusAfterReview, useIncompleteReview } from './use-incomplete-review';
 
 // Übersicht des Inhaberbereichs (Prototyp inhaber-uebersicht), Handy zuerst: Läuft der Betrieb, wie läuft der Tag,
-// wo stelle ich etwas ein. Die eine große Sache ist der Stand des Betriebs, heute nur aus den Öffnungszeiten (KI und
-// Annahmestopp haben noch kein Backend). Die Tageszahlen sind Anzahlen und die Summe laut Bons, die der Server
-// rechnet; fluvo kassiert nicht (ADR 0033), deshalb der Hinweis darunter. Es steht nur da, was der Server kennt;
-// Bereiche, die es noch nicht gibt, sagen das und führen nirgendwohin.
+// wo stelle ich etwas ein. Die eine große Sache ist der Stand des Betriebs, heute nur aus den Öffnungszeiten (der
+// Annahmestopp hat noch kein Backend, den Zustand der KI zeigt ihre eigene Seite). Die Tageszahlen sind Anzahlen und
+// die Summe laut Bons, die der Server rechnet; fluvo kassiert nicht (ADR 0033), deshalb der Hinweis darunter. Es steht
+// nur da, was der Server kennt.
 
 export interface OwnerOverviewProps {
   readonly dayApi: OwnerDayApi;
@@ -59,6 +59,7 @@ export interface OwnerOverviewProps {
   readonly onShowStaff: () => void;
   readonly onShowLog: () => void;
   readonly onShowCustomers: () => void;
+  readonly onShowAi: () => void;
   // Öffnet eine Bestellung aus „Was die Annahme geändert hat“ zum Lesen.
   readonly onShowOrder: (orderId: string) => void;
   // Zurück aus dieser Bestellung: Der Fokus geht auf ihre Zeile im Abschnitt der Annahme, einmal.
@@ -87,31 +88,8 @@ const WAVE = (
   </svg>
 );
 
-const NOT_YET = 'Noch nicht da';
-
-interface MissingArea {
-  readonly title: string;
-  readonly icon: ReactNode;
-}
-
-// Reihenfolge wie im Prototyp: Tagesabschluss, Speisekarte, Angebote, Lieferzonen, Öffnungszeiten, Mitarbeiter und Geräte,
-// KI und Annahmestopp, Protokoll, Kundendaten.
-const KI_AREA: MissingArea = { title: 'KI und Annahmestopp', icon: <PhoneIcon /> };
-
 // Wenige Zeilen: Die ganze Liste steht im Protokoll.
 const ANNAHME_CHANGES_LIMIT = 3;
-
-function MissingTile({ area }: { readonly area: MissingArea }) {
-  return (
-    <div className="tile tile--soon">
-      {area.icon}
-      <span className="tile__text">
-        <b>{area.title}</b>
-        <span>{NOT_YET}</span>
-      </span>
-    </div>
-  );
-}
 
 // Kachel, die zu einer Seite des Bereichs führt; ein gewöhnlicher Klick wechselt ohne Neuladen.
 function LinkTile({
@@ -230,6 +208,7 @@ export function OwnerOverview({
   onShowStaff,
   onShowLog,
   onShowCustomers,
+  onShowAi,
   onShowOrder,
   returnToOrderId = null,
   onReturnFocusDone,
@@ -552,7 +531,13 @@ export function OwnerOverview({
                 sub={staff === null ? 'Personen und Geräte' : staffSummary(staff)}
                 onShow={onShowStaff}
               />
-              <MissingTile area={KI_AREA} />
+              <LinkTile
+                view="ai"
+                icon={<PhoneIcon />}
+                title="KI und Annahmestopp"
+                sub="KI an oder aus"
+                onShow={onShowAi}
+              />
               <LinkTile
                 view="log"
                 icon={<LogIcon />}

@@ -117,6 +117,9 @@ export const OrderEventTypeSchema = z.enum([
   // nur Kennung und Datum, nie die Bezeichnung.
   'offer_holiday.added',
   'offer_holiday.removed',
+  // KI-Annahme des Restaurants ein- oder ausgeschaltet (FA-13); Payload `VoiceIntakeSwitchedPayloadSchema`, nur alter
+  // und neuer Wert, ohne Bestellbezug.
+  'voice_intake.switched',
 ]);
 export type OrderEventType = z.infer<typeof OrderEventTypeSchema>;
 

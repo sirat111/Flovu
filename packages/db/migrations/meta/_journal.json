@@ -477,6 +477,13 @@
       "when": 1797445617903,
       "tag": "0067_operator_billing_details",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1797505084695,
+      "tag": "0068_voice_intake_settings",
+      "breakpoints": true
     }
   ]
 }

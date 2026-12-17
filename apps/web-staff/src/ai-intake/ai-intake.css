@@ -1,0 +1,105 @@
+/* Schalter der KI-Annahme nach dem Prototyp (prototyp/shared/inhaber.css, „Auswahl als Kachel“), Handy zuerst, nur
+   Tokens. Alles unter `.ai-intake` bzw. `.top__ai`: Die Bereichswahl nutzt `.choice` größer (styles.css). Gewählt
+   zeigt ein Häkchen statt des Symbols, fette Schrift und einen Rahmen in Textfarbe, nie nur die Fläche. */
+
+.ai-intake__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+/* In der Annahme benennt der Titel die Fläche, ohne Überschrift zu sein; er sieht aus wie die der Inhaber-Seite. */
+.ai-intake__title {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+}
+.ai-intake .choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.ai-intake .choice {
+  gap: var(--space-2);
+  min-height: var(--target-big);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+}
+.ai-intake .choice__ic .icon {
+  width: var(--space-6);
+  height: var(--space-6);
+}
+.ai-intake .choice__text b {
+  font-size: var(--text-md);
+  line-height: var(--leading-tight);
+}
+.ai-intake .choice:not([aria-pressed='true']):hover {
+  background: var(--color-surface-3);
+}
+.ai-intake .choice[aria-pressed='true'] {
+  background: var(--color-primary-soft);
+  outline: 3px solid var(--color-ink);
+  outline-offset: -3px;
+}
+.ai-intake .choice[aria-pressed='true'] .choice__text span {
+  color: var(--color-ink);
+}
+.ai-intake .choice[aria-pressed='true']:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 3px;
+}
+@media (forced-colors: active) {
+  .ai-intake .choice[aria-pressed='true']:not(:focus-visible) {
+    outline-color: CanvasText;
+  }
+}
+@media (max-width: 640px) {
+  .ai-intake .choices {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ai-intake .choice {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-3);
+    min-height: var(--target-min);
+    padding: var(--space-3) var(--space-4);
+  }
+}
+
+/* Annahme: ruhiger Status im Kopf, Wort und Symbol, keine Warnfarbe. */
+.top__ai {
+  min-height: var(--target-min);
+  font-size: var(--text-sm);
+}
+.top__ai .icon {
+  width: var(--space-5);
+  height: var(--space-5);
+}
+.ai-intake--bar {
+  margin: 0 var(--space-6) var(--space-4);
+}
+.ai-intake__now {
+  display: grid;
+  gap: var(--space-1);
+}
+.ai-intake__now b {
+  font-weight: var(--weight-bold);
+}
+@media (max-width: 640px) {
+  .ai-intake--bar {
+    margin: 0 var(--space-3) var(--space-3);
+  }
+}
+
+/* Inhaber: Symbol statt Welle in der Jetzt-Leiste, wenn die KI nicht abnimmt; Teile ohne Backend als Wort. */
+.ai-intake__ic .icon {
+  width: var(--space-6);
+  height: var(--space-6);
+}
+.ai-intake__soon {
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}

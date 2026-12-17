@@ -2167,3 +2167,19 @@ export {
   type RetellListCallsItem,
   type RetellListCallsPage,
 } from './voice-retell.js';
+export {
+  AiIntakeDecisionSchema,
+  type AiIntakeDecision,
+  AiIntakeStateSchema,
+  type AiIntakeState,
+  AiIntakeReadResponseSchema,
+  type AiIntakeReadResponse,
+  SetAiIntakeBodySchema,
+  type SetAiIntakeBody,
+  SetAiIntakeInputSchema,
+  type SetAiIntakeInput,
+  SetAiIntakeResponseSchema,
+  type SetAiIntakeResponse,
+  VoiceIntakeSwitchedPayloadSchema,
+  type VoiceIntakeSwitchedPayload,
+} from './ai-intake.js';

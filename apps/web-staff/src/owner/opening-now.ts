@@ -1,9 +1,8 @@
 import { OPENING_LOOKAHEAD_DAYS, type OpeningNow } from '@fluvo/schemas';
 import { formatClock } from '../orders/format';
 
-// Stand des Betriebs auf der Inhaber-Übersicht, nur aus den Öffnungszeiten (KI und Annahmestopp haben noch kein
-// Backend). Wann geöffnet wird, sagt der Server; hier wird der Zeitpunkt nur in der Zeitzone des Restaurants
-// benannt. Die Uhr kommt herein.
+// Stand des Betriebs auf der Inhaber-Übersicht, nur aus den Öffnungszeiten. Wann geöffnet wird, sagt der Server; hier
+// wird der Zeitpunkt nur in der Zeitzone des Restaurants benannt. Die Uhr kommt herein.
 
 export interface OpeningNowText {
   // Die eine große Sache.
@@ -43,6 +42,12 @@ function dayWord(reopensAt: string, timezone: string, days: number): string {
   return `am ${named}`;
 }
 
+// Wann wieder geöffnet wird, in der Zeit des Restaurants: „heute um 17:00“, „morgen um 11:30“, „am Sa., 19.12. um …“.
+export function reopensWhen(reopensAt: string, timezone: string, nowMs: number): string {
+  const days = daysUntil(reopensAt, timezone, nowMs);
+  return `${dayWord(reopensAt, timezone, days)} um ${formatClock(reopensAt, timezone)}`;
+}
+
 export function openingNowText(
   opening: OpeningNow,
   timezone: string,
@@ -61,6 +66,6 @@ export function openingNowText(
   return {
     // Vor der Öffnung am selben Tag ist nur Pause, kein Feierabend.
     title: days <= 0 ? 'Gerade geschlossen.' : 'Heute ist Feierabend.',
-    detail: `Geschlossen · öffnet ${dayWord(opening.reopens_at, timezone, days)} um ${formatClock(opening.reopens_at, timezone)}`,
+    detail: `Geschlossen · öffnet ${reopensWhen(opening.reopens_at, timezone, nowMs)}`,
   };
 }
