@@ -77,7 +77,7 @@ Bisher gibt es keinen Live-Kanal: Die App lädt beim Öffnen und bei eigenen Akt
 
 ## Ergebnis
 
-**Gebaut** ([ADR 0076](../decisions/0076-live-meldung-sse-und-signal-aus-der-datenbank.md)): Abfrage ohne Personendaten, darüber eine offene Leitung mit dem Signal „neu laden“. Neue KI-Bestellungen klingeln in jeder Ansicht, auch in offenen Blättern und in „Bestellung ändern“, bis jemand quittiert oder der Notdruck kommt. Dazu „1 Minute stumm“ je Tablet, ein Einzelton für Rückrufe, ein Zähler an der Leiste und Hinweise, wenn der Ton aus ist oder der Stand nicht kommt. Keine Migration, keine neue Abhängigkeit.
+**Gebaut** ([ADR 0076](../decisions/0076-live-meldung-sse-und-signal-aus-der-datenbank.md)): Abfrage ohne Personendaten, darüber eine offene Leitung mit dem Signal „neu laden“. Neue KI-Bestellungen klingeln in jeder Ansicht, auch in offenen Blättern und in „Bestellung ändern“, bis jemand quittiert oder der Notdruck kommt. Geklingelt wird mit einem Dreiklang (Sirat 2026-12-17 aus der Hörprobe im Prototyp `annahme-toene`); solange es hörbar klingelt, leuchtet „Quittieren“ in der Jetzt-Leiste, die Knöpfe in den Zeilen bleiben ruhig. Dazu „1 Minute stumm“ je Tablet, ein Einzelton für Rückrufe, ein Zähler an der Leiste und Hinweise, wenn der Ton aus ist oder der Stand nicht kommt. Keine Migration, keine neue Abhängigkeit.
 
 **Geprüft:** siehe Punkt 5. In der Vorführung erschienen Bestellung und Rückruf in beiden Fenstern nach rund 0,2 Sekunden. Die Leitung hielt hinter der Traefik-Fassung des Servers lokal drei Minuten.
 
