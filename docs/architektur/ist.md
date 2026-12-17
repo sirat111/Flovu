@@ -1,6 +1,6 @@
 # Ist-Architektur flovu
 
-Wie flovu heute gebaut ist. Gepflegt vom Agenten `architektur-chronist`; `pnpm check:architektur` prüft, dass die Datei zum Repo passt. Wohin es gehen soll, steht in [ziel.md](ziel.md).
+Wie flovu heute gebaut ist; `pnpm check:architektur` prüft die Datei gegen das Repo. Das Ziel steht in [ziel.md](ziel.md).
 
 ## Bausteine
 
@@ -79,12 +79,12 @@ Maschinell geprüfte Abhängigkeitsregeln (`.dependency-cruiser.cjs`):
 |---|---|---|---|
 | `apps/api` | HTTP-Server: prüft Eingaben, setzt den Tenant, ruft Kern und Module, startet die Hintergrund-Takte | `apps/api/src/server.ts`, `apps/api/src/app.ts:buildApp` | SQL, Fachregeln |
 | `apps/backup` | Eigener Prozess: Datenbank sichern, verschlüsseln, ablegen | `apps/backup/src/main.ts` | Import aus anderen Bausteinen |
-| `apps/web-operator` | Oberfläche des Betreiber-Bereichs: Anmeldung mit zweitem Faktor, Kundenliste und Preisliste, ausgeliefert unter eigenem Rechnernamen | `apps/web-operator/src/main.tsx` | Import aus `apps/web-staff`, `packages/core` oder `packages/db` |
+| `apps/web-operator` | Oberfläche des Betreiber-Bereichs unter eigenem Rechnernamen | `apps/web-operator/src/main.tsx` | Import aus `apps/web-staff`, `packages/core` oder `packages/db` |
 | `apps/web-staff` | PWA für Annahme und Inhaber | `apps/web-staff/src/main.tsx` | Beträge oder Rechte berechnen; Netz außerhalb von `apps/web-staff/src/api` |
 | `packages/core` | Fachlogik: Befehle, Lesewege, Regeln, Ereignis-Verteiler | `packages/core/src/index.ts` | Anbieter-Code, HTTP |
 | `packages/db` | Schema, Migrationen, Tenant-Transaktion, Ereignisprotokoll, Token-Auflösung | `packages/db/src/with-tenant.ts:withTenant` | Fachregeln |
 | `packages/modules/printing` | Bons: Warteschlange, Layout, Star-CloudPRNT-Adapter | `packages/modules/printing/src/index.ts:registerPrintingModule` | Import aus anderen Modulen |
-| `packages/modules/voice` | Telefon-KI: Retell-Adapter, Prüf-Funktionen im Gespräch, Agenten-Abgleich | `packages/modules/voice/src/index.ts` | Audio, Import aus anderen Modulen |
+| `packages/modules/voice` | Telefon-KI: Retell-Adapter, Entscheidung vor dem Abheben, Prüf-Funktionen, Agenten-Abgleich je Rolle | `packages/modules/voice/src/index.ts` | Audio, Import aus anderen Modulen |
 | `packages/schemas` | Zod-Schemas und Typen aller Grenzen | `packages/schemas/src/index.ts` | Datenbank, Logik mit Nebenwirkung |
 
 ## Abläufe
@@ -102,54 +102,63 @@ Maschinell geprüfte Abhängigkeitsregeln (`.dependency-cruiser.cjs`):
 ### Ereignis bis Bon
 
 1. `apps/api/src/dispatch-loop.ts:createDispatchLoop` ruft jede Sekunde `packages/core/src/dispatch-pass.ts:runDispatchPass`.
-2. Der Durchlauf liest Tenants mit offenen Zeilen (`packages/db/src/dispatch-scan.ts:listTenantsWithPendingDispatch`) und ruft je Tenant in `withTenant` die Handler der Module, die `packages/core/src/entitlement.ts:hasEntitlement` freigibt (heute immer).
-3. Die Handler meldet `apps/api/src/modules.ts:createModuleRegistry` über `registerPrintingModule` an.
-4. Bei `order.created` legt `packages/modules/printing/src/handlers.ts:queueInitialPrintJobs` je Exemplar eine Zeile in `print_jobs` an. Quittiert 2 Minuten niemand, schreibt der Takt `packages/modules/printing/src/unacknowledged-print-timer.ts:unacknowledgedPrintTimer` über `packages/core/src/record-unacknowledged-print.ts:recordUnacknowledgedPrint` ein eigenes Ereignis, auf das derselbe Weg druckt.
-5. Der Drucker fragt `POST /api/cloudprnt`: `apps/api/src/routes/cloudprnt.ts:poll` erkennt ihn über `packages/db/src/auth-resolvers.ts:resolvePrinterByCredentials`, merkt Lebenszeichen und meldet `jobReady`.
-6. `GET /api/cloudprnt` → `packages/modules/printing/src/print-queue.ts:fetchNextPrintJob`: sperrt den nächsten Auftrag, zieht überholte zurück, rendert (`packages/modules/printing/src/receipt-layout.ts:renderReceipt`) und kodiert über `packages/modules/printing/src/print-provider.ts:starCloudPrnt`.
-7. `DELETE /api/cloudprnt` → `confirmPrintJob`: gedruckt, erneut wartend oder fehlgeschlagen.
-8. `apps/api/src/print-watch-pass.ts:runPrintWatchPass` meldet Bons, die zu lange warten.
+2. Der Durchlauf liest Tenants mit offenen Zeilen (`packages/db/src/dispatch-scan.ts:listTenantsWithPendingDispatch`) und ruft je Tenant in `withTenant` die Handler, die `apps/api/src/modules.ts:createModuleRegistry` anmeldet und `packages/core/src/entitlement.ts:hasEntitlement` freigibt (heute immer).
+3. Bei `order.created` legt `packages/modules/printing/src/handlers.ts:queueInitialPrintJobs` je Exemplar eine Zeile in `print_jobs` an; ohne Quittung schreibt `packages/modules/printing/src/unacknowledged-print-timer.ts:unacknowledgedPrintTimer` ein eigenes Ereignis, auf das derselbe Weg druckt.
+4. `POST /api/cloudprnt`: `apps/api/src/routes/cloudprnt.ts:poll` erkennt den Drucker (`packages/db/src/auth-resolvers.ts:resolvePrinterByCredentials`) und meldet `jobReady`.
+5. `GET /api/cloudprnt` → `packages/modules/printing/src/print-queue.ts:fetchNextPrintJob`: sperrt den nächsten Auftrag, rendert (`packages/modules/printing/src/receipt-layout.ts:renderReceipt`), kodiert über `packages/modules/printing/src/print-provider.ts:starCloudPrnt`.
+6. `DELETE /api/cloudprnt` → `confirmPrintJob`: gedruckt, erneut wartend oder fehlgeschlagen.
+7. `apps/api/src/print-watch-pass.ts:runPrintWatchPass` meldet zu lange wartende Bons.
 
 ### Anmeldung mit Gerät und PIN
 
 1. Ein Gerät entsteht, wenn der Inhaber eine Einladung einlöst (`packages/core/src/redeem-invitation.ts:redeemInvitation`) oder ein weiteres anlegt (`packages/core/src/register-device.ts:registerDevice`); das Tablet behält den Geräte-Code (`apps/web-staff/src/device-token.ts:writeDeviceCode`).
 2. `apps/web-staff/src/api/auth.ts:createAuthApi` holt mit dem Code die Personen (`POST /api/auth/people`) und sendet Code, Person und PIN an `POST /api/auth/login`.
 3. `apps/api/src/routes/auth.ts:authRoutes` drosselt je IP und Gerät und ruft `packages/core/src/sign-in.ts:signIn`.
-4. `signIn` findet Gerät und Tenant über `resolveDeviceByToken`, öffnet selbst `withTenant`, sperrt die Gerätezeile, prüft Sperrfrist und PIN, ersetzt die alte Sitzung des Geräts und legt eine neue an.
-5. Die Route setzt das Sitzungs-Token nur als HttpOnly-Cookie (`COOKIE_NAME`).
+4. `signIn` findet Gerät und Tenant über `resolveDeviceByToken`, öffnet selbst `withTenant`, prüft Sperrfrist und PIN und ersetzt die Sitzung des Geräts.
+5. Das Sitzungs-Token geht nur als HttpOnly-Cookie hinaus (`COOKIE_NAME`).
 6. Jede weitere Anfrage: `requireSession` → `packages/db/src/auth-resolvers.ts:resolveSession`.
 
 ### Tagesabschluss
 
 1. Der Inhaber-Bereich sendet über `apps/web-staff/src/api/owner-closing.ts:createOwnerClosingApi` `POST /api/business-days/close`.
 2. `apps/api/src/routes/business-days.ts:businessDayRoutes` lässt nur die Rolle `owner` durch und ruft in `withTenant` `packages/core/src/close-business-day.ts:closeBusinessDay`.
-3. Der Befehl lehnt einen künftigen Tag ab und nimmt den Advisory-Lock je Tenant und Geschäftstag (`packages/core/src/closing-lock.ts:closingLockKey`).
-4. Ist der Tag schon geschlossen, kommt der vorhandene Abschluss zurück.
-5. Offene Bestellungen des Tages werden gesperrt; gibt es welche, endet der Befehl mit `day_not_closable` und ihren IDs.
-6. Sonst schreibt er `business_day_closings` und das Ereignis `business_day.closed`. Geld zählt er nicht.
+3. Der Befehl lehnt einen künftigen Tag ab, nimmt den Advisory-Lock je Tenant und Tag (`packages/core/src/closing-lock.ts:closingLockKey`) und gibt einen vorhandenen Abschluss zurück.
+4. Offene Bestellungen ergeben `day_not_closable`.
+5. Sonst schreibt er `business_day_closings` und das Ereignis `business_day.closed`. Geld zählt er nicht.
 
 Routen für Schichten und Abrechnung (`apps/api/src/routes/shifts.ts`, `apps/api/src/routes/settlements.ts`) sind nicht registriert.
 
 ### Anruf über die Telefon-KI
 
 1. Die Eingänge gibt es nur mit Retell-Schlüsseln in der Umgebung (`apps/api/src/voice-env.ts:parseVoiceEnv`, `apps/api/src/routes/voice-retell.ts:voiceRetellRoutes`).
-2. Jede Anfrage: Signatur über den rohen Body (`apps/api/src/routes/voice-retell-common.ts:readSignedBody`), dann Agent → Tenant (`packages/db/src/voice-agent-resolver.ts:resolveVoiceAgent`).
+2. Jede Anfrage: Signatur über den rohen Body (`apps/api/src/routes/voice-retell-common.ts:readSignedBody`), dann Agent → Tenant und Rolle (`packages/db/src/voice-agent-resolver.ts:resolveVoiceAgent`).
 3. Anrufbeginn: `apps/api/src/routes/voice-retell-events.ts:receiveCallEvent` → `packages/modules/voice/src/call-log.ts:recordCallStarted`.
-4. Funktionsaufruf: `apps/api/src/routes/voice-retell-functions.ts:receiveFunctionCall` mit harter Frist; ohne rechtzeitige Antwort übergibt die KI an einen Menschen.
-5. `packages/modules/voice/src/handle-check-call.ts:handleFunctionCall` prüft Artikel, Adresse, Öffnung und bekannte Kunden, legt Angebot und Bestellung an (`quote_order`, `create_order`) über `packages/modules/voice/src/check-port.ts:tenantCheckPort` im Kern; den Antwortsatz baut `speech`.
+4. Funktionsaufruf: `apps/api/src/routes/voice-retell-functions.ts:receiveFunctionCall` nimmt nur die Rolle `order` an, mit harter Frist; sonst übergibt die KI an einen Menschen.
+5. `packages/modules/voice/src/handle-check-call.ts:handleFunctionCall` prüft Artikel, Adresse, Öffnung und Kunden und legt Angebot und Bestellung an, über `packages/modules/voice/src/check-port.ts:tenantCheckPort` im Kern.
 6. `quote_order` legt über `packages/core/src/saved-quotes.ts:saveOrderQuote` ein berechnetes Angebot zum Anruf ab.
-7. Anrufende: `recordCallEndedDiscardingQuotes` verwirft die Angebote.
+7. Anrufende: `recordCallEndedDiscardingQuotes` verwirft die Angebote; hob der Notfall-Agent ab, ohne dass der Server ihn wählte, meldet `apps/api/src/routes/voice-retell-events.ts:reportWebhookFallback` `server.voice_webhook_fallback`.
 
-Hier endet der Ablauf: `createOrderFromQuote` liegt im Kern, aber keine Route und kein Modul ruft es; ein Anruf erzeugt heute keine Bestellung. Daneben gleicht ein Takt den Agenten nach Kartenänderungen ab (`packages/modules/voice/src/register-voice-module.ts:registerVoiceModule`).
+`createOrderFromQuote` liegt im Kern, aber nichts ruft es; ein Anruf erzeugt heute keine Bestellung. Daneben gleicht ein Takt die Agenten je Rolle nach Kartenänderungen ab (`packages/modules/voice/src/register-voice-module.ts:registerVoiceModule`, `packages/modules/voice/src/sync-agent.ts`). Der Notfall-Agent (`packages/modules/voice/src/providers/retell/template/fallback-build.ts:buildFallbackSetup`, `cold_transfer` an die zweite Nummer) ist nicht angeschlossen: `createRetellFallbackAgentAdmin` hat keinen Aufrufer.
+
+### Entscheidung vor dem Abheben
+
+1. `POST /api/voice/retell/call-inbound`: `apps/api/src/routes/voice-retell-inbound.ts:receiveInboundCall` prüft die Signatur, liest über `packages/modules/voice/src/providers/retell/inbound.ts:readRetellInboundCall`, `decide` ordnet Agent → Tenant zu.
+2. `gatherState` liest in `withTenant` die Nähte, die Öffnung und `packages/db/src/voice-agent-resolver.ts:readActiveVoiceAgentIds`.
+3. `packages/modules/voice/src/inbound-decision.ts:decideInbound` wählt Bestell-Agent, Notfall-Agent, Ablehnung oder leer.
+4. Die Flut-Bremse im Speicher (`apps/api/src/routes/voice-inbound-flood.ts:createInboundFloodGate`) lenkt Überlast zum Notfall-Agenten; `receiveCallEvent` gibt den Platz bei `call_ended` frei.
+5. `packages/modules/voice/src/call-log.ts:recordWebhookDecision` hält die Entscheidung einmal je Anruf in `voice_calls.webhook_decision` fest.
+6. `retellInboundResponse` antwortet mit `override_agent_id`, Ablehnung oder leer; nach `INBOUND_DEADLINE_MS` leer.
+
+Nicht angeschlossen: `apps/api/src/app.ts` reicht `voiceRetellRoutes` kein `inbound` herein, die Route fehlt also.
 
 ## Abweichungen vom Ziel
 
-Nicht aufgeführte Zielpunkte sind erfüllt.
+Fehlende Zielpunkte sind erfüllt.
 
 | Zielpunkt | Stand | Beleg |
 |---|---|---|
-| Z4 | teilweise | Der Durchlauf `packages/core/src/order-quote-cleanup.ts` öffnet `withTenant`, heißt aber nicht `*-pass.ts`; Einstiege wie `packages/core/src/sign-in.ts` liegen noch nicht in `identity/` |
-| Z5 | teilweise | Routen setzen Kern und Modul selbst zusammen oder tragen Ablauf-Logik: `apps/api/src/routes/cloudprnt.ts`, `apps/api/src/routes/voice-retell-common.ts`, `apps/api/src/routes/orders.ts`, `apps/api/src/routes/order-reprint.ts`, `apps/api/src/routes/order-changed-bon.ts` |
+| Z4 | teilweise | `packages/core/src/order-quote-cleanup.ts` öffnet `withTenant`, heißt aber nicht `*-pass.ts`; `packages/core/src/sign-in.ts` liegt nicht in `identity/` |
+| Z5 | teilweise | Routen setzen Kern und Modul selbst zusammen oder tragen Ablauf-Logik, etwa `apps/api/src/routes/cloudprnt.ts`, `apps/api/src/routes/voice-retell-inbound.ts`, `apps/api/src/routes/orders.ts`, `apps/api/src/routes/order-reprint.ts` |
 | Z9 | offen | `packages/core/src` hat keine Unterordner |
 | Z10 | offen | keine Datei endet auf `.rule.ts`; keine passende Regel in `.dependency-cruiser.cjs` |
 | Z11 | teilweise | `packages/modules/printing/src/print-queue.ts` und `packages/modules/printing/src/handlers.ts` lesen `orders`, `order_revisions`, `order_events` per SQL |

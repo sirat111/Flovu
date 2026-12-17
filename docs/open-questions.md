@@ -116,7 +116,6 @@ Sirat will, dass das Telefon außerhalb der Öffnungszeit **durchklingelt wie he
 **Stand:** Die KI ist nur aktiv, wenn (a) eingeschaltet **und** (b) innerhalb der Öffnungszeit — Prüfung im deterministischen Code. Öffnungszeiten (inkl. **Mittagspause** → mehrere Zeitfenster je Tag, FA-18) beim Pilot-Termin bestätigt. In der Mittagspause gilt „außerhalb der Öffnungszeit"; beim **Annahmestopp** (FA-23) ist geöffnet, die KI geht ran und sagt ab (ggf. Vorbestellung) — beides deterministisch getrennt. **Kein eigener Bestellschluss** (ADR 0009). Klingeldauer/KI-Modus einstellbar; im Piloten setzt der **Telefonanbieter per Tastencode** (**Variante X**), die App zeigt nur den Code (FA-13). **Variante Y** (fluvo steuert per Regler) bleibt für die spätere SIP-Anbindung.
 **Technische Grenze (ungeprüft bis AP-001):** Die Umleitung liegt beim Netzbetreiber; ist sie aktiv und die KI „aus", kann fluvo nicht so zurückgeben, dass es „klingelt wie heute" (dieselbe Nummer → Schleife). Wege: (A) Inhaber schaltet die Umleitung selbst ab (`#61#`/`#21#`); (B) zweite Nummer ohne Umleitung (kostet abgehende Minuten); (C) KI nimmt außerhalb der Öffnungszeit ab und sagt nur die Öffnungszeiten an (**weicht von Sirats Entscheidung ab, braucht sein Ja**); (D) Portierung. Überlegung Sirat: ein Regler „KI übernimmt nach X Sekunden" und die KI evtl. **nie ganz abschalten** — würde ADR 0006 ändern, nur auf ausdrückliche Ansage.
 **Offen:** ob die KI **außerhalb der Öffnungszeit** doch rangeht und **Vorbestellungen** annimmt (ergänzt Q83); Alltag des Umschaltens (D5) und kürzeste einstellbare Zeit (→ AP-001; Minimum ca. 8–10 s). Dauer-Umleitung über den Anbieter (grob 40–75 $/Restaurant/Monat beim Piloten-Volumen) gehört ins Preismodell; `TelephonyProvider`-Adapter (Regel 10), neuer Unterauftragsverarbeiter.
-**Beide Wege offen halten:** KI aktiv nur bei eingeschaltet **und** innerhalb der Öffnungszeit; Notausschalter in jeder Variante.
 **Wer:** mit AP-001 und K4; Sirat + Netzbetreiber des Piloten.
 
 ### Q16 · Betreiber-Zentrale und Mandantentrennung
@@ -477,6 +476,10 @@ Antwort enthält Rufnummern (AP-218). Deckt der AVV das?
 
 ### Q120 · Vorgelesenes „ohne Nüsse“ als Allergen-Zusage?
 AP-219, AP-226.
+**Wer:** Anwalt.
+
+### Q121 · Zweite Nummer fest bei Retell
+Sie kann das private Handy des Inhabers oder Beschäftigter sein, liegt fest im Notfall-Agenten und geht je Anruf als Variable an Retell (USA, Drittland). Offen: Rolle von flovu, Speicherdauer nach Vertragsende, ob Retell Variablen in Protokollen aufbewahrt, AVV-Deckung. AP-235.
 **Wer:** Anwalt.
 
 ### Q111 · Startwerte der Kostensätze

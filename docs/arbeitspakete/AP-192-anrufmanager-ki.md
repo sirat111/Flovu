@@ -1,7 +1,7 @@
 # AP-192 · Anrufmanager KI: Telefonbestellung durch die KI (Epic)
 
 - **Status:** in Arbeit (Epic, belegt keinen WIP-Platz)
-- **Angelegt:** 2026-12-01 · **Zuletzt geändert:** 2026-12-14
+- **Angelegt:** 2026-12-01 · **Zuletzt geändert:** 2026-12-17
 - **Herkunft:** Auftrag Sirat (2026-12-01: „mit dem KI-Modul weitermachen“), Zuschnitt Jarvis
 - **Roadmap-Schritt:** 2 (Durchstich-Spur: Voice-Adapter, K4 im Bau) und 4 (zehn Testanrufe)
 - **Entsteht Code?** ja — je Scheibe nach Planfreigabe; angesagt für V1 und V2 am 2026-12-01, V3 am 2026-12-04
@@ -38,8 +38,8 @@ Reihenfolge nach Abhängigkeit, übernommen aus der Übergabe des Retell-Studios
 | V4 | Als Anrufer will ich meine Bestellung erst nach einer Zusammenfassung bestätigen, und als Annahme-Kraft will ich sie sofort sehen, damit nichts ohne mein Ja und nichts unbemerkt angelegt wird. | [AP-210](AP-210-voice-angebot-anlegen.md) — in Arbeit | V3b; AP-087 S4-Rest; AP-067 vor echten Anrufen |
 | V5 | Als Mitarbeiter will ich sehen, wenn die KI nicht weiterkommt, damit ich zurückrufen kann. Dazu gehören die Einwilligung im Voice-Weg (K20: nur ein klares Ja bei Lieferung mit übermittelter Nummer legt den Kundeneintrag an) und die gemerkte Adresse ohne Adressfelder (K21: pseudonyme `address_ref` je Anruf). Teilscheiben und offene Fragen: AP-221. | [AP-221](AP-221-voice-rueckruf-zettel.md) (in Arbeit) | V4; Q4 |
 | V9 | Als Annahme-Kraft will ich, dass ein Stammkunde auch dann erkannt wird, wenn ich seine Nummer ohne Vorwahl getippt habe, damit die KI und ich denselben Kunden finden (K5: `phone_key` ergänzt beim Schreiben die Ortsvorwahl des Restaurants, Migration für alte Schlüssel, nur genauer Treffer; E16, Q93, Q104). | [AP-217](AP-217-voice-ortsvorwahl.md) — fertig (geprüft) | V1; Nachtrag ADR 0066 |
-| V3c-a | Als Betreiber will ich vor dem Abheben entscheiden, ob die KI rangeht, damit außerhalb der Öffnungszeit, bei ausgeschalteter KI oder bei Überlast kein Gast im Leeren landet (K1, K2, K3, K25, K28, K31: Webhook vor dem Abheben mit Signatur, Zuordnung über die Rolle in `voice_agents`, höchstens 5 gleichzeitige Anrufe je Restaurant). | — | V3b |
-| V3c-b | Als Anrufer will ich auch dann einen Menschen erreichen, wenn der Server von flovu nicht antwortet, damit kein Anruf verloren geht (Notfall-Agent je Restaurant, K22-Notfall; E20, E22). | — | V3c-a; zweite Nummer (Q4/E6) |
+| V3c-a | Als Betreiber will ich vor dem Abheben entscheiden, ob die KI rangeht, damit außerhalb der Öffnungszeit, bei ausgeschalteter KI oder bei Überlast kein Gast im Leeren landet (K1, K2, K3, K25, K28, K31: Webhook vor dem Abheben mit Signatur, Zuordnung über die Rolle in `voice_agents`, höchstens 5 gleichzeitige Anrufe je Restaurant). | [AP-234](AP-234-voice-vor-dem-abheben.md) — in Arbeit, Kern abgenommen, Verdrahtung nach AP-230 S1 und V6 | V3b; AP-230 S1/S2, V6 (Nähte) |
+| V3c-b | Als Anrufer will ich auch dann einen Menschen erreichen, wenn der Server von flovu nicht antwortet, damit kein Anruf verloren geht (Notfall-Agent je Restaurant, K22-Notfall; E20, E22). | [AP-235](AP-235-voice-notfall-agent.md) — in Arbeit, Kern abgenommen, Verdrahtung nach AP-230 S1 und V6 | V3c-a; zweite Nummer (Q4/E6) |
 | V10 | Als Inhaber will ich Spaß- und Daueranrufer sperren können, damit die KI nicht mit ihnen beschäftigt ist (K38: Sperrliste je Restaurant, nur gehasht, mit Knopf am Tablet; E26). | — | V3c-a |
 | V6 | Als Inhaber will ich die KI ein- und ausschalten, und außerhalb der Öffnungszeit soll sie nicht bestellen lassen, damit sie nur arbeitet, wenn ich will. | — | V2; Q15, Q83 |
 | V11 | Als Betreiber will ich nach jedem Anruf aufräumen und täglich nachkontrollieren, damit keine Daten liegen bleiben und Abweichungen bei Retell auffallen (K14, K29, K30, K33, K34). Pflicht vor echten Anrufen. | [AP-218](AP-218-voice-nach-dem-anruf.md) — fertig (geprüft) | V3b, V4 |

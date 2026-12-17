@@ -175,3 +175,14 @@ Gilt ab `TEMPLATE_VERSION = 6` (AP-233). Anlass: Testgespräche mit Version 5.
 - Steht die Bestellart fest, gibt die KI `order_type` bei jedem Aufruf von `check_menu_item` mit, sonst nicht. Solange der Aufruf keine Bestellart trägt, nennt der Satz zu einem Treffer keinen Betrag, nur „…, notiert.“: Der Kern rechnet dann mit Lieferung, und der Preis kann je Bestellart verschieden sein. Den Betrag hört der Gast in der Zusammenfassung. Hat der Server ein Gericht so bestätigt, bestätigt die KI es nicht noch einmal.
 - Nach `retry_call` berichtigt die KI auch `check_menu_item` sofort und still.
 - `responsiveness` setzt die Vorlage bewusst nicht (Sirat, 2026-12-16): Laut Retell-Doku ist es eine feste Pause vor jeder Antwort (1 ohne Pause, 0,9 eine Sekunde, jedes weitere Zehntel eine halbe Sekunde mehr), 0,8 hieße also anderthalb Sekunden in jeder Runde; ob der Gast mitten im Satz ist, berücksichtigt Retell ohnehin.
+
+## Nachtrag 2026-12-17: Notfall-Agent (V3c, AP-235)
+
+Gilt mit der Entscheidung vor dem Abheben ([ADR 0067](0067-telefonweg-twilio-retell.md) §4a). Setzt Punkt 2 (Rolle `fallback`) und Punkt 4 (Prüfliste, `cold_transfer` mit `sip_refer`) um und ergänzt sie.
+
+- **Eigene Vorlage und Prüfliste.** Der Notfall-Agent hat eine eigene Vorlage `buildFallbackSetup` (S16 → Durchstellen → S15) und eine eigene Prüfliste `checkFallbackSetup`, getrennt vom Bestell-Agenten. Grund: Die allgemeine Prüfregel `phone_number` in `template/check.ts` verbietet feste Nummern in der Vorlage; der Notfall-Agent **braucht** die zweite Nummer fest, weil bei Serverausfall keine Variable ankommt (E22).
+- **Feste Nummer nur im Durchstell-Knoten.** Die zweite Nummer steht als feste E.164-Nummer ausschließlich im einen `cold_transfer`-Knoten (`sip_refer`). Die Prüfliste erlaubt eine feste Nummer nur dort und macht jede andere Stelle rot. Sie kann ein privates Handy sein und liegt dauerhaft bei Retell; die AVV-Frage dazu bleibt für den Anwalt offen (Q121).
+- **Quelle der Nummer:** `tenants.transfer_phone` (AP-230, seit 2026-12-17 Pflicht, Q4). Ändert sich die Nummer, ändert sich der Fingerabdruck des Notfall-Agenten und der Abgleich zieht ihn nach; der Bestell-Agent bleibt unberührt.
+- **Umfang des Notfall-Agenten:** Startknoten S16 wörtlich mit Restaurantname und Datenschutzhinweis ([FEST 14]), Unterbrechung 0, kein Flex Mode, strengste Speicherstufe, **keine Werkzeuge**, Höchstdauer 2 min (E30); Fehlschlag des Durchstellens → S15. Kein Server nötig.
+- **`syncAgent` über beide Rollen.** Der Abgleich erzeugt und prüft Bestell- und Notfall-Agent; scheitert einer, scheitert der Abgleich. Der Drift-Takt (K30) läuft über beide.
+- Hebt der Notfall-Agent ab, ohne dass der Webhook ihn gewählt hat, meldet der Server `server.voice_webhook_fallback` ([ADR 0060](0060-fehler-meldeweg-ohne-sentry.md), Nachtrag 2026-12-17).
