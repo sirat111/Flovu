@@ -15,6 +15,7 @@ import {
 } from './helpers/db-clients.js';
 import { connectOperator } from './helpers/operator-client.js';
 import { APP_ROLE } from './helpers/grants.js';
+import { operatorGrantProblems, passableOperatorRights } from './helpers/operator-rights.js';
 import {
   PER_TENANT_TABLE_RULES,
   perTenantPolicyProblems,
@@ -256,6 +257,15 @@ describe('fluvo_operator in the catalogue', () => {
     } finally {
       await migrator.query('rollback');
     }
+  });
+
+  it('has exactly the listed rights on its tables, none beyond and none missing', async () => {
+    expect(await operatorGrantProblems(migrator, OPERATOR_TABLE_GRANTS)).toEqual([]);
+  });
+
+  // Sonst könnte die Rolle etwa `fluvo_app` selbst ein Leserecht auf Betreiber-Daten geben.
+  it('can pass none of its rights on tables and views on to another role', async () => {
+    expect(await passableOperatorRights(migrator)).toEqual([]);
   });
 });
 
@@ -561,7 +571,6 @@ describe('per-tenant tables read across all restaurants (tenant_id)', () => {
     expect(await perTenantPolicyProblems(migrator, tables, PER_TENANT_TABLE_RULES)).toEqual([]);
   });
 
-  // Welche Spalten das sind, vergleicht operator-write-guard.db.test.ts genau mit der Positivliste.
   it('let fluvo_operator read them all and write only the billing details', async () => {
     const tables = await derivedOperatorRelationsOfKind(migrator, 'per_tenant');
     expect(tables.length).toBeGreaterThan(0);
@@ -584,6 +593,42 @@ describe('per-tenant tables read across all restaurants (tenant_id)', () => {
     expect(result.rows.filter((row) => row.can_write).map((row) => row.relname)).toEqual([
       'operator_billing_details',
     ]);
+  });
+
+  // Die Spalten stehen hier wörtlich und nicht aus der Positivliste: So fällt ein weiteres Recht auch auf, wenn jemand
+  // Datenbank und Liste zusammen erweitert. Kennung und Anlagezeit sind nie änderbar, gelöscht wird nie.
+  it('let fluvo_operator create and change billing details by column, never move or delete them', async () => {
+    const fields = [
+      'city',
+      'company_name',
+      'contact_email',
+      'contact_name',
+      'contact_phone',
+      'country',
+      'postal_code',
+      'street',
+      'tax_number',
+      'vat_id',
+    ];
+    const columns = await migrator.query<{ insertable: string[]; updatable: string[] }>(
+      `select array(select a.attname::text from pg_attribute a
+                     where a.attrelid = t.oid and a.attnum > 0 and not a.attisdropped
+                       and has_column_privilege($1, t.oid, a.attnum, 'INSERT') order by 1) as insertable,
+              array(select a.attname::text from pg_attribute a
+                     where a.attrelid = t.oid and a.attnum > 0 and not a.attisdropped
+                       and has_column_privilege($1, t.oid, a.attnum, 'UPDATE') order by 1) as updatable
+         from (select 'public.operator_billing_details'::regclass::oid as oid) t`,
+      [OPERATOR_ROLE],
+    );
+    expect(columns.rows[0]?.insertable.sort()).toEqual([...fields, 'tenant_id'].sort());
+    expect(columns.rows[0]?.updatable.sort()).toEqual([...fields, 'version'].sort());
+    const table = await migrator.query<{ on_table: boolean; references_column: boolean }>(
+      `select has_table_privilege($1, 'public.operator_billing_details', $2) as on_table,
+              has_any_column_privilege($1, 'public.operator_billing_details', 'REFERENCES')
+                as references_column`,
+      [OPERATOR_ROLE, ANY_WRITE_PRIVILEGE],
+    );
+    expect(table.rows).toEqual([{ on_table: false, references_column: false }]);
   });
 });
 

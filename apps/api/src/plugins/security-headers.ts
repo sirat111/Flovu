@@ -12,6 +12,9 @@ export interface SecurityHeadersOptions {
   // Der eine Weg, der eine aendernde Anfrage von einem anderen Namen annimmt: das Einloesen des Tickets, mit dem der
   // Betreiber in den Betrieb eines Restaurants geht (ADR 0075 Punkt 1). Ohne Angabe gibt es keine Ausnahme.
   readonly crossOriginEntry?: CrossOriginEntry;
+  // Die eine Herkunft, an die eine Seite des Betreiber-Namens ausser an sich selbst ein Formular schicken darf: die
+  // Restaurant-App, die das Ticket einloest. Ohne Angabe keine.
+  readonly operatorFormTarget?: string;
 }
 
 export interface CrossOriginEntry {
@@ -44,7 +47,7 @@ export function corsOriginsFromEnv(value: string | undefined): ReadonlySet<strin
 
 // Nur eigene Quellen (ADR 0035 Punkt 6). Die App hat kein Inline-Skript und keinen Inline-Stil
 // (vite-plugin-pwa mit `injectRegister: false`, ADR 0034); `data:` nur fuer Bilder.
-function contentSecurityPolicy(installable: "'self'" | "'none'"): string {
+function contentSecurityPolicy(installable: "'self'" | "'none'", formTarget?: string): string {
   return [
     "default-src 'self'",
     "script-src 'self'",
@@ -57,7 +60,7 @@ function contentSecurityPolicy(installable: "'self'" | "'none'"): string {
     "object-src 'none'",
     "base-uri 'none'",
     "frame-ancestors 'none'",
-    "form-action 'self'",
+    formTarget === undefined ? "form-action 'self'" : `form-action 'self' ${formTarget}`,
   ].join('; ');
 }
 
@@ -147,6 +150,15 @@ export const securityHeadersPlugin: FastifyPluginAsync<SecurityHeadersOptions> =
   const isOperator = (request: FastifyRequest): boolean =>
     opts.isOperatorRequest?.(request) === true;
 
+  // Darf die Betreiber-Seite ein Formular an die Restaurant-App schicken, nennt sie ihre Herkunft: Unter `no-referrer`
+  // schickte der Browser dabei `Origin: null`, und der Einloese-Weg wiese es ab. `strict-origin` gibt nur Schema, Name
+  // und Port weiter, nie den Pfad der Seite.
+  const formTarget = opts.operatorFormTarget;
+  const operatorPolicy =
+    formTarget === undefined
+      ? OPERATOR_CONTENT_SECURITY_POLICY
+      : contentSecurityPolicy("'none'", formTarget);
+
   // CORS-Entscheidung frueh, damit ein Preflight ohne Route nicht in den 404 laeuft. `FLOVU_CORS_ORIGINS` gilt auf dem
   // Betreiber-Namen nie.
   app.addHook('onRequest', async (request, reply) => {
@@ -192,7 +204,8 @@ export const securityHeadersPlugin: FastifyPluginAsync<SecurityHeadersOptions> =
     reply.header('Referrer-Policy', 'no-referrer');
     reply.header('Cache-Control', 'no-store');
     if (isOperator(request)) {
-      reply.header('Content-Security-Policy', OPERATOR_CONTENT_SECURITY_POLICY);
+      reply.header('Content-Security-Policy', operatorPolicy);
+      if (formTarget !== undefined) reply.header('Referrer-Policy', 'strict-origin');
       reply.headers(OPERATOR_HEADERS);
     } else {
       reply.header('Content-Security-Policy', CONTENT_SECURITY_POLICY);

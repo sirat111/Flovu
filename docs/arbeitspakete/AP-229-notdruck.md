@@ -1,6 +1,6 @@
 # AP-229 · Notdruck: Bon auch ohne Quittieren
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-12-14 · **Zuletzt geändert:** 2026-12-16
 - **Herkunft:** Scheibe S5 aus Epic AP-087; Sirat 2026-12-14: „Ja, so planen“ (erst Notdruck, dann Live-Meldung AP-067)
 - **Roadmap-Schritt:** 3
@@ -8,7 +8,7 @@
 - **Phase:** Sichern
 - **Rang:** 2.99595 — Risiko: ohne ihn bleibt eine KI-Bestellung liegen, die niemand quittiert; Pflicht vor echten Anrufen
 - **Epic:** AP-087
-- **In Arbeit seit:** 2026-12-16 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-16 · **Fertig am:** 2026-12-16
 
 ## Ziel
 
@@ -37,7 +37,7 @@ Heute druckt der Bon einer KI-Bestellung erst nach dem Quittieren. Künftig druc
 - [x] Die Annahme zeigt „unquittiert gedruckt“; Quittieren bleibt danach möglich
 - [x] Fehlender oder gestörter Drucker wird gemeldet, nicht verschluckt
 - [x] Zwei-Tenant-Test; kein Personendatum im Log; `pnpm check:throwaway` grün am 2026-12-16
-- [ ] Sirat hat die Vorführung bestätigt
+- [x] Sirat hat die Vorführung bestätigt am 2026-12-16
 
 ## Team
 
@@ -71,11 +71,11 @@ Festlegungen:
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — `/review` durch die sieben Prüfer aus Zeile 3 (ohne Vorwissen), Korrekturen erneut geprüft, Blocker: keine
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün am 2026-12-16 (18297 Einheits-, 7145 Datenbank-Tests), vier Browser-Testdateien grün (91 Tests); `pnpm audit --prod`: eine mittlere Meldung zu `semver` in Fastify, nicht aus diesem Paket
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-12-16; Übergabe, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
 
-Die Vorführung bestätigen und den Pull Request mergen. Commit, Push und Pull Request hat Sirat am 2026-12-16 angesagt.
+Außerhalb der Öffnungszeit ausliefern und den Bon am echten Drucker ansehen. Gemergt als [Flovu#343](https://github.com/sirat111/Flovu/pull/343).
 
 Mit der Planfreigabe am 2026-12-16 entschieden:
 

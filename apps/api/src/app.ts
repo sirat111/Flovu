@@ -316,6 +316,8 @@ export interface OperatorAreaOptions {
 }
 
 export interface OperatorCustomerAccessOptions {
+  // Adresse der Restaurant-App aus Sicht des Browsers (Schema, Name, Port): Ziel des Formulars mit dem Ticket.
+  readonly restaurantOrigin: string;
   // Speicher fuer Tickets und Zugriffs-Sitzungen; ohne Angabe baut die App einen. Tests reichen ihn herein, um
   // Tickets anzulegen.
   readonly store?: StaffAccessStore;
@@ -848,6 +850,8 @@ function operatorOriginOf(options: BuildAppOptions, operator: OperatorAreaOption
   });
 }
 
+const STAFF_ACCESS_REDEEM_URL_PATH = `${API_PREFIX}${STAFF_ACCESS_PREFIX}${STAFF_ACCESS_REDEEM_PATH}`;
+
 // Zugriff des Betreibers auf den Betrieb eines Restaurants (ADR 0075 Nachtrag 2026-12-14 Punkt 5): Ein Speicher fuer
 // Einloese-Weg, Sitzungs-Hook, Aufraeum-Takt und das Ende der Betreiber-Sitzung. Kontopruefung und Schreiben ins
 // Betreiber-Protokoll stammen aus dem Betreiber-Ordner und gehen von hier als Funktionen weiter; Hook, Speicher und
@@ -859,6 +863,7 @@ interface StaffAccessWiring {
   readonly recordEnd: StaffAccessEndRecorder;
   readonly sweep: StaffAccessSweepOptions;
   readonly operatorOrigin: string;
+  readonly restaurantOrigin: string;
   readonly resolve: ReturnType<typeof liveStaffAccess>;
   readonly redeemIpThrottle: IpThrottleConfig;
   readonly warnForbiddenOrigin: ForbiddenOriginWarning;
@@ -895,6 +900,7 @@ function staffAccessFor(
     recordEnd,
     sweep: customerAccess.sweep ?? {},
     operatorOrigin: operatorOriginOf(options, operator),
+    restaurantOrigin: customerAccess.restaurantOrigin,
     resolve: liveStaffAccess({
       store,
       checkAccount: operatorAccountCheck(operator.checkSession),
@@ -920,8 +926,9 @@ function securityHeadersOptions(
     ...(staffAccess === undefined
       ? {}
       : {
+          operatorFormTarget: staffAccess.restaurantOrigin,
           crossOriginEntry: {
-            path: `${API_PREFIX}${STAFF_ACCESS_PREFIX}${STAFF_ACCESS_REDEEM_PATH}`,
+            path: STAFF_ACCESS_REDEEM_URL_PATH,
             origin: staffAccess.operatorOrigin,
             onRefused: staffAccess.warnForbiddenOrigin,
           },
@@ -1015,6 +1022,10 @@ function registerOperatorRoutes(
           onSessionEnded: async (accountId: string) => {
             const ended = staffAccess.store.endForAccount(accountId);
             if (ended !== null) await staffAccess.recordEnd(ended);
+          },
+          customerAccess: {
+            redeemUrl: `${staffAccess.restaurantOrigin}${STAFF_ACCESS_REDEEM_URL_PATH}`,
+            issueTicket: (target) => staffAccess.store.issueTicket(target, deps.now()),
           },
         }),
   });
