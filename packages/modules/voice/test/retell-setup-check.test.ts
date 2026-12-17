@@ -1,5 +1,10 @@
 import { checkRetellSetup } from '@fluvo/module-voice';
-import type { AgentSpec, RetellNode, RetellSetup } from '@fluvo/schemas';
+import {
+  RETELL_SETUP_LIMITS,
+  type AgentSpec,
+  type RetellNode,
+  type RetellSetup,
+} from '@fluvo/schemas';
 import { describe, expect, it } from 'vitest';
 import {
   broken,
@@ -48,6 +53,12 @@ const appendToNodePrompt =
     const node = firstPromptNode(s.flow);
     node.instruction = { type: 'prompt', text: `${node.instruction?.text ?? ''} ${text}` };
   };
+
+const nodeWith = (s: RetellSetup, id: string): RetellNode => {
+  const node = s.flow.nodes.find((n) => n.id === id);
+  if (node === undefined) throw new Error(`Testaufbau: Knoten ${id} fehlt`);
+  return node;
+};
 
 const toolNamed = (s: RetellSetup, name: string) => {
   const tool = s.flow.tools.find((t) => t.name === name);
@@ -607,6 +618,97 @@ describe('checkRetellSetup', () => {
       ],
     ])('dangling_reference — %s', (_label, mutate) => {
       expect(findings(mutate)).toEqual(['dangling_reference']);
+    });
+
+    // Pausen des Gastes: feste Wartezeit nur in den beiden Knoten, in denen er Bestellung, Namen und Adresse sagt, sonst
+    // nirgends, auch nicht für den ganzen Agenten; dazu die Anpassung an sein Tempo.
+    it.each<[string, Mutation]>([
+      [
+        'no wait in the order round',
+        (s) => {
+          delete nodeWith(s, 'take').responsiveness;
+        },
+      ],
+      [
+        'a wait of 1, so none, in the delivery step',
+        (s) => {
+          nodeWith(s, 'delivery').responsiveness = 1;
+        },
+      ],
+      [
+        'no wait when the server asks for the name or the street',
+        (s) => {
+          delete nodeWith(s, 'quote_ask').responsiveness;
+        },
+      ],
+      [
+        'a wait in a further subagent',
+        (s) => {
+          s.flow.nodes.push({
+            id: 'subagent_probe',
+            name: 'Unteragent (Probe)',
+            type: 'subagent',
+            instruction: { type: 'prompt', text: 'Frag nach dem Wunsch des Gastes.' },
+            responsiveness: RETELL_SETUP_LIMITS.listeningResponsiveness,
+          });
+        },
+      ],
+      [
+        'a speech recognition mode at the agent',
+        (s) => {
+          s.agent['stt_mode'] = 'accurate';
+        },
+      ],
+      [
+        'a speech recognition mode in the order round',
+        (s) => {
+          nodeWith(s, 'take')['stt_mode'] = 'accurate';
+        },
+      ],
+      [
+        'an own speech recognition setting in a node with a fixed sentence',
+        (s) => {
+          nodeWith(s, 'summary')['custom_stt_config'] = { provider: 'azure', endpointing_ms: 1500 };
+        },
+      ],
+      [
+        'a longer wait than the template sets',
+        (s) => {
+          nodeWith(s, 'take').responsiveness = 0.5;
+        },
+      ],
+      [
+        'a wait at the greeting',
+        (s) => {
+          startNode(s.flow).responsiveness = RETELL_SETUP_LIMITS.listeningResponsiveness;
+        },
+      ],
+      [
+        'a wait before the summary is read',
+        (s) => {
+          nodeWith(s, 'summary').responsiveness = RETELL_SETUP_LIMITS.listeningResponsiveness;
+        },
+      ],
+      [
+        'a fixed wait for the whole agent',
+        (s) => {
+          s.agent.responsiveness = RETELL_SETUP_LIMITS.listeningResponsiveness;
+        },
+      ],
+      [
+        'no adjustment to the pace of the guest',
+        (s) => {
+          s.agent.enable_dynamic_responsiveness = false;
+        },
+      ],
+      [
+        'the adjustment left to the default of Retell',
+        (s) => {
+          Reflect.deleteProperty(s.agent, 'enable_dynamic_responsiveness');
+        },
+      ],
+    ])('turn_taking — %s', (_label, mutate) => {
+      expect(findings(mutate)).toEqual(['turn_taking']);
     });
 
     it('agent_name', () => {

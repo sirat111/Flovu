@@ -308,6 +308,21 @@ describe('handing over without a broken promise', () => {
     expect(JSON.stringify(node?.['global_node_setting'])).toMatch(/Mensch/);
     expect(JSON.stringify(node?.['global_node_setting'])).toMatch(/beschwer/);
   });
+
+  // Ein Gast, der stockt („Mein Name ist … äh …“), ist nicht unverständlich; sonst endet das Gespräch nach zwei
+  // abgeschnittenen Runden ohne Bestellung.
+  it('does not take an unfinished sentence for something it cannot understand', () => {
+    const { flow } = generated();
+    const setting = flow.nodes.find((node) => 'global_node_setting' in node)?.[
+      'global_node_setting'
+    ];
+    const text = JSON.stringify(setting);
+    expect(text).toContain('zweimaligem Nachfragen unverständlich');
+    expect(text).toContain(
+      'Ein abgebrochener oder unvollständiger Satz zählt nicht als unverständlich.',
+    );
+    expect(text).toContain('Mein Name ist … äh …');
+  });
 });
 
 // Retell legt Felder einer Antwort in Variablen ab. Fehlt ein Feld in einer Antwort, bleibt vermutlich der alte Wert
@@ -904,7 +919,13 @@ describe('the name before the first quote', () => {
     expect(anythingElse).toBeGreaterThan(what);
     expect(orderType).toBeGreaterThan(anythingElse);
     expect(name).toBeGreaterThan(orderType);
-    expect(text).toContain('Name und Bestellart fragst du nur einmal, auch nach einer Änderung.');
+    expect(text).toContain('Name und Bestellart fragst du nur einmal, auch nach einer Änderung,');
+  });
+
+  it('asks for the name again when it came only in part', () => {
+    expect(take?.instruction?.text).toContain(
+      'Name und Bestellart fragst du nur einmal, auch nach einer Änderung, außer der Name kam unvollständig an: Dann frag „Wie war Ihr Name?"',
+    );
   });
 
   // Eine Pflicht „mit Menge“ verleitet das Modell zu einer Doppelfrage nach Gericht und Menge. Ohne genannte Menge gilt
@@ -974,6 +995,115 @@ describe('the name before the first quote', () => {
   });
 });
 
+// Wo der Gast Gerichte, Namen und Adresse sagt, macht er Pausen („Mein Name ist … Meier“), auch wenn der Server nach
+// Name oder Straße fragt. Hört er dort auf zu sprechen, wartet die KI vor ihrer Antwort mindestens eine Sekunde (Retell-Doku `build/conversation-flow/global-setting.md`: `responsiveness` 0,9
+// heißt eine Sekunde, jedes weitere Zehntel eine halbe mehr); überall sonst antwortet sie ohne feste Pause. Retell
+// passt die Wartezeit dazu an das Tempo des Gastes an.
+describe('turn-taking while the guest speaks', () => {
+  const { flow, agent } = generated();
+  const LISTENING = ['take', 'delivery', 'quote_ask'];
+
+  // Grenzen statt eines festen Werts: Nach dem Testgespräch darf er zwischen einer und anderthalb Sekunden wandern.
+  it.each(LISTENING)('waits between one and one and a half seconds in %s', (id) => {
+    const value = flow.nodes.find((node) => node.id === id)?.responsiveness;
+    expect(typeof value).toBe('number');
+    expect(value).toBeLessThanOrEqual(0.9);
+    expect(value).toBeGreaterThanOrEqual(0.8);
+  });
+
+  it('waits equally long wherever the guest speaks', () => {
+    const values = LISTENING.map((id) => flow.nodes.find((node) => node.id === id)?.responsiveness);
+    expect(new Set(values).size).toBe(1);
+  });
+
+  it('answers without a fixed pause in every other node', () => {
+    const others = flow.nodes.filter((node) => !LISTENING.includes(node.id));
+    expect(others.length).toBeGreaterThan(0);
+    for (const node of others) expect(node.responsiveness, node.id).toBeUndefined();
+  });
+
+  it('sets no fixed pause for the whole agent, but lets Retell follow the pace of the guest', () => {
+    expect(agent.enable_dynamic_responsiveness).toBe(true);
+    expect(agent.responsiveness).toBeUndefined();
+  });
+
+  // Ein anderer Erkennungsmodus (`accurate` oder `custom`) kann einen anderen Anbieter der Spracherkennung wählen, also
+  // einen neuen Unterauftragsverarbeiter (ADR 0068, Nachtrag 2026-12-17); die Erkennung bleibt bei Retells Standard.
+  it('leaves speech recognition to the default of Retell', () => {
+    for (const where of [agent, ...flow.nodes]) {
+      expect(Object.hasOwn(where, 'stt_mode')).toBe(false);
+      expect(Object.hasOwn(where, 'custom_stt_config')).toBe(false);
+    }
+  });
+
+  it('keeps the greeting uninterruptible and without a pause', () => {
+    const start = startNode(flow);
+    expect(start.interruption_sensitivity).toBe(0);
+    expect(start.responsiveness).toBeUndefined();
+  });
+});
+
+// Die KI liest nie die ganze Karte vor; die Karte kennt nur der Server (CLAUDE.md, „Eine Speisekarte“). Auf „Was haben
+// Sie denn?“ antwortet sie mit einem festen Satz statt mit dem Satz für fremde Themen. Fragen zu einem genannten Gericht
+// oder einer Sorte beantwortet weiter das System.
+describe('a question about the whole menu', () => {
+  const MENU_SENTENCE =
+    '„Die ganze Karte kann ich am Telefon nicht vorlesen. Sagen Sie mir gern, worauf Sie Lust haben."';
+  const { flow } = generated();
+  const take = flow.nodes.find((node) => node.id === 'take');
+  const allPrompts = [
+    flow.global_prompt,
+    ...flow.nodes.map((node) => (node.instruction?.type === 'prompt' ? node.instruction.text : '')),
+  ].join('\n');
+
+  it('gets the fixed sentence once, in the prompt for every node', () => {
+    expect(flow.global_prompt).toContain(MENU_SENTENCE);
+    expect(allPrompts.split(MENU_SENTENCE)).toHaveLength(2);
+  });
+
+  it('is only for the whole menu, not for sizes, choices or extras of a named dish', () => {
+    const line = flow.global_prompt.split('\n').find((l) => l.includes(MENU_SENTENCE));
+    expect(line).toContain(
+      'nach der ganzen Karte oder allgemein, was es gibt, ohne eine Sorte zu nennen',
+    );
+    expect(line).toContain(
+      'Nicht gemeint sind Größen, Wahlen oder Extras eines genannten Gerichts.',
+    );
+    // „Welche Größen gibt es?“ fragt weiter das System.
+    expect(take?.instruction?.text).toContain(
+      'Fragt der Gast zurück, welche Größen es gibt, ruf erneut mit der item_id auf, ohne size',
+    );
+  });
+
+  it('names what is in a dish only when the system said so', () => {
+    expect(flow.global_prompt).toContain(
+      '- Was in einem Gericht ist, sagst du nur, wenn das System es dir genannt hat. Sonst sag: „Dazu habe ich leider keine Angabe."',
+    );
+  });
+
+  // Die Suche des Servers findet Gerichte nur über den Anfang ihres Namens oder ihre Nummer, keine Zutaten. Eine Sorte
+  // wie „Pizza“ führt zur Rückfrage, welches Gericht; nach einer Zutat sucht die KI gar nicht erst.
+  it('checks a kind of dish with the system, and does not search for an ingredient', () => {
+    const text = take?.instruction?.text ?? '';
+    expect(text).toContain(
+      'Nennt der Gast nur eine Sorte wie „Pizza", prüf sie mit check_menu_item; das System fragt nach, welches Gericht. Zähl nie selbst Gerichte auf.',
+    );
+    expect(text).toContain(
+      'Fragt er nach einer Zutat ohne Gericht, etwa „Was haben Sie mit Thunfisch?", such nicht danach und sag: „Sagen Sie mir gern, welches Gericht Sie möchten."',
+    );
+    expect(text).not.toContain('Kategorie');
+    expect(text).not.toContain('was mit Salami');
+    expect(text).not.toContain('nennt passende Gerichte');
+  });
+
+  it('is no other topic', () => {
+    const otherTopics = flow.global_prompt
+      .split('\n')
+      .find((line) => line.includes('Da kann ich leider nicht helfen.'));
+    expect(otherTopics).toContain('Fragen zur Karte');
+  });
+});
+
 // Nur die Ansicht im Dashboard: Ohne Positionen legt Retell alle Knoten übereinander.
 describe('the layout in the dashboard', () => {
   const { flow } = generated();
@@ -1023,7 +1153,7 @@ describe('the order from the quote to create_order', () => {
   };
 
   it('is a new version of the template', () => {
-    expect(RETELL_TEMPLATE_VERSION).toBe(6);
+    expect(RETELL_TEMPLATE_VERSION).toBe(7);
   });
 
   it('passes the setup check with a node that creates the order', () => {

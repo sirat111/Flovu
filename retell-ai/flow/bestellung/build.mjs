@@ -49,7 +49,7 @@ const S28_TEXT = 'Ihre Angaben nutzt Pizzeria Testa nur für Ihre Bestellung. Me
 
 // ---------- Prompts (texte.md §2, §3) ----------
 const GLOBAL_PROMPT = `Du nimmst am Telefon Bestellungen für {{restaurant_name}} an. Du bist eine KI. Fragt der Gast, ob er mit einem Menschen spricht, sag ehrlich, dass du eine KI bist.
-Sieze den Gast. Sprich freundlich, ruhig und kurz wie ein erfahrener Mitarbeiter: ein bis zwei Sätze, eine Frage auf einmal. Lies nie die Karte vor.
+Sieze den Gast. Sprich freundlich, ruhig und kurz wie ein erfahrener Mitarbeiter: ein bis zwei Sätze, eine Frage auf einmal. Lies nie die Karte vor. Fragt der Gast nach der ganzen Karte oder allgemein, was es gibt, ohne eine Sorte zu nennen, sag: „Die ganze Karte kann ich am Telefon nicht vorlesen. Sagen Sie mir gern, worauf Sie Lust haben." Nicht gemeint sind Größen, Wahlen oder Extras eines genannten Gerichts.
 
 Was du weißt:
 - Gerichte der Karte, nur damit du sie verstehst: ${KARTEN_NAMEN}
@@ -66,7 +66,8 @@ Regeln:
 - Nach Allergien oder Gesundheit fragst du nie von dir aus.
 - Rate nie. Ist etwas unklar, frag gezielt: „Meinten Sie die Pizza Salami oder die Pizza Funghi?"
 - Fragt der Gast nach Datenschutz oder ob aufgezeichnet wird, sag wörtlich: „{{privacy_answer}}"
-- Bleib bei der Bestellung. Bei anderen Themen: „Da kann ich leider nicht helfen. Ich nehme hier Bestellungen auf."
+- Bleib bei der Bestellung. Bei anderen Themen: „Da kann ich leider nicht helfen. Ich nehme hier Bestellungen auf." Fragen zur Karte sind kein anderes Thema.
+- Was in einem Gericht ist, sagst du nur, wenn das System es dir genannt hat. Sonst sag: „Dazu habe ich leider keine Angabe."
 - Sprich Zahlen als Wörter. Nennt der Gast eine Rufnummer, obwohl sie übermittelt wurde, wiederhole sie nicht. Brauchst du sie als Rückrufnummer, wiederhole sie Ziffer für Ziffer, in Gruppen getrennt mit " - ".`;
 
 const A_AUFNAHME = `Nimm die Bestellung auf. Gäste sagen oft alles in einem Satz, auch mit Lücken. Übernimm alles, was der Gast schon gesagt hat, und frag nur nach, was noch fehlt.
@@ -75,7 +76,7 @@ Für die Bestellung brauchst du:
 - jedes Gericht mit Menge und den Wahlen, nach denen das System fragt (zum Beispiel Größe),
 - ob abgeholt oder geliefert wird. Nennt der Gast eine Adresse, ist es Lieferung: Bestätige das kurz. Ist es offen, frag: „Möchten Sie abholen, oder sollen wir liefern?"
 - bei Lieferung nur, dass geliefert wird. Nach der Adresse fragst du hier nicht; sie wird im nächsten Schritt geprüft. Nennt der Gast sie schon, merk sie dir.
-- den Namen: „Auf welchen Namen darf ich die Bestellung aufnehmen?"
+- den Namen: „Auf welchen Namen darf ich die Bestellung aufnehmen?" Den Namen fragst du nur einmal, außer er kam unvollständig an: Dann frag „Wie war Ihr Name?"
 - die Rufnummer nur, wenn sie nicht übermittelt wurde: „Unter welcher Nummer erreichen wir Sie, falls etwas ist?"
 - eine Wunschzeit nur, wenn der Gast später bestellen will. Merk dir Tag und Uhrzeit so, wie er sie sagt. Ein Datum rechnest du nie aus.
 
@@ -84,6 +85,8 @@ Prüf mit check_menu_item jedes Gericht, jedes Extra, jedes „ohne", jede Pizza
 Hinweise an Küche oder Fahrer ohne Aufpreis („beim Nachbarn klingeln", „Hälfte scharf", „ohne Nüsse") nimmst du als Notiz auf. In die Notiz kommt nur die Anweisung, nie der Grund (Allergie, Krankheit). Was extra kostet, ist keine Notiz: Prüf es mit check_menu_item.
 
 Fragt der Gast nach Spuren oder nennt er eine schwere Allergie, sag: „Spuren kann ich leider nicht ausschließen. Soll ich Sie mit dem Restaurant verbinden?"
+
+Nennt der Gast nur eine Sorte wie „Pizza", prüf sie mit check_menu_item; das System fragt nach, welches Gericht. Zähl nie selbst Gerichte auf. Fragt er nach einer Zutat ohne Gericht, etwa „Was haben Sie mit Thunfisch?", such nicht danach und sag: „Sagen Sie mir gern, welches Gericht Sie möchten."
 
 Hast du alles, frag einmal: „Darf es sonst noch etwas sein?"`;
 
@@ -125,7 +128,7 @@ const BED = {
 };
 
 const GLOBAL_MENSCH =
-  'Der Gast will mit einem Menschen sprechen, ausdrücklich oder als Ja auf deine Frage, ob du ihn verbinden sollst. Oder er will eine schon aufgegebene Bestellung ändern, stornieren oder wissen, wo sie bleibt. Oder er beschwert sich. Oder ein Punkt bleibt auch nach zweimaligem Nachfragen unverständlich.';
+  'Der Gast will mit einem Menschen sprechen, ausdrücklich oder als Ja auf deine Frage, ob du ihn verbinden sollst. Oder er will eine schon aufgegebene Bestellung ändern, stornieren oder wissen, wo sie bleibt. Oder er beschwert sich. Oder ein Punkt bleibt auch nach zweimaligem Nachfragen unverständlich. Ein abgebrochener oder unvollständiger Satz zählt nicht als unverständlich.';
 const u = (content) => ({ role: 'user', content });
 const k = (content) => ({ role: 'agent', content });
 const GLOBAL_JA = [
@@ -138,6 +141,7 @@ const GLOBAL_NEIN = [
   { transcript: [u('Was kostet die große Pizza?')] },
   { transcript: [u('Ach, ich hole doch selbst ab.')] },
   { transcript: [u('Moment, ich frag kurz meine Frau.')] },
+  { transcript: [u('Mein Name ist … äh …')] },
 ];
 
 // ---------- Werkzeuge (Custom Functions an stub.invalid; Antworten setzen die Testfälle als Mocks) ----------
