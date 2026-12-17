@@ -135,6 +135,36 @@ body {
 .btn--attention:hover {
   background: var(--color-attention-strong-hover);
 }
+/* Quittieren, solange es klingelt: ein Schein pulsiert langsam auf und ab (rund 1,6 s, weit unter drei Blitzen je
+   Sekunde). Er endet mit dem Ton, also auch bei „1 Minute stumm“ (WCAG 2.2.2). Mit „Bewegung reduzieren“ ein fester
+   Rahmen. */
+.btn--ringing {
+  animation: btn-ringing 1.6s ease-in-out infinite;
+}
+@keyframes btn-ringing {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-attention-strong) 0%, transparent);
+    background: var(--color-attention-strong);
+  }
+  50% {
+    box-shadow: 0 0 0 8px color-mix(in srgb, var(--color-attention-strong) 45%, transparent);
+    background: var(--color-attention-strong-hover);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn--ringing {
+    animation: none;
+    box-shadow: 0 0 0 4px var(--color-attention-strong);
+  }
+}
+@media (forced-colors: active) {
+  .btn--ringing {
+    animation: none;
+    outline: 3px solid Highlight;
+    outline-offset: 2px;
+  }
+}
 .btn[aria-disabled='true'] {
   background: var(--color-surface-2);
   color: var(--color-ink-3);

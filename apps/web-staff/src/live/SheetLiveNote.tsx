@@ -33,6 +33,13 @@ interface LiveSheetChannel extends Pick<
 
 export const LiveSheetContext = createContext<LiveSheetChannel | null>(null);
 
+// Klingelt es gerade hörbar, also ohne „1 Minute stumm“? Ob der Browser den Ton sperrt, zählt nicht: Dann bleibt
+// das Leuchten des Quittier-Knopfs das einzige Zeichen. Ohne Live-Meldung nie.
+export function useRingingNow(): boolean {
+  const channel = useContext(LiveSheetContext);
+  return channel !== null && channel.ringingCount > 0 && !channel.quiet;
+}
+
 const SHELL = 'shell';
 
 interface HeardSaid {

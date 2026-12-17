@@ -30,21 +30,42 @@ function heardIn(samples: Float32Array): Heard[] {
   });
 }
 
+// Ab wann ein Ton dieser Frequenz deutlich klingt: Energie je 20-ms-Fenster (Goertzel), erstes Fenster über einem Fünftel
+// des Höchstwerts.
+function onsetOf(samples: Float32Array, hertz: number): number {
+  const size = RATE * 0.02;
+  const energies: number[] = [];
+  for (let from = 0; from + size <= samples.length; from += size) {
+    const coeff = 2 * Math.cos((2 * Math.PI * hertz) / RATE);
+    let [prev, prev2] = [0, 0];
+    for (let i = from; i < from + size; i += 1) {
+      const next = (samples[i] ?? 0) + coeff * prev - prev2;
+      prev2 = prev;
+      prev = next;
+    }
+    energies.push(prev * prev + prev2 * prev2 - coeff * prev * prev2);
+  }
+  const peak = Math.max(...energies);
+  return (energies.findIndex((energy) => energy > peak / 5) * size) / RATE;
+}
+
 describe('Töne', () => {
-  it('klingelt mit zwei kurzen, aufsteigenden Tönen und dann Stille bis zur Wiederholung', () => {
+  it('klingelt mit einem Dreiklang: drei Töne setzen nacheinander ein, jeder höher, dann Stille bis zur Wiederholung', () => {
     const samples = ringSamples(RATE);
     expect(samples).toHaveLength(RING_PERIOD_SECONDS * RATE);
-    const [first, second, ...more] = heardIn(samples);
-    expect(more).toEqual([]);
-    expect(second?.hertz).toBeGreaterThan((first?.hertz ?? Infinity) * 1.1);
-    expect(second?.to).toBeLessThan(1);
+    const onsets = [523, 659, 784].map((hertz) => onsetOf(samples, hertz));
+    expect(onsets[0]).toBeLessThan(0.05);
+    expect(onsets[1]).toBeGreaterThan((onsets[0] ?? Infinity) + 0.1);
+    expect(onsets[2]).toBeGreaterThan((onsets[1] ?? Infinity) + 0.1);
+    const parts = heardIn(samples);
+    expect(parts).toHaveLength(1);
+    expect(parts[0]?.to).toBeLessThan(1.2);
   });
 
-  it('meldet einen Rückruf mit einem einzelnen, deutlich tieferen Ton', () => {
+  it('meldet einen Rückruf mit einem einzelnen Ton, tiefer als jeder Ton des Klingelns', () => {
     const tones = heardIn(callbackSamples(RATE));
     expect(tones).toHaveLength(1);
-    const lowest = Math.min(...heardIn(ringSamples(RATE)).map((tone) => tone.hertz));
-    expect(tones[0]?.hertz).toBeLessThan(lowest * 0.7);
+    expect(tones[0]?.hertz).toBeLessThan(523 * 0.9);
     expect((tones[0]?.to ?? 0) - (tones[0]?.from ?? 0)).toBeLessThan(0.6);
   });
 
