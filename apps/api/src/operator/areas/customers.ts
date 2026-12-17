@@ -1,15 +1,19 @@
 import { listTenantDirectory, type TenantDirectoryListing, withOperator } from '@fluvo/db/operator';
-import type {
-  OperatorCustomer,
-  OperatorCustomerResponse,
-  OperatorCustomersResponse,
+import {
+  type OperatorCustomer,
+  OperatorCustomerAccessBodySchema,
+  type OperatorCustomerAccessResponse,
+  type OperatorCustomerResponse,
+  type OperatorCustomersResponse,
 } from '@fluvo/schemas';
+import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { sendNotFound } from '../host-split.js';
-import type { OperatorAreaPlugin } from './types.js';
+import { operatorSessionOf } from '../session-guard.js';
+import type { CustomerAccessEntry, OperatorAreaPlugin } from './types.js';
 
-// Bereich Kunden des Betreiber-Teils (ADR 0069, Nachtrag 2026-12-10): die Kundenliste und ein einzelner Kunde. Beide
-// Wege lesen nur das Verzeichnis der Restaurants, als `fluvo_operator` über alle Restaurants; eine Restaurant-Tabelle
+// Bereich Kunden des Betreiber-Teils (ADR 0069, Nachtrag 2026-12-10): die Kundenliste, ein einzelner Kunde und, wenn der
+// Zugriff an ist, der Weg in dessen Betrieb (ADR 0075). Alle Wege lesen nur das Verzeichnis der Restaurants, als `fluvo_operator` über alle Restaurants; eine Restaurant-Tabelle
 // erreicht diese Rolle nicht. Rechnername, Herkunft und Sitzung prüft der geschützte Teil in `routes.ts`, in den sich
 // der Bereich einhängt.
 //
@@ -17,8 +21,8 @@ import type { OperatorAreaPlugin } from './types.js';
 // angemeldeten Betreiber: nie in einer Logzeile, einer Fehlermeldung oder einer Adresse. Der einzelne Kunde wird
 // deshalb über seine Kennung angesprochen.
 //
-// Beide Wege sind GET und ändern nichts: Die Herkunftsprüfung gilt nicht für GET, ein GET mit Nebenwirkung wäre von
-// einer fremden Seite auslösbar.
+// Liste und einzelner Kunde sind GET und ändern nichts: Die Herkunftsprüfung gilt nicht für GET, ein GET mit
+// Nebenwirkung wäre von einer fremden Seite auslösbar.
 
 const TenantIdParamSchema = z.object({ tenantId: z.uuid() });
 
@@ -57,7 +61,50 @@ async function readCustomers(): Promise<OperatorCustomer[]> {
   return customersOf(await withOperator((tx) => listTenantDirectory(tx)));
 }
 
-export const customersArea: OperatorAreaPlugin = async (area) => {
+async function customerOf(params: unknown): Promise<OperatorCustomer | undefined> {
+  const parsed = TenantIdParamSchema.safeParse(params);
+  if (!parsed.success) return undefined;
+  return (await readCustomers()).find((c) => c.tenant_id === parsed.data.tenantId);
+}
+
+// Geleert wird der Name nur, wenn das Restaurant gelöscht ist: Der Eintrag bleibt, aber es gibt keinen Betrieb mehr. Ein
+// unvollständiger Eintrag gehört dagegen zu einem bestehenden Restaurant.
+function canEnter(customer: OperatorCustomer): boolean {
+  return customer.entry === 'incomplete' || customer.name !== null;
+}
+
+// `POST /customers/:tenantId/access`: Code prüfen, Einmal-Ticket ausstellen. Das Restaurant wird vor dem Code geprüft,
+// damit eine falsche Adresse keinen Code verbraucht. Ein falscher Code ist 422 und nicht 401, denn die Sitzung gilt
+// weiter; 401 heißt auch hier: neu anmelden.
+function registerAccessRoute(area: FastifyInstance, access: CustomerAccessEntry): void {
+  area.post('/customers/:tenantId/access', async (request, reply) => {
+    const body = OperatorCustomerAccessBodySchema.safeParse(request.body);
+    if (!body.success) return reply.code(400).send({ error: 'bad_request' });
+    const customer = await customerOf(request.params);
+    if (customer === undefined || !canEnter(customer)) return sendNotFound(reply);
+    const entered = await access.enter(request, operatorSessionOf(request), {
+      tenantId: customer.tenant_id,
+      code: body.data.code,
+    });
+    if (entered.ok) {
+      const answer: OperatorCustomerAccessResponse = {
+        ticket: entered.ticket,
+        redeem_url: entered.redeemUrl,
+      };
+      return reply.code(200).send(answer);
+    }
+    switch (entered.reason) {
+      case 'wrong_code':
+        return reply.code(422).send({ error: 'wrong_code' });
+      case 'session_ended':
+        return reply.code(401).send({ error: 'unauthorized' });
+      case 'key_mismatch':
+        return reply.code(503).send({ error: 'unavailable' });
+    }
+  });
+}
+
+export const customersArea: OperatorAreaPlugin = async (area, { customerAccess }) => {
   area.get('/customers', async (_request, reply) => {
     const body: OperatorCustomersResponse = { customers: await readCustomers() };
     return reply.code(200).send(body);
@@ -66,11 +113,14 @@ export const customersArea: OperatorAreaPlugin = async (area) => {
   // Eine Kennung, die keine ist, und eine, die niemand trägt, bekommen dieselbe Antwort wie ein unbekannter Weg: ohne
   // Namen und ohne die Eingabe.
   area.get('/customers/:tenantId', async (request, reply) => {
-    const params = TenantIdParamSchema.safeParse(request.params);
-    if (!params.success) return sendNotFound(reply);
-    const customer = (await readCustomers()).find((c) => c.tenant_id === params.data.tenantId);
+    const customer = await customerOf(request.params);
     if (customer === undefined) return sendNotFound(reply);
-    const body: OperatorCustomerResponse = { customer };
+    const body: OperatorCustomerResponse =
+      customerAccess !== undefined && canEnter(customer)
+        ? { customer, can_enter: true }
+        : { customer };
     return reply.code(200).send(body);
   });
+
+  if (customerAccess !== undefined) registerAccessRoute(area, customerAccess);
 };

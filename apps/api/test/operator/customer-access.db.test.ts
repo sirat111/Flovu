@@ -103,7 +103,12 @@ function harness(): Harness {
   const app = buildApp({
     deps: clock.deps,
     log: { level: 'warn', stream: { write: () => undefined } },
-    operator: { host: OPERATOR_HOST, port: 443, totpKey: TOTP_KEY, customerAccess: { store } },
+    operator: {
+      host: OPERATOR_HOST,
+      port: 443,
+      totpKey: TOTP_KEY,
+      customerAccess: { restaurantOrigin: `https://${RESTAURANT_HOST}`, store },
+    },
   });
   opened.push(app);
   return { app, clock, store };
@@ -829,7 +834,12 @@ describe('a failing end of the access on operator sign-out', () => {
     const app = buildApp({
       deps: clock.deps,
       log: { level: 'warn', stream: { write: (line: string) => void logLines.push(line) } },
-      operator: { host: OPERATOR_HOST, port: 443, totpKey: TOTP_KEY, customerAccess: { store } },
+      operator: {
+        host: OPERATOR_HOST,
+        port: 443,
+        totpKey: TOTP_KEY,
+        customerAccess: { restaurantOrigin: `https://${RESTAURANT_HOST}`, store },
+      },
     });
     opened.push(app);
     const h: Harness = { app, clock, store };
