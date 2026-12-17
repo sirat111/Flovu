@@ -14,6 +14,7 @@ import {
 import type { SessionInfo } from '@fluvo/schemas';
 import type { OwnerClosingApi } from '../api/owner-closing';
 import type { OwnerCustomerDataApi } from '../api/owner-customer-data';
+import type { AiIntakeApi } from '../api/ai-intake';
 import type { OwnerRetentionApi } from '../api/owner-retention';
 import type { OwnerDayApi } from '../api/owner-day';
 import type { OwnerHoursApi } from '../api/owner-hours';
@@ -27,7 +28,6 @@ import type { OwnerZonesApi } from '../api/owner-zones';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { BrandButton, NoteIcon } from '../icons';
 import { formatBusinessDay, formatClock } from '../orders/format';
-import { Toast } from '../orders/Toast';
 import {
   closingDayFromPath,
   isOwnerAreaEntryOf,
@@ -71,6 +71,7 @@ const PAGE_TITLE: Readonly<Record<OwnerView, string>> = {
   staff: 'Mitarbeiter und Geräte',
   log: 'Protokoll',
   customers: 'Kundendaten',
+  ai: 'KI und Annahmestopp',
   order: 'Bestellung',
   profile: 'Profil',
 };
@@ -80,11 +81,6 @@ function pathOf(view: OwnerView, day: string | null, orderId: string | null): st
   if (view === 'closing') return pathForOwnerClosing(day);
   if (view === 'order' && orderId !== null) return pathForOwnerOrder(orderId);
   return pathForOwnerView(view);
-}
-
-interface Said {
-  readonly id: number;
-  readonly text: string;
 }
 
 export type { OwnerLeave };
@@ -155,6 +151,7 @@ export function OwnerArea({
   readonly logApi: OwnerLogApi;
   readonly customerDataApi: OwnerCustomerDataApi;
   readonly retentionApi: OwnerRetentionApi;
+  readonly aiIntakeApi: AiIntakeApi;
   readonly orderApi: OwnerOrderApi;
   readonly connection: ConnectionStatus;
   readonly onLeave: () => void;
@@ -183,7 +180,6 @@ export function OwnerArea({
     orderIdRef.current = orderId;
     onLeaveRef.current = onLeave;
   });
-  const [said, setSaid] = useState<Said | null>(null);
   // `lazy` merkt sich ein Scheitern für immer; ein neuer Versuch braucht deshalb eine neue Hülle um den Import.
   const [content, setContent] = useState(() => ({ Shell: lazy(load), attempt: 0 }));
   const { Shell, attempt } = content;
@@ -263,10 +259,6 @@ export function OwnerArea({
     [],
   );
 
-  const say = useCallback((text: string) => {
-    setSaid((current) => ({ id: (current?.id ?? 0) + 1, text }));
-  }, []);
-
   return (
     <div className="app-shell has-nav">
       <header className="top" inert={covered}>
@@ -325,21 +317,7 @@ export function OwnerArea({
           />
         </Suspense>
       </ChunkBoundary>
-      <OwnerNavBar
-        current={view}
-        personName={name}
-        onNavigate={navigate}
-        onBlocked={say}
-        inert={covered}
-      />
-      <p className="visually-hidden" role="status">
-        {covered ? '' : (said?.text ?? '')}
-      </p>
-      {said === null ? null : (
-        <div aria-hidden="true">
-          <Toast key={said.id} text={said.text} onDone={() => setSaid(null)} />
-        </div>
-      )}
+      <OwnerNavBar current={view} personName={name} onNavigate={navigate} inert={covered} />
     </div>
   );
 }

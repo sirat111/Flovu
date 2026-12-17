@@ -41,6 +41,8 @@ Alles Retell-Spezifische liegt in `packages/modules/voice/src/providers/retell/`
 
 **Notfall-Agent** je Restaurant ist eine eigene Scheibe (V3c), mit dem Webhook vor dem Abheben.
 
+**KI an/aus (FA-13):** Schalter in `voice_intake_settings`, ohne Zeile aus. `readAiIntakeState(tx, now)` in `intake-state.ts` liefert `decision`: `active` nur bei an **und** geöffnet (Pause zwischen zwei Zeitfenstern = geschlossen), sonst `switched_off` oder `closed`. Geschaltet wird nur über `setAiIntake` (`set-ai-intake.ts`), das `voice_intake.switched` `{from, to}` schreibt. Wer vor dem Abheben fragt (V3c), wertet jede Ausnahme und jedes Ergebnis ≠ `active` als „nicht abheben“.
+
 **Messen (Q5):** `pnpm voice:measure-menu --dir <Kundenordner>` zählt die Namen einer Import-Karte (vier CSV-Dateien, ADR 0057), nur Zahlen.
 
 **Offen für den Studio-Test**, bevor V3b etwas Echtes anlegt: die sieben Punkte in [AP-202](../../../docs/arbeitspakete/AP-202-voice-agent-aus-speisekarte.md), Abschnitt „Schritte“.

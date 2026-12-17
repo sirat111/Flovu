@@ -96,6 +96,7 @@ import { ownerDeliveryZoneRoutes } from './routes/owner-delivery-zones.js';
 import { ownerOfferRoutes } from './routes/owner-offers.js';
 import { ownerTenantProfileRoutes } from './routes/owner-tenant-profile.js';
 import { ownerRetentionRoutes } from './routes/owner-retention.js';
+import { aiIntakeRoutes } from './routes/ai-intake.js';
 import { incompleteOrderRoutes } from './routes/incomplete-orders.js';
 import { ownerLogRoutes } from './routes/owner-log.js';
 import { ownerOpeningHoursRoutes } from './routes/owner-opening-hours.js';
@@ -238,6 +239,10 @@ export interface BuildAppOptions {
   readonly masterDataThrottle?: KeyedThrottleConfig;
   // Drossel der Zutatenpflege des Inhabers, eigene Instanz. Ohne Angabe gilt der Standard unten.
   readonly ownerMenuThrottle?: KeyedThrottleConfig;
+  // Drossel von Lesen und Einschalten der KI-Annahme, eigene Instanz. Ohne Angabe gilt der Standard unten.
+  readonly aiIntakeThrottle?: KeyedThrottleConfig;
+  // Drossel nur des Ausschaltens der KI-Annahme, eigene Instanz. Ohne Angabe gilt der Standard unten.
+  readonly aiIntakeOffThrottle?: KeyedThrottleConfig;
   // Drossel der oeffentlichen Erreichbarkeitspruefung je IP, eigene Instanz, ohne globalen Deckel. Ohne
   // Angabe gilt der Standard unten.
   readonly healthThrottle?: HealthThrottleConfig;
@@ -562,6 +567,43 @@ const DEFAULT_OWNER_MENU_THROTTLE: KeyedThrottleConfig = {
   globalLimit: 6_000,
 };
 
+// Standard-Drossel der KI-Annahme (Lesen und Einschalten): Die Seite liest beim Oeffnen und nach jedem Schalten, die
+// Annahme fragt nach. 60 je Minute und Geraet, Deckel wie bei der Pflege. Ausschalten laeuft an ihr vorbei.
+const DEFAULT_AI_INTAKE_THROTTLE: KeyedThrottleConfig = {
+  limit: 60,
+  tenantLimit: 600,
+  windowMs: 60_000,
+  maxKeys: 10_000,
+  globalLimit: 6_000,
+};
+
+// Standard-Drossel des Ausschaltens der KI-Annahme: Es aendert hoechstens einmal etwas, danach ist die KI aus. 30 je
+// Minute und Geraet reichen fuer jedes Hin und Her am Tablet und begrenzen doch eine Flut auf die Datenbank.
+const DEFAULT_AI_INTAKE_OFF_THROTTLE: KeyedThrottleConfig = {
+  limit: 30,
+  tenantLimit: 300,
+  windowMs: 60_000,
+  maxKeys: 10_000,
+  globalLimit: 3_000,
+};
+
+// Pflege, KI-Schalter und sein Ausschalten je mit eigener Instanz: Wer einen Topf ausschoepft, bremst die anderen
+// nicht.
+function createOwnerThrottles(options: BuildAppOptions) {
+  return {
+    ownerMenuThrottle: createKeyedThrottle(
+      options.ownerMenuThrottle ?? DEFAULT_OWNER_MENU_THROTTLE,
+    ),
+    // So, wie die Route der KI-Annahme sie erwartet.
+    aiIntakeThrottles: {
+      throttle: createKeyedThrottle(options.aiIntakeThrottle ?? DEFAULT_AI_INTAKE_THROTTLE),
+      switchOffThrottle: createKeyedThrottle(
+        options.aiIntakeOffThrottle ?? DEFAULT_AI_INTAKE_OFF_THROTTLE,
+      ),
+    },
+  };
+}
+
 // Drossel der Erreichbarkeitspruefung ohne globalen Deckel: ein Deckel ueber alle IPs liesse eine Flut
 // fremder Abrufer die Tablets aller Restaurants aussperren. Den Speicher begrenzt die
 // Schluessel-Obergrenze, die Last auf der Datenbank die Buendelung der Route (eine Pruefung je Prozess).
@@ -714,6 +756,8 @@ type WidenedThrottles = Pick<
   | 'orderReadThrottle'
   | 'masterDataThrottle'
   | 'ownerMenuThrottle'
+  | 'aiIntakeThrottle'
+  | 'aiIntakeOffThrottle'
   | 'clientErrorThrottle'
 >;
 
@@ -737,6 +781,8 @@ export function throttleOptionsFor(profile: ThrottleProfile): WidenedThrottles {
     orderReadThrottle: widenKeyed(DEFAULT_ORDER_READ_THROTTLE),
     masterDataThrottle: widenKeyed(DEFAULT_MASTER_DATA_THROTTLE),
     ownerMenuThrottle: widenKeyed(DEFAULT_OWNER_MENU_THROTTLE),
+    aiIntakeThrottle: widenKeyed(DEFAULT_AI_INTAKE_THROTTLE),
+    aiIntakeOffThrottle: widenKeyed(DEFAULT_AI_INTAKE_OFF_THROTTLE),
     clientErrorThrottle: widenKeyed(DEFAULT_CLIENT_ERROR_THROTTLE),
   };
 }
@@ -1086,9 +1132,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const menuSearchThrottle = createKeyedThrottle(
     options.menuSearchThrottle ?? DEFAULT_MENU_SEARCH_THROTTLE,
   );
-  const ownerMenuThrottle = createKeyedThrottle(
-    options.ownerMenuThrottle ?? DEFAULT_OWNER_MENU_THROTTLE,
-  );
+  const { ownerMenuThrottle, aiIntakeThrottles } = createOwnerThrottles(options);
   const { orderReadThrottle, masterDataThrottle } = createReadThrottles(options);
   const healthThrottle = createIpThrottle(options.healthThrottle ?? DEFAULT_HEALTH_THROTTLE);
   // Eine Instanz fuer Anmeldung, Personenliste und Einloesen: ein Budget je Quell-IP ueber alle drei Wege.
@@ -1212,6 +1256,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       api.register(ownerOpeningHoursRoutes, { deps, throttle: ownerMenuThrottle });
       api.register(ownerTenantProfileRoutes, { deps, throttle: ownerMenuThrottle });
       api.register(ownerRetentionRoutes, { deps, throttle: ownerMenuThrottle });
+      // Der Schalter der KI-Annahme hat eigene Toepfe, getrennt von der Pflege: einen fuer Lesen und Einschalten,
+      // einen nur fuer das Ausschalten, damit nichts anderes den Notausschalter aussperrt.
+      api.register(aiIntakeRoutes, { deps, ...aiIntakeThrottles });
       api.register(incompleteOrderRoutes, { deps, throttle: ownerMenuThrottle });
       api.register(ownerLogRoutes, { deps, throttle: ownerMenuThrottle });
       api.register(businessDayRoutes, { deps });

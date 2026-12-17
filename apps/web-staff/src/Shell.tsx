@@ -9,6 +9,8 @@ import {
 } from 'react';
 import { flushSync } from 'react-dom';
 import type { OrderType, SessionInfo } from '@fluvo/schemas';
+import { useShellAiIntake } from './ai-intake/use-shell-ai-intake';
+import type { AiIntakeApi } from './api/ai-intake';
 import type { CallbackTicketsApi } from './api/callback-tickets';
 import type { NewOrderApi } from './api/new-order';
 import type { OrderChangedBonApi } from './api/order-changed-bon';
@@ -299,6 +301,8 @@ export interface ShellProps {
   readonly printingApi?: PrintingApi | undefined;
   // Rückruf-Zettel der Telefon-KI in der Übersicht; ohne sie gibt es den Abschnitt „Zurückrufen“ nicht.
   readonly callbackTicketsApi?: CallbackTicketsApi | undefined;
+  // Schalter der KI-Annahme (FA-13); ohne ihn steht kein Status der KI im Kopf.
+  readonly aiIntakeApi?: AiIntakeApi | undefined;
   // Offene Eingaben des Tablets; die App hält sie, damit sie Personenwechsel und neue Anmeldung
   // überstehen.
   readonly drafts: DraftsStore;
@@ -386,6 +390,24 @@ function useMakeRoom(drafts: DraftsStore): () => string | null {
   }, [drafts, close]);
 }
 
+// Der Titel des Tabs nennt die Ansicht (WCAG 2.4.2); ohne Hülle gilt wieder der Name der App.
+function useViewTitle(view: ShellView): void {
+  useEffect(() => {
+    document.title =
+      view === 'today'
+        ? 'Heute · flovu'
+        : view === 'new'
+          ? 'Neue Bestellung · flovu'
+          : 'Bestellungen · flovu';
+  }, [view]);
+  useEffect(
+    () => () => {
+      document.title = 'flovu';
+    },
+    [],
+  );
+}
+
 export function Shell({
   session,
   ordersApi,
@@ -398,6 +420,7 @@ export function Shell({
   orderChangedBonApi,
   printingApi,
   callbackTicketsApi,
+  aiIntakeApi,
   drafts,
   connection = 'online',
   outageMarks = NO_OUTAGE_MARKS,
@@ -695,6 +718,14 @@ export function Shell({
       announce(besideUnclear(text, drafts.state), takenScope(drafts.state, draftId)),
     fullText: FULL_TEXT,
   });
+  const aiIntake = useShellAiIntake({
+    api: aiIntakeApi,
+    session,
+    connection,
+    view,
+    covered,
+    onSessionExpired: sessionExpiredWhileShown,
+  });
   const callbacks = useShellCallbacks(callbackTicketsApi, {
     ordering: newOrderApi,
     connection,
@@ -715,21 +746,7 @@ export function Shell({
     return () => window.removeEventListener('popstate', onPopState);
   }, [enter]);
 
-  // Der Titel des Tabs nennt die Ansicht (WCAG 2.4.2); ohne Hülle gilt wieder der Name der App.
-  useEffect(() => {
-    document.title =
-      view === 'today'
-        ? 'Heute · flovu'
-        : view === 'new'
-          ? 'Neue Bestellung · flovu'
-          : 'Bestellungen · flovu';
-  }, [view]);
-  useEffect(
-    () => () => {
-      document.title = 'flovu';
-    },
-    [],
-  );
+  useViewTitle(view);
 
   // Fokus nur nach einem Wechsel; beim ersten Anzeigen setzt ihn die App.
   // „… öffnen“ in den Hinweisen: auf `/neu`, der Fokus geht dort auf den Hinweis im Zettel (die Seite
@@ -846,6 +863,7 @@ export function Shell({
             {formatClock(session.server_time, session.timezone)}
           </p>
           <div className="top__right">
+            {aiIntake.chip}
             {offlineStatus}
             {filled.length > 0 ? (
               <button type="button" className="btn btn--attention" onClick={resume}>
@@ -869,6 +887,7 @@ export function Shell({
           </div>
         </header>
       )}
+      {view === 'new' ? null : aiIntake.bar}
       {/* Dauerhaft, außerhalb des Ansichtswechsels, in einer benannten Landmarke: der Knopf zu einer
           offenen Anlage (inert, solange ein Blatt offen ist) und daneben die gesprochenen Meldungen in
           einer Status-Region, die nie inert wird. */}

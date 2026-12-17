@@ -119,3 +119,5 @@ export {
   type VoiceDriftTimerOptions,
 } from './drift-check.js';
 export { createRetellCallHistory } from './providers/retell/call-history.js';
+export { decideAiIntake, readAiIntakeState, type AiIntakeFacts } from './intake-state.js';
+export { setAiIntake, type SetAiIntakeResult } from './set-ai-intake.js';
