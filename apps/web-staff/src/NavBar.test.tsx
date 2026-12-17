@@ -271,3 +271,34 @@ describe('NavBar: Links mit Zusatztaste', () => {
     expect(onShowToday).not.toHaveBeenCalled();
   });
 });
+
+describe('NavBar: offene Rückrufe', () => {
+  const links = () => within(screen.getByRole('navigation', { name: 'Ansichten' }));
+  const renderCount = (openCallbacks: number) => {
+    render(
+      <NavBar
+        current="today"
+        person={{ name: 'Aushilfe Alex (erfunden)', sinceLabel: '12:00' }}
+        onSwitchPerson={() => undefined}
+        openCallbacks={openCallbacks}
+      />,
+    );
+    return links().getByRole('link', { name: /^Bestellungen/ });
+  };
+
+  it.each([
+    [1, '1', 'Bestellungen, 1 offener Rückruf'],
+    [99, '99', 'Bestellungen, 99 offene Rückrufe'],
+    [100, '99+', 'Bestellungen, 100 offene Rückrufe'],
+  ])('zeigt %i als „%s“ und nennt es im Namen des Links', (count, shown, name) => {
+    const link = renderCount(count);
+    expect(link.querySelector('.nav__count')?.textContent).toBe(shown);
+    expect(links().getByRole('link', { name })).toBe(link);
+  });
+
+  it('zeigt ohne offenen Rückruf keinen Zähler', () => {
+    const link = renderCount(0);
+    expect(link.querySelector('.nav__count')).toBeNull();
+    expect(link.textContent).toBe('Bestellungen');
+  });
+});

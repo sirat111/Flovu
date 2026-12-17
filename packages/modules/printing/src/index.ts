@@ -126,8 +126,11 @@ export {
 } from './printer-health.js';
 // Fuer eine Route, die vorab sagen will, dass ein Nachdruck ohne Drucker nichts druckt.
 export { hasActivePrinter, type FirstBonSkip, type PrintSkip } from './handlers.js';
-// Für die Liste der offenen Bestellungen: wo der Notdruck wirklich auf Papier ist.
-export { readPrintedUnacknowledged } from './unacknowledged-print-state.js';
+// Für die Liste der offenen Bestellungen und die Live-Meldung: wo der Notdruck wirklich auf Papier ist.
+export {
+  readPrintedUnacknowledged,
+  readUnacknowledgedPrintMark,
+} from './unacknowledged-print-state.js';
 // Für die Storno-Route: was mit dem Bon ist.
 export { readCancelPrintOutcome } from './cancel-print-outcome.js';
 // Für die Route des geänderten Bons: was sie vor dem Kern-Befehl sagen muss.

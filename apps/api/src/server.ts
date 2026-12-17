@@ -120,6 +120,8 @@ const app = buildApp({
   quoteCleanup: { initialDelayMs: 0, intervalMs: 60_000 },
   // Waechter-Takt des Drucks (ADR 0060): alle halbe Minute; ein Bon wartet ab zwei Minuten auf eine Meldung.
   printWatch: { initialDelayMs: 30_000, intervalMs: 30_000 },
+  // Live-Meldung (ADR 0076): lauscht auf einer eigenen Datenbank-Verbindung und nimmt offene Leitungen der Tablets an.
+  live: {},
   // Fehler-Meldeweg (ADR 0060): „nur Protokoll“ ohne Einstellung, sonst Protokoll plus Nachricht an den Waechter.
   appVersion: {
     current: errorReportConfig.version,

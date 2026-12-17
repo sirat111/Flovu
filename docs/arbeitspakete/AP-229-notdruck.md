@@ -93,7 +93,6 @@ Quittiert 2 Minuten niemand, druckt der Server den Bon trotzdem, mit „NICHT QU
 **Bekannte Grenzen:**
 
 - **Ausliefern außerhalb der Öffnungszeit:** Eine noch nicht neu geladene App lehnt die Liste mit dem neuen Feld ab.
-- Die Anzeige aktualisiert sich nicht von selbst und es gibt keinen Ton; beides kommt mit [AP-067](AP-067-live-meldung.md).
 - Ohne eingerichteten Drucker kommt eine Meldung je Vorfall, im Laden steht es nur im Detailblatt.
 - Meldet der Drucker einen Fehler, druckt der Bon nicht von selbst neu. Er ist gemeldet; nach dem Quittieren geht der Nachdruck unter „Heute“.
 - Nach einem Ausfall über 60 Minuten steht nur im Server-Log, wie viele Bestellungen nicht mehr von selbst drucken.

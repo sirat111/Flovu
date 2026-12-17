@@ -1,3 +1,4 @@
+import { openCountText } from './callbacks/callback-texts';
 import { CalendarIcon, ListIcon, UserIcon } from './icons';
 import { withoutReload } from './link-click';
 import { AppVersionNote } from './pwa/AppVersionNote';
@@ -18,6 +19,8 @@ export interface NavBarProps {
   readonly current: 'orders' | 'today' | 'person' | null;
   readonly person: NavPerson;
   readonly onSwitchPerson: () => void;
+  // Offene Rückrufe der Telefon-KI, gezählt am Eintrag „Bestellungen“ (dort stehen sie); 0 zeigt nichts.
+  readonly openCallbacks?: number;
   // Ist ein Rückruf gesetzt, wechselt der Link ohne Neuladen (die Sitzung bleibt im Speicher, die Hülle
   // schreibt die Adresse selbst, ADR 0034); sonst lädt er die Seite wie ein gewöhnlicher Link.
   readonly onShowOrders?: () => void;
@@ -25,10 +28,13 @@ export interface NavBarProps {
   readonly inert?: boolean;
 }
 
+const MAX_COUNT = 99;
+
 export function NavBar({
   current,
   person,
   onSwitchPerson,
+  openCallbacks = 0,
   onShowOrders,
   onShowToday,
   inert = false,
@@ -44,7 +50,14 @@ export function NavBar({
           onClick={withoutReload(onShowOrders)}
         >
           <ListIcon />
-          <span className="visually-hidden">Bestellungen</span>
+          {openCallbacks === 0 ? null : (
+            <span className="nav__count" aria-hidden="true">
+              {openCallbacks > MAX_COUNT ? `${MAX_COUNT}+` : openCallbacks}
+            </span>
+          )}
+          <span className="visually-hidden">
+            {openCallbacks === 0 ? 'Bestellungen' : `Bestellungen, ${openCountText(openCallbacks)}`}
+          </span>
         </a>
         <a
           className="btn nav__btn"

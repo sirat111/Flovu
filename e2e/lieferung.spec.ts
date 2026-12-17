@@ -2,6 +2,7 @@ import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page, type Response } from '@playwright/test';
+import { acknowledgeAll } from './live-aufbau.js';
 
 // Ende-zu-Ende einer Lieferung von Hand im echten Browser gegen den echten Server mit Seed-Daten:
 // Lieferung über den Kopfknopf öffnen, Artikel 23 „Pizza Funghi (erfunden)“ groß auf den Zettel.
@@ -222,7 +223,8 @@ async function orderNumberOnConfirmation(page: Page): Promise<string> {
 }
 
 async function toOverview(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Zur Übersicht' }).click();
+  // Klingelt es, trägt auch der Hinweis der Hülle einen solchen Knopf.
+  await page.getByRole('main').getByRole('button', { name: 'Zur Übersicht' }).click();
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole('heading', { name: 'Lieferungen' })).toBeVisible();
 }
@@ -695,6 +697,8 @@ test.describe('Annahme · Lieferung von Hand', () => {
       }
     });
     await signIn(page, seed);
+    // Klingelt es, steht im Blatt zuerst „1 Minute stumm“; geprüft wird hier die Rückfrage selbst.
+    await acknowledgeAll(page);
     await deliveryAtAltdorf(page, { name: '', phone: '+49 30 23125 806' });
 
     await createButton(page).click();

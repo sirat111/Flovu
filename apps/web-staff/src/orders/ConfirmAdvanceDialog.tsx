@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef } from 'react';
+import { SheetLiveNote } from '../live/SheetLiveNote';
 import { BlockedSaidRegion } from './BlockedSaidRegion';
 import {
   ADVANCE_ACTION,
@@ -35,6 +36,7 @@ export function ConfirmAdvanceDialog({
   onCancel,
 }: ConfirmAdvanceDialogProps) {
   const titleId = useId();
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const whyId = useId();
   const blocked = blockedReason !== null;
   const disabled = blocked || undefined;
@@ -62,9 +64,10 @@ export function ConfirmAdvanceDialog({
     <>
       <div className="scrim scrim--confirm" aria-hidden="true" />
       <div className="confirm" role="alertdialog" aria-modal="true" aria-labelledby={titleId}>
-        <h2 id={titleId}>
+        <h2 id={titleId} ref={headingRef} tabIndex={-1}>
           Bestellung {target.orderNumber} als {action.past} beenden?
         </h2>
+        <SheetLiveNote headingRef={headingRef} />
         {failure !== null ? (
           <div className="confirm__error" role="alert">
             <p>{COMMAND_FAILURE_TEXT[failure]}</p>

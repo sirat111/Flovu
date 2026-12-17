@@ -2,6 +2,7 @@ import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { acknowledgeAll } from './live-aufbau.js';
 
 // Ende-zu-Ende der Seite „Heute" (Prototyp annahme-heute) im echten Browser gegen den echten Server
 // mit Seed-Daten (ADR 0035/0037): alle Bestellungen des Geschäftstags als Tabelle, Anzahlen als
@@ -1002,6 +1003,8 @@ test.describe('Annahme · Heute · Detailblatt', () => {
     page,
   }) => {
     await signIn(page, seed);
+    // Klingelt es, steht im Blatt zuerst „1 Minute stumm“; geprüft wird hier der Weg durch das Blatt.
+    await acknowledgeAll(page);
     await openToday(page);
     const dialog = await openSheetOf(page, OPEN_PICKUP);
     const close = dialog.getByRole('button', { name: 'Schließen' });

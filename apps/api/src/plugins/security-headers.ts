@@ -103,6 +103,25 @@ function hasForeignOriginSignal(
   return true;
 }
 
+// Strengere Pruefung fuer einen Leseweg, der schon durch das Oeffnen etwas belegt (offene Leitung der Live-Meldung,
+// ADR 0076 Punkt 4): Nennt der Browser die Beziehung, gilt nur dieselbe Herkunft; sonst dieselbe `Origin`-Regel wie bei
+// schreibenden Anfragen. Ohne beide Kopfzeilen ist es kein Fremdsignal: Im selben Ursprung schickt er bei GET kein `Origin`.
+export function isForeignReader(
+  request: FastifyRequest,
+  allowedOrigins: ReadonlySet<string>,
+): boolean {
+  const secFetchSite = firstHeader(request.headers['sec-fetch-site']);
+  if (secFetchSite !== undefined && secFetchSite !== 'same-origin') return true;
+  return hasForeignOriginSignal(
+    {
+      origin: firstHeader(request.headers.origin),
+      host: firstHeader(request.headers.host),
+      secFetchSite,
+    },
+    allowedOrigins,
+  );
+}
+
 function isEntryPath(request: FastifyRequest, entry: CrossOriginEntry): boolean {
   return request.method === 'POST' && request.url.split('?', 1)[0] === entry.path;
 }

@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { MAX_NOTE_LENGTH, type ChangeOrderNoteBody } from '@fluvo/schemas';
 import { keepFocusInside } from '../focus-trap';
+import { SheetHead } from '../SheetHead';
 import { BlockedSaidRegion } from './BlockedSaidRegion';
 import {
   COMMAND_FAILURE_TEXT,
@@ -137,12 +138,7 @@ export function NoteSheet({
         aria-labelledby={titleId}
         onKeyDown={keepFocusInside}
       >
-        <div className="sheet__head">
-          <h2 id={titleId}>Notiz ändern</h2>
-          <button type="button" className="btn sheet__close" onClick={onBack}>
-            Zurück
-          </button>
-        </div>
+        <SheetHead titleId={titleId} title="Notiz ändern" onBack={onBack} />
         <p className="cancel__what">
           <b>
             Bestellung {target.orderNumber} · {ORDER_TYPE_LABEL[target.orderType]}

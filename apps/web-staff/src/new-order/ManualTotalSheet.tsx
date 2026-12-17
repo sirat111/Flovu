@@ -9,6 +9,7 @@ import {
 import { MAX_ORDER_TOTAL_CENTS, type Cents } from '@fluvo/schemas';
 import { keepFocusInside } from '../focus-trap';
 import { formatCents } from '../orders/format';
+import { SheetHead } from '../SheetHead';
 import { euroInputText, parseEuroInput } from './money-input';
 import {
   MANUAL_TOTAL_EQUAL_TEXT,
@@ -168,11 +169,7 @@ export function ManualTotalSheet({
         onKeyDown={keepFocusInside}
         onPointerDown={touch}
       >
-        <div className="sheet__head">
-          <h2 id={titleId} ref={headingRef} tabIndex={-1}>
-            Gesamtpreis ändern
-          </h2>
-        </div>
+        <SheetHead titleId={titleId} title="Gesamtpreis ändern" headingRef={headingRef} />
         {computedText === null ? null : (
           <p id={computedId} className="sheet__hint">
             {computedText}

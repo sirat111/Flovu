@@ -135,6 +135,36 @@ body {
 .btn--attention:hover {
   background: var(--color-attention-strong-hover);
 }
+/* Quittieren, solange es klingelt: ein Schein pulsiert langsam auf und ab (rund 1,6 s, weit unter drei Blitzen je
+   Sekunde). Er endet mit dem Ton, also auch bei „1 Minute stumm“ (WCAG 2.2.2). Mit „Bewegung reduzieren“ ein fester
+   Rahmen. */
+.btn--ringing {
+  animation: btn-ringing 1.6s ease-in-out infinite;
+}
+@keyframes btn-ringing {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-attention-strong) 0%, transparent);
+    background: var(--color-attention-strong);
+  }
+  50% {
+    box-shadow: 0 0 0 8px color-mix(in srgb, var(--color-attention-strong) 45%, transparent);
+    background: var(--color-attention-strong-hover);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn--ringing {
+    animation: none;
+    box-shadow: 0 0 0 4px var(--color-attention-strong);
+  }
+}
+@media (forced-colors: active) {
+  .btn--ringing {
+    animation: none;
+    outline: 3px solid Highlight;
+    outline-offset: 2px;
+  }
+}
 .btn[aria-disabled='true'] {
   background: var(--color-surface-2);
   color: var(--color-ink-3);
@@ -1676,6 +1706,114 @@ body {
 .nav__btn .icon {
   width: 24px;
   height: 24px;
+}
+/* Zähler an einem Eintrag (offene Rückrufe an „Bestellungen“): liegt neben dem Symbol, ohne den Knopf zu verbreitern —
+   die Tippziele bleiben, wo sie sind. Über 99 steht „99+“. Die Zahl hört man im Namen des Eintrags. */
+.nav .nav__btn:has(.nav__count) {
+  position: relative;
+}
+.nav__count {
+  position: absolute;
+  top: 3px;
+  left: calc(50% + var(--space-1));
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--color-attention-strong);
+  color: var(--color-on-attention);
+  display: grid;
+  place-items: center;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  line-height: 1;
+}
+@media (forced-colors: active) {
+  .nav__count {
+    border: 1px solid CanvasText;
+  }
+}
+
+/* „1 Minute stumm“ neben der Leiste, solange es klingelt und kein Hinweis den Knopf trägt (Übersicht): schwebt, damit
+   beim Klingeln nichts verrutscht. Während stumm steht der Satz dazu über dem Knopf. Links, weil rechts die Fassung der
+   App steht. Schmal ist neben der Leiste kein Platz; dort liegt er über Leiste und Fassung, und das Ende der Seite rollt
+   über ihn hinaus. */
+.quiet {
+  position: fixed;
+  left: var(--space-3);
+  bottom: calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
+  z-index: 11;
+  display: grid;
+  justify-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius-lg);
+  background: var(--color-attention-bg);
+  color: var(--color-attention);
+  box-shadow: var(--shadow-float); /* taste-skill-ignore: schwebend wie die Leiste */
+}
+.quiet__text {
+  font-size: var(--text-sm);
+}
+@media (forced-colors: active) {
+  .quiet {
+    border: 1px solid CanvasText;
+  }
+}
+@media (max-width: 640px) {
+  .quiet {
+    bottom: calc(
+      var(--target-min) + 2 * var(--space-2) + 2 * var(--space-3) + var(--text-sm) * var(--leading-normal) +
+        env(safe-area-inset-bottom, 0px)
+    );
+  }
+  .has-nav:has(.quiet) {
+    padding-bottom: calc(3 * var(--target-min) + 2 * var(--space-5) + env(safe-area-inset-bottom, 0px));
+  }
+  .has-nav:has(.quiet) .toast {
+    bottom: calc(3 * var(--target-min) + 2 * var(--space-5) + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Es klingelt, während ein Blatt oder eine Rückfrage offen ist: Hinweis und „1 Minute stumm“ stehen im Blatt-Baum,
+   schweben aber unten links auf dem Schleier. So rückt beim Klingeln kein Knopf des Blatts weg, und seine Höhe bleibt.
+   Schmal füllt das Blatt den Bildschirm; dort klebt der Hinweis unter dem Kopf am oberen Rand. */
+.sheet-live {
+  position: fixed;
+  left: var(--space-3);
+  bottom: calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
+  z-index: 1;
+  max-width: calc(100vw - var(--sheet-width) - 2 * var(--space-3));
+}
+.sheet-live .note {
+  gap: var(--space-3);
+  min-height: calc(var(--target-min) + 2 * var(--space-1));
+  margin: 0;
+  padding: var(--space-1) var(--space-4);
+  line-height: var(--leading-tight);
+  box-shadow: var(--shadow-float); /* taste-skill-ignore: schwebend wie die Leiste */
+}
+.sheet-live .btn {
+  padding-inline: var(--space-4);
+}
+@media (max-width: 760px) {
+  .sheet-live {
+    right: var(--space-3);
+    max-width: none;
+  }
+  .sheet .sheet-live {
+    position: sticky;
+    top: 0;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    flex: none;
+  }
+  /* Fokusziele rollen unter den klebenden Hinweis, nicht dahinter. Seine Höhe setzt er selbst; er klebt erst unter dem
+     Innenabstand des Blatts. */
+  .sheet:has(.sheet-live) {
+    scroll-padding-top: calc(var(--sheet-live-height, 0px) + var(--space-5) + var(--space-2));
+  }
 }
 
 @media (max-width: 640px) {

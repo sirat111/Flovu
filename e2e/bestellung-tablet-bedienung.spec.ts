@@ -587,7 +587,7 @@ test.describe('Annahme · Neue Bestellung · Bestätigung je Bestellart', () => 
     );
     await expect(confirmationHeading(page)).toBeFocused();
     await expect(page.getByRole('button', { name: /Nächste Bestellung/ })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Zur Übersicht' })).toBeVisible();
+    await expect(confirmation(page).getByRole('button', { name: 'Zur Übersicht' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Fertig' })).toHaveCount(0);
   });
 

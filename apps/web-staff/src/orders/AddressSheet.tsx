@@ -7,6 +7,7 @@ import {
   type OrderDetailAddress,
 } from '@fluvo/schemas';
 import { keepFocusInside } from '../focus-trap';
+import { SheetHead } from '../SheetHead';
 import { BlockedSaidRegion } from './BlockedSaidRegion';
 import {
   COMMAND_FAILURE_TEXT,
@@ -245,12 +246,12 @@ export function AddressSheet({
         aria-describedby={conflict === null ? finalId : undefined}
         onKeyDown={keepFocusInside}
       >
-        <div className="sheet__head">
-          <h2 id={titleId}>Adresse nachtragen</h2>
-          <button type="button" className="btn sheet__close" onClick={onBack}>
-            Zurück
-          </button>
-        </div>
+        <SheetHead
+          titleId={titleId}
+          title="Adresse nachtragen"
+
+          onBack={onBack}
+        />
         <p className="cancel__what">
           <b>
             Bestellung {target.orderNumber} · {ORDER_TYPE_LABEL[target.orderType]}
