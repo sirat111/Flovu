@@ -88,7 +88,7 @@ Jede eigene Einstellung beginnt mit `FLOVU_` ([ADR 0063](decisions/0063-produktn
 
 ## 3. Die Prüfkette — was jeder Befehl macht
 
-Reihenfolge: erst `pnpm format`, dann `pnpm check`. `pnpm check` ist die ganze Kette (Glieder: Skript `check` in `package.json`, am Ende Unit- und DB-Tests) und läuft genauso in der CI (`.github/workflows/ci.yml`) bei jedem Pull Request, der kein Entwurf ist und nicht nur Markdown ändert.
+Reihenfolge: erst `pnpm format`, dann `pnpm check`. `pnpm check` ist die ganze Kette (Glieder: Skript `check` in `package.json`, am Ende Unit- und DB-Tests) und läuft genauso in der CI (`.github/workflows/ci.yml`) bei jedem Pull Request gegen `main` (auch Entwürfen), der nicht nur Doku ändert; Pull Requests gegen andere Zweige laufen immer voll. Ob sie laufen muss, entscheidet dort der Vorab-Job `ci-changes`; der Job `merge-gate` meldet danach in jedem Fall ein Ergebnis (siehe „Schutz von `main`“).
 
 Was sich nicht aus dem Namen ergibt:
 
@@ -104,9 +104,24 @@ Was sich nicht aus dem Namen ergibt:
 
 - Anderer Port: `FLOVU_E2E_PORT=4179 pnpm test:e2e` (Git Bash) bzw. `$env:FLOVU_E2E_PORT='4179'; pnpm test:e2e` (PowerShell); gilt auch für `test:e2e:throwaway`.
 - Bricht der Lauf nach Sekunden mit einem Hinweis auf den Browser ab, fehlt der Browser zur neuen Playwright-Fassung: `pnpm exec playwright install chromium`.
-- In der CI läuft `.github/workflows/e2e.yml` wöchentlich, von Hand und bei Pull Requests, die Paket-Fassungen, `e2e/`, `tools/e2e/`, `playwright.config.ts` oder `apps/web-staff/` ändern.
+- In der CI läuft `.github/workflows/e2e.yml` wöchentlich, von Hand und bei Pull Requests, die Paket-Fassungen, die Specs, die Playwright-Einstellung, die Tablet- oder Betreiber-App oder die Wegwerf-Datenbank ändern. Die genaue Pfadliste steht nur in `tools/merge-gate/merge-gate.mjs` (`E2E_PATHS`); der Vorab-Job `e2e-changes` wendet sie an, der Job `e2e-gate` meldet in jedem Fall ein Ergebnis.
 
 > `pnpm test:e2e`, `pnpm demo`, `pnpm seed` und `pnpm test:db` teilen sich **dieselbe** lokale Datenbank und setzen sie zurück: nie gleichzeitig. Nach jedem Seed gilt ein vorher notierter Geräte-Code nicht mehr; ein Vorführ-Tablet neu einrichten.
+
+### Schutz von `main`
+
+GitHub lässt einen Merge nach `main` nur über einen Pull Request zu (ohne verlangte Freigabe), wenn `merge-gate` (aus `ci.yml`) und `e2e-gate` (aus `e2e.yml`) grün sind und der Zweig den neuesten Stand von `main` enthält; `main` lässt sich weder überschreiben noch löschen, Ausnahmen gibt es keine. Beide Torprüfungen laufen an jedem Pull Request, Entwürfe werden mitgeprüft: Sie sind grün, wenn die Prüfung grün war oder zu Recht übersprungen wurde, und rot bei rot, abgebrochen oder gescheitertem Vorab-Job. Die Regel liegt in `.github/rulesets/main.json`; ein Test in `tools/merge-gate` hält ihre Pflicht-Prüfungen und die Job-Namen der Abläufe zusammen.
+
+- Ob eine Prüfung laufen muss, entscheidet der Vorab-Job an den Dateien des geprüften Merge-Commits.
+- Reine Doku: jede geänderte Datei endet auf `.md` und liegt unter `docs/`, `.claude/` oder `retell-ai/` oder heißt `README.md` bzw. `CLAUDE.md` (Liste `DOCS_ONLY_PATHS` in `tools/merge-gate/merge-gate.mjs`). Dann läuft die Prüfkette nicht; `merge-gate` prüft trotzdem Doku-Größe (`check:docs`) und Ist-Architektur (`check:architektur`), nach Sekunden mergebar. Markdown anderswo formatiert die Kette mit Prettier, dafür läuft sie.
+- Pull Requests gegen andere Zweige als `main` laufen immer voll. Wird ein Pull Request nachträglich auf `main` umgehängt, startet kein neuer Lauf: danach einen neuen Commit pushen oder den Pull Request schließen und wieder öffnen.
+- Wird der Lauf eines Pull Requests abgebrochen (etwa durch einen neuen Push), ist das Tor rot, bis ein neuer Lauf grün ist; notfalls unter Actions „Re-run all jobs“.
+- Grenze: Die Regel schützt vor Versehen. Wer Verwaltungsrechte am Repo hat, kann sie ändern oder abschalten, und ein Pull Request kann die Abläufe oder `tools/merge-gate` selbst ändern. Deshalb Änderungen an `.github/**` und `tools/merge-gate/**` vor dem Merge ansehen.
+
+Die Befehle gelten aus dem Wurzelordner des Repos:
+
+- Setzen (einmal, mit Admin-Rechten am Repo): `gh api repos/sirat111/Flovu/rulesets --method POST --input .github/rulesets/main.json`. Nach einer Änderung der Datei die bestehende Regel ersetzen: Kennung mit `gh api repos/sirat111/Flovu/rulesets` nachsehen, dann `gh api repos/sirat111/Flovu/rulesets/<id> --method PUT --input .github/rulesets/main.json`.
+- Notfall (GitHub Actions gestört, ein dringender Fix muss hinein): Regel abschalten unter Settings → Rules → Rulesets → `main` → Enforcement status „Disabled“, oder per `gh api repos/sirat111/Flovu/rulesets/<id> --method PUT -f enforcement=disabled`. Danach sofort wieder auf „Active“ stellen.
 
 ### Abdeckung (Coverage)
 
@@ -317,7 +332,7 @@ pnpm check:image <image> <app|ops|backup> [--network <netz>]
 - **`pnpm image:serve`** startet `fluvo-app:local` auf `https://localhost:8443`. Braucht die laufende Datenbank, einen Geräte-Code aus `pnpm seed` und `FLOVU_TLS_CERT_FILE`/`FLOVU_TLS_KEY_FILE` (mkcert, [betrieb-tablet-vorfuehrung.md](betrieb-tablet-vorfuehrung.md)) in der `.env` oder im Terminal.
 - **`pnpm check:proxy`** prüft den Türsteher aus `deploy/proxy/` mit einem Stellvertreter ([ADR 0061](decisions/0061-betrieb-hinter-dem-tuersteher.md)). **`pnpm proxy:serve [image]`** zeigt das Image dahinter unter `https://flovu-proxy.localhost:8443`: In der Betriebsart `proxy` antwortet flovu nur auf seinen Rechnernamen (`FLOVU_PUBLIC_HOST`), auf fremde Namen mit 421.
 
-Die CI prüft Image, Türsteher und Aufstellung bei Pull Requests, die sie berühren (`image.yml`, `proxy.yml`, `server.yml`).
+Die CI prüft Image, Türsteher und Aufstellung bei Pull Requests, die sie berühren (`image.yml`, `proxy.yml`, `server.yml`); diese Prüfungen sind keine Pflicht für den Merge. Nach jedem Merge mit Code ruft `image.yml` als Job `verify-main` die Prüfkette aus `ci.yml` auf und lädt die Images erst danach hoch.
 
 ### Server-Aufstellung
 

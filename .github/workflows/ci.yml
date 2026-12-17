@@ -6,19 +6,21 @@
 # Actions sind auf Commit-SHA gepinnt (Kommentar = Release-Tag).
 name: CI
 
-# Die Minuten im Gratis-Tarif sind knapp. Deshalb kein eigener Lauf mehr nach dem Merge auf main: Jeder
-# Zweig holt vor dem Merge den neuesten Stand von main herein und wird damit im Pull Request geprüft.
-# Entwürfe laufen erst, wenn sie als fertig markiert werden. Einen Lauf auf main gibt es von Hand
-# (Actions → CI → Run workflow). Nach jedem Merge mit Code ruft image.yml diese Prüfung auf, bevor es das
+# Kein eigener Lauf nach dem Merge auf main: Jeder Zweig muss vor dem Merge den neuesten Stand von main
+# enthalten und wird damit im Pull Request geprüft. Entwürfe laufen mit: Ein übersprungenes Tor gälte als
+# bestanden und bliebe beim Wechsel auf „fertig“ für denselben Commit stehen. Einen Lauf auf main gibt es von
+# Hand (Actions → CI → Run workflow). Nach jedem Merge mit Code ruft image.yml diese Prüfung auf, bevor es das
 # Image in die Registry lädt.
+#
+# GitHub lässt einen Merge nach main nur zu, wenn der Job `merge-gate` grün ist (.github/rulesets/main.json).
+# Eine Pflicht-Prüfung muss an jedem Pull Request ein Ergebnis liefern, sonst sperrt sie ihn. Deshalb startet
+# dieser Ablauf ohne Pfadfilter; der Vorab-Job `ci-changes` entscheidet mit tools/merge-gate, ob die Kette
+# laufen muss. Reine Doku-PRs (Markdown nur an den Orten aus DOCS_ONLY_PATHS in tools/merge-gate/merge-gate.mjs)
+# kosten so Sekunden statt eines ganzen Laufs; Wortgrenzen und Ist-Architektur prüft das Tor selbst. Andere
+# Dateien unter docs/ (CSV-Vorlagen, Design-System-CSS) und Markdown anderswo prüft die Kette weiter.
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    # Reine Doku-PRs (nur Markdown) starten keinen Lauf: kostet Minuten, prüft nichts.
-    # Andere Dateien unter docs/ (CSV-Vorlagen, Design-System-CSS) lösen weiter aus, an ihnen hängen Tests.
-    paths:
-      - '**'
-      - '!**/*.md'
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
   workflow_call:
 
@@ -32,8 +34,34 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Muss die Kette laufen? Außerhalb eines Pull Requests (Aufruf aus image.yml, von Hand) immer, ebenso bei
+  # einem Pull Request gegen einen anderen Zweig als main und wenn die Dateiliste nicht zu bilden oder leer ist.
+  ci-changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      check: ${{ steps.decide.outputs.check }}
+    steps:
+      # Bei einem Pull Request ist das der Merge-Commit dieses Laufs; mit seinen Eltern ist die Änderung
+      # genau die, an der das Ergebnis hängt, nicht der jeweils neueste Stand des Pull Requests.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      # Der Node des Runners reicht: Das Werkzeug hat keine Abhängigkeiten. Den Vergleich mit dem ersten
+      # Elternteil macht es selbst (getestet in tools/merge-gate).
+      - name: Decide whether the check chain runs
+        id: decide
+        env:
+          MERGE_GATE_EVENT: ${{ github.event_name }}
+          MERGE_GATE_BASE_REF: ${{ github.base_ref }}
+          MERGE_GATE_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: node tools/merge-gate/cli.mjs decide
+
   check:
-    if: ${{ !github.event.pull_request.draft }}
+    needs: ci-changes
+    if: ${{ needs.ci-changes.outputs.check == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
 
@@ -162,3 +190,31 @@ jobs:
       # darunter zeigt `/verify` vor jedem Commit.
       - name: Audit production dependencies
         run: pnpm audit --prod --audit-level=high
+
+  # Die eine Prüfung, die GitHub vor dem Merge verlangt. `always()`, damit sie auch bei roter, abgebrochener
+  # oder übersprungener Kette ein Ergebnis meldet: Ein übersprungener Job zählte bei GitHub als bestanden.
+  merge-gate:
+    needs: [ci-changes, check]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Was die Kette an Markdown prüft, prüft das Tor auch bei reinen Doku-PRs, die sie überspringen: die
+      # Wortgrenzen und die Ist-Architektur gegen das Repo. Beide Werkzeuge laden nur Module von Node, brauchen
+      # also keine Installation. Scheitert eins, ist das Tor rot.
+      - name: Check the size of the docs
+        run: node tools/doc-budget/cli.mjs
+
+      - name: Check the architecture doc against the repo
+        run: node tools/architecture-doc/cli.mjs
+
+      - name: Judge the check chain
+        env:
+          MERGE_GATE_CHANGES: ${{ needs.ci-changes.result }}
+          MERGE_GATE_RUN: ${{ needs.check.result }}
+          MERGE_GATE_NEEDED: ${{ needs.ci-changes.outputs.check }}
+        run: node tools/merge-gate/cli.mjs gate
