@@ -138,6 +138,11 @@ const isDroppedEmptyRequired = (key: string, sent: unknown, read: unknown): bool
 // Der Platz in der Ansicht des Dashboards. Auf das Gespräch wirkt er nicht; ein verschobener Knoten ist keine Abweichung.
 const VIEW_ONLY: ReadonlySet<string> = new Set(['display_position', 'begin_tag_display_position']);
 
+// Eine Kommazahl (etwa die Wartezeit 0,9) kann Retell als einfache Gleitkommazahl speichern und als 0.8999999761…
+// zurückgeben. Zahlen gelten deshalb als gleich, wenn sie sich um weniger als diese Schranke unterscheiden; ganze Zahlen
+// wie Fristen in Millisekunden trennt sie weiter.
+const NUMBER_TOLERANCE = 1e-6;
+
 // Sendet fluvo nur Felder, die gleich zurückkommen müssen: Jeder gesendete Wert muss beim Lesen gleich sein, zusätzliche
 // Felder und Standardwerte von Retell zählen nicht. Listen müssen gleich lang sein.
 function sentMatches(sent: unknown, read: unknown): boolean {
@@ -158,6 +163,9 @@ function sentMatches(sent: unknown, read: unknown): boolean {
         isDroppedEmptyRequired(key, value, readFields.get(key)) ||
         sentMatches(value, readFields.get(key)),
     );
+  }
+  if (typeof sent === 'number' && typeof read === 'number') {
+    return Math.abs(sent - read) < NUMBER_TOLERANCE;
   }
   return sent === read;
 }
