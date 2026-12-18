@@ -1,14 +1,14 @@
 # AP-240 · Anrufmanager KI V3c-a: Entscheidung vor dem Abheben
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-12-17 · **Zuletzt geändert:** 2026-12-18
 - **Herkunft:** Auftrag Sirat (2026-12-17: V3c in eigener Sitzung starten); bis 2026-12-18 als AP-234 geführt, umnummeriert wegen doppelter Vergabe
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-17 („Ja, beide freigeben“)
-- **Phase:** Vorführen und Sichern — Verdrahtung gebaut und geprüft, Vorführung mit dem echten Schalter steht aus
+- **Phase:** —
 - **Rang:** 2.995971 — Notwendigkeit: ohne Entscheidung vor dem Abheben nimmt die KI auch nachts, bei ausgeschalteter KI oder bei Überlast ab; Pflicht vor echten Anrufen
 - **Epic:** AP-192
-- **In Arbeit seit:** 2026-12-17 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-17 · **Fertig am:** 2026-12-18
 
 ## Ziel
 
@@ -73,7 +73,7 @@ Die Haken oben gelten für den Kern. **Verdrahtung auf dem Stand von `main` (ang
 - [x] Bauen — Zieltests grün, Vorführung auf den echten Schalter und die echte zweite Nummer umgestellt (31/31)
 - [x] Prüfen — sechs Prüfer ohne Vorwissen, keine Blocker; behoben: verschluckte Ergebnisse in den Betreiber-Befehlen, doppelte Texte, Sperrfrist der Migrationen
 - [x] Verifizieren — `pnpm check:throwaway` 2026-12-18 grün (Unit 19797, DB 8089); Sicherheit und Datenschutz ohne Befund; Abdeckung im Arbeitsordner nicht gemessen
-- [ ] Vorführen — Sirat sieht `pnpm demo:voice-inbound:throwaway` mit dem echten Schalter; erst danach `fertig (geprüft)`
+- [x] Vorführen — Sirat hat `pnpm demo:voice-inbound:throwaway` mit dem echten Schalter bestätigt am 2026-12-18
 
 ## Braucht von Sirat
 

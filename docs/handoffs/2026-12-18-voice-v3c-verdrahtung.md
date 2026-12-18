@@ -2,7 +2,7 @@
 
 ## Offen / blockiert
 
-- [AP-240](../arbeitspakete/AP-240-voice-vor-dem-abheben.md) und [AP-239](../arbeitspakete/AP-239-voice-notfall-agent.md) bleiben **in Arbeit**, bis Sirat `pnpm demo:voice-inbound:throwaway` mit dem echten Schalter gesehen und den Pull Request gemergt hat.
+- [AP-240](../arbeitspakete/AP-240-voice-vor-dem-abheben.md) und [AP-239](../arbeitspakete/AP-239-voice-notfall-agent.md) sind **fertig (geprüft)**, Vorführung mit dem echten Schalter von Sirat bestätigt. Der Merge von [Flovu#360](https://github.com/sirat111/Flovu/pull/360) liegt bei ihm.
 - **Vor echten Gästen Pflicht:** Lebenszeichen des Tablets ([AP-230](../arbeitspakete/AP-230-voice-vor-echten-gaesten.md) S2). Heute gilt es fest als erreichbar.
 - **Neue zweite Nummer:** wirkt im Notfall-Agenten erst nach `pnpm voice:publish-agent`; die Meldung `fallback_publish_pending` geht nur an Sirat.
 - **Eigenes Ja von Sirat:** echten Notfall-Agenten bei Retell anlegen (K36); beim Telefonanbieter Länderfreigaben und Kostenobergrenze setzen.
@@ -11,7 +11,7 @@
 
 ## Nächster Schritt
 
-1. Vorführung und Merge durch Sirat, danach V6 und V3c zusammen außerhalb der Öffnungszeit ausliefern.
+1. Merge durch Sirat, danach V6 und V3c zusammen außerhalb der Öffnungszeit ausliefern.
 2. Pilot: einmal `onboard --tenant … --apply` mit seiner zweiten Nummer.
 3. AP-230 S2 bauen.
 

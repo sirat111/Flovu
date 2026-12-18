@@ -1,14 +1,14 @@
 # AP-239 · Anrufmanager KI V3c-b: Notfall-Agent je Restaurant
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-12-17 · **Zuletzt geändert:** 2026-12-18
 - **Herkunft:** Auftrag Sirat (2026-12-17: V3c in eigener Sitzung starten); bis 2026-12-18 als AP-235 geführt, umnummeriert
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-17 („Ja, beide freigeben“)
-- **Phase:** Vorführen und Sichern — Verdrahtung gebaut und geprüft, Vorführung steht aus
+- **Phase:** —
 - **Rang:** 2.995972 — Risiko: fällt unser Server aus, legt Retell sonst auf und der Anruf ist verloren; Pflicht vor echten Anrufen
 - **Epic:** AP-192
-- **In Arbeit seit:** 2026-12-17 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-17 · **Fertig am:** 2026-12-18
 
 ## Ziel
 
@@ -67,7 +67,7 @@ Je Restaurant gibt es einen zweiten Retell-Agenten mit der Rolle `fallback`. Er 
 - [x] 5 · Verifizieren — `/verify` 2026-12-17: Typen, Lint, Prozess-Spuren, Architektur, Modulgrenzen, Format grün; Unit 19029/19030 (rot nur Journal-Lücke 0068/0069); DB 7716/7716; Sicherheit und Compliance ohne Blocker, Funde behoben; rot bis zum Aufsetzen auf `main`: Journal-Lücke, `check:docs` (+28 Wörter); Abdeckung im Arbeitsordner nicht messbar (braucht Umgebungsdatei), Pflichtbereiche von Hand geprüft — Abweichungen von Sirat akzeptiert am 2026-12-17
 - [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-12-17 (`pnpm demo:voice-inbound:throwaway`, 24/24); `/handoff`, Doku und Skills nachgezogen
 
-Die Haken oben gelten für den Kern. Die Verdrahtung auf dem Stand von `main` läuft gemeinsam mit [AP-240](AP-240-voice-vor-dem-abheben.md) durch einen eigenen Durchlauf; dort steht die Liste.
+Die Haken oben gelten für den Kern. Die Verdrahtung auf dem Stand von `main` läuft gemeinsam mit [AP-240](AP-240-voice-vor-dem-abheben.md) durch einen eigenen Durchlauf; dort steht die Liste. Vorführung von Sirat bestätigt am 2026-12-18.
 
 ## Braucht von Sirat
 
