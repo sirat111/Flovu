@@ -41,6 +41,8 @@ const { operator_return_url: _unused, ...WITHOUT_RETURN } = OPERATOR;
 interface Harness {
   readonly ends: { count: number };
   readonly leaves: string[];
+  // Pfad der App in dem Moment, in dem sie zur Kundenseite aufbricht.
+  readonly pathsAtLeave: string[];
   reply: GetSessionResult;
   endReply: EndAccessResult | Promise<EndAccessResult>;
   readonly fireEndTimer: () => Promise<void>;
@@ -63,6 +65,7 @@ function renderAccess(session: OperatorSessionInfo = OPERATOR, path = '/'): Harn
   const h: Harness = {
     ends: { count: 0 },
     leaves: [],
+    pathsAtLeave: [],
     reply: { status: 'ok', session },
     endReply: { status: 'ended' },
     fireEndTimer: async () => {
@@ -130,7 +133,10 @@ function renderAccess(session: OperatorSessionInfo = OPERATOR, path = '/'): Harn
       sessionTicker={() => () => undefined}
       accessEndTimer={accessEndTimer}
       writeCookie={() => undefined}
-      leaveTo={(url) => h.leaves.push(url)}
+      leaveTo={(url) => {
+        h.pathsAtLeave.push(window.location.pathname);
+        h.leaves.push(url);
+      }}
     />,
   );
   return h;
@@ -294,11 +300,19 @@ describe('Zugriff beenden: kein Rückweg ohne Ende', () => {
     const h = renderAccess();
     await shown();
     h.endReply = { status: 'person_session' };
+    // Der Neustart liest die Sitzung neu; der neue Name im Balken zeigt, dass er gelaufen ist.
+    h.reply = {
+      status: 'ok',
+      session: { ...OPERATOR, restaurant: { name: 'Pizzeria Neustart (erfunden)' } },
+    };
 
     fireEvent.click(within(banner()).getByRole('button', END));
     await settled(h);
+    await screen.findByText('Betreiber-Zugriff auf Pizzeria Neustart (erfunden)');
+    await act(async () => undefined);
 
     expect(h.leaves).toEqual([]);
+    expect(h.ends.count).toBe(1);
   });
 
   it.each([
@@ -383,6 +397,159 @@ describe('Zugriff beenden: nichts abgelegt, nichts geloggt', () => {
     expect(window.location.href).not.toContain(RETURN_URL);
     expect(logged.map(String).join(' ')).not.toContain('kunden');
   });
+});
+
+// Bis die Kundenseite im Betreiber-Bereich geladen ist, steht kurz die eigene Seite da. Sie sagt, dass es zurückgeht,
+// statt zum Schließen aufzufordern, und bietet dieselbe geprüfte Adresse als Link, falls der Wechsel ausbleibt.
+const RETURNING = 'Es geht zurück in den Betreiber-Bereich.';
+const RETURN_LINK = { name: 'Zur Seite des Betriebs im Betreiber-Bereich' } as const;
+
+function mainText(): string {
+  return screen.getByRole('main').textContent ?? '';
+}
+
+describe('Zugriff beenden: Seite vor dem Rückweg', () => {
+  it.each([
+    ['beendet (204)', { status: 'ended' }],
+    ['schon vorbei (401)', { status: 'not_active' }],
+  ] as const)(
+    'sagt nach %s, dass es zurückgeht, mit Fokus, Titel und Link',
+    async (_label, outcome: EndAccessResult) => {
+      const h = renderAccess();
+      await shown();
+      h.endReply = outcome;
+
+      fireEvent.click(within(banner()).getByRole('button', END));
+      await waitFor(() => expect(h.leaves).toEqual([RETURN_URL]));
+
+      const heading = screen.getByRole('heading', { level: 1, name: 'Zugriff beendet' });
+      expect(document.activeElement).toBe(heading);
+      expect(document.title).toBe('Zugriff beendet · flovu');
+      expect(mainText()).toContain(RETURNING);
+      expect(mainText()).not.toMatch(/Fenster kann geschlossen/);
+      expect(mainText()).not.toMatch(/vom Server beendet/);
+      const link = screen.getByRole('link', RETURN_LINK);
+      expect(link.getAttribute('href')).toBe(RETURN_URL);
+    },
+  );
+
+  it('bleibt ohne gültige Adresse bei der Seite zum Schließen, ohne Link', async () => {
+    const h = renderAccess({
+      ...OPERATOR,
+      operator_return_url: `https://betreiber.flovu.test/kunden/${OTHER_TENANT}`,
+    });
+    await shown();
+
+    fireEvent.click(within(banner()).getByRole('button', END));
+    await screen.findByRole('heading', { level: 1, name: 'Zugriff beendet' });
+    await settled(h);
+
+    expect(mainText()).toContain('Das Fenster kann geschlossen werden.');
+    expect(mainText()).not.toContain(RETURNING);
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it('kündigt beim Tipp den Rückweg an', async () => {
+    const h = renderAccess();
+    await shown();
+    h.endReply = new Promise<EndAccessResult>(() => undefined);
+
+    fireEvent.click(within(banner()).getByRole('button', END));
+    await within(banner()).findByRole('button', { name: 'Wird beendet …' });
+
+    expect(within(banner()).getByRole('status').textContent).toBe(
+      'Zugriff wird beendet. Danach geht es zurück in den Betreiber-Bereich.',
+    );
+  });
+
+  it('kündigt ohne gültige Adresse keinen Rückweg an', async () => {
+    const h = renderAccess(WITHOUT_RETURN);
+    await shown();
+    h.endReply = new Promise<EndAccessResult>(() => undefined);
+
+    fireEvent.click(within(banner()).getByRole('button', END));
+    await within(banner()).findByRole('button', { name: 'Wird beendet …' });
+
+    expect(within(banner()).getByRole('status').textContent).toBe('Zugriff wird beendet.');
+  });
+
+  it('legt mit dem Link nichts im Browser ab', async () => {
+    const h = renderAccess();
+    await shown();
+
+    fireEvent.click(within(banner()).getByRole('button', END));
+    await waitFor(() => expect(h.leaves).toEqual([RETURN_URL]));
+    screen.getByRole('link', RETURN_LINK);
+
+    expect(localStorage.length).toBe(0);
+    expect(sessionStorage.length).toBe(0);
+    expect(document.cookie).not.toContain('kunden');
+    expect(window.location.href).not.toContain('kunden');
+    expect(JSON.stringify(window.history.state ?? null)).not.toContain('kunden');
+  });
+
+  it('zeigt nach einem Neuladen der Seite keinen Link: die Adresse lag nur im Arbeitsspeicher', async () => {
+    renderAccess(OPERATOR, '/zugriff/beendet');
+
+    await screen.findByRole('heading', { level: 1, name: 'Zugriff beendet' });
+
+    expect(mainText()).toContain('Das Fenster kann geschlossen werden.');
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+});
+
+describe('Zugriff beenden: Reihenfolge von Seite und Rückweg', () => {
+  it.each([
+    ['beendet (204)', { status: 'ended' }, '/zugriff/beendet'],
+    ['schon vorbei (401)', { status: 'not_active' }, '/zugriff/abgelaufen'],
+  ] as const)(
+    'steht nach %s schon auf der Seite des Endes, wenn der Rückweg beginnt',
+    async (_label, outcome: EndAccessResult, path) => {
+      const h = renderAccess();
+      await shown();
+      h.endReply = outcome;
+
+      fireEvent.click(within(banner()).getByRole('button', END));
+      await waitFor(() => expect(h.leaves).toEqual([RETURN_URL]));
+
+      expect(h.pathsAtLeave).toEqual([path]);
+    },
+  );
+});
+
+describe('Zugriff beenden: Ablauf während des Beendens', () => {
+  it.each([
+    ['ohne Netz', { status: 'network' }],
+    ['nach Zeitüberschreitung', { status: 'timeout' }],
+  ] as const)(
+    'folgt nach einer 401 während des Beendens auch %s dem Rückweg',
+    async (_label, outcome: EndAccessResult) => {
+      const h = renderAccess();
+      await shown();
+      const end = deferred<EndAccessResult>();
+      h.endReply = end.promise;
+      fireEvent.click(within(banner()).getByRole('button', END));
+      await within(banner()).findByRole('button', { name: 'Wird beendet …' });
+      h.reply = { status: 'unauthenticated' };
+      await act(async () => {
+        window.dispatchEvent(new Event('focus'));
+      });
+      await act(async () => undefined);
+      expect(h.leaves).toEqual([]);
+
+      h.endReply = { status: 'not_active' };
+      await act(async () => end.resolve(outcome));
+
+      await waitFor(() => expect(h.leaves).toEqual([RETURN_URL]));
+      expect(h.pathsAtLeave).toEqual(['/zugriff/abgelaufen']);
+      const heading = screen.getByRole('heading', { level: 1, name: 'Zugriff beendet' });
+      expect(document.activeElement).toBe(heading);
+      expect(mainText()).toContain(RETURNING);
+      expect(screen.getByRole('link', RETURN_LINK).getAttribute('href')).toBe(RETURN_URL);
+      await act(async () => undefined);
+      expect(h.leaves).toEqual([RETURN_URL]);
+    },
+  );
 });
 
 describe('Zugriff beenden: Knopf für alle erkennbar', () => {

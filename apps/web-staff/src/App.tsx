@@ -251,7 +251,7 @@ function reducer(state: State, action: Action): State {
     case 'operator_start':
       return { screen: 'operator', session: action.session, area: action.area, ending: 'idle' };
     case 'show_access_page':
-      return { screen: 'access_page', page: action.page };
+      return { screen: 'access_page', page: action.page, returnTo: action.returnTo ?? null };
     default:
       break;
   }
@@ -1523,7 +1523,7 @@ function AppScreens({
       connection,
     } satisfies AccessOwnerProps;
 
-    if (state.screen === 'access_page') return <AccessPageView page={state.page} />;
+    if (state.screen === 'access_page') return <AccessPageView {...state} />;
 
     if (state.screen === 'operator') {
       return (
@@ -1531,6 +1531,7 @@ function AppScreens({
           session={state.session}
           area={state.area}
           ending={state.ending}
+          returnsAfterEnd={access.returnsAfterEnd}
           onEnd={access.endAccess}
           onToOwner={access.toOwner}
           onToAnnahme={access.toAnnahme}

@@ -16,17 +16,23 @@ export type AccessEnding = 'idle' | 'pending' | 'failed';
 const END_FAILED =
   'Zugriff beenden hat nicht geklappt. Der Zugriff besteht womöglich noch — bitte erneut versuchen.';
 const ENDING_SAID = 'Zugriff wird beendet.';
+// Nur mit geprüftem Rückweg; ohne ihn bleibt die Seite „Zugriff beendet“ stehen, und die Ansage verspräche zu viel.
+const ENDING_RETURNING_SAID =
+  'Zugriff wird beendet. Danach geht es zurück in den Betreiber-Bereich.';
 
 export function AccessBanner({
   session,
   ending,
+  returnsAfterEnd,
   onEnd,
 }: {
   readonly session: OperatorSessionInfo;
   readonly ending: AccessEnding;
+  readonly returnsAfterEnd: boolean;
   readonly onEnd: () => void;
 }) {
   const pending = ending === 'pending';
+  const endingSaid = returnsAfterEnd ? ENDING_RETURNING_SAID : ENDING_SAID;
   return (
     <section className="notes access-bar" aria-label="Betreiber-Zugriff">
       <div className="note note--info">
@@ -52,7 +58,7 @@ export function AccessBanner({
         </div>
       </div>
       <p role="status" className="visually-hidden">
-        {pending ? ENDING_SAID : null}
+        {pending ? endingSaid : null}
       </p>
       {ending === 'failed' ? (
         <p className="blocked" role="alert">

@@ -52,8 +52,10 @@ export interface OperatorAccessPorts {
 }
 
 // Rückweg zur Seite des eigenen Restaurants im Betreiber-Bereich (ADR 0075 Punkt 2), allein aus der Sitzungsabfrage.
-// Vor der Nutzung noch einmal geprüft: absolute http(s)-Adresse der Kundenseite, und zwar der dieses Restaurants.
-// Sonst `null`, und die Seite „Zugriff beendet“ bleibt.
+// Vor der Nutzung noch einmal geprüft wird nur die Form: absolute http(s)-Adresse ohne Anmeldedaten, Abfrage und Anker,
+// deren Pfad die Kundenseite dieses Restaurants ist. Rechnername und Port prüft die App nicht, sie kennt den des
+// Betreiber-Bereichs nicht; dafür bürgt allein der Server, der die Adresse bildet. Sonst `null`, und die Seite
+// „Zugriff beendet“ bleibt.
 function returnUrlOf(url: string | undefined, tenantId: string | null): string | null {
   const parsed = OperatorReturnUrlSchema.safeParse(url);
   if (!parsed.success || tenantId === null) return null;
@@ -68,10 +70,13 @@ function returnUrlOf(url: string | undefined, tenantId: string | null): string |
 type EndPhase = 'idle' | 'ending' | 'expired_while_ending' | 'over';
 
 export interface OperatorAccess {
-  readonly showAccessPage: (page: AccessPage) => void;
+  // `returnTo`: geprüfter Rückweg nach „Zugriff beenden“; die Seite sagt dann, dass es zurückgeht.
+  readonly showAccessPage: (page: AccessPage, returnTo?: string | null) => void;
   // Der Zugriff ist ohne „Zugriff beenden“ vorbei: Der Server kennt ihn nicht mehr (401).
   readonly accessExpired: () => void;
   readonly endAccess: () => void;
+  // „Zugriff beenden“ führte jetzt zur Seite des Restaurants im Betreiber-Bereich zurück.
+  readonly returnsAfterEnd: boolean;
   readonly toOwner: () => void;
   readonly toAnnahme: () => void;
   readonly onAccessCheck: (session: SessionCheck) => void;
@@ -93,8 +98,11 @@ export function useOperatorAccess(
   // Beginn und Restaurant des laufenden Zugriffs; `null`, solange keiner angezeigt wird.
   const accessStartedAt = state.screen === 'operator' ? state.session.access_started_at : null;
   const accessTenant = state.screen === 'operator' ? state.session.tenant_id : null;
-  // Rückweg, wie ihn die Sitzungsabfrage des angezeigten Zugriffs nennt; geprüft wird er erst bei der Nutzung.
-  const returnUrl = state.screen === 'operator' ? state.session.operator_return_url : undefined;
+  // Rückweg, wie ihn die Sitzungsabfrage des angezeigten Zugriffs nennt, schon geprüft; `null` ohne gültigen.
+  const returnUrl = returnUrlOf(
+    state.screen === 'operator' ? state.session.operator_return_url : undefined,
+    accessTenant,
+  );
   // Derselbe Zugriff wie der angezeigte: dasselbe Restaurant, derselbe Beginn.
   const isShown = useCallback(
     (session: OperatorSessionInfo) =>
@@ -119,13 +127,28 @@ export function useOperatorAccess(
     return () => withholdClientErrorReports(false);
   }, [operatorShown]);
   // Endet der Zugriff, steht seine eigene Seite da, nie die Anmeldung des Restaurants; gelöscht wird nichts, denn der
-  // Zugriff hat nichts abgelegt. Die Adresse trägt die Seite, damit ein Neuladen sie wieder zeigt.
+  // Zugriff hat nichts abgelegt. Die Adresse trägt die Seite, damit ein Neuladen sie wieder zeigt; den Rückweg trägt sie
+  // nicht, der bleibt im Arbeitsspeicher.
   const showAccessPage = useCallback(
-    (page: AccessPage) => {
+    (page: AccessPage, returnTo: string | null = null) => {
       window.history.replaceState(null, '', pathForAccessPage(page));
-      dispatch({ type: 'show_access_page', page });
+      dispatch({ type: 'show_access_page', page, returnTo });
     },
     [dispatch],
+  );
+  // Der Zugriff ist abgelaufen: Seite zeigen und einmal aufräumen lassen (siehe unten). Mit Rückweg (nach eigenem
+  // „Zugriff beenden“) geht es erst danach zur Kundenseite, damit der Wechsel das Aufräumen nicht abbricht.
+  const expire = useCallback(
+    (returnTo: string | null) => {
+      endPhaseRef.current = 'over';
+      showAccessPage('expired', returnTo);
+      const settle = () => {
+        clearStaffAccessMark(writeCookie);
+        if (returnTo !== null) leaveTo(returnTo);
+      };
+      void staffAccess.endAccess().then(settle, settle);
+    },
+    [staffAccess, writeCookie, showAccessPage, leaveTo],
   );
   // Endet der Zugriff ohne „Zugriff beenden“ (der Server kennt ihn nicht mehr), räumt die App einmal auf: Der Server
   // löscht Zugriffs-Cookie und Merker auch dann, wenn er keinen Zugriff mehr kennt. Erreicht ihn das nicht (Netz,
@@ -139,11 +162,8 @@ export function useOperatorAccess(
       return;
     }
     if (phase === 'over') return;
-    endPhaseRef.current = 'over';
-    showAccessPage('expired');
-    const clearMark = () => clearStaffAccessMark(writeCookie);
-    void staffAccess.endAccess().then(clearMark, clearMark);
-  }, [staffAccess, writeCookie, showAccessPage]);
+    expire(null);
+  }, [expire]);
 
   // Sitzungsprüfung bei der Rückkehr: 401 beendet den Zugriff, sonst gelten Zeiten und Geschäftstag des Servers. Ohne
   // Antwort bleibt alles stehen. Wechselt die Art der Sitzung, das Restaurant oder der Zugriff (etwa aus einem anderen
@@ -194,15 +214,15 @@ export function useOperatorAccess(
   // Steht inzwischen ein anderer Zugriff da (aus einem anderen Tab), sagt die Antwort über ihn nichts und zählt nicht.
   // 403: Im Browser ist nur noch eine Person angemeldet; die App beginnt neu wie bei jedem Wechsel der Sitzung.
   // Ist der Zugriff vorbei, führt die App zur Seite des Restaurants im Betreiber-Bereich zurück, auch wenn er schon
-  // abgelaufen war (401). Die Seite „Zugriff beendet“ steht vorher in Adresse und Verlauf: Sie bleibt, wenn es keinen
-  // gültigen Rückweg gibt, und „Zurück“ aus dem Betreiber-Bereich führt auf sie statt in den beendeten Zugriff.
+  // abgelaufen war (401) oder währenddessen ablief und das Beenden danach scheiterte: Der Nutzer hat selbst beendet.
+  // Die Seite „Zugriff beendet“ steht vorher in Adresse und Verlauf: Sie bleibt, wenn es keinen gültigen Rückweg gibt,
+  // und „Zurück“ aus dem Betreiber-Bereich führt auf sie statt in den beendeten Zugriff.
   const endAccess = useCallback(() => {
     if (endPhaseRef.current !== 'idle') return;
     endPhaseRef.current = 'ending';
     dispatch({ type: 'end_access_pending' });
     const shown = shownRef.current;
-    const tenantId = accessTenant;
-    const returnTo = returnUrl;
+    const destination = returnUrl;
     void (async () => {
       let result: EndAccessResult;
       try {
@@ -219,17 +239,18 @@ export function useOperatorAccess(
       // Beendet oder schon vorbei: Der Server hat dabei aufgeräumt.
       if (result.status === 'ended' || result.status === 'not_active') {
         endPhaseRef.current = 'over';
-        showAccessPage(result.status === 'ended' ? 'ended' : 'expired');
-        const destination = returnUrlOf(returnTo, tenantId);
+        showAccessPage(result.status === 'ended' ? 'ended' : 'expired', destination);
         if (destination !== null) leaveTo(destination);
         return;
       }
-      const expiredMeanwhile = endPhaseRef.current === 'expired_while_ending';
+      if (endPhaseRef.current === 'expired_while_ending') {
+        expire(destination);
+        return;
+      }
       endPhaseRef.current = 'idle';
-      if (expiredMeanwhile) accessExpired();
-      else dispatch({ type: 'end_access_failed' });
+      dispatch({ type: 'end_access_failed' });
     })();
-  }, [staffAccess, showAccessPage, accessExpired, dispatch, accessTenant, returnUrl, leaveTo]);
+  }, [staffAccess, showAccessPage, expire, dispatch, returnUrl, leaveTo]);
 
   // Hinein mit eigenem Eintrag samt Marke des Zugriffs, damit Zurück zwischen den Seiten des Bereichs wechselt; hinaus
   // (Logo, Zurück hinter die erste Seite) zur Übersicht der Annahme.
@@ -243,5 +264,13 @@ export function useOperatorAccess(
     dispatch({ type: 'operator_area', area: 'annahme' });
   }, [dispatch]);
 
-  return { showAccessPage, accessExpired, endAccess, toOwner, toAnnahme, onAccessCheck };
+  return {
+    showAccessPage,
+    accessExpired,
+    endAccess,
+    returnsAfterEnd: returnUrl !== null,
+    toOwner,
+    toAnnahme,
+    onAccessCheck,
+  };
 }

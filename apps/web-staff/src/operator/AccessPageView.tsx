@@ -2,11 +2,14 @@ import { useEffect, useRef } from 'react';
 import { Brand } from '../icons';
 import type { AccessPage } from './access-path';
 
-// Seiten rund um den Betreiber-Zugriff (ADR 0075): nach dem Ende des Zugriffs und wenn das Einlösen scheitert. Kurz,
-// ohne Weg zurück in den Betreiber-Bereich (der liegt unter einem anderen Rechnernamen). Die Abweisung ist für jede
-// Ursache gleich und verrät nicht, ob es das Ticket gab. Fokus auf der Überschrift, der Titel des Tabs nennt die Seite.
-// Dass auf dem Rechner nichts bleibt, sagt die Seite nicht zu: Das Aufräumen nach dem Ablauf kann scheitern (dann
-// räumt der nächste Start mit dem Merker auf), und eine Seite nach gescheitertem Einlösen hat nichts aufzuräumen.
+// Seiten rund um den Betreiber-Zugriff (ADR 0075): nach dem Ende des Zugriffs und wenn das Einlösen scheitert. Kurz;
+// die Abweisung ist für jede Ursache gleich und verrät nicht, ob es das Ticket gab. Fokus auf der Überschrift, der Titel
+// des Tabs nennt die Seite. Dass auf dem Rechner nichts bleibt, sagt die Seite nicht zu: Das Aufräumen nach dem Ablauf
+// kann scheitern (dann räumt der nächste Start mit dem Merker auf), und eine Seite nach gescheitertem Einlösen hat
+// nichts aufzuräumen.
+// Nach „Zugriff beenden“ mit geprüftem Rückweg (`returnTo`) steht die Seite nur kurz, bis die Kundenseite im
+// Betreiber-Bereich lädt: Sie sagt, dass es zurückgeht, und bietet dieselbe Adresse als Link, falls der Wechsel
+// ausbleibt. Ohne Rückweg — auch nach einem Neuladen, denn die Adresse liegt nur im Arbeitsspeicher — kein Link.
 
 const TEXT: Readonly<Record<AccessPage, { readonly title: string; readonly detail: string }>> = {
   rejected: {
@@ -36,9 +39,23 @@ const TEXT: Readonly<Record<AccessPage, { readonly title: string; readonly detai
   },
 };
 
-export function AccessPageView({ page }: { readonly page: AccessPage }) {
+// Der Nutzer hat selbst beendet, auch wenn der Server den Zugriff da schon nicht mehr kannte.
+const RETURNING = {
+  title: 'Zugriff beendet',
+  detail:
+    'Der Betreiber-Zugriff auf diesen Betrieb ist beendet. Es geht zurück in den Betreiber-Bereich.',
+} as const;
+const RETURN_LINK = 'Zur Seite des Betriebs im Betreiber-Bereich';
+
+export function AccessPageView({
+  page,
+  returnTo,
+}: {
+  readonly page: AccessPage;
+  readonly returnTo: string | null;
+}) {
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const { title, detail } = TEXT[page];
+  const { title, detail } = returnTo === null ? TEXT[page] : RETURNING;
   useEffect(() => {
     headingRef.current?.focus();
     document.title = `${title} · flovu`;
@@ -56,6 +73,13 @@ export function AccessPageView({ page }: { readonly page: AccessPage }) {
           {title}
         </h1>
         <p>{detail}</p>
+        {returnTo === null ? null : (
+          <div className="empty__acts">
+            <a className="btn btn--primary btn--big" href={returnTo}>
+              {RETURN_LINK}
+            </a>
+          </div>
+        )}
       </main>
     </div>
   );

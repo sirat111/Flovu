@@ -35,6 +35,8 @@ export interface OperatorAccessProps {
   readonly session: OperatorSessionInfo;
   readonly area: AccessArea;
   readonly ending: AccessEnding;
+  // Nach „Zugriff beenden“ geht es zur Seite des Restaurants im Betreiber-Bereich zurück (geprüfte Adresse liegt vor).
+  readonly returnsAfterEnd: boolean;
   readonly onEnd: () => void;
   readonly onToOwner: () => void;
   readonly onToAnnahme: () => void;
@@ -49,6 +51,7 @@ export function OperatorAccess({
   session,
   area,
   ending,
+  returnsAfterEnd,
   onEnd,
   onToOwner,
   onToAnnahme,
@@ -60,7 +63,14 @@ export function OperatorAccess({
   useEffect(() => {
     if (reconnected === true) onRecovered?.();
   }, [reconnected, onRecovered]);
-  const banner = <AccessBanner session={session} ending={ending} onEnd={onEnd} />;
+  const banner = (
+    <AccessBanner
+      session={session}
+      ending={ending}
+      returnsAfterEnd={returnsAfterEnd}
+      onEnd={onEnd}
+    />
+  );
   return (
     <WriteLockProvider locked>
       {area === 'owner' ? (
