@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { OpenOrderListItem } from '@fluvo/schemas';
 import type { Layer } from './end-actions';
 
@@ -45,8 +45,9 @@ export function useCommandFocus(layer: Layer | null, { listPhase, orders, conten
 
   // Verschwindet nach einem Befehl die Zeile, in der der Fokus lag, geht er auf den nächsten
   // Quittieren-Knopf der Spalte, sonst auf ihre Überschrift. Liegt er woanders (Blatt, Leiste),
-  // bleibt er dort.
-  useEffect(() => {
+  // bleibt er dort. Im Layout-Effekt: Ein `useEffect` zur vorigen Liste kann noch ausstehen und verbrauchte die
+  // Kandidaten, solange die quittierte Zeile dasteht.
+  useLayoutEffect(() => {
     const later = laneFocusRef.current;
     if (later === null || listPhase === 'loading' || listPhase === 'reloading') return;
     laneFocusRef.current = null;
