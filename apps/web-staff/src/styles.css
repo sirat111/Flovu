@@ -13,6 +13,55 @@
   flex-direction: column;
 }
 
+/* Hinweisbalken des Betreiber-Zugriffs (ADR 0075) ganz oben über dem Kopf: Abstand zum Rand wie zwischen Hinweisen. */
+.access-bar {
+  padding-top: var(--space-3);
+}
+/* Läuft „Zugriff beenden“, zählt kein weiterer Tipp: im Kontrastdesign in der Systemfarbe für Gesperrtes. */
+@media (forced-colors: active) {
+  .access-bar .btn[aria-busy='true'] {
+    color: GrayText;
+  }
+}
+/* Grund der Sperre im Kopf eines offenen Blatts (ADR 0075): Hinter dem Blatt ist der Balken `inert`. Sichtbar steht er
+   nur, wo das Blatt die volle Breite hat (`--sheet-width`, Baustein Sheet) und den Balken abdeckt — einzeilig unter der
+   Kopfzeile; sonst nur für Vorleser wie `.visually-hidden`, nie `display: none`, denn Gesperrtes im Blatt verweist auf
+   ihn. Media Queries kennen keine Variablen: 420px ist `--sheet-width`. */
+.sheet__access {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+@media (max-width: 420px) {
+  .sheet__access {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip: auto;
+    white-space: normal;
+    flex: none;
+    gap: var(--space-3);
+    padding-block: var(--space-2);
+  }
+}
+/* „Betreiber“ in der Leiste ist Text, kein Knopf: ohne Fläche und Rand, Maß wie ein Eintrag der Leiste. */
+.nav .nav__who {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--target-min);
+  padding: 0 var(--space-4);
+  font-weight: var(--weight-semibold);
+}
+.nav__who .icon {
+  width: 24px;
+  height: 24px;
+}
+
 /* Farben der Wellen-Wortmarke ueber CSS statt SVG-Attribute: var() greift hier in jedem Browser
    verlaesslich, und eine strenge Content-Security-Policy (AP-062) bleibt unberuehrt. */
 .brand__mark path {
@@ -647,10 +696,12 @@ body:has(.activation) {
 }
 
 /* Gesperrtes „Anmelden“ (zu kurzer PIN, keine Verbindung, Server gestört) und gesperrte Befehle der
-   Übersicht im Kontrastdesign in der Systemfarbe für Gesperrtes, wie „Bestellung anlegen“. */
+   Übersicht und des Kopfs im Kontrastdesign in der Systemfarbe für Gesperrtes, wie „Bestellung anlegen“. */
 @media (forced-colors: active) {
   .signin .btn[aria-disabled='true'],
   .overview .btn[aria-disabled='true'],
+  /* Im Kopf, etwa „Neue Bestellung“ im Betreiber-Zugriff. */
+  .top .btn[aria-disabled='true'],
   /* Auch in Dialogen und im Angebot nach dem Ändern, wo immer sie hängen (Übersicht, „Heute“, Ändern). */
   .confirm .btn[aria-disabled='true'],
   .done__offer .btn[aria-disabled='true'] {

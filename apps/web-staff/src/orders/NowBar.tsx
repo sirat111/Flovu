@@ -1,8 +1,14 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { OpenOrderListItem } from '@fluvo/schemas';
-import { COMMANDS_BLOCKED_ID } from '../connectivity/outage-notice';
 import { CalendarIcon, ChevronIcon, PrinterIcon } from '../icons';
-import { ADVANCE_ACTION, UNLOCKED, type CommandLock, type OrderTarget } from './end-actions';
+import {
+  ADVANCE_ACTION,
+  UNLOCKED,
+  blockedReasonIdOf,
+  sheetPopupOf,
+  type CommandLock,
+  type OrderTarget,
+} from './end-actions';
 import type { AcknowledgeHandler, AdvanceHandler, OpenOrderHandler } from './OrderColumns';
 import { ORDER_TYPE_LABEL, formatClock, formatListAddress } from './format';
 import { needsAcknowledgement } from './needs-ack';
@@ -92,9 +98,9 @@ export function NowBar({
             <button
               type="button"
               className="now__clock"
-              aria-haspopup="dialog"
+              aria-haspopup={sheetPopupOf(lock)}
               aria-disabled={lock.locked || undefined}
-              aria-describedby={lock.blockedReason === undefined ? undefined : COMMANDS_BLOCKED_ID}
+              aria-describedby={blockedReasonIdOf(lock)}
               onClick={(event) => onTime(target, event.currentTarget)}
             >
               <span>
@@ -122,9 +128,9 @@ export function NowBar({
             <button
               type="button"
               className="btn btn--big btn--primary"
-              aria-haspopup="dialog"
+              aria-haspopup={sheetPopupOf(lock)}
               aria-disabled={lock.locked || undefined}
-              aria-describedby={lock.blockedReason === undefined ? undefined : COMMANDS_BLOCKED_ID}
+              aria-describedby={blockedReasonIdOf(lock)}
               onClick={(event) => onAdvance(target, event.currentTarget)}
             >
               {action.label}
@@ -219,7 +225,7 @@ function AcknowledgeButton({
       className={lit ? 'btn btn--big btn--attention btn--ringing' : 'btn btn--big btn--attention'}
       aria-busy={busy || undefined}
       aria-disabled={lock.locked || undefined}
-      aria-describedby={lock.blockedReason === undefined ? undefined : COMMANDS_BLOCKED_ID}
+      aria-describedby={blockedReasonIdOf(lock)}
       onClick={() => onAcknowledge(order.id, order.order_number)}
     >
       {busy ? 'Quittieren läuft…' : label}

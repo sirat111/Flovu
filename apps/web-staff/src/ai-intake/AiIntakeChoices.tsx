@@ -1,5 +1,7 @@
 import { useId, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { AiIcon, PhoneIcon, TickIcon } from '../icons';
+import { AccessLockToast } from '../operator/AccessLockToast';
+import { useWriteLock, useWriteLockReasonId } from '../operator/write-lock';
 import type { AiIntake } from './use-ai-intake';
 import './ai-intake.css';
 
@@ -7,6 +9,8 @@ import './ai-intake.css';
 // gleich. Gewählt ist nur, was der Server zuletzt gesagt hat; ohne Stand ist nichts gewählt. Gewählt zeigt ein Häkchen
 // statt des Symbols, nie nur eine Farbe. Gesperrt bleibt ein Knopf antippbar und sagt, warum; „Aus“ ist auch ohne Stand frei. Was ein Tipp bewirkt hat,
 // steht sichtbar unter der Wahl und wird angesagt; solange umgeschaltet wird, sagt es der gewählte Knopf sichtbar.
+// Im Betreiber-Zugriff (ADR 0075) verweisen beide Knöpfe auf den Grund im Balken; ein Tipp sagt ihn nur Vorlesern an
+// und zeigt ihn sichtbar kurz als Meldung, damit er in Ruhe nur einmal dasteht.
 
 export const AI_INTAKE_TITLE = 'KI-Annahme';
 export const SWITCHING_TEXT = 'Wird umgeschaltet …';
@@ -32,12 +36,14 @@ function Choice({
   readonly target: boolean;
   readonly onPress: () => void;
 }) {
+  const lockId = useWriteLockReasonId(why);
   return (
     <button
       type="button"
       className="choice"
       aria-pressed={on}
       aria-disabled={why === null ? undefined : true}
+      aria-describedby={lockId}
       aria-busy={busy ? true : undefined}
       onClick={onPress}
     >
@@ -45,7 +51,9 @@ function Choice({
       <span className="choice__text">
         <b>{title}</b> <span>{target ? SWITCHING_TEXT : sub}</span>
       </span>
-      {why === null ? null : <span className="visually-hidden">. Gesperrt. {why}</span>}
+      {why === null || lockId !== undefined ? null : (
+        <span className="visually-hidden">. Gesperrt. {why}</span>
+      )}
     </button>
   );
 }
@@ -70,6 +78,7 @@ export function AiIntakeChoices({
   readonly onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void;
 }) {
   const headingId = useId();
+  const lock = useWriteLock();
   const { load, busy, switching, why, said, switchTo } = intake;
   const on = load.kind === 'ready' ? load.state.switched_on : null;
   return (
@@ -111,8 +120,13 @@ export function AiIntakeChoices({
       <p className="panel__hint">{AI_INTAKE_RULE}</p>
       {/* Ab dem ersten Zeichnen da, damit auch die erste Meldung angesagt wird. */}
       <p role="status" className={said?.problem === true ? 'blocked' : 'panel__hint'}>
-        {said === null ? null : <span key={said.id}>{said.text}</span>}
+        {said === null ? null : (
+          <span key={said.id} className={said.text === lock ? 'visually-hidden' : undefined}>
+            {said.text}
+          </span>
+        )}
       </p>
+      <AccessLockToast said={said} />
     </section>
   );
 }

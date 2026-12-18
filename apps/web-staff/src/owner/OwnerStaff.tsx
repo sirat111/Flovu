@@ -21,6 +21,7 @@ import {
   UserIcon,
 } from '../icons';
 import { withoutReload } from '../link-click';
+import { describedByOf, useWriteLockReasonId } from '../operator/write-lock';
 import { formatClock } from '../orders/format';
 import { Toast } from '../orders/Toast';
 import { useWorkHold } from '../pwa/work-holds';
@@ -33,6 +34,7 @@ import {
   RevokeSheet,
   type StaffSheetCommon,
 } from './StaffSheets';
+import { useChangeLock } from './change-lock';
 import { DEVICE_KIND_LABEL } from './device-text';
 import { STAFF_ROLE_LABEL } from './owner-log-text';
 import './owner.css';
@@ -123,7 +125,8 @@ function focusOwnerKey(root: HTMLElement | null, key: string): boolean {
   return true;
 }
 
-// Knopf, der gesperrt antippbar bleibt und den Grund sagt (nie stumm deaktiviert).
+// Knopf, der gesperrt antippbar bleibt und den Grund sagt (nie stumm deaktiviert). Im Betreiber-Zugriff (ADR 0075) steht
+// der Grund im Balken des Zugriffs; der Knopf verweist darauf.
 function PageButton({
   label,
   srLabel,
@@ -143,6 +146,7 @@ function PageButton({
   readonly onBlocked: (why: string) => void;
   readonly onPress: () => void;
 }) {
+  const lockId = useWriteLockReasonId(why);
   return (
     <button
       type="button"
@@ -150,6 +154,7 @@ function PageButton({
       data-focus-key={focusKey}
       aria-haspopup={popup ? 'dialog' : undefined}
       aria-disabled={why === null ? undefined : true}
+      aria-describedby={describedByOf(lockId)}
       onClick={() => {
         if (why !== null) {
           onBlocked(why);
@@ -161,7 +166,9 @@ function PageButton({
       {icon}
       {label}
       {srLabel === undefined ? null : <span className="visually-hidden">: {srLabel}</span>}
-      {why === null ? null : <span className="visually-hidden">. Gesperrt. {why}</span>}
+      {why === null || lockId !== undefined ? null : (
+        <span className="visually-hidden">. Gesperrt. {why}</span>
+      )}
     </button>
   );
 }
@@ -196,8 +203,7 @@ export function OwnerStaff({
   });
   const { backCount } = useOutageChanges(connection);
 
-  const blockedReason =
-    connection === 'offline' ? OFFLINE_WHY : connection === 'degraded' ? DEGRADED_WHY : null;
+  const blockedReason = useChangeLock(connection, OFFLINE_WHY, DEGRADED_WHY);
   const sheetWhy = blockedReason ?? (busy ? BUSY_WHY : null);
 
   // Ein offenes Blatt (auch der einmalige Geräte-Code) übersteht kein Neuladen durch ein Update.

@@ -13,12 +13,14 @@ import type { OrderPrintCopiesApi } from '../api/printing';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { keepFocusInside } from '../focus-trap';
 import { SheetPrintSaidRegion } from '../printing/print-said';
+import { BlockedLine, SheetReasonScope, useBlockedReasonId } from '../operator/write-lock';
 import { BlockedSaidRegion } from './BlockedSaidRegion';
 import {
   ADVANCE_ACTION,
   COMMAND_FAILURE_TEXT,
   UNPAID_ACTION_LABEL,
   UNLOCKED,
+  sheetPopupOf,
   type AddressSheetDetail,
   type BlockedSaid,
   type CommandFailure,
@@ -34,6 +36,7 @@ import { CopyStateNote } from '../today/CopyStateNote';
 import { SheetLiveNote } from '../live/SheetLiveNote';
 import { useSheetPrintStage, type SheetPrintStage } from './print-stage';
 import { useSheetEscape } from './use-sheet-escape';
+import { SheetHeadRow } from '../SheetHead';
 
 // Detail-Blatt einer Bestellung (Prototyp annahme-uebersicht, Baustein Sheet): modal, mit Überschrift
 // „Bestellung <Nr>", Escape und „Schließen". Lädt das Detail selbst; jeder Fehlerweg hat eine Fläche
@@ -166,7 +169,16 @@ function useLatestState(
   return stateRef;
 }
 
-export function OrderDetailSheet({
+// Der Grund der Sperre im Kopf gilt für das ganze Blatt, auch für die Verweise, die der Rumpf ausrechnet.
+export function OrderDetailSheet(props: OrderDetailSheetProps) {
+  return (
+    <SheetReasonScope>
+      <OrderDetailSheetBody {...props} />
+    </SheetReasonScope>
+  );
+}
+
+function OrderDetailSheetBody({
   api,
   orderId,
   orderNumber,
@@ -308,14 +320,14 @@ export function OrderDetailSheet({
         // Liegt eine Ebene darüber, schließt die ihren Fokus selbst ein.
         onKeyDown={layer === 'top' ? keepFocusInside : undefined}
       >
-        <div className="sheet__head">
+        <SheetHeadRow>
           <h2 id={titleId} ref={headingRef} tabIndex={-1}>
             {number === null ? 'Bestellung' : `Bestellung ${number}`}
           </h2>
           <button type="button" className="btn sheet__close" data-detail-close onClick={onClose}>
             Schließen
           </button>
-        </div>
+        </SheetHeadRow>
         <SheetLiveNote headingRef={headingRef} />
         {notice}
         <SheetBody
@@ -524,9 +536,10 @@ function SheetActions({
   const whyId = useId();
   const busy = lock.acknowledgingId === order.id;
   const disabled = lock.locked || undefined;
-  // Das Blatt verdeckt die Papier-Meldung der Liste: der Grund einer Sperre steht hier selbst.
-  const blocked = lock.blockedReason !== undefined;
-  const why = blocked ? whyId : undefined;
+  // Das Blatt verdeckt die Papier-Meldung der Liste: der Grund einer Sperre steht hier selbst; die Sperre des
+  // Betreiber-Zugriffs nennt schon der Kopf des Blatts.
+  const blockedReason = lock.blockedReason ?? null;
+  const why = useBlockedReasonId(blockedReason, whyId);
   const target: OrderTarget = {
     id: order.id,
     orderNumber: order.order_number,
@@ -538,11 +551,7 @@ function SheetActions({
   const mainDescribedBy = [why, atCounter ? payId : undefined].filter(Boolean).join(' ');
   return (
     <div className="sheet__actions">
-      {blocked ? (
-        <p className="blocked" id={whyId}>
-          {lock.blockedReason}
-        </p>
-      ) : null}
+      <BlockedLine why={blockedReason} id={whyId} />
       {atCounter ? (
         <p className="sheet__pay" id={payId}>
           <span>
@@ -570,7 +579,7 @@ function SheetActions({
         <button
           type="button"
           className="btn btn--primary btn--big"
-          aria-haspopup="dialog"
+          aria-haspopup={sheetPopupOf(lock)}
           aria-describedby={mainDescribedBy === '' ? undefined : mainDescribedBy}
           aria-disabled={disabled}
           onClick={(event) => onAdvance(target, event.currentTarget)}
@@ -583,7 +592,7 @@ function SheetActions({
           <button
             type="button"
             className="btn"
-            aria-haspopup="dialog"
+            aria-haspopup={sheetPopupOf(lock)}
             aria-disabled={disabled}
             aria-describedby={why}
             onClick={(event) => onAddress(target, event.currentTarget, order)}
@@ -595,7 +604,7 @@ function SheetActions({
           <button
             type="button"
             className="btn"
-            aria-haspopup="dialog"
+            aria-haspopup={sheetPopupOf(lock)}
             aria-disabled={disabled}
             aria-describedby={why}
             onClick={(event) => onTime(target, event.currentTarget)}
@@ -618,7 +627,7 @@ function SheetActions({
           <button
             type="button"
             className="btn"
-            aria-haspopup="dialog"
+            aria-haspopup={sheetPopupOf(lock)}
             aria-disabled={disabled}
             aria-describedby={why}
             onClick={(event) => onNote(target, event.currentTarget, order)}
@@ -629,7 +638,7 @@ function SheetActions({
         <button
           type="button"
           className="btn"
-          aria-haspopup="dialog"
+          aria-haspopup={sheetPopupOf(lock)}
           aria-disabled={disabled}
           aria-describedby={why}
           onClick={(event) => onEnd('unpaid', target, event.currentTarget, order)}
@@ -639,7 +648,7 @@ function SheetActions({
         <button
           type="button"
           className="btn"
-          aria-haspopup="dialog"
+          aria-haspopup={sheetPopupOf(lock)}
           aria-disabled={disabled}
           aria-describedby={why}
           onClick={(event) => onEnd('cancel', target, event.currentTarget, order)}

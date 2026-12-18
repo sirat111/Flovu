@@ -20,6 +20,8 @@ import type {
 import { keepFocusInside } from '../focus-trap';
 import { TickIcon } from '../icons';
 import { useSheetTapGuard, type SheetTapGuard } from '../new-order/use-sheet-tap-guard';
+import { BlockedLine, SheetReasonScope } from '../operator/write-lock';
+import { SheetHeadRow } from '../SheetHead';
 
 // Blätter der Seite „Mitarbeiter und Geräte“ (Prototyp inhaber-mitarbeiter). Jedes Blatt hält nur seine Eingaben;
 // ob etwas gilt, sagt der Server, und die Seite schließt das Blatt nach einem Erfolg. Ein PIN lebt nur im
@@ -186,35 +188,37 @@ export function SheetFrame({
         onKeyDown={keepFocusInside}
         onPointerDown={guard.onPointerDown}
       >
-        <div className="sheet__head">
-          <h2 id={titleId}>{title}</h2>
-          <button
-            type="button"
-            className="btn sheet__close"
-            data-focus-key={CLOSE_KEY}
-            onClick={closeTap}
-          >
-            Zurück
-          </button>
-        </div>
-        {sub === undefined ? null : <p className="panel__hint">{sub}</p>}
-        <div className="sheet__body">
-          {children}
-          {error === null ? null : (
-            <p className="blocked" role="alert">
-              {error}
-            </p>
-          )}
-        </div>
-        {actions === undefined ? null : (
-          <div className="sheet__actions">
-            {actions}
-            {common.why === null ? null : <p className="blocked">{common.why}</p>}
+        <SheetReasonScope>
+          <SheetHeadRow>
+            <h2 id={titleId}>{title}</h2>
+            <button
+              type="button"
+              className="btn sheet__close"
+              data-focus-key={CLOSE_KEY}
+              onClick={closeTap}
+            >
+              Zurück
+            </button>
+          </SheetHeadRow>
+          {sub === undefined ? null : <p className="panel__hint">{sub}</p>}
+          <div className="sheet__body">
+            {children}
+            {error === null ? null : (
+              <p className="blocked" role="alert">
+                {error}
+              </p>
+            )}
           </div>
-        )}
-        <p className="visually-hidden" role="status">
-          {common.said === null ? null : <span key={common.said.id}>{common.said.text}</span>}
-        </p>
+          {actions === undefined ? null : (
+            <div className="sheet__actions">
+              {actions}
+              <BlockedLine why={common.why} />
+            </div>
+          )}
+          <p className="visually-hidden" role="status">
+            {common.said === null ? null : <span key={common.said.id}>{common.said.text}</span>}
+          </p>
+        </SheetReasonScope>
       </div>
     </>
   );
@@ -462,7 +466,7 @@ export function PinSheet({
           )}
         </button>
       </div>
-      {common.why === null ? null : <p className="blocked">{common.why}</p>}
+      <BlockedLine why={common.why} />
     </SheetFrame>
   );
 }

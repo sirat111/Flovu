@@ -24,8 +24,17 @@ import type {
 import { keepFocusInside } from '../focus-trap';
 import { ArrowDownIcon, ArrowUpIcon, GripIcon, PlusIcon } from '../icons';
 import { useSheetTapGuard } from '../new-order/use-sheet-tap-guard';
+import {
+  BlockedLine,
+  describedByOf,
+  SheetReasonScope,
+  useReadOnlyField,
+  useWriteLock,
+  useWriteLockReasonId,
+} from '../operator/write-lock';
 import { ActButton } from './ActButton';
 import { BUSY_WHY } from './menu-text';
+import { SheetHeadRow } from '../SheetHead';
 
 // Blätter „Kategorien“ und „Größen“ einer Kategorie (Prototyp inhaber-speisekarte, FA-12, ADR 0054), beide eine Liste
 // mit Namen in fester Reihenfolge: anlegen, umbenennen, verschieben und entfernen; was sich unterscheidet, sagen Texte
@@ -207,7 +216,73 @@ interface NameListSheetProps<T extends NameListEntry> {
   readonly initialFocusKey?: string;
 }
 
-function NameListSheet<T extends NameListEntry>({
+// Pfeil, der eine Zeile um eins verschiebt. Gesperrt bleibt er antippbar und nennt den Grund; ist es der
+// Betreiber-Zugriff (ADR 0075), verweist er auf den Grund im Kopf des Blatts.
+function MoveArrow({
+  name,
+  entryId,
+  direction,
+  blocked,
+  counts,
+  onBlocked,
+  onMove,
+}: {
+  readonly name: string;
+  readonly entryId: string;
+  readonly direction: Direction;
+  readonly blocked: string | null;
+  readonly counts: (event: MouseEvent) => boolean;
+  readonly onBlocked: (why: string) => void;
+  readonly onMove: () => void;
+}) {
+  const lockId = useWriteLockReasonId(blocked);
+  return (
+    <button
+      type="button"
+      className="btn btn--square"
+      title={direction === 'up' ? 'Nach oben' : 'Nach unten'}
+      data-focus-key={`cat-${direction}-${entryId}`}
+      aria-disabled={blocked === null ? undefined : true}
+      aria-describedby={describedByOf(lockId)}
+      onClick={(event) => {
+        if (!counts(event)) return;
+        if (blocked !== null) {
+          onBlocked(blocked);
+          return;
+        }
+        onMove();
+      }}
+    >
+      {direction === 'up' ? <ArrowUpIcon /> : <ArrowDownIcon />}
+      <span className="visually-hidden">
+        {`${name} ${direction === 'up' ? 'nach oben' : 'nach unten'}`}
+        {blocked === null || lockId !== undefined ? null : `. Gesperrt. ${blocked}`}
+      </span>
+    </button>
+  );
+}
+
+// Fuß des Blatts mit dem Grund einer Sperre. Die Sperre des Betreiber-Zugriffs steht schon im Kopf des Blatts; dann
+// bleibt der Fuß weg, statt leer dazustehen.
+function BlockedFoot({ why }: { readonly why: string | null }) {
+  const lock = useWriteLock();
+  return why === null || why === lock ? null : (
+    <div className="sheet__actions">
+      <BlockedLine why={why} />
+    </div>
+  );
+}
+
+// Der Grund der Sperre im Kopf gilt für das ganze Blatt, auch für die Verweise, die der Rumpf ausrechnet.
+function NameListSheet<T extends NameListEntry>(props: NameListSheetProps<T>) {
+  return (
+    <SheetReasonScope>
+      <NameListSheetBody {...props} />
+    </SheetReasonScope>
+  );
+}
+
+function NameListSheetBody<T extends NameListEntry>({
   entries,
   loadFailed,
   text,
@@ -315,6 +390,10 @@ function NameListSheet<T extends NameListEntry>({
   }, []);
 
   const locked = why ?? (saving ? BUSY_WHY : null);
+  // Im Betreiber-Zugriff (ADR 0075) zeigt das Blatt nur; das Feld für einen neuen Namen nimmt nichts an und verweist
+  // auf den Grund im Kopf des Blatts.
+  const readOnly = useReadOnlyField(saving);
+  const lockId = useWriteLockReasonId(useWriteLock());
   const rowLocked = locked ?? (rename !== null || ask !== null ? text.formOpenWhy : null);
   const createLocked =
     locked ??
@@ -437,27 +516,15 @@ function NameListSheet<T extends NameListEntry>({
     const arrives = direction === 'up' ? target === 0 : target === list.length - 1;
     const focus = `cat-${arrives ? (direction === 'up' ? 'down' : 'up') : direction}-${entry.id}`;
     return (
-      <button
-        type="button"
-        className="btn btn--square"
-        title={direction === 'up' ? 'Nach oben' : 'Nach unten'}
-        data-focus-key={`cat-${direction}-${entry.id}`}
-        aria-disabled={blocked === null ? undefined : true}
-        onClick={(event) => {
-          if (!guard.counts(event)) return;
-          if (blocked !== null) {
-            onBlocked(blocked);
-            return;
-          }
-          void move(entry, target, focus);
-        }}
-      >
-        {direction === 'up' ? <ArrowUpIcon /> : <ArrowDownIcon />}
-        <span className="visually-hidden">
-          {`${entry.name} ${direction === 'up' ? 'nach oben' : 'nach unten'}`}
-          {blocked === null ? null : `. Gesperrt. ${blocked}`}
-        </span>
-      </button>
+      <MoveArrow
+        name={entry.name}
+        entryId={entry.id}
+        direction={direction}
+        blocked={blocked}
+        counts={guard.counts}
+        onBlocked={onBlocked}
+        onMove={() => void move(entry, target, focus)}
+      />
     );
   };
 
@@ -755,7 +822,7 @@ function NameListSheet<T extends NameListEntry>({
         onKeyDown={keepFocusInside}
         onPointerDown={guard.onPointerDown}
       >
-        <div className="sheet__head">
+        <SheetHeadRow>
           <h2 id={titleId}>{text.title}</h2>
           <button
             type="button"
@@ -765,7 +832,7 @@ function NameListSheet<T extends NameListEntry>({
           >
             Zurück
           </button>
-        </div>
+        </SheetHeadRow>
         <div className="sheet__body">
           <p className="panel__hint" id={hintId}>
             {text.hint}
@@ -813,10 +880,13 @@ function NameListSheet<T extends NameListEntry>({
                 autoComplete="off"
                 enterKeyHint="done"
                 maxLength={MAX_MENU_CATEGORY_NAME_LENGTH}
-                readOnly={saving}
+                readOnly={readOnly}
                 value={newName}
                 aria-invalid={newFieldProblem === null ? undefined : true}
-                aria-describedby={newFieldProblem === null ? undefined : newErrorId}
+                aria-describedby={describedByOf(
+                  newFieldProblem === null ? null : newErrorId,
+                  lockId,
+                )}
                 onChange={(event) => {
                   setNewName(event.target.value);
                   setNewProblem(null);
@@ -844,11 +914,7 @@ function NameListSheet<T extends NameListEntry>({
           </div>
           {formText(newProblem)}
         </div>
-        {why === null ? null : (
-          <div className="sheet__actions">
-            <p className="blocked">{why}</p>
-          </div>
-        )}
+        <BlockedFoot why={why} />
         <p className="visually-hidden" role="status">
           {said === null ? null : <span key={said.id}>{said.text}</span>}
         </p>

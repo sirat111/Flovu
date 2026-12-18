@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef } from 'react';
 import { NoteIcon, OfflineIcon, TickIcon } from '../icons';
+import { useWriteLock } from '../operator/write-lock';
 import type { ConnectionStatus } from './connectivity';
 import {
   COMMANDS_BLOCKED_ID,
@@ -18,6 +19,11 @@ import {
 // Region, nicht hier (kein Doppeln); die Meldung ist ein benannter Bereich wie der Papier-Hinweis auf
 // „Heute“, Titel als Name, Text und Schritte als Beschreibung. „+ Neue Bestellung“ und der Kopf bleiben nutzbar; die Seite „Neue
 // Bestellung“ sperrt selbst das Anlegen.
+//
+// Im Betreiber-Zugriff (ADR 0075) wird nichts aufgenommen und nichts nachgetragen: Ohne Netz bleibt nur der Titel mit
+// dem angezeigten Stand, ohne die Schritte auf Papier, denn die sind Anweisungen an das Personal (den Grund der
+// gesperrten Knöpfe nennt dann die Hülle). Nach der Rückkehr steht kein Hinweis da; die Ansage „Verbindung wieder da.“
+// der Hülle genügt.
 //
 // Aus dem Prototyp übernommen sind nur die Sätze, die heute stimmen: die Zeit des Ausfalls wird nicht
 // erfasst (die Liste zeigt den letzten geladenen Stand), die KI nimmt noch keine Anrufe an, Bons druckt
@@ -100,10 +106,12 @@ export function ConnectionNotes({
   // Der Knopf „Übergaben nachgetragen“ verschwand, während er den Fokus hatte.
   readonly onFocusLost: () => void;
 }) {
+  const writeLock = useWriteLock();
   const titleId = useId();
   const textId = useId();
   const stepsId = useId();
-  const showsButton = reconnected && connection !== 'offline' && connection !== 'degraded';
+  const showsButton =
+    reconnected && writeLock === null && connection !== 'offline' && connection !== 'degraded';
   const buttonHadFocusRef = useRef(false);
   const onFocusLostRef = useRef(onFocusLost);
   useLayoutEffect(() => {
@@ -115,32 +123,36 @@ export function ConnectionNotes({
     onFocusLostRef.current();
   }, [showsButton]);
   if (connection === 'offline' || connection === 'degraded') {
+    // Im Zugriff nur Titel und Stand: Die Schritte auf Papier sind Anweisungen an das Personal.
+    const withSteps = writeLock === null;
     return (
       <div className="notes" inert={inert}>
         <div
           className="note note--error"
           role="group"
           aria-labelledby={titleId}
-          aria-describedby={`${textId} ${stepsId}`}
+          aria-describedby={withSteps ? `${textId} ${stepsId}` : textId}
         >
           <OfflineIcon />
           <div>
             <b id={titleId}>{outageTitle(connection)}</b>
-            <span id={textId}>{OFFLINE_TEXT}</span>
-            <ol id={stepsId} className="offline__steps">
-              <li>{PAPER_STEP}</li>
-              <li>
-                {/* Grund der gesperrten Knöpfe in Zeilen und Jetzt-Leiste: sie zeigen hierher. */}
-                <span id={COMMANDS_BLOCKED_ID}>{COMMANDS_BLOCKED_SHORT}</span>
-                {COMMANDS_BLOCKED_REST}
-              </li>
-            </ol>
+            <span id={textId}>{withSteps ? OFFLINE_TEXT : SHOWN_STATE}</span>
+            {withSteps ? (
+              <ol id={stepsId} className="offline__steps">
+                <li>{PAPER_STEP}</li>
+                <li>
+                  {/* Grund der gesperrten Knöpfe in Zeilen und Jetzt-Leiste: sie zeigen hierher. */}
+                  <span id={COMMANDS_BLOCKED_ID}>{COMMANDS_BLOCKED_SHORT}</span>
+                  {COMMANDS_BLOCKED_REST}
+                </li>
+              </ol>
+            ) : null}
           </div>
         </div>
       </div>
     );
   }
-  if (!reconnected) return null;
+  if (!reconnected || writeLock !== null) return null;
   return (
     <div className="notes" inert={inert}>
       <div className="note note--info">

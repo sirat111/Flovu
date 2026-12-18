@@ -3,6 +3,7 @@ import type { AiIntakeState } from '@fluvo/schemas';
 import type { AiIntakeApi, SetAiIntakeOutcome } from '../api/ai-intake';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { useOutageChanges } from '../connectivity/page-reload';
+import { useWriteLock } from '../operator/write-lock';
 import { useWorkHold } from '../pwa/work-holds';
 import { aiIntakeText } from './ai-intake-text';
 
@@ -12,7 +13,8 @@ import { aiIntakeText } from './ai-intake-text';
 // Verbindung und wenn sich `refreshKey` ändert (etwa die aufgefrischte Sitzung im Takt). Eine Änderung zur Zeit; ohne
 // Verbindung und beim Tipp auf die schon gewählte Wahl wird nichts gesendet. Die Uhr ist die des Servers aus der
 // Antwort: Zu ihr gilt der Zustand, nach ihr heißen Stand und „heute/morgen“, nicht nach der Uhr des Geräts. Nach dem
-// Aushängen ändert ein spätes Lesen oder Umschalten nichts mehr und meldet nichts.
+// Aushängen ändert ein spätes Lesen oder Umschalten nichts mehr und meldet nichts. Im Betreiber-Zugriff (ADR 0075) wird nur
+// gelesen: Beide Wahlen nennen die Sperre als Grund, ein Tipp sagt ihn und schickt nichts.
 
 export type AiIntakeLoad =
   | { readonly kind: 'loading' }
@@ -118,6 +120,7 @@ export function useAiIntake({
     };
   }, []);
   const { backCount } = useOutageChanges(connection);
+  const writeLock = useWriteLock();
   useWorkHold(busy);
 
   const say = useCallback((text: string, problem: boolean) => {
@@ -197,7 +200,7 @@ export function useAiIntake({
 
   const blocked =
     connection === 'offline' ? OFFLINE_WHY : connection === 'degraded' ? DEGRADED_WHY : null;
-  const whyOff = blocked ?? (busy ? BUSY_WHY : null);
+  const whyOff = writeLock ?? blocked ?? (busy ? BUSY_WHY : null);
   const why = { on: whyOff ?? (load.kind === 'ready' ? null : NOT_LOADED_WHY), off: whyOff };
 
   const send = async (enabled: boolean) => {

@@ -7,6 +7,7 @@ import { useAiIntake, useRetry, type AiIntakeLoad } from '../ai-intake/use-ai-in
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
 import { BackIcon, ClockIcon, NoteIcon, OfflineIcon, PhoneIcon } from '../icons';
 import { withoutReload } from '../link-click';
+import { useWriteLock } from '../operator/write-lock';
 import { formatClock } from '../orders/format';
 import { pathForOwnerView } from '../view-url';
 import './owner.css';
@@ -108,6 +109,8 @@ export function OwnerAiIntake({
   const intake = useAiIntake({ api, connection, timezone, onSessionExpired, refreshKey });
   const { load } = intake;
   const retry = useRetry(intake, headingRef);
+  // Im Betreiber-Zugriff gibt es kein Ausschalten, auch nicht ohne gelesenen Stand.
+  const lock = useWriteLock();
 
   useEffect(() => {
     headingRef.current?.focus();
@@ -157,7 +160,7 @@ export function OwnerAiIntake({
               <span>
                 {isOffline(connection)
                   ? 'Er kommt, sobald wieder Verbindung da ist.'
-                  : 'Bitte noch einmal laden. Ausschalten geht trotzdem.'}
+                  : `Bitte noch einmal laden.${lock === null ? ' Ausschalten geht trotzdem.' : ''}`}
               </span>
             </div>
             {isOffline(connection) ? null : (

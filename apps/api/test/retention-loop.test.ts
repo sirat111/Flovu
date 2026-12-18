@@ -207,7 +207,7 @@ describe('retention loop', () => {
       [{ reason: 'open_tickets_erased', tenantId: TENANT_ID, tickets: 3 }],
     ]);
     expect(entriesOf(lines, 'retention_open_tickets_erased')).toEqual([
-      expect.objectContaining({ level: 40, tenant_id: TENANT_ID, tickets: 3 }),
+      expect.objectContaining({ level: 40, tenant_id: TENANT_ID, erased_tickets: 3 }),
     ]);
   });
 

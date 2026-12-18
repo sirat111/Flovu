@@ -3,6 +3,7 @@ import type { OrderDetail, ReprintNotice } from '@fluvo/schemas';
 import {
   NOTICE_AFTER_ACKNOWLEDGING_TEXT,
   NOTICE_UNRECORDABLE_TEXT,
+  NOTICE_WRITE_LOCKED_TEXT,
   reprintDoneText,
   settledElsewhereClosing,
   type ReprintClosing,
@@ -10,6 +11,7 @@ import {
 } from '../amend/ReprintNoticeDialog';
 import type { Layer, OrderTarget } from './end-actions';
 import { useHeldEntry } from '../new-order/use-sheet-history';
+import { useWriteLock } from '../operator/write-lock';
 import { formatAddressLine } from './format';
 import { needsAcknowledgement } from './needs-ack';
 
@@ -21,7 +23,8 @@ import { needsAcknowledgement } from './needs-ack';
 // den Dialog nicht öffnen, steht die Aufforderung von Anfang an da. Schließen oder Wechseln des Blatts vergisst beides.
 // Steht der Dialog, bringt jedes neu gelesene Detail ihm Stand und Adresse des Servers; meldet der Server beim Wählen
 // einen neueren Stand, wird das Detail dazu neu gelesen. Ist die Bestellung noch nicht quittiert (der Bon kam von
-// selbst, FA-06 2a), geht der Dialog nicht auf: Im Blatt steht, dass erst quittiert werden muss.
+// selbst, FA-06 2a), geht der Dialog nicht auf: Im Blatt steht, dass erst quittiert werden muss. Im Betreiber-Zugriff
+// (ADR 0075) geht er nie auf; im Blatt steht still, dass der Bon nicht stimmt, mit dem Grund.
 
 // Die Wahl ist nicht protokolliert (`null`) oder es ist unklar, ob sie ankam (`unconfirmed`). `untilRead`: Gefragt ist
 // schon der Server; die Aufforderung steht, bis ein neu gelesenes Detail da ist, auch wenn das Lesen scheitert.
@@ -93,7 +96,8 @@ function useOpenLayer({
 }
 
 // Was ohne Dialog im Blatt steht.
-function silentRequest(loaded: LoadedNotice, canOpen: boolean): string | null {
+function silentRequest(loaded: LoadedNotice, canOpen: boolean, locked: boolean): string | null {
+  if (locked) return NOTICE_WRITE_LOCKED_TEXT;
   if (loaded.waitsForAcknowledgement) return NOTICE_AFTER_ACKNOWLEDGING_TEXT;
   return canOpen ? null : NOTICE_UNRECORDABLE_TEXT;
 }
@@ -142,6 +146,7 @@ export function useDetailReprint({
   const onReprintSending = useCallback((sending: boolean) => {
     sendingRef.current = sending;
   }, []);
+  const locked = useWriteLock() !== null;
   const [loaded, setLoaded] = useState<LoadedNotice | null>(null);
   const [unrecorded, setUnrecorded] = useState<Unrecorded | null>(null);
   const [cannotOpen, setCannotOpen] = useState<string | null>(null);
@@ -191,12 +196,12 @@ export function useDetailReprint({
 
   useEffect(() => {
     if (layer !== null || loaded === null || loaded.target.id !== selectedId) return;
-    if (loaded.waitsForAcknowledgement) return;
+    if (loaded.waitsForAcknowledgement || locked) return;
     if (unrecorded?.orderId === selectedId || cannotOpen === selectedId) return;
     if (openReprint(loaded.target, loaded.notice, loaded.address) !== false) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Ob der Dialog aufgeht, weiß erst der Versuch; bleibt er zu, muss die Aufforderung im Blatt stehen (einmal je Blatt, kein Kreislauf).
     setCannotOpen(selectedId);
-  }, [layer, loaded, selectedId, unrecorded, cannotOpen, openReprint]);
+  }, [layer, loaded, selectedId, unrecorded, cannotOpen, openReprint, locked]);
 
   useEffect(() => {
     if (layer?.kind !== 'reprint' || loaded?.target.id !== layer.target.id) return;
@@ -261,7 +266,7 @@ export function useDetailReprint({
 
   const shown = selectedId !== null && loaded?.target.id === selectedId ? loaded : null;
   const canOpen = canRecord && cannotOpen !== selectedId;
-  const silent = shown === null ? null : silentRequest(shown, canOpen);
+  const silent = shown === null ? null : silentRequest(shown, canOpen, locked);
   const asked = unrecorded?.orderId === selectedId && shown?.waitsForAcknowledgement !== true;
   const warning = asked && unrecorded !== null ? reprintDoneText(unrecorded.closing) : silent;
   const said = useSaidOnce(selectedId, asked ? null : silent, shown !== null && silent === null);

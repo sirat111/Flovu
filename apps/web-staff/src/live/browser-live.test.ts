@@ -38,8 +38,10 @@ describe('Live-Meldung im Browser', () => {
     expect(tone.state()).toBe('ready');
   });
 
+  // Ob sie angelegt wird, entscheidet `planStart`: im Betreiber-Zugriff nicht (eigener Test dort).
   it('ist im Einstieg der App eingeschaltet', () => {
     const entry = readFileSync(join(import.meta.dirname, '../main.tsx'), 'utf8');
-    expect(entry).toContain('live={createBrowserLive()}');
+    expect(entry).toContain('createLive: createBrowserLive');
+    expect(entry).toContain('{ live: start.live }');
   });
 });

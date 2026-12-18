@@ -9,9 +9,14 @@ import type { OwnerLeave } from './owner-leave';
 // Profil des Inhabers (Prototyp inhaber-profil), Ziel des Personen-Symbols in der Leiste: wer angemeldet ist, das
 // Thema dieses Geräts, Abmelden. Abmelden nimmt denselben Weg wie das Logo: erst wenn der Server die Sitzung
 // beendet hat, geht es zur Wahl; scheitert es, sagt der Rahmen das (ADR 0050 Punkt 5).
+//
+// Im Betreiber-Zugriff (ADR 0075) steht statt der Person der Zugriff da, ohne Abmelden (beendet wird im Balken), und
+// das Thema gilt nur bis zum Neuladen: Auf dem Rechner wird nichts gelesen oder abgelegt.
 
 export interface OwnerProfileProps {
   readonly name: string;
+  // Betreiber im Betrieb statt einer Person des Restaurants.
+  readonly operator?: boolean;
   readonly restaurantName: string;
   readonly leave: OwnerLeave;
   readonly onLeave: () => void;
@@ -34,8 +39,15 @@ function switchTheme(choice: ThemeChoice): void {
   );
 }
 
+// Ohne gelesene Wahl gilt, was gerade an der Wurzel steht.
+function shownTheme(): ThemeChoice {
+  const current = document.documentElement.dataset['theme'];
+  return current === 'light' || current === 'dark' ? current : 'auto';
+}
+
 export function OwnerProfile({
   name,
+  operator = false,
   restaurantName,
   leave,
   onLeave,
@@ -43,7 +55,7 @@ export function OwnerProfile({
 }: OwnerProfileProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const ids = useId();
-  const [theme, setTheme] = useState<ThemeChoice>(readThemeChoice);
+  const [theme, setTheme] = useState<ThemeChoice>(operator ? shownTheme : readThemeChoice);
   const [notSaved, setNotSaved] = useState(false);
 
   useEffect(() => {
@@ -53,7 +65,7 @@ export function OwnerProfile({
   const choose = (choice: ThemeChoice) => {
     setTheme(choice);
     switchTheme(choice);
-    setNotSaved(!saveThemeChoice(choice));
+    if (!operator) setNotSaved(!saveThemeChoice(choice));
   };
 
   const leaving = leave === 'pending';
@@ -86,21 +98,23 @@ export function OwnerProfile({
               </span>
               <div className="setrow__main">
                 <b>{name}</b>
-                <span>{`Inhaber · ${restaurantName}`}</span>
+                <span>{`${operator ? 'nur ansehen' : 'Inhaber'} · ${restaurantName}`}</span>
               </div>
             </div>
-            <div>
-              {/* Während das Abmelden läuft, zählt ein weiterer Tipp nicht; der Knopf bleibt fokussierbar. */}
-              <button
-                type="button"
-                className="btn"
-                aria-busy={leaving ? true : undefined}
-                aria-disabled={leaving ? true : undefined}
-                onClick={leaving ? undefined : onLeave}
-              >
-                Abmelden
-              </button>
-            </div>
+            {operator ? null : (
+              <div>
+                {/* Während das Abmelden läuft, zählt ein weiterer Tipp nicht; der Knopf bleibt fokussierbar. */}
+                <button
+                  type="button"
+                  className="btn"
+                  aria-busy={leaving ? true : undefined}
+                  aria-disabled={leaving ? true : undefined}
+                  onClick={leaving ? undefined : onLeave}
+                >
+                  Abmelden
+                </button>
+              </div>
+            )}
           </section>
           <section className="panel" aria-labelledby={themeId}>
             <h2 id={themeId}>Thema</h2>
@@ -124,7 +138,7 @@ export function OwnerProfile({
               ))}
             </div>
             <p className="panel__hint" id={themeHintId}>
-              Gilt nur für dieses Gerät.
+              {operator ? 'Gilt nur bis zum Neuladen.' : 'Gilt nur für dieses Gerät.'}
             </p>
             {/* Die Ansage-Region steht ab dem ersten Zeichnen, sonst sagt ein Vorleser die erste Meldung nicht an. */}
             <p className={notSaved ? 'panel__hint' : 'visually-hidden'} role="status">

@@ -1,4 +1,4 @@
-import type { SessionInfo } from '@fluvo/schemas';
+import type { SessionResponse } from '@fluvo/schemas';
 import type { OwnerClosingApi } from '../api/owner-closing';
 import type { OwnerCustomerDataApi } from '../api/owner-customer-data';
 import type { AiIntakeApi } from '../api/ai-intake';
@@ -13,6 +13,7 @@ import type { OrdersApi } from '../api/orders';
 import type { OwnerStaffApi } from '../api/owner-staff';
 import type { OwnerZonesApi } from '../api/owner-zones';
 import type { ConnectionStatus } from '../connectivity/connectivity';
+import { displayNameOf, isOperatorSession } from '../operator/session';
 import type { OwnerView } from '../view-url';
 import type { OwnerLeave } from './owner-leave';
 import { OwnerAiIntake } from './OwnerAiIntake';
@@ -33,7 +34,8 @@ import { OwnerZones } from './OwnerZones';
 
 export interface OwnerPagesProps {
   readonly view: OwnerView;
-  readonly session: SessionInfo;
+  // Sitzung des Inhabers oder des Betreibers im Betrieb (ADR 0075).
+  readonly session: SessionResponse;
   readonly menuApi: OwnerMenuApi;
   readonly dayApi: OwnerDayApi;
   readonly closingApi: OwnerClosingApi;
@@ -70,6 +72,15 @@ export interface OwnerPagesProps {
   readonly onSessionExpired: () => void;
   // Blatt offen: Kopf, Hinweise und Leiste des Rahmens werden inert (Dialog-Muster).
   readonly onSheetChange: (open: boolean) => void;
+}
+
+// Wer im Profil steht: die Person des Restaurants oder der Betreiber im Betrieb (ADR 0075), dann ohne Abmelden.
+function profileOf(session: SessionResponse) {
+  return {
+    name: displayNameOf(session),
+    operator: isOperatorSession(session),
+    restaurantName: session.restaurant.name,
+  };
 }
 
 export function OwnerPages({
@@ -217,8 +228,7 @@ export function OwnerPages({
     case 'profile':
       return (
         <OwnerProfile
-          name={session.user.display_name}
-          restaurantName={session.restaurant.name}
+          {...profileOf(session)}
           leave={leave}
           onLeave={onLeave}
           onShowOverview={() => onNavigate('overview')}

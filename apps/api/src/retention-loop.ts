@@ -116,9 +116,10 @@ function logSummary(
   }
   for (const erased of summary.open_tickets_erased) {
     const { tenantId, tickets } = erased;
+    // Nicht `tickets`: Unter diesem Namen schwaerzt der Logger Einmal-Tickets, die Anzahl ginge mit.
     safely(log, () =>
       log.warn(
-        { event: 'retention_open_tickets_erased', tenant_id: tenantId, tickets },
+        { event: 'retention_open_tickets_erased', tenant_id: tenantId, erased_tickets: tickets },
         'retention pass erased callback tickets nobody had resolved',
       ),
     );
