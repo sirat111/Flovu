@@ -65,7 +65,12 @@ import {
 } from './operator/host-split.js';
 import { writeCustomerAccessAudit } from './operator/customer-access-audit.js';
 import { expectedOrigin, operatorRoutes } from './operator/routes.js';
-import { operatorAccountCheck, type OperatorAccountCheck } from './operator/session-guard.js';
+import {
+  createOperatorSessionStore,
+  operatorAccountCheck,
+  type OperatorAccountCheck,
+  type OperatorSessions,
+} from './operator/session-guard.js';
 import {
   DEFAULT_OPERATOR_SIGN_IN_LIMITS,
   type OperatorSignInLimits,
@@ -995,6 +1000,35 @@ function staffAccessFor(
   };
 }
 
+// Der eine Speicher der Betreiber-Sitzungen, nur wenn der Betreiber-Bereich an ist. Ist der Zugriff an, endet mit jeder
+// Betreiber-Sitzung, die ohne Abmelden endet (abgelaufen, verdraengt), der Zugriff ihres Kontos (ADR 0075 Punkt 2).
+function operatorSessionsFor(
+  options: BuildAppOptions,
+  deps: ApiDeps,
+  staffAccess: StaffAccessWiring | undefined,
+): OperatorSessions | undefined {
+  if (options.operator === undefined) return undefined;
+  return createOperatorSessionStore({
+    randomBytes: (size) => deps.randomBytes(size),
+    ...(staffAccess === undefined
+      ? {}
+      : {
+          onSessionGone: (accountId: string) =>
+            endAccessWithOperatorSession(staffAccess, accountId),
+        }),
+  });
+}
+
+// Gekoppelt je Konto und mit demselben Grund wie beim Abmelden. Der Speicher gibt den Zugriff sofort heraus, also gilt
+// er schon bei der naechsten Anfrage nicht mehr, und ein offenes Ticket ist weg. Auf das Schreiben ins Protokoll wartet
+// hier niemand, denn der Rueckruf ist synchron und laeuft mitten in einer Anfrage oder im Takt; das Herunterfahren
+// wartet darauf (`settled`). `end` lehnt nie ab: Jede Senke ist dort einzeln abgefangen, und Logger und Meldepunkt
+// werfen nicht. Deshalb wird das Promise bewusst nicht weiter behandelt.
+function endAccessWithOperatorSession(staffAccess: StaffAccessWiring, accountId: string): void {
+  const ended = staffAccess.store.endForAccount(accountId);
+  if (ended !== null) void staffAccess.ending.end(ended, 'operator_session_ended');
+}
+
 // Auf dem Betreiber-Namen gelten eigene Kopfzeilen und kein CORS; das Plugin erfaehrt den Namen nur als Pruefung. Die
 // Ausnahme der Herkunftspruefung fuer den Einloese-Weg gibt es nur, wenn der Zugriff an ist.
 function securityHeadersOptions(
@@ -1077,6 +1111,7 @@ function registerStaffAccessSweepLoop(
   app: FastifyInstance,
   deps: ApiDeps,
   staffAccess: StaffAccessWiring | undefined,
+  operatorSessions: OperatorSessions | undefined,
 ): void {
   if (staffAccess === undefined) return;
   const { ticker, closeTimeoutMs } = staffAccess.sweep;
@@ -1089,6 +1124,10 @@ function registerStaffAccessSweepLoop(
     log: app.log,
     report: staffAccess.report,
     ...(ticker === undefined ? {} : { ticker }),
+    // Abgelaufene Betreiber-Sitzungen enden auch ohne Anfrage, und mit ihnen der Zugriff ihres Kontos.
+    ...(operatorSessions === undefined
+      ? {}
+      : { beforePass: (now: Date) => operatorSessions.sweep(now) }),
   });
   app.addHook('onReady', async () => {
     loop.start();
@@ -1114,10 +1153,12 @@ function registerOperatorRoutes(
   deps: ApiDeps,
   report: ErrorReportPoint,
   staffAccess: StaffAccessWiring | undefined,
+  operatorSessions: OperatorSessions | undefined,
 ): void {
   const operator = options.operator;
   if (operator === undefined) return;
   api.register(operatorRoutes, {
+    ...(operatorSessions === undefined ? {} : { sessions: operatorSessions }),
     prefix: '/operator',
     host: operator.host,
     origin: operatorOriginOf(options, operator),
@@ -1130,7 +1171,8 @@ function registerOperatorRoutes(
     ...(operator.checkSession === undefined ? {} : { checkSession: operator.checkSession }),
     ...(operator.billingDetails === undefined ? {} : { billingDetails: operator.billingDetails }),
     // Endet die Betreiber-Sitzung, enden Zugriff und offenes Ticket des Kontos mit ihr (ADR 0075 Punkt 2). Ein
-    // Ende steht nur im Protokoll, wenn ein Zugriff lief; ein offenes Ticket allein war noch keiner.
+    // Ende steht nur im Protokoll, wenn ein Zugriff lief; ein offenes Ticket allein war noch keiner. Hier die Wege, die
+    // das Ende ausdruecklich melden und auf das Schreiben warten; Ablauf und Verdraengung siehe `operatorSessionsFor`.
     ...(staffAccess === undefined
       ? {}
       : {
@@ -1279,6 +1321,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   });
 
   const staffAccess = staffAccessFor(app, options, deps, errorReport);
+  const operatorSessions = operatorSessionsFor(options, deps, staffAccess);
   const securityHeaders = securityHeadersOptions(options, staffAccess);
   app.register(securityHeadersPlugin, securityHeaders);
   app.register(authPlugin, authPluginOptions(deps, staffAccess));
@@ -1384,7 +1427,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
           options.cloudPrntConfirmDeviceThrottle ?? DEFAULT_CLOUDPRNT_CONFIRM_DEVICE_THROTTLE,
       });
       api.register(voiceRetellRoutes, voiceRoutesOptions(options, deps));
-      registerOperatorRoutes(api, options, deps, errorReport, staffAccess);
+      registerOperatorRoutes(api, options, deps, errorReport, staffAccess, operatorSessions);
       registerStaffAccessRedeem(api, staffAccess, deps, errorReport);
       registerStaffAccessEnd(api, staffAccess, deps);
     },
@@ -1392,7 +1435,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   );
 
   registerBackgroundLoops(app, deps, options, errorReport);
-  registerStaffAccessSweepLoop(app, deps, staffAccess);
+  registerStaffAccessSweepLoop(app, deps, staffAccess, operatorSessions);
 
   return app;
 }

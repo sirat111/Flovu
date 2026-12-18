@@ -27,6 +27,7 @@ import {
   OPERATOR_COOKIE_NAME,
   type OperatorAccountCheck,
   type OperatorSessionEnded,
+  type OperatorSessions,
   operatorSessionToken,
   requireOperatorSession,
 } from './session-guard.js';
@@ -70,6 +71,9 @@ export interface OperatorRoutesOptions {
   readonly areas?: readonly OperatorAreaPlugin[];
   // Ersetzt die Kontopruefung je Anfrage; nur fuer Tests ohne Datenbank.
   readonly checkSession?: OperatorAccountCheck;
+  // Speicher der Betreiber-Sitzungen, von der Einhaengestelle angelegt (siehe `createOperatorSessionStore`); ohne
+  // Angabe ein eigener, fuer Tests, die nur diese Wege einhaengen.
+  readonly sessions?: OperatorSessions;
   // Gerufen, wenn eine Betreiber-Sitzung endet (abgemeldet, neu angemeldet oder von der Pruefung verworfen): Der
   // Zugriff des Kontos auf den Betrieb eines Restaurants endet mit ihr (ADR 0075 Punkt 2). Als Rueckruf, damit dieser
   // Ordner den Speicher der Zugriffs-Sitzungen nicht kennt.
@@ -156,7 +160,7 @@ function strictOriginCheck(origin: string, now: () => Date) {
 }
 
 export const operatorRoutes: FastifyPluginAsync<OperatorRoutesOptions> = async (app, opts) => {
-  const sessions = createOperatorSessions({ randomBytes: opts.randomBytes });
+  const sessions = opts.sessions ?? createOperatorSessions({ randomBytes: opts.randomBytes });
   const pauses = createPasswordPauses();
   const perSource = createIpThrottle({
     limit: opts.limits.perSourceLimit,

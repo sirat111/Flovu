@@ -61,6 +61,9 @@ export interface StaffAccessEnding {
   // Restaurants der Enden, deren Senken noch nicht fertig sind, je Ende ein Eintrag. Fuer die Warnung beim
   // Herunterfahren: Nur so laesst sich sagen, was im Protokoll womoeglich fehlt.
   pendingTenants(): string[];
+  // Erfuellt sich, wenn jedes jetzt laufende Ende fertig ist; lehnt nie ab. Fuer das Herunterfahren, damit auch ein
+  // Ende fertig wird, auf das niemand wartet (das Ende der Betreiber-Sitzung, siehe `app.ts`).
+  settled(): Promise<void>;
 }
 
 export interface StaffAccessEndingOptions {
@@ -74,7 +77,7 @@ export interface StaffAccessEndingOptions {
 export function createStaffAccessEnding(options: StaffAccessEndingOptions): StaffAccessEnding {
   const { sinks, log, report } = options;
   // Je laufendem Ende ein eigener Eintrag, damit zwei Enden im selben Restaurant getrennt zaehlen.
-  const pending = new Set<{ readonly tenantId: string }>();
+  const pending = new Map<{ readonly tenantId: string }, Promise<void>>();
 
   async function end(access: EndedStaffAccess, reason: StaffAccessEndReason): Promise<void> {
     log.info(
@@ -82,37 +85,41 @@ export function createStaffAccessEnding(options: StaffAccessEndingOptions): Staf
       'staff access: access ended',
     );
     const entry = { tenantId: access.tenantId };
-    pending.add(entry);
-    try {
-      // Der Reihe nach, und eine scheiternde Senke haelt die uebrigen nicht auf; auch ein synchroner Wurf landet hier.
-      for (const sink of sinks) {
-        try {
-          await sink(access, reason);
-        } catch (error) {
-          log.error(
-            {
-              event: 'staff_access.end_sink_failed',
-              reason,
-              tenant_id: access.tenantId,
-              error_class: error instanceof Error ? error.name : typeof error,
-            },
-            'staff access: an end of an access could not be handed on',
-          );
-          reportStaffAccessProblem(
-            report,
-            { type: 'customer_access_end_sink_failed', tenantId: access.tenantId },
-            error,
-          );
-        }
+    const writing = handOn(access, reason).finally(() => pending.delete(entry));
+    pending.set(entry, writing);
+    await writing;
+  }
+
+  // Der Reihe nach, und eine scheiternde Senke haelt die uebrigen nicht auf; auch ein synchroner Wurf landet hier.
+  async function handOn(access: EndedStaffAccess, reason: StaffAccessEndReason): Promise<void> {
+    for (const sink of sinks) {
+      try {
+        await sink(access, reason);
+      } catch (error) {
+        log.error(
+          {
+            event: 'staff_access.end_sink_failed',
+            reason,
+            tenant_id: access.tenantId,
+            error_class: error instanceof Error ? error.name : typeof error,
+          },
+          'staff access: an end of an access could not be handed on',
+        );
+        reportStaffAccessProblem(
+          report,
+          { type: 'customer_access_end_sink_failed', tenantId: access.tenantId },
+          error,
+        );
       }
-    } finally {
-      pending.delete(entry);
     }
   }
 
   return {
     end,
     recorderFor: (reason) => (access) => end(access, reason),
-    pendingTenants: () => [...pending].map((entry) => entry.tenantId),
+    pendingTenants: () => [...pending.keys()].map((entry) => entry.tenantId),
+    settled: async () => {
+      await Promise.allSettled(pending.values());
+    },
   };
 }

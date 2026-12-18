@@ -10,7 +10,8 @@ import type { StaffAccessSweepLoop } from './sweep-loop.js';
 // Herunterfahren mit laufendem Zugriff (ADR 0075 Punkt 2 und 4): Sitzungen liegen nur im Arbeitsspeicher. Damit ihr
 // Ende trotzdem im Betreiber-Protokoll steht, endet beim Herunterfahren jede mit dem Grund `shutdown`. Der Takt plant
 // zuerst keinen Durchlauf mehr; ein laufender schreibt seine Enden noch, und auf ihn wird gewartet. Die uebrigen
-// Sitzungen warten nicht auf ihn, sondern enden sofort. Takt und Schreiben teilen sich eine Frist, damit das
+// Sitzungen warten nicht auf ihn, sondern enden sofort. Abgewartet wird auch ein Ende, das schon vorher lief und auf das
+// sonst niemand wartet (das Ende mit der Betreiber-Sitzung). Takt und Schreiben teilen sich eine Frist, damit das
 // Herunterfahren der uebrigen Schleifen nicht um ein zweites Budget spaeter beginnt. Nach der Frist bleibt es bei einer
 // Warnung mit Zahl und Restaurants der offenen Enden und einer Meldung; nie Konto, Sitzungswert oder Hash. Fehlt kein
 // Ende und hielt nur der Takt nicht rechtzeitig an, sagt eine eigene Warnung genau das, ohne Meldung.
@@ -18,7 +19,10 @@ import type { StaffAccessSweepLoop } from './sweep-loop.js';
 export interface StaffAccessShutdownOptions {
   readonly loop: Pick<StaffAccessSweepLoop, 'stop'>;
   readonly store: Pick<StaffAccessStore, 'endAll'>;
-  readonly ending: Pick<StaffAccessEnding, 'end' | 'pendingTenants'>;
+  // `settled` laesst das Herunterfahren auch auf Enden warten, die ausserhalb von ihm und vom Takt laufen; ohne Angabe
+  // nur fuer Ersatzteile, die keine solchen Enden kennen.
+  readonly ending: Pick<StaffAccessEnding, 'end' | 'pendingTenants'> &
+    Partial<Pick<StaffAccessEnding, 'settled'>>;
   readonly log: FastifyBaseLogger;
   readonly report: StaffAccessReportPoint;
   readonly timeoutMs: number;
@@ -30,6 +34,7 @@ export async function shutDownStaffAccess(options: StaffAccessShutdownOptions): 
   // Die Enden laufen nebeneinander, damit ein haengendes Schreiben die uebrigen nicht festhaelt. `allSettled`: Lehnt ein
   // Ende trotz seines Vertrags ab, wird auf die uebrigen trotzdem gewartet, und nichts wirft aus dem Herunterfahren.
   const ends = store.endAll().map((access) => ending.end(access, 'shutdown'));
+  const others = ending.settled === undefined ? [] : [ending.settled()];
   let timer: ReturnType<typeof setTimeout> | undefined;
   let gaveUp: boolean;
   try {
@@ -37,7 +42,7 @@ export async function shutDownStaffAccess(options: StaffAccessShutdownOptions): 
       timer = setTimeout(() => done(true), timeoutMs);
     });
     gaveUp = await Promise.race([
-      Promise.allSettled([halted, ...ends]).then(() => false),
+      Promise.allSettled([halted, ...ends, ...others]).then(() => false),
       timedOut,
     ]);
   } finally {

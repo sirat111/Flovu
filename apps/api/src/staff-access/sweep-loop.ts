@@ -26,6 +26,10 @@ export interface StaffAccessSweepLoopOptions {
   readonly log: FastifyBaseLogger;
   readonly report: StaffAccessReportPoint;
   readonly ticker?: Ticker;
+  // Laeuft am Anfang jedes Durchlaufs mit dessen Uhr, vor der Suche nach Abgelaufenem. Die Einhaengestelle raeumt hier
+  // die abgelaufenen Betreiber-Sitzungen weg, deren Ende den Zugriff des Kontos beendet (ADR 0075 Punkt 2); so kennt
+  // der Takt keinen Betreiber-Code. Ein Wurf zaehlt wie ein gescheiterter Durchlauf.
+  readonly beforePass?: (now: Date) => void;
 }
 
 export interface StaffAccessSweepLoop {
@@ -59,7 +63,7 @@ const errorClassOf = (error: unknown): string =>
 export function createStaffAccessSweepLoop(
   options: StaffAccessSweepLoopOptions,
 ): StaffAccessSweepLoop {
-  const { intervalMs, store, now, ending, checkAccount, log, report } = options;
+  const { intervalMs, store, now, ending, checkAccount, log, report, beforePass } = options;
   const ticker = options.ticker ?? timerTicker;
   const checkReportGate = createWindowGate(STAFF_ACCESS_CHECK_REPORT_WINDOW_MS);
   const passReportGate = createWindowGate(STAFF_ACCESS_CHECK_REPORT_WINDOW_MS);
@@ -116,6 +120,7 @@ export function createStaffAccessSweepLoop(
   // sofort ihre Logzeile hat, auch wenn das Herunterfahren das Warten auf das Schreiben abbricht. `end` wirft nie.
   async function runOnce(): Promise<void> {
     try {
+      beforePass?.(now());
       await Promise.all(store.sweep(now()).map((expired) => ending.end(expired, 'expired')));
       await checkAccounts();
     } catch (error) {
