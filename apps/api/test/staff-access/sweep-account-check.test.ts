@@ -54,7 +54,7 @@ describe('a sweep with an account that no longer holds', () => {
     await h.app.ready();
     h.account.usable = false;
     await h.ticks.fire();
-    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A)]);
+    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A, 'account_invalid')]);
     expect(loggedEnds(h)).toEqual([loggedEnd('account_invalid', RESTAURANT_A)]);
     expect(h.store.resolve(access.session, h.clock.deps.now())).toBeNull();
     h.account.usable = true;
@@ -80,7 +80,7 @@ describe('a sweep with an account that no longer holds', () => {
     expect((await useAccess(h, access.session)).statusCode).toBe(401);
     h.clock.advance(STAFF_ACCESS_IDLE_MS);
     await h.ticks.fire();
-    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A)]);
+    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A, 'account_invalid')]);
     expect(loggedEnds(h)).toEqual([loggedEnd('account_invalid', RESTAURANT_A)]);
   });
 
@@ -90,7 +90,7 @@ describe('a sweep with an account that no longer holds', () => {
     const other = await enter(h, RESTAURANT_B, OTHER_ACCOUNT);
     await h.app.ready();
     await h.ticks.fire();
-    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A, ACCOUNT)]);
+    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A, 'account_invalid', ACCOUNT)]);
     expect((await useAccess(h, other.session)).statusCode).toBe(403);
   });
 
@@ -131,7 +131,7 @@ describe('a sweep with an account that still holds', () => {
     expect((await useAccess(h, access.session)).statusCode).toBe(401);
     await h.ticks.fire();
     expect(loggedEnds(h)).toEqual([loggedEnd('expired', RESTAURANT_A)]);
-    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A)]);
+    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A, 'expired')]);
   });
 
   // Die abgelaufene Sitzung endet als Ablauf, nicht als ungültiges Konto; ein offenes Ticket ist noch kein Zugriff.
@@ -188,7 +188,7 @@ describe('a sweep whose account check throws', () => {
     await h.app.ready();
     await h.ticks.fire();
     expect(h.checks.map((call) => call.accountId).sort()).toEqual([ACCOUNT, OTHER_ACCOUNT].sort());
-    expect(endedEntries(h)).toEqual([ended(RESTAURANT_B, OTHER_ACCOUNT)]);
+    expect(endedEntries(h)).toEqual([ended(RESTAURANT_B, 'account_invalid', OTHER_ACCOUNT)]);
     expect(loggedEnds(h)).toEqual([loggedEnd('account_invalid', RESTAURANT_B)]);
     expect(linesWith(h, 'staff_access.sweep_account_check_failed')).toHaveLength(1);
     expectNoSecretsIn(h, []);
@@ -203,7 +203,7 @@ describe('a sweep whose account check throws', () => {
     h.account.broken = false;
     h.account.usable = false;
     await h.ticks.fire();
-    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A)]);
+    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A, 'account_invalid')]);
   });
 });
 
@@ -234,7 +234,7 @@ describe('a sweep check that overlaps with another end', () => {
     expect((await useAccess(h, access.session)).statusCode).toBe(401);
     held.answer.resolve(false);
     await pass;
-    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A)]);
+    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A, 'account_invalid')]);
     expect(loggedEnds(h)).toEqual([loggedEnd('account_invalid', RESTAURANT_A)]);
   });
 
@@ -250,7 +250,7 @@ describe('a sweep check that overlaps with another end', () => {
     held.answer.resolve(false);
     await pass;
     expect((await useAccess(h, fresh.session)).statusCode).toBe(403);
-    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A)]);
+    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A, 'displaced')]);
     expect(loggedEnds(h)).toEqual([loggedEnd('displaced', RESTAURANT_A)]);
   });
 });

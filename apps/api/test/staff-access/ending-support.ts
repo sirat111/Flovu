@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import type { ErrorReport } from '@fluvo/schemas';
+import type { CustomerAccessEndReason, ErrorReport } from '@fluvo/schemas';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { expect } from 'vitest';
 import { buildApp } from '../../src/app.js';
@@ -33,11 +33,15 @@ export const MARK = '2026-12-16 08:00:00.123456+00';
 // Steht in jedem Fehler der ersetzten Funktionen; darf in keiner Logzeile und keiner Meldung auftauchen.
 export const FAILURE_TEXT = 'erfundene Stoerung beim Beenden 0417';
 
-export interface AuditEntry {
-  readonly event: 'started' | 'ended';
-  readonly accountId: string;
-  readonly tenantId: string;
-}
+// Ein Ende nennt seinen Grund, ein Beginn nie (ADR 0075 Punkt 4, Migration 0070).
+export type AuditEntry =
+  | { readonly event: 'started'; readonly accountId: string; readonly tenantId: string }
+  | {
+      readonly event: 'ended';
+      readonly accountId: string;
+      readonly tenantId: string;
+      readonly reason: CustomerAccessEndReason;
+    };
 
 export type AuditWrite = (entry: AuditEntry) => Promise<void>;
 
@@ -84,10 +88,15 @@ export const started = (tenantId: string, accountId: string = ACCOUNT): AuditEnt
   tenantId,
 });
 
-export const ended = (tenantId: string, accountId: string = ACCOUNT): AuditEntry => ({
+export const ended = (
+  tenantId: string,
+  reason: CustomerAccessEndReason,
+  accountId: string = ACCOUNT,
+): AuditEntry => ({
   event: 'ended',
   accountId,
   tenantId,
+  reason,
 });
 
 export interface Deferred<T> {

@@ -48,7 +48,7 @@ describe('a request whose account check outlasts the end of its access', () => {
     await h.app.close();
     held.answer.resolve(true);
     expect((await request).statusCode).toBe(401);
-    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A)]);
+    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A, 'shutdown')]);
     expect(loggedEnds(h)).toEqual([loggedEnd('shutdown', RESTAURANT_A)]);
   });
 
@@ -63,7 +63,7 @@ describe('a request whose account check outlasts the end of its access', () => {
     held.answer.resolve(true);
     expect((await request).statusCode).toBe(401);
     expect((await useAccess(h, fresh.session)).statusCode).toBe(403);
-    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A)]);
+    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A, 'displaced')]);
     expect(loggedEnds(h)).toEqual([loggedEnd('displaced', RESTAURANT_A)]);
   });
 

@@ -147,6 +147,9 @@ describe('OperatorAuditEntrySchema', () => {
 const BILLING_ACTION = 'operator.billing_details_changed';
 const changedFieldsFor = (action: string) =>
   action === BILLING_ACTION ? { changedFields: ['city'] } : {};
+// Das Ende eines Zugriffs nennt zusätzlich seinen Grund (ADR 0075 Punkt 4, Migration 0070).
+const endReasonFor = (action: string) =>
+  action === 'operator.customer_access_ended' ? { endReason: 'left' } : {};
 
 // Vertrag und Rechnungsdaten nennen den Kunden (die Kennung des Restaurants), alle anderen Handlungen nie.
 describe('OperatorAuditEntrySchema with a customer', () => {
@@ -158,6 +161,7 @@ describe('OperatorAuditEntrySchema with a customer', () => {
         customerTenantId: CUSTOMER_ID,
         via: 'web',
         ...changedFieldsFor(action),
+        ...endReasonFor(action),
       }).success,
     ).toBe(true);
   });
@@ -169,6 +173,7 @@ describe('OperatorAuditEntrySchema with a customer', () => {
         accountId: ACCOUNT_ID,
         via: 'web',
         ...changedFieldsFor(action),
+        ...endReasonFor(action),
       }).success,
     ).toBe(false);
   });
@@ -181,6 +186,7 @@ describe('OperatorAuditEntrySchema with a customer', () => {
         customerTenantId: CUSTOMER_ID,
         via: 'web',
         ...changedFieldsFor(action),
+        ...endReasonFor(action),
       }).success,
     ).toBe(false);
   });
@@ -288,6 +294,7 @@ describe('OperatorAuditEntrySchema with changed fields', () => {
           customerTenantId: CUSTOMER_ID,
           via: 'web',
           changedFields: ['city'],
+          ...endReasonFor(action),
         }).success,
       ).toBe(false);
     },

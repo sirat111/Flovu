@@ -1,4 +1,9 @@
-import { NO_ROUTE, type ServerErrorKind } from '@fluvo/schemas';
+import {
+  CUSTOMER_ACCESS_SESSION_END_REASONS,
+  NO_ROUTE,
+  type CustomerAccessSessionEndReason,
+  type ServerErrorKind,
+} from '@fluvo/schemas';
 import type { FastifyBaseLogger } from 'fastify';
 import type { ErrorReportPoint } from '../error-report/point.js';
 import type { EndedStaffAccess, StaffAccessEndRecorder } from './access-audit.js';
@@ -8,19 +13,13 @@ import type { EndedStaffAccess, StaffAccessEndRecorder } from './access-audit.js
 // kommt jedes Ende genau einmal an. Die Logzeile entsteht vor den Senken: So steht der Grund auch dann im Log, wenn
 // das Schreiben ins Protokoll scheitert oder haengt. Sie nennt das Restaurant, nie das Konto, nie den Text eines
 // Fehlers.
+//
+// Die Gruende stehen in `@fluvo/schemas`, weil derselbe Grund ins Betreiber-Protokoll geht und die Datenbank die Liste
+// prueft. Hier gelten nur die einer laufenden Sitzung; das ausgleichende Ende eines nicht geschriebenen Beginns
+// (`start_not_recorded`) schreibt der Einloese-Weg selbst, ohne Sitzung.
+export const STAFF_ACCESS_END_REASONS = CUSTOMER_ACCESS_SESSION_END_REASONS;
 
-export const STAFF_ACCESS_END_REASONS = [
-  // Noch ohne Aufrufer: gehoert zum Weg „Zugriff beenden“ und steht schon hier, damit die Gruende an einer Stelle
-  // vollstaendig sind.
-  'left',
-  'displaced',
-  'expired',
-  'operator_session_ended',
-  'account_invalid',
-  'shutdown',
-] as const;
-
-export type StaffAccessEndReason = (typeof STAFF_ACCESS_END_REASONS)[number];
+export type StaffAccessEndReason = CustomerAccessSessionEndReason;
 
 export type StaffAccessEndSink = (
   access: EndedStaffAccess,

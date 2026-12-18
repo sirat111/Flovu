@@ -4,7 +4,7 @@ import { appendOperatorAudit, withOperator } from '@fluvo/db/operator';
 import {
   OPERATOR_AUDIT_ACTIONS,
   OPERATOR_CUSTOMER_AUDIT_ACTIONS,
-  type OperatorCustomerAuditAction,
+  type OperatorAuditEntry,
 } from '@fluvo/schemas';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closeQuietly, connectMigrator, type DbClient } from './helpers/db-clients.js';
@@ -99,22 +99,18 @@ describe('operator_audit_log for access to a customer', () => {
     async (action) => {
       const helperAccount = await newAccount(operator);
       const customerTenantId = randomUUID();
-      // Das Prädikat stimmt, weil ACCESS_ACTIONS nur Beginn und Ende des Zugriffs nennt: beides Kunden-Handlungen ohne
-      // Feldnamen, also nie `operator.billing_details_changed`.
-      const entry = OPERATOR_CUSTOMER_AUDIT_ACTIONS.find(
-        (known): known is OperatorCustomerAuditAction => known === action,
-      );
       // Fehlt die Handlung in der Liste des Schemas, gibt es keinen gültigen Eintrag, den der Helfer schreiben könnte.
-      expect(entry).toBe(action);
+      expect(OPERATOR_CUSTOMER_AUDIT_ACTIONS).toContain(action);
+      // Das Ende nennt seinen Grund (ADR 0075 Punkt 4, Migration 0070), der Beginn nie.
+      const entry: OperatorAuditEntry | undefined =
+        action === 'operator.customer_access_started'
+          ? { action, accountId: helperAccount, customerTenantId, via: 'web' }
+          : action === 'operator.customer_access_ended'
+            ? { action, accountId: helperAccount, customerTenantId, endReason: 'left', via: 'web' }
+            : undefined;
+      expect(entry).toBeDefined();
       if (entry === undefined) return;
-      await withOperator((tx) =>
-        appendOperatorAudit(tx, {
-          action: entry,
-          accountId: helperAccount,
-          customerTenantId,
-          via: 'web',
-        }),
-      );
+      await withOperator((tx) => appendOperatorAudit(tx, entry));
       const read = await withOperator((tx) =>
         tx.execute(
           sql`select action, customer_tenant_id from operator_audit_log where account_id = ${helperAccount}`,

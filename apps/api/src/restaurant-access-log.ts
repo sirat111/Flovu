@@ -90,8 +90,10 @@ function fieldOf(value: unknown, field: 'code' | 'cause'): unknown {
 //
 // Beginn: Es darf nie einer allein stehen bleiben, denn ohne beide Eintraege entsteht der Zugriff nicht. Scheitert das
 // Betreiber-Protokoll, wird das Restaurant gar nicht erst beschrieben. Scheitert danach das Restaurant, bekommt das
-// Betreiber-Protokoll ein Ende zu dem Beginn, der schon steht (es ist unveraenderlich, zuruecknehmen geht nicht), und
-// der urspruengliche Fehler geht weiter.
+// Betreiber-Protokoll ein Ende zu dem Beginn, der schon steht (es ist unveraenderlich, zuruecknehmen geht nicht), mit
+// dem Grund `start_not_recorded`, und der urspruengliche Fehler geht weiter.
+//
+// Ins Protokoll des Restaurants geht kein Grund: `operator.left` nennt nur den Betreiber.
 //
 // Ende: Der Zugriff ist im Speicher schon beendet, einen zweiten Versuch gibt es nicht. Darum wird jedes Protokoll
 // versucht, auch wenn das andere scheitert, und danach geworfen.
@@ -105,7 +107,7 @@ export function pairedAccessAudit(
       await restaurantLog(entry);
     } catch (error) {
       try {
-        await operatorLog({ ...entry, event: 'ended' });
+        await operatorLog({ ...entry, event: 'ended', reason: 'start_not_recorded' });
       } catch (compensation) {
         throw new PairedAccessAuditFailed([error, compensation]);
       }

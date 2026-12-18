@@ -37,7 +37,7 @@ describe('the reason of each end in the log', () => {
     const first = await enter(h, RESTAURANT_A);
     const second = await enter(h, RESTAURANT_B);
     expect(loggedEnds(h)).toEqual([loggedEnd('displaced', RESTAURANT_A)]);
-    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A)]);
+    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A, 'displaced')]);
     expectNoSecretsIn(h, [first.ticket, first.session, second.ticket, second.session]);
   });
 
@@ -48,7 +48,7 @@ describe('the reason of each end in the log', () => {
     expect((await useAccess(h, access.session)).statusCode).toBe(401);
     expect((await useAccess(h, access.session)).statusCode).toBe(401);
     expect(loggedEnds(h)).toEqual([loggedEnd('account_invalid', RESTAURANT_A)]);
-    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A)]);
+    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A, 'account_invalid')]);
     expectNoSecretsIn(h, [access.ticket, access.session]);
   });
 
@@ -60,7 +60,7 @@ describe('the reason of each end in the log', () => {
     await h.ticks.fire();
     await h.ticks.fire();
     expect(loggedEnds(h)).toEqual([loggedEnd('expired', RESTAURANT_A)]);
-    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A)]);
+    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A, 'expired')]);
     expectNoSecretsIn(h, [access.ticket, access.session]);
   });
 
@@ -93,9 +93,9 @@ describe('the reason of each end in the log', () => {
       loggedEnd('expired', RESTAURANT_A),
     ]);
     expect(endedEntries(h)).toEqual([
-      ended(RESTAURANT_A),
-      ended(RESTAURANT_B),
-      ended(RESTAURANT_A, OTHER_ACCOUNT),
+      ended(RESTAURANT_A, 'displaced'),
+      ended(RESTAURANT_B, 'account_invalid'),
+      ended(RESTAURANT_A, 'expired', OTHER_ACCOUNT),
     ]);
     expectNoSecretsIn(h, [displacing.ticket, displacing.session, other.ticket, other.session]);
   });

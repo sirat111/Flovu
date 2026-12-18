@@ -139,11 +139,17 @@ function setCookies(res: LightMyRequestResponse): string[] {
   return Array.isArray(header) ? header : [String(header)];
 }
 
-const entry = (event: StaffAccessAuditEntry['event']): StaffAccessAuditEntry => ({
-  event,
+const STARTED: StaffAccessAuditEntry = {
+  event: 'started',
   accountId: ACCOUNT,
   tenantId: RESTAURANT,
-});
+};
+// Das ausgleichende Ende nennt, warum es steht: Der Beginn kam im Protokoll des Restaurants nicht an.
+const ENDED_NOT_RECORDED: StaffAccessAuditEntry = {
+  ...STARTED,
+  event: 'ended',
+  reason: 'start_not_recorded',
+};
 
 describe('a start the restaurant log cannot write, through the whole app', () => {
   it('answers 500 without cookie, ends the session, closes the operator log and reports the SQLSTATE', async () => {
@@ -171,8 +177,8 @@ describe('a start the restaurant log cannot write, through the whole app', () =>
     }
 
     // Kein Beginn bleibt allein im Betreiber-Protokoll stehen.
-    expect(h.operatorLog).toEqual([entry('started'), entry('ended')]);
-    expect(h.restaurantLog).toEqual([entry('started')]);
+    expect(h.operatorLog).toEqual([STARTED, ENDED_NOT_RECORDED]);
+    expect(h.restaurantLog).toEqual([STARTED]);
 
     expect(h.reports).toEqual(
       expect.arrayContaining([

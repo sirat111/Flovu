@@ -53,7 +53,10 @@ describe('closing the app with running accesses', () => {
     const second = await enter(h, RESTAURANT_B, OTHER_ACCOUNT);
     await h.app.close();
     expect(endedEntries(h)).toEqual(
-      expect.arrayContaining([ended(RESTAURANT_A), ended(RESTAURANT_B, OTHER_ACCOUNT)]),
+      expect.arrayContaining([
+        ended(RESTAURANT_A, 'shutdown'),
+        ended(RESTAURANT_B, 'shutdown', OTHER_ACCOUNT),
+      ]),
     );
     expect(endedEntries(h)).toHaveLength(2);
     expect(loggedEnds(h)).toEqual(
@@ -76,7 +79,7 @@ describe('closing the app with running accesses', () => {
     );
     await enter(h, RESTAURANT_A);
     await h.app.close();
-    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A)]);
+    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A, 'shutdown')]);
     expect(h.store.storedKeys()).toEqual([]);
   });
 
@@ -86,7 +89,7 @@ describe('closing the app with running accesses', () => {
     await h.app.ready();
     h.clock.advance(STAFF_ACCESS_IDLE_MS);
     await h.app.close();
-    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A)]);
+    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A, 'shutdown')]);
     expect(loggedEnds(h)).toEqual([loggedEnd('shutdown', RESTAURANT_A)]);
   });
 
@@ -98,7 +101,10 @@ describe('closing the app with running accesses', () => {
     await h.ticks.fire();
     await enter(h, RESTAURANT_B, OTHER_ACCOUNT);
     await h.app.close();
-    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A), ended(RESTAURANT_B, OTHER_ACCOUNT)]);
+    expect(endedEntries(h)).toEqual([
+      ended(RESTAURANT_A, 'expired'),
+      ended(RESTAURANT_B, 'shutdown', OTHER_ACCOUNT),
+    ]);
     expect(loggedEnds(h)).toEqual([
       loggedEnd('expired', RESTAURANT_A),
       loggedEnd('shutdown', RESTAURANT_B),
@@ -133,11 +139,14 @@ describe('closing the app with running accesses', () => {
       loggedEnd('expired', RESTAURANT_A),
       loggedEnd('shutdown', RESTAURANT_B),
     ]);
-    expect(endedEntries(h)).toEqual([ended(RESTAURANT_B, OTHER_ACCOUNT)]);
+    expect(endedEntries(h)).toEqual([ended(RESTAURANT_B, 'shutdown', OTHER_ACCOUNT)]);
     release.resolve();
     await pass;
     await closing;
-    expect(endedEntries(h)).toEqual([ended(RESTAURANT_B, OTHER_ACCOUNT), ended(RESTAURANT_A)]);
+    expect(endedEntries(h)).toEqual([
+      ended(RESTAURANT_B, 'shutdown', OTHER_ACCOUNT),
+      ended(RESTAURANT_A, 'expired'),
+    ]);
     expect(loggedEnds(h)).toHaveLength(2);
     expect(h.ticks.scheduled()).toEqual([]);
   });
@@ -148,7 +157,7 @@ describe('closing the app with running accesses', () => {
     await enter(h, RESTAURANT_B, OTHER_ACCOUNT);
     h.audit.failWhen((entry) => isEnd(entry) && entry.tenantId === RESTAURANT_A);
     await h.app.close();
-    expect(endedEntries(h)).toEqual([ended(RESTAURANT_B, OTHER_ACCOUNT)]);
+    expect(endedEntries(h)).toEqual([ended(RESTAURANT_B, 'shutdown', OTHER_ACCOUNT)]);
     expect(loggedEnds(h)).toHaveLength(2);
     expect(linesWith(h, 'staff_access.audit_failed')).toHaveLength(1);
     expectNoSecretsIn(h, [first.ticket, first.session]);
@@ -169,7 +178,7 @@ describe('closing the app while an end is being written', () => {
     expect(closed).toBe(false);
     release.resolve();
     await closing;
-    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A)]);
+    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A, 'shutdown')]);
     expect(linesWith(h, 'staff_access.shutdown_end_timed_out')).toEqual([]);
   });
 
@@ -187,7 +196,7 @@ describe('closing the app while an end is being written', () => {
     await vi.advanceTimersByTimeAsync(1);
     await closing;
     expect(closed).toBe(true);
-    expect(h.audit.attempted).toEqual(expect.arrayContaining([ended(RESTAURANT_A)]));
+    expect(h.audit.attempted).toEqual(expect.arrayContaining([ended(RESTAURANT_A, 'shutdown')]));
     const timedOut = linesWith(h, 'staff_access.shutdown_end_timed_out');
     expect(timedOut).toHaveLength(1);
     expect(JSON.parse(timedOut[0] ?? '')).toMatchObject({ level: 40 });
@@ -233,7 +242,10 @@ describe('the order of shutdown', () => {
     await reached.promise;
     try {
       expect(endedEntries(h)).toEqual(
-        expect.arrayContaining([ended(RESTAURANT_A), ended(RESTAURANT_B, OTHER_ACCOUNT)]),
+        expect.arrayContaining([
+          ended(RESTAURANT_A, 'shutdown'),
+          ended(RESTAURANT_B, 'shutdown', OTHER_ACCOUNT),
+        ]),
       );
       expect(endedEntries(h)).toHaveLength(2);
     } finally {
@@ -373,7 +385,7 @@ describe('a shutdown that only waits for a hanging account check', () => {
     await vi.advanceTimersByTimeAsync(closeTimeoutMs);
     expect(closed).toBe(true);
     await closing;
-    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A)]);
+    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A, 'shutdown')]);
     expect(linesWith(h, 'staff_access.shutdown_end_timed_out')).toEqual([]);
     const stuck = linesWith(h, 'staff_access.shutdown_sweep_stop_timed_out');
     expect(stuck).toHaveLength(1);

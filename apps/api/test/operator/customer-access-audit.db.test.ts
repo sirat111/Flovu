@@ -325,6 +325,8 @@ describe('the start of an operator access in operator_audit_log', () => {
       via: 'web',
       customer_tenant_id: tenantA,
       changed_fields: null,
+      // Den Grund nennt nur ein Ende (Migration 0070).
+      end_reason: null,
     });
     expect(row?.in_window).toBe(true);
     for (const secret of [ticket, cookie.slice(STAFF_ACCESS_COOKIE_NAME.length + 1), SOURCE]) {

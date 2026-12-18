@@ -1,18 +1,26 @@
+import type { CustomerAccessEndReason } from '@fluvo/schemas';
 import type { FastifyBaseLogger } from 'fastify';
 
 // Beginn und Ende eines Zugriffs im Betreiber-Protokoll (ADR 0075 Punkt 4, Nachtrag 2026-12-14 Punkt 5). Das Schreiben
 // selbst ist Betreiber-Code und kommt von der Einhaengestelle als Funktion herein; diese Datei kennt weder ihn noch
-// die Datenbank. Sie importiert bewusst nichts ausser dem Logger-Typ, damit auch der Betreiber-Ordner die Form des
-// Eintrags von hier nehmen kann.
+// die Datenbank. Sie importiert bewusst nur Typen (Logger, Liste der Gruende aus `@fluvo/schemas`), damit auch der
+// Betreiber-Ordner die Form des Eintrags von hier nehmen kann.
 //
 // Der Beginn ist Voraussetzung des Zugriffs und wird vom Einloese-Weg selbst geschrieben. Ein Ende dagegen haelt
-// nichts auf: Der Zugriff ist im Speicher schon beendet, wenn es geschrieben wird.
+// nichts auf: Der Zugriff ist im Speicher schon beendet, wenn es geschrieben wird. Ein Ende nennt immer seinen Grund,
+// ein Beginn nie.
 
-export interface StaffAccessAuditEntry {
-  readonly event: 'started' | 'ended';
+interface StaffAccessAuditSubject {
   readonly accountId: string;
   readonly tenantId: string;
 }
+
+export type StaffAccessAuditEntry =
+  | (StaffAccessAuditSubject & { readonly event: 'started' })
+  | (StaffAccessAuditSubject & {
+      readonly event: 'ended';
+      readonly reason: CustomerAccessEndReason;
+    });
 
 export type StaffAccessAuditWrite = (entry: StaffAccessAuditEntry) => Promise<void>;
 
@@ -22,8 +30,14 @@ export interface EndedStaffAccess {
   readonly tenantId: string;
 }
 
-// Schreibt das Ende einer Sitzung und wirft nie.
+// Schreibt das Ende einer Sitzung mit festem Grund und wirft nie; fuer Stellen, die nur die Sitzung kennen.
 export type StaffAccessEndRecorder = (access: EndedStaffAccess) => Promise<void>;
+
+// Schreibt das Ende einer Sitzung mit seinem Grund und wirft nie.
+export type StaffAccessEndWriter = (
+  access: EndedStaffAccess,
+  reason: CustomerAccessEndReason,
+) => Promise<void>;
 
 export interface StaffAccessEndRecorderOptions {
   readonly write: StaffAccessAuditWrite;
@@ -37,13 +51,14 @@ export interface StaffAccessEndRecorderOptions {
 // haengt. In der Logzeile steht das Restaurant, nie das Konto und nie der Text des Fehlers.
 export function createStaffAccessEndRecorder(
   options: StaffAccessEndRecorderOptions,
-): StaffAccessEndRecorder {
-  return async (access) => {
+): StaffAccessEndWriter {
+  return async (access, reason) => {
     try {
       await options.write({
         event: 'ended',
         accountId: access.accountId,
         tenantId: access.tenantId,
+        reason,
       });
     } catch (error) {
       options.log.error(

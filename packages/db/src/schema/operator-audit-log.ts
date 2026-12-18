@@ -23,10 +23,15 @@ import { operatorAccounts } from './operator-accounts.js';
 // verschachtelte Liste, eine, die nicht bei 1 beginnt, und mehr Eintraege als Felder ab; doppelte Namen nur das Schema.
 // `array_ndims` steht vorn: Bei einer leeren Liste ist nur `array_lower` NULL, der Ausdruck bleibt dadurch `false`.
 //
+// Mit dem Grund des Endes eines Zugriffs (ADR 0075 Punkt 4, Migration 0070): `end_reason` nur beim Ende, aus der festen
+// Liste `CUSTOMER_ACCESS_END_REASONS` in `@fluvo/schemas` (dass der CHECK genau diese Liste nennt, belegt
+// packages/db/test/operator-audit-end-reason.db.test.ts). Leer erlaubt, auch beim Ende: Zeilen von vorher haben keinen
+// Grund, und nachtragen geht nicht. Ein neues Ende nennt ihn immer; das verlangt das Schema.
+//
 // Eintraege nur ueber `appendOperatorAudit` (`@fluvo/db/operator`), nicht ueber `insert(operatorAuditLog)`: Der
 // Query-Builder schreibt jede Spalte in die Zielliste (`default` fuer die nicht gesetzten) und braucht dafuer
-// INSERT auf allen; vergeben ist es nur auf `action`, `account_id`, `via`, `customer_tenant_id` und `changed_fields`
-// (42501).
+// INSERT auf allen; vergeben ist es nur auf `action`, `account_id`, `via`, `customer_tenant_id`, `changed_fields` und
+// `end_reason` (42501).
 export const operatorAuditLog = pgTable(
   'operator_audit_log',
   {
@@ -37,6 +42,7 @@ export const operatorAuditLog = pgTable(
     via: text('via').notNull(),
     customerTenantId: uuid('customer_tenant_id'),
     changedFields: text('changed_fields').array(),
+    endReason: text('end_reason'),
   },
   (t) => [
     // Fuer den Befehl `status`: Zeilen eines Kontos je Handlung, neueste zuerst (Migration 0057).
@@ -56,6 +62,14 @@ export const operatorAuditLog = pgTable(
     check(
       'operator_audit_log_changed_fields_names_ck',
       sql`changed_fields is null or (array_ndims(changed_fields) is not distinct from 1 and array_lower(changed_fields, 1) = 1 and cardinality(changed_fields) <= 10 and changed_fields <@ array['company_name', 'street', 'postal_code', 'city', 'country', 'tax_number', 'vat_id', 'contact_name', 'contact_email', 'contact_phone'])`,
+    ),
+    check(
+      'operator_audit_log_end_reason_ck',
+      sql`end_reason is null or action = 'operator.customer_access_ended'`,
+    ),
+    check(
+      'operator_audit_log_end_reason_values_ck',
+      sql`end_reason is null or end_reason in ('left', 'displaced', 'expired', 'operator_session_ended', 'account_invalid', 'shutdown', 'start_not_recorded')`,
     ),
     check(
       'operator_audit_log_account_ck',

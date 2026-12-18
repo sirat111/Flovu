@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CustomerAccessEndReasonSchema } from './customer-access.js';
 import { OperatorBillingDetailFieldSchema } from './operator-billing-details.js';
 
 // Handlungen im Protokoll des Betreiber-Bereichs (ADR 0071 Punkt 6): eine feste Liste statt eines Namensmusters.
@@ -57,21 +58,24 @@ export type OperatorAuditVia = z.infer<typeof OperatorAuditViaSchema>;
 
 // Ein Eintrag nennt das Konto genau dann nicht, wenn der eingetippte Name unbekannt war. Der Name selbst wird nie
 // gespeichert, er könnte ein vertipptes Passwort sein. Den Kunden nennt er genau bei den Kunden-Handlungen,
-// die Namen der geänderten Felder genau bei den Rechnungsdaten (ADR 0071, Nachtrag 2026-12-16), nie einen Wert. Vier
-// Formen statt einer Zusatzprüfung, damit schon der Typ die Mischformen ausschließt. Die Datenbank prüft dasselbe mit
-// CHECKs; doppelte Feldnamen weist nur dieses Schema ab.
+// die Namen der geänderten Felder genau bei den Rechnungsdaten (ADR 0071, Nachtrag 2026-12-16), nie einen Wert, den
+// Grund genau beim Ende eines Zugriffs (ADR 0075 Punkt 4, Migration 0070). Fünf Formen statt einer Zusatzprüfung,
+// damit schon der Typ die Mischformen ausschließt. Die Datenbank prüft dasselbe mit CHECKs; doppelte Feldnamen weist
+// nur dieses Schema ab. Ein Ende ohne Grund lässt die Datenbank zu, weil Zeilen von vor Migration 0070 keinen haben;
+// ein neues Ende nennt ihn immer.
 const UNKNOWN_LOGIN = 'operator.sign_in_unknown_login';
 const BILLING_DETAILS_CHANGED = 'operator.billing_details_changed';
+const CUSTOMER_ACCESS_ENDED = 'operator.customer_access_ended';
 // Jede Handlung ausser dem unbekannten Namen und denen mit Kunden; sie nennt immer ein Konto und nie einen Kunden.
 const OperatorAccountAuditActionSchema = OperatorAuditActionSchema.exclude([
   UNKNOWN_LOGIN,
   ...OPERATOR_CUSTOMER_AUDIT_ACTIONS,
 ]);
 export type OperatorAccountAuditAction = z.infer<typeof OperatorAccountAuditActionSchema>;
-// Die Kunden-Handlungen ohne Feldnamen.
+// Die Kunden-Handlungen ohne Feldnamen und ohne Grund.
 const OperatorCustomerAuditActionSchema = z
   .enum(OPERATOR_CUSTOMER_AUDIT_ACTIONS)
-  .exclude([BILLING_DETAILS_CHANGED]);
+  .exclude([BILLING_DETAILS_CHANGED, CUSTOMER_ACCESS_ENDED]);
 export type OperatorCustomerAuditAction = z.infer<typeof OperatorCustomerAuditActionSchema>;
 
 export const OperatorAuditEntrySchema = z.union([
@@ -107,6 +111,15 @@ export const OperatorAuditEntrySchema = z.union([
         .array(OperatorBillingDetailFieldSchema)
         .min(1)
         .refine((fields) => new Set(fields).size === fields.length),
+      via: OperatorAuditViaSchema,
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal(CUSTOMER_ACCESS_ENDED),
+      accountId: z.uuid(),
+      customerTenantId: z.uuid(),
+      endReason: CustomerAccessEndReasonSchema,
       via: OperatorAuditViaSchema,
     })
     .strict(),

@@ -10,8 +10,8 @@ import { connectOperator } from './helpers/operator-client.js';
 
 // Konto-Spalten und Protokoll der Betreiber-Anmeldung (ADR 0071 Punkt 6, Migration nach 0055). `fluvo_operator` liest
 // und legt Konten an (mit `id` aus dem Code) und ändert nur die Spalten der Anmeldung; `login_name` und `id` nie,
-// löschen und leeren nie. Das Protokoll bleibt nur anfügbar; eingefügt werden nur Handlung, Konto, Weg, Kunde und
-// geänderte Feldnamen, die Handlung aus einer festen Liste. `fluvo_app` hat weiter keinerlei Recht. Geprüft als Laufzeitrollen; den Katalog
+// löschen und leeren nie. Das Protokoll bleibt nur anfügbar; eingefügt werden nur Handlung, Konto, Weg, Kunde,
+// geänderte Feldnamen und der Grund eines Endes, die Handlung aus einer festen Liste. `fluvo_app` hat weiter keinerlei Recht. Geprüft als Laufzeitrollen; den Katalog
 // liest die Eigentümer-Rolle.
 
 const OPERATOR = 'fluvo_operator';
@@ -294,7 +294,7 @@ describe('operator_audit_log with account and way', () => {
     expect([...new Set(listed)].sort()).toEqual([...OPERATOR_AUDIT_ACTIONS].sort());
   });
 
-  it('lets fluvo_operator insert only action, account, way, customer and changed fields', async () => {
+  it('lets fluvo_operator insert only action, account, way, customer, changed fields and end reason', async () => {
     const result = await migrator.query<{ column_name: string }>(
       `select a.attname as column_name
          from pg_attribute a
@@ -308,6 +308,7 @@ describe('operator_audit_log with account and way', () => {
       'action',
       'changed_fields',
       'customer_tenant_id',
+      'end_reason',
       'via',
     ]);
   });
