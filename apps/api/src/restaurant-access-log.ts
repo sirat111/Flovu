@@ -5,7 +5,11 @@ import {
   type RecordOperatorAccessError,
   type RecordOperatorAccessInput,
 } from '@fluvo/schemas';
-import type { StaffAccessAuditEntry, StaffAccessAuditWrite } from './staff-access/access-audit.js';
+import {
+  StaffAccessStartLeftOpen,
+  type StaffAccessAuditEntry,
+  type StaffAccessAuditWrite,
+} from './staff-access/access-audit.js';
 
 // Beginn und Ende eines Betreiber-Zugriffs im Event-Log des Restaurants (ADR 0075 Punkt 4), damit der Inhaber sie im
 // eigenen Protokoll sieht. Das ist der normale Restaurant-Weg (`withTenant`, Rolle `fluvo_app`, RLS) und darum weder
@@ -91,7 +95,8 @@ function fieldOf(value: unknown, field: 'code' | 'cause'): unknown {
 // Beginn: Es darf nie einer allein stehen bleiben, denn ohne beide Eintraege entsteht der Zugriff nicht. Scheitert das
 // Betreiber-Protokoll, wird das Restaurant gar nicht erst beschrieben. Scheitert danach das Restaurant, bekommt das
 // Betreiber-Protokoll ein Ende zu dem Beginn, der schon steht (es ist unveraenderlich, zuruecknehmen geht nicht), mit
-// dem Grund `start_not_recorded`, und der urspruengliche Fehler geht weiter.
+// dem Grund `start_not_recorded`, und der urspruengliche Fehler geht weiter. Scheitert auch dieses Ende, bleibt der
+// Beginn offen stehen; das sagt `StaffAccessStartLeftOpen`, damit der Einloese-Weg die Luecke benennt.
 //
 // Ins Protokoll des Restaurants geht kein Grund: `operator.left` nennt nur den Betreiber.
 //
@@ -109,7 +114,9 @@ export function pairedAccessAudit(
       try {
         await operatorLog({ ...entry, event: 'ended', reason: 'start_not_recorded' });
       } catch (compensation) {
-        throw new PairedAccessAuditFailed([error, compensation]);
+        const failures: readonly [unknown, unknown] = [error, compensation];
+        const both = new PairedAccessAuditFailed(failures);
+        throw new StaffAccessStartLeftOpen(both, failures, both.code);
       }
       throw error;
     }

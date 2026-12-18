@@ -28,7 +28,8 @@ export interface StaffAccessSweepLoopOptions {
   readonly ticker?: Ticker;
   // Laeuft am Anfang jedes Durchlaufs mit dessen Uhr, vor der Suche nach Abgelaufenem. Die Einhaengestelle raeumt hier
   // die abgelaufenen Betreiber-Sitzungen weg, deren Ende den Zugriff des Kontos beendet (ADR 0075 Punkt 2); so kennt
-  // der Takt keinen Betreiber-Code. Ein Wurf zaehlt wie ein gescheiterter Durchlauf.
+  // der Takt keinen Betreiber-Code. Ein Wurf wird geloggt und gemeldet wie ein gescheiterter Durchlauf, haelt den
+  // Durchlauf aber nicht auf.
   readonly beforePass?: (now: Date) => void;
 }
 
@@ -115,12 +116,29 @@ export function createStaffAccessSweepLoop(
     }
   }
 
+  // Ein werfender Schritt vor dem Durchlauf haelt den Durchlauf nicht auf: Abgelaufene Zugriffe enden trotzdem, und die
+  // Kontopruefung laeuft. Eigene Zeile, Meldung wie bei einem gescheiterten Durchlauf und mit dessen Fenster.
+  function runBeforePass(): void {
+    if (beforePass === undefined) return;
+    try {
+      beforePass(now());
+    } catch (error) {
+      log.error(
+        { event: 'staff_access.sweep_before_pass_failed', error_class: errorClassOf(error) },
+        'staff access: step before the sweep pass failed, pass goes on',
+      );
+      if (passReportGate.firstInWindow(now())) {
+        reportStaffAccessProblem(report, { type: 'pass_failed' }, error);
+      }
+    }
+  }
+
   // Ein werfender Durchlauf beendet die Schleife nicht: laut loggen, im naechsten Takt weiter. Die abgelaufenen
   // Sitzungen sind mit `sweep` alle auf einmal aus dem Speicher; ihre Enden laufen deshalb nebeneinander an, damit jede
   // sofort ihre Logzeile hat, auch wenn das Herunterfahren das Warten auf das Schreiben abbricht. `end` wirft nie.
   async function runOnce(): Promise<void> {
     try {
-      beforePass?.(now());
+      runBeforePass();
       await Promise.all(store.sweep(now()).map((expired) => ending.end(expired, 'expired')));
       await checkAccounts();
     } catch (error) {

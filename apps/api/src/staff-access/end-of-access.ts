@@ -6,7 +6,11 @@ import {
 } from '@fluvo/schemas';
 import type { FastifyBaseLogger } from 'fastify';
 import type { ErrorReportPoint } from '../error-report/point.js';
-import type { EndedStaffAccess, StaffAccessEndRecorder } from './access-audit.js';
+import type {
+  EndedStaffAccess,
+  StaffAccessEndRecorder,
+  StaffAccessStartLeftOpen,
+} from './access-audit.js';
 
 // Eine Stelle fuer jedes Ende eines Zugriffs auf den Betrieb eines Restaurants (ADR 0075 Punkt 2 und 4). Wer eine
 // Sitzung aus dem Speicher nimmt, reicht sie mit seinem Grund hierher; weil der Speicher jede nur einmal herausgibt,
@@ -35,6 +39,10 @@ export type StaffAccessReportPoint = Pick<ErrorReportPoint, 'server'>;
 const PROBLEM_KINDS = {
   customer_access_end_sink_failed: 'server.operator_audit_failed',
   customer_access_shutdown_timed_out: 'server.operator_audit_failed',
+  // Ein Beginn steht im Betreiber-Protokoll ohne sein ausgleichendes Ende.
+  customer_access_start_left_open: 'server.operator_audit_failed',
+  // Das Ende mit der Betreiber-Sitzung liess sich nicht anstossen oder lehnte ab; womoeglich fehlt es im Protokoll.
+  operator_session_end_failed: 'server.operator_audit_failed',
   account_check_failed: 'server.customer_access_sweep_failed',
   pass_failed: 'server.customer_access_sweep_failed',
 } as const satisfies Record<string, ServerErrorKind>;
@@ -53,14 +61,27 @@ export function reportStaffAccessProblem(
   });
 }
 
+export type StaffAccessEnd = (
+  access: EndedStaffAccess,
+  reason: StaffAccessEndReason,
+) => Promise<void>;
+
 export interface StaffAccessEnding {
   // Wirft nie: Der Zugriff ist schon beendet, wenn sie gerufen wird. War die Sitzung beim Herausnehmen schon
   // abgelaufen (`expired`), heisst das Ende `expired`, gleich welchen Grund der Weg nennt, der sie nahm.
-  end(access: EndedStaffAccess, reason: StaffAccessEndReason): Promise<void>;
+  end: StaffAccessEnd;
   // Fuer Stellen, die nur die Sitzung kennen; der Grund steht fest.
   recorderFor(reason: StaffAccessEndReason): StaffAccessEndRecorder;
-  // Restaurants der Enden, deren Senken noch nicht fertig sind, je Ende ein Eintrag. Fuer die Warnung beim
-  // Herunterfahren: Nur so laesst sich sagen, was im Protokoll womoeglich fehlt.
+  // Eine Einloesung, deren Beginn noch geschrieben wird: Endet ihr Zugriff dabei, schreibt sie sein Ende selbst. Bis
+  // `work` fertig ist, zaehlt sie deshalb als ein ausstehendes Ende in diesem Restaurant, fuer `settled` und fuer die
+  // Warnung beim Herunterfahren. Ihr eigenes Ende gibt sie ueber das hereingereichte `end` weiter, das nicht noch
+  // einmal zaehlt. Gibt das Ergebnis von `work` zurueck, auch dessen Ablehnung.
+  whileStarting<T>(tenantId: string, work: (end: StaffAccessEnd) => Promise<T>): Promise<T>;
+  // Ein Beginn steht im Betreiber-Protokoll ohne sein ausgleichendes Ende: feste Logzeile mit Restaurant und Klassen
+  // der Ursachen, Meldung mit dem Restaurant. Wirft nicht.
+  startLeftOpen(tenantId: string, error: StaffAccessStartLeftOpen): void;
+  // Restaurants der Enden, deren Senken noch nicht fertig sind, je Ende ein Eintrag, dazu je laufende Einloesung einer.
+  // Fuer die Warnung beim Herunterfahren: Nur so laesst sich sagen, was im Protokoll womoeglich fehlt.
   pendingTenants(): string[];
   // Erfuellt sich, wenn jedes jetzt laufende Ende fertig ist; lehnt nie ab. Fuer das Herunterfahren, damit auch ein
   // Ende fertig wird, auf das niemand wartet (das Ende der Betreiber-Sitzung, siehe `app.ts`).
@@ -80,16 +101,54 @@ export function createStaffAccessEnding(options: StaffAccessEndingOptions): Staf
   // Je laufendem Ende ein eigener Eintrag, damit zwei Enden im selben Restaurant getrennt zaehlen.
   const pending = new Map<{ readonly tenantId: string }, Promise<void>>();
 
-  async function end(access: EndedStaffAccess, named: StaffAccessEndReason): Promise<void> {
+  // Logzeile und Senken, ohne als ausstehend zu zaehlen; das tut der Aufrufer.
+  async function finish(access: EndedStaffAccess, named: StaffAccessEndReason): Promise<void> {
     const reason: StaffAccessEndReason = access.expired === true ? 'expired' : named;
     log.info(
       { event: 'staff_access.ended', reason, tenant_id: access.tenantId },
       'staff access: access ended',
     );
+    await handOn(access, reason);
+  }
+
+  async function end(access: EndedStaffAccess, named: StaffAccessEndReason): Promise<void> {
     const entry = { tenantId: access.tenantId };
-    const writing = handOn(access, reason).finally(() => pending.delete(entry));
+    const writing = finish(access, named).finally(() => pending.delete(entry));
     pending.set(entry, writing);
     await writing;
+  }
+
+  async function whileStarting<T>(
+    tenantId: string,
+    work: (endHere: StaffAccessEnd) => Promise<T>,
+  ): Promise<T> {
+    const entry = { tenantId };
+    const running = work(finish);
+    // Fuer `settled` zaehlt nur, dass sie fertig ist; ihre Ablehnung bekommt der Aufrufer ueber `await running`.
+    pending.set(
+      entry,
+      running.then(
+        () => undefined,
+        () => undefined,
+      ),
+    );
+    try {
+      return await running;
+    } finally {
+      pending.delete(entry);
+    }
+  }
+
+  function startLeftOpen(tenantId: string, error: StaffAccessStartLeftOpen): void {
+    log.error(
+      {
+        event: 'staff_access.start_left_open',
+        tenant_id: tenantId,
+        cause_classes: error.causeClasses,
+      },
+      'staff access: start of an access stands in the operator log without its end',
+    );
+    reportStaffAccessProblem(report, { type: 'customer_access_start_left_open', tenantId }, error);
   }
 
   // Der Reihe nach, und eine scheiternde Senke haelt die uebrigen nicht auf; auch ein synchroner Wurf landet hier.
@@ -119,6 +178,8 @@ export function createStaffAccessEnding(options: StaffAccessEndingOptions): Staf
   return {
     end,
     recorderFor: (reason) => (access) => end(access, reason),
+    whileStarting,
+    startLeftOpen,
     pendingTenants: () => [...pending.keys()].map((entry) => entry.tenantId),
     settled: async () => {
       await Promise.allSettled(pending.values());

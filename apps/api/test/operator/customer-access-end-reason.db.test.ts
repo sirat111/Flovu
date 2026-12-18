@@ -23,6 +23,7 @@ import {
 } from '../../src/staff-access/session-store.js';
 import { movableClock } from '../helpers/clock.js';
 import { manualTicker } from '../helpers/manual-ticker.js';
+import { deferred } from '../staff-access/ending-support.js';
 import {
   adminDeps,
   closeOpenedApps,
@@ -249,7 +250,90 @@ describe('two restaurants and the reason of an end', () => {
       restaurantEntry('operator.entered', inB),
     ]);
   });
+
+  it('a displaced access in A ends only in A, and B holds just the start of the new access', async () => {
+    const h = dbHarness();
+    const account = await createAccount(h.clock);
+    await enter(h, account, tenantA);
+    await enter(h, account, tenantB);
+    expect(await reasonRowsOf(account.accountId)).toEqual([
+      started(tenantA),
+      ended(tenantA, 'displaced'),
+      started(tenantB),
+    ]);
+    expect(await restaurantEntriesOf(tenantA, account)).toEqual([
+      restaurantEntry('operator.entered', account),
+      restaurantEntry('operator.left', account),
+    ]);
+    expect(await restaurantEntriesOf(tenantB, account)).toEqual([
+      restaurantEntry('operator.entered', account),
+    ]);
+  });
+
+  // Laeuft ein Zugriff in A und wird ein Ticket fuer B eingeloest, endet A als verdraengt. Endet die Betreiber-Sitzung,
+  // waehrend der Beginn in B geschrieben wird, endet auch B, mit dem Ende der Betreiber-Sitzung als Grund. Jedes
+  // Restaurant sieht nur Beginn und Ende des eigenen Zugriffs.
+  it('an operator session ending while the start in B is written leaves A and B each in their own log only', async () => {
+    const reachedStartInB = deferred<void>();
+    const releaseStartInB = deferred<void>();
+    const paired = pairedAccessAudit(writeCustomerAccessAudit, writeRestaurantAccessLog);
+    const h = auditedHarness(async (entry) => {
+      if (entry.event === 'started' && entry.tenantId === tenantB) {
+        reachedStartInB.resolve();
+        await releaseStartInB.promise;
+      }
+      await paired(entry);
+    });
+    const account = await createAccount(h.clock);
+    const operatorCookie = await signIn(h, account);
+    await enter(h, account, tenantA);
+    const answer = redeem(h, await issueTicket(h, account, tenantB));
+    await reachedStartInB.promise;
+    expect((await signOut(h, operatorCookie)).statusCode).toBe(204);
+    releaseStartInB.resolve();
+    const res = await answer;
+    expect(res.statusCode).toBe(401);
+    expect(String(res.headers['set-cookie'] ?? '')).not.toContain(`${STAFF_ACCESS_COOKIE_NAME}=`);
+
+    expect(await reasonRowsOf(account.accountId)).toEqual([
+      started(tenantA),
+      ended(tenantA, 'displaced'),
+      started(tenantB),
+      ended(tenantB, 'operator_session_ended'),
+    ]);
+    const bothEntries = [
+      restaurantEntry('operator.entered', account),
+      restaurantEntry('operator.left', account),
+    ];
+    expect(await restaurantEntriesOf(tenantA, account)).toEqual(bothEntries);
+    expect(await restaurantEntriesOf(tenantB, account)).toEqual(bothEntries);
+  });
 });
+
+// Die App mit echter Anmeldung und dem hereingereichten Schreiben beider Protokolle.
+function auditedHarness(audit: StaffAccessAuditWrite): DbHarness {
+  const clock = movableClock(new Date('2026-12-16T10:00:00.000Z'));
+  const store = createStaffAccessStore({ randomBytes: (size: number) => randomBytes(size) });
+  const ticks = manualTicker();
+  const logLines: string[] = [];
+  const app = buildApp({
+    deps: clock.deps,
+    log: { level: 'info', stream: { write: (line: string) => void logLines.push(line) } },
+    operator: {
+      host: OPERATOR_HOST,
+      port: 443,
+      totpKey: TOTP_KEY,
+      customerAccess: {
+        restaurantOrigin: `https://${RESTAURANT_HOST}`,
+        store,
+        audit,
+        sweep: { ticker: ticks.ticker },
+      },
+    },
+  });
+  extraApps.push(app);
+  return { app, clock, store, ticks, logLines };
+}
 
 interface FailingHarness extends DbHarness {
   readonly reports: ErrorReport[];

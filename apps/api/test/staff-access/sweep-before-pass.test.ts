@@ -9,6 +9,7 @@ import {
 } from '../../src/staff-access/session-store.js';
 import { createStaffAccessSweepLoop } from '../../src/staff-access/sweep-loop.js';
 import { manualTicker } from '../helpers/manual-ticker.js';
+import { redeemTicket } from '../helpers/staff-access-redeem.js';
 
 // Der Aufraeum-Takt der Zugriffs-Sitzungen nimmt vor jedem Durchlauf einen hereingereichten Schritt mit der Uhr des
 // Takts mit (`beforePass`): Die Einhaengestelle raeumt dort die abgelaufenen Betreiber-Sitzungen weg, deren Ende den
@@ -21,6 +22,12 @@ const START = new Date('2026-12-18T09:00:00.000Z');
 const ACCOUNT = '7e57e57e-0000-4000-8000-0000000000d1';
 const RESTAURANT = '7e57e57e-0000-4000-8000-0000000000e1';
 
+const STEP_FAILURE_TEXT = 'erfundene Stoerung vor dem Durchlauf 0611';
+
+class InventedStepOutage extends Error {
+  override readonly name = 'InventedStepOutage';
+}
+
 let logger: FastifyInstance | undefined;
 
 afterEach(async () => {
@@ -29,7 +36,10 @@ afterEach(async () => {
 });
 
 function setup(beforePass: (now: Date) => void) {
-  logger = fastify({ logger: false });
+  const lines: string[] = [];
+  logger = fastify({
+    logger: { level: 'info', stream: { write: (line: string) => void lines.push(line) } },
+  });
   let now = START;
   const store = createStaffAccessStore({ randomBytes: (size) => randomBytes(size) });
   const ends: { readonly access: EndedStaffAccess; readonly reason: StaffAccessEndReason }[] = [];
@@ -52,6 +62,7 @@ function setup(beforePass: (now: Date) => void) {
   });
   return {
     store,
+    lines,
     ends,
     reports,
     ticks,
@@ -77,14 +88,14 @@ describe('the step before each sweep pass', () => {
   it('runs before the pass looks for expired accesses', async () => {
     let s: ReturnType<typeof setup> | undefined;
     const takenFirst: (EndedStaffAccess | null)[] = [];
-    s = setup(() => {
-      takenFirst.push(s?.store.endForAccount(ACCOUNT) ?? null);
+    s = setup((now) => {
+      takenFirst.push(s?.store.endForAccount(ACCOUNT, now) ?? null);
     });
     const ticket = s.store.issueTicket(
       { accountId: ACCOUNT, tenantId: RESTAURANT, credentialsMark: 'erfundener Stand' },
       START,
     );
-    expect(s.store.redeemTicket(ticket, START)).not.toBeNull();
+    expect(redeemTicket(s.store, ticket, START)).not.toBeNull();
     s.advance(STAFF_ACCESS_IDLE_MS);
     s.loop.start();
     await s.ticks.fire();
@@ -109,6 +120,41 @@ describe('the step before each sweep pass', () => {
         context: expect.objectContaining({ errorType: 'pass_failed' }),
       },
     ]);
+    await s.loop.stop();
+  });
+
+  it('lets the pass go on when the step throws: an expired access still ends, the step is logged and reported once', async () => {
+    const s = setup(() => {
+      throw new InventedStepOutage(STEP_FAILURE_TEXT);
+    });
+    const ticket = s.store.issueTicket(
+      { accountId: ACCOUNT, tenantId: RESTAURANT, credentialsMark: 'erfundener Stand' },
+      START,
+    );
+    const pending = s.store.reserveTicket(ticket, START);
+    expect(pending === null ? null : s.store.commit(pending)).toEqual({ ok: true });
+    s.advance(STAFF_ACCESS_IDLE_MS);
+    s.loop.start();
+    await s.ticks.fire();
+    expect(s.ends).toEqual([
+      { access: expect.objectContaining({ tenantId: RESTAURANT }), reason: 'expired' },
+    ]);
+    const lines = s.lines.filter((line) =>
+      line.includes('"event":"staff_access.sweep_before_pass_failed"'),
+    );
+    expect(lines).toHaveLength(1);
+    expect(JSON.parse(lines[0] ?? 'null')).toMatchObject({
+      level: 50,
+      error_class: 'InventedStepOutage',
+    });
+    expect(s.lines.join('\n')).not.toContain('"event":"staff_access.sweep_failed"');
+    expect(s.reports).toEqual([
+      {
+        kind: 'server.customer_access_sweep_failed',
+        context: expect.objectContaining({ errorType: 'pass_failed' }),
+      },
+    ]);
+    expect(s.lines.join('\n') + JSON.stringify(s.reports)).not.toContain(STEP_FAILURE_TEXT);
     await s.loop.stop();
   });
 });

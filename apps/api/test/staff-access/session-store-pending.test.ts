@@ -5,6 +5,7 @@ import {
   STAFF_ACCESS_IDLE_MS,
   type StaffAccessStore,
 } from '../../src/staff-access/session-store.js';
+import { redeemTicket } from '../helpers/staff-access-redeem.js';
 
 // Einlösen in zwei Schritten (ADR 0075 Punkt 2 und 4): `reserveTicket` verbraucht das Ticket und merkt die Sitzung nur
 // vor; erst `commit`, nach dem geschriebenen Beginn, legt sie an. Solange sie vorgemerkt ist, sieht sie kein anderer Weg
@@ -47,7 +48,7 @@ describe('a reserved session before its commit', () => {
     const ticket = ticketFor(store);
     reserve(store, ticket);
     expect(store.reserveTicket(ticket, START)).toBeNull();
-    expect(store.redeemTicket(ticket, START)).toBeNull();
+    expect(redeemTicket(store, ticket, START)).toBeNull();
   });
 
   it('is invisible to requests, the sweep and the account check, and nothing hands it out', () => {
@@ -155,7 +156,7 @@ describe('a reserved session struck before its commit', () => {
 describe('a running session displaced by a reservation', () => {
   it('is handed out at once with the reservation, so its end comes before the new start', () => {
     const store = newStore();
-    const running = store.redeemTicket(ticketFor(store, RESTAURANT_A), START);
+    const running = redeemTicket(store, ticketFor(store, RESTAURANT_A), START);
     if (running === null) throw new Error('test setup: ticket not redeemed');
     const pending = reserve(store, ticketFor(store, RESTAURANT_B));
     expect(pending.ended).toEqual({

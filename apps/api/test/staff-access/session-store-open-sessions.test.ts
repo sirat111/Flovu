@@ -6,6 +6,7 @@ import {
   STAFF_ACCESS_IDLE_MS,
   type StaffAccessStore,
 } from '../../src/staff-access/session-store.js';
+import { redeemTicket } from '../helpers/staff-access-redeem.js';
 
 // Kontoprüfung im Aufräum-Takt (ADR 0075 Punkt 2): Der Takt fragt den Speicher nach den laufenden Sitzungen, prüft je
 // Sitzung das Konto mit dem Stand der Zugangsdaten ihres Tickets und beendet sie gezielt, wenn es nicht mehr gilt.
@@ -41,7 +42,7 @@ function enter(
   credentialsMark: string = MARK,
 ): string {
   const ticket = store.issueTicket({ accountId, tenantId, credentialsMark }, now);
-  const redeemed = store.redeemTicket(ticket, now);
+  const redeemed = redeemTicket(store, ticket, now);
   if (redeemed === null) throw new Error('Testaufbau: frisches Ticket ließ sich nicht einlösen.');
   return redeemed.session;
 }
@@ -130,31 +131,31 @@ describe('endByHandle', () => {
     const session = enter(store, ACCOUNT, RESTAURANT_A, START);
     const other = enter(store, OTHER_ACCOUNT, RESTAURANT_B, START);
     const handle = handleOf(store, ACCOUNT, START);
-    expect(store.endByHandle(handle)).toEqual({
+    expect(store.endByHandle(handle, START)).toEqual({
       accountId: ACCOUNT,
       tenantId: RESTAURANT_A,
       startedAt: START,
     });
     expect(store.resolve(session, START)).toBeNull();
     expect(store.resolve(other, START)).not.toBeNull();
-    expect(store.endByHandle(handle)).toBeNull();
+    expect(store.endByHandle(handle, START)).toBeNull();
   });
 
   it('leaves nothing for the sweep or a later end', () => {
     const store = createStaffAccessStore(deps);
     const session = enter(store, ACCOUNT, RESTAURANT_A, START);
-    store.endByHandle(handleOf(store, ACCOUNT, START));
+    store.endByHandle(handleOf(store, ACCOUNT, START), START);
     expect(store.sweep(at(STAFF_ACCESS_ABSOLUTE_MS))).toEqual([]);
-    expect(store.endSession(session)).toBeNull();
-    expect(store.endForAccount(ACCOUNT)).toBeNull();
+    expect(store.endSession(session, START)).toBeNull();
+    expect(store.endForAccount(ACCOUNT, START)).toBeNull();
   });
 
   it('hands out nothing for a session that was ended another way in the meantime', () => {
     const store = createStaffAccessStore(deps);
     const session = enter(store, ACCOUNT, RESTAURANT_A, START);
     const handle = handleOf(store, ACCOUNT, START);
-    expect(store.endSession(session)).not.toBeNull();
-    expect(store.endByHandle(handle)).toBeNull();
+    expect(store.endSession(session, START)).not.toBeNull();
+    expect(store.endByHandle(handle, START)).toBeNull();
   });
 
   // Zwischen Prüfung und Ende löst dasselbe Konto ein neues Ticket ein: Die alte Sitzung ist schon verdrängt, die neue
@@ -164,7 +165,7 @@ describe('endByHandle', () => {
     enter(store, ACCOUNT, RESTAURANT_A, START);
     const oldHandle = handleOf(store, ACCOUNT, START);
     const fresh = enter(store, ACCOUNT, RESTAURANT_B, at(MINUTE));
-    expect(store.endByHandle(oldHandle)).toBeNull();
+    expect(store.endByHandle(oldHandle, START)).toBeNull();
     expect(store.resolve(fresh, at(MINUTE))).toEqual({
       accountId: ACCOUNT,
       tenantId: RESTAURANT_B,
@@ -175,7 +176,7 @@ describe('endByHandle', () => {
   it('ends nothing when handed a session value instead of a handle', () => {
     const store = createStaffAccessStore(deps);
     const session = enter(store, ACCOUNT, RESTAURANT_A, START);
-    expect(store.endByHandle(session)).toBeNull();
+    expect(store.endByHandle(session, START)).toBeNull();
     expect(store.resolve(session, START)).not.toBeNull();
   });
 
@@ -184,7 +185,7 @@ describe('endByHandle', () => {
     store.issueTicket({ accountId: ACCOUNT, tenantId: RESTAURANT_A, credentialsMark: MARK }, START);
     const [ticketKey] = store.storedKeys();
     expect(ticketKey).toBeDefined();
-    expect(store.endByHandle(ticketKey ?? '')).toBeNull();
+    expect(store.endByHandle(ticketKey ?? '', START)).toBeNull();
     expect(store.storedKeys()).toEqual([ticketKey]);
   });
 });
@@ -196,7 +197,7 @@ describe('isStored', () => {
     const store = createStaffAccessStore(deps);
     const session = enter(store, ACCOUNT, RESTAURANT_A, START);
     expect(store.isStored(session)).toBe(true);
-    store.endSession(session);
+    store.endSession(session, START);
     expect(store.isStored(session)).toBe(false);
   });
 

@@ -6,6 +6,7 @@ import {
   STAFF_ACCESS_IDLE_MS,
   type StaffAccessStore,
 } from '../../src/staff-access/session-store.js';
+import { redeemTicket } from '../helpers/staff-access-redeem.js';
 
 // Eine Sitzung, die beim Herausnehmen schon abgelaufen war (Leerlauf oder absoluter Deckel, aber noch nicht
 // aufgeräumt), endet immer mit `expired`, gleich welcher Weg sie herausnimmt (ADR 0075 Punkt 2 und 4). Der Speicher
@@ -30,7 +31,7 @@ const newStore = (): StaffAccessStore =>
 
 function enter(store: StaffAccessStore, tenantId: string = RESTAURANT_A, now: Date = START) {
   const ticket = store.issueTicket({ accountId: ACCOUNT, tenantId, credentialsMark: MARK }, now);
-  const redeemed = store.redeemTicket(ticket, now);
+  const redeemed = redeemTicket(store, ticket, now);
   if (redeemed === null) throw new Error('test setup: fresh ticket not redeemed');
   return redeemed.session;
 }

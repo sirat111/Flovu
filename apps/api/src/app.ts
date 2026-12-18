@@ -122,12 +122,13 @@ import {
 } from './routes/voice-retell.js';
 import type { ThrottleProfile } from './server-env.js';
 import {
-  createStaffAccessEndRecorder,
+  createStaffAccessEndWriter,
   type StaffAccessAuditWrite,
 } from './staff-access/access-audit.js';
 import { createStaffAccessEnding, type StaffAccessEnding } from './staff-access/end-of-access.js';
 import { staffAccessEndRoute } from './staff-access/end-route.js';
 import { liveStaffAccess } from './staff-access/live-access.js';
+import { createOperatorSessionGoneEnd } from './staff-access/operator-session-gone.js';
 import {
   createForbiddenOriginWarning,
   type ForbiddenOriginWarning,
@@ -965,7 +966,7 @@ function staffAccessFor(
     createStaffAccessStore({ randomBytes: (size) => deps.randomBytes(size) });
   const audit =
     customerAccess.audit ?? pairedAccessAudit(writeCustomerAccessAudit, writeRestaurantAccessLog);
-  const recordEnd = createStaffAccessEndRecorder({
+  const recordEnd = createStaffAccessEndWriter({
     write: audit,
     log: app.log,
     // Vom Fehler liest der Meldepunkt nur den SQLSTATE; die Art ist fest, das Konto bleibt draussen.
@@ -1004,6 +1005,7 @@ function staffAccessFor(
 // Der eine Speicher der Betreiber-Sitzungen, nur wenn der Betreiber-Bereich an ist. Ist der Zugriff an, endet mit jeder
 // Betreiber-Sitzung, die ohne Abmelden endet (abgelaufen, verdraengt), der Zugriff ihres Kontos (ADR 0075 Punkt 2).
 function operatorSessionsFor(
+  app: FastifyInstance,
   options: BuildAppOptions,
   deps: ApiDeps,
   staffAccess: StaffAccessWiring | undefined,
@@ -1014,24 +1016,15 @@ function operatorSessionsFor(
     ...(staffAccess === undefined
       ? {}
       : {
-          onSessionGone: (accountId: string) =>
-            endAccessWithOperatorSession(staffAccess, accountId, deps.now()),
+          onSessionGone: createOperatorSessionGoneEnd({
+            store: staffAccess.store,
+            ending: staffAccess.ending,
+            now: () => deps.now(),
+            log: app.log,
+            report: staffAccess.report,
+          }),
         }),
   });
-}
-
-// Gekoppelt je Konto und mit demselben Grund wie beim Abmelden. Der Speicher gibt den Zugriff sofort heraus, also gilt
-// er schon bei der naechsten Anfrage nicht mehr, und ein offenes Ticket ist weg. Auf das Schreiben ins Protokoll wartet
-// hier niemand, denn der Rueckruf ist synchron und laeuft mitten in einer Anfrage oder im Takt; das Herunterfahren
-// wartet darauf (`settled`). `end` lehnt nie ab: Jede Senke ist dort einzeln abgefangen, und Logger und Meldepunkt
-// werfen nicht. Deshalb wird das Promise bewusst nicht weiter behandelt.
-function endAccessWithOperatorSession(
-  staffAccess: StaffAccessWiring,
-  accountId: string,
-  now: Date,
-): void {
-  const ended = staffAccess.store.endForAccount(accountId, now);
-  if (ended !== null) void staffAccess.ending.end(ended, 'operator_session_ended');
 }
 
 // Auf dem Betreiber-Namen gelten eigene Kopfzeilen und kein CORS; das Plugin erfaehrt den Namen nur als Pruefung. Die
@@ -1347,7 +1340,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   });
 
   const staffAccess = staffAccessFor(app, options, deps, errorReport);
-  const operatorSessions = operatorSessionsFor(options, deps, staffAccess);
+  const operatorSessions = operatorSessionsFor(app, options, deps, staffAccess);
   const securityHeaders = securityHeadersOptions(options, staffAccess);
   app.register(securityHeadersPlugin, securityHeaders);
   app.register(authPlugin, authPluginOptions(deps, staffAccess));

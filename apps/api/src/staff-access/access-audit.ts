@@ -40,7 +40,7 @@ export type StaffAccessEndWriter = (
   reason: CustomerAccessEndReason,
 ) => Promise<void>;
 
-export interface StaffAccessEndRecorderOptions {
+export interface StaffAccessEndWriterOptions {
   readonly write: StaffAccessAuditWrite;
   readonly log: FastifyBaseLogger;
   // Meldung an den Meldeweg; bekommt den Fehler nur, damit dieser Klasse und SQLSTATE liest.
@@ -50,8 +50,8 @@ export interface StaffAccessEndRecorderOptions {
 // Jeder Weg, der eine Sitzung aus dem Speicher nimmt, reicht sie genau einmal hierher. Scheitert das Schreiben, bleibt
 // es bei Logzeile und Meldung: Die Sitzung ist nicht mehr im Speicher, ein zweiter Versuch haette nichts, woran er
 // haengt. In der Logzeile steht das Restaurant, nie das Konto und nie der Text des Fehlers.
-export function createStaffAccessEndRecorder(
-  options: StaffAccessEndRecorderOptions,
+export function createStaffAccessEndWriter(
+  options: StaffAccessEndWriterOptions,
 ): StaffAccessEndWriter {
   return async (access, reason) => {
     try {
@@ -82,5 +82,24 @@ export class StaffAccessStartNotRecorded extends Error {
   override readonly name = 'StaffAccessStartNotRecorded';
   constructor(cause: unknown) {
     super('staff access: start of an access could not be written to the operator log', { cause });
+  }
+}
+
+// Der Beginn steht im Betreiber-Protokoll, aber weder im Protokoll des Restaurants noch mit seinem ausgleichenden Ende:
+// eine Luecke, die der Einloese-Weg eigens benennt. Wer beide Protokolle zusammensetzt, wirft diesen Fehler mit den
+// gesammelten Fehlern als `cause`; `causeClasses` sind deren Klassen in der Reihenfolge des Schreibens (fuer die
+// Logzeile, nie ein Text), `code` der SQLSTATE, den der Meldeweg nur am Fehler und eine Ebene tiefer sucht. Fester Text.
+export class StaffAccessStartLeftOpen extends Error {
+  override readonly name = 'StaffAccessStartLeftOpen';
+  readonly causeClasses: readonly string[];
+  declare readonly code?: string;
+  constructor(cause: unknown, failures: readonly unknown[], code: string | undefined) {
+    super('staff access: start of an access stands in the operator log without its end', {
+      cause,
+    });
+    this.causeClasses = failures.map((failure) =>
+      failure instanceof Error ? failure.name : typeof failure,
+    );
+    if (code !== undefined) this.code = code;
   }
 }

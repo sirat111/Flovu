@@ -1,3 +1,4 @@
+import { STAFF_ACCESS_PAGE_PATHS } from '@fluvo/schemas';
 import type { LightMyRequestResponse } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 import { STAFF_ACCESS_COOKIE_NAME } from '../../src/plugins/auth.js';
@@ -9,12 +10,17 @@ import {
   endingHarness,
   expectNoSecretsIn,
   issue,
+  linesWith,
   loggedEnd,
   loggedEnds,
   oneTurn,
+  OPERATOR_ORIGIN,
   redeem,
+  REDEEM,
   RESTAURANT_A,
   RESTAURANT_B,
+  RESTAURANT_HOST,
+  SOURCE,
   started,
   type AuditEntry,
   type EndingHarness,
@@ -39,6 +45,15 @@ async function untilStartAttempted(h: EndingHarness, count = 1): Promise<void> {
     await oneTurn();
   }
   throw new Error('test setup: the start was never attempted');
+}
+
+// Wartet Runde um Runde, bis das Herunterfahren die vorgemerkte Sitzung gestrichen hat (nichts mehr im Speicher).
+async function untilStruck(h: EndingHarness): Promise<void> {
+  for (let turn = 0; turn < 100; turn += 1) {
+    if (h.store.storedKeys().length === 0) return;
+    await oneTurn();
+  }
+  throw new Error('test setup: the reservation was never struck');
 }
 
 function accessCookieIn(res: LightMyRequestResponse): string | undefined {
@@ -97,8 +112,9 @@ describe('a session struck while its start is being written', () => {
     expect(h.store.endForAccount(ACCOUNT, h.clock.deps.now())).toBeNull();
     held.release();
     const res = await held.answer;
-    expect(res.statusCode).toBe(500);
-    expect(res.json()).toEqual({ error: 'internal_error' });
+    // Ein erwartbarer Wettlauf, keine Stoerung: dieselbe Abweisung wie fuer ein unbrauchbares Ticket.
+    expect(res.statusCode).toBe(401);
+    expect(res.json()).toEqual({ error: 'unauthorized' });
     expect(accessCookieIn(res)).toBeUndefined();
     expect(h.audit.written).toEqual([
       started(RESTAURANT_A),
@@ -115,11 +131,14 @@ describe('a session struck while its start is being written', () => {
   it('ends with shutdown after its start when the server shuts down, without cookie', async () => {
     const held = await redeemWithHeldStart();
     const { h } = held;
-    await h.app.close();
+    // Das Herunterfahren wartet auf die laufende Einloesung; deshalb erst freigeben, dann auf das Ende warten.
+    const closing = h.app.close();
+    await untilStruck(h);
     expect(h.audit.written).toEqual([]);
     held.release();
     const res = await held.answer;
-    expect(res.statusCode).toBe(500);
+    await closing;
+    expect(res.statusCode).toBe(401);
     expect(accessCookieIn(res)).toBeUndefined();
     expect(h.audit.written).toEqual([started(RESTAURANT_A), ended(RESTAURANT_A, 'shutdown')]);
     expect(loggedEnds(h)).toEqual([loggedEnd('shutdown', RESTAURANT_A)]);
@@ -134,7 +153,7 @@ describe('a session struck while its start is being written', () => {
     expect(newer.statusCode).toBe(303);
     held.release();
     const res = await held.answer;
-    expect(res.statusCode).toBe(500);
+    expect(res.statusCode).toBe(401);
     expect(accessCookieIn(res)).toBeUndefined();
     expect(h.audit.written).toEqual([
       started(RESTAURANT_B),
@@ -150,14 +169,106 @@ describe('a session struck while its start is being written', () => {
     const held = await redeemWithHeldStart();
     const { h } = held;
     h.audit.failWhen(isStart);
-    await h.app.close();
+    const closing = h.app.close();
+    await untilStruck(h);
     held.release();
     const res = await held.answer;
+    await closing;
     expect(res.statusCode).toBe(500);
     expect(accessCookieIn(res)).toBeUndefined();
     expect(h.audit.attempted).toEqual([started(RESTAURANT_A)]);
     expect(loggedEnds(h)).toEqual([]);
     expect(h.store.storedKeys()).toEqual([]);
+    expectNoSecretsIn(h, [held.ticket]);
+  });
+});
+
+// Ein Zugriff, der waehrend seines Beginns endet, ist ein erwartbarer Wettlauf (Abmelden, neueres Ticket,
+// Herunterfahren), keine Stoerung: Der Browser bekommt die Abweisung wie fuer ein unbrauchbares Ticket, das Log eine
+// Zeile auf Info-Stufe mit Grund und Restaurant, der Meldepunkt nichts.
+describe('the answer to a redeem whose access ended while its start was written', () => {
+  it('sends a navigation to the page for a refused ticket, logs one info line and reports nothing', async () => {
+    const h = endingHarness();
+    const gate = deferred<void>();
+    h.audit.holdWhen(isStart, gate.promise);
+    const ticket = issue(h);
+    const answer = h.app.inject({
+      method: 'POST',
+      url: REDEEM,
+      remoteAddress: SOURCE,
+      headers: {
+        host: RESTAURANT_HOST,
+        origin: OPERATOR_ORIGIN,
+        'sec-fetch-site': 'same-site',
+        'sec-fetch-mode': 'navigate',
+        'sec-fetch-dest': 'document',
+        'content-type': 'application/x-www-form-urlencoded',
+      },
+      payload: `ticket=${encodeURIComponent(ticket)}`,
+    });
+    await untilStartAttempted(h);
+    expect(h.store.endForAccount(ACCOUNT, h.clock.deps.now())).toBeNull();
+    gate.resolve();
+    const res = await answer;
+
+    expect(res.statusCode).toBe(303);
+    expect(res.headers.location).toBe(STAFF_ACCESS_PAGE_PATHS.rejected);
+    expect(accessCookieIn(res)).toBeUndefined();
+    expect(h.audit.written).toEqual([
+      started(RESTAURANT_A),
+      ended(RESTAURANT_A, 'operator_session_ended'),
+    ]);
+    const lines = linesWith(h, 'staff_access.redeem_ended_during_start');
+    expect(lines.map((line) => JSON.parse(line))).toEqual([
+      expect.objectContaining({
+        level: 30,
+        reason: 'operator_session_ended',
+        tenant_id: RESTAURANT_A,
+      }),
+    ]);
+    expect(linesWith(h, 'staff_access.redeem_failed')).toEqual([]);
+    expect(h.reports).toEqual([]);
+    expectNoSecretsIn(h, [ticket]);
+  });
+});
+
+// Eine Einloesung, deren Beginn noch geschrieben wird, zaehlt beim Herunterfahren als offenes Ende: Das Herunterfahren
+// wartet darauf, und laeuft seine Frist ab, nennt die Warnung sie, statt zu behaupten, es fehle kein Ende.
+describe('shutdown with a redeem whose start is still being written', () => {
+  it('waits until the redeem has written the end of its access', async () => {
+    const held = await redeemWithHeldStart();
+    const { h } = held;
+    let closedWith: AuditEntry[] | undefined;
+    const closing = h.app.close().then(() => {
+      closedWith = [...h.audit.written];
+    });
+    await untilStruck(h);
+    await oneTurn();
+    expect(closedWith).toBeUndefined();
+    held.release();
+    await closing;
+    expect(closedWith).toEqual([started(RESTAURANT_A), ended(RESTAURANT_A, 'shutdown')]);
+    expect((await held.answer).statusCode).toBe(401);
+  });
+
+  it('names the running redeem as an open end when the deadline passes', async () => {
+    const held = await redeemWithHeldStart(endingHarness({ closeTimeoutMs: 1 }));
+    const { h } = held;
+    await h.app.close();
+    const warnings = linesWith(h, 'staff_access.shutdown_end_timed_out');
+    expect(warnings.map((line) => JSON.parse(line))).toEqual([
+      expect.objectContaining({ pending_end_count: 1, tenant_ids: [RESTAURANT_A] }),
+    ]);
+    expect(linesWith(h, 'staff_access.shutdown_sweep_stop_timed_out')).toEqual([]);
+    expect(h.reports).toEqual([
+      expect.objectContaining({
+        kind: 'server.operator_audit_failed',
+        error_type: 'customer_access_shutdown_timed_out',
+      }),
+    ]);
+    held.release();
+    expect((await held.answer).statusCode).toBe(401);
+    expect(h.audit.written).toEqual([started(RESTAURANT_A), ended(RESTAURANT_A, 'shutdown')]);
     expectNoSecretsIn(h, [held.ticket]);
   });
 });

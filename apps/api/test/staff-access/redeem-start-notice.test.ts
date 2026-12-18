@@ -127,7 +127,8 @@ describe('report of a started customer access', () => {
     expect(h.store.endForAccount(ACCOUNT, h.clock.deps.now())).toBeNull();
     gate.resolve();
     const res = await answer;
-    expect(res.statusCode).toBe(500);
+    // Ein erwartbarer Wettlauf: dieselbe Abweisung wie fuer ein unbrauchbares Ticket.
+    expect(res.statusCode).toBe(401);
     expect(accessCookieIn(res)).toBeUndefined();
 
     expect(startReports(h.reports)).toEqual([]);
@@ -267,7 +268,11 @@ describe('redeem route with a throwing start callback', () => {
       now: () => clock.deps.now(),
       warnForbiddenOrigin: () => undefined,
       audit: async () => undefined,
-      ending: { end: async () => undefined },
+      ending: {
+        end: async () => undefined,
+        whileStarting: (_tenantId, work) => work(async () => undefined),
+        startLeftOpen: () => undefined,
+      },
       reportFailure: () => undefined,
       onStarted: (started) => {
         calls.push(started);

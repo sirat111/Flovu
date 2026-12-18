@@ -11,7 +11,8 @@ import type { StaffAccessSweepLoop } from './sweep-loop.js';
 // Ende trotzdem im Betreiber-Protokoll steht, endet beim Herunterfahren jede mit dem Grund `shutdown`. Der Takt plant
 // zuerst keinen Durchlauf mehr; ein laufender schreibt seine Enden noch, und auf ihn wird gewartet. Die uebrigen
 // Sitzungen warten nicht auf ihn, sondern enden sofort. Abgewartet wird auch ein Ende, das schon vorher lief und auf das
-// sonst niemand wartet (das Ende mit der Betreiber-Sitzung). Takt und Schreiben teilen sich eine Frist, damit das
+// sonst niemand wartet (das Ende mit der Betreiber-Sitzung), und eine Einloesung, deren Beginn noch geschrieben wird:
+// Ihre gestrichene Sitzung endet erst danach (`whileStarting`). Takt und Schreiben teilen sich eine Frist, damit das
 // Herunterfahren der uebrigen Schleifen nicht um ein zweites Budget spaeter beginnt. Nach der Frist bleibt es bei einer
 // Warnung mit Zahl und Restaurants der offenen Enden und einer Meldung; nie Konto, Sitzungswert oder Hash. Fehlt kein
 // Ende und hielt nur der Takt nicht rechtzeitig an, sagt eine eigene Warnung genau das, ohne Meldung.
@@ -49,7 +50,7 @@ export async function shutDownStaffAccess(options: StaffAccessShutdownOptions): 
     clearTimeout(timer);
   }
   if (!gaveUp) return;
-  // Offen sein koennen Enden dieses Herunterfahrens und eines Durchlaufs, der beim Halt noch schrieb.
+  // Offen sein koennen Enden dieses Herunterfahrens, eines Durchlaufs, der beim Halt noch schrieb, und einer Einloesung.
   const tenantIds = ending.pendingTenants();
   if (tenantIds.length === 0) {
     // Nur der Takt hielt nicht rechtzeitig an, etwa an einer haengenden Kontopruefung; kein bekanntes Ende fehlt. Deshalb eine

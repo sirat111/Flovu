@@ -44,7 +44,8 @@ export interface OpenStaffAccess extends CheckableStaffAccess {
 
 // Eine Sitzung, wie ein Weg sie zum Beenden aus dem Speicher nimmt. `expired`: Sie war in diesem Augenblick schon
 // abgelaufen (Leerlauf oder absoluter Deckel), nur noch nicht aufgeraeumt; ihr Ende heisst dann immer `expired`, gleich
-// welcher Weg sie nahm. Das weiss nur, wer beim Herausnehmen die Uhr mitgibt; einer laufenden Sitzung fehlt die Angabe.
+// welcher Weg sie nahm. Deshalb gibt jeder Weg, der eine Sitzung herausnimmt, die Uhr mit; einer laufenden Sitzung
+// fehlt die Angabe.
 export interface TakenStaffAccess extends StaffAccess {
   readonly expired?: true;
 }
@@ -84,26 +85,23 @@ export interface StaffAccessStore {
   commit(pending: PendingStaffAccess): StaffAccessCommit;
   // Der Beginn liess sich nicht schreiben: Die vorgemerkte Sitzung verschwindet ohne Ende, auch eine gestrichene.
   abandon(pending: PendingStaffAccess): void;
-  // Vormerken und sofort anlegen, ohne Beginn dazwischen. Nur fuer Aufrufer, die keinen Beginn schreiben; der
-  // Einloese-Weg nimmt `reserveTicket` und `commit`.
-  redeemTicket(ticket: string, now: Date): RedeemedStaffAccess | null;
   // Jede gueltige Nutzung verlaengert den Leerlauf, nie den absoluten Deckel.
   resolve(session: string, now: Date): StaffAccess | null;
   // Wie `resolve`, dazu der Stand der Zugangsdaten des Tickets fuer die Kontopruefung je Anfrage.
   resolveForAccountCheck(session: string, now: Date): CheckableStaffAccess | null;
   // Die Wege, die eine Sitzung zum Beenden herausnehmen, geben die Uhr mit, damit der Speicher eine schon abgelaufene
-  // markiert (`TakenStaffAccess`).
-  endSession(session: string, now?: Date): TakenStaffAccess | null;
+  // markiert (`TakenStaffAccess`); Pflicht, damit kein Weg sie vergisst.
+  endSession(session: string, now: Date): TakenStaffAccess | null;
   // Steht die Sitzung noch im Speicher? Fuer den Aufrufer, der nach einer Kontopruefung, die Zeit brauchte, wissen
   // muss, ob inzwischen ein anderer Weg sie beendet hat. Keine Nutzung: verlaengert den Leerlauf nicht.
   isStored(session: string): boolean;
   // Ende der Betreiber-Sitzung des Kontos: beendet Zugriff und offenes Ticket und streicht eine vorgemerkte Sitzung.
-  endForAccount(accountId: string, now?: Date): TakenStaffAccess | null;
+  endForAccount(accountId: string, now: Date): TakenStaffAccess | null;
   // Vergisst Abgelaufenes und meldet die abgelaufenen Sitzungen, jede genau einmal.
   sweep(now: Date): StaffAccess[];
   // Nicht abgelaufene Sitzungen; kein Gebrauch, verlaengert also den Leerlauf nicht.
   openSessions(now: Date): OpenStaffAccess[];
-  endByHandle(handle: string, now?: Date): TakenStaffAccess | null;
+  endByHandle(handle: string, now: Date): TakenStaffAccess | null;
   // Herunterfahren: jede Sitzung genau einmal, auch eine abgelaufene, deren Ende noch nicht gemeldet ist; Tickets
   // verfallen, vorgemerkte Sitzungen sind gestrichen. Danach entsteht keine Sitzung mehr, auch nicht aus einem spaeter
   // ausgestellten Ticket: Ihr Ende stuende nie im Protokoll. Ohne Uhr und damit ohne Markierung: Hier endet jede mit
@@ -139,12 +137,9 @@ function isExpired(entry: SessionEntry, now: number): boolean {
   );
 }
 
-// Ohne Uhr kein Urteil: Dann bleibt die Sitzung unmarkiert.
-function takenOf(entry: SessionEntry, now: Date | undefined): TakenStaffAccess {
+function takenOf(entry: SessionEntry, now: Date): TakenStaffAccess {
   const access = accessOf(entry);
-  return now !== undefined && isExpired(entry, now.getTime())
-    ? { ...access, expired: true }
-    : access;
+  return isExpired(entry, now.getTime()) ? { ...access, expired: true } : access;
 }
 
 interface PendingEntry {
@@ -225,7 +220,7 @@ export function createStaffAccessStore(deps: RandomBytes): StaffAccessStore {
   }
 
   // Je Konto gibt es hoechstens eine Sitzung, weil Sitzungen nur aus dem Einloesen entstehen.
-  function takeSessionOf(accountId: string, now: Date | undefined): TakenStaffAccess | null {
+  function takeSessionOf(accountId: string, now: Date): TakenStaffAccess | null {
     for (const [key, entry] of sessions) {
       if (entry.accountId === accountId) {
         sessions.delete(key);
@@ -279,11 +274,6 @@ export function createStaffAccessStore(deps: RandomBytes): StaffAccessStore {
         issuedAt: now.getTime(),
       });
       return ticket;
-    },
-    redeemTicket(ticket, now) {
-      const pending = reserveTicket(ticket, now);
-      if (pending !== null) commit(pending);
-      return pending;
     },
     resolve(session, now) {
       const entry = useSession(session, now);

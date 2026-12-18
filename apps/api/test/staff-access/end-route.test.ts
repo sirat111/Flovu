@@ -12,6 +12,7 @@ import {
 } from '../../src/staff-access/session-store.js';
 import type { IpThrottleConfig } from '../../src/throttle.js';
 import { movableClock, type MovableClock } from '../helpers/clock.js';
+import { redeemTicket } from '../helpers/staff-access-redeem.js';
 
 // `POST /api/staff-access/end`: Der Betreiber beendet seinen Zugriff auf den Betrieb eines Restaurants selbst (ADR 0075
 // Punkt 2, Nachtrag 2026-12-14 Punkt 2: die einzige ändernde Anfrage, die seine Zugriffs-Sitzung stellen darf). Die
@@ -101,7 +102,7 @@ function openAccess(h: Harness): string {
     { accountId: ACCOUNT, tenantId: RESTAURANT_A, credentialsMark: MARK },
     h.clock.deps.now(),
   );
-  const session = h.store.redeemTicket(ticket, h.clock.deps.now())?.session;
+  const session = redeemTicket(h.store, ticket, h.clock.deps.now())?.session;
   if (session === undefined) throw new Error('test setup: ticket not redeemed');
   return session;
 }

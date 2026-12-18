@@ -6,6 +6,7 @@ import {
   STAFF_ACCESS_IDLE_MS,
   type StaffAccessStore,
 } from '../../src/staff-access/session-store.js';
+import { redeemTicket } from '../helpers/staff-access-redeem.js';
 
 // Herunterfahren des Speichers der Zugriffs-Sitzungen (ADR 0075 Punkt 2 und 4): `endAll` nimmt jede Sitzung genau
 // einmal heraus, damit der Aufrufer ihr Ende ins Betreiber-Protokoll schreibt, bevor der Prozess endet; offene Tickets
@@ -28,7 +29,7 @@ const deps = { randomBytes: (size: number) => randomBytes(size) };
 
 function enter(store: StaffAccessStore, accountId: string, tenantId: string, now: Date): string {
   const ticket = store.issueTicket({ accountId, tenantId, credentialsMark: MARK }, now);
-  const redeemed = store.redeemTicket(ticket, now);
+  const redeemed = redeemTicket(store, ticket, now);
   if (redeemed === null) throw new Error('Testaufbau: frisches Ticket ließ sich nicht einlösen.');
   return redeemed.session;
 }
@@ -63,7 +64,7 @@ describe('endAll', () => {
       START,
     );
     expect(store.endAll()).toEqual([]);
-    expect(store.redeemTicket(ticket, START)).toBeNull();
+    expect(redeemTicket(store, ticket, START)).toBeNull();
     expect(store.storedKeys()).toEqual([]);
   });
 
@@ -94,9 +95,9 @@ describe('endAll', () => {
 
   it('does not hand out sessions that were ended on purpose or replaced', () => {
     const store = createStaffAccessStore(deps);
-    store.endSession(enter(store, ACCOUNT, RESTAURANT_A, START));
+    store.endSession(enter(store, ACCOUNT, RESTAURANT_A, START), START);
     enter(store, OTHER_ACCOUNT, RESTAURANT_A, START);
-    store.endForAccount(OTHER_ACCOUNT);
+    store.endForAccount(OTHER_ACCOUNT, START);
     enter(store, ACCOUNT, RESTAURANT_A, START);
     enter(store, ACCOUNT, RESTAURANT_B, at(MINUTE));
     expect(store.endAll()).toEqual([
@@ -114,7 +115,7 @@ describe('endAll', () => {
       at(MINUTE),
     );
     expect(typeof later).toBe('string');
-    expect(store.redeemTicket(later, at(MINUTE))).toBeNull();
+    expect(redeemTicket(store, later, at(MINUTE))).toBeNull();
     expect(store.openSessions(at(MINUTE))).toEqual([]);
     expect(store.endAll()).toEqual([]);
   });
