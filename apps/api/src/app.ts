@@ -1103,6 +1103,15 @@ function registerStaffAccessRedeem(
     ending: staffAccess.ending,
     // Dieselbe Meldung wie auf dem Fehlerweg der App, damit eine Navigation keine Stoerung verschluckt.
     reportFailure: (request, error) => reportUnexpected(errorReport, request, error),
+    // Jeder Beginn geht an den Waechter (ADR 0075 Punkt 6). Das Restaurant steht nur in der Logzeile des Meldepunkts,
+    // der Waechter-Melder laesst es aus der Nachricht; das Konto kennt die Meldung nicht.
+    onStarted: ({ tenantId }) => {
+      errorReport.server('server.operator_customer_access_started', undefined, {
+        route: NO_ROUTE,
+        tenantId,
+        errorType: 'customer_access_started',
+      });
+    },
   });
 }
 

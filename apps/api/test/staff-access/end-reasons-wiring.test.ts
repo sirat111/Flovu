@@ -17,6 +17,7 @@ import {
   RESTAURANT_A,
   RESTAURANT_B,
   started,
+  startReport,
   useAccess,
 } from './ending-support.js';
 
@@ -168,7 +169,8 @@ describe('an end entry that cannot be written without a request', () => {
       audit_event: 'ended',
       tenant_id: tenantId,
     });
-    expect(h.reports).toEqual([auditFailureReport(tenantId)]);
+    // Ausser der Meldung des Beginns (ADR 0075 Punkt 6) nur die des gescheiterten Endes.
+    expect(h.reports).toEqual([startReport(tenantId), auditFailureReport(tenantId)]);
   }
 
   it('on expiry in the sweep', async () => {

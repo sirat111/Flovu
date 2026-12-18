@@ -19,6 +19,7 @@ import {
   redeem,
   issue,
   reportsOf,
+  startReport,
 } from './ending-support.js';
 
 // Herunterfahren mit laufendem Zugriff auf den Betrieb eines Restaurants (ADR 0075 Punkt 2 und 4): Ticket und
@@ -394,7 +395,8 @@ describe('a shutdown that only waits for a hanging account check', () => {
       close_timeout_ms: closeTimeoutMs,
     });
     expect(reportsOf(h, TIMED_OUT)).toEqual([]);
-    expect(h.reports).toEqual([]);
+    // Nur die Meldung des Beginns (ADR 0075 Punkt 6), keine Stoerung.
+    expect(h.reports).toEqual([startReport(RESTAURANT_A)]);
     expectNoSecretsIn(h, [access.ticket, access.session]);
   });
 });

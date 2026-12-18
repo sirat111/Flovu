@@ -314,5 +314,15 @@ export const auditFailureReport = (tenantId: string) =>
     tenant_id: tenantId,
   });
 
+// Die Meldung, die jeder Zugriff bei seinem Beginn schickt (ADR 0075 Punkt 6): mit dem Restaurant, ohne Konto.
+export const startReport = (tenantId: string) =>
+  expect.objectContaining({
+    source: 'server',
+    kind: 'server.operator_customer_access_started',
+    error_type: 'customer_access_started',
+    route: 'none',
+    tenant_id: tenantId,
+  });
+
 // Eine Runde der Ereignisschleife, keine Wartezeit: Was nicht auf ein gehaltenes Schreiben wartet, wäre jetzt fertig.
 export const oneTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));

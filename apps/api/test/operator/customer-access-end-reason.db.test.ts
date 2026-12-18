@@ -299,7 +299,12 @@ describe('a restaurant log that cannot be written', () => {
     expect(await restaurantEntriesOf(tenantA, account)).toEqual([
       restaurantEntry('operator.entered', account),
     ]);
+    // Ausser der Meldung des Beginns (ADR 0075 Punkt 6) nur die des gescheiterten Endes.
     expect(h.reports).toEqual([
+      expect.objectContaining({
+        kind: 'server.operator_customer_access_started',
+        tenant_id: tenantA,
+      }),
       expect.objectContaining({
         source: 'server',
         kind: 'server.operator_audit_failed',

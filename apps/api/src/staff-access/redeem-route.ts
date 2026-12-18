@@ -68,6 +68,14 @@ export interface StaffAccessRedeemOptions {
   // Meldet einen Serverfehler, den dieser Weg einer Navigation als Seite beantwortet, an den Meldeweg der App; sonst
   // meldete ihn niemand, weil er den Fehlerweg der App nie erreicht.
   readonly reportFailure: (request: FastifyRequest, error: unknown) => void;
+  // Meldet einen Zugriff, der wirklich begonnen hat (ADR 0075 Punkt 6): nach dem geschriebenen Beginn und nach dem
+  // Anlegen der Sitzung, je Beginn einmal. Synchron; wirft er, beginnt der Zugriff trotzdem.
+  readonly onStarted: (started: StaffAccessStarted) => void;
+}
+
+// Was ein begonnener Zugriff seiner Meldung mitgibt: nur das Restaurant, nie Konto, Ticket oder Sitzungswert.
+export interface StaffAccessStarted {
+  readonly tenantId: string;
 }
 
 // Der Zugriff endete, waehrend sein Beginn geschrieben wurde; sein Ende steht schon im Protokoll. Fester Text ohne
@@ -114,6 +122,22 @@ export const staffAccessRedeemRoute: FastifyPluginAsync<StaffAccessRedeemOptions
       );
     }
     return failed(request, reply);
+  };
+
+  // Der Zugriff steht schon, Beleg ist das Betreiber-Protokoll: Eine gescheiterte Meldung haelt ihn nicht auf und steht
+  // nur als feste Zeile im Log, ohne den Text des Fehlers.
+  const announceStart = (request: FastifyRequest, started: StaffAccessStarted): void => {
+    try {
+      opts.onStarted(started);
+    } catch (error) {
+      request.log.error(
+        {
+          event: 'staff_access.start_notice_failed',
+          error_class: error instanceof Error ? error.name : typeof error,
+        },
+        'staff access: start of an access could not be reported',
+      );
+    }
   };
 
   // Der Weg ist bewusst eine Anfrage von einem anderen Namen; die allgemeine Herkunftspruefung laesst genau die
@@ -216,6 +240,7 @@ export const staffAccessRedeemRoute: FastifyPluginAsync<StaffAccessRedeemOptions
       await opts.ending.end(redeemed.access, committed.reason);
       throw new StaffAccessEndedDuringStart();
     }
+    announceStart(request, { tenantId: redeemed.access.tenantId });
     // Traegt der Browser schon eine Personen-Sitzung dieses Namens, wiese der Sitzungs-Hook beide Cookies zusammen
     // ab. Geloescht wird immer, nicht nur wenn es mitkam: Das Formular kommt vom Betreiber-Namen, und ist das eine
     // andere Site, schickt der Browser das `Strict`-Cookie nicht mit, obwohl es da ist. Geloescht wird nur das Cookie

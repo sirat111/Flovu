@@ -91,6 +91,11 @@ export const SERVER_ERROR_KINDS = [
   // `account_check_failed` (die Kontopruefung im Takt warf; der Zugriff bleibt, bis sie wieder antwortet) oder
   // `pass_failed` (ein ganzer Durchlauf scheiterte). Je Art und Zeitfenster einmal, ohne Restaurant und Konto.
   'server.customer_access_sweep_failed',
+  // Ein Zugriff auf den Betrieb eines Restaurants hat begonnen (ADR 0075 Punkt 6): Hinweis, kein Fehler. Je Beginn
+  // einmal, nach dem geschriebenen Beginn; der Meldeweg buendelt und deckelt diese Art nicht, damit jeder Beginn sofort
+  // ankommt. `error_type` ist fest `customer_access_started`, Route `none`. Das Restaurant steht nur in der Logzeile,
+  // nie in der Nachricht; das Konto nirgends.
+  'server.operator_customer_access_started',
   // Die Startprobe des Betreiber-Zugangs (fluvo_operator) fand die Datenbank abweisend oder stumm; der Server laeuft
   // fuer die Restaurants weiter, der Betreiber-Bereich nicht. Nur der SQLSTATE in `error_code`, nie der Fehlertext.
   'server.operator_db_unreachable',
