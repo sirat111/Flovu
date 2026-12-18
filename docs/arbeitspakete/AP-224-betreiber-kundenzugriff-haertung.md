@@ -95,7 +95,7 @@ Angefragt 2026-12-16.
 - Commit, Push und Pull Request: „Nur committen, nicht pushen“ (2026-12-18, in dieser Sitzung bestätigt); Push und Pull Request erst auf eigene Ansage. Vorführung steht aus
 - Planfreigabe für den Rest (Stapeln auf den Zweig von AP-223, Schritte 2d bis 2f, 1 und 3): erteilt am 2026-12-18, samt der Annahmen „gekoppelt wird je Konto“ und „abgelaufen statt verlassen bei schon abgelaufenem Zugriff“
 - Frage 7 · Kopplung je Konto oder je Betreiber-Sitzung: beantwortet am 2026-12-18 — „Je Konto lassen“: Endet irgendeine Betreiber-Sitzung des Kontos, auch eine vergessene auf einem anderen Gerät, endet der Zugriff
-- Frage 8 · Hinweisbalken: offen — soll er dazusagen, dass der Zugriff mit der Betreiber-Anmeldung früher enden kann als zur genannten Uhrzeit?
+- Frage 8 · Hinweisbalken: beantwortet am 2026-12-18 — „Ja, dazusagen“: Neben der Uhrzeit steht „Er endet früher, wenn deine Anmeldung im Betreiber-Bereich abläuft.“
 - Vor dem Einschalten in Produktion: Rücksetz-Adresse des Wächters setzen (`FLOVU_ERROR_REPORT_RESET_URL`), sonst bleibt er nach dem ersten Beginn auf „gestört“; Q116 bleibt offen, der Schalter bleibt aus
 
 ## Ergebnis
