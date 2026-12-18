@@ -1,36 +1,36 @@
 # AP-224 · Betreiber-Bereich: Zugriff auf den Kundenbetrieb härten (S3)
 
-- **Status:** vorgeschlagen
-- **Angelegt:** 2026-12-14 · **Zuletzt geändert:** 2026-12-14
+- **Status:** in Arbeit
+- **Angelegt:** 2026-12-14 · **Zuletzt geändert:** 2026-12-16
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 7
-- **Entsteht Code?** ja — Ansage steht aus
-- **Phase:** —
+- **Entsteht Code?** ja — von Sirat angesagt am 2026-12-16
+- **Phase:** Sichern
 - **Rang:** 5.63 — Risiko: ein gekapertes Betreiber-Konto erreicht jedes Restaurant
 - **Epic:** AP-205
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-16 · **Fertig am:** —
 
 ## Ziel
 
 > Als Betreiber will ich einen Zugriff sichtbar beenden können und sicher sein, dass er auch bei Störungen endet, damit ein gekapertes Konto wenig Schaden anrichtet.
 
-Baut auf [AP-222](AP-222-betreiber-kundenzugriff.md) und [AP-223](AP-223-betreiber-kundenzugriff-schreiben.md) auf. Die erneute Code-Abfrage und „ein Restaurant gleichzeitig“ liegen schon in AP-222.
+Baut auf [AP-222](AP-222-betreiber-kundenzugriff.md) und [AP-223](AP-223-betreiber-kundenzugriff-schreiben.md) auf. Die erneute Code-Abfrage und „ein Restaurant gleichzeitig“ liegen schon in AP-222. Sirat hat am 2026-12-16 angesagt, AP-223 und AP-224 gleichzeitig zu bauen; damit liegen bewusst mehr als zwei Pakete `in Arbeit` (Abweichung von der WIP-Regel, ADR 0018).
 
-**Vorführung** (nur bei Code): `pnpm serve:betreiber:throwaway`, hineingehen, „Verlassen“ drücken; Sirat landet auf der Kundenseite und sieht das Ende in beiden Protokollen.
+**Vorführung** (nur bei Code): `pnpm serve:betreiber:throwaway`, hineingehen, „Zugriff beenden“ drücken; Sirat landet auf der Kundenseite und sieht das Ende in beiden Protokollen. Für Schritt 2 allein: Testlauf, der jedes Ende ohne Zutun mit seinem Grund zeigt.
 
 ## Einordnung
 
-- **Berührt:** [FEST] Regel 6 · [STACK] ADR 0075, ADR 0071 · [OFFEN] Q116, Q112
+- **Berührt:** [FEST] Regel 6, Regel 7, Regel 8 · [STACK] ADR 0075, ADR 0071 · [OFFEN] Q116, Q112
 - **Business Brain:** wie AP-222
-- **Nicht Teil dieses Pakets:** mehrere Betreiber-Konten oder mehrere Programm-Instanzen (ADR 0075 „Wann neu bewerten“)
+- **Nicht Teil dieses Pakets:** mehrere Betreiber-Konten oder mehrere Programm-Instanzen (ADR 0075 „Wann neu bewerten“); Akteur, Sperrliste und Einträge im Protokoll des Restaurants (AP-223); Knopf, Ticket-Anlage, Hinweisbalken und der Weg „Zugriff beenden“ selbst (AP-222)
 
 ## Abnahmekriterien
 
-- [ ] „Verlassen“ beendet den Zugriff, schreibt das Ende in beide Protokolle und führt zurück auf die Kundenseite
-- [ ] Verhalten beim Notweg des Betreiber-Zugangs (ADR 0071) ist festgelegt und getestet
-- [ ] Jedes Ende ohne Zutun (Ablauf, Neustart) hinterlässt einen Protokoll-Eintrag oder ist als Lücke benannt
-- [ ] Läuft die Betreiber-Sitzung von selbst ab, endet auch der Zugriff im Restaurant (heute lebt er bis zu seinem eigenen Ablauf weiter)
-- [ ] `pnpm check` grün
+- [ ] „Verlassen“ beendet den Zugriff, schreibt das Ende in beide Protokolle und führt zurück auf die Kundenseite — wartet auf AP-222 (Schritt 5) und AP-223 auf `main`
+- [x] Verhalten beim Notweg des Betreiber-Zugangs (ADR 0071) ist festgelegt und getestet — geprüft: festgelegt in ADR 0075 (Nachtrag 2026-12-16) und in der Ernstfall-Anleitung; Tests grün für „abgeschaltetes Konto beendet den Zugriff im nächsten Takt“ und „Einlösen verlangt weiter die Herkunft des Betreiber-Bereichs“. Nicht geprüft: der Türsteher selbst am Server
+- [x] Jedes Ende ohne Zutun (Ablauf, Neustart) hinterlässt einen Protokoll-Eintrag oder ist als Lücke benannt — geprüft: Ablauf, Herunterfahren und ungültiges Konto je mit Test; Absturz und die übrigen Lücken sind unter „Schritte“ benannt
+- [ ] Läuft die Betreiber-Sitzung von selbst ab oder wird sie verdrängt, endet auch der Zugriff im Restaurant (heute lebt er bis zu seinem eigenen Ablauf weiter) — von Sirat am 2026-12-16 so bestätigt; wartet auf AP-222 auf `main` (Schritt 2d)
+- [x] `pnpm check` grün — geprüft: `pnpm check:throwaway` am 2026-12-16 mit Exit 0 (18.340 Unit-Tests, 7.070 Datenbank-Tests); zwei Läufe davor waren bei gleichzeitig laufenden Prüfketten anderer Sitzungen rot, in Datenbank-Tests außerhalb dieser Änderung
 
 ## Team
 
@@ -38,26 +38,51 @@ Baut auf [AP-222](AP-222-betreiber-kundenzugriff.md) und [AP-223](AP-223-betreib
 |---|---|---|
 | 1 | `planner`, `architect` | Schritte, Verhalten beim Notweg |
 | 2 | `tdd-guide` | Tests zuerst |
-| 3 | `code-reviewer`, `security-reviewer`, `silent-failure-hunter`, `react-reviewer`, `a11y-architect` | Prüfen |
+| 3 | `code-reviewer`, `security-reviewer`, `silent-failure-hunter` | Prüfen, jeder Teilschritt |
+| 4 | `database-reviewer`, `compliance-guard` | Abgleich beim Start, Spalte für den Grund, Inhalt der Logzeile |
+| 5 | `react-reviewer`, `a11y-architect` | „Verlassen“ (Schritt 1) |
 
 ## Schritte
 
-1. „Verlassen“ in der Restaurant-App.
-2. Notweg und Ende ohne Zutun.
-3. Meldung an den Wächter bei Auffälligkeit, falls Sirat sie will.
+Gebaut wird zuerst Schritt 2, in Teilschritten auf einem Zweig; ein Pull Request, nach AP-222 (Schritt 4 und 5) und AP-223. Neue Tests liegen in neuen Dateien.
+
+1. **„Verlassen“ in der Restaurant-App.** Kein zweiter Knopf und kein zweiter Weg: Der Weg „Zugriff beenden“ aus AP-222 bekommt den Grund „verlassen“ und den Rückweg zur Kundenseite im Betreiber-Bereich. Wartet auf AP-222 Schritt 5 und AP-223.
+2. **Notweg und Ende ohne Zutun.**
+   - **2a · Eine Stelle für jedes Ende, mit Grund.** Neue Datei `apps/api/src/staff-access/end-of-access.ts`; jede Stelle, die einen Zugriff beendet, reicht ihn mit ihrem Grund dorthin. Die bestehende Ende-Funktion behält ihre Signatur. Dort hängt AP-223 den Eintrag im Protokoll des Restaurants ein. Der Grund steht in einer Logzeile (Restaurant, nie Konto oder Sitzungswert). Tests: jede Stelle gibt ihren Grund weiter; ein scheiterndes Schreiben hält die anderen nicht auf; jedes Ende genau einmal.
+   - **2b · Herunterfahren.** Beim geordneten Beenden des Programms steht jedes laufende Ende im Betreiber-Protokoll. Tests: genau ein Ende je Zugriff; ein hängendes Schreiben hält das Beenden nicht über die Frist auf; kein doppeltes Ende mit einem laufenden Aufräum-Takt.
+   - **2c · Konto im Aufräum-Takt prüfen, Verhalten beim Notweg.** Ein gesperrtes oder abgeschaltetes Konto oder ein neu gesetzter Zugang beendet den Zugriff spätestens nach einem Takt, auch ohne Anfrage. Tests: Ende mit Grund; die Prüfung verlängert den Leerlauf nicht; eine scheiternde Prüfung beendet nichts und wird geloggt; der Einlöse-Weg verlangt weiter die Herkunft des Betreiber-Bereichs. Dazu ein Satz in `docs/betrieb-ernstfall.md` Abschnitt 10.
+   - **2d · Betreiber-Sitzung läuft ab.** Entschieden am 2026-12-16 (Frage 2): wörtlich koppeln, also endet der Zugriff bei jedem Ende der Betreiber-Sitzung, auch bei Ablauf und Verdrängung, mit dem Grund „Betreiber-Sitzung beendet“. Gebaut wird frühestens nach dem Merge von AP-222 oder in Absprache, wer es baut: Die Behebung liegt im Sitzungsspeicher des Betreiber-Bereichs (`packages/core/src/operator-auth/`, `apps/api/src/operator/routes.ts`). Befund aus der Prüfung von AP-222 (2026-12-16, am Code gelesen, nicht nachgestellt): Ist die Betreiber-Sitzung abgelaufen oder von einer sechsten Anmeldung verdrängt, vergisst der Speicher sie still; auch „Abmelden“ oder eine neue Anmeldung danach beenden den Zugriff dann nicht, obwohl die Seite „abgemeldet“ zeigt. Test dazu: Uhr über 30 Minuten stellen, Zugriff wach halten, abmelden, der Zugriff muss 401 geben.
+   - **2e · Grund im Betreiber-Protokoll.** Nach Frage 3: eine Spalte für den Grund (Migration, Nummer erst kurz vor dem Pull Request aus dem dann aktuellen `main`). Ein Nachtragen beim Start gibt es nach Frage 4 nicht.
+   - **2f · Einlösen gegen Takt und Herunterfahren.** Erst nach AP-223 auf `main`, weil die Behebung an der gemeinsamen Stelle `redeem-route.ts` liegt, an der AP-223 seinen Eintrag einhängt: Eine frisch eingelöste Sitzung liegt schon im Speicher, während ihr Beginn noch geschrieben wird. Beendet der Takt oder das Herunterfahren sie in diesem Augenblick, steht das Ende vor dem Beginn im Protokoll oder, wenn der Beginn scheitert, ohne Beginn. Ein Zugriff entsteht dabei nicht.
+3. **Meldung an den Wächter** bei jedem Beginn eines Zugriffs (Frage 6), ohne Restaurant und ohne Konto; dazu ein Nachtrag zu ADR 0060, weil der Meldeweg bisher nur Fehler meldet.
+
+Benannte Toleranz: Ein Ablauf steht bis zu einem Takt (30 s) später im Protokoll; handeln lässt sich in dieser Zeit nicht, weil der Speicher die abgelaufene Sitzung schon abweist.
+
+Benannte Lücken, solange 2d bis 2f nicht gebaut sind: Ein Absturz oder ein hartes Beenden des Programms hinterlässt einen Beginn ohne Ende; das bleibt nach Frage 4 so. Der Grund eines Endes steht nur in der Logzeile, nicht im Betreiber-Protokoll (2e). Das Ende kann im Augenblick des Einlösens vor dem Beginn stehen (2f). Läuft die Betreiber-Sitzung von selbst ab, lebt der Zugriff bis zu seinem eigenen Ablauf weiter (2d). Eine Anfrage, die beim Ende eines Zugriffs schon bearbeitet wird, läuft zu Ende; ihre Handlung kann zeitlich nach dem Ende im Protokoll stehen.
+
+Folgepunkt außerhalb dieses Pakets (bestand schon vorher): Die Einzelfristen aller Schleifen beim Herunterfahren ergeben zusammen mehr als die harte Grenze von 10 Sekunden in `server.ts`; bei einer gestörten Datenbank endet der Prozess dann, bevor der Meldeweg geleert ist.
 
 ## Arbeitszyklus
 
-- [ ] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am …
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
+- [x] 1 · Planen — Plan liegt vor (`planner`, `architect`, 2026-12-16), **Sirat hat freigegeben** am 2026-12-16 (Schritt 2a bis 2c samt Notweg-Festlegung)
+- [x] 2 · Testen zuerst — Schritt 2a bis 2c: Tests geschrieben (`tdd-guide`, acht neue Dateien), waren rot: die Ende-Stelle fehlte, der Speicher kannte weder „alle beenden“ noch „laufende Sitzungen“, beim Herunterfahren und im Takt entstand kein Ende, keine Logzeile nannte den Grund
+- [x] 3 · Bauen — Schritt 2a bis 2c: Tests grün, kein Test angepasst, keine Hook-Blockade offen
+- [x] 4 · Prüfen — zwei Runden durch `code-reviewer`, `security-reviewer`, `silent-failure-hunter`, in der zweiten dazu `compliance-guard`, danach eine Nachprüfung durch `code-reviewer` und `security-reviewer` (jeweils frische Prüfer ohne Vorwissen), Blocker: keine. Funde, zweimal zurück nach 2 und 3: Enden beim Herunterfahren zu spät in der Reihenfolge; abgelaufene Enden ohne Logzeile bei überschrittener Frist; Zeitüberschreitung, gestörte Kontoprüfung und gescheiterter Durchlauf ohne Meldung; Meldungs-Art passte nicht; Handlung einer wartenden Anfrage nach dem protokollierten Ende; Speicher löste nach dem Herunterfahren noch Tickets ein
+- [x] 5 · Verifizieren — `pnpm check:throwaway` grün (Exit 0); Sicherheit: `security-reviewer` ohne Blocker, keine Geheimnisse, keine neue Abhängigkeit; `pnpm audit --prod` meldet eine mittlere Lücke in `semver` über `fastify`, die schon vorher bestand; Pflicht-Bereiche (Webhooks, Mandantentrennung) nicht berührt
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
 
-Planfreigabe und Code-Ansage, sobald AP-223 fertig ist.
+Angefragt 2026-12-16.
+
+- Planfreigabe für Schritt 2 (2a bis 2c) samt der Absprachen mit AP-222 und AP-223: erteilt am 2026-12-16
+- Frage 1 · Notweg: beantwortet am 2026-12-16 — der Notweg am Türsteher lässt einen laufenden Zugriff unberührt und sperrt von selbst neue Zugriffe; bei Verdacht auf ein übernommenes Konto beendet der Befehl `disable` den Zugriff spätestens nach einem Takt
+- Frage 2 · Ablauf der Betreiber-Sitzung: beantwortet am 2026-12-16 — wörtlich koppeln. Der Zugriff endet, sobald die Betreiber-Sitzung endet, auch durch Ablauf (meist 30 Minuten nach dem letzten Klick im Betreiber-Bereich) oder Verdrängung; ADR 0075 bleibt dazu unverändert
+- Frage 3 · Grund des Endes: beantwortet — „Ja, ohne Nachtrag“: Der Grund steht dauerhaft im Betreiber-Protokoll, als eigene Spalte (eine Migration) (am 2026-12-18 in der koordinierenden Sitzung gewählt, von dort im Wortlaut übermittelt)
+- Frage 4 · Absturz: beantwortet mit derselben Antwort — kein Nachtragen beim Start; ein Beginn ohne Ende nach einem Absturz bleibt eine benannte Lücke
+- Frage 5 · „Verlassen“: beantwortet — „Zurück zur Kundenseite“: „Zugriff beenden“ beendet den Zugriff, das Ende steht in beiden Protokollen, die Betreiber-Sitzung bleibt bestehen (am 2026-12-18 in der koordinierenden Sitzung gewählt, von dort im Wortlaut übermittelt)
+- Frage 6 · Meldung an den Wächter: beantwortet — „Ja, bei jedem Beginn“ eines Zugriffs (am 2026-12-18 in der koordinierenden Sitzung gewählt, von dort im Wortlaut übermittelt)
+- Commit, Push und Pull Request: am 2026-12-18 übermittelt „Nur committen, nicht pushen“; Push und Pull Request erst auf eigene Ansage. Vorführung steht aus
 
 ## Ergebnis
 
