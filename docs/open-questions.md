@@ -42,7 +42,7 @@ Unklar bleibt die **fiskalische** Seite des Storno.
 
 ### Q4 · Eskalation, wenn niemand abnimmt
 **Stand:** Sechs Eskalationsgründe entschieden (ADR 0007, K1). Weg (Studio E6, E14): erst Rückruf-Zettel (AP-221), dann Durchstellen an die **zweite Nummer, die jedes Restaurant hat** (Pflicht beim Einrichten, Sirat 2026-12-17). Allergen-Fragen: KI bietet an zu verbinden (AP-230).
-**Offen:** Schleifen-Test D4.
+**Offen:** Schleifen-Test D4; sieht der Inhaber, dass eine neue Nummer im Notfall-Agenten noch nicht live ist (AP-239)?
 **Wer:** Sirat, mit dem Piloten.
 
 ### Q5 · Sehr große Speisekarten im Voice-Prompt

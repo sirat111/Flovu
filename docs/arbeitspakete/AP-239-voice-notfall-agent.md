@@ -5,7 +5,7 @@
 - **Herkunft:** Auftrag Sirat (2026-12-17: V3c in eigener Sitzung starten); bis 2026-12-18 als AP-235 geführt, umnummeriert
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-17 („Ja, beide freigeben“)
-- **Phase:** Bauen — wartet auf Aufsetzen (nach AP-230 S1 und V6)
+- **Phase:** Vorführen und Sichern — Verdrahtung gebaut und geprüft, Vorführung steht aus
 - **Rang:** 2.995972 — Risiko: fällt unser Server aus, legt Retell sonst auf und der Anruf ist verloren; Pflicht vor echten Anrufen
 - **Epic:** AP-192
 - **In Arbeit seit:** 2026-12-17 · **Fertig am:** —
@@ -32,7 +32,7 @@ Je Restaurant gibt es einen zweiten Retell-Agenten mit der Rolle `fallback`. Er 
 - [x] Notfall-Vorlage: Startknoten S16 wörtlich mit Name fest im Text (Datenschutz-Kurzhinweis S27 wie beim Bestell-Agenten aus, bis der Anwalt den Text freigibt), Unterbrechung 0, kein Flex Mode, strengste Speicherstufe, keine Werkzeuge, Höchstdauer 2 min
 - [x] Durchstell-Knoten `cold_transfer` mit `sip_refer` an die zweite Nummer als feste E.164-Nummer; Fehlschlag → S15
 - [x] Prüfliste des Notfall-Agenten mit Test im Repo gegen die erzeugte Einrichtung; Testname wie „Pizzeria Testa“ wird abgelehnt; Nummer außerhalb des Durchstell-Knotens macht rot
-- [x] Geänderte zweite Nummer ändert den Fingerabdruck des Notfall-Agenten (geprüft); abgeglichen wird er über `syncVoiceAgent` und den Drift-Takt, der automatische Abgleich-Takt nimmt ihn erst nach der Verdrahtung beim Aufsetzen mit; Bestell-Agent unberührt
+- [x] Geänderte zweite Nummer ändert den Fingerabdruck des Notfall-Agenten (geprüft); abgeglichen wird er über `syncVoiceAgent` und den Drift-Takt, seit der Verdrahtung auch über einen eigenen Abgleich-Takt; Bestell-Agent unberührt
 - [x] Notfall-Agent hebt ohne Webhook-Entscheidung ab → genau eine Meldung `server.voice_webhook_fallback`, ohne Nummer; vom Webhook gewählt → keine
 - [x] Zwei-Tenant-Test: der Notfall-Agent eines Restaurants trägt nie Nummer oder Namen eines anderen
 - [x] `pnpm check:throwaway` grün; Vorführung von Sirat bestätigt
@@ -67,7 +67,7 @@ Je Restaurant gibt es einen zweiten Retell-Agenten mit der Rolle `fallback`. Er 
 - [x] 5 · Verifizieren — `/verify` 2026-12-17: Typen, Lint, Prozess-Spuren, Architektur, Modulgrenzen, Format grün; Unit 19029/19030 (rot nur Journal-Lücke 0068/0069); DB 7716/7716; Sicherheit und Compliance ohne Blocker, Funde behoben; rot bis zum Aufsetzen auf `main`: Journal-Lücke, `check:docs` (+28 Wörter); Abdeckung im Arbeitsordner nicht messbar (braucht Umgebungsdatei), Pflichtbereiche von Hand geprüft — Abweichungen von Sirat akzeptiert am 2026-12-17
 - [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-12-17 (`pnpm demo:voice-inbound:throwaway`, 24/24); `/handoff`, Doku und Skills nachgezogen
 
-**Stand 2026-12-17:** Der Kern ist abgenommen (Phasen 1–6: Bau, Prüfung ohne Vorwissen, Verifizieren mit akzeptierten Abweichungen, Vorführung von Sirat bestätigt). Die Verdrahtung nach dem Aufsetzen auf `main` ist neuer Code und läuft erneut durch den Zyklus: Tests zuerst, bauen, Prüfer ohne Vorwissen auf diesen Diff, `pnpm check` ganz grün, kurze Vorführung mit dem echten Schalter aus V6. Erst danach `fertig (geprüft)`.
+Die Haken oben gelten für den Kern. Die Verdrahtung auf dem Stand von `main` läuft gemeinsam mit [AP-240](AP-240-voice-vor-dem-abheben.md) durch einen eigenen Durchlauf; dort steht die Liste.
 
 ## Braucht von Sirat
 
@@ -79,10 +79,10 @@ Später, eigenes Ja: echten Notfall-Agenten bei Retell anlegen und an der Nummer
 
 ## Ergebnis
 
-Kern gebaut und geprüft (Verdrahtung offen): Notfall-Agent je Restaurant als Vorlage im Code (S16 fest mit Name, `cold_transfer` per `sip_refer` an die zweite Nummer, Fehlschlag S15, keine Werkzeuge, 2 min, strengste Speicherstufe), eigene Prüfliste inkl. Kontaktgedächtnis, Abgleich und Drift je Rolle (Migration 0070), Meldung `server.voice_webhook_fallback` bei `call_ended` ohne Serverwahl. Vorführung `pnpm demo:voice-inbound:throwaway` 24/24, von Sirat bestätigt am 2026-12-17.
+Notfall-Agent je Restaurant als Vorlage im Code (S16 fest mit Name, `cold_transfer` per `sip_refer` an die zweite Nummer, Fehlschlag S15, keine Werkzeuge, 2 min, strengste Speicherstufe), eigene Prüfliste inkl. Kontaktgedächtnis, Abgleich und Drift je Rolle (Migration 0070), Meldung `server.voice_webhook_fallback` bei `call_ended` ohne Serverwahl. Verdrahtet 2026-12-18: eigene Takte für Abgleich und Drift je Rolle, eine neue zweite Nummer macht nur den Notfall-Agenten fällig, die Nummer wird wie beim Setzen geprüft (nur deutsche Festnetz- und Mobilnummern), die Betreiber-Befehle nennen die Rolle. Vorführung des Kerns 24/24, von Sirat bestätigt am 2026-12-17.
 
 Offene Reste:
-- Beim Aufsetzen auf `main`: Nummernprüfung durch das Schema aus AP-230 S1 ersetzen (schließt Sonder- und Auslandsnummern aus), `readTenantTransferPhone` und den Notfall-Abgleich in `voice-sync-deps.ts` sowie im automatischen Abgleich-Takt (`syncInScope`, heute nur Bestell-Agent) verdrahten, eine Q121 behalten (Schritt 7).
+- **Neue zweite Nummer wirkt im Notfall-Agenten erst nach `pnpm voice:publish-agent`.** Bis dahin stellt er an die alte durch. Sirat bekommt sofort `fallback_publish_pending`, der Inhaber sieht nichts; ob er einen Hinweis bekommt, ist offen (Q4).
 - Eigenes Ja von Sirat: echten Notfall-Agenten bei Retell anlegen und an der Nummer hinterlegen (K36); beim Telefonanbieter Länderfreigaben und Kostenobergrenze setzen.
 - Ungeprüft bis zum Testanruf: ob S16 ganz gesprochen wird, bevor durchgestellt wird.
 - Beim Anwalt: Q121 (zweite Nummer bei Retell), Datenschutz-Kurzhinweis S27.

@@ -5,7 +5,7 @@
 - **Herkunft:** Auftrag Sirat (2026-12-17: V3c in eigener Sitzung starten); bis 2026-12-18 als AP-234 geführt, umnummeriert wegen doppelter Vergabe
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-17 („Ja, beide freigeben“)
-- **Phase:** Bauen — wartet auf Aufsetzen (nach AP-230 S1 und V6)
+- **Phase:** Vorführen und Sichern — Verdrahtung gebaut und geprüft, Vorführung mit dem echten Schalter steht aus
 - **Rang:** 2.995971 — Notwendigkeit: ohne Entscheidung vor dem Abheben nimmt die KI auch nachts, bei ausgeschalteter KI oder bei Überlast ab; Pflicht vor echten Anrufen
 - **Epic:** AP-192
 - **In Arbeit seit:** 2026-12-17 · **Fertig am:** —
@@ -67,7 +67,13 @@ Retell fragt unseren Server, bevor abgehoben wird (`call_inbound`). Der Server p
 - [x] 5 · Verifizieren — `/verify` 2026-12-17: Typen, Lint, Prozess-Spuren, Architektur, Modulgrenzen, Format grün; Unit 19029/19030 (rot nur Journal-Lücke 0068/0069); DB 7716/7716; Sicherheit und Compliance ohne Blocker, Funde behoben; rot bis zum Aufsetzen auf `main`: Journal-Lücke, `check:docs` (+28 Wörter); Abdeckung im Arbeitsordner nicht messbar (braucht Umgebungsdatei), Pflichtbereiche von Hand geprüft — Abweichungen von Sirat akzeptiert am 2026-12-17
 - [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-12-17 (`pnpm demo:voice-inbound:throwaway`, 24/24); `/handoff`, Doku und Skills nachgezogen
 
-**Stand 2026-12-17:** Der Kern ist abgenommen (Phasen 1–6: Bau, Prüfung ohne Vorwissen, Verifizieren mit akzeptierten Abweichungen, Vorführung von Sirat bestätigt). Die Verdrahtung nach dem Aufsetzen auf `main` ist neuer Code und läuft erneut durch den Zyklus: Tests zuerst, bauen, Prüfer ohne Vorwissen auf diesen Diff, `pnpm check` ganz grün, kurze Vorführung mit dem echten Schalter aus V6. Erst danach `fertig (geprüft)`.
+Die Haken oben gelten für den Kern. **Verdrahtung auf dem Stand von `main` (angesagt von Sirat 2026-12-18, „Ja, V3c fertig machen“), eigener Durchlauf:**
+
+- [x] Testen zuerst — rund 230 Tests rot aus fehlender Umsetzung
+- [x] Bauen — Zieltests grün, Vorführung auf den echten Schalter und die echte zweite Nummer umgestellt (31/31)
+- [x] Prüfen — sechs Prüfer ohne Vorwissen, keine Blocker; behoben: verschluckte Ergebnisse in den Betreiber-Befehlen, doppelte Texte, Sperrfrist der Migrationen
+- [x] Verifizieren — `pnpm check:throwaway` 2026-12-18 grün (Unit 19797, DB 8089); Sicherheit und Datenschutz ohne Befund; Abdeckung im Arbeitsordner nicht gemessen
+- [ ] Vorführen — Sirat sieht `pnpm demo:voice-inbound:throwaway` mit dem echten Schalter; erst danach `fertig (geprüft)`
 
 ## Braucht von Sirat
 
@@ -83,10 +89,11 @@ Später, eigenes Ja: echten Notfall-Agenten bei Retell anlegen und an der Nummer
 
 ## Ergebnis
 
-Kern gebaut und geprüft (Verdrahtung offen): Eingang `call_inbound` mit Quell- und Signaturprüfung, 1-s-Frist, 16-KiB-Grenze; Entscheidung in fester Reihenfolge (`decideInbound`), festgehalten je Anruf in `voice_calls.webhook_decision` (Migration 0071, nicht änderbar); Flut-Bremse 5 je Restaurant im Speicher; Funktionsaufrufe nur vom Bestell-Agenten; Meldungen `server.voice_inbound_failed` und `server.voice_inbound_unusable` (ADR 0060). Vorführung `pnpm demo:voice-inbound:throwaway` 24/24, von Sirat bestätigt am 2026-12-17.
+Eingang `call_inbound` mit Quell- und Signaturprüfung, 1-s-Frist, 16-KiB-Grenze; Entscheidung in fester Reihenfolge (`decideInbound`), festgehalten je Anruf in `voice_calls.webhook_decision` (Migration 0071, nicht änderbar); Flut-Bremse 5 je Restaurant im Speicher; Funktionsaufrufe nur vom Bestell-Agenten; Meldungen `server.voice_inbound_failed` und `server.voice_inbound_unusable` (ADR 0060). Verdrahtet 2026-12-18: Im echten Server entscheiden KI-Schalter, Öffnungszeit und zweite Nummer (`apps/api/src/voice-inbound-ports.ts`); eine Ausnahme beim Lesen führt zum Notfall-Agenten. Vorführung des Kerns 24/24, von Sirat bestätigt am 2026-12-17.
 
 Offene Reste:
-- Beim Aufsetzen auf `main` (nach AP-230 S1 und V6): Ports `readAiIntakeState`, `readTenantTransferPhone`, `isIntakeDeviceReachable` verdrahten, Route in der App einhängen, Journal und Snapshots 0070/0071 neu erzeugen, Q4/Q15 abgleichen (Schritt 6).
+- **Stummes Tablet noch ohne Schutz:** Der Server kennt kein Lebenszeichen des Tablets; es gilt fest als erreichbar (`voice-inbound-ports.ts`). Fällt es aus, nimmt die KI weiter Bestellungen an, die niemand sieht. Kommt mit [AP-230](AP-230-voice-vor-echten-gaesten.md) S2; Pflicht vor echten Gästen.
+- `payment_text` und `order_types_now` sind noch feste Vorgaben.
 - Ungeprüft bis zum Testanruf: ob Retell `call_ended` auch beim Auflegen während des Klingelns schickt (sonst bleibt ein Flut-Platz bis 10 min belegt).
 - Abgelehnte Anrufe bekommen kein `ended_at`: ein späterer Löschjob muss nach `created_at` filtern (Q75).
 - Fremdfund: `semver` über `fastify` (mittel, ReDoS), eigenes Update.

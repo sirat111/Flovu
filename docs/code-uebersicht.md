@@ -123,7 +123,7 @@ Gestrichelt: geplant oder nicht angeschlossen.
 - *Vor dem Abheben* (`inbound-decision.ts`): KI aus, geschlossen oder zu viele Anrufe → Notfall-Agent; sonst Bestell-Agent.
 - *Notfall-Agent* (`fallback-agent-spec.ts`, `template/fallback-*.ts`): sagt einen festen Satz und stellt an die **Durchstellnummer** durch, auch wenn unser Server schweigt.
 - *Einrichtung der Telefon-KI* ([ADR 0068](decisions/0068-telefon-ki-vorlage-agent-je-restaurant.md)): `agent-spec.ts` baut je Restaurant den **Steckbrief** mit **Fingerabdruck**; daraus und aus der festen **Vorlage** (`providers/retell/template/`) entsteht die Retell-Einrichtung, die vor jedem Senden eine **Prüfliste** besteht (Bestellregeln in `check-order.ts`).
-- *Abgleich mit Retell* (`sync-*.ts`, `publish-agent.ts`): Ein geänderter Kartenname (nicht Preis oder Verfügbarkeit) markiert den **Abgleich-Stand** (`voice_agent_syncs`). Ein **Takt** schreibt die Einrichtung als **Entwurf** zu Retell, mit **Gegenprobe**; live per Befehl oder auf Wunsch selbst, der Notfall-Agent nur per Befehl. Scheitert es wiederholt, meldet fluvo.
+- *Abgleich mit Retell* (`sync-*.ts`, `publish-agent.ts`): Ein geänderter Kartenname markiert den **Abgleich-Stand** (`voice_agent_syncs`), eine neue Durchstellnummer den des Notfall-Agenten. Je Agent schreibt ein **Takt** die Einrichtung als **Entwurf** zu Retell, mit **Gegenprobe**; live per Befehl oder auf Wunsch selbst, der Notfall-Agent nur per Befehl. Scheitern meldet fluvo.
 - *Regeln:* Regel 2 (nie ein anderes Modul); Regel 5 (Preise und Zone nur aus dem Kern); Regel 8; Regel 9 (zu Retell nur Namen); Regel 10 (Anbieter austauschbar).
 
 ### `apps/backup` — die Sicherung

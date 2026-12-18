@@ -44,7 +44,7 @@ Alles Retell-Spezifische liegt in `packages/modules/voice/src/providers/retell/`
 **Notfall-Agent** (Rolle `fallback`, ADR 0068 Nachtrag 2026-12-17): je Restaurant ein zweiter Agent, fest an der Nummer, ohne Server und ohne Werkzeuge. Beschreibung `FallbackAgentSpec` (`fallback-agent-spec.ts`), Vorlage `buildFallbackSetup` (eigene `FALLBACK_TEMPLATE_VERSION`), Prüfliste `checkFallbackSetup` (`FALLBACK_SETUP_RULES`) in `template/fallback-*.ts`.
 - Ablauf: S16 wörtlich mit Restaurantname (Unterbrechung 0) → `cold_transfer` per `sip_refer` an die zweite Nummer → bei Fehlschlag S15. Höchstdauer 2 min, strengste Speicherstufe, kein Flex Mode, Datenschutz-Kurzhinweis aus wie beim Bestell-Agenten.
 - Die zweite Nummer steht als feste E.164-Nummer **nur** im Durchstell-Knoten (bei Serverausfall kommt keine Variable an). Die Prüfliste macht jede feste Nummer anderswo rot; die Regel `phone_number` des Bestell-Agenten bleibt unverändert.
-- Der Fingerabdruck enthält Rolle und Nummer: Eine neue zweite Nummer zieht nur den Notfall-Agenten nach. Er hat keine Karte, also gibt es für ihn kein automatisches Veröffentlichen.
+- Der Fingerabdruck enthält Rolle und Nummer: Eine neue zweite Nummer zieht nur den Notfall-Agenten nach. Er geht nie von selbst live, auch nicht mit `data_only`: Ein neuer Entwurf wird sofort als `fallback_publish_pending` gemeldet, live schaltet ihn `pnpm voice:publish-agent`. Bis dahin stellt er an die alte Nummer durch.
 - Er abonniert nur `call_ended`.
 
 **KI an/aus (FA-13):** Schalter in `voice_intake_settings`, ohne Zeile aus. `readAiIntakeState(tx, now)` in `intake-state.ts` liefert `decision`: `active` nur bei an **und** geöffnet (Pause zwischen zwei Zeitfenstern = geschlossen), sonst `switched_off` oder `closed`. Geschaltet wird nur über `setAiIntake` (`set-ai-intake.ts`), das `voice_intake.switched` `{from, to}` schreibt. Wer vor dem Abheben fragt (V3c), wertet jede Ausnahme und jedes Ergebnis ≠ `active` als „nicht abheben“.
@@ -57,7 +57,7 @@ Alles Retell-Spezifische liegt in `packages/modules/voice/src/providers/retell/`
 
 Stand je Agent in `voice_agent_syncs`. Code: `sync-state.ts` (Sperre, Buchungen, Rückzug), `sync-agent.ts`, `publish-agent.ts`, `create-agent.ts`, `sync-events.ts`, `register-voice-module.ts`.
 
-**Je Rolle** (`orderBinding` / `fallbackBinding`): Jede Rolle läuft getrennt durch dieselben drei Teile. `syncVoiceAgent` gleicht beide ab, `combineSyncResults` fasst zusammen: Scheitert einer, scheitert der Abgleich, ohne den Fehler des anderen zu verlieren. Der Drift-Takt prüft beide (Notfall-Befunde mit Präfix `fallback_`); der Abgleich-Takt (`syncInScope`) gleicht vorerst nur den Bestell-Agenten ab. Höchstens ein nicht widerrufener Agent je Restaurant und Rolle.
+**Je Rolle** (`orderBinding` / `fallbackBinding`): Jede Rolle läuft getrennt durch dieselben drei Teile. `syncVoiceAgent` gleicht beide ab, `combineSyncResults` fasst zusammen: Scheitert einer, scheitert der Abgleich, ohne das Ergebnis des anderen zu verlieren, Erfolg wie Fehler. **Je Rolle eigene Takte:** `voice_sync` und `voice_drift` für den Bestell-Agenten, `voice_fallback_sync` und `voice_fallback_drift` für den Notfall-Agenten (Codes mit Präfix `fallback_`). Jeder Takt sucht, gleicht ab und bucht nur Stände seiner Rolle (`rowsOfRole`); nie zwei Rollen in einem Lauf zusammenfassen, sonst verdeckt der Fehler der einen die Meldung der anderen. Höchstens ein nicht widerrufener Agent je Restaurant und Rolle.
 
 - **Drei Teile, nie Netz in einer Transaktion.**
   1. Transaktion: Stand sperren (`FOR UPDATE SKIP LOCKED`, sonst `busy`, nie warten), Fingerabdruck vergleichen, Sperre mit Zufalls-Token und Ablauf nehmen, `synced_fingerprint` leeren.
@@ -69,9 +69,9 @@ Stand je Agent in `voice_agent_syncs`. Code: `sync-state.ts` (Sperre, Buchungen,
   - Die erste Version und jede neue Vorlagen-Version gehen nur per `pnpm voice:publish-agent` live.
   - Automatisch nur mit `FLOVU_VOICE_AUTO_PUBLISH=data_only`, nur vom Takt und nur bei reiner Namensänderung: Vorlagen-Version und Rahmen (`agentSpecFrameFingerprint`, alles außer den Namen) gleich der veröffentlichten Fassung (`shouldAutoPublish`).
   - `pnpm voice:sync-agent [--create]` legt an oder gleicht ab, veröffentlicht nie und holt einen `failed` zurück.
-- **Markieren:** `sync-events.ts` teilt jede Kartenart fest ein (`mark` / `ignore` / `mark_new_price`). Eine neue Art im Kern lässt die Typprüfung scheitern, bis sie eingeteilt ist. Der Handler setzt nur `pending` und zählt `change_seq` hoch.
+- **Markieren:** `sync-events.ts` teilt jede Kartenart fest ein (`mark` / `ignore` / `mark_new_price`). Eine neue Art im Kern lässt die Typprüfung scheitern, bis sie eingeteilt ist. Der Handler setzt nur `pending` und zählt `change_seq` hoch. Kartenereignisse markieren nur die Rolle `order`, `tenant.transfer_phone_changed` nur `fallback`.
 - **Takt über `ctx.timers.every`** (Kern `timer-pass.ts`):
-  - `listTenants` liest im Rundblick nur Restaurant-Kennungen (`listTenantsWithDueVoiceSync`, Policy `voice_sync_scan`).
+  - `listTenants` liest im Rundblick nur Restaurant-Kennungen (`listTenantsWithDueVoiceSync` mit Rolle und deren Vorlagen-Version; Policies `voice_sync_scan` und, für die Rolle aus `voice_agents`, `voice_call_audit_scan`).
   - `runTenant` bekommt einen `TenantScope` und arbeitet nur über `scope.transaction`, also `withTenant`.
   - Meldungen gibt der Lauf als `notices` zurück; `reported_at` wird erst in `afterNotices` gebucht. `rate_limited` beendet den Durchlauf (`stopPass`).
 - **Rückzug:** Ein gescheiterter Versuch zählt `attempts` (1/2/4/8/16 min, beim sechsten `failed`). Ein Lauf, der nichts buchen konnte (Wurf, `busy`), ist kein Versuch: `holdBack` hält das Restaurant zurück und verdoppelt die Wartezeit über `hold_count` bis 16 min. Jede Buchung eines Laufs setzt `hold_count` auf 0.
@@ -145,7 +145,7 @@ Argumente sind LLM-Ausgabe, also Benutzereingabe: strikt mit Zod geprüft, ohne 
 - Gewählt wird nur per `override_agent_id`, **nie** `agent_override`. `custom_sip_headers` werden nie gelesen, gespeichert oder geloggt (sie können die unterdrückte Nummer tragen). Vom Anrufer geht nur `caller_number_known` (`ja`/`nein`) in die Variablen.
 - Die Entscheidung je Anruf steht in `voice_calls.webhook_decision` (ohne Nummer, nicht änderbar). Dieselbe Anruf-ID bekommt dieselbe Art und denselben Agenten. Abgelehnte Anrufe zählen in der Nachkontrolle nicht.
 - **Flut-Bremse** (`voice-inbound-flood.ts`): höchstens 5 Bestell-Anrufe je Restaurant gleichzeitig, nur im Prozess (ADR 0036), ohne Nummer. Der Platz wird beim Wählen des Bestell-Agenten atomar belegt (`tryHold`), sonst Notfall-Agent; frei bei `call_ended` oder nach 10 min.
-- Nähte, hereingereicht: `isAiIntakeActive`, `readTransferPhone`, `isIntakeDeviceReachable`, `readCallDetails`. Die Uhr kommt von außen.
+- Nähte, hereingereicht: `isAiIntakeActive`, `readTransferPhone`, `isIntakeDeviceReachable`, `readCallDetails`. Die Uhr kommt von außen. Im Server füllt sie `voice-inbound-ports.ts`; das Tablet gilt dort fest als erreichbar, bis der Server sein Lebenszeichen kennt.
 
 **Nur der Bestell-Agent ruft Funktionen auf.** Ein Aufruf mit der ID des Notfall-Agenten wird wie ein unbekannter Agent behandelt (gleiche Antwort, keine Unterscheidung nach außen).
 

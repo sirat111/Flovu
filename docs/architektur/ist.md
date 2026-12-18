@@ -146,7 +146,7 @@ Routen für Schichten und Abrechnung (`apps/api/src/routes/shifts.ts`, `apps/api
 5. `packages/modules/voice/src/handle-check-call.ts:handleFunctionCall` prüft Artikel, Adresse, Öffnung und bekannte Kunden, legt Angebot (`packages/core/src/saved-quotes.ts:saveOrderQuote`) und Bestellung an, über `packages/modules/voice/src/check-port.ts:tenantCheckPort` im Kern.
 6. Anrufende: `recordCallEndedDiscardingQuotes` verwirft die Angebote; hob der Notfall-Agent ab, ohne dass der Server ihn wählte, meldet `apps/api/src/routes/voice-retell-events.ts:reportWebhookFallback` `server.voice_webhook_fallback`.
 
-Daneben gleicht ein Takt beide Agenten ab (`packages/modules/voice/src/register-voice-module.ts:registerVoiceModule`).
+Daneben gleicht je Agent ein Takt ab (`packages/modules/voice/src/register-voice-module.ts:registerVoiceModule`).
 
 ### Entscheidung vor dem Abheben
 
