@@ -68,7 +68,7 @@ Gestrichelt: geplant oder nicht angeschlossen.
 - *Live-Meldung* (`live-lines.ts`, [ADR 0076](decisions/0076-live-meldung-sse-und-signal-aus-der-datenbank.md)): sagt dem Tablet „neu laden“.
 - *Server-Log* (`logger.ts`, `log-sanitize.ts`): schwärzt Personendaten, Freitext und Geheimnisse.
 - *Betreiber-Befehle* (`ops/`): Restaurant anlegen (`tenant:create`, `--test` für Test-Restaurants) oder aus CSV einrichten (`onboard`), Drucker registrieren, Zustellungen anstoßen, Löschregister nachspielen, Telefon-KI verwalten (`voice:…`), Straßen und Migrationen einspielen.
-- *Betreiber-Anmeldung* (`src/operator/`, [ADR 0071](decisions/0071-betreiber-zugang.md)): Der **Rechnername** entscheidet: Betreiber-Name heißt nur Betreiber-App und -Wege, sonst nur Restaurant-App. Konten verwaltet nur der Befehl `operator-account`.
+- *Betreiber-Anmeldung* (`src/operator/`, [ADR 0071](decisions/0071-betreiber-zugang.md)): Der **Rechnername** trennt Betreiber- und Restaurant-App. Konten verwaltet nur `operator-account`. Restaurant **nur ansehen** mit neuem Code (`src/staff-access/`, [ADR 0075](decisions/0075-betreiber-zugriff-auf-kundenbetrieb.md)); ausgeschaltet.
 - *Regeln:* Regel 3 (eine Tür für alle Kanäle), Regel 6 (Restaurant nur aus der Sitzung), Regel 8 (Server-Log).
 
 ### `apps/web-staff` — Annahme und Inhaberbereich
@@ -81,7 +81,7 @@ Gestrichelt: geplant oder nicht angeschlossen.
 
 ### `apps/web-operator` — der Betreiber-Bereich
 
-- *Wofür:* Browser-App nur für den Betreiber.
+- *Wofür:* App des Betreibers.
 - *Was drin ist:* Anmelde-Seite, Seitenleiste (`Shell.tsx`), je Bereich ein Ordner (`areas/`): Kundenliste, **Preisliste** (Fassungen mit „gültig ab“). Speichert nichts im Browser, nicht offline.
 - *Regeln:* Regel 2 sinngemäß (nur `@fluvo/schemas`); der Server entscheidet.
 
