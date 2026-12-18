@@ -1,6 +1,7 @@
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent,
@@ -360,8 +361,6 @@ export function ExtrasSection({
   const toggleRef = useRef<HTMLButtonElement>(null);
   // Die zuletzt getippte Zeile: Der Fokus bleibt dort, solange es sie gibt.
   const focusRef = useRef<string | null>(null);
-  // Eben zugeklappt: Der Knopf ist neu eingehängt und bekommt den Fokus, den der Pfeil-Knopf mitnahm.
-  const focusToggleRef = useRef(false);
   // Auf- und Zuklappen und der Suchtext leben nur hier; ein anderes Gericht oder Ziel-Stück hängt den Abschnitt
   // neu ein und beginnt zu und leer.
   const [open, setOpen] = useState(false);
@@ -369,13 +368,9 @@ export function ExtrasSection({
   // Der Suchtext, zu dem die Trefferzeile spricht: folgt `query` erst nach Ruhe.
   const [settled, setSettled] = useState('');
 
-  useEffect(() => {
-    if (!focusToggleRef.current) return;
-    focusToggleRef.current = false;
-    toggleRef.current?.focus();
-  });
-
-  useEffect(() => {
+  // Im Layout-Effekt: Ein `useEffect` eines früheren Zeichnens kann beim Tipp noch ausstehen und verbrauchte den
+  // Merker, bevor die Zeile wegfällt.
+  useLayoutEffect(() => {
     const id = focusRef.current;
     if (id === null) return;
     focusRef.current = null;
@@ -405,9 +400,12 @@ export function ExtrasSection({
 
   const collapse = (event: MouseEvent) => {
     if (!countsTap(event)) return;
-    setQuery('');
-    focusToggleRef.current = true;
-    setOpen(false);
+    // Der Pfeil-Knopf verschwindet mit dem Fokus; der Knopf steht gleich da und bekommt ihn noch im Tipp.
+    flushSync(() => {
+      setQuery('');
+      setOpen(false);
+    });
+    toggleRef.current?.focus();
   };
 
   const clear = (event: MouseEvent) => {

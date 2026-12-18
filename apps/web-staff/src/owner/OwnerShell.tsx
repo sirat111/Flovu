@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type {
   ArchivedMenuItem,
   CreateMenuItemBody,
@@ -228,7 +228,9 @@ export function OwnerShell({
     onSheetChange(sheetOpen);
   }, [sheetOpen, onSheetChange]);
 
-  useEffect(() => {
+  // Im Layout-Effekt: Ein `useEffect` eines früheren Zeichnens kann beim Tipp noch ausstehen und verbrauchte das Ziel,
+  // bevor es dasteht.
+  useLayoutEffect(() => {
     const pending = pendingFocusRef.current;
     if (pending === null) return;
     if (focusOwnerKey(rootRef.current, pending.key) || !pending.untilLoad) {

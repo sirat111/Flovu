@@ -8,6 +8,7 @@ import type {
   OwnerMenuApi,
 } from '../api/owner-menu';
 import type { ConnectionStatus } from '../connectivity/connectivity';
+import { renderForPendingEffects } from '../../test/pending-effects';
 import { createWorkHolds, WorkHoldsProvider, type WorkHolds } from '../pwa/work-holds';
 import { OwnerShell } from './OwnerShell';
 
@@ -1009,5 +1010,53 @@ describe('Antwort des Servers', () => {
       .getAllByRole('status')
       .find((node) => node.textContent?.includes('angelegt'));
     expect(region).toBeDefined();
+  });
+});
+
+// Ein Tipp oder eine Antwort, bevor die Effekte des letzten Zeichnens gelaufen sind.
+function setupPending(fake: ReturnType<typeof fakeApi>) {
+  const holds = createWorkHolds();
+  return renderForPendingEffects(() => (
+    <WorkHoldsProvider value={holds}>
+      <OwnerShell
+        api={fake.api}
+        connection="online"
+        timezone="Europe/Berlin"
+        now={() => new Date('2026-10-06T17:38:00.000Z')}
+        onSessionExpired={() => undefined}
+        onSheetChange={() => undefined}
+      />
+    </WorkHoldsProvider>
+  ));
+}
+
+describe('Fokus mit ausstehenden Effekten', () => {
+  it('geht beim Schließen des Blatts zurück auf den Knopf des Gerichts', async () => {
+    const { tapBeforeEffects } = setupPending(fakeApi());
+    await openFunghi();
+
+    await tapBeforeEffects(() => button('Zurück').click());
+
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: `Bearbeiten: ${FUNGHI_NAME}` }),
+    );
+  });
+
+  it('geht mit „Zutat anlegen“ in das Namensfeld', async () => {
+    const { tapBeforeEffects } = setupPending(fakeApi());
+    await openFunghi();
+
+    await tapBeforeEffects(() => button('Zutat anlegen').click());
+
+    expect(document.activeElement).toBe(within(sheet()).getByLabelText('Name'));
+  });
+
+  it('geht mit „Abbrechen“ zurück auf „Zutat anlegen“', async () => {
+    const { tapBeforeEffects } = setupPending(fakeApi());
+    await openNewForm();
+
+    await tapBeforeEffects(() => button('Abbrechen').click());
+
+    expect(document.activeElement).toBe(button('Zutat anlegen'));
   });
 });

@@ -11,6 +11,7 @@ import {
 import type { ItemCommandOutcome, OwnerMenuApi, SetSizePriceOutcome } from '../api/owner-menu';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { createWorkHolds, WorkHoldsProvider } from '../pwa/work-holds';
+import { renderForPendingEffects } from '../../test/pending-effects';
 import { OwnerShell } from './OwnerShell';
 
 // Umhängen mit Rückfrage, Einheitspreis für eine Größe und ein abgenommenes Gericht bepreisen (Prototyp
@@ -953,5 +954,42 @@ describe('Speisekarte: Preis eintragen, ehrlich bei Teilerfolg', () => {
       expect(said(`${WATER_NAME} hat inzwischen einen Preis. Zurückholen geht unten.`)).toBe(true),
     );
     await screen.findByRole('button', { name: `Wiederherstellen: ${WATER_NAME}` });
+  });
+});
+
+// Ein Tipp oder eine Antwort, bevor die Effekte des letzten Zeichnens gelaufen sind.
+function setupPending(fake: ReturnType<typeof fakeApi>) {
+  const holds = createWorkHolds();
+  return renderForPendingEffects(() => (
+    <WorkHoldsProvider value={holds}>
+      <OwnerShell
+        api={fake.api}
+        connection="online"
+        timezone="Europe/Berlin"
+        now={() => new Date('2026-11-11T17:38:00.000Z')}
+        onSessionExpired={() => undefined}
+        onSheetChange={() => undefined}
+      />
+    </WorkHoldsProvider>
+  ));
+}
+
+describe('Blatt des Gerichts: Fokus mit ausstehenden Effekten', () => {
+  it('geht beim Speichern ohne Namen in das Namensfeld, auch wenn sein Abschnitt zu ist', async () => {
+    const { tapBeforeEffects } = setupPending(fakeApi());
+    await openEdit(FUNGHI_NAME);
+    const section = within(sheet()).getByText('Name, Nummer und Kategorie');
+    fireEvent.click(section);
+    const name = input('Name des Gerichts');
+    fireEvent.change(name, { target: { value: '' } });
+    fireEvent.click(section);
+    await waitFor(() => expect(section.closest('details')?.open).toBe(false));
+
+    await tapBeforeEffects(() =>
+      within(sheet()).getByRole('button', { name: 'Speichern' }).click(),
+    );
+
+    expect(section.closest('details')?.open).toBe(true);
+    expect(document.activeElement).toBe(name);
   });
 });
