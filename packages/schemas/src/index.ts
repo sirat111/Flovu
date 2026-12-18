@@ -2034,6 +2034,8 @@ export {
   RETELL_MAX_SKEW_MS,
   RetellWebhookSchema,
   type RetellWebhook,
+  RetellInboundSchema,
+  type RetellInbound,
   RetellFunctionCallSchema,
   type RetellFunctionCall,
 } from './voice-retell.js';
@@ -2062,11 +2064,16 @@ export {
   AgentSpecFingerprintSchema,
   type AgentSpecFingerprint,
 } from './voice-agent-spec.js';
+export { FallbackAgentSpecSchema, type FallbackAgentSpec } from './voice-fallback-agent-spec.js';
 export {
   RETELL_MAX_BOOSTED_KEYWORDS,
   RETELL_GREETING,
   RETELL_PRIVACY_TEXT,
   RETELL_AGENT_NAME,
+  RETELL_FALLBACK_AGENT_NAME,
+  RETELL_FALLBACK_GREETING_PREFIX,
+  RETELL_FALLBACK_GREETING_SUFFIX,
+  RETELL_FALLBACK_TRANSFER_FAILED,
   RETELL_FUNCTIONS_PATH,
   RETELL_EVENTS_PATH,
   RETELL_SETUP_LIMITS,
@@ -2184,6 +2191,19 @@ export {
   type RetellListCallsItem,
   type RetellListCallsPage,
 } from './voice-retell.js';
+export {
+  VOICE_WEBHOOK_DECISIONS,
+  VoiceWebhookDecisionSchema,
+  type VoiceWebhookDecision,
+  VOICE_UNAVAILABLE_ACTIONS,
+  type VoiceUnavailableAction,
+  VOICE_INBOUND_REASONS,
+  type VoiceInboundReason,
+  type VoiceInboundCall,
+  type VoiceInboundReading,
+  type VoiceInboundVariables,
+  type VoiceInboundDecision,
+} from './voice-inbound.js';
 export {
   AiIntakeDecisionSchema,
   type AiIntakeDecision,

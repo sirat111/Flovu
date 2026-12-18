@@ -7,6 +7,17 @@ import type { RetellEdge, RetellNode, RetellSetup } from '@fluvo/schemas';
 // Ist die Regel eingehalten?
 export type Check = (setup: RetellSetup) => boolean;
 
+// Kein Kontaktgedächtnis und keine Sperrlisten-Erkennung: `enable_read`, `enable_update` und `enable_dnc_detection`
+// müssen aus sein. Für Bestell- und Notfall-Agent gleich — der Anbieter soll keinen Anrufer über Anrufe hinweg
+// wiedererkennen und keine Rufnummern in einer Sperrliste führen.
+export function contactMemoryOff(setup: RetellSetup): boolean {
+  return (
+    !setup.agent.contact_memory_config.enable_read &&
+    !setup.agent.contact_memory_config.enable_update &&
+    !setup.agent.enable_dnc_detection
+  );
+}
+
 export const VARIABLE = /\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g;
 
 // Alle Texte eines Werts, wo immer sie stehen.
