@@ -1,14 +1,14 @@
 # AP-242 · Testlauf beschleunigen: Oberflächen-Tests und langsame Unit-Dateien
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-12-18 · **Zuletzt geändert:** 2026-12-18
 - **Herkunft:** Auftrag Sirat („AP anlegen“, nach der Messung vom 2026-12-18)
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-18 (nur Testcode, Test-Einstellungen und ein Skript-Eintrag, kein Produktcode)
-- **Phase:** Sichern
+- **Phase:** —
 - **Rang:** 2.9549 — Nutzen: kürzere Prüfkette, weniger Stau zwischen parallelen Sitzungen (ADR 0018)
 - **Epic:** —
-- **In Arbeit seit:** 2026-12-18 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-18 · **Fertig am:** 2026-12-18
 
 ## Ziel
 
@@ -33,7 +33,7 @@ Heute braucht `pnpm test` allein gestartet 5,3 Minuten. Ein Drittel davon geht d
 - [x] Die Wirkung des Aufteilens von `deploy-script.test.mjs` ist gemessen; bringt es weniger als 30 Sekunden, wird es zurückgenommen und der Grund steht im Ergebnis
 - [x] `pnpm test` läuft dreimal hintereinander grün und allein in höchstens 3,5 Minuten (heute 5,3); der Speicherbedarf des Laufs ist gemessen — mit Abweichung angenommen (Sirat, 2026-12-18): 200 bis 243 s
 - [x] `pnpm lint` läuft mit zwei Fäden und bleibt grün
-- [ ] `pnpm check` ist grün; die CI ist grün und nicht langsamer als heute (17 bis 20 Minuten)
+- [x] `pnpm check` ist grün; die CI ist grün und nicht langsamer als heute (17 bis 20 Minuten)
 - [x] Der Skill `fluvo-testlauf` nennt die neuen Messwerte
 
 ## Team
@@ -67,6 +67,7 @@ Nach dem Bau (2026-12-18, jeder Lauf allein hinter der Wartehilfe, alles grün):
 | Schutztest der Lösch-Skripte (6 Fälle) im vollen Unit-Lauf | 168 s | 57 s | Kindprozesse laufen nebeneinander statt nacheinander |
 | `pnpm check:throwaway` | — | 799 s | grün; darin `pnpm test` 218 s und die DB-Tests 446 s |
 | Abdeckung der Tablet-App, `vmThreads` gegen `forks` | 124 s | 67 s | dieselben Werte in allen vier Spalten; Speicher 8,9 statt 3,3 GB zusätzlich |
+| CI, Job `check` | 17 min 38 s bis 20 min 8 s | 16 min 57 s | Vergleich: fünf andere Läufe vom selben Tag; darin `pnpm test` 268 statt 332 s im zeitgleichen Lauf. Der erste Lauf brauchte 21 min 57 s auf einem langsameren Rechner: auch unberührte Schritte waren dort 25 bis 30 % langsamer |
 
 Zur Testzahl: Der Ausgangswert 19.215 stammt von einem älteren Stand. Gegenüber dem Stand, von dem der Zweig abzweigt, kommen nur die 24 Wächter-Tests dazu; alle anderen geänderten Dateien haben dieselbe Fallzahl wie vorher (Deploy 374, `NewOrderPage` 190, Schutztest 6).
 
@@ -89,7 +90,7 @@ Risiko: Mit `vmThreads` erfasst die gefälschte Uhr die Planung von jsdom nicht 
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen: `pnpm test` dreimal grün (879 Dateien, 19.825 Tests) in 201, 243 und 200 s; Oberflächen-Tests allein 46 s, Unit-Tests allein 160 s; Zeitziel von 210 s in zwei von drei Läufen erreicht
 - [x] 4 · Prüfen — `/review` durch `code-reviewer` und `react-reviewer` (ohne Vorwissen), Blocker: keine; die zweite Bau-Runde hat `code-reviewer` nachgeprüft
 - [x] 5 · Verifizieren — `/verify`: Standards grün (`pnpm check:throwaway`) · Sicherheit ohne Blocker (`security-reviewer`) · Abdeckung nur für die Tablet-App verglichen; fünf benannte Abweichungen von Sirat angenommen am 2026-12-18
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-12-18; gemergt mit [Flovu#361](https://github.com/sirat111/Flovu/pull/361); `/handoff`, Skill mit Messwerten nachgezogen
 
 ## Braucht von Sirat
 
@@ -100,10 +101,19 @@ Risiko: Mit `vmThreads` erfasst die gefälschte Uhr die Planung von jsdom nicht 
   - Die volle Abdeckungs-Messung braucht die Umgebungsdatei und lief im Arbeitsordner nicht; verglichen ist nur die Tablet-App.
   - `pnpm audit --prod` meldet eine Lücke mittlerer Schwere in `semver` (über Fastify); sie stammt nicht aus diesem Paket.
   - Die Rot-Probe am Schutztest der Lösch-Skripte hat nur `tdd-guide` gemacht; die Wiederholung durch Jarvis hat der Wächter-Hook blockiert.
-  - Die Dauer der CI lässt sich erst am Pull Request messen.
+  - Die Dauer der CI ließ sich erst am Pull Request messen; sie ist inzwischen gemessen (siehe Schritte).
 - Ansage für Commit, Push und Pull Request: erhalten am 2026-12-18.
-- Offen: Bestätigung der Vorführung und das Mergen nach grüner CI.
+- Mergen nach grüner CI: von Sirat an Jarvis übertragen am 2026-12-18 („merge alle PRs sinnvoll nach und nach“).
+- Vorführung bestätigt am 2026-12-18. Nichts mehr offen.
 
 ## Ergebnis
 
-Wird beim Abschluss ausgefüllt.
+`pnpm test` braucht allein gestartet rund 3,5 statt 5,3 Minuten (200 bis 243 s), der Job `check` in der CI knapp 17 statt 18 bis 20 Minuten. Der Testumfang ist gleich geblieben; dazu kamen 24 Wächter-Tests. Der Skill `fluvo-testlauf` mit der Wartehilfe gilt für alle Agenten.
+
+Offene Reste:
+
+- `vmThreads` braucht mehr Arbeitsspeicher (Tablet-App allein 8,9 statt 3,3 GB zusätzlich); eine Obergrenze ist nicht gesetzt.
+- Die Wächter-Tests werden nur im gezielten Lauf mit geteilter Attrappe sicher rot; die CI fährt diesen Lauf nicht.
+- Die volle Abdeckungs-Messung läuft in Arbeitsordnern ohne Umgebungsdatei nicht, weil `check:throwaway` sie nicht anbietet.
+- Die Wartehilfe hat keinen automatischen Test; ihr Vormerk-Ordner hat einen festen Namen im Temp-Ordner.
+- Die Meldung zu `semver` läuft als eigenes Paket.
