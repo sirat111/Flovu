@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -36,7 +36,34 @@ function minimalEnv(port: number, database: string, project: string): NodeJS.Pro
   return env;
 }
 
-describe.each([
+interface ScriptResult {
+  readonly status: number | null;
+  readonly stdout: string;
+  readonly stderr: string;
+}
+
+// Wie `spawnSync`, aber ohne den Arbeiter zu blockieren: So laufen die sechs Kindprozesse nebeneinander statt
+// nacheinander. `status` ist wie dort `null`, wenn die Zeitgrenze den Prozess beendet hat.
+function runScript(
+  args: readonly string[],
+  options: { cwd: string; env: NodeJS.ProcessEnv; timeout: number },
+): Promise<ScriptResult> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, args, options);
+    let stdout = '';
+    let stderr = '';
+    child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+      stdout += chunk;
+    });
+    child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+      stderr += chunk;
+    });
+    child.on('error', reject);
+    child.on('close', (status) => resolve({ status, stdout, stderr }));
+  });
+}
+
+describe.concurrent.each([
   ['seed', 'apps/api/seed/seed.ts', 'fluvo_pilot', ''],
   ['seed', 'apps/api/seed/seed.ts', 'fluvo_pilot_test', ''],
   // Entwicklungs-.env in die Pilot-Kopie kopiert, nur der Projektname geändert.
@@ -47,11 +74,11 @@ describe.each([
 ])('%s (%s) against the database %s in project "%s"', (_name, script, database, project) => {
   it('aborts with "Abbruch", names the pilot rule and exits non-zero', async () => {
     const port = await closedPort();
-    const result = spawnSync(
-      process.execPath,
-      ['--import', './apps/api/demo/enable-ts.mjs', script],
-      { cwd: root, env: minimalEnv(port, database, project), encoding: 'utf8', timeout: 60_000 },
-    );
+    const result = await runScript(['--import', './apps/api/demo/enable-ts.mjs', script], {
+      cwd: root,
+      env: minimalEnv(port, database, project),
+      timeout: 60_000,
+    });
     expect(result.status).not.toBe(0);
     expect(result.status).not.toBeNull();
     // seed wirft (stderr), demo meldet den Fehler über die eigene Ausgabe (stdout).

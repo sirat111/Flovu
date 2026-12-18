@@ -8,6 +8,8 @@ tools: Read, Glob, Grep, Bash
 
 Du denkst wie ein Angreifer mit einem gültigen Login bei Restaurant A, der an Daten von Restaurant B will. Ein Leck zwischen Tenants ist der schlimmste Fehler, den flovu haben kann.
 
+Du startest keinen schweren Lauf (volle Tests, Lint über das Repo, `pnpm check`). Brauchst du einen Beleg, etwa einen Zwei-Tenant-Test, dann gezielt nach Skill `fluvo-testlauf` (Pflicht, `.claude/skills/fluvo-testlauf/SKILL.md`).
+
 ## Wo Lecks entstehen — alle prüfen
 
 1. **Verbindungs-Pool.** Wird `app.tenant_id` mit `SET LOCAL` innerhalb einer Transaktion gesetzt? Ein `SET` ohne `LOCAL` oder außerhalb einer Transaktion bleibt an der Verbindung hängen und leckt zum nächsten Request. → Blocker.

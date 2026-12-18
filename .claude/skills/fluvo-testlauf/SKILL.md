@@ -1,0 +1,89 @@
+---
+name: fluvo-testlauf
+description: Pflicht vor jedem Test-, Lint- oder Prüflauf auf dem Entwicklungsrechner — nur ein schwerer Lauf zur Zeit (Wartehilfe freie-bahn.mjs), Arbeiter nur bei Bedarf begrenzen, beim Bauen gezielt testen und die volle Kette einmal am Ende, voller Ende-zu-Ende-Lauf nur in der CI, Docker gedeckelt. Laden, bevor `pnpm check`, `pnpm test`, `pnpm test:db`, `pnpm test:coverage`, `pnpm test:e2e`, `pnpm lint`, Vitest oder Playwright gestartet werden — auch von Prüfern und Fachagenten.
+---
+
+# Testläufe, die den Rechner nicht überlasten
+
+Auf Sirats Rechner arbeiten oft mehrere Sitzungen und Agenten gleichzeitig. Der Rechner ist stark genug für **einen** schweren Lauf, nicht für mehrere nebeneinander: Ein Vitest-Lauf startet 11 Arbeiter auf 12 Threads und belegt in der Spitze 8,5 bis 11 GB Arbeitsspeicher, Lint über das Repo knapp 9 GB, die Kette fährt rund 1.450 Testdateien. Laufen zwei davon parallel, kippen Tests in ihre Zeitgrenze und melden rot, obwohl nichts kaputt ist.
+
+Diese Regeln gelten für **jeden**, der etwas ausführt: Jarvis, `tdd-guide`, `e2e-runner`, `build-error-resolver`, alle Prüfer und Wächter. Sie ändern nichts daran, was als grün gilt (`.claude/rules/testing.md`, ADR 0028).
+
+## Schwer oder leicht
+
+| Schwer — nur einzeln, hinter der Wartehilfe | Leicht — jederzeit |
+|---|---|
+| `pnpm check`, `pnpm check:throwaway` | `pnpm typecheck` |
+| `pnpm test`, `pnpm test:db`, `pnpm test:coverage` | `pnpm check:traces`, `check:docs`, `check:architektur` |
+| `pnpm test:e2e`, `pnpm test:e2e:throwaway` | `pnpm depcruise`, `pnpm format:check` |
+| `pnpm lint` (ganzes Repo) | einzelne Testdateien, Lint über einzelne Dateien |
+
+## Die fünf Regeln
+
+### 1. Nur ein schwerer Lauf zur Zeit
+
+Jeder schwere Lauf startet hinter der Wartehilfe:
+
+```bash
+node .claude/skills/fluvo-testlauf/freie-bahn.mjs && pnpm check
+```
+
+Sie wartet, bis auf dem Rechner kein schwerer Lauf mehr lebt — gleich aus welcher Sitzung oder welchem Ordner — und merkt die Bahn dann eine Minute für dich vor.
+
+- **Ende 0:** frei, dein Befehl startet. **Ende 2:** nach 8 Minuten noch belegt. Dann erneut aufrufen. Nach drei vergeblichen Runden melden, was die Bahn belegt (die Ausgabe nennt Art, Dauer, Ordner).
+- Nie trotzdem starten. Nie einen fremden Prozess beenden.
+- Nie zwei schwere Läufe gleichzeitig aus einer Sitzung, auch nicht über mehrere Agenten.
+- Kein Beobachtungsmodus (`vitest` ohne `run`, `--watch`): Er belegt die Bahn, bis ihn jemand beendet.
+- Nur nachsehen, ohne zu warten: `node .claude/skills/fluvo-testlauf/freie-bahn.mjs --nur-pruefen`.
+
+### 2. Arbeiter nur begrenzen, wenn daneben etwas laufen muss
+
+- Allein gestartet läuft ein Lauf mit voller Arbeiterzahl. Gemessen braucht `pnpm test` so rund 3,5 Minuten (200 bis 243 Sekunden; die Oberflächen-Tests allein 46, die Unit-Tests allein 160). Mit 6 Arbeitern dauerte derselbe Lauf gut 40 % länger (gemessen, bevor die Oberflächen-Tests auf `vmThreads` umgestellt waren). Regel 1 sorgt dafür, dass er allein läuft.
+- `--maxWorkers=6` nur, wenn der Rechner daneben frei bleiben muss (Vorführung, Sirat arbeitet selbst daran), und nur bei `pnpm test` und eigenen Vitest-Aufrufen.
+- **Nie** bei `pnpm test:db`, `pnpm test:coverage` und `pnpm check`: Eine von außen gesetzte Zahl legt sich auch über die Betreiber-Tests, die nacheinander laufen müssen (Kommentar in `vitest.config.ts`).
+
+### 3. Beim Bauen gezielt, die volle Kette einmal am Ende
+
+| Phase | Was läuft |
+|---|---|
+| 2 Testen zuerst, 3 Bauen | Nur die betroffenen Testdateien, dazu `pnpm typecheck`. |
+| 4 Prüfen | Prüfer lesen den Diff. Sie starten keinen schweren Lauf. Brauchen sie einen Beleg: gezielter Test, Lint nur über die geänderten Dateien. |
+| 5 Verifizieren | `pnpm check` **einmal**, hinter der Wartehilfe. Ist etwas rot: beheben, den roten Teil gezielt wiederholen, dann die Kette noch einmal. |
+
+Gezielte Befehle:
+
+| Was | Befehl |
+|---|---|
+| Unit-Test | `pnpm exec vitest run --project unit <datei.test.ts>` |
+| Oberfläche | `pnpm exec vitest run --project web-staff <datei.test.tsx>` (Betreiber-App: `web-operator`) |
+| DB-Test mit `.env` | `pnpm test:db <datei.db.test.ts>` |
+| DB-Test im Worktree | `pnpm check:throwaway test:db <datei.db.test.ts>` |
+| Lint | `pnpm exec eslint <geänderte Dateien>` |
+
+Gezielte Läufe ersetzen die Kette nicht: Als grün gilt weiterhin nur `pnpm check` bzw. `pnpm check:throwaway`.
+
+**Abdeckung:** `pnpm test:coverage` fährt alle Tests ein zweites Mal (gut 10 Minuten). Sie gehört in die CI, nicht hinter jeden lokalen Lauf. Solange die CI sie nicht misst, bleibt sie Schritt 3 von `/verify` — einzeln, hinter der Wartehilfe, nie neben `pnpm check`.
+
+### 4. Schweres in die CI
+
+- Der volle Ende-zu-Ende-Lauf (rund 30 Minuten) gehört in die CI. Dort startet er von selbst nur, wenn ein Pull Request Oberfläche, Specs oder Paket-Fassungen ändert (`E2E_PATHS` in `tools/merge-gate/merge-gate.mjs`), dazu wöchentlich auf `main`. Ändert ein Paket nur Server oder Kern, startet er nicht: dann im Bericht nennen, dass der volle Lauf fehlt; Jarvis stößt ihn in der CI von Hand an (Actions → E2E).
+- Lokal nur die betroffenen Dateien: `pnpm test:e2e e2e/<datei>.spec.ts`, im Worktree `pnpm test:e2e:throwaway e2e/<datei>.spec.ts`.
+- Die CI fährt `pnpm check` ohnehin noch einmal. Lokal läuft die Kette deshalb genau einmal je Stand, nicht „zur Sicherheit“ mehrfach.
+
+### 5. Docker gedeckelt
+
+Docker darf den Rechner nicht leerräumen: Ohne Grenze nimmt es sich bis zur Hälfte des Arbeitsspeichers und alle Kerne. Die Grenze steht in `%USERPROFILE%\.wslconfig` (Richtwert: 8 GB, 6 Kerne). Sirat legt die Datei an; Agenten legen sie nicht an und ändern sie nicht. Fehlt sie, steht das als eine Zeile im Bericht.
+
+Je Sitzung läuft höchstens eine Wegwerf-Datenbank; das Werkzeug räumt sie selbst ab.
+
+## Für Jarvis
+
+- In jedem Auftrag an einen Agenten steht, welche gezielten Tests er laufen lassen darf, und der Verweis auf diesen Skill.
+- Bei `/review` laufen die Prüfer parallel, weil sie lesen. Soll einer etwas ausführen, dann nur einer und nur gezielt.
+- Ein Bau-Platz (ADR 0018): Mehrere Sitzungen mit Code gleichzeitig sind der häufigste Grund für belegte Bahnen.
+
+## Grenzen der Wartehilfe
+
+- Sie ist eine weiche Sperre: Sie wirkt nur, wenn jeder schwere Lauf über sie startet. Die Kette selbst erzwingt nichts.
+- Jeder Vitest-, ESLint- und Playwright-Prozess gilt als belegt, auch ein kurzer gezielter Lauf einer anderen Sitzung. Die Wartezeit ist dann kurz.
+- Wer die Bahn vormerkt und dann doch nicht startet, hält sie höchstens eine Minute.

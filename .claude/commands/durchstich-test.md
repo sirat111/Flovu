@@ -9,4 +9,6 @@ Prüfe den Gesamtstand von flovu.
 3. Erst wenn es Ende-zu-Ende-Tests gibt (Playwright-Konfiguration im Repo): Agent `e2e-runner` für Ablauf 1 (Durchstich) und die weiteren Abläufe seiner Liste.
 4. Bericht: je Prüfung grün/rot mit der relevanten Ausgabe, welche Abläufe noch fehlen. Nichts beschönigen.
 
+Schwere Läufe einzeln und hinter der Wartehilfe, Ende-zu-Ende lokal nur die betroffenen Dateien: Skill `fluvo-testlauf` (Pflicht).
+
 Bei roten Prüfungen nicht selbst reparieren — erst berichten.

@@ -159,6 +159,11 @@ export default defineConfig({
         test: {
           name: 'web-staff',
           environment: 'jsdom',
+          // Lädt den Code von jsdom einmal je Arbeiter statt je Datei (ein Drittel der Laufzeit); jede Datei bekommt
+          // weiter eine eigene Attrappe mit eigenem Verlauf und Speicher (Gegenprobe `test/fresh-browser-state-*`).
+          // Folge: Die gefälschte Uhr erfasst die Planung von jsdom nicht mehr, ein nicht abgewarteter
+          // Verlaufsschritt kommt also wirklich an und wird vom Schutz in `test/setup.ts` gemeldet.
+          pool: 'vmThreads',
           include: ['apps/web-staff/**/*.test.tsx'],
           exclude: ['**/node_modules/**', '**/dist/**', '**/__fixtures__/**'],
           // Nach jedem Test den jsdom-Baum leeren (kein @testing-library/jest-dom, Sirat 2026-10-19).
@@ -174,6 +179,8 @@ export default defineConfig({
         test: {
           name: 'web-operator',
           environment: 'jsdom',
+          // Wie bei `web-staff`: jsdom einmal je Arbeiter laden, eine eigene Attrappe je Datei.
+          pool: 'vmThreads',
           include: ['apps/web-operator/**/*.test.tsx'],
           exclude: ['**/node_modules/**', '**/dist/**', '**/__fixtures__/**'],
           setupFiles: ['apps/web-operator/test/setup.ts'],
