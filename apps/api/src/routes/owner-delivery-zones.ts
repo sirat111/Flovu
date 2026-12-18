@@ -20,7 +20,7 @@ import {
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
 import { createTenantNotes } from '../maintenance-notes.js';
-import { actorOf, authOf, deviceThrottleKey, requireOwner } from '../plugins/auth.js';
+import { actorOf, authOf, deviceThrottleKey, OPERATOR_MAY, requireOwner } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
 // Lieferzonen und Abholzeit im Inhaberbereich (FA-17, Q47, ADR 0053). Eine Zone ist ein benannter Ortsteil mit genau
@@ -96,7 +96,7 @@ export const ownerDeliveryZoneRoutes: FastifyPluginAsync<OwnerDeliveryZoneRoutes
     return reply.code(200).send(checked.data);
   });
 
-  app.post('/delivery-zones', async (request, reply) => {
+  app.post('/delivery-zones', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(CreateDeliveryZoneBodySchema, request.body, reply);
     if (body === undefined) return reply;
@@ -107,7 +107,7 @@ export const ownerDeliveryZoneRoutes: FastifyPluginAsync<OwnerDeliveryZoneRoutes
     return reply;
   });
 
-  app.post<IdParams>('/delivery-zones/:id', async (request, reply) => {
+  app.post<IdParams>('/delivery-zones/:id', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(UpdateDeliveryZoneBodySchema, request.body, reply);
     if (body === undefined) return reply;
@@ -124,7 +124,7 @@ export const ownerDeliveryZoneRoutes: FastifyPluginAsync<OwnerDeliveryZoneRoutes
     return reply;
   });
 
-  app.post<IdParams>('/delivery-zones/:id/archive', async (request, reply) => {
+  app.post<IdParams>('/delivery-zones/:id/archive', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(EmptyCommandBodySchema, request.body, reply);
     if (body === undefined) return reply;
@@ -141,7 +141,7 @@ export const ownerDeliveryZoneRoutes: FastifyPluginAsync<OwnerDeliveryZoneRoutes
     return reply;
   });
 
-  app.post('/pickup-time', async (request, reply) => {
+  app.post('/pickup-time', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(SetPickupTimeBodySchema, request.body, reply);
     if (body === undefined) return reply;

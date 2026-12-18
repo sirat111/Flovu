@@ -16,9 +16,10 @@ import type { StaffAccessStore } from './session-store.js';
 //
 // Bewusst ohne Sitzungs-Hook: Ist der Zugriff am Server schon abgelaufen, antwortete der Hook 401, bevor die Cookies
 // weggeraeumt sind, und ein liegen gebliebener Merker hielte die App bis zum Beenden des Browsers auf „Zugriff
-// beendet“. Der Weg loest deshalb keine Sitzung auf und gibt keine frei; er kann nur beenden. Der Riegel „nur lesen“
-// im Hook gilt fuer jeden anderen Weg unveraendert. Das Ende steht genau einmal im Protokoll, weil der Speicher jede
-// Sitzung nur einmal herausgibt, gleich ob dieser Weg, die Kontopruefung oder der Aufraeum-Takt sie nimmt.
+// beendet“. Der Weg loest deshalb keine Sitzung auf und gibt keine frei; er kann nur beenden. Jeder andere aendernde
+// Weg bleibt hinter dem Hook, der den Betreiber abweist, solange die Route ihn nicht freischaltet. Das Ende steht genau
+// einmal im Protokoll, weil der Speicher jede Sitzung nur einmal herausgibt, gleich ob dieser Weg, die Kontopruefung
+// oder der Aufraeum-Takt sie nimmt.
 //
 // Der Weg kennt weder Betreiber-Code noch Datenbank. Eine Personen-Sitzung beendet hier nichts.
 //

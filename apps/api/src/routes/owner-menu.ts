@@ -60,7 +60,7 @@ import {
 } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
-import { actorOf, authOf, deviceThrottleKey, requireOwner } from '../plugins/auth.js';
+import { actorOf, authOf, deviceThrottleKey, OPERATOR_MAY, requireOwner } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
 // Zutaten, Extras, Kategorien und ihre Groessen (ADR 0054), Wahlgruppen (ADR 0055) im Inhaberbereich (ADR 0049 Punkt 8, ADR 0050 Punkt 5, FA-12). Tenant, Akteur und Rolle kommen nur aus
@@ -95,7 +95,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
     throttlePreHandler(opts.throttle, deviceThrottleKey, opts.deps.now, 'throttle.owner_menu'),
   );
 
-  app.post<IdParams>('/menu/items/:id/ingredients', async (request, reply) => {
+  app.post<IdParams>('/menu/items/:id/ingredients', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(CreateMenuItemIngredientBodySchema, request.body, reply);
     if (body === undefined) return reply;
@@ -112,7 +112,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
     return reply;
   });
 
-  app.post<IdParams>('/menu/ingredients/:id', async (request, reply) => {
+  app.post<IdParams>('/menu/ingredients/:id', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(UpdateMenuItemIngredientBodySchema, request.body, reply);
     if (body === undefined) return reply;
@@ -129,7 +129,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
     return reply;
   });
 
-  app.post<IdParams>('/menu/ingredients/:id/archive', async (request, reply) => {
+  app.post<IdParams>('/menu/ingredients/:id/archive', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(ArchiveMenuItemIngredientBodySchema, request.body, reply);
     if (body === undefined) return reply;
@@ -145,7 +145,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
     await sendOutcome(reply, result);
     return reply;
   });
-  app.post<IdParams>('/menu/items/:id/options', async (request, reply) => {
+  app.post<IdParams>('/menu/items/:id/options', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(CreateMenuOptionBodySchema, request.body, reply);
     if (body === undefined) return reply;
@@ -162,7 +162,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
     return reply;
   });
 
-  app.post<IdParams>('/menu/options/:id/prices', async (request, reply) => {
+  app.post<IdParams>('/menu/options/:id/prices', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(ChangeMenuOptionPricesBodySchema, request.body, reply);
     if (body === undefined) return reply;
@@ -183,7 +183,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
     ['archive', archiveMenuOption],
     ['restore', restoreMenuOption],
   ] as const) {
-    app.post<IdParams>(`/menu/options/:id/${way}`, async (request, reply) => {
+    app.post<IdParams>(`/menu/options/:id/${way}`, OPERATOR_MAY, async (request, reply) => {
       const auth = authOf(request);
       const body = await parseBody(MenuOptionActionBodySchema, request.body, reply);
       if (body === undefined) return reply;
@@ -201,7 +201,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
     });
   }
 
-  app.post('/menu/categories', async (request, reply) => {
+  app.post('/menu/categories', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(CreateMenuCategoryBodySchema, request.body, reply);
     if (body === undefined) return reply;
@@ -212,7 +212,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
     return reply;
   });
 
-  app.post<IdParams>('/menu/categories/:id/name', async (request, reply) => {
+  app.post<IdParams>('/menu/categories/:id/name', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(RenameMenuCategoryBodySchema, request.body, reply);
     if (body === undefined) return reply;
@@ -229,7 +229,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
     return reply;
   });
 
-  app.post<IdParams>('/menu/categories/:id/position', async (request, reply) => {
+  app.post<IdParams>('/menu/categories/:id/position', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(MoveMenuCategoryBodySchema, request.body, reply);
     if (body === undefined) return reply;
@@ -247,7 +247,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
   });
 
   // Entfernen heisst archivieren; mit Gerichten darin 409 `category_not_empty`.
-  app.post<IdParams>('/menu/categories/:id/archive', async (request, reply) => {
+  app.post<IdParams>('/menu/categories/:id/archive', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(MenuCategoryActionBodySchema, request.body, reply);
     if (body === undefined) return reply;
@@ -265,7 +265,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
   });
 
   // Groessen einer Kategorie (ADR 0054).
-  app.post<IdParams>('/menu/categories/:id/sizes', async (request, reply) => {
+  app.post<IdParams>('/menu/categories/:id/sizes', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(CreateCategorySizeBodySchema, request.body, reply);
     if (body === undefined) return reply;
@@ -282,7 +282,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
     return reply;
   });
 
-  app.post<IdParams>('/menu/sizes/:id/name', async (request, reply) => {
+  app.post<IdParams>('/menu/sizes/:id/name', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(RenameCategorySizeBodySchema, request.body, reply);
     if (body === undefined) return reply;
@@ -299,7 +299,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
     return reply;
   });
 
-  app.post<IdParams>('/menu/sizes/:id/position', async (request, reply) => {
+  app.post<IdParams>('/menu/sizes/:id/position', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(MoveCategorySizeBodySchema, request.body, reply);
     if (body === undefined) return reply;
@@ -318,7 +318,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
 
   // Entfernen heisst archivieren, mit den Preisen dieser Groesse; liesse es ein Gericht auf der Karte ohne Preis, 409
   // `would_leave_item_without_price` mit den IDs der Gerichte.
-  app.post<IdParams>('/menu/sizes/:id/archive', async (request, reply) => {
+  app.post<IdParams>('/menu/sizes/:id/archive', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(CategorySizeActionBodySchema, request.body, reply);
     if (body === undefined) return reply;
@@ -336,7 +336,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
   });
 
   // Preis eines Gerichts in einer Groesse seiner Kategorie, mit den Aufpreisen der Extras fuer eine neue Groesse.
-  app.post<IdParams>('/menu/items/:id/size-price', async (request, reply) => {
+  app.post<IdParams>('/menu/items/:id/size-price', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(SetMenuItemSizePriceBodySchema, request.body, reply);
     if (body === undefined) return reply;
@@ -353,7 +353,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
     return reply;
   });
 
-  app.post<IdParams>('/menu/items/:id/size-price/remove', async (request, reply) => {
+  app.post<IdParams>('/menu/items/:id/size-price/remove', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(RemoveMenuItemSizePriceBodySchema, request.body, reply);
     if (body === undefined) return reply;
@@ -370,7 +370,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
     return reply;
   });
   // Pflicht-Auswahl am Gericht (ADR 0055): Gruppe mit ihren Optionen anlegen, umbenennen und entfernen.
-  app.post<IdParams>('/menu/items/:id/choice-groups', async (request, reply) => {
+  app.post<IdParams>('/menu/items/:id/choice-groups', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(CreateMenuChoiceGroupBodySchema, request.body, reply);
     if (body === undefined) return reply;
@@ -388,7 +388,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
   });
 
   // „Übernehmen von“: Kopie der aktiven Gruppen eines anderen Gerichts, ganz oder gar nicht.
-  app.post<IdParams>('/menu/items/:id/choice-groups/copy', async (request, reply) => {
+  app.post<IdParams>('/menu/items/:id/choice-groups/copy', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(CopyMenuChoiceGroupsBodySchema, request.body, reply);
     if (body === undefined) return reply;
@@ -405,7 +405,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
     return reply;
   });
 
-  app.post<IdParams>('/menu/choice-groups/:id/name', async (request, reply) => {
+  app.post<IdParams>('/menu/choice-groups/:id/name', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(RenameMenuChoiceGroupBodySchema, request.body, reply);
     if (body === undefined) return reply;
@@ -422,7 +422,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
     return reply;
   });
 
-  app.post<IdParams>('/menu/choice-groups/:id/archive', async (request, reply) => {
+  app.post<IdParams>('/menu/choice-groups/:id/archive', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(MenuChoiceGroupActionBodySchema, request.body, reply);
     if (body === undefined) return reply;
@@ -441,7 +441,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
 
   // Optionen einer Gruppe: anlegen, Name und Aufpreis aendern, entfernen. Die letzte aktive Option bleibt: 409
   // `last_choice`.
-  app.post<IdParams>('/menu/choice-groups/:id/choices', async (request, reply) => {
+  app.post<IdParams>('/menu/choice-groups/:id/choices', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(CreateMenuChoiceBodySchema, request.body, reply);
     if (body === undefined) return reply;
@@ -458,7 +458,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
     return reply;
   });
 
-  app.post<IdParams>('/menu/choices/:id', async (request, reply) => {
+  app.post<IdParams>('/menu/choices/:id', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(UpdateMenuChoiceBodySchema, request.body, reply);
     if (body === undefined) return reply;
@@ -475,7 +475,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
     return reply;
   });
 
-  app.post<IdParams>('/menu/choices/:id/archive', async (request, reply) => {
+  app.post<IdParams>('/menu/choices/:id/archive', OPERATOR_MAY, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(MenuChoiceActionBodySchema, request.body, reply);
     if (body === undefined) return reply;

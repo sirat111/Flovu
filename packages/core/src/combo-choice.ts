@@ -36,12 +36,17 @@ import {
 // Tagespreis, mit den inklusiven Belaegen zu 0 € und allen anderen Aufpreisen obendrauf; das Einfrieren rechnet sie
 // danach mit der einen Formel wie jede Zeile. Anlegen, Aendern und beide Vorschauen rufen das hier.
 
-// Waehlen duerfen das Personal und die Telefon-KI (Akteur-Arten `staff` und `voice`), nie System oder ein Geraet: Eine
-// Kombi ist ein Preis der Karte, kein Rabatt. Unterschieden wird nach dem Akteur wie beim Gesamtpreis von Hand (ADR
-// 0048, der bleibt beim Personal), nie nach dem Kanal (Regel 3). Ohne Akteur niemand.
-// Geprueft wird der Akteur trotzdem, weil `actorKindOf` nur gepruefte Akteure nimmt. Auch die Vorschlaege der
+// Waehlen duerfen das Personal, die Telefon-KI und der Betreiber (Akteur-Arten `staff`, `voice` und `operator`), nie
+// System oder ein Geraet: Eine Kombi ist ein Preis der Karte, kein Rabatt, und der Betreiber handelt im Betrieb wie der
+// Inhaber (ADR 0075 Punkt 3). Unterschieden wird nach dem Akteur wie beim Gesamtpreis von Hand, nie nach dem Kanal
+// (Regel 3); die Personen-Ausnahmen bleiben trotzdem beim Personal (ADR 0048, `refinePersonExceptions`). Ohne Akteur
+// niemand. Geprueft wird der Akteur trotzdem, weil `actorKindOf` nur gepruefte Akteure nimmt. Auch die Vorschlaege der
 // Vorschau fragen hier, damit beide dieselbe Regel haben.
-const COMBO_ACTOR_KINDS: ReadonlySet<ReturnType<typeof actorKindOf>> = new Set(['staff', 'voice']);
+const COMBO_ACTOR_KINDS: ReadonlySet<ReturnType<typeof actorKindOf>> = new Set([
+  'staff',
+  'voice',
+  'operator',
+]);
 export function mayChooseCombos(actor: Actor | undefined): boolean {
   const parsed = ActorSchema.safeParse(actor);
   return parsed.success && COMBO_ACTOR_KINDS.has(actorKindOf(parsed.data));

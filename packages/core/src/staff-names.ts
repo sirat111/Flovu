@@ -14,13 +14,16 @@ export const LOGGED_ORDER_EVENTS = sql`(e.type in ('order.cancelled', 'order.ame
 
 // Die User-ID eines Akteurs `user:<uuid>`, sonst `null`. Nur eine echte UUID wird umgewandelt: Ein kaputter
 // gespeicherter Akteur darf die Abfrage nicht abbrechen; sein Ereignis faellt danach beim Pruefen einzeln heraus.
+// Das Muster ist auf das Praefix `user:` verankert: Der Betreiber `operator:<uuid>` trifft nie eine Zeile in `users`,
+// auch wenn seine Konto-ID denselben Wert haette wie die ID einer Person (ADR 0075 Punkt 3).
 export const USER_ID_OF_ACTOR = sql`case
          when e.actor ~ '^user:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
          then substr(e.actor, 6)::uuid
        end`;
 
-// Wer gehandelt hat. Name und Rolle nur fuer eine Person, so wie `users` sie jetzt fuehrt; die ID des Akteurs
-// verlaesst den Kern nie. `undefined`: Der gespeicherte Akteur hat keine bekannte Form.
+// Wer gehandelt hat. Name und Rolle nur fuer eine Person, so wie `users` sie jetzt fuehrt; jede andere Art, auch
+// der Betreiber, bleibt ohne beides, gleich was die Abfrage mitliefert. Die ID des Akteurs verlaesst den Kern nie.
+// `undefined`: Der gespeicherte Akteur hat keine bekannte Form.
 export function namedActorOf(
   stored: string,
   userName: string | null,

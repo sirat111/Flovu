@@ -305,13 +305,14 @@ describe('end an access session', () => {
     expect(setCookies(res)).toEqual([]);
   });
 
-  // Ohne Sitzungs-Hook auf diesem Weg: Die Zugriffs-Sitzung schreibt auf jedem anderen Weg weiterhin nicht.
-  it('leaves the read-only lock of the access session on every other write route', async () => {
+  // Ohne Sitzungs-Hook nur auf diesem Weg: Jeder andere ändernde Weg bleibt hinter dem Hook, und eine dort nicht
+  // freigeschaltete Route weist die Zugriffs-Sitzung weiter ab.
+  it('leaves the refusal of the session hook on every other write route', async () => {
     const h = harness();
     const session = openAccess(h);
     const write = await h.app.inject({
       method: 'POST',
-      url: '/api/orders',
+      url: '/api/users',
       remoteAddress: SOURCE,
       headers: {
         host: RESTAURANT_HOST,
