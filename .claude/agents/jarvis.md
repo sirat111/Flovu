@@ -172,6 +172,7 @@ Farblogik: **blau** plant · **grün** testet · **gelb** prüft Code · **rot**
 | `fluvo-printing` | Bon-Druck, CloudPRNT, QR |
 | `fluvo-fiscal` | TSE, DSFinV-K, Kassensturz |
 | `fluvo-compliance` | Personendaten, Logging, Löschung, Website-Pflichten |
+| `fluvo-testlauf` | vor jedem Test-, Lint- oder Prüflauf — Pflicht |
 | `new-module` | ein Modul wird erstmals angelegt |
 | `karte-erfassen` | Sirat gibt Karte, Flyer oder Website eines neuen Kunden: Erfassungsvorlage füllen, Lücken gelb, Unmögliches rot, Fragen sammeln; danach `docs/onboarding-checkliste.md` |
 | `fluvo-design-system` | jede Oberfläche: Design-System „Fokus“ — ADR 0032 |

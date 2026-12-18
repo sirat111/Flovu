@@ -30,3 +30,4 @@ Für diese Bereiche gibt es keinen Code ohne Test:
 - Tests für den Kern brauchen keine Netzwerkzugriffe; Anbieter werden über ihre Adapter ersetzt.
 - Ein Test, der ohne die Umsetzung schon grün ist, beweist nichts — prüfe, dass er zuerst rot ist.
 - Testdaten enthalten keine echten Personendaten.
+- Testläufe nach Skill `fluvo-testlauf` (Pflicht, `.claude/skills/fluvo-testlauf/SKILL.md`): beim Schreiben nur die betroffenen Testdateien laufen lassen; `pnpm test`, `pnpm test:db` und `pnpm check` nur einzeln hinter der Wartehilfe.
