@@ -180,6 +180,26 @@ describe('staff reads', () => {
     }
   });
 
+  // Der Betreiber im Betrieb hat kein Gerät des Restaurants (ADR 0075 Punkt 2): Kein Gerät gilt dann als das eigene.
+  it('marks no device as current without a device of the session', async () => {
+    const tenant = await seedTenant(migrator);
+    const tablet = await seedDevice(migrator, tenant.id, {
+      kind: 'annahme_tablet',
+      tokenHash: sha256Hex(freshToken()),
+      label: 'Tablet (erfunden)',
+    });
+    const phone = await seedDevice(migrator, tenant.id, {
+      kind: 'owner_phone',
+      tokenHash: sha256Hex(freshToken()),
+    });
+
+    const res = await withTenant(tenant.id, (tx) => listStaffDevices(tx, null));
+
+    expect(StaffDevicesResponseSchema.safeParse(res).success).toBe(true);
+    expect(res.devices.map((d) => d.id).sort()).toEqual([tablet, phone].sort());
+    expect(res.devices.every((d) => !d.current)).toBe(true);
+  });
+
   it('two-tenant: A never sees the devices of B', async () => {
     const a = await seedTenant(migrator);
     const b = await seedTenant(migrator);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { throttleOptionsFor } from '../src/app.js';
+import { operatorSignInLimitsFor, throttleOptionsFor } from '../src/app.js';
 import { parseServerEnv } from '../src/server-env.js';
 
 // Bremsen des Ende-zu-Ende-Laufs: Dort laufen Hunderte Fälle nacheinander über ein Gerät und eine Adresse gegen
@@ -101,5 +101,17 @@ describe('throttleOptionsFor', () => {
     ]) {
       expect(options).not.toHaveProperty(name);
     }
+  });
+});
+
+// Die Betreiber-Fälle melden sich je Fall an; laufen sie schnell, schöpften sie den Deckel je Adresse in einer
+// Minute aus. Der gemeinsame Deckel für Fehlversuche und das Fenster bleiben, wie sie sind.
+describe('operatorSignInLimitsFor', () => {
+  it('sets nothing for the standard profile', () => {
+    expect(operatorSignInLimitsFor('standard')).toEqual({});
+  });
+
+  it('raises only the per-source limit of the operator sign-in in the e2e profile', () => {
+    expect(operatorSignInLimitsFor('e2e')).toEqual({ perSourceLimit: 1_000 });
   });
 });

@@ -5,10 +5,11 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
   type RefObject,
 } from 'react';
 import { flushSync } from 'react-dom';
-import type { OrderType, SessionInfo } from '@fluvo/schemas';
+import type { OrderType, SessionResponse } from '@fluvo/schemas';
 import { useShellAiIntake } from './ai-intake/use-shell-ai-intake';
 import type { AiIntakeApi } from './api/ai-intake';
 import type { CallbackTicketsApi } from './api/callback-tickets';
@@ -43,10 +44,11 @@ import type { LiveSetup } from './live/live-setup';
 import { openCallbacksOf } from './live/live-signals';
 import { LiveSheetContext, useSheetLive } from './live/SheetLiveNote';
 import { useShellLive } from './live/use-shell-live';
-import { NavBar } from './NavBar';
+import { NavBar, type NavPerson } from './NavBar';
 import { ORDER_TYPE_LABEL, formatBusinessDay, formatClock } from './orders/format';
 import { urlWithOrderAt } from './orders/order-url';
 import { OrdersView, type OrdersViewAmend } from './orders/OrdersView';
+import { TOAST_MS } from './orders/Toast';
 import { NewOrderPage } from './new-order/NewOrderPage';
 import { DRAFTS_LIMIT_TEXT, DraftsBar, draftButtonIn } from './new-order/DraftsBar';
 import { draftLabel, draftName } from './new-order/draft-label';
@@ -64,6 +66,9 @@ import { CREATED_DURING_OUTAGE_TEXT } from './new-order/OrderConfirmation';
 import { hasVisibleOutageHint, NO_OUTAGE_MARKS, type OutageMarks } from './new-order/outage-marks';
 import type { DraftsStore } from './new-order/use-drafts-store';
 import { isNewOrderSheetEntry } from './new-order/use-sheet-history';
+import { AccessLockToast } from './operator/AccessLockToast';
+import { isOperatorSession } from './operator/session';
+import { ACCESS_REASON_ID, useWriteLock, writeLockedProps } from './operator/write-lock';
 import { useReloadAnnouncement } from './pwa/AppVersionNote';
 import { useWorkHold } from './pwa/work-holds';
 import { SaidRegion } from './SaidRegion';
@@ -106,7 +111,99 @@ const BACK_OVERVIEW_MARKED_SAID =
   'Verbindung wieder da — Abgeholtes und Geliefertes nachtragen, offene Eingabe prüfen.';
 const RECOVERED_SAID = 'Nachtragen beendet.';
 
-function backSaid(marked: boolean, view: ShellView): string {
+// Ansicht zur Adresse; im Betreiber-Zugriff führt `/neu` zur Übersicht, auch in der Adresse.
+function viewAtPath(locked: boolean): ShellView {
+  const wanted = viewFromPath(window.location.pathname);
+  if (wanted !== 'new' || !locked) return wanted;
+  window.history.replaceState(null, '', pathForView('orders'));
+  return 'orders';
+}
+
+// Im Betreiber-Zugriff gibt es keine Bereichswahl: Das Logo führt in den Inhaber-Bereich.
+function brandTargetOf(session: SessionResponse): { readonly target?: string } {
+  return isOperatorSession(session) ? { target: 'Zum Inhaber-Bereich' } : {};
+}
+
+function navPersonOf(session: SessionResponse): NavPerson | 'operator' {
+  if (isOperatorSession(session)) return 'operator';
+  return {
+    name: session.user.display_name,
+    sinceLabel: formatClock(session.signed_in_at, session.timezone),
+  };
+}
+
+// Im Betreiber-Zugriff bleiben die Knöpfe sichtbar und fokussierbar; ein Tipp sagt nur den Grund (kurz als Toast und
+// für Vorleser in der Status-Region der Hülle).
+function NewOrderButtons({
+  onStart,
+  onLocked,
+}: {
+  readonly onStart: (orderType: OrderType) => void;
+  readonly onLocked: (reason: string) => void;
+}) {
+  const writeLock = useWriteLock();
+  return (
+    <div className="seg seg--new" role="group" aria-label="Neue Bestellung">
+      {NEW_ORDER_TYPES.map((type) => (
+        <button
+          key={type}
+          type="button"
+          className="btn"
+          {...writeLockedProps(writeLock, ACCESS_REASON_ID)}
+          onClick={() => (writeLock === null ? onStart(type) : onLocked(writeLock))}
+        >
+          <PlusIcon />
+          <span>{ORDER_TYPE_LABEL[type]}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// Den Grund der Sperre im Betreiber-Zugriff zeigt dauernd der Balken; die Meldung beim Tipp auf einen gesperrten
+// Knopf steht deshalb nur kurz da: sichtbar als Toast über dem Inhalt (`AccessLockToast`), nicht im Fluss unter dem
+// Kopf, und in der Status-Region nur für Vorleser. Eine neuere Meldung räumt den Zeitgeber ab.
+function useBriefLockNote(message: ShellMessage | null, silence: () => void): void {
+  const writeLock = useWriteLock();
+  const briefKey = message !== null && message.text === writeLock ? message.key : null;
+  useEffect(() => {
+    if (briefKey === null) return undefined;
+    const timer = setTimeout(silence, TOAST_MS);
+    return () => clearTimeout(timer);
+  }, [briefKey, silence]);
+}
+
+// Meldung der Hülle in ihrer Status-Region. Die Sperre des Betreiber-Zugriffs steht sichtbar als Toast über dem Inhalt
+// (`AccessLockToast`) und hier nur für Vorleser: So schiebt sie nichts zwischen Kopf und Inhalt.
+function ShellSaid({ message }: { readonly message: ShellMessage | null }) {
+  const writeLock = useWriteLock();
+  return (
+    <div role="status" className="shell__said">
+      {message === null ? null : (
+        <p
+          key={message.key}
+          className={message.text === writeLock ? 'visually-hidden' : 'note note--info'}
+        >
+          {message.text}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function toastSaidOf(message: ShellMessage | null): { id: number; text: string } | null {
+  return message === null ? null : { id: message.key, text: message.text };
+}
+
+// Im Betreiber-Zugriff keine Live-Meldung (ADR 0076): Leitung und Abfrage im Takt hielten den Leerlauf am Server wach
+// und könnten über das Ende des Zugriffs hinaus melden; quittiert wird dort ohnehin nicht, also klingelt nichts.
+function useLiveOutsideAccess(live: LiveSetup | undefined): LiveSetup | undefined {
+  return useWriteLock() === null ? live : undefined;
+}
+
+// Im Betreiber-Zugriff wird nichts nachgetragen.
+function backSaid(marked: boolean, view: ShellView, locked: boolean): string {
+  if (locked) return BACK_SAID;
   if (view === 'orders') return marked ? BACK_OVERVIEW_MARKED_SAID : BACK_OVERVIEW_SAID;
   return marked ? BACK_MARKED_SAID : BACK_SAID;
 }
@@ -287,7 +384,10 @@ function stillTrue(scope: MessageScope, state: DraftsState): boolean {
 const NEW_ORDER_TYPES = ['delivery', 'pickup', 'takeaway'] as const;
 
 export interface ShellProps {
-  readonly session: SessionInfo;
+  // Sitzung einer Person oder des Betreibers im Betrieb (ADR 0075); der Betreiber sieht nur an (`useWriteLock`).
+  readonly session: SessionResponse;
+  // Hinweisbalken über allem, etwa im Betreiber-Zugriff; inert, solange ein Blatt offen ist.
+  readonly banner?: ReactNode;
   readonly ordersApi: OrdersApi;
   readonly dayOrdersApi: DayOrdersApi;
   // Suche nach dem Ende der Rufnummer auf „Heute“; ohne sie sucht die Seite nur in der Liste.
@@ -421,22 +521,9 @@ function shellClassOf(view: ShellView, keyboardOpen: boolean): string {
   return `app-shell app-shell--fixed-height ${keyboardOpen ? 'kb-open' : 'has-nav'}`;
 }
 
-// Die drei Knöpfe für eine neue Bestellung im Kopf der Annahme.
-function NewOrderButtons({ onStart }: { readonly onStart: (type: OrderType) => void }) {
-  return (
-    <div className="seg seg--new" role="group" aria-label="Neue Bestellung">
-      {NEW_ORDER_TYPES.map((type) => (
-        <button key={type} type="button" className="btn" onClick={() => onStart(type)}>
-          <PlusIcon />
-          <span>{ORDER_TYPE_LABEL[type]}</span>
-        </button>
-      ))}
-    </div>
-  );
-}
-
 export function Shell({
   session,
+  banner,
   ordersApi,
   dayOrdersApi,
   daySearchApi,
@@ -448,7 +535,7 @@ export function Shell({
   printingApi,
   callbackTicketsApi,
   aiIntakeApi,
-  live: liveSetup,
+  live: liveGiven,
   drafts,
   connection = 'online',
   outageMarks = NO_OUTAGE_MARKS,
@@ -463,6 +550,10 @@ export function Shell({
   snapshotNotSaved = false,
 }: ShellProps) {
   const offlineStatus = <OfflineStatus connection={connection} />;
+  // Im Betreiber-Zugriff ist jede ändernde Handlung gesperrt; „Neue Bestellung“ steht gesperrt da, `/neu` führt zur
+  // Übersicht.
+  const writeLock = useWriteLock();
+  const liveSetup = useLiveOutsideAccess(liveGiven);
   // Sichtbar ist der aktive Entwurf; daneben stehen die anderen offenen Eingaben im Kopf.
   const {
     active: draft,
@@ -495,7 +586,7 @@ export function Shell({
   const sessionExpiredWhileShown = useCallback(() => {
     if (shellMountedRef.current) onSessionExpiredRef.current();
   }, []);
-  const [view, setView] = useState<ShellView>(() => viewFromPath(window.location.pathname));
+  const [view, setView] = useState<ShellView>(() => viewAtPath(writeLock !== null));
   // Auf „Neue Bestellung“ nimmt jemand an, auch bevor etwas getippt ist: ein Neuladen schlösse die Tastatur
   // und setzte eine gewählte Abholung still auf Lieferung zurück. Das schließt auch die Blätter der Seite ein.
   useWorkHold(view === 'new');
@@ -512,6 +603,7 @@ export function Shell({
     [],
   );
   const silence = useCallback(() => setNotes((now) => ({ ...now, message: null })), []);
+  useBriefLockNote(message, silence);
   // Nur für Vorleser: bestätigt einen Handgriff, den man ohnehin sieht.
   const [spoken, setSpoken] = useState<{ readonly text: string; readonly key: number } | null>(
     null,
@@ -531,7 +623,8 @@ export function Shell({
   useOutageAnnouncement({
     connection,
     speak,
-    backSaid: () => backSaid(hasVisibleOutageHint(outageMarks, drafts.state.drafts), view),
+    backSaid: () =>
+      backSaid(hasVisibleOutageHint(outageMarks, drafts.state.drafts), view, writeLock !== null),
     mountDelayMs: outageSayDelayMs,
   });
   const pending = pendingOf(drafts.state.drafts);
@@ -768,13 +861,13 @@ export function Shell({
     // Bleibt die Ansicht gleich (etwa der Verlaufseintrag eines Blatts auf „Neue Bestellung“), gibt es
     // nichts zu betreten: Meldungen und „verdeckt“ bleiben, das Blatt regelt seinen Eintrag selbst.
     const onPopState = () => {
-      const next = viewFromPath(window.location.pathname);
+      const next = viewAtPath(writeLock !== null);
       if (next === viewRef.current) return;
       enter(next);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [enter]);
+  }, [enter, writeLock]);
 
   const { channel: sheetLive, shellLive } = useSheetLive(live, covered);
 
@@ -868,6 +961,7 @@ export function Shell({
 
   return (
     <div ref={shellRef} className={shellClassOf(view, keyboardOpen)}>
+      {banner === undefined ? null : <div inert={covered}>{banner}</div>}
       {view === 'new' ? (
         <header ref={headerRef} className="top top--drafts" inert={covered}>
           <DraftsBar
@@ -883,7 +977,7 @@ export function Shell({
         </header>
       ) : (
         <header className="top" inert={covered}>
-          <BrandButton area="Annahme" onClick={onShowAreaChoice} />
+          <BrandButton area="Annahme" onClick={onShowAreaChoice} {...brandTargetOf(session)} />
           <p className="top__meta">
             <b>{session.restaurant.name}</b> · {formatBusinessDay(session.business_day)} ·{' '}
             {formatClock(session.server_time, session.timezone)}
@@ -897,7 +991,7 @@ export function Shell({
                 {resumeLabel(filled.length)}
               </button>
             ) : null}
-            <NewOrderButtons onStart={startNewOrder} />
+            <NewOrderButtons onStart={startNewOrder} onLocked={announce} />
           </div>
         </header>
       )}
@@ -923,13 +1017,7 @@ export function Shell({
             </button>
           ) : null}
         </div>
-        <div role="status" className="shell__said">
-          {message === null ? null : (
-            <p key={message.key} className="note note--info">
-              {message.text}
-            </p>
-          )}
-        </div>
+        <ShellSaid message={message} />
         <LiveNotes
           setup={liveSetup}
           live={shellLive}
@@ -944,6 +1032,7 @@ export function Shell({
       <p role="status" className="visually-hidden shell__sr">
         {spoken === null ? null : <span key={spoken.key}>{spoken.text}</span>}
       </p>
+      <AccessLockToast said={toastSaidOf(message)} />
       <SaidRegion said={callbacks.view.said} silent={covered || view !== 'orders'} />
       <LiveSheetContext value={liveSetup === undefined ? null : sheetLive}>
         {/* Nie inert; mit offenem Blatt sagt das Blatt die Störung an, damit sie trotz `aria-modal` zu hören ist. */}
@@ -1038,10 +1127,7 @@ export function Shell({
       {keyboardOpen ? null : (
         <NavBar
           current={view === 'new' ? null : view}
-          person={{
-            name: session.user.display_name,
-            sinceLabel: formatClock(session.signed_in_at, session.timezone),
-          }}
+          person={navPersonOf(session)}
           onSwitchPerson={onSwitchPerson}
           openCallbacks={openCallbacksOf(live.state, callbacks.view.hidden)}
           onShowOrders={() => show('orders')}

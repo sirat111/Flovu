@@ -166,7 +166,8 @@ export function useReprint(options: UseReprintOptions) {
     [announce, setCopy, ownKeys],
   );
 
-  // `blocked`: der sichtbare Grund, warum gerade nichts angefordert werden kann. Ein Tipp sagt ihn dann nur an.
+  // `blocked`: der Grund, warum gerade nichts angefordert werden kann. Ein Tipp sagt ihn dann nur an; sichtbar steht er
+  // am Knopf, die Sperre des Betreiber-Zugriffs im Kopf des Blatts und kurz als Toast (`PrintSection`).
   const tap = useCallback(
     (copy: PrintCopyLabel, blocked: string | null) => {
       if (blocked !== null) {

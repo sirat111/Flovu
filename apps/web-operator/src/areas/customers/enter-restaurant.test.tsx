@@ -372,7 +372,11 @@ describe('an answer without a ticket', () => {
     send(CODE);
 
     expect(await main().findByText('Code stimmt nicht.')).toBeTruthy();
-    expect(main().getByText('Jeder Code gilt nur einmal. Nimm den nächsten.')).toBeTruthy();
+    expect(
+      main().getByText(
+        'Jeder Code gilt nur einmal. Nimm den nächsten. Fünf falsche Codes in Folge sperren das Konto.',
+      ),
+    ).toBeTruthy();
     await waitFor(() => expect(document.activeElement).toBe(codeField()));
     expect(codeField().value).toBe('');
     // Anders als bei der Anmeldung ist klar, welche Angabe falsch war: Das Feld trägt es bis zum nächsten Tippen.
@@ -383,7 +387,9 @@ describe('an answer without a ticket', () => {
         live()
           .filter((entry) => entry.alert)
           .map((entry) => entry.text),
-      ).toEqual(['Code stimmt nicht. Jeder Code gilt nur einmal. Nimm den nächsten.']),
+      ).toEqual([
+        'Code stimmt nicht. Jeder Code gilt nur einmal. Nimm den nächsten. Fünf falsche Codes in Folge sperren das Konto.',
+      ]),
     );
     expect(main().queryByRole('alert')).toBeNull();
     expect(submitted).toEqual([]);

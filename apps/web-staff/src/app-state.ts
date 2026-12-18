@@ -1,6 +1,13 @@
-import type { OutageSnapshot, PersonForDevice, SessionInfo } from '@fluvo/schemas';
+import type {
+  OperatorSessionInfo,
+  OutageSnapshot,
+  PersonForDevice,
+  SessionInfo,
+} from '@fluvo/schemas';
 import type { LoginResult } from './api/auth';
 import type { DeniedNote } from './area/AreaChoice';
+import type { AccessEnding } from './operator/AccessBanner';
+import type { AccessPage } from './operator/access-path';
 import type { OwnerLeave } from './owner/OwnerArea';
 
 // Zustand und Aktionen der App-Hülle. Eigene Datei, damit die Hülle und die Übergänge der Anmeldung
@@ -30,6 +37,9 @@ export interface ActiveSession {
 
 // In welchen Bereich eine Anmeldung führt. Das ist Führung, kein Recht: Die Rolle kommt aus der Sitzung.
 export type SignInArea = 'annahme' | 'owner';
+
+// Bereich des Betreiber-Zugriffs (ADR 0075). Ohne PIN: Die Rolle ist laut Server `owner`.
+export type AccessArea = SignInArea;
 
 // Kurze Bestätigung in der dauerhaften Live-Region; der Schlüssel macht eine Wiederholung zu einer neuen Ansage.
 export interface ScreenToast {
@@ -96,7 +106,16 @@ export type State =
       readonly snapshot: OutageSnapshot;
       readonly check: number;
       readonly checkFailed: boolean;
-    };
+    }
+  // Der Betreiber im Betrieb, nur ansehend (ADR 0075); `ending`: Stand von „Zugriff beenden“.
+  | {
+      readonly screen: 'operator';
+      readonly session: OperatorSessionInfo;
+      readonly area: AccessArea;
+      readonly ending: AccessEnding;
+    }
+  // Zugriff beendet oder Einlösen gescheitert; ohne Sitzung.
+  | { readonly screen: 'access_page'; readonly page: AccessPage };
 
 export type SigninState = Extract<State, { readonly screen: 'signin' }>;
 
@@ -156,4 +175,15 @@ export type Action =
   // Jeder Wechsel der Verbindung (idempotent).
   | { readonly type: 'connection_changed' }
   // Nach einem Zeitlimit fand die Sitzungsprüfung die Sitzung der gewählten Person.
-  | { readonly type: 'session_found'; readonly generation: number; readonly session: SessionInfo };
+  | { readonly type: 'session_found'; readonly generation: number; readonly session: SessionInfo }
+  // Betreiber-Zugriff: Start, erneute Prüfung, Bereichswechsel und „Zugriff beenden“.
+  | {
+      readonly type: 'operator_start';
+      readonly session: OperatorSessionInfo;
+      readonly area: AccessArea;
+    }
+  | { readonly type: 'operator_refreshed'; readonly session: OperatorSessionInfo }
+  | { readonly type: 'operator_area'; readonly area: AccessArea }
+  | { readonly type: 'end_access_pending' }
+  | { readonly type: 'end_access_failed' }
+  | { readonly type: 'show_access_page'; readonly page: AccessPage };

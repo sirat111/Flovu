@@ -1,5 +1,17 @@
-import { useRef, type RefObject } from 'react';
+import { useRef, type ReactNode, type RefObject } from 'react';
 import { SheetLiveNote } from './live/SheetLiveNote';
+import { SheetAccessReason } from './operator/write-lock';
+
+// Kopfzeile eines Blatts (Überschrift, Schließen) und darunter, im Betreiber-Zugriff, der Grund der Sperre (ADR 0075);
+// der steht so in jedem Blatt genau einmal und an derselben Stelle.
+export function SheetHeadRow({ children }: { readonly children: ReactNode }) {
+  return (
+    <>
+      <div className="sheet__head">{children}</div>
+      <SheetAccessReason />
+    </>
+  );
+}
 
 // Kopf eines Blatts: Überschrift, „Zurück“ (wenn das Blatt so schließt) und der Hinweis, wenn es klingelt.
 export function SheetHead({
@@ -18,7 +30,7 @@ export function SheetHead({
   const heading = headingRef ?? ownRef;
   return (
     <>
-      <div className="sheet__head">
+      <SheetHeadRow>
         <h2 id={titleId} ref={heading} tabIndex={-1}>
           {title}
         </h2>
@@ -27,7 +39,7 @@ export function SheetHead({
             Zurück
           </button>
         )}
-      </div>
+      </SheetHeadRow>
       <SheetLiveNote headingRef={heading} />
     </>
   );

@@ -12,6 +12,7 @@ import { PrinterIcon } from '../icons';
 import { useHeldBackSignal } from '../new-order/use-sheet-history';
 import { formatCents } from '../orders/format';
 import { SheetLiveNote } from '../live/SheetLiveNote';
+import { BlockedLine, useBlockedReasonId, WRITE_LOCK_REASON } from '../operator/write-lock';
 import { NO_PRINTER_TEXT } from './ChangedBonOffer';
 
 // Pflicht-Hinweis (FA-11 3d, ADR 0022 Punkt 9, Prototyp annahme-bestellung `reprintSheet`): Von einer Lieferung liegt
@@ -150,6 +151,9 @@ export const NOTICE_UNRECORDABLE_TEXT =
 // öffnet keine Ansicht den Hinweis, sie zeigt diesen Satz; der Hinweis bleibt beim Server offen und kommt danach.
 export const NOTICE_AFTER_ACKNOWLEDGING_TEXT =
   'Der gedruckte Bon stimmt nicht mehr. Erst in der Übersicht quittieren, dann die Bestellung öffnen und neu drucken.';
+// Im Betreiber-Zugriff (ADR 0075) öffnet keine Ansicht den Hinweis: Jede Wahl ändert etwas. Das Blatt zeigt still
+// diesen Satz; der Hinweis bleibt beim Server offen, bis das Restaurant wählt.
+export const NOTICE_WRITE_LOCKED_TEXT = `Der gedruckte Bon stimmt nicht mehr. ${WRITE_LOCK_REASON}`;
 const BUSY_TEXT =
   'Der Drucker druckt gerade einen Bon dieser Bestellung. Gleich noch einmal tippen.';
 // Der Ausweg nennt die Ursache: „Keine Verbindung“ nur, wenn die App den Server wirklich nicht erreichte.
@@ -532,18 +536,15 @@ function CancelChoice({
   locked,
 }: CancelChoiceProps & { readonly locked: boolean }) {
   const whyId = useId();
+  const blockedBy = useBlockedReasonId(blockedReason, whyId);
   return (
     <>
-      {blockedReason === null ? null : (
-        <p className="blocked" id={whyId}>
-          {blockedReason}
-        </p>
-      )}
+      <BlockedLine why={blockedReason} id={whyId} />
       <button
         type="button"
         className="btn"
         aria-disabled={locked || blockedReason !== null || undefined}
-        aria-describedby={blockedReason === null ? undefined : whyId}
+        aria-describedby={blockedBy}
         onClick={(event) => {
           if (blockedReason !== null) onBlockedTap();
           else if (!locked) onCancel(event.currentTarget);

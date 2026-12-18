@@ -26,28 +26,31 @@ export function Brand({ area = 'Annahme' }: { readonly area?: 'Annahme' | null }
 }
 
 // Das Logo als Weg zur Bereichswahl (ADR 0050): gleiche Marke, gleiche Größe wie `Brand`. Läuft der Weg schon
-// (`busy`), zählt ein weiterer Tipp nicht; das Logo bleibt fokussierbar.
+// (`busy`), zählt ein weiterer Tipp nicht; das Logo bleibt fokussierbar. `target` nennt ein anderes Ziel, etwa im
+// Betreiber-Zugriff den anderen Bereich, weil es dort keine Bereichswahl gibt.
 export function BrandButton({
   area,
   busy = false,
+  target = 'Zur Bereichswahl',
   onClick,
 }: {
   readonly area: 'Annahme' | 'Inhaber';
   readonly busy?: boolean;
+  readonly target?: string;
   readonly onClick: () => void;
 }) {
   return (
     <button
       type="button"
       className="brand brand--button"
-      title="Zur Bereichswahl"
+      title={target}
       aria-busy={busy ? true : undefined}
       aria-disabled={busy ? true : undefined}
       onClick={busy ? undefined : onClick}
     >
       <BrandMark />
       <span className="brand__word">flovu</span>
-      <span className="visually-hidden">{`, ${area}. Zur Bereichswahl`}</span>
+      <span className="visually-hidden">{`, ${area}. ${target}`}</span>
     </button>
   );
 }

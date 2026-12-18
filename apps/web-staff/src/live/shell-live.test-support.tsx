@@ -13,6 +13,7 @@ import type { fakeCallbacksApi } from '../callbacks/callback.test-support';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { newDraftId } from '../new-order/order-draft';
 import { useDraftsStore } from '../new-order/use-drafts-store';
+import { WriteLockProvider } from '../operator/write-lock';
 import { WorkHoldsProvider, createWorkHolds } from '../pwa/work-holds';
 import { Shell, type ShellProps } from '../Shell';
 import { fakeLiveApi, fakeStreams, fakeTone, fakeWakeLock } from './live.test-support';
@@ -149,6 +150,8 @@ export interface LiveShellOptions {
   readonly callbacks?: ReturnType<typeof fakeCallbacksApi>;
   readonly connection?: ConnectionStatus;
   readonly strict?: boolean;
+  // Im Betreiber-Zugriff (ADR 0075): alles ändernde gesperrt.
+  readonly locked?: boolean;
 }
 
 export async function renderLiveShell(options: LiveShellOptions = {}) {
@@ -188,7 +191,9 @@ export async function renderLiveShell(options: LiveShellOptions = {}) {
   const tree = (connection: ConnectionStatus) => {
     const shell = (
       <WorkHoldsProvider value={holds}>
-        <ShellWithDrafts {...props} connection={connection} />
+        <WriteLockProvider locked={options.locked === true}>
+          <ShellWithDrafts {...props} connection={connection} />
+        </WriteLockProvider>
       </WorkHoldsProvider>
     );
     return options.strict === true ? <StrictMode>{shell}</StrictMode> : shell;

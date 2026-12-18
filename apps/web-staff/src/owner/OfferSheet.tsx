@@ -4,6 +4,8 @@ import { useSheetTapGuard } from '../new-order/use-sheet-tap-guard';
 import { ActButton } from './ActButton';
 import { KEYS } from './offer-sheet-text';
 import type { Said } from './offers-page-hooks';
+import { BlockedLine, SheetReasonScope } from '../operator/write-lock';
+import { SheetHeadRow } from '../SheetHead';
 
 // Blatt der Seite „Angebote“ als modaler Dialog mit den Bausteinen der App: Fokus kreist im Blatt, der Rest ist inert
 // (die Seite setzt `inert`), Escape und „Zurück“ gehen einen Schritt zurück, der Tipp-Schutz gilt für Knöpfe und
@@ -54,25 +56,27 @@ export function OfferSheet({
           keepFocusInside(event);
         }}
       >
-        <div className="sheet__head">
-          <h2 id={`${ids}-sheet-title`} tabIndex={-1} data-focus-key={KEYS.title}>
-            {title}
-          </h2>
-          <button
-            type="button"
-            className="btn sheet__close"
-            data-focus-key={KEYS.close}
-            onClick={(event) => {
-              if (guard.counts(event)) onBack();
-            }}
-          >
-            Zurück
-          </button>
-        </div>
-        {children(guard.counts)}
-        <p className="visually-hidden" role="status">
-          {said === null ? null : <span key={said.id}>{said.text}</span>}
-        </p>
+        <SheetReasonScope>
+          <SheetHeadRow>
+            <h2 id={`${ids}-sheet-title`} tabIndex={-1} data-focus-key={KEYS.title}>
+              {title}
+            </h2>
+            <button
+              type="button"
+              className="btn sheet__close"
+              data-focus-key={KEYS.close}
+              onClick={(event) => {
+                if (guard.counts(event)) onBack();
+              }}
+            >
+              Zurück
+            </button>
+          </SheetHeadRow>
+          {children(guard.counts)}
+          <p className="visually-hidden" role="status">
+            {said === null ? null : <span key={said.id}>{said.text}</span>}
+          </p>
+        </SheetReasonScope>
       </div>
     </>
   );
@@ -117,7 +121,7 @@ export function RemoveAsk({
         )}
       </div>
       <div className="sheet__actions">
-        {why === null ? null : <p className="blocked">{why}</p>}
+        <BlockedLine why={why} />
         <ActButton
           label="Angebot entfernen"
           kind="primary"

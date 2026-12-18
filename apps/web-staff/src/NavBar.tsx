@@ -7,7 +7,9 @@ import { AppVersionNote } from './pwa/AppVersionNote';
 // Umschalter-Form, nur Symbole; der Name steht für Vorleser im Element und als Tooltip. Erst die
 // Ansichten „Bestellungen“ (`/`) und „Heute“ (`/heute`) als echte Links, daneben die angemeldete Person.
 // Die Person führt zum Personenwechsel (dort auch Abmelden) — wie im Prototyp, der im Kopf keinen
-// Abmelden-Knopf hat. Auf dem Personenwechsel ist die Person die aktuelle Seite.
+// Abmelden-Knopf hat. Auf dem Personenwechsel ist die Person die aktuelle Seite. Im Betreiber-Zugriff (ADR 0075)
+// steht dort „Betreiber“ als Text, ohne Handlung und ohne Aussehen eines Knopfs: Es gibt keine Person, zu der
+// gewechselt würde.
 
 export interface NavPerson {
   readonly name: string;
@@ -17,7 +19,7 @@ export interface NavPerson {
 export interface NavBarProps {
   // `null`: die aktuelle Seite hat keinen eigenen Eintrag in der Leiste (etwa „Neue Bestellung“).
   readonly current: 'orders' | 'today' | 'person' | null;
-  readonly person: NavPerson;
+  readonly person: NavPerson | 'operator';
   readonly onSwitchPerson: () => void;
   // Offene Rückrufe der Telefon-KI, gezählt am Eintrag „Bestellungen“ (dort stehen sie); 0 zeigt nichts.
   readonly openCallbacks?: number;
@@ -69,18 +71,25 @@ export function NavBar({
           <CalendarIcon />
           <span className="visually-hidden">Heute</span>
         </a>
-        <button
-          type="button"
-          className="btn nav__btn"
-          title={`${person.name} · seit ${person.sinceLabel}`}
-          aria-current={current === 'person' ? 'page' : undefined}
-          onClick={current === 'person' ? undefined : onSwitchPerson}
-        >
-          <UserIcon />
-          <span className="visually-hidden">
-            {`${person.name}, angemeldet seit ${person.sinceLabel}. Person wechseln oder abmelden`}
+        {person === 'operator' ? (
+          <span className="nav__who">
+            <UserIcon />
+            <span>Betreiber</span>
           </span>
-        </button>
+        ) : (
+          <button
+            type="button"
+            className="btn nav__btn"
+            title={`${person.name} · seit ${person.sinceLabel}`}
+            aria-current={current === 'person' ? 'page' : undefined}
+            onClick={current === 'person' ? undefined : onSwitchPerson}
+          >
+            <UserIcon />
+            <span className="visually-hidden">
+              {`${person.name}, angemeldet seit ${person.sinceLabel}. Person wechseln oder abmelden`}
+            </span>
+          </button>
+        )}
       </div>
       <AppVersionNote />
     </nav>

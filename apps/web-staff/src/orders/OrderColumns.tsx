@@ -1,9 +1,15 @@
 import { useId, type ReactNode } from 'react';
 import type { Channel, OpenOrderListItem } from '@fluvo/schemas';
-import { COMMANDS_BLOCKED_ID } from '../connectivity/outage-notice';
 import { AiIcon, CalendarIcon, ClockIcon, OrderTypeIcon } from '../icons';
 import { shortDay, todayIn } from '../new-order/time-text';
-import { ADVANCE_ACTION, UNLOCKED, type CommandLock, type OrderTarget } from './end-actions';
+import {
+  ADVANCE_ACTION,
+  UNLOCKED,
+  blockedReasonIdOf,
+  sheetPopupOf,
+  type CommandLock,
+  type OrderTarget,
+} from './end-actions';
 import { ORDER_TYPE_LABEL, formatCents, formatClock, formatDue, formatListAddress } from './format';
 import { needsAcknowledgement } from './needs-ack';
 import { ManualTotalMark } from './ManualTotalMark';
@@ -342,8 +348,7 @@ function OrderRow({
   const fromEarlierDay = order.business_date < businessDay;
   const busy = lock.acknowledgingId === order.id;
   const disabled = lock.locked || undefined;
-  // Den Grund einer Sperre bei Ausfall trägt die Papier-Meldung über der Liste, nicht jede Zeile.
-  const describedBy = lock.blockedReason === undefined ? undefined : COMMANDS_BLOCKED_ID;
+  const describedBy = blockedReasonIdOf(lock);
   const marks = timeMarksOf(order, clock, businessDay);
   const late = !unacknowledged && marks.overdueMinutes > 0;
   const soon = !unacknowledged && marks.soonMinutes !== null;
@@ -433,7 +438,7 @@ function OrderRow({
           <button
             type="button"
             className="btn btn--primary"
-            aria-haspopup="dialog"
+            aria-haspopup={sheetPopupOf(lock)}
             aria-disabled={disabled}
             aria-describedby={describedBy}
             onClick={(event) =>

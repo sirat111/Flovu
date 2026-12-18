@@ -11,6 +11,7 @@ import { setDatabaseErrorLog } from '@fluvo/db';
 import { starCloudPrnt, type PrintProvider } from '@fluvo/module-printing';
 import {
   NO_ROUTE,
+  STAFF_ACCESS_PAGE_PATHS,
   UNMATCHED_ROUTE,
   type ErrorReporter,
   type ServerErrorKind,
@@ -119,6 +120,7 @@ import {
   type StaffAccessAuditWrite,
   type StaffAccessEndRecorder,
 } from './staff-access/access-audit.js';
+import { staffAccessEndRoute } from './staff-access/end-route.js';
 import { liveStaffAccess } from './staff-access/live-access.js';
 import {
   createForbiddenOriginWarning,
@@ -329,6 +331,8 @@ export interface OperatorCustomerAccessOptions {
   readonly store?: StaffAccessStore;
   // Drossel des Einloese-Wegs je Quell-Adresse; ohne Angabe `DEFAULT_STAFF_ACCESS_REDEEM_IP_THROTTLE`.
   readonly redeemIpThrottle?: IpThrottleConfig;
+  // Drossel von „Zugriff beenden“ je Quell-Adresse; ohne Angabe `DEFAULT_STAFF_ACCESS_END_IP_THROTTLE`.
+  readonly endIpThrottle?: IpThrottleConfig;
   // Ersetzt das Schreiben von Beginn und Ende ins Betreiber-Protokoll; nur fuer Tests ohne Datenbank. Ohne Angabe
   // schreibt der Betreiber-Ordner als `fluvo_operator`.
   readonly audit?: StaffAccessAuditWrite;
@@ -395,6 +399,15 @@ const DEFAULT_OPERATOR_KEY_THROTTLE: IpThrottleConfig = {
 // eines Restaurants ein Ticket ein; ein Ticket hat 256 Bit und gilt eine Minute, die Drossel haelt nur Last fern.
 const DEFAULT_STAFF_ACCESS_REDEEM_IP_THROTTLE: IpThrottleConfig = {
   limit: 10,
+  windowMs: 60_000,
+  maxKeys: 10_000,
+};
+
+// Standard-Drossel von „Zugriff beenden“: 60 je Minute und Adresse. Der Weg laeuft ohne Sitzungs-Hook und ist damit
+// oeffentlich. Ein Mensch beendet seinen Zugriff einmal je Besuch, auch mehrere Geraete hinter einer Adresse bleiben weit
+// darunter; die Drossel haelt nur Last fern.
+const DEFAULT_STAFF_ACCESS_END_IP_THROTTLE: IpThrottleConfig = {
+  limit: 60,
   windowMs: 60_000,
   maxKeys: 10_000,
 };
@@ -769,6 +782,13 @@ type WidenedThrottles = Pick<
   | 'clientErrorThrottle'
 >;
 
+// Im selben Profil meldet sich jeder Betreiber-Fall an; der Deckel je Adresse liefe in einer schnellen Minute voll.
+// Nur er wird angehoben: Der gemeinsame Deckel fuer Fehlversuche und das Fenster bleiben beim Standard.
+export function operatorSignInLimitsFor(profile: ThrottleProfile): Partial<OperatorSignInLimits> {
+  if (profile === 'standard') return {};
+  return { perSourceLimit: DEFAULT_OPERATOR_SIGN_IN_LIMITS.perSourceLimit * E2E_THROTTLE_FACTOR };
+}
+
 export function throttleOptionsFor(profile: ThrottleProfile): WidenedThrottles {
   if (profile === 'standard') return {};
   return {
@@ -913,6 +933,7 @@ interface StaffAccessWiring {
   readonly restaurantOrigin: string;
   readonly resolve: ReturnType<typeof liveStaffAccess>;
   readonly redeemIpThrottle: IpThrottleConfig;
+  readonly endIpThrottle: IpThrottleConfig;
   readonly warnForbiddenOrigin: ForbiddenOriginWarning;
 }
 
@@ -954,6 +975,7 @@ function staffAccessFor(
       recordEnd,
     }),
     redeemIpThrottle: customerAccess.redeemIpThrottle ?? DEFAULT_STAFF_ACCESS_REDEEM_IP_THROTTLE,
+    endIpThrottle: customerAccess.endIpThrottle ?? DEFAULT_STAFF_ACCESS_END_IP_THROTTLE,
     warnForbiddenOrigin: createForbiddenOriginWarning(() => deps.now()),
   };
 }
@@ -978,6 +1000,7 @@ function securityHeadersOptions(
             path: STAFF_ACCESS_REDEEM_URL_PATH,
             origin: staffAccess.operatorOrigin,
             onRefused: staffAccess.warnForbiddenOrigin,
+            refusedPage: STAFF_ACCESS_PAGE_PATHS.rejected,
           },
         }),
   };
@@ -1000,6 +1023,7 @@ function registerStaffAccessRedeem(
   api: FastifyInstance,
   staffAccess: StaffAccessWiring | undefined,
   deps: ApiDeps,
+  errorReport: ErrorReportPoint,
 ): void {
   if (staffAccess === undefined) return;
   api.register(staffAccessRedeemRoute, {
@@ -1011,6 +1035,25 @@ function registerStaffAccessRedeem(
     warnForbiddenOrigin: staffAccess.warnForbiddenOrigin,
     audit: staffAccess.audit,
     recordEnd: staffAccess.recordEnd,
+    // Dieselbe Meldung wie auf dem Fehlerweg der App, damit eine Navigation keine Stoerung verschluckt.
+    reportFailure: (request, error) => reportUnexpected(errorReport, request, error),
+  });
+}
+
+// „Zugriff beenden“ unter dem Restaurant-Namen, nur wenn der Zugriff an ist; eigener Kontext, damit die Haken und der
+// Formular-Parser des Einloese-Wegs hier nicht gelten.
+function registerStaffAccessEnd(
+  api: FastifyInstance,
+  staffAccess: StaffAccessWiring | undefined,
+  deps: ApiDeps,
+): void {
+  if (staffAccess === undefined) return;
+  api.register(staffAccessEndRoute, {
+    prefix: STAFF_ACCESS_PREFIX,
+    store: staffAccess.store,
+    recordEnd: staffAccess.recordEnd,
+    throttle: createIpThrottle(staffAccess.endIpThrottle),
+    now: () => deps.now(),
   });
 }
 
@@ -1317,7 +1360,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       });
       api.register(voiceRetellRoutes, voiceRoutesOptions(options, deps));
       registerOperatorRoutes(api, options, deps, errorReport, staffAccess);
-      registerStaffAccessRedeem(api, staffAccess, deps);
+      registerStaffAccessRedeem(api, staffAccess, deps, errorReport);
+      registerStaffAccessEnd(api, staffAccess, deps);
     },
     { prefix: API_PREFIX },
   );
