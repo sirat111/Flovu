@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch } from 'react';
-import type { OperatorSessionInfo } from '@fluvo/schemas';
+import {
+  OPERATOR_CUSTOMERS_PATH,
+  OperatorReturnUrlSchema,
+  type OperatorSessionInfo,
+} from '@fluvo/schemas';
 import type { AuthApi } from '../api/auth';
 import type { EndAccessResult, StaffAccessApi } from '../api/staff-access';
 import type { Action, State } from '../app-state';
@@ -30,12 +34,32 @@ export const writeDocumentCookie: CookieWriter = (cookie) => {
   document.cookie = cookie;
 };
 
-// Was der Zugriff außerhalb der Anzeige braucht: Beenden, Sitzungsabfrage, Uhr zum Ende und das Cookie des Merkers.
+// Verlässt die App zu einer anderen Adresse wie `location.assign`; hereingereicht, damit Tests den Rückweg sehen.
+export type LeaveTo = (url: string) => void;
+
+export const assignLocation: LeaveTo = (url) => {
+  window.location.assign(url);
+};
+
+// Was der Zugriff außerhalb der Anzeige braucht: Beenden, Sitzungsabfrage, Uhr zum Ende, das Cookie des Merkers und
+// den Rückweg in den Betreiber-Bereich.
 export interface OperatorAccessPorts {
   readonly staffAccess: StaffAccessApi;
   readonly auth: Pick<AuthApi, 'getSession'>;
   readonly endTimer: AccessEndTimer;
   readonly writeCookie: CookieWriter;
+  readonly leaveTo: LeaveTo;
+}
+
+// Rückweg zur Seite des eigenen Restaurants im Betreiber-Bereich (ADR 0075 Punkt 2), allein aus der Sitzungsabfrage.
+// Vor der Nutzung noch einmal geprüft: absolute http(s)-Adresse der Kundenseite, und zwar der dieses Restaurants.
+// Sonst `null`, und die Seite „Zugriff beendet“ bleibt.
+function returnUrlOf(url: string | undefined, tenantId: string | null): string | null {
+  const parsed = OperatorReturnUrlSchema.safeParse(url);
+  if (!parsed.success || tenantId === null) return null;
+  return new URL(parsed.data).pathname === `${OPERATOR_CUSTOMERS_PATH}/${tenantId}`
+    ? parsed.data
+    : null;
 }
 
 // Wie weit das Ende des angezeigten Zugriffs ist. `ending`: „Zugriff beenden“ läuft, dessen Antwort entscheidet;
@@ -65,10 +89,12 @@ export function useOperatorAccess(
   state: State,
   dispatch: Dispatch<Action>,
 ): OperatorAccess {
-  const { staffAccess, auth, endTimer, writeCookie } = ports;
+  const { staffAccess, auth, endTimer, writeCookie, leaveTo } = ports;
   // Beginn und Restaurant des laufenden Zugriffs; `null`, solange keiner angezeigt wird.
   const accessStartedAt = state.screen === 'operator' ? state.session.access_started_at : null;
   const accessTenant = state.screen === 'operator' ? state.session.tenant_id : null;
+  // Rückweg, wie ihn die Sitzungsabfrage des angezeigten Zugriffs nennt; geprüft wird er erst bei der Nutzung.
+  const returnUrl = state.screen === 'operator' ? state.session.operator_return_url : undefined;
   // Derselbe Zugriff wie der angezeigte: dasselbe Restaurant, derselbe Beginn.
   const isShown = useCallback(
     (session: OperatorSessionInfo) =>
@@ -167,11 +193,16 @@ export function useOperatorAccess(
   // Balken und sagt es; niemand soll glauben, der Zugriff sei vorbei. Der Ref fängt einen Doppeltipp im selben Takt.
   // Steht inzwischen ein anderer Zugriff da (aus einem anderen Tab), sagt die Antwort über ihn nichts und zählt nicht.
   // 403: Im Browser ist nur noch eine Person angemeldet; die App beginnt neu wie bei jedem Wechsel der Sitzung.
+  // Ist der Zugriff vorbei, führt die App zur Seite des Restaurants im Betreiber-Bereich zurück, auch wenn er schon
+  // abgelaufen war (401). Die Seite „Zugriff beendet“ steht vorher in Adresse und Verlauf: Sie bleibt, wenn es keinen
+  // gültigen Rückweg gibt, und „Zurück“ aus dem Betreiber-Bereich führt auf sie statt in den beendeten Zugriff.
   const endAccess = useCallback(() => {
     if (endPhaseRef.current !== 'idle') return;
     endPhaseRef.current = 'ending';
     dispatch({ type: 'end_access_pending' });
     const shown = shownRef.current;
+    const tenantId = accessTenant;
+    const returnTo = returnUrl;
     void (async () => {
       let result: EndAccessResult;
       try {
@@ -189,6 +220,8 @@ export function useOperatorAccess(
       if (result.status === 'ended' || result.status === 'not_active') {
         endPhaseRef.current = 'over';
         showAccessPage(result.status === 'ended' ? 'ended' : 'expired');
+        const destination = returnUrlOf(returnTo, tenantId);
+        if (destination !== null) leaveTo(destination);
         return;
       }
       const expiredMeanwhile = endPhaseRef.current === 'expired_while_ending';
@@ -196,7 +229,7 @@ export function useOperatorAccess(
       if (expiredMeanwhile) accessExpired();
       else dispatch({ type: 'end_access_failed' });
     })();
-  }, [staffAccess, showAccessPage, accessExpired, dispatch]);
+  }, [staffAccess, showAccessPage, accessExpired, dispatch, accessTenant, returnUrl, leaveTo]);
 
   // Hinein mit eigenem Eintrag samt Marke des Zugriffs, damit Zurück zwischen den Seiten des Bereichs wechselt; hinaus
   // (Logo, Zurück hinter die erste Seite) zur Übersicht der Annahme.

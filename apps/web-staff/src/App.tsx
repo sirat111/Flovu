@@ -85,10 +85,12 @@ import {
   type AccessShellProps,
 } from './operator/OperatorAccess';
 import {
+  assignLocation,
   defaultAccessEndTimer,
   useOperatorAccess,
   writeDocumentCookie,
   type CookieWriter,
+  type LeaveTo,
   type OperatorAccessPorts,
   type AccessEndTimer,
 } from './operator/use-operator-access';
@@ -584,6 +586,8 @@ export interface AppProps {
   readonly readStaffAccessMark?: () => boolean;
   // Schreibt ein Cookie, zum Löschen des Merkers nach dem Ende; hereingereicht, damit Tests es sehen.
   readonly writeCookie?: CookieWriter;
+  // Verlässt die App nach „Zugriff beenden“ zur Kundenseite im Betreiber-Bereich; hereingereicht, damit Tests es sehen.
+  readonly leaveTo?: LeaveTo;
 }
 
 export type SessionTicker = (onTick: () => void) => () => void;
@@ -654,6 +658,7 @@ function accessPortsOf(props: AppProps): OperatorAccessPorts {
     auth: props.api ?? defaultApi,
     endTimer: props.accessEndTimer ?? defaultAccessEndTimer,
     writeCookie: props.writeCookie ?? writeDocumentCookie,
+    leaveTo: props.leaveTo ?? assignLocation,
   };
 }
 
