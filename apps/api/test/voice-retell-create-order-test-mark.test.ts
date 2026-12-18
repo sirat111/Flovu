@@ -103,7 +103,7 @@ function harness(
       elapsedMs: () => 0,
       sleep,
       testCreateOrderDeadlineMs: SHORT_MS,
-      resolveAgent: async () => ({ tenant_id: randomUUID() }),
+      resolveAgent: async () => ({ tenant_id: randomUUID(), role: 'order' }),
       checkPortFor: (_tenantId, hooks) =>
         portWith(async () => {
           lastMark = hooks.onTestMark;

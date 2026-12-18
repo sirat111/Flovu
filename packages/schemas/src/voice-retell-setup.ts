@@ -25,6 +25,21 @@ export const RETELL_PRIVACY_TEXT =
 // Fester Name jedes Bestell-Agenten, ohne Restaurantnamen: Warnmails von Retell nennen den Agenten.
 export const RETELL_AGENT_NAME = 'fluvo Bestellung';
 
+// Fester Name jedes Notfall-Agenten, ohne Restaurantnamen und verschieden vom Bestell-Agenten.
+export const RETELL_FALLBACK_AGENT_NAME = 'flovu Notfall';
+
+// S16, KI-Ansage des Notfall-Agenten (texte.md S16): KI-Hinweis mit Restaurantname, danach der feste Datenschutzhinweis
+// (S27, wenn eingeschaltet), danach die Ankündigung des Durchstellens. Weil der Notfall-Agent gerade dann läuft, wenn der
+// Server keine Variablen liefert, stehen Name und Hinweis fest im Text (kein `{{…}}`); Bauer und Prüfliste setzen den Namen
+// darum selbst zwischen diese beiden Stücke.
+export const RETELL_FALLBACK_GREETING_PREFIX = 'KI-Assistent von ';
+export const RETELL_FALLBACK_GREETING_SUFFIX =
+  'Ich kann gerade keine Bestellung aufnehmen und verbinde Sie jetzt mit dem Restaurant. Falls gerade niemand abnimmt, rufen Sie bitte später noch einmal an.';
+
+// S15, Durchstellen des Notfall-Agenten gescheitert, ohne Rückrufnummer (texte.md S15).
+export const RETELL_FALLBACK_TRANSFER_FAILED =
+  'Das Durchstellen hat leider nicht geklappt. Bitte rufen Sie später noch einmal an. Auf Wiederhören!';
+
 // Pfade am Server; der Ursprung kommt aus der `AgentSpec`.
 export const RETELL_FUNCTIONS_PATH = '/api/voice/retell/functions';
 export const RETELL_EVENTS_PATH = '/api/voice/retell/events';

@@ -23,7 +23,7 @@ Danach gibt es je Restaurant einen Schalter „KI-Annahme an/aus“, den Inhaber
 - **Berührt:** [FEST] 10 und 18 (Overflow, Fallback klingelt durch), Regel 5 (Prüfung im Code, nicht im LLM), Regel 6 (Mandantentrennung) · [OFFEN] Q15, Q83 (KI außerhalb der Öffnungszeit, Vorbestellung; Variante X oder Y), FA-13, FA-23 (Annahmestopp), ADR 0006
 - **Business Brain:** —
 - **Schon entschieden:** E5 (`retell-ai/wissen/entscheidungen.md`, Sirat 2026-12-02): Außerhalb der Öffnungszeit geht die KI gar nicht ran, auch nicht für Vorbestellungen. Q15 und Q83 bleiben laut Sirat (V3c-Sitzung, 2026-12-17) offen; V6 baut nur Schalter und Öffnungsregel.
-- **Nicht Teil dieses Pakets:** Annahmestopp (FA-23, noch nicht gebaut); Einstellung „wann nimmt die KI ab“ mit Tastencodes (Variante X/Y); Webhook vor dem Abheben, Überlast-Grenze und Notfall-Agent (V3c, AP-238/AP-239); Retell-, Twilio- oder Anbieter-Konten; Tastencodes je Telefonanbieter (FA-13 „wann abnehmen“).
+- **Nicht Teil dieses Pakets:** Annahmestopp (FA-23, noch nicht gebaut); Einstellung „wann nimmt die KI ab“ mit Tastencodes (Variante X/Y); Webhook vor dem Abheben, Überlast-Grenze und Notfall-Agent (V3c, AP-240/AP-239); Retell-, Twilio- oder Anbieter-Konten; Tastencodes je Telefonanbieter (FA-13 „wann abnehmen“).
 
 ## Abnahmekriterien
 
@@ -78,4 +78,4 @@ Der Annahmestopp spielt in der Regel noch keine Rolle; beim Annahmestopp ist ge�
 - Abnahmekriterien alle geprüft (Tests, `pnpm check:throwaway`, e2e `inhaber-ki` mit axe, Vorführung).
 - Funde aus der Prüfung: „Aus“ ging bei gleichzeitigem „An“ verloren (behoben); Ausschalten war an das Pflege-Budget gebunden (eigene Drossel); „Aus“ war ohne geladenen Stand gesperrt (behoben).
 - Abweichungen vom Prototyp: nur An/Aus statt Leitungs-Modi mit Tastencode; „Wann nimmt die KI ab?“ und „Annahmestopp“ als „Noch nicht da“; Rahmen der Wahl in Schriftfarbe statt Blau; Anordnung der Felder, Untertitel oben und Symbol bei „Aus“ weichen ab, bis Modi und Annahmestopp kommen.
-- Offen: Schalter wirkt erst mit V3c (AP-238/AP-239); `pnpm audit --prod` meldet eine schon vorhandene mittlere Lücke in `semver` (über Fastify); Browser-Fenster der Claude-App registriert keinen Service Worker („Aktualisierung klemmt“, nicht V6); Vorleser-Durchgang am Tablet nicht gemacht.
+- Offen: Schalter wirkt erst mit V3c (AP-240/AP-239); `pnpm audit --prod` meldet eine schon vorhandene mittlere Lücke in `semver` (über Fastify); Browser-Fenster der Claude-App registriert keinen Service Worker („Aktualisierung klemmt“, nicht V6); Vorleser-Durchgang am Tablet nicht gemacht.

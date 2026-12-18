@@ -1,14 +1,14 @@
 # AP-067 · Live-Meldung: Bestellungen und Rückruf-Zettel
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-11-05 · **Zuletzt geändert:** 2026-12-16
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-05 · **Zuletzt geändert:** 2026-12-18
 - **Herkunft:** Auftrag Sirat (Scheibe 7 aus Epic AP-060, Datei angelegt 2026-11-05)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-16
-- **Phase:** Vorführen und Sichern
+- **Phase:** Sichern
 - **Rang:** 2.99596 — Notwendigkeit: Pflicht vor echten Anrufen, parallel zum Notdruck (Sirat 2026-12-16)
 - **Epic:** AP-060
-- **In Arbeit seit:** 2026-12-16 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-16 · **Fertig am:** 2026-12-18
 
 ## Ziel
 
@@ -30,10 +30,10 @@ Bisher gibt es keinen Live-Kanal: Die App lädt beim Öffnen und bei eigenen Akt
 
 - [x] Neue und geänderte Bestellungen erscheinen ohne Neuladen; nach Verbindungsverlust holt die App den Stand nach. Geprüft im Browser-Test mit zwei Tablets.
 - [x] Ein neuer Rückruf-Zettel erscheint ebenso; das Signal trägt nur „neu laden“ und hängt nicht allein am Event-Log (ADR 0074). Geprüft.
-- [ ] Am echten Tablet geprüft: Ton bei gesperrtem Bildschirm, nach Neustart der App und nach längerer Ruhe. **Ungeprüft, kann nur Sirat** (Anleitung unter „Braucht von Sirat“).
+- [ ] Am echten Tablet geprüft: Ton bei gesperrtem Bildschirm, nach Neustart der App und nach längerer Ruhe. Nicht einzeln belegt: Sirat hat das Paket am 2026-12-18 als erledigt gemeldet, die Tablet-Probe nicht eigens genannt.
 - [x] Ein neuer Rückruf gibt einen kurzen, anderen Ton; die Leiste unten zählt offene Rückrufe, beides in jeder Ansicht. Geprüft für die Annahme; Bereichswahl, Anmeldung und Inhaber-Bereich bleiben stumm.
 - [x] Live-Meldungen tragen keine Personendaten; Zwei-Tenant-Test für den Kanal. Geprüft.
-- [ ] `pnpm check` grün, `pnpm test:e2e` grün: geprüft. Offen: Sirat hat die Vorführung bestätigt.
+- [x] `pnpm check` grün, `pnpm test:e2e` grün: geprüft. Sirat hat das Paket am 2026-12-18 als erledigt abgenommen.
 
 ## Team
 
@@ -66,7 +66,7 @@ Bisher gibt es keinen Live-Kanal: Die App lädt beim Öffnen und bei eigenen Akt
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — acht Prüfer ohne Vorwissen, Blocker: keine (einer behoben: Das Klingeln ließ sich nicht anhalten)
 - [x] 5 · Verifizieren — 2026-12-16 nach dem Zusammenführen mit dem Notdruck: 19084 Einheits-, 7708 Datenbank- und 691 Browser-Tests grün, dazu Typen, Lint, Grenzen, Format. Offen: `check:docs` rot wegen `docs/open-questions.md` auf `main` (Flovu#345). Nicht gemessen: Abdeckung in Prozent (geht nicht gegen die Wegwerf-Datenbank), Pflichtbereiche von Hand geprüft. Sicherheit geprüft, ein alter Befund unter „Folgearbeit“
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat das Paket als erledigt abgenommen am 2026-12-18; Übergabe vom 2026-12-16
 
 ## Braucht von Sirat
 
@@ -81,7 +81,7 @@ Bisher gibt es keinen Live-Kanal: Die App lädt beim Öffnen und bei eigenen Akt
 
 **Geprüft:** siehe Punkt 5. In der Vorführung erschienen Bestellung und Rückruf in beiden Fenstern nach rund 0,2 Sekunden. Die Leitung hielt hinter der Traefik-Fassung des Servers lokal drei Minuten.
 
-**Ungeprüft:** echtes Tablet, TalkBack, Zoom auf 400 % von Hand, die Leitung am Produktions-Server.
+**Ungeprüft:** echtes Tablet (nicht einzeln belegt), TalkBack, Zoom auf 400 % von Hand, die Leitung am Produktions-Server.
 
 **Notdruck:** Nach dem Zusammenführen mit [AP-229](AP-229-notdruck.md) gegen den echten Notdruck getestet. Dabei fehlte etwas: Bestätigte der Drucker, erfuhr die Übersicht es nicht und blieb bei „Neue KI-Bestellung“. Jetzt lädt sie nach und zeigt „unquittiert gedruckt“. Am echten Drucker ungeprüft.
 

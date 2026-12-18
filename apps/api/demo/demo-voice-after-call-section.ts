@@ -191,8 +191,8 @@ export async function demoVoiceAfterCall(migrator: Migrator, ui: DemoUi): Promis
       },
       drift: {
         deps,
-        listDueTenants: async (now, limit) =>
-          (await listTenantsWithDueVoiceDrift(now, 100_000))
+        listDueTenants: async (now, role, limit) =>
+          (await listTenantsWithDueVoiceDrift(now, role, 100_000))
             .filter((t) => mine.has(t))
             .slice(0, limit),
       },
