@@ -19,6 +19,7 @@ import {
 import type { CreateOrderOutcome, NewOrderApi, PreviewOrderResult } from '../api/new-order';
 import type { GetOrderDetailResult } from '../api/orders';
 import { formatBusinessDay, formatCents } from '../orders/format';
+import { historySettled } from '../../test/history-settle';
 import { NewOrderPage } from './NewOrderPage';
 import {
   addItem,
@@ -1452,6 +1453,8 @@ describe('NewOrderPage anlegen: nach unklarem Ausgang', () => {
       within(screen.getByRole('dialog')).getByRole('button', { name: 'Eingabe verwerfen' }),
     );
     expect(handlers.onDiscard).toHaveBeenCalledTimes(1);
+    // Das Schließen des Blatts geht im Verlauf zurück; der Schritt kommt erst nach dem Klick an.
+    await historySettled();
   });
 });
 

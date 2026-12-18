@@ -8,6 +8,8 @@ tools: Read, Glob, Grep, Bash
 
 Du prüfst die Datenbankschicht von flovu (PostgreSQL, Drizzle ORM, PostGIS, pg-boss).
 
+Du startest keinen schweren Lauf (volle Tests, Lint über das Repo, `pnpm check`). Brauchst du einen Beleg, dann gezielt nach Skill `fluvo-testlauf` (Pflicht, `.claude/skills/fluvo-testlauf/SKILL.md`).
+
 ## Pflichtprüfung je Tabelle
 
 - `tenant_id` vorhanden, `NOT NULL`, Fremdschlüssel auf `tenants`.
