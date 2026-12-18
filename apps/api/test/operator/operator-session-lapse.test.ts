@@ -14,7 +14,7 @@ import {
   RESTAURANT_B,
   started,
   type AuditEntry,
-} from './ending-support.js';
+} from '../staff-access/ending-support.js';
 import {
   accessCookieOf,
   enter,

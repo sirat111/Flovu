@@ -8,7 +8,13 @@ import {
   guardBeforeAccessCheck,
 } from '../../src/staff-access/before-access-check.js';
 import { STAFF_ACCESS_IDLE_MS } from '../../src/staff-access/session-store.js';
-import { ACCOUNT, ended, FAILURE_TEXT, RESTAURANT_A, type AuditEntry } from './ending-support.js';
+import {
+  ACCOUNT,
+  ended,
+  FAILURE_TEXT,
+  RESTAURANT_A,
+  type AuditEntry,
+} from '../staff-access/ending-support.js';
 import {
   endAccess,
   enter,

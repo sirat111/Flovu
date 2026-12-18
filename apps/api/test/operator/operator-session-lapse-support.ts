@@ -39,7 +39,7 @@ import {
   SOURCE,
   START,
   type AuditRecorder,
-} from './ending-support.js';
+} from '../staff-access/ending-support.js';
 
 // Aufbau ohne Datenbank fuer die Kopplung des Zugriffs an die Betreiber-Sitzung seines Kontos (ADR 0075 Punkt 2): echter
 // Speicher der Betreiber-Sitzungen mit dem Ende des Zugriffs als Rueckruf, echter Speicher der Zugriffe, Einloese-Weg

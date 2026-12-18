@@ -17,7 +17,7 @@ import {
   type BeforeAccessCheckFactory,
   type LapseHarness,
   type ReportedProblem,
-} from './operator-session-lapse-support.js';
+} from '../operator/operator-session-lapse-support.js';
 
 // Vor jeder Pruefung eines Zugriffs (Einloesen, Anfrage im Zugriff) laeuft ein hereingereichter Schritt, der die
 // abgelaufenen Betreiber-Sitzungen aufraeumt (ADR 0075 Punkt 2). Er darf nie in die Anfrage werfen: Ein Wurf steht als

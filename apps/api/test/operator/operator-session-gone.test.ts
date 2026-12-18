@@ -11,7 +11,7 @@ import {
   createStaffAccessStore,
   type StaffAccessStore,
 } from '../../src/staff-access/session-store.js';
-import { oneTurn } from './ending-support.js';
+import { oneTurn } from '../staff-access/ending-support.js';
 
 // Endet eine Betreiber-Sitzung ohne Abmelden, endet der Zugriff ihres Kontos (ADR 0075 Punkt 2). Der Rueckruf laeuft
 // synchron mitten im Speicher der Betreiber-Sitzungen; der darf nie einen Wurf sehen, sonst bliebe dort eine weitere
