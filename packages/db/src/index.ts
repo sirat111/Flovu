@@ -4,7 +4,8 @@
 // Loeschfrist-Durchsicht (nur Tenant-Kennungen, ADR 0066), der Rundblick des Abgleich-Takts der Telefon-KI
 // (`listTenantsWithDueVoiceSync`, nur Tenant-Kennungen mit fälligem Abgleich, ADR 0068), der Ausweis
 // eines Druckers (`resolvePrinterByCredentials`, Geraete-ID und Token → Tenant) und die Startpruefung
-// (`checkDatabaseReady`, liest nur das Migrations-Ledger).
+// (`checkDatabaseReady`, liest nur das Migrations-Ledger). Eine Verbindung ausserhalb des Pools haelt nur
+// `createTenantSignals` (ADR 0076): Sie lauscht auf Signale, liest keine Tabelle und gibt die Verbindung nicht heraus.
 
 export { withTenant } from './with-tenant.js';
 export {
@@ -15,6 +16,16 @@ export {
   isLockTimeout,
   pgError,
 } from './append-order-event.js';
+// Live-Meldung (ADR 0076): das Signal „im Restaurant hat sich etwas geaendert“ in der laufenden Transaktion und die eine
+// lauschende Verbindung des Prozesses, die es streng je Restaurant verteilt.
+export { notifyTenantChanged } from './tenant-changed.js';
+export {
+  createTenantSignals,
+  type TenantSignalNotice,
+  type TenantSignals,
+  type TenantSignalsOptions,
+  type TenantSignalSubscriber,
+} from './tenant-signals.js';
 // Tenant-agnostische Lookups (Token → Tenant), vor `withTenant`.
 export {
   hashAuthToken,

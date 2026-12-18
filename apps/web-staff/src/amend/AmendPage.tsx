@@ -84,6 +84,7 @@ import { useMenuSearch } from '../new-order/use-menu-search';
 import { previewRejectionOf } from '../new-order/use-order-preview';
 import { usePositionSheet } from '../new-order/use-position-sheet';
 import { signalHeldBack, useSheetHistory } from '../new-order/use-sheet-history';
+import { SheetLiveNote } from '../live/SheetLiveNote';
 import { firstSumSaid, nextAmendSumSaid } from './amend-sum-said';
 import {
   REVISION_CHANGED_TEXT,
@@ -341,6 +342,7 @@ export function AmendPage(props: AmendPageProps) {
           Bestellung {order.order_number} ändern
         </h2>
       </header>
+      <SheetLiveNote headingRef={headingRef} />
       <div className="new-order">
         {initial === null ? (
           <div className="new-order__page">

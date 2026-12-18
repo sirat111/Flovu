@@ -17,6 +17,9 @@ const ALLOWED_EXPORTS = [
   // Startprüfung: Datenbank erreichbar und alle Migrationen angewandt; liest nur das Ledger, keine
   // Mandantendaten.
   'checkDatabaseReady',
+  // Live-Meldung (ADR 0076): die lauschende Verbindung ausserhalb des Pools. Sie liest keine Tabelle, gibt nur „es hat sich
+  // etwas geaendert“ je Restaurant weiter und reicht die Verbindung nicht heraus.
+  'createTenantSignals',
   'findSessionByToken',
   'hashAuthToken',
   // Reine Fehlererkennung wie `pgError`, ohne Zugriff auf Tabellen.
@@ -35,6 +38,8 @@ const ALLOWED_EXPORTS = [
   // Rundblick des Abgleich-Takts der Telefon-KI: nur die Kennungen der Restaurants mit fälligem Abgleich (ADR 0068).
   'listTenantsWithDueVoiceSync',
   'listTenantsWithPendingDispatch',
+  // Das Signal dazu, nur innerhalb von `withTenant`: Nutzlast ist allein die Kennung aus dem Tenant-Kontext.
+  'notifyTenantChanged',
   'pgError',
   'pingDatabase',
   // Liest die aktiven Agent-IDs je Rolle nur innerhalb einer `withTenant`-Transaktion (gebunden an

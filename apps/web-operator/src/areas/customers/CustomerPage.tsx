@@ -4,11 +4,13 @@ import { Link } from '../../router';
 import { isTenantId, loadCustomer, type CustomerResult } from './api';
 import { CUSTOMER_BLOCKS, type CustomerBlock } from './blocks';
 import { CUSTOMERS_PATH } from './CustomersPage';
+import { EnterRestaurant } from './EnterRestaurant';
 import { Failure, RETRY_HINT } from './Failure';
 import { useLoaded } from './use-loaded';
 import { customerSince, ENTRY_INCOMPLETE, NAME_CLEARED } from './words';
 
-// Seite eines Kunden unter `/kunden/<Kennung>`: Stammdaten aus dem Verzeichnis, darunter die Blöcke der Blockliste.
+// Seite eines Kunden unter `/kunden/<Kennung>`: Stammdaten aus dem Verzeichnis, der Weg in den Betrieb, wenn der Server
+// ihn anbietet, darunter die Blöcke der Blockliste.
 // Der Name steht nur hier auf der Seite, nie in Adresse, Fenstertitel, Ansage oder Fehlermeldung.
 
 const UNAVAILABLE: CustomerResult = { kind: 'unavailable' };
@@ -81,6 +83,7 @@ function Customer({
   return (
     <>
       <Head customer={state.customer} />
+      {state.canEnter ? <EnterRestaurant tenantId={tenantId} /> : null}
       {blocks.map((block) => (
         <Block key={block.id} block={block} tenantId={tenantId} />
       ))}

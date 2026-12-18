@@ -19,7 +19,7 @@ Pfade meinen `apps/web-staff/src/`.
 
 ## Laden der Listen
 
-- Beim Öffnen, per Knopf und bei Rückkehr in den Tab (`visibilitychange`); nie, solange schon ein Abruf läuft, kein Dauer-Polling (`today/use-day-orders.ts`, `orders/OrdersView.tsx`).
+- Beim Öffnen, per Knopf und bei Rückkehr in den Tab (`visibilitychange`); nie, solange schon ein Abruf läuft, kein Dauer-Polling (`today/use-day-orders.ts`). Nur die Übersicht lädt zusätzlich nach, wenn der Server eine Änderung meldet, und überholt dann einen laufenden Abruf (`orders/OrdersView.tsx`).
 - Nur das Ergebnis des jüngsten Abrufs zählt. Nur das erste Laden zeigt eine Fehlerfläche; scheitert ein Neuladen, bleibt die Liste stehen und trägt den Fehler samt Zeitpunkt des letzten Ladens.
 - Verhalten bei Störung und Rückkehr der Verbindung: `connectivity/page-reload.ts` (siehe `ausfall.md`).
 

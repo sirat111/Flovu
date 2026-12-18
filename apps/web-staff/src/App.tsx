@@ -10,6 +10,7 @@ import { createOwnerOrderApi, type OwnerOrderApi } from './api/owner-order';
 import { createOwnerStaffApi, type OwnerStaffApi } from './api/owner-staff';
 import { createOwnerCustomerDataApi, type OwnerCustomerDataApi } from './api/owner-customer-data';
 import { createOwnerRetentionApi, type OwnerRetentionApi } from './api/owner-retention';
+import { createAiIntakeApi, type AiIntakeApi } from './api/ai-intake';
 import { createOwnerMenuApi, type OwnerMenuApi } from './api/owner-menu';
 import { createOwnerOffersApi, type OwnerOffersApi } from './api/owner-offers';
 import { createOwnerZonesApi, type OwnerZonesApi } from './api/owner-zones';
@@ -68,6 +69,7 @@ import {
 import { Toast } from './orders/Toast';
 import { loadOwnerShellChunk, OwnerArea, type LoadOwnerShell } from './owner/OwnerArea';
 import { readOrderIdFromUrl } from './orders/order-url';
+import type { LiveSetup } from './live/live-setup';
 import { currentDeviceBinding } from './outage/device-binding';
 import { createOutageSnapshots, type OutageSnapshots } from './outage/outage-snapshots';
 import { OutageSnapshotView } from './outage/OutageSnapshotView';
@@ -347,6 +349,8 @@ export interface AppProps {
   readonly ownerCustomerDataApi?: OwnerCustomerDataApi;
   // Löschfristen des Restaurants.
   readonly ownerRetentionApi?: OwnerRetentionApi;
+  // Schalter der KI-Annahme, für Inhaber und Annahme.
+  readonly aiIntakeApi?: AiIntakeApi;
   // Lese-Ansicht einer Bestellung aus dem Protokoll.
   readonly ownerOrderApi?: OwnerOrderApi;
   // Uhr der sichtbaren PIN-Sperre.
@@ -360,6 +364,8 @@ export interface AppProps {
   readonly printingApi?: PrintingApi;
   // Rückruf-Zettel der Telefon-KI in der Übersicht.
   readonly callbackTicketsApi?: CallbackTicketsApi;
+  // Live-Meldung der Annahme (ADR 0076); ohne Angabe bleibt sie aus (Tests), wie der Stand für den Ausfall.
+  readonly live?: LiveSetup;
   // Takt der Sitzungsprüfung, solange die Hülle steht: ruft `onTick` regelmäßig, liefert ein Ende.
   // Hereingereicht, damit Tests den Takt selbst schlagen.
   readonly sessionTicker?: SessionTicker;
@@ -431,6 +437,9 @@ const defaultOwnerRetentionApi = createOwnerRetentionApi(
   defaultTransport,
 );
 const defaultOwnerOrderApi = createOwnerOrderApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
+// Ohne Meldung an den Verbindungszustand wie der Druckstatus: Der Stand der KI wird auch im Hintergrund gelesen (Takt der
+// Sitzung); ob die Verbindung trägt, entscheiden die Lesewege und Befehle der Seiten und die Gesundheitsprüfung.
+const defaultAiIntakeApi = createAiIntakeApi(fetch, DEFAULT_TIMEOUT_MS);
 const defaultHealthApi = createHealthApi();
 const defaultInvitationsApi = createInvitationsApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 
@@ -514,6 +523,7 @@ function ownerAreaApis(
     | 'ownerLogApi'
     | 'ownerCustomerDataApi'
     | 'ownerRetentionApi'
+    | 'aiIntakeApi'
     | 'ownerOrderApi'
   >,
 ) {
@@ -528,6 +538,7 @@ function ownerAreaApis(
     logApi: props.ownerLogApi ?? defaultOwnerLogApi,
     customerDataApi: props.ownerCustomerDataApi ?? defaultOwnerCustomerDataApi,
     retentionApi: props.ownerRetentionApi ?? defaultOwnerRetentionApi,
+    aiIntakeApi: props.aiIntakeApi ?? defaultAiIntakeApi,
     orderApi: props.ownerOrderApi ?? defaultOwnerOrderApi,
   };
 }
@@ -547,6 +558,7 @@ function AppScreens({
   orderChangedBonApi = defaultOrderChangedBonApi,
   printingApi = defaultPrintingApi,
   callbackTicketsApi = defaultCallbackTicketsApi,
+  live,
   sessionTicker = defaultSessionTicker,
   drafts,
   connection,
@@ -1419,6 +1431,8 @@ function AppScreens({
           orderChangedBonApi={orderChangedBonApi}
           printingApi={printingApi}
           callbackTicketsApi={callbackTicketsApi}
+          aiIntakeApi={ownerApis.aiIntakeApi ?? defaultAiIntakeApi}
+          live={live}
           drafts={drafts}
           connection={connection}
           outageMarks={outageMarks}

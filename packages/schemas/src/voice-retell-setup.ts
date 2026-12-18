@@ -155,10 +155,18 @@ export const RETELL_END_ORDER_UNCLEAR =
 export const RETELL_END_ALREADY_ORDERED =
   'Ihre Bestellung ist bereits aufgenommen. Änderungen kann ich am Telefon leider nicht annehmen. Auf Wiederhören!';
 
-// Leitplanken R4–R8, R11, R12 (`leitplanken.md`, `funktionen.md` §1) und das Sprachmodell (E9 offen; bis dahin das
-// Modell des Prüfstands).
+// Erlaubte Sprachmodelle der Vorlage (ADR 0068 Nachtrag 2026-12-17, E31/E32): nur Textmodelle mit getrennter
+// Spracherkennung, weil Hörhilfe-Listen je Knoten sonst nicht greifen. Der erste Eintrag ist der Standard, die übrigen
+// sind geprüfte Rückwege. Ein neuer Standard braucht einen Testsatz im Studio und eine neue Vorlagen-Version.
+export const RETELL_MODELS = ['gpt-6.1-terra', 'gpt-4.1'] as const;
+export const RetellModelSchema = z.enum(RETELL_MODELS);
+export type RetellModel = z.infer<typeof RetellModelSchema>;
+
+const DEFAULT_RETELL_MODEL: RetellModel = RETELL_MODELS[0];
+
+// Leitplanken R4–R8, R11, R12 (`leitplanken.md`, `funktionen.md` §1) und das Sprachmodell der Vorlage.
 export const RETELL_SETUP_LIMITS = {
-  model: 'gpt-4.1',
+  model: DEFAULT_RETELL_MODEL,
   language: 'de-DE',
   dataStorageSetting: 'basic_attributes_only',
   dataStorageRetentionDays: 1,
@@ -166,6 +174,17 @@ export const RETELL_SETUP_LIMITS = {
   reminderTriggerMs: 10_000,
   reminderMaxCount: 2,
   endCallAfterSilenceMs: 30_000,
+  // Wartezeit der KI, nachdem der Gast aufgehört hat zu sprechen (`responsiveness`), nur in den Knoten
+  // `RETELL_LISTENING_NODE_IDS`, in denen er Gerichte, Namen und Adresse sagt und dabei Pausen macht. Laut Retell-Doku
+  // (`build/conversation-flow/global-setting.md`, Stand 2026-12-02) ist 1 ohne Pause, 0,9 mindestens eine Sekunde,
+  // jedes weitere Zehntel eine halbe Sekunde mehr; Retell wartet länger, wenn der Gast noch nicht fertig scheint. 0,9 ist
+  // die kleinste Stufe mit fester Wirkung: Spricht der Gast nach „Mein Name ist …“ binnen einer Sekunde weiter, fällt
+  // ihm die KI nicht ins Wort; jede Antwort dort kommt höchstens eine Sekunde später. Für den ganzen Agenten setzt die
+  // Vorlage sie nicht, sonst wartete auch jede Antwort auf ein Ja (ADR 0068, Nachträge 2026-12-16 und 2026-12-17).
+  listeningResponsiveness: 0.9,
+  // Retell passt die Wartezeit dazu an das Sprechtempo und das bisherige Gespräch an
+  // (`api-references/create-agent.md`, `enable_dynamic_responsiveness`).
+  dynamicResponsiveness: true,
   // Prüf-Funktionen lesen nur: 4 s je Versuch, ohne Wiederholung.
   functionTimeoutMs: 4_000,
   functionMaxRetry: 0,
@@ -182,6 +201,10 @@ export const RETELL_SETUP_LIMITS = {
   ],
 } as const;
 
+// Die Knoten der Vorlage, in denen der Gast Gerichte, Namen und Adresse sagt: die Aufnahme, die Lieferung und die
+// Rückfrage des Servers nach Name oder Straße. Nur sie tragen die Wartezeit `listeningResponsiveness`.
+export const RETELL_LISTENING_NODE_IDS = ['take', 'delivery', 'quote_ask'] as const;
+
 // Die Leitplanken, die `checkRetellSetup` einzeln prüft, in fester Reihenfolge. In Klammern die Herkunft im Studio
 // (`retell-ai/flow/bestellung/leitplanken.md`) bzw. die Regel aus CLAUDE.md.
 export const RETELL_SETUP_RULES = [
@@ -196,6 +219,7 @@ export const RETELL_SETUP_RULES = [
   'contact_memory', // R5: Kontaktgedächtnis und DNC-Erkennung aus
   'max_call_duration', // R6: Höchstdauer
   'silence', // R7: Erinnerung und Ende bei Stille
+  'turn_taking', // Pausen des Gastes: Wartezeit genau in den Knoten, in denen er Bestellung, Namen und Adresse sagt, angepasst an sein Tempo; Spracherkennung beim Standard
   'function_endpoint', // ein Eingang für alle Funktionen, mit signiertem `call`
   'function_unknown', // nur Funktionen, die der Server beantwortet
   'function_timeout', // R8: Frist und Wiederholung je Funktion
@@ -204,7 +228,7 @@ export const RETELL_SETUP_RULES = [
   'transfer_number_scope', // R13: Durchstell-Nummer nur im Durchstell-Knoten
   'boosted_keywords', // R14: Hörhilfe-Wörter in der Grenze, ohne Platzhalter
   'language', // Deutsch
-  'model', // Sprachmodell der Vorlage (E9 offen)
+  'model', // Sprachmodell aus RETELL_MODELS, nur getrennte Spracherkennung
   'price_in_text', // Regel 5: kein Betrag in einem Text, den die KI liest oder spricht
   'variable_default', // jede Variable mit Standardwert
   'test_value', // kein Testwert des Studios
@@ -279,6 +303,8 @@ export const RetellNodeSchema = z.looseObject({
   type: RetellNodeTypeSchema,
   instruction: RetellInstructionSchema.optional(),
   interruption_sensitivity: z.number().min(0).max(1).optional(),
+  // Wartezeit vor der Antwort, nur solange der Knoten aktiv ist (`AgentOverrideConfig` in `create-conversation-flow`).
+  responsiveness: z.number().min(0).max(1).optional(),
   boosted_keywords: z.array(z.string()).optional(),
   edges: z.array(RetellEdgeSchema).optional(),
   else_edge: RetellEdgeSchema.optional(),
@@ -414,6 +440,9 @@ export const RetellAgentSettingsSchema = z.looseObject({
   reminder_trigger_ms: z.number().int().positive(),
   reminder_max_count: z.number().int().nonnegative(),
   end_call_after_silence_ms: z.number().int().positive(),
+  // Eine feste Wartezeit vor jeder Antwort; die Vorlage setzt sie nur an einzelnen Knoten.
+  responsiveness: z.number().min(0).max(1).optional(),
+  enable_dynamic_responsiveness: z.boolean(),
   boosted_keywords: z.array(z.string()),
   guardrail_config: z
     .object({ input_topics: z.array(z.string()), output_topics: z.array(z.string()) })

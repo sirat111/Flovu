@@ -33,6 +33,10 @@ describe('scriptFromArgs', () => {
     expect(scriptFromArgs(['demo:voice-agent'])).toBe('demo:voice-agent');
   });
 
+  it('runs the demo of the AI intake switch when named', () => {
+    expect(scriptFromArgs(['demo:voice-intake'])).toBe('demo:voice-intake');
+  });
+
   it('runs the end-to-end tests when named', () => {
     expect(scriptFromArgs(['test:e2e'])).toBe('test:e2e');
   });

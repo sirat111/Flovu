@@ -117,12 +117,21 @@ export const SERVER_ERROR_KINDS = [
   // Eine signierte Frage vor dem Abheben war kein JSON oder hatte eine unbrauchbare Form; der Anrufer bekam die leere
   // Antwort. Gedrosselt je Fenster; `error_type` ist ein fester Grund (`unreadable`, `malformed`), nie ein Inhalt.
   'server.voice_inbound_unusable',
+  // Die lauschende Verbindung der Live-Meldung (ADR 0076 Punkt 3): `error_type` ist fest. `connection_lost` heisst, sie
+  // steht nicht und verbindet sich selbst neu, je Ausfall einmal; die Tablets fragen so lange selbst nach.
+  // `payload_unreadable` (ein Signal ohne lesbare Restaurant-Kennung) und `subscriber_failed` deuten auf einen Fehler im
+  // Code. Nie mit Inhalt oder Zugangsdaten.
+  'server.live_signals_failed',
 ] as const;
 export const CLIENT_ERROR_KINDS = [
   'client.schema_mismatch',
   'client.unexpected',
   'client.transport_listener',
   'client.outage_snapshot',
+  // Live-Meldung (ADR 0076): Das Tablet kann keinen Ton abspielen, neue Bestellungen klingeln dort nicht.
+  'client.sound_unavailable',
+  // Das Tablet haelt den Bildschirm nicht an (kann es nicht oder lehnt ab, etwa bei schwachem Akku).
+  'client.wake_lock_failed',
 ] as const;
 
 export const ServerErrorKindSchema = z.enum(SERVER_ERROR_KINDS);
@@ -215,6 +224,8 @@ export const CLIENT_API_ROUTES = [
   '/api/health',
   '/api/incomplete-orders/review',
   '/api/invitations/redeem',
+  '/api/live/state',
+  '/api/live/stream',
   '/api/menu',
   '/api/menu/categories',
   '/api/menu/categories/:id/archive',

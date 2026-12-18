@@ -53,6 +53,8 @@ export { voiceAgents } from './voice-agents.js';
 export { voiceAgentSyncs } from './voice-agent-syncs.js';
 export { voiceCalls } from './voice-calls.js';
 export { voiceCallAudits } from './voice-call-audits.js';
+// Schalter der KI-Annahme je Restaurant (FA-13)
+export { voiceIntakeSettings } from './voice-intake-settings.js';
 // Angebot mit Nummer (ADR 0070)
 export { orderQuotes } from './order-quotes.js';
 // Rueckruf-Zettel (ADR 0074)

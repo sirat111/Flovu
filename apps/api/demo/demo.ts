@@ -37,6 +37,7 @@ import { demoVoiceRetell } from './demo-voice-retell-section.js';
 import { demoVoiceAgent } from './demo-voice-agent-section.js';
 import { demoVoiceAgentSync } from './demo-voice-agent-sync-section.js';
 import { demoVoiceAfterCall } from './demo-voice-after-call-section.js';
+import { demoVoiceIntake } from './demo-voice-intake-section.js';
 import { demoOperatorBillingDetails } from './demo-operator-billing-details.js';
 import { demoOperatorDirectory } from './demo-operator-directory.js';
 import { demoOperatorPriceList } from './demo-operator-price-list.js';
@@ -1580,6 +1581,7 @@ async function main(): Promise<void> {
     await demoOperatorBillingDetails(migrator, { print, heading, check, expectStatus });
     await demoVoiceOrder(migrator, { print, heading, check, expectStatus });
     await demoVoiceAfterCall(migrator, { print, heading, check, expectStatus });
+    await demoVoiceIntake(migrator, { print, heading, check, expectStatus });
 
     print(`\n${'='.repeat(78)}\nAlle Schritte wie erwartet.`);
   } finally {

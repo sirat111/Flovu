@@ -14,6 +14,7 @@ export const SAMPLE_RESTAURANT: SheetContent = {
       '00000',
       'Musterstadt',
       '+49 30 23125 118',
+      '+49 30 23125 119',
       '',
     ],
   ],

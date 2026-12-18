@@ -602,6 +602,71 @@ describe('createRetellAgentAdmin: read back', () => {
     });
   });
 
+  // Die Wartezeit in den Knoten, in denen der Gast spricht, und die Anpassung an sein Tempo gehören zur Vorlage: Fehlen sie
+  // beim Lesen, fiele die KI dem Gast wieder in die Pause.
+  it.each<[string, (e: RetellEmulator, ref: VoiceAgentRef) => void]>([
+    [
+      'a wait of the order round that is gone',
+      (e, ref) => {
+        e.tamperFlow(ref.flowId, 0, (flow) => {
+          const take = recordsOf(flow['nodes']).find((node) => node['id'] === 'take');
+          if (take === undefined) throw new Error('Testaufbau: Knoten take fehlt');
+          delete take['responsiveness'];
+        });
+      },
+    ],
+    [
+      'a wait of the delivery step read as null',
+      (e, ref) => {
+        e.tamperFlow(ref.flowId, 0, (flow) => {
+          const delivery = recordsOf(flow['nodes']).find((node) => node['id'] === 'delivery');
+          if (delivery === undefined) throw new Error('Testaufbau: Knoten delivery fehlt');
+          delivery['responsiveness'] = null;
+        });
+      },
+    ],
+    [
+      'an agent that no longer follows the pace of the guest',
+      (e, ref) => {
+        e.tamperAgent(ref.agentId, 0, (agent) => {
+          agent['enable_dynamic_responsiveness'] = false;
+        });
+      },
+    ],
+  ])('%s is a mismatch', async (_name, tamper) => {
+    const ref = await created();
+    tamper(emu, ref);
+    expect(await admin.readBack(ref, 0, specWith())).toEqual({
+      ok: false,
+      error: 'verify_mismatch',
+    });
+  });
+
+  // Retell kann eine Kommazahl als einfache Gleitkommazahl speichern und so zurückgeben; das ist kein anderer Wert. Ein
+  // anderer Wert bleibt eine Abweichung.
+  const readsWaitOfTakeAs = (ref: VoiceAgentRef, value: number) => {
+    emu.tamperFlow(ref.flowId, 0, (flow) => {
+      const take = recordsOf(flow['nodes']).find((node) => node['id'] === 'take');
+      if (take === undefined) throw new Error('Testaufbau: Knoten take fehlt');
+      take['responsiveness'] = value;
+    });
+  };
+
+  it('a wait read back in single precision is no mismatch', async () => {
+    const ref = await created();
+    readsWaitOfTakeAs(ref, 0.8999999761581421);
+    expect(await admin.readBack(ref, 0, specWith())).toEqual({ ok: true });
+  });
+
+  it('another wait read back is a mismatch', async () => {
+    const ref = await created();
+    readsWaitOfTakeAs(ref, 0.8);
+    expect(await admin.readBack(ref, 0, specWith())).toEqual({
+      ok: false,
+      error: 'verify_mismatch',
+    });
+  });
+
   const TAMPERINGS: readonly [string, (emu: RetellEmulator, ref: VoiceAgentRef) => void][] = [
     [
       'a node with another instruction',
@@ -659,6 +724,18 @@ describe('createRetellAgentAdmin: read back', () => {
       (e, ref) => {
         e.tamperAgent(ref.agentId, 0, (agent) => {
           agent['webhook_url'] = 'https://fremd.invalid/api/voice/retell/events';
+        });
+      },
+    ],
+    [
+      'another model of the list switched in the dashboard',
+      (e, ref) => {
+        e.tamperFlow(ref.flowId, 0, (flow) => {
+          flow['model_config'] = {
+            type: 'cascading',
+            primary: { model: 'gpt-4.1' },
+            temperature: 0,
+          };
         });
       },
     ],
@@ -1167,6 +1244,19 @@ describe('createRetellAgentAdmin: live check', () => {
     const ref = await published();
     emu.tamperFlow(ref.flowId, 0, (flow) => {
       flow['tools'] = recordsOf(flow['tools']).slice(1);
+    });
+    expect(await admin.checkLive(ref, 0, specWith())).toEqual({
+      ok: false,
+      error: 'verify_mismatch',
+    });
+  });
+
+  // Auch ein Modell aus der Liste ist eine Abweichung, solange es nicht der Standard der Vorlage ist: Der Rückweg
+  // `gpt-4.1` geht nur über eine neue Vorlagen-Version live, nie von Hand im Dashboard.
+  it('a published model switched by hand to another one of the list is a mismatch', async () => {
+    const ref = await published();
+    emu.tamperFlow(ref.flowId, 0, (flow) => {
+      flow['model_config'] = { type: 'cascading', primary: { model: 'gpt-4.1' }, temperature: 0 };
     });
     expect(await admin.checkLive(ref, 0, specWith())).toEqual({
       ok: false,

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { TENANTS_COLUMN_PRIVILEGES } from '../pilot-db/pilot-db.mjs';
 import {
   ageIdentityFrom,
   assertOwnProject,
@@ -262,8 +263,7 @@ describe('catalogueFindings', () => {
     orderEventsPrivileges: 'INSERT,SELECT',
     orderEventsColumnPrivileges: '',
     tenantsPrivileges: 'SELECT',
-    tenantsColumnPrivileges:
-      'area_code:UPDATE,city:UPDATE,customer_entry_retention_months:UPDATE,order_customer_data_retention_months:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE',
+    tenantsColumnPrivileges: TENANTS_COLUMN_PRIVILEGES,
     unsealedNames: [],
   };
 

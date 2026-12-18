@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createThrottle } from '../src/throttle.js';
+import { createThrottle, createWindowGate } from '../src/throttle.js';
 
 // Prozesslokale In-Memory-Drossel (ADR 0036 D2). Uhr wird je Aufruf hereingereicht (keine echten
 // Wartezeiten). `hit` sagt, OB gebremst wurde und WARUM (Pro-Schluessel-Limit oder globaler Deckel) und
@@ -119,5 +119,16 @@ describe('createThrottle (clock injected)', () => {
       throttle.hit(`flood-key-${i}`, NOW);
     }
     expect(throttle.size()).toBeLessThanOrEqual(maxKeys);
+  });
+});
+
+describe('createWindowGate', () => {
+  it('opens once per window and key, so one tenant never takes the warning of another', () => {
+    const gate = createWindowGate(60_000, 2);
+    const at = (seconds: number) => new Date(seconds * 1_000);
+    expect(gate.firstInWindow(at(0), 'a')).toBe(true);
+    expect(gate.firstInWindow(at(1), 'a')).toBe(false);
+    expect(gate.firstInWindow(at(1), 'b')).toBe(true);
+    expect(gate.firstInWindow(at(61), 'a')).toBe(true);
   });
 });

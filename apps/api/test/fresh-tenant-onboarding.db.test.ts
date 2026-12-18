@@ -62,6 +62,7 @@ describe('a fresh tenant from the operator script up to the first dish', () => {
         name: 'Testlokal Start (erfunden)',
         timezone: 'Europe/Berlin',
         business_day_cutoff: '04:00',
+        transfer_phone: '+49 30 23125 904',
       },
       deps,
     );

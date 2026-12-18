@@ -137,7 +137,12 @@ describe('operator customer ways', () => {
     const result = await createTenant(
       migrator,
       randomUUID(),
-      { name, timezone: 'Europe/Berlin', business_day_cutoff: '05:00' },
+      {
+        name,
+        timezone: 'Europe/Berlin',
+        business_day_cutoff: '05:00',
+        transfer_phone: '+49 30 23125 909',
+      },
       { now: () => CREATED, newId: () => randomUUID() },
     );
     if (!result.ok) throw new Error(`createTenant failed: ${result.error}`);

@@ -9,6 +9,7 @@ import {
   createClientErrorReporter,
   installClientErrorReporter,
 } from './error-report/client-error-report';
+import { createBrowserLive } from './live/browser-live';
 import { createIndexedDbSnapshotStorage } from './outage/indexeddb-storage';
 import { APP_VERSION } from './pwa/app-version';
 import { startBrowserAppUpdate } from './pwa/browser-app-update';
@@ -57,6 +58,7 @@ createRoot(rootEl).render(
       <App
         workHolds={workHolds}
         snapshotStorage={createIndexedDbSnapshotStorage()}
+        live={createBrowserLive()}
         {...(appUpdate === null ? {} : { updateStatus: appUpdate })}
       />
     </ErrorBoundary>

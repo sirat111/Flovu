@@ -9,6 +9,8 @@ import {
 } from 'react';
 import { flushSync } from 'react-dom';
 import type { OrderType, SessionInfo } from '@fluvo/schemas';
+import { useShellAiIntake } from './ai-intake/use-shell-ai-intake';
+import type { AiIntakeApi } from './api/ai-intake';
 import type { CallbackTicketsApi } from './api/callback-tickets';
 import type { NewOrderApi } from './api/new-order';
 import type { OrderChangedBonApi } from './api/order-changed-bon';
@@ -22,7 +24,6 @@ import type {
   TodaySheetApi,
   OrderAmendApi,
 } from './api/orders';
-import { CallbackSaidRegion } from './callbacks/CallbackSection';
 import { useShellCallbacks, useTakeOver } from './callbacks/use-shell-callbacks';
 import {
   ConnectionNotes,
@@ -37,6 +38,11 @@ import {
 } from './connectivity/use-outage-announcement';
 import { BrandButton, NoteIcon, OfflineIcon, PlusIcon } from './icons';
 import { ShellPrintAlert, useShellPrinting } from './printing/use-shell-printing';
+import { LiveNotes } from './live/LiveNotes';
+import type { LiveSetup } from './live/live-setup';
+import { openCallbacksOf } from './live/live-signals';
+import { LiveSheetContext, useSheetLive } from './live/SheetLiveNote';
+import { useShellLive } from './live/use-shell-live';
 import { NavBar } from './NavBar';
 import { ORDER_TYPE_LABEL, formatBusinessDay, formatClock } from './orders/format';
 import { urlWithOrderAt } from './orders/order-url';
@@ -60,6 +66,7 @@ import type { DraftsStore } from './new-order/use-drafts-store';
 import { isNewOrderSheetEntry } from './new-order/use-sheet-history';
 import { useReloadAnnouncement } from './pwa/AppVersionNote';
 import { useWorkHold } from './pwa/work-holds';
+import { SaidRegion } from './SaidRegion';
 import { TodayView } from './today/TodayView';
 import { pathForView, viewFromPath, type ShellView } from './view-url';
 
@@ -299,6 +306,10 @@ export interface ShellProps {
   readonly printingApi?: PrintingApi | undefined;
   // Rückruf-Zettel der Telefon-KI in der Übersicht; ohne sie gibt es den Abschnitt „Zurückrufen“ nicht.
   readonly callbackTicketsApi?: CallbackTicketsApi | undefined;
+  // Schalter der KI-Annahme (FA-13); ohne ihn steht kein Status der KI im Kopf.
+  readonly aiIntakeApi?: AiIntakeApi | undefined;
+  // Live-Meldung (ADR 0076): neue Bestellungen klingeln, die Übersicht lädt nach; ohne sie ruht das alles.
+  readonly live?: LiveSetup | undefined;
   // Offene Eingaben des Tablets; die App hält sie, damit sie Personenwechsel und neue Anmeldung
   // überstehen.
   readonly drafts: DraftsStore;
@@ -386,6 +397,44 @@ function useMakeRoom(drafts: DraftsStore): () => string | null {
   }, [drafts, close]);
 }
 
+// Der Titel des Tabs nennt die Ansicht (WCAG 2.4.2); ohne Hülle gilt wieder der Name der App.
+const VIEW_TITLE: Readonly<Record<ShellView, string>> = {
+  orders: 'Bestellungen · flovu',
+  new: 'Neue Bestellung · flovu',
+  today: 'Heute · flovu',
+};
+
+function useShellTitle(view: ShellView): void {
+  useEffect(() => {
+    document.title = VIEW_TITLE[view];
+  }, [view]);
+  useEffect(
+    () => () => {
+      document.title = 'flovu';
+    },
+    [],
+  );
+}
+
+function shellClassOf(view: ShellView, keyboardOpen: boolean): string {
+  if (view !== 'new') return 'app-shell has-nav';
+  return `app-shell app-shell--fixed-height ${keyboardOpen ? 'kb-open' : 'has-nav'}`;
+}
+
+// Die drei Knöpfe für eine neue Bestellung im Kopf der Annahme.
+function NewOrderButtons({ onStart }: { readonly onStart: (type: OrderType) => void }) {
+  return (
+    <div className="seg seg--new" role="group" aria-label="Neue Bestellung">
+      {NEW_ORDER_TYPES.map((type) => (
+        <button key={type} type="button" className="btn" onClick={() => onStart(type)}>
+          <PlusIcon />
+          <span>{ORDER_TYPE_LABEL[type]}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function Shell({
   session,
   ordersApi,
@@ -398,6 +447,8 @@ export function Shell({
   orderChangedBonApi,
   printingApi,
   callbackTicketsApi,
+  aiIntakeApi,
+  live: liveSetup,
   drafts,
   connection = 'online',
   outageMarks = NO_OUTAGE_MARKS,
@@ -695,10 +746,20 @@ export function Shell({
       announce(besideUnclear(text, drafts.state), takenScope(drafts.state, draftId)),
     fullText: FULL_TEXT,
   });
+  const aiIntake = useShellAiIntake({
+    api: aiIntakeApi,
+    session,
+    connection,
+    view,
+    covered,
+    onSessionExpired: sessionExpiredWhileShown,
+  });
+  const live = useShellLive(liveSetup, connection, view, sessionExpiredWhileShown);
   const callbacks = useShellCallbacks(callbackTicketsApi, {
     ordering: newOrderApi,
     connection,
     view,
+    live,
     onSessionExpired: sessionExpiredWhileShown,
     onTakeOver: takeOver,
   });
@@ -715,21 +776,9 @@ export function Shell({
     return () => window.removeEventListener('popstate', onPopState);
   }, [enter]);
 
-  // Der Titel des Tabs nennt die Ansicht (WCAG 2.4.2); ohne Hülle gilt wieder der Name der App.
-  useEffect(() => {
-    document.title =
-      view === 'today'
-        ? 'Heute · flovu'
-        : view === 'new'
-          ? 'Neue Bestellung · flovu'
-          : 'Bestellungen · flovu';
-  }, [view]);
-  useEffect(
-    () => () => {
-      document.title = 'flovu';
-    },
-    [],
-  );
+  const { channel: sheetLive, shellLive } = useSheetLive(live, covered);
+
+  useShellTitle(view);
 
   // Fokus nur nach einem Wechsel; beim ersten Anzeigen setzt ihn die App.
   // „… öffnen“ in den Hinweisen: auf `/neu`, der Fokus geht dort auf den Hinweis im Zettel (die Seite
@@ -816,15 +865,9 @@ export function Shell({
     if (typeof focused.scrollIntoView !== 'function') return;
     focused.scrollIntoView({ block: 'nearest' });
   }, [keyboardOpen]);
-  const shellClass =
-    view === 'new'
-      ? keyboardOpen
-        ? 'app-shell app-shell--fixed-height kb-open'
-        : 'app-shell app-shell--fixed-height has-nav'
-      : 'app-shell has-nav';
 
   return (
-    <div ref={shellRef} className={shellClass}>
+    <div ref={shellRef} className={shellClassOf(view, keyboardOpen)}>
       {view === 'new' ? (
         <header ref={headerRef} className="top top--drafts" inert={covered}>
           <DraftsBar
@@ -846,6 +889,7 @@ export function Shell({
             {formatClock(session.server_time, session.timezone)}
           </p>
           <div className="top__right">
+            {aiIntake.chip}
             {offlineStatus}
             {filled.length > 0 ? (
               <button type="button" className="btn btn--attention" onClick={resume}>
@@ -853,22 +897,11 @@ export function Shell({
                 {resumeLabel(filled.length)}
               </button>
             ) : null}
-            <div className="seg seg--new" role="group" aria-label="Neue Bestellung">
-              {NEW_ORDER_TYPES.map((type) => (
-                <button
-                  key={type}
-                  type="button"
-                  className="btn"
-                  onClick={() => startNewOrder(type)}
-                >
-                  <PlusIcon />
-                  <span>{ORDER_TYPE_LABEL[type]}</span>
-                </button>
-              ))}
-            </div>
+            <NewOrderButtons onStart={startNewOrder} />
           </div>
         </header>
       )}
+      {view === 'new' ? null : aiIntake.bar}
       {/* Dauerhaft, außerhalb des Ansichtswechsels, in einer benannten Landmarke: der Knopf zu einer
           offenen Anlage (inert, solange ein Blatt offen ist) und daneben die gesprochenen Meldungen in
           einer Status-Region, die nie inert wird. */}
@@ -897,97 +930,111 @@ export function Shell({
             </p>
           )}
         </div>
+        <LiveNotes
+          setup={liveSetup}
+          live={shellLive}
+          view={view}
+          covered={covered}
+          keyboardOpen={keyboardOpen}
+          timezone={session.timezone}
+          headingRef={activeHeadingRef}
+          onShowOrders={() => show('orders')}
+        />
       </section>
       <p role="status" className="visually-hidden shell__sr">
         {spoken === null ? null : <span key={spoken.key}>{spoken.text}</span>}
       </p>
-      <CallbackSaidRegion said={callbacks.view.said} silent={covered || view !== 'orders'} />
-      {/* Nie inert; mit offenem Blatt sagt das Blatt die Störung an, damit sie trotz `aria-modal` zu hören ist. */}
-      <ShellPrintAlert printing={printing} timezone={session.timezone}>
-        {view === 'new' ? (
-          <main className="new-order">
-            <NewOrderPage
-              api={newOrderApi}
-              draft={draft}
-              onDraftChange={replaceDraft}
-              onBeginSend={beginSend}
-              onSessionExpired={sessionExpiredWhileShown}
-              onDraftUpdate={updateDraft}
-              // An die Stelle der eben angelegten tritt eine frische Eingabe mit ihrer Bestellart; die
-              // anderen offenen Eingaben bleiben.
-              onNewOrder={() => replaceWithNew(draft.id, draft.orderType)}
-              // Eine angelegte Eingabe schließt der Wechsel der Ansicht (`enter`).
-              onShowOverview={() => show('orders')}
-              onDiscard={discard}
-              onCoverChange={setCovered}
-              focusNotice={focusNotice}
-              onNoticeFocused={noticeFocused}
-              connection={connection}
-              timezone={session.timezone}
-              openDuringOutage={outageMarks.has(draft.id)}
-              headingRef={activeHeadingRef}
-              searchFieldRef={searchFieldRef}
-              printingApi={printingApi}
-            />
-          </main>
-        ) : view === 'today' ? (
-          <main className="day">
-            <TodayView
-              api={dayOrdersApi}
-              searchApi={daySearchApi}
-              sheetApi={todaySheetApi}
-              reprintApi={orderReprintApi}
-              changedBonApi={orderChangedBonApi}
-              printingApi={printingApi}
-              printStatus={printing.view}
-              onCoverChange={setCovered}
-              onEditInOverview={editInOverview}
-              timezone={session.timezone}
-              onSessionExpired={onSessionExpired}
-              headingRef={activeHeadingRef}
-              connection={connection}
-            />
-          </main>
-        ) : (
-          <main ref={overviewRef} className="overview">
-            <h1 ref={activeHeadingRef} tabIndex={-1} className="visually-hidden">
-              Offene Bestellungen
-            </h1>
-            <ConnectionNotes
-              connection={connection}
-              reconnected={reconnected}
-              inert={covered}
-              onRecovered={() => {
-                onRecovered?.();
-                speak(RECOVERED_SAID);
-                // Der Knopf verschwindet: Fokus auf ein sichtbares Ziel, das bleibt.
-                focusOverviewTarget();
-              }}
-              onFocusLost={focusOverviewTarget}
-            />
-            {/* Bei Ausfall steht nur die Papier-Meldung: dann ist das Sichern ohnehin kein Thema mehr. */}
-            {snapshotNotSaved && !isOffline(connection) ? (
-              <SnapshotNotSavedNote inert={covered} />
-            ) : null}
-            <OrdersView
-              api={ordersApi}
-              timezone={session.timezone}
-              businessDay={session.business_day}
-              onSessionExpired={onSessionExpired}
-              onCoverChange={setCovered}
-              onShowToday={() => show('today')}
-              connection={connection}
-              headingRef={activeHeadingRef}
-              onShowAreaChoice={onShowAreaChoice}
-              printingApi={printingApi}
-              printStatus={printing.view}
-              callbacks={callbackTicketsApi === undefined ? undefined : callbacks}
-              {...(onOpenListLoaded === undefined ? {} : { onOpenListLoaded })}
-              {...amendPropsOf(orderAmendApi, newOrderApi, orderChangedBonApi)}
-            />
-          </main>
-        )}
-      </ShellPrintAlert>
+      <SaidRegion said={callbacks.view.said} silent={covered || view !== 'orders'} />
+      <LiveSheetContext value={liveSetup === undefined ? null : sheetLive}>
+        {/* Nie inert; mit offenem Blatt sagt das Blatt die Störung an, damit sie trotz `aria-modal` zu hören ist. */}
+        <ShellPrintAlert printing={printing} timezone={session.timezone}>
+          {view === 'new' ? (
+            <main className="new-order">
+              <NewOrderPage
+                api={newOrderApi}
+                draft={draft}
+                onDraftChange={replaceDraft}
+                onBeginSend={beginSend}
+                onSessionExpired={sessionExpiredWhileShown}
+                onDraftUpdate={updateDraft}
+                // An die Stelle der eben angelegten tritt eine frische Eingabe mit ihrer Bestellart; die
+                // anderen offenen Eingaben bleiben.
+                onNewOrder={() => replaceWithNew(draft.id, draft.orderType)}
+                // Eine angelegte Eingabe schließt der Wechsel der Ansicht (`enter`).
+                onShowOverview={() => show('orders')}
+                onDiscard={discard}
+                onCoverChange={setCovered}
+                focusNotice={focusNotice}
+                onNoticeFocused={noticeFocused}
+                connection={connection}
+                timezone={session.timezone}
+                openDuringOutage={outageMarks.has(draft.id)}
+                headingRef={activeHeadingRef}
+                searchFieldRef={searchFieldRef}
+                printingApi={printingApi}
+              />
+            </main>
+          ) : view === 'today' ? (
+            <main className="day">
+              <TodayView
+                api={dayOrdersApi}
+                searchApi={daySearchApi}
+                sheetApi={todaySheetApi}
+                reprintApi={orderReprintApi}
+                changedBonApi={orderChangedBonApi}
+                printingApi={printingApi}
+                printStatus={printing.view}
+                onCoverChange={setCovered}
+                onEditInOverview={editInOverview}
+                timezone={session.timezone}
+                onSessionExpired={onSessionExpired}
+                headingRef={activeHeadingRef}
+                connection={connection}
+              />
+            </main>
+          ) : (
+            <main ref={overviewRef} className="overview">
+              <h1 ref={activeHeadingRef} tabIndex={-1} className="visually-hidden">
+                Offene Bestellungen
+              </h1>
+              <ConnectionNotes
+                connection={connection}
+                reconnected={reconnected}
+                inert={covered}
+                onRecovered={() => {
+                  onRecovered?.();
+                  speak(RECOVERED_SAID);
+                  // Der Knopf verschwindet: Fokus auf ein sichtbares Ziel, das bleibt.
+                  focusOverviewTarget();
+                }}
+                onFocusLost={focusOverviewTarget}
+              />
+              {/* Bei Ausfall steht nur die Papier-Meldung: dann ist das Sichern ohnehin kein Thema mehr. */}
+              {snapshotNotSaved && !isOffline(connection) ? (
+                <SnapshotNotSavedNote inert={covered} />
+              ) : null}
+              <OrdersView
+                api={ordersApi}
+                timezone={session.timezone}
+                businessDay={session.business_day}
+                onSessionExpired={onSessionExpired}
+                onCoverChange={setCovered}
+                onShowToday={() => show('today')}
+                connection={connection}
+                headingRef={activeHeadingRef}
+                onShowAreaChoice={onShowAreaChoice}
+                printingApi={printingApi}
+                printStatus={printing.view}
+                callbacks={callbackTicketsApi === undefined ? undefined : callbacks}
+                ordersRevision={live.state?.orders_revision}
+                onCommandDone={live.refresh}
+                {...(onOpenListLoaded === undefined ? {} : { onOpenListLoaded })}
+                {...amendPropsOf(orderAmendApi, newOrderApi, orderChangedBonApi)}
+              />
+            </main>
+          )}
+        </ShellPrintAlert>
+      </LiveSheetContext>
       {keyboardOpen ? null : (
         <NavBar
           current={view === 'new' ? null : view}
@@ -996,6 +1043,7 @@ export function Shell({
             sinceLabel: formatClock(session.signed_in_at, session.timezone),
           }}
           onSwitchPerson={onSwitchPerson}
+          openCallbacks={openCallbacksOf(live.state, callbacks.view.hidden)}
           onShowOrders={() => show('orders')}
           onShowToday={() => show('today')}
           inert={covered}

@@ -41,12 +41,9 @@ Unklar bleibt die **fiskalische** Seite des Storno.
 **Wer:** Sirat (Rechte — erledigt) + **eigene** Steuerberaterin (fiskalisch; siehe Q2).
 
 ### Q4 · Eskalation, wenn niemand abnimmt
-Die KI geht ran, *weil* niemand abnimmt; eine Weiterleitung läuft dann oft ins Leere — die ≈ 15 % Eskalationen wären verloren.
-**Stand:** Sechs Eskalationsgründe entschieden, zuletzt „Frage zu einer laufenden Bestellung" → KI gibt an einen Mitarbeiter weiter (ADR 0007). Änderungs-/Stornowünsche nach dem Auflegen gibt die KI an einen Menschen (K1). Umleitung bei Nichtmelden funktioniert grundsätzlich (Plan B, ca. 5 s, nur Handy → Q1).
-**Weg (Studio E6, E14):** erst Rückruf-Zettel (Server-Teil: AP-221), dann Durchstellen.
-**Allergen-Fragen:** Die KI bietet an zu verbinden, Pflicht vor echten Gästen (Sirat 2026-12-14, AP-230).
-**Offen:** zweite Nummer. Schleifen-Test D4 fehlt.
-**Wer:** Sirat, mit dem Piloten besprechen.
+**Stand:** Sechs Eskalationsgründe entschieden (ADR 0007, K1). Weg (Studio E6, E14): erst Rückruf-Zettel (AP-221), dann Durchstellen an die **zweite Nummer, die jedes Restaurant hat** (Pflicht beim Einrichten, Sirat 2026-12-17). Allergen-Fragen: KI bietet an zu verbinden (AP-230).
+**Offen:** Schleifen-Test D4.
+**Wer:** Sirat, mit dem Piloten.
 
 ### Q5 · Sehr große Speisekarten im Voice-Prompt
 Karten mit 150+ Artikeln und vielen Optionen können Prompt-Größe, Kosten und Latenz sprengen. **Wege:** nur Kategorien und Namen in den Prompt, Details per `check_menu_item`; oder Suche komplett per Function Call.
@@ -116,6 +113,7 @@ Sirat will, dass das Telefon außerhalb der Öffnungszeit **durchklingelt wie he
 **Stand:** Die KI ist nur aktiv, wenn (a) eingeschaltet **und** (b) innerhalb der Öffnungszeit — Prüfung im deterministischen Code. Öffnungszeiten (inkl. **Mittagspause** → mehrere Zeitfenster je Tag, FA-18) beim Pilot-Termin bestätigt. In der Mittagspause gilt „außerhalb der Öffnungszeit"; beim **Annahmestopp** (FA-23) ist geöffnet, die KI geht ran und sagt ab (ggf. Vorbestellung) — beides deterministisch getrennt. **Kein eigener Bestellschluss** (ADR 0009). Klingeldauer/KI-Modus einstellbar; im Piloten setzt der **Telefonanbieter per Tastencode** (**Variante X**), die App zeigt nur den Code (FA-13). **Variante Y** (fluvo steuert per Regler) bleibt für die spätere SIP-Anbindung.
 **Technische Grenze (ungeprüft bis AP-001):** Die Umleitung liegt beim Netzbetreiber; ist sie aktiv und die KI „aus", kann fluvo nicht so zurückgeben, dass es „klingelt wie heute" (dieselbe Nummer → Schleife). Wege: (A) Inhaber schaltet die Umleitung selbst ab (`#61#`/`#21#`); (B) zweite Nummer ohne Umleitung (kostet abgehende Minuten); (C) KI nimmt außerhalb der Öffnungszeit ab und sagt nur die Öffnungszeiten an (**weicht von Sirats Entscheidung ab, braucht sein Ja**); (D) Portierung. Überlegung Sirat: ein Regler „KI übernimmt nach X Sekunden" und die KI evtl. **nie ganz abschalten** — würde ADR 0006 ändern, nur auf ausdrückliche Ansage.
 **Offen:** ob die KI **außerhalb der Öffnungszeit** doch rangeht und **Vorbestellungen** annimmt (ergänzt Q83); Alltag des Umschaltens (D5) und kürzeste einstellbare Zeit (→ AP-001; Minimum ca. 8–10 s). Dauer-Umleitung über den Anbieter (grob 40–75 $/Restaurant/Monat beim Piloten-Volumen) gehört ins Preismodell; `TelephonyProvider`-Adapter (Regel 10), neuer Unterauftragsverarbeiter.
+**Beide Wege offen halten:** KI aktiv nur bei eingeschaltet **und** innerhalb der Öffnungszeit; Notausschalter in jeder Variante.
 **Wer:** mit AP-001 und K4; Sirat + Netzbetreiber des Piloten.
 
 ### Q16 · Betreiber-Zentrale und Mandantentrennung
@@ -478,10 +476,6 @@ Antwort enthält Rufnummern (AP-218). Deckt der AVV das?
 AP-219, AP-226.
 **Wer:** Anwalt.
 
-### Q121 · Zweite Nummer fest bei Retell
-Sie kann das private Handy des Inhabers oder Beschäftigter sein, liegt fest im Notfall-Agenten und geht je Anruf als Variable an Retell (USA, Drittland). Offen: Rolle von flovu, Speicherdauer nach Vertragsende, ob Retell Variablen in Protokollen aufbewahrt, AVV-Deckung. AP-239.
-**Wer:** Anwalt.
-
 ### Q111 · Startwerte der Kostensätze
 **Wer:** Sirat (Q9).
 
@@ -509,4 +503,8 @@ Der Code loggt sie heute; das [Datenwörterbuch](konzept/vertraege/datenwoerterb
 
 ### Q100 · Speisekarten-Erfassung über den KI-Anbieter
 Skill `karte-erfassen`: Öffentliche Karten künftiger Kunden gehen an den KI-Anbieter (USA). Zulässig ohne AVV? Was gilt für interne Unterlagen (Personendaten: AVV; Geschäftsgeheimnisse: Einverständnis), Lieferportale, Verarbeitungsverzeichnis?
+**Wer:** Anwalt.
+
+### Q121 · Zweite Nummer zum Durchstellen
+Kann das private Handy des Inhabers oder Beschäftigter sein; liegt in `tenants`, Sicherungen und fest im Notfall-Agenten bei Retell (USA). Offen: Rolle von flovu, Frist nach Vertragsende, ob Retell Variablen in Protokollen aufbewahrt, AVV-Deckung. AP-230, AP-239.
 **Wer:** Anwalt.

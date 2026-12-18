@@ -108,6 +108,7 @@ function agentOf(spec: FallbackAgentSpec): RetellAgentSettings {
     reminder_trigger_ms: limits.reminderTriggerMs,
     reminder_max_count: limits.reminderMaxCount,
     end_call_after_silence_ms: limits.endCallAfterSilenceMs,
+    enable_dynamic_responsiveness: limits.dynamicResponsiveness,
     boosted_keywords: [],
     guardrail_config: {
       input_topics: [...limits.guardrailInputTopics],

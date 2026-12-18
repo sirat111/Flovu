@@ -71,7 +71,8 @@ import type { CreateTenantPorts } from './run-create-tenant.js';
 
 type Env = Readonly<Record<string, string | undefined>>;
 
-export interface OnboardPorts extends CreateTenantPorts {
+// Die zweite Nummer kommt bei `onboard` aus restaurant.csv, nicht von stdin.
+export interface OnboardPorts extends Omit<CreateTenantPorts, 'readTransferPhone'> {
   readFolder(dir: string): Promise<CustomerFolder>;
   // Liest den Ordner bei `--stdin` aus der Zeile von `pnpm onboard:pack`.
   readStream(): Promise<CustomerStream>;
@@ -90,6 +91,8 @@ export interface OnboardPorts extends CreateTenantPorts {
     options: ImportMenuOptions,
     contact: TenantContactValues | undefined,
     deliverySetup: DeliverySetupImportPlan,
+    // Die zweite Nummer aus restaurant.csv, als E.164; gesetzt nur, wo das Restaurant noch keine hat.
+    transferPhone: string,
   ): Promise<OnboardWriteResult>;
   // Hat das Restaurant unter dieser ID noch keine Kategorie und kein Gericht?
   menuIsEmpty(tenantId: string): Promise<boolean>;
@@ -424,6 +427,14 @@ function reportRefusedImport(
     reportSetupNotEmpty(source, tenantId, createdNow, io);
     return;
   }
+  if (result.error === 'same_as_main_phone') {
+    io.err(
+      result.column === 'Telefon'
+        ? `Stammdaten abgelehnt (same_as_main_phone): ${TENANT_SHEET} Spalte Telefon ist die zweite Nummer zum Durchstellen dieses Restaurants. Nichts geändert, auch die Karte nicht; Telefon berichtigen und den Befehl erneut ausführen.`
+        : `Stammdaten abgelehnt (same_as_main_phone): ${TENANT_SHEET} Spalte Durchstellnummer ist das Telefon dieses Restaurants. Nichts geändert, auch die Karte nicht; Durchstellnummer berichtigen und den Befehl erneut ausführen.`,
+    );
+    return;
+  }
   if ('source' in result) {
     const where = `${result.source.sheet} Zeile ${result.source.row}, Grund ${result.error}`;
     const label = setupRefusalLabel(result);
@@ -452,11 +463,36 @@ function reportRefusedImport(
     io.err(`Restaurant ${tenantId} ist angelegt. ${resume(source, tenantId)}`);
     return;
   }
+  if (result.error === 'menu_not_found') {
+    io.err(
+      'Karte nicht importiert (menu_not_found): Dieses Restaurant hat keine Karte. Nichts geändert.',
+    );
+    return;
+  }
+  const outcome = 'transferPhone' in result ? result.transferPhone : undefined;
   io.err(
-    result.error === 'menu_not_empty'
-      ? `Karte nicht importiert (menu_not_empty): Die Karte dieses Restaurants ist nicht leer. Nichts geändert. Ist sie schon vollständig und fehlt nur die Einladung: ${inviteCommand(source, tenantId)}`
-      : 'Karte nicht importiert (menu_not_found): Dieses Restaurant hat keine Karte. Nichts geändert.',
+    `Karte nicht importiert (menu_not_empty): Die Karte dieses Restaurants ist nicht leer. ${outcome === 'set' ? 'Nur die Durchstellnummer gesetzt, die noch fehlte; sonst nichts geändert.' : 'Nichts geändert.'} Ist sie schon vollständig und fehlt nur die Einladung: ${inviteCommand(source, tenantId)}`,
   );
+  // Eine gespeicherte zweite Nummer bleibt; die Meldung nennt keine der beiden.
+  if (outcome === 'not_taken') io.err(TRANSFER_PHONE_NOT_TAKEN);
+}
+
+const TRANSFER_PHONE_NOT_TAKEN =
+  'Durchstellnummer abweichend, nicht übernommen (ändert der Inhaber).';
+
+function reportImported(
+  checked: Checked,
+  imported: Extract<OnboardWriteResult, { ok: true }>,
+  io: OpsIo,
+): void {
+  io.out(`Karte importiert ${countsLine(imported.counts)}`);
+  // Eine gespeicherte zweite Nummer bleibt; die Meldung nennt keine der beiden.
+  if (imported.transferPhoneNotTaken === true) {
+    io.out(TRANSFER_PHONE_NOT_TAKEN);
+  }
+  for (const line of deliverySetupLines(checked.deliverySetup, imported.delivery, true)) {
+    io.out(line);
+  }
 }
 
 // Gleich geschrieben, auch wenn die eine Seite Umlaute zusammengesetzt und die andere zerlegt speichert.
@@ -673,6 +709,9 @@ async function inviteAlone(
       'Hinweis: Adresse und Telefon aus restaurant.csv setzt dieser Lauf nicht; der Befehl setzt sie nur zusammen mit dem Import in eine leere Karte.',
     );
   }
+  io.out(
+    'Hinweis: Die Durchstellnummer aus restaurant.csv setzt dieser Lauf nicht; das tut nur ein Lauf mit --apply, und nur wenn das Restaurant noch keine hat.',
+  );
   // Ungeprüft: Ihre Fehler sollen die Einladung nicht aufhalten.
   const setupFiles = DeliverySetupSheetSchema.options.filter(
     (sheet) => files[sheet].kind !== 'missing',
@@ -790,6 +829,7 @@ export async function runOnboard(
       { apply: true, sourceSha256: checked.sourceSha256 },
       checked.contact,
       checked.deliverySetup,
+      checked.tenant.transfer_phone,
     );
   } catch (error) {
     io.err(`Import-Ausgang unklar (${safeFailureSummary(error)}); Restaurant ${tenantId}.`);
@@ -807,9 +847,6 @@ export async function runOnboard(
     reportRefusedImport(source, imported, tenantId, createdNow, io);
     return 1;
   }
-  io.out(`Karte importiert ${countsLine(imported.counts)}`);
-  for (const line of deliverySetupLines(checked.deliverySetup, imported.delivery, true)) {
-    io.out(line);
-  }
+  reportImported(checked, imported, io);
   return args.invite ? invite(source, tenantId, true, ports, deps, io) : 0;
 }

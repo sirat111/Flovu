@@ -9,7 +9,7 @@ import {
 
 // Betreiber-Konten für die Browser-Tests. Name, Passwort und Geheimnis entstehen je Konto frisch und erkennbar
 // unecht; sie gehen über stdin an das Hilfsskript, nie über die Befehlszeile, und werden nie ausgegeben. Ein Code gilt
-// je Konto nur einmal, darum bekommt jede Anmeldung ihr eigenes Konto.
+// je Konto nur einmal, und ohne Warten gibt es je Konto zwei; darum bekommt jede Anmeldung ihr eigenes Konto.
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const fromEnvironment = process.env[ENV_SOURCE_FLAG] === ENV_SOURCE_FLAG_VALUE;
@@ -19,8 +19,10 @@ const STEP_SECONDS = 30;
 export interface OperatorAccount {
   readonly login: string;
   readonly password: string;
-  // Der nächste noch nicht verbrauchte Code; jede Anmeldung mit diesem Konto braucht ihn genau einmal.
+  // Der nächste noch nicht verbrauchte Code; jede Anmeldung und jede erneute Abfrage braucht ihn genau einmal.
   readonly code: () => string;
+  // Ein Code, der zu keinem Abschnitt in der Nähe gehört.
+  readonly wrongCode: () => string;
 }
 
 // Unabhängig vom Kern nachgerechnet (RFC 6238, HMAC-SHA1, 6 Ziffern, 30 s): Der Test soll nicht dieselbe Funktion
@@ -90,8 +92,8 @@ export function createOperatorAccount(): OperatorAccount {
   });
   createdLogins.push(login);
   const createdStep = stepFrom(output);
-  // Beim Anlegen ist der Abschnitt `createdStep` verbraucht. Der Server nimmt einen Abschnitt Spielraum je Richtung:
-  // Der nächste Abschnitt gilt also sofort, ohne auf die Uhr zu warten.
+  // Beim Anlegen ist der Abschnitt `createdStep` verbraucht, der vorige. Der Server nimmt einen Abschnitt Spielraum je
+  // Richtung: Der aktuelle und der nächste gelten also sofort, ohne auf die Uhr zu warten.
   let lastUsed = createdStep;
   return {
     login,
@@ -105,6 +107,20 @@ export function createOperatorAccount(): OperatorAccount {
       }
       lastUsed = step;
       return totpCode(secret, step);
+    },
+    wrongCode: () => {
+      const near = [-3, -2, -1, 0, 1, 2, 3].map((n) => totpCode(secret, currentStep() + n));
+      const wrong = [
+        '000000',
+        '111111',
+        '222222',
+        '333333',
+        '444444',
+        '555555',
+        '666666',
+        '777777',
+      ];
+      return wrong.find((code) => !near.includes(code)) ?? '888888';
     },
   };
 }

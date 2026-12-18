@@ -88,7 +88,7 @@ Jede eigene Einstellung beginnt mit `FLOVU_` ([ADR 0063](decisions/0063-produktn
 
 ## 3. Die Prüfkette — was jeder Befehl macht
 
-Reihenfolge: erst `pnpm format`, dann `pnpm check`. `pnpm check` ist die ganze Kette (Glieder: Skript `check` in `package.json`, am Ende Unit- und DB-Tests) und läuft genauso in der CI (`.github/workflows/ci.yml`) bei jedem Pull Request, der kein Entwurf ist und nicht nur Markdown ändert.
+Reihenfolge: erst `pnpm format`, dann `pnpm check`. `pnpm check` ist die ganze Kette (Glieder: Skript `check` in `package.json`, am Ende Unit- und DB-Tests) und läuft genauso in der CI (`.github/workflows/ci.yml`) bei jedem Pull Request gegen `main` (auch Entwürfen), der nicht nur Doku ändert; Pull Requests gegen andere Zweige laufen immer voll. Ob sie laufen muss, entscheidet dort der Vorab-Job `ci-changes`; der Job `merge-gate` meldet danach in jedem Fall ein Ergebnis (siehe „Schutz von `main`“).
 
 Was sich nicht aus dem Namen ergibt:
 
@@ -104,9 +104,24 @@ Was sich nicht aus dem Namen ergibt:
 
 - Anderer Port: `FLOVU_E2E_PORT=4179 pnpm test:e2e` (Git Bash) bzw. `$env:FLOVU_E2E_PORT='4179'; pnpm test:e2e` (PowerShell); gilt auch für `test:e2e:throwaway`.
 - Bricht der Lauf nach Sekunden mit einem Hinweis auf den Browser ab, fehlt der Browser zur neuen Playwright-Fassung: `pnpm exec playwright install chromium`.
-- In der CI läuft `.github/workflows/e2e.yml` wöchentlich, von Hand und bei Pull Requests, die Paket-Fassungen, `e2e/`, `tools/e2e/`, `playwright.config.ts` oder `apps/web-staff/` ändern.
+- In der CI läuft `.github/workflows/e2e.yml` wöchentlich, von Hand und bei Pull Requests, die Paket-Fassungen, die Specs, die Playwright-Einstellung, die Tablet- oder Betreiber-App oder die Wegwerf-Datenbank ändern. Die genaue Pfadliste steht nur in `tools/merge-gate/merge-gate.mjs` (`E2E_PATHS`); der Vorab-Job `e2e-changes` wendet sie an, der Job `e2e-gate` meldet in jedem Fall ein Ergebnis.
 
 > `pnpm test:e2e`, `pnpm demo`, `pnpm seed` und `pnpm test:db` teilen sich **dieselbe** lokale Datenbank und setzen sie zurück: nie gleichzeitig. Nach jedem Seed gilt ein vorher notierter Geräte-Code nicht mehr; ein Vorführ-Tablet neu einrichten.
+
+### Schutz von `main`
+
+GitHub lässt einen Merge nach `main` nur über einen Pull Request zu (ohne verlangte Freigabe), wenn `merge-gate` (aus `ci.yml`) und `e2e-gate` (aus `e2e.yml`) grün sind und der Zweig den neuesten Stand von `main` enthält; `main` lässt sich weder überschreiben noch löschen, Ausnahmen gibt es keine. Beide Torprüfungen laufen an jedem Pull Request, Entwürfe werden mitgeprüft: Sie sind grün, wenn die Prüfung grün war oder zu Recht übersprungen wurde, und rot bei rot, abgebrochen oder gescheitertem Vorab-Job. Die Regel liegt in `.github/rulesets/main.json`; ein Test in `tools/merge-gate` hält ihre Pflicht-Prüfungen und die Job-Namen der Abläufe zusammen.
+
+- Ob eine Prüfung laufen muss, entscheidet der Vorab-Job an den Dateien des geprüften Merge-Commits.
+- Reine Doku: jede geänderte Datei endet auf `.md` und liegt unter `docs/`, `.claude/` oder `retell-ai/` oder heißt `README.md` bzw. `CLAUDE.md` (Liste `DOCS_ONLY_PATHS` in `tools/merge-gate/merge-gate.mjs`). Dann läuft die Prüfkette nicht; `merge-gate` prüft trotzdem Doku-Größe (`check:docs`) und Ist-Architektur (`check:architektur`), nach Sekunden mergebar. Markdown anderswo formatiert die Kette mit Prettier, dafür läuft sie.
+- Pull Requests gegen andere Zweige als `main` laufen immer voll. Wird ein Pull Request nachträglich auf `main` umgehängt, startet kein neuer Lauf: danach einen neuen Commit pushen oder den Pull Request schließen und wieder öffnen.
+- Wird der Lauf eines Pull Requests abgebrochen (etwa durch einen neuen Push), ist das Tor rot, bis ein neuer Lauf grün ist; notfalls unter Actions „Re-run all jobs“.
+- Grenze: Die Regel schützt vor Versehen. Wer Verwaltungsrechte am Repo hat, kann sie ändern oder abschalten, und ein Pull Request kann die Abläufe oder `tools/merge-gate` selbst ändern. Deshalb Änderungen an `.github/**` und `tools/merge-gate/**` vor dem Merge ansehen.
+
+Die Befehle gelten aus dem Wurzelordner des Repos:
+
+- Setzen (einmal, mit Admin-Rechten am Repo): `gh api repos/sirat111/Flovu/rulesets --method POST --input .github/rulesets/main.json`. Nach einer Änderung der Datei die bestehende Regel ersetzen: Kennung mit `gh api repos/sirat111/Flovu/rulesets` nachsehen, dann `gh api repos/sirat111/Flovu/rulesets/<id> --method PUT --input .github/rulesets/main.json`.
+- Notfall (GitHub Actions gestört, ein dringender Fix muss hinein): Regel abschalten unter Settings → Rules → Rulesets → `main` → Enforcement status „Disabled“, oder per `gh api repos/sirat111/Flovu/rulesets/<id> --method PUT -f enforcement=disabled`. Danach sofort wieder auf „Active“ stellen.
 
 ### Abdeckung (Coverage)
 
@@ -150,14 +165,14 @@ Schema in `packages/db/src/schema/`, Dateien in `packages/db/migrations/`. Nach 
 
 `pnpm demo` (`apps/api/demo/demo.ts`) zeigt den Gesamtablauf auf der Konsole, prüft jeden Schritt selbst (Abweichung: Exit 1) und **setzt die lokale Datenbank zu Beginn zurück**. Alle Daten sind erfunden.
 
-- **Teile ohne `.env`:** `pnpm demo:<teil>:throwaway` mit `meldeweg`, `angebote`, `onboarding`, `voice`, `voice-retell`, `voice-agent`, `voice-agent-sync`, `voice-after-call`, `voice-order`. Ohne `:throwaway` laufen sie gegen die Datenbank aus der Umgebung des Aufrufs und setzen sie zurück.
+- **Teile ohne `.env`:** `pnpm demo:<teil>:throwaway` mit `meldeweg`, `angebote`, `onboarding`, `voice`, `voice-retell`, `voice-agent`, `voice-agent-sync`, `voice-after-call`, `voice-order`, `voice-intake`. Ohne `:throwaway` laufen sie gegen die Datenbank aus der Umgebung des Aufrufs und setzen sie zurück.
 - **`pnpm demo:backup`** baut das Sicherungs-Image und zeigt Sicherung, Verschlüsselung und abgelehntes Hochladen mit Wegwerf-Containern.
 - **`pnpm seed`** legt Testdaten für die Annahme-App an, darunter zwei unquittierte KI-Bestellungen und Bestellungen in jedem Endzustand. Quittieren verändert sie: vor einer zweiten Vorführung neu seeden. `pnpm seed:closed` schließt das Testrestaurant ab jetzt.
 - **`pnpm demo:betreiber:throwaway`** zeigt nur den Betreiber-Bereich ([ADR 0071](decisions/0071-betreiber-zugang.md)): Konto per Befehl anlegen, anmelden, falsche Passwörter bis zur Pause je Herkunft, falsche Codes bis zur harten Sperre, Freigabe per Befehl, abmelden, Protokoll; danach das Verzeichnis der Restaurants und die Rechnungsdaten je Kunde.
 - **`pnpm serve:betreiber:throwaway`** startet mit Wegwerf-Datenbank und Testdaten beide gebauten Apps: Restaurant-App unter `http://127.0.0.1:3000`, Betreiber-Bereich unter `http://operator.localhost:3000`. Es legt ein erfundenes Vorführ-Konto an und zeigt Name, Passwort, das Geheimnis als `otpauth://`-Zeile und laufend den gültigen Code. Nur dieser Weg zeigt Zugangsdaten; ohne Wegwerf-Datenbank verweigert er den Start.
 - **Browser-Tests** laufen immer mit eingeschaltetem Betreiber-Bereich; mit eigener `.env` müssen dort `FLOVU_OPERATOR_USER`, `FLOVU_OPERATOR_PASSWORD` und `FLOVU_OPERATOR_TOTP_KEY` stehen, sonst bricht der Lauf vor den Testdaten mit einer Meldung ab.
 - **`pnpm serve:printer:throwaway`** startet die App mit einem angemeldeten Drucker ohne Gerät auf `http://127.0.0.1:3000` (Nachdruck vorführen).
-- **`pnpm serve:callbacks:throwaway`** startet die App mit drei offenen Rückruf-Zetteln der Telefon-KI auf `http://127.0.0.1:3000` (Abschnitt „Zurückrufen“ vorführen).
+- **`pnpm serve:callbacks:throwaway`** startet die App mit drei offenen Rückruf-Zetteln der Telefon-KI auf `http://127.0.0.1:3000` (Abschnitt „Zurückrufen“ und Live-Meldung vorführen). Im selben Fenster legt `b` + Enter eine KI-Bestellung an (klingelt am Tablet), `r` + Enter einen neuen Rückruf; das geht auch bei `serve:throwaway` und `serve:printer:throwaway`.
 - **Vorführung am Tablet** mit HTTPS: [betrieb-tablet-vorfuehrung.md](betrieb-tablet-vorfuehrung.md).
 - **Neue App-Fassung:** Der Server merkt sich die Dateinamen beim Start; nach einem Build neu starten. Die App übernimmt die neue Fassung selbst, sobald nichts offen ist und 30 Sekunden niemand tippt. Steht unten rechts „Aktualisierung klemmt, bitte melden.“, nennt die Browser-Konsole den Grund. Die Fassung in der Leiste kommt aus `FLOVU_APP_VERSION`, sonst aus dem Git-Stand. Ein Tablet ohne „Fassung“ in der Leiste einmal aus der Liste der letzten Apps wegwischen.
 
@@ -180,13 +195,14 @@ Braucht ein Terminal, die laufende Datenbank und in `.env` Betreiber-Zugang und 
 
 ### Ein echtes Restaurant anlegen: `pnpm tenant:create`
 
-Ausnahmeweg ohne Kunden-Ordner: Restaurant mit leerer Karte, sonst nichts.
+Ausnahmeweg ohne Kunden-Ordner: Restaurant mit leerer Karte, sonst nichts. Der reguläre Weg ist `pnpm onboard` (unten); dort steht die zweite Nummer in `restaurant.csv`.
 
 ```bash
 pnpm tenant:create --name "Name des Restaurants" --timezone Europe/Berlin --cutoff 04:00 --invite
 ```
 
 - `--timezone` als Gebiet/Ort; Kürzel wie `CET` werden abgelehnt. `--cutoff` ist die Tagesgrenze, nicht zwischen `02:00` und `02:59` (Zeitumstellung).
+- Die zweite Nummer, an die die KI durchstellt, wenn das Tablet nicht erreichbar ist, ist Pflicht. Sie ist kein Schalter (sonst stünde sie im Shell-Verlauf und in der Prozessliste): Der Befehl fragt am Terminal danach, sonst liest er sie als erste Zeile von stdin. Nur deutsche Mobil- und Festnetznummern (`+49 …` oder `0 …`, gespeichert als E.164), keine 0700/0800/0900/0180/0137/0118/031/032. Ohne gültige Nummer bricht er mit Code 2 ab, ohne die Datenbank zu berühren. Die Befehle nennen sie nie; was am Terminal eingetippt wird, steht aber auf dem Bildschirm.
 - `--invite` stellt den Einladungs-Link aus: beginnt mit `/einladung#t=…`, wird an die Server-Adresse gehängt, gilt 7 Tage und einmal.
 - `--test` legt ein Test-Restaurant an (`tenants.is_test`, auch mit `--invite`): seine Bestellungen erben die Testmarke (`orders.is_test`); Anrufe und Bestellungen dort zählen nicht für Provision und Kennzahlen; die Ausgabe nennt es ausdrücklich. Die Marke lässt sich danach in der App nicht ändern.
 - **Nur einmal ausführen.** Jeder Aufruf legt ein neues Restaurant an; doppelte Namen erkennt dieser Befehl nicht. Scheitert die Einladung nach dem Anlegen, sie über `POST /invitations` mit Betreiber-Schlüssel nachholen.
@@ -207,7 +223,7 @@ pnpm --silent onboard:convert --file "<Kunden-Ordner>\erfassung.xlsx" --dir "<Ku
 
 | Datei | Zu beachten |
 |---|---|
-| `restaurant.csv` | genau eine Zeile; Adresse und Telefon stehen im Fuß des Bons, dürfen einzeln fehlen und leeren nichts |
+| `restaurant.csv` | genau eine Zeile; Adresse und Telefon stehen im Fuß des Bons, dürfen einzeln fehlen und leeren nichts; `Durchstellnummer` (zweite Nummer zum Durchstellen) ist Pflicht, nur deutsche Mobil- oder Festnetznummer und nicht dasselbe wie das Telefon; mit `--tenant --apply` gesetzt nur, wo das Restaurant noch keine hat, auch wenn die Karte schon da ist; eine abweichende gespeicherte bleibt (ändert der Inhaber) |
 | `kategorien.csv`, `gerichte.csv` | Pflicht |
 | `extras.csv`, `pflichtauswahl.csv` | dürfen fehlen, solange kein Gericht darauf verweist |
 | `lieferzonen.csv` (darf fehlen) | **Spalte PLZ in Excel als Text**, sonst fehlt die führende Null. Gleiche PLZ mehrfach erlaubt, gleicher Ortsteil nicht. Lieferzeit in Minuten, muss ins Zeitraster passen (`off_raster`) |
@@ -317,7 +333,7 @@ pnpm check:image <image> <app|ops|backup> [--network <netz>]
 - **`pnpm image:serve`** startet `fluvo-app:local` auf `https://localhost:8443`. Braucht die laufende Datenbank, einen Geräte-Code aus `pnpm seed` und `FLOVU_TLS_CERT_FILE`/`FLOVU_TLS_KEY_FILE` (mkcert, [betrieb-tablet-vorfuehrung.md](betrieb-tablet-vorfuehrung.md)) in der `.env` oder im Terminal.
 - **`pnpm check:proxy`** prüft den Türsteher aus `deploy/proxy/` mit einem Stellvertreter ([ADR 0061](decisions/0061-betrieb-hinter-dem-tuersteher.md)). **`pnpm proxy:serve [image]`** zeigt das Image dahinter unter `https://flovu-proxy.localhost:8443`: In der Betriebsart `proxy` antwortet flovu nur auf seinen Rechnernamen (`FLOVU_PUBLIC_HOST`), auf fremde Namen mit 421.
 
-Die CI prüft Image, Türsteher und Aufstellung bei Pull Requests, die sie berühren (`image.yml`, `proxy.yml`, `server.yml`).
+Die CI prüft Image, Türsteher und Aufstellung bei Pull Requests, die sie berühren (`image.yml`, `proxy.yml`, `server.yml`); diese Prüfungen sind keine Pflicht für den Merge. Nach jedem Merge mit Code ruft `image.yml` als Job `verify-main` die Prüfkette aus `ci.yml` auf und lädt die Images erst danach hoch.
 
 ### Server-Aufstellung
 
@@ -439,7 +455,7 @@ Produktion: Kurzname `flovu-prod`, Adresse `app.flovu.de`. Befehle in PowerShell
    **Zurückrollen** ebenso mit `…/deploy/server/rollback.sh` ohne Release-Datei. Beide Einstellungen sind Pflicht; `~/.profile` gilt nur für angemeldete Sitzungen, nicht für `ssh <kurzname> "…"`.
 5. **Restaurant ohne Kunden-Ordner anlegen** (Ausnahme), per `ssh -t <kurzname>`:
    `<dc> run --rm ops node --import ./apps/api/demo/enable-ts.mjs apps/api/ops/create-tenant.ts --name "<Name>" --timezone Europe/Berlin --cutoff 04:00 --invite`
-   Den Link gleich einlösen und nie in eine Agenten-Sitzung einfügen.
+   Der Befehl fragt nach der zweiten Nummer zum Durchstellen; eintippen, Enter. Den Link gleich einlösen und nie in eine Agenten-Sitzung einfügen. Regulär richtet `pnpm onboard` ein Restaurant ein (Abschnitt oben).
 6. **Von außen prüfen:**
    - `curl.exe -4 https://<rechnername>/api/health` und mit `-6`: beide `{"ok":true}`.
    - `curl.exe -vI https://<rechnername>/ 2>&1 | Select-String "issuer|expire"`: Let's Encrypt, nicht abgelaufen.

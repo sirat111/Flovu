@@ -30,7 +30,12 @@ export interface CallbacksState {
 }
 
 export type CallbackAction =
-  | { readonly type: 'loaded'; readonly list: CallbackTicketList }
+  // `heard`: neue Zettel, die die Hülle außerhalb der Übersicht schon angesagt hat.
+  | {
+      readonly type: 'loaded';
+      readonly list: CallbackTicketList;
+      readonly heard?: ReadonlySet<string> | undefined;
+    }
   | { readonly type: 'opened'; readonly ticketId: string }
   | { readonly type: 'resolve'; readonly ticket: CallbackTicketView }
   | { readonly type: 'undo' }
@@ -115,7 +120,11 @@ function newTickets(before: CallbacksState, list: CallbackTicketList): CallbackT
   );
 }
 
-function loaded(state: CallbacksState, list: CallbackTicketList): CallbacksState {
+function loaded(
+  state: CallbacksState,
+  list: CallbackTicketList,
+  heard: ReadonlySet<string> = NONE,
+): CallbacksState {
   const added = newTickets(state, list);
   const openIds = new Set(list.open.map((ticket) => ticket.ticket_id));
   const next: CallbacksState = {
@@ -127,19 +136,20 @@ function loaded(state: CallbacksState, list: CallbackTicketList): CallbacksState
     ),
     failures: without(state.failures, (id) => !openIds.has(id)),
   };
-  const [first] = added;
+  const unheard = added.filter((ticket) => !heard.has(ticket.ticket_id));
+  const [first] = unheard;
   if (first === undefined) return next;
   const what =
-    added.length === 1
+    unheard.length === 1
       ? `Neuer Rückruf: ${REASON_TEXT[first.reason]}`
-      : `${added.length} neue Rückrufe`;
+      : `${unheard.length} neue Rückrufe`;
   return saying(next, `${what}. ${openCountText(openCountOf(next))}.`);
 }
 
 export function callbacksReducer(state: CallbacksState, action: CallbackAction): CallbacksState {
   switch (action.type) {
     case 'loaded':
-      return loaded(state, action.list);
+      return loaded(state, action.list, action.heard);
     case 'opened':
       return state.fresh.has(action.ticketId)
         ? { ...state, fresh: minus(state.fresh, action.ticketId) }

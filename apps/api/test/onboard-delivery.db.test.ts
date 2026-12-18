@@ -103,7 +103,12 @@ describe('pnpm onboard with delivery zones and opening hours against the databas
     const created = await createTenant(
       migrator,
       randomUUID(),
-      { name: NEIGHBOUR_NAME, timezone: 'Europe/Vienna', business_day_cutoff: '05:00' },
+      {
+        name: NEIGHBOUR_NAME,
+        timezone: 'Europe/Vienna',
+        business_day_cutoff: '05:00',
+        transfer_phone: '+49 30 23125 905',
+      },
       { now: () => NOW, newId: () => randomUUID() },
     );
     if (!created.ok) throw new Error(`createTenant: ${created.error}`);
@@ -180,9 +185,17 @@ describe('pnpm onboard with delivery zones and opening hours against the databas
         return createInvitation(input, deps);
       },
       isDatabaseRejection,
-      importMenu: (tenantId, plan, deps, options, contact, deliverySetup) => {
+      importMenu: (tenantId, plan, deps, options, contact, deliverySetup, transferPhone) => {
         writes.push('importMenu');
-        return importWithContact(tenantId, plan, deps, options, contact, deliverySetup);
+        return importWithContact(
+          tenantId,
+          plan,
+          deps,
+          options,
+          contact,
+          deliverySetup,
+          transferPhone,
+        );
       },
       menuIsEmpty: (tenantId) => withTenant(tenantId, (tx) => menuIsEmpty(tx)),
       findSameTenants,
@@ -432,7 +445,12 @@ describe('pnpm onboard with delivery zones and opening hours against the databas
     const created = await createTenant(
       migrator,
       randomUUID(),
-      { name: restaurantName, timezone: 'Europe/Berlin', business_day_cutoff: '04:00' },
+      {
+        name: restaurantName,
+        timezone: 'Europe/Berlin',
+        business_day_cutoff: '04:00',
+        transfer_phone: '+49 30 23125 905',
+      },
       { now: () => NOW, newId: () => randomUUID() },
     );
     if (!created.ok) throw new Error(`createTenant: ${created.error}`);
@@ -486,7 +504,12 @@ describe('pnpm onboard with delivery zones and opening hours against the databas
     const created = await createTenant(
       migrator,
       randomUUID(),
-      { name: restaurantName, timezone: 'Europe/Berlin', business_day_cutoff: '04:00' },
+      {
+        name: restaurantName,
+        timezone: 'Europe/Berlin',
+        business_day_cutoff: '04:00',
+        transfer_phone: '+49 30 23125 905',
+      },
       { now: () => NOW, newId: () => randomUUID() },
     );
     if (!created.ok) throw new Error(`createTenant: ${created.error}`);
@@ -553,6 +576,7 @@ describe('pnpm onboard with delivery zones and opening hours against the databas
         name: restaurantName,
         timezone: 'Europe/Berlin',
         business_day_cutoff: '04:00',
+        transfer_phone: '+49 30 23125 905',
       }),
     ).toEqual([]);
     expect(await snapshot(tenantB)).toEqual(beforeB);

@@ -106,6 +106,7 @@ function harness(options: HarnessOptions = {}): Harness {
             ...(customerAccess
               ? {
                   customerAccess: {
+                    restaurantOrigin: `https://${RESTAURANT_HOST}`,
                     store,
                     // Ohne Datenbank: Das Schreiben ins Betreiber-Protokoll ist am Rand ersetzt.
                     audit: async () => undefined,

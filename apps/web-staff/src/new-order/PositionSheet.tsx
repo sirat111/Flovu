@@ -19,6 +19,7 @@ import {
 import { keepFocusInside } from '../focus-trap';
 import { CloseIcon, InfoIcon, PlusIcon, TickIcon, TrashIcon } from '../icons';
 import { formatCents } from '../orders/format';
+import { SheetLiveNote } from '../live/SheetLiveNote';
 import { ExtrasSection, GONE_EXTRA_TEXT, surchargeFor } from './ExtrasSection';
 import { itemLabel, UNAVAILABLE_TEXT, unavailableHint } from './MenuPanel';
 import {
@@ -564,6 +565,7 @@ export function PositionSheet({
             {itemLabel(item)}
           </h2>
         </div>
+        <SheetLiveNote headingRef={headingRef} />
         <ComboPartNote combo={combo} id={comboNoteId} />
         {/* Pflicht-Auswahl oben (ADR 0055): genau eine je Gruppe; der Aufpreis steht nur da, die Summe nennt der Server. */}
         {item.choice_groups.map((choiceGroup) => (

@@ -3,22 +3,16 @@ import { describe, expect, it, vi } from 'vitest';
 import { OwnerNavBar } from './OwnerNavBar';
 
 // Leiste unten im Inhaberbereich (Prototyp shared/inhaber.js): die vier meistgenutzten Ansichten plus Person, nur
-// Symbole, der Name steht für Vorleser im Element. Was es noch nicht gibt, ist sichtbar gesperrt und sagt beim
-// Antippen, warum (nie stumm, nie ein kaputter Link). Erfundene Testdaten.
+// Symbole, der Name steht für Vorleser im Element. Jedes Symbol führt mit einer echten Adresse zu seiner Seite.
+// Erfundene Testdaten.
 
-function renderNav(current: 'overview' | 'closing' | 'menu' | 'profile' = 'overview') {
+function renderNav(current: 'overview' | 'closing' | 'menu' | 'ai' | 'profile' = 'overview') {
   const onNavigate = vi.fn();
-  const onBlocked = vi.fn();
   render(
-    <OwnerNavBar
-      current={current}
-      personName="Inhaber Test (erfunden)"
-      onNavigate={onNavigate}
-      onBlocked={onBlocked}
-    />,
+    <OwnerNavBar current={current} personName="Inhaber Test (erfunden)" onNavigate={onNavigate} />,
   );
   const nav = screen.getByRole('navigation', { name: 'Ansichten' });
-  return { nav, onNavigate, onBlocked };
+  return { nav, onNavigate };
 }
 
 describe('OwnerNavBar', () => {
@@ -29,7 +23,7 @@ describe('OwnerNavBar', () => {
       'Übersicht',
       'Tagesabschluss',
       'Speisekarte',
-      'KI und Annahmestopp. Noch nicht da',
+      'KI und Annahmestopp',
       'Profil von Inhaber Test (erfunden): Thema wählen oder abmelden',
     ]);
   });
@@ -74,15 +68,21 @@ describe('OwnerNavBar', () => {
     expect(onNavigate).toHaveBeenLastCalledWith('closing');
   });
 
-  it('sperrt, was es noch nicht gibt, sichtbar und nennt den Grund', () => {
-    const { nav, onBlocked, onNavigate } = renderNav();
-    const ai = within(nav).getByRole('button', { name: /^KI und Annahmestopp/ });
-    expect(within(nav).getAllByRole('button')).toHaveLength(1);
-    expect(ai.getAttribute('aria-disabled')).toBe('true');
-    expect(ai.hasAttribute('disabled')).toBe(false);
+  it('führt zu „KI und Annahmestopp“; gesperrt ist in der Leiste nichts mehr', () => {
+    const { nav, onNavigate } = renderNav();
+    const ai = within(nav).getByRole('link', { name: 'KI und Annahmestopp' });
+    expect(ai.getAttribute('href')).toBe('/inhaber/ki');
+    expect(within(nav).queryAllByRole('button')).toHaveLength(0);
 
-    fireEvent.click(ai);
-    expect(onBlocked).toHaveBeenCalledWith('KI und Annahmestopp ist noch nicht da.');
-    expect(onNavigate).not.toHaveBeenCalled();
+    const notPrevented = fireEvent.click(ai, { button: 0 });
+    expect(notPrevented).toBe(false);
+    expect(onNavigate).toHaveBeenCalledWith('ai');
+  });
+
+  it('markiert „KI und Annahmestopp“ als aktuelle Seite', () => {
+    const { nav } = renderNav('ai');
+    expect(
+      within(nav).getByRole('link', { name: 'KI und Annahmestopp' }).getAttribute('aria-current'),
+    ).toBe('page');
   });
 });

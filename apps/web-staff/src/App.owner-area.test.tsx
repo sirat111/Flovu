@@ -22,6 +22,7 @@ import {
   signInWithPin,
   tapLogo,
 } from './area/area.test-support';
+import { ACTIVE, fakeAiIntakeApi, ok } from './ai-intake/ai-intake.test-support';
 import { DEVICE_TOKEN_STORAGE_KEY } from './device-token';
 import { OwnerPages } from './owner/OwnerPages';
 import { createWorkHolds } from './pwa/work-holds';
@@ -1004,17 +1005,25 @@ describe('Seiten des Inhaberbereichs', () => {
     await findChoice();
   });
 
-  it('sagt beim Antippen einer noch fehlenden Ansicht, dass es sie noch nicht gibt', async () => {
+  it('führt über die Leiste zu „KI und Annahmestopp“; Adresse, Leiste und Titel folgen', async () => {
     atOwnerArea();
-    renderApp(fakeAuth(sessionOf(OWNER)));
+    renderApp(fakeAuth(sessionOf(OWNER)), { aiIntakeApi: fakeAiIntakeApi([ok(ACTIVE)]) });
     await findOwnerArea();
 
-    fireEvent.click(within(ownerNav()).getByRole('button', { name: /^KI und Annahmestopp/ }));
+    fireEvent.click(within(ownerNav()).getByRole('link', { name: 'KI und Annahmestopp' }), {
+      button: 0,
+    });
 
+    const heading = await screen.findByRole('heading', { level: 1, name: 'KI und Annahmestopp' });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+    expect(await screen.findByText('KI an', { selector: 'b' })).toBeDefined();
+    expect(window.location.pathname).toBe('/inhaber/ki');
     expect(
-      await screen.findByText('KI und Annahmestopp ist noch nicht da.', { selector: '.toast' }),
-    ).toBeDefined();
-    expect(window.location.pathname).toBe(OWNER_PATH);
+      within(ownerNav())
+        .getByRole('link', { name: 'KI und Annahmestopp' })
+        .getAttribute('aria-current'),
+    ).toBe('page');
+    expect(document.title).toBe('KI und Annahmestopp · Inhaber · flovu');
   });
 
   it('führt über die Leiste zum Tagesabschluss von heute; Adresse, Leiste und Titel folgen', async () => {

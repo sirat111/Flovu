@@ -98,6 +98,7 @@ export function validFallbackSetup(): RetellSetup {
       reminder_trigger_ms: 10_000,
       reminder_max_count: 2,
       end_call_after_silence_ms: 30_000,
+      enable_dynamic_responsiveness: true,
       boosted_keywords: [],
       guardrail_config: { input_topics: [], output_topics: [] },
     },

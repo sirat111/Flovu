@@ -103,7 +103,12 @@ function harness(): Harness {
   const app = buildApp({
     deps: clock.deps,
     log: { level: 'warn', stream: { write: () => undefined } },
-    operator: { host: OPERATOR_HOST, port: 443, totpKey: TOTP_KEY, customerAccess: { store } },
+    operator: {
+      host: OPERATOR_HOST,
+      port: 443,
+      totpKey: TOTP_KEY,
+      customerAccess: { restaurantOrigin: `https://${RESTAURANT_HOST}`, store },
+    },
   });
   opened.push(app);
   return { app, clock, store };
@@ -446,6 +451,52 @@ describe('writes of an operator access session', () => {
     const profileAfter = await read(h, '/api/tenant-profile', cookie);
     expect(profileAfter.statusCode).toBe(200);
     expect(profileAfter.body).toContain(CONTACT_A.street_line);
+  });
+});
+
+// Die zweite Nummer zum Durchstellen (Nachtrag ADR 0013): Der Betreiber liest sie im Zugriff, er hat sie ohnehin aus
+// dem Einrichten; ändern kann sie nur der Inhaber.
+describe('the transfer phone in an operator access session for restaurant A', () => {
+  const NUMBER_A = '+493023125143';
+  const NUMBER_B = '+493023125144';
+
+  beforeAll(async () => {
+    for (const [tenantId, number] of [
+      [restaurantA.tenantId, NUMBER_A],
+      [restaurantB.tenantId, NUMBER_B],
+    ] as const) {
+      await runAsTenant(migrator, tenantId, () =>
+        migrator.query(`update tenants set transfer_phone = $1 where id = $2`, [number, tenantId]),
+      );
+    }
+  });
+
+  it('reads the number of A only', async () => {
+    const h = harness();
+    const cookie = await enter(h, await createAccount(h.clock), restaurantA.tenantId);
+    const res = await read(h, '/api/owner/transfer-phone', cookie);
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ transfer_phone: NUMBER_A });
+    expect(res.body).not.toContain(NUMBER_B);
+  });
+
+  it('may not replace it, and the number stays', async () => {
+    const h = harness();
+    const cookie = await enter(h, await createAccount(h.clock), restaurantA.tenantId);
+    const before = await countRows(restaurantA.tenantId);
+    const res = await h.app.inject({
+      method: 'PUT',
+      url: '/api/owner/transfer-phone',
+      remoteAddress: SOURCE,
+      headers: { host: RESTAURANT_HOST, 'content-type': 'application/json', cookie },
+      payload: JSON.stringify({ transfer_phone: '+49 30 23125 145' }),
+    });
+    expect(res.statusCode).toBe(403);
+    expect(res.json()).toEqual({ error: 'forbidden' });
+    expect(await countRows(restaurantA.tenantId)).toEqual(before);
+    expect((await read(h, '/api/owner/transfer-phone', cookie)).json()).toEqual({
+      transfer_phone: NUMBER_A,
+    });
   });
 });
 
@@ -829,7 +880,12 @@ describe('a failing end of the access on operator sign-out', () => {
     const app = buildApp({
       deps: clock.deps,
       log: { level: 'warn', stream: { write: (line: string) => void logLines.push(line) } },
-      operator: { host: OPERATOR_HOST, port: 443, totpKey: TOTP_KEY, customerAccess: { store } },
+      operator: {
+        host: OPERATOR_HOST,
+        port: 443,
+        totpKey: TOTP_KEY,
+        customerAccess: { restaurantOrigin: `https://${RESTAURANT_HOST}`, store },
+      },
     });
     opened.push(app);
     const h: Harness = { app, clock, store };
