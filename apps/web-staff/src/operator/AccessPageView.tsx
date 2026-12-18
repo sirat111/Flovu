@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { Brand } from '../icons';
 import type { AccessPage } from './access-path';
 
@@ -10,6 +10,8 @@ import type { AccessPage } from './access-path';
 // Nach „Zugriff beenden“ mit geprüftem Rückweg (`returnTo`) steht die Seite nur kurz, bis die Kundenseite im
 // Betreiber-Bereich lädt: Sie sagt, dass es zurückgeht, und bietet dieselbe Adresse als Link, falls der Wechsel
 // ausbleibt. Ohne Rückweg — auch nach einem Neuladen, denn die Adresse liegt nur im Arbeitsspeicher — kein Link.
+// Der Absatz beschreibt die Überschrift (`aria-describedby`): Der Fokus liegt auf ihr, und ein Vorleseprogramm liest so
+// auch, dass es zurückgeht.
 
 const TEXT: Readonly<Record<AccessPage, { readonly title: string; readonly detail: string }>> = {
   rejected: {
@@ -55,6 +57,7 @@ export function AccessPageView({
   readonly returnTo: string | null;
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const detailId = useId();
   const { title, detail } = returnTo === null ? TEXT[page] : RETURNING;
   useEffect(() => {
     headingRef.current?.focus();
@@ -69,10 +72,10 @@ export function AccessPageView({
         <Brand area={null} />
       </header>
       <main className="empty">
-        <h1 ref={headingRef} tabIndex={-1}>
+        <h1 ref={headingRef} tabIndex={-1} aria-describedby={detailId}>
           {title}
         </h1>
-        <p>{detail}</p>
+        <p id={detailId}>{detail}</p>
         {returnTo === null ? null : (
           <div className="empty__acts">
             <a className="btn btn--primary btn--big" href={returnTo}>

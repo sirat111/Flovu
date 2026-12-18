@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OpenOrderListItem, OperatorSessionInfo } from '@fluvo/schemas';
 import type { AuthApi, GetSessionResult } from './api/auth';
 import type { DayOrdersApi, OrdersApi } from './api/orders';
-import type { EndAccessResult, StaffAccessApi } from './api/staff-access';
+import type { EndAccessOptions, EndAccessResult, StaffAccessApi } from './api/staff-access';
 import { App } from './App';
 import { newOrderApi } from './area/area.test-support';
 import { fakeCallbacksApi, listOf } from './callbacks/callback.test-support';
@@ -40,6 +40,14 @@ const { operator_return_url: _unused, ...WITHOUT_RETURN } = OPERATOR;
 
 interface Harness {
   readonly ends: { count: number };
+  // Optionen je Anfrage „Zugriff beenden“, in Reihenfolge.
+  readonly endOptions: (EndAccessOptions | undefined)[];
+  // Geschriebene Cookies, in Reihenfolge; das Löschen des Merkers steht hier.
+  readonly cookies: string[];
+  // Zahl der geschriebenen Cookies in dem Moment, in dem die App zur Kundenseite aufbricht.
+  readonly cookiesAtLeave: number[];
+  // Zahl der Anfragen „Zugriff beenden“ in dem Moment, in dem die App zur Kundenseite aufbricht.
+  readonly endsAtLeave: number[];
   readonly leaves: string[];
   // Pfad der App in dem Moment, in dem sie zur Kundenseite aufbricht.
   readonly pathsAtLeave: string[];
@@ -64,6 +72,10 @@ function renderAccess(session: OperatorSessionInfo = OPERATOR, path = '/'): Harn
   let endTimerCallback: (() => void) | null = null;
   const h: Harness = {
     ends: { count: 0 },
+    endOptions: [],
+    cookies: [],
+    cookiesAtLeave: [],
+    endsAtLeave: [],
     leaves: [],
     pathsAtLeave: [],
     reply: { status: 'ok', session },
@@ -108,8 +120,9 @@ function renderAccess(session: OperatorSessionInfo = OPERATOR, path = '/'): Harn
     }),
   };
   const staffAccessApi: StaffAccessApi = {
-    endAccess() {
+    endAccess(options) {
       h.ends.count += 1;
+      h.endOptions.push(options);
       return Promise.resolve(h.endReply);
     },
   };
@@ -132,9 +145,13 @@ function renderAccess(session: OperatorSessionInfo = OPERATOR, path = '/'): Harn
       healthApi={fakeHealth('reachable').api}
       sessionTicker={() => () => undefined}
       accessEndTimer={accessEndTimer}
-      writeCookie={() => undefined}
+      writeCookie={(cookie) => {
+        h.cookies.push(cookie);
+      }}
       leaveTo={(url) => {
         h.pathsAtLeave.push(window.location.pathname);
+        h.cookiesAtLeave.push(h.cookies.length);
+        h.endsAtLeave.push(h.ends.count);
         h.leaves.push(url);
       }}
     />,
@@ -577,5 +594,234 @@ describe('Zugriff beenden: Knopf für alle erkennbar', () => {
 
     expect(h.ends.count).toBe(1);
     expect(h.leaves).toEqual([RETURN_URL]);
+  });
+});
+
+// Tippt der Betreiber „Zugriff beenden“, und kommt währenddessen eine 401, steht die Anfrage noch aus; ihr Ausgang folgt
+// erst mit `resolve`. Liefert die zurückgehaltene Antwort des Beendens.
+async function expiresWhileEnding(h: Harness): Promise<{ resolve(value: EndAccessResult): void }> {
+  await shown();
+  const end = deferred<EndAccessResult>();
+  h.endReply = end.promise;
+  fireEvent.click(within(banner()).getByRole('button', END));
+  await within(banner()).findByRole('button', { name: 'Wird beendet …' });
+  h.reply = { status: 'unauthenticated' };
+  await act(async () => {
+    window.dispatchEvent(new Event('focus'));
+  });
+  await act(async () => undefined);
+  expect(h.leaves).toEqual([]);
+  return end;
+}
+
+// Das Löschen des Merkers, wie es `clearStaffAccessMark` schreibt.
+function isMarkCleared(cookie: string): boolean {
+  return /Max-Age=0/.test(cookie);
+}
+
+describe('Zugriff beenden: Ablauf während des Beendens, Aufräumen ohne Warten', () => {
+  it('geht sofort zurück, ohne auf die Antwort des Aufräumens zu warten', async () => {
+    const h = renderAccess();
+    const end = await expiresWhileEnding(h);
+    // Das Aufräumen antwortet nie.
+    h.endReply = new Promise<EndAccessResult>(() => undefined);
+
+    await act(async () => end.resolve({ status: 'timeout' }));
+
+    expect(h.leaves).toEqual([RETURN_URL]);
+    expect(h.pathsAtLeave).toEqual(['/zugriff/abgelaufen']);
+    expect(h.ends.count).toBe(2);
+  });
+
+  it('löscht den Merker selbst, bevor es zurückgeht', async () => {
+    const h = renderAccess();
+    const end = await expiresWhileEnding(h);
+    h.endReply = new Promise<EndAccessResult>(() => undefined);
+
+    await act(async () => end.resolve({ status: 'timeout' }));
+
+    expect(h.leaves).toEqual([RETURN_URL]);
+    const atLeave = h.cookies.slice(0, h.cookiesAtLeave[0]);
+    expect(atLeave.some(isMarkCleared)).toBe(true);
+  });
+
+  it('schickt das Aufräumen so, dass der Seitenwechsel es nicht abbricht, und vor dem Rückweg', async () => {
+    const h = renderAccess();
+    const end = await expiresWhileEnding(h);
+    h.endReply = new Promise<EndAccessResult>(() => undefined);
+
+    await act(async () => end.resolve({ status: 'network' }));
+
+    expect(h.leaves).toEqual([RETURN_URL]);
+    expect(h.endsAtLeave).toEqual([2]);
+    expect(h.endOptions).toEqual([undefined, { keepalive: true }]);
+  });
+
+  it.each([
+    ['ohne Netz', { status: 'network' }],
+    ['bei einem Fehler', { status: 'error' }],
+  ] as const)(
+    'geht zurück, auch wenn das Aufräumen %s scheitert',
+    async (_label, cleanup: EndAccessResult) => {
+      const h = renderAccess();
+      const end = await expiresWhileEnding(h);
+      h.endReply = cleanup;
+
+      await act(async () => end.resolve({ status: 'timeout' }));
+      await act(async () => undefined);
+
+      expect(h.leaves).toEqual([RETURN_URL]);
+      expect(h.cookies.some(isMarkCleared)).toBe(true);
+      expect(h.ends.count).toBe(2);
+    },
+  );
+
+  it('folgt nach einer 401 während des Beendens auch bei einem Serverfehler (500) dem Rückweg', async () => {
+    const h = renderAccess();
+    const end = await expiresWhileEnding(h);
+    h.endReply = { status: 'not_active' };
+
+    await act(async () => end.resolve({ status: 'error' }));
+    await act(async () => undefined);
+
+    expect(h.leaves).toEqual([RETURN_URL]);
+    expect(h.pathsAtLeave).toEqual(['/zugriff/abgelaufen']);
+  });
+
+  it('beginnt nach einer 401 während des Beendens bei 403 neu, ohne Rückweg und ohne zweites Beenden', async () => {
+    const h = renderAccess();
+    const end = await expiresWhileEnding(h);
+    h.reply = {
+      status: 'ok',
+      session: { ...OPERATOR, restaurant: { name: 'Pizzeria Neustart (erfunden)' } },
+    };
+
+    await act(async () => end.resolve({ status: 'person_session' }));
+    await screen.findByText('Betreiber-Zugriff auf Pizzeria Neustart (erfunden)');
+    await act(async () => undefined);
+
+    expect(h.leaves).toEqual([]);
+    expect(h.ends.count).toBe(1);
+  });
+});
+
+describe('Zugriff beenden: späte Antworten führen nicht noch einmal zurück', () => {
+  it('löst nach „beendet“ bei einer späten 401 kein zweites Verlassen und kein zweites Beenden aus', async () => {
+    const h = renderAccess();
+    await shown();
+
+    fireEvent.click(within(banner()).getByRole('button', END));
+    await waitFor(() => expect(h.leaves).toEqual([RETURN_URL]));
+    h.reply = { status: 'unauthenticated' };
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    await act(async () => undefined);
+
+    expect(h.leaves).toEqual([RETURN_URL]);
+    expect(h.ends.count).toBe(1);
+  });
+
+  it('führt nicht zurück, wenn die Antwort des Beendens erst kommt, während ein anderer Zugriff angezeigt wird', async () => {
+    const h = renderAccess();
+    await shown();
+    const end = deferred<EndAccessResult>();
+    h.endReply = end.promise;
+    fireEvent.click(within(banner()).getByRole('button', END));
+    await within(banner()).findByRole('button', { name: 'Wird beendet …' });
+    h.reply = {
+      status: 'ok',
+      session: {
+        ...OPERATOR,
+        restaurant: { name: 'Pizzeria Anderer Zugriff (erfunden)' },
+        access_started_at: '2026-10-06T10:04:00.000Z',
+        access_ends_at: '2026-10-06T11:04:00.000Z',
+      },
+    };
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    await screen.findByText('Betreiber-Zugriff auf Pizzeria Anderer Zugriff (erfunden)');
+
+    await act(async () => end.resolve({ status: 'ended' }));
+    await act(async () => undefined);
+
+    expect(h.leaves).toEqual([]);
+    expect(h.ends.count).toBe(1);
+    expect(within(banner()).getByRole('button', END)).toBeDefined();
+  });
+});
+
+describe('Zugriff beenden: Seite ohne Rückweg, wenn nichts mehr folgt', () => {
+  it('zeigt nach einem Neuladen auf der Seite des Ablaufs keinen Link', async () => {
+    renderAccess(OPERATOR, '/zugriff/abgelaufen');
+
+    await screen.findByRole('heading', { level: 1, name: 'Zugriff beendet' });
+
+    expect(mainText()).toContain('Das Fenster kann geschlossen werden.');
+    expect(mainText()).not.toContain(RETURNING);
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it('zeigt nach „Zurück“ aus dem Zwischenspeicher des Browsers die Seite ohne Rückweg und ohne Link', async () => {
+    const h = renderAccess();
+    await shown();
+    fireEvent.click(within(banner()).getByRole('button', END));
+    await waitFor(() => expect(h.leaves).toEqual([RETURN_URL]));
+    expect(mainText()).toContain(RETURNING);
+
+    await act(async () => {
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    });
+
+    screen.getByRole('heading', { level: 1, name: 'Zugriff beendet' });
+    expect(mainText()).toContain('Das Fenster kann geschlossen werden.');
+    expect(mainText()).not.toContain(RETURNING);
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(window.location.pathname).toBe('/zugriff/beendet');
+    expect(h.leaves).toEqual([RETURN_URL]);
+    expect(h.ends.count).toBe(1);
+  });
+
+  it('behält den Rückweg bei einem gewöhnlichen Anzeigen der Seite (nicht aus dem Zwischenspeicher)', async () => {
+    const h = renderAccess();
+    await shown();
+    fireEvent.click(within(banner()).getByRole('button', END));
+    await waitFor(() => expect(h.leaves).toEqual([RETURN_URL]));
+
+    await act(async () => {
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false }));
+    });
+
+    expect(mainText()).toContain(RETURNING);
+    expect(screen.getByRole('link', RETURN_LINK).getAttribute('href')).toBe(RETURN_URL);
+  });
+});
+
+describe('Zugriff beenden: Vorleseprogramm hört den Satz zum Rückweg', () => {
+  it('beschreibt die fokussierte Überschrift mit dem Absatz', async () => {
+    const h = renderAccess();
+    await shown();
+
+    fireEvent.click(within(banner()).getByRole('button', END));
+    await waitFor(() => expect(h.leaves).toEqual([RETURN_URL]));
+
+    const heading = screen.getByRole('heading', {
+      level: 1,
+      name: 'Zugriff beendet',
+      description: `Der Betreiber-Zugriff auf diesen Betrieb ist beendet. ${RETURNING}`,
+    });
+    expect(document.activeElement).toBe(heading);
+  });
+
+  it('beschreibt die Überschrift auch ohne Rückweg mit dem Absatz', async () => {
+    renderAccess(OPERATOR, '/zugriff/beendet');
+
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Zugriff beendet' });
+
+    const describedBy = heading.getAttribute('aria-describedby') ?? '';
+    expect(document.getElementById(describedBy)?.textContent).toContain(
+      'Das Fenster kann geschlossen werden.',
+    );
   });
 });

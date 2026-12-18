@@ -89,6 +89,22 @@ function endsInMs(state: State): number | null {
   return Math.max(0, Date.parse(endsAt) - Date.parse(serverTime));
 }
 
+// Stellt der Browser die Seite „Zugriff beendet“ bei „Zurück“ aus dem Betreiber-Bereich aus seinem Zwischenspeicher
+// wieder her, folgt kein Rückweg mehr: Sie steht dann wie nach einem Neuladen, ohne „Es geht zurück“ und ohne Link.
+function useNoReturnAfterRestore(state: State, dispatch: Dispatch<Action>): void {
+  const returningPage =
+    state.screen === 'access_page' && state.returnTo !== null ? state.page : null;
+  useEffect(() => {
+    if (returningPage === null) return;
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted)
+        dispatch({ type: 'show_access_page', page: returningPage, returnTo: null });
+    };
+    window.addEventListener('pageshow', onPageShow);
+    return () => window.removeEventListener('pageshow', onPageShow);
+  }, [returningPage, dispatch]);
+}
+
 export function useOperatorAccess(
   ports: OperatorAccessPorts,
   state: State,
@@ -137,15 +153,22 @@ export function useOperatorAccess(
     [dispatch],
   );
   // Der Zugriff ist abgelaufen: Seite zeigen und einmal aufräumen lassen (siehe unten). Mit Rückweg (nach eigenem
-  // „Zugriff beenden“) geht es erst danach zur Kundenseite, damit der Wechsel das Aufräumen nicht abbricht.
+  // „Zugriff beenden“) sagt die Seite schon, dass es zurückgeht; dann wartet die App nicht auf das Aufräumen, das bis
+  // zum Zeitlimit hängen kann. Sie löscht den Merker selbst (er ist kein Geheimnis), schickt das Aufräumen mit
+  // `keepalive`, damit weder der Wechsel noch ein Tipp auf den Link es abbricht, und geht sofort. Dessen Ergebnis zählt
+  // nicht: Der Server kennt den Zugriff schon nicht mehr (401), ein liegengebliebenes Zugriffs-Cookie öffnet nichts.
   const expire = useCallback(
     (returnTo: string | null) => {
       endPhaseRef.current = 'over';
       showAccessPage('expired', returnTo);
-      const settle = () => {
+      if (returnTo !== null) {
         clearStaffAccessMark(writeCookie);
-        if (returnTo !== null) leaveTo(returnTo);
-      };
+        // Die API wirft vertragsgemäß nicht; tut sie es doch, bleibt es beim Rückweg.
+        void staffAccess.endAccess({ keepalive: true }).catch(() => undefined);
+        leaveTo(returnTo);
+        return;
+      }
+      const settle = () => clearStaffAccessMark(writeCookie);
       void staffAccess.endAccess().then(settle, settle);
     },
     [staffAccess, writeCookie, showAccessPage, leaveTo],
@@ -203,6 +226,8 @@ export function useOperatorAccess(
       if (session.status === 'operator' && isShown(session.session)) setEndRound((n) => n + 1);
     })();
   }, [auth, onAccessCheck, isShown]);
+  useNoReturnAfterRestore(state, dispatch);
+
   const endsIn = endsInMs(state);
   useEffect(() => {
     if (endsIn === null) return;
