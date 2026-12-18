@@ -1,0 +1,214 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch } from 'react';
+import type { OperatorSessionInfo } from '@fluvo/schemas';
+import type { AuthApi } from '../api/auth';
+import type { EndAccessResult, StaffAccessApi } from '../api/staff-access';
+import type { Action, State } from '../app-state';
+import { withholdClientErrorReports } from '../error-report/client-error-report';
+import { OWNER_PATH, ownerAreaEntry, pathForView } from '../view-url';
+import { clearStaffAccessMark } from './access-mark';
+import { pathForAccessPage, type AccessPage } from './access-path';
+import { sessionCheckOf, type SessionCheck } from './session';
+
+// Handgriffe des Betreiber-Zugriffs (ADR 0075) für die App-Hülle: Seiten zum Zugriff, „Zugriff beenden“, Wechsel
+// zwischen Annahme und Inhaber-Bereich ohne PIN, das Ergebnis der Sitzungsprüfung und das späteste Ende.
+
+// Ruft `onEnd` nach `delayMs`, liefert ein Abbrechen. Hereingereicht, damit Tests das Ende auslösen.
+export type AccessEndTimer = (delayMs: number, onEnd: () => void) => () => void;
+
+// Größte Wartezeit, die `setTimeout` hält; darüber riefe es sofort.
+const MAX_TIMEOUT_MS = 2_147_483_647;
+
+export const defaultAccessEndTimer: AccessEndTimer = (delayMs, onEnd) => {
+  const timer = setTimeout(onEnd, Math.min(delayMs, MAX_TIMEOUT_MS));
+  return () => clearTimeout(timer);
+};
+
+// Schreibt ein Cookie wie `document.cookie = …`; hereingereicht, damit Tests das Löschen des Merkers sehen.
+export type CookieWriter = (cookie: string) => void;
+
+export const writeDocumentCookie: CookieWriter = (cookie) => {
+  document.cookie = cookie;
+};
+
+// Was der Zugriff außerhalb der Anzeige braucht: Beenden, Sitzungsabfrage, Uhr zum Ende und das Cookie des Merkers.
+export interface OperatorAccessPorts {
+  readonly staffAccess: StaffAccessApi;
+  readonly auth: Pick<AuthApi, 'getSession'>;
+  readonly endTimer: AccessEndTimer;
+  readonly writeCookie: CookieWriter;
+}
+
+// Wie weit das Ende des angezeigten Zugriffs ist. `ending`: „Zugriff beenden“ läuft, dessen Antwort entscheidet;
+// `expired_while_ending`: währenddessen kam eine 401, scheitert das Beenden, ist der Zugriff trotzdem vorbei; `over`: die
+// Seite „Zugriff beendet“ steht, und dabei bleibt es.
+type EndPhase = 'idle' | 'ending' | 'expired_while_ending' | 'over';
+
+export interface OperatorAccess {
+  readonly showAccessPage: (page: AccessPage) => void;
+  // Der Zugriff ist ohne „Zugriff beenden“ vorbei: Der Server kennt ihn nicht mehr (401).
+  readonly accessExpired: () => void;
+  readonly endAccess: () => void;
+  readonly toOwner: () => void;
+  readonly toAnnahme: () => void;
+  readonly onAccessCheck: (session: SessionCheck) => void;
+}
+
+// Bis zum spätesten Ende, gemessen an der Uhr des Servers beim Lesen der Sitzung; `null` ohne angezeigten Zugriff.
+function endsInMs(state: State): number | null {
+  if (state.screen !== 'operator') return null;
+  const { access_ends_at: endsAt, server_time: serverTime } = state.session;
+  return Math.max(0, Date.parse(endsAt) - Date.parse(serverTime));
+}
+
+export function useOperatorAccess(
+  ports: OperatorAccessPorts,
+  state: State,
+  dispatch: Dispatch<Action>,
+): OperatorAccess {
+  const { staffAccess, auth, endTimer, writeCookie } = ports;
+  // Beginn und Restaurant des laufenden Zugriffs; `null`, solange keiner angezeigt wird.
+  const accessStartedAt = state.screen === 'operator' ? state.session.access_started_at : null;
+  const accessTenant = state.screen === 'operator' ? state.session.tenant_id : null;
+  // Derselbe Zugriff wie der angezeigte: dasselbe Restaurant, derselbe Beginn.
+  const isShown = useCallback(
+    (session: OperatorSessionInfo) =>
+      session.tenant_id === accessTenant && session.access_started_at === accessStartedAt,
+    [accessTenant, accessStartedAt],
+  );
+  // Der angezeigte Zugriff, für Antworten, die erst nach einem Wechsel ankommen. Steht ein anderer Zugriff da, gilt
+  // für ihn kein Ende des vorigen; sonst bliebe sein „Zugriff beenden“ stumm, bis die Antwort des alten kommt.
+  const shownKey = accessStartedAt === null ? null : `${accessTenant}:${accessStartedAt}`;
+  const shownRef = useRef(shownKey);
+  const endPhaseRef = useRef<EndPhase>('idle');
+  useLayoutEffect(() => {
+    if (shownKey !== null && shownKey !== shownRef.current) endPhaseRef.current = 'idle';
+    shownRef.current = shownKey;
+  });
+  // Der Fehler-Meldeweg ruht, solange der Zugriff angezeigt wird: Der Server wiese jede Meldung ab (403), auch wenn der
+  // Merker beim Start fehlte und der Meldeweg deshalb eingerichtet ist.
+  const operatorShown = state.screen === 'operator';
+  useEffect(() => {
+    if (!operatorShown) return;
+    withholdClientErrorReports(true);
+    return () => withholdClientErrorReports(false);
+  }, [operatorShown]);
+  // Endet der Zugriff, steht seine eigene Seite da, nie die Anmeldung des Restaurants; gelöscht wird nichts, denn der
+  // Zugriff hat nichts abgelegt. Die Adresse trägt die Seite, damit ein Neuladen sie wieder zeigt.
+  const showAccessPage = useCallback(
+    (page: AccessPage) => {
+      window.history.replaceState(null, '', pathForAccessPage(page));
+      dispatch({ type: 'show_access_page', page });
+    },
+    [dispatch],
+  );
+  // Endet der Zugriff ohne „Zugriff beenden“ (der Server kennt ihn nicht mehr), räumt die App einmal auf: Der Server
+  // löscht Zugriffs-Cookie und Merker auch dann, wenn er keinen Zugriff mehr kennt. Erreicht ihn das nicht (Netz,
+  // abgeschaltet), löscht die App den Merker danach selbst; ein Neuladen auf `/` führt so zur Anmeldung des Restaurants.
+  // Das Ergebnis zählt nicht, wiederholt wird nie. Läuft gerade „Zugriff beenden“, ist eine 401 dessen Folge: Dann
+  // entscheidet dessen Antwort, und es gibt kein zweites Beenden. Steht die Seite schon, bleibt sie.
+  const accessExpired = useCallback(() => {
+    const phase = endPhaseRef.current;
+    if (phase === 'ending' || phase === 'expired_while_ending') {
+      endPhaseRef.current = 'expired_while_ending';
+      return;
+    }
+    if (phase === 'over') return;
+    endPhaseRef.current = 'over';
+    showAccessPage('expired');
+    const clearMark = () => clearStaffAccessMark(writeCookie);
+    void staffAccess.endAccess().then(clearMark, clearMark);
+  }, [staffAccess, writeCookie, showAccessPage]);
+
+  // Sitzungsprüfung bei der Rückkehr: 401 beendet den Zugriff, sonst gelten Zeiten und Geschäftstag des Servers. Ohne
+  // Antwort bleibt alles stehen. Wechselt die Art der Sitzung, das Restaurant oder der Zugriff (etwa aus einem anderen
+  // Tab), beginnt die App neu und der Start entscheidet; sonst stünden Balken und Daten verschiedener Zugriffe da.
+  const onAccessCheck = useCallback(
+    (session: SessionCheck) => {
+      if (session.status === 'unauthenticated') accessExpired();
+      else if (session.status === 'operator') {
+        dispatch(
+          isShown(session.session)
+            ? { type: 'operator_refreshed', session: session.session }
+            : { type: 'restart' },
+        );
+      } else if (session.status === 'ok') dispatch({ type: 'restart' });
+    },
+    [accessExpired, dispatch, isShown],
+  );
+
+  // Zum spätesten Ende fragt die App einmal die Sitzung, statt selbst aufzuräumen: Cookies gelten im ganzen Browser, und
+  // in einem anderen Tab kann längst ein neuer Zugriff laufen, den das Aufräumen dieses Tabs beendete. Erst eine 401 ist
+  // das Ende; ein anderer Zugriff beginnt neu. Der Server setzt das späteste Ende fest auf Beginn + 60 Minuten und kennt
+  // den Zugriff danach nicht mehr; kennt er denselben doch noch, steht der Zeitgeber nur zur Absicherung neu, auch bei
+  // gleicher Restzeit, statt zu verstummen. Sonst fragt der Zugriff im Leerlauf nichts.
+  const [endRound, setEndRound] = useState(0);
+  const checkAtEnd = useCallback(() => {
+    const shown = shownRef.current;
+    void (async () => {
+      let session: SessionCheck;
+      try {
+        session = sessionCheckOf(await auth.getSession());
+      } catch {
+        // Die API wirft vertragsgemäß nicht; tut sie es doch, wie ohne Antwort.
+        return;
+      }
+      if (shownRef.current !== shown) return;
+      onAccessCheck(session);
+      if (session.status === 'operator' && isShown(session.session)) setEndRound((n) => n + 1);
+    })();
+  }, [auth, onAccessCheck, isShown]);
+  const endsIn = endsInMs(state);
+  useEffect(() => {
+    if (endsIn === null) return;
+    return endTimer(endsIn, checkAtEnd);
+  }, [endsIn, endTimer, checkAtEnd, endRound]);
+
+  // Erst wenn der Server den Zugriff beendet hat oder keinen mehr kennt, steht die Seite da. Scheitert es, bleibt der
+  // Balken und sagt es; niemand soll glauben, der Zugriff sei vorbei. Der Ref fängt einen Doppeltipp im selben Takt.
+  // Steht inzwischen ein anderer Zugriff da (aus einem anderen Tab), sagt die Antwort über ihn nichts und zählt nicht.
+  // 403: Im Browser ist nur noch eine Person angemeldet; die App beginnt neu wie bei jedem Wechsel der Sitzung.
+  const endAccess = useCallback(() => {
+    if (endPhaseRef.current !== 'idle') return;
+    endPhaseRef.current = 'ending';
+    dispatch({ type: 'end_access_pending' });
+    const shown = shownRef.current;
+    void (async () => {
+      let result: EndAccessResult;
+      try {
+        result = await staffAccess.endAccess();
+      } catch {
+        result = { status: 'error' };
+      }
+      if (shownRef.current !== shown) return;
+      if (result.status === 'person_session') {
+        endPhaseRef.current = 'idle';
+        dispatch({ type: 'restart' });
+        return;
+      }
+      // Beendet oder schon vorbei: Der Server hat dabei aufgeräumt.
+      if (result.status === 'ended' || result.status === 'not_active') {
+        endPhaseRef.current = 'over';
+        showAccessPage(result.status === 'ended' ? 'ended' : 'expired');
+        return;
+      }
+      const expiredMeanwhile = endPhaseRef.current === 'expired_while_ending';
+      endPhaseRef.current = 'idle';
+      if (expiredMeanwhile) accessExpired();
+      else dispatch({ type: 'end_access_failed' });
+    })();
+  }, [staffAccess, showAccessPage, accessExpired, dispatch]);
+
+  // Hinein mit eigenem Eintrag samt Marke des Zugriffs, damit Zurück zwischen den Seiten des Bereichs wechselt; hinaus
+  // (Logo, Zurück hinter die erste Seite) zur Übersicht der Annahme.
+  const toOwner = useCallback(() => {
+    if (accessStartedAt === null) return;
+    window.history.pushState(ownerAreaEntry(accessStartedAt), '', OWNER_PATH);
+    dispatch({ type: 'operator_area', area: 'owner' });
+  }, [accessStartedAt, dispatch]);
+  const toAnnahme = useCallback(() => {
+    window.history.replaceState(null, '', pathForView('orders'));
+    dispatch({ type: 'operator_area', area: 'annahme' });
+  }, [dispatch]);
+
+  return { showAccessPage, accessExpired, endAccess, toOwner, toAnnahme, onAccessCheck };
+}

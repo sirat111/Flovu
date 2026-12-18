@@ -137,6 +137,16 @@ function sheet(): HTMLElement {
 }
 
 describe('TodaySheet with an open reprint notice', () => {
+  it('asks to acknowledge first as long as nobody did, without the notice on top', async () => {
+    renderSheet([{ ...order(NOTICE), acknowledged: false }]);
+
+    await waitFor(() => expect(statusText(sheet())).toContain('Erst in der Übersicht quittieren'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(
+      within(sheet()).getByText(/Erst in der Übersicht quittieren/, { selector: '.warn-note' }),
+    ).toBeDefined();
+  });
+
   it('shows the notice over the sheet, which is out of reach meanwhile', async () => {
     renderSheet([order(NOTICE)]);
 

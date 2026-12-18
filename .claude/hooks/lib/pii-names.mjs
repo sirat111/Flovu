@@ -13,7 +13,8 @@ export const PII_NAMES = [
   'owner_name', 'employee_name', 'address', 'address_line1', 'address_line2',
   'adresse', 'street', 'street_line', 'street_name', 'strasse', 'house_number', 'hausnummer',
   'postal_code', 'postcode', 'postleitzahl', 'zip', 'zip_code', 'plz', 'city_district', 'floor', 'email',
-  'ip', 'forwarded_for',
+  'ip', 'forwarded_for', 'company_name', 'tax_number', 'vat_id', 'contact_city', 'billing_city',
+  'contact_country', 'billing_country',
   // Freitext und Gesprächsinhalte
   'note', 'comment', 'driver_hint', 'discrepancy_reason', 'draft', 'summary', 'quote_summary', 'transcript', 'transcript_object',
   'transcript_with_tool_calls', 'call_summary', 'call_analysis', 'custom_analysis_data',

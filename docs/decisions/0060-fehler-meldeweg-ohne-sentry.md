@@ -86,7 +86,15 @@ Mitgegeben werden nur Route `none`, der feste `error_type`, höchstens ein SQLST
 
 Öffnet der eingestellte Schlüssel das Geheimnis eines Betreiber-Kontos nicht, geht das als `server.unexpected` mit der Fehlerklasse `OperatorTotpKeyMismatch` an den Meldepunkt.
 
+*Nachtrag 2026-12-16 (AP-229, Notdruck, [ADR 0010](0010-bon-nach-quittierung-hier-essen-raus-nie-abgeholt.md)):* Neue Fehlerart `server.print_unacknowledged_skipped` — eine Bestellung hat niemand quittiert, und auch von selbst kam kein Bon: kein aktiver Drucker (`error_type` `no_printer`, je Vorfall einmal) oder ein gescheiterter Takt `print_timeout` (`tenant_failed`, `scan_failed`, `pass_failed`). Eigene Art neben `server.print_first_bon_skipped`, weil hier im Laden noch niemand von der Bestellung weiß. Welche Bestellung scheiterte, steht nur als Kennung im Log (`unacknowledged_print_failed`).
+
 *Nachtrag 2026-12-11 (Startprobe des Betreiber-Zugangs):* `server.operator_db_unreachable` — beim Start nimmt die Datenbank den Zugang `fluvo_operator` nicht an oder antwortet nicht. Der Server läuft für die Restaurants weiter. Gemeldet wird einmal je Start, nur mit dem SQLSTATE in `error_code` (fehlt, wenn die Datenbank nicht antwortete), ohne Fehlerobjekt, Fehlertext und Rechnernamen.
+
+*Nachtrag 2026-12-16 (Live-Meldung, [ADR 0076](0076-live-meldung-sse-und-signal-aus-der-datenbank.md)):* Drei neue Fehlerarten, nur mit festem Typ, nie mit Inhalt oder Zugangsdaten:
+
+- `server.live_signals_failed` — die lauschende Datenbank-Verbindung: `connection_lost` (je Ausfall einmal; die Tablets fragen so lange selbst nach), `payload_unreadable` oder `subscriber_failed` (beide deuten auf einen Fehler im Code).
+- `client.sound_unavailable` — das Tablet kann keinen Ton abspielen. Ein nur gesperrter Ton wird nicht gemeldet, er steht als Hinweis auf dem Bildschirm.
+- `client.wake_lock_failed` — das Tablet hält den Bildschirm nicht an, weil es das nicht kann oder ablehnt; je Hülle einmal.
 
 *Nachtrag 2026-12-10 (AP-210 V4.4, `create_order`, [ADR 0070](0070-angebot-mit-nummer.md)):* Neue Fehlerart `server.voice_order_unavailable` — `create_order` bekam 503, damit Retell wiederholt: Die Frist von 6 s war um (`error_type` `deadline`) oder der Anruf gesperrt (`call_busy`). Gedrosselt einmal je Fenster und Restaurant mit eigenem Tor; die Logzeile zur Meldung nennt die Zahl der unterdrückten. Die Meldung trägt nur Route, Tenant-ID (fehlt, wenn die Frist vor der Zuordnung des Agenten ablief) und den festen Grund, nie Angebotsnummer, Name, Adresse oder Rufnummer. Ein Angebot, das nach Ablauf der Frist von `quote_order` nicht mehr festgeschrieben wird, meldet nichts Zusätzliches (`deadline_passed`); den Fristablauf meldet schon `server.voice_check_deadline`. Das Ende eines Anrufs wartet je Wartestelle nur noch 2 s statt 3 s.
 

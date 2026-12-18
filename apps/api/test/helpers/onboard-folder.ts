@@ -37,12 +37,17 @@ const BOM = String.fromCharCode(0xfeff);
 
 export const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text);
 
+// Erfundene zweite Nummer zum Durchstellen, Pflicht in restaurant.csv; sie darf in keiner Ausgabe stehen.
+export const TEST_TRANSFER_PHONE = '+49 30 23125 919';
+
 export function restaurantCsv(
   name: string = RESTAURANT_NAME,
   timezone = 'Europe/Berlin',
   cutoff = '04:00',
 ): Uint8Array {
-  return bytesOf(`${BOM}Name;Zeitzone;Tagesgrenze\r\n${name};${timezone};${cutoff}\r\n`);
+  return bytesOf(
+    `${BOM}Name;Zeitzone;Tagesgrenze;Durchstellnummer\r\n${name};${timezone};${cutoff};${TEST_TRANSFER_PHONE}\r\n`,
+  );
 }
 
 // Erfundene Adresse und Telefon des Restaurants; keiner der Werte darf in einer Ausgabe stehen. Die PLZ enthält keine
@@ -56,14 +61,14 @@ export const TEST_CONTACT = {
 
 type ContactCells = Readonly<Record<keyof typeof TEST_CONTACT, string>>;
 
-// restaurant.csv mit den vier Kontaktspalten hinter den drei Pflichtspalten.
+// restaurant.csv mit den vier Kontaktspalten hinter den drei ersten Pflichtspalten, die Durchstellnummer am Ende.
 export function restaurantCsvWithContact(
   contact: ContactCells = TEST_CONTACT,
   name: string = RESTAURANT_NAME,
   timezone = 'Europe/Berlin',
   cutoff = '04:00',
 ): Uint8Array {
-  const header = 'Name;Zeitzone;Tagesgrenze;Straße und Hausnummer;PLZ;Ort;Telefon';
+  const header = 'Name;Zeitzone;Tagesgrenze;Straße und Hausnummer;PLZ;Ort;Telefon;Durchstellnummer';
   const row = [
     name,
     timezone,
@@ -72,6 +77,7 @@ export function restaurantCsvWithContact(
     contact.postal_code,
     contact.city,
     contact.phone,
+    TEST_TRANSFER_PHONE,
   ].join(';');
   return bytesOf(`${BOM}${header}\r\n${row}\r\n`);
 }

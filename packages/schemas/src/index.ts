@@ -145,6 +145,23 @@ export {
   type TenantAreaCodeChangedPayload,
   TenantAreaCodeChangedPayloadSchema,
 } from './tenant-area-code.js';
+export {
+  checkTransferPhone,
+  type SetTenantTransferPhoneBody,
+  SetTenantTransferPhoneBodySchema,
+  type SetTenantTransferPhoneInput,
+  SetTenantTransferPhoneInputSchema,
+  type SetTenantTransferPhoneResult,
+  SetTenantTransferPhoneResultSchema,
+  type TenantTransferPhone,
+  type TenantTransferPhoneChangedPayload,
+  TenantTransferPhoneChangedPayloadSchema,
+  TenantTransferPhoneSchema,
+  type TransferPhone,
+  type TransferPhoneCheck,
+  TransferPhoneFormatSchema,
+  TransferPhoneSchema,
+} from './tenant-transfer-phone.js';
 // Loeschweg fuer Personendaten und Loeschregister (ADR 0066 Abschnitte 4 und 7).
 export {
   EraseScopeSchema,
@@ -966,7 +983,7 @@ export {
 } from './operator-audit-action.js';
 // Verzeichnis der Restaurants im Betreiber-Teil (ADR 0069, Nachtrag 2026-12-10).
 export { TenantDirectoryEntrySchema, type TenantDirectoryEntry } from './tenant-directory.js';
-// Kundenliste des Betreiber-Bereichs: Antworten der beiden Lesewege.
+// Kundenliste des Betreiber-Bereichs und der Weg in den Betrieb eines Kunden (ADR 0075).
 export {
   OperatorCustomerSchema,
   type OperatorCustomer,
@@ -974,7 +991,54 @@ export {
   type OperatorCustomersResponse,
   OperatorCustomerResponseSchema,
   type OperatorCustomerResponse,
+  OperatorCustomerAccessBodySchema,
+  type OperatorCustomerAccessBody,
+  OperatorCustomerAccessResponseSchema,
+  type OperatorCustomerAccessResponse,
 } from './operator-customers.js';
+// Preisliste des Betreiber-Bereichs: Fassungen, Antworten der drei Wege und Umrechner für getippte Werte.
+export {
+  PRICE_LIST_MODULES,
+  PriceListModuleSchema,
+  type PriceListModule,
+  PRICE_LIST_MAX_CENTS,
+  PRICE_LIST_MAX_COMMISSION_BP,
+  PriceListDateSchema,
+  PriceListTermsSchema,
+  type PriceListTerms,
+  StoredPriceListVersionSchema,
+  type StoredPriceListVersion,
+  PRICE_LIST_STATUSES,
+  PriceListStatusSchema,
+  type PriceListStatus,
+  PriceListVersionSchema,
+  type PriceListVersion,
+  OperatorPriceListResponseSchema,
+  type OperatorPriceListResponse,
+  OperatorPriceListOnDateResponseSchema,
+  type OperatorPriceListOnDateResponse,
+  CreatePriceListVersionBodySchema,
+  type CreatePriceListVersionBody,
+  CreatePriceListVersionResponseSchema,
+  type CreatePriceListVersionResponse,
+  CreatePriceListVersionErrorSchema,
+  type CreatePriceListVersionError,
+  parseEuroToCents,
+  parsePercentToBasisPoints,
+} from './operator-price-list.js';
+// Rechnungsdaten je Kunde im Betreiber-Bereich (ADR 0069, Nachtrag 2026-12-16): Felder, Speichern und Antworten.
+export {
+  OPERATOR_BILLING_DETAIL_FIELDS,
+  OPERATOR_BILLING_DETAIL_MAX_LENGTHS,
+  OperatorBillingDetailsSchema,
+  type OperatorBillingDetails,
+  OperatorBillingDetailsVersionSchema,
+  OperatorSaveBillingDetailsBodySchema,
+  OperatorBillingDetailsResponseSchema,
+  type OperatorBillingDetailsResponse,
+  OperatorBillingDetailsSavedResponseSchema,
+  type OperatorBillingDetailsSavedResponse,
+} from './operator-billing-details.js';
 // Anmeldung am Betreiber-Bereich (ADR 0071): Kontoname und Anmelde-Body.
 export {
   OPERATOR_LOGIN_NAME_PATTERN,
@@ -994,6 +1058,14 @@ export {
   AcknowledgeOrderResultSchema,
   type AcknowledgeOrderResult,
 } from './acknowledge-order.js';
+export {
+  RecordUnacknowledgedPrintErrorSchema,
+  RecordUnacknowledgedPrintInputSchema,
+  RecordUnacknowledgedPrintResultSchema,
+  type RecordUnacknowledgedPrintError,
+  type RecordUnacknowledgedPrintInput,
+  type RecordUnacknowledgedPrintResult,
+} from './record-unacknowledged-print.js';
 export {
   CompleteDeliveryAddressInputSchema,
   type CompleteDeliveryAddressInput,
@@ -1565,6 +1637,15 @@ export {
   ResolveCallbackTicketResponseSchema,
   type ResolveCallbackTicketResponse,
 } from './http/callback-ticket-list.js';
+// Live-Meldung am Annahme-Tablet: Kennungen und Zahlen ohne Personendaten (ADR 0076).
+export {
+  LIVE_STATE_CALLBACK_LIMIT,
+  LIVE_STREAM_BEAT_MS,
+  LIVE_STREAM_EVENTS,
+  LIVE_STREAM_SILENCE_MS,
+  LiveStateSchema,
+  type LiveState,
+} from './http/live-state.js';
 
 // HTTP-Grenze: Tageszahlen mit Summe laut Bons (nur Anzeige, ADR 0033) und Öffnungsstand der Inhaber-Übersicht
 export {
@@ -1989,6 +2070,7 @@ export {
   RETELL_FUNCTIONS_PATH,
   RETELL_EVENTS_PATH,
   RETELL_SETUP_LIMITS,
+  RETELL_LISTENING_NODE_IDS,
   VOICE_FUNCTION_DEADLINE_MS,
   VOICE_CREATE_ORDER_DEADLINE_MS,
   RETELL_FUNCTION_TIMEOUT_MARGIN_MS,
@@ -2020,8 +2102,11 @@ export {
   RetellTransitionConditionSchema,
   RetellEdgeSchema,
   type RetellEdge,
+  RETELL_MODELS,
   RETELL_NODE_TYPES,
+  RetellModelSchema,
   RetellNodeTypeSchema,
+  type RetellModel,
   type RetellNodeType,
   RetellNodeSchema,
   type RetellNode,
@@ -2099,3 +2184,22 @@ export {
   type RetellListCallsItem,
   type RetellListCallsPage,
 } from './voice-retell.js';
+export {
+  AiIntakeDecisionSchema,
+  type AiIntakeDecision,
+  AiIntakeStateSchema,
+  type AiIntakeState,
+  AiIntakeReadResponseSchema,
+  type AiIntakeReadResponse,
+  SetAiIntakeBodySchema,
+  type SetAiIntakeBody,
+  SetAiIntakeInputSchema,
+  type SetAiIntakeInput,
+  SetAiIntakeResponseSchema,
+  type SetAiIntakeResponse,
+  VoiceIntakeSwitchedPayloadSchema,
+  type VoiceIntakeSwitchedPayload,
+} from './ai-intake.js';
+
+// Zugriff des Betreibers im Browser: Name des Merkers und Seiten des Einloese-Wegs, geteilt von Server und App
+export { STAFF_ACCESS_MARK_COOKIE_NAME, STAFF_ACCESS_PAGE_PATHS } from './staff-access-browser.js';

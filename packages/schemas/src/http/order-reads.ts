@@ -154,6 +154,10 @@ export const OrderListBaseShape = {
   // Ein Pflicht-Hinweis ist offen (ADR 0022 Punkt 9): Der Fahrer-Bon stimmt nicht mehr, die Liste zeigt es schon. Fehlt
   // das Feld, ist keiner offen. Ob, sagt nur der Server, nach derselben Ableitung wie das Detail.
   reprint_notice_open: z.literal(true).optional(),
+  // Der Bon kam ohne Quittieren von selbst (FA-06 2a), und der Drucker hat jedes Exemplar bestaetigt. Unabhaengig von
+  // `acknowledged`: Das Merkmal bleibt, wenn danach quittiert wird. Fehlt das Feld, gab es keinen Notdruck, oder er
+  // liegt noch nicht auf Papier; gelesen nur in der offenen Liste.
+  printed_unacknowledged: z.literal(true).optional(),
 } as const;
 
 // Adresse nur bei Lieferung (gilt für Listen und Detail).

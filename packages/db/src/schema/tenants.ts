@@ -8,7 +8,10 @@ const NOT_BLANK = '[^\\s\\u00a0\\u1680\\u2000-\\u200b\\u2028\\u2029\\u202f\\u205
 // Adresse und Telefon des Restaurants: NULL heisst nicht gesetzt, nie ein leerer Text, dieselben Hoechstlaengen wie das
 // Schema. Zweites Netz hinter der Pruefung im Kern, aber nur fuer Leere und Laenge: Zeichenregel und
 // Telefonformat prueft allein der Kern. Feste Spaltennamen aus dieser Datei, keine Eingabe.
-function contactCheck(column: 'street_line' | 'postal_code' | 'city' | 'phone', max: number) {
+function contactCheck(
+  column: 'street_line' | 'postal_code' | 'city' | 'phone' | 'transfer_phone',
+  max: number,
+) {
   return check(
     `tenants_${column}_ck`,
     sql.raw(`${column} is null or (${column} ~ '${NOT_BLANK}' and length(${column}) <= ${max})`),
@@ -43,6 +46,10 @@ export const tenants = pgTable(
     // ohne 0 und ohne +. NULL heisst: keine Vorwahl, Ortsnummern bleiben ihre Ziffern. Gesetzt nur ueber
     // `setTenantAreaCode`, das den Bestand in derselben Transaktion nachzieht.
     areaCode: text('area_code'),
+    // Zweite Nummer zum Durchstellen (Nachtrag ADR 0013), E.164: an sie stellt die KI durch, wenn das Annahme-Geraet
+    // nicht erreichbar ist. Pflicht beim Einrichten; NULL nur bei Restaurants aus der Zeit davor. Kann ein privates
+    // Handy sein. Aendert nur der Inhaber ueber `setTenantTransferPhone`.
+    transferPhone: text('transfer_phone'),
     // Loeschfristen in Monaten (ADR 0066 Abschnitt 6): Kundeneintrag ab letzter Bestellung, Kundendaten in Bestellungen
     // ab Bestelldatum. Nur der Inhaber aendert sie; die Durchsicht liest sie.
     customerEntryRetentionMonths: integer('customer_entry_retention_months').notNull().default(24),
@@ -69,6 +76,12 @@ export const tenants = pgTable(
     contactCheck('postal_code', 20),
     contactCheck('city', 100),
     contactCheck('phone', 50),
+    contactCheck('transfer_phone', 50),
+    // Zweites Netz hinter `TransferPhoneSchema`: nur deutsches E.164; die erlaubten Bloecke prueft allein der Kern.
+    check(
+      'tenants_transfer_phone_e164_ck',
+      sql`transfer_phone is null or transfer_phone ~ '^\+49[1-9][0-9]{4,13}$'`,
+    ),
     // Zweites Netz hinter `AreaCodeSchema`.
     check('tenants_area_code_ck', sql`area_code is null or area_code ~ '^[2-9][0-9]{1,4}$'`),
     // Zweites Netz hinter `RetentionMonthsSchema`: 1 bis 24 Monate.

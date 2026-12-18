@@ -1,7 +1,7 @@
 # FA-13: KI-Annahme ein- und ausschalten (Overflow)
 
 - **Status:** mit Sirat durchgegangen
-- **Stand:** 2026-10-06
+- **Stand:** 2026-12-17 — KI an/aus gebaut (AP-236, wirkt mit V3c-a), Leitungs-Modi und Tastencode offen
 
 | | |
 |---|---|
@@ -114,7 +114,7 @@ Dieser Weg steuert **nicht** das bloße An/Aus, sondern **wann** die KI im Overf
 - **Prozessschritt:** P? „KI-Annahme an/aus schalten" (Betriebseinstellung, K2 noch offen)
 - **Zustandsübergänge:** **keiner** an einer Bestellung — geschaltet wird eine Tenant-/Betriebseinstellung (Overflow-Modus), kein Bestellstatus
 - **Technische Anwendungsfälle:** TU-? (Overflow-Flag setzen, Modus/Klingeldauer merken + anbieterrichtigen Tastencode anzeigen, Wirkung auf Rufumleitung/Voice-Plattform, Anzeige des Zustands; Zuordnung in K7). Abhängig von AP-001.
-- **Verträge / Events:** Overflow-Modus und gewählter Klingeldauer-Modus (`nach_x_sek` / `sofort` / `aus`) als Teil der Entitlements/Tenant-Konfiguration ([FEST 5]); Umschaltung als Ereignis (vorläufig `tenant.ai_intake_toggled` bzw. `tenant.ai_ring_mode_set`, personenfrei, K6 noch offen)
+- **Verträge / Events:** Overflow-Modus und gewählter Klingeldauer-Modus (`nach_x_sek` / `sofort` / `aus`) als Teil der Entitlements/Tenant-Konfiguration ([FEST 5]); Umschaltung als Ereignis `voice_intake.switched` mit Payload `{from, to}`, personenfrei, im Inhaber-Protokoll; für den Klingeldauer-Modus vorläufig `tenant.ai_ring_mode_set` (K6 noch offen)
 - **Testszenarien:** FA-13-T1 … FA-13-T14 (Tabelle oben)
 - **Nachbar-Fälle:** FA-01 (KI nimmt Anruf an — nur wenn „an"), FA-03 (KI übergibt an Menschen), FA-21 (Betreiber bucht/sperrt das Modul), FA-18 (Öffnungszeiten, Pausenzeiten), FA-14 (Umschalten/Betrieb ohne Internet), FA-23 (Annahmestopp — Abgrenzung), FA-20 (Telefonanbieter → anbieterrichtige Codes), AP-001 (Rufumleitung, Variante X/D5)
 

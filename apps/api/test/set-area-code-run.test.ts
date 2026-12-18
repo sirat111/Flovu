@@ -156,6 +156,15 @@ describe('pnpm tenant:area-code', () => {
     expect(refused.err).toContain('invalid_input');
   });
 
+  it('explains a refusal because the phone would equal the transfer phone', async () => {
+    const r = await run(['--tenant', TENANT_ID, '--area-code', '30'], {
+      setAreaCode: async () => ({ ok: false, error: 'same_as_main_phone' }),
+    });
+    expect(r.code).toBe(1);
+    expect(r.err).toContain('Unter dieser Vorwahl wäre das Telefon gleich der Durchstellnummer.');
+    expect(r.err).toContain('Nichts umgestellt');
+  });
+
   it('reports a database failure with class and SQLSTATE only', async () => {
     const failure = Object.assign(new Error('duplicate key value violates "+49 30 23125 042"'), {
       code: '23505',

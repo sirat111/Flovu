@@ -113,6 +113,15 @@ export function clientRouteOf(url: string): ClientErrorRoute {
   return best === undefined ? UNMATCHED_ROUTE : best.route;
 }
 
+// Im Betreiber-Zugriff (ADR 0075) weist der Server jede Meldung ab (403). Erkennt die App eine Sitzung des Betreibers,
+// auch ohne Merker-Cookie beim Start, hält sie den Meldeweg an: Nichts wird angenommen, und schon Gesammeltes geht
+// nicht mehr hinaus, statt still abgewiesen zu werden.
+let withheld = false;
+
+export function withholdClientErrorReports(on: boolean): void {
+  withheld = on;
+}
+
 interface Pending {
   readonly kind: ClientErrorKind;
   readonly errorType: ClientErrorType;
@@ -171,7 +180,7 @@ export function createClientErrorReporter(
     const items = [...pending.values()];
     pending.clear();
     const t = options.now();
-    if (items.length === 0 || t < mutedUntil || !options.isOnline()) return;
+    if (items.length === 0 || withheld || t < mutedUntil || !options.isOnline()) return;
     const reports: ClientErrorReport[] = [];
     for (const item of items) {
       if (!admit(t)) break;
@@ -192,7 +201,7 @@ export function createClientErrorReporter(
   return {
     report(kind, detail = {}) {
       try {
-        if (!options.isOnline() || options.now() < mutedUntil) return;
+        if (withheld || !options.isOnline() || options.now() < mutedUntil) return;
         const errorType = clientErrorTypeOf(detail.error);
         const route = detail.route ?? APP_ROUTE;
         const orderId =
@@ -228,7 +237,7 @@ export function installClientErrorReporter(reporter: ClientErrorReporter | null)
 // Melden von ueberall in der App. Wirft nie.
 export function reportClientError(kind: ClientErrorKind, detail?: ClientErrorDetail): void {
   try {
-    installed?.report(kind, detail);
+    if (!withheld) installed?.report(kind, detail);
   } catch {
     // Das Melden darf die App nie stoeren.
   }

@@ -17,7 +17,7 @@ import type { OrderCheckContext } from './order-check-context.js';
 import { quoteOrder } from './order-quote.js';
 import { readOrderingMenu } from './ordering-menu.js';
 import { withoutLeadingArticles } from './spoken-articles.js';
-import { pickBySpokenSize } from './spoken-size.js';
+import { pickBySizeWord, pickBySpokenSize } from './spoken-size.js';
 import { readTenantClock } from './tenant-clock.js';
 
 // Artikel pruefen: nur bestellbare Artikel der Karte, Groesse, Extras und Zutaten, die weg sollen, per Namen zugeordnet
@@ -42,8 +42,9 @@ export async function checkMenuItem(
     item_name: item.name,
   } as const;
 
-  // Die Antwort auf `ask_size` kommt als ID aus deren Liste; sie wird nie ueber den Namen aufgeloest. Eine fremde
-  // Groessen-, Wahl-, Extra- oder Zutaten-ID hat Vorrang vor allem anderen, auch vor „aus“, wie in der Angebotspruefung.
+  // Eine Groessen-ID gilt, wie sie ist; sonst loest `pickVariant` die Worte des Gastes auf, auch die Antwort auf
+  // `ask_size`, und fragt bei Zweifel erneut. Eine fremde Groessen-, Wahl-, Extra- oder Zutaten-ID hat Vorrang vor allem
+  // anderen, auch vor „aus“, wie in der Angebotspruefung.
   const variant =
     args.variant_id === undefined
       ? pickVariant(item.variants, args.size)
@@ -344,8 +345,8 @@ function distinctByName<T extends { readonly name: string }>(items: readonly T[]
 }
 
 // Ohne Groesse nur bei einer einzigen; sonst genau eine Groesse gleichen Namens, oder genau eine, deren Name mit der
-// Angabe beginnt. Passt kein Name, zaehlt das gesprochene Mass („zweiunddreissig Zentimeter“ fuer „32 cm“). Mehrere oder
-// keine: nachfragen, nie raten.
+// Angabe beginnt. Passt kein Name, zaehlt das gesprochene Mass („zweiunddreissig Zentimeter“ fuer „32 cm“), zuletzt
+// eine Stufe („die grosse“). Mehrere oder keine: nachfragen, nie raten.
 function pickVariant(
   variants: readonly OrderingMenuVariant[],
   size: string | undefined,
@@ -361,7 +362,7 @@ function pickVariant(
   if (equal.length > 0) return equal.length === 1 ? (equal[0]?.v ?? null) : null;
   const prefixed = names.filter((n) => n.name.startsWith(wanted));
   if (prefixed.length > 0) return prefixed.length === 1 ? (prefixed[0]?.v ?? null) : null;
-  return pickBySpokenSize(variants, size);
+  return pickBySpokenSize(variants, size) ?? pickBySizeWord(variants, size);
 }
 
 // Ein Extra oder eine Zutat des Gerichts, in der Reihenfolge der Karte.

@@ -68,8 +68,8 @@ describe('owner log areas', () => {
     }
   });
 
-  it('keeps the area for AI and stop empty until it has events', () => {
-    expect(ownerLogTypesOf('ki_stop')).toEqual([]);
+  it('reads switching the AI intake under AI and stop', () => {
+    expect(ownerLogTypesOf('ki_stop')).toEqual(['voice_intake.switched']);
     expect(ownerLogTypesOf('menu')).toContain('menu_item.availability_changed');
     expect(ownerLogTypesOf('hours_zones')).toContain('closure.added');
     expect(ownerLogTypesOf('people')).toContain('device.revoked');
@@ -118,6 +118,34 @@ describe('OwnerLogEntrySchema', () => {
 
   it('rejects any extra field, so nothing slips into the answer', () => {
     expect(OwnerLogEntrySchema.safeParse({ ...entry, order_id: ID }).success).toBe(false);
+    expect(
+      OwnerLogEntrySchema.safeParse({
+        ...entry,
+        change: { ...entry.change, contact_phone: '+49 30 23125 001' },
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe('OwnerLogEntrySchema for switching the AI intake', () => {
+  const entry = {
+    id: ID,
+    at: '2026-12-15T11:00:00.000Z',
+    area: 'ki_stop',
+    actor: { kind: 'staff', name: 'Jana (erfunden)', role: 'annahme' },
+    warning_confirmed: false,
+    change: { type: 'voice_intake.switched', from: false, to: true },
+  };
+
+  it('accepts the switch with old and new value under AI and stop', () => {
+    expect(OwnerLogEntrySchema.safeParse(entry).success).toBe(true);
+  });
+
+  it('rejects it in another area, with a value as text or with an extra field', () => {
+    expect(OwnerLogEntrySchema.safeParse({ ...entry, area: 'hours_zones' }).success).toBe(false);
+    expect(
+      OwnerLogEntrySchema.safeParse({ ...entry, change: { ...entry.change, to: 'an' } }).success,
+    ).toBe(false);
     expect(
       OwnerLogEntrySchema.safeParse({
         ...entry,

@@ -208,10 +208,10 @@ async function run(argv: readonly string[], overrides: Partial<OnboardPorts> = {
       invitations.push(input);
       return fake.createInvitation(input, deps);
     },
-    importMenu: (tenantId, plan, deps, options, contact, deliverySetup) => {
+    importMenu: (tenantId, plan, deps, options, contact, deliverySetup, transferPhone) => {
       steps.push(`importMenu:${tenantId}`);
       imports.push({ tenantId, options, deliverySetup });
-      return fake.importMenu(tenantId, plan, deps, options, contact, deliverySetup);
+      return fake.importMenu(tenantId, plan, deps, options, contact, deliverySetup, transferPhone);
     },
     menuIsEmpty: (tenantId) => {
       steps.push(`menuIsEmpty:${tenantId}`);

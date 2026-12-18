@@ -5,6 +5,7 @@ import { AuthPeopleBodySchema, SignInBodySchema, type SignInResponse } from '@fl
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
 import { clearStaffAccessCookie, COOKIE_NAME, SESSION_COOKIE_OPTIONS } from '../plugins/auth.js';
+import { clearStaffAccessMark } from '../staff-access/access-mark.js';
 import { throttlePreHandler, type Throttle } from '../throttle.js';
 
 // Anmeldung (ADR 0025): falscher PIN, unbekannte Person und unbekanntes Geraet ergeben dasselbe
@@ -71,6 +72,7 @@ export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, opt
       maxAge: maxAgeSeconds,
     });
     clearStaffAccessCookie(request, reply);
+    clearStaffAccessMark(request, reply);
     return reply
       .code(200)
       .send({ user_id: result.user_id, role: result.role } satisfies SignInResponse);
@@ -103,6 +105,7 @@ export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, opt
     const result = await signOut(token);
     reply.clearCookie(COOKIE_NAME, SESSION_COOKIE_OPTIONS);
     clearStaffAccessCookie(request, reply);
+    clearStaffAccessMark(request, reply);
     if (!result.ok) return reply.code(401).send({ error: 'unauthorized' });
     return reply.code(204).send();
   });

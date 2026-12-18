@@ -463,6 +463,34 @@
       "when": 1797265882305,
       "tag": "0065_operator_customer_access",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1797423322356,
+      "tag": "0066_operator_price_list",
+      "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1797445617903,
+      "tag": "0067_operator_billing_details",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1797505084695,
+      "tag": "0068_voice_intake_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1797505861560,
+      "tag": "0069_transfer_phone",
+      "breakpoints": true
     }
   ]
 }

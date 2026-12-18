@@ -18,11 +18,18 @@ import { useMenu, usePlaces } from '../new-order/NewOrderPage';
 import { createDraft } from '../new-order/order-draft';
 import { ticketLinesOf } from '../new-order/ticket-lines';
 import { useSheetHistory } from '../new-order/use-sheet-history';
+import {
+  BlockedLine,
+  SheetReasonScope,
+  useBlockedReasonId,
+  useWriteLock,
+} from '../operator/write-lock';
 import { BlockedSaidRegion } from '../orders/BlockedSaidRegion';
 import { ORDER_TYPE_LABEL } from '../orders/format';
 import { useSheetEscape } from '../orders/use-sheet-escape';
 import { SheetPrintSaidRegion } from '../printing/print-said';
 import { useWorkHold } from '../pwa/work-holds';
+import { SheetLiveNote } from '../live/SheetLiveNote';
 import {
   REASON_TEXT,
   ageText,
@@ -33,6 +40,7 @@ import {
   ticketTitle,
 } from './callback-texts';
 import { fillFromTicket } from './ticket-draft';
+import { SheetHeadRow } from '../SheetHead';
 
 // Blatt eines Rückruf-Zettels (Prototyp annahme-uebersicht, rueckruf.js): groß die Nummer, darunter, was die KI schon
 // aufgenommen hat. Haupthandlung ist „In Annahme übernehmen“, mit einer Bestellung „Bestellung … ansehen“, sonst
@@ -330,7 +338,16 @@ export interface CallbackSheetProps {
   readonly onTakeOver: (places: readonly DeliveryPlace[] | null) => string | null;
 }
 
-export function CallbackSheet({
+// Der Grund der Sperre im Kopf gilt für das ganze Blatt, auch für die Verweise, die der Rumpf ausrechnet.
+export function CallbackSheet(props: CallbackSheetProps) {
+  return (
+    <SheetReasonScope>
+      <CallbackSheetBody {...props} />
+    </SheetReasonScope>
+  );
+}
+
+function CallbackSheetBody({
   ticket,
   gone,
   nowMs,
@@ -373,9 +390,14 @@ export function CallbackSheet({
     offline,
     onTakeOver,
   );
-  const why = offlineText(ticket);
+  // Im Betreiber-Zugriff ist der Zettel nur zu lesen (ADR 0075); der Grund geht der Störung vor.
+  const writeLock = useWriteLock();
+  const blocked = offline || writeLock !== null;
+  const why = writeLock ?? offlineText(ticket);
+  // Die Sperre des Zugriffs nennt der Kopf des Blatts; die Zeile hier wiederholt sie nicht.
+  const blockedBy = useBlockedReasonId(blocked ? why : null, whyId);
   const whenOnline = (run: () => void) => () => {
-    if (offline) setSaid((last) => ({ id: (last?.id ?? 0) + 1, text: why }));
+    if (blocked) setSaid((last) => ({ id: (last?.id ?? 0) + 1, text: why }));
     else run();
   };
   return (
@@ -391,14 +413,15 @@ export function CallbackSheet({
         aria-describedby={reasonId}
         onKeyDown={keepFocusInside}
       >
-        <div className="sheet__head">
+        <SheetHeadRow>
           <h2 id={titleId} ref={headingRef} tabIndex={-1}>
             {ticketTitle(ticket.created_at, nowMs, timezone)}
           </h2>
           <button type="button" className="btn sheet__close" onClick={onClose}>
             Schließen
           </button>
-        </div>
+        </SheetHeadRow>
+        <SheetLiveNote headingRef={headingRef} />
         <p className="call__why" id={reasonId}>
           <b>{REASON_TEXT[ticket.reason]}</b>
           <span>{`wartet ${ageText(ticket.created_at, nowMs)}`}</span>
@@ -407,11 +430,7 @@ export function CallbackSheet({
           ) : null}
         </p>
         {gone ? <GoneNote /> : null}
-        {offline && !gone ? (
-          <p className="blocked" id={whyId}>
-            {why}
-          </p>
-        ) : null}
+        {gone ? null : <BlockedLine why={blocked ? why : null} id={whyId} />}
         <PhoneBlock phone={ticket.callback_phone} />
         {ticket.incomplete ? <IncompleteNote /> : null}
         <TicketContent ticket={ticket} menu={menu} />
@@ -420,14 +439,14 @@ export function CallbackSheet({
           gone={gone}
           taking={taking}
           refusal={refusal}
-          blockedBy={offline ? whyId : undefined}
+          blockedBy={blockedBy}
           onShowOrder={onShowOrder}
           onTake={whenOnline(take)}
           onResolve={whenOnline(onResolve)}
         />
         {/* Die Ansagen stehen im Blatt: Was außerhalb von `aria-modal` liegt, hört ein Vorleser nicht. */}
         <p className="visually-hidden" role="status">
-          {gone ? GONE_TEXT : offline ? why : null}
+          {gone ? GONE_TEXT : blocked ? why : null}
         </p>
         <BlockedSaidRegion said={said === null ? null : { ...said, where: 'sheet' }} />
         <SheetPrintSaidRegion />

@@ -410,3 +410,62 @@ describe('Zeile: offener Pflicht-Hinweis', () => {
     expect(screen.getByRole('button', { name: 'Bestellung 0600 öffnen' })).toBeTruthy();
   });
 });
+
+describe('Zeile: ohne Quittieren gedruckt', () => {
+  function renderOne(fields: Partial<OpenOrderListItem>) {
+    const onAcknowledge = vi.fn();
+    render(
+      <OrderColumns
+        orders={[order({ channel: 'voice', ...fields })]}
+        timezone="Europe/Berlin"
+        businessDay={BUSINESS_DAY}
+        onOpen={() => undefined}
+        onAdvance={() => undefined}
+        onAcknowledge={onAcknowledge}
+      />,
+    );
+    return onAcknowledge;
+  }
+
+  it('sagt in „Quittieren“ als Text, dass der Bon schon gedruckt ist', () => {
+    renderOne({ acknowledged: false, printed_unacknowledged: true });
+
+    const lane = screen.getByRole('region', { name: /^Quittieren/ });
+    const mark = within(lane).getByText('unquittiert gedruckt');
+    expect(mark.closest('.row__sub')).not.toBeNull();
+    expect(mark.closest('.visually-hidden')).toBeNull();
+    // Der Knopf, der die Bestellung öffnet, nennt es schon: Vorgelesen wird es nur einmal.
+    expect(mark.closest('[aria-hidden="true"]')).not.toBeNull();
+  });
+
+  it('nennt es auch im Namen des Knopfs, der die Bestellung öffnet, neben „Adresse nachtragen“ in der Zeile', () => {
+    renderOne({
+      acknowledged: false,
+      printed_unacknowledged: true,
+      delivery_address_pending: true,
+    });
+
+    expect(
+      screen.getByRole('button', { name: 'Bestellung 0600 öffnen, unquittiert gedruckt' }),
+    ).toBeDefined();
+    expect(screen.getByText('Adresse nachtragen')).toBeDefined();
+  });
+
+  it('lässt den Knopf „Quittieren“ stehen, ein Tipp quittiert', () => {
+    const onAcknowledge = renderOne({ acknowledged: false, printed_unacknowledged: true });
+    expect(screen.getByText('unquittiert gedruckt')).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Quittieren/ }));
+
+    expect(onAcknowledge).toHaveBeenCalledWith('0f0f0f0f-0f0f-4f0f-8f0f-000000000600', '0600');
+  });
+
+  it.each([
+    ['nach dem Quittieren', { acknowledged: true, printed_unacknowledged: true }],
+    ['solange nichts gedruckt ist', { acknowledged: false }],
+  ] as const)('sagt es nicht %s', (_label, fields) => {
+    renderOne(fields);
+
+    expect(screen.queryByText(/unquittiert gedruckt/)).toBeNull();
+  });
+});

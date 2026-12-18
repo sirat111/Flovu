@@ -94,26 +94,59 @@ export function operatorAreaFromEnv(
   return { host: area.host, port: browserPort, totpKey: area.totpKey };
 }
 
-// Schalter fuer den Zugriff des Betreibers auf den Betrieb eines Restaurants (ADR 0075 Nachtrag 2026-12-14 Punkt 4):
-// genau `on` oder `off`, fehlend oder leer ist aus. Alles andere bricht den Start ab, statt still aus oder an zu sein;
-// ebenso `on` ohne Betreiber-Bereich, denn dann gaebe es weder Anmeldung noch Herkunft fuer den Einloese-Weg. Die
-// Meldung nennt nur Namen von Einstellungen, nie den Wert.
-const CUSTOMER_ACCESS = 'FLOVU_OPERATOR_CUSTOMER_ACCESS';
-const CustomerAccessSchema = z.enum(['off', 'on']);
+// Schalter einzelner Teile des Betreiber-Bereichs: genau `on` oder `off`, fehlend oder leer ist aus. Alles andere bricht
+// den Start ab, statt still aus oder an zu sein; ebenso `on` ohne Betreiber-Bereich, denn dann gaebe es die Wege dazu
+// nicht. Die Meldung nennt nur Namen von Einstellungen, nie den Wert.
+const SwitchSchema = z.enum(['off', 'on']);
 
-export function operatorCustomerAccessFromEnv(env: Env, operatorAreaOn: boolean): boolean {
-  const value = env[CUSTOMER_ACCESS];
-  const parsed = CustomerAccessSchema.safeParse(
-    value === undefined || value === '' ? 'off' : value,
-  );
+function operatorSwitchFromEnv(name: string, env: Env, operatorAreaOn: boolean): boolean {
+  const value = env[name];
+  const parsed = SwitchSchema.safeParse(value === undefined || value === '' ? 'off' : value);
   if (!parsed.success) {
-    throw new Error(`${CUSTOMER_ACCESS} ist ungueltig: erlaubt sind off oder on.`);
+    throw new Error(`${name} ist ungueltig: erlaubt sind off oder on.`);
   }
   if (parsed.data === 'off') return false;
   if (!operatorAreaOn) {
     throw new Error(
-      `${CUSTOMER_ACCESS} ist an, aber der Betreiber-Bereich ist aus (pruefe: ${FIELDS.join(', ')}).`,
+      `${name} ist an, aber der Betreiber-Bereich ist aus (pruefe: ${FIELDS.join(', ')}).`,
     );
   }
   return true;
+}
+
+// Zugriff des Betreibers auf den Betrieb eines Restaurants (ADR 0075 Nachtrag 2026-12-14 Punkt 4).
+const CUSTOMER_ACCESS = 'FLOVU_OPERATOR_CUSTOMER_ACCESS';
+
+export function operatorCustomerAccessFromEnv(env: Env, operatorAreaOn: boolean): boolean {
+  return operatorSwitchFromEnv(CUSTOMER_ACCESS, env, operatorAreaOn);
+}
+
+// Rechnungsdaten je Kunde (ADR 0069, Nachtrag 2026-12-16).
+export function operatorBillingDetailsFromEnv(env: Env, operatorAreaOn: boolean): boolean {
+  return operatorSwitchFromEnv('FLOVU_OPERATOR_BILLING_DETAILS', env, operatorAreaOn);
+}
+
+// Adresse der Restaurant-App aus Sicht des Browsers (Schema, Name, Port): Dorthin schickt die Betreiber-App das
+// Formular mit dem Einmal-Ticket, und nur diese Herkunft erlaubt ihre Content-Security-Policy dafuer. Hinter dem
+// Tuersteher ist es der oeffentliche Name. Ohne ihn kennt der Server seinen Namen nur auf dem eigenen Rechner; lauscht
+// er woanders, bricht der Start ab, statt eine Adresse zu raten. Die Meldung nennt nur Namen von Einstellungen.
+const LOCAL_RESTAURANT_HOSTS: ReadonlySet<string> = new Set(['127.0.0.1', 'localhost']);
+
+export interface RestaurantOriginSetting {
+  readonly host: string;
+  readonly port: number;
+  readonly tls?: unknown;
+  readonly publicHost?: string;
+}
+
+export function restaurantOriginFor(setting: RestaurantOriginSetting): string {
+  if (setting.publicHost !== undefined) return `https://${setting.publicHost}`;
+  if (!LOCAL_RESTAURANT_HOSTS.has(setting.host)) {
+    throw new Error(
+      `${CUSTOMER_ACCESS} ist an, aber die Adresse der Restaurant-App ist unbekannt: Der Zugriff geht nur hinter dem Türsteher (${PUBLIC_HOST}) oder auf 127.0.0.1 und localhost.`,
+    );
+  }
+  const scheme = setting.tls === undefined ? 'http' : 'https';
+  // `origin` laesst den Standard-Port des Schemas weg, wie der Browser.
+  return new URL(`${scheme}://${setting.host}:${setting.port}`).origin;
 }

@@ -1,5 +1,7 @@
 import type { OrderDetail, OrderType, ReprintNotice } from '@fluvo/schemas';
 import type { OrderCommandResult } from '../api/orders';
+import { COMMANDS_BLOCKED_ID } from '../connectivity/outage-notice';
+import { ACCESS_REASON_ID, WRITE_LOCK_REASON } from '../operator/write-lock';
 
 // Wie eine offene Bestellung endet, je Bestellart (K3, Piloten-Schnitt: die Annahme löst die Enden
 // aus). Abholung und Mitnehmen enden mit der Übergabe; bezahlt wird an der Kasse des Restaurants
@@ -30,7 +32,7 @@ export interface OrderTarget {
 export type EndSheetDetail = Pick<OrderDetail, 'customer' | 'total_cents' | 'manual_total'>;
 
 // Was das Blatt „Adresse nachtragen“ aus dem Detail nennt und vorbelegt; Personendaten wie oben.
-export type AddressSheetDetail = Pick<OrderDetail, 'customer' | 'total_cents'>;
+export type AddressSheetDetail = Pick<OrderDetail, 'customer' | 'total_cents' | 'acknowledged'>;
 
 // Was das Blatt „Notiz ändern“ nennt und vorbelegt; Personendaten wie oben.
 export type NoteSheetDetail = Pick<OrderDetail, 'customer' | 'total_cents'>;
@@ -96,7 +98,7 @@ export const COMMAND_FAILURE_TEXT: Readonly<Record<CommandFailure, string>> = {
 
 // Laeuft ein Befehl oder fehlt die Verbindung, sind alle Befehlsknoepfe `aria-disabled` (nicht
 // `disabled`): der Fokus bleibt stehen, und ein Tipp darf sagen, warum nichts geschieht. Der getippte
-// Quittieren-Knopf sagt „läuft“. `blockedReason` steht nur bei Ausfall da.
+// Quittieren-Knopf sagt „läuft“. `blockedReason` steht nur bei Ausfall oder im Betreiber-Zugriff da.
 export interface CommandLock {
   readonly locked: boolean;
   readonly acknowledgingId: string | null;
@@ -104,6 +106,20 @@ export interface CommandLock {
 }
 
 export const UNLOCKED: CommandLock = { locked: false, acknowledgingId: null };
+
+// Wo der Grund einer Sperre der Befehlsknöpfe steht: bei Ausfall in der Papier-Meldung über der Liste, im
+// Betreiber-Zugriff im Balken (ADR 0075); nie an jeder Zeile.
+export function blockedReasonIdOf(lock: CommandLock): string | undefined {
+  if (lock.blockedReason === undefined) return undefined;
+  return lock.blockedReason === WRITE_LOCK_REASON ? ACCESS_REASON_ID : COMMANDS_BLOCKED_ID;
+}
+
+// Ein Knopf, der ein Blatt öffnet, kündigt es an (`aria-haspopup`). Sperrt ihn ein Grund (Ausfall, Betreiber-Zugriff),
+// öffnet er keins und kündigt deshalb keins an; den Grund nennt er über `aria-describedby`. Ein laufender Befehl sperrt
+// nur kurz (Doppeltipp): Die Ankündigung bleibt, sonst wechselte die Rolle bei jedem Befehl.
+export function sheetPopupOf(lock: CommandLock): 'dialog' | undefined {
+  return lock.blockedReason === undefined ? 'dialog' : undefined;
+}
 
 export const BUSY_TEXT = 'Bitte warten, ein Befehl läuft.';
 

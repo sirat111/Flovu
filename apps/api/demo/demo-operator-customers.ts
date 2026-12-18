@@ -56,7 +56,12 @@ export async function createDemoCustomers(client: MaintenanceClient): Promise<De
     const created = await createTenant(
       client,
       randomUUID(),
-      { name: customer.name, timezone: TIMEZONE, business_day_cutoff: '05:00' },
+      {
+        name: customer.name,
+        timezone: TIMEZONE,
+        business_day_cutoff: '05:00',
+        transfer_phone: '+49 30 23125 902',
+      },
       { now: () => customer.createdAt, newId: () => randomUUID() },
     );
     if (!created.ok) return { ok: false, reason: 'not_created' };

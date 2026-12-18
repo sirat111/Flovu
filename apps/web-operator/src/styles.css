@@ -4,6 +4,11 @@
 @import '@fluvo-ds/tokens.css';
 @import '@fluvo-ds/bausteine.css';
 
+/* Breite der beiden Formulare: Anmelden und Code bestätigen */
+:root {
+  --op-form-width: 440px;
+}
+
 body {
   margin: 0;
   min-height: 100dvh;
@@ -30,7 +35,7 @@ body {
   grid-template-columns: minmax(0, 1fr);
   align-content: center;
   gap: var(--space-4);
-  max-width: 440px;
+  max-width: var(--op-form-width);
   min-height: 100dvh;
   margin: 0 auto;
   padding: var(--space-5);
@@ -168,6 +173,52 @@ body {
   margin: 0;
   font-size: var(--text-lg);
   font-weight: var(--weight-bold);
+}
+
+/* Preisliste: Stichtag und Knopf in einer Zeile, Eckdaten einer Fassung nebeneinander; schmal bricht beides um */
+a.btn {
+  text-decoration: none;
+}
+.op-start {
+  justify-self: start;
+}
+.op-block .table-wrap {
+  padding: 0;
+}
+.op-day {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-3);
+}
+.op-terms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-6);
+  margin: 0;
+}
+.op-terms dt {
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
+.op-terms dd {
+  margin: 0;
+  font-weight: var(--weight-semibold);
+}
+
+/* Weg in den Betrieb: Knopf so breit wie sein Text, die Code-Abfrage so schmal wie die Anmeldung. Die Knöpfe stehen
+   untereinander über die ganze Breite, damit „Wird geprüft …“ nichts verschiebt. */
+.op-enter {
+  justify-self: start;
+  white-space: normal;
+}
+.op-enter-form,
+.op-block > .note {
+  max-width: var(--op-form-width);
+}
+.op-enter-form__acts {
+  display: grid;
+  gap: var(--space-3);
 }
 
 @media (max-width: 640px) {

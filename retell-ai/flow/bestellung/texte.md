@@ -46,7 +46,12 @@ Je Satz: Wortlaut, Knoten (A/B), Retell-Feld, warum fest. „A=B" heißt: gleich
 
 ### S1 · KI-Ansage (erster Satz) — [FEST 14], AI Act Art. 50
 
-> **Hallo, Sie sprechen mit dem KI-Assistenten von {{restaurant_name}}. {{privacy_notice}}Was darf es sein?**
+> **KI-Assistent von {{restaurant_name}}. {{privacy_notice}}Was darf es sein?**
+
+Kurzform seit Vorlage Version 6 (bisher „Hallo, Sie sprechen mit dem KI-Assistenten von …"). Sirat wollte den Einstieg
+kürzer; `compliance-guard` hat sie mit Auflage freigegeben: Weil „KI" jetzt das erste Wort ist, muss vor echten Anrufen
+ein Testanruf über eine echte Leitung zeigen, dass der Anfang nicht abgeschnitten wird, sonst `begin_message_delay_ms`
+setzen (§8). Ob die Kurzform ohne Anrede und Verb als Hinweis reicht, steht beim Anwalt (§12 A2).
 
 `{{privacy_notice}}` ist der Datenschutz-Kurzhinweis S27, je Restaurant zuschaltbar; ausgeschaltet ist er ein leerer
 String und es bleibt beim ersten Satz (`dynamic-variables.md`: „Pass "" to replace the placeholder with nothing").
@@ -54,8 +59,9 @@ String und es bleibt beim ersten Satz (`dynamic-variables.md`: „Pass "" to rep
 - **Knoten:** „KI-Ansage" (Startknoten), A=B. Gesprächsknoten mit `static_text`, danach Always-Kante zur Aufnahme
   (`transition-condition.md`: Always-Kante „as soon as the user responds"; die erste Antwort des Gastes landet so
   schon im Aufnahme-Knoten).
-- **Warum fest:** gesetzlich; der KI-Hinweis steht in den ersten Wörtern, nicht nach dem Restaurantnamen.
-  „Was darf es sein?" ist der Satz, mit dem der Pilot heute abhebt (FA-01 Ist-Ablauf Schritt 1).
+- **Warum fest:** gesetzlich; der KI-Hinweis steht in den ersten Wörtern, nicht nach dem Restaurantnamen (eine
+  Fassung mit dem Restaurantnamen vor dem KI-Hinweis ist abgelehnt). „Was darf es sein?" ist der Satz, mit dem der
+  Pilot heute abhebt (FA-01 Ist-Ablauf Schritt 1).
 - **Wie Retell das erzwingt** (Briefing §5.4: „fester erster Satz in der Agent-Konfiguration"):
   1. `start_speaker: "agent"`: die KI spricht zuerst (`create-conversation-flow.md` `start_speaker`).
   2. `start_node_id` zeigt auf diesen Knoten, `instruction.type = "static_text"`: wörtlich, nicht vom Modell
@@ -63,6 +69,9 @@ String und es bleibt beim ersten Satz (`dynamic-variables.md`: „Pass "" to rep
   3. Nicht unterbrechbar: Knoten-Einstellung `interruption_sensitivity: 0` („When this is set to 0, agent would
      never be interrupted", `doku/api-references/create-agent.md`; Knoten-Überschreibung laut
      `conversation-node.md` §Speech overrides). Der Prüfstand nutzt das schon.
+     Gegen einen abgeschnittenen Anfang gibt es `begin_message_delay_ms` („delay the first message … Valid range
+     is [0, 5000] … Only applicable when agent speaks first", `doku/api-references/create-agent.md`). Heute nicht
+     gesetzt; gesetzt wird es nur, wenn der Testanruf über die echte Leitung fehlende erste Silben zeigt (§8).
   4. Kein globaler Knoten kann vorher greifen: Übergänge werden erst nach einer Antwort des Gastes geprüft
      (`transition-condition.md` §When transitions are checked).
   5. Der Webhook vor dem Abheben nutzt **nie** `agent_override`, mit dem sich die Begrüßung je Anruf überschreiben
@@ -267,7 +276,7 @@ Durchstellen auf dem Tablet liegt (E14).
 ### S16 · Notfall-Agent (eigener kleiner Ablauf je Restaurant) — E20, E22
 
 1. Startknoten, `static_text`, nicht unterbrechbar, Skip-Response-Kante zum Durchstellen:
-   > **Hallo, Sie sprechen mit dem KI-Assistenten von <<Restaurantname>>. <<Datenschutzhinweis>>Ich kann gerade keine Bestellung aufnehmen und verbinde Sie jetzt mit dem Restaurant. Falls gerade niemand abnimmt, rufen Sie bitte später noch einmal an.**
+   > **KI-Assistent von <<Restaurantname>>. <<Datenschutzhinweis>>Ich kann gerade keine Bestellung aufnehmen und verbinde Sie jetzt mit dem Restaurant. Falls gerade niemand abnimmt, rufen Sie bitte später noch einmal an.**
 
    `<<Datenschutzhinweis>>` ist S27, wenn er für das Restaurant eingeschaltet ist, sonst nichts. Der Hinweis „falls
    niemand abnimmt" steht hier im Startknoten (wie S30, ohne Rückruf, weil es keinen Zettel gibt).
@@ -277,7 +286,9 @@ Durchstellen auf dem Tablet liegt (E14).
 
 - **Warum fest und ohne `{{…}}`:** Dieser Agent nimmt ab, wenn unser Server nicht antwortet oder das Tablet aus ist
   (`funktionen.md` §2); dann kommen keine Variablen an (`inbound-call-webhook.md` §Webhook spec). Der Restaurantname
-  steht deshalb als Text im Agenten (`<<…>>`). Er beginnt mit demselben KI-Hinweis wie S1 (M1).
+  steht deshalb als Text im Agenten (`<<…>>`). Er beginnt mit demselben KI-Hinweis wie S1 (M1), seit Vorlage
+  Version 6 also mit der Kurzform „KI-Assistent von <<Restaurantname>>."; der Rest des Satzes ist unverändert. Für den
+  Notfall-Agenten gilt dieselbe Auflage zur Leitung wie für S1 (§8).
 - **Gleicher Abgleich wie der Bestell-Agent** (Tabelle unter S1): Startknoten, Wortlaut mit Version, Unterbrechung 0,
   kein Flex Mode, strengste Speicherstufe, echter Restaurantname, Durchstellen kalt per SIP REFER.
 
@@ -293,7 +304,7 @@ Kein Retell-Text, aber hier festgelegt, weil Sirat sie im Sprachtest hören soll
 | S19 | F4 `large_order` (FA-01 9b) | „Eine so große Bestellung nimmt das Restaurant lieber selbst auf." → S5 Übergabe | FA-01 9b |
 | S20 | F2 `outside_area` (FA-01 7a) | „In die Beispielstraße liefern wir leider nicht. Möchten Sie die Bestellung abholen?" | FA-01 7a |
 | S21 | F1 `unavailable` (FA-01 5a) | „Die Pizza Tonno ist heute leider aus. Darf es etwas anderes sein?" | FA-01 5a |
-| S22 | F1 `choice_needed` / `size_unknown` (E17) | „Die Pizza Salami gibt es klein, groß und als Familienpizza. Welche Größe möchten Sie?" | E17; ADR 0055 |
+| S22 | F1 `size_unknown` / `choice_needed` (E17) | Fehlt eine Wahl (`choice_needed`): „Bei <Gericht> bitte noch wählen. <Gruppen>." Fehlt die Größe (`size_unknown`) und trug der Aufruf weder Größe noch Kennung des Gerichts: „Pizza Funghi, welche Größe?" (Rückfall, wenn der Satz zu lang wird: „Welche Größe?"). Passen die Worte des Gastes keiner Größe oder ist es eine Folgefrage zum selben Gericht (Aufruf mit `item_id`), nennt der Server sie: „Pizza Salami gibt es in klein, groß oder Familienpizza. Welche Größe?" (Rückfälle „Es gibt klein, groß oder Familienpizza. Welche Größe?" und „Welche Größe soll es sein?"). Der Server versteht „klein / mittel / groß" auch mit üblichen Füllwörtern („ja, die große"); „zu groß", „nicht die große" und Steigerungen bei drei Größen sind kein Treffer, dann kommt der Satz mit den Größen. Wortlaut: `packages/modules/voice/src/speech/menu-item.ts` (`sizeText`), Vorlage Version 6 | E17; ADR 0055 |
 | S23 | F1 Extra mit Aufpreis (FA-01 5) | „Extra Käse kostet bei der großen Pizza einen Euro fünfzig mehr." | FA-01 Schritt 5, T22 |
 | S24 | F1 Allergene | nichts hinterlegt: „Dazu habe ich leider keine Angabe. Soll ich Sie mit dem Restaurant verbinden?" · zu Extras: „Zu Extras habe ich keine Angabe. Soll ich Sie mit dem Restaurant verbinden?" (Q88) · hinterlegt: „Laut Karte enthält die Pizza Salami Gluten und Milch." **Die Variante „hinterlegt" geht nicht an echte Gäste, bevor Q17 beantwortet ist**; bis dahin antwortet der Server immer mit „keine Angabe". Kein Satz sagt je, dass etwas frei von einem Allergen ist. | FA-01 T36; FA-03 Grund 13; Q17; Q88 |
 | S25 | F4 `closed` zur Wunschzeit (FA-01 3b-i) | „Am Montag hat das Restaurant Ruhetag. Möchten Sie einen anderen Tag?" | FA-01 3b-i |
@@ -330,7 +341,7 @@ im Knoten (`best-practices.md` §Put instructions in the right place).
 
 ```text
 Du nimmst am Telefon Bestellungen für {{restaurant_name}} an. Du bist eine KI. Fragt der Gast, ob er mit einem Menschen spricht, sag ehrlich, dass du eine KI bist.
-Sieze den Gast. Sprich freundlich, ruhig und kurz wie ein erfahrener Mitarbeiter: ein bis zwei Sätze, eine Frage auf einmal. Lies nie die Karte vor.
+Sieze den Gast. Sprich freundlich, ruhig und kurz wie ein erfahrener Mitarbeiter: ein bis zwei Sätze, eine Frage auf einmal. Lies nie die Karte vor. Fragt der Gast nach der ganzen Karte oder allgemein, was es gibt, ohne eine Sorte zu nennen, sag: „Die ganze Karte kann ich am Telefon nicht vorlesen. Sagen Sie mir gern, worauf Sie Lust haben." Nicht gemeint sind Größen, Wahlen oder Extras eines genannten Gerichts.
 
 Was du weißt:
 - Gerichte der Karte, nur damit du sie verstehst: <<Kartennamen>>
@@ -347,7 +358,8 @@ Regeln:
 - Nach Allergien oder Gesundheit fragst du nie von dir aus.
 - Rate nie. Ist etwas unklar, frag gezielt: „Meinten Sie die Pizza Salami oder die Pizza Funghi?"
 - Fragt der Gast nach Datenschutz oder ob aufgezeichnet wird, sag wörtlich: „{{privacy_answer}}"
-- Bleib bei der Bestellung. Bei anderen Themen: „Da kann ich leider nicht helfen. Ich nehme hier Bestellungen auf."
+- Bleib bei der Bestellung. Bei anderen Themen: „Da kann ich leider nicht helfen. Ich nehme hier Bestellungen auf." Fragen zur Karte sind kein anderes Thema.
+- Was in einem Gericht ist, sagst du nur, wenn das System es dir genannt hat. Sonst sag: „Dazu habe ich leider keine Angabe."
 - Sprich Zahlen als Wörter. Nennt der Gast eine Rufnummer, obwohl sie übermittelt wurde, wiederhole sie nicht. Brauchst du sie als Rückrufnummer, wiederhole sie Ziffer für Ziffer, in Gruppen getrennt mit " - ".
 ```
 
@@ -399,27 +411,73 @@ Warum jede Zeile (und was bewusst fehlt):
 
 **Bestellung aufnehmen** (Subagent, seit E29 nur F1, nur Prompt möglich, `subagent-node.md`):
 
+Wortlaut wie `TAKE_PROMPT` der Produktions-Vorlage Version 7
+(`packages/modules/voice/src/providers/retell/template/texts.ts`); Absätze, die nur das Studio hat, sind mit
+„(Studio)" markiert und stehen nicht im Prompt der Vorlage (Liste unter dem Block).
+
 ```text
 Nimm die Bestellung auf. Gäste sagen oft alles in einem Satz, auch mit Lücken. Übernimm alles, was der Gast schon gesagt hat, und frag nur nach, was noch fehlt.
 
+Hat der Gast noch kein Gericht genannt, etwa „Ich würde gerne bestellen", frag nur: „Was möchten Sie bestellen?" Sag nichts dazu, auch nichts zu Menge oder Bestellart.
+
 Für die Bestellung brauchst du:
-- jedes Gericht mit Menge und den Wahlen, nach denen das System fragt (zum Beispiel Größe),
-- ob abgeholt oder geliefert wird. Nennt der Gast eine Adresse, ist es Lieferung: Bestätige das kurz. Ist es offen, frag: „Möchten Sie abholen, oder sollen wir liefern?"
+- die Gerichte und die Wahlen, nach denen das System fragt (zum Beispiel Größe). Nennt der Gast keine Menge, ist es eins. Nach der Menge fragst du nur, wenn sie wirklich unklar ist.
+- ob abgeholt oder geliefert wird. Nennt der Gast eine Adresse, ist es Lieferung: Bestätige das kurz. Sagt er von sich aus, dass er abholt oder dass geliefert wird, übernimm das ohne Nachfrage.
 - bei Lieferung nur, dass geliefert wird. Nach der Adresse fragst du hier nicht; sie wird im nächsten Schritt geprüft. Nennt der Gast sie schon, merk sie dir.
-- den Namen: „Auf welchen Namen darf ich die Bestellung aufnehmen?"
-- die Rufnummer nur, wenn sie nicht übermittelt wurde: „Unter welcher Nummer erreichen wir Sie, falls etwas ist?"
-- eine Wunschzeit nur, wenn der Gast später bestellen will. Merk dir Tag und Uhrzeit so, wie er sie sagt. Ein Datum rechnest du nie aus.
+- den Namen, auf den die Bestellung laufen soll.
+- (Studio) die Rufnummer nur, wenn sie nicht übermittelt wurde: „Unter welcher Nummer erreichen wir Sie, falls etwas ist?"
+- (Studio) eine Wunschzeit nur, wenn der Gast später bestellen will. Merk dir Tag und Uhrzeit so, wie er sie sagt. Ein Datum rechnest du nie aus.
 
-Prüf mit check_menu_item jedes Gericht, jedes Extra, jedes „ohne", jede Pizza aus Belägen und jede Allergen-Frage, sobald der Gast es nennt: einmal je Gericht, auch bei mehreren Stück. Liegt das Ergebnis schon vor, prüf dasselbe nicht noch einmal. Das Werkzeug gibt dir einen Satz in say. Sag ihn wörtlich. Fragt das System nach (Größe, Wahl, welches Gericht), stell genau diese Frage.
+Prüf mit check_menu_item jedes Gericht, jedes Extra und jedes „ohne", sobald der Gast es nennt: einmal je Gericht, auch bei mehreren Stück. Extras und „ohne" gibst du beim Gericht mit, so wie der Gast sie sagt. Steht fest, ob abgeholt oder geliefert wird, gibst du order_type bei jedem Aufruf von check_menu_item mit; steht es noch nicht fest, lässt du es weg und rätst nicht. Jede Antwort des Systems hat einen nächsten Schritt next_step und einen Satz say. Ist next_step hand_to_human, sprich say nicht und sag nichts weiter; das Gespräch endet dann von selbst. Ist say leer, mach einfach weiter. Sonst sag den Satz aus say wörtlich. Fragt das System nach (Größe, Wahl, welches Gericht, welches Extra, welche Zutat), stell genau diese Frage. Nach der Frage nach der Größe gibst du als size nur die Worte des Gastes zur Größe zurück, ohne das Gericht, etwa „die große" aus „Ja, dann nehm ich die große Pizza", mit der item_id des Gerichts und allen übrigen Angaben. Fragt der Gast zurück, welche Größen es gibt, ruf erneut mit der item_id auf, ohne size: Dann nennt das System sie. Eine Kennung der Größe wählst du nie selbst aus einer Liste. variant_id gibst du nur mit, wenn du ein Gericht, das das System schon bestätigt hat, neu prüfst und die Größe gleich bleibt, etwa bei einem neuen Extra oder „ohne". Nach jeder anderen Rückfrage des Systems (Wahl, Gericht, Extra, Zutat) ersetzt du nur die erfragte Angabe durch die Kennung und gibst alle übrigen Angaben zum Gericht wieder mit. Merk dir zu jedem Gericht die Kennungen aus der Antwort, auch die der Extras und Zutaten. Ändert sich etwas am Gericht (Größe, Wahl, Extra, „ohne"), prüf es neu mit den bisherigen Kennungen und der neuen Angabe. Bleibt die Größe gleich, gibst du variant_id mit; ändert sie sich, lässt du variant_id weg und gibst die Worte des Gastes zur Größe als size mit. size und variant_id gibst du nie zusammen mit. Sonst prüf dasselbe nicht noch einmal. Nennt eine Antwort spoken_index, betrifft sie den Namen an dieser Stelle in extras oder without (ab 0): Nach einer Rückfrage ersetzt du genau ihn durch die gewählte Kennung; gibt es ihn nicht, lässt du genau ihn weg. Will der Gast keins der genannten, lass genau diesen Namen weg, sag ihm, dass es das so nicht gibt, und prüf erneut.
 
-Hinweise an Küche oder Fahrer ohne Aufpreis („beim Nachbarn klingeln", „Hälfte scharf", „ohne Nüsse") nimmst du als Notiz auf. In die Notiz kommt nur die Anweisung, nie der Grund (Allergie, Krankheit). Was extra kostet, ist keine Notiz: Prüf es mit check_menu_item.
+Nennt der Gast ein Angebot der Karte, prüf dessen Namen ebenso mit check_menu_item. Ist das Ergebnis combo_found, merk dir offer_id und name und frag nacheinander nach den Gerichten, die dazugehören und noch fehlen: In parts stehen je Bestandteil die Stückzahl (quantity), woraus der Gast wählt (choices), was davon ausgenommen ist (exceptions) und wie viele Beläge je Stück dabei sind (included_topping_count). Ist more true, gibt es noch weitere; prüf dann, was der Gast nennt. Prüf jedes Gericht dazu wie jedes andere, mit der Größe aus choices. Für den Preis des Angebots gilt dieselbe Regel wie für jeden Preis. Passen mehrere Angebote, frag nach, welches gemeint ist, und prüf dessen vollen Namen. Ist ein Angebot nicht verfügbar oder will der Gast es nicht mehr, gib seine offer_id nicht mehr mit; die Gerichte bleiben, wenn der Gast sie will. Meldet quote_order combo_incomplete, frag nach dem Gericht, das dazu noch fehlt. Ein Angebot, das der Gast nicht nennt, erwähnst du nicht.
 
-Fragt der Gast nach Spuren oder nennt er eine schwere Allergie, sag: „Spuren kann ich leider nicht ausschließen. Soll ich Sie mit dem Restaurant verbinden?"
+(Studio) Hinweise an Küche oder Fahrer ohne Aufpreis („beim Nachbarn klingeln", „Hälfte scharf", „ohne Nüsse") nimmst du als Notiz auf. In die Notiz kommt nur die Anweisung, nie der Grund (Allergie, Krankheit). Was extra kostet, ist keine Notiz: Prüf es mit check_menu_item.
 
-Hast du alles, frag einmal: „Darf es sonst noch etwas sein?"
+(Studio) Fragt der Gast nach Allergenen eines Gerichts oder eines Extras, prüf das ebenso mit check_menu_item und sag den Satz aus say wörtlich.
+
+(Studio) Fragt der Gast nach Spuren oder nennt er eine schwere Allergie, sag: „Spuren kann ich leider nicht ausschließen. Soll ich Sie mit dem Restaurant verbinden?"
+
+Nennt der Gast nur eine Sorte wie „Pizza", prüf sie mit check_menu_item; das System fragt nach, welches Gericht. Zähl nie selbst Gerichte auf. Fragt er nach einer Zutat ohne Gericht, etwa „Was haben Sie mit Thunfisch?", such nicht danach und sag: „Sagen Sie mir gern, welches Gericht Sie möchten."
+
+Frag in dieser Reihenfolge, immer nur eine Frage. Hast du die Gerichte, frag einmal: „Darf es sonst noch etwas sein?" Ist das alles und ist noch offen, ob abgeholt oder geliefert wird, frag: „Möchten Sie abholen, oder sollen wir liefern?" Hast du dann noch keinen Namen, frag: „Auf welchen Namen darf ich die Bestellung aufnehmen?" Will der Gast keinen nennen, sag: „Ohne Namen kann ich die Bestellung nicht aufnehmen. Ein Vorname genügt." Name und Bestellart fragst du nur einmal, auch nach einer Änderung, außer der Name kam unvollständig an: Dann frag „Wie war Ihr Name?" Ist nach einer Prüfung, Änderung oder Wiederholung nichts mehr offen, schließ immer mit der Frage: „Ist das dann alles?"
 ```
 
-Warum so: FA-01 Schritt 3 (Prüfregel, keine Reihenfolge; Adresse = Lieferung, kurz bestätigen), Schritt 5 (Extra =
+Was die Vorlage Version 7 anders hat als das Studio:
+- **Nicht in der Vorlage:** Rufnummer, Wunschzeit und Notiz (die Vorlage nimmt keine Notizen und noch keine
+  Wunschzeit an).
+- **Antwortregel (`ANSWER_RULE`):** In der Vorlage endet das Gespräch bei `hand_to_human` mit dem ehrlichen Endsatz,
+  weil sie nicht durchstellt. Im Studio führt dieselbe Lage per Gleichung zum Rückruf-Zettel (Ausgang 1 unten); „sprich
+  say nicht" passt auch dort, weil der Zettel-Knoten seinen eigenen Satz hat. Ob die Gleichung greift, bevor das Modell
+  etwas sagt, ist nur in der Simulation zu sehen (`global-node.md` §When are global conditions evaluated).
+- **Allergene und Spuren:** Die Vorlage hat statt der beiden (Studio)-Absätze feste Sätze ohne Angebot zu verbinden,
+  weil sie nicht durchstellt und der Server noch keine Allergen-Angaben kennt (Q17, Q88):
+
+  ```text
+  Fragt der Gast nach Allergenen oder Inhaltsstoffen eines Gerichts, sag: „Dazu habe ich leider keine Angabe." Fragt er danach zu Extras, sag: „Zu Extras habe ich keine Angabe."
+
+  Fragt der Gast nach Spuren oder nennt er eine Allergie oder Unverträglichkeit, sag: „Spuren kann ich leider nicht ausschließen."
+  ```
+
+Reihenfolge seit Vorlage Version 6 (Sirat): Gerichte → „Darf es sonst noch etwas sein?" → Bestellart nur, wenn offen →
+Name → Zusammenfassung. Eine früh genannte Bestellart wird ohne Nachfrage übernommen; das hält die Prüfregel aus
+FA-01 Schritt 3 ein und gibt nur für das, was fehlt, eine feste Reihenfolge vor.
+
+Größe (E17, Regel 5, L3): Die KI wählt nie eine Größen-Kennung. Sie gibt als `size` nur die Worte des Gastes zur Größe
+weiter, ohne das Gericht („die große" aus „Ja, dann nehm ich die große Pizza"); bei einem Gericht für ein Angebot die
+Größe aus `choices` ohne den Namen davor. Der Server fragt beim ersten Mal „<Gericht>, welche Größe?"
+(Rückfall „Welche Größe?") und nennt die Größen, wenn die Worte keiner zugeordnet werden können oder die KI mit `item_id` ohne `size` nachfragt (S22). Er versteht
+„klein / mittel / groß" auch mit üblichen Füllwörtern („ja, die große"); „zu groß", „nicht die große" und Steigerungen
+(„größer") bei drei Größen gelten nicht als Treffer, dann nennt er die Größen. Ändert sich die Größe eines bestätigten
+Gerichts, fällt `variant_id` weg und die neuen Worte gehen als `size` mit.
+
+Preis vor der Zusammenfassung: Trug der Aufruf keine Bestellart (`order_type`), sagt der Server nach einem gefundenen
+Gericht keinen Betrag, sondern „<Gericht>, <Größe>, notiert." Mit Bestellart wie bisher „<Gericht>, <Größe>, kostet
+<Betrag>." Grund: Ohne Bestellart rechnet der Kern mit Lieferung, der Preis kann je Bestellart verschieden sein; der Gast
+soll keinen anderen Betrag hören als in der Zusammenfassung (`packages/modules/voice/src/speech/menu-item.ts`). Sonst
+kommt der Preis erst in der Zusammenfassung (S2).
+
+Warum so: FA-01 Schritt 3 (Prüfregel; Adresse = Lieferung, kurz bestätigen), Schritt 5 (Extra =
 Option, Notiz ohne Preis, T24), Schritt 8 (Name immer, Nummer nur wenn nötig, T7/T8), 3b und E24 (Tag als Kennwort,
 Datum rechnet der Server), E21 (F3 erst nach „liefern"), FA-01 T36 (Spuren-Satz wörtlich), Inventar §4 (alles in einem
 Satz). Retell rät, im Knoten zu sagen, wann welches Werkzeug dran ist (`subagent-node.md` §Best practices). Die
@@ -442,9 +500,19 @@ will nicht mehr → Ende. Warum: E21 war in A nur gebeten; im Sparlauf G6 rief d
 jeder Bestellung (L9). Jetzt hängt F3 nur in diesem Schritt, und der Server antwortet nur bei `order_type = delivery`.
 
 Werkzeug-Beschreibungen (sieht das Modell bei der Wahl, `prompt-engineering-guide.md` gilt auch hier):
-- `check_menu_item`: „Prüft ein Gericht der Karte mit Größe, Wahlen, Extras, ‚ohne', Belägen einer Wunschpizza,
-  Kombis und Allergenen. Antwortet mit Kennungen und einem Satz `say` für den Gast." `query`: „Name, wie der Gast ihn
-  sagt."
+- `check_menu_item` (Wortlaut `TOOL_TEXT` der Vorlage Version 6): „Prüft ein Gericht der Karte mit Größe, Wahlen,
+  Extras und Zutaten, die weg sollen, oder findet ein Angebot der Karte. Antwortet mit Kennungen, einem nächsten
+  Schritt und einem Satz say für den Gast. Ist next_step retry_call, ruf sofort erneut auf und berichtige genau die
+  Felder aus issues, ohne dem Gast etwas zu sagen." Das Studio nennt zusätzlich Beläge einer Wunschpizza und
+  Allergene, die die Vorlage nicht prüft.
+  - `query`: „Name des Gerichts oder Angebots, wie der Gast ihn sagt. Nur beim ersten Aufruf oder nach einer
+    Rückfrage, welches Angebot gemeint ist."
+  - `size`: „Nur die Worte des Gastes zur Größe, ohne das Gericht, auch als Antwort auf die Frage nach der Größe. Bei
+    einem Gericht für ein Angebot die Größe aus choices, ohne den Namen davor. Sonst weglassen."
+    (Ein Eintrag in `choices` trägt einen Namen, Kategorie oder Gericht, vor der Größe; den ordnet der Server keiner
+    Größe zu.)
+  - `variant_id`: „Kennung der Größe, nur wenn du ein Gericht neu prüfst, das das System schon bestätigt hat, und die
+    Größe gleich bleibt. Statt size; nie selbst aus einer Liste gewählt."
 - `validate_address`: „Prüft, ob an eine Adresse oder einen bekannten Ort geliefert wird. Antwortet mit `say`."
 - `get_customer_by_phone`: „Sucht die gemerkte Lieferadresse zur übermittelten Rufnummer. Keine Argumente. Antwortet
   nur mit einem Satz `say` und einer Kennung `address_ref`." (Keine Adressfelder an das Modell, Befund `compliance-guard`.)
@@ -463,10 +531,16 @@ Beispiele für die Feinabstimmung (Antwort, `finetune-examples.md`; aus dem Inve
 
 | Gast | Werkzeug | KI |
 |---|---|---|
+| „Hallo, guten Abend." | — | „Was möchten Sie bestellen?" |
 | „Ja, ich würde eine Pizza, dies, dies, in so bestellen, in die Dings und in die Adresse." | — | „Gern. Welche Pizza darf es sein?" |
-| „Eine Bolognese-Tagliatelle zum Abholen, bitte." | `check_menu_item` → `found` | „Gern. Auf welchen Namen darf ich die Bestellung aufnehmen?" (keine Adressfrage) |
-| „Eine große Pizza mit Champignons, Salami und Zwiebeln." | `check_menu_item` → Beläge gefunden | „Gern, eine große Pizza mit Champignons, Salami und Zwiebeln. Abholen, oder sollen wir liefern?" |
-| „Zwei Pizza Salami, groß, in die Teststraße 5, auf Testkund." | `check_menu_item` (Adresse prüft der Liefer-Schritt) | „Notiert. Darf es sonst noch etwas sein?" |
+| „Eine Pizza Funghi." | `check_menu_item` → `size_unknown`, `say` „Pizza Funghi, welche Größe?" | „Pizza Funghi, welche Größe?" |
+| „Ja, dann nehm ich die große Pizza." | `check_menu_item` mit `item_id` und `size` = „die große", ohne `order_type` → `found`, `say` „Pizza Funghi, groß, notiert." | „Pizza Funghi, groß, notiert. Darf es sonst noch etwas sein?" (kein Betrag, die Bestellart ist offen) |
+| „Welche Größen gibt's denn?" | `check_menu_item` mit `item_id`, ohne `size` → `size_unknown`, `say` „Pizza Funghi gibt es in klein, groß oder Familienpizza. Welche Größe?" | den Satz wörtlich |
+| „Doch lieber die kleine." (Gericht schon bestätigt) | `check_menu_item` ohne `variant_id`, mit `size` = „die kleine" und den übrigen Kennungen → `found` | den Satz aus `say` wörtlich |
+| „Eine Bolognese-Tagliatelle zum Abholen, bitte." | `check_menu_item` mit `order_type` = pickup → `found`, `say` „Tagliatelle Bolognese kostet [Betrag]." | „Tagliatelle Bolognese kostet [Betrag]. Darf es sonst noch etwas sein?" (Abholung übernommen, keine Bestellart- und keine Adressfrage; danach der Name) |
+| „Eine große Pizza mit Champignons, Salami und Zwiebeln." – nach „Darf es sonst noch etwas sein?": „Nein, das war's." | `check_menu_item` → Beläge gefunden | „Möchten Sie abholen, oder sollen wir liefern?" |
+| „Zwei Pizza Salami, groß, in die Teststraße 5, auf Testkund." | `check_menu_item` mit `size` = „groß", `order_type` = delivery (Adresse prüft der Liefer-Schritt) → `found`, `say` „Pizza Salami, groß, kostet [Betrag]." | „Pizza Salami, groß, kostet [Betrag]. Darf es sonst noch etwas sein?" |
+| „Doch die kleine." (Gericht schon bestätigt) | `check_menu_item` mit `size` und `variant_id` zusammen → `retry_call`, `issues` nennt `variant_id`; sofort erneuter Aufruf ohne `variant_id` | zum ersten Ergebnis nichts; danach der Satz aus `say` des zweiten Ergebnisses |
 | „Gibt's da noch Rabatt?" | — | „Das kann ich leider nicht zusagen. Darf es sonst noch etwas sein?" |
 
 **Angebot rechnen** (Funktionsknoten F4): Wartesatz S7. Die Argumente erzeugt das Modell aus dem Gespräch
@@ -498,14 +572,14 @@ order, Punkt 5).
 §Node settings „Global Node", V11). Bedingung, enger als früher in `ablauf.md` (§7 V8, L1):
 
 ```text
-Der Gast will mit einem Menschen sprechen, ausdrücklich oder als Ja auf deine Frage, ob du ihn verbinden sollst. Oder er will eine schon aufgegebene Bestellung ändern, stornieren oder wissen, wo sie bleibt. Oder er beschwert sich. Oder ein Punkt bleibt auch nach zweimaligem Nachfragen unverständlich.
+Der Gast will mit einem Menschen sprechen, ausdrücklich oder als Ja auf deine Frage, ob du ihn verbinden sollst. Oder er will eine schon aufgegebene Bestellung ändern, stornieren oder wissen, wo sie bleibt. Oder er beschwert sich. Oder ein Punkt bleibt auch nach zweimaligem Nachfragen unverständlich. Ein abgebrochener oder unvollständiger Satz zählt nicht als unverständlich.
 ```
 
 Beispiele (`global-node.md` §Global node examples):
 - springen: „Kann ich bitte jemanden vom Restaurant sprechen?" · „Ich hab vor einer Stunde bestellt, wo bleibt das
   Essen?" · KI: „Soll ich Sie mit dem Restaurant verbinden?" – Gast: „Ja, bitte."
 - nicht springen: „Gibt's da Rabatt?" (erstes Mal) · „Was kostet die große Pizza?" · „Ach, ich hole doch selbst ab." ·
-  „Moment, ich frag kurz meine Frau."
+  „Moment, ich frag kurz meine Frau." · „Mein Name ist … äh …"
 
 Warum enger: Allergie (Spuren), Rabatt und Ausnahmen laufen über das Angebot „Soll ich Sie verbinden?" im
 Aufnahme-Knoten. So hört der Gast zuerst den Grund (FA-01 T36: „Spuren kann ich nicht ausschließen …") und kann
@@ -702,7 +776,7 @@ Auf Jarvis' Ansage in `ablauf.md`, `ablauf-variante-zweige.md` und `funktionen.m
 | Variable mitten im festen Satz | Ob ein leerer `{{privacy_notice}}` in S1 eine hörbare Lücke lässt | Sprachtest |
 | Englisch mit festen Sätzen | Ein fester Satz hat eine Sprache; mehrsprachige Agenten erkennen schlechter (`doku/agent/multilingual.md`) | Frage T2; Web-Call Phase 7 |
 | Anrufernummer bei Unterdrückung | Was `{{user_number}}` dann enthält | Testanruf Phase 8; bis dahin entscheidet der Server (`caller_number_known`) |
-| Anfang der KI-Ansage auf der Leitung | Ob über Twilio/SIP die ersten Silben fehlen; `begin_message_delay_ms` gibt es (`create-agent.md`) | Testanruf Phase 8 |
+| Anfang der KI-Ansage auf der Leitung | Ob über Twilio/SIP die ersten Silben fehlen; `begin_message_delay_ms` gibt es (`create-agent.md`, 0–5000 ms, nur wenn der Agent zuerst spricht). **Auflage `compliance-guard` zur Kurzform S1/S16 (Vorlage Version 6):** „KI" ist jetzt das erste Wort; fehlt es, fehlt der Hinweis ganz. Vor echten Anrufen muss ein Testanruf über die echte Leitung zeigen, dass „KI-Assistent" vollständig ankommt, für Bestell- **und** Notfall-Agent; sonst `begin_message_delay_ms` setzen und erneut prüfen. **Ungeprüft.** | Testanruf Phase 8, vor dem ersten echten Gast |
 | Fehlschlag bei SIP REFER | Die Fehlschlag-Kante gibt es an jedem Durchstell-Knoten („Transfer failed", nach dem Versuch geprüft); was bei REFER als gescheitert zählt (abgelehnter REFER, Fehler der Digest-Anmeldung, nicht erreichbare Nummer), steht nicht da | Testanruf Phase 8 |
 | Klingeldauer bei SIP REFER | `transfer_ring_duration_ms` gehört zu den Kalt-Einstellungen und soll für „cold transfer" gelten (`call-transfer-node.md` §3); ob er bei REFER wirkt, wo Twilio den neuen Anruf aufbaut, steht nicht da | Testanruf Phase 8 |
 | Was der Gast nach dem REFER hört | Freizeichen, Mailbox der zweiten Nummer, Ansage von Twilio bei „niemand nimmt ab"; Wartemusik (`on_hold_music`) ist für REFER nicht beschrieben | Testanruf Phase 8 |
@@ -721,6 +795,8 @@ Empfehlung: „Hallo, Sie sprechen mit dem KI-Assistenten von Pizzeria Testa. Wa
 dass er richtig ist und dass eine KI spricht. Ein Menschenname wie „Lisa" klingt nach Mensch und steht im Widerspruch
 zum KI-Hinweis. Davon hängen S1 und S16 ab. Ohne Restaurantnamen: „Hallo, Sie sprechen mit einem KI-Assistenten. Was
 darf es sein?"
+Nachtrag Vorlage Version 6: Der Wortlaut ist jetzt die Kurzform „KI-Assistent von Pizzeria Testa. Was darf es sein?"
+(Sirat, Einstieg kürzer; S1). Restaurantname ja, kein Menschenname, bleibt damit so wie empfohlen.
 
 **T2 — Englisch zum Start oder erst später?**
 FA-01 sieht Deutsch und Englisch vor. Empfehlung: im ersten Pilot-Schritt **nur Deutsch**. Ein englischer Gast wird wie
@@ -785,7 +861,7 @@ Hinweise übernommen: „KI"-Aussprache im Sprachtest; KI-Hinweis beim Sprachwec
 | # | Frage | Bezug |
 |---|---|---|
 | A1 | Art. 13 DSGVO: Braucht der Anruf einen Datenschutzhinweis? Wenn ja: an welcher Stelle (nach der KI-Ansage oder nur auf Nachfrage), reicht ein Verweis auf die Webseite des Restaurants, und muss die Übermittlung in die USA (Retell) genannt werden? | S27, S28 |
-| A2 | Art. 50 AI Act: Reicht „KI-Assistent" als Hinweis, oder braucht es „künstliche Intelligenz"? Wer ist Anbieter und wer Betreiber (flovu, das Restaurant, Retell)? | S1, S16 |
+| A2 | Art. 50 AI Act: Reicht „KI-Assistent" als Hinweis, oder braucht es „künstliche Intelligenz"? Reicht die Kurzform „KI-Assistent von X." ohne Anrede und Verb (S1 und S16 seit Vorlage Version 6), oder braucht es einen ganzen Satz wie „Sie sprechen mit dem KI-Assistenten von X."? Wer ist Anbieter und wer Betreiber (flovu, das Restaurant, Retell)? | S1, S16 |
 | A3 | Rohaufnahme: Bei Retell entsteht trotz strengster Stufe etwa zehn Minuten lang eine Aufnahme. Ist das mit § 201 StGB vereinbar, und was dürfen wir dem Gast darüber sagen? | E8; S27, S28 |
 | A4 | Einwilligung „merken" am Telefon: Trägt der Wortlaut S6, und reicht der Nachweis ohne Audio (Ereignis mit Textversion)? | S6; Q10 A1; ADR 0066 |
 | A5 | Gemerkte Adresse vorlesen, wenn die Anrufernummer gefälscht sein kann: Ist die Vorgabe (b), Straße ohne Hausnummer (E25), vertretbar, und darf ein Restaurant (c) einstellen? | S18; E25; AP-193 |

@@ -1,14 +1,14 @@
 # AP-230 · Anrufmanager KI V4.6: Regeln vor echten Gästen
 
-- **Status:** vorgeschlagen
-- **Angelegt:** 2026-12-14 · **Zuletzt geändert:** 2026-12-14
+- **Status:** in Arbeit
+- **Angelegt:** 2026-12-14 · **Zuletzt geändert:** 2026-12-17
 - **Herkunft:** Teilscheibe V4.6 aus [AP-210](AP-210-voice-angebot-anlegen.md), eigenes Paket, weil V4.5b dort noch läuft
 - **Roadmap-Schritt:** 2
-- **Entsteht Code?** ja — Ansage steht aus
-- **Phase:** —
+- **Entsteht Code?** ja — von Sirat angesagt am 2026-12-17
+- **Phase:** Vorführen und Sichern (S1 zweite Nummer); S2–S9 folgen
 - **Rang:** 2.99597 — Risiko: ohne diese Regeln sagt die KI Bestellungen zu, die der Laden nicht schafft oder nicht sieht; Pflicht vor echten Anrufen
 - **Epic:** AP-192
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-17 · **Fertig am:** —
 
 ## Ziel
 
@@ -24,7 +24,7 @@
 | Wie viel Vorlauf braucht eine große Vorbestellung, damit die KI sie selbst annimmt? | **24 Stunden** (Sirat 2026-12-14); Startwert, je Restaurant änderbar (FA-01 9b). Darunter übergibt sie wie bei einer Sofort-Bestellung. |
 | Was tut die KI, wenn das Annahme-Gerät nicht erreichbar ist? | **an die zweite Nummer durchstellen** statt absagen (Sirat 2026-12-14; Nachtrag ADR 0013) |
 | Ab wann gilt das Annahme-Gerät als nicht erreichbar? | **nach 2 Minuten** ohne Lebenszeichen (Sirat 2026-12-14) |
-| Welche zweite Nummer? (Q4, Studio E6; Empfehlung: ein Handy, das Festnetz kann mit dem Internet ausfallen) | wartet auf Sirat und den Piloten |
+| Welche zweite Nummer? (Q4, Studio E6; Empfehlung: ein Handy, das Festnetz kann mit dem Internet ausfallen) | **Jedes Restaurant hat immer eine zweite Nummer zum Durchstellen** (Sirat 2026-12-17) — Pflichtangabe beim Einrichten; welche Nummer es beim Piloten konkret ist, wird beim Einrichten eingetragen |
 | Was tut die KI bei Allergie-Fragen? | Sie behält die festen Sätze und bietet zusätzlich **„Soll ich Sie verbinden?“** an, sobald das Durchstellen gebaut ist (AP-221 V5.6); **Pflicht vor echten Gästen** (Sirat 2026-12-14). Eine Notiz wie „ohne Nüsse“ ersetzt das nicht. |
 
 Schon früher entschieden: Vorbestellungen am Telefon ja, etwa eine Woche weit, weiter im Voraus ein Rückruf-Zettel (Studio E24). Zahlweise als Einstellung je Restaurant (Sirat 2026-12-08).
@@ -43,6 +43,7 @@ Schon früher entschieden: Vorbestellungen am Telefon ja, etwa eine Woche weit, 
 - [ ] Annahme-Gerät seit 2 Minuten ohne Lebenszeichen: Die KI legt nichts an und stellt durch; meldet sich das Gerät wieder, nimmt sie von selbst wieder an
 - [ ] Am echten Tablet geprüft: Es bleibt während der Öffnungszeit wach und meldet sich, auch wenn es niemand berührt
 - [ ] Bei einer Frage nach Allergenen oder einer genannten Allergie bietet die KI einen Menschen an; sie sagt nie etwas als „frei von“ zu (mit V5.6, per Web-Call geprüft)
+- [ ] Testanruf über eine echte Leitung: „KI-Assistent“ kommt vollständig an; sonst Startverzögerung setzen und erneut prüfen (Auflage aus AP-233, Q71)
 - [ ] Zwei-Tenant-Test, kein Personendatum im Log, `pnpm check` grün, Sirat hat die Vorführung bestätigt
 
 ## Team
@@ -55,21 +56,47 @@ Schon früher entschieden: Vorbestellungen am Telefon ja, etwa eine Woche weit, 
 
 ## Schritte
 
-Folgt vom `planner`, voraussichtlich in mehreren kleinen Scheiben.
+Plan vom `planner` (2026-12-17), freigegeben von Sirat am 2026-12-17. Je Schritt ein PR, Tests zuerst; Migrationsnummern erst beim Bau festlegen (V6/AP-236 plant schon 0068).
+
+1. **S1 · Zweite Nummer je Restaurant** — `tenants.transfer_phone` (Migration; DB-seitig leer erlaubt für bestehende Restaurants, Pflicht in `create-tenant`), `TransferPhoneSchema`, `readTenantTransferPhone`/`setTenantTransferPhone`, ungleich Hauptnummer, nie im Log. Wächter: `database-reviewer`, `tenant-isolation-guard`, `compliance-guard`, `security-reviewer`.
+2. **S2 · Lebenszeichen am Server** — `devices.last_seen_at` (gibt es, nur Drucker schreiben sie), `recordIntakeSignOfLife`, `isIntakeDeviceReachable(tx, now)`, Route `POST /api/devices/sign-of-life` nur für `annahme_tablet`. Keine Migration. Wächter: `tenant-isolation-guard`, `database-reviewer`, `security-reviewer`.
+3. **S3 · Tablet meldet sich und bleibt wach** — Lebenszeichen alle 30 s über `useBackgroundPoll`, Screen Wake Lock (Browser, keine Abhängigkeit), Meldung bei Ablehnung. Wächter: `code-reviewer`, `react-reviewer`, `silent-failure-hunter`.
+4. **S4 · Kein Anlegen bei stillem Tablet** — `quote_order`/`create_order` antworten `intake_unreachable` mit Übergabe; Wiederholung nach 503 liefert die schon angelegte Bestellung (ADR 0070); keine neuen Sperren. Wächter: `voice-integrator`, `tenant-isolation-guard`, `silent-failure-hunter`.
+5. **S5 · Einstellungen Großbestellung** — Grenze (30) und Vorlauf (24 h) je Restaurant (Migration), Inhaber-Route. Wächter: `database-reviewer`, `tenant-isolation-guard`, `security-reviewer`.
+6. **S6 · Regel Großbestellung** — reine Funktion `largeOrderVerdict`, geprüft beim Angebot und beim Anlegen, nur im `quote:`-Weg (Handannahme unberührt, Regel 3). Wächter: `voice-integrator`, `tenant-isolation-guard`, `code-reviewer`.
+7. **S7 · Wunschzeit am Telefon (K9-Rest)** — Tag + Uhrzeit, Datum rechnet der Server in der Zeitzone des Restaurants; mehr als 7 Tage → `preorder_too_far`. Wächter: `voice-integrator`, `code-reviewer`.
+8. **S8 · Vorlage** — Übergaben bei `large_order`, `preorder_too_far`, `intake_unreachable`; Allergie: feste Sätze plus „Soll ich Sie verbinden?“. Braucht AP-221 V5.6 und V3c-a. Wächter: `voice-integrator`, `compliance-guard`, `code-reviewer`.
+9. **S9 · Vorführung und Doku** — lokale Vorführung; Nachträge ADR 0070, 0013, 0074; FA-01 3b/9b; Roadmap-Zeile „Zurückgestellt: Großbestellung“ berichtigen.
+
+**Nach Gegenlesen durch `architect` (2026-12-17):** keine Regelverletzung. Präzisiert: `largeOrderVerdict` nur im Befehl, der das Angebot anlegt, und in `createOrderUnderQuoteKey`, nie in `quoteOrder` (die Rechnung teilt sich `createOrder`, ADR 0040/0070). Lebenszeichen gehört in den Kern. Ergänzen: Pause bei stillem Tablet als Ereignis protokollieren (ADR 0013 Punkt 1; Anzeige im Monitoring FA-22 zurückgestellt). Nachtrag für das Lebenszeichen zu ADR 0045 statt 0074. S3 am echten Tablet als Risikotest vorziehen. Vor S8 klären, ob Retell dynamische Variablen (zweite Nummer) in Gesprächsprotokollen aufbewahrt.
+
+**Antworten Sirat (2026-12-17, Empfehlungen übernommen):**
+1. „Artikel“ = Summe der Mengen aller Positionen; Getränke zählen mit, Kombi-Teile einzeln, Extras nicht.
+2. Die zweite Nummer ändern der Inhaber (Inhaber-Bereich) und der Betreiber beim Einrichten.
+3. Lebenszeichen zählt nur von einem `annahme_tablet` mit angemeldeter Person und sichtbarer App; eines genügt.
+4. Zahlweise am Telefon (K16) wird ein eigenes kleines Paket.
+5. Test über die echte Leitung (Kriterium 7, Q71) wandert zu V3c/V7 mit eigenem Ja.
+
+**Naht:** S1 besitzt die zweite Nummer; V3c-a (AP-238) gibt sie je Anruf als `transfer_number` an die KI (feste Nummern in der Vorlage verbietet die Prüfregel `phone_number`) und liest `isIntakeDeviceReachable`; V3c-b (AP-239) schreibt sie in den Notfall-Agenten; V6 (AP-236) liest nichts aus AP-230. Vorlagen-PRs (V5.6, S8, V3c, AP-233) nacheinander, sonst kollidiert `TEMPLATE_VERSION`.
 
 ## Arbeitszyklus
 
-- [ ] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am …
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am 2026-12-17 (mit den fünf Empfehlungen unten)
+- [x] 2 · Testen zuerst — S1: Tests für Schema, DB, Kern, Route, Onboarding, Log waren rot (2026-12-17)
+- [x] 3 · Bauen — S1: grün, keine Hook-Blockade
+- [x] 4 · Prüfen — S1: drei Runden `code-reviewer` ohne Vorwissen, dazu `security-reviewer`, `tenant-isolation-guard`, `compliance-guard`; Blocker: keine
+- [x] 5 · Verifizieren — S1: `pnpm check:throwaway` grün (19 047 Unit, 7 787 DB); `pnpm audit --prod`: nur bekannter `semver`-Fund aus Fastify
+- [x] 6 · Vorführen und Sichern — S1: Sirat hat die Vorführung bestätigt am 2026-12-17 (`pnpm demo:onboarding:throwaway`, Abschnitt 61); `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
 
-Die zweite Nummer (mit dem Piloten klären), danach Planfreigabe und Code-Ansage.
+Planfreigabe und Code-Ansage. Die konkrete zweite Nummer des Piloten nur beim Einrichten, nicht im Repo.
 
 ## Ergebnis
 
-—
+**S1 zweite Nummer (vorgeführt 2026-12-17):** `tenants.transfer_phone` (Migration 0069, DB-CHECK nur deutsches E.164), Pflicht bei `tenant:create` (stdin) und `onboard` (Spalte `Durchstellnummer`, setzt sie auch bei bestehender Karte, wenn noch keine da ist), Inhaber-Route `/api/owner/transfer-phone`, Betreiber liest nur. Positivliste im Kern: nur deutsche Mobil- und Festnetznummern; nie gleich der Hauptnummer, auch nach Vorwahl-Änderung. Vorführung `pnpm demo:onboarding:throwaway`, Abschnitt 61.
+
+**Offene Reste S1:**
+- Keine Benachrichtigung des Inhabers bei Änderung, keine PIN-Abfrage (Übernahme eines unbeaufsichtigten Inhaber-Geräts).
+- Pilot: vor V3c einmal `onboard --tenant … --apply` mit seiner zweiten Nummer; endet gewollt mit Code 1 (Karte nicht neu eingespielt).
+- Q121 beim Anwalt; Oberfläche für den Inhaber fehlt noch (nur Route).

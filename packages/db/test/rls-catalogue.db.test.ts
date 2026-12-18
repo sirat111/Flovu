@@ -23,7 +23,7 @@ import { PER_TENANT_TABLE_RULES, perTenantPolicyProblems } from './helpers/per-t
 //    Policy fuer alle lesbar; `fluvo_app` hat nur SELECT (kein INSERT/UPDATE/DELETE — Pflege nur ueber
 //    den Import als Migrator-/Importer-Rolle). Jede Lese-Abfrage laeuft weiter INNERHALB `withTenant`
 //    und joint auf die PLZ der `delivery_zones` des Tenants. Separat geprueft (siehe unten + grants-matrix).
-//  - `operator_accounts`, `operator_audit_log`: Tabellen des Betreiber-Bereichs (ADR 0069 A, Ausnahme von
+//  - `operator_accounts`, `operator_audit_log`, `operator_price_list_versions`: Tabellen des Betreiber-Bereichs (ADR 0069 A, Ausnahme von
 //    Regel 6 zugestimmt). Sie gehören keinem Restaurant; RLS ist ENABLE+FORCE mit Policies nur für die
 //    Rolle `fluvo_operator`, `fluvo_app` hat keinerlei Recht. Separat geprüft in
 //    operator-isolation.db.test.ts.
@@ -42,6 +42,7 @@ const EXCEPTIONS = new Set<string>([
   'streets',
   'operator_accounts',
   'operator_audit_log',
+  'operator_price_list_versions',
 ]);
 
 // Tenant-Tabellen, deren Zeilen `fluvo_app` loeschen darf: die Personendaten der Klasse a (ADR 0016 Punkt 3). Der
@@ -149,7 +150,7 @@ describe('RLS catalogue — every tenant table is sealed (fluvo_app)', () => {
     }
   });
 
-  it('every per-tenant operator table binds its policies to the restaurant and lets only the owner write', async () => {
+  it('every per-tenant operator table binds its policies and lets only the listed role write', async () => {
     const tables = rows
       .filter((r) => r.has_tenant_id && OPERATOR_PER_TENANT.has(r.relname))
       .map((r) => r.relname);

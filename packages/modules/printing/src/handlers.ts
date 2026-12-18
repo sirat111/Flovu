@@ -24,12 +24,13 @@ import { receiptCopies } from './receipt-layout.js';
 
 // Druckauftraege beim Anlegen (FA-06, ADR 0056 Punkt 6). Entschieden wird am Merkmal `acknowledged`, nie am Kanal
 // (Regel 3): Die Handanlage ist quittiert (ADR 0010), eine KI-Bestellung ohne Quittierung bekommt hier nichts, sondern
-// erst beim Quittieren (`queueAcknowledgedPrintJobs`). Der Handler laeuft in der Tenant-Transaktion des Verteilers;
-// jede Abfrage bindet zusaetzlich an `tenant_id` (Regel 6).
+// erst beim Quittieren (`queueAcknowledgedPrintJobs`) oder beim Notdruck (`queueUnacknowledgedPrintJobs`). Der Handler
+// laeuft in der Tenant-Transaktion des Verteilers; jede Abfrage bindet zusaetzlich an `tenant_id` (Regel 6).
 // Zugestellt wird mindestens einmal, deshalb ist das Anlegen ueber den Idempotenz-Schluessel wiederholbar.
 
 const BON_TYPE: Extract<PrintBonType, 'initial'> = 'initial';
 const TRIGGER: Extract<PrintJobTrigger, 'ack'> = 'ack';
+const TIMEOUT: Extract<PrintJobTrigger, 'timeout'> = 'timeout';
 const REPRINT: Extract<PrintBonType, 'reprint'> = 'reprint';
 const CHANGED: Extract<PrintBonType, 'changed'> = 'changed';
 const MANUAL: Extract<PrintJobTrigger, 'manual'> = 'manual';
@@ -46,7 +47,7 @@ type OrderRow = {
 };
 
 export function queueInitialPrintJobs(tx: Tx, event: DispatchedEvent): Promise<void> {
-  return queueFirstPrints(tx, event, undefined);
+  return queueFirstPrints(tx, event, { trigger: TRIGGER });
 }
 
 // Bon nach dem Quittieren (ADR 0010, ADR 0056 Punkt 6): Eine nicht quittiert angelegte Bestellung — so legt die
@@ -59,25 +60,101 @@ export function queueAcknowledgedPrintJobs(
   event: DispatchedEvent,
   hooks: FirstBonHooks = {},
 ): Promise<void> {
-  return queueFirstPrints(tx, event, hooks);
+  return queueFirstPrints(tx, event, { trigger: TRIGGER, hooks });
 }
 
-// Fuer beide Ausloeser gilt dieselbe Ende-Regel: Eine erst nach dem Anlegen quittierte Bestellung, die beim Zustellen
+// Notdruck (FA-06 2a): Der Kern hat festgehalten, dass niemand rechtzeitig quittiert hat. Wird bis zur Zustellung doch
+// noch quittiert, entsteht derselbe eine Satz; der Auftrag der Quittierung findet ihn vor.
+export function queueUnacknowledgedPrintJobs(
+  tx: Tx,
+  event: DispatchedEvent,
+  hooks: FirstBonHooks = {},
+): Promise<void> {
+  return queueFirstPrints(tx, event, { trigger: TIMEOUT, hooks });
+}
+
+// `hooks`: erfahren, dass der Bon mangels Drucker entfiel; beim Anlegen gibt es keine.
+interface FirstPrintCause {
+  readonly trigger: typeof TRIGGER | typeof TIMEOUT;
+  readonly hooks?: FirstBonHooks;
+}
+
+// Fuer alle Ausloeser gilt dieselbe Ende-Regel: Eine erst nach dem Anlegen quittierte Bestellung, die beim Zustellen
 // schon storniert oder beendet ist, druckt nicht mehr, der Bon ginge an eine Kueche, die nichts mehr zu tun hat
 // (ADR 0009); eine Info-Zeile nennt die Bestellung. Sonst entschiede die Reihenfolge der Zustellung, ob sie doch noch
 // einen Bon bekommt: Wird vor der Zustellung von `order.created` quittiert, findet schon dieser Handler sie quittiert.
 // Eine quittiert angelegte Bestellung (von Hand) druckt beim Anlegen wie bisher; ein Storno zieht ihren wartenden
-// Auftrag zurueck. `acknowledged`: die Hooks des Quittierens, beim Anlegen `undefined`.
+// Auftrag zurueck. Der Notdruck gilt nur offenen Bestellungen, dort endet jede beendete hier.
+// Gibt es schon einen Erstdruck, der lebt oder auf Papier ist, entsteht kein zweiter Satz, gleich fuer welches Exemplar:
+// Wird eine notgedruckte Abholung zur Lieferung und danach quittiert, kaemen sonst beide. Nach einem Artwechsel wird der
+// geaenderte Bon nur angeboten (FA-11). Ein Auftrag, der an einem widerrufenen Drucker wartet, druckt nie: Sobald ein
+// aktiver Drucker da ist, weicht er, und genau dieses Exemplar geht dorthin, auch wenn ein anderes schon gedruckt ist.
 async function queueFirstPrints(
   tx: Tx,
   event: DispatchedEvent,
-  acknowledged: FirstBonHooks | undefined,
+  cause: FirstPrintCause,
 ): Promise<void> {
   if (event.order_id === null) return;
   const tenantId = event.tenant_id;
   const orderId = event.order_id;
   const ids = { tenant_id: tenantId, order_id: orderId, event_id: event.id };
 
+  const skipped = await placeFirstPrints(tx, { tenantId, orderId }, cause.trigger);
+  if (skipped === null || (skipped === 'no_printer' && cause.hooks === undefined)) return;
+  logFirstBonSkipped(skipped, ids);
+  if (skipped === 'no_printer') {
+    cause.hooks?.onSkipped?.({ reason: skipped, tenantId, orderId, eventId: event.id });
+  }
+}
+
+interface FirstPrintOrder {
+  readonly tenantId: string;
+  readonly orderId: string;
+}
+
+// Der Notdruck ist festgehalten, aber kein Drucker hat ihn (`ordersMissingFirstPrint`): Der Takt legt ihn am aktiven
+// Drucker nach. Entfaellt er jetzt doch, ist das kein Vorfall; der fehlende Drucker ist schon gemeldet.
+export async function placeMissingFirstPrints(tx: Tx, order: FirstPrintOrder): Promise<void> {
+  await placeFirstPrints(tx, order, TIMEOUT);
+}
+
+// Welche dieser Bestellungen auf einen Erstdruck warten, den kein Drucker hat: Er liegt an einem widerrufenen Drucker,
+// oder es gab beim Anlegen keinen.
+export async function ordersMissingFirstPrint(
+  tx: Tx,
+  scope: { readonly tenantId: string; readonly orderIds: readonly string[] },
+): Promise<readonly string[]> {
+  if (scope.orderIds.length === 0) return [];
+  const res = await tx.execute<{ id: string }>(sql`
+    select o.id
+      from orders o
+     where o.tenant_id = ${scope.tenantId}
+       and o.id in (${sql.join(
+         scope.orderIds.map((id) => sql`${id}`),
+         sql`, `,
+       )})
+       and (
+         not exists (
+           select 1 from print_jobs p
+            where p.tenant_id = ${scope.tenantId} and p.order_id = o.id and p.bon_type = ${BON_TYPE}
+              and ${livesOrOnPaper(sql`p`)}
+         )
+         or exists (
+           select 1 from print_jobs p
+            where p.tenant_id = ${scope.tenantId} and p.order_id = o.id and p.bon_type = ${BON_TYPE}
+              and ${waitsAtRevokedPrinter(sql`p`)}
+         )
+       )
+     order by o.created_at, o.id
+  `);
+  return res.rows.map((row) => row.id);
+}
+
+async function placeFirstPrints(
+  tx: Tx,
+  { tenantId, orderId }: FirstPrintOrder,
+  trigger: FirstPrintCause['trigger'],
+): Promise<'order_ended' | 'no_printer' | null> {
   // Der aktuelle Stand, nicht die Payload des Ereignisses: Bei verspaeteter Zustellung zaehlt die heutige Fassung.
   const orders = await tx.execute<OrderRow>(sql`
     select order_type, current_revision, acknowledged, status
@@ -86,39 +163,92 @@ async function queueFirstPrints(
   `);
   const order = orders.rows[0];
   // Das Ereignis verweist per Fremdschluessel auf die Bestellung; fehlt sie, ist eine Invariante verletzt.
-  if (order === undefined) throw new Error(`printing: order of ${event.type} not found`);
-  if (!order.acknowledged) return;
+  if (order === undefined) throw new Error('printing: order of a first print not found');
+  const unacknowledgedPrint = trigger === TIMEOUT;
+  if (!order.acknowledged && !unacknowledgedPrint) return null;
+  const { exists, strandedCopies } = await readFirstPrints(tx, tenantId, orderId);
+  if (exists && strandedCopies.length === 0) return null;
   if (
     isTerminalStatus(OrderStatusSchema.parse(order.status)) &&
-    (await acknowledgedAfterCreation(tx, tenantId, orderId))
+    (unacknowledgedPrint || (await acknowledgedAfterCreation(tx, tenantId, orderId)))
   ) {
-    logFirstBonSkipped('order_ended', ids);
-    return;
+    return 'order_ended';
   }
 
   const printer = await oldestActivePrinter(tx, tenantId);
   // Ohne Drucker gibt es nichts zu drucken; die Zustellung gilt trotzdem als erledigt.
-  if (printer === undefined) {
-    if (acknowledged === undefined) return;
-    logFirstBonSkipped('no_printer', ids);
-    acknowledged.onSkipped?.({ reason: 'no_printer', tenantId, orderId, eventId: event.id });
-    return;
-  }
+  if (printer === undefined) return 'no_printer';
 
+  await withdrawStrandedFirstPrints(tx, tenantId, orderId);
+  const cancelled = OrderStatusSchema.parse(order.status) === 'cancelled';
   const orderType = OrderTypeSchema.parse(order.order_type);
   for (const copy of receiptCopies(orderType)) {
+    if (exists && !strandedCopies.includes(copy)) continue;
     // Der Schluessel haengt bewusst nicht vom Ausloeser ab: Ein spaeterer Druck nach Quittierung findet denselben
-    // Schluessel vor und erzeugt keinen zweiten Erstdruck.
-    const idempotencyKey = `${BON_TYPE}:${orderId}:${copy}`;
+    // Schluessel vor und erzeugt keinen zweiten Erstdruck. Gehoert er einem zurueckgezogenen Auftrag, der nie druckte
+    // (Drucker getauscht), haengt der Ersatz am neuen Drucker, je Tausch einer; ein Storno bekommt keinen.
+    const orderKey = `${BON_TYPE}:${orderId}:${copy}`;
+    const replaces = await hasJobWithKey(tx, tenantId, orderKey);
+    if (replaces && cancelled) continue;
+    const idempotencyKey = replaces ? `${orderKey}:${printer}` : orderKey;
     await tx.execute(sql`
       insert into print_jobs
         (tenant_id, order_id, device_id, copy_label, bon_type, revision, idempotency_key, status, triggered_by)
       values
         (${tenantId}, ${orderId}, ${printer}, ${copy}, ${BON_TYPE}, ${order.current_revision},
-         ${idempotencyKey}, 'queued', ${TRIGGER})
+         ${idempotencyKey}, 'queued', ${trigger})
       on conflict do nothing
     `);
   }
+  return null;
+}
+
+type JobAlias = ReturnType<typeof sql>;
+
+// Auf Papier zaehlt auch ein zurueckgezogener Auftrag: Der Drucker hatte ihn geholt, nur die Bestaetigung fehlt.
+function livesOrOnPaper(job: JobAlias): JobAlias {
+  return sql`(${onPaper(job)}
+    or (${job}.status <> 'withdrawn' and not ${waitsAtRevokedPrinter(job)}))`;
+}
+
+function waitsAtRevokedPrinter(job: JobAlias): JobAlias {
+  return sql`(${job}.status = 'queued' and not ${onActivePrinter(job)})`;
+}
+
+// `exists`: Ein Erstdruck lebt oder ist auf Papier. `strandedCopies`: Exemplare, die an einem widerrufenen Drucker warten.
+async function readFirstPrints(
+  tx: Tx,
+  tenantId: string,
+  orderId: string,
+): Promise<{ readonly exists: boolean; readonly strandedCopies: readonly string[] }> {
+  const res = await tx.execute<{ copy_label: string; lives: boolean; stranded: boolean }>(sql`
+    select p.copy_label, ${livesOrOnPaper(sql`p`)} as lives, ${waitsAtRevokedPrinter(sql`p`)} as stranded
+      from print_jobs p
+     where p.tenant_id = ${tenantId} and p.order_id = ${orderId} and p.bon_type = ${BON_TYPE}
+  `);
+  return {
+    exists: res.rows.some((job) => job.lives),
+    strandedCopies: res.rows.filter((job) => job.stranded).map((job) => job.copy_label),
+  };
+}
+
+// Nur wartende Auftraege, und nie einer, den gerade ein Abholen haelt (wie `followOrderType`).
+async function withdrawStrandedFirstPrints(
+  tx: Tx,
+  tenantId: string,
+  orderId: string,
+): Promise<void> {
+  await tx.execute(sql`
+    update print_jobs
+       set status = 'withdrawn'
+     where tenant_id = ${tenantId}
+       and id in (
+         select id from print_jobs w
+          where w.tenant_id = ${tenantId} and w.order_id = ${orderId} and w.bon_type = ${BON_TYPE}
+            and ${waitsAtRevokedPrinter(sql`w`)}
+            for update skip locked
+       )
+  `);
 }
 
 // Eine quittiert angelegte Bestellung hat kein `order.acknowledged`: Ein weiteres Quittieren schreibt nichts.
@@ -264,8 +394,9 @@ async function insertManualJob(
 // Artwechsel vor dem ersten Druck (ADR 0008, FA-06): Solange kein Exemplar abgeholt oder gedruckt ist, folgen die
 // Erstdrucke der heutigen Bestellart — wartende Exemplare, die nicht mehr passen, werden zurückgezogen, fehlende der
 // neuen Art angelegt. Ein Erstdruck zeigt ohnehin den heutigen Stand. Ist schon etwas auf Papier, druckt nichts von
-// selbst; der geänderte Bon wird nur angeboten (FA-11). Gab es nie einen Erstdruck (nicht quittiert, oder kein Drucker
-// beim Anlegen), entsteht auch jetzt keiner. Bleibt die Art gleich, ändert sich nichts. Der Schlüssel hängt am
+// selbst; der geänderte Bon wird nur angeboten (FA-11). Ein nicht quittierter Erstdruck ist ein Notdruck, auch der
+// Ersatz trägt dessen Auslöser. Gab es nie einen Erstdruck (weder quittiert noch Notdruck, oder kein Drucker
+// zu dieser Zeit), entsteht auch jetzt keiner. Bleibt die Art gleich, ändert sich nichts. Der Schlüssel hängt am
 // Ereignis: Eine erneute Zustellung legt nichts doppelt an, ein Hin und Her der Art legt je Wechsel neu an. Der
 // Teil-Index `print_jobs_open_copy_uq` hält dabei höchstens einen offenen Auftrag je Exemplar. Die Bestellzeile wird
 // nicht gesperrt (Reihenfolge Auftrag vor Bestellung, wie beim Storno). Kein Ereignis: Die Änderung ist das Protokoll.
@@ -283,13 +414,11 @@ export async function followOrderType(tx: Tx, event: DispatchedEvent): Promise<v
   if (event.order_id === null) return;
   const tenantId = event.tenant_id;
   const orderId = event.order_id;
-  const orders = await tx.execute<{ order_type: string; current_revision: number; status: string }>(
-    sql`
-      select order_type, current_revision, status
-        from orders
-       where tenant_id = ${tenantId} and id = ${orderId}
-    `,
-  );
+  const orders = await tx.execute<OrderRow>(sql`
+    select order_type, current_revision, acknowledged, status
+      from orders
+     where tenant_id = ${tenantId} and id = ${orderId}
+  `);
   const order = orders.rows[0];
   if (order === undefined) throw new Error('printing: order of order.amended not found');
   if (OrderStatusSchema.parse(order.status) === 'cancelled') return;
@@ -336,7 +465,7 @@ export async function followOrderType(tx: Tx, event: DispatchedEvent): Promise<v
       insert into print_jobs
         (tenant_id, order_id, device_id, copy_label, bon_type, revision, idempotency_key, status, triggered_by)
       select ${tenantId}, ${orderId}, ${printer}, ${copy}, ${BON_TYPE}, ${order.current_revision},
-             ${`${BON_TYPE}:${event.id}:${copy}`}, 'queued', ${TRIGGER}
+             ${`${BON_TYPE}:${event.id}:${copy}`}, 'queued', ${order.acknowledged ? TRIGGER : TIMEOUT}
        where not exists (
          select 1 from print_jobs
           where tenant_id = ${tenantId} and order_id = ${orderId} and copy_label = ${copy}
@@ -418,7 +547,8 @@ export interface PrintHooks {
   readonly now?: () => Date;
 }
 
-// Ein erster Bon, der beim Quittieren mangels aktivem Drucker entfiel; ohne Exemplar, weil keines entstand.
+// Ein erster Bon, der beim Quittieren oder beim Notdruck mangels aktivem Drucker entfiel; ohne Exemplar, weil keines
+// entstand.
 export type FirstBonSkip = Omit<PrintSkip, 'copyLabel'>;
 
 export interface FirstBonHooks {

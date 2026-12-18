@@ -89,10 +89,11 @@ export const OwnerLogEventTypeSchema = OrderEventTypeSchema.extract([
   'offer_holiday.removed',
   // Loeschfristen geaendert (ADR 0066 Abschnitt 6): nur alte und neue Monate.
   'tenant.retention_changed',
+  // KI-Annahme ein- oder ausgeschaltet (FA-13): nur alter und neuer Wert.
+  'voice_intake.switched',
 ]);
 export type OwnerLogEventType = z.infer<typeof OwnerLogEventTypeSchema>;
 
-// „KI und Stopp“ hat noch keine Ereignisse; der Bereich bleibt leer, bis es sie gibt.
 export const OWNER_LOG_AREA: Readonly<Record<OwnerLogEventType, OwnerLogArea>> = {
   'order.cancelled': 'orders',
   'order.amended': 'orders',
@@ -154,6 +155,7 @@ export const OWNER_LOG_AREA: Readonly<Record<OwnerLogEventType, OwnerLogArea>> =
   'offer_holiday.removed': 'menu',
   // Eine Frist ist eine Zeitangabe wie Abholzeit und Oeffnungszeiten.
   'tenant.retention_changed': 'hours_zones',
+  'voice_intake.switched': 'ki_stop',
 };
 
 // Die Arten eines Bereichs; ohne Bereich alle Arten des Protokolls.
@@ -557,6 +559,14 @@ export const OwnerLogChangeSchema = z.discriminatedUnion('type', [
       type: z.literal('tenant.retention_changed'),
       customer_entry_months: RetentionMonthsChangeSchema.nullable(),
       order_customer_data_months: RetentionMonthsChangeSchema.nullable(),
+    })
+    .strict(),
+  // Der Schalter der KI-Annahme: alter und neuer Wert.
+  z
+    .object({
+      type: z.literal('voice_intake.switched'),
+      from: z.boolean(),
+      to: z.boolean(),
     })
     .strict(),
   z

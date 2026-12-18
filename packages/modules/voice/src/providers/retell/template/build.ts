@@ -63,6 +63,14 @@ import { RETELL_MODEL, TEMPLATE_VERSION } from './version.js';
 //
 // Die gemerkte Adresse (`get_customer_by_phone`) bietet diese Version nicht an.
 
+// Wo der Gast Gerichte, Namen und Adresse sagt (`RETELL_LISTENING_NODE_IDS`), wartet die KI, nachdem er aufgehört hat
+// zu sprechen, damit sie in eine Pause nicht hineinspricht („Mein Name ist … Meier“). Überall sonst antwortet sie ohne
+// feste Pause. Die Spracherkennung bleibt bei Retells Standard: Der nächste Hebel wäre `stt_mode: accurate` an diesen
+// Knoten (`build/transcription-mode.md`, für abgeschnittene Sätze); dafür wählt Retell aber womöglich einen anderen
+// Erkennungs-Anbieter, also einen neuen Unterauftragsverarbeiter (ADR 0068, Nachtrag 2026-12-17). Werte in
+// `packages/schemas`.
+const LISTENING_RESPONSIVENESS = RETELL_SETUP_LIMITS.listeningResponsiveness;
+
 // Stimme wie im Prüfstand; gewählt wird sie mit E9.
 const VOICE_ID = 'cartesia-Lina';
 const TIMEZONE = 'Europe/Berlin';
@@ -146,11 +154,11 @@ const texts = (description: string) => ({
   items: { type: 'string' },
   description,
 });
-const ORDER_TYPE = {
+const orderType = (description: string) => ({
   type: 'string',
   enum: ['pickup', 'delivery'],
-  description: TOOL_TEXT.orderType,
-};
+  description,
+});
 
 interface ToolDraft {
   readonly toolId: string;
@@ -206,7 +214,7 @@ function toolsOf(spec: AgentSpec): RetellCustomTool[] {
         without: texts(TOOL_TEXT.without),
         option_ids: ids(TOOL_TEXT.optionIds),
         removed_ingredient_ids: ids(TOOL_TEXT.removedIngredientIds),
-        order_type: ORDER_TYPE,
+        order_type: orderType(TOOL_TEXT.orderType),
       },
       required: [],
       variables: CHECK_RESPONSE_VARIABLES,
@@ -235,7 +243,7 @@ function toolsOf(spec: AgentSpec): RetellCustomTool[] {
       name: 'quote_order',
       description: TOOL_TEXT.quoteOrder,
       properties: {
-        order_type: ORDER_TYPE,
+        order_type: orderType(TOOL_TEXT.quoteOrderType),
         items: {
           type: 'array',
           description: TOOL_TEXT.items,
@@ -605,6 +613,7 @@ function takingNodes(): RetellNode[] {
       type: 'subagent',
       instruction: prompted(TAKE_PROMPT),
       tool_ids: [TOOL_IDS.checkMenuItem],
+      responsiveness: LISTENING_RESPONSIVENESS,
       edges: [
         ...toEnd('take'),
         byPrompt('e_take_cancel', CONDITIONS.cancel, NODE.endCancel),
@@ -618,6 +627,7 @@ function takingNodes(): RetellNode[] {
       type: 'subagent',
       instruction: prompted(DELIVERY_PROMPT),
       tool_ids: [TOOL_IDS.validateAddress],
+      responsiveness: LISTENING_RESPONSIVENESS,
       edges: [
         ...toEnd('delivery'),
         byPrompt('e_delivery_done', CONDITIONS.deliveryDone, NODE.quote),
@@ -647,6 +657,7 @@ function takingNodes(): RetellNode[] {
       name: 'Angabe für das Angebot S5',
       type: 'conversation',
       instruction: fixed(SERVER_HINT),
+      responsiveness: LISTENING_RESPONSIVENESS,
       edges: [byPrompt('e_quote_ask_cancel', CONDITIONS.cancel, NODE.endCancel)],
       else_edge: otherwise('e_quote_ask_else', NODE.quote),
     },
@@ -803,6 +814,7 @@ function agentOf(spec: AgentSpec): RetellAgentSettings {
     reminder_trigger_ms: limits.reminderTriggerMs,
     reminder_max_count: limits.reminderMaxCount,
     end_call_after_silence_ms: limits.endCallAfterSilenceMs,
+    enable_dynamic_responsiveness: limits.dynamicResponsiveness,
     boosted_keywords: boostedKeywords(spec),
     guardrail_config: {
       input_topics: [...limits.guardrailInputTopics],

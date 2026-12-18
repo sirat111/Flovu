@@ -31,6 +31,7 @@ const VALID = {
   name: '  Testlokal Neuanlage (erfunden)  ',
   timezone: 'Europe/Berlin',
   business_day_cutoff: '05:30',
+  transfer_phone: '+49 30 23125 910',
 };
 
 // Was die Laufzeitrolle unter dem Tenant sieht — der Weg, den die App nimmt.
@@ -150,11 +151,12 @@ describe('createTenant', () => {
       };
     });
 
-    // Nur das Verzeichnis des Betreiber-Bereichs bleibt der Wartungsrolle verschlossen (ADR 0069, Nachtrag
-    // 2026-12-10). Dass `createTenant` dort genau eine Zeile mit dieser Kennung schreibt, belegt
+    // Nur das Verzeichnis und die Rechnungsdaten des Betreiber-Bereichs bleiben der Wartungsrolle verschlossen (ADR
+    // 0069, Nachträge 2026-12-10 und 2026-12-16); in die Rechnungsdaten darf sie auch nicht schreiben. Dass
+    // `createTenant` im Verzeichnis genau eine Zeile mit dieser Kennung schreibt, belegt
     // packages/db/test/operator-tenant-directory.db.test.ts ueber die Betreiber-Verbindung; dieser Test darf den
     // Betreiber-Zugang nach der Importregel `operator-db-unreachable-outside-operator-code` nicht erreichen.
-    expect(unreadable).toEqual(['tenant_directory']);
+    expect(unreadable).toEqual(['operator_billing_details', 'tenant_directory']);
 
     for (const table of [
       'menu_categories',
@@ -433,6 +435,7 @@ describe('createTenant — two tenants stay apart', () => {
           name: 'Testlokal Eindringling (erfunden)',
           timezone: 'Europe/Vienna',
           business_day_cutoff: '03:00',
+          transfer_phone: '+49 30 23125 910',
         },
         deps,
       ),

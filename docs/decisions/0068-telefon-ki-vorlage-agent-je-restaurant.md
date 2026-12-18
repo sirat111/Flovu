@@ -162,3 +162,40 @@ Gilt ab `TEMPLATE_VERSION = 5` (AP-232). Anlass: das erste echte Gespräch.
 - Nach `invalid_arguments` berichtigt die KI ihren Aufruf einmal still (`quote_retry`); beim zweiten Mal bittet sie den Gast mit festem Satz, die Bestellung zu wiederholen (`quote_again`). Ohne ein Wort des Gastes dreht sich nichts im Kreis.
 - Regel `combo_hint_after_quote` verlangt den Kombi-Hinweis an jeder Stelle, die ein gelungenes Angebot erkennt.
 - Jeder Knoten hat einen festen Platz in der Ansicht des Dashboards. Er wirkt nicht auf das Gespräch und zählt beim Zurücklesen nicht: Ein verschobener Knoten hält den Abgleich nicht an, der nächste Abgleich schiebt ihn zurück.
+
+## Nachtrag 2026-12-16: Version 6 — kurzer Einstieg
+
+Gilt ab `TEMPLATE_VERSION = 6` (AP-233). Anlass: Testgespräche mit Version 5.
+
+- Die KI-Ansage ist kürzer: „KI-Assistent von {{restaurant_name}}. {{privacy_notice}}Was darf es sein?“ Sie bleibt der feste, nicht unterbrechbare erste Satz ([FEST 14]).
+- Hat der Gast noch kein Gericht genannt, fragt die KI nur „Was möchten Sie bestellen?“. Ohne genannte Menge gilt eins; nach der Menge fragt sie nur, wenn sie unklar ist. Grund: Aus „jedes Gericht mit Menge“ hatte das Modell eine Doppelfrage mit angehängter Bestellart gemacht.
+- Reihenfolge der Fragen: Gerichte → „Darf es sonst noch etwas sein?“ → nur wenn offen die Bestellart → Name. Was der Gast von sich aus sagt, übernimmt sie ohne Nachfrage.
+- Die Größe gibt die KI als `size` nur mit den Worten des Gastes zur Größe zurück, auch nach der Rückfrage nach der Größe; der Server ordnet sie zu. „Die große“ ordnet er nur zu, wenn ein Größenname das Wort trägt oder zwei bis drei Größen nach Maß vergleichbar sind; sonst, und bei einer Rückfrage wie „die große?“, nennt er die Größen. Ändert sich die Größe, lässt sie `variant_id` weg; `size` und `variant_id` nie zusammen. `variant_id` nur beim erneuten Prüfen eines bestätigten Gerichts mit gleicher Größe. Dass die KI keine Größen-Kennung aus einer Liste wählt (Regel 5), verlangt nur der Prompt: `size_unknown` liefert die Kennungen weiterhin mit.
+- Ohne genannte Größe fragt der Server beim ersten Aufruf mit dem Gericht („Pizza Funghi, welche Größe?“); die Größen nennt er, sobald der Aufruf eine Größe oder die `item_id` trägt. Fragt der Gast zurück, welche es gibt, ruft die KI mit der `item_id` ohne `size` erneut auf.
+- Steht die Bestellart fest, gibt die KI `order_type` bei jedem Aufruf von `check_menu_item` mit, sonst nicht. Solange der Aufruf keine Bestellart trägt, nennt der Satz zu einem Treffer keinen Betrag, nur „…, notiert.“: Der Kern rechnet dann mit Lieferung, und der Preis kann je Bestellart verschieden sein. Den Betrag hört der Gast in der Zusammenfassung. Hat der Server ein Gericht so bestätigt, bestätigt die KI es nicht noch einmal.
+- Nach `retry_call` berichtigt die KI auch `check_menu_item` sofort und still.
+- `responsiveness` setzt die Vorlage bewusst nicht (Sirat, 2026-12-16): Laut Retell-Doku ist es eine feste Pause vor jeder Antwort (1 ohne Pause, 0,9 eine Sekunde, jedes weitere Zehntel eine halbe Sekunde mehr), 0,8 hieße also anderthalb Sekunden in jeder Runde; ob der Gast mitten im Satz ist, berücksichtigt Retell ohnehin.
+
+## Nachtrag 2026-12-17: Version 7 — Sprechpausen und Fragen zur Karte
+
+Gilt ab `TEMPLATE_VERSION = 7` (AP-237). Anlass: zwei Testgespräche mit Version 6. Nach „Mein Name ist …“ und einer kurzen Pause antwortete die KI sofort („Ja, bitte?“); nach zwei Runden endete das Gespräch über den globalen Ausweg ohne Bestellung.
+
+- Sirat hat am 2026-12-17 die Wartezeit nur an den Knoten freigegeben, an denen der Gast spricht; die Ablehnung einer festen Pause vom 2026-12-16 gilt weiter für alle übrigen Knoten und für den Agenten.
+- In „Bestellung aufnehmen“, „Lieferung“ und der Rückfrage des Servers nach Name oder Straße (`RETELL_LISTENING_NODE_IDS`: `take`, `delivery`, `quote_ask`) wartet die KI, nachdem der Gast aufgehört hat zu sprechen, mindestens eine Sekunde (`responsiveness: 0.9` am Knoten, Wert `RETELL_SETUP_LIMITS.listeningResponsiveness`). KI-Ansage, Zusammenfassung, Anlegen und neue Zusammenfassung antworten weiter ohne Pause. Dazu `enable_dynamic_responsiveness: true` am Agenten: Retell passt die Wartezeit dem Tempo des Gastes an.
+- Die Spracherkennung bleibt beim Standard von Retell. Der nächste Hebel wäre `stt_mode: accurate` an diesen Knoten (Voreinstellung, knotenweise setzbar, laut `build/transcription-mode.md` für abgeschnittene Sätze). Er ist bewusst nicht gesetzt: Retell wählt dafür womöglich einen anderen Erkennungs-Anbieter, also einen neuen Unterauftragsverarbeiter; darüber entscheidet Sirat.
+- Neue Regel `turn_taking` der Prüfliste: Wartezeit genau an diesen drei Knoten, an keinem anderen, nicht am Agenten; Anpassung an das Tempo an; weder Agent noch Knoten tragen `stt_mode` oder `custom_stt_config`. Beim Zurücklesen gelten Zahlen mit einem Unterschied unter 10⁻⁶ als gleich, weil Retell 0,9 als einfache Gleitkommazahl zurückgeben kann.
+- Der globale Ausweg zählt einen abgebrochenen oder unvollständigen Satz („Mein Name ist … äh …“) nicht als unverständlich; „nach zweimaligem Nachfragen“ bleibt. Kam der Name nur unvollständig an, fragt die KI noch einmal danach.
+- Fragt der Gast nach der ganzen Karte oder allgemein, was es gibt, ohne eine Sorte zu nennen, liest die KI nichts vor (die Karte kennt nur der Server) und sagt fest: „Die ganze Karte kann ich am Telefon nicht vorlesen. Sagen Sie mir gern, worauf Sie Lust haben.“ Fragen zur Karte sind kein fremdes Thema. Größen, Wahlen und Extras eines genannten Gerichts fragt sie weiter beim System ab. Die Suche des Servers findet Gerichte nur über den Anfang des Namens oder die Nummer: Eine Sorte wie „Pizza“ prüft die KI mit `check_menu_item`, das System fragt dann, welches Gericht. Nach einer Zutat ohne Gericht („Was haben Sie mit Thunfisch?“) sucht sie nicht und sagt: „Sagen Sie mir gern, welches Gericht Sie möchten.“ Was in einem Gericht ist, sagt sie nur, wenn das System es genannt hat.
+- Ob eine Sekunde reicht, zeigt erst ein Testgespräch; der nächste Schritt wäre 0,8 (anderthalb Sekunden).
+
+## Nachtrag 2026-12-17: Sprachmodell austauschbar statt fest gpt-4.1 (AP-234)
+
+Entschieden von Sirat am 2026-12-17 (E31, E32). Ändert Punkt 1: Das Sprachmodell der Vorlage ist nicht mehr fest `gpt-4.1` (E9/E30).
+
+- Das Modell kommt aus einer festen Liste erlaubter `cascading`-Text-Modelle in `packages/schemas` (`voice-retell-setup.ts`). Standard ist `gpt-6.1-terra`, geprüfter Rückweg bleibt `gpt-4.1` (Sirat: „Ja, mit Rückweg“).
+- Das Modell bleibt eine Einstellung der ganzen Vorlage: nicht je Restaurant, nicht je Gespräch, nicht je Knoten. Kein Rückfall-Modell.
+- Speech-to-Speech-Modelle bleiben ausgeschlossen — Grund wie bisher (Punkt 3): Hörhilfe-Listen je Knoten gibt es nur bei getrennter Spracherkennung, nicht bei Speech-to-Speech.
+- Ein Wechsel des Standards heißt: Modell in die Liste, Testsatz im Studio, neue Vorlagen-Version (`TEMPLATE_VERSION`). Damit läuft der Abgleich bei allen Restaurants an (Punkt 1, Folgen).
+- Eine Umstellung von Hand im Dashboard bleibt eine Abweichung, auch auf ein anderes Listenmodell. Die Gegenprobe (`readBack`/`checkLive`) vergleicht exakt mit dem gebauten Standard; die Prüflisten-Regel `model` prüft dagegen nur, ob die gebaute Einrichtung ein Listenmodell nutzt. Absichtlich unterschiedlich streng.
+- **Beleg und bewusste Abkürzung (E32):** Modellvergleich vom 2026-12-17, je Fall ein Lauf (`retell-ai/ergebnisse/bestellung/20261217-135*-A-*.md`). `gpt-6.1-terra` war in 11 von 12 Fällen strikt grün, gleichwertig zu gpt-4.1, und ist laut Retell-Bench günstiger und fähiger. Eine Quote über drei Läufe fehlt; diese Abkürzung hat Sirat bewusst gewählt (Aussage nur „hat einmal geklappt“, L6). Das Restrisiko wird an echten Testanrufen beobachtet; der Rückweg ist `gpt-4.1`.
+- Unser Code nutzt schon `model_config`, nicht die Felder, die Retell am 31.01.2027 abschaltet (`model_choice`, `model_temperature` u. a.).

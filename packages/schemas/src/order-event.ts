@@ -25,6 +25,9 @@ export const OrderEventTypeSchema = z.enum([
   // `OrderChangedBonRequestedPayloadSchema`, nur die Fassung.
   'order.changed_bon_requested',
   'order.acknowledged',
+  // Notdruck (FA-06 2a, ADR 0010): Niemand hat rechtzeitig quittiert, der Bon wurde von selbst ausgeloest. Payload leer,
+  // Akteur `system`; unabhaengig von `order.acknowledged`, das danach noch kommen kann.
+  'order.printed_unacknowledged',
   'order.delivery_address_completed',
   'order.note_changed',
   'order.time_changed',
@@ -101,6 +104,9 @@ export const OrderEventTypeSchema = z.enum([
   // Ortsvorwahl des Restaurants gesetzt oder zurueckgenommen (E16, ADR 0066 Nachtrag 2026-12-11); Payload
   // `TenantAreaCodeChangedPayloadSchema`, nur ob gesetzt und Anzahlen.
   'tenant.area_code_changed',
+  // Zweite Nummer zum Durchstellen gesetzt oder ersetzt (Nachtrag ADR 0013); Payload
+  // `TenantTransferPhoneChangedPayloadSchema`, nie die Nummer.
+  'tenant.transfer_phone_changed',
   // Sammel-Eintrag eines Speisekarten-Imports (ADR 0057), nur Anzahlen; die Einzelereignisse stehen daneben.
   'menu.imported',
   // Tagespreis-Angebot angelegt (ADR 0065); Payload `OfferCreatedPayloadSchema`, nur IDs und Preis.
@@ -114,6 +120,9 @@ export const OrderEventTypeSchema = z.enum([
   // nur Kennung und Datum, nie die Bezeichnung.
   'offer_holiday.added',
   'offer_holiday.removed',
+  // KI-Annahme des Restaurants ein- oder ausgeschaltet (FA-13); Payload `VoiceIntakeSwitchedPayloadSchema`, nur alter
+  // und neuer Wert, ohne Bestellbezug.
+  'voice_intake.switched',
 ]);
 export type OrderEventType = z.infer<typeof OrderEventTypeSchema>;
 

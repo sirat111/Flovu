@@ -45,6 +45,9 @@ const env = {
   FLOVU_PORT: String(PORT),
   FLOVU_OPERATOR_HOST: OPERATOR_HOST,
   FLOVU_OPERATOR_TOTP_KEY: totpKey,
+  // Der Weg in den Betrieb eines Kunden gehoert zur Vorfuehrung; in Produktion bleibt der Schalter aus, bis Q116
+  // beantwortet ist (ADR 0075 Nachtrag 2026-12-14 Punkt 4).
+  FLOVU_OPERATOR_CUSTOMER_ACCESS: 'on',
 };
 
 const server = spawn(

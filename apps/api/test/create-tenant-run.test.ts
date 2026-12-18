@@ -80,6 +80,8 @@ async function run(
       return { ok: true, invitation_id: MENU_ID, user_id: USER_ID, token: LINK_TOKEN };
     },
     isDatabaseRejection: (error) => error instanceof FakeServerRejection,
+    // Die zweite Nummer zum Durchstellen kommt als Zeile von stdin; erfunden.
+    readTransferPhone: async () => '+49 30 23125 921',
     ...overrides,
   };
   const code = await runCreateTenant(argv, env, ports, freshDeps(), {

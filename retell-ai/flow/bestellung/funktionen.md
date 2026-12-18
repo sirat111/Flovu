@@ -303,7 +303,18 @@ test). Für die Tests in Phase 6 also Standardwerte setzen.
   `subagent-node.md`).
 - **Füllt die KI:**
   - `query` (Name wie gesagt) **oder** `item_id` (Antwort auf eine Rückfrage); `size` oder `variant_id`;
-    `choice_ids`; `order_type`. Das gibt es schon (`order-checks.ts` Z. 63–79).
+    `choice_ids`; `order_type`. Das gibt es schon (`order-checks.ts` Z. 63–79). Seit Vorlage Version 6:
+    `size` trägt **nur die Worte des Gastes zur Größe**, ohne das Gericht („die große" aus „Ja, dann nehm ich die
+    große Pizza"), auch als Antwort auf die Frage nach der Größe; bei einem Gericht für ein Angebot die Größe aus
+    `choices`, ohne den Namen davor. Der Server ordnet zu, auch „klein / mittel / groß" mit üblichen
+    Füllwörtern; eine Größen-Kennung wählt die KI nie selbst. `variant_id` nur beim Neuprüfen eines bestätigten
+    Gerichts mit gleicher Größe; ändert sich die Größe, fällt `variant_id` weg und die neuen Worte gehen als `size`
+    mit. Beim ersten Aufruf ohne Größe fragt der Server „<Gericht>, welche Größe?" (Rückfall „Welche Größe?"); passen
+    die Worte keiner Größe oder kommt der Aufruf mit `item_id` ohne `size`, nennt er sie (`texte.md` S22). Bei `retry_call` ruft die KI sofort erneut auf und berichtigt die
+    Felder aus `issues`, ohne dem Gast etwas zu sagen.
+    **Ohne `order_type`** im Aufruf nennt der Server zu einem gefundenen Gericht keinen Betrag, sondern
+    „<Gericht>, <Größe>, notiert."; mit `order_type` wie bisher „… kostet <Betrag>." (Preis je Bestellart kann
+    abweichen; `packages/modules/voice/src/speech/menu-item.ts`).
   - **Neu:** `extras` und `without` als gesprochene Namen beim ersten Aufruf, danach `option_ids` und
     `removed_ingredient_ids` als Kennung aus der Rückfrage, nach dem Muster von Größe und Wahl (Z. 59–62).
 - **Setzt Retell/Server:** nichts in den Argumenten; Restaurant und Anruf kommen aus `call` (§1).

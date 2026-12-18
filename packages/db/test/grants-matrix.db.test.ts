@@ -116,9 +116,16 @@ const TABLE_GRANTS: Record<string, Partial<Record<Priv, boolean>>> = {
   // Stand des Abgleichs der Anrufe je Restaurant: angelegt, gelesen und nur in seinen Zeiten fortgeschrieben (siehe
   // COLUMN_UPDATE); geloescht wird nie.
   voice_call_audits: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  // Schalter der KI-Annahme je Restaurant (FA-13): angelegt, gelesen und nur im Schalter und seiner Zeit fortgeschrieben
+  // (siehe COLUMN_UPDATE); geloescht wird nie, ohne Zeile gilt „aus".
+  voice_intake_settings: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
   // Verzeichnis der Restaurants im Betreiber-Teil (ADR 0069, Nachtrag 2026-12-10): kein Recht fuer fluvo_app; es
   // liest nur `fluvo_operator`, und nur die Wartungsrolle schreibt es beim Anlegen eines Restaurants.
   tenant_directory: { SELECT: false, INSERT: false, UPDATE: false, DELETE: false },
+  // Preisliste des Betreiber-Bereichs (ADR 0069): gehoert keinem Restaurant, kein Recht fuer fluvo_app.
+  operator_price_list_versions: { SELECT: false, INSERT: false, UPDATE: false, DELETE: false },
+  // Rechnungsdaten der Kunden (ADR 0069, Nachtrag 2026-12-16): nur `fluvo_operator` liest und schreibt sie.
+  operator_billing_details: { SELECT: false, INSERT: false, UPDATE: false, DELETE: false },
 };
 
 // Spaltenweise UPDATE-Rechte (spaltenbeschraenktes GRANT UPDATE (...)). `updatable` MUSS true sein,
@@ -231,6 +238,9 @@ const COLUMN_UPDATE: Record<
       'order_customer_data_retention_months',
       // Ortsvorwahl (E16, Migration 0061): gesetzt nur mit dem Umstellen der Schluessel in `setTenantAreaCode`.
       'area_code',
+      // Zweite Nummer zum Durchstellen (Nachtrag ADR 0013): aendert nur der Inhaber ueber den Kern; beim Einrichten
+      // setzt sie das Betreiber-Skript als Wartungsrolle.
+      'transfer_phone',
     ],
     notUpdatable: [
       'id',
@@ -521,6 +531,11 @@ const COLUMN_UPDATE: Record<
   voice_call_audits: {
     updatable: ['checked_until', 'due_at', 'updated_at'],
     notUpdatable: ['tenant_id', 'created_at'],
+  },
+  // Der Schalter der KI-Annahme schreibt nur sich selbst und seine Zeit fort; das Restaurant bleibt.
+  voice_intake_settings: {
+    updatable: ['enabled', 'updated_at'],
+    notUpdatable: ['tenant_id'],
   },
 };
 

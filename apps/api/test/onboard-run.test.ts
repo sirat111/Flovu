@@ -240,10 +240,10 @@ async function run(
       return fake.createInvitation(input, deps);
     },
     isDatabaseRejection: (error) => fake.isDatabaseRejection(error),
-    importMenu: (tenantId, plan, deps, options, contact, deliverySetup) => {
+    importMenu: (tenantId, plan, deps, options, contact, deliverySetup, transferPhone) => {
       log.push(`importMenu:${tenantId}`);
       imports.push({ tenantId, plan, options, contact });
-      return fake.importMenu(tenantId, plan, deps, options, contact, deliverySetup);
+      return fake.importMenu(tenantId, plan, deps, options, contact, deliverySetup, transferPhone);
     },
     menuIsEmpty: (tenantId) => {
       log.push(`menuIsEmpty:${tenantId}`);
@@ -559,7 +559,12 @@ describe('runOnboard — creating and importing', () => {
     expect(r.out).toMatch(new RegExp(`Tenant-ID\\s+${TENANT_ID}`));
 
     expect(r.created).toEqual([
-      { name: RESTAURANT_NAME, timezone: 'Europe/Berlin', business_day_cutoff: '04:00' },
+      {
+        name: RESTAURANT_NAME,
+        timezone: 'Europe/Berlin',
+        business_day_cutoff: '04:00',
+        transfer_phone: '+493023125919',
+      },
     ]);
     const files = menuFiles();
     expect(r.imports).toHaveLength(1);
@@ -1000,6 +1005,16 @@ describe('runOnboard — inviting into an existing tenant', () => {
       expect(r.out + r.err, label).not.toMatch(/gerichte\.csv|kategorien\.csv|extras\.csv/);
       expectNoLeak(r, { link: true });
     }
+  });
+
+  it('says that it sets no transfer phone, without naming it', async () => {
+    const r = await run(INVITE_ONLY);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain(
+      'Hinweis: Die Durchstellnummer aus restaurant.csv setzt dieser Lauf nicht',
+    );
+    expect(r.out + r.err).not.toContain('23125');
+    expect(r.out + r.err).not.toMatch(/\+49\d/);
   });
 
   it('writes no address or phone, even when restaurant.csv carries them', async () => {

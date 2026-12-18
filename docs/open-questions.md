@@ -4,12 +4,12 @@ Stand: 2026-12-10 · Gepflegt von `doc-updater`.
 
 Regel: **Nicht raten.** So bauen, dass beide Antworten möglich bleiben, und Sirat fragen.
 
-Beantwortetes steht in [open-questions-erledigt.md](open-questions-erledigt.md). Die Nummern Qn bleiben unverändert; neue Fragen bekommen die nächste freie.
+Beantwortetes: [open-questions-erledigt.md](open-questions-erledigt.md). Nummern Qn bleiben; neue Fragen bekommen die nächste freie.
 
 ---
 
 ### Q1 · Rufumleitung: Kommt die Nummer des Anrufers an? (teilweise beantwortet)
-Der Overflow-Modus nutzt „Rufumleitung bei Nichtmelden"; je nach Netzbetreiber kommt dann die Nummer des Restaurants statt der des Anrufers an (dann scheitert die Stammkunden-Erkennung per Rufnummer), und der Kunde hört erst 15–20 s Klingeln.
+Der Overflow-Modus nutzt „Rufumleitung bei Nichtmelden"; je nach Netzbetreiber kommt die Nummer des Restaurants statt des Anrufers an (Stammkunden-Erkennung scheitert), und der Kunde hört erst 15–20 s Klingeln.
 **Stand:** Am Pilot-Anschluss **kommt die Anrufernummer an** (Sirat, K0 2026-10-12). Pilot-Test 2026-09-25 mit **Plan B** (Umleitung auf ein eigenes Handy): Nummer kam vollständig an, Umleitung nach ca. 5 s — **nur mit Handy geprüft**.
 **Offen (→ AP-001 Stufe 2, ohne erneuten Pilot-Termin):** ob die Voice-Plattform selbst `from_number` genauso anzeigt; kürzeste einstellbare Klingeldauer; Besetzt-Umleitung; gleichzeitige Anrufe; Alltag des Umschaltens (D5); Telefonanbieter/Anschlussart (Einstellbarkeit in FA-13, Anbieter in FA-20).
 **Beide Wege offen halten:** `get_customer_by_phone` muss mit „keine Nummer" umgehen; Alternative Portierung bzw. SIP.
@@ -41,12 +41,9 @@ Unklar bleibt die **fiskalische** Seite des Storno.
 **Wer:** Sirat (Rechte — erledigt) + **eigene** Steuerberaterin (fiskalisch; siehe Q2).
 
 ### Q4 · Eskalation, wenn niemand abnimmt
-Die KI geht ran, *weil* niemand abnimmt; eine Weiterleitung läuft dann oft ins Leere — die ≈ 15 % Eskalationen wären verloren.
-**Stand:** Sechs Eskalationsgründe entschieden, zuletzt „Frage zu einer laufenden Bestellung" → KI gibt an einen Mitarbeiter weiter (ADR 0007). Änderungs-/Stornowünsche nach dem Auflegen gibt die KI an einen Menschen (K1). Umleitung bei Nichtmelden funktioniert grundsätzlich (Plan B, ca. 5 s, nur Handy → Q1).
-**Weg (Studio E6, E14):** erst Rückruf-Zettel (Server-Teil: AP-221), dann Durchstellen.
-**Allergen-Fragen:** Die KI bietet an zu verbinden, Pflicht vor echten Gästen (Sirat 2026-12-14, AP-230).
-**Offen:** zweite Nummer. Schleifen-Test D4 fehlt.
-**Wer:** Sirat, mit dem Piloten besprechen.
+**Stand:** Sechs Eskalationsgründe entschieden (ADR 0007, K1). Weg (Studio E6, E14): erst Rückruf-Zettel (AP-221), dann Durchstellen an die **zweite Nummer, die jedes Restaurant hat** (Pflicht beim Einrichten, Sirat 2026-12-17). Allergen-Fragen: KI bietet an zu verbinden (AP-230).
+**Offen:** Schleifen-Test D4.
+**Wer:** Sirat, mit dem Piloten.
 
 ### Q5 · Sehr große Speisekarten im Voice-Prompt
 Karten mit 150+ Artikeln und vielen Optionen können Prompt-Größe, Kosten und Latenz sprengen. **Wege:** nur Kategorien und Namen in den Prompt, Details per `check_menu_item`; oder Suche komplett per Function Call.
@@ -319,10 +316,10 @@ Ein Tablet mit gesperrtem/unbekanntem Geräte-Code zeigt nur die Hinweisfläche 
 **Beide Wege offen halten:** Die angezeigte Nummer nirgends als technischen Schlüssel (heute `orders.id`, `?order=<uuid>`); keine Abhängigkeit auf global fortlaufende Nummern.
 **Wer:** Sirat (Produkt), gern nach Rücksprache mit dem Piloten; kleine Scheibe vor der Pilot-Vorführung.
 
-### Q71 · Reichweite von AI Act Art. 50: Müssen KI-Bestellungen auch gegenüber Personal und auf Bons gekennzeichnet sein?
-Die Annahme-App zeigt KI-Bestellungen mit der Marke „· KI" (freiwillig, Quittierpflicht). Die Offenlegungspflicht nach Art. 50 Abs. 1 gegenüber dem **Anrufer** erfüllt die Voice-Kette (fester erster Satz, Skill `fluvo-voice`). Offen: ob Belege, Bons oder die Anzeige fürs Personal eine Kennzeichnung brauchen.
+### Q71 · AI Act Art. 50: Reicht die Kurzform des KI-Hinweises, und brauchen Personal und Bons eine Kennzeichnung?
+Dem **Anrufer** sagt es der feste erste Satz (Skill `fluvo-voice`), ab Vorlage 6 kurz: „KI-Assistent von …“. Offen: ob das ohne Anrede und Verb genügt und ob „KI“ reicht (`retell-ai/flow/bestellung/texte.md` A2); ob Belege, Bons oder die Anzeige fürs Personal eine Kennzeichnung brauchen (heute freiwillig „· KI").
 **Beide Wege offen halten:** Der Kanal (`channel: 'voice'`) steht an jeder Bestellung; die Marke additiv ergänzbar/weglassbar.
-**Wer:** Anwalt (Fragenkatalog), Sirat entscheidet; vor Pilot-Start nicht blockierend.
+**Wer:** Anwalt, Sirat entscheidet; vor echten Anrufen Testanruf über echte Leitung (AP-230).
 
 ### Q72 · Keine Obergrenze für Geräte und Sitzungen je Restaurant
 `POST /api/devices` erlaubt beliebig viele Geräte; je Gerät eine aktive Sitzung. Ein Restaurant mit ~200 Geräten könnte den globalen Deckel (ADR 0036 D2: 6.000/min) füllen und anderen eine Minute lang Suche/Anmeldung sperren — Dienstverweigerung zwischen Mandanten, kein Datenleck. AP-072 D1 zieht einen **Deckel je Mandant** (300/min) vor dem globalen ein und bindet den Such-Schlüssel ans Gerät. **Präzisierung:** Anmelde- und Such-Drossel haben **je einen eigenen** globalen Deckel (6.000/min); die Such-Drossel hat die Mandanten-Stufe, die **Anmelde-Drossel** (`/auth/login`, `/auth/people`) **keine** — dort besteht das Risiko unverändert. **Zu klären:** Obergrenze für Geräte je Restaurant (z. B. 10, Entitlement), für aktive Sitzungen, und ob der globale Deckel je Mandant proportional verteilt wird.
@@ -483,12 +480,14 @@ AP-219, AP-226.
 **Wer:** Sirat (Q9).
 
 ### Q112 · Aufbewahrung im Betreiber-Bereich
+Auch Rechnungsdaten: Frist, Löschung?
 **Wer:** Steuerberaterin, Anwalt (Q10).
 
 ### Q113 · Vertragstext zur Provision
 **Wer:** Anwalt.
 
 ### Q114 · Rolle bei eigener Abrechnung
+Auch Rechnungsdaten: Auskunft, Ansprechpartner?
 **Wer:** Anwalt.
 
 Wortlaut Q111–Q114: [Konzept](konzept/betreiber-bereich.md) §7.
@@ -504,4 +503,8 @@ Der Code loggt sie heute; das [Datenwörterbuch](konzept/vertraege/datenwoerterb
 
 ### Q100 · Speisekarten-Erfassung über den KI-Anbieter
 Skill `karte-erfassen`: Öffentliche Karten künftiger Kunden gehen an den KI-Anbieter (USA). Zulässig ohne AVV? Was gilt für interne Unterlagen (Personendaten: AVV; Geschäftsgeheimnisse: Einverständnis), Lieferportale, Verarbeitungsverzeichnis?
+**Wer:** Anwalt.
+
+### Q121 · Zweite Nummer zum Durchstellen
+Kann das private Handy des Inhabers oder Beschäftigter sein; liegt in `tenants`, Sicherungen und künftig bei Retell (USA). Offen: Rolle von flovu, Frist nach Vertragsende, ob Retell Variablen in Protokollen aufbewahrt, AVV-Deckung. AP-230, AP-239.
 **Wer:** Anwalt.

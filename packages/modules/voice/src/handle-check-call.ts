@@ -625,7 +625,11 @@ async function answerOf(
       const args = CheckMenuItemArgsSchema.safeParse(raw);
       if (!args.success) return rejected(tool, args.error);
       const result = await checks.checkMenuItem(args.data, ctx);
-      return { ok: true, tool, result, say: speakMenuItemCheck(result) };
+      const call = {
+        sizeOrItemIdGiven: args.data.size !== undefined || args.data.item_id !== undefined,
+        orderTypeKnown: args.data.order_type !== undefined,
+      };
+      return { ok: true, tool, result, say: speakMenuItemCheck(result, call) };
     }
     case 'validate_address': {
       const args = ValidateAddressArgsSchema.safeParse(raw);

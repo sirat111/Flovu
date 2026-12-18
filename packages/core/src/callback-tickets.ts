@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { sql, type Tx } from '@fluvo/db';
+import { notifyTenantChanged, sql, type Tx } from '@fluvo/db';
 import {
   AttachOrderToCallbackTicketInputSchema,
   CallbackDraftSchema,
@@ -32,6 +32,8 @@ import { rowCountOf, TENANT } from './sql-helpers.js';
 // Sperr-Reihenfolge: das Gespraech (dieselbe Sperre wie Angebot und Anlegen), dann der Zettel. Anlegen und Anhaengen der
 // Bestellung ordnen sich so seriell mit Ablegen, Anlegen und Verwerfen der Angebote. Dazwischen liest das Anlegen die
 // Rufnummern-Regel des Restaurants mit Lesesperre und wartet so auf ein laufendes `setTenantAreaCode`.
+//
+// Ohne Ereignis erfuehre die Live-Meldung nichts: Jede Aenderung an einem Zettel sendet deshalb selbst das Signal (ADR 0076).
 
 type TicketRow = { readonly id: string; readonly has_phone: boolean; readonly resolved: boolean };
 type QuoteRow = { readonly draft: unknown; readonly valid: boolean };
@@ -292,6 +294,7 @@ export async function openCallbackTicket(
   );
   if (existing !== undefined) {
     const added = !existing.has_phone && (await addMissingNumber(tx, existing.id, candidates));
+    if (added) await notifyTenantChanged(tx);
     return {
       ok: true,
       ticket_id: existing.id,
@@ -324,6 +327,7 @@ export async function openCallbackTicket(
        ${draft === undefined ? null : JSON.stringify(draft)}::jsonb, ${incomplete}, ${data.order_id ?? null},
        ${now})
   `);
+  await notifyTenantChanged(tx);
   return {
     ok: true,
     ticket_id: id,
@@ -349,7 +353,9 @@ export async function attachOrderToCallbackTicket(
      where tenant_id = ${TENANT} and conversation_ref = ${data.conversation_ref}
        and order_id is null and resolved_at is null
   `);
-  return rowCountOf(res) === 1;
+  if (rowCountOf(res) !== 1) return false;
+  await notifyTenantChanged(tx);
+  return true;
 }
 
 // Nur ein Mensch erledigt einen Zettel, einmal; der erste Zeitpunkt bleibt. Springt die Uhr zurueck, gilt die Anlage.
@@ -365,7 +371,10 @@ export async function resolveCallbackTicket(
     update callback_tickets set resolved_at = greatest(${deps.now()}::timestamptz, created_at)
      where tenant_id = ${TENANT} and id = ${id} and resolved_at is null
   `);
-  if (rowCountOf(res) === 1) return { ok: true, changed: true };
+  if (rowCountOf(res) === 1) {
+    await notifyTenantChanged(tx);
+    return { ok: true, changed: true };
+  }
   const known = await tx.execute(sql`
     select 1 from callback_tickets where tenant_id = ${TENANT} and id = ${id}
   `);

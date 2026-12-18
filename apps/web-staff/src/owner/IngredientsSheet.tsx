@@ -25,7 +25,9 @@ import { ActButton } from './ActButton';
 import { DisclosureIcon, PlusIcon } from '../icons';
 import { euroInputText, parseEuroInput } from '../new-order/money-input';
 import { useSheetTapGuard, type SheetTapGuard } from '../new-order/use-sheet-tap-guard';
+import { BlockedLine, SheetReasonScope, useWriteLock } from '../operator/write-lock';
 import { formatCents } from '../orders/format';
+import { SheetHeadRow } from '../SheetHead';
 
 // Blatt eines Gerichts im Inhaberbereich (Prototyp inhaber-speisekarte, Abschnitt „Zutaten“, ADR 0049 Punkt 8). Je
 // Zutat Name und Ausgleich; jede Änderung gilt für sich ab dem Speichern, ein gemeinsames „Speichern“ des Blatts
@@ -144,7 +146,35 @@ export interface IngredientsSheetProps {
   readonly otherFormWhy?: string | null;
 }
 
-export function IngredientsSheet({
+// Fuß des Blatts: Grund einer Sperre und Handlung. Die Sperre des Betreiber-Zugriffs steht schon im Kopf des Blatts;
+// ohne Handlung bleibt der Fuß dann weg, statt leer dazustehen.
+function SheetFoot({
+  why,
+  children,
+}: {
+  readonly why: string | null;
+  readonly children: ReactNode;
+}) {
+  const lock = useWriteLock();
+  if ((why === null || why === lock) && children === undefined) return null;
+  return (
+    <div className="sheet__actions">
+      <BlockedLine why={why} />
+      {children}
+    </div>
+  );
+}
+
+// Der Grund der Sperre im Kopf gilt für das ganze Blatt, auch für die Verweise, die der Rumpf ausrechnet.
+export function IngredientsSheet(props: IngredientsSheetProps) {
+  return (
+    <SheetReasonScope>
+      <IngredientsSheetBody {...props} />
+    </SheetReasonScope>
+  );
+}
+
+function IngredientsSheetBody({
   item,
   categoryName,
   blockedReason,
@@ -558,7 +588,7 @@ export function IngredientsSheet({
         onKeyDown={keepFocusInside}
         onPointerDown={guard.onPointerDown}
       >
-        <div className="sheet__head">
+        <SheetHeadRow>
           <h2 id={titleId}>{item.name}</h2>
           <button
             type="button"
@@ -568,7 +598,7 @@ export function IngredientsSheet({
           >
             Zurück
           </button>
-        </div>
+        </SheetHeadRow>
         <p className="panel__hint">
           {item.item_number === null ? '' : `Nummer ${item.item_number}`}
           {item.item_number !== null && categoryName !== null ? ' · ' : ''}
@@ -645,12 +675,7 @@ export function IngredientsSheet({
           </details>
           {after}
         </div>
-        {draft === null && (blockedReason !== null || actions !== undefined) ? (
-          <div className="sheet__actions">
-            {blockedReason === null ? null : <p className="blocked">{blockedReason}</p>}
-            {actions}
-          </div>
-        ) : null}
+        {draft === null ? <SheetFoot why={blockedReason}>{actions}</SheetFoot> : null}
         <p className="visually-hidden" role="status">
           {said === null ? null : <span key={said.id}>{said.text}</span>}
         </p>

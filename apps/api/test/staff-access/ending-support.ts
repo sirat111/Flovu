@@ -167,6 +167,7 @@ export function endingHarness(options: EndingHarnessOptions = {}): EndingHarness
         return account.usable;
       },
       customerAccess: {
+        restaurantOrigin: 'https://app.flovu.test',
         store,
         audit: audit.write,
         sweep: {

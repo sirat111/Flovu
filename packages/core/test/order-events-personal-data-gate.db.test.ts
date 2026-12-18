@@ -10,6 +10,7 @@ import {
   readOrderDetail,
   requestChangedBon,
   recordReprintDecision,
+  recordUnacknowledgedPrint,
   requestReprint,
   runRetentionPass,
   setRetentionSettings,
@@ -41,8 +42,8 @@ import {
 // Pflicht-Tor vor echten Kundendaten (ADR 0066 Abschnitt 4, Regel 7 und 8): Ein Ereignis bleibt zehn Jahre stehen,
 // ein Personendatum darin liesse sich nie mehr loeschen. Der Test spielt einen breiten Ablauf mit erkennbaren
 // Testdaten durch — Lieferung mit Name, Rufnummer, Luecke in der Adresse, Notiz, Positionsnotiz und „Adresse
-// merken? = Ja", Nachtrag der Adresse, Aendern mit neuer Adresse und neuer Positionsnotiz, neue Notiz, Quittieren,
-// Nachdruck, geänderter Bon, Abschluss, Storno und Ende ohne Zahlung mit Freitext, die drei Löschwege, zuletzt eine verkürzte Löschfrist und ihre
+// merken? = Ja", Nachtrag der Adresse, Aendern mit neuer Adresse und neuer Positionsnotiz, neue Notiz, Druck ohne
+// Quittieren, Quittieren, Nachdruck, geänderter Bon, Abschluss, Storno und Ende ohne Zahlung mit Freitext, die drei Löschwege, zuletzt eine verkürzte Löschfrist und ihre
 // Durchsicht — und prueft danach, dass kein Ereignis des Restaurants
 // irgendeine dieser Zeichenfolgen traegt, auch nicht die Ziffernfolge der Rufnummer oder einen Feldnamen, der
 // Personendaten bedeutet.
@@ -274,6 +275,16 @@ describe('order events never carry personal data (gate before real customer data
     );
     expectOk(
       await run((tx) =>
+        recordUnacknowledgedPrint(
+          tx,
+          { order_id: remembered },
+          fixedDeps(new Date(deps.now().getTime() + 120_000)),
+        ),
+      ),
+      'printed without acknowledgement',
+    );
+    expectOk(
+      await run((tx) =>
         acknowledgeOrder(tx, { order_id: remembered, role: 'annahme', actor: STAFF }, deps),
       ),
       'acknowledged',
@@ -494,6 +505,7 @@ describe('order events never carry personal data (gate before real customer data
         'order.delivery_address_completed',
         'order.amended',
         'order.note_changed',
+        'order.printed_unacknowledged',
         'order.acknowledged',
         'order.reprinted',
         'order.reprint_decision',

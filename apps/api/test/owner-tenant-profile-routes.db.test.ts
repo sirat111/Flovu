@@ -109,6 +109,21 @@ describe('owner tenant profile routes', () => {
   });
 
   describe(`POST ${URL}`, () => {
+    it('refuses the transfer phone as main number with 409 same_as_main_phone, without the number', async () => {
+      // Zweite Nummer zum Durchstellen (Nachtrag ADR 0013), erfunden.
+      const owner = await seedSignedInSession(migrator, { role: 'owner', now: NOW });
+      await runAsTenant(migrator, owner.tenantId, () =>
+        migrator.query(`update tenants set transfer_phone = '+493023125126' where id = $1`, [
+          owner.tenantId,
+        ]),
+      );
+      const res = await post(owner.cookie, { ...CONTACT_A, phone: '030 23125 126' });
+      expect(res.statusCode).toBe(409);
+      expect(res.json()).toEqual({ ok: false, error: 'same_as_main_phone' });
+      expect(res.body).not.toContain('23125');
+      expect(await contactEvents(owner.tenantId)).toEqual([]);
+    });
+
     it('saves address and phone for the owner, logs the actor, and the profile reads them', async () => {
       const saved = await post(ownerA.cookie, CONTACT_A);
       expect(saved.statusCode).toBe(200);

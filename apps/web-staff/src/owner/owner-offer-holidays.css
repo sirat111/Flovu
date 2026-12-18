@@ -25,6 +25,13 @@
   outline-offset: -2px;
 }
 
+/* Nur lesbar (Betreiber-Zugriff, während des Sendens): wie in den Blättern gestrichelter Rand auf der Nebenfläche,
+   nicht nur eine andere Fläche — bleibt auch im Kontrastdesign erkennbar. */
+.owner-page .owner-offer-holidays .field__input[readonly] {
+  background: var(--color-surface-2);
+  border-style: dashed;
+}
+
 /* „Neuer Feiertag“: Felder untereinander mit dem Abstand der Blätter, Knopf am Ende. */
 .owner-page .owner-offer-holidays .holiday-add {
   display: grid;

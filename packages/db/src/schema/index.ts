@@ -53,6 +53,8 @@ export { voiceAgents } from './voice-agents.js';
 export { voiceAgentSyncs } from './voice-agent-syncs.js';
 export { voiceCalls } from './voice-calls.js';
 export { voiceCallAudits } from './voice-call-audits.js';
+// Schalter der KI-Annahme je Restaurant (FA-13)
+export { voiceIntakeSettings } from './voice-intake-settings.js';
 // Angebot mit Nummer (ADR 0070)
 export { orderQuotes } from './order-quotes.js';
 // Rueckruf-Zettel (ADR 0074)
@@ -60,5 +62,8 @@ export { callbackTickets } from './callback-tickets.js';
 // Betreiber-Bereich (ADR 0069 A): ohne tenant_id, nur fuer die Rolle fluvo_operator
 export { operatorAccounts } from './operator-accounts.js';
 export { operatorAuditLog } from './operator-audit-log.js';
+export { operatorPriceListVersions } from './operator-price-list-versions.js';
 // Verzeichnis der Restaurants: traegt tenant_id, gelesen von fluvo_operator ueber alle Restaurants (ADR 0069 Nachtrag)
 export { tenantDirectory } from './tenant-directory.js';
+// Rechnungsdaten je Kunde: traegt tenant_id, geschrieben nur von fluvo_operator (ADR 0069 Nachtrag 2026-12-16)
+export { operatorBillingDetails } from './operator-billing-details.js';

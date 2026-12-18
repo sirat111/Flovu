@@ -13,15 +13,16 @@ Pfade ohne Präfix meinen `apps/web-staff/src/`. Hier steht nur, was fast jede A
 - **Online-App mit Papier-Rückfall** (ADR 0013, ADR 0045): Befehle und Anlegen gehen direkt per HTTP an den Server. Ohne Netz oder bei gestörtem Server wird nichts angelegt, gerechnet oder nachgesendet.
 - Der Service Worker cacht nur die App-Hülle (`pwa/pwa-config.ts`); `/api/*` kommt nie aus dem Cache.
 - Auf dem Gerät liegen nur: ein Nur-Lese-Stand der offenen Bestellungen in IndexedDB (`outage/`, ADR 0051) und in `localStorage` Geräte-Code, Themenwahl und der Merker „Löschen offen“.
-- Listen laden beim Öffnen, per Knopf, bei Rückkehr in den Tab und nach Rückkehr der Verbindung. Kein Dauer-Polling der Bestellungen, kein WebSocket. Im Takt fragen nur Druckstatus und Rückruf-Zettel nach, beide über `connectivity/use-background-poll.ts`.
+- Listen laden beim Öffnen, per Knopf, bei Rückkehr in den Tab, nach Rückkehr der Verbindung und wenn der Server eine Änderung meldet. Im Takt fragen nur der Live-Stand, Druckstatus und Rückruf-Zettel nach, alle über `connectivity/use-background-poll.ts`; nie eine ganze Liste im Takt laden.
+- Live-Meldung (ADR 0076, `live/`): Maßgeblich ist die Abfrage `/api/live/state` (5 s, mit stehender Leitung 30 s); die SSE-Leitung stößt sie nur an. Eine Änderung der Kennung lädt nach (`use-reload-on-revision.ts`). Was klingelt, entscheidet der Server. Kein WebSocket.
 
 ## Später — nicht bauen ohne Ansage
 
-Aktions-Warteschlange (Outbox) mit Nachspielen und optimistischer Anzeige, WebSocket-Abgleich, Background Sync, Küchendisplay, Fahrer-PWA, lokaler Bon-Druck aus der PWA (Skill `fluvo-printing`), dauerhafte Ablage von Entwürfen (Q75), TSE bei Ausfall (Q2). Berührt eine Aufgabe das: stoppen, Sirat fragen.
+Aktions-Warteschlange (Outbox) mit Nachspielen und optimistischer Anzeige, Background Sync, Küchendisplay, Fahrer-PWA, lokaler Bon-Druck aus der PWA (Skill `fluvo-printing`), dauerhafte Ablage von Entwürfen (Q75), TSE bei Ausfall (Q2). Berührt eine Aufgabe das: stoppen, Sirat fragen.
 
 ## Regeln
 
-1. **Ein API-Zugang.** `fetch` steht nur in `api/` (Ausnahme: der Fehler-Meldeweg in `error-report/`). Jede Anfrage läuft über `timedRequest` in `api/http.ts`: same-origin, Zeitlimit bis der Körper gelesen und geprüft ist, Ergebnis typisiert, geworfen wird nichts. Antworten prüft `readParsed` gegen ein Schema aus `@fluvo/schemas`. Neue Endpunkte als API-Objekt wie `createOrdersApi` in `api/orders.ts`; `fetchImpl`, Zeitlimit und Transport-Signal werden hereingereicht.
+1. **Ein API-Zugang.** `fetch` steht nur in `api/` (Ausnahmen: der Fehler-Meldeweg in `error-report/` und die offene Leitung über `EventSource` in `api/live.ts`). Jede Anfrage läuft über `timedRequest` in `api/http.ts`: same-origin, Zeitlimit bis der Körper gelesen und geprüft ist, Ergebnis typisiert, geworfen wird nichts. Antworten prüft `readParsed` gegen ein Schema aus `@fluvo/schemas`. Neue Endpunkte als API-Objekt wie `createOrdersApi` in `api/orders.ts`; `fetchImpl`, Zeitlimit und Transport-Signal werden hereingereicht.
 2. **Importgrenze.** Aus dem Repo nur `@fluvo/schemas`, nie `core` oder `db`; kein Node-Builtin in `src/` (`test/module-boundary.test.ts`).
 3. **Beträge nur vom Server.** Das Tablet rechnet und merkt keine Summe. Beträge kommen aus `POST /api/orders/preview` (`new-order/use-order-preview.ts`) oder aus der Bestellung; ohne aktuelle Antwort steht kein Euro-Betrag da. Eingabe-Parser wandeln nur um (`new-order/money-input.ts`).
 4. **Rechte nur vom Server.** Die App leitet keine Erlaubnis selbst ab: der Bereich (Annahme oder Inhaber) kommt aus der Sitzung (`api/auth.ts`, `app-state.ts`, ADR 0050), Ausnahmen prüft der Server am Akteur. Eine Ablehnung wird sichtbar gezeigt.
@@ -50,6 +51,7 @@ Aktions-Warteschlange (Outbox) mit Nachspielen und optimistischer Anzeige, WebSo
 | Inhaber-Bereich `/inhaber/…` | `owner/`, `api/owner-*.ts` |
 | Druckstatus | `printing/` |
 | Rückruf-Zettel der Telefon-KI („Zurückrufen“) | `callbacks/`, `api/callback-tickets.ts` |
+| Live-Meldung: Ton, Hinweise, Leitung, Bildschirm bleibt an | `live/`, `api/live.ts` |
 | Fehler-Meldeweg | `error-report/`, `ErrorBoundary.tsx` |
 | Testhelfer | `apps/web-staff/test/` |
 | Ende-zu-Ende | `e2e/` im Repo-Stamm |

@@ -188,10 +188,11 @@ test('nur mit der Tastatur: Tab-Reihenfolge, Enter sendet, Abmelden per Tastatur
   await expect(firstCustomer).toBeVisible();
   await page.keyboard.press('Tab');
   await expect(firstCustomer).toBeFocused();
+  const areas = page.getByRole('navigation', { name: 'Bereiche' });
   await page.keyboard.press('Shift+Tab');
-  await expect(
-    page.getByRole('navigation', { name: 'Bereiche' }).getByRole('link', { name: 'Kunden' }),
-  ).toBeFocused();
+  await expect(areas.getByRole('link', { name: 'Preisliste' })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(areas.getByRole('link', { name: 'Kunden' })).toBeFocused();
   await page.keyboard.press('Shift+Tab');
   await expect(signOutButton(page)).toBeFocused();
   await page.keyboard.press('Enter');

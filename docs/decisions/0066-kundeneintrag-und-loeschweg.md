@@ -188,6 +188,8 @@ Das Löschkonzept nennt, was mit den Server-Protokollen geschieht, ändert daran
 - **Sicherungen und Schnappschüsse** enthalten Angebote bis zu deren Ablauf. Nach einem Rückspielen ist jedes Angebot abgelaufen, wird nie angenommen (`quote_expired`) und vom ersten Takt gelöscht.
 - Rechtsfragen dazu: Q118.
 
+*Nachtrag 2026-12-16 ([ADR 0069](0069-betreiber-bereich-abrechnung-und-provision.md)):* **Rechnungsdaten der Kunden** (`operator_billing_details`) gehören nicht in Auskunft und Löschung per Rufnummer, denn das ist der Weg des Restaurants für seine Gäste; Frist, Löschung und Auskunft für Rechnungsdaten sind offen (Q112, Q114).
+
 ## 9 · Rollen, Rechte, Bestätigung, Drossel
 
 - **Gemerkte-Kunden-Suche (Übernahme):** Annahme und Inhaber (Abschnitt 3a).
