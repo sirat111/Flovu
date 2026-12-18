@@ -19,6 +19,7 @@ import type {
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { formatCents } from '../orders/format';
 import { createWorkHolds, WorkHoldsProvider } from '../pwa/work-holds';
+import { renderForPendingEffects } from '../../test/pending-effects';
 import { OwnerShell } from './OwnerShell';
 
 // Pflicht-Auswahl im Blatt des Gerichts (Prototyp inhaber-speisekarte, Abschnitt „Pflicht-Auswahl“, ADR 0055):
@@ -1180,6 +1181,50 @@ describe('Speisekarte: Pflicht-Auswahl nach „Zurück“, Fokus und Sperren', (
     release();
     await within(sheet()).findByText(
       'Dieses Gericht hat keine Wahlgruppe mehr. Die Liste ist neu geladen.',
+    );
+  });
+});
+
+// Ein Tipp oder eine Antwort, bevor die Effekte des letzten Zeichnens gelaufen sind.
+function setupPending(fake: ReturnType<typeof fakeApi>) {
+  const holds = createWorkHolds();
+  return renderForPendingEffects(() => (
+    <WorkHoldsProvider value={holds}>
+      <OwnerShell
+        api={fake.api}
+        connection="online"
+        timezone="Europe/Berlin"
+        now={() => new Date('2026-10-16T17:38:00.000Z')}
+        onSessionExpired={() => undefined}
+        onSheetChange={() => undefined}
+      />
+    </WorkHoldsProvider>
+  ));
+}
+
+describe('Pflicht-Auswahl: Fokus mit ausstehenden Effekten', () => {
+  it('geht mit „Wahlgruppe anlegen“ in das Namensfeld', async () => {
+    const { tapBeforeEffects } = setupPending(fakeApi());
+    await openChoices(LASAGNE_NAME);
+
+    await tapBeforeEffects(() =>
+      within(sheet()).getByRole('button', { name: 'Wahlgruppe anlegen' }).click(),
+    );
+
+    expect(document.activeElement).toBe(field('Name der Wahlgruppe'));
+  });
+
+  it('geht mit „Abbrechen“ zurück auf „Umbenennen“ der Gruppe', async () => {
+    const { tapBeforeEffects } = setupPending(fakeApi());
+    await openChoices(CASA_NAME);
+    press(/^Umbenennen/);
+
+    await tapBeforeEffects(() =>
+      within(sheet()).getByRole('button', { name: 'Abbrechen' }).click(),
+    );
+
+    expect(document.activeElement).toBe(
+      within(sheet()).getByRole('button', { name: /^Umbenennen/ }),
     );
   });
 });

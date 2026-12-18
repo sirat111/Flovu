@@ -1,6 +1,7 @@
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -452,8 +453,9 @@ export function PositionSheet({
     if (tapGuard.counts(event)) onRemove();
   };
 
-  // Fokus nach einer Wahl oder einem Entfernen, erst wenn die neue Liste gezeichnet ist.
-  useEffect(() => {
+  // Fokus nach einer Wahl oder einem Entfernen, erst wenn die neue Liste gezeichnet ist. Im Layout-Effekt: Ein
+  // `useEffect` eines früheren Zeichnens kann beim Tipp noch ausstehen und nähme das alte Stück.
+  useLayoutEffect(() => {
     const target = pendingFocusRef.current;
     if (target === null) return;
     pendingFocusRef.current = null;

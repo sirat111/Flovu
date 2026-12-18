@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, type RefObject } from 'react';
 import type { DraftStep } from '../new-order/order-draft';
 import { focusInOwnArea, stopKeepingInView } from '../new-order/reveal-line';
 import { isCovered } from '../new-order/use-draft-focus';
@@ -62,10 +62,10 @@ function exactElementOf(target: FocusTarget, refs: AmendFocusRefs): HTMLElement 
 
 // Nach dem Zeichnen: Fokus auf das gemerkte Ziel; eine fehlende Position zählt wie die Überschrift des Zettels. Liegt
 // das Ziel noch unter dem offenen Blatt (inert), bleibt es gemerkt, bis das Blatt zu ist — wie auf „Neue Bestellung“
-// (`useFocusDispatcher`). Ein Knopf einer Kombi kommt mit seinem Block ins Bild.
+// (`useFocusDispatcher`, auch zum Layout-Effekt). Ein Knopf einer Kombi kommt mit seinem Block ins Bild.
 export function useAmendFocus(refs: AmendFocusRefs): void {
   const { pendingFocusRef, rootRef, ticketHeadingRef } = refs;
-  useEffect(() => {
+  useLayoutEffect(() => {
     const target = pendingFocusRef.current;
     if (target === null) return;
     const exact = exactElementOf(target, refs);
