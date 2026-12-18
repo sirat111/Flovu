@@ -53,6 +53,7 @@ import {
   PickupTimePayloadSchema,
   StaffRefPayloadSchema,
   TenantRetentionChangedPayloadSchema,
+  VoiceIntakeSwitchedPayloadSchema,
   type AnyDeviceKind,
   type OwnerLogActor,
   type OwnerLogArea,
@@ -559,6 +560,10 @@ function pendingOf(
           customer_entry_months: p.customer_entry_months ?? null,
           order_customer_data_months: p.order_customer_data_months ?? null,
         })),
+      );
+    case 'voice_intake.switched':
+      return read(VoiceIntakeSwitchedPayloadSchema, payload, (p) =>
+        calm(() => ({ type, from: p.from, to: p.to })),
       );
     case 'opening_hours.changed':
       return read(OpeningHoursChangedPayloadSchema, payload, (p) =>

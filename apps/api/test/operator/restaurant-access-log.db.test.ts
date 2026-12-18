@@ -92,7 +92,11 @@ function harness(): Harness {
       host: OPERATOR_HOST,
       port: 443,
       totpKey: TOTP_KEY,
-      customerAccess: { store, sweep: { ticker: ticks.ticker } },
+      customerAccess: {
+        restaurantOrigin: `https://${RESTAURANT_HOST}`,
+        store,
+        sweep: { ticker: ticks.ticker },
+      },
     },
   });
   opened.push(app);

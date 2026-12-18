@@ -1,6 +1,7 @@
 import type { OwnerOffer, OwnerOffersResponse } from '@fluvo/schemas';
 import { AlertIcon, InfoIcon, MinusIcon, PlusIcon, TickIcon } from '../icons';
 import { formatCents } from '../orders/format';
+import { useWriteLock } from '../operator/write-lock';
 import { ActButton, EVERY_TAP } from './ActButton';
 import {
   daysLine,
@@ -165,7 +166,8 @@ export function OfferList({
   );
 }
 
-// Ein Angebot, das sich nicht lesen lässt, hat keine Karte; entfernen lässt es sich über seine ID.
+// Ein Angebot, das sich nicht lesen lässt, hat keine Karte; entfernen lässt es sich über seine ID, außer im
+// Betreiber-Zugriff (ADR 0075).
 function UnreadableRows({
   ids,
   onBlocked,
@@ -175,6 +177,7 @@ function UnreadableRows({
   readonly onBlocked: (why: string) => void;
   readonly onRemove: (offerId: string, index: number) => void;
 }) {
+  const writeLock = useWriteLock();
   if (ids.length === 0) return null;
   return (
     // eslint-disable-next-line jsx-a11y/no-redundant-roles -- `list-style: none` lässt manche Vorleser die Liste sonst fallen
@@ -189,7 +192,7 @@ function UnreadableRows({
             <ActButton
               label="Entfernen"
               srLabel={`nicht lesbares Angebot ${index + 1}`}
-              why={null}
+              why={writeLock}
               popup
               focusKey={unreadableKey(id)}
               counts={EVERY_TAP}
@@ -229,6 +232,7 @@ function OfferCard({
   readonly onEdit: () => void;
 }) {
   const word = stateWord(offer);
+  const writeLock = useWriteLock();
   // Wie im Prototyp: Bei einem unvollständigen Angebot sagen die Hinweise schon, wo es nicht wirkt.
   const weak = gaps.length === 0 && offer.not_cheaper_items.length > 0;
   const stateId = `${idBase}-state`;
@@ -318,10 +322,11 @@ function OfferCard({
           onBlocked={onBlocked}
           onPress={onToggle}
         />
+        {/* Die Karte zeigt, was gespeichert ist; im Betreiber-Zugriff (ADR 0075) öffnet sich deshalb kein Blatt. */}
         <ActButton
           label="Bearbeiten"
           srLabel={offer.name}
-          why={null}
+          why={writeLock}
           popup
           focusKey={editKey(offer.id)}
           counts={EVERY_TAP}

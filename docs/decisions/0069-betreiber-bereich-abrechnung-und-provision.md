@@ -1,6 +1,6 @@
 # 0069 · Betreiber-Bereich: Abrechnung und Provision je Restaurant
 
-- **Status:** Angenommen (Sirat, 2026-12-08); Nachtrag Restaurant-Verzeichnis (Sirat, 2026-12-10); Q111–Q114 offen
+- **Status:** Angenommen (Sirat, 2026-12-08); Nachtrag Restaurant-Verzeichnis (Sirat, 2026-12-10); Nachtrag Schreibrecht je Kunde (Sirat, 2026-12-10 und 2026-12-16); Nachtrag Preisliste (Sirat, 2026-12-16); Q111–Q114 offen
 - **Datum:** 2026-12-01
 - **Stufe:** [STACK] für Bauform und Datenweg. **Berührt [FEST]:** Briefing §2 Nr. 21 (Preismodell), die Auslegung von Regel 6 (Mandantentrennung) und die Festlegung in FA-22 (Betreiber sieht keine Bestellnummern). Diese drei Punkte entscheidet nur Sirat, ausdrücklich (Abschnitt „Was Sirat entscheidet“).
 - **Entschieden von:** Sirat (2026-12-01 und 2026-12-08, siehe „Was Sirat entscheidet“)
@@ -117,7 +117,7 @@ Entschieden von Sirat (2026-12-10, „Weg C“ und Leeren des Namens). Stufe unv
 | reine Betreiber-Tabellen | Preisliste, Konten, Protokoll | nein (Ausnahme, Sirat 2026-12-08) | nur `fluvo_operator`, `fluvo_app` nichts |
 | Tabellen je Restaurant, über alle gelesen | Verzeichnis; später Vertrag, Rechnungsdaten, Posten | ja, mit RLS | `fluvo_operator` liest über alle; schreiben je Tabelle eigens festgelegt |
 
-**Folge für den Rechte-Wächter.** `OPERATOR_TABLE_GRANTS` (`packages/db/src/maintenance/migrate.ts`) und `packages/db/test/operator-isolation.db.test.ts` müssen beide Sorten kennen: Die Prüfungen „trägt keine `tenant_id`“, „`fluvo_app` hat kein Recht“ und „jede Policy genau für `fluvo_operator`“ gelten nur für die reinen Betreiber-Tabellen. Für die zweite Sorte gilt: trägt `tenant_id`, RLS an und erzwungen, Lese-Policy für `fluvo_operator`, jede schreibende Policy an `app.tenant_id` gebunden. Der Wächter kennt je `per_tenant`-Tabelle die ausdrücklich erlaubten Schreib-Policies (beim Verzeichnis: Anlegen und Name leeren durch `fluvo_migrator`); jede andere schreibende Policy und jedes andere Schreibrecht ist ein Befund. Der Test „Betreiber kann `tenants` nicht lesen“ bleibt unverändert.
+**Folge für den Rechte-Wächter.** `OPERATOR_TABLE_GRANTS` (`packages/db/src/maintenance/migrate.ts`) und `packages/db/test/operator-isolation.db.test.ts` müssen beide Sorten kennen: Die Prüfungen „trägt keine `tenant_id`“, „`fluvo_app` hat kein Recht“ und „jede Policy genau für `fluvo_operator`“ gelten nur für die reinen Betreiber-Tabellen. Für die zweite Sorte gilt: trägt `tenant_id`, RLS an und erzwungen, Lese-Policy für `fluvo_operator`, jede schreibende Policy an `app.tenant_id` gebunden *(überholt: gilt nur noch für die Eigentümerin; für `fluvo_operator` siehe Nachtrag 2026-12-16 Punkte 3 und 5)*. Der Wächter kennt je `per_tenant`-Tabelle die ausdrücklich erlaubten Schreib-Policies (beim Verzeichnis: Anlegen und Name leeren durch `fluvo_migrator`); jede andere schreibende Policy und jedes andere Schreibrecht ist ein Befund. Der Test „Betreiber kann `tenants` nicht lesen“ bleibt unverändert.
 
 **Einordnung zu Regel 6.** Keine neue Ausnahme: Das Verzeichnis trägt `tenant_id` und RLS, und `fluvo_operator` liest es über alle Restaurants. Das ist genau die am 2026-12-01 zugestimmte Auslegung (Entscheidung 2), wie für Posten und Vertrag. Neu gegenüber dem Wortlaut oben ist zweierlei: Der Lesezugang umfasst jetzt einen Namen statt nur pseudonymer Zeilen, und die Zeile schreibt die Wartungsrolle statt `fluvo_app` (Anlegen und Name leeren, je an `app.tenant_id` gebunden). Beides ist von Sirats Entscheidungen vom 2026-12-10 gedeckt. `security.md` („kein Recht auf Restaurant-Tabellen“) bleibt richtig, weil das Verzeichnis eine Betreiber-Tabelle ist; `doc-updater` stellt das dort klar.
 
@@ -130,3 +130,92 @@ Entschieden von Sirat (2026-12-10, „Weg C“ und Leeren des Namens). Stufe unv
 Entschieden von Sirat (2026-12-14). Stufe unverändert [STACK].
 
 Die Rolle `fluvo_operator` bleibt wie hier festgelegt **ohne Recht auf Restaurant-Tabellen** — Entscheidung 8 („Betreiber sieht keine Gästedaten") gilt für die Rolle weiter. Neu ist: Der Mensch Betreiber kann über eine **ablaufende Restaurant-Sitzung** in **genau einem** Restaurant handeln und sieht dabei Gästedaten. Das ist eine bewusste **Ausnahme vom Geist der Entscheidung 8**; der Weg läuft nicht über `fluvo_operator`, sondern über den normalen `withTenant`-Weg mit `fluvo_app` und RLS. Einzelheiten [ADR 0075](0075-betreiber-zugriff-auf-kundenbetrieb.md). Recht offen: Q116.
+
+## Nachtrag 2026-12-16 (Preisliste als Fassungen)
+
+Entschieden von Sirat (2026-12-16). Keine neue Ausnahme von Regel 6: Die Zustimmung vom 2026-12-08 deckt die Preisliste.
+
+- **Eine Tabelle, nur angefügt:** `operator_price_list_versions` (Migration 0066), je Modul eine Pflichtspalte. Jede Fassung nennt alle Module der festen Liste im Code, dazu einen Provisionssatz für beide KI-Kanäle (Hundertstel Prozent) und eine Einrichtungsgebühr. Ein Monatspreis von 0 ist erlaubt, alle Beträge sind netto. Ein neues Modul braucht eine Migration mit einer zuerst leeren Spalte.
+- **Stichtag:** Es gilt die Fassung mit dem spätesten „gültig ab“ bis zu diesem Tag, bei gleichem Datum die zuletzt angelegte.
+- **„Gültig ab“ nur heute oder später** nach deutscher Zeit; das prüft der Server, nicht die Datenbank. Berichtigt wird mit einer neuen Fassung desselben Datums. Ein vertipptes Datum in der Zukunft bleibt in der Liste stehen und lässt sich nur durch eine weitere Fassung desselben Datums ersetzen.
+- **Protokoll:** Fassung und Eintrag `operator.price_list_versioned` entstehen in einer Transaktion.
+- **Schaltet nichts frei:** Die Preisliste ist Grundlage für Verträge; `hasEntitlement` bleibt unberührt.
+- **Verworfen:** Zweite Tabelle mit einer Zeile je Modul. Sie ließe unvollständige Fassungen zu.
+
+## Nachtrag 2026-12-16 (Schreibrecht des Betreibers je Kunde)
+
+Entschieden von Sirat: Schreibrecht auf Weg (a) am 2026-12-10, Schalter (Wahl A, Punkt 7) und Felder am 2026-12-16. Stufe [STACK]; berührt die Auslegung von Regel 6 (Punkt 8).
+
+Anlass: AP-216, Rechnungsdaten je Kunde. Zum ersten Mal schreibt `fluvo_operator` selbst in eine Tabelle mit `tenant_id`.
+
+**1 · Tabelle und Rechte.** `operator_billing_details` (Arbeitsname), Sorte `per_tenant`, `tenant_id` als Primärschlüssel: höchstens eine Zeile je Kunde. RLS an und erzwungen.
+
+- `fluvo_operator`: lesen über alle Kunden; einfügen nur `tenant_id` und die Datenspalten; ändern nur die Datenspalten und den Stand-Zähler. `tenant_id` und `created_at` sind nie änderbar; `created_at` und der erste Stand kommen aus der Datenbank.
+- Niemand darf löschen oder leeren. Die Eigentümerin bekommt keine Schreib-Policy und gibt `UPDATE`, `DELETE`, `TRUNCATE` ab. `fluvo_app` und `PUBLIC` bekommen nichts.
+
+**2 · Wie wird das Schreiben an einen Kunden gebunden?**
+
+| Weg | Bei einem Fehler im Betreiber-Code | Bewertung |
+|---|---|---|
+| **(a)** Policies für `fluvo_operator`, gebunden an eine eigene Einstellung `app.operator_customer_id` | trifft höchstens die Zeile des gesetzten Kunden; ohne gesetzten Kunden kein Schreiben | **empfohlen**: Restaurant-Tabellen bleiben doppelt zu (kein Recht, kein Kontext) |
+| (b) wie (a), gebunden an `app.tenant_id` | wie (a) | eine Einstellung weniger, aber die Policies der Restaurant-Tabellen gelten für `PUBLIC` und hängen meist an `app.tenant_id`: Dort schützte nur noch das fehlende Tabellenrecht. Nicht empfohlen |
+| (c) `SECURITY DEFINER`-Funktion mit der Kennung als Argument | ein falsches Argument trifft den falschen Kunden, wie bei (a) | kein Gewinn bei der Bindung an den Kunden; Umbau-Läufer und Test verbieten der Rolle heute jede solche Funktion, die Feldliste stünde doppelt. Nicht empfohlen |
+| (d) über die Wartungsrolle | das Programm hielte die Rolle, die sich jedes Recht geben kann | widerspricht „das laufende Programm benutzt diese Rolle nie“. Nicht empfohlen |
+| (e) ungebundene Policy (`true`) wie bei `operator_accounts` | ein `UPDATE` ohne `WHERE` überschreibt alle Kunden | Nicht empfohlen |
+| (f) `fluvo_app` mit `withTenant` | nur der gesetzte Kunde | die Restaurant-Rolle bekäme Rechte auf Betreiber-Daten, und Betreiber-Code benutzt `withTenant` nie. Nicht empfohlen |
+| (g) nur anfügen, jede Änderung eine Fassung; Bindung wie (a) | wie (a), alte Werte bleiben rückholbar | kein `UPDATE` nötig, aber alte Personendaten sammeln sich, bevor Frist und Löschweg geklärt sind (Q112). Nicht empfohlen |
+
+**3 · Empfehlung (a) im Einzelnen**
+
+- **Eine interne Funktion** neben `withOperator`, in `packages/db/src/operator/`: prüft die Kennung mit `z.uuid()`, öffnet eine eigene Transaktion und setzt den Kunden zuerst und nur für sie (`set_config(…, true)`). Nach außen gibt es nur „Rechnungsdaten speichern“. `withOperator` setzt weiter nie `app.tenant_id`.
+- **Drei Policies**, alle genau `TO fluvo_operator`: `SELECT USING (true)`; `INSERT WITH CHECK (tenant_id = current_setting('app.operator_customer_id')::uuid)`; `UPDATE` mit demselben Ausdruck in `USING` und `WITH CHECK`. Keine `FOR DELETE`, keine `FOR ALL`.
+- **Genau eine Zeile.** Geändert wird nur mit dem erwarteten Stand. Null Zeilen und gleichzeitiges erstes Anlegen (23505 am Primärschlüssel) sind ein Konflikt (409), nie Erfolg.
+- **Kunde des Formulars.** Der Speicherauftrag trägt die Kennung des Kunden, für den er geladen wurde. Weicht sie vom Kunden im Pfad ab, wird nichts geschrieben (409). Der Stand-Zähler allein schützt davor nicht: Denselben Stand gibt es bei mehreren Kunden.
+- **Kein Setzen daneben.** `withOperator` gibt `tx.execute` heraus. Ein kleiner Test über alle Betreiber-Orte aus `.dependency-cruiser.cjs` verbietet deshalb `set_config`, `SET` als eigene Anweisung, `ALTER ROLE` und `sql.raw` außerhalb der Datei dieser Funktion. Ein Datenbank-Test belegt, dass für `fluvo_operator` keine Einstellung dauerhaft hinterlegt ist (`pg_db_role_setting`).
+
+**4 · Was die Datenbank dann schützt**
+
+- **Ja:** Schreiben ohne gesetzten Kunden; ein vergessenes oder falsches `WHERE`; Einfügen oder Umhängen auf einen anderen Kunden; Löschen; jeder Zugriff auf Restaurant-Tabellen.
+- **Nein:** Code, der von Anfang an den falschen Kunden setzt (derselbe Code setzt und schreibt; dagegen hilft nur der Zwei-Kunden-Test). Lesen: Ein Fehler kann die Daten aller Kunden zeigen. Eine übernommene Sitzung: Sie kann nacheinander jeden Kunden ändern. Die Bindung heißt „ein Kunde je Transaktion“; dass der Kunde darin nicht wechselt und das Protokoll denselben nennt, sichert nur der Code.
+- **Pflicht daher:** der Zwei-Kunden-Test je Weg (Lesen, Anlegen, Ändern): B bleibt unverändert, das Protokoll nennt A, ein unbekannter Kunde ergibt 404.
+
+**5 · Rechte-Wächter**
+
+- `PER_TENANT_TABLE_RULES` nennt je Schreib-Policy auch die Rolle. **Rolle, Befehl und Ausdruck zählen nur zusammen als Treffer.** Eigentümerin: an `app.tenant_id` gebunden; `fluvo_operator`: nur `INSERT` und `UPDATE`, an `app.operator_customer_id` gebunden.
+- `OPERATOR_TABLE_GRANTS` bekommt den Eintrag der Tabelle mit Spaltenlisten; `INSERT` und `UPDATE` nie auf die ganze `per_tenant`-Tabelle, `tenant_id` und `created_at` nie unter den änderbaren Spalten.
+- `operator-isolation.db.test.ts`: „`fluvo_operator` liest nur“ gilt je Tabelle; schreiben darf sie nur, wo es gelistet ist. Tabellen- und Spaltenrechte werden genau mit `OPERATOR_TABLE_GRANTS` verglichen, nicht nur auf Überschuss.
+- Über **alle** Tabellen gilt: Eine Policy für `fluvo_operator` gibt es nur auf Tabellen aus `OPERATOR_TABLE_GRANTS`. Heute sieht der Wächter nur die Sorte `per_tenant`.
+- **Pflicht-Gegenproben**, je ein Befund: ungebundene Betreiber-Schreib-Policy; Betreiber-Schreib-Policy auf einer nicht gelisteten Tabelle; Bindung an `app.tenant_id` statt an die eigene Einstellung; Ausdruck der Eigentümerin, aber Rolle `fluvo_operator` (Fall Verzeichnis), und umgekehrt; `FOR DELETE` oder `FOR ALL`; fehlende erwartete Policy; Änderungsrecht auf `tenant_id`, `created_at` oder die ganze Tabelle; Betreiber-Policy auf einer Restaurant-Tabelle; gebundener Ausdruck mit `OR`; `UPDATE` mit nur einem gebundenen Ausdruck; Betreiber zusammen mit einer anderen Rolle. Die abweichende Policy steht jeweils zusätzlich neben den richtigen, denn mehrere Policies gelten mit ODER.
+- **Unverändert:** alles zu `tenant_directory`. Die Tests, dass der Betreiber Restaurant-Tabellen nicht lesen kann, bleiben unverändert grün.
+
+**6 · Fremdschlüssel und Protokoll.** `tenant_id` verweist auf `tenant_directory`, nicht auf `tenants`: So gibt es Rechnungsdaten nur für bekannte Kunden, und sie überleben das Löschen des Restaurants. Verzeichniszeilen werden nie gelöscht, nur ihr Name wird geleert; der Schlüssel blockiert das nicht. PostgreSQL prüft ihn mit den Rechten der Eigentümerin des Verzeichnisses. Sie braucht dafür `SELECT` und ein Änderungsrecht auf mindestens eine Spalte (heute `name`); wer ihr eines nimmt, bricht das Speichern. Die geänderten Feldnamen im Protokoll regelt [ADR 0071](0071-betreiber-zugang.md), Nachtrag 2026-12-16.
+
+**7 · Echte Daten vor Q112 und Q114.** Entschieden: A.
+
+| Wahl | Kostet | Riskiert |
+|---|---|---|
+| **A · Schalter** (gewählt): Die Wege gibt es in der Produktion erst, wenn eine Einstellung sie einschaltet; Standard aus, wie beim Kundenzugriff (ADR 0075) | eine Einstellung, Tests für an und aus, später ein Handgriff am Server | fast nichts |
+| **B · Absprache:** Die Wege sind offen, Sirat trägt nichts Echtes ein | nichts | ein Versehen genügt. Löschen kann die Daten dann keine Rolle ohne neue Migration, und die Sicherung enthält sie schon |
+
+**8 · Einordnung zu Regel 6.** Keine Ausnahme, denn `tenant_id` und RLS bleiben. Aber eine **neue Auslegung**, der Sirat am 2026-12-10 zugestimmt hat; am 2026-12-01 galt sein Ja nur dem Lesen. Neu ist das Schreibrecht, und dass der Kunde aus der Wahl des Betreibers kommt statt aus einer Sitzung. Die Schutzregel „schreibt nie in Daten eines Restaurants“ (Konzept §3) bleibt gewahrt: Rechnungsdaten sind dort Daten des Betreibers. Das Ja gilt nur für diese Tabelle; Vertrag, Monatsblatt und Notizen brauchen je einen eigenen Nachtrag. ADR 0075 bleibt unberührt: Der Zugriff auf den Kundenbetrieb läuft getrennt über `fluvo_app`.
+
+**9 · Felder und Offenes.** Firmenname (einziges Pflichtfeld); Straße mit Hausnummer, PLZ, Ort, Land; Steuernummer und USt-ID getrennt; Ansprechpartner mit E-Mail und Telefon. Nicht entschieden: Löschen, Auskunft und Ändern nach dem Ende eines Restaurants (Q112, Q114). Bis zur Klärung gelten Rechnungsdaten als Personendaten: nie in Logs, Fehlermeldungen, URLs oder Dateinamen.
+
+**10 · Im Bau per Test zu belegen.** 1, 2 und 4 (ohne Rückspielen) sind in einer Wegwerf-Datenbank (PostgreSQL 17, vereinfachte Tabellen) nachgestellt, aber noch kein Test im Repo:
+
+1. Mit gesetztem Kunden A trifft ein `UPDATE` auf B null Zeilen; ein `INSERT` für B scheitert (42501).
+2. Ohne gesetzten Kunden scheitert das Schreiben (42704 oder 22P02); nach der Transaktion ist die Einstellung auf der Pool-Verbindung leer.
+3. Mit gesetztem Kunden bleiben `tenants` und `orders` für `fluvo_operator` verschlossen, geprüft auch mit gültigem `app.tenant_id`; sonst belegt der Fehler kein fehlendes Recht.
+4. Der Fremdschlüssel greift trotz erzwungenem RLS: bekannte Kennung geht, unbekannte scheitert (23503); Name leeren geht weiter; eine Sicherung mit Rechnungsdaten lässt sich zurückspielen.
+5. Fehlermeldungen können Werte tragen (22P02; `DrizzleQueryError` nennt alle Parameter). Nichts davon erreicht Log oder Antwort; weitergegeben werden höchstens Fehlercode und Name der Regel.
+
+**11 · Restrisiken**
+
+- Einen falsch gewählten Kunden erkennt die Datenbank nicht.
+- Überschriebenes ist weg: Das Protokoll zeigt wer, wann und welche Felder; der alte Wert steht höchstens in einer Sicherung.
+- Eine übernommene Sitzung kann alle Rechnungsdaten lesen und ändern. Kommen Bankdaten dazu, ist eine erneute Code-Abfrage zu prüfen.
+- Die Wartungsrolle kann sich Rechte zurückgeben; die Sicherung enthält die Daten lesbar.
+
+**12 · Nachzuziehen nach Zustimmung:** Status-Zeile dieses ADR; `security.md` (zweite Ausnahme: Schreiben nur über die gebundene Funktion und nur für gelistete Tabellen); Skill `fluvo-multi-tenant` (Schreib-Policies, `withOperator`, Fremdschlüssel); im Nachtrag 2026-12-10 der Satz „jede schreibende Policy an `app.tenant_id` gebunden“ (gilt dann nur für die Eigentümerin).
+
+**Prüfliste.** 1 bis 5 und 7 eingehalten oder unberührt. 6 siehe Punkt 8. 8: eine Tabelle, eine Einstellung, eine Funktion, drei Policies, ein Schalter; keine neue Rolle.

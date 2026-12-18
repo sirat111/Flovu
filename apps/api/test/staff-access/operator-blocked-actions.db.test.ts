@@ -36,7 +36,8 @@ import {
 
 // Was der Betreiber im Betrieb eines Restaurants trotz „wie der Inhaber“ nicht darf (ADR 0075 Punkt 3, Sperrliste):
 // Personen, PINs und Geräte; Löschläufe und Fristen; Kassen- und Abrechnungshandlungen. Dazu gesperrt: Kundensuche,
-// Rückruf-Zettel, Fehler-Meldeweg der Tablets und die Feiertage der Angebote. Durchsetzung am Server: Jede dieser
+// Rückruf-Zettel, Fehler-Meldeweg der Tablets, die Feiertage der Angebote und jede Route, über die für den Betreiber
+// nichts entschieden ist. Durchsetzung am Server: Jede dieser
 // Routen antwortet der Zugriffs-Sitzung 403, und in `order_events` und der betroffenen Tabelle steht danach nichts
 // Neues. Je Handlung ein Test mit einem Body, den die Route einer Inhaberin abnähme.
 //
@@ -342,6 +343,51 @@ describe('blocked actions for the operator in a restaurant', () => {
         return res.rows[0]?.archived;
       });
       expect(archived).toBe(false);
+    });
+  });
+
+  // Über diese Routen ist für den Betreiber nichts entschieden; sie bleiben nach dem Standard „abgewiesen“ zu.
+  describe('routes without a decision for the operator', () => {
+    it('switching the phone AI intake', async () => {
+      const r = await restaurant();
+      const access = openOperatorAccess(h, r.tenantId);
+      const switchState = () =>
+        runAsTenant(migrator, r.tenantId, async () => {
+          const res = await migrator.query<{ enabled: boolean }>(
+            `select enabled from voice_intake_settings`,
+          );
+          return res.rows;
+        });
+      const before = await switchState();
+      await expectRefused(access, '/api/ai-intake', { enabled: true }, null, 'PUT');
+      expect(await switchState()).toEqual(before);
+    });
+
+    it('setting the transfer phone', async () => {
+      const r = await restaurant();
+      const phones = () =>
+        runAsTenant(migrator, r.tenantId, async () => {
+          const res = await migrator.query<{ transfer_phone: string | null }>(
+            `select transfer_phone from tenants where id = $1`,
+            [r.tenantId],
+          );
+          return res.rows[0]?.transfer_phone;
+        });
+      await runAsTenant(migrator, r.tenantId, () =>
+        migrator.query(`update tenants set phone = $1 where id = $2`, [
+          '+49 30 23125 800',
+          r.tenantId,
+        ]),
+      );
+      const access = openOperatorAccess(h, r.tenantId);
+      await expectRefused(
+        access,
+        '/api/owner/transfer-phone',
+        { transfer_phone: '+493023125801' },
+        null,
+        'PUT',
+      );
+      expect(await phones()).toBeNull();
     });
   });
 

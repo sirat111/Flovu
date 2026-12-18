@@ -93,7 +93,7 @@ describe('pnpm onboard refuses a second restaurant of the same name', () => {
     const created = await createTenant(
       migrator,
       randomUUID(),
-      { name, timezone, business_day_cutoff: '04:00' },
+      { name, timezone, business_day_cutoff: '04:00', transfer_phone: '+49 30 23125 906' },
       { now: () => NOW, newId: () => randomUUID() },
     );
     if (!created.ok) throw new Error(`createTenant: ${created.error}`);
@@ -208,6 +208,7 @@ describe('pnpm onboard refuses a second restaurant of the same name', () => {
           name,
           timezone: 'Europe/Berlin',
           business_day_cutoff: '04:00',
+          transfer_phone: '+49 30 23125 906',
         }),
       ).toEqual([first]);
       const res = await migrator.query<{ tenant: string | null; scan: string | null }>(

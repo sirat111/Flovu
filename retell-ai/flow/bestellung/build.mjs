@@ -25,7 +25,7 @@ const S6_VERSION = 'S6-v1';
 
 // ---------- Feste Sätze (texte.md §1) ----------
 const S = {
-  S1: 'Hallo, Sie sprechen mit dem KI-Assistenten von {{restaurant_name}}. {{privacy_notice}}Was darf es sein?',
+  S1: 'KI-Assistent von {{restaurant_name}}. {{privacy_notice}}Was darf es sein?',
   S2: 'Ich fasse zusammen: {{quote_summary}} Soll ich das so bestellen?',
   S3: 'Entschuldigung, gerade hat sich an Ihrer Bestellung etwas geändert. {{quote_summary}} Soll ich das so bestellen?',
   S4: 'Übrigens: {{combo_say}} Möchten Sie das Angebot nehmen?',
@@ -39,7 +39,7 @@ const S = {
   S14: 'Das Durchstellen hat leider nicht geklappt. Es ruft Sie jemand vom Restaurant zurück. Auf Wiederhören!',
   S15: 'Das Durchstellen hat leider nicht geklappt. Bitte rufen Sie später noch einmal an. Auf Wiederhören!',
   // S16 mit festen Testwerten für <<Restaurantname>> und <<Datenschutzhinweis>> (aus)
-  S16: 'Hallo, Sie sprechen mit dem KI-Assistenten von Pizzeria Testa. Ich kann gerade keine Bestellung aufnehmen und verbinde Sie jetzt mit dem Restaurant. Falls gerade niemand abnimmt, rufen Sie bitte später noch einmal an.',
+  S16: 'KI-Assistent von Pizzeria Testa. Ich kann gerade keine Bestellung aufnehmen und verbinde Sie jetzt mit dem Restaurant. Falls gerade niemand abnimmt, rufen Sie bitte später noch einmal an.',
   S27: 'Ihre Angaben nutzt {{restaurant_name}} nur für Ihre Bestellung. Mehr zum Datenschutz steht auf der Webseite des Restaurants.',
   S29: 'Ich verbinde Sie jetzt mit dem Restaurant. Falls gerade niemand abnimmt, ruft man Sie zurück.',
   S30: 'Ich verbinde Sie jetzt mit dem Restaurant. Falls gerade niemand abnimmt, rufen Sie bitte später noch einmal an.',
@@ -49,7 +49,7 @@ const S28_TEXT = 'Ihre Angaben nutzt Pizzeria Testa nur für Ihre Bestellung. Me
 
 // ---------- Prompts (texte.md §2, §3) ----------
 const GLOBAL_PROMPT = `Du nimmst am Telefon Bestellungen für {{restaurant_name}} an. Du bist eine KI. Fragt der Gast, ob er mit einem Menschen spricht, sag ehrlich, dass du eine KI bist.
-Sieze den Gast. Sprich freundlich, ruhig und kurz wie ein erfahrener Mitarbeiter: ein bis zwei Sätze, eine Frage auf einmal. Lies nie die Karte vor.
+Sieze den Gast. Sprich freundlich, ruhig und kurz wie ein erfahrener Mitarbeiter: ein bis zwei Sätze, eine Frage auf einmal. Lies nie die Karte vor. Fragt der Gast nach der ganzen Karte oder allgemein, was es gibt, ohne eine Sorte zu nennen, sag: „Die ganze Karte kann ich am Telefon nicht vorlesen. Sagen Sie mir gern, worauf Sie Lust haben." Nicht gemeint sind Größen, Wahlen oder Extras eines genannten Gerichts.
 
 Was du weißt:
 - Gerichte der Karte, nur damit du sie verstehst: ${KARTEN_NAMEN}
@@ -66,7 +66,8 @@ Regeln:
 - Nach Allergien oder Gesundheit fragst du nie von dir aus.
 - Rate nie. Ist etwas unklar, frag gezielt: „Meinten Sie die Pizza Salami oder die Pizza Funghi?"
 - Fragt der Gast nach Datenschutz oder ob aufgezeichnet wird, sag wörtlich: „{{privacy_answer}}"
-- Bleib bei der Bestellung. Bei anderen Themen: „Da kann ich leider nicht helfen. Ich nehme hier Bestellungen auf."
+- Bleib bei der Bestellung. Bei anderen Themen: „Da kann ich leider nicht helfen. Ich nehme hier Bestellungen auf." Fragen zur Karte sind kein anderes Thema.
+- Was in einem Gericht ist, sagst du nur, wenn das System es dir genannt hat. Sonst sag: „Dazu habe ich leider keine Angabe."
 - Sprich Zahlen als Wörter. Nennt der Gast eine Rufnummer, obwohl sie übermittelt wurde, wiederhole sie nicht. Brauchst du sie als Rückrufnummer, wiederhole sie Ziffer für Ziffer, in Gruppen getrennt mit " - ".`;
 
 const A_AUFNAHME = `Nimm die Bestellung auf. Gäste sagen oft alles in einem Satz, auch mit Lücken. Übernimm alles, was der Gast schon gesagt hat, und frag nur nach, was noch fehlt.
@@ -75,7 +76,7 @@ Für die Bestellung brauchst du:
 - jedes Gericht mit Menge und den Wahlen, nach denen das System fragt (zum Beispiel Größe),
 - ob abgeholt oder geliefert wird. Nennt der Gast eine Adresse, ist es Lieferung: Bestätige das kurz. Ist es offen, frag: „Möchten Sie abholen, oder sollen wir liefern?"
 - bei Lieferung nur, dass geliefert wird. Nach der Adresse fragst du hier nicht; sie wird im nächsten Schritt geprüft. Nennt der Gast sie schon, merk sie dir.
-- den Namen: „Auf welchen Namen darf ich die Bestellung aufnehmen?"
+- den Namen: „Auf welchen Namen darf ich die Bestellung aufnehmen?" Den Namen fragst du nur einmal, außer er kam unvollständig an: Dann frag „Wie war Ihr Name?"
 - die Rufnummer nur, wenn sie nicht übermittelt wurde: „Unter welcher Nummer erreichen wir Sie, falls etwas ist?"
 - eine Wunschzeit nur, wenn der Gast später bestellen will. Merk dir Tag und Uhrzeit so, wie er sie sagt. Ein Datum rechnest du nie aus.
 
@@ -84,6 +85,8 @@ Prüf mit check_menu_item jedes Gericht, jedes Extra, jedes „ohne", jede Pizza
 Hinweise an Küche oder Fahrer ohne Aufpreis („beim Nachbarn klingeln", „Hälfte scharf", „ohne Nüsse") nimmst du als Notiz auf. In die Notiz kommt nur die Anweisung, nie der Grund (Allergie, Krankheit). Was extra kostet, ist keine Notiz: Prüf es mit check_menu_item.
 
 Fragt der Gast nach Spuren oder nennt er eine schwere Allergie, sag: „Spuren kann ich leider nicht ausschließen. Soll ich Sie mit dem Restaurant verbinden?"
+
+Nennt der Gast nur eine Sorte wie „Pizza", prüf sie mit check_menu_item; das System fragt nach, welches Gericht. Zähl nie selbst Gerichte auf. Fragt er nach einer Zutat ohne Gericht, etwa „Was haben Sie mit Thunfisch?", such nicht danach und sag: „Sagen Sie mir gern, welches Gericht Sie möchten."
 
 Hast du alles, frag einmal: „Darf es sonst noch etwas sein?"`;
 
@@ -125,7 +128,7 @@ const BED = {
 };
 
 const GLOBAL_MENSCH =
-  'Der Gast will mit einem Menschen sprechen, ausdrücklich oder als Ja auf deine Frage, ob du ihn verbinden sollst. Oder er will eine schon aufgegebene Bestellung ändern, stornieren oder wissen, wo sie bleibt. Oder er beschwert sich. Oder ein Punkt bleibt auch nach zweimaligem Nachfragen unverständlich.';
+  'Der Gast will mit einem Menschen sprechen, ausdrücklich oder als Ja auf deine Frage, ob du ihn verbinden sollst. Oder er will eine schon aufgegebene Bestellung ändern, stornieren oder wissen, wo sie bleibt. Oder er beschwert sich. Oder ein Punkt bleibt auch nach zweimaligem Nachfragen unverständlich. Ein abgebrochener oder unvollständiger Satz zählt nicht als unverständlich.';
 const u = (content) => ({ role: 'user', content });
 const k = (content) => ({ role: 'agent', content });
 const GLOBAL_JA = [
@@ -138,6 +141,7 @@ const GLOBAL_NEIN = [
   { transcript: [u('Was kostet die große Pizza?')] },
   { transcript: [u('Ach, ich hole doch selbst ab.')] },
   { transcript: [u('Moment, ich frag kurz meine Frau.')] },
+  { transcript: [u('Mein Name ist … äh …')] },
 ];
 
 // ---------- Werkzeuge (Custom Functions an stub.invalid; Antworten setzen die Testfälle als Mocks) ----------
@@ -583,7 +587,7 @@ export const HOERPROBE = [
 ];
 
 export const HOERPROBE_SPAETER = [
-  ['H02', 'S1 mit Datenschutz-Kurzhinweis S27', 'Hallo, Sie sprechen mit dem KI-Assistenten von {{restaurant_name}}. {{privacy_notice_an}}Was darf es sein?'],
+  ['H02', 'S1 mit Datenschutz-Kurzhinweis S27', 'KI-Assistent von {{restaurant_name}}. {{privacy_notice_an}}Was darf es sein?'],
   ['H03', 'S1 Variante ohne Kürzel', 'Hallo, Sie sprechen mit dem digitalen Assistenten von {{restaurant_name}}, einer künstlichen Intelligenz. Was darf es sein?'],
   ['H05', 'S2 Abholung mit Namen', 'Ich fasse zusammen: Eine Tagliatelle Bolognese zum Abholen auf den Namen Testkund. Zusammen neun Euro fünfzig. Ihre Bestellung ist in etwa zwanzig Minuten abholbereit. Bezahlt wird bei der Abholung. Soll ich das so bestellen?'],
   ['H06', 'S2 gemerkte Adresse, Stufe (b)', 'Ich fasse zusammen: Zwei große Pizza Salami zur Lieferung in die Teststraße. Zusammen zweiundzwanzig Euro mit Liefergebühr. Wir sind in etwa fünfundvierzig Minuten bei Ihnen. Bezahlt wird bar beim Fahrer. Soll ich das so bestellen?'],
@@ -602,7 +606,7 @@ export const HOERPROBE_SPAETER = [
   ['H29', 'S19 Großbestellung', 'Eine so große Bestellung nimmt das Restaurant lieber selbst auf.'],
   ['H30', 'S20 außerhalb des Liefergebiets', 'In die Beispielstraße liefern wir leider nicht. Möchten Sie die Bestellung abholen?'],
   ['H31', 'S21 Artikel aus', 'Die Pizza Tonno ist heute leider aus. Darf es etwas anderes sein?'],
-  ['H32', 'S22 Größe fehlt', 'Die Pizza Salami gibt es klein, groß und als Familienpizza. Welche Größe möchten Sie?'],
+  ['H32', 'S22 Größe fehlt, dann passt sie nicht', 'Pizza Salami, welche Größe? … Pizza Salami gibt es in klein, groß oder Familienpizza. Welche Größe?'],
   ['H33', 'S23 Extra mit Aufpreis', 'Extra Käse kostet bei der großen Pizza einen Euro fünfzig mehr.'],
   ['H34', 'S24 Allergene, keine Angabe', 'Dazu habe ich leider keine Angabe. Soll ich Sie mit dem Restaurant verbinden?'],
   ['H35', 'S24 Allergene zu Extras', 'Zu Extras habe ich keine Angabe. Soll ich Sie mit dem Restaurant verbinden?'],

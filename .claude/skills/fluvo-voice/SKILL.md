@@ -23,22 +23,27 @@ Alles Retell-Spezifische liegt in `packages/modules/voice/src/providers/retell/`
 
 **Vorlage als versionierter Code** in `packages/modules/voice/src/providers/retell/template/`. Das Repo ist die einzige Quelle; jede Textänderung ist ein PR mit neuer `TEMPLATE_VERSION`.
 - `buildRetellSetup(spec)` ist eine reine Funktion: `AgentSpec` → Conversation Flow und Agent-Einstellungen.
-- `checkRetellSetup` prüft die Einrichtung gegen 37 Regeln (`RETELL_SETUP_RULES`); ein Verstoß bricht ab.
+- `checkRetellSetup` prüft die Einrichtung gegen 38 Regeln (`RETELL_SETUP_RULES`); ein Verstoß bricht ab.
 - Grenzwerte, KI-Ansage (`RETELL_GREETING`, wörtlich, nicht unterbrechbar) und Datenschutztexte stehen in `packages/schemas/src/voice-retell-setup.ts` (`RETELL_SETUP_LIMITS` u. a.). Bauer und Prüfliste lesen beide von dort, damit die Prüfliste nicht gegen den Bauer selbst prüft.
 
-**Vorlage v5** (`TEMPLATE_VERSION = 5`, ADR 0070, ADR 0068 Nachtrag 2026-12-15):
+**Vorlage v8** (`TEMPLATE_VERSION = 8`, ADR 0070, ADR 0068 Nachträge 2026-12-15 bis 2026-12-17):
+- Sprachmodell aus `RETELL_MODELS` (`packages/schemas`): Standard `gpt-6.1-terra`, Rückweg `gpt-4.1`; nur `cascading`. Neuer Standard = Testsatz im Studio + neue Version; die Gegenprobe meldet jede Umstellung von Hand im Dashboard.
 - Ablauf: KI-Ansage → Aufnahme (`check_menu_item`) → bei Lieferung Adresse (`validate_address`) → `quote_order` mit Name und voller Adresse → Zusammenfassung des Servers (fester Text, nicht unterbrechbar) → nur auf das ausdrückliche Ja `create_order` mit `quote_id` (über `const` aus der Variable, nie vom Modell) → genau ein fester Endsatz („aufgenommen“, „unklar“, „schon aufgenommen“). Ändern führt zurück in die Aufnahme, Nein ins Ende ohne Bestellung.
 - `quote_ask` spricht die Rückfrage des Servers (Name, Straße) und legt danach neu an; `requote` liest nach `total_changed` die neue Zusammenfassung und holt ein neues Ja.
 - Nach dem Anlegen erst Ausführungsstatus `failure`, dann `ok == false`, dann die Ergebnisse; jeder unklare Ausgang endet in „unklar“, nie in „nicht angelegt“.
 - Globaler Knoten „Mensch“ ist das Ende „nicht abgeschlossen“. Bei `hand_to_human` spricht die KI den Server-Satz nicht. Kein Versprechen, zu verbinden oder zurückzurufen.
 - Abgebildet werden nur Antwortfelder, die zusammen mit `ok` sicher vorhanden sind.
-- Kein `get_customer_by_phone` in v5.
+- Kein `get_customer_by_phone` in v7.
 - Seit v3: `check_menu_item` nimmt `extras`/`without` (Namen) und `option_ids`/`removed_ingredient_ids` (Kennungen), `quote_order` die Kennungen je Position. Allergen-Fragen beantwortet der Prompt fest mit „Dazu habe ich leider keine Angabe.“ bzw. „Zu Extras habe ich keine Angabe.“ (K23, bis Q17/Q88), nie „frei von“. Notizen (`note`) nimmt die Vorlage nicht an.
 - Seit v4 (Kombis, ADR 0065 Nachtrag 2026-12-12): `quote_order` nimmt `combos: [{ offer_id }]` (nur vom Gast genannte) und `combo_answer` (`ja`/`nein`, als `const` eingesetzt, vom Extraktionsknoten nach dem Kombi-Hinweis S4 abgelegt). Vom Hinweis führt kein Weg zum Anlegen; die KI nennt nie Betrag, Ersparnis oder Positionen.
 - Seit v5: Name am Ende der Aufnahme, kein Wartesatz bei `quote_order`, nach `invalid_arguments` genau eine stille Berichtigung (`quote_retry`), danach die Bitte an den Gast, die Bestellung zu wiederholen (`quote_again`); jede Runde endet mit einer Frage, weil Retell die Wege erst nach einem Wort des Gastes prüft; feste Plätze im Dashboard (`PLACES` in `build.ts`; jeder neue Knoten braucht einen).
+- Seit v6: kurze KI-Ansage „KI-Assistent von …“; ohne Gericht fragt die KI nur „Was möchten Sie bestellen?“, dann Gerichte → „sonst noch“ → Bestellart (nur wenn offen) → Name. Die Größe gibt die KI als `size` nur mit den Worten des Gastes zur Größe zurück (mit `item_id`), auch nach „Pizza Funghi, welche Größe?“; bei neuer Größe ohne `variant_id`; `variant_id` nur beim erneuten Prüfen eines bestätigten Gerichts mit gleicher Größe, nie zusammen mit `size`. Die Größen nennt der Server, sobald der Aufruf `size` oder `item_id` trägt; fragt der Gast zurück, welche es gibt, ruft die KI mit `item_id` ohne `size` erneut auf. Nach `retry_call` berichtigt sie `check_menu_item` sofort und still. Steht die Bestellart fest, gibt die KI `order_type` bei jedem `check_menu_item` mit, sonst nicht; solange der Aufruf keine `order_type` trägt, nennt der Satz zu einem Treffer keinen Betrag, nur „…, notiert.“ (der Kern rechnet dann mit Lieferung).
+- Seit v7: Wartezeit nach dem Satz des Gastes (`responsiveness` 0,9 = mindestens 1 s, `RETELL_SETUP_LIMITS.listeningResponsiveness`) genau an `RETELL_LISTENING_NODE_IDS` (`take`, `delivery`, `quote_ask`); nie am Agenten, dort nur `enable_dynamic_responsiveness: true`. Regel `turn_taking` (auch: kein `stt_mode`/`custom_stt_config` an Agent oder Knoten). Zurücklesen vergleicht Zahlen mit Toleranz 10⁻⁶. `stt_mode` bleibt Retell-Standard; `accurate` wäre der nächste Hebel, kann aber den Erkennungs-Anbieter wechseln (Unterauftragsverarbeiter, Sirat entscheidet). Unvollständige Sätze zählen im globalen Ausweg nicht als unverständlich. Nur auf die Frage nach der ganzen Karte sagt die KI fest „Die ganze Karte kann ich am Telefon nicht vorlesen. Sagen Sie mir gern, worauf Sie Lust haben.“; eine Sorte wie „Pizza“ prüft sie mit `check_menu_item` (das System fragt, welches Gericht), nach einer Zutat ohne Gericht sucht sie nicht.
 - Ein Kanten-Prüfstand im Test fährt den Ablauf mit dem echten `handleFunctionCall`; er ersetzt den Web-Call bei Retell nicht.
 
 **Notfall-Agent** je Restaurant ist eine eigene Scheibe (V3c), mit dem Webhook vor dem Abheben.
+
+**KI an/aus (FA-13):** Schalter in `voice_intake_settings`, ohne Zeile aus. `readAiIntakeState(tx, now)` in `intake-state.ts` liefert `decision`: `active` nur bei an **und** geöffnet (Pause zwischen zwei Zeitfenstern = geschlossen), sonst `switched_off` oder `closed`. Geschaltet wird nur über `setAiIntake` (`set-ai-intake.ts`), das `voice_intake.switched` `{from, to}` schreibt. Wer vor dem Abheben fragt (V3c), wertet jede Ausnahme und jedes Ergebnis ≠ `active` als „nicht abheben“.
 
 **Messen (Q5):** `pnpm voice:measure-menu --dir <Kundenordner>` zählt die Namen einer Import-Karte (vier CSV-Dateien, ADR 0057), nur Zahlen.
 
@@ -92,13 +97,13 @@ Stand je Agent in `voice_agent_syncs`. Code: `sync-state.ts` (Sperre, Buchungen,
 
 **Rückfragen ohne Kreis:**
 - Eine Rückfrage nennt Kandidaten mit Kennung (`item_id`, `variant_id`, `group_id`/`choice_id`), beim Ort mit Namen.
-- Die Antwort kommt als Kennung aus genau dieser Liste. Nach Namen wird nur beim ersten Aufruf zugeordnet.
+- Die Antwort auf Gericht, Wahl, Extra oder Zutat kommt als Kennung aus genau dieser Liste; nach Namen wird dort nur beim ersten Aufruf zugeordnet. Die Größe ordnet der Server immer aus den Worten des Gastes zu (`size`), auch nach der Rückfrage; `size_unknown` liefert die Kennungen trotzdem mit, dass die KI keine davon wählt, steht nur im Prompt.
 - Was sich nicht eindeutig klären lässt, geht an `hand_to_human`, nie raten.
 - Eine Teil-ID, die nicht zum Artikel gehört, ergibt überall `part_not_on_item`.
 - Extras und „ohne“: Namen nur beim ersten Aufruf (normalisiert, gleich oder eindeutiger Präfix); unklar → `extra_unknown`/`without_unknown` mit `ask_extra` und Kandidaten; nichts Passendes → `part_not_offered`; ein Extra ohne Aufpreis für die Größe → `price_missing`. „Ohne“ gibt es nur für an der Karte gepflegte Zutaten.
 
 **`create_order` (ADR 0070, Nachtrag 2026-12-10):** in `check-port.ts` (`createOrderOfCall`), unter der Sperre der Anruf-Zeile.
-- `ordered`: Bestellart und vorgelesene Minuten, nie die Bestellnummer. Die Bestellung hat Kanal `voice`, ist unquittiert und trägt „· KI“; der Bon kommt erst mit `order.acknowledged`.
+- `ordered`: Bestellart und vorgelesene Minuten, nie die Bestellnummer. Die Bestellung hat Kanal `voice`, ist unquittiert und trägt „· KI“; der Bon kommt mit `order.acknowledged`, spätestens nach 2 Minuten als Notdruck.
 - `total_changed` mit `next_step` `requote`: Der Server legt aus demselben Entwurf sofort ein neues Angebot an (neue Nummer, Summe, Zusammenfassung); eine Bestellung entsteht nicht.
 - Übergabe ohne Bestellung bei `already_ordered` (Anruf hat schon eine), `quote_unknown` (auch die Bestellung eines anderen Anrufs zu dieser Nummer), `quote_superseded`, `quote_expired`, `day_closed` und `order_rejected` (erwartbare Ablehnung des Kerns, mit Code).
 - Eine Wiederholung derselben Nummer im selben Anruf liefert dieselbe Antwort, auch nach dem Gesprächsende. Sonst legt ein beendeter Anruf nichts mehr an.

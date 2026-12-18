@@ -16,6 +16,7 @@ import { commandBlockedReason } from '../connectivity/outage-notice';
 import { useOutageChanges } from '../connectivity/page-reload';
 import { AlertIcon, BackIcon, NoteIcon, OfflineIcon, TickIcon } from '../icons';
 import { withoutReload } from '../link-click';
+import { BlockedLine, useBlockedReasonId, useWriteLock } from '../operator/write-lock';
 import { CancelSheet, type EndChoice } from '../orders/CancelSheet';
 import { ConfirmAdvanceDialog } from '../orders/ConfirmAdvanceDialog';
 import {
@@ -115,6 +116,21 @@ function openWord(count: number): string {
   return count === 1 ? 'Noch 1 Bestellung offen' : `Noch ${count} Bestellungen offen`;
 }
 
+// Warum der Tag nicht abgeschlossen werden kann; `null`: Es geht. Der Betreiber-Zugriff (ADR 0075) und eine fehlende
+// Verbindung sperren vor allem anderen, ein abgeschlossener Tag braucht keinen Grund.
+function closeWhyOf(
+  closing: BusinessDayClosingResponse | null,
+  openCount: number,
+  lock: string | null,
+): string | null {
+  if (closing === null || closing.closed !== null) return null;
+  if (lock !== null) return lock;
+  if (openCount === 0) return null;
+  return openCount === 1
+    ? 'Erst die offene Bestellung unten beenden.'
+    : `Erst die ${openCount} offenen Bestellungen unten beenden.`;
+}
+
 function closeNoticeOf(result: CloseDayResult, dayLabel: string): Notice | null {
   switch (result.status) {
     case 'closed':
@@ -185,7 +201,10 @@ export function OwnerClosing({
   }, []);
   const { backCount } = useOutageChanges(connection);
   const offline = isOffline(connection);
-  const blockedReason = commandBlockedReason(connection);
+  // Im Betreiber-Zugriff (ADR 0075) sind Abschließen und Beenden gesperrt; der Grund steht an derselben Stelle wie der
+  // für eine fehlende Verbindung.
+  const writeLock = useWriteLock();
+  const blockedReason = writeLock ?? commandBlockedReason(connection);
 
   const say = useCallback((text: string) => pushSaid(setSaid, text), []);
   const { set: setStanding, note: standingNote } = useStandingNote(headingRef);
@@ -336,16 +355,7 @@ export function OwnerClosing({
 
   const openCount =
     closing === null ? 0 : Math.max(closing.counts.open, closing.open_orders.length);
-  const closeWhy =
-    closing === null || closing.closed !== null
-      ? null
-      : offline
-        ? OFFLINE_CLOSE
-        : openCount > 0
-          ? openCount === 1
-            ? 'Erst die offene Bestellung unten beenden.'
-            : `Erst die ${openCount} offenen Bestellungen unten beenden.`
-          : null;
+  const closeWhy = closeWhyOf(closing, openCount, writeLock ?? (offline ? OFFLINE_CLOSE : null));
 
   // Der Grund eines gesperrten Knopfs: angesagt und sichtbar als Meldung, die Vorleser nicht noch einmal lesen.
   const sayBlocked = (why: string) => {
@@ -399,6 +409,8 @@ export function OwnerClosing({
   const openId = `${ids}-open`;
   const whyId = `${ids}-why`;
   const endWhyId = `${ids}-end-why`;
+  const closeBy = useBlockedReasonId(closeWhy, whyId);
+  const endBy = useBlockedReasonId(blockedReason, endWhyId);
 
   return (
     <div className="owner-page owner-closing">
@@ -529,17 +541,13 @@ export function OwnerClosing({
               {openCount > 0 ? <AlertIcon /> : <TickIcon />}
               {openCount > 0 ? openWord(openCount) : 'Alles beendet'}
             </h2>
-            {closeWhy === null ? null : (
-              <p className="blocked" id={whyId}>
-                {closeWhy}
-              </p>
-            )}
+            <BlockedLine why={closeWhy} id={whyId} />
             <button
               ref={closeButtonRef}
               type="button"
               className="btn btn--primary btn--big"
               aria-disabled={closeWhy === null ? undefined : true}
-              aria-describedby={closeWhy === null ? undefined : whyId}
+              aria-describedby={closeBy}
               aria-haspopup="dialog"
               onClick={onCloseTap}
             >
@@ -557,11 +565,7 @@ export function OwnerClosing({
                 Es sind mehr offen, als hier stehen. Erst diese beenden.
               </p>
             ) : null}
-            {blockedReason === null ? null : (
-              <p className="blocked" id={endWhyId}>
-                {blockedReason}
-              </p>
-            )}
+            <BlockedLine why={blockedReason} id={endWhyId} />
             <ul className="open">
               {closing.open_orders.map((order) => (
                 <li key={order.id}>
@@ -584,7 +588,7 @@ export function OwnerClosing({
                     data-end-order=""
                     aria-haspopup="dialog"
                     aria-disabled={blockedReason === null ? undefined : true}
-                    aria-describedby={blockedReason === null ? undefined : endWhyId}
+                    aria-describedby={endBy}
                     onClick={(event) => onEndTap(order, event)}
                   >
                     Beenden

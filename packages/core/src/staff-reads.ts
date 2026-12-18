@@ -48,9 +48,11 @@ export async function listStaffPeople(tx: Tx): Promise<StaffPeopleResponse> {
   };
 }
 
+// `currentDeviceId` ist das Geraet der fragenden Sitzung; `null` fuer eine Sitzung ohne Geraet des Restaurants (der
+// Betreiber im Betrieb, ADR 0075 Punkt 2). Dann gilt keines als das eigene, statt eine erfundene ID zu vergleichen.
 export async function listStaffDevices(
   tx: Tx,
-  currentDeviceId: string,
+  currentDeviceId: string | null,
 ): Promise<StaffDevicesResponse> {
   const res = await tx.execute<DeviceRow>(sql`
     select id, kind, label, created_at, revoked_at

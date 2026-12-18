@@ -12,6 +12,9 @@ export interface SecurityHeadersOptions {
   // Der eine Weg, der eine aendernde Anfrage von einem anderen Namen annimmt: das Einloesen des Tickets, mit dem der
   // Betreiber in den Betrieb eines Restaurants geht (ADR 0075 Punkt 1). Ohne Angabe gibt es keine Ausnahme.
   readonly crossOriginEntry?: CrossOriginEntry;
+  // Die eine Herkunft, an die eine Seite des Betreiber-Namens ausser an sich selbst ein Formular schicken darf: die
+  // Restaurant-App, die das Ticket einloest. Ohne Angabe keine.
+  readonly operatorFormTarget?: string;
 }
 
 export interface CrossOriginEntry {
@@ -22,6 +25,9 @@ export interface CrossOriginEntry {
   // Gerufen, wenn die Herkunftspruefung eine Anfrage an diesen Weg abweist: Der Weg selbst sieht sie dann nie und
   // koennte sie nicht protokollieren.
   readonly onRefused?: (request: FastifyRequest) => void;
+  // Seite der App, auf die eine abgewiesene Navigation des Browsers an diesen Weg weitergeleitet wird, statt ihm die
+  // nackte Antwort zu zeigen. Ohne Angabe antwortet die Pruefung wie ueberall.
+  readonly refusedPage?: string;
 }
 
 // Zusaetzliche Kopfzeilen auf dem Betreiber-Namen: Kein fremdes Fenster behaelt einen Griff auf die Seite, keine
@@ -44,7 +50,7 @@ export function corsOriginsFromEnv(value: string | undefined): ReadonlySet<strin
 
 // Nur eigene Quellen (ADR 0035 Punkt 6). Die App hat kein Inline-Skript und keinen Inline-Stil
 // (vite-plugin-pwa mit `injectRegister: false`, ADR 0034); `data:` nur fuer Bilder.
-function contentSecurityPolicy(installable: "'self'" | "'none'"): string {
+function contentSecurityPolicy(installable: "'self'" | "'none'", formTarget?: string): string {
   return [
     "default-src 'self'",
     "script-src 'self'",
@@ -57,7 +63,7 @@ function contentSecurityPolicy(installable: "'self'" | "'none'"): string {
     "object-src 'none'",
     "base-uri 'none'",
     "frame-ancestors 'none'",
-    "form-action 'self'",
+    formTarget === undefined ? "form-action 'self'" : `form-action 'self' ${formTarget}`,
   ].join('; ');
 }
 
@@ -100,6 +106,35 @@ function hasForeignOriginSignal(
   return true;
 }
 
+// Strengere Pruefung fuer einen Leseweg, der schon durch das Oeffnen etwas belegt (offene Leitung der Live-Meldung,
+// ADR 0076 Punkt 4): Nennt der Browser die Beziehung, gilt nur dieselbe Herkunft; sonst dieselbe `Origin`-Regel wie bei
+// schreibenden Anfragen. Ohne beide Kopfzeilen ist es kein Fremdsignal: Im selben Ursprung schickt er bei GET kein `Origin`.
+export function isForeignReader(
+  request: FastifyRequest,
+  allowedOrigins: ReadonlySet<string>,
+): boolean {
+  const secFetchSite = firstHeader(request.headers['sec-fetch-site']);
+  if (secFetchSite !== undefined && secFetchSite !== 'same-origin') return true;
+  return hasForeignOriginSignal(
+    {
+      origin: firstHeader(request.headers.origin),
+      host: firstHeader(request.headers.host),
+      secFetchSite,
+    },
+    allowedOrigins,
+  );
+}
+
+// Navigation des obersten Fensters nach Fetch Metadata, etwa ein Formular, das der Browser selbst abschickt: Nur dann
+// sieht ein Mensch die Antwort als Seite. Ein Abruf aus einer Seite oder ein Rahmen ist keine; fehlt eine der beiden
+// Kopfzeilen, gilt die Anfrage ebenfalls nicht als Navigation.
+export function isDocumentNavigation(request: FastifyRequest): boolean {
+  return (
+    firstHeader(request.headers['sec-fetch-mode']) === 'navigate' &&
+    firstHeader(request.headers['sec-fetch-dest']) === 'document'
+  );
+}
+
 function isEntryPath(request: FastifyRequest, entry: CrossOriginEntry): boolean {
   return request.method === 'POST' && request.url.split('?', 1)[0] === entry.path;
 }
@@ -127,6 +162,15 @@ export const securityHeadersPlugin: FastifyPluginAsync<SecurityHeadersOptions> =
 ) => {
   const isOperator = (request: FastifyRequest): boolean =>
     opts.isOperatorRequest?.(request) === true;
+
+  // Darf die Betreiber-Seite ein Formular an die Restaurant-App schicken, nennt sie ihre Herkunft: Unter `no-referrer`
+  // schickte der Browser dabei `Origin: null`, und der Einloese-Weg wiese es ab. `strict-origin` gibt nur Schema, Name
+  // und Port weiter, nie den Pfad der Seite.
+  const formTarget = opts.operatorFormTarget;
+  const operatorPolicy =
+    formTarget === undefined
+      ? OPERATOR_CONTENT_SECURITY_POLICY
+      : contentSecurityPolicy("'none'", formTarget);
 
   // CORS-Entscheidung frueh, damit ein Preflight ohne Route nicht in den 404 laeuft. `FLOVU_CORS_ORIGINS` gilt auf dem
   // Betreiber-Namen nie.
@@ -160,7 +204,14 @@ export const securityHeadersPlugin: FastifyPluginAsync<SecurityHeadersOptions> =
     );
     if (foreign) {
       const entry = opts.crossOriginEntry;
-      if (entry !== undefined && isEntryPath(request, entry)) entry.onRefused?.(request);
+      if (entry !== undefined && isEntryPath(request, entry)) {
+        entry.onRefused?.(request);
+        // Dieselbe Abweisung, nur als Seite fuer den Menschen vor dem Browser; die Anfrage erreicht den Weg nie.
+        if (entry.refusedPage !== undefined && isDocumentNavigation(request)) {
+          await reply.code(303).header('Location', entry.refusedPage).send();
+          return reply;
+        }
+      }
       await reply.code(403).send({ error: 'forbidden_origin' });
       return reply;
     }
@@ -173,7 +224,8 @@ export const securityHeadersPlugin: FastifyPluginAsync<SecurityHeadersOptions> =
     reply.header('Referrer-Policy', 'no-referrer');
     reply.header('Cache-Control', 'no-store');
     if (isOperator(request)) {
-      reply.header('Content-Security-Policy', OPERATOR_CONTENT_SECURITY_POLICY);
+      reply.header('Content-Security-Policy', operatorPolicy);
+      if (formTarget !== undefined) reply.header('Referrer-Policy', 'strict-origin');
       reply.headers(OPERATOR_HEADERS);
     } else {
       reply.header('Content-Security-Policy', CONTENT_SECURITY_POLICY);

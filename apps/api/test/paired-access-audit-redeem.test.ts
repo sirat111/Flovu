@@ -97,6 +97,7 @@ function harness(): Harness {
       totpKey: TOTP_KEY,
       checkSession: async () => true,
       customerAccess: {
+        restaurantOrigin: `https://${RESTAURANT_HOST}`,
         store,
         audit: pairedAccessAudit(writeOperator, writeRestaurant),
         sweep: { ticker: manualTicker().ticker },

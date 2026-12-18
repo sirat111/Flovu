@@ -142,7 +142,12 @@ function harness(options: HarnessOptions = {}): Harness {
         if (account.broken) throw new Error(FAILURE_TEXT);
         return account.usable;
       },
-      customerAccess: { store, audit: audit.write, sweep: { ticker: ticks.ticker } },
+      customerAccess: {
+        restaurantOrigin: `https://${RESTAURANT_HOST}`,
+        store,
+        audit: audit.write,
+        sweep: { ticker: ticks.ticker },
+      },
     },
   });
   open.push(app);
@@ -614,7 +619,13 @@ describe('the sweep and the switch', () => {
     const off = await timersOf({ deps, operator: operatorArea });
     const on = await timersOf({
       deps,
-      operator: { ...operatorArea, customerAccess: { audit: auditRecorder().write } },
+      operator: {
+        ...operatorArea,
+        customerAccess: {
+          restaurantOrigin: `https://${RESTAURANT_HOST}`,
+          audit: auditRecorder().write,
+        },
+      },
     });
     expect(on.running).toBe(off.running + 1);
     expect(on.afterClose).toBe(off.afterClose);
@@ -627,7 +638,14 @@ describe('the sweep and the switch', () => {
     const audit = auditRecorder();
     const app = buildApp({
       deps: clock.deps,
-      operator: { ...operatorArea, customerAccess: { store, audit: audit.write } },
+      operator: {
+        ...operatorArea,
+        customerAccess: {
+          restaurantOrigin: `https://${RESTAURANT_HOST}`,
+          store,
+          audit: audit.write,
+        },
+      },
     });
     open.push(app);
     await app.ready();

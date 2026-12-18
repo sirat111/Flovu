@@ -27,6 +27,7 @@ const INPUT = {
   name: '  Test-Pizzeria Verzeichnis (erfunden)  ',
   timezone: 'Europe/Berlin',
   business_day_cutoff: '05:00',
+  transfer_phone: '+49 30 23125 912',
 };
 
 const MIGRATION = fileURLToPath(

@@ -56,7 +56,7 @@ Eigene Daten des Betreibers, keine Daten eines Restaurants:
 
 - **Preisliste:** Vorgabe je Modul, Provisionssatz, Setup-Gebühr.
 - **Vertrag je Kunde:** Startdatum, Status (Einrichtung, aktiv, pausiert, gekündigt), gebuchte Module mit Preis, Provisionssatz, Setup-Gebühr, optionaler Mindestbetrag. Jede Fassung hat ein Gültig-ab-Datum; alte Fassungen bleiben erhalten.
-- **Rechnungsdaten je Kunde:** Firmenname, Rechnungsanschrift, Steuernummer oder USt-ID, Ansprechpartner mit E-Mail und Telefon.
+- **Rechnungsdaten je Kunde:** Firmenname (einzige Pflichtangabe), Rechnungsanschrift, Steuernummer und USt-ID getrennt, Ansprechpartner mit E-Mail und Telefon.
 - **Kostensätze:** je Kostenart (Voice je Minute, WhatsApp je Nachricht, feste Posten je Kunde und Monat) mit Gültig-ab-Datum; feste Posten je Kunde überschreibbar.
 - **Monatsblatt:** je Kunde und Monat; Zustand Vorschau, abgeschlossen oder Korrektur; nach Abschluss unveränderlich und in sich vollständig (alle Posten, Sätze und Rechnungsdaten als Kopie). „Rechnung gestellt“ (mit externer Rechnungsnummer und Datum) und „bezahlt“ (mit Datum) sind angefügte Ereignisse zum Blatt; das eingefrorene Blatt selbst wird nie geändert.
 - **Notizen je Kunde:** Freitext mit Datum.
@@ -74,7 +74,7 @@ Einzelposten je Bestellung sieht der Betreiber nur als Abrechnungsfelder: Bestel
 
 **Einordnung:** Posten- und Kosten-Zeilen tragen keine direkten Kennungen. Über Restaurant, Bestellnummer und Zeit sind sie aber auf einen Gast rückführbar und gelten deshalb als pseudonyme Personendaten. Sie sind eigene Unterlagen von flovu für die Abrechnung mit dem Wirt (eigene Datenklasse „Betreiber-Abrechnung“, Frist nach Q112), keine Daten der Klassen (a), (b) oder (c) des Restaurants. Ob flovu das als Auftragsverarbeiter darf oder dafür selbst verantwortlich wird, klärt der Anwalt (Q114).
 
-**Tabellen ohne Restaurant-Zuordnung:** Preisliste, Betreiber-Konto und Betreiber-Protokoll gehören zu keinem Restaurant. Das ist eine Ausnahme von Regel 6 (Sirat, 2026-12-08). Nur der Betreiber-Zugang darf sie lesen und schreiben; der Restaurant-Zugang hat keinerlei Rechte darauf. Daten je Restaurant (Verzeichnis, später Vertrag, Rechnungsdaten, Posten) tragen dagegen `tenant_id` mit RLS; der Betreiber-Zugang liest sie über alle Restaurants.
+**Tabellen ohne Restaurant-Zuordnung:** Preisliste, Betreiber-Konto und Betreiber-Protokoll gehören zu keinem Restaurant. Das ist eine Ausnahme von Regel 6 (Sirat, 2026-12-08). Nur der Betreiber-Zugang darf sie lesen und schreiben; der Restaurant-Zugang hat keinerlei Rechte darauf. Daten je Restaurant (Verzeichnis, Rechnungsdaten, später Vertrag und Posten) tragen dagegen `tenant_id` mit RLS; der Betreiber-Zugang liest sie über alle Restaurants. Schreiben darf er davon nur die Rechnungsdaten, je Vorgang für genau einen Kunden ([ADR 0069](../decisions/0069-betreiber-bereich-abrechnung-und-provision.md) Nachtrag 2026-12-16).
 
 ## 4. Messvorgabe für Voice und WhatsApp
 
@@ -146,7 +146,7 @@ Aufbau nach einer üblichen Verwaltungs-Vorlage (Seitenleiste, Kopfzeile mit Suc
 - Anmeldung mit Passwort und zweitem Faktor (Code aus einer Authenticator-App).
 - Vollständig getrennt von Inhaber- und Mitarbeiter-Zugängen. Ein Restaurant-Konto kann nie Betreiber werden.
 - Strenge Drossel gegen Durchprobieren.
-- Protokolliert wird nur anfügend, als feste Liste von Handlungen ([ADR 0071](../decisions/0071-betreiber-zugang.md) Punkt 6 und Nachtrag 2026-12-10), ohne Personendaten und ohne Inhalte: Anmeldung und Fehlversuche, Konto-Befehle auf dem Server (darunter Zurücksetzen von Passwort und zweitem Faktor), neue Fassung der Preisliste (`operator.price_list_versioned`) und eines Vertrags (`operator.contract_versioned`), Änderung der Rechnungsdaten (`operator.billing_details_changed`); mit den Monatsblättern Abschluss, Korrektur, Export und Merker (`operator.statement_*`). Ein Eintrag nennt das Konto und bei Vertrag und Rechnungsdaten das Restaurant, beide nur als Kennung.
+- Protokolliert wird nur anfügend, als feste Liste von Handlungen ([ADR 0071](../decisions/0071-betreiber-zugang.md) Punkt 6 und Nachtrag 2026-12-10), ohne Personendaten und ohne Inhalte: Anmeldung und Fehlversuche, Konto-Befehle auf dem Server (darunter Zurücksetzen von Passwort und zweitem Faktor), neue Fassung der Preisliste (`operator.price_list_versioned`) und eines Vertrags (`operator.contract_versioned`), Änderung der Rechnungsdaten (`operator.billing_details_changed`); mit den Monatsblättern Abschluss, Korrektur, Export und Merker (`operator.statement_*`). Ein Eintrag nennt das Konto und bei Vertrag und Rechnungsdaten das Restaurant, beide nur als Kennung; bei Rechnungsdaten dazu die Namen der geänderten Felder, nie deren Inhalt.
 - Geht das Gerät mit dem zweiten Faktor verloren, wird er nur per Befehl auf dem Server zurückgesetzt.
 - So gebaut, dass ein zweites Konto später möglich ist, ohne heute Rollen zu entwerfen.
 
@@ -160,9 +160,9 @@ Aufbau nach einer üblichen Verwaltungs-Vorlage (Seitenleiste, Kopfzeile mit Suc
 | Kostensätze: Tabelle oder Datei | entschieden 2026-12-08: Datei mit Gültig-ab auf dem Server, außerhalb des Repos; im Repo nur ein Muster ohne echte Werte; die Datei gehört in die Sicherung (ADR 0069 Punkt 3) |
 | Q110 | beantwortet 2026-12-08: es zählt der Warenwert bei Anlage, nach Rabatten; spätere Änderungen zählen nicht |
 | [Q111](../open-questions.md) | Startwerte der Kostensätze |
-| [Q112](../open-questions.md) | Aufbewahrung von Monatsblättern, Verbrauchsdaten, Betreiber-Protokoll und der Verzeichniszeile nach Löschung des Restaurants |
+| [Q112](../open-questions.md) | Aufbewahrung von Monatsblättern, Verbrauchsdaten, Betreiber-Protokoll und der Verzeichniszeile nach Löschung des Restaurants. Auch für die Rechnungsdaten je Kunde: Welche Frist gilt, auch nach Vertragsende und neben der Kopie im Monatsblatt? Muss die Zeile gelöscht werden, oder genügt es, Felder zu leeren? |
 | [Q113](../open-questions.md) | Vertragstext: Provision bleibt bei Storno |
-| [Q114](../open-questions.md) | Rolle von flovu bei der eigenen Abrechnung mit pseudonymen Bestell- und Anrufdaten, Klausel im Auftragsvertrag, Datenschutzinformation des Restaurants, Verarbeitungsverzeichnis; sind Anrufbeginn und -dauer Verkehrsdaten? Die Vertragsfrage Q113 umfasst auch „keine Provision bei Übergabe an einen Menschen“. Q112 umfasst: Frist für Blatt und versandte PDF, Verbleib der Einzelposten nach Vertragsende |
+| [Q114](../open-questions.md) | Rolle von flovu bei der eigenen Abrechnung mit pseudonymen Bestell- und Anrufdaten, Klausel im Auftragsvertrag, Datenschutzinformation des Restaurants, Verarbeitungsverzeichnis; sind Anrufbeginn und -dauer Verkehrsdaten? Auch für die Rechnungsdaten je Kunde: Welche Rolle hat flovu dabei, und wie laufen Auskunft und Information gegenüber dem Ansprechpartner, der nicht der Wirt sein muss? Die Vertragsfrage Q113 umfasst auch „keine Provision bei Übergabe an einen Menschen“. Q112 umfasst: Frist für Blatt und versandte PDF, Verbleib der Einzelposten nach Vertragsende |
 | Tabellen ohne Restaurant-Zuordnung | zugestimmt 2026-12-08: Preisliste, Betreiber-Konto, Betreiber-Protokoll als Ausnahme von Regel 6 |
 | Warenwert der anderen Kanäle | entschieden 2026-12-08: für „manuell“ und Website nur die Anzahl, kein Warenwert; FA-22 bleibt unverändert |
 | Zuschläge | offen: Konzept nimmt „Liefergebühr und Zuschläge“ aus, Briefing Nr. 21 nur die Liefergebühr |

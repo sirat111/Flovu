@@ -273,6 +273,20 @@ describe('TodaySheet „Ausdrucken“: wann der Zustand geladen wird', () => {
     await waitFor(() => expect(ids).toHaveLength(2));
   });
 
+  it('nennt bei einer nicht quittierten Bestellung zuerst das Quittieren', async () => {
+    const order = { ...PICKUP, acknowledged: false };
+    renderSheet({
+      order,
+      copies: [[{ copy_label: 'single', state: { state: 'not_printed', reason: 'failed' } }]],
+    });
+    const region = await printRegion(order);
+
+    await within(region).findByText('Bon nicht gedruckt', { selector: 'b' });
+    expect(noteText(region, 'Bon nicht gedruckt')).toContain(
+      'Erst quittieren, dann hier noch einmal drucken.',
+    );
+  });
+
   it('lädt nach einem angeforderten Nachdruck neu und zeigt den neuen Stand', async () => {
     const { ids } = renderSheet({
       copies: [

@@ -53,11 +53,22 @@ function whichPartText(
   }
 }
 
-// Der Preis steht im Ergebnis, wie ihn die Rechnung nennt; der Satz rechnet nichts.
-export function speakMenuItemCheck(result: MenuItemCheck): string {
+// Was der Aufruf schon trug. Pflicht, damit jede Aufrufstelle es ausdruecklich weiss.
+export interface SpokenMenuItemCall {
+  // Eine Groesse in den Worten des Gastes oder die Kennung des Gerichts: Dann ist es nicht mehr die erste Frage nach der
+  // Groesse dieses Gerichts.
+  readonly sizeOrItemIdGiven: boolean;
+  // Ohne Bestellart rechnet der Kern mit Lieferung; der Preis kann je Bestellart verschieden sein. Dann nennt kein Satz
+  // einen Betrag, sonst hoerte der Gast womoeglich einen anderen als in der Zusammenfassung.
+  readonly orderTypeKnown: boolean;
+}
+
+// Der Preis steht im Ergebnis, wie ihn die Rechnung nennt; der Satz rechnet nichts. Die Saetze zu Angeboten nennen nie
+// einen Betrag.
+export function speakMenuItemCheck(result: MenuItemCheck, call: SpokenMenuItemCall): string {
   switch (result.outcome) {
     case 'found':
-      return foundText(result);
+      return call.orderTypeKnown ? foundText(result) : notedText(result);
     case 'extra_unknown':
     case 'without_unknown':
       return whichPartText(result);
@@ -99,11 +110,7 @@ export function speakMenuItemCheck(result: MenuItemCheck): string {
         'Das ist gerade leider nicht verfügbar.',
       );
     case 'size_unknown':
-      return fitting(
-        `${result.item_name} gibt es in ${either(result.sizes.map((s) => s.name))}. Welche Größe?`,
-        `Es gibt ${either(result.sizes.map((s) => s.name))}. Welche Größe?`,
-        'Welche Größe soll es sein?',
-      );
+      return sizeText(result, call.sizeOrItemIdGiven);
     case 'choice_needed': {
       const groups = choiceGroupsText(result.groups);
       return fitting(
@@ -113,6 +120,23 @@ export function speakMenuItemCheck(result: MenuItemCheck): string {
       );
     }
   }
+}
+
+// Erst kurz fragen; die Groessen nennt der Satz, sobald der Aufruf eine Groesse oder die Kennung des Gerichts traegt: Die
+// genannte Groesse passte zu keiner, oder der Gast fragte zurueck, welche es gibt, und die KI prueft dasselbe Gericht
+// erneut. Sonst kaeme derselbe kurze Satz in einer Schleife. Das Gericht steht dabei, weil der Gast mehrere in einem
+// Satz nennen kann und die Frage dann mehrmals kommt.
+function sizeText(
+  result: Extract<MenuItemCheck, { readonly outcome: 'size_unknown' }>,
+  followUp: boolean,
+): string {
+  if (!followUp) return fitting(`${result.item_name}, welche Größe?`, 'Welche Größe?');
+  const sizes = either(result.sizes.map((s) => s.name));
+  return fitting(
+    `${result.item_name} gibt es in ${sizes}. Welche Größe?`,
+    `Es gibt ${sizes}. Welche Größe?`,
+    'Welche Größe soll es sein?',
+  );
 }
 
 // Bei genau einem Kandidaten eine Ja/Nein-Frage statt einer Auswahl aus einem.
@@ -141,5 +165,19 @@ function foundText(result: Found): string {
     // Was der Gast selbst gewaehlt hat, bleibt hoerbar; eher faellt der Preis weg, den die Zusammenfassung nennt.
     `In Ordnung, ${parts}.`,
     `Das kostet mit Ihren Wünschen ${price}.`,
+  );
+}
+
+// Dasselbe ohne Betrag, bestaetigt mit „notiert“ wie im globalen Prompt vor der Zusammenfassung.
+function notedText(result: Found): string {
+  const parts = partsText(result.option_names, result.removed_names);
+  const what =
+    result.variant_name === null ? result.item_name : `${result.item_name}, ${result.variant_name}`;
+  if (parts === '') return fitting(`${what}, notiert.`, 'Notiert.');
+  return fitting(
+    `${what}, ${parts}, notiert.`,
+    `${result.item_name} ${parts}, notiert.`,
+    `Notiert, ${parts}.`,
+    'Notiert.',
   );
 }

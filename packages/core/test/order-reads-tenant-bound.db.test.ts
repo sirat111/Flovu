@@ -114,9 +114,11 @@ describe('order overview reads bind every tenant table to the tenant, not only t
     expect(unboundIn(statements)).toEqual([]);
   });
 
-  it('open overview: orders and customer details are bound to the tenant', async () => {
+  it('open overview: orders, customer details and the print event are bound to the tenant', async () => {
     const statements = await statementsOf((tx) => readTodayOrders(tx, 'open', NOW));
-    expect(readTablesIn(statements)).toEqual(['order_customer_details', 'orders'].sort());
+    expect(readTablesIn(statements)).toEqual(
+      ['order_customer_details', 'order_events', 'orders'].sort(),
+    );
     expect(unboundIn(statements)).toEqual([]);
   });
 

@@ -17,6 +17,8 @@ import {
   TenantContactChangedPayloadSchema,
   TenantCreatedPayloadSchema,
   TenantRetentionChangedPayloadSchema,
+  VoiceIntakeSwitchedPayloadSchema,
+  TenantTransferPhoneChangedPayloadSchema,
 } from '@fluvo/schemas';
 
 // Positivliste der Payload-Felder (oberste Ebene) je Ereignisart, abgelesen an den Schreibstellen im Kern und in
@@ -72,6 +74,7 @@ export const EVENT_PAYLOAD_FIELDS = {
   'order.reprinted': Object.keys(OrderReprintedPayloadSchema.shape),
   'order.changed_bon_requested': Object.keys(OrderChangedBonRequestedPayloadSchema.shape),
   'order.acknowledged': [],
+  'order.printed_unacknowledged': [],
   'order.delivery_address_completed': [],
   'order.note_changed': [],
   'order.time_changed': ['from_minutes', 'to_minutes', 'from_requested_time', 'to_requested_time'],
@@ -203,6 +206,7 @@ export const EVENT_PAYLOAD_FIELDS = {
   'tenant.contact_changed': Object.keys(TenantContactChangedPayloadSchema.shape),
   'tenant.retention_changed': Object.keys(TenantRetentionChangedPayloadSchema.shape),
   'tenant.area_code_changed': Object.keys(TenantAreaCodeChangedPayloadSchema.shape),
+  'tenant.transfer_phone_changed': Object.keys(TenantTransferPhoneChangedPayloadSchema.shape),
   'menu.imported': Object.keys(MenuImportedPayloadSchema.shape),
   'menu_offer.created': Object.keys(OfferCreatedPayloadSchema.shape),
   'menu_offer.updated': Object.keys(OfferUpdatedPayloadSchema.shape),
@@ -213,6 +217,7 @@ export const EVENT_PAYLOAD_FIELDS = {
   // Ohne Payload: Das Konto steht nur im Akteur (ADR 0075 Punkt 4).
   'operator.entered': [],
   'operator.left': [],
+  'voice_intake.switched': Object.keys(VoiceIntakeSwitchedPayloadSchema.shape),
 } as const satisfies Record<OrderEventType, readonly string[]>;
 
 // Die Postleitzahl einer Lieferzone ist Stammdatum des Restaurants, keine Adresse einer Person (FA-17).

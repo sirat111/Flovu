@@ -208,14 +208,15 @@ export function createRejectionCounter(config: IpThrottleConfig): RejectionCount
 
 // Hoechstens einmal je Fenster `true` — fuer Warnzeilen, die auffallen sollen, ohne das Log zu fluten.
 export interface WindowGate {
-  firstInWindow(now: Date): boolean;
+  // Mit `key` zaehlt jeder Schluessel fuer sich, etwa je Restaurant.
+  firstInWindow(now: Date, key?: string): boolean;
 }
 
-export function createWindowGate(windowMs: number): WindowGate {
-  const stage = createStage(windowMs, 1);
+export function createWindowGate(windowMs: number, maxKeys = 1): WindowGate {
+  const stage = createStage(windowMs, maxKeys);
   return {
-    firstInWindow(now: Date): boolean {
-      const window = stage.get('gate', now.getTime());
+    firstInWindow(now: Date, key = 'gate'): boolean {
+      const window = stage.get(key, now.getTime());
       const first = !window.warned;
       window.warned = true;
       return first;

@@ -34,15 +34,23 @@ import {
   TickIcon,
 } from '../icons';
 import { withoutReload } from '../link-click';
+import {
+  BlockedLine,
+  SheetReasonScope,
+  useWriteLock,
+  useWriteLockReasonId,
+} from '../operator/write-lock';
 import { useSheetTapGuard } from '../new-order/use-sheet-tap-guard';
 import { formatCents, formatClock, ORDER_TYPE_LABEL } from '../orders/format';
 import { Toast } from '../orders/Toast';
 import { useWorkHold } from '../pwa/work-holds';
 import { pathForOwnerView } from '../view-url';
 import { ActButton } from './ActButton';
+import { useChangeLock } from './change-lock';
 import './owner.css';
 import './owner-zones.css';
 import './owner-hours.css';
+import { SheetHeadRow } from '../SheetHead';
 
 // Öffnungszeiten und Urlaub des Inhabers (Prototyp inhaber-oeffnungszeiten, FA-18): die Woche Montag bis Sonntag,
 // je Tag die Fenster als Text und als Balken von Tagesgrenze zu Tagesgrenze, „heute“ als Wort markiert; je Tag ein
@@ -278,6 +286,59 @@ function DayBar({
   );
 }
 
+// Die Woche, je Tag eine Zeile mit den Zeiten als Text und Balken; ein Tipp öffnet das Blatt des Tages. Die Zeile zeigt
+// alles, was gespeichert ist; im Betreiber-Zugriff (ADR 0075) öffnet sie deshalb kein Blatt, sondern nennt den Grund,
+// der im Balken des Zugriffs steht.
+function WeekList({
+  data,
+  labelledBy,
+  today,
+  onOpen,
+  onBlocked,
+}: {
+  readonly data: OpeningHoursResponse;
+  readonly labelledBy: string;
+  readonly today: number;
+  readonly onOpen: (weekday: number) => void;
+  readonly onBlocked: (why: string) => void;
+}) {
+  const writeLock = useWriteLock();
+  const lockId = useWriteLockReasonId(writeLock);
+  return (
+    <ul className="week" aria-labelledby={labelledBy}>
+      {WEEK_ORDER.map((weekday) => {
+        const day = data.week.find((d) => d.weekday === weekday);
+        const windows = day?.windows ?? [];
+        const isToday = weekday === today;
+        return (
+          <li key={weekday}>
+            <button
+              type="button"
+              className={isToday ? 'dayrow dayrow--today' : 'dayrow'}
+              data-focus-key={`day-${weekday}`}
+              aria-haspopup={writeLock === null ? 'dialog' : undefined}
+              aria-disabled={writeLock === null ? undefined : true}
+              aria-describedby={lockId}
+              onClick={() => (writeLock === null ? onOpen(weekday) : onBlocked(writeLock))}
+            >
+              <span className="dayrow__text">
+                <b>{`${DAY_NAME[weekday] ?? ''}${isToday ? ' · heute' : ''}`}</b>
+                {windows.length === 0 ? (
+                  <span className="is-rest">Ruhetag</span>
+                ) : (
+                  <span>{windowsText(windows)}</span>
+                )}
+              </span>
+              <ChevronIcon className="icon" />
+              <DayBar windows={windows} cutoff={data.business_day_cutoff} />
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function InputField({
   id,
   label,
@@ -374,8 +435,7 @@ export function OwnerHours({
   });
   const guard = useSheetTapGuard();
   const { backCount } = useOutageChanges(connection);
-  const blockedReason =
-    connection === 'offline' ? OFFLINE_WHY : connection === 'degraded' ? DEGRADED_WHY : null;
+  const blockedReason = useChangeLock(connection, OFFLINE_WHY, DEGRADED_WHY);
   const why = blockedReason ?? (busy ? BUSY_WHY : null);
   useWorkHold(busy || sheet !== null);
 
@@ -841,35 +901,13 @@ export function OwnerHours({
           <div className="page__grid">
             <section className="panel owner-week" aria-labelledby={weekId}>
               <h2 id={weekId}>Woche</h2>
-              <ul className="week" aria-labelledby={weekId}>
-                {WEEK_ORDER.map((weekday) => {
-                  const day = data.week.find((d) => d.weekday === weekday);
-                  const windows = day?.windows ?? [];
-                  const isToday = weekday === today;
-                  return (
-                    <li key={weekday}>
-                      <button
-                        type="button"
-                        className={isToday ? 'dayrow dayrow--today' : 'dayrow'}
-                        data-focus-key={`day-${weekday}`}
-                        aria-haspopup="dialog"
-                        onClick={() => openDay(weekday)}
-                      >
-                        <span className="dayrow__text">
-                          <b>{`${DAY_NAME[weekday] ?? ''}${isToday ? ' · heute' : ''}`}</b>
-                          {windows.length === 0 ? (
-                            <span className="is-rest">Ruhetag</span>
-                          ) : (
-                            <span>{windowsText(windows)}</span>
-                          )}
-                        </span>
-                        <ChevronIcon className="icon" />
-                        <DayBar windows={windows} cutoff={data.business_day_cutoff} />
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
+              <WeekList
+                data={data}
+                labelledBy={weekId}
+                today={today}
+                onOpen={openDay}
+                onBlocked={say}
+              />
               <p className="panel__hint">
                 Heute früher schließen? Das geht über den Annahmestopp, nicht über die Woche.
               </p>
@@ -942,82 +980,84 @@ export function OwnerHours({
             onKeyDown={keepFocusInside}
             onPointerDown={guard.onPointerDown}
           >
-            <div className="sheet__head">
-              <h2 id={`${ids}-sheet-title`} tabIndex={-1} data-focus-key={SHEET_TITLE_KEY}>
-                {sheet.kind === 'day'
-                  ? (DAY_NAME[sheet.weekday] ?? '')
-                  : sheet.kind === 'closure'
-                    ? 'Urlaub oder einzelner Tag'
-                    : 'Vorbestellungen liegen in dieser Zeit'}
-              </h2>
-              <button
-                type="button"
-                className="btn sheet__close"
-                data-focus-key={SHEET_CLOSE_KEY}
-                onClick={(event) => {
-                  if (!guard.counts(event)) return;
-                  if (sheet.kind === 'confirm') leaveConfirm(sheet);
-                  else closeSheet();
-                }}
-              >
-                Zurück
-              </button>
-            </div>
-            {sheet.kind === 'day' ? (
-              <DayForm
-                ids={ids}
-                sheet={sheet}
-                why={why}
-                busy={busy}
-                counts={guard.counts}
-                onBlocked={say}
-                onChange={setSheet}
-                onAdd={() => {
-                  const index = sheet.windows.length;
-                  setSheet({
-                    ...sheet,
-                    windows: [...sheet.windows, { key: nextKey(), open: '', close: '' }],
-                  });
-                  pendingFocusRef.current = `${ids}-wa-${index}`;
-                }}
-                onRemove={(index) => {
-                  setSheet({
-                    ...sheet,
-                    windows: sheet.windows.filter((_, n) => n !== index),
-                    errors: {},
-                  });
-                  pendingFocusRef.current = 'window-add';
-                }}
-                onSave={() => void saveDay(sheet)}
-              />
-            ) : null}
-            {sheet.kind === 'closure' ? (
-              <ClosureForm
-                ids={ids}
-                sheet={sheet}
-                why={why}
-                busy={busy}
-                counts={guard.counts}
-                onBlocked={say}
-                onChange={setSheet}
-                onSave={() => void saveClosure(sheet)}
-              />
-            ) : null}
-            {sheet.kind === 'confirm' ? (
-              <ConfirmForm
-                ids={ids}
-                sheet={sheet}
-                timezone={timezone}
-                why={why}
-                busy={busy}
-                counts={guard.counts}
-                onBlocked={say}
-                onConfirm={() => void confirmAnyway(sheet)}
-              />
-            ) : null}
-            <p className="visually-hidden" role="status">
-              {toast === null ? null : <span key={toast.id}>{toast.text}</span>}
-            </p>
+            <SheetReasonScope>
+              <SheetHeadRow>
+                <h2 id={`${ids}-sheet-title`} tabIndex={-1} data-focus-key={SHEET_TITLE_KEY}>
+                  {sheet.kind === 'day'
+                    ? (DAY_NAME[sheet.weekday] ?? '')
+                    : sheet.kind === 'closure'
+                      ? 'Urlaub oder einzelner Tag'
+                      : 'Vorbestellungen liegen in dieser Zeit'}
+                </h2>
+                <button
+                  type="button"
+                  className="btn sheet__close"
+                  data-focus-key={SHEET_CLOSE_KEY}
+                  onClick={(event) => {
+                    if (!guard.counts(event)) return;
+                    if (sheet.kind === 'confirm') leaveConfirm(sheet);
+                    else closeSheet();
+                  }}
+                >
+                  Zurück
+                </button>
+              </SheetHeadRow>
+              {sheet.kind === 'day' ? (
+                <DayForm
+                  ids={ids}
+                  sheet={sheet}
+                  why={why}
+                  busy={busy}
+                  counts={guard.counts}
+                  onBlocked={say}
+                  onChange={setSheet}
+                  onAdd={() => {
+                    const index = sheet.windows.length;
+                    setSheet({
+                      ...sheet,
+                      windows: [...sheet.windows, { key: nextKey(), open: '', close: '' }],
+                    });
+                    pendingFocusRef.current = `${ids}-wa-${index}`;
+                  }}
+                  onRemove={(index) => {
+                    setSheet({
+                      ...sheet,
+                      windows: sheet.windows.filter((_, n) => n !== index),
+                      errors: {},
+                    });
+                    pendingFocusRef.current = 'window-add';
+                  }}
+                  onSave={() => void saveDay(sheet)}
+                />
+              ) : null}
+              {sheet.kind === 'closure' ? (
+                <ClosureForm
+                  ids={ids}
+                  sheet={sheet}
+                  why={why}
+                  busy={busy}
+                  counts={guard.counts}
+                  onBlocked={say}
+                  onChange={setSheet}
+                  onSave={() => void saveClosure(sheet)}
+                />
+              ) : null}
+              {sheet.kind === 'confirm' ? (
+                <ConfirmForm
+                  ids={ids}
+                  sheet={sheet}
+                  timezone={timezone}
+                  why={why}
+                  busy={busy}
+                  counts={guard.counts}
+                  onBlocked={say}
+                  onConfirm={() => void confirmAnyway(sheet)}
+                />
+              ) : null}
+              <p className="visually-hidden" role="status">
+                {toast === null ? null : <span key={toast.id}>{toast.text}</span>}
+              </p>
+            </SheetReasonScope>
           </div>
         </>
       )}
@@ -1141,7 +1181,7 @@ function DayForm({
         )}
       </div>
       <div className="sheet__actions">
-        {why === null ? null : <p className="blocked">{why}</p>}
+        <BlockedLine why={why} />
         <ActButton
           label="Speichern"
           kind="primary"
@@ -1263,7 +1303,7 @@ function ClosureForm({
         )}
       </div>
       <div className="sheet__actions">
-        {why === null ? null : <p className="blocked">{why}</p>}
+        <BlockedLine why={why} />
         <ActButton
           label="Eintragen"
           kind="primary"
@@ -1339,7 +1379,7 @@ function ConfirmForm({
         )}
       </div>
       <div className="sheet__actions">
-        {why === null ? null : <p className="blocked">{why}</p>}
+        <BlockedLine why={why} />
         <ActButton
           label={label}
           kind="attention"

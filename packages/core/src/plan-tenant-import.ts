@@ -16,6 +16,7 @@ import {
   type TenantSheetIssue,
   type TenantSheetIssueReason,
 } from '@fluvo/schemas';
+import { isSameNumber } from './tenant-phones.js';
 
 // Stammdaten eines neuen Restaurants aus `restaurant.csv` (Format in @fluvo/schemas, tenant-import.ts), rein und ohne
 // Datenbank: entweder die geprüfte Eingabe für das Anlegen samt Adresse und Telefon, oder alle Fehler der Datei auf
@@ -44,6 +45,7 @@ const FIELD_OF_COLUMN: Readonly<
   PLZ: 'postal_code',
   Ort: 'city',
   Telefon: 'phone',
+  Durchstellnummer: 'transfer_phone',
 };
 
 const issue = (
@@ -53,6 +55,19 @@ const issue = (
 ): TenantSheetIssue => ({ sheet: TENANT_SHEET, row, column, reason });
 
 const failed = (...errors: TenantSheetIssue[]): TenantImportPlanResult => ({ ok: false, errors });
+
+// Das Telefon des Restaurants setzt der Lauf nach dem Anlegen; als zweite Nummer waere es kein Ausweg. Verglichen wird
+// ohne Ortsvorwahl, denn restaurant.csv hat keine Spalte dafuer. Eine Ortsnummer, die erst unter der Vorwahl eines
+// schon eingerichteten Restaurants gleich ist, faengt `setTenantContact` beim Schreiben ab (`same_as_main_phone`).
+function sameAsPhone(
+  row: number,
+  transferPhone: string,
+  phone: string | null,
+): readonly TenantSheetIssue[] {
+  return isSameNumber(transferPhone, phone, null)
+    ? [issue(row, 'Durchstellnummer', 'value_invalid')]
+    : [];
+}
 
 export function planTenantImport(bytes: Uint8Array | undefined): TenantImportPlanResult {
   if (bytes === undefined) return failed(issue(null, null, 'file_missing'));
@@ -105,6 +120,7 @@ export function planTenantImport(bytes: Uint8Array | undefined): TenantImportPla
     name: cell('Name'),
     timezone: cell('Zeitzone'),
     business_day_cutoff: cell('Tagesgrenze'),
+    transfer_phone: cell('Durchstellnummer'),
   });
   // Eine fehlende Spalte zählt wie eine leere Zelle.
   const contact = SetTenantContactBodySchema.safeParse({
@@ -127,6 +143,7 @@ export function planTenantImport(bytes: Uint8Array | undefined): TenantImportPla
     if (errors.length === before) errors.push(issue(record.row, null, 'value_invalid'));
     return { ok: false, errors };
   }
+  errors.push(...sameAsPhone(record.row, parsed.data.transfer_phone, contact.data.phone));
   if (errors.length > 0) return { ok: false, errors };
   const given = Object.values(contact.data).some((value) => value !== null);
   return { ok: true, input: parsed.data, contact: given ? contact.data : undefined };

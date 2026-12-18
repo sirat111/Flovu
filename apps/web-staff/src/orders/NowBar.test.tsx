@@ -76,6 +76,15 @@ describe('NowBar: unquittierte KI-Bestellung', () => {
     expect(text).toContain('0412 · Lieferung · Musterweg 12, Beispielstadt-Mitte');
   });
 
+  it('sagt nach dem Druck ohne Quittieren „Unquittiert gedruckt“ und bietet „Nachträglich quittieren“', () => {
+    const { bar, onAcknowledge } = renderBar([order({ printed_unacknowledged: true })]);
+
+    expect(bar.textContent).toContain('Unquittiert gedruckt');
+    expect(bar.textContent).not.toContain('Neue KI-Bestellung');
+    fireEvent.click(screen.getByRole('button', { name: /^Nachträglich quittieren/ }));
+    expect(onAcknowledge).toHaveBeenCalledTimes(1);
+  });
+
   it('hebt die Eingangszeit als eigenes Element hervor', () => {
     const { bar } = renderBar([order()]);
     const time = within(bar).getByText('18:05');
@@ -274,5 +283,100 @@ describe('NowBar: nichts zu quittieren', () => {
     const { bar } = renderBar([order({ channel: 'manual', acknowledged: false })]);
     expect(bar.textContent ?? '').not.toContain('Alles im Fluss.');
     expect(within(bar).getByRole('button', { name: /^Quittieren/ })).toBeDefined();
+  });
+});
+
+describe('NowBar: Leuchten, solange es klingelt', () => {
+  function litWith(
+    first: OpenOrderListItem,
+    lock: { readonly locked: boolean; readonly acknowledgingId: string | null },
+  ): boolean {
+    render(
+      <NowBar
+        orders={[first]}
+        timezone="Europe/Berlin"
+        onOpen={vi.fn()}
+        onAcknowledge={vi.fn()}
+        lock={lock}
+        ringing
+      />,
+    );
+    const bar = screen.getByRole('region', { name: 'Jetzt' });
+    return within(bar)
+      .getByRole('button', { name: /quittieren/i })
+      .classList.contains('btn--ringing');
+  }
+
+  it('leuchtet bei einer wartenden Bestellung', () => {
+    expect(litWith(order(), { locked: false, acknowledgingId: null })).toBe(true);
+  });
+
+  it('leuchtet nicht nach dem Druck ohne Quittieren: Dort klingelt nichts mehr', () => {
+    expect(
+      litWith(order({ printed_unacknowledged: true }), { locked: false, acknowledgingId: null }),
+    ).toBe(false);
+  });
+
+  it('leuchtet nicht, solange ein Befehl läuft oder Befehle gesperrt sind', () => {
+    expect(litWith(order(), { locked: true, acknowledgingId: order().id })).toBe(false);
+  });
+});
+
+// Über der Zeit: Haupt-Aktion und Zeitwahl öffnen ein Blatt und kündigen es an. Gesperrt (Betreiber-Zugriff, Ausfall)
+// öffnen sie nichts und kündigen deshalb auch nichts an.
+describe('NowBar: über der Zeit', () => {
+  const LATE = order({
+    acknowledged: true,
+    channel: 'manual',
+    due_at: '2026-10-06T16:30:00.000Z',
+  });
+  const CLOCK = { nowMs: Date.parse('2026-10-06T16:42:00.000Z'), highlightMinutes: 30 };
+
+  function renderLate(lock?: { readonly locked: boolean; readonly blockedReason?: string }) {
+    render(
+      <NowBar
+        orders={[LATE]}
+        timezone="Europe/Berlin"
+        onOpen={vi.fn()}
+        onAcknowledge={vi.fn()}
+        clock={CLOCK}
+        businessDay={BUSINESS_DAY}
+        onAdvance={vi.fn()}
+        onTime={vi.fn()}
+        {...(lock === undefined ? {} : { lock: { acknowledgingId: null, ...lock } })}
+      />,
+    );
+    const bar = screen.getByRole('region', { name: 'Jetzt' });
+    return {
+      advance: within(bar).getByRole('button', { name: /^Geliefert/ }),
+      time: within(bar).getByRole('button', { name: /Lieferzeit ändern/ }),
+      view: within(bar).getByRole('button', { name: /^Ansehen/ }),
+    };
+  }
+
+  it('kündigt an Haupt-Aktion und Zeitwahl ein Blatt an', () => {
+    const { advance, time } = renderLate();
+
+    expect(advance.getAttribute('aria-haspopup')).toBe('dialog');
+    expect(time.getAttribute('aria-haspopup')).toBe('dialog');
+  });
+
+  it('kündigt gesperrt kein Blatt an; „Ansehen“ bleibt, wie es ist', () => {
+    const { advance, time, view } = renderLate({ locked: true, blockedReason: 'Gesperrt.' });
+
+    for (const button of [advance, time]) {
+      expect(button.getAttribute('aria-disabled')).toBe('true');
+      expect(button.hasAttribute('aria-haspopup')).toBe(false);
+    }
+    expect(view.getAttribute('aria-haspopup')).toBe('dialog');
+  });
+
+  it('kündigt das Blatt weiter an, solange nur ein Befehl läuft', () => {
+    const { advance, time } = renderLate({ locked: true });
+
+    for (const button of [advance, time]) {
+      expect(button.getAttribute('aria-disabled')).toBe('true');
+      expect(button.getAttribute('aria-haspopup')).toBe('dialog');
+    }
   });
 });

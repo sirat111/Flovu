@@ -5,10 +5,12 @@ import {
   queueChangedBonJobs,
   queueInitialPrintJobs,
   queueReprintJob,
+  queueUnacknowledgedPrintJobs,
   withdrawQueuedPrintJobs,
   type FirstBonSkip,
   type PrintSkip,
 } from './handlers.js';
+import { unacknowledgedPrintTimer } from './unacknowledged-print-timer.js';
 
 // Druck-Modul (ADR 0056 Punkt 4): meldet sich unter seinem Entitlement-Schluessel am Verteiler an. Es
 // importiert nur Kern, Schemas und Datenbank; `apps/api` ruft die Anmeldung.
@@ -16,31 +18,44 @@ import {
 export const PRINTING_MODULE_KEY = 'printing';
 
 // Druckaufträge entstehen beim Anlegen einer quittierten Bestellung (ADR 0056 Punkt 6), beim Quittieren einer nicht
-// quittiert angelegten (ADR 0010), beim ausdrücklichen Nachdruck eines Exemplars (FA-06 4d) und beim ausdrücklichen
+// quittiert angelegten (ADR 0010), beim Notdruck einer nicht rechtzeitig quittierten (FA-06 2a, Takt
+// `unacknowledged-print-timer.ts`), beim ausdrücklichen Nachdruck eines Exemplars (FA-06 4d) und beim ausdrücklichen
 // Wunsch nach dem geänderten Bon (FA-06 4e); ein Artwechsel vor dem ersten Druck tauscht die Exemplare (ADR 0008), ein
 // Storno zieht die wartenden zurück (ADR 0009).
-// `onChangedBonSkipped`, `onReprintSkipped` und `onFirstBonSkipped` erfahren je Ereignis einmal, dass ein geänderter
-// Bon, ein Nachdruck oder der erste Bon einer quittierten Bestellung mangels aktivem Drucker entfiel; der Server meldet
-// es. `now` ist die Uhr des Servers: Sie sagt,
-// ob ein abgeholter Bon noch frisch ist.
+// `onChangedBonSkipped`, `onReprintSkipped`, `onFirstBonSkipped` und `onUnacknowledgedBonSkipped` erfahren je Ereignis
+// einmal, dass ein geänderter Bon, ein Nachdruck, der erste Bon einer quittierten Bestellung oder der Notdruck einer
+// nicht quittierten mangels aktivem Drucker entfiel; der Server meldet es, den Notdruck unter eigener Art. `now`
+// ist die Uhr des Servers: Sie sagt, ob ein abgeholter Bon noch frisch ist. `listTenants` nennt dem Takt des Notdrucks
+// die Restaurants; ohne Angabe sind es alle.
 export interface PrintingModuleOptions {
   readonly onChangedBonSkipped?: (skip: PrintSkip) => void;
   readonly onReprintSkipped?: (skip: PrintSkip) => void;
   readonly onFirstBonSkipped?: (skip: FirstBonSkip) => void;
+  readonly onUnacknowledgedBonSkipped?: (skip: FirstBonSkip) => void;
   readonly now?: () => Date;
+  readonly listTenants?: (now: Date) => Promise<readonly string[]>;
 }
 
 export function registerPrintingModule(
   ctx: ModuleContext,
   options: PrintingModuleOptions = {},
 ): void {
-  const { onChangedBonSkipped, onReprintSkipped, onFirstBonSkipped, now } = options;
+  const { onChangedBonSkipped, onReprintSkipped, onFirstBonSkipped, onUnacknowledgedBonSkipped } =
+    options;
+  const { now, listTenants } = options;
   ctx.events.on('order.created', queueInitialPrintJobs);
   ctx.events.on('order.acknowledged', (tx, event) =>
     queueAcknowledgedPrintJobs(
       tx,
       event,
       onFirstBonSkipped === undefined ? {} : { onSkipped: onFirstBonSkipped },
+    ),
+  );
+  ctx.events.on('order.printed_unacknowledged', (tx, event) =>
+    queueUnacknowledgedPrintJobs(
+      tx,
+      event,
+      onUnacknowledgedBonSkipped === undefined ? {} : { onSkipped: onUnacknowledgedBonSkipped },
     ),
   );
   ctx.events.on('order.reprinted', (tx, event) =>
@@ -57,6 +72,7 @@ export function registerPrintingModule(
     }),
   );
   ctx.events.on('order.cancelled', withdrawQueuedPrintJobs);
+  ctx.timers.every(unacknowledgedPrintTimer(listTenants === undefined ? {} : { listTenants }));
 }
 
 export {
@@ -110,6 +126,11 @@ export {
 } from './printer-health.js';
 // Fuer eine Route, die vorab sagen will, dass ein Nachdruck ohne Drucker nichts druckt.
 export { hasActivePrinter, type FirstBonSkip, type PrintSkip } from './handlers.js';
+// Für die Liste der offenen Bestellungen und die Live-Meldung: wo der Notdruck wirklich auf Papier ist.
+export {
+  readPrintedUnacknowledged,
+  readUnacknowledgedPrintMark,
+} from './unacknowledged-print-state.js';
 // Für die Storno-Route: was mit dem Bon ist.
 export { readCancelPrintOutcome } from './cancel-print-outcome.js';
 // Für die Route des geänderten Bons: was sie vor dem Kern-Befehl sagen muss.

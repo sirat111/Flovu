@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ClientErrorRoute } from '@fluvo/schemas';
 import { reportClientError } from '../error-report/client-error-report';
+import { useTimedRequests } from '../operator/write-lock';
 
 // Regelmäßige Abfrage im Hintergrund, einmal für die ganze Hülle (Druckzustand, Rückruf-Zettel): beim Einhängen und
 // danach im Takt. Sie ruht bei verborgenem Tab, ohne Verbindung und solange die Hülle sie anhält (`paused`); wird sie
@@ -10,6 +11,8 @@ import { reportClientError } from '../error-report/client-error-report';
 // Verbindung: Ruht die Abfrage, weil niemand hinsieht (Tab verborgen, `paused`), steht sie still und beginnt beim
 // Wiederkehren neu. Scheitern aber zwei Abfragen nacheinander, mindestens einen Takt auseinander, gilt ein alter Stand
 // gleich als nicht abrufbar; sonst bliebe er bei lauter kurzen Besuchen unbemerkt. Eine abgelaufene Sitzung beendet die Abfrage und geht nach oben.
+// Im Betreiber-Zugriff gibt es keinen Takt (`useTimedRequests`): gefragt wird beim Einhängen, bei der Rückkehr in den
+// Tab und auf `refresh`.
 
 export const BACKGROUND_POLL_MS = 30_000;
 export const BACKGROUND_UNKNOWN_AFTER_MS = 60_000;
@@ -27,6 +30,13 @@ export interface PollOptions<T> {
   readonly offline?: boolean | undefined;
   // Die Hülle zeigt den Stand gerade nicht.
   readonly paused?: boolean | undefined;
+  // Eigener Takt; ein Wechsel beginnt nur den Takt neu, Stand und Frist bleiben.
+  readonly intervalMs?: number | undefined;
+  // Fragt auch bei verborgenem Tab, weil das Ergebnis zu hören ist und nicht nur zu sehen.
+  readonly whileHidden?: boolean | undefined;
+  // Eigene Frist statt `BACKGROUND_UNKNOWN_AFTER_MS`: gezählt ab dem Beginn der ersten gescheiterten Abfrage, geprüft im
+  // Takt. Eine gelungene Abfrage, ein Verlust der Verbindung und eine Pause beginnen sie neu.
+  readonly unknownAfterFailingMs?: number | undefined;
   // Uhr in Millisekunden; hereingereicht, damit Tests sie führen.
   readonly now?: (() => number) | undefined;
 }
@@ -41,7 +51,10 @@ export interface BackgroundPoll {
 interface PollControl {
   // Wieder hingesehen (`paused` vorbei): Frist neu, sofort fragen.
   readonly resume: () => void;
+  // Die Verbindung ist weg: Das sagt die App anderswo, hier zählt die Störung danach neu.
+  readonly disconnect: () => void;
   readonly refresh: () => void;
+  readonly tick: () => void;
 }
 
 // `ask` trägt die Abfrage; ein neues startet sie neu, ohne sie ruht alles.
@@ -50,7 +63,9 @@ export function useBackgroundPoll<T>(
   options: PollOptions<T>,
 ): BackgroundPoll {
   const { onValue, route, onSessionExpired, offline = false, paused = false } = options;
-  const { now = Date.now } = options;
+  const { now = Date.now, intervalMs = BACKGROUND_POLL_MS, whileHidden = false } = options;
+  const { unknownAfterFailingMs } = options;
+  const timed = useTimedRequests();
   const [unknownSince, setUnknownSince] = useState<string | null>(null);
   const onValueRef = useRef(onValue);
   const onExpiredRef = useRef(onSessionExpired);
@@ -78,15 +93,25 @@ export function useBackgroundPoll<T>(
     // Der erste Fehlschlag seit der letzten gelungenen Abfrage und ob ein zweiter mit Abstand folgte.
     let failedFirstAt: number | null = null;
     let failedAgain = false;
+    // Beginn der ersten gescheiterten Abfrage, für die eigene Frist.
+    let failingSince: number | null = null;
 
-    const resting = () => pausedRef.current || document.visibilityState === 'hidden';
-    const checkStale = () => {
+    const resting = () =>
+      pausedRef.current || (!whileHidden && document.visibilityState === 'hidden');
+    const overdue = () => {
+      if (unknownAfterFailingMs !== undefined) {
+        return failingSince !== null && nowRef.current() - failingSince >= unknownAfterFailingMs;
+      }
       const since = failedAgain ? lastOkAt : deadlineFrom;
-      if (resting() || nowRef.current() - since < BACKGROUND_UNKNOWN_AFTER_MS) return;
+      return nowRef.current() - since >= BACKGROUND_UNKNOWN_AFTER_MS;
+    };
+    const checkStale = () => {
+      if (resting() || !overdue()) return;
       setUnknownSince(new Date(lastOkAt).toISOString());
     };
 
-    const noteFailure = () => {
+    const noteFailure = (askedAt: number) => {
+      if (!offlineRef.current) failingSince ??= askedAt;
       failedFirstAt ??= nowRef.current();
       failedAgain ||= nowRef.current() - failedFirstAt >= BACKGROUND_POLL_MS;
     };
@@ -98,6 +123,7 @@ export function useBackgroundPoll<T>(
         return;
       }
       inFlight = true;
+      const askedAt = nowRef.current();
       try {
         const answer = await ask();
         if (!active) return;
@@ -106,19 +132,20 @@ export function useBackgroundPoll<T>(
           deadlineFrom = lastOkAt;
           failedFirstAt = null;
           failedAgain = false;
+          failingSince = null;
           onValueRef.current(answer.value);
           setUnknownSince(null);
         } else if (answer.status === 'session_expired') {
           stop();
           onExpiredRef.current?.();
         } else {
-          noteFailure();
+          noteFailure(askedAt);
           checkStale();
         }
       } catch (error) {
         // Die API wirft vertragsgemäß nicht; tut sie es doch, ist das ein Fehler auf unserer Seite (ADR 0060).
         reportClientError('client.unexpected', { error, route });
-        noteFailure();
+        noteFailure(askedAt);
         if (active) checkStale();
       } finally {
         inFlight = false;
@@ -133,30 +160,46 @@ export function useBackgroundPoll<T>(
     }
     const resume = () => {
       deadlineFrom = nowRef.current();
+      failingSince = null;
+      pollSafely();
+    };
+    const disconnect = () => {
+      if (unknownAfterFailingMs === undefined) return;
+      failingSince = null;
+      setUnknownSince(null);
+    };
+    const refresh = () => {
+      if (inFlight) askAgain = true;
       pollSafely();
     };
     const onVisibility = () => {
-      if (document.visibilityState === 'visible' && !pausedRef.current) resume();
+      if (document.visibilityState !== 'visible' || pausedRef.current) return;
+      // Wurde weiter gefragt, lief auch die Frist weiter.
+      if (whileHidden) refresh();
+      else resume();
     };
 
-    const timer = setInterval(pollSafely, BACKGROUND_POLL_MS);
     document.addEventListener('visibilitychange', onVisibility);
     controlRef.current = {
       resume,
-      refresh: () => {
-        if (inFlight) askAgain = true;
-        pollSafely();
-      },
+      disconnect,
+      refresh,
+      tick: pollSafely,
     };
     function stop() {
       active = false;
-      clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisibility);
       controlRef.current = null;
     }
     pollSafely();
     return stop;
-  }, [ask, route]);
+  }, [ask, route, whileHidden, unknownAfterFailingMs]);
+
+  useEffect(() => {
+    if (!timed) return undefined;
+    const timer = setInterval(() => controlRef.current?.tick(), intervalMs);
+    return () => clearInterval(timer);
+  }, [ask, intervalMs, timed]);
 
   // Wieder aktiv (Verbindung zurück, Stand wieder zu sehen): sofort fragen, nicht erst im nächsten Takt.
   useEffect(() => {
@@ -164,6 +207,7 @@ export function useBackgroundPoll<T>(
     const wasOffline = offlineRef.current;
     pausedRef.current = paused;
     offlineRef.current = offline;
+    if (offline && !wasOffline) controlRef.current?.disconnect();
     if (wasPaused && !paused) controlRef.current?.resume();
     else if (wasOffline && !offline) controlRef.current?.refresh();
   }, [paused, offline]);

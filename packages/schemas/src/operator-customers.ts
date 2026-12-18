@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { StaffAccessTicketSchema } from './staff-access-ticket.js';
 
 // Kundenliste des Betreiber-Bereichs (ADR 0069, Nachtrag 2026-12-10): Antworten von `GET /api/operator/customers` und
 // `GET /api/operator/customers/:tenantId`. Ein Kunde ist ein Restaurant aus dem Verzeichnis: Kennung, Anzeigename,
@@ -6,7 +7,7 @@ import { z } from 'zod';
 // Personendatum: nie in Logs, Fehlermeldungen oder URLs.
 //
 // Diese Datei ist auch der schmale Eingang `@fluvo/schemas/operator-customers` für die Betreiber-App und importiert
-// deshalb nur Zod.
+// deshalb nur Zod und Dateien, die selbst nur Zod brauchen.
 
 // Ein Eintrag, den das Verzeichnis sauber liefert. `name: null` heißt geleert: ein gültiger Kunde, dessen Name nicht
 // mehr gebraucht wird; ein leerer Text bleibt ungültig. `created_at` ist der Zeitpunkt, zu dem das Restaurant
@@ -44,7 +45,25 @@ export const OperatorCustomersResponseSchema = z
   .strict();
 export type OperatorCustomersResponse = z.infer<typeof OperatorCustomersResponseSchema>;
 
+// `can_enter` steht nur da, wenn der Server den Weg in den Betrieb anbietet (ADR 0075 Nachtrag 2026-12-14 Punkt 4);
+// ist er aus, ist die Antwort dieselbe wie ohne ihn.
 export const OperatorCustomerResponseSchema = z
-  .object({ customer: OperatorCustomerSchema })
+  .object({ customer: OperatorCustomerSchema, can_enter: z.literal(true).optional() })
   .strict();
 export type OperatorCustomerResponse = z.infer<typeof OperatorCustomerResponseSchema>;
+
+// `POST /api/operator/customers/:tenantId/access`: die erneute Code-Abfrage vor dem Zugriff auf den Betrieb eines
+// Kunden (ADR 0075 Punkt 6). Wie bei der Anmeldung begrenzt der Body nur die Länge; ein Code in falscher Form ist ein
+// falscher Versuch wie jeder andere.
+export const OperatorCustomerAccessBodySchema = z.object({ code: z.string().max(16) }).strict();
+export type OperatorCustomerAccessBody = z.infer<typeof OperatorCustomerAccessBodySchema>;
+
+// Das Einmal-Ticket und die Adresse, an die der Browser es als Formular schickt. Nur `http` und `https`: Die Adresse
+// wird zum Ziel eines Formulars, ein `javascript:` liefe sonst als Skript.
+export const OperatorCustomerAccessResponseSchema = z
+  .object({
+    ticket: StaffAccessTicketSchema,
+    redeem_url: z.url({ protocol: /^https?$/ }),
+  })
+  .strict();
+export type OperatorCustomerAccessResponse = z.infer<typeof OperatorCustomerAccessResponseSchema>;

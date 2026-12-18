@@ -15,6 +15,7 @@ import {
 } from './helpers/db-clients.js';
 import { connectOperator } from './helpers/operator-client.js';
 import { APP_ROLE } from './helpers/grants.js';
+import { operatorGrantProblems, passableOperatorRights } from './helpers/operator-rights.js';
 import {
   PER_TENANT_TABLE_RULES,
   perTenantPolicyProblems,
@@ -36,8 +37,14 @@ const OPERATOR_ROLE = 'fluvo_operator';
 // Rolle darf und warum sie es braucht. Die Erweiterung PostGIS gibt PUBLIC Leserecht auf ihre Nachschlage-Objekte,
 // und die Geo-Funktionen lesen `spatial_ref_sys` mit den Rechten des Aufrufers — ein Entzug für PUBLIC träfe auch
 // `fluvo_app`. Sie enthalten nur Bezugssysteme und Katalog-Angaben (welche Tabelle hat welche Geo-Spalte), keine
-// Daten eines Restaurants. Erlaubt ist dort nur Lesen; geprüft unten.
+// Daten eines Restaurants. Erlaubt ist dort nur Lesen; geprüft unten. Ihre Namen stehen hier noch einmal wörtlich: Käme
+// in die Liste des Umbau-Läufers ein weiterer hinzu, erlaubte sie der Rolle sonst still eine fremde Relation.
 const OPERATOR_RELATIONS = Object.keys(OPERATOR_TABLE_GRANTS);
+const POSTGIS_LOOKUPS = [
+  'public.geography_columns',
+  'public.geometry_columns',
+  'public.spatial_ref_sys',
+];
 
 const unqualified = (names: readonly string[]): string[] =>
   names.map((name) => {
@@ -45,7 +52,7 @@ const unqualified = (names: readonly string[]): string[] =>
     return name.slice('public.'.length);
   });
 // Kurznamen in `public`, für Abfragen auf `relname`.
-const POSTGIS_PUBLIC_LOOKUPS = unqualified(POSTGIS_READ_ONLY_RELATIONS);
+const POSTGIS_PUBLIC_LOOKUPS = unqualified(POSTGIS_LOOKUPS);
 
 // Alle Arten von Relationen: Tabellen, partitionierte Tabellen, Views, Materialized Views, Sequenzen,
 // Fremdtabellen.
@@ -110,6 +117,28 @@ async function definerFunctionsFor(client: DbClient, role: string): Promise<stri
   return result.rows.map((row) => row.fn);
 }
 
+// Eigene Trigger und Regeln auf `tables` in `public`. Beide liefen bei einem erlaubten Schreiben mit und könnten es
+// umlenken oder Werte weiterreichen, ohne dass ein Recht oder eine Policy auffiele. Nicht gezählt werden die Trigger der
+// Fremdschlüssel (`tgisinternal`) und die Regel, aus der eine Sicht besteht (`_RETURN`).
+async function triggersAndRules(client: DbClient, tables: readonly string[]): Promise<string[]> {
+  const result = await client.query<{ found: string }>(
+    `select c.relname || ': trigger ' || t.tgname as found
+       from pg_trigger t
+       join pg_class c on c.oid = t.tgrelid
+       join pg_namespace n on n.oid = c.relnamespace and n.nspname = 'public'
+      where c.relname = any($1::text[]) and not t.tgisinternal
+     union all
+     select c.relname || ': rule ' || r.rulename
+       from pg_rewrite r
+       join pg_class c on c.oid = r.ev_class
+       join pg_namespace n on n.oid = c.relnamespace and n.nspname = 'public'
+      where c.relname = any($1::text[]) and r.rulename <> '_RETURN'
+      order by 1`,
+    [tables],
+  );
+  return result.rows.map((row) => row.found);
+}
+
 // Die Betreiber-Tabellen, abgeleitet statt aufgezählt: alles in `public`, worauf `fluvo_operator` ein Recht
 // hat, außer den Nachschlage-Objekten von PostGIS. Rechte außerhalb von `public` meldet die Positivliste.
 async function derivedOperatorRelations(client: DbClient): Promise<string[]> {
@@ -161,8 +190,12 @@ describe('fluvo_operator in the catalogue', () => {
 
   it('privilege: has a right on no relation in any schema except the listed operator tables and PostGIS lookups', async () => {
     expect(await relationsWithAnyRight(migrator, OPERATOR_ROLE)).toEqual(
-      [...OPERATOR_RELATIONS, ...POSTGIS_READ_ONLY_RELATIONS].sort(),
+      [...OPERATOR_RELATIONS, ...POSTGIS_LOOKUPS].sort(),
     );
+  });
+
+  it('finds exactly the three PostGIS lookups in the list of the migration run', () => {
+    expect([...POSTGIS_READ_ONLY_RELATIONS].sort()).toEqual(POSTGIS_LOOKUPS);
   });
 
   // Über alle Schemas, auch die Kataloge: Ohne USAGE bleibt ein Schema für die Rolle verschlossen, und mit
@@ -225,6 +258,15 @@ describe('fluvo_operator in the catalogue', () => {
       await migrator.query('rollback');
     }
   });
+
+  it('has exactly the listed rights on its tables, none beyond and none missing', async () => {
+    expect(await operatorGrantProblems(migrator, OPERATOR_TABLE_GRANTS)).toEqual([]);
+  });
+
+  // Sonst könnte die Rolle etwa `fluvo_app` selbst ein Leserecht auf Betreiber-Daten geben.
+  it('can pass none of its rights on tables and views on to another role', async () => {
+    expect(await passableOperatorRights(migrator)).toEqual([]);
+  });
 });
 
 describe('operator tables derived from the rights of fluvo_operator', () => {
@@ -245,6 +287,46 @@ describe('operator tables derived from the rights of fluvo_operator', () => {
     expect(operatorOnly.length).toBeGreaterThan(0);
     expect(perTenant.length).toBeGreaterThan(0);
     expect([...operatorOnly, ...perTenant].sort()).toEqual([...tables].sort());
+  });
+
+  it('carry no trigger and no rule of their own', async () => {
+    const tables = await derivedOperatorRelations(migrator);
+    expect(tables).toContain('operator_billing_details');
+    expect(await triggersAndRules(migrator, tables)).toEqual([]);
+  });
+
+  // Gegenprobe an zwei Probe-Objekten, die es nur in einer zurückgerollten Transaktion gibt: Trigger und Regel werden
+  // gefunden, der Fremdschlüssel und die Sicht selbst nicht.
+  it('would be found with a trigger or a rule', async () => {
+    await migrator.query('begin');
+    try {
+      for (const statement of [
+        `create table public.trigger_guard_probe (
+           id int primary key, parent int references public.trigger_guard_probe (id))`,
+        `create view public.rule_guard_probe as select id from public.trigger_guard_probe`,
+      ]) {
+        await migrator.query(statement);
+      }
+      const probes = ['rule_guard_probe', 'trigger_guard_probe'];
+      expect(await triggersAndRules(migrator, probes)).toEqual([]);
+      for (const statement of [
+        `create function public.trigger_guard_probe() returns trigger
+           language plpgsql as 'begin return new; end'`,
+        `create trigger extra before insert on public.trigger_guard_probe
+           for each row execute function public.trigger_guard_probe()`,
+        `create rule extra as on insert to public.trigger_guard_probe do also select 1`,
+        `create rule extra as on delete to public.rule_guard_probe do instead nothing`,
+      ]) {
+        await migrator.query(statement);
+      }
+      expect(await triggersAndRules(migrator, probes)).toEqual([
+        'rule_guard_probe: rule extra',
+        'trigger_guard_probe: rule extra',
+        'trigger_guard_probe: trigger extra',
+      ]);
+    } finally {
+      await migrator.query('rollback');
+    }
   });
 });
 
@@ -313,9 +395,9 @@ describe('operator-only tables (no tenant_id)', () => {
     }
   });
 
-  // Eingefügt werden Handlung, Konto, Weg und Kunde (ADR 0071 Punkt 6, ADR 0069 Nachtrag 2026-12-10); Nummer und
-  // Zeitpunkt setzt die Datenbank.
-  it('let fluvo_operator only read and append to the audit log, and insert only action, account, way and customer', async () => {
+  // Eingefügt werden Handlung, Konto, Weg, Kunde und geänderte Feldnamen (ADR 0071 Punkt 6 und Nachtrag 2026-12-16, ADR
+  // 0069 Nachtrag 2026-12-10); Nummer und Zeitpunkt setzt die Datenbank.
+  it('let fluvo_operator only read and append to the audit log, and insert only action, account, way, customer and changed fields', async () => {
     const result = await migrator.query<{
       can_select: boolean;
       can_insert_table: boolean;
@@ -330,13 +412,15 @@ describe('operator-only tables (no tenant_id)', () => {
                 and has_column_privilege($1, 'public.operator_audit_log', 'account_id', 'INSERT')
                 and has_column_privilege($1, 'public.operator_audit_log', 'via', 'INSERT')
                 and has_column_privilege($1, 'public.operator_audit_log', 'customer_tenant_id', 'INSERT')
+                and has_column_privilege($1, 'public.operator_audit_log', 'changed_fields', 'INSERT')
                 as can_insert_action,
               has_column_privilege($1, 'public.operator_audit_log', 'seq', 'INSERT')
                 or has_column_privilege($1, 'public.operator_audit_log', 'occurred_at', 'INSERT')
                 as can_insert_other,
               has_table_privilege($1, 'public.operator_audit_log',
-                                  'UPDATE, DELETE, TRUNCATE, TRIGGER, MAINTAIN') as can_change,
-              has_any_column_privilege($1, 'public.operator_audit_log', 'UPDATE') as can_change_column`,
+                                  'UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN') as can_change,
+              has_any_column_privilege($1, 'public.operator_audit_log', 'UPDATE, REFERENCES')
+                as can_change_column`,
       [OPERATOR_ROLE],
     );
     expect(result.rows).toEqual([
@@ -349,6 +433,33 @@ describe('operator-only tables (no tenant_id)', () => {
         can_change_column: false,
       },
     ]);
+  });
+
+  // Eine Fassung der Preisliste wird nie geändert oder gelöscht; Kennung, Nummer und Zeitpunkt setzt die Datenbank.
+  it('let fluvo_operator only read the price list and append to it, without id, number and time', async () => {
+    const result = await migrator.query<{ column_name: string; can_insert: boolean }>(
+      `select a.attname as column_name, has_column_privilege($1, a.attrelid, a.attnum, 'INSERT') as can_insert
+         from pg_attribute a
+        where a.attrelid = 'public.operator_price_list_versions'::regclass
+          and a.attnum > 0 and not a.attisdropped`,
+      [OPERATOR_ROLE],
+    );
+    expect(
+      result.rows
+        .filter((row) => !row.can_insert)
+        .map((row) => row.column_name)
+        .sort(),
+    ).toEqual(['created_at', 'id', 'seq']);
+    expect(result.rows.filter((row) => row.can_insert)).toHaveLength(10);
+    const rights = await migrator.query<{ can_select: boolean; can_change: boolean }>(
+      `select has_table_privilege($1, 'public.operator_price_list_versions', 'SELECT') as can_select,
+              has_table_privilege($1, 'public.operator_price_list_versions',
+                                  'INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN')
+                or has_any_column_privilege($1, 'public.operator_price_list_versions', 'UPDATE, REFERENCES')
+                as can_change`,
+      [OPERATOR_ROLE],
+    );
+    expect(rights.rows).toEqual([{ can_select: true, can_change: false }]);
   });
 
   // Ändern nur die Spalten der Anmeldung (ADR 0071 Punkt 6); `login_name`, `id` und `created_at` nie.
@@ -452,15 +563,15 @@ describe('per-tenant tables read across all restaurants (tenant_id)', () => {
   });
 
   // Nur `fluvo_operator` liest über alle Restaurants. `fluvo_app` hat kein Recht, jede andere lesende Policy ist an das
-  // Restaurant des Kontexts gebunden, keine gilt für PUBLIC, und schreiben darf nur die Eigentümerin, genau für das
-  // Restaurant des Kontexts.
-  it('give fluvo_app no right, bind every other policy to the restaurant and let only the owner write', async () => {
+  // Restaurant des Kontexts gebunden, keine gilt für PUBLIC. Schreiben darf die Eigentümerin für das Restaurant des
+  // Kontexts oder, wo gelistet, der Betreiber für den Kunden seiner Transaktion (ADR 0069, Nachtrag 2026-12-16).
+  it('give fluvo_app no right, bind every other policy and let only the listed role write', async () => {
     const tables = await derivedOperatorRelationsOfKind(migrator, 'per_tenant');
     expect(tables.length).toBeGreaterThan(0);
     expect(await perTenantPolicyProblems(migrator, tables, PER_TENANT_TABLE_RULES)).toEqual([]);
   });
 
-  it('let fluvo_operator only read them', async () => {
+  it('let fluvo_operator read them all and write only the billing details', async () => {
     const tables = await derivedOperatorRelationsOfKind(migrator, 'per_tenant');
     expect(tables.length).toBeGreaterThan(0);
     const result = await migrator.query<{
@@ -478,9 +589,46 @@ describe('per-tenant tables read across all restaurants (tenant_id)', () => {
         order by c.relname`,
       [tables, OPERATOR_ROLE, ANY_WRITE_PRIVILEGE],
     );
-    expect(result.rows).toEqual(
-      [...tables].sort().map((relname) => ({ relname, can_select: true, can_write: false })),
+    expect(result.rows.filter((row) => !row.can_select)).toEqual([]);
+    expect(result.rows.filter((row) => row.can_write).map((row) => row.relname)).toEqual([
+      'operator_billing_details',
+    ]);
+  });
+
+  // Die Spalten stehen hier wörtlich und nicht aus der Positivliste: So fällt ein weiteres Recht auch auf, wenn jemand
+  // Datenbank und Liste zusammen erweitert. Kennung und Anlagezeit sind nie änderbar, gelöscht wird nie.
+  it('let fluvo_operator create and change billing details by column, never move or delete them', async () => {
+    const fields = [
+      'city',
+      'company_name',
+      'contact_email',
+      'contact_name',
+      'contact_phone',
+      'country',
+      'postal_code',
+      'street',
+      'tax_number',
+      'vat_id',
+    ];
+    const columns = await migrator.query<{ insertable: string[]; updatable: string[] }>(
+      `select array(select a.attname::text from pg_attribute a
+                     where a.attrelid = t.oid and a.attnum > 0 and not a.attisdropped
+                       and has_column_privilege($1, t.oid, a.attnum, 'INSERT') order by 1) as insertable,
+              array(select a.attname::text from pg_attribute a
+                     where a.attrelid = t.oid and a.attnum > 0 and not a.attisdropped
+                       and has_column_privilege($1, t.oid, a.attnum, 'UPDATE') order by 1) as updatable
+         from (select 'public.operator_billing_details'::regclass::oid as oid) t`,
+      [OPERATOR_ROLE],
     );
+    expect(columns.rows[0]?.insertable.sort()).toEqual([...fields, 'tenant_id'].sort());
+    expect(columns.rows[0]?.updatable.sort()).toEqual([...fields, 'version'].sort());
+    const table = await migrator.query<{ on_table: boolean; references_column: boolean }>(
+      `select has_table_privilege($1, 'public.operator_billing_details', $2) as on_table,
+              has_any_column_privilege($1, 'public.operator_billing_details', 'REFERENCES')
+                as references_column`,
+      [OPERATOR_ROLE, ANY_WRITE_PRIVILEGE],
+    );
+    expect(table.rows).toEqual([{ on_table: false, references_column: false }]);
   });
 });
 
@@ -495,8 +643,13 @@ describe('guard of the per-tenant tables', () => {
   const BOUND_EXPR = `(tenant_id = (current_setting('app.tenant_id'::text))::uuid)`;
   const PROBE_RULES: PerTenantTableRules = {
     writePolicies: [
-      { command: 'INSERT', using: null, check: BOUND_EXPR },
-      { command: 'UPDATE', using: BOUND_EXPR, check: `((name IS NULL) AND ${BOUND_EXPR})` },
+      { role: 'owner', command: 'INSERT', using: null, check: BOUND_EXPR },
+      {
+        role: 'owner',
+        command: 'UPDATE',
+        using: BOUND_EXPR,
+        check: `((name IS NULL) AND ${BOUND_EXPR})`,
+      },
     ],
     ownerUpdateColumns: ['name'],
   };

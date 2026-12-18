@@ -30,6 +30,12 @@ const ACKNOWLEDGED = {
   actor_kind: 'staff',
   reason_code: null,
 } as const;
+const PRINTED_UNACKNOWLEDGED = {
+  type: 'order.printed_unacknowledged',
+  occurred_at: AT,
+  actor_kind: 'system',
+  reason_code: null,
+} as const;
 const AMENDED = {
   type: 'order.amended',
   occurred_at: AT,
@@ -77,6 +83,7 @@ const CANCELLED = {
 
 const ALL = [
   CREATED,
+  PRINTED_UNACKNOWLEDGED,
   ACKNOWLEDGED,
   AMENDED,
   ADDRESS_COMPLETED,
@@ -169,6 +176,7 @@ describe('OrderHistoryEntrySchema', () => {
   it('a reason code is only allowed on cancelled and ended_unpaid', () => {
     for (const entry of [
       CREATED,
+      PRINTED_UNACKNOWLEDGED,
       ACKNOWLEDGED,
       AMENDED,
       ADDRESS_COMPLETED,

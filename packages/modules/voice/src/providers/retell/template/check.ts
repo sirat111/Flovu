@@ -5,10 +5,12 @@ import {
   RETELL_FUNCTION_TIMEOUT_MARGIN_MS,
   RETELL_FUNCTIONS_PATH,
   RETELL_GREETING,
+  RETELL_LISTENING_NODE_IDS,
   RETELL_MAX_BOOSTED_KEYWORDS,
   RETELL_PRIVACY_TEXT,
   RETELL_SETUP_LIMITS,
   RETELL_SETUP_RULES,
+  RetellModelSchema,
   type RetellFlow,
   type RetellNode,
   type RetellSetup,
@@ -65,6 +67,20 @@ const KNOWN_FUNCTIONS: ReadonlySet<string> = new Set(VOICE_FUNCTION_NAMES);
 const NOT_HANDOVER_STEPS: ReadonlySet<string> = new Set(
   NextStepSchema.options.filter((step) => step !== 'hand_to_human'),
 );
+
+// Die Knoten, in denen der Gast Gerichte, Namen und Adresse sagt; nur sie warten nach seinem Satz.
+const LISTENING_NODE_IDS: ReadonlySet<string> = new Set(RETELL_LISTENING_NODE_IDS);
+
+// Ein eigener Erkennungsmodus (`stt_mode`, `custom_stt_config`) kann einen anderen Erkennungs-Anbieter wählen, also einen
+// neuen Unterauftragsverarbeiter (ADR 0068, Nachtrag 2026-12-17); weder Agent noch Knoten tragen ihn.
+const keepsDefaultRecognition = (settings: Readonly<Record<string, unknown>>): boolean =>
+  settings['stt_mode'] === undefined && settings['custom_stt_config'] === undefined;
+
+// Genau diese Knoten tragen die Wartezeit der Vorlage, jeder andere keine.
+const waitsAsTemplate = (node: RetellNode): boolean =>
+  LISTENING_NODE_IDS.has(node.id)
+    ? node.responsiveness === LIMITS.listeningResponsiveness
+    : node.responsiveness === undefined;
 
 function startNodeOf(flow: RetellFlow): RetellNode | undefined {
   return flow.nodes.find((node) => node.id === flow.start_node_id);
@@ -231,6 +247,14 @@ const RULES: Readonly<Record<RetellSetupRule, Check>> = {
     agent.reminder_trigger_ms <= LIMITS.reminderTriggerMs &&
     agent.reminder_max_count <= LIMITS.reminderMaxCount &&
     agent.end_call_after_silence_ms <= LIMITS.endCallAfterSilenceMs,
+  // Wartezeit nach dem Satz des Gastes nur, wo er spricht und Pausen macht, und dort genau die der Vorlage; überall
+  // sonst, auch für den ganzen Agenten, keine feste Pause, damit Ansage, Zusammenfassung und Anlegen zügig bleiben. Dazu
+  // passt Retell die Wartezeit dem Tempo des Gastes an. Die Spracherkennung bleibt bei Retells Standard.
+  turn_taking: ({ flow, agent }) =>
+    agent.enable_dynamic_responsiveness === LIMITS.dynamicResponsiveness &&
+    agent.responsiveness === undefined &&
+    flow.nodes.every(waitsAsTemplate) &&
+    [agent, ...flow.nodes].every(keepsDefaultRecognition),
   function_endpoint: ({ flow, agent }) => {
     const urls = new Set(flow.tools.map((t) => t.url));
     // Alle Funktionen an einem Eingang, beim selben Server wie die Ereignisse.
@@ -293,7 +317,10 @@ const RULES: Readonly<Record<RetellSetupRule, Check>> = {
         list.every((word) => !word.includes('{') && !word.includes('}')),
     ),
   language: ({ agent }) => agent.language === LIMITS.language,
-  model: ({ flow }) => flow.model_config.primary.model === LIMITS.model,
+  // Nur Textmodelle der Liste; ob es der Standard ist, prüft die Gegenprobe gegen das Gebaute.
+  model: ({ flow }) =>
+    flow.model_config.type === 'cascading' &&
+    RetellModelSchema.safeParse(flow.model_config.primary.model).success,
   price_in_text: ({ flow }) => !templateTexts(flow).some((s) => PRICE.test(s)),
   variable_default: ({ flow }) =>
     stringsOf(flow)

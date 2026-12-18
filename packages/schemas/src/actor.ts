@@ -32,7 +32,9 @@ export type Actor = z.infer<typeof ActorSchema>;
 // Erwartet einen schon mit `ActorSchema` geprueften Akteur.
 export function actorKindOf(actor: Actor): HistoryActorKind {
   if (actor === 'voice' || actor === 'system') return actor;
-  const kind = KIND_BY_PREFIX[actor.slice(0, actor.indexOf(':'))];
+  const prefix = actor.slice(0, actor.indexOf(':'));
+  // Nur eigene Schluessel: `constructor` oder `__proto__` lieferten sonst einen geerbten Wert.
+  const kind = Object.hasOwn(KIND_BY_PREFIX, prefix) ? KIND_BY_PREFIX[prefix] : undefined;
   if (kind === undefined) throw new Error('actorKindOf: Akteur ausserhalb von ActorSchema');
   return kind;
 }

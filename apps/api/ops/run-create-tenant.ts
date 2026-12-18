@@ -1,5 +1,9 @@
 import { safeFailureSummary } from '@fluvo/db/maintenance';
-import type { CreateInvitationInput, CreateInvitationResult } from '@fluvo/schemas';
+import {
+  CreateTenantInputSchema,
+  type CreateInvitationInput,
+  type CreateInvitationResult,
+} from '@fluvo/schemas';
 import { invitationLink } from '../src/invitation-link.js';
 import { CREATE_TENANT_USAGE, parseCreateTenantArgs } from './create-tenant-args.js';
 import {
@@ -24,6 +28,8 @@ export interface CreateTenantPorts extends CreateTenantStepPorts {
   // Meldet sich einmal als Laufzeitrolle an: falsche Zugangsdaten fallen so auf, bevor es das Restaurant gibt.
   pingRuntime(): Promise<void>;
   createInvitation(input: CreateInvitationInput, deps: Deps): Promise<CreateInvitationResult>;
+  // Die zweite Nummer zum Durchstellen (Nachtrag ADR 0013) als eine Zeile von stdin; `undefined`, wenn keine kam.
+  readTransferPhone(): Promise<string | undefined>;
 }
 
 export type CreateTenantIo = OpsIo;
@@ -55,6 +61,29 @@ export async function runCreateTenant(
     return 2;
   }
 
+  // Erst nach gueltigen Schaltern, und noch ohne Datenbank. Die Nummer geht in keine Meldung.
+  let line: string | undefined;
+  try {
+    line = await ports.readTransferPhone();
+  } catch {
+    // Etwa eine Zeile ohne Ende; der Fehlertext koennte Teile der Eingabe tragen und wird nicht ausgegeben.
+    io.err(
+      'Abbruch, nichts angelegt: Durchstellnummer nicht lesbar (eine kurze Zeile auf stdin, mit Zeilenende).',
+    );
+    io.err(CREATE_TENANT_USAGE);
+    return 2;
+  }
+  const input = CreateTenantInputSchema.safeParse({ ...args.input, transfer_phone: line });
+  if (!input.success) {
+    io.err(
+      line === undefined || line.trim() === ''
+        ? 'Abbruch, nichts angelegt: Durchstellnummer fehlt (zweite Nummer zum Durchstellen, eine Zeile auf stdin).'
+        : 'Abbruch, nichts angelegt: Ungueltige Durchstellnummer (eine deutsche Mobil- oder Festnetznummer, nicht 0700/0800/0900/0180/0137/0118/031/032).',
+    );
+    io.err(CREATE_TENANT_USAGE);
+    return 2;
+  }
+
   // Alles, was die Einladung verhindern koennte, vor dem Anlegen pruefen. Unter einer Testkennung
   // landete die Einladung womoeglich in einer anderen Datenbank als das Restaurant.
   if (args.invite) {
@@ -80,7 +109,7 @@ export async function runCreateTenant(
     }
   }
 
-  const created = await createTenantOnce(ports, env, args.input, deps, io);
+  const created = await createTenantOnce(ports, env, input.data, deps, io);
   if (!created.ok) return 1;
   // Erst nach der Tenant-ID: die steht immer als Erstes auf stdout.
   if (args.input.is_test === true) {

@@ -294,6 +294,115 @@ describe('handleCheckCall: success', () => {
   });
 });
 
+describe('handleCheckCall: asking for the size', () => {
+  // Der Kern findet zu „Pizza Probe“ zwei Groessen und keine passende; der Satz haengt nur davon ab, ob der Gast eine
+  // Groesse genannt hatte.
+  function withTwoSizes(): CheckCallDeps {
+    const rec = recorder('answer');
+    return {
+      ...rec.deps,
+      checks: {
+        ...rec.deps.checks,
+        checkMenuItem: async (args) => ({
+          outcome: 'size_unknown',
+          next_step: 'ask_size',
+          item_id: ITEM,
+          item_name: `${args.query ?? 'Pizza Probe'} (erfunden)`,
+          sizes: [
+            { variant_id: VARIANT, name: 'klein (26 cm)' },
+            { variant_id: ZONE, name: 'groß (32 cm)' },
+          ],
+        }),
+      },
+    };
+  }
+
+  it('asks only for the size of the dish when the caller named no size', async () => {
+    const answer = await handleCheckCall(
+      { name: 'check_menu_item', args: { query: 'Pizza Probe' } },
+      CTX,
+      withTwoSizes(),
+    );
+    expectValidAnswer(answer, 'no size');
+    expect(answer).toMatchObject({ ok: true, say: 'Pizza Probe (erfunden), welche Größe?' });
+  });
+
+  // Nennt der Gast zwei Gerichte in einem Satz, kommen zwei Fragen nach der Groesse; jede sagt, welches Gericht sie meint.
+  it('tells two dishes apart when both need a size', async () => {
+    const deps = withTwoSizes();
+    const says: string[] = [];
+    for (const query of ['Pizza Probe', 'Pasta Probe']) {
+      const answer = await handleCheckCall({ name: 'check_menu_item', args: { query } }, CTX, deps);
+      says.push(answer.ok ? answer.say : '');
+    }
+    expect(says).toEqual([
+      'Pizza Probe (erfunden), welche Größe?',
+      'Pasta Probe (erfunden), welche Größe?',
+    ]);
+  });
+
+  // Fragt der Gast zurueck, welche Groessen es gibt, ruft die KI mit der Kennung des Gerichts erneut auf; derselbe kurze
+  // Satz kaeme sonst in einer Schleife.
+  it.each([
+    [{ query: 'Pizza Probe' }, false],
+    [{ item_id: ITEM }, true],
+    [{ item_id: ITEM, size: 'unpassend' }, true],
+    [{ query: 'Pizza Probe', size: 'unpassend' }, true],
+  ])('asks briefly only on the first mention without a size: %j', async (args, namesSizes) => {
+    const answer = await handleCheckCall({ name: 'check_menu_item', args }, CTX, withTwoSizes());
+    expectValidAnswer(answer, JSON.stringify(args));
+    const say = answer.ok ? answer.say : '';
+    expect(say.includes('klein (26 cm)') && say.includes('groß (32 cm)')).toBe(namesSizes);
+    if (!namesSizes) expect(say).toBe('Pizza Probe (erfunden), welche Größe?');
+  });
+
+  it('names the sizes when the size the caller named fits none', async () => {
+    const answer = await handleCheckCall(
+      { name: 'check_menu_item', args: { query: 'Pizza Probe', size: 'riesig' } },
+      CTX,
+      withTwoSizes(),
+    );
+    expectValidAnswer(answer, 'unknown size');
+    const say = answer.ok ? answer.say : '';
+    expect(say).toContain('klein (26 cm)');
+    expect(say).toContain('groß (32 cm)');
+  });
+});
+
+// Ohne Bestellart rechnet der Kern mit Lieferung, und der Preis kann je Bestellart verschieden sein. Den Betrag nennt der
+// Satz deshalb erst, wenn der Aufruf die Bestellart traegt.
+describe('handleCheckCall: price only with a known order type', () => {
+  it('confirms the dish without an amount when the call carries no order type', async () => {
+    const rec = recorder('answer');
+    const answer = await handleCheckCall(
+      { name: 'check_menu_item', args: { query: 'Pizza Margherita', size: 'groß' } },
+      CTX,
+      rec.deps,
+    );
+    expectValidAnswer(answer, 'no order type');
+    expect(answer).toMatchObject({ ok: true, say: 'Pizza Margherita, groß (32 cm), notiert.' });
+  });
+
+  it.each(['pickup', 'delivery'] as const)(
+    'names the amount when the call carries the order type %s',
+    async (orderType) => {
+      const rec = recorder('answer');
+      const answer = await handleCheckCall(
+        {
+          name: 'check_menu_item',
+          args: { query: 'Pizza Margherita', size: 'groß', order_type: orderType },
+        },
+        CTX,
+        rec.deps,
+      );
+      expectValidAnswer(answer, orderType);
+      const say = answer.ok ? answer.say : '';
+      expect(say).toContain('kostet');
+      expect(say).toMatch(/9,50\s?€/);
+    },
+  );
+});
+
 describe('handleCheckCall: remembered customer', () => {
   it.each([{}, { order_type: 'pickup' }, { order_type: 'unclear' }, { order_type: '' }])(
     'keeps quiet about a remembered customer before a delivery is certain: %j',
@@ -397,6 +506,19 @@ describe('handleCheckCall: invalid arguments', () => {
     expect(answer.issues.length).toBeGreaterThan(0);
     for (const issue of answer.issues) expect(Object.keys(issue).sort()).toEqual(['code', 'path']);
     expect(answer.issues).toContainEqual({ path: 'house_number', code: 'invalid_type' });
+  });
+
+  // Ohne Pfad wuesste die KI nicht, welches Feld sie berichtigen soll.
+  it.each([
+    [{ item_id: ITEM, size: 'groß', variant_id: VARIANT }, 'variant_id'],
+    [{ query: 'Pizza Probe', item_id: ITEM }, 'item_id'],
+    [{ size: 'groß' }, 'query'],
+  ])('names the field of a conflicting dish or size: %j', async (args, path) => {
+    const rec = recorder('answer');
+    const answer = await handleCheckCall({ name: 'check_menu_item', args }, CTX, rec.deps);
+    if (answer.ok || answer.error !== 'invalid_arguments') throw new Error('expected rejection');
+    expect(answer.issues).toEqual([{ path, code: 'custom' }]);
+    expect(rec.calls).toEqual([]);
   });
 
   it('rejects arguments that are no object at all', async () => {

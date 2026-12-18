@@ -41,6 +41,12 @@ const SAMPLE: Readonly<Record<OrderHistoryEventType, OrderHistoryEntry>> = {
     actor_kind: 'staff',
     reason_code: null,
   }),
+  'order.printed_unacknowledged': entry({
+    type: 'order.printed_unacknowledged',
+    occurred_at: AT,
+    actor_kind: 'system',
+    reason_code: null,
+  }),
   'order.amended': entry({
     type: 'order.amended',
     occurred_at: AT,
@@ -98,6 +104,7 @@ function assertHandled(type: OrderHistoryEventType): string {
   switch (type) {
     case 'order.created':
     case 'order.acknowledged':
+    case 'order.printed_unacknowledged':
     case 'order.amended':
     case 'order.delivery_address_completed':
     case 'order.note_changed':
@@ -190,6 +197,14 @@ describe('historyEntryText: Wortlaut', () => {
     expect(historyEntryText(SAMPLE['order.acknowledged'])).toBe('Quittiert');
     expect(historyEntryText(SAMPLE['order.delivered'])).toBe('Geliefert');
     expect(historyEntryText(SAMPLE['order.handed_over'])).toBe('Übergeben');
+  });
+
+  it('nennt den Druck ohne Quittieren „Bon ohne Quittieren angefordert“, durch das System', () => {
+    expect(historyLine(SAMPLE['order.printed_unacknowledged'], 'Europe/Berlin')).toEqual({
+      time: '17:55',
+      text: 'Bon ohne Quittieren angefordert',
+      actor: 'System',
+    });
   });
 
   it('nennt bei einer Änderung die Fassung', () => {

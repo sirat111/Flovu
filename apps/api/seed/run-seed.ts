@@ -75,6 +75,8 @@ export interface SeedSummary {
   readonly streetCount: number;
 }
 
+// Daran erkennt die Vorfuehrung das Testrestaurant wieder (`apps/api/demo/demo-live-inject.ts`).
+export const DEMO_TENANT_NAME = 'Pizzeria Vorführung (erfunden)';
 const TIMEZONE = 'Europe/Berlin';
 // Erfundene PLZ im erkennbar unechten Bereich 999xx, wie die übrigen Gebiete.
 const POSTAL_CODE = '99910';
@@ -804,7 +806,7 @@ export async function runSeed(
   options: SeedOptions = {},
 ): Promise<SeedSummary> {
   const tenant = await seedTenant(migrator, {
-    name: 'Pizzeria Vorführung (erfunden)',
+    name: DEMO_TENANT_NAME,
     timezone: TIMEZONE,
   });
 

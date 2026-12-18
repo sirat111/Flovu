@@ -84,6 +84,12 @@ export async function runSetAreaCode(
     );
     return 1;
   }
+  if (!result.ok && result.error === 'same_as_main_phone') {
+    io.err(
+      'Nichts umgestellt (same_as_main_phone): Unter dieser Vorwahl wäre das Telefon gleich der Durchstellnummer. Erst ändert der Inhaber Telefon oder Durchstellnummer.',
+    );
+    return 1;
+  }
   if (!result.ok) {
     io.err(
       result.error === 'tenant_not_found'

@@ -1,9 +1,15 @@
 import { useId, type ReactNode } from 'react';
 import type { Channel, OpenOrderListItem } from '@fluvo/schemas';
-import { COMMANDS_BLOCKED_ID } from '../connectivity/outage-notice';
 import { AiIcon, CalendarIcon, ClockIcon, OrderTypeIcon } from '../icons';
 import { shortDay, todayIn } from '../new-order/time-text';
-import { ADVANCE_ACTION, UNLOCKED, type CommandLock, type OrderTarget } from './end-actions';
+import {
+  ADVANCE_ACTION,
+  UNLOCKED,
+  blockedReasonIdOf,
+  sheetPopupOf,
+  type CommandLock,
+  type OrderTarget,
+} from './end-actions';
 import { ORDER_TYPE_LABEL, formatCents, formatClock, formatDue, formatListAddress } from './format';
 import { needsAcknowledgement } from './needs-ack';
 import { ManualTotalMark } from './ManualTotalMark';
@@ -242,12 +248,18 @@ export function RowOpenButton({
   orderNumber,
   onOpen,
   noticeOpen = false,
+  printedUnacknowledged = false,
 }: {
   readonly id: string;
   readonly orderNumber: string;
   readonly onOpen: OpenOrderHandler;
   readonly noticeOpen?: boolean;
+  readonly printedUnacknowledged?: boolean;
 }) {
+  const marks = [
+    printedUnacknowledged ? PRINTED_UNACKNOWLEDGED_MARK : null,
+    noticeOpen ? REPRINT_NOTICE_MARK : null,
+  ].filter((mark) => mark !== null);
   return (
     <button
       type="button"
@@ -257,16 +269,30 @@ export function RowOpenButton({
       onClick={(event) => onOpen(id, orderNumber, event.currentTarget)}
     >
       <span className="visually-hidden">
-        {`Bestellung ${orderNumber} öffnen${noticeOpen ? `, ${REPRINT_NOTICE_MARK}` : ''}`}
+        {[`Bestellung ${orderNumber} öffnen`, ...marks].join(', ')}
       </span>
     </button>
   );
 }
 
-// Aufforderungen in der Zeile, als Wort: Adresse nachtragen, Fahrer-Bon prüfen.
+const PRINTED_UNACKNOWLEDGED_MARK = 'unquittiert gedruckt';
+// Nur, solange noch quittiert werden muss.
+function isPrintedUnacknowledged(order: OpenOrderListItem): boolean {
+  return order.printed_unacknowledged === true && needsAcknowledgement(order);
+}
+
+// Aufforderungen in der Zeile, als Wort: unquittiert gedruckt, Adresse nachtragen, Fahrer-Bon prüfen.
 function RowFlags({ order }: { readonly order: OpenOrderListItem }) {
   return (
     <>
+      {isPrintedUnacknowledged(order) ? (
+        <>
+          {' · '}
+          <span className="warn-note" aria-hidden="true">
+            {PRINTED_UNACKNOWLEDGED_MARK}
+          </span>
+        </>
+      ) : null}
       {order.delivery_address_pending ? (
         <>
           {' · '}
@@ -322,8 +348,7 @@ function OrderRow({
   const fromEarlierDay = order.business_date < businessDay;
   const busy = lock.acknowledgingId === order.id;
   const disabled = lock.locked || undefined;
-  // Den Grund einer Sperre bei Ausfall trägt die Papier-Meldung über der Liste, nicht jede Zeile.
-  const describedBy = lock.blockedReason === undefined ? undefined : COMMANDS_BLOCKED_ID;
+  const describedBy = blockedReasonIdOf(lock);
   const marks = timeMarksOf(order, clock, businessDay);
   const late = !unacknowledged && marks.overdueMinutes > 0;
   const soon = !unacknowledged && marks.soonMinutes !== null;
@@ -338,6 +363,7 @@ function OrderRow({
         orderNumber={order.order_number}
         onOpen={onOpen}
         noticeOpen={order.reprint_notice_open === true}
+        printedUnacknowledged={isPrintedUnacknowledged(order)}
       />
       <span className="row__no">{order.order_number}</span>
       <span className="row__who">
@@ -412,7 +438,7 @@ function OrderRow({
           <button
             type="button"
             className="btn btn--primary"
-            aria-haspopup="dialog"
+            aria-haspopup={sheetPopupOf(lock)}
             aria-disabled={disabled}
             aria-describedby={describedBy}
             onClick={(event) =>

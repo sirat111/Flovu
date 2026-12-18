@@ -16,6 +16,7 @@ import { manualTicker } from './manual-ticker.js';
 // `test/operator/`. Der Aufräum-Takt läuft an einem Takt von Hand und feuert nie. Erfundene Kennungen.
 
 export const OPERATOR_HOST = 'betrieb.flovu.test';
+const RESTAURANT_ORIGIN = 'https://app.flovu.test';
 const TOTP_KEY = Buffer.alloc(32, 0x5a);
 const CREDENTIALS_MARK = '2026-10-01 08:00:00.123456+00';
 
@@ -45,6 +46,7 @@ export function buildAppWithOperatorAccess(
       totpKey: TOTP_KEY,
       checkSession: async () => true,
       customerAccess: {
+        restaurantOrigin: RESTAURANT_ORIGIN,
         store,
         audit: async () => undefined,
         sweep: { ticker: manualTicker().ticker },

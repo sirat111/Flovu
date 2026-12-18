@@ -8,16 +8,20 @@ import {
 import {
   MAX_ITEM_NUMBER_LENGTH,
   MAX_MENU_ITEM_NAME_LENGTH,
-  type Allergen,
   type Cents,
   type ChangeMenuItemDetailsBody,
   type ChangeMenuItemLegalBody,
   type MaintenanceCategory,
   type MaintenanceItem,
   type SetMenuItemSizePriceBody,
-  type TaxRate,
 } from '@fluvo/schemas';
 import { DisclosureIcon } from '../icons';
+import {
+  describedByOf,
+  SheetReasonScope,
+  useWriteLock,
+  useWriteLockReasonId,
+} from '../operator/write-lock';
 import { euroInputText, parseEuroInput } from '../new-order/money-input';
 import { useSheetTapGuard } from '../new-order/use-sheet-tap-guard';
 import { ActButton } from './ActButton';
@@ -39,15 +43,8 @@ import {
   type ExtraPriceChange,
 } from './ExtrasSection';
 import { DRAFT_WHY, IngredientsSheet, type IngredientsSheetProps } from './IngredientsSheet';
-import {
-  ALLERGENS,
-  inListOrder,
-  legalChangeLines,
-  sameAllergens,
-  TAX_RATES,
-  toggleAllergen,
-  type LegalStand,
-} from './legal-text';
+import { ItemLegalSection } from './ItemLegalSection';
+import { inListOrder, legalChangeLines, sameAllergens, type LegalStand } from './legal-text';
 import { AMOUNT_ERROR, BUSY_WHY, hasNoSizes, priceLabel } from './menu-text';
 import { formatCents } from '../orders/format';
 
@@ -211,7 +208,17 @@ function standOf(facts: MaintenanceItem | null): LegalStand | null {
   return facts === null ? null : { allergens: facts.allergens, tax: facts.tax_rate };
 }
 
-export function ItemSheet({
+// Der Grund der Sperre im Kopf gilt für das ganze Blatt, auch für die Verweise, die das Gericht oberhalb des Dialogs
+// (`IngredientsSheet`) ausrechnet.
+export function ItemSheet(props: ItemSheetProps) {
+  return (
+    <SheetReasonScope>
+      <ItemSheetBody {...props} />
+    </SheetReasonScope>
+  );
+}
+
+function ItemSheetBody({
   categories,
   categoryId,
   facts,
@@ -306,6 +313,11 @@ export function ItemSheet({
     !saving;
   const chosenCategoryId = chosenGone ? categoryId : draft.categoryId;
   const moving = chosenCategoryId !== null && chosenCategoryId !== categoryId;
+  // Im Betreiber-Zugriff (ADR 0075) zeigt das Blatt nur, was gespeichert ist: Die Felder nehmen nichts an und
+  // verweisen auf den Grund im Kopf des Blatts.
+  const writeLock = useWriteLock();
+  const readOnly = writeLock !== null;
+  const lockId = useWriteLockReasonId(writeLock);
   const targetName = categories.find((c) => c.id === chosenCategoryId)?.name ?? '';
   const moveLockId = `${baseId}-move-lock`;
   const chipId = (id: string) => `${baseId}-cat-${id}`;
@@ -597,13 +609,12 @@ export function ItemSheet({
         {fields.map((field) => {
           const id = priceId(field.key);
           const wrong = priceErrors.has(field.key);
-          const describedBy = [
+          const describedBy = describedByOf(
             wrong ? `${id}-err` : null,
             pricesError === null ? null : pricesErrorId,
             moving ? moveLockId : null,
-          ]
-            .filter((part) => part !== null)
-            .join(' ');
+            lockId,
+          );
           return (
             <div className="field" key={field.key}>
               <label className="field__label" htmlFor={id}>
@@ -624,8 +635,8 @@ export function ItemSheet({
                   (field.variant === null ? '' : euroInputText(field.variant.price_cents))
                 }
                 aria-invalid={wrong || pricesError !== null ? true : undefined}
-                aria-describedby={describedBy === '' ? undefined : describedBy}
-                readOnly={moving}
+                aria-describedby={describedBy}
+                readOnly={moving || readOnly}
                 aria-readonly={moving ? true : undefined}
                 onChange={(event) => {
                   if (!moving) {
@@ -663,8 +674,9 @@ export function ItemSheet({
                       enterKeyHint="done"
                       autoComplete="off"
                       value={draft.fresh[key] ?? ''}
+                      readOnly={readOnly}
                       aria-invalid={wrong ? true : undefined}
-                      aria-describedby={wrong ? `${id}-err` : undefined}
+                      aria-describedby={describedByOf(wrong ? `${id}-err` : null, lockId)}
                       onChange={(event) => {
                         change({ fresh: { ...draft.fresh, [key]: event.target.value } });
                         // Wer tippt, korrigiert: Die Meldung am Feld geht, geprüft wird beim Speichern.
@@ -818,8 +830,9 @@ export function ItemSheet({
             enterKeyHint="done"
             maxLength={MAX_MENU_ITEM_NAME_LENGTH}
             value={draft.name}
+            readOnly={readOnly}
             aria-invalid={nameError === null ? undefined : true}
-            aria-describedby={nameError === null ? undefined : `${nameId}-err`}
+            aria-describedby={describedByOf(nameError === null ? null : `${nameId}-err`, lockId)}
             onChange={(event) => {
               setNameError(null);
               change({ name: event.target.value });
@@ -840,8 +853,12 @@ export function ItemSheet({
             enterKeyHint="done"
             maxLength={MAX_ITEM_NUMBER_LENGTH}
             value={draft.number}
+            readOnly={readOnly}
             aria-invalid={numberError === null ? undefined : true}
-            aria-describedby={numberError === null ? undefined : `${numberId}-err`}
+            aria-describedby={describedByOf(
+              numberError === null ? null : `${numberId}-err`,
+              lockId,
+            )}
             onChange={(event) => change({ number: event.target.value })}
             onKeyDown={onFieldKey}
           />
@@ -892,7 +909,7 @@ export function ItemSheet({
       onFieldKey={onFieldKey}
       fieldIdOf={extraId}
       otherFormWhy={ingredientOpen ? DRAFT_WHY : choiceFormOpen ? CHOICE_FORM_WHY : null}
-      surchargesLocked={moving}
+      surchargesLocked={moving || readOnly}
     />
   );
 
@@ -913,47 +930,14 @@ export function ItemSheet({
     />
   );
 
-  const legalStand = chosen;
   const legal = (
-    <details
-      className="more"
+    <ItemLegalSection
       open={legalOpen}
-      onToggle={(event) => setLegalOpen(event.currentTarget.open)}
-    >
-      <summary>
-        <DisclosureIcon />
-        Allergene und Steuersatz
-      </summary>
-      <div className="more__body">
-        {legalStand === null ? (
-          <p className="panel__hint" role="status">
-            Allergene und Steuersatz laden gerade nicht.
-          </p>
-        ) : (
-          <>
-            <ChoiceChips<Allergen>
-              title="Allergene"
-              options={ALLERGENS}
-              isOn={(id) => legalStand.allergens.includes(id)}
-              onPick={(id) =>
-                change({
-                  legal: { ...legalStand, allergens: toggleAllergen(legalStand.allergens, id) },
-                })
-              }
-              hint={
-                <p className="panel__hint">Ohne Angabe sagt die KI „Dazu habe ich keine Angabe“.</p>
-              }
-            />
-            <ChoiceChips<TaxRate>
-              title="Steuersatz"
-              options={TAX_RATES}
-              isOn={(id) => id === legalStand.tax}
-              onPick={(id) => change({ legal: { ...legalStand, tax: id } })}
-            />
-          </>
-        )}
-      </div>
-    </details>
+      onToggle={setLegalOpen}
+      stand={chosen}
+      onChange={(stand) => change({ legal: stand })}
+      onBlocked={onBlocked}
+    />
   );
 
   const archive = (

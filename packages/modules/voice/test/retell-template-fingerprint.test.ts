@@ -12,15 +12,22 @@ const FROZEN: Readonly<Record<number, { readonly sha256: string; readonly bytes:
   3: { sha256: '09ff2c3caada30e0a7e77e7b1a13e4c2f343c63c1c7ff6564baf28b53108d86f', bytes: 27365 },
   4: { sha256: 'a19ac7ff9344ef201702f8dc9aec32380a9864546983bd68f1813b09abb96f6c', bytes: 31429 },
   5: { sha256: '2008eae97dee14d74c7ea39a4dcb7f04c2826d0b38be6a028d47dc134407b7d3', bytes: 39126 },
+  6: { sha256: 'f884631c6fc4d39a1e33dce705832b59e26ea0ad9219ba3d96f8b4505cc7c24c', bytes: 41026 },
+  7: { sha256: 'cf18792c469f5c1ceb8646da1dac194c79cf8f08ca741803ea4a5935ece66674', bytes: 42105 },
+  8: { sha256: '70e2eec5274b572d387ca53b6c63a7030846b4580d57bcc33d090949a865aaa6', bytes: 42111 },
+};
+
+const fingerprint = (setup: unknown) => {
+  const json = JSON.stringify(setup);
+  return {
+    sha256: createHash('sha256').update(json, 'utf8').digest('hex'),
+    bytes: Buffer.byteLength(json, 'utf8'),
+  };
 };
 
 describe('the Retell template is frozen per version', () => {
   it('the setup built from the reference spec matches the fingerprint of its version', () => {
-    const json = JSON.stringify(generated());
-    const actual = {
-      sha256: createHash('sha256').update(json, 'utf8').digest('hex'),
-      bytes: Buffer.byteLength(json, 'utf8'),
-    };
+    const actual = fingerprint(generated());
     expect(
       actual,
       `The Retell template changed under TEMPLATE_VERSION ${String(RETELL_TEMPLATE_VERSION)}. ` +

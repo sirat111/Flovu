@@ -18,4 +18,14 @@ describe('the prefixes of an actor', () => {
     }
     expect(accepted).toEqual(['user', 'device', 'operator']);
   });
+
+  // Auch Namen, die jedes gewöhnliche Objekt erbt, sind kein Präfix: Die Art kommt nur aus der eigenen Tabelle.
+  it.each(['constructor', '__proto__', 'toString', 'hasOwnProperty', 'valueOf', 'admin'])(
+    'throws for an actor with the prefix %s, which the schema refuses',
+    (prefix) => {
+      const actor = `${prefix}:${ID}`;
+      expect(ActorSchema.safeParse(actor).success).toBe(false);
+      expect(() => actorKindOf(actor)).toThrow('actorKindOf: Akteur ausserhalb von ActorSchema');
+    },
+  );
 });

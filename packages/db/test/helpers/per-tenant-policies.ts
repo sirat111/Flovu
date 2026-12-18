@@ -1,8 +1,8 @@
 import type { Client } from 'pg';
 import { APP_ROLE } from './grants.js';
 
-// Waechter fuer Betreiber-Tabellen der Sorte `per_tenant` (ADR 0069, Nachtrag 2026-12-10): Sie tragen `tenant_id`, und
-// nur `fluvo_operator` liest sie ueber alle Restaurants. Fuer jede solche Tabelle gilt:
+// Waechter fuer Betreiber-Tabellen der Sorte `per_tenant` (ADR 0069, Nachtraege 2026-12-10 und 2026-12-16): Sie tragen
+// `tenant_id`, und nur `fluvo_operator` liest sie ueber alle Restaurants. Fuer jede solche Tabelle gilt:
 //  - ein Recht, auch nur auf einer Spalte, haben nur die Eigentuemerin und `fluvo_operator`; jede andere Rolle und
 //    PUBLIC ist ein Befund, `fluvo_app` auch ueber eine Mitgliedschaft. `fluvo_backup` liest ueber `pg_read_all_data`
 //    und braucht hier kein eigenes Recht;
@@ -11,20 +11,28 @@ import { APP_ROLE } from './grants.js';
 //  - keine Policy gilt fuer PUBLIC;
 //  - jede lesende Policy (`r` oder `*`), die nicht genau fuer `fluvo_operator` gilt, ist im USING an das Restaurant
 //    des Kontexts gebunden;
-//  - jede schreibende Policy gilt genau fuer die Eigentuemerin (wer als Superuser migriert, faellt so auf) und ist
-//    nach Befehl und Ausdruecken genau eine der erwarteten aus der Positivliste, verglichen ueber `pg_get_expr`; eine
-//    erwartete, die fehlt, faellt ebenso auf. Eine Tabelle ohne Eintrag in der Positivliste ist ein Befund.
+//  - jede schreibende Policy gilt genau fuer eine Rolle: die Eigentuemerin (wer als Superuser migriert, faellt so auf)
+//    oder, nur wo die Positivliste es nennt, `fluvo_operator`. Sie ist nach Rolle, Befehl und Ausdruecken zusammen genau
+//    eine der erwarteten, verglichen ueber `pg_get_expr`; eine erwartete, die fehlt, faellt ebenso auf. Eine Tabelle ohne
+//    Eintrag in der Positivliste ist ein Befund.
+// Welche Rechte `fluvo_operator` selbst hat, vergleicht `operatorGrantProblems` in operator-rights.ts.
 // Bewusst nicht in `index.ts`: Der Waechter gehoert zu den Tests von packages/db, nicht an `@fluvo/db/testing`.
 
 const OPERATOR_ROLE = 'fluvo_operator';
 // So gibt PostgreSQL `tenant_id = current_setting('app.tenant_id')::uuid` wieder.
 const TENANT_BOUND = `(tenant_id = (current_setting('app.tenant_id'::text))::uuid)`;
+// Ebenso die Bindung des Betreibers an den Kunden seiner Transaktion.
+const CUSTOMER_BOUND = `(tenant_id = (current_setting('app.operator_customer_id'::text))::uuid)`;
 
 const ANY_TABLE_PRIVILEGE =
   'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN';
 const ANY_COLUMN_PRIVILEGE = 'SELECT, INSERT, UPDATE, REFERENCES';
 
+// `owner` ist die Eigentuemerin der Tabelle (Wartungsrolle).
+export type PerTenantWriteRole = 'owner' | typeof OPERATOR_ROLE;
+
 export interface PerTenantWritePolicy {
+  readonly role: PerTenantWriteRole;
   readonly command: 'INSERT' | 'UPDATE';
   // Ausdruecke genau so, wie `pg_get_expr` sie wiedergibt; `null`, wo die Policy keinen traegt.
   readonly using: string | null;
@@ -38,14 +46,27 @@ export interface PerTenantTableRules {
 }
 
 // Positivliste der Schreibwege je Tabelle. Verzeichnis der Restaurants (Migration 0060): anlegen fuer das Restaurant
-// des Kontexts und dessen Namen leeren, nur ueber die Spalte `name`.
+// des Kontexts und dessen Namen leeren, nur ueber die Spalte `name`. Rechnungsdaten: Anlegen und Aendern durch den
+// Betreiber, nur fuer den Kunden seiner Transaktion; die Eigentuemerin schreibt dort nie.
 export const PER_TENANT_TABLE_RULES: Readonly<Record<string, PerTenantTableRules>> = {
   tenant_directory: {
     writePolicies: [
-      { command: 'INSERT', using: null, check: TENANT_BOUND },
-      { command: 'UPDATE', using: TENANT_BOUND, check: `((name IS NULL) AND ${TENANT_BOUND})` },
+      { role: 'owner', command: 'INSERT', using: null, check: TENANT_BOUND },
+      {
+        role: 'owner',
+        command: 'UPDATE',
+        using: TENANT_BOUND,
+        check: `((name IS NULL) AND ${TENANT_BOUND})`,
+      },
     ],
     ownerUpdateColumns: ['name'],
+  },
+  operator_billing_details: {
+    writePolicies: [
+      { role: OPERATOR_ROLE, command: 'INSERT', using: null, check: CUSTOMER_BOUND },
+      { role: OPERATOR_ROLE, command: 'UPDATE', using: CUSTOMER_BOUND, check: CUSTOMER_BOUND },
+    ],
+    ownerUpdateColumns: [],
   },
 };
 
@@ -76,10 +97,16 @@ interface OwnerRow {
   readonly update_columns: string[];
 }
 
-const matches = (row: PolicyRow, expected: PerTenantWritePolicy): boolean =>
+const roleOf = (row: PolicyRow): PerTenantWriteRole | undefined =>
+  row.for_owner ? 'owner' : row.for_operator ? OPERATOR_ROLE : undefined;
+
+const matchesExpressions = (row: PolicyRow, expected: PerTenantWritePolicy): boolean =>
   COMMANDS[row.polcmd] === expected.command &&
   row.using_expr === expected.using &&
   row.check_expr === expected.check;
+
+const matches = (row: PolicyRow, expected: PerTenantWritePolicy): boolean =>
+  roleOf(row) === expected.role && matchesExpressions(row, expected);
 
 function policyProblems(row: PolicyRow, rules: PerTenantTableRules | undefined): string[] {
   const name = `${row.relname}.${row.polname}`;
@@ -90,9 +117,13 @@ function policyProblems(row: PolicyRow, rules: PerTenantTableRules | undefined):
     problems.push(`${name}: read not bound to the restaurant`);
   }
   if (row.polcmd !== 'r') {
-    if (!row.for_owner) problems.push(`${name}: write not only for the owner`);
     const expected = rules?.writePolicies ?? [];
-    if (!expected.some((policy) => matches(row, policy))) {
+    const role = roleOf(row);
+    const roleAllowed = role === 'owner' || expected.some((policy) => policy.role === role);
+    if (!roleAllowed) problems.push(`${name}: write not only for the owner`);
+    // Ist schon die Rolle ein Befund, zaehlt hier nur noch, ob es den Ausdruck ueberhaupt gibt.
+    const found = roleAllowed ? matches : matchesExpressions;
+    if (!expected.some((policy) => found(row, policy))) {
       problems.push(`${name}: write not expected`);
     }
   }

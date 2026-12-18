@@ -11,12 +11,14 @@ import { setDatabaseErrorLog } from '@fluvo/db';
 import { starCloudPrnt, type PrintProvider } from '@fluvo/module-printing';
 import {
   NO_ROUTE,
+  STAFF_ACCESS_PAGE_PATHS,
   UNMATCHED_ROUTE,
   type ErrorReporter,
   type ServerErrorKind,
 } from '@fluvo/schemas';
 import {
   fastify,
+  LogController,
   type FastifyBaseLogger,
   type FastifyInstance,
   type FastifyRequest,
@@ -42,6 +44,7 @@ import {
   loggerOptions,
   type LogTarget,
 } from './logger.js';
+import { registerLiveLines, type LiveOptions } from './live-signals.js';
 import type { KeyConflictWatchConfig } from './key-conflict-watch.js';
 import { createModuleRegistry } from './modules.js';
 import {
@@ -89,6 +92,7 @@ import { orderReprintRoutes } from './routes/order-reprint.js';
 import { orderReprintDecisionRoutes } from './routes/order-reprint-decision.js';
 import { printingStatusRoutes } from './routes/printing-status.js';
 import { callbackTicketRoutes } from './routes/callback-tickets.js';
+import { LIVE_STREAM_ROUTE, liveRoutes } from './routes/live.js';
 import { customerRoutes } from './routes/customers.js';
 import { privacyRoutes } from './routes/privacy.js';
 import { menuItemRoutes } from './routes/menu-items.js';
@@ -97,6 +101,8 @@ import { ownerDeliveryZoneRoutes } from './routes/owner-delivery-zones.js';
 import { ownerOfferRoutes } from './routes/owner-offers.js';
 import { ownerTenantProfileRoutes } from './routes/owner-tenant-profile.js';
 import { ownerRetentionRoutes } from './routes/owner-retention.js';
+import { aiIntakeRoutes } from './routes/ai-intake.js';
+import { ownerTransferPhoneRoutes } from './routes/owner-transfer-phone.js';
 import { incompleteOrderRoutes } from './routes/incomplete-orders.js';
 import { ownerLogRoutes } from './routes/owner-log.js';
 import { ownerOpeningHoursRoutes } from './routes/owner-opening-hours.js';
@@ -115,6 +121,7 @@ import {
   type StaffAccessAuditWrite,
   type StaffAccessEndRecorder,
 } from './staff-access/access-audit.js';
+import { staffAccessEndRoute } from './staff-access/end-route.js';
 import { liveStaffAccess } from './staff-access/live-access.js';
 import {
   createForbiddenOriginWarning,
@@ -239,6 +246,10 @@ export interface BuildAppOptions {
   readonly masterDataThrottle?: KeyedThrottleConfig;
   // Drossel der Zutatenpflege des Inhabers, eigene Instanz. Ohne Angabe gilt der Standard unten.
   readonly ownerMenuThrottle?: KeyedThrottleConfig;
+  // Drossel von Lesen und Einschalten der KI-Annahme, eigene Instanz. Ohne Angabe gilt der Standard unten.
+  readonly aiIntakeThrottle?: KeyedThrottleConfig;
+  // Drossel nur des Ausschaltens der KI-Annahme, eigene Instanz. Ohne Angabe gilt der Standard unten.
+  readonly aiIntakeOffThrottle?: KeyedThrottleConfig;
   // Drossel der oeffentlichen Erreichbarkeitspruefung je IP, eigene Instanz, ohne globalen Deckel. Ohne
   // Angabe gilt der Standard unten.
   readonly healthThrottle?: HealthThrottleConfig;
@@ -267,6 +278,8 @@ export interface BuildAppOptions {
   readonly quoteCleanup?: QuoteCleanupOptions;
   // Ohne Angabe laeuft kein Waechter-Takt des Drucks, aus demselben Grund.
   readonly printWatch?: PrintWatchOptions;
+  // Live-Meldung (ADR 0076). Ohne Angabe lauscht niemand, und die offene Leitung antwortet 503, aus demselben Grund.
+  readonly live?: LiveOptions;
   // Takte der Module (ADR 0056 Punkt 5). Ohne Angabe laeuft keiner, aus demselben Grund.
   readonly timers?: TimerOptions;
   // Das eine Modulverzeichnis fuer Verteiler und Takte. Ohne Angabe die Module des Servers ohne Abgleich-Takt der
@@ -307,14 +320,20 @@ export interface OperatorAreaOptions {
   // Zugriff des Betreibers auf den Betrieb eines Restaurants (ADR 0075 Nachtrag 2026-12-14 Punkt 4); ohne Angabe aus:
   // kein Einloese-Weg, und der Sitzungs-Hook liest das Zugriffs-Cookie nicht.
   readonly customerAccess?: OperatorCustomerAccessOptions;
+  // Wege der Rechnungsdaten je Kunde (ADR 0069, Nachtrag 2026-12-16); ohne Angabe aus.
+  readonly billingDetails?: boolean;
 }
 
 export interface OperatorCustomerAccessOptions {
+  // Adresse der Restaurant-App aus Sicht des Browsers (Schema, Name, Port): Ziel des Formulars mit dem Ticket.
+  readonly restaurantOrigin: string;
   // Speicher fuer Tickets und Zugriffs-Sitzungen; ohne Angabe baut die App einen. Tests reichen ihn herein, um
   // Tickets anzulegen.
   readonly store?: StaffAccessStore;
   // Drossel des Einloese-Wegs je Quell-Adresse; ohne Angabe `DEFAULT_STAFF_ACCESS_REDEEM_IP_THROTTLE`.
   readonly redeemIpThrottle?: IpThrottleConfig;
+  // Drossel von „Zugriff beenden“ je Quell-Adresse; ohne Angabe `DEFAULT_STAFF_ACCESS_END_IP_THROTTLE`.
+  readonly endIpThrottle?: IpThrottleConfig;
   // Ersetzt das Schreiben von Beginn und Ende in beide Protokolle, das des Betreibers und das Event-Log des
   // Restaurants (ADR 0075 Punkt 4); nur fuer Tests ohne Datenbank. Ohne Angabe schreibt der Betreiber-Ordner als
   // `fluvo_operator` und danach der Restaurant-Weg unter `withTenant`.
@@ -382,6 +401,15 @@ const DEFAULT_OPERATOR_KEY_THROTTLE: IpThrottleConfig = {
 // eines Restaurants ein Ticket ein; ein Ticket hat 256 Bit und gilt eine Minute, die Drossel haelt nur Last fern.
 const DEFAULT_STAFF_ACCESS_REDEEM_IP_THROTTLE: IpThrottleConfig = {
   limit: 10,
+  windowMs: 60_000,
+  maxKeys: 10_000,
+};
+
+// Standard-Drossel von „Zugriff beenden“: 60 je Minute und Adresse. Der Weg laeuft ohne Sitzungs-Hook und ist damit
+// oeffentlich. Ein Mensch beendet seinen Zugriff einmal je Besuch, auch mehrere Geraete hinter einer Adresse bleiben weit
+// darunter; die Drossel haelt nur Last fern.
+const DEFAULT_STAFF_ACCESS_END_IP_THROTTLE: IpThrottleConfig = {
+  limit: 60,
   windowMs: 60_000,
   maxKeys: 10_000,
 };
@@ -562,6 +590,43 @@ const DEFAULT_OWNER_MENU_THROTTLE: KeyedThrottleConfig = {
   globalLimit: 6_000,
 };
 
+// Standard-Drossel der KI-Annahme (Lesen und Einschalten): Die Seite liest beim Oeffnen und nach jedem Schalten, die
+// Annahme fragt nach. 60 je Minute und Geraet, Deckel wie bei der Pflege. Ausschalten laeuft an ihr vorbei.
+const DEFAULT_AI_INTAKE_THROTTLE: KeyedThrottleConfig = {
+  limit: 60,
+  tenantLimit: 600,
+  windowMs: 60_000,
+  maxKeys: 10_000,
+  globalLimit: 6_000,
+};
+
+// Standard-Drossel des Ausschaltens der KI-Annahme: Es aendert hoechstens einmal etwas, danach ist die KI aus. 30 je
+// Minute und Geraet reichen fuer jedes Hin und Her am Tablet und begrenzen doch eine Flut auf die Datenbank.
+const DEFAULT_AI_INTAKE_OFF_THROTTLE: KeyedThrottleConfig = {
+  limit: 30,
+  tenantLimit: 300,
+  windowMs: 60_000,
+  maxKeys: 10_000,
+  globalLimit: 3_000,
+};
+
+// Pflege, KI-Schalter und sein Ausschalten je mit eigener Instanz: Wer einen Topf ausschoepft, bremst die anderen
+// nicht.
+function createOwnerThrottles(options: BuildAppOptions) {
+  return {
+    ownerMenuThrottle: createKeyedThrottle(
+      options.ownerMenuThrottle ?? DEFAULT_OWNER_MENU_THROTTLE,
+    ),
+    // So, wie die Route der KI-Annahme sie erwartet.
+    aiIntakeThrottles: {
+      throttle: createKeyedThrottle(options.aiIntakeThrottle ?? DEFAULT_AI_INTAKE_THROTTLE),
+      switchOffThrottle: createKeyedThrottle(
+        options.aiIntakeOffThrottle ?? DEFAULT_AI_INTAKE_OFF_THROTTLE,
+      ),
+    },
+  };
+}
+
 // Drossel der Erreichbarkeitspruefung ohne globalen Deckel: ein Deckel ueber alle IPs liesse eine Flut
 // fremder Abrufer die Tablets aller Restaurants aussperren. Den Speicher begrenzt die
 // Schluessel-Obergrenze, die Last auf der Datenbank die Buendelung der Route (eine Pruefung je Prozess).
@@ -714,8 +779,17 @@ type WidenedThrottles = Pick<
   | 'orderReadThrottle'
   | 'masterDataThrottle'
   | 'ownerMenuThrottle'
+  | 'aiIntakeThrottle'
+  | 'aiIntakeOffThrottle'
   | 'clientErrorThrottle'
 >;
+
+// Im selben Profil meldet sich jeder Betreiber-Fall an; der Deckel je Adresse liefe in einer schnellen Minute voll.
+// Nur er wird angehoben: Der gemeinsame Deckel fuer Fehlversuche und das Fenster bleiben beim Standard.
+export function operatorSignInLimitsFor(profile: ThrottleProfile): Partial<OperatorSignInLimits> {
+  if (profile === 'standard') return {};
+  return { perSourceLimit: DEFAULT_OPERATOR_SIGN_IN_LIMITS.perSourceLimit * E2E_THROTTLE_FACTOR };
+}
 
 export function throttleOptionsFor(profile: ThrottleProfile): WidenedThrottles {
   if (profile === 'standard') return {};
@@ -737,6 +811,8 @@ export function throttleOptionsFor(profile: ThrottleProfile): WidenedThrottles {
     orderReadThrottle: widenKeyed(DEFAULT_ORDER_READ_THROTTLE),
     masterDataThrottle: widenKeyed(DEFAULT_MASTER_DATA_THROTTLE),
     ownerMenuThrottle: widenKeyed(DEFAULT_OWNER_MENU_THROTTLE),
+    aiIntakeThrottle: widenKeyed(DEFAULT_AI_INTAKE_THROTTLE),
+    aiIntakeOffThrottle: widenKeyed(DEFAULT_AI_INTAKE_OFF_THROTTLE),
     clientErrorThrottle: widenKeyed(DEFAULT_CLIENT_ERROR_THROTTLE),
   };
 }
@@ -760,6 +836,14 @@ function orderIdOf(request: FastifyRequest): string | undefined {
 // Pflege-Hinweise der Karte je Tenant: genug fuer jede gepflegte Karte, gedeckelt gegen eine Flut.
 const DEFAULT_MAINTENANCE_NOTES_PER_TENANT = 200;
 
+// Anfragen an die offene Leitung stehen nicht im Anfrage-Protokoll: Beginn und Dauer einer Verbindung zeigten, wann an
+// einem Tablet gearbeitet wird (ADR 0076 Punkt 4). Was dort schiefgeht, protokolliert die Route selbst.
+function requestLogging(): LogController {
+  return new LogController({
+    disableRequestLogging: (request) => request.routeOptions.url === LIVE_STREAM_ROUTE,
+  });
+}
+
 function serverOptions(
   options: BuildAppOptions,
   gate: ProxyGate | undefined,
@@ -774,6 +858,7 @@ function serverOptions(
     logger,
     ...(logger === false ? {} : { childLoggerFactory: fastifyChildLoggerFactory }),
     requestIdHeader: false,
+    logController: requestLogging(),
     trustProxy,
     frameworkErrors: frameworkErrors(gate),
     // In den Router-Einstellungen: dieselbe Wirkung wie auf oberster Ebene, die Fastify als veraltet meldet (FSTDEP022).
@@ -834,6 +919,8 @@ function operatorOriginOf(options: BuildAppOptions, operator: OperatorAreaOption
   });
 }
 
+const STAFF_ACCESS_REDEEM_URL_PATH = `${API_PREFIX}${STAFF_ACCESS_PREFIX}${STAFF_ACCESS_REDEEM_PATH}`;
+
 // Zugriff des Betreibers auf den Betrieb eines Restaurants (ADR 0075 Nachtrag 2026-12-14 Punkt 5): Ein Speicher fuer
 // Einloese-Weg, Sitzungs-Hook, Aufraeum-Takt und das Ende der Betreiber-Sitzung. Kontopruefung und Schreiben ins
 // Betreiber-Protokoll stammen aus dem Betreiber-Ordner und gehen von hier als Funktionen weiter; Hook, Speicher und
@@ -845,8 +932,10 @@ interface StaffAccessWiring {
   readonly recordEnd: StaffAccessEndRecorder;
   readonly sweep: StaffAccessSweepOptions;
   readonly operatorOrigin: string;
+  readonly restaurantOrigin: string;
   readonly resolve: ReturnType<typeof liveStaffAccess>;
   readonly redeemIpThrottle: IpThrottleConfig;
+  readonly endIpThrottle: IpThrottleConfig;
   readonly warnForbiddenOrigin: ForbiddenOriginWarning;
 }
 
@@ -882,12 +971,14 @@ function staffAccessFor(
     recordEnd,
     sweep: customerAccess.sweep ?? {},
     operatorOrigin: operatorOriginOf(options, operator),
+    restaurantOrigin: customerAccess.restaurantOrigin,
     resolve: liveStaffAccess({
       store,
       checkAccount: operatorAccountCheck(operator.checkSession),
       recordEnd,
     }),
     redeemIpThrottle: customerAccess.redeemIpThrottle ?? DEFAULT_STAFF_ACCESS_REDEEM_IP_THROTTLE,
+    endIpThrottle: customerAccess.endIpThrottle ?? DEFAULT_STAFF_ACCESS_END_IP_THROTTLE,
     warnForbiddenOrigin: createForbiddenOriginWarning(() => deps.now()),
   };
 }
@@ -907,10 +998,12 @@ function securityHeadersOptions(
     ...(staffAccess === undefined
       ? {}
       : {
+          operatorFormTarget: staffAccess.restaurantOrigin,
           crossOriginEntry: {
-            path: `${API_PREFIX}${STAFF_ACCESS_PREFIX}${STAFF_ACCESS_REDEEM_PATH}`,
+            path: STAFF_ACCESS_REDEEM_URL_PATH,
             origin: staffAccess.operatorOrigin,
             onRefused: staffAccess.warnForbiddenOrigin,
+            refusedPage: STAFF_ACCESS_PAGE_PATHS.rejected,
           },
         }),
   };
@@ -933,6 +1026,7 @@ function registerStaffAccessRedeem(
   api: FastifyInstance,
   staffAccess: StaffAccessWiring | undefined,
   deps: ApiDeps,
+  errorReport: ErrorReportPoint,
 ): void {
   if (staffAccess === undefined) return;
   api.register(staffAccessRedeemRoute, {
@@ -944,6 +1038,25 @@ function registerStaffAccessRedeem(
     warnForbiddenOrigin: staffAccess.warnForbiddenOrigin,
     audit: staffAccess.audit,
     recordEnd: staffAccess.recordEnd,
+    // Dieselbe Meldung wie auf dem Fehlerweg der App, damit eine Navigation keine Stoerung verschluckt.
+    reportFailure: (request, error) => reportUnexpected(errorReport, request, error),
+  });
+}
+
+// „Zugriff beenden“ unter dem Restaurant-Namen, nur wenn der Zugriff an ist; eigener Kontext, damit die Haken und der
+// Formular-Parser des Einloese-Wegs hier nicht gelten.
+function registerStaffAccessEnd(
+  api: FastifyInstance,
+  staffAccess: StaffAccessWiring | undefined,
+  deps: ApiDeps,
+): void {
+  if (staffAccess === undefined) return;
+  api.register(staffAccessEndRoute, {
+    prefix: STAFF_ACCESS_PREFIX,
+    store: staffAccess.store,
+    recordEnd: staffAccess.recordEnd,
+    throttle: createIpThrottle(staffAccess.endIpThrottle),
+    now: () => deps.now(),
   });
 }
 
@@ -993,6 +1106,7 @@ function registerOperatorRoutes(
     report,
     ...(operator.verifyPassword === undefined ? {} : { verifyPassword: operator.verifyPassword }),
     ...(operator.checkSession === undefined ? {} : { checkSession: operator.checkSession }),
+    ...(operator.billingDetails === undefined ? {} : { billingDetails: operator.billingDetails }),
     // Endet die Betreiber-Sitzung, enden Zugriff und offenes Ticket des Kontos mit ihr (ADR 0075 Punkt 2). Ein
     // Ende steht nur im Protokoll, wenn ein Zugriff lief; ein offenes Ticket allein war noch keiner.
     ...(staffAccess === undefined
@@ -1001,6 +1115,10 @@ function registerOperatorRoutes(
           onSessionEnded: async (accountId: string) => {
             const ended = staffAccess.store.endForAccount(accountId);
             if (ended !== null) await staffAccess.recordEnd(ended);
+          },
+          customerAccess: {
+            redeemUrl: `${staffAccess.restaurantOrigin}${STAFF_ACCESS_REDEEM_URL_PATH}`,
+            issueTicket: (target) => staffAccess.store.issueTicket(target, deps.now()),
           },
         }),
   });
@@ -1066,6 +1184,20 @@ function withHardenedLogger(app: FastifyInstance, options: BuildAppOptions): Fas
   return app;
 }
 
+function registerErrorHandler(app: FastifyInstance, errorReport: ErrorReportPoint): void {
+  // Fastify-eigene Client-Fehler behalten ihren Status und Code, aber nie Meldung oder Eingabe.
+  app.setErrorHandler(async (error: unknown, request, reply) => {
+    const client = clientError(error);
+    if (client !== undefined) {
+      return reply.code(client.status).send({ error: 'bad_request', code: client.code });
+    }
+    // Ohne diese Zeile bliebe ein Serverfehler im Betrieb unsichtbar; der Serializer kuerzt auf Typ/Code.
+    request.log.error({ event: 'request_failed', err: error }, 'request failed');
+    reportUnexpected(errorReport, request, error);
+    return reply.code(500).send({ error: 'internal_error' });
+  });
+}
+
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const deps = options.deps ?? defaultDeps();
   // Eine Drossel-Instanz je App: ihr Zustand lebt im Prozess und wird von allen Requests geteilt.
@@ -1086,9 +1218,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const menuSearchThrottle = createKeyedThrottle(
     options.menuSearchThrottle ?? DEFAULT_MENU_SEARCH_THROTTLE,
   );
-  const ownerMenuThrottle = createKeyedThrottle(
-    options.ownerMenuThrottle ?? DEFAULT_OWNER_MENU_THROTTLE,
-  );
+  const { ownerMenuThrottle, aiIntakeThrottles } = createOwnerThrottles(options);
   const { orderReadThrottle, masterDataThrottle } = createReadThrottles(options);
   const healthThrottle = createIpThrottle(options.healthThrottle ?? DEFAULT_HEALTH_THROTTLE);
   // Eine Instanz fuer Anmeldung, Personenliste und Einloesen: ein Budget je Quell-IP ueber alle drei Wege.
@@ -1117,17 +1247,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const errorReport = registerErrorReporting(app, options, deps);
   reportProxyWarning = (kind) => errorReport.server(kind, null);
 
-  // Fastify-eigene Client-Fehler behalten ihren Status und Code, aber nie Meldung oder Eingabe.
-  app.setErrorHandler(async (error: unknown, request, reply) => {
-    const client = clientError(error);
-    if (client !== undefined) {
-      return reply.code(client.status).send({ error: 'bad_request', code: client.code });
-    }
-    // Ohne diese Zeile bliebe ein Serverfehler im Betrieb unsichtbar; der Serializer kuerzt auf Typ/Code.
-    request.log.error({ event: 'request_failed', err: error }, 'request failed');
-    reportUnexpected(errorReport, request, error);
-    return reply.code(500).send({ error: 'internal_error' });
-  });
+  registerErrorHandler(app, errorReport);
   // Der Standard-404 wuerde Methode und Pfad zurueckspiegeln. Mit ausgelieferter App bekommen
   // Seitenaufrufe ausserhalb /api die App-Huelle (SPA-Rueckfall); die App waehlt die Ansicht selbst.
   app.setNotFoundHandler(async (request, reply) => {
@@ -1137,10 +1257,12 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   });
 
   const staffAccess = staffAccessFor(app, options, deps, errorReport);
-  app.register(securityHeadersPlugin, securityHeadersOptions(options, staffAccess));
+  const securityHeaders = securityHeadersOptions(options, staffAccess);
+  app.register(securityHeadersPlugin, securityHeaders);
   app.register(authPlugin, authPluginOptions(deps, staffAccess));
 
   registerStaticApps(app, options);
+  const liveLines = registerLiveLines(app, options.live, errorReport);
 
   // Ein Star-Drucker fragt beim Start an der Wurzel nach Einstellungen vom Server. fluvo liefert keine; ohne diese
   // Route bekaeme er mit ausgelieferter App den SPA-Rueckfall (index.html) und laese HTML als Einstellungen.
@@ -1176,6 +1298,12 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       // Druckzustand: dieselbe Drossel-Instanz wie die Lesewege der Uebersicht, ein Budget je Geraet.
       api.register(printingStatusRoutes, { deps, throttle: orderReadThrottle });
       api.register(callbackTicketRoutes, { deps, throttle: orderReadThrottle });
+      api.register(liveRoutes, {
+        deps,
+        throttle: orderReadThrottle,
+        lines: liveLines,
+        allowedOrigins: securityHeaders.allowedOrigins,
+      });
       api.register(customerRoutes, { deps, searchThrottle: customerSearchThrottle });
       api.register(privacyRoutes, { deps, throttle: privacyThrottle });
       // Schicht- und Abschluss-Routen (routes/shifts.ts, routes/settlements.ts) sind stillgelegt
@@ -1212,6 +1340,10 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       api.register(ownerOpeningHoursRoutes, { deps, throttle: ownerMenuThrottle });
       api.register(ownerTenantProfileRoutes, { deps, throttle: ownerMenuThrottle });
       api.register(ownerRetentionRoutes, { deps, throttle: ownerMenuThrottle });
+      // Der Schalter der KI-Annahme hat eigene Toepfe, getrennt von der Pflege: einen fuer Lesen und Einschalten,
+      // einen nur fuer das Ausschalten, damit nichts anderes den Notausschalter aussperrt.
+      api.register(aiIntakeRoutes, { deps, ...aiIntakeThrottles });
+      api.register(ownerTransferPhoneRoutes, { deps, throttle: ownerMenuThrottle });
       api.register(incompleteOrderRoutes, { deps, throttle: ownerMenuThrottle });
       api.register(ownerLogRoutes, { deps, throttle: ownerMenuThrottle });
       api.register(businessDayRoutes, { deps });
@@ -1231,7 +1363,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       });
       api.register(voiceRetellRoutes, voiceRoutesOptions(options, deps));
       registerOperatorRoutes(api, options, deps, errorReport, staffAccess);
-      registerStaffAccessRedeem(api, staffAccess, deps);
+      registerStaffAccessRedeem(api, staffAccess, deps, errorReport);
+      registerStaffAccessEnd(api, staffAccess, deps);
     },
     { prefix: API_PREFIX },
   );
@@ -1354,6 +1487,7 @@ function registerDispatchLoop(
 // Meldungen, gescheiterte Restaurants und gescheiterte Durchlaeufe eines Takts gehen unter derselben Art; ein Takt ohne
 // eigene Art steht nur im Log.
 const TIMER_REPORT_KINDS: Readonly<Partial<Record<string, ServerErrorKind>>> = {
+  print_timeout: 'server.print_unacknowledged_skipped',
   voice_sync: 'server.voice_sync_failed',
   voice_call_audit: 'server.voice_metering_gap',
   voice_drift: 'server.voice_config_drift',

@@ -18,9 +18,15 @@ import { operatorAccounts } from './operator-accounts.js';
 // Mit dem Zugriff auf den Betrieb eines Kunden (ADR 0075 Punkt 4, Migration 0065): Beginn und Ende nennen ebenfalls
 // das Restaurant. Die Liste der Handlungen und die der Kunden-Handlungen nennen nun die CHECKs aus Migration 0065.
 //
+// Mit den Rechnungsdaten (ADR 0071, Nachtrag 2026-12-16, Migration 0067): `changed_fields` nennt die Namen der geaenderten
+// Felder, genau bei dieser Handlung, nie einen Wert. Der zweite CHECK weist auch die leere Liste, NULL als Eintrag, eine
+// verschachtelte Liste, eine, die nicht bei 1 beginnt, und mehr Eintraege als Felder ab; doppelte Namen nur das Schema.
+// `array_ndims` steht vorn: Bei einer leeren Liste ist nur `array_lower` NULL, der Ausdruck bleibt dadurch `false`.
+//
 // Eintraege nur ueber `appendOperatorAudit` (`@fluvo/db/operator`), nicht ueber `insert(operatorAuditLog)`: Der
 // Query-Builder schreibt jede Spalte in die Zielliste (`default` fuer die nicht gesetzten) und braucht dafuer
-// INSERT auf allen; vergeben ist es nur auf `action`, `account_id`, `via` und `customer_tenant_id` (42501).
+// INSERT auf allen; vergeben ist es nur auf `action`, `account_id`, `via`, `customer_tenant_id` und `changed_fields`
+// (42501).
 export const operatorAuditLog = pgTable(
   'operator_audit_log',
   {
@@ -30,6 +36,7 @@ export const operatorAuditLog = pgTable(
     accountId: uuid('account_id').references(() => operatorAccounts.id),
     via: text('via').notNull(),
     customerTenantId: uuid('customer_tenant_id'),
+    changedFields: text('changed_fields').array(),
   },
   (t) => [
     // Fuer den Befehl `status`: Zeilen eines Kontos je Handlung, neueste zuerst (Migration 0057).
@@ -41,6 +48,14 @@ export const operatorAuditLog = pgTable(
     check(
       'operator_audit_log_customer_ck',
       sql`(action in ('operator.contract_versioned', 'operator.billing_details_changed', 'operator.customer_access_started', 'operator.customer_access_ended')) = (customer_tenant_id is not null)`,
+    ),
+    check(
+      'operator_audit_log_changed_fields_ck',
+      sql`(action = 'operator.billing_details_changed') = (changed_fields is not null)`,
+    ),
+    check(
+      'operator_audit_log_changed_fields_names_ck',
+      sql`changed_fields is null or (array_ndims(changed_fields) is not distinct from 1 and array_lower(changed_fields, 1) = 1 and cardinality(changed_fields) <= 10 and changed_fields <@ array['company_name', 'street', 'postal_code', 'city', 'country', 'tax_number', 'vat_id', 'contact_name', 'contact_email', 'contact_phone'])`,
     ),
     check(
       'operator_audit_log_account_ck',

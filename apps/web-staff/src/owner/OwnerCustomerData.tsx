@@ -16,6 +16,7 @@ import {
   ResultArea,
   SearchPanel,
 } from './CustomerDataPanels';
+import { useChangeLock } from './change-lock';
 import { EraseSheets } from './CustomerDataSheets';
 import {
   RETENTION_KEY,
@@ -70,11 +71,6 @@ export interface OwnerCustomerDataProps {
   // Blatt offen: Kopf und Hinweise des Rahmens werden inert (Dialog-Muster).
   readonly onSheetChange: (open: boolean) => void;
   readonly onShowOverview?: () => void;
-}
-
-function whyOf(connection: ConnectionStatus, offline: string, degraded: string): string | null {
-  if (connection === 'offline') return offline;
-  return connection === 'degraded' ? degraded : null;
 }
 
 // Der Fokus geht nach dem nächsten Zeichnen auf das vorgemerkte Ziel; das Ziel entsteht oft erst dabei.
@@ -210,9 +206,10 @@ export function OwnerCustomerData({
 
   const retention = useRetention(retentionApi, onSessionExpired);
   const busy = erase.busy || retention.busy;
-  const blockedReason = whyOf(connection, OFFLINE_WHY, DEGRADED_WHY);
+  // Im Betreiber-Zugriff (ADR 0075) ist auch die Suche gesperrt: Sie geht als POST, den der Server ihm verwehrt.
+  const blockedReason = useChangeLock(connection, OFFLINE_WHY, DEGRADED_WHY);
   const searchWhy =
-    whyOf(connection, SEARCH_OFFLINE_WHY, SEARCH_DEGRADED_WHY) ??
+    useChangeLock(connection, SEARCH_OFFLINE_WHY, SEARCH_DEGRADED_WHY) ??
     (result.kind === 'loading' ? SEARCH_BUSY_WHY : null);
 
   useWorkHold(sheet !== null || busy);

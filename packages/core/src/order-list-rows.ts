@@ -78,6 +78,8 @@ export type ListRow = {
   // Die Kundendaten wurden ueber den Loeschweg entfernt (Ereignis `customer_data.erased`, Q84). Nur in den Listen mit
   // beendeten Bestellungen gelesen (`ERASED_COLUMN`): Offene werden nie geloescht.
   customer_data_erased?: boolean;
+  // Der Bon wurde ohne Quittieren ausgeloest (Ereignis `order.printed_unacknowledged`). Nur in der offenen Liste gelesen.
+  printed_unacknowledged?: boolean;
 };
 
 // Ob die Kundendaten der Bestellung `o` geloescht wurden (ADR 0066 Abschnitt 4, Q84): Das Merkmal steht nur im
@@ -176,6 +178,7 @@ export function overviewCandidate(row: ListRow, status: OrderStatus): Record<str
     delivery_address: listAddress(row),
     delivery_address_pending: isDeliveryAddressPending({ ...row, status }),
     ...(row.customer_data_erased === true ? { customer_data_erased: true } : {}),
+    ...(row.printed_unacknowledged === true ? { printed_unacknowledged: true } : {}),
   };
 }
 

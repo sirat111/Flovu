@@ -13,12 +13,15 @@ export function CopyStateNote({
   state,
   timezone,
   page = 'today',
+  waitsForAcknowledgement = false,
 }: {
   readonly copy: PrintCopyLabel;
   readonly state: PrintCopyState;
   readonly timezone: string;
   // Seite des Blatts; in der Übersicht führt „noch einmal drucken“ nach „Heute“.
   readonly page?: PrintNotePage | undefined;
+  // Noch nicht quittiert: „noch einmal drucken“ geht erst danach.
+  readonly waitsForAcknowledgement?: boolean;
 }) {
   const label = COPY_TEXT[copy].label;
   switch (state.state) {
@@ -49,7 +52,7 @@ export function CopyStateNote({
           <AlertIcon />
           <div>
             <b>{label} nicht gedruckt</b>
-            <span>{notPrintedText(state.reason, page)}</span>
+            <span>{notPrintedText(state.reason, page, waitsForAcknowledgement)}</span>
           </div>
         </div>
       );

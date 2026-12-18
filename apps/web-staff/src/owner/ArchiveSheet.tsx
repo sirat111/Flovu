@@ -2,6 +2,8 @@ import { useEffect, useId, useRef, type MouseEvent } from 'react';
 import { keepFocusInside } from '../focus-trap';
 import { useSheetTapGuard } from '../new-order/use-sheet-tap-guard';
 import { ActButton } from './ActButton';
+import { BlockedLine, SheetReasonScope } from '../operator/write-lock';
+import { SheetHeadRow } from '../SheetHead';
 
 // Rückfrage vor „Von der Karte nehmen“ (Prototyp inhaber-speisekarte). Zurück, Escape und der Schleier führen zum
 // Blatt des Gerichts zurück, ohne etwas zu ändern. Erstfokus auf „Zurück“: Ein zweites Drücken nimmt nichts weg.
@@ -62,40 +64,42 @@ export function ArchiveSheet({
         onKeyDown={keepFocusInside}
         onPointerDown={guard.onPointerDown}
       >
-        <div className="sheet__head">
-          <h2 id={titleId}>{`${name} von der Karte nehmen?`}</h2>
-          <button type="button" className="btn sheet__close" ref={backRef} onClick={backTap}>
-            Zurück
-          </button>
-        </div>
-        <div className="sheet__body">
-          <ul className="consequences">
-            <li>Nicht mehr bestellbar.</li>
-            <li>Größen und Preise bleiben gespeichert.</li>
-            <li>Wiederherstellen geht mit einem Tipp.</li>
-          </ul>
-        </div>
-        <div className="sheet__actions">
-          {why === null ? null : <p className="blocked">{why}</p>}
-          {error === null ? null : (
-            <p className="blocked" role="alert">
-              {error}
-            </p>
-          )}
-          <ActButton
-            label="Von der Karte nehmen"
-            kind="primary"
-            big
-            why={why}
-            focusKey="archive-yes"
-            counts={guard.counts}
-            onBlocked={onBlocked}
-            onPress={onConfirm}
-          />
-        </div>
-        <p className="visually-hidden" role="status">
-          {said === null ? null : <span key={said.id}>{said.text}</span>}
-        </p>
+        <SheetReasonScope>
+          <SheetHeadRow>
+            <h2 id={titleId}>{`${name} von der Karte nehmen?`}</h2>
+            <button type="button" className="btn sheet__close" ref={backRef} onClick={backTap}>
+              Zurück
+            </button>
+          </SheetHeadRow>
+          <div className="sheet__body">
+            <ul className="consequences">
+              <li>Nicht mehr bestellbar.</li>
+              <li>Größen und Preise bleiben gespeichert.</li>
+              <li>Wiederherstellen geht mit einem Tipp.</li>
+            </ul>
+          </div>
+          <div className="sheet__actions">
+            <BlockedLine why={why} />
+            {error === null ? null : (
+              <p className="blocked" role="alert">
+                {error}
+              </p>
+            )}
+            <ActButton
+              label="Von der Karte nehmen"
+              kind="primary"
+              big
+              why={why}
+              focusKey="archive-yes"
+              counts={guard.counts}
+              onBlocked={onBlocked}
+              onPress={onConfirm}
+            />
+          </div>
+          <p className="visually-hidden" role="status">
+            {said === null ? null : <span key={said.id}>{said.text}</span>}
+          </p>
+        </SheetReasonScope>
       </div>
     </>
   );

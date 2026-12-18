@@ -4,9 +4,10 @@ import { describe, expect, it } from 'vitest';
 import { createModuleRegistry } from '../src/modules.js';
 
 // `apps/api` ist die einzige Stelle, die Module am Verteiler anmeldet (ADR 0056 Punkt 4). Der Server meldet das
-// Druck-Modul und das Modul `voice` unter ihrem Entitlement-Schluessel an. `voice` markiert immer bei
-// Kartenereignissen; einen Abgleich-Takt hat es nur mit Einstellungen fuer den Abgleich (ADR 0068 Punkt 6). Druck und
-// Telefon hoeren auf getrennte Ereignisse: Eine Outbox-Zeile hat einen Status fuer alle Abnehmer (ADR 0056 F-E).
+// Druck-Modul und das Modul `voice` unter ihrem Entitlement-Schluessel an. Der Druck hat immer den Takt des Notdrucks
+// (FA-06 2a). `voice` markiert immer bei Kartenereignissen; einen Abgleich-Takt hat es nur mit Einstellungen fuer den
+// Abgleich (ADR 0068 Punkt 6). Druck und Telefon hoeren auf getrennte Ereignisse: Eine Outbox-Zeile hat einen Status
+// fuer alle Abnehmer (ADR 0056 F-E).
 
 const SYNC = {
   deps: {
@@ -17,6 +18,9 @@ const SYNC = {
     newLeaseToken: () => randomUUID(),
   },
 } as const;
+
+const timersOf = (registry: ReturnType<typeof createModuleRegistry>) =>
+  registry.timers().map((t) => [t.moduleKey, t.name, t.intervalMs]);
 
 describe('module registry of the server', () => {
   it('registers the printing module and the voice module under their keys, once each', () => {
@@ -30,14 +34,15 @@ describe('module registry of the server', () => {
     expect(createModuleRegistry()).not.toBe(createModuleRegistry());
   });
 
-  it('without sync settings there is no timer', () => {
-    expect(createModuleRegistry().timers()).toEqual([]);
-    expect(createModuleRegistry({ voice: {} }).timers()).toEqual([]);
+  it('without sync settings only the printing module has a timer', () => {
+    const printing = [['printing', 'print_timeout', 5_000]];
+    expect(timersOf(createModuleRegistry())).toEqual(printing);
+    expect(timersOf(createModuleRegistry({ voice: {} }))).toEqual(printing);
   });
 
   it('with sync settings the voice module has its sync timer, every 30 seconds', () => {
-    const timers = createModuleRegistry({ voice: { sync: SYNC } }).timers();
-    expect(timers.map((t) => [t.moduleKey, t.name, t.intervalMs])).toEqual([
+    expect(timersOf(createModuleRegistry({ voice: { sync: SYNC } }))).toEqual([
+      ['printing', 'print_timeout', 5_000],
       ['voice', 'voice_sync', 30_000],
     ]);
   });

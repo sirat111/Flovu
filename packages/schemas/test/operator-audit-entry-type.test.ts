@@ -5,16 +5,16 @@ import {
   type OperatorAuditEntry,
 } from '../src/index.js';
 
-// Ein Protokolleintrag ist eine von zwei Formen (ADR 0071 Punkt 6): unbekannter Name ohne Konto oder jede andere
-// Handlung mit Konto. Schon der Typ schliesst die beiden unmoeglichen Mischformen aus, nicht erst die Pruefung zur
-// Laufzeit. Die Fehlversuche der Anmeldung stehen als eigene Liste neben der Gesamtliste, damit Anmeldung und
+// Ein Protokolleintrag ist eine von vier Formen (ADR 0071 Punkt 6 und Nachtrag 2026-12-16): unbekannter Name ohne Konto,
+// Handlung mit Konto, Handlung mit Konto und Kunde, Aenderung der Rechnungsdaten mit Konto, Kunde und Feldnamen. Schon
+// der Typ schliesst die unmoeglichen Mischformen aus, nicht erst die Pruefung zur Laufzeit. Die Fehlversuche der Anmeldung stehen als eigene Liste neben der Gesamtliste, damit Anmeldung und
 // Befehl `status` sie nicht von Hand wiederholen.
 
 const ACCOUNT_ID = '7e57e57e-0000-4000-8000-000000000001';
 const CUSTOMER_ID = '7e57e57e-0000-4000-8000-0000000000c1';
 
 describe('OperatorAuditEntry', () => {
-  it('admits exactly the two possible shapes', () => {
+  it('ties the account to every action but the unknown name', () => {
     const unknown: OperatorAuditEntry = {
       action: 'operator.sign_in_unknown_login',
       accountId: null,
@@ -62,6 +62,33 @@ describe('OperatorAuditEntry', () => {
       via: 'web',
     };
     expect([contract, contractWithoutCustomer, signedInWithCustomer]).toHaveLength(3);
+  });
+
+  // Die geänderten Feldnamen gehören genau zur Änderung der Rechnungsdaten (ADR 0071, Nachtrag 2026-12-16).
+  it('ties the changed fields to the billing details', () => {
+    const billing: OperatorAuditEntry = {
+      action: 'operator.billing_details_changed',
+      accountId: ACCOUNT_ID,
+      customerTenantId: CUSTOMER_ID,
+      changedFields: ['city'],
+      via: 'web',
+    };
+    // @ts-expect-error -- eine Änderung der Rechnungsdaten ohne Feldnamen ist kein Eintrag
+    const billingWithoutFields: OperatorAuditEntry = {
+      action: 'operator.billing_details_changed',
+      accountId: ACCOUNT_ID,
+      customerTenantId: CUSTOMER_ID,
+      via: 'web',
+    };
+    const contractWithFields: OperatorAuditEntry = {
+      action: 'operator.contract_versioned',
+      accountId: ACCOUNT_ID,
+      customerTenantId: CUSTOMER_ID,
+      // @ts-expect-error -- ein Vertrag nennt keine Feldnamen
+      changedFields: ['city'],
+      via: 'web',
+    };
+    expect([billing, billingWithoutFields, contractWithFields]).toHaveLength(3);
   });
 });
 

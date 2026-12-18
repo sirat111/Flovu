@@ -8,6 +8,7 @@ import {
   safeFailureSummary,
 } from '@fluvo/db/maintenance';
 import { assertRuntimeEnv, flush, write } from './ops-process.js';
+import { readFirstLine } from './read-first-line.js';
 import { runCreateTenant } from './run-create-tenant.js';
 import { assertNoLegacyEnv } from '@fluvo/schemas/legacy-env';
 
@@ -32,6 +33,8 @@ try {
       createTenant,
       createInvitation,
       isDatabaseRejection,
+      readTransferPhone: () =>
+        readFirstLine(process.stdin, process.stderr, 'Zweite Nummer zum Durchstellen: '),
     },
     {
       now: () => new Date(),

@@ -1,13 +1,20 @@
 import { parseArgs } from 'node:util';
-import { CreateTenantInputSchema, type CreateTenantInput } from '@fluvo/schemas';
+import { CreateTenantInputSchema } from '@fluvo/schemas';
+import type { z } from 'zod';
 import { checkDatabaseHost } from './local-database.js';
 
 // Argumente von `pnpm tenant:create` (ADR 0026 Teilentscheidung 6-A). Rein und ohne Datenbank: erst wenn
 // diese Pruefung durch ist, verbindet sich das Skript. Unbekannte Schalter, doppelte Angaben und Reste
-// werden abgelehnt statt ignoriert; ein Tippfehler soll nie still ein halbes Restaurant anlegen.
+// werden abgelehnt statt ignoriert; ein Tippfehler soll nie still ein halbes Restaurant anlegen. Die zweite Nummer zum
+// Durchstellen (Nachtrag ADR 0013) ist kein Schalter: Sie kann ein privates Handy sein und stuende sonst im
+// Shell-Verlauf und in der Prozessliste. Sie kommt als Zeile von stdin (`run-create-tenant.ts`).
+
+// Was die Schalter beschreiben: alles zum Anlegen ausser der zweiten Nummer.
+const SwitchInputSchema = CreateTenantInputSchema.omit({ transfer_phone: true });
+export type CreateTenantSwitchInput = z.output<typeof SwitchInputSchema>;
 
 export type ParsedCreateTenantArgs =
-  | { readonly ok: true; readonly input: CreateTenantInput; readonly invite: boolean }
+  | { readonly ok: true; readonly input: CreateTenantSwitchInput; readonly invite: boolean }
   | { readonly ok: false; readonly error: 'usage' | 'remote_host' | 'invalid_ops_context' }
   | {
       readonly ok: false;
@@ -18,7 +25,7 @@ export type ParsedCreateTenantArgs =
 
 type CreateTenantSwitch = 'name' | 'timezone' | 'cutoff' | 'test';
 
-const SWITCH_OF_FIELD: Readonly<Record<keyof CreateTenantInput, CreateTenantSwitch>> = {
+const SWITCH_OF_FIELD: Readonly<Record<keyof CreateTenantSwitchInput, CreateTenantSwitch>> = {
   name: 'name',
   timezone: 'timezone',
   business_day_cutoff: 'cutoff',
@@ -27,6 +34,7 @@ const SWITCH_OF_FIELD: Readonly<Record<keyof CreateTenantInput, CreateTenantSwit
 
 export const CREATE_TENANT_USAGE =
   'Aufruf: pnpm tenant:create --name "<Name>" --timezone <IANA-Zone, z. B. Europe/Berlin> --cutoff <HH:MM> [--invite] [--test]\n' +
+  '  Die zweite Nummer zum Durchstellen (Pflicht) als eine Zeile auf stdin, nie als Schalter; am Terminal fragt der Befehl.\n' +
   '  --invite  stellt die erste Inhaber-Einladung aus\n' +
   '  --test    legt ein Test-Restaurant an (Testmarke; seine Bestellungen zaehlen als Test)';
 
@@ -72,7 +80,7 @@ export function parseCreateTenantArgs(
   const host = checkDatabaseHost(env);
   if (!host.ok) return { ok: false, error: host.error };
 
-  const parsed = CreateTenantInputSchema.safeParse({
+  const parsed = SwitchInputSchema.safeParse({
     name,
     timezone,
     business_day_cutoff: cutoff,

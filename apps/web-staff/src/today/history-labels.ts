@@ -65,6 +65,8 @@ export function historyEntryText(entry: OrderHistoryEntry): string {
         : REASON_LABEL[entry.reason_code];
     case 'order.acknowledged':
       return 'Quittiert';
+    case 'order.printed_unacknowledged':
+      return 'Bon ohne Quittieren angefordert';
     default:
       return entry satisfies never;
   }

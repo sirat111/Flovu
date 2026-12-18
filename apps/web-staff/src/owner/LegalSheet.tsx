@@ -3,6 +3,8 @@ import { keepFocusInside } from '../focus-trap';
 import { AlertIcon } from '../icons';
 import { useSheetTapGuard } from '../new-order/use-sheet-tap-guard';
 import { ActButton } from './ActButton';
+import { BlockedLine, SheetReasonScope } from '../operator/write-lock';
+import { SheetHeadRow } from '../SheetHead';
 
 // Warnung vor Allergenen und Steuersatz (Prototyp inhaber-speisekarte, Zustand „Allergen-Warnung“, FA-12): nennt
 // jede Änderung gegenüber dem gespeicherten Stand; erst „Änderung bestätigen“ schickt sie, mit dem Stand, den die
@@ -71,50 +73,52 @@ export function LegalSheet({
         onKeyDown={keepFocusInside}
         onPointerDown={guard.onPointerDown}
       >
-        <div className="sheet__head">
-          <h2 id={titleId}>Rechtliche Angaben ändern?</h2>
-          <button type="button" className="btn sheet__close" ref={backRef} onClick={backTap}>
-            Zurück
-          </button>
-        </div>
-        <div className="sheet__body">
-          <div className="note note--warning" id={textId}>
-            <AlertIcon />
-            <div>
-              <b>Du bist für diese Angaben verantwortlich</b>
-              <span>Die KI nennt genau, was hier steht. Die Änderung wird protokolliert.</span>
+        <SheetReasonScope>
+          <SheetHeadRow>
+            <h2 id={titleId}>Rechtliche Angaben ändern?</h2>
+            <button type="button" className="btn sheet__close" ref={backRef} onClick={backTap}>
+              Zurück
+            </button>
+          </SheetHeadRow>
+          <div className="sheet__body">
+            <div className="note note--warning" id={textId}>
+              <AlertIcon />
+              <div>
+                <b>Du bist für diese Angaben verantwortlich</b>
+                <span>Die KI nennt genau, was hier steht. Die Änderung wird protokolliert.</span>
+              </div>
+            </div>
+            <div className="sheet__group">
+              <h3>{name}</h3>
+              <ul className="consequences" id={linesId}>
+                {lines.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
             </div>
           </div>
-          <div className="sheet__group">
-            <h3>{name}</h3>
-            <ul className="consequences" id={linesId}>
-              {lines.map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
+          <div className="sheet__actions">
+            <BlockedLine why={why} />
+            {error === null ? null : (
+              <p className="blocked" role="alert">
+                {error}
+              </p>
+            )}
+            <ActButton
+              label="Änderung bestätigen"
+              kind="attention"
+              big
+              why={why}
+              focusKey="legal-yes"
+              counts={guard.counts}
+              onBlocked={onBlocked}
+              onPress={onConfirm}
+            />
           </div>
-        </div>
-        <div className="sheet__actions">
-          {why === null ? null : <p className="blocked">{why}</p>}
-          {error === null ? null : (
-            <p className="blocked" role="alert">
-              {error}
-            </p>
-          )}
-          <ActButton
-            label="Änderung bestätigen"
-            kind="attention"
-            big
-            why={why}
-            focusKey="legal-yes"
-            counts={guard.counts}
-            onBlocked={onBlocked}
-            onPress={onConfirm}
-          />
-        </div>
-        <p className="visually-hidden" role="status">
-          {said === null ? null : <span key={said.id}>{said.text}</span>}
-        </p>
+          <p className="visually-hidden" role="status">
+            {said === null ? null : <span key={said.id}>{said.text}</span>}
+          </p>
+        </SheetReasonScope>
       </div>
     </>
   );

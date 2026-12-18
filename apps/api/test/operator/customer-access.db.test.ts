@@ -103,7 +103,12 @@ function harness(): Harness {
   const app = buildApp({
     deps: clock.deps,
     log: { level: 'warn', stream: { write: () => undefined } },
-    operator: { host: OPERATOR_HOST, port: 443, totpKey: TOTP_KEY, customerAccess: { store } },
+    operator: {
+      host: OPERATOR_HOST,
+      port: 443,
+      totpKey: TOTP_KEY,
+      customerAccess: { restaurantOrigin: `https://${RESTAURANT_HOST}`, store },
+    },
   });
   opened.push(app);
   return { app, clock, store };
@@ -444,6 +449,52 @@ describe('blocked writes of an operator access session', () => {
   });
 });
 
+// Die zweite Nummer zum Durchstellen (Nachtrag ADR 0013): Der Betreiber liest sie im Zugriff, er hat sie ohnehin aus
+// dem Einrichten; ändern kann sie nur der Inhaber.
+describe('the transfer phone in an operator access session for restaurant A', () => {
+  const NUMBER_A = '+493023125143';
+  const NUMBER_B = '+493023125144';
+
+  beforeAll(async () => {
+    for (const [tenantId, number] of [
+      [restaurantA.tenantId, NUMBER_A],
+      [restaurantB.tenantId, NUMBER_B],
+    ] as const) {
+      await runAsTenant(migrator, tenantId, () =>
+        migrator.query(`update tenants set transfer_phone = $1 where id = $2`, [number, tenantId]),
+      );
+    }
+  });
+
+  it('reads the number of A only', async () => {
+    const h = harness();
+    const cookie = await enter(h, await createAccount(h.clock), restaurantA.tenantId);
+    const res = await read(h, '/api/owner/transfer-phone', cookie);
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ transfer_phone: NUMBER_A });
+    expect(res.body).not.toContain(NUMBER_B);
+  });
+
+  it('may not replace it, and the number stays', async () => {
+    const h = harness();
+    const cookie = await enter(h, await createAccount(h.clock), restaurantA.tenantId);
+    const before = await countRows(restaurantA.tenantId);
+    const res = await h.app.inject({
+      method: 'PUT',
+      url: '/api/owner/transfer-phone',
+      remoteAddress: SOURCE,
+      headers: { host: RESTAURANT_HOST, 'content-type': 'application/json', cookie },
+      payload: JSON.stringify({ transfer_phone: '+49 30 23125 145' }),
+    });
+    expect(res.statusCode).toBe(403);
+    expect(res.json()).toEqual({ error: 'forbidden' });
+    expect(await countRows(restaurantA.tenantId)).toEqual(before);
+    expect((await read(h, '/api/owner/transfer-phone', cookie)).json()).toEqual({
+      transfer_phone: NUMBER_A,
+    });
+  });
+});
+
 // Kontoprüfung je Anfrage (ADR 0075 Punkt 2): Gilt das Betreiber-Konto nicht mehr, endet der Zugriff sofort und bleibt
 // beendet.
 describe('the operator account behind an access session', () => {
@@ -755,6 +806,78 @@ describe('a person signing in or out with an access cookie left in the browser',
     expect(setCookies(res).some((c) => c.startsWith(`${COOKIE_NAME}=;`))).toBe(true);
     expect((await read(h, '/api/session', personCookie)).statusCode).toBe(401);
   });
+
+  // Der Merker der Restaurant-App gehört zum Zugriffs-Cookie: Wo eine Person das eine wegräumt, räumt sie auch den
+  // anderen weg, mit den Eigenschaften, mit denen er gesetzt wurde.
+  const MARK_COOKIE = '__Host-flovu_staff_access_mark';
+
+  function expectMarkCleared(res: LightMyRequestResponse): void {
+    const cleared = setCookies(res).find((c) => c.startsWith(`${MARK_COOKIE}=`)) ?? '';
+    expect(cleared.startsWith(`${MARK_COOKIE}=;`)).toBe(true);
+    expect(cleared.toLowerCase()).toMatch(/max-age=0|expires=thu, 01 jan 1970/);
+    const attributes = cleared
+      .split(';')
+      .slice(1)
+      .map((part) => part.trim().toLowerCase())
+      .filter((part) => !part.startsWith('max-age') && !part.startsWith('expires'))
+      .sort();
+    expect(attributes).toEqual(['path=/', 'samesite=strict', 'secure']);
+  }
+
+  it('clears the access mark on sign-in and on sign-out of a person', async () => {
+    const h = harness();
+    const access = await enter(h, await createAccount(h.clock), restaurantA.tenantId);
+    const person = await seedPerson(restaurantA.tenantId);
+    const signedIn = await personSignIn(h.app, person, { cookie: `${access}; ${MARK_COOKIE}=1` });
+    expect(signedIn.statusCode).toBe(200);
+    expectMarkCleared(signedIn);
+    const res = await h.app.inject({
+      method: 'POST',
+      url: '/api/auth/logout',
+      remoteAddress: SOURCE,
+      headers: {
+        host: RESTAURANT_HOST,
+        cookie: `${personCookieOf(signedIn)}; ${MARK_COOKIE}=1`,
+      },
+    });
+    expect(res.statusCode).toBe(204);
+    expectMarkCleared(res);
+  });
+
+  // Ein liegen gebliebener Merker neben einer Personen-Sitzung ließe die App sich für einen Zugriff des Betreibers
+  // halten; die Frage „wer ist angemeldet“ räumt ihn weg. Beim Zugriff selbst gehört er dazu und bleibt.
+  it('clears a mark left beside a person session when the session is read', async () => {
+    const h = harness();
+    const res = await read(h, '/api/session', `${restaurantA.owner.cookie}; ${MARK_COOKIE}=1`);
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ user: { user_id: restaurantA.owner.userId } });
+    expectMarkCleared(res);
+    expect(setCookies(res).map((c) => c.split('=', 1)[0])).toEqual([MARK_COOKIE]);
+  });
+
+  it('sets no cookie when a person session is read without a mark', async () => {
+    const h = harness();
+    const res = await read(h, '/api/session', restaurantA.owner.cookie);
+    expect(res.statusCode).toBe(200);
+    expect(setCookies(res)).toEqual([]);
+  });
+
+  it('keeps the mark when an operator access session is read', async () => {
+    const h = harness();
+    const access = await enter(h, await createAccount(h.clock), restaurantA.tenantId);
+    const res = await read(h, '/api/session', `${access}; ${MARK_COOKIE}=1`);
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ access: 'operator', tenant_id: restaurantA.tenantId });
+    expect(setCookies(res)).toEqual([]);
+  });
+
+  it('sets nothing for the access mark when none was sent', async () => {
+    const h = harness();
+    const person = await seedPerson(restaurantA.tenantId);
+    const plain = await personSignIn(h.app, person);
+    expect(plain.statusCode).toBe(200);
+    expect(setCookies(plain).some((c) => c.startsWith(`${MARK_COOKIE}=`))).toBe(false);
+  });
 });
 
 // Auch eine neue Anmeldung beendet eine Betreiber-Sitzung: die, die der Browser mitbringt. Der Zugriff ihres Kontos
@@ -824,7 +947,12 @@ describe('a failing end of the access on operator sign-out', () => {
     const app = buildApp({
       deps: clock.deps,
       log: { level: 'warn', stream: { write: (line: string) => void logLines.push(line) } },
-      operator: { host: OPERATOR_HOST, port: 443, totpKey: TOTP_KEY, customerAccess: { store } },
+      operator: {
+        host: OPERATOR_HOST,
+        port: 443,
+        totpKey: TOTP_KEY,
+        customerAccess: { restaurantOrigin: `https://${RESTAURANT_HOST}`, store },
+      },
     });
     opened.push(app);
     const h: Harness = { app, clock, store };

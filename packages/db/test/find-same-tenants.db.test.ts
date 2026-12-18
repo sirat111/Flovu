@@ -43,6 +43,7 @@ describe('findSameTenants against the database', () => {
         name,
         timezone: 'Europe/Berlin',
         business_day_cutoff: '04:00',
+        transfer_phone: '+49 30 23125 913',
       }),
     ).toEqual([stored.id]);
   });

@@ -2,6 +2,7 @@ import { type OrderEventInput, OrderEventInputSchema } from '@fluvo/schemas';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Tx } from './pool.js';
+import { notifyTenantChanged } from './tenant-changed.js';
 
 // Schreibt genau ein Ereignis ins append-only Log. Der Tenant kommt aus dem Transaktionskontext
 // (app.tenant_id), damit die RLS-Policy greift. `seq` = max(seq)+1 je (tenant_id, order_id), ohne
@@ -150,6 +151,8 @@ export async function appendOrderEvent(
         insert into event_dispatch (tenant_id, event_id)
         values (current_setting('app.tenant_id')::uuid, ${row.id})
       `);
+      // Live-Meldung (ADR 0076): nur was eine Bestellung betrifft, und ebenfalls nie bei Wiederholungen.
+      if (orderId !== null) await notifyTenantChanged(sp);
       return { status: 'recorded', id: row.id, seq: normalizeSeq(row.seq) };
     });
 

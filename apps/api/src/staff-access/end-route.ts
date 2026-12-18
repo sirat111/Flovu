@@ -1,0 +1,57 @@
+import type { FastifyPluginAsync } from 'fastify';
+import {
+  COOKIE_NAME,
+  STAFF_ACCESS_COOKIE_NAME,
+  STAFF_ACCESS_COOKIE_OPTIONS,
+} from '../plugins/auth.js';
+import { ipThrottlePreHandler, type IpThrottle } from '../throttle.js';
+import type { StaffAccessEndRecorder } from './access-audit.js';
+import { clearStaffAccessMark, clearStaffAccessMarkAlways } from './access-mark.js';
+import type { StaffAccessStore } from './session-store.js';
+
+// „Zugriff beenden“ in der Restaurant-App (ADR 0075 Punkt 2, Nachtrag 2026-12-14 Punkt 2). Der Weg beendet die
+// Zugriffs-Sitzung im Speicher, schreibt ihr Ende ueber die hereingereichte Funktion ins Betreiber-Protokoll und raeumt
+// Zugriffs-Cookie und Merker im Browser weg. Die Anfrage kommt von der Restaurant-App selbst; die allgemeine
+// Herkunftspruefung gilt unveraendert.
+//
+// Bewusst ohne Sitzungs-Hook: Ist der Zugriff am Server schon abgelaufen, antwortete der Hook 401, bevor die Cookies
+// weggeraeumt sind, und ein liegen gebliebener Merker hielte die App bis zum Beenden des Browsers auf „Zugriff
+// beendet“. Der Weg loest deshalb keine Sitzung auf und gibt keine frei; er kann nur beenden. Jeder andere aendernde
+// Weg bleibt hinter dem Hook, der den Betreiber abweist, solange die Route ihn nicht freischaltet. Das Ende steht genau
+// einmal im Protokoll, weil der Speicher jede Sitzung nur einmal herausgibt, gleich ob dieser Weg, die Kontopruefung
+// oder der Aufraeum-Takt sie nimmt.
+//
+// Der Weg kennt weder Betreiber-Code noch Datenbank. Eine Personen-Sitzung beendet hier nichts.
+//
+// Ohne Sitzungs-Hook ist der Weg oeffentlich; die Drossel je Quell-Adresse steht deshalb vor allem anderen, noch vor
+// dem Lesen des Bodys. Eine gebremste Anfrage beendet nichts, schreibt nichts ins Protokoll und aendert kein Cookie.
+
+export const STAFF_ACCESS_END_PATH = '/end';
+
+export interface StaffAccessEndOptions {
+  readonly store: StaffAccessStore;
+  readonly recordEnd: StaffAccessEndRecorder;
+  readonly throttle: IpThrottle;
+  readonly now: () => Date;
+}
+
+export const staffAccessEndRoute: FastifyPluginAsync<StaffAccessEndOptions> = async (app, opts) => {
+  app.addHook(
+    'onRequest',
+    ipThrottlePreHandler(opts.throttle, opts.now, 'staff_access.end_ip_cap'),
+  );
+  app.post(STAFF_ACCESS_END_PATH, async (request, reply) => {
+    const session = request.cookies[STAFF_ACCESS_COOKIE_NAME];
+    // Nur das Cookie einer Person: nichts beenden, ihr Cookie bleibt; ein liegen gebliebener Merker geht mit.
+    if (session === undefined && request.cookies[COOKIE_NAME] !== undefined) {
+      clearStaffAccessMark(request, reply);
+      return reply.code(403).send({ error: 'forbidden' });
+    }
+    const ended = session === undefined ? null : opts.store.endSession(session);
+    if (ended !== null) await opts.recordEnd(ended);
+    reply.clearCookie(STAFF_ACCESS_COOKIE_NAME, STAFF_ACCESS_COOKIE_OPTIONS);
+    clearStaffAccessMarkAlways(reply);
+    if (ended === null) return reply.code(401).send({ error: 'unauthorized' });
+    return reply.code(204).send();
+  });
+};

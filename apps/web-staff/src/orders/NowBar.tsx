@@ -1,20 +1,27 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { OpenOrderListItem } from '@fluvo/schemas';
-import { COMMANDS_BLOCKED_ID } from '../connectivity/outage-notice';
-import { CalendarIcon, ChevronIcon } from '../icons';
-import { ADVANCE_ACTION, UNLOCKED, type CommandLock, type OrderTarget } from './end-actions';
+import { CalendarIcon, ChevronIcon, PrinterIcon } from '../icons';
+import {
+  ADVANCE_ACTION,
+  UNLOCKED,
+  blockedReasonIdOf,
+  sheetPopupOf,
+  type CommandLock,
+  type OrderTarget,
+} from './end-actions';
 import type { AcknowledgeHandler, AdvanceHandler, OpenOrderHandler } from './OrderColumns';
 import { ORDER_TYPE_LABEL, formatClock, formatListAddress } from './format';
 import { needsAcknowledgement } from './needs-ack';
+import { useRingingNow } from '../live/SheetLiveNote';
 import { dueSoonText, timeMarksOf, type OrderClock } from './order-clock';
 
 // Jetzt-Leiste (Prototyp annahme-uebersicht, `nowBar()`): genau die dringendste Bestellung, in der Reihenfolge
 // des Servers. Zuerst, was aufs Quittieren wartet (groß die Eingangszeit: Eine KI nennt noch keine Zeit), dann, was
 // über der Zeit ist, dann eine Vorbestellung im Fenster vor der Wunschzeit. Groß steht dort „bis HH:MM“ vom Server;
 // bei einer sofortigen Bestellung führt ein Tipp zur Zeitwahl, bei einer Vorbestellung ist die Zeit die Wunschzeit
-// (FA-05-T19). Daneben nur Nummer, Art und Adresszeile, kein Name und kein Preis. Ohne Druck gibt es keine Restzeit
-// bis zum Selbstdruck, deshalb kein Balken. „Quittieren" ist ein Tipp ohne Rückfrage: es setzt nur ein Merkmal
-// (ADR 0010).
+// (FA-05-T19). Daneben nur Nummer, Art und Adresszeile, kein Name und kein Preis. Kam der Bon
+// ohne Quittieren schon von selbst (FA-06 2a), sagt die Leiste das; die Restzeit bis dahin zeigt sie nicht.
+// „Quittieren" ist ein Tipp ohne Rückfrage: es setzt nur ein Merkmal (ADR 0010).
 
 export interface NowBarProps {
   readonly orders: readonly OpenOrderListItem[];
@@ -29,6 +36,8 @@ export interface NowBarProps {
   readonly onAdvance?: AdvanceHandler;
   // Zeit umstellen; ohne Angabe gibt es den Weg nicht.
   readonly onTime?: ((target: OrderTarget, trigger: HTMLElement) => void) | undefined;
+  // Es klingelt gerade hörbar (Live-Meldung, ADR 0076): „Quittieren“ leuchtet. Ohne Angabe gilt der Stand der Hülle.
+  readonly ringing?: boolean;
 }
 
 export function NowBar({
@@ -41,7 +50,10 @@ export function NowBar({
   businessDay = '',
   onAdvance,
   onTime,
+  ringing: ringingGiven,
 }: NowBarProps) {
+  const ringingNow = useRingingNow();
+  const ringing = ringingGiven ?? ringingNow;
   const ref = useStickyHeight();
   if (orders.length === 0) return null;
   const waiting = orders.filter(needsAcknowledgement);
@@ -86,9 +98,9 @@ export function NowBar({
             <button
               type="button"
               className="now__clock"
-              aria-haspopup="dialog"
+              aria-haspopup={sheetPopupOf(lock)}
               aria-disabled={lock.locked || undefined}
-              aria-describedby={lock.blockedReason === undefined ? undefined : COMMANDS_BLOCKED_ID}
+              aria-describedby={blockedReasonIdOf(lock)}
               onClick={(event) => onTime(target, event.currentTarget)}
             >
               <span>
@@ -116,9 +128,9 @@ export function NowBar({
             <button
               type="button"
               className="btn btn--big btn--primary"
-              aria-haspopup="dialog"
+              aria-haspopup={sheetPopupOf(lock)}
               aria-disabled={lock.locked || undefined}
-              aria-describedby={lock.blockedReason === undefined ? undefined : COMMANDS_BLOCKED_ID}
+              aria-describedby={blockedReasonIdOf(lock)}
               onClick={(event) => onAdvance(target, event.currentTarget)}
             >
               {action.label}
@@ -150,7 +162,6 @@ export function NowBar({
   const what = [first.order_number, ORDER_TYPE_LABEL[first.order_type]];
   if (first.delivery_address !== null) what.push(formatListAddress(first.delivery_address));
   const more = waiting.length - 1;
-  const busy = lock.acknowledgingId === first.id;
   return (
     <section ref={ref} className="now now--ack" aria-label="Jetzt">
       <p className="now__time">
@@ -158,21 +169,16 @@ export function NowBar({
         <span>{formatClock(first.received_at, timezone)}</span>
       </p>
       <div className="now__what">
-        <p className="now__label">Neue KI-Bestellung</p>
+        <AcknowledgeLabel order={first} />
         <b>{what.join(' · ')}</b>
       </div>
       <div className="now__actions">
-        <button
-          type="button"
-          className="btn btn--big btn--attention"
-          aria-busy={busy || undefined}
-          aria-disabled={lock.locked || undefined}
-          aria-describedby={lock.blockedReason === undefined ? undefined : COMMANDS_BLOCKED_ID}
-          onClick={() => onAcknowledge(first.id, first.order_number)}
-        >
-          {busy ? 'Quittieren läuft…' : 'Quittieren'}
-          <span className="visually-hidden">, Bestellung {first.order_number}</span>
-        </button>
+        <AcknowledgeButton
+          order={first}
+          lock={lock}
+          onAcknowledge={onAcknowledge}
+          ringing={ringing}
+        />
         <button
           type="button"
           className="btn btn--big"
@@ -185,6 +191,46 @@ export function NowBar({
       </div>
       {more > 0 ? <p className="now__more">+ {more} weitere zu quittieren</p> : null}
     </section>
+  );
+}
+
+function AcknowledgeLabel({ order }: { readonly order: OpenOrderListItem }) {
+  if (order.printed_unacknowledged !== true)
+    return <p className="now__label">Neue KI-Bestellung</p>;
+  return (
+    <p className="now__label">
+      <PrinterIcon /> Unquittiert gedruckt
+    </p>
+  );
+}
+
+function AcknowledgeButton({
+  order,
+  lock,
+  onAcknowledge,
+  ringing,
+}: {
+  readonly order: OpenOrderListItem;
+  readonly lock: CommandLock;
+  readonly onAcknowledge: AcknowledgeHandler;
+  readonly ringing: boolean;
+}) {
+  const busy = lock.acknowledgingId === order.id;
+  // Nur, was gerade klingelt: Nach dem Notdruck ist es still, und ein gesperrter Knopf soll nicht locken.
+  const lit = ringing && order.printed_unacknowledged !== true && !busy && !lock.locked;
+  const label = order.printed_unacknowledged === true ? 'Nachträglich quittieren' : 'Quittieren';
+  return (
+    <button
+      type="button"
+      className={lit ? 'btn btn--big btn--attention btn--ringing' : 'btn btn--big btn--attention'}
+      aria-busy={busy || undefined}
+      aria-disabled={lock.locked || undefined}
+      aria-describedby={blockedReasonIdOf(lock)}
+      onClick={() => onAcknowledge(order.id, order.order_number)}
+    >
+      {busy ? 'Quittieren läuft…' : label}
+      <span className="visually-hidden">, Bestellung {order.order_number}</span>
+    </button>
   );
 }
 

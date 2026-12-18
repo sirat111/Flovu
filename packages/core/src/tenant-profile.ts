@@ -11,15 +11,16 @@ import {
   type TenantProfile,
 } from '@fluvo/schemas';
 import { assertAffected, TENANT } from './sql-helpers.js';
+import { isSameNumber, readTenantPhones } from './tenant-phones.js';
 
 // Profil des eigenen Restaurants: Name, Zeitzone, Adresse und Telefon (Bon-Fuss). Den Leseweg nutzt spaeter das
 // Bon-Layout. Adresse und Telefon setzt der Inhaber (ADR 0019), beim Einrichten auch das Betreiber-Werkzeug mit
 // fester Rolle (ADR 0057). Ein Ereignis entsteht nur bei echter Aenderung und nennt die geaenderten Felder, nie ihre
-// Werte.
+// Werte. Das Telefon darf nicht die zweite Nummer zum Durchstellen sein (Nachtrag ADR 0013, `same_as_main_phone`).
 
 export type SetTenantContactResult =
   | { readonly ok: true; readonly changed: boolean }
-  | { readonly ok: false; readonly error: 'forbidden' | 'invalid_input' };
+  | { readonly ok: false; readonly error: 'forbidden' | 'invalid_input' | 'same_as_main_phone' };
 
 type ContactValues = Readonly<Record<TenantContactField, string | null>>;
 
@@ -66,6 +67,14 @@ export async function setTenantContact(
   const before: ContactValues = await selectProfile(tx, true);
   const fields = TENANT_CONTACT_FIELDS.filter((field) => before[field] !== data[field]);
   if (fields.length === 0) return { ok: true, changed: false };
+  // Nur wenn sich das Telefon aendert: Die Adresse bleibt auch bei einem Stand von vor der Pruefung aenderbar. Gelesen
+  // unter der Zeilensperre aus `selectProfile`.
+  if (before.phone !== data.phone) {
+    const phones = await readTenantPhones(tx);
+    if (isSameNumber(data.phone, phones.transferPhone, phones.areaCode)) {
+      return { ok: false, error: 'same_as_main_phone' };
+    }
+  }
 
   const upd = await tx.execute(sql`
     update tenants

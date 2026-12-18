@@ -13,19 +13,22 @@ import { manualTicker } from '../helpers/manual-ticker.js';
 // `config: { operatorAccess: 'allow-write' }`, und zwar genau die Liste unten — alles, was der Inhaber im Betrieb
 // pflegt und bestellt. Gesperrt bleiben Personen, PINs und Geräte, Löschläufe und Fristen, Kassen- und
 // Abrechnungshandlungen, dazu die Kundensuche, der Rückruf-Zettel, der Fehler-Meldeweg der Tablets und die Feiertage
-// der Angebote (der Kern verlangt dort eine Person als Urheber).
+// der Angebote (der Kern verlangt dort eine Person als Urheber). Ebenso gesperrt ist jede Route, über die für den
+// Betreiber nichts entschieden ist (Standard „abgewiesen“).
 //
 // Jede ändernde Route der App steht in genau einer der Listen. Eine neue Route, die nirgends eingeordnet ist, macht
 // diesen Test rot: Wer sie baut, entscheidet ausdrücklich, ob der Betreiber sie benutzen darf.
 //
-// Die Wege unter `/api/staff-access` gehören zur Zugriffs-Sitzung selbst und stehen in einer eigenen Liste, damit
-// eine Freischaltung dort (etwa „Zugriff beenden“) sichtbar bleibt. Die Wege unter `/api/operator` sind der
-// Betreiber-Bereich mit eigener Sitzungsprüfung; sie tragen nie eine Freischaltung.
+// Die Wege unter `/api/staff-access` gehören zur Zugriffs-Sitzung selbst und stehen in einer eigenen Liste. Sie laufen
+// ohne Sitzungs-Hook und tragen deshalb keine Freischaltung; eine dort auftauchende Freischaltung bliebe hier sichtbar.
+// Die Wege unter `/api/operator` sind der Betreiber-Bereich mit eigener Sitzungsprüfung; sie tragen nie eine
+// Freischaltung.
 //
 // Ohne Datenbank: Gezählt wird beim Registrieren; ob eine Route hinter der Sitzung liegt, zeigt eine Anfrage ohne
 // Cookie, die der Sitzungs-Hook vor jeder Datenbank-Abfrage mit 401 beantwortet.
 
 const OPERATOR_HOST = 'betrieb.flovu.test';
+const RESTAURANT_ORIGIN = 'https://app.flovu.test';
 const TOTP_KEY = Buffer.alloc(32, 0x5a);
 
 type Key = `${'POST' | 'PUT' | 'PATCH' | 'DELETE'} ${string}`;
@@ -134,6 +137,10 @@ const BLOCKED: readonly Key[] = [
   // routes/owner-offer-holidays.ts: Feiertage der Angebote
   'POST /api/offer-holidays',
   'POST /api/offer-holidays/:id/archive',
+  // routes/ai-intake.ts: Annahme der Telefon-KI ein- und ausschalten, nicht entschieden
+  'PUT /api/ai-intake',
+  // routes/owner-transfer-phone.ts: Weiterleitungs-Nummer, nicht entschieden
+  'PUT /api/owner/transfer-phone',
 ];
 
 // Gesperrt und stillgelegt (ADR 0033): in `buildApp` nicht registriert. Kommen sie zurück, bleiben sie gesperrt.
@@ -158,10 +165,16 @@ const WITHOUT_SESSION: readonly Key[] = [
   'POST /api/voice/retell/functions',
 ];
 
-// Wege der Zugriffs-Sitzung selbst. Heute nur der Einlöse-Weg, ohne Sitzung; eine Freischaltung hier steht unten
-// ausdrücklich in `STAFF_ACCESS_ALLOW_WRITE`.
+// Wege der Zugriffs-Sitzung selbst: Einlösen und „Zugriff beenden“. Beide laufen ohne Sitzungs-Hook, deshalb braucht
+// keiner eine Freischaltung: Das Beenden erreicht die Betreiber-Sitzung auch nach deren Ablauf, damit Cookie und
+// Merker weggeräumt werden (ADR 0075 Nachtrag 2026-12-17 Punkt 4). Dass eine Betreiber-Sitzung den Weg erreicht und
+// den Zugriff beendet, zeigt `end-route.test.ts`. Eine Freischaltung hier stünde ausdrücklich in
+// `STAFF_ACCESS_ALLOW_WRITE`.
 const STAFF_ACCESS_PREFIX = '/api/staff-access';
-const STAFF_ACCESS_ROUTES: readonly Key[] = ['POST /api/staff-access/redeem'];
+const STAFF_ACCESS_ROUTES: readonly Key[] = [
+  'POST /api/staff-access/redeem',
+  'POST /api/staff-access/end',
+];
 const STAFF_ACCESS_ALLOW_WRITE: readonly Key[] = [];
 
 const OPERATOR_AREA_PREFIX = '/api/operator';
@@ -229,6 +242,7 @@ describe('write routes of the app and the operator access session', () => {
         totpKey: TOTP_KEY,
         checkSession: async () => true,
         customerAccess: {
+          restaurantOrigin: RESTAURANT_ORIGIN,
           store,
           audit: async () => undefined,
           sweep: { ticker: manualTicker().ticker },
@@ -268,7 +282,7 @@ describe('write routes of the app and the operator access session', () => {
     expect(leaks).toEqual([]);
   });
 
-  it('keeps the routes of the access session itself in their own list, today only the redeem route', () => {
+  it('keeps the routes of the access session itself in their own list, none of them opened', () => {
     const own = seen.filter(inStaffAccess);
     expect(sorted(own.map((route) => route.key))).toEqual(sorted(STAFF_ACCESS_ROUTES));
     expect(sorted(own.filter((route) => route.allowWrite).map((route) => route.key))).toEqual(
@@ -341,6 +355,7 @@ describe('the operator access session against the lists', () => {
         totpKey: TOTP_KEY,
         checkSession: async () => true,
         customerAccess: {
+          restaurantOrigin: RESTAURANT_ORIGIN,
           store,
           audit: async () => undefined,
           sweep: { ticker: manualTicker().ticker },

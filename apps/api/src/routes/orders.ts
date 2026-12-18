@@ -20,6 +20,7 @@ import { withTenant, type Tx } from '@fluvo/db';
 import {
   readCancelPrintOutcome,
   readCopyPrintStates,
+  readPrintedUnacknowledged,
   readReprintNotice,
   readReprintStates,
 } from '@fluvo/module-printing';
@@ -183,6 +184,29 @@ async function markReprintNotices<
   };
 }
 
+// „Unquittiert gedruckt“ (FA-06 2a) nur, wo der Drucker bestätigt hat: Der Kern kennt nur den Auslöser, ob etwas auf
+// Papier ist, weiß das Druck-Modul.
+async function keepConfirmedPrints<
+  P extends {
+    readonly orders: readonly {
+      readonly id: string;
+      readonly printed_unacknowledged?: true | undefined;
+    }[];
+  },
+>(tx: Tx, tenantId: string, page: P): Promise<P> {
+  const triggered = page.orders.filter((row) => row.printed_unacknowledged).map((row) => row.id);
+  if (triggered.length === 0) return page;
+  const confirmed = await readPrintedUnacknowledged(tx, { tenantId, orderIds: triggered });
+  return {
+    ...page,
+    orders: page.orders.map((row) => {
+      if (confirmed.has(row.id)) return row;
+      const { printed_unacknowledged: _unconfirmed, ...rest } = row;
+      return rest;
+    }),
+  };
+}
+
 // Die Seite einer Liste in einer Transaktion; offene und Tagesliste tragen den offenen Pflicht-Hinweis je Zeile.
 async function readListPage(
   tx: Tx,
@@ -194,11 +218,8 @@ async function readListPage(
   const { limit, onInvalidRow } = options;
   if (view === 'done') return readTodayOrders(tx, 'done', now, limit, { onInvalidRow });
   if (view === 'open') {
-    return markReprintNotices(
-      tx,
-      tenantId,
-      await readTodayOrders(tx, 'open', now, limit, { onInvalidRow }),
-    );
+    const page = await readTodayOrders(tx, 'open', now, limit, { onInvalidRow });
+    return markReprintNotices(tx, tenantId, await keepConfirmedPrints(tx, tenantId, page));
   }
   return markReprintNotices(tx, tenantId, await readDayOrders(tx, now, options));
 }

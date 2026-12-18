@@ -87,6 +87,17 @@ describe('ChangedBonOffer', () => {
     ).toBeTruthy();
   });
 
+  it('not acknowledged yet: it names the step that is missing', async () => {
+    const { container } = show(offerApi([{ status: 'refused', error: 'not_acknowledged' }]).api);
+
+    fireEvent.click(screen.getByRole('button', { name: PRINT }));
+
+    await screen.findByRole('button', { name: 'Fertig' });
+    expect(container.textContent).toContain(
+      'Noch nicht quittiert. Erst in der Übersicht quittieren, dann lässt sich der Bon unter „Heute“ neu drucken.',
+    );
+  });
+
   it('nothing printed and nothing waiting: a sentence that promises no print', async () => {
     const { container } = show(offerApi([{ status: 'refused', error: 'nothing_printed' }]).api);
 

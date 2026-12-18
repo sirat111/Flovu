@@ -13,12 +13,14 @@ import type { OrderPrintCopiesApi } from '../api/printing';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { keepFocusInside } from '../focus-trap';
 import { SheetPrintSaidRegion } from '../printing/print-said';
+import { BlockedLine, SheetReasonScope, useBlockedReasonId } from '../operator/write-lock';
 import { BlockedSaidRegion } from './BlockedSaidRegion';
 import {
   ADVANCE_ACTION,
   COMMAND_FAILURE_TEXT,
   UNPAID_ACTION_LABEL,
   UNLOCKED,
+  sheetPopupOf,
   type AddressSheetDetail,
   type BlockedSaid,
   type CommandFailure,
@@ -31,8 +33,10 @@ import { DetailContent, SheetError, type FailureKind } from './detail-content';
 import { CHANNEL_LABEL, formatCents, formatClock, formatDue } from './format';
 import { needsAcknowledgement } from './needs-ack';
 import { CopyStateNote } from '../today/CopyStateNote';
+import { SheetLiveNote } from '../live/SheetLiveNote';
 import { useSheetPrintStage, type SheetPrintStage } from './print-stage';
 import { useSheetEscape } from './use-sheet-escape';
+import { SheetHeadRow } from '../SheetHead';
 
 // Detail-Blatt einer Bestellung (Prototyp annahme-uebersicht, Baustein Sheet): modal, mit Überschrift
 // „Bestellung <Nr>", Escape und „Schließen". Lädt das Detail selbst; jeder Fehlerweg hat eine Fläche
@@ -165,7 +169,16 @@ function useLatestState(
   return stateRef;
 }
 
-export function OrderDetailSheet({
+// Der Grund der Sperre im Kopf gilt für das ganze Blatt, auch für die Verweise, die der Rumpf ausrechnet.
+export function OrderDetailSheet(props: OrderDetailSheetProps) {
+  return (
+    <SheetReasonScope>
+      <OrderDetailSheetBody {...props} />
+    </SheetReasonScope>
+  );
+}
+
+function OrderDetailSheetBody({
   api,
   orderId,
   orderNumber,
@@ -307,14 +320,15 @@ export function OrderDetailSheet({
         // Liegt eine Ebene darüber, schließt die ihren Fokus selbst ein.
         onKeyDown={layer === 'top' ? keepFocusInside : undefined}
       >
-        <div className="sheet__head">
+        <SheetHeadRow>
           <h2 id={titleId} ref={headingRef} tabIndex={-1}>
             {number === null ? 'Bestellung' : `Bestellung ${number}`}
           </h2>
           <button type="button" className="btn sheet__close" data-detail-close onClick={onClose}>
             Schließen
           </button>
-        </div>
+        </SheetHeadRow>
+        <SheetLiveNote headingRef={headingRef} />
         {notice}
         <SheetBody
           state={state}
@@ -388,9 +402,13 @@ function SheetBody({
     <>
       {state.order.status === 'received' ? (
         <Stages order={state.order} timezone={timezone} printStage={printStage} />
-      ) : OPEN_STATES.includes(state.order.status) && !needsAcknowledgement(state.order) ? (
+      ) : OPEN_STATES.includes(state.order.status) ? (
         // Weitere offene Zustände (ADR 0015) haben keine Wellen-Stufen; der Stand der Exemplare steht trotzdem da.
-        <NotPrintedNotes notPrinted={printStage.notPrinted} timezone={timezone} />
+        <NotPrintedNotes
+          notPrinted={printStage.notPrinted}
+          timezone={timezone}
+          waitsForAcknowledgement={needsAcknowledgement(state.order)}
+        />
       ) : null}
       <DetailContent order={state.order} timezone={timezone} />
       {state.order.status === 'received' ? (
@@ -414,8 +432,8 @@ function SheetBody({
 
 // Wellen-Stufen wie im Prototyp (`stages()`), ohne Restzeit. Nach dem Quittieren nennt die zweite Stufe den Stand des
 // Bons aus dem Zustand der Exemplare (`print-stage`); solange er nicht geladen ist, steht nur „Quittiert“ da — nie eine
-// Druck-Behauptung, die nicht vom Server kommt. Ist ein Exemplar nicht gedruckt, steht darunter je Exemplar Ursache und
-// Handgriff.
+// Druck-Behauptung, die nicht vom Server kommt. Vor dem Quittieren steht er daneben, wenn der Bon schon von selbst kam
+// (FA-06 2a). Ist ein Exemplar nicht gedruckt, steht darunter je Exemplar Ursache und Handgriff.
 function Stages({
   order,
   timezone,
@@ -443,7 +461,9 @@ function Stages({
         </li>
         <li>
           <b>{needsAck ? 'Quittieren' : 'Quittiert'}</b>
-          {needsAck ? 'noch offen' : printStage.text}
+          {needsAck
+            ? ['noch offen', printStage.text].filter((part) => part !== null).join(' · ')
+            : printStage.text}
         </li>
         <li>
           <b>{last}</b>
@@ -451,7 +471,11 @@ function Stages({
           {order.due_at !== null ? ` · ${formatDue(order.due_at, timezone)}` : null}
         </li>
       </ol>
-      {needsAck ? null : <NotPrintedNotes notPrinted={printStage.notPrinted} timezone={timezone} />}
+      <NotPrintedNotes
+        notPrinted={printStage.notPrinted}
+        timezone={timezone}
+        waitsForAcknowledgement={needsAck}
+      />
     </div>
   );
 }
@@ -460,9 +484,11 @@ function Stages({
 function NotPrintedNotes({
   notPrinted,
   timezone,
+  waitsForAcknowledgement,
 }: {
   readonly notPrinted: SheetPrintStage['notPrinted'];
   readonly timezone: string;
+  readonly waitsForAcknowledgement: boolean;
 }) {
   if (notPrinted.length === 0) return null;
   return (
@@ -473,6 +499,7 @@ function NotPrintedNotes({
           copy={copy}
           state={{ state: 'not_printed', reason }}
           timezone={timezone}
+          waitsForAcknowledgement={waitsForAcknowledgement}
           page="orders"
         />
       ))}
@@ -509,9 +536,10 @@ function SheetActions({
   const whyId = useId();
   const busy = lock.acknowledgingId === order.id;
   const disabled = lock.locked || undefined;
-  // Das Blatt verdeckt die Papier-Meldung der Liste: der Grund einer Sperre steht hier selbst.
-  const blocked = lock.blockedReason !== undefined;
-  const why = blocked ? whyId : undefined;
+  // Das Blatt verdeckt die Papier-Meldung der Liste: der Grund einer Sperre steht hier selbst; die Sperre des
+  // Betreiber-Zugriffs nennt schon der Kopf des Blatts.
+  const blockedReason = lock.blockedReason ?? null;
+  const why = useBlockedReasonId(blockedReason, whyId);
   const target: OrderTarget = {
     id: order.id,
     orderNumber: order.order_number,
@@ -523,11 +551,7 @@ function SheetActions({
   const mainDescribedBy = [why, atCounter ? payId : undefined].filter(Boolean).join(' ');
   return (
     <div className="sheet__actions">
-      {blocked ? (
-        <p className="blocked" id={whyId}>
-          {lock.blockedReason}
-        </p>
-      ) : null}
+      <BlockedLine why={blockedReason} id={whyId} />
       {atCounter ? (
         <p className="sheet__pay" id={payId}>
           <span>
@@ -555,7 +579,7 @@ function SheetActions({
         <button
           type="button"
           className="btn btn--primary btn--big"
-          aria-haspopup="dialog"
+          aria-haspopup={sheetPopupOf(lock)}
           aria-describedby={mainDescribedBy === '' ? undefined : mainDescribedBy}
           aria-disabled={disabled}
           onClick={(event) => onAdvance(target, event.currentTarget)}
@@ -568,15 +592,10 @@ function SheetActions({
           <button
             type="button"
             className="btn"
-            aria-haspopup="dialog"
+            aria-haspopup={sheetPopupOf(lock)}
             aria-disabled={disabled}
             aria-describedby={why}
-            onClick={(event) =>
-              onAddress(target, event.currentTarget, {
-                customer: order.customer,
-                total_cents: order.total_cents,
-              })
-            }
+            onClick={(event) => onAddress(target, event.currentTarget, order)}
           >
             Adresse nachtragen
           </button>
@@ -585,7 +604,7 @@ function SheetActions({
           <button
             type="button"
             className="btn"
-            aria-haspopup="dialog"
+            aria-haspopup={sheetPopupOf(lock)}
             aria-disabled={disabled}
             aria-describedby={why}
             onClick={(event) => onTime(target, event.currentTarget)}
@@ -608,7 +627,7 @@ function SheetActions({
           <button
             type="button"
             className="btn"
-            aria-haspopup="dialog"
+            aria-haspopup={sheetPopupOf(lock)}
             aria-disabled={disabled}
             aria-describedby={why}
             onClick={(event) => onNote(target, event.currentTarget, order)}
@@ -619,7 +638,7 @@ function SheetActions({
         <button
           type="button"
           className="btn"
-          aria-haspopup="dialog"
+          aria-haspopup={sheetPopupOf(lock)}
           aria-disabled={disabled}
           aria-describedby={why}
           onClick={(event) => onEnd('unpaid', target, event.currentTarget, order)}
@@ -629,7 +648,7 @@ function SheetActions({
         <button
           type="button"
           className="btn"
-          aria-haspopup="dialog"
+          aria-haspopup={sheetPopupOf(lock)}
           aria-disabled={disabled}
           aria-describedby={why}
           onClick={(event) => onEnd('cancel', target, event.currentTarget, order)}

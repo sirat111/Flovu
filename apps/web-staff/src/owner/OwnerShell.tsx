@@ -20,6 +20,7 @@ import { useWorkHold } from '../pwa/work-holds';
 import { ARCHIVE_TOGGLE_KEY, ArchivedPanel } from './ArchivedPanel';
 import { ArchivedPriceSheet, type ArchivedPricePlan } from './ArchivedPriceSheet';
 import { CategoriesSheet, SizesSheet } from './CategoriesSheet';
+import { useChangeLock } from './change-lock';
 import {
   choiceFailureText,
   choiceSavedText,
@@ -170,8 +171,7 @@ export function OwnerShell({
     pendingFocusRef.current = { key, untilLoad };
   }, []);
 
-  const blockedReason =
-    connection === 'offline' ? OFFLINE_WHY : connection === 'degraded' ? DEGRADED_WHY : null;
+  const blockedReason = useChangeLock(connection, OFFLINE_WHY, DEGRADED_WHY);
   const { backCount } = useOutageChanges(connection);
 
   const priceTarget =

@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { OrderDetail } from '@fluvo/schemas';
 import {
+  NOTICE_AFTER_ACKNOWLEDGING_TEXT,
   NOTICE_UNRECORDABLE_TEXT,
+  NOTICE_WRITE_LOCKED_TEXT,
   ReprintNoticeDialog,
   reprintDoneText,
   settledElsewhereClosing,
@@ -10,6 +12,8 @@ import {
 } from '../amend/ReprintNoticeDialog';
 import type { OrderChangedBonApi } from '../api/order-changed-bon';
 import { formatAddressLine } from '../orders/format';
+import { needsAcknowledgement } from '../orders/needs-ack';
+import { useWriteLock } from '../operator/write-lock';
 import { useNoticeHeldBack } from '../orders/use-detail-reprint';
 import type { DetailState } from './sheet-state';
 
@@ -20,8 +24,8 @@ import type { DetailState } from './sheet-state';
 // das Blatt die Bestellung neu und reicht deren Adresse nach. Scheitert dieses stille Neuladen oder läuft es noch,
 // bleibt der Dialog beim zuletzt gelesenen Stand stehen; erst ein gelesenes Detail ohne Hinweis schließt ihn. Ist die
 // Wahl sicher nicht protokolliert oder unklar, ob sie ankam, bleibt die Aufforderung im Blatt stehen, bis es schließt.
-// Ohne Zugang für die Wahl steht sie von Anfang an da. Was der Dialog schon angesagt hat, sagt das Blatt nicht noch
-// einmal.
+// Ohne Zugang für die Wahl steht sie von Anfang an da, im Betreiber-Zugriff (ADR 0075) mit dessen Grund statt einer
+// Aufforderung. Was der Dialog schon angesagt hat, sagt das Blatt nicht noch einmal.
 
 export interface TodayReprint {
   readonly inert: boolean;
@@ -97,6 +101,18 @@ function useLastReadOrder(detail: DetailState, orderId: string): OrderDetail | n
   return last;
 }
 
+// Was ohne Dialog im Blatt steht: erst quittieren (der Bon kam von selbst, FA-06 2a), oder hier lässt sich nicht wählen.
+function silentRequest(
+  order: OrderDetail | null,
+  canRecord: boolean,
+  locked: boolean,
+): string | null {
+  if (order?.reprint_notice === undefined) return null;
+  if (locked) return NOTICE_WRITE_LOCKED_TEXT;
+  if (needsAcknowledgement(order)) return NOTICE_AFTER_ACKNOWLEDGING_TEXT;
+  return canRecord ? null : NOTICE_UNRECORDABLE_TEXT;
+}
+
 export function useTodayReprint(
   detail: DetailState,
   orderId: string,
@@ -121,10 +137,13 @@ export function useTodayReprint(
   const order = useLastReadOrder(detail, orderId);
   const notice = order?.reprint_notice;
   const isUnrecorded = unrecorded?.orderId === orderId;
+  const locked = useWriteLock() !== null;
+  const silent = silentRequest(order, api !== undefined, locked);
   const open =
     order !== null &&
     notice !== undefined &&
     api !== undefined &&
+    silent === null &&
     !isUnrecorded &&
     (decided?.read !== order || notice.notice_seq > decided.seq);
   const onExpiredChange = useNoticeHeldBack(open);
@@ -132,16 +151,12 @@ export function useTodayReprint(
   const sayText = (text: string) => setSaid((last) => ({ id: (last?.id ?? 0) + 1, text }));
   const choseHere = useSettledElsewhere(open, detail.kind === 'not_found', order, sayText);
 
-  const text = isUnrecorded
-    ? reprintDoneText(unrecorded.closing)
-    : notice !== undefined && api === undefined
-      ? NOTICE_UNRECORDABLE_TEXT
-      : null;
-  // Ohne Zugang für die Wahl hat kein Dialog die Aufforderung gesagt: Das Blatt sagt sie einmal je Bestellung an.
-  const [unrecordableSaidFor, setUnrecordableSaidFor] = useState<string | null>(null);
-  if (text === NOTICE_UNRECORDABLE_TEXT && unrecordableSaidFor !== orderId) {
-    setUnrecordableSaidFor(orderId);
-    sayText(NOTICE_UNRECORDABLE_TEXT);
+  const text = isUnrecorded ? reprintDoneText(unrecorded.closing) : silent;
+  // Kein Dialog hat die Aufforderung gesagt: Das Blatt sagt sie einmal je Bestellung an.
+  const [silentSaidFor, setSilentSaidFor] = useState<string | null>(null);
+  if (text !== null && text === silent && silentSaidFor !== orderId) {
+    setSilentSaidFor(orderId);
+    sayText(text);
   }
   // Die Aufforderung steht still im Blatt, in keiner Live-Region: Der Dialog hat sie eben angesagt, ein zweites Mal
   // käme sie bei jedem Neulesen wieder. Die Ansage nach einer Wahl steht in einer Region, die immer da ist.

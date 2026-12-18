@@ -229,6 +229,21 @@ function retentionLogText(change: RetentionChange): string {
   return `Löschfrist geändert: ${parts.join(', ')}`;
 }
 
+type SettingChange = Extract<
+  OwnerLogChange,
+  { readonly type: 'tenant.retention_changed' | 'voice_intake.switched' }
+>;
+
+function isSettingChange(change: OwnerLogChange): change is SettingChange {
+  return change.type === 'tenant.retention_changed' || change.type === 'voice_intake.switched';
+}
+
+// Einstellungen des Restaurants ausserhalb von Karte und Zeiten: Loeschfrist und Schalter der KI-Annahme.
+function settingLogText(change: SettingChange): string {
+  if (change.type === 'tenant.retention_changed') return retentionLogText(change);
+  return change.to ? 'KI-Annahme eingeschaltet' : 'KI-Annahme ausgeschaltet';
+}
+
 function isOfferChange(change: OwnerLogChange): change is OfferChange {
   return change.type.startsWith('menu_offer.');
 }
@@ -292,7 +307,7 @@ function operatorAccessText(change: OperatorAccessChange): string {
 function changeLogText(change: Exclude<OwnerLogChange, OperatorAccessChange>): string {
   if ('order' in change) return orderLogText(change);
   if (isOfferChange(change)) return offerLogText(change);
-  if (change.type === 'tenant.retention_changed') return retentionLogText(change);
+  if (isSettingChange(change)) return settingLogText(change);
   switch (change.type) {
     case 'menu_item.created':
       return `${change.item ?? GONE.item} neu auf der Karte`;

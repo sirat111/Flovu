@@ -11,6 +11,8 @@ import { keepFocusInside } from '../focus-trap';
 import { PrinterIcon } from '../icons';
 import { useHeldBackSignal } from '../new-order/use-sheet-history';
 import { formatCents } from '../orders/format';
+import { SheetLiveNote } from '../live/SheetLiveNote';
+import { BlockedLine, useBlockedReasonId, WRITE_LOCK_REASON } from '../operator/write-lock';
 import { NO_PRINTER_TEXT } from './ChangedBonOffer';
 
 // Pflicht-Hinweis (FA-11 3d, ADR 0022 Punkt 9, Prototyp annahme-bestellung `reprintSheet`): Von einer Lieferung liegt
@@ -145,6 +147,13 @@ function holdText({ usable, again }: HoldChoices): HoldText {
 // Meldet der Server den Pflicht-Hinweis, die Ansicht kann die Wahl aber nicht protokollieren: nicht still verschwinden.
 export const NOTICE_UNRECORDABLE_TEXT =
   'Der Bon des Fahrers ist schon gedruckt und stimmt nicht mehr. Den Fahrer bitte selbst informieren.';
+// Der Bon kam ohne Quittieren (FA-06 2a) und stimmt nicht mehr: Neu gedruckt wird erst nach dem Quittieren. Bis dahin
+// öffnet keine Ansicht den Hinweis, sie zeigt diesen Satz; der Hinweis bleibt beim Server offen und kommt danach.
+export const NOTICE_AFTER_ACKNOWLEDGING_TEXT =
+  'Der gedruckte Bon stimmt nicht mehr. Erst in der Übersicht quittieren, dann die Bestellung öffnen und neu drucken.';
+// Im Betreiber-Zugriff (ADR 0075) öffnet keine Ansicht den Hinweis: Jede Wahl ändert etwas. Das Blatt zeigt still
+// diesen Satz; der Hinweis bleibt beim Server offen, bis das Restaurant wählt.
+export const NOTICE_WRITE_LOCKED_TEXT = `Der gedruckte Bon stimmt nicht mehr. ${WRITE_LOCK_REASON}`;
 const BUSY_TEXT =
   'Der Drucker druckt gerade einen Bon dieser Bestellung. Gleich noch einmal tippen.';
 // Der Ausweg nennt die Ursache: „Keine Verbindung“ nur, wenn die App den Server wirklich nicht erreichte.
@@ -222,11 +231,20 @@ function Totals({ notice }: { readonly notice: ReprintNotice }) {
 }
 
 function Title({ id, notice }: { readonly id: string; readonly notice: ReprintNotice }) {
-  if (notice.reason !== 'amount') return <h2 id={id}>{titleOf(notice)}</h2>;
+  const headingRef = useRef<HTMLHeadingElement>(null);
   return (
-    <h2 id={id}>
-      Betrag geändert: <Totals notice={notice} />
-    </h2>
+    <>
+      <h2 id={id} ref={headingRef} tabIndex={-1}>
+        {notice.reason === 'amount' ? (
+          <>
+            Betrag geändert: <Totals notice={notice} />
+          </>
+        ) : (
+          titleOf(notice)
+        )}
+      </h2>
+      <SheetLiveNote headingRef={headingRef} />
+    </>
   );
 }
 
@@ -292,6 +310,9 @@ function afterOutcome(outcome: ReprintDecisionOutcome): After {
         return { kind: 'said', text: BUSY_TEXT, close: false };
       }
       if (outcome.error === 'no_printer') return { kind: 'no_printer' };
+      if (outcome.error === 'not_acknowledged') {
+        return { kind: 'said', text: NOTICE_AFTER_ACKNOWLEDGING_TEXT, close: null };
+      }
       if (outcome.error === 'nothing_to_decide') {
         return { kind: 'said', text: SETTLED_TEXT, close: 'nothing_to_decide', tone: 'note' };
       }
@@ -515,18 +536,15 @@ function CancelChoice({
   locked,
 }: CancelChoiceProps & { readonly locked: boolean }) {
   const whyId = useId();
+  const blockedBy = useBlockedReasonId(blockedReason, whyId);
   return (
     <>
-      {blockedReason === null ? null : (
-        <p className="blocked" id={whyId}>
-          {blockedReason}
-        </p>
-      )}
+      <BlockedLine why={blockedReason} id={whyId} />
       <button
         type="button"
         className="btn"
         aria-disabled={locked || blockedReason !== null || undefined}
-        aria-describedby={blockedReason === null ? undefined : whyId}
+        aria-describedby={blockedBy}
         onClick={(event) => {
           if (blockedReason !== null) onBlockedTap();
           else if (!locked) onCancel(event.currentTarget);

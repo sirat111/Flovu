@@ -131,7 +131,7 @@ async function buildTestApp(clock: Clock, store?: StaffAccessStore): Promise<Tes
       },
     });
   }
-  // Freigeschaltete Route, wie „Zugriff beenden".
+  // Eine für die Zugriffs-Sitzung freigeschaltete ändernde Route.
   app.post(
     '/leave',
     { preHandler: [app.requireSession], config: { operatorAccess: 'allow-write' } },

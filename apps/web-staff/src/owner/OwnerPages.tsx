@@ -1,6 +1,7 @@
-import type { SessionInfo } from '@fluvo/schemas';
+import type { SessionResponse } from '@fluvo/schemas';
 import type { OwnerClosingApi } from '../api/owner-closing';
 import type { OwnerCustomerDataApi } from '../api/owner-customer-data';
+import type { AiIntakeApi } from '../api/ai-intake';
 import type { OwnerRetentionApi } from '../api/owner-retention';
 import type { OwnerDayApi } from '../api/owner-day';
 import type { OwnerHoursApi } from '../api/owner-hours';
@@ -12,8 +13,10 @@ import type { OrdersApi } from '../api/orders';
 import type { OwnerStaffApi } from '../api/owner-staff';
 import type { OwnerZonesApi } from '../api/owner-zones';
 import type { ConnectionStatus } from '../connectivity/connectivity';
+import { displayNameOf, isOperatorSession } from '../operator/session';
 import type { OwnerView } from '../view-url';
 import type { OwnerLeave } from './owner-leave';
+import { OwnerAiIntake } from './OwnerAiIntake';
 import { OwnerClosing } from './OwnerClosing';
 import { OwnerCustomerData } from './OwnerCustomerData';
 import { OwnerHours } from './OwnerHours';
@@ -31,7 +34,8 @@ import { OwnerZones } from './OwnerZones';
 
 export interface OwnerPagesProps {
   readonly view: OwnerView;
-  readonly session: SessionInfo;
+  // Sitzung des Inhabers oder des Betreibers im Betrieb (ADR 0075).
+  readonly session: SessionResponse;
   readonly menuApi: OwnerMenuApi;
   readonly dayApi: OwnerDayApi;
   readonly closingApi: OwnerClosingApi;
@@ -46,6 +50,7 @@ export interface OwnerPagesProps {
   readonly logApi: OwnerLogApi;
   readonly customerDataApi: OwnerCustomerDataApi;
   readonly retentionApi: OwnerRetentionApi;
+  readonly aiIntakeApi: AiIntakeApi;
   readonly orderApi: OwnerOrderApi;
   // Gezeigte Bestellung der Lese-Ansicht; `null`, solange keine offen ist.
   readonly orderId: string | null;
@@ -69,6 +74,15 @@ export interface OwnerPagesProps {
   readonly onSheetChange: (open: boolean) => void;
 }
 
+// Wer im Profil steht: die Person des Restaurants oder der Betreiber im Betrieb (ADR 0075), dann ohne Abmelden.
+function profileOf(session: SessionResponse) {
+  return {
+    name: displayNameOf(session),
+    operator: isOperatorSession(session),
+    restaurantName: session.restaurant.name,
+  };
+}
+
 export function OwnerPages({
   view,
   session,
@@ -84,6 +98,7 @@ export function OwnerPages({
   logApi,
   customerDataApi,
   retentionApi,
+  aiIntakeApi,
   orderApi,
   orderId,
   orderBackTo,
@@ -127,6 +142,7 @@ export function OwnerPages({
           onShowStaff={() => onNavigate('staff')}
           onShowLog={() => onNavigate('log')}
           onShowCustomers={() => onNavigate('customers')}
+          onShowAi={() => onNavigate('ai')}
           onShowOrder={(id) => onShowOrder(id, 'overview')}
           returnToOrderId={returnToOrderId}
           onReturnFocusDone={onReturnFocusDone}
@@ -184,6 +200,17 @@ export function OwnerPages({
           {...settings}
         />
       );
+    case 'ai':
+      return (
+        <OwnerAiIntake
+          api={aiIntakeApi}
+          connection={connection}
+          timezone={session.timezone}
+          refreshKey={session.server_time}
+          onSessionExpired={onSessionExpired}
+          onShowOverview={() => onNavigate('overview')}
+        />
+      );
     case 'order':
       // Je Bestellung eine eigene Seite: ein Wechsel beginnt mit leerem Stand und Fokus auf der Überschrift.
       return orderId === null ? null : (
@@ -201,8 +228,7 @@ export function OwnerPages({
     case 'profile':
       return (
         <OwnerProfile
-          name={session.user.display_name}
-          restaurantName={session.restaurant.name}
+          {...profileOf(session)}
           leave={leave}
           onLeave={onLeave}
           onShowOverview={() => onNavigate('overview')}

@@ -9,6 +9,8 @@ import {
   createClientErrorReporter,
   installClientErrorReporter,
 } from './error-report/client-error-report';
+import { createBrowserLive } from './live/browser-live';
+import { planStart } from './operator/start-plan';
 import { createIndexedDbSnapshotStorage } from './outage/indexeddb-storage';
 import { APP_VERSION } from './pwa/app-version';
 import { startBrowserAppUpdate } from './pwa/browser-app-update';
@@ -25,30 +27,34 @@ if (!rootEl) {
 // Referenz, damit der jitless-Import nicht wegtree-shaked wird und garantiert zuerst laeuft.
 if (!JITLESS_CONFIGURED) throw new Error('zod jitless not configured');
 
-// Fehler der App gehen an den eigenen Meldeweg des Servers (ADR 0060), nur Werte aus festen Listen. Vor der
-// Anmeldung weist der Server sie ab; ohne Netz wird verworfen.
-installClientErrorReporter(
-  createClientErrorReporter({
-    fetchImpl: (input, init) => window.fetch(input, init),
-    version: APP_VERSION,
-    now: () => Date.now(),
-    schedule: (callback, delayMs) => {
-      window.setTimeout(callback, delayMs);
-    },
-    isOnline: () => navigator.onLine,
-  }),
-);
-
-// Das gewählte Thema dieses Geräts vor dem ersten Zeichnen, damit nichts im falschen Thema aufblitzt.
-applyThemeChoice(readThemeChoice());
-
-// Service Worker registrieren und neue Fassungen uebernehmen (Fehlerbehandlung dort, kein Inline-Skript).
-// Nur im gebauten Stand: sw.js entsteht erst beim Build; im Entwicklungsserver gaebe es die Datei nicht und
-// jede Seite meldete einen Registrierungsfehler.
 const workHolds = createWorkHolds();
-const appUpdate = import.meta.env.PROD
-  ? startBrowserAppUpdate(workHolds, () => window.location.reload())
-  : null;
+// Im Betreiber-Zugriff (Merker-Cookie, ADR 0075) richtet der Start davon nichts ein; siehe `planStart`.
+const start = planStart({
+  cookie: document.cookie,
+  // Fehler der App gehen an den eigenen Meldeweg des Servers (ADR 0060), nur Werte aus festen Listen. Vor der
+  // Anmeldung weist der Server sie ab; ohne Netz wird verworfen.
+  installErrorReporter: () =>
+    installClientErrorReporter(
+      createClientErrorReporter({
+        fetchImpl: (input, init) => window.fetch(input, init),
+        version: APP_VERSION,
+        now: () => Date.now(),
+        schedule: (callback, delayMs) => {
+          window.setTimeout(callback, delayMs);
+        },
+        isOnline: () => navigator.onLine,
+      }),
+    ),
+  // Das gewählte Thema dieses Geräts vor dem ersten Zeichnen, damit nichts im falschen Thema aufblitzt.
+  applyStoredTheme: () => applyThemeChoice(readThemeChoice()),
+  // Service Worker registrieren und neue Fassungen uebernehmen (Fehlerbehandlung dort, kein Inline-Skript).
+  // Nur im gebauten Stand: sw.js entsteht erst beim Build; im Entwicklungsserver gaebe es die Datei nicht und
+  // jede Seite meldete einen Registrierungsfehler.
+  startAppUpdate: () =>
+    import.meta.env.PROD ? startBrowserAppUpdate(workHolds, () => window.location.reload()) : null,
+  createSnapshotStorage: createIndexedDbSnapshotStorage,
+  createLive: createBrowserLive,
+});
 
 createRoot(rootEl).render(
   <StrictMode>
@@ -56,8 +62,10 @@ createRoot(rootEl).render(
     <ErrorBoundary catchRejections={false}>
       <App
         workHolds={workHolds}
-        snapshotStorage={createIndexedDbSnapshotStorage()}
-        {...(appUpdate === null ? {} : { updateStatus: appUpdate })}
+        staffAccessMark={start.staffAccessMark}
+        {...(start.live === null ? {} : { live: start.live })}
+        {...(start.snapshotStorage === null ? {} : { snapshotStorage: start.snapshotStorage })}
+        {...(start.updateStatus === null ? {} : { updateStatus: start.updateStatus })}
       />
     </ErrorBoundary>
   </StrictMode>,

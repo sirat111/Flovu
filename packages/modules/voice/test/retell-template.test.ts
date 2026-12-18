@@ -14,8 +14,10 @@ import {
   RETELL_QUOTE_OUTCOME_FIELDS,
   RETELL_QUOTE_VARIABLE_FIELDS,
   RETELL_QUOTE_VARIABLES,
+  RETELL_MODELS,
   RETELL_SETUP_LIMITS,
   RetellCreateOrderParametersSchema,
+  RetellModelSchema,
   RetellSetupSchema,
   type RetellFlow,
   type RetellNode,
@@ -37,7 +39,7 @@ import {
 // Die Vorlage im Retell-Adapter (ADR 0068 Punkt 1): aus einer `AgentSpec` die Einrichtung als Daten, Ablauf nach
 // Variante A des Studios. Geprüft werden Regeln, nicht Wortlaute — außer der KI-Ansage S1, die wörtlich und als erster
 // Satz kommt ([FEST 14]). Herkunft der Werte: Leitplanken R1–R14 (`retell-ai/flow/bestellung/leitplanken.md`),
-// Fristen aus `funktionen.md` §1, Modell nach E27. Erfundene Namen, Server unter `.invalid`.
+// Fristen aus `funktionen.md` §1, Modell nach E31 und E32. Erfundene Namen, Server unter `.invalid`.
 
 // R8 und `funktionen.md` §1: die drei Prüf-Funktionen mit 4 s und ohne Wiederholung, `create_order` mit 8 s und genau
 // einer Wiederholung (ADR 0070 Punkt 4). Die Übergabe an einen Menschen beantwortet der Server heute nicht. Die gemerkte
@@ -88,9 +90,7 @@ describe('buildRetellSetup', () => {
         startNode(flow).instruction?.text ?? '',
         flow.default_dynamic_variables,
       );
-      expect(spoken).toMatch(
-        /^Hallo, Sie sprechen mit dem KI-Assistenten von Trattoria Probe \(erfunden\)\. /,
-      );
+      expect(spoken).toMatch(/^KI-Assistent von Trattoria Probe \(erfunden\)\. /);
       expect(spoken.endsWith('Was darf es sein?')).toBe(true);
       expect(flow.default_dynamic_variables['restaurant_name']).toBe(RESTAURANT_NAME);
     });
@@ -150,9 +150,60 @@ describe('buildRetellSetup', () => {
     expect(generated().agent.language).toBe('de-DE');
   });
 
-  it('uses the model of the template', () => {
-    expect(RETELL_MODEL).toBe('gpt-4.1');
-    expect(generated().flow.model_config.primary.model).toBe(RETELL_MODEL);
+  describe('the language model', () => {
+    // Die Vorlage nimmt ihr Modell aus einer festen Liste erlaubter Text-Modelle (`cascading`), Standard
+    // `gpt-6.1-terra`, `gpt-4.1` als geprüfter Rückweg (ADR 0068).
+    it('takes it from a fixed list of text models, with gpt-6.1-terra as the default', () => {
+      expect([...RETELL_MODELS]).toEqual(['gpt-6.1-terra', 'gpt-4.1']);
+      expect(RetellModelSchema.options).toEqual([...RETELL_MODELS]);
+      expect(RETELL_SETUP_LIMITS.model).toBe('gpt-6.1-terra');
+      expect(RetellModelSchema.safeParse(RETELL_SETUP_LIMITS.model).success).toBe(true);
+      expect(RETELL_MODEL).toBe(RETELL_SETUP_LIMITS.model);
+    });
+
+    it('accepts no model outside the list', () => {
+      for (const model of ['gpt-5', 'gpt-4.1-mini', 'gpt-realtime', '']) {
+        expect(RetellModelSchema.safeParse(model).success).toBe(false);
+      }
+    });
+
+    it('sets the default as a cascading text model, at temperature 0', () => {
+      expect(generated().flow.model_config).toEqual({
+        type: 'cascading',
+        primary: { model: 'gpt-6.1-terra' },
+        temperature: 0,
+      });
+    });
+
+    // Retell schaltet die alten Modellfelder ab; gesendet wird das Modell nur in `model_config.primary.model`.
+    it('sends none of the old model fields, at no depth of flow or agent', () => {
+      const LEGACY = new Set([
+        'model',
+        'model_choice',
+        'model_temperature',
+        's2s_model',
+        'backup_model',
+      ]);
+      const found: string[] = [];
+      const walk = (value: unknown, path: string): void => {
+        if (Array.isArray(value)) {
+          value.forEach((item, i) => {
+            walk(item, `${path}[${String(i)}]`);
+          });
+          return;
+        }
+        if (typeof value !== 'object' || value === null) return;
+        for (const [key, inner] of Object.entries(value)) {
+          const at = `${path}.${key}`;
+          if (LEGACY.has(key) && at !== 'flow.model_config.primary.model') found.push(at);
+          walk(inner, at);
+        }
+      };
+      const { flow, agent } = generated();
+      walk(flow, 'flow');
+      walk(agent, 'agent');
+      expect(found).toEqual([]);
+    });
   });
 
   describe('functions', () => {
@@ -309,6 +360,21 @@ describe('handing over without a broken promise', () => {
     expect(node?.instruction?.text ?? '').not.toMatch(PROMISE);
     expect(JSON.stringify(node?.['global_node_setting'])).toMatch(/Mensch/);
     expect(JSON.stringify(node?.['global_node_setting'])).toMatch(/beschwer/);
+  });
+
+  // Ein Gast, der stockt („Mein Name ist … äh …“), ist nicht unverständlich; sonst endet das Gespräch nach zwei
+  // abgeschnittenen Runden ohne Bestellung.
+  it('does not take an unfinished sentence for something it cannot understand', () => {
+    const { flow } = generated();
+    const setting = flow.nodes.find((node) => 'global_node_setting' in node)?.[
+      'global_node_setting'
+    ];
+    const text = JSON.stringify(setting);
+    expect(text).toContain('zweimaligem Nachfragen unverständlich');
+    expect(text).toContain(
+      'Ein abgebrochener oder unvollständiger Satz zählt nicht als unverständlich.',
+    );
+    expect(text).toContain('Mein Name ist … äh …');
   });
 });
 
@@ -559,6 +625,13 @@ describe('extras, removed ingredients and allergens in the prompt', () => {
       ),
     ];
   };
+  const checkParameter = (field: string): string => {
+    const check = generated().flow.tools.find((t) => t.name === 'check_menu_item');
+    const child = (value: unknown, key: string): unknown =>
+      typeof value === 'object' && value !== null ? Reflect.get(value, key) : undefined;
+    const text = child(child(child(check?.parameters, 'properties'), field), 'description');
+    return typeof text === 'string' ? text : '';
+  };
 
   // Die Vorlage nimmt keine Notizen an; ein Satz ueber Notizen liesse die KI eine suchen.
   it('checks every extra and every removal with check_menu_item, without speaking of notes', () => {
@@ -572,11 +645,16 @@ describe('extras, removed ingredients and allergens in the prompt', () => {
   it('after every question replaces only the asked detail and sends everything else about the dish again', () => {
     const text = prompts().join('\n');
     expect(text).toContain(
-      'Nach jeder Rückfrage des Systems (Größe, Wahl, Gericht, Extra, Zutat) ersetzt du nur die erfragte Angabe durch die Kennung und gibst alle übrigen Angaben zum Gericht wieder mit.',
+      'Nach jeder anderen Rückfrage des Systems (Wahl, Gericht, Extra, Zutat) ersetzt du nur die erfragte Angabe durch die Kennung und gibst alle übrigen Angaben zum Gericht wieder mit.',
     );
+    // Die Größe ordnet der Server aus den Worten des Gastes zu (Regel 5); keine Regel lässt das Modell sie als Kennung
+    // nachreichen.
+    expect(text).not.toContain('(Größe, Wahl, Gericht, Extra, Zutat) ersetzt du');
+    // Größe als Name und als Kennung zugleich lehnt das Schema ab; bei neuer Größe fällt die alte Kennung weg.
     expect(text).toContain(
-      'Ändert sich etwas am Gericht (Größe, Wahl, Extra, „ohne"), prüf es neu mit allen bisherigen Kennungen und der neuen Angabe; sonst prüf dasselbe nicht noch einmal.',
+      'Ändert sich etwas am Gericht (Größe, Wahl, Extra, „ohne"), prüf es neu mit den bisherigen Kennungen und der neuen Angabe. Bleibt die Größe gleich, gibst du variant_id mit; ändert sie sich, lässt du variant_id weg und gibst die Worte des Gastes zur Größe als size mit. size und variant_id gibst du nie zusammen mit. Sonst prüf dasselbe nicht noch einmal.',
     );
+    expect(text).not.toContain('mit allen bisherigen Kennungen');
     // Eine Regel je Fall: kein zweiter Satz, der dasselbe anders sagt.
     expect(text).not.toContain('Liegt das Ergebnis schon vor');
     expect(text).not.toContain('Nennt der Gast zu einem schon geprüften Gericht');
@@ -589,6 +667,81 @@ describe('extras, removed ingredients and allergens in the prompt', () => {
     expect(words).toContain('nur als Kennung in option_ids, nicht zusätzlich als Namen');
     expect(words).toContain(
       'nur als Kennung in removed_ingredient_ids, nicht zusätzlich als Namen',
+    );
+  });
+
+  // Regel 5: Welche Größe gemeint ist, entscheidet der Server aus den Worten des Gastes, auch nach „Welche Größe?“ und
+  // wenn der Gast zurückfragt, welche es gibt. Eine Kennung der Größe aus einer Liste wählt das Modell nie.
+  // Der Server erkennt Größenwörter mit wenigen Füllwörtern daneben; ein ganzer Satz mit dem Gericht darin passt keiner
+  // Größe. Darum nur die Worte zur Größe.
+  it('sends only the words of the guest about the size after the question for the size, never a size identifier it picked', () => {
+    const text = prompts().join('\n');
+    expect(text).toContain(
+      'Nach der Frage nach der Größe gibst du als size nur die Worte des Gastes zur Größe zurück, ohne das Gericht, etwa „die große" aus „Ja, dann nehm ich die große Pizza", mit der item_id des Gerichts und allen übrigen Angaben.',
+    );
+    expect(text).not.toContain('wörtlich als size');
+    expect(text).toContain('Eine Kennung der Größe wählst du nie selbst aus einer Liste.');
+    // Ohne size und mit item_id nennt der Server die Größen; eine erfundene size passte keiner.
+    expect(text).toContain(
+      'Fragt der Gast zurück, welche Größen es gibt, ruf erneut mit der item_id auf, ohne size: Dann nennt das System sie.',
+    );
+    expect(text).not.toContain('Das gilt auch, wenn der Gast zurückfragt');
+    expect(checkParameter('variant_id')).toMatch(/schon bestätigt/);
+    expect(checkParameter('variant_id')).not.toMatch(/aus einer Rückfrage/);
+  });
+
+  // Ein Gericht für ein Angebot bekommt seine Größe aus choices; der Name der Kategorie davor passt keiner Größe des
+  // Gerichts.
+  it('describes size as the words of the guest, or the size from the choices of an offer', () => {
+    const size = checkParameter('size');
+    expect(size).toContain('Nur die Worte des Gastes zur Größe, ohne das Gericht');
+    expect(size).toContain('auch als Antwort auf die Frage nach der Größe');
+    // In choices kann vor der Größe auch der Name eines Gerichts stehen, nicht nur der einer Kategorie.
+    expect(size).toContain(
+      'Bei einem Gericht für ein Angebot die Größe aus choices, ohne den Namen davor.',
+    );
+    expect(size).not.toContain('Kategorie');
+    expect(size).toContain('Sonst weglassen.');
+    expect(size).not.toMatch(/wörtlich/);
+  });
+
+  // Auch beim erneuten Prüfen eines bestätigten Gerichts kommt die Kennung aus einer Antwort, nicht nur aus einer
+  // Rückfrage.
+  it('takes the item_id from any answer of the system', () => {
+    expect(checkParameter('item_id')).toBe(
+      'Kennung des Gerichts aus einer Antwort des Systems. Statt query.',
+    );
+  });
+
+  // Den Preis nennt der Server nach einem Gericht nur mit Bestellart; geraten werden darf sie nicht.
+  it('sends the order type with every check once it is certain, and leaves it out while it is open', () => {
+    const text = prompts().join('\n');
+    expect(text).toContain(
+      'Steht fest, ob abgeholt oder geliefert wird, gibst du order_type bei jedem Aufruf von check_menu_item mit; steht es noch nicht fest, lässt du es weg und rätst nicht.',
+    );
+    expect(checkParameter('order_type')).toBe(
+      'pickup = der Gast holt ab, delivery = es wird geliefert. Steht fest, ob abgeholt oder geliefert wird, gib es bei jedem Aufruf mit; steht es noch nicht fest, lass es weg. Nicht raten.',
+    );
+    // Bei quote_order ist die Bestellart Pflicht; dort gilt kein „weglassen“.
+    const quote = generated().flow.tools.find((t) => t.name === 'quote_order');
+    expect(JSON.stringify(quote?.parameters)).not.toContain('lass es weg');
+  });
+
+  // Der Server bestätigt ein gefundenes Gericht schon selbst („…, notiert.“); ein zweites „notiert“ klänge doppelt.
+  it('does not confirm a dish again that the system already confirmed', () => {
+    const { flow } = generated();
+    expect(flow.global_prompt).toContain(
+      '- Vor der Zusammenfassung ist noch nichts bestellt. Sag dann zu dem, was der Gast nennt, nur „notiert", nie „aufgenommen" oder „vorgemerkt", und bestätige keine Zeit und keinen Tag. Hat das System ein Gericht schon bestätigt, bestätigst du es nicht noch einmal.',
+    );
+  });
+
+  // Eine Antwort retry_call hat einen leeren Satz; ohne diese Regel ginge die KI einfach weiter und das Gericht bliebe
+  // ungeprüft.
+  it('corrects a rejected check_menu_item call at once and silently', () => {
+    const { flow } = generated();
+    const check = flow.tools.find((t) => t.name === 'check_menu_item');
+    expect(check?.description).toContain(
+      'Ist next_step retry_call, ruf sofort erneut auf und berichtige genau die Felder aus issues, ohne dem Gast etwas zu sagen.',
     );
   });
 
@@ -808,12 +961,44 @@ describe('the quote and its arguments', () => {
 describe('the name before the first quote', () => {
   const take = generated().flow.nodes.find((node) => node.id === 'take');
 
+  // Gerichte, dann „sonst noch“, dann nur bei offener Bestellart die Frage danach, dann der Name.
   it('is asked for once the guest has named everything, in the words of the server', () => {
     const text = take?.instruction?.text ?? '';
+    const what = text.indexOf('„Was möchten Sie bestellen?"');
     const anythingElse = text.indexOf('„Darf es sonst noch etwas sein?"');
+    const orderType = text.indexOf('„Möchten Sie abholen, oder sollen wir liefern?"');
     const name = text.indexOf('„Auf welchen Namen darf ich die Bestellung aufnehmen?"');
-    expect(anythingElse).toBeGreaterThan(0);
-    expect(name).toBeGreaterThan(anythingElse);
+    expect(what).toBeGreaterThan(0);
+    expect(anythingElse).toBeGreaterThan(what);
+    expect(orderType).toBeGreaterThan(anythingElse);
+    expect(name).toBeGreaterThan(orderType);
+    expect(text).toContain('Name und Bestellart fragst du nur einmal, auch nach einer Änderung,');
+  });
+
+  it('asks for the name again when it came only in part', () => {
+    expect(take?.instruction?.text).toContain(
+      'Name und Bestellart fragst du nur einmal, auch nach einer Änderung, außer der Name kam unvollständig an: Dann frag „Wie war Ihr Name?"',
+    );
+  });
+
+  // Eine Pflicht „mit Menge“ verleitet das Modell zu einer Doppelfrage nach Gericht und Menge. Ohne genannte Menge gilt
+  // eins; `quote_order` bekommt die Menge trotzdem als Zahl.
+  it('asks a guest who has named nothing yet only what he wants to order', () => {
+    const text = take?.instruction?.text ?? '';
+    expect(text).toContain(
+      'Hat der Gast noch kein Gericht genannt, etwa „Ich würde gerne bestellen", frag nur: „Was möchten Sie bestellen?"',
+    );
+    expect(text).not.toContain('mit Menge');
+    expect(text).toContain('Nennt der Gast keine Menge, ist es eins.');
+    expect(text).toContain('Nach der Menge fragst du nur, wenn sie wirklich unklar ist.');
+  });
+
+  it('takes pickup, delivery or an address the guest names on his own without asking', () => {
+    const text = take?.instruction?.text ?? '';
+    expect(text).toContain('Nennt der Gast eine Adresse, ist es Lieferung: Bestätige das kurz.');
+    expect(text).toContain(
+      'Sagt er von sich aus, dass er abholt oder dass geliefert wird, übernimm das ohne Nachfrage.',
+    );
   });
 
   // Der Server verlangt den Namen für Abholung und Lieferung; ein „ohne geht auch“ führte in eine Rückfrage ohne Ende.
@@ -860,6 +1045,115 @@ describe('the name before the first quote', () => {
       expect(condition).toContain('mindestens ein Gericht, jedes vom System geprüft');
       expect(condition).not.toContain('keinen nennen');
     }
+  });
+});
+
+// Wo der Gast Gerichte, Namen und Adresse sagt, macht er Pausen („Mein Name ist … Meier“), auch wenn der Server nach
+// Name oder Straße fragt. Hört er dort auf zu sprechen, wartet die KI vor ihrer Antwort mindestens eine Sekunde (Retell-Doku `build/conversation-flow/global-setting.md`: `responsiveness` 0,9
+// heißt eine Sekunde, jedes weitere Zehntel eine halbe mehr); überall sonst antwortet sie ohne feste Pause. Retell
+// passt die Wartezeit dazu an das Tempo des Gastes an.
+describe('turn-taking while the guest speaks', () => {
+  const { flow, agent } = generated();
+  const LISTENING = ['take', 'delivery', 'quote_ask'];
+
+  // Grenzen statt eines festen Werts: Nach dem Testgespräch darf er zwischen einer und anderthalb Sekunden wandern.
+  it.each(LISTENING)('waits between one and one and a half seconds in %s', (id) => {
+    const value = flow.nodes.find((node) => node.id === id)?.responsiveness;
+    expect(typeof value).toBe('number');
+    expect(value).toBeLessThanOrEqual(0.9);
+    expect(value).toBeGreaterThanOrEqual(0.8);
+  });
+
+  it('waits equally long wherever the guest speaks', () => {
+    const values = LISTENING.map((id) => flow.nodes.find((node) => node.id === id)?.responsiveness);
+    expect(new Set(values).size).toBe(1);
+  });
+
+  it('answers without a fixed pause in every other node', () => {
+    const others = flow.nodes.filter((node) => !LISTENING.includes(node.id));
+    expect(others.length).toBeGreaterThan(0);
+    for (const node of others) expect(node.responsiveness, node.id).toBeUndefined();
+  });
+
+  it('sets no fixed pause for the whole agent, but lets Retell follow the pace of the guest', () => {
+    expect(agent.enable_dynamic_responsiveness).toBe(true);
+    expect(agent.responsiveness).toBeUndefined();
+  });
+
+  // Ein anderer Erkennungsmodus (`accurate` oder `custom`) kann einen anderen Anbieter der Spracherkennung wählen, also
+  // einen neuen Unterauftragsverarbeiter (ADR 0068, Nachtrag 2026-12-17); die Erkennung bleibt bei Retells Standard.
+  it('leaves speech recognition to the default of Retell', () => {
+    for (const where of [agent, ...flow.nodes]) {
+      expect(Object.hasOwn(where, 'stt_mode')).toBe(false);
+      expect(Object.hasOwn(where, 'custom_stt_config')).toBe(false);
+    }
+  });
+
+  it('keeps the greeting uninterruptible and without a pause', () => {
+    const start = startNode(flow);
+    expect(start.interruption_sensitivity).toBe(0);
+    expect(start.responsiveness).toBeUndefined();
+  });
+});
+
+// Die KI liest nie die ganze Karte vor; die Karte kennt nur der Server (CLAUDE.md, „Eine Speisekarte“). Auf „Was haben
+// Sie denn?“ antwortet sie mit einem festen Satz statt mit dem Satz für fremde Themen. Fragen zu einem genannten Gericht
+// oder einer Sorte beantwortet weiter das System.
+describe('a question about the whole menu', () => {
+  const MENU_SENTENCE =
+    '„Die ganze Karte kann ich am Telefon nicht vorlesen. Sagen Sie mir gern, worauf Sie Lust haben."';
+  const { flow } = generated();
+  const take = flow.nodes.find((node) => node.id === 'take');
+  const allPrompts = [
+    flow.global_prompt,
+    ...flow.nodes.map((node) => (node.instruction?.type === 'prompt' ? node.instruction.text : '')),
+  ].join('\n');
+
+  it('gets the fixed sentence once, in the prompt for every node', () => {
+    expect(flow.global_prompt).toContain(MENU_SENTENCE);
+    expect(allPrompts.split(MENU_SENTENCE)).toHaveLength(2);
+  });
+
+  it('is only for the whole menu, not for sizes, choices or extras of a named dish', () => {
+    const line = flow.global_prompt.split('\n').find((l) => l.includes(MENU_SENTENCE));
+    expect(line).toContain(
+      'nach der ganzen Karte oder allgemein, was es gibt, ohne eine Sorte zu nennen',
+    );
+    expect(line).toContain(
+      'Nicht gemeint sind Größen, Wahlen oder Extras eines genannten Gerichts.',
+    );
+    // „Welche Größen gibt es?“ fragt weiter das System.
+    expect(take?.instruction?.text).toContain(
+      'Fragt der Gast zurück, welche Größen es gibt, ruf erneut mit der item_id auf, ohne size',
+    );
+  });
+
+  it('names what is in a dish only when the system said so', () => {
+    expect(flow.global_prompt).toContain(
+      '- Was in einem Gericht ist, sagst du nur, wenn das System es dir genannt hat. Sonst sag: „Dazu habe ich leider keine Angabe."',
+    );
+  });
+
+  // Die Suche des Servers findet Gerichte nur über den Anfang ihres Namens oder ihre Nummer, keine Zutaten. Eine Sorte
+  // wie „Pizza“ führt zur Rückfrage, welches Gericht; nach einer Zutat sucht die KI gar nicht erst.
+  it('checks a kind of dish with the system, and does not search for an ingredient', () => {
+    const text = take?.instruction?.text ?? '';
+    expect(text).toContain(
+      'Nennt der Gast nur eine Sorte wie „Pizza", prüf sie mit check_menu_item; das System fragt nach, welches Gericht. Zähl nie selbst Gerichte auf.',
+    );
+    expect(text).toContain(
+      'Fragt er nach einer Zutat ohne Gericht, etwa „Was haben Sie mit Thunfisch?", such nicht danach und sag: „Sagen Sie mir gern, welches Gericht Sie möchten."',
+    );
+    expect(text).not.toContain('Kategorie');
+    expect(text).not.toContain('was mit Salami');
+    expect(text).not.toContain('nennt passende Gerichte');
+  });
+
+  it('is no other topic', () => {
+    const otherTopics = flow.global_prompt
+      .split('\n')
+      .find((line) => line.includes('Da kann ich leider nicht helfen.'));
+    expect(otherTopics).toContain('Fragen zur Karte');
   });
 });
 
@@ -912,7 +1206,7 @@ describe('the order from the quote to create_order', () => {
   };
 
   it('is a new version of the template', () => {
-    expect(RETELL_TEMPLATE_VERSION).toBe(5);
+    expect(RETELL_TEMPLATE_VERSION).toBe(8);
   });
 
   it('passes the setup check with a node that creates the order', () => {

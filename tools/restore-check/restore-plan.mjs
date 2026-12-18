@@ -16,9 +16,14 @@ const OWN_VOLUME = /^fluvo-restore-check-[a-z0-9]{4,16}-spool$/;
 // Datenbank und Superuser des Servers (deploy/server/compose.yml, docker/postgres/init).
 const DATABASE = 'fluvo';
 const SUPERUSER = 'postgres';
-// Ohne diese Zeilen im Original bewiese der Vergleich nichts: zwei Restaurants samt Protokoll.
-const SEEDED = ['public.tenants', 'public.order_events'];
-const MIN_SEEDED_ROWS = 2;
+// Ohne diese Zeilen im Original bewiese der Vergleich nichts: zwei Restaurants samt Protokoll, dazu je ein Eintrag im
+// Verzeichnis und in den Rechnungsdaten des Betreibers (ADR 0069, Nachtrag 2026-12-16). Tabelle → Mindestzahl.
+const SEEDED = [
+  ['public.tenants', 2],
+  ['public.order_events', 2],
+  ['public.tenant_directory', 1],
+  ['public.operator_billing_details', 1],
+];
 // Privater age-Schlüssel wie in apps/backup/src/decrypt.ts; zum Schwärzen jede ähnliche Zeichenfolge.
 const SECRET_KEY_LINE = /^AGE-SECRET-KEY-1[02-9AC-HJ-NP-Z]{58}$/;
 const ANY_SECRET_KEY = /AGE-SECRET-KEY-1[0-9A-Z]{58}/g;
@@ -151,8 +156,8 @@ export function parseRowCounts(stdout) {
 }
 
 export function rowCountFindings(before, after) {
-  const findings = SEEDED.filter((table) => (before.get(table) ?? 0) < MIN_SEEDED_ROWS).map(
-    (table) => `${table}: weniger als ${MIN_SEEDED_ROWS} Zeilen im Original`,
+  const findings = SEEDED.filter(([table, min]) => (before.get(table) ?? 0) < min).map(
+    ([table, min]) => `${table}: weniger als ${min} Zeilen im Original`,
   );
   for (const [table, count] of before) {
     if (!after.has(table)) findings.push(`${table}: fehlt in der zurückgespielten Datenbank`);

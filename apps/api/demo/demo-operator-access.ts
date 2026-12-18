@@ -1,8 +1,18 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { totpCodeAt, totpStepAt } from '@fluvo/core/operator-auth';
 import { withTenant } from '@fluvo/db';
+import { createTenant } from '@fluvo/db/maintenance';
 import { assertOperatorDatabaseEnv, sql, withOperator } from '@fluvo/db/operator';
-import { freshToken, seedDevice, seedSession, seedUser, sha256Hex } from '@fluvo/db/testing';
+import {
+  freshToken,
+  seedAlwaysOpen,
+  seedCategory,
+  seedDevice,
+  seedOrderableItem,
+  seedSession,
+  seedUser,
+  sha256Hex,
+} from '@fluvo/db/testing';
 import {
   CreateOrderReceiptSchema,
   ErrorCodeResponseSchema,
@@ -13,6 +23,7 @@ import {
   type HistoryActorKind,
   type OwnerLogEntry,
 } from '@fluvo/schemas';
+import { OperatorCustomerAccessResponseSchema } from '@fluvo/schemas/operator-customers';
 import type { LightMyRequestResponse } from 'fastify';
 import { z } from 'zod';
 import { operatorAccountPorts } from '../ops/operator-account-ports.js';
@@ -21,29 +32,24 @@ import { OPERATOR_COOKIE_NAME } from '../src/operator/session-guard.js';
 import { COOKIE_NAME, STAFF_ACCESS_COOKIE_NAME } from '../src/plugins/auth.js';
 import { createStaffAccessStore } from '../src/staff-access/session-store.js';
 import { checkDemoDatabase, DEMO_DATABASE_MESSAGES } from './demo-database-guard.js';
-import {
-  clockAt,
-  seedDayRestaurant,
-  type DemoRestaurant,
-  type DemoUi,
-  type Migrator,
-} from './demo-fixtures.js';
+import type { DemoRestaurant, DemoUi, Migrator } from './demo-fixtures.js';
 
 // Vorfuehrung des Betreiber-Zugriffs auf den Betrieb eines Restaurants (ADR 0075, Nachtrag 2026-12-16): Der Betreiber
-// geht ueber den Einloese-Weg in Restaurant A, legt eine Bestellung an und steht dabei als „Betreiber“ im Verlauf und
-// als `operator:<Konto-ID>` im Ereignis-Protokoll. Personen und PIN bleiben ihm verschlossen, ein Gesamtpreis von Hand
-// ebenso. Der Zugriff endet mit dem Abmelden des Betreiber-Kontos; die Inhaberin von A sieht Beginn und Ende im eigenen
-// Protokoll, Restaurant B sieht nichts davon.
+// holt sich im Betreiber-Bereich mit einem frischen Code ein Einmal-Ticket fuer Restaurant A, loest es ueber den
+// Einloese-Weg ein, legt eine Bestellung an und steht dabei als „Betreiber“ im Verlauf und als `operator:<Konto-ID>` im
+// Ereignis-Protokoll. Personen und PIN bleiben ihm verschlossen, ein Gesamtpreis von Hand ebenso. Der Zugriff endet ueber
+// „Zugriff beenden“; die Inhaberin von A sieht Beginn und Ende im eigenen Protokoll, Restaurant B sieht nichts davon.
 //
 // Die App laeuft im Prozess (`inject`) mit eingeschaltetem Zugriff und den Schreibern, die auch der Server benutzt:
-// Beginn und Ende stehen wirklich im Betreiber-Protokoll und im Ereignis-Protokoll des Restaurants. Das Ticket legt
-// der Abschnitt direkt im Speicher der App an, weil es den Weg dafuer im Betreiber-Bereich noch nicht gibt; eingeloest
-// wird es ueber den Weg der App. Restaurants, Personen, Gast und Konto sind erfunden. Die Ausgabe nennt Kennungen nur
-// gekuerzt und nie Ticket, Sitzungswert, Gast oder Kontonamen.
+// Beginn und Ende stehen wirklich im Betreiber-Protokoll und im Ereignis-Protokoll des Restaurants. Die Restaurant-App
+// sperrt im Zugriff weiter jeden aendernden Knopf; der Abschnitt spricht deshalb den Server direkt an. Restaurants,
+// Personen, Gast und Konto sind erfunden. Die Ausgabe nennt Kennungen nur gekuerzt und nie Ticket, Sitzungswert, Gast
+// oder Kontonamen.
 
 const OPERATOR_HOST = 'betrieb.flovu.test';
 const RESTAURANT_HOST = 'app.flovu.test';
 const OPERATOR_ORIGIN = `https://${OPERATOR_HOST}`;
+const RESTAURANT_ORIGIN = `https://${RESTAURANT_HOST}`;
 const SOURCE = '198.51.100.23';
 const TOTP_STEP_MS = 30_000;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -51,6 +57,7 @@ const TIMEZONE = 'Europe/Berlin';
 
 const NAME_A = 'Pizzeria Zugriff A (erfunden)';
 const NAME_B = 'Pizzeria Zugriff B (erfunden)';
+const TRANSFER_PHONE = '+49 30 23125 931';
 const GUEST_NAME = 'Gast Zugriff (erfunden)';
 const GUEST_PHONE = '+49 30 23125 223';
 const NEW_PERSON_NAME = 'Aushilfe Zugriff (erfunden)';
@@ -79,7 +86,6 @@ const CountsSchema = z.object({
 type Counts = z.infer<typeof CountsSchema>;
 
 const ActorRowSchema = z.object({ actor: z.string() });
-const MarkRowSchema = z.object({ mark: z.string() });
 const AuditRowSchema = z.object({
   action: z.string(),
   via: z.string(),
@@ -143,17 +149,6 @@ async function createDemoAccount(totpKey: Buffer): Promise<Account | undefined> 
   return result.ok ? { ...account, accountId: result.accountId } : undefined;
 }
 
-// Der Stand der Zugangsdaten, wie die Anmeldung ihn der Betreiber-Sitzung mitgibt; an ihm prueft die App je Anfrage,
-// ob das Konto noch gilt.
-async function credentialsMarkOf(accountId: string): Promise<string> {
-  const result = await withOperator((tx) =>
-    tx.execute<Record<string, unknown>>(
-      sql`select credentials_changed_at::text as mark from operator_accounts where id = ${accountId}`,
-    ),
-  );
-  return MarkRowSchema.parse(result.rows[0]).mark;
-}
-
 async function auditOf(accountId: string): Promise<z.infer<typeof AuditRowSchema>[]> {
   const result = await withOperator((tx) =>
     tx.execute<Record<string, unknown>>(
@@ -210,9 +205,34 @@ async function seedOwnerCookie(migrator: Migrator, tenantId: string, now: Date):
   return `${COOKIE_NAME}=${sessionToken}`;
 }
 
-async function seedRestaurant(migrator: Migrator, name: string, now: Date): Promise<Restaurant> {
-  const restaurant = await seedDayRestaurant(migrator, name);
-  return { ...restaurant, ownerCookie: await seedOwnerCookie(migrator, restaurant.id, now) };
+// Ueber denselben Befehl wie ein echtes Restaurant, damit es im Verzeichnis steht: Nur dafuer stellt der
+// Betreiber-Bereich ein Ticket aus.
+async function seedRestaurant(
+  migrator: Migrator,
+  name: string,
+  now: Date,
+): Promise<Restaurant | undefined> {
+  const created = await createTenant(
+    migrator,
+    randomUUID(),
+    { name, timezone: TIMEZONE, business_day_cutoff: '05:00', transfer_phone: TRANSFER_PHONE },
+    { now: () => now, newId: () => randomUUID() },
+  );
+  if (!created.ok) return undefined;
+  const id = created.tenantId;
+  await seedAlwaysOpen(migrator, id);
+  const categoryId = await seedCategory(migrator, id, created.menuId);
+  const item = await seedOrderableItem(migrator, id, categoryId, {
+    name: 'Pizza Margherita (erfunden)',
+    variantName: 'normal',
+    priceCents: 850,
+  });
+  return {
+    id,
+    itemId: item.itemId,
+    variantId: item.variantId,
+    ownerCookie: await seedOwnerCookie(migrator, id, now),
+  };
 }
 
 function orderBody(r: DemoRestaurant, extra: Record<string, unknown> = {}) {
@@ -251,19 +271,31 @@ export async function demoOperatorAccess(migrator: Migrator, ui: DemoUi): Promis
   }
 
   ui.heading(
-    73,
+    81,
     'Betreiber-Zugriff: der Betreiber geht in Restaurant A',
-    'Er meldet sich an und tauscht ein Einmal-Ticket gegen eine eigene Sitzung im Betrieb von A, ohne Person und Gerät des Restaurants.',
+    'Er meldet sich an, bestätigt mit einem frischen Code und tauscht das Einmal-Ticket gegen eine eigene Sitzung im Betrieb von A, ohne Person und Gerät des Restaurants.',
+  );
+  ui.print(
+    '   Die Restaurant-App sperrt im Zugriff weiter alle ändernden Knöpfe; dieser Abschnitt spricht deshalb den Server direkt an.',
   );
   const totpKey = randomBytes(32);
   const account = await createDemoAccount(totpKey);
   ui.check(account !== undefined, 'Erfundenes Betreiber-Konto angelegt');
   if (account === undefined) return;
-  // Der Code, mit dem das Konto entstand, ist verbraucht: Die App-Uhr steht zwei Abschnitte spaeter.
-  const now = new Date(Date.now() + 2 * TOTP_STEP_MS);
-  const deps = clockAt(now);
+  // Der Code, mit dem das Konto entstand, ist verbraucht: Die App-Uhr steht zwei TOTP-Zeitfenster spaeter.
+  let now = new Date(Date.now() + 2 * TOTP_STEP_MS);
+  const deps = {
+    now: (): Date => now,
+    newId: (): string => randomUUID(),
+    randomBytes: (size: number): Buffer => randomBytes(size),
+  };
   const a = await seedRestaurant(migrator, NAME_A, now);
   const b = await seedRestaurant(migrator, NAME_B, now);
+  ui.check(
+    a !== undefined && b !== undefined,
+    'Restaurants A und B über den Anlege-Weg, je im Verzeichnis',
+  );
+  if (a === undefined || b === undefined) return;
   const staffUserId = await seedUser(migrator, a.id, {
     role: 'annahme',
     pinHash: null,
@@ -273,7 +305,12 @@ export async function demoOperatorAccess(migrator: Migrator, ui: DemoUi): Promis
   const store = createStaffAccessStore({ randomBytes: deps.randomBytes });
   const app = buildApp({
     deps,
-    operator: { host: OPERATOR_HOST, port: 443, totpKey, customerAccess: { store } },
+    operator: {
+      host: OPERATOR_HOST,
+      port: 443,
+      totpKey,
+      customerAccess: { restaurantOrigin: RESTAURANT_ORIGIN, store },
+    },
   });
   const get = (url: string, cookie: string) =>
     app.inject({
@@ -290,17 +327,12 @@ export async function demoOperatorAccess(migrator: Migrator, ui: DemoUi): Promis
       headers: { host: RESTAURANT_HOST, cookie },
       payload,
     });
-  const postAsOperator = (url: string, payload: Record<string, unknown>, cookie?: string) =>
+  const postAsOperator = (url: string, payload: Record<string, unknown>) =>
     app.inject({
       method: 'POST',
       url,
       remoteAddress: SOURCE,
-      headers: {
-        host: OPERATOR_HOST,
-        origin: OPERATOR_ORIGIN,
-        'content-type': 'application/json',
-        ...(cookie === undefined ? {} : { cookie }),
-      },
+      headers: { host: OPERATOR_HOST, origin: OPERATOR_ORIGIN, 'content-type': 'application/json' },
       payload: JSON.stringify(payload),
     });
 
@@ -323,24 +355,39 @@ export async function demoOperatorAccess(migrator: Migrator, ui: DemoUi): Promis
     ui.check(operatorCookie !== undefined, 'Betreiber-Sitzung im Cookie des Betreiber-Bereichs');
     if (operatorCookie === undefined) return;
 
-    const ticket = store.issueTicket(
-      {
-        accountId: account.accountId,
-        tenantId: a.id,
-        credentialsMark: await credentialsMarkOf(account.accountId),
-      },
-      now,
+    // Der Anmelde-Code ist verbraucht: Fuer die erneute Abfrage geht die Uhr ein TOTP-Zeitfenster weiter.
+    now = new Date(now.getTime() + TOTP_STEP_MS);
+    const issued = await ui.expectStatus(
+      'Knopf „In den Betrieb gehen“ mit frischem Code (POST /api/operator/customers/:id/access)',
+      200,
+      () =>
+        app.inject({
+          method: 'POST',
+          url: `/api/operator/customers/${a.id}/access`,
+          remoteAddress: SOURCE,
+          headers: {
+            host: OPERATOR_HOST,
+            origin: OPERATOR_ORIGIN,
+            'sec-fetch-site': 'same-origin',
+            'content-type': 'application/json',
+            cookie: operatorCookie,
+          },
+          payload: JSON.stringify({ code: totpCodeAt(account.secret, totpStepAt(now)) }),
+        }),
     );
-    ui.print(
-      '   Einmal-Ticket für A direkt im Speicher der App angelegt: Den Knopf dafür im Betreiber-Bereich gibt es auf diesem Stand noch nicht.',
+    const answer = OperatorCustomerAccessResponseSchema.safeParse(issued.json());
+    ui.check(
+      answer.success && answer.data.redeem_url === `${RESTAURANT_ORIGIN}/api/staff-access/redeem`,
+      'Einmal-Ticket für A ausgestellt; die Antwort nennt den Einlöse-Weg auf dem Restaurant-Namen',
     );
+    if (!answer.success) return;
     const redeemed = await ui.expectStatus(
       'Ticket einlösen (POST /api/staff-access/redeem)',
       303,
       () =>
         app.inject({
           method: 'POST',
-          url: '/api/staff-access/redeem',
+          url: new URL(answer.data.redeem_url).pathname,
           remoteAddress: SOURCE,
           headers: {
             host: RESTAURANT_HOST,
@@ -348,7 +395,7 @@ export async function demoOperatorAccess(migrator: Migrator, ui: DemoUi): Promis
             'sec-fetch-site': 'same-site',
             'content-type': 'application/x-www-form-urlencoded',
           },
-          payload: `ticket=${encodeURIComponent(ticket)}`,
+          payload: new URLSearchParams({ ticket: answer.data.ticket }).toString(),
         }),
     );
     const accessCookie = cookieSetBy(redeemed, STAFF_ACCESS_COOKIE_NAME);
@@ -373,7 +420,7 @@ export async function demoOperatorAccess(migrator: Migrator, ui: DemoUi): Promis
     );
 
     ui.heading(
-      74,
+      82,
       'Der Betreiber legt in A eine Bestellung an',
       'Die Bestellung entsteht wie am Tresen; im Verlauf steht „Betreiber“, in der Datenbank sein Konto als Akteur.',
     );
@@ -428,7 +475,7 @@ export async function demoOperatorAccess(migrator: Migrator, ui: DemoUi): Promis
     );
 
     ui.heading(
-      75,
+      83,
       'Gesperrt: Personen und PIN',
       'Personen anlegen und PINs setzen bleibt dem Restaurant vorbehalten; der Server weist den Betreiber ab, und es entsteht nichts.',
     );
@@ -458,7 +505,7 @@ export async function demoOperatorAccess(migrator: Migrator, ui: DemoUi): Promis
     );
 
     ui.heading(
-      76,
+      84,
       'Personen-Ausnahme: Gesamtpreis von Hand',
       'Einen Gesamtpreis von Hand darf nur eine Person des Restaurants setzen; dem Betreiber lehnt der Kern die Bestellung ab.',
     );
@@ -486,12 +533,24 @@ export async function demoOperatorAccess(migrator: Migrator, ui: DemoUi): Promis
     );
 
     ui.heading(
-      77,
+      85,
       'Der Zugriff endet',
-      'Auf diesem Stand endet er, wenn sich der Betreiber in seinem Bereich abmeldet (oder nach 15 Minuten Leerlauf, spätestens nach 60 Minuten); einen eigenen Knopf „Betrieb verlassen“ gibt es noch nicht.',
+      'Der Betreiber beendet ihn in der Restaurant-App über „Zugriff beenden“; sonst endet er mit seiner Abmeldung, nach 15 Minuten Leerlauf oder spätestens nach 60 Minuten.',
     );
-    await ui.expectStatus('Betreiber meldet sich ab (POST /api/operator/session/end)', 204, () =>
-      postAsOperator('/api/operator/session/end', {}, operatorCookie),
+    await ui.expectStatus('Zugriff beenden (POST /api/staff-access/end)', 204, () =>
+      app.inject({
+        method: 'POST',
+        url: '/api/staff-access/end',
+        remoteAddress: SOURCE,
+        headers: {
+          host: RESTAURANT_HOST,
+          origin: RESTAURANT_ORIGIN,
+          'sec-fetch-site': 'same-origin',
+          'content-type': 'application/json',
+          cookie: accessCookie,
+        },
+        payload: '{}',
+      }),
     );
     await ui.expectStatus('GET /api/session mit dem alten Zugriff', 401, () =>
       get('/api/session', accessCookie),
@@ -519,7 +578,7 @@ export async function demoOperatorAccess(migrator: Migrator, ui: DemoUi): Promis
     );
 
     ui.heading(
-      78,
+      86,
       'Die Inhaberin von A sieht den Zugriff',
       'Im Inhaber-Protokoll, Bereich „Betreiber-Zugriff“: Beginn und Ende, sonst nichts.',
     );
@@ -537,6 +596,7 @@ export async function demoOperatorAccess(migrator: Migrator, ui: DemoUi): Promis
       'operator.entered, operator.left',
       chronological.map((entry) => entry.change.type).join(', '),
     );
+    expectValue(ui, 'Anzahl der Einträge', '2', String(log.entries.length));
     ui.check(
       log.entries.every(
         ({ actor }) => actor.kind === 'operator' && actor.name === null && actor.role === null,
@@ -551,7 +611,7 @@ export async function demoOperatorAccess(migrator: Migrator, ui: DemoUi): Promis
     );
 
     ui.heading(
-      79,
+      87,
       'Restaurant B: nichts davon',
       'Der Zugriff galt nur A. In B ist nichts entstanden, und die Inhaberin von B sieht keinen Zugriff.',
     );

@@ -357,6 +357,20 @@ describe.each(OUTAGES)('OrdersView bei Ausfall (%s)', (outage) => {
       expect(toastText()).toBe(reason);
     });
 
+    it('kündigt an gesperrten Knöpfen kein Blatt an; „Ansehen“ und das Öffnen der Zeile bleiben', async () => {
+      const recorded = makeApi();
+      renderView(recorded.api, outage);
+      await loaded();
+
+      const locked = [...document.querySelectorAll('[aria-disabled="true"]')];
+      expect(locked.length).toBeGreaterThan(3);
+      expect(locked.filter((element) => element.hasAttribute('aria-haspopup'))).toEqual([]);
+      const open = within(rowOf('Lieferungen', '0412')).getByRole('button', {
+        name: 'Bestellung 0412 öffnen',
+      });
+      expect(open.getAttribute('aria-haspopup')).toBe('dialog');
+    });
+
     it('sagt einen zweiten Tipp erneut an: der Toast wird neu aufgebaut', async () => {
       const recorded = makeApi();
       renderView(recorded.api, outage);
@@ -437,6 +451,19 @@ describe.each(OUTAGES)('OrdersView bei Ausfall (%s)', (outage) => {
       expect(saidIn(dialog)).toBe(reason);
       // Keine Ebene darüber: das Blatt bleibt oben, kein Grund-Blatt.
       expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    });
+
+    it('kündigt an gesperrten Knöpfen kein weiteres Blatt an', async () => {
+      const recorded = makeApi();
+      renderView(recorded.api, outage);
+      await loaded();
+      const dialog = await openSheet('Lieferungen', '0412');
+
+      const locked = [...dialog.querySelectorAll('[aria-disabled="true"]')];
+      expect(locked.map((element) => element.textContent)).toEqual(
+        expect.arrayContaining(['Geliefert', 'Nicht zugestellt', 'Stornieren']),
+      );
+      expect(locked.filter((element) => element.hasAttribute('aria-haspopup'))).toEqual([]);
     });
 
     it('sperrt „Abgeholt“ und „Nie abgeholt“; der Kasse-Hinweis bleibt an der Haupt-Aktion', async () => {
