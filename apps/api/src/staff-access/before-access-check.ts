@@ -2,8 +2,8 @@ import type { FastifyBaseLogger } from 'fastify';
 import { createWindowGate } from '../throttle.js';
 import { reportStaffAccessProblem, type StaffAccessReportPoint } from './end-of-access.js';
 
-// Schritt vor jeder Pruefung eines Zugriffs auf den Betrieb eines Restaurants (ADR 0075 Punkt 2): Einloese-Weg und
-// Sitzungs-Hook rufen ihn mit der Uhr der Anfrage, bevor sie Ticket oder Sitzung nachschlagen. Die Einhaengestelle
+// Schritt vor jeder Pruefung eines Zugriffs auf den Betrieb eines Restaurants (ADR 0075 Punkt 2): Einloese-Weg,
+// Sitzungs-Hook und „Zugriff beenden“ rufen ihn mit der Uhr der Anfrage, bevor sie Ticket oder Sitzung nachschlagen. Die Einhaengestelle
 // belegt ihn mit dem Aufraeumen der abgelaufenen Betreiber-Sitzungen; deren Ende nimmt Zugriff und offenes Ticket des
 // Kontos aus dem Speicher. So wirkt eine still abgelaufene Betreiber-Sitzung schon bei der naechsten Anfrage im
 // Zugriff, nicht erst im naechsten Takt. Die Aufrufstellen kennen nur diese Form; welche Betreiber-Sitzung woran

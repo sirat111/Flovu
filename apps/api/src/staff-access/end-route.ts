@@ -6,6 +6,7 @@ import {
 } from '../plugins/auth.js';
 import { ipThrottlePreHandler, type IpThrottle } from '../throttle.js';
 import { clearStaffAccessMark, clearStaffAccessMarkAlways } from './access-mark.js';
+import type { BeforeAccessCheck } from './before-access-check.js';
 import type { StaffAccessEnding } from './end-of-access.js';
 import type { StaffAccessStore } from './session-store.js';
 
@@ -19,7 +20,8 @@ import type { StaffAccessStore } from './session-store.js';
 // beendet“. Der Weg loest deshalb keine Sitzung auf und gibt keine frei; er kann nur beenden. Jeder andere aendernde
 // Weg bleibt hinter dem Hook, der den Betreiber abweist, solange die Route ihn nicht freischaltet. Das Ende steht genau
 // einmal im Protokoll, weil der Speicher jede Sitzung nur einmal herausgibt, gleich ob dieser Weg, die Kontopruefung
-// oder der Aufraeum-Takt sie nimmt.
+// oder der Aufraeum-Takt sie nimmt. Vorher laeuft derselbe Schritt wie vor jeder Pruefung eines Zugriffs, damit ein
+// Zugriff, dessen Betreiber-Sitzung still abgelaufen ist, mit diesem Grund endet und nicht als Klick.
 //
 // Der Weg kennt weder Betreiber-Code noch Datenbank. Eine Personen-Sitzung beendet hier nichts.
 //
@@ -35,6 +37,11 @@ export interface StaffAccessEndOptions {
   readonly ending: Pick<StaffAccessEnding, 'end'>;
   readonly throttle: IpThrottle;
   readonly now: () => Date;
+  // Laeuft vor dem Herausnehmen der Sitzung mit der Uhr der Anfrage. Ist die Betreiber-Sitzung des Kontos still
+  // abgelaufen, endet der Zugriff hier mit `operator_session_ended`, und der Weg findet keine Sitzung mehr; sonst stuende
+  // ein Klick danach als `left` im Protokoll. Wirft nicht; die Einhaengestelle reicht ihn mit `guardBeforeAccessCheck`
+  // herein.
+  readonly beforeAccessCheck?: BeforeAccessCheck;
 }
 
 export const staffAccessEndRoute: FastifyPluginAsync<StaffAccessEndOptions> = async (app, opts) => {
@@ -49,7 +56,9 @@ export const staffAccessEndRoute: FastifyPluginAsync<StaffAccessEndOptions> = as
       clearStaffAccessMark(request, reply);
       return reply.code(403).send({ error: 'forbidden' });
     }
-    const ended = session === undefined ? null : opts.store.endSession(session, opts.now());
+    const now = opts.now();
+    if (session !== undefined) opts.beforeAccessCheck?.(now);
+    const ended = session === undefined ? null : opts.store.endSession(session, now);
     if (ended !== null) await opts.ending.end(ended, 'left');
     reply.clearCookie(STAFF_ACCESS_COOKIE_NAME, STAFF_ACCESS_COOKIE_OPTIONS);
     clearStaffAccessMarkAlways(reply);

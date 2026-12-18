@@ -1024,7 +1024,7 @@ function operatorSessionsFor(
   });
 }
 
-// Vor jeder Pruefung eines Zugriffs (Einloesen, Anfrage im Zugriff) raeumt die App die abgelaufenen Betreiber-Sitzungen
+// Vor jeder Pruefung eines Zugriffs (Einloesen, Anfrage im Zugriff, Beenden) raeumt die App die abgelaufenen Betreiber-Sitzungen
 // weg; deren Ende nimmt Zugriff und offenes Ticket des Kontos aus dem Speicher (`operatorSessionsFor`). So ueberlebt
 // kein Zugriff eine still abgelaufene Betreiber-Sitzung bis zum naechsten Takt, und kein Ticket wird danach noch
 // eingeloest. Die Kopplung je Konto steht allein hier und im Rueckruf des Sitzungsspeichers; die Aufrufstellen kennen
@@ -1156,9 +1156,11 @@ function registerStaffAccessEnd(
   api: FastifyInstance,
   staffAccess: StaffAccessWiring | undefined,
   deps: ApiDeps,
+  beforeAccessCheck: BeforeAccessCheck | undefined,
 ): void {
   if (staffAccess === undefined) return;
   api.register(staffAccessEndRoute, {
+    ...(beforeAccessCheck === undefined ? {} : { beforeAccessCheck }),
     prefix: STAFF_ACCESS_PREFIX,
     store: staffAccess.store,
     ending: staffAccess.ending,
@@ -1490,7 +1492,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       api.register(voiceRetellRoutes, voiceRoutesOptions(options, deps));
       registerOperatorRoutes(api, options, deps, errorReport, staffAccess, operatorSessions);
       registerStaffAccessRedeem(api, staffAccess, deps, errorReport, beforeAccessCheck);
-      registerStaffAccessEnd(api, staffAccess, deps);
+      registerStaffAccessEnd(api, staffAccess, deps, beforeAccessCheck);
     },
     { prefix: API_PREFIX },
   );

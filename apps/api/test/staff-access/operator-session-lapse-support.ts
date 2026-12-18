@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { createOperatorSessions, type OperatorSessions } from '@fluvo/core/operator-auth';
-import type { ServerErrorKind } from '@fluvo/schemas';
+import { STAFF_ACCESS_MARK_COOKIE_NAME, type ServerErrorKind } from '@fluvo/schemas';
 import Fastify, {
   type FastifyBaseLogger,
   type FastifyInstance,
@@ -10,6 +10,7 @@ import { expect } from 'vitest';
 import type { ServerErrorContext } from '../../src/error-report/point.js';
 import { authOf, authPlugin, STAFF_ACCESS_COOKIE_NAME } from '../../src/plugins/auth.js';
 import { createStaffAccessEndWriter } from '../../src/staff-access/access-audit.js';
+import { STAFF_ACCESS_END_PATH, staffAccessEndRoute } from '../../src/staff-access/end-route.js';
 import {
   createStaffAccessEnding,
   type StaffAccessEnding,
@@ -41,7 +42,7 @@ import {
 
 // Aufbau ohne Datenbank fuer die Kopplung des Zugriffs an die Betreiber-Sitzung seines Kontos (ADR 0075 Punkt 2): echter
 // Speicher der Betreiber-Sitzungen mit dem Ende des Zugriffs als Rueckruf, echter Speicher der Zugriffe, Einloese-Weg
-// und Sitzungs-Hook wie in der App verbunden. Was vor jeder Pruefung eines Zugriffs laeuft, reicht der Test herein;
+// Sitzungs-Hook und „Zugriff beenden“ wie in der App verbunden. Was vor jeder Pruefung eines Zugriffs laeuft, reicht der Test herein;
 // ohne Angabe raeumt es die abgelaufenen Betreiber-Sitzungen auf, wie die Einhaengestelle es tut. Kein Takt laeuft.
 // Schreiben ins Protokoll und Kontopruefung sind am Rand ersetzt.
 
@@ -127,6 +128,14 @@ export async function lapseHarness(
     onStarted: () => undefined,
     beforeAccessCheck: check,
   });
+  await app.register(staffAccessEndRoute, {
+    prefix: STAFF_ACCESS_PREFIX,
+    store,
+    ending,
+    throttle: createIpThrottle({ limit: 100, windowMs: 60_000, maxKeys: 100 }),
+    now,
+    beforeAccessCheck: check,
+  });
   await app.ready();
   return { app, clock, store, sessions, ending, audit, logLines, reports };
 }
@@ -186,6 +195,19 @@ export function probe(h: LapseHarness, session: string): Promise<LightMyRequestR
     url: '/probe',
     remoteAddress: SOURCE,
     headers: { host: RESTAURANT_HOST, cookie: `${STAFF_ACCESS_COOKIE_NAME}=${session}` },
+  });
+}
+
+// „Zugriff beenden“ aus der Restaurant-App, mit Zugriffs-Cookie und Merker.
+export function endAccess(h: LapseHarness, session: string): Promise<LightMyRequestResponse> {
+  return h.app.inject({
+    method: 'POST',
+    url: `${STAFF_ACCESS_PREFIX}${STAFF_ACCESS_END_PATH}`,
+    remoteAddress: SOURCE,
+    headers: {
+      host: RESTAURANT_HOST,
+      cookie: `${STAFF_ACCESS_COOKIE_NAME}=${session}; ${STAFF_ACCESS_MARK_COOKIE_NAME}=1`,
+    },
   });
 }
 

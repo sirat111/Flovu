@@ -141,6 +141,21 @@ function redeem(h: DbHarness, ticket: string): Promise<LightMyRequestResponse> {
   });
 }
 
+// „Zugriff beenden“ aus der Restaurant-App.
+function endAccess(h: DbHarness, accessCookie: string): Promise<LightMyRequestResponse> {
+  return h.app.inject({
+    method: 'POST',
+    url: '/api/staff-access/end',
+    remoteAddress: SOURCE,
+    headers: {
+      host: RESTAURANT_HOST,
+      origin: `https://${RESTAURANT_HOST}`,
+      'sec-fetch-site': 'same-origin',
+      cookie: accessCookie,
+    },
+  });
+}
+
 // Haelt die Zugriffe alle 10 Minuten wach, ohne den Betreiber-Bereich zu benutzen, bis die Betreiber-Sitzung genau 30
 // Minuten ohne Anfrage ist. Danach sind die Zugriffe noch nicht abgelaufen (zuletzt vor 10 Minuten benutzt).
 async function idleOperatorWhileWorking(h: DbHarness, accessCookies: readonly string[]) {
@@ -267,6 +282,27 @@ describe('an operator session that ran out without any sweep', () => {
       reason: 'operator_session_ended',
       tenant_id: tenantB,
     });
+    expectNoSecretsIn(h, [access.ticket, access.session, account.accountId, account.login]);
+  });
+
+  it('writes the end of a click on ending the access as operator_session_ended in both logs', async () => {
+    const h = dbHarness();
+    const account = await createAccount(h.clock);
+    await signIn(h, account);
+    const access = await enter(h, account, tenantA);
+    await idleOperatorWhileWorking(h, [access.cookie]);
+
+    const res = await endAccess(h, access.cookie);
+    expect(res.statusCode).toBe(401);
+    expect(String(res.headers['set-cookie'] ?? '')).toContain(`${STAFF_ACCESS_COOKIE_NAME}=;`);
+    await h.app.close();
+
+    expect(await reasonRowsOf(account.accountId)).toEqual([startedRow(tenantA), endedRow(tenantA)]);
+    expect(await restaurantTypesOf(tenantA, account)).toEqual([
+      'operator.entered',
+      'operator.left',
+    ]);
+    expect(loggedEnds(h)).toEqual([{ reason: 'operator_session_ended', tenant_id: tenantA }]);
     expectNoSecretsIn(h, [access.ticket, access.session, account.accountId, account.login]);
   });
 
