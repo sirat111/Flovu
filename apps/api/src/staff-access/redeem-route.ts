@@ -14,6 +14,7 @@ import {
   type StaffAccessAuditWrite,
 } from './access-audit.js';
 import { setStaffAccessMark } from './access-mark.js';
+import type { BeforeAccessCheck } from './before-access-check.js';
 import type { StaffAccessEnd, StaffAccessEnding } from './end-of-access.js';
 import type { PendingStaffAccess, StaffAccessStore } from './session-store.js';
 
@@ -77,6 +78,11 @@ export interface StaffAccessRedeemOptions {
   // Meldet einen Zugriff, der wirklich begonnen hat (ADR 0075 Punkt 6): nach dem geschriebenen Beginn und nach dem
   // Anlegen der Sitzung, je Beginn einmal. Synchron; wirft er, beginnt der Zugriff trotzdem.
   readonly onStarted: (started: StaffAccessStarted) => void;
+  // Laeuft vor dem Vormerken mit derselben Uhr (siehe `BeforeAccessCheck`): Ist die Betreiber-Sitzung des Kontos
+  // inzwischen still abgelaufen, ist sein Ticket danach weg, und die Einloesung wird abgewiesen wie jedes unbrauchbare
+  // Ticket, ohne dass ein Beginn entsteht. Wirft nicht; die Einhaengestelle reicht ihn mit `guardBeforeAccessCheck`
+  // herein.
+  readonly beforeAccessCheck?: BeforeAccessCheck;
 }
 
 // Was ein begonnener Zugriff seiner Meldung mitgibt: nur das Restaurant, nie Konto, Ticket oder Sitzungswert.
@@ -268,7 +274,9 @@ export const staffAccessRedeemRoute: FastifyPluginAsync<StaffAccessRedeemOptions
     // Die Form wird vor dem Einloesen geprueft: Ein Ticket in falscher Form bleibt unverbraucht.
     const ticket = ticketOf(request.body);
     if (ticket === null) return refused(request, reply);
-    const redeemed = opts.store.reserveTicket(ticket, opts.now());
+    const now = opts.now();
+    opts.beforeAccessCheck?.(now);
+    const redeemed = opts.store.reserveTicket(ticket, now);
     if (redeemed === null) return refused(request, reply);
     // Vom Vormerken bis zum Ausgang zaehlt die Einloesung beim Herunterfahren als ausstehendes Ende.
     return opts.ending.whileStarting(redeemed.access.tenantId, (endHere) =>

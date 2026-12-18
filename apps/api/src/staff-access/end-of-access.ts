@@ -45,6 +45,8 @@ const PROBLEM_KINDS = {
   operator_session_end_failed: 'server.operator_audit_failed',
   account_check_failed: 'server.customer_access_sweep_failed',
   pass_failed: 'server.customer_access_sweep_failed',
+  // Das Aufraeumen vor der Pruefung eines Zugriffs warf; der naechste Takt holt es nach.
+  before_access_check_failed: 'server.customer_access_sweep_failed',
 } as const satisfies Record<string, ServerErrorKind>;
 
 export type StaffAccessProblemType = keyof typeof PROBLEM_KINDS;

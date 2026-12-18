@@ -125,6 +125,10 @@ import {
   createStaffAccessEndWriter,
   type StaffAccessAuditWrite,
 } from './staff-access/access-audit.js';
+import {
+  guardBeforeAccessCheck,
+  type BeforeAccessCheck,
+} from './staff-access/before-access-check.js';
 import { createStaffAccessEnding, type StaffAccessEnding } from './staff-access/end-of-access.js';
 import { staffAccessEndRoute } from './staff-access/end-route.js';
 import { liveStaffAccess } from './staff-access/live-access.js';
@@ -946,7 +950,6 @@ interface StaffAccessWiring {
   readonly sweep: StaffAccessSweepOptions;
   readonly operatorOrigin: string;
   readonly restaurantOrigin: string;
-  readonly resolve: ReturnType<typeof liveStaffAccess>;
   readonly redeemIpThrottle: IpThrottleConfig;
   readonly endIpThrottle: IpThrottleConfig;
   readonly warnForbiddenOrigin: ForbiddenOriginWarning;
@@ -990,12 +993,6 @@ function staffAccessFor(
     sweep: customerAccess.sweep ?? {},
     operatorOrigin: operatorOriginOf(options, operator),
     restaurantOrigin: customerAccess.restaurantOrigin,
-    resolve: liveStaffAccess({
-      store,
-      checkAccount,
-      recordEnd: ending.recorderFor('account_invalid'),
-      now: () => deps.now(),
-    }),
     redeemIpThrottle: customerAccess.redeemIpThrottle ?? DEFAULT_STAFF_ACCESS_REDEEM_IP_THROTTLE,
     endIpThrottle: customerAccess.endIpThrottle ?? DEFAULT_STAFF_ACCESS_END_IP_THROTTLE,
     warnForbiddenOrigin: createForbiddenOriginWarning(() => deps.now()),
@@ -1025,6 +1022,41 @@ function operatorSessionsFor(
           }),
         }),
   });
+}
+
+// Vor jeder Pruefung eines Zugriffs (Einloesen, Anfrage im Zugriff) raeumt die App die abgelaufenen Betreiber-Sitzungen
+// weg; deren Ende nimmt Zugriff und offenes Ticket des Kontos aus dem Speicher (`operatorSessionsFor`). So ueberlebt
+// kein Zugriff eine still abgelaufene Betreiber-Sitzung bis zum naechsten Takt, und kein Ticket wird danach noch
+// eingeloest. Die Kopplung je Konto steht allein hier und im Rueckruf des Sitzungsspeichers; die Aufrufstellen kennen
+// nur den Schritt. Das Aufraeumen beruehrt keine lebende Sitzung: Der Zugriff haelt die Betreiber-Sitzung nicht wach.
+function beforeAccessCheckFor(
+  app: FastifyInstance,
+  staffAccess: StaffAccessWiring | undefined,
+  operatorSessions: OperatorSessions | undefined,
+): BeforeAccessCheck | undefined {
+  if (staffAccess === undefined || operatorSessions === undefined) return undefined;
+  return guardBeforeAccessCheck({
+    step: (now) => operatorSessions.sweep(now),
+    log: app.log,
+    report: staffAccess.report,
+  });
+}
+
+// Speicher der Betreiber-Sitzungen und der Schritt vor jeder Pruefung eines Zugriffs, der ihn aufraeumt.
+function sessionsFor(
+  app: FastifyInstance,
+  options: BuildAppOptions,
+  deps: ApiDeps,
+  staffAccess: StaffAccessWiring | undefined,
+): {
+  readonly operatorSessions: OperatorSessions | undefined;
+  readonly beforeAccessCheck: BeforeAccessCheck | undefined;
+} {
+  const operatorSessions = operatorSessionsFor(app, options, deps, staffAccess);
+  return {
+    operatorSessions,
+    beforeAccessCheck: beforeAccessCheckFor(app, staffAccess, operatorSessions),
+  };
 }
 
 // Auf dem Betreiber-Namen gelten eigene Kopfzeilen und kein CORS; das Plugin erfaehrt den Namen nur als Pruefung. Die
@@ -1057,10 +1089,18 @@ function securityHeadersOptions(
 function authPluginOptions(
   deps: ApiDeps,
   staffAccess: StaffAccessWiring | undefined,
+  beforeAccessCheck: BeforeAccessCheck | undefined,
 ): AuthPluginOptions {
+  if (staffAccess === undefined) return { now: deps.now };
   return {
     now: deps.now,
-    ...(staffAccess === undefined ? {} : { resolveStaffAccess: staffAccess.resolve }),
+    resolveStaffAccess: liveStaffAccess({
+      store: staffAccess.store,
+      checkAccount: staffAccess.checkAccount,
+      recordEnd: staffAccess.ending.recorderFor('account_invalid'),
+      now: () => deps.now(),
+      ...(beforeAccessCheck === undefined ? {} : { beforeAccessCheck }),
+    }),
   };
 }
 
@@ -1083,9 +1123,11 @@ function registerStaffAccessRedeem(
   staffAccess: StaffAccessWiring | undefined,
   deps: ApiDeps,
   errorReport: ErrorReportPoint,
+  beforeAccessCheck: BeforeAccessCheck | undefined,
 ): void {
   if (staffAccess === undefined) return;
   api.register(staffAccessRedeemRoute, {
+    ...(beforeAccessCheck === undefined ? {} : { beforeAccessCheck }),
     prefix: STAFF_ACCESS_PREFIX,
     store: staffAccess.store,
     operatorOrigin: staffAccess.operatorOrigin,
@@ -1340,10 +1382,10 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   });
 
   const staffAccess = staffAccessFor(app, options, deps, errorReport);
-  const operatorSessions = operatorSessionsFor(app, options, deps, staffAccess);
+  const { operatorSessions, beforeAccessCheck } = sessionsFor(app, options, deps, staffAccess);
   const securityHeaders = securityHeadersOptions(options, staffAccess);
   app.register(securityHeadersPlugin, securityHeaders);
-  app.register(authPlugin, authPluginOptions(deps, staffAccess));
+  app.register(authPlugin, authPluginOptions(deps, staffAccess, beforeAccessCheck));
 
   registerStaticApps(app, options);
   const liveLines = registerLiveLines(app, options.live, errorReport);
@@ -1447,7 +1489,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       });
       api.register(voiceRetellRoutes, voiceRoutesOptions(options, deps));
       registerOperatorRoutes(api, options, deps, errorReport, staffAccess, operatorSessions);
-      registerStaffAccessRedeem(api, staffAccess, deps, errorReport);
+      registerStaffAccessRedeem(api, staffAccess, deps, errorReport, beforeAccessCheck);
       registerStaffAccessEnd(api, staffAccess, deps);
     },
     { prefix: API_PREFIX },

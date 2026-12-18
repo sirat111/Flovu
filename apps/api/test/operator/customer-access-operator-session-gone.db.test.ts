@@ -233,6 +233,77 @@ describe('an operator session that ran idle ends the access of its account', () 
   });
 });
 
+describe('an operator session that ran out without any sweep', () => {
+  it('refuses the next request in the access and writes the end in both logs of that restaurant only', async () => {
+    const h = dbHarness();
+    const account = await createAccount(h.clock);
+    const other = await createAccount(h.clock);
+    await signIn(h, account);
+    const access = await enter(h, account, tenantA);
+    h.clock.advance(10 * MINUTE);
+    expect((await readSession(h, access.cookie)).statusCode).toBe(200);
+    await signIn(h, other);
+    const otherAccess = await enter(h, other, tenantB);
+    h.clock.advance(10 * MINUTE);
+    for (const cookie of [access.cookie, otherAccess.cookie]) {
+      expect((await readSession(h, cookie)).statusCode).toBe(200);
+    }
+    h.clock.advance(OPERATOR_SESSION_IDLE_MS - 20 * MINUTE);
+
+    expect((await readSession(h, access.cookie)).statusCode).toBe(401);
+    expect((await readSession(h, otherAccess.cookie)).statusCode).toBe(200);
+    expect(await reasonRowsOf(other.accountId)).toEqual([startedRow(tenantB)]);
+    expect(await restaurantTypesOf(tenantB, other)).toEqual(['operator.entered']);
+    await h.app.close();
+
+    expect(await reasonRowsOf(account.accountId)).toEqual([startedRow(tenantA), endedRow(tenantA)]);
+    expect(await restaurantTypesOf(tenantA, account)).toEqual([
+      'operator.entered',
+      'operator.left',
+    ]);
+    expect(await restaurantTypesOf(tenantB, account)).toEqual([]);
+    expect(loggedEnds(h)).toContainEqual({ reason: 'operator_session_ended', tenant_id: tenantA });
+    expect(loggedEnds(h)).not.toContainEqual({
+      reason: 'operator_session_ended',
+      tenant_id: tenantB,
+    });
+    expectNoSecretsIn(h, [access.ticket, access.session, account.accountId, account.login]);
+  });
+
+  it('refuses a ticket of the account without writing a start', async () => {
+    const h = dbHarness();
+    const account = await createAccount(h.clock);
+    await signIn(h, account);
+    h.clock.advance(OPERATOR_SESSION_IDLE_MS - 30_000);
+    const ticket = await issueTicket(h, account, tenantA);
+    h.clock.advance(30_000);
+    const res = await redeem(h, ticket);
+    expect(res.statusCode).toBe(401);
+    expect(String(res.headers['set-cookie'] ?? '')).not.toContain(`${STAFF_ACCESS_COOKIE_NAME}=`);
+    await h.app.close();
+    expect(await reasonRowsOf(account.accountId)).toEqual([]);
+    expect(await restaurantTypesOf(tenantA, account)).toEqual([]);
+  });
+
+  it('keeps the access while the operator session lives, without the access keeping it awake', async () => {
+    const h = dbHarness();
+    const account = await createAccount(h.clock);
+    await signIn(h, account);
+    const access = await enter(h, account, tenantA);
+    for (let step = 0; step < 2; step += 1) {
+      h.clock.advance(10 * MINUTE);
+      expect((await readSession(h, access.cookie)).statusCode).toBe(200);
+    }
+    h.clock.advance(10 * MINUTE - 1);
+    expect((await readSession(h, access.cookie)).statusCode).toBe(200);
+    expect(await reasonRowsOf(account.accountId)).toEqual([startedRow(tenantA)]);
+    h.clock.advance(1);
+    expect((await readSession(h, access.cookie)).statusCode).toBe(401);
+    await h.app.close();
+    expect(await reasonRowsOf(account.accountId)).toEqual([startedRow(tenantA), endedRow(tenantA)]);
+  });
+});
+
 describe('an operator session displaced by further sign-ins ends the access of its account', () => {
   it('when the sixth sign-in of the account drops the oldest session', async () => {
     const h = dbHarness();

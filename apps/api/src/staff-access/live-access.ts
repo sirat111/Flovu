@@ -1,4 +1,5 @@
 import type { StaffAccessEndRecorder } from './access-audit.js';
+import type { BeforeAccessCheck } from './before-access-check.js';
 import type { StaffAccess, StaffAccessStore } from './session-store.js';
 
 // Zugriffs-Sitzung je Anfrage aufloesen (ADR 0075 Punkt 2): erst der Speicher, dann das Betreiber-Konto mit dem Stand
@@ -15,10 +16,15 @@ export interface LiveStaffAccessOptions {
   // Uhr beim Herausnehmen: Die Kontopruefung kann dauern, und eine Sitzung, die inzwischen abgelaufen ist, endet mit
   // `expired`.
   readonly now: () => Date;
+  // Laeuft vor dem Nachschlagen mit der Uhr der Anfrage (siehe `BeforeAccessCheck`): Ist die Betreiber-Sitzung inzwischen
+  // still abgelaufen, ist der Zugriff danach nicht mehr im Speicher und die Anfrage wird abgewiesen wie bei jedem
+  // beendeten Zugriff. Wirft nicht; die Einhaengestelle reicht ihn mit `guardBeforeAccessCheck` herein.
+  readonly beforeAccessCheck?: BeforeAccessCheck;
 }
 
 export function liveStaffAccess(options: LiveStaffAccessOptions) {
   return async (session: string, now: Date): Promise<StaffAccess | null> => {
+    options.beforeAccessCheck?.(now);
     const live = options.store.resolveForAccountCheck(session, now);
     if (live === null) return null;
     if (await options.checkAccount(live.access.accountId, live.credentialsMark)) {
