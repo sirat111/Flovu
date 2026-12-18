@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import type { DeviceKind, StaffDevice, StaffPerson } from '@fluvo/schemas';
 import type {
   CreatePersonOutcome,
@@ -253,13 +261,15 @@ export function OwnerStaff({
     onSheetChange(sheetOpen);
   }, [sheetOpen, onSheetChange]);
 
-  useEffect(() => {
+  // Im Layout-Effekt: Ein `useEffect` eines früheren Zeichnens kann beim Tipp noch ausstehen und verbrauchte das Ziel,
+  // bevor es dasteht.
+  useLayoutEffect(() => {
     if (lists.kind !== 'ready' || !retryFocusRef.current) return;
     retryFocusRef.current = false;
     pendingFocusRef.current = PEOPLE_HEADING_KEY;
   }, [lists]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const key = pendingFocusRef.current;
     if (key === null) return;
     pendingFocusRef.current = null;

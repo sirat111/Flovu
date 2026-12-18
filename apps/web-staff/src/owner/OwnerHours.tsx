@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -476,7 +477,9 @@ export function OwnerHours({
     onSheetChange(sheetOpen);
   }, [sheetOpen, onSheetChange]);
 
-  useEffect(() => {
+  // Im Layout-Effekt: Ein `useEffect` eines früheren Zeichnens kann beim Tipp noch ausstehen und verbrauchte das Ziel,
+  // bevor es dasteht.
+  useLayoutEffect(() => {
     const key = pendingFocusRef.current;
     if (key === null) return;
     pendingFocusRef.current = null;

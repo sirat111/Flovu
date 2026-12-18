@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DeliveryZonesResponse } from '@fluvo/schemas';
 import type { GetZonesResult, OwnerZonesApi } from '../api/owner-zones';
 import type { ConnectionStatus } from '../connectivity/connectivity';
+import { renderForPendingEffects } from '../../test/pending-effects';
 import { OwnerZones } from './OwnerZones';
 
 // Lieferzonen des Inhabers (Prototyp inhaber-lieferzonen, FA-17, ADR 0053): je Zone eine Karte mit den drei Werten
@@ -633,5 +634,44 @@ describe('OwnerZones: offline', () => {
     });
     fireEvent.click(pickup);
     expect(api.setPickupTime).not.toHaveBeenCalled();
+  });
+});
+
+// Ein Tipp, bevor die Effekte des letzten Zeichnens gelaufen sind (etwa kurz nach einer Antwort des Servers).
+describe('OwnerZones: Fokus mit ausstehenden Effekten', () => {
+  function setup() {
+    const api = fakeApi();
+    return renderForPendingEffects(() => (
+      <OwnerZones
+        api={api}
+        connection="online"
+        timezone={TZ}
+        now={() => NOW}
+        onSessionExpired={() => undefined}
+        onSheetChange={() => undefined}
+        onShowOverview={() => undefined}
+      />
+    ));
+  }
+
+  it('geht beim Öffnen einer Zone in das Blatt', async () => {
+    const { tapBeforeEffects } = setup();
+    const button = within(await card(NORTH_NAME)).getByRole('button', { name: /Bearbeiten/ });
+
+    await tapBeforeEffects(() => button.click());
+
+    const sheet = screen.getByRole('dialog', { name: NORTH_NAME });
+    expect(document.activeElement).toBe(within(sheet).getByRole('button', { name: 'Zurück' }));
+  });
+
+  it('geht beim Schließen des Blatts zurück auf den Knopf der Zone', async () => {
+    const { tapBeforeEffects } = setup();
+    const sheet = await edit(NORTH_NAME);
+
+    await tapBeforeEffects(() => within(sheet).getByRole('button', { name: 'Zurück' }).click());
+
+    expect(document.activeElement).toBe(
+      within(await card(NORTH_NAME)).getByRole('button', { name: /Bearbeiten/ }),
+    );
   });
 });
