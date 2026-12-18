@@ -3,7 +3,7 @@
 ## Offen / blockiert
 
 - **Stand:** Die Scheibe S1 ist gebaut, geprüft und von Sirat in der Vorführung bestätigt (2026-12-17, `pnpm demo:onboarding:throwaway`, Abschnitt 61). Ein PR folgt auf Sirats Ansage.
-- **Merge-Reihenfolge:** zuerst S1, dann V6 ([Flovu#353](https://github.com/sirat111/Flovu/pull/353), Migration wird 0069), dann V3c (AP-238/AP-239, 0070/0071). Ausgeliefert wird erst nach V3c.
+- **Merge-Reihenfolge:** zuerst S1, dann V6 ([Flovu#353](https://github.com/sirat111/Flovu/pull/353), Migration wird 0069), dann V3c (AP-240/AP-239, 0070/0071). Ausgeliefert wird erst nach V3c.
 - **Offen:**
   - Der Inhaber wird bei einer Änderung der Nummer nicht benachrichtigt.
   - Es gibt noch keine Oberfläche für den Inhaber, nur die Route.
