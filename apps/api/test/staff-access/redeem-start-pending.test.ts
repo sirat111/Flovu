@@ -2,13 +2,16 @@ import { STAFF_ACCESS_PAGE_PATHS } from '@fluvo/schemas';
 import type { LightMyRequestResponse } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 import { STAFF_ACCESS_COOKIE_NAME } from '../../src/plugins/auth.js';
+import type { StaffAccessStore } from '../../src/staff-access/session-store.js';
 import {
   ACCOUNT,
+  baseStore,
   closeOpenedApps,
   deferred,
   ended,
   endingHarness,
   expectNoSecretsIn,
+  FAILURE_TEXT,
   issue,
   linesWith,
   loggedEnd,
@@ -270,5 +273,57 @@ describe('shutdown with a redeem whose start is still being written', () => {
     expect((await held.answer).statusCode).toBe(401);
     expect(h.audit.written).toEqual([started(RESTAURANT_A), ended(RESTAURANT_A, 'shutdown')]);
     expectNoSecretsIn(h, [held.ticket]);
+  });
+});
+
+// Wirft das Anlegen der vorgemerkten Sitzung nach geschriebenem Beginn (ein Fehler im Code), entsteht kein Zugriff.
+// Kein Grund eines Endes passt dazu (es gab keine Sitzung, und das Restaurant hat den Beginn angenommen); der Beginn
+// bleibt deshalb ohne Ende stehen und wird als offen benannt, und der Fehler geht weiter an den Fehlerweg.
+describe('a redeem whose session cannot be opened after its start is written', () => {
+  class InventedCommitOutage extends Error {
+    override readonly name = 'InventedCommitOutage';
+  }
+
+  function storeFailingAtCommit(): StaffAccessStore {
+    const base = baseStore();
+    return {
+      ...base,
+      commit: () => {
+        throw new InventedCommitOutage(FAILURE_TEXT);
+      },
+    };
+  }
+
+  it('names the start left open, sets no cookie and answers with a server error', async () => {
+    const h = endingHarness({ store: storeFailingAtCommit() });
+    const ticket = issue(h);
+
+    const res = await redeem(h, ticket);
+
+    expect(res.statusCode).toBe(500);
+    expect(accessCookieIn(res)).toBeUndefined();
+    expect(h.audit.written).toEqual([started(RESTAURANT_A)]);
+    const gap = linesWith(h, 'staff_access.start_left_open');
+    expect(gap.map((line) => JSON.parse(line))).toEqual([
+      expect.objectContaining({
+        level: 50,
+        tenant_id: RESTAURANT_A,
+        cause_classes: ['InventedCommitOutage'],
+      }),
+    ]);
+    expect(h.reports).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: 'server.operator_audit_failed',
+          error_type: 'customer_access_start_left_open',
+          tenant_id: RESTAURANT_A,
+        }),
+      ]),
+    );
+    expect(h.reports.filter((report) => report.error_type === 'customer_access_started')).toEqual(
+      [],
+    );
+    expect(h.store.storedKeys()).toEqual([]);
+    expectNoSecretsIn(h, [ticket]);
   });
 });

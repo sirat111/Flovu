@@ -114,9 +114,7 @@ export function pairedAccessAudit(
       try {
         await operatorLog({ ...entry, event: 'ended', reason: 'start_not_recorded' });
       } catch (compensation) {
-        const failures: readonly [unknown, unknown] = [error, compensation];
-        const both = new PairedAccessAuditFailed(failures);
-        throw new StaffAccessStartLeftOpen(both, failures, both.code);
+        throw new StaffAccessStartLeftOpen(new PairedAccessAuditFailed([error, compensation]));
       }
       throw error;
     }

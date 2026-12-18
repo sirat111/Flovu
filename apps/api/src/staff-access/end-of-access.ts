@@ -45,7 +45,10 @@ const PROBLEM_KINDS = {
   operator_session_end_failed: 'server.operator_audit_failed',
   account_check_failed: 'server.customer_access_sweep_failed',
   pass_failed: 'server.customer_access_sweep_failed',
-  // Das Aufraeumen vor der Pruefung eines Zugriffs warf; der naechste Takt holt es nach.
+  // Das Aufraeumen der Betreiber-Sitzungen vor der Pruefung eines Zugriffs oder vor einem Durchlauf des Takts warf. Was
+  // noch im Speicher der Betreiber-Sitzungen liegt, raeumt der naechste Schritt auf. Scheiterte dagegen das Beenden
+  // eines Zugriffs mit dem Ende seiner Betreiber-Sitzung, holt das niemand nach, denn die Betreiber-Sitzung ist dann
+  // schon geloescht: Dieser Zugriff endet erst mit seinem eigenen Ablauf oder der Kontopruefung.
   before_access_check_failed: 'server.customer_access_sweep_failed',
 } as const satisfies Record<string, ServerErrorKind>;
 
@@ -86,7 +89,7 @@ export interface StaffAccessEnding {
   // Fuer die Warnung beim Herunterfahren: Nur so laesst sich sagen, was im Protokoll womoeglich fehlt.
   pendingTenants(): string[];
   // Erfuellt sich, wenn jedes jetzt laufende Ende fertig ist; lehnt nie ab. Fuer das Herunterfahren, damit auch ein
-  // Ende fertig wird, auf das niemand wartet (das Ende der Betreiber-Sitzung, siehe `app.ts`).
+  // Ende fertig wird, auf das niemand wartet (das Ende mit der Betreiber-Sitzung, siehe `operator-session-gone.ts`).
   settled(): Promise<void>;
 }
 
@@ -141,16 +144,22 @@ export function createStaffAccessEnding(options: StaffAccessEndingOptions): Staf
     }
   }
 
+  // Erst die Meldung, dann die Zeile: Wirft der Logger, ist die Meldung schon unterwegs.
   function startLeftOpen(tenantId: string, error: StaffAccessStartLeftOpen): void {
-    log.error(
-      {
-        event: 'staff_access.start_left_open',
-        tenant_id: tenantId,
-        cause_classes: error.causeClasses,
-      },
-      'staff access: start of an access stands in the operator log without its end',
-    );
     reportStaffAccessProblem(report, { type: 'customer_access_start_left_open', tenantId }, error);
+    try {
+      log.error(
+        {
+          event: 'staff_access.start_left_open',
+          tenant_id: tenantId,
+          cause_classes: error.causeClasses,
+        },
+        'staff access: start of an access stands in the operator log without its end',
+      );
+    } catch {
+      // Ein Logger, der wirft, hat kein anderes Ziel mehr; die Meldung ist schon unterwegs, und der Einloese-Weg soll
+      // mit seinem eigenen Fehler weiterlaufen statt mit dem des Loggers.
+    }
   }
 
   // Der Reihe nach, und eine scheiternde Senke haelt die uebrigen nicht auf; auch ein synchroner Wurf landet hier.

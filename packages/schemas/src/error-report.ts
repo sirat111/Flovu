@@ -84,10 +84,10 @@ export const SERVER_ERROR_KINDS = [
   // Das Ende eines Zugriffs auf den Betrieb eines Restaurants steht womoeglich nicht im Betreiber-Protokoll (ADR 0075
   // Punkt 4); der Zugriff ist trotzdem beendet. `error_type` ist fest: `customer_access_ended` (Schreiben gescheitert),
   // `customer_access_end_sink_failed` (eine Stelle nach dem Ende warf) und `customer_access_start_left_open` (ein Beginn
-  // steht im Betreiber-Protokoll, sein ausgleichendes Ende liess sich nicht schreiben), alle mit dem Restaurant, oder
-  // `customer_access_shutdown_timed_out` (beim Herunterfahren waren Enden nach der Frist noch nicht geschrieben) und
-  // `operator_session_end_failed` (das Beenden des Zugriffs mit dem Ende der Betreiber-Sitzung scheiterte), ohne
-  // sicheres Restaurant. Nie ein Konto.
+  // steht im Protokoll, und sein ausgleichendes Ende liess sich nicht schreiben oder die Sitzung liess sich danach nicht
+  // anlegen), alle mit dem Restaurant, `operator_session_end_failed` (das Beenden des Zugriffs mit dem Ende der
+  // Betreiber-Sitzung scheiterte) mit dem Restaurant, falls bekannt, oder `customer_access_shutdown_timed_out` (beim
+  // Herunterfahren waren Enden nach der Frist noch nicht geschrieben) ohne sicheres Restaurant. Nie ein Konto.
   'server.operator_audit_failed',
   // Der Aufraeum-Takt der Zugriffe auf den Betrieb eines Restaurants (ADR 0075 Punkt 2) ist gestoert:
   // `account_check_failed` (die Kontopruefung im Takt warf; der Zugriff bleibt, bis sie wieder antwortet) oder

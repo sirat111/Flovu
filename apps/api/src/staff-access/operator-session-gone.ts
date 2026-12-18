@@ -33,21 +33,27 @@ export function createOperatorSessionGoneEnd(
 ): (accountId: string) => void {
   const { store, ending, now, log, report } = options;
 
-  // Erst die Meldung, dann die Zeile: Wirft der Logger, ist die Meldung schon unterwegs.
+  // Erst die Meldung, dann die Zeile: Wirft der Logger, ist die Meldung schon unterwegs. Wirft selbst nie, denn sie
+  // laeuft im Rueckruf des Speichers und in der Fehlerbehandlung eines Endes, auf das niemand wartet.
   function failed(error: unknown, tenantId: string | undefined): void {
     reportStaffAccessProblem(
       report,
       { type: 'operator_session_end_failed', ...(tenantId === undefined ? {} : { tenantId }) },
       error,
     );
-    log.error(
-      {
-        event: 'staff_access.operator_session_end_failed',
-        ...(tenantId === undefined ? {} : { tenant_id: tenantId }),
-        error_class: errorClassOf(error),
-      },
-      'staff access: end of an access with its operator session failed',
-    );
+    try {
+      log.error(
+        {
+          event: 'staff_access.operator_session_end_failed',
+          ...(tenantId === undefined ? {} : { tenant_id: tenantId }),
+          error_class: errorClassOf(error),
+        },
+        'staff access: end of an access with its operator session failed',
+      );
+    } catch {
+      // Ein Logger, der wirft, hat kein anderes Ziel mehr; die Meldung ist schon unterwegs. Weitergeworfen landete der
+      // Fehler im Speicher der Betreiber-Sitzungen oder als unbehandelte Ablehnung.
+    }
   }
 
   return (accountId) => {

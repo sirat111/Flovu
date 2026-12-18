@@ -3,7 +3,10 @@ import { STAFF_ACCESS_MARK_COOKIE_NAME } from '@fluvo/schemas';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 import { STAFF_ACCESS_COOKIE_NAME } from '../../src/plugins/auth.js';
-import { guardBeforeAccessCheck } from '../../src/staff-access/before-access-check.js';
+import {
+  BEFORE_ACCESS_CHECK_REPORT_WINDOW_MS,
+  guardBeforeAccessCheck,
+} from '../../src/staff-access/before-access-check.js';
 import { STAFF_ACCESS_IDLE_MS } from '../../src/staff-access/session-store.js';
 import { ACCOUNT, ended, FAILURE_TEXT, RESTAURANT_A, type AuditEntry } from './ending-support.js';
 import {
@@ -147,6 +150,8 @@ describe('ending an access when the step before it fails', () => {
     signInOperator(h);
     const session = await enter(h, RESTAURANT_A);
     const linesBefore = linesWith(h, FAILED_EVENT).length;
+    // Die Logzeile steht einmal je Fenster; das Beenden im naechsten Fenster schreibt seine eigene.
+    h.clock.advance(BEFORE_ACCESS_CHECK_REPORT_WINDOW_MS);
 
     const res = await endAccess(h, session);
     await h.ending.settled();

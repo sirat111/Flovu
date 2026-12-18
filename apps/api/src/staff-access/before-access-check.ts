@@ -16,26 +16,36 @@ export interface BeforeAccessCheckGuardOptions {
   readonly report: StaffAccessReportPoint;
 }
 
-// Eine dauerhafte Stoerung meldet sich hoechstens einmal je Fenster, wie die Kontopruefung im Takt; die Logzeile steht
-// bei jeder Anfrage.
-const REPORT_WINDOW_MS = 10 * 60 * 1000;
+// Eine dauerhafte Stoerung meldet und loggt sich hoechstens einmal je Fenster, wie die Kontopruefung im Takt: Den
+// Schritt loest jede Anfrage aus, auch eine fremde mit beliebigem Cookie, und sie soll das Log nicht fluten. Die Zeile
+// nennt, wie viele Wuerfe sie seit der vorigen Zeile zurueckhielt.
+export const BEFORE_ACCESS_CHECK_REPORT_WINDOW_MS = 10 * 60 * 1000;
 
 // Der Schritt wirft nie in die Anfrage: Ein Wurf steht als feste Logzeile und Meldung da, und die Anfrage laeuft mit
-// der gewohnten Pruefung weiter. Spaetestens der Takt raeumt dann auf. Nie Konto, Ticket oder Text des Fehlers.
+// der gewohnten Pruefung weiter. Was noch im Speicher der Betreiber-Sitzungen liegt, raeumt der naechste Schritt oder
+// Takt auf. Scheiterte dagegen das Beenden eines Zugriffs mit dem Ende seiner Betreiber-Sitzung, holt das niemand
+// nach, denn die Betreiber-Sitzung ist dann schon geloescht: Dieser Zugriff endet erst mit seinem eigenen Ablauf oder
+// der Kontopruefung. Nie Konto, Ticket oder Text des Fehlers.
 export function guardBeforeAccessCheck(options: BeforeAccessCheckGuardOptions): BeforeAccessCheck {
   const { step, log, report } = options;
-  const reportGate = createWindowGate(REPORT_WINDOW_MS);
+  const gate = createWindowGate(BEFORE_ACCESS_CHECK_REPORT_WINDOW_MS);
+  let suppressed = 0;
   return (now) => {
     try {
       step(now);
     } catch (error) {
-      if (reportGate.firstInWindow(now)) {
-        reportStaffAccessProblem(report, { type: 'before_access_check_failed' }, error);
+      if (!gate.firstInWindow(now)) {
+        suppressed += 1;
+        return;
       }
+      reportStaffAccessProblem(report, { type: 'before_access_check_failed' }, error);
+      const suppressedCount = suppressed;
+      suppressed = 0;
       log.error(
         {
           event: 'staff_access.before_access_check_failed',
           error_class: error instanceof Error ? error.name : typeof error,
+          suppressed_count: suppressedCount,
         },
         'staff access: step before an access check failed, check goes on',
       );

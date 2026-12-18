@@ -1,6 +1,9 @@
 import { fastify, type FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
-import { guardBeforeAccessCheck } from '../../src/staff-access/before-access-check.js';
+import {
+  BEFORE_ACCESS_CHECK_REPORT_WINDOW_MS,
+  guardBeforeAccessCheck,
+} from '../../src/staff-access/before-access-check.js';
 import { ACCOUNT, FAILURE_TEXT, RESTAURANT_A, START } from './ending-support.js';
 import {
   accessCookieOf,
@@ -102,6 +105,55 @@ describe('the guarded step before an access check', () => {
   });
 });
 
+describe('a step before an access check that fails over and over', () => {
+  it('writes one log line per window, the next naming how many it held back', () => {
+    const lines: string[] = [];
+    const reports: ReportedProblem[] = [];
+    const logger = fastify({
+      logger: { level: 'info', stream: { write: (line: string) => void lines.push(line) } },
+    });
+    opened.push(logger);
+    const check = guardBeforeAccessCheck({
+      step: () => {
+        throw new InventedSweepOutage(FAILURE_TEXT);
+      },
+      log: logger.log,
+      report: { server: (kind, _error, context) => void reports.push({ kind, context }) },
+    });
+    const later = new Date(START.getTime() + BEFORE_ACCESS_CHECK_REPORT_WINDOW_MS - 1);
+
+    check(START);
+    check(START);
+    check(later);
+
+    const failed = (): unknown[] =>
+      lines
+        .filter((line) => line.includes(`"event":"${FAILED_EVENT}"`))
+        .map((line): unknown => JSON.parse(line));
+    expect(failed()).toEqual([
+      expect.objectContaining({
+        level: 50,
+        error_class: 'InventedSweepOutage',
+        suppressed_count: 0,
+      }),
+    ]);
+    expect(reports).toEqual([EXPECTED_REPORT]);
+
+    check(new Date(START.getTime() + BEFORE_ACCESS_CHECK_REPORT_WINDOW_MS));
+
+    expect(failed()).toEqual([
+      expect.objectContaining({ suppressed_count: 0 }),
+      expect.objectContaining({
+        level: 50,
+        error_class: 'InventedSweepOutage',
+        suppressed_count: 2,
+      }),
+    ]);
+    expect(reports).toEqual([EXPECTED_REPORT, EXPECTED_REPORT]);
+    expect(lines.join('\n') + JSON.stringify(reports)).not.toContain(FAILURE_TEXT);
+  });
+});
+
 describe('a failing step before an access check', () => {
   it('lets a usable ticket be redeemed as usual, with a log line and a report', async () => {
     const h = await throwingHarness();
@@ -122,6 +174,8 @@ describe('a failing step before an access check', () => {
     const h = await throwingHarness();
     signInOperator(h);
     const session = await enter(h, RESTAURANT_A);
+    // Die Logzeile steht einmal je Fenster; die Anfrage im naechsten Fenster schreibt ihre eigene.
+    h.clock.advance(BEFORE_ACCESS_CHECK_REPORT_WINDOW_MS);
 
     const res = await probe(h, session);
 

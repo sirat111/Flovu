@@ -21,6 +21,7 @@ import { createOperatorSessionGoneEnd } from '../../src/staff-access/operator-se
 import {
   STAFF_ACCESS_PREFIX,
   staffAccessRedeemRoute,
+  type StaffAccessStarted,
 } from '../../src/staff-access/redeem-route.js';
 import {
   createStaffAccessStore,
@@ -68,6 +69,8 @@ export interface LapseHarness {
   readonly audit: AuditRecorder;
   readonly logLines: string[];
   readonly reports: ReportedProblem[];
+  // Jede Meldung eines begonnenen Zugriffs.
+  readonly startNotices: StaffAccessStarted[];
 }
 
 const sweepOperatorSessions: BeforeAccessCheckFactory =
@@ -82,6 +85,7 @@ export async function lapseHarness(
   const now = (): Date => clock.deps.now();
   const logLines: string[] = [];
   const reports: ReportedProblem[] = [];
+  const startNotices: StaffAccessStarted[] = [];
   const app = Fastify({
     logger: { level: 'info', stream: { write: (line: string) => void logLines.push(line) } },
   });
@@ -125,7 +129,7 @@ export async function lapseHarness(
     audit: audit.write,
     ending,
     reportFailure: () => undefined,
-    onStarted: () => undefined,
+    onStarted: (notice) => void startNotices.push(notice),
     beforeAccessCheck: check,
   });
   await app.register(staffAccessEndRoute, {
@@ -137,7 +141,7 @@ export async function lapseHarness(
     beforeAccessCheck: check,
   });
   await app.ready();
-  return { app, clock, store, sessions, ending, audit, logLines, reports };
+  return { app, clock, store, sessions, ending, audit, logLines, reports, startNotices };
 }
 
 export function signInOperator(h: LapseHarness, accountId: string = ACCOUNT): string {

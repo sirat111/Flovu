@@ -6,8 +6,12 @@ import type { StaffAccessEndReason } from '../../src/staff-access/end-of-access.
 import {
   createStaffAccessStore,
   STAFF_ACCESS_IDLE_MS,
+  type StaffAccessStore,
 } from '../../src/staff-access/session-store.js';
-import { createStaffAccessSweepLoop } from '../../src/staff-access/sweep-loop.js';
+import {
+  createStaffAccessSweepLoop,
+  STAFF_ACCESS_CHECK_REPORT_WINDOW_MS,
+} from '../../src/staff-access/sweep-loop.js';
 import { manualTicker } from '../helpers/manual-ticker.js';
 import { redeemTicket } from '../helpers/staff-access-redeem.js';
 
@@ -35,13 +39,13 @@ afterEach(async () => {
   logger = undefined;
 });
 
-function setup(beforePass: (now: Date) => void) {
+function setup(beforePass: (now: Date) => void, givenStore?: StaffAccessStore) {
   const lines: string[] = [];
   logger = fastify({
     logger: { level: 'info', stream: { write: (line: string) => void lines.push(line) } },
   });
   let now = START;
-  const store = createStaffAccessStore({ randomBytes: (size) => randomBytes(size) });
+  const store = givenStore ?? createStaffAccessStore({ randomBytes: (size) => randomBytes(size) });
   const ends: { readonly access: EndedStaffAccess; readonly reason: StaffAccessEndReason }[] = [];
   const reports: unknown[] = [];
   const ticks = manualTicker();
@@ -104,7 +108,7 @@ describe('the step before each sweep pass', () => {
     await s.loop.stop();
   });
 
-  it('keeps the loop going when the step throws, and reports the pass', async () => {
+  it('keeps the loop going when the step throws, and reports the step under its own type', async () => {
     let calls = 0;
     const s = setup(() => {
       calls += 1;
@@ -117,7 +121,7 @@ describe('the step before each sweep pass', () => {
     expect(s.reports).toEqual([
       {
         kind: 'server.customer_access_sweep_failed',
-        context: expect.objectContaining({ errorType: 'pass_failed' }),
+        context: expect.objectContaining({ errorType: 'before_access_check_failed' }),
       },
     ]);
     await s.loop.stop();
@@ -151,9 +155,41 @@ describe('the step before each sweep pass', () => {
     expect(s.reports).toEqual([
       {
         kind: 'server.customer_access_sweep_failed',
+        context: expect.objectContaining({ errorType: 'before_access_check_failed' }),
+      },
+    ]);
+    expect(s.lines.join('\n') + JSON.stringify(s.reports)).not.toContain(STEP_FAILURE_TEXT);
+    await s.loop.stop();
+  });
+
+  it('reports a failing step and a failing pass in the same window each on its own', async () => {
+    const base = createStaffAccessStore({ randomBytes: (size) => randomBytes(size) });
+    const store: StaffAccessStore = {
+      ...base,
+      sweep: () => {
+        throw new InventedStepOutage(STEP_FAILURE_TEXT);
+      },
+    };
+    const s = setup(() => {
+      throw new InventedStepOutage(STEP_FAILURE_TEXT);
+    }, store);
+    s.loop.start();
+    await s.ticks.fire();
+    s.advance(STAFF_ACCESS_CHECK_REPORT_WINDOW_MS - 1);
+    await s.ticks.fire();
+    expect(s.reports).toEqual([
+      {
+        kind: 'server.customer_access_sweep_failed',
+        context: expect.objectContaining({ errorType: 'before_access_check_failed' }),
+      },
+      {
+        kind: 'server.customer_access_sweep_failed',
         context: expect.objectContaining({ errorType: 'pass_failed' }),
       },
     ]);
+    s.advance(1);
+    await s.ticks.fire();
+    expect(s.reports).toHaveLength(4);
     expect(s.lines.join('\n') + JSON.stringify(s.reports)).not.toContain(STEP_FAILURE_TEXT);
     await s.loop.stop();
   });

@@ -16,7 +16,7 @@ import {
 import { setStaffAccessMark } from './access-mark.js';
 import type { BeforeAccessCheck } from './before-access-check.js';
 import type { StaffAccessEnd, StaffAccessEnding } from './end-of-access.js';
-import type { PendingStaffAccess, StaffAccessStore } from './session-store.js';
+import type { PendingStaffAccess, StaffAccessCommit, StaffAccessStore } from './session-store.js';
 
 // Einloese-Weg der Uebergabe vom Betreiber- zum Restaurant-Namen (ADR 0075 Punkt 1, Nachtrag 2026-12-14 Punkt 1): Die
 // Betreiber-App schickt das Einmal-Ticket als Formular, das der Browser selbst absendet; nur so wird die Antwort 303
@@ -80,8 +80,9 @@ export interface StaffAccessRedeemOptions {
   readonly onStarted: (started: StaffAccessStarted) => void;
   // Laeuft vor dem Vormerken mit derselben Uhr (siehe `BeforeAccessCheck`): Ist die Betreiber-Sitzung des Kontos
   // inzwischen still abgelaufen, ist sein Ticket danach weg, und die Einloesung wird abgewiesen wie jedes unbrauchbare
-  // Ticket, ohne dass ein Beginn entsteht. Wirft nicht; die Einhaengestelle reicht ihn mit `guardBeforeAccessCheck`
-  // herein.
+  // Ticket, ohne dass ein Beginn entsteht. Noch einmal nach dem geschriebenen Beginn, direkt vor dem Anlegen: Lief die
+  // Betreiber-Sitzung waehrend des Schreibens ab, ist die Vormerkung gestrichen, und es entsteht kein Zugriff. Wirft
+  // nicht; die Einhaengestelle reicht ihn mit `guardBeforeAccessCheck` herein.
   readonly beforeAccessCheck?: BeforeAccessCheck;
 }
 
@@ -101,6 +102,27 @@ function ticketOf(body: unknown): string | null {
   if (fields.length !== 1) return null;
   const form = StaffAccessRedeemFormSchema.safeParse(Object.fromEntries(fields));
   return form.success ? form.data.ticket : null;
+}
+
+// Wirft das Anlegen nach geschriebenem Beginn (ein Fehler im Code), entsteht kein Zugriff, und der Fehler geht weiter.
+// Kein Grund eines Endes passt: Eine Sitzung gab es nie, und das Restaurant hat den Beginn angenommen
+// (`start_not_recorded` sagte das Gegenteil). Der Beginn bleibt deshalb ohne Ende stehen und wird als offen benannt.
+function commitOrNameOpenStart(
+  opts: Pick<StaffAccessRedeemOptions, 'store' | 'ending'>,
+  redeemed: PendingStaffAccess,
+): StaffAccessCommit {
+  try {
+    return opts.store.commit(redeemed);
+  } catch (error) {
+    opts.store.abandon(redeemed);
+    opts.ending.startLeftOpen(
+      redeemed.access.tenantId,
+      new StaffAccessStartLeftOpen(
+        new AggregateError([error], 'staff access: session could not be opened after its start'),
+      ),
+    );
+    throw error;
+  }
 }
 
 export const staffAccessRedeemRoute: FastifyPluginAsync<StaffAccessRedeemOptions> = async (
@@ -246,7 +268,9 @@ export const staffAccessRedeemRoute: FastifyPluginAsync<StaffAccessRedeemOptions
     // Erst das Ende der verdraengten Sitzung, dann der Beginn der neuen: So steht es auch im Protokoll.
     if (redeemed.ended !== null) await opts.ending.end(redeemed.ended, 'displaced');
     await writeStart(redeemed);
-    const committed = opts.store.commit(redeemed);
+    // Was waehrend des Schreibens still ablief, wirkt hier, vor dem Anlegen; ohne Pause dazwischen.
+    opts.beforeAccessCheck?.(opts.now());
+    const committed = commitOrNameOpenStart(opts, redeemed);
     if (!committed.ok) {
       await endHere(redeemed.access, committed.reason);
       request.log.info(

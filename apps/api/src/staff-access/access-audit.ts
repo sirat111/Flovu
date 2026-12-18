@@ -85,21 +85,28 @@ export class StaffAccessStartNotRecorded extends Error {
   }
 }
 
+// Die gescheiterten Schreibvorgaenge eines Beginns zusammen, wie der Schreiber beider Protokolle sie wirft: die
+// einzelnen Fehler in `errors` in der Reihenfolge des Schreibens, der SQLSTATE als `code`.
+export interface FailedStartWrites extends Error {
+  readonly errors: readonly unknown[];
+  readonly code?: string;
+}
+
 // Der Beginn steht im Betreiber-Protokoll, aber weder im Protokoll des Restaurants noch mit seinem ausgleichenden Ende:
-// eine Luecke, die der Einloese-Weg eigens benennt. Wer beide Protokolle zusammensetzt, wirft diesen Fehler mit den
-// gesammelten Fehlern als `cause`; `causeClasses` sind deren Klassen in der Reihenfolge des Schreibens (fuer die
-// Logzeile, nie ein Text), `code` der SQLSTATE, den der Meldeweg nur am Fehler und eine Ebene tiefer sucht. Fester Text.
+// eine Luecke, die der Einloese-Weg eigens benennt. Entsteht aus dem einen gescheiterten Schreibvorgang, der als
+// `cause` bleibt; `causeClasses` sind die Klassen seiner Fehler (fuer die Logzeile, nie ein Text), `code` sein
+// SQLSTATE, den der Meldeweg nur am Fehler und eine Ebene tiefer sucht. Fester Text.
 export class StaffAccessStartLeftOpen extends Error {
   override readonly name = 'StaffAccessStartLeftOpen';
   readonly causeClasses: readonly string[];
   declare readonly code?: string;
-  constructor(cause: unknown, failures: readonly unknown[], code: string | undefined) {
+  constructor(failed: FailedStartWrites) {
     super('staff access: start of an access stands in the operator log without its end', {
-      cause,
+      cause: failed,
     });
-    this.causeClasses = failures.map((failure) =>
+    this.causeClasses = failed.errors.map((failure) =>
       failure instanceof Error ? failure.name : typeof failure,
     );
-    if (code !== undefined) this.code = code;
+    if (failed.code !== undefined) this.code = failed.code;
   }
 }

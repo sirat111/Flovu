@@ -28,8 +28,8 @@ export interface StaffAccessSweepLoopOptions {
   readonly ticker?: Ticker;
   // Laeuft am Anfang jedes Durchlaufs mit dessen Uhr, vor der Suche nach Abgelaufenem. Die Einhaengestelle raeumt hier
   // die abgelaufenen Betreiber-Sitzungen weg, deren Ende den Zugriff des Kontos beendet (ADR 0075 Punkt 2); so kennt
-  // der Takt keinen Betreiber-Code. Ein Wurf wird geloggt und gemeldet wie ein gescheiterter Durchlauf, haelt den
-  // Durchlauf aber nicht auf.
+  // der Takt keinen Betreiber-Code. Ein Wurf wird geloggt und unter eigener Art gemeldet, haelt den Durchlauf aber
+  // nicht auf.
   readonly beforePass?: (now: Date) => void;
 }
 
@@ -45,9 +45,9 @@ export interface StaffAccessSweepLoop {
 // die Frist fuer Halt des Takts und Schreiben der Enden zusammen.
 export const DEFAULT_STAFF_ACCESS_CLOSE_TIMEOUT_MS = 2_000;
 
-// Eine dauerhaft gestoerte Kontopruefung oder ein dauerhaft scheiternder Durchlauf meldet sich hoechstens einmal je
-// Fenster beim Meldepunkt, jedes mit eigenem Fenster; kuerzer als der Leerlauf eines Zugriffs, damit eine Stoerung
-// waehrend eines Zugriffs mehr als einmal auffaellt.
+// Eine dauerhaft gestoerte Kontopruefung, ein dauerhaft scheiternder Durchlauf oder Schritt davor meldet sich
+// hoechstens einmal je Fenster beim Meldepunkt, jedes mit eigenem Fenster, damit keine Meldung die andere verdeckt;
+// kuerzer als der Leerlauf eines Zugriffs, damit eine Stoerung waehrend eines Zugriffs mehr als einmal auffaellt.
 export const STAFF_ACCESS_CHECK_REPORT_WINDOW_MS = 10 * 60 * 1000;
 
 // `tick` faengt jeden Fehler selbst ab (siehe `runOnce`) und wird deshalb nicht weiter behandelt.
@@ -68,6 +68,7 @@ export function createStaffAccessSweepLoop(
   const ticker = options.ticker ?? timerTicker;
   const checkReportGate = createWindowGate(STAFF_ACCESS_CHECK_REPORT_WINDOW_MS);
   const passReportGate = createWindowGate(STAFF_ACCESS_CHECK_REPORT_WINDOW_MS);
+  const beforePassReportGate = createWindowGate(STAFF_ACCESS_CHECK_REPORT_WINDOW_MS);
 
   let started = false;
   let stopped = false;
@@ -117,7 +118,8 @@ export function createStaffAccessSweepLoop(
   }
 
   // Ein werfender Schritt vor dem Durchlauf haelt den Durchlauf nicht auf: Abgelaufene Zugriffe enden trotzdem, und die
-  // Kontopruefung laeuft. Eigene Zeile, Meldung wie bei einem gescheiterten Durchlauf und mit dessen Fenster.
+  // Kontopruefung laeuft. Eigene Zeile und eigene Meldung mit eigenem Fenster, dieselbe Art wie beim Schritt vor der
+  // Pruefung eines Zugriffs (`guardBeforeAccessCheck`), denn es ist dasselbe Aufraeumen.
   function runBeforePass(): void {
     if (beforePass === undefined) return;
     try {
@@ -127,8 +129,8 @@ export function createStaffAccessSweepLoop(
         { event: 'staff_access.sweep_before_pass_failed', error_class: errorClassOf(error) },
         'staff access: step before the sweep pass failed, pass goes on',
       );
-      if (passReportGate.firstInWindow(now())) {
-        reportStaffAccessProblem(report, { type: 'pass_failed' }, error);
+      if (beforePassReportGate.firstInWindow(now())) {
+        reportStaffAccessProblem(report, { type: 'before_access_check_failed' }, error);
       }
     }
   }

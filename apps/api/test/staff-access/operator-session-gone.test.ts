@@ -33,6 +33,10 @@ class InventedStoreOutage extends Error {
   override readonly name = 'InventedStoreOutage';
 }
 
+class InventedLogOutage extends Error {
+  override readonly name = 'InventedLogOutage';
+}
+
 interface Report {
   readonly kind: ServerErrorKind;
   readonly context: ServerErrorContext | undefined;
@@ -54,11 +58,23 @@ function setup(
   options: {
     readonly store?: StaffAccessStore;
     readonly end?: (access: EndedStaffAccess, reason: StaffAccessEndReason) => Promise<void>;
+    // Der Logger wirft bei jeder Fehlerzeile, wie bei einem kaputten Ziel des Logs.
+    readonly logThrows?: boolean;
   } = {},
 ) {
   const lines: string[] = [];
   logger = fastify({
-    logger: { level: 'info', stream: { write: (line: string) => void lines.push(line) } },
+    logger: {
+      level: 'info',
+      stream: {
+        write: (line: string) => {
+          if (options.logThrows === true && line.includes('"level":50')) {
+            throw new InventedLogOutage(FAILURE_TEXT);
+          }
+          lines.push(line);
+        },
+      },
+    },
   });
   const store =
     options.store ?? createStaffAccessStore({ randomBytes: (size) => randomBytes(size) });
@@ -176,6 +192,69 @@ describe('the end of the access when an operator session is gone', () => {
     } finally {
       process.off('unhandledRejection', onUnhandled);
     }
+  });
+});
+
+describe('the end of the access with a logger that throws', () => {
+  it('never throws when taking the access fails, and still reports it', () => {
+    const s = setup({ store: storeFailingFor(ACCOUNT), logThrows: true });
+    enter(s.store, ACCOUNT, RESTAURANT_A);
+    expect(() => s.gone(ACCOUNT)).not.toThrow();
+    expect(s.reports).toEqual([
+      {
+        kind: 'server.operator_audit_failed',
+        context: { route: 'none', errorType: 'operator_session_end_failed' },
+      },
+    ]);
+    expectNothingSecretIn(s.lines, s.reports);
+  });
+
+  it('turns an end that rejects into a report, never an unhandled rejection', async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown): void => void unhandled.push(reason);
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      const s = setup({
+        end: () => Promise.reject(new InventedStoreOutage(FAILURE_TEXT)),
+        logThrows: true,
+      });
+      enter(s.store, ACCOUNT, RESTAURANT_A);
+      s.gone(ACCOUNT);
+      // Unbehandelte Ablehnungen meldet Node erst nach den Mikroaufgaben; zwei Runden reichen dafuer.
+      await oneTurn();
+      await oneTurn();
+      expect(unhandled).toEqual([]);
+      expect(s.reports).toEqual([
+        {
+          kind: 'server.operator_audit_failed',
+          context: {
+            route: 'none',
+            errorType: 'operator_session_end_failed',
+            tenantId: RESTAURANT_A,
+          },
+        },
+      ]);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+  });
+
+  it('lets the store of operator sessions end the access of a second expired session', () => {
+    const s = setup({ store: storeFailingFor(ACCOUNT), logThrows: true });
+    enter(s.store, ACCOUNT, RESTAURANT_A);
+    enter(s.store, OTHER_ACCOUNT, RESTAURANT_B);
+    const sessions = createOperatorSessions({
+      randomBytes: (size) => randomBytes(size),
+      onSessionGone: s.gone,
+    });
+    sessions.start({ accountId: ACCOUNT, credentialsMark: MARK }, START);
+    sessions.start({ accountId: OTHER_ACCOUNT, credentialsMark: MARK }, START);
+    const later = new Date(START.getTime() + OPERATOR_SESSION_IDLE_MS);
+    expect(() => sessions.sweep(later)).not.toThrow();
+    expect(sessions.size()).toBe(0);
+    expect(s.ended.map((entry) => [entry.access.tenantId, entry.reason])).toEqual([
+      [RESTAURANT_B, 'operator_session_ended'],
+    ]);
   });
 });
 
