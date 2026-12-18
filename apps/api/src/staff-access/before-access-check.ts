@@ -41,14 +41,19 @@ export function guardBeforeAccessCheck(options: BeforeAccessCheckGuardOptions): 
       reportStaffAccessProblem(report, { type: 'before_access_check_failed' }, error);
       const suppressedCount = suppressed;
       suppressed = 0;
-      log.error(
-        {
-          event: 'staff_access.before_access_check_failed',
-          error_class: error instanceof Error ? error.name : typeof error,
-          suppressed_count: suppressedCount,
-        },
-        'staff access: step before an access check failed, check goes on',
-      );
+      try {
+        log.error(
+          {
+            event: 'staff_access.before_access_check_failed',
+            error_class: error instanceof Error ? error.name : typeof error,
+            suppressed_count: suppressedCount,
+          },
+          'staff access: step before an access check failed, check goes on',
+        );
+      } catch {
+        // Die Meldung ist schon unterwegs, und ein Wurf hier liesse nach dem geschriebenen Beginn die Vormerkung liegen;
+        // ohne Log bleibt nichts, wohin ein Fehler des Loggers noch gehen koennte.
+      }
     }
   };
 }

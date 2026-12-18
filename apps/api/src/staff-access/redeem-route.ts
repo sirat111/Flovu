@@ -114,13 +114,20 @@ function commitOrNameOpenStart(
   try {
     return opts.store.commit(redeemed);
   } catch (error) {
-    opts.store.abandon(redeemed);
+    // Erst benennen, dann streichen: Wirft das Streichen, ist der offene Beginn trotzdem benannt, und weiter geht der
+    // Fehler des Anlegens, nicht der des Streichens.
     opts.ending.startLeftOpen(
       redeemed.access.tenantId,
       new StaffAccessStartLeftOpen(
         new AggregateError([error], 'staff access: session could not be opened after its start'),
       ),
     );
+    try {
+      opts.store.abandon(redeemed);
+    } catch {
+      // Der Fehler des Anlegens geht ohnehin an den Fehlerweg und der offene Beginn ist benannt; ein zweiter Fehler
+      // desselben Speichers ersetzte nur den Anlass.
+    }
     throw error;
   }
 }

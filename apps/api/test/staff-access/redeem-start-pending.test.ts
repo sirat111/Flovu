@@ -326,4 +326,47 @@ describe('a redeem whose session cannot be opened after its start is written', (
     expect(h.store.storedKeys()).toEqual([]);
     expectNoSecretsIn(h, [ticket]);
   });
+
+  it('still names the start left open and passes on the first error when dropping the reservation throws too', async () => {
+    class InventedAbandonOutage extends Error {
+      override readonly name = 'InventedAbandonOutage';
+    }
+    const store: StaffAccessStore = {
+      ...storeFailingAtCommit(),
+      abandon: () => {
+        throw new InventedAbandonOutage(FAILURE_TEXT);
+      },
+    };
+    const h = endingHarness({ store });
+    const ticket = issue(h);
+
+    const res = await redeem(h, ticket);
+
+    expect(res.statusCode).toBe(500);
+    expect(res.json()).toEqual({ error: 'internal_error' });
+    expect(accessCookieIn(res)).toBeUndefined();
+    expect(h.audit.written).toEqual([started(RESTAURANT_A)]);
+    const gap = linesWith(h, 'staff_access.start_left_open');
+    expect(gap.map((line) => JSON.parse(line))).toEqual([
+      expect.objectContaining({
+        level: 50,
+        tenant_id: RESTAURANT_A,
+        cause_classes: ['InventedCommitOutage'],
+      }),
+    ]);
+    expect(h.reports).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: 'server.operator_audit_failed',
+          error_type: 'customer_access_start_left_open',
+          tenant_id: RESTAURANT_A,
+        }),
+      ]),
+    );
+    const failed = linesWith(h, 'request_failed').map((line) => JSON.parse(line));
+    expect(failed).toEqual([
+      expect.objectContaining({ err: expect.objectContaining({ type: 'InventedCommitOutage' }) }),
+    ]);
+    expectNoSecretsIn(h, [ticket]);
+  });
 });

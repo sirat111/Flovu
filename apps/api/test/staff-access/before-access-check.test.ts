@@ -1,4 +1,4 @@
-import { fastify, type FastifyInstance } from 'fastify';
+import { fastify, type FastifyBaseLogger, type FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   BEFORE_ACCESS_CHECK_REPORT_WINDOW_MS,
@@ -56,6 +56,22 @@ async function throwingHarness(): Promise<LapseHarness> {
   return h;
 }
 
+class InventedLogOutage extends Error {
+  override readonly name = 'InventedLogOutage';
+}
+
+// Derselbe Logger, nur dass jede Zeile auf Fehler-Stufe wirft, wie bei einem gestoerten Ausgabeziel.
+function throwingAtError(log: FastifyBaseLogger): FastifyBaseLogger {
+  return new Proxy(log, {
+    get: (target, property, receiver): unknown =>
+      property === 'error'
+        ? () => {
+            throw new InventedLogOutage(FAILURE_TEXT);
+          }
+        : Reflect.get(target, property, receiver),
+  });
+}
+
 function expectNothingSecretIn(h: LapseHarness, secrets: readonly string[]): void {
   const text = h.logLines.join('\n') + JSON.stringify(h.reports);
   for (const secret of [...secrets, ACCOUNT, FAILURE_TEXT]) {
@@ -102,6 +118,22 @@ describe('the guarded step before an access check', () => {
     });
     expect(reports).toEqual([EXPECTED_REPORT]);
     expect(lines.join('\n') + JSON.stringify(reports)).not.toContain(FAILURE_TEXT);
+  });
+
+  it('never throws even when its log line throws, and still reports', () => {
+    const logger = fastify();
+    opened.push(logger);
+    const reports: ReportedProblem[] = [];
+    const check = guardBeforeAccessCheck({
+      step: () => {
+        throw new InventedSweepOutage(FAILURE_TEXT);
+      },
+      log: throwingAtError(logger.log),
+      report: { server: (kind, _error, context) => void reports.push({ kind, context }) },
+    });
+
+    expect(() => check(START)).not.toThrow();
+    expect(reports).toEqual([EXPECTED_REPORT]);
   });
 });
 
@@ -166,6 +198,37 @@ describe('a failing step before an access check', () => {
     const session = accessCookieOf(res);
     expect(session).toBeDefined();
     expect(linesWith(h, FAILED_EVENT)).toHaveLength(1);
+    expect(h.reports).toEqual([EXPECTED_REPORT]);
+    expectNothingSecretIn(h, [ticket, session ?? '']);
+  });
+
+  it('lets a redeem open its access when it fails after the start and its log line throws', async () => {
+    let calls = 0;
+    const h = await lapseHarness(({ log, report }) =>
+      guardBeforeAccessCheck({
+        // Der erste Schritt laeuft vor dem Vormerken, der zweite nach dem geschriebenen Beginn.
+        step: () => {
+          calls += 1;
+          if (calls === 2) throw new InventedSweepOutage(FAILURE_TEXT);
+        },
+        log: throwingAtError(log),
+        report,
+      }),
+    );
+    opened.push(h.app);
+    signInOperator(h);
+    const ticket = issueTicket(h);
+
+    const res = await redeem(h, ticket);
+
+    expect(calls).toBe(2);
+    expect(res.statusCode).toBe(303);
+    const session = accessCookieOf(res);
+    expect(session).toBeDefined();
+    expect(h.store.openSessions(h.clock.deps.now()).map((open) => open.access.tenantId)).toEqual([
+      RESTAURANT_A,
+    ]);
+    expect(h.store.storedKeys()).toHaveLength(1);
     expect(h.reports).toEqual([EXPECTED_REPORT]);
     expectNothingSecretIn(h, [ticket, session ?? '']);
   });
