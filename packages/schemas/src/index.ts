@@ -2200,3 +2200,6 @@ export {
   VoiceIntakeSwitchedPayloadSchema,
   type VoiceIntakeSwitchedPayload,
 } from './ai-intake.js';
+
+// Zugriff des Betreibers im Browser: Name des Merkers und Seiten des Einloese-Wegs, geteilt von Server und App
+export { STAFF_ACCESS_MARK_COOKIE_NAME, STAFF_ACCESS_PAGE_PATHS } from './staff-access-browser.js';

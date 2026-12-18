@@ -6,6 +6,8 @@ import {
   ENV_SOURCE_FLAG,
   ENV_SOURCE_FLAG_VALUE,
 } from '../packages/db/test/helpers/test-env-source.js';
+// Zod aus dem Schemas-Paket: Die Wurzel des Repos hat Zod nicht als eigene Abhängigkeit.
+import { z } from '../packages/schemas/src/zod.js';
 
 // Betreiber-Konten für die Browser-Tests. Name, Passwort und Geheimnis entstehen je Konto frisch und erkennbar
 // unecht; sie gehen über stdin an das Hilfsskript, nie über die Befehlszeile, und werden nie ausgegeben. Ein Code gilt
@@ -123,4 +125,50 @@ export function createOperatorAccount(): OperatorAccount {
       return wrong.find((code) => !near.includes(code)) ?? '888888';
     },
   };
+}
+
+// Das zweite Hilfsskript (`betreiber-daten.ts`) mit derselben Sperre und demselben Weg über stdin.
+function runDataScript(input: Readonly<Record<string, string>>): string {
+  return execFileSync(
+    process.execPath,
+    [
+      ...(fromEnvironment ? [] : ['--env-file=.env']),
+      '--import',
+      './apps/api/demo/enable-ts.mjs',
+      'e2e/betreiber-daten.ts',
+    ],
+    {
+      cwd: repoRoot,
+      input: JSON.stringify(input),
+      encoding: 'utf8',
+      stdio: ['pipe', 'pipe', 'inherit'],
+    },
+  );
+}
+
+// Was das Hilfsskript ausgibt; jede andere Form bricht den Test mit einer Meldung ab.
+const EnrolOutputSchema = z.object({ tenantId: z.string() });
+
+const AccessAuditOutputSchema = z.object({
+  entries: z.array(z.object({ action: z.string(), customer: z.string() })),
+});
+
+export type AccessAuditEntry = z.infer<typeof AccessAuditOutputSchema>['entries'][number];
+
+function parseScriptOutput<T>(schema: z.ZodType<T>, output: string, what: string): T {
+  const parsed = schema.safeParse(JSON.parse(output));
+  if (!parsed.success) throw new Error(`Hilfsskript lieferte ${what}.`);
+  return parsed.data;
+}
+
+// Macht das Restaurant der Testdaten (mit Bestellungen) im Betreiber-Bereich betretbar; gibt seine Kennung zurück.
+export function enrolSeedRestaurant(): string {
+  const output = runDataScript({ action: 'enrol' });
+  return parseScriptOutput(EnrolOutputSchema, output, 'keine Kennung').tenantId;
+}
+
+// Beginn und Ende der Zugriffe dieses Kontos im Betreiber-Protokoll, in ihrer Reihenfolge.
+export function accessAuditOf(login: string): readonly AccessAuditEntry[] {
+  const output = runDataScript({ action: 'audit', login });
+  return parseScriptOutput(AccessAuditOutputSchema, output, 'kein Protokoll').entries;
 }

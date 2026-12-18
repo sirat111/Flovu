@@ -12,6 +12,8 @@ import { AlertIcon, TickIcon } from '../icons';
 import type { Wait } from '../api/repeat-wait';
 import { usePrintCopies } from '../printing/use-print-copies';
 import { needsAcknowledgement } from '../orders/needs-ack';
+import { AccessLockToast } from '../operator/AccessLockToast';
+import { BlockedLine, useBlockedReasonId, useWriteLock } from '../operator/write-lock';
 import { CopyStateNote } from './CopyStateNote';
 import { COPY_TEXT, ONE_COPY_HINT, printBlockedReason, requestedHint } from './print-texts';
 import type { ReprintKeys } from './reprint-keys';
@@ -20,7 +22,8 @@ import { useReprint, type CopyState } from './use-reprint';
 // Abschnitt „Ausdrucken“ im Detailblatt der Seite „Heute“ (FA-06 4d, Prototyp annahme-heute `printHtml`): je
 // Bon-Exemplar ein Knopf, Lieferung Station und Fahrer/Kunde einzeln, sonst ein Bon (ADR 0008); ein Tipp fordert sofort
 // und ohne Rückfrage an. Geht es gerade nicht, bleibt der Knopf fokussierbar und antippbar (`aria-disabled`, nie
-// `disabled`), der Grund steht sichtbar darüber und hängt per `aria-describedby` am Knopf; ein Tipp sagt ihn an. Die
+// `disabled`), der Grund steht sichtbar darüber (im Betreiber-Zugriff im Kopf des Blatts) und hängt per
+// `aria-describedby` am Knopf; ein Tipp sagt ihn an, die Sperre des Zugriffs zeigt er dazu kurz als Toast. Die
 // Knöpfe bleiben immer im Baum, damit der Fokus nach der Antwort dort bleibt, wo getippt wurde. Notizen stehen sichtbar
 // unter den Knöpfen; angesagt wird über eine eigene Status-Region, die von Anfang an (leer) im Baum steht. Mit
 // `copiesApi` steht je Exemplar sein Zustand vom Server darüber, geladen beim Öffnen, bei einem neuen Stand der Seite
@@ -62,7 +65,10 @@ export function PrintSection({
   const titleId = useId();
   const whyId = useId();
   const copies = printCopiesFor(order.order_type);
-  const blocked = printBlockedReason(order, connection);
+  // Im Betreiber-Zugriff ist auch der Nachdruck gesperrt (ADR 0075); der Grund geht vor.
+  const writeLock = useWriteLock();
+  const blocked = writeLock ?? printBlockedReason(order, connection);
+  const blockedBy = useBlockedReasonId(blocked, whyId);
   const hint = requestedHint(printStatus?.printer ?? null);
   const states = usePrintCopies(
     copiesApi,
@@ -94,9 +100,7 @@ export function PrintSection({
         Ausdrucken
       </h3>
       {blocked !== null ? (
-        <p className="blocked" id={whyId}>
-          {blocked}
-        </p>
+        <BlockedLine why={blocked} id={whyId} />
       ) : copies.length > 1 ? (
         <p className="sheet__hint">{ONE_COPY_HINT}</p>
       ) : null}
@@ -110,7 +114,7 @@ export function PrintSection({
               className="btn"
               aria-disabled={blocked !== null || sending || undefined}
               aria-busy={sending || undefined}
-              aria-describedby={blocked === null ? undefined : whyId}
+              aria-describedby={blockedBy}
               onClick={() => reprint.tap(copy, blocked)}
             >
               {sending ? COPY_TEXT[copy].busy : COPY_TEXT[copy].action}
@@ -152,6 +156,7 @@ export function PrintSection({
           <span key={reprint.announcement.id}>{reprint.announcement.text}</span>
         )}
       </div>
+      <AccessLockToast said={reprint.announcement} />
     </section>
   );
 }

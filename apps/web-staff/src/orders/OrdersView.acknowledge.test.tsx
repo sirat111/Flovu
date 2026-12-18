@@ -688,3 +688,41 @@ describe('Quittieren im Blatt', () => {
     expect(acknowledges).toHaveLength(0);
   });
 });
+
+// Ein laufender Befehl sperrt die übrigen Knöpfe nur kurz (Doppeltipp); sie öffnen danach wieder ein Blatt. Die
+// Ankündigung `aria-haspopup` bleibt deshalb stehen — weg fällt sie nur, wenn ein Grund sie dauerhaft sperrt.
+describe('Quittieren läuft: andere Knöpfe kündigen ihr Blatt weiter an', () => {
+  it('in der Zeile', async () => {
+    const pending = deferred<OrderCommandResult>();
+    const { api } = makeApi({ acknowledge: [pending.promise] });
+    renderView(api);
+    await ready();
+
+    fireEvent.click(rowAckButton('0512'));
+
+    const pickup = within(rowOf(/^Abholung/, '0514')).getByRole('button', { name: /^Abgeholt/ });
+    expect(pickup.getAttribute('aria-disabled')).toBe('true');
+    expect(pickup.getAttribute('aria-haspopup')).toBe('dialog');
+    await act(async () => {
+      pending.resolve({ status: 'ok', changed: true });
+      await pending.promise;
+    });
+  });
+
+  it('im Blatt', async () => {
+    const pending = deferred<OrderCommandResult>();
+    const { api } = makeApi({ acknowledge: [pending.promise] });
+    renderView(api);
+    const sheet = await openSheet('0512');
+
+    fireEvent.click(within(sheet).getByRole('button', { name: /^Quittieren/ }));
+
+    const cancel = within(sheet).getByRole('button', { name: 'Stornieren' });
+    expect(cancel.getAttribute('aria-disabled')).toBe('true');
+    expect(cancel.getAttribute('aria-haspopup')).toBe('dialog');
+    await act(async () => {
+      pending.resolve({ status: 'ok', changed: true });
+      await pending.promise;
+    });
+  });
+});

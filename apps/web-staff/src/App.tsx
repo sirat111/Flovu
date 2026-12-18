@@ -1,6 +1,14 @@
 import { reportClientError } from './error-report/client-error-report';
-import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
-import type { SessionInfo } from '@fluvo/schemas';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+  type Dispatch,
+} from 'react';
+import type { OperatorSessionInfo, SessionInfo } from '@fluvo/schemas';
 import { Shell } from './Shell';
 import { createNewOrderApi, type NewOrderApi } from './api/new-order';
 import { createOwnerClosingApi, type OwnerClosingApi } from './api/owner-closing';
@@ -16,6 +24,7 @@ import { createOwnerOffersApi, type OwnerOffersApi } from './api/owner-offers';
 import { createOwnerZonesApi, type OwnerZonesApi } from './api/owner-zones';
 import { createOwnerHoursApi, type OwnerHoursApi } from './api/owner-hours';
 import { createHealthApi, type HealthApi } from './api/health';
+import { createStaffAccessApi, type StaffAccessApi } from './api/staff-access';
 import { DEFAULT_TIMEOUT_MS } from './api/http';
 import { isOffline, type ConnectionStatus } from './connectivity/connectivity';
 import { outageNoticeOf } from './connectivity/outage-notice';
@@ -33,6 +42,7 @@ import { isActivationPath, takeInvitationTokenFromFragment } from './activation/
 import { createInvitationsApi, type InvitationsApi } from './api/invitations';
 import {
   isOutageLike,
+  type AccessArea,
   type ActiveSession,
   type Action,
   type ScreenToast,
@@ -41,12 +51,7 @@ import {
 } from './app-state';
 import { enteredArea, signinReducer } from './signin-reducer';
 import { ErrorBoundary } from './ErrorBoundary';
-import {
-  createAuthApi,
-  type AuthApi,
-  type GetSessionResult,
-  type ListPeopleResult,
-} from './api/auth';
+import { createAuthApi, type AuthApi, type ListPeopleResult } from './api/auth';
 import {
   createOrdersApi,
   type DayOrdersApi,
@@ -70,6 +75,25 @@ import { Toast } from './orders/Toast';
 import { loadOwnerShellChunk, OwnerArea, type LoadOwnerShell } from './owner/OwnerArea';
 import { readOrderIdFromUrl } from './orders/order-url';
 import type { LiveSetup } from './live/live-setup';
+import { AccessPageView } from './operator/AccessPageView';
+import { hasStaffAccessMark } from './operator/access-mark';
+import { accessPageOf } from './operator/access-path';
+import { sessionCheckOf, type SessionCheck } from './operator/session';
+import {
+  OperatorAccess,
+  type AccessOwnerProps,
+  type AccessShellProps,
+} from './operator/OperatorAccess';
+import {
+  defaultAccessEndTimer,
+  useOperatorAccess,
+  writeDocumentCookie,
+  type CookieWriter,
+  type OperatorAccessPorts,
+  type AccessEndTimer,
+} from './operator/use-operator-access';
+import type { AccessEnding } from './operator/AccessBanner';
+import { checkedAreaOf, useSessionCheck } from './use-session-check';
 import { currentDeviceBinding } from './outage/device-binding';
 import { createOutageSnapshots, type OutageSnapshots } from './outage/outage-snapshots';
 import { OutageSnapshotView } from './outage/OutageSnapshotView';
@@ -132,6 +156,11 @@ function screenHoldsWork(state: State): boolean {
       return state.selectedId !== null || state.active?.loggingOut === true;
     case 'owner':
       return state.leave === 'pending';
+    // Läuft „Zugriff beenden“, wüsste ein Neuladen nicht, ob es ankam.
+    case 'operator':
+      return state.ending === 'pending';
+    case 'access_page':
+      return false;
     // Die Wahl ist nur eine Ansicht; eine Sitzung übersteht ein Neuladen, offene Eingaben halten selbst.
     case 'choice':
     // Hält selbst, solange der Token nur im Arbeitsspeicher liegt.
@@ -217,9 +246,15 @@ function reducer(state: State, action: Action): State {
       return { screen: 'activation', token: action.token };
     case 'to_choice':
       return { screen: 'choice', active: null, denied: null, toast: firstToast(action.toast) };
+    case 'operator_start':
+      return { screen: 'operator', session: action.session, area: action.area, ending: 'idle' };
+    case 'show_access_page':
+      return { screen: 'access_page', page: action.page };
     default:
       break;
   }
+
+  if (state.screen === 'operator') return operatorReducer(state, action);
 
   if (action.type === 'toast' && (state.screen === 'choice' || state.screen === 'signin')) {
     return { ...state, toast: { text: action.text, key: (state.toast?.key ?? 0) + 1 } };
@@ -309,6 +344,154 @@ function reducer(state: State, action: Action): State {
   return state;
 }
 
+function settledEnding(ending: AccessEnding): AccessEnding {
+  return ending === 'failed' ? 'idle' : ending;
+}
+
+function operatorReducer(
+  state: Extract<State, { readonly screen: 'operator' }>,
+  action: Action,
+): State {
+  switch (action.type) {
+    // Eine gescheiterte Meldung zu „Zugriff beenden“ gilt nur, bis sich der Stand ändert; sonst stünde sie veraltet da
+    // und würde mit jedem Bereich neu angesagt.
+    case 'operator_refreshed':
+      return { ...state, session: action.session, ending: settledEnding(state.ending) };
+    case 'operator_area':
+      return { ...state, area: action.area, ending: settledEnding(state.ending) };
+    case 'end_access_pending':
+      return { ...state, ending: 'pending' };
+    case 'end_access_failed':
+      return { ...state, ending: 'failed' };
+    default:
+      return state;
+  }
+}
+
+// Fläche samt der Unterzustände, deren Wechsel den Fokus neu setzt.
+function screenKeyOf(state: State, peopleFocus: string | null, noticeShown: string): string {
+  switch (state.screen) {
+    case 'signin':
+      return `signin:${peopleFocus ?? (state.expired ? 'expired' : state.active !== null ? 'switch' : 'list')}`;
+    case 'entering':
+      return `entering:${state.error === null ? 'pending' : `${state.error}:${noticeShown}`}`;
+    case 'start_error':
+      return `start_error:${state.variant}:${noticeShown}`;
+    case 'choice':
+      return `choice:${state.denied === null ? 'plain' : 'denied'}`;
+    case 'operator':
+      return `operator:${state.area}`;
+    default:
+      return state.screen;
+  }
+}
+
+// Die Hülle der Annahme steht da, beim Restaurant oder im Betreiber-Zugriff.
+function shellShownIn(state: State): boolean {
+  return state.screen === 'shell' || (state.screen === 'operator' && state.area === 'annahme');
+}
+
+// Was die Adresse beim ersten Start schon entscheidet, bevor eine Sitzung abgefragt wird; `null`: die Sitzung zählt.
+function bootFromAddress(staffAccessMark: boolean): Action | null {
+  // Die Seiten rund um den Betreiber-Zugriff fragen keine Sitzung ab (ADR 0075).
+  const accessPage = accessPageOf(window.location.pathname);
+  if (accessPage !== null) return { type: 'show_access_page', page: accessPage };
+  // Im Betreiber-Zugriff weder Einladung noch Geräte-Code: beide legten einen Code auf diesem Rechner ab. Das Fragment
+  // verschwindet trotzdem aus Adresse und Verlauf; abgelegt wird nichts.
+  if (staffAccessMark) {
+    if (window.location.hash !== '') {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+    return null;
+  }
+  // Die Aktivierungsseite ist öffentlich und fragt keine Sitzung ab.
+  if (isActivationPath(window.location.pathname)) {
+    return { type: 'to_activation', token: takeInvitationTokenFromFragment() };
+  }
+  const incoming = takeDeviceCodeFromFragment();
+  if (incoming === null) return null;
+  const stored = readDeviceCode();
+  if (stored === null) return writeDeviceCode(incoming) ? null : { type: 'storage_unavailable' };
+  return stored === incoming ? null : { type: 'confirm_code', incoming };
+}
+
+// Nur was diese Sitzung schon per PIN geöffnet hat, übersteht das Neuladen. Die Adresse allein führt nicht hinein,
+// auch nicht eine Inhaber-Sitzung aus der Annahme (ADR 0050 Punkt 4, 5).
+function personStartAction(session: SessionInfo): Action {
+  const ownerPath = isOwnerPath(window.location.pathname);
+  const staysInOwnerArea =
+    ownerPath &&
+    session.user.role === 'owner' &&
+    isOwnerAreaEntryOf(window.history.state, session.signed_in_at);
+  if (ownerPath && !staysInOwnerArea) {
+    window.history.replaceState(null, '', pathForView('orders'));
+  }
+  return { type: 'start_ok', session, area: staysInOwnerArea ? 'owner' : 'annahme' };
+}
+
+// Der Betreiber-Zugriff kennt `/neu` nicht (nur ansehen); im Inhaber-Bereich trägt der Eintrag die Marke des Zugriffs,
+// damit Zurück wie beim Inhaber zwischen den Seiten wechselt.
+function operatorAreaAtStart(session: OperatorSessionInfo): AccessArea {
+  const { pathname } = window.location;
+  if (isOwnerPath(pathname)) {
+    window.history.replaceState(ownerAreaEntry(session.access_started_at), '', pathname);
+    return 'owner';
+  }
+  if (viewFromPath(pathname) === 'new')
+    window.history.replaceState(null, '', pathForView('orders'));
+  return 'annahme';
+}
+
+interface StartContext {
+  // Erste Prüfung seit dem Laden der Seite (kein „Neu beginnen“).
+  readonly firstBoot: boolean;
+  readonly staffAccessMark: boolean;
+  readonly readStaffAccessMark: () => boolean;
+  readonly reloadPage: () => void;
+  readonly accessExpired: () => void;
+  readonly dropSnapshot: () => void;
+  readonly dispatch: Dispatch<Action>;
+}
+
+type AnsweredSession = Extract<SessionCheck, { status: 'operator' | 'ok' | 'unauthenticated' }>;
+
+// Hat der Server zur Sitzung geantwortet? Sonst zählt beim Start der Stand für den Ausfall.
+function isAnswered(session: SessionCheck): session is AnsweredSession {
+  return (
+    session.status === 'operator' || session.status === 'ok' || session.status === 'unauthenticated'
+  );
+}
+
+// Was eine Antwort des Servers zur Sitzung beim Start auslöst.
+function startOnAnswer(session: AnsweredSession, context: StartContext): void {
+  const { firstBoot, staffAccessMark, dispatch } = context;
+  if (session.status === 'operator') {
+    // Lief der Tab schon (als Restaurant, mit Entwürfen und Stand für den Ausfall) und fehlte beim Start der Merker,
+    // lädt er neu: Erst ein neuer Start richtet für den Zugriff nichts auf dem Rechner ein (`planStart`).
+    if (!firstBoot && !staffAccessMark) context.reloadPage();
+    else
+      dispatch({
+        type: 'operator_start',
+        session: session.session,
+        area: operatorAreaAtStart(session.session),
+      });
+  } else if (session.status === 'ok') {
+    // Umgekehrt: Startete der Tab mit Merker und ist er jetzt weg (eine Person hat sich angemeldet, der Server löscht ihn
+    // dabei), lädt er neu, damit ein neuer Start Ablage, Service Worker und Meldeweg einrichtet. Liegt der Merker noch,
+    // fände ihn auch der neue Start wieder: dann kein Neuladen, sonst liefe es im Kreis.
+    if (staffAccessMark && !context.readStaffAccessMark()) context.reloadPage();
+    else dispatch(personStartAction(session.session));
+  } else if (session.status === 'unauthenticated' && staffAccessMark) {
+    context.accessExpired();
+  } else {
+    context.dropSnapshot();
+    // „Nicht eingerichtet" (Server erreichbar, keine Sitzung, kein Code) von „keine Verbindung"
+    // unterscheiden: ein Netz-/Serverfehler fällt NICHT auf den Einrichtungsweg (ADR 0037, Review).
+    if (readDeviceCode() === null) dispatch({ type: 'need_setup' });
+    else dispatch({ type: 'to_choice' });
+  }
+}
+
 // Die nächste Person beginnt in der Übersicht unter `/`, ohne Blatt und ohne Ansicht der vorigen.
 function startAtOverview(): void {
   const elsewhere =
@@ -388,6 +571,19 @@ export interface AppProps {
   readonly outageOrdersApi?: OutageOrdersApi;
   readonly snapshotBinding?: DeviceBinding;
   readonly snapshotClock?: () => Date;
+  // „Zugriff beenden“ des Betreibers im Betrieb.
+  readonly staffAccessApi?: StaffAccessApi;
+  // Der Merker des Betreiber-Zugriffs lag beim Start vor (ADR 0075): nichts auf dem Rechner lesen oder ablegen, und
+  // ohne Sitzung gilt der Zugriff als beendet statt dass die Anmeldung des Restaurants erscheint.
+  readonly staffAccessMark?: boolean;
+  // Zum spätesten Ende des Betreiber-Zugriffs; hereingereicht, damit Tests es auslösen.
+  readonly accessEndTimer?: AccessEndTimer;
+  // Seite neu laden; hereingereicht, damit Tests es sehen.
+  readonly reloadPage?: () => void;
+  // Liest den Merker des Betreiber-Zugriffs jetzt (nicht beim Start); hereingereicht, damit Tests ihn verschwinden lassen.
+  readonly readStaffAccessMark?: () => boolean;
+  // Schreibt ein Cookie, zum Löschen des Merkers nach dem Ende; hereingereicht, damit Tests es sehen.
+  readonly writeCookie?: CookieWriter;
 }
 
 export type SessionTicker = (onTick: () => void) => () => void;
@@ -395,6 +591,13 @@ export type SessionTicker = (onTick: () => void) => () => void;
 // Ein Kiosk-Tablet verliert nie den Fokus: alle 5 Minuten die Sitzung leicht nachfragen, damit Ablauf und
 // Wechsel des Geschäftstags auch ohne Fokuswechsel ankommen.
 const SESSION_CHECK_MS = 5 * 60 * 1000;
+function reloadWindow(): void {
+  window.location.reload();
+}
+function readStaffAccessMarkCookie(): boolean {
+  return hasStaffAccessMark(document.cookie);
+}
+
 const defaultSessionTicker: SessionTicker = (onTick) => {
   const timer = setInterval(onTick, SESSION_CHECK_MS);
   return () => clearInterval(timer);
@@ -442,6 +645,17 @@ const defaultOwnerOrderApi = createOwnerOrderApi(fetch, DEFAULT_TIMEOUT_MS, defa
 const defaultAiIntakeApi = createAiIntakeApi(fetch, DEFAULT_TIMEOUT_MS);
 const defaultHealthApi = createHealthApi();
 const defaultInvitationsApi = createInvitationsApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
+const defaultStaffAccessApi = createStaffAccessApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
+
+// Was der Betreiber-Zugriff außerhalb der Anzeige braucht; ohne Angabe die Standard-Wege.
+function accessPortsOf(props: AppProps): OperatorAccessPorts {
+  return {
+    staffAccess: props.staffAccessApi ?? defaultStaffAccessApi,
+    auth: props.api ?? defaultApi,
+    endTimer: props.accessEndTimer ?? defaultAccessEndTimer,
+    writeCookie: props.writeCookie ?? writeDocumentCookie,
+  };
+}
 
 // Offene Eingaben gehören dem Tablet, nicht der Sitzung: sie überstehen Personenwechsel und neue
 // Anmeldung, weil die Hülle dabei aushängt, die App aber bleibt (nur im Arbeitsspeicher). Der Speicher
@@ -471,8 +685,9 @@ export function App(props: AppProps) {
   const [ownHolds] = useState(createWorkHolds);
   const holds = props.workHolds ?? ownHolds;
   // Über der Fehlergrenze wie die Eingaben: ein Absturz einer Ansicht vergisst nicht, was zu löschen ist.
+  // Im Betreiber-Zugriff gibt es keinen Stand, auch keinen gelesenen eines anderen Restaurants.
   const [snapshots] = useState((): OutageSnapshots | null =>
-    props.snapshotStorage === undefined
+    props.snapshotStorage === undefined || props.staffAccessMark === true
       ? null
       : createOutageSnapshots({
           api: props.outageOrdersApi ?? defaultOrdersApi,
@@ -494,6 +709,7 @@ export function App(props: AppProps) {
         <ErrorBoundary canReturn>
           <AppScreens
             {...props}
+            accessPorts={accessPortsOf(props)}
             drafts={drafts}
             connection={connection}
             outageMarks={nextMarks}
@@ -560,6 +776,10 @@ function AppScreens({
   callbackTicketsApi = defaultCallbackTicketsApi,
   live,
   sessionTicker = defaultSessionTicker,
+  staffAccessMark = false,
+  accessPorts,
+  reloadPage = reloadWindow,
+  readStaffAccessMark = readStaffAccessMarkCookie,
   drafts,
   connection,
   outageMarks,
@@ -571,6 +791,7 @@ function AppScreens({
   snapshotNotDeleted,
   ...ownerApis
 }: AppProps & {
+  readonly accessPorts: OperatorAccessPorts;
   readonly drafts: DraftsStore;
   readonly connection: ConnectionStatus;
   readonly outageMarks: OutageMarks;
@@ -641,6 +862,10 @@ function AppScreens({
   }, [businessDay, sessionTenant, snapshots]);
   const bootedRef = useRef(false);
 
+  // Betreiber-Zugriff (ADR 0075): Seiten zum Zugriff, „Zugriff beenden“ und der Wechsel der Bereiche ohne PIN.
+  const access = useOperatorAccess(accessPorts, state, dispatch);
+  const { accessExpired, onAccessCheck } = access;
+
   // Fokus-Ziele je Fläche (fluvo-accessibility: Fokus bei jedem Flächenwechsel führen).
   const startErrorRef = useRef<HTMLHeadingElement>(null);
   const setupHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -669,60 +894,36 @@ function AppScreens({
   // Start: Fragment einmal lesen (und sofort aus der Adresse entfernen), dann die Sitzung prüfen.
   useEffect(() => {
     if (state.screen !== 'loading') return;
-    if (!bootedRef.current) {
+    const firstBoot = !bootedRef.current;
+    if (firstBoot) {
       bootedRef.current = true;
-      // Die Aktivierungsseite ist öffentlich und fragt keine Sitzung ab.
-      if (isActivationPath(window.location.pathname)) {
-        dispatch({ type: 'to_activation', token: takeInvitationTokenFromFragment() });
+      const boot = bootFromAddress(staffAccessMark);
+      if (boot !== null) {
+        dispatch(boot);
         return;
-      }
-      const incoming = takeDeviceCodeFromFragment();
-      if (incoming !== null) {
-        const stored = readDeviceCode();
-        if (stored === null) {
-          if (!writeDeviceCode(incoming)) {
-            dispatch({ type: 'storage_unavailable' });
-            return;
-          }
-        } else if (stored !== incoming) {
-          dispatch({ type: 'confirm_code', incoming });
-          return;
-        }
       }
     }
     let cancelled = false;
     void (async () => {
-      let session: GetSessionResult;
+      let session: SessionCheck;
       try {
-        session = await api.getSession();
+        session = sessionCheckOf(await api.getSession());
       } catch {
         // Die API wirft vertragsgemäß nicht; tut sie es doch, ein Fehler mit „Erneut versuchen".
         if (!cancelled) dispatch({ type: 'start_error', variant: 'error' });
         return;
       }
       if (cancelled) return;
-      if (session.status === 'ok') {
-        // Nur was diese Sitzung schon per PIN geöffnet hat, übersteht das Neuladen. Die Adresse allein führt
-        // nicht hinein, auch nicht eine Inhaber-Sitzung aus der Annahme (ADR 0050 Punkt 4, 5).
-        const ownerPath = isOwnerPath(window.location.pathname);
-        const staysInOwnerArea =
-          ownerPath &&
-          session.session.user.role === 'owner' &&
-          isOwnerAreaEntryOf(window.history.state, session.session.signed_in_at);
-        if (ownerPath && !staysInOwnerArea) {
-          window.history.replaceState(null, '', pathForView('orders'));
-        }
-        dispatch({
-          type: 'start_ok',
-          session: session.session,
-          area: staysInOwnerArea ? 'owner' : 'annahme',
+      if (isAnswered(session)) {
+        startOnAnswer(session, {
+          firstBoot,
+          staffAccessMark,
+          readStaffAccessMark,
+          reloadPage,
+          accessExpired,
+          dropSnapshot,
+          dispatch,
         });
-      } else if (session.status === 'unauthenticated') {
-        dropSnapshot();
-        // „Nicht eingerichtet" (Server erreichbar, keine Sitzung, kein Code) von „keine Verbindung"
-        // unterscheiden: ein Netz-/Serverfehler fällt NICHT auf den Einrichtungsweg (ADR 0037, Review).
-        if (readDeviceCode() === null) dispatch({ type: 'need_setup' });
-        else dispatch({ type: 'to_choice' });
       } else {
         // Keine Antwort zur Sitzung: Liegt ein gültiger Stand da, zeigt die App ihn zum Lesen. Der Inhaberbereich
         // zeigt ihn nie, ohne Stand bleibt es bei der Meldung vor der Anmeldung.
@@ -738,7 +939,16 @@ function AppScreens({
     return () => {
       cancelled = true;
     };
-  }, [state.screen, api, snapshots, dropSnapshot]);
+  }, [
+    state.screen,
+    api,
+    snapshots,
+    dropSnapshot,
+    staffAccessMark,
+    readStaffAccessMark,
+    accessExpired,
+    reloadPage,
+  ]);
 
   // Aus dem Stand zurück: je Anlass genau eine echte Sitzungsprüfung, sobald die Verbindung steht. Sie entscheidet:
   // gültig führt still in die normale Ansicht, keine Sitzung löscht den Stand und führt zur Anmeldung. Ohne Antwort
@@ -754,14 +964,17 @@ function AppScreens({
     if (connection !== 'online' || startedSnapshotCheck.current === snapshotCheck) return;
     startedSnapshotCheck.current = snapshotCheck;
     void (async () => {
-      let session: GetSessionResult;
+      let session: SessionCheck;
       try {
-        session = await api.getSession();
+        session = sessionCheckOf(await api.getSession());
       } catch {
         session = { status: 'error' };
       }
       if (startedSnapshotCheck.current !== snapshotCheck) return;
-      if (session.status === 'ok') {
+      if (session.status === 'operator') {
+        // Der Stand gehört einem Restaurant-Gerät; der Zugriff beginnt neu, ohne ihn.
+        dispatch({ type: 'restart' });
+      } else if (session.status === 'ok') {
         dispatch({ type: 'start_ok', session: session.session, area: 'annahme' });
       } else if (session.status === 'unauthenticated') {
         dropSnapshot();
@@ -807,6 +1020,11 @@ function AppScreens({
     state.screen === 'signin' && state.people === 'loading' && state.peopleError === null;
   useEffect(() => {
     if (!peopleLoading) return;
+    // Im Betreiber-Zugriff gibt es keine Anmeldung einer Person: kein Geräte-Code, keine Personenliste.
+    if (staffAccessMark) {
+      accessExpired();
+      return;
+    }
     const code = readDeviceCode();
     if (code === null) {
       dispatch({ type: 'need_setup' });
@@ -831,7 +1049,7 @@ function AppScreens({
     return () => {
       cancelled = true;
     };
-  }, [peopleLoading, api]);
+  }, [peopleLoading, api, staffAccessMark, accessExpired]);
 
   // Anmelden gegen Doppelklick sperren: der Ref verhindert eine zweite Login-/Sitzungs-Anfrage auch bei
   // zwei Klicks im selben Takt (bevor der Zustand neu rendert); `finally` gibt ihn immer wieder frei.
@@ -897,7 +1115,7 @@ function AppScreens({
       // evtl. durch, nur die Antwort nicht). Erst prüfen, sonst doppelte Sitzung / Hänger (Review).
       // Beim Personenwechsel lebt die vorige Sitzung noch: nur eine Sitzung der gewählten Person zählt.
       if (retryingAfterTimeout) {
-        const session = await api.getSession();
+        const session = sessionCheckOf(await api.getSession());
         // Während der Prüfung wurde die Person gewechselt: dieser Versuch zählt nicht mehr.
         if (generationRef.current !== generation) return;
         if (session.status === 'ok' && session.session.user.user_id === selectedId) {
@@ -906,8 +1124,13 @@ function AppScreens({
           dispatch({ type: 'session_found', generation, session: session.session });
           return;
         }
-        // Ohne Antwort bleibt offen, ob der verlorene Login ankam: nicht anmelden, den Fehler zeigen.
-        if (session.status !== 'ok' && session.status !== 'unauthenticated') {
+        // Ohne Antwort bleibt offen, ob der verlorene Login ankam: nicht anmelden, den Fehler zeigen. Eine andere
+        // Sitzung (auch die des Betreibers) ersetzt die Anmeldung wie bisher.
+        if (
+          session.status === 'network' ||
+          session.status === 'timeout' ||
+          session.status === 'error'
+        ) {
           dispatch({ type: 'login_result', generation, result: { status: session.status } });
           return;
         }
@@ -930,15 +1153,17 @@ function AppScreens({
     if (!enteringPending) return;
     let cancelled = false;
     void (async () => {
-      let session: GetSessionResult;
+      let session: SessionCheck;
       try {
-        session = await api.getSession();
+        session = sessionCheckOf(await api.getSession());
       } catch {
         if (!cancelled) dispatch({ type: 'entering_failed', variant: 'error' });
         return;
       }
       if (cancelled) return;
-      if (session.status === 'ok') dispatch({ type: 'entered', session: session.session });
+      // Eine Sitzung des Betreibers ist nicht die eben angemeldete Person: neu beginnen, der Start entscheidet.
+      if (session.status === 'operator') dispatch({ type: 'restart' });
+      else if (session.status === 'ok') dispatch({ type: 'entered', session: session.session });
       else if (session.status === 'network')
         dispatch({ type: 'entering_failed', variant: 'network' });
       else if (session.status === 'timeout')
@@ -1061,14 +1286,17 @@ function AppScreens({
 
   // Ein Lesezugriff der Übersicht meldet 401: wie bei der erneuten Sitzungsprüfung zur Anmeldeseite
   // mit Hinweis.
+  // Mit dem Merker des Betreiber-Zugriffs gibt es keine Anmeldung, zu der es zurückginge.
   const sessionExpired = useCallback(() => {
+    if (staffAccessMark) return accessExpired();
     dropSnapshot();
     dispatch({ type: 'to_signin', expired: true });
-  }, [dropSnapshot]);
+  }, [dropSnapshot, staffAccessMark, accessExpired]);
   const ownerSessionExpired = useCallback(() => {
+    if (staffAccessMark) return accessExpired();
     dropSnapshot();
     dispatch({ type: 'to_signin', expired: true, area: 'owner' });
-  }, [dropSnapshot]);
+  }, [dropSnapshot, staffAccessMark, accessExpired]);
 
   // Vom Personenwechsel zurück in eine Ansicht der Hülle, ohne Neuladen: die Adresse zuerst, denn die
   // Hülle liest ihre Ansicht beim Einhängen aus dem Pfad.
@@ -1078,52 +1306,20 @@ function AppScreens({
     dispatch({ type: 'back_to_shell' });
   };
 
-  // Rückkehr an das Tablet (Fenster-Fokus, wieder sichtbar) und Takt: Sitzung erneut prüfen. Abgelaufen →
-  // Anmeldeseite mit Hinweis; noch gültig → Kopf und Geschäftstag aktualisieren.
-  // Layout-Effekt: ein gewöhnlicher Effekt hängt die Zuhörer erst nach dem Zeichnen an; eine Rückkehr
-  // in diesem Spalt ginge verloren und die Hülle bliebe trotz abgelaufener Sitzung stehen.
-  const checkedArea: SignInArea | null =
-    state.screen === 'shell' ? 'annahme' : state.screen === 'owner' ? 'owner' : null;
-  useLayoutEffect(() => {
-    if (checkedArea === null) return;
-    let cancelled = false;
-    const handler = () => {
-      void (async () => {
-        let session: GetSessionResult;
-        try {
-          session = await api.getSession();
-        } catch {
-          // Nur eine zusätzliche Prüfung: wirft sie, bleibt die Hülle, wie sie ist; die nächste
-          // Rückkehr oder der nächste Abruf der Übersicht prüft erneut.
-          return;
-        }
-        if (cancelled) return;
-        if (session.status === 'unauthenticated') {
-          dropSnapshot();
-          dispatch({ type: 'to_signin', expired: true, area: checkedArea });
-        } else if (session.status === 'ok') {
-          dispatch({ type: 'session_refreshed', session: session.session });
-          // Auch ohne Neuladen der Liste bleibt der Stand frisch: am ruhenden Tablet und auf „Neue Bestellung“.
-          if (checkedArea === 'annahme') refreshSnapshot(session.session);
-        } else {
-          // Ohne Antwort läuft die Frist weiter: `load` löscht einen abgelaufenen Stand auch ohne Netz.
-          void snapshots?.load();
-        }
-      })();
-    };
-    const onVisible = () => {
-      if (document.visibilityState !== 'hidden') handler();
-    };
-    window.addEventListener('focus', handler);
-    document.addEventListener('visibilitychange', onVisible);
-    const stopTicker = sessionTicker(handler);
-    return () => {
-      cancelled = true;
-      window.removeEventListener('focus', handler);
-      document.removeEventListener('visibilitychange', onVisible);
-      stopTicker();
-    };
-  }, [checkedArea, api, sessionTicker, dropSnapshot, refreshSnapshot, snapshots]);
+  // Sitzung bei Rückkehr an das Tablet und im Takt erneut prüfen, auch im Betreiber-Zugriff.
+  const loadSnapshot = useCallback(() => void snapshots?.load(), [snapshots]);
+  useSessionCheck({
+    area: checkedAreaOf(state),
+    api,
+    ticker: sessionTicker,
+    dispatch,
+    dropSnapshot,
+    refreshSnapshot,
+    loadSnapshot,
+    staffAccessMark,
+    accessExpired,
+    onAccessCheck,
+  });
 
   // Personenwechsel ohne offenes Ziffernfeld: Escape führt zurück zur Übersicht (wie „Bestellungen“).
   // Bei offenem Ziffernfeld nimmt Escape erst die Person zurück (Handler oben).
@@ -1179,17 +1375,7 @@ function AppScreens({
           : state.peopleError;
   // Start-Fehler und „Anmeldung läuft“: wird aus dem Hinweis ein Fehler (oder umgekehrt), ist es eine neue
   // Überschrift mit neuem Fokus, damit der Vorleser den Wechsel hört.
-  const noticeShown = notice === null ? 'plain' : 'notice';
-  const screenKey =
-    state.screen === 'signin'
-      ? `signin:${peopleFocus ?? (state.expired ? 'expired' : state.active !== null ? 'switch' : 'list')}`
-      : state.screen === 'entering'
-        ? `entering:${state.error === null ? 'pending' : `${state.error}:${noticeShown}`}`
-        : state.screen === 'start_error'
-          ? `start_error:${state.variant}:${noticeShown}`
-          : state.screen === 'choice'
-            ? `choice:${state.denied === null ? 'plain' : 'denied'}`
-            : state.screen;
+  const screenKey = screenKeyOf(state, peopleFocus, notice === null ? 'plain' : 'notice');
   useEffect(() => {
     let target: HTMLElement | null = null;
     switch (state.screen) {
@@ -1225,10 +1411,12 @@ function AppScreens({
       case 'outage_snapshot':
         target = snapshotHeadingRef.current;
         break;
+      // Im Betreiber-Zugriff nur die Annahme; der Inhaber-Bereich setzt seinen Fokus selbst.
+      case 'operator':
       case 'shell':
         // Öffnet die Hülle mit einem Blatt (Neuladen auf `?order=`), hat dessen Überschrift den Fokus
         // schon; die Hauptüberschrift darf ihn ihr nicht nehmen.
-        if (document.activeElement?.closest('[role="dialog"]')) break;
+        if (!shellShownIn(state) || document.activeElement?.closest('[role="dialog"]')) break;
         target = shellHeadingRef.current;
         break;
       case 'signin':
@@ -1271,22 +1459,23 @@ function AppScreens({
   }, [selectedForFocus]);
 
   // Die Ansage-Region der Bildschirme vor der Hülle bleibt über deren Wechsel eingehängt; die Hülle hat
-  // ihre eigene.
+  // ihre eigene, auch im Betreiber-Zugriff.
+  const shellShown = shellShownIn(state);
   return (
     <>
       {renderScreen()}
-      {state.screen === 'shell' ? null : (
+      {shellShown ? null : (
         <OutageAnnouncer
           connection={connection}
           {...(outageSayDelayMs === undefined ? {} : { mountDelayMs: outageSayDelayMs })}
         />
       )}
       {/* Hülle und Personenwechsel tragen den Stand in ihrer Leiste. */}
-      {state.screen === 'shell' ||
+      {shellShown ||
       (state.screen === 'signin' && state.active !== null && state.area === 'annahme') ? null : (
         <LooseUpdateNote />
       )}
-      {state.screen === 'shell' ? null : (
+      {shellShown ? null : (
         // Dauerhaft über die Bildschirme vor der Hülle, damit eine Bestätigung beim Wechsel angesagt wird.
         <div aria-live="polite">
           {(state.screen === 'choice' || state.screen === 'signin') && state.toast !== null ? (
@@ -1302,6 +1491,51 @@ function AppScreens({
   );
 
   function renderScreen() {
+    // Was die Annahme und der Inhaber-Bereich brauchen, beim Restaurant wie im Betreiber-Zugriff.
+    const shellProps = {
+      ordersApi,
+      dayOrdersApi,
+      orderHistoryApi,
+      newOrderApi,
+      orderAmendApi,
+      orderReprintApi,
+      orderChangedBonApi,
+      printingApi,
+      callbackTicketsApi,
+      aiIntakeApi: ownerApis.aiIntakeApi ?? defaultAiIntakeApi,
+      drafts,
+      connection,
+      outageMarks,
+      reconnected,
+      onRecovered,
+      ...(outageSayDelayMs === undefined ? {} : { outageSayDelayMs }),
+      headingRef: shellHeadingRef,
+    } satisfies AccessShellProps;
+    const ownerProps = {
+      load: loadOwnerShell,
+      ...ownerAreaApis(ownerApis),
+      ordersApi,
+      connection,
+    } satisfies AccessOwnerProps;
+
+    if (state.screen === 'access_page') return <AccessPageView page={state.page} />;
+
+    if (state.screen === 'operator') {
+      return (
+        <OperatorAccess
+          session={state.session}
+          area={state.area}
+          ending={state.ending}
+          onEnd={access.endAccess}
+          onToOwner={access.toOwner}
+          onToAnnahme={access.toAnnahme}
+          onExpired={accessExpired}
+          owner={ownerProps}
+          shell={shellProps}
+        />
+      );
+    }
+
     if (state.screen === 'loading') {
       return <LoadingScreen connection={connection} statusRef={loadingRef} />;
     }
@@ -1390,12 +1624,9 @@ function AppScreens({
     if (state.screen === 'owner') {
       return (
         <OwnerArea
+          {...ownerProps}
           session={state.session}
           leave={state.leave}
-          load={loadOwnerShell}
-          {...ownerAreaApis(ownerApis)}
-          ordersApi={ordersApi}
-          connection={connection}
           onLeave={() => void leaveOwner()}
           onSessionExpired={ownerSessionExpired}
         />
@@ -1419,29 +1650,13 @@ function AppScreens({
     if (state.screen === 'shell') {
       return (
         <Shell
+          {...shellProps}
           session={state.session}
           onSwitchPerson={() => dispatch({ type: 'switch_person' })}
-          ordersApi={ordersApi}
-          dayOrdersApi={dayOrdersApi}
           daySearchApi={daySearchApi}
-          orderHistoryApi={orderHistoryApi}
-          newOrderApi={newOrderApi}
-          orderAmendApi={orderAmendApi}
-          orderReprintApi={orderReprintApi}
-          orderChangedBonApi={orderChangedBonApi}
-          printingApi={printingApi}
-          callbackTicketsApi={callbackTicketsApi}
-          aiIntakeApi={ownerApis.aiIntakeApi ?? defaultAiIntakeApi}
           live={live}
-          drafts={drafts}
-          connection={connection}
-          outageMarks={outageMarks}
-          reconnected={reconnected}
-          onRecovered={onRecovered}
-          {...(outageSayDelayMs === undefined ? {} : { outageSayDelayMs })}
           onSessionExpired={sessionExpired}
           onShowAreaChoice={() => dispatch({ type: 'open_choice' })}
-          headingRef={shellHeadingRef}
           onOpenListLoaded={() => refreshSnapshot(state.session)}
           snapshotNotSaved={snapshotNotSaved}
         />
@@ -1449,9 +1664,13 @@ function AppScreens({
     }
 
     // screen === 'signin'
+    return renderSignin(state);
+  }
+
+  function renderSignin(signin: Extract<State, { readonly screen: 'signin' }>) {
     return (
       <SigninScreen
-        state={state}
+        state={signin}
         connection={connection}
         pinLocked={pinLocked}
         signinOutage={signinOutage}

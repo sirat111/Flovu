@@ -1,5 +1,5 @@
 import { useCallback, useId, useRef, useState, type ReactNode } from 'react';
-import type { SessionInfo } from '@fluvo/schemas';
+import type { SessionResponse } from '@fluvo/schemas';
 import type { AiIntakeApi } from '../api/ai-intake';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { AiIntakeBar, AiIntakeChip } from './AiIntakeBar';
@@ -20,7 +20,8 @@ export function useShellAiIntake({
   onSessionExpired,
 }: {
   readonly api: AiIntakeApi | undefined;
-  readonly session: SessionInfo;
+  // Auch die Sitzung des Betreiber-Zugriffs: gebraucht werden nur Zeitzone und Serverzeit.
+  readonly session: Pick<SessionResponse, 'timezone' | 'server_time'>;
   readonly view: string;
   readonly connection: ConnectionStatus;
   // Ein Blatt ist offen: die Wahl wird inert wie Kopf und Hinweise.

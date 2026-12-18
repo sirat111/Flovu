@@ -3,6 +3,7 @@ import {
   useId,
   useRef,
   useState,
+  type ComponentProps,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent,
 } from 'react';
@@ -17,6 +18,8 @@ import { parseEuroInput } from '../new-order/money-input';
 import { useSheetTapGuard } from '../new-order/use-sheet-tap-guard';
 import { ActButton } from './ActButton';
 import { AMOUNT_ERROR, BUSY_WHY, priceLabel } from './menu-text';
+import { BlockedLine, SheetReasonScope } from '../operator/write-lock';
+import { SheetHeadRow } from '../SheetHead';
 
 // Blatt „Preis eintragen“ eines von der Karte genommenen Gerichts ohne Preis (Prototyp inhaber-speisekarte, ADR 0054
 // Nachtrag): je Größe seiner Kategorie ein Preis (leer heißt: in dieser Größe nicht bestellbar) oder, ohne Größen, ein
@@ -33,7 +36,16 @@ export type ArchivedPricePlan =
   | { readonly kind: 'sizes'; readonly prices: readonly SetMenuItemSizePriceBody[] }
   | { readonly kind: 'single'; readonly body: SetMenuItemSinglePriceBody };
 
-export function ArchivedPriceSheet({
+// Der Grund der Sperre im Kopf gilt für das ganze Blatt, auch für die Verweise, die der Rumpf ausrechnet.
+export function ArchivedPriceSheet(props: ComponentProps<typeof ArchivedPriceSheetBody>) {
+  return (
+    <SheetReasonScope>
+      <ArchivedPriceSheetBody {...props} />
+    </SheetReasonScope>
+  );
+}
+
+function ArchivedPriceSheetBody({
   item,
   sizes,
   why,
@@ -237,7 +249,7 @@ export function ArchivedPriceSheet({
         onKeyDown={keepFocusInside}
         onPointerDown={guard.onPointerDown}
       >
-        <div className="sheet__head">
+        <SheetHeadRow>
           <h2 id={titleId}>{`Preis für ${item.name}`}</h2>
           <button
             type="button"
@@ -248,7 +260,7 @@ export function ArchivedPriceSheet({
             Zurück
             {sending ? <span className="visually-hidden">. Gesperrt. {BUSY_WHY}</span> : null}
           </button>
-        </div>
+        </SheetHeadRow>
         <div className="sheet__body">
           <div className="sheet__group">
             <h3>{single ? 'Preis' : 'Preis je Größe'}</h3>
@@ -304,7 +316,7 @@ export function ArchivedPriceSheet({
           </div>
         </div>
         <div className="sheet__actions">
-          {why === null ? null : <p className="blocked">{why}</p>}
+          <BlockedLine why={why} />
           {failure === null ? null : (
             <p className="blocked" role="alert">
               {failure}
