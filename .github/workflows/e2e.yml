@@ -1,14 +1,20 @@
 # Ende-zu-Ende-Tests (Playwright mit axe) gegen den echten Server und eine echte Datenbank.
 #
-# Nicht in ci.yml: Die Fälle laufen nacheinander gegen eine geteilte Datenbank und kämen auf jeden Pull
-# Request obendrauf, und die Minuten im Gratis-Tarif sind knapp: Ein voller Lauf dauert rund eine halbe Stunde,
-# nächtlich verbrauchte er allein den Großteil des Kontingents. Deshalb
+# Nicht in ci.yml: Die Fälle laufen nacheinander gegen eine geteilte Datenbank, ein voller Lauf dauert rund
+# eine halbe Stunde und hielte jeden Pull Request so lange auf, auch wenn er nichts berührt, was die Specs
+# prüfen. Deshalb
 #
 #   wöchentlich   auf main — fängt alles ab, was in der Woche ohne diesen Lauf gemergt wurde;
-#   Pull Request  nur, wenn er Paket-Fassungen, die Specs, die Playwright-Einstellung oder die Tablet-App
-#                 ändert — so kommt eine neue Playwright-Fassung (auch von Dependabot) nie ohne passenden
-#                 Browser auf main, und eine Änderung an der Tablet-App bricht die Specs nicht erst unbemerkt;
+#   Pull Request  nur, wenn er etwas ändert, was die Specs prüfen oder wovon der Lauf abhängt (Liste mit
+#                 Begründung: E2E_PATHS in tools/merge-gate/merge-gate.mjs) — so kommt eine neue
+#                 Playwright-Fassung (auch von Dependabot) nie ohne passenden Browser auf main;
 #   von Hand      jederzeit über Actions → E2E → Run workflow.
+#
+# GitHub lässt einen Merge nach main nur zu, wenn der Job `e2e-gate` grün ist (.github/rulesets/main.json).
+# Eine Pflicht-Prüfung muss an jedem Pull Request ein Ergebnis liefern, sonst sperrt sie ihn. Deshalb startet
+# dieser Ablauf an jedem Pull Request; ob der Browser-Lauf nötig ist, entscheidet der Vorab-Job `e2e-changes`.
+# Die Pfadliste dafür steht nur in tools/merge-gate/merge-gate.mjs (E2E_PATHS). Entwürfe laufen mit: Ein
+# übersprungenes Tor gälte als bestanden und bliebe beim Wechsel auf „fertig“ für denselben Commit stehen.
 #
 # Die Datenbank startet `pnpm test:e2e:throwaway` selbst (Image samt Digest aus docker-compose.yml,
 # Zugangsdaten frisch je Lauf), genau wie lokal in einem Arbeitsordner. Keine Geheimnisse nötig.
@@ -20,25 +26,7 @@ on:
     # Sonntag 02:17 UTC, nachts in Berlin; nicht zur vollen Stunde, da drängeln sich die Läufe bei GitHub.
     - cron: '17 2 * * 0'
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - pnpm-lock.yaml
-      - '**/package.json'
-      - playwright.config.ts
-      - 'e2e/**'
-      - 'tools/e2e/**'
-      # Die Oberfläche, die die Specs durchklicken (Sirat 2026-12-08, nach dem Bruch durch die Druck-Merges).
-      - 'apps/web-staff/**'
-      # Die Betreiber-App: Der Lauf baut sie und schaltet den Betreiber-Bereich immer ein; ihre Konten legt das
-      # Hilfsskript unter apps/api/demo an.
-      - 'apps/web-operator/**'
-      - 'apps/api/demo/demo-operator-*'
-      # Wovon der Lauf selbst abhängt: Wegwerf-Datenbank, ihr Docker-Aufruf, Image und Rollen.
-      - 'tools/throwaway-db/**'
-      - 'tools/image-check/**'
-      - docker-compose.yml
-      - 'docker/postgres/init/**'
-      - .github/workflows/e2e.yml
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
 
 permissions:
@@ -49,8 +37,34 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Muss der Browser-Lauf laufen? Nach Zeitplan und von Hand immer, ebenso bei einem Pull Request gegen einen
+  # anderen Zweig als main und wenn die Dateiliste nicht zu bilden oder leer ist.
+  e2e-changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      e2e: ${{ steps.decide.outputs.e2e }}
+    steps:
+      # Bei einem Pull Request ist das der Merge-Commit dieses Laufs; mit seinen Eltern ist die Änderung
+      # genau die, an der das Ergebnis hängt, nicht der jeweils neueste Stand des Pull Requests.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      # Der Node des Runners reicht: Das Werkzeug hat keine Abhängigkeiten. Den Vergleich mit dem ersten
+      # Elternteil macht es selbst (getestet in tools/merge-gate).
+      - name: Decide whether the browser run runs
+        id: decide
+        env:
+          MERGE_GATE_EVENT: ${{ github.event_name }}
+          MERGE_GATE_BASE_REF: ${{ github.base_ref }}
+          MERGE_GATE_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: node tools/merge-gate/cli.mjs decide
+
   e2e:
-    if: ${{ !github.event.pull_request.draft }}
+    needs: e2e-changes
+    if: ${{ needs.e2e-changes.outputs.e2e == 'true' }}
     runs-on: ubuntu-24.04
     # Ein voller Lauf dauert hier rund 30 Minuten, die Vorbereitung knapp 2. Playwright bricht selbst nach
     # 40 Minuten ab (globalTimeout); diese Grenze fängt, was danach noch hängt, etwa das Beenden des Servers.
@@ -80,3 +94,22 @@ jobs:
 
       - name: End-to-end tests
         run: pnpm test:e2e:throwaway
+
+  # Die eine Prüfung, die GitHub vor dem Merge verlangt. `always()`, damit sie auch bei rotem, abgebrochenem
+  # oder übersprungenem Lauf ein Ergebnis meldet: Ein übersprungener Job zählte bei GitHub als bestanden.
+  e2e-gate:
+    needs: [e2e-changes, e2e]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Judge the browser run
+        env:
+          MERGE_GATE_CHANGES: ${{ needs.e2e-changes.result }}
+          MERGE_GATE_RUN: ${{ needs.e2e.result }}
+          MERGE_GATE_NEEDED: ${{ needs.e2e-changes.outputs.e2e }}
+        run: node tools/merge-gate/cli.mjs gate

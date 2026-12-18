@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { TimeOfDaySchema } from './opening-hours.js';
 import { singleLineText } from './street.js';
+import { TransferPhoneSchema } from './tenant-transfer-phone.js';
 
 // Stammdaten eines Restaurants (Mandant). Weitere Einstellungen je Restaurant kommen dazu, sobald sie
 // gebraucht werden (ADR 0019).
@@ -73,6 +74,9 @@ export const CreateTenantInputSchema = z
     // Testmarke (ADR 0069, ADR 0070 Punkt 6): nur auf ausdruecklichen Wunsch des Betreibers. Fehlt sie, entsteht ein
     // echtes Restaurant; deshalb ohne Vorgabewert, damit kein Aufrufer sie still mitschickt.
     is_test: z.boolean().optional(),
+    // Zweite Nummer zum Durchstellen (Nachtrag ADR 0013): Pflicht, ohne sie entsteht kein Restaurant. Steht nie in
+    // `tenant.created`.
+    transfer_phone: TransferPhoneSchema,
   })
   .strict();
 export type CreateTenantInput = z.input<typeof CreateTenantInputSchema>;

@@ -52,7 +52,7 @@ async function createDemoTenant(
   const result = await createTenant(
     migrator,
     randomUUID(),
-    { name, timezone: TIMEZONE, business_day_cutoff: '05:00' },
+    { name, timezone: TIMEZONE, business_day_cutoff: '05:00', transfer_phone: '+49 30 23125 903' },
     { now: () => createdAt, newId: () => randomUUID() },
   );
   return result.ok ? result.tenantId : undefined;

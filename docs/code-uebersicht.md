@@ -67,7 +67,7 @@ Gestrichelt: geplant oder nicht angeschlossen.
 - *Meldeweg* (`error-report/`, [ADR 0060](decisions/0060-fehler-meldeweg-ohne-sentry.md)): Fehler von Server und Tablet gehen an einen **Meldepunkt**, hinaus nur feste Kennungen, gebündelt an den **Wächter**.
 - *Live-Meldung* (`live-lines.ts`, [ADR 0076](decisions/0076-live-meldung-sse-und-signal-aus-der-datenbank.md)): sagt dem Tablet „neu laden“.
 - *Server-Log* (`logger.ts`, `log-sanitize.ts`): schwärzt Personendaten, Freitext und Geheimnisse.
-- *Betreiber-Befehle* (`ops/`): Restaurant anlegen (`tenant:create`, `--test` für Test-Restaurants) oder aus CSV einrichten (`onboard`), Drucker registrieren, Zustellungen neu anstoßen, Löschregister nachspielen, Telefon-KI verwalten (`voice:…`), Straßenliste und Migrationen einspielen.
+- *Betreiber-Befehle* (`ops/`): Restaurant anlegen (`tenant:create`, `--test` für Test-Restaurants) oder aus CSV einrichten (`onboard`), Drucker registrieren, Zustellungen anstoßen, Löschregister nachspielen, Telefon-KI verwalten (`voice:…`), Straßen und Migrationen einspielen.
 - *Betreiber-Anmeldung* (`src/operator/`, [ADR 0071](decisions/0071-betreiber-zugang.md)): Der **Rechnername** entscheidet: Betreiber-Name heißt nur Betreiber-App und -Wege, sonst nur Restaurant-App. Konten verwaltet nur der Befehl `operator-account`.
 - *Regeln:* Regel 3 (eine Tür für alle Kanäle), Regel 6 (Restaurant nur aus der Sitzung), Regel 8 (Server-Log).
 
@@ -91,13 +91,14 @@ Gestrichelt: geplant oder nicht angeschlossen.
 - *Rechnen:* Aufpreise, Liefergebühr, Mindestwert; **die eine Rechnung** `quoteOrder` für Anlegen, Vorschau und Ändern. **Angebote:** Gilt eines am **Geschäftstag**, ersetzt es den höheren Kartenpreis (günstigstes gewinnt).
 - *Bestellung:* annehmen, auf Wunsch gegen eine vorgelesene Summe geprüft (sonst `total_changed`); Zone über PLZ und Zonennamen, nie geraten; ändern als neue Fassung; **Zustandsmaschine** nur vorwärts. Bestellungen eines Test-Restaurants tragen die **Testmarke**. Der **Nachdruck** protokolliert nur den Wunsch, den Auftrag legt das Druck-Modul an.
 - *Pflege:* Karte, Angebote, Zonen, Zeiten, Personen und Geräte. Jeder Befehl prüft die Rolle, protokolliert mit IDs, archiviert statt zu löschen. Der **Karten-Import** füllt eine leere Karte aus CSV-Dateien ([ADR 0057](decisions/0057-speisekarte-import.md)).
+- *Durchstellnummer:* Pflicht, deutsch, nie die Hauptnummer; ändert nur der Inhaber.
 - *Stammkunden und Löschen:* Bei „Adresse merken? = Ja" entsteht ein Kundeneintrag, gefunden über den **Rufnummern-Schlüssel**. Der **Löschweg** entfernt Personendaten, lässt den Beleg stehen und trägt ins **Löschregister** ein; die tägliche **Löschfrist-Durchsicht** löscht Abgelaufenes.
 - *Namensliste* (`menu-names.ts`): Namen der Karte, ohne Preise und Archiviertes — die **Hörhilfe** der Telefon-KI.
 - *Verteilen und Takte:* `dispatch-pass.ts` gibt offene **Postfach**-Einträge an die Module, Gescheitertes erneut; `timer-pass.ts` startet die **Takte** je Restaurant getrennt.
 - *Prüf-Fragen fürs Gespräch* (`check-*.ts`, `find-known-customer.ts`): die fünf Prüf-Funktionen, Preise über `quoteOrder`; Codes statt Sätzen, kanalneutral.
-- *Angebot mit Nummer* (`saved-quotes.ts`, [ADR 0070](decisions/0070-angebot-mit-nummer.md)): gerechnete Bestellung eines Gesprächs, damit nach dem Ja genau das Vorgelesene entsteht; nur das jüngste gilt, höchstens 10 Minuten. Angelegt über `createOrder` mit seiner Summe als Prüfwert, **nicht quittiert**; geänderter Preis ergibt ein neues Angebot, das Gesprächsende verwirft es.
+- *Angebot mit Nummer* (`saved-quotes.ts`, [ADR 0070](decisions/0070-angebot-mit-nummer.md)): gerechnete Bestellung eines Gesprächs, damit nach dem Ja genau das Vorgelesene entsteht; nur das jüngste gilt, höchstens 10 Minuten. Angelegt über `createOrder` mit seiner Summe als Prüfwert, **nicht quittiert**.
 - *Lesen und Tag:* Übersicht, „Heute", Verlauf ohne Beträge, Lesestand, Tageszahlen, **Inhaber-Protokoll**; nach Tagesabschluss ist der Tag zu. **Ruht** (ADR 0033): Schicht und Kassensturz.
-- *Betreiber-Anmeldung* (`operator-auth/`): prüft Passwort und **Einmal-Code**, verschließt dessen Geheimnis. Zehn falsche Passwörter pausieren je Herkunft; fünf falsche Codes sperren hart (Meldung an den Wächter). Die **Sitzung** lebt nur im Arbeitsspeicher, endet nach 30 Minuten Ruhe.
+- *Betreiber-Anmeldung* (`operator-auth/`): prüft Passwort und **Einmal-Code**, verschließt dessen Geheimnis. Falsche Versuche pausieren oder sperren. Die **Sitzung** lebt nur im Arbeitsspeicher, endet nach 30 Minuten Ruhe.
 - *Regeln:* Regel 3 (kennt keine Kanäle), Regel 4, Regel 5 (alles Rechnen hier), Regel 7 (Log nur lesen oder anfügen).
 
 ### `packages/schemas` — die Datenformen
@@ -163,7 +164,7 @@ Bewusst offen: Drosseln je Prozess (Q52), keine TSE (Q2), Rechtsfragen (Q10).
 
 ## 6. Was fehlt
 
-Stand: [Roadmap](roadmap.md), [AP-Übersicht](arbeitspakete/README.md). **Platzhalter:** „KI und Annahmestopp" kann nur An/Aus; Deaktivierte lassen sich nicht reaktivieren. **Nachdruck:** Störungsanzeige, Verlaufseintrag, Probe am echten Drucker. **Angebote:** Angebotspreis in der Annahme. **Telefon:** Rückruf-Zettel und „Adresse merken?“ (nur Server), gemerkte Adresse, Durchstellen, Notfall-Agent (in Produktion Eingang aus); Löschfrist fürs Anruf-Protokoll; Extras und abgewählte Zutaten in den Prüf-Funktionen. **Betreiber-Bereich:** Konto-Befehl im Paket, Kundenliste, Vertrag, Rechnungsdaten-Seite. **Nur geplant:** Prüfung von außen, Küche/unterwegs, Mail-Dienst.
+Stand: [Roadmap](roadmap.md), [AP-Übersicht](arbeitspakete/README.md). **Platzhalter:** „KI und Annahmestopp" kann nur An/Aus; Deaktivierte lassen sich nicht reaktivieren. **Nachdruck:** Störungsanzeige, Verlaufseintrag, Probe am echten Drucker. **Angebote:** Angebotspreis in der Annahme. **Telefon:** Rückruf-Zettel und „Adresse merken?“ (nur Server), gemerkte Adresse, Durchstellen, Notfall-Agent (in Produktion Eingang aus), Seite für die Durchstellnummer; Löschfrist fürs Anruf-Protokoll; Extras und abgewählte Zutaten beim Prüfen. **Betreiber-Bereich:** Konto-Befehl im Paket, Kundenliste, Vertrag, Rechnungsdaten-Seite. **Nur geplant:** Prüfung von außen, Küche/unterwegs, Mail-Dienst.
 
 ---
 
@@ -178,6 +179,7 @@ Stand: [Roadmap](roadmap.md), [AP-Übersicht](arbeitspakete/README.md). **Platzh
 - **Ausfall-Lesestand** — Kopie offener Bestellungen im Gerät, ohne Namen.
 - **Bereichswahl** — Startbildschirm: Annahme oder Inhaber.
 - **Betreiber-Protokoll** — nur anfügbare Liste der Handgriffe.
+- **Durchstellnummer (transfer_phone)** — zweite Nummer zum Weiterverbinden.
 - **Einmal-Code (TOTP)** — sechs wechselnde Ziffern aus der Authenticator-App.
 - **Cents** — Geld als Ganzzahl in Cent.
 - **Container** — Kiste für ein Programm samt Zubehör.

@@ -56,7 +56,7 @@ describe('convertWorkbook', () => {
     expect([...restaurant.bytes.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
     const lines = decode(restaurant.bytes).replace(/^﻿/, '').split('\r\n');
     expect(lines[0]).toBe(
-      'Name;Zeitzone;Tagesgrenze;Straße und Hausnummer;PLZ;Ort;Telefon;Hinweis',
+      'Name;Zeitzone;Tagesgrenze;Straße und Hausnummer;PLZ;Ort;Telefon;Durchstellnummer;Hinweis',
     );
     expect(lines[1]?.startsWith('Probe-Imbiss Musterstadt (erfunden);Europe/Berlin;04:00;')).toBe(
       true,
@@ -157,8 +157,8 @@ describe('convertWorkbook', () => {
       expect.arrayContaining([
         { sheet: 'Kategorien', cell: null, column: null, reason: 'sheet_missing' },
         { sheet: 'Gerichte', cell: null, column: 'Allergene', reason: 'header_missing' },
-        { sheet: 'Stammdaten', cell: 'I1', column: null, reason: 'header_unknown' },
-        { sheet: 'Stammdaten', cell: 'J1', column: null, reason: 'header_duplicate' },
+        { sheet: 'Stammdaten', cell: 'J1', column: null, reason: 'header_unknown' },
+        { sheet: 'Stammdaten', cell: 'K1', column: null, reason: 'header_duplicate' },
       ]),
     );
     expect(JSON.stringify(result.issues)).not.toContain('Geheimspalte');

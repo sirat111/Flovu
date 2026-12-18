@@ -21,7 +21,16 @@ const BOM = String.fromCharCode(0xfeff);
 const ZERO_WIDTH_SPACE = String.fromCharCode(0x200b);
 
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
-const sheet = (...lines: string[]): Uint8Array => bytes(`${lines.join('\r\n')}\r\n`);
+const lines = (...all: string[]): Uint8Array => bytes(`${all.join('\r\n')}\r\n`);
+
+// Die zweite Nummer zum Durchstellen ist Pflicht (Nachtrag ADR 0013, eigene Tests dazu in
+// plan-tenant-import-transfer-phone.test.ts). Jede Datei hier traegt sie deshalb als erste Spalte (A), mit demselben
+// Trennzeichen wie die Kopfzeile; die uebrigen Spalten ruecken um einen Buchstaben nach rechts.
+const TRANSFER = '+49 30 23125 612';
+const sheet = (header: string, ...rows: string[]): Uint8Array => {
+  const sep = header.includes(',') && !header.includes(';') ? ',' : ';';
+  return lines(`Durchstellnummer${sep}${header}`, ...rows.map((row) => `${TRANSFER}${sep}${row}`));
+};
 
 const issue = (row: number | null, column: string | null, reason: string) => ({
   sheet: 'restaurant.csv',
@@ -30,7 +39,12 @@ const issue = (row: number | null, column: string | null, reason: string) => ({
   reason,
 });
 
-const VALID_INPUT = { name: NAME, timezone: 'Europe/Berlin', business_day_cutoff: '04:00' };
+const VALID_INPUT = {
+  name: NAME,
+  timezone: 'Europe/Berlin',
+  business_day_cutoff: '04:00',
+  transfer_phone: '+493023125612',
+};
 
 describe('planTenantImport', () => {
   it('names the sheet it reads', () => {
@@ -53,13 +67,13 @@ describe('planTenantImport', () => {
 
   it('accepts what spreadsheets write: BOM, comma, any column order, upper case, a note column', () => {
     const variants = [
-      bytes(`${BOM}${HEADER}\r\n${NAME};Europe/Berlin;04:00\r\n`),
+      bytes(`${BOM}Durchstellnummer;${HEADER}\r\n${TRANSFER};${NAME};Europe/Berlin;04:00\r\n`),
       sheet('Name,Zeitzone,Tagesgrenze', `${NAME},Europe/Berlin,04:00`),
       sheet('Tagesgrenze;Name;Zeitzone', `04:00;${NAME};Europe/Berlin`),
       sheet('NAME;ZEITZONE;TAGESGRENZE', `${NAME};Europe/Berlin;04:00`),
       sheet(`${HEADER};Hinweis`, `${NAME};Europe/Berlin;04:00;erfundener Hinweis`),
       // Leerzeilen am Ende, wie Excel sie oft schreibt.
-      bytes(`${HEADER}\n${NAME};Europe/Berlin;04:00\n\n;;\n`),
+      bytes(`Durchstellnummer;${HEADER}\n${TRANSFER};${NAME};Europe/Berlin;04:00\n\n;;;\n`),
     ];
     for (const file of variants) {
       expect(planTenantImport(file)).toEqual({ ok: true, input: VALID_INPUT });
@@ -94,7 +108,11 @@ describe('planTenantImport', () => {
   });
 
   it('counts rows as the spreadsheet does when a blank line precedes the header', () => {
-    expect(planTenantImport(bytes(`\n${HEADER}\n${NAME};Mars/Olympus;04:00\n`))).toEqual({
+    expect(
+      planTenantImport(
+        bytes(`\nDurchstellnummer;${HEADER}\n${TRANSFER};${NAME};Mars/Olympus;04:00\n`),
+      ),
+    ).toEqual({
       ok: false,
       errors: [issue(3, 'Zeitzone', 'value_invalid')],
     });
@@ -103,11 +121,11 @@ describe('planTenantImport', () => {
   it('reports a value without a header by its column letter, together with an invalid value', () => {
     expect(planTenantImport(sheet(HEADER, `${NAME};Europe/Berlin;04:00;verirrt`))).toEqual({
       ok: false,
-      errors: [issue(2, 'D', 'header_mismatch')],
+      errors: [issue(2, 'E', 'header_mismatch')],
     });
     expect(planTenantImport(sheet(`${HEADER};`, `${NAME};Europe/Berlin;25:00;verirrt`))).toEqual({
       ok: false,
-      errors: [issue(2, 'D', 'header_mismatch'), issue(2, 'Tagesgrenze', 'value_invalid')],
+      errors: [issue(2, 'E', 'header_mismatch'), issue(2, 'Tagesgrenze', 'value_invalid')],
     });
   });
 
@@ -144,12 +162,12 @@ describe('planTenantImport', () => {
   it('reports a doubled or unknown column by its letter, never by its header text', () => {
     expect(
       planTenantImport(sheet(`${HEADER};Name`, `${NAME};Europe/Berlin;04:00;${NAME}`)),
-    ).toEqual({ ok: false, errors: [issue(1, 'D', 'header_mismatch')] });
+    ).toEqual({ ok: false, errors: [issue(1, 'E', 'header_mismatch')] });
 
     const unknown = planTenantImport(
       sheet(`${HEADER};Geheimspalte`, `${NAME};Europe/Berlin;04:00;x`),
     );
-    expect(unknown).toEqual({ ok: false, errors: [issue(1, 'D', 'header_mismatch')] });
+    expect(unknown).toEqual({ ok: false, errors: [issue(1, 'E', 'header_mismatch')] });
     expect(JSON.stringify(unknown)).not.toContain('Geheimspalte');
   });
 
@@ -321,6 +339,7 @@ describe('planTenantImport — address and phone', () => {
       'PLZ',
       'Ort',
       'Telefon',
+      'Durchstellnummer',
     ]);
     for (const column of ['Straße und Hausnummer', 'PLZ', 'Ort', 'Telefon']) {
       expect(
@@ -471,7 +490,7 @@ describe('planTenantImport — address and phone', () => {
       planTenantImport(
         sheet(`${HEADER};PLZ;plz`, `${NAME};Europe/Berlin;04:00;${POSTAL};${POSTAL}`),
       ),
-    ).toEqual({ ok: false, errors: [issue(1, 'E', 'header_mismatch')] });
+    ).toEqual({ ok: false, errors: [issue(1, 'F', 'header_mismatch')] });
   });
 
   it('never carries an address or phone value in a finding', () => {

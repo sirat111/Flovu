@@ -52,13 +52,14 @@ jobs:
     with:
       publish: false
 
-  # Der Lauf auf main prüft selbst: ci.yml läuft nach dem Merge nicht von allein.
-  check:
+  # Der Lauf auf main prüft selbst: ci.yml läuft nach dem Merge nicht von allein. Eigener Name, damit an
+  # Pull Requests kein zweiter Job `check` neben dem aus ci.yml steht.
+  verify-main:
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     uses: ./.github/workflows/ci.yml
 
   publish:
-    needs: check
+    needs: verify-main
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     uses: ./.github/workflows/image-build.yml
     with:

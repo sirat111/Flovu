@@ -521,3 +521,5 @@ export { checkDeliveryAddress } from './check-delivery-address.js';
 export { checkOpeningState } from './check-opening-state.js';
 export { findKnownCustomer, rememberedAddressOf } from './find-known-customer.js';
 export { setTenantAreaCode } from './tenant-area-code.js';
+// Zweite Nummer zum Durchstellen (Nachtrag ADR 0013)
+export { readTenantTransferPhone, setTenantTransferPhone } from './tenant-transfer-phone.js';

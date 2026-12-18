@@ -18,6 +18,7 @@ import {
   TenantCreatedPayloadSchema,
   TenantRetentionChangedPayloadSchema,
   VoiceIntakeSwitchedPayloadSchema,
+  TenantTransferPhoneChangedPayloadSchema,
 } from '@fluvo/schemas';
 
 // Positivliste der Payload-Felder (oberste Ebene) je Ereignisart, abgelesen an den Schreibstellen im Kern und in
@@ -205,6 +206,7 @@ export const EVENT_PAYLOAD_FIELDS = {
   'tenant.contact_changed': Object.keys(TenantContactChangedPayloadSchema.shape),
   'tenant.retention_changed': Object.keys(TenantRetentionChangedPayloadSchema.shape),
   'tenant.area_code_changed': Object.keys(TenantAreaCodeChangedPayloadSchema.shape),
+  'tenant.transfer_phone_changed': Object.keys(TenantTransferPhoneChangedPayloadSchema.shape),
   'menu.imported': Object.keys(MenuImportedPayloadSchema.shape),
   'menu_offer.created': Object.keys(OfferCreatedPayloadSchema.shape),
   'menu_offer.updated': Object.keys(OfferUpdatedPayloadSchema.shape),
