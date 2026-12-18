@@ -1,8 +1,10 @@
 import { randomBytes } from 'node:crypto';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { ErrorReport } from '@fluvo/schemas';
 import { buildApp, type BuildAppOptions } from '../../src/app.js';
 import { COOKIE_NAME, STAFF_ACCESS_COOKIE_NAME } from '../../src/plugins/auth.js';
+import type { StaffAccessAuditWrite } from '../../src/staff-access/access-audit.js';
 import {
   createStaffAccessStore,
   STAFF_ACCESS_ABSOLUTE_MS,
@@ -57,12 +59,20 @@ const MARK = '2026-12-14 08:00:00.123456+00';
 
 const FAILED = { error: 'unauthorized' };
 const FORBIDDEN_ORIGIN = { error: 'forbidden_origin' };
+// Merker ohne Geheimnis: Die Restaurant-App liest daran, dass sie im Zugriff des Betreibers läuft.
+const MARK_COOKIE = '__Host-flovu_staff_access_mark';
+// Woran der Server eine Navigation des Browsers erkennt (Fetch Metadata), im Gegensatz zu einem Abruf aus einer Seite.
+const NAVIGATION = { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' } as const;
+const REFUSED_PAGE = '/zugriff/abgewiesen';
+const TOO_MANY_PAGE = '/zugriff/zu-viele-versuche';
+const FAILURE_PAGE = '/zugriff/stoerung';
 
 interface Harness {
   readonly app: FastifyInstance;
   readonly clock: MovableClock;
   readonly store: StaffAccessStore;
   readonly logLines: string[];
+  readonly reports: ErrorReport[];
   // Was die ersetzte Kontoprüfung zu sehen bekam, und was sie antwortet.
   readonly checks: (readonly [string, string])[];
   readonly account: { usable: boolean };
@@ -73,6 +83,8 @@ interface HarnessOptions {
   readonly redeemIpThrottle?: IpThrottleConfig;
   readonly operator?: Partial<NonNullable<BuildAppOptions['operator']>>;
   readonly withoutOperatorArea?: boolean;
+  // Ersetzt das Schreiben ins Betreiber-Protokoll; ohne Angabe gelingt es immer.
+  readonly audit?: StaffAccessAuditWrite;
 }
 
 let open: FastifyInstance[] = [];
@@ -86,12 +98,14 @@ function harness(options: HarnessOptions = {}): Harness {
   const clock = movableClock(START);
   const store = createStaffAccessStore({ randomBytes: (size: number) => randomBytes(size) });
   const logLines: string[] = [];
+  const reports: ErrorReport[] = [];
   const checks: (readonly [string, string])[] = [];
   const account = { usable: true };
   const customerAccess = options.customerAccess ?? true;
   const app = buildApp({
     deps: clock.deps,
     log: { level: 'trace', stream: { write: (line: string) => void logLines.push(line) } },
+    errorReporter: () => ({ report: (report) => void reports.push(report) }),
     ...(options.withoutOperatorArea === true
       ? {}
       : {
@@ -109,7 +123,7 @@ function harness(options: HarnessOptions = {}): Harness {
                     restaurantOrigin: `https://${RESTAURANT_HOST}`,
                     store,
                     // Ohne Datenbank: Das Schreiben ins Betreiber-Protokoll ist am Rand ersetzt.
-                    audit: async () => undefined,
+                    audit: options.audit ?? (async () => undefined),
                     ...(options.redeemIpThrottle === undefined
                       ? {}
                       : { redeemIpThrottle: options.redeemIpThrottle }),
@@ -121,7 +135,7 @@ function harness(options: HarnessOptions = {}): Harness {
         }),
   });
   open.push(app);
-  return { app, clock, store, logLines, checks, account };
+  return { app, clock, store, logLines, reports, checks, account };
 }
 
 function issue(h: Harness, tenantId: string = RESTAURANT_A): string {
@@ -306,6 +320,21 @@ describe('redeem a ticket', () => {
       payload: formOf(issue(h)),
       cookie: `${COOKIE_NAME}=erfundene-personen-sitzung`,
     });
+    expect(res.statusCode).toBe(303);
+    const cleared = cookieNamed(res, COOKIE_NAME) ?? '';
+    expect(cleared.startsWith(`${COOKIE_NAME}=;`)).toBe(true);
+    expect(cleared.toLowerCase()).toMatch(/max-age=0|expires=thu, 01 jan 1970/);
+    expect(cleared).toContain('Path=/');
+    expect(cleared).toContain('Secure');
+    expect(cleared.toLowerCase()).not.toContain('domain=');
+    expect(cookieNamed(res, STAFF_ACCESS_COOKIE_NAME)).toBeDefined();
+  });
+
+  // Das Formular kommt vom Betreiber-Namen; ist das eine andere Site, schickt der Browser das `Strict`-Cookie der Person
+  // nicht mit, obwohl es im Browser liegt. Danach trüge jede Anfrage der App beide Cookies und bekäme 401.
+  it('clears the person session cookie even when the browser did not send it along', async () => {
+    const h = harness();
+    const res = await redeem(h, { payload: formOf(issue(h)), secFetchSite: 'cross-site' });
     expect(res.statusCode).toBe(303);
     const cleared = cookieNamed(res, COOKIE_NAME) ?? '';
     expect(cleared.startsWith(`${COOKIE_NAME}=;`)).toBe(true);
@@ -747,5 +776,254 @@ describe('an access session under stress', () => {
     const late = await writeAsRestaurant(h, accessCookie(value));
     expect(late.statusCode).toBe(401);
     expect(late.json()).toEqual(FAILED);
+  });
+});
+
+// Merker neben dem Zugriffs-Cookie: Die Restaurant-App liest ihn per `document.cookie` und legt im Zugriff nichts auf
+// dem Rechner ab. Er trägt kein Geheimnis, nur `1`; ohne ihn kann die Seite das HttpOnly-Cookie nicht sehen.
+describe('the access mark set on redeem', () => {
+  function attributesOf(cookie: string): string[] {
+    return cookie
+      .split(';')
+      .slice(1)
+      .map((part) => part.trim().toLowerCase())
+      .sort();
+  }
+
+  it('is set next to the access cookie, readable by the page, as a session cookie of exactly these attributes', async () => {
+    const h = harness();
+    const res = await redeem(h, { payload: formOf(issue(h)) });
+    expect(res.statusCode).toBe(303);
+    const mark = cookieNamed(res, MARK_COOKIE);
+    expect(mark).toBeDefined();
+    expect((mark ?? '').split(';', 1)[0]).toBe(`${MARK_COOKIE}=1`);
+    expect(attributesOf(mark ?? '')).toEqual(['path=/', 'samesite=strict', 'secure']);
+    expect(cookieNamed(res, STAFF_ACCESS_COOKIE_NAME)).toBeDefined();
+  });
+
+  it('carries neither the ticket nor the session value', async () => {
+    const h = harness();
+    const ticket = issue(h);
+    const res = await redeem(h, { payload: formOf(ticket) });
+    const value = accessValueOf(res);
+    const mark = cookieNamed(res, MARK_COOKIE) ?? '';
+    for (const secret of [ticket, value]) expect(mark).not.toContain(secret);
+  });
+
+  it('is not set when the redeem fails', async () => {
+    const h = harness();
+    const res = await redeem(h, { payload: formOf(randomBytes(32).toString('base64url')) });
+    expect(res.statusCode).toBe(401);
+    expect(cookieNamed(res, MARK_COOKIE)).toBeUndefined();
+  });
+});
+
+// Scheitert das Einlösen, hat der Browser das Formular selbst abgeschickt und zeigte die nackte Antwort des Servers. Bei
+// einer Navigation leitet der Weg deshalb auf eine Seite der Restaurant-App, die sagt, was los ist. Alle Abweisungen
+// des Tickets enden auf derselben Seite mit byteweise derselben Antwort, damit nichts verrät, woran es lag.
+describe('a failed redeem as a browser navigation', () => {
+  function navigate(h: Harness, request: RedeemRequest = {}): Promise<LightMyRequestResponse> {
+    return redeem(h, { ...request, headers: { ...NAVIGATION, ...request.headers } });
+  }
+
+  // Die ganze Antwort ohne das Datum, das je Sekunde wechselt.
+  function wholeAnswer(res: LightMyRequestResponse): string {
+    const headers = Object.entries(res.headers)
+      .filter(([name]) => name !== 'date')
+      .sort(([a], [b]) => a.localeCompare(b));
+    return JSON.stringify({ status: res.statusCode, headers, body: res.body });
+  }
+
+  it('answers an unknown, expired, used or misshapen ticket with the same 303 to the refused page', async () => {
+    const h = harness();
+    const used = issue(h);
+    expect((await redeem(h, { payload: formOf(used) })).statusCode).toBe(303);
+    const expired = issue(h);
+    h.clock.advance(STAFF_ACCESS_TICKET_MS);
+    const answers = [
+      await navigate(h, { payload: formOf(randomBytes(32).toString('base64url')) }),
+      await navigate(h, { payload: formOf(expired) }),
+      await navigate(h, { payload: formOf(used) }),
+      await navigate(h, { payload: '' }),
+      await navigate(h, { payload: 'tickets=abc' }),
+      await navigate(h, { payload: `${formOf(issue(h))}&next=%2F` }),
+      await navigate(h, {
+        contentType: 'application/json',
+        payload: JSON.stringify({ ticket: issue(h) }),
+      }),
+      await navigate(h, { contentType: null }),
+    ];
+    for (const res of answers) {
+      expect(res.statusCode).toBe(303);
+      expect(res.headers.location).toBe(REFUSED_PAGE);
+      expect(res.body).toBe('');
+      expect(setCookies(res)).toEqual([]);
+    }
+    const first = wholeAnswer(answers[0] ?? (await navigate(h)));
+    for (const res of answers) expect(wholeAnswer(res)).toBe(first);
+  });
+
+  it('answers a body the framework refuses with the refused page', async () => {
+    const h = harness();
+    const ticket = issue(h);
+    const res = await navigate(h, { payload: `${formOf(ticket)}&pad=${'x'.repeat(300)}` });
+    expect(res.statusCode).toBe(303);
+    expect(res.headers.location).toBe(REFUSED_PAGE);
+    expect(setCookies(res)).toEqual([]);
+    await expectStillRedeemable(h, ticket);
+  });
+
+  // Die allgemeine Herkunftsprüfung weist eine fremde Herkunft ab, bevor der Weg sie sieht; der Weg selbst eine fehlende
+  // oder die eigene. Die Prüfung bleibt dieselbe, nur die Antwort an den Browser ist eine Seite.
+  it.each([
+    ['a foreign site', 'https://fremd-erfunden.example'],
+    ['missing', null],
+    ['the restaurant itself', `https://${RESTAURANT_HOST}`],
+    ['null', 'null'],
+  ])(
+    'answers an origin that is %s with the refused page, without spending the ticket',
+    async (_label, origin) => {
+      const h = harness();
+      const ticket = issue(h);
+      const res = await navigate(h, { payload: formOf(ticket), origin });
+      expect(res.statusCode).toBe(303);
+      expect(res.headers.location).toBe(REFUSED_PAGE);
+      expect(setCookies(res)).toEqual([]);
+      await expectStillRedeemable(h, ticket);
+    },
+  );
+
+  it('still warns once per window about a foreign origin', async () => {
+    const h = harness();
+    for (let i = 0; i < 2; i += 1) {
+      await navigate(h, {
+        payload: formOf(issue(h)),
+        origin: 'https://fremd-erfunden.example',
+      });
+    }
+    const lines = h.logLines.filter((line) => line.includes('"staff_access.forbidden_origin"'));
+    expect(lines).toHaveLength(1);
+  });
+
+  it('answers the throttle with the page for too many attempts', async () => {
+    const h = harness({ redeemIpThrottle: { limit: 1, windowMs: 60_000, maxKeys: 100 } });
+    expect(
+      (await navigate(h, { payload: formOf(randomBytes(32).toString('base64url')) })).statusCode,
+    ).toBe(303);
+    const ticket = issue(h);
+    const res = await navigate(h, { payload: formOf(ticket) });
+    expect(res.statusCode).toBe(303);
+    expect(res.headers.location).toBe(TOO_MANY_PAGE);
+    expect(setCookies(res)).toEqual([]);
+    await expectStillRedeemable(h, ticket);
+  });
+
+  it('answers a start that cannot be written with the failure page, logs and reports it like the plain request', async () => {
+    const failing: StaffAccessAuditWrite = async (entry) => {
+      if (entry.event === 'started') throw new Error('erfundene Stoerung des Protokolls');
+    };
+    const plain = harness({ audit: failing });
+    const plainTicket = issue(plain);
+    const plainRes = await redeem(plain, { payload: formOf(plainTicket) });
+    expect(plainRes.statusCode).toBe(500);
+    expect(plainRes.json()).toEqual({ error: 'internal_error' });
+
+    const h = harness({ audit: failing });
+    const ticket = issue(h);
+    const res = await navigate(h, { payload: formOf(ticket) });
+    expect(res.statusCode).toBe(303);
+    expect(res.headers.location).toBe(FAILURE_PAGE);
+    expect(setCookies(res)).toEqual([]);
+    expect(h.store.storedKeys()).toEqual([]);
+
+    const failed = h.logLines.filter((line) => line.includes('"staff_access.redeem_failed"'));
+    expect(failed).toHaveLength(1);
+    expect(JSON.parse(failed[0] ?? '{}')).toMatchObject({ level: 50 });
+    const strip = ({ report_id: _id, at: _at, ...rest }: ErrorReport) => rest;
+    expect(h.reports.map(strip)).toEqual(plain.reports.map(strip));
+    expect(h.reports).toHaveLength(1);
+    const visible = JSON.stringify(res.headers) + res.body + h.logLines.join('\n');
+    for (const secret of [ticket, SOURCE, 'erfundene Stoerung']) {
+      expect(visible + JSON.stringify(h.reports)).not.toContain(secret);
+    }
+  });
+
+  // Nur beide Kopfzeilen zusammen sind eine Navigation des obersten Fensters; ein Rahmen oder ein Abruf bekommt die
+  // Antwort wie bisher.
+  it.each([
+    ['a navigation into a frame', { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'iframe' }],
+    ['a fetch for a document', { 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'document' }],
+    ['only the mode', { 'sec-fetch-mode': 'navigate' }],
+    ['only the destination', { 'sec-fetch-dest': 'document' }],
+  ])('keeps the plain answer for %s', async (_label, headers: Record<string, string>) => {
+    const h = harness();
+    const res = await redeem(h, {
+      payload: formOf(randomBytes(32).toString('base64url')),
+      headers,
+    });
+    expect(res.statusCode).toBe(401);
+    expect(res.json()).toEqual(FAILED);
+    const foreign = await redeem(h, {
+      payload: formOf(issue(h)),
+      origin: 'https://fremd-erfunden.example',
+      headers,
+    });
+    expect(foreign.statusCode).toBe(403);
+    expect(foreign.json()).toEqual(FORBIDDEN_ORIGIN);
+  });
+
+  it('leaves the success of a navigation as it is', async () => {
+    const h = harness();
+    const res = await navigate(h, { payload: formOf(issue(h)) });
+    expect(res.statusCode).toBe(303);
+    expect(res.headers.location).toBe('/');
+    expect(cookieNamed(res, STAFF_ACCESS_COOKIE_NAME)).toBeDefined();
+  });
+
+  it('puts no ticket into the page address, the answer or the log', async () => {
+    const h = harness();
+    const unknown = randomBytes(32).toString('base64url');
+    const misplaced = issue(h);
+    const answers = [
+      await navigate(h, { payload: formOf(unknown) }),
+      await navigate(h, { url: `${REDEEM}?ticket=${misplaced}`, payload: '' }),
+      await navigate(h, { payload: formOf(misplaced), origin: 'https://fremd-erfunden.example' }),
+    ];
+    const visible =
+      answers.map((res) => JSON.stringify(res.headers) + res.body).join('\n') +
+      h.logLines.join('\n');
+    for (const secret of [unknown, misplaced]) expect(visible).not.toContain(secret);
+  });
+});
+
+// Ein abgewiesenes Ticket war bisher still. Jetzt fällt es im Protokoll auf, höchstens einmal je Minute, ohne Ticket,
+// Adresse und Herkunft, gleich ob als Navigation oder nicht.
+describe('the warning about a refused ticket', () => {
+  const WARNING_WINDOW_MS = 60_000;
+  const linesOf = (h: Harness): string[] =>
+    h.logLines.filter((line) => line.includes('"staff_access.redeem_refused"'));
+
+  it('is written once per window, without ticket, address or origin', async () => {
+    const h = harness();
+    const tickets = [randomBytes(32).toString('base64url'), randomBytes(32).toString('base64url')];
+    await redeem(h, { payload: formOf(tickets[0] ?? '') });
+    await redeem(h, { payload: formOf(tickets[1] ?? ''), headers: { ...NAVIGATION } });
+    await redeem(h, { payload: '' });
+    const lines = linesOf(h);
+    expect(lines).toHaveLength(1);
+    const line = lines[0] ?? '';
+    expect(JSON.parse(line)).toMatchObject({ level: 40, event: 'staff_access.redeem_refused' });
+    for (const forbidden of [...tickets, SOURCE, OPERATOR_ORIGIN, RESTAURANT_HOST]) {
+      expect(line, `Logzeile enthaelt ${forbidden}`).not.toContain(forbidden);
+    }
+    h.clock.advance(WARNING_WINDOW_MS);
+    await redeem(h, { payload: formOf(randomBytes(32).toString('base64url')) });
+    expect(linesOf(h)).toHaveLength(2);
+  });
+
+  it('is not written for a redeemed ticket', async () => {
+    const h = harness();
+    expect((await redeem(h, { payload: formOf(issue(h)) })).statusCode).toBe(303);
+    expect(linesOf(h)).toEqual([]);
   });
 });

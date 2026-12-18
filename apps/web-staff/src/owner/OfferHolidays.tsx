@@ -5,6 +5,13 @@ import {
   type OwnerOffersResponse,
 } from '@fluvo/schemas';
 import { AlertIcon, CalendarIcon, PlusIcon } from '../icons';
+import {
+  BlockedLine,
+  describedByOf,
+  useReadOnlyField,
+  useWriteLock,
+  useWriteLockReasonId,
+} from '../operator/write-lock';
 import { ActButton, EVERY_TAP } from './ActButton';
 import {
   ADDING,
@@ -104,7 +111,10 @@ function HolidayRow({
 
 function AddFields({ ids, state }: { readonly ids: string; readonly state: HolidaysState }) {
   const { form } = state;
-  const sending = state.busy !== null;
+  // Im Betreiber-Zugriff (ADR 0075) nehmen die Felder nichts an und verweisen auf den Grund; eingetragen wird ohnehin
+  // nichts.
+  const readOnly = useReadOnlyField(state.busy !== null);
+  const lockId = useWriteLockReasonId(useWriteLock());
   const dateId = `${ids}-holiday-date`;
   const labelId = `${ids}-holiday-label`;
   const onEnter = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -124,10 +134,13 @@ function AddFields({ ids, state }: { readonly ids: string; readonly state: Holid
           type="date"
           data-focus-key={HOLIDAY_KEYS.date}
           value={form.date}
-          readOnly={sending}
+          readOnly={readOnly}
           aria-required="true"
           aria-invalid={form.dateError === null ? undefined : true}
-          aria-describedby={form.dateError === null ? undefined : `${dateId}-err`}
+          aria-describedby={describedByOf(
+            form.dateError === null ? undefined : `${dateId}-err`,
+            lockId,
+          )}
           onChange={(event) => state.setDate(event.target.value)}
           onKeyDown={onEnter}
         />
@@ -150,8 +163,8 @@ function AddFields({ ids, state }: { readonly ids: string; readonly state: Holid
           data-focus-key={HOLIDAY_KEYS.label}
           maxLength={MAX_OFFER_HOLIDAY_LABEL_LENGTH}
           value={form.label}
-          readOnly={sending}
-          aria-describedby={`${labelId}-hint`}
+          readOnly={readOnly}
+          aria-describedby={describedByOf(`${labelId}-hint`, lockId)}
           onChange={(event) => state.setLabel(event.target.value)}
           onKeyDown={onEnter}
         />
@@ -197,7 +210,7 @@ function AddForm({
           </div>
         </div>
       )}
-      {why === null ? null : <p className="blocked">{why}</p>}
+      <BlockedLine why={why} />
       <ActButton
         label={adding ? ADDING : 'Feiertag eintragen'}
         icon={<PlusIcon />}

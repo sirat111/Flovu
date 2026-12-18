@@ -3,6 +3,7 @@ import type { OrderDetail } from '@fluvo/schemas';
 import {
   NOTICE_AFTER_ACKNOWLEDGING_TEXT,
   NOTICE_UNRECORDABLE_TEXT,
+  NOTICE_WRITE_LOCKED_TEXT,
   ReprintNoticeDialog,
   reprintDoneText,
   settledElsewhereClosing,
@@ -12,6 +13,7 @@ import {
 import type { OrderChangedBonApi } from '../api/order-changed-bon';
 import { formatAddressLine } from '../orders/format';
 import { needsAcknowledgement } from '../orders/needs-ack';
+import { useWriteLock } from '../operator/write-lock';
 import { useNoticeHeldBack } from '../orders/use-detail-reprint';
 import type { DetailState } from './sheet-state';
 
@@ -22,8 +24,8 @@ import type { DetailState } from './sheet-state';
 // das Blatt die Bestellung neu und reicht deren Adresse nach. Scheitert dieses stille Neuladen oder läuft es noch,
 // bleibt der Dialog beim zuletzt gelesenen Stand stehen; erst ein gelesenes Detail ohne Hinweis schließt ihn. Ist die
 // Wahl sicher nicht protokolliert oder unklar, ob sie ankam, bleibt die Aufforderung im Blatt stehen, bis es schließt.
-// Ohne Zugang für die Wahl steht sie von Anfang an da. Was der Dialog schon angesagt hat, sagt das Blatt nicht noch
-// einmal.
+// Ohne Zugang für die Wahl steht sie von Anfang an da, im Betreiber-Zugriff (ADR 0075) mit dessen Grund statt einer
+// Aufforderung. Was der Dialog schon angesagt hat, sagt das Blatt nicht noch einmal.
 
 export interface TodayReprint {
   readonly inert: boolean;
@@ -100,8 +102,13 @@ function useLastReadOrder(detail: DetailState, orderId: string): OrderDetail | n
 }
 
 // Was ohne Dialog im Blatt steht: erst quittieren (der Bon kam von selbst, FA-06 2a), oder hier lässt sich nicht wählen.
-function silentRequest(order: OrderDetail | null, canRecord: boolean): string | null {
+function silentRequest(
+  order: OrderDetail | null,
+  canRecord: boolean,
+  locked: boolean,
+): string | null {
   if (order?.reprint_notice === undefined) return null;
+  if (locked) return NOTICE_WRITE_LOCKED_TEXT;
   if (needsAcknowledgement(order)) return NOTICE_AFTER_ACKNOWLEDGING_TEXT;
   return canRecord ? null : NOTICE_UNRECORDABLE_TEXT;
 }
@@ -130,7 +137,8 @@ export function useTodayReprint(
   const order = useLastReadOrder(detail, orderId);
   const notice = order?.reprint_notice;
   const isUnrecorded = unrecorded?.orderId === orderId;
-  const silent = silentRequest(order, api !== undefined);
+  const locked = useWriteLock() !== null;
+  const silent = silentRequest(order, api !== undefined, locked);
   const open =
     order !== null &&
     notice !== undefined &&

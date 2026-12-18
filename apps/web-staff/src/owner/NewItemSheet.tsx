@@ -3,6 +3,7 @@ import {
   useId,
   useRef,
   useState,
+  type ComponentProps,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent,
 } from 'react';
@@ -24,6 +25,8 @@ import { ChoiceChips } from './ChoiceChips';
 import { ingredientFailureText } from './IngredientsSheet';
 import { ALLERGENS, inListOrder, TAX_RATES, toggleAllergen } from './legal-text';
 import { AMOUNT_ERROR, BUSY_WHY, PRICE_MISSING, PRICE_NEEDED, priceLabel } from './menu-text';
+import { BlockedLine, SheetReasonScope } from '../operator/write-lock';
+import { SheetHeadRow } from '../SheetHead';
 
 // Blatt „Neuer Artikel“ (Prototyp inhaber-speisekarte, FA-12, ADR 0054): Name, Kategorie, Nummer, Preis je Größe der
 // Kategorie (leer heißt: in dieser Größe nicht bestellbar) oder ein Preis, wenn die Kategorie keine Größen hat, Steuersatz
@@ -56,7 +59,16 @@ function newKey(): string {
   return crypto.randomUUID();
 }
 
-export function NewItemSheet({
+// Der Grund der Sperre im Kopf gilt für das ganze Blatt, auch für die Verweise, die der Rumpf ausrechnet.
+export function NewItemSheet(props: ComponentProps<typeof NewItemSheetBody>) {
+  return (
+    <SheetReasonScope>
+      <NewItemSheetBody {...props} />
+    </SheetReasonScope>
+  );
+}
+
+function NewItemSheetBody({
   categories,
   sizes: sizesState,
   why,
@@ -246,7 +258,7 @@ export function NewItemSheet({
         onKeyDown={keepFocusInside}
         onPointerDown={guard.onPointerDown}
       >
-        <div className="sheet__head">
+        <SheetHeadRow>
           <h2 id={titleId}>Neuer Artikel</h2>
           <button
             type="button"
@@ -256,7 +268,7 @@ export function NewItemSheet({
           >
             Zurück
           </button>
-        </div>
+        </SheetHeadRow>
         <div className="sheet__body">
           {errors.missingPrice === true ? (
             <div className="note note--error" role="alert">
@@ -413,7 +425,7 @@ export function NewItemSheet({
           />
         </div>
         <div className="sheet__actions">
-          {why === null ? null : <p className="blocked">{why}</p>}
+          <BlockedLine why={why} />
           {errors.goneIn === undefined ? null : (
             <p className="blocked" role="alert">
               {categories.some((c) => c.id === errors.goneIn) ? SIZE_GONE : CATEGORY_GONE}

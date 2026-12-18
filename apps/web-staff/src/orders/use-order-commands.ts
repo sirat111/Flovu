@@ -30,6 +30,7 @@ import type {
 } from '../api/orders';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { commandBlockedReason } from '../connectivity/outage-notice';
+import { useWriteLock } from '../operator/write-lock';
 import type { EndChoice } from './CancelSheet';
 import {
   alreadyEnded,
@@ -181,7 +182,8 @@ function storedAddressLine(order: OrderDetail): string | null {
 // gelesenen Detail, nie aus der eigenen Eingabe. Ohne Weg, die Wahl zu protokollieren, bleibt es beim Blatt.
 // `updateReprint`: Ein neu gelesenes Detail bringt Stand und Adresse des offenen Hinweises; ein älterer Stand ändert
 // nichts. Läuft ein Befehl, öffnet er nicht (`later`): Dessen Antwort schließt womöglich Blatt oder Ebene. Endet der
-// Befehl, ist `openReprint` ein neuer Handler, und wer ihn anbot, bietet ihn wieder an.
+// Befehl, ist `openReprint` ein neuer Handler, und wer ihn anbot, bietet ihn wieder an. Im Betreiber-Zugriff (ADR 0075)
+// öffnet er nie: Jede Wahl darin ändert etwas.
 function useReprintOpener(
   {
     layerRef,
@@ -197,6 +199,7 @@ function useReprintOpener(
   isBusy: () => boolean,
   locked: boolean,
 ) {
+  const writeLocked = useWriteLock() !== null;
   const open = useCallback(
     (
       target: OrderTarget,
@@ -205,7 +208,7 @@ function useReprintOpener(
       replacing = false,
       intro?: string,
     ): boolean | 'later' => {
-      if (optionsRef.current.reprintNotices !== true) return false;
+      if (optionsRef.current.reprintNotices !== true || writeLocked) return false;
       // `locked` nur, damit der Handler mit dem Ende des Befehls wechselt.
       if (!replacing && (isBusy() || locked)) return 'later';
       if (!replacing && layerRef.current !== null) return false;
@@ -222,7 +225,7 @@ function useReprintOpener(
       });
       return true;
     },
-    [layerRef, setLayer, optionsRef, focusAfterRef, isBusy, locked],
+    [layerRef, setLayer, optionsRef, focusAfterRef, isBusy, locked, writeLocked],
   );
   const update = useCallback(
     (orderId: string, notice: ReprintNotice, address: string | null) =>
@@ -300,7 +303,8 @@ export function useOrderCommands(options: OrderCommandsOptions) {
     showBlocked,
     dropStaleBlocked,
   } = useCommandLock();
-  const blockedReason = commandBlockedReason(options.connection ?? 'online');
+  // Im Betreiber-Zugriff sperrt die Sitzung jeden Befehl, unabhängig von der Verbindung (ADR 0075).
+  const blockedReason = useWriteLock() ?? commandBlockedReason(options.connection ?? 'online');
   const lock: CommandLock =
     blockedReason === null ? running : { ...running, locked: true, blockedReason };
   const [layer, setLayer] = useState<Layer | null>(null);
@@ -320,10 +324,12 @@ export function useOrderCommands(options: OrderCommandsOptions) {
 
   // Die Handler lesen Eingaben und Ebene hier, nicht aus dem Rendern, in dem sie entstanden.
   const optionsRef = useRef(options);
+  const blockedReasonRef = useRef(blockedReason);
   const layerRef = useRef(layer);
   // Im Layout-Effekt: schon vor dem nächsten Tipp aktuell, auch nach einem Commit außerhalb eines Tipps.
   useLayoutEffect(() => {
     optionsRef.current = options;
+    blockedReasonRef.current = blockedReason;
     layerRef.current = layer;
   });
   const openerRefs = { layerRef, setLayer, optionsRef, focusAfterRef };
@@ -336,9 +342,9 @@ export function useOrderCommands(options: OrderCommandsOptions) {
     };
   }, []);
 
-  // Liest die Verbindung im Moment des Tipps; true, wenn sie den Befehl verhindert hat.
+  // Liest die Sperre im Moment des Tipps; true, wenn sie den Befehl verhindert hat.
   const sayIfBlocked = useCallback((): boolean => {
-    const reason = commandBlockedReason(optionsRef.current.connection ?? 'online');
+    const reason = blockedReasonRef.current;
     if (reason === null) return false;
     if (layerRef.current !== null) sayBlocked(reason, 'layer');
     else if (optionsRef.current.openSheetId !== null) sayBlocked(reason, 'sheet');

@@ -321,3 +321,62 @@ describe('NowBar: Leuchten, solange es klingelt', () => {
     expect(litWith(order(), { locked: true, acknowledgingId: order().id })).toBe(false);
   });
 });
+
+// Über der Zeit: Haupt-Aktion und Zeitwahl öffnen ein Blatt und kündigen es an. Gesperrt (Betreiber-Zugriff, Ausfall)
+// öffnen sie nichts und kündigen deshalb auch nichts an.
+describe('NowBar: über der Zeit', () => {
+  const LATE = order({
+    acknowledged: true,
+    channel: 'manual',
+    due_at: '2026-10-06T16:30:00.000Z',
+  });
+  const CLOCK = { nowMs: Date.parse('2026-10-06T16:42:00.000Z'), highlightMinutes: 30 };
+
+  function renderLate(lock?: { readonly locked: boolean; readonly blockedReason?: string }) {
+    render(
+      <NowBar
+        orders={[LATE]}
+        timezone="Europe/Berlin"
+        onOpen={vi.fn()}
+        onAcknowledge={vi.fn()}
+        clock={CLOCK}
+        businessDay={BUSINESS_DAY}
+        onAdvance={vi.fn()}
+        onTime={vi.fn()}
+        {...(lock === undefined ? {} : { lock: { acknowledgingId: null, ...lock } })}
+      />,
+    );
+    const bar = screen.getByRole('region', { name: 'Jetzt' });
+    return {
+      advance: within(bar).getByRole('button', { name: /^Geliefert/ }),
+      time: within(bar).getByRole('button', { name: /Lieferzeit ändern/ }),
+      view: within(bar).getByRole('button', { name: /^Ansehen/ }),
+    };
+  }
+
+  it('kündigt an Haupt-Aktion und Zeitwahl ein Blatt an', () => {
+    const { advance, time } = renderLate();
+
+    expect(advance.getAttribute('aria-haspopup')).toBe('dialog');
+    expect(time.getAttribute('aria-haspopup')).toBe('dialog');
+  });
+
+  it('kündigt gesperrt kein Blatt an; „Ansehen“ bleibt, wie es ist', () => {
+    const { advance, time, view } = renderLate({ locked: true, blockedReason: 'Gesperrt.' });
+
+    for (const button of [advance, time]) {
+      expect(button.getAttribute('aria-disabled')).toBe('true');
+      expect(button.hasAttribute('aria-haspopup')).toBe(false);
+    }
+    expect(view.getAttribute('aria-haspopup')).toBe('dialog');
+  });
+
+  it('kündigt das Blatt weiter an, solange nur ein Befehl läuft', () => {
+    const { advance, time } = renderLate({ locked: true });
+
+    for (const button of [advance, time]) {
+      expect(button.getAttribute('aria-disabled')).toBe('true');
+      expect(button.getAttribute('aria-haspopup')).toBe('dialog');
+    }
+  });
+});

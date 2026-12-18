@@ -2,8 +2,10 @@ import { useId, type ReactNode } from 'react';
 import type { OwnerIncompleteOrder, OwnerIncompleteOrders } from '@fluvo/schemas';
 import { NoteIcon } from '../icons';
 import { withoutReload } from '../link-click';
+import { describedByOf, useWriteLock, useWriteLockReasonId } from '../operator/write-lock';
 import { formatBusinessDay } from '../orders/format';
 import { pathForOwnerClosing } from '../view-url';
+import { useBlockedNotice } from './blocked-notice';
 import { reviewFocusKey, type IncompleteReview } from './use-incomplete-review';
 import {
   INCOMPLETE_TRUNCATED,
@@ -112,7 +114,8 @@ function byDay(orders: readonly OwnerIncompleteOrder[]): Map<string, OwnerIncomp
 // Schon beendete eines Geschäftstags: Mit „Gesehen“ erledigt der Inhaber den Hinweis für genau diese Bestellungen,
 // bei sich und in der Annahme. Der Knopf nennt Vorlesern dazu den Hinweis, auf den er sich bezieht, und einen Fehler
 // dieses Hinweises. Läuft seine Anfrage, bleibt er antippbar und sagt es (`aria-busy`); die Übersicht nimmt den
-// zweiten Tipp nicht an. Schlüssel des Hinweises ist sein Geschäftstag.
+// zweiten Tipp nicht an. Schlüssel des Hinweises ist sein Geschäftstag. Im Betreiber-Zugriff (ADR 0075) ist er gesperrt
+// und verweist auf den Grund im Balken des Zugriffs: „Gesehen“ ändert, was die Annahme anzeigt.
 function EndedNote({
   orders,
   day,
@@ -129,6 +132,9 @@ function EndedNote({
   const titleId = useId();
   const failedId = useId();
   const failed = review.failed?.key === day ? review.failed.text : undefined;
+  const writeLock = useWriteLock();
+  const lockId = useWriteLockReasonId(writeLock);
+  const notice = useBlockedNotice();
   return (
     <IncompleteNote
       tone="info"
@@ -142,13 +148,20 @@ function EndedNote({
             type="button"
             className="btn"
             data-focus-key={reviewFocusKey(day)}
-            aria-describedby={failed === undefined ? titleId : `${titleId} ${failedId}`}
+            aria-describedby={describedByOf(
+              titleId,
+              failed === undefined ? undefined : failedId,
+              lockId,
+            )}
+            aria-disabled={writeLock === null ? undefined : true}
             aria-busy={review.busyKey === day ? true : undefined}
             onClick={() =>
-              review.review(
-                day,
-                orders.map((order) => order.id),
-              )
+              writeLock === null
+                ? review.review(
+                    day,
+                    orders.map((order) => order.id),
+                  )
+                : notice(writeLock)
             }
           >
             Gesehen

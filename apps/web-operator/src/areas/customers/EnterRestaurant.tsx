@@ -13,7 +13,9 @@ import { requestEntry, type EntryResult } from './api';
 const FAILURES = {
   'wrong-code': {
     title: 'Code stimmt nicht.',
-    text: 'Jeder Code gilt nur einmal. Nimm den nächsten.',
+    // Die erneute Abfrage zählt mit der Anmeldung zusammen (ADR 0075 Nachtrag 2026-12-16 Punkt 3); wer sich vertippt,
+    // soll vor dem fünften Versuch wissen, was dann passiert.
+    text: 'Jeder Code gilt nur einmal. Nimm den nächsten. Fünf falsche Codes in Folge sperren das Konto.',
   },
   unavailable: {
     title: 'Server nicht erreichbar.',

@@ -14,6 +14,7 @@ import { OfferStateGroup, type SheetToggle } from './OfferStateGroup';
 import { OfferWhenGroups } from './OfferWhenGroups';
 import type { OfferMenuState } from './use-offer-menu';
 import type { FormSheet } from './use-offer-sheet';
+import { BlockedLine } from '../operator/write-lock';
 
 // Das Formular im Blatt „Angebot“ in der Reihenfolge des Prototyps: Name, Preis, Tage, Bestellarten, Auswahl, Zustand,
 // Entfernen, Speichern. Beim Ändern stehen oben die Hinweise des Servers zum gespeicherten Stand; eine eigene
@@ -162,7 +163,7 @@ export function OfferFormView({
         )}
       </div>
       <div className="sheet__actions">
-        {why.save === null ? null : <p className="blocked">{why.save}</p>}
+        <BlockedLine why={why.save} />
         {c.lockedWhy === null ? null : (
           <p className="visually-hidden" id={lockId}>
             {c.lockedWhy}

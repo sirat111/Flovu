@@ -10,6 +10,7 @@ import {
   reportClientError,
   type ClientErrorReporter,
   type ClientReportLimits,
+  withholdClientErrorReports,
 } from './client-error-report';
 
 // Fehler-Meldeweg der Tablet-App (ADR 0060 Abschnitt 4, Q76). Hinaus gehen nur Werte aus festen Listen:
@@ -552,5 +553,48 @@ describe('reportClientError', () => {
     } finally {
       installClientErrorReporter(null);
     }
+  });
+});
+
+// Im Betreiber-Zugriff (ADR 0075) weist der Server jede Meldung ab (403). Ist die Sitzung eine des Betreibers, auch
+// ohne Merker-Cookie beim Start, hält die App den Meldeweg an: nichts geht hinaus, auch nichts schon Gesammeltes.
+describe('zurückgehaltene Meldungen', () => {
+  afterEach(() => {
+    withholdClientErrorReports(false);
+    installClientErrorReporter(null);
+  });
+
+  it('reicht nichts an den eingehängten Melder weiter, solange zurückgehalten wird', () => {
+    const report = vi.fn<ClientErrorReporter['report']>();
+    installClientErrorReporter({ report });
+
+    withholdClientErrorReports(true);
+    reportClientError('client.unexpected');
+    expect(report).not.toHaveBeenCalled();
+
+    withholdClientErrorReports(false);
+    reportClientError('client.unexpected');
+    expect(report).toHaveBeenCalledTimes(1);
+  });
+
+  it('schickt schon Gesammeltes nicht mehr, sobald zurückgehalten wird', async () => {
+    const h = harness();
+    h.reporter.report('client.unexpected', { error: new Error(CONTROL) });
+
+    withholdClientErrorReports(true);
+    await h.settle();
+
+    expect(h.fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('nimmt während des Zurückhaltens nichts an, auch nicht für später', async () => {
+    const h = harness();
+    withholdClientErrorReports(true);
+    h.reporter.report('client.unexpected', { error: new Error(CONTROL) });
+
+    withholdClientErrorReports(false);
+    await h.settle();
+
+    expect(h.fetchImpl).not.toHaveBeenCalled();
   });
 });

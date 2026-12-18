@@ -7,6 +7,7 @@ import { BlockedNoticeContext } from './blocked-notice';
 import { withoutReload } from '../link-click';
 import { Toast } from '../orders/Toast';
 import { pathForOwnerView } from '../view-url';
+import { useChangeLock } from './change-lock';
 import { ComboList } from './ComboList';
 import { ComboSheetHost } from './ComboSheetHost';
 import { OfferHolidaysSection } from './OfferHolidays';
@@ -60,14 +61,9 @@ export interface OwnerOffersProps {
   readonly onSheetChange?: (open: boolean) => void;
 }
 
-function blockedBy(connection: ConnectionStatus): string | null {
-  if (connection === 'offline') return OFFLINE_WHY;
-  return connection === 'degraded' ? DEGRADED_WHY : null;
-}
-
-// Sperrgründe der Seite: Ändern (ohne Verbindung), Schalten und Erneut laden (solange eins davon läuft).
-function pageWhys(connection: ConnectionStatus, toggling: boolean, retrying: boolean) {
-  const changeWhy = blockedBy(connection);
+// Sperrgründe der Seite: Ändern (Betreiber-Zugriff, ohne Verbindung), Schalten und Erneut laden (solange eins davon
+// läuft).
+function pageWhys(changeWhy: string | null, toggling: boolean, retrying: boolean) {
   const busy = toggling ? BUSY_WHY : retrying ? LOADING_WHY : null;
   return {
     changeWhy,
@@ -189,7 +185,11 @@ export function OwnerOffers({
   const menu = { menuState, loadMenu };
   const comboSheet = useComboSheet({ ...editingInputs, ...menu, connection, list: combos });
   const toggling = busyId !== null || combos.toggle.busyId !== null;
-  const { changeWhy, why, retryWhy } = pageWhys(connection, toggling, retrying);
+  const { changeWhy, why, retryWhy } = pageWhys(
+    useChangeLock(connection, OFFLINE_WHY, DEGRADED_WHY),
+    toggling,
+    retrying,
+  );
   const retryControl = {
     retrying,
     why: retryWhy,

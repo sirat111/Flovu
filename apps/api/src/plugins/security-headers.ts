@@ -25,6 +25,9 @@ export interface CrossOriginEntry {
   // Gerufen, wenn die Herkunftspruefung eine Anfrage an diesen Weg abweist: Der Weg selbst sieht sie dann nie und
   // koennte sie nicht protokollieren.
   readonly onRefused?: (request: FastifyRequest) => void;
+  // Seite der App, auf die eine abgewiesene Navigation des Browsers an diesen Weg weitergeleitet wird, statt ihm die
+  // nackte Antwort zu zeigen. Ohne Angabe antwortet die Pruefung wie ueberall.
+  readonly refusedPage?: string;
 }
 
 // Zusaetzliche Kopfzeilen auf dem Betreiber-Namen: Kein fremdes Fenster behaelt einen Griff auf die Seite, keine
@@ -122,6 +125,16 @@ export function isForeignReader(
   );
 }
 
+// Navigation des obersten Fensters nach Fetch Metadata, etwa ein Formular, das der Browser selbst abschickt: Nur dann
+// sieht ein Mensch die Antwort als Seite. Ein Abruf aus einer Seite oder ein Rahmen ist keine; fehlt eine der beiden
+// Kopfzeilen, gilt die Anfrage ebenfalls nicht als Navigation.
+export function isDocumentNavigation(request: FastifyRequest): boolean {
+  return (
+    firstHeader(request.headers['sec-fetch-mode']) === 'navigate' &&
+    firstHeader(request.headers['sec-fetch-dest']) === 'document'
+  );
+}
+
 function isEntryPath(request: FastifyRequest, entry: CrossOriginEntry): boolean {
   return request.method === 'POST' && request.url.split('?', 1)[0] === entry.path;
 }
@@ -191,7 +204,14 @@ export const securityHeadersPlugin: FastifyPluginAsync<SecurityHeadersOptions> =
     );
     if (foreign) {
       const entry = opts.crossOriginEntry;
-      if (entry !== undefined && isEntryPath(request, entry)) entry.onRefused?.(request);
+      if (entry !== undefined && isEntryPath(request, entry)) {
+        entry.onRefused?.(request);
+        // Dieselbe Abweisung, nur als Seite fuer den Menschen vor dem Browser; die Anfrage erreicht den Weg nie.
+        if (entry.refusedPage !== undefined && isDocumentNavigation(request)) {
+          await reply.code(303).header('Location', entry.refusedPage).send();
+          return reply;
+        }
+      }
       await reply.code(403).send({ error: 'forbidden_origin' });
       return reply;
     }

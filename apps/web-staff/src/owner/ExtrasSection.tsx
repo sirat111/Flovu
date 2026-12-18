@@ -17,6 +17,7 @@ import type { CreateOptionOutcome, OptionCommandOutcome } from '../api/owner-men
 import { DisclosureIcon, PlusIcon } from '../icons';
 import { euroInputText, parseEuroInput } from '../new-order/money-input';
 import type { SheetTapGuard } from '../new-order/use-sheet-tap-guard';
+import { describedByOf, useWriteLock, useWriteLockReasonId } from '../operator/write-lock';
 import { ActButton } from './ActButton';
 import { ingredientFailureText, type IngredientOutcome } from './IngredientsSheet';
 import { AMOUNT_ERROR, BUSY_WHY, hasNoSizes, priceLabel } from './menu-text';
@@ -146,12 +147,14 @@ export interface ExtrasSectionProps {
   readonly fieldIdOf: (optionId: string, variantId: string) => string;
   // Grund, warum gerade kein Extra geöffnet werden kann, weil ein anderes Formular des Blatts offen ist.
   readonly otherFormWhy: string | null;
-  // Gesetzt: Die Aufpreise der Extras stehen fest (die Kategorie wechselt gerade).
+  // Gesetzt: Die Aufpreise der Extras stehen fest (die Kategorie wechselt gerade, oder das Blatt zeigt nur an).
   readonly surchargesLocked?: boolean;
 }
 
-// Ein Aufpreisfeld; die Beschriftung nennt Vorlesern auch das Extra.
+// Ein Aufpreisfeld; die Beschriftung nennt Vorlesern auch das Extra. Im Betreiber-Zugriff (ADR 0075) verweist es auf
+// den Grund im Kopf des Blatts.
 function SurchargeField(spec: PriceFieldSpec) {
+  const lockId = useWriteLockReasonId(useWriteLock());
   return (
     <div className="field">
       <label className="field__label" htmlFor={spec.id}>
@@ -170,7 +173,7 @@ function SurchargeField(spec: PriceFieldSpec) {
         readOnly={spec.readOnly}
         aria-readonly={spec.readOnly === true ? true : undefined}
         aria-invalid={spec.wrong ? true : undefined}
-        aria-describedby={spec.wrong ? `${spec.id}-err` : undefined}
+        aria-describedby={describedByOf(spec.wrong ? `${spec.id}-err` : null, lockId)}
         onChange={(event) => {
           if (spec.readOnly !== true) spec.onChange(event.target.value);
         }}

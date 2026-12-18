@@ -1,4 +1,4 @@
-import type { FastifyPluginAsync } from 'fastify';
+import type { FastifyPluginAsync, preHandlerAsyncHookHandler } from 'fastify';
 import {
   createStaffUser,
   deactivateUser,
@@ -37,7 +37,8 @@ import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 // Transaktion. Fremde Personen und Geraete sind per RLS unsichtbar → 404.
 //
 // Lesen (`GET /users`, `GET /devices`): Das Gate ist die Rollenpruefung. Die Antwort traegt nie PIN, Hash oder
-// Token und wird vor dem Senden gegen das strikte Lese-Schema geprueft; geloggt werden dann nur Feldpfade.
+// Token und wird vor dem Senden gegen das strikte Lese-Schema geprueft; geloggt werden dann nur Feldpfade. Auch der
+// Betreiber im Betrieb liest beide Listen wie der Inhaber; fuer ihn ist kein Geraet das eigene.
 //
 // Anlegen verlangt einen Idempotenz-Schluessel (Body-Schema). Alle Wege laufen hinter der Drossel der
 // Inhaber-Pflege, je Geraet, je Tenant und global, gezaehlt erst nach dem Gate.
@@ -52,12 +53,21 @@ interface IdParams {
   readonly Params: { readonly id: string };
 }
 
+const READ_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD']);
+
+// Personen anlegen, PINs setzen, deaktivieren, Geraete registrieren und sperren stehen auf der Sperrliste des
+// Betreibers (ADR 0075 Punkt 3). Zusaetzlich zum Riegel „nur lesen“ des Sitzungs-Hooks, damit eine spaetere
+// Freischaltung des Schreibens diese Wege nicht mitoeffnet.
+const requireStaffToChange: preHandlerAsyncHookHandler = async function (request, reply) {
+  if (READ_METHODS.has(request.method)) return;
+  await requireStaff.call(this, request, reply);
+};
+
 export const staffAdminRoutes: FastifyPluginAsync<StaffAdminRoutesOptions> = async (app, opts) => {
   app.addHook('preHandler', app.requireSession);
   app.addHook('preHandler', requireOwner);
-  // Personen, Geraete und PINs fasst der Betreiber im Betrieb nicht an (ADR 0075 Punkt 3); bis anderes entschieden ist,
-  // bleiben auch die beiden Listen zu. Vor der Drossel, damit die Abweisung kein Budget des Restaurants verbraucht.
-  app.addHook('preHandler', requireStaff);
+  // Vor der Drossel, damit die Abweisung kein Budget des Restaurants verbraucht.
+  app.addHook('preHandler', requireStaffToChange);
   app.addHook(
     'preHandler',
     throttlePreHandler(opts.throttle, deviceThrottleKey, opts.deps.now, 'throttle.staff_admin'),
@@ -75,8 +85,9 @@ export const staffAdminRoutes: FastifyPluginAsync<StaffAdminRoutesOptions> = asy
   });
 
   app.get('/devices', async (request, reply) => {
-    const auth = staffAuthOf(request);
-    const devices = await withTenant(auth.tenantId, (tx) => listStaffDevices(tx, auth.deviceId));
+    const auth = authOf(request);
+    const currentDeviceId = auth.kind === 'staff' ? auth.deviceId : null;
+    const devices = await withTenant(auth.tenantId, (tx) => listStaffDevices(tx, currentDeviceId));
     const checked = StaffDevicesResponseSchema.safeParse(devices);
     if (!checked.success) {
       logInvalidResponse(request, 'invalid_staff_response', auth.tenantId, checked.error);
