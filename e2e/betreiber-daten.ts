@@ -41,6 +41,7 @@ async function enrol(): Promise<number> {
       name: SEED_RESTAURANT,
       timezone: SEED_TIMEZONE,
       business_day_cutoff: '05:00',
+      transfer_phone: '+49 30 23125 915',
     });
     const [tenantId] = ids;
     if (ids.length !== 1 || tenantId === undefined) {
