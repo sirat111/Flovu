@@ -1,6 +1,6 @@
 # AP-224 · Betreiber-Bereich: Zugriff auf den Kundenbetrieb härten (S3)
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-12-14 · **Zuletzt geändert:** 2026-12-18
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 7
@@ -8,7 +8,7 @@
 - **Phase:** Sichern
 - **Rang:** 5.63 — Risiko: ein gekapertes Betreiber-Konto erreicht jedes Restaurant
 - **Epic:** AP-205
-- **In Arbeit seit:** 2026-12-16 · **Fertig am:** —
+- **In Arbeit seit:** 2026-12-16 · **Fertig am:** 2026-12-18
 
 ## Ziel
 
@@ -79,7 +79,7 @@ Folgepunkt außerhalb dieses Pakets (bestand schon vorher): Die Einzelfristen al
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen; bestehende Erwartungen nur geändert, wo sich die Anforderung geändert hat (Antwort, wenn ein Zugriff während seines Beginns endet; Fehlerart vor dem Aufräum-Durchlauf; Ziel nach „Zugriff beenden“ im Browser-Test), je im Commit begründet
 - [x] 4 · Prüfen — jeweils frische Prüfer ohne Vorwissen, Blocker: keine. Schritt 2a bis 2c: `code-reviewer`, `security-reviewer`, `silent-failure-hunter`, `compliance-guard`. Rest: dazu `database-reviewer`, `tenant-isolation-guard`, `react-reviewer`, `a11y-architect`; danach zwei Nachprüfungen der Nachbesserungen. Funde, zurück nach 2 und 3: Zwischenseite sagte nicht, wohin es geht, und bot keinen Link; Zugriff überlebte eine still abgelaufene Betreiber-Sitzung bis zum nächsten Takt, zuletzt noch während der Beginn geschrieben wird; ein Ende während des Beginns löste eine falsche Störungsmeldung aus; ein Beginn ohne Ende blieb unbenannt; zwei Störungen meldeten sich unter einer Art; ein werfender Logger konnte Meldungen verdrängen; Rückweg wartete im Ablauf-Fall auf das Aufräumen
 - [x] 5 · Verifizieren — `pnpm check:throwaway` grün (Exit 0, siehe Abnahmekriterien); Browser-Test `e2e/betreiber-zugriff.spec.ts` 5 von 5 grün; Sicherheit: `security-reviewer` ohne Blocker, kein Geheimnis im Diff, keine neue Abhängigkeit; `pnpm audit --prod` meldet eine mittlere Lücke in `semver` über `fastify`, die schon vorher bestand; Pflicht-Bereich Mandantentrennung: `tenant-isolation-guard` ohne Leck
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-12-18 („Ja, passt“); `/handoff` geschrieben, ADRs und Code-Übersicht nachgezogen, Ist-Architektur unverändert
 
 ## Braucht von Sirat
 
@@ -92,7 +92,7 @@ Angefragt 2026-12-16.
 - Frage 4 · Absturz: beantwortet mit derselben Antwort — kein Nachtragen beim Start; ein Beginn ohne Ende nach einem Absturz bleibt eine benannte Lücke
 - Frage 5 · „Verlassen“: beantwortet — „Zurück zur Kundenseite“: „Zugriff beenden“ beendet den Zugriff, das Ende steht in beiden Protokollen, die Betreiber-Sitzung bleibt bestehen (am 2026-12-18 in der koordinierenden Sitzung gewählt, von dort im Wortlaut übermittelt)
 - Frage 6 · Meldung an den Wächter: beantwortet — „Ja, bei jedem Beginn“ eines Zugriffs (am 2026-12-18 in der koordinierenden Sitzung gewählt, von dort im Wortlaut übermittelt)
-- Commit, Push und Pull Request: „Nur committen, nicht pushen“ (2026-12-18, in dieser Sitzung bestätigt); Push und Pull Request erst auf eigene Ansage. Vorführung steht aus
+- Commit, Push und Pull Request: „Nur committen, nicht pushen“ (2026-12-18, in dieser Sitzung bestätigt); Push und Pull Request erst auf eigene Ansage
 - Planfreigabe für den Rest (Stapeln auf den Zweig von AP-223, Schritte 2d bis 2f, 1 und 3): erteilt am 2026-12-18, samt der Annahmen „gekoppelt wird je Konto“ und „abgelaufen statt verlassen bei schon abgelaufenem Zugriff“
 - Frage 7 · Kopplung je Konto oder je Betreiber-Sitzung: beantwortet am 2026-12-18 — „Je Konto lassen“: Endet irgendeine Betreiber-Sitzung des Kontos, auch eine vergessene auf einem anderen Gerät, endet der Zugriff
 - Frage 8 · Hinweisbalken: beantwortet am 2026-12-18 — „Ja, dazusagen“: Neben der Uhrzeit steht „Er endet früher, wenn deine Anmeldung im Betreiber-Bereich abläuft.“
@@ -100,7 +100,7 @@ Angefragt 2026-12-16.
 
 ## Ergebnis
 
-Gebaut, geprüft und verifiziert; die Vorführung steht aus. Alles liegt lokal auf dem Zweig, gestapelt auf den Zweig von AP-223; nichts ist gepusht.
+Gebaut, geprüft, verifiziert und vorgeführt. Alles liegt lokal auf dem Zweig, gestapelt auf den Zweig von AP-223; nichts ist gepusht.
 
 - **Gebaut:** Jedes Ende eines Zugriffs läuft über eine Stelle und trägt seinen Grund im Betreiber-Protokoll (Spalte `end_reason`). Der Zugriff endet mit jedem Ende der Betreiber-Sitzung, je Konto. Eine Sitzung entsteht erst nach geschriebenem Beginn. „Zugriff beenden“ führt zurück zur Kundenseite. Jeder Beginn geht als Meldung an den Wächter. Entscheidungen in ADR 0075 und ADR 0060, Nachträge 2026-12-18.
 - **Vor dem Pull Request:** `main` nachziehen und die Migration umnummerieren (0070 und 0071 sind auf `main` inzwischen vergeben), danach die Prüfkette erneut.

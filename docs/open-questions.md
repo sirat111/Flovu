@@ -466,7 +466,8 @@ Beim Umstellen wird der ältere Eintrag gelöscht, protokolliert als `consent.re
 **Wer:** Sirat, Anwalt.
 
 ### Q116 · Betreiber-Zugriff auf den Kundenbetrieb
-**Wer:** Anwalt; siehe [AP-222](arbeitspakete/AP-222-betreiber-kundenzugriff.md).
+Genügen dem Restaurant Beginn und Ende ohne Grund?
+**Wer:** Anwalt; siehe [AP-222](arbeitspakete/AP-222-betreiber-kundenzugriff.md), [ADR 0075](decisions/0075-betreiber-zugriff-auf-kundenbetrieb.md).
 
 ### Q119 · Abruf der Anrufliste bei Retell
 Antwort enthält Rufnummern (AP-218). Deckt der AVV das?
@@ -480,7 +481,7 @@ AP-219, AP-226.
 **Wer:** Sirat (Q9).
 
 ### Q112 · Aufbewahrung im Betreiber-Bereich
-Auch Rechnungsdaten: Frist, Löschung?
+Auch Rechnungsdaten und Betreiber-Protokoll samt Grund des Endes: Frist, Löschung?
 **Wer:** Steuerberaterin, Anwalt (Q10).
 
 ### Q113 · Vertragstext zur Provision
