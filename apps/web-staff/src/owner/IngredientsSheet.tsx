@@ -1,6 +1,7 @@
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -215,7 +216,9 @@ function IngredientsSheetBody({
     onDraftChange(draftIsOpen);
   }, [draftIsOpen, onDraftChange]);
 
-  useEffect(() => {
+  // Im Layout-Effekt: Ein `useEffect` eines früheren Zeichnens kann beim Tipp noch ausstehen und verbrauchte das Ziel,
+  // bevor es dasteht.
+  useLayoutEffect(() => {
     const key = pendingFocusRef.current;
     if (key === null) return;
     pendingFocusRef.current = null;

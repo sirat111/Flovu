@@ -1,6 +1,7 @@
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -475,9 +476,9 @@ export function ChoicesSection({
   }, [formOpen, onFormChange]);
 
   // Ein Formular ohne Ziel schließt sich einmal sichtbar: Ansage und Fokus auf ein Ersatzziel. Nach einem eigenen
-  // Entfernen mit unklarer Antwort heißt das: entfernt.
+  // Entfernen mit unklarer Antwort heißt das: entfernt. Im Layout-Effekt, damit der Effekt darunter das Ziel schon kennt.
   const announcedRef = useRef<string | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (vanished === null || announcedRef.current === vanished.formId) return;
     announcedRef.current = vanished.formId;
     formRef.current = null;
@@ -495,7 +496,9 @@ export function ChoicesSection({
   // (etwa weil die neue Karte nicht kam), geht er auf „Wahlgruppe anlegen“ statt ins Leere. Versetzt wird er nur, wenn
   // er in diesem Abschnitt lag (auch im verschwundenen Formular) oder auf dem Dokument: Ein Feld, das der Inhaber
   // inzwischen selbst angetippt hat, behält ihn.
-  useEffect(() => {
+  // Im Layout-Effekt: Ein `useEffect` eines früheren Zeichnens kann beim Tipp noch ausstehen und verbrauchte das Ziel,
+  // bevor es dasteht.
+  useLayoutEffect(() => {
     const wish = pendingFocusRef.current;
     if (wish === null) return;
     pendingFocusRef.current = null;

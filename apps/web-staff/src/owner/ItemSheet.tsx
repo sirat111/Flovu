@@ -1,6 +1,7 @@
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -362,7 +363,9 @@ function ItemSheetBody({
   }, [anyDraftOpen, onDraftChange]);
   const saveLocked = blockedReason ?? (anyBusy || saving ? BUSY_WHY : null);
 
-  useEffect(() => {
+  // Im Layout-Effekt: Ein `useEffect` eines früheren Zeichnens kann beim Tipp noch ausstehen und verbrauchte das Ziel,
+  // bevor es dasteht.
+  useLayoutEffect(() => {
     const wish = focusRef.current;
     if (wish === null) return;
     focusRef.current = null;

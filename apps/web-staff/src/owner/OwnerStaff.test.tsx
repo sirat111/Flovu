@@ -9,6 +9,7 @@ import type {
   RegisterDeviceOutcome,
 } from '../api/owner-staff';
 import type { ConnectionStatus } from '../connectivity/connectivity';
+import { renderForPendingEffects } from '../../test/pending-effects';
 import { createWorkHolds, WorkHoldsProvider } from '../pwa/work-holds';
 import { OwnerStaff } from './OwnerStaff';
 
@@ -518,5 +519,34 @@ describe('OwnerStaff', () => {
     fireEvent.click(retry);
     await loaded();
     expect(page.calls.people).toBe(2);
+  });
+});
+
+// Ein Tipp, bevor die Effekte des letzten Zeichnens gelaufen sind (etwa kurz nach einer Antwort des Servers).
+describe('Fokus mit ausstehenden Effekten', () => {
+  function setup(fake = fakeApi()) {
+    const holds = createWorkHolds();
+    return renderForPendingEffects(() => (
+      <WorkHoldsProvider value={holds}>
+        <OwnerStaff
+          api={fake.api}
+          connection="online"
+          timezone="Europe/Berlin"
+          onSessionExpired={() => undefined}
+          onSheetChange={() => undefined}
+        />
+      </WorkHoldsProvider>
+    ));
+  }
+
+  it('geht beim Schließen des Blatts zurück auf den Knopf der Person', async () => {
+    const { tapBeforeEffects } = setup();
+    const name = 'PIN neu: Jana (erfunden)';
+    fireEvent.click(await screen.findByRole('button', { name }));
+    const sheet = screen.getByRole('dialog');
+
+    await tapBeforeEffects(() => within(sheet).getByRole('button', { name: 'Zurück' }).click());
+
+    expect(document.activeElement).toBe(screen.getByRole('button', { name }));
   });
 });

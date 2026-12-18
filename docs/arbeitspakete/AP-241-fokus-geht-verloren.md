@@ -40,18 +40,21 @@ Klappt man im Positionsblatt die Extras zu, gehört der Fokus auf den Knopf „E
 | `orders/use-command-focus.ts` (`focusAfterRef`) | gelesen, unverändert | wird nur beim Schließen gesetzt; der ältere Effekt bricht bei offener Ebene ab |
 | `new-order/use-ticket-combos.tsx` (`awaitPickRef`) | gelesen, unverändert | schlimmstenfalls bleibt der Fokus auf der Überschrift des Zettels, nicht im Leeren |
 | `orders/OrdersView.tsx` | gelesen, unverändert | vergleicht Zustände; der Merker der Fehlerfläche gilt nur, solange sie steht |
-| `owner/ItemSheet`, `IngredientsSheet`, `ChoicesSection`, `OwnerHours`, `OwnerZones`, `OwnerStaff`, `OwnerShell` | anfällig, offen (Scheibe B) | Merker wird verbraucht, auch wenn das Ziel fehlt |
-| `owner/OwnerClosing`, `OwnerLog` (`moreGoneFocusRef`) | eher nicht, offen (Scheibe B) | Effekt läuft nur bei neu geladenem Stand |
+| `owner/OwnerShell`, `OwnerStaff`, `OwnerHours`, `OwnerZones` | belegt, behoben | Blatt öffnen oder schließen: Fokus blieb auf der Überschrift der Seite oder ging verloren |
+| `owner/IngredientsSheet`, `ChoicesSection` | belegt, behoben | „Zutat anlegen“, „Wahlgruppe anlegen“, „Abbrechen“ |
+| `owner/ItemSheet` | belegt, behoben | Speichern ohne Namen bei zugeklapptem Abschnitt |
+| `owner/OwnerClosing` | gelesen, unverändert | Effekt läuft nur nach neu geladenem Stand; es müssten ein zweites Laden und die Antwort auf „Beenden“ im selben Augenblick eintreffen |
+| `owner/OwnerLog` (`moreGoneFocusRef`) | gelesen, unverändert | ein neuer Stand dazwischen verwirft das Ergebnis von „Mehr laden“ samt Merker |
 | `owner/CategoriesSheet`, `ExtrasSection` | gelesen, unverändert | behalten den Merker, bis das Ziel da ist |
 | `owner/ArchivedPriceSheet`, `NewItemSheet`, `OwnerOrder`, `OwnerOverview` | gelesen, unverändert | Ziel steht schon, gilt nur beim Öffnen oder ist an den geladenen Stand gebunden |
 
 ## Abnahmekriterien
 
 - [x] Ein Test ohne feste Wartezeit stellt den Wettlauf beim Zuklappen der Extras nach; er war rot und ist grün
-- [ ] Jede Stelle ist mit einem Test belegt und behoben oder begründet unverändert; die Tabelle nennt das Ergebnis — Bestellseiten ja, Inhaber-Bereich offen
+- [x] Jede Stelle ist mit einem Test belegt und behoben oder begründet unverändert; die Tabelle nennt das Ergebnis
 - [x] Browser-Tests unverändert, keine Wiederholungen eingeschaltet
-- [ ] `code-reviewer`, `react-reviewer`, `a11y-architect` ohne Blocker — Scheibe A ja
-- [ ] `pnpm check` grün — Scheibe A ja
+- [x] `code-reviewer`, `react-reviewer`, `a11y-architect` ohne Blocker, beide Scheiben
+- [x] `pnpm check` grün, beide Scheiben
 
 ## Team
 
@@ -70,21 +73,21 @@ Klappt man im Positionsblatt die Extras zu, gehört der Fokus auf den Knopf „E
 ## Arbeitszyklus
 
 - [x] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am 2026-12-18
-- [x] 2 · Testen zuerst — Scheibe A: 13 Fälle, 11 waren rot (Fokus auf der leeren Seite oder am falschen Platz), 2 belegen, dass die Überschrift des Blatts nicht betroffen war
-- [x] 3 · Bauen — Scheibe A: 3.271 Tests der Bestellbereiche und der App-Hülle grün
-- [x] 4 · Prüfen — Scheibe A: `code-reviewer`, `react-reviewer`, `a11y-architect` ohne Vorwissen, Blocker: keine
-- [x] 5 · Verifizieren — Scheibe A am 2026-12-18: `pnpm check:throwaway` grün (19.594 Unit- und Oberflächen-, 7.928 Datenbank-Tests); `extras-tastatur`, `suche-extras` und `zoom-kontrast` im Browser unverändert grün (64 Tests); keine neue Abhängigkeit, `pnpm audit --prod`: eine mittlere Meldung; `security-reviewer` ohne Blocker; Abdeckung nur für die geänderten Dateien gemessen (Zeilen 99 %, Zweige 93 %), weil die Wegwerf-Datenbank `test:coverage` nicht zulässt
+- [x] 2 · Testen zuerst — Scheibe A: 13 Fälle, 11 waren rot (Fokus auf der leeren Seite oder am falschen Platz), 2 belegen, dass die Überschrift des Blatts nicht betroffen war. Scheibe B: 11 Fälle, alle waren rot
+- [x] 3 · Bauen — Scheibe A: 3.271 Tests der Bestellbereiche und der App-Hülle grün; Scheibe B: 4.376 Tests samt Inhaber-Bereich grün
+- [x] 4 · Prüfen — Scheibe A: `code-reviewer`, `react-reviewer`, `a11y-architect` ohne Vorwissen, Blocker: keine. Scheibe B ebenso; behoben: Der Testhelfer räumt seine Fokus-Regel jetzt auch nach einem Abbruch weg
+- [x] 5 · Verifizieren — Scheibe A am 2026-12-18: `pnpm check:throwaway` grün (19.594 Unit- und Oberflächen-, 7.928 Datenbank-Tests); `extras-tastatur`, `suche-extras` und `zoom-kontrast` im Browser unverändert grün (64 Tests); keine neue Abhängigkeit, `pnpm audit --prod`: eine mittlere Meldung; `security-reviewer` ohne Blocker; Abdeckung nur für die geänderten Dateien gemessen (Zeilen 99 %, Zweige 93 %), weil die Wegwerf-Datenbank `test:coverage` nicht zulässt. Scheibe B am 2026-12-18: `pnpm check:throwaway` grün (19.825 und 7.949 Tests); danach nur Testhelfer und Doku geändert, betroffene Tests erneut grün; `security-reviewer` ohne Blocker; Browser-Tests nur in der CI, Abdeckung nicht gemessen
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
 
 - Ansage zum Code: am 2026-12-18 erteilt.
-- Ansage zu Commit, Push und Pull Request: für Scheibe A am 2026-12-18 erteilt.
+- Ansage zu Commit, Push und Pull Request: für beide Scheiben am 2026-12-18 erteilt.
 - Vorführung am Tablet, möglichst mit TalkBack: Prüfer und Tests sahen kein echtes Gerät.
-- Merge des Pull Requests zu Scheibe A.
+- Merge der beiden Pull Requests, Scheibe A zuerst.
 
 ## Ergebnis
 
-Scheibe A (Bestellseiten) ist gebaut und geprüft: Das Nachziehen des Fokus läuft direkt beim Zeichnen und kann beim nächsten Tipp nicht mehr ausstehen. Der Testhelfer `apps/web-staff/test/pending-effects.tsx` stellt die Lücke ohne Wartezeit her und meldet sich, wenn er sie nicht trifft.
+Scheibe A (Bestellseiten, [Flovu#358](https://github.com/sirat111/Flovu/pull/358)) und Scheibe B (Inhaber-Bereich) sind gebaut und geprüft: Das Nachziehen des Fokus läuft direkt beim Zeichnen und kann beim nächsten Tipp nicht mehr ausstehen. Der Testhelfer `apps/web-staff/test/pending-effects.tsx` stellt die Lücke ohne Wartezeit her und meldet sich, wenn er sie nicht trifft.
 
-**Offen:** Vorführung, Scheibe B (Inhaber-Bereich).
+**Offen:** Vorführung, Merge.
