@@ -3,7 +3,7 @@
 - **Status:** vorgeschlagen; Punkt 2, §4 und §4a angenommen (Sirat 2026-12-17)
 - **Datum:** 2026-12-01 (Teilannahme 2026-12-17)
 - **Stufe:** [STACK] — ergänzt die Voice-Zeile in Briefing §4 (Retell hinter `VoiceProvider`) um die Telefonie-Strecke davor und die Entscheidung vor dem Abheben (§4a). Berührt die [FEST]-Punkte 9 (Voice kaufen), 10 (Overflow-Modus), 14 (feste KI-Ansage), 15 (Stammkunde nur per Rufnummer), 18 (Fallback: Telefon klingelt normal durch) und 21 (nie wegen Minuten ablehnen, jede Minute einem Restaurant zuordnen) **in ihrem Sinn**, ändert keinen. **Keine [FEST]-Entscheidung wird neu aufgemacht.** Zu Punkt 18 gibt es eine Rückfrage (F4), weil der Wortlaut nach einer Umleitung nicht mehr wörtlich trägt.
-- **Entschieden von:** Sirat — E6/E20/E22 (2026-12-02) und Teile von F5 (2026-12-01); die Entscheidung vor dem Abheben samt Notfall-Durchstellen, Feld `webhook_decision` und Weg 1 (Zuordnung über die Agent-ID mit Rolle) am 2026-12-17 (AP-234, AP-235). Entwurf `architect`.
+- **Entschieden von:** Sirat — E6/E20/E22 (2026-12-02) und Teile von F5 (2026-12-01); die Entscheidung vor dem Abheben samt Notfall-Durchstellen, Feld `webhook_decision` und Weg 1 (Zuordnung über die Agent-ID mit Rolle) am 2026-12-17 (AP-240, AP-239). Entwurf `architect`.
 - **Stand 2026-12-17:** Punkt 2 und §4 nach E6/E20/E22 nachgezogen, §4a „Entscheidung vor dem Abheben“ aufgenommen (statt eigenem ADR, weniger Doku). **Die Teilannahme deckt:** die Zuordnung über die Agent-ID mit Rolle (Weg 1) und die Entscheidung vor dem Abheben. **Offen bleiben** (kein Blocker für den Code, als Qn/Anwaltsfragen geführt): die förmliche Wahl zu F1/F2/F3 und damit die Annahme des ganzen ADR, die Rechtsfragen (Q100/Q101, AVV/DPA, Drittland, TKG), Q15/Q83 (ablehnen statt durchstellen) und die `to_number`-Gegenprobe, bis die Nummern je Restaurant gespeichert sind (K36). Geschäftliches steht nur im Business Brain (Vault), hier der Verweis.
 
 ## Anlass
@@ -143,7 +143,7 @@ Der Adapter wertet **nur** dieses eine Feld aus, keine anderen SIP-Kopfzeilen. B
 
 ## 4a · Entscheidung vor dem Abheben (`call_inbound`)
 
-Aufgenommen 2026-12-17 (AP-234, AP-235) statt eines eigenen ADR. Retell fragt den Server vor dem Abheben (`call_inbound`). Der Server prüft Quelle und Signatur über den rohen Body, ordnet über die Agent-ID zu (§4) und entscheidet dann **deterministisch** (Regel 5), nie das LLM.
+Aufgenommen 2026-12-17 (AP-240, AP-239) statt eines eigenen ADR. Retell fragt den Server vor dem Abheben (`call_inbound`). Der Server prüft Quelle und Signatur über den rohen Body, ordnet über die Agent-ID zu (§4) und entscheidet dann **deterministisch** (Regel 5), nie das LLM.
 
 **Feste Reihenfolge je Anruf:**
 1. **Sperre** (K38) — Naht, leere Stelle bis V10.
@@ -222,7 +222,7 @@ Höchste vergebene Nummer in `open-questions.md` ist Q99, die Kandidaten beginne
 
 - **Einfacher:** Der Code kennt eine Telefon-Seite (Retell). Ein Wechsel des Nummernanbieters ist Konfiguration. Die Scheiben V1 bis V4 laufen ohne Nummer weiter.
 - **Schwerer:** je Restaurant ein Bundle, eine Nummer, eine Einrichtung von Hand (mit Wartezeit bis 3 + 3 Werktage). Zwei Unterauftragsverarbeiter mehr in der Kette. Die Rechtsfragen bleiben offen, bis der Anwalt antwortet.
-- **Nachzuziehen (durch `doc-updater`, nach Sirats Zustimmung):** Briefing §4 Voice-Zeile und §5.4 (Plattform-Nummer = Twilio-Nummer, per SIP-Trunk an Retell); Skill `fluvo-voice` Abschnitt Telefonie und Adapter (Zuordnung über Agent-ID mit Rolle, `caller_phone` mit `null`, Nummer nie vom LLM, Entscheidung vor dem Abheben §4a); `open-questions.md` Q1, Q15, Q51, Q83, Q93 fortschreiben und Q100–Q106 eintragen; AP-001 (Stufe 2 mit Twilio-Nummer oder Übergangsnummer); AP-192/AP-194, AP-234/AP-235.
+- **Nachzuziehen (durch `doc-updater`, nach Sirats Zustimmung):** Briefing §4 Voice-Zeile und §5.4 (Plattform-Nummer = Twilio-Nummer, per SIP-Trunk an Retell); Skill `fluvo-voice` Abschnitt Telefonie und Adapter (Zuordnung über Agent-ID mit Rolle, `caller_phone` mit `null`, Nummer nie vom LLM, Entscheidung vor dem Abheben §4a); `open-questions.md` Q1, Q15, Q51, Q83, Q93 fortschreiben und Q100–Q106 eintragen; AP-001 (Stufe 2 mit Twilio-Nummer oder Übergangsnummer); AP-192/AP-194, AP-240/AP-239.
 - **Aufträge an den Business Brain** (Sirat führt sie dort aus): Recherche-Seite §4a nachziehen; Retell-Nummernangebot für Deutschland prüfen; Monatspreis der Twilio-Nummer eintragen.
 
 ## Was dieser ADR nicht belegen konnte

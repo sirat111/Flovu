@@ -1,8 +1,8 @@
-# AP-234 · Anrufmanager KI V3c-a: Entscheidung vor dem Abheben
+# AP-240 · Anrufmanager KI V3c-a: Entscheidung vor dem Abheben
 
 - **Status:** in Arbeit
-- **Angelegt:** 2026-12-17 · **Zuletzt geändert:** 2026-12-17
-- **Herkunft:** Auftrag Sirat (2026-12-17: V3c in eigener Sitzung starten)
+- **Angelegt:** 2026-12-17 · **Zuletzt geändert:** 2026-12-18
+- **Herkunft:** Auftrag Sirat (2026-12-17: V3c in eigener Sitzung starten); bis 2026-12-18 als AP-234 geführt, umnummeriert wegen doppelter Vergabe
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-17 („Ja, beide freigeben“)
 - **Phase:** Bauen — wartet auf Aufsetzen (nach AP-230 S1 und V6)
@@ -23,7 +23,7 @@ Retell fragt unseren Server, bevor abgehoben wird (`call_inbound`). Der Server p
 - **Berührt:** Regel 5, 6, 8, 10 · [FEST 14] KI-Ansage · [FEST 21] nie wegen Minuten ablehnen, jede Minute einem Restaurant zuordnen · ADR 0067 (nur vorgeschlagen; Punkt 2 und §4 nach E6/E20/E22 nachziehen und annehmen) · Nachtrag ADR 0060 (`server.voice_number_mismatch`) · ADR 0036 (Zähler im Speicher) · ADR 0019 · [OFFEN] Q15, Q83 (KI außerhalb der Öffnungszeit), Q1 (Rahmen), Q121 (AVV: zweite Nummer bei Retell)
 - **Business Brain:** A11/A11b `[Unvalidated]` (Entlastung durch die KI), Assumptions Log
 - **Nähte (nicht hier gebaut):** KI-Schalter `readAiIntakeState` aus V6 (AP-236, parallel), geprüft nur auf `active`; bis er auf `main` ist, ein hereingereichter Wert, Vorgabe „ein“ nur in Tests. Zweite Nummer `readTenantTransferPhone` und Tablet-Lebenszeichen `isIntakeDeviceReachable(tx, now)` (2 min) aus [AP-230](AP-230-voice-vor-echten-gaesten.md) S1/S2. Öffnungszeit über das vorhandene `checkOpeningState`. Sperrliste (K38) nur als leere Stelle in der Reihenfolge, gebaut in V10.
-- **Nicht Teil dieses Pakets:** Notfall-Agent selbst ([AP-235](AP-235-voice-notfall-agent.md)), Ein/Aus-Schalter (V6), Sperrliste (V10), Einrichtung bei Retell/Twilio (K27, K35–K37)
+- **Nicht Teil dieses Pakets:** Notfall-Agent selbst ([AP-239](AP-239-voice-notfall-agent.md)), Ein/Aus-Schalter (V6), Sperrliste (V10), Einrichtung bei Retell/Twilio (K27, K35–K37)
 
 ## Abnahmekriterien
 
@@ -55,7 +55,7 @@ Retell fragt unseren Server, bevor abgehoben wird (`call_inbound`). Der Server p
 3. **S3 Zuordnung:** Resolver liefert Tenant und Rolle; danach unter `withTenant` die Agent-IDs von Bestell- und Notfall-Agent; `to_number`-Gegenprobe, sobald eine Soll-Nummer existiert.
 4. **S4 Entscheidung:** reine Funktion `decideInbound` (Uhr und Zustände hereingereicht) plus Variablen; Nähte zu V6 und AP-230.
 5. **S5 Flut-Bremse:** prozesslokales Register (Muster ADR 0036), gezählt bei „Bestell-Agent“, frei bei `call_ended`, Verfall 10 min.
-6. Beim Aufsetzen auf `main` (Merge-Folge AP-230 S1 → V6 → V3c; V6 wird mit oder nach V3c ausgeliefert): Ports verdrahten — `readAiIntakeState` (Ausnahme oder ≠ `active` → KI nimmt nicht ab; Standard „aus“), `readTenantTransferPhone`, `isIntakeDeviceReachable`; Journal und Snapshots neu erzeugen; Q4/Q15 abgleichen.
+6. Beim Aufsetzen auf `main` (Merge-Folge AP-230 S1 → V6 → V3c; V6 wird mit oder nach V3c ausgeliefert): Ports verdrahten — `readAiIntakeState` (Ausnahme oder ≠ `active` → KI nimmt nicht ab; Standard „aus“), `readTenantTransferPhone`, `isIntakeDeviceReachable`; Journal und Snapshots neu erzeugen; Q4/Q15 abgleichen. Die Paketnummern auf `main` berichtigen: V3c heißt dort noch AP-238/AP-239, richtig ist AP-240 (vor dem Abheben) und AP-239 (Notfall-Agent); Stellen in AP-230, AP-236 und den Übergaben `2026-12-17-ki-schalter.md`, `2026-12-17-zweite-nummer.md`.
 7. Demo-Abschnitt, ADR 0067 annehmen und ändern, Nachtrag ADR 0060.
 
 ## Arbeitszyklus

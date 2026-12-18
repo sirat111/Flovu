@@ -1,8 +1,8 @@
-# AP-235 · Anrufmanager KI V3c-b: Notfall-Agent je Restaurant
+# AP-239 · Anrufmanager KI V3c-b: Notfall-Agent je Restaurant
 
 - **Status:** in Arbeit
-- **Angelegt:** 2026-12-17 · **Zuletzt geändert:** 2026-12-17
-- **Herkunft:** Auftrag Sirat (2026-12-17: V3c in eigener Sitzung starten)
+- **Angelegt:** 2026-12-17 · **Zuletzt geändert:** 2026-12-18
+- **Herkunft:** Auftrag Sirat (2026-12-17: V3c in eigener Sitzung starten); bis 2026-12-18 als AP-235 geführt, umnummeriert
 - **Roadmap-Schritt:** 2
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-17 („Ja, beide freigeben“)
 - **Phase:** Bauen — wartet auf Aufsetzen (nach AP-230 S1 und V6)
@@ -22,7 +22,7 @@ Je Restaurant gibt es einen zweiten Retell-Agenten mit der Rolle `fallback`. Er 
 
 - **Berührt:** Regel 8, 9, 10 · [FEST 14] KI-Ansage · [FEST 21] Minuten des Notfall-Agenten zuordnen · ADR 0067 (E6/E20/E22) · ADR 0068 (Vorlage) · Nachtrag ADR 0060 (`server.voice_webhook_fallback`) · [OFFEN] Q4 (zweite Nummer, seit 2026-12-17 Pflicht), Q121 (AVV: zweite Nummer liegt dauerhaft bei Retell)
 - **Business Brain:** A11/A11b `[Unvalidated]`
-- **Nähte:** zweite Nummer `readTenantTransferPhone` aus [AP-230](AP-230-voice-vor-echten-gaesten.md) S1. Rolle `fallback` und Entscheidungs-Register aus [AP-234](AP-234-voice-vor-dem-abheben.md).
+- **Nähte:** zweite Nummer `readTenantTransferPhone` aus [AP-230](AP-230-voice-vor-echten-gaesten.md) S1. Rolle `fallback` und Entscheidungs-Register aus [AP-240](AP-240-voice-vor-dem-abheben.md).
 - **Konflikt:** Die Prüfregel `phone_number` in `template/check.ts` verbietet feste Nummern in der Vorlage; der Notfall-Agent braucht die zweite Nummer fest, weil bei Serverausfall keine Variable ankommt. Vorschlag: eigene Vorlage mit eigener Prüfliste, Nummer nur im Durchstell-Knoten erlaubt.
 - **Nicht Teil dieses Pakets:** Anlegen eines echten Notfall-Agenten und Hinterlegen an der Nummer (K36, nur mit Sirats Ja), Twilio-Trunk (K27), Setter der zweiten Nummer (AP-230)
 

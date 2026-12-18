@@ -479,7 +479,7 @@ AP-219, AP-226.
 **Wer:** Anwalt.
 
 ### Q121 · Zweite Nummer fest bei Retell
-Sie kann das private Handy des Inhabers oder Beschäftigter sein, liegt fest im Notfall-Agenten und geht je Anruf als Variable an Retell (USA, Drittland). Offen: Rolle von flovu, Speicherdauer nach Vertragsende, ob Retell Variablen in Protokollen aufbewahrt, AVV-Deckung. AP-235.
+Sie kann das private Handy des Inhabers oder Beschäftigter sein, liegt fest im Notfall-Agenten und geht je Anruf als Variable an Retell (USA, Drittland). Offen: Rolle von flovu, Speicherdauer nach Vertragsende, ob Retell Variablen in Protokollen aufbewahrt, AVV-Deckung. AP-239.
 **Wer:** Anwalt.
 
 ### Q111 · Startwerte der Kostensätze

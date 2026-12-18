@@ -2,7 +2,7 @@
 
 ## Offen / blockiert
 
-- [AP-234](../arbeitspakete/AP-234-voice-vor-dem-abheben.md) und [AP-235](../arbeitspakete/AP-235-voice-notfall-agent.md) bleiben **in Arbeit**: Der Kern ist abgenommen (Vorführung bestätigt), die Verdrahtung nach dem Aufsetzen ist neuer Code und noch ungeprüft. **Nicht committet.** Zweig `claude/ap-234-voice-v3c-b2c3cd`. Commit, Push und PR nur auf Sirats Ansage.
+- [AP-240](../arbeitspakete/AP-240-voice-vor-dem-abheben.md) und [AP-239](../arbeitspakete/AP-239-voice-notfall-agent.md) bleiben **in Arbeit**: Der Kern ist abgenommen (Vorführung bestätigt), die Verdrahtung nach dem Aufsetzen ist neuer Code und noch ungeprüft. **Nicht committet.** Zweig `claude/ap-234-voice-v3c-b2c3cd`. Commit, Push und PR nur auf Sirats Ansage.
 - **Wartet auf Merge:** Reihenfolge AP-230 S1 → V6 (AP-236) → V3c, ausgeliefert wird erst nach V3c (Sirat 2026-12-17).
 - **Bis zum Aufsetzen rot, von Sirat akzeptiert:** die Journal-Lücke 0068/0069 und `check:docs` (`open-questions.md` +28 Wörter). Die Testabdeckung ist im Arbeitsordner nicht messbar.
 - **Ungeprüft bis zum ersten Testanruf:**
@@ -21,7 +21,7 @@ Wenn AP-230 S1 und V6 auf `main` sind, den Zweig darauf aufsetzen und dann:
 5. Nur eine Q121 behalten (die von `main`), Q4 und Q15 abgleichen. In `docs/handoffs/` nur die drei neuesten Notizen stehen lassen (V6 und S1 bringen eigene mit), den Rest nach `docs/archiv/handoffs/` verschieben.
 6. Die Verdrahtung läuft durch den ganzen Zyklus: Tests zuerst, bauen, Prüfer ohne Vorwissen auf diesen Diff, `pnpm check` ganz grün, kurze Vorführung mit dem echten Schalter aus V6. Erst dann `fertig (geprüft)`.
 
-Einzelheiten stehen in AP-234 (Schritt 6) und AP-235 (Schritt 7).
+Einzelheiten stehen in AP-240 (Schritt 6) und AP-239 (Schritt 7).
 
 ## Entscheidungen
 

@@ -176,7 +176,7 @@ Gilt ab `TEMPLATE_VERSION = 6` (AP-233). Anlass: Testgespräche mit Version 5.
 - Nach `retry_call` berichtigt die KI auch `check_menu_item` sofort und still.
 - `responsiveness` setzt die Vorlage bewusst nicht (Sirat, 2026-12-16): Laut Retell-Doku ist es eine feste Pause vor jeder Antwort (1 ohne Pause, 0,9 eine Sekunde, jedes weitere Zehntel eine halbe Sekunde mehr), 0,8 hieße also anderthalb Sekunden in jeder Runde; ob der Gast mitten im Satz ist, berücksichtigt Retell ohnehin.
 
-## Nachtrag 2026-12-17: Notfall-Agent (V3c, AP-235)
+## Nachtrag 2026-12-17: Notfall-Agent (V3c, AP-239)
 
 Gilt mit der Entscheidung vor dem Abheben ([ADR 0067](0067-telefonweg-twilio-retell.md) §4a). Setzt Punkt 2 (Rolle `fallback`) und Punkt 4 (Prüfliste, `cold_transfer` mit `sip_refer`) um und ergänzt sie.
 
