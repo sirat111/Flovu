@@ -77,10 +77,16 @@ export const SERVER_ERROR_KINDS = [
   // Fuenf falsche Codes in Folge haben ein Betreiber-Konto hart gesperrt (ADR 0071 Punkt 4); freigeben kann nur der
   // Befehl auf dem Server. Je Eintritt einmal, ohne Herkunft, Kontoname und Konto-ID.
   'server.operator_locked',
-  // Das Ende eines Zugriffs auf den Betrieb eines Restaurants liess sich nicht ins Betreiber-Protokoll schreiben
-  // (ADR 0075 Punkt 4); der Zugriff ist trotzdem beendet. `error_type` ist fest `customer_access_ended`, dazu das
-  // Restaurant; ohne Konto.
+  // Das Ende eines Zugriffs auf den Betrieb eines Restaurants steht womoeglich nicht im Betreiber-Protokoll (ADR 0075
+  // Punkt 4); der Zugriff ist trotzdem beendet. `error_type` ist fest: `customer_access_ended` (Schreiben gescheitert)
+  // und `customer_access_end_sink_failed` (eine Stelle nach dem Ende warf), beide mit dem Restaurant, oder
+  // `customer_access_shutdown_timed_out` (beim Herunterfahren waren Enden nach der Frist noch nicht geschrieben), ohne
+  // Restaurant. Nie ein Konto.
   'server.operator_audit_failed',
+  // Der Aufraeum-Takt der Zugriffe auf den Betrieb eines Restaurants (ADR 0075 Punkt 2) ist gestoert:
+  // `account_check_failed` (die Kontopruefung im Takt warf; der Zugriff bleibt, bis sie wieder antwortet) oder
+  // `pass_failed` (ein ganzer Durchlauf scheiterte). Je Art und Zeitfenster einmal, ohne Restaurant und Konto.
+  'server.customer_access_sweep_failed',
   // Die Startprobe des Betreiber-Zugangs (fluvo_operator) fand die Datenbank abweisend oder stumm; der Server laeuft
   // fuer die Restaurants weiter, der Betreiber-Bereich nicht. Nur der SQLSTATE in `error_code`, nie der Fehlertext.
   'server.operator_db_unreachable',
