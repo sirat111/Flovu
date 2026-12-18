@@ -33,7 +33,7 @@ Heute ist `main` ungeschützt. Drei Vorfälle: ein Merge vor dem Ende einer lauf
 - [x] Die Schutz-Regel liegt als Datei im Repo; ein Test hält ihre Pflicht-Prüfungen und die Job-Namen der Abläufe zusammen
 - [x] Am Pull Request dieses Pakets erscheinen `merge-gate` und `e2e-gate` und sind grün (2026-12-17; der Vorab-Schritt meldete genau die Dateien des Pakets)
 - [x] Regel auf GitHub gesetzt (2026-12-17, zurückgelesen und mit der Datei verglichen): Pflicht-Prüfungen, Zweig auf dem neuesten Stand, nur über Pull Request (ohne Pflicht-Freigabe), kein Überschreiben und Löschen von `main`, keine Ausnahme
-- [x] Nach dem Setzen belegt (2026-12-18): Ein Pull Request mit roter Prüfung blieb gesperrt; ein reiner Doku-PR war nach Sekunden mergebar, Prüfkette und Browser-Lauf zu Recht übersprungen. Einen Merge-Versuch bei noch laufender Prüfung hat niemand gefahren
+- [x] Nach dem Setzen belegt (2026-12-18): Ein Pull Request mit roter Prüfung blieb gesperrt; ein reiner Doku-PR war nach Sekunden mergebar, Prüfkette und Browser-Lauf zu Recht übersprungen. Bei noch laufender Prüfung meldete GitHub den Pull Request als gesperrt
 - [x] `.claude/rules/git.md` und `docs/entwicklung.md` beschreiben den neuen Ablauf
 - [x] `pnpm check` grün — `pnpm check:throwaway` am 2026-12-17: 19.382 Unit- und 7.765 Datenbank-Tests bestanden; danach nur noch zwei Testdateien des Werkzeugs ergänzt und einzeln grün gefahren (172)
 
@@ -73,7 +73,7 @@ Gemergt, die Regel gilt seit 2026-12-17. Der Lauf auf `main` nach dem Merge war 
 
 **Auf GitHub belegt:** Der Vorab-Schritt liest die Dateien aus dem Merge-Commit; die Regel wurde so angenommen wie in der Datei; eine Teil-Änderung der Regel behält die übrigen Felder (Notfall-Befehl). Am ersten Pull Request danach waren beide Tore rot, weil er zusammen mit dem neuen `main` nicht mehr baute — der Merge blieb gesperrt.
 
-**Nicht belegt:** dass das Tor nach einem abgebrochenen Lauf rot meldet, und ein Merge-Versuch bei noch laufender Prüfung. GitHub hat der Regel von sich aus eine Einstellung zu nicht zuordenbaren Änderungen mitgegeben; ihre Wirkung ist ungeprüft.
+**Nicht belegt:** dass das Tor nach einem abgebrochenen Lauf rot meldet. GitHub hat der Regel von sich aus eine Einstellung zu nicht zuordenbaren Änderungen mitgegeben; ihre Wirkung ist ungeprüft.
 
 **Grenze:** Die Regel schützt vor Versehen. Ein Pull Request kann die Abläufe oder das Werkzeug selbst ändern, und wer Verwaltungsrechte hat, kann die Regel abschalten.
 
