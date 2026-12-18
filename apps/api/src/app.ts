@@ -112,8 +112,8 @@ import type { ThrottleProfile } from './server-env.js';
 import {
   createStaffAccessEndRecorder,
   type StaffAccessAuditWrite,
-  type StaffAccessEndRecorder,
 } from './staff-access/access-audit.js';
+import { createStaffAccessEnding, type StaffAccessEnding } from './staff-access/end-of-access.js';
 import { liveStaffAccess } from './staff-access/live-access.js';
 import {
   createForbiddenOriginWarning,
@@ -123,7 +123,11 @@ import {
   staffAccessRedeemRoute,
 } from './staff-access/redeem-route.js';
 import { createStaffAccessStore, type StaffAccessStore } from './staff-access/session-store.js';
-import { createStaffAccessSweepLoop } from './staff-access/sweep-loop.js';
+import { shutDownStaffAccess } from './staff-access/shutdown-end.js';
+import {
+  createStaffAccessSweepLoop,
+  DEFAULT_STAFF_ACCESS_CLOSE_TIMEOUT_MS,
+} from './staff-access/sweep-loop.js';
 import {
   createIpThrottle,
   createKeyedThrottle,
@@ -325,6 +329,7 @@ export interface OperatorCustomerAccessOptions {
 export interface StaffAccessSweepOptions {
   readonly ticker?: Ticker;
   readonly intervalMs?: number;
+  // Frist beim Herunterfahren fuer Halt des Takts und Schreiben der Enden zusammen; Vorgabe 2000.
   readonly closeTimeoutMs?: number;
 }
 
@@ -835,12 +840,14 @@ function operatorOriginOf(options: BuildAppOptions, operator: OperatorAreaOption
 // Zugriff des Betreibers auf den Betrieb eines Restaurants (ADR 0075 Nachtrag 2026-12-14 Punkt 5): Ein Speicher fuer
 // Einloese-Weg, Sitzungs-Hook, Aufraeum-Takt und das Ende der Betreiber-Sitzung. Kontopruefung und Schreiben ins
 // Betreiber-Protokoll stammen aus dem Betreiber-Ordner und gehen von hier als Funktionen weiter; Hook, Speicher und
-// Takt importieren keinen Betreiber-Code. Wer eine Sitzung aus dem Speicher nimmt, reicht sie an `recordEnd`; weil der
+// Takt importieren keinen Betreiber-Code. Wer eine Sitzung aus dem Speicher nimmt, reicht sie an `ending`; weil der
 // Speicher jede nur einmal herausgibt, steht jedes Ende genau einmal im Protokoll.
 interface StaffAccessWiring {
   readonly store: StaffAccessStore;
   readonly audit: StaffAccessAuditWrite;
-  readonly recordEnd: StaffAccessEndRecorder;
+  readonly ending: StaffAccessEnding;
+  readonly checkAccount: OperatorAccountCheck;
+  readonly report: ErrorReportPoint;
   readonly sweep: StaffAccessSweepOptions;
   readonly operatorOrigin: string;
   readonly resolve: ReturnType<typeof liveStaffAccess>;
@@ -873,16 +880,21 @@ function staffAccessFor(
       });
     },
   });
+  // Einzige Senke vorerst: das Betreiber-Protokoll.
+  const ending = createStaffAccessEnding({ sinks: [recordEnd], log: app.log, report: errorReport });
+  const checkAccount = operatorAccountCheck(operator.checkSession);
   return {
     store,
     audit,
-    recordEnd,
+    ending,
+    checkAccount,
+    report: errorReport,
     sweep: customerAccess.sweep ?? {},
     operatorOrigin: operatorOriginOf(options, operator),
     resolve: liveStaffAccess({
       store,
-      checkAccount: operatorAccountCheck(operator.checkSession),
-      recordEnd,
+      checkAccount,
+      recordEnd: ending.recorderFor('account_invalid'),
     }),
     redeemIpThrottle: customerAccess.redeemIpThrottle ?? DEFAULT_STAFF_ACCESS_REDEEM_IP_THROTTLE,
     warnForbiddenOrigin: createForbiddenOriginWarning(() => deps.now()),
@@ -940,7 +952,7 @@ function registerStaffAccessRedeem(
     now: () => deps.now(),
     warnForbiddenOrigin: staffAccess.warnForbiddenOrigin,
     audit: staffAccess.audit,
-    recordEnd: staffAccess.recordEnd,
+    recordEnd: staffAccess.ending.recorderFor('displaced'),
   });
 }
 
@@ -956,16 +968,26 @@ function registerStaffAccessSweepLoop(
     intervalMs: staffAccess.sweep.intervalMs ?? DEFAULT_STAFF_ACCESS_SWEEP_INTERVAL_MS,
     store: staffAccess.store,
     now: () => deps.now(),
-    recordEnd: staffAccess.recordEnd,
+    ending: staffAccess.ending,
+    checkAccount: staffAccess.checkAccount,
     log: app.log,
+    report: staffAccess.report,
     ...(ticker === undefined ? {} : { ticker }),
-    ...(closeTimeoutMs === undefined ? {} : { closeTimeoutMs }),
   });
   app.addHook('onReady', async () => {
     loop.start();
   });
-  app.addHook('onClose', async () => {
-    await loop.stop();
+  // `preClose` statt `onClose`: Die Enden stehen im Protokoll, bevor auf laufende Anfragen gewartet wird und die
+  // uebrigen Schleifen anhalten; die Datenbank ist dann noch erreichbar, der Meldeweg sendet erst danach.
+  app.addHook('preClose', async () => {
+    await shutDownStaffAccess({
+      loop,
+      store: staffAccess.store,
+      ending: staffAccess.ending,
+      log: app.log,
+      report: staffAccess.report,
+      timeoutMs: closeTimeoutMs ?? DEFAULT_STAFF_ACCESS_CLOSE_TIMEOUT_MS,
+    });
   });
 }
 
@@ -997,7 +1019,7 @@ function registerOperatorRoutes(
       : {
           onSessionEnded: async (accountId: string) => {
             const ended = staffAccess.store.endForAccount(accountId);
-            if (ended !== null) await staffAccess.recordEnd(ended);
+            if (ended !== null) await staffAccess.ending.end(ended, 'operator_session_ended');
           },
         }),
   });

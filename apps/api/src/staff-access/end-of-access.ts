@@ -1,0 +1,119 @@
+import { NO_ROUTE, type ServerErrorKind } from '@fluvo/schemas';
+import type { FastifyBaseLogger } from 'fastify';
+import type { ErrorReportPoint } from '../error-report/point.js';
+import type { EndedStaffAccess, StaffAccessEndRecorder } from './access-audit.js';
+
+// Eine Stelle fuer jedes Ende eines Zugriffs auf den Betrieb eines Restaurants (ADR 0075 Punkt 2 und 4). Wer eine
+// Sitzung aus dem Speicher nimmt, reicht sie mit seinem Grund hierher; weil der Speicher jede nur einmal herausgibt,
+// kommt jedes Ende genau einmal an. Die Logzeile entsteht vor den Senken: So steht der Grund auch dann im Log, wenn
+// das Schreiben ins Protokoll scheitert oder haengt. Sie nennt das Restaurant, nie das Konto, nie den Text eines
+// Fehlers.
+
+export const STAFF_ACCESS_END_REASONS = [
+  // Noch ohne Aufrufer: gehoert zum Weg „Zugriff beenden“ und steht schon hier, damit die Gruende an einer Stelle
+  // vollstaendig sind.
+  'left',
+  'displaced',
+  'expired',
+  'operator_session_ended',
+  'account_invalid',
+  'shutdown',
+] as const;
+
+export type StaffAccessEndReason = (typeof STAFF_ACCESS_END_REASONS)[number];
+
+export type StaffAccessEndSink = (
+  access: EndedStaffAccess,
+  reason: StaffAccessEndReason,
+) => Promise<void>;
+
+// Meldepunkt der App, von der Einhaengestelle hereingereicht.
+export type StaffAccessReportPoint = Pick<ErrorReportPoint, 'server'>;
+
+// Jeder Problemtyp mit seiner Art: Was ein Ende womoeglich im Betreiber-Protokoll fehlen laesst, laeuft unter
+// `server.operator_audit_failed`; eine Stoerung des Takts, bei der kein Ende fehlt, unter einer eigenen Art, damit der
+// Empfaenger nicht nach fehlenden Eintraegen sucht.
+const PROBLEM_KINDS = {
+  customer_access_end_sink_failed: 'server.operator_audit_failed',
+  customer_access_shutdown_timed_out: 'server.operator_audit_failed',
+  account_check_failed: 'server.customer_access_sweep_failed',
+  pass_failed: 'server.customer_access_sweep_failed',
+} as const satisfies Record<string, ServerErrorKind>;
+
+export type StaffAccessProblemType = keyof typeof PROBLEM_KINDS;
+
+export function reportStaffAccessProblem(
+  report: StaffAccessReportPoint,
+  problem: { readonly type: StaffAccessProblemType; readonly tenantId?: string },
+  error: unknown,
+): void {
+  report.server(PROBLEM_KINDS[problem.type], error, {
+    route: NO_ROUTE,
+    errorType: problem.type,
+    ...(problem.tenantId === undefined ? {} : { tenantId: problem.tenantId }),
+  });
+}
+
+export interface StaffAccessEnding {
+  // Wirft nie: Der Zugriff ist schon beendet, wenn sie gerufen wird.
+  end(access: EndedStaffAccess, reason: StaffAccessEndReason): Promise<void>;
+  // Fuer Stellen, die nur die Sitzung kennen; der Grund steht fest.
+  recorderFor(reason: StaffAccessEndReason): StaffAccessEndRecorder;
+  // Restaurants der Enden, deren Senken noch nicht fertig sind, je Ende ein Eintrag. Fuer die Warnung beim
+  // Herunterfahren: Nur so laesst sich sagen, was im Protokoll womoeglich fehlt.
+  pendingTenants(): string[];
+}
+
+export interface StaffAccessEndingOptions {
+  readonly sinks: readonly StaffAccessEndSink[];
+  readonly log: FastifyBaseLogger;
+  // Bekommt eine Meldung, wenn eine Senke trotz ihres Vertrags wirft. Pflicht, damit kein Aufbau sie vergisst und
+  // eine kuenftige Senke ohne eigene Meldung still scheitert.
+  readonly report: StaffAccessReportPoint;
+}
+
+export function createStaffAccessEnding(options: StaffAccessEndingOptions): StaffAccessEnding {
+  const { sinks, log, report } = options;
+  // Je laufendem Ende ein eigener Eintrag, damit zwei Enden im selben Restaurant getrennt zaehlen.
+  const pending = new Set<{ readonly tenantId: string }>();
+
+  async function end(access: EndedStaffAccess, reason: StaffAccessEndReason): Promise<void> {
+    log.info(
+      { event: 'staff_access.ended', reason, tenant_id: access.tenantId },
+      'staff access: access ended',
+    );
+    const entry = { tenantId: access.tenantId };
+    pending.add(entry);
+    try {
+      // Der Reihe nach, und eine scheiternde Senke haelt die uebrigen nicht auf; auch ein synchroner Wurf landet hier.
+      for (const sink of sinks) {
+        try {
+          await sink(access, reason);
+        } catch (error) {
+          log.error(
+            {
+              event: 'staff_access.end_sink_failed',
+              reason,
+              tenant_id: access.tenantId,
+              error_class: error instanceof Error ? error.name : typeof error,
+            },
+            'staff access: an end of an access could not be handed on',
+          );
+          reportStaffAccessProblem(
+            report,
+            { type: 'customer_access_end_sink_failed', tenantId: access.tenantId },
+            error,
+          );
+        }
+      }
+    } finally {
+      pending.delete(entry);
+    }
+  }
+
+  return {
+    end,
+    recorderFor: (reason) => (access) => end(access, reason),
+    pendingTenants: () => [...pending].map((entry) => entry.tenantId),
+  };
+}

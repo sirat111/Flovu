@@ -33,6 +33,14 @@ export interface CheckableStaffAccess {
   readonly credentialsMark: string;
 }
 
+// Eine laufende Sitzung fuer die Kontopruefung im Aufraeum-Takt. `handle` ist der gespeicherte Hash, nie der
+// Sitzungswert: Der Takt soll genau diese Sitzung beenden koennen, ohne den Wert zu kennen, und eine neue Sitzung
+// desselben Kontos traegt ein anderes Handle. Traegt Handle, Stand der Zugangsdaten und Konto zusammen und darf deshalb
+// nie als Ganzes in einen Logger oder eine Meldung.
+export interface OpenStaffAccess extends CheckableStaffAccess {
+  readonly handle: string;
+}
+
 export interface RedeemedStaffAccess {
   readonly session: string;
   readonly access: StaffAccess;
@@ -51,10 +59,20 @@ export interface StaffAccessStore {
   // Wie `resolve`, dazu der Stand der Zugangsdaten des Tickets fuer die Kontopruefung je Anfrage.
   resolveForAccountCheck(session: string, now: Date): CheckableStaffAccess | null;
   endSession(session: string): StaffAccess | null;
+  // Steht die Sitzung noch im Speicher? Fuer den Aufrufer, der nach einer Kontopruefung, die Zeit brauchte, wissen
+  // muss, ob inzwischen ein anderer Weg sie beendet hat. Keine Nutzung: verlaengert den Leerlauf nicht.
+  isStored(session: string): boolean;
   // Ende der Betreiber-Sitzung des Kontos: beendet Zugriff und offenes Ticket.
   endForAccount(accountId: string): StaffAccess | null;
   // Vergisst Abgelaufenes und meldet die abgelaufenen Sitzungen, jede genau einmal.
   sweep(now: Date): StaffAccess[];
+  // Nicht abgelaufene Sitzungen; kein Gebrauch, verlaengert also den Leerlauf nicht.
+  openSessions(now: Date): OpenStaffAccess[];
+  endByHandle(handle: string): StaffAccess | null;
+  // Herunterfahren: jede Sitzung genau einmal, auch eine abgelaufene, deren Ende noch nicht gemeldet ist; Tickets
+  // verfallen. Danach entsteht keine Sitzung mehr, auch nicht aus einem spaeter ausgestellten Ticket: Ihr Ende stuende
+  // nie im Protokoll.
+  endAll(): StaffAccess[];
   // Nur die gespeicherten Schluessel (Hashes), zum Pruefen, dass kein Klartext im Speicher liegt.
   storedKeys(): string[];
 }
@@ -89,6 +107,7 @@ export function createStaffAccessStore(deps: RandomBytes): StaffAccessStore {
   // Getrennte Ablagen: Ein Ticket gilt nie als Sitzung und umgekehrt.
   const tickets = new Map<string, TicketEntry>();
   const sessions = new Map<string, SessionEntry>();
+  let shutDown = false;
 
   const newToken = (): string => deps.randomBytes(TOKEN_BYTES).toString('base64url');
 
@@ -119,6 +138,8 @@ export function createStaffAccessStore(deps: RandomBytes): StaffAccessStore {
     issueTicket({ accountId, tenantId, credentialsMark }, now) {
       dropTicketsOf(accountId);
       const ticket = newToken();
+      // Nach dem Herunterfahren bleibt das Ticket ungespeichert und damit nicht einloesbar; die Form bleibt gleich.
+      if (shutDown) return ticket;
       tickets.set(hashOf(ticket), {
         accountId,
         tenantId,
@@ -128,6 +149,7 @@ export function createStaffAccessStore(deps: RandomBytes): StaffAccessStore {
       return ticket;
     },
     redeemTicket(ticket, now) {
+      if (shutDown) return null;
       const key = hashOf(ticket);
       const entry = tickets.get(key);
       if (entry === undefined) return null;
@@ -154,6 +176,9 @@ export function createStaffAccessStore(deps: RandomBytes): StaffAccessStore {
       if (entry === null) return null;
       return { access: accessOf(entry), credentialsMark: entry.credentialsMark };
     },
+    isStored(session) {
+      return sessions.has(hashOf(session));
+    },
     endSession(session) {
       const key = hashOf(session);
       const entry = sessions.get(key);
@@ -178,6 +203,28 @@ export function createStaffAccessStore(deps: RandomBytes): StaffAccessStore {
         }
       }
       return expired;
+    },
+    openSessions(now) {
+      const at = now.getTime();
+      const open: OpenStaffAccess[] = [];
+      for (const [handle, entry] of sessions) {
+        if (isExpired(entry, at)) continue;
+        open.push({ handle, access: accessOf(entry), credentialsMark: entry.credentialsMark });
+      }
+      return open;
+    },
+    endByHandle(handle) {
+      const entry = sessions.get(handle);
+      if (entry === undefined) return null;
+      sessions.delete(handle);
+      return accessOf(entry);
+    },
+    endAll() {
+      shutDown = true;
+      tickets.clear();
+      const all = [...sessions.values()].map(accessOf);
+      sessions.clear();
+      return all;
     },
     storedKeys() {
       return [...tickets.keys(), ...sessions.keys()];

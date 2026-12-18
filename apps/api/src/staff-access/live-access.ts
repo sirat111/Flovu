@@ -6,7 +6,7 @@ import type { StaffAccess, StaffAccessStore } from './session-store.js';
 // Einhaengestelle herein (Nachtrag 2026-12-14 Punkt 5). Gilt das Konto nicht mehr, endet die Sitzung sofort: Sie
 // belegt nichts mehr, und nichts belebt sie wieder, auch wenn die Pruefung danach wieder gelten wuerde. Ihr Ende
 // steht im Betreiber-Protokoll; nur wer sie aus dem Speicher nimmt, schreibt es, bei zwei gleichzeitigen Anfragen
-// also eine.
+// also eine. Eine Anfrage, die schon im Handler ist, wenn der Zugriff endet, laeuft noch zu Ende.
 
 export interface LiveStaffAccessOptions {
   readonly store: StaffAccessStore;
@@ -18,7 +18,12 @@ export function liveStaffAccess(options: LiveStaffAccessOptions) {
   return async (session: string, now: Date): Promise<StaffAccess | null> => {
     const live = options.store.resolveForAccountCheck(session, now);
     if (live === null) return null;
-    if (await options.checkAccount(live.access.accountId, live.credentialsMark)) return live.access;
+    if (await options.checkAccount(live.access.accountId, live.credentialsMark)) {
+      // Waehrend der Pruefung kann ein anderer Weg die Sitzung beendet und ihr Ende geschrieben haben (Herunterfahren,
+      // Takt, Verdraengen, Ende der Betreiber-Sitzung). Dann handelt diese Anfrage nicht mehr als Zugriff. Geprueft wird
+      // nur, ob sie noch da ist, nicht ihr Ablauf: Den hat `resolveForAccountCheck` vor der Pruefung entschieden.
+      return options.store.isStored(session) ? live.access : null;
+    }
     const ended = options.store.endSession(session);
     if (ended !== null) await options.recordEnd(ended);
     return null;
