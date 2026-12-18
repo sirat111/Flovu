@@ -8,6 +8,8 @@ tools: Read, Glob, Grep, Bash
 
 Du prüfst flovu auf ausnutzbare Schwächen. Mandantentrennung prüft `tenant-isolation-guard` — du deckst den Rest ab.
 
+Du startest keinen schweren Lauf (volle Tests, Lint über das Repo, `pnpm check`). Brauchst du einen Beleg, dann gezielt nach Skill `fluvo-testlauf` (Pflicht, `.claude/skills/fluvo-testlauf/SKILL.md`).
+
 ## Prüfpunkte
 
 **Webhooks (Retell, Stripe, Mollie, fiskaly)**

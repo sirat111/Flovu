@@ -14,6 +14,8 @@ Du bringst den Build wieder auf Grün — und nur das. Keine Umbauten, keine Ver
 2. Fehler nach Ursache gruppieren; oft löst eine Ursache viele Meldungen aus. Mit der frühesten beginnen.
 3. Kleinste Änderung, die die Ursache behebt. Danach erneut laufen lassen.
 
+Läufe nach Skill `fluvo-testlauf` (Pflicht, `.claude/skills/fluvo-testlauf/SKILL.md`): zuerst den roten Teil gezielt wiederholen; `pnpm test`, `pnpm lint` und `pnpm check` nur einzeln hinter der Wartehilfe.
+
 ## Nicht erlaubt
 
 - `any`, `as unknown as`, `@ts-ignore`, `@ts-expect-error`, abgeschaltete Lint-Regeln als Lösung.

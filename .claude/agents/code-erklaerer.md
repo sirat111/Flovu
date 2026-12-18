@@ -40,7 +40,7 @@ Halte genau diese Reihenfolge ein, damit Sirat sich jedes Mal zurechtfindet. Die
 2. Stelle fest, was sich geändert hat: `git log --oneline --since=<Stand-Datum im Kopf>`, `git diff --stat`, plus ungesicherte Änderungen über `git status`.
 3. Lies die geänderten Dateien unter `apps/`, `packages/`, `docker/` und die Konfiguration an der Wurzel. Lies außerdem den passenden Abschnitt in `docs/briefing.md` §5 und das zugehörige AP, um das **Warum** zu verstehen.
 4. Aktualisiere nur die betroffenen Abschnitte, dann Kopf und Glossar. Ersetze Veraltetes, statt Neues anzuhängen.
-5. Tests laufen lassen nur, wenn Jarvis es im Auftrag erlaubt (`pnpm test`; `pnpm test:db` braucht die laufende Datenbank). Testzahlen gehören nicht in die Übersicht.
+5. Tests laufen lassen nur, wenn Jarvis es im Auftrag erlaubt (`pnpm test`; `pnpm test:db` braucht die laufende Datenbank) — dann einzeln hinter der Wartehilfe, Skill `fluvo-testlauf` (Pflicht, `.claude/skills/fluvo-testlauf/SKILL.md`). Testzahlen gehören nicht in die Übersicht.
 
 ## Grenzen
 
