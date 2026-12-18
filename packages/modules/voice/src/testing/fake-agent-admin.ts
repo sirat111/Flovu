@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import type { AgentSpec, VoiceAgentAdminError } from '@fluvo/schemas';
+import type { AgentSpec, FallbackAgentSpec, VoiceAgentAdminError } from '@fluvo/schemas';
 import type {
   VoiceAgentAdmin,
   VoiceAgentAdminFailure,
@@ -8,40 +8,49 @@ import type {
   VoiceAgentLiveResult,
 } from '../agent-admin.js';
 import {
+  buildFallbackSetup,
   buildRetellSetup,
+  checkFallbackSetup,
   checkRetellSetup,
+  FALLBACK_TEMPLATE_VERSION,
   TEMPLATE_VERSION,
 } from '../providers/retell/template/index.js';
 
 // Attrappe des Anbieters für Tests und Vorführung: hält dieselben Regeln ein wie der echte Adapter (Prüfliste vor dem
 // Senden, Versionen wie beim Anbieter), schreibt jeden Aufruf mit und kann Fehler je Aufruf einspielen, auch solche,
 // nach denen die Änderung beim Anbieter trotzdem (ganz oder halb) ausgeführt ist. Ohne Netz und ohne Uhr: Eine Frist
-// zum Schreiben nimmt sie an, prüft sie aber nicht.
+// zum Schreiben nimmt sie an, prüft sie aber nicht. Dieselbe Attrappe gibt es für den Notfall-Agenten
+// (`createFakeFallbackAgentAdmin`), mit dessen Vorlage und Prüfliste; `S` ist die Beschreibung des Agenten.
 
 export type FakeAgentAdminMethod =
   'createAgent' | 'writeDraft' | 'publish' | 'readBack' | 'checkLive';
 
-export interface FakeAgentAdminCall {
+export interface FakeAdminCall<S> {
   readonly method: FakeAgentAdminMethod;
   // Agent beim Anbieter; beim Anlegen erst nach Erfolg bekannt, sonst `null`.
   readonly agentId: string | null;
-  readonly spec: AgentSpec | null;
+  readonly spec: S | null;
   readonly version: number | null;
   // Antwort des Prüfers zum Zeitpunkt des Aufrufs; ohne Prüfer `false`.
   readonly inTransaction: boolean;
 }
 
+export type FakeAgentAdminCall = FakeAdminCall<AgentSpec>;
+export type FakeFallbackAgentAdminCall = FakeAdminCall<FallbackAgentSpec>;
+
 // Stand eines Agenten bei der Attrappe.
-export interface FakeAgentState {
+export interface FakeState<S> {
   readonly agentId: string;
   readonly flowId: string;
   // Neueste Version des Agenten.
   readonly latestVersion: number;
   readonly publishedVersions: readonly number[];
   // Zuletzt geschriebener Stand je Version: am Agenten und im Ablauf. Nach einem halben Schreiben weichen sie ab.
-  readonly specs: ReadonlyMap<number, AgentSpec>;
-  readonly flowSpecs: ReadonlyMap<number, AgentSpec>;
+  readonly specs: ReadonlyMap<number, S>;
+  readonly flowSpecs: ReadonlyMap<number, S>;
 }
+
+export type FakeAgentState = FakeState<AgentSpec>;
 
 export interface FakeFailureOptions {
   readonly httpStatus?: number;
@@ -55,8 +64,8 @@ export interface FakeAgentAdminOptions {
   readonly inTransaction?: () => Promise<boolean>;
 }
 
-export interface FakeAgentAdmin extends VoiceAgentAdmin {
-  readonly calls: readonly FakeAgentAdminCall[];
+export interface FakeAdmin<S> extends VoiceAgentAdmin<S> {
+  readonly calls: readonly FakeAdminCall<S>[];
   // Die Frist jedes Schreibens eines Entwurfs, in Millisekunden seit 1970; ohne Frist `undefined`.
   readonly deadlines: readonly (number | undefined)[];
   // Der nächste Aufruf dieser Methode scheitert mit diesem Code; mehrfach aufgerufen, der Reihe nach.
@@ -67,20 +76,23 @@ export interface FakeAgentAdmin extends VoiceAgentAdmin {
   ): void;
   // Läuft während des nächsten Aufrufs dieser Methode, bevor er antwortet; einmal.
   duringNext(method: FakeAgentAdminMethod, hook: () => Promise<void>): void;
-  agent(agentId: string): FakeAgentState | undefined;
+  agent(agentId: string): FakeState<S> | undefined;
   // Ändert eine Version von außen, wie eine Hand im Dashboard: Agent und Ablauf tragen danach diesen Stand. Kein Aufruf.
-  tamper(agentId: string, version: number, spec: AgentSpec): void;
+  tamper(agentId: string, version: number, spec: S): void;
   // Veröffentlicht außerhalb von fluvo eine neue Version mit dem Stand der neuesten. Kein Aufruf.
   publishForeign(agentId: string): void;
 }
 
-interface MutableAgent {
+export type FakeAgentAdmin = FakeAdmin<AgentSpec>;
+export type FakeFallbackAgentAdmin = FakeAdmin<FallbackAgentSpec>;
+
+interface MutableAgent<S> {
   readonly agentId: string;
   readonly flowId: string;
   latestVersion: number;
   readonly publishedVersions: number[];
-  readonly specs: Map<number, AgentSpec>;
-  readonly flowSpecs: Map<number, AgentSpec>;
+  readonly specs: Map<number, S>;
+  readonly flowSpecs: Map<number, S>;
 }
 
 interface Failure {
@@ -117,11 +129,15 @@ const newId = (prefix: string): string => `${prefix}_${randomUUID().replaceAll('
 const passesChecklist = (spec: AgentSpec): boolean =>
   checkRetellSetup(buildRetellSetup(spec)).length === 0;
 
+const passesFallbackChecklist = (spec: FallbackAgentSpec): boolean =>
+  checkFallbackSetup(buildFallbackSetup(spec), { transferNumber: spec.transfer_number }).length ===
+  0;
+
 // Gegenprobe gegen den geschriebenen Stand: Agent und Ablauf müssen beide dem Soll entsprechen.
-function compare(
-  agent: MutableAgent | undefined,
+function compare<S>(
+  agent: MutableAgent<S> | undefined,
   version: number,
-  spec: AgentSpec,
+  spec: S,
 ): VoiceAgentAdminResult<Record<never, never>> {
   const written = agent?.specs.get(version);
   const flow = agent?.flowSpecs.get(version);
@@ -133,10 +149,10 @@ function compare(
 
 // Was live ist, wie der Adapter: unbekannte Version `not_found`, eine neuere oder keine veröffentlicht
 // `foreign_publish`, sonst die Gegenprobe.
-function liveOf(
-  agent: MutableAgent | undefined,
+function liveOf<S>(
+  agent: MutableAgent<S> | undefined,
   version: number,
-  spec: AgentSpec,
+  spec: S,
 ): VoiceAgentLiveResult {
   if (agent === undefined || !agent.specs.has(version)) return fail('not_found');
   const newer = agent.publishedVersions.some((v) => v > version);
@@ -146,7 +162,7 @@ function liveOf(
   return compare(agent, version, spec);
 }
 
-function tamperWith(agent: MutableAgent | undefined, version: number, spec: AgentSpec): void {
+function tamperWith<S>(agent: MutableAgent<S> | undefined, version: number, spec: S): void {
   if (agent === undefined || !agent.specs.has(version)) {
     throw new Error('tamper: Agent oder Version unbekannt');
   }
@@ -154,7 +170,7 @@ function tamperWith(agent: MutableAgent | undefined, version: number, spec: Agen
   agent.flowSpecs.set(version, spec);
 }
 
-function publishForeignOn(agent: MutableAgent | undefined): void {
+function publishForeignOn<S>(agent: MutableAgent<S> | undefined): void {
   const latest = agent?.specs.get(agent.latestVersion);
   const latestFlow = agent?.flowSpecs.get(agent.latestVersion);
   if (agent === undefined || latest === undefined || latestFlow === undefined) {
@@ -167,11 +183,25 @@ function publishForeignOn(agent: MutableAgent | undefined): void {
 }
 
 export function createFakeAgentAdmin(options: FakeAgentAdminOptions = {}): FakeAgentAdmin {
-  const calls: FakeAgentAdminCall[] = [];
+  return createFakeAdmin(TEMPLATE_VERSION, passesChecklist, options);
+}
+
+export function createFakeFallbackAgentAdmin(
+  options: FakeAgentAdminOptions = {},
+): FakeFallbackAgentAdmin {
+  return createFakeAdmin(FALLBACK_TEMPLATE_VERSION, passesFallbackChecklist, options);
+}
+
+function createFakeAdmin<S>(
+  templateVersion: number,
+  passes: (spec: S) => boolean,
+  options: FakeAgentAdminOptions,
+): FakeAdmin<S> {
+  const calls: FakeAdminCall<S>[] = [];
   const deadlines: (number | undefined)[] = [];
   const failures = new Map<FakeAgentAdminMethod, Failure[]>();
   const hooks = new Map<FakeAgentAdminMethod, () => Promise<void>>();
-  const agents = new Map<string, MutableAgent>();
+  const agents = new Map<string, MutableAgent<S>>();
 
   // Gemeinsamer Anfang jedes Aufrufs: Prüfer fragen, Haken laufen lassen, eingespielten Fehler holen.
   async function begin(method: FakeAgentAdminMethod): Promise<{
@@ -188,13 +218,13 @@ export function createFakeAgentAdmin(options: FakeAgentAdminOptions = {}): FakeA
     return { inTransaction, failure: failures.get(method)?.shift() };
   }
 
-  const record = (call: FakeAgentAdminCall): void => {
+  const record = (call: FakeAdminCall<S>): void => {
     calls.push(call);
   };
 
   return {
     provider: 'retell',
-    templateVersion: TEMPLATE_VERSION,
+    templateVersion,
     calls,
     deadlines,
 
@@ -224,8 +254,7 @@ export function createFakeAgentAdmin(options: FakeAgentAdminOptions = {}): FakeA
     async createAgent(spec) {
       const { inTransaction, failure } = await begin('createAgent');
       const created =
-        (failure === undefined || failure.options.takesEffect !== undefined) &&
-        passesChecklist(spec);
+        (failure === undefined || failure.options.takesEffect !== undefined) && passes(spec);
       const agentId = created ? newId('agent') : null;
       record({
         method: 'createAgent',
@@ -256,7 +285,7 @@ export function createFakeAgentAdmin(options: FakeAgentAdminOptions = {}): FakeA
       record({ method: 'writeDraft', agentId: ref.agentId, spec, version: null, inTransaction });
       if (failure !== undefined && failure.options.takesEffect === undefined)
         return failed(failure);
-      if (!passesChecklist(spec)) return fail('setup_rejected');
+      if (!passes(spec)) return fail('setup_rejected');
       const agent = agents.get(ref.agentId);
       if (agent === undefined) return fail('not_found');
       // Wie beim Anbieter: Eine veröffentlichte Version bleibt, geschrieben wird in einen neuen Entwurf.

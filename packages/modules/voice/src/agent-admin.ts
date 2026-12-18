@@ -1,4 +1,9 @@
-import type { AgentSpec, VoiceAgentAdminError, VoiceProviderName } from '@fluvo/schemas';
+import type {
+  AgentSpec,
+  FallbackAgentSpec,
+  VoiceAgentAdminError,
+  VoiceProviderName,
+} from '@fluvo/schemas';
 
 // Verwaltung eines Agenten beim Telefon-Anbieter (Regel 10, ADR 0068), ohne Anbieter-Formen: anlegen, Entwurf schreiben,
 // veröffentlichen, zurücklesen. Jeder Aufruf schickt den vollständigen Soll-Stand aus der `AgentSpec`, nie eine
@@ -48,12 +53,13 @@ export type VoiceAgentLiveResult =
   | { readonly ok: false; readonly error: 'foreign_publish' }
   | VoiceAgentAdminFailure;
 
-export interface VoiceAgentAdmin {
+// `S`: die Beschreibung des Agenten, nach der der Adapter baut; ohne Angabe die des Bestell-Agenten.
+export interface VoiceAgentAdmin<S = AgentSpec> {
   readonly provider: VoiceProviderName;
   // Version der Vorlage, nach der dieser Adapter baut; steht im Abgleich-Stand und im Fingerabdruck.
   readonly templateVersion: number;
   // Legt Ablauf und Agent als Entwurf an. Wird nie von selbst wiederholt.
-  createAgent(spec: AgentSpec): Promise<
+  createAgent(spec: S): Promise<
     VoiceAgentAdminResult<{
       readonly agentId: string;
       readonly flowId: string;
@@ -65,7 +71,7 @@ export interface VoiceAgentAdmin {
   // (`live_flow_shared`). Zeigt der Agent auf einen anderen Ablauf: `verify_mismatch`.
   writeDraft(
     ref: VoiceAgentRef,
-    spec: AgentSpec,
+    spec: S,
     options?: WriteDraftOptions,
   ): Promise<VoiceAgentAdminResult<{ readonly draftVersion: number }>>;
   // Veröffentlicht genau diese Version und prüft danach, dass sie veröffentlicht ist; eine schon veröffentlichte wird
@@ -80,13 +86,12 @@ export interface VoiceAgentAdmin {
   readBack(
     ref: VoiceAgentRef,
     version: number,
-    spec: AgentSpec,
+    spec: S,
   ): Promise<VoiceAgentAdminResult<Record<never, never>>>;
   // Prüft, was live ist, nur lesend: Keine neuere Version ist veröffentlicht, diese Version ist es, und sie liest sich
   // zurück wie die Gegenprobe. Ändert beim Anbieter nichts.
-  checkLive(
-    ref: VoiceAgentRef,
-    publishedVersion: number,
-    spec: AgentSpec,
-  ): Promise<VoiceAgentLiveResult>;
+  checkLive(ref: VoiceAgentRef, publishedVersion: number, spec: S): Promise<VoiceAgentLiveResult>;
 }
+
+// Derselbe Port für den Notfall-Agenten: eigene Beschreibung mit der zweiten Nummer, eigene Vorlage.
+export type VoiceFallbackAgentAdmin = VoiceAgentAdmin<FallbackAgentSpec>;

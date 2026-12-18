@@ -75,9 +75,9 @@ function rig(fake: FakeAgentAdmin = createFakeAgentAdmin()): Rig {
     registerVoiceModule(ctx, {
       drift: {
         deps,
-        listDueTenants: async (now, limit) => {
+        listDueTenants: async (now, role, limit) => {
           limits.push(limit);
-          const all = await listTenantsWithDueVoiceDrift(now, 100_000);
+          const all = await listTenantsWithDueVoiceDrift(now, role, 100_000);
           return all.filter((t) => mine.has(t)).slice(0, limit);
         },
       },

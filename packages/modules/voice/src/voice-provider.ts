@@ -2,6 +2,8 @@ import type {
   VoiceCallEvent,
   VoiceCallEventRejection,
   VoiceFunctionCall,
+  VoiceInboundDecision,
+  VoiceInboundReading,
   VoiceProviderName,
 } from '@fluvo/schemas';
 
@@ -35,4 +37,8 @@ export interface VoiceProvider {
   readCallEvent(body: unknown): VoiceCallEventReading;
   // Ein Funktionsaufruf der KI aus dem schon gelesenen JSON; `undefined`, wenn der Body nicht die erwartete Form hat.
   parseFunctionCall(body: unknown): VoiceFunctionCall | undefined;
+  // Die Frage vor dem Abheben aus dem schon gelesenen JSON, ohne Rufnummer und ohne SIP-Kopfzeilen.
+  readInboundCall(body: unknown): VoiceInboundReading;
+  // Die Entscheidung als Antwort-Body in den Bytes, die der Anbieter erwartet.
+  inboundResponse(decision: VoiceInboundDecision): string;
 }

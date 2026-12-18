@@ -44,13 +44,26 @@ export {
   callerPhoneOf,
   parseRetellFunctionCall,
   readRetellCallEvent,
+  readRetellInboundCall,
+  retellInboundResponse,
   type RetellProviderConfig,
   buildRetellSetup,
   checkRetellSetup,
   RETELL_MODEL,
   RETELL_TEMPLATE_VERSION,
+  buildFallbackSetup,
+  checkFallbackSetup,
+  RETELL_FALLBACK_TEMPLATE_VERSION,
+  type FallbackSetupExpectation,
 } from './providers/retell/index.js';
-export { recordCallStarted, recordCallEndedDiscardingQuotes } from './call-log.js';
+export {
+  recordCallStarted,
+  recordCallEndedDiscardingQuotes,
+  recordWebhookDecision,
+  readWebhookDecision,
+  type WebhookDecisionResult,
+} from './call-log.js';
+export { decideInbound, inboundVariables, type InboundState } from './inbound-decision.js';
 export { registerVoiceAgent, type RegisterVoiceAgentInput } from './register-agent.js';
 export { revokeVoiceAgent, type RevokeVoiceAgentInput } from './revoke-agent.js';
 export {
@@ -62,6 +75,15 @@ export {
   type AgentSpecInput,
   type ReadAgentSpecOptions,
 } from './agent-spec.js';
+export {
+  fallbackAgentSpecFingerprint,
+  fallbackAgentSpecFrameFingerprint,
+  fallbackAgentSpecOf,
+  readFallbackAgentSpec,
+  type FallbackAgentSpecInput,
+  type ReadFallbackAgentSpecOptions,
+  type ReadTransferNumber,
+} from './fallback-agent-spec.js';
 export type {
   VoiceAgentAdmin,
   VoiceAgentAdminFailure,
@@ -69,18 +91,25 @@ export type {
   VoiceAgentLeftovers,
   VoiceAgentLiveResult,
   VoiceAgentRef,
+  VoiceFallbackAgentAdmin,
   WriteDraftOptions,
 } from './agent-admin.js';
 export {
   createRetellAgentAdmin,
+  createRetellFallbackAgentAdmin,
   createRetellClient,
   RETELL_ADMIN_BASE_URL,
   type RetellAgentAdminConfig,
   type RetellClient,
 } from './providers/retell/admin.js';
 export { createVoiceAgent } from './create-agent.js';
-export { shouldAutoPublish, syncVoiceAgent, type AutoPublishInput } from './sync-agent.js';
-export { publishVoiceAgent } from './publish-agent.js';
+export {
+  combineSyncResults,
+  shouldAutoPublish,
+  syncVoiceAgent,
+  type AutoPublishInput,
+} from './sync-agent.js';
+export { combinePublishResults, publishVoiceAgent } from './publish-agent.js';
 export {
   syncBackoff,
   syncBackoffAfter,
@@ -88,6 +117,7 @@ export {
   type SyncBackoff,
   type SyncVoiceAgentOptions,
   type VoiceAgentSyncDeps,
+  type VoiceFallbackSyncDeps,
 } from './sync-state.js';
 export {
   registerVoiceModule,
@@ -101,6 +131,7 @@ export {
   markedMenuEventTypes,
   marksMenuEvent,
   markVoiceSyncForMenuChange,
+  markVoiceSyncForTransferPhoneChange,
   menuEventEffect,
   type MenuEventEffect,
   type MenuEventType,
@@ -115,6 +146,7 @@ export {
 export {
   checkDriftInScope,
   DRIFT_TIMER,
+  FALLBACK_DRIFT_TIMER,
   type ListDueVoiceDriftTenants,
   type VoiceDriftTimerOptions,
 } from './drift-check.js';

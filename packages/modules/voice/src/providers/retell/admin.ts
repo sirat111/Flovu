@@ -7,6 +7,7 @@ import {
   RetellErrorBodySchema,
   RetellFlowVersionSchema,
   type AgentSpec,
+  type FallbackAgentSpec,
   type RetellAgentState,
   type RetellAgentVersion,
   type RetellAgentVersionSummary,
@@ -20,8 +21,17 @@ import type {
   VoiceAgentLeftovers,
   VoiceAgentLiveResult,
   VoiceAgentRef,
+  VoiceFallbackAgentAdmin,
+  WriteDraftOptions,
 } from '../../agent-admin.js';
-import { buildRetellSetup, checkRetellSetup, TEMPLATE_VERSION } from './template/index.js';
+import {
+  buildFallbackSetup,
+  buildRetellSetup,
+  checkFallbackSetup,
+  checkRetellSetup,
+  FALLBACK_TEMPLATE_VERSION,
+  TEMPLATE_VERSION,
+} from './template/index.js';
 
 // Verwaltung der Agenten bei Retell hinter `VoiceAgentAdmin`, über ein hereingereichtes `fetch`. Der Schlüssel ist ein
 // Geheimnis: nie in Ergebnis, Fehler oder Logzeile.
@@ -259,10 +269,32 @@ function unclear(answer: VoiceAgentAdminFailure): boolean {
   return UNCLEAR.has(answer.error);
 }
 
+// Eine Agenten-Art für diesen Adapter: ihre Vorlagen-Version, ihr Bauer und ihre Prüfliste. Alles andere — die
+// Verbindung, der Ablauf aus Anlegen, Schreiben, Veröffentlichen und Gegenprobe — ist für Bestell- und Notfall-Agent
+// gleich, weil beide dieselbe `RetellSetup`-Form ergeben. Die Prüfliste bekommt die Beschreibung mit, weil der
+// Notfall-Agent die zweite Nummer daraus braucht.
+interface RetellAgentVariant<S> {
+  readonly templateVersion: number;
+  build(spec: S): RetellSetup;
+  check(spec: S, setup: RetellSetup): readonly string[];
+}
+
+const ORDER_VARIANT: RetellAgentVariant<AgentSpec> = {
+  templateVersion: TEMPLATE_VERSION,
+  build: buildRetellSetup,
+  check: (_spec, setup) => checkRetellSetup(setup),
+};
+
+const FALLBACK_VARIANT: RetellAgentVariant<FallbackAgentSpec> = {
+  templateVersion: FALLBACK_TEMPLATE_VERSION,
+  build: buildFallbackSetup,
+  check: (spec, setup) => checkFallbackSetup(setup, { transferNumber: spec.transfer_number }),
+};
+
 // Die Einrichtung aus der Vorlage, nur wenn die Prüfliste sie annimmt.
-function checkedSetup(spec: AgentSpec): RetellSetup | undefined {
-  const setup = buildRetellSetup(spec);
-  return checkRetellSetup(setup).length === 0 ? setup : undefined;
+function checkedSetup<S>(variant: RetellAgentVariant<S>, spec: S): RetellSetup | undefined {
+  const setup = variant.build(spec);
+  return variant.check(spec, setup).length === 0 ? setup : undefined;
 }
 
 // Die Verbindung zu Retell: Begrenzer, Frist, Umleitungs- und Größengrenze, Wiederholung. Jede Instanz hat ihren
@@ -446,11 +478,12 @@ async function abandonFlow(
 
 type Admin = VoiceAgentAdmin;
 
-async function createAgent(
+async function createAgent<S>(
   client: RetellClient,
-  spec: AgentSpec,
+  variant: RetellAgentVariant<S>,
+  spec: S,
 ): ReturnType<Admin['createAgent']> {
-  const setup = checkedSetup(spec);
+  const setup = checkedSetup(variant, spec);
   if (setup === undefined) return failure('setup_rejected');
   const flowAnswer = await client.send('POST', '/create-conversation-flow', setup.flow);
   if (!flowAnswer.ok) return unclear(flowAnswer) ? { ...flowAnswer, uncertain: true } : flowAnswer;
@@ -508,11 +541,14 @@ async function openDraft(
     : failure('verify_mismatch');
 }
 
-async function writeDraft(
+async function writeDraft<S>(
   client: RetellClient,
-  ...[ref, spec, options = {}]: Parameters<Admin['writeDraft']>
+  variant: RetellAgentVariant<S>,
+  ref: VoiceAgentRef,
+  spec: S,
+  options: WriteDraftOptions = {},
 ): ReturnType<Admin['writeDraft']> {
-  const setup = checkedSetup(spec);
+  const setup = checkedSetup(variant, spec);
   if (setup === undefined) return failure('setup_rejected');
   const deadline = options.deadlineMs;
   const opened = await openDraft(client, ref, deadline);
@@ -579,13 +615,14 @@ async function publish(
     : { ...failure('verify_mismatch'), uncertain: true };
 }
 
-async function readBack(
+async function readBack<S>(
   client: RetellClient,
+  variant: RetellAgentVariant<S>,
   ref: VoiceAgentRef,
   version: number,
-  spec: AgentSpec,
+  spec: S,
 ): ReturnType<Admin['readBack']> {
-  const setup = buildRetellSetup(spec);
+  const setup = variant.build(spec);
   const agent = await client.getAgent(ref, version);
   if (!agent.ok) return agent;
   if (agent.agent.version !== version) return failure('unexpected_response');
@@ -611,11 +648,12 @@ async function readBack(
 
 // Was live ist, nur lesend: Die Versionsliste sagt, ob die gebuchte Version veröffentlicht und keine neuere es ist; dann
 // die Gegenprobe dieser Version. Eine Version, die in der Liste fehlt, kennt Retell nicht (`not_found`).
-async function checkLive(
+async function checkLive<S>(
   client: RetellClient,
+  variant: RetellAgentVariant<S>,
   ref: VoiceAgentRef,
   publishedVersion: number,
-  spec: AgentSpec,
+  spec: S,
 ): Promise<VoiceAgentLiveResult> {
   const listed = await listVersions(client, ref);
   if (!listed.ok) return listed;
@@ -623,22 +661,37 @@ async function checkLive(
   if (own === undefined) return failure('not_found');
   const newer = listed.versions.some((v) => v.is_published && v.version > publishedVersion);
   if (newer || !own.is_published) return { ok: false, error: 'foreign_publish' };
-  return readBack(client, ref, publishedVersion, spec);
+  return readBack(client, variant, ref, publishedVersion, spec);
 }
 
 // Mit einer Konfiguration bekommt die Verwaltung eine eigene Verbindung; mit einer Verbindung teilt sie deren
-// Begrenzer, etwa mit der Anrufliste.
-export function createRetellAgentAdmin(
+// Begrenzer, etwa mit der Anrufliste. Der Kern ist für jede Agenten-Art gleich; nur die Vorlage unterscheidet sie.
+function createAdmin<S>(
+  variant: RetellAgentVariant<S>,
   connection: RetellAgentAdminConfig | RetellClient,
-): VoiceAgentAdmin {
+): VoiceAgentAdmin<S> {
   const client = 'send' in connection ? connection : createRetellClient(connection);
   return {
     provider: 'retell',
-    templateVersion: TEMPLATE_VERSION,
-    createAgent: (spec) => createAgent(client, spec),
-    writeDraft: (ref, spec, options) => writeDraft(client, ref, spec, options),
+    templateVersion: variant.templateVersion,
+    createAgent: (spec) => createAgent(client, variant, spec),
+    writeDraft: (ref, spec, options) => writeDraft(client, variant, ref, spec, options),
     publish: (ref, version) => publish(client, ref, version),
-    readBack: (ref, version, spec) => readBack(client, ref, version, spec),
-    checkLive: (ref, version, spec) => checkLive(client, ref, version, spec),
+    readBack: (ref, version, spec) => readBack(client, variant, ref, version, spec),
+    checkLive: (ref, version, spec) => checkLive(client, variant, ref, version, spec),
   };
+}
+
+// Der Bestell-Agent.
+export function createRetellAgentAdmin(
+  connection: RetellAgentAdminConfig | RetellClient,
+): VoiceAgentAdmin {
+  return createAdmin(ORDER_VARIANT, connection);
+}
+
+// Der Notfall-Agent: dieselbe Verwaltung, eigene Vorlage mit der zweiten Nummer.
+export function createRetellFallbackAgentAdmin(
+  connection: RetellAgentAdminConfig | RetellClient,
+): VoiceFallbackAgentAdmin {
+  return createAdmin(FALLBACK_VARIANT, connection);
 }

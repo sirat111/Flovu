@@ -316,11 +316,20 @@ describe('buildApp reports the print timer as a first bon that did not print', (
 });
 
 describe('buildApp timers report under the kind of their own timer', () => {
-  // Drei Takte desselben Moduls `voice`; jeder meldet unter seiner eigenen Art, ein Takt ohne Art nur im Log.
+  // Die Takte desselben Moduls `voice`; jeder meldet unter der Art seines Takts, ein Takt ohne Art nur im Log.
+  const VOICE_TIMERS = [
+    'voice_sync',
+    'voice_fallback_sync',
+    'voice_call_audit',
+    'voice_drift',
+    'voice_fallback_drift',
+    'voice_unmapped',
+  ];
+
   function voiceTimers(failing: string) {
     const registry = createEventRegistry();
     registry.module('voice', (ctx) => {
-      for (const name of ['voice_sync', 'voice_call_audit', 'voice_drift', 'voice_unmapped']) {
+      for (const name of VOICE_TIMERS) {
         ctx.timers.every({
           name,
           intervalMs: 30_000,
@@ -345,19 +354,21 @@ describe('buildApp timers report under the kind of their own timer', () => {
     });
     try {
       await app.ready();
-      for (let i = 0; i < 4; i += 1) await ticks.fire();
+      for (const _timer of VOICE_TIMERS) await ticks.fire();
     } finally {
       await app.close();
     }
     return reports;
   }
 
-  it('the voice sync keeps server.voice_sync_failed, the call audit and the drift check report their own kind', async () => {
+  it('both voice syncs and both drift checks report the kind they share, the call audit its own', async () => {
     const reports = await reportsOfOnePass('none');
     expect(reports.map((r) => [r.kind, r.error_type]).sort()).toEqual(
       [
         ['server.voice_config_drift', 'voice_drift_notice'],
+        ['server.voice_config_drift', 'voice_fallback_drift_notice'],
         ['server.voice_metering_gap', 'voice_call_audit_notice'],
+        ['server.voice_sync_failed', 'voice_fallback_sync_notice'],
         ['server.voice_sync_failed', 'voice_sync_notice'],
       ].sort(),
     );
@@ -370,6 +381,22 @@ describe('buildApp timers report under the kind of their own timer', () => {
     expect(reports.filter((r) => r.error_type === 'tenant_failed')).toEqual([
       expect.objectContaining({
         kind: 'server.voice_metering_gap',
+        error_code: '23505',
+        tenant_id: TENANT_A,
+        module: 'voice',
+      }),
+    ]);
+    expect(JSON.stringify(reports)).not.toContain(FAKE_NAME);
+  });
+
+  it.each([
+    ['voice_fallback_sync', 'server.voice_sync_failed'],
+    ['voice_fallback_drift', 'server.voice_config_drift'],
+  ])('a failing restaurant of %s is reported as %s, without text', async (timer, kind) => {
+    const reports = await reportsOfOnePass(timer);
+    expect(reports.filter((r) => r.error_type === 'tenant_failed')).toEqual([
+      expect.objectContaining({
+        kind,
         error_code: '23505',
         tenant_id: TENANT_A,
         module: 'voice',

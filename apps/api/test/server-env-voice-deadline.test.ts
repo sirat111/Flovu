@@ -61,14 +61,24 @@ describe('voiceInputsOf: the deadline reaches the inputs of Retell', () => {
     retellApiKeys: ['key_unecht_0123456789abcdef'],
     retellSourceIps: ['198.51.100.7'],
   };
+  // Die Naehte des Eingangs vor dem Abheben; was sie lesen, prueft voice-retell-inbound-wiring.db.test.ts.
+  const INBOUND = {
+    isAiIntakeActive: expect.any(Function),
+    readTransferPhone: expect.any(Function),
+    isIntakeDeviceReachable: expect.any(Function),
+  };
 
   it('hands the deadline from the environment to the route for test restaurants only', () => {
     const config = parseServerEnv({ [NAME]: '1' });
-    expect(voiceInputsOf(VOICE, config)).toEqual({ ...VOICE, testCreateOrderDeadlineMs: 1 });
+    expect(voiceInputsOf(VOICE, config)).toEqual({
+      ...VOICE,
+      inbound: INBOUND,
+      testCreateOrderDeadlineMs: 1,
+    });
   });
 
   it('hands no deadline for test restaurants on without the variable', () => {
-    expect(voiceInputsOf(VOICE, parseServerEnv({}))).toEqual(VOICE);
+    expect(voiceInputsOf(VOICE, parseServerEnv({}))).toEqual({ ...VOICE, inbound: INBOUND });
   });
 });
 

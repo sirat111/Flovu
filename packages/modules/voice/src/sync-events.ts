@@ -4,6 +4,7 @@ import {
   OrderEventTypeSchema,
   type DispatchedEvent,
   type OrderEventType,
+  type VoiceAgentRole,
 } from '@fluvo/schemas';
 
 // Kartenereignisse und der Abgleich mit dem Anbieter (ADR 0068 Punkt 6): Jede Art, die ein Kartenbefehl schreibt, ist
@@ -81,27 +82,51 @@ export function marksMenuEvent(event: Pick<DispatchedEvent, 'type' | 'payload'>)
   return !price.success || price.data.from === null;
 }
 
-// Handler am Verteiler: markiert den Abgleich-Stand des Restaurants als zu prüfen. Gilt nur für die Transaktion des
+// Prüft, dass das Ereignis zum Restaurant der Transaktion gehört, und wirft sonst. Gilt nur für die Transaktion des
 // Verteilers, also das Restaurant, unter dem sie läuft; ein Ereignis eines anderen Restaurants ist ein Fehler der
-// Zustellung und wird geworfen. Zähler hoch, damit ein gleichzeitig laufender Abgleich die Änderung sieht. Eine
-// verspätete Zustellung eines älteren Ereignisses schiebt die letzte Änderung nie zurück, zieht aber den Beginn des
-// offenen Abgleichs vor. Die Zeit der letzten Buchung folgt dem Ereignis, nie der Uhr der Datenbank, und rückt nie
-// zurück. Ein aufgegebener oder widerrufener Stand bleibt, wie er ist.
-export async function markVoiceSyncForMenuChange(tx: Tx, event: DispatchedEvent): Promise<void> {
+// Zustellung.
+async function assertOwnTenant(tx: Tx, event: DispatchedEvent, where: string): Promise<void> {
   const scope = await tx.execute<{ tenant_id: string }>(
     sql`select current_setting('app.tenant_id') as tenant_id`,
   );
   if (scope.rows[0]?.tenant_id !== event.tenant_id) {
-    throw new Error('markVoiceSyncForMenuChange: event of another tenant');
+    throw new Error(`${where}: event of another tenant`);
   }
-  if (!marksMenuEvent(event)) return;
-  const occurred = sql`${event.occurred_at}::timestamptz`;
+}
+
+// Markiert den Abgleich-Stand des Agenten einer Rolle als zu prüfen. Zähler hoch, damit ein gleichzeitig laufender
+// Abgleich die Änderung sieht. Eine verspätete Zustellung eines älteren Ereignisses schiebt die letzte Änderung nie
+// zurück, zieht aber den Beginn des offenen Abgleichs vor. Die Zeit der letzten Buchung folgt dem Ereignis, nie der Uhr
+// der Datenbank, und rückt nie zurück. Ein aufgegebener oder widerrufener Stand bleibt, wie er ist. Ohne Agent dieser
+// Rolle geschieht nichts.
+async function markRole(tx: Tx, occurredAt: string, role: VoiceAgentRole): Promise<void> {
+  const occurred = sql`${occurredAt}::timestamptz`;
   await tx.execute(
     sql`update voice_agent_syncs
            set change_seq = change_seq + 1, status = 'pending',
                changed_at = greatest(coalesce(changed_at, ${occurred}), ${occurred}),
                pending_since = least(coalesce(pending_since, ${occurred}), ${occurred}),
                updated_at = greatest(updated_at, ${occurred})
-         where tenant_id = current_setting('app.tenant_id')::uuid and status in ('pending', 'synced')`,
+         where tenant_id = current_setting('app.tenant_id')::uuid and status in ('pending', 'synced')
+           and voice_agent_id in (
+             select id from voice_agents
+              where tenant_id = current_setting('app.tenant_id')::uuid and role = ${role})`,
   );
+}
+
+// Handler am Verteiler für Kartenereignisse: markiert nur den Stand des Bestell-Agenten (die Karte geht nur in ihn).
+export async function markVoiceSyncForMenuChange(tx: Tx, event: DispatchedEvent): Promise<void> {
+  await assertOwnTenant(tx, event, 'markVoiceSyncForMenuChange');
+  if (!marksMenuEvent(event)) return;
+  await markRole(tx, event.occurred_at, 'order');
+}
+
+// Handler am Verteiler für eine neue zweite Nummer: markiert nur den Stand des Notfall-Agenten, der die Nummer fest
+// trägt. Ohne Notfall-Agent geschieht nichts. Läuft auch ohne Einstellungen für den Abgleich.
+export async function markVoiceSyncForTransferPhoneChange(
+  tx: Tx,
+  event: DispatchedEvent,
+): Promise<void> {
+  await assertOwnTenant(tx, event, 'markVoiceSyncForTransferPhoneChange');
+  await markRole(tx, event.occurred_at, 'fallback');
 }

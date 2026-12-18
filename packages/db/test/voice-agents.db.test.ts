@@ -34,8 +34,8 @@ describe('resolveVoiceAgent — agent id of the provider to restaurant, before a
   });
 
   it('resolves each agent to exactly its own restaurant', async () => {
-    expect(await resolveVoiceAgent('retell', agentA)).toEqual({ tenant_id: a.id });
-    expect(await resolveVoiceAgent('retell', agentB)).toEqual({ tenant_id: b.id });
+    expect(await resolveVoiceAgent('retell', agentA)).toEqual({ tenant_id: a.id, role: 'order' });
+    expect(await resolveVoiceAgent('retell', agentB)).toEqual({ tenant_id: b.id, role: 'order' });
   });
 
   it('returns null for an unknown agent', async () => {

@@ -146,6 +146,20 @@ async function callWithoutStart(t: string, createdAt: Date): Promise<string> {
   return callId;
 }
 
+// Eine Zeile, wie der Eingang sie fuer einen vor dem Abheben abgelehnten Anruf anlegt: nur die Entscheidung, nie ein
+// Gespraech beim Anbieter.
+async function rejectedCall(t: string, createdAt: Date): Promise<string> {
+  const callId = fakeProviderId('call_audit');
+  await runAsTenant(migrator, t, async () => {
+    await migrator.query(
+      `insert into voice_calls (tenant_id, provider, provider_call_id, created_at, webhook_decision)
+       values ($1, 'retell', $2, $3, 'reject')`,
+      [t, callId, createdAt],
+    );
+  });
+  return callId;
+}
+
 // Stand des Abgleichs, wie ein frueherer Lauf ihn hinterliess.
 async function seedAudit(t: string, checkedUntil: Date | null, lastRun: Date): Promise<void> {
   await runAsTenant(migrator, t, async () => {
@@ -433,6 +447,19 @@ describe('the call audit', () => {
       started_at: at(-hours(3)),
       duration_seconds: 200,
     });
+  });
+
+  it('a call rejected before pickup is no open call: never end_unknown, nothing changed', async () => {
+    const r = rig();
+    const { t } = await restaurant(r);
+    const rejected = await rejectedCall(t, at(-hours(2)));
+    const before = await voiceCallsOf(migrator, t);
+
+    const summary = await passAt(r, T0);
+
+    expect(noticesOf(summary, t)).toEqual([]);
+    expect(await voiceCallsOf(migrator, t)).toEqual(before);
+    expect((await callOf(t, rejected))?.ended_at).toBeNull();
   });
 
   it('a truncated list counts as checked only up to its last start, and the restaurant stays due', async () => {
