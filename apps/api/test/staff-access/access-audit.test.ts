@@ -530,11 +530,12 @@ describe('one end per session', () => {
     h.clock.advance(STAFF_ACCESS_IDLE_MS);
     await enter(h, RESTAURANT_B);
     await h.ticks.fire();
-    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A, 'displaced')]);
+    // Eine schon abgelaufene Sitzung endet immer mit `expired`, auch wenn ein neues Ticket sie herausnimmt.
+    expect(endedEntries(h)).toEqual([ended(RESTAURANT_A, 'expired')]);
     h.clock.advance(STAFF_ACCESS_IDLE_MS);
     await h.ticks.fire();
     expect(endedEntries(h)).toEqual([
-      ended(RESTAURANT_A, 'displaced'),
+      ended(RESTAURANT_A, 'expired'),
       ended(RESTAURANT_B, 'expired'),
     ]);
   });

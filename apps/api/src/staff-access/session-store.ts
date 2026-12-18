@@ -1,4 +1,5 @@
 import type { RandomBytes } from '@fluvo/core';
+import type { CustomerAccessSessionEndReason } from '@fluvo/schemas';
 import { createHash } from 'node:crypto';
 
 // Zugriff des Betreibers auf den Betrieb eines Restaurants (ADR 0075 Punkt 1 und 2, Nachtrag 2026-12-14 Punkt 5):
@@ -41,37 +42,72 @@ export interface OpenStaffAccess extends CheckableStaffAccess {
   readonly handle: string;
 }
 
+// Eine Sitzung, wie ein Weg sie zum Beenden aus dem Speicher nimmt. `expired`: Sie war in diesem Augenblick schon
+// abgelaufen (Leerlauf oder absoluter Deckel), nur noch nicht aufgeraeumt; ihr Ende heisst dann immer `expired`, gleich
+// welcher Weg sie nahm. Das weiss nur, wer beim Herausnehmen die Uhr mitgibt; einer laufenden Sitzung fehlt die Angabe.
+export interface TakenStaffAccess extends StaffAccess {
+  readonly expired?: true;
+}
+
 export interface RedeemedStaffAccess {
   readonly session: string;
   readonly access: StaffAccess;
   // Die Sitzung, die das Einloesen beendet hat, damit der Aufrufer ihr Ende protokollieren kann.
-  readonly ended: StaffAccess | null;
+  readonly ended: TakenStaffAccess | null;
 }
+
+// Eine Sitzung, deren Beginn noch geschrieben wird. Sie ist nur vorgemerkt: Kein anderer Weg sieht oder beendet sie,
+// bis `commit` sie anlegt. Traegt den Sitzungswert und darf deshalb nie in einen Logger oder eine Meldung.
+export type PendingStaffAccess = RedeemedStaffAccess;
+
+// Warum eine vorgemerkte Sitzung nicht mehr angelegt wird: Das Ende der Betreiber-Sitzung, das Herunterfahren oder ein
+// neueres Ticket desselben Kontos hat sie gestrichen. Der Aufrufer schreibt dann nach dem Beginn genau dieses Ende.
+export type StaffAccessCommit =
+  | { readonly ok: true }
+  | {
+      readonly ok: false;
+      readonly reason: Extract<
+        CustomerAccessSessionEndReason,
+        'operator_session_ended' | 'shutdown' | 'displaced'
+      >;
+    };
 
 export interface StaffAccessStore {
   // Macht ein aelteres, noch offenes Ticket des Kontos ungueltig; eine laufende Sitzung bleibt.
   issueTicket(target: StaffAccessTarget, now: Date): string;
-  // Einmalig. Erst hier endet eine laufende Sitzung des Kontos (ein Restaurant gleichzeitig, ADR 0075 Punkt 8.5):
-  // Ein nie abgeschicktes Ticket soll keinen laufenden Zugriff abbrechen.
+  // Einmalig: Das Ticket ist danach verbraucht, gleich wie es weitergeht. Erst hier endet eine laufende Sitzung des
+  // Kontos (ein Restaurant gleichzeitig, ADR 0075 Punkt 8.5), denn ein nie abgeschicktes Ticket soll keinen laufenden
+  // Zugriff abbrechen. Die neue Sitzung ist nur vorgemerkt, bis `commit` oder `abandon`; je Konto hoechstens eine, eine
+  // aeltere vorgemerkte ist damit verdraengt.
+  reserveTicket(ticket: string, now: Date): PendingStaffAccess | null;
+  // Nach dem geschriebenen Beginn: legt die vorgemerkte Sitzung an, ausser ein anderer Weg hat sie inzwischen gestrichen.
+  commit(pending: PendingStaffAccess): StaffAccessCommit;
+  // Der Beginn liess sich nicht schreiben: Die vorgemerkte Sitzung verschwindet ohne Ende, auch eine gestrichene.
+  abandon(pending: PendingStaffAccess): void;
+  // Vormerken und sofort anlegen, ohne Beginn dazwischen. Nur fuer Aufrufer, die keinen Beginn schreiben; der
+  // Einloese-Weg nimmt `reserveTicket` und `commit`.
   redeemTicket(ticket: string, now: Date): RedeemedStaffAccess | null;
   // Jede gueltige Nutzung verlaengert den Leerlauf, nie den absoluten Deckel.
   resolve(session: string, now: Date): StaffAccess | null;
   // Wie `resolve`, dazu der Stand der Zugangsdaten des Tickets fuer die Kontopruefung je Anfrage.
   resolveForAccountCheck(session: string, now: Date): CheckableStaffAccess | null;
-  endSession(session: string): StaffAccess | null;
+  // Die Wege, die eine Sitzung zum Beenden herausnehmen, geben die Uhr mit, damit der Speicher eine schon abgelaufene
+  // markiert (`TakenStaffAccess`).
+  endSession(session: string, now?: Date): TakenStaffAccess | null;
   // Steht die Sitzung noch im Speicher? Fuer den Aufrufer, der nach einer Kontopruefung, die Zeit brauchte, wissen
   // muss, ob inzwischen ein anderer Weg sie beendet hat. Keine Nutzung: verlaengert den Leerlauf nicht.
   isStored(session: string): boolean;
-  // Ende der Betreiber-Sitzung des Kontos: beendet Zugriff und offenes Ticket.
-  endForAccount(accountId: string): StaffAccess | null;
+  // Ende der Betreiber-Sitzung des Kontos: beendet Zugriff und offenes Ticket und streicht eine vorgemerkte Sitzung.
+  endForAccount(accountId: string, now?: Date): TakenStaffAccess | null;
   // Vergisst Abgelaufenes und meldet die abgelaufenen Sitzungen, jede genau einmal.
   sweep(now: Date): StaffAccess[];
   // Nicht abgelaufene Sitzungen; kein Gebrauch, verlaengert also den Leerlauf nicht.
   openSessions(now: Date): OpenStaffAccess[];
-  endByHandle(handle: string): StaffAccess | null;
+  endByHandle(handle: string, now?: Date): TakenStaffAccess | null;
   // Herunterfahren: jede Sitzung genau einmal, auch eine abgelaufene, deren Ende noch nicht gemeldet ist; Tickets
-  // verfallen. Danach entsteht keine Sitzung mehr, auch nicht aus einem spaeter ausgestellten Ticket: Ihr Ende stuende
-  // nie im Protokoll.
+  // verfallen, vorgemerkte Sitzungen sind gestrichen. Danach entsteht keine Sitzung mehr, auch nicht aus einem spaeter
+  // ausgestellten Ticket: Ihr Ende stuende nie im Protokoll. Ohne Uhr und damit ohne Markierung: Hier endet jede mit
+  // dem Grund des Herunterfahrens.
   endAll(): StaffAccess[];
   // Nur die gespeicherten Schluessel (Hashes), zum Pruefen, dass kein Klartext im Speicher liegt.
   storedKeys(): string[];
@@ -103,10 +139,75 @@ function isExpired(entry: SessionEntry, now: number): boolean {
   );
 }
 
+// Ohne Uhr kein Urteil: Dann bleibt die Sitzung unmarkiert.
+function takenOf(entry: SessionEntry, now: Date | undefined): TakenStaffAccess {
+  const access = accessOf(entry);
+  return now !== undefined && isExpired(entry, now.getTime())
+    ? { ...access, expired: true }
+    : access;
+}
+
+interface PendingEntry {
+  readonly pending: PendingStaffAccess;
+  readonly key: string;
+  readonly entry: SessionEntry;
+}
+
+type StruckReason = Extract<StaffAccessCommit, { readonly ok: false }>['reason'];
+
+// Vorgemerkte Sitzungen, je Konto hoechstens eine, fuer sich abgelegt: Kein Weg ausser `commit` und `abandon` findet
+// sie. Eine gestrichene behaelt ihren Grund, bis der Einloese-Weg ihn abholt; schwach gehalten, damit eine nie
+// abgeholte nichts festhaelt.
+function createReservations() {
+  const pendings = new Map<string, PendingEntry>();
+  const struck = new WeakMap<PendingStaffAccess, StruckReason>();
+
+  function strike(accountId: string, reason: StruckReason): void {
+    const found = pendings.get(accountId);
+    if (found === undefined) return;
+    pendings.delete(accountId);
+    struck.set(found.pending, reason);
+  }
+
+  return {
+    // Eine aeltere Vormerkung desselben Kontos ist damit verdraengt.
+    hold(found: PendingEntry): void {
+      strike(found.pending.access.accountId, 'displaced');
+      pendings.set(found.pending.access.accountId, found);
+    },
+    strike,
+    strikeAll(reason: StruckReason): void {
+      for (const accountId of [...pendings.keys()]) strike(accountId, reason);
+    },
+    // Gibt die Vormerkung zum Anlegen heraus oder nennt, warum sie gestrichen ist.
+    take(pending: PendingStaffAccess): PendingEntry | StruckReason {
+      const reason = struck.get(pending);
+      if (reason !== undefined) {
+        struck.delete(pending);
+        return reason;
+      }
+      const found = pendings.get(pending.access.accountId);
+      // Jede Vormerkung wird genau einmal angelegt, gestrichen oder aufgegeben; alles andere ist ein Fehler im Aufrufer.
+      if (found?.pending !== pending)
+        throw new Error('staff access: commit of an unknown reservation');
+      pendings.delete(pending.access.accountId);
+      return found;
+    },
+    drop(pending: PendingStaffAccess): void {
+      struck.delete(pending);
+      if (pendings.get(pending.access.accountId)?.pending === pending) {
+        pendings.delete(pending.access.accountId);
+      }
+    },
+    keys: (): string[] => [...pendings.values()].map((found) => found.key),
+  };
+}
+
 export function createStaffAccessStore(deps: RandomBytes): StaffAccessStore {
-  // Getrennte Ablagen: Ein Ticket gilt nie als Sitzung und umgekehrt.
+  // Getrennte Ablagen: Ein Ticket gilt nie als Sitzung und umgekehrt, eine vorgemerkte nie als angelegte.
   const tickets = new Map<string, TicketEntry>();
   const sessions = new Map<string, SessionEntry>();
+  const reservations = createReservations();
   let shutDown = false;
 
   const newToken = (): string => deps.randomBytes(TOKEN_BYTES).toString('base64url');
@@ -124,17 +225,48 @@ export function createStaffAccessStore(deps: RandomBytes): StaffAccessStore {
   }
 
   // Je Konto gibt es hoechstens eine Sitzung, weil Sitzungen nur aus dem Einloesen entstehen.
-  function takeSessionOf(accountId: string): StaffAccess | null {
+  function takeSessionOf(accountId: string, now: Date | undefined): TakenStaffAccess | null {
     for (const [key, entry] of sessions) {
       if (entry.accountId === accountId) {
         sessions.delete(key);
-        return accessOf(entry);
+        return takenOf(entry, now);
       }
     }
     return null;
   }
 
+  function reserveTicket(ticket: string, now: Date): PendingStaffAccess | null {
+    if (shutDown) return null;
+    const key = hashOf(ticket);
+    const entry = tickets.get(key);
+    if (entry === undefined) return null;
+    tickets.delete(key);
+    if (now.getTime() - entry.issuedAt >= STAFF_ACCESS_TICKET_MS) return null;
+    const ended = takeSessionOf(entry.accountId, now);
+    const session = newToken();
+    const reserved: SessionEntry = {
+      accountId: entry.accountId,
+      tenantId: entry.tenantId,
+      credentialsMark: entry.credentialsMark,
+      startedAt: now.getTime(),
+      lastUsedAt: now.getTime(),
+    };
+    const pending: PendingStaffAccess = { session, access: accessOf(reserved), ended };
+    reservations.hold({ pending, key: hashOf(session), entry: reserved });
+    return pending;
+  }
+
+  function commit(pending: PendingStaffAccess): StaffAccessCommit {
+    const found = reservations.take(pending);
+    if (typeof found === 'string') return { ok: false, reason: found };
+    sessions.set(found.key, found.entry);
+    return { ok: true };
+  }
+
   return {
+    reserveTicket,
+    commit,
+    abandon: (pending) => reservations.drop(pending),
     issueTicket({ accountId, tenantId, credentialsMark }, now) {
       dropTicketsOf(accountId);
       const ticket = newToken();
@@ -149,23 +281,9 @@ export function createStaffAccessStore(deps: RandomBytes): StaffAccessStore {
       return ticket;
     },
     redeemTicket(ticket, now) {
-      if (shutDown) return null;
-      const key = hashOf(ticket);
-      const entry = tickets.get(key);
-      if (entry === undefined) return null;
-      tickets.delete(key);
-      if (now.getTime() - entry.issuedAt >= STAFF_ACCESS_TICKET_MS) return null;
-      const ended = takeSessionOf(entry.accountId);
-      const session = newToken();
-      const started: SessionEntry = {
-        accountId: entry.accountId,
-        tenantId: entry.tenantId,
-        credentialsMark: entry.credentialsMark,
-        startedAt: now.getTime(),
-        lastUsedAt: now.getTime(),
-      };
-      sessions.set(hashOf(session), started);
-      return { session, access: accessOf(started), ended };
+      const pending = reserveTicket(ticket, now);
+      if (pending !== null) commit(pending);
+      return pending;
     },
     resolve(session, now) {
       const entry = useSession(session, now);
@@ -179,16 +297,17 @@ export function createStaffAccessStore(deps: RandomBytes): StaffAccessStore {
     isStored(session) {
       return sessions.has(hashOf(session));
     },
-    endSession(session) {
+    endSession(session, now) {
       const key = hashOf(session);
       const entry = sessions.get(key);
       if (entry === undefined) return null;
       sessions.delete(key);
-      return accessOf(entry);
+      return takenOf(entry, now);
     },
-    endForAccount(accountId) {
+    endForAccount(accountId, now) {
       dropTicketsOf(accountId);
-      return takeSessionOf(accountId);
+      reservations.strike(accountId, 'operator_session_ended');
+      return takeSessionOf(accountId, now);
     },
     sweep(now) {
       const at = now.getTime();
@@ -213,21 +332,22 @@ export function createStaffAccessStore(deps: RandomBytes): StaffAccessStore {
       }
       return open;
     },
-    endByHandle(handle) {
+    endByHandle(handle, now) {
       const entry = sessions.get(handle);
       if (entry === undefined) return null;
       sessions.delete(handle);
-      return accessOf(entry);
+      return takenOf(entry, now);
     },
     endAll() {
       shutDown = true;
       tickets.clear();
+      reservations.strikeAll('shutdown');
       const all = [...sessions.values()].map(accessOf);
       sessions.clear();
       return all;
     },
     storedKeys() {
-      return [...tickets.keys(), ...sessions.keys()];
+      return [...tickets.keys(), ...sessions.keys(), ...reservations.keys()];
     },
   };
 }

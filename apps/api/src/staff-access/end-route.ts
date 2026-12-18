@@ -5,8 +5,8 @@ import {
   STAFF_ACCESS_COOKIE_OPTIONS,
 } from '../plugins/auth.js';
 import { ipThrottlePreHandler, type IpThrottle } from '../throttle.js';
-import type { StaffAccessEndRecorder } from './access-audit.js';
 import { clearStaffAccessMark, clearStaffAccessMarkAlways } from './access-mark.js';
+import type { StaffAccessEnding } from './end-of-access.js';
 import type { StaffAccessStore } from './session-store.js';
 
 // „Zugriff beenden“ in der Restaurant-App (ADR 0075 Punkt 2, Nachtrag 2026-12-14 Punkt 2). Der Weg beendet die
@@ -30,7 +30,9 @@ export const STAFF_ACCESS_END_PATH = '/end';
 
 export interface StaffAccessEndOptions {
   readonly store: StaffAccessStore;
-  readonly recordEnd: StaffAccessEndRecorder;
+  // Ein Klick heisst `left`; war die Sitzung schon abgelaufen, macht die Ende-Stelle `expired` daraus. Das gilt auch,
+  // wenn die App nach einer 401 ueber diesen Weg aufraeumt.
+  readonly ending: Pick<StaffAccessEnding, 'end'>;
   readonly throttle: IpThrottle;
   readonly now: () => Date;
 }
@@ -47,8 +49,8 @@ export const staffAccessEndRoute: FastifyPluginAsync<StaffAccessEndOptions> = as
       clearStaffAccessMark(request, reply);
       return reply.code(403).send({ error: 'forbidden' });
     }
-    const ended = session === undefined ? null : opts.store.endSession(session);
-    if (ended !== null) await opts.recordEnd(ended);
+    const ended = session === undefined ? null : opts.store.endSession(session, opts.now());
+    if (ended !== null) await opts.ending.end(ended, 'left');
     reply.clearCookie(STAFF_ACCESS_COOKIE_NAME, STAFF_ACCESS_COOKIE_OPTIONS);
     clearStaffAccessMarkAlways(reply);
     if (ended === null) return reply.code(401).send({ error: 'unauthorized' });

@@ -272,8 +272,9 @@ describe('end an access session', () => {
     expect(res.statusCode).toBe(204);
     clearedCookie(res, STAFF_ACCESS_COOKIE_NAME);
     clearedCookie(res, MARK_COOKIE);
+    // Eine schon abgelaufene Sitzung endet immer mit `expired`, auch auf diesem Weg.
     expect(h.written).toEqual([
-      { event: 'ended', accountId: ACCOUNT, tenantId: RESTAURANT_A, reason: 'left' },
+      { event: 'ended', accountId: ACCOUNT, tenantId: RESTAURANT_A, reason: 'expired' },
     ]);
     expect(h.store.sweep(h.clock.deps.now())).toEqual([]);
   });

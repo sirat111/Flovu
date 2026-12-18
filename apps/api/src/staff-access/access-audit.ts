@@ -24,10 +24,11 @@ export type StaffAccessAuditEntry =
 
 export type StaffAccessAuditWrite = (entry: StaffAccessAuditEntry) => Promise<void>;
 
-// Die beendete Sitzung, wie der Speicher sie beim Beenden herausgibt.
+// Die beendete Sitzung, wie der Speicher sie beim Beenden herausgibt; `expired`, wenn sie dabei schon abgelaufen war.
 export interface EndedStaffAccess {
   readonly accountId: string;
   readonly tenantId: string;
+  readonly expired?: true;
 }
 
 // Schreibt das Ende einer Sitzung mit festem Grund und wirft nie; fuer Stellen, die nur die Sitzung kennen.

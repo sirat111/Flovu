@@ -66,10 +66,10 @@ function harness(): Harness {
   const sessions: string[] = [];
   const store: StaffAccessStore = {
     ...base,
-    redeemTicket: (ticket, now) => {
-      const redeemed = base.redeemTicket(ticket, now);
-      if (redeemed !== null) sessions.push(redeemed.session);
-      return redeemed;
+    reserveTicket: (ticket, now) => {
+      const reserved = base.reserveTicket(ticket, now);
+      if (reserved !== null) sessions.push(reserved.session);
+      return reserved;
     },
   };
   const operatorLog: StaffAccessAuditEntry[] = [];
@@ -168,7 +168,7 @@ describe('a start the restaurant log cannot write, through the whole app', () =>
     ).toEqual([]);
     expect(res.headers.location).toBeUndefined();
 
-    // Die Sitzung entstand im Speicher und ist wieder beendet: Ihr Wert öffnet nichts.
+    // Die Sitzung war im Speicher vorgemerkt und ist wieder weg: Ihr Wert öffnet nichts.
     expect(h.sessions).toHaveLength(1);
     expect(h.store.storedKeys()).toEqual([]);
     for (const value of h.sessions) {

@@ -86,7 +86,7 @@ export function createStaffAccessSweepLoop(
       return { failed: error };
     }
     if (holds) return null;
-    const ended = store.endByHandle(open.handle);
+    const ended = store.endByHandle(open.handle, now());
     if (ended !== null) await ending.end(ended, 'account_invalid');
     return null;
   }

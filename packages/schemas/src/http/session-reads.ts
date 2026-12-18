@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { BusinessDateSchema } from '../business-date.js';
+import { OperatorReturnUrlSchema } from '../operator-customers.js';
 import { StaffAccessTicketSchema } from '../staff-access-ticket.js';
 import { UserRoleSchema } from '../user-role.js';
 
@@ -68,6 +69,9 @@ export const OperatorSessionInfoSchema = z
     // Beginn und spaetestes Ende des Zugriffs (ISO-UTC).
     access_started_at: z.iso.datetime(),
     access_ends_at: z.iso.datetime(),
+    // Rueckweg zur Seite dieses Restaurants im Betreiber-Bereich, vom Server gebildet. Der Server sendet ihn immer;
+    // optional, damit eine Antwort ohne ihn (aelterer Server, Testdaten) die strikte Pruefung nicht scheitern laesst.
+    operator_return_url: OperatorReturnUrlSchema.optional(),
   })
   .strict();
 export type OperatorSessionInfo = z.infer<typeof OperatorSessionInfoSchema>;

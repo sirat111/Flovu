@@ -111,7 +111,7 @@ import { ownerTransferPhoneRoutes } from './routes/owner-transfer-phone.js';
 import { incompleteOrderRoutes } from './routes/incomplete-orders.js';
 import { ownerLogRoutes } from './routes/owner-log.js';
 import { ownerOpeningHoursRoutes } from './routes/owner-opening-hours.js';
-import { sessionRoutes } from './routes/session.js';
+import { sessionRoutes, type SessionRoutesOptions } from './routes/session.js';
 import { staffAdminRoutes } from './routes/staff-admin.js';
 import {
   DEFAULT_VOICE_IP_THROTTLE,
@@ -993,6 +993,7 @@ function staffAccessFor(
       store,
       checkAccount,
       recordEnd: ending.recorderFor('account_invalid'),
+      now: () => deps.now(),
     }),
     redeemIpThrottle: customerAccess.redeemIpThrottle ?? DEFAULT_STAFF_ACCESS_REDEEM_IP_THROTTLE,
     endIpThrottle: customerAccess.endIpThrottle ?? DEFAULT_STAFF_ACCESS_END_IP_THROTTLE,
@@ -1014,7 +1015,7 @@ function operatorSessionsFor(
       ? {}
       : {
           onSessionGone: (accountId: string) =>
-            endAccessWithOperatorSession(staffAccess, accountId),
+            endAccessWithOperatorSession(staffAccess, accountId, deps.now()),
         }),
   });
 }
@@ -1024,8 +1025,12 @@ function operatorSessionsFor(
 // hier niemand, denn der Rueckruf ist synchron und laeuft mitten in einer Anfrage oder im Takt; das Herunterfahren
 // wartet darauf (`settled`). `end` lehnt nie ab: Jede Senke ist dort einzeln abgefangen, und Logger und Meldepunkt
 // werfen nicht. Deshalb wird das Promise bewusst nicht weiter behandelt.
-function endAccessWithOperatorSession(staffAccess: StaffAccessWiring, accountId: string): void {
-  const ended = staffAccess.store.endForAccount(accountId);
+function endAccessWithOperatorSession(
+  staffAccess: StaffAccessWiring,
+  accountId: string,
+  now: Date,
+): void {
+  const ended = staffAccess.store.endForAccount(accountId, now);
   if (ended !== null) void staffAccess.ending.end(ended, 'operator_session_ended');
 }
 
@@ -1066,6 +1071,18 @@ function authPluginOptions(
   };
 }
 
+// Die Sitzungsabfrage nennt dem Betreiber im Zugriff den Rueckweg in den Betreiber-Bereich; dafuer braucht sie dessen
+// Herkunft, nur wenn der Zugriff an ist.
+function sessionRoutesOptions(
+  deps: ApiDeps,
+  staffAccess: StaffAccessWiring | undefined,
+): SessionRoutesOptions {
+  return {
+    deps,
+    ...(staffAccess === undefined ? {} : { operatorOrigin: staffAccess.operatorOrigin }),
+  };
+}
+
 // Einloese-Weg der Zugriffs-Sitzung unter dem Restaurant-Namen, nur wenn der Zugriff an ist. Nicht unter
 // `/api/operator`: Den Pfad faengt auf dem Restaurant-Namen schon der Tuersteher ab (ADR 0075 Punkt 1).
 function registerStaffAccessRedeem(
@@ -1083,7 +1100,7 @@ function registerStaffAccessRedeem(
     now: () => deps.now(),
     warnForbiddenOrigin: staffAccess.warnForbiddenOrigin,
     audit: staffAccess.audit,
-    recordEnd: staffAccess.ending.recorderFor('displaced'),
+    ending: staffAccess.ending,
     // Dieselbe Meldung wie auf dem Fehlerweg der App, damit eine Navigation keine Stoerung verschluckt.
     reportFailure: (request, error) => reportUnexpected(errorReport, request, error),
   });
@@ -1100,7 +1117,7 @@ function registerStaffAccessEnd(
   api.register(staffAccessEndRoute, {
     prefix: STAFF_ACCESS_PREFIX,
     store: staffAccess.store,
-    recordEnd: staffAccess.ending.recorderFor('left'),
+    ending: staffAccess.ending,
     throttle: createIpThrottle(staffAccess.endIpThrottle),
     now: () => deps.now(),
   });
@@ -1177,7 +1194,7 @@ function registerOperatorRoutes(
       ? {}
       : {
           onSessionEnded: async (accountId: string) => {
-            const ended = staffAccess.store.endForAccount(accountId);
+            const ended = staffAccess.store.endForAccount(accountId, deps.now());
             if (ended !== null) await staffAccess.ending.end(ended, 'operator_session_ended');
           },
           customerAccess: {
@@ -1339,7 +1356,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     async (api) => {
       api.register(healthRoutes, { deps, throttle: healthThrottle });
       api.register(authRoutes, { deps, throttle, throttleByIp: throttleSignInByIp });
-      api.register(sessionRoutes, { deps });
+      api.register(sessionRoutes, sessionRoutesOptions(deps, staffAccess));
       api.register(clientErrorRoutes, { deps, throttle: clientErrorThrottle, point: errorReport });
       api.register(invitationRoutes, {
         deps,

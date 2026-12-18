@@ -8,12 +8,9 @@ import {
 } from '../plugins/auth.js';
 import { isDocumentNavigation } from '../plugins/security-headers.js';
 import { createWindowGate, type IpThrottle } from '../throttle.js';
-import {
-  StaffAccessStartNotRecorded,
-  type StaffAccessAuditWrite,
-  type StaffAccessEndRecorder,
-} from './access-audit.js';
+import { StaffAccessStartNotRecorded, type StaffAccessAuditWrite } from './access-audit.js';
 import { setStaffAccessMark } from './access-mark.js';
+import type { StaffAccessEnding } from './end-of-access.js';
 import type { StaffAccessStore } from './session-store.js';
 
 // Einloese-Weg der Uebergabe vom Betreiber- zum Restaurant-Namen (ADR 0075 Punkt 1, Nachtrag 2026-12-14 Punkt 1): Die
@@ -66,10 +63,20 @@ export interface StaffAccessRedeemOptions {
   readonly warnForbiddenOrigin: ForbiddenOriginWarning;
   // Schreibt den Beginn ins Betreiber-Protokoll; wirft sie, entsteht kein Zugriff.
   readonly audit: StaffAccessAuditWrite;
-  readonly recordEnd: StaffAccessEndRecorder;
+  // Die eine Stelle fuer jedes Ende: fuer die verdraengte Sitzung und fuer eine, die waehrend ihres Beginns endete.
+  readonly ending: Pick<StaffAccessEnding, 'end'>;
   // Meldet einen Serverfehler, den dieser Weg einer Navigation als Seite beantwortet, an den Meldeweg der App; sonst
   // meldete ihn niemand, weil er den Fehlerweg der App nie erreicht.
   readonly reportFailure: (request: FastifyRequest, error: unknown) => void;
+}
+
+// Der Zugriff endete, waehrend sein Beginn geschrieben wurde; sein Ende steht schon im Protokoll. Fester Text ohne
+// Statuscode: Der Fehlerweg antwortet wie bei einer Stoerung, und es entsteht kein Cookie.
+export class StaffAccessEndedDuringStart extends Error {
+  override readonly name = 'StaffAccessEndedDuringStart';
+  constructor() {
+    super('staff access: access ended while its start was being written');
+  }
 }
 
 function firstHeader(value: string | string[] | undefined): string | undefined {
@@ -184,12 +191,14 @@ export const staffAccessRedeemRoute: FastifyPluginAsync<StaffAccessRedeemOptions
     // Die Form wird vor dem Einloesen geprueft: Ein Ticket in falscher Form bleibt unverbraucht.
     const ticket = ticketOf(request.body);
     if (ticket === null) return refused(request, reply);
-    const redeemed = opts.store.redeemTicket(ticket, opts.now());
+    const redeemed = opts.store.reserveTicket(ticket, opts.now());
     if (redeemed === null) return refused(request, reply);
     // Erst das Ende der verdraengten Sitzung, dann der Beginn der neuen: So steht es auch im Protokoll.
-    if (redeemed.ended !== null) await opts.recordEnd(redeemed.ended);
-    // Kein Zugriff ohne Protokoll: Laesst sich der Beginn nicht schreiben, endet die Sitzung im Speicher, bevor ihr
-    // Wert den Server verlaesst. Die Antwort ist ein Serverfehler, kein 401, damit die Stoerung auffaellt.
+    if (redeemed.ended !== null) await opts.ending.end(redeemed.ended, 'displaced');
+    // Kein Zugriff ohne Protokoll: Die Sitzung ist nur vorgemerkt, bis der Beginn steht; so sieht und beendet sie
+    // vorher kein anderer Weg, und kein Ende steht vor seinem Beginn. Laesst sich der Beginn nicht schreiben,
+    // verschwindet die Vormerkung ohne Ende, bevor ihr Wert den Server verlaesst. Die Antwort ist ein Serverfehler, kein
+    // 401, damit die Stoerung auffaellt.
     try {
       await opts.audit({
         event: 'started',
@@ -197,8 +206,15 @@ export const staffAccessRedeemRoute: FastifyPluginAsync<StaffAccessRedeemOptions
         tenantId: redeemed.access.tenantId,
       });
     } catch (error) {
-      opts.store.endSession(redeemed.session);
+      opts.store.abandon(redeemed);
       throw new StaffAccessStartNotRecorded(error);
+    }
+    // Hat waehrenddessen das Ende der Betreiber-Sitzung, das Herunterfahren oder ein neueres Ticket die Vormerkung
+    // gestrichen, schreibt dieser Weg ihr Ende jetzt, nach dem Beginn, und setzt kein Cookie.
+    const committed = opts.store.commit(redeemed);
+    if (!committed.ok) {
+      await opts.ending.end(redeemed.access, committed.reason);
+      throw new StaffAccessEndedDuringStart();
     }
     // Traegt der Browser schon eine Personen-Sitzung dieses Namens, wiese der Sitzungs-Hook beide Cookies zusammen
     // ab. Geloescht wird immer, nicht nur wenn es mitkam: Das Formular kommt vom Betreiber-Namen, und ist das eine

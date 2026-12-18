@@ -993,6 +993,9 @@ export {
 export { TenantDirectoryEntrySchema, type TenantDirectoryEntry } from './tenant-directory.js';
 // Kundenliste des Betreiber-Bereichs und der Weg in den Betrieb eines Kunden (ADR 0075).
 export {
+  OPERATOR_CUSTOMERS_PATH,
+  OperatorReturnUrlSchema,
+  type OperatorReturnUrl,
   OperatorCustomerSchema,
   type OperatorCustomer,
   OperatorCustomersResponseSchema,

@@ -12,6 +12,9 @@ export interface LiveStaffAccessOptions {
   readonly store: StaffAccessStore;
   readonly checkAccount: (accountId: string, credentialsMark: string) => Promise<boolean>;
   readonly recordEnd: StaffAccessEndRecorder;
+  // Uhr beim Herausnehmen: Die Kontopruefung kann dauern, und eine Sitzung, die inzwischen abgelaufen ist, endet mit
+  // `expired`.
+  readonly now: () => Date;
 }
 
 export function liveStaffAccess(options: LiveStaffAccessOptions) {
@@ -24,7 +27,7 @@ export function liveStaffAccess(options: LiveStaffAccessOptions) {
       // nur, ob sie noch da ist, nicht ihr Ablauf: Den hat `resolveForAccountCheck` vor der Pruefung entschieden.
       return options.store.isStored(session) ? live.access : null;
     }
-    const ended = options.store.endSession(session);
+    const ended = options.store.endSession(session, options.now());
     if (ended !== null) await options.recordEnd(ended);
     return null;
   };

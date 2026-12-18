@@ -54,7 +54,8 @@ export function reportStaffAccessProblem(
 }
 
 export interface StaffAccessEnding {
-  // Wirft nie: Der Zugriff ist schon beendet, wenn sie gerufen wird.
+  // Wirft nie: Der Zugriff ist schon beendet, wenn sie gerufen wird. War die Sitzung beim Herausnehmen schon
+  // abgelaufen (`expired`), heisst das Ende `expired`, gleich welchen Grund der Weg nennt, der sie nahm.
   end(access: EndedStaffAccess, reason: StaffAccessEndReason): Promise<void>;
   // Fuer Stellen, die nur die Sitzung kennen; der Grund steht fest.
   recorderFor(reason: StaffAccessEndReason): StaffAccessEndRecorder;
@@ -79,7 +80,8 @@ export function createStaffAccessEnding(options: StaffAccessEndingOptions): Staf
   // Je laufendem Ende ein eigener Eintrag, damit zwei Enden im selben Restaurant getrennt zaehlen.
   const pending = new Map<{ readonly tenantId: string }, Promise<void>>();
 
-  async function end(access: EndedStaffAccess, reason: StaffAccessEndReason): Promise<void> {
+  async function end(access: EndedStaffAccess, named: StaffAccessEndReason): Promise<void> {
+    const reason: StaffAccessEndReason = access.expired === true ? 'expired' : named;
     log.info(
       { event: 'staff_access.ended', reason, tenant_id: access.tenantId },
       'staff access: access ended',
