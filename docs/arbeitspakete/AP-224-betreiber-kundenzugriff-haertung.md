@@ -5,7 +5,7 @@
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 7
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-12-16
-- **Phase:** Sichern
+- **Phase:** Testen zuerst
 - **Rang:** 5.63 — Risiko: ein gekapertes Betreiber-Konto erreicht jedes Restaurant
 - **Epic:** AP-205
 - **In Arbeit seit:** 2026-12-16 · **Fertig am:** —
@@ -56,6 +56,16 @@ Gebaut wird zuerst Schritt 2, in Teilschritten auf einem Zweig; ein Pull Request
    - **2f · Einlösen gegen Takt und Herunterfahren.** Erst nach AP-223 auf `main`, weil die Behebung an der gemeinsamen Stelle `redeem-route.ts` liegt, an der AP-223 seinen Eintrag einhängt: Eine frisch eingelöste Sitzung liegt schon im Speicher, während ihr Beginn noch geschrieben wird. Beendet der Takt oder das Herunterfahren sie in diesem Augenblick, steht das Ende vor dem Beginn im Protokoll oder, wenn der Beginn scheitert, ohne Beginn. Ein Zugriff entsteht dabei nicht.
 3. **Meldung an den Wächter** bei jedem Beginn eines Zugriffs (Frage 6), ohne Restaurant und ohne Konto; dazu ein Nachtrag zu ADR 0060, weil der Meldeweg bisher nur Fehler meldet.
 
+**Plan für den Rest** (`planner` und `architect`, 2026-12-18; von Sirat freigegeben am 2026-12-18). Reihenfolge, je Punkt ein Commit mit Tests zuerst:
+
+- **M · Stapeln.** Der lokale Zweig von AP-223 (enthält `main` samt AP-222) wird in diesen Zweig gemergt; Konflikte in `apps/api/src/app.ts`, der Übersicht und ADR 0075. Danach nennt jede Stelle, die einen Zugriff beendet, ihren Grund; der bestehende Schreiber für beide Protokolle hängt als die eine Senke an der Ende-Stelle. Weicht von der Absprache „erst wenn AP-223 auf `main` liegt“ ab, weil AP-223 vorerst nicht gepusht wird. Test: jedes Ende steht genau einmal in beiden Protokollen, nie im Protokoll eines anderen Restaurants.
+- **2e · Grund im Betreiber-Protokoll.** Liste der Gründe nach `packages/schemas`; Spalte `end_reason` mit zwei eigenen Bedingungen und Schreibrecht nur auf diese Spalte, nach dem Muster der Migration 0067; die Liste der Handlungen bleibt unberührt. Nummer voraussichtlich 0070. Neuer Grund für das ausgleichende Ende, wenn der Beginn im Protokoll des Restaurants scheitert. Alte Enden bleiben ohne Grund; ins Protokoll des Restaurants geht kein Grund.
+- **2d · Betreiber-Sitzung endet.** Der Sitzungsspeicher des Betreiber-Bereichs meldet Ablauf und Verdrängung; `app.ts` legt ihn an und koppelt ihn an die Ende-Stelle; der Aufräum-Takt räumt auch abgelaufene Betreiber-Sitzungen. Gekoppelt wird je Konto, wie heute beim Abmelden.
+- **2f · Einlösen.** Die Sitzung kommt erst in den Speicher, wenn ihr Beginn geschrieben ist.
+- **1 · „Zugriff beenden“.** Grund „verlassen“; eine schon abgelaufene Sitzung bekommt „abgelaufen“. Der Rückweg zur Kundenseite kommt als feste Adresse vom Server (keine offene Weiterleitung); die Restaurant-App geht nach dem Klick dorthin.
+- **3 · Meldung bei jedem Beginn.** Eigene Art, die weder gebündelt noch gedeckelt wird, damit auch ein zweiter Beginn sofort ankommt; scheitert die Meldung, beginnt der Zugriff trotzdem. Voraussetzung vor dem Einschalten in Produktion: Die Rücksetz-Adresse des Wächters ist gesetzt (von hier nicht prüfbar).
+- **Doku.** Nachträge zu ADR 0075 und ADR 0060, Ernstfall-Anleitung, Code-Übersicht. Die volle Prüfkette läuft einmal am Ende.
+
 Benannte Toleranz: Ein Ablauf steht bis zu einem Takt (30 s) später im Protokoll; handeln lässt sich in dieser Zeit nicht, weil der Speicher die abgelaufene Sitzung schon abweist.
 
 Benannte Lücken, solange 2d bis 2f nicht gebaut sind: Ein Absturz oder ein hartes Beenden des Programms hinterlässt einen Beginn ohne Ende; das bleibt nach Frage 4 so. Der Grund eines Endes steht nur in der Logzeile, nicht im Betreiber-Protokoll (2e). Das Ende kann im Augenblick des Einlösens vor dem Beginn stehen (2f). Läuft die Betreiber-Sitzung von selbst ab, lebt der Zugriff bis zu seinem eigenen Ablauf weiter (2d). Eine Anfrage, die beim Ende eines Zugriffs schon bearbeitet wird, läuft zu Ende; ihre Handlung kann zeitlich nach dem Ende im Protokoll stehen.
@@ -82,7 +92,8 @@ Angefragt 2026-12-16.
 - Frage 4 · Absturz: beantwortet mit derselben Antwort — kein Nachtragen beim Start; ein Beginn ohne Ende nach einem Absturz bleibt eine benannte Lücke
 - Frage 5 · „Verlassen“: beantwortet — „Zurück zur Kundenseite“: „Zugriff beenden“ beendet den Zugriff, das Ende steht in beiden Protokollen, die Betreiber-Sitzung bleibt bestehen (am 2026-12-18 in der koordinierenden Sitzung gewählt, von dort im Wortlaut übermittelt)
 - Frage 6 · Meldung an den Wächter: beantwortet — „Ja, bei jedem Beginn“ eines Zugriffs (am 2026-12-18 in der koordinierenden Sitzung gewählt, von dort im Wortlaut übermittelt)
-- Commit, Push und Pull Request: am 2026-12-18 übermittelt „Nur committen, nicht pushen“; Push und Pull Request erst auf eigene Ansage. Vorführung steht aus
+- Commit, Push und Pull Request: „Nur committen, nicht pushen“ (2026-12-18, in dieser Sitzung bestätigt); Push und Pull Request erst auf eigene Ansage. Vorführung steht aus
+- Planfreigabe für den Rest (Stapeln auf den Zweig von AP-223, Schritte 2d bis 2f, 1 und 3): erteilt am 2026-12-18, samt der Annahmen „gekoppelt wird je Konto“ und „abgelaufen statt verlassen bei schon abgelaufenem Zugriff“
 
 ## Ergebnis
 
