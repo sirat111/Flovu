@@ -258,6 +258,15 @@ function pendingOf(
   if (isOrderLogType(type)) return orderPendingOf(type, payload, orderId, want);
   if (isOfferLogType(type)) return offerPendingOf(type, payload, want);
   if (isOperatorAccessType(type)) return operatorAccessPendingOf(type);
+  return maintenancePendingOf(type, payload, want);
+}
+
+// Pflege von Karte, Liefergebiet, Zeiten und Betrieb: alles ohne Bestellbezug, was keinen eigenen Zweig oben hat.
+function maintenancePendingOf(
+  type: Exclude<OwnerLogEventType, OrderLogEventType | OfferLogEventType | OperatorAccessEventType>,
+  payload: unknown,
+  want: Wanted,
+): Pending | undefined {
   const item = (id: string) => {
     want.items.add(id);
     return (n: Names) => name(n.items, id);
